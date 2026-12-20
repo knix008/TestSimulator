@@ -256,7 +256,7 @@ export function importABCScene(doc, input) {
  * The scene (or the selected objects) as an Alembic file: a transform for every object, keyed on every frame of the animated range
  * when anything moves, holding its mesh (points on every frame when they change), camera or curve.
  */
-export function exportABCScene(doc, { selectedOnly = false, start = null, end = null } = {}) {
+export function exportABCScene(doc, { selectedOnly = false, start = null, end = null, uv: withUv = true, scale = 1 } = {}) {
   const usable = (o) => isVisible(doc, o) && (!selectedOnly || doc.selected.includes(o.id)) && (GEOMETRY_TYPES.has(o.type) || ['EMPTY', 'CAMERA', 'LIGHT', 'ARMATURE'].includes(o.type));
   const objects = doc.objects.filter(usable);
   const ids = new Set(objects.map((o) => o.id));
@@ -276,7 +276,7 @@ export function exportABCScene(doc, { selectedOnly = false, start = null, end = 
 
   const relative = (o) => {
     const parent = ids.has(o.parent) ? doc.objects.find((x) => x.id === o.parent) : null;
-    const m = parent ? new Matrix4().copy(worldMatrix(doc, parent)).invert().multiply(worldMatrix(doc, o)) : worldMatrix(doc, o).clone();
+    const m = parent ? new Matrix4().copy(worldMatrix(doc, parent)).invert().multiply(worldMatrix(doc, o)) : new Matrix4().makeScale(scale, scale, scale).multiply(worldMatrix(doc, o));
     const out = new Matrix4().multiplyMatrices(B2A, m).multiply(A2B);
     if (o.type === 'CAMERA') out.multiply(CAMERA_UNTURN);
     if (parent?.type === 'CAMERA') out.premultiply(CAMERA_TURN);
@@ -374,7 +374,7 @@ export function exportABCScene(doc, { selectedOnly = false, start = null, end = 
       prop({ name: '.faceCounts', pod: 'i32', extent: 1, array: true }, (steady ? [list[0]] : list).map((m) => Int32Array.from(m.faces.map((f) => f.length)))),
     ];
     const mesh = list[0];
-    if (steady && mesh.uvs?.some(Boolean)) {
+    if (withUv && steady && mesh.uvs?.some(Boolean)) {
       const uv = [];
       mesh.faces.forEach((face, f) => { for (let k = face.length - 1; k >= 0; k--) { const c = mesh.uvs[f]?.[k] ?? [0, 0]; uv.push(c[0], c[1]); } });
       geom.push({ name: 'uv', pod: 'f32', extent: 2, array: true, meta: { arrayExtent: 1, geoScope: 'fvr', interpretation: 'vector', isGeomParam: 'true', podExtent: 2, podName: 'float32_t' }, bytes: asBytes(Float32Array.from(uv)) });

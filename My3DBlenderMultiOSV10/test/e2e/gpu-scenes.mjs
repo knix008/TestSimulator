@@ -1,5 +1,8 @@
 // Scenes rendered on both engines by gpu-compare.mjs. Each builder gets the app's core modules as one object and returns { doc, images };
 // it must give the same scene each time, in Node and in the browser.
+import { setMeetsRay } from '../../src/core/rays.js';
+import { activeLayer, layerDocument, placeObject, setLayerFlag } from '../../src/core/viewlayers.js';
+import { ROOMS, room, roomOf } from '../unit/raysroom.js';
 
 /** A small stage: a camera looking down at the origin, a lamp, a sun and a grey world. */
 function stage(m, { width = 96, height = 54, samples = 64, bounces = 4, floor = true } = {}) {
@@ -51,6 +54,26 @@ export function testPicture(width = 37, height = 23) {
 }
 
 export const SCENES = {
+  // Numbered tiles of their own sizes, one of them in floating point and brighter than 1, and places where no tile is; on the right a picture of light alone.
+  udim(m) {
+    const doc = stage(m, { samples: 128, bounces: 2, floor: false });
+    doc.objects = doc.objects.filter((o) => o.type !== 'LIGHT');
+    const light = (width, height, at) => { const p = { ...testPicture(width, height), data: new Float32Array(width * height * 4), straight: true }; for (let i = 0; i < p.data.length; i += 4) p.data.set([...at((i / 4) % width, Math.floor(i / 4 / width)), 1], i); return p; };
+    const tiles = { 1001: testPicture(), 1002: light(16, 16, (x, y) => [x / 4, 0.2, y / 8]), 1011: testPicture(20, 31) };
+    doc.images.push({ id: 'tiled', name: 'Tiled', dataUrl: '', tiles: Object.keys(tiles).map((number) => ({ number: Number(number) })) }, { id: 'light', name: 'Light', dataUrl: '' });
+    const board = (name, x, width, reach, image, interpolation) => {
+      const mat = tree(m, doc, name, (add, link) => { const picture = add('TEX_IMAGE', { image, interpolation }); const glow = add('EMISSION'); link(picture, 'Color', glow, 'Color'); return [glow, 'Emission']; });
+      const data = m.planeMesh(1);
+      data.verts = [[0, 0, 0], [width, 0, 0], [width, 4, 0], [0, 4, 0]];
+      data.faces = [[0, 1, 2, 3]];
+      data.uvs = [[[0, 0], [reach[0], 0], reach, [0, reach[1]]]];
+      m.addObject(doc, { type: 'MESH', name, location: [x, -2, 0], data, materials: [mat.id] });
+    };
+    board('Smooth', -5, 4, [3, 2], 'tiled', 'Linear');
+    board('Blocks', -0.8, 4, [3, 2], 'tiled', 'Closest');
+    board('Single', 3.4, 1.6, [1, 1], 'light', 'Linear');
+    return { doc, images: { tiled: { ...tiles[1001], tiles }, light: light(24, 24, (x, y) => [x / 3, y / 24, 2]) } };
+  },
   plain(m) {
     const doc = stage(m);
     row(m, doc, [
@@ -119,9 +142,30 @@ export const SCENES = {
     const { doc } = SCENES.plain(m);
     doc.viewLayers[0].usePass.vector = true;
     const o = doc.objects.find((x) => x.name === 'Matte');
-    o.anim = { fcurves: [{ path: 'location', index: 0, keys: [{ f: 1, v: -4 }, { f: 11, v: 6 }], mode: 'LINEAR' }] };
+    o.anim = { fcurves: { 'location.0': [{ f: -9, v: -14, interp: 'LINEAR' }, { f: 11, v: 6, interp: 'LINEAR' }] }, nla: [] };
     return { doc, images: {} };
   },
+  /** Everything that a shutter sees move: an object that goes and turns with a pattern of its own place, one that waves, one seen through, a medium, the camera. */
+  shutterMoving(m, { pace = false } = {}) {
+    const doc = stage(m, { samples: 144, bounces: 4 });
+    doc.frame = 5;
+    doc.render.motionBlur = { enabled: true, shutter: 1, position: 'CENTER', ...(pace ? { shutter: 2, position: 'START', curve: '0,0 0.2,1 0.5,0.3 1,0', rolling: 'TOP', rollingDuration: 0.3 } : {}) };
+    const going = (...lines) => ({ fcurves: Object.fromEntries(lines.map(([path, from, to]) => [path, [{ f: 4, v: from, interp: 'LINEAR' }, { f: 6, v: to, interp: 'LINEAR' }]])), nla: [] });
+    const dots = tree(m, doc, 'Dots', (add, link) => { const [c, k, d] = [add('TEX_COORD'), add('TEX_CHECKER', { Scale: 1.3 }), add('BSDF_PRINCIPLED', { Roughness: 0.3 })]; link(c, 'Object', k, 'Vector'); link(k, 'Color', d, 'Base Color'); return [d, 'BSDF']; });
+    const seen = tree(m, doc, 'Seen', (add, link) => { const [c, d] = [add('TEX_COORD'), add('EMISSION')]; link(c, 'Camera', d, 'Color'); return [d, 'Emission']; });
+    const glass = plain(m, doc, 'Clear', { baseColor: [0.4, 0.8, 0.5], alpha: 0.4, roughness: 0.6 });
+    const things = [dots, plain(m, doc, 'Wavy', { baseColor: [0.2, 0.4, 0.9], roughness: 0.4 }), glass, seen].map((mat, i) => m.addObject(doc, { type: 'MESH', name: mat.name, location: [i * 2.2 - 3.3, 0, 0], data: i === 1 ? m.uvSphereMesh(24, 12, 0.9) : m.cubeMesh(1.2), materials: [mat.id] }));
+    things[0].anim = going(['location.0', -4.5, -2.1], ['rotation.2', 0, 160]);
+    things[1].modifiers.push({ id: 'wave', type: 'WAVE', name: 'Wave', show: true, height: 0.5, width: 1.2, speed: 0.25 });
+    things[2].anim = going(['location.2', -0.6, 0.8], ['scale.0', 0.6, 1.4]);
+    const cloud = m.addObject(doc, { type: 'VOLUME', name: 'Cloud', location: [0, 2.5, 0.5], data: { kind: 'SPHERE', density: 4, res: 12, scale: 3, threshold: 0.4, colour: [0.9, 0.6, 0.5], emission: [0, 0, 0], emissionStrength: 0 } });
+    cloud.anim = going(['location.0', -3, 3], ['rotation.1', 0, 90]);
+    const camera = doc.objects.find((o) => o.type === 'CAMERA');
+    if (!pace) camera.anim = going(['location.0', -0.8, 0.8], ['rotation.1', -4, 4]);
+    return { doc, images: {} };
+  },
+  /** The same through a shutter that opens unevenly and reads the picture row by row. */
+  shutterPace(m) { return SCENES.shutterMoving(m, { pace: true }); },
   volumes(m) {
     const doc = stage(m, { samples: 96, bounces: 5 });
     const solid = (name, type, values, x, mesh) => {
@@ -158,10 +202,11 @@ export const SCENES = {
   },
   ...Object.fromEntries(['EQUIRECTANGULAR', 'EQUIANGULAR_CUBEMAP_FACE', 'MIRRORBALL', 'FISHEYE_EQUIDISTANT', 'FISHEYE_EQUISOLID', 'FISHEYE_LENS_POLYNOMIAL', 'CENTRAL_CYLINDRICAL'].map((panorama, i) => [`pano${panorama}`, (m) => {
     const { doc } = SCENES.plain(m);
-    Object.assign(doc.render, { width: 80, height: 60, samples: 32, bounces: 2 });
+    Object.assign(doc.render, { width: 80, height: 60, samples: 96, bounces: 2 });
     const camera = doc.objects.find((o) => o.type === 'CAMERA');
     camera.location = [0, -4, 1.5];
     camera.rotation = [75, 0, 10];
+    doc.render.filmTransparent = i === 3;
     Object.assign(camera.data, { kind: 'PANO', panorama, fisheyeFov: 150, fisheyeLens: 12, longitudeMin: -170, latitudeMax: 80, shiftX: i % 2 ? 0.05 : 0, ...(i % 3 === 0 ? { dofEnabled: true, fstop: 0.2, dofFocus: 4, blades: 5 } : {}) });
     return { doc, images: {} };
   }])),
@@ -272,7 +317,7 @@ export const SCENES = {
     };
     hairy('Brown', (add) => [add('BSDF_HAIR_PRINCIPLED', { Color: [0.4, 0.2, 0.08], Roughness: 0.3 }), 'BSDF']);
     hairy('Dark', (add) => [add('BSDF_HAIR_PRINCIPLED', { model: 'HUANG', Color: [0.1, 0.07, 0.05], Roughness: 0.4 }), 'BSDF']);
-    hairy('Tips', (add, link) => { const [h, d, r] = [add('HAIR_INFO'), add('BSDF_DIFFUSE'), add('MIX_RGB', { Color1: [0.8, 0.1, 0.1], Color2: [0.1, 0.1, 0.9] })]; link(h, 'Intercept', r, 'Fac'); link(r, 'Color', d, 'Color'); return [d, 'BSDF']; });
+    hairy('Tips', (add, link) => { const [h, d, r] = [add('HAIR_INFO'), add('BSDF_DIFFUSE'), add('MIX_RGB', { A: [0.8, 0.1, 0.1], B: [0.1, 0.1, 0.9] })]; link(h, 'Intercept', r, 'Fac'); link(r, 'Result', d, 'Color'); return [d, 'BSDF']; });
     return { doc, images: {} };
   },
   film(m) {
@@ -296,6 +341,20 @@ export const SCENES = {
     volume('Ball', 'SPHERE', -3, { density: 3 });
     volume('Cloud', 'NOISE', 0, { density: 5 }, 30);
     volume('Lit', 'SPHERE', 3, { density: 1, emission: [0.8, 0.3, 0.1] });
+    return { doc, images: {} };
+  },
+  mediaMoving(m) {
+    const doc = stage(m, { samples: 96, bounces: 4 });
+    doc.render.motionBlur = { enabled: true, shutter: 1, position: 'START' };
+    const n = [8, 8, 8];
+    const [density, flame, velocity] = [new Uint8Array(512), new Uint8Array(512), new Float32Array(1536)];
+    for (let c = 0; c < 512; c++) { const at = [c & 7, (c >> 3) & 7, c >> 6]; const full = at.every((x) => x > 1 && x < 5); density[c] = full ? 255 : 0; flame[c] = full && at[2] < 3 ? 120 : 0; velocity.set([30, at[0] * 2, 0], c * 3); }
+    for (const x of [-2, 2]) {
+      const box = m.addObject(doc, { type: 'MESH', name: `Smoke ${x}`, location: [x, 0, 0.2], data: m.cubeMesh(3), smoke: { density: 3, colour: [0.8, 0.6, 0.4] } });
+      const min = [x - 1.5, -1.5, -0.9];
+      const frame = { density, flame, ...(x < 0 ? { air: { n, min, cell: [0.375, 0.375, 0.375], velocity } } : {}) };
+      m.simCache.set(box.id, { start: 1, end: 1, frames: { 1: frame }, min, max: min.map((v) => v + 3), n });
+    }
     return { doc, images: {} };
   },
   mediaTrees(m) {
@@ -334,12 +393,12 @@ export const SCENES = {
   groupsMuted(m) {
     const doc = stage(m, { samples: 32 });
     const grouped = tree(m, doc, 'Grouped', (add, link, out, g) => {
-      const [n, k, d] = [add('TEX_NOISE', { Scale: 3 }), add('MIX_RGB', { Color1: [0.9, 0.2, 0.1], Color2: [0.1, 0.3, 0.9] }), add('BSDF_DIFFUSE')];
-      link(n, 'Fac', k, 'Fac'); link(k, 'Color', d, 'Color'); link(d, 'BSDF', out, 'Surface');
+      const [n, k, d] = [add('TEX_NOISE', { Scale: 3 }), add('MIX_RGB', { A: [0.9, 0.2, 0.1], B: [0.1, 0.3, 0.9] }), add('BSDF_DIFFUSE')];
+      link(n, 'Fac', k, 'Fac'); link(k, 'Result', d, 'Color'); link(d, 'BSDF', out, 'Surface');
       m.makeGroup(g, [n.id, k.id], 'Mixer', 'grp_compare');
     });
     const bypassed = tree(m, doc, 'Bypassed', (add, link) => {
-      const [c, invert, dot, frame, d] = [add('TEX_CHECKER', { Scale: 3, Color1: [0.9, 0.8, 0.1], Color2: [0.1, 0.4, 0.2] }), add('INVERT'), add('REROUTE'), add('FRAME'), add('BSDF_DIFFUSE')];
+      const [c, invert, dot, frame, d] = [add('TEX_CHECKER', { Scale: 3, Color1: [0.9, 0.8, 0.1], Color2: [0.1, 0.4, 0.2] }), add('INVERT'), add('REROUTE', { type: 'COLOR' }), add('FRAME'), add('BSDF_DIFFUSE')];
       link(c, 'Color', invert, 'Color'); link(invert, 'Color', dot, 'Input'); link(dot, 'Output', d, 'Color');
       invert.muted = true;
       void frame;
@@ -364,16 +423,119 @@ export const SCENES = {
     const doc = stage(m, { floor: false, samples: 4 });
     return { doc, images: {} };
   },
+  // Receivers and blockers of things that glow, by a colour and by a tree, and of a lamp without a shadow; fog among the receivers.
+  glow_links(m) {
+    const s = room();
+    s.doc.lightCollections = [];
+    const lights = ['Key', 'Fill'].map((name) => ({ name }));
+    s.doc.viewLayers[0].lightGroups = lights;
+    s.glow.location = [0.4, -0.6, 1.9];
+    s.glow.lightGroup = 'Fill';
+    s.disk.lightGroup = 'Key';
+    s.fog();
+    const lit = plain(m, s.doc, 'Lit', { baseColor: [0, 0, 0], emission: [1, 0.5, 0.2], emissionStrength: 6 });
+    const b = m.addObject(s.doc, { type: 'MESH', name: 'Second', location: [-1.6, -1.4, 1.6], data: m.cubeMesh(0.4), materials: [lit.id] });
+    const link = (o, kind, id, objects, state = 'INCLUDE') => { s.doc.lightCollections.push({ id, name: id, items: objects.map((x) => ({ object: x.id, state })) }); (o.lightLinking ??= {})[kind] = id; };
+    link(s.glow, 'blockers', 'gb', [s.a], 'EXCLUDE');
+    link(b, 'receivers', 'br', [s.floor, s.wall, s.mist]);
+    link(b, 'blockers', 'bb', [s.g], 'EXCLUDE');
+    link(s.disk, 'blockers', 'db', [s.a], 'EXCLUDE');
+    s.disk.data.castShadow = false;
+    Object.assign(s.doc.render, { samples: 160, seed: 1 });
+    return { doc: s.doc, images: {} };
+  },
+  // One thing cut out of the picture, one that only bounced light sees.
+  holes(m) {
+    const s = room();
+    for (const [id, o, flag] of [['H', s.a, 'holdout'], ['I', s.g, 'indirectOnly']]) { s.doc.collections.push({ id, name: id, parent: 'col_root', hide: false, exclude: false }); placeObject(o, [id]); setLayerFlag(s.doc, id, flag, true); }
+    Object.assign(s.doc.render, { samples: 128, seed: 1 });
+    return { doc: s.doc, images: {} };
+  },
+  // The left eye of a panorama whose eyes go round with the way it looks and meet at the poles; the pass of movements belongs to the layer drawn.
+  stereo(m) {
+    const doc = stage(m, { samples: 64 });
+    const cam = doc.objects.find((o) => o.type === 'CAMERA');
+    Object.assign(cam.data, { kind: 'PANO', panorama: 'EQUIRECTANGULAR', stereo: { mode: 'OFFAXIS', distance: 1.5, plane: 4, spherical: true, pivot: 'CENTER', poleMerge: true, poleFrom: 30, poleTo: 60 } });
+    cam.location = [0, -3, 1]; cam.rotation = [90, 0, 0];
+    row(m, doc, [plain(m, doc, 'Red', { baseColor: [0.8, 0.1, 0.1] }), plain(m, doc, 'Green', { baseColor: [0.1, 0.8, 0.1] })]);
+    doc.viewLayers.push({ ...structuredClone(doc.viewLayers[0]), id: 'other', name: 'Other' });
+    doc._eye = { name: 'left', suffix: '_L', side: -1 };
+    return { doc, images: {} };
+  },
+  // Lamps of every kind and shape in smooth and rough mirrors, very small ones too.
+  lamp_shapes(m) {
+    const doc = stage(m, { samples: 256 });
+    doc.objects = doc.objects.filter((o) => o.type !== 'LIGHT');
+    doc.world.color = [0, 0, 0];
+    const lamp = (kind, location, rotation, data) => { const o = m.addObject(doc, { type: 'LIGHT', name: kind, location, rotation, data: { ...m.defaultLight(kind), ...data } }); setMeetsRay(o, 'camera', true); return o; };
+    lamp('AREA', [-4, 1, 3], [40, 0, 0], { energy: 120, shape: 'ELLIPSE', size: 1.5, sizeY: 0.6, spread: 120 });
+    lamp('AREA', [-1.5, 1, 3.4], [30, 10, 30], { energy: 60, shape: 'RECTANGLE', size: 0.4, sizeY: 2, spread: 20 });
+    lamp('POINT', [1, 0, 2.4], [0, 0, 0], { energy: 90, radius: 0.3, softFalloff: true, color: [1, 0.6, 0.3] });
+    lamp('SPOT', [3, 1, 3.2], [10, 20, 0], { energy: 200, radius: 0.25, spotSize: 60, spotBlend: 0.3, color: [0.4, 0.6, 1] });
+    lamp('POINT', [3, -2, 1.5], [0, 0, 0], { energy: 10, radius: 0.004 });
+    lamp('SUN', [0, 0, 5], [-50, 10, 0], { energy: 0.6, radius: 0.1 });
+    row(m, doc, [0.02, 0.15, 0.4, 0.9].map((r) => plain(m, doc, `Metal ${r}`, { metallic: 1, roughness: r, baseColor: [0.9, 0.8, 0.7] })), { shape: () => m.uvSphereMesh(32, 16, 0.9) });
+    return { doc, images: {} };
+  },
+  // Two drawings: lines before their own fills, and one brought to one depth, where what was drawn later hides what lies nearer.
+  drawings(m) {
+    const doc = stage(m, { samples: 32 });
+    const colors = [[0.9, 0.2, 0.1], [0.1, 0.7, 0.2], [0.1, 0.2, 0.9]];
+    const materials = colors.map((fillColor, i) => { const mat = plain(m, doc, `Ink${i}`); mat.gp = { showStroke: true, strokeColor: [0.05, 0.05, 0.05], showFill: true, fillColor }; return mat.id; });
+    for (const [k, depthOrder] of ['3D', '2D'].entries()) {
+      const strokes = colors.map((_, i) => ({ points: [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]].map(([x, , z]) => [x + i * 0.4 - 0.4, k ? [-1, 1, 0][i] : 0, z * 0.8 + i * 0.2 + 0.3]), cyclic: true, width: 12, material: i }));
+      m.addObject(doc, { type: 'GPENCIL', name: `Drawing ${depthOrder}`, location: [k * 3.4 - 1.7, 0, 0], data: { depthOrder, layers: [{ name: 'Layer', hide: false, color: [0, 0, 0], strokes }], activeLayer: 0 }, materials });
+    }
+    return { doc, images: {} };
+  },
+  // A view layer that leaves whole kinds out, as a render of it sees the document.
+  ...Object.fromEntries([['layer_no_solid', { solid: true }], ['layer_no_rest', { sky: true, strand: true, volumes: true, pencil: true, motionBlur: true }]].map(([name, without]) => [name, (m) => {
+    const { doc } = SCENES.fur(m);
+    Object.assign(doc.render, { samples: 48 });
+    m.addObject(doc, { type: 'VOLUME', name: 'Lit', location: [0, 2, 0], data: { kind: 'SPHERE', density: 1, res: 12, scale: 2, threshold: 0.4, colour: [0.85, 0.85, 0.85], emission: [0.8, 0.3, 0.1], emissionStrength: 1 } });
+    const ink = plain(m, doc, 'Ink'); ink.gp = { showStroke: true, strokeColor: [0.05, 0.05, 0.05], showFill: true, fillColor: [0.9, 0.2, 0.1] };
+    m.addObject(doc, { type: 'GPENCIL', name: 'Drawing', location: [0, 1, 0], data: { layers: [{ name: 'Layer', hide: false, color: [0, 0, 0], strokes: [{ points: [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], cyclic: true, width: 12, material: 0 }] }], activeLayer: 0 }, materials: [ink.id] });
+    doc.render.motionBlur = { enabled: true, shutter: 1, position: 'START' };
+    const layer = activeLayer(doc);
+    layer.without = without;
+    return { doc: layerDocument(doc, layer), images: {} };
+  }])),
+  // One layer of a drawing by itself, as layers with blend modes are drawn: its colours taken as they are, the layer under it a hole, on nothing.
+  drawing_layer_alone(m) {
+    const { doc } = SCENES.drawings(m);
+    Object.assign(doc.render, { filmTransparent: true, bounces: 1 });
+    doc.world = { ...doc.world, color: [0, 0, 0], strength: 0, useNodes: false };
+    const drawing = doc.objects.find((o) => o.name === 'Drawing 3D');
+    const [under, over] = [drawing.data.layers[0], { ...structuredClone(drawing.data.layers[0]), name: 'Over', opacity: 0.6 }];
+    over.strokes = over.strokes.map((s) => ({ ...s, points: s.points.map(([x, y, z]) => [x + 0.3, y - 0.5, z - 0.3]) }));
+    drawing.data = { ...drawing.data, layers: [under, over], only: { layers: ['Over'], mode: 'REGULAR', opacity: 1, alone: true } };
+    return { doc, images: {} };
+  },
+  // Every kind of surface that has chances of its own, close under a wide lamp.
+  lamp_lobes(m) {
+    const doc = stage(m, { width: 144, height: 80, samples: 256 });
+    doc.objects = doc.objects.filter((o) => o.type !== 'LIGHT');
+    doc.world.color = [0, 0, 0];
+    m.addObject(doc, { type: 'LIGHT', name: 'Wide', location: [0, 1, 3], data: { ...m.defaultLight('AREA'), energy: 150, shape: 'RECTANGLE', size: 8, sizeY: 2 } });
+    const of = (type, values) => tree(m, doc, `${type}${values.distribution ?? values.component ?? ''}`, (add) => [add(type, values), 'BSDF']);
+    row(m, doc, [of('BSDF_GLOSSY', { distribution: 'BECKMANN', Roughness: 0.3 }), of('BSDF_GLOSSY', { distribution: 'ASHIKHMIN_SHIRLEY', Roughness: 0.3, Anisotropy: 0.6 }), of('BSDF_GLASS', { Roughness: 0.3, IOR: 1.4 }), of('BSDF_REFRACTION', { Roughness: 0.2, IOR: 1.2 }), of('BSDF_TOON', { Size: 0.4, Smooth: 0.3 }),
+      of('BSDF_SHEEN', {}), of('BSDF_TRANSLUCENT', {}), of('BSDF_HAIR', { RoughnessU: 0.3, RoughnessV: 0.5 }), of('BSDF_HAIR_PRINCIPLED', {}), plain(m, doc, 'Coated', { baseColor: [0.2, 0.3, 0.7], coat: 1, coatRoughness: 0.2, sheen: 0.5, roughness: 0.6 })]);
+    return { doc, images: {} };
+  },
 };
+// The rooms of test/unit/rays.test.js: each kind of ray by itself, lamps from both sides of their chances, links.
+for (const name of Object.keys(ROOMS)) SCENES[`room_${name}`] = () => { const { doc } = roomOf(name); Object.assign(doc.render, { samples: 160, denoise: false, seed: 1 }); return { doc, images: {} }; };
 
 // ─────────────── every node
 
 const SKIP = new Set(['OUTPUT_MATERIAL', 'OUTPUT_WORLD', 'OUTPUT_AOV', 'GROUP', 'NG_INPUT', 'NG_OUTPUT', 'OUTPUT_LIGHT', 'OUTPUT_LINESTYLE', 'REROUTE']);
 /** Nodes that cast dice: only their means can be compared. */
-export const CHANCE = /^(AMBIENT_OCCLUSION|BEVEL)\./;
+export const CHANCE = /^(AMBIENT_OCCLUSION\.|BEVEL\.|MIX_SHADER\.|ADD_SHADER\.|(MatteGloss|GlassMatte|HoleMatte|ClearMatte|ClearMetal|Three|Cartoon|Corners|Corner dirt)$)/;
 /** Things to feed inputs with, so that a node's answer changes from place to place. */
 const FEED = { VALUE: ['X', 'Y', 'Z'] };
 
+/** Curves unlike each other and unlike a straight line. */
+const DRAWN = [[[0, 0.1], [0.4, 0.8], [1, 0.3]], [[0, 0], [0.3, 0.6, 'VECTOR'], [0.7, 0.2], [1, 1]], [[0.1, 0.05], [0.9, 0.8]], [[0, 0], [0.5, 0.2], [1, 0.9]]];
 /**
  * One material for each node type that gives a colour, a value or a vector, and one for each choice of each of its menus; its answer goes into Base
  * Color, whose pass holds it. Shaders go straight to the output. Returns [{ type, label, build(doc) → material, shader }].
@@ -394,7 +556,7 @@ export function nodeCases(m, { kinds = ['SHADER'] } = {}) {
         cases.push({
           type, shader, label: `${type}${choice ? `.${choice}` : ''}.${socket.name}`,
           build: (doc) => tree(m, doc, `${type}${choice ? `.${choice}` : ''}.${socket.name}`, (add, link) => {
-            const node = add(type, { ...values, ...(['image' in (spec.props ?? {})].includes(true) ? { image: 'img_test' } : {}), ...(type === 'ATTRIBUTE' || type === 'NAMED_ATTRIBUTE' ? { name: 'weight' } : {}) });
+            const node = add(type, { ...values, ...(spec.curve ? { curves: Object.fromEntries(spec.curve.map((k, i) => [k, DRAWN[i]])) } : {}), ...(['image' in (spec.props ?? {})].includes(true) ? { image: 'img_test' } : {}), ...(type === 'ATTRIBUTE' || type === 'NAMED_ATTRIBUTE' ? { name: 'weight' } : {}) });
             const place = add('TEX_COORD');
             const split = add('SEPARATE_XYZ');
             // A hash of the place must be given the very same numbers on both sides.
@@ -407,7 +569,7 @@ export function nodeCases(m, { kinds = ['SHADER'] } = {}) {
               if (input.type === 'VALUE' && turn < 2 && /^(A|B|Fac|Value|X|Y|Z|Height|Hue|W|Red|Green|Blue|Wavelength|Temperature)$/.test(input.name)) {
                 const range = add('MAP_RANGE', { 'From Min': -3, 'From Max': 3, 'To Min': input.name === 'Wavelength' ? 380 : input.name === 'Temperature' ? 1000 : 0.05, 'To Max': input.name === 'Wavelength' ? 720 : input.name === 'Temperature' ? 12000 : 0.95 });
                 link(split, FEED.VALUE[turn++ % 3], range, 'Value');
-                link(range, 'Result', node, input.name);
+                if (steps) { const whole = add('MATH', { operation: 'SNAP', B: 0.125 }); link(range, 'Result', whole, 'A'); link(whole, 'Value', node, input.name); } else link(range, 'Result', node, input.name);
               } else if (input.type === 'COLOR' && /^(A|Color|Image|Input|Base Color)$/.test(input.name) && !shader) {
                 const noise = add('TEX_NOISE', { Scale: 1.5, Detail: 1 });
                 link(noise, 'Color', node, input.name);

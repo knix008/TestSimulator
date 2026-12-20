@@ -1,18 +1,12 @@
 // The 3D viewport: navigation, shading, selection, modal transforms, edit-mode tools, sculpt and paint strokes.
 import * as THREE from 'three';
-import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GEOMETRY_TYPES, activeObject, evaluatedMesh, getObject, rotationFromQuat, rotationQuat, selectedObjects, worldBounds, worldMatrix } from '../../core/doc.js';
-import { edgeMap, faceCenter, faceNormal, selVSet, setFaceSelection, toTriangles, triangulateIndices, v3, selectionCenter } from '../../core/mesh.js';
+import { GEOMETRY_TYPES, activeObject, cameraData, evaluatedMesh, getObject, isVisible, rotationFromQuat, rotationQuat, selectedObjects, worldBounds, worldMatrix } from '../../core/doc.js';
+import { edgeMap, faceNormal, selVSet, triangulateIndices, v3, selectionCenter } from '../../core/mesh.js';
 import { allOps, getOp, selectionPivot, touch } from '../../core/ops.js';
-import { SCULPT_BRUSHES, vertexPaintDab, weightColor, weightPaintDab } from '../../core/sculpt.js';
-import { PAINT_BLENDS, PAINT_TOOLS, stencilOf, surfaceReader, texturePaintDab } from '../../core/paint.js';
-import { surfaceIndex } from '../../core/modifiers-more.js';
-import { layerControls, paintBuffer, stencilControls } from '../paintlayers.js';
 import { PROPORTIONAL_FALLOFFS, proportionalWeights } from '../../core/meshops.js';
-import { DYNTOPO_DETAILS, DYNTOPO_METHODS, dyntopoDetail } from '../../core/sculptmesh.js';
-import { beginSculpt } from '../livesculpt.js';
-import { baseColorImage } from '../sync.js';
+import { createPaintUi } from '../paintui.js';
+import { sessionTool } from '../sessiontool.js';
 import { onionFrames } from '../../core/scenes.js';
 import { NAVIGATION, clickRole, combine, dragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
 import { MODIFIERS } from '../../core/modifiers.js';
@@ -22,25 +16,53 @@ import { enumName, nameOf, t } from '../i18n.js';
 import { menuTitle, openMenu, openMenuBelow } from '../menus.js';
 import { COLORS, SceneSync } from '../sync.js';
 import { RealtimeRenderer, realtimeWanted } from '../realtime.js';
-import { ViewRender } from '../viewrender.js';
+import { ViewLook, keepColours, lookFor } from '../viewlook.js';
+import { ViewRender, viewSettings } from '../viewrender.js';
 import { CameraView } from '../cameraview.js';
 import { setLens } from '../lens3.js';
-import { colorField, numField, panel, row, select, toggle, vecField, button, sideHead } from '../widgets.js';
-import { knifeCut } from '../../core/meshtools.js';
+import { createGizmoView } from '../gizmoview.js';
+import { createViewTransform } from '../viewtransform.js';
+import { edgesTouch } from '../regionpick.js';
+import { createViewNav } from '../viewnav.js';
+import { createAssetShelf } from '../assetshelf.js';
+import { objectAssetItems } from '../assetui.js';
+import { foldHeader } from '../viewheader.js';
+import { createEndless } from '../endless.js';
+import { createWheel } from '../viewwheel.js';
+import { movePointer } from '../../platform/native.js';
+import { createVertDrag } from '../vertdrag.js';
+import { DepthPictures, meshSeen } from '../meshseen.js';
+import { createViewMenus } from '../viewmenus.js';
+import { toolMenu } from '../treeui.js';
+import { numField, panel, row, select, toggle, vecField, button, sideHead } from '../widgets.js';
 import { openQuadRemesh, runAlgo } from '../meshalgoui.js';
 import { propsForm } from '../opform.js';
 import { addonMenuEntries, addonPanelSections } from '../addonui.js';
 import { addonMenuItems } from '../../core/addons.js';
 import { selectShapes } from '../mouseprefs.js';
 import { HAIR_BRUSHES } from '../../core/hairedit.js';
+import { numberedCollections } from '../../core/sceneops.js';
+import { underSky } from '../../core/layerparts.js';
+import { isSelectable } from '../../core/viewlayers.js';
+import { ViewEffects } from '../effectsgl.js';
+import { withoutDrawings } from '../effectspass.js';
+import { hasBlends } from '../../core/gpencilblend.js';
+import { objectMenus } from '../objectmenus.js';
+import { editVoxelSize } from '../voxelsize.js';
 import { hairBrush, hairBrushPanel, hairStroke } from '../physicsui.js';
+import { createPointsUi, isPointType } from '../curvesui.js';
+import { createBonesUi } from '../bonesui.js';
+import { bonePanels } from '../bonepanels.js';
+import { createMeshUi } from '../meshui.js';
+import { createParticleUi } from '../particleui.js';
+import { createPhysicsMenus } from '../physicstools.js';
 
 const DEG = Math.PI / 180;
-const MODE_ICON = { OBJECT: 'object', EDIT: 'mesh', SCULPT: 'tool-brush', VERTEX_PAINT: 'tool-brush', WEIGHT_PAINT: 'tool-brush', TEXTURE_PAINT: 'tool-brush', POSE: 'armature', PAINT_GPENCIL: 'gpencil', PARTICLE_EDIT: 'particles' };
+const MODE_ICON = { OBJECT: 'object', EDIT: 'mesh', SCULPT: 'tool-brush', VERTEX_PAINT: 'tool-brush', WEIGHT_PAINT: 'tool-brush', TEXTURE_PAINT: 'tool-brush', POSE: 'armature', PAINT_GPENCIL: 'gpencil', SCULPT_GPENCIL: 'gp-smooth', VERTEX_GPENCIL: 'vertex-paint', WEIGHT_GPENCIL: 'mod-weight', PARTICLE_EDIT: 'particles', SCULPT_CURVES: 'hair' };
 const SHADINGS = [['WIRE', 'wire', 'Wireframe', '와이어프레임'], ['SOLID', 'solid', 'Solid', '솔리드'], ['MATERIAL', 'shaded', 'Material Preview', '재질 미리보기'], ['RENDERED', 'rendered', 'Rendered', '렌더']];
 
 /** Tool choice survives switching workspaces. */
-export const sessionTool = { name: 'select', brush: 'DRAW', radius: 0.5, strength: 0.5, symmetryX: false, symmetryY: false, symmetryZ: false, paintColor: [1, 0.2, 0.1], paintTool: 'DRAW', stencil: '', stencilMode: 'COLOR', stencilSize: 256, stencilAngle: 0, cloneAt: null, weight: 1, paintBlend: 'MIX', group: '', dyntopo: false, detail: 0.1, detailMode: 'CONSTANT', detailPixels: 12, detailPercent: 25, detailMethod: 'SUBDIVIDE_COLLAPSE' };
+export { sessionTool };
 
 export function createView3D(app, el, area) {
   const state = area.state ??= { shading: area.shading ?? 'SOLID', xray: false, grid: app.settings.viewGrid !== false, sidebar: false, toolbar: true, stats: false, wire: false, target: [0, 0, 0.5], dist: 18, yaw: 18, pitch: 22, roll: 0, persp: true, camView: false };
@@ -59,8 +81,7 @@ export function createView3D(app, el, area) {
     return { dispose() { root.remove(); }, update() {}, header(hdr) { hdr.append(); }, onKey: () => false };
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
+  const look = new ViewLook(renderer);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.debug.checkShaderErrors = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -189,128 +210,90 @@ export function createView3D(app, el, area) {
   cageMats.seam = new THREE.LineBasicMaterial({ color: 0xe04040, depthTest: cageMats.edge.depthTest });
   cageMats.sharp = new THREE.LineBasicMaterial({ color: 0x28c8d8, depthTest: cageMats.edge.depthTest });
   cageMats.crease = new THREE.LineBasicMaterial({ color: 0xd040c0, depthTest: cageMats.edge.depthTest });
-  /** The points Edit Mode moves on curves and surfaces: the arrays themselves, so that writing to them changes the object. */
-  const controlPoints = (obj) => (obj.type === 'SURFACE' ? obj.data.points : obj.data.splines.flatMap((s) => s.points));
+  /** Editing anything made of points or letters, and sculpting hair: curvesui.js. */
+  const points = createPointsUi(app, {
+    root, canvas, scene, state, tool: sessionTool, project: (p) => project(p), plane: (x, y, through) => planePoint(x, y, through), pixel: (p) => pixelAt(p), eye: (p) => hairView.eye(p), ray: (x, y) => castAt(x, y).ray.clone(), camera: () => camera, mouse: () => mouse, redraw: () => redraw(), refresh: () => update(), buildCage: () => buildCage(),
+    hitScene: (x, y) => { castAt(x, y); const hit = raycaster.intersectObjects(sync.pickables().filter((m) => m.isMesh), false)[0]; return hit && { point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) }; },
+    startModal: (...args) => startModal(...args), opItem: (...args) => opItem(...args), openMenuAt: (items) => openMenu(items, rootPoint().x, rootPoint().y), toggleProportional: () => toggleProportional(), eatMenu: () => { rightRole = 'dragged'; }, isActive: () => Boolean(root.closest('.area')?.classList.contains('active-area')),
+  });
+  /** The hair of Particle Edit: particleui.js. */
+  const strands = createParticleUi(app, {
+    state, project: (p) => project(p), eye: (p) => hairView.eye(p), mouse: () => mouse, opItem: (...args) => opItem(...args), openMenuAt: (items) => openMenu(items, rootPoint().x, rootPoint().y), startModal: (...args) => startModal(...args),
+    startBox: () => startBoxOnce(), startCircle: () => startCircle(), toggleProportional: () => toggleProportional(),
+  });
+  /** Editing a mesh: meshui.js. */
+  const meshes = createMeshUi(app, {
+    root, canvas, tool: sessionTool, project: (p) => project(p), cast: (x, y) => castAt(x, y), camera: () => camera, mouse: () => mouse, size: () => size(), pixel: (p) => perPixel(p), plane: (x, y, through) => planePoint(x, y, through),
+    frame: () => frameShare, redraw: () => redraw(), startModal: (...args) => startModal(...args), opItem: (...args) => opItem(...args), algoItem: (...args) => algoItem(...args), extrude: () => extrudeModal(), loopCut: () => loopCutAtMouse(), get objects() { return objects; },
+    worldVerts: (obj) => worldVerts(obj), seen: (obj) => seen(obj), rootPoint: () => rootPoint(), eatMenu: () => { rightRole = 'dragged'; },
+    middle: () => { const obj = activeObject(app.doc); return (app.doc.mode === 'EDIT' && obj?.type === 'MESH' ? new THREE.Vector3(...(selectionCenter(obj.data) ?? [0, 0, 0])).applyMatrix4(worldMatrix(app.doc, obj)) : new THREE.Vector3(...app.doc.cursor)).toArray(); },
+    hitScene: (x, y) => { castAt(x, y); const hit = raycaster.intersectObjects(sync.pickables().filter((m) => m.isMesh), false)[0]; return hit && { point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) }; },
+  });
+  /** Bones, in Edit Mode and Pose Mode: bonesui.js. */
+  const boneSide = bonePanels(app);
+  const bones = createBonesUi(app, {
+    state, project: (p) => project(p), camera: () => camera, pixel: (p) => pixelAt(p), plane: (x, y, through) => planePoint(x, y, through), mouse: () => mouse, redraw: () => redraw(), opItem: (...args) => opItem(...args), openMenuAt: (items) => openMenu(items, rootPoint().x, rootPoint().y),
+    startModal: (...args) => startModal(...args), startBox: () => startBoxOnce(), startCircle: () => startCircle(), eatMenu: () => { rightRole = 'dragged'; },
+  });
+  /** Sculpting and painting: paintui.js. */
+  const paint = createPaintUi(app, {
+    root, canvas, state, camera: () => camera, size: () => size(), mouse: () => mouse, redraw: () => redraw(), draw: () => draw(), grab: (w, height) => grab(w, height), opItem: (...args) => opItem(...args),
+    openMenuAt: (items) => openMenu(items, rootPoint().x, rootPoint().y), eatMenu: () => { rightRole = 'dragged'; }, voxel: () => startVoxelSize(),
+  });
   const clearCage = () => {
     for (const c of [...cage.children]) { cage.remove(c); c.geometry?.dispose(); }
   };
+  /** Vertices that are dragged take their drawing along (vertdrag.js); it is made anew when something else has changed. */
+  const vertDrag = createVertDrag();
+  const depths = new DepthPictures(renderer);
+  let caged = null;
+  const cageOf = (obj) => { const m = obj.data; return { m, rev: app.doc._rev, parts: [m.faces, m.selV, m.selE, m.selF, m.selMode, m.hideV, m.hideF, m.hideE, m.marks, m.active], sizes: [m.verts.length, m.faces.length, m.selV?.length, m.selE?.length, m.selF?.length] }; };
+  const sameCage = (a, b) => Boolean(a) && a.m === b.m && a.parts.every((x, i) => x === b.parts[i]) && a.sizes.every((x, i) => x === b.sizes[i]);
+  const editedMesh = () => { const obj = activeObject(app.doc); return app.doc.mode === 'EDIT' && obj?.type === 'MESH' && meshes.active() ? obj : null; };
+  /** Before the scene is brought up to date: does the surface of the edited mesh follow the drag by itself? */
+  const followVerts = () => {
+    const obj = editedMesh();
+    const item = obj && sync.items.get(obj.id);
+    sync.heldId = null;
+    if (!item) return;
+    const dragged = transforms.modal() && caged && sameCage(caged, cageOf(obj));
+    if (dragged && vertDrag.step(obj, item)) sync.heldId = obj.id;
+    else if (vertDrag.active && vertDrag.finish(obj, item)) sync.adopt(app.doc, obj);
+  };
   const buildCage = () => {
-    clearCage();
-    const doc = app.doc;
-    const obj = activeObject(doc);
-    if (doc.mode === 'EDIT' && (obj?.type === 'CURVE' || obj?.type === 'SURFACE')) {
-      cage.matrix.copy(worldMatrix(doc, obj));
+    const obj = editedMesh();
+    const now = obj && cageOf(obj);
+    if (now && sameCage(caged, now) && (caged.rev === now.rev || sync.heldId === obj.id)) {
+      if (sync.heldId === obj.id) { vertDrag.moveCage(cage); caged.rev = now.rev; }
+      cage.matrix.copy(worldMatrix(app.doc, obj));
       cage.matrixWorldNeedsUpdate = true;
-      const points = controlPoints(obj);
-      const lines = [];
-      if (obj.type === 'SURFACE') {
-        const { pointsU: nu, pointsV: nv, points: list, cyclicU, cyclicV } = obj.data;
-        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-          const p = list[i + j * nu];
-          if (i < nu - 1 || cyclicU) lines.push(p[0], p[1], p[2], ...list[((i + 1) % nu) + j * nu].slice(0, 3));
-          if (j < nv - 1 || cyclicV) lines.push(p[0], p[1], p[2], ...list[i + ((j + 1) % nv) * nu].slice(0, 3));
-        }
-      } else {
-        for (const s of obj.data.splines) s.points.forEach((p, i) => { const q = s.points[(i + 1) % s.points.length]; if (i < s.points.length - 1 || s.cyclic) lines.push(p[0], p[1], p[2], q[0], q[1], q[2]); });
-      }
-      if (lines.length) cage.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3)), cageMats.edge));
-      const [normal, chosen] = [[], []];
-      points.forEach((p, i) => (state.pointSel?.includes(i) ? chosen : normal).push(p[0], p[1], p[2]));
-      const add = (pts, mat) => { if (pts.length) cage.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), mat)); };
-      add(normal, cageMats.vert);
-      add(chosen, cageMats.vertSel);
       return;
     }
-    if (doc.mode !== 'EDIT' || obj?.type !== 'MESH') return;
-    cage.matrix.copy(worldMatrix(doc, obj));
-    cage.matrixWorldNeedsUpdate = true;
-    const mesh = obj.data;
-    const sel = new Set(mesh.selV);
-    const selectedF = mesh.selMode === 'face' ? new Set(mesh.selF) : null;
-    const isFaceSel = (f, face) => (selectedF ? selectedF.has(f) : face.every((i) => sel.has(i)));
-    const [edgeN, edgeS] = [[], []];
-    for (const e of edgeMap(mesh).values()) {
-      const selected = selectedF ? e.faces.some((f) => selectedF.has(f)) : sel.has(e.a) && sel.has(e.b);
-      (selected ? edgeS : edgeN).push(...mesh.verts[e.a], ...mesh.verts[e.b]);
-    }
-    const lines = (pts, mat) => { if (pts.length) cage.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), mat)); };
-    lines(edgeN, cageMats.edge);
-    lines(edgeS, cageMats.edgeSel);
-    for (const [kind, mat] of [['crease', cageMats.crease], ['sharp', cageMats.sharp], ['seam', cageMats.seam]]) {
-      const pts = [];
-      for (const key of Object.keys(mesh.marks?.[kind] ?? {})) {
-        const [a, b] = key.split('_').map(Number);
-        if (mesh.verts[a] && mesh.verts[b]) pts.push(...mesh.verts[a], ...mesh.verts[b]);
-      }
-      lines(pts, mat);
-    }
-    if (mesh.selMode !== 'face') {
-      const [vN, vS] = [[], []];
-      mesh.verts.forEach((v, i) => (sel.has(i) ? vS : vN).push(...v));
-      const points = (pts, mat) => { if (pts.length) cage.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), mat)); };
-      points(vN, cageMats.vert);
-      points(vS, cageMats.vertSel);
-    }
-    const tri = toTriangles({ ...mesh, smooth: false, colors: null, uvs: null });
-    const [fN, fS] = [[], []];
-    tri.triFace.forEach((f, t) => {
-      const list = isFaceSel(f, mesh.faces[f]) ? fS : fN;
-      for (let k = 0; k < 9; k++) list.push(tri.positions[t * 9 + k]);
-    });
-    const faces = (pts, mat) => { if (pts.length) cage.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), mat)); };
-    faces(fN, cageMats.face);
-    faces(fS, cageMats.faceSel);
-    if (mesh.selMode === 'face') {
-      const dots = [];
-      mesh.faces.forEach((f) => dots.push(...faceCenter(mesh, f)));
-      cage.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dots, 3)), cageMats.vert));
-    }
+    caged = now;
+    clearCage();
+    if (strands.cage(cage) || bones.cage(cage) || points.cage(cage, cageMats)) return;
+    meshes.cage(cage, cageMats);
   };
 
   // ── Transform gizmo
-  const proxy = new THREE.Object3D();
-  scene.add(proxy);
-  const gizmo = new TransformControls(camera, canvas);
-  gizmo.setSize(0.8);
-  gizmo.attach(proxy);
-  const gizmoHelper = gizmo.getHelper();
-  scene.add(gizmoHelper);
-  let gizmoStart = null;
-  gizmo.addEventListener('dragging-changed', (e) => {
-    if (e.value) {
-      gizmoStart = { xform: beginXform(), pos: proxy.position.clone(), quat: proxy.quaternion.clone(), scale: proxy.scale.clone() };
-    } else if (gizmoStart) {
-      const name = { translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[gizmo.mode];
-      gizmoStart = null;
-      proxy.scale.set(1, 1, 1);
-      proxy.quaternion.identity();
-      app.commit(name);
-    }
+  const perPixel = (p) => { const k = 2 / (camera.projectionMatrix.elements[5] * size().h); return camera.isPerspectiveCamera ? Math.max(1e-6, -new THREE.Vector3(...p).applyMatrix4(camera.matrixWorldInverse).z) * k : k; };
+  /** Moving, turning, sizing and every other transform, by key and by handle: viewtransform.js. */
+  const transforms = createViewTransform(app, {
+    root, canvas, scene, state, tool: sessionTool, camera: () => camera, project: (p) => project(p), plane: (x, y, through) => planePoint(x, y, through), ray: (x, y) => castAt(x, y).ray.clone(), size: () => size(), mouse: () => mouse, pixel: perPixel,
+    world: (p) => new THREE.Vector3(...p).applyMatrix4(worldMatrix(app.doc, activeObject(app.doc))).toArray(), snapPoint: (target, x) => snapPoint(target, x), redraw: () => redraw(), strands: (pivot) => strands.beginXform(pivot),
+    anySelected: () => { const { doc } = app; if (bones.active()) return bones.anySelected(); if (doc.mode !== 'EDIT') return doc.selected.length > 0; return points.anySelected() ?? (activeObject(doc)?.type !== 'MESH' || activeObject(doc).data.selV.length > 0); },
   });
-  gizmo.addEventListener('objectChange', () => {
-    if (!gizmoStart) return;
-    const delta = proxy.position.clone().sub(gizmoStart.pos);
-    const turn = proxy.quaternion.clone().multiply(gizmoStart.quat.clone().invert());
-    const s = proxy.scale.clone();
-    applyXform(gizmoStart.xform, delta, turn, s);
-    app.touch();
+  /** Looking about, locks, gestures over the view, local view, clipping, regions, rulers: viewnav.js; its menus and keys: viewmenus.js. */
+  const nav = createViewNav(app, {
+    quadPlanes: () => app.quads?.planes(area) ?? [], root, canvas, state, transforms, camera: () => camera, size: () => size(), mouse: () => mouse, project: (p) => project(p), plane: (x, y, through) => planePoint(x, y, through), ray: (x, y) => castAt(x, y).ray.clone(), redraw: (why) => redraw(why), update: () => update(), updateCamera: () => updateCamera(),
+    glide: (change) => glide(change), leaveCamera: () => leaveCamera(), viewDrag: (...args) => viewDrag(...args), orbitPivot: (p) => orbitPivot(p), zoomBy: (k, p) => zoomBy(k, p), regionSelect: (within, how) => regionSelect(within, how), click: (p, how) => clickSelect(p, how, performance.now()), frameSelected: () => frameSelected(),
+    pickObjects: (x, y) => pickObjects(x, y), frameShare: () => { updateCamera(); return frameShare; }, gridSpacing: () => gridSpacing, snapPoint: (target) => snapPoint(target, { kind: 'none', list: [] }), hitScene: (x, y) => { castAt(x, y); return surfaceHit(); }, castFrom: (from, way) => { raycaster.set(new THREE.Vector3(...from), new THREE.Vector3(...way)); return surfaceHit()?.point ?? null; },
+    modes: () => MODES().map((mode) => ({ label: enumName(mode), icon: MODE_ICON[mode], checked: app.doc.mode === mode, testid: `mode-${mode}`, onClick: () => app.op('object.mode_set', { mode }) })), pickBone: (i, how) => bones.pickBone?.(i, how),
   });
-  const updateGizmo = () => {
-    const doc = app.doc;
-    const tool = sessionTool.name;
-    const usable = (doc.mode === 'OBJECT' || doc.mode === 'EDIT') && ['move', 'rotate', 'scale'].includes(tool) && doc.selected.length && !modal;
-    const hasSel = doc.mode === 'EDIT' ? (activeObject(doc)?.data?.selV?.length ?? 0) > 0 : true;
-    const show = Boolean(usable && hasSel && activeObject(doc)?.type !== undefined);
-    gizmoHelper.visible = show;
-    gizmo.enabled = show;
-    if (show && !gizmoStart) {
-      gizmo.setMode({ move: 'translate', rotate: 'rotate', scale: 'scale' }[tool]);
-      gizmo.camera = camera;
-      proxy.position.set(...selectionPivot(doc));
-      proxy.quaternion.identity();
-      proxy.scale.set(1, 1, 1);
-    }
-  };
+  const treeGizmos = createGizmoView(app, {
+    root, canvas, redraw: () => redraw(), focus: () => { canvas.focus({ preventScroll: true }); app.setActiveArea(area); }, project: (p) => project(p), size: () => app.settings.gizmoSize ?? 80, busy: () => Boolean(transforms.modal()) || state.treeGizmos === false,
+    ray: (x, y) => { const r = castAt(x, y).ray; return { from: r.origin.toArray(), look: r.direction.toArray() }; }, perPixel,
+  });
 
   // ── Motion paths and onion ghosts
   const pathGroup = new THREE.Group();
@@ -379,17 +362,19 @@ export function createView3D(app, el, area) {
     anim = ms > 0 && !wasCamera && !state.camView ? { from, t0: performance.now(), ms } : null;
     redraw();
   };
-  const size = () => ({ w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) });
+  let posing = null; // { w, h } while the view is drawn as a picture of another size
+  const size = () => posing ?? ({ w: Math.max(1, root.clientWidth), h: Math.max(1, root.clientHeight) });
   let frameShare = null; // how much of the view the camera's picture takes: [across, down]
   const ROOM = 1.06;
   const updateCamera = () => {
+    if (!posing) app.quads?.settle(area);
     const { w, h: H } = size();
     const doc = app.doc;
     const camObj = state.camView ? getObject(doc, doc.activeCamera) : null;
-    camera = (camObj ? camObj.data.kind !== 'ORTHO' : state.persp) ? persp : ortho;
+    const c = camObj ? cameraData(doc, camObj) : null;
+    camera = (c ? c.kind !== 'ORTHO' : state.persp) ? persp : ortho;
     frameShare = null;
     if (camObj) {
-      const c = camObj.data;
       const m = worldMatrix(doc, camObj);
       const [at, turn, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
       m.decompose(at, turn, scale); // the camera's own scale is not part of where it looks
@@ -398,9 +383,15 @@ export function createView3D(app, el, area) {
       camera.matrixWorld.copy(camera.matrix);
       camera.matrixWorldInverse.copy(camera.matrix).invert();
       // The picture's frame fits inside the view, with a little room around it.
-      frameShare = setLens(camera, c, doc.render.width, doc.render.height, w / H, ROOM);
+      frameShare = setLens(camera, c, doc.render.width, doc.render.height, w / H, posing ? 1 : ROOM / (state.camZoom ?? 1));
+      if (state.camShift && !posing) {
+        // The whole picture moved across the view.
+        camera.projectionMatrix.premultiply(new THREE.Matrix4().makeTranslation(state.camShift[0], state.camShift[1], 0));
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+        frameShare.push(...state.camShift);
+      }
     } else {
-      const view = shownView();
+      const view = nav.follow(shownView());
       const pos = new THREE.Vector3(...view.target).add(viewDir(view).multiplyScalar(view.dist));
       persp.matrixAutoUpdate = true;
       if (camera === persp) {
@@ -420,7 +411,6 @@ export function createView3D(app, el, area) {
       camera.quaternion.copy(viewQuat(view));
       camera.updateMatrixWorld();
     }
-    gizmo.camera = camera;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const forward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
@@ -440,7 +430,7 @@ export function createView3D(app, el, area) {
     state.dist = Math.max(0.5, radius / Math.tan(22.5 * DEG)) * 1.15;
     state.camView = false;
   };
-  const frameAll = () => { const list = app.doc.objects.filter((o) => !o.hide); glide(() => frameBox(list.length ? worldBounds(app.doc, list) : null)); };
+  const frameAll = () => { const list = app.doc.objects.filter((o) => nav.shows(o)); glide(() => frameBox(list.length ? worldBounds(app.doc, list) : null)); };
   const frameSelected = () => {
     const doc = app.doc;
     const obj = activeObject(doc);
@@ -451,7 +441,7 @@ export function createView3D(app, el, area) {
       const min = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k])));
       const max = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k])));
       glide(() => frameBox({ min, max }));
-    } else {
+    } else if (bones.box() ?? points.box()) glide(() => frameBox(bones.box() ?? points.box())); else {
       const list = selectedObjects(doc);
       if (list.length) glide(() => frameBox(worldBounds(doc, list)));
     }
@@ -465,25 +455,40 @@ export function createView3D(app, el, area) {
   let dirty = true;
   let realtime = null;
   let traced = null;
-  const redraw = () => { dirty = true; app.requestFrame(); };
+  let viewOnly = false;
+  /** `why` = 'view': nothing but the view has changed. */
+  const redraw = (why) => { viewOnly = why === 'view' && (viewOnly || !dirty); dirty = true; app.requestFrame(); };
   const camView = new CameraView(canvas, redraw);
   scene.add(camView.back);
   let lastW = 0;
   let lastH = 0;
+  /** What lies over the scene to work with it, and is no part of its picture. */
+  const marks = () => {
+    const own = new Set([sync.root, sync.instanceRoot, sync.volumeRoot, sync.lightsGroup, studio]);
+    const out = scene.children.filter((c) => !own.has(c) && !c.isLight);
+    for (const item of sync.items.values()) for (const part of [item.hull, item.wire, item.points, item.mesh ? item.lines : null]) if (part) out.push(part);
+    return out;
+  };
+  const keepMarks = () => { if (look.look) keepColours(...marks(), sync.lightsGroup); };
 
   const draw = () => {
     const { w, h: H } = size();
     if (w !== lastW || H !== lastH) { renderer.setSize(w, H, false); lastW = w; lastH = H; }
     const doc = app.doc;
     updateCamera();
+    points.notes.sync();
     // Texture paint shows the picture being painted, whatever the viewport was set to.
     const shading = doc.mode === 'TEXTURE_PAINT' && (state.shading === 'SOLID' || state.shading === 'WIRE') ? 'MATERIAL' : state.shading;
     const rendered = shading === 'RENDERED';
-    const full = rendered && realtimeWanted(doc);
+    const lit = rendered ? underSky(doc) : doc;
+    const full = rendered && realtimeWanted(lit);
     if (full && !realtime) { realtime = new RealtimeRenderer(renderer); realtime.onReady = redraw; }
     sync.realtime = full ? realtime : null;
     sync.hairWeights = doc.mode === 'PARTICLE_EDIT' && hairBrush.tool === 'WEIGHT';
-    sync.sync(doc, { shading, xray: state.xray, images: app.imageCache?.(), wires: state.wire });
+    sync.only = nav.localIds();
+    sync.apart = true;
+    followVerts();
+    sync.sync(doc, { shading, xray: state.xray, images: app.imageCache?.(), wires: state.wire, viewOnly });
     sync.syncLights(doc, rendered);
     updatePaths(doc);
     renderer.shadowMap.enabled = rendered;
@@ -491,24 +496,26 @@ export function createView3D(app, el, area) {
     for (const item of sync.items.values()) {
       if (item.wire && state.wire && item.group.visible && doc.mode !== 'EDIT') item.wire.visible = true;
     }
-    scene.environment = shading === 'MATERIAL' ? envMap() : null;
+    const around = shading === 'MATERIAL' ? app.studioLights?.surroundings(state, pmrem) ?? null : null;
+    scene.environment = shading === 'MATERIAL' ? around ?? envMap() : null;
+    // A picture of surroundings has its top up, and so has this scene along Z.
+    scene.environmentRotation.set(around ? Math.PI / 2 : 0, 0, 0);
+    look.use(lookFor(shading, doc.render));
     if (rendered) {
-      const c = doc.world.color;
-      const k = doc.world.strength;
-      scene.background = new THREE.Color(c[0] * k, c[1] * k, c[2] * k);
+      const c = lit.world.color;
+      const k = lit.world.strength;
+      scene.background = look.shown(c.map((x) => x * k));
       scene.environment = null;
     } else {
       const style = getComputedStyle(root);
       scene.background = new THREE.Color(style.getPropertyValue('--viewport-a').trim() || '#3b3b3b');
       gridStyle = { bg: style.getPropertyValue('--viewport-a').trim() || '#3b3b3b', text: style.getPropertyValue('--text').trim() || '#dcdcdc' };
     }
-    renderer.toneMapping = rendered || shading === 'MATERIAL' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     updateGrid();
     grid.visible = state.grid && !rendered;
-    if (frameShare) camView.update(doc, getObject(doc, doc.activeCamera).data, frameShare, { w, H }, { images: app.imageCache?.(), rendered });
+    if (frameShare) camView.update(doc, cameraData(doc, getObject(doc, doc.activeCamera)), frameShare, { w, H }, { images: app.imageCache?.(), rendered });
     else if (camView.shown !== false) camView.hide();
-    gizmo.setSize((app.settings.gizmoSize ?? 80) / 100);
-    cursor3d.visible = !rendered;
+    cursor3d.visible = !rendered && !posing;
     cursor3d.position.set(...doc.cursor);
     const scale = camera === persp ? cursor3d.position.distanceTo(new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld)) * 0.07 : state.dist * 0.07;
     cursor3d.scale.setScalar(scale);
@@ -521,24 +528,108 @@ export function createView3D(app, el, area) {
     originsGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     origins.visible = pts.length > 0 && doc.mode === 'OBJECT' && !rendered;
     buildCage();
-    updateGizmo();
-    if (full) realtime.render(doc, sync, camera, { width: renderer.domElement.width, height: renderer.domElement.height, images: app.imageCache?.(), fresh: !anim });
+    transforms.updateGizmo();
+    const undress = nav.beforeDraw(renderer, sync, { rendered, shading });
+    keepMarks();
+    if (full) realtime.render(lit, sync, camera, { width: renderer.domElement.width, height: renderer.domElement.height, images: app.imageCache?.(), fresh: !anim });
     else renderer.render(scene, camera);
-    drawTraced(doc, rendered);
+    const over = drawTraced(lit, rendered);
+    if (drawEffects(lit) || over) handlesOnTop();
+    undress();
+    nav.drawMarks();
     camView.drawFront(renderer);
     updateNavGizmo();
+    meshes.tools.frame();
+    paint.frame();
     updateTexts();
+    treeGizmos.update();
     dirty = false;
-    if (anim) redraw();
+    viewOnly = false;
+    if (anim) redraw('view');
+  };
+
+  /** The view as it is drawn, as a picture of any size: its pixels, the top line first. `scene`: through the scene's camera, plain, instead of as the view is. */
+  const shoot = async (width, height, { scene: plain = false } = {}) => {
+    const kept = { camView: state.camView, shading: state.shading, grid: state.grid, gizmos: state.gizmos, pixels: renderer.getPixelRatio() };
+    try {
+      posing = { w: width, h: height };
+      nav.shooting = true;
+      state.gizmos = [];
+      if (plain) Object.assign(state, { camView: Boolean(getObject(app.doc, app.doc.activeCamera)), shading: 'SOLID', grid: false });
+      renderer.setPixelRatio(1);
+      draw();
+      // The path-traced view is asked for all of its samples.
+      if (traced) for (const end = performance.now() + 600000; traced && traced.done < viewSettings(app.doc.render).samples && !traced.problem && performance.now() < end;) { await new Promise((r) => { setTimeout(r, 40); }); draw(); }
+      const gl = renderer.getContext();
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const out = new Uint8ClampedArray(pixels.length);
+      for (let y = 0; y < height; y++) out.set(pixels.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+      for (let i = 3; i < out.length; i += 4) out[i] = 255;
+      return out;
+    } finally {
+      posing = null;
+      nav.shooting = false;
+      const { pixels, ...looks } = kept;
+      Object.assign(state, looks);
+      renderer.setPixelRatio(pixels);
+      lastW = 0;
+      draw();
+    }
+  };
+
+  /** What is seen, as a picture of any size without helpers or background: { width, height, rgba, clip }, `clip` taking places of the scene to it. */
+  const grab = (width, height) => {
+    draw();
+    const { w, h: H } = size();
+    const eye = camera.clone(false);
+    // As high as the view shows, as wide as the picture's shape asks for.
+    const k = (w / H) / (width / height);
+    eye.matrixAutoUpdate = false;
+    eye.matrixWorldAutoUpdate = false;
+    eye.matrixWorld.copy(camera.matrixWorld);
+    eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    eye.projectionMatrix.copy(camera.projectionMatrix);
+    for (const i of [0, 4, 8, 12]) eye.projectionMatrix.elements[i] *= k;
+    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+    const hidden = marks().filter((c) => c.visible);
+    const target = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, samples: 4 });
+    const [back, alpha] = [scene.background, renderer.getClearAlpha()];
+    for (const c of hidden) c.visible = false;
+    scene.background = null;
+    renderer.setClearAlpha(0);
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, eye);
+    const light = new Float32Array(width * height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, light);
+    renderer.setRenderTarget(null);
+    renderer.setClearAlpha(alpha);
+    scene.background = back;
+    for (const c of hidden) c.visible = true;
+    target.dispose();
+    const rgba = new Uint8ClampedArray(light.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const [i, o] = [((height - 1 - y) * width + x) * 4, (y * width + x) * 4];
+      const a = Math.min(1, light[i + 3]);
+      for (let c = 0; c < 3; c++) { const v = a > 0 ? light[i + c] / a : 0; rgba[o + c] = (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255; }
+      rgba[o + 3] = a * 255;
+    }
+    redraw();
+    return { width, height, rgba, clip: eye.projectionMatrix.clone().multiply(eye.matrixWorldInverse).toArray() };
   };
 
   /** The path tracer's picture over the quick one, with the transform gizmo back on top. */
   const drawTraced = (doc, rendered) => {
-    if (!rendered || doc.render.viewEngine !== 'PATH') { if (traced) { traced.dispose(); traced = null; } return; }
+    if (!rendered || doc.render.viewEngine !== 'PATH') { if (traced) { traced.dispose(); traced = null; } return false; }
     traced ??= new ViewRender(renderer, redraw);
-    const through = state.camView ? getObject(doc, doc.activeCamera)?.data : null;
-    if (!traced.draw(doc, camera, { width: renderer.domElement.width, height: renderer.domElement.height, images: app.imageCache?.(), data: through, share: frameShare, moving: Boolean(anim) }) || !gizmoHelper.visible) return;
-    const others = scene.children.filter((c) => c !== gizmoHelper && c.visible);
+    const through = state.camView ? cameraData(doc, getObject(doc, doc.activeCamera)) : null;
+    return traced.draw(withoutDrawings(doc, { render: false }), camera, { width: renderer.domElement.width, height: renderer.domElement.height, images: app.imageCache?.(), data: through, share: frameShare, moving: Boolean(anim), only: nav.localIds(), region: nav.regionShare() });
+  };
+  /** The handles stay in front of what is laid over the drawn view. */
+  const handlesOnTop = () => {
+    if (!transforms.helpers().some((c) => c.visible)) return;
+    const others = scene.children.filter((c) => !transforms.helpers().includes(c) && c.visible);
     const [back, clear] = [scene.background, renderer.autoClear];
     for (const c of others) c.visible = false;
     scene.background = null;
@@ -549,6 +640,9 @@ export function createView3D(app, el, area) {
     scene.background = back;
     for (const c of others) c.visible = true;
   };
+  let effects = null;
+  /** Drawings with effects over what is drawn so far. */
+  const drawEffects = (doc) => doc.objects.some((o) => o.effects?.length || hasBlends(o)) && (effects ??= new ViewEffects(renderer)).draw(doc, sync, camera);
 
   // ── Picking
   const ndc = (x, y) => { const { w, h: H } = size(); return new THREE.Vector2((x / w) * 2 - 1, -(y / H) * 2 + 1); };
@@ -559,6 +653,11 @@ export function createView3D(app, el, area) {
     const { w, h: H } = size();
     const v = new THREE.Vector3(...p).project(camera);
     return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * H, z: v.z };
+  };
+  /** The nearest surface on the ray just cast, with its normal in the world. What is clipped away is not there. */
+  const surfaceHit = () => {
+    const hit = raycaster.intersectObjects(sync.pickables().filter((m) => m.isMesh), false).find((s) => nav.inClip([s.point.x, s.point.y, s.point.z]));
+    return hit ? { point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) } : null;
   };
   const pickObject = (x, y) => pickObjects(x, y)[0] ?? null;
   /** Everything under the pointer, the nearest first. */
@@ -571,13 +670,13 @@ export function createView3D(app, el, area) {
     const found = new Map();
     for (const target of sync.pickables()) {
       const obj = getObject(app.doc, target.userData.objId);
-      if (!obj || obj.hideSelect) continue;
+      if (!obj || !isSelectable(app.doc, obj)) continue;
       // A line can be picked within a few pixels, however far away it is: the threshold is in world units at its distance.
       if (target.isLineSegments) {
         const distance = camera === persp ? eye.distanceTo(place.setFromMatrixPosition(target.matrixWorld)) : state.dist;
         raycaster.params.Line.threshold = distance * pixel * option(app.settings, 'selectRadius') * 0.43;
       }
-      const hit = raycaster.intersectObject(target, false)[0];
+      const hit = raycaster.intersectObject(target, false).find((s) => nav.inClip([s.point.x, s.point.y, s.point.z]));
       if (hit && hit.distance < (found.get(obj) ?? Infinity)) found.set(obj, hit.distance);
     }
     return [...found].sort((a, b) => a[1] - b[1]).map(([obj]) => obj);
@@ -588,124 +687,29 @@ export function createView3D(app, el, area) {
     const q = new THREE.Vector3();
     return obj.data.verts.map((v) => { q.set(v[0], v[1], v[2]).applyMatrix4(m); return [q.x, q.y, q.z]; });
   };
-  const occludedTester = (obj) => {
-    if (state.xray || state.shading === 'WIRE') return () => false;
-    const item = sync.items.get(obj.id);
-    const target = item?.mesh;
-    if (!target) return () => false;
-    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const rc = new THREE.Raycaster();
-    return (p) => {
-      const point = new THREE.Vector3(...p);
-      const dir = point.clone().sub(eye);
-      const len = dir.length();
-      rc.set(eye, dir.normalize());
-      rc.far = len - Math.max(0.005, len * 0.002);
-      return rc.intersectObject(target, false).length > 0;
-    };
-  };
-  const pickInEdit = (obj, x, y) => {
-    const mesh = obj.data;
-    const verts = worldVerts(obj);
-    const hidden = occludedTester(obj);
-    if (mesh.selMode === 'vert') {
-      let best = null;
-      let bestD = option(app.settings, 'selectRadius');
-      verts.forEach((p, i) => {
-        const s = project(p);
-        const d = Math.hypot(s.x - x, s.y - y);
-        if (d < bestD && s.z < 1 && !hidden(p)) { best = i; bestD = d; }
-      });
-      return best == null ? null : { vert: best };
-    }
-    if (mesh.selMode === 'edge') {
-      let best = null;
-      let bestD = option(app.settings, 'selectRadius') * 0.72;
-      for (const e of edgeMap(mesh).values()) {
-        const [a, b] = [project(verts[e.a]), project(verts[e.b])];
-        const [dx, dy] = [b.x - a.x, b.y - a.y];
-        const t0 = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-        const d = Math.hypot(a.x + dx * t0 - x, a.y + dy * t0 - y);
-        if (d < bestD && !hidden(v3.lerp(verts[e.a], verts[e.b], 0.5))) { best = e; bestD = d; }
-      }
-      return best ? { edge: best } : null;
-    }
-    castAt(x, y);
-    const origin = raycaster.ray.origin.toArray();
-    const dir = raycaster.ray.direction.toArray();
-    let best = null;
-    let bestT = Infinity;
-    mesh.faces.forEach((face, f) => {
-      for (let i = 1; i < face.length - 1; i++) {
-        const [a, b, c] = [verts[face[0]], verts[face[i]], verts[face[i + 1]]];
-        const [e1, e2] = [v3.sub(b, a), v3.sub(c, a)];
-        const p = v3.cross(dir, e2);
-        const det = v3.dot(e1, p);
-        if (Math.abs(det) < 1e-10) continue;
-        const s = v3.sub(origin, a);
-        const u = v3.dot(s, p) / det;
-        if (u < 0 || u > 1) continue;
-        const q = v3.cross(s, e1);
-        const v = v3.dot(dir, q) / det;
-        if (v < 0 || u + v > 1) continue;
-        const d = v3.dot(e2, q) / det;
-        if (d > 0 && d < bestT) { bestT = d; best = f; }
-      }
-    });
-    return best == null ? null : { face: best };
-  };
-  /** `how`: 'set', 'toggle' (Shift click), 'add' or 'sub'. */
-  const applyEditPick = (obj, pick, how) => {
-    const mesh = obj.data;
-    if (how === 'set' && (pick || option(app.settings, 'clickEmptyDeselects'))) { mesh.selV = []; mesh.selF = []; }
-    if (!pick) return;
-    const off = (on) => how === 'sub' || (how === 'toggle' && on);
-    if (pick.vert != null) {
-      const rest = mesh.selV.filter((i) => i !== pick.vert);
-      mesh.selV = off(mesh.selV.includes(pick.vert)) ? rest : [...rest, pick.vert];
-    } else if (pick.edge) {
-      const { a, b } = pick.edge;
-      mesh.selV = off(mesh.selV.includes(a) && mesh.selV.includes(b)) ? mesh.selV.filter((i) => i !== a && i !== b) : [...new Set([...mesh.selV, a, b])];
-    } else if (pick.face != null) {
-      setFaceSelection(mesh, off(mesh.selF.includes(pick.face)) ? mesh.selF.filter((f) => f !== pick.face) : [...mesh.selF, pick.face]);
-    }
+  const seen = (obj) => {
+    updateCamera();
+    const { w, h: H } = size();
+    const surface = state.xray || state.shading === 'WIRE' ? null : sync.items.get(obj.id)?.mesh ?? null;
+    return meshSeen({ mesh: obj.data, world: worldMatrix(app.doc, obj), camera, w, h: H, surface, pictures: depths });
   };
   /** Everything whose place on screen is inside: a box, a lasso or a circle. */
   const regionSelect = (within, how) => {
     const doc = app.doc;
     const inside = (s) => s.z < 1 && within(s);
     const obj = activeObject(doc);
-    if (doc.mode === 'EDIT' && (obj?.type === 'CURVE' || obj?.type === 'SURFACE')) {
-      const m = worldMatrix(doc, obj);
-      const q = new THREE.Vector3();
-      const hit = [];
-      controlPoints(obj).forEach((c, i) => { q.set(c[0], c[1], c[2]).applyMatrix4(m); if (inside(project([q.x, q.y, q.z]))) hit.push(i); });
-      state.pointSel = combine(state.pointSel ?? [], hit, how);
-      buildCage();
-      return;
-    }
-    if (doc.mode === 'EDIT' && obj?.type === 'MESH') {
-      const mesh = obj.data;
-      const verts = worldVerts(obj);
-      const hidden = occludedTester(obj);
-      const hit = [];
-      if (mesh.selMode === 'face') {
-        mesh.faces.forEach((face, f) => {
-          const c = face.reduce((acc, i) => v3.add(acc, v3.mul(verts[i], 1 / face.length)), [0, 0, 0]);
-          if (inside(project(c)) && !hidden(c)) hit.push(f);
-        });
-        setFaceSelection(mesh, combine(mesh.selF, hit, how));
-      } else {
-        verts.forEach((p, i) => { if (inside(project(p)) && (verts.length > 20000 || !hidden(p))) hit.push(i); });
-        mesh.selV = combine(mesh.selV, hit, how);
-      }
-      return;
-    }
+    if (strands.region(inside, how === 'xor' ? 'toggle' : how) || bones.region(inside, how) || points.region(inside, how) || meshes.region(inside, how)) return;
     if (doc.mode !== 'OBJECT') return;
     const ids = [];
     const m = new THREE.Vector3();
+    // A region that lies within one wide face holds no corner and no edge of it.
+    const spot = within.middle ?? mouse;
+    const under = new Set(within(spot) ? pickObjects(spot.x, spot.y) : []);
+    const can = new Set();
     for (const o of doc.objects) {
-      if (o.hide || o.hideSelect) continue;
+      if (!nav.shows(o) || !isSelectable(doc, o)) continue;
+      can.add(o.id);
+      if (under.has(o)) { ids.push(o.id); continue; }
       const item = sync.items.get(o.id);
       let hit = false;
       if (GEOMETRY_TYPES.has(o.type) && item?.evaluated?.verts?.length) {
@@ -713,119 +717,26 @@ export function createView3D(app, el, area) {
         const list = item.evaluated.verts;
         const step = Math.max(1, Math.floor(list.length / 400));
         for (let i = 0; i < list.length && !hit; i += step) { m.set(list[i][0], list[i][1], list[i][2]).applyMatrix4(mat); hit = inside(project([m.x, m.y, m.z])); }
+        hit ||= edgesTouch(item.evaluated, (i) => { m.set(...list[i]).applyMatrix4(mat); return project([m.x, m.y, m.z]); }, inside);
       } else {
         m.setFromMatrixPosition(worldMatrix(doc, o));
         hit = inside(project([m.x, m.y, m.z]));
       }
       if (hit) ids.push(o.id);
     }
-    doc.selected = combine(doc.selected, ids, how);
+    // A new region or "only these" leaves what cannot be seen or selected as it was.
+    const kept = how === 'set' || how === 'and' ? doc.selected.filter((id) => !can.has(id)) : [];
+    doc.selected = [...kept, ...combine(doc.selected.filter((id) => !kept.includes(id)), ids, how)];
     if (!doc.selected.includes(doc.activeId)) doc.activeId = doc.selected.at(-1) ?? doc.activeId;
     if (ids.length && how === 'set') doc.activeId = ids.at(-1);
   };
 
   // ── Transforms
-  function beginXform() {
-    const doc = app.doc;
-    const pivot = new THREE.Vector3(...selectionPivot(doc, app.pivotMode));
-    const obj = activeObject(doc);
-    if (doc.mode === 'EDIT' && (obj?.type === 'CURVE' || obj?.type === 'SURFACE')) {
-      const m = worldMatrix(doc, obj);
-      const q = new THREE.Vector3();
-      const points = controlPoints(obj);
-      const list = (state.pointSel ?? []).filter((i) => points[i]).map((i) => ({ i, p: q.set(points[i][0], points[i][1], points[i][2]).applyMatrix4(m).clone() }));
-      const centre = new THREE.Vector3();
-      for (const e of list) centre.add(e.p);
-      if (list.length) centre.multiplyScalar(1 / list.length);
-      return { kind: 'points', obj, points, pivot: list.length ? centre : pivot, inv: m.clone().invert(), list };
-    }
-    if (doc.mode === 'EDIT' && obj?.type === 'MESH') {
-      const m = worldMatrix(doc, obj);
-      const q = new THREE.Vector3();
-      const entry = (i, w) => { const v = obj.data.verts[i]; return { i, w, p: q.set(v[0], v[1], v[2]).applyMatrix4(m).clone() }; };
-      const list = obj.data.selV.map((i) => entry(i, 1));
-      const followers = () => (doc.proportional?.enabled ? proportionalWeights(obj.data, doc.proportional).map(([i, w]) => entry(i, w)) : []);
-      return { kind: 'verts', obj, pivot, inv: m.clone().invert(), list, followers: followers(), refreshFollowers: followers };
-    }
-    return { kind: 'objects', pivot, list: selectedObjects(doc).filter((o) => !doc.selected.includes(o.parent)).map((o) => ({ o, loc: [...o.location], rot: [...o.rotation], scale: [...o.scale], world: new THREE.Vector3().setFromMatrixPosition(worldMatrix(doc, o)), parentInv: o.parent && getObject(doc, o.parent) ? worldMatrix(doc, getObject(doc, o.parent)).clone().invert() : null })) };
-  }
-  const moved = new THREE.Vector3();
-  function applyXform(x, translate, turn, scale, opts = {}) {
-    const transformPoint = (p) => moved.copy(p).sub(x.pivot).multiply(scale).applyQuaternion(turn).add(x.pivot).add(translate);
-    if (x.kind === 'points') {
-      for (const { i, p } of x.list) {
-        transformPoint(p).applyMatrix4(x.inv);
-        const point = x.points[i];
-        point[0] = moved.x; point[1] = moved.y; point[2] = moved.z;
-      }
-      buildCage();
-      return;
-    }
-    if (x.kind === 'verts') {
-      const mesh = x.obj.data;
-      for (const { i, p } of x.list) {
-        transformPoint(p).applyMatrix4(x.inv);
-        mesh.verts[i] = [moved.x, moved.y, moved.z];
-      }
-      const part = new THREE.Quaternion();
-      const size = new THREE.Vector3();
-      for (const { i, p, w } of x.followers ?? []) {
-        part.identity().slerp(turn, w);
-        size.set(1 + (scale.x - 1) * w, 1 + (scale.y - 1) * w, 1 + (scale.z - 1) * w);
-        moved.copy(p).sub(x.pivot).multiply(size).applyQuaternion(part).add(x.pivot).addScaledVector(translate, w).applyMatrix4(x.inv);
-        mesh.verts[i] = [moved.x, moved.y, moved.z];
-      }
-      return;
-    }
-    for (const e of x.list) {
-      transformPoint(e.world);
-      const p = e.parentInv ? moved.clone().applyMatrix4(e.parentInv) : moved;
-      e.o.location = [p.x, p.y, p.z];
-      if (!opts.onlyLocation) {
-        e.o.rotation = rotationFromQuat(turn.clone().multiply(rotationQuat(e.rot, e.o.rotationMode)), e.o.rotationMode);
-        e.o.scale = [e.scale[0] * scale.x, e.scale[1] * scale.y, e.scale[2] * scale.z];
-      }
-    }
-  }
-  function cancelXform(x) {
-    if (x.kind === 'points') {
-      const q = new THREE.Vector3();
-      for (const { i, p } of x.list) { q.copy(p).applyMatrix4(x.inv); const point = x.points[i]; point[0] = q.x; point[1] = q.y; point[2] = q.z; }
-      return;
-    }
-    if (x.kind === 'verts') {
-      const q = new THREE.Vector3();
-      for (const { i, p } of [...x.list, ...(x.followers ?? [])]) { q.copy(p).applyMatrix4(x.inv); x.obj.data.verts[i] = [q.x, q.y, q.z]; }
-      return;
-    }
-    for (const e of x.list) { e.o.location = e.loc; e.o.rotation = e.rot; e.o.scale = e.scale; }
-  }
-
-  /** G, R, S. `options.normalAxis`: move along this world axis only (extrude). */
-  let modal = null;
   let mouse = { x: 0, y: 0 };
-  const startModal = (type, options = {}) => {
-    const doc = app.doc;
-    if (!doc.selected.length && doc.mode === 'OBJECT') return;
-    const x = beginXform();
-    if (!x.list.length) { app.status(t('Nothing selected', '선택된 것이 없습니다')); return; }
-    const pivot2d = project(x.pivot.toArray());
-    modal = { type, x, axis: options.axis ?? null, plane: false, start: { ...mouse }, at: { ...mouse }, last: { ...mouse }, release: options.release ?? false, pivot2d, typed: '', label: options.label, normalAxis: options.normalAxis ?? null, snap: false, wasNew: options.wasNew ?? false, value: type === 'S' ? 1 : 0 };
-    app.status(modalText());
-    updateModal();
-  };
-  /** The transform's own pointer: with Shift held it goes a tenth of the way, for fine work, and does not jump when Shift is let go. */
-  const trackModal = (e) => {
-    const k = e.shiftKey ? 0.1 : 1;
-    modal.at = { x: modal.at.x + (mouse.x - modal.last.x) * k, y: modal.at.y + (mouse.y - modal.last.y) * k };
-    modal.last = { ...mouse };
-  };
-  const axisVec = (axis) => ({ X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 1, 0), Z: new THREE.Vector3(0, 0, 1) }[axis]);
-  const NOTURN = new THREE.Quaternion();
-  const ONE = new THREE.Vector3(1, 1, 1);
-  const ZERO = new THREE.Vector3();
-  const snapMark = h('div', { className: 'snap-mark', dataset: { testid: 'snap-mark' } });
-  root.append(snapMark);
+  /** G, R, S, or any mode by its name. `options.normalAxis`: along this world axis only (extrude). */
+  const startModal = (type, options = {}) => { if (away) { mouse = local(away); away = null; } return transforms.start(type, options); };
+  /** The last place of the pointer when it was not over the view: a transform chosen in a menu begins from there. */
+  let away = null;
   const SNAP_PIXELS = 24;
   /** What the pointer is near, in world space: a vertex, the closest point of an edge, a face under it, or an object's centre. Things being moved do not count. */
   const snapPoint = (target, x) => {
@@ -875,157 +786,7 @@ export function createView3D(app, el, area) {
     }
     return best;
   };
-  // The knife: clicks draw a line on screen, Enter or Space cuts along it, Esc leaves it. With C held at the cut it goes through to the far side.
-  const knifeLine = svg('<svg class="knife-line" data-testid="knife-line" style="display:none"><polyline fill="none" stroke="#ff5a5a" stroke-width="2"/><g></g></svg>');
-  root.append(knifeLine);
-  let knife = null;
-  const drawKnife = () => {
-    knifeLine.style.display = knife ? 'block' : 'none';
-    if (!knife) return;
-    const points = [...knife.path, [mouse.x, mouse.y]];
-    knifeLine.querySelector('polyline').setAttribute('points', points.map((p) => p.join(',')).join(' '));
-    knifeLine.querySelector('g').innerHTML = knife.path.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#ff5a5a"/>`).join('');
-  };
-  const startKnife = () => {
-    const obj = activeObject(app.doc);
-    if (app.doc.mode !== 'EDIT' || obj?.type !== 'MESH') return;
-    knife = { path: [], through: false };
-    canvas.style.cursor = 'crosshair';
-    drawKnife();
-    app.status(t('Knife: click along the cut. Enter or Space cuts, C cuts through, Esc cancels', '나이프: 자를 곳을 차례로 누릅니다. Enter 또는 스페이스로 자르고, C는 뒤까지 관통, Esc는 취소'));
-  };
-  const endKnife = (apply) => {
-    if (!knife) return;
-    const { path, through } = knife;
-    knife = null;
-    canvas.style.cursor = '';
-    drawKnife();
-    app.status('');
-    if (!apply || path.length < 2) return;
-    const doc = app.doc;
-    const obj = activeObject(doc);
-    const m = worldMatrix(doc, obj);
-    const q = new THREE.Vector3();
-    const cut = knifeCut(obj.data, path, (v) => { const s = project(q.set(v[0], v[1], v[2]).applyMatrix4(m).toArray()); return [s.x, s.y]; }, { through });
-    if (cut) { app.commit(t('Knife', '나이프')); buildCage(); } else app.status(t('The line crosses no edge', '선이 엣지를 지나지 않습니다'));
-    redraw();
-  };
-  const updateModal = () => {
-    if (!modal) return;
-    const m = modal;
-    const typed = m.typed !== '' && m.typed !== '-' ? Number(m.typed) : null;
-    const { x } = m;
-    if (m.type === 'G') {
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-      const { h: H } = size();
-      const depth = camera === persp ? eye.distanceTo(x.pivot) : state.dist;
-      const unit = (2 * depth * Math.tan(22.5 * DEG)) / H;
-      const dx = (m.at.x - m.start.x) * unit;
-      const dy = (m.start.y - m.at.y) * unit;
-      let move = right.multiplyScalar(dx).add(up.multiplyScalar(dy));
-      const axis = m.normalAxis ?? (m.axis && !m.plane ? axisVec(m.axis) : null);
-      if (m.plane && typed == null) {
-        // On a plane: where the pointer's sight line meets it. Seen edge-on there is no such place; then the axis is only taken out.
-        const n = axisVec(m.axis);
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, x.pivot);
-        const s = project(x.pivot.toArray());
-        const facing = Math.abs(n.dot(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2)));
-        const to = facing > 0.08 ? castAt(s.x + m.at.x - m.start.x, s.y + m.at.y - m.start.y).ray.intersectPlane(plane, new THREE.Vector3()) : null;
-        if (to) move = to.sub(x.pivot); else move.addScaledVector(n, -move.dot(n));
-        m.value = move.length();
-      }
-      if (axis) {
-        // Along an axis: how far the mouse went along the axis's direction on screen.
-        const a = project(x.pivot.toArray());
-        const b = project(x.pivot.clone().add(axis).toArray());
-        const [sx, sy] = [b.x - a.x, b.y - a.y];
-        const sl = Math.hypot(sx, sy) || 1;
-        const amount = ((m.at.x - m.start.x) * sx + (m.at.y - m.start.y) * sy) / (sl * sl);
-        move = axis.clone().multiplyScalar(typed ?? (m.snap ? Math.round(amount) : amount));
-        m.value = typed ?? amount;
-      } else if (typed != null) {
-        move = new THREE.Vector3(typed, 0, 0);
-        m.value = typed;
-      }
-      const snapping = Boolean(app.doc.snap?.enabled) !== Boolean(m.snap);
-      const target = app.doc.snap?.target ?? 'INCREMENT';
-      snapMark.style.display = 'none';
-      if (snapping && typed == null) {
-        if (target === 'INCREMENT') {
-          if (!m.snap || !axis) move.set(Math.round(move.x), Math.round(move.y), Math.round(move.z));
-        } else {
-          const hit = snapPoint(target, x);
-          if (hit) {
-            const towards = new THREE.Vector3(...hit).sub(x.pivot);
-            move = axis ? axis.clone().multiplyScalar(towards.dot(axis)) : towards;
-            const at = project(hit);
-            Object.assign(snapMark.style, { display: 'block', left: `${at.x}px`, top: `${at.y}px` });
-          }
-        }
-      }
-      m.vector = move.toArray();
-      applyXform(x, move, NOTURN, ONE, { onlyLocation: true });
-    } else if (m.type === 'R') {
-      const a0 = Math.atan2(m.start.y - m.pivot2d.y, m.start.x - m.pivot2d.x);
-      const a1 = Math.atan2(m.at.y - m.pivot2d.y, m.at.x - m.pivot2d.x);
-      let angle = (a0 - a1) / DEG;
-      if (m.snap) angle = Math.round(angle / 5) * 5;
-      if (typed != null) angle = typed;
-      m.value = angle;
-      const forward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
-      const axis = m.axis ? axisVec(m.axis) : forward;
-      // Seen from the positive axis, a positive angle goes counter-clockwise; the mouse turns the same way on screen.
-      const sign = !m.axis ? 1 : Math.sign(axis.dot(forward)) || 1;
-      applyXform(x, ZERO, new THREE.Quaternion().setFromAxisAngle(axis, angle * DEG * sign), ONE);
-      // Through a quaternion a full turn would fold back to 0. In XYZ order Z is the last turn, so about world Z the
-      // angle simply adds, and 360° stays 360° for animation.
-      if (x.kind === 'objects' && m.axis === 'Z') {
-        for (const e of x.list) if (!e.parentInv && e.o.rotationMode === 'XYZ') e.o.rotation = [e.rot[0], e.rot[1], e.rot[2] + angle * sign];
-      }
-    } else {
-      const d0 = Math.hypot(m.start.x - m.pivot2d.x, m.start.y - m.pivot2d.y) || 1;
-      const d1 = Math.hypot(m.at.x - m.pivot2d.x, m.at.y - m.pivot2d.y);
-      let s = d1 / d0;
-      if (m.snap) s = Math.round(s * 10) / 10;
-      if (typed != null) s = typed;
-      m.value = s;
-      const on = (a) => (!m.axis || (m.axis === a) !== m.plane ? s : 1);
-      const v = new THREE.Vector3(on('X'), on('Y'), on('Z'));
-      applyXform(x, ZERO, NOTURN, v);
-    }
-    touch(app.ctx);
-    app.status(modalText());
-    redraw();
-    app.invalidateExcept(null);
-  };
-  const modalText = () => {
-    if (!modal) return '';
-    const name = modal.label ?? { G: t('Move', '이동'), R: t('Rotate', '회전'), S: t('Scale', '크기') }[modal.type];
-    const axis = !modal.axis ? '' : modal.plane ? ` · ${t('plane', '평면')} ${{ X: 'YZ', Y: 'XZ', Z: 'XY' }[modal.axis]}` : ` · ${t('along', '축')} ${modal.axis}`;
-    const value = modal.typed !== '' ? modal.typed : (modal.value ?? 0).toFixed(3);
-    return `${name}: ${value}${axis}   [X Y Z ${t('axis', '축')} · Shift+X ${t('plane', '평면')} · Shift ${t('fine', '미세')} · Ctrl ${t('snap', '스냅')} · Enter ${t('confirm', '확정')} · Esc ${t('cancel', '취소')}]`;
-  };
-  const confirmModal = () => {
-    if (!modal) return;
-    const m = modal;
-    modal = null;
-    app.status('');
-    app.commit(m.label ?? { G: 'Move', R: 'Rotate', S: 'Scale' }[m.type]);
-    redraw();
-  };
-  const cancelModal = () => {
-    if (!modal) return;
-    const m = modal;
-    modal = null;
-    cancelXform(m.x);
-    app.status('');
-    if (m.wasNew) app.undo();
-    touch(app.ctx);
-    app.invalidate();
-    redraw();
-  };
+  const { confirm: confirmModal, cancel: cancelModal } = transforms;
 
   // ── Strokes (sculpt, paint, grease pencil)
   const hitSurface = (x, y) => {
@@ -1047,100 +808,12 @@ export function createView3D(app, el, area) {
     const depth = -point.clone().applyMatrix4(camera.matrixWorldInverse).z;
     return (2 * Math.max(depth, 1e-6) * Math.tan((camera.getEffectiveFOV() * DEG) / 2)) / H;
   };
-  const dyntopoNow = (obj, point) => {
-    const scale = Math.cbrt(Math.abs(worldMatrix(app.doc, obj).determinant())) || 1;
-    return { detailMode: sessionTool.detailMode, detail: sessionTool.detail, detailPixels: sessionTool.detailPixels, detailPercent: sessionTool.detailPercent, method: sessionTool.detailMethod, pixel: pixelAt(point) / scale };
-  };
-  /** One dab of a sculpt stroke; the first begins the stroke, which goes along in `last`. */
-  const sculptAt = (obj, x, y, invert, last) => {
-    const item = sync.items.get(obj.id);
-    if (!item || !obj.data.faces.length) return last;
-    const stroke = last ?? { sculpt: beginSculpt(app, obj, item, sync) };
-    const { sculpt } = stroke;
-    const world = worldMatrix(app.doc, obj);
-    const inverse = world.clone().invert();
-    let hit = null;
-    if (sculpt.ray) {
-      const ray = castAt(x, y).ray.clone().applyMatrix4(inverse);
-      const found = sculpt.ray(ray.origin.toArray(), ray.direction.toArray());
-      if (found) hit = { local: found.point, normal: found.normal, world: new THREE.Vector3(...found.point).applyMatrix4(world) };
-    } else hit = hitSurface(x, y);
-    const opts = { radius: sessionTool.radius, strength: sessionTool.strength, invert, symmetryX: sessionTool.symmetryX, symmetryY: sessionTool.symmetryY, symmetryZ: sessionTool.symmetryZ };
-    const dyntopo = (at) => (sessionTool.dyntopo ? dyntopoNow(obj, at) : null);
-    if (sessionTool.brush === 'GRAB') {
-      if (!stroke.grab) return { ...stroke, grab: hit };
-      const at = planePoint(x, y, stroke.grab.world);
-      const to = at.clone().applyMatrix4(inverse).toArray();
-      sculpt.dab('GRAB', stroke.grab.local, { ...opts, delta: v3.sub(to, stroke.grab.local) }, dyntopo(at));
-      return { ...stroke, grab: { ...stroke.grab, local: to } };
-    }
-    if (hit) sculpt.dab(sessionTool.brush, hit.local, { ...opts, normal: hit.normal }, dyntopo(hit.world));
-    return stroke;
-  };
   const strokeAt = (x, y, invert, last) => {
     const doc = app.doc;
-    if (doc.mode === 'PARTICLE_EDIT') { const stroke = last ?? {}; hairStroke(app, hairView, stroke, x, y, invert); return stroke; }
-    const obj = activeObject(doc);
-    const mesh = obj.data;
-    if (doc.mode === 'SCULPT') return sculptAt(obj, x, y, invert, last);
-    const hit = hitSurface(x, y);
-    if (doc.mode === 'TEXTURE_PAINT') {
-      const entry = paintTarget(obj);
-      if (hit && entry) {
-        const tool = sessionTool.paintTool;
-        if (tool === 'CLONE' && invert) { sessionTool.cloneAt = hit.local; app.status(t('Cloning from here', '여기서 복제합니다')); return last; }
-        const target = paintBuffer(app, paintImageId(obj));
-        const held = last?.paint ?? { nearest: tool === 'DRAW' ? null : surfaceIndex(mesh), from: null, copy: tool === 'CLONE' ? { ...entry, rgba: entry.rgba.slice() } : null, offset: sessionTool.cloneAt ? v3.sub(sessionTool.cloneAt, hit.local) : [0, 0, 0] };
-        // Smear and soften read the picture as it is now; clone as it was when the stroke began.
-        const source = tool === 'DRAW' ? null : held.copy ?? { ...entry, rgba: entry.rgba.slice() };
-        const cover = app.images[sessionTool.stencil];
-        let stencil = null;
-        if (cover) {
-          const at = stencilOf(cover, { mode: sessionTool.stencilMode, size: sessionTool.stencilSize, angle: sessionTool.stencilAngle, offset: [canvas.clientWidth / 2, canvas.clientHeight / 2] });
-          const world = worldMatrix(doc, obj);
-          const w = new THREE.Vector3();
-          stencil = (p) => { const s = project(w.set(p[0], p[1], p[2]).applyMatrix4(world)); return at(s.x, s.y); };
-        }
-        const box = {};
-        texturePaintDab(mesh, target, hit.local, { radius: sessionTool.radius, strength: sessionTool.strength, color: invert ? [1, 1, 1] : sessionTool.paintColor, blend: sessionTool.paintBlend, normal: obj.modifiers.length ? null : hit.normal, tool, read: source ? surfaceReader(mesh, source, held.nearest) : null, from: held.from, offset: held.offset, stencil, box });
-        if (box.x1 !== undefined) target.done(box);
-        held.from = hit.local;
-        last = { ...last, paint: held };
-        for (const editor of app.editorsOf('image')) editor.refresh?.();
-      } else if (!entry) app.status(t('No image to paint on: press Add Paint Texture in the sidebar', '칠할 이미지가 없습니다: 사이드바의 칠할 텍스처 추가를 누르세요'), true);
-    } else if (doc.mode === 'VERTEX_PAINT') {
-      if (hit) vertexPaintDab(mesh, hit.local, { radius: sessionTool.radius, strength: sessionTool.strength, color: sessionTool.paintColor, blend: sessionTool.paintBlend });
-    } else if (doc.mode === 'WEIGHT_PAINT') {
-      const group = currentGroup(mesh);
-      if (hit && group) weightPaintDab(mesh, group.name, hit.local, { radius: sessionTool.radius, strength: sessionTool.strength, weight: invert ? 0 : sessionTool.weight });
-      if (group) showWeights(mesh, group);
-    }
-    return last;
+    const stroke = last ?? {};
+    if (doc.mode === 'PARTICLE_EDIT') hairStroke(app, hairView, stroke, x, y, invert);
+    return stroke;
   };
-  /** The picture the active material shows: what Texture Paint paints on. */
-  const paintImageId = (obj) => {
-    const mat = obj.materials.map((id) => app.doc.materials.find((m) => m.id === id)).find((m) => m?.useNodes && m.nodes);
-    return mat ? baseColorImage(mat.nodes) ?? mat.nodes.nodes.find((n) => n.type === 'TEX_IMAGE')?.values?.image ?? null : null;
-  };
-  const paintTarget = (obj) => {
-    const mat = obj.materials.map((id) => app.doc.materials.find((m) => m.id === id)).find((m) => m?.useNodes && m.nodes);
-    const id = mat && (baseColorImage(mat.nodes) ?? mat.nodes.nodes.find((n) => n.type === 'TEX_IMAGE')?.values?.image);
-    return id != null ? app.images[id] ?? null : null;
-  };
-  /** After a stroke the picture is stored in the document, compressed, so that it saves and undoes with everything else. */
-  const storePainted = (obj) => {
-    const mat = obj.materials.map((id) => app.doc.materials.find((m) => m.id === id)).find((m) => m?.useNodes && m.nodes);
-    const id = mat && (baseColorImage(mat.nodes) ?? mat.nodes.nodes.find((n) => n.type === 'TEX_IMAGE')?.values?.image);
-    const image = app.doc.images.find((i) => i.id === id);
-    const entry = app.images[id];
-    if (!image || !entry) return;
-    paintBuffer(app, id).store();
-  };
-  const currentGroup = (mesh) => {
-    if (!mesh.vgroups.length) mesh.vgroups.push({ name: 'Group', w: {} });
-    return mesh.vgroups.find((g) => g.name === sessionTool.group) ?? mesh.vgroups[0];
-  };
-  const showWeights = (mesh, group) => { mesh.colors = mesh.verts.map((_, i) => weightColor(group.w[i] ?? 0)); };
   const planePoint = (x, y, through) => {
     castAt(x, y);
     const n = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
@@ -1160,7 +833,7 @@ export function createView3D(app, el, area) {
   const brushEl = h('div', { className: 'brush-cursor', style: { display: 'none' } });
   root.append(brushEl);
 
-  const inPaint = () => ['SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT', 'TEXTURE_PAINT', 'PARTICLE_EDIT'].includes(app.doc.mode);
+  const inPaint = () => !strands.selecting() && ['SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT', 'TEXTURE_PAINT', 'PARTICLE_EDIT', 'SCULPT_CURVES', 'PAINT_GPENCIL', 'SCULPT_GPENCIL', 'VERTEX_GPENCIL', 'WEIGHT_GPENCIL'].includes(app.doc.mode);
   /** What the hair brush asks of this view. */
   const hairView = {
     project: (p) => project(p),
@@ -1170,8 +843,8 @@ export function createView3D(app, el, area) {
     get xray() { return state.xray; },
   };
   const scaleBrush = (k) => {
-    if (app.doc.mode === 'PARTICLE_EDIT') hairBrush.radius = Math.max(2, Math.min(500, Math.round(hairBrush.radius * k + Math.sign(k - 1))));
-    else sessionTool.radius = Math.max(0.01, sessionTool.radius * k);
+    if (points.hair.active()) points.hair.scale(k);
+    else if (app.doc.mode === 'PARTICLE_EDIT') hairBrush.radius = Math.max(2, Math.min(500, Math.round(hairBrush.radius * k + Math.sign(k - 1))));
     app.invalidate();
   };
 
@@ -1206,21 +879,60 @@ export function createView3D(app, el, area) {
     app.libraryDrop?.(item, dropTarget(e));
   });
 
+  const wheel = createWheel(canvas);
+  const endless = createEndless({ size: () => size(), warp: (x, y) => { const r = root.getBoundingClientRect(); return (app.movePointer ?? movePointer)(r.left + x, r.top + y); } });
+  const VIEW_DRAGS = new Set(['orbit', 'pan', 'zoom']);
+  /** Where the pointer is, counted on over the edges of the view while something is moved or the view is turned. */
+  const placed = (e) => endless.follow(local(e), option(app.settings, 'wrapPointer') && canvas.ownerDocument === document && (transforms.modal() ? !transforms.pointing() : VIEW_DRAGS.has(drag?.kind)));
+  // A transform goes on while the pointer is over another part of the window, and a click there ends it as one in the view does.
+  const outer = canvas.ownerDocument.defaultView;
+  const beyond = {
+    pointermove: (e) => {
+      if (e.target === canvas) { away = null; return; }
+      away = { clientX: e.clientX, clientY: e.clientY };
+      if (!transforms.modal() || !e.isPrimary) return;
+      mouse = placed(e);
+      transforms.track(e);
+      transforms.update();
+      e.stopPropagation();
+    },
+    pointerdown: (e) => {
+      if (e.target === canvas) { away = null; return; }
+      away = { clientX: e.clientX, clientY: e.clientY };
+      if (!transforms.modal()) return;
+      transforms.pointerDown(e);
+      e.preventDefault();
+      e.stopPropagation();
+      const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      const all = ['mousedown', 'mouseup', 'pointerup', 'click', 'contextmenu', 'dblclick'];
+      for (const type of all) outer.addEventListener(type, eat, true);
+      const stop = () => { for (const type of all) outer.removeEventListener(type, eat, true); outer.removeEventListener('pointerdown', stop, true); };
+      outer.addEventListener('pointerup', () => outer.setTimeout(stop, 0), { capture: true, once: true });
+      outer.addEventListener('pointerdown', stop, true);
+    },
+    keydown: (e) => { if (e.key === 'Control' || e.key === 'Shift') transforms.modifiers(e); },
+    keyup: (e) => { if (e.key === 'Control' || e.key === 'Shift') transforms.modifiers(e); },
+  };
+  for (const [type, fn] of Object.entries(beyond)) outer.addEventListener(type, fn, true);
+  /** A hand is less steady with a pen or a finger than with a mouse. */
+  const slack = (e) => Math.max(option(app.settings, 'dragThreshold'), { pen: 6, touch: 10 }[e.pointerType] ?? 0);
+  // How many clicks this is by the system's own measure of a double click.
+  let clicks = 0;
+  canvas.addEventListener('mousedown', (e) => { clicks = e.detail; });
+
   canvas.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
     canvas.focus({ preventScroll: true });
     app.setActiveArea(area);
-    const p = local(e);
+    const p = transforms.modal() ? mouse : local(e);
     mouse = p;
-    if (knife) {
-      if (e.button === 0) { knife.path.push([p.x, p.y]); drawKnife(); e.preventDefault(); } else if (e.button === 2) endKnife(false);
-      return;
-    }
-    if (modal) {
-      if (e.button === 0) confirmModal(); else if (e.button === 2) cancelModal();
-      e.preventDefault();
-      return;
-    }
+    if (transforms.pointerDown(e)) { e.preventDefault(); return; }
     rightRole = null;
+    if (nav.pointerDown(e, p)) { e.preventDefault(); return; }
+    if (paint.pointerDown(e, p)) { e.preventDefault(); return; }
+    if (!circle && (meshes.tools.busy() || !transforms.overGizmo()) && meshes.tools.pointerDown(e, p)) { e.preventDefault(); return; }
+    if (bones.pointerDown(e)) { e.preventDefault(); return; }
+    if (!circle && !transforms.overGizmo() && ( (e.button === 2 && e.ctrlKey && bones.extrudeTo(p)) || points.pointerDown(e, p))) { e.preventDefault(); return; }
     if (circle) {
       if (e.button === 2) endCircle();
       else { drag = { kind: 'circle', how: e.button === 1 || e.shiftKey || e.ctrlKey ? 'sub' : 'add' }; canvas.setPointerCapture(e.pointerId); circleSelect(p, drag.how); }
@@ -1229,13 +941,12 @@ export function createView3D(app, el, area) {
     }
     const doc = app.doc;
     const action = dragAction(app.settings, e);
-    const strokes = (inPaint() && activeObject(doc)?.type === 'MESH') || (doc.mode === 'PAINT_GPENCIL' && activeObject(doc)?.type === 'GPENCIL');
+    const strokes = (inPaint() && !(boxOnce && strands.active()) && activeObject(doc)?.type === 'MESH') || (doc.mode === 'PAINT_GPENCIL' && activeObject(doc)?.type === 'GPENCIL');
     // The left button belongs to the brush, the cursor tool and the transform gizmo before it belongs to the table; with Alt it is the table's.
     if (e.button === 0 && !e.altKey) {
-      if (gizmoHelper.visible && gizmo.axis) return;
-      if (sessionTool.name === 'cursor' && !strokes) { placeCursor(p); return; }
+      if (transforms.overGizmo()) return;
+      if (sessionTool.name === 'cursor' && !strokes && !strands.active()) { placeCursor(p); return; }
       if (strokes && doc.mode !== 'PAINT_GPENCIL') {
-        if (doc.mode === 'WEIGHT_PAINT') showWeights(activeObject(doc).data, currentGroup(activeObject(doc).data));
         const memo = strokeAt(p.x, p.y, e.ctrlKey, null);
         drag = { kind: 'stroke', invert: e.ctrlKey, memo };
         canvas.setPointerCapture(e.pointerId);
@@ -1253,36 +964,34 @@ export function createView3D(app, el, area) {
     const role = clickRole(app.settings, e);
     if (e.button === 2) rightRole = role;
     const boxed = boxOnce && e.button === 0;
-    drag = { kind: 'press', action: boxed ? (e.shiftKey ? 'select-add' : e.ctrlKey ? 'select-sub' : 'select') : action, shape: boxed ? 'box' : null, role, button: e.button, x: p.x, y: p.y, how: e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey ? 'toggle' : 'set' };
+    drag = { kind: 'press', action: boxed ? (e.shiftKey ? 'select-add' : e.ctrlKey ? 'select-sub' : 'select') : action, shape: boxed ? 'box' : null, role, button: e.button, x: p.x, y: p.y, how: e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey ? 'toggle' : 'set', keys: { button: e.button, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey } };
     endBoxOnce();
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 1) { e.preventDefault(); if (NAVIGATION.has(action)) startView(action, p); }
   });
   /** The view starts to turn, move or zoom. What it turns about is found once, as the drag begins. */
   const startView = (kind, p) => {
-    leaveCamera();
+    if (!nav.movesCamera() && (kind === 'orbit' || !nav.framed())) leaveCamera();
     drag = { kind, x: p.x, y: p.y, about: kind === 'orbit' ? orbitPivot(p) : null };
   };
 
   canvas.addEventListener('pointermove', (e) => {
-    const p = local(e);
+    if (!e.isPrimary) return;
+    const p = placed(e);
     const prev = mouse;
     mouse = p;
-    if (inPaint()) {
+    if (inPaint() && !paint.active()) {
       const r = brushPixels();
       Object.assign(brushEl.style, { display: 'block', left: `${p.x}px`, top: `${p.y}px`, width: `${r * 2}px`, height: `${r * 2}px` });
     } else brushEl.style.display = 'none';
     if (circle) circleAt(p);
-    if (modal) {
-      modal.snap = e.ctrlKey;
-      trackModal(e);
-      updateModal();
-      return;
-    }
+    if (nav.pointerMove(e, p) || paint.pointerMove(e, p)) return;
+    if (!transforms.modal() && (bones.pointerMove() || points.pointerMove(e, p) || (!drag && meshes.tools.pointerMove(e, p)))) return;
+    if (transforms.modal()) { transforms.track(e); transforms.update(); return; }
     if (!drag) return;
     const [dx, dy] = [p.x - prev.x, p.y - prev.y];
     if (drag.kind === 'press') {
-      if (Math.hypot(p.x - drag.x, p.y - drag.y) < option(app.settings, 'dragThreshold')) return;
+      if (Math.hypot(p.x - drag.x, p.y - drag.y) < slack(e)) return;
       const d = drag;
       if (NAVIGATION.has(d.action)) {
         if (d.button === 2) rightRole = 'dragged';
@@ -1290,12 +999,16 @@ export function createView3D(app, el, area) {
         viewDrag(d.action, p.x - d.x, p.y - d.y, drag.about);
         return;
       }
-      const picks = app.doc.mode === 'OBJECT' || app.doc.mode === 'EDIT';
-      if (!picks || sessionTool.name === 'annotate' || d.action === 'none') return;
+      const picks = app.doc.mode === 'OBJECT' || app.doc.mode === 'EDIT' || strands.active() || bones.active();
+      // A drag that does nothing is no click either; only the menu still opens for a hand that slips.
+      if (!picks || sessionTool.name === 'annotate' || d.action === 'none') { if (d.role !== 'menu') d.role = 'none'; return; }
       if (d.button === 2) rightRole = 'dragged';
       if (d.action === 'move') { drag = null; pressMove(d); return; }
-      drag = { kind: 'region', x: d.x, y: d.y, how: { 'select-add': 'add', 'select-sub': 'sub' }[d.action] ?? 'set', shape: d.shape ?? option(app.settings, 'selectShape'), points: [[d.x, d.y]] };
-      if (drag.shape === 'circle') { circleSelect({ x: d.x, y: d.y }, drag.how); if (drag.how === 'set') drag.how = 'add'; }
+      const both = d.keys.ctrlKey && d.keys.shiftKey;
+      // Shift and Ctrl together keep only what was selected before too; a button set to the lasso takes away with both.
+      const how = d.action === 'lasso' ? (both || (d.keys.shiftKey && !d.keys.ctrlKey) ? 'sub' : 'set') : both && d.action.startsWith('select') ? 'and' : { 'select-add': 'add', 'select-sub': 'sub' }[d.action] ?? 'set';
+      drag = { kind: 'region', x: d.x, y: d.y, how, shape: d.shape ?? (d.action === 'lasso' ? 'lasso' : option(app.settings, 'selectShape')), points: [[d.x, d.y]] };
+      if (drag.shape === 'circle') { if (drag.how === 'and') drag.how = 'sub'; circleSelect({ x: d.x, y: d.y }, drag.how); if (drag.how === 'set') drag.how = 'add'; }
     }
     if (drag.kind === 'orbit' || drag.kind === 'pan' || drag.kind === 'zoom') {
       viewDrag(drag.kind, dx, dy, drag.about);
@@ -1319,17 +1032,19 @@ export function createView3D(app, el, area) {
   });
 
   const finishDrag = (e) => {
-    if (modal?.release) { confirmModal(); return; }
+    if (!e.isPrimary) return;
+    if (transforms.pointerUp(e) || nav.pointerUp(e, local(e)) || paint.pointerUp(e, local(e))) return;
+    if (points.pointerUp(e) || meshes.tools.pointerUp(e, local(e))) return;
     if (!drag) return;
     const d = drag;
     drag = null;
     const p = local(e);
     const doc = app.doc;
     if (d.kind === 'press') {
-      if (d.role === 'cursor') placeCursor(p);
-      else if (d.role === 'menu') { if (d.menuAt) openMenu(contextItems(), d.menuAt[0], d.menuAt[1]); } else if (d.role === 'select' && sessionTool.name !== 'annotate') clickSelect(p, d.how, e.timeStamp);
+      if (d.button !== 1 && meshes.click(p, d.keys)) { if (d.button === 2) rightRole = 'dragged'; } else if (d.role === 'cursor') placeCursor(p);
+      else if (d.role === 'menu') { if (d.menuAt) openMenu(contextItems(), d.menuAt[0], d.menuAt[1]); } else if (d.role === 'select' && sessionTool.name !== 'annotate' && !(d.keys.altKey && nav.choose(d.how))) clickSelect({ x: d.x, y: d.y }, d.how, e.timeStamp);
     } else if (d.kind === 'circle') {
-      app.commitSelection();
+      app.selectionDone();
     } else if (d.kind === 'region') {
       for (const el of [boxEl, lassoEl, circleEl]) el.style.display = 'none';
       if (d.shape === 'lasso') regionSelect((s) => insideLasso(d.points, s.x, s.y), d.how);
@@ -1337,11 +1052,9 @@ export function createView3D(app, el, area) {
         const r = { x0: Math.min(p.x, d.x), x1: Math.max(p.x, d.x), y0: Math.min(p.y, d.y), y1: Math.max(p.y, d.y) };
         regionSelect((s) => s.x >= r.x0 && s.x <= r.x1 && s.y >= r.y0 && s.y <= r.y1, d.how);
       }
-      app.commitSelection();
+      app.selectionDone();
     } else if (d.kind === 'stroke') {
-      if (doc.mode === 'TEXTURE_PAINT') storePainted(activeObject(doc));
-      d.memo?.sculpt?.finish();
-      app.commit(doc.mode === 'PARTICLE_EDIT' ? nameOf(HAIR_BRUSHES[hairBrush.tool]) : t('Brush Stroke', '브러시 스트로크'));
+      app.commit(nameOf(HAIR_BRUSHES[hairBrush.tool] ?? { en: 'Brush Stroke', ko: '브러시 스트로크' }));
     } else if (d.kind === 'gp') {
       gpPreview(null);
       const gp = activeObject(doc)?.data;
@@ -1364,32 +1077,16 @@ export function createView3D(app, el, area) {
   const clickSelect = (p, how, time) => {
     const doc = app.doc;
     const obj = activeObject(doc);
-    const same = Boolean(lastClick) && lastClick.mode === doc.mode && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 5;
-    const double = same && how === 'set' && !lastClick.double && time - lastClick.time < 350;
+    const same = Boolean(lastClick) && lastClick.mode === doc.mode && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) <= Math.max(5, option(app.settings, 'dragThreshold'));
+    const double = same && how === 'set' && !lastClick.double && (time - lastClick.time < 350 || (clicks === 2 && time - lastClick.time < 2000));
     const before = lastClick;
     lastClick = { x: p.x, y: p.y, time, mode: doc.mode, double, hit: null };
     const keeps = !option(app.settings, 'clickEmptyDeselects');
-    if (doc.mode === 'EDIT' && (obj?.type === 'CURVE' || obj?.type === 'SURFACE')) {
-      const m = worldMatrix(doc, obj);
-      const q = new THREE.Vector3();
-      let best = -1;
-      let bestD = option(app.settings, 'selectRadius');
-      controlPoints(obj).forEach((c, i) => {
-        q.set(c[0], c[1], c[2]).applyMatrix4(m);
-        const s = project([q.x, q.y, q.z]);
-        const dist = Math.hypot(s.x - p.x, s.y - p.y);
-        if (dist < bestD) { bestD = dist; best = i; }
-      });
-      const had = how === 'set' && (best >= 0 || !keeps) ? [] : state.pointSel ?? [];
-      const rest = had.filter((i) => i !== best);
-      state.pointSel = best < 0 || (how !== 'set' && (how === 'sub' || had.includes(best))) ? rest : [...rest, best];
-      buildCage();
-      return;
-    }
-    if (doc.mode === 'EDIT' && obj?.type === 'MESH') {
-      const pick = pickInEdit(obj, p.x, p.y);
+    if (strands.click(p, how) || bones.click(p, how) || points.click(p, how, double)) return;
+    if (meshes.active()) {
+      const pick = meshes.pick(obj, p.x, p.y);
       if (double && pick && option(app.settings, 'doubleClickEdit')) { app.op('mesh.select_linked'); return; }
-      applyEditPick(obj, pick, how);
+      meshes.applyPick(obj, pick, how);
       app.commitSelection();
       return;
     }
@@ -1406,7 +1103,7 @@ export function createView3D(app, el, area) {
     if (how === 'sub') {
       if (!doc.selected.includes(hit.id)) return;
       doc.selected = doc.selected.filter((id) => id !== hit.id);
-      app.commitSelection();
+      app.selectionDone();
       return;
     }
     app.op('object.select_set', { id: hit?.id ?? '', extend: how === 'toggle' });
@@ -1418,16 +1115,17 @@ export function createView3D(app, el, area) {
     if (doc.mode === 'OBJECT') {
       const hit = pickObject(d.x, d.y);
       if (hit && !doc.selected.includes(hit.id)) app.op('object.select_set', { id: hit.id, extend: false });
-    } else if (obj?.type === 'MESH') {
-      const pick = pickInEdit(obj, d.x, d.y);
-      const on = pick && (pick.vert != null ? obj.data.selV.includes(pick.vert) : pick.edge ? obj.data.selV.includes(pick.edge.a) && obj.data.selV.includes(pick.edge.b) : obj.data.selF.includes(pick.face));
-      if (pick && !on) { applyEditPick(obj, pick, 'set'); app.commitSelection(); }
-    }
+    } else if (strands.active()) strands.pressPick({ x: d.x, y: d.y });
+    else if (bones.active()) bones.pressPick({ x: d.x, y: d.y });
+    else if (obj?.type === 'MESH') {
+      const pick = meshes.pick(obj, d.x, d.y);
+      if (pick && !meshes.isOn(obj.data, pick)) { meshes.applyPick(obj, pick, 'set'); app.commitSelection(); }
+    } else points.pressPick({ x: d.x, y: d.y });
     const now = mouse;
     mouse = { x: d.x, y: d.y };
     startModal('G', { release: true });
     mouse = now;
-    if (modal) { trackModal({}); updateModal(); }
+    if (transforms.modal()) { transforms.track({}); transforms.update(); }
   };
 
   // Circle select (C): a round brush that selects; with Shift, Ctrl or the middle button it takes away. The wheel sizes it.
@@ -1445,7 +1143,7 @@ export function createView3D(app, el, area) {
     circleAt(p);
     const r = option(app.settings, 'circleRadius');
     regionSelect((s) => Math.hypot(s.x - p.x, s.y - p.y) <= r, how);
-    app.touch();
+    app.selecting();
     redraw();
   };
   const startCircle = () => {
@@ -1459,8 +1157,11 @@ export function createView3D(app, el, area) {
   const endBoxOnce = () => { if (boxOnce) { boxOnce = false; canvas.style.cursor = ''; app.status(''); } };
   const startBoxOnce = () => { boxOnce = true; canvas.style.cursor = 'crosshair'; app.status(t('Box select: drag over what to select, with Shift to add and Ctrl to remove. Esc cancels', '상자 선택: 선택할 것 위로 끌어 주세요. Shift는 추가, Ctrl은 제거, Esc는 취소')); };
 
+  /** Did the turn begin upside down? Then left and right are the other way round on the screen. */
+  let headlong = false;
   /** What turning goes round: the selection, the surface under the pointer, or null for the middle of the view. */
   const orbitPivot = (p) => {
+    headlong = Math.cos(state.pitch * DEG) < 0 && !state.camView;
     const about = option(app.settings, 'orbitAround');
     if (about === 'selection') return app.doc.selected.length ? new THREE.Vector3(...selectionPivot(app.doc, 'MEDIAN')) : null;
     if (about === 'pointer' && p) {
@@ -1494,9 +1195,18 @@ export function createView3D(app, el, area) {
     state.roll = Math.atan2(-up.dot(ux), up.dot(uy)) / DEG;
   };
   /** One step of turning, moving or zooming the view, however the drag began. `about`: the point it turns round. */
-  const viewDrag = (kind, dx, dy, about = null) => {
-    leaveCamera();
+  const viewDrag = (kind, dx, dy, about = null) => nav.moving(() => turnView(kind, dx, dy, about));
+  const turnView = (kind, dx, dy, about) => {
     const o = (key) => option(app.settings, key);
+    // One of four straight views is moved instead.
+    if (kind === 'orbit' && app.quads?.locked(area)) kind = 'pan';
+    if (kind !== 'orbit' && nav.framed()) {
+      // Looking through the camera, its picture is moved and enlarged; the camera stays where it is.
+      const along = (o('zoomAxis') === 'horizontal' ? -dx : dy) * (o('invertZoom') ? -1 : 1);
+      if (kind === 'pan') nav.moveFrame((dx * o('panSpeed')) / 100, (dy * o('panSpeed')) / 100); else nav.zoomFrame(Math.exp(along * 0.01 * (o('zoomSpeed') / 100)));
+      return;
+    }
+    leaveCamera();
     if (kind === 'orbit') {
       const speed = 0.4 * (o('orbitSpeed') / 100);
       const [tx, ty] = [dx * speed * (o('invertOrbitX') ? -1 : 1), dy * speed * (o('invertOrbitY') ? -1 : 1)];
@@ -1506,7 +1216,7 @@ export function createView3D(app, el, area) {
         fromBasis(before.clone().multiply(turn));
       } else {
         state.roll = 0;
-        state.yaw -= tx;
+        state.yaw -= headlong ? -tx : tx;
         state.pitch = Math.max(-179, Math.min(179, state.pitch + ty));
       }
       if (about) {
@@ -1523,7 +1233,7 @@ export function createView3D(app, el, area) {
       const along = (o('zoomAxis') === 'horizontal' ? -dx : dy) * (o('invertZoom') ? -1 : 1);
       zoomBy(Math.exp(along * 0.01 * (o('zoomSpeed') / 100)));
     }
-    redraw();
+    redraw('view');
   };
   /** Distance × k. With a pointer, what is under it stays under it. */
   const zoomBy = (k, p = null) => {
@@ -1537,11 +1247,11 @@ export function createView3D(app, el, area) {
     state.dist = dist;
   };
   canvas.addEventListener('pointerup', finishDrag);
-  canvas.addEventListener('pointercancel', () => { if (drag?.memo?.sculpt) { drag.memo.sculpt.finish(); app.commit(t('Brush Stroke', '브러시 스트로크')); } drag = null; for (const el of [boxEl, lassoEl, circleEl]) el.style.display = 'none'; });
+  canvas.addEventListener('pointercancel', (e) => { if (!e.isPrimary) return; if (transforms.modal()?.release) transforms.cancel(); points.cancel(); bones.cancel(); paint.cancel(); drag = null; for (const el of [boxEl, lassoEl, circleEl]) el.style.display = 'none'; });
   canvas.addEventListener('pointerleave', () => { brushEl.style.display = 'none'; if (circle && !drag) circleEl.style.display = 'none'; });
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (modal || circle) return;
+    if (transforms.modal() || circle || nav.menu() || paint.busy()) return;
     // macOS and Linux ask for the menu when the button goes down, Windows when it comes up: only a button that did not drag gets it.
     if (drag?.kind === 'press' && drag.button === 2) { if (rightRole === 'menu') drag.menuAt = [e.clientX, e.clientY]; return; }
     const role = rightRole;
@@ -1550,43 +1260,40 @@ export function createView3D(app, el, area) {
     if (role && role !== 'menu') return;
     openMenu(contextItems(), e.clientX, e.clientY);
   });
+  /** Two fingers turn round one point until they rest: what they started on. */
+  let turning = { time: -Infinity, about: null };
+  const wheelPivot = (e) => { turning = { time: e.timeStamp, about: e.timeStamp - turning.time < 250 ? turning.about : orbitPivot(local(e)) }; return turning.about; };
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    // Shift turns a wheel sideways in some browsers.
-    const delta = e.deltaY || e.deltaX;
-    if (circle) { resizeCircle(delta > 0 ? 0.88 : 1.14); return; }
-    if (inPaint() && e.ctrlKey) { scaleBrush(e.deltaY > 0 ? 0.9 : 1.1); return; }
-    const action = wheelAction(app.settings, e);
+    const w = wheel.read(e);
+    const delta = w.along;
+    const turns = () => wheel.steps(w.notches, e.timeStamp);
+    if (nav.wheel(e, { ...w, turns }) || (!w.pinch && paint.wheel(e))) return;
+    if (circle) { resizeCircle(0.88 ** turns()); return; }
+    if (meshes.tools.wheel(e, turns)) return;
+    if (inPaint() && e.ctrlKey && !w.pinch) { scaleBrush(0.9 ** w.notches); return; }
+    const action = wheelAction(app.settings, e, w.pinch);
     if (action === 'none' || !delta) return;
-    if (action === 'frame') { app.setFrame(app.doc.frame + Math.sign(delta)); return; }
+    if (action === 'frame') { const by = turns(); if (by) app.setFrame(app.doc.frame + by); return; }
     if (action === 'zoom') {
-      leaveCamera();
-      const step = 1.12 ** (option(app.settings, 'zoomSpeed') / 100);
-      const outward = option(app.settings, 'invertZoom') ? delta < 0 : delta > 0;
-      // A pinch comes in many small steps.
-      const part = e.ctrlKey && !Number.isInteger(e.deltaY) ? Math.min(1, Math.abs(delta) / 12) : 1;
-      zoomBy((outward ? step : 1 / step) ** part, option(app.settings, 'zoomToPointer') ? local(e) : null);
-      redraw();
-    } else if (action === 'orbit') viewDrag('orbit', -e.deltaX * 0.5, -e.deltaY * 0.5, orbitPivot(local(e)));
-    else if (action === 'pan') viewDrag('pan', -e.deltaX, -e.deltaY);
+      // A pinch goes with the fingers; a wheel by its notches, or the part of one that a fine wheel or two fingers send.
+      const by = w.pinch ? w.dy / 100 : Math.log(1.12) * (option(app.settings, 'zoomSpeed') / 100) * w.notches * (option(app.settings, 'invertZoom') ? -1 : 1);
+      nav.zoomBy(Math.exp(by), option(app.settings, 'zoomToPointer') ? local(e) : null);
+    } else if (action === 'orbit') viewDrag('orbit', -w.dx * 0.5, -w.dy * 0.5, wheelPivot(e));
+    else if (action === 'pan') viewDrag('pan', -w.dx, -w.dy);
     else if (action === 'pan-x') viewDrag('pan', -delta * 0.5, 0);
     else if (action === 'pan-y') viewDrag('pan', 0, -delta * 0.5);
   }, { passive: false });
 
   const brushPixels = () => {
+    if (points.hair.active()) return points.hair.radius();
     if (app.doc.mode === 'PARTICLE_EDIT') return hairBrush.radius;
-    const obj = activeObject(app.doc);
-    if (!obj) return 20;
-    const p = new THREE.Vector3().setFromMatrixPosition(worldMatrix(app.doc, obj));
-    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const d = camera === persp ? eye.distanceTo(p) : state.dist;
-    return (sessionTool.radius / (2 * d * Math.tan(22.5 * DEG))) * size().h;
+    return 20;
   };
   const placeCursor = (p) => {
     const obj = activeObject(app.doc);
     castAt(p.x, p.y);
-    const hits = raycaster.intersectObjects(sync.pickables().filter((m) => m.isMesh), false);
-    const out = hits.length ? hits[0].point : planePoint(p.x, p.y, new THREE.Vector3(...app.doc.cursor));
+    const out = surfaceHit()?.point ?? planePoint(p.x, p.y, new THREE.Vector3(...app.doc.cursor));
     app.doc.cursor = out.toArray();
     void obj;
     app.commit(t('Set 3D Cursor', '3D 커서 설정'));
@@ -1632,7 +1339,6 @@ export function createView3D(app, el, area) {
       moved = true;
       viewDrag('orbit', (ev.clientX - lastX) * 1.25, (ev.clientY - lastY) * 1.25, about);
       [lastX, lastY] = [ev.clientX, ev.clientY];
-      redraw();
     };
     const onUp = () => {
       win.removeEventListener('pointermove', onMove);
@@ -1729,6 +1435,7 @@ export function createView3D(app, el, area) {
   root.append(sidebar);
   const adjust = h('div', { className: 'adjust-panel', dataset: { testid: 'adjust-panel' } });
   root.append(adjust);
+  const shelf = createAssetShelf(app, root);
 
   const toolButton = (name, iconName, title, onClick, on) => h('button', { type: 'button', className: `tool-btn${on ? ' on' : ''}`, title, dataset: { testid: `tool-${name}` }, onClick }, icon(iconName, 16), h('span', { className: 'tool-name' }, title));
   const shapeItems = () => [
@@ -1741,35 +1448,43 @@ export function createView3D(app, el, area) {
     toolbar.classList.toggle('labels', app.settings.toolLabels !== false);
     toolbar.replaceChildren();
     const doc = app.doc;
+    toolbar.classList.toggle('many', paint.active());
+    if (paint.active()) { paint.toolbar(toolbar, toolButton); return; }
+    if (points.active() && !points.editing()) { points.toolbar(toolbar, toolButton); return; }
     // Pressing Select when it is already the tool offers its shapes.
     const pick = (name) => (e) => {
-      if (name === 'select' && sessionTool.name === 'select') { openMenuBelow(e.currentTarget, shapeItems()); return; }
+      const measuring = Boolean(nav.tool()?.ruler);
+      if (measuring) nav.end(true);
+      if (name === 'select' && sessionTool.name === 'select' && !measuring) { openMenuBelow(e.currentTarget, shapeItems()); return; }
       sessionTool.name = name;
       app.invalidate();
     };
-    if (doc.mode === 'SCULPT') {
-      for (const [id, b] of Object.entries(SCULPT_BRUSHES)) toolbar.append(toolButton(`brush-${id}`, 'tool-brush', nameOf(b), () => { sessionTool.brush = id; app.invalidate(); }, sessionTool.brush === id));
-      return;
-    }
-    if (doc.mode === 'VERTEX_PAINT' || doc.mode === 'WEIGHT_PAINT' || doc.mode === 'TEXTURE_PAINT' || doc.mode === 'PAINT_GPENCIL') { toolbar.append(toolButton('paint', 'tool-brush', t('Brush', '브러시'), () => {}, true)); return; }
     if (doc.mode === 'PARTICLE_EDIT') {
+      const shaped = option(app.settings, 'selectShape');
+      toolbar.append(toolButton('hair-SELECT', { box: 'tool-box', lasso: 'tool-lasso', circle: 'tool-circle' }[shaped] ?? 'tool-select', `${t('Select', '선택')}: ${selectShapes().find(([id]) => id === shaped)?.[1] ?? ''}`, (e) => { if (hairBrush.tool === 'SELECT') { openMenuBelow(e.currentTarget, shapeItems()); return; } hairBrush.tool = 'SELECT'; app.invalidate(); }, hairBrush.tool === 'SELECT'));
       for (const [id, b] of Object.entries(HAIR_BRUSHES)) toolbar.append(toolButton(`hair-${id}`, 'tool-brush', nameOf(b), () => { hairBrush.tool = id; app.invalidate(); }, hairBrush.tool === id));
       return;
     }
     const shape = option(app.settings, 'selectShape');
     const basic = [['select', { box: 'tool-box', lasso: 'tool-lasso', circle: 'tool-circle' }[shape] ?? 'tool-select', `${t('Select', '선택')}: ${selectShapes().find(([id]) => id === shape)?.[1] ?? ''}`], ['cursor', 'tool-cursor', t('3D Cursor', '3D 커서')], ['move', 'tool-move', t('Move', '이동')], ['rotate', 'tool-rotate', t('Rotate', '회전')], ['scale', 'tool-scale', t('Scale', '크기')]];
-    for (const [n, i, title] of basic) toolbar.append(toolButton(n, i, title, pick(n), sessionTool.name === n));
+    if (points.editing()?.type === 'TEXT') { points.toolbar(toolbar, toolButton, pick); return; }
+    for (const [n, i, title] of basic) toolbar.append(toolButton(n, i, title, pick(n), !nav.tool()?.ruler && (sessionTool.name === n || (n === 'select' && ['pen', 'draw'].includes(sessionTool.name) && !points.tool()))));
+    toolbar.append(toolButton('annotate', 'gp-annotate', t('Annotate (D)', '주석 (D)'), pick('annotate'), !nav.tool()?.ruler && sessionTool.name === 'annotate'));
+    if (doc.mode === 'OBJECT') toolbar.append(toolButton('measure', 'tool-measure', t('Measure', '측정'), () => { if (nav.tool()?.ruler) nav.end(true); else nav.start('ruler'); app.invalidate(); }, Boolean(nav.tool()?.ruler)));
+    points.toolbar(toolbar, toolButton, pick);
+    bones.toolbar(toolbar, toolButton, () => h('div', { className: 'tool-sep' }));
     if (doc.mode === 'EDIT' && activeObject(doc)?.type === 'MESH') {
       toolbar.append(h('div', { className: 'tool-sep' }));
       const opTool = (id, name, iconName) => toolbar.append(toolButton(name, iconName, nameOf(getOp(id)), () => runMeshTool(id)));
       opTool('mesh.extrude_region', 'extrude', 'tool-extrude');
       opTool('mesh.inset', 'inset', 'tool-inset');
-      toolbar.append(toolButton('knife', 'tool-knife', t('Knife', '나이프'), () => startKnife()));
+      toolbar.append(toolButton('knife', 'tool-knife', t('Knife', '나이프'), () => meshes.tools.knife.start()));
       opTool('mesh.bevel', 'bevel', 'tool-bevel');
       opTool('mesh.loopcut', 'loopcut', 'tool-loopcut');
       opTool('mesh.bisect', 'bisect', 'tool-knife');
       opTool('mesh.spin', 'spin', 'tool-spin');
     }
+    meshes.tools.toolButtons(toolbar, toolButton);
   };
   const runMeshTool = (id) => {
     if (id === 'mesh.extrude_region') { extrudeModal(); return; }
@@ -1803,59 +1518,6 @@ export function createView3D(app, el, area) {
     if (best) app.op('mesh.loopcut', { a: best.a, b: best.b, cuts: 1 });
   };
 
-  const dyntopoRows = () => {
-    const obj = activeObject(app.doc);
-    if (obj?.modifiers?.some((m) => m.type === 'MULTIRES' && m.show !== false)) return [h('div', { className: 'note-line' }, t('Not while a Multiresolution modifier is on: its levels need the faces they were made from.', '멀티레졸루션 모디파이어가 켜져 있으면 쓸 수 없습니다. 단계마다 처음의 면이 필요합니다.'))];
-    const set = (key) => (v) => { sessionTool[key] = v; };
-    const choice = (key, list, testid, label) => row(label, select({ value: sessionTool[key], options: Object.entries(list).map(([k, o]) => [k, nameOf(o)]), testid, onChange: (v) => { sessionTool[key] = v; buildSidebar(); } }));
-    const size = { CONSTANT: () => row(t('Detail Size', '디테일 크기'), numField({ value: sessionTool.detail, step: 0.01, min: 0.005, testid: 'brush-detail', onChange: set('detail') })),
-      RELATIVE: () => row(t('Detail Pixels', '디테일 픽셀'), numField({ value: sessionTool.detailPixels, step: 1, min: 0.5, testid: 'brush-detail-pixels', onChange: set('detailPixels') })),
-      BRUSH: () => row(t('Detail Percent', '디테일 비율'), numField({ value: sessionTool.detailPercent, step: 1, min: 0.5, max: 100, testid: 'brush-detail-percent', onChange: set('detailPercent') })) }[sessionTool.detailMode];
-    return [
-      choice('detailMode', DYNTOPO_DETAILS, 'brush-detail-mode', t('Detailing', '디테일 방식')), size(),
-      choice('detailMethod', DYNTOPO_METHODS, 'brush-detail-method', t('Refine', '다듬기')),
-      button(t('Detail Flood Fill', '디테일 전체 채우기'), () => {
-        const at = dyntopoNow(obj, new THREE.Vector3().setFromMatrixPosition(worldMatrix(app.doc, obj)));
-        runAlgo(app, 'sculpt.detail_flood_fill', { size: dyntopoDetail(at, sessionTool.radius, at.pixel), method: sessionTool.detailMethod });
-      }, { className: 'block', testid: 'brush-flood-fill' }),
-    ];
-  };
-  const brushPanel = () => {
-    const doc = app.doc;
-    const out = [];
-    out.push(row(t('Radius', '반지름'), numField({ value: sessionTool.radius, step: 0.01, min: 0.01, testid: 'brush-radius', onChange: (v) => { sessionTool.radius = v; } })));
-    out.push(row(t('Strength', '강도'), numField({ value: sessionTool.strength, step: 0.05, min: 0, max: 1, testid: 'brush-strength', onChange: (v) => { sessionTool.strength = v; } })));
-    if (doc.mode === 'SCULPT') {
-      out.push(row(t('Brush', '브러시'), select({ value: sessionTool.brush, options: Object.entries(SCULPT_BRUSHES).map(([k, b]) => [k, nameOf(b)]), testid: 'brush-kind', onChange: (v) => { sessionTool.brush = v; app.invalidate(); } })));
-      for (const k of ['Y', 'Z']) out.push(toggle({ value: sessionTool[`symmetry${k}`], label: t(`Symmetry ${k}`, `${k} 대칭`), testid: `symmetry-${k}`, onChange: (v) => { sessionTool[`symmetry${k}`] = v; } }));
-      out.push(toggle({ value: sessionTool.symmetryX, label: t('Symmetry X', 'X 대칭'), onChange: (v) => { sessionTool.symmetryX = v; } }));
-      out.push(toggle({ value: sessionTool.dyntopo, label: t('Dynamic Topology', '다이나믹 토폴로지'), testid: 'brush-dyntopo', onChange: (v) => { sessionTool.dyntopo = v; app.invalidate(); } }));
-      if (sessionTool.dyntopo) out.push(...dyntopoRows());
-      out.push(button(t('Voxel Remesh', '복셀 리메시'), () => app.op('object.voxel_remesh', { voxelSize: sessionTool.detail }), { className: 'block', testid: 'brush-remesh' }),
-        button(t('Quad Remesh', '쿼드 리메시'), () => openQuadRemesh(app), { className: 'block', testid: 'brush-quad-remesh' }));
-    }
-    if (doc.mode === 'TEXTURE_PAINT') {
-      out.push(row(t('Color', '색'), colorField({ value: sessionTool.paintColor, onChange: (v) => { sessionTool.paintColor = v; } })));
-      out.push(row(t('Blend', '혼합'), select({ value: sessionTool.paintBlend, options: PAINT_BLENDS, onChange: (v) => { sessionTool.paintBlend = v; } })));
-      const obj = activeObject(doc);
-      out.push(row(t('Tool', '도구'), select({ value: sessionTool.paintTool, options: PAINT_TOOLS, testid: 'paint-tool', onChange: (v) => { sessionTool.paintTool = v; buildSidebar(); } })));
-      if (sessionTool.paintTool === 'CLONE') out.push(h('div', { className: 'note-line' }, t('Ctrl-click the place to copy from, then paint.', '복사해 올 곳을 Ctrl+클릭한 뒤 칠하세요.')));
-      out.push(...stencilControls(app, sessionTool, () => buildSidebar()));
-      const painted = obj?.type === 'MESH' ? app.doc.images.find((i) => i.id === paintImageId(obj)) : null;
-      if (painted) out.push(...layerControls(app, painted));
-      if (obj?.type === 'MESH' && !paintTarget(obj)) out.push(button(t('Add Paint Texture', '칠할 텍스처 추가'), () => app.op('paint.add_texture'), { className: 'block', testid: 'paint-add-texture' }));
-    }
-    if (doc.mode === 'VERTEX_PAINT') {
-      out.push(row(t('Color', '색'), colorField({ value: sessionTool.paintColor, onChange: (v) => { sessionTool.paintColor = v; } })));
-      out.push(row(t('Blend', '혼합'), select({ value: sessionTool.paintBlend, options: ['MIX', 'ADD', 'SUB', 'MUL'], onChange: (v) => { sessionTool.paintBlend = v; } })));
-    }
-    if (doc.mode === 'WEIGHT_PAINT') {
-      const mesh = activeObject(doc)?.data;
-      out.push(row(t('Weight', '가중치'), numField({ value: sessionTool.weight, step: 0.05, min: 0, max: 1, onChange: (v) => { sessionTool.weight = v; } })));
-      out.push(row(t('Group', '그룹'), select({ value: sessionTool.group, options: (mesh?.vgroups ?? []).map((g) => [g.name, g.name]), onChange: (v) => { sessionTool.group = v; } })));
-    }
-    return panel('view-brush', t('Brush', '브러시'), out, { icon: 'tool-brush' });
-  };
   const buildSidebar = () => {
     sidebar.style.display = state.sidebar ? '' : 'none';
     if (!state.sidebar) return;
@@ -1863,9 +1525,12 @@ export function createView3D(app, el, area) {
     const doc = app.doc;
     const obj = activeObject(doc);
     const content = h('div', { className: 'scroll-y' });
-    if (doc.mode === 'PARTICLE_EDIT') content.append(hairBrushPanel(app, () => app.invalidate()));
-    else if (inPaint()) content.append(brushPanel());
-    if (obj) {
+    if (doc.mode === 'PARTICLE_EDIT') content.append(hairBrushPanel(app, () => app.invalidate()), ...(strands.active() ? [strands.panel()] : []));
+    else if (paint.active()) content.append(...paint.panels());
+    content.append(...points.notes.sidebar());
+    const own = points.sidebar() ?? boneSide.sidebar(obj);
+    if (own) content.append(...own);
+    if (obj && !own) {
       const change = (label) => (v, final) => { app.changed(label, final); };
       const items = [];
       if (doc.mode === 'EDIT' && obj.type === 'MESH') {
@@ -1897,6 +1562,7 @@ export function createView3D(app, el, area) {
       vecField({ value: [...app.doc.cursor], step: 0.1, onChange: (next, final) => { app.doc.cursor = next; app.changed('3D Cursor', final); } }),
     ];
     content.append(panel('view-view', t('View / 3D Cursor', '뷰 / 3D 커서'), camItems, { closed: true, icon: 'ed-view3d' }));
+    content.append(...(app.quads?.panel(area) ?? []));
     content.append(...addonPanelSections(app, 'VIEW_3D'));
     content.classList.add('sidebar-content');
     sidebar.replaceChildren(sideHead({ icon: 'ed-properties', title: t('Sidebar', '사이드바'), side: 'right', testid: 'sidebar-fold', onToggle: () => { state.sidebar = false; update(); redraw(); } }), content);
@@ -1909,7 +1575,7 @@ export function createView3D(app, el, area) {
     if (!op) { adjust.replaceChildren(); return; }
     const visible = op.props.filter((p) => !p.hidden);
     if (!visible.length) { adjust.replaceChildren(); return; }
-    adjust.style.left = state.toolbar ? '40px' : '6px';
+    adjust.style.left = state.toolbar ? `${Math.max(40, paint.active() ? toolbar.offsetWidth + 12 : 0)}px` : '6px';
     adjust.replaceChildren(panel('adjust-last', nameOf(op), propsForm(op, last.props, (values) => app.adjustLast(values)), { closed: true }));
   };
 
@@ -1917,6 +1583,8 @@ export function createView3D(app, el, area) {
     buildToolbar();
     buildSidebar();
     buildAdjust();
+    shelf.update();
+    points.sync();
     redraw();
     if (headerEl) buildHeaderDynamic();
   };
@@ -1926,22 +1594,34 @@ export function createView3D(app, el, area) {
     const op = getOp(id);
     return { label: label ?? nameOf(op), icon: opts.icon ?? op.icon, shortcut: op.key, op: id, disabled: !app.canRun(id), onClick: () => app.op(id, props) };
   };
+  const views = createViewMenus(app, nav, { canvas, state, opItem, start: (mode, options) => startModal(mode, options), openMenuAt: (items) => openMenu(items, rootPoint().x, rootPoint().y), pickTool: (name) => { sessionTool.name = name; app.invalidate(); }, refresh: () => { update(); redraw(); } });
+  const objects = objectMenus(app, opItem);
+  const physicsMenus = createPhysicsMenus(app, opItem);
   const addItems = () => {
     const prims = ['plane', 'cube', 'circle', 'uv_sphere', 'ico_sphere', 'cylinder', 'cone', 'torus', 'grid', 'monkey'].map((n) => opItem(`mesh.primitive_${n}_add`));
     const extra = addonMenuEntries(app, addonMenuItems(/^VIEW3D_MT_mesh_add$/));
+    if (!points.editing()) prims.push(null, meshes.cubeItem(), { label: t('Draw on a Surface', '면 위에 그리기'), icon: 'draw-solid', testid: 'add-draw', items: views.solidItems() });
     if (extra.length) prims.push(null, ...extra);
+    if (bones.active()) return bones.addItems();
+    if (points.editing()) return points.addItems();
+    if (points.hair.active()) return [];
     if (app.doc.mode === 'EDIT') return prims;
     return [
       { label: t('Mesh', '메시'), icon: 'mesh', items: prims },
       { label: t('Curve', '커브'), icon: 'curve', items: ['BEZIER', 'CIRCLE', 'PATH'].map((kind) => opItem('object.curve_add', { kind }, enumName(kind))) },
-      { label: t('Surface', '서피스'), icon: 'curve', testid: 'add-surface', items: ['PATCH', 'CYLINDER', 'SPHERE', 'TORUS'].map((kind) => ({ ...opItem('mesh.primitive_nurbs_surface_add', { kind }, enumName(kind)), testid: `add-surface-${kind}` })) },
-      opItem('object.text_add'), opItem('object.metaball_add'),
+      { label: t('Surface', '서피스'), icon: 'curve', testid: 'add-surface', items: ['PATCH', 'CYLINDER', 'SPHERE', 'TORUS'].map((kind) => ({ ...opItem('mesh.primitive_nurbs_surface_add', { kind }, enumName(kind)), testid: `add-surface-${kind}` })).concat(null, points.surfaces()) },
+      { label: t('Metaball', '메타볼'), icon: 'meta', testid: 'add-metaball', items: points.metaballs() },
+      opItem('object.text_add'),
+      { label: t('Hair Curves', '헤어 커브'), icon: 'hair', testid: 'add-hair', items: points.hairAdds() },
+      ...(getOp('object.pointcloud_random_add') ? [opItem('object.pointcloud_random_add', undefined, undefined, { icon: 'pointcloud' })] : []),
       { label: t('Volume', '볼륨'), icon: 'empty', testid: 'add-volume', items: [{ ...opItem('object.volume_import'), testid: 'add-volume-FILE' }, ...['NOISE', 'SPHERE', 'CONSTANT'].map((kind) => ({ ...opItem('object.volume_add', { kind }, enumName(kind)), testid: `add-volume-${kind}` }))] },
-      opItem('object.gpencil_add'),
+      { label: t('Grease Pencil', '그리스 펜슬'), icon: 'gpencil', testid: 'add-gpencil', items: points.drawingAdds() },
       null,
       opItem('object.armature_add'), opItem('object.lattice_add'),
       { label: t('Collection Instance', '컬렉션 인스턴스'), icon: 'collection', testid: 'add-collection-instance', items: app.doc.collections.filter((c) => c.id !== 'col_root').map((c) => ({ ...opItem('object.collection_instance_add', { collection: c.id }, c.name), testid: `add-instance-${c.name}` })) },
-      { label: t('Empty', '엠프티'), icon: 'empty', items: ['PLAIN_AXES', 'ARROWS', 'CUBE', 'SPHERE', 'CIRCLE'].map((display) => opItem('object.empty_add', { display }, enumName(display))) },
+      { label: t('Empty', '엠프티'), icon: 'empty', items: getOp('object.empty_add').props[0].options.filter((x) => x !== 'IMAGE').map((display) => opItem('object.empty_add', { display }, enumName(display))) },
+      { label: t('Image', '이미지'), icon: 'image', testid: 'add-image-empty', items: objects.imageItems() },
+      opItem('object.speaker_add'),
       null,
       { label: t('Light', '조명'), icon: 'light', items: ['POINT', 'SUN', 'SPOT', 'AREA'].map((kind) => opItem('object.light_add', { kind }, enumName(kind))) },
       { label: t('Light Probe', '라이트 프로브'), icon: 'light', testid: 'add-lightprobe', items: [['SPHERE', 'prim-sphere'], ['PLANE', 'prim-plane'], ['VOLUME', 'lattice']].map(([type, symbol]) => ({ ...opItem('object.lightprobe_add', { type }, enumName(type), { icon: symbol }), testid: `add-lightprobe-${type}` })) },
@@ -1953,69 +1633,51 @@ export function createView3D(app, el, area) {
   const viewItems = () => [
     { label: t('Toolbar', '도구 모음'), checked: state.toolbar, shortcut: 'T', onClick: () => { state.toolbar = !state.toolbar; update(); } },
     { label: t('Sidebar', '사이드바'), checked: state.sidebar, shortcut: 'N', onClick: () => { state.sidebar = !state.sidebar; update(); } },
+    ...shelf.menuItems(),
     { label: t('Statistics', '통계'), checked: state.stats, onClick: () => { state.stats = !state.stats; redraw(); } },
     null,
-    { label: t('Frame All', '전체 맞춤'), shortcut: 'Home', onClick: frameAll },
-    { label: t('Frame Selected', '선택 맞춤'), shortcut: 'Num .', onClick: frameSelected },
-    null,
-    { label: t('Viewpoint', '시점'), items: [
-      { label: t('Front', '앞'), shortcut: 'Num 1', onClick: () => glideView(0, 0) }, { label: t('Back', '뒤'), shortcut: 'Ctrl Num 1', onClick: () => glideView(180, 0) },
-      { label: t('Right', '오른쪽'), shortcut: 'Num 3', onClick: () => glideView(90, 0) }, { label: t('Left', '왼쪽'), shortcut: 'Ctrl Num 3', onClick: () => glideView(-90, 0) },
-      { label: t('Top', '위'), shortcut: 'Num 7', onClick: () => glideView(0, 89.99) }, { label: t('Bottom', '아래'), shortcut: 'Ctrl Num 7', onClick: () => glideView(0, -89.99) },
-      null, { label: t('Camera', '카메라'), shortcut: 'Num 0', onClick: () => { state.camView = !state.camView; redraw(); } },
-    ] },
-    { label: t('Perspective / Orthographic', '원근/직교'), shortcut: 'Num 5', onClick: () => { state.persp = !state.persp; redraw(); } },
+    ...views.viewItems(),
     null,
     { label: t('Grid', '격자'), checked: state.grid, onClick: () => { state.grid = !state.grid; redraw(); } },
+    { label: t('Modifier Gizmos', '모디파이어 기즈모'), checked: state.treeGizmos !== false, onClick: () => { state.treeGizmos = state.treeGizmos === false; redraw(); } },
     { label: t('Wireframe Overlay', '와이어프레임 오버레이'), checked: state.wire, onClick: () => { state.wire = !state.wire; redraw(); } },
+    { label: t('Annotations', '주석'), checked: state.annotations !== false, testid: 'view-show-annotations', onClick: () => { state.annotations = state.annotations === false; redraw(); } },
   ];
   const selectItems = () => {
+    if (strands.active()) return strands.selectItems();
+    if (bones.active()) return bones.selectItems();
+    if (points.active()) return points.selectItems();
     if (app.doc.mode === 'EDIT') {
-      return [opItem('mesh.select_all', { action: 'SELECT' }), opItem('mesh.select_all', { action: 'DESELECT' }, t('Select None', '선택 해제')), opItem('mesh.select_all', { action: 'INVERT' }, t('Invert', '반전')), null,
-        opItem('mesh.select_linked'), opItem('mesh.select_more'), opItem('mesh.select_less'), opItem('mesh.select_random'), opItem('mesh.select_non_manifold')];
+      return meshes.active() ? meshes.select() : [];
     }
-    return [opItem('object.select_all', { action: 'SELECT' }), opItem('object.select_all', { action: 'DESELECT' }, t('Select None', '선택 해제')), opItem('object.select_all', { action: 'INVERT' }, t('Invert', '반전'))];
+    return [opItem('object.select_all', { action: 'SELECT' }), opItem('object.select_all', { action: 'DESELECT' }, t('Select None', '선택 해제')), opItem('object.select_all', { action: 'INVERT' }, t('Invert', '반전')), ...(app.doc.mode === 'OBJECT' ? objects.selectItems() : [])];
   };
   const algoItem = (id, props, label) => ({ ...opItem(id, props, label), onClick: () => runAlgo(app, id, props) });
   const objectItems = () => [
-    { label: t('Transform', '트랜스폼'), items: [{ label: t('Move', '이동'), shortcut: 'G', onClick: () => startModal('G') }, { label: t('Rotate', '회전'), shortcut: 'R', onClick: () => startModal('R') }, { label: t('Scale', '크기'), shortcut: 'S', onClick: () => startModal('S') }, null, opItem('transform.mirror')] },
-    { label: t('Clear', '지우기'), items: [opItem('object.location_clear'), opItem('object.rotation_clear'), opItem('object.scale_clear')] },
-    { label: t('Apply', '적용'), items: [opItem('object.transform_apply'), opItem('object.visual_transform_apply')] },
-    { label: t('Snap', '스냅'), icon: 'snap', items: [opItem('view3d.snap_cursor_to_center'), opItem('view3d.snap_cursor_to_selected'), opItem('view3d.snap_selected_to_cursor')] },
+    { label: t('Transform', '트랜스폼'), icon: 'tool-transform', items: views.transformItems() },
+    { label: t('Clear', '지우기'), icon: 'reset', items: [opItem('object.location_clear'), opItem('object.rotation_clear'), opItem('object.scale_clear'), opItem('object.origin_clear')] },
+    { label: t('Apply', '적용'), icon: 'check', items: [opItem('object.transform_apply'), opItem('object.visual_transform_apply'), ...objects.applyItems()] },
+    { label: t('Snap', '스냅'), icon: 'snap', items: views.snapItems() }, opItem('view3d.copybuffer'), opItem('view3d.pastebuffer'),
     opItem('object.origin_set'),
     null,
-    opItem('object.duplicate'), opItem('object.join'),
+    opItem('object.duplicate'), { ...opItem('object.duplicate_move_linked'), onClick: duplicateLinked }, opItem('object.join'), opItem('object.join_shapes'),
     null,
-    { label: t('Parent', '부모'), items: [opItem('object.parent_set', { type: 'OBJECT' }, t('Object', '오브젝트')), opItem('object.parent_set', { type: 'ARMATURE_AUTO' }, t('Armature Deform (Automatic Weights)', '아마추어 변형(자동 가중치)')), opItem('object.parent_clear')] },
-    { label: t('Collection', '컬렉션'), items: [opItem('collection.create'), ...app.doc.collections.map((c) => opItem('collection.move_objects', { collection: c.id }, `${t('Move to', '이동:')} ${c.name}`))] },
+    ...objects.objectItems(),
     null,
     opItem('object.shade_smooth'), opItem('object.shade_flat'), opItem('object.convert_mesh'),
+      { ...opItem('object.voxel_size_edit'), onClick: () => startVoxelSize() }, opItem('object.voxel_remesh'),
     { ...opItem('object.quadriflow_remesh'), testid: 'menu-quad-remesh', onClick: () => openQuadRemesh(app) },
     ...(activeObject(app.doc)?.type === 'SURFACE' ? [{ label: t('Trims', '트림'), icon: 'curve', items: [algoItem('surface.trim_add', { shape: 'CIRCLE' }, t('Add Circle', '원 추가')), algoItem('surface.trim_add', { shape: 'SQUARE' }, t('Add Square', '사각형 추가')), algoItem('surface.trim_from_curve', { method: 'NEAREST' }, t('From Selected Curve', '선택한 커브로')), algoItem('surface.trim_from_curve', { method: 'PROJECT' }, t('From Selected Curve, Along Its Z', '선택한 커브로, 커브 Z 방향')), null, algoItem('surface.trim_remove')] }] : []),
     null,
     { label: t('Animation', '애니메이션'), icon: 'keyframe', items: [opItem('anim.keyframe_insert'), opItem('anim.keyframe_delete'), opItem('anim.keyframe_clear'), null, opItem('object.paths_calculate', { start: app.doc.frameStart, end: app.doc.frameEnd }), opItem('object.paths_clear'), opItem('object.onion_set')] },
-    { label: t('Instancing', '인스턴싱'), icon: 'duplicate', items: [opItem('object.instancer_set', { mode: 'VERTS' }, t('On Vertices', '꼭짓점에')), opItem('object.instancer_set', { mode: 'FACES' }, t('On Faces', '면에')), opItem('object.instancer_set', { mode: 'NONE' }, t('Off', '끄기')), null, opItem('object.instances_make_real')] },
-    { label: t('Asset', '애셋'), icon: 'bookmark', items: [opItem('asset.mark'), opItem('asset.clear')] },
-    { label: t('Rigid Body', '강체'), icon: 'physics', items: [opItem('rigidbody.object_add', { type: 'ACTIVE' }, t('Add Active', '활성 추가')), opItem('rigidbody.object_add', { type: 'PASSIVE' }, t('Add Passive', '수동 추가')), opItem('rigidbody.object_remove')] },
+    { label: t('Instancing', '인스턴싱'), icon: 'duplicate', items: [opItem('object.instancer_set', { mode: 'VERTS' }, t('On Vertices', '꼭짓점에')), opItem('object.instancer_set', { mode: 'FACES' }, t('On Faces', '면에')), opItem('object.instancer_set', { mode: 'NONE' }, t('Off', '끄기')), null, opItem('object.instances_make_real'), opItem('object.duplicates_make_real'), opItem('object.make_dupli_face')] },
+    { label: t('Asset', '애셋'), icon: 'bookmark', items: objectAssetItems(app) },
+    { label: t('Rigid Body', '강체'), icon: 'physics', items: [opItem('rigidbody.object_add', { type: 'ACTIVE' }, t('Add Active', '활성 추가')), opItem('rigidbody.object_add', { type: 'PASSIVE' }, t('Add Passive', '수동 추가')), opItem('rigidbody.object_remove'), null, ...physicsMenus.rigid()] },
+    ...physicsMenus.systems(),
     null,
-    opItem('object.hide_set'), opItem('object.hide_view_clear'), opItem('object.delete'),
+    { label: t('Show/Hide', '보이기·숨기기'), icon: 'eye', testid: 'menu-show-hide', items: objects.showItems() }, opItem('object.delete'),
   ];
-  const meshItems = () => [
-    { label: t('Transform', '트랜스폼'), items: [{ label: t('Move', '이동'), shortcut: 'G', onClick: () => startModal('G') }, { label: t('Rotate', '회전'), shortcut: 'R', onClick: () => startModal('R') }, { label: t('Scale', '크기'), shortcut: 'S', onClick: () => startModal('S') }, opItem('transform.mirror'), opItem('mesh.shrink_fatten'), opItem('mesh.to_sphere')] },
-    opItem('mesh.duplicate'), { ...opItem('mesh.extrude_region'), onClick: extrudeModal }, opItem('mesh.extrude_individual'), opItem('mesh.inset'), opItem('mesh.bevel'), { ...opItem('mesh.loopcut'), onClick: loopCutAtMouse }, opItem('mesh.bisect'), opItem('mesh.spin'),
-    null,
-    { label: t('Vertex', '꼭짓점'), items: [opItem('mesh.edge_face_add'), opItem('mesh.vertices_smooth'), opItem('mesh.vertices_randomize'), { label: t('Merge', '병합'), items: ['CENTER', 'CURSOR', 'FIRST', 'LAST'].map((type) => opItem('mesh.merge', { type }, enumName(type))) }, opItem('mesh.remove_doubles'), null, opItem('object.hook_add')] },
-    { label: t('Edge', '엣지'), items: [opItem('mesh.subdivide'), opItem('mesh.bridge_edge_loops'), opItem('mesh.edge_slide'), opItem('mesh.rip'), null, opItem('mesh.mark_seam'), opItem('mesh.mark_seam', { clear: true }, t('Clear Seam', '심 지우기')), opItem('mesh.mark_sharp'), opItem('mesh.mark_sharp', { clear: true }, t('Clear Sharp', '샤프 지우기')), opItem('mesh.mark_sharp_angle'), opItem('mesh.crease')] },
-    { label: t('Face', '면'), items: [opItem('mesh.poke'), opItem('mesh.triangulate'), opItem('mesh.tris_to_quads'), opItem('mesh.shade_smooth'), opItem('mesh.shade_flat')] },
-    { label: t('Normals', '노멀'), items: [opItem('mesh.flip_normals'), opItem('mesh.normals_make_consistent'), null, opItem('mesh.normals_custom_set'), opItem('mesh.normals_point_cursor'), null, opItem('mesh.normals_set'), opItem('mesh.normals_rotate'), opItem('mesh.normals_average'), opItem('mesh.normals_split'), opItem('mesh.normals_smooth'), opItem('mesh.normals_reset'), null, opItem('mesh.normals_custom_clear')] },
-    { label: t('UV', 'UV'), icon: 'ed-uv', items: [opItem('uv.unwrap'), opItem('uv.smart_project'), opItem('uv.cube_project'), opItem('uv.cylinder_project'), opItem('uv.sphere_project'), opItem('uv.reset')] },
-    null,
-    { label: t('Intersect (Boolean)', '교차 (불리언)'), icon: 'mod-boolean', items: ['DIFFERENCE', 'UNION', 'INTERSECT'].map((operation) => ({ ...algoItem('mesh.intersect_boolean', { operation }, enumName(operation)), testid: `mesh-boolean-${operation}` })) },
-    ...(activeObject(app.doc).modifiers.some((m) => m.type === 'SKIN') ? [{ label: t('Skin', '스킨'), icon: 'mod-skin', items: [algoItem('transform.skin_resize'), null, algoItem('mesh.skin_loose_mark_clear', { action: 'MARK' }, t('Mark Loose', '느슨하게 표시')), algoItem('mesh.skin_loose_mark_clear', { action: 'CLEAR' }, t('Clear Loose', '느슨함 해제')), null, algoItem('mesh.skin_root_mark'), algoItem('mesh.skin_radii_equalize')] }] : []),
-    opItem('mesh.separate'),
-    { label: t('Delete', '삭제'), icon: 'delete', items: [['VERT', t('Vertices', '꼭짓점')], ['EDGE', t('Edges', '엣지')], ['FACE', t('Faces', '면')], ['ONLY_FACE', t('Only Faces', '면만')]].map(([type, label]) => opItem('mesh.delete', { type }, label)).concat(null, opItem('mesh.dissolve_verts'), opItem('mesh.dissolve_edges'), opItem('mesh.dissolve_faces')) },
-  ];
-  const contextItems = () => (app.doc.mode === 'EDIT' && activeObject(app.doc)?.type === 'MESH' ? meshItems() : objectItems());
+  const contextItems = () => (paint.active() ? paint.contextItems() : strands.active() ? strands.contextItems() : bones.active() ? bones.contextItems() : points.active() ? points.contextItems() : meshes.active() ? meshes.context() : objectItems());
 
   // ── Header
   let headerEl = null;
@@ -2025,16 +1687,12 @@ export function createView3D(app, el, area) {
     if (!o) return ['OBJECT'];
     if (o.type === 'MESH') return ['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT', 'TEXTURE_PAINT', ...(o.particles?.some((s) => s.kind === 'HAIR') ? ['PARTICLE_EDIT'] : [])];
     if (o.type === 'ARMATURE') return ['OBJECT', 'EDIT', 'POSE'];
-    if (o.type === 'GPENCIL') return ['OBJECT', 'PAINT_GPENCIL'];
-    if (o.type === 'CURVE' || o.type === 'SURFACE') return ['OBJECT', 'EDIT'];
+    if (o.type === 'GPENCIL') return ['OBJECT', 'EDIT', 'SCULPT_GPENCIL', 'PAINT_GPENCIL', 'WEIGHT_GPENCIL', 'VERTEX_GPENCIL'];
+    if (isPointType(o.type)) return ['OBJECT', 'EDIT', ...(o.type === 'CURVES' ? ['SCULPT_CURVES'] : [])];
     return ['OBJECT'];
   };
   const toggleProportional = () => {
-    const doc = app.doc;
-    doc.proportional = { enabled: false, size: 1, falloff: 'SMOOTH', connected: false, ...doc.proportional };
-    doc.proportional.enabled = !doc.proportional.enabled;
-    app.commitSelection();
-    app.status(doc.proportional.enabled ? t('Proportional Editing on', '비례 편집 켜짐') : t('Proportional Editing off', '비례 편집 꺼짐'));
+    views.flipProportional();
     buildHeaderDynamic();
   };
   const buildHeaderDynamic = () => {
@@ -2045,19 +1703,24 @@ export function createView3D(app, el, area) {
     replace(headerDyn,
       select({ value: doc.mode, options: MODES(), testid: 'mode-select', onChange: (mode) => app.op('object.mode_set', { mode }) }),
       editing ? h('span', { className: 'hdr-group' }, [['vert', 'VERT', 'V', t('Vertex', '꼭짓점')], ['edge', 'EDGE', 'E', t('Edge', '엣지')], ['face', 'FACE', 'F', t('Face', '면')]].map(([m, type, l, title]) => h('button', { type: 'button', className: `hdr-btn${activeObject(doc).data.selMode === m ? ' on' : ''}`, title, dataset: { testid: `select-mode-${m}` }, onClick: () => app.op('mesh.select_mode', { type }) }, l))) : null,
+      strands.active() ? strands.modeButtons() : null,
       menuTitle(t('View', '뷰'), viewItems, 'menu-view'),
-      menuTitle(t('Select', '선택'), selectItems, 'menu-select'),
-      menuTitle(t('Add', '추가'), addItems, 'menu-add'),
-      menuTitle(editing ? t('Mesh', '메시') : t('Object', '오브젝트'), editing ? meshItems : objectItems, 'menu-object'),
+      paint.active() ? paint.titles() : points.hair.active() && !selectItems().length ? null : menuTitle(t('Select', '선택'), selectItems, 'menu-select'),
+      paint.active() || strands.active() || ((points.active() || bones.active()) && !addItems().length) ? null : menuTitle(t('Add', '추가'), addItems, 'menu-add'),
+      paint.active() ? null : strands.active() ? menuTitle(t('Hair', '헤어'), () => strands.mainItems(), 'menu-object') : bones.active() ? menuTitle(bones.title(), () => [...bones.mainItems(), ...toolMenu(app)], 'menu-object') : points.active() ? menuTitle(points.title(), () => points.mainItems(), 'menu-object') : menuTitle(editing ? t('Mesh', '메시') : t('Object', '오브젝트'), () => [...(editing ? meshes.menu() : objectItems()), ...points.objectItems(), ...toolMenu(app)], 'menu-object'),
       h('span', { className: 'hdr-fill' }),
+      h('button', { type: 'button', className: `hdr-btn${(doc.orientation ?? 'GLOBAL') !== 'GLOBAL' ? ' on' : ''}`, title: `${t('Transform Orientation', '트랜스폼 방향')}: ${enumName(doc.orientation ?? 'GLOBAL')} (,)`, dataset: { testid: 'orientation' }, onClick: (e) => openMenuBelow(e.currentTarget, views.orientationItems()) }, icon('orientation', 14)),
+      h('button', { type: 'button', className: `hdr-btn${(doc.pivot ?? 'MEDIAN_POINT') !== 'MEDIAN_POINT' ? ' on' : ''}`, title: `${t('Pivot Point', '피벗')}: ${enumName(doc.pivot ?? 'MEDIAN_POINT')} (.)`, dataset: { testid: 'pivot-button' }, onClick: (e) => openMenuBelow(e.currentTarget, views.pivotItems()) }, icon('pivot', 14)),
       h('button', { type: 'button', className: `hdr-btn${doc.snap?.enabled ? ' on' : ''}`, title: t('Snap (Shift+Tab)', '스냅 (Shift+Tab)'), dataset: { testid: 'snap-toggle' }, onClick: () => { app.op('view3d.toggle_snap'); buildHeaderDynamic(); } }, icon('snap', 14)),
       h('button', { type: 'button', className: 'hdr-btn', title: t('Snap To', '스냅 대상'), dataset: { testid: 'snap-target' }, onClick: (e) => openMenuBelow(e.currentTarget, [['INCREMENT', t('Increment', '증분')], ['VERTEX', t('Vertex', '꼭짓점')], ['EDGE', t('Edge', '엣지')], ['FACE', t('Face', '면')], ['CENTER', t('Object Center', '오브젝트 중심')]].map(([target, label]) => ({ label, checked: (doc.snap?.target ?? 'INCREMENT') === target, testid: `snap-${target}`, onClick: () => { app.op('view3d.snap_target', { target }); buildHeaderDynamic(); } }))) }, icon('down', 9)),
-      editing ? h('button', { type: 'button', className: 'hdr-btn', title: t('Knife (K)', '나이프 (K)'), dataset: { testid: 'knife-tool' }, onClick: () => startKnife() }, icon('tool-knife', 14)) : null,
-      editing ? h('button', { type: 'button', className: `hdr-btn${doc.proportional?.enabled ? ' on' : ''}`, title: t('Proportional Editing (O)', '비례 편집 (O)'), dataset: { testid: 'proportional-toggle' }, onClick: () => toggleProportional() }, icon('proportional', 14)) : null,
+      editing ? h('button', { type: 'button', className: 'hdr-btn', title: t('Knife (K)', '나이프 (K)'), dataset: { testid: 'knife-tool' }, onClick: () => meshes.tools.knife.start() }, icon('tool-knife', 14)) : null,
+      doc.mode === 'OBJECT' || editing || strands.active() || points.anySelected() != null ? h('button', { type: 'button', className: `hdr-btn${views.proportionalOn() ? ' on' : ''}`, title: t('Proportional Editing (O)', '비례 편집 (O)'), dataset: { testid: 'proportional-toggle' }, onClick: () => toggleProportional() }, icon('proportional', 14)) : null,
+      views.proportionalOn() ? h('button', { type: 'button', className: 'hdr-btn', title: t('Falloff', '감쇠'), dataset: { testid: 'falloff-menu' }, onClick: (e) => openMenuBelow(e.currentTarget, views.falloffItems()) }, icon('down', 9)) : null,
       h('button', { type: 'button', className: `hdr-btn${state.xray ? ' on' : ''}`, title: t('X-Ray (Alt+Z)', 'X-레이 (Alt+Z)'), dataset: { testid: 'xray' }, onClick: () => { state.xray = !state.xray; buildHeaderDynamic(); redraw(); } }, icon('xray', 14)),
       h('button', { type: 'button', className: `hdr-btn${state.grid ? ' on' : ''}`, title: t('Grid', '격자'), onClick: () => { state.grid = !state.grid; buildHeaderDynamic(); redraw(); } }, icon('grid', 14)),
       h('span', { className: 'hdr-group' }, SHADINGS.map(([id, name, en, ko]) => h('button', { type: 'button', className: `hdr-btn${state.shading === id ? ' on' : ''}`, title: t(en, ko), dataset: { testid: `shading-${id}` }, onClick: () => { state.shading = id; buildHeaderDynamic(); redraw(); } }, icon(name, 14)))),
     );
+    foldHeader(headerEl, headerDyn, views.headerItems);
   };
   const header = (hdr) => {
     headerEl = hdr;
@@ -2066,16 +1729,11 @@ export function createView3D(app, el, area) {
     buildHeaderDynamic();
   };
 
-  /** While a proportional transform runs, the wheel changes how far it reaches. */
+  /** While a transform runs the wheel is its own: how far a proportional one reaches, how many bones follow. */
   canvas.addEventListener('wheel', (e) => {
-    if (!modal || modal.x.kind !== 'verts' || !app.doc.proportional?.enabled) return;
+    if (!transforms.wheel(e, wheel.read(e).notches, wheel.steps)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const prop = app.doc.proportional;
-    prop.size = Math.max(0.001, prop.size * (e.deltaY > 0 ? 1.1 : 0.9));
-    cancelXform(modal.x);
-    modal.x.followers = modal.x.refreshFollowers();
-    updateModal();
   }, { passive: false, capture: true });
 
   // ── Keys
@@ -2097,30 +1755,13 @@ export function createView3D(app, el, area) {
   canvas.addEventListener('pointerdown', () => closePie(), true);
   const onKey = (e) => {
     if (pie && e.key === 'Escape') { closePie(); return true; }
-    if (knife) {
-      if (e.key === 'Enter' || e.key === ' ') { endKnife(true); return true; }
-      if (e.key === 'Escape') { endKnife(false); return true; }
-      if (e.key === 'c' || e.key === 'C') { knife.through = !knife.through; return true; }
-      return true;
-    }
+    if (!transforms.modal() && meshes.tools.grabKey(e)) return true;
     const doc = app.doc;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (modal) {
-      if (key === 'Enter' || key === ' ') { confirmModal(); return true; }
-      if (key === 'Escape') { cancelModal(); return true; }
-      if (['x', 'y', 'z'].includes(key) && !modal.normalAxis) {
-        const axis = key.toUpperCase();
-        const plane = Boolean(e.shiftKey) && modal.type !== 'R';
-        cancelXform(modal.x);
-        modal.axis = modal.axis === axis && modal.plane === plane ? null : axis;
-        modal.plane = Boolean(modal.axis && plane);
-        updateModal();
-        return true;
-      }
-      if (/^[0-9.]$/.test(key) || (key === '-' && modal.typed === '')) { modal.typed += key; updateModal(); return true; }
-      if (key === 'Backspace') { modal.typed = modal.typed.slice(0, -1); updateModal(); return true; }
-      return true;
-    }
+    if (transforms.onKey(e, key) || nav.onKey(e, key)) return true;
+    if (bones.busy()) return bones.onKey(e, key);
+    if (points.busy() || (points.editing()?.type === 'TEXT' && !points.busy())) return points.onKey(e, key);
+    if (views.onKey(e, key)) return true;
     if (NUMPAD[e.code]) { const [y, p, y2, p2] = NUMPAD[e.code]; if (e.ctrlKey) glideView(y2, p2); else glideView(y, p); return true; }
     if (e.code === 'Numpad5') { state.persp = !state.persp; redraw(); return true; }
     if (e.code === 'Numpad0') { state.camView = !state.camView; redraw(); return true; }
@@ -2128,16 +1769,23 @@ export function createView3D(app, el, area) {
     if (e.key === 'Home') { frameAll(); return true; }
     if (circle) { if (['Escape', 'Enter', 'c'].includes(key)) { endCircle(); rightRole = null; } else if (key === '[' || key === ']') resizeCircle(key === '[' ? 0.88 : 1.14); return true; }
     if (boxOnce && key === 'Escape') { endBoxOnce(); return true; }
+    if (paint.onKey(e, key)) return true;
+    if (strands.active() ? strands.onKey(e, key) : bones.active() ? bones.onKey(e, key) : points.active() && points.onKey(e, key)) return true;
     if ((doc.mode === 'OBJECT' || doc.mode === 'EDIT') && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (key === 'b') { startBoxOnce(); return true; }
       if (key === 'c') { startCircle(); return true; }
       if (key === 'w') { openMenu(contextItems(), rootPoint().x, rootPoint().y); return true; }
     }
-    if (key === 'z' && !e.ctrlKey && !e.altKey && !e.shiftKey && !modal) { if (pie) closePie(); else openPie(); return true; }
-    if (key === 'k' && app.doc.mode === 'EDIT' && !e.ctrlKey && !e.altKey) { startKnife(); return true; }
-    if (key === 'n' && !e.ctrlKey) { state.sidebar = !state.sidebar; update(); return true; }
+    if (key === 'z' && !e.ctrlKey && !e.altKey && !e.shiftKey) { if (pie) closePie(); else openPie(); return true; }
+    if (key === 'k' && ['OBJECT', 'POSE'].includes(app.doc.mode) && !e.ctrlKey && !e.altKey) { if (e.shiftKey) app.askActiveKeyingSet?.(); else app.op('anim.keyframe_insert_menu', { always_prompt: true }); return true; }
+    if (key === 'n'&& !e.ctrlKey) { state.sidebar = !state.sidebar; update(); return true; }
     if (key === 't' && !e.ctrlKey && doc.mode === 'OBJECT') { state.toolbar = !state.toolbar; update(); return true; }
     if (key === 'z' && e.altKey) { state.xray = !state.xray; buildHeaderDynamic(); redraw(); return true; }
+    if (key === 'Tab' && e.ctrlKey && doc.mode !== 'EDIT') {
+      if (app.canRun('object.posemode_toggle')) app.op('object.posemode_toggle'); else if (app.canRun('view3d.object_mode_pie_or_toggle')) app.op('view3d.object_mode_pie_or_toggle');
+      return true;
+    }
+    if (key === 'q' && e.altKey && !e.ctrlKey && !e.shiftKey) { transferModeAtMouse(); return true; }
     if (key === 'Tab') {
       if (app.canRun('object.editmode_toggle')) app.op('object.editmode_toggle');
       return true;
@@ -2162,35 +1810,27 @@ export function createView3D(app, el, area) {
     if (key === 'a' && !e.ctrlKey) { app.op(editing ? 'mesh.select_all' : 'object.select_all', { action: e.altKey ? 'DESELECT' : 'SELECT' }); return true; }
     if (key === 'i' && e.ctrlKey && (editing || doc.mode === 'OBJECT')) { app.op(editing ? 'mesh.select_all' : 'object.select_all', { action: 'INVERT' }); return true; }
     if (editing) {
-      const mesh = activeObject(doc).data;
+      if (meshes.onKey(e, key)) return true;
       if (plain && ['1', '2', '3'].includes(key)) { app.op('mesh.select_mode', { type: { 1: 'VERT', 2: 'EDGE', 3: 'FACE' }[key] }); return true; }
       if (plain && key === 'e') { extrudeModal(); return true; }
       if (plain && key === 'o') { toggleProportional(); return true; }
-      if (plain && key === 'v') { if (app.op('mesh.rip')) startModal('G', { wasNew: true }); return true; }
       if (plain && key === 'u') { app.op('uv.unwrap'); return true; }
-      if (key === 'e' && e.shiftKey) { app.op('mesh.crease'); return true; }
       if (plain && key === 'i') { app.op('mesh.inset'); return true; }
       if (plain && key === 'f') { app.op('mesh.edge_face_add'); return true; }
       if (plain && key === 'p') { app.op('mesh.separate'); return true; }
-      if (plain && (key === 'x' || key === 'Delete')) { openMenu([['VERT', t('Vertices', '꼭짓점')], ['EDGE', t('Edges', '엣지')], ['FACE', t('Faces', '면')], ['ONLY_FACE', t('Only Faces', '면만')]].map(([type, label]) => opItem('mesh.delete', { type }, label)), rootPoint().x, rootPoint().y); return true; }
-      if (plain && key === 'm') { openMenu(['CENTER', 'CURSOR', 'FIRST', 'LAST'].map((type) => opItem('mesh.merge', { type }, enumName(type))), rootPoint().x, rootPoint().y); return true; }
       if (key === 'b' && e.ctrlKey) { app.op('mesh.bevel'); return true; }
       if (key === 'r' && e.ctrlKey) { loopCutAtMouse(); return true; }
-      if (key === 't' && e.ctrlKey) { app.op('mesh.triangulate'); return true; }
       if (key === 'd' && e.shiftKey) { app.op('mesh.duplicate'); startModal('G', { wasNew: true }); return true; }
       if (key === 'l' && e.ctrlKey) { app.op('mesh.select_linked'); return true; }
-      if (plain && key === 'l') {
-        const pick = pickInEdit(activeObject(doc), mouse.x, mouse.y);
-        if (pick) { applyEditPick(activeObject(doc), pick, 'add'); app.op('mesh.select_linked'); }
-        return true;
-      }
       if (key === 'n' && e.shiftKey) { app.op('mesh.normals_make_consistent'); return true; }
-      if (key === 'j' && e.altKey) { app.op('mesh.tris_to_quads'); return true; }
-      void mesh;
+      const asked = { h: objects.hookItems, g: objects.groupItems }[key];
+      if (asked && e.ctrlKey && !e.shiftKey && !e.altKey) { openMenu(asked(), rootPoint().x, rootPoint().y); return true; }
+      if (key === 'p' && e.ctrlKey) { if (app.canRun('object.vertex_parent_set')) app.op('object.vertex_parent_set'); return true; }
       return false;
     }
     if (plain && (key === 'x' || key === 'Delete')) { if (app.canRun('object.delete')) app.op('object.delete'); return true; }
-    if (plain && key === 'h') { if (app.canRun('object.hide_set')) app.op('object.hide_set'); return true; }
+    if (plain && key === 'h') { if (app.canRun('object.hide_view_set')) app.op('object.hide_view_set'); return true; }
+    if (key === 'h' && e.shiftKey && !e.ctrlKey && !e.altKey) { if (app.canRun('object.hide_view_set')) app.op('object.hide_view_set', { unselected: true }); return true; }
     if (key === 'h' && e.altKey) { app.op('object.hide_view_clear'); return true; }
     if (plain && key === 'i') { if (app.canRun('anim.keyframe_insert')) app.op('anim.keyframe_insert'); return true; }
     if (key === 'i' && e.altKey) { if (app.canRun('anim.keyframe_delete')) app.op('anim.keyframe_delete'); return true; }
@@ -2199,11 +1839,58 @@ export function createView3D(app, el, area) {
     if (key === 's' && e.altKey) { if (app.canRun('object.scale_clear')) app.op('object.scale_clear'); return true; }
     if (key === 'd' && e.shiftKey) { if (app.canRun('object.duplicate')) { app.op('object.duplicate'); startModal('G', { wasNew: true }); } return true; }
     if (key === 'j' && e.ctrlKey) { if (app.canRun('object.join')) app.op('object.join'); return true; }
-    if (key === 'p' && e.ctrlKey) { if (app.canRun('object.parent_set')) openMenu([opItem('object.parent_set', { type: 'OBJECT' }, t('Object', '오브젝트')), opItem('object.parent_set', { type: 'ARMATURE_AUTO' }, t('Armature Deform (Automatic Weights)', '아마추어 변형(자동 가중치)'))], rootPoint().x, rootPoint().y); return true; }
-    if (key === 'p' && e.altKey) { if (app.canRun('object.parent_clear')) app.op('object.parent_clear'); return true; }
+    if (objectKey(e, key)) return true;
     if (key === 'a' && e.ctrlKey) { if (app.canRun('object.transform_apply')) app.op('object.transform_apply'); return true; }
-    if (plain && key === 'm') { if (app.doc.selected.length) openMenu(app.doc.collections.map((c) => opItem('collection.move_objects', { collection: c.id }, c.name)), rootPoint().x, rootPoint().y); return true; }
+    if (plain && key === 'm') { if (app.doc.selected.length) openMenu(objects.perCollection('collection.move_objects'), rootPoint().x, rootPoint().y); return true; }
     return false;
+  };
+  /** Goes on in the same mode with the object under the pointer, which lights up for a moment. */
+  const transferModeAtMouse = () => {
+    const to = pickObject(mouse.x, mouse.y);
+    if (!to || !app.canRun('object.transfer_mode')) return;
+    app.ctx.flash = (obj) => {
+      const mesh = sync.items.get(obj.id)?.mesh;
+      if (!mesh) return;
+      const glow = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: COLORS.active ?? 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+      glow.matrixAutoUpdate = false;
+      glow.matrix.fromArray(worldMatrix(app.doc, obj).elements);
+      glow.raycast = () => {};
+      scene.add(glow);
+      setTimeout(() => { scene.remove(glow); glow.material.dispose(); redraw(); }, 250);
+    };
+    app.op('object.transfer_mode', { object: to.id ?? to });
+    app.ctx.flash = null;
+  };
+  const startVoxelSize = () => { const obj = activeObject(app.doc); if (obj?.type === 'MESH') editVoxelSize(app, { root, scene, camera, redraw, obj }); };
+  const duplicateLinked = () => { if (app.canRun('object.duplicate_move_linked') && app.op('object.duplicate_move_linked')) startModal('G', { wasNew: true }); };
+  /** The keys of the object tools beyond moving, hiding and deleting; those with several ways open a menu at the pointer. */
+  const objectKey = (e, key) => {
+    const ask = (items) => { if (items.length) openMenu(items, rootPoint().x, rootPoint().y); return true; };
+    const go = (id, props) => { if (app.canRun(id)) app.op(id, props); return true; };
+    const held = `${e.ctrlKey ? 'C' : ''}${e.shiftKey ? 'S' : ''}${e.altKey ? 'A' : ''}`;
+    const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+    if (digit) {
+      if (held === 'C' && digit <= 5) return go('object.subdivision_set', { level: Number(digit) });
+      // The number keys leave one collection showing, with Shift they switch one, with Alt they count on from ten.
+      const n = (Number(digit) || 10) + (e.altKey ? 10 : 0);
+      return !e.ctrlKey && n < numberedCollections(app.doc).length ? go('object.hide_collection', { collection_index: n, extend: e.shiftKey }) : false;
+    }
+    if (held === 'C' && e.code === 'NumpadAdd') return go('object.select_more');
+    if (held === 'C' && e.code === 'NumpadSubtract') return go('object.select_less');
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') return !held || held === 'S' ? go('object.select_hierarchy', { direction: e.code === 'BracketLeft' ? 'PARENT' : 'CHILD', extend: held === 'S' }) : false;
+    switch (`${held}+${key}`) {
+      case 'C+p': return app.canRun('object.parent_set') ? ask(objects.parentItems()) : true;
+      case 'A+p': return app.canRun('object.parent_clear') ? ask(objects.unparentItems()) : true;
+      case 'A+o': return go('object.origin_clear');
+      case 'S+g': return app.canRun('object.select_grouped') ? ask(objects.grouped()) : true;
+      case 'S+l': return app.canRun('object.select_linked') ? ask(objects.linked()) : true;
+      case 'C+l': return app.canRun('object.make_links_data') ? ask(objects.linkDataItems()) : true;
+      case 'CS+m': return go('object.select_mirror');
+      case 'S+m': return app.doc.selected.length ? ask(objects.perCollection('object.collection_link')) : true;
+      case 'CS+c': return app.canRun('object.constraint_add_with_targets') ? ask(objects.each('object.constraint_add_with_targets', 'type', { icon: 'constraint' })) : true;
+      case 'A+d': duplicateLinked(); return true;
+      default: return false;
+    }
   };
   const rootPoint = () => { const r = root.getBoundingClientRect(); return { x: r.left + mouse.x, y: r.top + mouse.y }; };
 
@@ -2215,27 +1902,39 @@ export function createView3D(app, el, area) {
     update,
     onKey,
     frame() { if (dirty) draw(); },
+    redraw,
     dispose() {
       resizeObserver.disconnect();
-      gizmo.dispose();
+      transforms.dispose();
+      nav.dispose();
+      treeGizmos.dispose();
+      points.dispose();
+      bones.dispose();
+      meshes.dispose();
+      paint.dispose();
       clearCage();
+      depths.dispose();
+      wheel.dispose();
+      for (const [type, fn] of Object.entries(beyond)) outer.removeEventListener(type, fn, true);
       Object.values(cageMats).forEach((m) => m.dispose());
       realtime?.dispose();
+      effects?.dispose();
       traced?.dispose();
       camView.dispose();
       sync.dispose();
       environment?.dispose();
       pmrem.dispose();
+      look.dispose();
       renderer.dispose();
       renderer.forceContextLoss?.();
       root.remove();
     },
     // For tests and scripts.
     api: {
-      knife: () => knife,
+      knife: () => meshes.tools.knife.state(), points, meshes, nav, transforms, bones, paint,
       gridInfo: () => ({ spacing: gridSpacing, major: gridSpacing * 5, plane: gridPlane, lines: grid.children.reduce((sum, c) => sum + c.geometry.attributes.position.count / 2, 0), behind: !gridMaterial.depthTest && !gridMaterial.depthWrite && grid.children.every((c) => c.renderOrder < 0) }),
-      traced: () => traced, pathGroup, state, sync, startModal, setView, frameAll, frameSelected, project: (p) => { endAnim(); updateCamera(); return project(p); }, glideView, regionSelect, pickObjects, animating: () => Boolean(anim), circling: () => circle, setTool: (name) => { sessionTool.name = name; app.invalidate(); }, tool: sessionTool, confirmModal, cancelModal, modal: () => modal, setMouse: (x, y) => { mouse = { x, y }; }, renderer, camera: () => camera, draw, scene,
-      capture: () => { draw(); return canvas.toDataURL('image/png'); },
+      traced: () => traced, pathGroup, state, sync, startModal, setView, frameAll, frameSelected, project: (p) => { endAnim(); updateCamera(); return project(p); }, glideView, regionSelect, pickObjects, animating: () => Boolean(anim), circling: () => circle, setTool: (name) => { if (name === 'measure') { nav.start('ruler'); app.invalidate(); return; } if (nav.tool()?.ruler) nav.end(true); sessionTool.name = name; app.invalidate(); }, tool: sessionTool, confirmModal, cancelModal, modal: () => transforms.modal(), setMouse: (x, y) => { away = null; mouse = { x, y }; }, renderer, camera: () => camera, draw, scene,
+      capture: () => { draw(); return canvas.toDataURL('image/png'); }, grab, shoot, root: () => root, width: () => size().w, shelf,
     },
   };
   update();

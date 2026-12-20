@@ -1,36 +1,43 @@
 // Fields that read the place they are asked at: position, index, normal, named attributes.
 import { controlFrames } from './curves.js';
-import { meshNormals, pointAt, positions, domainSize, hasDomain } from './geometry.js';
+import { meshNormals, normalDomain, pointAt, positions, domainSize, hasDomain } from './geometry.js';
 import { ctxOf, evaluate, makeOp, source } from './field.js';
 import { converter, gather, matParts, readAt, WIDTH } from './types.js';
 
 /** A field worked out on one domain of the part it is asked on, then seen from the domain asked. */
-export const onOwn = (type, kind, domain, make) => source(type, (ctx) => {
+export const onOwn = (type, kind, domain, make) => at(source(type, (ctx) => {
   if (!ctx.part || (kind && ctx.part.kind !== kind)) return null;
   const data = make(ctx.part, ctx);
   return data && (ctx.domain === domain ? data : ctx.adapt(type, data, domain));
-});
+}), () => domain);
+/** Says on which domain of a part a source has its values by nature. */
+const at = (field, home) => { field.op.home = home; return field; };
+/** The one domain everything a field reads lives on, or null. */
+export function fieldDomain(field, part) {
+  const seen = new Set(); const homes = new Set(); const walk = (f) => { if (!f.op || seen.has(f.op)) return; seen.add(f.op); if (f.op.home) { const h = f.op.home(part); homes.add(h ?? '?'); } else if (!f.op.deps.length) homes.add('?'); f.op.deps.forEach(walk); };
+  walk(field); const [one] = homes; return homes.size === 1 && one !== '?' ? one : null;
+}
 
 const layerOf = (ctx) => ctx.part?.kind === 'gp';
-export const POSITION = source('VECTOR', (ctx) => {
+export const POSITION = at(source('VECTOR', (ctx) => {
   const { part, domain } = ctx;
   if (!part) return ctx.position ?? null;
   if (part.kind === 'instances') { const t = positions(part); const out = new Float64Array(part.n * 3); for (let i = 0; i < part.n; i++) out.set([t[i * 16 + 12], t[i * 16 + 13], t[i * 16 + 14]], i * 3); return out; }
   if (layerOf(ctx) || part.kind === 'volume') return null;
   return domain === 'POINT' ? positions(part) : ctx.adapt('VECTOR', positions(part), 'POINT');
-});
-export const INDEX = source('INT', (ctx) => Int32Array.from({ length: ctx.n }, (_, i) => i + (ctx.first ?? 0)));
+}), (part) => (part.kind === 'instances' ? 'INSTANCE' : 'POINT'));
+export const INDEX = source('INT', (ctx) => ctx.bare ? null : Int32Array.from({ length: ctx.n }, (_, i) => i + (ctx.first ?? 0)));
 export const ID = source('INT', (ctx) => {
   const a = ctx.part?.attrs.get('id');
   if (a && (ctx.domain === 'POINT' || ctx.domain === 'INSTANCE')) { const data = a.domain === ctx.domain ? a.data : ctx.adapt(a.type, a.data, a.domain); if (data) return a.type === 'INT' ? data : Int32Array.from(data); }
   return evaluate(INDEX, ctx);
 });
-export const NORMAL = source('VECTOR', (ctx) => {
+export const NORMAL = at(source('VECTOR', (ctx) => {
   const { part, domain } = ctx;
   if (part?.kind === 'mesh') return meshNormals(part, domain);
   if (part?.kind === 'curves') { const { n } = controlFrames(part); return domain === 'POINT' ? n : ctx.adapt('VECTOR', n, 'POINT'); }
   return null;
-});
+}), (part) => (part.kind === 'mesh' ? normalDomain(part) : 'POINT'));
 export const INSTANCE = source('MATRIX', (ctx) => (ctx.part?.kind === 'instances' ? positions(ctx.part) : null));
 export const HANDLE = source('VECTOR', (ctx) => { const side = ctx.side ?? 'left'; const a = ctx.part?.attrs.get(`handle_${side}`); return a?.type === 'VECTOR' ? a.data : ctx.part ? positions(ctx.part) : null; });
 
@@ -39,7 +46,7 @@ const readers = new Map();
 export function ATTRIBUTE(name, type) {
   const key = `${type}\n${name}`;
   let f = readers.get(key);
-  if (!f) { f = source(type, (ctx) => readNamed(ctx, name, type)); if (readers.size > 5000) readers.clear(); readers.set(key, f); }
+  if (!f) { f = at(source(type, (ctx) => readNamed(ctx, name, type)), (part) => part.attrs.get(name)?.domain); if (readers.size > 5000) readers.clear(); readers.set(key, f); }
   return f;
 }
 export function readNamed(ctx, name, type) {
@@ -49,7 +56,7 @@ export function readNamed(ctx, name, type) {
   // A stroke sees what its layer carries.
   if (!a && part?.layer) { const l = part.layer.gp.attrs.get(name); if (l) { const w = WIDTH[l.type]; a = l; data = gather(l.data, w, new Int32Array(ctx.n).fill(part.layer.index)); return turned(a.type, type, data); } }
   if (!a) return null;
-  data = a.domain === ctx.domain ? data : ctx.adapt(a.type, data, a.domain);
+  data = a.domain === ctx.domain ? data : ctx.adapt(a.type, data, a.domain, a.as);
   return data && turned(a.type, type, data);
 }
 export function turned(from, to, data) {

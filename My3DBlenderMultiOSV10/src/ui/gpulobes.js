@@ -43,7 +43,7 @@ export const lookProgram = (head, outputs) => `${head}${outputs}${MICRO({})}
 float turnedBits(uint x) { x = (x << 16u) | (x >> 16u); x = ((x & 0x00ff00ffu) << 8u) | ((x & 0xff00ff00u) >> 8u); x = ((x & 0x0f0f0f0fu) << 4u) | ((x & 0xf0f0f0f0u) >> 4u); x = ((x & 0x33333333u) << 2u) | ((x & 0xccccccccu) >> 2u); x = ((x & 0x55555555u) << 1u) | ((x & 0xaaaaaaaau) >> 1u); return float(x >> 8u) / 16777216.0; }
 vec2 survey(float rough, float mu, float eta, bool through) {
   float a = max(1e-3, rough * rough), z = max(0.01, mu), x = sqrt(1.0 - z * z), own = lambda(GGX, a, a, x, 0.0, z), all = 0.0, part = 0.0;
-  for (int i = 0; i < 192; i++) {
+  for (int i = 0; i < 192 * uOnce; i++) {
     vec3 h = seenMirror(a, a, vec3(x, 0, z), (float(i) + 0.5) / 192.0, turnedBits(uint(i)));
     float c = h.x * x + h.z * z, F = eta > 0.0 ? dielectricF(c, eta) : 1.0, up = 2.0 * c * h.z - z;
     if (up > 0.0) { float g = (1.0 + own) / (1.0 + own + lambda(GGX, a, a, 2.0 * c * h.x - x, 2.0 * c * h.y, up)); all += through ? g * F : g; part += g * F; }
@@ -161,20 +161,22 @@ OneLobe oneLobe(Surf h, vec3 n, vec3 view) {
   w.a = atan(((PI / 2.0 + w.tr) / 2.0 - h.hairOffset) / h.hairU); w.b = atan(((-PI / 2.0 + w.tr) / 2.0 - h.hairOffset) / h.hairU);
   return w;
 }
-/** What hair sends from one direction to another, cosine included. */
-vec3 hairValue(Surf h, vec3 n, vec3 view, vec3 l) {
-  if (h.hair == 3.0) { float pdf; return strandValue(strandOf(h, n, view), l, pdf); }
+/** What hair sends from one direction to another, cosine included, and how often hairSample goes there. */
+vec3 hairValue(Surf h, vec3 n, vec3 view, vec3 l, out float pdf) {
+  pdf = 0.0;
+  if (h.hair == 3.0) return strandValue(strandOf(h, n, view), l, pdf);
   OneLobe w = oneLobe(h, n, view);
   float ti = asin(clamp(dot(w.t, l), -1.0, 1.0)), ci = cos(ti);
   if (ci < 1e-3) return vec3(0);
   float phi = abs(atan(dot(l, w.z), dot(l, w.y))), k = (ti + w.tr) / 2.0 - h.hairOffset;
   float up = h.hairU / (2.0 * (k * k + h.hairU * h.hairU) * (w.a - w.b) * ci);
   float turn = h.hair == 2.0 ? (phi < PI / 2.0 ? h.hairV / (2.0 * atan(PI / 2.0 / h.hairV) * (phi * phi + h.hairV * h.hairV)) : 0.0) : cos(min(PI, phi / h.hairV) / 2.0) * 0.25 / h.hairV;
-  return h.hairTone * up * turn;
+  pdf = up * turn;
+  return h.hairTone * pdf;
 }
 /** A way on from hair; its weight is zero when there is none. */
-vec3 hairSample(Surf h, vec3 n, vec3 view, out vec3 weight) {
-  weight = vec3(0);
+vec3 hairSample(Surf h, vec3 n, vec3 view, out vec3 weight, out float pdf) {
+  weight = vec3(0); pdf = 0.0;
   if (h.hair == 3.0) {
     Strand w = strandOf(h, n, view);
     float u = rnd(); int p = 0;
@@ -184,7 +186,7 @@ vec3 hairSample(Surf h, vec3 n, vec3 view, out vec3 weight) {
     float phi = 2.0 * PI * rnd();
     if (p < 3) { float lo = logisticSum(-PI, w.s), k = logisticSum(PI, w.s) - lo; phi = w.turns[p] + clamp(-w.s * log(max(1e-12, 1.0 / max(1e-9, rnd() * k + lo) - 1.0)), -PI, PI); }
     vec3 d = normalize(w.t * si + w.y * ci * cos(phi) + w.z * ci * sin(phi));
-    float pdf; vec3 value = strandValue(w, d, pdf);
+    vec3 value = strandValue(w, d, pdf);
     if (pdf > 1e-9) weight = value / pdf;
     return d;
   }
@@ -193,7 +195,9 @@ vec3 hairSample(Surf h, vec3 n, vec3 view, out vec3 weight) {
   if (abs(ti) >= PI / 2.0 - 1e-3) return n;
   float phi = h.hair == 2.0 ? h.hairV * tan(2.0 * atan(PI / 2.0 / h.hairV) * (rnd() - 0.5)) : 2.0 * asin(1.0 - 2.0 * rnd()) * h.hairV;
   weight = h.hairTone;
-  return normalize(w.t * sin(ti) + w.y * cos(ti) * cos(phi) + w.z * cos(ti) * sin(phi));
+  vec3 d = normalize(w.t * sin(ti) + w.y * cos(ti) * cos(phi) + w.z * cos(ti) * sin(phi));
+  hairValue(h, n, view, d, pdf);
+  return d;
 }`;
 
 const TOON = `
@@ -205,6 +209,7 @@ float toonValue(Surf s, vec3 n, vec3 view, vec3 l) {
   if (dot(n, l) <= 0.0 || wide <= 0.0) return 0.0;
   return toonStep(s, acos(clamp(dot(toonAxis(s, n, view), l), -1.0, 1.0))) / (2.0 * PI * (1.0 - cos(wide)));
 }
+float toonChance(Surf s) { return 1.0 / (2.0 * PI * max(1e-9, 1.0 - cos(toonWidest(s)))); }
 vec3 toonSample(Surf s, vec3 n, vec3 view, out float k) {
   float r1 = rnd(), z = 1.0 - rnd() * (1.0 - cos(toonWidest(s)));
   vec3 d = turned(toonAxis(s, n, view), z, 2.0 * PI * r1);
@@ -221,7 +226,7 @@ vec3 filmAt(float thick, float n2, float n3, float c1) {
   float c2 = sqrt(1.0 - s2), c3 = sqrt(1.0 - s3);
   float a0 = (c1 - n2 * c2) / (c1 + n2 * c2), a1 = (n2 * c1 - c2) / (n2 * c1 + c2), b0 = (n2 * c2 - n3 * c3) / (n2 * c2 + n3 * c3), b1 = (n3 * c2 - n2 * c3) / (n3 * c2 + n2 * c3);
   vec3 sum = vec3(0);
-  for (int i = 0; i < 24; i++) {
+  for (int i = 0; i < 24 * uOnce; i++) {
     vec4 w = fetch(uData, uEyeAt + i);
     float c = cos(4.0 * PI * n2 * thick * c2 / w.x);
     sum += w.yzw * ((a0 * a0 + b0 * b0 + 2.0 * a0 * b0 * c) / (1.0 + a0 * a0 * b0 * b0 + 2.0 * a0 * b0 * c) / 2.0 + (a1 * a1 + b1 * b1 + 2.0 * a1 * b1 * c) / (1.0 + a1 * a1 * b1 * b1 + 2.0 * a1 * b1 * c) / 2.0);
@@ -230,7 +235,9 @@ vec3 filmAt(float thick, float n2, float n3, float c1) {
 }
 vec3 filmFresnel(float thick, float film, float body, float c) {
   float x = clamp(c, 0.0, 1.0) * 32.0; int i = min(31, int(x));
-  return mix(filmAt(thick, film, body, max(1e-3, float(i) / 32.0)), filmAt(thick, film, body, float(i + 1) / 32.0), x - float(i));
+  vec3 sum = vec3(0);
+  for (int k = 0; k < 2 * uOnce; k++) sum += filmAt(thick, film, body, max(1e-3, float(i + k) / 32.0)) * (k == 0 ? 1.0 - x + float(i) : x - float(i));
+  return sum;
 }`;
 
 const SHEEN = (f) => `
@@ -294,18 +301,22 @@ Facets facets(vec3 n, vec3 view, float ax, float ay, vec3 tangent, int kind) {
   f.own = lambda(kind, f.ax, f.ay, f.x, f.y, f.z);
   return f;
 }
-/** Light mirrored from view to l, for mirrors that take nothing, and the cosine at the mirror. */
-float mirrored(Facets f, vec3 view, vec3 l, out float c) {
-  c = 0.0; float z = dot(l, f.n);
+/** Light mirrored from view to l, for mirrors that take nothing, the cosine at the mirror, and how often drawMirror sends light there. */
+float mirrored(Facets f, vec3 view, vec3 l, out float c, out float often) {
+  c = often = 0.0; float z = dot(l, f.n);
   if (z <= 0.0) return 0.0;
   vec3 h = normalize(view + l);
   c = clamp(dot(h, view), 0.0, 1.0);
   float hx = dot(h, f.t), hy = dot(h, f.b), hz = dot(h, f.n);
   ${f.shirley ? `if (f.kind == SHIRLEY) {
     float nx = 2.0 / (f.ax * f.ax) - 2.0, ny = 2.0 / (f.ay * f.ay) - 2.0, e = hz < 1.0 ? (nx * hx * hx + ny * hy * hy) / max(1e-12, hx * hx + hy * hy) : 0.0;
-    return z * sqrt((nx + 1.0) * (ny + 1.0)) * (hz > 0.0 ? pow(hz, e) : 0.0) / (8.0 * PI * max(1e-6, c * max(f.z, z)));
+    float k = z * sqrt((nx + 1.0) * (ny + 1.0)) * (hz > 0.0 ? pow(hz, e) : 0.0) / (8.0 * PI * max(1e-6, c * max(f.z, z)));
+    often = f.even ? 1e30 : k * max(f.z, z) / z;
+    return k;
   }` : ''}
-  return density(f.kind, f.ax, f.ay, hx, hy, hz) / (4.0 * f.z * (1.0 + f.own + lambda(f.kind, f.ax, f.ay, dot(l, f.t), dot(l, f.b), z)));
+  float D = density(f.kind, f.ax, f.ay, hx, hy, hz) / (4.0 * f.z);
+  often = f.even ? 1e30 : ${f.beckmann ? 'f.kind == BECKMANN ? D * f.z * max(1e-6, abs(hz)) / max(1e-6, c) : ' : ''}D / (1.0 + f.own);
+  return D / (1.0 + f.own + lambda(f.kind, f.ax, f.ay, dot(l, f.t), dot(l, f.b), z));
 }
 /** A small mirror, as it is seen. */
 bool drawMirror(Facets f, vec3 view, out vec3 h, out float c, out float hz) {
@@ -347,8 +358,8 @@ vec3 liftNormal(vec3 level, vec3 view, vec3 n) {
   return X * sqrt(max(0.0, 1.0 - z2)) + level * sqrt(max(0.0, z2));
 }
 /** The other side of a clear body: what comes through it from l. */
-float bentThrough(Facets f, vec3 view, vec3 l, float eta, out float c) {
-  c = 0.0; float z = dot(l, f.n);
+float bentThrough(Facets f, vec3 view, vec3 l, float eta, out float c, out float often) {
+  c = often = 0.0; float z = dot(l, f.n);
   if (z >= 0.0) return 0.0;
   vec3 sum = -(l * eta + view); float len = length(sum);
   if (len < 1e-6) return 0.0;
@@ -356,8 +367,9 @@ float bentThrough(Facets f, vec3 view, vec3 l, float eta, out float c) {
   float ci = dot(h, view), co = dot(h, l), hz = dot(h, f.n), s = hz < 0.0 ? -1.0 : 1.0;
   if (ci * s <= 0.0 || co * s >= 0.0) return 0.0;
   c = ci * s;
-  float a = sqrt(f.ax * f.ay), D = density(f.kind, a, a, length(x), 0.0, abs(hz));
-  return D * (eta / len) * (eta / len) * abs(ci * co) / (f.z * (1.0 + f.own + lambda(f.kind, a, a, sqrt(max(0.0, 1.0 - z * z)), 0.0, z)));
+  float a = sqrt(f.ax * f.ay), D = density(f.kind, a, a, length(x), 0.0, abs(hz)) * (eta / len) * (eta / len) * abs(ci * co) / f.z;
+  often = f.even ? 1e30 : ${f.beckmann || f.shirley ? 'f.kind != GGX ? D * f.z * max(1e-6, abs(hz)) / max(1e-6, c) : ' : ''}D / (1.0 + f.own);
+  return D / (1.0 + f.own + lambda(f.kind, a, a, sqrt(max(0.0, 1.0 - z * z)), 0.0, z));
 }
 ${f.sheen ? SHEEN(f) : ''}${f.hair ? HAIR : ''}${f.toon ? TOON : ''}${f.film ? FILM : ''}
 ${f.rough ? `float grooved(float A, float r, float mu) { float c = clamp(mu, 1e-4, 1.0), s = sqrt(1.0 - c * c); return A * (1.0 + (r / PI) * (s * (acos(c) - s * c) + (2.0 / 3.0) * ((s / c) * (1.0 - s * s * s) - s))); }
@@ -377,9 +389,22 @@ Facets Lbody, Lclear, Lcoat; float Leta, Lreal0, LcoatEta, LcoatUp, LglassEta, L
 void addLobe(int slot, float pick, vec3 w, int tone, vec3 tint) { if (!(pick > 1e-7)) return; Lpick[slot] = pick; Ltotal += pick; Lw[slot] = w; Ltones[tone] += tint; }
 /** On a bumped surface soft light fades where the smooth one turns away, instead of ending in a hard line. */
 float fade(vec3 l) { float g = dot(Lflat, l) / max(1e-6, dot(Ln, l) * dot(Lflat, Ln)); return g >= 0.99999 ? 1.0 : g <= 0.0 ? 0.0 : g * (1.0 + g - g * g); }
+${f.film ? `vec3 Lfilm[2];
+/** What the film over the body (0) and over the clear one (1) reflects at these cosines; below nothing it is not asked. One place for all, for the sake of the compiler. */
+void filmFor(float body, float clear_) {
+  if (S.thinFilm <= 0.1) return;
+  for (int k = 0; k < 2 * uOnce; k++) {
+    float c = k == 0 ? body : clear_;
+    if (c < 0.0) continue;
+    vec3 tone = filmFresnel(S.thinFilm, k == 0 || Lenter ? S.thinFilmIor : S.thinFilmIor / max(1e-5, S.ior), k == 0 ? Leta : LglassEta, c);
+    // Brought to the mirror colour the surface is said to have.
+    if ((k == 0 || S.reflectTint.x < 0.0) && !all(greaterThanEqual(tone, vec3(1)))) { float real = k == 0 ? f0Of(Leta) : f0Of(LglassEta); if (real > 1e-5) tone = clamp(tone * (1.0 + ((k == 0 ? Lf0 : LglassF0) / real - 1.0) * clamp((tone - 1.0) / (real - 1.0), 0.0, 1.0)), 0.0, 1.0); }
+    if (k == 0) Lfilm[0] = tone; else Lfilm[1] = tone;
+  }
+}` : ''}
 vec3 coatF(float c) { return vec3(dielectricF(c, LcoatEta) * LcoatUp); }
 vec3 specF(float c) {
-  ${f.film ? 'if (S.thinFilm > 0.1) return filmFresnel(S.thinFilm, S.thinFilmIor, Leta, c);' : ''}
+  ${f.film ? 'if (S.thinFilm > 0.1) return Lfilm[0];' : ''}
   return Lf0 + (1.0 - Lf0) * clamp((dielectricF(c, Leta) - Lreal0) / max(1e-9, 1.0 - Lreal0), 0.0, 1.0);
 }
 ${f.metal ? `${f.conductor ? `vec3 conductorF(float c) { float c2 = c * c; vec3 n = S.conductorN, t = n * n + S.conductorK * S.conductorK; return ((t * c2 - 2.0 * n * c + 1.0) / (t * c2 + 2.0 * n * c + 1.0) + (t - 2.0 * n * c + c2) / (t + 2.0 * n * c + c2)) / 2.0; }` : ''}
@@ -394,7 +419,7 @@ void glassF(float c, out vec3 R, out vec3 T) {
   float real = dielectricF(c, LglassEta);
   if (S.onlyRefract > 0.5) { R = vec3(0); T = real >= 1.0 ? vec3(0) : Lthrough; return; }
   R = LglassF0 + (1.0 - LglassF0) * clamp((real - LglassLeast) / max(1e-9, 1.0 - LglassLeast), 0.0, 1.0);
-  ${f.film ? 'if (S.thinFilm > 0.1 && real < 1.0) R = filmFresnel(S.thinFilm, Lenter ? S.thinFilmIor : S.thinFilmIor / max(1e-5, S.ior), LglassEta, c);' : ''}
+  ${f.film ? 'if (S.thinFilm > 0.1 && real < 1.0) R = Lfilm[1];' : ''}
   T = max(vec3(0), 1.0 - R) * Lthrough;
   if (S.reflectTint.x >= 0.0) R *= S.reflectTint;
 }` : ''}
@@ -463,17 +488,18 @@ void makeLobes(Surf s, vec3 n, vec3 level, vec3 view, bool entering, bool scatte
       all = clamp(mix(capped, vec3(1), 1.0 / 21.0) - Ldip / 126.0, 0.0, 1.0);
     }
     if (lost) LmetalUp = manyBounces(bodyRough, nv, all, 0.0);
-    if (s.evenMirror > 0.5 || s.conductorN.x >= 0.0) albedo = metalF(nv); else albedo = capped + (1.0 - capped) * reflectShare(bodyRough, nv, 1.5);
+    if (s.evenMirror > 0.5 || s.conductorN.x >= 0.0) albedo = metalF(nv) / (s.evenMirror > 0.5 ? vec3(1) : LmetalUp); else albedo = capped + (1.0 - capped) * reflectShare(bodyRough, nv, 1.5);
     addLobe(METAL, mean3(w * albedo), w, 1, w * albedo);
     W *= 1.0 - metallic;
   }` : ''}
-  float ior = max(1e-5, s.ior);
+  float ior = max(1e-5, s.ior), level_ = max(0.0, s.specular), plain = f0Of(ior) * 2.0 * level_, root = sqrt(clamp(plain, 0.0, 0.99)), asIor = (1.0 + root) / (1.0 - root);
+  Leta = level_ == 0.5 ? ior : ior < 1.0 ? 1.0 / asIor : asIor; LglassEta = entering ? ior : 1.0 / ior;
+  Lf0 = clamp(s.specularTint * plain, 0.0, 1.0); LglassLeast = f0Of(ior);
+  LglassF0 = s.reflectTint.x >= 0.0 ? vec3(LglassLeast) : clamp(s.specularTint * LglassLeast, 0.0, 1.0);
+  ${f.film ? `if (metallic < 1.0) filmFor(nv, ${f.glass ? 'transmission > 0.0 ? nv : -1.0' : '-1.0'});` : ''}
   ${f.glass ? `if (transmission > 0.0 && metallic < 1.0) {
-    LglassEta = entering ? ior : 1.0 / ior;
     Lclear = facets(up, view, a2, a2, vec3(0), kind);
     Lthrough = s.throughTint.x >= 0.0 ? s.throughTint : sqrt(capped);
-    LglassLeast = f0Of(ior);
-    LglassF0 = s.reflectTint.x >= 0.0 ? vec3(LglassLeast) : clamp(s.specularTint * LglassLeast, 0.0, 1.0);
     vec3 w = W * transmission, R, T;
     if (lost && s.onlyRefract < 0.5 && abs(LglassEta - 1.0) > 1e-4) w *= manyBounces(rough, nv, Lthrough, LglassEta);
     glassF(nv, R, T);
@@ -483,11 +509,9 @@ void makeLobes(Surf s, vec3 n, vec3 level, vec3 view, bool entering, bool scatte
   }` : ''}
   if (top(W) <= 1e-6) return;
   // The highlight of a clear body, and what it leaves for the colour below.
-  float level_ = max(0.0, s.specular), plain = f0Of(ior) * 2.0 * level_, root = sqrt(clamp(plain, 0.0, 0.99)), asIor = (1.0 + root) / (1.0 - root);
-  Leta = level_ == 0.5 ? ior : ior < 1.0 ? 1.0 / asIor : asIor;
   bool filmed = ${f.film ? 's.thinFilm > 0.1' : 'false'};
-  if (abs(Leta - 1.0) > 1e-5 || (filmed && level_ > 0.0)) {
-    Lf0 = clamp(s.specularTint * plain, 0.0, 1.0); Lreal0 = f0Of(Leta);
+  if (abs(Leta - 1.0) > 1e-5 || filmed) {
+    Lreal0 = f0Of(Leta);
     vec3 albedo = filmed ? specF(nv) : Lf0 + (1.0 - Lf0) * reflectShare(bodyRough, nv, Leta);
     LspecUp = vec3(1);
     if (lost) LspecUp = manyBounces(bodyRough, nv, Lf0 + (1.0 - Lf0) * clamp((meanF(Leta) - Lreal0) / max(1e-9, 1.0 - Lreal0), 0.0, 1.0), 0.0);
@@ -503,62 +527,78 @@ void makeLobes(Surf s, vec3 n, vec3 level, vec3 view, bool entering, bool scatte
   if (top(rest) > 0.0) addLobe(MATTE, mean3(rest), rest, 0, rest);
 }
 /** How rough each lobe counts as: what is nearly a mirror finds lamps by itself. */
-float roughOf(int slot) { return slot == COAT ? sqrt(sqrt(Lcoat.ax * Lcoat.ay)) : slot == METAL || slot == SPEC ? sqrt(sqrt(Lbody.ax * Lbody.ay)) : slot == GLASS ? clamp(S.roughness, 0.0, 1.0) : 1.0; }
+float roughOf(int slot) { return slot == COAT ? (Lcoat.even ? 0.0 : sqrt(sqrt(Lcoat.ax * Lcoat.ay))) : slot == METAL || slot == SPEC ? (Lbody.even ? 0.0 : sqrt(sqrt(Lbody.ax * Lbody.ay))) : slot == GLASS ? clamp(S.roughness, 0.0, 1.0) : 1.0; }
+/** Lobes where no light is looked for: smooth mirrors (only what bounces there finds a lamp), and nearly smooth ones for a sun. */
+bool unsought(int slot, bool disc) { float r = roughOf(slot); return r <= 0.01 || (disc && r <= 0.1); }
 vec3 mirrorF(int slot, float c) { ${f.coat ? 'if (slot == COAT) return coatF(c);' : ''} ${f.metal ? 'if (slot == METAL) return metalF(c);' : ''} return specF(c) * LspecUp; }
-/** What the lobes send of light from a direction. The world's highlights, and a sun in a mirror, are left to the rays that bounce there. */
-void lobeValue(vec3 l, bool world, bool disc, out vec3 diffuse, out vec3 gloss) {
+/** What the lobes send of light from a direction. A sun in a mirror is left to the rays that bounce there.
+ * \`chance\`: how often this way was picked to look for a light that such rays meet as well: each lobe's part is weighed against its own way of finding it.
+ * \`rays\`: the kinds that meet the light; \`any\`: one of them is enough, as for things, so that what is thrown about evenly from below counts as either. */
+float partOf(int slot, float often, float chance) { return chance > 0.0 ? shareOf(chance, Lpick[slot] / Ltotal * often) : 1.0; }
+void lobeValue(vec3 l, bool any, bool disc, float chance, int rays, out vec3 diffuse, out vec3 gloss) {
   diffuse = gloss = vec3(0);
-  ${f.hair ? 'if (S.hair > 0.0) { if (!world) gloss = hairValue(S, Ln, Lview, l); return; }' : ''}
-  ${f.toon ? 'if (S.toon > 0.0) { diffuse = S.baseColor * toonValue(S, Ln, Lview, l) * fade(l); return; }' : ''}
+  bool soft_ = (rays & 2) != 0, shiny = (rays & 4) != 0, level = dot(l, Lflat) > 0.0;
+  float often;
+  ${f.hair ? 'if (S.hair > 0.0) { if (shiny) { gloss = hairValue(S, Ln, Lview, l, often); gloss *= partOf(STRAND, often, chance); } return; }' : ''}
+  ${f.toon ? 'if (S.toon > 0.0) { if (soft_) diffuse = S.baseColor * toonValue(S, Ln, Lview, l) * fade(l) * partOf(TOONED, toonChance(S), chance); return; }' : ''}
   float nl = dot(l, Ln), c;
-  ${f.sheen ? `if (Lpick[SHEEN] > 0.0) diffuse += Lw[SHEEN] * fade(l) * ${f.velvet ? `(S.velvet > 0.5 ? velvetValue(LsheenN, Lview, l, S.sheenRoughness) : ${f.fibre ? 'fibreValue(fibresOf(LsheenN, Lview, S.sheenRoughness), l)' : '0.0'})` : 'fibreValue(fibresOf(LsheenN, Lview, S.sheenRoughness), l)'};` : ''}
-  if (nl > 0.0 && Lpick[MATTE] > 0.0) diffuse += ${f.rough ? '(S.diffuseRoughness > 0.0 ? matteAt(l, nl) : Lw[MATTE])' : 'Lw[MATTE]'} * nl / PI * fade(l);
-  ${f.translucent ? 'if (nl < 0.0) diffuse -= Lw[THIN] * nl / PI;' : ''}
-  if (world) return;
-  ${f.coat ? 'if (Lpick[COAT] > 0.0 && !(disc && roughOf(COAT) <= 0.1)) { float k = mirrored(Lcoat, Lview, l, c); gloss += Lw[COAT] * coatF(c) * k; }' : ''}
-  if ((Lpick[METAL] > 0.0 || Lpick[SPEC] > 0.0) && !(disc && roughOf(SPEC) <= 0.1)) { float k = mirrored(Lbody, Lview, l, c); if (k > 0.0) gloss += (${f.metal ? '(Lpick[METAL] > 0.0 ? Lw[METAL] * metalF(c) : vec3(0)) + ' : ''}(Lpick[SPEC] > 0.0 ? Lw[SPEC] * specF(c) * LspecUp : vec3(0))) * k; }
-  ${f.glass ? `if (Lpick[GLASS] > 0.0 && !(disc && roughOf(GLASS) <= 0.1)) {
-    vec3 R, T; float k;
-    if (dot(l, Lclear.n) > 0.0) { k = mirrored(Lclear, Lview, l, c); glassF(c, R, T); gloss += Lw[GLASS] * R * k; }
-    else if (abs(LglassEta - 1.0) > 1e-3) { k = bentThrough(Lclear, Lview, l, LglassEta, c); if (k > 0.0) { glassF(c, R, T); gloss += Lw[GLASS] * T * k; } }
+  ${f.sheen ? `if (soft_ && Lpick[SHEEN] > 0.0) {
+    float k = ${f.velvet ? `S.velvet > 0.5 ? velvetValue(LsheenN, Lview, l, S.sheenRoughness) : ${f.fibre ? 'fibreValue(fibresOf(LsheenN, Lview, S.sheenRoughness), l)' : '0.0'}` : 'fibreValue(fibresOf(LsheenN, Lview, S.sheenRoughness), l)'};
+    diffuse += Lw[SHEEN] * fade(l) * k * partOf(SHEEN, ${f.velvet ? 'S.velvet > 0.5 ? 0.5 / PI : ' : ''}level ? k : 0.0, chance);
+  }` : ''}
+  if (soft_ && nl > 0.0 && Lpick[MATTE] > 0.0) diffuse += ${f.rough ? '(S.diffuseRoughness > 0.0 ? matteAt(l, nl) : Lw[MATTE])' : 'Lw[MATTE]'} * nl / PI * fade(l) * partOf(MATTE, nl / PI, chance);
+  ${f.translucent ? 'if ((soft_ || (any && (rays & 8) != 0)) && nl < 0.0 && Lpick[THIN] > 0.0) diffuse -= Lw[THIN] * nl / PI * partOf(THIN, -nl / PI, chance);' : ''}
+  ${f.film ? `if (S.thinFilm > 0.1) {
+    float at = clamp(dot(normalize(Lview + l), Lview), 0.0, 1.0);
+    filmFor(Lpick[SPEC] > 0.0 ? at : -1.0, ${f.glass ? 'Lpick[GLASS] <= 0.0 ? -1.0 : dot(l, Lclear.n) > 0.0 ? at : abs(dot(normalize(l * LglassEta + Lview), Lview))' : '-1.0'});
+  }` : ''}
+  ${f.coat ? 'if (shiny && Lpick[COAT] > 0.0 && !unsought(COAT, disc)) { float k = mirrored(Lcoat, Lview, l, c, often); gloss += Lw[COAT] * coatF(c) * k * partOf(COAT, level ? often : 0.0, chance); }' : ''}
+  if (shiny && (Lpick[METAL] > 0.0 || Lpick[SPEC] > 0.0) && !unsought(SPEC, disc)) { float k = mirrored(Lbody, Lview, l, c, often); if (!level) often = 0.0; if (k > 0.0) gloss += (${f.metal ? '(Lpick[METAL] > 0.0 ? Lw[METAL] * metalF(c) * partOf(METAL, often, chance) : vec3(0)) + ' : ''}(Lpick[SPEC] > 0.0 ? Lw[SPEC] * specF(c) * LspecUp * partOf(SPEC, often, chance) : vec3(0))) * k; }
+  ${f.glass ? `if (Lpick[GLASS] > 0.0 && !unsought(GLASS, disc)) {
+    vec3 R, T; float k = 0.0; bool over = dot(l, Lclear.n) > 0.0;
+    if ((rays & (nl < 0.0 ? 8 : 4)) == 0) k = 0.0;
+    else if (over) k = mirrored(Lclear, Lview, l, c, often);
+    else if (abs(LglassEta - 1.0) > 1e-3) k = bentThrough(Lclear, Lview, l, LglassEta, c, often);
+    if (k > 0.0) { glassF(c, R, T); gloss += Lw[GLASS] * (over ? R : T) * k * partOf(GLASS, level == over ? often * mean3(over ? R : T) / max(1e-12, mean3(R) + mean3(T)) : 0.0, chance); }
   }` : ''}
 }`;
 
 /** A way on from the surface makeLobes was given: one lobe, as often as it counts. */
 export const DRAW = (f) => `
-struct Next { bool ok, under, below, spread; vec3 d, weight; int kind, cls; float rough; };
+struct Next { bool ok, under, below, spread; vec3 d, weight; int kind, cls; float rough, chance; };
 Next lobeDraw() {
-  Next q; q.ok = q.under = q.below = q.spread = false; q.d = Ln; q.weight = vec3(0); q.kind = DIFFUSE; q.cls = CLASS_D; q.rough = 1.0;
+  Next q; q.ok = q.under = q.below = q.spread = false; q.d = Ln; q.weight = vec3(0); q.kind = DIFFUSE; q.cls = CLASS_D; q.rough = 1.0; q.chance = 0.0;
   if (!(Ltotal > 0.0)) return q;
   float u = rnd() * Ltotal; int slot = -1;
   for (int i = 0; i < LOBE_COUNT; i++) { if (Lpick[i] <= 0.0) continue; slot = i; if (u < Lpick[i]) break; u -= Lpick[i]; }
   float k = Ltotal / Lpick[slot], c, hz; vec3 h;
   q.spread = true;
-  ${f.hair ? 'if (slot == STRAND) { q.d = hairSample(S, Ln, Lview, q.weight); q.ok = top(q.weight) > 0.0; q.kind = GLOSSY; q.cls = CLASS_H; q.spread = false; } else' : ''}
-  ${f.toon ? 'if (slot == TOONED) { float z; q.d = toonSample(S, Ln, Lview, z); q.weight = S.baseColor * z * fade(q.d); q.ok = true; } else' : ''}
+  ${f.hair ? 'if (slot == STRAND) { q.d = hairSample(S, Ln, Lview, q.weight, q.chance); q.ok = top(q.weight) > 0.0; q.kind = GLOSSY; q.cls = CLASS_H; q.spread = false; } else' : ''}
+  ${f.toon ? 'if (slot == TOONED) { float z; q.d = toonSample(S, Ln, Lview, z); q.weight = S.baseColor * z * fade(q.d); q.chance = toonChance(S); q.ok = true; } else' : ''}
   ${f.sheen ? `if (slot == SHEEN) {
-    ${f.velvet ? 'if (S.velvet > 0.5) { float z = rnd(); q.d = turned(LsheenN, z, 2.0 * PI * rnd()); q.weight = Lw[SHEEN] * velvetValue(LsheenN, Lview, q.d, S.sheenRoughness) * 2.0 * PI * fade(q.d); q.ok = true; }' : ''}
-    ${f.velvet && f.fibre ? 'else' : ''} ${f.fibre ? '{ q.d = fibreDraw(fibresOf(LsheenN, Lview, S.sheenRoughness)); q.weight = Lw[SHEEN] * fade(q.d); q.ok = dot(q.d, Lflat) > 0.0; }' : ''}
+    ${f.velvet ? 'if (S.velvet > 0.5) { float z = rnd(); q.d = turned(LsheenN, z, 2.0 * PI * rnd()); q.weight = Lw[SHEEN] * velvetValue(LsheenN, Lview, q.d, S.sheenRoughness) * 2.0 * PI * fade(q.d); q.chance = 0.5 / PI; q.ok = true; }' : ''}
+    ${f.velvet && f.fibre ? 'else' : ''} ${f.fibre ? '{ Fibres w = fibresOf(LsheenN, Lview, S.sheenRoughness); q.d = fibreDraw(w); q.chance = fibreValue(w, q.d); q.weight = Lw[SHEEN] * fade(q.d); q.ok = dot(q.d, Lflat) > 0.0; }' : ''}
   } else` : ''}
-  ${f.translucent ? 'if (slot == THIN) { q.d = cosineDir(-Ln); q.weight = Lw[THIN]; q.ok = q.below = true; q.cls = CLASS_T; } else' : ''}
+  ${f.translucent ? 'if (slot == THIN) { q.d = cosineDir(-Ln); q.weight = Lw[THIN]; q.chance = max(0.0, -dot(q.d, Ln)) / PI; q.ok = q.below = true; q.cls = CLASS_T; } else' : ''}
   ${f.subsurface ? 'if (slot == UNDER) { q.ok = q.under = true; q.weight = Lw[UNDER]; } else' : ''}
-  if (slot == MATTE) { q.d = cosineDir(Ln); q.weight = ${f.rough ? '(S.diffuseRoughness > 0.0 ? matteAt(q.d, max(1e-4, dot(q.d, Ln))) : Lw[MATTE])' : 'Lw[MATTE]'} * fade(q.d); q.ok = true; }
+  if (slot == MATTE) { q.d = cosineDir(Ln); q.weight = ${f.rough ? '(S.diffuseRoughness > 0.0 ? matteAt(q.d, max(1e-4, dot(q.d, Ln))) : Lw[MATTE])' : 'Lw[MATTE]'} * fade(q.d); q.chance = max(0.0, dot(q.d, Ln)) / PI; q.ok = true; }
   ${f.glass ? `else if (slot == GLASS) {
     q.spread = false; q.cls = CLASS_T; q.rough = roughOf(GLASS); q.kind = GLOSSY;
     if (drawMirror(Lclear, Lview, h, c, hz)) {
+      ${f.film ? 'filmFor(-1.0, c);' : ''}
       vec3 R, T; glassF(c, R, T);
       float r = mean3(R), t = mean3(T), back = r / max(1e-12, r + t);
       if (r + t > 0.0) {
-        if (rnd() < back) { q.d = normalize(h * 2.0 * c - Lview); q.ok = dot(q.d, Lclear.n) > 0.0 && dot(q.d, Lflat) > 0.0; q.weight = Lw[GLASS] * R * keeps(Lclear, c, hz, q.d) / back; }
-        else { q.kind = TRANSMISSION; q.below = true; q.ok = bend(Lview, h, c, LglassEta, q.d) && dot(q.d, Lclear.n) < 0.0 && dot(q.d, Lflat) < 0.0; q.weight = Lw[GLASS] * T * keeps(Lclear, c, hz, q.d) / (1.0 - back); }
+        if (rnd() < back) { q.d = normalize(h * 2.0 * c - Lview); q.ok = dot(q.d, Lclear.n) > 0.0 && dot(q.d, Lflat) > 0.0; q.weight = Lw[GLASS] * R * keeps(Lclear, c, hz, q.d) / back; mirrored(Lclear, Lview, q.d, c, q.chance); q.chance *= back; }
+        else { q.kind = TRANSMISSION; q.below = true; q.ok = bend(Lview, h, c, LglassEta, q.d) && dot(q.d, Lclear.n) < 0.0 && dot(q.d, Lflat) < 0.0; q.weight = Lw[GLASS] * T * keeps(Lclear, c, hz, q.d) / (1.0 - back); if (abs(LglassEta - 1.0) <= 1e-3) q.chance = 1e30; else { bentThrough(Lclear, Lview, q.d, LglassEta, c, q.chance); q.chance *= 1.0 - back; } }
       }
     }
   }` : ''}
   else {
     q.spread = false; q.cls = CLASS_G; q.kind = GLOSSY; q.rough = roughOf(slot);
     Facets m = Lbody; ${f.coat ? 'if (slot == COAT) m = Lcoat;' : ''}
-    if (drawMirror(m, Lview, h, c, hz)) { q.d = normalize(h * 2.0 * c - Lview); q.ok = dot(q.d, m.n) > 0.0 && dot(q.d, Lflat) > 0.0; q.weight = Lw[slot] * mirrorF(slot, c) * keeps(m, c, hz, q.d); }
+    if (drawMirror(m, Lview, h, c, hz)) { ${f.film ? 'if (slot == SPEC) filmFor(c, -1.0);' : ''} q.d = normalize(h * 2.0 * c - Lview); q.ok = dot(q.d, m.n) > 0.0 && dot(q.d, Lflat) > 0.0; q.weight = Lw[slot] * mirrorF(slot, c) * keeps(m, c, hz, q.d); mirrored(m, Lview, q.d, c, q.chance); }
   }
-  q.weight *= k;
+  q.weight *= k; q.chance /= k;
   return q;
 }`;

@@ -4,7 +4,10 @@
 // Places are pixels from the upper left corner: the middle of the first pixel is (0.5, 0.5). Frames count from 0 in the clip.
 // On top of { id, name, points } a track may have: model, match, pattern (four corners round the marker), search ([x0, y0, x1, y1]
 // round it), shapes { frame: corners } where the pattern has changed, keys { frame: true } for markers placed by hand, off
-// { frame: true } for markers switched off, minCorrelation, margin, channels, weight, hide, lock, sel.
+// { frame: true } for markers switched off, minCorrelation, margin, channels, weight, steadyWeight (in stabilization), hide, lock, sel;
+// prepass: look over the whole search area first; normalize: light and contrast may change; frameLimit: how many frames one run goes on
+// for, 0 for all; useMask with areas: outlines round the marker, [[[x, y]…]…], outside which the pattern does not count.
+// A clip's own areas lie still on the picture.
 import { applyHomography, fitHomography } from './camsolve.js';
 import { newId } from './doc.js';
 import { fillCoverage } from './mask.js';
@@ -12,15 +15,15 @@ import { fillCoverage } from './mask.js';
 export const MOTION_MODELS = ['LOCATION', 'LOCATION_ROTATION', 'LOCATION_SCALE', 'LOCATION_ROTATION_SCALE', 'AFFINE', 'PERSPECTIVE'];
 export const TRACK_MATCHES = ['KEYFRAME', 'PREVIOUS'];
 export const box = (half) => [[-half, -half], [half, -half], [half, half], [-half, half]];
-export const trackDefaults = () => ({ model: 'LOCATION', match: 'KEYFRAME', pattern: box(8), search: [-28, -28, 28, 28], minCorrelation: 0.7, margin: 0, red: true, green: true, blue: true, weight: 1 });
+export const trackDefaults = () => ({ model: 'LOCATION', match: 'KEYFRAME', pattern: box(8), search: [-28, -28, 28, 28], minCorrelation: 0.7, margin: 0, red: true, green: true, blue: true, weight: 1, steadyWeight: 1, prepass: true, normalize: true, frameLimit: 0, useMask: false });
 /** A track's settings, with the defaults for those it does not have. */
 export const trackSettings = (track) => ({ ...trackDefaults(), ...track });
 
+/** "Track", then "Track.001" and so on: the first that is free. */
+const nextName = (list, base) => { const taken = new Set(list.map((x) => x.name)); for (let n = 0; ; n++) { const name = n ? `${base}.${String(n).padStart(3, '0')}` : base; if (!taken.has(name)) return name; } };
+
 export const createMarkerTrack = (clip, frame, place, settings = {}) => {
-  let n = clip.tracks.length + 1;
-  const name = () => `Track.${String(n).padStart(3, '0')}`;
-  while (clip.tracks.some((t) => t.name === name())) n++;
-  const track = { id: newId('trk'), name: name(), points: { [frame]: [...place] }, keys: { [frame]: true }, score: 1, ...structuredClone(settings) };
+  const track = { id: newId('trk'), name: nextName(clip.tracks, 'Track'), points: { [frame]: [...place] }, keys: { [frame]: true }, score: 1, ...structuredClone(settings) };
   clip.tracks.push(track);
   return track;
 };
@@ -54,10 +57,12 @@ export function setMarker(track, frame, place) {
 export function deleteMarker(track, frame) {
   for (const name of ['points', 'keys', 'off', 'shapes']) if (track[name]) delete track[name][frame];
 }
-export function switchMarker(track, frame) {
+export function switchMarker(track, frame, action = 'TOGGLE') {
   if (!track.points[frame]) return false;
+  const [was, off] = [Boolean(track.off?.[frame]), action === 'TOGGLE' ? !track.off?.[frame] : action === 'DISABLE'];
+  if (was === off) return false;
   track.off ??= {};
-  if (track.off[frame]) delete track.off[frame]; else track.off[frame] = true;
+  if (off) track.off[frame] = true; else delete track.off[frame];
   return true;
 }
 /** Clears a track's path: 'UPTO' the frame, what is 'REMAINED' after it, or 'ALL' but the marker at it. */
@@ -66,24 +71,33 @@ export function clearTrackPath(track, frame, action = 'REMAINED') {
   for (const f of trackFrames(track)) if (action === 'UPTO' ? f < frame : action === 'REMAINED' ? f > frame : f !== frame) { deleteMarker(track, f); count++; }
   return count;
 }
-/** Makes one track of several: where more than one has a marker, the middle of them. The others go from the clip. */
+/**
+ * Makes one track of several. Where two have markers it goes over from one to the other: from the one that was there the frame before, or from
+ * the joined one when `into` begins there. The others go from the clip.
+ */
 export function joinTracks(clip, tracks, into = tracks[0]) {
   const all = [into, ...tracks.filter((t) => t !== into)];
   if (all.length < 2) return null;
-  const frames = new Set(all.flatMap(trackFrames));
-  const [points, keys, shapes] = [{}, {}, {}];
-  const off = {};
-  for (const f of frames) {
-    const on = all.map((t) => markerAt(t, f)).filter(Boolean);
-    const from = on.length ? on : all.map((t) => t.points[f]).filter(Boolean);
-    points[f] = [0, 1].map((k) => from.reduce((s, p) => s + p[k], 0) / from.length);
-    if (!on.length) off[f] = true;
-    if (all.some((t) => t.keys?.[f])) keys[f] = true;
-    const shape = all.find((t) => t.shapes?.[f])?.shapes[f];
-    if (shape) shapes[f] = shape;
+  for (const other of all.slice(1)) {
+    const frames = [...new Set([into, other].flatMap(trackFrames))].sort((a, b) => a - b);
+    const on = (t, f) => Boolean(markerAt(t, f));
+    const next = { points: {}, keys: {}, off: {}, shapes: {}, scores: {} };
+    for (const f of frames) {
+      const both = on(into, f) && on(other, f);
+      const from = on(into, f) || (!on(other, f) && into.points[f]) ? into : other;
+      for (const name of Object.keys(next)) if (from[name]?.[f] !== undefined) next[name][f] = from[name][f];
+      next.shapes[f] ??= (from === into ? other : into).shapes?.[f];
+      if (!next.shapes[f]) delete next.shapes[f];
+      if (!both) continue;
+      let [first, last] = [f, f];
+      while (on(into, first - 1) && on(other, first - 1)) first--;
+      while (on(into, last + 1) && on(other, last + 1)) last++;
+      const [a, b] = on(into, first - 1) ? [into, other] : [other, into];
+      const k = last > first ? (f - first) / (last - first) : 0.5;
+      next.points[f] = [0, 1].map((i) => a.points[f][i] + (b.points[f][i] - a.points[f][i]) * k);
+    }
+    for (const [name, values] of Object.entries(next)) if (Object.keys(values).length || into[name]) into[name] = values;
   }
-  Object.assign(into, { points, keys, off });
-  if (Object.keys(shapes).length) into.shapes = shapes;
   const gone = new Set(all.slice(1).map((t) => t.id));
   clip.tracks = clip.tracks.filter((t) => !gone.has(t.id));
   for (const plane of clip.planes ?? []) plane.tracks = [...new Set(plane.tracks.map((id) => (gone.has(id) ? into.id : id)))];
@@ -134,6 +148,15 @@ function patternGrid(quad) {
   for (let j = 0, o = 0; j < ny; j++) for (let i = 0; i < nx; i++, o += 2) { const p = applyHomography(H, [i / (nx - 1), j / (ny - 1)]); out[o] = p[0]; out[o + 1] = p[1]; }
   return out;
 }
+export const insideArea = (areas, x, y) => areas.some((area) => { let hit = false; area.forEach((a, i) => { const b = area[(i + 1) % area.length]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit; }); return hit; });
+/** The places of a pattern that count: those inside the track's own areas, when it goes by them. */
+function maskedGrid(track, quad) {
+  const grid = patternGrid(quad);
+  if (!track.useMask || !track.areas?.length) return grid;
+  const out = [];
+  for (let i = 0; i < grid.length; i += 2) if (insideArea(track.areas, grid[i], grid[i + 1])) out.push(grid[i], grid[i + 1]);
+  return Float64Array.from(out);
+}
 function correlation(a, b) {
   const n = a.length;
   let [ma, mb] = [0, 0];
@@ -160,8 +183,9 @@ const FREEDOM = { LOCATION: 2, LOCATION_ROTATION: 3, LOCATION_SCALE: 3, LOCATION
  * Finds a pattern of one picture in another. `grid`: places round `from` in the first; `warp`: the homography that takes them to
  * places round `near` in the second; `search`: how far to look, [x0, y0, x1, y1]. Returns { place, warp, score } or null.
  */
-function findPattern(first, second, grid, from, warp, near, search, model) {
+function findPattern(first, second, grid, from, warp, near, search, { model, prepass = true, normalize = true }) {
   const n = grid.length / 2;
+  if (n < 9) return null; // Next to nothing to go by.
   const wanted = new Float64Array(n);
   for (let i = 0; i < n; i++) { wanted[i] = read(first, from[0] + grid[i * 2], from[1] + grid[i * 2 + 1]); if (Number.isNaN(wanted[i])) return null; }
   const moved = new Float64Array(n * 2);
@@ -177,19 +201,38 @@ function findPattern(first, second, grid, from, warp, near, search, model) {
   some.forEach((i, k) => { a[k] = wanted[i]; });
   const { width, height, data } = second;
   let best = { score: -2, dx: 0, dy: 0 };
+  let maxima = [];
   const tryAt = (dx, dy) => {
     for (let k = 0; k < some.length; k++) {
       const i = some[k] * 2;
       const [x, y] = [Math.floor(moved[i] + dx), Math.floor(moved[i + 1] + dy)];
-      if (x < 0 || y < 0 || x >= width || y >= height) return;
+      if (x < 0 || y < 0 || x >= width || y >= height) return -2;
       b[k] = data[y * width + x];
     }
     const score = correlation(a, b);
     if (score > best.score) best = { score, dx, dy };
+    return score;
   };
-  for (let dy = y0; dy <= y1; dy += step) for (let dx = x0; dx <= x1; dx += step) tryAt(dx, dy);
-  if (step > 1) { const { dx, dy } = best; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) tryAt(dx + i, dy + j); }
-  if (best.score <= -1) return null;
+  if (prepass) {
+    const across = Math.floor((x1 - x0) / step) + 1;
+    const scores = [];
+    for (let dy = y0; dy <= y1; dy += step) for (let dx = x0; dx <= x1; dx += step) scores.push(tryAt(dx, dy));
+    // Between whole steps a likeness nearby can look better than the thing itself: every peak that comes close is looked into.
+    scores.forEach((v, i) => {
+      if (v < best.score - 0.08 || v <= -1) return;
+      const x = i % across;
+      for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if ((j || k) && x + k >= 0 && x + k < across && (scores[i + j * across + k] ?? -2) > v) return;
+      maxima.push({ score: v, dx: x0 + x * step, dy: y0 + Math.floor(i / across) * step });
+    });
+    maxima = maxima.sort((u, v) => v.score - u.score || Math.hypot(u.dx, u.dy) - Math.hypot(v.dx, v.dy)).slice(0, 4);
+    if (step > 1) maxima = maxima.map(({ dx, dy }) => { best = { score: -2, dx, dy }; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) tryAt(dx + i, dy + j); return best; });
+  } else { tryAt(0, 0); maxima = [best]; }
+  const found = maxima.filter((m) => m.score > -1).map((m) => settlePattern({ second, grid, wanted, warp, near, search, best: m, model, prepass, normalize })).filter(Boolean);
+  return found.reduce((x, y) => (!x || y.score > x.score + 1e-4 ? y : x), null);
+}
+/** From a whole step near the pattern to its exact place, turn and size. */
+function settlePattern({ second, grid, wanted, warp, near, search, best, model, prepass, normalize }) {
+  const n = wanted.length;
   // Then the pattern is moved, and bent as far as the model allows, until the pictures agree; light and contrast may differ.
   const k = 1 / warp[8];
   let p = [warp[2] * k + near[0] + best.dx, warp[5] * k + near[1] + best.dy, warp[0] * k, warp[1] * k, warp[3] * k, warp[4] * k, warp[6] * k, warp[7] * k];
@@ -198,20 +241,20 @@ function findPattern(first, second, grid, from, warp, near, search, model) {
   const free = FREEDOM[model] ?? 2;
   const sample = new Float64Array(n);
   const J = new Float64Array(free + 2);
-  const look = (q) => { for (let i = 0; i < n; i++) { const [u, v] = [grid[i * 2], grid[i * 2 + 1]]; const d = 1 + q[6] * u + q[7] * v; sample[i] = read(second, (q[2] * u + q[3] * v) / d + q[0], (q[4] * u + q[5] * v) / d + q[1]); if (Number.isNaN(sample[i])) return -2; } return correlation(wanted, sample); };
+  const look = (q) => { for (let i = 0; i < n; i++) { const [u, v] = [grid[i * 2], grid[i * 2 + 1]]; const d = 1 + q[6] * u + q[7] * v; sample[i] = read(second, (q[2] * u + q[3] * v) / d + q[0], (q[4] * u + q[5] * v) / d + q[1]); if (Number.isNaN(sample[i])) return -Infinity; } if (normalize) return correlation(wanted, sample); let sum = 0; for (let i = 0; i < n; i++) sum += (wanted[i] - sample[i]) ** 2; return -sum / n; };
   let score = look(p);
-  if (score <= -2) return null;
+  if (score === -Infinity) return null;
   const start = p;
   let damping = 1e-4;
   for (let round = 0; round < 40; round++) {
-    const size = free + 2;
+    const size = normalize ? free + 2 : free; // Gain and lift are found as well.
     const m = Array.from({ length: size }, () => new Array(size + 1).fill(0));
     look(p);
     let [sa, sb, saa, sab] = [0, 0, 0, 0];
     for (let i = 0; i < n; i++) { sa += sample[i]; sb += wanted[i]; saa += sample[i] * sample[i]; sab += sample[i] * wanted[i]; }
     const spread = saa - (sa * sa) / n;
-    const gain = spread > 1e-9 ? (sab - (sa * sb) / n) / spread : 1;
-    const lift = (sb - gain * sa) / n;
+    const gain = normalize && spread > 1e-9 ? (sab - (sa * sb) / n) / spread : 1;
+    const lift = normalize ? (sb - gain * sa) / n : 0;
     for (let i = 0; i < n; i++) {
       const [u, v] = [grid[i * 2], grid[i * 2 + 1]];
       const d = 1 + p[6] * u + p[7] * v;
@@ -227,14 +270,14 @@ function findPattern(first, second, grid, from, warp, near, search, model) {
         J[2] = (gx * u) / d; J[3] = (gx * v) / d; J[4] = (gy * u) / d; J[5] = (gy * v) / d;
         if (free === 8) { J[6] = (-grow * u) / d; J[7] = (-grow * v) / d; }
       }
-      J[free] = value; J[free + 1] = 1;
+      if (normalize) { J[free] = value; J[free + 1] = 1; }
       const error = wanted[i] - gain * value - lift;
       for (let r = 0; r < size; r++) { m[r][size] += J[r] * error; for (let c = 0; c < size; c++) m[r][c] += J[r] * J[c]; }
     }
     const kept = m.map((r) => [...r]);
     let better = false;
     let shift = 0;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 12 && damping < 1e4; attempt++) {
       const trial = kept.map((r, i) => r.map((x, c) => (c === i ? x * (1 + damping) + 1e-9 : x)));
       const s = solveSmall(trial, size);
       if (s) {
@@ -250,10 +293,11 @@ function findPattern(first, second, grid, from, warp, near, search, model) {
       }
       damping = Math.max(damping * 10, 1e-6);
     }
-    if (!better || (shift < 1e-4 && round > 3 && score > 0.9999999)) break;
+    if (!better || (shift < 1e-4 && round > 3 && score > (normalize ? 0.9999999 : -1e-5))) break;
   }
   // A jump far from the best whole step is the search going astray, not a better answer.
-  if (Math.hypot(p[0] - start[0], p[1] - start[1]) > 4) { p = start; score = best.score; }
+  const astray = Math.hypot(p[0] - start[0], p[1] - start[1]);
+  if (prepass ? astray > 4 : p[0] < near[0] + search[0] || p[0] > near[0] + search[2] || p[1] < near[1] + search[1] || p[1] > near[1] + search[3]) { p = start; score = best.score; } else if (!normalize) { look(p); score = correlation(wanted, sample); }
   return { place: [p[0], p[1]], warp: [p[2], p[3], 0, p[4], p[5], 0, p[6], p[7], 1], score };
 }
 
@@ -277,7 +321,7 @@ export function followStep(track, frameAt, from, to) {
   const quad = patternAt(track, reference);
   const warp = reference === from ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : fitHomography(quad, patternAt(track, from));
   if (!warp) return null;
-  const hit = findPattern(brightness(first, s), brightness(second, s), patternGrid(quad), track.points[reference], warp, place, s.search, s.model);
+  const hit = findPattern(brightness(first, s), brightness(second, s), maskedGrid(track, quad), track.points[reference], warp, place, s.search, s);
   if (!hit || hit.score < s.minCorrelation) return null;
   const [x, y] = hit.place;
   const edge = s.margin ?? 0;
@@ -313,7 +357,7 @@ export function refineMarker(track, frameAt, frame, backwards = false) {
   if (!first || !second) return null;
   const quad = patternAt(track, reference);
   const warp = fitHomography(quad, patternAt(track, frame));
-  const hit = warp && findPattern(brightness(first, s), brightness(second, s), patternGrid(quad), track.points[reference], warp, track.points[frame], [-6, -6, 6, 6], s.model);
+  const hit = warp && findPattern(brightness(first, s), brightness(second, s), maskedGrid(track, quad), track.points[reference], warp, track.points[frame], [-6, -6, 6, 6], s);
   if (!hit) return null;
   track.points[frame] = hit.place;
   if (s.model !== 'LOCATION') { track.shapes ??= { [reference]: quad.map((p) => [...p]) }; track.shapes[frame] = quad.map((p) => applyHomography(hit.warp, p)); }
@@ -322,9 +366,10 @@ export function refineMarker(track, frameAt, frame, backwards = false) {
 
 /**
  * Corners worth tracking: places whose surroundings change in every direction, strongest first. `threshold` is a share of the
- * strongest; none is nearer than `distance` to another or to `taken`, nor than `margin` to the picture's edge.
+ * strongest; none is nearer than `distance` to another or to `taken`, nor than `margin` to the picture's edge. `placement`: INSIDE or OUTSIDE
+ * of the `areas`, or anywhere in the FRAME.
  */
-export function detectFeatures(frame, { threshold = 0.05, distance = 60, margin = 16, count = 100, taken = [] } = {}) {
+export function detectFeatures(frame, { threshold = 0.05, distance = 60, margin = 16, count = 100, taken = [], placement = 'FRAME', areas = [] } = {}) {
   const { width: w, height: h, data } = brightness(frame, {});
   const score = new Float32Array(w * h);
   // Sums over the rows first, then down the columns, keep the window's cost apart from its size.
@@ -347,6 +392,7 @@ export function detectFeatures(frame, { threshold = 0.05, distance = 60, margin 
     const o = y * w + x;
     const s = score[o];
     if (s < threshold * top || s < score[o - 1] || s <= score[o + 1] || s < score[o - w] || s <= score[o + w]) continue;
+    if (placement !== 'FRAME' && insideArea(areas, x + 0.5, y + 0.5) !== (placement === 'INSIDE')) continue;
     found.push([s, x + 0.5, y + 0.5]);
   }
   found.sort((a, b) => b[0] - a[0]);
@@ -371,9 +417,7 @@ export function createPlane(clip, tracks, frame) {
   const [xs, ys] = [0, 1].map((k) => places.map((p) => p[k]));
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  let n = clip.planes.length + 1;
-  while (clip.planes.some((p) => p.name === `Plane Track.${String(n).padStart(3, '0')}`)) n++;
-  const plane = { id: newId('pln'), name: `Plane Track.${String(n).padStart(3, '0')}`, tracks: tracks.map((t) => t.id), keys: { [frame]: corners }, corners: {}, image: null, opacity: 1, hide: false };
+  const plane = { id: newId('pln'), name: nextName(clip.planes, 'Plane Track'), tracks: tracks.map((t) => t.id), keys: { [frame]: corners }, corners: {}, image: null, opacity: 1, hide: false };
   clip.planes.push(plane);
   solvePlane(clip, plane);
   return plane;
@@ -467,8 +511,12 @@ export function warpToCorners(image, corners, width, height) {
 
 // ─────────────── stabilization
 
-export const defaultStabilization = () => ({ tracks: null, rotationTracks: null, anchor: 0, useRotation: false, useScale: false, autoscale: false, maxScale: 2, influenceLocation: 1, influenceRotation: 1, influenceScale: 1, offsetX: 0, offsetY: 0, angle: 0, scale: 1 });
-export const stabilizationSettings = (clip) => ({ ...defaultStabilization(), ...(clip?.stabilization ?? {}) });
+/**
+ * `use` false leaves the picture as it is. The added turn and scale go `around` the middle of the TRACKS, where the picture is held, or around the
+ * MIDDLE of the picture, as in documents that do not say.
+ */
+export const defaultStabilization = () => ({ use: true, around: 'TRACKS', tracks: null, rotationTracks: null, anchor: 0, useRotation: false, useScale: false, autoscale: false, maxScale: 2, influenceLocation: 1, influenceRotation: 1, influenceScale: 1, offsetX: 0, offsetY: 0, angle: 0, scale: 1 });
+export const stabilizationSettings = (clip) => ({ ...defaultStabilization(), ...(clip?.stabilization ? { around: 'MIDDLE', ...clip.stabilization } : {}) });
 
 /** Every chosen track's rest place: where it is at the anchor frame, or where it would be, by the tracks already placed. */
 function restPlaces(tracks, anchor, motion) {
@@ -491,37 +539,46 @@ function restPlaces(tracks, anchor, motion) {
 const apply = (m, [x, y]) => [m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]];
 const invertAffine = (m) => { const d = m[0] * m[4] - m[1] * m[3]; const [a, b, c, e] = [m[4] / d, -m[1] / d, -m[3] / d, m[0] / d]; return [a, b, -(a * m[2] + b * m[5]), c, e, -(c * m[2] + e * m[5])]; };
 
+const steadyWeight = (t) => t.steadyWeight ?? 1;
 /** The turn, growth and move that bring the tracks back to their rest at a frame, in full: [a, b, tx, c, d, ty]. */
 function holdStill(place, turn, rest, frame, s) {
   const seen = place.filter((t) => rest.has(t.id) && markerAt(t, frame));
   if (!seen.length) return null;
-  const mean = (list, at) => [0, 1].map((k) => list.reduce((sum, t) => sum + at(t)[k], 0) / list.length);
-  const [now, then] = [mean(seen, (t) => markerAt(t, frame)), mean(seen, (t) => rest.get(t.id))];
+  // Each track counts by its own weight; with none left over they all count alike.
+  const share = seen.some((t) => steadyWeight(t) > 0) ? steadyWeight : () => 1;
+  const all = seen.reduce((sum, t) => sum + share(t), 0);
+  const mean = (at) => [0, 1].map((k) => seen.reduce((sum, t) => sum + at(t)[k] * share(t), 0) / all);
+  const [now, then] = [mean((t) => markerAt(t, frame)), mean((t) => rest.get(t.id))];
   let [angle, grow] = [0, 1];
   const arms = turn.filter((t) => rest.has(t.id) && markerAt(t, frame));
   if ((s.useRotation || s.useScale) && arms.length) {
-    let [sin, cos, sizeNow, sizeThen] = [0, 0, 0, 0];
+    // The farther a track is from the middle, the surer it tells the turn; close to it a pixel of noise would be a large one.
+    const high = s.height || 1;
+    const bias = high / 100;
+    let [sum, turned, grown] = [0, 0, 0];
     for (const t of arms) {
       const [p, r] = [markerAt(t, frame), rest.get(t.id)];
       const [ax, ay, bx, by] = [p[0] - now[0], p[1] - now[1], r[0] - then[0], r[1] - then[1]];
-      cos += ax * bx + ay * by;
-      sin += ax * by - ay * bx;
-      sizeNow += ax * ax + ay * ay;
-      sizeThen += bx * bx + by * by;
+      const [near, far] = [Math.hypot(ax, ay), Math.hypot(bx, by)];
+      const weight = steadyWeight(t) * (1 - Math.exp(-((near / high) ** 2)));
+      if (!(weight > 1e-12)) continue;
+      sum += weight;
+      turned += weight * Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+      grown += weight * Math.log((far + bias) / (near + bias));
     }
-    if (sizeNow > 1e-6 && sizeThen > 1e-6) { if (s.useRotation) angle = Math.atan2(sin, cos); if (s.useScale) grow = Math.sqrt(sizeThen / sizeNow); }
+    if (sum) { if (s.useRotation) angle = turned / sum; if (s.useScale) grow = Math.exp(grown / sum); }
   }
   angle *= s.influenceRotation;
   grow = grow ** s.influenceScale;
   const [c, d] = [Math.cos(angle) * grow, Math.sin(angle) * grow];
   // Round the tracks' middle: that is the place known to be still.
   const to = [0, 1].map((k) => now[k] + (then[k] - now[k]) * s.influenceLocation);
-  return { matrix: [c, -d, to[0] - (c * now[0] - d * now[1]), d, c, to[1] - (d * now[0] + c * now[1])], angle, grow };
+  return { matrix: [c, -d, to[0] - (c * now[0] - d * now[1]), d, c, to[1] - (d * now[0] + c * now[1])], angle, grow, now, to };
 }
 
 /** All a clip's stabilization at once: frame → { matrix, angle, scale, x, y }. `matrix` takes a place of the clip to where it is shown. */
 export function stabilizationPath(clip) {
-  const s = stabilizationSettings(clip);
+  const s = { ...stabilizationSettings(clip), height: clip.height };
   const pick = (ids) => (ids?.length ? ids.map((id) => clip.tracks.find((t) => t.id === id)).filter(Boolean) : null);
   const place = pick(s.tracks) ?? clip.tracks;
   const turn = pick(s.rotationTracks) ?? place;
@@ -531,6 +588,8 @@ export function stabilizationPath(clip) {
   const path = new Map();
   for (const f of new Set(all.flatMap(trackFrames))) { const held = holdStill(place, turn, rest, f, s); if (held) path.set(f, held); }
   const { width: w = 0, height: h = 0 } = clip;
+  if (!s.use) return new Map();
+  if (s.around === 'TRACKS') return aroundTracks(path, s, w, h);
   // How much larger the picture must be for its edges never to show.
   let zoom = 1;
   if (s.autoscale && w && h) {
@@ -553,6 +612,31 @@ export function stabilizationPath(clip) {
     const matrix = [aim[0] * m[0] + aim[1] * m[3], aim[0] * m[1] + aim[1] * m[4], aim[0] * m[2] + aim[1] * m[5] + aim[2], aim[3] * m[0] + aim[4] * m[3], aim[3] * m[1] + aim[4] * m[4], aim[3] * m[2] + aim[4] * m[5] + aim[5]];
     const middle = apply(matrix, [w / 2, h / 2]);
     out.set(f, { matrix, angle: angle + s.angle, scale: grow * s.scale * zoom, x: middle[0] - w / 2, y: middle[1] - h / 2 });
+  }
+  return out;
+}
+/** The path with the added move, turn and scale round where the tracks are held; hiding the edges settles the scale instead. */
+function aroundTracks(path, s, w, h) {
+  const placed = (held, scale) => {
+    const [c, d] = [Math.cos(held.angle + s.angle) * held.grow * scale, Math.sin(held.angle + s.angle) * held.grow * scale];
+    const { now, to } = held;
+    return [c, -d, to[0] + s.offsetX - (c * now[0] - d * now[1]), d, c, to[1] + s.offsetY - (d * now[0] + c * now[1])];
+  };
+  let { scale } = s;
+  if (s.autoscale && w && h) {
+    // As the scale grows each corner of the frame sees a place nearer the held one: the first at which all see the picture.
+    let t = 1;
+    for (const held of path.values()) {
+      const back = invertAffine(placed(held, 1));
+      for (const corner of [[0, 0], [w, 0], [w, h], [0, h]]) apply(back, corner).forEach((to, k) => { const [from, size] = [held.now[k], k ? h : w]; if (to < 0) t = Math.min(t, from / (from - to)); if (to > size) t = Math.min(t, (size - from) / (to - from)); });
+    }
+    scale = Math.min(t > 0 ? 1 / t : Infinity, Math.max(1, s.maxScale));
+  }
+  const out = new Map();
+  for (const [f, held] of path) {
+    const matrix = placed(held, scale);
+    const middle = apply(matrix, [w / 2, h / 2]);
+    out.set(f, { matrix, angle: held.angle + s.angle, scale: held.grow * scale, x: middle[0] - w / 2, y: middle[1] - h / 2 });
   }
   return out;
 }

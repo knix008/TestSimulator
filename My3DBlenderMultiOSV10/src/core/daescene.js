@@ -6,7 +6,7 @@ import { lensOf } from './lens.js';
 import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import { bonePoseMatrices, createBone, restBoneMatrix } from './armature.js';
-import { GEOMETRY_TYPES, addObject, defaultCamera, defaultLight, defaultMaterial, evaluatedArmature, evaluatedMesh, getMaterial, isVisible, localMatrix, setFrame, worldMatrix } from './doc.js';
+import { GEOMETRY_TYPES, addObject, defaultCamera, defaultLight, defaultMaterial, evaluatedArmature, evaluatedMesh, getMaterial, isVisible, matrixInParent, setFrame, worldMatrix } from './doc.js';
 import { daeGeometry, parseXML } from './formats.js';
 
 const DEG = Math.PI / 180;
@@ -165,7 +165,12 @@ export function importDAEScene(doc, text) {
     if (extra('energy') != null) {
       light.energy = extra('energy');
       light.color = [extra('red') ?? 1, extra('green') ?? 1, extra('blue') ?? 1];
-      if (extra('type') === 4) { light.kind = 'AREA'; light.size = extra('area_size') ?? light.size; }
+      if (extra('type') === 4) {
+        light.kind = 'AREA';
+        light.size = extra('area_size') ?? light.size;
+        light.sizeY = extra('area_sizey') ?? light.size;
+        light.shape = { 1: 'RECTANGLE', 4: 'DISK', 5: 'ELLIPSE' }[extra('area_shape')] ?? 'SQUARE';
+      }
     } else if (color.length >= 3) {
       // The colour carries the power: split again into a colour no brighter than white and a power.
       const strongest = Math.max(...color.slice(0, 3), 1e-9);
@@ -392,8 +397,7 @@ export function exportDAEScene(doc, { selectedOnly = false } = {}) {
   const parented = (o) => o.parent && idOf.has(o.parent);
   const localOf = (o) => {
     if (!parented(o)) return worldMatrix(doc, o);
-    const m = localMatrix(o);
-    return o.parentInverse ? new Matrix4().fromArray(o.parentInverse).multiply(m) : m;
+    return matrixInParent(doc, o);
   };
   const skinOf = (o) => (o.type === 'MESH' ? o.modifiers.find((m) => m.type === 'ARMATURE' && objects.some((a) => a.id === m.object && a.type === 'ARMATURE')) : null);
 
@@ -477,7 +481,7 @@ ${hasUv ? `<source id="${id}-mesh-map"><float_array id="${id}-mesh-map-array" co
           : `<point><color sid="color">${power}</color><constant_attenuation>1</constant_attenuation><linear_attenuation>0</linear_attenuation><quadratic_attenuation>0</quadratic_attenuation></point>`;
       // Blender's own words for what Collada has no room for: the power apart from the colour, the spot's blend, an area light.
       const type = { POINT: 0, SUN: 1, SPOT: 2, AREA: 4 }[l.kind] ?? 0;
-      lightLib.push(`<light id="${id}-light" name="${escape(o.name)}"><technique_common>${shape}</technique_common><extra><technique profile="blender"><type sid="type" type="int">${type}</type><red sid="red" type="float">${number(l.color[0])}</red><green sid="green" type="float">${number(l.color[1])}</green><blue sid="blue" type="float">${number(l.color[2])}</blue><energy sid="blender_energy" type="float">${number(l.energy)}</energy><spotsize sid="spotsize" type="float">${number(l.spotSize)}</spotsize><spotblend sid="spotblend" type="float">${number(l.spotBlend)}</spotblend><area_size sid="area_size" type="float">${number(l.size ?? 1)}</area_size></technique></extra></light>`);
+      lightLib.push(`<light id="${id}-light" name="${escape(o.name)}"><technique_common>${shape}</technique_common><extra><technique profile="blender"><type sid="type" type="int">${type}</type><red sid="red" type="float">${number(l.color[0])}</red><green sid="green" type="float">${number(l.color[1])}</green><blue sid="blue" type="float">${number(l.color[2])}</blue><energy sid="blender_energy" type="float">${number(l.energy)}</energy><spotsize sid="spotsize" type="float">${number(l.spotSize)}</spotsize><spotblend sid="spotblend" type="float">${number(l.spotBlend)}</spotblend><area_size sid="area_size" type="float">${number(l.size ?? 1)}</area_size><area_shape sid="area_shape" type="int">${{ RECTANGLE: 1, DISK: 4, ELLIPSE: 5 }[l.shape] ?? 0}</area_shape><area_sizey sid="area_sizey" type="float">${number(l.sizeY ?? l.size ?? 1)}</area_sizey></technique></extra></light>`);
       inner.push(`<instance_light url="#${id}-light"/>`);
     } else if (o.type === 'ARMATURE') {
       const bones = o.data.bones;
@@ -515,7 +519,7 @@ ${hasUv ? `<source id="${id}-mesh-map"><float_array id="${id}-mesh-map-array" co
     const tracks = new Map();
     const track = (target) => { if (!tracks.has(target)) tracks.set(target, []); return tracks.get(target); };
     const movers = objects.filter((o) => Object.keys(o.anim?.fcurves ?? {}).length && !built.get(o.id).skinned);
-    const rigs = objects.filter((o) => o.type === 'ARMATURE' && (Object.keys(o.data.anim?.fcurves ?? {}).length || o.data.bones.some((b) => b.ik?.target)));
+    const rigs = objects.filter((o) => o.type === 'ARMATURE' && (Object.keys(o.data.anim?.fcurves ?? {}).length || o.data.bones.some((b) => b.ik?.target || b.iks?.length)));
     for (let f = start; f <= end; f++) {
       setFrame(doc, f);
       for (const o of movers) track(idOf.get(o.id)).push(rows(localOf(o)));

@@ -6,6 +6,7 @@ import { emptySet, fromAppMesh, isEmptySet, setOf, toAppMesh } from './geometry.
 import { realizeSet } from './realize.js';
 import { coerce, isFieldType, zeroOf } from './types.js';
 import { settingsOf, typeOf } from './sockets.js';
+import { TABLE } from './table.js';
 
 const IMPLICIT = { position: POSITION, index: INDEX, id: ID, normal: NORMAL, instance: INSTANCE, handle: HANDLE };
 export const tools = {}; // { NODE_TYPES, nodeSockets, mutedLinks }, put in by nodes.js when it loads
@@ -13,9 +14,10 @@ export const tools = {}; // { NODE_TYPES, nodeSockets, mutedLinks }, put in by n
 /** One node being worked out: what its spec's gn() gets. */
 export class NodeRun {
   constructor(scope, node, spec) { this.scope = scope; this.node = node; this.spec = spec; this.run = scope.run; this.sockets = scope.socketsFor(node); }
-  get p() { return this._p ?? (this._p = this.spec.bl && typeof this.spec.bl === 'string' && this.spec.gn ? settingsOf(this.spec.bl, this.node.values) : this.node.values ?? {}); }
+  get p() { return this._p ?? (this._p = this.spec.gn && TABLE[this.spec.bl] ? settingsOf(this.spec.bl, this.node.values) : this.node.values ?? {}); }
   get key() { return `${this.scope.path}/${this.node.id}`; }
   socket(name) { return this.sockets.inputs.find((s) => s.name === name); }
+  socketOut(name) { return this.sockets.outputs.find((s) => s.name === name); }
   linked(name) { return Boolean(this.scope.linksInto(this.node.id, name)); }
   /** What is wired into an input, or typed into it. */
   raw(name) {
@@ -45,6 +47,8 @@ export class NodeRun {
   grid(name) { const v = this.raw(name); return v?.gridType ? v : null; }
   /** Everything wired into an input that takes many wires, in order. */
   list(name) { return (this.scope.linksInto(this.node.id, name) ?? []).map((l) => this.scope.value(l.from, l.out)).filter((v) => v !== undefined); }
+  /** Another node of the same scope, to look at its inputs. */
+  from(id) { const node = this.scope.node(id); return node ? new NodeRun(this.scope, node, tools.NODE_TYPES[node.type]) : null; }
   /** Whether anything takes an output. */
   wants(name) { return (this.scope.index.from.get(this.node.id) ?? []).some((l) => l.out === name); }
   warn(text, type = 'ERROR') { this.run.warn(this.node.id, type, text); }
@@ -58,8 +62,8 @@ function fedBy(index, id) {
 }
 
 export class Scope {
-  constructor(run, graph, { path = '', groupInput = null, outer = null, round = null } = {}) {
-    this.run = run; this.graph = graph; this.path = path; this.groupInput = groupInput; this.outer = outer; this.round = round;
+  constructor(run, graph, { path = '', groupInput = null, outer = null, round = null, host = null } = {}) {
+    this.run = run; this.graph = graph; this.path = path; this.groupInput = groupInput; this.outer = outer; this.round = round; this.host = host;
     this.memo = new Map(); this.busy = new Set();
     this.index = outer?.index ?? this.makeIndex();
   }
@@ -67,7 +71,7 @@ export class Scope {
     const nodes = new Map(); const into = new Map(); const from = new Map();
     for (const n of this.graph.nodes) nodes.set(n.id, n);
     for (const l of this.graph.links) {
-      if (!nodes.has(l.from) || !nodes.has(l.to)) continue;
+      if (l.muted || !nodes.has(l.from) || !nodes.has(l.to)) continue;
       const k = `${l.to}\n${l.in}`;
       if (into.has(k)) into.get(k).push(l); else into.set(k, [l]);
       if (from.has(l.from)) from.get(l.from).push(l); else from.set(l.from, [l]);
@@ -79,7 +83,14 @@ export class Scope {
   socketsFor(node) { let s = this.index.sockets.get(node.id); if (!s) { s = tools.nodeSockets(node); this.index.sockets.set(node.id, s); } return s; }
   fed(id) { let s = this.index.fed.get(id); if (!s) { s = fedBy(this.index, id); this.index.fed.set(id, s); } return s; }
   /** A round of a zone: its start gives `values` (and is the only thing that does), what it feeds is worked out afresh. */
-  zone(startId, values, tag) { return new Scope(this.run, this.graph, { path: `${this.path}/${startId}:${tag}`, groupInput: this.groupInput, outer: this, round: { start: startId, values, inside: this.fed(startId) } }); }
+  zone(startId, values, tag) { return new Scope(this.run, this.graph, { path: `${this.path}/${startId}:${tag}`, groupInput: this.groupInput, host: this.host, outer: this, round: { start: startId, values, inside: this.fed(startId) } }); }
+  /** The same scope at another frame, worked out afresh. */
+  at(run) {
+    const kept = run.scopes.get(this); if (kept) return kept;
+    const outer = this.outer?.at(run) ?? null; const host = this.host ? new NodeRun(this.host.scope.at(run), this.host.node, this.host.spec) : null;
+    const made = new Scope(run, this.graph, { path: this.path, groupInput: host ? (name) => host.raw(name) : this.groupInput, outer, round: this.round, host });
+    made.index = this.index; run.scopes.set(this, made); return made;
+  }
   value(id, out) { return this.outputs(id)(out); }
   /** A function from an output's name to its value. */
   outputs(id) {
@@ -119,7 +130,7 @@ const passing = (n) => Object.fromEntries(tools.mutedLinks(n.scope.graph, n.node
 function inGroup(n) {
   const group = n.node.group;
   if (!group?.graph) return {};
-  const inner = new Scope(n.run, group.graph, { path: n.key, groupInput: (name) => n.raw(name) });
+  const inner = new Scope(n.run, group.graph, { path: n.key, groupInput: (name) => n.raw(name), host: n });
   const output = group.graph.nodes.find((x) => x.type === 'NG_OUTPUT' || x.type === 'GROUP_OUTPUT');
   if (!output) return {};
   const end = new NodeRun(inner, output, tools.NODE_TYPES[output.type]);
@@ -127,7 +138,7 @@ function inGroup(n) {
 }
 
 /** A node shared with shader trees: its run() for each element, with the place it is asked at. */
-function shared(n) {
+export function shared(n) {
   const { node, spec, sockets } = n;
   const inputs = sockets.inputs.filter((s) => isFieldType(s.type) && !(s.name === 'Vector' && spec.cat === 'Texture'));
   const texture = sockets.inputs.some((s) => s.name === 'Vector') && spec.cat === 'Texture';
@@ -188,6 +199,8 @@ export class Run {
     this.warnings = []; this.viewer = null; this.gizmos = []; this.places = new WeakMap(); this.contextFor = (part) => ctxOf(part, 'POINT');
     this.bakes = ctx.bakes ?? null; this.states = ctx.states ?? new Map(); this.strict = ctx.strict ?? false; this.timed = false; this.uses = new Set();
   }
+  /** This run at another frame. */
+  atFrame(frame) { const out = Object.assign(Object.create(Object.getPrototypeOf(this)), this); out.frame = frame; out.ctx = { ...this.ctx, frame }; out.places = new WeakMap(); out.scopes = new Map(); return out; }
   warn(node, type, message) { if (!this.warnings.some((w) => w.node === node && w.message === message)) this.warnings.push({ node, type, message }); }
 }
 
@@ -196,9 +209,10 @@ export class Run {
  * `ctx`: { doc, frame, object, materials, bakes, states }.
  */
 export function runTree(graph, input, ctx = {}) {
-  const run = new Run(ctx);
+  const run = new Run(ctx); run.input = input;
   const given = ctx.inputs ?? {};
-  const sockets = graph.interface?.inputs ?? [];
+  const ends = (...types) => graph.nodes.find((x) => types.includes(x.type) && x.sockets)?.sockets;
+  const face = graph.interface ?? { inputs: ends('GROUP_INPUT', 'NG_INPUT') ?? [], outputs: ends('GROUP_OUTPUT', 'NG_OUTPUT') ?? [] }; const sockets = face.inputs ?? [];
   const groupInput = (name) => {
     const s = sockets.find((x) => x.name === name);
     if ((s ? s.type : 'GEOMETRY') === 'GEOMETRY') {
@@ -224,5 +238,5 @@ export function runTree(graph, input, ctx = {}) {
   // Viewers, gizmos and warnings with nothing after them are looked at too.
   for (const node of graph.nodes) if (tools.NODE_TYPES[node.type]?.asked && !node.muted) scope.outputs(node.id);
   if (isEmptySet(set)) set = { name: set?.name ?? '' };
-  return { set, run, outputs, interface: graph.interface };
+  return { set, run, outputs, interface: face };
 }

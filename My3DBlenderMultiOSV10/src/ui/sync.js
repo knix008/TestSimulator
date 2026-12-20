@@ -2,20 +2,36 @@
 // signature changes, so moving an object or stepping a frame on a static mesh costs almost nothing.
 import { lensOf } from '../core/lens.js';
 import { sceneInstances } from '../core/scenes.js';
+import { drawnData, hasTrees, lastRun } from '../core/gn/scene.js';
+import { filesVersion } from '../core/gn/files.js';
+import { drawnFaces, keptTriangles, layerParts, showsVolume } from '../core/layerparts.js';
 import { sceneVolumes, simBaked, simVersion } from '../core/simulation.js';
 import { volumeLines, volumeText } from '../core/volumeobj.js';
 import { volumeMesh } from './volumeview.js';
+import { pointCloudView } from './pointview.js';
 import * as THREE from 'three';
+import { activeLayer } from '../core/viewlayers.js';
+import { hasBlends, inFull, standsApart } from '../core/gpencilblend.js';
+import { EFFECT_LAYER } from './effectsgl.js';
+import { lampSides, spreadShare } from '../core/lamps.js';
 import { GEOMETRY_TYPES, evaluatedArmature, evaluatedMesh, getMaterial, getObject, isVisible, strokeDeformer, worldMatrix } from '../core/doc.js';
-import { posedBone } from '../core/armature.js';
+import { boneLines } from '../core/bonedraw.js';
 import { edgeMap, faceNormal, toTriangles, triangulateIndices, vertexNormals, v3 } from '../core/mesh.js';
+import { evaluateShown } from '../core/meshhide.js';
 import { evalShader } from '../core/nodes.js';
+import { findTexture, textureReady } from '../core/textures.js';
 import { particlesAt } from '../core/physics.js';
 import { liveStrands } from '../core/hairedit.js';
 import { weightColor } from '../core/sculpt.js';
-import { gpencilMeshes } from '../core/gpencil.js';
+import { gpencilMeshes, levelled, middleOf } from '../core/gpencil.js';
+import { withGhosts } from '../core/gpencilghosts.js';
+import { lookPicture } from '../core/gpencillook.js';
+import { setStage } from '../core/gpenciledit.js';
+import { boundsLines, coneLines, singleArrow, speakerLines, updatePicture } from './helperobjects.js';
 import { probeData } from '../core/lightprobes.js';
-import { LiveSurface } from './livesculpt.js';
+import { drawPainted } from './livesculpt.js';
+import { manyTiles, tileTexture } from './tileatlas.js';
+import { quickRaycast } from './quickray.js';
 
 export const COLORS = { selected: 0xef8b3c, active: 0xffc266, wire: 0x101010, helper: 0x101010, edge: 0x000000, editSel: 0xffa030, editFace: 0xffa030, vert: 0x101010 };
 
@@ -23,28 +39,49 @@ export const COLORS = { selected: 0xef8b3c, active: 0xffc266, wire: 0x101010, he
 function hashMesh(mesh) {
   let h = mesh.verts.length * 31 + mesh.faces.length * 17 + (mesh.smooth ? 1 : 0) + (mesh.loose?.length ?? 0) * 7;
   for (const v of mesh.verts) h = (h * 1.0000001 + v[0] * 3.1 + v[1] * 5.3 + v[2] * 7.7) % 1e9;
-  for (const f of mesh.faces) h = (h * 1.0000001 + f[0] + f.length * 3) % 1e9;
+  for (const f of mesh.faces) { let n = f.length * 3; for (let i = 0; i < f.length; i++) n += f[i] * (i + 1); h = (h * 1.0000001 + n) % 1e9; }
   if (mesh.colors) for (const c of mesh.colors) h = (h + c[0] * 2 + c[1] * 3 + c[2] * 5) % 1e9;
-  if (mesh.uvs) for (const uv of mesh.uvs) if (uv) h = (h + uv[0][0] * 11 + uv[0][1] * 13) % 1e9;
+  if (mesh.uvs) for (const uv of mesh.uvs) if (uv) { let n = 0; for (let i = 0; i < uv.length; i++) n += uv[i][0] * (11 + i) + uv[i][1] * (13 + i * 2); h = (h * 1.0000001 + n) % 1e9; }
+  if (mesh.faceSmooth) for (const s of mesh.faceSmooth) h = (h * 1.0000001 + (s ? 5 : 1)) % 1e9;
   if (mesh.faceMat) for (const m of mesh.faceMat) h = (h + m * 19) % 1e9;
   h = (h + Object.keys(mesh.marks?.sharp ?? {}).length * 23) % 1e9;
   if (mesh.cornerNormals) for (const list of mesh.cornerNormals) if (list) for (let k = 0; k < list.length; k++) h = (h + list[k][0] * (29 + k) + list[k][1] * (31 + k * 2) + list[k][2] * (37 + k * 3)) % 1e9;
+  // Named values reach the materials. The colors that are painted on are read through; of the other lists it is enough to know them apart.
+  for (const name in mesh.attributes ?? {}) {
+    const { values } = mesh.attributes[name];
+    if (name === mesh.activeColor && values?.length) for (const c of values) h = (h * 1.0000001 + (c?.[0] ?? 0) * 2 + (c?.[1] ?? 0) * 3 + (c?.[2] ?? 0) * 5) % 1e9;
+    else if (values) h = (h * 1.0000001 + listNumber(values) * 7 + name.length) % 1e9;
+  }
   return h;
 }
 
 /** Sculpted levels are long lists that are always replaced, never changed: a number for each list stands in for its content. */
 const listNumbers = new WeakMap();
 let listCount = 0;
-function sculptedByNumber(key, value) {
-  if (this.type !== 'MULTIRES' || !Array.isArray(value)) return value;
-  if (!listNumbers.has(value)) listNumbers.set(value, ++listCount);
-  return listNumbers.get(value);
+function listNumber(list) {
+  if (!listNumbers.has(list)) listNumbers.set(list, ++listCount);
+  return listNumbers.get(list);
 }
+function sculptedByNumber(key, value) { return this.type !== 'MULTIRES' || !Array.isArray(value) ? value : listNumber(value); }
+/** The values of hair curves and point clouds are such lists too; what is selected does not show on the strands. */
+const hairByNumber = (key, value) => (key.startsWith('.selection') ? undefined : (key === 'values' || key === 'sizes') && Array.isArray(value) ? listNumber(value) : value);
+
+/** What an object's own data says of its shape. While only places change (ops.js, touch) what was found at the last look still holds. */
+const shapes = new WeakMap();
+function shapePart(doc, obj) {
+  if (!obj.data) return 'null';
+  const held = shapes.get(obj.data);
+  if (held && doc._placesFrom != null && held.rev >= doc._placesFrom && held.type === obj.type) return held.part;
+  const part = readShape(obj);
+  shapes.set(obj.data, { part, type: obj.type, rev: doc._rev ?? 0 });
+  return part;
+}
+const readShape = (obj) => (obj.type === 'MESH' ? `${hashMesh(obj.data)}|${JSON.stringify(obj.data.shapeKeys?.map((k) => k.value) ?? [])}` : JSON.stringify(obj.data, obj.type === 'LIGHT_PROBE' ? (k, x) => (k === 'bake' ? undefined : x) : obj.type === 'VOLUME' ? volumeText : obj.type === 'CURVES' || obj.type === 'POINTCLOUD' ? hairByNumber : undefined));
 
 function signature(doc, obj) {
-  const parts = [obj.type, obj.materials.join()];
-  if (obj.type === 'MESH' && obj.data) parts.push(hashMesh(obj.data), JSON.stringify(obj.data.shapeKeys?.map((k) => k.value) ?? []));
-  else parts.push(JSON.stringify(obj.data, obj.type === 'LIGHT_PROBE' ? (k, x) => (k === 'bake' ? undefined : x) : obj.type === 'VOLUME' ? volumeText : undefined));
+  const parts = [obj.type, obj.materials.join(), obj.displayType === 'BOUNDS'];
+  if (obj.data?.hideF) parts.push(doc.mode === 'EDIT' && doc.activeId === obj.id ? obj.data.hideF.join() : '');
+  parts.push(shapePart(doc, obj));
   if (obj.data?.bevelObject || obj.data?.taperObject || obj.data?.onCurve) parts.push(doc._rev ?? 0);
   if (obj.modifiers?.length) {
     parts.push(JSON.stringify(obj.modifiers, sculptedByNumber));
@@ -53,8 +90,11 @@ function signature(doc, obj) {
     if (obj.modifiers.some((m) => ['WAVE', 'BUILD', 'NODES', 'OCEAN'].includes(m.type))) parts.push(doc.frame);
     if (obj.modifiers.some((m) => m.type === 'SKIN')) parts.push(JSON.stringify([obj.data.skin, obj.data.skinRoot, obj.data.skinLoose]));
     if (obj.modifiers.some((m) => m.object)) parts.push(doc._rev ?? 0, doc.frame);
+    // A tree's files, and the other objects it looks at.
+    if (hasTrees(obj)) parts.push(filesVersion(), obj.modifiers.some((m) => lastRun(m)?.uses.size || Object.keys(m.bakes ?? {}).length) ? doc._rev ?? 0 : '');
+    for (const m of obj.modifiers) if (m.texture) { const x = findTexture(doc, m.texture); parts.push(JSON.stringify(x), textureReady(x)); if (!['LOCAL', 'UV'].includes(m.textureCoords)) parts.push(doc._rev ?? 0, doc.frame); }
   }
-  if (obj.type === 'ARMATURE' && obj.data?.bones?.some((b) => b.ik?.target)) parts.push(doc._rev ?? 0, doc.frame);
+  if (obj.type === 'ARMATURE' && obj.data?.bones?.some((b) => b.ik?.target || b.iks?.length || b.shape?.object || b.constraints?.length)) parts.push(doc._rev ?? 0, doc.frame);
   if (obj.cache?.cloth) parts.push(doc.frame);
   if (obj.fluid || obj.dynamicPaint) parts.push(doc.frame, simVersion());
   if (obj.type === 'VOLUME') parts.push(simVersion(), obj.data.isSequence ? doc.frame : 0);
@@ -63,13 +103,25 @@ function signature(doc, obj) {
 
 const l0 = (obj) => obj.data.layers.reduce((n, l) => n + l.strokes.reduce((m, s) => m + s.points.reduce((k, p) => k + p[0] + p[1] * 3 + p[2] * 7, 0), 0), 0);
 
-export function meshToGeometry(mesh) {
-  const tri = toTriangles(mesh);
+/** What is drawn later in a drawing is the nearer one, though all of it lies in one plane. */
+const upTheLevels = (shader) => { shader.vertexShader = `attribute float level;\n${shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z -= min(level * 1e-6, 1e-3) * gl_Position.w;')}`; };
+/** The same for a drawing that is in front of everything, or all of it as far away as its middle (gpencil.js, standing). */
+const standingLevels = (front, middle) => (shader) => {
+  Object.assign(shader.uniforms, { drawnFront: { value: front ? 1 : 0 }, drawnFlat: { value: middle ? 1 : 0 }, drawnMiddle: { value: new THREE.Vector3(...(middle ?? [0, 0, 0])) } });
+  shader.vertexShader = `attribute float level;\nuniform float drawnFront, drawnFlat;\nuniform vec3 drawnMiddle;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  if (drawnFlat > 0.5) { vec4 middle = projectionMatrix * modelViewMatrix * vec4(drawnMiddle, 1.0); gl_Position.z = middle.z / middle.w * gl_Position.w; }
+  if (drawnFront > 0.5) gl_Position.z = gl_Position.z * 1e-3 - 0.997 * gl_Position.w;
+  gl_Position.z -= min(level * 1e-6, 1e-3) * gl_Position.w;`)}`;
+};
+
+export function meshToGeometry(mesh, keep = true) {
+  const tri = keep === true ? toTriangles(mesh) : keptTriangles(toTriangles(mesh), keep);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(tri.positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(tri.normals, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(tri.uvs, 2));
   if (tri.colors) g.setAttribute('color', new THREE.Float32BufferAttribute(tri.colors, 3));
+  if (mesh.level) g.setAttribute('level', new THREE.Float32BufferAttribute(tri.corners.map((i) => mesh.level[i]), 1));
   // One draw group per run of the same material slot.
   let start = 0;
   for (let t = 1; t <= tri.triMat.length; t++) {
@@ -107,8 +159,13 @@ function hullGeometry(mesh) {
 const OUTLINE_VERTEX = `
 uniform float width;
 void main() {
+#ifdef USE_INSTANCING
+  vec4 clip = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vec3 n = normalize(mat3(projectionMatrix) * normalMatrix * mat3(instanceMatrix) * normal);
+#else
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   vec3 n = normalize(mat3(projectionMatrix) * normalMatrix * normal);
+#endif
   clip.xy += normalize(n.xy + 1e-5) * width * clip.w;
   gl_Position = clip;
 }`;
@@ -165,7 +222,11 @@ function helperLines(doc, obj) {
         pairs.push(...circle(r, 'z', 24, [0, 0, -2]));
         for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]]) pairs.push([0, 0, 0], [x, y, -2]);
       }
-      if (l.kind === 'AREA') { const s = l.size / 2; pairs.push([-s, -s, 0], [s, -s, 0], [s, -s, 0], [s, s, 0], [s, s, 0], [-s, s, 0], [-s, s, 0], [-s, -s, 0]); }
+      if (l.kind === 'AREA') {
+        const [a, b] = lampSides(l).map((x) => x / 2);
+        if (l.shape === 'DISK' || l.shape === 'ELLIPSE') pairs.push(...circle(1, 'z', 32).map(([x, y]) => [x * a, y * b, 0]));
+        else pairs.push([-a, -b, 0], [a, -b, 0], [a, -b, 0], [a, b, 0], [a, b, 0], [-a, b, 0], [-a, b, 0], [-a, -b, 0]);
+      }
       return pairs;
     }
     case 'CAMERA': {
@@ -193,26 +254,13 @@ function helperLines(doc, obj) {
       }
       if (kind === 'SPHERE') return [...circle(s), ...circle(s, 'x'), ...circle(s, 'y')];
       if (kind === 'CIRCLE') return circle(s);
+      if (kind === 'SINGLE_ARROW') return singleArrow(s);
+      if (kind === 'CONE') return coneLines(s);
+      if (kind === 'IMAGE') return [];
       if (kind === 'ARROWS') return [[0, 0, 0], [s, 0, 0], [0, 0, 0], [0, s, 0], [0, 0, 0], [0, 0, s], [s, 0, 0], [s * 0.85, s * 0.08, 0], [0, s, 0], [s * 0.08, s * 0.85, 0], [0, 0, s], [0, s * 0.08, s * 0.85]];
       return [[-s, 0, 0], [s, 0, 0], [0, -s, 0], [0, s, 0], [0, 0, -s], [0, 0, s]];
     }
-    case 'ARMATURE': {
-      const pairs = [];
-      const posed = doc ? evaluatedArmature(doc, obj) : obj.data;
-      obj.data.bones.forEach((_, i) => {
-        const { head, tail } = posedBone(posed, i);
-        const axis = v3.sub(tail, head);
-        const len = v3.len(axis);
-        const dir = v3.norm(axis);
-        const ref = Math.abs(dir[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-        const u = v3.mul(v3.norm(v3.cross(ref, dir)), len * 0.1);
-        const w = v3.mul(v3.cross(dir, v3.norm(u)), len * 0.1);
-        const mid = v3.add(head, v3.mul(axis, 0.1));
-        const ring = [v3.add(mid, u), v3.add(mid, w), v3.sub(mid, u), v3.sub(mid, w)];
-        ring.forEach((p, k) => { pairs.push(head, p, p, tail, p, ring[(k + 1) % 4]); });
-      });
-      return pairs;
-    }
+    case 'ARMATURE': return boneLines(obj.data, doc ? evaluatedArmature(doc, obj) : obj.data, doc && ((id) => { const o = getObject(doc, id); return o && o !== obj && GEOMETRY_TYPES.has(o.type) ? evaluatedMesh(doc, o) : null; }));
     case 'LATTICE': {
       const { res, points } = obj.data;
       const [nu, nv, nw] = res;
@@ -225,6 +273,7 @@ function helperLines(doc, obj) {
       }
       return pairs;
     }
+    case 'SPEAKER': return speakerLines();
     case 'GPENCIL': {
       const pairs = [];
       for (const layer of obj.data.layers) {
@@ -242,7 +291,7 @@ const hasTexture = (graph) => graph?.nodes?.some((n) => n.type.startsWith('TEX_'
 /** The image feeding Base Color directly, if any: the viewport then shows the picture itself, at full size. */
 export function baseColorImage(graph) {
   if (!graph) return null;
-  const link = graph.links.find((l) => l.in === 'Base Color' && graph.nodes.find((n) => n.id === l.to)?.type === 'BSDF_PRINCIPLED');
+  const link = graph.links.find((l) => !l.muted && l.in === 'Base Color' && graph.nodes.find((n) => n.id === l.to)?.type === 'BSDF_PRINCIPLED');
   const node = link && graph.nodes.find((n) => n.id === link.from);
   return node?.type === 'TEX_IMAGE' && link.out === 'Color' ? node.values?.image ?? null : null;
 }
@@ -298,17 +347,24 @@ export class SceneSync {
   /** A live texture of a document image; painting bumps `entry.version` to send the new pixels to the GPU. */
   imageTexture(id, entry) {
     let held = this.imageTextures.get(id);
-    if (!held || held.entry !== entry) {
+    if (manyTiles(entry)) {
+      const look = `${entry.version ?? 0}|${entry.tilesChanged ?? 0}`;
+      if (held?.entry !== entry || held.look !== look) { held?.texture.dispose(); held = { entry, look, texture: tileTexture(entry) }; this.imageTextures.set(id, held); }
+      return held.texture;
+    }
+    // Light is shown as it is.
+    const light = Boolean(entry.data && entry.straight);
+    if (!held || held.entry !== entry || held.data !== (light ? entry.data : undefined)) {
       held?.texture.dispose();
-      const texture = new THREE.DataTexture(new Uint8Array(entry.rgba.buffer, entry.rgba.byteOffset, entry.rgba.byteLength), entry.width, entry.height, THREE.RGBAFormat);
-      texture.colorSpace = THREE.SRGBColorSpace;
+      const texture = light ? new THREE.DataTexture(entry.data, entry.width, entry.height, THREE.RGBAFormat, THREE.FloatType) : new THREE.DataTexture(new Uint8Array(entry.rgba.buffer, entry.rgba.byteOffset, entry.rgba.byteLength), entry.width, entry.height, THREE.RGBAFormat);
+      texture.colorSpace = light ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
       texture.flipY = true;
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.RepeatWrapping;
       texture.magFilter = THREE.LinearFilter;
       texture.minFilter = THREE.LinearFilter;
       texture.needsUpdate = true;
-      held = { entry, texture, version: entry.version ?? 0 };
+      held = { entry, texture, data: light ? entry.data : undefined, version: entry.version ?? 0 };
       this.imageTextures.set(id, held);
     }
     if ((entry.version ?? 0) !== held.version) { held.version = entry.version ?? 0; held.texture.needsUpdate = true; }
@@ -317,6 +373,8 @@ export class SceneSync {
 
   /** The three.js material for a document material in `material` / `rendered` shading. */
   materialFor(doc, id) {
+    const over = activeLayer(doc)?.materialOverride;
+    if (over && getMaterial(doc, over)) id = over;
     const mat = id ? getMaterial(doc, id) : null;
     if (!mat) return this.realtime?.material(null, 'solid', this.solid) ?? this.solid;
     let m = this.pbr.get(id);
@@ -324,6 +382,8 @@ export class SceneSync {
       m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide });
       this.pbr.set(id, m);
     }
+    const side = mat.backfaceCulling ? THREE.FrontSide : THREE.DoubleSide;
+    if (m.side !== side) { m.side = side; m.needsUpdate = true; }
     let surface = mat;
     let map = null;
     if (mat.useNodes && mat.nodes) {
@@ -351,8 +411,13 @@ export class SceneSync {
     m.specularIntensity = Math.min(1, (surface.specular ?? 0.5) * 2);
     const transmission = surface.transmission ?? 0;
     const alpha = surface.alpha ?? 1;
-    m.transparent = alpha < 1 || transmission > 0;
-    m.opacity = transmission > 0 ? Math.min(alpha, 1 - transmission * 0.75) : alpha;
+    // A picture that is also linked to the alpha lets through where it is clear itself.
+    const cut = Boolean(map && mat.nodes.links.some((l) => !l.muted && l.in === 'Alpha' && l.out === 'Alpha'));
+    const dither = mat.renderMethod === 'DITHERED' && !transmission && (cut || alpha < 1);
+    m.transparent = !dither && (cut || alpha < 1 || transmission > 0);
+    m.depthWrite = !(m.transparent && mat.showBack && mat.renderMethod === 'BLENDED');
+    if (m.alphaHash !== dither) { m.alphaHash = dither; m.needsUpdate = true; }
+    m.opacity = cut ? 1 : transmission > 0 ? Math.min(alpha, 1 - transmission * 0.75) : alpha;
     const e = surface.emission ?? [0, 0, 0];
     m.emissive.setRGB(e[0], e[1], e[2]);
     m.emissiveIntensity = 1;
@@ -366,13 +431,23 @@ export class SceneSync {
     return this.realtime?.material(doc, id, m) ?? m;
   }
 
+  /** Whether an object is drawn here: in Local View `only` names the ones that are. */
+  shown(doc, obj) { return isVisible(doc, obj) && (!this.only || this.only.has(obj.id)); }
+
   /** Brings the scene up to date. `shading`: 'WIRE' | 'SOLID' | 'MATERIAL' | 'RENDERED'. `selection`: draw selection outlines. */
-  sync(doc, { shading = 'SOLID', selection = true, xray = false, images = null, renderMode = false, wires = false } = {}) {
+  sync(doc, { shading = 'SOLID', selection = true, xray = false, images = null, renderMode = false, wires = false, viewOnly = false } = {}) {
+    setStage(doc);
+    // Only the view has turned since the last time: every shape is what it was.
+    const still = viewOnly && this.drawn?.doc === doc && this.drawn.rev === doc._rev && this.drawn.shading === shading && this.drawn.mode === doc.mode && this.drawn.frame === doc.frame;
+    this.drawn = { doc, rev: doc._rev, shading, mode: doc.mode, frame: doc.frame };
+    // The view layer's kinds go for pictures of the scene, not for working views.
+    this.kinds = renderMode || shading === 'RENDERED' ? layerParts(doc) : layerParts(doc, null);
+    this.kindsKey = Object.keys(this.kinds).filter((k) => !this.kinds[k]).join();
     this.images = images;
     this.wires = wires || shading === 'WIRE';
     const seen = new Set();
     for (const obj of doc.objects) {
-      const visible = isVisible(doc, obj) && !(renderMode && obj.hideRender);
+      const visible = this.shown(doc, obj) &&!(renderMode && obj.hideRender);
       let item = this.items.get(obj.id);
       if (!visible) { if (item) item.group.visible = false; if (item) seen.add(obj.id); continue; }
       seen.add(obj.id);
@@ -383,16 +458,16 @@ export class SceneSync {
         this.root.add(item.group);
         this.items.set(obj.id, item);
       }
-      item.group.visible = true;
+      item.group.visible = obj.type !== 'GPENCIL' || this.kinds.pencil;
       item.group.matrix.copy(worldMatrix(doc, obj));
       item.group.matrixWorldNeedsUpdate = true;
-      if (!item.brushing) {
-        const sig = signature(doc, obj);
-        if (sig !== item.sig || (item.surface && (doc.mode !== 'SCULPT' || (!item.wire && (this.wires || obj.showWire))))) { this.rebuild(doc, obj, item); item.sig = sig; }
+      if (renderMode || !drawPainted(this, doc, obj, item, shading)) {
+        const sig = (still || this.heldId === obj.id) && item.sig ? item.sig : signature(doc, obj) + this.kindsKey;
+        if (sig !== item.sig) { this.rebuild(doc, obj, item); item.sig = sig; }
       }
       this.style(doc, obj, item, { shading, selection, xray, renderMode });
       this.updateParticles(doc, obj, item);
-      this.updateGrease(doc, obj, item);
+      this.updateGrease(doc, obj, item, shading, !renderMode);
     }
     for (const [id, item] of this.items) {
       if (seen.has(id)) continue;
@@ -401,53 +476,81 @@ export class SceneSync {
       this.items.delete(id);
     }
     this.syncInstances(doc, shading);
+    for (const hull of this.instanceRoot.children) {
+      const id = hull.userData.hullOf; if (!id) continue;
+      hull.visible = selection && doc.selected.includes(id) && shading !== 'WIRE' && !renderMode;
+      hull.material = this.outlines[doc.activeId === id ? 'active' : 'selected'];
+    }
     this.syncVolumes(doc, shading);
     this.scene.updateMatrixWorld(true);
   }
 
+  /** What is drawn of an object already shows it as it is now. */
+  adopt(doc, obj) { const item = this.items.get(obj.id); if (item) item.sig = signature(doc, obj) + this.kindsKey; }
+
   /** Volumes: a box drawn with a shader that marches through a 3D texture of the density. */
   syncVolumes(doc, shading) {
-    const key = `${doc._rev ?? 0}|${doc.frame}|${simVersion()}|${shading}`;
+    const key = `${doc._rev ?? 0}|${doc.frame}|${simVersion()}|${filesVersion()}|${shading}|${this.kindsKey}|${this.only ? [...this.only] : ''}`;
     if (this.volumesKey === key) return;
     this.volumesKey = key;
     for (const c of [...this.volumeRoot.children]) { this.volumeRoot.remove(c); c.geometry.dispose(); c.material.uniforms.density.value.dispose(); c.material.uniforms.flame.value?.dispose(); c.material.dispose(); }
     if (shading === 'WIRE') return;
-    for (const v of sceneVolumes(doc)) this.volumeRoot.add(volumeMesh(v, getObject(doc, v.id)?.data));
+    for (const v of sceneVolumes(doc)) if (showsVolume(this.kinds, getObject(doc, v.id)) && (!this.only || this.only.has(v.id))) this.volumeRoot.add(volumeMesh(v, getObject(doc, v.id)?.data));
   }
 
   /** Instances are drawn as InstancedMesh per source object; geometry is shared and rebuilt only when the source changes. */
   syncInstances(doc, shading) {
-    const key = `${doc._rev ?? 0}|${doc.frame}|${shading}${this.realtime ? '|realtime' : ''}`;
+    const key = `${doc._rev ?? 0}|${doc.frame}|${simVersion()}|${filesVersion()}|${shading}${this.realtime ? '|realtime' : ''}|${this.kindsKey}|${this.only ? [...this.only] : ''}`;
     if (this.instancesKey === key) return;
     this.instancesKey = key;
     for (const c of [...this.instanceRoot.children]) { this.instanceRoot.remove(c); c.dispose?.(); }
     const groups = new Map();
-    for (const inst of sceneInstances(doc)) {
-      if (!isVisible(doc, inst.owner) || !GEOMETRY_TYPES.has(inst.object.type)) continue;
-      if (!groups.has(inst.object.id)) groups.set(inst.object.id, { object: inst.object, matrices: [] });
-      groups.get(inst.object.id).matrices.push(inst.matrix);
+    for (const inst of sceneInstances(doc, { nodes: true, view: true })) {
+      if (!this.shown(doc, inst.owner) ||!GEOMETRY_TYPES.has(inst.object.type)) continue;
+      // What a tree made belongs to its object: it is picked and outlined with it.
+      const key = inst.object.asIs ? `${inst.owner.id}|${inst.object.id}` : inst.object.id;
+      if (!groups.has(key)) groups.set(key, { object: inst.object, owner: inst.object.asIs ? inst.owner : null, matrices: [] });
+      groups.get(key).matrices.push(inst.matrix);
     }
-    for (const [id, { object, matrices }] of groups) {
-      const sig = signature(doc, object);
+    for (const [id, held] of this.instanceGeometry) if (held.made && !groups.has(id)) { held.geometry.dispose(); held.hull?.dispose(); this.instanceGeometry.delete(id); }
+    for (const [id, { object, owner, matrices }] of groups) {
+      const sig = signature(doc, object) + this.kindsKey;
       let held = this.instanceGeometry.get(id);
       if (!held || held.sig !== sig) {
         held?.geometry.dispose();
+        held?.hull?.dispose();
         const mesh = evaluatedMesh(doc, object);
-        if (!mesh?.faces.length) continue;
-        held = { sig, geometry: meshToGeometry(mesh) };
+        const keep = mesh?.faces.length ? drawnFaces(this.kinds, object, mesh) : false;
+        if (!keep) { if (held) this.instanceGeometry.delete(id); continue; }
+        held = { sig, geometry: meshToGeometry(mesh, keep), materials: mesh.materials, made: Boolean(owner), hull: owner ? hullGeometry(mesh) : null };
         this.instanceGeometry.set(id, held);
       }
-      const material = shading === 'SOLID' || shading === 'WIRE' ? this.solid : this.materialFor(doc, object.materials.find(Boolean) ?? null);
+      const used = held.materials ?? object.materials;
+      const slots = used.length ? used : [null];
+      const material = owner && shading === 'WIRE' ? (this.wireInstances ??= new THREE.MeshBasicMaterial({ color: COLORS.wire, wireframe: true })) : shading === 'SOLID' || shading === 'WIRE' ? this.solid : slots.length > 1 ? slots.map((m) => this.materialFor(doc, m)) : this.materialFor(doc, slots[0]);
       const instanced = new THREE.InstancedMesh(held.geometry, material, matrices.length);
       matrices.forEach((m, i) => instanced.setMatrixAt(i, m));
       instanced.userData.instanceOf = id;
-      instanced.raycast = () => {};
+      if (owner) {
+        const hull = new THREE.InstancedMesh(held.hull, this.outlines.selected, matrices.length);
+        hull.instanceMatrix = instanced.instanceMatrix;
+        hull.raycast = () => {};
+        hull.userData.hullOf = owner.id;
+        this.instanceRoot.add(hull);
+        Object.assign(instanced.userData, { objId: owner.id, slots });
+      } else instanced.raycast = () => {};
       this.instanceRoot.add(instanced);
+    }
+    for (const obj of doc.objects) {
+      if (obj.type !== 'VOLUME' || !this.kinds.volumes || !this.shown(doc, obj) ||(shading === 'RENDERED' && obj.hideRender)) continue;
+      const view = pointCloudView(obj, doc.frame, worldMatrix(doc, obj), shading === 'WIRE' ? null : shading === 'SOLID' ? this.solid : this.materialFor(doc, obj.materials?.[0] ?? null));
+      if (view) this.instanceRoot.add(view);
     }
   }
 
   disposeItem(item) {
-    for (const key of ['mesh', 'wire', 'hull', 'lines', 'points']) {
+    item.surface?.dispose();
+    for (const key of ['mesh', 'wire', 'hull', 'lines', 'points', 'tint']) {
       if (item[key]) { item.group.remove(item[key]); item[key].geometry.dispose(); item[key] = null; }
     }
     item.surface = null;
@@ -455,35 +558,22 @@ export class SceneSync {
 
   put(obj, item, key, object) { object.userData.objId = obj.id; object.matrixAutoUpdate = false; item[key] = object; item.group.add(object); }
 
-  /** A sculpt stroke draws the object from buffers of its own, which it updates piece by piece. */
-  showLive(obj, item, live) {
-    const wires = this.wires || Boolean(obj.showWire);
-    item.brushing = true;
-    if (item.surface?.live === live && (item.wire || !wires)) return;
-    this.disposeItem(item);
-    item.surface = new LiveSurface(live, wires);
-    this.put(obj, item, 'mesh', new THREE.Mesh(item.surface.geometry, this.solid));
-    if (wires) this.put(obj, item, 'wire', new THREE.LineSegments(item.surface.lines, this.wireMaterial));
-  }
-
-  /** The stroke is over and stored: its buffers stay while they show the object as it is. */
-  keepLive(doc, obj, item, same) {
-    item.brushing = false;
-    item.evaluated = item.surface?.live.mesh ?? null;
-    item.sig = same ? signature(doc, obj) : null;
-  }
-
   rebuild(doc, obj, item) {
     this.disposeItem(item);
     item.evaluated = null;
     const add = (key, object) => this.put(obj, item, key, object);
     if (GEOMETRY_TYPES.has(obj.type)) {
-      const mesh = evaluatedMesh(doc, obj);
+      const evaluate = (o) => evaluatedMesh(doc, o, { apart: {}, view: true });
+      const mesh = doc.mode === 'EDIT' && doc.activeId === obj.id ? evaluateShown(obj, evaluate) : evaluate(obj);
       item.evaluated = mesh;
+      const keep = mesh?.faces.length ? drawnFaces(this.kinds, obj, mesh) : true;
+      item.left = !keep;
       if (mesh?.faces.length) {
-        add('mesh', new THREE.Mesh(meshToGeometry(mesh), this.solid));
+        add('mesh', new THREE.Mesh(meshToGeometry(mesh, keep || true), this.solid));
+        item.mesh.raycast = quickRaycast;
         add('hull', new THREE.Mesh(hullGeometry(mesh), this.outlines.selected));
         add('wire', new THREE.LineSegments(edgeGeometry(mesh), this.wireMaterial));
+        if (obj.displayType === 'BOUNDS') add('lines', new THREE.LineSegments(lineGeometry(boundsLines(mesh)), this.helperMaterials.normal));
       } else if (mesh?.loose?.length || mesh?.verts.length) {
         add('lines', new THREE.LineSegments(edgeGeometry(mesh), this.helperMaterials.normal));
       }
@@ -498,17 +588,20 @@ export class SceneSync {
     const active = doc.activeId === obj.id;
     const state = selected ? (active ? 'active' : 'selected') : 'normal';
     const editing = doc.mode === 'EDIT' && active;
+    // Display As: wires and bounds stand for the object in every view, but not in renders.
+    const drawnAs = renderMode ? 'TEXTURED' : obj.displayType ?? 'TEXTURED';
+    const sketched = drawnAs === 'WIRE' || drawnAs === 'BOUNDS';
     if (item.mesh) {
-      item.mesh.visible = shading !== 'WIRE' || renderMode;
-      if (shading === 'SOLID') {
-        const hasColors = item.mesh.geometry.hasAttribute('color') && (doc.mode === 'VERTEX_PAINT' || doc.mode === 'WEIGHT_PAINT' || obj.dynamicPaint?.role === 'CANVAS');
+      item.mesh.visible = (shading !== 'WIRE' && !sketched) || renderMode;
+      if (shading === 'SOLID' || drawnAs === 'SOLID' || item.paintFlat) {
+        const hasColors = item.mesh.geometry.hasAttribute('color') && (item.paintFlat || doc.mode === 'VERTEX_PAINT' || obj.dynamicPaint?.role === 'CANVAS' || item.evaluated?.viewed);
         item.mesh.material = hasColors ? this.vertexColored : this.solid;
       } else if (shading !== 'WIRE') {
-        const slots = obj.materials;
+        const slots = item.evaluated?.materials ?? obj.materials;
         const list = slots.length ? slots.map((id) => this.materialFor(doc, id)) : [this.materialFor(doc, null)];
         item.mesh.material = list.length > 1 ? list : list[0];
       }
-      if (obj.smoke || obj.smokeFlow || obj.fluidFlow || (obj.fluid && !simBaked(obj))) item.mesh.visible = false;
+      if (obj.smoke || obj.smokeFlow || obj.fluidFlow || (obj.fluid && !simBaked(obj)) || item.left) item.mesh.visible = false;
       item.mesh.castShadow = shading === 'RENDERED';
       item.mesh.receiveShadow = shading === 'RENDERED';
       const transparent = xray && shading !== 'RENDERED';
@@ -517,33 +610,58 @@ export class SceneSync {
       }
     }
     if (item.hull) {
-      item.hull.visible = selected && !editing && !(active && doc.mode === 'SCULPT') && shading !== 'WIRE' && !renderMode;
+      item.hull.visible = selected && !editing && !(active && doc.mode === 'SCULPT') && shading !== 'WIRE' && !sketched && !renderMode;
       item.hull.material = this.outlines[active ? 'active' : 'selected'];
     }
     if (item.wire) {
-      item.wire.visible = !renderMode && !editing && (shading === 'WIRE' || (obj.showWire ?? false) || Boolean(obj.smoke || obj.smokeFlow || obj.fluidFlow || (obj.fluid && !simBaked(obj))));
-      item.wire.material = shading === 'WIRE' ? this.helperMaterials[state] : this.wireMaterial;
+      item.wire.visible = !renderMode && !editing && drawnAs !== 'BOUNDS' && (shading === 'WIRE' || drawnAs === 'WIRE' || (obj.showWire ?? false) || Boolean(obj.smoke || obj.smokeFlow || obj.fluidFlow || (obj.fluid && !simBaked(obj))));
+      item.wire.material = shading === 'WIRE' || drawnAs === 'WIRE' ? this.helperMaterials[state] : this.wireMaterial;
     }
     if (item.lines) {
-      item.lines.visible = !renderMode;
+      // Bones being worked on are drawn by the view itself, each in its colour.
+      item.lines.visible = !renderMode && !(active && obj.type === 'ARMATURE' && ['EDIT', 'POSE'].includes(doc.mode)) && !(obj.type === 'VOLUME' && obj.data.kind === 'FILE' && (shading === 'MATERIAL' || shading === 'RENDERED'));
       item.lines.material = this.helperMaterials[state];
     }
+    if (item.picture || obj.data?.display === 'IMAGE') updatePicture(this, obj, item, { hidden: renderMode, line: this.helperMaterials[state] });
   }
 
   /** A drawing's ribbons and fills; the thin helper lines stay as the outline to pick by. */
-  updateGrease(doc, obj, item) {
+  updateGrease(doc, obj, item, shading, ghosts = false) {
     if (obj.type !== 'GPENCIL') return;
-    const key = JSON.stringify([obj.data.layers.map((l) => [l.hide, l.color, l.fill, l.fillColor, l.opacity, l.thickness, l.keyed, l.strokes.length, l.strokes.at(-1)?.points.length]), l0(obj), doc.frame, doc._rev ?? 0]);
+    const lit = (shading === 'MATERIAL' || shading === 'RENDERED') && obj.data.layers.some((l) => l.lights);
+    // With effects or layers that blend it is drawn by itself (effectsgl.js), out of sight of other cameras.
+    const apart = Boolean(this.apart) && shading !== 'WIRE' && standsApart(doc, obj, { render: !ghosts });
+    const key = JSON.stringify([apart, lit, obj.inFront, obj.data.depthOrder, ghosts && [obj.data.onion, obj.data.multiFrame && doc.mode !== 'OBJECT'], hasTrees(obj) && [doc._rev ?? 0, doc.frame, filesVersion()], obj.data.layers.map((l) => [l.hide, l.blend, l.color, l.fill, l.fillColor, l.opacity, l.thickness, l.keyed, l.strokes.length, l.strokes.at(-1)?.points.length, ...[l.strokeImage, l.fillImage].map((id) => (id == null ? 0 : this.images?.[id] ? (this.images[id].version ?? 0) + 1 : 0))]), l0(obj), doc.frame, doc._rev ?? 0, (obj.materials ?? []).map((id) => { const own = getMaterial(doc, id)?.gp; return [own?.strokeImage, own?.fillImage].map((x) => (x == null ? 0 : this.images?.[x] ? (this.images[x].version ?? 0) + 1 : 0)); })]);
     if (item.greaseKey === key) return;
     item.greaseKey = key;
-    if (item.grease) { for (const m of item.grease) { item.group.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+    if (item.grease) { for (const m of item.grease) { item.group.remove(m); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } }
     item.grease = [];
-    for (const part of gpencilMeshes(obj.data, doc.frame, strokeDeformer(doc, obj))) {
-      for (const [piece, color] of [[part.fills, part.fillColor], [part.lines, part.color]]) {
+    const [plain, deform] = [drawnData(doc, obj), strokeDeformer(doc, obj)];
+    const drawn = apart && hasBlends(obj) ? inFull(plain) : plain;
+    const own = gpencilMeshes(drawn, doc.frame, deform);
+    const parts = ghosts ? withGhosts(own, drawn, doc.frame, deform, doc.mode !== 'OBJECT') : own;
+    const top = levelled(parts, { flat: obj.data.depthOrder === '2D' });
+    // The view tells a thousand of them apart.
+    if (top > 1000) for (const part of parts) for (const m of [part.fills, part.lines]) if (m.level) m.level = m.level.map((l) => l * 1000 / top);
+    const middle = obj.data.depthOrder === '2D' ? middleOf(parts) : null;
+    for (const part of parts) {
+      for (const [piece, color, look] of [[part.fills, part.fillColor, part.fillLook], [part.lines, part.color, part.lineLook]]) {
         if (!piece.faces.length) continue;
-        const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color[0], color[1], color[2]), transparent: part.opacity < 1, opacity: part.opacity, side: THREE.DoubleSide });
+        const plain = { color: new THREE.Color(color[0], color[1], color[2]), transparent: part.opacity < 1, opacity: part.opacity, side: THREE.DoubleSide };
+        const material = lit && part.layer?.lights ? new THREE.MeshPhysicalMaterial({ ...plain, roughness: 1, metalness: 0, specularIntensity: 0 }) : new THREE.MeshBasicMaterial(plain);
+        if (look) {
+          // A picture that is not there shows as it does in a render.
+          const picture = lookPicture(look, this.images) ?? { width: 1, height: 1, rgba: new Uint8Array([255, 0, 255, 255]) };
+          const map = new THREE.DataTexture(picture.rgba, picture.width, picture.height, THREE.RGBAFormat);
+          map.wrapS = map.wrapT = picture.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+          Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+          material.color.set(1, 1, 1);
+          Object.assign(material, { map, transparent: true, depthWrite: false });
+        }
+        material.onBeforeCompile = obj.inFront || middle ? standingLevels(obj.inFront, middle) : upTheLevels;
         const mesh = new THREE.Mesh(meshToGeometry(piece), material);
         mesh.raycast = () => {};
+        if (apart) { mesh.layers.set(EFFECT_LAYER); mesh.userData.layer = part.layer?.name; }
         item.group.add(mesh);
         item.grease.push(mesh);
       }
@@ -552,34 +670,23 @@ export class SceneSync {
 
   updateParticles(doc, obj, item) {
     if (item.points) { item.group.remove(item.points); item.points.geometry.dispose(); item.points = null; }
-    if (item.instances) { for (const m of item.instances) { item.group.remove(m); m.geometry.dispose(); m.dispose(); } item.instances = null; }
     if (!obj.particles?.length) return;
     const flat = [];
     const pairs = [];
     const tints = [];
     for (const system of obj.particles) {
+      if (!this.kinds[system.kind === 'HAIR' ? 'strand' : 'solid']) continue;
       const list = particlesAt(doc, obj, system);
-      const source = system.renderAs === 'OBJECT' && system.kind !== 'HAIR' && list.length ? doc.objects.find((o) => o.id === system.instanceObject) : null;
-      if (source?.type === 'MESH') {
-        // Copies of an object, one per particle.
-        const geometry = meshToGeometry(evaluatedMesh(doc, source));
-        this.particleInstanceMaterial ??= new THREE.MeshStandardMaterial({ color: 0xbbbbbb });
-        const copies = new THREE.InstancedMesh(geometry, this.realtime?.material(null, 'particles', this.particleInstanceMaterial) ?? this.particleInstanceMaterial, list.length);
-        const m = new THREE.Matrix4();
-        list.forEach((p, i) => { m.makeScale(system.size, system.size, system.size).setPosition(p[0], p[1], p[2]); copies.setMatrixAt(i, m); });
-        copies.matrixAutoUpdate = false;
-        copies.matrix.copy(item.group.matrix).invert();
-        copies.raycast = () => {};
-        copies.frustumCulled = false;
-        (item.instances ??= []).push(copies);
-        item.group.add(copies);
-        continue;
-      }
+      // Objects that stand for particles are drawn with the other instances.
+      if (system.kind !== 'HAIR' && (system.renderAs === 'OBJECT' ? getObject(doc, system.instanceObject) : system.renderAs === 'COLLECTION' && system.instanceCollection)) continue;
       if (system.kind === 'HAIR') {
         // The weight brush shows how much each point holds its shape.
-        const roots = this.hairWeights && obj.id === doc.activeId && system.hair ? liveStrands(doc, obj, system) : null;
+        const edited = doc.mode === 'PARTICLE_EDIT' && obj.id === doc.activeId && system.hair;
+        const roots = (this.hairWeights && obj.id === doc.activeId && system.hair) || (edited && system.hair.strands.some((s) => s.hide)) ? liveStrands(doc, obj, system) : null;
         for (const [k, strand] of list.entries()) {
-          const w = roots && (k < roots.length ? roots[k] : roots[Math.floor((k - roots.length) / system.children)])?.w;
+          const root = roots && (k < roots.length ? roots[k] : roots[Math.floor((k - roots.length) / system.children)]);
+          if (edited && root?.hide) continue;
+          const w = root?.w;
           for (let i = 0; i + 1 < strand.length; i++) { pairs.push(...strand[i], ...strand[i + 1]); if (this.hairWeights) tints.push(...weightColor(w?.[i] ?? 0), ...weightColor(w?.[i + 1] ?? 0)); }
         }
       } else for (const p of list) flat.push(...p);
@@ -606,15 +713,22 @@ export class SceneSync {
     if (!enabled) return;
     const pos = new THREE.Vector3();
     for (const obj of doc.objects) {
-      if (obj.type !== 'LIGHT' || !isVisible(doc, obj) || obj.hideRender) continue;
+      if (obj.type !== 'LIGHT' || !this.shown(doc, obj) ||obj.hideRender) continue;
       const l = obj.data;
+      // A portal only shows the path tracer where the world's light comes in.
+      if (l.portal && l.kind === 'AREA') continue;
       const m = worldMatrix(doc, obj);
       pos.setFromMatrixPosition(m);
       const color = new THREE.Color(l.color[0], l.color[1], l.color[2]);
       let light;
       if (l.kind === 'SUN') light = new THREE.DirectionalLight(color, l.energy);
       else if (l.kind === 'SPOT') light = new THREE.SpotLight(color, l.energy / (4 * Math.PI), 0, (l.spotSize * Math.PI) / 360, l.spotBlend, 2);
-      else if (l.kind === 'AREA') light = new THREE.PointLight(color, l.energy / (4 * Math.PI), 0, 2);
+      else if (l.kind === 'AREA') {
+        // A flat lamp shines to its front only, and less to the side: as a wide spot.
+        const spread = ((l.spread ?? 180) * Math.PI) / 360;
+        light = new THREE.SpotLight(color, (l.energy / Math.PI) * spreadShare({ spread }, 1), 0, Math.max(0.005, Math.min(spread, 0.495 * Math.PI)), 1, 2);
+        light.shadow.focus = 0.86;
+      }
       else light = new THREE.PointLight(color, l.energy / (4 * Math.PI), 0, 2);
       light.position.copy(pos);
       if (light.target) {
@@ -641,7 +755,9 @@ export class SceneSync {
       if (!item.group.visible) continue;
       if (item.mesh) out.push(item.mesh);
       if (item.lines) out.push(item.lines);
+      if (item.picture) out.push(...item.picture);
     }
+    for (const c of this.instanceRoot.children) if (c.userData.objId) out.push(c);
     return out;
   }
 

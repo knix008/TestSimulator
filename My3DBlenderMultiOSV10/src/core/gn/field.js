@@ -13,7 +13,7 @@ export const isField = (x) => x instanceof Field;
 /** Where a field is worked out: n elements of a domain, of a part or of nothing. */
 export class Ctx {
   constructor(part, domain, n, more = {}) { this.part = part; this.domain = domain; this.n = n; this.kept = new Map(); Object.assign(this, more); }
-  adapt(type, data, from) { return adapt(this.part, data, type, from, this.domain); }
+  adapt(type, data, from, as) { return adapt(this.part, data, type, from, this.domain, as); }
 }
 /** The place for a domain of a part; the same one each time, so that what was worked out there is kept. */
 export const ctxOf = (part, domain) => cached(part, `ctx_${domain}`, () => new Ctx(part, domain, domainSize(part, domain)));
@@ -90,12 +90,13 @@ export function toType(field, type) {
 export const asField = (x, type) => (isField(x) ? toType(x, type) : constant(type, coerce(type, x)));
 
 /** A field worked out on one domain, as any other domain sees it. `pick(ctx)` may send it to another part. */
-export const onDomain = (field, domain) => (field.isConst ? field : makeOp([], [field.type], (ctx) => {
+export const onDomain = (field, domain) => (field.isConst ? field : homed(domain, makeOp([], [field.type], (ctx) => {
   if (!ctx.part) return [null];
   if (ctx.domain === domain) return [evaluate(field, ctx)];
   if (domainSize(ctx.part, domain) === undefined) return [null];
   return [adapt(ctx.part, evaluate(field, ctxOf(ctx.part, domain)), field.type, domain, ctx.domain)];
-})[0]);
+})[0]));
+const homed = (domain, field) => { field.op.home = () => domain; return field; };
 
 /** Which elements a selection field picks: their numbers. */
 export function selected(field, ctx) {

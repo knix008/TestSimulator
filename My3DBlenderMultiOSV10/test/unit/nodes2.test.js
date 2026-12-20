@@ -183,18 +183,18 @@ describe('more compositor nodes', () => {
   test('Alpha Over: the foreground where it is opaque, the background where not', () => {
     const fg = image(2, 1, (x) => (x === 0 ? [1, 0, 0, 1] : [0, 0, 0, 0]));
     const bg = image(2, 1, () => [0, 0, 1, 1]);
-    const out = run('CMP_ALPHA_OVER', {}, { Image: bg, Foreground: fg }).Image;
+    const out = run('CMP_ALPHA_OVER_V1', {}, { Image: bg, Foreground: fg }).Image;
     close(pixel(out, 0, 0), [1, 0, 0, 1]);
     close(pixel(out, 1, 0), [0, 0, 1, 1]);
   });
   test('Gamma, Tonemap, Color Balance', () => {
     close(pixel(run('CMP_GAMMA', { Gamma: 2 }, { Image: flat([0.5, 0.5, 0.5, 1]) }).Image, 0, 0).slice(0, 3), [0.25, 0.25, 0.25]);
-    close(pixel(run('CMP_TONEMAP', {}, { Image: flat([3, 1, 0, 1]) }).Image, 0, 0).slice(0, 3), [0.75, 0.5, 0]);
-    close(pixel(run('CMP_COLOR_BALANCE', { Gain: [2, 1, 1] }, { Image: flat([0.25, 0.25, 0.25, 1]) }).Image, 0, 0).slice(0, 3), [0.5, 0.25, 0.25]);
+    close(pixel(run('CMP_TONEMAP_V1', {}, { Image: flat([3, 1, 0, 1]) }).Image, 0, 0).slice(0, 3), [0.75, 0.5, 0]);
+    close(pixel(run('CMP_COLOR_BALANCE_V1', { Gain: [2, 1, 1] }, { Image: flat([0.25, 0.25, 0.25, 1]) }).Image, 0, 0).slice(0, 3), [0.5, 0.25, 0.25]);
   });
   test('Denoise smooths speckle and keeps an edge', () => {
     const noisy = image(16, 16, (x, y) => { const v = (x < 8 ? 0.1 : 0.9) + ((x * 7 + y * 13) % 3 - 1) * 0.02; return [v, v, v, 1]; });
-    const out = run('CMP_DENOISE', { Strength: 0.1 }, { Image: noisy }).Image;
+    const out = run('CMP_DENOISE_V1', { Strength: 0.1 }, { Image: noisy }).Image;
     const spread = (img, x) => { const list = Array.from({ length: 16 }, (_, y) => pixel(img, x, y)[0]); return Math.max(...list) - Math.min(...list); };
     assert.ok(spread(out, 3) < spread(noisy, 3));
     assert.ok(pixel(out, 7, 8)[0] < 0.2 && pixel(out, 8, 8)[0] > 0.8, 'the edge stays');
@@ -205,25 +205,25 @@ describe('more compositor nodes', () => {
     assert.ok(pixel(sharp, 4, 0)[0] > 0.8);
     assert.ok(pixel(sharp, 3, 0)[0] < 0.2);
     const marked = image(4, 4, (x, y) => (x === 0 && y === 0 ? [1, 1, 1, 1] : [0, 0, 0, 1]));
-    assert.equal(pixel(run('CMP_FLIP', { axis: 'X' }, { Image: marked }).Image, 3, 0)[0], 1);
-    assert.equal(pixel(run('CMP_FLIP', { axis: 'XY' }, { Image: marked }).Image, 3, 3)[0], 1);
-    assert.equal(pixel(run('CMP_TRANSFORM', { X: 1, Y: 2 }, { Image: marked }).Image, 1, 2)[0], 1);
+    assert.equal(pixel(run('CMP_FLIP_V1', { axis: 'X' }, { Image: marked }).Image, 3, 0)[0], 1);
+    assert.equal(pixel(run('CMP_FLIP_V1', { axis: 'XY' }, { Image: marked }).Image, 3, 3)[0], 1);
+    assert.equal(pixel(run('CMP_TRANSFORM_V1', { X: 1, Y: 2 }, { Image: marked }).Image, 1, 2)[0], 1);
   });
   test('Crop clears outside; Separate and Combine go there and back; Set Alpha', () => {
     const img = flat([0.1, 0.2, 0.3, 1]);
-    const cropped = run('CMP_CROP', { Right: 0.5 }, { Image: img }).Image;
+    const cropped = run('CMP_CROP_V1', { Right: 0.5 }, { Image: img }).Image;
     assert.ok(pixel(cropped, 0, 0)[3] === 1 && pixel(cropped, 3, 0)[3] === 0);
-    const parts = run('CMP_SEPARATE', {}, { Image: img });
+    const parts = run('CMP_SEPARATE_RGBA', {}, { Image: img });
     close(pixel(parts.G, 1, 1).slice(0, 3), [0.2, 0.2, 0.2]);
-    close(pixel(run('CMP_COMBINE', {}, parts).Image, 2, 2), [0.1, 0.2, 0.3, 1]);
-    assert.equal(pixel(run('CMP_SET_ALPHA', {}, { Image: img, Alpha: flat([0, 0, 0, 1]) }).Image, 0, 0)[3], 0);
+    close(pixel(run('CMP_COMBINE_RGBA', {}, parts).Image, 2, 2), [0.1, 0.2, 0.3, 1]);
+    assert.equal(pixel(run('CMP_SET_ALPHA_V1', {}, { Image: img, Alpha: flat([0, 0, 0, 1]) }).Image, 0, 0)[3], 0);
   });
   test('Z Combine keeps the nearer; Defocus blurs only what is out of focus', () => {
-    const out = run('CMP_Z_COMBINE', {}, { 'Image A': flat([1, 0, 0, 1]), 'Depth A': flat([5, 5, 5, 1]), 'Image B': flat([0, 1, 0, 1]), 'Depth B': flat([2, 2, 2, 1]) }).Image;
+    const out = run('CMP_Z_COMBINE_V1', {}, { 'Image A': flat([1, 0, 0, 1]), 'Depth A': flat([5, 5, 5, 1]), 'Image B': flat([0, 1, 0, 1]), 'Depth B': flat([2, 2, 2, 1]) }).Image;
     close(pixel(out, 0, 0).slice(0, 3), [0, 1, 0]);
     const stripes = image(32, 4, (x) => (x % 8 < 4 ? [1, 1, 1, 1] : [0, 0, 0, 1]));
     const depth = image(32, 4, (x) => { const z = x < 16 ? 5 : 50; return [z, z, z, 1]; });
-    const blurred = run('CMP_DEFOCUS', { Focus: 5, Range: 5, Size: 4 }, { Image: stripes, Depth: depth }).Image;
+    const blurred = run('CMP_DEFOCUS_V1', { Focus: 5, Range: 5, Size: 4 }, { Image: stripes, Depth: depth }).Image;
     assert.equal(pixel(blurred, 1, 1)[0], 1, 'in focus: unchanged');
     assert.ok(pixel(blurred, 24, 1)[0] < 1 && pixel(blurred, 24, 1)[0] > 0, 'out of focus: blurred');
   });
@@ -273,5 +273,19 @@ describe('video files', () => {
     assert.equal(text(movi + secondOffset, 4), '00dc');
     assert.equal(view.getUint32(movi + secondOffset + 4, true), 6);
     assert.deepEqual([...bytes.subarray(movi + secondOffset + 8, movi + secondOffset + 14)], [...pictures[1]]);
+  });
+});
+
+describe('reroute with nothing linked into it', () => {
+  test('it hands on zero, so a colour becomes black, as in the reference', () => {
+    const graph = defaultShaderGraph();
+    const main = graph.nodes.find((n) => n.type === 'BSDF_PRINCIPLED');
+    const reroute = createNode('REROUTE', 0, 0);
+    graph.nodes.push(reroute);
+    addLink(graph, reroute.id, 'Output', main.id, 'Base Color');
+    addLink(graph, reroute.id, 'Output', main.id, 'Roughness');
+    const surface = evalShader(graph, { position: [0, 0, 0] });
+    assert.deepEqual(surface.baseColor, [0, 0, 0]);
+    assert.equal(surface.roughness, 0);
   });
 });

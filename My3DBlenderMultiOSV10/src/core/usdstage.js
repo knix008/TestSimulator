@@ -1,6 +1,7 @@
 // A USD stage, the same whichever way it was written: text (.usda), binary (.usdc), or either inside a .usdz.
 // prims: Map(path → { path, name, type, parent, children, attrs: Map(name → { value, samples, connect, interpolation }), rels: Map(name → [paths]) }).
 // References, payloads, inherits and variants are composed (composeStage); other files are found inside a .usdz or among those given.
+import { composeStage } from './usdcompose.js';
 import { Crate } from './usdc.js';
 import { readZipEntries } from './formats.js';
 
@@ -46,7 +47,7 @@ function lex(text) {
     if (number && (c !== '-' || /[\d.]/.test(text[i + 1]))) { tokens.push({ kind: 'num', value: Number(number[0]) }); i += number[0].length; continue; }
     if (c === '-' && text.startsWith('-inf', i)) { tokens.push({ kind: 'num', value: -Infinity }); i += 4; continue; }
     if (PUNCT.has(c)) { tokens.push({ kind: c }); i++; continue; }
-    const word = /^[A-Za-z_][\w:.|-]*/.exec(text.slice(i, i + 256));
+    const word = /^[\p{L}_][\p{L}\p{M}\p{N}_:.|-]*/u.exec(text.slice(i, i + 256));
     if (word) {
       const w = word[0];
       if (w === 'inf') tokens.push({ kind: 'num', value: Infinity });
@@ -60,6 +61,7 @@ function lex(text) {
   return tokens;
 }
 
+const ARCS = new Set(['references', 'payload', 'inherits', 'specializes', 'apiSchemas']);
 /** The text format into a stage. */
 function parseUSDA(text) {
   const t = lex(text);
@@ -82,7 +84,7 @@ function parseUSDA(text) {
       at++;
       const out = tok.kind === 'asset' ? { asset: tok.value } : { path: tok.value };
       if (tok.kind === 'asset' && is('path')) out.path = next().value;
-      if (is('(') && peek(1)?.kind === 'id' && peek(2)?.kind === '=') skipBalanced();
+      if (is('(') && peek(1)?.kind === 'id' && peek(2)?.kind === '=') { const m = meta(); if (typeof m.offset === 'number') out.offset = m.offset; if (typeof m.scale === 'number') out.scale = m.scale; }
       return out;
     }
     if (tok.kind === 'id') { at++; return tok.value === 'None' ? null : tok.value === 'true' ? true : tok.value === 'false' ? false : tok.value; }
@@ -143,7 +145,15 @@ function parseUSDA(text) {
         at++;
         const v = value();
         // A deleted list item takes nothing away here; only what is set, added, prepended or appended counts.
-        if (op !== 'delete' && op !== 'reorder') out[key] = op && Array.isArray(out[key]) ? [...out[key], ...(Array.isArray(v) ? v : [v])] : v;
+        const items = Array.isArray(v) ? v : v == null ? [] : [v];
+        const hide = (list, name, x) => Object.defineProperty(list, name, { value: x, enumerable: false, configurable: true, writable: true });
+        if (op === 'delete') { const list = Array.isArray(out[key]) ? out[key] : (out[key] = []); hide(list, 'deleted', items); } else if (op && op !== 'reorder') {
+          const was = Array.isArray(out[key]) ? out[key] : [];
+          const list = [...was, ...items];
+          hide(list, 'deleted', was.deleted ?? []);
+          if (op !== 'prepend') hide(list, 'after', [...(was.after ?? []), ...items]); else if (was.after) hide(list, 'after', was.after);
+          out[key] = list;
+        } else if (!op) { out[key] = ARCS.has(key) ? hide([...items], 'explicit', true) : v; }
       } else if (is('(') || is('[') || is('{')) skipBalanced(); else at++;
       if (is(',') || is(';')) at++;
     }
@@ -195,9 +205,14 @@ function parseUSDA(text) {
         at++;
         const name = next().value;
         let targets = [];
-        if (is('=')) { at++; const v = value(); targets = (Array.isArray(v) ? v : [v]).filter(Boolean).map((x) => x.path); }
+        let told = false;
+        if (is('=')) { at++; told = true; const v = value(); targets = (Array.isArray(v) ? v : [v]).filter(Boolean).map((x) => x.path); }
         meta();
-        prim.rels.set(name, [...(prim.rels.get(name) ?? []), ...targets]);
+        const was = prim.rels.get(name) ?? [];
+        const edit = ['prepend', 'append', 'add', 'delete'].find((q) => qualifiers.has(q));
+        const list = edit === 'delete' ? [...was] : [...was, ...targets];
+        Object.defineProperties(list, { edit: { value: Boolean(edit) || !told, enumerable: false }, deleted: { value: [...(was.deleted ?? []), ...(edit === 'delete' ? targets : [])], enumerable: false } });
+        prim.rels.set(name, list);
         (prim.relOrder ??= []).includes(name) || prim.relOrder.push(name);
         continue;
       }
@@ -217,11 +232,13 @@ function parseUSDA(text) {
         const v = value();
         if (part === 'timeSamples') attr.samples = v?.samples ?? null;
         else if (part === 'connect') attr.connect = (Array.isArray(v) ? v : [v]).filter(Boolean).map((x) => x.path);
-        else attr.value = v;
+        else if (v === null) attr.blocked = true; else attr.value = v;
       }
       const m = meta();
       if (m.interpolation) attr.interpolation = m.interpolation;
       if (m.elementSize != null) attr.elementSize = m.elementSize;
+      if (m.colorSpace != null) attr.colorSpace = m.colorSpace;
+      if (m.customData) attr.customData = m.customData;
       prim.attrs.set(name, attr);
     }
     at++; // '}'
@@ -250,23 +267,44 @@ function crateStage(bytes) {
   const crate = new Crate(bytes);
   const stage = { meta: {}, prims: new Map() };
   const rootSpec = crate.specs.get('/');
-  for (const key of ['upAxis', 'metersPerUnit', 'timeCodesPerSecond', 'framesPerSecond', 'startTimeCode', 'endTimeCode', 'defaultPrim']) {
+  for (const key of ['upAxis', 'metersPerUnit', 'timeCodesPerSecond', 'framesPerSecond', 'startTimeCode', 'endTimeCode', 'defaultPrim', 'customLayerData', 'documentation', 'subLayerOffsets', 'kilogramsPerUnit']) {
     if (rootSpec?.fields[key] != null) stage.meta[key] = crate.value(rootSpec.fields[key]);
   }
+  if (rootSpec?.fields.subLayers != null) stage.meta.subLayers = (crate.value(rootSpec.fields.subLayers) ?? []).map((asset) => ({ asset }));
+  const fresh = (path, name, parent) => ({ path, name, type: '', parent, children: [], attrs: new Map(), rels: new Map(), meta: {} });
+  // What a variant says stands at a path with the choice in braces: /A{shape=tall}B. It is kept beside its prim.
+  const inVariants = new Map();
   const primOf = (path) => {
+    if (path.includes('{')) {
+      if (inVariants.has(path)) return inVariants.get(path);
+      let made;
+      if (path.endsWith('}')) {
+        const at = path.lastIndexOf('{');
+        const [set, ...rest] = path.slice(at + 1, -1).split('=');
+        const holder = primOf(path.slice(0, at));
+        made = fresh(holder.path, holder.name, holder.parent);
+        if (rest.join('=')) ((holder.variantSets ??= {})[set] ??= {})[rest.join('=')] = made;
+      } else {
+        const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('}'));
+        const holder = primOf(path[cut] === '}' ? path.slice(0, cut + 1) : path.slice(0, cut));
+        const name = path.slice(cut + 1);
+        made = fresh(`${holder.path === '/' ? '' : holder.path}/${name}`, name, holder.path);
+        holder.children.push(made);
+      }
+      inVariants.set(path, made);
+      return made;
+    }
     if (stage.prims.has(path)) return stage.prims.get(path);
     const parent = path === '/' ? null : path.slice(0, path.lastIndexOf('/')) || '/';
-    const prim = { path, name: path.slice(path.lastIndexOf('/') + 1), type: '', parent, children: [], attrs: new Map(), rels: new Map() };
+    const prim = fresh(path, path.slice(path.lastIndexOf('/') + 1), parent);
     stage.prims.set(path, prim);
     if (parent != null) primOf(parent).children.push(prim);
     return prim;
   };
   primOf('/');
   for (const [path, spec] of crate.specs) {
-    const dot = path.indexOf('.', path.lastIndexOf('/'));
+    const dot = path.indexOf('.', Math.max(path.lastIndexOf('/'), path.lastIndexOf('}')));
     if (dot < 0) {
-      // Variants are not read from binary files: their prims sit at paths with braces, left out here.
-      if (path.includes('{')) continue;
       const prim = primOf(path);
       const f = spec.fields;
       if (f.typeName != null) prim.type = crate.value(f.typeName) ?? '';
@@ -274,9 +312,12 @@ function crateStage(bytes) {
       prim.meta ??= {};
       if (f.references != null) prim.meta.references = crate.value(f.references) ?? [];
       if (f.payload != null) { const p = crate.value(f.payload); prim.meta.payload = Array.isArray(p) ? p : p ? [p] : []; }
-      if (f.inheritPaths != null) prim.meta.inherits = (crate.value(f.inheritPaths) ?? []).map((x) => ({ path: x }));
+      for (const [field, key] of [['inheritPaths', 'inherits'], ['specializes', 'specializes']]) if (f[field] != null) { const list = crate.value(f[field]) ?? []; prim.meta[key] = Object.defineProperties(list.map((x) => ({ path: x })), { explicit: { value: list.explicit }, deleted: { value: (list.deleted ?? []).map((x) => ({ path: x })) }, after: { value: null, writable: true } }); }
+      for (const key of ['active', 'instanceable', 'kind', 'hidden', 'apiSchemas', 'customData', 'assetInfo', 'displayName']) if (f[key] != null) { const v = crate.value(f[key]); if (v != null) prim.meta[key] = v; }
+      if (f.variantSelection != null) prim.meta.variants = crate.value(f.variantSelection) ?? {};
       continue;
     }
+    if (path.slice(0, dot).includes('[') || /\[/.test(path)) continue;
     const prim = primOf(path.slice(0, dot) || '/');
     const name = path.slice(dot + 1);
     if (spec.type === 8) { prim.rels.set(name, crate.value(spec.fields.targetPaths) ?? []); continue; }
@@ -284,10 +325,15 @@ function crateStage(bytes) {
     const timeSamples = spec.fields.timeSamples != null ? crate.value(spec.fields.timeSamples) : null;
     prim.attrs.set(name, {
       value: spec.fields.default != null ? crate.value(spec.fields.default) : null,
+      ...(spec.fields.default != null && crate.value(spec.fields.default) == null ? { blocked: true } : {}),
+      typeName: spec.fields.typeName != null ? crate.value(spec.fields.typeName) : null,
       samples: timeSamples ? timeSamples.times.map((time, i) => [time, timeSamples.values[i]]) : null,
       connect: spec.fields.connectionPaths != null ? crate.value(spec.fields.connectionPaths) : null,
       interpolation: spec.fields.interpolation != null ? crate.value(spec.fields.interpolation) : null,
       elementSize: spec.fields.elementSize != null ? crate.value(spec.fields.elementSize) : null,
+      ...(spec.fields.colorSpace != null ? { colorSpace: crate.value(spec.fields.colorSpace) } : {}),
+      ...(spec.fields.custom != null && crate.value(spec.fields.custom) ? { custom: true } : {}),
+      ...(spec.fields.customData != null ? { customData: crate.value(spec.fields.customData) } : {}),
     });
   }
   return stage;
@@ -296,108 +342,43 @@ function crateStage(bytes) {
 export { parseUSDA };
 
 /**
- * Any USD file into a stage, with a .usdz's other files (pictures, other layers) by name, composed: references, payloads,
- * inherits and variants followed (`compose: false` leaves them as written). Files outside a .usdz can be given as `files`.
+ * Any USD file into a stage, with a .usdz's other files (pictures, other layers) by name, composed: layers below it, references, payloads, inherits, specializes and variants followed (`compose: false`
+ * leaves them as written). Files outside a .usdz can be given as `files` (name → bytes), `name` being what this one is called among them. `instances`: see composeStage.
  */
-export function readUSDStage(input, { compose = true, files = null } = {}) {
+export function readUSDStage(input, { compose = true, files = null, name = '', instances = false } = {}) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const head = new TextDecoder().decode(bytes.subarray(0, 8));
   let stage;
   if (head.startsWith('PK')) {
     const entries = readZipEntries(bytes);
-    const main = entries.find((e) => /\.usd[ac]?$/i.test(e.name));
+    const main = entries.find((e) => e.name === name) ?? entries.find((e) => /\.usd[ac]?$/i.test(e.name));
     if (!main) throw new Error('This .usdz holds no USD file');
     stage = readUSDStage(main.bytes, { compose: false });
     stage.files = new Map(entries.filter((e) => e !== main).map((e) => [e.name, e.bytes]));
+    stage.mainName = main.name;
   } else {
     stage = head.startsWith('PXR-USDC') ? crateStage(bytes) : head.startsWith('#usda') ? parseUSDA(new TextDecoder().decode(bytes)) : null;
     if (!stage) throw new Error('Not a USD file');
     stage.files = new Map();
   }
-  if (files) for (const [k, v] of files) stage.files.set(k, v);
-  return compose ? composeStage(stage) : stage;
+  if (!compose) { if (files) for (const [k, v] of files) stage.files.set(k, v); return stage; }
+  return composeStage(stage, { name: stage.mainName ?? name, files: files ?? new Map(), instances, open: (b, inner) => readUSDStage(b, { compose: false, name: inner ?? '' }) });
 }
-
-/**
- * Composition, in USD's order of strength: what a prim says itself, then the classes it inherits, its chosen variants, its
- * references and its payloads. Each fills in only what is not said already, and brings the prims under it along, moved to their
- * new place (paths inside the copied part follow it). Other files are found among `files` (a .usdz's own); one that is not
- * there is listed in stage.missing. Returns the stage.
- */
-export function composeStage(stage, files = stage.files ?? new Map(), depth = 0) {
-  const layers = new Map();
-  stage.missing ??= [];
-  const layerOf = (asset) => {
-    const name = String(asset).replace(/\\/g, '/').replace(/^\.\//, '');
-    if (layers.has(name)) return layers.get(name);
-    const bytes = files.get(name) ?? [...files.entries()].find(([k]) => k.endsWith(`/${name}`) || k === name.split('/').pop())?.[1];
-    let layer = null;
-    if (bytes && depth < 8) {
-      try { layer = composeStage(readUSDStage(bytes, { compose: false }), files, depth + 1); } catch { layer = null; }
-    }
-    if (!layer && !stage.missing.includes(name)) stage.missing.push(name);
-    layers.set(name, layer);
-    return layer;
+/** The files a layer names: [name as written]. */
+export function usdCompanions(input) {
+  const stage = readUSDStage(input, { compose: false });
+  const out = new Set();
+  const one = (v) => { for (const x of [v].flat(2)) { const a = x?.asset ?? (typeof x === 'string' ? x : null); if (a) out.add(a); } };
+  one(stage.meta.subLayers);
+  const visit = (prim) => {
+    one(prim.meta?.references); one(prim.meta?.payload);
+    for (const a of prim.attrs.values()) if (/^asset/.test(a.typeName ?? '')) { one(a.value); for (const [, v] of a.samples ?? []) one(v); }
+    for (const c of prim.children) visit(c);
+    for (const set of Object.values(prim.variantSets ?? {})) for (const v of Object.values(set)) visit(v);
   };
-  const prims = stage.prims;
-  const moved = (p, from, to) => (p === from || p.startsWith(`${from}/`) || p.startsWith(`${from}.`) ? to + p.slice(from.length) : p);
-  /** Copies what `source` says into `target` where `target` is silent, prims below included. */
-  const graft = (target, source, from, to) => {
-    if (!source) return;
-    if (!target.type && source.type) target.type = source.type;
-    target.meta ??= {};
-    for (const [k, v] of Object.entries(source.meta ?? {})) if (target.meta[k] == null && !['references', 'payload', 'inherits', 'variants', 'variantSets', 'specializes'].includes(k)) target.meta[k] = v;
-    for (const [name, a] of source.attrs) {
-      if (target.attrs.has(name)) continue;
-      target.attrs.set(name, { ...a, connect: a.connect?.map((p) => moved(p, from, to)) ?? null });
-    }
-    for (const [name, list] of source.rels) if (!target.rels.has(name)) target.rels.set(name, list.map((p) => moved(p, from, to)));
-    for (const child of source.children) {
-      const path = `${target.path}/${child.name}`;
-      let mine = prims.get(path);
-      if (!mine) {
-        mine = { path, name: child.name, type: '', specifier: child.specifier, parent: target.path, children: [], attrs: new Map(), rels: new Map(), meta: {} };
-        prims.set(path, mine);
-        target.children.push(mine);
-      }
-      // The child's own arcs go along, to be composed in its new place.
-      for (const k of ['references', 'payload', 'inherits', 'variants']) if (child.meta?.[k] != null && mine.meta[k] == null) mine.meta[k] = child.meta[k];
-      if (child.variantSets && !mine.variantSets) mine.variantSets = child.variantSets;
-      mine.layer ??= source.layer;
-      graft(mine, child, from, to);
-    }
-  };
-  const arcs = (value) => (Array.isArray(value) ? value : value ? [value] : []).filter((x) => x && (x.asset || x.path));
-  const compose = (prim, seen) => {
-    if (seen.has(prim.path)) return;
-    seen.add(prim.path);
-    const meta = prim.meta ?? {};
-    // Inherits: classes in this layer.
-    for (const arc of arcs(meta.inherits)) { const source = prims.get(arc.path); if (source) compose(source, seen); graft(prim, source, arc.path, prim.path); }
-    // Variants: the selected one of each set, or its first.
-    for (const [set, variants] of Object.entries(prim.variantSets ?? {})) {
-      const chosen = meta.variants?.[set]?.value ?? Object.keys(variants)[0];
-      // The variant's prims come under this one, as if written here.
-      if (variants[chosen]) graft(prim, variants[chosen], prim.path, prim.path);
-    }
-    // References, then payloads: a prim of this layer by path, or of another file (its default prim when no path is given).
-    for (const arc of [...arcs(meta.references), ...arcs(meta.payload)]) {
-      const layer = arc.asset ? layerOf(arc.asset) : stage;
-      if (!layer) continue;
-      const path = arc.path ?? (layer.meta?.defaultPrim ? `/${layer.meta.defaultPrim}` : layer.prims.get('/')?.children[0]?.path);
-      const source = path ? layer.prims.get(path) : null;
-      if (!source) continue;
-      if (layer === stage) { compose(source, seen); graft(prim, source, path, prim.path); } else {
-        // From another file: its prims come in under this one, their paths moved likewise.
-        graft(prim, source, path, prim.path);
-        if (layer.files) for (const [k, v] of layer.files) if (!files.has(k)) files.set(k, v);
-      }
-    }
-    for (const c of [...prim.children]) compose(c, seen);
-  };
-  const seen = new Set();
-  for (const c of [...prims.get('/').children]) compose(c, seen);
-  return stage;
+  visit(stage.prims.get('/'));
+  const inside = new Set(stage.files.keys());
+  return [...out].filter((a) => !inside.has(a.replace(/^\.\//, '')));
 }
 
 /** An attribute's value at a time: held before the first sample and after the last, straight between. */

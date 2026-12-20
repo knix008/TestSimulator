@@ -5,6 +5,7 @@ pub mod i18n;
 pub mod instance;
 mod packages;
 pub mod popout;
+pub mod proxies;
 pub mod window_icon;
 pub mod window_state;
 
@@ -142,6 +143,12 @@ async fn write_base64_file(app: AppHandle, path: PathBuf, data: String, op: Stri
     .await
 }
 
+/// Deletes a proxy of a movie clip, and refuses everything else (proxies.rs).
+#[tauri::command]
+async fn delete_proxy_file(folder: PathBuf, path: String) -> Result<bool, String> {
+    blocking(move || proxies::delete_proxy(&folder, &path)).await
+}
+
 #[tauri::command]
 async fn read_base64_file(app: AppHandle, path: PathBuf) -> Result<String, String> {
     use base64::Engine;
@@ -192,6 +199,7 @@ async fn open_doc_window(app: AppHandle, name: String, title: String) -> Result<
         let _ = window.set_focus();
         return Ok(());
     }
+    let _building = popout::Building::begin();
     let window = WebviewWindowBuilder::new(&app, "doc-guide", WebviewUrl::App(format!("doc/{safe}").into()))
         .title(title)
         .decorations(true)
@@ -249,10 +257,12 @@ fn clamp_to_minimum(window: &WebviewWindow) {
 /// Ends the app after the UI has handled unsaved changes.
 #[tauri::command]
 fn quit_app(app: AppHandle) {
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.destroy();
-    }
-    app.exit(0);
+    popout::when_none_is_built(&app, |app| {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.destroy();
+        }
+        app.exit(0);
+    });
 }
 
 /// Shows the main window once the page has drawn (it is created hidden so it never flashes white).
@@ -384,6 +394,7 @@ pub fn run() {
             write_text_file,
             write_base64_file,
             read_base64_file,
+            delete_proxy_file,
             list_fonts,
             open_doc_window,
             read_font,

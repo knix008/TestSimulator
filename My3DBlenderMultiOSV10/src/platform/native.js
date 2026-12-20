@@ -213,6 +213,18 @@ export async function onMaximizedChange(handler) {
   check();
 }
 
+/** Puts the pointer somewhere in this window (CSS px). Whether it could: a browser may not. */
+export async function movePointer(x, y) {
+  if (!isTauri) return false;
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const { PhysicalPosition } = await import('@tauri-apps/api/dpi');
+    const k = window.devicePixelRatio || 1;
+    await getCurrentWindow().setCursorPosition(new PhysicalPosition(Math.round(x * k), Math.round(y * k)));
+    return true;
+  } catch { return false; }
+}
+
 /** The narrowest the window may get (CSS px): wide enough for every toolbar button. */
 export async function setMinWidth(width) {
   if (!isTauri) return;

@@ -17,7 +17,7 @@ export const defaultHairBrush = () => ({ tool: 'COMB', radius: 50, strength: 0.5
 
 const corners = (face, t) => [face[0], face[t + 1], face[t + 2]];
 /** A triangle's own axes: along its first edge, across, and out of it. */
-function frameOf(verts, face, t, b) {
+export function frameOf(verts, face, t, b) {
   const [p, q, r] = corners(face, t).map((i) => verts[i]);
   const x = v3.norm(v3.sub(q, p));
   const z = v3.norm(v3.cross(v3.sub(q, p), v3.sub(r, p)));
@@ -27,7 +27,7 @@ const outOf = (fr, p) => v3.add(fr.at, v3.add(v3.mul(fr.x, p[0]), v3.add(v3.mul(
 const into = (fr, p) => { const d = v3.sub(p, fr.at); return [v3.dot(d, fr.x), v3.dot(d, fr.y), v3.dot(d, fr.z)]; };
 
 /** The surface hair grows on: the shape after modifiers while its faces are still the mesh's own, else the mesh itself. */
-function ground(doc, obj, frame = doc.frame) {
+export function ground(doc, obj, frame = doc.frame) {
   const base = obj.data;
   const now = evaluatedMesh(doc, obj, { frame });
   return now && now.faces.length === base.faces.length && now.faces.every((f, i) => f.length === base.faces[i].length) ? now : base;
@@ -35,11 +35,14 @@ function ground(doc, obj, frame = doc.frame) {
 
 const standing = (mesh, s) => s.t + 2 < (mesh.faces[s.f]?.length ?? 0);
 /** The strands that are drawn: those whose face is still there, in the order of `editedStrands`. */
-export const liveStrands = (doc, obj, system) => { const mesh = ground(doc, obj); return (system.hair?.strands ?? []).filter((s) => standing(mesh, s)); };
+export const liveStrands = (doc, obj, system) => { const mesh = ground(doc, obj); return (system.hair?.strands ?? []).filter((s) => system.hair.loose || standing(mesh, s)); };
+const through = (m) => { const q = new Vector3(); return (p) => { q.set(p[0], p[1], p[2]).applyMatrix4(m); return [q.x, q.y, q.z]; }; };
 
 /** The strands in the object's space: [[p…]…]. A strand whose face is gone is left out (null). */
 export function localStrands(doc, obj, system) {
   const mesh = ground(doc, obj);
+  // Hair that was disconnected hangs in the world, wherever its surface goes.
+  if (system.hair?.loose) { const local = through(worldMatrix(doc, obj).clone().invert()); return system.hair.strands.map((s) => s.pts.map(local)); }
   return (system.hair?.strands ?? []).map((s) => {
     if (!standing(mesh, s)) return null;
     const fr = frameOf(mesh.verts, mesh.faces[s.f], s.t, s.b);
@@ -55,7 +58,7 @@ export function editedStrands(doc, obj, system) {
 }
 
 /** Where a point of the object's space sits on the mesh: { f, t, b }. */
-function rootAt(tree, faces, p) {
+export function rootAt(tree, faces, p) {
   const hit = tree.closest(p);
   const face = faces[hit.face];
   let t = 0;
@@ -65,12 +68,13 @@ function rootAt(tree, faces, p) {
 const round = (p) => p.map((x) => Math.round(x * 1e6) / 1e6);
 
 /** Writes strands of the object's space back; `keep` gives each its old root (index → strand) or null for a new one found under its first point. */
-function store(mesh, list) {
+export function storeStrands(mesh, list, loose = null) {
   let tree = null;
-  return list.map(({ pts, w, root }) => {
+  const out = loose && through(loose);
+  return list.map(({ pts, w, root, sel = root?.sel, hide = root?.hide }) => {
     const r = root ?? rootAt(tree ??= triTree(mesh.verts, mesh.faces), mesh.faces, pts[0]);
-    const fr = frameOf(mesh.verts, mesh.faces[r.f], r.t, r.b);
-    return { f: r.f, t: r.t, b: root ? r.b : round(r.b), pts: pts.map((p) => round(into(fr, p))), w };
+    const fr = out ? null : frameOf(mesh.verts, mesh.faces[r.f], r.t, r.b);
+    return { f: r.f, t: r.t, b: root ? r.b : round(r.b), pts: pts.map((p) => round(out ? out(p) : into(fr, p))), w, ...(sel?.length === pts.length && sel.some(Boolean) ? { sel: [...sel] } : {}), ...(hide ? { hide: true } : {}) };
   });
 }
 
@@ -83,7 +87,7 @@ export function makeEditable(doc, obj, system) {
   const n = Math.max(1, system.hairSegments);
   const g = v3.mul(doc.gravity, system.gravity * 0.02);
   const list = spawnList(doc, obj, system).map((s) => ({ pts: Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * system.hairLength; return local(v3.add(v3.add(s.start, v3.mul(s.dir, t)), v3.mul(g, t * t))); }), w: Array(n + 1).fill(1) }));
-  system.hair = { strands: store(ground(doc, obj), list) };
+  system.hair = { strands: storeStrands(ground(doc, obj), list) };
   return true;
 }
 
@@ -116,13 +120,16 @@ export function hairDab(doc, obj, system, { near, delta = [0, 0, 0], hit = null,
   const mesh = ground(doc, obj);
   const laid = localStrands(doc, obj, system);
   const list = system.hair.strands.map((s, i) => ({ pts: laid[i], w: s.w ?? Array(s.pts.length).fill(1), root: s, old: s })).filter((s) => s.pts);
+  // Hidden hair is out of reach; where points are selected, only they are brushed.
+  const some = system.hair.strands.some((s) => !s.hide && s.sel?.some(Boolean));
+  for (const s of list) { s.out = Boolean(s.old.hide) || (some && !s.old.sel?.some(Boolean)); s.only = some ? s.old.sel : null; }
   const touched = new Set();
   const surface = { tree: null };
   const flip = (p) => [-p[0], p[1], p[2]];
   const before = [...list];
   for (const side of o.mirrorX ? [1, -1] : [1]) {
     const see = side > 0 ? near : (p) => near(flip(p));
-    if (o.tool === 'ADD') { if (hit) addStrands(o, list, before, hit, side > 0 ? (p) => p : flip, touched, mesh, surface, system, reach); } else brush(o, list, see, side > 0 ? delta : flip(delta), touched, mesh);
+    if (o.tool === 'ADD') { if (hit) addStrands(o, list, before, hit, side > 0 ? (p) => p : flip, touched, mesh, surface, system, reach); } else brush(o, list.filter((s) => !s.out), see, side > 0 ? delta : flip(delta), touched, mesh);
   }
   if (!touched.size) return 0;
   if (o.deflect && ['COMB', 'SMOOTH', 'PUFF'].includes(o.tool)) {
@@ -147,7 +154,7 @@ export function hairDab(doc, obj, system, { near, delta = [0, 0, 0], hit = null,
   const changed = list.filter((s) => touched.has(s) && !s.gone);
   // Combed off their roots, strands find a new place on the skin.
   for (const s of changed) if (!o.keepRoots && s.movedRoot) s.root = null;
-  const stored = new Map(store(mesh, changed).map((s, i) => [changed[i], s]));
+  const stored = new Map(storeStrands(mesh, changed, system.hair.loose ? worldMatrix(doc, obj) : null).map((s, i) => [changed[i], s]));
   system.hair = { ...system.hair, strands: list.filter((s) => !s.gone).map((s) => stored.get(s) ?? s.old) };
   return touched.size;
 }
@@ -155,6 +162,7 @@ export function hairDab(doc, obj, system, { near, delta = [0, 0, 0], hit = null,
 function brush(o, list, near, delta, touched, mesh) {
   const strength = Math.max(0, Math.min(1, o.strength));
   const fallAt = (p) => { const d = near(p); return d < 1 ? smooth(1 - d) : 0; };
+  const held = (s, i) => (s.only && !s.only[i] ? 0 : fallAt(s.pts[i]));
   const start = (s) => { s.lengths ??= lengthsOf(s.pts); touched.add(s); };
   if (o.tool === 'SMOOTH') {
     // Each stretch of hair leans towards how its neighbours lie there.
@@ -168,7 +176,7 @@ function brush(o, list, near, delta, touched, mesh) {
       for (let i = 1; i < s.pts.length; i++) {
         const d = v3.sub(old[i], old[i - 1]);
         const l = v3.len(d);
-        const k = fallAt(old[i]) * strength;
+        const k = s.only && !s.only[i] ? 0 : fallAt(old[i]) * strength;
         const way = v3.len(mean[i]) > 1e-9 && l > 1e-12 ? v3.norm(v3.lerp(v3.mul(d, 1 / l), v3.norm(mean[i]), k)) : v3.mul(d, 1 / (l || 1));
         s.pts[i] = v3.add(s.pts[i - 1], v3.mul(way, l));
       }
@@ -178,7 +186,7 @@ function brush(o, list, near, delta, touched, mesh) {
   for (const s of list) {
     if (s.gone) continue;
     if (o.tool === 'COMB') {
-      const k = s.pts.map((p) => fallAt(p) * strength * 2);
+      const k = s.pts.map((_, i) => held(s, i) * strength * 2);
       if (!k.some((x) => x > 0)) continue;
       start(s);
       const anchor = s.pts[0];
@@ -222,7 +230,7 @@ function brush(o, list, near, delta, touched, mesh) {
       });
       keepLength(s.pts, s.lengths);
     } else if (o.tool === 'WEIGHT') {
-      const k = s.pts.map((p) => fallAt(p) * strength);
+      const k = s.pts.map((_, i) => held(s, i) * strength);
       if (!k.some((x) => x > 0)) continue;
       start(s);
       const target = o.invert ? 0 : o.weight;
@@ -273,7 +281,7 @@ export function rekeyHair(doc, obj, system, keys) {
   const count = Math.max(2, Math.round(keys));
   const laid = localStrands(doc, obj, system);
   const list = system.hair.strands.map((s, i) => laid[i] && { pts: respace(laid[i], count), w: Array.from({ length: count }, (_, k) => { const at = (k / (count - 1)) * ((s.w?.length ?? 1) - 1); const a = Math.floor(at); return s.w ? s.w[a] + ((s.w[a + 1] ?? s.w[a]) - s.w[a]) * (at - a) : 1; }), root: s }).filter(Boolean);
-  system.hair = { ...system.hair, strands: store(ground(doc, obj), list) };
+  system.hair = { ...system.hair, strands: storeStrands(ground(doc, obj), list, system.hair.loose ? worldMatrix(doc, obj) : null) };
   system.hairSegments = count - 1;
 }
 
@@ -283,5 +291,5 @@ export function mirrorHair(doc, obj, system, from = 1) {
   const laid = localStrands(doc, obj, system);
   const kept = system.hair.strands.filter((_, i) => laid[i] && laid[i][0][0] * from > -1e-9);
   const copies = system.hair.strands.map((s, i) => (laid[i] && laid[i][0][0] * from > 1e-6 ? { pts: laid[i].map((p) => [-p[0], p[1], p[2]]), w: [...(s.w ?? laid[i].map(() => 1))], root: null } : null)).filter(Boolean);
-  system.hair = { ...system.hair, strands: [...kept, ...store(mesh, copies)] };
+  system.hair = { ...system.hair, strands: [...kept, ...storeStrands(mesh, copies, system.hair.loose ? worldMatrix(doc, obj) : null)] };
 }

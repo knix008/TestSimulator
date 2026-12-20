@@ -19,7 +19,9 @@ export function comboFromEvent(e) {
 /** Any spelling ('shift+a', 'Shift + A') in the canonical form. */
 export function normalizeCombo(text) {
   if (!text) return '';
+  // The key + itself comes last, after the + that joins.
   const parts = text.split('+').map((p) => p.trim()).filter(Boolean);
+  if (/(^|\+)\s*\+\s*$/.test(text)) parts.push('+');
   const set = new Set(parts.slice(0, -1).map((p) => p.toLowerCase()));
   const last = parts.at(-1) ?? '';
   const out = [];

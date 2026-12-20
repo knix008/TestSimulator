@@ -1,16 +1,18 @@
 // The fixed programs of the GPU path tracer. A path is one pixel of some textures; each step of every path runs as one draw of each
 // program over all of them: find the next surface, (materials say what is there: gpunodes.js), gather light, go on. Splitting it this
 // way keeps each program small enough to compile quickly, whatever the number of materials.
-import { LIGHT, LIGHT_TEXELS, MEDIA, VOLUME_TEXELS } from './gpulight.js';
+import { LIGHT, MEDIA, VOLUME_TEXELS } from './gpulight.js';
 import { DRAW, LOBES } from './gpulobes.js';
+import { GLOW_CHANCE, GLOW_FLAGS, GLOW_MATS, WAYS, WITHIN } from './gpuglow.js';
+import { LAMPS } from './gpulamps.js';
 import { surfaceCode } from './gpusurface.js';
-export { LIGHT_TEXELS, VOLUME_TEXELS };
+export { VOLUME_TEXELS };
 
 /** Layers of the sums over samples: the picture, the passes (AO and mist beside the first two), what lies behind shadow catchers, and how often one was seen. */
 export const SUM_LAYERS = { image: 0, passes: 1, behind: 14, caught: 15, count: 16 };
 /** Order of the passes in those layers. */
 export const SUM_PASSES = ['Diffuse Direct', 'Diffuse Indirect', 'Glossy Direct', 'Glossy Indirect', 'Transmission Direct', 'Transmission Indirect', 'Volume Direct', 'Volume Indirect', 'Emit', 'Environment', 'Diffuse Color', 'Glossy Color', 'Transmission Color'];
-export const FACE_TEXELS = 4;
+export { FACE_TEXELS } from './gpupack.js';
 
 export const outputs = (n, first = 0, most = n) => Array.from({ length: n }, (_, i) => (i >= first && i < first + most ? `layout(location=${i - first}) out vec4 O${i};` : `vec4 O${i};`)).join('\n');
 /** A program for a card that writes only `most` layers at once: one text for each part of its `n` outputs, the others being worked out and dropped. */
@@ -27,9 +29,45 @@ precision highp sampler2DArray;
 #define px ivec2(gl_FragCoord.xy)
 uniform ivec2 uTile;
 uniform int uSample, uStep, uSeed, uBounces, uMatAt;
-uniform sampler2D uTris, uFaces, uData;
+// Always 1. Direct3D's compiler writes loops of a known length out turn by turn, rays and all, and takes seconds over it; this keeps the length from it.
+uniform int uOnce;
+uniform sampler2D uTris, uFaces, uData, uNodes;
 vec4 fetch(sampler2D s, int i) { int w = textureSize(s, 0).x; return texelFetch(s, ivec2(i % w, i / w), 0); }
 vec4 layer(sampler2DArray s, int i) { return texelFetch(s, ivec3(px, i), 0); }
+/** The object a triangle belongs to, beside the kinds of rays that meet it. */
+int objectOf(int tri) { return int(fetch(uFaces, tri * 4 + 3).y) >> 6; }
+bool masked(int at, int obj) { return fetch(uData, at + obj / 4)[obj % 4] > 0.5; }
+/** Two ways of finding the same light, weighed: how much counts of what one that finds it \`own\` often found. */
+float shareOf(float own, float other) { if (!(other > 0.0) || own >= 1e25) return 1.0; if (!(own > 0.0) || other >= 1e25) return 0.0; float r = other / own; return r > 1e15 ? 0.0 : 1.0 / (1.0 + r * r); }
+/** When, of the time the shutter is open (0…1), the path of this pixel sees the scene: set with the path. */
+float moment = 0.0;
+#ifdef MOVES
+// What moves (core/shutter.js) is known at uMoments moments.
+uniform int uMoments;
+/** A texel between two moments of a table with \`wide\` texels a moment. */
+vec4 between(sampler2D s, int at, int wide, int k, int moments) {
+  float x = clamp(moment, 0.0, 1.0) * float(moments - 1); int i = min(moments - 2, int(x));
+  at += i * wide + k;
+  return mix(fetch(s, at), fetch(s, at + wide), x - float(i));
+}
+#endif
+#ifdef SWEPT
+// Triangles move: after the boxes in uNodes come the rows of the triangles, the boxes that move, and the rows themselves, three corners and three normals a
+// moment; a triangle that stands still has one such set among those at uStillAt, counted from -1 down.
+uniform int uRowAt, uBoxAt, uSweepAt, uStillAt;
+struct Own { int at, next; float f; };
+Own ownOf(int tri) {
+  int r = int(fetch(uNodes, uRowAt + tri / 4)[tri % 4]);
+  float x = clamp(moment, 0.0, 1.0) * float(uMoments - 1); int i = min(uMoments - 2, int(x));
+  return Own(r < 0 ? uStillAt - (r + 1) * 6 : uSweepAt + (r * uMoments + i) * 6, r < 0 ? 0 : 6, x - float(i));
+}
+vec3 ownTexel(Own o, int k) { return mix(fetch(uNodes, o.at + k).xyz, fetch(uNodes, o.at + o.next + k).xyz, o.f); }
+vec3 cornerPos(int tri, int k) { return ownTexel(ownOf(tri), k); }
+vec3 cornerNormal(int tri, int k) { return ownTexel(ownOf(tri), 3 + k); }
+#else
+vec3 cornerPos(int tri, int k) { return fetch(uTris, tri * 3 + k).xyz; }
+vec3 cornerNormal(int tri, int k) { return fetch(uFaces, tri * 4 + k).xyz; }
+#endif
 
 uint rs;
 uvec4 scramble(uvec4 v) {
@@ -62,30 +100,45 @@ vec3 turned(vec3 d, float z, float a) { return turned(d, z, sqrt(max(0.0, 1.0 - 
 float top(vec3 v) { return max(v.x, max(v.y, v.z)); }
 /** How far off a surface rays start: more where the numbers of the place are coarser. */
 float lift(vec3 p) { return max(1e-4, 2e-6 * top(abs(p))); }
-vec3 shine(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(max(0.0, 1.0 - c), 5.0); }
+vec3 shine(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(max(0.0, 1.0 - c), 5.0); }${WITHIN}
 `;
 
 // The path, as five layers. `depth`: how often it has scattered; nothing has yet while it is zero. `noted`: the passes have the first
 // surface already. `ray`: what it is now and how often it did what (diffuse, glossy, transparent, transmission), for the trees that ask.
+// What lamps it meets count by `chance`, how often it went this way from where it last scattered (1e30: nowhere else), `gone` back; `from`: the object there.
+// `veiled`: how much of what lies behind is covered by layers of drawings it went through, before it scattered.
 export const PATH_LAYERS = 5;
+/** Whether paths have a sixth layer: the object they last scattered on, and the veil. */
+export const wide = (f) => Boolean(f.links || f.veil);
+export const pathLayers = (f) => PATH_LAYERS + (wide(f) ? 1 : 0);
 export const PATH = `
 uniform sampler2DArray uPath;
-struct Path { vec3 ro, rd, thr; float depth, alpha; int lobe; float obj, mat; bool caught, alive, skySeen, sunSeen, noted; Ray ray; vec2 screen; };
+struct Path { vec3 ro, rd, thr; float depth, alpha; int lobe; float obj, mat; bool caught, alive, sunSeen, noted, below, fresh; Ray ray; vec2 screen; float moment, chance, gone, from, veiled; };
 Path loadPath() {
   vec4 a = layer(uPath, 0), b = layer(uPath, 1), c = layer(uPath, 2), d = layer(uPath, 3);
   Path p; p.ro = a.xyz; p.depth = a.w; p.rd = b.xyz; p.alpha = b.w; p.thr = c.xyz; p.alive = p.depth >= 0.0;
   int code = int(c.w), n = int(d.w);
-  p.lobe = code & 7; p.ray.kind = (code >> 3) & 7; p.caught = (code & 64) != 0; p.ray.singular = (code & 128) != 0; p.skySeen = (code & 256) != 0; p.sunSeen = (code & 512) != 0; p.noted = (code & 1024) != 0;
-  p.obj = d.x; p.mat = d.y; p.ray.counts = vec4(n & 63, (n >> 6) & 63, (n >> 12) & 63, n >> 18);
-  p.screen = layer(uPath, 4).xy;
+  p.lobe = code & 7; p.ray.kind = (code >> 3) & 7; p.caught = (code & 64) != 0; p.ray.singular = (code & 128) != 0; p.sunSeen = (code & 512) != 0; p.noted = (code & 1024) != 0; p.below = (code & 2048) != 0; p.fresh = (code & 4096) != 0;
+  p.obj = d.x; p.mat = d.y; p.gone = d.z; p.ray.counts = vec4(n & 63, (n >> 6) & 63, (n >> 12) & 63, n >> 18);
+  vec4 e = layer(uPath, 4); p.screen = e.xy; p.moment = moment = e.z; p.chance = e.w;
+#ifdef LINKS
+  vec4 g = layer(uPath, 5); p.from = g.x; p.veiled = g.y;
+#else
+  p.from = -1.0; p.veiled = 0.0;
+#endif
   return p;
-}`;
+}
+/** The kinds the ray is of, as core/rays.js has them. */
+int rayBits(Path p) { return (1 << p.ray.kind) | (p.below && p.ray.kind == DIFFUSE ? 8 : 0); }`;
 const SAVE_PATH = `
 void savePath(Path p) {
   vec4 k = min(p.ray.counts, 63.0);
   O0 = vec4(p.ro, p.alive ? p.depth : -1.0); O1 = vec4(p.rd, p.alpha);
-  O2 = vec4(p.thr, float(p.lobe + p.ray.kind * 8 + (p.caught ? 64 : 0) + (p.ray.singular ? 128 : 0) + (p.skySeen ? 256 : 0) + (p.sunSeen ? 512 : 0) + (p.noted ? 1024 : 0)));
-  O3 = vec4(p.obj, p.mat, 0, k.x + k.y * 64.0 + k.z * 4096.0 + k.w * 262144.0); O4 = vec4(p.screen, 0, 0);
+  O2 = vec4(p.thr, float(p.lobe + p.ray.kind * 8 + (p.caught ? 64 : 0) + (p.ray.singular ? 128 : 0) + (p.sunSeen ? 512 : 0) + (p.noted ? 1024 : 0) + (p.below ? 2048 : 0) + (p.fresh ? 4096 : 0)));
+  O3 = vec4(p.obj, p.mat, p.gone, k.x + k.y * 64.0 + k.z * 4096.0 + k.w * 262144.0); O4 = vec4(p.screen, p.moment, p.chance);
+#ifdef LINKS
+  O5 = vec4(p.from, p.veiled, 0, 0);
+#endif
 }`;
 
 // Where a ray met a triangle. uTris: three corners, a texture coordinate's U beside each. uFaces: three normals with the Vs, then material and object.
@@ -96,7 +149,11 @@ Vert vertOf(int tri, float t, float b1, float b2, vec3 rd) {
   v.w = vec3(1.0 - b1 - b2, b1, b2);
   vec4 A = fetch(uTris, v.tri * 3), B = fetch(uTris, v.tri * 3 + 1), C = fetch(uTris, v.tri * 3 + 2);
   vec4 a = fetch(uFaces, v.tri * 4), b = fetch(uFaces, v.tri * 4 + 1), c = fetch(uFaces, v.tri * 4 + 2), d = fetch(uFaces, v.tri * 4 + 3);
-  v.mat = int(d.x); v.obj = int(d.y); v.place = int(d.z); v.info = int(d.w);
+#ifdef SWEPT
+  Own o = ownOf(v.tri);
+  A.xyz = ownTexel(o, 0); B.xyz = ownTexel(o, 1); C.xyz = ownTexel(o, 2); a.xyz = ownTexel(o, 3); b.xyz = ownTexel(o, 4); c.xyz = ownTexel(o, 5);
+#endif
+  v.mat = int(d.x); v.obj = int(d.y) >> 6; v.place = int(d.z); v.info = int(d.w);
   v.uv = vec2(A.w, a.w) * v.w.x + vec2(B.w, b.w) * v.w.y + vec2(C.w, c.w) * v.w.z;
   v.hitPos = A.xyz * v.w.x + B.xyz * v.w.y + C.xyz * v.w.z;
   v.n = normalize(a.xyz * v.w.x + b.xyz * v.w.y + c.xyz * v.w.z);
@@ -119,15 +176,20 @@ Vert loadVert(Path p) {
 bool inVolume() { ${f.media ? 'return layer(uVol, 0).w != -1.0;' : 'return false;'} }`;
 
 export const TRACE = (f) => `
-uniform sampler2D uNodes;
 struct Hit { float t; int tri; float u; float v; };
-Hit trace(vec3 o, vec3 d, float tMax, bool any) {
+/** \`rays\`: the kinds of which one must meet a thing for it to be hit; 0 for whatever there is. */
+Hit trace(vec3 o, vec3 d, float tMax, bool any, int rays) {
   Hit h = Hit(tMax, -1, 0.0, 0.0);
   vec3 e = vec3(abs(d.x) < 1e-12 ? 1e-12 : d.x, abs(d.y) < 1e-12 ? 1e-12 : d.y, abs(d.z) < 1e-12 ? 1e-12 : d.z);
   vec3 inv = 1.0 / e;
   int stack[${f.stack}]; int sp = 0, n = 0;
   for (int guard = 0; guard < 1000000; guard++) {
+#ifdef SWEPT
+    vec4 A = fetch(uNodes, n * 3), B = fetch(uNodes, n * 3 + 1); int own = int(fetch(uNodes, n * 3 + 2).x) - 1;
+    if (own >= 0) { own = uBoxAt + own * uMoments * 2; A.xyz = between(uNodes, own, 2, 0, uMoments).xyz; B.xyz = between(uNodes, own, 2, 1, uMoments).xyz; }
+#else
     vec4 A = fetch(uNodes, n * 2), B = fetch(uNodes, n * 2 + 1);
+#endif
     vec3 a = (A.xyz - o) * inv, b = (B.xyz - o) * inv, mn = min(a, b), mx = max(a, b);
     float tn = max(max(mn.x, mn.y), mn.z), tf = min(min(mx.x, mx.y), mx.z) * 1.0000005;
     if (tn <= tf && tf >= 0.0 && tn <= h.t) {
@@ -141,7 +203,12 @@ Hit trace(vec3 o, vec3 d, float tMax, bool any) {
         continue;
       }
       for (int t = at; t < at + kind; t++) {
-        vec3 p0 = fetch(uTris, t * 3).xyz, e1 = fetch(uTris, t * 3 + 1).xyz - p0, e2 = fetch(uTris, t * 3 + 2).xyz - p0;
+#ifdef SWEPT
+        Own own = ownOf(t);
+        vec3 p0 = ownTexel(own, 0), e1 = ownTexel(own, 1) - p0, e2 = ownTexel(own, 2) - p0;
+#else
+        vec3 p0 = cornerPos(t, 0), e1 = cornerPos(t, 1) - p0, e2 = cornerPos(t, 2) - p0;
+#endif
         vec3 q = cross(d, e2);
         float det = dot(e1, q);
         if (abs(det) < 1e-12) continue;
@@ -153,40 +220,67 @@ Hit trace(vec3 o, vec3 d, float tMax, bool any) {
         float v = dot(d, r) * k;
         if (v < 0.0 || u + v > 1.0) continue;
         float dist = dot(e2, r) * k;
-        if (dist > 1e-5 && dist < h.t) { h.t = dist; h.tri = t; h.u = u; h.v = v; if (any) return h; }
+        if (dist > 1e-5 && dist < h.t${f.rays ? ' && (rays == 0 || (int(fetch(uFaces, t * 4 + 3).y) & rays) != 0)' : ''}) { h.t = dist; h.tri = t; h.u = u; h.v = v; if (any) return h; }
       }
     }
     if (sp == 0) break;
     n = stack[--sp];
   }
   return h;
-}`;
+}
+Hit trace(vec3 o, vec3 d, float tMax, bool any) { return trace(o, d, tMax, any, 0); }`;
 
-const OBJECTS = '\nuniform int uObjectAt;';
+/** Which object is what (light group, catcher and holdout, receivers, blockers): once in a program however often it is asked for. */
+export const OBJECTS = '\n#ifndef OBJECTS\n#define OBJECTS\nuniform int uObjectAt;\n#endif';
 const CATCHER = `${OBJECTS}
-bool isCatcher(Path p, Vert v) { return p.depth == 0.0 && v.tri >= 0 && fetch(uData, uObjectAt + v.obj).y > 0.5; }`;
+bool isCatcher(Path p, Vert v) { return p.depth == 0.0 && v.tri >= 0 && (int(fetch(uData, uObjectAt + v.obj).y) & 1) != 0; }`;
 const SKY_FLAGS = '\nuniform bool uSkySun, uSkyTable;';
 
 // What was decided for a path at a surface, read by every program after the one that decides.
 const CHOICE = `
 uniform sampler2DArray uNext;
-const int PASS = 0, STOP = 1, HOLE = 2, PORTAL = 3, GO = 4, CAUGHT = 5;
-struct Choice { int act, kind, cls; bool ok, under, below, spread, deep, behind; vec3 d, weight; float rough; };
+const int PASS = 0, STOP = 1, HOLE = 2, PORTAL = 3, GO = 4, CAUGHT = 5, HOLLOW = 6, VEIL = 7;
+struct Choice { int act, kind, cls; bool ok, under, below, spread, deep, behind; vec3 d, weight; float rough, chance; };
 Choice loadChoice() {
   vec4 a = layer(uNext, 0), b = layer(uNext, 1); int k = int(a.w);
-  return Choice(k & 7, (k >> 8) & 7, (k >> 11) & 3, (k & 8192) != 0, (k & 8) != 0, (k & 16) != 0, (k & 32) != 0, (k & 64) != 0, (k & 128) != 0, a.xyz, b.xyz, b.w);
+  return Choice(k & 7, (k >> 8) & 7, (k >> 11) & 3, (k & 8192) != 0, (k & 8) != 0, (k & 16) != 0, (k & 32) != 0, (k & 64) != 0, (k & 128) != 0, a.xyz, b.xyz, b.w, layer(uNext, 2).w);
 }`;
 
 // ─────────────── the programs
 
-export const cameraProgram = () => `${HEAD}${outputs(PATH_LAYERS)}
-uniform vec2 uSize, uShift;
+/** Where the camera is at the path's moment, and how wide it sees. */
+export const CAMERA = `
 uniform vec3 uCamPos, uCamRight, uCamUp, uCamForward;
-uniform float uTan, uOrtho, uAperture, uFocus, uBladeTurn, uRatio;
+uniform float uTan, uOrtho;
+uniform vec2 uShift;
+struct Cam { vec3 at, right, up, forward; float wide; vec2 shift; };
+#ifdef MOVES
+uniform int uCameras, uCameraAt;
+#endif
+Cam cameraNow() {
+#ifdef MOVES
+  if (uCameras > 0) {
+    vec4 a = between(uData, uCameraAt, 4, 0, uCameras), b = between(uData, uCameraAt, 4, 1, uCameras), c = between(uData, uCameraAt, 4, 2, uCameras);
+    return Cam(a.xyz, b.xyz, c.xyz, between(uData, uCameraAt, 4, 3, uCameras).xyz, a.w, vec2(b.w, c.w));
+  }
+#endif
+  return Cam(uCamPos, uCamRight, uCamUp, uCamForward, uTan, uShift);
+}`;
+export const cameraProgram = (f) => `${HEAD}${outputs(pathLayers(f))}${CAMERA}
+uniform vec2 uSize;
+#ifdef MOVES
+// The shutter's own pace, as 256 moments by the share of the light that has come in (0: even), and how much of the time a row takes (below zero: all of it).
+uniform int uPaceAt;
+uniform float uRolling;
+#endif
+uniform float uAperture, uFocus, uBladeTurn, uRatio;
 uniform int uBlades, uPano;
+uniform bool uFilmTransparent;
 // Panoramas: their shift and the sensor's size; latitudes and longitudes; heights on the cylinder, the fisheye's width and lens; its polynomial.
 uniform vec4 uPanoFilm, uPanoTurns, uPanoLens;
 uniform float uPanoCurve[5];
+// An eye of a pair that goes round with the way it looks: how far aside, where both ways meet (0: nowhere), and the heights between which the two come together.
+uniform vec4 uEye;
 /** The CPU engine's own random numbers, for the first sample: the passes that keep one sample are then the same on both. */
 uint ms;
 float mulberry() { ms += 0x6d2b79f5u; uint t = ms; t = (t ^ (t >> 15u)) * (t | 1u); t ^= t + (t ^ (t >> 7u)) * (t | 61u); return float((t ^ (t >> 14u)) >> 8u) / 16777216.0; }
@@ -225,21 +319,33 @@ bool panorama(vec2 at, out vec3 way) {
 }
 void main() {
   ivec2 p = px + uTile;
-  O0 = vec4(0, 0, 0, -1); O1 = vec4(0); O2 = vec4(0); O3 = vec4(0); O4 = vec4(0);
+  O0 = vec4(0, 0, 0, -1); O1 = vec4(0); O2 = vec4(0); O3 = vec4(0); O4 = vec4(0);${wide(f) ? ' O5 = vec4(-1, 0, 0, 0);' : ''}
   if (p.x >= int(uSize.x) || p.y >= int(uSize.y)) return;
   ms = uint(p.y * 65537 + p.x * 257 + uSeed + 1);
   stage(0);
   float jx = pick(), jy = pick();
-  vec2 place = (vec2(p) + vec2(jx, jy)) / uSize, at = place * 2.0 - 1.0;
+  vec2 place = (vec2(p) + vec2(jx, jy)) / uSize;
+  moment = ${f.timed ? 'pick()' : '0.0'};
+#ifdef MOVES
+  if (uPaceAt > 0) { float x = moment * 255.0; int i = min(254, int(x)); moment = mix(fetch(uData, uPaceAt + i / 4)[i % 4], fetch(uData, uPaceAt + (i + 1) / 4)[(i + 1) % 4], x - float(i)); }
+  if (uRolling >= 0.0) moment = 0.5 + (moment - 0.5) * uRolling + ((float(p.y) + 1.0) / uSize.y - 0.5) * (1.0 - uRolling); // by whole rows
+#endif
+  Cam cam = cameraNow();
+  vec2 at = place * 2.0 - 1.0;
   at.y = -at.y;
   float aspect = uSize.x / uSize.y;
-  vec3 ro = uCamPos, rd;
+  vec3 ro = cam.at, rd;
   if (uPano >= 0) {
     vec3 way;
-    if (!panorama(vec2(place.x, 1.0 - place.y), way)) return;
-    rd = normalize(uCamForward * way.x - uCamRight * way.y + uCamUp * way.z);
+    // Where it shows nothing the picture is black, or clear with a clear film.
+    if (!panorama(vec2(place.x, 1.0 - place.y), way)) { O1.w = uFilmTransparent ? 0.0 : 1.0; O3 = vec4(-1, -1, 0, 0); return; }
+    rd = normalize(cam.forward * way.x - cam.right * way.y + cam.up * way.z);
+    float off_ = uEye.x, high = abs(asin(clamp(dot(rd, cam.up), -1.0, 1.0)));
+    if (high > uEye.w) off_ = 0.0; else if (high > uEye.z) off_ *= cos((high - uEye.z) / max(1e-6, uEye.w - uEye.z) * PI * 0.5);
+    vec3 aside = cross(rd, cam.up);
+    if (off_ != 0.0 && length(aside) > 1e-9) { vec3 go_ = normalize(aside) * off_; ro += go_; if (uEye.y > 0.0) rd = normalize(rd * uEye.y - go_); }
     if (uAperture > 0.0) {
-      vec3 side = normalize(uCamRight - rd * dot(uCamRight, rd));
+      vec3 side = normalize(cam.right - rd * dot(cam.right, rd));
       vec2 q = lensPoint();
       vec3 off = side * q.x + cross(side, rd) * q.y;
       ro += off;
@@ -247,24 +353,24 @@ void main() {
     }
   } else {
     bool flat_ = uOrtho > 0.0;
-    float half_ = flat_ ? uOrtho * 0.5 : uTan;
-    vec3 film = uCamRight * (at.x * half_ + uShift.x) + uCamUp * (at.y * half_ / aspect + uShift.y);
-    if (flat_) { ro += film; rd = uCamForward; } else { film += uCamForward; rd = normalize(film); }
+    float half_ = flat_ ? uOrtho * 0.5 : cam.wide;
+    vec3 film = cam.right * (at.x * half_ + cam.shift.x) + cam.up * (at.y * half_ / aspect + cam.shift.y);
+    if (flat_) { ro += film; rd = cam.forward; } else { film += cam.forward; rd = normalize(film); }
     if (uAperture > 0.0) {
       vec3 sharp = ro + (flat_ ? rd : film) * uFocus;
       vec2 q = lensPoint();
-      ro += uCamRight * q.x + uCamUp * q.y;
+      ro += cam.right * q.x + cam.up * q.y;
       rd = normalize(sharp - ro);
     }
   }
-  O0 = vec4(ro, 0.0); O1 = vec4(rd, 0.0); O2 = vec4(1, 1, 1, 0); O3 = vec4(-1, -1, 0, 0); O4 = vec4(place.x, 1.0 - place.y, 0, 0);
+  O0 = vec4(ro, 0.0); O1 = vec4(rd, 0.0); O2 = vec4(1, 1, 1, 0); O3 = vec4(-1, -1, 0, 0); O4 = vec4(place.x, 1.0 - place.y, moment, 1e30);
 }`;
 
 export const intersectProgram = (f) => `${HEAD}${outputs(1)}${PATH}${TRACE(f)}
 void main() {
   Path p = loadPath();
   if (!p.alive) { O0 = vec4(-2, -1, 0, 0); return; }
-  Hit h = trace(p.ro, p.rd, 1e30, false);
+  Hit h = trace(p.ro, p.rd, 1e30, false, rayBits(p));
   O0 = h.tri < 0 ? vec4(1e30, -1, 0, 0) : vec4(h.t, float(h.tri), h.u, h.v);
 }`;
 
@@ -280,7 +386,7 @@ void main() {
   if (!p.alive) return;
   stage(2);
   float tMax = min(1e6, layer(uHit, 0).x), near[MEDIA], far[MEDIA], t = 0.0;
-  for (int i = 0; i < MEDIA; i++) { float a, b; if (!span(i, p.ro, p.rd, tMax, a, b) || b <= a) { a = 1.0; b = 0.0; } near[i] = a; far[i] = b; }
+  for (int i = 0; i < MEDIA; i++) { float a, b; if (${f.metMedia ? '(metBy(i) & rayBits(p)) == 0 || ' : ''}!span(i, p.ro, p.rd, tMax, a, b) || b <= a) { a = 1.0; b = 0.0; } near[i] = a; far[i] = b; }
   vec3 carry = p.thr;
   for (int guard = 0; guard < 8192; guard++) {
     float sigma = 0.0, next = 1e30;
@@ -296,7 +402,7 @@ void main() {
     vec3 at = p.ro + p.rd * t;
     Med m = mediumAt(which, at);
     float most = max(about(which, 0).w, top(m.total));
-    if (top(m.glow) > 0.0) { O2.rgb += carry * m.glow / most; O2.w = 1.0; }
+    if (top(m.glow) > 0.0) { O2.rgb += within(carry * m.glow / most, p.depth - 1.0); O2.w = 1.0; }
     // Scatter as often as the light carried would, else go on with what is left: right for every colour at once.
     vec3 w = max(vec3(1e-6), carry);
     float hits = dot(w, m.scatter), all = dot(w, m.scatter + max(vec3(0), most - m.total)), chance = all > 0.0 ? hits / all : 0.0;
@@ -307,27 +413,42 @@ void main() {
   O0.w = -2.0; O1 = vec4(0);
 }`;
 
-/** The world's light where a path left the scene, and behind a shadow catcher in a random direction. */
-export const worldProgram = (f, kit) => `${HEAD}${outputs(1)}${PATH}${VERTEX(f)}${MET(f)}${kit}${f.catchers ? surfaceCode(f, false) + CATCHER : ''}
+/**
+ * The world's light where a path left the scene, and behind a shadow catcher in a random direction. Where the world's light is also looked for (f.ways) what
+ * a ray finds counts as much as its own way of finding it is the likelier one; a sky's sun apart from it was looked for alone.
+ */
+export const worldProgram = (f, kit) => `${HEAD}${outputs(1)}${PATH}${VERTEX(f)}${MET(f)}${kit}${f.catchers ? surfaceCode(f, false) + CATCHER : ''}${f.ways ? LAMPS(f) + WAYS(f) : ''}
 uniform bool uFilmTransparent;
 void main() {
   Path p = loadPath();
   O0 = vec4(0);
   if (!p.alive || inVolume()) return;
   Vert v = loadVert(p);
-  if (v.tri < 0) { if ((p.depth > 0.0 || !uFilmTransparent) && !p.skySeen) O0 = vec4(worldAt(p.rd, p.ray, p.depth, p.sunSeen), 1); return; }
+  if (v.tri < 0) {
+    if (p.depth == 0.0 && uFilmTransparent) return;
+    vec3 w = worldAt(p.rd, p.ray, p.depth, p.sunSeen);
+    ${f.ways ? `if (p.depth > 0.0 && p.chance < 1e25 && !(uSkyAsks && p.ray.kind != DIFFUSE)) {
+      float k = shareOf(p.chance, wayChance(p.ro - p.rd * p.gone, p.rd) / float(uChoices));
+      w -= (uSkySun && !p.sunSeen ? worldAt(p.rd, p.ray, p.depth, true) : w) * (1.0 - k);
+    }` : ''}
+    O0 = vec4(w, 1);
+    return;
+  }
   ${f.catchers ? 'if (isCatcher(p, v)) { Surf s = loadSurf(); stage(5); O0 = vec4(worldAt(cosineDir(s.normal), Ray(CAMERA, false, vec4(0)), 0.0, false), 1); }' : ''}
 }`;
 
 /** What happens at each surface: through it, stopped, or on by one of its lobes; with the lobes' colours for the passes, and what sheen and coat let through of a glow below. */
-export const chooseProgram = (f) => `${HEAD}${outputs(6)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${f.subsurface ? TRACE(f) : ''}${LOBES(f)}${DRAW(f)}${CHOICE}${f.catchers ? CATCHER : ''}
+export const chooseProgram = (f) => `${HEAD}${outputs(6)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${f.subsurface ? TRACE(f) : ''}${LOBES(f)}${DRAW(f)}${CHOICE}${f.catchers ? CATCHER : OBJECTS}${f.veil ? GLOW_MATS : ''}
 void main() {
   O0 = O1 = O2 = O3 = O4 = vec4(0); O5 = vec4(1);
   Path p = loadPath();
   if (!p.alive || inVolume()) return;
   Vert v = loadVert(p);
   if (v.tri < 0) return;
+  ${f.holdouts ? 'if (p.depth == 0.0 && (int(fetch(uData, uObjectAt + v.obj).y) & 2) != 0) { O0.w = float(HOLLOW); return; }' : ''}
   ${f.catchers ? 'if (isCatcher(p, v)) { O0.w = float(CAUGHT); return; }' : ''}
+  ${f.veil ? `// A layer of a drawing by itself, seen straight on: its share of the colour is taken as it is, without chance.
+  if (p.depth == 0.0 && (int(fetch(uData, uGlowMatAt + v.mat).w) & ${GLOW_FLAGS.veil}) != 0) { O0.w = float(VEIL); return; }` : ''}
   Surf s = loadSurf();
   stage(1);
   if (s.alpha < 1.0 && rnd() >= s.alpha) {
@@ -344,11 +465,27 @@ void main() {
   if (s.portal > 0.5 || stop) { O0.w = float(s.portal > 0.5 ? PORTAL : STOP); return; }
   Next q = lobeDraw();
   O0 = vec4(q.d, float(GO + (q.under ? 8 : 0) + (q.below ? 16 : 0) + (q.spread ? 32 : 0) + (deep ? 64 : 0) + (Lbelow ? 128 : 0) + q.kind * 256 + q.cls * 2048 + (q.ok ? 8192 : 0)));
-  O1 = vec4(q.weight, q.rough); O2 = vec4(Ltones[0], 0); O3 = vec4(Ltones[1], 0); O4 = vec4(Ltones[2], 0);
+  O1 = vec4(q.weight, q.rough); O2 = vec4(Ltones[0], min(1e30, q.chance)); O3 = vec4(Ltones[1], 0); O4 = vec4(Ltones[2], 0);
 }`;
 
-/** Light under the surface, from where it went in to where it comes out: a random walk through the medium inside, or a jump by the profile such walks leave. */
-export const walkProgram = (f) => `${HEAD}${outputs(3)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${TRACE(f)}${LOBES({ ...f, hair: false, toon: false, film: false, sheen: false })}${CHOICE}
+/** What the programs under the surface start with: the place light went in at, the colour below and how far it goes there. */
+const UNDER = (f) => `${HEAD}${outputs(3)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${TRACE(f)}${CHOICE}
+vec3 leaving(Hit h, vec3 d) { float w = 1.0 - h.u - h.v; vec3 n = normalize(cornerNormal(h.tri, 0) * w + cornerNormal(h.tri, 1) * h.u + cornerNormal(h.tri, 2) * h.v); return dot(n, d) < 0.0 ? -n : n; }`;
+const ENTER = `
+  O0 = vec4(0); O1 = vec4(0); O2 = vec4(0);
+  Path p = loadPath();
+  if (!p.alive || inVolume()) return;
+  Vert v = loadVert(p);
+  if (v.tri < 0) return;
+  Choice c = loadChoice();
+  if (c.act != GO || !c.under) return;
+  Surf s = loadSurf();
+  stage(3);
+  vec3 n = s.normal, albedo = clamp(s.baseColor, 0.0, 1.0), reach = max(vec3(0), s.subsurfaceRadius * s.subsurfaceScale);
+  int way = int(s.walk);`;
+
+/** Light under the surface, from where it went in to where it comes out: a random walk through the medium inside. */
+export const walkProgram = (f) => `${UNDER(f)}${LOBES({ ...f, hair: false, toon: false, film: false, sheen: false, coat: false, metal: false, glass: false, rough: false, conductor: false, evenMirror: false, translucent: false, anisotropic: false, beckmann: false, shirley: false })}
 float poly(float g, float a, float b, float c, float d, float e, float h, float i, float j) { return a + g * (b + g * (c + g * (d + g * (e + g * (h + g * (i + g * j)))))); }
 /** What a medium must be for its surface to show a colour, for light that keeps its way by g. */
 void mediumOf(vec3 albedo, vec3 reach, float g, out vec3 alpha, out vec3 sigma, out vec3 weight) {
@@ -361,68 +498,24 @@ void mediumOf(vec3 albedo, vec3 reach, float g, out vec3 alpha, out vec3 sigma, 
   vec3 x = max(vec3(1e-12), albedo), t = sqrt(sqrt(x)), a = clamp((1.0 - t) * A * pow(atan(B * x), vec3(C)) + t * D * pow(atan(E * x), vec3(F)), 0.0, 0.999999);
   weight = min(vec3(1), a / 0.2); alpha = max(vec3(0.2), a); sigma = 1.0 / max(vec3(1e-6), reach) / (1.0 - g);
 }
-/** How far light goes in skin, from how far it seems to go. */
+${f.skin ? `/** How far light goes in skin, from how far it seems to go. */
 vec3 skinReach(vec3 albedo, vec3 reach, float ior) {
   float inv = 1.0 / ior, Fdr = inv * (-1.44 * inv + 0.71) + 0.668 + 0.0636 * ior, k = 4.0 / 3.0 * (1.0 + Fdr) / (1.0 - Fdr);
   for (int c = 0; c < 3; c++) {
     float rd = albedo[c], lo = 0.0, hi = 1.0;
     if (rd < 1e-4) hi = 0.0; else if (rd >= 0.995) lo = 0.999999;
-    else for (int i = 0; i < 24; i++) { float m = (lo + hi) / 2.0, s = sqrt(3.0 * (1.0 - m)); if (0.5 * m * (1.0 + exp(-k * s)) * exp(-s) < rd) lo = m; else hi = m; }
+    else for (int i = 0; i < 24 * uOnce; i++) { float m = (lo + hi) / 2.0, s = sqrt(3.0 * (1.0 - m)); if (0.5 * m * (1.0 + exp(-k * s)) * exp(-s) < rd) lo = m; else hi = m; }
     reach[c] *= sqrt(3.0 * (1.0 - (lo + hi) / 2.0));
   }
   return reach;
-}
-vec3 leaving(Hit h, vec3 d) { float w = 1.0 - h.u - h.v; vec3 n = normalize(fetch(uFaces, h.tri * 4).xyz * w + fetch(uFaces, h.tri * 4 + 1).xyz * h.u + fetch(uFaces, h.tri * 4 + 2).xyz * h.v); return dot(n, d) < 0.0 ? -n : n; }
-vec3 profile(vec3 d, float r) { vec3 e = exp(-r / (3.0 * d)); return r <= 0.0 ? vec3(0) : (e * e * e + e) / (4.0 * d * 0.9963790093708328) * vec3(lessThan(vec3(r), 16.0 * d)); }
-void jump(vec3 start, vec3 n, vec3 albedo, vec3 reach) {
-  vec3 d = max(vec3(1e-7), reach / (4.0 * PI) / (1.9 - albedo + 3.5 * (albedo - 0.8) * (albedo - 0.8))), t, b;
-  basis(n, t, b);
-  float pick = rnd();
-  int k = pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2;
-  vec3 chance = vec3(0.25); chance[k] = 0.5;
-  vec3 N = k == 0 ? n : k == 1 ? t : b, T = k == 0 ? t : k == 1 ? b : n, B = k == 0 ? b : k == 1 ? n : t;
-  float own = d[min(2, int(rnd() * 3.0))], x = rnd() * 0.9963790093708328, r = x <= 0.9 ? exp(x * x * 2.4) - 1.0 : 15.0;
-  for (int i = 0; i < 10; i++) { float e = exp(-r / 3.0), g = 1.0 - 0.25 * e * e * e - 0.75 * e - x, s = 0.25 * e * e * e + 0.25 * e; if (abs(g) < 1e-6 || s == 0.0) break; r = max(0.0, r - g / s); }
-  r *= own;
-  float height = sqrt(max(0.0, 256.0 * own * own - r * r)), turn = 2.0 * PI * rnd(), left = 2.0 * height;
-  vec3 q = start + N * height + T * r * cos(turn) + B * r * sin(turn), tone = profile(d, r);
-  float pdf = (tone.x + tone.y + tone.z) / 3.0;
-  Hit here = trace(start + n * 1e-3, -n, 1e-2, false);
-  float object = here.tri >= 0 ? fetch(uFaces, here.tri * 4 + 3).y : -1.0;
-  vec3 spots[4], turns[4], hues[4]; float sizes[4], sum = 0.0; int found = 0;
-  for (int i = 0; i < 8 && found < 4; i++) {
-    Hit h = trace(q, -N, left, false);
-    if (h.tri < 0) break;
-    q -= N * h.t;
-    if (object < 0.0 || fetch(uFaces, h.tri * 4 + 3).y == object) {
-      vec3 m = leaving(h, n), level = chance * abs(vec3(dot(n, m), dot(t, m), dot(b, m)));
-      vec3 w = profile(d, distance(q, start)) / max(1e-12, pdf) * level[k] / max(1e-9, dot(level, level));
-      float size = (w.x + w.y + w.z) / 3.0;
-      if (size > 0.0) { spots[found] = q; turns[found] = m; hues[found] = w; sizes[found] = size; sum += size; found++; }
-    }
-    float e = max(1e-5, lift(q) * 0.1);
-    q -= N * e; left -= h.t + e;
-  }
-  float u = rnd() * sum;
-  for (int i = 0; i < found; i++) { if (u < sizes[i]) { O0 = vec4(spots[i], 2); O1 = vec4(turns[i], 0); O2 = vec4(hues[i] * albedo * sum / sizes[i], 0); return; } u -= sizes[i]; }
-}
-void main() {
-  O0 = vec4(0); O1 = vec4(0); O2 = vec4(0);
-  Path p = loadPath();
-  if (!p.alive || inVolume()) return;
-  Vert v = loadVert(p);
-  if (v.tri < 0) return;
-  Choice c = loadChoice();
-  if (c.act != GO || !c.under) return;
-  Surf s = loadSurf();
-  stage(3);
-  vec3 n = s.normal, view = -p.rd, albedo = clamp(s.baseColor, 0.0, 1.0), reach = max(vec3(0), s.subsurfaceRadius * s.subsurfaceScale);
-  int way = int(s.walk);
-  if (way == 1) { jump(v.hitPos, n, albedo, reach); return; }
+}` : ''}
+void main() {${ENTER}
+  if (way == 1) return;
+  vec3 view = -p.rd;
   float plain = f0Of(max(1e-5, s.ior)) * 2.0 * max(0.0, s.specular), root = sqrt(clamp(plain, 0.0, 0.99)), eta = s.specular == 0.5 ? s.ior : s.ior < 1.0 ? (1.0 - root) / (1.0 + root) : (1.0 + root) / (1.0 - root);
   float ior = clamp(s.subsurfaceIor > 0.0 ? s.subsurfaceIor : eta, 1.01, 3.8), g = clamp(s.subsurfaceAnisotropy, 0.0, 0.9);
   vec3 alpha, sigma, weight, at = v.hitPos - n * max(1e-5, lift(v.hitPos) * 0.1), d, facing = liftNormal(v.n, view, n);
-  mediumOf(albedo, way == 2 ? skinReach(albedo, reach, ior) : reach / (4.0 * PI), g, alpha, sigma, weight);
+  mediumOf(albedo, ${f.skin ? 'way == 2 ? skinReach(albedo, reach, ior) : ' : ''}reach / (4.0 * PI), g, alpha, sigma, weight);
   // Bent into the surface at a small mirror; skin lets half of it in evenly.
   if (way == 2 && rnd() < 0.5) d = cosineDir(-facing);
   else {
@@ -452,10 +545,54 @@ void main() {
   }
 }`;
 
-/** Light straight from the lights for each thing that happens at a vertex, all through one shadow test. */
-export const directProgram = (f, kit) => `${HEAD}${outputs(4)}${PATH}${VERTEX(f)}${MET(f)}${TRACE(f)}${kit}${surfaceCode(f, false)}${LOBES(f)}${LIGHT(f)}${CHOICE}${f.catchers ? CATCHER : ''}
+/** The same for those that jump by the profile such walks leave; over what the walks wrote. */
+export const jumpProgram = (f) => `${UNDER(f)}
+vec3 profile(vec3 d, float r) { vec3 e = exp(-r / (3.0 * d)); return r <= 0.0 ? vec3(0) : (e * e * e + e) / (4.0 * d * 0.9963790093708328) * vec3(lessThan(vec3(r), 16.0 * d)); }
+void jump(vec3 start, int object, vec3 n, vec3 albedo, vec3 reach) {
+  vec3 d = max(vec3(1e-7), reach / (4.0 * PI) / (1.9 - albedo + 3.5 * (albedo - 0.8) * (albedo - 0.8))), t, b;
+  basis(n, t, b);
+  float pick = rnd();
+  int k = pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2;
+  vec3 chance = vec3(0.25); chance[k] = 0.5;
+  vec3 N = k == 0 ? n : k == 1 ? t : b, T = k == 0 ? t : k == 1 ? b : n, B = k == 0 ? b : k == 1 ? n : t;
+  float own = d[min(2, int(rnd() * 3.0))], k2 = 2.0 - 2.0 * rnd() * 0.9963790093708328;
+  // The distance that leaves this much of the profile beyond it: u = exp(-r / 3) solves u³ + 3u = 2 k2.
+  float r = -3.0 * own * log(min(1.0, 2.0 * sinh(asinh(k2) / 3.0)));
+  float height = sqrt(max(0.0, 256.0 * own * own - r * r)), turn = 2.0 * PI * rnd(), left = 2.0 * height;
+  vec3 q = start + N * height + T * r * cos(turn) + B * r * sin(turn), tone = profile(d, r);
+  float pdf = (tone.x + tone.y + tone.z) / 3.0;
+  // Of the places the line meets one is kept, as often as it weighs.
+  vec3 spot = vec3(0), up = n, hue = vec3(0); float sum = 0.0, own_ = 1.0; int found = 0;
+  for (int i = 0; i < 8 * uOnce && found < 4; i++) {
+    Hit h = trace(q, -N, left, false);
+    if (h.tri < 0) break;
+    q -= N * h.t;
+    if (objectOf(h.tri) == object) {
+      vec3 m = leaving(h, n), level = chance * abs(vec3(dot(n, m), dot(t, m), dot(b, m)));
+      vec3 w = profile(d, distance(q, start)) / max(1e-12, pdf) * (k == 0 ? level.x : k == 1 ? level.y : level.z) / max(1e-9, dot(level, level));
+      float size = (w.x + w.y + w.z) / 3.0;
+      if (size > 0.0) { found++; sum += size; if (rnd() * sum < size) { spot = q; up = m; hue = w; own_ = size; } }
+    }
+    float e = max(1e-5, lift(q) * 0.1);
+    q -= N * e; left -= h.t + e;
+  }
+  if (found > 0) { O0 = vec4(spot, 2); O1 = vec4(up, 0); O2 = vec4(hue * albedo * sum / own_, 0); }
+}
+void main() {${ENTER}
+  if (way != 1) discard;
+  jump(v.hitPos, v.obj, n, albedo, reach);
+}`;
+
+/**
+ * Light straight from the lights for each thing that happens at a vertex, all through one shadow test. What arrives at a surface is not weighed by its
+ * lobes yet: there the second layer is the way to the light, with 1 for an open sky (ambient occlusion) + 2 a thing or the world, whose light any ray finds that is of one of its kinds + 4 a sun's disc + 8 to be weighed +
+ * 16 × the kinds of rays that meet the lamp, and beside the fourth layer how often this way was picked where such rays find it too.
+ */
+export const directProgram = (f, kit) => `${HEAD}${outputs(4)}${PATH}${VERTEX(f)}${MET(f)}${TRACE(f)}${kit}${surfaceCode(f, false)}${f.glowCover || f.glowCoverPlain ? LOBES(f) : ''}${LIGHT(f, true)}${CHOICE}${f.catchers ? CATCHER : ''}
 uniform float uAoDistance;
 uniform sampler2DArray uSky${f.subsurface ? ', uWalk' : ''};
+/** The same, for a lamp no ray meets where \`own\` is 0. */
+float shareOf2(float own, float other) { return own > 0.0 ? shareOf(own, other) : 1.0; }
 void main() {
   O0 = vec4(0, 0, 0, -1); O1 = vec4(0); O2 = vec4(0, 0, 0, -1); O3 = vec4(0);
   Path p = loadPath();
@@ -466,31 +603,32 @@ void main() {
   ${f.media ? 'if (air && (int(p.depth) >= uBounces || layer(uVol, 0).w < 0.0)) return;' : ''}
   Choice c = loadChoice(); Surf s = loadSurf(); vec3 n = s.normal;
   if (air) c.act = -1;
-  if (c.act == GO) makeLobes(s, n, v.n, -p.rd, v.entering, p.ray.counts.x > 0.0, c.deep);
-  bool first = !air && p.depth == 0.0 && p.obj == -1.0 && c.act != CAUGHT;
-  for (int i = 0; i < 5; i++) {
-    vec3 o = vec3(0), d = vec3(0), a = vec3(0), b = vec3(0); float far = -1.0, group = -1.0; bool tested = true, lit = true;
+  bool both = s.hair > 0.0 || s.translucent > 0.0 || s.transmission > 0.0 || s.coat > 0.0;
+  bool first = !air && p.depth == 0.0 && p.obj == -1.0 && c.act != CAUGHT && c.act != HOLLOW;
+  for (int i = 0; i < 5 * uOnce; i++) {
+    vec3 o = vec3(0), d = vec3(0), a = vec3(0); float far = -1.0, group = -1.0, kind = 0.0; bool tested = true, lit = true; int block = 0;
     bool asks = i == 0 ? air || c.act == GO : ${f.subsurface ? 'i == 1 ? c.act == GO && c.under && layer(uWalk, 0).w == 2.0 : ' : ''}i == 3 && c.act == CAUGHT;
     stage(8 + i);
     if (asks) {
       vec3 from = v.pos;
       ${f.media ? 'if (air) from = layer(uVol, 0).xyz;' : ''}
       ${f.subsurface ? 'if (i == 1) from = layer(uWalk, 0).xyz;' : ''}
-      Light l = pickLight(from); group = l.group;
-      if (l.ok) {
+      // What would go on from here: a ray thrown about evenly; from a medium or a shadow catcher none does.
+      bool none = air || i == 3;
+      Light l = pickLight(from, Ray(DIFFUSE, false, none ? vec4(1, 0, 0, 0) : p.ray.counts + vec4(1, 0, 0, 0)), none ? 1.0 : p.depth + 1.0, i == 3); group = l.group; block = l.block;
+      if (reaches(l, ${f.media ? 'air ? ownerOf(int(layer(uVol, 0).w)) : ' : ''}float(v.obj), i == 3 ? 0.0 : p.depth, i == 0 ? (air ? 16 : 63) : 2)) {
         d = l.dir; tested = l.shadow;
-        if (i == 0 && air) { ${f.media ? 'vec4 C = layer(uVol, 1); a = C.xyz * l.rad * phaseValue(int(layer(uVol, 0).w), C.w, dot(p.rd, d)); o = from; far = l.dist - 1e-3;' : ''} }
+        if (i == 0 && air) { ${f.media ? 'vec4 C = layer(uVol, 1); float way = phaseValue(int(layer(uVol, 0).w), C.w, dot(p.rd, d)); a = C.xyz * l.rad * way * shareOf2(l.chance, way); o = from; far = l.dist - 1e-3;' : ''} }
         else if (i == 0) {
-          lobeValue(d, l.world, l.disc, a, b);
-          if (top(a + b) > 0.0) {
-            vec3 k = p.thr * s.weight * l.rad; a *= k; b *= k; far = l.dist - 2e-4;
+          if (both || dot(d, n) > 0.0 || dot(d, v.n) > 0.0) {
+            a = p.thr * s.weight * l.rad; far = l.dist - 2e-4; kind = float(8 + (l.any ? 2 : 0) + (l.disc ? 4 : 0) + l.rays * 16); O3.w = l.chance;
             o = ${f.hair ? 's.hair > 0.0 ? v.pos + d * s.hairThick * 1.2 : ' : ''}dot(d, n) < 0.0 ? v.hitPos - n * lift(v.hitPos) : v.pos + n * lift(v.pos);
           }
         }
         else {
           vec3 m = n, k = vec3(1);
           ${f.subsurface ? 'if (i == 1) { m = layer(uWalk, 1).xyz; k = p.thr * s.weight * c.weight * layer(uWalk, 2).xyz; }' : ''}
-          if (dot(m, d) > 0.0) { a = k * l.rad / PI * dot(m, d); far = l.dist - 2e-4; o = from + m * lift(from); }
+          if (dot(m, d) > 0.0) { a = k * l.rad / PI * dot(m, d) * (i == 1 ? shareOf2(l.chance, dot(m, d) / PI) : 1.0); far = l.dist - 2e-4; o = from + m * lift(from); }
         }
       }
     } else if (i == 2 && first) { d = cosineDir(n); o = v.pos + n * lift(v.pos); far = uAoDistance; lit = false; }
@@ -498,19 +636,33 @@ void main() {
     if (i == 0) O0.w = group;
     if (far < 0.0) continue;
     if (tested) {
-      if (lit) { vec3 tr = through(o, d, far); a *= tr; b *= tr; }
-      else if (trace(o, d, far, true).tri >= 0) continue;
+      vec3 tr = through(o, d, far, !lit, block);
+      if (lit) a *= tr; else if (tr.x == 0.0) continue;
     }
-    if (i == 0) { O0.rgb = a; O1.rgb = b; }
+    if (i == 0) { O0.rgb = a; O1 = vec4(d, kind); }
     else if (i == 1) O2 = vec4(a, group);
-    else if (i == 2) O1.w = 1.0;
+    else if (i == 2) O1.w += 1.0;
     else O3.y += a.x + a.y + a.z;
   }
 }`;
 
-// Everything one step adds, as (colour, light group) with the pass it belongs to.
+/** What arrived at a surface weighed by its lobes: the first layer its soft light, the second its mirrors', with 1 beside for an open sky. */
+export const shadeProgram = (f) => `${HEAD}${outputs(4)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${LOBES(f)}${CHOICE}
+uniform sampler2DArray uArrives;
+void main() {
+  O0 = layer(uArrives, 0); O1 = layer(uArrives, 1); O2 = layer(uArrives, 2); O3 = layer(uArrives, 3);
+  int kind = int(O1.w);
+  if (kind < 8) { O1.xyz = vec3(0); return; }
+  Path p = loadPath(); Vert v = loadVert(p); Surf s = loadSurf(); Choice c = loadChoice();
+  vec3 soft, gloss, light = O0.rgb;
+  makeLobes(s, s.normal, v.n, -p.rd, v.entering, p.ray.counts.x > 0.0, c.deep);
+  lobeValue(O1.xyz, (kind & 2) != 0, (kind & 4) != 0, O3.w, kind >> 4, soft, gloss);
+  O0.rgb = soft * light; O1 = vec4(gloss * light, kind & 1);
+}`;
+
+// Everything one step adds, as (colour, light group) with the pass it belongs to, each cut to the clamps by how often the path had scattered before.
 const GATHER = (f) => `${CHOICE}
-uniform sampler2DArray uDirect, uSky;
+uniform sampler2DArray uDirect, uSky${f.meets || f.glowBlocks ? ', uMet' : ''};
 uniform float uWorldGroup;
 uniform vec3 uMist;
 const int EMIT = 0, ENV = 1, VOL_D = 2, DIF_D = 3, GLO_D = 4, TRA_D = 5, LATER = 6;
@@ -527,30 +679,41 @@ void gather() {
   if (!p.alive) return;
   vec4 D0 = layer(uDirect, 0), D1 = layer(uDirect, 1);
   bool start = p.depth == 0.0, seen = p.obj != -1.0;
+  float found = p.depth - 1.0;
+  // Light from one lamp is cut as a whole, then shared between its parts again.
+  vec3 both = D0.xyz + D1.xyz, cut = within(both, p.depth);
+  vec3 keep = vec3(both.x != 0.0 ? cut.x / both.x : 0.0, both.y != 0.0 ? cut.y / both.y : 0.0, both.z != 0.0 ? cut.z / both.z : 0.0);
+  ${f.meets || f.glowBlocks ? 'add(straight(p, EMIT), 1, layer(uMet, 0).xyz, -1.0);' : ''}
   ${f.media ? `vec4 G = layer(uVol, 2);
   add(straight(p, EMIT), 1, G.xyz, -1.0);
   if (G.w > 0.5) seen = true;
   p.thr = layer(uVol, 1).xyz;
-  if (inVolume()) { add(start ? VOL_D : LATER, 2, D0.xyz, D0.w); return; }` : ''}
+  if (inVolume()) { add(start ? VOL_D : LATER, 2, within(D0.xyz, p.depth), D0.w); return; }` : ''}
   Vert v = loadVert(p);
-  if (v.tri < 0) { add(straight(p, ENV), 0, p.thr * layer(uSky, 0).xyz, uWorldGroup); if (start && !seen) mist = 1.0; return; }
+  if (v.tri < 0) { add(straight(p, ENV), 0, within(p.thr * layer(uSky, 0).xyz, found), uWorldGroup); if (start && !seen) mist = 1.0; return; }
   Choice c = loadChoice();
-  if (c.act == CAUGHT) return;
+  if (c.act == CAUGHT || c.act == HOLLOW) return;
   Surf s = loadSurf();
+  ${f.veil ? 'if (c.act == VEIL) { add(EMIT, 0, p.thr * s.weight * clamp(s.alpha, 0.0, 1.0) * s.emission, -1.0); return; }' : ''}
   if (start && !seen) {
     float x = clamp((v.t - uMist.x) / max(1e-6, uMist.y), 0.0, 1.0);
     mist = uMist.z == 1.0 ? x : uMist.z == 2.0 ? sqrt(x) : x * x;
     ao = D1.w;
   }
   if ((c.act == PASS || c.act == HOLE) && s.glowing < 0.5) return;
-  add(straight(p, EMIT), 0, p.thr * s.weight * s.emission * (s.glowBelow > 0.5 ? layer(uNext, 5).xyz : vec3(1)), fetch(uData, uObjectAt + v.obj).x);
+  vec4 own = fetch(uData, uObjectAt + v.obj);
+  // What glows may shine on some things only; with blockers of its own it was counted where the ray set out.
+  ${f.glowLinks ? 'if (p.from >= 0.0 && (own.w > 0.0 || (own.z > 0.0 && !masked(int(own.z), int(p.from))))) s.emission = vec3(0);' : ''}
+  vec3 glow = p.thr * s.weight * s.emission * (s.glowBelow > 0.5 ? layer(uNext, 5).xyz : vec3(1));
+  if (top(abs(glow)) > 0.0) glow *= glowShare(p, v.tri, p.gone + v.t);
+  add(straight(p, EMIT), 0, within(glow, found), own.x);
   if (c.act != GO) return;
   if (start) for (int i = 0; i < 3; i++) tones[i] = layer(uNext, 2 + i).xyz;
-  add(start ? (c.behind ? TRA_D : DIF_D) : LATER, 2, D0.xyz, D0.w);
-  add(start ? GLO_D : LATER, 3, D1.xyz, D0.w);
-  ${f.subsurface ? '{ vec4 q = layer(uDirect, 2); add(start ? DIF_D : LATER, 4, q.xyz, q.w); }' : ''}
+  add(start ? (c.behind ? TRA_D : DIF_D) : LATER, 2, D0.xyz * keep, D0.w);
+  add(start ? GLO_D : LATER, 3, D1.xyz * keep, D0.w);
+  ${f.subsurface ? '{ vec4 q = layer(uDirect, 2); add(start ? DIF_D : LATER, 4, within(q.xyz, p.depth), q.w); }' : ''}
 }`;
-const GATHERING = (f) => `${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${OBJECTS}${GATHER(f)}`;
+const GATHERING = (f) => `${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${OBJECTS}${GLOW_CHANCE}${GATHER(f)}`;
 
 /** Adds one step's light to the sample (blended): seven kinds, the three colours, AO and mist. */
 export const gatherProgram = (f) => `${HEAD}${outputs(8)}${GATHERING(f)}
@@ -561,11 +724,11 @@ void main() {
 }`;
 /** The same light, sorted into light groups. */
 export const groupProgram = (f, n) => `${HEAD}${outputs(n)}${GATHERING(f)}
-vec4 of(int g) { vec3 c = vec3(0); for (int i = 0; i < 5; i++) if (parts[i].w == float(g)) c += parts[i].xyz; return vec4(c, 0); }
+vec4 of(int g) { vec3 c = vec3(0); for (int i = 0; i < 5; i++) if (parts[i].w == float(g)) c += parts[i].xyz; ${f.meets || f.glowBlocks ? 'c += layer(uMet, g + 1).xyz; ' : ''}return vec4(c, 0); }
 void main() { gather(); ${Array.from({ length: n }, (_, i) => `O${i} = of(${i});`).join(' ')} }`;
 
 /** Where each path goes next. */
-export const onwardProgram = (f, kit) => `${HEAD}${outputs(PATH_LAYERS)}${PATH}${SAVE_PATH}${VERTEX(f)}${MET(f)}${f.media ? kit : ''}${surfaceCode(f, !f.media)}${f.media ? MEDIA(f) : ''}${CHOICE}${SKY_FLAGS}
+export const onwardProgram = (f, kit) => `${HEAD}${outputs(pathLayers(f))}${PATH}${SAVE_PATH}${VERTEX(f)}${MET(f)}${f.media ? kit : ''}${surfaceCode(f, !f.media)}${f.media ? MEDIA(f) : ''}${CHOICE}${SKY_FLAGS}
 uniform bool uFilmTransparent;
 ${f.subsurface ? 'uniform sampler2DArray uWalk;' : ''}
 Path going(Path p) {
@@ -580,26 +743,39 @@ Path going(Path p) {
     stage(4);
     float z = phaseCosine(int(E.w), C.w, rnd());
     p.rd = turned(p.rd, z, 2.0 * PI * rnd()); p.ro = E.xyz;
-    p.depth += 1.0; p.ray.kind = VOLUME; p.ray.singular = false; p.skySeen = uSkyTable; p.sunSeen = uSkySun;
+    p.chance = phaseValue(int(E.w), C.w, z); p.gone = 0.0; p.fresh = true; p.below = false; p.from = ownerOf(int(E.w));
+    p.depth += 1.0; p.ray.kind = VOLUME; p.ray.singular = false; p.sunSeen = uSkySun;
     return p;
   }` : ''}
   Vert v = loadVert(p);
   if (v.tri < 0) { if (start) p.alpha = uFilmTransparent ? max(0.0, 1.0 - (p.thr.x + p.thr.y + p.thr.z) / 3.0) : 1.0; p.alive = false; return p; }
-  if (start) p.alpha = 1.0;
   Choice c = loadChoice();
+  // A holdout leaves only what veils covered of it.
+  if (c.act == HOLLOW) { p.alpha = p.veiled; p.alive = false; return p; }
+  if (start) p.alpha = 1.0;
+  p.fresh = false;
   Surf s = loadSurf();
   p.thr *= s.weight;
   float e = lift(v.hitPos);
-  if (c.act == CAUGHT) { p.caught = true; p.ro = v.hitPos + p.rd * e; return p; }
+  if (c.act == CAUGHT) { p.caught = true; p.ro = v.hitPos + p.rd * e; p.gone += v.t + e; return p; }
   if (start && p.obj == -1.0) { p.obj = float(v.obj); p.mat = float(v.mat); }
   if (start) p.noted = true;
-  if (c.act == HOLE) { if (start) p.alpha = 0.0; p.alive = false; return p; }
-  if (c.act == PASS) { p.ro = v.hitPos + p.rd * e; p.thr *= s.tint; p.ray.counts.z += 1.0; return p; }
+  if (c.act == HOLE) { if (start) p.alpha = p.veiled; p.alive = false; return p; }
+  ${f.veil ? `if (c.act == VEIL) {
+    float a = clamp(s.alpha, 0.0, 1.0);
+    p.thr *= 1.0 - a; p.alpha = p.veiled = 1.0 - (1.0 - p.veiled) * (1.0 - a);
+    if (p.veiled >= 1.0) { p.alive = false; return p; }
+    p.ro = v.hitPos + p.rd * e; p.gone += v.t + e;
+    return p;
+  }` : ''}
+  if (c.act == PASS) { p.ro = v.hitPos + p.rd * e; p.gone += v.t + e; p.thr *= s.tint; p.ray.counts.z += 1.0; return p; }
   if (c.act == PORTAL) {
     p.thr *= s.portalColor;
     if (s.portal > 1.5 && length(s.portalDirection) > 1e-9) p.rd = normalize(s.portalDirection);
     p.ro = (distance(s.portalPosition, v.pos) < 1e-6 ? v.hitPos : s.portalPosition) + p.rd * e;
     p.ray.counts.z += 1.0;
+    // No lamp was looked for through it.
+    p.chance = 1e30; p.gone = 0.0;
     return p;
   }
   if (c.act == STOP || !c.ok) { p.alive = false; return p; }
@@ -611,14 +787,15 @@ Path going(Path p) {
   if (c.under) {
     ${f.subsurface ? `vec4 W = layer(uWalk, 0); vec3 m = layer(uWalk, 1).xyz;
     if (W.w != 2.0) { p.alive = false; return p; }
-    p.thr *= layer(uWalk, 2).xyz; p.rd = cosineDir(m); p.ro = W.xyz + m * lift(W.xyz);` : ''}
+    p.thr *= layer(uWalk, 2).xyz; p.rd = cosineDir(m); p.ro = W.xyz + m * lift(W.xyz); c.chance = max(0.0, dot(m, p.rd)) / PI;` : ''}
   } else {
     p.rd = c.d;
     p.ro = ${f.hair ? 's.hair > 0.0 ? v.pos + p.rd * s.hairThick * 1.2 : ' : ''}c.below ? v.hitPos - v.n * e : v.pos + v.n * e;
   }
+  p.chance = c.chance; p.gone = 0.0; p.fresh = true; p.below = c.below; p.from = float(v.obj);
   p.ray.kind = c.kind; p.ray.singular = !spread && c.rough <= 0.01;
   if (c.kind == DIFFUSE) p.ray.counts.x += 1.0; else if (c.kind == GLOSSY) p.ray.counts.y += 1.0; else p.ray.counts.w += 1.0;
-  p.skySeen = spread && uSkyTable; p.sunSeen = (spread || c.rough > 0.1) && uSkySun;
+  p.sunSeen = (spread || c.rough > 0.1) && uSkySun;
   if (start) p.lobe = lobe;
   // Russian roulette after a few bounces, so dark paths end early without bias.
   if (p.depth > 2.0) { float q = min(0.95, top(p.thr)); if (rnd() > q) p.alive = false; p.thr /= max(1e-9, q); }
@@ -627,12 +804,13 @@ Path going(Path p) {
 }
 void main() { savePath(going(loadPath())); }`;
 
-const atFirst = (f, n, writes) => `${HEAD}${outputs(n)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${f.catchers ? CATCHER : ''}
+const atFirst = (f, n, writes) => `${HEAD}${outputs(n)}${PATH}${VERTEX(f)}${MET(f)}${surfaceCode(f)}${f.catchers ? CATCHER : OBJECTS}
 void main() {
   Path p = loadPath();
   if (!p.alive || p.depth > 0.0 || p.noted || inVolume()) discard;
   Vert v = loadVert(p);
   if (v.tri < 0) discard;
+  ${f.holdouts ? 'if ((int(fetch(uData, uObjectAt + v.obj).y) & 2) != 0) discard;' : ''}
   ${f.catchers ? 'if (isCatcher(p, v)) discard;' : ''}
   Surf s = loadSurf();
   ${writes}
@@ -642,16 +820,14 @@ export const firstProgram = (f) => atFirst(f, 5, 'O0 = vec4(v.t, float(v.tri), v
 /** Its colour and normal added up over the samples (blended), for the denoiser. */
 export const guideProgram = (f) => atFirst(f, 2, 'O0 = vec4(s.baseColor, 1); O1 = vec4(s.normal, 1);');
 
-/** A finished sample joins the sums (blended), clamped so that one rare huge value cannot ruin a pixel. Sixteen layers: SUM_LAYERS. */
+/** A finished sample joins the sums (blended); its light was already cut to the clamps where it came. Sixteen layers: SUM_LAYERS. */
 export const sumProgram = () => `${HEAD}${outputs(16)}${PATH}
 uniform sampler2DArray uSampleLight;
 float clean(float x) { return x >= 0.0 || x < 0.0 ? x : 0.0; }
 void main() {
   Path p = loadPath();
   vec4 a[8]; for (int i = 0; i < 8; i++) { vec4 x = layer(uSampleLight, i); a[i] = vec4(clean(x.x), clean(x.y), clean(x.z), x.w); }
-  vec3 c = a[0].rgb + a[1].rgb + a[2].rgb + a[3].rgb + a[4].rgb + a[5].rgb + a[6].rgb;
-  vec3 k = p.caught ? vec3(1) : vec3(c.x > 20.0 ? 20.0 / c.x : 1.0, c.y > 20.0 ? 20.0 / c.y : 1.0, c.z > 20.0 ? 20.0 / c.z : 1.0);
-  c = min(c, vec3(20));
+  vec3 c = a[0].rgb + a[1].rgb + a[2].rgb + a[3].rgb + a[4].rgb + a[5].rgb + a[6].rgb, k = vec3(1);
   vec3 later = a[6].rgb * k;
   O0 = p.caught ? vec4(0) : vec4(c, p.alpha);
   O1 = vec4(a[3].rgb * k, a[7].w); O2 = vec4(p.lobe == 0 ? later : vec3(0), a[6].w);
@@ -662,14 +838,9 @@ void main() {
   O11 = vec4(a[0].w, a[1].w, a[2].w, 0); O12 = vec4(a[3].w, a[4].w, a[5].w, 0); O13 = vec4(a[7].rgb, 0);
   O14 = p.caught ? vec4(c, p.alpha) : vec4(0); O15 = vec4(p.caught ? 1 : 0, 0, 0, 0);
 }`;
-export const groupSumProgram = (n) => `${HEAD}${outputs(n)}${PATH}
-uniform sampler2DArray uSampleLight, uSampleGroups;
-void main() {
-  Path p = loadPath();
-  vec3 c = vec3(0); for (int i = 0; i < 7; i++) c += layer(uSampleLight, i).rgb;
-  vec3 k = p.caught ? vec3(1) : vec3(c.x > 20.0 ? 20.0 / c.x : 1.0, c.y > 20.0 ? 20.0 / c.y : 1.0, c.z > 20.0 ? 20.0 / c.z : 1.0);
-  ${Array.from({ length: n }, (_, i) => `O${i} = vec4(layer(uSampleGroups, ${i}).rgb * k, 0);`).join(' ')}
-}`;
+export const groupSumProgram = (n) => `${HEAD}${outputs(n)}
+uniform sampler2DArray uSampleGroups;
+void main() { ${Array.from({ length: n }, (_, i) => `O${i} = vec4(layer(uSampleGroups, ${i}).rgb, 0);`).join(' ')} }`;
 /** Shadow catchers: the light they would get and the light they get, added up (blended). */
 export const catchProgram = () => `${HEAD}${outputs(1)}
 uniform sampler2DArray uDirect;

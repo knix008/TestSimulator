@@ -5,6 +5,7 @@ import { register } from '../core/ops.js';
 import { simBaked, simCache } from '../core/simulation.js';
 import { VDB_COMPRESSIONS, isVDB, readVDB, writeVDB } from '../core/vdb.js';
 import { SEQUENCE_MODES, VOLUME_WIREFRAMES, fileVolume, forgetVolumeFiles, gridList, pathNumber, pathOfFrame, putVolumeFile, smokeGrids, volumeContent, volumeFile, volumeGrids, volumePaths, whenVolumeWanted } from '../core/volumeobj.js';
+import { defaultPoints, pointAttributes } from '../core/volumepoints.js';
 import { isTauri, saveBlobFile } from '../platform/native.js';
 import { loadVolumeFile, loadVolumeFrames, loadWantedVolumes, setProjectPlace } from '../platform/volumes.js';
 import { progressDialog, showError } from './dialogs.js';
@@ -178,6 +179,9 @@ async function exportVolume(app, obj, { compression = 'BLOSC', half = true, anim
 const size = (n) => (n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const short = (x) => (Math.abs(x) >= 1000 || (x !== 0 && Math.abs(x) < 0.01) ? x.toExponential(1) : String(+x.toFixed(2)));
 
+/** The grids that may tell how a volume moves: those with three numbers a voxel, and three of one name that end in x, y and z. */
+const velocityNames = (list) => list.filter((g) => !g.points && !g.error).flatMap((g) => (/^vec3/.test(g.type) ? [g.name] : /x$/.test(g.name) && ['y', 'z'].every((w) => list.some((o) => o.name === g.name.replace(/x$/, w))) ? [g.name.replace(/[._]?x$/, '')] : [])).filter(Boolean);
+
 /** The panels of a volume's data. */
 export function volumePanels(app, obj) {
   const d = obj.data;
@@ -214,11 +218,26 @@ export function volumePanels(app, obj) {
         ...(d.isSequence ? [num('frameDuration', t('Frames', '프레임 수'), { int: true, step: 1, min: 0 }, 1), num('frameStart', t('Start Frame', '시작 프레임'), { int: true, step: 1 }, 1), num('frameOffset', t('Offset', '오프셋'), { int: true, step: 1 }), pick('sequenceMode', 'CLIP', SEQUENCE_MODES.map((m) => [m, { CLIP: t('Clip', '범위만'), EXTEND: t('Extend', '끝에서 멈춤'), REPEAT: t('Repeat', '반복'), PING_PONG: t('Ping-Pong', '왕복') }[m]]), t('Mode', '방식'))] : []),
       ], { icon: 'video' }),
       panel('d-volume-grids', t('Grids', '격자'), list.length ? list.map((g) => h('button', {
-        type: 'button', className: `volume-grid${(d.shownGrid || 'density') === g.name ? ' active' : ''}`, dataset: { testid: `volume-grid-${g.name}` }, disabled: Boolean(g.error),
-        title: g.error ?? t(`${g.class}, ${g.count.toLocaleString()} active voxels, ${g.range.map(short).join(' to ')}`, `${g.class}, 활성 복셀 ${g.count.toLocaleString()}개, ${g.range.map(short).join(' ~ ')}`),
-        onClick: () => { d.shownGrid = g.name; changed(t('Shown Grid', '표시할 격자')); },
-      }, icon('mod-remesh', 13), h('span', { className: 'name' }, g.name), h('span', { className: 'dim' }, g.error ? t('not read', '읽지 못함') : `${g.type}${g.half ? ' 16' : ''} · ${g.count.toLocaleString()}`))) : [noteLine(t('There are no grids at this frame.', '이 프레임에는 격자가 없습니다.'))], { icon: 'mod-remesh' }),
+        type: 'button', className: `volume-grid${(g.points ? d.pointsShown !== false : (d.shownGrid || 'density') === g.name) ? ' active' : ''}`, dataset: { testid: `volume-grid-${g.name}` }, disabled: Boolean(g.error),
+        title: g.error ?? (g.points ? t('Points: click to show or hide them', '점: 누르면 보이거나 숨깁니다') : t(`${g.class}, ${g.count.toLocaleString()} active voxels, ${g.range.map(short).join(' to ')}`, `${g.class}, 활성 복셀 ${g.count.toLocaleString()}개, ${g.range.map(short).join(' ~ ')}`)),
+        onClick: () => { if (g.points) { d.pointsShown = d.pointsShown === false; changed(t('Show Points', '점 보이기')); return; } d.shownGrid = g.name; changed(t('Shown Grid', '표시할 격자')); },
+      }, icon(g.points ? 'particles' : 'mod-remesh', 13), h('span', { className: 'name' }, g.name), h('span', { className: 'dim' }, g.error ? t('not read', '읽지 못함') : `${g.points ? t('points', '점') : `${g.type}${g.half ? ' 16' : ''}`} · ${g.count.toLocaleString()}`))) : [noteLine(t('There are no grids at this frame.', '이 프레임에는 격자가 없습니다.'))], { icon: 'mod-remesh' }),
     ] : []),
+    ...(list.some((g) => g.points) ? [panel('d-volume-points', t('Points', '점'), (() => {
+      for (const [key, value] of Object.entries(defaultPoints())) d[key] ??= value;
+      const from = (wide) => [['', t('Automatic', '자동')], ['NONE', t('None', '없음')], ...pointAttributes(d, app.doc.frame, wide).map((name) => [name, name])];
+      return [
+        check('pointsShown', t('Show Points', '점 보이기')),
+        ...(d.pointsShown ? [
+          num('pointRadius', t('Radius', '반지름'), { step: 0.01, min: 0 }, 0),
+          d.pointRadius > 0 ? null : noteLine(t('Radius 0: a quarter of the grid\'s voxel, for points without a size of their own.', '반지름 0: 크기 값이 없는 점은 격자 복셀의 1/4 크기로 보입니다.')),
+          pick('pointSize', '', from(1), t('Radius From', '반지름 값')),
+          num('pointScale', t('Radius Scale', '반지름 배율'), { step: 0.1, min: 0 }, 1),
+          pick('pointColour', '', from(3), t('Color From', '색 값')),
+          num('pointsMost', t('Max Points', '최대 점 수'), { int: true, decimals: 1, step: 10000, min: 1, max: 1000000 }, 100000),
+        ] : []),
+      ].filter(Boolean);
+    })(), { icon: 'particles' })] : []),
     panel('d-volume-view', t('Viewport Display', '뷰포트 표시'), [
       pick('wireframe', 'BOUNDS', (file ? VOLUME_WIREFRAMES : ['NONE', 'BOUNDS']).map((w) => [w, { NONE: t('None', '없음'), BOUNDS: t('Bounds', '경계'), BOXES: t('Boxes', '상자'), POINTS: t('Points', '점') }[w]]), t('Wireframe', '와이어프레임')),
       file && (d.wireframe === 'BOXES' || d.wireframe === 'POINTS') ? pick('wireDetail', 'COARSE', [['COARSE', t('Coarse', '거칠게')], ['FINE', t('Fine', '세밀하게')]], t('Detail', '세밀도')) : null,
@@ -230,6 +249,11 @@ export function volumePanels(app, obj) {
     panel('d-volume-render', t('Render', '렌더'), [
       pick('space', 'WORLD', [['OBJECT', t('Object', '오브젝트')], ['WORLD', t('World', '월드')]], t('Space', '공간')),
       file ? num('clipping', t('Clipping', '잘라내기'), { step: 0.001, min: 0, max: 1 }) : null,
+      ...(file ? [
+        pick('velocityGrid', '', [['', t('Automatic', '자동')], ...[...new Set([...velocityNames(list), d.velocityGrid].filter(Boolean))].map((name) => [name, name])], t('Velocity Grid', '속도 격자')),
+        pick('velocityUnit', 'FRAME', [['FRAME', t('Frame', '프레임')], ['SECOND', t('Second', '초')]], t('Velocity Unit', '속도 단위')),
+        num('velocityScale', t('Velocity Scale', '속도 배율'), { step: 0.1 }, 1),
+      ] : []),
       ...(shownMaterial ? [noteLine(t('A material with a Volume shades it; without one, these colors do.', 'Volume이 있는 재질이 있으면 재질로, 없으면 아래 색으로 그립니다.'))] : []), ...look,
     ].filter(Boolean), { icon: 'render' }),
   ];

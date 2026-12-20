@@ -151,7 +151,7 @@ describe('decimate', () => {
   });
   test('flat parts go first: a subdivided cube keeps its corners', () => {
     let m = allSelected(cubeMesh(2));
-    ops.subdivideFaces(m, 4);
+    ops.subdivideFaces(m, 15);
     m = decimateQuadric(m, 0.05);
     for (const corner of [[1, 1, 1], [-1, -1, -1], [1, -1, 1]]) assert.ok(m.verts.some((v) => v3.dist(v, corner) < 1e-6), corner.join());
     assert.ok(Math.abs(signedVolume(m) - 8) < 1e-6);
@@ -163,7 +163,7 @@ describe('decimate', () => {
   });
   test('planar merges flat neighbours into one face and leaves bends alone', () => {
     let m = allSelected(cubeMesh(2));
-    ops.subdivideFaces(m, 2);
+    ops.subdivideFaces(m, 3);
     m = decimatePlanar(m, 5);
     assert.equal(m.faces.length, 6);
     assert.equal(m.verts.length, 8);
@@ -172,7 +172,7 @@ describe('decimate', () => {
   test('the modifier chooses the mode', () => {
     assert.ok(applyModifier(icoSphereMesh(1, 1), { ...createModifier('DECIMATE'), ratio: 0.5 }).faces.length <= 41);
     let box = allSelected(cubeMesh(2));
-    ops.subdivideFaces(box, 2);
+    ops.subdivideFaces(box, 3);
     box = applyModifier(box, { ...createModifier('DECIMATE'), mode: 'PLANAR', angle: 5 });
     assert.equal(box.faces.length, 6);
   });
@@ -191,7 +191,7 @@ describe('shrinkwrap modes', () => {
   test('the modifier: project and nearest vertex', () => {
     const target = plane();
     const mesh = cubeMesh(1);
-    const projected = applyModifier(mesh, { ...createModifier('SHRINKWRAP'), object: 'x', mode: 'PROJECT' }, { meshInLocal: () => target });
+    const projected = applyModifier(mesh, { ...createModifier('SHRINKWRAP'), object: 'x', mode: 'PROJECT', projectZ: true }, { meshInLocal: () => target });
     for (const v of projected.verts) assert.ok(Math.abs(v[2] - 2) < 1e-9);
     const nearest = applyModifier(mesh, { ...createModifier('SHRINKWRAP'), object: 'x', mode: 'NEAREST_VERTEX' }, { meshInLocal: () => target });
     for (const v of nearest.verts) assert.ok(target.verts.some((u) => v3.dist(u, v) < 1e-9));

@@ -163,7 +163,7 @@ export class Crate {
         else {
           const element = elements[here];
           const name = this.tokens[Math.abs(element)];
-          path = element < 0 ? `${parent}.${name}` : parent === '/' ? `/${name}` : `${parent}/${name}`;
+          path = element < 0 ? `${parent}.${name}` : parent === '/' ? `/${name}` : name.startsWith('{') || parent.endsWith('}') ? parent + name : `${parent}/${name}`;
         }
         this.paths[indexes[here]] = path;
         hasChild = jumps[here] > 0 || jumps[here] === -1;
@@ -232,6 +232,15 @@ export class Crate {
     switch (type) {
       case 9: return v.getFloat64(at, true);
       case 5: return Number(v.getBigInt64(at, true));
+      case 56: return v.getFloat64(at, true);
+      case 31: return this.dictionary({ at });
+      case 32: return this.listOp(at, (c) => { c.at += 4; return this.tokens[v.getUint32(c.at - 4, true)]; });
+      case 33: return this.listOp(at, (c) => { c.at += 4; return this.strings[v.getUint32(c.at - 4, true)]; });
+      case 40: { const n = this.u64(at); return Array.from({ length: n }, (_, i) => this.paths[v.getUint32(at + 8 + i * 4, true)]); }
+      case 45: { const n = this.u64(at); return Object.fromEntries(Array.from({ length: n }, (_, i) => [this.strings[v.getUint32(at + 8 + i * 8, true)], this.strings[v.getUint32(at + 12 + i * 8, true)]])); }
+      case 49: { const n = this.u64(at); return Array.from({ length: n }, (_, i) => [v.getFloat64(at + 8 + i * 16, true), v.getFloat64(at + 16 + i * 16, true)]); }
+      case 50: { const n = this.u64(at); return Array.from({ length: n }, (_, i) => this.strings[v.getUint32(at + 8 + i * 4, true)]); }
+      case 52: return this.value(v.getBigUint64(at + Number(v.getBigInt64(at, true)), true));
       case 6: return this.u64(at);
       case 41: { const n = this.u64(at); return Array.from({ length: n }, (_, i) => this.tokens[v.getUint32(at + 8 + i * 4, true)]); }
       case 46: return this.timeSamples(at);
@@ -249,13 +258,14 @@ export class Crate {
     const header = this.bytes[at];
     const cursor = { at: at + 1 };
     const out = [];
-    for (const [bit, keep] of [[2, true], [4, true], [32, true], [64, true], [8, false], [16, false]]) {
+    const [deleted, after] = [[], []];
+    for (const [bit, to] of [[2, [out]], [4, [out]], [32, [out]], [64, [out, after]], [8, [deleted]], [16, []]]) {
       if (!(header & bit)) continue;
       const n = this.u64(cursor.at);
       cursor.at += 8;
-      for (let i = 0; i < n; i++) { const x = item(cursor); if (keep) out.push(x); }
+      for (let i = 0; i < n; i++) { const x = item(cursor); for (const list of to) list.push(x); }
     }
-    return out;
+    return Object.defineProperties(out, { explicit: { value: Boolean(header & 1) }, deleted: { value: deleted }, after: { value: after } });
   }
 
   /** A dictionary passed over: a count, then keys with values reached by an offset (nested data before the value's rep). */
@@ -269,21 +279,39 @@ export class Crate {
     }
   }
 
+  /** A dictionary: { name: { value } }, each value reached by an offset from where it stands. */
+  dictionary(cursor) {
+    const n = this.u64(cursor.at);
+    cursor.at += 8;
+    const out = {};
+    for (let i = 0; i < n; i++) {
+      const key = this.strings[this.view.getUint32(cursor.at, true)];
+      cursor.at += 4;
+      const offset = Number(this.view.getBigInt64(cursor.at, true));
+      out[key] = { value: this.value(this.view.getBigUint64(cursor.at + offset, true)) };
+      cursor.at += offset + 8;
+    }
+    return out;
+  }
+
   /** A reference: a file (empty for this one), a prim path, a time offset and scale, custom data. */
   reference(cursor) {
     const asset = this.strings[this.view.getUint32(cursor.at, true)];
     const path = this.paths[this.view.getUint32(cursor.at + 4, true)];
+    const [offset, scale] = [this.view.getFloat64(cursor.at + 8, true), this.view.getFloat64(cursor.at + 16, true)];
     cursor.at += 8 + 16;
     this.skipDictionary(cursor);
-    return { ...(asset ? { asset } : {}), ...(path ? { path } : {}) };
+    return { ...(asset ? { asset } : {}), ...(path ? { path } : {}), ...(offset || scale !== 1 ? { offset, scale } : {}) };
   }
 
   /** A payload: a file, a prim path and a time offset. */
   payload(cursor) {
     const asset = this.strings[this.view.getUint32(cursor.at, true)];
     const path = this.paths[this.view.getUint32(cursor.at + 4, true)];
-    cursor.at += 8 + (this.version[0] > 0 || this.version[1] >= 8 ? 16 : 0);
-    return { ...(asset ? { asset } : {}), ...(path ? { path } : {}) };
+    const timed = this.version[0] > 0 || this.version[1] >= 8;
+    const [offset, scale] = timed ? [this.view.getFloat64(cursor.at + 8, true), this.view.getFloat64(cursor.at + 16, true)] : [0, 1];
+    cursor.at += 8 + (timed ? 16 : 0);
+    return { ...(asset ? { asset } : {}), ...(path ? { path } : {}), ...(offset || scale !== 1 ? { offset, scale } : {}) };
   }
 
   numbers(kind, at, count) {
@@ -311,7 +339,10 @@ export class Crate {
       case 3: case 4: return this.numbers('i32', start, count);
       case 8: return this.numbers('f32', start, count);
       case 9: return this.numbers('f64', start, count);
-      case 11: return Array.from({ length: count }, (_, i) => this.tokens[v.getUint32(start + i * 4, true)]);
+      case 5: case 6: return Array.from({ length: count }, (_, i) => Number(v.getBigInt64(start + i * 8, true)));
+      case 1: case 2: return Array.from(this.bytes.subarray(start, start + count), type === 1 ? Boolean : Number);
+      case 11: case 12: return Array.from({ length: count }, (_, i) => this.tokens[v.getUint32(start + i * 4, true)]);
+      case 56: return this.numbers('f64', start, count);
       case 10: return Array.from({ length: count }, (_, i) => this.strings[v.getUint32(start + i * 4, true)]);
       case 7: return this.numbers('f16', start, count);
       default: {
@@ -330,14 +361,15 @@ export class Crate {
     const header = this.bytes[at];
     let cursor = at + 1;
     const out = [];
+    const deleted = [];
     // Explicit, added, prepended, appended, deleted, ordered: each a count and that many path indexes.
-    for (const [bit, keep] of [[2, true], [4, true], [32, true], [64, true], [8, false], [16, false]]) {
+    for (const [bit, to] of [[2, out], [4, out], [32, out], [64, out], [8, deleted], [16, null]]) {
       if (!(header & bit)) continue;
       const n = this.u64(cursor);
-      for (let i = 0; i < n; i++) { const p = this.paths[this.view.getUint32(cursor + 8 + i * 4, true)]; if (keep && !out.includes(p)) out.push(p); }
+      for (let i = 0; i < n; i++) { const p = this.paths[this.view.getUint32(cursor + 8 + i * 4, true)]; if (to && !to.includes(p)) to.push(p); }
       cursor += 8 + n * 4;
     }
-    return out;
+    return Object.defineProperties(out, { explicit: { value: Boolean(header & 1), writable: true }, deleted: { value: deleted, writable: true } });
   }
 
   /** Times, then a jump, then a count and that many reps. */

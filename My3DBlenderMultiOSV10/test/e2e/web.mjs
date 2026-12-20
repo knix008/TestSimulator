@@ -1091,6 +1091,8 @@ await test('Paint workspace: Add Paint Texture, then a real stroke changes the p
   eq(await count(), 0, 'blank');
   const shot = await canvasStats();
   const top = await screenPos([0, 0, 1]);
+  // The brush is a disc on the screen: small enough here to stay on the top of the cube.
+  await js("window.__my3d.editorsOf('view3d')[0].api.tool.radius = 0.15");
   await cdp.drag([top.x - 15, top.y], [top.x + 15, top.y], 5);
   await frame();
   await sleep(80);
@@ -1201,7 +1203,7 @@ await test('Node groups: Ctrl+G makes a group, Tab goes in and out, Alt+G undoes
   await press('Tab', {});
   await frame();
   assert(await exists('node-NG_INPUT'), 'inside the group');
-  assert((await js(`document.querySelector(${JSON.stringify(tid('node-crumb'))}).textContent`)).includes('NodeGroup'), 'the header says where we are');
+  assert((await js(`document.querySelector(${JSON.stringify(tid('node-crumb'))}).textContent`)).includes('Math'), 'the header says where we are');
   await press('Tab', {});
   await frame();
   assert(await exists('node-GROUP'), 'back outside');
@@ -1317,6 +1319,198 @@ await test('Asset Browser: previews draw, a double-click gives the selection a m
   eq(await js("document.querySelectorAll('.asset-card').length"), 3, 'the catalog filters');
   await sleep(400);
   await cdp.screenshot(path.join(shots, 'assets.png'));
+});
+
+await test('Asset catalogs: made, named, nested, filled by a drop and undone; tags, My Library in its database, a preview from the 3D view, the shelf in every mode, the outliner, drops on node editors', async () => {
+  const library = await js("window.__my3d.ctx.library.ready.then(() => JSON.stringify([window.__my3d.ctx.library.list(), window.__my3d.ctx.library.catalogs()]))");
+  const type = async (text) => { await cdp.send('Input.insertText', { text }); await press('Enter'); };
+  const paths = () => doc('(doc.assetCatalogs ?? []).map((c) => c.path)');
+  await js("window.__my3d.fileSaved(); window.__my3d.op('wm.new')");
+  await click('ws-assets');
+  await waitFor(() => exists('asset-lib_gold'), 5000);
+  await click('asset-mark');
+  await click('asset-mark-OBJECT');
+  const cube = await doc('doc.objects.find((o) => o.asset).id');
+  await waitFor(() => exists(`asset-${cube}`), 5000);
+  await click('catalog-bar-new');
+  await waitFor(() => exists('catalog-name'), 3000);
+  await type('Furniture');
+  await click('asset-cat-Furniture', 'right');
+  await click('catalog-new');
+  await waitFor(() => exists('catalog-name'), 3000);
+  await type('Chairs');
+  eq(await paths(), ['Furniture', 'Furniture/Chairs'], 'a catalog in a catalog');
+  // Dropped on the catalog, the cube is in it.
+  await click('asset-cat-all');
+  const drag = (from, to) => js(`(() => {
+    const [a, b] = [${JSON.stringify(tid(from))}, ${JSON.stringify(tid(to))}].map((s) => document.querySelector(s));
+    const dt = new DataTransfer();
+    const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+    fire(a, 'dragstart'); fire(b, 'dragover'); fire(b, 'drop'); if (a.isConnected) fire(a, 'dragend');
+  })()`);
+  await drag(`asset-${cube}`, 'asset-cat-Furniture/Chairs');
+  await frame();
+  eq(await doc('doc.objects.find((o) => o.asset).asset.catalog === doc.assetCatalogs[1].id'), true, 'in the catalog');
+  await click('asset-cat-Furniture');
+  eq(await js("document.querySelectorAll('.asset-grid .asset-card').length"), 1, 'a catalog shows what is inside it');
+  // A catalog is dragged to the top; undoing catalogs and undoing the document are apart.
+  await drag('asset-cat-Furniture/Chairs', 'asset-cat-all');
+  await frame();
+  eq(await paths(), ['Chairs', 'Furniture'], 'moved');
+  await click('catalog-bar-undo');
+  eq(await paths(), ['Furniture', 'Furniture/Chairs'], 'and back');
+  await js("window.__my3d.op('ed.undo')");
+  await frame();
+  eq(await doc('[doc.objects.find((o) => o.asset).asset.catalog, doc.assetCatalogs.length]'), ['', 2], 'the drop is undone, the catalogs stay');
+  await js("window.__my3d.op('ed.redo')");
+  // What it says about itself.
+  await click('asset-cat-all');
+  await click(`asset-${cube}`);
+  await click('asset-tag-add');
+  await type('wood');
+  eq(await doc('doc.objects.find((o) => o.asset).asset.tags'), ['wood'], 'a tag');
+  await js("(() => { const s = document.querySelector('[data-testid=asset-search]'); s.value = 'wood'; s.dispatchEvent(new Event('input')); })()");
+  await frame();
+  eq(await js("document.querySelectorAll('.asset-grid .asset-card').length"), 1, 'found by its tag');
+  await js("(() => { const s = document.querySelector('[data-testid=asset-search]'); s.value = ''; s.dispatchEvent(new Event('input')); })()");
+  // A piece of the 3D view becomes its preview.
+  await click(`asset-${cube}`);
+  await click('asset-shot');
+  const view = await viewRect();
+  await cdp.drag([view.cx - 60, view.cy - 60], [view.cx + 60, view.cy + 60]);
+  await waitFor(() => doc('Boolean(doc.objects.find((o) => o.asset).preview)'), 5000);
+  // Into My Library, with a node group; used from there it brings a second cube that shares its mesh's material.
+  await click(`asset-${cube}`, 'right');
+  await click('asset-menu-save');
+  // It is in the program's own database, not in the small storage of the browser.
+  const last = await js(`window.__my3d.ctx.library.settled().then(() => import('/src/platform/assetdb.js')).then((m) => m.assetDatabase().read()).then((x) => JSON.parse(x.rows.at(-1).text))`);
+  eq(last.tags, ['wood'], 'kept with its tag');
+  eq(await js("localStorage.getItem('my3d.assetLibrary')"), null, 'nothing in the small storage');
+  const kept = last.id;
+  const count = await doc('doc.objects.length');
+  await click(`asset-${kept}`);
+  await click('asset-use');
+  eq(await doc('doc.objects.length'), count + 1, 'another cube');
+  // Every width of the area keeps the whole header.
+  const cut = await js(`(() => { const hdr = document.querySelector('[data-testid=area-assets] .area-header'); const r = hdr.getBoundingClientRect(); return [...hdr.querySelectorAll('button, select, input')].filter((x) => x.offsetWidth && x.getBoundingClientRect().right > r.right + 1).length; })()`);
+  eq(cut, 0, 'nothing is cut off');
+  await cdp.screenshot(path.join(shots, 'asset-catalogs.png'));
+  // The shelf at the foot of the view while sculpting.
+  await js("window.__my3d.op('object.mode_set', { mode: 'SCULPT' })");
+  await click('asset-shelf-tab');
+  await click('shelf-brush:grab');
+  eq(await js("document.querySelector('[data-testid=\"shelf-brush:grab\"]').classList.contains('on')"), true, 'the brush in hand');
+  await cdp.screenshot(path.join(shots, 'asset-shelf.png'));
+  const search = async (text) => { await js(`(() => { const s = document.querySelector('[data-testid=shelf-search]'); s.value = ${JSON.stringify(text)}; s.dispatchEvent(new Event('input')); })()`); await frame(); return js("[...document.querySelectorAll('.shelf-grid .asset-card')].map((x) => x.textContent)"); };
+  await click('shelf-search');
+  await cdp.send('Input.insertText', { text: 'snake' });
+  await frame();
+  const found = await js("[...document.querySelectorAll('.shelf-grid .asset-card')].map((x) => x.textContent)");
+  assert(found.length > 0 && found.every((x) => /snake/i.test(x)), `typed into the search: ${found}`);
+  eq(await doc('doc.mode'), 'SCULPT', 'letters are not shortcuts there');
+  await press('Escape');
+  assert((await js("document.querySelectorAll('.shelf-grid .asset-card').length")) > found.length, 'Esc shows all again');
+  // Every mode has its own brushes there; the one that is pressed is taken up.
+  for (const [mode, prefix] of [['VERTEX_PAINT', 'VERTEX'], ['WEIGHT_PAINT', 'WEIGHT'], ['TEXTURE_PAINT', 'IMAGE']]) {
+    await js(`window.__my3d.op('object.mode_set', { mode: '${mode}' })`);
+    await frame();
+    eq(await doc('doc.mode'), mode, 'the mode');
+    const ids = await js("[...document.querySelectorAll('.shelf-grid .asset-card')].map((x) => x.dataset.testid)");
+    assert(ids.length > 2, `${mode}: ${ids}`);
+    await click(ids.at(-1));
+    eq(await js(`import('/src/core/brushes.js').then((m) => 'shelf-brush:' + m.activeBrushId(window.__my3d.doc, '${prefix}'))`), ids.at(-1), `${mode}: the brush in hand`);
+    eq(await js("(() => { const r = document.querySelector('[data-testid=asset-shelf]').getBoundingClientRect(); return [...document.querySelectorAll('.shelf-head button, .shelf-head input')].filter((x) => x.offsetWidth && x.getBoundingClientRect().right > r.right + 1).length; })()"), 0, `${mode}: nothing is cut off`);
+  }
+  await search('');
+  await click('shelf-close');
+  await js("window.__my3d.op('object.mode_set', { mode: 'OBJECT' })");
+  // A geometry node group that is an asset is offered as a modifier.
+  await js("window.__my3d.op('node.new_node_tree', { type: 'GEOMETRY', name: 'Rocks' })");
+  await js("(() => { const d = window.__my3d.doc; const g = d.nodeGroups.at(-1); window.__my3d.op('asset.mark', { id_type: 'NODETREE', id_name: g.id }); })()");
+  const name = await doc('doc.nodeGroups.at(-1).name');
+  const had = await doc('active.modifiers.length');
+  await js("document.querySelector('[data-testid=tab-modifiers]')?.click()");
+  await click('add-modifier');
+  await click('add-mod-groups');
+  await click(`add-mod-group-${name}`);
+  eq(await doc('active.modifiers.length'), had + 1, 'as a modifier');
+  // Marking from the outliner.
+  await click('ws-layout');
+  await js("window.__my3d.op('mesh.primitive_uv_sphere_add')");
+  const ball = await doc('active.name');
+  await click(`outliner-${ball}`, 'right');
+  await click('ol-asset');
+  await click('asset.mark');
+  eq(await doc('Boolean(active.asset)'), true, 'marked in the outliner');
+  await click(`outliner-${ball}`, 'right');
+  await click('ol-asset');
+  await click('asset.clear');
+  eq(await doc('Boolean(active.asset)'), false, 'and cleared');
+  // Dropped on a node editor, things of the outliner, assets and picture files become nodes where they were dropped.
+  const other = await doc("doc.objects.find((o) => o.type === 'LIGHT')");
+  await js("window.__my3d.op('node.new_geometry_nodes_modifier')");
+  await click('ws-geonodes');
+  await waitFor(() => exists('node-editor'), 5000);
+  const drop = (fill) => js(`(async () => {
+    const to = document.querySelector('[data-testid=node-editor]');
+    const r = to.getBoundingClientRect();
+    const dt = new DataTransfer();
+    await (${fill})(dt);
+    const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+    const over = new DragEvent('dragover', at);
+    to.dispatchEvent(over);
+    to.dispatchEvent(new DragEvent('drop', at));
+    await window.__my3d.ctx.dropped;
+    return over.defaultPrevented;
+  })()`);
+  const types = () => doc("active.modifiers.at(-1).graph.nodes.map((n) => n.type)");
+  const row = (name) => `(dt) => document.querySelector('[data-testid="outliner-${name}"]').dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }))`;
+  const asset = (id) => `(dt) => dt.setData('application/x-my3d-library', JSON.stringify({ kind: 'asset', id: '${id}' }))`;
+  const picture = "async (dt) => { const c = document.createElement('canvas'); c.width = c.height = 4; dt.items.add(new File([await new Promise((r) => c.toBlob(r))], 'spot.png', { type: 'image/png' })); }";
+  eq(await drop(row(other.name)), true, 'it may be dropped there');
+  eq((await types()).at(-1), 'GN_OBJECT_INFO', 'an object of the outliner');
+  eq(await doc("active.modifiers.at(-1).graph.nodes.at(-1).values.Object"), other.id, 'that object');
+  const objects = await doc('doc.objects.length');
+  await drop(asset(kept));
+  eq([(await types()).at(-1), await doc('doc.objects.length')], ['GN_OBJECT_INFO', objects + 1], 'an object of My Library');
+  await drop(picture);
+  eq([(await types()).at(-1), await doc('doc.images.at(-1).name')], ['IMAGE_TEXTURE', 'spot.png'], 'a picture file');
+  const here = await js("(() => { const list = [...document.querySelectorAll('[data-testid=node-editor] [data-id]')]; const r = list.at(-1).getBoundingClientRect(); const e = document.querySelector('[data-testid=node-editor]').getBoundingClientRect(); return [r.x - e.x - e.width / 2, r.y - e.y - e.height / 2].every((x) => Math.abs(x) < 120); })()");
+  eq(here, true, 'where it was dropped');
+  await cdp.screenshot(path.join(shots, 'node-drops.png'));
+  const n = (await types()).length;
+  await js("window.__my3d.op('ed.undo')");
+  eq([(await types()).length, await doc('doc.images.length')], [n - 1, 0], 'one step takes it back with its image');
+  // A shader tree takes pictures and materials, not objects.
+  await js("(() => { const a = window.__my3d; a.op('object.material_slot_add'); a.op('material.new'); a.op('material.use_nodes'); })()");
+  await click('ws-shading');
+  await waitFor(() => exists('node-editor'), 5000);
+  const before = await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.length))');
+  await drop(row(other.name));
+  eq([await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.length))'), /takes images/.test(await js("document.querySelector('[data-testid=statusbar]').textContent"))], [before, true], 'refused with a reason');
+  await drop(asset('lib_gold'));
+  eq(await doc("doc.materials.find((m) => active.materials.includes(m.id) && /Gold/.test(m.name)) !== undefined"), true, 'a material goes on the object');
+  // A library of an earlier version, in a database of its own: taken over, and only then gone from the small storage.
+  const moved = await js(`(async () => {
+    const [{ createAssetStore }, { assetDatabase }] = await Promise.all([import('/src/ui/assetstore.js'), import('/src/platform/assetdb.js')]);
+    const big = 'x'.repeat(3e6);
+    localStorage.setItem('my3d.assetLibrary', JSON.stringify([{ id: 'old1', name: 'Old', kind: 'MATERIAL', material: {}, description: big }]));
+    localStorage.setItem('my3d.assetCatalogs', JSON.stringify([{ id: 'cat1', path: 'Old' }]));
+    const name = 'my3d-assets-check';
+    const open = async () => { const s = createAssetStore(localStorage, assetDatabase(indexedDB, name)); await s.ready; return s; };
+    const first = await open();
+    const left = localStorage.getItem('my3d.assetLibrary');
+    // More than the small storage could ever hold.
+    for (let i = 0; i < 4; i++) first.save([...first.list(), { id: 'new' + i, name: 'New', kind: 'MATERIAL', material: {}, description: big }]);
+    await first.settled();
+    const again = await open();
+    const out = [left, again.list().map((a) => [a.id, a.description.length]), again.catalogs().map((c) => c.path)];
+    indexedDB.deleteDatabase(name);
+    return out;
+  })()`);
+  eq(moved, [null, [['old1', 3e6], ['new0', 3e6], ['new1', 3e6], ['new2', 3e6], ['new3', 3e6]], ['Old']], 'taken over, 15 MB kept');
+  await js(`(() => { const [a, b] = ${library}; const l = window.__my3d.ctx.library; l.save(a); l.catalogs().splice(0, Infinity, ...b); l.saveCatalogs(); window.__my3d.fileSaved(); window.__my3d.op('wm.new'); return l.settled(); })()`);
+  await frame();
 });
 
 // ───────────────────────── simulations, GPU render, lines, surfaces
@@ -1719,7 +1913,7 @@ await test('camera view: frame, shift, guides and a background picture', async (
   assert(side, 'set');
   await frame();
   assert(await js("document.querySelector('[data-testid=cam-frame] path').getAttribute('d').length > 10"), 'guides');
-  await shot('camera-view');
+  await cdp.screenshot(path.join(shots, 'camera-view.png'));
   await js("(() => { const a = window.__my3d; const d = a.doc.objects.find((o) => o.id === a.doc.activeCamera).data; d.kind = 'PANO'; a.changed('test', true); })()");
   await frame();
   assert(await exists('prop-panorama') && await exists('prop-latitudeMin'), 'panorama settings');
@@ -2739,6 +2933,10 @@ await test('About: icon left, description right, the rest in a left-aligned list
   assert(/Built/.test(out.text) && /Build Type/.test(out.text), `the build: ${out.text}`);
   eq(out.scrolls, false, 'no scroll bar');
   await cdp.screenshot(path.join(shots, 'about.png'));
+  await click('about-licenses');
+  await waitFor(() => exists('licenses'), 3000);
+  assert(await js("['three.js', 'Copyright 2018 Intel Corporation', 'Lukas Hosek', 'Apache License', 'Rust libraries'].every((x) => document.querySelector('[data-testid=licenses]').textContent.includes(x))"), 'the notices of what others made');
+  await press('Escape');
   await press('Escape');
   await frame();
 });
@@ -3023,6 +3221,30 @@ await test('geometry nodes workspace builds a tree and the spreadsheet follows i
   eq(await js("document.querySelector('[data-testid=spreadsheet]').dataset.rows"), '26', 'evaluated vertices');
   await cdp.screenshot(path.join(shots, 'geometry-nodes.png'));
 });
+await test('a gizmo node in the 3D view: dragging its arrow changes the input, Ctrl keeps to steps, the right button gives up, and undo takes it back', async () => {
+  await js(`(async () => {
+    const [N, D, M, Me, I] = await Promise.all(['nodes', 'doc', 'modifiers', 'mesh', 'gn/index'].map((n) => import('/src/core/' + n + '.js'))); const app = window.__my3d; const { doc } = app;
+    const obj = D.addObject(doc, { type: 'MESH', name: 'Pillar', data: Me.cubeMesh(1), materials: [], location: [0, 0, 0] }); doc.objects = doc.objects.filter((o) => o === obj || o.type !== 'MESH');
+    const inputs = [{ name: 'Geometry', type: 'GEOMETRY' }, { name: 'Height', type: 'VALUE', def: 2 }]; const outputs = [inputs[0]]; const graph = { kind: 'GEOMETRY', engine: 2, interface: { inputs, outputs }, nodes: [], links: [] };
+    const add = (type, values) => { const n = N.createNode(type, 0, 0, values); graph.nodes.push(n); return n; }; const link = (a, out, b, into) => graph.links.push({ from: a.id, out, to: b.id, in: into });
+    const start = add('GROUP_INPUT'); const end = add('GROUP_OUTPUT'); start.sockets = structuredClone(inputs); end.sockets = structuredClone(outputs);
+    const size = add('COMBINE_XYZ', { X: 1, Y: 1 }); const cube = add('GN_MESH_CUBE'); const arrow = add(I.idOf.get('GeometryNodeGizmoLinear'), { Direction: [0, 0, 1], color_id: 'Z' });
+    link(start, 'Height', size, 'Z'); link(size, 'Vector', cube, 'Size'); link(cube, N.nodeSockets(cube).outputs[0].name, end, 'Geometry'); link(start, 'Height', arrow, 'Value');
+    const mod = M.createModifier('NODES'); mod.graph = graph; obj.modifiers.push(mod); obj.activeModifier = mod.name; doc.activeId = obj.id; doc.selected = [obj.id]; app.commit('Pillar');
+  })()`);
+  const height = () => doc("active.modifiers[0].inputs?.Height ?? 2"); const top = () => js("import('/src/core/doc.js').then((D) => { const { doc } = window.__my3d; return Math.max(...D.evaluatedMesh(doc, doc.objects.find((o) => o.name === 'Pillar')).verts.map((v) => v[2])); })");
+  const head = await waitFor(() => rect(`${tid('gizmo-linear-value')} .head`), 5000); const [x, y] = [head.cx, head.cy];
+  // Moves say which button is held: without it the page does not keep the pointer for the arrow.
+  const mouse = (type, dy, more = {}) => cdp.send('Input.dispatchMouseEvent', { type, x, y: y + dy, clickCount: 1, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, ...more });
+  const pull = async (dy, more) => { await moveTo(x, y); await mouse('mousePressed', 0); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', (dy * i) / 6, more); await mouse('mouseReleased', dy, more); await frame(); };
+  await pull(-60);
+  const tall = await height(); assert(tall > 2.05, `the arrow did not pull: ${tall}`); assert(Math.abs(await top() - tall / 2) < 1e-3, 'the cube is as high as its input says');
+  await js('window.__my3d.undo()'); await frame(); eq([await height(), await top()], [2, 1], 'undone in one step');
+  await pull(-57, { modifiers: 2 });
+  const stepped = await height(); assert(stepped > 2.05 && Math.abs(stepped * 10 - Math.round(stepped * 10)) < 1e-6, `Ctrl: tenths, not ${stepped}`); await js('window.__my3d.undo()'); await frame();
+  await moveTo(x, y); await mouse('mousePressed', 0); await mouse('mouseMoved', -50); assert(await height() > 2.05, 'held'); await mouse('mousePressed', -50, { button: 'right', buttons: 3 }); await frame(); eq(await height(), 2, 'given up');
+  await mouse('mouseReleased', -50, { button: 'right', buttons: 1 }); await mouse('mouseReleased', -50); await frame(); eq([await height(), await js("document.querySelectorAll('.menu').length")], [2, 0], 'nothing changed, and no menu');
+});
 await test('compositor tree: Use Nodes, then a render passes through it', async () => {
   await click('ws-compositing');
   await sleep(100);
@@ -3035,6 +3257,135 @@ await test('compositor tree: Use Nodes, then a render passes through it', async 
   await waitFor(() => js('Boolean(window.__my3d.renderResult?.linear) && !window.__my3d.isRendering()'), 60000, 100);
   // The world is nearly black, so an inverted corner is nearly white.
   assert(await js('window.__my3d.renderResult.linear.data[0]') > 0.9, 'the compositor inverted the image');
+});
+await test('compositor nodes: each new one comes from the Add menu with its fields in line, its settings change the picture, and files are downloaded', async () => {
+  await click('ws-compositing');
+  await sleep(100);
+  await click('node-use');
+  await frame();
+  const pane = await rect(tid('node-editor'));
+  const g = 'window.__my3d.doc.compositor';
+  const added = ['IMAGE', 'TEXTURE', 'BOKEH_IMAGE', 'TIME', 'SCENE_TIME', 'IMAGE_INFO', 'IMAGE_COORDINATES', 'HUE_CORRECT', 'CONVERT_COLOR_SPACE', 'SEPARATE_YCC', 'COMBINE_YCC', 'SEPARATE_YUV', 'COMBINE_YUV', 'NORMAL', 'VECTOR_CURVES', 'TRANSLATE', 'ROTATE', 'SCALE', 'SPLIT', 'SWITCH_VIEW', 'RELATIVE_TO_PIXEL', 'LEVELS', 'FILE_OUTPUT', 'CRYPTOMATTE_LEGACY', 'GLARE', 'KEYING', 'DEFOCUS', 'CHANNEL_KEY', 'MASK', 'COLOR_BALANCE'].map((x) => `CMP_${x}`);
+  const odd = [];
+  for (const type of added) {
+    await js(`(() => { const x = ${g}; x.nodes.splice(2); x.links = []; window.__my3d.editorsOf('nodes')[0].update?.(); })()`);
+    await moveTo(pane.x + pane.w * 0.45, pane.y + 60);
+    await press('a', { shift: true });
+    const cat = await js(`import('/src/core/nodes.js').then((n) => n.NODE_TYPES.${type}.cat)`);
+    const at = await waitFor(() => js(`(() => { const row = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(cat)})); const r = row?.getBoundingClientRect(); return r ? { x: r.x + 20, y: r.y + r.height / 2 } : null; })()`), 3000);
+    await moveTo(at.x, at.y);
+    await cdp.click(at.x, at.y);
+    await frame();
+    await click(`add-node-${type}`);
+    await frame();
+    eq(await js(`${g}.nodes.at(-1).type`), type, 'the node that was added');
+    // Names one width, fields one column, nothing past the node's edge, no row over another.
+    const wrong = await js(`(() => {
+      const box = document.querySelector('[data-testid="node-${type}"]');
+      const b = box.getBoundingClientRect();
+      const rows = [...box.querySelectorAll('.node-row')].map((r) => [r, r.getBoundingClientRect()]);
+      const out = [];
+      const lefts = new Set(); const rights = new Set();
+      for (const [r, q] of rows) {
+        const name = r.querySelector(':scope > .sock-name.with-field');
+        for (const c of r.children) { const x = c.getBoundingClientRect(); if (x.width && (x.right > b.right + 8 || x.left < b.left - 8)) out.push('past the edge: ' + r.textContent); }
+        if (name && r.children.length > 1) { const f = name.nextElementSibling.getBoundingClientRect(); lefts.add(Math.round(f.left)); rights.add(Math.round(r.lastElementChild.getBoundingClientRect().right)); }
+      }
+      for (let i = 1; i < rows.length; i++) if (rows[i][1].top < rows[i - 1][1].bottom - 1 && rows[i][0].parentNode === rows[i - 1][0].parentNode) out.push('over another: ' + rows[i][0].textContent);
+      if (lefts.size > 1 || rights.size > 1) out.push('columns ' + [...lefts] + ' | ' + [...rights]);
+      return out;
+    })()`);
+    if (wrong.length) odd.push(`${type}: ${wrong.slice(0, 2).join('; ')}`);
+    if (['CMP_FILE_OUTPUT', 'CMP_HUE_CORRECT', 'CMP_KEYING', 'CMP_GLARE', 'CMP_DEFOCUS', 'CMP_COLOR_BALANCE'].includes(type)) await cdp.screenshot(path.join(shots, `comp-${type}.png`));
+  }
+  eq(odd, [], 'nodes that are out of line');
+  // A tree of them: the render, turned by a switch, split with the plain one, and written to files.
+  await js(`import('/src/core/nodes.js').then((n) => { const x = ${g}; x.nodes.splice(2); x.links = []; const put = (t, px, py) => { const a = n.createNode(t, px, py); x.nodes.push(a); return a; }; const [layers, out] = x.nodes; Object.assign(out, { x: 700, y: 0 });
+    const [inv, split, file] = [put('CMP_INVERT', 240, 20), put('CMP_SPLIT', 470, 20), put('CMP_FILE_OUTPUT', 700, 130)];
+    n.addLink(x, layers.id, 'Image', inv.id, 'Image'); n.addLink(x, layers.id, 'Image', split.id, 'Image'); n.addLink(x, inv.id, 'Image', split.id, 'Image 2'); n.addLink(x, split.id, 'Image', out.id, 'Image'); n.addLink(x, split.id, 'Image', file.id, 'Image'); window.__my3d.commit('test'); window.__my3d.editorsOf('nodes')[0].update?.(); })`);
+  await frame();
+  const pick = async (id, value) => { await js(`(() => { const s = window.__my3d.query(${JSON.stringify(tid(id))}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await frame(); };
+  await pick('node-CMP_SPLIT-axis', 'Y');
+  await pick('node-CMP_FILE_OUTPUT-format', 'TIFF');
+  await pick('node-CMP_FILE_OUTPUT-color_depth', '16');
+  await click('node-CMP_FILE_OUTPUT-slot-add');
+  await pick('node-CMP_FILE_OUTPUT-slot-name', 'bare');
+  await click('node-CMP_FILE_OUTPUT-slot-own');
+  await pick('node-CMP_FILE_OUTPUT-slot-format', 'OPEN_EXR');
+  await js(`import('/src/core/nodes.js').then((n) => { const x = ${g}; n.addLink(x, x.nodes[0].id, 'Image', x.nodes.find((a) => a.type === 'CMP_FILE_OUTPUT').id, 'bare'); })`);
+  eq(await js(`${g}.nodes.at(-1).values.slots.map((s) => [s.name, s.own_format ?? false, s.format ?? ''])`), [['Image', false, ''], ['bare', true, 'OPEN_EXR']], 'the file inputs');
+  await js("window.__files = []; window.__click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__files.push(fetch(this.href).then((r) => r.arrayBuffer()).then((b) => [this.download, [...new Uint8Array(b, 0, 4)]])); else window.__click.call(this); }; undefined");
+  await js("Object.assign(window.__my3d.doc.render, { width: 32, height: 18, percent: 100, samples: 1, engine: 'PATH', denoise: false })");
+  await js('window.__my3d.startRender()');
+  await waitFor(() => js('Boolean(window.__my3d.renderResult?.linear) && !window.__my3d.isRendering()'), 60000, 100);
+  const files = await js('Promise.all(window.__files)');
+  await js('HTMLAnchorElement.prototype.click = window.__click; undefined');
+  eq(files, [['Image0001.tif', [0x49, 0x49, 42, 0]], ['bare0001.exr', [0x76, 0x2f, 0x31, 1]]], 'the files');
+  const rows = await js('(() => { const { data, width, height } = window.__my3d.renderResult.linear; return [data[0], data[(height - 1) * width * 4]]; })()');
+  assert(Math.abs(rows[0] - rows[1]) > 0.8, `one half is inverted: ${rows}`);
+  await cdp.screenshot(path.join(shots, 'compositor-files.png'));
+  // Another scene of the file, read by its name: it is rendered beside this one, by its own engine.
+  const other = await js(`import('/src/core/scenes.js').then((s) => { const { doc } = window.__my3d; const first = doc.activeScene; s.newScene(doc, { name: 'Sky', copy: true }); if (doc.activeScene !== first) s.switchScene(doc, first); const it = doc.scenes.find((x) => x.name === 'Sky'); it.state.objects = it.state.objects.filter((o) => o.type === 'CAMERA'); Object.assign(it.state.world, { color: [0, 1, 0], strength: 1 }); it.state.render.engine = 'REALTIME'; const x = doc.compositor; x.links = x.links.filter((l) => l.to !== x.nodes[1].id); x.links.push({ from: x.nodes[0].id, out: 'Image', to: x.nodes[1].id, in: 'Image' }); window.__my3d.editorsOf('nodes')[0].update?.(); return it.id; })`);
+  await pick('node-CMP_RENDER_LAYERS-scene', other);
+  const layerNames = await js(`[...window.__my3d.query(${JSON.stringify(tid('node-CMP_RENDER_LAYERS-layer'))}).options].length`);
+  assert(layerNames >= 2, `view layers to choose: ${layerNames}`);
+  await js('window.__my3d.renderResult = null; window.__my3d.startRender(); undefined');
+  await waitFor(() => js('Boolean(window.__my3d.renderResult?.linear) && !window.__my3d.isRendering()'), 60000, 100);
+  const sky = await js('(() => { const { data, width, height } = window.__my3d.renderResult.linear; const o = ((height >> 1) * width + (width >> 1)) * 4; return [...data.slice(o, o + 4)]; })()');
+  assert(sky[0] < 0.02 && sky[1] > 0.9 && sky[2] < 0.02, `the other scene is all sky: ${sky}`);
+  await cdp.screenshot(path.join(shots, 'compositor-scene.png'));
+  // A picture file of two layers with a matte in it: an output for each pass, another layer, and the matte picked from it.
+  await js(`(async () => {
+    const [n, f, p, pass] = await Promise.all(['/src/core/nodes.js', '/src/core/comp/files.js', '/src/core/picturefile.js', '/src/core/passes.js'].map((x) => import(x)));
+    const flat = (c) => ({ width: 32, height: 18, data: Float32Array.from({ length: 32 * 18 * 4 }, (_, i) => c[i % 4]) });
+    const slots = [['A.Combined', [0, 1, 0, 1]], ['B.Combined', [0, 0, 1, 1]], ['B.CryptoObject00', [pass.cryptoHash('Cube'), 1, 0, 0]]].map(([name, c]) => ({ name, image: flat(c) }));
+    const { doc } = window.__my3d;
+    doc.images.push({ id: 'layered', name: 'layered.exr', ...p.keepPicture(await f.encodeLayers(slots, { format: 'OPEN_EXR_MULTILAYER', color_depth: '16', exr_codec: 'ZIP' }, { CryptoObject: { Cube: pass.murmur3('Cube').toString(16).padStart(8, '0') } })) });
+    const x = doc.compositor; x.nodes.splice(2); x.links = [];
+    const image = n.createNode('CMP_IMAGE', 240, 20, { image: 'layered' }); const matte = n.createNode('CMP_CRYPTOMATTE', 470, 20, { from: 'IMAGE' }); x.nodes.push(image, matte);
+    n.addLink(x, image.id, 'Image', x.nodes[1].id, 'Image'); window.__my3d.commit('test'); window.__my3d.editorsOf('nodes')[0].update?.();
+  })()`);
+  await frame();
+  eq(await js(`[${g}.links[0].out, ${g}.nodes[2].values.layer]`), ['Combined', 'A'], 'the wire goes on to the main pass');
+  const middle = async () => { await js('window.__my3d.renderResult = null; window.__my3d.startRender(); undefined'); await waitFor(() => js('Boolean(window.__my3d.renderResult?.linear) && !window.__my3d.isRendering()'), 60000, 100); return js('(() => { const { data, width, height } = window.__my3d.renderResult.linear; const o = ((height >> 1) * width + (width >> 1)) * 4; return [...data.slice(o, o + 3)]; })()'); };
+  eq(await middle(), [0, 1, 0], 'the first layer');
+  await pick('node-CMP_IMAGE-layer', 'B');
+  assert(await js(`document.querySelector('[data-testid="node-CMP_IMAGE"]').textContent.includes('CryptoObject00')`), 'an output for each pass');
+  eq(await middle(), [0, 0, 1], 'the other layer');
+  await pick('node-CMP_CRYPTOMATTE-image', 'layered');
+  await pick('node-CMP_CRYPTOMATTE-add', 'Cube');
+  eq(await js(`${g}.nodes[3].values.matteId`), 'Cube', 'a name from the file');
+  await js(`import('/src/core/nodes.js').then((n) => { const x = ${g}; n.addLink(x, x.nodes[3].id, 'Matte', x.nodes[1].id, 'Image'); window.__my3d.editorsOf('nodes')[0].update?.(); })`);
+  eq(await middle(), [1, 1, 1], 'the matte of the file');
+  await cdp.screenshot(path.join(shots, 'compositor-layers.png'));
+  // A numbered series of such files, opened as files are: each frame has its own light, in the compositor and in the Image Editor.
+  await js(`(async () => {
+    const [f, n] = await Promise.all(['/src/core/comp/files.js', '/src/core/nodes.js'].map((x) => import(x)));
+    const flat = (c, grey) => ({ width: 32, height: 18, data: Float32Array.from({ length: 32 * 18 * 4 }, (_, i) => c[i % 4]), grey });
+    const series = await Promise.all([1, 2, 3].map(async (k) => ({ name: 'run_000' + k + '.exr', bytes: await f.encodeLayers([{ name: 'L.Combined', image: flat([0, k * 2, 0, 1]) }, { name: 'L.Depth', image: flat([k * 5, k * 5, k * 5, 1], true) }], { format: 'OPEN_EXR_MULTILAYER', color_depth: '16', exr_codec: 'ZIP' }) })));
+    const [image] = await window.__my3d.imageFiles.add(series);
+    window.__series = image.id;
+    const x = ${g}; x.nodes.splice(3); x.nodes[2].values = { ...x.nodes[2].values, image: image.id }; x.links = []; n.addLink(x, x.nodes[2].id, 'Combined', x.nodes[1].id, 'Image');
+    window.__my3d.commit('test');
+  })()`);
+  const greens = [];
+  for (const k of [1, 3]) { await js(`window.__my3d.setFrame(${k})`); greens.push((await middle())[1]); }
+  eq(greens, [2, 6], 'the light of each frame');
+  await click('ws-rendering');
+  await frame();
+  await pick('image-source', await js('window.__series'));
+  await frame();
+  const seen = () => js('window.__my3d.images[window.__series].data?.[1]');
+  eq(await seen(), 6, 'the Image Editor has it as well');
+  const canvasAt = await rect(tid('image-canvas'));
+  await moveTo(canvasAt.cx, canvasAt.cy);
+  await press('n');
+  await frame();
+  await pick('image-side-show-pass', 'Depth');
+  await waitFor(async () => (await seen()) === 15, 5000);
+  await js('window.__my3d.setFrame(2)');
+  await waitFor(async () => (await seen()) === 10, 5000);
+  await cdp.screenshot(path.join(shots, 'image-series.png'));
 });
 
 // ───────────────────────── rendering
@@ -3248,7 +3599,7 @@ await test('Dope Sheet: a box selects keys, and dragging moves what is selected 
   // A group folds.
   const rows = () => js("document.querySelectorAll('[data-testid=dopesheet-channels] .channel').length");
   const before = await rows();
-  await js("[...document.querySelectorAll('[data-testid=dopesheet-channels] .channel')].find((e) => e.textContent === 'Location').click()");
+  await js("[...document.querySelectorAll('[data-testid=dopesheet-channels] .channel')].find((e) => e.textContent === 'Object Transforms').click()");
   await frame();
   await sleep(40);
   eq(await rows(), before - 3, 'three rows folded away');
@@ -3708,9 +4059,10 @@ await test('Actions: I keys every bone in pose mode, and the Action menu saves, 
   await op('object.armature_add');
   await op('armature.bone_add');
   await op('object.mode_set', { mode: 'POSE' });
+  await op('pose.select_all', { action: 'SELECT' });
   await hoverView();
   await press('i');
-  eq(await doc('Object.keys(active.data.anim?.fcurves ?? {}).length'), 18, 'two bones keyed');
+  eq(await doc('Object.keys(active.data.anim?.fcurves ?? {}).length'), 20, 'two bones keyed');
   await frame();
   assert(await js("[...document.querySelectorAll('.channel')].some((c) => /Pose/.test(c.textContent))"), 'the bone keys show in the Dope Sheet');
   await click('menu-dopesheet-action');
@@ -3721,7 +4073,7 @@ await test('Actions: I keys every bone in pose mode, and the Action menu saves, 
   const item = await waitFor(() => rect(tid('action-0')), 3000);
   await moveTo(item.cx, item.cy);
   await click('action-assign-0');
-  eq(await doc('Object.keys(active.data.anim.fcurves).length'), 18, 'assigned back');
+  eq(await doc('Object.keys(active.data.anim.fcurves).length'), 20, 'assigned back');
   await click('menu-dopesheet-action');
   const again = await waitFor(() => rect(tid('action-0')), 3000);
   await moveTo(again.cx, again.cy);
@@ -3828,8 +4180,35 @@ await test('Particles as objects are real copies in the view', async () => {
   })()`);
   await frame();
   await frame();
-  const n = await js(`(() => { const v = window.__my3d.editorsOf('view3d')[0].api.sync.items.get(${JSON.stringify(count)}); return v.instances?.[0]?.count ?? 0; })()`);
-  eq(n, 30, 'one copy each');
+  const copies = () => js("window.__my3d.editorsOf('view3d')[0].api.sync.instanceRoot.children.map((c) => ({ count: c.count, materials: Array.isArray(c.material) ? c.material.length : 1 }))");
+  eq((await copies()).map((c) => c.count), [30], 'one copy each');
+  // A copy wears every material of its object, not only the first.
+  await js(`(() => { const a = window.__my3d; const d = a.doc; const cube = d.objects.find((o) => o.id === d.objects.find((x) => x.id === ${JSON.stringify(count)}).particles[0].instanceObject); const one = structuredClone(d.materials[0]); one.id = 'second-material'; one.name = 'Second'; one.baseColor = [1, 0, 0]; d.materials.push(one); window.__had = [cube.id, cube.materials]; cube.materials = [d.materials[0].id, one.id]; a.touch(); })()`);
+  await click('shading-MATERIAL');
+  await waitFor(async () => (await copies())[0]?.materials === 2, 3000);
+  eq(await copies(), [{ count: 30, materials: 2 }], 'with both its materials');
+  await click('shading-SOLID');
+  await js("(() => { const a = window.__my3d; a.doc.objects.find((o) => o.id === window.__had[0]).materials = window.__had[1]; a.doc.materials = a.doc.materials.filter((m) => m.id !== 'second-material'); a.touch(); a.invalidate(); })()");
+  // The panel: which way the copies are turned.
+  await click('tab-particles');
+  await frame();
+  const turned = () => js("import('/src/core/scenes.js').then((m) => m.sceneInstances(window.__my3d.doc).slice(0, 30).map((x) => x.matrix.elements.slice(0, 3).map((v) => v.toFixed(3)).join()))");
+  eq(new Set(await turned()).size, 1, 'all the same way');
+  await js("(() => { const p = document.querySelector('[data-panel^=ps-turn-]'); if (p.classList.contains('closed')) p.querySelector('.panel-head').click(); p.scrollIntoView({ block: 'center' }); })()");
+  await frame();
+  await click('particle-rotations');
+  await frame();
+  await chooseIn('particle-rotationAxis', 'GLOBAL_X');
+  await frame();
+  await js("(() => { const a = window.__my3d; a.doc.objects.find((o) => o.id === a.doc.activeId).particles[0].phaseRandom = 2; a.touch(); })()");
+  await frame();
+  assert(new Set(await turned()).size > 20, 'each its own way');
+  await click('particle-spinDynamic');
+  await frame();
+  assert(await exists('particle-spin'), 'and spinning has its axis');
+  // A long name of a setting goes on to a second line: it is never cut off.
+  eq(await js("[...document.querySelectorAll('.prop-label')].filter((l) => l.offsetParent && (l.scrollWidth > l.clientWidth + 1 || l.scrollHeight > l.parentElement.clientHeight + 1)).map((l) => l.textContent)"), [], 'no name is cut off');
+  await cdp.screenshot(path.join(shots, 'particle-rotation.png'));
 });
 await test('A failing video encoder costs nothing: the next one or AVI still gets every frame', async () => {
   const r = await js(`(async () => {
@@ -4192,6 +4571,657 @@ await test('a sample of all 14 editors stays free of errors after heavy document
     await click(ws);
     await frame();
   }
+});
+
+// ───────────────────────── preferences: own shortcuts, key configurations, theme files, studio lights, files of a project
+
+const inWindow = (sel) => `window.__my3d.query(${JSON.stringify(sel)})`;
+const tapIn = async (id) => { await js(`${inWindow(tid(id))}.click()`); await frame(); };
+const setIn = async (id, value, event = 'change') => { await js(`(() => { const x = ${inWindow(tid(id))}; x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('${event}', { bubbles: true })); })()`); await frame(); };
+/** What sticks out of its box or stands out of line: scroll bars that should not be, and buttons of one row with different heights. */
+const untidy = (selector, lists = '') => js(`(() => {
+  const root = ${inWindow(selector)};
+  const win = root.ownerDocument.defaultView;
+  const out = [];
+  for (let e = root; e && e !== root.ownerDocument.body; e = e.parentElement) { const s = win.getComputedStyle(e); if (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) out.push('scrolls: ' + e.className + ' ' + e.scrollHeight + '/' + e.clientHeight); }
+  for (const e of root.querySelectorAll('button, select, input, .toggle')) {
+    if (${lists ? `e.closest(${JSON.stringify(lists)})` : 'false'}) continue;
+    if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + e.textContent);
+  }
+  for (const row of root.querySelectorAll('.btn-row, .light-top, .keymap-bar, .files-tools')) {
+    const tops = new Map();
+    for (const b of row.querySelectorAll('button')) { const r = b.getBoundingClientRect(); const k = [...tops.keys()].find((y) => Math.abs(y - r.top) < 8) ?? r.top; tops.set(k, [...(tops.get(k) ?? []), r]); }
+    for (const line of tops.values()) if (line.some((r) => Math.abs(r.top - line[0].top) > 0.6 || Math.abs(r.height - line[0].height) > 0.6)) out.push('uneven: ' + row.className);
+  }
+  return out;
+})()`);
+const keptSettings = (keys) => js(`(() => { const s = window.__my3d.settings; for (const k of ${JSON.stringify(keys)}) delete s[k]; s.keymap = {}; window.__my3d.saveSettings(); })()`);
+
+await test('A shortcut of one\'s own runs its operator with its settings, after being set and after a reload', async () => {
+  await js('window.__my3d.openKeymap()');
+  await frame();
+  await tapIn('keyitem-add');
+  await waitFor(() => js(`Boolean(${inWindow(tid('keyitem-search'))})`), 5000);
+  eq(await js(`${inWindow(tid('keyitem-keep'))}.disabled`), true, 'nothing to keep yet');
+  await setIn('keyitem-search', 'primitive_cube_add', 'input');
+  await tapIn('keyitem-op-mesh.primitive_cube_add');
+  await tapIn('keyitem-key');
+  await js(`${inWindow(tid('keyitem-key'))}.ownerDocument.defaultView.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }))`);
+  await frame();
+  await setIn('keyitem-where', 'view3d');
+  await js(`(() => { const f = ${inWindow(tid('op-size'))}; const i = f.matches('input') ? f : f.querySelector('input'); i.value = '5'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+  await frame();
+  await cdp.screenshot(path.join(shots, 'prefs-keyitem.png'));
+  eq(await untidy(tid('keyitem-side')), [], 'the dialog');
+  await tapIn('keyitem-keep');
+  eq(await js('window.__my3d.settings.keyItems.map(({ op, key, props, where }) => ({ op, key, props, where }))'), [{ op: 'mesh.primitive_cube_add', key: 'Ctrl+Alt+J', props: { size: 5 }, where: 'view3d' }], 'kept');
+  await sleep(150);
+  await cdp.screenshot(path.join(shots, 'prefs-keymap.png'));
+  eq(await untidy('.keymap-window', '.keymap-list'), [], 'the window');
+  await js('window.__my3d.closeAllDialogs()');
+  const run = async (when) => {
+    const n = await doc('doc.objects.length');
+    await hoverView();
+    await press('j', { ctrl: true, alt: true });
+    await frame();
+    eq(await doc('doc.objects.length'), n + 1, when);
+    eq(await doc('Math.max(...active.data.verts.map((v) => v[0]))'), 2.5, `${when}: its size`);
+  };
+  await run('set');
+  await js('window.__my3d.saveSettings(); window.__leaving = true');
+  await cdp.send('Page.reload');
+  await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+  await frame();
+  await run('after a reload');
+  await op('preferences.keyitem_remove', { item_id: 1 });
+  const n = await doc('doc.objects.length');
+  await hoverView();
+  await press('j', { ctrl: true, alt: true });
+  eq(await doc('doc.objects.length'), n, 'removed');
+  await keptSettings(['keyItems', 'keymaps']);
+});
+
+await test('A key configuration is written to a file, read from it, chosen and removed; broken rows are told', async () => {
+  await js(`(() => { const a = window.__my3d; a.settings.keymap = { 'mesh.rip': 'K' }; a.op('preferences.keyitem_add', { operator: 'object.shade_smooth', key: 'Ctrl+Alt+U', where: 'view3d' });
+    window.__text = null; window.__make = URL.createObjectURL; URL.createObjectURL = (b) => { window.__text = b.text(); return window.__make.call(URL, b); }; a.op('preferences.keyconfig_export'); URL.createObjectURL = window.__make; })()`);
+  const text = await js('window.__text');
+  eq(Object.keys(JSON.parse(text).keys), ['mesh.rip'], 'the changed key');
+  await op('preferences.keymap_restore', { all: true });
+  eq(await js('[Object.keys(window.__my3d.settings.keymap).length, window.__my3d.settings.keyItems.length]'), [0, 0], 'restored');
+  const file = JSON.parse(text);
+  file.keys['mesh.no_such_thing'] = 'K';
+  file.items.push({ op: 'text.run_script', key: 'no key' });
+  await js(`window.__my3d.op('preferences.keyconfig_import', { text: ${JSON.stringify(JSON.stringify(file))}, filepath: 'C:/x/Mine.json' })`);
+  await frame();
+  eq(await js(`${inWindow(tid('keymap-left'))}.querySelectorAll('.file-row').length`), 2, 'two rows left out');
+  await cdp.screenshot(path.join(shots, 'prefs-keymap-left.png'));
+  await js('window.__my3d.closeAllDialogs(); window.__my3d.openKeymap()');
+  await frame();
+  const name = file.name;
+  eq(await js(`${inWindow(tid('keymap-preset'))}.value`), name, 'it is the one in use');
+  eq(await js("import('/src/core/ops.js').then((o) => o.getOp('mesh.rip').key)"), 'K', 'its key counts');
+  eq(await js('window.__my3d.settings.keyItems.map((x) => x.key)'), ['Ctrl+Alt+U'], 'its shortcut came too');
+  await setIn('keymap-preset', '\u0001');
+  eq(await js("import('/src/core/ops.js').then((o) => o.getOp('mesh.rip').key)"), 'V', 'the default keys');
+  await op('preferences.keyconfig_activate', { name });
+  await op('preferences.keyitem_add', { operator: 'object.delete', key: 'K' });
+  await op('preferences.keyconfig_test');
+  await frame();
+  assert((await js('window.__my3d.keyClashes.map((x) => x.key)')).includes('K'), 'K clashes');
+  await js('window.__my3d.closeAllDialogs()');
+  await op('preferences.keyconfig_remove', { name });
+  eq(await js('Object.keys(window.__my3d.settings.keymaps)'), [], 'removed');
+  await keptSettings(['keyItems', 'keymaps']);
+});
+
+await test('A theme file changes the colors of the interface; the standard theme brings them back', async () => {
+  const color = (what = 'document.body') => js(`getComputedStyle(${what}).backgroundColor`);
+  await js('window.__my3d.op("preferences.reset_default_theme")');
+  const before = await color();
+  const xml = '<bpy><Theme><topbar><ThemeTopBar><space><ThemeSpaceGeneric header="#123456ff" /></space></ThemeTopBar></topbar><user_interface><ThemeUserInterface><wcol_tool><ThemeWidgetColors inner_sel="#ff8800ff" /></wcol_tool></ThemeUserInterface></user_interface></Theme></bpy>';
+  await js(`window.__my3d.op('preferences.theme_install', { text: ${JSON.stringify(xml)}, filepath: 'Deep_Blue.xml' })`);
+  await frame();
+  eq(await js("[getComputedStyle(document.querySelector('[data-theme-mode]')).getPropertyValue('--bg').trim(), getComputedStyle(document.querySelector('[data-theme-mode]')).getPropertyValue('--accent').trim()]"), ['#123456', '#ff8800'], 'the colors');
+  assert(await color() !== before, 'the page looks another way');
+  await js("window.__my3d.openSettings('themes')");
+  await frame();
+  await sleep(100);
+  await cdp.screenshot(path.join(shots, 'prefs-themes.png'));
+  eq(await untidy('.pref-buttons'), [], 'the page of themes');
+  eq(await js(`window.__my3d.op('preferences.theme_install', { text: ${JSON.stringify(xml)}, filepath: 'Deep_Blue.xml', overwrite: false }); window.__my3d.settings.themes.length`), 1, 'not written over unasked');
+  await js('window.__my3d.closeAllDialogs()');
+  await op('preferences.reset_default_theme');
+  eq(await color(), before, 'as it was');
+  await js('window.__my3d.settings.themes = []; window.__my3d.saveSettings()');
+});
+
+await test('A studio light of one\'s own changes the pixels of the solid view, and a picture of one\'s own is used as matcap and as surroundings', async () => {
+  // The middle of the cube, as red, green and blue.
+  const middle = () => js(`new Promise((r) => { window.__my3d.invalidate(); requestAnimationFrame(() => requestAnimationFrame(r)); }).then(() => { const c = document.querySelector('[data-testid=gl-canvas]'); const v = window.__my3d.editorsOf('view3d')[0].api; const k = c.width / c.getBoundingClientRect().width; const p = v.project([0, 0, 0]); const s = document.createElement('canvas'); s.width = s.height = 8; const g = s.getContext('2d'); g.drawImage(c, p.x * k - 4, p.y * k - 4, 8, 8, 0, 0, 8, 8); return [...g.getImageData(4, 4, 1, 1).data.slice(0, 3)]; })`);
+  await op('object.select_all', { action: 'DESELECT' });
+  await frame();
+  const grey = await middle();
+  assert(Math.abs(grey[0] - grey[2]) < 25, `grey at first: ${grey}`);
+  await js("window.__my3d.openSettings('lights')");
+  await frame();
+  await sleep(100);
+  eq(await untidy(tid('light-page')), [], 'the page of lights');
+  await cdp.screenshot(path.join(shots, 'prefs-lights.png'));
+  await op('preferences.studiolight_copy_settings', { index: 0 });
+  await frame();
+  await sleep(60);
+  const copied = await middle();
+  // The copy of the program's own light looks much like it.
+  assert(copied.every((x, i) => Math.abs(x - grey[i]) < 40), `the copy: ${copied} against ${grey}`);
+  await js("(() => { const e = window.__my3d.settings.studioEdit; for (const l of e.lamps) { l.color = [1.5, 0, 0]; l.shine = [0, 0, 0]; } e.ambient = [0.1, 0, 0]; })()");
+  await setIn('light-name', 'Red');
+  await tapIn('light-save');
+  await sleep(100);
+  eq(await js('[window.__my3d.settings.studioLights.map((x) => x.name), window.__my3d.settings.studioEdit.on]'), [['Red'], false], 'kept');
+  const red = await middle();
+  assert(red[0] > red[1] + 80 && red[0] > red[2] + 80, `red light: ${red}`);
+  await js('window.__my3d.closeAllDialogs()');
+  // A picture that is green all over.
+  const add = (type) => js(`(async () => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#00c000'; g.fillRect(0, 0, 64, 32); const b = new Uint8Array(await (await new Promise((r) => c.toBlob(r))).arrayBuffer()); window.__my3d.op('preferences.studiolight_install', { type: '${type}', files: [{ name: 'green.png', bytes: b }] }); })()`);
+  const use = (patch) => js(`(() => { const v = window.__my3d.editorsOf('view3d')[0].api; Object.assign(v.state, ${patch}); window.__my3d.invalidate(); })()`);
+  const green = async () => { const [r, g, b] = await middle(); return g > r + 40 && g > b + 40; };
+  await add('MATCAP');
+  await waitFor(() => js('window.__my3d.studioLights.pictures.length === 1'), 5000);
+  await use("{ matcap: 'own:' + window.__my3d.studioLights.pictures[0].id }");
+  await waitFor(green, 8000);
+  await use("{ matcap: null, studio: '', shading: 'MATERIAL' }");
+  await sleep(200);
+  const plain = await middle();
+  await add('WORLD');
+  await waitFor(() => js('window.__my3d.studioLights.pictures.length === 2'), 5000);
+  await use('{ surround: window.__my3d.studioLights.pictures[1].id }');
+  await waitFor(async () => { const now = await middle(); return now[1] - now[0] > plain[1] - plain[0] + 20; }, 8000);
+  await js("window.__my3d.openSettings('lights')");
+  await frame();
+  await sleep(100);
+  eq(await untidy(tid('light-page')), [], 'the page with pictures');
+  await cdp.screenshot(path.join(shots, 'prefs-lights-used.png'));
+  await js('window.__my3d.closeAllDialogs()');
+  for (let i = 0; i < 3; i++) await op('preferences.studiolight_uninstall', { index: 1 });
+  eq(await js("[window.__my3d.settings.studioLights.length, window.__my3d.studioLights.pictures.length, window.__my3d.editorsOf('view3d')[0].api.state.surround]"), [0, 0, null], 'all removed');
+  await use("{ shading: 'SOLID' }");
+  await sleep(100);
+  eq(await middle(), grey, 'as at first');
+  await keptSettings(['studioLights', 'studioEdit']);
+});
+
+await test('Files are packed into the project and unpacked again with the same bytes; what is missing is told', async () => {
+  await js(`(() => { const a = window.__my3d; window.__files = []; window.__click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__files.push(fetch(this.href).then((r) => r.arrayBuffer()).then((b) => [this.download, b.byteLength])); else window.__click.call(this); };
+    a.doc.clips = [...(a.doc.clips ?? []), { id: 901, kind: 'SOUND', name: 'hum.wav', dataUrl: 'data:audio/wav;base64,AQIDBAU=' }];
+    a.op('image.new', { name: 'Dots', width: 16, height: 16 }); delete a.doc.images.at(-1).generated; })()`);
+  await frame();
+  eq(await js('window.__my3d.canRun("file.pack_all")'), true, 'there is something to pack');
+  await op('file.pack_all');
+  await waitFor(() => doc('doc.images.every((i) => i.pack)'), 5000);
+  await op('file.show_files');
+  await frame();
+  await sleep(100);
+  eq(await js(`${inWindow(tid('project-files'))}.querySelectorAll('.file-row').length`), 2, 'both are listed');
+  eq(await untidy('.files-window'), [], 'the window of files');
+  await cdp.screenshot(path.join(shots, 'prefs-files.png'));
+  await js('window.__my3d.closeAllDialogs()');
+  await op('file.unpack_all', { ask: false });
+  await waitFor(() => js('window.__files.length === 2'), 5000);
+  const files = await js('Promise.all(window.__files)');
+  eq(files.find(([n]) => n === 'hum.wav'), ['hum.wav', 5], 'the sound as it was');
+  assert(files.some(([n, size]) => /\.png$/.test(n) && size > 60), `the picture: ${JSON.stringify(files)}`);
+  await waitFor(() => doc('doc.images.every((i) => !i.pack)'), 5000);
+  await op('file.pack_all');
+  await waitFor(() => doc('doc.images.every((i) => i.pack)'), 5000);
+  await op('file.autopack_toggle');
+  eq(await doc('doc.autopack'), true, 'packed by itself from now on');
+  eq(await js("import('/src/core/doc.js').then((m) => m.deserialize(m.serialize(window.__my3d.doc)).autopack)"), true, 'and kept in the project');
+  await js("window.__my3d.doc.clips.push({ id: 902, kind: 'VIDEO', name: 'gone.mp4', missing: 'C:/gone.mp4' }); window.__my3d.op('file.report_missing_files')");
+  await frame();
+  eq(await js(`${inWindow(tid('missing-files'))}.querySelectorAll('.file-row').length`), 1, 'one is missing');
+  await js('window.__my3d.closeAllDialogs(); HTMLAnchorElement.prototype.click = window.__click');
+});
+
+// ───────────────────────── drawings and notes
+
+const drawingData = (expr) => doc(`((d) => ${expr})(active.data)`);
+const ownDrawing = async () => { await op('object.select_all', { action: 'SELECT' }); await op('object.delete'); await op('object.gpencil_add'); await op('object.mode_set', { mode: 'PAINT_GPENCIL' }); await frame(); return viewRect(); };
+await test('drawings: the pointer draws a stroke, rubs it out, fills an outline, and brushes another mode', async () => {
+  const r = await ownDrawing();
+  await cdp.drag([r.cx - 150, r.cy], [r.cx - 30, r.cy - 60], 12);
+  await frame();
+  eq(await drawingData('d.layers[0].strokes.length'), 1, 'a stroke');
+  assert(await drawingData('d.layers[0].strokes[0].points.length > 3'), 'with points along the way');
+  await click('tool-gp-ERASE');
+  await cdp.drag([r.cx - 90, r.cy - 80], [r.cx - 90, r.cy + 20], 10);
+  await frame();
+  eq(await drawingData('d.layers[0].strokes.length'), 2, 'rubbed through in the middle: two are left');
+  await op('ed.undo');
+  eq(await drawingData('d.layers[0].strokes.length'), 1, 'undone');
+  await click('tool-gp-CIRCLE');
+  await cdp.drag([r.cx - 40, r.cy + 20], [r.cx + 120, r.cy + 160], 8);
+  await press('Enter');
+  eq(await drawingData('d.layers[0].strokes.length'), 2, 'a circle');
+  await click('tool-gp-FILL');
+  await cdp.click(r.cx + 40, r.cy + 90);
+  await waitFor(() => drawingData('d.layers[0].strokes.length === 3'), 5000);
+  await op('object.mode_set', { mode: 'SCULPT_GPENCIL' });
+  eq(await doc('doc.mode'), 'SCULPT_GPENCIL', 'another mode');
+  await click('tool-gp-GRAB');
+  const before = await drawingData('JSON.stringify(d.layers)');
+  await cdp.drag([r.cx - 90, r.cy - 30], [r.cx - 90, r.cy + 20], 10);
+  await frame();
+  assert(await drawingData('JSON.stringify(d.layers)') !== before, 'the brush moved nothing');
+  await op('object.mode_set', { mode: 'OBJECT' });
+  eq(await doc('doc.mode'), 'OBJECT', 'and back');
+});
+/** The colour of the 3D view at a place of the scene. */
+const viewColour = (p) => js(`(async () => { const v = window.__my3d.editorsOf('view3d')[0].api; const img = new Image(); img.src = v.capture(); await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const q = v.project(${JSON.stringify(p)}); const k = img.width / v.width(); return [...g.getImageData(Math.round(q.x * k), Math.round(q.y * k), 1, 1).data].slice(0, 3); })()`);
+await test('drawings: a layer shows only inside its mask, and one that multiplies darkens what is behind', async () => {
+  await js(`import('/src/core/doc.js').then((m) => {
+    const app = window.__my3d; const d = app.doc; d.objects = [];
+    const square = (x0, x1, y) => ({ points: [[x0, y, -1], [x1, y, -1], [x1, y, 1], [x0, y, 1]], cyclic: true, area: true, width: 1 });
+    const o = m.addObject(d, { type: 'GPENCIL', name: 'Squares', data: { depthOrder: '2D', activeLayer: 1, modifiers: [], layers: [{ name: 'Under', color: [0, 0, 0], fillColor: [0.8, 0.8, 0.8], strokes: [square(-2, 0.5, 0)] }, { name: 'Over', color: [0, 0, 0], fillColor: [1, 0.5, 0.25], strokes: [square(-1, 2, 0)] }] } });
+    d.activeId = o.id; d.selected = [];
+    const v = app.editorsOf('view3d')[0].api; Object.assign(v.state, { shading: 'SOLID', grid: false }); app.changed('Test'); v.setView(0, 0);
+  })`);
+  await sleep(600);
+  eq(await viewColour([1.5, 0, 0]), [255, 188, 137], 'the upper layer by itself');
+  const under = await viewColour([-1.5, 0, 0]);
+  await click('tab-data');
+  await js(`(() => { const s = document.querySelector('[data-testid="prop-layerBlend"]'); s.value = 'MULTIPLY'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await frame();
+  eq(await drawingData('d.layers[1].blend'), 'MULTIPLY', 'chosen in the panel');
+  const both = await viewColour([-0.5, 0, 0]);
+  const linear = (x) => (x / 255 <= 0.04045 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4);
+  [1, 0.5, 0.25].forEach((k, i) => assert(Math.abs(linear(both[i]) - linear(under[i]) * k) < 0.02, `multiplied: ${both} over ${under}`));
+  await js("import('/src/core/gpencil.js'); (() => { const l = window.__my3d.doc.objects[0].data.layers[1]; delete l.blend; l.useMasks = true; l.masks = [{ layer: 'Under' }]; window.__my3d.changed('Mask'); })()");
+  await frame();
+  eq(await viewColour([-0.5, 0, 0]), [255, 188, 137], 'seen inside the mask');
+  assert((await viewColour([1.5, 0, 0])).join() !== '255,188,137', 'and not outside it');
+});
+/** Draws a note over an editor with D held, by real keys and the real pointer. */
+const noteOver = async (id, from, to, quick = true) => {
+  const r = await rect(tid(id));
+  const at = ([x, y]) => [r.x + r.w * x, r.y + r.h * y];
+  await moveTo(...at(from));
+  if (quick) await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 });
+  await cdp.drag(at(from), at(to), 8);
+  if (quick) await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68 });
+  await frame();
+};
+const noteLine = (id) => js(`(() => { const line = document.querySelector('[data-testid=${id}] [data-testid=notes-flat] polyline'); if (!line) return null; const p = line.getAttribute('points').split(' ').map((x) => x.split(',').map(Number)); return { from: p[0], to: p.at(-1), n: p.length }; })()`);
+await test('notes over the node editor: drawn, moved and grown with it, rubbed out, undone, saved', async () => {
+  await op('material.new').catch(() => {});
+  await op('material.use_nodes');
+  await js("window.__my3d.setWorkspace('shading')");
+  await waitFor(() => exists('node-editor'), 5000);
+  await sleep(100);
+  const state = "window.__my3d.editorsOf('nodes')[0].api.state";
+  const nodes = await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))');
+  await noteOver('node-editor', [0.1, 0.8], [0.4, 0.9]);
+  const was = await noteLine('node-editor');
+  assert(was?.n > 3, 'the note is seen');
+  eq(await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))'), nodes, 'no node moved');
+  eq(await doc('[doc.notes.active, Object.keys(doc.notes.used)[0].split(":").slice(0, 2).join()]'), [null, 'node,SHADER'], 'kept for this tree, not for the 3D view');
+  const zoom = await js(`${state}.zoom`);
+  const [x, y] = await js(`[${state}.x, ${state}.y]`);
+  const r = await rect(tid('node-editor'));
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r.cx, y: r.cy, deltaX: 0, deltaY: -120 });
+  await sleep(100);
+  const now = await noteLine('node-editor');
+  const k = (await js(`${state}.zoom`)) / zoom;
+  const [x2, y2] = await js(`[${state}.x, ${state}.y]`);
+  assert(Math.abs(k - 1) > 0.05, 'the wheel changed the size');
+  assert(Math.abs(now.to[0] - (x2 + (was.to[0] - x) * k)) < 0.3 && Math.abs(now.to[1] - (y2 + (was.to[1] - y) * k)) < 0.3, 'the note went with the nodes');
+  await js(`(() => { ${state}.nodeSideCollapsed = false; window.__my3d.invalidate(); })()`);
+  await js("window.__my3d.op('gpencil.annotate', { mode: 'ERASER' })");
+  await frame();
+  const q = await rect(tid('node-editor'));
+  const middle = [(now.from[0] + now.to[0]) / 2 / q.w, (now.from[1] + now.to[1]) / 2 / q.h];
+  await noteOver('node-editor', [middle[0], middle[1] - 0.1], [middle[0], middle[1] + 0.1], false);
+  eq(await js("document.querySelectorAll('[data-testid=node-editor] [data-testid=notes-flat] polyline').length"), 2, 'rubbed through');
+  await op('ed.undo');
+  await frame();
+  eq(await js("document.querySelectorAll('[data-testid=node-editor] [data-testid=notes-flat] polyline').length"), 1, 'undone');
+  await js("document.querySelector('[data-testid=note-stop]').click()");
+  eq(await js("import('/src/core/doc.js').then((m) => Object.keys(m.deserialize(m.serialize(window.__my3d.doc)).notes.used).length)"), 1, 'in the project file');
+  await cdp.screenshot(path.join(shots, 'notes-nodes.png'));
+});
+await test('notes over the image, the clip and the sequencer stay with what is shown there', async () => {
+  await js(`(() => {
+    const app = window.__my3d; const c = document.createElement('canvas'); c.width = 64; c.height = 48; c.getContext('2d').fillRect(0, 0, 64, 48); const dataUrl = c.toDataURL();
+    app.op('image.new', { name: 'Paper', width: 64, height: 48 });
+    app.doc.clips.push({ id: 'clip_note', kind: 'IMAGES', name: 'Film', frames: [dataUrl, dataUrl, dataUrl], width: 64, height: 48, start: 1, tracks: [{ id: 't1', name: 'Track', sel: true, color: [1, 0, 0], points: { 0: [20, 20], 1: [30, 24], 2: [40, 28] } }], activeTrack: 't1' });
+    app.doc.activeClip = 'clip_note'; app.changed('Test');
+  })()`);
+  const first = async (type, id) => { const sw = await js("(() => { const el = document.querySelector('[data-testid=area-view3d] .editor-switch, .editor-switch'); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"); await cdp.click(sw.x, sw.y); await frame(); await click(`set-editor-${type}`); await waitFor(() => exists(id), 5000); await sleep(150); };
+  await first('image', 'image-editor');
+  await js("(() => { const e = window.__my3d.editorsOf('image')[0].api; e.show(window.__my3d.doc.images.at(-1).id); })()");
+  await waitFor(() => js("Boolean(window.__my3d.editorsOf('image')[0].api.place())"), 5000);
+  await frame();
+  await noteOver('image-editor', [0.35, 0.4], [0.6, 0.6]);
+  const inImage = await noteLine('image-editor');
+  assert(inImage?.n > 3, 'over the image');
+  await js("(() => { const s = window.__my3d.editorsOf('image')[0].api.state; s.zoom = 4; s.at = [0.5, 0.5]; window.__my3d.invalidate(); })()");
+  await frame();
+  const uv = await doc("doc.notes.sets.find((s) => s.id === doc.notes.used.image).layers[0].strokes[0].points[0]");
+  const r = await rect(tid('image-editor'));
+  const nearer = await noteLine('image-editor');
+  assert(Math.abs(nearer.from[0] - (r.w / 2 + (uv[0] - 0.5) * 64 * 4)) < 0.6 && Math.abs(nearer.from[1] - (r.h / 2 - (uv[1] - 0.5) * 48 * 4)) < 0.6, `at its place in the picture: ${nearer.from}`);
+  await first('clip', 'clip-editor');
+  await noteOver('clip-overlay', [0.3, 0.3], [0.5, 0.5]);
+  assert((await noteLine('clip-editor'))?.n > 3, 'over the clip');
+  eq(await doc("Object.keys(doc.notes.used).sort()"), ['clip:clip_note', 'image'], 'each in its own');
+  await js("(() => { window.__my3d.editorsOf('clip')[0].api.state.noteSource = 'TRACK'; window.__my3d.invalidate(); })()");
+  await frame();
+  eq(await noteLine('clip-editor'), null, 'the track has none yet');
+  await noteOver('clip-overlay', [0.3, 0.3], [0.5, 0.5]);
+  const here = await noteLine('clip-editor');
+  await js('window.__my3d.setFrame(3)');
+  await sleep(150);
+  const there = await noteLine('clip-editor');
+  assert(there.from[0] > here.from[0] + 5 && there.from[1] > here.from[1] + 2, `goes with the marker: ${here.from} → ${there.from}`);
+  await first('sequencer', 'sequencer');
+  await noteOver('seq-timeline', [0.3, 0.4], [0.5, 0.6]);
+  await frame();
+  const strip = await js("(() => { const l = document.querySelector('.seq-line [data-testid=notes-flat] polyline'); return l?.getAttribute('points').split(' ')[0].split(',').map(Number); })()");
+  assert(strip, 'over the strips');
+  await js("(() => { const s = window.__my3d.editorsOf('sequencer')[0].api.state; s.scroll += 5; window.__my3d.editorsOf('sequencer')[0].api.refresh(); })()");
+  await sleep(100);
+  const moved = await js("[document.querySelector('.seq-line [data-testid=notes-flat] polyline').getAttribute('points').split(' ')[0].split(',').map(Number)[0], window.__my3d.editorsOf('sequencer')[0].api.state.zoom]");
+  assert(Math.abs(moved[0] - (strip[0] - 5 * moved[1])) < 0.6, 'goes with the frames');
+  await cdp.screenshot(path.join(shots, 'notes-sequencer.png'));
+});
+
+// ── The feel of the 3D view: transforms, handles, regions, walking, the locked camera, four views, headers, pictures
+const viewApi = "window.__my3d.editorsOf('view3d')[0].api";
+const nearTo = (a, b, e, message) => { if (!(Math.abs(a - b) <= e)) throw new Error(`${message}: got ${a}, want ${b} ± ${e}`); };
+const placeOf = () => doc('[...active.location]');
+/** Modifier keys as a keyboard sends them: the key that goes down already counts itself. */
+const hold = async (key, down) => { await cdp.send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', key, code: `${key}Left`, modifiers: down ? { Control: 2, Shift: 8 }[key] : 0, windowsVirtualKeyCode: { Control: 17, Shift: 16 }[key] }); await frame(); };
+await test('Transform: G and an axis with a typed value; the pointer keeps hold of the object, with Shift, Ctrl and beyond the view', async () => {
+  const v = await hoverView();
+  await press('g');
+  await press('x');
+  for (const k of ['2', '.', '5']) await press(k);
+  await press('Enter');
+  eq((await placeOf()).map((x) => +x.toFixed(6)), [2.5, 0, 0], 'G X 2.5');
+  await press('g');
+  await press('z', { shift: true });
+  await press('1');
+  await press('Tab');
+  await press('3');
+  await press('Enter');
+  eq((await placeOf()).map((x) => +x.toFixed(6)), [3.5, 3, 0], 'Shift+Z: in the plane, two numbers');
+  await op('ed.undo');
+  await op('ed.undo');
+  eq(await placeOf(), [0, 0, 0], 'two steps back');
+  await js('window.__my3d.closeMenus()');
+  await moveTo(v.cx, v.cy);
+  await press('g');
+  const o = await screenPos([0, 0, 0]);
+  const gone = async () => { const p = await screenPos(await placeOf()); return [p.x - o.x, p.y - o.y]; };
+  await moveTo(v.cx + 1, v.cy);
+  nearTo((await gone())[0], 1, 0.2, 'the first pixel counts');
+  await moveTo(v.cx + 90, v.cy + 30);
+  const g = await gone();
+  nearTo(g[0], 90, 2, 'under the pointer, across');
+  nearTo(g[1], 30, 2, 'under the pointer, down');
+  const still = await placeOf();
+  await hold('Shift', true);
+  eq(await placeOf(), still, 'Shift alone moves nothing');
+  await mouseTo('mouseMoved', v.cx + 190, v.cy + 30, { modifiers: 8 });
+  await frame();
+  nearTo((await gone())[0], 100, 2, 'with Shift a tenth of the way');
+  const slow = await placeOf();
+  await hold('Shift', false);
+  eq(await placeOf(), slow, 'letting it go moves nothing');
+  await hold('Control', true);
+  eq((await placeOf()).map((x) => Math.abs(x - Math.round(x)) < 1e-6), [true, true, true], 'Ctrl snaps at once, the pointer at rest');
+  await hold('Control', false);
+  eq(await placeOf(), slow, 'and lets go again');
+  // Over the panels it still follows; a click there ends it and presses nothing.
+  await moveTo(v.x + v.w + 60, v.cy);
+  assert((await gone())[0] > 200, 'over another editor');
+  await cdp.click(v.x + v.w + 60, v.cy);
+  await frame();
+  eq(await js(`Boolean(${viewApi}.modal())`), false, 'a click outside the view ends it');
+  assert((await placeOf())[0] !== 0, 'where it is');
+  await op('ed.undo');
+  eq(await placeOf(), [0, 0, 0], 'one step');
+});
+await test('Transform: a handle of the gizmo moves along its axis from the first pixel; Esc puts it back', async () => {
+  await js(`${viewApi}.setTool('move')`);
+  await frame();
+  await sleep(60);
+  const [o, t] = [await screenPos([0, 0, 0]), await screenPos([0, 0, 0.5])];
+  const l = Math.hypot(t.x - o.x, t.y - o.y);
+  const g = [o.x + ((t.x - o.x) / l) * 55, o.y + ((t.y - o.y) / l) * 55];
+  await moveTo(g[0] - 1, g[1]);
+  await moveTo(...g);
+  await mouseTo('mousePressed', ...g, { button: 'left' });
+  await frame();
+  eq(await placeOf(), [0, 0, 0], 'pressing moves nothing');
+  await mouseTo('mouseMoved', g[0], g[1] - 2, { button: 'left' });
+  await frame();
+  const first = await placeOf();
+  assert(first[2] > 0 && first[2] < 0.1 && first[0] === 0 && first[1] === 0, `a little, along Z only: ${first}`);
+  await mouseTo('mouseMoved', g[0] + 25, g[1] - 60, { button: 'left' });
+  await frame();
+  nearTo(o.y - (await screenPos(await placeOf())).y, 60, 3, 'as far as the pointer');
+  await press('Escape');
+  eq(await placeOf(), [0, 0, 0], 'Esc');
+  await mouseTo('mouseReleased', g[0] + 25, g[1] - 60, { button: 'left' });
+  await moveTo(...g);
+  await dragPath([g, [g[0], g[1] - 20], [g[0], g[1] - 40]]);
+  assert((await placeOf())[2] > 0.1, 'dragged and let go');
+  await op('ed.undo');
+  eq(await placeOf(), [0, 0, 0], 'one step');
+  await js(`${viewApi}.setTool('select')`);
+});
+await test('Selecting in Edit Mode: box, circle and lasso take what is seen, and everything in X-ray', async () => {
+  await op('object.editmode_toggle');
+  await op('mesh.select_all', { action: 'DESELECT' });
+  await doc("(active.data.selMode = 'vert')");
+  const v = await viewRect();
+  await frame();
+  const picked = () => doc('active.data.selV.length');
+  const all = [[v.x + 240, v.y + 60], [v.cx, v.cy], [v.x + v.w - 240, v.y + v.h - 60]];
+  await dragPath(all);
+  eq(await picked(), 7, 'the seven corners in front');
+  await op('mesh.select_all', { action: 'DESELECT' });
+  await js(`(() => { ${viewApi}.state.xray = true; window.__my3d.invalidate(); })()`);
+  await frame();
+  await dragPath(all);
+  eq(await picked(), 8, 'X-ray: the hidden one too');
+  const top = await js("(() => { const a = window.__my3d; const v = a.editorsOf('view3d')[0].api; const m = a.doc.objects.find((o) => o.id === a.doc.activeId).data; const r = document.querySelector('[data-testid=view3d]').getBoundingClientRect(); return m.verts.map((p) => v.project(p)).map((p) => [p.x + r.x, p.y + r.y]).sort((p, q) => p[1] - q[1])[0]; })()");
+  await op('mesh.select_all', { action: 'DESELECT' });
+  await js("window.__my3d.settings.selectShape = 'lasso'");
+  await dragPath(Array.from({ length: 13 }, (_, i) => [top[0] + 25 * Math.cos((i / 12) * 2 * Math.PI), top[1] + 25 * Math.sin((i / 12) * 2 * Math.PI)]));
+  eq(await picked(), 1, 'a lasso round one');
+  await js("window.__my3d.settings.selectShape = 'circle'");
+  await op('mesh.select_all', { action: 'DESELECT' });
+  await dragPath([[top[0] - 6, top[1]], [top[0], top[1]], [top[0] + 6, top[1]]]);
+  eq(await picked(), 1, 'the circle');
+  await js("window.__my3d.settings.selectShape = 'box'");
+  await op('ed.undo');
+  eq(await picked(), 0, 'the stroke is one step');
+  await js(`${viewApi}.state.xray = false`);
+  await op('object.editmode_toggle');
+});
+await test('Walk mode: W goes ahead, looking about turns, a click stays and Esc goes back', async () => {
+  const eye = () => js(`${viewApi}.camera().matrixWorld.elements.slice(12, 15)`);
+  const ahead = () => js(`${viewApi}.camera().matrixWorld.elements.slice(8, 11).map((x) => -x)`);
+  const v = await hoverView();
+  await js('window.__my3d.settings.walkFreePointer = true');
+  const walk = async (end) => {
+    const [was, start] = [await viewState(), await eye()];
+    await op('view3d.walk');
+    await frame();
+    // Looking about: the pointer turns the view.
+    await moveTo(v.cx + 60, v.cy + 10);
+    await moveTo(v.cx + 120, v.cy + 10);
+    await sleep(60);
+    assert(Math.abs((await viewState()).yaw - was.yaw) > 5, `looks about: ${was.yaw} → ${(await viewState()).yaw}`);
+    const [from, way] = [await eye(), await ahead()];
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'w', code: 'KeyW', text: 'w', windowsVirtualKeyCode: 87 });
+    await waitFor(async () => { const at = await eye(); return Math.hypot(...at.map((x, k) => x - from[k])) > 0.3; }, 5000);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'w', code: 'KeyW', windowsVirtualKeyCode: 87 });
+    await sleep(120);
+    const by = (await eye()).map((x, k) => x - from[k]);
+    const l = Math.hypot(...by);
+    assert(by.reduce((s, x, k) => s + x * way[k], 0) / l > 0.98, `straight ahead: ${by}`);
+    await end();
+    await frame();
+    await sleep(60);
+    await moveTo(v.cx, v.cy);
+    return [was, start];
+  };
+  await walk(() => cdp.click(v.cx + 120, v.cy + 10));
+  await moveTo(v.cx, v.cy);
+  const kept = await eye();
+  await sleep(100);
+  eq(await eye(), kept, 'it has ended');
+  const [, from] = await walk(() => press('Escape'));
+  const back = await eye();
+  assert(back.every((x, k) => Math.abs(x - from[k]) < 1e-4), `Esc: ${back} for ${from}`);
+  await js('delete window.__my3d.settings.walkFreePointer');
+});
+await test('Camera to View: with the lock on, turning and zooming the view moves the camera', async () => {
+  const v = await hoverView();
+  const cam = () => doc("(() => { const c = doc.objects.find((o) => o.type === 'CAMERA'); return [...c.location, ...c.rotation]; })()");
+  await op('view3d.view_camera');
+  await sleep(350);
+  const a = await cam();
+  await dragPath([[v.cx, v.cy], [v.cx + 30, v.cy], [v.cx + 60, v.cy + 10]], 'middle');
+  eq(await cam(), a, 'without the lock the camera stays');
+  if (!(await viewState()).camView) { await op('view3d.view_camera'); await sleep(350); }
+  await js(`(() => { ${viewApi}.state.lockCamera = true; window.__my3d.invalidate(); })()`);
+  await dragPath([[v.cx, v.cy], [v.cx + 30, v.cy], [v.cx + 60, v.cy + 10]], 'middle');
+  const b = await cam();
+  assert(Math.hypot(...b.slice(0, 3).map((x, k) => x - a[k])) > 0.1, `it goes round: ${b}`);
+  eq((await viewState()).camView, true, 'still looking through it');
+  await mouseTo('mouseWheel', v.cx, v.cy, { deltaX: 0, deltaY: -100 });
+  await frame();
+  const d = (p) => Math.hypot(...p.slice(0, 3));
+  assert(d(await cam()) < d(b) - 0.1, 'the wheel brings it nearer');
+  await sleep(450);
+  await op('ed.undo');
+  await op('ed.undo');
+  const back = await cam();
+  assert(back.every((x, k) => Math.abs(x - a[k]) < 1e-6), `undone: ${back} for ${a}`);
+  await js(`(() => { ${viewApi}.state.lockCamera = false; ${viewApi}.state.camView = false; window.__my3d.invalidate(); })()`);
+});
+await test('Quad view: four views, the straight ones are moved and not turned, and one view again', async () => {
+  await hoverView();
+  await op('screen.region_quadview');
+  await sleep(250);
+  eq(await js("window.__my3d.editorsOf('view3d').length"), 4, 'four views');
+  const views = () => js("window.__my3d.editorsOf('view3d').map((e) => { const s = e.api.state; const r = e.api.root().getBoundingClientRect(); return { yaw: s.yaw, pitch: s.pitch, persp: s.persp, target: [...s.target], x: r.x, y: r.y, w: r.width, h: r.height }; })");
+  const a = await views();
+  eq(a.filter((x) => !x.persp).length, 3, 'three of them straight');
+  for (const x of a) assert(x.w > 100 && x.h > 100, 'none is squeezed');
+  const i = a.findIndex((x) => !x.persp);
+  const p = a[i];
+  const mid = [p.x + p.w / 2, p.y + p.h / 2];
+  await dragPath([mid, [mid[0] + 20, mid[1]], [mid[0] + 40, mid[1] + 10]], 'middle');
+  const b = await views();
+  eq([b[i].yaw, b[i].pitch], [p.yaw, p.pitch], 'the direction stays');
+  assert(JSON.stringify(b[i].target) !== JSON.stringify(p.target), 'it is moved');
+  const k = a.findIndex((x) => x.persp);
+  const q = [a[k].x + a[k].w / 2, a[k].y + a[k].h / 2];
+  await dragPath([q, [q[0] + 20, q[1]], [q[0] + 40, q[1] + 10]], 'middle');
+  assert((await views())[k].yaw !== b[k].yaw, 'the fourth turns');
+  await cdp.screenshot(path.join(shots, 'quad-view.png'));
+  await op('screen.region_quadview');
+  await sleep(250);
+  eq(await js("window.__my3d.editorsOf('view3d').length"), 1, 'one view again');
+});
+await test('Headers fold without clipping: every workspace, English and Korean, from the narrowest window up', async () => {
+  const size = async (width, height) => { await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await frame(); };
+  const cut = () => js(`(() => {
+    const out = [];
+    for (const hdr of document.querySelectorAll('.area-header, .topbar, [data-testid=statusbar]')) {
+      const box = hdr.getBoundingClientRect();
+      if (!box.width) continue;
+      for (const el of hdr.querySelectorAll('button, select, input, .menu-title, label')) {
+        const b = el.getBoundingClientRect();
+        if (!b.width || getComputedStyle(el).visibility === 'hidden') continue;
+        let bad = b.right > box.right + 1 || b.left < box.left - 1 || b.right > innerWidth + 1;
+        for (let p = el.parentElement; p && p !== hdr.parentElement; p = p.parentElement) { const q = p.getBoundingClientRect(); if (getComputedStyle(p).overflowX !== 'visible' && (b.right > q.right + 1 || b.left < q.left - 1)) bad = true; }
+        if (bad) out.push((hdr.closest('.area')?.dataset.editor ?? hdr.dataset.testid ?? hdr.className) + ': ' + (el.dataset.testid ?? el.textContent.trim().slice(0, 16)));
+      }
+    }
+    return out;
+  })()`);
+  const bad = [];
+  try {
+    for (const language of ['en', 'ko']) {
+      if (await js(`window.__my3d.settings.language !== '${language}'`)) { await click('language'); await sleep(250); }
+      const least = Math.ceil(await js('window.__my3d.minWidth'));
+      for (const id of await js("[...document.querySelectorAll('[data-testid=workspaces] button')].map((b) => b.dataset.testid)")) {
+        await size(1600, 800);
+        await js(`document.querySelector(${JSON.stringify(tid(id))}).click()`);
+        await sleep(120);
+        for (const width of [least, least + 90, least + 200, 1500]) {
+          await size(width, 700);
+          await sleep(60);
+          const found = await cut();
+          if (found.length) bad.push(`${language} ${id} ${width}: ${[...new Set(found)].slice(0, 5).join(', ')}`);
+        }
+      }
+    }
+  } finally {
+    await size(1600, 950);
+    if (await js("window.__my3d.settings.language !== 'en'")) await click('language');
+  }
+  eq(bad, [], 'nothing is cut off');
+});
+await test('Layered renders are merged and denoised through their file windows, and a viewport render shows its picture', async () => {
+  await js(`(async () => {
+    const { exr } = await import('/src/core/comp/files.js');
+    const { readExr } = await import('/src/core/exr.js');
+    const [w, h] = [32, 24];
+    window.__layered = async (name, value, samples, data) => {
+      const passes = { 'ViewLayer.Combined.R': value, 'ViewLayer.Combined.G': value, 'ViewLayer.Combined.B': value, 'ViewLayer.Combined.A': 1, ...(data ? Object.fromEntries(['Albedo.R', 'Albedo.G', 'Albedo.B', 'Normal.X', 'Normal.Y', 'Normal.Z'].map((n) => ['ViewLayer.Denoising ' + n, n === 'Normal.Z' ? 1 : n.startsWith('Normal') ? 0 : 0.8])) : {}) };
+      let seed = 7;
+      const noise = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const channels = Object.fromEntries(Object.entries(passes).map(([k, v]) => { const d = new Float32Array(w * h * 4); for (let i = 0; i < w * h; i++) d[i * 4] = k.includes('Combined') && !k.endsWith('A') && data ? v * (0.5 + noise()) : v; return [k, { data: d, at: 0, full: true }]; }));
+      return new File([await exr(w, h, channels, { depth: '16', codec: 'ZIP', notes: { 'cycles.ViewLayer.samples': String(samples) } })], name);
+    };
+    window.__spread = (bytes, name) => { const p = readExr(new Uint8Array(bytes)).parts[0]; const d = p.channels.find((c) => c.name === name).data; const m = d.reduce((s, x) => s + x, 0) / d.length; return [m, Math.sqrt(d.reduce((s, x) => s + (x - m) ** 2, 0) / d.length)]; };
+    window.__files = []; window.__press = HTMLInputElement.prototype.click; window.__link = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (this.download) window.__files.push(fetch(this.href).then((r) => r.arrayBuffer()).then((b) => [this.download, b])); else window.__link.call(this); };
+    // The system's own file window cannot be pressed from here: its answer is given instead.
+    HTMLInputElement.prototype.click = function () { if (this.type !== 'file') { window.__press.call(this); return; } window.__asked = [this.accept, this.multiple]; const dt = new DataTransfer(); for (const f of window.__give) dt.items.add(f); this.files = dt.files; this.onchange(); };
+  })()`);
+  try {
+    await js("(async () => { window.__give = [await window.__layered('b.exr', 3, 10), await window.__layered('a.exr', 1, 30)]; })()");
+    await menu('menu-render', 'op:cycles.merge_images').catch(() => op('cycles.merge_images'));
+    await waitFor(() => js('window.__files.length === 1'), 8000);
+    eq(await js('window.__asked'), ['.exr', true], 'asks for layered files');
+    const [name, mean] = await js("window.__files[0].then(([n, b]) => [n, window.__spread(b, 'ViewLayer.Combined.R')[0]])");
+    eq(name, 'a_merged.exr', 'the name');
+    nearTo(mean, 1.5, 1e-3, '30 samples of 1 and 10 of 3');
+    await js("(async () => { window.__files = []; window.__give = [await window.__layered('shot_0001.exr', 0.5, 4, true), await window.__layered('shot_0002.exr', 0.5, 4, true)]; })()");
+    await op('cycles.denoise_animation');
+    await waitFor(() => js('window.__files.length === 2'), 90000);
+    const clean = await js("Promise.all(window.__files.map((f) => f.then(([n, b]) => [n, ...window.__spread(b, 'ViewLayer.Combined.R')])))");
+    eq(clean.map((x) => x[0]), ['shot_0001_denoised.exr', 'shot_0002_denoised.exr'], 'each file');
+    for (const [, m, spread] of clean) { nearTo(m, 0.5, 0.05, 'as bright'); assert(spread < 0.05, `quieter than 0.146: ${spread}`); }
+    await waitFor(() => js('!document.querySelector(".progress-dialog, [data-testid^=dialog-progress]")'), 5000);
+  } finally {
+    await js('(() => { HTMLInputElement.prototype.click = window.__press; HTMLAnchorElement.prototype.click = window.__link; })()');
+  }
+  await js('Object.assign(window.__my3d.doc.render, { width: 320, height: 180, percent: 100 })');
+  await op('render.opengl');
+  await waitFor(() => rect(tid('render-picture')), 8000);
+  eq(await js("(() => { const c = document.querySelector('[data-testid=render-picture]'); return [c.width, c.height]; })()"), [320, 180], 'the size of the render');
+  assert((await canvasStats(tid('render-picture'))).distinct > 3, 'a picture');
+  await cdp.screenshot(path.join(shots, 'viewport-render.png'));
+  await js('window.__my3d.closeAllDialogs()');
+  await frame();
 });
 
 stop();

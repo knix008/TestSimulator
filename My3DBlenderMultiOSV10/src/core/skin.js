@@ -5,7 +5,7 @@
 //   mesh.skinRoot[v]   1 where the frames start from; each piece of the skeleton has one, its first vertex when none is marked
 //   mesh.skinLoose[v]  1 for a branch that reaches for its neighbours with one wide hull instead of close frames
 import { booleanMesh } from './boolean.js';
-import { createBone, createArmature } from './armature.js';
+import { createArmature, freshBone } from './armature.js';
 import { createMesh, edgeMap, v3 } from './mesh.js';
 import { convexHull } from './rigid.js';
 
@@ -385,7 +385,7 @@ export function skinArmature(mesh, taken = new Set()) {
         if (used.has(key)) continue;
         used.add(key);
         const name = freeName();
-        armature.bones.push(createBone(name, [...mesh.verts[u]], [...mesh.verts[v]], parent));
+        armature.bones.push(freshBone(name, [...mesh.verts[u]], [...mesh.verts[v]], parent));
         groups.push({ name, w: { [u]: 1, [v]: 1 } });
         if (!seen[v]) { seen[v] = 1; queue.push([v, armature.bones.length - 1]); }
       }

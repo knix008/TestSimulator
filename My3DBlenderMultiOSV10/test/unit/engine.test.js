@@ -236,7 +236,7 @@ describe('nodes: compositor', () => {
     const r = img(4, 4, 0.25);
     assert.equal(evalCompositor(through('CMP_INVERT'), r).data[0], 0.75);
     assert.equal(evalCompositor(through('CMP_INVERT'), r).data[3], 0.25);
-    assert.equal(evalCompositor(through('CMP_BRIGHT', { Bright: 0.25 }), r).data[0], 0.5);
+    assert.equal(evalCompositor(through('CMP_BRIGHT_V1', { Bright: 0.25 }), r).data[0], 0.5);
     const v = evalCompositor(through('CMP_VIGNETTE', { Amount: 1 }), img(16, 16, 1));
     assert.ok(v.data[0] < v.data[(8 * 16 + 8) * 4]);
   });
@@ -253,16 +253,16 @@ describe('nodes: compositor', () => {
   test('glare adds light round what is over the threshold', () => {
     const r = img(21, 21, 0);
     r.data[(10 * 21 + 10) * 4] = 50;
-    const out = evalCompositor(through('CMP_GLARE', { Threshold: 1, Size: 2, Strength: 1 }), r);
+    const out = evalCompositor(through('CMP_GLARE_V1', { Threshold: 1, Size: 2, Strength: 1 }), r);
     assert.ok(out.data[(10 * 21 + 12) * 4] > 0);
   });
   test('hue shift turns red, mix blends two inputs', () => {
     const r = { width: 1, height: 1, data: new Float32Array([1, 0, 0, 1]) };
-    const out = evalCompositor(through('CMP_HSV', { Hue: 0.5 + 1 / 3 }), r);
+    const out = evalCompositor(through('CMP_HSV_V1', { Hue: 0.5 + 1 / 3 }), r);
     near(out.data[1], 1, 1e-5);
     const g = defaultCompositorGraph();
     const [layers, o] = g.nodes;
-    const mix = createNode('CMP_MIX', 0, 0, { Fac: 0.5, blend: 'ADD' });
+    const mix = createNode('CMP_MIX_V1', 0, 0, { Fac: 0.5, blend: 'ADD' });
     g.nodes.push(mix);
     addLink(g, layers.id, 'Image', mix.id, 'A');
     addLink(g, layers.id, 'Image', mix.id, 'B');

@@ -295,7 +295,7 @@ describe('skin topology', () => {
     assert.equal(rig.type, 'ARMATURE');
     assert.deepEqual(obj.modifiers.map((m) => [m.type, m.object ?? null]), [['SKIN', null], ['ARMATURE', rig.id]]);
     const still = evaluatedMesh(ctx.doc, obj).verts;
-    rig.data.bones[1].pose.rotation = [60, 0, 0];
+    rig.data.bones[1].pose.quaternion = [Math.cos(Math.PI / 6), 0.5, 0, 0];
     const by = evaluatedMesh(ctx.doc, obj).verts.map((v, i) => v3.dist(v, still[i]));
     assert.ok(Math.max(...by) > 0.4 && Math.min(...by) < 1e-9, 'the tip moves and the foot stays');
   });

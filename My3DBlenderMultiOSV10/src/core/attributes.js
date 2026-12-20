@@ -1,6 +1,6 @@
 // Values a mesh carries under a name. `mesh.attributes[name]` is either a list with one value per vertex, or
 // { domain: 'POINT' | 'EDGE' | 'FACE' | 'CORNER' | …, type, values }. UV map, colours and vertex groups answer to their names too.
-import { edgeMap, v3, vertexNormals } from './mesh.js';
+import { cornerColors, edgeMap, v3, vertexNormals } from './mesh.js';
 
 /** Where each face's corners start in a list of all corners. */
 export function cornerOffsets(mesh) {
@@ -11,6 +11,7 @@ export function cornerOffsets(mesh) {
 
 /** A reader for a name: (face, corner, vertex) → number, or list of numbers; null when the mesh has no such name. */
 export function attributeReader(mesh, name) {
+  if (name === '#color') name = renderColorName(mesh);
   const a = mesh.attributes?.[name];
   if (a) {
     const values = Array.isArray(a) || ArrayBuffer.isView(a) ? a : a.values;
@@ -25,13 +26,44 @@ export function attributeReader(mesh, name) {
     }
     return (f, c, v) => values[v];
   }
+  const layer = mesh.uvLayers?.findIndex((l) => l.name === name) ?? -1;
+  if (layer >= 0) { const uvs = layer === (mesh.uvActive ?? 0) ? mesh.uvs : mesh.uvLayers[layer].uvs; return uvs ? (f, c) => uvs[f]?.[c] : null; }
   if (name === 'UVMap' && mesh.uvs) return (f, c) => mesh.uvs[f]?.[c];
-  if ((name === 'Color' || name === 'Col') && mesh.colors) return (f, c, v) => mesh.colors[v];
+  if ((name === (mesh.colorName ?? 'Color') || name === 'Col') && mesh.colors) return (f, c, v) => mesh.colors[v];
   if (name === 'position') return (f, c, v) => mesh.verts[v];
   if (name === 'material_index') return (f) => mesh.faceMat?.[f] ?? 0;
   const group = mesh.vgroups?.find((g) => g.name === name);
   if (group) return (f, c, v) => group.w[v] ?? 0;
   return null;
+}
+
+/** The colour attribute a material reads when it asks for none by name: the one chosen for rendering, else the active one. */
+export function renderColorName(mesh) {
+  const own = mesh.colors ? mesh.colorName ?? 'Color' : null;
+  for (const name of [mesh.renderColor, mesh.activeColor]) if (name && (name === own || mesh.attributes?.[name])) return name;
+  return own ?? (Object.entries(mesh.attributes ?? {}).find(([, a]) => /COLOR$/.test(a?.type ?? ''))?.[0] ?? 'Color');
+}
+
+/** The mean colour of each vertex of a mesh whose active colour attribute lives on corners, else null. */
+export function meanColors(mesh) {
+  const tints = cornerColors(mesh);
+  if (!tints) return null;
+  const sum = mesh.verts.map(() => [0, 0, 0, 0]);
+  mesh.faces.forEach((f, i) => f.forEach((v, k) => { for (let q = 0; q < 3; q++) sum[v][q] += tints[i][k][q]; sum[v][3]++; }));
+  return sum.map((s) => (s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1]));
+}
+/** Lets a tool that paints vertices paint corner colours: mesh.colors is their mean while `fn` runs, and what it changes goes to all corners there. */
+export function paintCorners(mesh, fn) {
+  const before = meanColors(mesh);
+  if (!before) return fn();
+  mesh.colors = before.map((c) => [...c]);
+  const out = fn();
+  const now = mesh.colors;
+  mesh.colors = null;
+  const values = mesh.attributes[mesh.activeColor].values;
+  let at = 0;
+  for (const f of mesh.faces) for (const v of f) { const [a, b] = [before[v], now[v]]; if (b && (a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2])) values[at] = [b[0], b[1], b[2], values[at]?.[3] ?? 1]; at++; }
+  return out;
 }
 
 /** How far each vertex stands out: above a half on ridges, below in dents, spread over its neighbours. */

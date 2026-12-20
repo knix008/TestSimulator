@@ -1,5 +1,9 @@
 // The rest of the modifier stack: deformers that follow other objects, smoothing that keeps shape, and modifiers that change
 // what a mesh carries (normals, UVs, weights, attributes) rather than its form.
+import { heldBy, laplacianDeform } from './laplaciandeform.js';
+import { CARRY, angleCorners } from './modcarry.js';
+import { explode as flyApart, instances as copiesAt } from './modparticle.js';
+import { weightModifier } from './weightmods.js';
 import { boundingBox, cloneMesh, closestOnTriangle, createMesh, edgeKey, edgeMap, edgeMark, faceArea, faceCenter, faceNormal, triangulateIndices, v3, vertexNormals } from './mesh.js';
 
 const ANY = { def: null, object: true };
@@ -16,11 +20,12 @@ export const MORE_MODIFIERS = {
   WARP: { en: 'Warp', ko: '워프', icon: 'mod-warp', group: 'deform', props: { objectFrom: ANY, objectTo: ANY, strength: { def: 1, min: -10, max: 10, step: 0.1 }, radius: { def: 1, min: 0, step: 0.1 }, falloffType: { def: 'SMOOTH', options: FALLOFFS } } },
   LAPLACIANSMOOTH: { en: 'Laplacian Smooth', ko: '라플라시안 스무스', icon: 'mod-smooth', group: 'deform', props: { factor: { def: 0.1, min: -10, max: 100, step: 0.05 }, border: { def: 0.01, min: 0, max: 100, step: 0.01 }, iterations: { def: 1, min: 0, max: 50, step: 1, int: true }, x: { def: true }, y: { def: true }, z: { def: true }, preserveVolume: { def: true } } },
   CORRECTIVE_SMOOTH: { en: 'Corrective Smooth', ko: '보정 스무스', icon: 'mod-smooth', group: 'deform', bind: true, props: { factor: unit(0.5), iterations: { def: 5, min: 0, max: 200, step: 1, int: true }, restSource: { def: 'ORCO', options: ['ORCO', 'BIND'] }, onlySmooth: { def: false }, pinBoundary: { def: false } } },
+  LAPLACIANDEFORM: { en: 'Laplacian Deform', ko: '라플라시안 변형', icon: 'mod-smooth', group: 'deform', bind: true, props: { iterations: { def: 1, min: 1, max: 50, step: 1, int: true } } },
   MESH_DEFORM: { en: 'Mesh Deform', ko: '메시 변형', icon: 'mod-lattice', group: 'deform', bind: true, props: { object: MESH } },
   SURFACE_DEFORM: { en: 'Surface Deform', ko: '표면 변형', icon: 'mod-shrink', group: 'deform', bind: true, props: { object: MESH, strength: { def: 1, min: -10, max: 10, step: 0.05 } } },
   EXPLODE: { en: 'Explode', ko: '폭발', icon: 'mod-explode', group: 'generate', props: { showUnborn: { def: true }, showDead: { def: true } } },
   PARTICLE_INSTANCE: { en: 'Particle Instance', ko: '파티클 인스턴스', icon: 'mod-explode', group: 'generate', props: { object: ANY, system: { def: 1, min: 1, max: 32, step: 1, int: true }, scale: { def: 1, min: 0, step: 0.05 }, randomScale: unit(0), amount: unit(), showOriginal: { def: false } } },
-  WEIGHTED_NORMAL: { en: 'Weighted Normal', ko: '가중 노멀', icon: 'mod-normal', group: 'modify', props: { mode: { def: 'FACE_AREA', options: ['FACE_AREA', 'CORNER_ANGLE', 'FACE_AREA_WITH_ANGLE'] }, weight: { def: 50, min: 1, max: 100, step: 1, int: true }, threshold: { def: 0.01, min: 0, max: 10, step: 0.01 }, keepSharp: { def: true } } },
+  WEIGHTED_NORMAL: { en: 'Weighted Normal', ko: '가중 노멀', icon: 'mod-normal', group: 'modify', props: { mode: { def: 'FACE_AREA', options: ['FACE_AREA', 'CORNER_ANGLE', 'FACE_AREA_WITH_ANGLE'] }, weight: { def: 50, min: 1, max: 100, step: 1, int: true }, threshold: { def: 0.01, min: 0, max: 10, step: 0.01 }, keepSharp: { def: true }, faceInfluence: { def: false } } },
   NORMAL_EDIT: { en: 'Normal Edit', ko: '노멀 편집', icon: 'mod-normal', group: 'modify', props: { mode: { def: 'RADIAL', options: ['RADIAL', 'DIRECTIONAL'] }, object: ANY, mixFactor: unit(), mixMode: { def: 'COPY', options: ['COPY', 'ADD', 'SUB', 'MUL'] }, parallel: { def: false } } },
   DATA_TRANSFER: { en: 'Data Transfer', ko: '데이터 전송', icon: 'mod-transfer', group: 'modify', props: { object: MESH, vertexGroups: { def: true }, colors: { def: false }, uvs: { def: false }, normals: { def: false }, mixFactor: unit(), maxDistance: { def: 0, min: 0, step: 0.1 } } },
   UV_PROJECT: { en: 'UV Project', ko: 'UV 투영', icon: 'mod-uv', group: 'modify', props: { object: ANY, aspectX: { def: 1, min: 0.001, step: 0.1 }, aspectY: { def: 1, min: 0.001, step: 0.1 }, scaleX: { def: 1, min: 0.001, step: 0.1 }, scaleY: { def: 1, min: 0.001, step: 0.1 } } },
@@ -379,7 +384,7 @@ export function cornersOf(mesh) {
 }
 
 /** Normals that lean on the big faces, so that a bevelled edge leaves the flat faces looking flat. */
-export function weightedNormals(mesh, { mode = 'FACE_AREA', weight = 50, threshold = 0.01, keepSharp = true } = {}) {
+export function weightedNormals(mesh, { mode = 'FACE_AREA', weight = 50, threshold = 0.01, keepSharp = true, faceInfluence = false } = {}) {
   const normals = mesh.faces.map((face) => faceNormal(mesh, face));
   const areas = mesh.faces.map((face) => faceArea(mesh, face));
   // Corners of one vertex that no sharp edge parts share a normal.
@@ -407,7 +412,9 @@ export function weightedNormals(mesh, { mode = 'FACE_AREA', weight = 50, thresho
   else if (weight <= 1) base = 1 / 32767;
   else if ((base - 1) * 25 > 1) base = (base - 1) * 25;
   const result = new Map();
-  for (const [root, list] of groups) {
+  for (let [root, list] of groups) {
+    // Only the faces marked strongest at a corner have a say there.
+    if (faceInfluence && mesh.faceStrength) { const top = Math.max(...list.map(([, f]) => mesh.faceStrength[f] ?? 0)); list = list.filter(([, f]) => (mesh.faceStrength[f] ?? 0) === top); }
     list.sort((a, b) => b[0] - a[0]);
     let current = list[0][0];
     let step = 0;
@@ -440,8 +447,9 @@ const WEIGHT_MIX = {
 /** What a modifier has to remember when it is bound, from the mesh reaching it. Null: there is nothing to bind to. */
 export function bindModifier(mesh, mod, ctx) {
   if (mod.type === 'CORRECTIVE_SMOOTH') return { verts: structuredClone(mesh.verts) };
+  if (mod.type === 'LAPLACIANDEFORM') return heldBy(mesh, mod).length && mesh.faces.length ? { verts: structuredClone(mesh.verts) } : null;
   if (mod.object == null) return null;
-  if (mod.type === 'HOOK') { const m = ctx.matrixInLocal?.(mod.object); return m ? { matrix: [...m] } : null; }
+  if (mod.type === 'HOOK') { const m = ctx.matrixInLocal?.(mod.object, mod.bone); if (m && mod.full) [mod.centerX, mod.centerY, mod.centerZ] = originOf(m); return m ? { matrix: [...m] } : null; }
   const target = ctx.meshInLocal?.(mod.object);
   return target?.faces.length ? { verts: structuredClone(mesh.verts), target: structuredClone(target.verts) } : null;
 }
@@ -526,6 +534,9 @@ export function applyMoreModifier(mesh, mod, ctx = {}) {
     const center = originOf(from);
     out.verts = mesh.verts.map((v, i) => (allowed && !allowed.has(i) ? v : v3.lerp(v, mulPoint(move, v), mod.strength * fade(mod.falloffType, v3.dist(v, center), mod.radius))));
   };
+  if (mod.full && mod.type.startsWith('VERTEX_WEIGHT_')) return weightModifier(mod, mesh, out, ctx, { invert: invertAffine, mulPoint, surfaceIndex });
+  if (mod.full && mod.type === 'DATA_TRANSFER') { ctx.transferInto?.(mesh, out, mod, ctx); return out; }
+  if (mod.full && CARRY[mod.type]) return CARRY[mod.type](mesh, out, mod, { matrixOf, ctx, tools: { invertAffine, mulPoint, mulMatrix } }) ?? out;
   switch (mod.type) {
     case 'CURVE': {
       const curve = mod.object != null ? ctx.curveInLocal?.(mod.object) : null;
@@ -535,15 +546,22 @@ export function applyMoreModifier(mesh, mod, ctx = {}) {
     case 'HOOK': pull(mod.bound?.matrix, matrixOf(mod.object), mod.verts?.length ? new Set(mod.verts) : null); return out;
     case 'WARP': pull(matrixOf(mod.objectFrom), matrixOf(mod.objectTo)); return out;
     case 'LAPLACIANSMOOTH': out.verts = laplacianSmooth(mesh, mod); return out;
+    case 'LAPLACIANDEFORM': out.verts = laplacianDeform(mesh, mod.bound, heldBy(mesh, mod), mod.iterations); return out;
     case 'CORRECTIVE_SMOOTH': out.verts = correctiveSmooth(mesh, mod.restSource === 'BIND' ? mod.bound?.verts : ctx.orco, mod); return out;
     case 'MESH_DEFORM': case 'SURFACE_DEFORM': {
       const target = meshOf(mod.object);
       if (target) out.verts = (mod.type === 'MESH_DEFORM' ? meshDeform : surfaceDeform)(mesh, mod, target);
       return out;
     }
-    case 'EXPLODE': { const parts = ctx.emission?.(mesh); return parts?.length && mesh.faces.length ? explode(mesh, mod, parts) : out; }
-    case 'PARTICLE_INSTANCE': { const points = mod.object != null ? ctx.particlesInLocal?.(mod.object, mod.system - 1) : null; return points ? instances(mesh, mod, points) : out; }
-    case 'WEIGHTED_NORMAL': out.cornerNormals = weightedNormals(mesh, mod); return out;
+    case 'EXPLODE': { const parts = ctx.emission?.(mesh); return parts?.length && mesh.faces.length ? (mod.full ? flyApart : explode)(mesh, mod, parts) : out; }
+    case 'PARTICLE_INSTANCE': { if (mod.full) { const parts = mod.object != null ? ctx.particleParts?.(mod.object, mod.system - 1, mod.space) : null; return parts ? copiesAt(mesh, mod, parts) : out; } const points = mod.object != null ? ctx.particlesInLocal?.(mod.object, mod.system - 1) : null; return points ? instances(mesh, mod, points) : out; }
+    case 'WEIGHTED_NORMAL': {
+      out.cornerNormals = weightedNormals(mesh, mod);
+      // Being in the group is what counts, not by how much.
+      const held = mod.full && mod.vertexGroup && groupOf(mesh, mod.vertexGroup)?.w;
+      if (held) { const before = angleCorners(mesh); out.cornerNormals = out.cornerNormals.map((face, f) => face.map((n, k) => ((held[mesh.faces[f][k]] != null) !== Boolean(mod.invertGroup) ? n : before[f][k]))); }
+      return out;
+    }
     case 'NORMAL_EDIT': {
       const m = matrixOf(mod.object);
       if (mod.mode === 'DIRECTIONAL' && !m) return out;
@@ -591,6 +609,7 @@ export function applyMoreModifier(mesh, mod, ctx = {}) {
       }));
       return out;
     }
+    // The weights as files from before the mask have them.
     case 'VERTEX_WEIGHT_EDIT': {
       const g = groupOf(out, mod.group);
       if (g) for (let i = 0; i < mesh.verts.length; i++) {

@@ -3,16 +3,33 @@
 // Blender's angles are radians, the document's are degrees), and every other name reads and writes the document's own field,
 // so scripts written against the raw fields keep working. A name neither side knows is an AttributeError, and a setting
 // Blender has but this program does not is said in the output, never silently swallowed.
-import { createBone } from './armature.js';
-import { defaultFModifier, deleteKey, insertKey } from './anim.js';
+import { GLOW_SAMPLING } from './glowlights.js';
+import { objectMotion } from './motion.js';
+import { sceneAudio } from './speakersound.js';
+import { createCurveApi } from './bpycurves.js';
+import { createTextureApi } from './bpytextures.js';
+import { createKeyingApi } from './bpykeying.js';
+import { createRigApi } from './bpyrig.js';
+import { HANDLE_NAMES } from './animops.js';
+import { activeUVName, addUVMap, removeUVMap, renameUVMap, renderedUVName, setActiveUVMap, setRenderedUVMap, uvMapsOf, uvsOf } from './uvmaps.js';
+import { FCURVE_MODIFIERS, autoHandles, curveEnds, deleteKey, insertKey, newFModifier, setInterp, settleEnds, sideType, startCurve } from './anim.js';
+import { scriptModifier } from './fmodnames.js';
 import {
   CONSTRAINTS, activeObject, addObject, createConstraint, defaultCamera, defaultLight, defaultMaterial, evaluatedMesh, getObject, newId, removeObject, rotationFromQuat, rotationQuat, selectedObjects, setFrame, worldMatrix,
 } from './doc.js';
 import { MODIFIERS, createModifier } from './modifiers.js';
 import { boundingBox, createMesh, cylinderMesh, edgeMap, faceArea, faceCenter, faceNormal, selectedFaces, vertexNormals } from './mesh.js';
-import { EXTRA_SOCKETS, NODE_TYPES, addLink, createNode, defaultGeometryGraph, defaultShaderGraph, defaultWorldGraph, nodeSockets } from './nodes.js';
+import { syncImageNode } from './comp/imagelayers.js';
+import { EXTRA_SOCKETS, NODE_TYPES, addLink, createNode, defaultCompositorGraph, defaultGeometryGraph, defaultShaderGraph, defaultWorldGraph, nodeSockets } from './nodes.js';
 import { allOps, bindNow, getOp, run as runOp, touch } from './ops.js';
 import { Euler, Matrix, Quaternion, Vector } from './pymath.js';
+import { orientationSlotsOf, toolSettingsOf } from './transformops.js';
+import { collisionOf } from './clothsettings.js';
+import { defaultFieldWeights } from './fields.js';
+import { POINT_CACHE_SPEC, jointSpec, particleEditOf, pointCacheOf, rigidWorldSpec, simSpecs, systemsApi, upgradeRigidConstraint } from './bpyphysics.js';
+import { createSceneApi } from './bpyscene.js';
+import { EFFECTS, EFFECT_TYPES, bpyName, effectsOf } from './gpencilfx.js';
+import { addEffect, moveEffect } from './gpencilfxops.js';
 
 const DEG = Math.PI / 180;
 /** The document's own value behind a facade. */
@@ -38,17 +55,17 @@ const camel = (s) => s.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 /** Blender settings that have no counterpart here, and change nothing essential: accepted, and said once. */
 const SOFT = new Set(`blend_method shadow_method use_backface_culling use_screen_refraction refraction_depth show_transparent_back surface_render_method diffuse_roughness line_color pass_index use_fake_user
 use_auto_smooth auto_smooth_angle use_clamp_overlap limit_method offset_type miter_outer miter_inner use_clip use_axis_bisect use_even_offset use_rim use_quality_normals render_levels quality use_limit_surface boundary_smooth uv_smooth subdivision_type
-solver double_threshold offset texture texture_coords use_merge_vertices use_smooth_shade render_steps fill_mode dimensions twist_mode align_x align_y space_character space_line space_word offset_x offset_y font shear underline_position use_fill_caps use_path path_duration order_u order_v use_endpoint_u use_endpoint_v use_smooth tilt weight
+solver double_threshold offset use_merge_vertices use_smooth_shade render_steps fill_mode dimensions twist_mode align_x align_y space_character space_line space_word offset_x offset_y font shear underline_position use_fill_caps use_path path_duration order_u order_v use_endpoint_u use_endpoint_v use_smooth tilt weight
 shadow_buffer_bias shadow_cascade_max_distance use_contact_shadow diffuse_factor specular_factor volume_factor use_soft_falloff shape size_y spread angle display_size show_in_front show_name show_wire show_bounds display_bounds_type shift_x shift_y passepartout_alpha show_passepartout show_composition_thirds aperture_blades aperture_rotation aperture_ratio focus_subtarget use_dof_preview sensor_height sensor_fit lens_unit
-filepath image_settings file_format color_mode color_depth use_file_extension use_overwrite use_compositing use_sequencer use_motion_blur motion_blur_shutter use_persistent_data threads_mode threads device feature_set preview_samples adaptive_threshold use_adaptive_sampling caustics_reflective caustics_refractive denoiser tile_size use_bloom bloom_intensity bloom_threshold use_gtao gtao_distance use_ssr use_ssr_refraction use_raytracing use_shadows volumetric_tile_size taa_samples
+filepath image_settings file_format color_mode color_depth use_file_extension use_overwrite use_compositing use_sequencer use_persistent_data threads_mode threads device feature_set preview_samples adaptive_threshold use_adaptive_sampling caustics_reflective caustics_refractive denoiser tile_size use_bloom bloom_intensity bloom_threshold use_gtao gtao_distance use_ssr use_ssr_refraction use_raytracing use_shadows volumetric_tile_size taa_samples
 interpolation projection extension noise_dimensions normalize use_clamp clamp_result clamp_factor data_type factor_mode feature distance voronoi_dimensions musgrave_type wave_type bands_direction rings_direction wave_profile gradient_type vector_type color_space space uv_map subsurface_method distribution sky_type sun_elevation sun_rotation sun_disc hide width height use_custom_color color_tag color_mode hue_interpolation
 owner_space target_space head_tail use_offset use_x use_y use_z invert_x invert_y invert_z track_axis up_axis use_target_z lock_axis forward_axis use_fixed_location use_transform_limit use_bulge_min use_bulge_max bulge keep_axis
-view_settings look display_settings display_device sync_mode use_preview_range frame_step use_nodes is_shadow_catcher cycles use_auto_smooth_normals active_index rotation_axis displacement_method displacement use_screen_refraction bevel_mode use_replace use_boundary use_even use_crease visible_shadow visible_camera visible_diffuse visible_glossy cycles_visibility use_object_offset offset_object use_curve_radius use_stretch fit_type fit_length curve geometry_mode settings use_x use_y use_z roughness_texture noise_scale noise_depth noise_basis noise_type use_freestyle_old tag collision_margin use_margin use_deactivation mesh_source linear_damping lock_location lock_rotation lock_scale`.split(/\s+/));
+view_settings look display_settings display_device sync_mode use_preview_range frame_step use_nodes is_shadow_catcher cycles use_auto_smooth_normals active_index rotation_axis displacement_method displacement use_screen_refraction bevel_mode use_replace use_boundary use_even use_crease cycles_visibility use_object_offset offset_object use_curve_radius use_stretch fit_type fit_length curve geometry_mode settings use_x use_y use_z roughness_texture noise_scale noise_depth noise_basis noise_type use_freestyle_old tag collision_margin use_margin use_deactivation mesh_source linear_damping lock_location lock_rotation lock_scale`.split(/\s+/));
 
 const VIEWS = ['FILMIC', 'STANDARD', 'AGX'];
 const ENGINES = { CYCLES: 'PATH', BLENDER_EEVEE: 'REALTIME', BLENDER_EEVEE_NEXT: 'REALTIME', BLENDER_WORKBENCH: 'REALTIME' };
 
-const newCurveModifier = (type, raise) => { const m = defaultFModifier(type); if (!m) raise('TypeError', `enum "${type}" not found in the modifiers of a curve`); return m; };
+const newCurveModifier = (type, raise) => { if (!Object.hasOwn(FCURVE_MODIFIERS, type)) raise('TypeError', `enum "${type}" not found in the modifiers of a curve`); return newFModifier(type); };
 
 /** `deps` from the interpreter: raise(type, message), native(name, fn(args, kwargs)), toJS, note(text), PySet. */
 export function createBpy(ctx, deps) {
@@ -144,8 +161,8 @@ export function createBpy(ctx, deps) {
     return (index >= 0 ? [index] : value.map((_, i) => i)).map((i) => `${p}.${i}`);
   };
   const animated = (owner, prefix = null) => ({
-    keyframe_insert: M('keyframe_insert', ['data_path', 'index', 'frame'], ({ data_path: path, index = -1, frame = ctx.doc.frame }, o = owner()) => {
-      for (const p of keyPaths(o, path, index, prefix?.() ?? '')) insertKey(o, p, Number(frame));
+    keyframe_insert: M('keyframe_insert', ['data_path', 'index', 'frame', 'group'], ({ data_path: path, index = -1, frame = ctx.doc.frame, group = '' }, o = owner()) => {
+      for (const p of keyPaths(o, path, index, prefix?.() ?? '')) { const fresh = !o.anim?.fcurves?.[p]; insertKey(o, p, Number(frame)); if (fresh && group) ((o.anim.meta ??= {})[p] ??= {}).group = String(group); }
       touch(ctx);
       return true;
     }),
@@ -156,24 +173,34 @@ export function createBpy(ctx, deps) {
     }),
   });
   const FROM_PATHS = { rotation: 'rotation_euler', hide: 'hide_viewport', hideRender: 'hide_render' };
+  const handleName = (type) => Object.keys(HANDLE_NAMES).find((n) => HANDLE_NAMES[n] === type) ?? type;
   const curveView = (owner, path, keys) => {
     const [, stem, at] = path.match(/^(.*?)(?:\.(\d))?$/);
     const turn = stem === 'rotation' ? DEG : 1;
+    const settle = () => { autoHandles(keys, curveEnds(owner.anim, path)); settleEnds(owner.anim); };
     const points = keys.map((k) => ({
       get co() { return Vector.from3([k.f, k.v * turn]); }, set co(v) { [k.f, k.v] = [v[0], v[1] / turn]; },
-      get interpolation() { return k.interp; }, set interpolation(v) { k.interp = v; },
+      get interpolation() { return k.interp; }, set interpolation(v) { setInterp(k, v); },
       get easing() { return k.easing ?? 'AUTO'; }, set easing(v) { k.easing = v.replace('EASE_', ''); },
-      get handle_left_type() { return k.handle ?? 'AUTO'; }, set handle_left_type(v) { k.handle = v.replace('_CLAMPED', ''); },
-      get handle_right_type() { return k.handle ?? 'AUTO'; }, set handle_right_type(v) { k.handle = v.replace('_CLAMPED', ''); },
+      get back() { return k.back ?? 1.70158; }, set back(v) { k.back = v; },
+      get amplitude() { return k.amplitude ?? 0; }, set amplitude(v) { k.amplitude = v; },
+      get period() { return k.period ?? 0; }, set period(v) { k.period = v; },
+      get handle_left_type() { return handleName(sideType(k, 'L')); }, set handle_left_type(v) { k.typeL = HANDLE_NAMES[v] ?? v; settle(); },
+      get handle_right_type() { return handleName(sideType(k, 'R')); }, set handle_right_type(v) { k.typeR = HANDLE_NAMES[v] ?? v; settle(); },
+      get handle_left() { return Vector.from3([k.hl?.[0] ?? k.f, (k.hl?.[1] ?? k.v) * turn]); }, set handle_left(v) { k.hl = [v[0], v[1] / turn]; },
+      get handle_right() { return Vector.from3([k.hr?.[0] ?? k.f, (k.hr?.[1] ?? k.v) * turn]); }, set handle_right(v) { k.hr = [v[0], v[1] / turn]; },
+      get type() { return k.type ?? 'KEYFRAME'; }, set type(v) { if (v === 'KEYFRAME') delete k.type; else k.type = v; },
+      get select_control_point() { return Boolean(k.sel); }, set select_control_point(v) { if (v) k.sel = true; else delete k.sel; },
     }));
     const view = {
-      data_path: FROM_PATHS[stem] ?? stem, array_index: Number(at ?? 0), update: () => null,
+      data_path: FROM_PATHS[stem] ?? stem, array_index: Number(at ?? 0), update: () => { settle(); touch(ctx); return null; },
+      get auto_smoothing() { return owner.anim.meta?.[path]?.smooth ? 'CONT_ACCEL' : 'NONE'; }, set auto_smoothing(v) { const m = ((owner.anim.meta ??= {})[path] ??= {}); if (v === 'CONT_ACCEL') m.smooth = true; else delete m.smooth; settle(); touch(ctx); },
       keyframe_points: list(points, {
         insert: M('insert', ['frame', 'value'], ({ frame, value }) => { insertKey(owner, path, Number(frame), value / turn); touch(ctx); return curveView(owner, path, owner.anim.fcurves[path]).keyframe_points.find((p) => p.co[0] === Number(frame)); }),
         add: M('add', ['count'], () => raise('RuntimeError', 'use keyframe_points.insert(frame, value)')),
       }),
       get extrapolation() { return owner.anim.extrapolation?.[path] ?? 'CONSTANT'; }, set extrapolation(v) { (owner.anim.extrapolation ??= {})[path] = v; touch(ctx); },
-      modifiers: list(owner.anim.modifiers?.[path] ?? [], { new: M('new', ['type'], ({ type }) => { const m = newCurveModifier(type, raise); ((owner.anim.modifiers ??= {})[path] ??= []).push(m); touch(ctx); return m; }) }),
+      modifiers: list((owner.anim.modifiers?.[path] ?? []).map((m) => scriptModifier(m, () => touch(ctx))), { new: M('new', ['type'], ({ type }) => { const m = newCurveModifier(type, raise); ((owner.anim.modifiers ??= {})[path] ??= []).push(m); touch(ctx); return scriptModifier(m, () => touch(ctx)); }) }),
     };
     return view;
   };
@@ -194,7 +221,7 @@ export function createBpy(ctx, deps) {
     name: `${o.name ?? ''}Action`,
     fcurves: list(Object.entries(o.anim.fcurves).map(([p, k]) => curveView(o, p, k)), {
       find: M('find', ['data_path', 'index'], ({ data_path: p, index = 0 }) => { const key = [p, `${PATHS[p] ?? p}.${index}`, PATHS[p]].find((x) => o.anim.fcurves[x]); return key ? curveView(o, key, o.anim.fcurves[key]) : null; }),
-      new: M('new', ['data_path', 'index'], ({ data_path: p, index = 0 }) => { const [key] = keyPaths(o, p, index); return curveView(o, key, (o.anim.fcurves[key] ??= [])); }),
+      new: M('new', ['data_path', 'index'], ({ data_path: p, index = 0 }) => { const [key] = keyPaths(o, p, index); if (!o.anim.fcurves[key]) startCurve(o.anim, key); return curveView(o, key, (o.anim.fcurves[key] ??= [])); }),
       clear: M('clear', [], () => { o.anim.fcurves = {}; }),
     }),
   });
@@ -232,7 +259,7 @@ export function createBpy(ctx, deps) {
 
   // ── Names of data blocks: the document gives its data none, so they live as long as the script
   const dataNames = new WeakMap();
-  const dataName = (fallback) => ({ get: (o) => dataNames.get(o) ?? ctx.doc.objects.find((x) => x.data === o)?.name ?? fallback, set: (o, v) => { dataNames.set(o, String(v)); } });
+  const dataName = (fallback) => ({ get: (o) => { const user = ctx.doc.objects.find((x) => x.data === o); return (user ? user.dataName : null) ?? dataNames.get(o) ?? user?.name ?? fallback; }, set: (o, v) => { dataNames.set(o, String(v)); for (const x of ctx.doc.objects) if (x.data === o) x.dataName = String(v); } });
   const pendingMaterials = new WeakMap();
   const slotsOf = (data) => ctx.doc.objects.find((x) => x.data === data)?.materials ?? pendingMaterials.get(data) ?? (pendingMaterials.set(data, []), pendingMaterials.get(data));
   const materialOf = (id) => wrapMaterial(ctx.doc.materials.find((m) => m.id === id) ?? null);
@@ -292,12 +319,7 @@ export function createBpy(ctx, deps) {
     touch(ctx);
   };
   const noop = (name) => ({ get: () => native(name, () => null) });
-  /** Colours are kept per vertex; a corner's colour is its vertex's. */
-  const colorLayers = (m) => {
-    const at = (v) => ({ get color() { const c = m.colors[v]; return vec(c, { size: 4, get: (x, i) => (i === 3 ? 1 : x) }); }, set color(c) { fill(m.colors[v], c); touch(ctx); } });
-    const layer = (corners) => ({ name: 'Color', get data() { return list((corners ? m.faces.flatMap((f) => f) : m.verts.map((_, i) => i)).map(at)); } });
-    return list(m.colors ? [layer(false)] : [], { active_color: { get: () => (m.colors ? layer(false) : null), set: () => {} }, active: { get: () => (m.colors ? layer(true) : null), set: () => {} }, new: M('new', ['name', 'type', 'domain'], ({ domain = 'CORNER' }) => { m.colors ??= m.verts.map(() => [1, 1, 1]); return layer(domain === 'CORNER'); }) });
-  };
+  const curves = createCurveApi(ctx, { facade, list, vec, fill, M, raise, raw, alias, wrapObject: (o) => wrapObject(o), getObject, touch });
   const shapeKey = (m, k, i) => ({
     name: k.name, get value() { return k.value; }, set value(v) { k.value = v; touch(ctx); },
     get data() { return list(k.verts.map((v) => ({ get co() { return vec(v); }, set co(x) { fill(v, x); touch(ctx); } }))); },
@@ -317,12 +339,28 @@ export function createBpy(ctx, deps) {
     }) },
     update: noop('update'), validate: noop('validate'), calc_normals: noop('calc_normals'), calc_loop_triangles: noop('calc_loop_triangles'), update_tag: noop('update_tag'),
     uv_layers: { get: (m) => {
-      const loops = () => m.faces.flatMap((f, fi) => f.map((_, ci) => ({ get uv() { return vec(m.uvs[fi][ci]); }, set uv(v) { fill(m.uvs[fi][ci], v); touch(ctx); } })));
-      const layer = { name: 'UVMap', active: true, active_render: true, get data() { return list(loops()); } };
-      return list(m.uvs ? [layer] : [], { active: { get: () => (m.uvs ? layer : null), set: () => {} }, new: M('new', ['name'], () => { m.uvs ??= m.faces.map((f) => f.map(() => [0, 0])); return layer; }) });
+      const layer = (first) => {
+        let own = first;
+        const at = (fi, ci) => uvsOf(m, own)[fi][ci];
+        const loops = () => { let n = 0; return m.faces.flatMap((f, fi) => f.map((_, ci) => { const index = n++; const key = `${fi}:${ci}`; const flag = (store) => ({ get: () => own === activeUVName(m) && Boolean(m[store]?.[key]), set: (v) => { if (own !== activeUVName(m)) return; m[store] ??= {}; if (v) m[store][key] = true; else delete m[store][key]; touch(ctx); } }); const [pin, sel, selEdge] = ['uvPins', 'uvSel', 'uvSelE'].map(flag); return { index, get uv() { return vec(at(fi, ci)); }, set uv(v) { fill(at(fi, ci), v); touch(ctx); }, get pin_uv() { return pin.get(); }, set pin_uv(v) { pin.set(v); }, get select() { return sel.get(); }, set select(v) { sel.set(v); }, get select_edge() { return selEdge.get(); }, set select_edge(v) { selEdge.set(v); } }; })); };
+        return {
+          get name() { return own; }, set name(v) { own = renameUVMap(m, own, String(v)) || own; touch(ctx); },
+          get active() { return own === activeUVName(m); }, set active(v) { if (v) { setActiveUVMap(m, own); touch(ctx); } },
+          get active_render() { return own === renderedUVName(m); }, set active_render(v) { if (v) { setRenderedUVMap(m, own); touch(ctx); } },
+          get data() { return list(loops()); },
+        };
+      };
+      const all = uvMapsOf(m).map(layer);
+      const named = (x) => (x && typeof x === 'object' ? x.name : x);
+      return list(all, {
+        active: { get: () => all.find((l) => l.active) ?? null, set: (v) => { if (named(v)) { setActiveUVMap(m, named(v)); touch(ctx); } } },
+        active_index: { get: () => all.findIndex((l) => l.active), set: (v) => { if (all[v]) { setActiveUVMap(m, all[v].name); touch(ctx); } } },
+        new: M('new', ['name', 'do_init'], ({ name = 'UVMap' }) => { const before = activeUVName(m); const made = addUVMap(m, String(name)); if (!made) return null; if (before) setActiveUVMap(m, before); touch(ctx); return layer(made); }),
+        remove: M('remove', ['layer'], ({ layer: l }) => { removeUVMap(m, named(l)); touch(ctx); }),
+      });
     } },
     loops: { get: (m) => list(m.faces.flatMap((f) => f).map((v, index) => ({ index, vertex_index: v }))) },
-    color_attributes: { get: (m) => colorLayers(m) }, vertex_colors: { get: (m) => colorLayers(m) },
+    ...curves.attributes('MESH'),
     shape_keys: { get: (m) => (m.shapeKeys?.length ? { key_blocks: list(m.shapeKeys.map((k, i) => shapeKey(m, k, i))) } : null) },
     shade_smooth: { get: (m) => M('shade_smooth', [], () => { m.smooth = true; touch(ctx); }) },
     shade_flat: { get: (m) => M('shade_flat', [], () => { m.smooth = false; touch(ctx); }) },
@@ -333,21 +371,14 @@ export function createBpy(ctx, deps) {
   };
 
   // ── Curves and text
-  const bezierPoint = (s, i) => {
-    const handle = (side) => ({ get() { return vec(s.handles?.[i]?.[side] ?? [...s.points[i]]); }, set(v) { s.handles ??= s.points.map((p) => [[...p], [...p]]); fill(s.handles[i][side], v); touch(ctx); } });
-    const o = { index: i, get co() { return vec(s.points[i]); }, set co(v) { fill(s.points[i], v); touch(ctx); }, get handle_left_type() { return s.handles ? 'FREE' : 'AUTO'; }, get handle_right_type() { return s.handles ? 'FREE' : 'AUTO'; }, radius: 1, tilt: 0 };
-    for (const side of ['handle_left_type', 'handle_right_type']) Object.defineProperty(o, side, { get: () => (s.handles ? 'FREE' : 'AUTO'), set: (v) => { if (v === 'AUTO') s.handles = undefined; if (v === 'VECTOR') s.kind = 'POLY'; } });
-    Object.defineProperty(o, 'handle_left', handle(0));
-    Object.defineProperty(o, 'handle_right', handle(1));
-    return o;
-  };
+  const bezierPoint = curves.pointOf;
   const splinePoints = (s) => list(s.points.map((_, i) => bezierPoint(s, i)), {
-    add: M('add', ['count'], ({ count = 1 }) => { for (let i = 0; i < count; i++) { s.points.push([0, 0, 0]); s.handles?.push([[0, 0, 0], [0, 0, 0]]); } touch(ctx); }),
+    add: M('add', ['count'], ({ count = 1 }) => { for (let i = 0; i < count; i++) { s.points.push([0, 0, 0]); s.handles?.push([[0, 0, 0], [0, 0, 0]]); s.handleTypes?.push(['FREE', 'FREE']); } touch(ctx); }),
     foreach_set: M('foreach_set', ['attr', 'seq'], ({ attr, seq }) => { if (attr !== 'co') return; const k = seq.length / s.points.length; s.points.forEach((p, i) => fill(p, seq.slice(i * k, i * k + 3))); touch(ctx); }),
     refresh: (l) => { if (l.length !== s.points.length) { l.length = 0; l.push(...s.points.map((_, i) => bezierPoint(s, i))); } },
   });
   const splineSpec = {
-    type: { get: (s) => s.kind, set: (s, v) => { s.kind = v === 'NURBS' ? 'BEZIER' : v; } },
+    type: { get: (s) => s.kind, set: (s, v) => { s.kind = v; } }, order_u: { get: (s) => s.order ?? 4, set: (s, v) => { s.order = v; } }, use_endpoint_u: { get: (s) => Boolean(s.endpoint), set: (s, v) => { s.endpoint = Boolean(v); } }, use_smooth: { get: (s) => s.smooth !== false, set: (s, v) => { if (v) delete s.smooth; else s.smooth = false; } }, material_index: { get: (s) => s.material ?? 0, set: (s, v) => { s.material = v; } }, point_count_u: { get: (s) => s.points.length },
     use_cyclic_u: { get: (s) => Boolean(s.cyclic), set: (s, v) => { s.cyclic = Boolean(v); } },
     points: { get: splinePoints }, bezier_points: { get: splinePoints },
   };
@@ -357,8 +388,7 @@ export function createBpy(ctx, deps) {
     name: dataName('Curve'),
     splines: { get: (c) => list((c.splines ??= []).map(wrapSpline), {
       new: M('new', ['type'], ({ type = 'POLY' }) => {
-        if (type === 'NURBS') note('a NURBS spline is drawn as a smooth curve through its points');
-        const s = { kind: type === 'POLY' ? 'POLY' : 'BEZIER', cyclic: false, points: [[0, 0, 0]] };
+        const s = { kind: type, cyclic: false, points: [[0, 0, 0]], ...(type === 'NURBS' ? { order: 4, endpoint: false } : {}) };
         c.splines.push(s);
         return wrapSpline(s);
       }),
@@ -375,8 +405,11 @@ export function createBpy(ctx, deps) {
   };
 
   // ── Lights and cameras
+  const tracedLightSpec = { max_bounces: { get: (l) => l.maxBounces ?? 1024, set: (l, v) => { l.maxBounces = Math.max(0, Math.min(1024, Math.trunc(v))); } }, use_multiple_importance_sampling: { get: (l) => l.multipleImportance !== false, set: (l, v) => { l.multipleImportance = Boolean(v); } }, cast_shadow: alias('castShadow'),
+    is_portal: { get: (l) => Boolean(l.portal), set: (l, v) => { if (v) l.portal = true; else delete l.portal; } } };
   const lightSpec = {
-    name: dataName('Light'), type: alias('kind'), color: vecProp('color'), shadow_soft_size: alias('radius'), spot_size: angle('spotSize'), use_shadow: alias('castShadow'), ...animationMethods,
+    name: dataName('Light'), type: alias('kind'), color: vecProp('color'), shadow_soft_size: alias('radius'), spot_size: angle('spotSize'), spot_blend: alias('spotBlend'), use_shadow: alias('castShadow'), cycles: { get: (l) => facade(l, 'CyclesLightSettings', tracedLightSpec, { soft: true }) }, use_soft_falloff: { get: (l) => Boolean(l.softFalloff), set: (l, v) => { l.softFalloff = Boolean(v); } },
+    shape: { get: (l) => l.shape ?? 'SQUARE', set: (l, v) => { l.shape = v; } }, size_y: { get: (l) => l.sizeY ?? l.size, set: (l, v) => { l.sizeY = v; } }, spread: { get: (l) => (l.spread ?? 180) * DEG, set: (l, v) => { l.spread = v / DEG; } }, ...animationMethods,
   };
   const cameraSpec = {
     name: dataName('Camera'), type: alias('kind'), sensor_width: alias('sensor'), sensor_height: alias('sensorHeight'), sensor_fit: alias('fit'), shift_x: alias('shiftX'), shift_y: alias('shiftY'),
@@ -385,29 +418,14 @@ export function createBpy(ctx, deps) {
     angle: { get: (c) => 2 * Math.atan((c.fit === 'VERTICAL' ? c.sensorHeight ?? 24 : c.sensor) / (2 * c.lens)), set: (c, v) => { c.lens = (c.fit === 'VERTICAL' ? c.sensorHeight ?? 24 : c.sensor) / (2 * Math.tan(v / 2)); } },
     dof: { get: (c) => facade(c, 'DepthOfField', {
       use_dof: alias('dofEnabled'), focus_distance: alias('dofFocus'), aperture_fstop: alias('fstop'), aperture_blades: alias('blades'), aperture_rotation: angle('bladeTurn'), aperture_ratio: alias('apertureRatio'),
-      focus_object: { get: () => null, set: (_, v) => {
-        const cam = ctx.doc.objects.find((o) => o.data === c);
-        if (!cam || !raw(v)) return;
-        const at = (o) => new Matrix4ish(worldMatrix(ctx.doc, o));
-        c.dofFocus = Math.hypot(...at(cam).place.map((x, i) => x - at(raw(v)).place[i]));
-        note('the focus distance was set once from focus_object; it does not follow it');
-      } },
+      focus_object: { get: () => wrapObject(c.dofObject ? getObject(ctx.doc, c.dofObject) : null), set: (_, v) => { c.dofObject = raw(v)?.id ?? null; } },
     }, { soft: true }) },
     ...animationMethods,
   };
-  class Matrix4ish { constructor(m) { this.place = [m.elements[12], m.elements[13], m.elements[14]]; } }
 
-  const boneView = (data, b) => ({
-    raw_: b, get name() { return b.name; }, set name(v) { b.name = v; }, get head() { return vec(b.head); }, set head(v) { fill(b.head, v); touch(ctx); }, get tail() { return vec(b.tail); }, set tail(v) { fill(b.tail, v); touch(ctx); },
-    get roll() { return b.roll * DEG; }, set roll(v) { b.roll = v / DEG; }, get parent() { return b.parent === null ? null : boneView(data, data.bones[b.parent]); }, set parent(v) { b.parent = v ? data.bones.indexOf(v.raw_) : null; touch(ctx); }, use_connect: false, use_deform: true, select: false,
-  });
-  const boneList = (data) => list(data.bones.map((b) => boneView(data, b)), {
-    new: M('new', ['name'], ({ name = 'Bone' }) => { const b = createBone(freeName(data.bones, name), [0, 0, 0], [0, 0, 1], null); data.bones.push(b); touch(ctx); return boneView(data, b); }),
-    remove: M('remove', ['bone'], ({ bone }) => { const at = data.bones.indexOf(bone.raw_); data.bones.splice(at, 1); for (const b of data.bones) b.parent = b.parent === at ? null : b.parent > at ? b.parent - 1 : b.parent; touch(ctx); }),
-    active: { get: () => null, set: () => {} },
-  });
-  const armatureSpec = { name: dataName('Armature'), edit_bones: { get: boneList }, bones: { get: boneList }, display_type: { get: () => 'OCTAHEDRAL', set: () => {} }, ...animationMethods };
-  const DATA = { ARMATURE: ['Armature', armatureSpec], MESH: ['Mesh', meshSpec], CURVE: ['Curve', curveSpec], SURFACE: ['Curve', curveSpec], TEXT: ['TextCurve', curveSpec], LIGHT: ['Light', lightSpec], CAMERA: ['Camera', cameraSpec] };
+  const rigs = createRigApi(ctx, { facade, list, vec, fill, M, raise, raw, angles, dataName, animationMethods, wrapObject: (o) => wrapObject(o), wrapConstraint: (c) => wrapConstraint(c), getObject, touch });
+  const { armatureSpec } = rigs;
+  const DATA = { ARMATURE: ['Armature', armatureSpec], MESH: ['Mesh', meshSpec], CURVE: ['Curve', curveSpec], SURFACE: ['Curve', curveSpec], TEXT: ['TextCurve', curveSpec], LIGHT: ['Light', lightSpec], CAMERA: ['Camera', cameraSpec], ...Object.fromEntries(Object.entries(curves.specs).map(([type, [kind, spec]]) => [type, [kind, { name: dataName(kind), materials: { get: materialList }, ...spec, ...animationMethods }]])) };
   const kindOfData = new WeakMap();
   const wrapData = (data, type) => {
     if (!data) return null;
@@ -427,7 +445,7 @@ export function createBpy(ctx, deps) {
     object: { ...ref('object'), set: (m, v) => { m.object = raw(v)?.id ?? null; const o = m.type === 'HOOK' && ctx.doc.objects.find((x) => x.modifiers.includes(m)); if (o && m.object) bindNow(ctx.doc, o, m); } }, target: ref('object'),
     use_rim: alias('fillRim'), use_rim_only: alias('onlyRim'), use_even_offset: alias('evenThickness'), use_flip_normals: alias('flip'), object_from: ref('objectFrom'), object_to: ref('objectTo'), mirror_object: ref('object'), offset_object: ref('object'), use_object_offset: { get: (m) => m.object != null, set: () => {} },
     use_bisect_axis: { get: (m) => [m.bisect, m.bisect, m.bisect], set: (m, v) => { m.bisect = [...v].some(Boolean); } }, fit_type: alias('fit'), use_merge_vertices: alias('merge'), lambda_factor: alias('factor'), lambda_border: alias('border'), use_volume_preserve: alias('preserveVolume'),
-    use_only_smooth: alias('onlySmooth'), use_pin_boundary: alias('pinBoundary'), vertex_group_a: alias('group'), vertex_group_b: alias('groupB'), mix_set: alias('mixSet'), use_vert_data: { get: () => true, set: () => {} }, is_bound: { get: (m) => Boolean(m.bound), set: () => {} }, use_smooth_shade: alias('smooth'), wind_velocity: alias('windSpeed'),
+    use_only_smooth: alias('onlySmooth'), use_pin_boundary: alias('pinBoundary'), vertex_group_a: alias('group'), vertex_group_b: alias('groupB'), mix_set: alias('mixSet'), use_vert_data: { get: () => true, set: () => {} }, is_bound: { get: (m) => Boolean(m.bound), set: () => {} }, is_bind: { get: (m) => Boolean(m.bound), set: () => {} }, invert_vertex_group: alias('invertGroup'), use_smooth_shade: alias('smooth'), wind_velocity: alias('windSpeed'),
     node_group: { get: (m) => wrapTree(m.graph, m), set: (m, v) => { m.graph = raw(v); } },
   };
   // Array: Blender's relative offset goes by the size of the object, the document's is a distance.
@@ -446,17 +464,23 @@ export function createBpy(ctx, deps) {
   });
   const arrayFlag = (key) => ({ get: (m) => arrayState(m)[key], set: (m, v) => { arrayState(m)[key] = Boolean(v); arrayApply(m); } });
   const ARRAY = { relative_offset_displace: arrayVec('rel'), constant_offset_displace: arrayVec('con'), use_relative_offset: arrayFlag('useRel'), use_constant_offset: arrayFlag('useCon') };
-  const DISPLACE = { texture: { get: () => null, set: (m, v) => { if (v?.noise_scale) m.scale = v.noise_scale; note('Displace uses its own noise; the size of the texture became its scale'); } } };
   const wrapModifier = (m) => {
     const spec = {};
     for (const [k, v] of Object.entries(MOD)) if (!(k in m) || ['object'].includes(k)) spec[k] = v;
     if (m.type === 'SIMPLE_DEFORM' || m.type === 'SCREW') spec.angle = angle('angle');
     if (m.type === 'ARRAY') Object.assign(spec, ARRAY);
-    if (m.type === 'DISPLACE') Object.assign(spec, DISPLACE);
+    Object.assign(spec, looks.modifier(m));
     // Names of the other modifiers are no names of this one.
-    const has = { use_rim: 'fillRim', use_rim_only: 'onlyRim', use_even_offset: 'evenThickness', use_flip_normals: 'fillRim', object_from: 'objectFrom', object_to: 'objectTo', mirror_object: 'bisect', offset_object: 'fit', use_object_offset: 'fit', use_bisect_axis: 'bisect', fit_type: 'fit', use_merge_vertices: 'fit', lambda_factor: 'preserveVolume', lambda_border: 'border', use_volume_preserve: 'preserveVolume', use_only_smooth: 'onlySmooth', use_pin_boundary: 'pinBoundary', vertex_group_a: 'mixSet', vertex_group_b: 'groupB', mix_set: 'mixSet', is_bound: 'type', render_levels: 'levels', angle_limit: 'angle', merge_threshold: 'type', use_mirror_merge: 'merge', use_axis: 'x', decimate_type: 'ratio', deform_method: 'mode', deform_axis: 'axis', screw_offset: 'steps', mid_level: 'midlevel', frame_start: 'start', frame_duration: 'length', wrap_method: 'positive', object: 'object', target: 'object', use_smooth_shade: 'smooth', wind_velocity: 'windSpeed', node_group: 'graph', show_viewport: 'show', show_render: 'showRender' };
+    const has = { invert_vertex_group: 'invertGroup', use_rim: 'fillRim', use_rim_only: 'onlyRim', use_even_offset: 'evenThickness', use_flip_normals: 'fillRim', object_from: 'objectFrom', object_to: 'objectTo', mirror_object: 'bisect', offset_object: 'fit', use_object_offset: 'fit', use_bisect_axis: 'bisect', fit_type: 'fit', use_merge_vertices: 'fit', lambda_factor: 'preserveVolume', lambda_border: 'border', use_volume_preserve: 'preserveVolume', use_only_smooth: 'onlySmooth', use_pin_boundary: 'pinBoundary', vertex_group_a: 'mixSet', vertex_group_b: 'groupB', mix_set: 'mixSet', is_bound: 'type', render_levels: 'levels', angle_limit: 'angle', merge_threshold: 'type', use_mirror_merge: 'merge', use_axis: 'x', decimate_type: 'ratio', deform_method: 'mode', deform_axis: 'axis', screw_offset: 'steps', mid_level: 'midlevel', frame_start: 'start', frame_duration: 'length', wrap_method: 'positive', object: 'object', target: 'object', use_smooth_shade: 'smooth', wind_velocity: 'windSpeed', node_group: 'graph', show_viewport: 'show', show_render: 'showRender' };
     for (const [k, need] of Object.entries(has)) if (!(need in m)) delete spec[k];
     return facade(m, MODIFIERS[m.type]?.en ?? 'Modifier', { ...spec, ...animationMethods }, { soft: true });
+  };
+  const wrapEffect = (o, e) => {
+    const keys = [...Object.keys(EFFECTS[e.type].props), 'viewport', 'render', 'editmode'];
+    const kinds = EFFECTS[e.type].props;
+    const on = (act) => ({ data_path: path, index = -1, frame = ctx.doc.frame }) => { const key = keys.find((k) => bpyName(k) === path) ?? raise('TypeError', `property "${path}" not found or cannot be animated`); for (const p of keyPaths(o, path, index, `effects.${o.effects.indexOf(e)}.${key}`)) act(o, p, Number(frame)); touch(ctx); return true; };
+    const spec = Object.fromEntries(keys.map((k) => [bpyName(k), kinds[k]?.kind === 'object' ? ref(k) : kinds[k]?.angle ? angle(k) : kinds[k]?.kind === 'enum' ? { get: (x) => x[k], set: (x, v) => { if (!kinds[k].options.includes(v)) raise('TypeError', `enum "${v}" not found in (${kinds[k].options.join(', ')})`); x[k] = v; } } : k in e && Array.isArray(e[k]) ? null : alias(k)]).filter(([, s]) => s));
+    return facade(e, EFFECTS[e.type].en, { ...spec, type: { get: (x) => `FX_${x.type}` }, keyframe_insert: M('keyframe_insert', ['data_path', 'index', 'frame'], on(insertKey)), keyframe_delete: M('keyframe_delete', ['data_path', 'index', 'frame'], on(deleteKey)) }, { soft: true });
   };
   const CON = { target: ref('target'), mute: { get: (c) => !c.enabled, set: (c, v) => { c.enabled = !v; } }, use_curve_follow: alias('followCurve'), rest_length: alias('rest'), ...Object.fromEntries(['x', 'y', 'z'].flatMap((a) => ['min', 'max'].flatMap((e) => [[`${e}_${a}`, alias(`${e}${a.toUpperCase()}`)], [`use_${e}_${a}`, { get: () => true, set: () => {} }]]))) };
   const wrapConstraint = (c) => facade(c, CONSTRAINTS[c.type]?.en ?? 'Constraint', { ...Object.fromEntries(Object.entries(CON).filter(([k]) => (k === 'target' ? 'target' in c : !/^(use_)?(min|max)_/.test(k) || 'minX' in c))), ...animationMethods }, { soft: true });
@@ -553,17 +577,18 @@ export function createBpy(ctx, deps) {
   };
   const rampView = (node) => {
     const stops = () => node.values.stops;
-    const wrap = (s) => ({ raw_: s, get position() { return s.pos; }, set position(v) { s.pos = v; stops().sort((a, b) => a.pos - b.pos); touch(ctx); }, get color() { return vec(s.color, { size: 4, get: (x, i) => (i === 3 ? s.color[3] ?? 1 : x) }); }, set color(v) { fill(s.color, v); touch(ctx); } });
-    return {
+    const wrap = (s) => ({ raw_: s, get position() { return s.pos; }, set position(v) { s.pos = v; stops().sort((a, b) => a.pos - b.pos); touch(ctx); }, get color() { return vec([...s.color.slice(0, 3), s.alpha ?? 1], { set: (x, i) => { if (i === 3) s.alpha = x; else s.color[i] = x; return x; } }); }, set color(v) { fill(s.color, v); if (Array.isArray(v) && v[3] !== undefined) s.alpha = Number(v[3]); touch(ctx); }, get alpha() { return s.alpha ?? 1; }, set alpha(v) { s.alpha = Number(v); touch(ctx); } });
+    const way = (key, def) => ({ get: () => node.values[key] ?? def, set: (v) => { node.values[key] = v; touch(ctx); } });
+    return Object.defineProperties({
       get elements() {
         return list(stops().map(wrap), {
           new: M('new', ['position'], ({ position }) => { const s = { pos: position, color: [0.5, 0.5, 0.5] }; stops().push(s); stops().sort((a, b) => a.pos - b.pos); return wrap(s); }),
           remove: M('remove', ['element'], ({ element }) => { node.values.stops = stops().filter((s) => s !== element.raw_); }),
         });
       },
-      interpolation: 'LINEAR', color_mode: 'RGB',
-    };
+    }, { interpolation: way('interpolation', 'LINEAR'), color_mode: way('color_mode', 'RGB'), hue_interpolation: way('hue_interpolation', 'NEAR') });
   };
+  const looks = createTextureApi(ctx, { facade, list, vec, M, note, raise, raw, ref, alias, rampView });
   const wrapNode = (tree, node, owner) => facade(node, 'Node', {
     name: { get: (x) => nodeName(tree, x), set: (x, v) => { x.label = v; } }, label: { get: (x) => x.label ?? '', set: (x, v) => { x.label = v; } },
     bl_idname: { get: (x) => x.type }, bl_label: { get: (x) => NODE_TYPES[x.type]?.en ?? x.type },
@@ -572,13 +597,14 @@ export function createBpy(ctx, deps) {
     select: { get: () => false, set: () => {} }, parent: { get: () => null, set: () => {} },
     ...(node.type === 'COLOR_RAMP' ? { color_ramp: { get: rampView } } : {}),
     ...('blend' in node.values ? { blend_type: { get: (x) => x.values.blend, set: (x, v) => { x.values.blend = v; } } } : {}),
-    ...('image' in node.values ? { image: { get: (x) => ctx.doc.images.find((i) => i.id === x.values.image) ?? null, set: (x, v) => { x.values.image = raw(v)?.id ?? null; } } } : {}),
+    ...('image' in node.values ? { image: { get: (x) => ctx.doc.images.find((i) => i.id === x.values.image) ?? null, set: (x, v) => { x.values.image = raw(v)?.id ?? null; if (x.type === 'CMP_IMAGE') syncImageNode(ctx.doc, tree, x); } } } : {}),
     ...(node.type === 'TEX_WAVE' ? { bands_direction: { get: (x) => x.values.direction, set: (x, v) => { x.values.direction = v; } }, wave_profile: { get: (x) => x.values.profile, set: (x, v) => { x.values.profile = v; } } } : {}),
     ...Object.fromEntries(Object.keys(NODE_TYPES[node.type]?.props ?? {}).filter((k) => !['stops', 'blend', 'image'].includes(k)).map((k) => [k, { get: (x) => x.values[k], set: (x, v) => {
       const options = NODE_TYPES[x.type].options?.[k];
       const value = { DOT_PRODUCT: 'DOT', CROSS_PRODUCT: 'CROSS' }[v] ?? v;
       if (options && !options.includes(value)) raise('TypeError', `enum "${v}" not found in (${options.join(', ')})`);
       x.values[k] = value;
+      if (x.type === 'CMP_IMAGE') syncImageNode(ctx.doc, tree, x);
     } }])),
   }, { soft: true });
   const wrapLink = (tree, l, owner) => {
@@ -624,9 +650,12 @@ export function createBpy(ctx, deps) {
     copy: { get: (m) => M('copy', [], () => { const c = { ...structuredClone(m), id: newId('mat'), name: freeName(ctx.doc.materials, m.name) }; ctx.doc.materials.push(c); return wrapMaterial(c); }) },
     ...animationMethods,
   };
+  const SAMPLINGS = GLOW_SAMPLING.map(([id]) => id);
+  const glowSpec = { emission_sampling: { get: (m) => m.emissionSampling ?? 'AUTO', set: (m, v) => { if (!SAMPLINGS.includes(v)) raise('TypeError', `enum "${v}" not found in (${SAMPLINGS.join(', ')})`); m.emissionSampling = v; } } };
+  Object.assign(materialSpec, { cycles: { get: (m) => facade(m, 'CyclesMaterialSettings', glowSpec, { soft: true }) }, surface_render_method: alias('renderMethod'), use_backface_culling: alias('backfaceCulling'), show_transparent_back: alias('showBack') });
   const wrapMaterial = (m) => facade(m, 'Material', materialSpec, { soft: true });
-  const worldSpec = { name: { get: () => 'World', set: () => {} }, color: vecProp('color'), use_nodes: useNodes((w) => defaultWorldGraph(w.color, w.strength)), node_tree: tree((w) => defaultWorldGraph(w.color, w.strength)), ...animationMethods };
-  const wrapWorld = () => facade(ctx.doc.world, 'World', worldSpec, { soft: true });
+  const worldSpec = { name: { get: (w) => w.name ?? 'World', set: (w, v) => { w.name = String(v); } }, color: vecProp('color'), use_nodes: useNodes((w) => defaultWorldGraph(w.color, w.strength)), node_tree: tree((w) => defaultWorldGraph(w.color, w.strength)), ...animationMethods };
+  const wrapWorld = (w = ctx.doc.world) => facade(w, 'World', worldSpec, { soft: true });
   const freeName = (all, name) => { const taken = new Set(all.map((x) => x.name)); if (!taken.has(name)) return name; const stem = name.replace(/\.\d{3}$/, ''); for (let i = 1; ; i++) { const c = `${stem}.${String(i).padStart(3, '0')}`; if (!taken.has(c)) return c; } };
 
   // ── Objects
@@ -638,7 +667,14 @@ export function createBpy(ctx, deps) {
   const dimensions = (o) => { const m = evaluatedMesh(ctx.doc, o); if (!m?.verts.length) return [0, 0, 0]; const b = boundingBox(m.verts); return b.max.map((v, i) => (v - b.min[i]) * Math.abs(o.scale[i])); };
   const localMatrix = (o) => worldMatrix(ctx.doc, { ...o, parent: null, constraints: [] });
   const basis = new WeakSet();
+  const blurSpec = Object.fromEntries([['use_motion_blur', 'use'], ['use_deform_motion', 'deform'], ['motion_steps', 'steps']].map(([name, key]) => [name, { get: (o) => objectMotion(o)[key], set: (o, v) => { o.motionBlur = { ...objectMotion(o), [key]: key === 'steps' ? Math.max(1, Math.min(7, Math.round(v))) : Boolean(v) }; } }]));
+  const simOf = (o, kind) => {
+    const set = kind === 'SOFT_BODY' ? o.softBody : kind === 'COLLISION' ? o.collision && Object.assign(o.collision, collisionOf(o.collision)) : o.cloth; if (!set) return null;
+    const cacheOf = kind === 'CLOTH' || kind === 'SOFT_BODY' ? { point_cache: { get: () => facade(pointCacheOf(ctx.doc, o, (e) => e.kind === kind), 'PointCache', POINT_CACHE_SPEC, { soft: true }) } } : {};
+    return facade(set, kind, { ...simSpecs(ctx.doc, sceneApi.wrapCollection)[kind], ...cacheOf, effector_weights: { get: (x) => facade((x.fieldWeights ??= defaultFieldWeights()), 'EffectorWeights', {}, { soft: true }) } }, { soft: true });
+  };
   const objectSpec = {
+    cycles: { get: (o) => facade(o, 'CyclesObjectSettings', blurSpec, { soft: true }) },
     location: vecProp('location'), scale: { get: vecProp('scale').get, set: (o, v) => fill(o.scale, v) }, rotation_euler: { get: (o) => vec(o.rotation ??= [0, 0, 0], { ...angles, order: o.rotationMode ?? 'XYZ' }), set: vecProp('rotation', angles).set }, rotation_mode: alias('rotationMode'),
     rotation_quaternion: {
       get: (o) => { const q = rotationQuat(o.rotation, o.rotationMode); return Quaternion.from3([q.w, q.x, q.y, q.z]); },
@@ -653,9 +689,8 @@ export function createBpy(ctx, deps) {
       o.scale = [...s];
       objectSpec.rotation_quaternion.set(o, q);
     } },
-    hide_viewport: alias('hide'), hide_render: alias('hideRender'), hide_select: alias('hideSelect'), display_type: alias('displayType'),
+    hide_render: alias('hideRender'), hide_select: alias('hideSelect'), display_type: alias('displayType'),
     hide_set: { get: (o) => M('hide_set', ['state'], ({ state }) => { o.hide = Boolean(state); touch(ctx); }) }, hide_get: { get: (o) => M('hide_get', [], () => Boolean(o.hide)) },
-    visible_get: { get: (o) => M('visible_get', [], () => !o.hide) },
     select_set: { get: (o) => M('select_set', ['state'], ({ state }) => select(o, state)) }, select_get: { get: (o) => M('select_get', [], () => ctx.doc.selected.includes(o.id)) },
     parent: { get: (o) => wrapObject(getObject(ctx.doc, o.parent)), set: (o, v) => { const p = raw(v); for (let x = p; x; x = getObject(ctx.doc, x.parent)) if (x === o) raise('RuntimeError', 'an object cannot be its own parent'); o.parent = (typeof p === 'string' ? p : p?.id) ?? null; } },
     children: { get: (o) => list(ctx.doc.objects.filter((x) => x.parent === o.id).map(wrapObject)) },
@@ -673,8 +708,7 @@ export function createBpy(ctx, deps) {
         ctx.doc.activeId = o.id;
         if (!o[sim[0]]) runOp(ctx, sim[1]);
         ctx.doc.activeId = before;
-        const settings = facade(o[sim[0]], type, {}, { soft: true });
-        return facade({ name: name ?? type, type }, type, { settings: { get: () => settings }, collision_settings: { get: () => settings } }, { soft: true });
+        return facade({ name: name ?? type, type }, type, { settings: { get: () => simOf(o, type) }, collision_settings: { get: () => simOf(o, type === 'CLOTH' ? 'CLOTH_TOUCH' : type) } }, { soft: true });
       }
       if (!MODIFIERS[type]) raise('TypeError', `enum "${type}" not found in (${Object.keys(MODIFIERS).join(', ')})`);
       const m = createModifier(type);
@@ -685,6 +719,14 @@ export function createBpy(ctx, deps) {
       if (type === 'SUBSURF') m.levels = 1;
       touch(ctx);
       return wrapModifier(m);
+    })) },
+    shader_effects: { get: (o) => mutable(() => effectsOf(o), (l) => { for (const e of effectsOf(o).filter((x) => !l.includes(x))) moveEffect(o, o.effects.indexOf(e), null); }, (e) => wrapEffect(o, e), M('new', ['name', 'type'], ({ name, type }) => {
+      const kind = String(type).replace(/^FX_/, '');
+      if (o.type !== 'GPENCIL') raise('RuntimeError', `Error: Object type ${o.type} does not support effects`);
+      if (!EFFECTS[kind]) raise('TypeError', `enum "${type}" not found in (${EFFECT_TYPES.map((t) => `FX_${t}`).join(', ')})`);
+      const e = addEffect(o, kind, name);
+      touch(ctx);
+      return wrapEffect(o, e);
     })) },
     constraints: { get: (o) => mutable(() => o.constraints, (l) => { o.constraints = l; }, wrapConstraint, M('new', ['type'], ({ type }) => {
       if (!CONSTRAINTS[type]) raise('TypeError', `enum "${type}" not found in (${Object.keys(CONSTRAINTS).join(', ')})`);
@@ -698,18 +740,16 @@ export function createBpy(ctx, deps) {
       const wrap = (g, i) => ({ name: g.name, index: i, add: M('add', ['index', 'weight', 'type'], ({ index, weight = 1 }) => { for (const v of index) g.w[v] = weight; touch(ctx); }), remove: M('remove', ['index'], ({ index }) => { for (const v of index) delete g.w[v]; }) });
       return list(groups.map(wrap), { new: M('new', ['name'], ({ name = 'Group' }) => { const g = { name, w: {} }; groups.push(g); return wrap(g, groups.length - 1); }) });
     } },
-    rigid_body: { get: (o) => facade(o.rigidBody, 'RigidBody', { collision_shape: alias('shape') }, { soft: true }) },
-    users_collection: { get: (o) => list(ctx.doc.collections.filter((c) => c.id === o.collection).map(wrapCollection)) },
+    soft_body: { get: (o) => simOf(o, 'SOFT_BODY') }, collision: { get: (o) => simOf(o, 'COLLISION') },
+    rigid_body: { get: (o) => (o.rigidBody ? facade(o.rigidBody, 'RigidBodyObject', simSpecs(ctx.doc, sceneApi.wrapCollection).RIGID_BODY, { soft: true }) : null) },
+    rigid_body_constraint: { get: (o) => (o.rigidConstraint ? facade(upgradeRigidConstraint(o.rigidConstraint), 'RigidBodyConstraint', jointSpec(ctx.doc, sceneApi.wrapCollection, ref), { soft: true }) : null) },
     matrix_local: { get: (o) => Matrix.ofThree(localMatrix(o)), set: (o, v) => objectSpec.matrix_basis.set(o, v) },
     matrix_basis: { get: (o) => Matrix.ofThree(localMatrix(o)), set: (o, v) => { const [p, q, s] = Matrix.ofRows(v).decompose(); o.location = [...p]; o.scale = [...s]; objectSpec.rotation_quaternion.set(o, q); } },
-    // There is no such field here: the child's own transform takes it up, which puts it in the same place.
-    matrix_parent_inverse: { get: () => Matrix.ofThree(worldMatrix(ctx.doc, { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], constraints: [] })), set: (o, v) => objectSpec.matrix_basis.set(o, Matrix.ofRows(v).__matmul__(Matrix.ofThree(localMatrix(o)))) },
     bound_box: { get: (o) => { const b = o.data?.verts?.length ? boundingBox(o.data.verts) : { min: [0, 0, 0], max: [0, 0, 0] }; return list([[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0], [1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]].map((c) => Vector.from3(c.map((k, i) => (k ? b.max[i] : b.min[i]))))); } },
     empty_display_type: { get: (o) => o.data?.display, set: (o, v) => { if (o.data) o.data.display = v; } }, empty_display_size: { get: (o) => o.data?.size, set: (o, v) => { if (o.data) o.data.size = v; } },
-    delta_location: { get: () => Vector.from3([0, 0, 0]), set: (o, v) => { o.location = o.location.map((x, i) => x + Number(v[i])); note('Object.delta_location was added to the location'); } },
     users: { get: () => 1 }, library: { get: () => null }, name_full: { get: (o) => o.name },
-    color: { get: () => Vector.from3([1, 1, 1, 1]), set: () => note('Object.color has no effect in this program: use a material') },
-    particle_systems: { get: (o) => list((o.particles ?? []).map((s) => ({ name: s.name ?? 'ParticleSystem', settings: facade(s, 'ParticleSettings', { type: alias('kind'), physics_type: alias('physics'), hair_length: alias('hairLength'), hair_step: alias('hairSegments'), frame_start: alias('frameStart'), frame_end: alias('frameEnd'), particle_size: alias('size'), normal_factor: alias('velocity'), instance_object: ref('instanceObject') }, { soft: true }) }))) },
+    field: { get: (o) => (o.field ? looks.field(o.field) : null), set: (o, v) => { o.field = raw(v); } },
+    particle_systems: { get: (o) => { const wrap = (x) => facade(x, 'ParticleSystem', { settings: { get: (s) => facade(s, 'ParticleSettings', { type: alias('kind'), physics_type: alias('physics'), hair_length: alias('hairLength'), hair_step: alias('hairSegments'), frame_start: alias('frameStart'), frame_end: alias('frameEnd'), particle_size: alias('size'), normal_factor: alias('velocity'), instance_object: ref('instanceObject'), ...looks.particles }, { soft: true }) }, use_hair_dynamics: alias('hairDynamics'), point_cache: { get: (x) => facade(pointCacheOf(ctx.doc, o, (e) => e.holder === x), 'PointCache', POINT_CACHE_SPEC, { soft: true }) } }, { soft: true }); return list((o.particles ?? []).map(wrap), systemsApi(o, wrap)); } },
     shape_key_add: { get: (o) => M('shape_key_add', ['name', 'from_mix'], ({ name }) => {
       // The mesh itself is the basis: its key has no entry of its own.
       const keys = (o.data.shapeKeys ??= []);
@@ -719,13 +759,7 @@ export function createBpy(ctx, deps) {
       touch(ctx);
       return shapeKey(o.data, k, keys.length - 1);
     }) },
-    pose: { get: (o) => (o.type === 'ARMATURE' ? { bones: list(o.data.bones.map((b, i) => ({
-      name: b.name, get location() { return vec(b.pose.location); }, set location(v) { fill(b.pose.location, v); touch(ctx); }, get scale() { return vec(b.pose.scale); }, set scale(v) { fill(b.pose.scale, v); touch(ctx); },
-      get rotation_euler() { return vec(b.pose.rotation, angles); }, set rotation_euler(v) { fill(b.pose.rotation, v, angles.set); touch(ctx); },
-      get rotation_quaternion() { const q = rotationQuat(b.pose.rotation); return Quaternion.from3([q.w, q.x, q.y, q.z]); }, set rotation_quaternion(v) { b.pose.rotation = rotationFromQuat(rotationQuat([0, 0, 0]).set(Number(v[1]), Number(v[2]), Number(v[3]), Number(v[0])), 'XYZ'); touch(ctx); },
-      rotation_mode: 'XYZ', bone: b,
-      keyframe_insert: M('keyframe_insert', ['data_path', 'index', 'frame'], ({ data_path: p, index = -1, frame = ctx.doc.frame }) => { const key = { location: 'location', scale: 'scale', rotation_euler: 'rotation', rotation_quaternion: 'rotation' }[p]; if (!key) raise('TypeError', `property "${p}" cannot be animated`); for (const k of index >= 0 && p !== 'rotation_quaternion' ? [index] : [0, 1, 2]) insertKey(o.data, `bones.${i}.pose.${key}.${k}`, Number(frame)); touch(ctx); return true; }),
-    }))) } : null) },
+    pose: { get: rigs.poseOf },
     to_mesh: { get: (o) => M('to_mesh', [], () => wrapData(structuredClone(evaluatedMesh(ctx.doc, o)), 'MESH')) },
     evaluated_get: { get: (o) => M('evaluated_get', [], () => wrapObject(o)) },
     copy: { get: (o) => M('copy', [], () => {
@@ -747,43 +781,46 @@ export function createBpy(ctx, deps) {
   const objects = (filter = () => true, api = {}) => list(ctx.doc.objects.filter(filter).map(wrapObject), api);
 
   // ── Collections, scene, context
-  const wrapCollection = (c) => facade(c, 'Collection', {
-    objects: { get: (x) => objects((o) => o.collection === x.id, {
-      link: M('link', ['object'], ({ object }) => link(raw(object), x.id)),
-      unlink: M('unlink', ['object'], ({ object }) => { const o = raw(object); if (o.collection === x.id) o.collection = ctx.doc.collections[0].id; touch(ctx); }),
-    }) },
-    all_objects: { get: (x) => { const ids = new Set([x.id]); for (let grew = true; grew;) { grew = false; for (const y of ctx.doc.collections) if (ids.has(y.parent) && !ids.has(y.id)) { ids.add(y.id); grew = true; } } return objects((o) => ids.has(o.collection)); } },
-    children: { get: (x) => list(ctx.doc.collections.filter((y) => y.parent === x.id).map(wrapCollection), {
-      link: M('link', ['child'], ({ child }) => { raw(child).parent = x.id; touch(ctx); }), unlink: M('unlink', ['child'], () => {}),
-    }) },
-    hide_viewport: alias('hide'), hide_render: alias('hide'),
-  }, { soft: true });
+  const sceneApi = createSceneApi(ctx, { facade, list, M, raise, raw, touch, vecProp, angles, alias, color, freeName, Matrix, wrapObject: (o) => wrapObject(o), wrapWorld: (w) => wrapWorld(w), wrapMaterial: (m) => wrapMaterial(m), link, objects });
+  const { wrapCollection } = sceneApi;
+  Object.assign(objectSpec, sceneApi.objectSpec);
   const renderSpec = {
     engine: { get: (r) => r.engine, set: (r, v) => { const e = ENGINES[v] ?? v; if (!['PATH', 'GPU', 'REALTIME'].includes(e)) raise('TypeError', `enum "${v}" not found in ('CYCLES', 'BLENDER_EEVEE', 'PATH', 'GPU', 'REALTIME')`); r.engine = e; } },
     resolution_x: alias('width'), resolution_y: alias('height'), resolution_percentage: alias('percent'), film_transparent: alias('filmTransparent'), use_freestyle: { get: (r) => Boolean(r.freestyle?.enabled), set: (r, v) => { r.freestyle.enabled = Boolean(v); } }, filepath: { get: () => '', set: () => {} }, fps: { get: () => ctx.doc.fps, set: (_, v) => { ctx.doc.fps = v; } },
     image_settings: { get: (r) => facade(r, 'ImageFormatSettings', { file_format: { get: (x) => x.format, set: (x, v) => { x.format = v; } } }, { soft: true }) },
   };
-  const samplesSpec = { samples: alias('samples'), taa_render_samples: alias('samples'), max_bounces: alias('bounces'), use_denoising: alias('denoise') };
+  // The open shutter and what an object says of its blur.
+  const shut = (key, def, to = (v) => v, from = (v) => v) => ({ get: (r) => to(r.motionBlur?.[key] ?? def), set: (r, v) => { r.motionBlur = { enabled: false, shutter: 0.5, position: 'CENTER', ...r.motionBlur, [key]: from(v) }; } });
+  Object.assign(renderSpec, sceneApi.renderSpec, { use_motion_blur: shut('enabled', false, Boolean, Boolean), motion_blur_shutter: shut('shutter', 0.5), motion_blur_position: shut('position', 'CENTER') });
+  const samplesSpec = { motion_blur_steps: shut('steps', 8), rolling_shutter_type: shut('rolling', 'NONE'), rolling_shutter_duration: shut('rollingDuration', 0.1), samples: alias('samples'), taa_render_samples: alias('samples'), max_bounces: alias('bounces'), use_denoising: alias('denoise'),
+    sample_clamp_direct: { get: (r) => r.clampDirect ?? 0, set: (r, v) => { r.clampDirect = Math.max(0, Number(v)); } }, sample_clamp_indirect: { get: (r) => r.clampIndirect ?? 10, set: (r, v) => { r.clampIndirect = Math.max(0, Number(v)); } } };
   const cursor = () => { const v = vec(ctx.doc.cursor); v[API] = { location: { get: () => vec(ctx.doc.cursor), set: (x) => fill(ctx.doc.cursor, x) } }; return v; };
+  const keyingSets = createKeyingApi(ctx, { facade, list, M, raise, raw, wrapObject: (o) => wrapObject(o), getObject, touch });
   const sceneSpec = () => ({
+    keying_sets: { get: keyingSets },
     name: { get: (d) => d.scenes.find((s) => s.id === d.activeScene)?.name ?? 'Scene', set: (d, v) => { const s = d.scenes.find((x) => x.id === d.activeScene); if (s) s.name = v; } },
+    use_nodes: { get: (d) => Boolean(d.compositorEnabled), set: (d, v) => { d.compositorEnabled = Boolean(v); if (v) d.compositor ??= defaultCompositorGraph(); touch(ctx); } },
+    node_tree: { get: (d) => (d.compositor ? wrapTree(d.compositor, null) : null) },
     frame_current: { get: (d) => d.frame, set: (d, v) => setFrame(d, v) },
     frame_set: { get: (d) => M('frame_set', ['frame'], ({ frame }) => setFrame(d, frame)) },
     render: { get: (d) => facade(d.render, 'RenderSettings', renderSpec, { soft: true }) },
     cycles: { get: (d) => facade(d.render, 'CyclesRenderSettings', samplesSpec, { soft: true }) }, eevee: { get: (d) => facade(d.render, 'SceneEEVEE', samplesSpec, { soft: true }) },
-    world: { get: wrapWorld, set: () => {} }, cursor: { get: cursor }, objects: { get: () => objects(() => true, { link: M('link', ['object'], ({ object }) => link(raw(object), ctx.doc.activeCollection)) }) },
+    world: { get: () => wrapWorld(), set: (d, v) => { const w = raw(v); if (w) d.world = w; } }, cursor: { get: cursor }, objects: { get: () => objects(() => true, { link: M('link', ['object'], ({ object }) => link(raw(object), ctx.doc.activeCollection)) }) },
     camera: { get: (d) => wrapObject(getObject(d, d.activeCamera)), set: (d, v) => { d.activeCamera = raw(v)?.id ?? null; } },
-    collection: { get: (d) => wrapCollection(d.collections[0]) }, gravity: vecProp('gravity'), view_layers: { get: () => list([viewLayer()]) },
+    collection: { get: (d) => wrapCollection(d.collections[0]) }, gravity: vecProp('gravity'), ...Object.fromEntries([['audio_volume', 'volume'], ['audio_distance_model', 'model'], ['audio_doppler_speed', 'speed'], ['audio_doppler_factor', 'doppler']].map(([name, key]) => [name, { get: (d) => sceneAudio(d)[key], set: (d, v) => { d.audio = { ...sceneAudio(d), [key]: v }; } }])), view_layers: { get: () => sceneApi.layersOf(layerMore()) },
     view_settings: { get: (d) => facade(d.render, 'ColorManagedViewSettings', { view_transform: { get: (r) => r.viewTransform, set: (r, v) => { r.viewTransform = /standard|raw/i.test(v) ? 'STANDARD' : /agx/i.test(v) && VIEWS.includes('AGX') ? 'AGX' : 'FILMIC'; } }, look: { get: () => 'None', set: () => {} } }, { soft: true }) },
-    display_settings: { get: () => ({ display_device: 'sRGB' }) }, tool_settings: { get: () => ({ use_snap: false, use_proportional_edit: false, use_keyframe_insert_auto: false, transform_pivot_point: 'MEDIAN_POINT' }) },
+    display_settings: { get: () => ({ display_device: 'sRGB' }) }, tool_settings: { get: () => Object.defineProperty(toolSettingsOf(ctx.doc), 'particle_edit', { enumerable: true, value: particleEditOf(ctx.doc, wrapObject) }) },
+    rigidbody_world: { get: (d) => (d.rigidWorld ? facade(d.rigidWorld, 'RigidBodyWorld', { ...rigidWorldSpec(d, wrapCollection), point_cache: { get: () => facade(pointCacheOf(d, d.objects.find((x) => x.rigidBody), (e) => e.kind === 'RIGID_BODY'), 'PointCache', POINT_CACHE_SPEC, { soft: true }) } }, { soft: true }) : null) }, transform_orientation_slots: { get: () => orientationSlotsOf(ctx.doc) },
     unit_settings: { get: (d) => facade(d, 'UnitSettings', { system: alias('unitSystem'), scale_length: alias('unitScale') }, { soft: true }) },
   });
   const scene = () => facade(ctx.doc, 'Scene', sceneSpec(), { soft: true });
-  const viewLayer = () => ({
-    name: 'ViewLayer', update: () => { touch(ctx); return null; }, depsgraph: null,
-    get objects() { const l = objects(); l[API] = { active: { get: () => wrapObject(activeObject(ctx.doc)), set: (v) => { ctx.doc.activeId = raw(v)?.id ?? null; touch(ctx); } }, selected: { get: () => list(selectedObjects(ctx.doc).map(wrapObject)) } }; return l; },
-    get active_layer_collection() { return { get collection() { return wrapCollection(ctx.doc.collections.find((c) => c.id === ctx.doc.activeCollection)); } }; },
+  /** What the open scene's layer knows of objects. */
+  const layerMore = () => ({
+    update: { get: () => M('update', [], () => { touch(ctx); }) }, depsgraph: { get: () => null },
+    objects: { get: () => { const l = objects(); l[API] = { active: { get: () => wrapObject(activeObject(ctx.doc)), set: (v) => { ctx.doc.activeId = raw(v)?.id ?? null; touch(ctx); } }, selected: { get: () => list(selectedObjects(ctx.doc).map(wrapObject)) } }; return l; } },
+    active_layer_collection: { get: () => ({ get collection() { return wrapCollection(ctx.doc.collections.find((c) => c.id === ctx.doc.activeCollection)); } }), set: (l, v) => { const c = raw(v); if (c?.id) ctx.doc.activeCollection = c.id; } },
   });
+  const viewLayer = () => sceneApi.activeLayer(layerMore());
   const context = {
     get active_object() { return wrapObject(activeObject(ctx.doc)); }, get object() { return wrapObject(activeObject(ctx.doc)); }, get selected_objects() { return list(selectedObjects(ctx.doc).map(wrapObject)); },
     get selected_editable_objects() { return list(selectedObjects(ctx.doc).map(wrapObject)); },
@@ -809,7 +846,7 @@ export function createBpy(ctx, deps) {
           const d = raw(od);
           const type = d ? kindOfData.get(d) ?? 'MESH' : 'EMPTY';
           const ids = d && pendingMaterials.get(d);
-          return pending({ name, type, data: d ?? { display: 'PLAIN_AXES', size: 1 }, ...(ids ? { materials: ids } : {}) });
+          return pending({ name, type, data: d ?? { display: 'PLAIN_AXES', size: 1 }, ...(dataNames.has(d) ? { dataName: dataNames.get(d) } : {}), ...(ids ? { materials: ids } : {}) });
         }),
         remove: M('remove', ['object', 'do_unlink'], ({ object }) => { removeObject(ctx.doc, raw(object).id); touch(ctx); }),
       });
@@ -824,19 +861,13 @@ export function createBpy(ctx, deps) {
         remove: M('remove', ['material', 'do_unlink'], ({ material }) => { const id = raw(material).id; ctx.doc.materials = ctx.doc.materials.filter((m) => m.id !== id); for (const o of ctx.doc.objects) o.materials = o.materials.map((x) => (x === id ? null : x)); touch(ctx); }),
       });
     },
-    get collections() {
-      return list(ctx.doc.collections.map(wrapCollection), {
-        new: M('new', ['name'], ({ name = 'Collection' }) => { const c = { id: newId('col'), name: freeName(ctx.doc.collections, name), parent: ctx.doc.collections[0].id, hide: false, exclude: false }; ctx.doc.collections.push(c); touch(ctx); return wrapCollection(c); }),
-        remove: M('remove', ['collection'], ({ collection }) => { const c = raw(collection); if (c === ctx.doc.collections[0]) raise('RuntimeError', 'the scene collection cannot be removed'); for (const o of ctx.doc.objects) if (o.collection === c.id) o.collection = c.parent; for (const x of ctx.doc.collections) if (x.parent === c.id) x.parent = c.parent; ctx.doc.collections = ctx.doc.collections.filter((x) => x !== c); if (ctx.doc.activeCollection === c.id) ctx.doc.activeCollection = c.parent; }),
-      });
-    },
-    get worlds() { return list([wrapWorld()], { new: M('new', ['name'], () => wrapWorld()) }); },
-    get scenes() { return list([scene()], { lookup: () => scene() }); },
+    get collections() { return sceneApi.collections(); },
+    get worlds() { return sceneApi.worlds(); },
+    get scenes() { return sceneApi.scenes(scene); },
     get armatures() { return list(dataOf('ARMATURE'), { ...gone, new: M('new', ['name'], ({ name }) => named({ bones: [] }, 'ARMATURE', name)) }); },
-    // A texture only lends its size to the Displace modifier.
-    get textures() { return list([], { new: M('new', ['name', 'type'], ({ name, type }) => ({ name, type, noise_scale: 0.25, noise_depth: 2, intensity: 1, contrast: 1, noise_intensity: 1, distance_metric: 'DISTANCE' })) }); },
+    get textures() { return looks.textures(); },
     get node_groups() { return list([], { new: M('new', ['name', 'type'], ({ type = 'GeometryNodeTree' }) => { if (type !== 'GeometryNodeTree') raise('RuntimeError', `node groups of type ${type} cannot be made by a script here`); return wrapTree(defaultGeometryGraph(), null); }) }); },
-    get particles() { return list([]); }, orphans_purge: native('orphans_purge', () => null),
+    get particles() { return list([]); }, orphans_purge: M('orphans_purge', ['do_local_ids', 'do_linked_ids', 'do_recursive'], (p) => sceneApi.orphansPurge(p)),
     get images() { return ctx.doc.images; }, get texts() { return ctx.doc.texts; }, get actions() { return list([...actions.values()], { new: M('new', ['name'], ({ name = 'Action' }) => newAction(String(name))), remove: M('remove', ['action'], ({ action }) => { actions.delete(action?.name); }) }); },
   });
 
@@ -844,7 +875,7 @@ export function createBpy(ctx, deps) {
   const DROP = new Set('align enter_editmode calc_uvs orient_type orient_matrix orient_matrix_type orient_axis_ortho constraint_axis mirror use_proportional_edit proportional_edit_falloff proportional_size use_proportional_connected use_proportional_projected snap use_snap_self center confirm use_global use_clip release_confirm keep_transform use_mesh_edges limit radius2 end_fill_type abso_major_rad abso_minor_rad mode generate_uvs major_rad minor_rad clamp_overlap use_auto_smooth auto_smooth_angle keep_original xmirror report'.split(' '));
   const RENAME = {
     'mesh.primitive_uv_sphere_add': { ring_count: 'rings' }, 'mesh.primitive_torus_add': { major_segments: 'major', minor_segments: 'minor', major_radius: 'majorRadius', minor_radius: 'minorRadius' }, 'mesh.primitive_cone_add': { radius1: 'radius' },
-    'mesh.primitive_circle_add': { fill_type: 'fill' }, 'mesh.primitive_grid_add': { x_subdivisions: 'x', y_subdivisions: 'y' }, 'object.light_add': { type: 'kind' }, 'object.empty_add': { type: 'display', radius: 'size' }, 'mesh.bevel': { offset: 'width' }, 'mesh.subdivide': { number_cuts: 'cuts' }, 'object.forcefield_add': { type: 'kind' }, 'object.effector_add': { type: 'kind' },
+    'mesh.primitive_circle_add': { fill_type: 'fill' }, 'mesh.primitive_grid_add': { x_subdivisions: 'x', y_subdivisions: 'y' }, 'object.light_add': { type: 'kind' }, 'object.empty_add': { type: 'display', radius: 'size' }, 'mesh.bevel': { offset: 'width' }, 'object.forcefield_add': { type: 'kind' }, 'object.effector_add': { type: 'kind' },
   };
   const ALIAS = {
     'curve.primitive_bezier_curve_add': ['object.curve_add', { kind: 'BEZIER' }], 'curve.primitive_bezier_circle_add': ['object.curve_add', { kind: 'CIRCLE' }], 'curve.primitive_nurbs_circle_add': ['object.curve_add', { kind: 'CIRCLE' }], 'curve.primitive_nurbs_curve_add': ['object.curve_add', { kind: 'BEZIER' }], 'curve.primitive_nurbs_path_add': ['object.curve_add', { kind: 'PATH' }],
@@ -862,9 +893,10 @@ export function createBpy(ctx, deps) {
   const call = (wanted, given) => {
     let [id, kw] = [wanted, { ...given }];
     const moved = kw.TRANSFORM_OT_translate;
-    if (id === 'mesh.extrude_region_move' || id === 'mesh.extrude_context_move') { const r = exec('mesh.extrude_region', { offset: 0 }); if (moved?.value) exec('transform.translate', { value: moved.value }); return r; }
+    if (id === 'mesh.extrude_region_move' || id === 'mesh.extrude_context_move') { const how = raw(kw.MESH_OT_extrude_region ?? kw.MESH_OT_extrude_context) ?? {}; const r = exec('mesh.extrude_region', { offset: 0, use_normal_flip: Boolean(how.use_normal_flip), use_dissolve_ortho_edges: Boolean(how.use_dissolve_ortho_edges) }); if (moved?.value) exec('transform.translate', { value: moved.value }); return r; }
     if (id === 'object.duplicate_move' || id === 'mesh.duplicate_move') { const r = exec(id.replace('_move', ''), {}); if (moved?.value) exec('transform.translate', { value: moved.value }); return r; }
-    if (ALIAS[id]) { kw = { ...ALIAS[id][1], ...kw }; [id] = ALIAS[id]; }
+    if (/^(curve|curves|mball|pointcloud)\.\w+_move$/.test(id)) { kw = Object.fromEntries(Object.entries(kw).filter(([k]) => !/_OT_/.test(k))); if (moved?.value) kw.offset = moved.value.map(Number); }
+    if (ALIAS[id]) { kw ={ ...ALIAS[id][1], ...kw }; [id] = ALIAS[id]; }
     const op = getOp(id);
     for (const [from, to] of Object.entries({ ...RENAME[wanted], ...RENAME[id] })) if (from in kw) { kw[to] = kw[from]; delete kw[from]; }
     const o = activeObject(ctx.doc);
@@ -877,7 +909,10 @@ export function createBpy(ctx, deps) {
     }
     if (id === 'object.hook_add_newob') return exec('object.hook_add', {});
     if (id === 'object.constraint_remove' && typeof kw.constraint === 'string') { kw.index = indexOf(o?.constraints ?? [], kw.constraint); delete kw.constraint; }
-    if (id === 'transform.rotate') { if (kw.value !== undefined) { kw.angle = kw.value / DEG; delete kw.value; } if (kw.orient_axis) { kw.axis = kw.orient_axis; delete kw.orient_axis; } }
+    // Scripts say each time whether what is near follows; left out, it does not.
+    if (id.startsWith('transform.') && op?.props.some((p) => p.name === 'use_proportional_edit')) kw.use_proportional_edit ??= false;
+    // A positive value turns clockwise seen from the axis's tip, as in the reference.
+    if (id === 'transform.rotate') { if (kw.value !== undefined) { kw.angle = -kw.value / DEG; delete kw.value; } if (kw.orient_axis) { kw.axis = kw.orient_axis; delete kw.orient_axis; } }
     if (id === 'transform.resize' && typeof kw.value === 'number') kw.value = [kw.value, kw.value, kw.value];
     if (id === 'object.origin_set' && /MASS|BOUNDS/.test(kw.type ?? '')) kw.type = 'ORIGIN_GEOMETRY';
     if (id === 'object.parent_set' && /^ARMATURE/.test(kw.type ?? '')) kw.type = 'ARMATURE_AUTO';
@@ -894,6 +929,9 @@ export function createBpy(ctx, deps) {
         if (p.type === 'enum' && p.options && !p.options.includes(kw[k])) raise('TypeError', `Converting py args to operator properties: enum "${kw[k]}" not found in (${p.options.join(', ')})`);
         kw[k] = raw(kw[k]);
         if (kw[k]?.id && p.type === 'string') kw[k] = kw[k].id;
+        if (p.type === 'flags' && kw[k] != null && !Array.isArray(kw[k])) kw[k] = typeof kw[k] === 'string' ? [kw[k]] : [...(kw[k] instanceof PySet ? kw[k].items() : kw[k])];
+        // Angles are degrees in the document and its operators, radians in a script.
+        if (p.radians && kw[k] != null) kw[k] = Array.isArray(kw[k]) ? kw[k].map((a) => Number(a) / DEG) : Number(kw[k]) / DEG;
         continue;
       }
       if (!(adds && k in place) && !DROP.has(k)) note(`${wanted}(${k}=...) has no effect in this program`);

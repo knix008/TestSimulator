@@ -104,7 +104,7 @@ describe('force fields', () => {
   });
   test('effector weights of a system scale each kind of field and gravity', () => {
     const doc = stage();
-    field(doc, 'WIND', { strength: 6 });
+    field(doc, 'WIND', { strength: 6, flow: 0 });
     const emit = addObject(doc, { type: 'MESH', name: 'E', data: planeMesh(1) });
     const speed = (weights) => {
       const system = { ...defaultParticles(), count: 1, frameEnd: 1, velocity: 0, randomVelocity: 0, fieldWeights: { ...defaultFieldWeights(), gravity: 0, ...weights } };

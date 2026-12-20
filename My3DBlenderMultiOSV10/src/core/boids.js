@@ -27,7 +27,7 @@ export const defaultBoids = () => ({
   flight: true, land: false, climb: false,
   airSpeedMin: 0, airSpeedMax: 10, airAcc: 0.5, airTurn: 0.5, airSpace: 1, landSmooth: 3,
   landSpeedMax: 5, landAcc: 0.5, landTurn: 0.5, landSpace: 1, jumpSpeed: 0, stickForce: 0, height: 1,
-  health: 1, strength: 0.1, aggression: 2, accuracy: 1, range: 1,
+  health: 1, strength: 0.1, aggression: 2, accuracy: 1, range: 1, bank: 1, pitch: 1,
   states: [defaultBoidState('State')],
 });
 

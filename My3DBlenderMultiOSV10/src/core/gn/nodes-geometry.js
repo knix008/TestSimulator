@@ -1,22 +1,20 @@
 // Nodes for any geometry: named and captured values, moving, joining, deleting, sorting, materials.
-import { adapt, attrOf, boundsOf, curvesPart, domainSize, isEmptySet, joinSets, meshFromLists, movePart, movePoints, moveSet, PARTS, pickIndex, pointAt, pointsPart, positions, range, setOf, startsOf, withAttr, withAttrs, emptySet } from './geometry.js';
+import { adapt, attrOf, boundsOf, curvesPart, domainSize, isEmptySet, joinSets, meshFromLists, movePart, movePoints, moveSet, PARTS, pickIndex, pointAt, pointsPart, positions, range, setOf, startsOf, withAttr, withAttrs, emptySet, linesOfLayer } from './geometry.js';
 import { constant, ctxOf, evaluate, makeOp, selected } from './field.js';
 import { ATTRIBUTE, onOwn, turned } from './inputs.js';
 import { curvesPart as makeCurves } from './geometry.js';
-import { column, gather, matInv, matMul, matOf, matPoint, STORED_AS, WIDTH, zeroOf } from './types.js';
-import { deep, eachLayer, eachPart, hidden } from './each.js';
+import { column, filled, fromByte, gather, matInv, matMul, matOf, matPoint, STORED_AS, toByte, WIDTH, zeroOf } from './types.js';
+import { byLayer, deep, eachLayer, eachPart, hidden } from './each.js';
 import { keepPart, pickCurves, pickInstances, pickLayers, pickMesh, pickPoints } from './pick.js';
-import { BEZIER, curveType, drawnLayout, drawnPoints, newCurves, numberAt, POLY, settleHandles, toDrawn } from './curves.js';
+import { BEZIER, curveType, drawnLayout, drawnPoints, newCurves, numberAt, POLY, settleHandles, tidy, toDrawn } from './curves.js';
 import { typeOf } from './sockets.js';
 import { mixIds, realizeSet, setOfRef } from './realize.js';
 import { mergePoints, mergeVerts } from './merge.js';
 import { boxMesh } from './shapes.js';
-import { convexHull } from '../rigid.js';
+import { inSteps, wholeHull } from './hull.js';
 
 const G = 'GeometryNode';
 const own = { mesh: { position: ['POINT', 'VECTOR'], material_index: ['FACE', 'INT'], sharp_face: ['FACE', 'BOOLEAN'], sharp_edge: ['EDGE', 'BOOLEAN'] }, curves: { position: ['POINT', 'VECTOR'], handle_left: ['POINT', 'VECTOR'], handle_right: ['POINT', 'VECTOR'], handle_type_left: ['POINT', 'INT', 'INT8'], handle_type_right: ['POINT', 'INT', 'INT8'], radius: ['POINT', 'VALUE'], tilt: ['POINT', 'VALUE'], nurbs_weight: ['POINT', 'VALUE'], id: ['POINT', 'INT'], resolution: ['CURVE', 'INT'], cyclic: ['CURVE', 'BOOLEAN'], curve_type: ['CURVE', 'INT', 'INT8'], normal_mode: ['CURVE', 'INT', 'INT8'], nurbs_order: ['CURVE', 'INT', 'INT8'], knots_mode: ['CURVE', 'INT', 'INT8'], surface_uv_coordinate: ['CURVE', 'VECTOR', 'FLOAT2'], material_index: ['CURVE', 'INT'] }, points: { position: ['POINT', 'VECTOR'], radius: ['POINT', 'VALUE'], id: ['POINT', 'INT'] }, instances: { instance_transform: ['INSTANCE', 'MATRIX'], id: ['INSTANCE', 'INT'] }, gp: {}, volume: {} };
-const toByte = (x) => { const c = Math.max(0, Math.min(1, x)); return Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255); };
-const fromByte = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 /** A column as a narrower way of storing it leaves it. */
 export function narrowed(data, as) {
   if (as === 'FLOAT2') { const out = data.slice(); for (let i = 2; i < out.length; i += 3) out[i] = 0; return out; }
@@ -126,28 +124,35 @@ function boundBox(n) {
 /** Every point of a geometry, its instances' too, for what wraps round them. */
 export function allPoints(set, out = [], m = null) {
   const take = (p) => { const q = m ? movePoints(p, m) : p; for (let i = 0; i < q.length; i += 3) out.push([q[i], q[i + 1], q[i + 2]]); };
-  if (set.mesh) take(positions(set.mesh)); if (set.points) take(positions(set.points)); if (set.curves) take(drawnPoints(set.curves)); if (set.gp) for (const l of set.gp.layers) take(drawnPoints(l.curves));
+  if (set.mesh) take(positions(set.mesh)); if (set.points) take(positions(set.points)); if (set.curves) take(drawnPoints(set.curves)); if (set.gp) for (const l of set.gp.layers) take(drawnPoints(linesOfLayer(l)));
   const inst = set.instances; if (inst) for (let i = 0; i < inst.n; i++) { const s = setOfRef(inst.refs[inst.handles[i]]); const own2 = positions(inst).subarray(i * 16, i * 16 + 16); if (s) allPoints(s, out, m ? matMul(m, own2) : own2); }
   return out;
 }
-function hull(n) {
-  const set = n.geo('Geometry'); const points = allPoints(set);
+function hullOf(whole) {
+  const { instances, gp, ...set } = whole; if (gp) { const out = isEmptySet(set) ? { name: set.name } : hullOf(set); out.instances = byLayer(gp, 'mesh', (curves) => hullOf({ name: '', curves }).mesh, { attrs: false }); return out; }
+  const points = allPoints(set);
   const seen = new Set(); const list = points.filter((p) => { const k = p.join(); if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!list.length) return { 'Convex Hull': emptySet() };
+  if (!list.length) return { name: set.name };
   let part;
   if (list.length === 1) part = meshFromLists(list[0], []); else if (list.length === 2) part = meshFromLists(list.flat(), [], [0, 1]);
-  else { const h = convexHull(list); part = h ? meshFromLists(h.verts.flat(), h.faces.map((f) => f.v ?? f)) : flatHull(list); }
-  if (set.mesh) part.materials = set.mesh.materials;
-  return { 'Convex Hull': setOf(part, set.name) };
+  else { const h = wholeHull(list); part = h ? meshFromLists(h.verts.flatMap((i) => list[i]), h.faces) : flatHull(list); }
+  if (set.mesh) {
+    part.materials = set.mesh.materials; const size = { POINT: part.topo.nv, EDGE: part.topo.ne, FACE: part.topo.nf, CORNER: part.topo.nc };
+    for (const [name, a] of set.mesh.attrs) if (!part.attrs.has(name) && name !== 'custom_normal') part.attrs.set(name, { ...a, data: filled(a.type, a.type === 'COLOR' ? [1, 1, 1, 1] : zeroOf(a.type), size[a.domain]) });
+  } else part.materials = [null];
+  if (part.topo.nf) part.attrs.set('sharp_face', attrOf('FACE', 'BOOLEAN', new Uint8Array(part.topo.nf).fill(1)));
+  return setOf(part, set.name);
 }
+const hull = (n) => ({ 'Convex Hull': deep(n.geo('Geometry'), hullOf) });
 /** Points all in one plane, or on one line. */
-function flatHull(list) {
+function flatHull(points) {
+  const q = inSteps(points); const list = points.map((p, i) => Object.assign([q[i * 3], q[i * 3 + 1], q[i * 3 + 2]], { is: p }));
   const o = list[0]; const far = list.reduce((a, p) => (Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) > Math.hypot(a[0] - o[0], a[1] - o[1], a[2] - o[2]) ? p : a), o);
   const x = norm3(minus(far, o)); let best = null; let d = 0; for (const p of list) { const v = minus(p, o); const q = minus(v, x.map((c) => c * (v[0] * x[0] + v[1] * x[1] + v[2] * x[2]))); const l = Math.hypot(...q); if (l > d) { d = l; best = q; } }
-  if (d < 1e-7) { const s = list.map((p) => [(p[0] - o[0]) * x[0] + (p[1] - o[1]) * x[1] + (p[2] - o[2]) * x[2], p]).sort((a, b) => a[0] - b[0]); return meshFromLists([...s[0][1], ...s[s.length - 1][1]], [], [0, 1]); }
+  if (d < 1e-7) { const s = list.map((p) => [(p[0] - o[0]) * x[0] + (p[1] - o[1]) * x[1] + (p[2] - o[2]) * x[2], p]).sort((a, b) => a[0] - b[0]); return meshFromLists([...s[0][1].is, ...s[s.length - 1][1].is], [], [0, 1]); }
   const y = norm3(best); const at = list.map((p) => { const v = minus(p, o); return [v[0] * x[0] + v[1] * x[1] + v[2] * x[2], v[0] * y[0] + v[1] * y[1] + v[2] * y[2], p]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const side = (pts) => { const r = []; for (const p of pts) { while (r.length > 1 && (r[r.length - 1][0] - r[r.length - 2][0]) * (p[1] - r[r.length - 2][1]) - (r[r.length - 1][1] - r[r.length - 2][1]) * (p[0] - r[r.length - 2][0]) <= 1e-12) r.pop(); r.push(p); } r.pop(); return r; };
-  const ring = [...side(at), ...side([...at].reverse())]; return meshFromLists(ring.flatMap((p) => p[2]), [ring.map((_, i) => i)]);
+  const side = (pts) => { const r = []; for (const p of pts) { while (r.length > 1 && (r[r.length - 1][0] - r[r.length - 2][0]) * (p[1] - r[r.length - 2][1]) - (r[r.length - 1][1] - r[r.length - 2][1]) * (p[0] - r[r.length - 2][0]) <= 1e-6) r.pop(); r.push(p); } r.pop(); return r; };
+  const ring = [...side(at), ...side([...at].reverse())]; const turn = ring.map((_, i) => i); return meshFromLists(ring.flatMap((p) => p[2].is), [turn, [0, ...turn.slice(1).reverse()]]);
 }
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; const norm3 = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
 
@@ -169,6 +174,8 @@ function keepSet(set, pick, domain, mode, flip) {
   return domain === 'INSTANCE' || domain === 'LAYER' ? go(set) : deep(set, go);
 }
 
+/** What the instances show, listed in the order they first show it; what none shows is left out. */
+const inOrder = (part) => { const at = new Map(); const handles = part.handles.map((h) => { if (!at.has(h)) at.set(h, at.size); return at.get(h); }); return { ...part, handles, refs: [...at.keys()].map((h) => part.refs[h]) }; };
 function duplicate(n) {
   const domain = DOWN[n.p.domain] ?? n.p.domain; const [pick, amount] = [n.f('Selection'), n.f('Amount')]; const h = hidden(n, 'Duplicate Index', 'INT');
   const plan = (part) => { const ctx = ctxOf(part, domain); const [s, a] = [evaluate(pick, ctx), evaluate(amount, ctx)]; const list = []; const nth = []; for (let i = 0; i < ctx.n; i++) if (s[i]) for (let k = 0; k < a[i]; k++) { list.push(i); nth.push(k); } return { list: Int32Array.from(list), nth: Int32Array.from(nth) }; };
@@ -180,7 +187,7 @@ function duplicate(n) {
     const one = (part) => {
       const { list, nth } = plan(part); if (!list.length) return null;
       if (domain === 'POINT') {
-        if (part.kind === 'mesh') return tag(ids(pickMesh(part, list, new Int32Array(0), new Int32Array(0)), nth), nth, 'POINT');
+        if (part.kind === 'mesh') { const none = new Int32Array(0); return tag(ids(apart(part, list, none, none, new Int32Array(1), none, none, none), nth), nth, 'POINT'); }
         if (part.kind === 'points') return tag(ids(pickPoints(part, list), nth), nth, 'POINT');
         const of = new Int32Array(domainSize(part, 'POINT')); for (let c = 0; c < part.start.length - 1; c++) of.fill(c, part.start[c], part.start[c + 1]);
         const attrs = new Map(); for (const [k, a] of part.attrs) attrs.set(k, { ...a, data: gather(a.data, WIDTH[a.type], a.domain === 'POINT' ? list : list.map((i) => of[i])) });
@@ -196,7 +203,7 @@ function duplicate(n) {
       const part = s[kind]; if (!part) continue;
       if (kind === 'gp' && domain !== 'LAYER') { if (domain === 'POINT' || domain === 'CURVE') out.gp = eachLayer(part, (c) => one(c) ?? curvesPart(new Int32Array(1), new Float64Array(0))); continue; }
       if (domainSize(part, domain) === undefined) continue;
-      if (kind === 'instances' || kind === 'gp') { const { list, nth } = plan(part); if (list.length) out[kind] = tag(kind === 'gp' ? pickLayers(part, list) : ids(pickInstances(part, list), nth), nth, domain); continue; }
+      if (kind === 'instances' || kind === 'gp') { const { list, nth } = plan(part); if (list.length) out[kind] = tag(kind === 'gp' ? pickLayers(part, list) : ids(inOrder(pickInstances(part, list)), nth), nth, domain); continue; }
       const made = one(part); if (made) out[kind] = made;
     }
     return out;
@@ -204,7 +211,7 @@ function duplicate(n) {
   return { Geometry: domain === 'INSTANCE' || domain === 'LAYER' ? go(n.geo('Geometry')) : deep(n.geo('Geometry'), go), 'Duplicate Index': h.field };
 }
 import { Topo, carry } from './geometry.js';
-const apart = (mesh, verts, ends, edges, faceStart, cornerVert, corners, faces) => ({ kind: 'mesh', topo: new Topo(verts.length, ends, faceStart, cornerVert, range(corners.length)), attrs: carry(mesh.attrs, { POINT: verts, EDGE: edges, FACE: faces, CORNER: corners }), materials: mesh.materials, extra: null });
+const apart = (mesh, verts, ends, edges, faceStart, cornerVert, corners, faces) => ({ kind: 'mesh', topo: new Topo(verts.length, ends, faceStart, cornerVert, range(corners.length)), attrs: carry(mesh.attrs, { POINT: verts, ...(edges.length ? { EDGE: edges } : {}), ...(faces.length ? { FACE: faces, CORNER: corners } : {}) }), materials: [], extra: null });
 
 // ─────────────── order and groups
 function sortElements(n) {
@@ -228,11 +235,12 @@ function sortElements(n) {
 function splitToInstances(n) {
   const { domain } = n.p; const [pick, group] = [n.f('Selection'), n.f('Group ID')]; const set = n.geo('Geometry'); const h = hidden(n, 'Group ID', 'INT');
   const refs = new Map(); const order = [];
-  for (const kind of ['mesh', 'curves', 'points', 'instances', 'gp']) {
+  if (set.gp) n.warn('Input geometry has unsupported type: Grease Pencil');
+  for (const kind of ['mesh', 'curves', 'points', 'instances']) {
     const part = set[kind]; if (!part || domainSize(part, domain) === undefined) continue;
     const ctx = ctxOf(part, domain); const [s, g] = [evaluate(pick, ctx), evaluate(group, ctx)];
     const ids = new Map(); for (let i = 0; i < ctx.n; i++) if (s[i]) { if (!ids.has(g[i])) ids.set(g[i], []); ids.get(g[i]).push(i); }
-    for (const [id, list] of ids) { const keep = new Uint8Array(ctx.n); for (const i of list) keep[i] = 1; const made = keepPart(part, keep, domain, 'ALL'); if (!made) continue; if (!refs.has(id)) { refs.set(id, { name: set.name }); order.push(id); } refs.get(id)[kind] = made; }
+    for (const [id, list] of ids) { const keep = new Uint8Array(ctx.n); for (const i of list) keep[i] = 1; let made = keepPart(part, keep, domain, 'ALL'); if (!made) continue; if (kind === 'curves') made = tidy(made); if (!refs.has(id)) { refs.set(id, { name: set.name }); order.push(id); } refs.get(id)[kind] = made; }
   }
   if (!order.length) return { Instances: emptySet(), 'Group ID': h.field };
   const t = new Float64Array(order.length * 16); for (let i = 0; i < order.length; i++) t.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], i * 16);
@@ -253,10 +261,10 @@ function pointsFrom(part, domain, list, pos, radius) {
   const attrs = new Map();
   for (const [name, a] of part.attrs) {
     if (['position', 'instance_transform', 'sharp_face', 'sharp_edge', 'material_index', 'custom_normal', 'radius'].includes(name)) continue;
-    const data = adapt(part, a.data, a.type, a.domain, domain); if (data) attrs.set(name, { ...a, vg: undefined, domain: 'POINT', data: gather(data, WIDTH[a.type], list) });
+    const data = adapt(part, a.data, a.type, a.domain, domain, a.as); if (data) attrs.set(name, { ...a, vg: undefined, domain: 'POINT', data: gather(data, WIDTH[a.type], list) });
   }
   attrs.set('position', attrOf('POINT', 'VECTOR', gather(pos, 3, list))); if (radius) attrs.set('radius', radiusAttr(gather(radius, 1, list)));
-  return pointsPart(list.length, attrs, part.materials ?? []);
+  return pointsPart(list.length, attrs, []);
 }
 const MODE_DOMAIN = { VERTICES: 'POINT', EDGES: 'EDGE', FACES: 'FACE', CORNERS: 'CORNER' };
 function meshToPoints(n) {
@@ -270,7 +278,7 @@ function instancesToPoints(n) {
 }
 function pointsToVertices(n) {
   const pick = n.f('Selection');
-  return { Mesh: deep(n.geo('Points'), (s) => { if (!s.points) return { name: s.name }; const list = selected(pick, ctxOf(s.points, 'POINT')); if (!list.length) return { name: s.name }; const p = list.length === s.points.n ? s.points : pickPoints(s.points, list); const attrs = new Map(p.attrs); return { name: s.name, mesh: { kind: 'mesh', topo: new Topo(p.n, new Int32Array(0), new Int32Array(1), new Int32Array(0), new Int32Array(0)), attrs, materials: p.materials, extra: null } }; }) };
+  return { Mesh: deep(n.geo('Points'), (s) => { if (!s.points) return { name: s.name }; const list = selected(pick, ctxOf(s.points, 'POINT')); if (!list.length) return { name: s.name }; const p = list.length === s.points.n ? s.points : pickPoints(s.points, list); const attrs = new Map(p.attrs); attrs.delete('radius'); return { name: s.name, mesh: { kind: 'mesh', topo: new Topo(p.n, new Int32Array(0), new Int32Array(1), new Int32Array(0), new Int32Array(0)), attrs, materials: p.materials, extra: null } }; }) };
 }
 
 // ─────────────── materials and shading
@@ -281,7 +289,7 @@ function setMaterial(n) {
   const pick = n.f('Selection'); const material = n.s('Material') || null;
   const on = (part) => {
     const domain = matDomain[part.kind]; const ctx = ctxOf(part, domain);
-    const f = evaluate(pick, ctx); const all = f.every((x) => x); if (all && (ctx.n || part.kind !== 'mesh')) { const out = withAttr(part, 'material_index', null); out.materials = [material]; return out; }
+    const f = evaluate(pick, ctx); const all = f.every((x) => x); if (all && part.kind !== 'mesh') { const out = withAttr(part, 'material_index', null); out.materials = [material]; return out; }
     if (!f.some((x) => x)) return part;
     const list = part.materials.length ? [...part.materials] : [null]; let at = part.materials.indexOf(material); if (at < 0) { at = list.length; list.push(material); }
     const out = withAttr(part, 'material_index', attrOf(domain, 'INT', Int32Array.from(slots(part), (x, i) => (f[i] ? at : x)))); out.materials = list; return out;

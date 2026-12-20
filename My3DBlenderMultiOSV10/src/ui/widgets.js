@@ -6,9 +6,11 @@ import { enumName, t } from './i18n.js';
 
 const format = (v, digits) => {
   if (!Number.isFinite(v)) return '';
-  const fixed = Math.abs(v) >= 1000 ? v.toFixed(1) : v.toFixed(digits);
+  if (Math.abs(v) >= 1e15) return v.toExponential(2).replace(/\.?0+e/, 'e').replace('e+', 'e');
+  const fixed = Math.abs(v) >= 1000 ? v.toFixed(Math.min(1, digits)) : v.toFixed(digits);
   return digits > 0 ? fixed.replace(/\.?0+$/, '') || '0' : fixed;
 };
+export const shownNumber = format;
 
 export function numField({ value, onChange, step = 0.1, min = -Infinity, max = Infinity, int = false, suffix = '', testid, label, decimals }) {
   const digits = decimals ?? (int ? 0 : step >= 1 ? 2 : step >= 0.1 ? 3 : 4);
@@ -80,6 +82,8 @@ export function colorField({ value, onChange, testid }) {
     type: 'color', className: 'color-field', value: toHex(value), dataset: testid ? { testid } : undefined,
     onInput: (e) => onChange(fromHex(e.target.value), false),
     onChange: (e) => onChange(fromHex(e.target.value), true),
+    // Picked from a picture: brighter than white and finer than the swatch can say.
+    onPickcolor: (e) => { e.preventDefault(); e.target.value = toHex(e.detail); onChange([...e.detail], true); },
   });
 }
 

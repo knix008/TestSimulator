@@ -4,6 +4,8 @@ import {
   addFace, addVert, compact, createMesh, edgeKey, edgeMap, faceCenter, faceNormal, filterFaces, isManifold, removeVerts,
   selVSet, selectAll, selectNone, selectedEdges, selectedFaces, setEdgeMark, setFaceSelection, signedVolume, splitNormals, triangulateFace, v3, vertexNormals,
 } from './mesh.js';
+import { angleNormals, shellFactors } from './meshkit.js';
+import { subdivideEdges } from './meshsubdiv.js';
 
 // ─────────────── extrude
 
@@ -173,56 +175,8 @@ export function trisToQuads(mesh, maxAngle = 40) {
 
 // ─────────────── subdivide, loop cut, bisect
 
-/** Splits each selected face into quads around its centre; neighbours take the new edge midpoints. */
-export function subdivideFaces(mesh, cuts = 1) {
-  for (let c = 0; c < cuts; c++) {
-    const faces = selectedFaces(mesh);
-    const set = new Set(faces);
-    const mids = new Map();
-    const mid = (a, b) => {
-      const key = edgeKey(a, b);
-      if (!mids.has(key)) mids.set(key, addVert(mesh, v3.lerp(mesh.verts[a], mesh.verts[b], 0.5), a));
-      return mids.get(key);
-    };
-    const made = [];
-    for (const f of faces) {
-      const face = mesh.faces[f];
-      const center = addVert(mesh, faceCenter(mesh, face));
-      const n = face.length;
-      if (n === 3) {
-        const [ab, bc, ca] = [mid(face[0], face[1]), mid(face[1], face[2]), mid(face[2], face[0])];
-        made.push([[face[0], ab, ca], f], [[face[1], bc, ab], f], [[face[2], ca, bc], f], [[ab, bc, ca], f]);
-        mesh.verts.pop();
-        if (mesh.colors) mesh.colors.pop();
-        for (const key of mesh.shapeKeys ?? []) key.verts.pop();
-      } else {
-        for (let i = 0; i < n; i++) {
-          made.push([[face[i], mid(face[i], face[(i + 1) % n]), center, mid(face[(i + n - 1) % n], face[i])], f]);
-        }
-      }
-    }
-    // Neighbours pick up the midpoints on their shared edges.
-    mesh.faces.forEach((face, f) => {
-      if (set.has(f)) return;
-      const out = [];
-      for (let i = 0; i < face.length; i++) {
-        out.push(face[i]);
-        const key = edgeKey(face[i], face[(i + 1) % face.length]);
-        if (mids.has(key)) out.push(mids.get(key));
-      }
-      mesh.faces[f] = out;
-      if (mesh.uvs?.[f] && out.length !== face.length) mesh.uvs[f] = null;
-    });
-    const first = mesh.faces.length;
-    for (const [face, f] of made) addFace(mesh, face, f);
-    const count = made.length;
-    filterFaces(mesh, (f) => !set.has(f));
-    const start = mesh.faces.length - count;
-    void first;
-    setFaceSelection(mesh, Array.from({ length: count }, (_, i) => start + i));
-  }
-  return mesh;
-}
+/** The selected edges cut `cuts` times each, and the faces beside them divided to match. */
+export const subdivideFaces = (mesh, cuts = 1) => { subdivideEdges(mesh, cuts); return mesh; };
 
 /** The edges across a strip of quads, starting at edge (a, b). */
 export function edgeRing(mesh, a, b) {
@@ -853,10 +807,12 @@ export function recalcNormals(mesh, inside = false) {
 
 // ─────────────── transforms of the selection
 
-/** Moves each selected vertex along its normal. */
-export function shrinkFatten(mesh, offset = 0.1) {
-  const normals = vertexNormals(mesh);
-  for (const i of mesh.selV ?? []) mesh.verts[i] = v3.add(mesh.verts[i], v3.mul(normals[i], offset));
+/** Moves each selected vertex along its normal; with faces selected, only they say where that points. `even`: their walls keep one thickness. */
+export function shrinkFatten(mesh, offset = 0.1, even = false) {
+  const faces = mesh.selMode === 'face' ? selectedFaces(mesh).map((f) => mesh.faces[f]) : mesh.faces;
+  const normals = angleNormals(mesh, faces);
+  const shell = even ? shellFactors(mesh, faces, normals) : null;
+  for (const i of mesh.selV ?? []) mesh.verts[i] = v3.add(mesh.verts[i], v3.mul(normals[i], offset * (shell?.[i] ?? 1)));
   return mesh;
 }
 

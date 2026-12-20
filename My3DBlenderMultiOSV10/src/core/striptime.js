@@ -52,7 +52,7 @@ export function ensureRetime(s) {
   const lead = (s.offset ?? 0) / speed;
   const total = s.total ?? Math.max(2, Math.round(s.length * speed + (s.offset ?? 0)));
   s.total ??= total;
-  s.retime = [{ f: -lead, c: 0 }, { f: -lead + (total - 1) / speed, c: total - 1 }];
+  s.retime = [{ f: 0 - lead, c: 0 }, { f: -lead + (total - 1) / speed, c: total - 1 }];
   return s.retime;
 }
 
@@ -70,8 +70,8 @@ export function addRetimeKey(s, frame) {
 /** The strip ends where its last key does, unless it was cut shorter than that. */
 const follow = (s, before) => { const end = Math.round(s.retime.at(-1).f) + 1; if (Math.abs(s.length - (Math.round(before) + 1)) <= 1 || s.length > end) s.length = Math.max(1, end); };
 
-/** Sets how fast the stretch after key i goes; what follows moves along. */
-export function setSegmentSpeed(s, i, speed) {
+/** Sets how fast the stretch after key i goes; what follows moves along, or stays where it is when `keep` is false. */
+export function setSegmentSpeed(s, i, speed, keep = true) {
   const keys = ensureRetime(s);
   if (!keys[i + 1] || !(speed > 0)) return false;
   const before = keys.at(-1).f;
@@ -79,6 +79,7 @@ export function setSegmentSpeed(s, i, speed) {
   // The last frame of the content lasts as long as the others.
   const span = (keys[i + 1].c - keys[i].c + whole) / speed - whole;
   const shift = Math.round(span) - (keys[i + 1].f - keys[i].f);
+  if (!keep && keys[i + 2]) { keys[i + 1].f = Math.min(keys[i + 1].f + shift, keys[i + 2].f - 1); return true; }
   for (let k = i + 1; k < keys.length; k++) keys[k].f += shift;
   follow(s, before);
   return true;

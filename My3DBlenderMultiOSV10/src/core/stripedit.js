@@ -26,41 +26,6 @@ export function selectStrips(seq, list, { extend = false, toggle = false, alone 
   seq.active = off ? seq.strips.find((s) => s.sel)?.id ?? null : list.at(-1)?.id ?? (extend ? seq.active ?? null : null);
 }
 
-const neighbours = (seq, s) => seq.strips.filter((o) => o !== s && o.channel === s.channel && (stripEnd(o) === s.start || o.start === stripEnd(s)));
-/** What is picked by how it relates to the picked ones. `how`: TYPE, TYPE_CLASS, TYPE_EFFECT, DATA, EFFECT, EFFECT_LINK, OVERLAP, CHANNEL, LINKED, MORE, LESS, LEFT, RIGHT, BEFORE, AFTER, CURRENT, SIDE_LEFT, SIDE_RIGHT, SIDE_BOTH, NO_CHANGE… */
-export function selectBy(seq, how, frame = 1) {
-  const picked = selectedStrips(seq);
-  const act = activeStrip(seq) ?? picked[0];
-  const kind = (s) => (s.type === 'SOUND' ? 'sound' : isEffect(s) || ['ADJUSTMENT', 'MULTICAM', 'COLOR', 'TEXT'].includes(s.type) ? 'effect' : s.type === 'META' ? 'meta' : 'visual');
-  const source = (s) => s.image ?? s.clip ?? s.scene ?? s.mask ?? null;
-  const overlap = (a, b) => a.start < stripEnd(b) && b.start < stripEnd(a);
-  let test;
-  switch (how) {
-    case 'TYPE': test = (s) => act && s.type === act.type; break;
-    case 'TYPE_CLASS': test = (s) => act && kind(s) === kind(act); break;
-    case 'TYPE_EFFECT': test = (s) => isEffect(s); break;
-    case 'DATA': test = (s) => act && source(s) !== null && source(s) === source(act); break;
-    case 'EFFECT': test = (s) => picked.some((o) => inputsOf(o).includes(s.id) || inputsOf(s).includes(o.id)); break;
-    case 'EFFECT_LINK': { const joined = new Set(picked.map((s) => s.id)); for (let n = -1; n !== joined.size;) { n = joined.size; for (const s of seq.strips) { const inputs = inputsOf(s); if (joined.has(s.id) || inputs.some((id) => joined.has(id))) for (const id of [s.id, ...inputs]) joined.add(id); } } test = (s) => joined.has(s.id); break; }
-    case 'OVERLAP': test = (s) => picked.some((o) => overlap(s, o)); break;
-    case 'CHANNEL': test = (s) => picked.some((o) => o.channel === s.channel); break;
-    case 'LINKED': { const joined = new Set(picked); for (let n = -1; n !== joined.size;) { n = joined.size; for (const s of [...joined]) for (const o of neighbours(seq, s)) joined.add(o); } test = (s) => joined.has(s); break; }
-    case 'MORE': test = (s) => s.sel || neighbours(seq, s).some((o) => o.sel); break;
-    case 'LESS': { const rim = picked.filter((s) => neighbours(seq, s).some((o) => !o.sel) || !neighbours(seq, s).length); for (const s of rim) s.sel = false; return; }
-    case 'LEFT': test = (s) => s.sel || (act && s.channel === act.channel && s.start < act.start); break;
-    case 'RIGHT': test = (s) => s.sel || (act && s.channel === act.channel && s.start > act.start); break;
-    case 'BEFORE': test = (s) => stripEnd(s) <= frame; break;
-    case 'AFTER': test = (s) => s.start > frame; break;
-    case 'CURRENT': test = (s) => s.start <= frame && frame < stripEnd(s); break;
-    case 'INVERT': test = (s) => !s.sel; break;
-    case 'ALL': test = () => true; break;
-    default: test = () => false;
-  }
-  const next = seq.strips.map((s) => Boolean(test(s)));
-  seq.strips.forEach((s, i) => { s.sel = next[i]; delete s.selL; delete s.selR; });
-  if (!activeStrip(seq)) seq.active = seq.strips.find((s) => s.sel)?.id ?? null;
-}
-
 // ─────────────── Effects follow what they work on
 
 /** Puts every effect where its inputs are: as long as one, or over what two share (the gap between them when they share nothing). */
@@ -118,29 +83,32 @@ export function clearOffsets(s) {
 
 /**
  * Splits strips at a frame, effects on them along. HARD leaves out what each side no longer shows, so its handles cannot bring it back.
- * `side` says what stays selected: LEFT, RIGHT, BOTH. Returns the right halves.
+ * `side` says what stays selected: LEFT, RIGHT, BOTH; `keep` leaves both halves as they were. Connected strips are split along unless `alone`. Returns the right halves.
  */
-export function splitStrips(seq, list, frame, { type = 'SOFT', side = 'RIGHT' } = {}) {
-  const chosen = new Set(list.filter((s) => !isLocked(seq, s)));
+export function splitStrips(seq, list, frame, { type = 'SOFT', side = 'RIGHT', alone = false, keep = false } = {}) {
+  const links0 = new Set(alone ? [] : list.map((s) => s.link).filter(Boolean));
+  const chosen = new Set([...list, ...seq.strips.filter((s) => links0.has(s.link))].filter((s) => !isLocked(seq, s)));
   for (let n = -1; n !== chosen.size;) {
     n = chosen.size;
     const ids = new Set([...chosen].map((s) => s.id));
     for (const s of seq.strips) if (inputsOf(s).some((id) => ids.has(id)) || (chosen.has(s) && isEffect(s))) { chosen.add(s); for (const id of inputsOf(s)) { const x = seq.strips.find((q) => q.id === id); if (x) chosen.add(x); } }
   }
   const rights = new Map();
+  const none = !list.some((s) => s.sel);
   const links = new Map();
   for (const s of chosen) {
     const right = cutStrip(seq, s, frame);
     if (!right) continue;
     rights.set(s.id, right);
-    if (s.link) { if (!links.has(s.link)) links.set(s.link, newId('lk')); right.link = links.get(s.link); }
+    if (s.link) { if (!links.has(s.link)) links.set(s.link, newId('lk')); if (alone) delete right.link; else right.link = links.get(s.link); }
     if (type === 'HARD' && !isEffect(s) && s.total && !s.retime && (s.speed ?? 1) === 1 && !s.reverse) {
       const at = Math.max(0, Math.min(s.total, Math.round(right.offset ?? 0)));
       right.skip = (s.skip ?? 0) + at; right.total = s.total - at; right.offset = 0;
       const first = Math.max(0, Math.round(s.offset ?? 0));
       s.skip = (s.skip ?? 0) + first; s.total = Math.max(1, at - first); s.offset = 0;
     }
-    s.sel = side !== 'RIGHT'; right.sel = side !== 'LEFT';
+    for (const x of [s, right]) { delete x.selL; delete x.selR; }
+    if (!keep && (s.sel || (none && list.includes(s)))) { s.sel = side === 'LEFT' || side === 'BOTH'; right.sel = side !== 'LEFT'; }
   }
   for (const right of rights.values()) for (const k of ['a', 'b']) if (right[k] && rights.has(right[k])) right[k] = rights.get(right[k]).id;
   if (rights.size) { const first = rights.get(seq.active) ?? [...rights.values()][0]; seq.active = side === 'LEFT' ? [...rights.keys()][0] : first.id; }
@@ -150,8 +118,8 @@ export function splitStrips(seq, list, frame, { type = 'SOFT', side = 'RIGHT' } 
 // ─────────────── Moving
 
 const clash = (a, b) => a !== b && a.channel === b.channel && a.start < stripEnd(b) && b.start < stripEnd(a);
-/** The nearest shift in time at which none of `list` lies on another strip. */
-function freeShift(seq, list) {
+/** The nearest shift in time at which none of `list` lies on another strip; `way`: only later (1) or earlier (-1). */
+function freeShift(seq, list, way = 0) {
   const moved = new Set(list);
   const others = seq.strips.filter((s) => !moved.has(s));
   const walk = (dir) => {
@@ -167,13 +135,14 @@ function freeShift(seq, list) {
     }
     return null;
   };
+  if (way) return walk(way) ?? 0;
   const [left, right] = [walk(-1), walk(1)];
   return left !== null && (right === null || -left < right) ? left : right ?? 0;
 }
 
 /**
  * After strips were moved or added: no two may lie on each other. SHUFFLE moves them to the nearest free time, OVERWRITE trims or splits what they
- * lie on, EXPAND pushes what comes after out of the way.
+ * lie on, EXPAND moves them behind what reaches in and moves what begins later out of the way, PUSH only ever later.
  */
 export function settleOverlap(seq, list, mode = 'SHUFFLE') {
   const moved = list.filter((s) => seq.strips.includes(s) && !(s.v === 2 && isEffect(s)));
@@ -184,17 +153,15 @@ export function settleOverlap(seq, list, mode = 'SHUFFLE') {
       if (s.start <= o.start && stripEnd(s) >= stripEnd(o)) { removeStrips(seq, [o]); continue; }
       if (s.start > o.start && stripEnd(s) < stripEnd(o)) { const right = cutStrip(seq, o, s.start); setStart(right, stripEnd(s)); } else if (s.start > o.start) setEnd(o, s.start); else setStart(o, stripEnd(s));
     }
-  } else if (mode === 'EXPAND') {
-    const channels = new Set(moved.map((s) => s.channel));
-    const hit = seq.strips.filter((o) => !own.has(o) && moved.some((s) => clash(s, o)));
-    if (hit.length) {
-      const from = Math.min(...moved.map((s) => s.start));
-      // What begins before and reaches in is cut there, so that its rest goes along.
-      for (const o of hit) if (o.start < from) { const right = cutStrip(seq, o, from); if (right) right.sel = false; }
-      const after = seq.strips.filter((o) => !own.has(o) && channels.has(o.channel) && o.start >= from);
-      const by = Math.max(0, Math.max(...moved.map(stripEnd)) - Math.min(...after.map((o) => o.start)));
-      for (const o of after) o.start += by;
-    }
+  } else if (mode === 'EXPAND' || mode === 'PUSH') {
+    // What begins later gives way; from what begins before and reaches in, the moved strips go to the nearest free time themselves.
+    const from = Math.min(...moved.map((s) => s.start));
+    const later = new Set(seq.strips.filter((o) => !own.has(o) && o.start >= from && !(o.v === 2 && isEffect(o))));
+    const early = { strips: seq.strips.filter((o) => !later.has(o)) };
+    const by = freeShift(early, moved);
+    for (const s of moved) s.start += by;
+    const push = freeShift({ strips: seq.strips.filter((o) => !isEffect(o) || own.has(o)) }, [...later], mode === 'PUSH' ? 1 : 0);
+    for (const o of later) o.start += push;
   } else if (moved.some((s) => seq.strips.some((o) => !own.has(o) && clash(s, o)))) {
     const by = freeShift(seq, moved);
     for (const s of moved) s.start += by;
@@ -205,6 +172,30 @@ export function settleOverlap(seq, list, mode = 'SHUFFLE') {
   seq.channels = Math.max(seq.channels ?? 8, ...seq.strips.map((s) => s.channel));
 }
 const liftClear = (seq, s) => { while (s.channel < MAX_CHANNEL && seq.strips.some((o) => clash(s, o))) s.channel++; };
+
+/** Strips that lie on others go up to the next channel with room, one after the other; locked and muted channels are passed over with `skip`. */
+export function liftStrips(seq, list, { skip = false } = {}) {
+  const barred = (c) => skip && (seq.lanes?.[c]?.lock || seq.lanes?.[c]?.mute);
+  for (const s of list) while (s.channel < MAX_CHANNEL && (barred(s.channel) || seq.strips.some((o) => clash(s, o)))) s.channel++;
+  followInputs(seq);
+  for (const s of seq.strips) if (isEffect(s) && !list.includes(s)) liftClear(seq, s);
+  seq.channels = Math.max(seq.channels ?? 8, ...seq.strips.map((s) => s.channel));
+}
+
+/** Whether a text stands anywhere in a piece of the document. */
+const mentions = (value, id) => (typeof value === 'string' ? value === id : value && typeof value === 'object' && !ArrayBuffer.isView(value) ? Object.values(value).some((v) => mentions(v, id)) : false);
+/** Takes the pictures, movies and sounds of removed strips out of the document, where nothing else uses them. */
+export function deleteSources(doc, strips) {
+  let n = 0;
+  const walk = (list) => { for (const s of list) { for (const [key, box] of [['image', 'images'], ['clip', 'clips']]) {
+    const id = s[key];
+    if (!id || !doc[box]?.some((x) => x.id === id) || Object.entries(doc).some(([k, v]) => k !== box && mentions(v, id)) || doc[box].some((x) => x.id !== id && mentions(x, id))) continue;
+    doc[box] = doc[box].filter((x) => x.id !== id);
+    n++;
+  } if (s.strips) walk(s.strips); } };
+  walk(strips);
+  return n;
+}
 
 /** Everything that goes along when `list` is moved in time: inputs of effects. */
 export function movedAlong(seq, list) {

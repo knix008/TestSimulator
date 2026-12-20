@@ -1,11 +1,16 @@
 // What simulations give to other programs: the particles of a liquid or a particle system as point clouds, and the surface of a liquid (or
 // any object) frame by frame, as a numbered sequence of files.
 import { evaluatedMesh, setFrame } from './doc.js';
+import { particleSize } from './particleinst.js';
+import { writeVDB } from './vdb.js';
+import { particleGrid } from './volumepoints.js';
 import { exportOBJ, exportPLYBinary, exportSTLBinary } from './io.js';
 import { particlesAt } from './physics.js';
 import { domainCloud, liquidMeshAt, simCache, worldVerts } from './simulation.js';
 
 export const SEQUENCE_FORMATS = ['PLY', 'OBJ', 'STL'];
+/** What particles can be written as: a point cloud, or an OpenVDB file with a grid of points. */
+export const CLOUD_FORMATS = ['PLY', 'VDB'];
 
 /**
  * A point cloud as a binary PLY file: where each point is, how fast it moves (`speeds`: three numbers a point) and what it is
@@ -29,21 +34,30 @@ export function cloudPLY({ points, speeds = null, kinds = null }) {
 const numbered = (name, frame, ext) => `${String(name).replace(/[\\/:*?"<>|\s]+/g, '_')}_${String(frame).padStart(4, '0')}.${ext}`;
 
 /** The particles of a baked liquid domain, a file a frame: [{ frame, name, bytes }]. `kind` is one of FLUID_PARTICLES. */
-export function cloudSequence(domain, { kind = 'ALL', share = 1 } = {}) {
+export function cloudSequence(domain, { kind = 'ALL', share = 1, format = 'PLY' } = {}) {
   const cache = simCache.get(domain.id);
   if (cache?.kind !== 'LIQUID') return [];
   const out = [];
-  for (let frame = cache.start; frame <= cache.end; frame++) out.push({ frame, name: numbered(`${domain.name}_particles`, frame, 'ply'), bytes: cloudPLY(domainCloud(domain, kind, frame, share)) });
+  const size = domain.fluid?.particleSize ?? null;
+  for (let frame = cache.start; frame <= cache.end; frame++) {
+    const cloud = domainCloud(domain, kind, frame, share);
+    out.push({ frame, name: numbered(`${domain.name}_particles`, frame, format.toLowerCase()), bytes: format === 'VDB' ? writeVDB([particleGrid(cloud.points, { ...cloud, frame, size })]) : cloudPLY(cloud) });
+  }
   return out;
 }
 
 /** A particle system's particles, a file a frame. Their speeds come from where they were a frame before, as far as they can be told apart. */
-export function particleSequence(doc, obj, index, { start = doc.frameStart, end = doc.frameEnd } = {}) {
+export function particleSequence(doc, obj, index, { start = doc.frameStart, end = doc.frameEnd, format = 'PLY' } = {}) {
   const system = obj.particles?.[index];
   if (!system || system.kind === 'HAIR') return [];
   const back = doc.frame;
   const out = [];
-  for (let frame = start; frame <= end; frame++) { setFrame(doc, frame); out.push({ frame, name: numbered(`${obj.name}_${system.name}`, frame, 'ply'), bytes: cloudPLY({ points: particlesAt(doc, obj, system, frame) }) }); }
+  for (let frame = start; frame <= end; frame++) {
+    setFrame(doc, frame);
+    const points = particlesAt(doc, obj, system, frame);
+    if (format === 'VDB') points.forEach((p, i) => { p.size = particleSize(system, p.index ?? i, p); });
+    out.push({ frame, name: numbered(`${obj.name}_${system.name}`, frame, format.toLowerCase()), bytes: format === 'VDB' ? writeVDB([particleGrid(points, { name: system.name || 'particles', frame })]) : cloudPLY({ points }) });
+  }
   setFrame(doc, back);
   return out;
 }

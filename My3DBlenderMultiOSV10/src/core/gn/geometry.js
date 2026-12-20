@@ -2,7 +2,7 @@
 // Each part carries named columns, one per domain element: attrs.get(name) = { domain, type, data, as }. `as` keeps how the
 // value is stored when that differs from its type (FLOAT2, BYTE_COLOR, INT8). Names that begin with "." belong to the tree and
 // do not leave it.
-import { add, column, cross, dist, dot, gather, len, matMul, scale, sub, unit, WIDTH } from './types.js';
+import { add, axisAngleOfQuat, column, cross, dist, dot, fromByte, gather, len, matMul, quatOfAxis, scale, sub, toByte, unit, WIDTH } from './types.js';
 import { createMesh, edgeKey } from '../mesh.js';
 
 export const PARTS = ['mesh', 'curves', 'points', 'instances', 'volume', 'gp'];
@@ -88,12 +88,21 @@ export function meshFromLists(position, faces, edges = [], options) {
   const e = edgesOfFaces(nv, faceStart, cornerVert, Int32Array.from(edges));
   return meshPart(new Topo(nv, e.edges, faceStart, cornerVert, e.cornerEdge), Float64Array.from(position), options);
 }
+/** The edges of faces as a file's reader finds them: the loose ones, then those of each face from the one that closes it. */
+export function readEdges(faces, loose = []) {
+  const seen = new Set(); const out = []; const put = (a, b) => { const [x, y] = a < b ? [a, b] : [b, a]; const k = `${x}_${y}`; if (x !== y && !seen.has(k)) { seen.add(k); out.push(x, y); } };
+  for (const [a, b] of loose) put(a, b);
+  for (const f of faces) for (let i = 0; i < f.length; i++) put(f[(i + f.length - 1) % f.length], f[i]);
+  return out;
+}
 export const curvesPart = (start, position, { attrs = new Map(), materials = [] } = {}) => { const all = new Map(attrs); all.set('position', attrOf('POINT', 'VECTOR', position)); return { kind: 'curves', start, attrs: all, materials }; };
 export const pointsPart = (n, attrs = new Map(), materials = []) => ({ kind: 'points', n, attrs, materials });
 /** Things placed many times: refs are { set } or { object } or { collection }, handles say which each one is, transforms are 16 numbers each. */
 export const instancesPart = (refs, handles, transforms, attrs = new Map()) => { const all = new Map(attrs); all.set('instance_transform', attrOf('INSTANCE', 'MATRIX', transforms)); return { kind: 'instances', n: handles.length, refs, handles, attrs: all }; };
-/** Drawn lines in layers: { name, opacity, blend, tint…, curves } each, with columns of their own on the layers. */
+/** Drawn lines in layers: { name, opacity, blend, tint…, matrix, curves } each, with columns of their own on the layers. */
 export const gpPart = (layers, attrs = new Map(), materials = [], depth = '2D') => ({ kind: 'gp', layers, attrs, materials, depth });
+/** A layer's lines where they stand. */
+export const linesOfLayer = (l) => (l.matrix ? movePart(l.curves, l.matrix) : l.curves);
 export const volumePart = (grids) => ({ kind: 'volume', grids, attrs: new Map(), materials: [] });
 
 /** The same part with a column put in (or, with null, taken out). */
@@ -198,7 +207,7 @@ export function cornerFans(mesh) {
 export function cornerNormals(mesh) {
   return cached(mesh, 'cn', () => {
     const t = mesh.topo; const custom = mesh.attrs.get('custom_normal');
-    if (custom?.type === 'VECTOR') { const out = adapt(mesh, custom.data, 'VECTOR', custom.domain, 'CORNER').slice(); for (let c = 0; c < t.nc; c++) out.set(unit(pointAt(out, c)), c * 3); return out; }
+    if (custom?.type === 'VECTOR') return adapt(mesh, custom.data, 'VECTOR', custom.domain, 'CORNER'); // as long as they were given
     const fn = faceNormals(mesh); const out = new Float64Array(t.nc * 3);
     const how = normalDomain(mesh);
     if (how === 'POINT') { const vn = vertNormals(mesh); for (let c = 0; c < t.nc; c++) for (let k = 0; k < 3; k++) out[c * 3 + k] = vn[t.cornerVert[c] * 3 + k]; return out; }
@@ -213,33 +222,54 @@ export function cornerNormals(mesh) {
 /** The shading normals seen from a domain. */
 export function meshNormals(mesh, domain) {
   if (domain === 'CORNER') return cornerNormals(mesh);
-  if (domain === 'FACE') return faceNormals(mesh);
-  if (domain === 'POINT') return normalDomain(mesh) === 'POINT' && !mesh.attrs.get('custom_normal') ? vertNormals(mesh) : mesh.attrs.get('custom_normal') ? turnedUnit(adapt(mesh, cornerNormals(mesh), 'VECTOR', 'CORNER', 'POINT')) : vertNormals(mesh);
-  return turnedUnit(adapt(mesh, vertNormals(mesh), 'VECTOR', 'POINT', 'EDGE'));
+  if (domain === 'EDGE') return turnedUnit(adapt(mesh, meshNormals(mesh, 'POINT'), 'VECTOR', 'POINT', 'EDGE'));
+  const custom = mesh.attrs.get('custom_normal'); if (!custom) return domain === 'FACE' ? faceNormals(mesh) : vertNormals(mesh);
+  if (custom.type === 'VECTOR' && custom.domain === domain) return custom.data;
+  if (domain === 'FACE') return turnedUnit(adapt(mesh, cornerNormals(mesh), 'VECTOR', 'CORNER', 'FACE'));
+  return cached(mesh, 'cvn', () => {
+    // What no face uses has no corner to ask; faces count by their angle at the vertex.
+    const t = mesh.topo; const plain = vertNormals(mesh); const out = new Float64Array(t.nv * 3); const cn = cornerNormals(mesh); const angle = custom.domain === 'FACE' ? cornerAngles(mesh) : null;
+    for (let c = 0; c < t.nc; c++) for (let k = 0; k < 3; k++) out[t.cornerVert[c] * 3 + k] += cn[c * 3 + k] * (angle ? angle[c] : 1);
+    for (let v = 0; v < t.nv; v++) { const n = pointAt(out, v); out.set(len(n) ? unit(n) : pointAt(plain, v), v * 3); }
+    return out;
+  });
 }
 const turnedUnit = (data) => { const out = data.slice(); for (let i = 0; i < out.length / 3; i++) out.set(unit(pointAt(out, i)), i * 3); return out; };
 
 // ─────────────── one domain seen from another
-const ROUND = (x) => (x < 0 ? -Math.round(-x) : Math.round(x));
+const ROUND = (x) => (x < 0 ? -Math.round(1e-6 - x) : Math.round(x + 1e-6));
+/** Rotations as axis times angle, which is how they are averaged. */
+const turnsOfQuats = (data) => { const out = new Float64Array(data.length / 4 * 3); for (let i = 0; i < data.length / 4; i++) { const [axis, angle] = axisAngleOfQuat([data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]]); out.set(scale(axis, angle), i * 3); } return out; };
+const quatsOfTurns = (data) => { const out = new Float64Array(data.length / 3 * 4); for (let i = 0; i < data.length / 3; i++) { const v = pointAt(data, i); out.set(quatOfAxis(v, len(v)), i * 4); } return out; };
 /** Means of rows: `lists` gives for each new element its old ones. */
-function mean(data, type, n, lists, weights = null) {
+function mean(data, type, n, lists) {
+  if (type === 'ROTATION') return quatsOfTurns(mean(turnsOfQuats(data), 'VECTOR', n, lists));
   const w = WIDTH[type]; const out = column(type, n);
   const sum = new Float64Array(w);
   for (let i = 0; i < n; i++) {
     sum.fill(0); let total = 0;
     lists(i, (j, k = 1) => { total += k; for (let q = 0; q < w; q++) sum[q] += data[j * w + q] * k; });
-    if (!total) { if (type === 'ROTATION') out[i * 4] = 1; if (type === 'MATRIX') { out[i * 16] = out[i * 16 + 5] = out[i * 16 + 10] = out[i * 16 + 15] = 1; } continue; }
-    if (type === 'ROTATION') { const l = Math.hypot(...sum); for (let q = 0; q < 4; q++) out[i * 4 + q] = l ? sum[q] / l : q === 0 ? 1 : 0; continue; }
+    if (!total) { if (type === 'MATRIX') { out[i * 16] = out[i * 16 + 5] = out[i * 16 + 10] = out[i * 16 + 15] = 1; } continue; }
     for (let q = 0; q < w; q++) out[i * w + q] = type === 'INT' ? ROUND(sum[q] / total) : sum[q] / total;
   }
   return out;
+}
+/** The numbers a column is mixed as (bytes for byte colours, axis times angle for turns), and the way back to the column's own. */
+export function mixing(a, cut = false) {
+  if (a.type === 'ROTATION') return { w: 3, snap: (v) => { const l = len(v); return l > Math.PI ? scale(v, 1 - (2 * Math.PI) / l) : v; }, data: turnsOfQuats(a.data), back: quatsOfTurns };
+  const whole = cut ? (x) => Math.trunc(x + 1e-6) : ROUND;
+  if (a.as === 'BYTE_COLOR') return { w: 4, snap: (v) => v.map(whole), data: Float64Array.from(a.data, (x, i) => (i % 4 === 3 ? Math.round(x * 255) : toByte(x))), back: (d) => d.map((x, i) => (i % 4 === 3 ? whole(x) / 255 : fromByte(whole(x)))) };
+  const w = WIDTH[a.type];
+  return { w, snap: a.type === 'INT' ? (v) => v.map(ROUND) : null, data: a.data, back: (d) => { const out = column(a.type, d.length / w); for (let i = 0; i < d.length; i++) out[i] = a.type === 'INT' ? ROUND(d[i]) : a.type === 'BOOLEAN' ? (d[i] > 0 ? 1 : 0) : d[i]; return out; } };
 }
 const any = (data, n, lists) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++) lists(i, (j) => { if (data[j]) out[i] = 1; }); return out; };
 const all = (data, n, lists, empty = 0) => { const out = new Uint8Array(n); for (let i = 0; i < n; i++) { let seen = false; let ok = 1; lists(i, (j) => { seen = true; if (!data[j]) ok = 0; }); out[i] = seen ? ok : empty; } return out; };
 
 /** A column as another domain of the same part sees it; null when that domain has no way to. */
-export function adapt(part, data, type, from, to) {
+export function adapt(part, data, type, from, to, as = null) {
   if (from === to) return data;
+  // Colours kept in bytes are averaged as those bytes.
+  if (as === 'BYTE_COLOR' && from !== 'FACE' && !(from === 'POINT' && to === 'CORNER')) { const mid = adapt(part, data.map((x, i) => (i % 4 === 3 ? Math.round(x * 255) : toByte(x))), type, from, to); return mid && mid.map((x, i) => (i % 4 === 3 ? (x ? Math.trunc(x + 1e-6) / 255 : 1) : fromByte(Math.trunc(x + 1e-6)))); }
   const bool = type === 'BOOLEAN'; const w = WIDTH[type];
   if (part.kind === 'curves') {
     if (from === 'CURVE' && to === 'POINT') { const n = part.start.length - 1; const map = new Int32Array(part.start[n]); for (let c = 0; c < n; c++) map.fill(c, part.start[c], part.start[c + 1]); return gather(data, w, map); }
@@ -325,6 +355,7 @@ export function joinParts(parts) {
         if (src) data.set(name === 'material_index' ? src.map((i) => remaps[k][i] ?? (remaps[k].length ? remaps[k][0] : i)) : src, at * w);
       } else if (name === 'material_index' && remaps[k].length) data.fill(remaps[k][0], at, at + n);
       else if (DEFAULTS[name] !== undefined) data.fill(DEFAULTS[name], at, at + n);
+      else if (name === 'radius' && kind === 'curves') data.fill(1, at, at + n);
       else if (name === 'custom_normal' && p.kind === 'mesh') data.set(cornerNormals(p), at * w);
       at += n;
     });
@@ -351,7 +382,7 @@ export function joinParts(parts) {
   }
   return { kind: 'gp', layers: parts.flatMap((p, k) => p.layers.map((l) => ({ ...l, curves: remapped(l.curves, remaps[k], 'CURVE') }))), attrs: out, materials, depth: parts[0].depth };
 }
-const DEFAULTS = { resolution: 12, radius: undefined, nurbs_order: 4, nurbs_weight: 1, opacity: 1 };
+const DEFAULTS = { resolution: 12, nurbs_order: 4, nurbs_weight: 1, opacity: 1 };
 export const sameRef = (a, b) => a === b || (a && b && ((a.set && a.set === b.set) || (a.object && a.object === b.object) || (a.collection && a.collection === b.collection)));
 const remapped = (part, map, domain) => { const a = part.attrs.get('material_index'); if (!a && !(map[0] > 0)) return part; const n = domainSize(part, domain); return withAttr(part, 'material_index', attrOf(domain, 'INT', a ? a.data.map((i) => map[i] ?? i) : new Int32Array(n).fill(map[0]))); };
 const ORDER = { POINT: 1, CURVE: 2, EDGE: 2, FACE: 3, CORNER: 4, INSTANCE: 0, LAYER: 0 };
@@ -369,6 +400,8 @@ export function joinSets(sets) {
   const used = sets.filter(Boolean);
   const out = { name: used[0]?.name ?? '' };
   for (const kind of PARTS) { const parts = used.map((g) => g[kind]).filter(Boolean); if (parts.length) out[kind] = joinParts(parts); }
+  // Gizmos fastened to a geometry go with it.
+  const gizmos = used.flatMap((g) => g.gizmos ?? []); if (gizmos.length) out.gizmos = gizmos;
   return out;
 }
 
@@ -403,7 +436,7 @@ export function fromAppMesh(mesh, materials = []) {
   const corners = (lists, w) => { const data = new Float64Array(nc * w); lists.forEach((f, i) => f?.forEach((c, k) => { if (c && faceStart[i] + k < faceStart[i + 1]) for (let q = 0; q < w; q++) data[(faceStart[i] + k) * w + q] = c[q] ?? 0; })); return data; };
   if (mesh.uvs) attrs.set('UVMap', attrOf('CORNER', 'VECTOR', corners(mesh.uvs, 3), 'FLOAT2'));
   if (mesh.cornerNormals) attrs.set('custom_normal', attrOf('CORNER', 'VECTOR', corners(mesh.cornerNormals, 3)));
-  if (mesh.colors) { const data = new Float64Array(nv * 4); mesh.colors.forEach((c, i) => { data[i * 4] = c?.[0] ?? 1; data[i * 4 + 1] = c?.[1] ?? 1; data[i * 4 + 2] = c?.[2] ?? 1; data[i * 4 + 3] = c?.[3] ?? 1; }); attrs.set('Color', attrOf('POINT', 'COLOR', data)); }
+  if (mesh.colors) { const data = new Float64Array(nv * 4); mesh.colors.forEach((c, i) => { data[i * 4] = c?.[0] ?? 1; data[i * 4 + 1] = c?.[1] ?? 1; data[i * 4 + 2] = c?.[2] ?? 1; data[i * 4 + 3] = c?.[3] ?? 1; }); attrs.set(mesh.colorName ?? 'Color', attrOf('POINT', 'COLOR', data, mesh.colorType ?? 'FLOAT_COLOR')); }
   for (const g of mesh.vgroups ?? []) { const data = new Float64Array(nv); for (const [i, x] of Object.entries(g.w)) data[i] = x; attrs.set(g.name, { ...attrOf('POINT', 'VALUE', data), vg: true, held: Object.keys(g.w).length }); }
   for (const [name, a] of Object.entries(mesh.attributes ?? {})) { const made = appAttr(a, topo); if (made) attrs.set(name, made); }
   const { verts, faces, loose, uvs, faceMat, colors, vgroups, marks: gone, smooth, cornerNormals: custom, attributes, materials: own, ...rest } = mesh;
@@ -431,6 +464,7 @@ export function toAppMesh(part) {
   const faces = Array.from({ length: t.nf }, (_, f) => Array.from(t.cornerVert.subarray(t.faceStart[f], t.faceStart[f + 1])));
   const same = part.extra?.topo === t;
   const out = createMesh(Array.from({ length: t.nv }, (_, i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]), faces, same ? structuredClone(part.extra.rest) : {});
+  for (const k of ['colorName', 'colorType']) if (part.extra?.rest?.[k] !== undefined) out[k] = part.extra.rest[k];
   const used = new Uint8Array(t.ne); for (const e of t.cornerEdge) used[e] = 1;
   const edgeVerts = (e) => [t.edges[e * 2], t.edges[e * 2 + 1]];
   for (let e = 0; e < t.ne; e++) if (!used[e]) out.loose.push(edgeVerts(e));
@@ -446,12 +480,12 @@ export function toAppMesh(part) {
   const mat = part.attrs.get('material_index');
   if (mat) { const data = adapt(part, mat.data, mat.type, mat.domain, 'FACE'); out.faceMat = Array.from(data, (x) => Math.max(0, x)); }
   const perCorner = (data, w, take) => faces.map((f, i) => f.map((_, k) => Array.from(data.subarray((t.faceStart[i] + k) * w, (t.faceStart[i] + k) * w + take))));
-  if (part.attrs.has('custom_normal')) out.cornerNormals = perCorner(cornerNormals(part), 3, 3);
+  if (part.attrs.has('custom_normal')) out.cornerNormals = perCorner(turnedUnit(cornerNormals(part)), 3, 3);
   const attributes = {};
   for (const [name, a] of part.attrs) {
     if (BUILT_IN.has(name) || name.startsWith('.') || a.anon) continue;
     if (a.as === 'FLOAT2' && a.domain === 'CORNER' && !out.uvs && (name === 'UVMap' || !part.attrs.has('UVMap'))) { out.uvs = perCorner(a.data, 3, 2); if (name === 'UVMap') continue; }
-    if (name === 'Color' && a.type === 'COLOR') { const data = adapt(part, a.data, 'COLOR', a.domain, 'POINT'); out.colors = Array.from({ length: t.nv }, (_, i) => (data[i * 4 + 3] === 1 ? Array.from(data.subarray(i * 4, i * 4 + 3)) : Array.from(data.subarray(i * 4, i * 4 + 4)))); if (a.domain === 'POINT') continue; }
+    if (name === (out.colorName ?? 'Color') && a.type === 'COLOR' && (a.domain === 'POINT' || name === 'Color')) { const data = adapt(part, a.data, 'COLOR', a.domain, 'POINT'); out.colors = Array.from({ length: t.nv }, (_, i) => (data[i * 4 + 3] === 1 ? Array.from(data.subarray(i * 4, i * 4 + 3)) : Array.from(data.subarray(i * 4, i * 4 + 4)))); if (a.domain === 'POINT') continue; }
     if (a.vg && a.domain === 'POINT' && a.type === 'VALUE') { const g = { name, w: {} }; for (let i = 0; i < t.nv; i++) if (a.data[i]) g.w[i] = a.data[i]; out.vgroups.push(g); continue; }
     let { data, domain } = a;
     if (domain === 'EDGE') data = toEdgeOrder(part, a);
@@ -478,7 +512,7 @@ export function movePoints(data, m) {
 export function movePart(part, m) {
   if (part.kind === 'instances') { const t = positions(part); const out = new Float64Array(t.length); for (let i = 0; i < part.n; i++) out.set(matMul(m, t.subarray(i * 16, i * 16 + 16)), i * 16); return withAttr(part, 'instance_transform', attrOf('INSTANCE', 'MATRIX', out)); }
   if (part.kind === 'volume') return volumePart(part.grids.map((g) => ({ ...g, grid: g.grid.moved(m) })));
-  if (part.kind === 'gp') return { ...part, layers: part.layers.map((l) => ({ ...l, curves: movePart(l.curves, m) })) };
+  if (part.kind === 'gp') return { ...withAttr(part, '.none', null), layers: part.layers.map((l) => ({ ...l, matrix: l.matrix ? matMul(m, l.matrix) : Array.from(m) })) };
   let out = part;
   for (const name of ['position', 'handle_left', 'handle_right']) { const a = part.attrs.get(name); if (a?.type === 'VECTOR') out = withAttr(out, name, { ...a, data: movePoints(a.data, m) }); }
   const custom = part.attrs.get('custom_normal');
@@ -488,7 +522,7 @@ export function movePart(part, m) {
 }
 /** Takes normals along with a matrix: its inverse turned over. */
 export function normalMatrix(m) { const [a, b, c] = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]]; const s = dot(a, cross(b, c)) < 0 ? -1 : 1; return [...scale(cross(b, c), s), ...scale(cross(c, a), s), ...scale(cross(a, b), s)]; }
-export const moveSet = (set, m) => { const out = { name: set.name }; for (const k of PARTS) if (set[k]) out[k] = movePart(set[k], m); return out; };
+export const moveSet = (set, m) => { const out = { name: set.name }; if (set.gizmos) out.gizmos = set.gizmos.map((g) => ({ ...g, m: matMul(m, g.m) })); for (const k of PARTS) if (set[k]) out[k] = movePart(set[k], m); return out; };
 
 /** Lowest and highest corner of points, or null. */
 export function boundsOf(data) {

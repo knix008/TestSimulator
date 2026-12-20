@@ -1,5 +1,6 @@
 // The pictures of movie clips: decoded once, kept while there is room, and at hand for the compositor.
 import { clipFramesFor } from '../core/nodes-clip.js';
+import { withLight } from '../core/picturefile.js';
 import { rgbaToLuma } from '../core/tracking.js';
 
 const ROOM = 700 * 1024 * 1024; // Bytes of decoded frames kept.
@@ -8,16 +9,26 @@ let held = 0;
 const videos = new Map(); // clip id → { url, video, turn }
 const keyOf = (clip, n) => `${clip.id}|${n}|${(clip.kind === 'IMAGES' ? clip.frames[n]?.dataUrl : clip.dataUrl)?.length ?? 0}`;
 
+const sizeOf = (f) => f.rgba.length + (f.data?.byteLength ?? 0);
 const keep = (key, frame) => {
   frames.set(key, frame);
-  held += frame.rgba.length;
-  for (const [k, f] of frames) { if (held <= ROOM || k === key) break; frames.delete(k); held -= f.rgba.length; }
+  held += sizeOf(frame);
+  for (const [k, f] of frames) { if (held <= ROOM || k === key) break; frames.delete(k); held -= sizeOf(f); }
   return frame;
 };
 /** A frame that is decoded already, or null. */
 export function heldClipFrame(clip, n) {
   const frame = frames.get(keyOf(clip, n));
   return frame ?? null;
+}
+/** The frames of a clip that are decoded, and how many as large would fit. */
+export const heldClipFrames = (clip, count) => Array.from({ length: count }, (_, n) => n).filter((n) => frames.has(keyOf(clip, n)));
+export const roomForFrames = (clip) => Math.max(1, Math.floor(ROOM / ((clip.width || 1920) * (clip.height || 1080) * (clip.frames?.[0]?.file ? 20 : 4))));
+/** Lets go of everything read of a clip, so that it is read anew. */
+export function forgetClip(clip) {
+  for (const [key, f] of frames) if (key.startsWith(`${clip.id}|`)) { frames.delete(key); held -= sizeOf(f); }
+  videos.get(clip.id)?.video.removeAttribute('src');
+  videos.delete(clip.id);
 }
 
 function read(source, width, height) {
@@ -37,20 +48,20 @@ async function videoOf(clip) {
   videos.set(clip.id, entry);
   return entry;
 }
-/** A clip's frame (counted from 0) as { width, height, rgba, luma }; null outside the clip. */
+/** A clip's frame (counted from 0) as { width, height, rgba, luma }, with the light of a floating point file as `data`; null outside the clip. */
 export async function clipFrame(clip, n) {
   const key = keyOf(clip, n);
   const had = frames.get(key);
   if (had) { frames.delete(key); frames.set(key, had); return had; }
   if (clip.kind === 'IMAGES') {
     const entry = clip.frames[n];
-    if (!entry) return null;
+    if (!entry?.dataUrl) return null;
     const image = new Image();
     image.src = entry.dataUrl;
     await image.decode();
-    return frames.get(key) ?? keep(key, read(image, image.naturalWidth, image.naturalHeight));
+    return frames.get(key) ?? keep(key, withLight(entry, read(image, image.naturalWidth, image.naturalHeight)));
   }
-  if (n < 0 || n >= (clip.length ?? 0)) return null;
+  if (n < 0 || n >= (clip.length ?? 0) || !clip.dataUrl) return null;
   const entry = await videoOf(clip);
   await entry.ready;
   // One video goes to one place at a time: each request waits for the one before it.

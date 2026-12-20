@@ -22,7 +22,7 @@ export function findIslands(mesh, faces = null) {
 }
 
 /** Whether an island has an open border (a seam counts as a border): only then can it flatten. */
-function isOpen(mesh, island, edges) {
+export function isOpen(mesh, island, edges) {
   const inside = new Set(island);
   const seams = mesh.marks?.seam ?? {};
   for (const f of island) {
@@ -37,7 +37,7 @@ function isOpen(mesh, island, edges) {
 }
 
 /** Cuts a closed island by the main direction of each face's normal: up to six open pieces. */
-function cutClosedIsland(mesh, island) {
+export function cutClosedIsland(mesh, island) {
   const groups = new Map();
   for (const f of island) {
     const n = faceNormal(mesh, mesh.faces[f]);

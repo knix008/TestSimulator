@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const unquote = (s) => s.replace(/\\(.)/g, '$1');
 // A quoted title, escaped quotes included.
-const TITLE = String.raw`(['\x60])((?:\\.|(?!\1).)*)\1`;
-const UNIT_TEST = new RegExp(String.raw`^\s*(?:test|it|check|fails)\(` + TITLE);
+const TITLE = String.raw`(['"\x60])((?:\\.|(?!\1).)*)\1`;
+// A test may also be written by a loop at the start of its line: for (const … of …) test(`…`, …).
+const UNIT_TEST = new RegExp(String.raw`^\s*(?:(?:for \(|const each = ).*?\b)?(?:test|it|check|fails)\(` + TITLE);
 const WEB_TEST = new RegExp(String.raw`^await test\(` + TITLE, 'gm');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

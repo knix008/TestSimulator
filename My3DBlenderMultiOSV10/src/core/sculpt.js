@@ -1,5 +1,6 @@
 // Sculpt, vertex paint and weight paint brushes: all work on a mesh, in the mesh's own space, inside a brush sphere.
 import { edgeMap, faceNormal, vertexNormals, v3 } from './mesh.js';
+import { paintCorners } from './attributes.js';
 
 export const SCULPT_BRUSHES = {
   DRAW: { en: 'Draw', ko: '그리기' },
@@ -141,7 +142,10 @@ export function brushMoves(brush, hits, center, { radius = 0.5, strength = 0.5, 
 }
 
 /** Paints vertex colours inside the brush. Creates the colour layer on first use. */
-export function vertexPaintDab(mesh, center, { radius = 0.5, strength = 1, color = [1, 0, 0], blend = 'MIX' } = {}) {
+export function vertexPaintDab(mesh, center, options = {}) {
+  return paintCorners(mesh, () => paintVertices(mesh, center, options));
+}
+function paintVertices(mesh, center, { radius = 0.5, strength = 1, color = [1, 0, 0], blend = 'MIX' }) {
   mesh.colors ??= mesh.verts.map(() => [1, 1, 1]);
   const hits = brushVerts(mesh, center, radius);
   for (const [i, f] of hits) {

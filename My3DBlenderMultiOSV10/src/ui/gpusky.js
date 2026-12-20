@@ -115,7 +115,7 @@ float profileAt(int at, vec3 d) {
 /** The colour of the points around a place, and how dense they are there. */
 vec4 cloudAt(int at, vec3 p) {
   vec4 S = fetch(uData, at); float r = S.x, sum = 0.0; int size = int(S.y), P = at + 2 + size; ivec3 c = ivec3(floor(p / r)); vec3 tone = vec3(0);
-  for (int k = 0; k < 27; k++) {
+  for (int k = 0; k < 27 * uOnce; k++) {
     ivec3 q = c + ivec3(k / 9, k / 3 % 3, k % 3) - 1; int b = (q.x * 73856093 ^ q.y * 19349663 ^ q.z * 83492791) & (size - 1);
     for (int i = int(fetch(uData, at + 1 + b).x), end = int(fetch(uData, at + 2 + b).x); i < end; i++) {
       if (ivec3(fetch(uData, P + i * 3 + 2).xyz) != q) continue;

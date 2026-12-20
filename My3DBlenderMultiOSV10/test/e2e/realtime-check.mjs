@@ -115,7 +115,8 @@ const compositorKit = async () => {
     return { CryptoObject00: one, CryptoObject01: two, CryptoMaterial00: one, CryptoAsset00: one };
   };
   // Which picture goes into which input.
-  const feed = (type, socket) => {
+  const feed = (as, socket) => {
+    const type = as.replace(/_V1$/, '');
     if (/Depth B/.test(socket)) return 'near';
     if (/Depth/.test(socket)) return 'depth';
     if (/UV/.test(socket)) return 'uv';
@@ -129,13 +130,13 @@ const compositorKit = async () => {
     if (/^(B|Foreground|Key Image|Image B|Determinator|S|G|V)$/.test(socket)) return 'other';
     return 'colour';
   };
-  const single = (type, values, output, linked = true, bare = []) => {
+  const single = (type, values, output, linked = true, bare = [], numbers = []) => {
     const graph = { kind: 'COMPOSITOR', nodes: [], links: [] };
     const source = nodes.createNode('CMP_RENDER_LAYERS');
     const node = nodes.createNode(type, 0, 0, values);
     const out = nodes.createNode('CMP_OUTPUT');
     graph.nodes.push(source, node, out);
-    if (linked) for (const s of nodes.nodeSockets(node).inputs) if (s.type === 'IMAGE' && !bare.includes(s.name)) graph.links.push({ from: source.id, out: `AOV ${feed(type, s.name)}`, to: node.id, in: s.name });
+    if (linked) for (const s of nodes.nodeSockets(node).inputs) if ((s.type === 'IMAGE' || numbers.includes(s.name)) && !bare.includes(s.name)) graph.links.push({ from: source.id, out: `AOV ${feed(type, s.name)}`, to: node.id, in: s.name });
     graph.links.push({ from: node.id, out: output, to: out.id, in: 'Image' });
     return graph;
   };
@@ -172,17 +173,24 @@ await test('every compositor node gives the same picture on the card as on the C
     const { NODE_TYPES, evalCompositor, nodeSockets, createNode } = nodes;
     const CURVES = ['0,0 1,1', '0,0.1 0.3,0.2 0.6,0.8 1,0.9', '0,1 1,0'];
     const EXTRA = {
-      CMP_BLUR: [{ Size: 0 }, { Size: 1 }, { Size: 19 }], CMP_DILATE: [{ Distance: 1 }, { Distance: 11 }, { Distance: -4 }, { Distance: 5, mode: 'DISTANCE' }, { Distance: -5, mode: 'DISTANCE' }, { Distance: 33 }],
-      CMP_KEYING: [{ 'Pre Blur': 2, 'Post Blur': 2, Dilate: -3, 'Clip Black': 0.1, 'Clip White': 0.8 }, { Dilate: 2, 'Screen Balance': 0.1, 'Despill Balance': 0.9 }],
-      CMP_CURVES: [{ curve: CURVES[1], curveR: CURVES[2], curveG: CURVES[1] }, { curve: CURVES[2], Fac: 0.4 }], CMP_POSTERIZE: [{ Steps: 10 }, { Steps: 3 }, { Steps: 6.5 }],
-      CMP_BOX_MASK: [{ Angle: 0.6, X: 0.4, Value: 0.8 }, { Width: 0.9, Height: 0.1 }], CMP_ELLIPSE_MASK: [{ Angle: -1.1, Width: 0.7, Height: 0.4 }],
-      CMP_DIRECTIONAL_BLUR: [{ Distance: 0.1, Angle: 0.7, Spin: 0.2, Zoom: 0.3 }, { Distance: 0, Spin: 0.8, X: 0.2 }], CMP_BOKEH_BLUR: [{ Size: 9, Blades: 5, Angle: 0.3 }, { Size: 3.5, Blades: 3 }],
-      CMP_TRANSFORM: [{ X: 7, Y: -4, Angle: 0.5, Scale: 1.4 }, { Scale: 0.5 }], CMP_CORNER_PIN: [{ 'Upper Left X': 0.2, 'Upper Left Y': 0.9, 'Lower Right X': 0.8, 'Lower Right Y': 0.15 }], CMP_CROP: [{ Left: 0.1, Right: 0.7, Bottom: 0.3, Top: 0.9 }],
-      CMP_LENS_DISTORT: [{ Distortion: 0.2, Dispersion: 0.1 }, { Distortion: -0.3 }], CMP_INPAINT: [{ Distance: 0 }, { Distance: 3 }, { Distance: 100 }], CMP_KUWAHARA: [{ Size: 1 }, { Size: 9 }], CMP_SUN_BEAMS: [{ X: 0.1, Y: 0.9, Length: 0.8 }],
-      ...Object.fromEntries(['CMP_STABILIZE', 'CMP_MOVIE_DISTORTION', 'CMP_PLANE_TRACK_DEFORM', 'CMP_KEYING_SCREEN'].map((k) => [k, [{ clip: 'c1' }, { clip: 'c1', direction: 'DISTORT', samples: 4, shutter: 0.8 }, { clip: 'gone' }, { direction: 'INVERT', filter: 'NEAREST' }]])),
-      CMP_GLARE: [{ Threshold: 0.4, Strength: 1.5, Size: 5 }], CMP_HSV: [{ Hue: 0.8, Saturation: 1.7, Value: 0.6 }, { Hue: 0.1, Saturation: 0.2 }], CMP_CRYPTOMATTE: [{ matteId: 'Cube' }, { matteId: 'Floor, Cube', source: 'MATERIAL' }, { matteId: 'Floor', source: 'ASSET' }],
-      CMP_ID_MASK: [{ Index: 0 }, { Index: 3 }], CMP_COLOR_BALANCE: [{ Lift: [1.1, 0.9, 1], Gamma: [0.8, 1.4, 1], Gain: [1.2, 1, 0.7] }], CMP_COLOR_CORRECTION: [{ Saturation: 0.3, Contrast: 1.4, Gamma: 1.8, Gain: 1.2, Lift: 0.05, Shadows: 1.3, Midtones: 0.8, Highlights: 0.6 }],
-      CMP_VECTOR_BLUR: [{ Samples: 5, Shutter: 1 }], CMP_PIXELATE: [{ Size: 7 }, { Size: 100 }], CMP_BILATERAL: [{ Size: 0 }, { Size: 9, Threshold: 0.4 }], CMP_DISTANCE_KEY: [{ space: 'YCC', Tolerance: 0.2, Falloff: 0.3 }], CMP_CHROMA_KEY: [{ 'Key Color': [0.05, 0.8, 0.1], Cutoff: 0.5, Falloff: 0.7 }],
+      CMP_BLUR_V1: [{ Size: 0 }, { Size: 1 }, { Size: 19 }], CMP_DILATE_V1: [{ Distance: 1 }, { Distance: 11 }, { Distance: -4 }, { Distance: 5, mode: 'DISTANCE' }, { Distance: -5, mode: 'DISTANCE' }, { Distance: 33 }],
+      CMP_KEYING_V1: [{ 'Pre Blur': 2, 'Post Blur': 2, Dilate: -3, 'Clip Black': 0.1, 'Clip White': 0.8 }, { Dilate: 2, 'Screen Balance': 0.1, 'Despill Balance': 0.9 }],
+      CMP_CURVES_V1: [{ curve: CURVES[1], curveR: CURVES[2], curveG: CURVES[1] }, { curve: CURVES[2], Fac: 0.4 }], CMP_POSTERIZE: [{ Steps: 10 }, { Steps: 3 }, { Steps: 6.5 }],
+      CMP_BOX_MASK_V1: [{ Angle: 0.6, X: 0.4, Value: 0.8 }, { Width: 0.9, Height: 0.1 }], CMP_ELLIPSE_MASK_V1: [{ Angle: -1.1, Width: 0.7, Height: 0.4 }],
+      CMP_DIRECTIONAL_BLUR_V1: [{ Distance: 0.1, Angle: 0.7, Spin: 0.2, Zoom: 0.3 }, { Distance: 0, Spin: 0.8, X: 0.2 }], CMP_BOKEH_BLUR_V1: [{ Size: 9, Blades: 5, Angle: 0.3 }, { Size: 3.5, Blades: 3 }],
+      CMP_TRANSFORM_V1: [{ X: 7, Y: -4, Angle: 0.5, Scale: 1.4 }, { Scale: 0.5 }], CMP_CORNER_PIN_V1: [{ 'Upper Left X': 0.2, 'Upper Left Y': 0.9, 'Lower Right X': 0.8, 'Lower Right Y': 0.15 }], CMP_CROP_V1: [{ Left: 0.1, Right: 0.7, Bottom: 0.3, Top: 0.9 }],
+      CMP_LENS_DISTORT_V1: [{ Distortion: 0.2, Dispersion: 0.1 }, { Distortion: -0.3 }], CMP_INPAINT_V1: [{ Distance: 0 }, { Distance: 3 }, { Distance: 100 }], CMP_KUWAHARA_V1: [{ Size: 1 }, { Size: 9 }], CMP_SUN_BEAMS_V1: [{ X: 0.1, Y: 0.9, Length: 0.8 }],
+      ...Object.fromEntries(['CMP_STABILIZE_V1', 'CMP_MOVIE_DISTORTION_V1', 'CMP_PLANE_TRACK_DEFORM_V1', 'CMP_KEYING_SCREEN_V1'].map((k) => [k, [{ clip: 'c1' }, { clip: 'c1', direction: 'DISTORT', samples: 4, shutter: 0.8 }, { clip: 'gone' }, { direction: 'INVERT', filter: 'NEAREST' }]])),
+      CMP_GLARE_V1: [{ Threshold: 0.4, Strength: 1.5, Size: 5 }], CMP_HSV_V1: [{ Hue: 0.8, Saturation: 1.7, Value: 0.6 }, { Hue: 0.1, Saturation: 0.2 }], CMP_CRYPTOMATTE: [{ matteId: 'Cube' }, { matteId: 'Floor, Cube', source: 'MATERIAL' }, { matteId: 'Floor', source: 'ASSET' }],
+      CMP_ID_MASK_V1: [{ Index: 0 }, { Index: 3 }], CMP_COLOR_BALANCE_V1: [{ Lift: [1.1, 0.9, 1], Gamma: [0.8, 1.4, 1], Gain: [1.2, 1, 0.7] }], CMP_COLOR_CORRECTION_V1: [{ Saturation: 0.3, Contrast: 1.4, Gamma: 1.8, Gain: 1.2, Lift: 0.05, Shadows: 1.3, Midtones: 0.8, Highlights: 0.6 }],
+      CMP_VECTOR_BLUR_V1: [{ Samples: 5, Shutter: 1 }], CMP_PIXELATE_V1: [{ Size: 7 }, { Size: 100 }], CMP_BILATERAL_V1: [{ Size: 0 }, { Size: 9, Threshold: 0.4 }], CMP_DISTANCE_KEY_V1: [{ space: 'YCC', Tolerance: 0.2, Falloff: 0.3 }], CMP_CHROMA_KEY_V1: [{ 'Key Color': [0.05, 0.8, 0.1], Cutoff: 0.5, Falloff: 0.7 }],
+      CMP_BLUR: ['FLAT', 'TENT', 'QUAD', 'CUBIC', 'CATROM', 'GAUSS', 'MITCH', 'FAST_GAUSS'].map((filter_type) => ({ Size: [7, 3.5, 0], filter_type })).concat([{ Size: [0, 12, 0] }, { Size: [60, 60, 0] }]),
+      CMP_CURVES: [{ curves: { C: [[0, 0.1], [0.3, 0.2], [0.6, 0.8], [1, 0.9]], R: [[0, 1], [1, 0]] } }, { curves: { C: [[0, 0.1], [0.3, 0.2], [0.6, 0.8], [1, 0.9]] }, tone: 'FILMLIKE' }, { curves: { G: [[0, 0.1], [0.3, 0.2], [0.6, 0.8], [1, 0.9]] }, extend: 'HORIZONTAL', Fac: 0.4, 'White Level': [0.7, 0.8, 0.9, 1] }],
+      CMP_HUE_CORRECT: [{ curves: { H: [[0.1, 0.4], [0.5, 0.7], [0.8, 0.5]], S: [[0.2, 0.1], [0.7, 0.9]] } }], CMP_VECTOR_CURVES: [{ curves: { X: [[-1, 1], [0, 0.4], [1, -1]] } }],
+      CMP_MIX: nodes.NODE_TYPES.CMP_MIX.options.blend.flatMap((blend) => [{ blend, Fac: 0.6 }, { blend, Fac: 0.8, use_alpha: true, use_clamp: true }]), CMP_COLOR_BALANCE: ['LIFT_GAMMA_GAIN', 'OFFSET_POWER_SLOPE'].map((correction_method) => ({ correction_method, 'Base Lift': 0.1, 'Color Gamma': [0.8, 1.4, 1, 1], 'Base Gain': 1.2, 'Color Power': [1.5, 0.8, 1, 1], 'Base Slope': 0.8, 'Base Offset': 0.05 })).concat([{ correction_method: 'WHITEPOINT', 'Input Temperature': 4000 }]),
+      CMP_FLIP: [{ 'Flip X': 1 }, { 'Flip Y': 1 }, { 'Flip X': 1, 'Flip Y': 1 }], CMP_NORMAL: [{ direction: [0.4, -0.3, 0.7] }], CMP_MAP_VALUE: [{ offset: -0.4, size: 2, use_min: true, min: 0.1, use_max: true, max: 0.8 }], CMP_CRYPTOMATTE: [{ matteId: 'Cube' }],
+      ...Object.fromEntries(['CMP_SEPARATE', 'CMP_COMBINE'].map((k) => [k, ['RGB', 'HSV', 'HSL', 'YUV', 'YCC'].flatMap((mode) => ['ITUBT601', 'ITUBT709', 'JFIF'].map((ycc_mode) => ({ mode, ycc_mode })))])),
+      ...Object.fromEntries(['BILINEAR', 'BICUBIC', 'NEAREST'].flatMap((filter_type, i) => [['CMP_TRANSLATE', { X: 7.3, Y: -4.6 }], ['CMP_ROTATE', { Angle: 0.5 }]].map(([k, v]) => [k, i, { ...v, filter_type, interpolation: filter_type }])).reduce((m, [k, , v]) => m.set(k, [...(m.get(k) ?? []), v]), new Map())),
     };
     const [W, H] = [61, 43];
     const aovs = pictures(W, H);
@@ -196,8 +204,12 @@ await test('every compositor node gives the same picture on the card as on the C
       for (const s of spec.inputs) if (s.type === 'VALUE') settings.push({ [s.name]: (s.def ?? 0) * 0.5 + 0.17 }, { [s.name]: (s.def ?? 0) * 1.5 + 0.3 });
       const row = { type, settings: 0, gpu: 0, cpu: 0, worst: 0, bad: [], failed: [] };
       const optional = spec.inputs.filter((s) => s.type === 'IMAGE').slice(1).map((s) => [s.name]);
-      for (const bare of [[], ...optional]) for (const values of bare.length ? [{}] : settings) for (const output of nodeSockets(createNode(type, 0, 0, values)).outputs.filter((o) => o.type === 'IMAGE').map((o) => o.name)) {
-        const graph = single(type, values, output, true, bare);
+      // A number may be a picture too: each on its own, or all where there is nothing else.
+      const numbers = spec.comp ? spec.inputs.filter((s) => s.type !== 'IMAGE').map((s) => s.name) : [];
+      const always = spec.comp && !spec.inputs.some((s) => s.type === 'IMAGE') ? numbers : [];
+      const cases = [...settings.map((values) => ({ values, bare: [], by: always })), ...optional.map((bare) => ({ values: {}, bare, by: always })), ...(always.length || numbers.length > 12 ? [] : numbers.map((n) => ({ values: {}, bare: [], by: [n] })))];
+      for (const { values, bare, by } of cases) for (const output of nodeSockets(createNode(type, 0, 0, values)).outputs.filter((o) => o.type === 'IMAGE' || spec.comp).map((o) => o.name)) {
+        const graph = single(type, values, output, true, bare, by);
         const cpu = evalCompositor(graph, render, passes, extra);
         const card = gpu.evalCompositorGPU(graph, render, passes, extra);
         const report = gpu.gpuCompositorReport();
@@ -206,7 +218,7 @@ await test('every compositor node gives the same picture on the card as on the C
         if (report.gpu.includes(type)) row.gpu++; else row.cpu++;
         row.worst = Math.max(row.worst, d.worst);
         row.failed.push(...report.failed);
-        if (d.bad) row.bad.push({ values, bare, output, ...d });
+        if (d.bad) row.bad.push({ values, bare, by, output, ...d });
       }
       rows.push(row);
     }
@@ -232,7 +244,7 @@ await test('a compositor tree mixes card and CPU nodes, groups included, and com
     const g = { kind: 'COMPOSITOR', nodes: [], links: [] };
     const add = (type, values) => { const n = createNode(type, 0, 0, values); g.nodes.push(n); return n; };
     const link = (a, out_, b, in_) => g.links.push({ from: a.id, out: out_, to: b.id, in: in_ });
-    const [src, blur, edge, mix, glare, out_] = [add('CMP_RENDER_LAYERS'), add('CMP_BLUR', { Size: 3 }), add('CMP_DOUBLE_EDGE'), add('CMP_SET_ALPHA'), add('CMP_GLARE', { Threshold: 0.6 }), add('CMP_OUTPUT')];
+    const [src, blur, edge, mix, glare, out_] = [add('CMP_RENDER_LAYERS'), add('CMP_BLUR', { Size: [3, 3, 0] }), add('CMP_DOUBLE_EDGE'), add('CMP_SET_ALPHA'), add('CMP_EXPOSURE', { Exposure: 0.6 }), add('CMP_OUTPUT')];
     link(src, 'Image', blur, 'Image'); link(src, 'AOV mask', edge, 'Inner Mask'); link(src, 'AOV wide', edge, 'Outer Mask');
     link(blur, 'Image', mix, 'Image'); link(edge, 'Mask', mix, 'Alpha'); link(mix, 'Image', glare, 'Image'); link(glare, 'Image', out_, 'Image');
     const flat = evalCompositor(g, aovs.colour, passes);
@@ -245,6 +257,33 @@ await test('a compositor tree mixes card and CPU nodes, groups included, and com
   assert(out.one.bad === 0 && out.two.bad === 0, JSON.stringify(out));
   assert(out.report.gpu.length === 3 && !out.report.failed.length && out.inGroup.length === 3, JSON.stringify(out.report));
   assert(out.report.downloads === 1, `only the answer is read back: ${out.report.downloads}`);
+});
+
+await test('a picture moved, turned and scaled between nodes of the card lies there as on the CPU, without being read back', async () => {
+  await run(compositorKit);
+  const out = await run(() => {
+    const { nodes, gpu, pictures, difference } = window.kit;
+    const { createNode, evalCompositor, nodeSockets } = nodes;
+    const rows = [];
+    for (const [w, h] of [[64, 48], [61, 43]]) for (const [type, values] of [['CMP_TRANSLATE', { X: 7, Y: -4 }], ['CMP_TRANSLATE', { X: 7.3, Y: -4.6 }], ['CMP_ROTATE', { Angle: 0.5 }], ['CMP_SCALE', { X: 0.6, Y: 1.7 }]]) for (const mode of ['NEAREST', 'BILINEAR', 'BICUBIC']) for (const wrap of type === 'CMP_TRANSLATE' ? [0, 1] : [0]) {
+      const aovs = pictures(w, h);
+      const spec = nodes.NODE_TYPES[type];
+      const how = Object.entries(spec.options ?? {}).find(([, list]) => list.includes('BICUBIC') || list.includes('Bicubic'))[0];
+      const g = { kind: 'COMPOSITOR', links: [], nodes: [createNode('CMP_RENDER_LAYERS'), createNode('CMP_EXPOSURE', 0, 0, { Exposure: 0.4 }), createNode(type, 0, 0, { ...values, [how]: spec.options[how].find((x) => x.toUpperCase() === mode), ...(wrap ? { wrap_axis: 'BOTH' } : {}) }), createNode('CMP_INVERT'), createNode('CMP_ALPHA_OVER'), createNode('CMP_OUTPUT')] };
+      const link = (a, b, to) => g.links.push({ from: g.nodes[a].id, out: 'Image', to: g.nodes[b].id, in: to });
+      link(0, 1, 'Image'); link(1, 2, 'Image'); link(2, 3, 'Image'); link(1, 4, 'Image'); link(3, 4, 'Foreground'); link(4, 5, 'Image');
+      const cpu = evalCompositor(g, aovs.colour, { aovs });
+      const card = gpu.evalCompositorGPU(g, aovs.colour, { aovs });
+      const report = gpu.gpuCompositorReport();
+      rows.push({ name: [type, w, JSON.stringify(values), mode, wrap].join(' '), ...difference(cpu, card), downloads: report.downloads, gpu: report.gpu.length, failed: report.failed, changed: difference(cpu, aovs.colour).worst });
+    }
+    void nodeSockets;
+    return rows;
+  });
+  if (process.env.CHECK_VERBOSE) for (const r of out) console.log(`      ${r.name.padEnd(60)} worst ${r.worst.toExponential(1)}, read back ${r.downloads}`);
+  // Turned or scaled without smoothing, the places are worked out on the CPU: the one case that reads a picture back.
+  const wrong = out.filter((r) => r.bad || r.failed.length || r.gpu !== 3 || r.changed < 0.1 || r.downloads > (/NEAREST/.test(r.name) && !/TRANSLATE/.test(r.name) ? 2 : 1));
+  assert(!wrong.length, JSON.stringify(wrong.slice(0, 4)));
 });
 
 await test('when pictures outgrow the card their oldest are read back, and nothing is lost', async () => {
@@ -279,7 +318,7 @@ await test('muted nodes, reroutes and frames in a compositor tree, in groups too
     const { createNode, nodeSockets, evalCompositor } = nodes;
     const bend = nodeSockets(createNode('REROUTE'));
     const build = (muted, grouped) => {
-      const g = { kind: 'COMPOSITOR', nodes: ['CMP_RENDER_LAYERS', 'CMP_BLUR', 'REROUTE', 'CMP_INVERT', 'REROUTE', 'CMP_EXPOSURE', 'CMP_OUTPUT', 'FRAME'].map((t) => createNode(t, 0, 0, t === 'CMP_BLUR' ? { Size: 4 } : t === 'CMP_EXPOSURE' ? { Exposure: 0.7 } : {})), links: [] };
+      const g = { kind: 'COMPOSITOR', nodes: ['CMP_RENDER_LAYERS', 'CMP_BLUR', 'REROUTE', 'CMP_INVERT', 'REROUTE', 'CMP_EXPOSURE', 'CMP_OUTPUT', 'FRAME'].map((t) => createNode(t, 0, 0, t === 'CMP_BLUR' ? { Size: [4, 4, 0] } : t === 'CMP_EXPOSURE' ? { Exposure: 0.7 } : {})), links: [] };
       for (const n of g.nodes) if (muted.includes(n.type)) n.muted = true;
       const chain = g.nodes.slice(0, 7);
       for (let i = 1; i < chain.length; i++) g.links.push({ from: chain[i - 1].id, out: chain[i - 1].type === 'REROUTE' ? bend.outputs[0].name : 'Image', to: chain[i].id, in: chain[i].type === 'REROUTE' ? bend.inputs[0].name : 'Image' });
@@ -814,7 +853,7 @@ await test('in the app: the compositor gives the same render with Device set to 
     const app = window.__my3d;
     const doc = docs.createDefaultScene();
     const g = { kind: 'COMPOSITOR', nodes: [], links: [] };
-    const chain = ['CMP_RENDER_LAYERS', 'CMP_BLUR', 'CMP_BRIGHT', 'CMP_GLARE', 'CMP_OUTPUT'].map((type) => { const n = nodes.createNode(type); g.nodes.push(n); return n; });
+    const chain = ['CMP_RENDER_LAYERS', 'CMP_BLUR', 'CMP_BRIGHT', 'CMP_HSV', 'CMP_GLARE', 'CMP_OUTPUT'].map((type) => { const n = nodes.createNode(type, 0, 0, type === 'CMP_BLUR' ? { Size: [4, 4, 0] } : {}); g.nodes.push(n); return n; });
     for (let i = 1; i < chain.length; i++) g.links.push({ from: chain[i - 1].id, out: 'Image', to: chain[i].id, in: 'Image' });
     Object.assign(doc, { compositor: g, compositorEnabled: true });
     Object.assign(doc.render, { engine: 'REALTIME', width: 200, height: 120, percent: 100 });

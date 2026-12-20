@@ -2,15 +2,25 @@
 //
 // A mask is { id, name, layers: [layer…] }, the first layer lowest. A layer is { id, name, hide, lock, opacity, blend, invert,
 // falloff, splines: [spline…], keys: [{ f, interp, shape: [numbers per spline] }…] }. A spline is { id, cyclic, points:
-// [{ co, hl, hr, type, feather, sel }…], parent }. Places go from the upper left corner, 0…1 across and 0…1 down, so a mask fits
+// [{ co, hl, hr, type, feather, feathers, sel }…], parent, ease, fill, featherOffset, aspect }. Places go from the upper left corner, 0…1 across and 0…1 down, so a mask fits
 // a picture of any size; a feather is a share of the width, outwards when positive, inwards when negative.
-// A spline's parent { clip, track, plane, frame } moves it along with a track (or bends it with a plane track) since that frame.
+// `feathers` are more places to shape the feather between a point and the next, [{ u, w, sel }…]: at u of the way the feather is w times
+// what it would be there. `ease` eases the feather from point to point instead of going straight. A key with `sel` is picked for re-keying.
+// `fill`: whether the curve is filled, an open one straight across its ends; without the field only a closed one is. `featherOffset` 'SMOOTH' makes the
+// feather's edge a curve of its own through the points moved out, rather than 'EVEN', as far out everywhere. A layer's `holes`: a curve in another
+// cuts a hole; `overlap` false: where a curve goes over itself is out again.
+// A spline's parent { clip, track, plane, frame } moves it along with a track (or bends it with a plane track) since that frame; with `orig`, from that
+// place of the track (or those four of the plane) instead, 0 to 1 over the picture. A point may have a parent of its own. A layer with `hideRender` is
+// seen while editing, but does not count; without the field `hide` says both.
 import { newId } from './doc.js';
+import { everyPlane, everyTrack } from './trackobjects.js';
 import { applyHomography, fitHomography } from './camsolve.js';
 
 export const MASK_BLENDS = ['MERGE_ADD', 'MERGE_SUBTRACT', 'ADD', 'SUBTRACT', 'LIGHTEN', 'DARKEN', 'MULTIPLY', 'REPLACE', 'DIFFERENCE'];
 export const MASK_FALLOFFS = ['LINEAR', 'SMOOTH', 'SPHERE', 'ROOT', 'SHARP', 'INVERSE_SQUARE'];
-export const MASK_HANDLES = ['AUTO', 'VECTOR', 'ALIGNED', 'FREE'];
+/** ALIGNED is one stick for both handles, alike in length; with ALIGNED_DOUBLESIDE each has a length of its own. */
+export const MASK_HANDLES = ['AUTO', 'VECTOR', 'ALIGNED', 'ALIGNED_DOUBLESIDE', 'FREE'];
+export const FEATHER_OFFSETS = ['EVEN', 'SMOOTH'];
 export const MASK_KEY_INTERPS = ['LINEAR', 'SMOOTH', 'CONSTANT'];
 const FALL = { LINEAR: (x) => x, SMOOTH: (x) => x * x * (3 - 2 * x), SPHERE: (x) => Math.sqrt(Math.max(0, 2 * x - x * x)), ROOT: (x) => Math.sqrt(x), SHARP: (x) => x * x, INVERSE_SQUARE: (x) => x * (2 - x) };
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -22,54 +32,65 @@ export const createMask = (doc, name = 'Mask') => { doc.masks ??= []; const mask
 export const createMaskLayer = (mask, name = 'Layer') => { const layer = { id: newId('mlay'), name: freeName(mask.layers, name), hide: false, lock: false, opacity: 1, blend: 'MERGE_ADD', invert: false, falloff: 'SMOOTH', splines: [], keys: [] }; mask.layers.push(layer); return layer; };
 export const createMaskPoint = (co, type = 'AUTO') => ({ co: [...co], hl: [...co], hr: [...co], type, feather: 0, sel: false });
 
-/** Puts automatic and vector handles where they belong, and keeps aligned ones in line. `moved` is the handle just pulled. */
+/**
+ * Puts automatic and vector handles where they belong, and keeps aligned ones in line. `moved` is the handle just pulled. Lengths are measured as
+ * on the picture the curve was drawn over: `aspect` of the spline is its width over its height. At an end the missing side mirrors the other.
+ */
 export function fixMaskHandles(spline, moved = null) {
-  const { points, cyclic } = spline;
+  const { points, cyclic, aspect = 1 } = spline;
   const n = points.length;
+  const away = (from, to) => [(to[0] - from[0]) * aspect, to[1] - from[1]];
+  const from = (p, [x, y]) => [p.co[0] + x / aspect, p.co[1] + y];
+  const mirrored = (p, q) => [2 * p.co[0] - q[0], 2 * p.co[1] - q[1]];
   points.forEach((p, i) => {
-    const prev = i || cyclic ? points[(i - 1 + n) % n] : null;
-    const next = i < n - 1 || cyclic ? points[(i + 1) % n] : null;
-    if (p.type === 'VECTOR') {
-      p.hl = prev && prev !== p ? lerp2(p.co, prev.co, 1 / 3) : [...p.co];
-      p.hr = next && next !== p ? lerp2(p.co, next.co, 1 / 3) : [...p.co];
-    } else if (p.type === 'AUTO') {
-      const [a, b] = [prev ?? p, next ?? p];
-      const d = [b.co[0] - a.co[0], b.co[1] - a.co[1]];
-      const size = Math.hypot(...d) || 1;
-      const reach = (o) => Math.hypot(o.co[0] - p.co[0], o.co[1] - p.co[1]) / 2.5614;
-      p.hl = [p.co[0] - (d[0] / size) * reach(a), p.co[1] - (d[1] / size) * reach(a)];
-      p.hr = [p.co[0] + (d[0] / size) * reach(b), p.co[1] + (d[1] / size) * reach(b)];
-    } else if (p.type === 'ALIGNED' && moved?.point === p) {
-      const [from, to] = moved.side === 'hl' ? ['hl', 'hr'] : ['hr', 'hl'];
-      const d = [p.co[0] - p[from][0], p.co[1] - p[from][1]];
-      const size = Math.hypot(...d);
-      if (size > 1e-9) { const keep = Math.hypot(p[to][0] - p.co[0], p[to][1] - p.co[1]); p[to] = [p.co[0] + (d[0] / size) * keep, p.co[1] + (d[1] / size) * keep]; }
+    let prev = n > 1 && (i || cyclic) ? points[(i - 1 + n) % n].co : null;
+    let next = n > 1 && (i < n - 1 || cyclic) ? points[(i + 1) % n].co : null;
+    if (p.type === 'VECTOR' || p.type === 'AUTO') {
+      if (!prev && !next) return;
+      prev ??= mirrored(p, next);
+      next ??= mirrored(p, prev);
+      if (p.type === 'VECTOR') { p.hl = lerp2(p.co, prev, 1 / 3); p.hr = lerp2(p.co, next, 1 / 3); return; }
+      const [a, b] = [away(prev, p.co), away(p.co, next)];
+      const [la, lb] = [Math.hypot(...a), Math.hypot(...b)];
+      const d = [a[0] / (la || 1) + b[0] / (lb || 1), a[1] / (la || 1) + b[1] / (lb || 1)];
+      const l = Math.hypot(...d) * 2.5614;
+      if (l < 1e-9) return; // Straight back again: there is no way between the two.
+      p.hl = from(p, [(-d[0] / l) * la, (-d[1] / l) * la]);
+      p.hr = from(p, [(d[0] / l) * lb, (d[1] / l) * lb]);
+    } else if (moved?.point === p) {
+      const [pulled, other] = moved.side === 'hl' ? ['hl', 'hr'] : ['hr', 'hl'];
+      if (p.type === 'ALIGNED') p[other] = mirrored(p, p[pulled]); else if (p.type === 'ALIGNED_DOUBLESIDE') alignHandle(p, pulled, other, aspect);
     }
   });
   return spline;
 }
+/** Turns one handle of a point into line with the other, as long as it is. */
+export function alignHandle(p, pulled, other, aspect = 1) {
+  const d = [(p.co[0] - p[pulled][0]) * aspect, p.co[1] - p[pulled][1]];
+  const size = Math.hypot(...d);
+  if (size < 1e-9) return;
+  const keep = Math.hypot((p[other][0] - p.co[0]) * aspect, p[other][1] - p.co[1]);
+  p[other] = [p.co[0] + ((d[0] / size) * keep) / aspect, p.co[1] + (d[1] / size) * keep];
+}
 
 /** A spline through places, with one kind of handle. */
-export function createMaskSpline(layer, places, { cyclic = false, type = 'AUTO' } = {}) {
-  const spline = fixMaskHandles({ id: newId('msp'), cyclic, points: places.map((p) => createMaskPoint(p, type)), parent: null });
+export function createMaskSpline(layer, places, { cyclic = false, type = 'AUTO', aspect = 1 } = {}) {
+  const spline = fixMaskHandles({ id: newId('msp'), cyclic, fill: true, ...(aspect !== 1 ? { aspect } : {}), points: places.map((p) => createMaskPoint(p, type)), parent: null });
   layer.splines.push(spline);
   for (const key of layer.keys) key.shape.push(flatten(spline));
   return spline;
 }
 /** A circle round a place; `aspect` is the picture's width over its height, so that it is round on screen. */
 export function addMaskCircle(layer, [x, y], radius, aspect = 1) {
-  const spline = createMaskSpline(layer, [[x, y - radius * aspect], [x + radius, y], [x, y + radius * aspect], [x - radius, y]], { cyclic: true, type: 'ALIGNED' });
-  const k = 0.5522847498 * radius;
-  [[-k, 0], [0, -k * aspect], [k, 0], [0, k * aspect]].forEach(([dx, dy], i) => { const p = spline.points[i]; p.hl = [p.co[0] + dx, p.co[1] + dy]; p.hr = [p.co[0] - dx, p.co[1] - dy]; });
-  for (const key of layer.keys) key.shape[key.shape.length - 1] = flatten(spline);
-  return spline;
+  return createMaskSpline(layer, [[x, y - radius * aspect], [x + radius, y], [x, y + radius * aspect], [x - radius, y]], { cyclic: true, aspect });
 }
-export const addMaskSquare = (layer, [x, y], radius, aspect = 1) => createMaskSpline(layer, [[x - radius, y - radius * aspect], [x + radius, y - radius * aspect], [x + radius, y + radius * aspect], [x - radius, y + radius * aspect]], { cyclic: true, type: 'VECTOR' });
+export const addMaskSquare = (layer, [x, y], radius, aspect = 1) => createMaskSpline(layer, [[x - radius, y - radius * aspect], [x + radius, y - radius * aspect], [x + radius, y + radius * aspect], [x - radius, y + radius * aspect]], { cyclic: true, type: 'VECTOR', aspect });
 
 // ─────────────── the shape over time
 
-const flatten = (spline) => spline.points.flatMap((p) => [...p.co, ...p.hl, ...p.hr, p.feather ?? 0]);
-const unflatten = (spline, flat) => ({ ...spline, points: spline.points.map((p, i) => { const o = i * 7; return { ...p, co: [flat[o], flat[o + 1]], hl: [flat[o + 2], flat[o + 3]], hr: [flat[o + 4], flat[o + 5]], feather: flat[o + 6] }; }) });
+/** A spline's numbers as a key keeps them: seven a point. */
+export const flatten = (spline) => spline.points.flatMap((p) => [...p.co, ...p.hl, ...p.hr, p.feather ?? 0]);
+export const unflatten = (spline, flat) => ({ ...spline, points: spline.points.map((p, i) => { const o = i * 7; return { ...p, co: [flat[o], flat[o + 1]], hl: [flat[o + 2], flat[o + 3]], hr: [flat[o + 4], flat[o + 5]], feather: flat[o + 6] }; }) });
 
 /** The layer's splines as they are at a frame: blended between its shape keys, held outside them. */
 export function maskShapeAt(layer, frame) {
@@ -128,10 +149,21 @@ export function insertMaskPoint(layer, spline, segment, t) {
     a.hr = c.left;
     b.hl = c.right;
     // An automatic handle would move away again: the shape is to stay.
-    for (const p of [a, b]) if (p.type === 'AUTO') p.type = 'ALIGNED';
-    const type = a.type === 'VECTOR' && b.type === 'VECTOR' ? 'VECTOR' : 'ALIGNED';
+    for (const p of [a, b]) if (p.type === 'AUTO' || p.type === 'ALIGNED') p.type = 'ALIGNED_DOUBLESIDE';
+    const type = a.type === 'VECTOR' && b.type === 'VECTOR' ? 'VECTOR' : 'ALIGNED_DOUBLESIDE';
     for (const p of [a, b]) if (p.type === 'VECTOR' && type !== 'VECTOR') p.type = 'FREE';
-    points.splice(segment + 1, 0, { co: c.co, hl: c.hl, hr: c.hr, type, feather: lerp(a.feather ?? 0, b.feather ?? 0, t), sel: false });
+    const [f0, f1] = [a.feather ?? 0, b.feather ?? 0];
+    const added = { co: c.co, hl: c.hl, hr: c.hr, type, feather: maskFeatherAt(spline, a, b, t), sel: false };
+    if (a.feathers?.length) {
+      // Each keeps the width it has now, as a share of what its new stretch would have there.
+      const width = (f) => f.w * plainFeather(spline, f0, f1, f.u);
+      const over = (w, base, old) => (Math.abs(base) > 1e-9 ? w / base : old);
+      const before = a.feathers.filter((f) => f.u < t).map((f) => ({ ...f, u: f.u / t, w: over(width(f), plainFeather(spline, f0, added.feather, f.u / t), f.w) }));
+      const after = a.feathers.filter((f) => f.u > t).map((f) => { const u = (f.u - t) / (1 - t); return { ...f, u, w: over(width(f), plainFeather(spline, added.feather, f1, u), f.w) }; });
+      if (before.length) a.feathers = before; else delete a.feathers;
+      if (after.length) added.feathers = after;
+    }
+    points.splice(segment + 1, 0, added);
   };
   const at = layer.splines.indexOf(spline);
   for (const key of layer.keys ?? []) { const posed = unflatten({ ...spline, points: spline.points.map((p) => ({ ...p })) }, key.shape[at]); insert(posed.points); key.shape[at] = flatten(posed); }
@@ -145,6 +177,15 @@ export function extendMaskSpline(layer, spline, place, { atStart = false, type =
   const flat = [...place, ...place, ...place, 0];
   for (const key of layer.keys ?? []) key.shape[at] = atStart ? [...flat, ...key.shape[at]] : [...key.shape[at], ...flat];
   if (atStart) spline.points.unshift(point); else spline.points.push(point);
+  fixMaskHandles(spline);
+  return point;
+}
+/** Adds a point beside the others of a spline, before number `at`, at one place in every key. */
+export function placeMaskPoint(layer, spline, at, place, type = 'AUTO') {
+  const point = createMaskPoint(place, type);
+  const s = layer.splines.indexOf(spline);
+  for (const key of layer.keys ?? []) key.shape[s] = [...key.shape[s].slice(0, at * 7), ...place, ...place, ...place, 0, ...key.shape[s].slice(at * 7)];
+  spline.points.splice(at, 0, point);
   fixMaskHandles(spline);
   return point;
 }
@@ -165,56 +206,93 @@ export function deleteMaskPoints(layer, gone) {
 
 // ─────────────── following tracks
 
-/** How a spline's parent moves it at a frame of the scene: a function of places, or null for no movement. `clips` are the document's. */
-export function maskParentAt(spline, frame, clips) {
-  const { parent } = spline;
+/** How the parent of a spline, or of one of its points, moves it at a frame of the scene: a function of places, or null for no movement. `clips` are the document's. */
+export function maskParentAt(spline, frame, clips, point = null) {
+  const parent = point?.parent ?? spline.parent;
   const clip = parent && (clips ?? []).find((c) => c.id === parent.clip);
   if (!clip?.width || !clip.height) return null;
   const now = Math.round(frame) - (clip.start ?? 1);
   if (parent.plane) {
-    const plane = (clip.planes ?? []).find((p) => p.id === parent.plane);
-    const [a, b] = [plane?.corners?.[parent.frame], plane?.corners?.[now]];
+    const plane = everyPlane(clip).find((p) => p.id === parent.plane);
+    const share = (p) => [p[0] / clip.width, p[1] / clip.height];
+    const [a, b] = [parent.orig ?? plane?.corners?.[parent.frame]?.map(share), plane?.corners && heldAt(plane.corners, now)?.map(share)];
     if (!a || !b) return null;
-    const H = fitHomography(a.map(([x, y]) => [x / clip.width, y / clip.height]), b.map(([x, y]) => [x / clip.width, y / clip.height]));
+    const H = fitHomography(a, b);
     return H ? (p) => applyHomography(H, p) : null;
   }
-  const track = clip.tracks.find((t) => t.id === parent.track);
-  const [a, b] = [track?.points[parent.frame], track && nearestPoint(track, now)];
+  const track = everyTrack(clip).find((t) => t.id === parent.track);
+  const [a, b] = [parent.orig?.map((v, k) => v * [clip.width, clip.height][k]) ?? track?.points[parent.frame], track && heldAt(track.points, now)];
   if (!a || !b) return null;
   const [dx, dy] = [(b[0] - a[0]) / clip.width, (b[1] - a[1]) / clip.height];
   return (p) => [p[0] + dx, p[1] + dy];
 }
-/** A track's place at a frame, or at the nearest frame it has one: a mask does not jump back when its track ends. */
-function nearestPoint(track, frame) {
-  if (track.points[frame]) return track.points[frame];
-  let best = null;
-  for (const f of Object.keys(track.points)) if (best == null || Math.abs(f - frame) < Math.abs(best - frame)) best = f;
-  return track.points[best] ?? null;
+/** What a track or a plane has at a frame: what it had last, or first of all, where it has nothing; a mask does not jump back when its track ends. */
+function heldAt(places, frame) {
+  if (places[frame]) return places[frame];
+  let [before, first] = [null, null];
+  for (const f of Object.keys(places).map(Number)) { if (f <= frame && (before == null || f > before)) before = f; if (first == null || f < first) first = f; }
+  return places[before ?? first] ?? null;
 }
-/** Keeps a spline where it is seen at a frame when its parent changes: what the parent moved becomes the spline's own place, in every key. */
-export function bakeMaskParent(layer, spline, frame, clips) {
-  const move = maskParentAt(spline, frame, clips);
-  if (!move) return;
+/** Keeps a spline, or only some of its points, where it is seen at a frame when its parent changes: what the parent moved becomes its own place, in every key. */
+export function bakeMaskParent(layer, spline, frame, clips, some = null) {
+  const moves = parentMoves(spline, frame, clips)?.map((move, i) => (!some || some.includes(spline.points[i]) ? move : null));
+  if (!moves?.some(Boolean)) return;
   const at = layer.splines.indexOf(spline);
-  for (const key of layer.keys ?? []) key.shape[at] = flatten(moveSpline(unflatten(spline, key.shape[at]), move));
-  spline.points = moveSpline(spline, move).points;
+  for (const key of layer.keys ?? []) key.shape[at] = flatten(moveSpline(unflatten(spline, key.shape[at]), moves));
+  const there = moveSpline(spline, moves).points;
+  spline.points.forEach((p, i) => { const { co, hl, hr } = there[i]; Object.assign(p, { co, hl, hr }); });
 }
-const moveSpline = (spline, move) => (move ? { ...spline, points: spline.points.map((p) => ({ ...p, co: move(p.co), hl: move(p.hl), hr: move(p.hr) })) } : spline);
-/** A layer's splines as they are seen at a frame: shape keys, then parents. */
-export const maskSplinesAt = (layer, frame, clips) => maskShapeAt(layer, frame).map((s) => moveSpline(s, maskParentAt(s, frame, clips)));
-/** The other way: where a place seen at a frame is, before the spline's parent moves it. */
-export function maskPlaceBeforeParent(spline, frame, clips, place) {
-  const move = maskParentAt(spline, frame, clips);
+/** How each point of a spline is moved, or null when none is. */
+function parentMoves(spline, frame, clips) {
+  if (!spline.points.some((p) => p.parent)) { const move = spline.parent && maskParentAt(spline, frame, clips); return move ? spline.points.map(() => move) : null; }
+  return spline.points.map((p) => maskParentAt(spline, frame, clips, p));
+}
+const moveSpline = (spline, moves) => (moves ? { ...spline, points: spline.points.map((p, i) => (moves[i] ? { ...p, co: moves[i](p.co), hl: moves[i](p.hl), hr: moves[i](p.hr) } : { ...p })) } : spline);
+/** A layer's splines as they are seen at a frame: shape keys, then parents. Where points go their own ways or a plane bends them, the handles that follow them are put right. */
+export const maskSplinesAt = (layer, frame, clips) => maskShapeAt(layer, frame).map((s) => {
+  const seen = moveSpline(s, parentMoves(s, frame, clips));
+  return seen !== s && (s.points.some((p) => p.parent) || (s.parent?.plane && s.aspect != null)) ? fixMaskHandles(seen) : seen;
+});
+/** Gives the picked points of a spline a parent, or none, and leaves the others theirs. */
+export function setMaskParent(spline, picked, parent) {
+  if (picked.length === spline.points.length) { for (const p of spline.points) delete p.parent; spline.parent = parent; return; }
+  for (const p of spline.points) { const own = picked.includes(p) ? parent : p.parent ?? spline.parent; if (own) p.parent = { ...own }; else delete p.parent; }
+  spline.parent = null;
+}
+/** The other way: where a place seen at a frame is, before the parent of the spline, or of one of its points, moves it. */
+export function maskPlaceBeforeParent(spline, frame, clips, place, point = null) {
+  const move = maskParentAt(spline, frame, clips, point);
   if (!move) return place;
   const square = [[0, 0], [1, 0], [1, 1], [0, 1]];
   const back = fitHomography(square.map(move), square);
   return back ? applyHomography(back, place) : place;
 }
 
+// ─────────────── feathers
+
+/** The feather part of the way from one point to the next, by those two alone. */
+export const plainFeather = (spline, from, to, t) => lerp(from, to, spline.ease ? FALL.SMOOTH(t) : t);
+/** The feather at t between point `a` and the next, `b`, shaped by the feather points between them. */
+export function maskFeatherAt(spline, a, b, t) {
+  const plain = plainFeather(spline, a.feather ?? 0, b.feather ?? 0, t);
+  if (!a.feathers?.length) return plain;
+  let [u0, w0, u1, w1] = [0, 1, 1, 1];
+  for (const f of a.feathers) { if (f.u <= t) { if (f.u >= u0) [u0, w0] = [f.u, f.w]; } else if (f.u < u1 || u1 === 1) [u1, w1] = [f.u, f.w]; }
+  return plain * plainFeather(spline, w0, w1, u1 > u0 ? (t - u0) / (u1 - u0) : 0);
+}
+/** Adds a feather point where the feather already is, so that nothing changes yet. Returns it. */
+export function addMaskFeather(spline, segment, t) {
+  const [a, b] = [spline.points[segment], spline.points[(segment + 1) % spline.points.length]];
+  const plain = plainFeather(spline, a.feather ?? 0, b.feather ?? 0, t);
+  const feather = { u: t, w: Math.abs(plain) > 1e-9 ? maskFeatherAt(spline, a, b, t) / plain : 1, sel: true };
+  a.feathers = [...(a.feathers ?? []), feather].sort((x, y) => x.u - y.u);
+  return feather;
+}
+
 // ─────────────── drawing
 
-const bezierAt = (p0, p1, p2, p3, t) => { const m = 1 - t; const [a, b, c, d] = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]]; };
-/** The curve as a line of [x, y, feather] in pixels; `width` and `height` scale it. A closed curve ends where it began. */
+export const bezierAt = (p0, p1, p2, p3, t) => { const m = 1 - t; const [a, b, c, d] = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t]; return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]]; };
+/** The curve as a line of [x, y, feather, segment, t] in pixels; `width` and `height` scale it. A closed curve ends where it began. */
 export function maskPolyline(spline, width = 1, height = 1, step = 3) {
   const { points, cyclic } = spline;
   const at = (p) => [p[0] * width, p[1] * height];
@@ -225,15 +303,30 @@ export function maskPolyline(spline, width = 1, height = 1, step = 3) {
     const [p0, p1, p2, p3] = [at(a.co), at(a.hr), at(b.hl), at(b.co)];
     const length = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + Math.hypot(p3[0] - p2[0], p3[1] - p2[1]);
     const n = clamp(Math.ceil(length / step), 2, 200);
-    const [fa, fb] = [(a.feather ?? 0) * width, (b.feather ?? 0) * width];
-    for (let k = i ? 1 : 0; k <= n; k++) { const t = k / n; out.push([...bezierAt(p0, p1, p2, p3, t), lerp(fa, fb, t)]); }
+    // Feather points are corners of the feather: the line has one at each.
+    const stops = Array.from({ length: n + 1 }, (_, k) => k / n);
+    for (const f of a.feathers ?? []) if (!stops.includes(f.u)) stops.push(f.u);
+    if (stops.length > n + 1) stops.sort((x, y) => x - y);
+    for (const t of i ? stops.slice(1) : stops) out.push([...bezierAt(p0, p1, p2, p3, t), maskFeatherAt(spline, a, b, t) * width, i, t]);
   }
-  if (!count && points.length) out.push([...at(points[0].co), (points[0].feather ?? 0) * width]);
+  if (!count && points.length) out.push([...at(points[0].co), (points[0].feather ?? 0) * width, 0, 0]);
   return out;
 }
+/** Where the feather ends, along the curve: [{ p: [x, y], segment, t }…] in pixels. Out of a closed curve, and to the same side of an open one. */
+export function maskFeatherLine(spline, width, height, step = 3) {
+  if (spline.featherOffset === 'SMOOTH' && spline.points.length > 1) return secondCurve(spline, width, height).map(([, p, segment, t]) => ({ p, segment, t }));
+  const line = maskPolyline(spline, width, height, step);
+  const side = spline.cyclic && line.reduce((s, u, k) => { const v = line[(k + 1) % line.length]; return s + u[0] * v[1] - v[0] * u[1]; }, 0) < 0 ? -1 : 1;
+  return line.map(([x, y, f, segment, t], i) => {
+    const [a, b] = [line[i ? i - 1 : spline.cyclic ? line.length - 2 : 0] ?? line[0], line[i < line.length - 1 ? i + 1 : spline.cyclic ? 1 : i] ?? line[i]];
+    const size = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { p: [x + ((b[1] - a[1]) / size) * f * side, y - ((b[0] - a[0]) / size) * f * side], segment, t };
+  });
+}
 
-/** How much of each pixel a closed line covers, exactly: each edge adds the area to its right, and a sum along the row gathers it. */
-export function fillCoverage(lines, width, height) {
+/** How much of each pixel a closed line covers, exactly: each edge adds the area to its right, and a sum along the row gathers it. Where it goes
+ * over itself counts too, unless `overlap` is false: then twice is out again. */
+export function fillCoverage(lines, width, height, overlap = true) {
   const W = width + 2;
   const sums = new Float32Array(W * height);
   const edge = (x0, y0, x1, y1) => {
@@ -286,16 +379,101 @@ export function fillCoverage(lines, width, height) {
     }
   }
   const out = new Float32Array(width * height);
-  for (let y = 0; y < height; y++) { let s = 0; for (let x = 0; x < width; x++) { s += sums[y * W + x]; const v = Math.abs(s); out[y * width + x] = v > 1 ? 1 : v < 1e-6 ? 0 : v; } }
+  for (let y = 0; y < height; y++) { let s = 0; for (let x = 0; x < width; x++) { s += sums[y * W + x]; const v = overlap ? Math.abs(s) : Math.abs(s - 2 * Math.round(s / 2)); out[y * width + x] = v > 1 ? 1 : v < 1e-6 ? 0 : v; } }
   return out;
 }
 
-function rasterizeSpline(spline, width, height, falloff) {
+/** A feather's edge beside a line: pairs of [from, to]. A corner's is in the middle of its turn, as far out as the feather. */
+function offsetCurve(line, closed) {
+  const side = closed && line.reduce((s, u, k) => { const v = line[(k + 1) % line.length]; return s + u[0] * v[1] - v[0] * u[1]; }, 0) < 0 ? -1 : 1;
+  const pts = line.filter((p, i) => !i || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) > 1e-9);
+  const way = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [((b[1] - a[1]) / l) * side, ((a[0] - b[0]) / l) * side]; };
+  const n = pts.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const [before, after] = [i ? pts[i - 1] : closed ? pts[n - 2] : null, i < n - 1 ? pts[i + 1] : closed ? pts[1] : null];
+    const [a, b] = [before ? way(before, p) : way(p, after), after ? way(p, after) : way(before, p)];
+    const at = (u) => { const l = Math.hypot(...u) || 1; return [p, [p[0] + (u[0] / l) * p[2], p[1] + (u[1] / l) * p[2]]]; };
+    out.push(at([a[0] + b[0], a[1] + b[1]]));
+  }
+  return out;
+}
+/** The feather's edge as a curve of its own: each point moved out by its feather, with handles that grow or shrink as the way to the next point does. */
+export function secondCurve(spline, width, height) {
+  const scaled = (p) => [p[0] * width, p[1] * height];
+  const pts = spline.points.map((p) => ({ co: scaled(p.co), hl: scaled(p.hl), hr: scaled(p.hr), reach: (p.feather ?? 0) * width, feathers: p.feathers, feather: p.feather ?? 0 }));
+  const n = pts.length;
+  const side = spline.cyclic && maskPolyline(spline, width, height).reduce((s, u, k, line) => { const v = line[(k + 1) % line.length]; return s + u[0] * v[1] - v[0] * u[1]; }, 0) < 0 ? -1 : 1;
+  const moved = pts.map((p, i) => {
+    const away = (q) => Math.hypot(q[0] - p.co[0], q[1] - p.co[1]);
+    const from = away(p.hl) > 1e-6 ? p.hl : i || spline.cyclic ? pts[(i + n - 1) % n].co : null;
+    const [x, y] = from ? [p.co[0] - from[0], p.co[1] - from[1]] : away(p.hr) > 1e-6 ? [p.hr[0] - p.co[0], p.hr[1] - p.co[1]] : [pts[1].co[0] - p.co[0], pts[1].co[1] - p.co[1]];
+    const l = Math.hypot(x, y) || 1;
+    return [p.co[0] + (y / l) * side * p.reach, p.co[1] - (x / l) * side * p.reach];
+  });
+  const out = [];
+  for (let i = 0; i < (spline.cyclic ? n : n - 1); i++) {
+    const j = (i + 1) % n;
+    const [a, b, from, to] = [pts[i], pts[j], moved[i], moved[j]];
+    const base = Math.hypot(a.co[0] - b.co[0], a.co[1] - b.co[1]);
+    const grow = base > 1e-9 ? Math.hypot(from[0] - to[0], from[1] - to[1]) / base : 1;
+    const [h1, h2] = [[0, 1].map((k) => from[k] + (a.hr[k] - a.co[k]) * grow), [0, 1].map((k) => to[k] + (b.hl[k] - b.co[k]) * grow)];
+    const steps = clamp(Math.ceil((base + Math.hypot(from[0] - to[0], from[1] - to[1])) / 4), 8, 200);
+    const stops = Array.from({ length: steps + 1 }, (_, k) => k / steps);
+    for (const f of a.feathers ?? []) if (!stops.includes(f.u)) stops.push(f.u);
+    stops.sort((x, y) => x - y);
+    for (const t of out.length ? stops.slice(1) : stops) {
+      const p = bezierAt(a.co, a.hr, b.hl, b.co, t);
+      const q = bezierAt(from, h1, h2, to, t);
+      // Feather points make it wider or narrower on the way.
+      const plain = a.feathers?.length ? plainFeather(spline, a.feather, b.feather, t) : 0;
+      const w = plain > 1e-9 ? maskFeatherAt(spline, a, b, t) / plain : 1;
+      out.push([p, [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w], i, t]);
+    }
+  }
+  return out;
+}
+/** Goes over the pixels between a line and its edge; `put(pixel, value)` gets 1 at the line and 0 at the edge. */
+function fillStrip(pairs, width, height, put) {
+  const triangle = (a, b, c, va, vb, vc) => {
+    const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(d) < 1e-9) return;
+    const [x0, x1] = [Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - 0.5)), Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0])))];
+    const [y0, y1] = [Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - 0.5)), Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])))];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const [px, py] = [x + 0.5 - a[0], y + 0.5 - a[1]];
+      const u = (px * (c[1] - a[1]) - (c[0] - a[0]) * py) / d;
+      const v = ((b[0] - a[0]) * py - px * (b[1] - a[1])) / d;
+      if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) put(y * width + x, va + (vb - va) * u + (vc - va) * v);
+    }
+  };
+  // A pixel further in is full as well: those the line passes through would be half covered otherwise.
+  const inward = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const k = l > 1e-9 ? Math.min(1, l) / l : 0; return [p[0] - (q[0] - p[0]) * k, p[1] - (q[1] - p[1]) * k]; };
+  for (let i = 0; i + 1 < pairs.length; i++) { const [[p, q], [r, s]] = [pairs[i], pairs[i + 1]]; triangle(p, r, s, 1, 1, 0); triangle(p, s, q, 1, 0, 0); const [a, b] = [inward(p, q), inward(r, s)]; triangle(a, b, r, 1, 1, 1); triangle(a, r, p, 1, 1, 1); }
+}
+
+function rasterizeSpline(spline, width, height, falloff, overlap = true) {
   const line = maskPolyline(spline, width, height);
-  const out = spline.cyclic && spline.points.length > 1 ? fillCoverage([line], width, height) : new Float32Array(width * height);
+  const closed = Boolean(spline.cyclic);
+  const filled = spline.points.length > 1 && (spline.fill ?? closed);
+  const out = filled ? fillCoverage([line], width, height, overlap) : new Float32Array(width * height);
   const reach = line.reduce((m, p) => Math.max(m, Math.abs(p[2])), 0);
   if (reach < 1e-6) return out;
   const fall = FALL[falloff] ?? FALL.SMOOTH;
+  const smooth = spline.featherOffset === 'SMOOTH' && spline.points.length > 1;
+  if ((smooth || filled) && line.every((p) => p[2] >= 0)) {
+    // Out of the curve, from its line to the feather's: full at the one, nothing at the other.
+    const edge = smooth ? secondCurve(spline, width, height) : offsetCurve(line, closed);
+    const add = (strip) => fillStrip(strip, width, height, (o, v) => { const x = fall(v); if (x > out[o]) out[o] = x; });
+    add(edge);
+    if (!filled) {
+      // A line that is not filled fades to both sides, and round its ends.
+      add(edge.map(([p, q]) => [p, [2 * p[0] - q[0], 2 * p[1] - q[1]]]));
+      if (!closed) for (const [[p, q], turn] of [[edge[0], -1], [edge.at(-1), 1]]) add(Array.from({ length: 17 }, (_, i) => { const a = (turn * Math.PI * i) / 16; const [x, y] = [q[0] - p[0], q[1] - p[1]]; return [p, [p[0] + x * Math.cos(a) - y * Math.sin(a), p[1] + x * Math.sin(a) + y * Math.cos(a)]]; }));
+    }
+    return out;
+  }
   const solid = out.slice();
   // Each piece of the line fades the pixels around it: outside up from nothing, inside down from full.
   for (let i = 0; i + 1 < Math.max(2, line.length); i++) {
@@ -329,11 +507,12 @@ const BLEND = {
 export function rasterizeMask(mask, width, height, frame = 0, { clips = null, feather = true } = {}) {
   const data = new Float32Array(width * height);
   for (const layer of mask?.layers ?? []) {
-    if (layer.hide) continue;
+    if (layer.hideRender ?? layer.hide) continue;
     const value = new Float32Array(width * height);
     for (const s of maskSplinesAt(layer, frame, clips)) {
-      const one = rasterizeSpline(feather ? s : { ...s, points: s.points.map((p) => ({ ...p, feather: 0 })) }, width, height, layer.falloff);
-      for (let i = 0; i < value.length; i++) if (one[i] > value[i]) value[i] = one[i];
+      const one = rasterizeSpline(feather ? s : { ...s, points: s.points.map((p) => ({ ...p, feather: 0, feathers: null })) }, width, height, layer.falloff, layer.overlap ?? true);
+      // With holes, a curve inside another, or over it, takes away what both cover.
+      for (let i = 0; i < value.length; i++) if (layer.holes) value[i] = Math.abs(value[i] - one[i]); else if (one[i] > value[i]) value[i] = one[i];
     }
     const mix = BLEND[layer.blend] ?? BLEND.MERGE_ADD;
     const k = layer.opacity ?? 1;

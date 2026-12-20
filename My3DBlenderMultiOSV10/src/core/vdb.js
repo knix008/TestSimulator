@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { blosclzBlock, deflateZlib, lz4Block, lz4Pack } from './packers.js';
 import { inflateZlib } from './inflate.js';
 import { zstdDecompress } from './zstd.js';
+import { readPoints, writePoints } from './vdbpoints.js';
 
 const MAGIC = 0x56444220;
 const [ZIP, MASKED, BLOSC] = [1, 2, 4];
@@ -17,8 +18,12 @@ const TYPES = {
   vec3s: { make: Float32Array, wide: 3, size: 4, real: true }, vec3d: { make: Float64Array, wide: 3, size: 8, real: true },
   int32: { make: Int32Array, wide: 1, size: 4 }, int64: { make: Float64Array, wide: 1, size: 8, big: true }, vec3i: { make: Int32Array, wide: 3, size: 4 },
   bool: { make: Uint8Array, wide: 1, size: 1 }, mask: { make: Uint8Array, wide: 1, size: 1 },
+  // Where the points of each voxel end in their leaf's arrays (see vdbpoints.js).
+  ptdataidx32: { make: Int32Array, wide: 1, size: 4, points: true },
 };
 export const VDB_TYPES = Object.keys(TYPES);
+/** Grids of points hold no field to draw or to render as fog. */
+export const isPoints = (g) => Boolean(g.kind?.points ?? TYPES[g.type]?.points);
 
 let HALVES = null;
 const halves = () => {
@@ -29,6 +34,7 @@ const halves = () => {
 };
 const f32 = new Float32Array(1);
 const u32 = new Uint32Array(f32.buffer);
+export const fromHalf = (h) => halves()[h];
 /** A number as a half float, to the nearest, ties to even. */
 export function toHalf(x) {
   f32[0] = x;
@@ -49,6 +55,17 @@ export function toHalf(x) {
 
 // ─────────────── Blosc's container
 
+/** Back from bits gathered by their place in the value. Buffers whose values do not come in eights were left as they are. */
+function unshuffleBits(src, size) {
+  const n = Math.floor(src.length / size);
+  if (n % 8) return src;
+  const out = new Uint8Array(src.length);
+  const row = n >> 3;
+  for (let b = 0; b < size; b++) for (let bit = 0; bit < 8; bit++) for (let i = 0, p = (b * 8 + bit) * row; i < row; i++, p++) { const x = src[p]; if (x) for (let q = 0; q < 8; q++) if ((x >> q) & 1) out[(i * 8 + q) * size + b] |= 1 << bit; }
+  out.set(src.subarray(n * size), n * size);
+  return out;
+}
+
 function shuffle(src, size, back) {
   const out = new Uint8Array(src.length);
   const n = Math.floor(src.length / size);
@@ -57,7 +74,7 @@ function shuffle(src, size, back) {
   return out;
 }
 
-/** Unpacks a Blosc (version 1) buffer: LZ4, BloscLZ, Zstandard or zlib inside, with or without the byte shuffle. */
+/** Unpacks a Blosc (version 1) buffer: LZ4, BloscLZ, Zstandard or zlib inside, plain, or with its bytes or bits shuffled. */
 export function bloscDecompress(src) {
   if (src.length < 16) throw new Error('Blosc: the buffer is cut short');
   const view = new DataView(src.buffer, src.byteOffset, src.byteLength);
@@ -65,7 +82,6 @@ export function bloscDecompress(src) {
   const [total, block, packed] = [view.getUint32(4, true), view.getUint32(8, true), view.getUint32(12, true)];
   if (packed > src.length) throw new Error('Blosc: the buffer is cut short');
   if (flags & 2) return src.slice(16, 16 + total);
-  if (flags & 4) throw new Error('Blosc: bit shuffled data is not supported');
   const unpack = [blosclzBlock, lz4Block, null, (b, n) => inflateZlib(b, n), (b) => zstdDecompress(b)][flags >> 5];
   if (!unpack) throw new Error(`Blosc: the compressor ${flags >> 5} is not supported`);
   const out = new Uint8Array(total);
@@ -85,7 +101,7 @@ export function bloscDecompress(src) {
       whole.set(plain, k * each);
       at += n;
     }
-    out.set(flags & 1 && size > 1 ? shuffle(whole, size, true) : whole, start);
+    out.set(flags & 4 && length >= size ? unshuffleBits(whole, size) : flags & 1 && size > 1 ? shuffle(whole, size, true) : whole, start);
   }
   return out;
 }
@@ -120,6 +136,8 @@ class Reader {
 
   u8() { return this.bytes[this.take(1)]; }
 
+  u16() { return this.view.getUint16(this.take(2), true); }
+
   i32() { return this.view.getInt32(this.take(4), true); }
 
   u32() { return this.view.getUint32(this.take(4), true); }
@@ -141,7 +159,7 @@ const META = { bool: (r) => Boolean(r.u8()), int32: (r) => r.i32(), int64: (r) =
 for (const [name, one] of [['i', 'i32'], ['s', 'f32'], ['d', 'f64']]) for (const n of [2, 3, 4]) META[`vec${n}${name}`] = (r) => r.list(n, one);
 META.mat4s = (r) => r.list(16, 'f32');
 META.mat4d = (r) => r.list(16, 'f64');
-function readMeta(r) {
+export function readMeta(r) {
   const out = {};
   for (let n = r.u32(); n > 0; n--) {
     const name = r.text();
@@ -281,6 +299,7 @@ function readTree(r, g) {
   const [tiles, children] = [r.u32(), r.u32()];
   for (let i = 0; i < tiles; i++) { const origin = r.list(3, 'i32'); const value = readOne(r, g); g.tiles.push({ origin, size: 4096, value, active: Boolean(r.u8()) }); }
   for (let i = 0; i < children; i++) readInner(r, r.list(3, 'i32'), 0, g);
+  if (g.kind.points) { readPoints(r, g); return; }
   for (const leaf of g.leaves) {
     leaf.mask = r.raw(64).slice();
     if (g.kind.make !== Uint8Array) { leaf.values = readNode(r, LEAF, leaf.mask, g); continue; }
@@ -316,10 +335,10 @@ export function readVDB(bytes, { only = null } = {}) {
     const [start, , end] = r.list(3, 'i64');
     const half = tree.endsWith('_HalfFloat');
     const type = /^Tree_(\w+?)_5_4_3(_HalfFloat)?$/.exec(tree)?.[1] ?? tree;
-    const g = { name: unique.split('\x1e')[0], type, kind: TYPES[type], half, class: 'unknown', meta: {}, tiles: [], leaves: [] };
+    const g = { name: unique.split('\x1e')[0], type, kind: TYPES[type], half: half && !TYPES[type]?.points, class: 'unknown', meta: {}, tiles: [], leaves: [] };
     if (offsets) r.at = start;
     try {
-      if (!g.kind) throw new Error(tree.startsWith('Tree_ptdata') ? 'grids of points are not read' : `the grid type ${tree} is not known`);
+      if (!g.kind) throw new Error(`the grid type ${tree} is not known`);
       g.flags = r.u32();
       g.meta = readMeta(r);
       g.class = g.meta.class ?? 'unknown';
@@ -413,6 +432,8 @@ class Writer {
 
   u8(x) { const at = this.room(1); this.bytes[at] = x; }
 
+  u16(x) { const at = this.room(2); this.view.setUint16(at, x, true); }
+
   i32(x) { const at = this.room(4); this.view.setInt32(at, x, true); }
 
   u32(x) { const at = this.room(4); this.view.setUint32(at, x, true); }
@@ -430,7 +451,7 @@ class Writer {
   list(a, one) { for (const x of a) this[one](x); }
 }
 
-function writeMeta(w, meta) {
+export function writeMeta(w, meta) {
   const entries = Object.entries(meta).filter(([, v]) => v != null);
   w.u32(entries.length);
   for (const [name, v] of entries) {
@@ -548,6 +569,7 @@ function writeTree(w, g) {
   };
   for (const top of tops) { w.list(top.origin, 'i32'); inner(top); }
   const at = w.at;
+  if (g.points) { writePoints(w, g, leaves, { blosc: Boolean(g.flags & BLOSC), half: g.halves }); return at; }
   for (const l of leaves) {
     w.raw(l.mask);
     if (make !== Uint8Array) { writeNode(w, l.values, LEAF, l.mask, g); continue; }
@@ -571,7 +593,7 @@ export function writeVDB(grids, { compression = 'BLOSC', half = null, meta = { c
   const used = new Map();
   for (const source of grids) {
     const kind = TYPES[source.type];
-    const g = { ...source, kind, half: Boolean((half ?? source.half) && kind.real), flags: MASKED | { BLOSC, ZIP, NONE: 0 }[compression] };
+    const g = { ...source, kind, half: Boolean((half ?? source.half) && kind.real), halves: Boolean(half ?? source.half), flags: MASKED | { BLOSC, ZIP, NONE: 0 }[compression] };
     const n = used.get(g.name) ?? 0;
     used.set(g.name, n + 1);
     w.text(n ? `${g.name}\x1e${n}` : g.name);

@@ -183,9 +183,10 @@ export class NodeSurfaces {
     let any = false;
     const material = (objectId, materialId, tinted) => {
       const number = this.ident(doc, materialId);
-      const key = `${number ? objectId : ''}|${number ? materialId : ''}|${tinted}`;
+      const onlyFront = Boolean(materialId && getMaterial(doc, materialId)?.backfaceCulling);
+      const key = `${number ? objectId : ''}|${number ? materialId : ''}|${tinted}|${onlyFront}`;
       let m = this.materials.get(key);
-      if (!m) { m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GEOMETRY_VERTEX, fragmentShader: GEOMETRY_FRAGMENT, uniforms: { ident: { value: -1 }, mirrored: { value: 0 } }, side: THREE.DoubleSide, clipping: true, ...(tinted ? { defines: { TINTED: 1 } } : {}) }); this.materials.set(key, m); }
+      if (!m) { m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GEOMETRY_VERTEX, fragmentShader: GEOMETRY_FRAGMENT, uniforms: { ident: { value: -1 }, mirrored: { value: 0 } }, side: onlyFront ? THREE.FrontSide : THREE.DoubleSide, clipping: true, ...(tinted ? { defines: { TINTED: 1 } } : {}) }); this.materials.set(key, m); }
       if (number) {
         any = true;
         let at = this.pairs.findIndex((p) => p && p.object === objectId && p.material === materialId);
@@ -212,9 +213,9 @@ export class NodeSurfaces {
     for (const [id, item] of sync.items) {
       if (!item.mesh?.visible || !item.group.visible) continue;
       const obj = getObject(doc, id);
-      if (obj) put(item.mesh, id, obj.materials);
+      if (obj) put(item.mesh, id, item.evaluated?.materials ?? obj.materials);
     }
-    for (const mesh of sync.instanceRoot.children) { const obj = getObject(doc, mesh.userData.instanceOf); if (obj) put(mesh, obj.id, [obj.materials.find(Boolean) ?? null]); }
+    for (const mesh of sync.instanceRoot.children) { const obj = getObject(doc, mesh.userData.objId ?? mesh.userData.instanceOf); if (obj) put(mesh, obj.id, mesh.userData.slots ?? [obj.materials.find(Boolean) ?? null]); }
     this.any = any;
     return any;
   }

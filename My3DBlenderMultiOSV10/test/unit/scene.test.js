@@ -48,8 +48,11 @@ describe('modifiers', () => {
     assert.equal(wire.verts.length, 40);
     assert.equal(wire.faces.length, 48);
     near(Math.max(...wire.verts.map((v) => v[0])), 1 + 0.05 / Math.sqrt(3), 1e-6);
-    const open = applyModifier(planeMesh(2), mod('WIREFRAME', { thickness: 0.1 }));
-    assert.equal(open.faces.length, 12, 'a sheet: two per side and its four open sides closed');
+    const first = mod('WIREFRAME', { thickness: 0.1 });
+    delete first.full;
+    assert.equal(applyModifier(planeMesh(2), first).faces.length, 12, 'from an older document: two per side and its four open sides closed');
+    assert.equal(applyModifier(planeMesh(2), mod('WIREFRAME', { thickness: 0.1 })).faces.length, 16, 'a bar of four sides along every open edge');
+    assert.equal(applyModifier(planeMesh(2), mod('WIREFRAME', { thickness: 0.1, boundary: false })).faces.length, 8, 'the open rim left out');
   });
   test('subdivision keeps boundary vertices on the boundary curve and subdivides UVs', () => {
     const m = catmullClark(planeMesh(2));
@@ -62,7 +65,8 @@ describe('modifiers', () => {
     half.verts.forEach((v) => { v[0] += 1; });
     const out = applyModifier(half, mod('MIRROR', { merge: true }));
     near(boundingBox(out.verts).min[0], -2);
-    assert.equal(out.faces.length, 12);
+    // The side on the seam and its picture are one and the same face now.
+    assert.equal(out.faces.length, 11);
     assert.equal(out.verts.length, 12);
   });
   test('array makes count copies at the offset', () => {
@@ -111,7 +115,9 @@ describe('modifiers', () => {
     const masked = gridMesh(2, 1, 2);
     masked.vgroups = [{ name: 'G', w: { 0: 1, 1: 1, 3: 1, 4: 1 } }];
     assert.equal(applyModifier(masked, mod('MASK', { group: 'G' })).faces.length, 1);
-    assert.equal(applyModifier(masked, mod('MASK', { group: 'G', invert: true })).faces.length, 1);
+    assert.equal(applyModifier(masked, mod('MASK', { group: 'G', invert: true })).faces.length, 0);
+    const before = { ...mod('MASK', { group: 'G', invert: true }), full: undefined };
+    assert.equal(applyModifier(masked, before).faces.length, 1);
   });
   test('displace moves vertices along normals, wave moves with the frame, smooth shrinks', () => {
     const c = uvSphereMesh(16, 8, 1);
@@ -126,10 +132,11 @@ describe('modifiers', () => {
     const twisted = applyModifier(tall, mod('SIMPLE_DEFORM', { mode: 'TWIST', angle: 90 }));
     tall.verts.forEach((v, i) => near(twisted.verts[i][2], v[2]));
     const tapered = applyModifier(cubeMesh(2), mod('SIMPLE_DEFORM', { mode: 'TAPER', factor: 1 }));
-    near(boundingBox(tapered.verts).max[0], 2);
+    near(boundingBox(tapered.verts).max[0], 1.5);
+    near(boundingBox(applyModifier(cubeMesh(2), { ...mod('SIMPLE_DEFORM', { mode: 'TAPER', factor: 1 }), full: undefined }).verts).max[0], 2);
     const bent = applyModifier(cubeMesh(2), mod('SIMPLE_DEFORM', { mode: 'BEND', angle: 90 }));
     assert.notDeepEqual(bent.verts, cubeMesh(2).verts);
-    const stretched = applyModifier(cubeMesh(2), mod('SIMPLE_DEFORM', { mode: 'STRETCH', factor: 1 }));
+    const stretched = applyModifier(cubeMesh(2), { ...mod('SIMPLE_DEFORM', { mode: 'STRETCH', factor: 1 }), full: undefined });
     near(boundingBox(stretched.verts).max[2], 2);
   });
   test('cast pulls a cube corner in towards a sphere', () => {

@@ -1,10 +1,15 @@
 // A minimal Chrome DevTools Protocol client (Node 22 WebSocket, no
 // dependencies) and helpers to start the web build in headless Edge/Chrome.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { killProfile } = createRequire(import.meta.url)('./browserreaper.cjs');
 
 export const BROWSERS = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -133,31 +138,34 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-features=EdgeSync,msEdgeSyncFeature',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank',
   ], { stdio: 'ignore' });
-  // Killing the process that was started leaves the browser itself running on Windows: its own "close" ends all of it, and when
-  // that cannot be said (a crash, Ctrl+C, a time limit) the whole process tree goes.
-  const killTree = () => {
-    if (browser.exitCode !== null || browser.signalCode !== null) return;
-    if (process.platform === 'win32') spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(browser.pid)], { stdio: 'ignore' });
-    else browser.kill('SIGKILL');
-  };
-  process.once('exit', killTree);
+  // The process that was started hands over to the browser itself and ends (on Windows), so the browser is found by its profile.
+  // Its own "close" ends all of it; when that cannot be said (a crash, Ctrl+C) the profile's processes go, and a test killed from
+  // outside (a time limit, a closed terminal) runs no handler at all, so a small watcher of its own does it then.
+  process.once('exit', () => killProfile(profile));
+  spawn(process.execPath, [path.join(here, 'browserreaper.cjs'), String(process.pid), String(port), profile], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(1));
   const target = await waitFor(async () => {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return list.find((item) => item.type === 'page');
   });
   const cdp = await new Cdp(target.webSocketDebuggerUrl).open();
+  const stop = () => {
+    cdp.send('Browser.close').catch(() => {});
+    setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
+  };
   const errors = [];
   cdp.on('Runtime.exceptionThrown', (p) => errors.push(p.exceptionDetails?.exception?.description ?? p.exceptionDetails?.text));
   cdp.on('Runtime.consoleAPICalled', (p) => { if (p.type === 'error') errors.push(p.args.map((a) => a.value ?? a.description).join(' ')); });
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   await cdp.send('Page.navigate', { url });
-  await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
-  const stop = () => {
-    cdp.send('Browser.close').catch(() => {});
-    setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
-  };
+  try {
+    await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+  } catch (error) {
+    // The browser must not outlive an app that does not load: the process that was started has ended long before.
+    await Promise.race([cdp.send('Browser.close').catch(() => {}), new Promise((resolve) => { setTimeout(resolve, 2000); })]);
+    throw new Error(`The app did not load: ${errors[0] ?? error.message}`);
+  }
   return { cdp, browser, errors, stop };
 }
 

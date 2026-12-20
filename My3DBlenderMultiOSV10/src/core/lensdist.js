@@ -5,9 +5,9 @@
 // the middle of the picture is (width / 2, height / 2). An undistorted picture is what the scene's camera sees: square to the
 // same size, with the optical centre in its middle.
 
-export const DISTORTION_MODELS = ['POLYNOMIAL', 'DIVISION', 'BROWN'];
+export const DISTORTION_MODELS = ['POLYNOMIAL', 'DIVISION', 'DIVISION_INVERSE', 'BROWN'];
 /** The coefficients each model has. */
-export const DISTORTION_TERMS = { POLYNOMIAL: ['k1', 'k2', 'k3'], DIVISION: ['k1', 'k2'], BROWN: ['k1', 'k2', 'k3', 'k4', 'p1', 'p2'] };
+export const DISTORTION_TERMS = { POLYNOMIAL: ['k1', 'k2', 'k3'], DIVISION: ['k1', 'k2'], DIVISION_INVERSE: ['k1', 'k2'], BROWN: ['k1', 'k2', 'k3', 'k4', 'p1', 'p2'] };
 
 export const defaultClipCamera = () => ({ sensor: 36, lens: 35, aspect: 1, cx: null, cy: null, model: 'POLYNOMIAL', k1: 0, k2: 0, k3: 0, k4: 0, p1: 0, p2: 0 });
 /** A clip's camera with every field, whatever the file had. */
@@ -19,6 +19,11 @@ export function intrinsicsOf(camera, width, height) {
   return { f, fy: f * (camera.aspect || 1), cx: camera.cx ?? width / 2, cy: camera.cy ?? height / 2 };
 }
 
+/**
+ * Where the optical centre is in the picture with the lens undone: in the middle, or, with `still` (clips of files that have it so), where it was
+ * filmed; the camera that shows such a solve is shifted by as much.
+ */
+export const straightMiddle = (camera, width, height) => (camera.still ? [camera.cx ?? width / 2, camera.cy ?? height / 2] : [width / 2, height / 2]);
 export const isDistorted = (camera) => (DISTORTION_TERMS[camera.model] ?? []).some((k) => camera[k]);
 
 /** Where the lens puts a direction (x, y are slopes). Writes into `out`. */
@@ -42,6 +47,13 @@ export function distortNormalized(camera, x, y, out = [0, 0]) {
     }
     out[0] = (x * rd) / ru;
     out[1] = (y * rd) / ru;
+    return out;
+  }
+  if (camera.model === 'DIVISION_INVERSE') {
+    // The other way about: the bent place comes straight from the straight one.
+    const bend = 1 + r2 * (k1 + r2 * k2);
+    out[0] = x / bend;
+    out[1] = y / bend;
     return out;
   }
   if (camera.model === 'BROWN') {
@@ -96,20 +108,22 @@ export function undistortNormalized(camera, x, y, out = [0, 0]) {
 export function undistortPoint(camera, width, height, [x, y]) {
   const { f, fy, cx, cy } = intrinsicsOf(camera, width, height);
   const p = undistortNormalized(camera, (x - cx) / f, (y - cy) / fy);
-  return [p[0] * f + width / 2, p[1] * fy + height / 2];
+  const [mx, my] = straightMiddle(camera, width, height);
+  return [p[0] * f + mx, p[1] * fy + my];
 }
 /** The place in the clip of a place in the undistorted picture. */
 export function distortPoint(camera, width, height, [x, y]) {
   const { f, fy, cx, cy } = intrinsicsOf(camera, width, height);
-  const p = distortNormalized(camera, (x - width / 2) / f, (y - height / 2) / fy);
+  const [mx, my] = straightMiddle(camera, width, height);
+  const p = distortNormalized(camera, (x - mx) / f, (y - my) / fy);
   return [p[0] * f + cx, p[1] * fy + cy];
 }
 
 const maps = new Map();
 /** Where each pixel of the result is read from, as [x, y] pairs in pixels (centres at halves); kept for the last few cameras. */
 function distortionMap(camera, width, height, mode) {
-  const { sensor, lens, aspect, cx, cy, model, k1, k2, k3, k4, p1, p2 } = camera;
-  const key = JSON.stringify([sensor, lens, aspect, cx, cy, model, k1, k2, k3, k4, p1, p2, width, height, mode]);
+  const { sensor, lens, aspect, cx, cy, model, k1, k2, k3, k4, p1, p2, still } = camera;
+  const key = JSON.stringify([sensor, lens, aspect, cx, cy, model, k1, k2, k3, k4, p1, p2, still, width, height, mode]);
   if (maps.has(key)) return maps.get(key);
   const map = new Float32Array(width * height * 2);
   const at = mode === 'UNDISTORT' ? distortPoint : undistortPoint;

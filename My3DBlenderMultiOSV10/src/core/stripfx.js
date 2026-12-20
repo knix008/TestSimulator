@@ -1,9 +1,10 @@
 // What a strip can carry besides its picture: a stack of modifiers on its pixels, fades, and how its sound goes into the mix.
 // Pictures are { width, height, rgba } with 0…255; sound is { rate, channels: [Float32Array, …] }.
-import { curveAt, parseCurve } from './nodes-comp.js';
+import { curveAt } from './nodes-comp.js';
+import { curveLine } from './curvemap.js';
 import { hsvToRgb, rgbToHsv } from './nodes.js';
 import { isNewSequence } from './sequencer.js';
-import { mixVoices, soundVoices } from './stripsound.js';
+import { mixVoices, soundVoices, speakerGains } from './stripsound.js';
 
 /** Modifiers a strip can stack. Each: name, settings, and either a colour function (0…1 in and out) or one for the whole picture. */
 export const STRIP_MODIFIERS = {
@@ -11,8 +12,8 @@ export const STRIP_MODIFIERS = {
   COLOR_BALANCE: { en: 'Color Balance', ko: '색 균형', props: { lift: { def: [1, 1, 1], color: true }, gamma: { def: [1, 1, 1], color: true }, gain: { def: [1, 1, 1], color: true }, multiply: { def: 1, step: 0.05, min: 0, max: 10 } }, colour: (m) => (c) => c.map((x, i) => Math.max(0, (x * (2 - m.lift[i]) + (m.lift[i] - 1)) * m.gain[i]) ** (1 / Math.max(0.01, m.gamma[i])) * m.multiply) },
   CURVES: { en: 'Curves', ko: '커브', curves: true, props: { curve: { def: '0,0 1,1' }, curveR: { def: '0,0 1,1' }, curveG: { def: '0,0 1,1' }, curveB: { def: '0,0 1,1' } }, colour: (m) => {
     // One table a channel: a picture has many more pixels than a byte has values.
-    const all = parseCurve(m.curve);
-    const tables = [m.curveR, m.curveG, m.curveB].map((s) => { const p = parseCurve(s); return Float32Array.from({ length: 256 }, (_, i) => curveAt(all, curveAt(p, i / 255))); });
+    const all = curveLine(m.curve, curveAt);
+    const tables = [m.curveR, m.curveG, m.curveB].map((s) => { const p = curveLine(s, curveAt); return Float32Array.from({ length: 256 }, (_, i) => all(p(i / 255))); });
     return (c) => c.map((x, i) => tables[i][Math.max(0, Math.min(255, Math.round(x * 255)))]);
   } },
   HUE_SATURATION: { en: 'Hue/Saturation', ko: '색조/채도', props: { hue: { def: 0, step: 0.01, min: -0.5, max: 0.5 }, saturation: { def: 1, step: 0.05, min: 0, max: 4 }, value: { def: 1, step: 0.05, min: 0, max: 4 } }, colour: (m) => (c) => { const [h, s, v] = rgbToHsv(c); return hsvToRgb([(h + m.hue + 1) % 1, Math.min(1, s * m.saturation), v * m.value]); } },
@@ -84,8 +85,14 @@ export function fadeAt(strip, frame) {
  * The sound of a sequence between two frames, as two channels. `sounds`: Map from a clip's id to its decoded sound.
  * A strip's volume, pan (−1 left … 1 right), speed and fades are obeyed; what goes past full scale is held there.
  */
-export function mixSound(seq, sounds, fps, first, last, rate = 48000, scenes = null) {
-  if (isNewSequence(seq)) return mixVoices(seq, sounds, fps, first, last, rate, scenes);
+export function mixSound(seq, sounds, fps, first, last, rate = 48000, scenes = null, options = {}) {
+  if (isNewSequence(seq)) return mixVoices(seq, sounds, fps, first, last, rate, scenes, options);
+  if (options.layout && options.layout !== 'STEREO') {
+    // Older strips are mixed for two speakers; those go where they stand among the others.
+    const two = mixSound(seq, sounds, fps, first, last, rate, scenes);
+    const gains = [-90, 90].map((a) => speakerGains(options.layout, a));
+    return { rate, channels: gains[0].map((a, k) => two.channels[0].map((v, i) => Math.max(-1, Math.min(1, v * a + two.channels[1][i] * gains[1][k])))) };
+  }
   const count = Math.max(0, Math.round(((last - first + 1) / fps) * rate));
   const out = [new Float32Array(count), new Float32Array(count)];
   for (const s of oldSoundStrips(seq)) {

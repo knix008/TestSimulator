@@ -3,6 +3,10 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { v3 } from './mesh.js';
 import { actionBonePose } from './anim.js';
+import { basisOf, boneQuat, clonePose, intoFrame, outOfFrame, parentFrame, rolledFrame, rotationKey, setBasis, setBoneQuat, turnOf } from './bonepose.js';
+import { boneOrder, ikTrees, iksOf, solveTree } from './ikchain.js';
+import { SPLINE_IK_PROPS, layAlong } from './splineik.js';
+import { constraintProps, isOldConstraint, solveConstraint, WORKED } from './constraints.js';
 
 const DEG = Math.PI / 180;
 
@@ -14,19 +18,8 @@ export function createBone(name, head, tail, parent = null) {
   return { name, head, tail, parent, roll: 0, pose: { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, ik: null };
 }
 
-/** Blender's bone frame: the shortest turn from +Y onto the bone, then its roll about itself. */
-function rolledFrame(y, rollDegrees) {
-  const [ax, ay, az] = [y.x, y.y, y.z];
-  let theta = 1 + ay;
-  const alt = ax * ax + az * az;
-  let x;
-  if (theta > 6.1e-3 || alt > 2.5e-4) {
-    if (theta <= 6.1e-3) theta = alt * 0.5 + alt * alt * 0.125;
-    x = new Vector3(1 - (ax * ax) / theta, -ax, (-ax * az) / theta);
-  } else x = new Vector3(-1, 0, 0);
-  x.applyAxisAngle(y, rollDegrees * DEG).normalize();
-  return { x, z: new Vector3().crossVectors(x, y) };
-}
+/** A bone made in the program: it turns by a quaternion. Bones without a mode, from before there was one, turn by angles. */
+export const freshBone = (name, head, tail, parent = null) => { const b = createBone(name, head, tail, parent); return { ...b, useRoll: true, rotationMode: 'QUATERNION', pose: { ...b.pose, quaternion: [1, 0, 0, 0] } }; };
 
 /** The roll, in degrees, that makes a bone's frame have this X axis. Reading a rig from a file that states its frames. */
 export function rollFromAxes(head, tail, xAxis) {
@@ -40,7 +33,7 @@ export function rollFromAxes(head, tail, xAxis) {
 export function restBoneMatrix(bone) {
   const y = new Vector3(...v3.norm(v3.sub(bone.tail, bone.head)));
   if (bone.useRoll) {
-    const { x: rolledX, z: rolledZ } = rolledFrame(y, bone.roll ?? 0);
+    const { x: rolledX, z: rolledZ } = rolledFrame(y, (bone.roll ?? 0) * DEG);
     const rolled = new Matrix4().makeBasis(rolledX, y, rolledZ);
     rolled.setPosition(...bone.head);
     return rolled;
@@ -56,24 +49,27 @@ export function restBoneMatrix(bone) {
 /** Armature-space pose matrix of each bone (from its rest pose and its pose transform, following parents). */
 export function bonePoseMatrices(arm) {
   const out = new Array(arm.bones.length);
+  if (arm.posePosition === 'REST') return arm.bones.map((b) => restBoneMatrix(b));
+  const rests = new Array(arm.bones.length);
+  const restAt = (i) => (rests[i] ??= restBoneMatrix(arm.bones[i]));
   const compute = (i) => {
     if (out[i]) return out[i];
     const bone = arm.bones[i];
-    // Spline IK states where a bone is outright: a stretched parent's shear cannot be said in a pose.
+    // Constraints state where a bone is outright: a stretched parent's shear cannot be said in a pose.
     if (bone.poseMatrix) { out[i] = new Matrix4().fromArray(bone.poseMatrix); return out[i]; }
-    const rest = restBoneMatrix(bone);
-    const p = bone.pose;
-    const local = new Matrix4().compose(new Vector3(...p.location), new Quaternion().setFromEuler(new Euler(p.rotation[0] * DEG, p.rotation[1] * DEG, p.rotation[2] * DEG)), new Vector3(...p.scale));
-    let m = rest.clone().multiply(local);
-    if (bone.parent != null) {
-      const parentRest = restBoneMatrix(arm.bones[bone.parent]);
-      m = compute(bone.parent).clone().multiply(parentRest.invert()).multiply(m);
-    }
-    out[i] = m;
-    return m;
+    const held = bone.parent != null;
+    out[i] = outOfFrame(parentFrame(bone, restAt(i), held ? restAt(bone.parent) : null, held ? compute(bone.parent) : null), basisOf(bone));
+    return out[i];
   };
   arm.bones.forEach((_, i) => compute(i));
   return out;
+}
+
+/** What a bone takes over from its parent as that is posed now: see parentFrame. */
+export function boneFrame(arm, i, poses = bonePoseMatrices(arm)) {
+  const bone = arm.bones[i];
+  const held = bone.parent != null;
+  return parentFrame(bone, restBoneMatrix(bone), held ? restBoneMatrix(arm.bones[bone.parent]) : null, held ? poses[bone.parent] : null);
 }
 
 /** For skinning: per bone, the matrix taking a rest-pose point to its posed position. */
@@ -169,10 +165,7 @@ export function solveIK(arm, boneIndex, target, chain = 2, iterations = 16, pole
       const boneRot = new Quaternion().setFromRotationMatrix(poses[index]);
       // The turn in the bone's own frame, added on the right of its current pose rotation.
       const localTurn = boneRot.clone().invert().multiply(worldTurn).multiply(boneRot);
-      const pose = arm.bones[index].pose;
-      const current = new Quaternion().setFromEuler(new Euler(pose.rotation[0] * DEG, pose.rotation[1] * DEG, pose.rotation[2] * DEG));
-      const e = new Euler().setFromQuaternion(current.multiply(localTurn));
-      pose.rotation = [e.x / DEG, e.y / DEG, e.z / DEG];
+      setBoneQuat(arm.bones[index], boneQuat(arm.bones[index]).multiply(localTurn));
     }
   }
   if (pole && list.length >= 2) applyPole(arm, list, goal, new Vector3(...pole), poleAngle);
@@ -198,10 +191,70 @@ function applyPole(arm, list, goal, pole, angleDeg) {
   const worldTurn = new Quaternion().setFromAxisAngle(axis, angle);
   const boneRot = new Quaternion().setFromRotationMatrix(poses[rootIndex]);
   const localTurn = boneRot.clone().invert().multiply(worldTurn).multiply(boneRot);
-  const pose = arm.bones[rootIndex].pose;
-  const current = new Quaternion().setFromEuler(new Euler(pose.rotation[0] * DEG, pose.rotation[1] * DEG, pose.rotation[2] * DEG));
-  const e = new Euler().setFromQuaternion(current.multiply(localTurn));
-  pose.rotation = [e.x / DEG, e.y / DEG, e.z / DEG];
+  setBoneQuat(arm.bones[rootIndex], boneQuat(arm.bones[rootIndex]).multiply(localTurn));
+}
+
+/** Puts a bone at an armature-space matrix, by way of its pose. */
+export const placeBone = (arm, i, m, poses = bonePoseMatrices(arm)) => { const bone = arm.bones[i]; setBasis(bone, intoFrame(boneFrame(arm, i, poses), m), bone.pose[rotationKey(bone)]); };
+
+/** Where an object, or one of the bones, is in armature space. */
+function spotOf(arm, index, id, name, matrixOf) {
+  const named = name ? arm.bones.findIndex((b) => b.name === name) : -1;
+  return matrixOf?.(id, name) ?? (named >= 0 && named !== index ? bonePoseMatrices(arm)[named] : null);
+}
+/** Solves one tree of IK chains and lets every bone in it follow from its parent, its own pose and the change the solver found. */
+function holdTree(arm, tree, matrixOf, pointOf) {
+  const point = (id) => { const p = pointOf?.(id); return p && new Matrix4().setPosition(...p); };
+  const spot = (owner, id, name) => spotOf(arm, owner, id, name, matrixOf) ?? (name ? null : point(id));
+  const goalOf = ({ owner, ik }) => {
+    const goal = ik.goal ? new Matrix4().fromArray(ik.goal) : spot(owner, ik.target, ik.subtarget);
+    const pole = goal && ik.pole ? spot(owner, ik.pole, ik.poleSubtarget) : null;
+    return goal && { goal, pole: pole && new Vector3().setFromMatrixPosition(pole) };
+  };
+  for (const { index, matrix } of solveTree(arm, tree, bonePoseMatrices(arm), arm.bones.map(restBoneMatrix), goalOf)) {
+    const bone = arm.bones[index];
+    delete bone.poseMatrix;
+    const basis = intoFrame(boneFrame(arm, index), matrix);
+    setBasis(bone, basis, bone.pose[rotationKey(bone)]);
+    // Put together from a size and a turn it may lean, which a pose cannot say; the matrix can.
+    if (basisOf(bone).elements.some((x, k) => Math.abs(x - basis.elements[k]) > 1e-7)) bone.poseMatrix = [...matrix.elements];
+  }
+}
+
+/**
+ * Constraints and IK trees in the order they wait for each other: a bone for its parent, its targets and the trees those are in; a tree for the constraints
+ * of its bones, for trees further up and for its goals.
+ */
+function solveInOrder(arm, constrain, matrixOf, pointOf) {
+  const order = boneOrder(arm);
+  const trees = [...ikTrees(arm, order).values()];
+  const inside = arm.bones.map(() => new Set());
+  trees.forEach((list, t) => list.forEach((tree) => tree.bones.forEach((i) => inside[i].add(t))));
+  const named = (name) => (name ? arm.bones.findIndex((b) => b.name === name) : -1);
+  const doneBone = new Set();
+  const doneTree = new Set();
+  const finished = (i) => { if (i < 0) return; bone(i); for (const t of inside[i]) solve(t); };
+  const bone = (i) => {
+    if (doneBone.has(i)) return;
+    doneBone.add(i);
+    const b = arm.bones[i];
+    if (b.parent != null) { bone(b.parent); for (const t of inside[b.parent]) if (!inside[i].has(t)) solve(t); }
+    for (const c of b.constraints ?? []) if (c.enabled !== false) for (const to of [c, ...(Array.isArray(c.targets) ? c.targets : [])]) for (const key of ['subtarget', 'subtarget2']) finished(named(to[key]));
+    constrain(i);
+  };
+  const solve = (t) => {
+    if (doneTree.has(t)) return;
+    doneTree.add(t);
+    const list = trees[t];
+    for (const tree of list) {
+      for (const i of tree.bones) bone(i);
+      for (const o of inside[tree.bones[0]]) if (o !== t) solve(o);
+      for (const { ik } of tree.goals) { finished(named(ik.subtarget)); if (ik.pole) finished(named(ik.poleSubtarget)); }
+    }
+    for (const tree of list) holdTree(arm, tree, matrixOf, pointOf);
+  };
+  for (const i of order) bone(i);
+  trees.forEach((_, t) => solve(t));
 }
 
 /**
@@ -209,11 +262,12 @@ function applyPole(arm, list, goal, pole, angleDeg) {
  * `pointOf(id)` gives an object's position in armature space, or null.
  */
 export function solvedArmature(arm, pointOf, matrixOf = null, curveOf = null, armWorld = null, more = {}) {
-  if (!arm.bones.some((b) => b.ik?.target || b.constraints?.length)) return arm;
-  const out = { ...arm, bones: arm.bones.map((b) => ({ ...b, pose: { location: [...b.pose.location], rotation: [...b.pose.rotation], scale: [...b.pose.scale] } })) };
+  if (!arm.bones.some((b) => b.constraints?.length || iksOf(b).some((ik) => ik.target || ik.goal))) return arm;
+  const out = { ...arm, bones: arm.bones.map((b) => ({ ...b, pose: clonePose(b.pose) })) };
   arm.bones.forEach((bone, index) => {
     const ik = bone.ik;
-    if (!ik?.target) return;
+    if (!ik?.target || ik.enabled === false) return;
+    if (ik.full) return;
     let goal = pointOf(ik.target);
     if (ik.subtarget) {
       // Its head, as it stands: on this armature from the pose so far, on another from the document.
@@ -224,17 +278,15 @@ export function solvedArmature(arm, pointOf, matrixOf = null, curveOf = null, ar
     if (!goal) return;
     const influence = ik.influence ?? 1;
     if (influence <= 0) return;
-    const before = out.bones.map((b) => [...b.pose.rotation]);
+    const before = out.bones.map(boneQuat);
     solveIK(out, index, goal, ik.chain ?? 2, ik.iterations ?? 24, ik.pole ? pointOf(ik.pole) : null, ik.poleAngle ?? 0);
     if (influence < 1) {
       out.bones.forEach((b, i) => {
-        const [p, q] = [before[i], b.pose.rotation].map((r) => new Quaternion().setFromEuler(new Euler(r[0] * DEG, r[1] * DEG, r[2] * DEG)));
-        const e = new Euler().setFromQuaternion(p.slerp(q, influence));
-        b.pose.rotation = [e.x / DEG, e.y / DEG, e.z / DEG];
+        setBoneQuat(b, before[i].slerp(boneQuat(b), influence));
       });
     }
   });
-  applyBoneConstraints(out, matrixOf, curveOf, armWorld, more);
+  solveInOrder(out, (i) => applyBoneConstraints(out, matrixOf, curveOf, armWorld, { ...more, only: [i] }), matrixOf, pointOf);
   return out;
 }
 
@@ -254,14 +306,10 @@ export const ACTION_CHANNELS = ['LOCATION_X', 'LOCATION_Y', 'LOCATION_Z', 'ROTAT
 /** Blender's ways of putting an action's pose together with the bone's own. */
 export const ACTION_MIXES = ['BEFORE_FULL', 'BEFORE', 'BEFORE_SPLIT', 'AFTER_FULL', 'AFTER', 'AFTER_SPLIT', 'REPLACE'];
 
-const poseMatrix = (p) => new Matrix4().compose(new Vector3(...p.location), new Quaternion().setFromEuler(new Euler(p.rotation[0] * DEG, p.rotation[1] * DEG, p.rotation[2] * DEG)), new Vector3(...p.scale));
+const poseMatrix = (p, mode) => new Matrix4().compose(new Vector3(...p.location), turnOf(p, mode), new Vector3(...p.scale));
 
 /** A bone's pose matrix relative to its rest, from where it stands in the armature. */
-export function boneLocalMatrix(arm, i, poses = bonePoseMatrices(arm)) {
-  const bone = arm.bones[i];
-  const rest = restBoneMatrix(bone).invert();
-  return bone.parent != null ? rest.multiply(restBoneMatrix(arm.bones[bone.parent])).multiply(poses[bone.parent].clone().invert()).multiply(poses[i]) : rest.multiply(poses[i]);
-}
+export const boneLocalMatrix = (arm, i, poses = bonePoseMatrices(arm)) => intoFrame(boneFrame(arm, i, poses), poses[i]);
 
 /** Two transforms put together the way Blender's Action constraint does: in full, with scale kept to its axes (aligned), or channel by channel (split). */
 export function mixMatrices(a, b, how) {
@@ -284,6 +332,12 @@ export function channelValue(m, channel) {
   return [e.x, e.y, e.z][axis] / DEG;
 }
 
+const BONE_ONLY_NAMES = {
+  TRACK_TO: { en: 'Track To', ko: '따라보기' }, LIMIT_DISTANCE: { en: 'Limit Distance', ko: '거리 제한' }, CHILD_OF: { en: 'Child Of', ko: '자식' }, FLOOR: { en: 'Floor', ko: '바닥' }, MAINTAIN_VOLUME: { en: 'Maintain Volume', ko: '부피 유지' },
+  PIVOT: { en: 'Pivot', ko: '피벗' }, FOLLOW_PATH: { en: 'Follow Path', ko: '경로 따라가기' }, CLAMP_TO: { en: 'Clamp To', ko: '경로에 붙이기' }, SHRINKWRAP: { en: 'Shrinkwrap', ko: '수축 감싸기' },
+  CAMERA_SOLVER: { en: 'Camera Solver', ko: '카메라 솔버' }, OBJECT_SOLVER: { en: 'Object Solver', ko: '오브젝트 솔버' }, FOLLOW_TRACK: { en: 'Follow Track', ko: '트랙 따라가기' },
+};
+
 /** What a bone can be constrained by. Rotation limits are in degrees, and `space` is the bone's own (LOCAL) or the armature's (POSE). */
 export const BONE_CONSTRAINTS = {
   COPY_LOCATION: { en: 'Copy Location', ko: '위치 복사', props: { ...TARGET, useX: { def: true }, useY: { def: true }, useZ: { def: true } } },
@@ -297,16 +351,19 @@ export const BONE_CONSTRAINTS = {
   LOCKED_TRACK: { en: 'Locked Track', ko: '고정 따라보기', props: { ...TARGET, axis: { def: 'Y', options: ['X', 'Y', 'Z'] }, lock: { def: 'Z', options: ['X', 'Y', 'Z'] } } },
   STRETCH_TO: { en: 'Stretch To', ko: '늘이기', props: { ...TARGET, rest: { def: 0, min: 0, step: 0.1 }, volume: { def: true } } },
   TRANSFORMATION: { en: 'Transformation', ko: '트랜스폼 변환', props: { ...TARGET, fromType: { def: 'LOCATION', options: ['LOCATION', 'ROTATION', 'SCALE'] }, ...range('from', 0, 1), toType: { def: 'LOCATION', options: ['LOCATION', 'ROTATION', 'SCALE'] }, ...range('to', 0, 1), space: { def: 'LOCAL', options: ['LOCAL', 'POSE'] } } },
-  SPLINE_IK: { en: 'Spline IK', ko: '스플라인 IK', props: { target: { def: null, object: true }, chain: { def: 2, min: 1, step: 1, int: true } } },
-  ACTION: { en: 'Action', ko: '액션', props: { ...TARGET, action: { def: '', action: true }, channel: { def: 'LOCATION_X', options: ACTION_CHANNELS }, targetSpace: { def: 'WORLD', options: ['WORLD', 'LOCAL'] }, min: { def: 0, step: 0.1 }, max: { def: 1, step: 0.1 }, frameStart: { def: 1, step: 1, int: true }, frameEnd: { def: 10, step: 1, int: true }, mix: { def: 'BEFORE_SPLIT', options: ACTION_MIXES }, useEvalTime: { def: false }, evalTime: { def: 0, min: 0, max: 1, step: 0.05 } } },
+  SPLINE_IK: { en: 'Spline IK', ko: '스플라인 IK', props: SPLINE_IK_PROPS },
+  ACTION: { en: 'Action', ko: '액션', props: { ...TARGET, action: { def: '', action: true }, slot: { def: '', hidden: true }, channel: { def: 'LOCATION_X', options: ACTION_CHANNELS }, targetSpace: { def: 'WORLD', options: ['WORLD', 'LOCAL'] }, min: { def: 0, step: 0.1 }, max: { def: 1, step: 0.1 }, frameStart: { def: 1, step: 1, int: true }, frameEnd: { def: 10, step: 1, int: true }, mix: { def: 'BEFORE_SPLIT', options: ACTION_MIXES }, useEvalTime: { def: false }, evalTime: { def: 0, min: 0, max: 1, step: 0.05 } } },
   ARMATURE: { en: 'Armature', ko: '아마추어', props: { target: { def: null, object: true }, subtarget: { def: '' }, weight: { def: 1, min: 0, max: 1, step: 0.05 }, target2: { def: null, object: true }, subtarget2: { def: '' }, weight2: { def: 0, min: 0, max: 1, step: 0.05 }, influence: TARGET.influence } },
 };
+
+// The kinds constraints.js works out have the settings it knows; `old` is what there was before.
+for (const [type, props] of Object.entries(constraintProps(true))) BONE_CONSTRAINTS[type] = { ...(BONE_CONSTRAINTS[type] ?? BONE_ONLY_NAMES[type]), old: BONE_CONSTRAINTS[type]?.props, props };
 
 export function createBoneConstraint(type) {
   const spec = BONE_CONSTRAINTS[type];
   if (!spec) throw new Error(`Unknown bone constraint: ${type}`);
   const c = { type, name: spec.en, enabled: true };
-  for (const [key, p] of Object.entries(spec.props)) c[key] = p.def;
+  for (const [key, p] of Object.entries(spec.props)) c[key] = Array.isArray(p.def) ? [...p.def] : p.def;
   return c;
 }
 
@@ -319,33 +376,39 @@ const axisVector = (name) => {
  * Constraints, parents before children, so that a child answers to where its parent ended up. Each works on the bone's armature-space matrix and the
  * result goes back into its pose. `matrixOf(id, boneName)` gives another object or bone in armature space; null means this armature's own bone.
  */
-function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = null, localOf = null } = {}) {
-  /** Puts a bone at an armature-space matrix, by way of its pose. */
-  const place = (i, m) => {
-    const bone = arm.bones[i];
-    const poses = bonePoseMatrices(arm);
-    const rest = restBoneMatrix(bone);
-    const local = bone.parent != null
-      ? rest.clone().invert().multiply(restBoneMatrix(arm.bones[bone.parent])).multiply(poses[bone.parent].clone().invert()).multiply(m)
-      : rest.clone().invert().multiply(m);
-    const [lp, lq, ls] = [new Vector3(), new Quaternion(), new Vector3()];
-    local.decompose(lp, lq, ls);
-    const e = new Euler().setFromQuaternion(lq);
-    bone.pose = { location: lp.toArray(), rotation: [e.x / DEG, e.y / DEG, e.z / DEG], scale: ls.toArray() };
-  };
+function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = null, localOf = null, envFor = null, only = null } = {}) {
+  const place = (i, m) => placeBone(arm, i, m);
   const order = [];
   const seen = new Set();
   const visit = (i) => { if (seen.has(i)) return; seen.add(i); const p = arm.bones[i].parent; if (p != null) visit(p); order.push(i); };
-  arm.bones.forEach((_, i) => visit(i));
+  (only ?? arm.bones.keys()).forEach((i) => (only ? order.push(i) : visit(i)));
   for (const i of order) {
     const bone = arm.bones[i];
     if (!bone.constraints?.length) continue;
-    const rest = restBoneMatrix(bone);
-    const restInverse = rest.clone().invert();
     for (const c of bone.constraints) {
       if (c.enabled === false) continue;
       const k = c.influence ?? 1;
       if (k <= 0) continue;
+      if (envFor && WORKED.has(c.type) && !isOldConstraint(c)) {
+        const world = armWorld.clone().multiply(bonePoseMatrices(arm)[i]);
+        const made = armWorld.clone().invert().multiply(solveConstraint(c, world, envFor(arm, i)));
+        delete bone.poseMatrix;
+        place(i, made);
+        // A pose cannot say a shear; the matrix can.
+        bone.poseMatrix = [...made.elements];
+        continue;
+      }
+      if (bone.poseMatrix && c.type !== 'SPLINE_IK') { place(i, bonePoseMatrices(arm)[i]); delete bone.poseMatrix; }
+      if (c.type === 'SPLINE_IK' && c.yScaleMode && envFor) {
+        const on = c.target ? envFor(arm, i).path(c.target) : null;
+        if (!on) continue;
+        const chain = [];
+        for (let at = i; at != null && chain.length < Math.max(1, c.chain ?? 2); at = arm.bones[at].parent) chain.unshift(at);
+        const stood = bonePoseMatrices(arm);
+        const poseOf = (n, before) => { if (before) stood[chain[n - 1]] = before; return before ? outOfFrame(boneFrame(arm, chain[n], stood), basisOf(arm.bones[chain[n]])) : stood[chain[n]]; };
+        layAlong(c, on.path, armWorld.clone().invert().multiply(on.world), poseOf, chain.map((b) => v3.dist(arm.bones[b].head, arm.bones[b].tail))).forEach((m, n) => { arm.bones[chain[n]].poseMatrix = [...m.elements]; });
+        continue;
+      }
       if (c.type === 'SPLINE_IK') {
         // The chain laid along the curve, from its root to the bone holding the constraint, each joint at its share of the bones' lengths.
         const line = c.target ? curveOf?.(c.target) : null;
@@ -406,10 +469,9 @@ function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = nul
         continue;
       }
       const poses = bonePoseMatrices(arm);
-      const parentPose = bone.parent != null ? poses[bone.parent] : null;
-      const parentRest = bone.parent != null ? restBoneMatrix(arm.bones[bone.parent]) : null;
-      const toLocal = (m) => (parentPose ? restInverse.clone().multiply(parentRest).multiply(parentPose.clone().invert()).multiply(m) : restInverse.clone().multiply(m));
-      const fromLocal = (l) => (parentPose ? parentPose.clone().multiply(parentRest.clone().invert()).multiply(rest).multiply(l) : rest.clone().multiply(l));
+      const frame = boneFrame(arm, i, poses);
+      const toLocal = (m) => intoFrame(frame, m);
+      const fromLocal = (l) => outOfFrame(frame, l);
       const M = poses[i].clone();
       const [p, q, s] = [new Vector3(), new Quaternion(), new Vector3()];
       M.decompose(p, q, s);
@@ -497,7 +559,7 @@ function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = nul
         }
         case 'ACTION': {
           // Where the target stands in its range picks a frame of the action; the bone's pose there is put together with its own.
-          const action = actionOf?.(c.action);
+          const action = actionOf?.(c.action, c.slot);
           if (!action) break;
           let share = c.evalTime ?? 0;
           if (!c.useEvalTime) {
@@ -513,7 +575,7 @@ function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = nul
           const frame = c.frameStart + Math.max(0, Math.min(1, share)) * (c.frameEnd - c.frameStart);
           const pose = actionBonePose(action, bone.name, i, frame);
           if (!pose) break;
-          const A = poseMatrix(pose);
+          const A = poseMatrix(pose, bone.rotationMode);
           const L = toLocal(M);
           const mix = c.mix ?? 'BEFORE_SPLIT';
           const how = mix.endsWith('FULL') ? 'FULL' : mix.endsWith('SPLIT') ? 'SPLIT' : 'ALIGNED';
@@ -536,10 +598,7 @@ function applyBoneConstraints(arm, matrixOf, curveOf, armWorld, { actionOf = nul
         default:
       }
       if (k < 1) { p.lerpVectors(was, p, k); q.slerpQuaternions(wasQ, q.clone(), k); s.lerpVectors(wasS, s, k); }
-      const [lp, lq, ls] = [new Vector3(), new Quaternion(), new Vector3()];
-      toLocal(new Matrix4().compose(p, q, s)).decompose(lp, lq, ls);
-      const e = new Euler().setFromQuaternion(lq);
-      bone.pose = { location: lp.toArray(), rotation: [e.x / DEG, e.y / DEG, e.z / DEG], scale: ls.toArray() };
+      setBasis(bone, toLocal(new Matrix4().compose(p, q, s)), bone.pose[rotationKey(bone)]);
     }
   }
 }

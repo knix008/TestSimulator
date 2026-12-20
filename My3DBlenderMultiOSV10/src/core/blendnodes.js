@@ -4,10 +4,12 @@
 import { follow, listOf, record } from './blendfile.js';
 import { BLEND_NODES } from './blendnodetable.js';
 import { tidy } from './blendsettings.js';
-import { createModifier } from './modifiers.js';
+// The nodes first: they make the compositor's nodes when they load, which need the picture layers finished.
 import { NODE_TYPES, createNode, nodeSockets } from './nodes.js';
+import { imageLayers, syncImageNode } from './comp/imagelayers.js';
+import { createModifier } from './modifiers.js';
 
-const SOCKET = { UNAVAILABLE: 8, NO_VALUE: 128 };
+const SOCKET = { UNAVAILABLE: 8, PINNED: 16, NO_VALUE: 128 };
 const NODE = { COLLAPSED: 8, ACTIVE_OUTPUT: 64, MUTED: 512, OWN_COLOR: 32768 };
 const LINK_MUTED = 16;
 const GROUPS = new Set(['ShaderNodeGroup', 'GeometryNodeGroup', 'CompositorNodeGroup', 'TextureNodeGroup']);
@@ -28,10 +30,9 @@ const TYPE_OF = {
   // Nodes Blender has since replaced, as what it replaced them with.
   ShaderNodeCombineRGB: 'COMBINE_COLOR', ShaderNodeSeparateRGB: 'SEPARATE_COLOR', ShaderNodeCombineHSV: 'COMBINE_COLOR', ShaderNodeSeparateHSV: 'SEPARATE_COLOR', FunctionNodeCombineRGB: 'COMBINE_COLOR', FunctionNodeSeparateRGB: 'SEPARATE_COLOR',
 
-  CompositorNodeRLayers: 'CMP_RENDER_LAYERS', CompositorNodeComposite: 'CMP_OUTPUT', CompositorNodeViewer: 'CMP_VIEWER', CompositorNodeCryptomatteV2: 'CMP_CRYPTOMATTE', CompositorNodeCryptomatte: 'CMP_CRYPTOMATTE', CompositorNodeBlur: 'CMP_BLUR',
+  CompositorNodeRLayers: 'CMP_RENDER_LAYERS', CompositorNodeComposite: 'CMP_OUTPUT', CompositorNodeViewer: 'CMP_VIEWER', CompositorNodeBlur: 'CMP_BLUR',
   CompositorNodeBrightContrast: 'CMP_BRIGHT', CompositorNodeHueSat: 'CMP_HSV', CompositorNodeInvert: 'CMP_INVERT', CompositorNodeMixRGB: 'CMP_MIX', CompositorNodeGlare: 'CMP_GLARE', CompositorNodeAlphaOver: 'CMP_ALPHA_OVER',
-  CompositorNodeGamma: 'CMP_GAMMA', CompositorNodeColorBalance: 'CMP_COLOR_BALANCE', CompositorNodeTonemap: 'CMP_TONEMAP', CompositorNodeDenoise: 'CMP_DENOISE', CompositorNodeFlip: 'CMP_FLIP', CompositorNodeTransform: 'CMP_TRANSFORM',
-  CompositorNodeTranslate: 'CMP_TRANSFORM', CompositorNodeRotate: 'CMP_TRANSFORM', CompositorNodeCrop: 'CMP_CROP', CompositorNodeLensdist: 'CMP_LENS_DISTORT', CompositorNodeDefocus: 'CMP_DEFOCUS',
+  CompositorNodeGamma: 'CMP_GAMMA', CompositorNodeColorBalance: 'CMP_COLOR_BALANCE', CompositorNodeTonemap: 'CMP_TONEMAP', CompositorNodeDenoise: 'CMP_DENOISE', CompositorNodeFlip: 'CMP_FLIP', CompositorNodeTransform: 'CMP_TRANSFORM', CompositorNodeCrop: 'CMP_CROP', CompositorNodeLensdist: 'CMP_LENS_DISTORT', CompositorNodeDefocus: 'CMP_DEFOCUS',
   CompositorNodeZcombine: 'CMP_Z_COMBINE', CompositorNodeSetAlpha: 'CMP_SET_ALPHA', CompositorNodeKeying: 'CMP_KEYING', CompositorNodeChromaMatte: 'CMP_CHROMA_KEY', CompositorNodeColorMatte: 'CMP_COLOR_KEY',
   CompositorNodeDiffMatte: 'CMP_DIFFERENCE_KEY', CompositorNodeDistanceMatte: 'CMP_DISTANCE_KEY', CompositorNodeLumaMatte: 'CMP_LUMA_KEY', CompositorNodeChannelMatte: 'CMP_CHANNEL_KEY', CompositorNodeColorSpill: 'CMP_COLOR_SPILL',
   CompositorNodeBoxMask: 'CMP_BOX_MASK', CompositorNodeEllipseMask: 'CMP_ELLIPSE_MASK', CompositorNodeDilateErode: 'CMP_DILATE', CompositorNodeDoubleEdgeMask: 'CMP_DOUBLE_EDGE', CompositorNodeIDMask: 'CMP_ID_MASK',
@@ -41,15 +42,17 @@ const TYPE_OF = {
   CompositorNodeColorCorrection: 'CMP_COLOR_CORRECTION', CompositorNodeRGBToBW: 'CMP_RGB_TO_BW', CompositorNodeNormalize: 'CMP_NORMALIZE', CompositorNodeMapValue: 'CMP_MAP_VALUE', CompositorNodePremulKey: 'CMP_ALPHA_CONVERT',
   CompositorNodeSwitch: 'CMP_SWITCH', CompositorNodeMath: 'MATH', CompositorNodeMapRange: 'MAP_RANGE', CompositorNodeValue: 'VALUE', CompositorNodeRGB: 'RGB', CompositorNodeSepRGBA: 'CMP_SEPARATE', CompositorNodeCombRGBA: 'CMP_COMBINE',
   CompositorNodeSeparateColor: 'CMP_SEPARATE', CompositorNodeCombineColor: 'CMP_COMBINE', CompositorNodeSepHSVA: 'CMP_SEPARATE_HSV', CompositorNodeCombHSVA: 'CMP_COMBINE_HSV',
+  CompositorNodeValToRGB: 'COLOR_RAMP', CompositorNodeCombineXYZ: 'COMBINE_XYZ', CompositorNodeSeparateXYZ: 'SEPARATE_XYZ',
 };
 
 /**
  * Where a node type here names things its own way. in, out: Blender's socket (the second of two alike ends in _001) to ours, a pair being a vector taken
- * apart. set, values: settings and what they are called. old: values that were settings of the node before they became sockets.
+ * apart. set, values: settings and what they are called. old: values that were settings of the node before they became sockets, by name or worked out; quiet: what that uses.
  */
 const TWO_SHADERS = { in: { Shader: 'Shader 1', Shader_001: 'Shader 2' } };
-const KEY_LIMITS = { in: { Minimum: 'Limit Low', Maximum: 'Limit High' }, old: { 'Limit Low': 'limit_min', 'Limit High': 'limit_max' } };
-const SHAPE = { in: { Position: ['X', 'Y'], Size: ['Width', 'Height'], Rotation: 'Angle' }, set: { mask_type: 'operation' }, old: { X: 'x', Y: 'y', Width: 'mask_width', Height: 'mask_height', Angle: 'rotation' } };
+const KEY_LIMITS = { old: { Minimum: 'limit_min', Maximum: 'limit_max' } };
+const MOVING = { 'Motion Blur': 'use_motion_blur', 'Motion Blur Samples': 'motion_blur_samples', 'Motion Blur Shutter': 'motion_blur_shutter' };
+const SHAPE = { quiet: ['x', 'y', 'mask_width', 'mask_height'], old: { Position: (v) => [v('x'), v('y'), 0], Size: (v) => [v('mask_width'), v('mask_height'), 0], Rotation: 'rotation' } };
 const NAMES_HERE = {
   BSDF_PRINCIPLED: { in: { 'Specular IOR Level': 'Specular', 'Transmission Weight': 'Transmission', 'Emission Color': 'Emission', Subsurface: 'Subsurface Weight', Clearcoat: 'Coat Weight', 'Clearcoat Roughness': 'Coat Roughness', Sheen: 'Sheen Weight' } },
   MIX_SHADER: TWO_SHADERS, ADD_SHADER: TWO_SHADERS,
@@ -62,45 +65,58 @@ const NAMES_HERE = {
   COMBINE_COLOR: { in: { R: 'Red', G: 'Green', B: 'Blue', H: 'Red', S: 'Green', V: 'Blue' }, out: { Image: 'Color' } },
   SEPARATE_COLOR: { in: { Image: 'Color' }, out: { R: 'Red', G: 'Green', B: 'Blue', H: 'Red', S: 'Green', V: 'Blue' } },
   CMP_MIX: { in: { Image: 'A', Image_001: 'B' }, set: { blend_type: 'blend' } },
-  CMP_ALPHA_OVER: { in: { Image_001: 'Foreground' } },
-  CMP_INVERT: { in: { Color: 'Image' }, out: { Color: 'Image' } },
+  CMP_ALPHA_OVER: { in: { Image_001: 'Foreground' }, old: { 'Straight Alpha': 'use_premultiply' } },
+  CMP_INVERT: { in: { Color: 'Image' }, out: { Color: 'Image' }, old: { 'Invert Color': 'invert_rgb', 'Invert Alpha': 'invert_alpha' } },
+  CMP_SEPARATE_YCC: { set: { mode: 'ycc_mode' } }, CMP_COMBINE_YCC: { set: { mode: 'ycc_mode' } },
+  CMP_COLOR_CORRECTION: { old: { 'Apply On Red': 'red', 'Apply On Green': 'green', 'Apply On Blue': 'blue', 'Midtones Start': 'midtones_start', 'Midtones End': 'midtones_end', ...Object.fromEntries(['Master', 'Highlights', 'Midtones', 'Shadows'].flatMap((a) => ['Saturation', 'Contrast', 'Gamma', 'Gain', 'Lift'].map((b) => [`${a} ${b}`, `${a}_${b}`.toLowerCase()]))) } },
+  CMP_COLOR_BALANCE: { old: { 'Color Lift': 'lift', 'Color Gamma': 'gamma', 'Color Gain': 'gain', 'Base Offset': 'offset_basis', 'Color Offset': 'offset', 'Color Power': 'power', 'Color Slope': 'slope', 'Input Temperature': 'input_temperature', 'Input Tint': 'input_tint', 'Output Temperature': 'output_temperature', 'Output Tint': 'output_tint' } },
   CMP_PIXELATE: { in: { Color: 'Image' }, out: { Color: 'Image' }, old: { Size: 'pixel_size' } },
-  CMP_BLUR: { old: { Size: ['size_x', 'size_y'] } },
-  CMP_GLARE: { in: { 'Highlights Threshold': 'Threshold' } },
-  CMP_TRANSFORM: { in: { Degr: 'Angle' } },
-  CompositorNodeScale: { in: { X: 'Scale', Y: 'Scale' } },
-  CMP_SEPARATE_HSV: { out: { Red: 'H', Green: 'S', Blue: 'V' } },
-  CMP_COMBINE_HSV: { in: { Red: 'H', Green: 'S', Blue: 'V' } },
-  CMP_DEFOCUS: { in: { Z: 'Depth' } },
-  CMP_Z_COMBINE: { in: { Image: 'Image A', Z: 'Depth A', Image_001: 'Image B', Z_001: 'Depth B' } },
+  CMP_BLUR: { quiet: ['use_variable_size', 'size_x', 'size_y', 'use_relative', 'factor', 'factor_x', 'factor_y', 'use_gamma_correction', 'aspect_correction', 'use_bokeh'], old: { Size: (v) => [v('size_x'), v('size_y'), 0], 'Extend Bounds': 'use_extended_bounds', Separable: (v) => Number(!v('use_bokeh')) } },
+  CMP_GLARE: { old: { 'Diagonal Star': 'use_rotate_45' } },
+  CMP_LENS_DISTORT: { quiet: ['use_projector'], old: { Jitter: 'use_jitter', Fit: 'use_fit' } },
+  CMP_ROTATE: { in: { Degr: 'Angle' } },
+  CMP_DEFOCUS: { quiet: ['use_gamma_correction', 'threshold', 'use_preview'] },
+  CMP_Z_COMBINE: { in: { Image: 'Image A', Z: 'Depth A', Image_001: 'Image B', Z_001: 'Depth B' }, out: { Z: 'Depth' }, old: { 'Use Alpha': 'use_alpha', 'Anti-Alias': 'use_antialias_z' } },
+  CMP_SPLIT: { quiet: ['factor'], in: { Image_001: 'Image 2' }, old: { Factor: (v) => v('factor') / 100 } },
+  CMP_TIME: { old: { 'Start Frame': 'frame_start', 'End Frame': 'frame_end' } },
+  CompositorNodeValToRGB: { out: { Image: 'Color' } },
   CMP_KEYING: {
-    in: { 'Preprocess Blur Size': 'Pre Blur', 'Postprocess Blur Size': 'Post Blur', 'Postprocess Dilate Size': 'Dilate', 'Key Balance': 'Screen Balance', 'Black Level': 'Clip Black', 'White Level': 'Clip White', 'Despill Strength': 'Despill Factor' },
-    old: { 'Pre Blur': 'blur_pre', 'Post Blur': 'blur_post', Dilate: 'dilate_distance', 'Screen Balance': 'screen_balance', 'Clip Black': 'clip_black', 'Clip White': 'clip_white', 'Despill Factor': 'despill_factor', 'Despill Balance': 'despill_balance' },
+    old: {
+      'Preprocess Blur Size': 'blur_pre', 'Key Balance': 'screen_balance', 'Black Level': 'clip_black', 'White Level': 'clip_white', 'Edge Search Size': 'edge_kernel_radius', 'Edge Tolerance': 'edge_kernel_tolerance', 'Postprocess Blur Size': 'blur_post',
+      'Postprocess Dilate Size': 'dilate_distance', 'Postprocess Feather Size': 'feather_distance', 'Despill Strength': 'despill_factor', 'Despill Balance': 'despill_balance',
+    },
   },
-  CMP_CHROMA_KEY: { in: { Minimum: 'Cutoff', Maximum: 'Acceptance' }, old: { Acceptance: 'tolerance', Cutoff: 'threshold', Falloff: 'gain' } },
+  CMP_CHROMA_KEY: { old: { Maximum: 'tolerance', Minimum: 'threshold', Falloff: 'gain' } },
   CMP_COLOR_KEY: { old: { Hue: 'color_hue', Saturation: 'color_saturation', Value: 'color_value' } },
-  CMP_DIFFERENCE_KEY: { in: { 'Image 1': 'Image', 'Image 2': 'Key Image' }, old: { Tolerance: 'tolerance', Falloff: 'falloff' } },
-  CMP_DISTANCE_KEY: { set: { channel: 'space' }, old: { Tolerance: 'tolerance', Falloff: 'falloff' } },
+  CMP_DIFFERENCE_KEY: { old: { Tolerance: 'tolerance', Falloff: 'falloff' } },
+  CMP_DISTANCE_KEY: { old: { Tolerance: 'tolerance', Falloff: 'falloff' } },
   CMP_LUMA_KEY: KEY_LIMITS,
-  CMP_CHANNEL_KEY: { ...KEY_LIMITS, set: { matte_channel: 'channel', limit_method: 'limit' } },
-  CMP_COLOR_SPILL: { in: { 'Limit Strength': 'Ratio' }, set: { limit_method: 'limit' }, values: { limit: { SIMPLE: 'MAX' } }, old: { Ratio: 'ratio' } },
+  CMP_CHANNEL_KEY: KEY_LIMITS,
+  CMP_COLOR_SPILL: { quiet: ['unspill_red', 'unspill_green', 'unspill_blue'], old: { 'Limit Strength': 'ratio', 'Use Spill Strength': 'use_unspill', 'Spill Strength': (v) => [v('unspill_red'), v('unspill_green'), v('unspill_blue'), 1] } },
   CMP_BOX_MASK: SHAPE, CMP_ELLIPSE_MASK: SHAPE,
-  CMP_DILATE: { in: { Size: 'Distance' }, old: { Distance: 'distance' } },
-  CMP_FILTER: { set: { filter_type: 'type' }, values: { type: { SHARPEN: 'BOX_SHARPEN', SHARPEN_DIAMOND: 'DIAMOND_SHARPEN' } } },
-  CMP_BILATERAL: { old: { Size: 'sigma_space', Threshold: 'sigma_color' } },
-  CMP_DIRECTIONAL_BLUR: { in: { Center: ['X', 'Y'], Amount: 'Distance', 'Translation Amount': 'Distance', Direction: 'Angle', 'Translation Direction': 'Angle', Rotation: 'Spin', Scale: 'Zoom' }, old: { X: 'center_x', Y: 'center_y', Distance: 'distance', Angle: 'angle', Spin: 'spin', Zoom: 'zoom' } },
+  CMP_DILATE: { old: { Size: 'distance', 'Falloff Size': 'edge' } },
+  CMP_BILATERAL: { old: { Size: ['sigma_space', 'iterations'], Threshold: 'sigma_color' } },
   CMP_VECTOR_BLUR: { old: { Samples: 'samples', Shutter: 'factor' } },
-  CMP_BOKEH_BLUR: { in: { 'Bounding box': 'Mask' } },
-  CMP_SUN_BEAMS: { in: { Source: ['X', 'Y'] }, old: { Length: 'ray_length' } },
-  CMP_DESPECKLE: { in: { 'Color Threshold': 'Threshold', 'Neighbor Threshold': 'Neighbor' }, old: { Threshold: 'threshold', Neighbor: 'threshold_neighbor' } },
-  CMP_INPAINT: { in: { Size: 'Distance' }, old: { Distance: 'distance' } },
-  CMP_ANTIALIAS: { old: { Threshold: 'threshold' } },
-  CMP_CORNER_PIN: { in: { 'Upper Left': ['Upper Left X', 'Upper Left Y'], 'Upper Right': ['Upper Right X', 'Upper Right Y'], 'Lower Left': ['Lower Left X', 'Lower Left Y'], 'Lower Right': ['Lower Right X', 'Lower Right Y'] } },
+  CMP_BOKEH_BLUR: { quiet: ['use_variable_size', 'blur_max'], old: { 'Extend Bounds': 'use_extended_bounds' } },
+  CMP_BOKEH_IMAGE: { old: { Flaps: 'flaps', Angle: 'angle', Roundness: 'rounding', 'Catadioptric Size': 'catadioptric', 'Color Shift': 'shift' } },
+  CMP_SUN_BEAMS: { old: { Source: 'source', Length: 'ray_length' } },
+  CMP_DESPECKLE: { old: { 'Color Threshold': 'threshold', 'Neighbor Threshold': 'threshold_neighbor' } },
+  CMP_INPAINT: { old: { Size: 'distance' } },
+  CMP_DIRECTIONAL_BLUR: { quiet: ['iterations', 'center_x', 'center_y', 'zoom'], old: { Samples: (v) => 2 ** v('iterations'), Center: (v) => [v('center_x'), v('center_y'), 0], Rotation: 'spin', Scale: (v) => 1 + v('zoom'), 'Translation Amount': 'distance', 'Translation Direction': 'angle' } },
+  CMP_KUWAHARA: { old: { Uniformity: 'uniformity', Sharpness: 'sharpness', Eccentricity: 'eccentricity' } },
+  CMP_TONEMAP: { old: { Key: 'key', Balance: 'offset', Gamma: 'gamma', Intensity: 'intensity', Contrast: 'contrast', 'Light Adaptation': 'adaptation', 'Chromatic Adaptation': 'correction' } },
+  CMP_ANTIALIAS: { old: { Threshold: 'threshold', 'Contrast Limit': 'contrast_limit', 'Corner Rounding': 'corner_rounding' } },
+  CMP_MASK: { old: { 'Size X': 'size_x', 'Size Y': 'size_y', Feather: 'use_feather', ...MOVING } },
+  CMP_PLANE_TRACK_DEFORM: { set: { tracking_object: 'object', plane_track_name: 'plane' }, old: MOVING },
+  CMP_STABILIZE: { set: { filter_type: 'filter' }, old: { Invert: 'invert' } },
+  CMP_MOVIE_DISTORTION: { set: { distortion_type: 'direction' } },
+  CMP_TRACK_POS: { set: { tracking_object: 'object', track_name: 'track' } },
+  CMP_KEYING_SCREEN: { set: { tracking_object: 'object' }, old: { Smoothness: 'smoothness' } },
+  CMP_CRYPTOMATTE_LEGACY: { in: { image: 'Image' } },
+  CMP_DENOISE: { old: { HDR: 'use_hdr' } },
   CMP_SWITCH: { in: { Switch: 'Check' }, old: { Check: 'check' } },
-  CMP_SEPARATE: { out: { Red: 'R', Green: 'G', Blue: 'B', Alpha: 'A' } },
-  CMP_COMBINE: { in: { Red: 'R', Green: 'G', Blue: 'B', Alpha: 'A' } },
   CMP_ALPHA_CONVERT: { set: { mapping: 'mode' }, values: { mode: { STRAIGHT_TO_PREMUL: 'PREMULTIPLY', PREMUL_TO_STRAIGHT: 'STRAIGHT' } } },
-  CMP_ID_MASK: { old: { Index: 'index' } },
+  CMP_ID_MASK: { old: { Index: 'index', 'Anti-Alias': 'use_antialiasing' } },
   CMP_RENDER_LAYERS: {
     out: {
       DiffDir: 'Diffuse Direct', DiffInd: 'Diffuse Indirect', DiffCol: 'Diffuse Color', GlossDir: 'Glossy Direct', GlossInd: 'Glossy Indirect', GlossCol: 'Glossy Color', TransDir: 'Transmission Direct', TransInd: 'Transmission Indirect', TransCol: 'Transmission Color',
@@ -110,7 +126,7 @@ const NAMES_HERE = {
 };
 
 /** Settings that say nothing about the result here: how a panel looks, how Blender runs a node, which of its renderers an output is for. */
-const QUIET = new Set(['use_auto_update', 'socket_idname', 'shrink', 'label_size', 'text', 'use_auto_refresh', 'use_high_precision', 'use_preview', 'quality', 'prefilter', 'target', 'use_alpha:CMP_OUTPUT', 'use_alpha:CMP_VIEWER']);
+const QUIET = new Set(['use_auto_update', 'socket_idname', 'shrink', 'label_size', 'text', 'use_auto_refresh', 'use_high_precision', 'use_preview', 'target', 'use_alpha:CMP_OUTPUT', 'use_alpha:CMP_VIEWER']);
 
 const plain = (name) => String(name).toLowerCase().replace(/[\s_/.-]/g, '').replace(/colour/g, 'color').replace(/^fac$/, 'factor');
 const snake = (idname) => idname.replace(/^(ShaderNode|GeometryNode|FunctionNode|CompositorNode)/, '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toUpperCase();
@@ -164,7 +180,7 @@ export function nodeSettings(file, node) {
     const raw = readAt(node, storage, where);
     if (raw == null) continue;
     if (typeof how === 'string') out[name] = { value: how.split(' ')[raw] ?? null, was };
-    else if (how && typeof how === 'object') out[name] = { value: how[raw] ?? null, was };
+    else if (how && typeof how === 'object') out[name] = { value: how[how.bits ? raw & how.bits : raw] ?? null, was };
     else if (how) out[name] = { value: Boolean(raw & Math.abs(how)) !== how < 0, was: Boolean(was) };
     else out[name] = { value: raw, was };
   }
@@ -203,7 +219,7 @@ export function nodeLists(file, node) {
 }
 
 /** A colour ramp's stops and how it goes between them. */
-function readRamp(band) {
+export function readRamp(band) {
   const stops = [];
   for (let i = 0; i < Math.min(32, band.get('tot') ?? 0); i++) {
     const stop = band.item('data', i);
@@ -223,7 +239,7 @@ export function readCurveMapping(file, mapping) {
     const block = map && follow(file, map.get('curve'));
     const count = map?.get('totpoint') ?? 0;
     if (!block || !struct || !count) return null;
-    return Array.from({ length: count }, (_, n) => { const p = record(file, struct, block.data + n * struct.size); return { x: p.get('x'), y: p.get('y'), handle: (p.get('flag') ?? 0) & 2 ? 'VECTOR' : 'AUTO' }; });
+    return Array.from({ length: count }, (_, n) => { const p = record(file, struct, block.data + n * struct.size); return { x: p.get('x'), y: p.get('y'), handle: (p.get('flag') ?? 0) & 2 ? 'VECTOR' : (p.get('flag') ?? 0) & 4 ? 'AUTO_CLAMPED' : 'AUTO' }; });
   });
 }
 
@@ -382,7 +398,7 @@ export function readBlendTree(file, tree, kind, ctx, inside = null) {
         if (fitted != null) r.app.values[ours.name] = fitted;
       }
     } else {
-      const type = variantOf(file, r, into) ?? nodeTypeFor(idname, kind);
+      const type = nodeTypeFor(idname, kind);
       if (!type) { if (!(flag & NODE.MUTED)) say(r.shown); continue; }
       r.app = createNode(type);
       graph.nodes.push(r.app);
@@ -434,7 +450,7 @@ export function readBlendTree(file, tree, kind, ctx, inside = null) {
           break;
         }
         const want = ours.find((x) => x.name === name);
-        if (source.r && kind === 'COMPOSITOR' && nodeSockets(source.r.app).outputs.find((x) => x.name === out)?.type === 'IMAGE') {
+        if (source.r && kind === 'COMPOSITOR' && !NODE_TYPES[r.app.type].comp && ours.some((x) => x.type === 'IMAGE') && nodeSockets(source.r.app).outputs.find((x) => x.name === out)?.type === 'IMAGE') {
           // What a picture is to a number: a place by place strength where the node has one, pixel by pixel in plain arithmetic, its mean otherwise.
           if (want?.type === 'COLOR' || want?.type === 'VECTOR') { say(`${r.shown}: a picture wired into ${s.get('name')}`); break; }
           if (want?.type === 'VALUE' && name !== 'Fac' && ours.some((x) => x.type === 'IMAGE')) say(`${r.shown}: the picture wired into ${s.get('name')} counts as its mean`);
@@ -501,10 +517,13 @@ function dress(r, byAddress) {
   place(r.app, r.node, byAddress);
   if (r.flag & NODE.MUTED) r.app.muted = true;
   if (r.flag & NODE.COLLAPSED) r.app.collapsed = true;
+  if (r.idname?.startsWith('GeometryNodeGizmo') && r.ins.some((s) => (s.get('flag') ?? 0) & SOCKET.PINNED)) r.app.values.pinned = true;
   const label = r.node.get('label');
   if (label) r.app.label = label;
 }
 
+/** What a text of the file says. */
+const textOf = (file, text) => listOf(file, text.sub('lines')).map((l) => { const b = follow(file, l.get('line')); return b ? new TextDecoder().decode(file.bytes.subarray(b.data, b.data + (l.get('len') ?? b.size))) : ''; }).join('\n');
 /** What stands in which frame. A frame that fits itself to what it holds is drawn around that. */
 function settleFrames(rows) {
   const frames = new Map(rows.filter((r) => r.app?.type === 'FRAME').map((r) => [r.node.address, r]));
@@ -516,7 +535,14 @@ function settleFrames(rows) {
     done.add(frame);
     const inside = held.get(frame) ?? [];
     for (const r of inside) if (r.app.type === 'FRAME') fit(r);
-    const shrinks = (followed(frame.file, frame.node.get('storage'))?.get('flag') ?? 1) & 1;
+    const own = followed(frame.file, frame.node.get('storage'));
+    const shrinks = (own?.get('flag') ?? 1) & 1;
+    if (shrinks) frame.app.shrink = true; else delete frame.app.shrink;
+    // 20 there is what 12 is here.
+    const size = Math.round((own?.get('label_size') ?? 20) * 0.6);
+    if (size !== 12) frame.app.labelSize = size;
+    const text = followed(frame.file, frame.node.get('id'));
+    if (text) frame.app.values.note = textOf(frame.file, text);
     if (!shrinks || !inside.length) return;
     const boxes = inside.map(({ app, node }) => (app.type === 'FRAME' ? [app.x, app.y, app.x + app.values.width, app.y + app.values.height] : [app.x, app.y, app.x + (node.get('width') || 140), app.y + 40 + 22 * Math.max(nodeSockets(app).inputs.length, nodeSockets(app).outputs.length)]));
     const [x, y, right, bottom] = [Math.min(...boxes.map((b) => b[0])) - 20, Math.min(...boxes.map((b) => b[1])) - 40, Math.max(...boxes.map((b) => b[2])) + 20, Math.max(...boxes.map((b) => b[3])) + 20];
@@ -537,17 +563,6 @@ function pairZones(file, rows) {
   }
 }
 
-/** A node that is one of several here, by how it is set: colours taken apart as hue, saturation and value, a picture made larger evenly. */
-function variantOf(file, r, into) {
-  const settings = () => nodeSettings(file, r.node);
-  if (/^CompositorNode(Separate|Combine)Color$/.test(r.idname)) return settings().mode?.value === 'HSV' ? (r.idname.includes('Sep') ? 'CMP_SEPARATE_HSV' : 'CMP_COMBINE_HSV') : null;
-  if (r.idname !== 'CompositorNodeScale' || (settings().space?.value ?? 'RELATIVE') !== 'RELATIVE') return null;
-  const [x, y] = ['X', 'Y'].map((name) => r.ins.find((s) => s.get('name') === name));
-  if (!x || !y) return null;
-  const [a, b] = [x, y].map((s) => into.get(s.address)?.[0]?.from ?? null);
-  return a === b && (a || Math.abs(socketValue(file, x) - socketValue(file, y)) < 1e-6) ? 'CMP_TRANSFORM' : null;
-}
-
 /** Settings and typed-in values of one node, and what its sockets are called here. */
 function fillNode(file, r, kind, ctx, say, into, rows, tree) {
   const { node, idname, shown, app } = r;
@@ -556,7 +571,7 @@ function fillNode(file, r, kind, ctx, say, into, rows, tree) {
   const names = NAMES_HERE[idname] ?? NAMES_HERE[app.type] ?? NAMES_HERE[app.type.replace(/^GN_/, '')] ?? {};
   const settings = nodeSettings(file, node);
   const known = { ...spec.props, ...spec.options };
-  const told = new Set(Object.values(names.old ?? {}).flat());
+  const told = new Set(Object.values(names.old ?? {}).flat().filter((k) => typeof k === 'string').concat(names.quiet ?? []));
   // A zone's start has the lists of its end.
   const end = ZONE_START.test(idname) ? rows.find((x) => x.node.get('identifier') === followed(file, node.get('storage'))?.get('output_node_id')) : null;
   const lists = nodeLists(file, end?.node ?? node);
@@ -596,54 +611,72 @@ function fillNode(file, r, kind, ctx, say, into, rows, tree) {
     if (fitted != null) app.values[name] = fitted;
   }
   for (const [name, from] of Object.entries(names.old ?? {})) {
+    if (typeof from === 'function') { if (!filled.has(name) && ours.inputs.some((s) => s.name === name)) app.values[name] = from((k) => settings[k]?.value ?? 0); continue; }
     const value = Array.isArray(from) ? Math.max(...from.map((k) => Number(settings[k]?.value ?? 0))) : settings[from]?.value;
-    if (!filled.has(name) && value != null && ours.inputs.some((s) => s.name === name)) app.values[name] = Number(value);
+    if (!filled.has(name) && value != null && ours.inputs.some((s) => s.name === name)) app.values[name] = Array.isArray(value) ? [...value, 1].slice(0, 4) : Number(value);
   }
   for (const finish of after) finish?.();
 }
 
-const curveText = (points) => points.map((p) => `${Number(p.x.toPrecision(5))},${Number(p.y.toPrecision(5))}`).join(' ');
-
 /** Nodes whose settings are more than plain fields, by Blender's name or ours. */
 const SPECIAL = {
+  CMP_NORMAL: ({ file, r, app }) => { app.values.direction = [...(socketValue(file, r.outs[0]) ?? [0, 0, 1])].slice(0, 3); },
   VALUE: ({ file, r, app }) => { app.values.value = socketValue(file, r.outs[0]) ?? 0; },
   RGB: ({ file, r, app }) => { app.values.color = (socketValue(file, r.outs[0]) ?? [0.5, 0.5, 0.5]).slice(0, 3); },
-  CMP_FLIP: ({ r, app, told, file, settings }) => {
+  CMP_FLIP: ({ r, app, told, settings }) => {
     // Two switches since 4.5, one word before.
-    const at = (name) => r.ins.find((s) => s.get('name') === name);
-    const [x, y] = [at('Flip X'), at('Flip Y')];
     told.add('axis');
-    if (!x || !y) { app.values.axis = settings.axis?.value ?? 'X'; return; }
-    for (const e of namedSockets(r.ins)) if (e.socket === x || e.socket === y) told.add(e.key);
-    const on = [x, y].map((s) => Boolean(socketValue(file, s)));
-    app.values.axis = on[0] && on[1] ? 'XY' : on[1] ? 'Y' : 'X';
-    if (!on[0] && !on[1]) app.muted = true;
+    if (!r.ins.some((s) => s.get('name') === 'Flip X')) for (const k of 'XY') app.values[`Flip ${k}`] = Number((settings.axis?.value ?? 'X').includes(k));
   },
   CompositorNodeTranslate: ({ app, told, settings, ctx, into, r }) => {
     if (!settings.use_relative?.value || r.ins.some((s) => ['X', 'Y'].includes(s.get('name')) && into.has(s.address))) return undefined;
     told.add('use_relative');
     return () => { const size = ctx.frameSize ?? [1920, 1080]; ['X', 'Y'].forEach((name, k) => { app.values[name] *= size[k]; }); };
   },
-  CompositorNodeSeparateColor: hueMode,
-  CompositorNodeCombineColor: hueMode,
-  CMP_CROP: ({ r, app, told, file, settings, ctx, say }) => {
-    // The part that stays: in pixels of the picture there, as shares of it here.
+  CMP_CROP: ({ r, app, told, settings, ctx }) => {
+    // Sides in pixels, or as shares of the picture, before 4.5; what stays and where since.
+    for (const name of Object.keys(settings)) told.add(name);
+    if (r.ins.some((s) => s.get('name') === 'Alpha Crop')) return;
     const [w, h] = ctx.frameSize ?? [1920, 1080];
-    const at = (name) => r.ins.find((s) => s.get('name') === name);
-    for (const name of Object.keys(settings)) if (name !== 'use_crop_size') told.add(name);
-    const now = ['X', 'Y', 'Width', 'Height'].map(at);
-    let sides;
-    if (now.every(Boolean)) {
-      for (const e of namedSockets(r.ins)) if (now.includes(e.socket)) told.add(e.key);
-      const [x, y, wide, high] = now.map((s) => socketValue(file, s) ?? 0);
-      sides = [x / w, (x + wide) / w, y / h, (y + high) / h];
-    } else {
-      const s = (name) => settings[name]?.value ?? 0;
-      sides = s('relative') ? ['rel_min_x', 'rel_max_x', 'rel_max_y', 'rel_min_y'].map(s) : [s('min_x') / w, s('max_x') / w, s('max_y') / h, s('min_y') / h];
-      if (sides[2] > sides[3]) sides = [sides[0], sides[1], sides[3], sides[2]];
-    }
-    ['Left', 'Right', 'Bottom', 'Top'].forEach((name, k) => { app.values[name] = Math.max(0, Math.min(1, sides[k])); });
+    const at = (name) => settings[name]?.value ?? 0;
+    const [x0, x1, y0, y1] = at('relative') ? [at('rel_min_x') * w, at('rel_max_x') * w, at('rel_min_y') * h, at('rel_max_y') * h] : [at('min_x'), at('max_x'), at('min_y'), at('max_y')];
+    Object.assign(app.values, { X: Math.round(Math.min(x0, x1)), Y: Math.round(Math.min(y0, y1)), Width: Math.round(Math.abs(x1 - x0)), Height: Math.round(Math.abs(y1 - y0)), 'Alpha Crop': at('use_crop_size') ? 0 : 1 });
   },
+  CMP_FILE_OUTPUT: ({ file, r, app, told, storage, say }) => {
+    for (const k of ['active_input_index', 'base_path', 'save_as_render']) told.add(k);
+    // Nothing is written where this program's user did not say so.
+    if (storage?.get('base_path')) say(`${r.shown}: its folder (${storage.get('base_path')}); choose one here`);
+    Object.assign(app.values, pictureFormat(storage?.sub('format')), { save_as_render: Boolean(storage?.get('save_as_render') ?? 1) });
+    app.values.slots = r.ins.map((s) => {
+      const own = followed(file, s.get('storage'));
+      const path = own?.get('path');
+      return { name: s.get('name'), ...(path && path !== s.get('name') ? { path } : {}), ...(own && !(own.get('use_node_format') ?? 1) ? { own_format: true, ...pictureFormat(own.sub('format')), save_as_render: Boolean(own.get('save_as_render') ?? 1) } : {}) };
+    });
+    const seen = new Set();
+    for (const s of app.values.slots) { const { name } = s; for (let i = 1; seen.has(s.name); i++) s.name = `${name}_${String(i).padStart(3, '0')}`; seen.add(s.name); }
+  },
+  CMP_RENDER_LAYERS: ({ node, say, r }) => { if (node.get('custom1')) say(`${r.shown}: its view layer (number ${node.get('custom1') + 1}); choose one here`); },
+  CMP_IMAGE: (o) => {
+    picture(o);
+    const held = imageLayers(o.ctx.imageEntry?.(o.node.get('id')));
+    if (!held) return;
+    Object.assign(o.app.values, { layer: held.layers[o.storage?.get('layer') ?? 0] ?? held.layers[0], view: held.views[(o.storage?.get('view') ?? 0) - 1] ?? 'ALL' });
+    syncImageNode({ images: [o.ctx.imageEntry(o.node.get('id'))] }, null, o.app);
+  },
+  CMP_TEXTURE: ({ node, app, ctx, r, say }) => { app.values.texture = ctx.texture?.(node.get('id')) ?? ''; if (!app.values.texture) say(`${r.shown}: no texture is set`); },
+  CMP_CRYPTOMATTE: ({ file, node, ctx, storage, app, told, settings, r, say }) => {
+    for (const k of ['use_auto_refresh', 'layer_name', 'source', 'frame_duration', 'frame_start', 'frame_offset', 'use_cyclic', 'entries']) told.add(k);
+    app.values.matteId = matteNames(file, storage);
+    app.values.source = /Material/.test(storage?.get('layer_name') ?? '') ? 'MATERIAL' : /Asset/.test(storage?.get('layer_name') ?? '') ? 'ASSET' : 'OBJECT';
+    if (settings.source?.value !== 'IMAGE') return;
+    const image = ctx.image?.(node.get('id'));
+    const views = imageLayers(ctx.imageEntry?.(node.get('id')))?.views ?? [];
+    Object.assign(app.values, { from: 'IMAGE', image: image ?? null, matte: storage?.get('layer_name') ?? '', view: views[(storage?.sub('iuser')?.get('view') ?? 0) - 1] ?? 'ALL' });
+    if (!image) say(`${r.shown}: ${ctx.whyNoImage?.(node.get('id')) ?? 'no picture is set'}`);
+  },
+  CMP_CRYPTOMATTE_LEGACY: ({ file, storage, app, r }) => { app.values.matteId = matteNames(file, storage); app.values.layers = Math.max(1, r.ins.length - 1); },
+  CMP_MOVIE_CLIP: footage, CMP_STABILIZE: footage, CMP_MOVIE_DISTORTION: footage, CMP_PLANE_TRACK_DEFORM: footage, CMP_TRACK_POS: footage, CMP_KEYING_SCREEN: footage,
+  CMP_MASK: (o) => footage(o, 'mask'),
   TEX_IMAGE: picture,
   TEX_ENVIRONMENT: picture,
   COLOR_RAMP: ({ storage, app, known, say, r }) => {
@@ -659,15 +692,15 @@ const SPECIAL = {
     told.add('filepath').add('mode');
     const text = followed(file, node.get('id'));
     if (!text) { app.values.source = ''; say(`${r.shown}: its script is an outside file${node.get('storage') !== '0' && followed(file, node.get('storage'))?.get('filepath') ? ` (${followed(file, node.get('storage')).get('filepath')})` : ''}`); return; }
-    app.values.source = listOf(file, text.sub('lines')).map((l) => { const b = follow(file, l.get('line')); return b ? new TextDecoder().decode(file.bytes.subarray(b.data, b.data + (l.get('len') ?? b.size))) : ''; }).join('\n');
+    app.values.source = textOf(file, text);
   },
   RGB_CURVES: drawnCurves,
   VECTOR_CURVES: drawnCurves,
   FLOAT_CURVE: drawnCurves,
-  CMP_CURVES: ({ file, storage, app }) => {
-    const curves = storage ? readCurveMapping(file, storage) : [];
-    ['curveR', 'curveG', 'curveB', 'curve'].forEach((key, i) => { if (curves[i]) app.values[key] = curveText(curves[i]); });
-  },
+  CMP_CURVES: drawnCurves,
+  CMP_TIME: drawnCurves,
+  CMP_VECTOR_CURVES: drawnCurves,
+  CMP_HUE_CORRECT: drawnCurves,
   // Legacy colour nodes are the new ones set to their colour space.
   ShaderNodeCombineHSV: ({ set }) => set('mode', 'HSV', 'RGB'),
   ShaderNodeSeparateHSV: ({ set }) => set('mode', 'HSV', 'RGB'),
@@ -678,20 +711,35 @@ function drawnCurves({ file, storage, app, known, say, r }) {
   const maps = storage ? readCurveMapping(file, storage) : [];
   const names = Object.keys(known.curves ?? {});
   const order = names.length === 4 ? ['R', 'G', 'B', 'C'] : names;
-  app.values.curves = Object.fromEntries(names.map((name) => [name, maps[order.indexOf(name)]?.map((p) => [...tidy([p.x, p.y]), ...(p.handle === 'VECTOR' ? ['VECTOR'] : [])]) ?? known.curves[name]]));
+  app.values.curves = Object.fromEntries(names.map((name) => [name, maps[order.indexOf(name)]?.map((p) => [...tidy([p.x, p.y]), ...(p.handle === 'AUTO' ? [] : [p.handle])]) ?? known.curves[name]]));
+  const extrapolated = Boolean((storage?.get('flag') ?? 0) & 16);
+  if ('extend' in known) { app.values.extend = extrapolated ? 'EXTRAPOLATED' : 'HORIZONTAL'; if ('tone' in known) app.values.tone = storage?.get('tone') ? 'FILMLIKE' : 'STANDARD'; return; }
+  if (NODE_TYPES[app.type].curveWrap) return;
   const start = storage?.sub('clipr')?.get('xmin') ?? 0;
   if ((storage?.get('flag') ?? 0) & 16 && Object.values(app.values.curves).some((c) => c[0][0] > start + 1e-6 || c.at(-1)[0] < 1 - 1e-6)) say(`${r.shown}: curves that go on past their last points`);
 }
 
-/** In which way a colour is taken apart, where that chose the node. */
-function hueMode({ app, told }) {
-  if (app.type.endsWith('_HSV')) told.add('mode');
-  if (app.type.endsWith('_HSV') || app.type === 'CMP_SEPARATE' || app.type === 'CMP_COMBINE') told.add('ycc_mode');
+const FILE_TYPES = { 0: 'TARGA', 4: 'JPEG', 14: 'TARGA', 17: 'PNG', 20: 'BMP', 21: 'HDR', 22: 'TIFF', 23: 'OPEN_EXR', 28: 'OPEN_EXR_MULTILAYER', 35: 'WEBP' };
+/** How pictures are written: the settings of the file's kind of picture, as the File Output node has them. */
+function pictureFormat(f) {
+  if (!f) return {};
+  return { format: FILE_TYPES[f.get('imtype')] ?? 'PNG', color_mode: { 8: 'BW', 24: 'RGB' }[f.get('planes')] ?? 'RGBA', color_depth: { 2: '8', 4: '16', 8: '16', 16: '16', 32: '32', 64: '32' }[f.get('depth')] ?? '8', quality: f.get('quality') ?? 90, exr_codec: f.get('exr_codec') ? 'ZIP' : 'NONE' };
+}
+
+/** The names a cryptomatte node keeps, or the ids of those without a name. */
+const matteNames = (file, storage) => (storage ? listOf(file, storage.sub('entries')) : []).map((e) => e.get('name') || `<${e.get('encoded_hash')}>`).join(', ');
+
+/** What a node of the compositor reads: a movie clip, or a mask. */
+function footage({ node, app, ctx, r, say }, what = 'clip') {
+  const id = ctx[what]?.(node.get('id'));
+  app.values[what] = id ?? '';
+  if (!id) say(`${r.shown}: ${what === 'mask' ? 'no mask is set' : 'no movie clip is set'}`);
 }
 
 function picture({ node, app, ctx, r, say }) {
   const id = ctx.image?.(node.get('id'));
   app.values.image = id ?? null;
+  if (id && ctx.imageIsPlain?.(node.get('id')) && NODE_TYPES[app.type]?.options?.colorspace) app.values.colorspace = 'Non-Color';
   if (!id) say(`${r.shown}: ${ctx.whyNoImage?.(node.get('id')) ?? 'no picture is set'}`);
 }
 
@@ -756,6 +804,7 @@ export function readNodesModifier(m, c) {
     const value = s.carries === 'Menu' ? menuWord(file, tree, s, raw) : fitValue(raw, s.carries, { type: typeHere(s.carries, 'GEOMETRY') }, { object: c.link, collection: c.collection, material: c.material, image: c.image });
     if (value != null) mod.inputs[s.name] = value;
   }
+  Object.defineProperty(mod, 'socketNames', { value: Object.fromEntries(face.inputs.map((s) => [s.id, s.name])), configurable: true });
   for (const s of face.outputs) { const attribute = told.get(`${s.id}_attribute_name`); if (s.carries !== 'Geometry' && attribute) mod.outputs[s.name] = attribute; }
   return mod;
 }

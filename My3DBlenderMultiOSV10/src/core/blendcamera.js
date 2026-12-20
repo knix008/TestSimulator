@@ -1,9 +1,11 @@
 // Cameras of a .blend file: lens, film, opening, panoramas, what helps framing, and the pictures behind or before the scene.
-import { listOf } from './blendfile.js';
+import { follow, listOf } from './blendfile.js';
 import { nameOf } from './blendmaterials.js';
 import { followed, readProperties } from './blendnodes.js';
-import { tidy } from './blendsettings.js';
+import { recordAt, tidy } from './blendsettings.js';
+import { lensParameters } from './customcamera.js';
 import { BACKGROUND_DEFAULTS, LENS_DEFAULTS } from './lens.js';
+import { SAFE_DEFAULTS } from './scenepresets.js';
 
 const DEG = 180 / Math.PI;
 const PANORAMA_NUMBERS = ['EQUIRECTANGULAR', 'FISHEYE_EQUIDISTANT', 'FISHEYE_EQUISOLID', 'MIRRORBALL', 'FISHEYE_LENS_POLYNOMIAL', 'EQUIANGULAR_CUBEMAP_FACE', 'CENTRAL_CYLINDRICAL'];
@@ -15,14 +17,29 @@ const BACK = { SCENE_CLIP: 4, OFF: 8, FRONT: 16, KEEP_SHAPE: 32, CROP: 64, FLIP_
  * Fills `camera` from a Camera block. `c`: { say, image(pointer) → id, object(pointer) → id, focusOn(pointer) }; `focusOn` is called with the object
  * the camera keeps sharp, once everything has its place.
  */
+/** A lens written as a script in a text of the file, with what its parameters are set to. */
+function readLensScript(file, data) {
+  const text = recordAt(file, data.get('custom_shader'));
+  if (!text || data.get('custom_mode')) return null;
+  const decode = new TextDecoder();
+  const source = listOf(file, text.sub('lines')).map((l) => { const b = follow(file, l.get('line')); return b ? decode.decode(file.bytes.subarray(b.data, b.data + (l.get('len') ?? b.size))) : ''; }).join('\n');
+  const script = { text: null, name: nameOf(text, 'lens.osl'), source, values: {} };
+  const set = readProperties(file, data.sub('id')?.get('properties')).get('cycles_custom');
+  if (set instanceof Map) for (const s of lensParameters(script)) { const v = set.get(s.name); if (v !== undefined) script.values[s.name] = Array.isArray(v) ? tidy(v) : typeof v === 'boolean' ? Number(v) : tidy(v); }
+  return script;
+}
+
 export function readCamera(file, data, camera, c) {
   // Before these settings had fields of their own the renderer kept them with the camera's properties, and only those that were changed.
   const extra = readProperties(file, data.sub('id')?.get('properties')).get('cycles') ?? new Map();
   const get = (key, def) => tidy(data.get(key) ?? extra.get(key) ?? def);
   const turn = (key, def) => tidy((data.get(key) ?? extra.get(key) ?? def / DEG) * DEG);
   const type = data.get('type') ?? 0;
-  if (type === 3) c.say('the lens written as a script, here a perspective one');
-  camera.kind = ['PERSP', 'ORTHO', 'PANO'][type] ?? 'PERSP';
+  camera.kind = ['PERSP', 'ORTHO', 'PANO', 'CUSTOM'][type] ?? 'PERSP';
+  if (type === 3) {
+    const script = readLensScript(file, data);
+    if (script) camera.script = script; else { camera.kind = 'PERSP'; c.say('the lens written as a script in a file outside, here a perspective one'); }
+  }
   camera.fit = ['AUTO', 'HORIZONTAL', 'VERTICAL'][data.get('sensor_fit') ?? 0] ?? 'AUTO';
   Object.assign(camera, {
     lens: get('lens', camera.lens), sensor: get('sensor_x', camera.sensor), sensorHeight: get('sensor_y', LENS_DEFAULTS.sensorHeight), shiftX: get('shiftx', 0), shiftY: get('shifty', 0),
@@ -60,9 +77,9 @@ export function readCamera(file, data, camera, c) {
   camera.passepartout = Boolean(flag & FLAG.DIM);
   camera.passepartoutAlpha = get('passepartalpha', 0.5);
   camera.safeAreas = Boolean(flag & FLAG.SAFE);
+  camera.safe = { ...SAFE_DEFAULTS, center: Boolean(flag & FLAG.SAFE_CENTER) };
   camera.guides = Object.keys(GUIDE_BITS).filter((k) => lines & GUIDE_BITS[k]);
   if (lines & 0xf0) c.say('its golden and harmony triangles as guides');
-  if (flag & FLAG.SAFE && flag & FLAG.SAFE_CENTER) c.say('its safe areas for another picture shape');
 
   const pictures = listOf(file, data.sub('bg_images')).map((b, i) => readBackground(file, b, { ...c, say: (text) => c.say(`background ${i + 1}: ${text}`) }));
   if (pictures.length) { camera.backgrounds = pictures; camera.showBackgrounds = Boolean(flag & FLAG.BACKGROUNDS); }
@@ -79,9 +96,8 @@ function readBackground(file, b, c) {
   };
   if (out.source === 'CLIP') {
     out.undistorted = Boolean((b.sub('cuser')?.get('render_flag') ?? 0) & 1);
-    const clip = followed(file, b.get('clip'));
-    if (clip || flag & BACK.SCENE_CLIP) c.say(`the movie clip${clip ? ` ${nameOf(clip, 'Clip')}` : ' of the scene'} is an outside file; its place and look are kept, open the clip and pick it there`);
-  } else if (b.get('ima')) {
+    out.clip = (flag & BACK.SCENE_CLIP ? c.footage?.active : c.footage?.clip(b.get('clip'))) ?? null;
+  } else if (followed(file, b.get('ima'))) {
     out.image = c.image(b.get('ima'));
     if (!out.image) c.say('its picture is not in the file or not in a format that is read here');
   }

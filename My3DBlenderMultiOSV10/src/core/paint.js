@@ -37,7 +37,7 @@ function blendPixel(rgba, i, color, k, blend) {
  * brush's own colour through where the picture is light. `size`: how wide one copy is, in the units of x and y (y runs down); `angle` in degrees.
  */
 export function stencilOf(image, { mode = 'COLOR', size = 256, angle = 0, offset = [0, 0] } = {}) {
-  const { width, height, rgba } = image;
+  const { width, height, rgba, data } = image;
   const turn = (angle * Math.PI) / 180;
   const [c, s, scale] = [Math.cos(turn), Math.sin(turn), width / Math.max(1e-9, size)];
   return (x, y) => {
@@ -45,9 +45,10 @@ export function stencilOf(image, { mode = 'COLOR', size = 256, angle = 0, offset
     const px = Math.floor((dx * c - dy * s) * scale);
     const py = Math.floor((dx * s + dy * c) * scale);
     const i = ((((py % height) + height) % height) * width + (((px % width) + width) % width)) * 4;
-    const color = [rgba[i] / 255, rgba[i + 1] / 255, rgba[i + 2] / 255];
-    const a = rgba[i + 3] / 255;
-    return mode === 'MASK' ? { color: null, k: (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]) * a } : { color, k: a };
+    const color = data ? [data[i], data[i + 1], data[i + 2]] : [rgba[i] / 255, rgba[i + 1] / 255, rgba[i + 2] / 255];
+    const a = data ? data[i + 3] : rgba[i + 3] / 255;
+    if (data && mode !== 'MASK') return { color, k: a, light: true };
+    return mode === 'MASK' ? { color: null, k: Math.min(1, 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]) * a } : { color, k: a };
   };
 }
 

@@ -4,7 +4,7 @@
 import { v3 } from './mesh.js';
 import { Vector } from './pymath.js';
 import { NATURE } from './viewmap.js';
-import { Chain, Follower, LineEngine, Stroke, StrokeVertex, between, materialAt, measure, pointsOf, resampled } from './strokes.js';
+import { Chain, Follower, LineEngine, Noise, Stroke, StrokeVertex, between, materialAt, measure, pointsOf, resampled, seeded } from './strokes.js';
 import { curvatureAt } from './linestyle.js';
 import { styleLibrary } from './freestyle-pylib.js';
 
@@ -191,7 +191,7 @@ export function freestyleModule(kit, interp) {
     get curvilinear_abscissa() { return this.js.s; }, set curvilinear_abscissa(s) { this.js.s = s; },
     get stroke_length() { return this.js.u ? this.js.s / this.js.u : this.js.whole ?? 0; }, set stroke_length(l) { this.js.whole = l; },
     get u() { return this.js.u; },
-    __getitem__(i) { return this.js.p2[num(i)]; },
+    __getitem__(i) { return this.js.p2[num(i)] ?? raise('IndexError', 'index out of range'); },
     __setitem__(i, v) { this.js.p2[num(i)] = num(v); return null; },
   });
   const ViewVertex = define('ViewVertex', Interface0D, {
@@ -294,7 +294,7 @@ export function freestyleModule(kit, interp) {
     get material() { return materialOf(faceAt(this.js)); },
     get face_mark() { return markOf(faceAt(this.js)); },
   });
-  const slotOf = (tri) => state.map.tris[tri]?.material ?? 0;
+  const slotOf = (tri) => state.map.tris[tri]?.mat ?? 0;
   const edge = (e) => wrap(e?.smooth ? FEdgeSmooth : FEdgeSharp, e);
 
   const ViewEdge = define('ViewEdge', Interface1D, {
@@ -377,7 +377,7 @@ export function freestyleModule(kit, interp) {
     get texture_id() { return int(this.js.textureId ?? 0); }, set texture_id(i) { this.js.textureId = i; },
     get tips() { return this.js.tips; }, set tips(t) { this.js.tips = Boolean(t); },
     compute_sampling(n) { return this.js.length / Math.max(1, num(n) - this.js.verts.length + 1); },
-    resample(x) { if (typeof x === 'number') this.js.resampleTo(x); else this.js.resample(num(x)); return null; },
+    resample(x) { if (typeof x === 'number') this.js.resampleEven(x); else this.js.resample(num(x)); return null; },
     update_length() { this.js.update(); return null; },
     remove_all_vertices() { this.js.verts = []; this.js.update(); return null; },
     remove_vertex(v) { const i = this.js.verts.indexOf(v.js); if (i < 0) raise('ValueError', 'the vertex is not in the stroke'); this.js.verts.splice(i, 1); this.js.update(); return null; },
@@ -521,7 +521,7 @@ export function freestyleModule(kit, interp) {
   const functions1 = kinds(UnaryFunction1D, ['Double', 'EdgeNature', 'Float', 'Unsigned', 'Vec2f', 'Vec3f', 'VectorViewShape', 'Void']);
 
   const NoiseClass = define('Noise', null, {
-    __init__: method('seed=-1', function init(seed) { this.js = kit.noise(seed < 0 ? state.random() * 1e6 : seed); return null; }),
+    __init__: method('seed=-1', function init(seed) { this.js = new Noise(seed < 0 ? Math.floor(state.random() * 1e6) : seed); return null; }),
     turbulence1: method('v, freq, amp, oct=4', function t1(v, f, a, o) { return this.js.turbulence1(v, f, a, o); }),
     turbulence2: method('v, freq, amp, oct=4', function t2(v, f, a, o) { return this.js.turbulence2(Array.from(v, num).slice(0, 2), f, a, o); }),
     turbulence3: method('v, freq, amp, oct=4', function t3(v, f, a, o) { return this.js.turbulence3(Array.from(v, num).slice(0, 3), f, a, o); }),
@@ -535,7 +535,6 @@ export function freestyleModule(kit, interp) {
   // ───────────────────────────────────────────── operators
 
   const op = (signature, fn) => { const run = method(signature, fn); return native('operator', (args, kwargs) => out(run(null, args, kwargs, 'Operators'))); };
-  const whole = native('always', () => true);
   const chaining = (rule, stop, both) => {
     const e = engine();
     if (!e.selected.length) return null;
@@ -545,7 +544,7 @@ export function freestyleModule(kit, interp) {
     for (const x of e.map.viewEdges) delete x.stamp;
     return null;
   };
-  const onPoints = (verts) => { const js = { list: () => verts, i: 0, dir: 1, started: false, kind: CurvePoint }; const it = new PyInstance(Interface0DIterator); it.js = js; return (i) => { js.i = i; js.started = false; return it; }; };
+  const onPoints = (verts) => { for (const v of verts) if (!v.sv) v.u = 0; const js = { list: () => verts, i: 0, dir: 1, started: false, kind: CurvePoint }; const it = new PyInstance(Interface0DIterator); it.js = js; return (i) => { js.i = i; js.started = false; return it; }; };
   const Operators = new PyClass('Operators', [], new Map(Object.entries({
     reset: op('delete_strokes=True', (strokes) => { const e = engine(); e.clear(); if (strokes !== false) e.strokes = []; return null; }),
     select: op('pred', (pred) => {
@@ -584,7 +583,6 @@ export function freestyleModule(kit, interp) {
     get_chain_from_index: op('i', (i) => chainOf(engine().chains[i]) ?? raise('IndexError', 'index out of range')),
     get_stroke_from_index: op('i', (i) => strokeOf(engine().strokes[i]) ?? raise('IndexError', 'index out of range')),
   })));
-  void whole;
 
   const types = {
     AdjacencyIterator, BBox, BinaryPredicate0D, BinaryPredicate1D, Chain: ChainClass, ChainingIterator, Curve, CurvePoint, CurvePointIterator, FEdge, FEdgeSharp, FEdgeSmooth, Id, IntegrationType, Interface0D, Interface0DIterator,
@@ -600,18 +598,18 @@ export function freestyleModule(kit, interp) {
   return module;
 }
 
-/** Runs style modules one after another over a view map; gives the strokes each has made: [{ name, strokes }]. */
-export function runStyleModules(doc, map, modules, createPython, random) {
+/** Runs style modules one after another over a view map; gives the strokes each has made: [{ name, strokes, printed, error }]. */
+export function runStyleModules(doc, map, modules, createPython) {
   const out = [];
   for (const m of modules) {
     const text = doc.texts?.find((t) => t.id === m.text);
     if (!text) continue;
     const printed = [];
-    const python = createPython(doc, (line) => { printed.push(line); });
+    const python = createPython((line) => { printed.push(line); });
     const state = python.interp.modules.freestyle[STATE];
-    Object.assign(state, { map, doc, engine: new LineEngine(map), random: random(doc.render.seed ?? 0) });
-    python.run(text.body, text.name);
-    out.push({ name: text.name, strokes: state.engine.strokes, printed });
+    Object.assign(state, { map, doc, engine: new LineEngine(map), random: seeded(doc.render.seed ?? 0) });
+    const error = python.run(text.body);
+    out.push({ name: text.name, strokes: state.engine.strokes, printed, error });
   }
   return out;
 }

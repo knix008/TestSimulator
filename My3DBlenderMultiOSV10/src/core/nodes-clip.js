@@ -3,6 +3,7 @@
 // They read the document and the clip's pictures from the context: ctx.doc, ctx.frame (the scene's) and ctx.clipFrame(clip, n),
 // which gives { width, height, rgba } or null and must already have the frame (see clipFramesFor). Places in a clip are scaled to
 // the picture at hand, so a clip larger than the render still fits it.
+import { frameThere } from './comp/footage.js';
 import { clipCamera, distortImage } from './lensdist.js';
 import { rasterizeMask } from './mask.js';
 import { markerAt, moveImage, stabilizationAt, warpToCorners } from './tracktools.js';
@@ -17,14 +18,21 @@ const frameIn = (clip, frame) => Math.max(0, Math.min(lengthOf(clip) - 1, Math.r
 export function clipFramesFor(doc, graph = doc.compositor, out = []) {
   for (const node of graph?.nodes ?? []) {
     if (node.group?.graph) clipFramesFor(doc, node.group.graph, out);
-    if (node.type !== 'CMP_MOVIE_CLIP' && node.type !== 'CMP_KEYING_SCREEN') continue;
+    if (node.type === 'CMP_IMAGE' && node.values?.clip) {
+      if (node.values.passes?.length) continue; // Its layers are read from the files.
+      const clip = clipOf(doc, node.values.clip);
+      const n = frameThere(node.values, doc.frame ?? 1);
+      if (clip && n >= 1 && n <= lengthOf(clip)) out.push([clip, n - 1]);
+      continue;
+    }
+    if (!/^CMP_(MOVIE_CLIP|KEYING_SCREEN)(_V1)?$/.test(node.type)) continue;
     const clip = clipOf(doc, node.values?.clip);
     if (clip && lengthOf(clip)) out.push([clip, frameIn(clip, doc.frame ?? 1)]);
   }
   return out;
 }
 
-const toLinear = ({ width, height, rgba }) => { const data = new Float32Array(width * height * 4); for (let i = 0; i < data.length; i += 4) { const a = rgba[i + 3] / 255; for (let c = 0; c < 3; c++) data[i + c] = LINEAR[rgba[i + c]] * a; data[i + 3] = a; } return { width, height, data }; };
+const toLinear = ({ width, height, rgba, data: light }) => { const data = new Float32Array(width * height * 4); if (light) for (let i = 0; i < data.length; i++) data[i] = light[i] * (i % 4 < 3 ? light[i | 3] || 1 : 1); else for (let i = 0; i < data.length; i += 4) { const a = rgba[i + 3] / 255; for (let c = 0; c < 3; c++) data[i + c] = LINEAR[rgba[i + c]] * a; data[i + 3] = a; } return { width, height, data }; };
 /** A picture at another size; made smaller, every source pixel counts. */
 function fitPicture(img, width, height, fit) {
   if (fit === 'ORIGINAL' || (img.width === width && img.height === height)) return img;

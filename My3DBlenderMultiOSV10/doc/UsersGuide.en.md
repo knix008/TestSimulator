@@ -37,6 +37,16 @@ The `sample` folder holds samples by level. Choose one from the level groups in 
 
 The bar at the top has the File, Edit, Render, Window and Help menus, the workspace tabs, and the language, theme, preferences and about buttons. Each menu title has a coloured icon, and so has every row of the menus and their submenus. The buttons of every toolbar, area header and tab bar draw their icons in colour by kind too (a pressed button follows its own text colour, so the icon reads on the accent). Below it are the **Tools & Library** panel on the left and the editor areas on the right, and at the bottom the status bar.
 
+### Areas and properties
+
+- The right button on the line between two areas splits, joins or swaps them. An area also opens in a window of its own.
+- The right button on a property opens its menu. **Backspace** puts back its first value, and **Ctrl + Shift + C** copies its path for scripts.
+- **F3** finds a command, **F9** adjusts the last operation and **Shift + R** repeats it.
+- The **eyedropper** picks a colour from the screen. Over a render or an image it reads the exact light, not the colour shown.
+- **Alt + F5** (**F5** on the desktop) moves the panel or header under the pointer to the opposite side.
+- In quad view, the right-click menu of the header offers **Lock Rotation**, **Sync Zoom and Pan** and **Clip to the Other Views**.
+- The **File** menu recovers work that was saved automatically, and saves with the next number (Ctrl + Alt + S).
+
 ### The Tools & Library panel
 
 It is on the left of every workspace. The **‹** button in its header folds it to a thin strip and back, and typing in the search box at the top keeps only what matches. A click on a section's title folds it, and the panel remembers. Items that cannot be used now (a modifier with no object selected, say) are dimmed.
@@ -78,12 +88,15 @@ The button at the top left of an area changes its editor type. Right-click an ar
 | Turn the view | Drag with the right button, the middle button, Alt + left button, or drag the axis widget at the top right |
 | Pan | Shift + drag with the right or middle button, or drag the hand button |
 | Zoom | Wheel, Ctrl + drag with the right or middle button, or drag the magnifier button |
+| Touchpad | Pinch with two fingers to zoom, slide two fingers to orbit |
 | Front, right, top view | Numpad 1, 3, 7 (with Ctrl: the opposite side) |
 | Camera view | Numpad 0 |
 | Perspective / orthographic | Numpad 5 |
 | Frame all, frame selected | Home, Numpad . |
 | Toolbar, sidebar | T, N |
 | Operator search | F3 |
+
+While orbiting, panning or moving with G, R or S, the pointer goes on from the other side when it reaches the edge of the 3D view. This works on the desktop only and can be turned off with **Keep going past the edge (desktop)** in Preferences. **Select All** and **Deselect All** change only visible objects; hidden objects keep their selection. When F12 renders and no Image Editor is open, a **Render Result** window opens.
 
 The right button opens the menu when it is pressed without dragging. Clicking the same place again selects what lies behind, and clicking empty space deselects. Every fifth grid line is a heavier one, and zooming redraws the grid with its spacing changed five times over. The grid is always drawn behind the shapes, and looking along an axis it stands across the view. The right column and the side panels fold and unfold with the arrow in their heading. Z opens a round menu of shading modes. The search box at the top of the Properties editor finds settings on the current tab. In Edit Mode, K is the knife: click along the cut and press Enter, and C cuts through to the far side. Shift+Tab turns snapping on and off, and the menu beside it chooses vertex, edge, face or object centre. **Preferences › Mouse and Selection** changes what the mouse does: choose a ready-made style, or set each button with Shift, Ctrl and Alt in the table yourself. The select button, the shape a drag selects with (box, lasso or circle) and the pick distance are there too, with a patch at the side to try them on. How the view turns, what it turns around and the speeds are on the **Navigation** page. On a touchpad, drag the axis widget at the top right, or the hand and magnifier buttons. Clicking an axis looks along it. The buttons on the right of the header choose wireframe, solid, material preview or rendered shading.
 
@@ -105,6 +118,24 @@ Click with the left button to select; hold Shift to add to the selection. Drag f
 
 To turn the object itself, select it and press R, move the mouse and click, or pick the Rotate tool in the toolbar on the left and drag the ring that appears. The Move and Scale tools work the same way.
 
+### More ways to move and select
+
+| Action | Input |
+|---|---|
+| Free rotation | R, R |
+| Bend, shear | Shift + W, Shift + Ctrl + Alt + S |
+| To sphere | Shift + Alt + S |
+| Slide edges, vertices | G, G and Shift + V |
+| Circle select | C |
+| Choose among what overlaps | Alt + click |
+| Walk, fly | Shift + \` |
+| See only the selection | Numpad / |
+| Render region | Ctrl + B |
+
+- While drawing a region to select, Shift adds, Ctrl takes away, and both together keep only what overlaps.
+- **Ctrl + Alt + Numpad 0** moves the camera to where you are looking.
+- Directions to move along are kept under names, and the pivot is the point that turning and scaling go about.
+
 ### Instances
 
 The same thing drawn many times without making copies. Change the original and they all change.
@@ -117,9 +148,67 @@ The same thing drawn many times without making copies. Change the original and t
 
 The scene button at the right of the top bar makes a new scene, copies this one, deletes one and switches between them. Scenes share materials and images.
 
+### Outliner and collections
+
+The Outliner shows what is in the scene as a tree. Its header chooses what to see, such as the view layer, all data or unused data.
+
+- Drag to **move** something to another collection, or hold Ctrl to **link** it there as well. An object can be in several collections.
+- The buttons at the end of a row switch viewing, selecting and rendering. An **excluded** collection is left out of that view layer.
+- **Alt + D** makes a copy that shares its mesh: change one and both change.
+
+### View layers and light linking
+
+- Each **view layer** has its own collections, material, world and samples. After rendering they are put together in the compositor.
+- **Light linking** picks what a light reaches and what casts its shadows. It is under Shading in the Object tab.
+- Add file formats under **Exporters** in the Collection tab, and the collection's objects can be exported again at any time with the same settings.
+- **Shift + number** switches only the collection with that number on or off.
+- **Ray Visibility** sets whether an object or a light is seen by camera, reflection, glass and shadow rays, each on its own. An object can then show in a mirror but not in the picture. It applies to path traced renders only.
+- Lights also show in mirrors and glossy surfaces. **Max Bounces** limits how often the light of each goes on.
+- **Stereo rendering** makes a picture for each eye and saves them as anaglyph, side by side or above each other.
+
+### Volumes
+
+Things with an inside, such as fog, clouds and smoke. Add one from **Add › Volume**, or import an OpenVDB file (.vdb). Numbered files chosen together play as a sequence.
+
+- **Pack** keeps the files inside the project, and **Unpack** saves them as files again.
+- **Grids** in the Data tab lists the values in the file, such as density, temperature and velocity. Point grids show as dots or balls.
+- **Export .vdb** saves volumes and baked smoke. For particles and liquids, choose VDB as the format when exporting.
+
 ### NURBS surfaces
 
 **Add › Surface** has patch, cylinder, sphere and torus. In Edit Mode (Tab) the control points show: click to select, G, R and S to move. Curves work the same. Resolution and order are in the Object Data tab.
+
+### Curves, text and hair curves
+
+Keys in a curve's Edit Mode:
+
+| Action | Input |
+|---|---|
+| Add a point | Ctrl + right button |
+| Extrude | E |
+| Handle type | V |
+| Close, open | Alt + C |
+| Radius, tilt | Alt + S, Ctrl + T |
+
+- The **Pen** and **Draw** tools place points or draw a line by hand.
+- **Text** is typed right in the 3D view after Tab. Selected letters can be bold (Ctrl + B), italic, underlined or have a material of their own.
+- **Lattices** and **metaballs** have an Edit Mode for their points and elements too; a lattice's size is in the Object Data tab.
+- **Hair curves** grow on a surface. Eleven brushes in Sculpt Curves mode add, comb, lengthen and cut them.
+- **Attributes** are named values on points, edges, faces or corners. Make them in the Object Data tab; shaders and nodes read them by name.
+
+### Cameras
+
+With a camera selected, the Object Data tab has the panels **Lens**, **Sensor**, **Depth of Field**, **Viewport Display** and **Background Images**. Numpad 0 goes into the camera view, which shows the frame that will be rendered and darkens what is outside it.
+
+| Panel | What it sets |
+|---|---|
+| Lens | Perspective, orthographic or panoramic; focal length and **shift**, which slides the picture without turning the camera |
+| Sensor | The sensor's width and height, and which side of the picture it fits |
+| Depth of Field | A focus distance or **Focus on Object**, the f-stop, and the opening's blades, rotation and ratio |
+| Viewport Display | Guides for thirds, centre, diagonals and golden ratio, safe areas, and how dark the outside is |
+| Background Images | A picture or movie clip behind or in front of the scene. It is not rendered |
+
+The panoramas are equirectangular, one cube map face, mirror ball, three fisheyes and cylindrical. Path-traced renders show them; the 3D view and the real-time engine use an ordinary lens instead.
 
 ## Editing meshes
 
@@ -166,15 +255,41 @@ The Remesh modifier has Blocks, Smooth and Sharp modes beside Voxel, and these t
 
 The UV menu of the UV Editor has tools for selected points. **Pin** keeps a point where it is through a new unwrap (shown in red), **Weld** brings selected points to one place, **Stitch** moves another island that shares the vertices up against them, **Align** lines them up, and **Minimize Stretch** evens out spacing to the lengths on the model.
 
+The **UV Editor** selects with A, B, C and L and moves with G, R and S like the 3D view. V rips, Alt + V stitches and P pins. 1 to 4 choose points, edges, faces or islands. Ctrl + P packs the islands into the square again, and the layout is saved as SVG or PNG. A mesh can have several **UV maps**; the Data tab chooses the one to render.
+
+### More mesh tools
+
+- The number of cuts in **Subdivide** is for each edge: a plane cut 3 times has 25 vertices.
+- The **Select** menu picks by shape: loops, shortest paths, similar parts, inner faces. Faces hidden with H are left out of editing.
+- **Poly Build** adds faces by clicking empty space and edges.
+- **Symmetrize** makes one half like the other, and **Knife Project** cuts along another object's shape.
+
 ## Modifiers
 
-Add them in the Modifiers tab of the Properties editor. They run in order without changing the original mesh, and Apply bakes one into it. They include Subdivision Surface, Mirror, Array, Solidify, Bevel, Decimate, Boolean, Screw, Weld, Wireframe, Displace, Wave, Smooth, Simple Deform, Cast, Shrinkwrap, Lattice, Armature, Geometry Nodes, Remesh, Multiresolution, Skin, Ocean, Surface Deform, Mesh Deform, Laplacian Smooth, Data Transfer, Weighted Normal and the conversions between volume and mesh. Skin grows a surface around edges, and Ocean makes a sea surface that moves with the frame. Multiresolution gains levels from the Subdivide button on its panel; sculpting then stores the result on the top level and leaves the original mesh as it is.
+Add them in the Modifiers tab of the Properties editor. They run in order without changing the original mesh, and Apply bakes one into it. They include Subdivision Surface, Mirror, Array, Solidify, Bevel, Decimate, Boolean, Screw, Weld, Wireframe, Displace, Wave, Smooth, Simple Deform, Cast, Shrinkwrap, Lattice, Armature, Geometry Nodes, Remesh, Multiresolution, Skin, Ocean, Surface Deform, Mesh Deform, Laplacian Smooth, Data Transfer, Weighted Normal and the conversions between volume and mesh. Skin grows a surface around edges, and Ocean makes a sea surface that moves with the frame. Multiresolution gains levels from the Subdivide button on its panel; the levels to sculpt, show and render are set apart, and work on any level carries over to those above and below.
+
+### Texture blocks
+
+The Texture tab of the Properties editor makes and previews eleven textures, among them clouds, wood, marble, Voronoi and image. The Displace, Warp, Wave, Volume Displace and vertex weight modifiers, force fields, particles and brushes choose from them. One used in several places lists them all under **Used By**, and they change with it.
 
 ## Sculpt and paint
 
 Choose Sculpt, Vertex Paint, Weight Paint or Texture Paint from the mode list in the header. Drag in the 3D view to apply a brush; hold Ctrl for the opposite effect. The bracket keys or Ctrl + wheel change the brush size. Brush settings are in the N sidebar.
 
-In Sculpt, turning on **Dynamic Topology** in the sidebar divides the mesh around the brush to the detail size. **Voxel Remesh** rebuilds the whole mesh with even faces.
+In Sculpt, turning on **Dynamic Topology** in the sidebar divides or merges only the mesh under the brush, to the detail size. The detail is a constant size, relative to the screen or relative to the brush. **Voxel Remesh** rebuilds the whole mesh with even faces, and **Quad Remesh** lays quads along the flow of the shape.
+
+| Brush control | Input |
+|---|---|
+| Size, strength | F, Shift + F |
+| Opposite, smooth | Drag with Ctrl or Shift held |
+| Stroke method | E |
+| Swap colours, pick a colour | X, Shift + X |
+| Box mask, clear the mask | B, Alt + M |
+
+- There are 30 kinds of sculpt brush. Masked parts do not move.
+- **Face sets** are groups of faces shown in colours. Keep only one in view, or take it out as a mesh.
+- **Filters** smooth or inflate the whole mesh at once.
+- Brushes are saved under a name, and **palettes** can take their colours from a picture.
 
 ### Texture paint
 
@@ -190,6 +305,15 @@ Go to the Paint workspace and press **Add Paint Texture** in the sidebar: it mak
 
 They are in the N sidebar of the 3D view, and behind the layers button in the Image Editor's header.
 
+### Image Editor
+
+- The **Image** menu makes, opens, saves and packs images. It also flips, rotates, inverts and resizes them.
+- Files numbered like 1001 and 1002 open as **UDIM tiles**, and files with frame numbers as a **sequence**.
+- **Render slots** keep several renders; J switches between them to compare. Their pictures are gone when the program closes.
+- Drag with Ctrl + B to set a **render region** and render only that.
+- Click the picture to read a pixel. **Scopes** and **Curves** are in the sidebar.
+- Pictures and sequences can be brought into the 3D view as **planes**.
+
 ## Materials and nodes
 
 Make a material in the Material tab of the Properties editor; Use Nodes lets you edit it in the Node Editor. Drag from socket to socket to link, and drag a link off an input to remove it. Add nodes with Shift + A or the right button, and delete them with X.
@@ -198,15 +322,31 @@ The Node Editor's header chooses the shader, world, geometry or compositor tree.
 
 ![The Shading workspace](images/en/shading.png)
 
+### Working with nodes
+
+- Drop a node on a link and it goes in between; the nodes after it make room.
+- The Node menu cuts and mutes links, and puts the chosen nodes in a **frame** or a **group**. A group's sockets and panels are put in order in the sidebar.
+- In geometry nodes a round socket takes one value, a diamond a field (a value for each element), and a diamond with a dot either.
+- Nodes can be copied into another tree, and the search jumps to a node by name.
+- Link a node to a **viewer** to see a result on the way.
+
 ### Displacement and volumes
 
 The Material Output node has **Volume** and **Displacement** inputs beside Surface. A Displacement node wired in really moves the mesh at render time, and the relief shows in the shading too. A material's `displacementMethod` of TRUE keeps only the movement, BUMP only the shading. It does not show in the 3D view, and a dense mesh shows it best.
 
-Principled Volume, Volume Scatter and Volume Absorption on the Volume input fill the mesh with that medium. A texture can drive the density, and with no Surface wired the mesh itself does not show. A volume has one colour, and only the CPU engine renders it.
+Principled Volume, Volume Scatter and Volume Absorption on the Volume input fill the mesh with that medium. A texture can drive the density, and with no Surface wired the mesh itself does not show. Colour and density can differ from place to place.
 
 ### Repeat and simulation zones
 
-Nodes wired between **Repeat Input** and **Repeat Output** in a geometry tree run that many times, each round from the last. Between **Simulation Input** and **Simulation Output** each frame continues from the one before, and the start frame goes back to the incoming geometry. Changing the tree starts over. A zone carries one geometry and no other values.
+Nodes wired between **Repeat Input** and **Repeat Output** in a geometry tree run that many times, each round from the last. Between **Simulation Input** and **Simulation Output** each frame continues from the one before, and the start frame goes back to the incoming geometry. Changing the tree starts over. A zone carries any number of items: geometry, numbers, vectors, colours and more.
+
+The **For Each Element** zone does the same to every point, face or instance on its own, and a **Closure** zone hands a set of nodes on like a value, to be run elsewhere. Simulations and Bake nodes are baked into the project or to files from the modifier's panel.
+
+Geometry nodes work on meshes, curves, points, instances, volumes and Grease Pencil. The inputs of a tree are settings of its modifier, and an attribute's name can stand in place of a value. A node group set as a **tool** is run from the menu of the 3D view.
+
+**Gizmo** nodes put handles to drag in the 3D view: an arrow, a ring, or move, rotate and scale. Gizmos that lead to the active modifier's inputs are shown at once; **Pin in 3D View** shows those of any other node. While dragging, Ctrl moves in steps, Shift moves finely, and Esc or the right button cancels.
+
+A **viewer** inside a repeat or for-each zone shows the values of the round set as **Inspection Index**.
 
 ### Node groups
 
@@ -214,7 +354,7 @@ Shift-click to pick several nodes and press Ctrl + G to make a group. Links cros
 
 ### OSL scripts
 
-In a shader tree, **Add › Texture › Script (OSL)** is a node you write code in. Parameters become sockets. It has numbers and triples, control flow and about 40 functions.
+In a shader tree, **Add › Texture › Script (OSL)** is a node you write code in. Parameters become sockets. It has the whole language: structs, arrays, functions, closures, derivatives (Dx, Dy), noise (Perlin, cell, simplex, Gabor), splines, matrices, colour spaces, strings, textures, attributes and trace. A mistake in the code is shown in the node with its line number. Path Tracing (CPU) works it out at every point.
 
 ```
 shader Rings(float Scale = 7, color A = color(1, 0.8, 0.2), output color Color = 0)
@@ -238,7 +378,7 @@ shader Rings(float Scale = 7, color A = color(1, 0.8, 0.2), output color Color =
 - **Transformation** takes where the target's location, rotation or scale lies in a range and moves the owner the same share of its own range: added to its location or rotation, or as its scale.
 - **Armature** follows one or two bones the way a skinned vertex does, by their weights.
 - **Camera Solver** and **Object Solver** use the camera motion solved in the Movie Clip Editor. Camera Solver moves a camera that way; Object Solver turns the same motion into an object moving in front of a camera that stays put.
-- **Follow Track** goes where a track is seen: on the camera's line of sight at a depth, or at the solved 3D point with **Use 3D**.
+- **Follow Track** goes where a track is seen: on the camera's line of sight at a depth, or at the solved 3D point with **Use 3D**. With a depth object it goes onto that object's surface.
 - **Transform Cache** opens an Alembic (.abc) file with **Open Cache File...** and follows the chosen path's transform frame by frame. The path named like the object is chosen first.
 
 Shrinkwrap, Transformation, Armature and Transform Cache were checked against Blender 4.5 for the same places, frame by frame.
@@ -249,6 +389,24 @@ In an armature's Data tab, each bone has **Add Bone Constraint**: Copy Location,
 
 An **Action** constraint picks a frame of a stored action from where one of the target's location, rotation or scale axes lies between its minimum and maximum, and puts that frame's pose together with the bone's own. The ways of putting them together (before, after, split, replace) are Blender's, and a rotation range is in degrees. Object constraints have the same Action.
 
+### Rigs and poses
+
+With an armature selected, Tab goes to Edit Mode and Ctrl + Tab to Pose Mode.
+
+| Edit Mode | Input | Pose Mode | Input |
+|---|---|---|---|
+| Extrude, forked | E, Shift + E | Clear location, rotation, scale | Alt + G, R, S |
+| Fill, split | F, Y | Copy, paste a pose | Ctrl + C, Ctrl + V |
+| Set parent | Ctrl + P | Paste flipped | Ctrl + Shift + V |
+| Calculate roll | Shift + N | Breakdowner | Shift + E |
+
+- **Bone collections** group bones to show or hide them. M moves to one, Shift + M adds to one. Each bone can have its colour and shape.
+- One bone can have several IK constraints (**Add Another IK**). With **Auto IK** in the Data tab, moving the last bone pulls the connected ones along.
+- **Relative Mirror** moves the bone on the other side along while keeping how far it already was from the mirrored pose.
+- New bones turn by quaternions. The rotation mode can be changed for each bone, and bones of older files keep theirs.
+- **Bendy bones** curve smoothly once they have segments, and **envelopes** move a mesh by distance, without weights.
+- The **pose library** keeps poses with pictures in the Asset Browser. A click applies one, a drag blends it with the current pose, and it can be used flipped.
+
 ### Grease Pencil
 
 Add a Grease Pencil from the Add menu and drag in the 3D view in Draw mode to make lines. The Data tab sets a layer's colour, thickness, opacity and fill. Lines and fills appear in the 3D view and in renders, and lighting does not change them. **Hold Drawings per Frame** shows only the drawing last made at or before each frame. Set the tool to ERASE to rub out where you drag; the Strokes panel smooths, simplifies, subdivides and converts to a mesh.
@@ -257,15 +415,48 @@ With the tool set to **Fill**, a click inside an outline fills it with colour; r
 
 With the tool set to **Sculpt**, dragging reshapes the strokes under the brush: smooth, thickness, strength, grab, push, twist, pinch and randomize, with thickness and strength held per point. The **Interpolate** panel makes a new drawing between the ones before and after the current frame, stroke by stroke in drawing order, and **Interpolate Sequence** fills every frame between them. **Grease Pencil Modifiers** are thickness, offset, noise, smooth, simplify, subdivide, array, mirror, build, tint, opacity, length, dot dash, multiple strokes, time offset, hue/saturation, envelope and outline, and those that follow another object: armature, lattice, hook and shrinkwrap; they change what is shown and leave the strokes alone. **Line Art from Camera** draws the silhouettes, creases and borders of the meshes the camera sees as strokes on a layer of their own; press it again to draw them anew.
 
+#### Editing drawings and layers
+
+The mode list offers drawing strokes, editing, sculpting, vertex paint and weight paint. Menus and brushes change with the mode.
+
+| To do | How |
+|---|---|
+| Brush size and strength | Press **F** or **Shift + F** and move the pointer |
+| Choose points, strokes or segments | **1**, **2**, **3** in Edit Mode |
+| Select similar | **Shift + G** |
+| Extrude, duplicate | **E**, **Shift + D** |
+| Move to another layer, separate | **M**, **P** |
+| Add a blank frame | **Shift + I** |
+| Write a note in the 3D view | Hold **D** and drag |
+
+- The toolbar has **shapes**: line, box, circle, arc, curve and more.
+- In the Data tab, layers go into **groups**, can be locked, and can be **masked** by other layers.
+- **Ghosts of Other Frames** shows the drawings of other frames faintly. They are not in renders.
+- With **Multiframe Editing** on, the keyframes chosen with Shift + click in the Data tab are edited together.
+- The **Effects** tab layers effects on a drawing: blur, glow, shadow, rim, pixelate, wave and more.
+- Select an image empty and run **Trace Image to Grease Pencil** to turn the outlines of the picture into strokes.
+
+
 ## Animation
 
-In the Dope Sheet and Graph Editor, dragging in empty space selects keys with a box, and selected keys move together. A selects all, Alt+A none, X deletes the selection, Shift+D duplicates. Channels are grouped by property, and clicking a group's name folds it. In the Graph Editor a selected key shows handles to drag, and V changes their type (Auto, Vector, Aligned, Free). Clicking a channel on the left brings its extrapolation and F-curve modifiers (Cycles, Noise, Generator, Built-In Function, Stepped, Limits) to the panel on the right. The **Drivers** button in the Graph Editor's header switches to editing drivers. A driver's expression may use only numbers, variables and maths functions. In the NLA, clicking a strip sets its start, scale, repeat, reversal, blend in and out and hold, and it can be split or get a transition to the next strip. On an armature, **Add IK** on a bone gives it live inverse kinematics with a target and a pole, and **Calculate Bone Path** shows where the tip of the bone goes.
+In the Dope Sheet and Graph Editor, dragging in empty space selects keys with a box, and selected keys move together. A selects all, Alt+A none, X deletes the selection, Shift+D duplicates. Channels are in groups such as Object Transforms or a bone's name, and clicking a group's name folds it. In the Graph Editor a selected key shows handles to drag, and V changes their type (Auto, Vector, Aligned, Free). Clicking a channel on the left brings its extrapolation and F-curve modifiers (Cycles, Noise, Generator, Built-In Function, Stepped, Limits) to the panel on the right. The **Drivers** button in the Graph Editor's header switches to editing drivers. A driver's expression may use only numbers, variables and maths functions. In the NLA, clicking a strip sets its start, scale, repeat, reversal, blend in and out and hold, and it can be split or get a transition to the next strip. On an armature, **Add IK** on a bone gives it live inverse kinematics with a target and a pole, and **Calculate Bone Path** shows where the tip of the bone goes.
 
 Set a frame and press I to key location, rotation and scale. In pose mode I keys every bone of the armature, and **Key Pose** in the Data tab keys one bone. Space plays; the left and right arrows step one frame. Dragging the timeline's ruler changes the frame. The Dope Sheet moves keys in time and the Graph Editor changes their values. The right-button menu chooses the interpolation.
 
 The **Action** menu in the Dope Sheet's and NLA's headers saves the current keys as a named action, and assigns a saved action, adds it as an NLA strip or deletes it. Actions are saved in the file, and bones are found by name. In the Dope Sheet an armature's bone keys show under the object in a **Pose** group, by bone name.
 
 **Object › Animation › Calculate Motion Path** draws the way an object goes. **Onion Skin** shows it faintly before and after the current frame.
+
+### Refining keys, and keying sets
+
+- The **Graph Editor**'s Key menu has breakdown, blends, smoothing, decimate, clean, bake, mirror and snap. **Sound to Samples** turns loudness into keys.
+- A **keying set** is a group of properties keyed together. In the 3D view **K** chooses a set and **Shift + K** keys the active one. Make your own in the Scene tab.
+- With the pointer over a property, **I** keys it and **Ctrl + D** adds a driver.
+- In the **NLA**, Tab edits the action inside a strip, and several strips can be put in a meta strip. A speaker's sound is laid out as a strip too.
+- New curves run smoothly. Turn this off in **Preferences › System › New Animation Curves**.
+- Choose some of an action's **slots** to move them to an action of their own.
+- A **speaker** is heard from the camera: louder when near, and from its side. When it moves, its pitch changes too (Doppler). Distance model, speed of sound and Doppler strength are in **Scene › Audio**.
+- **File › Import › BVH** reads motion capture as an armature. It can be exported as well.
 
 ## Physics
 
@@ -284,7 +475,9 @@ Cloth, soft bodies and particles hit the real shape of collision objects. **Self
 | Soft body **Aero** | The air resisting the faces. A plate falling flat drops slowly, one falling edge-on drops fast |
 | Soft body **Self Collision** | Vertices that are not joined stay **Ball Size** apart |
 
-**Force fields** (**Add › Force Field**) are wind, force, vortex, drag, magnetic, harmonic, turbulence, charge, Lennard-Jones and curve guide. Rigid bodies, cloth, soft bodies, baked particles and smoke all feel them. **Charge** is multiplied by the charge in the particle settings, so like charges push apart; **Lennard-Jones** pushes inside its size and pulls just beyond it. **Curve Guide** pushes along a curve (its own or the one chosen) and pulls things back onto it once they are further than **Min Distance**. Particles feel force fields and collisions only once baked; until then they fly in a plain arc. In the particle settings you can add children, or set **Render As** to OBJECT to scatter copies of another object.
+**Force fields** (**Add › Force Field**) are wind, force, vortex, drag, magnetic, harmonic, turbulence, charge, Lennard-Jones and curve guide. Rigid bodies, cloth, soft bodies, baked particles and smoke all feel them. **Charge** is multiplied by the charge in the particle settings, so like charges push apart; **Lennard-Jones** pushes inside its size and pulls just beyond it. **Curve Guide** pushes along a curve (its own or the one chosen) and pulls things back onto it once they are further than **Min Distance**. Particles feel force fields and collisions only once baked; until then they fly in a plain arc. Each particle system's **Field Weights** set how much it feels, and a texture or a fluid's flow can be a field too.
+
+**Render As** in the particle settings puts one object, or a whole collection, where the particles are. **Random Size** varies their size, and **Rotation** has the axis they **look along** (normal, velocity or an axis), a random turn and a phase. With **Turn While Flying** they spin as they go. Children show each particle as several.
 
 | Particle physics | How they move |
 |---|---|
@@ -293,7 +486,13 @@ Cloth, soft bodies and particles hit the real shape of collision objects. **Self
 | Boids | Keep apart, fly alike, stay together and follow a goal |
 | Fluid | Push each other apart and settle like water |
 
+With **Rules and States**, boids follow rules in order, such as a goal, things to avoid, keeping apart and fighting, and change from state to state by time or distance. They fly, walk and climb walls, and lean into turns by their **Banking**. **Relations** makes other systems friends or enemies.
+
 **Hair Dynamics** lets hair swing with movement and gravity. Boids, fluid and swinging hair move only once baked.
+
+**Particle Edit** mode picks hair by strand, point or tip (1, 2, 3). What is picked is moved with G, R and S, subdivided, made one length, cut by another object's shape, or hidden. **Object › Particle Systems** copies systems to other objects or duplicates them.
+
+Each simulation can have several **caches** to choose from. A fluid's data, noise, mesh and particles are baked one by one, and a bake can be **paused** and taken up again. Cloth, fluid and hair settings are kept as presets.
 
 Smoke and liquid flows fill their mesh's real shape, and collision objects are walls they go around. Liquid has viscosity and **Surface Tension**. Surface tension pulls the surface round, and a high value makes the bake slower. **Foam, Spray and Bubbles** makes small particles where the surface moves fast: in the air they fall, on the surface they ride the waves, under it they rise. They are drawn with the second material slot, so add a white one with **Add Foam Material**. 
 
@@ -309,21 +508,48 @@ Bakes are not saved in the file: after opening one, press **Bake All Simulations
 
 ## Rendering
 
-F12 renders. There are two engines.
+F12 renders. There are three engines.
 
 | Engine | What it does |
 |---|---|
 | Path Tracing (CPU) | Global illumination, glass, metal, depth of field. More samples are cleaner and slower |
-| Path Tracing (GPU) | The same idea, faster, on the graphics card. Node materials count as one value, and it does not draw volumes |
-| Real-time (GPU) | A fast raster render, with shadows and lights only |
+| Path Tracing (GPU) | The same idea, faster, on the graphics card. Node materials, volumes, every pass and motion blur come out as on the CPU. The first render takes a few seconds to get ready |
+| Real-time (GPU) | A fast raster render with soft shadows, ambient occlusion, screen space reflections and light probes |
 
 The result appears in the Image Editor; the Render menu saves it as a PNG. For an animation, **Animation File** in the Output tab chooses PNG frames, MP4 or AVI. MP4 is saved as H.264; where there is no encoder the file is saved as AVI with JPEG pictures instead, and the program says so. A rendered 3D animation has no sound; a film exported from the Video Sequencer has. The Output tab sets the resolution and frame range.
 
-**Volumes** come from **Add › Volume**: fog, clouds and light shafts, drawn by Path Tracing (CPU). Volumes throw shadows on floors and objects. **Freestyle** in the Render tab draws lines on silhouettes, creases and borders. Lines can have thinner ends, dashes and a wobble, and **Add Line Set** lays lines of another colour and thickness over them.
+**Volumes** come from **Add › Volume**: fog, clouds and light shafts, seen properly in the path tracing engines. Volumes throw shadows on floors and objects.
+### Freestyle lines
+
+**Freestyle** in the Render tab draws lines over the render. **Add Line Set** lays several sets over each other, and each has its own choice of lines and its own look.
+
+| What to set | How to choose |
+|---|---|
+| Which lines | Edge types (silhouettes, creases, borders and so on), visible and hidden lines, face marks, collections, the border of the picture |
+| Chaining and splitting | Lines are joined into one, or split by angle, length or pattern, and left out by length |
+| Look | **Add Modifier** for colour, transparency, thickness and geometry. They change with the distance from the camera, the material, the place along the line and more |
+
+Edges and faces marked for Freestyle while editing a mesh can be drawn alone. A line style can also be a node tree or a Python style module, and the lines can be a pass of their own or an SVG file. A panoramic camera has no lines.
+
+### Motion blur
+
+With **Motion Blur** on in the Render tab, what moves while the shutter is open is blurred: objects, meshes that change shape, particles, the camera and volumes with a velocity grid. Lights count as standing still.
+
+- **Shutter** is how long it stays open, in frames, and **Position** whether it opens at the start, centre or end of the frame.
+- **Shutter Curve** is how it opens and closes, and **Rolling Shutter** the slant of a camera that takes the picture row by row from the top.
+- The Object tab turns it off for one object, or gives an object that spins fast more **Steps**.
+
+### Denoising
+
+**Denoise** in the Render tab lets a neural network clear the noise of a render with few samples. It runs on this computer without the internet, and looks at albedo and normals along with the colour, which keeps patterns and edges. The rendered view and the compositor's Denoise node use it too.
+
+### Light probes
+
+**Add › Light Probe** gives the real-time engine reflections and indirect light. A sphere probe holds the reflections around it, a plane probe those of a mirror or water, and a volume probe the indirect light of a room. A volume probe holds light only after **Bake Light** in its Data tab.
 
 ### Render passes
 
-Path Tracing (CPU) gathers Blender's passes on every render. The passes switched on in the View Layer tab appear as outputs of the compositor's **Render Layers** node.
+Path tracing gathers Blender's passes on every render. The passes switched on in the View Layer tab appear as outputs of the compositor's **Render Layers** node.
 
 | Group | Passes |
 |---|---|
@@ -343,7 +569,24 @@ The **Cryptomatte** node takes names (several, by commas) and makes a matte that
 - An object with **Shadow Catcher** on in the Object tab is not seen; only the shadow it takes stays. With a transparent film this gives the shadow alone.
 - **Shader AOV** is a value that materials give out by name. Make the name in the View Layer tab and choose it on an AOV Output node in the material.
 
-The GPU and real-time engines give the image only.
+Both path tracers give every pass; the real-time engine gives the image only. A scene the graphics card cannot do is rendered by the CPU, and the Info log says why.
+
+### Compositor
+
+Choose the compositor in the Node Editor's header to change the rendered image with nodes. **Shift+A** adds a node, and its settings are in the node itself.
+
+| Group | What it does |
+|---|---|
+| Input | Render layers, image, movie clip, mask, texture, time, image coordinates |
+| Colour | Colour correction, curves, tone map, 19 blends, colour space conversion, separating and combining channels |
+| Filter and blur | Glare, defocus, vector blur, denoise, anti-aliasing, Kuwahara |
+| Keying and masks | Chroma, colour and luminance keys, box and ellipse masks, Cryptomatte |
+| Transform | Move, rotate, scale, crop, corner pin, stabilise |
+
+- The **Render Layers** node can also name another scene or view layer. The scene it names is rendered along with this one.
+- The **Image** node chooses the layer and view of an OpenEXR file and gives an output for each pass. **Cryptomatte** reads mattes and names from an image file too.
+- The **File Output** node saves one file for each input, or many layers in one OpenEXR file. On the desktop, choose its folder first; on the web the files are downloaded.
+- With the device set to GPU, colour, keying, blur and transform nodes run on the graphics card. The rest run on the CPU.
 
 ### Baking
 
@@ -366,6 +609,13 @@ Every operator in the menus can be called through `bpy.ops`.
 
 ![The Scripting workspace](images/en/scripting.png)
 
+### Text Editor, console and spreadsheet
+
+- The Text Editor colours by language and completes words. Ctrl + / comments and Ctrl + D duplicates a line. When another program changes a file, it asks whether to read it again.
+- In the console the up and down arrows bring back earlier commands, and blocks of several lines work too.
+- Lines of the Info log can be copied as a script or run again.
+- The Spreadsheet lists the values of points, edges and faces, and can keep only the rows that fit a condition.
+
 ### Add-ons
 
 **Edit › Add-ons › Manage Add-ons** turns them on and off. Gears, Scatter Copies and Mesh Statistics come with the program, and you can install a `.py` or `.js` file. What an add-on adds appears under **Edit › Add-ons** and in F3, its panels in the 3D view's N sidebar, and its menu entries in menus such as Add. An add-on is a program: install only what you trust.
@@ -386,6 +636,12 @@ Once connected, write in the **AI Assistant** what to make: the AI writes a scri
 ## Asset Browser
 
 In the Assets workspace, materials and shapes are chosen by their pictures. A double-click puts a material on the selection and a shape at the 3D cursor. Dragged into a 3D view, a shape lands where it is let go and a material goes on the object under it. The header's buttons mark the active object as an asset of this file, or save it to My Library, which stays across files.
+
+- The **catalogs** in the list at the left nest like folders. Assets and catalogs are moved by dragging.
+- Each asset can have **tags**, a description, an author and a licence. The search looks at names and tags.
+- An asset or a row of the Outliner dropped on a node editor becomes the node for it, such as an image node for an image.
+- When the same asset is brought in twice, choose whether to copy it again or share the one already there.
+- In the sculpt, paint and pose modes, turn on the **Asset Shelf** in the **View** menu to pick brushes and poses directly.
 
 ![The Asset Browser](images/en/assets.png)
 
@@ -408,19 +664,38 @@ In the Video workspace, strips on a timeline make a film.
 | Switch the channel of a multicam strip | Select it, then 1 to 9 at the playhead |
 | Change frame | Drag on the ruler |
 | Zoom | Wheel |
+| Slip the contents | S |
+| Change the speed | Ctrl + R shows speed keys, R sets the speed |
+| Close or insert a gap | Backspace, Shift + = |
 
 Strips are colour, text, image, scene, movie clip, sound or adjustment layer. The panel on the right sets place, rotation, crop, speed, fades and blending, and stacks colour and blur modifiers; those of an adjustment layer work on everything below it. A sound strip shows its shape and is heard while playing. **Export Video** makes an MP4 or AVI at the Output tab's resolution, with the sound in it.
 
+A text strip has a font, bold, italic, shadow, outline and box, and is written right in the preview. A mask limits a strip modifier to part of the picture. Large videos are edited lightly through **proxies** (small copies), and the histogram, waveform and vectorscope show the colours. Sound has an equalizer and a left-right position, and is saved on its own as WAV, FLAC, Ogg, MP3, AAC and more. Subtitles are exported from text strips.
+
 ## Motion tracking
 
-In the Tracking workspace, **Open** opens a video. The sample `camera-solve` has a run of pictures.
+The Tracking workspace follows what moves in filmed footage. The sample `camera-solve` has a run of pictures.
 
 ![The Movie Clip Editor](images/en/clip.png)
 
-1. Click a clear point in the picture to place a marker.
+The **Open** menu takes a video or an image sequence.
+
+1. Click a clear point in the picture to place a marker. **Detect Features** places many at once.
 2. **Track ▶** follows it through later frames. It stops where it loses the point.
-3. **Stabilize** moves the picture so that the tracks stay still.
-4. With four or more tracks, **Solve Camera** makes 3D points and an animated camera. It assumes a far (orthographic) camera, so strong perspective raises the error, shown under the track list.
+3. **Stabilize** moves the picture so that the tracks stay still. It can hold rotation and scale too.
+4. With eight or more tracks, **Solve Camera** finds the 3D points and how the camera moved. Choose perspective, tripod or far camera; it can find the focal length and lens distortion as well. The solve error is in pixels. With only four to seven tracks it assumes a far (orthographic) camera, so strong perspective raises the error.
+5. **Scene Orientation** sets three tracks as the floor, and the origin, the axes and the scale.
+6. **Set Up Tracking Scene** makes a scene with the camera, the footage behind it and a floor.
+
+Four tracks make a **plane track**, which can carry a picture. **Masks** are drawn over the picture with curves; they change shape from frame to frame or follow a track, and the compositor and the video sequencer use them. **Graph** and **Dopesheet** show the tracks' speed and where they run without a gap.
+
+- Pick several tracks with **B** (box), **C** (circle) or **Ctrl + Alt + drag** (lasso), then copy, average or clean them. G, S and R move, size and turn markers.
+- **Tracking Objects** follow and solve the camera and moving things separately in one clip.
+- In the tracking settings, **Prepass** looks over the whole search area first, **Normalize** evens out light, and a frame limit stops the tracking. **Draw Area** compares only a part of the pattern, or finds features only inside or outside the area.
+- In **Stabilize**, each track counts by its own weight.
+- When the files of a clip are missing, choose them with **Clip › Find Files**. Tracks and solves stay.
+- For large footage, the **Proxy** panel makes small copies that are lighter to work with.
+- A mask's points, handles and feather are dragged; **Ctrl + Shift + click** adds a feather point. The feather edge is even or smooth, and a layer can be left out of the picture.
 
 The solved camera motion is kept with the clip, so other cameras and objects can use it through the **Camera Solver**, **Object Solver** and **Follow Track** constraints.
 
@@ -437,7 +712,7 @@ Projects are saved as `.my3d` files. Import and export are in the File menu. You
 | PLY | Yes | Yes | ASCII and binary, with vertex colours |
 | glTF (.glb, .gltf) | Yes | Yes | A whole scene: see above |
 | Blender (.blend) | Yes | No | Blender 2.48 to 5.x, compressed or not. Objects and parents, weights and shape keys, modifiers, constraints, rigs and animation, lights, cameras, material colours and pictures held in the file. Curves, text and other objects stay as empties at their place, and an import says what it left out |
-| FBX | Yes | Yes | Reads binary and ASCII, writes binary 7.4. Hierarchy, materials with embedded textures, skins, shape keys and their animation, cameras, lights, animation |
+| FBX | Yes | Yes | Reads binary and ASCII, writes binary 7.4. Hierarchy, materials with embedded textures, skins, shape keys and their animation, cameras, lights, animation. Bones keep Inherit Scale when it is Full, Aligned or None |
 | USD (.usda, .usdc, .usdz) | Yes | Yes | Hierarchy, transforms over time, meshes and UVs, materials per face, UsdPreviewSurface materials (with a base colour picture inside a .usdz), cameras, lights, skeletons (UsdSkel) with skinned meshes, shape keys (blend shapes) with their values animated, meshes that change shape (points per frame). References, payloads, inherits and the chosen variants are composed, other layers found inside a .usdz. Variants in binary files and layers outside a .usdz are not read |
 | Alembic (.abc) | Yes | Yes | The Ogawa layout, as a scene. Hierarchy with transforms on every frame, meshes and UVs (read as a point cache when they change shape), cameras, curves (linear, Bézier, B-spline and NURBS read; written as lines). Alembic holds no lights or materials |
 | Collada (.dae) | Yes | Yes | Hierarchy, meshes and UVs, diffuse materials, cameras, lights, armatures with skins, animation. Pictures are named by file only |

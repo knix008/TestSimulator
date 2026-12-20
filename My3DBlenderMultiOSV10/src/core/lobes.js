@@ -1,8 +1,9 @@
 // A surface as the lobes it throws light in: sheen over a coat over metal, glass, a highlight and what lies under it. Each lobe knows
 // what it sends from the view to a light, and can draw a way on. `surf` is a material or the answer of a node tree.
 import { v3 } from './mesh.js';
-import { bend, bentThrough, conductorF, dielectricF, drawMirror, f0Of, facets, fibres, iorOf, liftNormal, manyBounces, meanF, mirrored, reflectShare, rimDip, rimF, rimMeanF, velvet } from './microfacet.js';
-import { around, filmFresnel, hairSample, hairValue, roughDiffuse, toonSample, toonValue } from './shadelobes.js';
+import { bend, bentThrough, conductorF, dielectricF, drawMirror, f0Of, facets, fibres, iorOf, liftNormal, manyBounces, meanF, mirrorChance, mirrored, reflectShare, rimDip, rimF, rimMeanF, velvet } from './microfacet.js';
+import { ALL_RAYS, RAY, shareOf } from './rays.js';
+import { around, filmFresnel, hairChance, hairSample, hairValue, roughDiffuse, toonChance, toonSample, toonValue } from './shadelobes.js';
 import { stretch, tangentOf } from './surface.js';
 
 const ONE = [1, 1, 1];
@@ -55,14 +56,14 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
       lobes.push({ ...lobe, at: (l) => { const v = at(l); return v && by(v, fade(l)); }, draw: (random) => { const s = draw(random); return s?.d ? { ...s, weight: by(s.weight, fade(s.d)) } : s; } });
     } else lobes.push(lobe);
   };
-  const done = () => { let pick = 0; for (const l of lobes) pick += l.pick; return { lobes, pick, cover }; };
+  const done = () => { let pick = 0; for (const l of lobes) pick += l.pick; return { lobes, pick, cover, n }; };
   let cover = ONE;
   if (surf.hair) {
-    add({ cls: 'H', pick: 1, rough: 1, color: surf.baseColor, at: (l) => hairValue(surf.hair, n, view, l), draw: (random) => { const s = hairSample(surf.hair, n, view, random); return s && { d: s.d, weight: s.weight, kind: 'GLOSSY' }; } });
+    add({ cls: 'H', pick: 1, rough: 1, color: surf.baseColor, at: (l) => hairValue(surf.hair, n, view, l), chance: (l) => hairChance(surf.hair, n, view, l), draw: (random) => { const s = hairSample(surf.hair, n, view, random); return s && { d: s.d, weight: s.weight, kind: 'GLOSSY' }; } });
     return done();
   }
   if (surf.toon) {
-    add({ cls: 'D', pick: 1, rough: 1, color: surf.baseColor, at: (l) => by(surf.baseColor, toonValue(surf.toon, n, view, l)), draw: (random) => { const s = toonSample(surf.toon, n, view, random(), random()); return { d: s.d, weight: by(surf.baseColor, s.k), kind: 'DIFFUSE' }; } });
+    add({ cls: 'D', pick: 1, rough: 1, color: surf.baseColor, at: (l) => by(surf.baseColor, toonValue(surf.toon, n, view, l)), chance: () => toonChance(surf.toon), draw: (random) => { const s = toonSample(surf.toon, n, view, random(), random()); return { d: s.d, weight: by(surf.baseColor, s.k), kind: 'DIFFUSE' }; } });
     return done();
   }
   const nv = v3.dot(n, view);
@@ -73,11 +74,12 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
     const shade = (x) => { const p = clamp01(x) * (colors.length - 1); const i = Math.min(colors.length - 1, Math.floor(p)); const b = colors[Math.min(colors.length - 1, i + 1)]; return colors[i].map((c, k) => Math.max(0, c + (b[k] - c) * (p - i))); };
     const light = times(surf.baseColor, colors.reduce((a, c) => a.map((x, k) => x + Math.max(0, c[k]) / colors.length), [0, 0, 0]));
     if (power === undefined) {
-      add({ cls: 'D', pick: Math.max(1e-3, mean(light)), rough: 1, color: light, spread: true, at: (l) => { const c = v3.dot(l, n); return c > 0 ? by(times(surf.baseColor, shade(c)), 1 / Math.PI) : null; }, draw: (random) => { const c = random(); return { d: around(n, c, 2 * Math.PI * random()), weight: by(times(surf.baseColor, shade(c)), 2), kind: 'DIFFUSE' }; } });
+      add({ cls: 'D', pick: Math.max(1e-3, mean(light)), rough: 1, color: light, spread: true, at: (l) => { const c = v3.dot(l, n); return c > 0 ? by(times(surf.baseColor, shade(c)), 1 / Math.PI) : null; }, chance: () => 1 / (2 * Math.PI), draw: (random) => { const c = random(); return { d: around(n, c, 2 * Math.PI * random()), weight: by(times(surf.baseColor, shade(c)), 2), kind: 'DIFFUSE' }; } });
     } else {
       const R = v3.sub(v3.mul(n, 2 * nv), view);
       add({ cls: 'G', pick: Math.max(1e-3, mean(light)), rough: Math.sqrt(Math.sqrt(2 / (power + 2))), color: light,
         at: (l) => { const [c, m] = [v3.dot(l, n), v3.dot(l, R)]; if (c <= 0 || m <= 0) return null; const p = m ** power; return by(times(surf.baseColor, shade(p)), (c * (power + 2) * p) / (2 * Math.PI)); },
+        chance: (l) => (v3.dot(l, flat) > 0 ? ((power + 1) * Math.max(0, v3.dot(l, R)) ** power) / (2 * Math.PI) : 0),
         draw: (random) => { const d = around(R, random() ** (1 / (power + 1)), 2 * Math.PI * random()); const c = v3.dot(d, n); if (c <= 0 || v3.dot(d, flat) <= 0) return null; const p = Math.max(0, v3.dot(d, R)) ** power; return { d, weight: by(times(surf.baseColor, shade(p)), (c * (power + 2)) / (power + 1)), kind: 'GLOSSY' }; } });
     }
     return done();
@@ -92,8 +94,9 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
 
   /** A lobe that only mirrors: `F` gives the share by the cosine at the small mirror. */
   const mirror = (f, w, F, albedo, color = albedo) => add({
-    cls: 'G', pick: mean(times(w, albedo)), rough: Math.sqrt(Math.sqrt(f.ax * f.ay)), color: times(w, color),
+    cls: 'G', pick: mean(times(w, albedo)), rough: f.flat ? 0 : Math.sqrt(Math.sqrt(f.ax * f.ay)), color: times(w, color),
     at: (l) => { const m = mirrored(f, view, l); return m && times(w, by(F(m.c), m.k)); },
+    chance: (l) => (v3.dot(l, flat) > 0 ? mirrorChance(f, view, l) : 0),
     draw: (random) => {
       const m = drawMirror(f, view, random(), random());
       if (!m) return null;
@@ -108,12 +111,12 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
     const sn = cover1 > 0 && surf.coatNormal ? v3.norm(v3.lerp(n, v3.norm(surf.coatNormal), cover1)) : n;
     const w = by(surf.sheenTint, surf.sheen);
     if (surf.velvet) {
-      add({ cls: 'D', pick: mean(w), rough: 1, color: w, at: (l) => by(w, velvet(sn, view, l, surf.sheenRoughness)), draw: (random) => { const d = around(sn, random(), 2 * Math.PI * random()); return { d, weight: by(w, velvet(sn, view, d, surf.sheenRoughness) * 2 * Math.PI), kind: 'DIFFUSE' }; } });
+      add({ cls: 'D', pick: mean(w), rough: 1, color: w, at: (l) => by(w, velvet(sn, view, l, surf.sheenRoughness)), chance: () => 1 / (2 * Math.PI), draw: (random) => { const d = around(sn, random(), 2 * Math.PI * random()); return { d, weight: by(w, velvet(sn, view, d, surf.sheenRoughness) * 2 * Math.PI), kind: 'DIFFUSE' }; } });
     } else {
       const s = fibres(sn, view, surf.sheenRoughness ?? 0.5);
       if (s) {
         const all = by(w, s.albedo);
-        add({ cls: 'D', pick: mean(all), rough: 1, color: all, at: (l) => by(all, s.at(l)), draw: (random) => { const d = s.draw(random(), random()); return v3.dot(d, flat) > 0 ? { d, weight: all, kind: 'DIFFUSE' } : null; } });
+        add({ cls: 'D', pick: mean(all), rough: 1, color: all, at: (l) => by(all, s.at(l)), chance: (l) => (v3.dot(l, flat) > 0 ? s.at(l) : 0), draw: (random) => { const d = s.draw(random(), random()); return v3.dot(d, flat) > 0 ? { d, weight: all, kind: 'DIFFUSE' } : null; } });
         W = by(W, 1 - clamp01(most(all)));
       }
     }
@@ -146,7 +149,7 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
   if (surf.translucent > 0) {
     const w = times(by(W, surf.translucent), base);
     const back = v3.mul(n, -1);
-    add({ cls: 'T', pick: mean(w), rough: 1, color: w, spread: true, at: (l) => { const c = v3.dot(l, back); return c > 0 ? by(w, c / Math.PI) : null; }, draw: (random) => ({ d: even(back, random), weight: w, kind: 'DIFFUSE', below: true }) });
+    add({ cls: 'T', pick: mean(w), rough: 1, color: w, spread: true, at: (l) => { const c = v3.dot(l, back); return c > 0 ? by(w, c / Math.PI) : null; }, chance: (l) => Math.max(0, v3.dot(l, back)) / Math.PI, draw: (random) => ({ d: even(back, random), weight: w, kind: 'DIFFUSE', below: true }) });
     W = by(W, 1 - surf.translucent);
   }
   const metallic = clamp01(surf.metallic ?? 0);
@@ -209,6 +212,16 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
         const m = Math.abs(eta - 1) > 1e-3 ? bentThrough(f, view, l, eta) : null;
         return m && times(w, by(split(m.c)[1], m.k));
       },
+      chance: (l) => {
+        const up = v3.dot(l, f.n) > 0;
+        if (v3.dot(l, flat) > 0 !== up) return 0;
+        // Through a body as dense as the air light goes straight on.
+        if (!up && Math.abs(eta - 1) <= 1e-3) return Infinity;
+        const c = up ? Math.max(0, Math.min(1, v3.dot(v3.norm(v3.add(view, l)), view))) : bentThrough(f, view, l, eta)?.c ?? 0;
+        const [R, T] = split(c).map(mean);
+        const way = up ? R : T;
+        return way > 0 ? (way / (R + T)) * mirrorChance(f, view, l, up ? 0 : eta) : 0;
+      },
       draw: (random) => {
         const m = drawMirror(f, view, random(), random());
         if (!m) return null;
@@ -249,31 +262,45 @@ export function makeLobes(surf, n, view, { flat = n, entering = true, scattered 
   if (surf.subsurface > 0 && entering && !scattered && deep()) {
     const share = clamp01(surf.subsurface);
     const w = by(W, share);
-    add({ cls: 'D', pick: mean(times(w, capped)), rough: 1, color: times(w, capped), at: () => null, draw: () => ({ under: { albedo: capped, n: mirrorN(), eta: surf.subsurfaceIor ?? eta }, weight: w, kind: 'DIFFUSE' }) });
+    add({ cls: 'D', pick: mean(times(w, capped)), rough: 1, color: times(w, capped), at: () => null, chance: () => 0, draw: () => ({ under: { albedo: capped, n: mirrorN(), eta: surf.subsurfaceIor ?? eta }, weight: w, kind: 'DIFFUSE' }) });
     spread = by(spread, 1 - share);
   }
   if (most(spread) > 0) {
     const dr = surf.diffuseRoughness > 0 ? clamp01(surf.diffuseRoughness) : 0;
     const value = (l, c) => { const k = roughDiffuse(base, c, nv, v3.dot(l, view), dr); return k.map((x, i) => (base[i] > 0 ? (x * spread[i]) / base[i] : 0)); };
-    add({ cls: 'D', pick: mean(spread), rough: 1, color: spread, spread: true, at: (l) => { const c = v3.dot(l, n); return c > 0 ? by(dr ? value(l, c) : spread, c / Math.PI) : null; }, draw: (random) => { const d = even(n, random); return { d, weight: dr ? value(d, Math.max(1e-4, v3.dot(d, n))) : spread, kind: 'DIFFUSE' }; } });
+    add({ cls: 'D', pick: mean(spread), rough: 1, color: spread, spread: true, at: (l) => { const c = v3.dot(l, n); return c > 0 ? by(dr ? value(l, c) : spread, c / Math.PI) : null; }, chance: (l) => Math.max(0, v3.dot(l, n)) / Math.PI, draw: (random) => { const d = even(n, random); return { d, weight: dr ? value(d, Math.max(1e-4, v3.dot(d, n))) : spread, kind: 'DIFFUSE' }; } });
   }
   return done();
 }
 
-/** What the lobes send of light from a direction: { diffuse, spec }. The world's highlights, and a sun in a mirror, are left to the rays that bounce there. */
-export function lobeValue(set, light, { world = false, disc = false } = {}) {
+/** How often lobeDraw picks this lobe and, with it, this way: per solid angle. */
+/** As smooth as a mirror: rays go off it one way only, and lamps are not looked for in it. */
+export const SHARP = 0.01;
+const chanceOf = (set, lobe, d) => (lobe.pick / set.pick) * lobe.chance(d);
+/** The kind a ray would be of that goes this way from a lobe. */
+const kindOf = (lobe, below) => (lobe.cls === 'D' || lobe.spread ? RAY.DIFFUSE : lobe.cls === 'T' && below ? RAY.TRANSMISSION : RAY.GLOSSY);
+/**
+ * What the lobes send of light from a direction: { diffuse, spec }. A sky's sun in a mirror is left to the rays that bounce there.
+ * `chance`: how often this way was picked to look for a lamp that such rays meet as well: each lobe's part is then weighed against its own way of finding it.
+ * `rays`: the kinds that meet the lamp, all of them where a ray is of two; `any`: one is enough, as for things.
+ */
+export function lobeValue(set, light, { disc = false, chance = 0, rays = ALL_RAYS, any = false } = {}) {
   const [diffuse, spec] = [[0, 0, 0], [0, 0, 0]];
   for (const lobe of set.lobes) {
     const even1 = lobe.cls === 'D' || lobe.spread;
-    if (!even1 && (world || (disc && lobe.rough <= 0.1))) continue;
+    // Mirrors that are smooth (as rays go straight off them, ray.singular) are never looked for: only what bounces there finds a lamp in them.
+    if (!even1 && (lobe.rough <= SHARP || (disc && lobe.rough <= 0.1))) continue;
+    const below = set.n && v3.dot(light, set.n) < 0;
+    if (rays !== ALL_RAYS && !(rays & (kindOf(lobe, below) | (any && even1 && below ? RAY.TRANSMISSION : 0)))) continue;
     const v = lobe.at(light);
     if (!v) continue;
+    const share = chance > 0 ? shareOf(chance, chanceOf(set, lobe, light)) : 1;
     const to = even1 ? diffuse : spec;
-    for (let k = 0; k < 3; k++) to[k] += v[k];
+    for (let k = 0; k < 3; k++) to[k] += v[k] * share;
   }
   return { diffuse, spec };
 }
-/** A way on: one lobe, as often as it counts. */
+/** A way on: one lobe, as often as it counts. `chance`: how often it goes this way. */
 export function lobeDraw(set, random) {
   if (!(set.pick > 0)) return null;
   let u = random() * set.pick;
@@ -282,5 +309,5 @@ export function lobeDraw(set, random) {
   const s = lobe.draw(random);
   if (!s) return null;
   const k = set.pick / lobe.pick;
-  return { ...s, weight: by(s.weight, k), cls: lobe.cls, rough: lobe.rough, spread: lobe.cls === 'D' || Boolean(lobe.spread) };
+  return { ...s, weight: by(s.weight, k), cls: lobe.cls, rough: lobe.rough, spread: lobe.cls === 'D' || Boolean(lobe.spread), chance: !s.d ? 0 : lobe.cls !== 'D' && !lobe.spread && lobe.rough <= SHARP ? Infinity : chanceOf(set, lobe, s.d) };
 }

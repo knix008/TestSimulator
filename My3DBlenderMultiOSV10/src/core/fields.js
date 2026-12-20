@@ -6,6 +6,9 @@ import { v3 } from './mesh.js';
 import { surfaceIndex } from './modifiers-more.js';
 import { fbm, noise3, voronoi } from './noise.js';
 import { airAt } from './simulation.js';
+import { signedNoise } from './texturenoise.js';
+import { setTextureImages, textureSampler } from './textures.js';
+import { objectCollections } from './viewlayers.js';
 
 export const FIELD_KINDS = ['WIND', 'FORCE', 'VORTEX', 'DRAG', 'MAGNETIC', 'HARMONIC', 'TURBULENCE', 'TEXTURE', 'CHARGE', 'LENNARDJ', 'BOID', 'FLUIDFLOW', 'GUIDE'];
 export const FIELD_SHAPES = ['POINT', 'LINE', 'PLANE', 'SURFACE'];
@@ -16,13 +19,15 @@ export const TEXTURE_MODES = ['RGB', 'GRADIENT', 'CURL'];
 export const GUIDE_KINKS = ['NONE', 'CURL', 'RADIAL', 'WAVE', 'BRAID', 'ROTATION'];
 
 // `falloffShape` says that the strength falls as (1 + distance)^-falloff, over the distances of that shape. Files from before it
-// have none and keep their plain power of the distance.
+// have none and keep their plain power of the distance. `exact`: the laws of swirls, drags, springs, magnets, charges, molecules and turbulence,
+// and the drag `flow` of the air that moves with a field; fields without it go by what those were before.
+// DRAG slows by `damping` × speed + `strength` × speed²; HARMONIC rests at `size` and is damped by `damping` (1: just no swinging).
 export const defaultField = (kind = 'WIND') => ({
-  kind, strength: 5, falloff: 0, size: 1, damping: 0.1, charge: 1, curve: null, guideMinDistance: 0, guideFree: kind === 'GUIDE' ? 0 : 0.5,
-  shape: 'POINT', falloffShape: 'SPHERE', zDirection: 'BOTH', useMin: false, minDistance: 0, useMax: false, maxDistance: 10,
+  kind, exact: true, strength: 5, falloff: 0, size: kind === 'HARMONIC' ? 0 : 1, damping: kind === 'GUIDE' ? 0.1 : 1, charge: 1, curve: null, guideMinDistance: 0, guideFree: kind === 'GUIDE' ? 0 : 0.5,
+  shape: kind === 'WIND' || kind === 'VORTEX' ? 'PLANE' : 'POINT', falloffShape: 'SPHERE', zDirection: 'BOTH', useMin: false, minDistance: 0, useMax: false, maxDistance: 10,
   radialFalloff: 0, useRadialMin: false, radialMin: 0, useRadialMax: false, radialMax: 1, noise: 0, seed: 1, absorption: false,
-  texture: 'CLOUDS', image: null, textureMode: 'RGB', nabla: 0.025, use2d: false, objectCoords: false,
-  source: null, flow: 1, useDensity: false,
+  texture: '', image: null, textureMode: 'RGB', nabla: 0.025, use2d: false, objectCoords: false,
+  source: null, flow: kind === 'WIND' || kind === 'FLUIDFLOW' ? 1 : 0, useDensity: false, globalCoords: false, gravityFalloff: false,
   guideMode: 'PATH', guideAdditive: false, guideClump: 0, guideClumpShape: 0, guideKink: 'NONE', guideKinkAxis: 'X', guideKinkAmplitude: 0.2, guideKinkFrequency: 2, guideKinkShape: 0,
 });
 
@@ -44,11 +49,14 @@ function speckle(p, frame, seed) {
   return (((h ^ (h >>> 16)) >>> 0) / 2147483648) - 1;
 }
 
+// Files from before textures were data blocks say which of these a field reads; new ones name a block (textures.js).
 let pictures = {};
 /** The decoded pictures (id → { width, height, rgba }) that texture fields may read; the application hands them over before a bake. */
-export const setFieldImages = (images) => { pictures = images ?? {}; };
+export const setFieldImages = (images) => { pictures = images ?? {}; if (images) setTextureImages(images); };
+/** Whether a field reads one of the patterns of old files. */
+export const oldFieldTexture = (f) => FIELD_TEXTURES.includes(f.texture);
 
-/** A field's texture at a point, as a colour 0…1. An image lies over the object's unit square, repeated. */
+/** An old field's texture at a point, as a colour 0…1. An image lies over the object's unit square, repeated. */
 export function fieldTexture(f, p) {
   const s = Math.max(1e-4, f.size ?? 1);
   const [x, y, z] = [p[0] / s, p[1] / s, p[2] / s];
@@ -82,6 +90,7 @@ export function prepareField(doc, obj) {
     if (mesh?.faces.length) ready.surface = surfaceIndex({ faces: mesh.faces, verts: mesh.verts.map((v) => { q.set(v[0], v[1], v[2]).applyMatrix4(m); return [q.x, q.y, q.z]; }) });
   }
   if (f.kind === 'TEXTURE' && f.objectCoords) ready.inverse = new Matrix4().copy(m).invert();
+  if (f.kind === 'TEXTURE' && !oldFieldTexture(f)) ready.look = textureSampler(doc, null, f.texture);
   if (f.kind === 'GUIDE') ready.path = guidePath(doc, obj);
   if (f.kind === 'FLUIDFLOW') ready.air = f.source ? getObject(doc, f.source) : null;
   return ready;
@@ -89,7 +98,7 @@ export function prepareField(doc, obj) {
 
 /** Every field that acts on something, made ready, with the weights of the thing it acts on. */
 export function prepareFields(doc, { exclude = null, weights = null } = {}) {
-  const list = doc.objects.filter((o) => o.field && o !== exclude && isVisible(doc, o) && (!weights?.collection || o.collection === weights.collection));
+  const list = doc.objects.filter((o) => o.field && o !== exclude && isVisible(doc, o) && (!weights?.collection || objectCollections(o).includes(weights.collection)));
   if (!list.length) return [];
   const out = [];
   let walls = null;
@@ -157,13 +166,13 @@ function fromSource(ready, point) {
 }
 
 /** The share of a field's strength that arrives at a point, 0…1. */
-export function fieldStrength(ready, point, way = fromSource(ready, point)) {
+export function fieldStrength(ready, point, way = fromSource(ready, point), ahead = way) {
   const { f, axis } = ready;
   const dist = v3.len(way);
   let k;
   if (!f.falloffShape || f.falloffShape === 'POWER') k = f.falloff > 0 ? 1 / (dist || 1e-6) ** f.falloff : 1;
   else {
-    const along = v3.dot(way, axis);
+    const along = v3.dot(ahead, axis);
     if ((f.zDirection === 'POSITIVE' && along < 0) || (f.zDirection === 'NEGATIVE' && along > 0)) return 0;
     const by = (d) => share(d, f.falloff ?? 0, f.useMin, f.minDistance, f.useMax, f.maxDistance);
     const radial = (d) => share(d, f.radialFalloff ?? 0, f.useRadialMin, f.radialMin, f.useRadialMax, f.radialMax);
@@ -175,8 +184,42 @@ export function fieldStrength(ready, point, way = fromSource(ready, point)) {
   return k;
 }
 
+const crossing = (a, b) => { const c = v3.cross(a, b); const l = v3.len(c); return l > 1e-12 ? v3.mul(c, 1 / l) : [0, 0, 0]; };
+const still = signedNoise('IMPROVED_PERLIN');
+const swirl = (x, y, z) => ((still(x, y, z) + still(x * 2, y * 2, z * 2) / 2 + still(x * 4, y * 4, z * 4) / 4) * 4) / 7;
+/** The laws of `exact` fields. `s`: the strength that arrives; `way`: from the field's point, line or plane; `full`: from its middle. */
+const EXACT = {
+  WIND: ({ axis }, s) => v3.mul(axis, s),
+  FORCE: (r, s, { way }) => v3.mul(v3.norm(way), s),
+  VORTEX: ({ f, axis }, s, { way, velocity }) => {
+    if ((f.shape ?? 'PLANE') !== 'PLANE') return v3.mul(crossing(axis, way), s * v3.len(way));
+    const round = v3.mul(v3.cross(axis, way), s);
+    // Round the axis with the air: what does not turn with it is thrown, and drawn in to keep on its circle.
+    return v3.sub(v3.add(round, v3.mul(way, -s * s)), velocity);
+  },
+  DRAG: ({ f }, s, { velocity, fall }) => v3.mul(velocity, -(s * v3.len(velocity) + fall * (f.damping ?? 1))),
+  MAGNETIC: ({ axis }, s, { way, velocity }) => v3.mul(v3.cross(velocity, crossing(axis, way)), s),
+  HARMONIC: ({ f }, s, { way, velocity }) => v3.sub(v3.mul(v3.sub(way, v3.mul(v3.norm(way), f.size ?? 0)), -s), v3.mul(velocity, 2 * Math.sqrt(Math.abs(f.strength)) * (f.damping ?? 1))),
+  CHARGE: (r, s, { way, charge }) => v3.mul(way, s * charge),
+  LENNARDJ: ({ f, weight }, s, { way, size }) => { const r = v3.len(way); if (!(r > 0) || !size) return [0, 0, 0]; const q = (size / r) ** 6; return v3.mul(way, f.strength * weight * Math.min(2, (q * q - q) / r)); },
+  // Seen from the field's place, a unit along its axis.
+  TURBULENCE: ({ f, axis }, s, { full, point }) => {
+    const [x, y, z] = (f.globalCoords ? point : v3.add(full, axis)).map((c) => c / (f.size || 1));
+    return v3.mul([swirl(x, y, z), swirl(y, z, x), swirl(z, x, y)], s);
+  },
+};
+const NO_FLOW = new Set(['DRAG', 'HARMONIC']);
+function exactForce(ready, point, velocity, charge, size) {
+  const { f, origin } = ready; const full = v3.sub(point, origin); const round = f.kind === 'VORTEX'; const way = !round ? fromSource(ready, point) : (f.shape ?? 'PLANE') === 'PLANE' ? v3.sub(full, v3.mul(ready.axis, v3.dot(full, ready.axis))) : full;
+  const fall = ready.weight * fieldStrength(ready, point, way, round ? full : way); if (fall === 0) return [0, 0, 0];
+  let s = (f.strength + ((f.noise ?? 0) > 0 ? f.noise * speckle(point, ready.frame, f.seed ?? 1) : 0)) * fall; if (f.gravityFalloff && f.kind === 'FORCE') s /= v3.dot(way, way) || 1;
+  const out = EXACT[f.kind](ready, s, { way, velocity, fall, charge: charge ?? 0, size, full, point });
+  return f.flow && !NO_FLOW.has(f.kind) ? v3.sub(out, v3.mul(velocity, f.flow * fall)) : out;
+}
+
 /** The force of a ready field on a unit mass at a point. */
-export function forceOf(ready, point, velocity = [0, 0, 0], charge = 1) {
+export function forceOf(ready, point, velocity = [0, 0, 0], charge = undefined, size = 0) {
+  if (ready.f.exact && EXACT[ready.kind]) return exactForce(ready, point, velocity, charge, size);
   const { f, axis } = ready;
   const way = fromSource(ready, point);
   const fall = ready.weight * fieldStrength(ready, point, way);
@@ -195,8 +238,8 @@ export function forceOf(ready, point, velocity = [0, 0, 0], charge = 1) {
       const at = (o) => noise3(point[0] / size + o, point[1] / size + o * 2, point[2] / size + o * 3);
       return v3.mul([at(0), at(11), at(23)], strength);
     }
-    case 'TEXTURE': return textureForce(ready, point, strength);
-    case 'CHARGE': return v3.mul(way, (strength * (f.charge ?? 1) * charge) / dist ** 3);
+    case 'TEXTURE': return oldFieldTexture(f) ? patternForce(ready, point, strength) : ready.look ? textureForce(ready, point, strength) : [0, 0, 0];
+    case 'CHARGE': return v3.mul(way, (strength * (f.charge ?? 1) * (charge ?? 1)) / dist ** 3);
     // Lennard-Jones: pushes hard inside `size`, pulls a little beyond it, and nothing far away.
     case 'LENNARDJ': { const r = Math.max(dist, 1e-3); const q = Math.max(1e-3, f.size ?? 1) / r; return v3.mul(way, ((strength * 24 * (2 * q ** 12 - q ** 6)) / r) / r); }
     // The air of a baked domain carries things along: towards its own speed as much as `flow` says.
@@ -211,7 +254,33 @@ export function forceOf(ready, point, velocity = [0, 0, 0], charge = 1) {
   }
 }
 
-function textureForce(ready, point, strength) {
+/**
+ * The push of a texture: against its colour (RGB), or against the way it rises or round the way it turns (nabla says how far apart it is looked at).
+ * A texture without colours always goes by its rise.
+ */
+function textureForce({ f, axis, inverse, look }, point, strength) {
+  let p = point;
+  if (inverse) p = new Vector3(point[0], point[1], point[2]).applyMatrix4(inverse).toArray();
+  // In 2D it is the same all along the field's Z axis.
+  if (f.use2d) p = inverse ? [p[0], p[1], 0] : v3.sub(p, v3.mul(axis, v3.dot(p, axis)));
+  const here = { ...look(p[0], p[1], p[2]) };
+  let out;
+  if ((f.textureMode ?? 'RGB') === 'RGB' && !here.plain) out = [0.5 - here.r, 0.5 - here.g, 0.5 - here.b];
+  else {
+    const n = f.nabla ?? 0.025;
+    if (!(n > 0)) return [0, 0, 0];
+    const [x, y, z] = [0, 1, 2].map((k) => { const q = [...p]; q[k] += n; return { ...look(q[0], q[1], q[2]) }; });
+    out = f.textureMode === 'CURL' && !here.plain
+      ? [y.b - here.b - z.g + here.g, z.r - here.r - x.b + here.b, x.g - here.g - y.r + here.r]
+      : [x, y, z].map((c) => here.intensity - c.intensity);
+    out = v3.mul(out, 1 / n);
+  }
+  if (f.use2d) out = v3.sub(out, v3.mul(axis, v3.dot(out, axis)));
+  return v3.mul(out, strength);
+}
+
+/** The same for the patterns of old files, as it was then. */
+function patternForce(ready, point, strength) {
   const { f, obj, axis } = ready;
   let p = point;
   if (ready.inverse) { const q = new Vector3(...point).applyMatrix4(ready.inverse); p = [q.x, q.y, q.z]; }
@@ -232,14 +301,14 @@ function textureForce(ready, point, strength) {
 const worldAxes = (obj, ready) => (ready.forward ??= new Matrix4().copy(ready.inverse).invert());
 
 /** The force of a field object on a unit mass at a point (one point; many go through prepareFields). `charge` is the affected thing's own. */
-export function fieldForce(doc, obj, point, velocity = [0, 0, 0], charge = 1) {
-  return forceOf(prepareField(doc, obj), point, velocity, charge);
+export function fieldForce(doc, obj, point, velocity = [0, 0, 0], charge = undefined, size = 0) {
+  return forceOf(prepareField(doc, obj), point, velocity, charge, size);
 }
 
 /** All the fields together. `skipPaths`: guides that lead along their path are left to guideStep. */
-export function fieldsForce(fields, point, velocity, charge = 1, skipPaths = false) {
+export function fieldsForce(fields, point, velocity, charge = undefined, skipPaths = false, size = 0) {
   let out = [0, 0, 0];
-  for (const ready of fields) if (!(skipPaths && leads(ready))) out = v3.add(out, forceOf(ready, point, velocity, charge));
+  for (const ready of fields) if (!(skipPaths && leads(ready))) out = v3.add(out, forceOf(ready, point, velocity, charge, size));
   return out;
 }
 

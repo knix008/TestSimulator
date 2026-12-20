@@ -1,10 +1,11 @@
 // Nodes that give fields: what is round an element, sums and means over groups, values at other elements.
-import { adapt, cornerFans, domainSize, faceNormals, hasDomain, normalDomain, pointAt, polyArea, positions, setOf, sharpEdges, sharpFaces, cached } from './geometry.js';
+import { adapt, cornerFans, domainSize, faceNormals, hasDomain, normalDomain, pointAt, polyArea, positions, setOf, sharpEdges, sharpFaces, cached, meshNormals } from './geometry.js';
 import { constant, ctxOf, evaluate, makeOp, onDomain, perElement, source } from './field.js';
 import { ATTRIBUTE, EXISTS, ID, INDEX, INSTANCE, NORMAL, numberField, onOwn, pickAt, POSITION } from './inputs.js';
 import { add, column, cross, dot, gather, len, matMul, matParts, readAt, scale, sub, WIDTH, IDENTITY } from './types.js';
 import { curveCount, cyclicOf, curveType, controlFrames, controlToDrawn, curveLength, drawnLengths, NURBS, whole } from './curves.js';
 import { typeOf } from './sockets.js';
+import { cornerTris } from './spatial.js';
 
 const G = 'GeometryNode';
 const OWN = (type, kind, domain, make) => () => onOwn(type, kind, domain, make);
@@ -99,7 +100,7 @@ function perGroup(n, names, make) {
 }
 const low = (l) => { let m = l[0]; for (const x of l) if (x < m) m = x; return m; }; const high = (l) => { let m = l[0]; for (const x of l) if (x > m) m = x; return m; };
 export const meanOf = (l) => { let s = 0; for (const x of l) s += x; return l.length ? s / l.length : 0; };
-export const varianceOf = (l) => { if (l.length < 2) return 0; const m = meanOf(l); let s = 0; for (const x of l) s += (x - m) ** 2; return s / (l.length - 1); };
+export const varianceOf = (l) => { if (l.length < 2) return 0; const m = meanOf(l); let s = 0; for (const x of l) s += (x - m) ** 2; return s / l.length; };
 
 // ─────────────── neighbours for smoothing
 /** Neighbour lists of a domain, or null when it has none. */
@@ -129,17 +130,23 @@ function blur(n) {
 }
 
 // ─────────────── measures of a mesh
-const edgeVerts = (n) => { const t = (k) => onOwn('INT', 'mesh', 'EDGE', (m) => keepOn(m, `ev${k}`, () => Int32Array.from({ length: m.topo.ne }, (_, e) => m.topo.edges[e * 2 + k]))); const at = (k) => onOwn('VECTOR', 'mesh', 'EDGE', (m) => gather(positions(m), 3, Int32Array.from({ length: m.topo.ne }, (_, e) => m.topo.edges[e * 2 + k]))); void n; return { 'Vertex Index 1': t(0), 'Vertex Index 2': t(1), 'Position 1': at(0), 'Position 2': at(1) }; };
+const edgeVerts = (n) => { const t = (k) => source('INT', (c) => { const m = c.part; if (m?.kind !== 'mesh' || c.domain !== 'EDGE') return new Int32Array(c.n); return keepOn(m, `ev${k}`, () => Int32Array.from({ length: m.topo.ne }, (_, e) => m.topo.edges[e * 2 + k])); }); const at = (k) => onOwn('VECTOR', 'mesh', 'EDGE', (m) => gather(positions(m), 3, Int32Array.from({ length: m.topo.ne }, (_, e) => m.topo.edges[e * 2 + k]))); void n; return { 'Vertex Index 1': t(0), 'Vertex Index 2': t(1), 'Position 1': at(0), 'Position 2': at(1) }; };
+/** For the edge that begins at a corner: the other vertex of the triangle it is a side of, when the face is cut in triangles. */
+function thirdOf(m) {
+  const t = m.topo; const { tris } = cornerTris(m); const third = new Int32Array(t.nc).fill(-1);
+  const next = new Int32Array(t.nc); for (let f = 0; f < t.nf; f++) for (let c = t.faceStart[f]; c < t.faceStart[f + 1]; c++) next[c] = c + 1 < t.faceStart[f + 1] ? c + 1 : t.faceStart[f];
+  for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) { const [a, b, c] = [tris[i + k], tris[i + ((k + 1) % 3)], tris[i + ((k + 2) % 3)]]; if (next[a] === b) third[a] = c; else if (next[b] === a) third[b] = c; }
+  return (c) => t.cornerVert[third[c] < 0 ? next[next[c]] : third[c]];
+}
 const edgeAngles = (signed) => onOwn('VALUE', 'mesh', 'EDGE', (m) => {
-  const t = m.topo; const { start, items } = t.edgeCorners; const fn = faceNormals(m); const p = positions(m); const out = new Float64Array(t.ne);
+  const t = m.topo; const { start, items } = t.edgeCorners; const fn = faceNormals(m); const p = positions(m); const out = new Float64Array(t.ne); const across = signed ? thirdOf(m) : null;
   for (let e = 0; e < t.ne; e++) {
     if (start[e + 1] - start[e] !== 2) continue;
     const [a, b] = [t.cornerFace[items[start[e]]], t.cornerFace[items[start[e] + 1]]]; const [x, y] = [pointAt(fn, a), pointAt(fn, b)];
     const angle = 2 * Math.atan2(len(sub(x, y)), len(add(x, y)));
     if (!signed) { out[e] = angle; continue; }
-    // Outwards or inwards: is the second face's middle above the first face?
-    let mid = [0, 0, 0]; for (let c = t.faceStart[b]; c < t.faceStart[b + 1]; c++) mid = add(mid, pointAt(p, t.cornerVert[c])); mid = scale(mid, 1 / (t.faceStart[b + 1] - t.faceStart[b]));
-    out[e] = dot(sub(mid, pointAt(p, t.edges[e * 2])), x) < 0 ? angle : -angle;
+    // Outwards or inwards: is the second face above the first? Told by the triangle of it that has the edge.
+    out[e] = dot(sub(pointAt(p, across(items[start[e] + 1])), scale(add(pointAt(p, t.edges[e * 2]), pointAt(p, t.edges[e * 2 + 1])), 0.5)), x) > 0 ? -angle : angle;
   }
   return out;
 });
@@ -156,7 +163,7 @@ const along = (n) => { void n; const want = (what) => onOwn(what === 'Index' ? '
 }); const onCurves = (what) => source(what === 'Index' ? 'INT' : 'VALUE', (ctx) => {
   if (ctx.part?.kind !== 'curves') return null;
   if (ctx.domain === 'POINT') return evaluate(points[what], ctx);
-  const n = curveCount(ctx.part); if (what === 'Index') return Int32Array.from({ length: n }, (_, i) => i);
+  const n = curveCount(ctx.part); if (what === 'Index') return new Int32Array(n);
   // Asked of whole curves: how far into all of them together each begins.
   const out = new Float64Array(n); let s = 0; for (let c = 0; c < n; c++) { out[c] = s; s += curveLength(ctx.part, c); }
   if (what === 'Factor' && s > 0) for (let c = 0; c < n; c++) out[c] /= s; else if (what === 'Factor' && n > 1) for (let c = 0; c < n; c++) out[c] = c / (n - 1);
@@ -208,9 +215,9 @@ const size = (n) => {
 
 export const fieldNodes = {
   [`${G}InputPosition`]: () => ({ Position: POSITION }), [`${G}InputIndex`]: () => ({ Index: INDEX }), [`${G}InputID`]: () => ({ ID }),
-  [`${G}InputNormal`]: () => ({ Normal: NORMAL, 'True Normal': source('VECTOR', (ctx) => { const m = ctx.part; if (m?.kind !== 'mesh') return evaluate(NORMAL, ctx); if (ctx.domain === 'CORNER') return adapt(m, faceNormals(m), 'VECTOR', 'FACE', 'CORNER'); return evaluate(TRUE_NORMAL, ctx); }) }),
+  [`${G}InputNormal`]: (n) => ({ Normal: n.p.legacy_corner_normals ? FORMER_NORMAL : NORMAL, 'True Normal': source('VECTOR', (ctx) => { const m = ctx.part; if (m?.kind !== 'mesh') return evaluate(NORMAL, ctx); if (ctx.domain === 'CORNER') return adapt(m, faceNormals(m), 'VECTOR', 'FACE', 'CORNER'); return evaluate(TRUE_NORMAL, ctx); }) }),
   [`${G}InputNamedAttribute`]: (n) => { const name = n.s('Name'); const type = typeOf(n.p.data_type); if (!name) return { Attribute: constant(type, WIDTH[type] === 1 ? 0 : type === 'ROTATION' ? [1, 0, 0, 0] : type === 'MATRIX' ? IDENTITY : new Array(WIDTH[type]).fill(0)), Exists: constant('BOOLEAN', 0) }; return { Attribute: ATTRIBUTE(name, type), Exists: EXISTS(name) }; },
-  [`${G}InputRadius`]: () => ({ Radius: source('VALUE', (ctx) => { const a = ctx.part?.attrs.get('radius'); if (a) return ctx.adapt('VALUE', a.data, a.domain); return new Float64Array(ctx.n).fill(ctx.part?.kind === 'curves' ? 0.01 : 1); }) }),
+  [`${G}InputRadius`]: () => ({ Radius: source('VALUE', (ctx) => { const a = ctx.part?.attrs.get('radius'); if (a) return ctx.adapt('VALUE', a.data, a.domain); return new Float64Array(ctx.n).fill(ctx.part?.kind === 'instances' || ctx.part?.kind === 'mesh' ? 0 : ctx.part?.kind === 'curves' ? 0.01 : 1); }) }),
   [`${G}InputMaterialIndex`]: () => ({ 'Material Index': source('INT', (ctx) => { const a = ctx.part?.attrs.get('material_index'); return a ? (a.domain === ctx.domain ? a.data : ctx.adapt('INT', a.data, a.domain)) : null; }) }),
   [`${G}InputShadeSmooth`]: () => ({ Smooth: onOwn('BOOLEAN', 'mesh', 'FACE', (m) => { const s = sharpFaces(m); const out = new Uint8Array(m.topo.nf).fill(1); if (s) for (let i = 0; i < out.length; i++) out[i] = s[i] ? 0 : 1; return out; }) }),
   [`${G}InputEdgeSmooth`]: () => ({ Smooth: onOwn('BOOLEAN', 'mesh', 'EDGE', (m) => { const s = sharpEdges(m); const out = new Uint8Array(m.topo.ne).fill(1); if (s) for (let i = 0; i < out.length; i++) out[i] = s[i] ? 0 : 1; return out; }) }),
@@ -247,7 +254,7 @@ export const fieldNodes = {
   [`${G}CurveHandleTypeSelection`]: (n) => { const want = { FREE: 0, AUTO: 1, VECTOR: 2, ALIGN: 3 }[n.p.handle_type]; const sides = n.p.mode ?? ['LEFT', 'RIGHT']; return { Selection: onOwn('BOOLEAN', 'curves', 'POINT', (c) => { const type = curveType(c); const l = sides.includes('LEFT') ? whole(c, 'handle_type_left', 'POINT', 0) : null; const r = sides.includes('RIGHT') ? whole(c, 'handle_type_right', 'POINT', 0) : null; const out = new Uint8Array(domainSize(c, 'POINT')); for (let k = 0; k < curveCount(c); k++) if (type[k] === 2) for (let i = c.start[k]; i < c.start[k + 1]; i++) out[i] = (l && l[i] === want) || (r && r[i] === want) ? 1 : 0; return out; }) }; },
   [`${G}CurveOfPoint`]: (n) => { const [a, b] = lookup(n, 'Point Index', ['INT', 'INT'], 'curves', (c) => { const of = curveOfPoints(c); return (i) => [of[i], i - c.start[of[i]]]; }, (c) => domainSize(c, 'POINT')); return { 'Curve Index': a, 'Index in Curve': b }; },
   [`${G}PointsOfCurve`]: (n) => sorted(n, 'Curve Index', 'POINT', 'curves', (c) => spans(c.start), 'Point Index'),
-  [`${G}OffsetPointInCurve`]: (n) => { const [a, b] = makeOp([n.f('Point Index'), n.f('Offset')], ['BOOLEAN', 'INT'], (ctx, [ids, by]) => { const out = [new Uint8Array(ctx.n), new Int32Array(ctx.n)]; const c = ctx.part; if (c?.kind !== 'curves') return out; const of = curveOfPoints(c); const cyc = cyclicOf(c); const total = domainSize(c, 'POINT'); for (let i = 0; i < ctx.n; i++) { const k = of[Math.max(0, Math.min(total - 1, ids[i]))]; const [s, e] = [c.start[k], c.start[k + 1]]; const to = ids[i] + by[i]; if (ids[i] < 0 || ids[i] >= total) continue; if (cyc[k]) { out[0][i] = 1; out[1][i] = s + wrapIndex(to - s, e - s); } else { out[0][i] = to >= s && to < e ? 1 : 0; out[1][i] = Math.max(s, Math.min(e - 1, to)); } } return out; }); return { 'Is Valid Offset': a, 'Point Index': b }; },
+  [`${G}OffsetPointInCurve`]: (n) => { const [a, b] = makeOp([n.f('Point Index'), n.f('Offset')], ['BOOLEAN', 'INT'], (ctx, [ids, by]) => { const out = [new Uint8Array(ctx.n), new Int32Array(ctx.n)]; const c = ctx.part; if (c?.kind !== 'curves') return out; const of = curveOfPoints(c); const cyc = cyclicOf(c); const total = domainSize(c, 'POINT'); for (let i = 0; i < ctx.n; i++) { const k = of[Math.max(0, Math.min(total - 1, ids[i]))]; const [s, e] = [c.start[k], c.start[k + 1]]; const to = ids[i] + by[i]; if (ids[i] < 0 || ids[i] >= total) continue; if (cyc[k]) { out[0][i] = 1; out[1][i] = s + wrapIndex(to - s, e - s); } else { out[0][i] = to >= s && to < e ? 1 : 0; out[1][i] = Math.max(0, Math.min(total - 1, to)); } } return out; }); return { 'Is Valid Offset': a, 'Point Index': b }; },
   // ─────────────── instances
   [`${G}InputInstanceRotation`]: () => ({ Rotation: source('ROTATION', (ctx) => (ctx.part?.kind === 'instances' ? perPart(ctx, 4, (m) => matParts(m).q) : null)) }),
   [`${G}InputInstanceScale`]: () => ({ Scale: source('VECTOR', (ctx) => (ctx.part?.kind === 'instances' ? perPart(ctx, 3, (m) => matParts(m).s) : null)) }),
@@ -260,6 +267,9 @@ export const fieldNodes = {
   [`${G}FieldMinAndMax`]: (n) => perGroup(n, ['Min', 'Max'], (l) => [low(l), high(l)]),
   [`${G}FieldVariance`]: (n) => perGroup(n, ['Standard Deviation', 'Variance'], (l) => { const v = varianceOf(l); return [Math.sqrt(v), v]; }),
 };
+/** Face corners with the normals of their faces, as nodes of old files have them. */
+const FORMER_NORMAL = source('VECTOR', (ctx) => (ctx.part?.kind === 'mesh' && ctx.domain === 'CORNER' ? adapt(ctx.part, meshNormals(ctx.part, 'FACE'), 'VECTOR', 'FACE', 'CORNER') : evaluate(NORMAL, ctx)));
+FORMER_NORMAL.op.home = NORMAL.op.home;
 const TRUE_NORMAL = source('VECTOR', (ctx) => { const m = ctx.part; const plain = keepOn(m, 'true', () => { const attrs = new Map([...m.attrs].filter(([k]) => k === 'position')); return { kind: 'mesh', topo: m.topo, attrs, materials: [], extra: null }; }); return ctx.domain === 'FACE' ? faceNormals(m) : evaluate(NORMAL, ctxOf(plain, ctx.domain)); });
 export const curveOfPoints = (c) => keepOn(c, 'cop', () => { const out = new Int32Array(domainSize(c, 'POINT')); for (let k = 0; k < curveCount(c); k++) out.fill(k, c.start[k], c.start[k + 1]); return out; });
 const perPart = (ctx, w, fn) => { const t = positions(ctx.part); const out = new Float64Array(ctx.n * w); for (let i = 0; i < ctx.n; i++) out.set(fn(t.subarray(i * 16, i * 16 + 16)), i * w); return out; };

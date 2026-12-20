@@ -62,12 +62,12 @@ export function knotsOf(count, order, cyclic, mode) {
   const knots = new Float64Array(n);
   const bezier = mode === 2 || mode === 3; const ends = mode === 1 || mode === 3;
   const repeatInner = bezier ? order - 1 : 1;
-  const head = ends ? order : bezier ? Math.min(2, repeatInner) : 1;
-  const total = n - (ends ? order - 1 : 0) + (ends && cyclic ? order - 1 : 0);
+  const head = ends ? order - (cyclic ? 1 : 0) : bezier ? Math.min(2, repeatInner) : 1;
+  // The end repeats the widths of the beginning, where the curve closes or its ends are held.
+  const tail = cyclic ? 2 * order - 1 : ends ? order : 0;
   let r = head; let current = 0;
-  for (let i = 0; i < total && i < n; i++) { knots[i] = current; r--; if (r === 0) { current += 1; r = repeatInner; } }
-  for (let i = Math.min(total, n); i < n; i++) knots[i] = current;
-  if (cyclic && ends) { const tail = order * 2 - 1; for (let i = 0; i < tail; i++) knots[n - tail + i] = knots[n - tail - 1] + (knots[i] - knots[0]); }
+  for (let i = 0; i < n - tail; i++) { knots[i] = current; r--; if (r === 0) { current += 1; r = repeatInner; } }
+  for (let i = 0; i < tail; i++) knots[n - tail + i] = current + (knots[i] - knots[0]);
   return knots;
 }
 const nurbsValid = (count, order, cyclic, mode) => !(count < order || ((mode === 2 || mode === 3) && !(mode === 2 && cyclic ? count % (order - 1) === 0 : mode === 2 ? count % (order - 1) === 0 || (count - 1) % (order - 1) === 0 : (count - 1) % (order - 1) === 0 || cyclic)));
@@ -78,7 +78,7 @@ export function nurbsBasis(count, evaluated, order, cyclic, knots) {
   const first = knots[degree]; const last = knots[wrapped];
   for (let e = 0; e < evaluated; e++) {
     const u = first + ((last - first) * e) / (evaluated - (cyclic ? 0 : 1));
-    let s = degree; for (let i = degree; i < wrapped; i++) { if (knots[i] < knots[i + 1] && u >= knots[i] && (u < knots[i + 1] || i === wrapped - 1)) { s = i; if (u < knots[i + 1]) break; } }
+    let s = degree; for (let i = degree; i < wrapped; i++) { if (knots[i] < knots[i + 1] && u >= knots[i]) s = i; }
     const w = new Float64Array(order); w[0] = 1;
     const [left, right] = [new Float64Array(order), new Float64Array(order)];
     for (let j = 1; j <= degree; j++) {
@@ -124,7 +124,7 @@ export function drawnLayout(part) {
   });
 }
 
-const catmull = (t) => { const s = 1 - t; return [-t * s * s, 2 + t * t * (3 * t - 5), 2 + s * s * (3 * s - 5), -s * t * t].map((x) => x / 2); };
+export const catmull = (t) => { const s = 1 - t; return [-t * s * s, 2 + t * t * (3 * t - 5), 2 + s * s * (3 * s - 5), -s * t * t].map((x) => x / 2); };
 
 /** A column of control points as the drawn points have it. */
 export function toDrawn(part, data, w, { positionsToo = false } = {}) {
@@ -193,7 +193,7 @@ export const drawnTangents = (part) => cached(part, 'tangents', () => {
       const cp = positions(part); const left = dataOf(part, 'handle_left', 'POINT', 'VECTOR') ?? cp; const right = dataOf(part, 'handle_right', 'POINT', 'VECTOR') ?? cp;
       const [i, j] = [part.start[c], part.start[c + 1] - 1];
       const away = (x, y) => { const d = sub(x, y); return len(d) > 1e-4 ? unit(d) : null; };
-      if (cyc[c]) { const d = unit(add(unit(sub(pointAt(cp, i), pointAt(left, i))), unit(sub(pointAt(right, i), pointAt(cp, i))))); if (len(d) > 0.5) out.set(d, a * 3); } else {
+      if (!cyc[c]) {
         const s = away(pointAt(right, i), pointAt(cp, i)); if (s) out.set(s, a * 3);
         const e = away(pointAt(cp, j), pointAt(left, j)); if (e) out.set(e, (b - 1) * 3);
       }
@@ -260,13 +260,12 @@ export function controlToDrawn(part) {
 export function controlFrames(part) {
   return cached(part, 'frames', () => {
     const map = controlToDrawn(part); const n = map.length; const t = new Float64Array(n * 3); const nn = new Float64Array(n * 3);
-    const dt = drawnTangents(part); const dn = drawnNormals(part); const p = positions(part); const type = curveType(part); const cyc = cyclicOf(part); const mode = whole(part, 'normal_mode', 'CURVE', 0); const tilt = numberAt(part, 'tilt', 0);
+    const dt = drawnTangents(part); const dn = drawnNormals(part); const p = positions(part); const type = curveType(part); const cyc = cyclicOf(part); const mode = whole(part, 'normal_mode', 'CURVE', 0);
     for (let c = 0; c < curveCount(part); c++) {
       const [a, b] = [part.start[c], part.start[c + 1]];
       if (type[c] !== NURBS) { for (let i = a; i < b; i++) { t.set(pointAt(dt, map[i]), i * 3); nn.set(pointAt(dn, map[i]), i * 3); } continue; }
       const tt = rowTangents(p, a, b, cyc[c]); t.set(tt, a * 3);
-      if (mode[c] === 2 && part.attrs.get('custom_normal')) { for (let i = a; i < b; i++) nn.set(unit(pointAt(part.attrs.get('custom_normal').data, i)), i * 3); } else nn.set(rowNormals(tt, cyc[c], mode[c] === 1 ? 1 : 0), a * 3);
-      for (let i = a; i < b; i++) if (tilt[i]) nn.set(turnBy(pointAt(nn, i), pointAt(t, i), tilt[i]), i * 3);
+      if (mode[c] === 2 && part.attrs.get('custom_normal')) { for (let i = a; i < b; i++) nn.set(pointAt(part.attrs.get('custom_normal').data, i), i * 3); } else nn.set(rowNormals(tt, cyc[c], mode[c] === 1 ? 1 : 0), a * 3);
     }
     return { t, n: nn };
   });
@@ -281,6 +280,15 @@ export function atLength(lengths, x) {
   return [lo, d > 0 ? Math.max(0, Math.min(1, (x - before) / d)) : 0];
 }
 
+export const BEZ = ['handle_left', 'handle_right', 'handle_type_left', 'handle_type_right'];
+/** Takes out the columns no curve left in the part has a use for. All of them, or only those of points. */
+export function tidy(part, pointsOnly = false) {
+  const kinds = kindsOf(part); const gone = [];
+  if (!kinds.has(BEZIER)) gone.push(...BEZ);
+  if (!kinds.has(NURBS)) gone.push('nurbs_weight', ...(pointsOnly ? [] : ['nurbs_order', 'knots_mode']));
+  if (!pointsOnly && kinds.size === 1 && kinds.has(POLY)) gone.push('resolution');
+  return withAttrs(part, gone.filter((k) => part.attrs.has(k)).map((k) => [k, null]));
+}
 export const newCurves = (sizes, position, type, { cyclic = null, resolution = null, attrs = [] } = {}) => {
   const start = new Int32Array(sizes.length + 1); sizes.forEach((s, i) => { start[i + 1] = start[i] + s; });
   const n = sizes.length; const map = new Map([['curve_type', attrOf('CURVE', 'INT', new Int32Array(n).fill(type), 'INT8')]]);

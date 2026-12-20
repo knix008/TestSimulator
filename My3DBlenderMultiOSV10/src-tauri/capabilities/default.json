@@ -23,6 +23,7 @@
     "core:window:allow-maximize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-set-cursor-position",
     "core:window:allow-is-fullscreen",
     "dialog:allow-open",
     "dialog:allow-save",

@@ -1,35 +1,46 @@
 // Operators that need the screen or the file system: open, save, import, export, render, images.
-import { activeObject, addObject, appendDocument, defaultMaterial, deserialize, evaluatedMesh, GEOMETRY_TYPES, createDefaultScene, getMaterial, isVisible, newId, selectOnly, serialize, worldMatrix, createDocument } from '../core/doc.js';
+import { activeObject, addObject, appendDocument, defaultMaterial, deserialize, evaluatedMesh, GEOMETRY_TYPES, getMaterial, isVisible, newId, serialize, worldMatrix, createDocument } from '../core/doc.js';
 import { Vector3 } from 'three';
-import { exportGLB, exportOBJ, exportPLYBinary, exportSTLBinary, importGLB, importOBJ, importPLYAny, importSTL } from '../core/io.js';
+import { exportOBJ, exportPLYBinary, exportSTLBinary, importGLB, importOBJ, importPLYAny, importSTL } from '../core/io.js';
 import { importSVGScene } from '../core/svg.js';
 import { importABC } from '../core/alembic.js';
-import { exportABCScene, importABCScene } from '../core/abcscene.js';
-import { exportGLTFScene, importGLTFScene } from '../core/gltf.js';
-import { exportFBXScene, importFBXScene } from '../core/fbxscene.js';
-import { exportFBX, importDAE, importFBX, importUSDA } from '../core/formats.js';
-import { exportDAEScene, importDAEScene } from '../core/daescene.js';
-import { exportUSDScene, importUSDScene } from '../core/usdscene.js';
+import { importDAE, importFBX, importUSDA } from '../core/formats.js';
+import { registerSceneExports } from './collectionexport.js';
+import { droppedFiles, importerOf, registerSceneImports } from './scenefilesui.js';
 import { importBlend } from '../core/blendfile.js';
 import { importBlendScene } from '../core/blendscene.js';
 import { addTransformCache, getOp, register, touch } from '../core/ops.js';
-import { addStrip, createStrip } from '../core/sequencer.js';
+import { registerStripUiOps } from './stripuiops.js';
 import { isTauri, invoke, openTextFile, readTextFile, saveBlobFile, saveTextFile } from '../platform/native.js';
 import { progressDialog, showError } from './dialogs.js';
 import { nameOf, t } from './i18n.js';
-import { decodeImages, renderPath, renderRealtime, renderSequence, resultToCanvas, resultToPng, startRealtime } from './render.js';
+import { writeOutputFiles } from './fileoutput.js';
+import { outputSize, savedPictures } from './renderparts.js';
+import { decodeImages, renderPath, renderRealtime, renderSequence, relook, resultToCanvas, resultToPng, startRealtime } from './render.js';
 import { realtimeWanted } from './realtime.js';
 import { registerRealtimeOps } from './realtime-ops.js';
+import { registerViewPlay } from './viewplay.js';
 import { realtimeSettings } from '../core/lightprobes.js';
 import { wantsDenoiser } from '../core/nodes-denoise.js';
 import { createVideoWriter } from './video.js';
+import { findClipFiles } from './editors/clipfiles.js';
 import { registerClipUiOps } from './editors/cliptrack.js';
 import { BAKE_TYPES, bakeMap } from '../core/bake.js';
 import { catmullClark } from '../core/modifiers.js';
 import { multiresEvaluate } from '../core/remesh.js';
 import { encodePNGDataUrl } from '../core/paint.js';
 import { registerPhysicsFiles } from './physicsui.js';
+import { connectPhysics } from './physicstools.js';
+import { registerTreeUI } from './treeui.js';
+import { registerNodeUI } from './nodeui.js';
+import { registerImageUI } from './imageui.js';
 import { dropVolumes, registerVolumeOps } from './volumeui.js';
+import { registerMotionOps } from './motionui.js';
+import { registerFreestyleOps } from './freestyleui.js';
+import { registerAnimUi } from './animui.js';
+import { registerObjectUiOps } from './objectuiops.js';
+import { keepPicture } from '../core/picturefile.js';
+import { askOp } from './askop.js';
 
 const PROJECT_FILTER = [{ name: 'My3DBlender', extensions: ['my3d'] }];
 const RECENT_KEY = 'my3d.recent';
@@ -111,7 +122,7 @@ const pickBinary = (extensions) => new Promise((resolve, reject) => {
       if (!path) { resolve(null); return; }
       const base64 = await invoke('read_base64_file', { path });
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-      resolve({ name: path.split(/[\\/]/).pop(), bytes });
+      resolve({ name: path.split(/[\\/]/).pop(), path, bytes });
     }).catch(reject);
     return;
   }
@@ -131,8 +142,8 @@ export function parseGeometry(name, bytes) {
   const ext = name.split('.').pop().toLowerCase();
   const text = () => new TextDecoder().decode(bytes);
   if (ext === 'obj') return importOBJ(text());
-  if (ext === 'stl') return importSTL(bytes);
-  if (ext === 'ply') return importPLYAny(bytes);
+  // These name nothing themselves: called after the file.
+  if (ext === 'stl' || ext === 'ply') return (ext === 'stl' ? importSTL : importPLYAny)(bytes).map((x) => ({ ...x, name: name.split(/[\\/]/).pop().replace(/\.[^.]+$/, '') || x.name }));
   if (ext === 'glb') return importGLB(bytes);
   if (ext === 'fbx') return importFBX(bytes);
   if (ext === 'dae') return importDAE(text());
@@ -169,18 +180,16 @@ function importOp(id, en, ko, extensions) {
       const app = ctx.app;
       pickBinary(extensions).then(async (file) => {
         if (!file) return;
-        if (/\.(glb|gltf|fbx|blend|dae|usd|usda|usdc|usdz|abc)$/i.test(file.name)) {
+        if (/\.blend$/i.test(file.name)) {
           // A whole scene: hierarchy, materials and textures, skins and animation.
-          const read = /\.fbx$/i.test(file.name) ? importFBXScene : /\.blend$/i.test(file.name) ? importBlendScene
-            : /\.dae$/i.test(file.name) ? (d, bytes) => importDAEScene(d, new TextDecoder().decode(bytes))
-              : /\.usd[acz]?$/i.test(file.name) ? importUSDScene : /\.abc$/i.test(file.name) ? importABCScene : importGLTFScene;
-          const made = read(app.doc, file.bytes);
+          const made = importBlendScene(app.doc, file.bytes);
           reportLeftOut(app, made);
           app.doc.selected = made.map((o) => o.id);
           app.doc.activeId = made.at(-1)?.id ?? app.doc.activeId;
           app.doc.mode = 'OBJECT';
           app.images = await decodeImages(app.doc, app.images);
           app.commit(t('Import', '가져오기'));
+          await findClipFiles(app, made.clips ?? [], file.path);
         } else addImported(app, parseGeometry(file.name, file.bytes));
         app.log(t(`Imported ${file.name}`, `${file.name} 가져오기 완료`), 'report');
       }).catch((error) => showError(t('Could not import the file', '파일을 가져올 수 없습니다'), error?.message ?? error));
@@ -196,8 +205,12 @@ export function registerUiOps(app) {
   app.saveProject = async (forceDialog = false) => {
     try {
       const name = app.projectName ?? `${t('untitled', '제목없음')}.my3d`;
-      const target = await saveTextFile(name, serialize(app.doc), PROJECT_FILTER, forceDialog ? null : app.projectPath);
+      await app.beforeSave?.();
+      if (!forceDialog) await app.saveCaches?.(app.projectPath);
+      const target = await saveTextFile(name, app.fileText(), PROJECT_FILTER, forceDialog ? null : app.projectPath);
       if (!target) return false;
+      const written = await app.saveCaches?.(target);
+      if (app.afterSave?.(app.projectPath, target) || written) await saveTextFile(name, app.textAt(target), PROJECT_FILTER, target);
       app.projectName = target.split(/[\\/]/).pop();
       if (isTauri) { app.projectPath = target; rememberRecent(target); }
       app.fileSaved();
@@ -268,9 +281,7 @@ export function registerUiOps(app) {
   importOp('import_scene.obj', 'Wavefront (.obj)', 'Wavefront (.obj)', ['obj']);
   importOp('import_mesh.stl', 'Stl (.stl)', 'Stl (.stl)', ['stl']);
   importOp('import_mesh.ply', 'Stanford PLY (.ply)', 'Stanford PLY (.ply)', ['ply']);
-  importOp('import_scene.gltf', 'glTF 2.0 (.glb, .gltf)', 'glTF 2.0 (.glb, .gltf)', ['glb', 'gltf']);
-  importOp('import_scene.fbx', 'FBX (.fbx)', 'FBX (.fbx)', ['fbx']);
-  importOp('wm.collada_import', 'Collada (.dae)', 'Collada (.dae)', ['dae']);
+  registerSceneImports(app, { reportLeftOut, decodeImages });
   register({
     id: 'font.open', en: 'Load Font File', ko: '글꼴 파일 열기', undo: false,
     exec: () => {
@@ -284,14 +295,19 @@ export function registerUiOps(app) {
       })().catch((error) => showError(t('Could not read the font', '글꼴을 읽을 수 없습니다'), error?.message ?? error));
     },
   });
-  importOp('wm.alembic_import', 'Alembic (.abc)', 'Alembic (.abc)', ['abc']);
-  importOp('wm.usd_import', 'Universal Scene Description (.usd, .usda, .usdc, .usdz)', 'USD (.usd, .usda, .usdc, .usdz)', ['usd', 'usda', 'usdc', 'usdz']);
   importOp('import_scene.blend', 'Blender file (.blend)', 'Blender 파일 (.blend)', ['blend']);
   register({
     id: 'wm.append', en: 'Append...', ko: '추가 (Append)...', icon: 'import', undo: false,
     exec: () => {
       pickBinary(['my3d', 'blend']).then((file) => {
         if (!file) return;
+        app.appendFile(file.name, file.bytes, file.path);
+      }).catch((error) => showError(t('Could not append the file', '파일을 추가할 수 없습니다'), error?.message ?? error));
+    },
+  });
+  /** Puts what a project file holds into this one. */
+  app.appendFile = async (name, bytes, path = null) => {
+        const file = { name, bytes };
         const stem = file.name.replace(/\.[^.]+$/, '');
         const doc = app.doc;
         if (file.name.toLowerCase().endsWith('.blend')) {
@@ -302,8 +318,12 @@ export function registerUiOps(app) {
           app.commit(t('Append', '추가'));
           decodeImages(doc, app.images).then(() => app.invalidate());
           reportLeftOut(app, made);
+          findClipFiles(app, made.clips ?? [], path).catch((error) => app.log(String(error?.message ?? error), 'warning'));
         } else {
-          const added = appendDocument(doc, deserialize(new TextDecoder().decode(file.bytes)), { name: stem });
+          const other = deserialize(new TextDecoder().decode(file.bytes));
+          const baked = other.simCaches ?? [];
+          if (path) for (const r of baked) if (r.directory?.startsWith('//')) r.directory = path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1) + r.directory.slice(2);
+          const added = appendDocument(doc, other, { name: stem, placed: (remap) => app.takeStored(doc, baked, (id) => remap.get(id)) });
           doc.selected = added.map((o) => o.id);
           doc.activeId = added.at(-1)?.id ?? doc.activeId;
           doc.mode = 'OBJECT';
@@ -311,34 +331,33 @@ export function registerUiOps(app) {
           decodeImages(doc, app.images).then(() => app.invalidate());
         }
         app.log(t(`Appended ${file.name}`, `${file.name} 추가 완료`), 'report');
-      }).catch((error) => showError(t('Could not append the file', '파일을 추가할 수 없습니다'), error?.message ?? error));
-    },
-  });
+  };
   registerPhysicsFiles(app);
+  connectPhysics(app);
   registerVolumeOps(app);
+  registerTreeUI(app);
+  registerNodeUI(app);
+  registerImageUI(app);
+  registerMotionOps();
+  registerFreestyleOps(app, { save: saveBlobFile, fail: showError });
+  registerAnimUi(app, { fail: (title) => (error) => showError(title, error?.message ?? error) });
+  const addSVG = (text, name) => {
+    const made = importSVGScene(app.doc, text, { name });
+    if (!made.length) { app.status(t('No shapes in this SVG', '이 SVG에는 도형이 없습니다'), true); return; }
+    app.doc.selected = made.map((o) => o.id);
+    app.doc.activeId = made[made.length - 1].id;
+    app.commit(t('Import SVG', 'SVG 가져오기'));
+  };
   register({
     id: 'import_curve.svg', en: 'Scalable Vector Graphics (.svg)', ko: 'SVG (.svg)', icon: 'import', undo: false,
     exec: () => {
-      pickBinary(['svg']).then((file) => {
-        if (!file) return;
-        const made = importSVGScene(app.doc, new TextDecoder().decode(file.bytes), { name: file.name });
-        if (!made.length) { app.status(t('No shapes in this SVG', '이 SVG에는 도형이 없습니다'), true); return; }
-        app.doc.selected = made.map((o) => o.id);
-        app.doc.activeId = made[made.length - 1].id;
-        app.commit(t('Import SVG', 'SVG 가져오기'));
-      }).catch((error) => showError(t('Could not import the file', '파일을 가져올 수 없습니다'), error?.message ?? error));
+      pickBinary(['svg']).then((file) => { if (file) addSVG(new TextDecoder().decode(file.bytes), file.name); }).catch((error) => showError(t('Could not import the file', '파일을 가져올 수 없습니다'), error?.message ?? error));
     },
   });
   exportOp('export_scene.obj', 'Wavefront (.obj)', 'Wavefront (.obj)', 'obj', (list) => exportOBJ(list));
   exportOp('export_mesh.stl', 'Stl (.stl)', 'Stl (.stl)', 'stl', (list) => exportSTLBinary(list));
   exportOp('export_mesh.ply', 'Stanford PLY (.ply)', 'Stanford PLY (.ply)', 'ply', (list) => exportPLYBinary(list));
-  exportOp('export_scene.gltf', 'glTF 2.0 (.glb)', 'glTF 2.0 (.glb)', 'glb', (list, app) => exportGLTFScene(app.doc, { selectedOnly: app.exportSelectedOnly }));
-  exportOp('export_scene.fbx', 'FBX (.fbx)', 'FBX (.fbx)', 'fbx', (list, app) => exportFBXScene(app.doc, { selectedOnly: app.exportSelectedOnly }));
-  exportOp('wm.collada_export', 'Collada (.dae)', 'Collada (.dae)', 'dae', (list, app) => exportDAEScene(app.doc, { selectedOnly: app.exportSelectedOnly }));
-  exportOp('wm.usdz_export', 'Universal Scene Description (.usdz)', 'USD (.usdz)', 'usdz', (list, app) => exportUSDScene(app.doc, { selectedOnly: app.exportSelectedOnly, usdz: true }));
-  exportOp('wm.alembic_export', 'Alembic (.abc)', 'Alembic (.abc)', 'abc', (list, app) => exportABCScene(app.doc, { selectedOnly: app.exportSelectedOnly }));
-  exportOp('wm.usd_export', 'Universal Scene Description (.usda)', 'USD (.usda)', 'usda', (list, app) => exportUSDScene(app.doc, { selectedOnly: app.exportSelectedOnly }));
-  exportOp('wm.usdc_export', 'Universal Scene Description, binary (.usdc)', 'USD 바이너리 (.usdc)', 'usdc', (list, app) => exportUSDScene(app.doc, { selectedOnly: app.exportSelectedOnly, usdc: true }));
+  registerSceneExports(app);
 
   // Drop a file on the window: a project opens, geometry is imported.
   app.importDropped = async (file, all = [file]) => {
@@ -346,6 +365,10 @@ export function registerUiOps(app) {
       const ext = file.name.split('.').pop().toLowerCase();
       if (ext === 'vdb') { await dropVolumes(app, all.filter((f) => /\.vdb$/i.test(f.name))); return; }
       if (ext === 'my3d') { await loadProjectText(app, { name: file.name, path: file.name, text: await file.text() }); return; }
+      if (ext === 'svg') { addSVG(await file.text(), file.name); return; }
+      // A scene, with the files dropped beside it.
+      if (all.some((f) => importerOf(f.name))) { await app.importScenes(await droppedFiles(all)); return; }
+      if (['py', 'js', 'txt', 'osl', 'glsl', 'json', 'md', 'csv'].includes(ext)) { const text = app.addTextFile({ name: file.name, text: await file.text() }, true); app.status(t(`${text.name} is in the Text Editor`, `${text.name} 을(를) 텍스트 에디터에 넣었습니다`)); return; }
       addImported(app, parseGeometry(file.name, new Uint8Array(await file.arrayBuffer())));
     } catch (error) {
       showError(t('Could not import the file', '파일을 가져올 수 없습니다'), error?.message ?? error);
@@ -358,11 +381,14 @@ export function registerUiOps(app) {
     if (running) return;
     const doc = app.doc;
     app.images = await decodeImages(doc, app.images);
+    if (app.sequenceOutput.inUse()) { running = { cancel() {} }; await app.sequenceOutput.render().finally(() => { running = null; }); return; }
     if (doc.render.engine === 'REALTIME' && !realtimeWanted(doc, { rendering: true }) && !(doc.compositorEnabled && wantsDenoiser(doc.compositor))) {
       app.renderResult = renderRealtime(doc, app.images);
       app.lastRenderSeconds = 0;
       app.invalidate();
+      await writeOutputFiles(app, app.renderResult, doc.frame);
       app.status(t('Render finished', '렌더 완료'));
+      await app.showRender?.();
       return;
     }
     const started = performance.now();
@@ -380,9 +406,13 @@ export function registerUiOps(app) {
     try {
       app.renderResult = await running.promise;
       app.lastRenderSeconds = (performance.now() - started) / 1000;
+      await writeOutputFiles(app, app.renderResult, doc.frame);
+      if (app.renderResult.notice) app.log(app.renderResult.notice, 'warning');
       if (app.renderResult.warning) app.log(t(`The neural denoiser could not run, so edges were only smoothed: ${app.renderResult.warning}`, `신경망 디노이저를 쓸 수 없어 부드럽게만 처리했습니다: ${app.renderResult.warning}`), 'warning');
       app.status(t(`Render finished in ${app.lastRenderSeconds.toFixed(1)} s`, `렌더 완료: ${app.lastRenderSeconds.toFixed(1)}초`));
       app.log(`render.render: ${app.renderResult.width}x${app.renderResult.height}, ${realtime ? realtimeSettings(doc).samples : doc.render.samples} samples, ${app.lastRenderSeconds.toFixed(1)} s`, 'report');
+      dialog.close();
+      await app.showRender?.();
     } catch (error) {
       if (error.cancelled) app.status(t('Render cancelled', '렌더 취소됨'));
       else showError(t('The render failed', '렌더에 실패했습니다'), error?.message ?? error);
@@ -394,6 +424,7 @@ export function registerUiOps(app) {
   };
   register({ id: 'render.render', en: 'Render Image', ko: '이미지 렌더', icon: 'render', key: 'F12', undo: false, exec: () => { startRender(); } });
   registerRealtimeOps(app);
+  registerViewPlay(app);
   app.startRender = startRender;
   app.isRendering = () => Boolean(running);
 
@@ -405,33 +436,47 @@ export function registerUiOps(app) {
         let cancelled = false;
         const dialog = progressDialog(t('Rendering animation', '애니메이션 렌더링'), () => { cancelled = true; });
         const saves = [];
+        app.keepFrames();
         const format = app.doc.render.movieFormat ?? 'PNG';
         let writer = null;
+        // One film for each view that is saved on its own.
+        const writers = {};
+        let beat = 0;
         try {
           if (format !== 'PNG') {
             const r = app.doc.render;
             const scale = (r.percent ?? 100) / 100;
-            writer = await createVideoWriter({ width: Math.max(2, Math.round(r.width * scale)), height: Math.max(2, Math.round(r.height * scale)), fps: app.doc.fps || 24, format });
+            const [w, high] = app.sequenceOutput.inUse() ? [Math.round(r.width * scale), Math.round(r.height * scale)] : outputSize(app.doc);
+            writer = { for: (suffix) => (writers[suffix] ??= createVideoWriter({ width: Math.max(2, w), height: Math.max(2, high), fps: app.doc.fps || 24, format })) };
           }
-          const finished = await renderSequence(app.doc, app.images, {
+          let noted = null;
+          const finished = await (app.sequenceOutput.inUse() ? app.sequenceOutput.animation : renderSequence)(app.doc, app.images, {
             isCancelled: () => cancelled,
             onProgress: (fraction, frame) => dialog.set(fraction, t(`Frame ${frame}`, `프레임 ${frame}`)),
             onFrame: async (frame, result) => {
+              // The same reason holds for most frames: said once.
+              if (result.notice && result.notice !== noted) app.log(noted = result.notice, 'warning');
               app.renderResult = result;
               app.invalidate();
-              if (writer) { await writer.add(await resultToCanvas(result)); return; }
-              const blob = await resultToPng(result);
-              const name = `${baseName(app)}_${String(frame).padStart(4, '0')}.png`;
-              // The web build downloads each frame; the desktop asks for the first one's folder through the normal dialog.
-              saves.push(saveBlobFile(name, blob, [{ name: 'PNG', extensions: ['png'] }]));
-              await saves.at(-1);
+              await app.keepFrame(frame, result);
+              await writeOutputFiles(app, result, frame);
+              for (const { suffix, result: picture } of savedPictures(app.doc, result, writer ? beat++ : null)) {
+                if (writer) { await (await writer.for(suffix)).add(await resultToCanvas(picture)); continue; }
+                const blob = await resultToPng(picture);
+                const name = `${baseName(app)}_${String(frame).padStart(4, '0')}${suffix}.png`;
+                // The web build downloads each frame; the desktop asks for the first one's folder through the normal dialog.
+                saves.push(saveBlobFile(name, blob, [{ name: 'PNG', extensions: ['png'] }]));
+                await saves.at(-1);
+              }
             },
           });
           if (writer && finished) {
             dialog.set(1, t('Writing the video file', '영상 파일 쓰는 중'));
-            const video = await writer.finish();
-            if (video.fellBack) app.log(t(`MP4 could not be made, so this is AVI with JPEG pictures. ${video.problems.join('; ') || 'There is no video encoder here.'}`, `MP4를 만들 수 없어 JPEG AVI로 저장합니다. ${video.problems.join('; ') || '이 환경에는 영상 인코더가 없습니다.'}`), 'warning');
-            await saveBlobFile(`${baseName(app)}.${video.extension}`, video.blob, [{ name: video.extension.toUpperCase(), extensions: [video.extension] }]);
+            for (const [suffix, made] of Object.entries(writers)) {
+              const video = await (await made).finish(app.doc.render.useSequencer && (app.doc.frameStep ?? 1) <= 1 ? await app.sequenceOutput.sound('SCENE') : null);
+              if (video.fellBack) app.log(t(`MP4 could not be made, so this is AVI with JPEG pictures. ${video.problems.join('; ') || 'There is no video encoder here.'}`, `MP4를 만들 수 없어 JPEG AVI로 저장합니다. ${video.problems.join('; ') || '이 환경에는 영상 인코더가 없습니다.'}`), 'warning');
+              await saveBlobFile(`${baseName(app)}${suffix}.${video.extension}`, video.blob, [{ name: video.extension.toUpperCase(), extensions: [video.extension] }]);
+            }
           }
           app.status(finished ? t('Animation rendered', '애니메이션 렌더 완료') : t('Render cancelled', '렌더 취소됨'));
         } catch (error) {
@@ -476,44 +521,16 @@ export function registerUiOps(app) {
   register({
     id: 'render.save_image', en: 'Save Render...', ko: '렌더 저장...', icon: 'save', undo: false, poll: () => Boolean(app.renderResult?.linear),
     exec: () => {
-      resultToPng(app.renderResult).then((blob) => saveBlobFile(`${baseName(app)}.png`, blob, [{ name: 'PNG', extensions: ['png'] }]))
+      for (const one of app.renderResult.views?.map((v) => v.result) ?? [app.renderResult]) relook(app.doc, one);
+      const each = savedPictures(app.doc, app.renderResult);
+      each.reduce((before, { suffix, result }) => before.then(() => resultToPng(result)).then((blob) => saveBlobFile(`${baseName(app)}${suffix}.png`, blob, [{ name: 'PNG', extensions: ['png'] }])), Promise.resolve())
         .then((target) => { if (target) app.status(t(`Saved ${target}`, `저장 완료: ${target}`)); })
         .catch((error) => showError(t('Could not save', '저장할 수 없습니다'), error?.message ?? error));
     },
   });
   // ── Sequencer and clips
-  register({
-    id: 'sequencer.export_video', en: 'Export Video', ko: '동영상 내보내기', icon: 'export', undo: false, poll: () => (app.doc.sequence?.strips?.length ?? 0) > 0,
-    exec: () => {
-      let cancelled = false;
-      const dialog = progressDialog(t('Exporting video', '동영상 내보내는 중'), () => { cancelled = true; });
-      app.exportSequenceVideo({ onProgress: (k, text) => dialog.set(k, text), isCancelled: () => cancelled }).then((video) => {
-        if (!video) return null;
-        if (video.fellBack) app.log(t(`Saved as AVI instead of MP4: ${video.problems.join('; ') || 'there is no video encoder here'}`, `MP4 대신 AVI로 저장합니다: ${video.problems.join('; ') || '영상 인코더가 없습니다'}`), 'warning');
-        return saveBlobFile(`${baseName(app)}.${video.extension}`, video.blob, [{ name: video.extension.toUpperCase(), extensions: [video.extension] }]);
-      })
-        .then((target) => { if (target) app.status(t(`Saved ${target}`, `저장 완료: ${target}`)); })
-        .catch((error) => showError(t('Could not export the video', '동영상을 내보낼 수 없습니다'), error?.message ?? error))
-        .finally(() => dialog.close());
-    },
-  });
+  registerStripUiOps(app, register);
   const asDataUrl = (file, type) => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(new Blob([file.bytes], { type })); });
-  register({
-    id: 'sequencer.sound_add', en: 'Add Sound Strip', ko: '소리 스트립 추가', undo: false,
-    exec: () => {
-      pickBinary(['mp3', 'wav', 'ogg', 'flac', 'm4a']).then(async (file) => {
-        if (!file) return;
-        const dataUrl = await asDataUrl(file, `audio/${file.name.split('.').pop()}`);
-        const doc = app.doc;
-        doc.clips ??= [];
-        const clip = { id: newId('clip'), name: file.name, kind: 'SOUND', dataUrl, tracks: [] };
-        doc.clips.push(clip);
-        const length = await new Promise((resolve) => { const a = new Audio(); a.onloadedmetadata = () => resolve(Math.max(1, Math.round((a.duration || 4) * (doc.fps || 24)))); a.onerror = () => resolve(96); a.src = dataUrl; });
-        addStrip(doc.sequence ??= { strips: [], channels: 8 }, createStrip('SOUND', { name: file.name, clip: clip.id, start: doc.frame, channel: 8, length }));
-        app.commit(t('Add Sound', '소리 추가'));
-      }).catch((error) => showError(t('Could not add the sound', '소리를 추가할 수 없습니다'), error?.message ?? error));
-    },
-  });
   register({
     id: 'cachefile.open', en: 'Open Cache File...', ko: '캐시 파일 열기...', icon: 'open', undo: false,
     exec: () => {
@@ -531,24 +548,25 @@ export function registerUiOps(app) {
   register({
     id: 'clip.open', en: 'Open Clip...', ko: '클립 열기...', icon: 'open', undo: false,
     exec: () => {
-      pickBinary(['mp4', 'webm', 'mov', 'mkv', 'png', 'jpg', 'jpeg']).then(async (file) => {
+      pickBinary(['mp4', 'webm', 'mov', 'mkv', 'png', 'jpg', 'jpeg', 'exr', 'hdr', 'tif', 'tiff', 'tga']).then(async (file) => {
         if (!file) return;
         await app.addClipFile(file.name, file.bytes);
       }).catch((error) => showError(t('Could not open the clip', '클립을 열 수 없습니다'), error?.message ?? error));
     },
   });
   registerClipUiOps(app, register);
+  registerObjectUiOps(app, register);
   /** Adds a clip from bytes: a video, or one picture as a one-frame clip (clip.open_sequence takes a run of them). */
   app.addClipFile = async (name, bytes) => {
     const ext = name.split('.').pop().toLowerCase();
     const doc = app.doc;
     doc.clips ??= [];
-    if (['png', 'jpg', 'jpeg'].includes(ext)) {
-      const dataUrl = await asDataUrl({ bytes }, `image/${ext.replace('jpg', 'jpeg')}`);
+    if (['png', 'jpg', 'jpeg', 'exr', 'hdr', 'tif', 'tiff', 'tga'].includes(ext)) {
+      const frame = keepPicture(bytes);
       const image = new Image();
-      image.src = dataUrl;
+      image.src = frame.dataUrl;
       await image.decode();
-      const clip = { id: newId('clip'), name, kind: 'IMAGES', frames: [{ dataUrl }], width: image.naturalWidth, height: image.naturalHeight, fps: doc.fps, start: 1, tracks: [] };
+      const clip = { id: newId('clip'), name, kind: 'IMAGES', frames: [{ name, ...frame }], width: image.naturalWidth, height: image.naturalHeight, fps: doc.fps, start: 1, tracks: [] };
       doc.clips.push(clip); doc.activeClip = clip.id;
       app.commit(t('Open Clip', '클립 열기'));
       return clip;
@@ -572,16 +590,13 @@ export function registerUiOps(app) {
       }).catch((error) => showError(t('Could not install the add-on', '애드온을 설치할 수 없습니다'), error?.message ?? error));
     },
   });
-  const openImage = (then) => pickBinary(['png', 'jpg', 'jpeg', 'webp', 'bmp']).then(async (file) => {
+  const openImage = (then) => pickBinary(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'exr', 'hdr', 'tif', 'tiff', 'tga']).then(async (file) => {
     if (!file) return;
-    const reader = new FileReader();
-    const url = await new Promise((resolve, reject) => { reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(new Blob([file.bytes], { type: `image/${file.name.split('.').pop().toLowerCase().replace('jpg', 'jpeg')}` })); });
-    const image = { id: newId('img'), name: file.name, dataUrl: url };
+    const image = { id: newId('img'), name: file.name, ...keepPicture(file.bytes) };
     app.doc.images.push(image);
     app.images = await decodeImages(app.doc, app.images);
     then(image);
   }).catch((error) => showError(t('Could not open the image', '이미지를 열 수 없습니다'), error?.message ?? error));
-  register({ id: 'image.open', en: 'Open Image...', ko: '이미지 열기...', icon: 'open', undo: false, exec: () => { openImage(() => app.commit(t('Open Image', '이미지 열기'))); } });
   register({
     id: 'view3d.background_image_open', en: 'Open Background Picture...', ko: '배경 이미지 열기...', icon: 'open', undo: false,
     poll: (ctx) => activeObject(ctx.doc)?.type === 'CAMERA' || Boolean(ctx.doc.activeCamera),
@@ -595,20 +610,21 @@ export function fileMenuItems(app) {
     const op = getOp(id);
     return { label: label ?? nameOf(op), icon: op.icon, shortcut: op.key, op: id, testid: `op-${id}`, disabled: !app.canRun(id), onClick: () => app.op(id, props ?? {}) };
   };
+  const ask = (id, label) => ({ ...entry(id, {}, label), onClick: () => askOp(app, id, { width: 400, height: 460 }) });
   const recent = isTauri ? recentFiles() : [];
   return [
-    entry('wm.new'), entry('wm.new_empty'), entry('wm.open'),
-    { label: t('Open Recent', '최근 파일'), icon: 'clock', disabled: !recent.length, items: recent.map((p) => ({ label: p, icon: 'ed-view3d', onClick: () => loadProjectText(app, p) })) },
-    entry('wm.revert'),
+    entry('wm.new'), app.fileRows.templates(), entry('wm.new_empty'), entry('wm.open'),
+    { label: t('Open Recent', '최근 파일'), icon: 'clock', disabled: !recent.length, items: [...recent.map((p) => ({ label: p, icon: 'ed-view3d', onClick: () => loadProjectText(app, p) })), ...app.fileRows.recent()] },
+    entry('wm.revert'), app.fileRows.recover(),
     null,
-    entry('wm.save'), entry('wm.save_as'),
+    entry('wm.save'), entry('wm.save_as'), ...app.fileRows.save(),
     null,
-    entry('wm.append'),
+    entry('wm.append'), app.fileRows.external(),
     { label: t('Startup Scene', '시작 장면'), icon: 'home', testid: 'menu-startup', items: [entry('wm.save_homefile'), entry('wm.read_factory_settings')] },
     { label: t('Samples...', '샘플...'), icon: 'open', testid: 'menu-samples', onClick: () => app.openSamples() },
-    { label: t('Import', '가져오기'), icon: 'import', testid: 'menu-import', items: [entry('import_scene.blend'), entry('import_scene.fbx'), entry('import_scene.gltf'), entry('wm.usd_import'), entry('wm.alembic_import'), entry('wm.collada_import'), entry('import_scene.obj'), entry('import_mesh.stl'), entry('import_mesh.ply'), entry('import_curve.svg'), entry('object.volume_import')] },
-    { label: t('Export', '내보내기'), icon: 'export', testid: 'menu-export', items: [entry('export_scene.fbx'), entry('export_scene.gltf'), entry('wm.usd_export'), entry('wm.usdc_export'), entry('wm.usdz_export'), entry('wm.alembic_export'), entry('wm.collada_export'), entry('export_scene.obj'), entry('export_mesh.stl'), entry('export_mesh.ply'), entry('object.volume_export')] },
+    { label: t('Import', '가져오기'), icon: 'import', testid: 'menu-import', items: [entry('import_scene.blend'), ask('import_scene.fbx'), ask('import_scene.gltf'), ask('wm.usd_import'), ask('wm.alembic_import'), ask('wm.collada_import'), entry('import_anim.bvh'), ask('wm.obj_import', 'Wavefront (.obj)'), ask('wm.stl_import', 'STL (.stl)'), ask('wm.ply_import', 'PLY (.ply)'), ask('wm.fbx_import', t('FBX with Settings (.fbx)...', 'FBX, 설정하며 (.fbx)...')), entry('import_curve.svg'), ask('wm.grease_pencil_import_svg'), entry('object.volume_import')] },
+    { label: t('Export', '내보내기'), icon: 'export', testid: 'menu-export', items: [ask('export_scene.fbx'), ask('export_scene.gltf'), ask('wm.usd_export'), ask('wm.usdc_export'), ask('wm.usdz_export'), ask('wm.alembic_export'), ask('wm.collada_export'), entry('export_anim.bvh'), ask('wm.obj_export', 'Wavefront (.obj)'), ask('wm.stl_export', 'STL (.stl)'), ask('wm.ply_export', 'PLY (.ply)'), ...(app.canRun('wm.grease_pencil_export_svg') ? [ask('wm.grease_pencil_export_svg'), ask('wm.grease_pencil_export_pdf')] : []), entry('object.volume_export'), entry('render.freestyle_svg'), ...(app.canRun('wm.collection_export_all') ? [entry('wm.collection_export_all')] : [])] },
     null,
-    { label: t('Quit', '끝내기'), icon: 'power', testid: 'menu-quit', onClick: () => document.querySelector('[data-testid=win-close]')?.click() ?? window.close() },
+    { label: t('Quit', '끝내기'), icon: 'power', testid: 'menu-quit', shortcut: 'Ctrl+Q', onClick: () => app.op('wm.quit_blender') },
   ];
 }

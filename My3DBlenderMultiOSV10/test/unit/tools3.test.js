@@ -7,7 +7,7 @@ import { addObject, createDocument, curveToMesh, evaluatedMesh, sampleSpline, se
 import { createModifier } from '../../src/core/modifiers.js';
 import { encodePNG } from '../../src/core/paint.js';
 import { createMesh, cubeMesh, gridMesh, planeMesh, signedVolume, uvSphereMesh } from '../../src/core/mesh.js';
-import { bakeCloth, bakeParticles, bakeSoftBody, defaultCloth, defaultField, defaultParticles, defaultSoftBody, fieldForce, particlesAt, separateFromFaces } from '../../src/core/physics.js';
+import { bakeCloth, bakeParticles, bakeSoftBody, defaultCloth, defaultField, defaultParticles, defaultSoftBody, fieldForce, particlesAt } from '../../src/core/physics.js';
 import { bakeDynamicPaint, bakeSmoke, defaultDynamicPaint, defaultSmokeDomain, defaultSmokeFlow, dynamicPaintImages } from '../../src/core/simulation.js';
 import { importSVGScene, parsePath, parseTransform, readSVG, svgColor } from '../../src/core/svg.js';
 
@@ -118,7 +118,7 @@ describe('physics: what was missing', () => {
     const fall = (aero, rotation = [0, 0, 0]) => {
       const doc = scene();
       const o = addObject(doc, { type: 'MESH', name: 'S', data: gridMesh(6, 6, 2), location: [0, 0, 10], rotation });
-      o.softBody = { ...defaultSoftBody(), goal: 0, stiffness: 0.9, aero };
+      o.softBody = { ...defaultSoftBody(), useGoal: false, pull: 0.9, push: 0.9, aero: aero * 100 };
       bakeSoftBody(doc, o, { start: 1, end: 24 });
       return -centre(o.cache.cloth[24])[2];
     };
@@ -128,7 +128,7 @@ describe('physics: what was missing', () => {
     // Edge-on, the same sheet cuts through the air: the drop measured in the world (local Z is sideways now).
     const doc = scene();
     const o = addObject(doc, { type: 'MESH', name: 'S', data: gridMesh(6, 6, 2), location: [0, 0, 10], rotation: [90, 0, 0] });
-    o.softBody = { ...defaultSoftBody(), goal: 0, stiffness: 0.9, aero: 20 };
+    o.softBody = { ...defaultSoftBody(), useGoal: false, pull: 0.9, push: 0.9, aero: 2000 };
     bakeSoftBody(doc, o, { start: 1, end: 24 });
     const m = worldMatrix(doc, o);
     const worldZ = centre(o.cache.cloth[24].map((v) => { const p = new Vector3(...v).applyMatrix4(m); return [p.x, p.y, p.z]; }))[2];
@@ -140,7 +140,7 @@ describe('physics: what was missing', () => {
       const ground = addObject(doc, { type: 'MESH', name: 'G', data: planeMesh(20) });
       ground.collision = { friction: 0.8 };
       const o = addObject(doc, { type: 'MESH', name: 'S', data: gridMesh(10, 2, 2), location: [0, 0, 0.6], rotation: [0, 70, 0] });
-      o.softBody = { ...defaultSoftBody(), goal: 0, stiffness: 0.6, selfCollision, ballSize: 0.12 };
+      o.softBody = { ...defaultSoftBody(), useGoal: false, pull: 0.8, push: 0.8, selfCollision, ballMode: 'MANUAL', ballSize: 0.06, ballStiff: 10 };
       bakeSoftBody(doc, o, { start: 1, end: 48 });
       const v = o.cache.cloth[48];
       const joined = new Set([...o.data.faces.flatMap((f) => f.map((a, i) => [a, f[(i + 1) % f.length]].sort().join()))]);
@@ -155,7 +155,7 @@ describe('physics: what was missing', () => {
     const doc = scene();
     doc.gravity = [0, 0, 0];
     const o = addObject(doc, { type: 'MESH', name: 'S', data: cubeMesh(1) });
-    o.softBody = { ...defaultSoftBody(), goal: 0 };
+    o.softBody = { ...defaultSoftBody(), useGoal: false };
     const wind = addObject(doc, { type: 'EMPTY', name: 'W', rotation: [0, 90, 0], data: {} });
     wind.field = { ...defaultField('WIND'), strength: 4 };
     bakeSoftBody(doc, o, { start: 1, end: 24 });
@@ -166,7 +166,7 @@ describe('physics: what was missing', () => {
       const doc = scene();
       doc.gravity = [0, 0, 0];
       const o = addObject(doc, { type: 'MESH', name: 'B', data: uvSphereMesh(16, 8, 1) });
-      o.cloth = { ...defaultCloth(), stiffness: 0.3, pressure };
+      o.cloth = { ...defaultCloth(), usePressure: pressure !== 0, pressure };
       bakeCloth(doc, o, { start: 1, end: 24 });
       return signedVolume({ ...o.data, verts: o.cache.cloth[24] });
     };
@@ -197,27 +197,10 @@ describe('physics: what was missing', () => {
     const kept = o.cache.cloth[30];
     assert.ok(Math.abs(Math.hypot(kept[1][0] - kept[4][0], kept[1][1] - kept[4][1]) - 1) < 0.02, 'without sewing a loose edge keeps its length');
   });
-  test('cloth self collision keeps vertices off its own faces: a coarse sheet folded onto itself does not pass through', () => {
-    const doc = scene();
-    doc.gravity = [0, 0, 0];
-    // A big coarse square and one vertex of a far part of the same mesh flying through it.
-    const mesh = createMesh();
-    mesh.verts.push([-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0], [0.1, 0.2, 0.5], [0.2, 0.2, 0.6], [0.2, 0.3, 0.6]);
-    mesh.faces.push([0, 1, 2, 3], [4, 5, 6]);
-    const pos = mesh.verts.map((v) => [...v]);
-    const prev = pos.map((p) => [...p]);
-    pos[4] = [0.1, 0.2, -0.3];
-    pos[5] = [0.2, 0.2, -0.2];
-    pos[6] = [0.2, 0.3, -0.2];
-    const pinned = pos.map((_, i) => i < 4);
-    const moved = separateFromFaces(pos, prev, pinned, mesh.faces, 0.02);
-    assert.ok(moved >= 1);
-    assert.ok(pos[4][2] > 0, `kept on the side it came from: ${pos[4][2]}`);
-  });
   test('charge fields push like charges apart and pull unlike ones; a curve guide carries things along its curve', () => {
     const doc = scene();
     const c = addObject(doc, { type: 'EMPTY', name: 'C', data: {} });
-    c.field = { ...defaultField('CHARGE'), strength: 2, charge: 1 };
+    c.field = { ...defaultField('CHARGE'), exact: false, strength: 2, charge: 1 };
     const away = fieldForce(doc, c, [2, 0, 0], [0, 0, 0], 1);
     const toward = fieldForce(doc, c, [2, 0, 0], [0, 0, 0], -1);
     assert.ok(away[0] > 0 && toward[0] < 0);
@@ -309,7 +292,7 @@ describe('force field kinds', () => {
   test('Lennard-Jones pushes inside its size, pulls just beyond it and fades far away', () => {
     const doc = createDocument();
     const o = addObject(doc, { type: 'EMPTY', name: 'L', data: {} });
-    o.field = { ...defaultField('LENNARDJ'), strength: 1, size: 1 };
+    o.field = { ...defaultField('LENNARDJ'), exact: false, strength: 1, size: 1 };
     assert.ok(fieldForce(doc, o, [0.9, 0, 0])[0] > 0, 'pushed out');
     assert.ok(fieldForce(doc, o, [1.5, 0, 0])[0] < 0, 'pulled in');
     assert.ok(Math.abs(fieldForce(doc, o, [2 ** (1 / 6), 0, 0])[0]) < 1e-9, 'no force at the balance distance');

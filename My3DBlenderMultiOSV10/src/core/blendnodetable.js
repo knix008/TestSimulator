@@ -1,6 +1,6 @@
 // How a .blend file keeps each kind of node, as found by changing one setting at a time in Blender 4.5 and reading what changed in the file
 // n: the name shown, p: its settings, each [where, how], d: what its inputs start with.
-// Where: a field of the node, or with "s." of its storage. How: names by number for a choice, a bit for a switch (negative when off means on).
+// Where: a field of the node, or with "s." of its storage. How: names by number for a choice (`bits`: of these bits only), a bit for a switch (negative when off means on).
 /* eslint-disable */
 export const BLEND_NODES = {
   CompositorNodeAlphaOver: { n: 'Alpha Over', p: { use_premultiply: ['custom1', 1, 0], premul: ['custom3', 0, 0] }, d: { Fac: 1, Image: [1, 1, 1, 1], Image_001: [1, 1, 1, 1], 'Straight Alpha': 0 } },
@@ -64,7 +64,7 @@ export const BLEND_NODES = {
   CompositorNodeMapRange: { n: 'Map Range', p: { use_clamp: ['custom1', 1, 0] }, d: { Value: 1, 'From Min': 0, 'From Max': 1, 'To Min': 0, 'To Max': 1 } },
   CompositorNodeMapUV: { n: 'Map UV', p: { alpha: ['custom1', 0, 0], filter_type: ['custom2', { 0: 'NEAREST', 3: 'ANISOTROPIC' }, 'ANISOTROPIC'] }, d: { Image: [1, 1, 1, 1], UV: [1, 0, 0] } },
   CompositorNodeMapValue: { n: 'Map Value', p: { offset: ['s.loc', 0, [0]], size: ['s.size', 0, [1]], use_min: ['s.flag', 1, 0], use_max: ['s.flag', 2, 0], min: ['s.min', 0, [0]], max: ['s.max', 0, [1]] }, d: { Value: 1 } },
-  CompositorNodeMask: { n: 'Mask', p: { use_feather: ['custom1', -2, 1], use_motion_blur: ['custom1', 4, 0], motion_blur_samples: ['custom2', 0, 16], motion_blur_shutter: ['custom3', 0, 0.5], size_source: ['custom1', { 0: 'SCENE', 256: 'FIXED', 512: 'FIXED_SCENE' }, 'SCENE'], size_x: ['s.size_x', 0, 256], size_y: ['s.size_y', 0, 256] }, d: { 'Size X': 256, 'Size Y': 256, Feather: 1, 'Motion Blur': 0, 'Motion Blur Samples': 16, 'Motion Blur Shutter': 0.5 } },
+  CompositorNodeMask: { n: 'Mask', p: { use_feather: ['custom1', -2, 1], use_motion_blur: ['custom1', 4, 0], motion_blur_samples: ['custom2', 0, 16], motion_blur_shutter: ['custom3', 0, 0.5], size_source: ['custom1', { bits: 768, 0: 'SCENE', 256: 'FIXED', 512: 'FIXED_SCENE' }, 'SCENE'], size_x: ['s.size_x', 0, 256], size_y: ['s.size_y', 0, 256] }, d: { 'Size X': 256, 'Size Y': 256, Feather: 1, 'Motion Blur': 0, 'Motion Blur Samples': 16, 'Motion Blur Shutter': 0.5 } },
   CompositorNodeMath: { n: 'Math', p: { operation: ['custom1', 'ADD SUBTRACT MULTIPLY DIVIDE SINE COSINE TANGENT ARCSINE ARCCOSINE ARCTANGENT POWER LOGARITHM MINIMUM MAXIMUM ROUND LESS_THAN GREATER_THAN MODULO ABSOLUTE ARCTAN2 FLOOR CEIL FRACT SQRT INVERSE_SQRT SIGN EXPONENT RADIANS DEGREES SINH COSH TANH TRUNC SNAP WRAP COMPARE MULTIPLY_ADD PINGPONG SMOOTH_MIN SMOOTH_MAX FLOORED_MODULO', 'ADD'], use_clamp: ['custom2', 1, 0] }, d: { Value: 0.5, Value_001: 0.5, Value_002: 0.5 } },
   CompositorNodeMixRGB: { n: 'Mix', p: { blend_type: ['custom1', 'MIX ADD MULTIPLY SUBTRACT SCREEN DIVIDE DIFFERENCE DARKEN LIGHTEN OVERLAY DODGE BURN HUE SATURATION VALUE COLOR SOFT_LIGHT LINEAR_LIGHT EXCLUSION', 'MIX'], use_alpha: ['custom2', 1, 0], use_clamp: ['custom2', 2, 0] }, d: { Fac: 1, Image: [1, 1, 1, 1], Image_001: [1, 1, 1, 1] } },
   CompositorNodeMovieClip: { n: 'Movie Clip' },
@@ -210,7 +210,7 @@ export const BLEND_NODES = {
   GeometryNodeFilletCurve: { n: 'Fillet Curve', p: { mode: ['s.mode', 'BEZIER POLY', 'BEZIER'] }, d: { Count: 1, Radius: 0.25, 'Limit Radius': 0 } },
   GeometryNodeFlipFaces: { n: 'Flip Faces', d: { Selection: 1 } },
   GeometryNodeForeachGeometryElementInput: { n: 'For Each Geometry Element Input', d: { Selection: 1 } },
-  GeometryNodeForeachGeometryElementOutput: { n: 'For Each Geometry Element Output', p: { active_input_index: ['s.input_items.active_index', 0, 0], active_generation_index: ['s.generation_items.active_index', 0, 0], active_main_index: ['s.main_items.active_index', 0, 0], domain: ['s.domain', 'POINT EDGE FACE CORNER CURVE INSTANCE LAYER', 'POINT'] } },
+  GeometryNodeForeachGeometryElementOutput: { n: 'For Each Geometry Element Output', p: { inspection_index: ['s.inspection_index', 0, 0], active_input_index: ['s.input_items.active_index', 0, 0], active_generation_index: ['s.generation_items.active_index', 0, 0], active_main_index: ['s.main_items.active_index', 0, 0], domain: ['s.domain', 'POINT EDGE FACE CORNER CURVE INSTANCE LAYER', 'POINT'] } },
   GeometryNodeGeometryToInstance: { n: 'Geometry to Instance' },
   GeometryNodeGetNamedGrid: { n: 'Get Named Grid', p: { data_type: ['custom1', 'FLOAT VECTOR', 'FLOAT'] }, d: { Name: '', Remove: 1 } },
   GeometryNodeGizmoDial: { n: 'Dial Gizmo', p: { color_id: ['s.color_id', 'PRIMARY SECONDARY X Y Z', 'PRIMARY'] }, d: { Value: 0, Position: [0, 0, 0], Up: [0, 0, 1], 'Screen Space': 1, Radius: 1 } },
@@ -302,7 +302,7 @@ export const BLEND_NODES = {
   GeometryNodeRealizeInstances: { n: 'Realize Instances', d: { Selection: 1, 'Realize All': 1, Depth: 0 } },
   GeometryNodeRemoveAttribute: { n: 'Remove Named Attribute', p: { pattern_mode: ['custom1', 'EXACT WILDCARD', 'EXACT'] }, d: { Name: '' } },
   GeometryNodeRepeatInput: { n: 'Repeat Input', d: { Iterations: 1 } },
-  GeometryNodeRepeatOutput: { n: 'Repeat Output' },
+  GeometryNodeRepeatOutput: { n: 'Repeat Output', p: { inspection_index: ['s.inspection_index', 0, 0] } },
   GeometryNodeReplaceMaterial: { n: 'Replace Material' },
   GeometryNodeResampleCurve: { n: 'Resample Curve', p: { mode: ['s.mode', 'COUNT LENGTH EVALUATED', 'COUNT'], keep_last_segment: ['s.keep_last_segment', 1, 1] }, d: { Selection: 1, Count: 10, Length: 0.1 } },
   GeometryNodeReverseCurve: { n: 'Reverse Curve', d: { Selection: 1 } },

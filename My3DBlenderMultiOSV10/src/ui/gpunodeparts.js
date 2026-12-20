@@ -1,12 +1,15 @@
 // Functions the translated nodes call: what is known about a place (its object, its maps, what stands around it), and the arithmetic of
 // core/nodes-shade.js. Each part is { code, needs }; a program holds only the ones its trees use.
+import { CAMERA } from './gpushaders.js';
 import { glsl } from './gpusurface.js';
+import { GLOW } from '../core/nodes-shade.js';
 
 /** Texels of one object, of one particle or strand, and of one triangle's corners in a layer of named values. */
 export const PLACE_TEXELS = 11;
 export const INFO_TEXELS = 4;
 export const LAYER_TEXELS = 4;
 
+const num = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 const pictures = (kind, name, pixel) => `
 uniform sampler2DArray ${name};
 vec4 texel${kind}(vec4 img, ivec2 p, int ext, bool raw) {
@@ -27,7 +30,7 @@ vec4 picture${kind}(vec4 img, vec2 uv, int how, int ext, bool raw) {
   p -= 0.5; ivec2 i = ivec2(floor(p)); vec2 u = p - floor(p);
   if (how == 0) return mix(mix(texel${kind}(img, i, ext, raw), texel${kind}(img, i + ivec2(1, 0), ext, raw), u.x), mix(texel${kind}(img, i + ivec2(0, 1), ext, raw), texel${kind}(img, i + 1, ext, raw), u.x), u.y);
   vec4 wx = cubic${kind}(u.x), wy = cubic${kind}(u.y), sum = vec4(0);
-  for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) sum += texel${kind}(img, i + ivec2(a, b) - 1, ext, raw) * wx[a] * wy[b];
+  for (int b = 0; b < 4 * uOnce; b++) for (int a = 0; a < 4; a++) sum += texel${kind}(img, i + ivec2(a, b) - 1, ext, raw) * wx[a] * wy[b];
   return sum;
 }`;
 
@@ -35,9 +38,25 @@ export const GEOMETRY_LIBRARY = {
   sides: { code: 'vec3 sideOf(vec3 n) { return unit(cross(abs(n.z) < 0.9 ? vec3(0, 0, 1) : vec3(1, 0, 0), n)); }' },
   places: { code: `
 uniform int uPlaceAt;
-vec3 placeRows(int place, int row, vec3 p, float w) { int at = uPlaceAt + place * ${PLACE_TEXELS} + row; vec4 q = vec4(p, w); return vec3(dot(fetch(uData, at), q), dot(fetch(uData, at + 1), q), dot(fetch(uData, at + 2), q)); }
-vec3 placeColumns(int place, int row, vec3 n) { int at = uPlaceAt + place * ${PLACE_TEXELS} + row; return unit(fetch(uData, at).xyz * n.x + fetch(uData, at + 1).xyz * n.y + fetch(uData, at + 2).xyz * n.z); }
-vec4 placeOfObject(Ctx c, int row) { return c.place < 0 ? vec4(0) : fetch(uData, uPlaceAt + c.place * ${PLACE_TEXELS} + row); }
+#ifdef MOVES
+uniform int uPlaceMoves;
+#endif
+/** A texel of an object's place: its matrices, and where it stands, at the path's moment. */
+vec4 placeTexel(int place, int row) {
+  int at = uPlaceAt + place * ${PLACE_TEXELS};
+#ifdef MOVES
+  int own = row == 0 || (row > 2 && row < 9) ? int(fetch(uData, at + 2).z) - 1 : -1;
+  if (own >= 0) {
+    own = uPlaceMoves + own * uMoments * 6;
+    if (row > 0) return between(uData, own, 6, row - 3, uMoments);
+    return vec4(between(uData, own, 6, 0, uMoments).w, between(uData, own, 6, 1, uMoments).w, between(uData, own, 6, 2, uMoments).w, fetch(uData, at).w);
+  }
+#endif
+  return fetch(uData, at + row);
+}
+vec3 placeRows(int place, int row, vec3 p, float w) { vec4 q = vec4(p, w); return vec3(dot(placeTexel(place, row), q), dot(placeTexel(place, row + 1), q), dot(placeTexel(place, row + 2), q)); }
+vec3 placeColumns(int place, int row, vec3 n) { return unit(placeTexel(place, row).xyz * n.x + placeTexel(place, row + 1).xyz * n.y + placeTexel(place, row + 2).xyz * n.z); }
+vec4 placeOfObject(Ctx c, int row) { return c.place < 0 ? vec4(0) : placeTexel(c.place, row); }
 vec3 toWorld(Ctx c, vec3 p, float w) { return c.place < 0 ? p : placeRows(c.place, 3, p, w); }
 vec3 toLocal(Ctx c, vec3 p, float w) { return c.place < 0 ? p : placeRows(c.place, 6, p, w); }
 vec3 normalOut(Ctx c, vec3 n) { return c.place < 0 ? n : placeColumns(c.place, 6, n); }
@@ -73,7 +92,7 @@ int layerRow(int k, Ctx c) { return uLayerAt + (k * uLayerTris + c.tri) * ${LAYE
 bool hasLayer(int k, Ctx c) { return fetch(uData, layerRow(k, c) + 3).x > 0.5; }
 vec4 layerAt(int k, Ctx c) { int at = layerRow(k, c); return fetch(uData, at) * c.w.x + fetch(uData, at + 1) * c.w.y + fetch(uData, at + 2) * c.w.z; }` },
   corners: { code: `
-vec3 cornerAt(Ctx c, int k) { return fetch(uTris, c.tri * 3 + k % 3).xyz; }
+vec3 cornerAt(Ctx c, int k) { return cornerPos(c.tri, k % 3); }
 /** The flat side of the triangle, turned the way the shading normal looks. */
 vec3 flatNormal(Ctx c) { vec3 a = cornerAt(c, 0), n = unit(cross(cornerAt(c, 1) - a, cornerAt(c, 2) - a)); return dot(n, c.view) < 0.0 ? -n : n; }
 float nearestEdge(Ctx c) { float best = 1e30; for (int k = 0; k < 3; k++) { vec3 a = cornerAt(c, k), e = unit(cornerAt(c, k + 1) - a), q = c.position - a; best = min(best, length(q - e * dot(q, e))); } return best; }` },
@@ -99,18 +118,18 @@ vec2 uvAlong(Ctx c, vec3 d) {
   /** A little to the side of a place on a surface; its map moves with it. */
   nudged: { needs: ['along'], code: 'Ctx nudged(Ctx c, vec3 d, float by) { c.uv += uvAlong(c, d) * by; c.position += d * by; return c; }' },
   moved: { code: 'Ctx moved(Ctx c, vec3 d, float by, int axis) { c.position += d * by; if (axis == 0) c.uv.x += by; else c.uv.y += by; return c; }' },
-  camera: { code: `
-uniform vec3 uCamPos, uCamRight, uCamUp, uCamForward;
-uniform float uPixel;
-vec3 toCamera(vec3 p, float w) { p -= uCamPos * w; return vec3(dot(p, uCamRight), dot(p, uCamUp), -dot(p, uCamForward)); }
-vec3 fromCamera(vec3 p, float w) { return uCamRight * p.x + uCamUp * p.y - uCamForward * p.z + uCamPos * w; }` },
+  camera: { code: `${CAMERA}
+uniform float uWide;
+float pixelNow() { return (uOrtho > 0.0 ? uOrtho : 2.0 * cameraNow().wide) / uWide; }
+vec3 toCamera(vec3 p, float w) { Cam m = cameraNow(); p -= m.at * w; return vec3(dot(p, m.right), dot(p, m.up), -dot(p, m.forward)); }
+vec3 fromCamera(vec3 p, float w) { Cam m = cameraNow(); return m.right * p.x + m.up * p.y - m.forward * p.z + m.at * w; }` },
   // Rays of a node's own.
   occluded: { code: `
 bool occluded(Ctx c, vec3 n, float far, bool local) {
   vec3 d = cosineDir(n), q = c.position + n * lift(c.position);
-  if (!local) return trace(q, d, far, true).tri >= 0;
-  float own = fetch(uFaces, c.tri * 4 + 3).y;
-  for (int i = 0; i < 32; i++) { Hit h = trace(q, d, far, false); if (h.tri < 0) return false; if (fetch(uFaces, h.tri * 4 + 3).y == own) return true; q += d * (h.t + lift(q) * 0.1); far -= h.t; }
+  if (!local) return trace(q, d, far, true, 32).tri >= 0;
+  int own = objectOf(c.tri);
+  for (int i = 0; i < 32 * uOnce; i++) { Hit h = trace(q, d, far, false); if (h.tri < 0) return false; if (objectOf(h.tri) == own) return true; q += d * (h.t + lift(q) * 0.1); far -= h.t; }
   return false;
 }` },
   around: { code: `
@@ -119,16 +138,17 @@ vec3 normalsAround(Ctx c, float radius) {
   vec3 n = c.normal, a = normalize(cross(abs(n.z) < 0.99 ? vec3(0, 0, 1) : vec3(1, 0, 0), n)), b = cross(n, a);
   float pick = rnd(); int k = pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2;
   vec3 N = k == 0 ? n : k == 1 ? a : b, T = k == 0 ? a : k == 1 ? b : n, B = k == 0 ? b : k == 1 ? n : a;
-  float r = radius * sqrt(rnd()), turn = 2.0 * PI * rnd(), h = sqrt(max(0.0, radius * radius - r * r)), left = 2.0 * h, own = fetch(uFaces, c.tri * 4 + 3).y;
+  float r = radius * sqrt(rnd()), turn = 2.0 * PI * rnd(), h = sqrt(max(0.0, radius * radius - r * r)), left = 2.0 * h;
+  int own = objectOf(c.tri);
   vec3 q = c.position + N * h + T * r * cos(turn) + B * r * sin(turn), sum = vec3(0);
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 8 * uOnce; i++) {
     Hit f = trace(q, -N, left, false);
     if (f.tri < 0) break;
-    vec3 m = normalize(fetch(uFaces, f.tri * 4).xyz * (1.0 - f.u - f.v) + fetch(uFaces, f.tri * 4 + 1).xyz * f.u + fetch(uFaces, f.tri * 4 + 2).xyz * f.v);
+    vec3 m = normalize(cornerNormal(f.tri, 0) * (1.0 - f.u - f.v) + cornerNormal(f.tri, 1) * f.u + cornerNormal(f.tri, 2) * f.v);
     if (c.backfacing) m = -m;
     q -= N * f.t;
     float far = distance(q, c.position);
-    if (far < radius && fetch(uFaces, f.tri * 4 + 3).y == own) {
+    if (far < radius && objectOf(f.tri) == own) {
       // Every way of looking could have found this point: it counts by all of them together.
       float chance = 0.5 * abs(dot(m, n)) + 0.25 * abs(dot(m, a)) + 0.25 * abs(dot(m, b)), s = 1.0 - far / radius;
       sum += m * s * s / max(0.05, chance);
@@ -229,6 +249,15 @@ vec4 slerp(vec4 a, vec4 b, float t) {
   vec4 r = a * p + b * q * s; float l = length(r);
   return l > 0.0 ? r / l : r;
 }` },
+  curves: { code: `
+/** A curve by its table: (from, width, on past its ends, ·), then 256 steps in fours. */
+float stepOf(int at, int i) { return fetch(uData, at + 1 + i / 4)[i % 4]; }
+float curvesAt(int at, float x) {
+  vec4 h = fetch(uData, at); float u = (x - h.x) / h.y * 255.0;
+  if (!(u > 0.0)) return stepOf(at, 0) - (h.z > 0.0 ? (stepOf(at, 1) - stepOf(at, 0)) * -u : 0.0);
+  if (u >= 255.0) return stepOf(at, 255) + (h.z > 0.0 ? (stepOf(at, 255) - stepOf(at, 254)) * (u - 255.0) : 0.0);
+  int i = int(u); float a = stepOf(at, i); return a + (stepOf(at, i + 1) - a) * (u - float(i));
+}` },
   curve: { code: `
 /** A curve by its parts: (from x, from y, rise at its start, rise at its end), then the last point. */
 float curveAt(int at, int n, float x) {
@@ -266,12 +295,13 @@ Surf addSurf(Surf a, Surf b) {
   o.emission = glow / o.weight; o.glowing = 1.0;
   return o;
 }` },
-  blackbody: { needs: ['xyz'], code: `
+  blackbody: { code: `
 vec3 blackbody(float T) {
-  T = clamp(T, 800.0, 12000.0);
-  float u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T) / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T), v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T) / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
-  float k = 2.0 * u - 8.0 * v + 4.0, x = 3.0 * u / k, y = 2.0 * v / k;
-  return fromXYZ(vec3(x / y, 1.0, (1.0 - x - y) / y));
+  if (!(T >= 800.0)) return vec3(5.413265, 0.0, 0.0);
+  if (T >= 12000.0) return vec3(0.826289, 0.994509, 1.566308);
+  float t = T / 1000.0; vec3 r, g; vec4 b;
+${GLOW.map(([from, r, g, b], i) => `  ${i ? 'else ' : ''}${i < GLOW.length - 1 ? `if (T < ${GLOW[i + 1][0].toFixed(1)}) ` : ''}{ r = vec3(${r.map(num)}); g = vec3(${g.map(num)}); b = vec4(${b.map(num)}); }`).join('\n')}
+  return max(vec3(0), vec3(r.x / t + r.y * t + r.z, g.x / t + g.y * t + g.z, ((b.x * t + b.y) * t + b.z) * t + b.w));
 }` },
   oldBody: { code: `
 vec3 oldBody(float T) {

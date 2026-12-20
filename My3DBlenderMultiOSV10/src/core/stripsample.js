@@ -24,7 +24,7 @@ function cubicWeights([b, c], t, out) {
 /**
  * A picture of w × h that shows `source` through a map from canvas to picture: `map` = [a, b, c, d, e, f], u = a·x + b·y + c, v = d·x + e·y + f,
  * all from the upper left corner in pixels. `box` = [left, top, right, bottom] is the part of the source there is. Its own pixels go on
- * outwards where a filter looks past them, and the rim is as faint as the part of a canvas pixel it covers, twice over.
+ * outwards where a filter looks past them.
  */
 export function sampleInto(out, w, h, source, map, box, filter) {
   const { width: sw, rgba } = source;
@@ -33,17 +33,18 @@ export function sampleInto(out, w, h, source, map, box, filter) {
   if (right <= left || bottom <= top) return out;
   const [wx, wy] = [new Float64Array(4), new Float64Array(4)];
   const cubic = CUBIC[filter];
+  // Only the mean weighs colours by how solid they are.
+  const mean = filter === 'BOX';
   const sum = new Float64Array(4);
   const take = (px, py, k) => {
     px = px < left ? left : px >= right ? right - 1 : px;
     py = py < top ? top : py >= bottom ? bottom - 1 : py;
     const i = (py * sw + px) * 4;
-    const ka = k * rgba[i + 3];
-    sum[0] += rgba[i] * ka; sum[1] += rgba[i + 1] * ka; sum[2] += rgba[i + 2] * ka; sum[3] += ka;
+    const ka = mean ? k * rgba[i + 3] : k;
+    sum[0] += rgba[i] * ka; sum[1] += rgba[i + 1] * ka; sum[2] += rgba[i + 2] * ka; sum[3] += k * rgba[i + 3];
   };
   const inside = (px, py) => px >= left && py >= top && px < right && py < bottom;
   // Points of the picture to a canvas pixel, along the picture's own directions.
-  const [du, dv] = [Math.hypot(a, b), Math.hypot(d, e)];
   const [su, sv] = [Math.max(2, Math.round(Math.hypot(a, d) - 1e-6)), Math.max(2, Math.round(Math.hypot(b, e) - 1e-6))];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -58,8 +59,6 @@ export function sampleInto(out, w, h, source, map, box, filter) {
         continue;
       }
       if (filter !== 'BOX' && (u < left || u >= right || v <= top || v > bottom)) continue;
-      const rim = Math.min(0.5, (u - left) / du, (right - u) / du, (v - top) / dv, (bottom - v) / dv) + 0.5;
-      if (rim <= 0) continue;
       sum[0] = 0; sum[1] = 0; sum[2] = 0; sum[3] = 0;
       if (filter === 'BOX') {
         const k = 1 / (su * sv);
@@ -80,10 +79,40 @@ export function sampleInto(out, w, h, source, map, box, filter) {
         }
       }
       if (sum[3] <= 0) continue;
-      out[i] = sum[0] / sum[3]; out[i + 1] = sum[1] / sum[3]; out[i + 2] = sum[2] / sum[3]; out[i + 3] = sum[3] * rim * rim;
+      const whole = mean ? sum[3] : 1;
+      out[i] = sum[0] / whole; out[i + 1] = sum[1] / whole; out[i + 2] = sum[2] / whole; out[i + 3] = sum[3];
     }
   }
+  if (filter !== 'NEAREST') softenRim(out, w, h, map, box);
   return out;
+}
+
+/**
+ * Softens the four sides of a placed picture. Each side is walked one pixel at a time along the way it goes furthest; the pixel it meets becomes as
+ * faint as the square of the part on the inner side of the line.
+ */
+function softenRim(out, w, h, [a, b, c, d, e, f], [left, top, right, bottom]) {
+  const det = a * e - b * d;
+  if (!det) return;
+  // Corners on the canvas, counted from its lower left, round against the clock.
+  const corner = (u, v) => { const [p, q] = [u - c, v - f]; return [(e * p - b * q) / det, h - (a * q - d * p) / det]; };
+  const corners = [corner(left, bottom), corner(right, bottom), corner(right, top), corner(left, top)];
+  for (let n = 0; n < 4; n++) {
+    let [x, y] = corners[n];
+    const [dx, dy] = [corners[(n + 1) % 4][0] - x, corners[(n + 1) % 4][1] - y];
+    const steep = Math.abs(dy) > Math.abs(dx);
+    const long = Math.max(Math.abs(dx), Math.abs(dy));
+    if (!long) continue;
+    const [sx, sy] = [dx / long, dy / long];
+    for (let k = 0; k < long; k++, x += sx, y += sy) {
+      const [px, py] = [Math.trunc(x), Math.trunc(y)];
+      if (px < 0 || py < 0 || px >= w || py >= h) continue;
+      const by = Math.abs(steep ? x - px : y - py);
+      const part = (steep ? dy < 0 : dx > 0) ? 1 - by : by;
+      const i = ((h - 1 - py) * w + px) * 4 + 3;
+      out[i] *= part * part;
+    }
+  }
 }
 
 /** The map for a strip's place: scale and turn (degrees, against the clock) about `origin`, then moved by `offset` pixels right and up. */

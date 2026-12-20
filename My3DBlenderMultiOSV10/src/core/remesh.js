@@ -84,10 +84,10 @@ export function voxelRemesh(mesh, { voxel = 0.1, smooth = true, maxCells = 200 }
 
 // Which of a cell's twelve edges belong together, for each of the 256 ways its corners can be inside: the surface may pass a cell in
 // several sheets, and each gets a vertex of its own, or thin places would be pinched together.
-const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+export const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 const CUBE_FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
 const edgeBetween = (a, b) => CUBE_EDGES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
-const SHEETS = Array.from({ length: 256 }, (_, config) => {
+export const SHEETS = Array.from({ length: 256 }, (_, config) => {
   const inside = (c) => (config >> c) & 1;
   const of = CUBE_EDGES.map(([a, b], e) => (inside(a) !== inside(b) ? e : -1));
   const join = (a, b) => { const [p, q] = [of[a], of[b]]; for (let e = 0; e < 12; e++) if (of[e] === q) of[e] = p; };
@@ -102,7 +102,7 @@ const SHEETS = Array.from({ length: 256 }, (_, config) => {
 });
 
 /** Where the surface crosses the grid's lines, and which way it faces there: edge (axis and lower end) → [how far along, normal]. */
-function crossingsOf(mesh, { min, n }, size) {
+export function crossingsOf(mesh, { min, n }, size) {
   const found = new Map();
   const total = n[0] * n[1] * n[2];
   const stride = [1, n[0], n[0] * n[1]];
@@ -159,7 +159,7 @@ function onPlanes(points, normals, sharpness) {
 }
 
 /** Eigenvalues (largest first) and vectors of a symmetric 3 × 3 matrix, by Jacobi rotations. */
-function symmetricEigen(input) {
+export function symmetricEigen(input) {
   const a = input.map((r) => [...r]);
   const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let sweep = 0; sweep < 24; sweep++) {
@@ -507,8 +507,15 @@ export function oceanMesh(options = {}) {
     const len = Math.hypot(v[0], v[1]) || 1;
     return [(v[0] / len) * amount, (v[1] / len) * amount, 0];
   };
+  const lasts = foam && options.lasting ? [] : null;
   for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
     const id = (y % n) * n + (x % n);
+    if (lasts) {
+      // How much of the foam of the moment before stays: less where the way the surface is squeezed least runs across against y.
+      const [a, b, c] = [f.jxx[id], f.jyy[id], f.jxy[id]];
+      const least = c ? ((b - a + Math.sqrt((a - b) ** 2 + 4 * c * c)) / 2) / c : 0;
+      lasts.push(1 + Math.min(0, least / Math.hypot(1, least)) / 4);
+    }
     verts.push([(x / n - 0.5) * size + f.dx[id], (y / n - 0.5) * size + f.dy[id], f.height[id]]);
     const amount = foam ? foamAt(x, y) : 0;
     foam?.push(amount);
@@ -522,6 +529,7 @@ export function oceanMesh(options = {}) {
   if (foam) {
     // `foam` whitens the material where it lies in a render; the colours show it in the solid view, on a sea blue.
     mesh.foam = foam;
+    if (lasts) mesh.foamLasts = lasts;
     mesh.colors = foam.map((v) => [0.2 + 0.8 * v, 0.4 + 0.6 * v, 0.55 + 0.45 * v]);
     mesh.attributes = { foam, ...(spray ? { spray } : {}) };
   }

@@ -8,7 +8,8 @@ export const fromLight = (x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 
 
 // ─────────────── Curves
 
-export const readCurve = (text) => { const p = [...String(text ?? '').matchAll(/(-?[\d.]+(?:e-?\d+)?)\s*,\s*(-?[\d.]+(?:e-?\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]); return p.length ? p : [[0, 0], [1, 1]]; };
+/** A curve from its text: "x,y x,y …"; a point followed by v has straight handles (a true third value). */
+export const readCurve = (text) => { const p = [...String(text ?? '').matchAll(/(-?[\d.]+(?:e-?\d+)?)\s*,\s*(-?[\d.]+(?:e-?\d+)?)(v?)/g)].map((m) => (m[3] ? [Number(m[1]), Number(m[2]), true] : [Number(m[1]), Number(m[2])])); return p.length ? p : [[0, 0], [1, 1]]; };
 /**
  * A curve through points with smooth handles, as a function. Past its ends it goes on straight (`extend`) or level.
  * `wrap`: the last point is followed by the first one again.
@@ -22,6 +23,7 @@ export function smoothCurve(list, { extend = true, wrap = false } = {}) {
     const prev = points[i - 1] ?? [2 * p[0] - points[i + 1][0], 2 * p[1] - points[i + 1][1]];
     const next = points[i + 1] ?? [2 * p[0] - prev[0], 2 * p[1] - prev[1]];
     const [a, b] = [[p[0] - prev[0], p[1] - prev[1]], [next[0] - p[0], next[1] - p[1]]];
+    if (p[2]) return { p, l: [p[0] - a[0] / 3, p[1] - a[1] / 3], r: [p[0] + b[0] / 3, p[1] + b[1] / 3] };
     const [la, lb] = [Math.hypot(...a) || 1, Math.hypot(...b) || 1];
     const d = [a[0] / la + b[0] / lb, a[1] / la + b[1] / lb];
     const len = Math.hypot(...d) * 2.5614 || 1;
@@ -30,6 +32,7 @@ export function smoothCurve(list, { extend = true, wrap = false } = {}) {
   // The ends look towards the handle of their neighbour.
   if (n > 2) {
     const aim = (end, towards, side, floor) => {
+      if (end.p[2]) return;
       const reach = Math.hypot(end.r[0] - end.p[0], end.r[1] - end.p[1]);
       const d = [floor(towards[0], end.p[0]) - end.p[0], towards[1] - end.p[1]];
       const len = Math.hypot(...d);
@@ -206,7 +209,7 @@ export function runSeqModifier(m, picture, { mask = null, masked = false, linear
     if (mask) for (let i = 0; i < out.length; i += 4) out[i + 3] = (rgba[i + 3] * min(mask[i], mask[i + 1], mask[i + 2])) / 255;
     return { width, height, rgba: out };
   }
-  const straight = spec.straight && !linear;
+  const straight = spec.straight && !linear && !(rgba instanceof Float32Array);
   const px = Float32Array.from(rgba, (x) => x / 255);
   const colours = (fn) => { for (let i = 0; i < px.length; i += 4) { px[i] = fn(px[i]); px[i + 1] = fn(px[i + 1]); px[i + 2] = fn(px[i + 2]); } };
   if (linear) colours(toLight);

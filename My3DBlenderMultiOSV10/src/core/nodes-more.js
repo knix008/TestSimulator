@@ -27,7 +27,7 @@ export function moreNodes({ V, C, N, S, G, I, clamp01, lum, mix3, emptyBsdf, map
     const seen = new Set();
     const walk = (node, depth) => {
       for (const link of graph.links) {
-        if (link.to !== node.id || seen.has(`${link.from}${depth}`)) continue;
+        if (link.muted || link.to !== node.id || seen.has(`${link.from}${depth}`)) continue;
         seen.add(`${link.from}${depth}`);
         const up = graph.nodes.find((n) => n.id === link.from);
         if (!up) continue;

@@ -13,6 +13,8 @@ import { defaultParticles, particlesAt } from '../../src/core/physics.js';
 const near = (a, b, eps = 1e-6, what = '') => assert.ok(Math.abs(a - b) <= eps, `${what} ${a} is not near ${b}`);
 const nearVec = (a, b, eps = 1e-6, what = '') => b.forEach((x, k) => near(a[k], x, eps, `${what}[${k}]`));
 const mod = (type, props = {}) => ({ ...createModifier(type), ...props });
+/** One from a document that was made before its later settings. */
+const early = (type, props = {}) => { const m = mod(type, props); delete m.full; return m; };
 /** A document with the mesh as its active object, and a context operators can run in. */
 function scene(mesh, ...modifiers) {
   const doc = createDocument();
@@ -82,12 +84,12 @@ describe('deforming modifiers', () => {
     const ball = icoSphereMesh(3, 1);
     const rough = { ...ball, verts: ball.verts.map((v, i) => v3.mul(v, 1 + 0.05 * Math.sin(i * 12.9898))) };
     const spread = (verts) => { const r = verts.map((v) => v3.len(v)); const mean = r.reduce((a, b) => a + b, 0) / r.length; return Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / r.length); };
-    const out = applyModifier(rough, mod('LAPLACIANSMOOTH', { factor: 1, iterations: 2 }));
+    const out = applyModifier(rough, early('LAPLACIANSMOOTH', { factor: 1, iterations: 2 }));
     assert.ok(spread(out.verts) < spread(rough.verts) / 4, `${spread(out.verts)} of ${spread(rough.verts)}`);
     near(signedVolume(out), signedVolume(rough), 1e-6);
-    const wild = applyModifier(rough, mod('LAPLACIANSMOOTH', { factor: 100, iterations: 3, preserveVolume: false }));
+    const wild = applyModifier(rough, early('LAPLACIANSMOOTH', { factor: 100, iterations: 3, preserveVolume: false }));
     assert.ok(wild.verts.flat().every((x) => Number.isFinite(x) && Math.abs(x) <= 1.1));
-    const onlyX = applyModifier(rough, mod('LAPLACIANSMOOTH', { factor: 1, y: false, z: false, preserveVolume: false }));
+    const onlyX = applyModifier(rough, early('LAPLACIANSMOOTH', { factor: 1, y: false, z: false, preserveVolume: false }));
     assert.ok(onlyX.verts.every((v, i) => v[1] === rough.verts[i][1] && v[2] === rough.verts[i][2]));
   });
   test('corrective smooth: a mesh that was not deformed stays as it is; a sharp jump is eased', () => {
@@ -181,7 +183,7 @@ describe('modifiers that change what a mesh carries', () => {
     nearVec(s.get().cornerNormals[0][0], [0, 0, 1], 1e-9);
   });
   test('data transfer: weights, colours, UVs and normals come from the nearest place on the other mesh', () => {
-    const s = scene({ ...gridMesh(3, 3, 1.5), uvs: null }, mod('DATA_TRANSFER', { colors: true, uvs: true, normals: true }));
+    const s = scene({ ...gridMesh(3, 3, 1.5), uvs: null }, early('DATA_TRANSFER', { colors: true, uvs: true, normals: true }));
     const from = gridMesh(8, 8, 2);
     from.vgroups = [{ name: 'X', w: Object.fromEntries(from.verts.map((v, i) => [i, (v[0] + 1) / 2])) }];
     from.colors = from.verts.map((v) => [(v[0] + 1) / 2, (v[1] + 1) / 2, 0]);
@@ -206,7 +208,7 @@ describe('modifiers that change what a mesh carries', () => {
   test('UV warp turns about its centre, scales and moves', () => {
     const m = planeMesh(2);
     m.uvs = [[[1, 0.5], [0.5, 0.5], [0.5, 1], [1, 1]]];
-    const uv = applyModifier(m, mod('UV_WARP', { angle: 90, offsetU: 0.25, scaleU: 2 })).uvs[0];
+    const uv = applyModifier(m, early('UV_WARP', { angle: 90, offsetU: 0.25, scaleU: 2 })).uvs[0];
     nearVec(uv[0], [0.75, 1.5], 1e-9);
     nearVec(uv[1], [0.75, 0.5], 1e-9);
   });
@@ -229,7 +231,7 @@ describe('modifiers that change what a mesh carries', () => {
 describe('modifiers fed by particles', () => {
   const emitter = (obj, props = {}) => obj.particles.push({ ...defaultParticles(), count: 40, frameStart: 1, frameEnd: 1, lifetime: 20, velocity: 2, randomVelocity: 0, ...props });
   test('explode: whole before the burst, then every face flies off in one piece', () => {
-    const s = scene(icoSphereMesh(2, 1), mod('EXPLODE'));
+    const s = scene(icoSphereMesh(2, 1), early('EXPLODE'));
     emitter(s.obj, { frameStart: 10, frameEnd: 10 });
     s.doc.frame = 5;
     nearVec(boundingBox(s.get().verts).max, boundingBox(s.obj.data.verts).max, 1e-9);
@@ -283,7 +285,7 @@ describe('options of the older modifiers', () => {
     const e = addObject(s.doc, { type: 'EMPTY', name: 'E', location: [2, 0, 0], data: {} });
     s.obj.modifiers[0].object = e.id;
     near(boundingBox(s.get().verts).max[0], 4.5, 1e-9);
-    const cut = applyModifier({ ...cubeMesh(2), verts: cubeMesh(2).verts.map((v) => [v[0] + 0.5, v[1], v[2]]) }, mod('MIRROR', { bisect: true }));
+    const cut = applyModifier({ ...cubeMesh(2), verts: cubeMesh(2).verts.map((v) => [v[0] + 0.5, v[1], v[2]]) }, early('MIRROR', { bisect: true }));
     near(boundingBox(cut.verts).min[0], -1.5, 1e-9);
     near(Math.abs(signedVolume(cut)), 12, 1e-6);
     void isManifold;
@@ -293,7 +295,7 @@ describe('options of the older modifiers', () => {
     assert.equal(chain({ fit: 'FIT_LENGTH', fitLength: 4 }).faces.length, 30);
     const welded = chain({ count: 3, merge: true, mergeDistance: 0.001 });
     assert.equal(welded.verts.length, 16);
-    const s = scene(createMesh([[1, 0, 0]], []), mod('ARRAY', { count: 4, offsetX: 0 }));
+    const s = scene(createMesh([[1, 0, 0]], []), mod('ARRAY', { count: 4, offsetX: 0, useObjectOffset: true }));
     s.obj.modifiers[0].object = addObject(s.doc, { type: 'EMPTY', name: 'Turn', rotation: [0, 0, 90], data: {} }).id;
     const v = s.get().verts;
     nearVec(v[1], [0, 1, 0], 1e-9);

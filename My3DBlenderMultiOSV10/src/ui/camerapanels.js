@@ -2,6 +2,8 @@
 import { BACKGROUND_DEFAULTS, LENS_DEFAULTS } from '../core/lens.js';
 import { h } from './dom.js';
 import { t } from './i18n.js';
+import { lensRows } from './lensscript.js';
+import { presetRow, safeRows } from './presetui.js';
 import { button, panel } from './widgets.js';
 
 /** `fields`: the Properties editor's makers of rows. */
@@ -24,8 +26,9 @@ export function cameraPanels(app, d, { num, chk, pick, vec }) {
     CENTRAL_CYLINDRICAL: () => [n('cylinderMin', t('Height From', '높이 시작'), { step: 0.1 }), n('cylinderMax', t('Height To', '높이 끝'), { step: 0.1 }), ...longitudes(), n('cylinderRadius', t('Cylinder Radius', '원통 반지름'), { step: 0.1, min: 0.0001 })],
   };
   const lens = panel('d-camera', t('Lens', '렌즈'), [
-    pick(d, 'kind', 'PERSP', [['PERSP', t('Perspective', '원근')], ['ORTHO', t('Orthographic', '직교')], ['PANO', t('Panoramic', '파노라마')]], t('Type', '종류')),
-    kind === 'PERSP' ? num(d, 'lens', t('Focal Length', '초점 거리'), mm) : null,
+    pick(d, 'kind', 'PERSP', [['PERSP', t('Perspective', '원근')], ['ORTHO', t('Orthographic', '직교')], ['PANO', t('Panoramic', '파노라마')], ['CUSTOM', t('Custom (Script)', '사용자 지정 (스크립트)')]], t('Type', '종류')),
+    ...(kind === 'CUSTOM' ? lensRows(app, d) : []),
+    kind === 'PERSP' || kind === 'CUSTOM' ? num(d, 'lens', t('Focal Length', '초점 거리'), mm) : null,
     kind === 'ORTHO' ? num(d, 'orthoScale', t('Orthographic Scale', '직교 배율'), { step: 0.1, min: 0.001 }) : null,
     ...(kind === 'PANO' ? [
       pick(d, 'panorama', 'EQUIRECTANGULAR', [
@@ -41,11 +44,14 @@ export function cameraPanels(app, d, { num, chk, pick, vec }) {
     button(t('Set as Active Camera', '활성 카메라로 설정'), () => app.op('object.camera_set_active'), { className: 'block' }),
   ], { icon: 'camera' });
   const film = panel('d-sensor', t('Sensor', '센서'), [
+    presetRow(app, 'camera'),
     pick(d, 'fit', 'HORIZONTAL', [['AUTO', t('Automatic', '자동')], ['HORIZONTAL', t('Width', '폭')], ['VERTICAL', t('Height', '높이')]], t('Fit', '맞춤')),
     d.fit === 'VERTICAL' ? n('sensorHeight', t('Sensor Height', '센서 높이'), mm) : num(d, 'sensor', d.fit === 'AUTO' ? t('Sensor Size', '센서 크기') : t('Sensor Width', '센서 폭'), mm),
   ], { closed: true });
   const sharp = panel('d-dof', t('Depth of Field', '피사계 심도'), [
-    chk(d, 'dofEnabled', t('Enabled', '켜기')), num(d, 'dofFocus', t('Focus Distance', '초점 거리'), { step: 0.1, min: 0 }), num(d, 'fstop', t('F-Stop', '조리개'), { step: 0.1, min: 0.1 }),
+    chk(d, 'dofEnabled', t('Enabled', '켜기')),
+    pick(d, 'dofObject', null, [[null, t('(none)', '(없음)')], ...app.doc.objects.filter((o) => o.data !== d).map((o) => [o.id, o.name])], t('Focus on Object', '초점 오브젝트')),
+    d.dofObject ? null : num(d, 'dofFocus', t('Focus Distance', '초점 거리'), { step: 0.1, min: 0 }), num(d, 'fstop', t('F-Stop', '조리개'), { step: 0.1, min: 0.1 }),
     n('blades', t('Blades', '조리개 날'), { int: true, step: 1, min: 0, max: 16 }), n('bladeTurn', t('Rotation', '회전'), deg), n('apertureRatio', t('Ratio', '비율'), { step: 0.1, min: 0.01, max: 10 }),
   ], { closed: true });
   const guide = (key, label) => chk({ get [key]() { return Boolean(d.guides?.includes(key)); }, set [key](on) { d.guides = on ? [...(d.guides ?? []), key] : d.guides.filter((g) => g !== key); } }, key, label);
@@ -54,7 +60,7 @@ export function cameraPanels(app, d, { num, chk, pick, vec }) {
     chk(d, 'passepartout', t('Dim Outside the Frame', '틀 밖을 어둡게')), num(d, 'passepartoutAlpha', t('Darkness', '어둡기'), { step: 0.05, min: 0, max: 1, def: 0.5 }),
     h('div', { className: 'note-line' }, t('Guides', '안내선')),
     guide('THIRDS', t('Thirds', '3등분')), guide('CENTER', t('Center', '가운데')), guide('DIAGONAL', t('Diagonals', '대각선')), guide('GOLDEN', t('Golden Ratio', '황금비')),
-    chk(d, 'safeAreas', t('Safe Areas', '안전 영역')),
+    chk(d, 'safeAreas', t('Safe Areas', '안전 영역')), ...safeRows(app, d),
   ], { closed: true });
   const images = app.doc.images.map((i) => [i.id, i.name]);
   const clips = app.doc.clips.filter((c) => c.kind !== 'SOUND').map((c) => [c.id, c.name]);

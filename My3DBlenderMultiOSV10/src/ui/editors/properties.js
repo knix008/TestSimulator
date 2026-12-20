@@ -1,21 +1,49 @@
 // The Properties editor: tabs for render, output, view layer, scene, world, object, modifiers, particles, physics,
 // constraints, object data and material. Every field goes through app.changed, so it is undoable and redraws the views.
+import { DISTANCE_MODELS, SCENE_AUDIO } from '../../core/speakersound.js';
 import { BONE_CONSTRAINTS } from '../../core/armature.js';
+import { isOldConstraint } from '../../core/constraints.js';
 import { BAKE_TYPES } from '../../core/bake.js';
-import { GP_EASINGS, GP_MODIFIERS, GP_SCULPT_TOOLS } from '../../core/gpencil.js';
-import { PARTICLE_PHYSICS, RIGID_SHAPES } from '../../core/physics.js';
+import { GP_EASINGS, GP_SCULPT_TOOLS } from '../../core/gpencil.js';
+import { PARTICLE_PHYSICS } from '../../core/physics.js';
 import { createPhysicsPanels, toggle } from '../physicsui.js';
+import { createSimPanels } from '../simui.js';
+import { createPhysicsTools } from '../physicstools.js';
+import { canvasSurfaces, paintBrush } from '../../core/dynpaint.js';
+import { activeSurface } from '../../core/simops.js';
 import { modifierTools, trimsPanel } from '../meshalgoui.js';
 import { denoisePanel } from '../denoiseui.js';
+import { valuePanels } from '../valuepanels.js';
 import { volumePanels } from '../volumeui.js';
+import { childShapePanel, particleTexturePanel, textureRow, textureTab } from '../textureui.js';
+import { objectMotionPanel, shutterPanel } from '../motionui.js';
+import { lightRayRows, rayPanel } from '../raypanel.js';
+import { GLOW_SAMPLING } from '../../core/glowlights.js';
 import { cameraPanels } from '../camerapanels.js';
+import { objectPanels } from '../objectpanels.js';
+import { bonePanels } from '../bonepanels.js';
+import { activeLayer } from '../../core/viewlayers.js';
 import { RIGID_CONSTRAINT_PROPS, RIGID_CONSTRAINT_TYPES } from '../../core/rigid.js';
 import { CONSTRAINTS, CONSTRAINT_GROUPS, GEOMETRY_TYPES, activeObject, getMaterial } from '../../core/doc.js';
+import { CAMERA_OBJECT, trackingObject } from '../../core/trackobjects.js';
 import { insertKey } from '../../core/anim.js';
 import { bindNow } from '../../core/ops.js';
-import { createLineSet, defaultFreestyle } from '../../core/freestyle.js';
+import { freestylePanels, materialLinePanel } from '../freestyleui.js';
+import { drawingGroupPanel, ghostPanel, layerBlendRow, layerMorePanels, layerPanel, strokeMaterialTools } from '../gpencilpanels.js';
+import { drawingModifiers, layerLookPanels, lineArtPanel, materialLineArtPanel, strokeMaterialPanels } from '../gpencilui.js';
+import { treePanel } from '../treeui.js';
+import { keyingSetPanel } from '../animui.js';
+import { customPanel, ownPanels } from '../custompropsui.js';
+import { effectsPanel } from '../effectspanel.js';
+import { markProperties, tagged, watchProperties } from '../propmenu.js';
+import { pinButton, pinnable, servePanel } from '../panelops.js';
+import { presetRow, whiteRows } from '../presetui.js';
 import { SURFACE_EXTRAS } from '../../core/surface.js';
 import { MODIFIERS, MODIFIER_GROUPS } from '../../core/modifiers.js';
+import { modifierGroupMenu } from '../assetui.js';
+import { isOldModifier } from '../../core/modtables.js';
+import { curveWidget } from '../curvewidget.js';
+import { profileWidget } from '../profilewidget.js';
 import { simBaked } from '../../core/simulation.js';
 import { probeBake, probeData, realtimeSettings } from '../../core/lightprobes.js';
 import { h } from '../dom.js';
@@ -25,19 +53,25 @@ import { openMenu, openMenuBelow } from '../menus.js';
 import { button, colorField, emptyNote, numField, panel, row, select, textField, vecField } from '../widgets.js';
 
 const TABS = [
-  ['render', 'render', 'Render', '렌더'], ['output', 'output', 'Output', '출력'], ['viewlayer', 'view-layer', 'View Layer', '뷰 레이어'], ['scene', 'scene', 'Scene', '장면'], ['world', 'world', 'World', '월드'], null,
-  ['object', 'object', 'Object', '오브젝트'], ['modifiers', 'modifier', 'Modifiers', '모디파이어'], ['particles', 'particles', 'Particles', '파티클'], ['physics', 'physics', 'Physics', '물리'], ['constraints', 'constraint', 'Constraints', '컨스트레인트'], ['data', 'data', 'Object Data', '오브젝트 데이터'], ['material', 'material', 'Material', '재질'],
+  ['render', 'render', 'Render', '렌더'], ['output', 'output', 'Output', '출력'], ['viewlayer', 'view-layer', 'View Layer', '뷰 레이어'], ['scene', 'scene', 'Scene', '장면'], ['world', 'world', 'World', '월드'], ['collection', 'collection', 'Collection', '컬렉션'], ['texture', 'texture', 'Texture', '텍스처'], null,
+  ['object', 'object', 'Object', '오브젝트'], ['modifiers', 'modifier', 'Modifiers', '모디파이어'], ['particles', 'particles', 'Particles', '파티클'], ['physics', 'physics', 'Physics', '물리'], ['constraints', 'constraint', 'Constraints', '컨스트레인트'], ['effects', 'effects', 'Effects', '효과'], ['data', 'data', 'Object Data', '오브젝트 데이터'], ['material', 'material', 'Material', '재질'],
 ];
-const NEEDS_OBJECT = new Set(['object', 'modifiers', 'particles', 'physics', 'constraints', 'data', 'material']);
+const TEXT_OVERFLOWS = () => [['NONE', t('Run over', '넘어감')], ['SCALE', t('Shrink to fit', '맞게 줄이기')], ['TRUNCATE', t('Cut off', '잘라 내기')]];
+const NEEDS_OBJECT = new Set(['object', 'modifiers', 'particles', 'physics', 'constraints', 'effects', 'data', 'material']);
 const NEEDS_MESH = new Set(['particles', 'physics']);
 const NEEDS_GEOMETRY = new Set(['modifiers', 'material']);
 
 export function createProperties(app, el, area) {
   const state = area.state ??= { tab: area.tab ?? 'object', slot: 0 };
+  const pins = pinnable(app, state);
+  const program = app;
+  app = pins.app;
   const tabsEl = h('div', { className: 'props-tabs', dataset: { testid: 'props-tabs' } });
   const content = h('div', { className: 'props-content scroll-y', dataset: { testid: 'props-content' } });
   const root = h('div', { className: 'props-layout', dataset: { testid: 'properties' } }, tabsEl, content);
   el.append(root);
+  const { onKey } = watchProperties(app, content);
+  root.addEventListener('show-tab',(e) => { state.tab = e.detail; update(); });
 
   /** Binds a field of a target object: number, colour, toggle, list or text. `path` is a key on target. */
   const changed = (label) => (v, final) => app.changed(label, final);
@@ -46,9 +80,9 @@ export function createProperties(app, el, area) {
     return control;
     void index;
   };
-  const num = (target, key, label, opts = {}) => row(label ?? propName(key), numField({ value: target[key] ?? opts.def, testid: opts.testid ?? `prop-${key}`, step: opts.step ?? 0.1, min: opts.min, max: opts.max, int: opts.int, suffix: opts.suffix, onChange: (v, final) => { target[key] = v; app.changed(label ?? key, final); } }));
-  const col = (target, key, label) => row(label ?? propName(key), colorField({ value: target[key], testid: `prop-${key}`, onChange: (v, final) => { target[key] = v; app.changed(label ?? key, final); } }));
-  const chk = (target, key, label) => toggle({ value: target[key], label: label ?? propName(key), testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(label ?? key, true); } });
+  const num = (target, key, label, opts = {}) => tagged(row(label ?? propName(key), numField({ value: target[key] ?? opts.def, testid: opts.testid ?? `prop-${key}`, step: opts.step ?? 0.1, min: opts.min, max: opts.max, int: opts.int, suffix: opts.suffix, onChange: (v, final) => { target[key] = v; app.changed(label ?? key, final); } })), target, key);
+  const col = (target, key, label) => tagged(row(label ?? propName(key), colorField({ value: target[key], testid: `prop-${key}`, onChange: (v, final) => { target[key] = v; app.changed(label ?? key, final); } })), target, key);
+  const chk = (target, key, label) => tagged(toggle({ value: target[key], label: label ?? propName(key), testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(label ?? key, true); } }), target, key);
   /** A switch that shows or hides the rows under it: it gives up the focus, as a focused field keeps the panel from being built anew. */
   /** A drop-down for a setting that may not be there yet: `def` is what that means. */
   const pick = (target, key, def, options, label, also = null) => row(label, select({ value: target[key] ?? def, options, testid: `prop-${key}`, onChange: (v) => { target[key] = v; also?.(v); app.changed(label, true); } }));
@@ -56,29 +90,60 @@ export function createProperties(app, el, area) {
   const fillRow = (target, def) => pick(target, 'fillMode', def, [['FULL', t('None', '없음')], ['HALF', t('Both sides', '양면')], ['FRONT', t('Front', '앞면')], ['BACK', t('Back', '뒷면')]], t('Fill', '채우기'));
   const opens = (target, key, label) => toggle({ value: target[key], label, testid: `prop-${key}`, onChange: (v) => { target[key] = v; root.ownerDocument.activeElement?.blur(); app.changed(label, true); } });
   const sel = (target, key, options, label) => row(label ?? propName(key), select({ value: target[key], options, testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(label ?? key, true); } }));
-  const ikObject = (bone, key, label, i) => row(label, select({ value: bone.ik[key] ?? '', options: [['', t('(none)', '(없음)')], ...app.doc.objects.filter((o) => o.type !== 'ARMATURE').map((o) => [o.id, o.name])], testid: `ik-${key}-${i}`, onChange: (v) => { bone.ik[key] = v || null; app.changed(label, true); } }));
   const txt = (target, key, label) => row(label ?? propName(key), textField({ value: target[key], testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(label ?? key, true); } }));
-  const vec = (target, key, label, opts = {}) => [h('div', { className: 'note-line' }, label), vecField({ value: [...target[key]], step: opts.step ?? 0.1, testid: `prop-${key}`, onChange: (next, final) => { target[key] = next; app.changed(label, final); } })];
+  const vec = (target, key, label, opts = {}) => [h('div', { className: 'note-line' }, label), tagged(vecField({ value: [...target[key]], step: opts.step ?? 0.1, testid: `prop-${key}`, onChange: (next, final) => { target[key] = next; app.changed(label, final); } }), target, key)];
 
   const objectChoices = (kind) => [[null, t('(none)', '(없음)')], ...app.doc.objects.filter((o) => o.id !== app.doc.activeId && (kind === true || o.type === kind)).map((o) => [o.id, o.name])];
 
+  /** A switch for a setting that may not be there yet: `def` is what that means. */
+  const given = (target, key, def, label) => toggle({ value: target[key] ?? def, label, testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(label, true); } });
+  /** Whether a curve's bevel is round or drawn by hand, and then its drawing. `resolution`: what one without that setting has. */
+  const bevelShape = (d, resolution) => [
+    pick(d, 'bevelMode', 'ROUND', [['ROUND', t('Round', '둥글게')], ['PROFILE', t('Drawn Profile', '직접 그린 단면')]], t('Bevel Shape', '베벨 모양')),
+    ...(d.bevelMode === 'PROFILE' ? profileWidget(d, 'bevelProfile', (final) => app.changed(t('Bevel Profile', '베벨 단면'), final), { steps: Math.max(0, d.bevelResolution ?? resolution) + 1 }) : []),
+  ];
   /** A generic form from a table of property specs (modifiers, constraints). */
   /** Lists a constraint picks from: clips, a clip's tracks, cache files, a cache's paths, an armature's bones. */
   const choicesFor = (target, p) => {
     const none = [['', t('(none)', '(없음)')]];
     const clip = () => (app.doc.clips ?? []).find((c) => c.id === target.clip) ?? (app.doc.clips ?? [])[0];
     if (p.choices === 'clips') return [...none, ...(app.doc.clips ?? []).filter((c) => c.kind !== 'SOUND').map((c) => [c.id, c.name])];
-    if (p.choices === 'tracks') return [...none, ...(clip()?.tracks ?? []).map((x) => [x.name, x.name])];
+    if (p.choices === 'tracks') return [...none, ...((clip() && trackingObject(clip(), target.object)?.view.tracks) ?? []).map((x) => [x.name, x.name])];
+    if (p.choices === 'trackingObjects') return [['', CAMERA_OBJECT], ...(clip()?.objects ?? []).map((x) => [x.name, x.name])];
     if (p.choices === 'caches') return [...none, ...(app.doc.caches ?? []).map((c) => [c.id, c.name])];
     if (p.choices === 'cachePaths') return [...none, ...Object.keys((app.doc.caches ?? []).find((c) => c.id === target.cache)?.samples ?? {}).map((x) => [x, x])];
     const rig = app.doc.objects.find((o) => o.id === target[p.bone]);
+    if (p.groups && rig?.type === 'MESH') return [...none, ...(rig.data.vgroups ?? []).map((g) => [g.name, g.name])];
     return [...none, ...(rig?.type === 'ARMATURE' ? rig.data.bones.map((b) => [b.name, b.name]) : [])];
   };
+  /** The rows of a constraint of an object, or of a bone (`bone`, its number). One from before it had all its settings shows those it had. */
+  const constraintRows = (c, spec, index, bone = -1) => {
+    const old = isOldConstraint(c);
+    const form = bone < 0 ? specForm : (target, props) => boneConstraintForm(target, props);
+    const run = (id, name) => button(name, () => app.op(id, { index, bone }), { className: 'block', testid: `con-${id.split('.')[1]}-${index}` });
+    return [...form(c, old ? spec.old : spec.props),
+      ...(old ? [run('object.constraint_update', t('Use All Settings', '설정 모두 쓰기'))] : []),
+      ...(c.type === 'CHILD_OF' ? [run('constraint.childof_set_inverse', t('Set Inverse', '역행렬 설정')), run('constraint.childof_clear_inverse', t('Clear Inverse', '역행렬 지우기'))] : []),
+    ];
+  };
+  /** The bones a constraint follows, each with its weight. */
+  const targetList = (c, key) => h('div', null,
+    ...c[key].map((one, i) => h('div', { className: 'sub-panel' }, h('div', { className: 'sub-head' }, `${t('Target', '대상')} ${i + 1}`,
+      h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), dataset: { testid: `target-remove-${i}` }, onClick: () => { c[key].splice(i, 1); app.changed(key, true); } }, icon('close', 12))),
+    ...specForm(one, { target: { def: null, object: 'ARMATURE' }, subtarget: { def: '', bone: 'target' }, weight: { def: 1, min: 0, max: 1, step: 0.05 } }))),
+    button(t('Add Target', '대상 추가'), () => { c[key].push({ target: c[key].at(-1)?.target ?? null, subtarget: '', weight: 1 }); app.changed(key, true); }, { icon: 'add', className: 'block', testid: 'target-add' }));
   const specForm = (target, props) => Object.entries(props).map(([key, p]) => {
     // A file from before this setting existed: it works as the default (or as `old` says it did), and shows it.
     if (target[key] == null && p.old) target[key] = p.old(target);
     if (target[key] === undefined && p.def !== undefined) target[key] = p.def;
     if (p.hidden || (p.when && !p.when(target))) return null;
+    if (p.list) return targetList(target, key);
+    if (p.texture) return textureRow(app, target, key, { name: propName(key) });
+    if (key === 'textureUv' || key === 'maskUv') return row(propName(key), select({ value: target[key] ?? '', options: [['', t('(active)', '(활성)')], ...(activeObject(app.doc)?.data?.uvLayers ?? []).map((l) => [l.name, l.name])], testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(key, true); } }));
+    if (p.outline) return h('div', null, h('div', { className: 'note-line' }, propName(key)), ...profileWidget(target, key, (final) => app.changed(propName(key), final), { steps: target.segments ?? 8 }));
+    if (p.curve) return h('div', null, h('div', { className: 'note-line' }, propName(key)), curveWidget({ id: target.id, type: key, values: target }, (final) => app.changed(propName(key), final), { single: true, field: key }));
+    if (p.rig && app.doc.objects.find((o) => o.id === target[p.bone])?.type !== 'ARMATURE') return null;
+    if (p.groups && !['ARMATURE', 'MESH'].includes(app.doc.objects.find((o) => o.id === target[p.bone])?.type)) return null;
     if (p.choices || p.bone) return row(propName(key), select({ value: target[key] ?? '', options: choicesFor(target, p), testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(key, true); } }));
     if (p.action) return row(t('Action', '액션'), select({ value: target[key] ?? '', options: [['', t('(none)', '(없음)')], ...(app.doc.actions ?? []).map((a) => [a.id, a.name])], testid: `prop-${key}`, onChange: (v) => { target[key] = v; app.changed(key, true); } }));
     if (p.group) {
@@ -98,42 +163,39 @@ export function createProperties(app, el, area) {
   });
 
   // A bone may answer to any object, itself included (its own bones through the Bone field): unlike objects' constraints.
-  const boneConstraintForm = (c) => Object.entries(BONE_CONSTRAINTS[c.type].props).map(([key, p]) => {
+  const boneConstraintForm = (c, props = BONE_CONSTRAINTS[c.type].props) => Object.entries(props).map(([key, p]) => {
+    if (p.hidden || (p.when && !p.when(c))) return null;
     if (p.action) return row(t('Action', '액션'), select({ value: c[key] ?? '', options: [['', t('(none)', '(없음)')], ...(app.doc.actions ?? []).map((a) => [a.id, a.name])], testid: `prop-${key}`, onChange: (v) => { c[key] = v; app.changed(key, true); } }));
-    if (p.object !== undefined) return row(propName(key), select({ value: c[key], options: [[null, t('(none)', '(없음)')], ...app.doc.objects.filter((o) => c.type !== 'SPLINE_IK' || o.type === 'CURVE').map((o) => [o.id, o.name])], testid: `prop-${key}`, onChange: (v) => { c[key] = v || null; app.changed(key, true); } }));
+    if (p.object !== undefined) return row(propName(key), select({ value: c[key], options: [[null, t('(none)', '(없음)')], ...app.doc.objects.filter((o) => (typeof p.object === 'string' ? o.type === p.object : c.type !== 'SPLINE_IK' || o.type === 'CURVE')).map((o) => [o.id, o.name])], testid: `prop-${key}`, onChange: (v) => { c[key] = v || null; app.changed(key, true); } }));
     return specForm(c, { [key]: p })[0];
   });
 
+  const rigs = bonePanels(app);
+  const tools = objectPanels(app, { num, chk, sel, txt, vec, pick, opens });
   const tabRender = () => {
     const r = app.doc.render;
     return [
-      panel('r-freestyle', t('Freestyle', 'Freestyle'), (() => {
-        r.freestyle ??= {};
-        const f = r.freestyle;
-        // Files from before a setting existed get it here; what they hold stays.
-        for (const [k, v] of Object.entries(defaultFreestyle())) f[k] ??= v;
-        const look = (s) => [
-          num(s, 'thickness', t('Thickness', '두께'), { step: 0.25, min: 0.25 }), row(t('Color', '색'), colorField({ value: s.color, onChange: (v, final) => { s.color = v; app.changed('Line Color', final); } })), num(s, 'opacity', t('Opacity', '불투명도'), { step: 0.05, min: 0, max: 1 }),
-          chk(s, 'silhouette', t('Silhouettes', '실루엣')), chk(s, 'creases', t('Creases', '크리즈')), num(s, 'crease', t('Crease Angle', '크리즈 각도'), { step: 5, min: 0, max: 180 }), chk(s, 'border', t('Borders', '경계')),
-          ...['taperStart', 'taperEnd'].map((k) => num(s, k, propName(k), { step: 0.05, min: 0, max: 1 })), ...['dash', 'gap', 'wobble'].map((k) => num(s, k, propName(k), { step: 1, min: 0 })), num(s, 'wobbleSize', propName('wobbleSize'), { step: 1, min: 1 }),
-        ];
-        return [chk(f, 'enabled', t('Draw Lines', '선 그리기')), ...look(f),
-          ...(f.sets ?? []).map((s, i) => panel(`r-lineset-${i}`, s.name, [chk(s, 'show', t('Show', '표시')), ...look(s)], { icon: 'gpencil', actions: h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), dataset: { testid: `lineset-remove-${i}` }, onClick: () => { f.sets.splice(i, 1); app.commit('Remove Line Set'); } }, icon('close', 12)) })),
-          button(t('Add Line Set', '선 묶음 추가'), () => { (f.sets ??= []).push(createLineSet(`${t('Line Set', '선 묶음')} ${f.sets.length + 2}`)); app.commit('Add Line Set'); }, { icon: 'add', className: 'block', testid: 'lineset-add' }),
-        ];
-      })(), { closed: true }),
+      ...freestylePanels(app, { num, chk, root }),
       panel('r-engine', t('Render Engine', '렌더 엔진'), [
         sel(r, 'engine', [['PATH', t('Path Tracing (CPU)', '경로 추적 (CPU)')], ['GPU', t('Path Tracing (GPU)', '경로 추적 (GPU)')], ['REALTIME', t('Real-time (GPU)', '실시간 (GPU)')]], t('Engine', '엔진')),
         // The real-time engine has settings of its own, below.
+        r.engine === 'REALTIME' ? null : presetRow(app, 'sampling', t('Sampling', '샘플링')),
         r.engine === 'REALTIME' ? null : num(r, 'samples', t('Samples', '샘플'), { int: true, min: 1, max: 10000, step: 1 }),
+        r.engine === 'REALTIME' ? null : presetRow(app, 'integrator', t('Light Paths', '빛 경로')),
         r.engine === 'REALTIME' ? null : num(r, 'bounces', t('Light Bounces', '빛 반사 횟수'), { int: true, min: 0, max: 64, step: 1 }),
+        r.engine === 'REALTIME' ? null : num(r, 'clampDirect', t('Clamp Direct (0: off)', '직접광 제한 (0: 없음)'), { min: 0, step: 0.5, def: 0, testid: 'prop-clampDirect' }),
+        r.engine === 'REALTIME' ? null : num(r, 'clampIndirect', t('Clamp Indirect (0: off)', '간접광 제한 (0: 없음)'), { min: 0, step: 0.5, def: 10, testid: 'prop-clampIndirect' }),
         r.engine === 'REALTIME' ? null : chk(r, 'denoise', t('Denoise', '디노이즈')),
         r.engine === 'REALTIME' ? null : num(r, 'seed', t('Seed', '시드'), { int: true, min: 0, step: 1 }),
         pick(r, 'viewEngine', 'REALTIME', [['REALTIME', t('Real-time', '실시간')], ['PATH', t('Path Tracing (CPU)', '경로 추적 (CPU)')]], t('Rendered View', '렌더 보기')),
+        r.viewEngine === 'PATH' ? presetRow(app, 'viewSampling', t('View Preset', '보기 프리셋')) : null,
         r.viewEngine === 'PATH' ? num(r, 'viewSamples', t('View Samples', '보기 샘플'), { int: true, min: 1, max: 4096, step: 1, def: 64 }) : null,
         r.viewEngine === 'PATH' ? pick(r, 'viewPixels', 2, [[1, '1×'], [2, '2×'], [4, '4×'], [8, '8×']], t('View Pixel Size', '보기 픽셀 크기')) : null,
+        r.engine === 'REALTIME' ? null : presetRow(app, 'performance', t('Performance', '성능')),
+        r.engine === 'PATH' ? num(r, 'threads', t('Threads (0: all)', '스레드 (0: 모두)'), { int: true, min: 0, max: 256, step: 1, def: 0 }) : null,
       ], { icon: 'render' }),
       r.engine === 'REALTIME' && r.viewEngine !== 'PATH' ? null : denoisePanel(app, { sel, chk, num, panel }),
+      shutterPanel(app, { panel, chk, num, sel, pick }),
       panel('r-realtime', t('Real-time Renderer', '실시간 렌더러'), (() => {
         const s = (r.realtime ??= {});
         for (const [k, v] of Object.entries(realtimeSettings(app.doc))) s[k] ??= v;
@@ -143,6 +205,7 @@ export function createProperties(app, el, area) {
           sel(s, 'nodeDetail', ['PIXEL', 'BAKED'], t('Node Detail', '노드 정밀도')),
           chk(s, 'softShadows', t('Soft Shadows', '부드러운 그림자')),
           chk(s, 'worldLight', t('World Lighting', '월드 조명')),
+          presetRow(app, 'raytracing', t('Ray Tracing', '광선 추적')),
           opens(s, 'reflections', t('Screen Space Reflections', '화면 공간 반사')),
           s.reflections ? [
             num(s, 'maxRoughness', t('Max Roughness', '최대 거칠기'), { step: 0.05, min: 0, max: 1 }),
@@ -169,6 +232,7 @@ export function createProperties(app, el, area) {
         sel(r, 'viewTransform', ['FILMIC', 'STANDARD'], t('View Transform', '뷰 변환')),
         num(r, 'exposure', t('Exposure', '노출'), { step: 0.1 }),
         num(r, 'gamma', t('Gamma', '감마'), { step: 0.05, min: 0.1 }),
+        ...whiteRows(app),
       ]),
       panel('r-bake', t('Bake', '베이크'), (() => {
         const b = (r.bake ??= { type: 'DIFFUSE', size: 512, distance: 0.5 });
@@ -191,6 +255,7 @@ export function createProperties(app, el, area) {
     const doc = app.doc;
     return [
       panel('o-format', t('Format', '형식'), [
+        presetRow(app, 'render'),
         num(r, 'width', t('Resolution X', '해상도 X'), { int: true, min: 1, step: 1, suffix: ' px' }),
         num(r, 'height', t('Resolution Y', '해상도 Y'), { int: true, min: 1, step: 1, suffix: ' px' }),
         num(r, 'percent', t('Scale', '배율'), { int: true, min: 1, max: 1000, step: 5, suffix: ' %' }),
@@ -202,11 +267,12 @@ export function createProperties(app, el, area) {
         num(doc, 'frameEnd', t('End', '끝'), { int: true, step: 1 }),
         num(doc, 'frameStep', t('Step', '단계'), { int: true, min: 1, step: 1 }),
       ]),
+      tools.stereoPanel(),
     ];
   };
   /** Which light group an object or the world adds to: one of the view layer's, or one it names that the view layer lacks. */
   const lightGroupField = (target) => {
-    const names = (app.doc.viewLayers[0].lightGroups ?? []).map((g) => g.name);
+    const names = (activeLayer(app.doc).lightGroups ?? []).map((g) => g.name);
     const stray = target.lightGroup && !names.includes(target.lightGroup) ? [[target.lightGroup, `${target.lightGroup} (${t('not in the view layer', '뷰 레이어에 없음')})`]] : [];
     return row(t('Light Group', '라이트 그룹'), select({ value: target.lightGroup ?? '', options: [['', t('(none)', '(없음)')], ...names.map((n) => [n, n]), ...stray], testid: 'prop-lightGroup', onChange: (v) => { target.lightGroup = v || undefined; app.changed('Light Group', true); } }));
   };
@@ -216,31 +282,17 @@ export function createProperties(app, el, area) {
     row(t('Alpha', '알파'), numField({ value: obj.color?.[3] ?? 1, step: 0.05, min: 0, max: 1, testid: 'prop-object-alpha', onChange: (v, final) => { obj.color = [...(obj.color ?? [1, 1, 1]).slice(0, 3), v]; app.changed('Object Color', final); } })),
   ];
   /** Values of the user's own, kept on the object for drivers, scripts and the Attribute node. */
-  const customProps = (obj) => {
-    const list = obj.customProps ??= {};
-    const set = (key, v, final = true) => { list[key] = v; app.changed('Custom Property', final); };
-    const field = (key, v) => (typeof v === 'number' ? numField({ value: v, step: 0.1, testid: `custom-${key}`, onChange: (x, final) => set(key, x, final) })
-      : typeof v === 'boolean' ? toggle({ value: v, testid: `custom-${key}`, onChange: (x) => set(key, x) })
-        : Array.isArray(v) && v.length <= 4 && v.every((x) => typeof x === 'number') ? vecField({ value: [...v], testid: `custom-${key}`, labels: ['X', 'Y', 'Z', 'W'], onChange: (x, final) => set(key, [...x], final) })
-          : textField({ value: typeof v === 'string' ? v : JSON.stringify(v), testid: `custom-${key}`, onChange: (x) => set(key, x) }));
-    const kinds = [['NUMBER', t('Number', '숫자'), 1], ['TEXT', t('Text', '글자'), ''], ['BOOLEAN', t('Switch', '켜기/끄기'), true], ['VECTOR', t('Vector', '벡터'), [0, 0, 0]]];
-    const made = { name: '', kind: 'NUMBER' };
-    return panel('ob-props', t('Custom Properties', '사용자 속성'), [
-      ...Object.entries(list).map(([key, v]) => row(key, field(key, v), button('', () => { delete list[key]; app.changed('Custom Property', true); }, { icon: 'delete', title: t('Remove', '제거'), testid: `custom-remove-${key}` }))),
-      row(t('Name', '이름'), textField({ value: '', placeholder: t('New property', '새 속성'), testid: 'custom-name', onChange: (x) => { made.name = x.trim(); } })),
-      row(t('Kind', '종류'), select({ value: made.kind, options: kinds.map(([id, name]) => [id, name]), testid: 'custom-kind', onChange: (x) => { made.kind = x; } })),
-      button(t('Add Property', '속성 추가'), () => { let name = made.name || 'prop'; for (let i = 1; name in list; i++) name = `${made.name || 'prop'}${i}`; set(name, structuredClone(kinds.find((k) => k[0] === made.kind)[2])); }, { className: 'block', icon: 'add', testid: 'custom-add' }),
-    ], { closed: !Object.keys(list).length });
-  };
+  const customProps = (obj) => customPanel(app, obj, 'object');
   const tabViewLayer = () => {
-    const layer = app.doc.viewLayers[0];
+    const layer = activeLayer(app.doc);
     return [
+      ...tools.layerPanels(),
       panel('vl', t('Passes', '패스'), [
-        txt(layer, 'name', t('Name', '이름')),
         chk(layer.usePass, 'combined', t('Combined', '결합')),
         chk(layer.usePass, 'z', t('Depth', '깊이')),
         chk(layer.usePass, 'normal', t('Normal', '노멀')),
         chk(layer.usePass, 'vector', t('Vector (motion)', '벡터 (움직임)')),
+        chk(layer.usePass, 'shadow', t('Shadow', '그림자')),
         chk(layer.usePass, 'shadowCatcher', t('Shadow Catcher', '그림자 캐처')),
         chk(layer.usePass, 'denoisingData', t('Denoising Data', '디노이즈 데이터')),
       ], { icon: 'view-layer' }),
@@ -262,8 +314,8 @@ export function createProperties(app, el, area) {
         h('div', { className: 'note-line' }, t('Give an AOV Output node in a material the same name.', '재질의 AOV 출력 노드에 같은 이름을 쓰세요.')),
         ...(layer.aovs ?? []).map((a, i) => h('div', { className: 'sub-head' },
           textField({ value: a.name, testid: `aov-${i}`, onChange: (v) => { const old = a.name; a.name = v.trim() || old; for (const m of app.doc.materials) for (const n of m.nodes?.nodes ?? []) if (n.type === 'OUTPUT_AOV' && n.values.name === old) n.values.name = a.name; app.changed('AOV', true); } }),
-          h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), dataset: { testid: `aov-remove-${i}` }, onClick: () => { layer.aovs.splice(i, 1); app.changed('AOV', true); } }, icon('delete', 12)))),
-        button(t('Add', '추가'), () => { const names = (layer.aovs ??= []).map((a) => a.name); let name = 'AOV'; for (let i = 1; names.includes(name); i++) name = `AOV.${String(i).padStart(3, '0')}`; layer.aovs.push({ name }); app.changed('AOV', true); }, { icon: 'add', className: 'block', testid: 'aov-add' }),
+          h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), dataset: { testid: `aov-remove-${i}` }, onClick: () => app.op('scene.view_layer_remove_aov', { index: i }) }, icon('delete', 12)))),
+        button(t('Add', '추가'), () => app.op('scene.view_layer_add_aov'), { icon: 'add', className: 'block', testid: 'aov-add' }),
       ], { closed: !layer.aovs?.length }),
       panel('vl-groups', t('Light Groups', '라이트 그룹'), [
         ...(layer.lightGroups ?? []).map((g, i) => h('div', { className: 'sub-head' },
@@ -282,6 +334,16 @@ export function createProperties(app, el, area) {
       ], { closed: !(layer.lightGroups ?? []).length, actions: h('button', { type: 'button', className: 'icon-btn', title: t('Add Light Group', '라이트 그룹 추가'), dataset: { testid: 'lightgroup-add' }, onClick: () => app.op('scene.view_layer_add_lightgroup') }, icon('add', 12)) }),
     ];
   };
+  const audioPanel = (doc) => {
+    const a = (doc.audio ??= { ...SCENE_AUDIO });
+    const models = { NONE: t('None', '없음'), INVERSE: t('Inverse', '반비례'), INVERSE_CLAMPED: t('Inverse Clamped', '반비례, 범위 안에서'), LINEAR: t('Linear', '일정하게'), LINEAR_CLAMPED: t('Linear Clamped', '일정하게, 범위 안에서'), EXPONENT: t('Exponential', '지수'), EXPONENT_CLAMPED: t('Exponential Clamped', '지수, 범위 안에서') };
+    return panel('s-audio', t('Audio', '오디오'), [
+      num(a, 'volume', t('Volume', '음량'), { step: 0.05, min: 0, max: 100, testid: 'audio-volume' }),
+      pick(a, 'model', 'INVERSE_CLAMPED', DISTANCE_MODELS.map((m) => [m, models[m]]), t('Distance Model', '거리에 따라')),
+      num(a, 'speed', t('Speed of Sound', '소리의 빠르기'), { step: 1, min: 0.01, suffix: ' m/s', testid: 'audio-speed' }),
+      num(a, 'doppler', t('Doppler Factor', '도플러 세기'), { step: 0.1, min: 0, testid: 'audio-doppler' }),
+    ], { icon: 'speaker' });
+  };
   const tabScene = () => {
     const doc = app.doc;
     return [
@@ -291,6 +353,9 @@ export function createProperties(app, el, area) {
       ], { icon: 'scene' }),
       panel('s-gravity', t('Gravity', '중력'), vec(doc, 'gravity', t('Gravity', '중력'), { step: 0.1 })),
       panel('s-units', t('Units', '단위'), [sel(doc, 'unitSystem', ['METRIC', 'IMPERIAL'], t('Unit System', '단위계')), num(doc, 'unitScale', t('Unit Scale', '단위 배율'), { step: 0.1, min: 0.0001 })]),
+      audioPanel(doc),
+      dynamics.rigidWorld('s'),
+      keyingSetPanel(app),
       panel('s-compositor', t('Compositing', '합성'), [
         chk(doc, 'compositorEnabled', t('Use Compositor Nodes', '컴포지터 노드 사용')),
         row(t('Device', '장치'), select({ value: doc.render.compositorDevice === 'GPU' ? 'GPU' : 'CPU', options: [['CPU', 'CPU'], ['GPU', 'GPU']], testid: 'prop-compositorDevice', onChange: (v) => { doc.render.compositorDevice = v; app.changed(t('Compositor Device', '컴포지터 장치'), true); } })),
@@ -300,7 +365,7 @@ export function createProperties(app, el, area) {
   };
   const tabWorld = () => {
     const w = app.doc.world;
-    return [panel('w-surface', t('Surface', '표면'), [
+    return [panel('w-world', t('World', '월드'), tools.worldRows(), { icon: 'world' }), panel('w-surface', t('Surface', '표면'), [
       col(w, 'color', t('Color', '색')),
       num(w, 'strength', t('Strength', '강도'), { step: 0.1, min: 0 }),
       w.useNodes ? h('div', { className: 'note-line' }, t('Node tree is in use: edit it in the Node Editor (World).', '노드 트리를 쓰는 중입니다. 노드 에디터(월드)에서 편집하세요.')) : button(t('Use Nodes', '노드 사용'), () => app.op('world.use_nodes'), { className: 'block', testid: 'world-use-nodes' }),
@@ -324,19 +389,25 @@ export function createProperties(app, el, area) {
         h('div', { className: 'btn-row' },
           button(t('Key', '키'), () => app.op('anim.keyframe_insert'), { icon: 'keyframe', testid: 'key-transform', title: t('Insert a keyframe on location, rotation and scale', '위치·회전·크기에 키프레임 삽입') })),
       ], { icon: 'tool-transform' }),
+      tools.deltaPanel(obj),
       panel('ob-relations', t('Relations', '관계'), [
         row(t('Parent', '부모'), select({ value: obj.parent, options: objectChoices(true), testid: 'prop-parent', onChange: (v) => { obj.parent = v || null; if (!v) delete obj.parentInverse; app.changed('Parent', true); } })),
-        row(t('Collection', '컬렉션'), select({ value: obj.collection, options: app.doc.collections.map((c) => [c.id, c.name]), testid: 'prop-collection', onChange: (v) => { obj.collection = v; app.changed('Collection', true); } })),
-      ], { closed: true }),
+        ...tools.relationRows(obj),
+      ], { closed: true, icon: 'parent' }),
       panel('ob-visibility', t('Visibility', '표시'), [
         chk(obj, 'hide', t('Hide in Viewport', '뷰포트에서 숨기기')),
         chk(obj, 'hideRender', t('Hide in Renders', '렌더에서 숨기기')),
         chk(obj, 'hideSelect', t('Not Selectable', '선택 불가')),
         chk(obj, 'showWire', t('Show Wireframe', '와이어프레임 표시')),
         GEOMETRY_TYPES.has(obj.type) ? chk(obj, 'shadowCatcher', t('Shadow Catcher', '그림자 캐처')) : null,
+        ...tools.visibilityRows(obj),
       ], { closed: true }),
+      rayPanel(obj, { panel, chk }),
+      obj.type === 'CAMERA' || obj.type === 'EMPTY' || obj.type === 'VOLUME' || obj.type === 'GPENCIL' || GEOMETRY_TYPES.has(obj.type) ? objectMotionPanel(app, obj, { panel, chk, num }) : null,
       panel('ob-passindex', t('Pass Index', '패스 인덱스'), [num(obj, 'passIndex', t('Pass Index', '패스 인덱스'), { int: true, step: 1, min: 0, def: 0 })], { closed: true }),
       ...(obj.type === 'LIGHT' || GEOMETRY_TYPES.has(obj.type) ? [panel('ob-shading', t('Shading', '셰이딩'), [lightGroupField(obj), ...(obj.type === 'LIGHT' ? [] : objectColorFields(obj))], { closed: !obj.lightGroup && !obj.color })] : []),
+      tools.lightLinkPanel(obj),
+      ...(GEOMETRY_TYPES.has(obj.type) ? [lineArtPanel(app, obj, root)] : []),
       customProps(obj),
       panel('ob-custom', t('Drivers', '드라이버'), [
         ...(obj.drivers ?? []).map((d, i) => h('div', { className: 'sub-panel' },
@@ -350,26 +421,30 @@ export function createProperties(app, el, area) {
   const tabModifiers = (obj) => {
     const addMenu = () => MODIFIER_GROUPS.map(([key, en, ko]) => ({
       label: t(en, ko),
-      items: Object.entries(MODIFIERS).filter(([, m]) => m.group === key && (m.on === 'VOLUME') === (obj.type === 'VOLUME')).map(([type, m]) => ({ label: nameOf(m), icon: m.icon, testid: `add-mod-${type}`, disabled: !app.canRun('object.modifier_add'), onClick: () => app.op('object.modifier_add', { type }) })),
+      items: Object.entries(MODIFIERS).filter(([type, m]) => m.group === key && (type === 'NODES' || (obj.type !== 'GPENCIL' && (m.on === 'VOLUME') === (obj.type === 'VOLUME')))).map(([type, m]) => ({ label: nameOf(m), icon: m.icon, testid: `add-mod-${type}`, disabled: !app.canRun('object.modifier_add'), onClick: () => app.op('object.modifier_add', { type }) })),
     }));
-    const list = [button(t('Add Modifier', '모디파이어 추가'), (e) => openMenuBelow(e.currentTarget, addMenu()), { icon: 'add', className: 'block', testid: 'add-modifier' })];
+    const list = [button(t('Add Modifier', '모디파이어 추가'), (e) => openMenuBelow(e.currentTarget, [...addMenu(), ...(app.canRun('object.modifier_add') ? modifierGroupMenu(app) : [])]), { icon: 'add', className: 'block', testid: 'add-modifier' })];
     if (!app.canRun('object.modifier_add') && app.doc.mode !== 'OBJECT') list.push(h('div', { className: 'note-line' }, t('Modifiers can be added in Object Mode.', '모디파이어는 오브젝트 모드에서 추가할 수 있습니다.')));
     obj.modifiers.forEach((mod, index) => {
       const spec = MODIFIERS[mod.type];
       list.push(panel(`mod-${obj.id}-${index}`, nameOf(spec), [
-        ...specForm(mod, spec.props),
+        ...(mod.baked ? [] : specForm(mod, isOldModifier(mod) ? spec.old : spec.props)),
+        isOldModifier(mod) ? button(t('Use All Settings', '설정 모두 쓰기'), () => app.op('object.modifier_update', { index }), { className: 'block', testid: `mod-update-${index}`, title: t('This modifier is from an older file and works as it did then', '이전 파일의 모디파이어라서 그때와 같이 동작합니다') }) : null,
+        mod.type === 'OCEAN' ? h('div', { className: 'note-line' }, mod.baked ? t(`Baked, frames ${mod.baked.start} to ${mod.baked.end}. Free it to change its settings.`, `${mod.baked.start}~${mod.baked.end} 프레임을 구웠습니다. 설정을 바꾸려면 지우세요.`) : t('Baked, the sea keeps its frames, and foam gathers over them.', '구우면 바다가 그 프레임들로 고정되고 거품이 쌓입니다.')) : null,
+        mod.type === 'OCEAN' ? button(mod.baked ? t('Delete Bake', '구운 것 지우기') : t('Bake Ocean', '바다 굽기'), () => app.op('object.ocean_bake', { modifier: mod.name, free: Boolean(mod.baked) }), { className: 'block', testid: `mod-ocean-bake-${index}`, icon: mod.baked ? 'delete' : 'mod-ocean' }) : null,
         spec.bind ? h('div', { className: 'btn-row' },
-          button(mod.type === 'HOOK' ? t('Reset Hook', '훅 다시 잡기') : mod.bound ? t('Bind Again', '다시 바인드') : t('Bind', '바인드'), () => app.op('object.modifier_bind', { index }), { testid: `mod-bind-${index}`, className: mod.bound ? '' : 'primary', disabled: !app.canRun('object.modifier_bind') || (mod.type !== 'CORRECTIVE_SMOOTH' && mod.object == null) }),
+          button(mod.type === 'HOOK' ? t('Reset Hook', '훅 다시 잡기') : mod.bound ? t('Bind Again', '다시 바인드') : t('Bind', '바인드'), () => app.op('object.modifier_bind', { index }), { testid: `mod-bind-${index}`, className: mod.bound ? '' : 'primary', disabled: !app.canRun('object.modifier_bind') || (mod.type === 'LAPLACIANDEFORM' ? !mod.vertexGroup : mod.type !== 'CORRECTIVE_SMOOTH' && mod.object == null) }),
           button(t('Unbind', '바인드 해제'), () => app.op('object.modifier_bind', { index, unbind: true }), { testid: `mod-unbind-${index}`, disabled: !mod.bound || !app.canRun('object.modifier_bind') })) : null,
-        spec.bind && !mod.bound && (mod.type !== 'CORRECTIVE_SMOOTH' || mod.restSource === 'BIND') ? h('div', { className: 'note-line' }, mod.type !== 'CORRECTIVE_SMOOTH' && mod.object == null ? t('Choose an object, then bind.', '오브젝트를 고른 뒤 바인드하세요.') : t('Has no effect until it is bound.', '바인드하기 전에는 효과가 없습니다.')) : null,
+        spec.bind && !mod.bound && (mod.type !== 'CORRECTIVE_SMOOTH' || mod.restSource === 'BIND') ? h('div', { className: 'note-line' }, mod.type === 'LAPLACIANDEFORM' && !mod.vertexGroup ? t('Choose the group that is held, then bind.', '고정할 그룹을 고른 뒤 바인드하세요.') : mod.type !== 'CORRECTIVE_SMOOTH' && mod.type !== 'LAPLACIANDEFORM' && mod.object == null ? t('Choose an object, then bind.', '오브젝트를 고른 뒤 바인드하세요.') : t('Has no effect until it is bound.', '바인드하기 전에는 효과가 없습니다.')) : null,
         mod.type === 'EXPLODE' && !obj.particles?.some((s) => s.kind !== 'HAIR') ? h('div', { className: 'note-line' }, t('Needs a particle emitter on this object.', '이 오브젝트에 파티클 방출기가 있어야 합니다.')) : null,
-        mod.type === 'NODES' ? button(t('Open in Node Editor', '노드 에디터에서 열기'), () => app.setWorkspace('geonodes'), { className: 'block' }) : null,
+        ...(mod.type === 'NODES' ? treePanel(app, obj, mod, index) : []),
         h('div', { className: 'btn-row' },
           button(t('Apply', '적용'), () => app.op('object.modifier_apply', { index }), { testid: `mod-apply-${index}`, disabled: !app.canRun('object.modifier_apply') })),
         ...modifierTools(app, obj, mod),
       ], {
         icon: spec.icon,
         actions: [
+          tools.modifierMenu(obj, mod, index),
           h('button', { type: 'button', className: 'icon-btn', title: t('Show in Viewport', '뷰포트에 표시'), style: { color: mod.show === false ? '' : 'var(--accent)' }, dataset: { testid: `mod-show-${index}` }, onClick: () => { mod.show = mod.show === false; app.changed('Toggle Modifier', true); } }, icon(mod.show === false ? 'eye-off' : 'eye', 13)),
           h('button', { type: 'button', className: 'icon-btn', title: t('Show in Renders', '렌더에 표시'), style: { color: mod.showRender === false ? '' : 'var(--accent)' }, onClick: () => { mod.showRender = mod.showRender === false; app.changed('Toggle Modifier', true); } }, icon('camera-render', 13)),
           h('button', { type: 'button', className: 'icon-btn', title: t('Move up', '위로'), onClick: () => app.op('object.modifier_move', { index, to: index - 1 }) }, icon('up', 11)),
@@ -387,20 +462,22 @@ export function createProperties(app, el, area) {
     const choices = objectChoices(true).filter(([id]) => id && id !== obj.id);
     const set = (fn) => (v) => { fn(v); app.changed('Keys', true); };
     return [
-      ...(p.keys ??= []).map((id, i) => row(t(`Target ${i + 1}`, `목표 ${i + 1}`), h('div', { className: 'btn-row' }, select({ value: id, options: choices, testid: `particle-key-${i}`, onChange: set((v) => { p.keys[i] = v; }) }), h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), dataset: { testid: `particle-key-remove-${i}` }, onClick: set(() => p.keys.splice(i, 1)) }, icon('close', 12))))),
+      ...(p.keys ??= []).map((id, i) => row(t(`Target ${i + 1}`, `목표 ${i + 1}`), h('div', { className: 'btn-row', style: { flexWrap: 'nowrap' } }, select({ value: id ?? '', options: [...(id ? [] : [['', '—']]), ...choices], testid: `particle-key-${i}`, onChange: set((v) => { p.keys[i] = v; }) }), dynamics.targetButtons(obj.particles.indexOf(p), i, p.keys.length, 'particle-key')))),
       row(t('Add Target', '목표 추가'), select({ value: '', options: [['', '—'], ...choices], testid: 'particle-key-add', onChange: set((v) => { if (v) p.keys.push(v); }) })),
     ];
   };
-  const physics = createPhysicsPanels(app, { num, chk, sel, txt, vec, objectChoices });
+  const sims = createSimPanels(app, { num });
+  const physics = createPhysicsPanels(app, { num, chk, sel, txt, vec, objectChoices, targetButtons: (...args) => dynamics.targetButtons(...args) });
+  const dynamics = createPhysicsTools(app, { num, chk }, physics.weights);
   const tabParticles = (obj) => {
     const list = [h('div', { className: 'btn-row' },
       button(t('Add Emitter', '방출기 추가'), () => app.op('object.particle_system_add', { kind: 'EMITTER' }), { icon: 'add', testid: 'add-particles' }),
       button(t('Add Hair', '헤어 추가'), () => app.op('object.particle_system_add', { kind: 'HAIR' }), { icon: 'add' }))];
     (obj.particles ?? []).forEach((p, index) => {
       list.push(panel(`ps-${index}`, p.name, [
-        txt(p, 'name', t('Name', '이름')),
+        txt(p, 'name', t('Name', '이름')), ...dynamics.sharing(p, index),
         p.hair || p.fluidSource ? null : num(p, 'count', t('Number', '개수'), { int: true, min: 0, step: 10 }),
-        p.fluidSource ? physics.fluidParticles(p) : p.kind === 'HAIR' ? [...(p.hair ? [] : [num(p, 'hairLength', null, { step: 0.05, min: 0 }), num(p, 'hairSegments', null, { int: true, min: 1, step: 1 })]), ...physics.hair(p, index), chk(p, 'hairDynamics', t('Hair Dynamics', '헤어 다이내믹스')), p.hairDynamics ? [num(p, 'hairStiffness', null, { step: 0.05, min: 0, max: 1 }), num(p, 'hairDamping', null, { step: 0.05, min: 0, max: 1 }), num(p, 'gravity', null, { step: 0.1 }), bakeNote()] : null] : [
+        p.fluidSource ? physics.fluidParticles(p) : p.kind === 'HAIR' ? [...(p.hair ? [] : [num(p, 'hairLength', null, { step: 0.05, min: 0 }), num(p, 'hairSegments', null, { int: true, min: 1, step: 1 })]), ...physics.hair(p, index), ...dynamics.hairLink(p, index), chk(p, 'hairDynamics', t('Hair Dynamics', '헤어 다이내믹스')), p.hairDynamics ? [dynamics.presets('hair_dynamics', p, index), num(p, 'hairStiffness', null, { step: 0.05, min: 0, max: 1 }), num(p, 'hairDamping', null, { step: 0.05, min: 0, max: 1 }), num(p, 'gravity', null, { step: 0.1 }), bakeNote()] : null] : [
           (p.physics ??= 'NEWTON', sel(p, 'physics', PARTICLE_PHYSICS)),
           (p.physics ?? 'NEWTON') === 'KEYED' ? particleKeys(p, obj) : null,
           p.physics === 'BOIDS' ? physics.boids(p, index) : null,
@@ -414,14 +491,13 @@ export function createProperties(app, el, area) {
           num(p, 'velocity', null, { step: 0.1 }), num(p, 'randomVelocity', null, { step: 0.1, min: 0 }), num(p, 'gravity', null, { step: 0.1 }),
         ],
         p.hair || p.fluidSource ? null : num(p, 'seed', null, { int: true, min: 0, step: 1 }),
-        p.kind === 'HAIR' || p.fluidSource ? null : num(p, 'bounce', null, { step: 0.05, min: 0, max: 1 }),
+        p.kind === 'HAIR' || p.fluidSource ? null : num(p, 'bounce', null, { step: 0.05, min: 0, max: 1 }), p.kind === 'HAIR' || p.fluidSource ? null : num(p, 'damping', null, { step: 0.05, min: 0, max: 1, def: 0, testid: 'particle-damping' }),
         num(p, 'children', null, { int: true, min: 0, step: 1 }), num(p, 'childRadius', null, { step: 0.01, min: 0 }),
-        p.kind === 'HAIR' ? null : sel(p, 'renderAs', ['POINT', 'OBJECT']),
-        p.kind === 'HAIR' ? null : row(propName('instanceObject'), select({ value: p.instanceObject, options: objectChoices('MESH'), testid: 'prop-instanceObject', onChange: (v) => { p.instanceObject = v || null; app.changed('instanceObject', true); } })),
-        p.kind === 'HAIR' ? null : num(p, 'size', null, { step: 0.01, min: 0.001 }),
-        p.fluidSource ? null : physics.weights(`ps-${index}`, p),
+        childShapePanel(app, p, index, { num }), p.fluidSource ? null : particleTexturePanel(app, p, index, { num, objectChoices }),
+        ...(p.kind === 'HAIR' ? [] : [...physics.stand(p, index, objectChoices), ...dynamics.instances(p, index)]),
+        p.fluidSource ? null : physics.weights(`ps-${index}`, p), dynamics.caches(`ps-${index}`, obj, 'PARTICLES', index),
         p.kind === 'HAIR' ? null : physics.particleExport(p, index),
-      ].filter(Boolean), { icon: 'particles', actions: h('button', { type: 'button', className: 'icon-btn', onClick: () => app.op('object.particle_system_remove', { index }) }, icon('close', 12)) }));
+      ].filter(Boolean), { icon: 'particles', actions: [...dynamics.systemActions(obj, index), h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), onClick: () => app.op('object.particle_system_remove', { index }) }, icon('close', 12))] }));
     });
     if (!obj.particles?.length) list.push(emptyNote(t('No particle systems', '파티클 시스템 없음')));
     return list;
@@ -441,14 +517,14 @@ export function createProperties(app, el, area) {
         button(t('Liquid Domain', '액체 도메인'), () => app.op('object.fluid_domain_toggle'), { className: obj.fluid ? 'primary' : '', testid: 'phys-fluid-domain' }),
         button(t('Liquid Flow', '액체 흐름'), () => app.op('object.fluid_flow_toggle'), { className: obj.fluidFlow ? 'primary' : '', testid: 'phys-fluid-flow' })),
       h('div', { className: 'btn-row' },
-        button(t('Paint Canvas', '페인트 캔버스'), () => app.op('object.dynamicpaint_toggle', { role: 'CANVAS' }), { className: obj.dynamicPaint?.role === 'CANVAS' ? 'primary' : '', testid: 'phys-paint-canvas' }),
-        button(t('Paint Brush', '페인트 브러시'), () => app.op('object.dynamicpaint_toggle', { role: 'BRUSH' }), { className: obj.dynamicPaint?.role === 'BRUSH' ? 'primary' : '', testid: 'phys-paint-brush' })),
+        button(t('Paint Canvas', '페인트 캔버스'), () => app.op('dpaint.type_toggle', { type: 'CANVAS' }), { className: obj.dynamicPaint?.role === 'CANVAS' ? 'primary' : '', testid: 'phys-paint-canvas' }),
+        button(t('Paint Brush', '페인트 브러시'), () => app.op('dpaint.type_toggle', { type: 'BRUSH' }), { className: paintBrush(obj) ? 'primary' : '', testid: 'phys-paint-brush' })),
       h('div', { className: 'btn-row' },
         button(t('Fluid Guide', '유체 가이드'), () => app.op('object.fluid_guide_toggle'), { className: obj.fluidGuide ? 'primary' : '', testid: 'phys-fluid-guide' })),
     ], { icon: 'physics' })];
     if (obj.smoke) {
       const s = obj.smoke;
-      out.push(panel('ph-smoke', t('Smoke Domain', '연기 도메인'), [num(s, 'res', t('Resolution', '해상도'), { int: true, step: 4, min: 8, max: 128 }), num(s, 'buoyancy', t('Buoyancy', '부력'), { step: 0.1 }), num(s, 'vorticity', t('Vorticity', '와류'), { step: 0.05, min: 0 }), num(s, 'dissipation', t('Dissipation', '소산'), { step: 0.001, min: 0.9, max: 1 }), num(s, 'density', t('Density', '밀도'), { step: 0.5, min: 0.01 }), row(t('Smoke Color', '연기 색'), colorField({ value: s.colour, onChange: (v, final) => { s.colour = v; app.changed('Smoke Color', final); } })), row(t('Flame Color', '불꽃 색'), colorField({ value: s.flame, onChange: (v, final) => { s.flame = v; app.changed('Flame Color', final); } })), num(s, 'flameStrength', t('Flame Strength', '불꽃 세기'), { step: 1, min: 0 }), h('div', { className: 'note-line' }, simBaked(obj) ? t('Baked', '베이크됨') : t('Not baked yet: press Bake All Simulations', '아직 베이크 전: 모든 시뮬레이션 베이크를 누르세요'))]), ...physics.smoke(s));
+      out.push(panel('ph-smoke', t('Smoke Domain', '연기 도메인'), [num(s, 'res', t('Resolution', '해상도'), { int: true, step: 4, min: 8, max: 128 }), num(s, 'buoyancy', t('Buoyancy', '부력'), { step: 0.1 }), num(s, 'vorticity', t('Vorticity', '와류'), { step: 0.05, min: 0 }), num(s, 'dissipation', t('Dissipation', '소산'), { step: 0.001, min: 0.9, max: 1 }), num(s, 'density', t('Density', '밀도'), { step: 0.5, min: 0.01 }), row(t('Smoke Color', '연기 색'), colorField({ value: s.colour, onChange: (v, final) => { s.colour = v; app.changed('Smoke Color', final); } })), row(t('Flame Color', '불꽃 색'), colorField({ value: s.flame, onChange: (v, final) => { s.flame = v; app.changed('Flame Color', final); } })), num(s, 'flameStrength', t('Flame Strength', '불꽃 세기'), { step: 1, min: 0 }), h('div', { className: 'note-line' }, simBaked(obj) ? dynamics.bakedText(obj) : t('Not baked yet: press Bake All Simulations', '아직 베이크 전: 모든 시뮬레이션 베이크를 누르세요'))]), dynamics.fluidCache(obj), ...physics.smoke(s));
     }
     if (obj.smokeFlow) {
       const s = obj.smokeFlow;
@@ -457,7 +533,7 @@ export function createProperties(app, el, area) {
     if (obj.fluid) {
       const s = obj.fluid;
       out.push(panel('ph-fluid', t('Liquid Domain', '액체 도메인'), [num(s, 'res', t('Resolution', '해상도'), { int: true, step: 2, min: 6, max: 64 }), num(s, 'flip', t('FLIP Ratio', 'FLIP 비율'), { step: 0.01, min: 0, max: 1 }), num(s, 'particlesPerCell', t('Particles per Cell', '셀당 입자'), { int: true, step: 1, min: 1, max: 27 }),
-        (s.viscosity ??= 0, num(s, 'viscosity', t('Viscosity', '점성'), { step: 0.01, min: 0 })),
+        dynamics.presets('fluid', s), (s.viscosity ??= 0, num(s, 'viscosity', t('Viscosity', '점성'), { step: 0.01, min: 0 })), ...dynamics.liquidMesh(s),
         (s.surfaceTension ??= 0, num(s, 'surfaceTension', t('Surface Tension', '표면 장력'), { step: 0.01, min: 0 })),
         (s.foam ??= false, chk(s, 'foam', t('Foam, Spray and Bubbles', '거품·물보라·기포'))),
         ...(s.foam ? [
@@ -468,26 +544,26 @@ export function createProperties(app, el, area) {
           obj.materials.filter(Boolean).length < 2 ? button(t('Add Foam Material', '거품 재질 추가'), () => app.op('object.fluid_foam_material'), { className: 'block', testid: 'fluid-foam-material' }) : null,
         ].filter(Boolean) : []),
         ...physics.liquid(s),
-        h('div', { className: 'note-line' }, simBaked(obj) ? t('Baked', '베이크됨') : t('Not baked yet: press Bake All Simulations', '아직 베이크 전: 모든 시뮬레이션 베이크를 누르세요'))]), ...physics.liquidMore(s, obj));
+        h('div', { className: 'note-line' }, simBaked(obj) ? dynamics.bakedText(obj) : t('Not baked yet: press Bake All Simulations', '아직 베이크 전: 모든 시뮬레이션 베이크를 누르세요'))]), dynamics.fluidCache(obj), ...physics.liquidMore(s, obj));
     }
     if (obj.fluidGuide) out.push(physics.fluidGuide(obj.fluidGuide));
-    if (obj.collision) out.push(physics.collision(obj.collision));
+    if (obj.collision) out.push(sims.collision(obj));
     if (obj.fluidFlow) {
       const s = obj.fluidFlow;
       out.push(panel('ph-fluid-flow', t('Liquid Flow', '액체 흐름'), [sel(s, 'kind', ['GEOMETRY', 'INFLOW'], t('Type', '종류'))]));
     }
-    if (obj.dynamicPaint?.role === 'CANVAS') {
-      const s = obj.dynamicPaint;
+    if (obj.dynamicPaint?.role === 'CANVAS') out.push(dynamics.surfaces(obj));
+    if (canvasSurfaces(obj).length) {
+      const s = canvasSurfaces(obj)[activeSurface(obj)];
       s.surface ??= 'PAINT';
       out.push(panel('ph-paint', t('Paint Canvas', '페인트 캔버스'), [sel(s, 'surface', [['PAINT', t('Paint', '페인트')], ['WEIGHT', t('Weight', '웨이트')], ['WAVE', t('Waves', '파동')]], t('Surface', '표면')),
-        ...(s.surface === 'WEIGHT' ? [row(t('Output Group', '출력 그룹'), textField({ value: s.outputGroup ?? 'dp_weight', testid: 'prop-outputGroup', onChange: (v) => { s.outputGroup = v || 'dp_weight'; app.changed('Output Group', true); } }))] : []),
+        ...(s.surface === 'WEIGHT' ? [dynamics.paintOutputs(obj)] : []),
         ...(s.surface === 'WAVE' ? [(s.waveSpeed ??= 0.4, num(s, 'waveSpeed', t('Wave Speed', '파동 속도'), { step: 0.05, min: 0.01, max: 0.5 })), (s.waveDamping ??= 0.04, num(s, 'waveDamping', t('Damping', '감쇠'), { step: 0.01, min: 0, max: 1 })), (s.waveStrength ??= 0.3, num(s, 'waveStrength', t('Depth', '깊이'), { step: 0.05 }))] : []),
-        num(s, 'fade', t('Fade', '옅어짐'), { step: 0.005, min: 0, max: 1 }), num(s, 'spread', t('Spread', '번짐'), { step: 0.05, min: 0, max: 1 }), num(s, 'displace', t('Dent', '패임'), { step: 0.01 }), row(t('Base Color', '바탕색'), colorField({ value: s.base, onChange: (v, final) => { s.base = v; app.changed('Base Color', final); } }))]), ...physics.canvas(s));
+        num(s, 'fade', t('Fade', '옅어짐'), { step: 0.005, min: 0, max: 1 }), num(s, 'spread', t('Spread', '번짐'), { step: 0.05, min: 0, max: 1 }), num(s, 'displace', t('Dent', '패임'), { step: 0.01 }), row(t('Base Color', '바탕색'), colorField({ value: s.base, onChange: (v, final) => { s.base = v; app.changed('Base Color', final); } }))]), s.surface === 'WEIGHT' ? null : dynamics.paintOutputs(obj), ...physics.canvas(s, activeSurface(obj)), dynamics.caches('ph-paint', obj, 'DYNAMIC_PAINT', activeSurface(obj)));
     }
-    if (obj.dynamicPaint?.role === 'BRUSH') out.push(panel('ph-paint-brush', t('Paint Brush', '페인트 브러시'), physics.brush(obj.dynamicPaint, obj)));
+    if (paintBrush(obj)) out.push(panel('ph-paint-brush', t('Paint Brush', '페인트 브러시'), physics.brush(paintBrush(obj), obj)));
     if (obj.rigidBody) {
-      const b = obj.rigidBody;
-      out.push(panel('ph-rigid', t('Rigid Body', '강체'), [sel(b, 'type', ['ACTIVE', 'PASSIVE']), chk(b, 'enabled', t('Dynamic', '움직임')), chk(b, 'kinematic', t('Animated', '애니메이션')), sel(b, 'shape', RIGID_SHAPES), num(b, 'angularDamping', null, { step: 0.01, min: 0, max: 1 }), num(b, 'mass', null, { step: 0.1, min: 0.001 }), num(b, 'restitution', null, { step: 0.05, min: 0, max: 1 }), num(b, 'friction', null, { step: 0.05, min: 0, max: 1 }), num(b, 'damping', null, { step: 0.01, min: 0, max: 1 })]));
+      out.push(...sims.rigid(obj, dynamics.rigidTools()), dynamics.rigidWorld());
     }
     {
       const menu = () => RIGID_CONSTRAINT_TYPES.map((type) => ({ label: enumName(type), onClick: () => app.op('rigidbody.connect', { type }) }));
@@ -503,31 +579,25 @@ export function createProperties(app, el, area) {
       const c = obj.rigidConstraint;
       out.push(panel('ph-rigid-constraint', t('Rigid Body Constraint', '강체 제약'), [sel(c, 'type', RIGID_CONSTRAINT_TYPES), chk(c, 'enabled', t('Enabled', '켜기')), ...specForm(c, RIGID_CONSTRAINT_PROPS)], { icon: 'constraint' }));
     }
-    if (obj.cloth) {
-      const c = obj.cloth;
-      out.push(panel('ph-cloth', t('Cloth', '천'), [num(c, 'stiffness', null, { step: 0.05, min: 0, max: 1 }), num(c, 'damping', null, { step: 0.01, min: 0, max: 1 }), num(c, 'gravityScale', null, { step: 0.1 }), num(c, 'iterations', null, { int: true, step: 1, min: 1, max: 100 }), num(c, 'pressure', null, { step: 0.5, def: 0 }), chk(c, 'sewing', t('Sewing', '재봉')), num(c, 'sewingForce', null, { step: 0.05, min: 0, max: 1, def: 1 }), chk(c, 'selfCollision', t('Self Collision', '자기 충돌')), num(c, 'selfDistance', null, { step: 0.005, min: 0.001 }), row(propName('pinGroup'), select({ value: c.pinGroup, options: [['', t('(none)', '(없음)')], ...(obj.data.vgroups ?? []).map((g) => [g.name, g.name])], onChange: (v) => { c.pinGroup = v; app.changed('Pin Group', true); } }))]));
-    }
-    if (obj.softBody) {
-      const s = obj.softBody;
-      out.push(panel('ph-soft', t('Soft Body', '소프트 바디'), [num(s, 'stiffness', null, { step: 0.05, min: 0, max: 1 }), num(s, 'goal', null, { step: 0.05, min: 0, max: 1 }), num(s, 'damping', null, { step: 0.01, min: 0, max: 1 }), num(s, 'pressure', null, { step: 0.5 }), num(s, 'aero', null, { step: 0.5, min: 0, def: 0 }), chk(s, 'selfCollision', t('Self Collision', '자기 충돌')), num(s, 'ballSize', null, { step: 0.01, min: 0.001, def: 0.05 })]));
-    }
-    if (obj.cloth) out.push(physics.weights('ph-cloth', obj.cloth));
-    if (obj.softBody) out.push(physics.weights('ph-soft', obj.softBody));
+    if (obj.cloth) out.push(...sims.cloth(obj, dynamics.presets('cloth', obj.cloth)), physics.weights('ph-cloth', obj.cloth), dynamics.caches('ph-cloth', obj, 'CLOTH'));
+    if (obj.softBody) out.push(...sims.soft(obj), physics.weights('ph-soft', obj.softBody), dynamics.caches('ph-soft', obj, 'SOFT_BODY'));
     if (obj.field) out.push(...physics.field(obj));
     out.push(panel('ph-bake', t('Bake', '베이크'), [
       button(t('Bake All Dynamics', '모든 시뮬레이션 베이크'), () => app.op('ptcache.bake_all'), { icon: 'physics', className: 'block primary', testid: 'bake-all' }),
-      button(t('Free All Bakes', '베이크 지우기'), () => app.op('ptcache.free_all'), { className: 'block' }),
+      button(t('Calculate All to Frame', '모두 지금 프레임까지 계산'), () => app.op('ptcache.bake_all', { bake: false }), { icon: 'next', className: 'block', testid: 'calculate-all' }),
+      button(t('Unlock All Bakes', '모든 베이크 해제'), () => app.op('ptcache.free_bake_all'), { icon: 'unlock', className: 'block', disabled: !app.canRun('ptcache.free_bake_all'), testid: 'free-bake-all' }),
+      button(t('Delete All Bakes', '모든 베이크 지우기'), () => app.op('ptcache.free_all'), { icon: 'delete', className: 'block', testid: 'free-all' }),
     ]));
-    return out;
+    return out.filter(Boolean);
   };
   const tabConstraints = (obj) => {
     const menu = () => CONSTRAINT_GROUPS.map((g) => ({ label: nameOf(g), testid: `con-group-${g.en.replace(/ /g, '-').toLowerCase()}`, items: g.types.map((type) => ({ label: nameOf(CONSTRAINTS[type]), testid: `con-add-${type}`, onClick: () => app.op('object.constraint_add', { type }) })) }));
     const list = [button(t('Add Constraint', '컨스트레인트 추가'), (e) => openMenuBelow(e.currentTarget, menu()), { icon: 'add', className: 'block', testid: 'add-constraint' })];
     obj.constraints.forEach((c, index) => {
       const spec = CONSTRAINTS[c.type];
-      const more = c.type === 'TRANSFORM_CACHE' ? [button(t('Open Cache File...', '캐시 파일 열기...'), () => app.op('cachefile.open'), { icon: 'open', className: 'block', testid: `cache-open-${index}` })]
+      const more = c.type === 'TRANSFORM_CACHE' ? [button(t('Open Cache File...', '캐시 파일 열기...'), () => app.op('cachefile.open'), { icon: 'open', className: 'block', testid: `cache-open-${index}` }), ...tools.cacheLayers(c.cache)]
         : (c.type === 'CAMERA_SOLVER' || c.type === 'OBJECT_SOLVER') && !(app.doc.clips ?? []).some((x) => x.solve?.camera?.length) ? [emptyNote(t('Solve the camera in the Movie Clip Editor first.', '먼저 무비 클립 에디터에서 카메라를 푸세요.'))] : [];
-      list.push(panel(`con-${obj.id}-${index}`, nameOf(spec), [chk(c, 'enabled', t('Enabled', '켜기')), ...specForm(c, spec.props), ...more], { icon: 'constraint', actions: h('button', { type: 'button', className: 'icon-btn', onClick: () => app.op('object.constraint_remove', { index }) }, icon('close', 12)) }));
+      list.push(panel(`con-${obj.id}-${index}`, nameOf(spec), [chk(c, 'enabled', t('Enabled', '켜기')), ...constraintRows(c, spec, index), ...more], { icon: 'constraint', actions: [tools.constraintMenu(c, index, obj.constraints.length), h('button', { type: 'button', className: 'icon-btn', title: t('Remove', '제거'), onClick: () => app.op('object.constraint_remove', { index }) }, icon('close', 12))] }));
     });
     if (!obj.constraints.length) list.push(emptyNote(t('No constraints', '컨스트레인트 없음')));
     return list;
@@ -536,24 +606,12 @@ export function createProperties(app, el, area) {
     const d = obj.data;
     switch (obj.type) {
       case 'MESH': {
-        const groups = d.vgroups ?? [];
         return [
           panel('d-mesh', t('Geometry', '지오메트리'), [
             h('div', { className: 'note-line', dataset: { testid: 'mesh-counts' } }, `${t('Vertices', '꼭짓점')} ${d.verts.length} · ${t('Faces', '면')} ${d.faces.length}`),
             chk(d, 'smooth', t('Shade Smooth', '부드러운 셰이딩')),
           ], { icon: 'mesh' }),
-          panel('d-groups', t('Vertex Groups', '꼭짓점 그룹'), [
-            h('div', { className: 'slot-list' }, groups.map((g, i) => h('div', { className: 'slot' }, h('span', { className: 'name' }, g.name), h('small', null, Object.keys(g.w).length), h('button', { type: 'button', className: 'icon-btn', title: t('Assign selected vertices', '선택 꼭짓점 지정'), disabled: !app.canRun('object.vertex_group_assign'), onClick: () => app.op('object.vertex_group_assign', { group: i }) }, icon('check', 12))))),
-            button(t('Add Group', '그룹 추가'), () => app.op('object.vertex_group_add'), { icon: 'add', className: 'block', testid: 'add-vgroup' }),
-          ], { closed: !groups.length }),
-          panel('d-shape', t('Shape Keys', '셰이프 키'), [
-            ...(d.shapeKeys ?? []).map((k) => num(k, 'value', k.name, { step: 0.05, min: 0, max: 1, testid: `shape-${k.name}` })),
-            button(t('Add Shape Key', '셰이프 키 추가'), () => app.op('object.shape_key_add'), { icon: 'add', className: 'block', testid: 'add-shapekey' }),
-          ], { closed: !d.shapeKeys?.length }),
-          panel('d-uv', t('UV Maps', 'UV 맵'), [
-            h('div', { className: 'note-line' }, d.uvs ? t('Has a UV map', 'UV 맵 있음') : t('No UV map', 'UV 맵 없음')),
-            button(t('Smart UV Project', '스마트 UV 투영'), () => app.op('uv.smart_project'), { className: 'block' }),
-          ], { closed: true }),
+          tools.groupPanel(obj), tools.vertexPanel(obj), tools.keyPanel(obj),
         ];
       }
       case 'LIGHT':
@@ -561,10 +619,16 @@ export function createProperties(app, el, area) {
           sel(d, 'kind', ['POINT', 'SUN', 'SPOT', 'AREA'], t('Type', '종류')),
           col(d, 'color', t('Color', '색')),
           num(d, 'energy', d.kind === 'SUN' ? t('Strength', '강도') : t('Power', '파워'), { step: d.kind === 'SUN' ? 0.1 : 10, min: 0, suffix: d.kind === 'SUN' ? '' : ' W' }),
-          num(d, 'radius', t('Radius', '반지름'), { step: 0.01, min: 0 }),
+          d.kind === 'AREA' ? null : num(d, 'radius', t('Radius', '반지름'), { step: 0.01, min: 0 }),
+          d.kind === 'POINT' || d.kind === 'SPOT' ? chk(d, 'softFalloff',t('Soft Falloff', '부드러운 감쇠')) : null,
           d.kind === 'SPOT' ? [num(d, 'spotSize', t('Spot Size', '스폿 크기'), { step: 1, min: 1, max: 180, suffix: '°' }), num(d, 'spotBlend', t('Blend', '혼합'), { step: 0.05, min: 0, max: 1 })] : null,
-          d.kind === 'AREA' ? num(d, 'size', t('Size', '크기'), { step: 0.1, min: 0 }) : null,
-          chk(d, 'castShadow', t('Cast Shadow', '그림자')),
+          d.kind === 'AREA' ? [
+            pick(d, 'shape', 'SQUARE', [['SQUARE', t('Square', '정사각형')], ['RECTANGLE', t('Rectangle', '직사각형')], ['DISK', t('Disk', '원판')], ['ELLIPSE', t('Ellipse', '타원')]], t('Shape', '모양')),
+            num(d, 'size', d.shape === 'RECTANGLE' || d.shape === 'ELLIPSE' ? t('Size X', '크기 X') : t('Size', '크기'), { step: 0.1, min: 0 }),
+            d.shape === 'RECTANGLE' || d.shape === 'ELLIPSE' ? num(d, 'sizeY', t('Size Y', '크기 Y'), { step: 0.1, min: 0, def: d.size }) : null,
+            num(d, 'spread', t('Spread', '퍼짐'), { step: 1, min: 1, max: 180, suffix: '°', def: 180 }),
+          ] : null,
+          chk(d, 'castShadow', t('Cast Shadow', '그림자')), ...lightRayRows(d, { num, chk }),
           d.useNodes ? [chk(d, 'useNodes', t('Use Nodes', '노드 사용')), h('div', { className: 'note-line' }, t('The color is multiplied by the node tree: edit it in the Node Editor (Light).', '노드 트리가 색에 곱해집니다. 노드 에디터(조명)에서 편집하세요.'))] : button(t('Use Nodes', '노드 사용'), () => app.op('light.use_nodes'), { className: 'block', icon: 'ed-node', testid: 'light-use-nodes' }),
         ], { icon: 'light' })];
       case 'LIGHT_PROBE': {
@@ -614,9 +678,11 @@ export function createProperties(app, el, area) {
         ], { icon: 'render' })];
       }
       case 'CAMERA':
-        return cameraPanels(app, d, { num, chk, pick, vec });
+        return [...[cameraPanels(app, d, { num, chk, pick, vec })].flat(), tools.cameraStereoPanel(d)];
       case 'EMPTY':
-        return [panel('d-empty', t('Empty', '엠프티'), [sel(d, 'display', ['PLAIN_AXES', 'ARROWS', 'CUBE', 'SPHERE', 'CIRCLE'], t('Display', '표시')), num(d, 'size', t('Size', '크기'), { step: 0.1, min: 0 })], { icon: 'empty' })];
+        return tools.emptyPanels(d);
+      case 'SPEAKER':
+        return tools.speakerPanels(d);
       case 'VOLUME':
         return volumePanels(app, obj);
       case 'SURFACE':
@@ -631,9 +697,11 @@ export function createProperties(app, el, area) {
             pick(d, 'dimensions', '3D', [['3D', '3D'], ['2D', '2D']], t('Dimensions', '차원')),
             num(d, 'resolution', t('Resolution', '해상도'), { int: true, step: 1, min: 1, max: 128 }),
             flat ? fillRow(d, 'FULL') : pick(d, 'twist', 'MINIMUM', [['MINIMUM', t('Minimum', '최소')], ['Z_UP', t('Z Up', 'Z 위로')], ['TANGENT', t('Tangent', '탄젠트')]], t('Twist', '비틀림')),
+            flat ? null : num(d, 'twistSmooth', t('Twist Smoothing', '비틀림 고르게'), { step: 0.5, min: 0, max: 100, def: 0 }),
             num(d, 'offset', t('Offset', '오프셋'), { step: 0.01, def: 0 }), num(d, 'extrude', t('Extrude', '두께'), { step: 0.05, min: 0, def: 0 }),
             num(d, 'bevelDepth', t('Bevel Depth', '베벨 깊이'), { step: 0.01, min: 0 }), num(d, 'bevelResolution', t('Bevel Resolution', '베벨 해상도'), { int: true, step: 1, min: 0, max: 32, def: 4 }),
             flat ? null : pick(d, 'fillMode', 'FULL', [['FULL', t('Full', '전체')], ['HALF', t('Half', '절반')], ['FRONT', t('Front', '앞면')], ['BACK', t('Back', '뒷면')]], t('Bevel Part', '베벨 부분')),
+            ...bevelShape(d, 4),
             chk(d, 'fillCaps', t('Fill Caps', '끝 막기')),
             pick(d, 'bevelObject', null, objectChoices('CURVE'), t('Bevel Object', '베벨 오브젝트')), pick(d, 'taperObject', null, objectChoices('CURVE'), t('Taper Object', '테이퍼 오브젝트')),
             d.taperObject ? pick(d, 'taperRadius', 'OVERRIDE', [['OVERRIDE', t('Replace', '대신하기')], ['MULTIPLY', t('Multiply', '곱하기')], ['ADD', t('Add', '더하기')]], t('Taper Radius', '테이퍼 반지름')) : null,
@@ -643,6 +711,10 @@ export function createProperties(app, el, area) {
             num(d, 'bevelStart', t('Start', '시작'), { step: 0.05, min: 0, max: 1, def: 0 }), num(d, 'bevelEnd', t('End', '끝'), { step: 0.05, min: 0, max: 1, def: 1 }),
             pick(d, 'bevelStartBy', 'RESOLUTION', measures, t('Start Measured', '시작 기준')), pick(d, 'bevelEndBy', 'RESOLUTION', measures, t('End Measured', '끝 기준')),
           ], { closed: !(d.bevelStart > 0 || (d.bevelEnd ?? 1) < 1) }),
+          // What objects that go along this curve, or are bent by it, take from it.
+          panel('d-curve-path', t('As a Path', '경로로 쓸 때'), [
+            given(d, 'pathRadius', true, t('Use Radius', '반지름 적용')), given(d, 'pathStretch', false, t('Stretch to Length', '길이에 맞춰 늘이기')), given(d, 'pathBounds', false, t('Start at the Shape\'s Edge', '모양의 끝에서 시작')),
+          ], { closed: true }),
         ];
       }
       case 'TEXT':
@@ -651,16 +723,29 @@ export function createProperties(app, el, area) {
           h('div', { className: 'note-line' }, t('The bundled typeface has Latin letters only.', '내장 글꼴은 라틴 문자만 지원합니다.'))], { icon: 'text' }),
         panel('d-text-geo', t('Geometry', '지오메트리'), [
           num(d, 'outline', t('Offset', '오프셋'), { step: 0.01, def: 0 }), num(d, 'bevelDepth', t('Bevel Depth', '베벨 깊이'), { step: 0.01, min: 0, def: 0 }), num(d, 'bevelResolution', t('Bevel Resolution', '베벨 해상도'), { int: true, step: 1, min: 0, max: 32, def: 0 }),
+          ...bevelShape(d, 0),
           num(d, 'resolution', t('Resolution', '해상도'), { int: true, step: 1, min: 1, max: 64, def: 8 }), fillRow(d, 'HALF'),
         ], { closed: !(d.bevelDepth > 0) }),
         panel('d-text-space', t('Spacing and Path', '간격과 경로'), [
           num(d, 'characterSpacing', t('Character Width', '글자 폭'), { step: 0.05, min: 0, def: 1 }), num(d, 'wordSpacing', t('Word Spacing', '낱말 간격'), { step: 0.05, min: 0, def: 1 }), num(d, 'shear', t('Shear', '기울임'), { step: 0.05, min: -1, max: 1, def: 0 }),
+          ...[0, 1].map((k) => num({ get [k]() { return d.offset?.[k] ?? 0; }, set [k](v) { d.offset = [d.offset?.[0] ?? 0, d.offset?.[1] ?? 0]; d.offset[k] = v; } }, k, `${t('Offset', '오프셋')} ${'XY'[k]}`, { step: 0.05, def: 0, testid: `prop-text-offset-${'xy'[k]}` })),
+          pick(d, 'metrics', '', [['', t('Em square', '글꼴 사각형')], ['BOX', t('Tallest letter box', '가장 높은 글자 상자')]], t('Size Measured by', '크기 기준')),
           pick(d, 'onCurve', null, objectChoices('CURVE'), t('Text on Curve', '커브 위 글자')),
         ], { closed: !d.onCurve }),
-        panel('d-text-box', t('Text Box', '글상자'), [
+        panel('d-text-style', t('Letter Styles', '글자 스타일'), [
+          app.fontPicker(d, 'fontBold', t('Bold Font', '굵은 글꼴')), app.fontPicker(d, 'fontItalic', t('Italic Font', '기울임 글꼴')), app.fontPicker(d, 'fontBoldItalic', t('Bold Italic Font', '굵은 기울임 글꼴')),
+          num(d, 'smallCapsScale', t('Small Caps Size', '작은 대문자 크기'), { step: 0.05, min: 0, max: 1, def: 0.75 }), num(d, 'underlinePosition', t('Underline Position', '밑줄 위치'), { step: 0.01, min: -0.2, max: 0.8, def: 0 }), num(d, 'underlineHeight', t('Underline Thickness', '밑줄 두께'), { step: 0.01, min: 0, max: 0.8, def: 0.05 }),
+        ], { closed: !d.chars }),
+        panel('d-text-box', t('Text Box', '글상자'), d.boxes?.length ? [
+          pick(d, 'overflow', 'NONE', TEXT_OVERFLOWS(), t('Overflow', '넘칠 때')),
+          ...d.boxes.map((b, i) => h('div', { className: 'sub-panel' }, h('div', { className: 'sub-head' }, h('span', { className: 'name' }, `${t('Box', '상자')} ${i + 1}`), button(t('Remove', '제거'), () => { if (d.boxes.length > 1) { d.boxes.splice(i, 1); d.activeBox = Math.min(d.activeBox ?? 0, d.boxes.length - 1); } else { d.box = null; delete d.boxes; } app.changed('Text Box', true); }, { icon: 'remove', testid: `textbox-remove-${i}` })),
+            num(b, 'x', 'X', { step: 0.1, testid: `textbox-${i}-x` }), num(b, 'y', 'Y', { step: 0.1, testid: `textbox-${i}-y` }), num(b, 'width', t('Width', '너비'), { step: 0.1, min: 0, testid: `textbox-${i}-width` }), num(b, 'height', t('Height', '높이'), { step: 0.1, min: 0, testid: `textbox-${i}-height` }))),
+          button(t('Add Text Box', '텍스트 상자 추가'), () => { const last = d.boxes.at(-1); d.boxes.push({ ...last, x: last.x + last.width + 0.5 }); app.changed('Text Box', true); }, { icon: 'add', className: 'block', testid: 'textbox-add' }),
+        ] : [
+          ...(d.box ? [pick(d, 'overflow', 'NONE', TEXT_OVERFLOWS(), t('Overflow', '넘칠 때')), button(t('Add Text Box', '텍스트 상자 추가'), () => { d.boxes = [{ ...d.box }, { ...d.box, x: d.box.x + d.box.width + 0.5 }]; app.changed('Text Box', true); }, { icon: 'add', className: 'block', testid: 'textbox-add' })] : []),
           toggle({ value: Boolean(d.box), label: t('Wrap in a Box', '상자 안에서 줄바꿈'), testid: 'prop-textbox', onChange: (v) => { d.box = v ? { x: 0, y: 0, width: 4, height: 0 } : null; app.changed('Text Box', true); } }),
           ...(d.box ? [num(d.box, 'x', 'X', { step: 0.1 }), num(d.box, 'y', 'Y', { step: 0.1 }), num(d.box, 'width', t('Width', '너비'), { step: 0.1, min: 0 }), num(d.box, 'height', t('Height', '높이'), { step: 0.1, min: 0 })] : []),
-        ], { closed: !d.box })];
+        ], { closed: !d.box && !d.boxes })];
       case 'META':
         return [panel('d-meta', t('Metaball', '메타볼'), [
           num(d, 'threshold', t('Threshold', '임계값'), { step: 0.05, min: 0.01 }), num(d, 'resolution', t('Resolution', '해상도'), { step: 0.01, min: 0.03 }),
@@ -668,60 +753,32 @@ export function createProperties(app, el, area) {
           button(t('Add Element', '요소 추가'), () => { d.elements.push({ co: [d.elements.length * 1.2, 0, 0], radius: 1, stiffness: 2 }); app.changed('Add Element', true); }, { icon: 'add', className: 'block' }),
         ], { icon: 'meta' })];
       case 'ARMATURE':
-        return [panel('d-arm', t('Bones', '본'), [
-          ...d.bones.map((b, i) => panel(`bone-${i}`, b.name, [
-            ...vec(b.pose, 'rotation', t('Pose Rotation', '포즈 회전'), { step: 5 }),
-            ...vec(b.pose, 'location', t('Pose Location', '포즈 위치')),
-            ...(b.ik ? [
-              h('div', { className: 'note-line' }, t('Inverse Kinematics', '역운동학')),
-              ikObject(b, 'target', t('Target', '목표'), i),
-              (b.ik.subtarget ??= '', txt(b.ik, 'subtarget', t('Target Bone', '목표 본'))),
-              ikObject(b, 'pole', t('Pole', '폴'), i),
-              num(b.ik, 'chain', t('Chain Length', '체인 길이'), { step: 1, min: 1, int: true, testid: `ik-chain-${i}` }),
-              num(b.ik, 'poleAngle', t('Pole Angle', '폴 각도'), { step: 5, testid: `ik-angle-${i}` }),
-              num(b.ik, 'influence', t('Influence', '영향'), { step: 0.05, min: 0, max: 1, testid: `ik-influence-${i}` }),
-              button(t('Remove IK', 'IK 제거'), () => app.op('pose.ik_clear', { bone: i }), { className: 'block', testid: `ik-remove-${i}` }),
-            ] : [button(t('Add IK', 'IK 추가'), () => app.op('pose.ik_add', { bone: i, chain: Math.min(2, i + 1) }), { className: 'block', icon: 'add', testid: `ik-add-${i}` })]),
-            (b.useRoll ??= false, chk(b, 'useRoll', t('Use Roll', '롤 사용'))),
-            b.useRoll ? num(b, 'roll', t('Roll', '롤'), { step: 5, suffix: '°' }) : null,
-            ...(b.constraints ?? []).map((c, index) => panel(`bone-${i}-con-${index}`, nameOf(BONE_CONSTRAINTS[c.type]), [chk(c, 'enabled', t('Enabled', '켜기')), ...boneConstraintForm(c)], { icon: 'constraint', actions: h('button', { type: 'button', className: 'icon-btn', dataset: { testid: `bone-con-remove-${i}-${index}` }, onClick: () => app.op('pose.constraint_remove', { bone: i, index }) }, icon('close', 12)) })),
-            button(t('Add Bone Constraint', '본 컨스트레인트 추가'), (e) => openMenuBelow(e.currentTarget, Object.entries(BONE_CONSTRAINTS).map(([type, spec]) => ({ label: nameOf(spec), onClick: () => app.op('pose.constraint_add', { bone: i, type }) }))), { icon: 'add', className: 'block', testid: `bone-con-add-${i}` }),
-            button(t('Key Pose', '포즈 키'), () => app.op('pose.keyframe_insert', { bone: i }), { className: 'block', icon: 'keyframe', testid: `bone-key-${i}` }),
-            button(t('Calculate Bone Path', '본 경로 계산'), () => app.op('pose.paths_calculate', { bone: i, start: app.doc.frameStart, end: app.doc.frameEnd }), { className: 'block', testid: `bone-path-${i}` }),
-          ].filter(Boolean), { closed: d.bones.length > 2 })),
-          button(t('Add Bone', '본 추가'), () => app.op('armature.bone_add'), { icon: 'add', className: 'block', testid: 'add-bone' }),
-          button(t('Key All Bones', '모든 본 키'), () => app.op('pose.keyframe_insert', { bone: -1 }), { className: 'block', icon: 'keyframe', testid: 'bones-key-all' }),
-          button(t('Clear Pose', '포즈 지우기'), () => app.op('pose.transforms_clear'), { className: 'block' }),
-        ], { icon: 'armature' })];
+        return rigs.dataPanels(obj, (b, i) => [
+          ...(b.constraints ?? []).map((c, index) => panel(`bone-${i}-con-${index}`, nameOf(BONE_CONSTRAINTS[c.type]), [chk(c, 'enabled', t('Enabled', '켜기')), ...constraintRows(c, BONE_CONSTRAINTS[c.type], index, i)], { icon: 'constraint', actions: h('button', { type: 'button', className: 'icon-btn', dataset: { testid: `bone-con-remove-${i}-${index}` }, onClick: () => app.op('pose.constraint_remove', { bone: i, index }) }, icon('close', 12)) })),
+          button(t('Add Bone Constraint', '본 컨스트레인트 추가'), (e) => openMenuBelow(e.currentTarget, Object.entries(BONE_CONSTRAINTS).map(([type, spec]) => ({ label: nameOf(spec), onClick: () => app.op('pose.constraint_add', { bone: i, type }) }))), { icon: 'add', className: 'block', testid: `bone-con-add-${i}` }),
+        ]);
       case 'LATTICE':
         return [panel('d-lat', t('Lattice', '래티스'), [...['U', 'V', 'W'].map((side, a) => row(`${t('Interpolation', '보간')} ${side}`, select({
           value: d.kinds?.[a] ?? '', testid: `prop-lattice-${side}`,
           options: [['', t('Linear, inside only', '선형, 안쪽만')], ['KEY_LINEAR', t('Linear', '선형')], ['KEY_CARDINAL', t('Cardinal', '카디널')], ['KEY_CATMULL_ROM', t('Catmull-Rom', '캣멀롬')], ['KEY_BSPLINE', t('B-Spline', 'B-스플라인')]],
           // The plain kind is one for the whole lattice; another on one side starts the others as linear.
           onChange: (v) => { if (!v) delete d.kinds; else d.kinds = Object.assign([...(d.kinds ?? ['KEY_LINEAR', 'KEY_LINEAR', 'KEY_LINEAR'])], { [a]: v }); app.changed('Lattice Interpolation', true); },
-        }))), ...d.points.map((p, i) => h('div', { className: 'sub-panel' }, h('div', { className: 'sub-head' }, `${t('Point', '점')} ${i + 1}`), vecField({ value: [...p], onChange: (next, final) => { d.points[i] = next; app.changed('Lattice', final); } })))], { icon: 'lattice' })];
+        }))), ...(d.points.length > 27 ? [] : d.points).map((p, i) => h('div', { className: 'sub-panel' }, h('div', { className: 'sub-head' }, `${t('Point', '점')} ${i + 1}`), vecField({ value: [...p], onChange: (next, final) => { d.points[i] = next; app.changed('Lattice', final); } })))], { icon: 'lattice' })];
       case 'GPENCIL':
-        return [panel('d-gp', t('Layers', '레이어'), [
-          h('div', { className: 'slot-list' }, d.layers.map((l, i) => h('div', { className: `slot${d.activeLayer === i ? ' on' : ''}`, onClick: () => { d.activeLayer = i; app.changed('Active Layer', true); } }, h('span', { className: 'name' }, l.name), h('small', null, l.strokes.length)))),
-          button(t('Add Layer', '레이어 추가'), () => app.op('gpencil.layer_add'), { icon: 'add', className: 'block' }),
-          button(t('Remove Layer', '레이어 제거'), () => app.op('gpencil.layer_remove'), { className: 'block', testid: 'gp-layer-remove' }),
-          button(t('Clear Layer', '레이어 지우기'), () => app.op('gpencil.clear'), { className: 'block' }),
-          h('div', { className: 'note-line' }, t('Switch to Draw mode and drag in the 3D view.', '그리기 모드로 바꾸고 3D 뷰에서 끌어 그립니다.')),
-        ], { icon: 'gpencil' }), (() => {
-          const l = d.layers[d.activeLayer];
+        return [layerPanel(app, obj), (() => {
+          const l = d.activeGroup ? null : d.layers[d.activeLayer];
           if (!l) return null;
           l.thickness ??= 1; l.opacity ??= 1; l.fill ??= false; l.fillColor ??= [0.5, 0.5, 0.5]; l.keyed ??= false;
-          return panel('d-gp-layer', t('Active Layer', '활성 레이어'), [
-            txt(l, 'name', t('Name', '이름')),
-            row(t('Color', '색'), colorField({ value: l.color, onChange: (v, final) => { l.color = v; app.changed('Color', final); } })),
+          return [panel('d-gp-layer', t('Active Layer', '활성 레이어'), [
+            row(t('Color', '색'), colorField({ value: l.color,onChange: (v, final) => { l.color = v; app.changed('Color', final); } })),
             num(l, 'thickness', t('Thickness', '두께'), { step: 0.1, min: 0 }),
             num(l, 'opacity', t('Opacity', '불투명도'), { step: 0.05, min: 0, max: 1 }),
+            layerBlendRow(app, l),
             chk(l, 'fill', t('Fill', '채우기')),
             row(t('Fill Color', '채우기 색'), colorField({ value: l.fillColor, onChange: (v, final) => { l.fillColor = v; app.changed('Fill Color', final); } })),
             chk(l, 'keyed', t('Hold Drawings per Frame', '프레임별 그림 유지')),
-            chk(l, 'hide', t('Hide', '숨기기')),
-          ], { icon: 'gpencil' });
-        })(), panel('d-gp-tools', t('Strokes', '스트로크'), [
+          ], { icon: 'gpencil' }), ...layerMorePanels(app, obj, l), ...layerLookPanels(app, l, root)];
+        })(), ghostPanel(app, obj), drawingGroupPanel(app, obj), panel('d-gp-tools', t('Strokes', '스트로크'), [
           (d.tool ??= 'DRAW', sel(d, 'tool', ['DRAW', 'ERASE', 'FILL', 'SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT'], t('Tool', '도구'))),
           ...(['FILL', 'VERTEX_PAINT'].includes(d.tool) ? [(d.brushColor ??= [0.8, 0.2, 0.1], row(t('Color', '색'), colorField({ value: d.brushColor, testid: 'gp-brush-color', onChange: (v, final) => { d.brushColor = v; app.changed('Color', final); } })))] : []),
           ...(d.tool === 'FILL' ? [(d.fillGap ??= 0.05, num(d, 'fillGap', t('Close Gaps', '틈 메우기'), { step: 0.01, min: 0 })), h('div', { className: 'note-line' }, t('Click inside an outline in Draw mode to fill it.', '그리기 모드에서 윤곽선 안을 누르면 채워집니다.'))] : []),
@@ -745,33 +802,30 @@ export function createProperties(app, el, area) {
           button(t('Interpolate at Current Frame', '현재 프레임 보간'), () => app.op('gpencil.interpolate', { easing: d.easing }), { className: 'block', testid: 'gp-interpolate' }),
           button(t('Interpolate Sequence', '시퀀스 보간'), () => app.op('gpencil.interpolate_sequence', { easing: d.easing }), { className: 'block', testid: 'gp-interpolate-seq' }),
           h('div', { className: 'note-line' }, t('Between the drawings before and after the current frame, stroke by stroke in drawing order.', '현재 프레임 앞뒤의 그림 사이를, 그린 순서대로 스트로크끼리 잇습니다.')),
-        ], { icon: 'gpencil' }), panel('d-gp-mods', t('Grease Pencil Modifiers', '그리스 펜슬 모디파이어'), [
-          ...(d.modifiers ?? []).map((m, index) => panel(`gp-mod-${index}`, nameOf(GP_MODIFIERS[m.type]), [
-            chk(m, 'enabled', t('Enabled', '켜기')),
-            row(t('Layer', '레이어'), select({ value: m.layer ?? '', options: [['', t('(all)', '(전체)')], ...d.layers.map((l) => [l.name, l.name])], onChange: (v) => { m.layer = v; app.changed('Layer', true); } })),
-            ...(d.groups?.length ? [row(t('Group', '그룹'), select({ value: m.group ?? '', options: [['', t('(all points)', '(모든 점)')], ...d.groups.map((g) => [g, g])], onChange: (v) => { m.group = v; app.changed('Group', true); } }))] : []),
-            ...Object.entries(GP_MODIFIERS[m.type].props).flatMap(([key, p]) => (p.color ? [col(m, key)] : Array.isArray(p.def) ? vec(m, key, propName(key)) : specForm(m, { [key]: p }))),
-          ], { icon: 'modifier', actions: h('button', { type: 'button', className: 'icon-btn', dataset: { testid: `gp-mod-remove-${index}` }, onClick: () => app.op('gpencil.modifier_remove', { index }) }, icon('close', 12)) })),
-          button(t('Add Modifier', '모디파이어 추가'), (e) => openMenuBelow(e.currentTarget, Object.entries(GP_MODIFIERS).map(([type, spec]) => ({ label: nameOf(spec), onClick: () => app.op('gpencil.modifier_add', { type }) }))), { icon: 'add', className: 'block', testid: 'gp-mod-add' }),
-        ], { icon: 'modifier' })].filter(Boolean);
+        ], { icon: 'gpencil' }), drawingModifiers(app, d, root)].flat().filter(Boolean);
+      case 'CURVES': case 'POINTCLOUD': return [];
       default: return [emptyNote(t('This object has no data settings.', '이 오브젝트에는 데이터 설정이 없습니다.'))];
     }
   };
   const tabMaterial = (obj) => {
     const doc = app.doc;
+    const drawing = obj.type === 'GPENCIL';
+    if (drawing) state.slot = obj.data.activeMaterial ?? 0;
     state.slot = Math.min(state.slot, Math.max(0, obj.materials.length - 1));
     const slot = state.slot;
     const mat = getMaterial(doc, obj.materials[slot]);
     const list = [h('div', { className: 'slot-list', dataset: { testid: 'material-slots' } }, obj.materials.map((id, i) => {
       const m = getMaterial(doc, id);
-      return h('div', { className: `slot${i === slot ? ' on' : ''}`, onClick: () => { state.slot = i; update(); } }, icon('material', 13), h('span', { className: 'name' }, m?.name ?? t('(empty)', '(비어 있음)')));
+      return h('div', { className: `slot${i === slot ? ' on' : ''}`, onClick: () => { state.slot = i; if (drawing) { obj.data.activeMaterial = i; app.commitSelection(); } update(); } }, icon('material', 13), h('span', { className: 'name' }, m?.name ?? t('(empty)', '(비어 있음)')), drawing && m?.gp?.lock ? icon('lock', 12) : null, drawing && m?.gp?.hide ? icon('eye-off', 12) : null);
     }))];
     list.push(h('div', { className: 'btn-row' },
       button('', () => app.op('object.material_slot_add'), { icon: 'add', title: t('Add Slot', '슬롯 추가'), testid: 'slot-add' }),
       button('', () => { app.op('object.material_slot_remove', { index: slot }); }, { icon: 'remove', title: t('Remove Slot', '슬롯 제거'), disabled: !obj.materials.length }),
       button(t('Assign', '지정'), () => app.op('object.material_slot_assign', { slot }), { disabled: !app.canRun('object.material_slot_assign') })));
+    list.push(tools.materialTools(slot));
     list.push(row(t('Material', '재질'), select({ value: obj.materials[slot] ?? '', options: [['', t('(none)', '(없음)')], ...doc.materials.map((m) => [m.id, m.name])], testid: 'material-pick', onChange: (v) => { if (!obj.materials.length) obj.materials.push(v || null); else obj.materials[slot] = v || null; app.changed('Assign Material', true); } })));
     list.push(button(t('New Material', '새 재질'), () => { app.ctx.activeSlot = slot; app.op('material.new'); }, { icon: 'add', className: 'block', testid: 'material-new' }));
+    if (drawing) list.push(...strokeMaterialTools(app, obj), mat ? presetRow(app, 'drawingMaterial') : null, ...(mat ? strokeMaterialPanels(app, mat, root) : []));
     if (mat) {
       list.push(panel('m-surface', t('Surface', '표면'), [
         txt(mat, 'name', t('Name', '이름')),
@@ -788,6 +842,7 @@ export function createProperties(app, el, area) {
           num(mat, 'emissionStrength', t('Emission Strength', '방출 강도'), { step: 0.1, min: 0 }),
           h('div', { className: 'btn-row' }, button(t('Key Roughness', '거칠기 키'), () => { insertKey(mat, 'roughness', doc.frame); app.changed('Keyframe', true); }, { icon: 'keyframe' })),
         ],
+        pick(mat, 'emissionSampling', 'AUTO', GLOW_SAMPLING.map(([id, en, ko]) => [id, t(en, ko)]), t('Emission Sampling', '방출 샘플링')),
       ], { icon: 'material' }));
       if (!mat.useNodes) {
         for (const [k, v] of Object.entries(SURFACE_EXTRAS)) mat[k] ??= structuredClone(v);
@@ -797,6 +852,11 @@ export function createProperties(app, el, area) {
         list.push(panel('m-sss', t('Subsurface', '표면 아래 산란'), [share('subsurface', t('Weight', '세기')), ...vec(mat, 'subsurfaceRadius', t('Radius (RGB)', '반경 (RGB)')), num(mat, 'subsurfaceScale', t('Scale', '배율'), { step: 0.01, min: 0 })], { closed: !mat.subsurface }));
         list.push(panel('m-aniso', t('Anisotropic and Translucent', '이방성과 반투명'), [share('anisotropic', t('Anisotropic', '이방성')), share('anisotropicRotation', t('Rotation', '회전')), share('translucent', t('Translucent', '반투명'))], { closed: !(mat.anisotropic || mat.translucent) }));
       }
+      list.push(panel('m-viewport', t('Surface in the Viewport', '뷰포트의 표면'), [
+        row(t('Render Method', '렌더 방식'), select({ value: mat.renderMethod ?? 'BLENDED', options: ['DITHERED', 'BLENDED'], testid: 'prop-renderMethod', onChange: (v) => { mat.renderMethod = v; app.changed(t('Render Method', '렌더 방식'), true); } })),
+        chk(mat, 'backfaceCulling', t('Backface Culling', '뒷면 숨기기')), ...((mat.renderMethod ?? 'BLENDED') === 'BLENDED' ? [chk(mat, 'showBack', t('Show Backside', '투명한 뒷면 보이기'))] : []),
+      ], { closed: true, icon: 'eye' }));
+      list.push(materialLinePanel(mat, { num, col }), materialLineArtPanel(app, mat, root));
     }
     return list;
   };
@@ -806,8 +866,9 @@ export function createProperties(app, el, area) {
     const obj = activeObject(doc);
     const usable = (id) => {
       if (NEEDS_OBJECT.has(id) && !obj) return false;
+      if (id === 'effects' && obj.type !== 'GPENCIL') return false;
       if (NEEDS_MESH.has(id) && obj?.type !== 'MESH' && !(id === 'physics' && obj)) return false;
-      if (NEEDS_GEOMETRY.has(id) && !GEOMETRY_TYPES.has(obj?.type) && obj?.type !== 'VOLUME') return false;
+      if (NEEDS_GEOMETRY.has(id) && !GEOMETRY_TYPES.has(obj?.type) && obj?.type !== 'VOLUME' && !(['modifiers', 'material'].includes(id) && obj?.type === 'GPENCIL')) return false;
       return true;
     };
     if (!usable(state.tab)) state.tab = obj ? 'object' : 'scene';
@@ -819,15 +880,16 @@ export function createProperties(app, el, area) {
     }).filter(Boolean));
     const crumb = NEEDS_OBJECT.has(state.tab) && obj ? h('div', { className: 'crumb' }, icon('object', 13), h('b', null, obj.name)) : null;
     const body = {
-      render: tabRender, output: tabOutput, viewlayer: tabViewLayer, scene: tabScene, world: tabWorld,
-      object: () => tabObject(obj), modifiers: () => tabModifiers(obj), particles: () => tabParticles(obj), physics: () => tabPhysics(obj), constraints: () => tabConstraints(obj), data: () => tabData(obj), material: () => tabMaterial(obj),
+      render: tabRender, output: tabOutput, viewlayer: tabViewLayer, scene: tabScene, world: tabWorld, collection: () => app.collectionTab(), texture: () => textureTab(app, state),
+      object: () => tabObject(obj), modifiers: () => tabModifiers(obj), particles: () => tabParticles(obj), physics: () => tabPhysics(obj), constraints: () => tabConstraints(obj), effects: () => effectsPanel(app, obj, { num, chk, sel, pick }), data: () => { const more = valuePanels(app, obj); return [more.before, tabData(obj), more.after]; }, material: () => tabMaterial(obj),
     }[state.tab]();
     const scroll = content.scrollTop;
     const tabInfo = TABS.find((x) => x && x[0] === state.tab);
     const search = h('input', { className: 'props-search', type: 'search', placeholder: t('Search settings', '설정 검색'), value: state.search ?? '', dataset: { testid: 'props-search' }, onInput: (e) => { state.search = e.target.value; filterPanels(); }, onKeydown: (e) => { e.stopPropagation(); if (e.key === 'Escape') { state.search = ''; e.target.value = ''; filterPanels(); e.target.blur(); } } });
-    const head = h('div', { className: 'props-head', dataset: { testid: 'props-head' } }, tabInfo ? icon(tabInfo[1], 14) : null, h('strong', null, tabInfo ? t(tabInfo[2], tabInfo[3]) : ''), search);
-    content.replaceChildren(...[head, crumb, ...body.flat(Infinity)].filter(Boolean));
+    const head = h('div', { className: 'props-head', dataset: { testid: 'props-head' } }, tabInfo ? icon(tabInfo[1], 14) : null, h('strong', null, tabInfo ? t(tabInfo[2], tabInfo[3]) : ''), search, pinButton(program, state));
+    content.replaceChildren(...[head, crumb, ...body.flat(Infinity), ...ownPanels(app, state, obj)].filter(Boolean));
     filterPanels();
+    markProperties(doc, content);
     content.scrollTop = scroll;
   }
   /** Keeps the panels and rows that match what was typed, opening folded panels that hold a match. */
@@ -854,9 +916,10 @@ export function createProperties(app, el, area) {
   }
   function update() {
     if (app.widgetActive(root)) return;
-    build();
+    pins.within(build);
   }
-  build();
+  pins.within(build);
+  const whole = servePanel(program, state, { el: root, content, pins, update });
   void animatable; void changed; void enumName; void openMenu;
-  return { update, dispose() { root.remove(); }, api: { state, setTab: (id) => { state.tab = id; update(); } } };
+  return { update, onKey: (e) => whole.onKey(e) || onKey(e), dispose() { root.remove(); }, api: { state, setTab: (id) => { state.tab = id; update(); } } };
 }

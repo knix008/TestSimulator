@@ -1,15 +1,22 @@
 // Grease pencil: what a layer shows at a frame, its strokes as real surfaces (ribbons and fills) for the viewport and the renderer, and tools that
 // change strokes. A stroke is { points, width, frame } with optional per-point pressure (thickness) and strength (opacity); a layer is
-// { name, hide, color, strokes } plus fill, fillColor, opacity, thickness and keyed. The data's `modifiers` change what is drawn, not the strokes.
+// { name, hide, color, strokes } plus fill, fillColor, opacity, thickness and keyed, and its look (gpencillook.js). The data's `modifiers` change what is
+// drawn, not the strokes.
 import { createMesh, triangulateFace, v3 } from './mesh.js';
+import { alongStroke, fillLook, fillPlaces, lookOf, strokeLook } from './gpencillook.js';
+import { LINE_ART_PROPS } from './lineartprops.js';
 import { FALLOFFS } from './modifiers-more.js';
 import { hsvToRgb, rgbToHsv } from './nodes.js';
+import { PER_POINT, pickPoints, radiusAt, setRadii, strengthAt, walked } from './gpencilstroke.js';
+import { eyeOnto, layerHidden, maskMesh, maskShape } from './gpencildata.js';
+import { applyFull, ALL, DOES, frameShown, fullest, onLayer, onStroke } from './gpencilmods.js';
 
 /** What a layer shows: everything, or when it is keyed, only the drawing that was last made at or before this frame. */
 export function strokesAt(layer, frame) {
   if (!layer.keyed) return layer.strokes;
   let held = -Infinity;
   for (const s of layer.strokes) if ((s.frame ?? 0) <= frame && (s.frame ?? 0) > held) held = s.frame ?? 0;
+  for (const f of layer.blanks ?? []) if (f <= frame && f > held) held = f;
   return layer.strokes.filter((s) => (s.frame ?? 0) === held);
 }
 
@@ -24,95 +31,357 @@ function strokeNormal(points) {
   return l > 1e-9 ? v3.mul(n, 1 / l) : null;
 }
 
-/** A flat ribbon along the stroke, as wide as it was drawn, lying in the stroke's plane. One unit of width is a centimetre. */
-function addRibbon(mesh, stroke, thickness, first = 0, last = stroke.points.length - 1) {
+const planeOf = (pts) => strokeNormal(pts) ?? (Math.abs(v3.norm(v3.sub(pts[1] ?? pts[0], pts[0]))[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+/** Where a viewer stands, seen from a point: `eye` is a place, `way` a direction for parallel views. */
+const toViewer = (viewer, p) => (viewer.eye ? v3.norm(v3.sub(viewer.eye, p)) : viewer.way);
+/** Which way each point's flat side looks: the camera a line was made for, the active one when the layer says so, else the stroke's own plane. */
+function flatSide(stroke, look, viewer) {
+  const to = stroke.facing ?? (look?.facing === 'CAMERA' ? viewer : null);
+  if (to) return (p) => toViewer(to, p);
+  let plane = planeOf(stroke.points);
+  // Where a picture has a right way round, the plane looks at the viewer.
+  if (look && viewer && v3.dot(plane, toViewer(viewer, stroke.points[0])) < 0) plane = v3.mul(plane, -1);
+  return () => plane;
+}
+
+/**
+ * A flat ribbon along the stroke, as wide as it was drawn, lying in the stroke's plane. One unit of width is a centimetre. With a `look` it
+ * carries the places of a texture: along the stroke, and from 0 to 1 across it.
+ */
+function addRibbon(mesh, stroke, thickness, first = 0, last = stroke.points.length - 1, look = null, viewer = null) {
   const pts = stroke.points;
+  if (look && look.lineType !== 'LINE') { addStamps(mesh, stroke, thickness, first, last, look, viewer); return; }
   if (pts.length < 2 || last <= first) return;
   const half = ((stroke.width ?? 2) * thickness * 0.01) / 2;
-  const normal = strokeNormal(pts) ?? (Math.abs(v3.norm(v3.sub(pts[1], pts[0]))[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+  const normalAt = flatSide(stroke, look, viewer);
+  const along = look ? alongStroke(stroke, look.pixelSize) : null;
   const base = mesh.verts.length;
   for (let i = first; i <= last; i++) {
     const p = pts[i];
-    const before = pts[Math.max(0, i - 1)];
-    const after = pts[Math.min(pts.length - 1, i + 1)];
-    const along = v3.norm(v3.sub(after, before));
-    const side = v3.norm(v3.cross(normal, along));
+    const before = pts[i === 0 && stroke.closedLine ? pts.length - 2 : Math.max(0, i - 1)];
+    const after = pts[i === pts.length - 1 && stroke.closedLine ? 1 : Math.min(pts.length - 1, i + 1)];
+    const side = v3.norm(v3.cross(normalAt(p), v3.norm(v3.sub(after, before))));
     const w = half * (stroke.pressure?.[i] ?? 1);
     mesh.verts.push(v3.add(p, v3.mul(side, w)), v3.sub(p, v3.mul(side, w)));
   }
-  for (let i = 0; i < last - first; i++) mesh.faces.push([base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2]);
+  for (let i = 0; i < last - first; i++) {
+    mesh.faces.push([base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2]);
+    if (along) (mesh.uvs ??= []).push([[along[first + i], 1], [along[first + i], 0], [along[first + i + 1], 0], [along[first + i + 1], 1]]);
+  }
+}
+
+const ROUND = Array.from({ length: 24 }, (_, i) => [Math.cos((i * Math.PI) / 12) / 2, Math.sin((i * Math.PI) / 12) / 2]);
+const SQUARE = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+/** A dot or a square at each point of the stroke, as wide as the stroke is there, the whole picture on each. */
+function addStamps(mesh, stroke, thickness, first, last, look, viewer) {
+  const pts = stroke.points;
+  const normalAt = flatSide(stroke, look, viewer);
+  const shape = look.lineType === 'DOTS' ? ROUND : SQUARE;
+  const angle = -((look.alignmentRotation * Math.PI) / 180 + (stroke.turn ?? 0));
+  // Runs of one colour share their last point with the next: it belongs to that one.
+  const end = last === pts.length - 1 ? last : last - 1;
+  // Where they overlap the later ones lie on top.
+  const step = Math.min(1e-4, 0.02 / pts.length);
+  for (let i = first; i <= end; i++) {
+    const n = normalAt(pts[i]);
+    const size = (stroke.width ?? 2) * thickness * 0.01 * (stroke.pressure?.[i] ?? 1);
+    if (size <= 0) continue;
+    const way = look.alignment === 'OBJECT' ? [1, 0, 0] : look.alignment === 'FIXED' && viewer ? viewer.right : v3.sub(pts[Math.min(pts.length - 1, i + 1)], pts[i + 1 < pts.length ? i : Math.max(0, i - 1)]);
+    let x = v3.sub(way, v3.mul(n, v3.dot(way, n)));
+    x = v3.len(x) > 1e-9 ? v3.norm(x) : v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n));
+    const y = v3.cross(n, x);
+    const [u, v] = [v3.add(v3.mul(x, Math.cos(angle)), v3.mul(y, Math.sin(angle))), v3.sub(v3.mul(y, Math.cos(angle)), v3.mul(x, Math.sin(angle)))];
+    const at = v3.add(pts[i], v3.mul(n, step * i));
+    const base = mesh.verts.length;
+    for (const [a, b] of shape) mesh.verts.push(v3.add(at, v3.add(v3.mul(u, a * size), v3.mul(v, b * size))));
+    mesh.faces.push(shape.map((_, k) => base + k));
+    (mesh.uvs ??= []).push(shape.map(([a, b]) => [a + 0.5, b + 0.5]));
+  }
 }
 
 /** A stroke's inside: the outline closed and made into triangles, concave shapes included. */
-function addFill(mesh, stroke) {
+function addFill(mesh, stroke, look = null, viewer = null) {
   const pts = stroke.points;
   if (pts.length < 3 || !strokeNormal(pts)) return;
+  const places = look ? fillPlaces(stroke, flatSide(stroke, { ...look, facing: 'PLANE' }, viewer)(pts[0]), look) : null;
   const base = mesh.verts.length;
   for (const p of pts) mesh.verts.push([...p]);
   const local = createMesh(pts.map((p) => [...p]), []);
   const ring = pts.map((_, i) => i);
-  for (const t of triangulateFace(local, ring)) mesh.faces.push([base + ring[t[0]], base + ring[t[1]], base + ring[t[2]]]);
+  for (const t of triangulateFace(local, ring)) { mesh.faces.push([base + ring[t[0]], base + ring[t[1]], base + ring[t[2]]]); if (places) (mesh.uvs ??= []).push(t.map((i) => places[ring[i]])); }
 }
+
+/** What only newer drawings hold: materials of their own for strokes, round ends, closed lines, tints of fills. Others are drawn as they always were. */
+const isNew = (s) => s.material != null || s.cyclic || s.startCap || s.endCap || s.softness || s.fillTint || s.fillOpacity != null || s.fading;
 
 /**
  * Each visible layer as { color, fillColor, opacity, lines: mesh, fills: mesh } in the object's space, after the modifiers. Strokes of one layer
- * whose strength differs are drawn as parts of their own, each as opaque as its points on average.
+ * whose strength differs are drawn as parts of their own, each as opaque as its points on average. `lineLook` and `fillLook` say what else there is
+ * to a part than its colour (gpencillook.js). `order` of a mesh says for each corner how far up the pile it lies: what is drawn later is on top.
  */
 export function gpencilMeshes(data, frame, deform = null) {
   const out = [];
+  const made = new Map();
+  const partsOf = (layer) => {
+    if (!made.has(layer)) { const shown = applyGPModifiers(data, layer, strokesAt(layer, frame), frame, deform); made.set(layer, !shown.strokes.length ? [] : shown.strokes.some(isNew) || data.pointOpacity || layer.tintFactor || layer.radiusOffset ? strokeParts(data, layer, shown, deform) : plainParts(layer, shown, deform)); }
+    return made.get(layer);
+  };
+  let height = 0;
   for (const layer of data.layers) {
-    if (layer.hide) continue;
-    const shown = applyGPModifiers(data, layer, strokesAt(layer, frame), frame, deform);
-    if (!shown.strokes.length) continue;
-    const groups = new Map();
-    for (const s of shown.strokes) {
-      const strength = s.strength?.length ? Math.round((s.strength.reduce((a, b) => a + b, 0) / s.strength.length) * 20) / 20 : 1;
-      if (!groups.has(strength)) groups.set(strength, []);
-      groups.get(strength).push(s);
-    }
-    for (const [strength, strokes] of groups) {
-      const [lines, fills] = [createMesh(), createMesh()];
-      const coloured = [];
-      const opacity = shown.opacity * strength;
-      for (const s of strokes) {
-        // An area the fill tool made has a colour of its own, and no line.
-        if (s.area) { const area = createMesh(); addFill(area, s); out.push({ layer, color: shown.color, fillColor: shown.tint(s.fillColor ?? shown.fillColor), opacity, lines: createMesh(), fills: area }); continue; }
-        if (layer.fill) addFill(fills, s);
-        if (s.colors) coloured.push(s); else addRibbon(lines, s, layer.thickness ?? 1);
+    if (layerHidden(data, layer)) continue;
+    let parts = partsOf(layer);
+    if (!parts.length) continue;
+    if (layer.useMasks && layer.masks?.length) parts = masked(data, layer, parts, partsOf, deform);
+    let top = height;
+    const stack = (mesh) => { mesh.order = mesh.verts.map((_, i) => { const at = height + (mesh.order?.[i] ?? 0); if (at >= top) top = at + 1; return at; }); };
+    for (const part of parts) {
+      if (part.cut) {
+        // Everything drawn so far loses what lies under it.
+        const eye = deform?.viewer ?? eyeOnto(planeOf(part.fills.verts.concat(part.lines.verts)));
+        const shape = maskShape([part.fills, part.lines], eye);
+        for (let i = out.length - 1; i >= 0; i--) { for (const k of ['fills', 'lines']) if (out[i][k].faces.length) out[i][k] = maskMesh(out[i][k], shape, eye, true); if (!out[i].fills.faces.length && !out[i].lines.faces.length) out.splice(i, 1); }
+        continue;
       }
-      out.push({ layer, color: shown.color, fillColor: shown.fillColor, opacity, lines, fills });
-      // Painted strokes: each run of segments of nearly one colour is a part.
-      const parts = new Map();
-      for (const s of coloured) {
-        let from = 0;
-        const shade = (i) => { const mean = [0, 1, 2, 3].map((c) => (s.colors[i][c] + s.colors[i + 1][c]) / 2); return lerp3(shown.color, mean, mean[3]).map((x) => Math.round(x * 24) / 24); };
-        for (let i = 0; i + 1 < s.points.length; i++) {
-          if (i + 2 < s.points.length && shade(i + 1).join() === shade(i).join()) continue;
-          const c = shade(i);
-          if (!parts.has(c.join())) parts.set(c.join(), { layer, color: c, fillColor: shown.fillColor, opacity, lines: createMesh(), fills: createMesh() });
-          addRibbon(parts.get(c.join()).lines, s, layer.thickness ?? 1, from, i + 1);
-          from = i + 1;
-        }
-      }
-      out.push(...parts.values());
+      // Parts whose corners know their stroke are told apart by that; others lie on one another as they come.
+      const ordered = part.fills.order || part.lines.order;
+      const copy = { ...part, fills: { ...part.fills }, lines: { ...part.lines } };
+      if (copy.fills.faces.length) { stack(copy.fills); if (!ordered) height = top; }
+      if (copy.lines.faces.length) { stack(copy.lines); if (!ordered) height = top; }
+      out.push(copy);
     }
+    height = top;
   }
   return out;
 }
 
+/**
+ * Which of what is drawn lies on which: `level` of each mesh, one for every corner, says how far up it is. Only what meets something below it is put
+ * above that, so that a drawing of many strokes side by side stays flat. `flat`: all of it is brought to one depth (2D order), where strokes that stand apart may cover each
+ * other from any side: unless the drawing lies in a plane, each stroke then has a level of its own. Returns the highest level.
+ */
+export function levelled(parts, { flat = false } = {}) {
+  const meshes = parts.flatMap((p) => [p.fills, p.lines]).filter((m) => m.order?.length);
+  const boxes = new Map();
+  for (const m of meshes) m.order.forEach((at, i) => {
+    const p = m.verts[i];
+    const b = boxes.get(at);
+    if (!b) boxes.set(at, [p[0], p[1], p[2], p[0], p[1], p[2], 0]);
+    else for (let k = 0; k < 3; k++) { if (p[k] < b[k]) b[k] = p[k]; if (p[k] > b[k + 3]) b[k + 3] = p[k]; }
+  });
+  const rows = [...boxes].sort((a, b) => a[0] - b[0]).map((r) => r[1]);
+  const sizes = [0, 1, 2].map((k) => rows.reduce((m, b) => Math.max(m, b[k + 3]), -Infinity) - rows.reduce((m, b) => Math.min(m, b[k]), Infinity));
+  const apart = rows.length > 6000 || (flat && Math.min(...sizes) > 1e-3 * Math.max(...sizes));
+  let top = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const b = rows[i];
+    // Too many to compare each with all: then each has a level of its own.
+    if (apart) { b[6] = top = i; continue; }
+    const pad = 1e-3 * Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+    for (let j = 0; j < i; j++) { const a = rows[j]; if (a[6] >= b[6] && a[0] <= b[3] + pad && b[0] - pad <= a[3] && a[1] <= b[4] + pad && b[1] - pad <= a[4] && a[2] <= b[5] + pad && b[2] - pad <= a[5]) b[6] = a[6] + 1; }
+    if (b[6] > top) top = b[6];
+  }
+  for (const m of meshes) m.level = m.order.map((at) => boxes.get(at)[6]);
+  return top;
+}
+/** How much nearer to the eye each level is: more than a ray steps over when it goes on through something, and all of them together little. */
+export const liftStep = (top) => Math.min(2e-4, Math.max(1.3e-4, 0.03 / Math.max(1, top)));
+/** Moves a place towards the eye by so much: what is seen where stays as it is. `eye`: { position } or, when everything is seen the same way, { forward }. */
+export function lifted(p, eye, by) {
+  if (!by) return p;
+  if (eye.forward) return v3.sub(p, v3.mul(eye.forward, by));
+  const d = v3.sub(eye.position, p);
+  const l = v3.len(d);
+  return l > by * 2 ? v3.add(p, v3.mul(d, by / l)) : p;
+}
+
+/**
+ * Where a drawing stands in depth, each place kept on its own ray so that the picture of it stays as it is. `front`: before everything else. `middle`:
+ * all of it as far away as that place, so that what is drawn later hides what came before even where it lies behind. `eye` as for `lifted`, with both
+ * where it is and where it looks. Returns the function that moves a place.
+ */
+export function standing(eye, { front = false, middle = null } = {}) {
+  if (!front && !middle) return (p) => p;
+  const deep = (p) => v3.dot(v3.sub(p, eye.at), eye.forward);
+  const far = middle ? deep(middle) : 0;
+  return (p) => {
+    const own = deep(p);
+    if (own <= 1e-6) return p;
+    const to = (far > 1e-6 ? far : own) * (front ? 0.02 : 1);
+    return eye.flat ? v3.add(p, v3.mul(eye.forward, to - own)) : v3.add(eye.at, v3.mul(v3.sub(p, eye.at), to / own));
+  };
+}
+/** The middle of what is drawn, from its parts. */
+export function middleOf(parts) {
+  const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (const p of parts) for (const m of [p.fills, p.lines]) for (const v of m.verts) for (let k = 0; k < 3; k++) { if (v[k] < lo[k]) lo[k] = v[k]; if (v[k] > hi[k]) hi[k] = v[k]; }
+  return lo[0] <= hi[0] ? lo.map((x, k) => (x + hi[k]) / 2) : [0, 0, 0];
+}
+
+/** A layer seen only where its masks are, and not where those turned round are. */
+function masked(data, layer, parts, partsOf, deform) {
+  const eye = deform?.viewer ?? eyeOnto(planeOf(strokesAt(layer, 0)[0]?.points ?? parts[0].fills.verts.concat(parts[0].lines.verts)));
+  const shapes = [[], []];
+  let some = false;
+  for (const m of layer.masks) {
+    const other = data.layers.find((l) => l.name === m.layer);
+    if (!other || other === layer || m.hide || layerHidden(data, other)) continue;
+    if (!m.invert) some = true;
+    shapes[Number(Boolean(m.invert))].push(...maskShape(partsOf(other).filter((p) => !p.cut).flatMap((p) => [p.fills, p.lines]), eye));
+  }
+  const through = (mesh) => { let m = mesh; if (some && m.faces.length) m = maskMesh(m, shapes[0], eye); if (shapes[1].length && m.faces.length) m = maskMesh(m, shapes[1], eye, true); return m; };
+  return parts.map((p) => ({ ...p, lines: through(p.lines), fills: through(p.fills) })).filter((p) => p.lines.faces.length || p.fills.faces.length);
+}
+
+/** A layer whose strokes are all drawn with its own colours. */
+function plainParts(layer, shown, deform) {
+  const out = [];
+  const look = lookOf(layer);
+  const viewer = deform?.viewer ?? null;
+  // A plain layer is drawn as it always was.
+  const lined = look.lineType !== 'LINE' || look.facing !== 'PLANE' || look.strokeStyle !== 'SOLID' ? look : null;
+  const second = shown.tint(look.fillColor2);
+  const part = (color, fillColor, more) => ({ layer, color, fillColor, lineLook: strokeLook(look, color), fillLook: fillLook(look, fillColor, second), ...more });
+  const filled = fillLook(look, shown.fillColor, second) ? look : null;
+  const groups = new Map();
+  for (const s of shown.strokes) {
+    const strength = s.strength?.length ? Math.round((s.strength.reduce((a, b) => a + b, 0) / s.strength.length) * 20) / 20 : 1;
+    if (!groups.has(strength)) groups.set(strength, []);
+    groups.get(strength).push(s);
+  }
+  for (const [strength, strokes] of groups) {
+    const [lines, fills] = [createMesh(), createMesh()];
+    const coloured = [];
+    const opacity = shown.opacity * strength;
+    for (const s of strokes) {
+      // An area the fill tool made has a colour of its own, and no line.
+      if (s.area) { const area = createMesh(); addFill(area, s, filled, viewer); out.push(part(shown.color, shown.tint(s.fillColor ?? shown.fillColor), { opacity, lines: createMesh(), fills: area })); continue; }
+      if (layer.fill) addFill(fills, s, filled, viewer);
+      if (s.colors) coloured.push(s); else addRibbon(lines, s, layer.thickness ?? 1, 0, s.points.length - 1, lined, viewer);
+    }
+    out.push(part(shown.color, shown.fillColor, { opacity, lines, fills }));
+    // Painted strokes: each run of segments of nearly one colour is a part.
+    const parts = new Map();
+    for (const s of coloured) {
+      let from = 0;
+      const shade = (i) => { const mean = [0, 1, 2, 3].map((c) => (s.colors[i][c] + s.colors[i + 1][c]) / 2); return lerp3(shown.color, mean, mean[3]).map((x) => Math.round(x * 24) / 24); };
+      for (let i = 0; i + 1 < s.points.length; i++) {
+        if (i + 2 < s.points.length && shade(i + 1).join() === shade(i).join()) continue;
+        const c = shade(i);
+        if (!parts.has(c.join())) parts.set(c.join(), part(c, shown.fillColor, { opacity, lines: createMesh(), fills: createMesh() }));
+        addRibbon(parts.get(c.join()).lines, s, layer.thickness ?? 1, from, i + 1, lined, viewer);
+        from = i + 1;
+      }
+    }
+    out.push(...parts.values());
+  }
+  return out;
+}
+
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+/** A layer whose strokes each have their own way to look: what is drawn alike is one part, and `order` tells which stroke each corner belongs to. */
+function strokeParts(data, layer, shown, deform) {
+  const viewer = deform?.viewer ?? null;
+  const parts = new Map();
+  const layerLook = lookOf(layer);
+  let [lastKey, run] = ['', 0];
+  // A stroke that holds out cuts away what is under it, so nothing is put together across it.
+  let cuts = 0;
+  let cutting = false;
+  const tinted = (c) => (layer.tintFactor ? lerp3(c, layer.tintColor ?? [0, 0, 0], layer.tintFactor) : c);
+  shown.strokes.forEach((was, index) => {
+    const style = was.material == null ? null : deform?.style?.(was.material);
+    if (style?.hide) return;
+    const look = style ?? layerLook;
+    let s = was;
+    if (layer.radiusOffset) s = setRadii({ ...s }, s.points.map((_, i) => Math.max(0, radiusAt(s, i) + layer.radiusOffset)));
+    const [line, fill] = [style ? style.color : shown.color, style ? style.fillColor : shown.fillColor];
+    const second = style ? look.fillColor2 : shown.tint(look.fillColor2);
+    const into = (kind, color, opacity, made) => {
+      const cut = Boolean(kind === 'fill' ? style?.fillHoldout : style?.strokeHoldout);
+      if (cut !== cutting) { cutting = cut; cuts++; }
+      // What lets something through has to be drawn in its turn, so it is not put together with what came before other things.
+      const plain = opacity >= 1 && !made;
+      let key = `${kind}|${color.map((x) => Math.round(x * 4096)).join()}|${Math.round(opacity * 200)}|${was.material ?? '-'}|${made ? JSON.stringify(made) : ''}|${cuts}`;
+      if (key !== lastKey) { lastKey = key; run++; }
+      if (!plain) key += `|${run}`;
+      if (!parts.has(key)) parts.set(key, { layer, ...(cut ? { cut } : {}), color, fillColor: kind === 'fill' ? color : fill, opacity, lines: createMesh(), fills: createMesh(), lineLook: kind === 'fill' ? null : made, fillLook: kind === 'fill' ? made : null });
+      const p = parts.get(key);
+      return kind === 'fill' ? p.fills : p.lines;
+    };
+    const add = (mesh, order, put) => { mesh.order ??= []; put(mesh); while (mesh.order.length < mesh.verts.length) mesh.order.push(order); };
+    const fills = s.area || (style ? style.showFill : layer.fill);
+    if (fills && s.points.length > 2) {
+      const own = s.area && !style ? shown.tint(s.fillColor ?? fill) : fill;
+      const color = tinted(s.fillTint ? lerp3(own, s.fillTint, clamp01(s.fillTint[3])) : own);
+      const made = fillLook(look, color, tinted(second));
+      // An area without a material is as opaque as its strength says, as it always was.
+      const opacity = clamp01(shown.opacity * (style ? style.fillAlpha : 1) * (s.fillOpacity ?? 1) * (s.area && !style && s.strength ? s.strength.reduce((a, b) => a + b, 0) / s.strength.length : 1));
+      if (opacity > 0) add(into('fill', color, opacity, made), index * 2, (mesh) => addFill(mesh, s, made ? look : null, viewer));
+    }
+    if (s.area || (style && !style.showStroke)) return;
+    const textured = look.lineType !== 'LINE' || look.facing !== 'PLANE' || look.strokeStyle !== 'SOLID' ? look : null;
+    const soft = clamp01(s.softness ?? 0);
+    const lined = textured ?? (soft > 0 ? look : null);
+    const alpha = shown.opacity * (style ? style.alpha : 1);
+    const closed = Boolean(s.cyclic) && s.points.length > 2;
+    const n = s.points.length;
+    if (closed) s = { ...pickPoints(s, [...Array(n).keys(), 0]), closedLine: true };
+    const last = s.points.length - 1;
+    const varies = data.pointOpacity || s.fading;
+    const mean = s.strength ? s.strength.slice(0, n).reduce((a, b) => a + b, 0) / n : 1;
+    const shade = (i) => {
+      const j = Math.min(i + 1, last);
+      const c = s.colors ? [0, 1, 2, 3].map((k) => (s.colors[i][k] + s.colors[j][k]) / 2) : null;
+      const o = varies ? (strengthAt(s, i) + strengthAt(s, j)) / 2 : mean;
+      return [...(c ? lerp3(line, c, clamp01(c[3])).map((x) => Math.round(x * 24) / 24) : line), Math.round(clamp01(o) * 40) / 40];
+    };
+    const draw = (from, to, look4) => {
+      const color = tinted(look4.slice(0, 3));
+      const opacity = clamp01(alpha * look4[3]);
+      if (opacity <= 0) return;
+      const made = strokeLook(look, color) ?? (soft > 0 && look.lineType === 'LINE' ? { kind: 'SOFT', soft, color } : null);
+      add(into('line', color, opacity, made), index * 2 + 1, (mesh) => {
+        addRibbon(mesh, s, layer.thickness ?? 1, from, to, lined, viewer);
+        if (look.lineType === 'LINE') { if (from === 0 && !closed && s.startCap === 'ROUND') addCap(mesh, s, layer.thickness ?? 1, 0, lined, viewer); if (to === last && !closed && s.endCap === 'ROUND') addCap(mesh, s, layer.thickness ?? 1, last, lined, viewer); }
+      });
+    };
+    if (last === 0) { draw(0, 0, shade(0)); return; }
+    let from = 0;
+    for (let i = 0; i < last; i++) {
+      if (i + 1 < last && shade(i + 1).join() === shade(i).join()) continue;
+      draw(from, i + 1, shade(i));
+      from = i + 1;
+    }
+  });
+  return [...parts.values()];
+}
+
+/** A half disc over an end of a stroke. */
+function addCap(mesh, stroke, thickness, at, look, viewer) {
+  const pts = stroke.points;
+  const n = flatSide(stroke, look, viewer)(pts[at]);
+  const r = ((stroke.width ?? 2) * thickness * 0.01 * (stroke.pressure?.[at] ?? 1)) / 2;
+  if (r <= 0) return;
+  const other = pts[at === 0 ? Math.min(1, pts.length - 1) : at - 1];
+  let out = v3.sub(pts[at], other);
+  const dot = pts.length < 2 || v3.len(out) < 1e-12;
+  out = dot ? v3.norm(Math.abs(n[2]) < 0.9 ? v3.cross([0, 0, 1], n) : v3.cross([0, 1, 0], n)) : v3.norm(v3.sub(out, v3.mul(n, v3.dot(out, n))));
+  const side = v3.cross(n, out);
+  const along = look ? alongStroke(stroke, look.pixelSize)[at] : 0;
+  const scale = look ? 500 / Math.max(1e-6, look.pixelSize) : 0;
+  const base = mesh.verts.length;
+  const turns = at === 0 && pts.length === 1 ? 24 : 12;
+  const rim = Array.from({ length: turns + 1 }, (_, i) => { const a = turns === 24 ? (i * Math.PI) / 12 : -Math.PI / 2 + (i * Math.PI) / 12; return [Math.cos(a), Math.sin(a)]; });
+  mesh.verts.push([...pts[at]], ...rim.map(([x, y]) => v3.add(pts[at], v3.add(v3.mul(out, x * r), v3.mul(side, y * r)))));
+  const place = ([x, y]) => [along + (at === 0 ? -1 : 1) * x * r * scale, 0.5 + ((at === 0 ? 1 : -1) * y) / 2];
+  for (let i = 0; i < turns; i++) { mesh.faces.push([base, base + 1 + i, base + 2 + i]); if (look) (mesh.uvs ??= []).push([[along, 0.5], place(rim[i]), place(rim[i + 1])]); }
+}
+
 // ─────────────── per-point values
 
-/** What a stroke may hold for each of its points. */
-const PER_POINT = ['pressure', 'strength', 'colors'];
 const valuesOf = (stroke, key) => stroke[key] ?? stroke.points.map(() => 1);
-/** A stroke made of some of another's points, with their pressures and strengths. */
-const pick = (stroke, indices) => {
-  const out = { ...stroke, points: indices.map((i) => stroke.points[i]) };
-  for (const key of PER_POINT) if (stroke[key]) out[key] = indices.map((i) => stroke[key][i]);
-  if (stroke.weights) out.weights = Object.fromEntries(Object.entries(stroke.weights).map(([k, w]) => [k, indices.map((i) => w[i])]));
-  return out;
-};
-const copyStroke = (s) => ({ ...s, points: s.points.map((p) => [...p]), ...(s.pressure ? { pressure: [...s.pressure] } : {}), ...(s.strength ? { strength: [...s.strength] } : {}), ...(s.colors ? { colors: s.colors.map((c) => [...c]) } : {}), ...(s.weights ? { weights: Object.fromEntries(Object.entries(s.weights).map(([k, w]) => [k, [...w]])) } : {}) });
+const pick = pickPoints;
+const copyStroke = (s) => ({ ...s, points: s.points.map((p) => [...p]), ...(s.pressure ? { pressure: [...s.pressure] } : {}), ...(s.strength ? { strength: [...s.strength] } : {}), ...(s.colors ? { colors: s.colors.map((c) => [...c]) } : {}), ...(s.fillTint ? { fillTint: [...s.fillTint] } : {}), ...(s.weights ? { weights: Object.fromEntries(Object.entries(s.weights).map(([k, w]) => [k, [...w]])) } : {}) });
 
 // ─────────────── modifiers
 
@@ -142,14 +411,43 @@ export const GP_MODIFIERS = {
   SHRINKWRAP: { en: 'Shrinkwrap', ko: '슈링크랩', follows: true, props: { object: { def: null, object: 'MESH' }, offset: { def: 0.01, step: 0.01 } } },
   OUTLINE: { en: 'Outline', ko: '윤곽선', props: { thickness: { def: 1, min: 0.1, step: 0.1 } } },
   OPACITY: { en: 'Opacity', ko: '불투명도', props: { factor: { def: 0.5, min: 0, max: 2, step: 0.05 } } },
+  LINEART: { en: 'Line Art', ko: '라인 아트', props: LINE_ART_PROPS },
+  TEXTURE: { en: 'Texture Mapping', ko: '텍스처 매핑', props: {
+    mode: { def: 'STROKE', options: ['STROKE', 'FILL', 'STROKE_AND_FILL'] },
+    fitMethod: { def: 'CONSTANT_LENGTH', options: ['CONSTANT_LENGTH', 'FIT_STROKE'], when: (m) => m.mode !== 'FILL' }, uvOffset: { def: 0, step: 0.05, when: (m) => m.mode !== 'FILL' }, uvScale: { def: 1, min: 0, step: 0.1, when: (m) => m.mode !== 'FILL' }, alignmentRotation: { def: 0, min: -90, max: 90, step: 5, when: (m) => m.mode !== 'FILL' },
+    fillRotation: { def: 0, step: 5, when: (m) => m.mode !== 'STROKE' }, fillOffset: { def: [0, 0], when: (m) => m.mode !== 'STROKE' }, fillScale: { def: 1, min: 0.01, max: 100, step: 0.1, when: (m) => m.mode !== 'STROKE' },
+  } },
+  WEIGHT_ANGLE: { en: 'Vertex Weight Angle', ko: '각도로 가중치', props: { targetGroup: { def: 'Group' }, axis: { def: 'Y', options: ['X', 'Y', 'Z'] }, space: { def: 'LOCAL', options: ['LOCAL', 'WORLD'] }, angle: { def: 0, min: 0, max: 180, step: 5 }, minimumWeight: { def: 0, min: 0, max: 1, step: 0.05 }, multiply: { def: false }, invertOutput: { def: false } } },
+  WEIGHT_PROXIMITY: { en: 'Vertex Weight Proximity', ko: '거리로 가중치', props: { targetGroup: { def: 'Group' }, object: { def: null, object: true }, distanceStart: { def: 0, min: 0, step: 0.1 }, distanceEnd: { def: 20, min: 0, step: 0.1 }, minimumWeight: { def: 0, min: 0, max: 1, step: 0.05 }, multiply: { def: false }, invertOutput: { def: false } } },
 };
 
-export function createGPModifier(type) {
+fullest(GP_MODIFIERS);
+/** A new modifier with the first, fewer settings, as files from before keep them, or with all there are. */
+export function createGPModifier(type, full = false) {
   const spec = GP_MODIFIERS[type];
   if (!spec) throw new Error(`Unknown grease pencil modifier: ${type}`);
-  const m = { type, name: spec.en, enabled: true, layer: '' };
-  for (const [key, p] of Object.entries(spec.props)) m[key] = Array.isArray(p.def) ? [...p.def] : p.def;
+  const m = { type, name: spec.en, enabled: true, layer: '', ...(full ? { full: true } : {}) };
+  for (const [key, p] of Object.entries(full ? spec.props : spec.old)) m[key] = typeof p.def === 'object' ? structuredClone(p.def) : p.def;
   return m;
+}
+/** The settings a modifier shows: those it was made with. */
+export const gpModifierProps = (m) => { const spec = GP_MODIFIERS[m.type]; return m.full ? spec.props : spec.old; };
+
+/** Where a frame falls in a layer's drawings: when the one shown began, when the next begins, and how many strokes the one before it has. */
+export function drawingSpan(layer, frame) {
+  if (!layer.keyed) return { start: 1, next: Infinity, before: 0 };
+  const keys = keysOf(layer);
+  const k = keys.findLastIndex((f) => f <= frame);
+  return { start: keys[k] ?? 1, next: keys[k + 1] ?? Infinity, before: k > 0 ? layer.strokes.filter((s) => (s.frame ?? 0) === keys[k - 1]).length : 0 };
+}
+/** The frames a keyed layer has drawings at, empty ones included, in order. */
+export const keysOf = (layer) => [...new Set([...layer.strokes.map((s) => s.frame ?? 0), ...(layer.blanks ?? [])])].sort((a, b) => a - b);
+
+/** Weights a modifier worked out, into its group: turned about, times what was there, and no lower than it says. */
+function setWeights(stroke, m, values) {
+  const name = m.targetGroup || 'Group';
+  const was = stroke.weights?.[name];
+  (stroke.weights ??= {})[name] = values.map((w, i) => Math.max(m.minimumWeight, (m.invertOutput ? 1 - w : w) * (m.multiply ? was?.[i] ?? 0 : 1)));
 }
 
 const hashNoise = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
@@ -160,7 +458,8 @@ const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 
  * does the work of those that follow another object; without it they change nothing.
  */
 export function applyGPModifiers(data, layer, strokes, frame, deform = null) {
-  let list = strokes.map(copyStroke);
+  // Guides for filling are no part of the drawing.
+  let list = strokes.filter((s) => !s.guide).map((s) => copyStroke(walked(s)));
   let color = layer.color ?? [0, 0, 0];
   let fillColor = layer.fillColor ?? layer.color ?? [0.5, 0.5, 0.5];
   let opacity = layer.opacity ?? 1;
@@ -168,8 +467,29 @@ export function applyGPModifiers(data, layer, strokes, frame, deform = null) {
   const shades = [];
   const tint = (c) => shades.reduce((x, f) => f(x), c);
   const recolour = (f) => { shades.push(f); color = f(color); fillColor = f(fillColor); for (const s of list) if (s.colors) s.colors = s.colors.map((c) => [...f(c), c[3]]); };
+  let now = frame;
   for (const m of data.modifiers ?? []) {
-    if (m.enabled === false || (m.layer && m.layer !== layer.name)) continue;
+    if (m.enabled === false || ((!m.full || m.type === 'LINEART') && (m.layer ? m.layer !== layer.name : m.type === 'LINEART' && layer !== data.layers[0]))) continue;
+    if (m.full) {
+      if (m.type !== 'LINEART' && !onLayer(data, layer, m)) continue;
+      if (m.type === 'TIME') {
+        if (!layer.keyed) continue;
+        const at = frameShown(m, frame, deform?.range ?? [1, 250]);
+        now = at ?? -Infinity;
+        list = at == null ? [] : strokesAt(layer, at).map((s) => copyStroke(walked(s)));
+        continue;
+      }
+      if (ALL[m.type] || DOES[m.type]) {
+        list = applyFull(list, m, {
+          data, layer, frame: now, ...drawingSpan(layer, now), size: layer.thickness ?? 1, fps: deform?.fps ?? 24, deform,
+          strokeColor: (s) => (s.material == null ? null : deform?.style?.(s.material)?.color) ?? color, fillColor: (s) => (s.material == null ? null : deform?.style?.(s.material)?.fillColor) ?? fillColor,
+        });
+        continue;
+      }
+    }
+    const left = m.full && m.type !== 'LINEART' ? list.filter((s) => !onStroke(s, m, deform)) : [];
+    const every = list;
+    if (left.length) list = list.filter((s) => !left.includes(s));
     // With a group, what moves or thickens a point does so by its weight; points without one stay.
     const held = m.group ? list.map((s) => ({ s, points: s.points, pressure: valuesOf(s, 'pressure') })) : null;
     switch (m.type) {
@@ -264,6 +584,38 @@ export function applyGPModifiers(data, layer, strokes, frame, deform = null) {
         const ring = [...side(1), ...side(-1).reverse()];
         return { width: m.thickness, frame: s.frame, points: [...ring, [...ring[0]]] };
       }); break;
+      // The lines of the scene as it is now: the modifier makes them, nothing is drawn by hand.
+      case 'LINEART': list = [...list, ...(deform?.lineArt?.(m) ?? []).map(copyStroke)]; break;
+      case 'TEXTURE': for (const s of list) {
+        if (m.mode !== 'FILL') { s.uv = { fit: m.fitMethod === 'FIT_STROKE', offset: m.uvOffset, scale: m.uvScale }; s.turn = (s.turn ?? 0) + (m.alignmentRotation * Math.PI) / 180; }
+        if (m.mode !== 'STROKE') s.fillUv = { rotation: (m.fillRotation * Math.PI) / 180, offset: m.fillOffset, scale: m.fillScale };
+      } break;
+      case 'WEIGHT_ANGLE': {
+        // How square to a direction each piece of the stroke runs, seen along an axis: the direction starts at the next axis and turns with the angle.
+        const k = 'XYZ'.indexOf(m.axis);
+        const [a, b] = [[2, 1], [0, 2], [0, 1]][k];
+        const turn = (m.angle * Math.PI) / 180;
+        const sign = k === 2 ? 1 : -1;
+        const world = m.space === 'WORLD' && deform?.toWorld;
+        const origin = world ? deform.toWorld([0, 0, 0]) : null;
+        for (const s of list) setWeights(s, m, s.points.map((_, i) => {
+          const j = Math.max(1, i);
+          let d = v3.sub(s.points[j], s.points[j - 1]);
+          if (world) d = v3.sub(deform.toWorld(d), origin);
+          d = v3.norm(d);
+          const [x, y] = [d[a], d[b]];
+          const l = Math.hypot(x, y);
+          return l < 1e-6 ? 1 - Math.sin(Math.PI / 3) : 1 - Math.abs((x * Math.sin(turn) - y * Math.cos(turn) * sign) / l);
+        }));
+        break;
+      }
+      case 'WEIGHT_PROXIMITY': {
+        const at = m.object == null ? null : deform?.origin?.(m.object);
+        if (!at) break;
+        const span = m.distanceEnd - m.distanceStart || 1e-9;
+        for (const s of list) setWeights(s, m, s.points.map((p) => Math.min(1, Math.max(0, (v3.dist(deform.toWorld(p), at) - m.distanceStart) / span))));
+        break;
+      }
       case 'TINT': recolour((c) => lerp3(c, m.color, m.factor)); break;
       case 'OPACITY': opacity = Math.max(0, Math.min(1, opacity * m.factor)); break;
       default:
@@ -274,8 +626,10 @@ export function applyGPModifiers(data, layer, strokes, frame, deform = null) {
       s.points = s.points.map((p, i) => lerp3(points[i], p, w[i] ?? 0));
       if (s.pressure) s.pressure = s.pressure.map((x, i) => pressure[i] + (x - pressure[i]) * (w[i] ?? 0));
     }
+    if (left.length) list = every;
   }
-  return { strokes: list.filter((s) => s.points.length > 1), color, fillColor, opacity, tint };
+  const dots = (data.modifiers ?? []).some((m) => m.full && m.enabled !== false);
+  return { strokes: list.filter((s) => s.points.length > 1 || (s.points.length && (dots || s.startCap === 'ROUND'))), color, fillColor, opacity, tint };
 }
 
 // ─────────────── sculpting
@@ -432,7 +786,7 @@ export function subdivideStroke(stroke) {
   const out = [];
   stroke.points.forEach((p, i, all) => { out.push(p); if (i + 1 < all.length) out.push(v3.mul(v3.add(p, all[i + 1]), 0.5)); });
   const between = (v) => v.flatMap((x, i) => (i + 1 < v.length ? [x, Array.isArray(x) ? x.map((y, c) => (y + v[i + 1][c]) / 2) : (x + v[i + 1]) / 2] : [x]));
-  for (const key of PER_POINT) if (stroke[key]) stroke[key] = between(stroke[key]);
+  for (const key of PER_POINT) if (stroke[key] && key !== 'ht') stroke[key] = between(stroke[key]);
   if (stroke.weights) stroke.weights = Object.fromEntries(Object.entries(stroke.weights).map(([k, w]) => [k, between(w)]));
   stroke.points = out;
   return stroke;
@@ -525,10 +879,10 @@ const insideArea = (stroke, c) => {
  * The area around a point that the visible lines close in, as a stroke to fill: seen along `normal`, on a grid, with openings up to `gap`
  * wide taken as closed. Null when the point is on a line, or nothing holds the area in.
  */
-export function fillStrokes(data, frame, point, normal, { gap = 0.05, color = [0.8, 0.2, 0.1], cells = 400 } = {}) {
+export function fillStrokes(data, frame, point, normal, { gap = 0.05, color = [0.8, 0.2, 0.1], cells = 400, layers = data.layers.filter((l) => !l.hide), dilate = 1, smooth = 0.7, invert = false, extra = [] } = {}) {
   const [u, v] = planeAxes(normal);
   const flat = (p) => [v3.dot(p, u), v3.dot(p, v)];
-  const lines = data.layers.filter((l) => !l.hide).flatMap((l) => strokesAt(l, frame).filter((s) => !s.area).map((s) => s.points.map(flat)));
+  const lines = [...layers.flatMap((l) => strokesAt(l, frame)).filter((s) => !s.area), ...extra].map((s) => { const at = (s.kind ? walked(s) : s).points.map(flat); return s.cyclic && at.length > 2 ? [...at, at[0]] : at; });
   if (!lines.length) return null;
   const all = lines.flat();
   const lo = [0, 1].map((k) => Math.min(...all.map((p) => p[k])) - gap * 2);
@@ -572,19 +926,35 @@ export function fillStrokes(data, frame, point, normal, { gap = 0.05, color = [0
     if (best > (reach * 2 + 2) ** 2) return null;
   }
   let area = flood(thick, [start]);
+  const shape = (cellsOn) => {
+    const outline = traceOutline(cellsOn, w, h);
+    if (outline.length < 3) return null;
+    const depth = v3.dot(point, v3.norm(normal));
+    const n = v3.norm(normal);
+    const points = outline.map(([x, y]) => { const [a, b] = [(x - 2) * size + lo[0], (y - 2) * size + lo[1]]; return v3.add(v3.add(v3.mul(u, a), v3.mul(v, b)), v3.mul(n, depth)); });
+    // Steps of the grid are taken off in two halves, as the line is closed.
+    const half = points.length >> 1;
+    const part = (p) => (smooth > 0 ? simplifyStroke(smoothStroke({ points: p }, 0.5, 2), size * smooth).points : p);
+    const closed = [...part(points.slice(0, half + 1)), ...part([...points.slice(half), points[0]]).slice(1, -1)];
+    return closed.length < 3 ? null : { points: closed, width: 0, area: true, fillColor: [...color] };
+  };
+  if (invert) {
+    // Everything the area does not reach, piece by piece.
+    const rest = area.map((x) => (x ? 0 : 1));
+    if (dilate + reach < 0) rest.set(grow(area, -dilate - reach).map((x) => (x ? 0 : 1)));
+    const out = [];
+    for (let p = rest.indexOf(1); p >= 0; p = rest.indexOf(1, p)) {
+      const got = flood(rest.map((x) => 1 - x), [p]);
+      for (let q = p; q < got.length; q++) if (got[q]) rest[q] = 0;
+      const made = got.reduce((n, x) => n + x, 0) > 4 ? shape(got) : null;
+      if (made) out.push(made);
+    }
+    return out.length ? out : null;
+  }
   if (area[0]) return null; // it runs out to the outside
   // Back out to the lines, and over them a little, so that no seam shows between line and colour.
-  area = grow(area, reach + 1);
-  const outline = traceOutline(area, w, h);
-  if (outline.length < 3) return null;
-  const depth = v3.dot(point, v3.norm(normal));
-  const n = v3.norm(normal);
-  const points = outline.map(([x, y]) => { const [a, b] = [(x - 2) * size + lo[0], (y - 2) * size + lo[1]]; return v3.add(v3.add(v3.mul(u, a), v3.mul(v, b)), v3.mul(n, depth)); });
-  // Steps of the grid are taken off in two halves, as the line is closed.
-  const half = points.length >> 1;
-  const part = (p) => simplifyStroke(smoothStroke({ points: p }, 0.5, 2), size * 0.7).points;
-  const closed = [...part(points.slice(0, half + 1)), ...part([...points.slice(half), points[0]]).slice(1, -1)];
-  return closed.length < 3 ? null : { points: closed, width: 0, area: true, fillColor: [...color] };
+  area = reach + dilate >= 0 ? grow(area, reach + dilate) : grow(area.map((x) => 1 - x), -reach - dilate).map((x) => 1 - x);
+  return shape(area);
 }
 
 /** The outer border of a set of cells, as grid corners in order. */
@@ -616,6 +986,7 @@ export function gpencilToMesh(data, frame, deform = null) {
     for (const piece of [part.fills, part.lines]) {
       const base = out.verts.length;
       for (const v of piece.verts) out.verts.push(v);
+      if (piece.uvs || out.uvs) { out.uvs ??= out.faces.map(() => null); out.uvs.push(...(piece.uvs ?? piece.faces.map(() => null))); }
       for (const f of piece.faces) out.faces.push(f.map((i) => i + base));
     }
   }

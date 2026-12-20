@@ -8,6 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Cdp, freePort, sleep, waitFor } from './cdp.mjs';
+import { imageSteps } from './desktop-images.mjs';
+import { windowSteps } from './desktop-window.mjs';
 import { resultLine, totalsLine } from './report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -91,7 +93,10 @@ app.on('exit', (code) => { exited = code ?? 0; });
 const results = [];
 let cdp;
 const errors = [];
+const only = process.env.E2E_ONLY?.toLowerCase();
+/** E2E_ONLY=<substring> runs matching steps only; the program is always closed at the end. */
 async function step(name, fn) {
+  if (only && !name.toLowerCase().includes(only) && !name.startsWith('closing with')) return;
   const started = performance.now();
   const before = errors.length;
   try {
@@ -284,6 +289,7 @@ try {
     await waitFor(() => js(`/Finished/.test(${q('pkg-progress')}.textContent)`), 8000, 50);
     await js(`${q('dialog-close')}.click()`);
   });
+  await imageSteps({ step, js, scratch, assert, eq });
   await step('the user\'s guide opens in its own window', async () => {
     await js("window.__TAURI_INTERNALS__.invoke('open_doc_window', { name: 'UsersGuide.en.html', title: 'Guide' })");
     await waitFor(async () => (await targets()).some((url) => url.includes('UsersGuide.en.html')), 10000);
@@ -340,6 +346,7 @@ try {
     await cdp.screenshot(path.join(shots, 'ai.png'));
     await js('window.__my3d.ai.disconnect(); window.__my3d.toggleAssistant(false); window.__my3d.undo?.()');
   });
+  await windowSteps({ step, js, scratch, targets, assert, eq, exe, env: { ...childEnv, MY3DBLENDER_NO_OPEN: '1', MY3DBLENDER_KEY_SERVICE: 'My3DBlender-e2e' } });
   await step('closing with no unsaved work ends the program', async () => {
     await js('window.__my3d.fileSaved()');
     await js("void document.querySelector('[data-testid=win-close]').click()").catch(() => {});

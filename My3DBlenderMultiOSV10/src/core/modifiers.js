@@ -7,9 +7,14 @@ import { bevelEdges, bisect, mergeByDistance, smoothVerts } from './meshops.js';
 import { booleanMesh } from './csg.js';
 import { fbm } from './noise.js';
 import { MORE_MODIFIERS, applyMoreModifier, bindModifier, cornersOf, invertAffine, mulMatrix, mulPoint } from './modifiers-more.js';
+import { bakedOcean } from './oceanbake.js';
 import { oceanMesh, quadRemesh, skinMesh, voxelRemesh } from './remesh.js';
 import { multiresEvaluate, multiresLevel, multiresTotal } from './multires.js';
 import { skinHull } from './skin.js';
+import { deformFully, deformsFully } from './moddeform.js';
+import { fuller } from './modtables.js';
+import { GENERATE } from './modgen.js';
+import { mixedKeys } from './shapekeys.js';
 
 /** Every modifier: its name, Korean name, parameters and defaults. The UI builds its panels from this table. */
 export const MODIFIERS = {
@@ -30,7 +35,7 @@ export const MODIFIERS = {
   REMESH: { en: 'Remesh', ko: '리메시', icon: 'mod-remesh', group: 'generate', props: { mode: { def: 'VOXEL', options: ['VOXEL', 'BLOCKS', 'SMOOTH', 'SHARP'] }, voxelSize: { def: 0.1, min: 0.005, step: 0.01 }, sharpness: { def: 1, min: 0, max: 2, step: 0.05, when: (m) => m.mode === 'SHARP' }, smooth: { def: true } } },
   MULTIRES: { en: 'Multiresolution', ko: '멀티레졸루션', icon: 'mod-multires', group: 'generate', props: { levels: { def: 1, min: 0, max: 6, step: 1, int: true, limit: multiresTotal }, sculptLevels: { def: null, number: true, min: 0, max: 6, step: 1, int: true, limit: multiresTotal, old: (m) => multiresLevel(m, 'SCULPT') }, renderLevels: { def: null, number: true, min: 0, max: 6, step: 1, int: true, limit: multiresTotal, old: (m) => multiresLevel(m, 'RENDER') }, total: { def: 1, min: 0, max: 6, step: 1, int: true, hidden: true } } },
   SKIN: { en: 'Skin', ko: '스킨', icon: 'mod-skin', group: 'generate', props: { method: { def: 'QUADS', options: ['QUADS', 'SMOOTH'], old: () => 'SMOOTH' }, radius: { def: 0.25, min: 0.001, step: 0.01 }, branchSmoothing: { def: 0, min: 0, max: 1, step: 0.05, when: (m) => m.method !== 'SMOOTH' }, symmetryX: { def: true, when: (m) => m.method !== 'SMOOTH' }, symmetryY: { def: false, when: (m) => m.method !== 'SMOOTH' }, symmetryZ: { def: false, when: (m) => m.method !== 'SMOOTH' }, smoothShade: { def: false, when: (m) => m.method !== 'SMOOTH' }, resolution: { def: 0.08, min: 0.01, step: 0.01, when: (m) => m.method === 'SMOOTH' }, blend: { def: 0.1, min: 0, step: 0.01, when: (m) => m.method === 'SMOOTH' } } },
-  OCEAN: { en: 'Ocean', ko: '오션', icon: 'mod-ocean', group: 'generate', props: { resolution: { def: 64, min: 8, max: 512, step: 8, int: true }, size: { def: 50, min: 1, step: 1 }, waveScale: { def: 1, min: 0, step: 0.1 }, windSpeed: { def: 12, min: 0.1, step: 0.5 }, windAngle: { def: 0, step: 5 }, choppiness: { def: 1, min: 0, step: 0.1 }, seed: { def: 1, min: 0, step: 1, int: true }, speed: { def: 1, min: 0, step: 0.1 }, useFoam: { def: false }, foamCoverage: { def: 0, min: -1, max: 1, step: 0.05 }, spectrum: { def: 'PHILLIPS', options: ['PHILLIPS', 'PIERSON_MOSKOWITZ', 'JONSWAP', 'TEXEL_MARSEN_ARSLOE'] }, fetch: { def: 120, min: 0.001, step: 1 }, sharpenPeak: { def: 3.3, min: 1, step: 0.1 }, depth: { def: 200, min: 0.001, step: 1 }, useSpray: { def: false }, invertSpray: { def: false } } },
+  OCEAN: { en: 'Ocean', ko: '오션', icon: 'mod-ocean', group: 'generate', props: { resolution: { def: 64, min: 8, max: 512, step: 8, int: true }, size: { def: 50, min: 1, step: 1 }, waveScale: { def: 1, min: 0, step: 0.1 }, windSpeed: { def: 12, min: 0.1, step: 0.5 }, windAngle: { def: 0, step: 5 }, choppiness: { def: 1, min: 0, step: 0.1 }, seed: { def: 1, min: 0, step: 1, int: true }, speed: { def: 1, min: 0, step: 0.1 }, useFoam: { def: false }, foamCoverage: { def: 0, min: -1, max: 1, step: 0.05 }, spectrum: { def: 'PHILLIPS', options: ['PHILLIPS', 'PIERSON_MOSKOWITZ', 'JONSWAP', 'TEXEL_MARSEN_ARSLOE'] }, fetch: { def: 120, min: 0.001, step: 1 }, sharpenPeak: { def: 3.3, min: 1, step: 0.1 }, depth: { def: 200, min: 0.001, step: 1 }, useSpray: { def: false }, invertSpray: { def: false }, frameStart: { def: 1, step: 1, int: true }, frameEnd: { def: 250, step: 1, int: true }, foamFade: { def: 0.98, min: 0, step: 0.01 } } },
   DISPLACE: { en: 'Displace', ko: '변위', icon: 'mod-displace', group: 'deform', props: { strength: { def: 0.3, step: 0.05 }, scale: { def: 2, min: 0.01, step: 0.1 }, midlevel: { def: 0.5, min: 0, max: 1, step: 0.05 } } },
   WAVE: { en: 'Wave', ko: '웨이브', icon: 'mod-wave', group: 'deform', props: { height: { def: 0.2, step: 0.05 }, width: { def: 1.5, min: 0.01, step: 0.1 }, speed: { def: 0.25, step: 0.05 } } },
   SMOOTH: { en: 'Smooth', ko: '스무스', icon: 'mod-smooth', group: 'deform', props: { factor: { def: 0.5, min: -2, max: 2, step: 0.05 }, iterations: { def: 3, min: 0, max: 100, step: 1, int: true } } },
@@ -41,13 +46,17 @@ export const MODIFIERS = {
   ARMATURE: { en: 'Armature', ko: '아마추어', icon: 'mod-armature', group: 'deform', props: { object: { def: null, object: 'ARMATURE' } } },
   VOLUME_TO_MESH: { en: 'Volume to Mesh', ko: '볼륨을 메시로', icon: 'mod-remesh', group: 'generate', props: { object: { def: null, object: 'VOLUME' }, gridName: { def: 'density' }, resolutionMode: { def: 'GRID', options: ['GRID', 'VOXEL_AMOUNT', 'VOXEL_SIZE'] }, voxelAmount: { def: 32, min: 1, max: 400, step: 1, int: true, when: (m) => m.resolutionMode === 'VOXEL_AMOUNT' }, voxelSize: { def: 0.1, min: 0.001, step: 0.01, when: (m) => m.resolutionMode === 'VOXEL_SIZE' }, threshold: { def: 0.1, step: 0.05 }, adaptivity: { def: 0, min: 0, max: 1, step: 0.05 }, smoothShade: { def: false } } },
   MESH_TO_VOLUME: { en: 'Mesh to Volume', ko: '메시를 볼륨으로', icon: 'mod-remesh', group: 'generate', on: 'VOLUME', props: { object: { def: null, object: 'MESH' }, density: { def: 1, min: 0, step: 0.1 }, interiorBand: { def: 0.2, min: 0, step: 0.05 }, resolutionMode: { def: 'VOXEL_AMOUNT', options: ['VOXEL_AMOUNT', 'VOXEL_SIZE'] }, voxelAmount: { def: 32, min: 1, max: 400, step: 1, int: true, when: (m) => m.resolutionMode === 'VOXEL_AMOUNT' }, voxelSize: { def: 0.1, min: 0.001, step: 0.01, when: (m) => m.resolutionMode === 'VOXEL_SIZE' } } },
-  VOLUME_DISPLACE: { en: 'Volume Displace', ko: '볼륨 변위', icon: 'mod-displace', group: 'deform', on: 'VOLUME', props: { strength: { def: 0.5, step: 0.05 }, scale: { def: 2, min: 0.01, step: 0.1 }, midlevel: { def: 0.5, min: 0, max: 1, step: 0.05 }, sampleRadius: { def: 1, min: 0, step: 0.1 }, mapMode: { def: 'LOCAL', options: ['LOCAL', 'GLOBAL', 'OBJECT'] }, object: { def: null, object: true, when: (m) => m.mapMode === 'OBJECT' } } },
+  VOLUME_DISPLACE: { en: 'Volume Displace', ko: '볼륨 변위', icon: 'mod-displace', group: 'deform', on: 'VOLUME', props: { texture: { def: '', texture: true }, strength: { def: 0.5, step: 0.05 }, scale: { def: 2, min: 0.01, step: 0.1, when: (m) => !m.texture }, midlevel: { def: 0.5, step: 0.05 }, midlevelY: { def: 0.5, step: 0.05, old: (m) => m.midlevel }, midlevelZ: { def: 0.5, step: 0.05, old: (m) => m.midlevel }, sampleRadius: { def: 1, min: 0, step: 0.1 }, mapMode: { def: 'LOCAL', options: ['LOCAL', 'GLOBAL', 'OBJECT'] }, object: { def: null, object: true, when: (m) => m.mapMode === 'OBJECT' } } },
   NODES: { en: 'Geometry Nodes', ko: '지오메트리 노드', icon: 'mod-nodes', group: 'generate', props: {} },
   ...MORE_MODIFIERS,
 };
+fuller(MODIFIERS);
 // Any modifier that only moves vertices (or changes what they carry) can be held to a vertex group.
 const LIMITED = new Set([...Object.keys(MODIFIERS).filter((k) => MODIFIERS[k].group === 'deform' && !MODIFIERS[k].on), 'WEIGHTED_NORMAL', 'NORMAL_EDIT']);
-for (const k of LIMITED) MODIFIERS[k] = { ...MODIFIERS[k], props: { ...MODIFIERS[k].props, vertexGroup: { def: '', group: true }, invertGroup: { def: false } } };
+// These hold themselves to the group, unless they are from before.
+const OWN_GROUP = new Set(['NORMAL_EDIT', 'WEIGHTED_NORMAL']);
+const HELD = { vertexGroup: { def: '', group: true }, invertGroup: { def: false } };
+for (const k of LIMITED) MODIFIERS[k] = { ...MODIFIERS[k], props: { ...MODIFIERS[k].props, ...HELD }, ...(MODIFIERS[k].old ? { old: { ...MODIFIERS[k].old, ...HELD } } : {}) };
 /** Where a modifier stands in the Add menu. */
 export const MODIFIER_GROUPS = [['modify', 'Edit', '편집'], ['generate', 'Generate', '생성'], ['deform', 'Deform', '변형']];
 
@@ -55,8 +64,19 @@ export function createModifier(type, name) {
   const spec = MODIFIERS[type];
   if (!spec) throw new Error(`Unknown modifier: ${type}`);
   const mod = { type, name: name ?? spec.en, show: true, showRender: true };
-  for (const [key, prop] of Object.entries(spec.props)) mod[key] = prop.def;
+  if (spec.old) mod.full = true;
+  for (const [key, prop] of Object.entries(spec.props)) mod[key] = structuredClone(prop.def);
   return mod;
+}
+
+/** Gives a modifier from before it had all its settings the rest of them, set so that it changes as little as can be. */
+export function renewModifier(mod) {
+  const spec = MODIFIERS[mod.type];
+  if (!spec?.old || mod.full) return false;
+  mod.full = true;
+  spec.renew?.(mod);
+  for (const [key, prop] of Object.entries(spec.props)) mod[key] ??= structuredClone(prop.def);
+  return true;
 }
 
 // ─────────────── subdivision
@@ -320,7 +340,7 @@ function wireframeMesh(mesh, thickness) {
  * Moves each vertex of an all-quad mesh to where endless subdivision would take it, as Blender's "use limit surface" does. Vertices on a
  * crease stay: a crease changes the rule and only the plain surface is computed here.
  */
-function toLimitSurface(mesh) {
+export function toLimitSurface(mesh) {
   const creased = new Set();
   for (const key of Object.keys(mesh.marks?.crease ?? {})) for (const v of key.split('_')) creased.add(Number(v));
   const edgeOthers = mesh.verts.map(() => []);
@@ -542,8 +562,10 @@ export function latticeDeform(mesh, lattice) {
 
 /** Runs one modifier. `ctx` supplies what a modifier needs from the scene: frame, other meshes, armature, node evaluator. */
 export function applyModifier(mesh, mod, ctx = {}) {
+  if (deformsFully(mod)) return deformFully(mesh, mod, ctx);
+  if (mod.full && GENERATE[mod.type]) { const made = GENERATE[mod.type](mesh, mod, ctx); return made === mesh ? cloneMesh(mesh) : made; }
   const out = runModifier(mesh, mod, ctx);
-  if (!mod.vertexGroup || !LIMITED.has(mod.type) || out.verts.length !== mesh.verts.length) return out;
+  if (!mod.vertexGroup || !LIMITED.has(mod.type) || (mod.full && OWN_GROUP.has(mod.type)) || mod.type === 'LAPLACIANDEFORM' || out.verts.length !== mesh.verts.length) return out;
   // Held to a vertex group: its weight is how much of the result each vertex takes. A group that is not there changes nothing.
   const w = mesh.vgroups?.find((g) => g.name === mod.vertexGroup)?.w;
   if (!w) return out;
@@ -710,8 +732,11 @@ function runModifier(mesh, mod, ctx) {
       return lattice ? latticeDeform(mesh, lattice) : cloneMesh(mesh);
     }
     case 'ARMATURE': {
+      // Several armatures may each bend what came to the first of them; their groups then say how much of each is seen.
       const out = cloneMesh(mesh);
-      return ctx.deformByArmature ? ctx.deformByArmature(out, mod.object) : out;
+      if (mod.useMultiModifier && ctx.beforeArmature?.length === mesh.verts.length) out.verts = ctx.beforeArmature;
+      else ctx.beforeArmature = mesh.verts;
+      return ctx.deformByArmature ? ctx.deformByArmature(out, mod.object, mod) : out;
     }
     case 'NODES': return ctx.evalGeometryNodes ? ctx.evalGeometryNodes(mesh, mod) : cloneMesh(mesh);
     case 'REMESH': {
@@ -721,7 +746,7 @@ function runModifier(mesh, mod, ctx) {
     case 'MULTIRES': return multiresEvaluate(mesh, mod, catmullClark, ctx.render ? 'RENDER' : ctx.sculpting ? 'SCULPT' : 'VIEW');
     // Files from before there was a choice keep the flowing surface they were made with.
     case 'SKIN': return mod.method === 'QUADS' ? skinHull(mesh, mod) : skinMesh(mesh, mod);
-    case 'OCEAN': return oceanMesh({ ...mod, time: (((ctx.frame ?? 1) - 1) / (ctx.fps ?? 24)) * mod.speed });
+    case 'OCEAN': return mod.baked ? bakedOcean(mod, ctx) : oceanMesh({ ...mod, time: (((ctx.frame ?? 1) - 1) / (ctx.fps ?? 24)) * mod.speed });
     default: return cloneMesh(mesh);
   }
 }
@@ -729,10 +754,8 @@ function runModifier(mesh, mod, ctx) {
 /** Shape keys, then the visible modifiers. The input is not changed. */
 export function evaluateMesh(mesh, modifiers = [], ctx = {}, { render = false } = {}) {
   let out = cloneMesh(mesh);
-  for (const key of mesh.shapeKeys ?? []) {
-    if (!key.value) continue;
-    out.verts = out.verts.map((v, i) => v3.add(v, v3.mul(v3.sub(key.verts[i] ?? mesh.verts[i], mesh.verts[i]), key.value)));
-  }
+  const mixed = mixedKeys(mesh);
+  if (mixed !== mesh.verts) out.verts = mixed.map((v) => [...v]);
   out.shapeKeys = [];
   // A step before the modifiers (Dynamic Paint's weight output), so they can use what it writes.
   if (ctx.beforeAll) out = ctx.beforeAll(out) ?? out;

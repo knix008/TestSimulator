@@ -3,6 +3,7 @@ import { intersect } from './bvh.js';
 import { attributeReader, islandOf, pointiness } from './attributes.js';
 import { scriptNames, scriptPasses } from './oslnode.js';
 import { cryptoHash, murmur3 } from './passes.js';
+import { RAY } from './rays.js';
 import { v3 } from './mesh.js';
 
 const unitHash = (text) => murmur3(text) / 4294967296;
@@ -20,7 +21,7 @@ export function treeNeeds(graphs) {
     const v = node.values ?? {};
     const used = (out) => graph.links.some((l) => l.from === node.id && l.out === out) || !graph.nodes.includes(node);
     if (node.type === 'ATTRIBUTE' && (v.attribute_type ?? 'GEOMETRY') === 'GEOMETRY') add(v.attribute_name);
-    if (node.type === 'VERTEX_COLOR') add(v.layer_name || 'Color');
+    if (node.type === 'VERTEX_COLOR') add(v.layer_name || '#color');
     if (node.type === 'SCRIPT_OSL') scriptNames(node).forEach(add);
     if (['UV_MAP', 'NORMAL_MAP', 'TANGENT'].includes(node.type)) add(v.uv_map);
     if (node.type === 'GEOMETRY_INFO') { if (used('Pointiness')) names.add('#pointiness'); if (used('Random Per Island')) names.add('#island'); if (used('Tangent')) names.add('#generated'); }
@@ -32,7 +33,7 @@ export function treeNeeds(graphs) {
 
 /** Whether light can go straight through something with this tree: only then do shadows have to ask it. */
 export function mayPass(graph) {
-  const linked = (g, node, name) => g.links.some((l) => l.to === node.id && l.in === name);
+  const linked = (g, node, name) => g.links.some((l) => !l.muted && l.to === node.id && l.in === name);
   const look = (g) => (g?.nodes ?? []).some((n) => ['TRANSPARENT', 'HOLDOUT', 'BSDF_RAY_PORTAL'].includes(n.type)
     || (n.type === 'BSDF_PRINCIPLED' && (linked(g, n, 'Alpha') || (n.values?.Alpha ?? 1) < 1))
     || (n.type === 'BSDF_SPECULAR' && (linked(g, n, 'Transparency') || (n.values?.Transparency ?? 0) > 0))
@@ -56,7 +57,8 @@ export function layerCollector(names) {
         if (name === '#pointiness') { const p = pointiness(mesh); read = (f, c, v) => p[v]; } else if (name === '#island') { const i = islandOf(mesh); read = (f, c, v) => unitHash(`island ${i[v]}`); } else if (name === '#generated') {
           const verts = base?.verts?.length === mesh.verts.length ? base.verts : mesh.verts;
           const [min, max] = [[0, 1, 2].map((k) => verts.reduce((a, p) => Math.min(a, p[k]), Infinity)), [0, 1, 2].map((k) => verts.reduce((a, p) => Math.max(a, p[k]), -Infinity))];
-          read = (f, c, v) => verts[v].map((x, k) => (max[k] > min[k] ? (x - min[k]) / (max[k] - min[k]) : 0.5));
+          const own = mesh.texspace; // a curve's or text's texture space, set by hand
+          read = own ? (f, c, v) => verts[v].map((x, k) => (x - own.location[k]) / (own.size[k] || 1) / 2 + 0.5) : (f, c, v) => verts[v].map((x, k) => (max[k] > min[k] ? (x - min[k]) / (max[k] - min[k]) : 0.5));
         } else read = attributeReader(mesh, name);
         if (!read) continue;
         const values = [];
@@ -147,7 +149,7 @@ export function pointContext(scene, bvh, hit, { p, n, uv, rd, length, depth, ray
     const at = (k) => data[t * 3 * size + k] * w + data[(t * 3 + 1) * size + k] * u + data[(t * 3 + 2) * size + k] * v;
     return size === 1 ? at(0) : Array.from({ length: size }, (_, k) => at(k));
   };
-  const cornerUV = (name, c) => { const l = name && name !== 'UVMap' ? scene.layers?.[name] : null; return l && l.size > 1 ? [l.data[(t * 3 + c) * l.size], l.data[(t * 3 + c) * l.size + 1]] : [uvs[t * 6 + c * 2], uvs[t * 6 + c * 2 + 1]]; };
+  const cornerUV = (name, c) => { const l = name ? scene.layers?.[name] : null; return l && l.size > 1 && (name !== 'UVMap' || l.has[t * 3 + c]) ? [l.data[(t * 3 + c) * l.size], l.data[(t * 3 + c) * l.size + 1]] : [uvs[t * 6 + c * 2], uvs[t * 6 + c * 2 + 1]]; };
   const slopes = (name) => {
     const [a, b, c] = [corner(0), corner(1), corner(2)];
     const [e1, e2] = [v3.sub(b, a), v3.sub(c, a)];
@@ -203,7 +205,7 @@ export function pointContext(scene, bvh, hit, { p, n, uv, rd, length, depth, ray
     ctx.occluded = (dir, dist, local) => {
       const d = cosineAround(dir, random(), random());
       const q = v3.add(p, v3.mul(dir, 1e-4));
-      if (!local) return Boolean(intersect(scene, bvh, q[0], q[1], q[2], d[0], d[1], d[2], dist, true));
+      if (!local) return Boolean(intersect(scene, bvh, q[0], q[1], q[2], d[0], d[1], d[2], dist, true, {}, RAY.SHADOW));
       let from = q;
       let left = dist;
       for (let i = 0; i < 32; i++) { const h = intersect(scene, bvh, from[0], from[1], from[2], d[0], d[1], d[2], left, false, {}); if (!h) return false; if (scene.triObj[h.tri] === scene.triObj[t]) return true; from = v3.add(from, v3.mul(d, h.t + 1e-5)); left -= h.t; }

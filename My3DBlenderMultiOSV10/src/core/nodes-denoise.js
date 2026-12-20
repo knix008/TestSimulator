@@ -96,4 +96,4 @@ export async function settleDenoise(composite, denoise) {
 }
 
 /** Whether a compositor tree has a Denoise node that needs the network. */
-export const wantsDenoiser = (graph) => Boolean(graph?.nodes.some((n) => (n.type === 'CMP_DENOISE' && !n.muted && n.values?.method === 'NEURAL') || (n.type === 'GROUP' && wantsDenoiser(n.group?.graph))));
+export const wantsDenoiser = (graph) => Boolean(graph?.nodes.some((n) => (!n.muted && (n.type === 'CMP_DENOISE' || (n.type === 'CMP_DENOISE_V1' && n.values?.method === 'NEURAL'))) || (n.type === 'GROUP' && wantsDenoiser(n.group?.graph))));

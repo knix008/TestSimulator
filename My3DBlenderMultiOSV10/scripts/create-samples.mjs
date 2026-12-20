@@ -431,7 +431,7 @@ export const SAMPLES = [
     const g = doc.compositor;
     const layers = g.nodes.find((n) => n.type === 'CMP_RENDER_LAYERS');
     const out = g.nodes.find((n) => n.type === 'CMP_OUTPUT');
-    const glare = createNode('CMP_GLARE', 300, 60, { Threshold: 1, Size: 14, Strength: 1.2 });
+    const glare = createNode('CMP_GLARE', 300, 60, { 'Highlights Threshold': 1, Size: 0.6, Strength: 1 });
     const vignette = createNode('CMP_VIGNETTE', 560, 60, { Amount: 0.5 });
     g.nodes.push(glare, vignette);
     addLink(g, layers.id, 'Image', glare.id, 'Image');

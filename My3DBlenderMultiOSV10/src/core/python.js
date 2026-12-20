@@ -7,6 +7,8 @@ import { createLayout, settle } from './pyui.js';
 import { deserialize, serialize } from './doc.js';
 import { getOp, register, touch, unregister } from './ops.js';
 import { Vector, mathutilsModule } from './pymath.js';
+import { freestyleModule, runStyleModules } from './freestyle-py.js';
+import { setModuleRunner } from './freestyle.js';
 
 // ─────────────── tokens
 
@@ -1258,6 +1260,7 @@ class Interpreter {
 
   *iterate(v) {
     if (Array.isArray(v) && v[API]) { v[API].refresh?.(v); yield* [...v]; return; }
+    if (v?.__js_ops) { for (const x of v) yield typeof x === 'number' ? flt(x) : x; return; }
     if (Array.isArray(v) || typeof v === 'string') { yield* v; return; }
     if (v instanceof PyDict) { yield* v.keys(); return; }
     if (v instanceof PySet) { yield* v.items(); return; }
@@ -1393,7 +1396,7 @@ class Interpreter {
       if (typeof i !== 'number') raise('TypeError', `indices must be integers, not ${typeName(index)}`);
       const at = o[API]?.at ? o[API].at(i) : i < 0 ? o.length + i : i;
       if (at < 0 || at >= o.length) raise('IndexError', `${typeof o === 'string' ? 'string' : 'list'} index out of range`);
-      return o[at];
+      return o.__js_ops && typeof o[at] === 'number' ? flt(o[at]) : o[at];
     }
     if (o && typeof o === 'object' && typeof i === 'string' && o[ITEMS]) { const bag = o[ITEMS]; if (i in bag) return fromJS(bag[i]); const e = new PyInstance(ERRORS.KeyError); e.attrs.set('args', tuple([`bpy_struct[key]: key "${i}" not found`])); throw new PyRaise(e); }
     if (o && typeof o === 'object') { const v = o[i]; if (v !== undefined) return v; }
@@ -2026,6 +2029,28 @@ function bpyModule(interp, ctx) {
 const STANDARD = {
   sys: () => ({ version: '3.12 (My3DBlender subset)', argv: [], path: [] }),
   time: () => ({ time: native('time', () => flt(Date.now() / 1000)), perf_counter: native('perf_counter', () => flt(performance.now() / 1000)) }),
+  itertools: (interp) => {
+    const each = (name, walk) => native(name, (args, kwargs) => lazy(name, () => walk(args, kwargs)));
+    return {
+      chain: each('chain', function* chain(args) { for (const a of args) yield* interp.iterate(a); }),
+      compress: each('compress', function* compress([x, keep]) { for (const [v, k] of together(interp, [x, keep])) if (truthy(interp, k)) yield v; }),
+      count: each('count', function* count([a = 0, step = 1]) { for (let v = a; ; v = interp.binary('+', v, step)) yield v; }),
+      cycle: each('cycle', function* cycle([x]) { const all = [...interp.iterate(x)]; while (all.length) yield* all; }),
+      repeat: each('repeat', function* repeat([x, n]) { for (let i = 0; n === undefined || i < num(n); i++) yield x; }),
+      islice: each('islice', function* islice([x, a, b, step]) { const [from, to, by] = b === undefined ? [0, a, 1] : [num(a) ?? 0, b, num(step ?? 1)]; let i = 0; for (const v of interp.iterate(x)) { if (to !== null && i >= num(to)) return; if (i >= from && (i - from) % by === 0) yield v; i++; } }),
+      zip_longest: each('zip_longest', function* longest(args, kwargs) { const lists = args.map((a) => [...interp.iterate(a)]); for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) yield tuple(lists.map((l) => (i < l.length ? l[i] : kwargs?.get('fillvalue') ?? null))); }),
+      accumulate: each('accumulate', function* accumulate([x, f]) { let sum; for (const v of interp.iterate(x)) { sum = sum === undefined ? v : f ? interp.call(f, [sum, v]) : interp.binary('+', sum, v); yield sum; } }),
+      tee: native('tee', ([x, n = 2]) => { const source = interp.iterate(x); const queues = Array.from({ length: num(n) }, () => []); return tuple(queues.map((own) => lazy('tee', function* tee() { for (;;) { if (!own.length) { const r = source.next(); if (r.done) return; for (const q of queues) q.push(r.value); } yield own.shift(); } }))); }),
+    };
+  },
+  functools: (interp) => ({
+    partial: native('partial', ([f, ...first], named) => native('partial', (args, kwargs) => interp.call(f, [...first, ...args], named || kwargs ? new Map([...(named ?? []), ...(kwargs ?? [])]) : null))),
+    reduce: native('reduce', ([f, x, start]) => { let sum = start; for (const v of interp.iterate(x)) sum = sum === undefined ? v : interp.call(f, [sum, v]); return sum ?? null; }),
+    lru_cache: native('lru_cache', ([f]) => {
+      const kept = (fn) => { const seen = new PyDict(); return native('cached', (args, kwargs) => { const key = tuple([...args, ...(kwargs ?? []).flat()]); if (!seen.has(key)) seen.set(key, interp.call(fn, args, kwargs)); return seen.get(key); }); };
+      return f instanceof PyFunction ? kept(f) : native('lru_cache', ([fn]) => kept(fn));
+    }),
+  }),
 };
 
 /** A prepared interpreter with its modules. */
@@ -2033,7 +2058,10 @@ export function createPython(ctx, print) {
   const interp = new Interpreter(print);
   ctx = quiet(ctx);
   const bpy = bpyModule(interp, ctx);
-  interp.modules = { bpy, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(native), bmesh: bmeshModule({ raise, native, toJS, API, raw, touch: () => touch(ctx) }), sys: STANDARD.sys(), time: STANDARD.time() };
+  interp.modules = { bpy, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(native), bmesh: bmeshModule({ raise, native, toJS, API, raw, touch: () => touch(ctx) }), sys: STANDARD.sys(), time: STANDARD.time(), itertools: STANDARD.itertools(interp), functools: STANDARD.functools(interp) };
+  // Made when a script asks for it: most never do.
+  let lines = null;
+  Object.defineProperty(interp.modules, 'freestyle', { enumerable: true, get: () => (lines ??= freestyleModule({ PyClass, PyInstance, PropertyValue, PyIter, lazy, native, flt, num, tuple, raise, truthy }, interp)) });
   return interp;
 }
 
@@ -2049,6 +2077,12 @@ const describe = (interp, e) => {
 };
 
 /** Runs a script. Returns { ok, output, error }, like runScript. */
+/** Style modules are scripts too: each runs in an interpreter of its own over the view map of the render. */
+setModuleRunner((doc, map, modules) => runStyleModules(doc, map, modules, (print) => {
+  const interp = createPython({ doc }, print);
+  return { interp, run: (code) => { try { interp.run(code); return null; } catch (e) { return describe(interp, e); } } };
+}));
+
 export function runPython(ctx, code, { label = 'Run Script', restore = false } = {}) {
   const output = [];
   const before = restore ? serialize(ctx.doc) : null;

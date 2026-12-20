@@ -8,9 +8,12 @@ import { evaluatedMesh, getObject, worldMatrix } from './doc.js';
 import { createMesh, triangulateIndices } from './mesh.js';
 import { SurfaceTree } from './nearest.js';
 import { fbm } from './noise.js';
+import { findTexture, textureReady, textureSampler } from './textures.js';
 import { objectRecord } from './shadepoint.js';
 import { simCache, simChanged, simVersion, volumeGrid } from './simulation.js';
-import { activeBox, activeCount, activeNodes, activeRange, denseGrid, gridAccessor, indexToWorld, readVDB, worldToIndex } from './vdb.js';
+import { activeBox, activeCount, activeNodes, activeRange, denseGrid, gridAccessor, indexToWorld, isPoints, readVDB, worldToIndex } from './vdb.js';
+import { defaultPoints, pointsBox, volumePoints } from './volumepoints.js';
+import { surfaceNet } from './surfacenet.js';
 import { mediumFromTree } from './volumes.js';
 
 export const SEQUENCE_MODES = ['CLIP', 'EXTEND', 'REPEAT', 'PING_PONG'];
@@ -18,7 +21,7 @@ export const VOLUME_WIREFRAMES = ['NONE', 'BOUNDS', 'BOXES', 'POINTS'];
 /** What a volume that shows a file starts with. */
 export const fileVolume = (path = '') => ({
   kind: 'FILE', path, packed: null, isSequence: false, frameStart: 1, frameDuration: 1, frameOffset: 0, sequenceMode: 'CLIP', shownGrid: '',
-  density: 1, colour: [0.5, 0.5, 0.5], emission: [0, 0, 0], emissionStrength: 1, res: 128, space: 'OBJECT', clipping: 0.001, ...defaultVolumeDisplay(),
+  density: 1, colour: [0.5, 0.5, 0.5], emission: [0, 0, 0], emissionStrength: 1, res: 128, space: 'OBJECT', clipping: 0.001, velocityGrid: '', velocityUnit: 'FRAME', velocityScale: 1, ...defaultPoints(), ...defaultVolumeDisplay(),
 });
 export const defaultVolumeDisplay = () => ({ displayDensity: 1, wireframe: 'BOXES', wireDetail: 'COARSE', interpolation: 'LINEAR', useSlice: false, sliceAxis: 'AUTO', sliceDepth: 0.5 });
 
@@ -75,6 +78,7 @@ export const volumePaths = (data) => (!data.path ? [] : !data.isSequence ? [data
 const UNPACKED = new WeakMap();
 /** What a volume's file holds at a frame: { path, grids, error, missing }. A file that is not here yet is put on the list of wanted ones. */
 export function volumeContent(data, frame) {
+  if (data.grids) return { path: null, grids: data.grids }; // made by a tree
   const path = volumePath(data, frame);
   if (!path) return { path: null, grids: [] };
   let held;
@@ -93,7 +97,7 @@ export function volumeContent(data, frame) {
 }
 
 /** One line about each grid of a volume's file, for the interface. */
-export const gridList = (data, frame) => volumeContent(data, frame).grids.map((g) => (g.about ??= { name: g.name, type: g.type, half: g.half, class: g.class, error: g.error ?? null, count: activeCount(g), range: activeRange(g) }));
+export const gridList = (data, frame) => volumeContent(data, frame).grids.map((g) => (g.about ??= { name: g.name, type: g.type, half: g.half, class: g.class, error: g.error ?? null, ...(isPoints(g) ? { points: true, count: g.points?.count ?? 0, range: null } : { count: activeCount(g), range: activeRange(g) }) }));
 
 // ─────────────── grids → blocks of numbers
 
@@ -142,7 +146,7 @@ function averaged(g, box, n, step, out) {
 
 /** Grids as one block of at most `most` cells a side: every voxel as it is when it fits, averages of whole voxels when it does not. */
 export function blockOfGrids(grids, most = 128) {
-  const list = grids.filter((g) => !g.error && g.transform).map((g) => ({ g, box: boxOf(g) })).filter((x) => x.box);
+  const list = grids.filter((g) => !g.error && g.transform && !isPoints(g)).map((g) => ({ g, box: boxOf(g) })).filter((x) => x.box);
   if (!list.length) return null;
   const main = (list.find((x) => x.g.name === 'density') ?? list.find((x) => x.g.kind.wide === 1) ?? list[0]).g;
   const { frustum } = main.transform;
@@ -240,62 +244,6 @@ export function meshToBlock(mesh, { amount = 32, size = null, band = 0.2, densit
   return { n, min, max: min.map((x, k) => x + n[k]), matrix: new Matrix4().makeScale(voxel, voxel, voxel), fields: { density: out }, voxel: 1, levelSets: [] };
 }
 
-/**
- * Joins a surface's vertices in blocks of 2, 4 and 8 cells where it is nearly flat (the cosine between its normals stays over 1 − `adaptivity`) and goes through the
- * block only once, so that nothing that was apart is brought together. `ids`: cell → vertex; `inside`: the signs at the cells' corners.
- */
-function joinFlat(mesh, ids, inside, [nx, ny, nz], adaptivity) {
-  const normals = mesh.verts.map(() => [0, 0, 0]);
-  for (const f of mesh.faces) {
-    const [a, b, c, d] = f.map((i) => mesh.verts[i]);
-    const [u, v] = [[0, 1, 2].map((k) => c[k] - a[k]), [0, 1, 2].map((k) => d[k] - b[k])];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    for (const i of f) for (let k = 0; k < 3; k++) normals[i][k] += n[k];
-  }
-  const unit = (n) => { const l = Math.hypot(...n) || 1; return n.map((x) => x / l); };
-  // Halfway to the mean of a block is half the angle two of its normals may have.
-  const least = Math.sqrt((2 - adaptivity) / 2);
-  const group = mesh.verts.map((_, i) => i);
-  let parts = [...ids].map(([c, i]) => ({ at: [c % nx, Math.floor(c / nx) % ny, Math.floor(c / (nx * ny))], members: [i] }));
-  const once = (at, size) => {
-    // Along no line of the block does the inside begin or end twice.
-    const n = [nx, ny, nz];
-    const steps = [1, nx, nx * ny];
-    if (at.some((x, k) => x + size >= n[k])) return false;
-    const from = at[0] + at[1] * nx + at[2] * nx * ny;
-    for (let axis = 0; axis < 3; axis++) for (let i = 0; i <= size; i++) for (let j = 0; j <= size; j++) {
-      let c = from + i * steps[(axis + 1) % 3] + j * steps[(axis + 2) % 3];
-      for (let s = 0, turns = 0; s < size; s++, c += steps[axis]) if (inside[c] > 0 !== inside[c + steps[axis]] > 0 && ++turns > 1) return false;
-    }
-    return true;
-  };
-  for (const size of [2, 4, 8]) {
-    const blocks = new Map();
-    for (const p of parts) { const at = p.at.map((x) => Math.floor(x / size) * size); const key = at[0] + at[1] * nx + at[2] * nx * ny; if (!blocks.has(key)) blocks.set(key, { at, parts: [] }); blocks.get(key).parts.push(p); }
-    parts = [];
-    for (const { at, parts: list } of blocks.values()) {
-      // Only blocks whose halves were joined whole go on.
-      if (list.some((p) => (p.size ?? 1) !== size / 2)) continue;
-      const members = list.flatMap((p) => p.members);
-      const ns = members.map((i) => unit(normals[i]));
-      const mean = unit([0, 1, 2].map((k) => ns.reduce((s, n) => s + n[k], 0)));
-      if (ns.some((n) => n[0] * mean[0] + n[1] * mean[1] + n[2] * mean[2] < least) || !once(at, size)) continue;
-      for (const i of members) group[i] = members[0];
-      parts.push({ at, members, size });
-    }
-  }
-  const sums = new Map();
-  mesh.verts.forEach((v, i) => { const s = sums.get(group[i]) ?? { p: [0, 0, 0], n: 0, id: sums.size }; for (let k = 0; k < 3; k++) s.p[k] += v[k]; s.n++; sums.set(group[i], s); });
-  mesh.verts = [...sums.values()].map((s) => s.p.map((x) => x / s.n));
-  const faces = [];
-  for (const f of mesh.faces) {
-    const m = f.map((i) => sums.get(group[i]).id);
-    const ring = m.filter((i, k) => i !== m[(k + m.length - 1) % m.length]);
-    if (ring.length > 2 && new Set(ring).size === ring.length) faces.push(ring);
-  }
-  mesh.faces = faces;
-}
-
 /** Reads a field of a block at a place of its own space, between cells; nothing (or `outside`) beyond its box. */
 function blockReader(block, name, outside = 0) {
   const { n: [nx, ny, nz], min, max } = block;
@@ -322,6 +270,7 @@ export function blockToMesh(block, { name = 'density', threshold = 0.1, size = n
   let { n, min } = block;
   let cell = [0, 1, 2].map((k) => (block.max[k] - block.min[k]) / n[k]);
   let toObject = matrix;
+  let shift = [0, 0, 0];
   let value;
   if (size || amount) {
     const box = boundsOf(cornersOf(block).map((c) => new Vector3(...c).applyMatrix4(matrix).toArray()));
@@ -335,6 +284,8 @@ export function blockToMesh(block, { name = 'density', threshold = 0.1, size = n
     n = box.max.map((x, k) => Math.max(1, Math.ceil((x - min[k]) / s)));
     cell = [s, s, s];
     toObject = new Matrix4();
+    // Where a sample stands counts from its voxel's corner, and that corner is kept: the surface moves by half of what the voxels differ.
+    shift = old.map((x) => (s - x) / 2);
     const samples = new Float32Array(n[0] * n[1] * n[2]);
     const p = new Vector3();
     for (let k = 0, c = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++, c++) { p.set(min[0] + (i + 0.5) * s, min[1] + (j + 0.5) * s, min[2] + (k + 0.5) * s).applyMatrix4(back); samples[c] = read(p.x, p.y, p.z); }
@@ -344,40 +295,11 @@ export function blockToMesh(block, { name = 'density', threshold = 0.1, size = n
   const [nx, ny, nz] = n.map((x) => x + 2);
   const inside = new Float32Array(nx * ny * nz).fill(level ? -Math.abs(threshold) - Math.max(...cell) : -threshold);
   for (let k = 0, c = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++, c++) { const v = value[c] - threshold; inside[i + 1 + (j + 1) * nx + (k + 1) * nx * ny] = Number.isFinite(v) ? (level ? -v : v) : -1; }
-  const ids = new Map();
-  const steps = [1, nx, nx * ny];
   const flip = toObject.determinant() < 0;
+  const net = surfaceNet(inside, [nx, ny, nz], { adaptivity: Math.min(1, adaptivity), origin: min.map((x, k) => Math.round((x + shift[k]) / cell[k]) - 1) });
   const q = new Vector3();
-  const vertexOf = (c) => {
-    if (ids.has(c)) return ids.get(c);
-    const sum = [0, 0, 0];
-    let count = 0;
-    for (let axis = 0; axis < 3; axis++) for (let e = 0; e < 4; e++) {
-      const [b1, b2] = [(axis + 1) % 3, (axis + 2) % 3];
-      const from = c + (e & 1 ? steps[b1] : 0) + (e & 2 ? steps[b2] : 0);
-      const [u, v] = [inside[from], inside[from + steps[axis]]];
-      if (u > 0 === v > 0) continue;
-      sum[axis] += u / (u - v); sum[b1] += e & 1; sum[b2] += e >> 1;
-      count++;
-    }
-    const at = [c % nx, Math.floor(c / nx) % ny, Math.floor(c / (nx * ny))];
-    q.set(...[0, 1, 2].map((k) => min[k] + (at[k] - 0.5 + sum[k] / count) * cell[k])).applyMatrix4(toObject);
-    ids.set(c, mesh.verts.length);
-    mesh.verts.push([q.x, q.y, q.z]);
-    return mesh.verts.length - 1;
-  };
-  for (let k = 0, c = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) {
-    const at = [i, j, k];
-    for (let axis = 0; axis < 3; axis++) {
-      if (at[axis] + 1 >= [nx, ny, nz][axis]) continue;
-      const [u, v] = [inside[c] > 0, inside[c + steps[axis]] > 0];
-      if (u === v) continue;
-      const [b1, b2] = [steps[(axis + 1) % 3], steps[(axis + 2) % 3]];
-      const quad = [c - b1 - b2, c - b2, c, c - b1].map(vertexOf);
-      mesh.faces.push(u !== flip ? quad : quad.reverse());
-    }
-  }
-  if (adaptivity > 0 && mesh.faces.length) joinFlat(mesh, ids, inside, [nx, ny, nz], Math.min(1, adaptivity));
+  mesh.verts = net.verts.map((v) => q.set(...[0, 1, 2].map((k) => min[k] + shift[k] + (v[k] - 0.5) * cell[k])).applyMatrix4(toObject).toArray());
+  mesh.faces = flip ? net.faces.map((f) => f.reverse()) : net.faces;
   return mesh;
 }
 
@@ -410,10 +332,16 @@ export function displaceBlock(block, move, reach) {
   return { ...block, n, min, max: min.map((x, k) => x + n[k] * cell[k]), fields };
 }
 
-/** How far the values of a volume are moved at a place: three layers of the noise that Displace uses, one for each way. */
-const noiseMove = (mod) => (x, y, z) => {
+/** How far the values of a volume are moved at a place: by a texture's red, green and blue, or without one by three layers of noise. Null when the texture is gone. */
+const noiseMove = (doc, mod) => {
+  const mid = [mod.midlevel, mod.midlevelY ?? mod.midlevel, mod.midlevelZ ?? mod.midlevel];
+  if (mod.texture) {
+    const look = textureSampler(doc, null, mod.texture);
+    return look && ((x, y, z) => { const c = look(x, y, z); return [(c.r - mid[0]) * mod.strength, (c.g - mid[1]) * mod.strength, (c.b - mid[2]) * mod.strength]; });
+  }
   const s = mod.scale;
-  return [0, 1, 2].map((k) => (fbm(x * s + k * 31.7, y * s - k * 17.3, z * s + k * 7.9) - mod.midlevel) * mod.strength);
+  return (x, y, z) =>
+    [0, 1, 2].map((k) => (fbm(x * s + k * 31.7, y * s - k * 17.3, z * s + k * 7.9) - mid[k]) * mod.strength);
 };
 
 // ─────────────── what an object shows
@@ -429,8 +357,8 @@ export const volumeText = (key, x) => (key === 'dataUrl' && typeof x === 'string
 export function volumeBlock(doc, obj, frame = doc.frame, { render = false, seen = new Set() } = {}) {
   const { data } = obj;
   const mods = (obj.modifiers ?? []).filter((m) => (m.type === 'MESH_TO_VOLUME' || m.type === 'VOLUME_DISPLACE') && (render ? m.showRender !== false : m.show !== false));
-  const own = data.kind === 'FILE' ? [volumePath(data, frame), data.res, simVersion(), data.packed?.length] : [data.kind, data.res, data.scale, data.threshold];
-  const key = JSON.stringify([own, mods, mods.some((m) => m.object) ? [doc._rev ?? 0, frame] : 0]);
+  const own = data.kind === 'FILE' ? [data.serial ?? volumePath(data, frame), data.res, simVersion(), data.packed?.length] : [data.kind, data.res, data.scale, data.threshold];
+  const key = JSON.stringify([own, mods, mods.some((m) => m.object) ? [doc._rev ?? 0, frame] : 0, mods.map((m) => { const x = findTexture(doc, m.texture); return x && [x, textureReady(x), m.mapMode === 'GLOBAL' ? worldMatrix(doc, obj).elements : 0]; })]);
   const slot = `${obj.id}${render ? '|render' : ''}`;
   const held = CACHE.get(slot);
   if (held?.key === key && (held.data === data || !mods.some((m) => m.object)) && !mods.some((m) => m.object && doc._rev == null)) return held.block;
@@ -455,7 +383,8 @@ export function volumeBlock(doc, obj, frame = doc.frame, { render = false, seen 
       const moved = mesh && { ...mesh, verts: mesh.verts.map((v) => p.set(v[0], v[1], v[2]).applyMatrix4(toLocal).toArray()), faces: toLocal.determinant() < 0 ? mesh.faces.map((f) => [...f].reverse()) : mesh.faces };
       block = moved ? meshToBlock(moved, { amount: mod.voxelAmount, size: mod.resolutionMode === 'VOXEL_SIZE' ? mod.voxelSize : null, band: mod.interiorBand, density: mod.density }) : block;
     } else if (block?.fields && mod.strength) {
-      let move = noiseMove(mod);
+      let move = noiseMove(doc, mod);
+      if (!move) continue;
       if (mod.mapMode !== 'LOCAL') {
         const other = mod.mapMode === 'OBJECT' ? getObject(doc, mod.object) : null;
         const toMap = other ? new Matrix4().copy(worldMatrix(doc, other)).invert().multiply(worldMatrix(doc, obj)) : mod.mapMode === 'GLOBAL' ? worldMatrix(doc, obj) : null;
@@ -494,8 +423,59 @@ const BUSY = new Set();
 const peakOf = (f) => { let top = 0; for (let i = 0; i < f.length; i++) if (f[i] > top) top = f[i]; return top; };
 const upright = (m) => [1, 2, 4, 6, 8, 9].every((i) => Math.abs(m.elements[i]) < 1e-9) && [0, 5, 10].every((i) => m.elements[i] > 0);
 
-/** A volume object as the renderers want it (see sceneVolumes), or null. `tree`: the volume tree of its material, if it has one. */
-export function volumeRecord(doc, obj, { frame = doc.frame, tree = null, images = null, render = true } = {}) {
+/** Names a velocity grid may have when none is given. */
+const VELOCITY_NAMES = ['velocity', 'vel', 'v'];
+/** How a block moves: three numbers a cell, from one grid or from one for each way; null when it has none. */
+export function velocityField(block, wanted = '') {
+  const fields = block?.fields;
+  if (!fields) return null;
+  const cells = block.n[0] * block.n[1] * block.n[2];
+  for (const name of wanted ? [wanted] : VELOCITY_NAMES) {
+    if (fields[name]?.length === cells * 3) return fields[name];
+    for (const mark of ['', '.', '_']) {
+      const ways = ['x', 'y', 'z'].map((w) => fields[name + mark + w]);
+      if (!ways.every((f) => f?.length === cells)) continue;
+      const out = new Float32Array(cells * 3);
+      ways.forEach((f, k) => { for (let c = 0; c < cells; c++) out[c * 3 + k] = f[c]; });
+      return out;
+    }
+  }
+  return null;
+}
+/** When the shutter is open, as the path tracer takes it: `offset` is the moment (0…1 of its time) at which a volume is as its grids say. */
+export const shutterOffset = ({ shutter, position }) => (position === 'CENTER' ? 0.5 : position === 'END' ? shutter - 1 : 0);
+/** Where a box of cells is in the world: standing straight its box is enough; turned, it needs the way from the world into it. */
+function standing(place, { min, max }) {
+  const bounds = boundsOf(cornersOf({ min, max }).map((c) => new Vector3(...c).applyMatrix4(place).toArray()));
+  if (upright(place)) return bounds;
+  const e = new Matrix4().copy(place).invert().elements;
+  return { ...bounds, inverse: [0, 1, 2].flatMap((r) => [e[r], e[r + 4], e[r + 8], e[r + 12]]), box: { min, max } };
+}
+/** What blurs a volume while the shutter is open: how far each place travels in that time, in the world. Null when nothing moves. */
+function blurOf(block, data, world, place, motion) {
+  const speed = motion && velocityField(block, data.velocityGrid);
+  if (!speed) return null;
+  const scale = (data.velocityScale ?? 1) * (data.velocityUnit === 'SECOND' ? motion.shutter / motion.fps : 1);
+  const e = world.elements;
+  const field = new Float32Array(speed.length);
+  let moves = false;
+  for (let c = 0; c < speed.length; c += 3) for (let k = 0; k < 3; k++) { const x = (e[k] * speed[c] + e[k + 4] * speed[c + 1] + e[k + 8] * speed[c + 2]) * scale; field[c + k] = x; moves ||= x !== 0; }
+  return moves ? { ...standing(place, block), n: block.n, field, offset: shutterOffset(motion) } : null;
+}
+
+/**
+ * A volume object as the renderers want it (see sceneVolumes), or null. `tree`: the volume tree of its material, if it has one; `motion`: the open
+ * shutter { shutter, position, fps } when it is to be blurred.
+ */
+export function volumeRecord(doc, obj, { motion = null, ...options } = {}) {
+  const made = stillRecord(doc, obj, options);
+  const block = made && motion ? volumeBlock(doc, obj, options.frame ?? doc.frame, { render: options.render ?? true }) : null;
+  const world = block && worldMatrix(doc, obj);
+  const blur = block && blurOf(block, obj.data, world, block.matrix ? new Matrix4().copy(world).multiply(block.matrix) : world, motion);
+  if (blur) made.blur = blur;
+  return made;
+}
+function stillRecord(doc, obj, { frame = doc.frame, tree = null, images = null, render = true }) {
   const block = volumeBlock(doc, obj, frame, { render });
   if (!block || block.error || block.missing) return null;
   const { data } = obj;
@@ -540,11 +520,7 @@ export function volumeRecord(doc, obj, { frame = doc.frame, tree = null, images 
     for (let c = 0; c < cells; c++) bytes[c] = f[c] < least || f[c] <= 0 ? 0 : Math.round((f[c] / top) * 255);
     sigma *= top;
   }
-  const bounds = boundsOf(cornersOf({ min, max }).map((c) => new Vector3(...c).applyMatrix4(place).toArray()));
-  const out = { id: obj.id, ...bounds, n, density: bytes, flame: null, sigma, albedo: data.colour ?? [0.8, 0.8, 0.8], emission: (data.emission ?? [0, 0, 0]).map((e) => e * (data.emissionStrength ?? 1)), flameColor: [12, 5.4, 1.2] };
-  // Standing straight in the world its box is enough; turned, it needs the way from the world into it.
-  if (!upright(place)) { const e = new Matrix4().copy(place).invert().elements; out.inverse = [0, 1, 2].flatMap((r) => [e[r], e[r + 4], e[r + 8], e[r + 12]]); out.box = { min, max }; }
-  return out;
+  return { id: obj.id, ...standing(place, { min, max }), n, density: bytes, flame: null, sigma, albedo: data.colour ?? [0.8, 0.8, 0.8], emission: (data.emission ?? [0, 0, 0]).map((e) => e * (data.emissionStrength ?? 1)), flameColor: [12, 5.4, 1.2] };
 }
 
 // ─────────────── drawing
@@ -560,11 +536,16 @@ export function volumeLines(doc, obj, frame = doc.frame) {
   const block = volumeBlock(doc, obj, frame);
   const matrix = block?.matrix;
   const inObject = (p) => (matrix ? new Vector3(...p).applyMatrix4(matrix).toArray() : p);
-  if (!block || block.error || block.missing) { box({ min: [-1, -1, -1], max: [1, 1, 1] }, (p) => p); return pairs; }
+  if (!block || block.error || block.missing) {
+    const cloud = volumePoints(obj, frame);
+    if (cloud) { if (how !== 'NONE') box(pointsBox(cloud), (p) => p); return pairs; }
+    box({ min: [-1, -1, -1], max: [1, 1, 1] }, (p) => p);
+    return pairs;
+  }
   if (how === 'NONE') return pairs;
   const made = obj.modifiers?.some((m) => (m.type === 'MESH_TO_VOLUME' || m.type === 'VOLUME_DISPLACE') && m.show !== false);
   if (how === 'BOUNDS' || data.kind !== 'FILE') { box(block, inObject); return pairs; }
-  const { grids } = made ? { grids: [blockGrid(block, densityName(block))] } : volumeContent(data, frame);
+  const grids = made ? [blockGrid(block, densityName(block))] : volumeContent(data, frame).grids.filter((g) => !isPoints(g));
   const grid = grids.find((g) => g.name === data.shownGrid && !g.error) ?? grids.find((g) => g.name === 'density' && !g.error) ?? grids.find((g) => !g.error);
   if (!grid) return pairs;
   let nodes = activeNodes(grid, data.wireDetail === 'FINE', LINES_MOST);

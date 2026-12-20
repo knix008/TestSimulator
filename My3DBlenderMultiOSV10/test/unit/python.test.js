@@ -251,7 +251,7 @@ print(bpy.context.active_object.name, bpy.context.mode, bpy.context.scene.frame_
     assert.deepEqual(o.location, [1, 0, 5]);
     assert.deepEqual(o.scale, [2, 2, 2]);
     assert.equal(o.name, 'Box');
-    assert.deepEqual(output, ["Box 3 ['MESH', 'LIGHT', 'CAMERA'] True None", '5 1 2', 'Box OBJECT 250']);
+    assert.deepEqual(output, ["Box 3 ['MESH', 'LIGHT', 'CAMERA'] True None", '5 1.0 2', 'Box OBJECT 250']);
   });
   test('the scene: frame_set moves animation', () => {
     const { ctx } = ctxRun(`import bpy
@@ -274,7 +274,7 @@ c = a + b * 2
 print(list(c), a.dot(b), list(a.cross(b)), Vector((3, 4, 0)).length, list(Vector((0, 0, 9)).normalized()))
 bpy.context.active_object.location = c`);
     assert.deepEqual(activeObject(ctx.doc).location, [1, 4, 0]);
-    assert.deepEqual(output, ['[1, 4, 0] 0 [0, 0, 2] 5.0 [0, 0, 1]']);
+    assert.deepEqual(output, ['[1.0, 4.0, 0.0] 0 [0.0, 0.0, 2.0] 5.0 [0.0, 0.0, 1.0]']);
   });
   test('one script is one undo step', () => {
     const ctx = context();
@@ -518,7 +518,7 @@ bg.inputs[0].default_value = (0.05, 0.05, 0.1, 1)
 bg.inputs[1].default_value = 0.8
 print(scene.render.engine, [o.name for o in bpy.data.objects if o.type == 'MESH'])
 `);
-    assert.deepEqual(output, ['45.0 2 1.5707963267948966 5', '55.0', 'SUN', '[63.2, 0.0, 45.0] Cam', "PATH ['Body', 'Cylinder', 'Cylinder.001', 'Cylinder.002', 'Cylinder.003']"]);
+    assert.deepEqual(output, ['45.0 2.0 1.5707963267948966 5', '55.0', 'SUN', '[63.2, 0.0, 45.0] Cam', "PATH ['Body', 'Cylinder', 'Cylinder.001', 'Cylinder.002', 'Cylinder.003']"]);
     const body = object(doc, 'Body');
     assert.ok(Math.abs(body.rotation[2] - 55) < 1e-9);
     assert.ok(Math.abs(body.modifiers[0].angle - 30) < 1e-9);
@@ -680,9 +680,9 @@ except Exception as e:
     print(type(e).__name__, e)
 bpy.ops.curve.primitive_bezier_curve_add(); print(bpy.context.object.data.splines[0].bezier_points[0].co)
 `);
-    assert.equal(output[0], '113 [4, 4, 1]');
+    assert.equal(output[0], '50 [4, 4, 1]');
     assert.equal(output[1], '[4.4, 2.0]');
-    assert.ok(output.includes('[0.0, 0.0, 1.57]'));
+    assert.ok(output.includes('[0.0, 0.0, -1.57]'), 'a positive value turns clockwise, as it does in the reference');
     assert.ok(output.includes("AE 'Object' object has no attribute 'foo_bar'"));
     assert.ok(notes.some((l) => l.includes('track_axis')), 'a setting with no effect is said');
   });

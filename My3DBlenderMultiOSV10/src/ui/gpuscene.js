@@ -1,65 +1,22 @@
 // A scene of the path tracer as numbers for the graphics card: triangles and their BVH, lights, objects, media and pictures laid out in textures
 // as gpushaders.js, gpulight.js and gpunodeparts.js read them.
 import { evalWorld } from '../core/nodes.js';
-import { buildBVH } from '../core/pathtracer.js';
 import { SHEEN } from '../core/sheendata.js';
+import { asksRay } from '../core/glowlights.js';
 import { cameraRows, everyNode } from '../core/shadepoint.js';
 import { skyFor } from '../core/sky.js';
 import { pickExtras } from '../core/surface.js';
 import { GpuUnsupported, breathe } from './gpudevice.js';
 import { SKY_SIZE, VOLUME_TEXELS, phaseRows } from './gpulight.js';
 import { INFO_TEXELS, LAYER_TEXELS } from './gpunodeparts.js';
-import { FACE_TEXELS } from './gpushaders.js';
+export { packSceneForGPU } from './gpupack.js';
 import { SURFACE_FIELDS } from './gpusurface.js';
 import { t } from './i18n.js';
 
 const PICTURE_ROW = 4096;
-const LIGHT_KIND = { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 };
 
-/**
- * Triangles in BVH order and the BVH itself. `tris`: three texels a triangle, a corner each with its U. `faces`: three corner normals each with
- * their V, then (material, object, its placed copy, what hair or particle it is of). `nodes`: two texels, (box low, kind) and (box high, at): a
- * leaf has its triangle count and first triangle, an inner node −1 − axis (3 more when its left child lies on the far side) and its right child;
- * its left child is the next node.
- */
-export function packSceneForGPU(scene) {
-  const { positions, normals, uvs, triMat, triObj, triPlace, triInfo, vertexColors } = scene;
-  const bvh = buildBVH(positions);
-  const count = positions.length / 9;
-  const tris = new Float32Array(Math.max(1, count) * 12);
-  const faces = new Float32Array(Math.max(1, count) * FACE_TEXELS * 4);
-  const colors = vertexColors ? new Float32Array(count * 12) : null;
-  for (let i = 0; i < count; i++) {
-    const s = bvh.order[i];
-    for (let k = 0; k < 3; k++) {
-      for (let c = 0; c < 3; c++) {
-        tris[i * 12 + k * 4 + c] = positions[s * 9 + k * 3 + c];
-        faces[(i * FACE_TEXELS + k) * 4 + c] = normals[s * 9 + k * 3 + c];
-        if (colors) colors[i * 12 + k * 4 + c] = vertexColors[s * 9 + k * 3 + c];
-      }
-      tris[i * 12 + k * 4 + 3] = uvs[s * 6 + k * 2];
-      faces[(i * FACE_TEXELS + k) * 4 + 3] = uvs[s * 6 + k * 2 + 1];
-    }
-    faces.set([triMat[s], triObj[s], triPlace?.[s] ?? -1, triInfo?.[s] ?? 0], (i * FACE_TEXELS + 3) * 4);
-  }
-  const nodes = new Float32Array(Math.max(1, bvh.nodes.length) * 8);
-  let deepest = 0;
-  const depths = new Int32Array(bvh.nodes.length);
-  bvh.nodes.forEach((n, i) => {
-    let [kind, at] = [n.end - n.start, n.start];
-    if (n.left >= 0) {
-      if (n.left !== i + 1) throw new Error('BVH order');
-      const [a, b] = [bvh.nodes[n.left].box, bvh.nodes[n.right].box];
-      const apart = [0, 1, 2].map((k) => b[k] + b[k + 3] - a[k] - a[k + 3]);
-      const axis = [0, 1, 2].reduce((x, y) => (Math.abs(apart[y]) > Math.abs(apart[x]) ? y : x), 0);
-      [kind, at] = [-1 - axis - (apart[axis] < 0 ? 3 : 0), n.right];
-      depths[n.left] = depths[n.right] = depths[i] + 1;
-      deepest = Math.max(deepest, depths[i] + 1);
-    }
-    nodes.set([n.box[0], n.box[1], n.box[2], kind, n.box[3], n.box[4], n.box[5], at], i * 8);
-  });
-  return { tris, faces, nodes, colors, bvh, order: bvh.order, stack: deepest + 2 };
-}
+/** Descriptions of a camera on its way. */
+export const cameraRowsAt = (cameras) => cameras.flatMap((c) => [...c.position, c.tanHalf ?? 0, ...c.right, c.shift?.[0] ?? 0, ...c.up, c.shift?.[1] ?? 0, ...c.forward, 0]);
 
 /** Tables one after the other in one list of texels. */
 export class DataList {
@@ -132,9 +89,7 @@ export const plainRow = (m, fields) => {
   return fields.filter((k) => k !== 'normal').flatMap((k) => { const x = extras[k] ?? m[k] ?? SURFACE_FIELDS[k]; return Array.isArray(x) ? [...x] : [Number(x)]; });
 };
 
-export const lightRow = (l, lamp) => [...l.position, LIGHT_KIND[l.kind] ?? 0, ...l.direction, l.spot, ...l.color.map((c) => c * l.energy), l.radius, ...l.u, l.size, ...l.v, l.blend, l.group ?? -1, l.castShadow ? 1 : 0, lamp, 0];
-export const sunRow = (s) => [0, 0, 0, 4, ...s.direction, 0, ...s.color.map((c) => c * s.energy), 1 - Math.cos(s.radius), ...Array(8).fill(0), s.group ?? -1, 1, -1, 0];
-export const placeRow = (p) => [...p.location, p.index, ...p.color, p.alpha, p.random, p.min ? 1 : 0, 0, 0, ...p.matrix, ...p.inverse, ...(p.min ?? [0, 0, 0]), 0, ...(p.max ?? [0, 0, 0]), 0];
+export const placeRow = (p, own = -1) => [...p.location, p.index, ...p.color, p.alpha, p.random, p.min ? 1 : 0, own + 1, 0, ...p.matrix, ...p.inverse, ...(p.min ?? [0, 0, 0]), 0, ...(p.max ?? [0, 0, 0]), 0];
 export function infoRow(info) {
   const out = new Array(INFO_TEXELS * 4).fill(0);
   if (info?.hair) { const h = info.hair; [1, h.intercept, h.length, h.thickness, ...h.tangent, h.random].forEach((x, i) => { out[i] = x; }); }
@@ -157,6 +112,14 @@ export function layerRows(scene, order) {
   return out;
 }
 
+/** How the cells of a medium move: their number and the shutter's offset, their box, the way into it, then how far each goes. */
+function blurRows(b, moves = 0) {
+  const { min, max } = b.box ?? b;
+  const out = new Float32Array((6 + b.n[0] * b.n[1] * b.n[2]) * 4);
+  out.set([...b.n, b.offset, ...min, b.inverse ? 1 : 0, ...max, moves, ...(b.inverse ?? [])]);
+  for (let c = 0; c * 3 < b.field.length; c++) out.set(b.field.subarray(c * 3, c * 3 + 3), (6 + c) * 4);
+  return out;
+}
 /** Every medium: its record, with its grid or cells placed. Returns { rows, grids } and adds cells and scattering tables to the list. */
 export function packMedia(scene, list, max3D) {
   const media = [...(scene.volumes ?? []), ...(scene.worldVolume ? [scene.worldVolume] : [])];
@@ -164,18 +127,21 @@ export function packMedia(scene, list, max3D) {
   const grids = gridded.length ? packVolumes(gridded, max3D) : null;
   const phases = new Map();
   const phase = (p) => { if (!p) return 0; const key = JSON.stringify(p); if (!phases.has(key)) phases.set(key, list.add(phaseRows(p))); return phases.get(key); };
+  const moves = new Map((scene.shutter?.volumes ?? []).map((m) => [scene.volumes[m.index], { way: list.add(m.inverse), blur: m.blur ? list.add(m.blur) : 0 }]));
   const rows = media.flatMap((v) => {
+    const own = moves.get(v);
     const row = new Array(VOLUME_TEXELS * 4).fill(0);
     const put = (texel, ...values) => values.forEach((x, i) => { row[texel * 4 + i] = x; });
     const still = [0, 0, 0];
     put(0, ...(v.everywhere ? still : (v.box ?? v).min), v.sigma);
     put(1, ...(v.everywhere ? still : (v.box ?? v).max), v.everywhere ? (v.cell ? 2 : 3) : v.medium ? 1 : 0);
     put(4, ...(v.albedo ?? still), v.cell ? v.cell[9] : v.anisotropy ?? 0);
-    put(5, ...(v.emission ?? still), v.inverse ? 1 : 0);
+    put(5, ...(v.emission ?? still), v.inverse || own ? 1 : 0);
     put(6, ...(v.flameColor ?? still), phase(v.phase));
     if (v.cell) { put(7, ...v.cell.slice(0, 3)); put(8, ...v.cell.slice(3, 6)); put(9, ...v.cell.slice(6, 9)); }
     if (v.inverse) put(10, ...v.inverse);
     if (v.everywhere) return row;
+    put(7, v.blur ? list.add(blurRows(v.blur, own?.blur)) : 0, own?.way ?? 0, v.rays ?? 63, v.object ?? -1);
     put(2, ...v.n, (v.absorb ? 1 : 0) + (v.flame ? 2 : 0));
     if (v.medium) {
       const cells = v.medium.length / 10;
@@ -205,11 +171,18 @@ export function worldColour(scene, dir, ray = null, depth = 0, noSun = false) {
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 /**
  * Where a world's light comes from when some of it comes from small bright places, as the CPU engine's skyLight: the sun of a sky as a light of its
- * own, and `table`, texels of (share of all before this cell, share of this cell). Null for even worlds.
+ * own, `table`, texels of (share of all before this cell, share of this cell), and the scene's portals; `asks`: whether its tree asks the ray.
+ * Null for even worlds without portals.
  */
 export async function skyLight(scene, cancelled = () => false) {
   const nodes = [...everyNode(scene.world?.nodes)];
-  if (!nodes.some((n) => ['TEX_ENVIRONMENT', 'TEX_IMAGE', 'TEX_SKY'].includes(n.type))) return null;
+  const found = nodes.some((n) => ['TEX_ENVIRONMENT', 'TEX_IMAGE', 'TEX_SKY'].includes(n.type)) ? await brightPlaces(scene, nodes, cancelled) : null;
+  if (cancelled()) return null;
+  const portals = scene.portals && !(scene.world?.strength === 0 && !nodes.length) ? scene.portals : null;
+  if (!found && !portals) return null;
+  return { sun: null, table: null, ...found, portals, asks: Boolean(scene.world?.nodes && asksRay(scene.world.nodes)) };
+}
+async function brightPlaces(scene, nodes, cancelled) {
   const DIFFUSE = { kind: 'DIFFUSE' };
   let sun = null;
   for (const n of nodes) {

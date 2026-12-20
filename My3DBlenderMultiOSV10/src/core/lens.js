@@ -1,6 +1,8 @@
 // What a camera's lens makes of the world: how wide it sees, how far its film is moved aside, the shape of its opening, and the
 // panoramic projections. The projections and the opening's shape follow Cycles (Apache-2.0), so that pictures match.
 import { v3 } from './mesh.js';
+import { customRay } from './customcamera.js';
+import { aroundEye } from './views.js';
 
 export const PANORAMAS = ['EQUIRECTANGULAR', 'EQUIANGULAR_CUBEMAP_FACE', 'MIRRORBALL', 'FISHEYE_EQUIDISTANT', 'FISHEYE_EQUISOLID', 'FISHEYE_LENS_POLYNOMIAL', 'CENTRAL_CYLINDRICAL'];
 /** Settings a camera may carry beyond the plain ones, and what they are without. Angles in degrees. */
@@ -10,6 +12,11 @@ export const LENS_DEFAULTS = {
   polynomial: [-1.1735143712967577e-5, -0.019988736953434998, -3.3525322965709175e-6, 3.099275275886036e-6, -2.6064646454854524e-8],
   cylinderMin: -1, cylinderMax: 1, cylinderRadius: 1,
 };
+/** The lens of an object that is looked through without being a camera: a light sees as wide as its cone, anything else through 35 mm. */
+export function lensOfObject(obj) {
+  const lens = obj.type === 'LIGHT' ? 16 / Math.tan(((obj.data?.kind === 'SPOT' ? obj.data.spotSize : 45) * Math.PI) / 360) : 35;
+  return { kind: 'PERSP', lens, sensor: 36, fit: 'AUTO', shiftX: 0, shiftY: 0, clipStart: 0.1, clipEnd: 100, passepartout: true };
+}
 const of = (cam, key) => cam?.[key] ?? LENS_DEFAULTS[key];
 const RAD = Math.PI / 180;
 
@@ -38,13 +45,16 @@ export function cameraDescription(cam, m, width = 1, height = 1) {
     tanHalf: kind === 'ORTHO' ? (cam.sensor ?? 36) / (2 * lens) : half, orthoScale: kind === 'ORTHO' ? half * 2 : cam.orthoScale ?? 6, shift,
     ...openingOf(cam),
   };
+  if (cam.eye) out.eye = cam.eye;
+  const wide = across(cam, width, height);
+  const size = cam.fit === 'VERTICAL' ? of(cam, 'sensorHeight') : cam.sensor ?? 36;
+  const sensor = wide ? [size, (size * height) / width] : [(size * width) / height, size];
+  if (kind === 'CUSTOM' && cam.script?.source) { out.script = { source: cam.script.source, values: cam.script.values ?? {} }; out.sensorSize = [...sensor, width, height]; }
   if (kind === 'PANO') {
-    const wide = across(cam, width, height);
-    const size = cam.fit === 'VERTICAL' ? of(cam, 'sensorHeight') : cam.sensor ?? 36;
     out.pano = {
       type: of(cam, 'panorama'), latitude: [of(cam, 'latitudeMin') * RAD, of(cam, 'latitudeMax') * RAD], longitude: [of(cam, 'longitudeMin') * RAD, of(cam, 'longitudeMax') * RAD],
       fov: of(cam, 'fisheyeFov') * RAD, lens: of(cam, 'fisheyeLens'), polynomial: [...of(cam, 'polynomial')], rise: [of(cam, 'cylinderMin') / of(cam, 'cylinderRadius'), of(cam, 'cylinderMax') / of(cam, 'cylinderRadius')],
-      sensor: wide ? [size, (size * height) / width] : [(size * width) / height, size], shift: [cam.shiftX ?? 0, cam.shiftY ?? 0],
+      sensor, shift: [cam.shiftX ?? 0, cam.shiftY ?? 0],
     };
   }
   return out;
@@ -125,6 +135,7 @@ export function panoPlace(pano, way) {
 
 /** The pixel a point falls on, or null behind the camera: the way back of cameraRay. */
 export function projectTo(cam, p, width, height) {
+  if (cam.script) return null; // a script has no way back
   const d = v3.sub(p, cam.position);
   const z = v3.dot(d, cam.forward);
   if (cam.pano) { const [u, v] = panoPlace(cam.pano, [z, -v3.dot(d, cam.right), v3.dot(d, cam.up)]); return [u * width, (1 - v) * height]; }
@@ -136,26 +147,27 @@ export function projectTo(cam, p, width, height) {
   return [((((v3.dot(d, cam.right) / k - a) / half) + 1) / 2) * width, ((1 - ((v3.dot(d, cam.up) / k - b) * (width / height)) / half) / 2) * height];
 }
 
-/** The ray through a place on the picture (pixels, rows down): [from, way], or null where a panorama shows nothing. */
+/** The ray through a place on the picture (pixels, rows down): [from, way], and what it is worth when a script says so; null where a panorama or a script shows nothing. */
 export function cameraRay(cam, x, y, width, height, random) {
   const aspect = width / height;
   const sx = (2 * x) / width - 1;
   const sy = 1 - (2 * y) / height;
   const [a, b] = cam.shift ?? [0, 0];
   const world = (right, up, ahead) => v3.add(v3.add(v3.mul(cam.forward, ahead), v3.mul(cam.right, right)), v3.mul(cam.up, up));
+  if (cam.script) return customRay(cam, x / width, 1 - y / height, random, () => lensPoint(cam, random(), random()));
   if (cam.pano) {
-    // In a view the picture takes only a part, in the middle.
-    const [w, h] = cam.window ?? [1, 1];
-    const [u, v] = [(x / width - 0.5) / w + 0.5, (0.5 - y / height) / h + 0.5];
+    // In a view the picture takes only a part, in the middle or moved aside.
+    const [w, h, ox = 0, oy = 0] = cam.window ?? [1, 1];
+    const [u, v] = [(x / width - 0.5 - ox / 2) / w + 0.5, (0.5 - y / height - oy / 2) / h + 0.5];
     if (u < 0 || u > 1 || v < 0 || v > 1) return null;
     const way = panoDirection(cam.pano, u, v);
     if (!way) return null;
-    const d = v3.norm(world(-way[1], way[2], way[0]));
-    if (!(cam.aperture > 0)) return [cam.position, d];
+    const [position, d] = cam.eye ? aroundEye(cam, v3.norm(world(-way[1], way[2], way[0]))) : [cam.position, v3.norm(world(-way[1], way[2], way[0]))];
+    if (!(cam.aperture > 0)) return [position, d];
     const side = v3.norm(v3.sub(cam.right, v3.mul(d, v3.dot(cam.right, d))));
     const [p, q] = lensPoint(cam, random(), random());
     const off = v3.add(v3.mul(side, p), v3.mul(v3.cross(side, d), q));
-    return [v3.add(cam.position, off), v3.norm(v3.sub(v3.mul(d, cam.focus), off))];
+    return [v3.add(position, off), v3.norm(v3.sub(v3.mul(d, cam.focus), off))];
   }
   const flat = cam.kind === 'ORTHO';
   const half = flat ? cam.orthoScale / 2 : cam.tanHalf;

@@ -1,5 +1,6 @@
 // The graphics card for the path tracer: one WebGL 2 context kept between renders, so that programs compiled for one frame of an
 // animation serve the next; compiling without blocking; waiting for the card without blocking.
+import { t } from './i18n.js';
 
 const VERTEX = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -11,7 +12,7 @@ export class GpuUnsupported extends Error {
 }
 
 // A message channel comes back at once; timers are held back to 4 ms and more.
-const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel();
+const channel = typeof document === 'undefined' ? null : new MessageChannel();
 const waiting = [];
 if (channel) channel.port1.onmessage = () => waiting.shift()?.();
 /** Lets the interface run, then goes on. */
@@ -25,7 +26,7 @@ function openDevice() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, powerPreference: 'high-performance' });
-  if (!gl || !gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) throw new GpuUnsupported('This graphics card or browser cannot add up floating point pictures.');
+  if (!gl || !gl.getExtension('EXT_color_buffer_float') || !gl.getExtension('EXT_float_blend')) throw new GpuUnsupported(t('This graphics card or browser cannot add up floating point pictures.', '이 그래픽 카드나 브라우저는 실수 그림을 더할 수 없습니다.'));
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -76,7 +77,7 @@ export async function buildPrograms(dev, sources, cancelled = () => false) {
     if (cancelled()) { for (const i of fresh) if (!programs.has(i.source)) gl.deleteProgram(i.program); throw Object.assign(new Error('Cancelled'), { cancelled: true }); }
     if (!gl.getProgramParameter(item.program, gl.LINK_STATUS)) {
       const log = item.parts.map((s) => gl.getShaderInfoLog(s)).join('\n') + (gl.getProgramInfoLog(item.program) ?? '');
-      throw Object.assign(new GpuUnsupported(`A shader could not be built: ${log.trim().slice(0, 400)}`), { listing: numbered(item.source) });
+      throw Object.assign(new GpuUnsupported(t(`A shader could not be built: ${log.trim().slice(0, 400)}`, `셰이더를 만들지 못했습니다: ${log.trim().slice(0, 400)}`)), { listing: numbered(item.source) });
     }
     for (const s of item.parts) gl.deleteShader(s);
     const places = new Map();
@@ -104,7 +105,7 @@ export async function cardDone(dev) {
     await (i < 8 ? breathe() : pause(2));
   }
   gl.deleteSync(fence);
-  if (gl.isContextLost()) throw new GpuUnsupported('The graphics card was reset.');
+  if (gl.isContextLost()) throw new GpuUnsupported(t('The graphics card was reset.', '그래픽 카드가 초기화되었습니다.'));
 }
 
 const FORMATS = { f: ['RGBA32F', 'RGBA', 'FLOAT'], srgb: ['SRGB8_ALPHA8', 'RGBA', 'UNSIGNED_BYTE'], rgba8: ['RGBA8', 'RGBA', 'UNSIGNED_BYTE'], u8: ['RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE'] };
@@ -128,7 +129,7 @@ export function dataTexture(dev, values, perRow = 4096) {
   const pixels = Math.max(1, Math.ceil(values.length / 4));
   const width = Math.min(dev.maxTexture, Math.max(1, Math.min(pixels, Math.max(perRow, Math.ceil(Math.sqrt(pixels))))));
   const height = Math.ceil(pixels / width);
-  if (height > dev.maxTexture) throw new GpuUnsupported('The scene is too large for this graphics card.');
+  if (height > dev.maxTexture) throw new GpuUnsupported(t('The scene is too large for this graphics card.', '장면이 이 그래픽 카드에 너무 큽니다.'));
   let data = values;
   if (values.length !== width * height * 4) { data = new Float32Array(width * height * 4); data.set(values); }
   return makeTexture(dev, width, height, data);
@@ -145,7 +146,7 @@ export function makeTarget(dev, width, height, count) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     for (let i = 0; i < n; i++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, texture.texture, 0, first + i);
     gl.drawBuffers(Array.from({ length: n }, (_, i) => gl.COLOR_ATTACHMENT0 + i));
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new GpuUnsupported('This graphics card cannot draw into floating point layers.');
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new GpuUnsupported(t('This graphics card cannot draw into floating point layers.', '이 그래픽 카드는 실수 레이어에 그릴 수 없습니다.'));
     buffers.push({ buffer, n });
   }
   return { ...texture, buffers, count };

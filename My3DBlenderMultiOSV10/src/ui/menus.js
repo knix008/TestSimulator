@@ -4,13 +4,15 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 
 let layer = null;
+// The window the menus are drawn in: the one last pressed or typed in.
+let host = typeof document === 'undefined' ? null : document;
+const layers = new WeakMap();
 let opener = null;
 const stack = [];
 
 function ensureLayer() {
-  if (layer) return layer;
-  layer = h('div', { className: 'menu-layer', dataset: { testid: 'menu-layer' } });
-  document.querySelector('.app').append(layer);
+  if (!layers.has(host)) { const made = h('div', { className: 'menu-layer', dataset: { testid: 'menu-layer' } }); host.querySelector('.app').append(made); layers.set(host, made); }
+  layer = layers.get(host);
   return layer;
 }
 
@@ -25,7 +27,7 @@ export const menuOpen = () => stack.length > 0;
 
 function place(el, x, y, sideways = null) {
   const r = el.getBoundingClientRect();
-  const [W, H] = [window.innerWidth, window.innerHeight];
+  const [W, H] = [host.defaultView.innerWidth, host.defaultView.innerHeight];
   let [left, top] = [x, y];
   if (left + r.width > W - 2) left = sideways ? sideways.left - r.width + 2 : Math.max(2, W - r.width - 2);
   if (top + r.height > H - 2) top = Math.max(2, H - r.height - 2);
@@ -66,7 +68,7 @@ function buildMenu(items, level) {
         item.onClick?.();
       },
     },
-    h('span', { className: 'menu-icon' }, item.checked ? icon('check', 13) : item.icon ? icon(item.icon, 14) : null),
+    h('span', { className: 'menu-icon' }, item.checked ? icon('check', 13) : item.mark ? item.mark : item.icon ? icon(item.icon, 14) : null),
     h('span', { className: 'menu-label' }, item.label),
     item.items ? h('span', { className: 'menu-more' }, icon('right', 10)) : item.shortcut ? h('span', { className: 'menu-key' }, item.shortcut) : null);
     menu.append(row);
@@ -111,11 +113,17 @@ export function menuTitle(label, items, testid, iconName = null, color = null) {
     },
     onMouseenter: () => { if (opener && opener !== el) openMenuBelow(el, items); },
   }, mark, h('span', null, label));
+  el._menu = { label, items };
   return el;
 }
 
-if (typeof window !== 'undefined') {
+/** Menus work in this window too, from its own clicks on. */
+export function watchMenus(window) {
+  const here = () => { if (host !== window.document) { closeMenus(); host = window.document; } };
+  window.addEventListener('contextmenu', here, true);
+  window.addEventListener('pointerover', here, true);
   window.addEventListener('pointerdown', (e) => {
+    here();
     if (stack.length && !e.target.closest?.('.menu') && !e.target.closest?.('.menu-title')) closeMenus();
   }, true);
   window.addEventListener('keydown', (e) => {
@@ -123,3 +131,4 @@ if (typeof window !== 'undefined') {
   }, true);
   window.addEventListener('blur', () => closeMenus());
 }
+if (typeof window !== 'undefined') watchMenus(window);

@@ -89,7 +89,7 @@ describe('samples have what they promise', () => {
   has('fountain', (d) => d.objects.some((o) => o.particles?.length), 'particles');
   has('collection-city', (d) => d.objects.filter((o) => o.data?.instanceCollection).length === 25, 'collection instances');
   has('studs-faces', (d) => d.objects.some((o) => o.instancing?.mode === 'FACES'), 'instancing on faces');
-  has('glare-compositor', (d) => d.compositorEnabled && d.compositor.nodes.some((n) => n.type === 'CMP_GLARE'), 'a compositor tree');
+  has('glare-compositor', (d) => d.compositorEnabled && d.compositor.nodes.some((n) => /^CMP_GLARE(_V1)?$/.test(n.type)), 'a compositor tree');
   has('geo-scatter', (d) => d.objects[0].modifiers[0]?.type === 'NODES' || d.objects.some((o) => o.modifiers.some((m) => m.graph?.nodes.some((n) => n.type === 'INSTANCE_ON_POINTS'))), 'a geometry node tree');
   has('smoke-plume', (d) => d.objects.some((o) => o.smoke) && d.objects.some((o) => o.smokeFlow), 'a smoke domain and a flow');
   has('campfire', (d) => d.objects.some((o) => o.smokeFlow?.kind === 'BOTH'), 'fire');

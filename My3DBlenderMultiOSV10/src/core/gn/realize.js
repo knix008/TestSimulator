@@ -1,6 +1,6 @@
 // Instances turned into the things they stand for.
 import { hash2 } from '../noisetex.js';
-import { attrOf, domainSize, instancesPart, isEmptySet, joinSets, movePart, PARTS, withAttr } from './geometry.js';
+import { attrOf, domainSize, instancesPart, isEmptySet, joinSets, movePart, moveSet, PARTS, withAttr } from './geometry.js';
 import { column, gather, matMul, WIDTH } from './types.js';
 
 const mats = (part, i) => part.attrs.get('instance_transform').data.subarray(i * 16, i * 16 + 16);
@@ -10,19 +10,19 @@ const KEEP = new Set(['instance_transform']);
 export function setOfRef(ref) { return ref?.set ?? ref?.get?.() ?? null; }
 
 /**
- * A geometry with its instances made real. `options`: { selection: one flag per instance, depth: levels per instance (−1 all) }.
+ * A geometry with its instances made real. `options`: { selection: one flag per instance, depths: levels for each instance (−1 all, 0 none) }.
  * Values on the instances come along to the points of what they make; ids are told apart by the instance they came from.
  */
 export function realizeSet(set, { selection = null, depths = null } = {}) {
   if (!set?.instances) return set;
   const { instances, ...rest } = set;
-  const pieces = isEmptySet(rest) ? [] : [rest];
+  const pieces = isEmptySet(rest) && !rest.gizmos ? [] : [rest];
   const left = [];
   const walk = (part, matrix, carried, id, levels) => {
     for (let i = 0; i < part.n; i++) {
       const top = part === instances;
       const level = top ? (depths ? depths[i] : -1) : levels;
-      if (top && selection && !selection[i]) { left.push(i); continue; }
+      if (top && ((selection && !selection[i]) || level === 0)) { left.push(i); continue; }
       const ref = part.refs[part.handles[i]]; const inner = setOfRef(ref);
       if (!inner) continue;
       const m = matrix ? matMul(matrix, mats(part, i)) : Array.from(mats(part, i));
@@ -31,8 +31,9 @@ export function realizeSet(set, { selection = null, depths = null } = {}) {
       const values = new Map(carried);
       for (const [name, a] of part.attrs) if (!KEEP.has(name) && name !== 'id') values.set(name, [a, i]);
       const { instances: deeper, ...plain } = inner;
+      if (plain.gizmos) pieces.push(moveSet({ name: '', gizmos: plain.gizmos }, m));
       if (!isEmptySet(plain)) pieces.push(placed(plain, m, values, part.attrs.has('id') || id !== null ? tag : null));
-      if (deeper) { if (level === 0) pieces.push({ name: '', instances: movePart(deeper, m) }); else walk(deeper, m, values, part.attrs.has('id') || id !== null ? tag : null, level - 1); }
+      if (deeper) { if (level === 1) pieces.push({ name: '', instances: movePart(deeper, m) }); else walk(deeper, m, values, part.attrs.has('id') || id !== null ? tag : null, level - 1); }
     }
   };
   walk(instances, null, new Map(), null, -1);

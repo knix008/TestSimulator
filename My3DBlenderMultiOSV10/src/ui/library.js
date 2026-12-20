@@ -7,11 +7,11 @@
 //   Assets       ready-made objects, this file's assets and My Library; a click adds at the cursor, a drag where it lands
 //   Physics      the simulations an object can take part in, and Bake All
 // Everything is an operator or an asset use, as it is from the menus. Folding is remembered in the settings.
-import { BUILTIN_ASSETS, applyAsset, assetName, fileAssets } from '../core/assets.js';
-import { getObject, selectOnly } from '../core/doc.js';
+import { allAssets, assetName, fileAssets, findAsset } from '../core/assets.js';
 import { MODIFIERS } from '../core/modifiers.js';
 import { getOp } from '../core/ops.js';
-import { userLibrary } from './editors/assets.js';
+import { userStore } from './assetstore.js';
+import { assetIcon, useAsset } from './assetui.js';
 import { h, replace } from './dom.js';
 import { getLanguage, nameOf, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -33,12 +33,13 @@ export function librarySections(app) {
   const tool = (name, iconName, en, ko) => ({ id: `tool:${name}`, icon: iconName, tone: 'tool', label: t(en, ko), tip: t(`${en} tool in the 3D view`, `3D 뷰의 ${ko} 도구`), run: () => { const v = view(); if (v) v.setTool(name); else app.status(t('Open a 3D view first', '먼저 3D 뷰를 여세요'), true); } });
   const L = getLanguage();
   const assetItem = (asset, tone) => ({
-    id: `asset:${asset.id}`, icon: asset.kind === 'MATERIAL' ? 'material' : 'mesh', tone, label: assetName(asset, L), tip: assetName(asset, L), swatch: asset.kind === 'MATERIAL' ? asset.material?.baseColor : null,
+    id: `asset:${asset.id}`, icon: asset.kind === 'OBJECT' ? 'mesh' : assetIcon(asset), tone, label: assetName(asset, L), tip: assetName(asset, L), swatch: asset.kind === 'MATERIAL' ? asset.material?.baseColor : null,
     run: () => app.libraryUse({ kind: 'asset', id: asset.id }), drag: { kind: 'asset', id: asset.id },
   });
   const modifierGroups = {};
   for (const [type, m] of Object.entries(MODIFIERS)) (modifierGroups[m.group ?? 'other'] ??= []).push([type, m]);
-  const allAssets = [...BUILTIN_ASSETS, ...fileAssets(app.doc), ...userLibrary()];
+  // The brushes that come with the program are in the panels of their modes.
+  const assets = allAssets(app.ctx).filter((a) => a.kind !== 'BRUSH' || a.source !== 'builtin');
   return [
     { id: 'tools', icon: 'tool', title: t('Tools', '도구'), items: [
       tool('select', 'tool-select', 'Select', '선택'), tool('cursor', 'tool-cursor', '3D Cursor', '3D 커서'), tool('move', 'tool-move', 'Move', '이동'), tool('rotate', 'tool-rotate', 'Rotate', '회전'), tool('scale', 'tool-scale', 'Scale', '크기'), tool('transform', 'tool-transform', 'Transform', '변형'), tool('measure', 'tool-measure', 'Measure', '측정'), tool('annotate', 'tool-annotate', 'Annotate', '주석'),
@@ -61,8 +62,8 @@ export function librarySections(app) {
       id: `modifier:${type}`, icon: m.icon ?? 'modifier', tone: group === 'deform' ? 'deform' : 'modifier', label: nameOf(m), tip: t(`Add a ${m.en} modifier to the active object`, `활성 오브젝트에 ${m.ko} 모디파이어 추가`),
       run: () => app.op('object.modifier_add', { type }), enabled: () => app.canRun('object.modifier_add') && (m.on === 'VOLUME') === (app.doc.objects.find((o) => o.id === app.doc.activeId)?.type === 'VOLUME'),
     }))) },
-    { id: 'materials', icon: 'material', title: t('Materials', '재질'), items: allAssets.filter((a) => a.kind === 'MATERIAL').map((a) => assetItem(a, 'material')) },
-    { id: 'assets', icon: 'ed-assets', title: t('Assets', '애셋'), items: allAssets.filter((a) => a.kind !== 'MATERIAL').map((a) => assetItem(a, 'asset')) },
+    { id: 'materials', icon: 'material', title: t('Materials', '재질'), items: assets.filter((a) => a.kind === 'MATERIAL').map((a) => assetItem(a, 'material')) },
+    { id: 'assets', icon: 'ed-assets', title: t('Assets', '애셋'), items: assets.filter((a) => a.kind !== 'MATERIAL').map((a) => assetItem(a, 'asset')) },
     { id: 'physics', icon: 'physics', title: t('Physics', '물리'), items: [
       op('rigidbody.object_add', {}, { tone: 'physics' }), op('object.collision_toggle', {}, { tone: 'physics' }), op('object.cloth_toggle', {}, { tone: 'physics' }), op('object.softbody_toggle', {}, { tone: 'physics' }), op('object.particle_system_add', {}, { tone: 'physics' }),
       op('object.smoke_domain_toggle', {}, { tone: 'physics' }), op('object.smoke_flow_toggle', {}, { tone: 'physics' }), op('object.fluid_domain_toggle', {}, { tone: 'physics' }), op('object.fluid_flow_toggle', {}, { tone: 'physics' }), op('object.dynamicpaint_toggle', {}, { tone: 'physics' }),
@@ -118,14 +119,15 @@ export function createLibraryPanel(app, { saveSettings }) {
   const root = sidePanel({ id: 'library', side: 'left', icon: 'ed-assets', title: () => t('Tools & Library', '도구와 라이브러리'), body, store: settings, onChange: () => { saveSettings(); app.invalidate(); app.requestFrame?.(); } });
   fill();
   let lastKey = '';
+  const assetsKey = () => `${userStore.rev}/${fileAssets(app.doc).map((a) => `${a.id}:${a.name}`).join()}`;
   return {
     root,
     rebuild: () => { search.placeholder = t('Search tools and libraries', '도구와 라이브러리 검색'); fill(); root.querySelector('.side-title') && (root.querySelector('.side-title').textContent = t('Tools & Library', '도구와 라이브러리')); },
     /** Called on every change: what can run follows the selection and mode; new file assets appear. */
     update() {
-      const key = `${app.doc.mode}|${app.doc.activeId}|${app.doc.selected.length}|${fileAssets(app.doc).length}|${getLanguage()}`;
+      const key = `${app.doc.mode}|${app.doc.activeId}|${app.doc.selected.length}|${assetsKey()}|${getLanguage()}`;
       if (key === lastKey) return;
-      const languageChanged = !lastKey.endsWith(`|${getLanguage()}`);
+      const languageChanged = !lastKey.endsWith(`|${assetsKey()}|${getLanguage()}`);
       lastKey = key;
       if (languageChanged || list.querySelectorAll('.library-item').length === 0) fill(); else syncEnabled();
     },
@@ -147,20 +149,8 @@ export function useLibraryItem(app, item, drop = null) {
     return true;
   }
   if (item.kind === 'asset') {
-    const asset = [...BUILTIN_ASSETS, ...fileAssets(doc), ...userLibrary()].find((a) => a.id === item.id);
-    if (!asset) return false;
-    if (asset.kind === 'MATERIAL' && drop?.objectId) {
-      const target = getObject(doc, drop.objectId);
-      if (target) selectOnly(doc, target);
-    }
-    const cursor = [...doc.cursor];
-    if (drop && asset.kind !== 'MATERIAL') doc.cursor = drop.point;
-    const made = applyAsset(doc, asset, getLanguage());
-    doc.cursor = cursor;
-    if (!made) { app.status(t('Select an object to give this material to', '이 재질을 줄 오브젝트를 선택하세요'), true); return false; }
-    app.commit(t(`Use ${assetName(asset, 'en')}`, `${assetName(asset, 'ko')} 사용`));
-    app.status(t(`${assetName(asset, 'en')} added`, `${assetName(asset, 'ko')} 추가됨`));
-    return true;
+    const list = (item.ids ?? [item.id]).map((id) => findAsset(app.ctx, id)).filter(Boolean);
+    return list.filter((asset) => useAsset(app, asset, drop)).length > 0;
   }
   return false;
 }

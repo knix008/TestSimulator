@@ -103,13 +103,13 @@ const voronoi = (feature, metric, n) => {
   if (feature === 'F1' || feature === 'F2') return { [`measure${metric}${n}`]: measure, code: `
 Cells${n} layer${name}(${P} p, float e, float random, float smooth_) {
   ${P} cell = floor(p), local = p - cell, idA, idB, atA, atB; float da = 1e30, db = 1e30; idA = idB = atA = atB = ${P}(0);
-  for (int i = 0; i < ${near}; i++) { ${P} off = ${offs(n, 1)}, at = off + jitterOf(cell + off) * random; float d = measure${metric}(at - local, e); if (d < da) { db = da; idB = idA; atB = atA; da = d; idA = cell + off; atA = at; } else if (d < db) { db = d; idB = cell + off; atB = at; } }
+  for (int i = 0; i < ${near} * uOnce; i++) { ${P} off = ${offs(n, 1)}, at = off + jitterOf(cell + off) * random; float d = measure${metric}(at - local, e); if (d < da) { db = da; idB = idA; atB = atA; da = d; idA = cell + off; atA = at; } else if (d < db) { db = d; idB = cell + off; atB = at; } }
   ${feature === 'F1' ? `return Cells${n}(da, randColor(idA), atA + cell);` : `return Cells${n}(db, randColor(idB), atB + cell);`}
 }` };
   return { [`measure${metric}${n}`]: measure, code: `
 Cells${n} layer${name}(${P} p, float e, float random, float smooth_) {
   ${P} cell = floor(p), local = p - cell, place = ${P}(0); float s = max(1e-6, smooth_), dist = 0.0; vec3 tone = vec3(0); bool first = true;
-  for (int i = 0; i < ${5 ** n}; i++) {
+  for (int i = 0; i < ${5 ** n} * uOnce; i++) {
     ${P} off = ${offs(n, 2)}, at = off + jitterOf(cell + off) * random; float d = measure${metric}(at - local, e);
     float t = first ? 1.0 : clamp(0.5 + 0.5 * (dist - d) / s, 0.0, 1.0); first = false;
     t = t * t * (3.0 - 2.0 * t); float fix = s * t * (1.0 - t);
@@ -139,9 +139,9 @@ float edgeOf(${T[n]} p, float random) {
   ${T[n]} cell = floor(p), local = p - cell;
   ${n === 1 ? `float mid = jitterOf(cell) * random, left = -1.0 + jitterOf(cell - 1.0) * random, right = 1.0 + jitterOf(cell + 1.0) * random;
   return min(abs((mid + left) / 2.0 - local), abs((mid + right) / 2.0 - local));` : `float least = 1e30; ${T[n]} near = ${T[n]}(0);
-  for (int i = 0; i < ${3 ** n}; i++) { ${T[n]} off = ${offs(n, 1)}, to = off + jitterOf(cell + off) * random - local; float d = dot(to, to); if (d < least) { least = d; near = to; } }
+  for (int i = 0; i < ${3 ** n} * uOnce; i++) { ${T[n]} off = ${offs(n, 1)}, to = off + jitterOf(cell + off) * random - local; float d = dot(to, to); if (d < least) { least = d; near = to; } }
   least = 1e30;
-  for (int i = 0; i < ${3 ** n}; i++) { ${T[n]} off = ${offs(n, 1)}, to = off + jitterOf(cell + off) * random - local, side = to - near; float l = dot(side, side); if (l > 0.0001) least = min(least, dot((to + near) / 2.0, side / sqrt(l))); }
+  for (int i = 0; i < ${3 ** n} * uOnce; i++) { ${T[n]} off = ${offs(n, 1)}, to = off + jitterOf(cell + off) * random - local, side = to - near; float l = dot(side, side); if (l > 0.0001) least = min(least, dot((to + near) / 2.0, side / sqrt(l))); }
   return least;`}
 }
 float edges(${T[n]} p, float detail, float rough, float lac, float random, bool level) {
@@ -159,21 +159,22 @@ const sphere = (n) => `
 float sphereOf(${T[n]} p, float random) {
   random = clamp(random, 0.0, 1.0);
   ${T[n]} cell = floor(p), local = p - cell, best = ${T[n]}(0), at0 = ${T[n]}(0); float least = 1e30, near = 1e30;
-  for (int i = 0; i < ${3 ** n}; i++) { ${T[n]} off = ${offs(n, 1)}, at = off + jitterOf(cell + off) * random; float d = distance(at, local); if (d < least) { least = d; best = off; at0 = at; } }
-  for (int i = 0; i < ${3 ** n}; i++) { if (i == ${(3 ** n - 1) / 2}) continue; ${T[n]} off = ${offs(n, 1)} + best; near = min(near, distance(off + jitterOf(cell + off) * random, at0)); }
+  for (int i = 0; i < ${3 ** n} * uOnce; i++) { ${T[n]} off = ${offs(n, 1)}, at = off + jitterOf(cell + off) * random; float d = distance(at, local); if (d < least) { least = d; best = off; at0 = at; } }
+  for (int i = 0; i < ${3 ** n} * uOnce; i++) { if (i == ${(3 ** n - 1) / 2}) continue; ${T[n]} off = ${offs(n, 1)} + best; near = min(near, distance(off + jitterOf(cell + off) * random, at0)); }
   return near / 2.0;
 }`;
 
 const gabor = (n) => `
 vec2 gaborSum(${T[n]} p, float f, float iso, float turn0, vec3 dir) {
   ${T[n]} cell = floor(p), local = p - cell; vec2 sum = vec2(0); f = max(0.001, f);
-  for (int c = 0; c < ${3 ** n}; c++) for (int i = 0; i < 8; i++) {
+  for (int c = 0; c < ${3 ** n} * uOnce; c++) for (int i = 0; i < 8; i++) {
     ${T[n]} off = ${offs(n, 1, 'c')}, id = cell + off, mid; float a = float(i * 3), b = a + 1.0, e = a + 2.0;
-    ${n === 2 ? `mid = vec2(rand(vec3(id, b)), rand(vec3(b, id))); float sgn = rand(vec3(id, e)) < 0.5 ? -1.0 : 1.0, o = turn0 + (rand(vec3(id, a)) - 0.5) * PI * iso; vec2 way = vec2(cos(o), sin(o));`
-    : `mid = vec3(rand(vec4(id, b)), rand(vec4(id.zx, b, id.y)), rand(vec4(b, id.zyx))); float sgn = rand(vec4(id, e)) < 0.5 ? -1.0 : 1.0; vec3 way = dir;
-    if (iso > 0.0) { float incl = acos(clamp(dir.z, -1.0, 1.0)) + rand(vec4(id, a)) * PI * iso, flat_ = length(dir.xy), az = (dir.y < 0.0 ? -1.0 : 1.0) * acos(clamp(dir.x / (flat_ > 0.0 ? flat_ : 1.0), -1.0, 1.0)) + rand(vec4(id.zx, a, id.y)) * PI * iso; way = vec3(sin(incl) * cos(az), sin(incl) * sin(az), cos(incl)); }`}
+    mid = ${n === 2 ? 'vec2(rand(vec3(id, b)), rand(vec3(b, id)))' : 'vec3(rand(vec4(id, b)), rand(vec4(id.zx, b, id.y)), rand(vec4(b, id.zyx)))'};
     ${T[n]} d = local - off - mid; float d2 = dot(d, d);
     if (d2 >= 1.0) continue;
+    ${n === 2 ? `float sgn = rand(vec3(id, e)) < 0.5 ? -1.0 : 1.0, o = turn0 + (rand(vec3(id, a)) - 0.5) * PI * iso; vec2 way = vec2(cos(o), sin(o));`
+    : `float sgn = rand(vec4(id, e)) < 0.5 ? -1.0 : 1.0; vec3 way = dir;
+    if (iso > 0.0) { float incl = acos(clamp(dir.z, -1.0, 1.0)) + rand(vec4(id, a)) * PI * iso, flat_ = length(dir.xy), az = (dir.y < 0.0 ? -1.0 : 1.0) * acos(clamp(dir.x / (flat_ > 0.0 ? flat_ : 1.0), -1.0, 1.0)) + rand(vec4(id.zx, a, id.y)) * PI * iso; way = vec3(sin(incl) * cos(az), sin(incl) * sin(az), cos(incl)); }`}
     float env = exp(-PI * d2) * (0.5 + 0.5 * cos(PI * d2)) * sgn, w = 2.0 * PI * f * dot(d, way);
     sum += env * vec2(cos(w), sin(w));
   }
@@ -241,7 +242,7 @@ float oldFbm(vec3 p, int octaves, float rough) { float sum = 0.0, amp = 1.0, fre
 float oldHash(ivec3 c) { int h = c.x * 374761393 + c.y * 668265263 + c.z * 2147483647; uint u = uint(h); u = (u ^ (u >> 13u)) * 1274126177u; return float((u ^ (u >> 16u)) >> 8u) / 16777216.0; }
 float oldCells(vec3 p) {
   ivec3 c = ivec3(floor(p)); vec3 q = fract(p); float best = 1.0;
-  for (int i = 0; i < 27; i++) { ivec3 o = ivec3(i / 9, i / 3 % 3, i % 3) - 1, g = c + o; best = min(best, length(vec3(o) + vec3(oldHash(g), oldHash(g.yzx), oldHash(g.zxy)) - q)); }
+  for (int i = 0; i < 27 * uOnce; i++) { ivec3 o = ivec3(i / 9, i / 3 % 3, i % 3) - 1, g = c + o; best = min(best, length(vec3(o) + vec3(oldHash(g), oldHash(g.yzx), oldHash(g.zxy)) - q)); }
   return best;
 }` },
 });

@@ -51,4 +51,17 @@ export function keepPart(part, keep, domain, mode) {
   if (part.kind === 'gp') return domain !== 'LAYER' ? null : some ? pickLayers(part, pickIndex(keep)) : undefined;
   return null;
 }
+/** One element by itself: a face with its corners in order, an edge with its ends, a point, a curve, an instance or a layer. */
+export function elementOf(part, domain, i) {
+  const one = Int32Array.of(i);
+  if (part.kind === 'curves') { if (domain === 'CURVE') return pickCurves(part, one); let c = 0; while (part.start[c + 1] <= i) c++; return withPoints(part, Int32Array.of(0, 1), carry(part.attrs, { POINT: one, CURVE: Int32Array.of(c) })); }
+  if (part.kind === 'points') return pickPoints(part, one);
+  if (part.kind === 'instances') return pickInstances(part, one);
+  if (part.kind === 'gp') return pickLayers(part, one);
+  const t = part.topo; const none = new Int32Array(0); const a = domain === 'FACE' ? t.faceStart[i] : 0; const n = domain === 'FACE' ? t.faceStart[i + 1] - a : 0; const corners = range(n).map((k) => a + k);
+  const verts = domain === 'POINT' ? one : domain === 'EDGE' ? t.edges.slice(i * 2, i * 2 + 2) : t.cornerVert.slice(a, a + n); const edges = domain === 'POINT' ? none : domain === 'EDGE' ? one : t.cornerEdge.slice(a, a + n);
+  const ends = domain === 'POINT' ? none : domain === 'EDGE' ? Int32Array.of(0, 1) : Int32Array.from({ length: n * 2 }, (_, k) => (k & 1 ? ((k >> 1) + 1) % n : k >> 1));
+  const topo = new Topo(verts.length, ends, domain === 'FACE' ? Int32Array.of(0, n) : new Int32Array(1), range(n), range(n));
+  return { kind: 'mesh', topo, attrs: carry(part.attrs, { POINT: verts, EDGE: edges, FACE: domain === 'FACE' ? one : none, CORNER: corners }), materials: part.materials, extra: null };
+}
 export { attrOf, domainSize, groups, positions, range };

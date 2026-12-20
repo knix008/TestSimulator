@@ -18,6 +18,7 @@ export function readVolume(file, data) {
   });
   const render = data.sub('render');
   if (render) { out.space = render.get('space') === 1 ? 'WORLD' : 'OBJECT'; out.clipping = +(render.get('clipping') ?? 0.001).toPrecision(6); }
+  Object.assign(out, { velocityGrid: String(data.get('velocity_grid') ?? ''), velocityUnit: (data.get('velocity_unit') ?? data.sub('render')?.get('velocity_unit')) === 1 ? 'SECOND' : 'FRAME', velocityScale: +(data.get('velocity_scale') ?? data.sub('render')?.get('velocity_scale') ?? 1).toPrecision(6) });
   const display = data.sub('display');
   if (display) {
     Object.assign(out, {

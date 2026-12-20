@@ -1,6 +1,7 @@
 // The translations themselves: what each shader node says, in GLSL. Each entry gets a writer (gpunodes.js) and the name of the output asked
 // for. The `run` functions of core/nodes*.js are the reference, down to their order of operations where that shows.
 import { nodeSockets } from '../core/nodes.js';
+import { shadeTables } from '../core/gn/mapping.js';
 import { MATH_OPS, OLD_VECTOR, VECTOR_OPS } from '../core/nodes-shade.js';
 import { MODES, NodeUnsupported, GLSL_LIBRARY, addTranslations, f, v } from './gpunodes.js';
 import { GEOMETRY_LIBRARY, CODE_LIBRARY, curveRows, rampPart, rampRows } from './gpunodeparts.js';
@@ -139,7 +140,7 @@ const MIX_SHADER = (g) => {
   }
   const [a, b] = [g.keep(g.s('Shader 1')).c, g.keep(g.s('Shader 2')).c];
   const s = g.let('s', a);
-  if (g.solid) g.line(`if (rnd() < ${t}) ${s.c} = ${b};`);
+  if (g.solid) { g.bag.either = true; g.line(`if (rnd() < ${t}) ${s.c} = ${b};`); }
   else g.line(`${s.c}.emission = mix(${a}.emission, ${b}.emission, ${t}); ${s.c}.baseColor = mix(${a}.baseColor, ${b}.baseColor, ${t}); ${s.c}.alpha = mix(${a}.alpha, ${b}.alpha, ${t});`);
   return s;
 };
@@ -154,6 +155,7 @@ const ADD_SHADER = (g) => {
   const [a, b] = [g.keep(g.s('Shader 1')).c, g.keep(g.s('Shader 2')).c];
   if (!g.solid) { const s = g.let('s', a); g.line(`${s.c}.emission += ${b}.emission; ${s.c}.baseColor += ${b}.baseColor;`); return s; }
   g.use('added');
+  g.bag.either = true;
   for (const k of ['weight', 'emission', 'glowing']) g.bag.fields.add(k);
   return g.let('s', `addSurf(${a}, ${b})`);
 };
@@ -330,7 +332,7 @@ const AMBIENT_OCCLUSION = (g, out) => {
     const n = g.let('v', `${g.val('inside') ? '-' : ''}${normalIn(g)}`).c;
     const far = g.let('f', `${g.f('Distance')} == 0.0 ? 1e6 : ${g.f('Distance')}`).c;
     const sum = g.let('f', '0.0').c;
-    g.line(`for (int i = 0; i < ${count}; i++) if (!occluded(c, ${n}, ${far}, ${Boolean(g.val('only_local'))})) ${sum} += 1.0;`);
+    g.line(`for (int i = 0; i < ${count} * uOnce; i++) if (!occluded(c, ${n}, ${far}, ${Boolean(g.val('only_local'))})) ${sum} += 1.0;`);
     return g.let('f', `${sum} / ${glsl(count)}`).c;
   });
   return out === 'AO' ? f(open) : v(`${g.v('Color')} * ${open}`);
@@ -342,7 +344,7 @@ const BEVEL = (g) => {
   g.bag.traces = true;
   const sum = g.let('v', ZERO).c;
   const r = g.f('Radius');
-  g.line(`if (${r} > 0.0) for (int i = 0; i < ${Math.round(g.val('samples', 4))}; i++) ${sum} += normalsAround(c, ${r});`);
+  g.line(`if (${r} > 0.0) for (int i = 0; i < ${Math.round(g.val('samples', 4))} * uOnce; i++) ${sum} += normalsAround(c, ${r});`);
   return v(`length(${sum}) > 1e-6 ? unit(${sum}) : ${n}`);
 };
 
@@ -436,6 +438,8 @@ const TEX_WHITE_NOISE = (g, out) => {
   const dim = g.val('noise_dimensions');
   if (!dim) throw new NodeUnsupported('TEX_WHITE_NOISE', 'as it was before');
   noise(g, 'hash');
+  // Two unlike roundings of a place give unlike dice.
+  g.bag.dice = true;
   const p = g.once('p', () => point(g, DIMS[dim], pointIn(g, dim)));
   return out === 'Color' ? v(`randColor(${p})`) : f(`rand(${p})`);
 };
@@ -456,6 +460,25 @@ const sampler = (g) => {
   g.use(floats ? 'floatPicture' : 'bytePicture');
   return (uv, { interpolation = g.val('interpolation', 'Linear'), extension = g.val('extension', 'REPEAT'), raw = floats || g.val('colorspace') === 'Non-Color' } = {}) => `picture${floats ? 'F' : 'B'}(${img}, ${uv}, ${INTERPOLATION[interpolation] ?? 0}, ${EXTENSION[extension] ?? 0}, ${raw})`;
 };
+/** Looks a picture of numbered tiles up: the tile that holds the place, magenta where none is. */
+const tiledSampler = (g) => {
+  const id = g.val('image');
+  const tiles = Object.entries(g.scene.images[id].tiles).map(([n, tile]) => ({ place: n - 1001, floats: Boolean(tile?.data), at: tile ? g.bag.image(id, n) : null })).filter((x) => x.at);
+  return (uv, { interpolation = g.val('interpolation') || 'Linear', extension = g.val('extension') || 'REPEAT', raw = g.val('colorspace') === 'Non-Color' } = {}) => {
+    const p = g.let('v', `vec3(${uv}, 0.0)`).c;
+    const place = g.let('v', `trunc(${p})`).c;
+    const n = g.let('f', `${place}.x >= 0.0 && ${place}.x < 10.0 && ${place}.y >= 0.0 ? ${place}.x + ${place}.y * 10.0 : -1.0`).c;
+    const q = g.let('q', 'vec4(1, 0, 1, 1)').c;
+    for (const floats of [false, true]) {
+      const mine = tiles.filter((x) => x.floats === floats);
+      if (!mine.length) continue;
+      g.use(floats ? 'floatPicture' : 'bytePicture');
+      const img = g.let('q', mine.reduceRight((rest, x) => `${n} == ${x.place}.0 ? ${x.at} : ${rest}`, 'vec4(-1)')).c;
+      g.line(`if (${img}.z > 0.0) ${q} = picture${floats ? 'F' : 'B'}(${img}, ${p}.xy - ${place}.xy, ${INTERPOLATION[interpolation] ?? 0}, ${EXTENSION[extension] ?? 0}, ${floats || raw});`);
+    }
+    return q;
+  };
+};
 const TEX_IMAGE = (g, out) => {
   const look = sampler(g);
   if (!look) return out === 'Alpha' ? f('1.0') : v('vec3(1, 0, 1)');
@@ -463,7 +486,8 @@ const TEX_IMAGE = (g, out) => {
     const p = g.let('v', g.vOr('Vector', 'vec3(c.uv, 0.0)')).c;
     const how = g.val('projection', 'FLAT');
     // A node from before has the nearest pixel, rows counted from the top.
-    if (!g.val('interpolation')) return g.let('q', look(`fract(${p}.xy)`, { interpolation: 'Closest', extension: 'REPEAT', raw: false })).c;
+    const held = g.scene.images[g.val('image')];
+    if (!g.val('interpolation') && !held.tiles && !held.data) return g.let('q', look(`fract(${p}.xy)`, { interpolation: 'Closest', extension: 'REPEAT', raw: false })).c;
     if (how === 'BOX') {
       g.use('box', 'places');
       const n = g.let('v', g.solid ? 'normalIn(c, c.normal)' : 'c.normal').c;
@@ -472,8 +496,8 @@ const TEX_IMAGE = (g, out) => {
       [['x', `vec2(${n}.x < 0.0 ? 1.0 - ${p}.y : ${p}.y, ${p}.z)`], ['y', `vec2(${n}.y > 0.0 ? 1.0 - ${p}.x : ${p}.x, ${p}.z)`], ['z', `vec2(${n}.z > 0.0 ? 1.0 - ${p}.y : ${p}.y, ${p}.x)`]].forEach(([i, uv]) => g.line(`if (${k}.${i} > 0.0) ${sum} += ${look(uv)} * ${k}.${i};`));
       return sum;
     }
-    if (how === 'SPHERE' || how === 'TUBE') { g.use('wrapped'); return g.let('q', look(`wrappedUV(${p} - 0.5, ${how === 'TUBE'})`)).c; }
-    return g.let('q', look(`${p}.xy`)).c;
+    if (how === 'SPHERE' || how === 'TUBE') { g.use('wrapped'); return g.let('q', (held.tiles ? tiledSampler(g) : look)(`wrappedUV(${p} - 0.5, ${how === 'TUBE'})`)).c; }
+    return g.let('q', (held.tiles ? tiledSampler(g) : look)(`${p}.xy`)).c;
   });
   return out === 'Alpha' ? f(`${q}.w`) : v(`${q}.xyz`);
 };
@@ -510,14 +534,21 @@ const TEX_POINT_DENSITY = (g, out) => {
 // ─────────────── colours
 const curve = (g, points, x) => { if (!points.length) return x; g.use('curve'); return `curveAt(${g.bag.table(curveRows(points))}, ${points.length}, ${x})`; };
 const [LINE, WIDE] = [[[0, 0], [1, 1]], [[-1, -1], [1, 1]]];
+/** A node's curves at `list`, each its own after the one of them all; files from before `extend` go the other way round. */
+const curvesOf = (g, names, list, all = null, floor = 0) => {
+  const k = g.val('curves', {}); const how = g.node.values?.extend ?? 'OLD'; const line = floor ? WIDE : LINE;
+  if (how === 'OLD') return list.map((x, i) => { const y = curve(g, k[names[i]] ?? line, x); return all ? curve(g, k[all] ?? line, y) : y; });
+  g.use('curves'); const made = shadeTables(k, names, all, how, floor);
+  return list.map((x, i) => `curvesAt(${g.bag.table([made.low, made.span, how === 'HORIZONTAL' ? 0 : 1, 0, ...made.tables[i]])}, ${x})`);
+};
 const MIXES = {
   MIX: (a, b) => b, DARKEN: (a, b) => `min(${a}, ${b})`, MULTIPLY: (a, b) => `${a} * ${b}`, LIGHTEN: (a, b) => `max(${a}, ${b})`, ADD: (a, b) => `${a} + ${b}`, SOFT_LIGHT: (a, b) => `(1.0 - ${a}) * ${b} * ${a} + ${a} * (1.0 - (1.0 - ${b}) * (1.0 - ${a}))`,
-  LINEAR_LIGHT: (a, b) => `${a} + 2.0 * ${b} - 1.0`, DIFFERENCE: (a, b) => `abs(${a} - ${b})`, EXCLUSION: (a, b) => `max(${a} + ${b} - 2.0 * ${a} * ${b}, vec3(0))`, SUBTRACT: (a, b) => `${a} - ${b}`, DIVIDE: (a, b) => `apart(${a}, ${b}, ${a})`,
+  LINEAR_LIGHT: (a, b) => `${a} + 2.0 * ${b} - 1.0`, DIFFERENCE: (a, b) => `abs(${a} - ${b})`, SUBTRACT: (a, b) => `${a} - ${b}`, DIVIDE: (a, b) => `apart(${a}, ${b}, ${a})`,
 };
 const blended = (g, mode, a, b, t, hold) => {
   const [x, y] = [g.let('v', a).c, g.let('v', b).c];
   let code;
-  if (MIXES[mode]) { g.use('safe'); code = `${x} + (${MIXES[mode](x, y)} - ${x}) * ${t}`; } else { g.use('blends'); code = `blend${mode}(${x}, ${y}, ${t})`; }
+  if (mode === 'EXCLUSION') code = `max(vec3(0), ${x} + (${y} - 2.0 * ${x} * ${y}) * ${t})`; else if (MIXES[mode]) { g.use('safe'); code = `${x} + (${MIXES[mode](x, y)} - ${x}) * ${t}`; } else { g.use('blends'); code = `blend${mode}(${x}, ${y}, ${t})`; }
   return v(hold ? clamped(code) : code);
 };
 const MIX = (g) => {
@@ -548,7 +579,7 @@ const M = {
   ADD: 'A + B', SUBTRACT: 'A - B', MULTIPLY: 'A * B', DIVIDE: 'apart(A, B, 0.0)', MULTIPLY_ADD: 'A * B + C', POWER: 'power(A, B)', LOGARITHM: 'A > 0.0 && B > 0.0 && B != 1.0 ? log(A) / log(B) : 0.0', SQRT: 'sqrt(max(0.0, A))', INVERSE_SQRT: 'A > 0.0 ? 1.0 / sqrt(A) : 0.0', ABSOLUTE: 'abs(A)', EXPONENT: 'exp(A)',
   MINIMUM: 'min(A, B)', MAXIMUM: 'max(A, B)', LESS_THAN: 'float(A < B)', GREATER_THAN: 'float(A > B)', SIGN: 'sign(A)', COMPARE: 'float(abs(A - B) <= max(C, 1e-5))', SMOOTH_MIN: 'least(A, B, C)', SMOOTH_MAX: '-least(-A, -B, C)',
   ROUND: 'floor(A + 0.5)', FLOOR: 'floor(A)', CEIL: 'ceil(A)', TRUNC: 'trunc(A)', FRACT: 'fract(A)', MODULO: 'rest(A, B)', FLOORED_MODULO: 'A - floor(apart(A, B, 0.0)) * B * float(B != 0.0) - A * float(B == 0.0)', WRAP: 'wrapped(A, B, C)', SNAP: 'floor(apart(A, B, 0.0)) * B', PINGPONG: 'pingpong(A, B)',
-  SINE: 'sin(A)', COSINE: 'cos(A)', TANGENT: 'tan(A)', ARCSINE: 'abs(A) <= 1.0 ? asin(A) : 0.0', ARCCOSINE: 'abs(A) <= 1.0 ? acos(A) : 0.0', ARCTANGENT: 'atan(A)', ARCTAN2: 'A == 0.0 && B == 0.0 ? 0.0 : atan(A, B)', SINH: 'sinh(A)', COSH: 'cosh(A)', TANH: 'tanh(clamp(A, -20.0, 20.0))', RADIANS: 'radians(A)', DEGREES: 'degrees(A)',
+  SINE: 'sin(A)', COSINE: 'cos(A)', TANGENT: 'tan(A)', ARCSINE: 'asin(clamp(A, -1.0, 1.0))', ARCCOSINE: 'acos(clamp(A, -1.0, 1.0))', ARCTANGENT: 'atan(A)', ARCTAN2: 'A == 0.0 && B == 0.0 ? 0.0 : atan(A, B)', SINH: 'sinh(A)', COSH: 'cosh(A)', TANH: 'tanh(clamp(A, -20.0, 20.0))', RADIANS: 'radians(A)', DEGREES: 'degrees(A)',
 };
 const VM = {
   ADD: 'A + B', SUBTRACT: 'A - B', MULTIPLY: 'A * B', DIVIDE: 'apart(A, B, vec3(0))', MULTIPLY_ADD: 'A * B + C', CROSS_PRODUCT: 'cross(A, B)', PROJECT: 'dot(B, B) != 0.0 ? B * (dot(A, B) / dot(B, B)) : vec3(0)', REFLECT: 'A - unit(B) * 2.0 * dot(A, unit(B))', REFRACT: 'refract(A, unit(B), S)', FACEFORWARD: 'dot(C, B) < 0.0 ? A : -A',
@@ -644,7 +675,7 @@ addTranslations({
   PARTICLE_INFO: particle,
   POINT_INFO: (g, out) => { if (out !== 'Position') return particle(g, out); if (!g.solid) return v('c.position'); g.use('infos'); return v('infoOf(c, 2, 0).x > 0.0 ? infoOf(c, 2, 1).xyz : c.position'); },
   VOLUME_INFO: (g, out) => (out === 'Color' ? v(ZERO) : f('0.0')),
-  VERTEX_COLOR: (g, out) => { const q = g.once('q', () => layered(g, g.val('layer_name') || 'Color')).c; return out === 'Alpha' ? f(`(${q}).w`) : v(`(${q}).xyz`); },
+  VERTEX_COLOR: (g, out) => { const q = g.once('q', () => layered(g, g.val('layer_name') || '#color')).c; return out === 'Alpha' ? f(`(${q}).w`) : v(`(${q}).xyz`); },
   UV_MAP: (g) => {
     const name = g.val('uv_map');
     if (!name || !g.solid) return v('vec3(c.uv, 0.0)');
@@ -666,7 +697,7 @@ addTranslations({
     const s = g.once('s', () => g.let('f', `${g.f('Strength')} * (${g.f('Smooth')} > 0.0 ? ${r} * ${r} / (${g.f('Smooth')} + ${r} * ${r}) : 1.0)`).c);
     return f(out === 'Quadratic' ? s : out === 'Linear' ? `${s} * ${r}` : `${s} * ${r} * ${r}`);
   },
-  WIREFRAME: (g) => { if (!g.solid) return f('0.0'); g.use('corners', 'camera'); return f(`float(nearestEdge(c) < ${g.f('Size')}${g.val('use_pixel_size') ? ' * uPixel * max(0.0, c.rayLength)' : ''} / 2.0)`); },
+  WIREFRAME: (g) => { if (!g.solid) return f('0.0'); g.use('corners', 'camera'); return f(`float(nearestEdge(c) < ${g.f('Size')}${g.val('use_pixel_size') ? ' * pixelNow() * max(0.0, c.rayLength)' : ''} / 2.0)`); },
   TEX_NOISE, TEX_VORONOI, TEX_WAVE, TEX_MAGIC, TEX_BRICK, TEX_CHECKER, TEX_GRADIENT, TEX_WHITE_NOISE, TEX_GABOR, TEX_IMAGE, TEX_ENVIRONMENT, TEX_SKY, TEX_IES, TEX_POINT_DENSITY,
   MIX_RGB: (g) => blended(g, g.val('blend', 'MIX'), g.v('A'), g.v('B'), g.let('f', clamped(g.f('Fac'))).c, g.val('use_clamp')),
   MIX, COLOR_RAMP,
@@ -674,9 +705,9 @@ addTranslations({
   HUE_SAT: (g) => { g.use('hsv'); const c = g.v('Color'); const h = g.let('v', `toHSV(${c})`).c; return v(`max(vec3(0), ${c} + (fromHSV(vec3(fract(${h}.x + ${g.f('Hue')} + 0.5), ${clamped(`${h}.y * ${g.f('Saturation')}`)}, ${h}.z * ${g.f('Value')})) - ${c}) * ${g.f('Fac')})`); },
   BRIGHT_CONTRAST: (g) => v(`max(vec3(0), (1.0 + ${g.f('Contrast')}) * ${g.v('Color')} + ${g.f('Bright')} - ${g.f('Contrast')} * 0.5)`),
   GAMMA: (g) => { g.use('safe'); const [c, k] = [g.v('Color'), g.f('Gamma')]; return v(`vec3(power(max(0.0, ${c}.x), ${k}), power(max(0.0, ${c}.y), ${k}), power(max(0.0, ${c}.z), ${k}))`); },
-  RGB_CURVES: (g) => { const k = g.val('curves', {}); const c = g.v('Color'); return v(`${c} + (vec3(${['R', 'G', 'B'].map((n, i) => curve(g, k.C ?? LINE, curve(g, k[n] ?? LINE, `${c}.${'xyz'[i]}`))).join(', ')}) - ${c}) * ${g.f('Fac')}`); },
-  VECTOR_CURVES: (g) => { const k = g.val('curves', {}); const c = g.v('Vector'); return v(`${c} + (vec3(${['X', 'Y', 'Z'].map((n, i) => curve(g, k[n] ?? WIDE, `${c}.${'xyz'[i]}`)).join(', ')}) - ${c}) * ${g.f('Fac')}`); },
-  FLOAT_CURVE: (g) => { const x = g.f('Value'); return f(`${x} + (${curve(g, g.val('curves', {}).C ?? LINE, x)} - ${x}) * ${g.f('Factor')}`); },
+  RGB_CURVES: (g) => { const c = g.v('Color'); return v(`${c} + (vec3(${curvesOf(g, ['R', 'G', 'B'], ['x', 'y', 'z'].map((a) => `${c}.${a}`), 'C').join(', ')}) - ${c}) * ${g.f('Fac')}`); },
+  VECTOR_CURVES: (g) => { const c = g.v('Vector'); return v(`${c} + (vec3(${curvesOf(g, ['X', 'Y', 'Z'], ['x', 'y', 'z'].map((a) => `${c}.${a}`), null, -1).join(', ')}) - ${c}) * ${g.f('Fac')}`); },
+  FLOAT_CURVE: (g) => { const x = g.f('Value'); return f(`${x} + (${curvesOf(g, ['C'], [x])[0]} - ${x}) * ${g.f('Factor')}`); },
   MATH, VECTOR_MATH, MAP_RANGE, MAPPING, VECTOR_ROTATE, VECTOR_TRANSFORM,
   COMBINE_XYZ: (g) => v(`vec3(${g.f('X')}, ${g.f('Y')}, ${g.f('Z')})`),
   SEPARATE_XYZ: (g, out) => f(`${g.v('Vector')}.${out.toLowerCase()}`),

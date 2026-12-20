@@ -144,7 +144,7 @@ function modified(c, s, pic, frame) {
   let out = pic;
   (s.modifiers ?? []).forEach((m) => {
     if (m.mute) return;
-    if (m.v === 2 && SEQ_MODIFIERS[m.type]) out = runSeqModifier(m, out, { mask: maskOf(c, s, m, frame), masked: Boolean(m.maskKind === 'ID' ? m.maskId : m.maskStrip), linear: Boolean(s.linearModifiers) && !c.linear });
+    if (m.v === 2 && SEQ_MODIFIERS[m.type]) out = runSeqModifier(m, out, { mask: maskOf(c, s, m, frame), masked: Boolean(m.maskKind === 'ID' ? m.maskId : m.maskStrip), linear: Boolean(s.linearModifiers) && !c.linear && (s.useFloat || s.type === 'SCENE') });
     else if (m.v !== 2) out = applyStripModifiers(out, { modifiers: [m] });
   });
   return out;
@@ -326,3 +326,6 @@ export function stripPicture(seq, strip, frame, width, height, provider, options
   const c = { seq, w: width, h: height, provider, options, linear: false, Kind: Uint8ClampedArray, more: (options.full?.[0] ?? width) / width, done: new Map(), depth: 0, top: true };
   return picture(c, strip, frame);
 }
+
+/** Whether a sequence shows another scene, whose changes its strips do not tell. */
+export const sequenceHasScene = (seq) => seq.strips.some((s) => s.type === 'SCENE' || s.type === 'CLIP' || s.type === 'MASK' || s.modifiers?.some((m) => m.maskId) || (s.strips && sequenceHasScene(s)));

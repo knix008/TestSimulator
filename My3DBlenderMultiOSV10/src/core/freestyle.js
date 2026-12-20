@@ -7,6 +7,7 @@ import { buildBVH, intersect } from './pathtracer.js';
 import { buildViewMap } from './viewmap.js';
 import { createStyleModifier, defaultLineStyle, defaultSelection, defaultViewMapSettings, lineSetStrokes } from './linestyle.js';
 import { paintStrokes, strokesToSvg } from './strokepaint.js';
+import { collectionTree, inCollections } from './viewlayers.js';
 
 export const defaultFreestyle = () => ({ enabled: false, thickness: 1.5, color: [0, 0, 0], crease: 40, silhouette: true, border: true, creases: true, ...LINE_EFFECTS });
 
@@ -198,9 +199,8 @@ export function styledFromPlain(set) {
 
 /** The objects in a collection and in those below it, as a set of ids. */
 export function collectionMembers(doc, id) {
-  const inside = new Set([id]);
-  for (let grew = true; grew;) { grew = false; for (const c of doc.collections ?? []) if (!inside.has(c.id) && inside.has(c.parent)) { inside.add(c.id); grew = true; } }
-  return new Set(doc.objects.filter((o) => inside.has(o.collection)).map((o) => o.id));
+  const inside = collectionTree(doc, id);
+  return new Set(doc.objects.filter((o) => inCollections(o, inside)).map((o) => o.id));
 }
 
 let moduleRunner = null;
@@ -219,7 +219,8 @@ export function freestyleStrokes(doc, scene, settings = doc.render.freestyle) {
   const script = settings.mode === 'SCRIPT';
   const sets = script ? [] : (settings.sets ?? []).map((set, index) => ({ set, index })).filter(({ set }) => set.style && set.show !== false);
   const modules = script ? (settings.modules ?? []).filter((m) => m.use !== false) : [];
-  if (!sets.length && !modules.length) return [];
+  // A panorama bends straight edges, so none are drawn there.
+  if ((!sets.length && !modules.length) || scene.camera.pano) return [];
   const map = viewMapFor(doc, scene, settings);
   if (script) {
     if (!moduleRunner) throw new Error('Style modules need freestyle-py.js');
@@ -233,19 +234,30 @@ export function freestyleStrokes(doc, scene, settings = doc.render.freestyle) {
   return sets.map(({ set, index }) => ({ name: set.name, index, strokes: lineSetStrokes(set, ctx) }));
 }
 
-/** The lines of the last look at a document as an SVG picture. */
-export function freestyleSvg(doc, scene, settings = doc.render.freestyle) {
-  return strokesToSvg(freestyleStrokes(doc, scene, settings), scene.width, scene.height, { title: doc.name ?? '' });
+/** Every line of a document as an SVG picture: the plain ones too, as the style that looks most like them. */
+export function freestyleSvg(doc, scene, settings = doc.render.freestyle, { troubles = null } = {}) {
+  let wanted = settings;
+  if (settings.mode !== 'SCRIPT') {
+    const plain = { ...defaultFreestyle(), ...settings, name: 'Lines', show: true, style: undefined };
+    const sets = [...(settings.baseLines === false ? [] : [plain]), ...(settings.sets ?? [])];
+    // With plain lines alone, creases are told by their own angle.
+    const viewMap = sets.some((s) => s.style) ? settings.viewMap : { ...defaultViewMapSettings(), ...settings.viewMap, creaseAngle: 180 - (sets[0]?.crease ?? 40) };
+    wanted = { ...settings, viewMap, sets: sets.map((s) => (s.style ? s : styledFromPlain(s))) };
+  }
+  const layers = freestyleStrokes(doc, scene, wanted);
+  if (troubles) for (const { name, error } of layers) if (error) troubles.push(`${name}: ${error}`);
+  return strokesToSvg(layers, scene.width, scene.height, { title: doc.name ?? '' });
 }
 
-/** Lines over a linear image; returns a new image. `images` are for textures in line styles. */
-export function drawFreestyle(doc, scene, image, settings = doc.render.freestyle, { images = {} } = {}) {
-  if (!settings?.enabled) return image;
+/** Lines over a linear image; returns a new image. `images` are for textures in line styles, `troubles` collects what went wrong in style modules. */
+export function drawFreestyle(doc, scene, image, settings = doc.render.freestyle, { images = {}, troubles = null } = {}) {
+  if (!settings?.enabled || scene.camera.pano) return image;
   const data = image.data.slice();
   const target = { ...image, data };
   const script = settings.mode === 'SCRIPT';
   const plain = script ? [] : [...(settings.baseLines === false ? [] : [settings]), ...(settings.sets ?? []).filter((x) => x.show !== false && !x.style)];
   const styled = freestyleStrokes(doc, scene, settings);
+  if (troubles) for (const { name, error } of styled) if (error) troubles.push(`${name}: ${error}`);
   const bvh = plain.length ? buildBVH(scene.positions) : null;
   const drawPlain = (set) => {
     const cover = lineCoverage(scene, featureEdges(doc, scene.camera.position, set), { ...set, bvh });

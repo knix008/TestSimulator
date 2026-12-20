@@ -31,6 +31,8 @@ export function toonValue(toon, n, view, light) {
   if (widest <= 0) return 0;
   return step(Math.acos(clamp(v3.dot(axis, light), -1, 1)), toon) / (2 * PI * (1 - Math.cos(widest)));
 }
+/** How often toonSample goes a way its light comes from, per solid angle. */
+export const toonChance = (toon) => 1 / (2 * PI * Math.max(1e-9, 1 - Math.cos(Math.min(PI / 2, toon.size + toon.smooth))));
 /** A way on: { d, k } with how much light it carries. */
 export function toonSample(toon, n, view, r1, r2) {
   const axis = toon.glossy ? v3.sub(v3.mul(n, 2 * v3.dot(n, view)), view) : n;
@@ -240,6 +242,13 @@ export function hairValue(hair, n, view, light) {
   const up = hair.u / (2 * (h * h + hair.u * hair.u) * (w.a - w.b) * ci);
   const turn = hair.kind === 'TRANSMISSION' ? hair.v / (2 * Math.atan(PI / 2 / hair.v) * (phi * phi + hair.v * hair.v)) * (phi < PI / 2 ? 1 : 0) : (Math.cos(Math.min(PI, phi / hair.v) / 2) * 0.25) / hair.v;
   return hair.color.map((c) => c * up * turn);
+}
+/** How often hairSample goes a way, per solid angle. */
+export function hairChance(hair, n, view, light) {
+  if (hair.kind === 'PRINCIPLED') return strandValue(strand(hair, n, view, runOf(hair, n)), light).pdf;
+  // One lobe is drawn just as bright as it is.
+  const i = hair.color.indexOf(Math.max(...hair.color));
+  return hair.color[i] > 0 ? hairValue(hair, n, view, light)[i] / hair.color[i] : 0;
 }
 /** A way on from hair: { d, weight } or null. */
 export function hairSample(hair, n, view, random) {

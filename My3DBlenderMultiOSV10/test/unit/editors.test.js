@@ -352,6 +352,7 @@ describe('motion tracking', () => {
     const [p, q] = [worldMatrix(doc, follower).elements, worldMatrix(doc, marker).elements];
     for (const i of [12, 13, 14]) assert.ok(Math.abs(p[i] - q[i]) < 1e-6);
     // On screen: the clip's centre seen by a camera at the origin looking down −Z is straight ahead, at the depth.
+    Object.assign(doc.render, { width: 640, height: 480 });
     const eye = addObject(doc, { type: 'CAMERA', name: 'Eye', data: defaultCamera() });
     clip.tracks[2].points[0] = [320, 240];
     follower.constraints = [{ ...createConstraint('FOLLOW_TRACK'), clip: 'c', track: name, camera: eye.id, depth: 4 }];

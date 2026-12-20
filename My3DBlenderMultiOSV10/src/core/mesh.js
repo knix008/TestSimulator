@@ -12,6 +12,13 @@
 //   selV/selF selected vertex and face indices (edit mode); selMode 'vert' | 'edge' | 'face'
 //   marks     { seam: {edgeKey:true}, sharp: {edgeKey:true}, crease: {edgeKey:0…1} } (or absent)
 //   cornerNormals  custom split normals: per face, one [x,y,z] per corner (or absent)
+//   selE      edge mode: keys of the selected edges (absent, or no longer fitting selV: every edge with both ends selected)
+//   mask      per vertex, how far sculpting leaves it alone (0…1); faceSets per face, the number of its set (1 when missing)
+//   hideV, hideF, hideE  what is hidden in Edit Mode and while painting (see meshhide.js)
+//   faceSmooth  per face: smooth or flat, where that differs from the mesh's own `smooth` (or absent)
+//   uvLayers, uvActive  several UV maps: [{ name, uvs }], the active one's `uvs` living in mesh.uvs (absent: one map, 'UVMap')
+//   uvRender  the name of the map pictures are drawn with (absent: the first)
+//   uvPins, uvSel, uvSelE  UV corners 'face:corner' that are pinned, selected, or whose edge to the next corner is selected
 export const v3 = {
   add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
   sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -28,7 +35,9 @@ export function createMesh(verts = [], faces = [], extra = {}) {
   return { verts, faces, loose: [], uvs: null, faceMat: null, colors: null, vgroups: [], shapeKeys: [], smooth: false, selV: [], selF: [], selMode: 'vert', ...extra };
 }
 
-export const cloneMesh = (mesh) => structuredClone(mesh);
+// Lists of small lists are copied by hand, which is several times faster than structuredClone.
+const copyOf = (v) => (Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? structuredClone(v) : v);
+export function cloneMesh(mesh) { const out = {}; for (const key of Object.keys(mesh)) out[key] = copyOf(mesh[key]); return out; }
 
 export const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
@@ -180,20 +189,37 @@ export function triangulateIndices(mesh) {
   return out;
 }
 
+/** Colours by face and corner when the mesh's active colour attribute lives on corners (namedvalues.js), else null. */
+export function cornerColors(mesh) {
+  const a = mesh.colors || !mesh.activeColor ? null : mesh.attributes?.[mesh.activeColor];
+  if (a?.domain !== 'CORNER' || !/COLOR$/.test(a.type)) return null;
+  let at = 0;
+  return mesh.faces.map((f) => f.map(() => a.values[at++] ?? [1, 1, 1, 1]));
+}
+
+/** The UV map pictures are drawn with. */
+export function renderedUVs(mesh) {
+  if (!mesh.uvLayers?.length) return mesh.uvs;
+  const at = Math.max(0, mesh.uvLayers.findIndex((l) => l.name === mesh.uvRender));
+  return at === (mesh.uvActive ?? 0) ? mesh.uvs : mesh.uvLayers[at].uvs ?? mesh.uvs;
+}
+
 /**
  * Flat arrays for drawing or ray tracing. `triFace[t]` = source face of triangle t. Smooth shading shares vertex
  * normals; flat shading gives each face its own.
  */
 export function toTriangles(mesh) {
-  const corners = mesh.cornerNormals ?? (mesh.smooth && hasMarks(mesh, 'sharp') ? splitNormals(mesh) : null);
+  const corners = mesh.cornerNormals ?? (mesh.faceSmooth || (mesh.smooth && hasMarks(mesh, 'sharp')) ? splitNormals(mesh) : null);
   const vn = mesh.smooth && !corners ? vertexNormals(mesh) : null;
   const positions = [];
   const normals = [];
   const uvs = [];
-  const colors = mesh.colors ? [] : null;
+  const tints = cornerColors(mesh);
+  const colors = mesh.colors || tints ? [] : null;
   const triFace = [];
   const triMat = [];
   const cornerVerts = [];
+  const map = renderedUVs(mesh);
   mesh.faces.forEach((face, f) => {
     const fn = vn ? null : faceNormal(mesh, face);
     for (const t of triangulateFace(mesh, face)) {
@@ -204,9 +230,9 @@ export function toTriangles(mesh) {
         cornerVerts.push(i);
         const n = corners?.[f]?.[corner] ?? (vn ? vn[i] : fn);
         normals.push(n[0], n[1], n[2]);
-        const uv = mesh.uvs?.[f]?.[corner];
+        const uv = map?.[f]?.[corner];
         uvs.push(uv ? uv[0] : 0, uv ? uv[1] : 0);
-        if (colors) { const c = mesh.colors[i] ?? [1, 1, 1]; colors.push(c[0], c[1], c[2]); }
+        if (colors) { const c = (tints ? tints[f]?.[corner] : mesh.colors[i]) ?? [1, 1, 1]; colors.push(c[0], c[1], c[2]); }
       }
       triFace.push(f);
       triMat.push(mesh.faceMat?.[f] ?? 0);
@@ -238,6 +264,7 @@ export function splitNormals(mesh) {
   for (const e of edgeMap(mesh).values()) {
     if (e.faces.length !== 2 || edgeMark(mesh, 'sharp', e.a, e.b)) continue;
     const [f, g] = e.faces;
+    if (mesh.faceSmooth && !(mesh.faceSmooth[f] && mesh.faceSmooth[g])) continue;
     if (f === g) continue;
     parent[find(corner(f, e.a))] = find(corner(g, e.a));
     parent[find(corner(f, e.b))] = find(corner(g, e.b));
@@ -284,34 +311,94 @@ export function closestOnTriangle(p, a, b, c) {
 
 export const selVSet = (mesh) => new Set(mesh.selV ?? []);
 
-/** Selected faces: explicit in face mode, otherwise every face whose vertices are all selected. */
+/** A number that changes with the chosen vertices. */
+const traceOf = (mesh) => { let h = mesh.selV.length; for (const i of mesh.selV) h = (h + Math.imul(i + 1, 0x9e3779b1)) | 0; return h; };
+/**
+ * Chooses exactly these, also what the mode by itself cannot say: a vertex without its edges, an edge between two chosen vertices that is not chosen, edges
+ * without faces in face mode. ends: the ends of the edges are chosen too. It holds until something else is chosen.
+ */
+export function selectExactly(mesh, { verts = [], edges = [], faces = [], ends = true }) {
+  const on = new Set(verts);
+  if (ends) for (const key of edges) for (const v of key.split('_')) on.add(Number(v));
+  mesh.selV = [...on];
+  mesh.selE = [...new Set(edges)];
+  mesh.selF = [...new Set(faces)];
+  mesh.selOwn = { mode: mesh.selMode, trace: traceOf(mesh) };
+}
+/** Whether the chosen edges and faces stand as they are, whatever the vertices would say. */
+const exact = (mesh) => { const own = mesh.selOwn; if (!own || !mesh.selE || !mesh.selF) return false; if (own.mode === mesh.selMode && own.trace === traceOf(mesh)) return true; delete mesh.selOwn; return false; };
+
+/** The edges chosen one by one in edge mode, as a set of keys; null when the vertices say it all (or were changed since). */
+export function edgeSelection(mesh) {
+  if (exact(mesh)) return new Set(mesh.selE);
+  if (mesh.selMode !== 'edge' || !mesh.selE?.length) return null;
+  const ends = new Set();
+  for (const key of mesh.selE) { const at = key.indexOf('_'); ends.add(Number(key.slice(0, at))); ends.add(Number(key.slice(at + 1))); }
+  const sel = selVSet(mesh);
+  if (ends.size !== sel.size) return null;
+  for (const i of ends) if (!sel.has(i)) return null;
+  return new Set(mesh.selE);
+}
+
+/** Selected faces: explicit in face mode, otherwise every face whose edges (edge mode) or vertices are all selected. */
 export function selectedFaces(mesh) {
   if (mesh.selMode === 'face') return [...new Set(mesh.selF ?? [])].filter((f) => f < mesh.faces.length);
+  if (exact(mesh)) return mesh.selF.filter((f) => f < mesh.faces.length);
   const sel = selVSet(mesh);
+  const edges = edgeSelection(mesh);
+  const hidden = mesh.hideF?.length ? new Set(mesh.hideF) : null;
   const out = [];
-  mesh.faces.forEach((face, f) => { if (face.every((i) => sel.has(i))) out.push(f); });
+  mesh.faces.forEach((face, f) => {
+    if (hidden?.has(f) || !face.every((i) => sel.has(i))) return;
+    if (!edges || face.every((v, i) => edges.has(edgeKey(v, face[(i + 1) % face.length])))) out.push(f);
+  });
   return out;
 }
 
 export function selectedEdges(mesh) {
-  const sel = selVSet(mesh);
   const out = [];
-  for (const e of edgeMap(mesh).values()) if (sel.has(e.a) && sel.has(e.b)) out.push(e);
+  if (exact(mesh)) { const own = new Set(mesh.selE); for (const [key, e] of edgeMap(mesh)) if (own.has(key)) out.push(e); return out; }
+  if (mesh.selMode === 'face') {
+    const faces = new Set(mesh.selF ?? []);
+    for (const e of edgeMap(mesh).values()) if (e.faces.some((f) => faces.has(f))) out.push(e);
+    return out;
+  }
+  const sel = selVSet(mesh);
+  const edges = edgeSelection(mesh);
+  const hidden = mesh.hideE?.length ? new Set(mesh.hideE) : null;
+  for (const [key, e] of edgeMap(mesh)) if (edges ? edges.has(key) : sel.has(e.a) && sel.has(e.b) && !hidden?.has(key)) out.push(e);
   return out;
+}
+
+/** Selects edges (keys), with the vertices and faces that come with them. */
+export function setEdgeSelection(mesh, keys) {
+  delete mesh.selOwn;
+  mesh.selE = [...new Set(keys)];
+  mesh.selV = [...new Set(mesh.selE.flatMap((key) => key.split('_').map(Number)))];
+  const chosen = new Set(mesh.selE);
+  mesh.selF = mesh.faces.flatMap((face, f) => (face.every((v, i) => chosen.has(edgeKey(v, face[(i + 1) % face.length]))) ? [f] : []));
 }
 
 /** Sets the face selection and the vertices it covers. */
 export function setFaceSelection(mesh, faces) {
+  delete mesh.selE;
+  delete mesh.selOwn;
   mesh.selF = [...new Set(faces)];
   mesh.selV = [...new Set(mesh.selF.flatMap((f) => mesh.faces[f] ?? []))];
 }
 
 export function selectAll(mesh) {
-  mesh.selV = mesh.verts.map((_, i) => i);
-  mesh.selF = mesh.faces.map((_, i) => i);
+  delete mesh.selE;
+  delete mesh.selOwn;
+  const [verts, faces] = [new Set(mesh.hideV ?? []), new Set(mesh.hideF ?? [])];
+  mesh.selV = mesh.verts.map((_, i) => i).filter((i) => !verts.has(i));
+  mesh.selF = mesh.faces.map((_, i) => i).filter((f) => !faces.has(f));
+  if (faces.size && mesh.selMode === 'face') mesh.selV = [...new Set(mesh.selF.flatMap((f) => mesh.faces[f]))];
 }
 
 export function selectNone(mesh) {
+  delete mesh.selE;
+  delete mesh.selOwn;
   mesh.selV = [];
   mesh.selF = [];
 }
@@ -360,6 +447,12 @@ export function removeVerts(mesh, drop) {
     }
     mesh.marks[kind] = next;
   }
+  if (mesh.hideV) { mesh.hideV = mesh.hideV.map((i) => remap[i]).filter((i) => i >= 0); if (!mesh.hideV.length) delete mesh.hideV; }
+  for (const list of ['selE', 'hideE']) {
+    if (!mesh[list]) continue;
+    mesh[list] = mesh[list].flatMap((key) => { const [a, b] = key.split('_').map(Number); return remap[a] >= 0 && remap[b] >= 0 ? [edgeKey(remap[a], remap[b])] : []; });
+    if (!mesh[list].length) delete mesh[list];
+  }
   return mesh;
 }
 
@@ -370,6 +463,7 @@ export function filterFaces(mesh, keep) {
   const uvs = mesh.uvs ? [] : null;
   const faceMat = mesh.faceMat ? [] : null;
   const cornerNormals = mesh.cornerNormals ? [] : null;
+  const keepCount = mesh.faces.length;
   mesh.faces.forEach((face, f) => {
     if (!keep(f)) return;
     remap.set(f, faces.length);
@@ -382,6 +476,16 @@ export function filterFaces(mesh, keep) {
   mesh.uvs = uvs;
   mesh.faceMat = faceMat;
   if (cornerNormals) mesh.cornerNormals = cornerNormals;
+  if (mesh.faceMarks) mesh.faceMarks = [...remap.keys()].map((f) => Boolean(mesh.faceMarks[f]));
+  if (mesh.faceSmooth) mesh.faceSmooth = [...remap.keys()].map((f) => Boolean(mesh.faceSmooth[f]));
+  if (mesh.faceStrength) mesh.faceStrength = [...remap.keys()].map((f) => mesh.faceStrength[f] ?? 0);
+  if (mesh.faceSets) mesh.faceSets = [...remap.keys()].map((f) => mesh.faceSets[f] ?? 1);
+  for (const layer of mesh.uvLayers ?? []) if (layer.uvs) layer.uvs = [...remap.keys()].map((f) => layer.uvs[f] ?? null);
+  if (mesh.hideF) { mesh.hideF = mesh.hideF.filter((f) => remap.has(f)).map((f) => remap.get(f)); if (!mesh.hideF.length) delete mesh.hideF; }
+  for (const name of ['uvPins', 'uvSel', 'uvSelE']) {
+    if (!mesh[name] || remap.size === keepCount) continue;
+    mesh[name] = Object.fromEntries(Object.entries(mesh[name]).flatMap(([key, on]) => { const at = key.indexOf(':'); const f = remap.get(Number(key.slice(0, at))); return f === undefined ? [] : [[`${f}${key.slice(at)}`, on]]; }));
+  }
   mesh.selF = (mesh.selF ?? []).filter((f) => remap.has(f)).map((f) => remap.get(f));
   return mesh;
 }
@@ -392,6 +496,11 @@ export function addFace(mesh, face, like = null) {
   if (mesh.uvs) mesh.uvs.push(null);
   if (mesh.faceMat) mesh.faceMat.push(like == null ? 0 : mesh.faceMat[like] ?? 0);
   if (mesh.cornerNormals) mesh.cornerNormals.push(null);
+  if (mesh.faceSets) mesh.faceSets[mesh.faces.length - 1] = like == null ? 1 : mesh.faceSets[like] ?? 1;
+  if (mesh.faceSmooth) mesh.faceSmooth[mesh.faces.length - 1] = like !== null ? Boolean(mesh.faceSmooth[like]) : mesh.smooth;
+  if (mesh.faceStrength) mesh.faceStrength[mesh.faces.length - 1] = like !== null ? mesh.faceStrength[like] ?? 0 : 0;
+  for (const layer of mesh.uvLayers ?? []) layer.uvs?.push(null);
+  if (mesh.faceMarks) mesh.faceMarks[mesh.faces.length - 1] = like !== null && Boolean(mesh.faceMarks[like]);
   return mesh.faces.length - 1;
 }
 

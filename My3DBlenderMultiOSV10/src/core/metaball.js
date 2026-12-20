@@ -101,7 +101,7 @@ export function polygonizeField(field, min, max, cell, threshold = 1) {
 }
 
 export function metaballToMesh(data) {
-  const elements = data.elements ?? [];
+  const elements = (data.elements ?? []).filter((e) => !e.hide);
   if (!elements.length) return createMesh();
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];

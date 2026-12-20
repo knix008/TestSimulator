@@ -1,27 +1,43 @@
 // Grid simulations, baked frame by frame: what smoke and fire (smoke.js), liquid (FLIP, here) and Dynamic Paint (dynpaint.js) share, and
 // the volumes a renderer sees.
 //
-// Results are big arrays, so they live in `simCache`, outside the document: undo does not throw them away, and a saved file
-// stays small. An opened file needs its simulations baked again, which `simBaked` tells the interface.
+// Results are big arrays, so they live in `simCache`, outside the document: undo does not throw them away. cachestore.js puts
+// them in a project's file and brings them back.
 import { Vector3 } from 'three';
 import { getMaterial, isVisible, setFrame, worldMatrix, evaluatedMesh } from './doc.js';
+import { hasTrees, treeVolumes } from './gn/scene.js';
 import { mediumFromTree, objectRecord, volumeTree } from './volumes.js';
 import { boundingBox, v3 } from './mesh.js';
 import { polygonizeField } from './metaball.js';
 import { noise3 } from './noise.js';
-import { volumeRecord } from './volumeobj.js';
+import { shutterOffset, volumeRecord } from './volumeobj.js';
 import { defaultFieldWeights, fieldsForce, prepareFields } from './fields.js';
 
-export { bakeSmoke, createSmokeState, smokeStep } from './smoke.js';
+export { bakeSmoke, createSmokeState, smokeFrames, smokeStep } from './smoke.js';
 export { applyDynamicPaint, bakeDynamicPaint, dynamicPaintImages } from './dynpaint.js';
 
-export const simCache = new Map();
+/** Results by name. What a file brought is opened when it is first asked for (`later`). */
+class Results extends Map {
+  late = new Map();
+  later(key, open) { super.delete(key); this.late.set(key, open); }
+  get(key) {
+    if (this.late.has(key)) { const made = this.late.get(key)(); if (made) this.set(key, made); return made; }
+    return super.get(key);
+  }
+  has(key) { return super.has(key) || this.late.has(key); }
+  set(key, value) { this.late?.delete(key); return super.set(key, value); }
+  delete(key) { const there = this.late.delete(key); return super.delete(key) || there; }
+  clear() { this.late.clear(); super.clear(); }
+  keys() { return [...super.keys(), ...this.late.keys()][Symbol.iterator](); }
+}
+export const simCache = new Results();
 let version = 0;
 export const simVersion = () => version;
-export const simBaked = (obj) => simCache.has(obj.id);
+export const simBaked = (obj) => simCache.get(obj.id) !== undefined;
 export const simChanged = () => { version++; };
 export function clearSimCache(id = null) {
-  if (id) simCache.delete(id); else simCache.clear();
+  if (id) guideCache.delete(id); else guideCache.clear();
+  if (id) { for (const key of [...simCache.keys()]) if (key === id || key.startsWith(`${id}/`)) simCache.delete(key); } else simCache.clear();
   version++;
 }
 
@@ -51,6 +67,9 @@ export const worldVerts = (doc, obj, frame = doc.frame) => {
   const p = new Vector3();
   return mesh ? mesh.verts.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(m); return [p.x, p.y, p.z]; }) : [];
 };
+
+/** The box of a liquid's domain: its own mesh's, not that of the liquid which stands in its place once baked. */
+export const domainBox = (doc, obj) => boundingBox(worldVerts(doc, obj.fluid ? { ...obj, fluid: null } : obj));
 
 /** The grid a domain gives: `res` cells on its longest side. */
 export function domainGrid(doc, obj, res) {
@@ -168,8 +187,8 @@ export function makeObstacles(doc, domain, grid) {
 
 // ─────────────── the air of a baked domain, for fields and for guiding other domains
 
-/** Is there anything that reads this domain's air: a fluid-flow field, or another domain it guides? */
-export const airNeeded = (doc, domain) => doc.objects.some((o) => (o.field?.kind === 'FLUIDFLOW' && o.field.source === domain.id) || (o !== domain && [o.smoke, o.fluid].some((s) => s?.guiding && s.guideSource === 'DOMAIN' && s.guideParent === domain.id)));
+/** Is there anything that reads this domain's air: smoke blurred by its motion, a fluid-flow field, or another domain it guides? */
+export const airNeeded = (doc, domain) => Boolean(domain.smoke && doc.render?.motionBlur?.enabled) || doc.objects.some((o) => (o.field?.kind === 'FLUIDFLOW' && o.field.source === domain.id) || (o !== domain && [o.smoke, o.fluid].some((s) => s?.guiding && s.guideSource === 'DOMAIN' && s.guideParent === domain.id)));
 
 /** How the fluid of a baked domain moves at a point (world units a second), and how thick it is there (0…1); null outside it. */
 export function airAt(id, frame, point) {
@@ -198,6 +217,36 @@ export function airAt(id, frame, point) {
  * frame), blur }, or null. The guides are objects with `fluidGuide`, by how they move, or the air of another baked domain.
  */
 export function guideOf(doc, domain, settings, box, frame) {
+  const found = guideField(doc, domain, settings, box, frame);
+  if (!found) return null;
+  const reach = Math.max(0, Math.floor((settings.guideBeta ?? 5) / 2));
+  return { ...found, share: 1 / (1 + Math.max(0, settings.guideAlpha ?? 2)), blur: (f) => blurWithin(f, found.weight, box.n, reach) };
+}
+/** Guides that were baked before the fluid: domain id → { n, start, end, frames: { [frame]: { weight, velocity } or null } }, over the whole domain. */
+export const guideCache = new Results();
+/** The guide of a frame, the baked one where there is one. `lo`: the cell at which a box that follows its smoke begins. */
+export function guideAt(doc, domain, settings, box, frame, lo = [0, 0, 0]) {
+  const baked = settings.guiding ? guideCache.get(domain.id) : null;
+  if (!baked || !(frame in baked.frames)) return guideOf(doc, domain, settings, box, frame);
+  const found = baked.frames[frame];
+  if (!found) return null;
+  const [nx, ny, nz] = box.n;
+  let { weight, velocity } = found;
+  if (lo.some(Boolean) || box.n.some((x, k) => x !== baked.n[k])) {
+    weight = new Float32Array(nx * ny * nz); velocity = new Float32Array(nx * ny * nz * 3);
+    for (let k = 0, c = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) {
+      const [x, y, z] = [i + lo[0], j + lo[1], k + lo[2]];
+      if (x < 0 || y < 0 || z < 0 || x >= baked.n[0] || y >= baked.n[1] || z >= baked.n[2]) continue;
+      const o = x + y * baked.n[0] + z * baked.n[0] * baked.n[1];
+      weight[c] = found.weight[o];
+      for (let a = 0; a < 3; a++) velocity[c * 3 + a] = found.velocity[o * 3 + a];
+    }
+  }
+  const reach = Math.max(0, Math.floor((settings.guideBeta ?? 5) / 2));
+  return { weight, velocity, share: 1 / (1 + Math.max(0, settings.guideAlpha ?? 2)), blur: (f) => blurWithin(f, weight, box.n, reach) };
+}
+/** How the guides move in each cell at a frame: { weight, velocity }, or null where nothing guides. */
+export function guideField(doc, domain, settings, box, frame) {
   if (!settings.guiding) { guideWas.delete(domain); return null; }
   const [nx, ny, nz] = box.n;
   const size = nx * ny * nz;
@@ -235,9 +284,7 @@ export function guideOf(doc, domain, settings, box, frame) {
     }
     guideWas.set(domain, now);
   }
-  if (!any) return null;
-  const reach = Math.max(0, Math.floor((settings.guideBeta ?? 5) / 2));
-  return { weight, velocity, share: 1 / (1 + Math.max(0, settings.guideAlpha ?? 2)), blur: (f) => blurWithin(f, weight, box.n, reach) };
+  return any ? { weight, velocity } : null;
 }
 const guideWas = new WeakMap();
 /** Forgets where a domain's guides were: every bake starts from rest. */
@@ -289,18 +336,22 @@ export function volumeGrid(data) {
 
 const NEUTRAL = { colour: [0.8, 0.8, 0.8], density: 4, emission: [0, 0, 0], emissionStrength: 0, flame: [1, 0.45, 0.1], flameStrength: 12 };
 
-/** Every volume in a scene at a frame: { min, max, n, density (0…255), flame, sigma, albedo, emission, flameColor }. */
-export function sceneVolumes(doc, { frame = doc.frame, images = null } = {}) {
+/** Every volume in a scene at a frame: { min, max, n, density (0…255), flame, sigma, albedo, emission, flameColor, blur (with `motion`, the open shutter) }. */
+export function sceneVolumes(doc, { frame = doc.frame, images = null, motion = null } = {}) {
   const out = [];
+  // Smoke was baked with its air: how far that goes while the shutter is open.
+  const smokeBlur = ({ air }) => (motion && air ? { blur: { n: air.n, min: air.min, max: air.min.map((x, k) => x + air.n[k] * air.cell[k]), field: air.velocity.map((x) => (x * motion.shutter) / motion.fps), offset: shutterOffset(motion) } } : {});
   const treeOf = (obj) => volumeTree((obj.materials ?? []).map((id) => getMaterial(doc, id)));
   for (const obj of doc.objects) {
     if (!isVisible(doc, obj) || obj.hideRender) continue;
+    for (const grids of treeVolumes(doc, obj, { frame, render: images != null })) { const made = volumeRecord(doc, grids, { frame, tree: treeOf(grids), images, motion }); if (made) out.push(made); }
     if (obj.type === 'VOLUME') {
-      const made = volumeRecord(doc, obj, { frame, tree: treeOf(obj), images });
+      if (hasTrees(obj, images != null)) continue;
+      const made = volumeRecord(doc, obj, { frame, tree: treeOf(obj), images, motion });
       if (made) out.push(made);
     } else if (obj.smoke) {
       const cache = simCache.get(obj.id);
-      const data = cache?.frames[Math.max(cache.start, Math.min(cache.end, frame))];
+      const data = cache?.frames[Math.max(cache.start, Math.min(cache.end, Math.round(frame)))];
       if (!data) continue;
       const tree = treeOf(obj);
       if (tree) {
@@ -308,15 +359,16 @@ export function sceneVolumes(doc, { frame = doc.frame, images = null } = {}) {
         const heat = data.heat ?? data.temperature ?? null;
         const read = (c) => { const [density, flame, hot] = [data.density[c] / 255, data.flame ? data.flame[c] / 255 : 0, heat ? heat[c] / (heat instanceof Uint8Array ? 255 : 1) : 0]; const tint = data.color ? [data.color[c * 3] / 255, data.color[c * 3 + 1] / 255, data.color[c * 3 + 2] / 255] : obj.smoke.colour ?? NEUTRAL.colour; return { density, flame, temperature: hot || flame, heat: hot, color: tint, empty: !density && !flame }; };
         const made = mediumFromTree(tree, { id: obj.id, grid: { min, max, n, cell: [0, 1, 2].map((k) => (max[k] - min[k]) / n[k]) }, read, object: objectRecord(obj, worldMatrix(doc, obj), null), images });
-        if (made) out.push(made);
+        if (made) out.push({ ...made, ...smokeBlur(data) });
         continue;
       }
-      out.push({ id: obj.id, min: data.min ?? cache.min, max: data.max ?? cache.max, n: data.n ?? cache.n, density: data.density, flame: data.flame, sigma: obj.smoke.density ?? NEUTRAL.density, albedo: obj.smoke.colour ?? NEUTRAL.colour, emission: [0, 0, 0], flameColor: (obj.smoke.flame ?? NEUTRAL.flame).map((c) => c * (obj.smoke.flameStrength ?? NEUTRAL.flameStrength)) });
+      out.push({ id: obj.id, min: data.min ?? cache.min, max: data.max ?? cache.max, n: data.n ?? cache.n, density: data.density, flame: data.flame, sigma: obj.smoke.density ?? NEUTRAL.density, albedo: obj.smoke.colour ?? NEUTRAL.colour, emission: [0, 0, 0], flameColor: (obj.smoke.flame ?? NEUTRAL.flame).map((c) => c * (obj.smoke.flameStrength ?? NEUTRAL.flameStrength)), ...smokeBlur(data) });
     }
   }
   // Meshes whose material has a Volume: the shape filled, cell by cell, with what the tree says at each place.
-  for (const obj of doc.objects) {
-    if (obj.type !== 'MESH' || obj.smoke || !isVisible(doc, obj) || obj.hideRender) continue;
+  for (const own of doc.objects) {
+    if (own.type !== 'MESH' || own.smoke || !isVisible(doc, own) || own.hideRender) continue;
+    const obj = hasTrees(own) ? { ...own, materials: evaluatedMesh(doc, own, { frame, apart: {} })?.materials ?? own.materials } : own;
     const tree = treeOf(obj);
     if (!tree) continue;
     const material = obj.materials.map((id) => getMaterial(doc, id)).find((m) => m?.nodes === tree);
@@ -733,12 +785,27 @@ export function liquidSurface(particles, min, max, h, radius = 1.6) {
   return mesh;
 }
 
+/** Runs a bake that is written frame by frame (a generator) to its end, and puts the scene back at its frame. */
+export function runThrough(doc, frames, { start, end, onProgress }) {
+  const back = doc.frame;
+  for (const f of frames) onProgress?.((f - start + 1) / (end - start + 1));
+  setFrame(doc, back);
+}
+
 /** Bakes a liquid domain: flow objects' volumes are filled at the start (GEOMETRY) or keep pouring in (INFLOW). */
 export function bakeLiquid(doc, domain, { start = doc.frameStart, end = doc.frameEnd, onProgress = null } = {}) {
+  runThrough(doc, liquidFrames(doc, domain, { start, end }), { start, end, onProgress });
+  return simCache.get(domain.id);
+}
+
+/**
+ * The same, a frame each time it is asked: what is done so far is there to see. `apart`: only the liquid itself; its foam and its surface are baked on
+ * their own (fluidparts.js), so every frame keeps what they need.
+ */
+export function* liquidFrames(doc, domain, { start, end, apart = false }) {
   const settings = domain.fluid ?? defaultLiquidDomain();
-  const back = doc.frame;
   setFrame(doc, start);
-  const box = boundingBox(worldVerts(doc, domain));
+  const box = domainBox(doc, domain);
   const liquid = createLiquid(box.min, box.max, settings.res);
   liquid.adaptive = Boolean(settings.adaptive);
   const grid = { min: box.min, n: liquid.n, cell: [0, 1, 2].map(() => liquid.h) };
@@ -768,6 +835,8 @@ export function bakeLiquid(doc, domain, { start = doc.frameStart, end = doc.fram
     addLiquidBox(liquid, b.min, b.max, { perCell: settings.particlesPerCell, velocity: flow.fluidFlow.velocity, inside: insideOf(flow) });
   }
   const frames = {};
+  const made = { kind: 'LIQUID', min: box.min, max: box.max, h: liquid.h, start, end: start, frames, meshes: new Map(), foamSize: settings.foamSize ?? 0.15, fps: doc.fps, adaptive: liquid.adaptive, meshDetail: settings.meshDetail ?? 0.75, meshRadius: settings.meshRadius ?? 1.5 };
+  if (apart) { made.n = [...liquid.n]; made.apart = true; }
   const dt = 1 / (doc.fps || 24);
   let secondary = [];
   for (let f = start; f <= end; f++) {
@@ -780,18 +849,17 @@ export function bakeLiquid(doc, domain, { start = doc.frameStart, end = doc.fram
     }
     const fields = settings.fieldWeights ? prepareFields(doc, { exclude: domain, weights: settings.fieldWeights }).filter((r) => r.kind !== 'BOID' && r.f.source !== domain.id) : [];
     if (fields.length) liquid.particles.forEach((p, q) => { const force = fieldsForce(fields, p, liquid.velocities[q]); for (let a = 0; a < 3; a++) liquid.velocities[q][a] += force[a] * dt; });
-    liquid.guide = guideOf(doc, domain, settings, grid, f);
+    liquid.guide = guideAt(doc, domain, settings, grid, f);
     liquidStep(liquid, { dt, gravity: v3.mul(doc.gravity, settings.fieldWeights?.gravity ?? 1), flip: settings.flip, viscosity: settings.viscosity ?? 0, tension: settings.surfaceTension ?? 0 });
-    if (settings.foam) secondary = stepSecondary(liquid, secondary, { dt, gravity: doc.gravity, threshold: settings.foamThreshold ?? 1.5, rate: settings.foamRate ?? 60, life: settings.foamLife ?? 1.5, seed: f });
+    if (settings.foam && !apart) secondary = stepSecondary(liquid, secondary, { dt, gravity: doc.gravity, threshold: settings.foamThreshold ?? 1.5, rate: settings.foamRate ?? 60, life: settings.foamLife ?? 1.5, seed: f });
     const speeds = new Float32Array(liquid.velocities.length * 3);
     liquid.velocities.forEach((v, q) => speeds.set(v, q * 3));
-    frames[f] = { particles: liquid.particles.map((p) => [p[0], p[1], p[2]]), speeds, cells: liquid.cells ?? 0, ...(keepAir ? { air: liquidAir(liquid) } : {}), foam: secondary.map((b) => [b.p[0], b.p[1], b.p[2], b.kind ?? 1]) };
-    onProgress?.((f - start + 1) / (end - start + 1));
+    frames[f] = { particles: liquid.particles.map((p) => [p[0], p[1], p[2]]), speeds, cells: liquid.cells ?? 0, ...(keepAir ? { air: liquidAir(liquid) } : {}), foam: secondary.map((b) => [b.p[0], b.p[1], b.p[2], b.kind ?? 1]), ...(apart ? { solid: liquid.solid } : {}) };
+    made.end = f;
+    simCache.set(domain.id, made);
+    version++;
+    yield f;
   }
-  setFrame(doc, back);
-  simCache.set(domain.id, { kind: 'LIQUID', min: box.min, max: box.max, h: liquid.h, start, end, frames, meshes: new Map(), foamSize: settings.foamSize ?? 0.15, fps: doc.fps, adaptive: liquid.adaptive });
-  version++;
-  return simCache.get(domain.id);
 }
 
 /** The liquid's speed on its grid, the mean of the particles of each cell. */
@@ -831,9 +899,11 @@ export const domainParticles = (doc, domain, kind, frame, share = 1) => domainCl
 export function liquidMeshAt(doc, domain, frame = doc.frame) {
   const cache = simCache.get(domain.id);
   if (cache?.kind !== 'LIQUID') return null;
-  const f = Math.max(cache.start, Math.min(cache.end, frame));
+  const f = Math.max(cache.start, Math.min(cache.end, Math.round(frame)));
+  // A surface that is baked on its own is there once it is baked.
+  if (cache.apart && !cache.surfaces) return null;
   if (!cache.meshes.has(f)) {
-    const h = cache.h * 0.75;
+    const h = cache.h * (cache.meshDetail ?? 0.75);
     let [min, max] = [cache.min, cache.max];
     const ps = cache.frames[f].particles;
     if (cache.adaptive && ps.length) {
@@ -842,7 +912,7 @@ export function liquidMeshAt(doc, domain, frame = doc.frame) {
       min = cache.min.map((x, k) => x + Math.max(0, Math.floor((b.min[k] - x) / h) - 3) * h);
       max = cache.max.map((x, k) => Math.min(x, b.max[k] + 4 * h));
     }
-    const surface = liquidSurface(ps, min, max, h, 1.5);
+    const surface = liquidSurface(ps, min, max, h, cache.meshRadius ?? 1.5);
     const foam = cache.frames[f].foam ?? [];
     cache.meshes.set(f, foam.length ? addSecondaryGeometry(surface, foam, cache.h * (cache.foamSize ?? 0.15)) : surface);
   }

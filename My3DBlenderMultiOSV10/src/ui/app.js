@@ -1,28 +1,45 @@
 // The application: the document and its history, the top bar, workspaces, the area tree, the status bar, keys.
 import { decodeImages, encodeImageData, setRenderThreads } from './render.js';
+import { setNewCurveSmoothing } from '../core/anim.js';
 import { activeObject, createDefaultScene, createDocument, deserialize, evaluatedMesh, sceneStats, serialize, setFrame } from '../core/doc.js';
 import { coverage, FEATURES } from '../core/features.js';
+import { setTextureImages } from '../core/textures.js';
 import { History } from '../core/history.js';
-import { adjustLast, allOps, canRun, getOp, run, touch } from '../core/ops.js';
+import { activeLayer } from '../core/viewlayers.js';
+import { adjustLast, allOps, canRun, getOp, run, SELECTION_ONLY, touch } from '../core/ops.js';
 import { THEMES, resolveTheme, themeVars, themesByMode } from '../core/themes.js';
-import { appInfo, isTauri, onCloseRequested, onMaximizedChange, quit, setLanguageNative, setMinWidth, setWindowTheme, setWindowTitle, startupFiles, windowAction, windowReady, openExternal, startResize, invoke, readFont, listFonts, getUiZoom, setUiZoom, toggleFullscreen } from '../platform/native.js';
+import { appInfo, isTauri, onCloseRequested, onMaximizedChange, quit, setLanguageNative, setMinWidth, setWindowTheme, setWindowTitle, startupFiles, windowAction, windowReady, openExternal, startResize, invoke, readFont, listFonts, getUiZoom, setUiZoom, toggleFullscreen, saveTextFile } from '../platform/native.js';
+import { inTurn } from '../platform/popout.js';
 import { aboutMark, gripDots, h, replace, taegukgi, themeSwatch, unionJack } from './dom.js';
 import { ask, closeAllDialogs, dialogDocuments, openDialog, queryAll, showError } from './dialogs.js';
+import { droppedFolder, importerOf } from './scenefilesui.js';
+import { takeStored } from '../core/cachestore.js';
 import { createTimeline, createDopeSheet, createGraph, createNLA } from './editors/anim.js';
-import { createConsole, createImageEditor, createInfo, createSpreadsheet, createTextEditor, createUVEditor } from './editors/misc.js';
+import { createImageEditor } from './editors/misc.js';
+import { createUVEditor } from './uvui.js';
+import { createTextEditor } from './editors/texteditor.js';
+import { createConsole, createInfo } from './editors/logeditors.js';
+import { createSpreadsheet } from './editors/sheeteditor.js';
 import { createNodeEditor } from './editors/nodes.js';
 import { createOutliner } from './editors/outliner.js';
 import { createProperties } from './editors/properties.js';
 import { createView3D } from './editors/view3d.js';
 import { getLanguage, nameOf, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
-import { WORKSPACES, workspaceById } from './layouts.js';
+import { createWorkspaces } from './workspaces.js';
+import { searchDialog } from './searchui.js';
+import { readBytes } from './transferui.js';
+import { connectWindow, openKeymapWindow, registerWindowUi, themePage } from './windowui.js';
+import { followHeld } from './livesculpt.js';
+import { createLive } from './liveupdate.js';
+import { modeOfDoc } from '../core/brushes.js';
+import { closeArea, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
 import { closeMenus, menuOpen, menuTitle, openMenu, openMenuBelow } from './menus.js';
 import { createTutorial } from './tutorial.js';
 import { TUTORIAL_PICTURE } from '../core/tutorial.js';
 import { createLibraryPanel, useLibraryItem } from './library.js';
 import { getFont, parseFont, registerFont } from '../core/ttf.js';
-import { setFallbackFont, setMissingFontHook } from '../core/text3d.js';
+import { setFallbackFont, setMissingFontHook, TEXT_FONTS } from '../core/text3d.js';
 import { createSoundPlayer } from './sound.js';
 import { registerUiOps, fileMenuItems, loadProjectText, recentFiles, setRecentFiles, setRecentLimit } from './uiops.js';
 import { createAi } from './ai.js';
@@ -32,12 +49,16 @@ import { mousePage, navigationPage, statusMouseHints } from './mouseprefs.js';
 import { MOUSE_DEFAULTS, migrateMouse } from '../core/mouse.js';
 import { normalizeAi } from '../ai/providers.js';
 
+import { registerAssetUi } from './assetui.js';
 import { createAssetBrowser } from './editors/assets.js';
 import { backgroundOptions, createStartScreen, sampleBrowser } from './startscreen.js';
+import { watchHeader } from './headerfit.js';
 import { createClipEditor } from './editors/clip.js';
 import { createSequencer } from './editors/sequencer.js';
 import { BUILTIN_ADDONS, addonFromFile, addonInfo, addonOperators, disableAddon, enableAddon, isEnabled } from '../core/addons.js';
-import { applyKeymap, comboFromEvent, defaultKey, keyConflicts, lookupKey } from '../core/keymap.js';
+import { applyKeymap, comboFromEvent, lookupKey } from '../core/keymap.js';
+import { itemFor } from '../core/keyconfig.js';
+import { usePackedFonts } from '../core/docfiles.js';
 
 export const EDITORS = {
   view3d: { en: '3D Viewport', ko: '3D 뷰포트', icon: 'ed-view3d', create: createView3D },
@@ -88,23 +109,33 @@ export function createApp(rootEl) {
     encodeImage: (image) => encodeImageData(image),
     get images() { return app.images; },
   };
+  history.encode = encodeImageData;
   history.reset(ctx.doc);
 
+  // What the undo history is told when no long list can have changed.
+  const PLACES_ONLY = {};
   // ── The app object every editor talks to
+  let pictures = {};
   const app = {
+    // Textures read the same decoded pictures.
+    get images() { return pictures; }, set images(images) { pictures = images; setTextureImages(images); },
     settings, ctx,
     get doc() { return ctx.doc; },
+    /** Windows that show the document call in here to be told when it changes. */
+    watchers: new Set(),
     logLines: [], renderResult: null, renderProgress: null, playing: false, projectPath: null, projectName: null, savedRev: null, pivotMode: 'MEDIAN',
-    images: {}, imageCache: () => app.images,
+    imageCache: () => app.images,
 
     op(id, props = {}) {
       try {
+        ctx.problem = null;
+        if (app.pickFirst?.(id, props)) return true;
         const result = run(ctx, id, props);
         const op = getOp(id);
-        if (result === 'CANCELLED') { app.status(t(`${op.en}: nothing to do`, `${op.ko}: 할 일이 없습니다`)); app.invalidate(); return false; }
-        app.log(`${id}(${logProps(props)})`, 'info');
+        if (result === 'CANCELLED') { app.status(ctx.problem?.en ? t(ctx.problem.en, ctx.problem.ko) : t(`${op.en}: nothing to do`, `${op.ko}: 할 일이 없습니다`)); app.invalidate(); return false; }
+        if (!/^(info|console|spreadsheet)\.|^text\.(?!new|open|reload|save|unlink|run_script|make_internal|to_3d)/.test(id)) app.log(`${id}(${logProps(props)})`, 'info', reportOf(id, props));
         app.status('');
-        app.invalidate();
+        if (op.places) app.invalidateSelection(); else app.invalidate();
         return true;
       } catch (error) {
         app.status(error.message, true);
@@ -120,24 +151,28 @@ export function createApp(rootEl) {
       if (final) { history.push(ctx.doc, label); ctx.lastOp = null; }
       app.invalidate();
     },
-    commit(label) {
-      touch(ctx);
-      history.push(ctx.doc, label);
+    /** `join`: part of the step before it (extrude, then move). `stroke`: what alone can have changed (history.js). */
+    commit(label, { join = false, stroke = null, places = false } = {}) {
+      touch(ctx, places);
+      if (places) stroke ??= PLACES_ONLY;
+      if (join) history.join(ctx.doc); else history.push(ctx.doc, label, stroke);
       ctx.lastOp = null;
       app.invalidate();
     },
-    commitSelection() { touch(ctx); history.amend(ctx.doc); app.invalidate(); },
+    /** `objects`: only which objects are selected has changed. */
+    commitSelection({ objects = false } = {}) { touch(ctx, objects && 'selection'); history.amend(ctx.doc, objects ? SELECTION_ONLY : null); if (objects) app.invalidateSelection(); else app.invalidate(); },
     touch() { touch(ctx); app.invalidate(); },
+    /** What is selected changes under the pointer. */
+    selecting() { touch(ctx, ctx.doc.mode === 'OBJECT' && 'selection'); app.invalidateLive(); },
+    selectionDone() { app.commitSelection({ objects: ctx.doc.mode === 'OBJECT' }); },
     undo() {
-      const text = history.undo();
-      if (text == null) { app.status(t('Nothing to undo', '실행 취소할 것이 없습니다')); return false; }
-      replaceDocument(text);
+      if (!history.back()) { app.status(t('Nothing to undo', '실행 취소할 것이 없습니다')); return false; }
+      showStep();
       return true;
     },
     redo() {
-      const text = history.redo();
-      if (text == null) { app.status(t('Nothing to redo', '다시 실행할 것이 없습니다')); return false; }
-      replaceDocument(text);
+      if (!history.forth()) { app.status(t('Nothing to redo', '다시 실행할 것이 없습니다')); return false; }
+      showStep();
       return true;
     },
     adjustLast(values) {
@@ -149,12 +184,14 @@ export function createApp(rootEl) {
       touch(ctx);
       app.invalidate();
     },
-    togglePlay() {
+    playDirection: 1,
+    togglePlay(reverse = false) {
       app.playing = !app.playing;
-      if (app.playing) { playClock = performance.now(); app.requestFrame(); }
+      app.playDirection = reverse ? -1 : 1;
+      if (app.playing) { app.playedFrom = ctx.doc.frame; playClock = performance.now(); app.requestFrame(); }
       app.invalidate();
     },
-    log(text, kind = 'info') { app.logLines.push({ text, kind }); if (app.logLines.length > 2000) app.logLines.shift(); },
+    log(text, kind = 'info', more = null) { app.logLines.push({ text, kind, ...more }); if (app.logLines.length > 2000) app.logLines.shift(); },
     status(text, error = false) { statusMsg.textContent = text; statusMsg.classList.toggle('status-error', error); },
 
     /** Does this subtree hold a field being typed in or dragged? Then it must not be rebuilt under the user's hands. */
@@ -164,15 +201,17 @@ export function createApp(rootEl) {
     },
 
     invalidate() { needsUpdate = true; app.requestFrame(); },
-    invalidateExcept() { app.invalidate(); },
+    /** Something moves under the pointer: the 3D views now, everything else when it rests (liveupdate.js). */
+    invalidateLive() { if (needsUpdate) app.requestFrame(); else live.moved(); },
+    invalidateSelection() { if (needsUpdate) app.requestFrame(); else live.selected(); },
     requestFrame() { if (!framePending) { framePending = true; requestAnimationFrame(tick); } },
     setActiveArea(area) { if (activeArea !== area) { activeArea = area; screen.querySelectorAll('.area').forEach((el) => el.classList.toggle('active-area', el.__area === area)); } },
 
     setWorkspace(id) {
       closeMenus();
-      const ws = workspaceById(id);
+      const ws = workspaces.byId(id) ?? workspaces.list[0];
       workspaceId = ws.id;
-      layouts[ws.id] ??= ws.make();
+      if (ws.scene && ws.scene !== ctx.doc.activeScene && ctx.doc.scenes?.some((s) => s.id === ws.scene)) { app.op('scene.set', { id: ws.scene }); syncSceneButton(); }
       const doc = ctx.doc;
       const obj = activeObject(doc);
       if (obj && doc.mode !== ws.mode) {
@@ -188,14 +227,16 @@ export function createApp(rootEl) {
     },
     /** Every workspace back to its default layout (each editor loses its view state). */
     resetLayouts() {
-      for (const key of Object.keys(layouts)) delete layouts[key];
-      layouts[workspaceId] = workspaceById(workspaceId).make();
+      for (const ws of workspaces.list) { ws.screens = [null]; ws.at = 0; }
       maximized = null;
     },
     get workspace() { return workspaceId; },
+    workspaces: null,
+    /** The file's text: the document, and the workspaces it was worked on in. */
+    fileText: (quiet = false) => app.projectText({ ...ctx.doc, workspaces: workspaces.plain(workspaceId) }, quiet),
     editorsOf: (type) => liveEditors().filter((e) => e.type === type).map((e) => e.instance),
     openDialog, ask, showError,
-    fileSaved() { app.savedRev = history.current?.text ?? null; updateTitle(); },
+    fileSaved() { app.savedRev = history.current?.text ?? null; if (ctx.library?.unsaved?.()) ctx.library.saveCatalogs(); updateTitle(); },
     isDirty() { return app.savedRev !== (history.current?.text ?? null); },
     updateTitle: () => updateTitle(),
     replaceDocument: (text, reset = false) => replaceDocument(text, reset),
@@ -205,15 +246,37 @@ export function createApp(rootEl) {
     setActiveTab: () => {},
   };
 
-  const logProps = (p) => Object.entries(p).filter(([k]) => k !== 'points').map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ');
+  /** What lets a line of the Info editor be done again; the list itself cannot hold a whole stroke. */
+  const isArea = (v) => Boolean(v && typeof v === 'object' && (v.editor || v.children));
+  const reportOf = (id, props) => { if (/^(info|ed|console|text)\./.test(id)) return null; if (Object.values(props).some(isArea)) return null; try { const s = JSON.stringify(props); return s.length < 4000 ? { op: id, props: JSON.parse(s) } : null; } catch { return null; } };
+  const logProps = (p) => Object.entries(p).filter(([k, v]) => k !== 'points' && !isArea(v)).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ');
 
+  /** Shows the step the history is at; the brush in hand with its settings stays as it is, and what is held for strokes goes along. */
+  function showStep() {
+    const was = ctx.doc;
+    const doc = history.document({ trust: Boolean(modeOfDoc(was)), pictures: app.images });
+    if (was.paint) doc.paint = was.paint;
+    // Catalogs have steps of their own (asset.catalog_undo).
+    if (was.assetCatalogs) doc.assetCatalogs = was.assetCatalogs;
+    doc._rev = was._rev;
+    const along = followHeld(was, doc);
+    replaceDocument(doc);
+    if (along) along.drawnRev = doc._rev;
+  }
+  ctx.showStep = showStep;
+  /** `text`: that of a file, or a document. */
   function replaceDocument(text, reset = false) {
-    ctx.doc = deserialize(text);
+    ctx.doc = typeof text === 'string' ? deserialize(text) : text;
+    takeStored(ctx.doc);
+    const screens = ctx.doc.workspaces;
+    delete ctx.doc.workspaces;
     ctx.lastOp = null;
+    if (reset && screens && settings.loadUi !== false && workspaces.restore(screens, Object.keys(EDITORS))) { workspaceId = workspaces.byId(screens.active)?.id ?? workspaces.list[0].id; maximized = null; buildTabs(); buildScreen(); }
     // Undo may bring back an older picture.
     decodeImages(ctx.doc, app.images).then(() => app.invalidate()).catch(() => {});
     if (reset) { history.reset(ctx.doc); app.savedRev = history.current.text; app.hideStart?.(); }
-    for (const o of ctx.doc.objects) if (o.type === 'TEXT' && o.data?.font) app.ensureFont?.(o.data.font);
+    usePackedFonts(ctx.doc);
+    for (const o of ctx.doc.objects) if (o.type === 'TEXT') for (const key of TEXT_FONTS) if (o.data?.[key]) app.ensureFont?.(o.data[key]);
     touch(ctx);
     for (const e of liveEditors()) e.instance.syncHeader?.();
     syncSceneButton();
@@ -231,6 +294,13 @@ export function createApp(rootEl) {
   const soundPlayer = createSoundPlayer(app);
   app.soundPlayer = soundPlayer;
   let lastStatsRev = -1;
+  function afterUpdate() {
+    for (const each of app.watchers) { try { each(); } catch (error) { reportError(error); } }
+    updateStatusStats();
+    updateTitle();
+    try { library?.update(); } catch (error) { reportError(error); }
+  }
+  const live = createLive(app, { editors: () => liveEditors(), rest: afterUpdate, failed: (error) => reportError(error) });
   function tick(now) {
     framePending = false;
     if (app.playing) {
@@ -239,8 +309,10 @@ export function createApp(rootEl) {
       if (now - playClock >= spf) {
         const steps = Math.max(1, Math.floor((now - playClock) / spf));
         playClock += steps * spf;
-        let f = doc.frame + steps;
-        if (f > doc.frameEnd) f = doc.frameStart + ((f - doc.frameStart) % Math.max(1, doc.frameEnd - doc.frameStart + 1));
+        let f = doc.frame + steps * app.playDirection;
+        const [first, last] = doc.previewRange ?? [doc.frameStart, doc.frameEnd];
+        if (f > last && app.playDirection > 0) f = first + ((f - first) % Math.max(1, last - first + 1));
+        if (f < first && app.playDirection < 0) f = last - ((last - f) % Math.max(1, last - first + 1));
         setFrame(doc, f);
         touch(ctx);
         needsUpdate = true;
@@ -250,10 +322,9 @@ export function createApp(rootEl) {
     soundPlayer.sync();
     if (needsUpdate) {
       needsUpdate = false;
+      live.stop();
       for (const e of liveEditors()) { try { e.instance.update?.(); } catch (error) { reportError(error); } }
-      updateStatusStats();
-      updateTitle();
-      try { library?.update(); } catch (error) { reportError(error); }
+      afterUpdate();
     }
     for (const e of liveEditors()) { try { e.instance.frame?.(); } catch (error) { reportError(error); } }
   }
@@ -264,25 +335,32 @@ export function createApp(rootEl) {
 
   // ── Areas
   let workspaceId = 'layout';
-  const layouts = {};
+  const workspaces = app.workspaces = createWorkspaces();
+  const tree = () => workspaces.tree(workspaces.byId(workspaceId) ?? workspaces.list[0]);
   let maximized = null;
+  /** Windows with areas of their own: { tree, root, doc }. */
+  const windows = [];
+  let building = null;
   let activeArea = null;
   let pointerDown = null;
   const mounted = [];
+  let hoverArea = null;
   const liveEditors = () => mounted;
 
   const screen = h('div', { className: 'screen', dataset: { testid: 'screen' } });
 
-  function disposeEditors() {
-    for (const e of mounted.splice(0)) {
+  function disposeEditors(of = null) {
+    for (const e of mounted.filter((x) => x.window === of)) {
+      mounted.splice(mounted.indexOf(e), 1);
       try { e.instance.dispose?.(); } catch (error) { console.warn(error); }
+      if (activeArea === e.area) activeArea = null;
+      if (hoverArea === e.area) hoverArea = null;
     }
-    activeArea = null;
   }
 
   function buildArea(node) {
     const area = node;
-    const root = h('div', { className: 'area', dataset: { testid: `area-${node.editor}` } });
+    const root = h('div', { className: `area${node.headerBottom ? ' header-bottom' : ''}${node.headerHidden ? ' header-hidden' : ''}${node.menusHidden ? ' menus-hidden' : ''}${node.sideLeft ? ' side-left' : ''}`, dataset: { testid: `area-${node.editor}` } });
     root.__area = area;
     const header = h('div', { className: 'area-header' });
     const body = h('div', { className: 'area-body' });
@@ -298,9 +376,11 @@ export function createApp(rootEl) {
     const inSide = isSideArea(node);
     if (inSide) header.append(h('span', { className: 'area-title', dataset: { testid: `area-title-${node.editor}` } }, nameOf(spec)));
     const instance = spec.create(app, body, area);
-    mounted.push({ type: node.editor, instance, area, root });
+    mounted.push({ type: node.editor, instance, area, root, window: building });
+    app.screens?.dress(root, node, building);
     instance.header?.(header);
     if (inSide) header.append(h('button', { type: 'button', className: 'side-fold area-fold', title: t('Collapse this column', '이 열 접기'), dataset: { testid: `side-collapse-${node.editor}` }, onClick: () => foldSide(true) }, icon('right', 11)));
+    watchHeader(header);
     root.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.area-header') && !e.target.closest('input, select')) {
         e.preventDefault();
@@ -311,53 +391,43 @@ export function createApp(rootEl) {
   }
 
   const editorMenu = (node) => {
-    const group = (keys) => keys.map((key) => ({ label: nameOf(EDITORS[key]), icon: EDITORS[key].icon, checked: node.editor === key, testid: `set-editor-${key}`, onClick: () => { node.editor = key; delete node.state; buildScreen(); app.invalidate(); } }));
+    const group = (keys) => keys.map((key) => ({ label: nameOf(EDITORS[key]), icon: EDITORS[key].icon, checked: node.editor === key, testid: `set-editor-${key}`, onClick: () => screens.setEditor(node, key) }));
     return [
-      { heading: t('General', '일반') }, ...group(['view3d', 'image', 'uv', 'nodes']),
+      { heading: t('General', '일반') }, ...group(['view3d', 'image', 'uv', 'nodes', 'sequencer', 'clip']),
       { heading: t('Animation', '애니메이션') }, ...group(['timeline', 'dopesheet', 'graph', 'nla']),
       { heading: t('Scripting', '스크립팅') }, ...group(['text', 'console', 'info']),
-      { heading: t('Data', '데이터') }, ...group(['outliner', 'properties', 'spreadsheet']),
+      { heading: t('Data', '데이터') }, ...group(['outliner', 'properties', 'spreadsheet', 'assets']),
     ];
   };
 
-  const findParent = (tree, node, parent = null) => {
-    if (tree === node) return parent;
-    if (!tree.split) return null;
-    return findParent(tree.a, node, tree) ?? findParent(tree.b, node, tree);
-  };
-  const splitArea = (node, dir) => {
-    const copy = { editor: node.editor };
-    const old = { ...node };
-    for (const key of Object.keys(node)) delete node[key];
-    Object.assign(node, { split: dir, ratio: 0.5, a: old, b: copy });
-    buildScreen();
-    app.invalidate();
-  };
+  const windowOf = (node) => windows.find((w) => holds(w.tree, node)) ?? null;
+  const treeOf = (node) => windowOf(node)?.tree ?? tree();
+  const rebuild = (node = null) => { const w = node && windowOf(node); if (w) buildWindow(w); else buildScreen(); app.invalidate(); };
+  const splitArea = (node, dir) => { cutArea(node, dir); rebuild(node); };
   const joinArea = (node) => {
-    const parent = findParent(layouts[workspaceId], node);
-    if (!parent) return;
-    const keep = parent.a === node ? parent.a : parent.b;
-    const replaced = { ...keep };
-    for (const key of Object.keys(parent)) delete parent[key];
-    Object.assign(parent, replaced);
-    buildScreen();
-    app.invalidate();
+    const all = treeOf(node);
+    const parent = parentOf(all, node);
+    if (!parent || !closeArea(all, parent.a === node ? parent.b : parent.a)) return;
+    rebuild(parent);
   };
   const areaMenu = (node) => [
     { label: t('Vertical Split', '세로 분할'), icon: 'split-v', testid: 'area-split-v', onClick: () => splitArea(node, 'h') },
     { label: t('Horizontal Split', '가로 분할'), icon: 'split-h', testid: 'area-split-h', onClick: () => splitArea(node, 'v') },
-    { label: t('Join (remove the other side)', '합치기 (반대쪽 제거)'), disabled: !findParent(layouts[workspaceId], node), testid: 'area-join', onClick: () => joinArea(node) },
+    ...(parentOf(treeOf(node), node) ? [{ label: t('Join (remove the other side)', '합치기 (반대쪽 제거)'), icon: 'join', testid: 'area-join', onClick: () => joinArea(node) }] : []),
+    ...app.screens.areaRows(node),
     null,
     { label: maximized ? t('Restore Area', '영역 복원') : t('Maximize Area', '영역 최대화'), icon: 'maximize2', shortcut: 'Ctrl Space', testid: 'area-maximize', onClick: () => toggleMaximize(node) },
   ];
-  const toggleMaximize = (node) => {
+  const toggleMaximize = (node, bare = false) => {
+    if (windowOf(node)) return;
     maximized = maximized ? null : node;
+    if (maximized && bare) maximized.bare = true; else for (const x of leaves(tree())) delete x.bare;
     buildScreen();
     app.invalidate();
   };
 
   const holds = (tree, node) => tree === node || (tree.split ? holds(tree.a, node) || holds(tree.b, node) : false);
-  const sideRoot = () => { const root = layouts[workspaceId]; return !maximized && root?.split === 'h' ? root : null; };
+  const sideRoot = () => { const root = tree(); return !maximized && !building && root?.split === 'h' ? root : null; };
   function isSideArea(node) { const root = sideRoot(); return Boolean(root && holds(root.b, node)); }
   const foldSide = (closed) => {
     const root = sideRoot();
@@ -388,8 +458,10 @@ export function createApp(rootEl) {
     paneA.append(buildNode(node.a));
     paneB.append(buildNode(node.b));
     const divider = h('div', { className: 'divider', dataset: { testid: 'divider' } });
+    divider.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(app.screens.dividerRows(node, e), e.clientX, e.clientY); });
     divider.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (e.button) return;
       divider.classList.add('dragging');
       const r = el.getBoundingClientRect();
       const move = (m) => {
@@ -412,18 +484,41 @@ export function createApp(rootEl) {
   const screenWrap = h('div', { className: 'screen-wrap' }, screen);
   function buildScreen() {
     disposeEditors();
-    screen.replaceChildren(buildNode(maximized ?? layouts[workspaceId]));
+    building = null;
+    screen.classList.toggle('bare', Boolean(maximized?.bare));
+    screen.replaceChildren(buildNode(maximized ?? tree()));
     if (!activeArea && mounted[0]) app.setActiveArea(mounted.find((e) => e.type === 'view3d')?.area ?? mounted[0].area);
   }
+
+  function buildWindow(w) {
+    disposeEditors(w);
+    building = w;
+    try { w.root.replaceChildren(buildNode(w.tree)); } finally { building = null; }
+    app.invalidate();
+  }
+  /** What the operators of the window work on (windowui.js). */
+  const screens = app.screens = {
+    get tree() { return tree(); }, get workspace() { return workspaces.byId(workspaceId); }, get workspaceId() { return workspaceId; }, workspaces, windows, mounted, EDITORS, screen,
+    get hover() { return hoverArea; }, get active() { return hoverArea ?? activeArea ?? mounted[0]?.area ?? null; }, get maximized() { return maximized; },
+    treeOf, windowOf, rebuild, buildWindow, disposeEditors, toggleMaximize, areaMenu, editorMenu, splitArea, buildTabs: () => { buildTabs(); updateMinWidth(); }, buildScreen,
+    holderOf: (node) => mounted.find((m) => m.area === node) ?? null,
+    leaveMaximized() { if (!maximized) return false; toggleMaximize(maximized); return true; },
+    setEditor(node, key) {
+      if (node.editor === key) return;
+      // What an editor was like is there again when the area goes back to it.
+      (node.before ??= {})[node.editor] = node.state;
+      node.editor = key;
+      if (node.before[key]) node.state = node.before[key]; else delete node.state;
+      rebuild(node);
+    },
+    moveEdge(node, dx, dy) { if (!moveEdge(treeOf(node), node, dx, dy)) return false; rebuild(node); return true; },
+  };
 
   // ── Top bar
   const topbar = h('div', { className: 'topbar', dataset: { testid: 'topbar' } });
   const tabsEl = h('div', { className: 'workspaces', dataset: { testid: 'workspaces' } });
-  const WORKSPACE_ICONS = { layout: 'ed-view3d', modeling: 'mesh', sculpting: 'tool-brush', uv: 'ed-uv', paint: 'texture', shading: 'material', animation: 'ed-timeline', rendering: 'render', compositing: 'ed-node', geonodes: 'mod-nodes', video: 'ed-sequencer', tracking: 'ed-clip', assets: 'ed-assets', scripting: 'ed-console' };
-  const wsBar = h('div', { className: 'ws-bar', dataset: { testid: 'ws-bar' } }, tabsEl);
-  function buildTabs() {
-    tabsEl.replaceChildren(...WORKSPACES.map((ws) => h('button', { type: 'button', className: `ws-tab${ws.id === workspaceId ? ' on' : ''}`, dataset: { testid: `ws-${ws.id}` }, onClick: () => app.setWorkspace(ws.id) }, icon(WORKSPACE_ICONS[ws.id] ?? 'ed-view3d', 13), nameOf(ws))));
-  }
+  const wsBar = h('div', { className: 'ws-bar', dataset: { testid: 'ws-bar' } });
+  const buildTabs = () => app.screens.buildWorkspaceBar(wsBar, tabsEl, (id) => app.setWorkspace(id));
 
   const opEntry = (id, props = {}, label) => {
     const op = getOp(id);
@@ -435,11 +530,11 @@ export function createApp(rootEl) {
     return [
       { label: t('Undo', '실행 취소'), icon: 'undo', shortcut: 'Ctrl Z', disabled: !history.canUndo, testid: 'menu-undo', onClick: () => app.undo() },
       { label: t('Redo', '다시 실행'), icon: 'redo', shortcut: 'Ctrl Shift Z', disabled: !history.canRedo, testid: 'menu-redo', onClick: () => app.redo() },
-      { label: t('Undo History', '실행 취소 기록'), icon: 'history', items: entries.items.map((label, i) => ({ label, icon: 'history', checked: i === entries.index, onClick: () => { const text = history.jump(i); if (text) replaceDocument(text); } })) },
+      { label: t('Undo History', '실행 취소 기록'), icon: 'history', items: entries.items.map((label, i) => ({ label, icon: 'history', checked: i === entries.index, onClick: () => { if (history.go(i)) showStep(); } })) },
       null,
       { label: t('Search Operators...', '연산자 검색...'), icon: 'search', shortcut: 'F3', testid: 'menu-search', onClick: () => openSearch() },
       { label: t('Add-ons', '애드온'), icon: 'library', testid: 'menu-addons', items: () => [...addonOperators().map((id) => opEntry(id)), ...(addonOperators().length ? [null] : []), { label: t('Manage Add-ons...', '애드온 관리...'), icon: 'settings', testid: 'menu-addons-manage', onClick: () => openAddons() }] },
-      { label: t('Adjust Last Operation', '마지막 작업 조정'), icon: 'tool-transform', shortcut: 'F9', disabled: !ctx.lastOp, onClick: () => {} },
+      ...app.screens.editRows(),
       null,
       { label: t('Preferences...', '환경 설정...'), icon: 'settings', testid: 'menu-preferences', onClick: () => openSettings() },
     ];
@@ -447,15 +542,20 @@ export function createApp(rootEl) {
   const renderItems = () => [
     opEntry('render.render'), opEntry('render.animation'),
     null,
-    opEntry('render.save_image'),
+    opEntry('render.opengl'), opEntry('render.opengl', { animation: true }, t('Viewport Render Animation', '뷰포트 렌더 애니메이션')), opEntry('render.opengl', { animation: true, render_keyed_only: true }, t('Viewport Render Keyframes', '뷰포트 렌더 키프레임만')),
+    null,
+    opEntry('render.view_show'), opEntry('render.play_rendered_anim'), opEntry('render.save_image'),
+    { label: t('Layered Files', '레이어 파일'), icon: 'view-layer', items: [opEntry('cycles.merge_images'), opEntry('cycles.denoise_animation')] },
     null,
     { label: t('Engine', '엔진'), icon: 'render', items: [['PATH', t('Path Tracing (CPU)', '경로 추적 (CPU)'), 'render'], ['GPU', t('Path Tracing (GPU)', '경로 추적 (GPU)'), 'camera-render'], ['REALTIME', t('Real-time (GPU)', '실시간 (GPU)'), 'eye']].map(([id, label, glyph]) => ({ label, icon: glyph, checked: ctx.doc.render.engine === id, onClick: () => { ctx.doc.render.engine = id; app.changed('Engine', true); } })) },
   ];
   const windowItems = () => [
     { label: t('Toggle Maximize Area', '영역 최대화 전환'), icon: 'maximize2', shortcut: 'Ctrl Space', onClick: () => { const area = activeArea ?? mounted[0]?.area; if (area) toggleMaximize(maximized ?? area); } },
-    { label: t('Reset This Workspace Layout', '이 워크스페이스 배치 초기화'), icon: 'restore', onClick: () => { layouts[workspaceId] = workspaceById(workspaceId).make(); maximized = null; buildScreen(); app.invalidate(); } },
+    { label: t('Reset This Workspace Layout', '이 워크스페이스 배치 초기화'), icon: 'restore', onClick: () => { workspaces.reset(workspaces.byId(workspaceId)); maximized = null; buildScreen(); app.invalidate(); } },
+    ...app.screens.windowRows(),
     null,
     { label: t('Toggle Full Screen', '전체 화면 전환'), icon: 'fullscreen', shortcut: 'F11', onClick: () => toggleFullscreen() },
+    ...app.screens.pictureRows(),
   ];
   const helpItems = () => [
     { label: t("User's Guide", '사용자 설명서'), icon: 'guide', testid: 'menu-guide', onClick: () => openDoc('UsersGuide') },
@@ -468,7 +568,7 @@ export function createApp(rootEl) {
   ];
   const openDoc = (base) => {
     const name = getLanguage() === 'en' ? `${base}.en.html` : `${base}.html`;
-    if (isTauri) Promise.resolve().then(() => invoke('open_doc_window', { name, title: base === 'Tutorial' ? t('Tutorial', '튜토리얼') : base === 'TutorialVideo' ? t('Tutorial Video', '튜토리얼 동영상') : t("User's Guide", '사용자 설명서') })).catch((error) => showError(t('Could not open the document', '문서를 열 수 없습니다'), error));
+    if (isTauri) inTurn(() => invoke('open_doc_window', { name, title: base === 'Tutorial' ? t('Tutorial', '튜토리얼') : base === 'TutorialVideo' ? t('Tutorial Video', '튜토리얼 동영상') : t("User's Guide", '사용자 설명서') })).catch((error) => showError(t('Could not open the document', '문서를 열 수 없습니다'), error));
     else window.open(`./doc/${name}`, 'my3d-docs', 'width=1040,height=820');
   };
 
@@ -477,9 +577,15 @@ export function createApp(rootEl) {
     { heading: t('Scenes', '장면') },
     ...(ctx.doc.scenes ?? []).map((s) => ({ label: s.name, checked: s.id === ctx.doc.activeScene, testid: `scene-${s.name}`, onClick: () => { app.op('scene.set', { id: s.id }); syncSceneButton(); } })),
     null,
-    { ...opEntry('scene.new', { type: 'EMPTY' }), testid: 'scene-new', onClick: () => { app.op('scene.new', { type: 'EMPTY' }); syncSceneButton(); } },
-    { ...opEntry('scene.new', { type: 'COPY' }, t('Copy This Scene', '이 장면 복사')), testid: 'scene-copy', onClick: () => { app.op('scene.new', { type: 'COPY' }); syncSceneButton(); } },
+    ...[['NEW', 'New', '새로', 'scene-new', 'new'], ['EMPTY', 'Copy Settings', '설정만 복사', 'scene-empty', 'settings'], ['LINK_COPY', 'Linked Copy', '같은 오브젝트로', 'scene-linked', 'link'], ['FULL_COPY', 'Full Copy', '모두 복사', 'scene-copy', 'duplicate']]
+      .map(([type, en, ko, testid, symbol]) => ({ ...opEntry('scene.new', { type }, t(`New Scene: ${en}`, `새 장면: ${ko}`)), icon: symbol, testid, onClick: () => { app.op('scene.new', { type }); syncSceneButton(); } })),
     { ...opEntry('scene.delete'), testid: 'scene-delete', onClick: () => { app.op('scene.delete'); syncSceneButton(); } },
+    null,
+    { heading: t('View Layers', '뷰 레이어') },
+    ...ctx.doc.viewLayers.map((l) => ({ label: l.name, icon: 'view-layer', checked: l.id === activeLayer(ctx.doc).id, testid: `view-layer-${l.name}`, onClick: () => app.op('scene.view_layer_set', { layer: l.id }) })),
+    null,
+    ...[['NEW', 'New', '새로'], ['COPY', 'Copy Settings', '설정 복사'], ['EMPTY', 'Blank', '빈 것']].map(([type, en, ko]) => ({ ...opEntry('scene.view_layer_add', { type }, t(`Add View Layer: ${en}`, `뷰 레이어 추가: ${ko}`)), testid: `view-layer-add-${type}` })),
+    { ...opEntry('scene.view_layer_remove'), testid: 'view-layer-remove' },
   ];
   const syncSceneButton = () => {
     const name = ctx.doc.scenes?.find((s) => s.id === ctx.doc.activeScene)?.name ?? 'Scene';
@@ -508,7 +614,7 @@ export function createApp(rootEl) {
     settingsButton.title = t('Preferences', '환경 설정');
     aboutButton.title = t('About', '정보');
     app.ai.syncButton();
-    const theme = resolveTheme(settings.theme);
+    const theme = app.themeOf(settings.theme);
     themeButton.replaceChildren(themeSwatch(theme, 13), h('span', null, nameOfTheme(theme)), icon('down', 9));
     themeButton.title = t('Theme', '테마');
     startToggle.title = t('Start screen', '시작 화면');
@@ -540,7 +646,7 @@ export function createApp(rootEl) {
       width += child.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
     }
     // The tabs have their own row: the wider of the two sets the limit.
-    return Math.ceil(Math.max(width, tabsEl.scrollWidth + 12) + 2);
+    return Math.ceil(Math.max(width, app.screens.tabsWidth() + 12) + 2);
   };
   let measuringWidth = false;
   /** The narrowest the window may get: every button stays visible in either language, so that switching language leaves the window as it is. */
@@ -567,18 +673,20 @@ export function createApp(rootEl) {
     });
   }
 
+  app.themeOf = (id) => { const own = settings.themes?.find((x) => x.id === id); return own ? { ...resolveTheme('custom', own), id: own.id, name: { en: own.name, ko: own.name } } : resolveTheme(id); };
+  const ownThemes = (mode) => (settings.themes ?? []).filter((x) => (x.mode === 'light' ? 'light' : 'dark') === mode).map((x) => app.themeOf(x.id));
   function openThemeMenu(button2) {
     const pick = (theme) => h('button', { type: 'button', className: `theme-item${settings.theme === theme.id ? ' on' : ''}`, dataset: { testid: `theme-${theme.id}` }, onClick: () => { settings.theme = theme.id; saveSettings(); applyTheme(); closeMenus(); } }, themeSwatch(theme, 13), nameOfTheme(theme));
     const panelEl = openMenuBelow(button2, []);
     panelEl.style.width = '420px';
-    const column = (mode, name) => h('div', { className: 'theme-column', dataset: { testid: `theme-column-${mode}` } }, h('div', { className: 'menu-heading' }, name), themesByMode(mode).map(pick));
+    const column = (mode, name) => h('div', { className: 'theme-column', dataset: { testid: `theme-column-${mode}` } }, h('div', { className: 'menu-heading' }, name), [...themesByMode(mode), ...ownThemes(mode)].map(pick));
     panelEl.append(h('div', { className: 'theme-columns' }, column('dark', t('Dark', '어두운 테마')), column('light', t('Light', '밝은 테마'))));
     const r = button2.getBoundingClientRect();
     panelEl.style.left = `${Math.max(2, Math.min(r.left, window.innerWidth - 426))}px`;
   }
 
   function applyTheme() {
-    const theme = resolveTheme(settings.theme);
+    const theme = app.themeOf(settings.theme);
     for (const [key, value] of Object.entries(themeVars(theme))) appEl.style.setProperty(key, value);
     appEl.dataset.theme = theme.id;
     appEl.dataset.themeMode = theme.mode;
@@ -630,38 +738,14 @@ export function createApp(rootEl) {
   }
 
   // ── Dialogs
-  function openSearch() {
-    const input = h('input', { className: 'search-input', placeholder: t('Search for an operator', '연산자 이름으로 검색'), dataset: { testid: 'search-input' }, spellcheck: false });
-    const list = h('div', { className: 'search-list', dataset: { testid: 'search-list' } });
-    let selectedIndex = 0;
-    let rows = [];
-    const refill = () => {
-      const needle = input.value.trim().toLowerCase();
-      const all = allOps().filter((op) => !op.props.some((p) => p.hidden && p.def === '') && app.canRun(op.id));
-      const hits = (needle ? all.filter((op) => `${op.en} ${op.ko} ${op.id}`.toLowerCase().includes(needle)) : all).slice(0, 12);
-      selectedIndex = Math.min(selectedIndex, Math.max(0, hits.length - 1));
-      rows = hits;
-      list.replaceChildren(...hits.map((op, i) => h('button', { type: 'button', className: `search-row${i === selectedIndex ? ' on' : ''}`, dataset: { testid: `search-${op.id}` }, onClick: () => runIt(op) }, icon(op.icon ?? 'tool', 14), nameOf(op), h('small', null, op.key ?? op.id))));
-    };
-    const runIt = (op) => { opened.then((d) => d?.close()); app.op(op.id); };
-    input.addEventListener('input', () => { selectedIndex = 0; refill(); });
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'ArrowDown') { selectedIndex = Math.min(rows.length - 1, selectedIndex + 1); refill(); e.preventDefault(); }
-      if (e.key === 'ArrowUp') { selectedIndex = Math.max(0, selectedIndex - 1); refill(); e.preventDefault(); }
-      if (e.key === 'Enter' && rows[selectedIndex]) runIt(rows[selectedIndex]);
-      if (e.key === 'Escape') opened.then((d) => d?.close());
-    });
-    refill();
-    const opened = openDialog({ id: 'search', title: t('Search', '검색'), icon: 'search', width: 480, height: 420, body: [input, list] });
-    opened.then(() => input.focus());
-  }
+  const openSearch = (options = {}) => searchDialog(app, options);
   app.openSearch = openSearch;
 
   /** The settings that have a default worth going back to. */
-  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', ...Object.keys(MOUSE_DEFAULTS), 'renderThreads', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval'];
+  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', ...Object.keys(MOUSE_DEFAULTS), 'renderThreads', 'newCurveSmoothing', 'loadUi', 'autoSave', 'autoSaveMinutes', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval'];
   const applyPreferences = () => {
     setRenderThreads(settings.renderThreads ?? 0);
+    setNewCurveSmoothing(settings.newCurveSmoothing ?? 'CONT_ACCEL');
     setRecentLimit(settings.recentCount ?? 10);
     buildStatusHints();
     startScreen?.sync();
@@ -763,7 +847,7 @@ export function createApp(rootEl) {
     const pages = [
       ['interface', 'ed-properties', t('Interface', '화면'), [
         row(t('Language', '언어'), select({ value: settings.language, options: [['ko', '한국어'], ['en', 'English']], testid: 'pref-language', onChange: (v) => { settings.language = v; saveSettings(); setLanguage(v); setLanguageNative(v); rebuildChrome(); } })),
-        row(t('Theme', '테마'), select({ value: settings.theme, options: THEMES.map((x) => [x.id, nameOfTheme(x)]), testid: 'pref-theme', onChange: (v) => { settings.theme = v; saveSettings(); applyTheme(); } })),
+        row(t('Theme', '테마'), select({ value: settings.theme, options: [...THEMES, ...(settings.themes ?? []).map((x) => app.themeOf(x.id))].map((x) => [x.id, nameOfTheme(x)]), testid: 'pref-theme', onChange: (v) => { settings.theme = v; saveSettings(); applyTheme(); } })),
         toggle({ value: settings.showStats, label: t('Show scene statistics in the status bar', '상태 표시줄에 장면 통계 표시'), onChange: (v) => { settings.showStats = v; saveSettings(); statusStats.textContent = ''; lastStatsRev = -1; app.invalidate(); } }),
         isTauri
           ? row(t('Interface Scale', '화면 크기'), select({ value: String(settings.uiScale ?? 1), options: [['0.9', '90%'], ['1', '100%'], ['1.1', '110%'], ['1.25', '125%'], ['1.5', '150%']], testid: 'pref-uiScale', onChange: (v) => { settings.uiScale = Number(v); saveSettings(); setUiZoom(settings.uiScale).then(() => updateMinWidth()); } }))
@@ -771,6 +855,8 @@ export function createApp(rootEl) {
         check(t('Show mouse hints in the status bar', '상태 표시줄에 마우스 안내 표시'), 'showHints'),
         number(t('Recent Projects', '최근 프로젝트 수'), 'recentCount', 10, 1, 30, 1),
       ]],
+      ['themes', 'palette', t('Themes', '테마'), [themePage(app)]],
+      ['lights', 'light', t('Studio Lights', '스튜디오 조명'), [app.studioLights.page()]],
       ['viewport', 'ed-view3d', t('3D View', '3D 뷰'), [
         check(t('Show the grid in new views', '새 뷰에 격자 표시'), 'viewGrid'),
         check(t('Show the axis widget', '축 표시 보이기'), 'showNavGizmo'),
@@ -793,9 +879,11 @@ export function createApp(rootEl) {
         number(t('Card Opacity', '카드 불투명도'), 'startCardOpacity', 85, 20, 100, 5, '%'),
       ]],
       ['packages', 'import', t('Packages', '패키지'), [packagesPage()]],
+      ['files', 'save', t('Files', '파일'), app.filesPage(check, number)],
       ['system', 'settings', t('System', '시스템'), [
         row(t('Undo Steps', '실행 취소 단계'), numField({ value: settings.undoSteps, int: true, min: 1, max: 500, step: 8, testid: 'pref-undo', onChange: (v) => { settings.undoSteps = v; history.limit = v; saveSettings(); } })),
         number(t('Render Threads (0: automatic)', '렌더 스레드 (0: 자동)'), 'renderThreads', 0, 0, 64, 1),
+        row(t('New Animation Curves', '새 애니메이션 커브'), select({ value: settings.newCurveSmoothing ?? 'CONT_ACCEL', options: [['CONT_ACCEL', t('Smoothed: Continuous Acceleration', '매끄럽게: 가속도를 이어서')], ['NONE', t('Not Smoothed', '매끄럽게 하지 않음')]], testid: 'pref-newCurveSmoothing', onChange: change('newCurveSmoothing') })),
         h('div', { className: 'btn-row pref-buttons' },
           button(t('Edit Keymap...', '단축키 편집...'), () => openKeymap(), { testid: 'pref-keymap' }),
           button(t('Manage Add-ons...', '애드온 관리...'), () => openAddons(), { testid: 'pref-addons' })),
@@ -888,7 +976,7 @@ export function createApp(rootEl) {
     const load = readFont(family).then((file) => {
       if (!file) throw new Error(t(`${family} cannot be reached from here: open its file with Load Font File`, `여기서는 ${family} 에 접근할 수 없습니다: 글꼴 파일 열기로 불러오세요`));
       registerFont(family, parseFont(file.bytes, file.index));
-      for (const o of ctx.doc.objects) if (o.type === 'TEXT' && o.data.font === family) o.data = { ...o.data };
+      for (const o of ctx.doc.objects) if (o.type === 'TEXT' && TEXT_FONTS.some((key) => o.data[key] === family)) o.data = { ...o.data };
       touch(ctx);
       app.invalidate();
     }).catch((error) => { fontLoads.delete(family); app.status(error?.message ?? String(error)); });
@@ -911,20 +999,22 @@ export function createApp(rootEl) {
       if (getFont(family)) { setFallbackFont(family); for (const o of ctx.doc.objects) if (o.type === 'TEXT') o.data = { ...o.data }; touch(ctx); app.invalidate(); }
     });
   });
-  app.loadFontFile = (name, bytes) => { registerFont(name, parseFont(bytes, 0)); fontLoads.set(name, Promise.resolve()); };
+  app.loadFontFile = (name, bytes) => { (app.fontFiles ??= new Map()).set(name, bytes); registerFont(name, parseFont(bytes, 0)); fontLoads.set(name, Promise.resolve()); };
   let fontNames = null;
   /** The font row of a text object's data tab. */
-  app.fontPicker = (data) => {
-    const pick = select({ value: data.font ?? '', options: [['', t('Built-in (Latin only)', '내장 글꼴 (라틴 문자만)')], ...(data.font ? [[data.font, data.font]] : [])], testid: 'text-font', onChange: async (family) => {
-      data.font = family || null;
+  app.fontPicker = (data, key = 'font', label = t('Font', '글꼴')) => {
+    const main = key === 'font';
+    const none = main ? t('Built-in (Latin only)', '내장 글꼴 (라틴 문자만)') : t('Same as Font', '글꼴과 같음');
+    const pick = select({ value: data[key] ?? '', options: [['', none], ...(data[key] ? [[data[key], data[key]]] : [])], testid: main ? 'text-font' : `text-${key}`, onChange: async (family) => {
+      data[key] = family || null;
       if (family) await ensureFont(family);
       touch(ctx);
-      app.commit(t('Font', '글꼴'));
+      app.commit(label);
     } });
-    const fill = (names) => { const current = pick.value; replace(pick, ...[['', t('Built-in (Latin only)', '내장 글꼴 (라틴 문자만)')], ...names.map((n) => [n, n])].map(([v, label]) => h('option', { value: v, selected: v === current }, label))); pick.value = current; };
+    const fill = (names) => { const current = pick.value; replace(pick, ...[['', none], ...names.map((n) => [n, n])].map(([v, label]) => h('option', { value: v, selected: v === current }, label))); pick.value = current; };
     if (fontNames) fill(fontNames); else listFonts().then((names) => { fontNames = names; fill(names); });
     const open = button(t('Load Font File...', '글꼴 파일 열기...'), () => app.op('font.open'), { testid: 'text-font-file' });
-    return row(t('Font', '글꼴'), h('span', { className: 'font-row' }, pick, open));
+    return row(label, main ? h('span', { className: 'font-row' }, pick, open) : pick);
   };
   /** Asked at startup: a tutorial for those who want one, and the choice not to be asked again. */
   app.askTutorial = () => {
@@ -1002,43 +1092,7 @@ export function createApp(rootEl) {
   }
   app.openAddons = openAddons;
 
-  function openKeymap() {
-    const search = h('input', { className: 'search-input', placeholder: t('Search for an operator or a key', '연산자 또는 키로 검색'), dataset: { testid: 'keymap-search' }, spellcheck: false });
-    const list = h('div', { className: 'keymap-list', dataset: { testid: 'keymap-list' } });
-    let capturing = null;
-    const apply = () => { applyKeymap(settings.keymap); saveSettings(); refill(); app.invalidate(); };
-    const refill = () => {
-      const needle = search.value.trim().toLowerCase();
-      const rows = allOps().filter((op) => !op.props.some((p) => p.hidden && p.def === '') && (!needle || `${op.en} ${op.ko} ${op.id} ${op.key ?? ''}`.toLowerCase().includes(needle))).slice(0, 200);
-      list.replaceChildren(...rows.map((op) => {
-        const changed = settings.keymap[op.id] !== undefined;
-        const clash = keyConflicts(op.id, op.key ?? '');
-        return h('div', { className: `keymap-row${changed ? ' changed' : ''}` },
-          h('span', { className: 'keymap-name', title: op.id }, nameOf(op)),
-          clash.length && changed ? h('span', { className: 'keymap-clash', title: clash.join(', ') }, t('also on another', '다른 작업과 겹침')) : null,
-          h('button', { type: 'button', className: `keymap-key${capturing === op.id ? ' capturing' : ''}`, dataset: { testid: `keymap-${op.id}` }, onClick: () => { capturing = op.id; refill(); } }, capturing === op.id ? t('Press a key...', '키를 누르세요...') : op.key ?? t('(none)', '(없음)')),
-          changed ? h('button', { type: 'button', className: 'icon-btn', title: t(`Back to ${defaultKey(op.id) || 'none'}`, `${defaultKey(op.id) || '없음'}(으)로 되돌리기`), dataset: { testid: `keymap-reset-${op.id}` }, onClick: () => { delete settings.keymap[op.id]; apply(); } }, icon('undo', 11)) : null);
-      }));
-    };
-    search.addEventListener('input', refill);
-    const capture = (e) => {
-      if (!capturing) return;
-      const combo = comboFromEvent(e);
-      if (!combo) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const id = capturing;
-      capturing = null;
-      if (combo !== 'Esc') settings.keymap[id] = combo === 'Backspace' ? '' : combo;
-      apply();
-    };
-    refill();
-    openDialog({
-      id: 'keymap', title: t('Keymap', '단축키'), icon: 'settings', width: 620, height: 600,
-      body: [search, list, h('div', { className: 'btn-row', style: { marginTop: '6px' } }, button(t('Reset All', '모두 되돌리기'), () => { settings.keymap = {}; apply(); }, { testid: 'keymap-reset-all' }))],
-      onClose: () => { list.ownerDocument.defaultView.removeEventListener('keydown', capture, true); },
-    }).then(() => list.ownerDocument.defaultView.addEventListener('keydown', capture, true));
-  }
+  const openKeymap = () => openKeymapWindow(app);
   app.openKeymap = openKeymap;
 
   async function openAbout() {
@@ -1065,9 +1119,18 @@ export function createApp(rootEl) {
             h('p', null, t('A 3D creation suite for Web, Windows, macOS and Linux', '웹·Windows·macOS·Linux용 3D 제작 도구')),
             h('p', { className: 'about-note' }, t('An independent program, inspired by Blender. Not made by or affiliated with the Blender Foundation.', 'Blender에서 영감을 받은 독립 프로그램이며, Blender Foundation과 관련이 없습니다.')))),
         h('div', { className: 'about-list', dataset: { testid: 'about-list' } }, rows.map(([key, value]) => h('div', { className: 'about-line' }, h('span', { className: 'about-key' }, key), h('span', null, value)))),
-        h('div', { className: 'about-actions' }, button(t(`Feature coverage: ${c.percent}%`, `기능 구현 현황: ${c.percent}%`), () => openCoverage(), { testid: 'about-coverage' }))),
+        h('div', { className: 'about-actions' }, button(t(`Feature coverage: ${c.percent}%`, `기능 구현 현황: ${c.percent}%`), () => openCoverage(), { icon: 'ed-coverage', testid: 'about-coverage' }),
+          button(t('Open-Source Licences', '오픈 소스 라이선스'), () => openLicenses(), { icon: 'ed-info', testid: 'about-licenses' }))),
     });
     void openExternal;
+  }
+
+  async function openLicenses() {
+    const text = await fetch('./licenses.txt').then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))).catch((error) => t(`The licences could not be read: ${error.message}`, `라이선스를 읽을 수 없습니다: ${error.message}`));
+    openDialog({
+      id: 'licenses', title: t('Open-Source Licences', '오픈 소스 라이선스'), icon: 'ed-info', width: 780, height: 600,
+      body: h('pre', { className: 'licenses', tabIndex: 0, dataset: { testid: 'licenses' } }, text),
+    });
   }
 
   function openCoverage() {
@@ -1097,12 +1160,13 @@ export function createApp(rootEl) {
       const answer = await ask({ title: t('Save changes?', '변경 내용을 저장할까요?'), message: t('This project has unsaved changes.', '저장하지 않은 변경 내용이 있습니다.'), buttons: [['save', t('Save', '저장'), true], ['discard', t("Don't Save", '저장 안 함')], ['cancel', t('Cancel', '취소')]] });
       if (answer === 'save') { const ok = await app.saveProject(); if (!ok) return; } else if (answer !== 'discard') return;
     }
-    await quit();
+    await app.keepSession?.();
+    await ctx.library?.settled?.();
+    await inTurn(quit);
   }
 
   // ── Keys
-  let hoverArea = null;
-  window.addEventListener('keydown', (e) => {
+  const onKeydown = (e) => {
     const target = e.target;
     if (target.tagName === 'INPUT' && !target.readOnly && target.type !== 'checkbox' && target.type !== 'color') return;
     if (target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return;
@@ -1114,40 +1178,57 @@ export function createApp(rootEl) {
     // Over the start screen, keys meant for a hidden 3D view (X deletes!) must not reach it.
     if (startScreen.isOpen() && !ctrl && !['F3', 'F11'].includes(e.key)) return;
     // The user's keymap comes first, unless a transform is waiting for its X, Y, Z or a number.
-    if (Object.keys(settings.keymap ?? {}).length && !app.editorsOf('view3d').some((v) => v.api?.modal?.())) {
-      const hit = lookupKey(settings.keymap, comboFromEvent(e), (id) => app.canRun(id));
+    if ((settings.keyItems?.length || Object.keys(settings.keymap ?? {}).length) && !app.editorsOf('view3d').some((v) => v.api?.modal?.())) {
+      const combo = comboFromEvent(e);
+      const item = itemFor(settings.keyItems, combo, mounted.find((m) => m.area === (hoverArea ?? activeArea))?.type, (id) => app.canRun(id));
+      if (item) { stop(); app.op(item.op, structuredClone(item.props ?? {})); return; }
+      const hit = lookupKey(settings.keymap ?? {}, combo, (id) => app.canRun(id));
       if (hit?.run) { stop(); app.op(hit.run); return; }
       if (hit?.swallow) { stop(); return; }
     }
-    if (ctrl && key === 'z') { stop(); if (e.shiftKey) app.redo(); else app.undo(); return; }
+    if (ctrl && !e.altKey && key === 'z') { stop(); if (e.shiftKey) app.redo(); else app.undo(); return; }
     if (ctrl && key === 'y') { stop(); app.redo(); return; }
-    if (ctrl && key === 's') { stop(); app.op(e.shiftKey ? 'wm.save_as' : 'wm.save'); return; }
-    if (ctrl && key === 'o') { stop(); app.op('wm.open'); return; }
+    if (ctrl && !e.altKey && key === 's') { stop(); app.op(e.shiftKey ? 'wm.save_as' : 'wm.save'); return; }
+    if (ctrl && !e.shiftKey && key === 'o') { stop(); app.op('wm.open'); return; }
     if (ctrl && key === 'n') { stop(); app.op('wm.new'); return; }
-    if (e.key === 'F3') { stop(); openSearch(); return; }
+    if (e.key === 'F3' && !e.shiftKey) { stop(); openSearch(); return; }
+    if (app.dropKey(e) || app.windowKeys(e, true)) { stop(); return; }
     if (e.key === 'F12') { stop(); app.op(e.ctrlKey ? 'render.animation' : 'render.render'); return; }
-    if (e.key === 'F11') { stop(); toggleFullscreen(); return; }
+    if (e.key === 'F11') { stop(); if (ctrl) app.op('render.play_rendered_anim'); else if (e.altKey) app.op('render.view_show'); else toggleFullscreen(); return; }
     if (ctrl && key === ' ') { stop(); const area = hoverArea ?? activeArea; if (area || maximized) toggleMaximize(maximized ?? area); return; }
     if (key === ' ' ) { stop(); app.togglePlay(); return; }
-    if (e.key === 'ArrowLeft' && !ctrl) { stop(); app.setFrame(ctx.doc.frame - 1); return; }
-    if (e.key === 'ArrowRight' && !ctrl) { stop(); app.setFrame(ctx.doc.frame + 1); return; }
+    if (e.key.startsWith('Arrow') && mounted.find((m) => m.area === (hoverArea ?? activeArea))?.instance.onArrow?.(e)) { stop(); return; }
+    if (e.key === 'ArrowLeft' && !ctrl && !e.shiftKey) { stop(); app.setFrame(ctx.doc.frame - 1); return; }
+    if (e.key === 'ArrowRight' && !ctrl && !e.shiftKey) { stop(); app.setFrame(ctx.doc.frame + 1); return; }
     const area = hoverArea ?? activeArea;
     const editor = mounted.find((m) => m.area === area)?.instance ?? mounted.find((m) => m.area === activeArea)?.instance;
-    if (editor?.onKey?.(e)) stop();
-  });
+    if (editor?.onKey?.(e) || app.windowKeys(e, false)) stop();
+  };
+  window.addEventListener('keydown', onKeydown);
+  app.onKeydown = onKeydown;
   window.addEventListener('pointerdown', (e) => { pointerDown = e.target?.closest?.('.num-field, select, .trim-map') ?? null; }, true);
   window.addEventListener('pointerup', () => { if (pointerDown) { pointerDown = null; app.invalidate(); } }, true);
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
     e.preventDefault();
     const files = [...(e.dataTransfer?.files ?? [])];
-    if (files.length) app.importDropped?.(files[0], files);
+    if (!files.length) return;
+    const folder = droppedFolder(e.dataTransfer);
+    if (folder) { folder.then((list) => app.importDropped?.(list.find((f) => importerOf(f.name)) ?? list[0], list)); return; }
+    app.droppedFile = files[0];
+    if (/\.(my3d|blend)$/i.test(files[0].name)) app.op('wm.drop_blend_file'); else app.importDropped?.(files[0], files);
   });
 
   // ── Start
   // Scripts of the AI work on the document: the operators the interface adds next (files, windows, quitting) are the user's.
   const documentOps = new Set(allOps().map((op) => op.id));
+  connectWindow(app, {
+    history, saveSettings, replaceDocument, decodeImages, saveTextFile, readBytes: (path) => readBytes(path), appendFile: (name, bytes) => app.appendFile(name, bytes),
+    factoryText: () => serialize(createDefaultScene()), keptSettings: () => (localStorage.getItem(SETTINGS_KEY) ? loadSettings() : null), factorySettings: defaults,
+    openSearch: (what) => openSearch(what), requestClose: () => requestClose(), openAbout: () => openAbout(), openDoc: (base) => openDoc(base), openSettings: (page) => openSettings(page), restoreSettings: (next) => { Object.assign(settings, next); setLanguage(settings.language); applyKeymap(settings.keymap); applyTheme(); applyPreferences(); rebuildChrome(); } });
   registerUiOps(app);
+  registerWindowUi(app);
+  registerAssetUi(app);
   library = createLibraryPanel(app, { saveSettings });
   screenWrap.prepend(library.root);
   assistant = createAiPanel(app, { allowed: documentOps });
@@ -1214,7 +1295,6 @@ export function createApp(rootEl) {
   startAddons();
   applyKeymap(settings.keymap);
   appEl.append(topbar, wsBar, screenWrap, statusbar);
-  layouts.layout = workspaceById('layout').make();
   buildTabs();
   applyTheme();
   buildStatusHints();

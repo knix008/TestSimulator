@@ -3,7 +3,7 @@
 import { evaluatedMesh, isVisible, setFrame } from './doc.js';
 import { v3, vertexNormals } from './mesh.js';
 import { forceOf, prepareFields } from './fields.js';
-import { airNeeded, startGuides, domainGrid, guideOf, makeObstacles, simCache, simChanged, voxelize, worldVerts, defaultSmokeDomain } from './simulation.js';
+import { airNeeded, startGuides, domainGrid, guideAt, runThrough, makeObstacles, simCache, simChanged, voxelize, worldVerts, defaultSmokeDomain } from './simulation.js';
 
 const FIELDS = ['density', 'temperature', 'fuel', 'flame', 'u', 'v', 'w'];
 
@@ -336,8 +336,13 @@ function pushAside(state, solid) {
 
 /** Bakes a smoke domain over the frame range. Flows are every object with `smokeFlow`, in the domain's box. */
 export function bakeSmoke(doc, domain, { start = doc.frameStart, end = doc.frameEnd, onProgress = null } = {}) {
-  const s0 = { ...defaultSmokeDomain(), noise: false, adaptive: false, dissolve: false, ...domain.smoke };
-  const back = doc.frame;
+  runThrough(doc, smokeFrames(doc, domain, { start, end }), { start, end, onProgress });
+  return simCache.get(domain.id);
+}
+
+/** The same, a frame each time it is asked. `own`: settings in place of the domain's; `keep(made)` takes what is made instead of the shared cache. */
+export function* smokeFrames(doc, domain, { start, end, own = null, keep = (made) => simCache.set(domain.id, made) }) {
+  const s0 = { ...defaultSmokeDomain(), noise: false, adaptive: false, dissolve: false, ...domain.smoke, ...own };
   setFrame(doc, start);
   const grid = domainGrid(doc, domain, s0.res);
   const N = grid.n;
@@ -351,10 +356,11 @@ export function bakeSmoke(doc, domain, { start = doc.frameStart, end = doc.frame
   startGuides(domain);
   const keepAir = airNeeded(doc, domain);
   let shift = 0;
+  const made = { kind: 'SMOKE', min: grid.min, max: grid.max, n: N.map((x) => x * by), start, end: start, frames, fps: doc.fps };
   if (by > 1) state.hi = { by, density: new Float32Array(state.density.length * by ** 3), flame: new Float32Array(state.density.length * by ** 3) };
   for (let f = start; f <= end; f++) {
     setFrame(doc, f);
-    const settings = { ...s0, ...domain.smoke };
+    const settings = { ...s0, ...domain.smoke, ...own };
     const pace = Math.max(0, settings.timeScale ?? 1);
     const steps = Math.max(1, Math.ceil(pace - 1e-9));
     const dt = pace / steps;
@@ -425,7 +431,7 @@ export function bakeSmoke(doc, domain, { start = doc.frameStart, end = doc.frame
         }
       }
     }
-    const guide = guideOf(doc, domain, settings, box, f);
+    const guide = guideAt(doc, domain, settings, box, f, state.lo);
     for (let s = 0; s < steps; s++) {
       if (guide) steer(state, guide, unit, steps);
       smokeStep(state, { buoyancy: settings.buoyancy * settings.heat, vorticity: settings.vorticity, dissipation: settings.dissipation, dt });
@@ -443,12 +449,11 @@ export function bakeSmoke(doc, domain, { start = doc.frameStart, end = doc.frame
       for (let c = 0; c < size; c++) { air[c * 3] = state.u[c] / unit[0]; air[c * 3 + 1] = state.v[c] / unit[1]; air[c * 3 + 2] = state.w[c] / unit[2]; }
       frames[f].air = { n: [...state.n], min: box.min, cell: grid.cell, velocity: air };
     }
-    onProgress?.((f - start + 1) / (end - start + 1));
+    made.end = f;
+    keep(made);
+    simChanged();
+    yield f;
   }
-  setFrame(doc, back);
-  simCache.set(domain.id, { kind: 'SMOKE', min: grid.min, max: grid.max, n: N.map((x) => x * by), start, end, frames, fps: doc.fps });
-  simChanged();
-  return simCache.get(domain.id);
 }
 
 /** Draws the air towards a guide's speeds, where it has any. */

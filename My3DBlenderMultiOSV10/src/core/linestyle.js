@@ -1,7 +1,8 @@
 // Line sets and line styles: which lines of the view map are drawn, how they are joined, cut and ordered, and everything that shapes, colours
 // and widens them along the way. Angles are in degrees, lengths along a line in pixels, distances in the scene's units.
 import { blendColors, BLEND_TYPES, rampAt } from './nodes-shade.js';
-import { curveAt, parseCurve } from './nodes-comp.js';
+import { curveAt } from './nodes-comp.js';
+import { curveLine } from './curvemap.js';
 import { hsvToRgb, rgbToHsv } from './nodes.js';
 import { v3 } from './mesh.js';
 import { NATURE } from './viewmap.js';
@@ -177,6 +178,13 @@ export function materialValue(m, name, color = false) {
   return color ? [c, c, c] : c;
 }
 
+/** The material beside an edge; where two meet, the one of higher line priority. */
+function materialBy(map, edge) {
+  const [a, b] = [edge?.left ?? -1, edge?.right ?? -1].map((t) => (t >= 0 ? map.materialOf(t) : null));
+  if (!edge || edge.left < 0) return b;
+  return edge.right >= 0 && (b?.linePriority ?? 0) > (a?.linePriority ?? 0) ? b : a;
+}
+
 /** What a modifier goes by at each point of a stroke: values 0 … 1 (colours for a material's own), or null where there is nothing to say. */
 function measureBy(mod, stroke, ctx, color) {
   const { verts } = stroke;
@@ -194,7 +202,7 @@ function measureBy(mod, stroke, ctx, color) {
     }
     case 'CREASE_ANGLE': return verts.map((v) => { const a = v.edge && v.edge.nature & NATURE.CREASE ? creaseAngle(map, v.edge) : null; return a === null ? null : within(a / RAD, mod.angleMin, mod.angleMax); });
     case 'CURVATURE_3D': return verts.map((v) => { const c = curvatureAt(v); return within(c, mod.curvatureMin, mod.curvatureMax); });
-    case 'MATERIAL': return verts.map((v) => { const t = v.edge ? (v.edge.left >= 0 ? v.edge.left : v.edge.right) : -1; return materialValue(map.materialOf(t), mod.attribute, color && !mod.useRamp); });
+    case 'MATERIAL': return verts.map((v) => { return materialValue(materialBy(map, v.edge), mod.attribute, color && !mod.useRamp); });
     default: return null;
   }
 }
@@ -205,8 +213,8 @@ export const curvatureAt = (v) => {
   return v.edge ? lerp(of(v.edge.a), of(v.edge.b), v.t) : 0;
 };
 
-const shaped = (mod, curve, x) => { let y = mod.invert ? 1 - x : x; if (curve) y = curveAt(curve, clamp01(y)); return y; };
-const curveOf = (mod) => (mod.mapping === 'CURVE' ? parseCurve(mod.curve) : null);
+const shaped = (mod, curve, x) => { let y = mod.invert ? 1 - x : x; if (curve) y = curve(clamp01(y)); return y; };
+const curveOf = (mod) => (mod.mapping === 'CURVE' ? curveLine(mod.curve, curveAt) : null);
 const helpers = { rgbToHsv, hsvToRgb };
 
 function colorModifier(mod, stroke, ctx) {
@@ -348,6 +356,34 @@ export function fitCurves(points, error) {
 
 export const bezierPoint = (c, t) => { const s = 1 - t; return [0, 1].map((k) => s * s * s * c[0][k] + 3 * s * s * t * c[1][k] + 3 * s * t * t * c[2][k] + t * t * t * c[3][k]); };
 
+/** A line made smoother step by step: its points move towards their neighbours and against the bend and its changes; its ends stay. */
+const fades = (x, width) => (width > 0 ? Math.exp(-((x / width) ** 2)) : 1);
+function bendAt(p, i) {
+  if (!i || i === p.length - 1) return { k: 0, n: [0, 0] };
+  const [a, b] = [dist2(p[i - 1], p[i]), dist2(p[i], p[i + 1])];
+  const chord = dist2(p[i - 1], p[i + 1]);
+  if (a < 1e-3 || b < 1e-3 || chord < 1e-6) return { k: 0, n: [0, 0] };
+  const [u, w] = [[(p[i][0] - p[i - 1][0]) / a, (p[i][1] - p[i - 1][1]) / a], [(p[i + 1][0] - p[i][0]) / b, (p[i + 1][1] - p[i][1]) / b]];
+  return { k: (Math.sign(u[0] * w[1] - u[1] * w[0]) * dist2(u, w)) / (a / 2 + b), n: [(p[i - 1][1] - p[i + 1][1]) / chord, (p[i + 1][0] - p[i - 1][0]) / chord] };
+}
+export function smoothStroke(s, { iterations, point, curvature, difference, anisoPoint, anisoNormal, anisoCurvature, factor }) {
+  for (let r = 0; r < iterations; r++) {
+    const p = s.verts.map((v) => v.p2);
+    const n = p.length;
+    const bends = p.map((_, i) => bendAt(p, i));
+    // Point after point, each already seeing where the one before it went.
+    for (let i = 1; i < n - 1; i++) {
+      const [a, b, c] = [bends[i - 1], bends[i], bends[i + 1]];
+      const still = Math.max(fades(dist2(p[i], p[i - 1]), anisoPoint), fades(dist2(p[i], p[i + 1]), anisoPoint));
+      const push = curvature * b.k * Math.max(fades(dist2(a.n, b.n), anisoNormal), fades(dist2(c.n, b.n), anisoNormal))
+        + difference * ((b.k - a.k) * fades(b.k - a.k, anisoCurvature) + (b.k - c.k) * fades(b.k - c.k, anisoCurvature));
+      p[i] = [0, 1].map((k) => p[i][k] + factor * (point * still * (p[i - 1][k] + p[i + 1][k] - 2 * p[i][k]) + push * b.n[k]));
+    }
+    s.verts.forEach((v, i) => { v.p2 = p[i]; });
+  }
+  s.update();
+}
+
 /** The same for figures drawn over and over: points with a sign of whether the line goes on from them. */
 function redrawRounds(stroke, points) { redraw(stroke, points); stroke.verts.forEach((v, i) => { v.visible = points[i][2] ?? true; }); }
 
@@ -388,7 +424,7 @@ export const GEOMETRY = {
     const kept = s.verts.filter((v) => v.s >= m.length && v.s <= s.length - m.length);
     if (kept.length < 2 || kept.length === n) return;
     s.verts = kept;
-    s.update().resampleTo(n);
+    s.update()[m.even ? 'resampleEven' : 'resampleTo'](n);
   },
   POLYGONIZATION: (s, m) => {
     const points = s.verts.map((v) => v.p2);

@@ -3,6 +3,7 @@
 import { evalVolume, treeUses } from './nodes.js';
 import { everyNode, objectRecord, rows } from './shadepoint.js';
 import { phaseTable } from './shadelobes.js';
+import { now } from './shutter.js';
 
 /** Numbers per cell: scattering ×3, extinction ×3, glow ×3, how far forward it scatters. */
 export const CELL = 10;
@@ -137,12 +138,42 @@ function between(v, field, width, p, out, count) {
   return out;
 }
 
+/** How far what is at a point travels in one unit of time; nothing beyond the cells. */
+function flowAt(b, p, out) {
+  const [nx, ny, nz] = b.n;
+  const box = b.box ?? b;
+  if (b.inverse) p = apply(b.inverse, p, 1);
+  const [x, y, z] = [0, 1, 2].map((k) => ((p[k] - box.min[k]) / (box.max[k] - box.min[k])) * b.n[k] - 0.5);
+  const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  out[0] = out[1] = out[2] = 0;
+  for (let c = 0; c < 8; c++) {
+    const [a, e, f] = [i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2)];
+    if (a < 0 || e < 0 || f < 0 || a >= nx || e >= ny || f >= nz) continue;
+    const g = (c & 1 ? x - i : 1 - x + i) * (c & 2 ? y - j : 1 - y + j) * (c & 4 ? z - k : 1 - z + k);
+    const at = (a + e * nx + f * nx * ny) * 3;
+    for (let q = 0; q < 3; q++) out[q] += b.field[at + q] * g;
+  }
+  return out;
+}
+const flow = [0, 0, 0];
+/** Where what is at a point now was when the grids were as they are written; null when that is outside them. Two steps, so that it follows bends. */
+function carried(v, p) {
+  const t = now - v.blur.offset;
+  flowAt(v.blur, p, flow);
+  flowAt(v.blur, [p[0] - flow[0] * t, p[1] - flow[1] * t, p[2] - flow[2] * t], flow);
+  const from = [p[0] - flow[0] * t, p[1] - flow[1] * t, p[2] - flow[2] * t];
+  const box = v.box ?? v;
+  const q = v.inverse ? apply(v.inverse, from, 1) : from;
+  return q.some((x, k) => x < box.min[k] || x > box.max[k]) ? null : from;
+}
+
 const cell = new Float64Array(CELL);
 const one = new Float64Array(1);
 /** The medium at a point: CELL numbers, in an array used again by the next call. */
 export function mediumAt(v, p, images = null) {
   if (v.cell) { cell.set(v.cell); return cell; }
   if (v.nodes) { const m = evalVolume(v.nodes, { position: p, normal: [0, 0, 1], uv: [0, 0], images }); if (m) cell.set(cellOf(m)); else cell.fill(0); return cell; }
+  if (v.blur && now !== null) { p = carried(v, p); if (!p) { cell.fill(0); return cell; } }
   if (v.medium) return between(v, v.medium, CELL, p, cell, CELL);
   const d = (between(v, v.density, 1, p, one, 1)[0] / 255) * v.sigma;
   const flame = v.flame ? (between(v, v.flame, 1, p, one, 1)[0] / 255) * v.sigma : 0;

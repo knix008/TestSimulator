@@ -65,16 +65,18 @@ export function quatOfEuler([x, y, z]) {
 export const quatOfAxis = (axis, angle) => { const a = unit(axis); if (!len(a)) return [1, 0, 0, 0]; const s = Math.sin(angle / 2); return [Math.cos(angle / 2), a[0] * s, a[1] * s, a[2] * s]; };
 /** The three columns of a rotation. */
 export function mat3OfQuat(q) {
-  const [w, x, y, z] = q;
-  return [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)];
+  // The order of the sums decides the last bit, which Hash Value sees.
+  const [w, x, y, z] = [q[0] * Math.SQRT2, q[1] * Math.SQRT2, q[2] * Math.SQRT2, q[3] * Math.SQRT2];
+  return [1 - y * y - z * z, w * z + x * y, x * z - w * y, x * y - w * z, 1 - x * x - z * z, w * x + y * z, w * y + x * z, y * z - w * x, 1 - x * x - y * y];
 }
 export function quatOfMat3(m) {
-  const t = m[0] + m[4] + m[8];
+  // Whichever of the four numbers is surely not small is worked out first.
   let q;
-  if (t > 0) { const s = 2 * Math.sqrt(1 + t); q = [s / 4, (m[5] - m[7]) / s, (m[6] - m[2]) / s, (m[1] - m[3]) / s]; }
-  else if (m[0] > m[4] && m[0] > m[8]) { const s = 2 * Math.sqrt(1 + m[0] - m[4] - m[8]); q = [(m[5] - m[7]) / s, s / 4, (m[3] + m[1]) / s, (m[6] + m[2]) / s]; }
-  else if (m[4] > m[8]) { const s = 2 * Math.sqrt(1 + m[4] - m[0] - m[8]); q = [(m[6] - m[2]) / s, (m[3] + m[1]) / s, s / 4, (m[7] + m[5]) / s]; }
-  else { const s = 2 * Math.sqrt(1 + m[8] - m[0] - m[4]); q = [(m[1] - m[3]) / s, (m[6] + m[2]) / s, (m[7] + m[5]) / s, s / 4]; }
+  if (m[8] < 0) {
+    if (m[0] > m[4]) { const s = 2 * Math.sqrt(1 + m[0] - m[4] - m[8]); q = [(m[5] - m[7]) / s, s / 4, (m[3] + m[1]) / s, (m[6] + m[2]) / s]; }
+    else { const s = 2 * Math.sqrt(1 + m[4] - m[0] - m[8]); q = [(m[6] - m[2]) / s, (m[3] + m[1]) / s, s / 4, (m[7] + m[5]) / s]; }
+  } else if (m[0] < -m[4]) { const s = 2 * Math.sqrt(1 + m[8] - m[0] - m[4]); q = [(m[1] - m[3]) / s, (m[6] + m[2]) / s, (m[7] + m[5]) / s, s / 4]; }
+  else { const s = 2 * Math.sqrt(1 + m[0] + m[4] + m[8]); q = [s / 4, (m[5] - m[7]) / s, (m[6] - m[2]) / s, (m[1] - m[3]) / s]; }
   if (q[0] < 0) q = q.map((x) => -x);
   return quatUnit(q);
 }
@@ -92,10 +94,8 @@ export function axisAngleOfQuat(q) {
   const u = quatUnit(q);
   const s = Math.hypot(u[1], u[2], u[3]);
   if (s < 1e-7) return [[0, 1, 0], 0];
-  let angle = 2 * Math.atan2(s, u[0]);
-  let axis = [u[1] / s, u[2] / s, u[3] / s];
-  if (angle > Math.PI) { angle = 2 * Math.PI - angle; axis = scale(axis, -1); }
-  return [axis, angle];
+  const angle = 2 * Math.atan2(s, u[0]);
+  return [[u[1] / s, u[2] / s, u[3] / s], angle];
 }
 export function quatMix(a, b, t) {
   let cos = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
@@ -151,6 +151,10 @@ export function matParts(m) {
 }
 /** A transform mixed half way through its parts. */
 export const isIdentity = (m) => m.every((x, i) => Math.abs(x - IDENTITY[i]) < 1e-12);
+
+// ─────────────── colours kept in bytes
+export const toByte = (x) => { const c = Math.max(0, Math.min(1, x)); return Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255); };
+export const fromByte = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 
 // ─────────────── one type to another
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

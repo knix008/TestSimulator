@@ -4,6 +4,8 @@
 // `shows` says which settings count now, `sockets` which sockets do.
 import { v3 } from './mesh.js';
 import { brickTexture, checkerAt, gaborTexture, gradientTexture, GRADIENTS, FRACTALS, magicTexture, noiseTexture, VORONOI_FEATURES, VORONOI_METRICS, voronoiTexture, waveTexture, whiteNoise } from './noisetex.js';
+import { mapped } from './curvemap.js';
+import { shadeAt, shadeTables } from './gn/mapping.js';
 import { parseIES, iesAt } from './ies.js';
 import { skyColor } from './sky.js';
 import { mixExtras, pickExtras } from './surface.js';
@@ -17,9 +19,9 @@ const smoothMin = (a, b, c) => { if (c === 0) return Math.min(a, b); const h = M
 export const MATH_OPS = {
   ADD: [2, (a, b) => a + b], SUBTRACT: [2, (a, b) => a - b], MULTIPLY: [2, (a, b) => a * b], DIVIDE: [2, (a, b) => (b ? a / b : 0)], MULTIPLY_ADD: [3, (a, b, c) => a * b + c],
   POWER: [2, (a, b) => { const v = a ** b; return Number.isFinite(v) ? v : 0; }], LOGARITHM: [2, (a, b) => (a > 0 && b > 0 && b !== 1 ? Math.log(a) / Math.log(b) : 0)], SQRT: [1, (a) => Math.sqrt(Math.max(0, a))], INVERSE_SQRT: [1, (a) => (a > 0 ? 1 / Math.sqrt(a) : 0)], ABSOLUTE: [1, Math.abs], EXPONENT: [1, Math.exp],
-  MINIMUM: [2, Math.min], MAXIMUM: [2, Math.max], LESS_THAN: [2, (a, b) => (a < b ? 1 : 0)], GREATER_THAN: [2, (a, b) => (a > b ? 1 : 0)], SIGN: [1, Math.sign], COMPARE: [3, (a, b, c) => (Math.abs(a - b) <= Math.max(c, 1e-5) ? 1 : 0)], SMOOTH_MIN: [3, smoothMin], SMOOTH_MAX: [3, (a, b, c) => -smoothMin(-a, -b, c)],
+  MINIMUM: [2, (a, b) => Math.min(a, b)], MAXIMUM: [2, (a, b) => Math.max(a, b)], LESS_THAN: [2, (a, b) => (a < b ? 1 : 0)], GREATER_THAN: [2, (a, b) => (a > b ? 1 : 0)], SIGN: [1, Math.sign], COMPARE: [3, (a, b, c) => (Math.abs(a - b) <= Math.max(c, 1e-5) ? 1 : 0)], SMOOTH_MIN: [3, smoothMin], SMOOTH_MAX: [3, (a, b, c) => -smoothMin(-a, -b, c)],
   ROUND: [1, (a) => Math.floor(a + 0.5)], FLOOR: [1, Math.floor], CEIL: [1, Math.ceil], TRUNC: [1, Math.trunc], FRACT: [1, fract], MODULO: [2, (a, b) => (b ? a % b : 0)], FLOORED_MODULO: [2, (a, b) => (b ? a - Math.floor(a / b) * b : 0)], WRAP: [3, wrap], SNAP: [2, (a, b) => (b ? Math.floor(a / b) * b : 0)], PINGPONG: [2, (a, b) => (b ? Math.abs(fract((a - b) / (b * 2)) * b * 2 - b) : 0)],
-  SINE: [1, Math.sin], COSINE: [1, Math.cos], TANGENT: [1, Math.tan], ARCSINE: [1, (a) => (a >= -1 && a <= 1 ? Math.asin(a) : 0)], ARCCOSINE: [1, (a) => (a >= -1 && a <= 1 ? Math.acos(a) : 0)], ARCTANGENT: [1, Math.atan], ARCTAN2: [2, Math.atan2], SINH: [1, Math.sinh], COSH: [1, Math.cosh], TANH: [1, Math.tanh], RADIANS: [1, (a) => (a * Math.PI) / 180], DEGREES: [1, (a) => (a * 180) / Math.PI],
+  SINE: [1, Math.sin], COSINE: [1, Math.cos], TANGENT: [1, Math.tan], ARCSINE: [1, (a) => Math.asin(Math.max(-1, Math.min(1, a)))], ARCCOSINE: [1, (a) => Math.acos(Math.max(-1, Math.min(1, a)))], ARCTANGENT: [1, Math.atan], ARCTAN2: [2, Math.atan2], SINH: [1, Math.sinh], COSH: [1, Math.cosh], TANH: [1, Math.tanh], RADIANS: [1, (a) => (a * Math.PI) / 180], DEGREES: [1, (a) => (a * 180) / Math.PI],
 };
 const each = (fn) => (a, b, c) => [0, 1, 2].map((k) => fn(a[k], b?.[k], c?.[k]));
 const refract = (i, n, eta) => { const d = v3.dot(n, i); const k = 1 - eta * eta * (1 - d * d); return k < 0 ? [0, 0, 0] : v3.sub(v3.mul(i, eta), v3.mul(n, eta * d + Math.sqrt(k))); };
@@ -28,7 +30,7 @@ export const VECTOR_OPS = {
   ADD: ['AB', 0, v3.add], SUBTRACT: ['AB', 0, v3.sub], MULTIPLY: ['AB', 0, each((a, b) => a * b)], DIVIDE: ['AB', 0, each((a, b) => (b ? a / b : 0))], MULTIPLY_ADD: ['ABC', 0, each((a, b, c) => a * b + c)],
   CROSS_PRODUCT: ['AB', 0, v3.cross], PROJECT: ['AB', 0, (a, b) => { const l = v3.dot(b, b); return l ? v3.mul(b, v3.dot(a, b) / l) : [0, 0, 0]; }], REFLECT: ['AB', 0, (a, b) => { const n = v3.norm(b); return v3.sub(a, v3.mul(n, 2 * v3.dot(a, n))); }], REFRACT: ['ABS', 0, (a, b, c, s) => refract(a, v3.norm(b), s)], FACEFORWARD: ['ABC', 0, (a, b, c) => (v3.dot(c, b) < 0 ? a : v3.mul(a, -1))],
   DOT_PRODUCT: ['AB', 1, v3.dot], DISTANCE: ['AB', 1, v3.dist], LENGTH: ['A', 1, v3.len], SCALE: ['AS', 0, (a, b, c, s) => v3.mul(a, s)], NORMALIZE: ['A', 0, v3.norm],
-  ABSOLUTE: ['A', 0, each(Math.abs)], POWER: ['AB', 0, each(MATH_OPS.POWER[1])], SIGN: ['A', 0, each(Math.sign)], MINIMUM: ['AB', 0, each(Math.min)], MAXIMUM: ['AB', 0, each(Math.max)], FLOOR: ['A', 0, each(Math.floor)], CEIL: ['A', 0, each(Math.ceil)], FRACTION: ['A', 0, each(fract)], MODULO: ['AB', 0, each((a, b) => (b ? a % b : 0))], WRAP: ['ABC', 0, each(wrap)], SNAP: ['AB', 0, each((a, b) => (b ? Math.floor(a / b) * b : 0))],
+  ABSOLUTE: ['A', 0, each(Math.abs)], POWER: ['AB', 0, each(MATH_OPS.POWER[1])], SIGN: ['A', 0, each(Math.sign)], MINIMUM: ['AB', 0, each(MATH_OPS.MINIMUM[1])], MAXIMUM: ['AB', 0, each(MATH_OPS.MAXIMUM[1])], FLOOR: ['A', 0, each(Math.floor)], CEIL: ['A', 0, each(Math.ceil)], FRACTION: ['A', 0, each(fract)], MODULO: ['AB', 0, each((a, b) => (b ? a % b : 0))], WRAP: ['ABC', 0, each(wrap)], SNAP: ['AB', 0, each((a, b) => (b ? Math.floor(a / b) * b : 0))],
   SINE: ['A', 0, each(Math.sin)], COSINE: ['A', 0, each(Math.cos)], TANGENT: ['A', 0, each(Math.tan)],
 };
 /** Names two operations had before. */
@@ -56,6 +58,15 @@ export function curveValue(points, x) {
   const [t2, t3] = [t * t, t * t * t];
   return (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * b[1] + (t3 - t2) * m1;
 }
+/** The same for a node: drawn as its `extend` says; 'OLD' is the line of files from before that setting. */
+export const nodeCurve = (node, points, x) => { const how = node.values?.extend ?? 'OLD'; return how === 'OLD' ? curveValue(points, x) : mapped(points, x, -Infinity, Infinity, how); };
+/** A node's curves at once, [x, …] → [y, …]: through the one of them all first, then each its own. Files from before `extend` go the other way round. */
+const nodeCurves = (node, names, list, all = null, floor = 0) => {
+  const k = node.values?.curves ?? NO_CURVES; const how = node.values?.extend ?? 'OLD'; const line = [[floor, floor], [1, 1]];
+  if (how === 'OLD') return list.map((x, i) => { const y = curveValue(k[names[i]] ?? line, x); return all ? curveValue(k[all] ?? line, y) : y; });
+  const made = shadeTables(k, names, all, how, floor); return list.map((x, i) => shadeAt(made, i, x));
+};
+const NO_CURVES = {};
 const LINE = [[0, 0], [1, 1]];
 const WIDE = [[-1, -1], [1, 1]];
 
@@ -79,12 +90,14 @@ export function rampAt(values, f, { rgbToHsv, hsvToRgb }) {
   const rgba = (s) => [...s.color.slice(0, 3), s.alpha ?? 1];
   const x = clamp01(f);
   const n = stops.length;
-  if (x <= stops[0].pos) return rgba(stops[0]);
-  if (x >= stops[n - 1].pos) return rgba(stops[n - 1]);
+  // A B-spline only comes near its stops, the first and the last one too.
+  const near = n > 1 && values?.interpolation === 'B_SPLINE' && (values?.color_mode ?? 'RGB') === 'RGB';
+  if (!near && x <= stops[0].pos) return rgba(stops[0]);
+  if (!near && x >= stops[n - 1].pos) return rgba(stops[n - 1]);
   let i = 0;
   while (i < n - 2 && x >= stops[i + 1].pos) i++;
   const [a, b] = [stops[i], stops[i + 1]];
-  let t = (x - a.pos) / (b.pos - a.pos || 1);
+  let t = clamp01((x - a.pos) / (b.pos - a.pos || 1));
   const mode = values?.color_mode ?? 'RGB';
   const how = mode === 'RGB' ? values?.interpolation ?? 'LINEAR' : 'LINEAR';
   if (how === 'CONSTANT') return rgba(a);
@@ -108,7 +121,7 @@ export function rampAt(values, f, { rgbToHsv, hsvToRgb }) {
 
 const BLENDS = {
   MIX: (a, b) => b, DARKEN: Math.min, MULTIPLY: (a, b) => a * b, BURN: null, LIGHTEN: Math.max, SCREEN: null, DODGE: null, ADD: (a, b) => a + b, OVERLAY: null,
-  SOFT_LIGHT: (a, b) => (1 - a) * b * a + a * (1 - (1 - b) * (1 - a)), LINEAR_LIGHT: (a, b) => a + 2 * b - 1, DIFFERENCE: (a, b) => Math.abs(a - b), EXCLUSION: (a, b) => Math.max(a + b - 2 * a * b, 0), SUBTRACT: (a, b) => a - b, DIVIDE: (a, b) => (b ? a / b : a),
+  SOFT_LIGHT: (a, b) => (1 - a) * b * a + a * (1 - (1 - b) * (1 - a)), LINEAR_LIGHT: (a, b) => a + 2 * b - 1, DIFFERENCE: (a, b) => Math.abs(a - b), EXCLUSION: null, SUBTRACT: (a, b) => a - b, DIVIDE: (a, b) => (b ? a / b : a),
 };
 export const BLEND_TYPES = [...Object.keys(BLENDS), 'HUE', 'SATURATION', 'COLOR', 'VALUE'];
 /** Two colours blended by a factor, in any of the blend modes. */
@@ -120,6 +133,7 @@ export function blendColors(mode, a, b, t, { rgbToHsv, hsvToRgb }) {
   if (mode === 'DODGE') return a.map((x, k) => { if (x === 0) return 0; const d = 1 - t * b[k]; return d <= 0 ? 1 : Math.min(1, x / d); });
   if (mode === 'OVERLAY') return a.map((x, k) => (x < 0.5 ? x * (1 - t + 2 * t * b[k]) : 1 - (1 - t + 2 * t * (1 - b[k])) * (1 - x)));
   if (mode === 'SCREEN') return a.map((x, k) => 1 - (1 - t + t * (1 - b[k])) * (1 - x));
+  if (mode === 'EXCLUSION') return a.map((x, k) => Math.max(0, x + (b[k] - 2 * x * b[k]) * t));
   const [p, q] = [rgbToHsv(a), rgbToHsv(b)];
   if (mode === 'SATURATION') return p[1] ? hsvToRgb([p[0], (1 - t) * p[1] + t * q[1], p[2]]) : a;
   if (mode === 'VALUE') return hsvToRgb([p[0], p[1], (1 - t) * p[2] + t * q[2]]);
@@ -177,6 +191,13 @@ export function samplePicture(img, u, v, { interpolation = 'Linear', extension =
   return out;
 }
 
+/** A picture made of numbered tiles (`img.tiles`, 1001 the first, ten to a row) at u, v: the tile there and the place in it; where none is, a null picture. Another picture stays as it is. */
+export function tileAt(img, u, v) {
+  if (!img?.tiles) return [img, u, v];
+  const [x, y] = [Math.trunc(u), Math.trunc(v)];
+  return [x >= 0 && x < 10 && y >= 0 ? img.tiles[1001 + x + y * 10] ?? null : null, u - x, v - y];
+}
+
 /** Where on a surrounding picture a direction falls: longitude and latitude, or a mirror ball seen from the front (−Y). */
 export function directionUV(d, projection = 'EQUIRECTANGULAR') {
   if (projection === 'MIRROR_BALL') { const half = Math.sqrt(Math.max(1e-12, -0.5 * (d[1] - 1))); return [0.5 * (d[0] / (2 * half) + 1), 0.5 * (d[2] / (2 * half) + 1)]; }
@@ -202,12 +223,20 @@ export const PHASES = ['HENYEY_GREENSTEIN', 'FOURNIER_FORAND', 'DRAINE', 'RAYLEI
 
 /** A black body's colour, linear, with a luminance of one: Krystek's fit to the Planckian locus. */
 export function blackbody(kelvin) {
-  const T = Math.max(800, Math.min(12000, kelvin));
-  const u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T) / (1 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
-  const v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T) / (1 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
-  const [x, y] = [(3 * u) / (2 * u - 8 * v + 4), (2 * v) / (2 * u - 8 * v + 4)];
-  return xyzToRgb(x / y, 1, (1 - x - y) / y);
+  if (!(kelvin >= 800)) return [5.413265, 0, 0]; if (kelvin >= 12000) return [0.826289, 0.994509, 1.566308];
+  const t = kelvin / 1000; const k = GLOW.findLastIndex((r) => kelvin >= r[0]); const [, r, g, b] = GLOW[k];
+  return [r[0] / t + r[1] * t + r[2], Math.max(0, g[0] / t + g[1] * t + g[2]), Math.max(0, ((b[0] * t + b[1]) * t + b[2]) * t + b[3])];
 }
+// Fitted to the colors the reference gives from 800 K to 12000 K, to a millionth: [from, red, green, blue].
+export const GLOW = [
+  [800, [1.61919416, -2.05008323, 5.02990383], [0, 0, 0], [0, 0, 0, 0]],
+  [965, [2.48844456, -1.11330003, 3.22619138], [-0.755992551, 0.316733494, 0.478300793], [0, 0, 0, 0]],
+  [1167, [3.34141382, -0.486550134, 1.76485976], [-1.02364705, 0.120220269, 0.936672262], [0, 0, 0, 0]],
+  [1449, [4.09459863, -0.12744562, 0.725724614], [-1.26571689, 0.00487266655, 1.27054896], [0, 0, 0, 0]],
+  [1902, [4.67025276, 0.0291248773, 0.126704773], [-1.42529645, -0.0401153468, 1.43973053], [-0.0197075167, 0.175358889, -0.250541585, -0.022279271]],
+  [3315, [4.59507551, 0.0287496296, 0.150339775], [-1.17554527, -0.0216376885, 1.30407986], [-0.000161962876, -0.016422103, 0.386218587, -0.738080666]],
+  [6365, [3.78716162, 0.00935905581, 0.399070624], [-0.500795644, -0.00459831778, 1.09098784], [0.00067264132, -0.0273076466, 0.424096264, -0.752330021]],
+];
 export const xyzToRgb = (X, Y, Z) => [3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z, -0.969266 * X + 1.8760108 * Y + 0.041556 * Z, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z];
 /** The eye's answer to one wavelength, as X, Y, Z (the fit of Wyman et al., 2013). */
 export function spectralXYZ(nm) {
@@ -486,7 +515,7 @@ export function shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, ol
         const f = Number(v ?? 0) || 0;
         return { Color: grey(f), Vector: grey(f), Fac: f, Alpha: v == null ? 0 : 1 };
       } },
-    VERTEX_COLOR: { en: 'Color Attribute', ko: '색상 속성', cat: 'Input', kinds: ['SHADER'], bl: 'ShaderNodeVertexColor', props: { layer_name: '' }, fields: { layer_name: { kind: 'attribute' } }, inputs: [], outputs: [C('Color'), V('Alpha')], run: (input, node, ctx) => { const v = ctx.attribute?.(node.values?.layer_name || 'Color'); return v == null ? { Color: zero, Alpha: 0 } : Array.isArray(v) ? { Color: v.slice(0, 3), Alpha: v[3] ?? 1 } : { Color: grey(v), Alpha: 1 }; } },
+    VERTEX_COLOR: { en: 'Color Attribute', ko: '색상 속성', cat: 'Input', kinds: ['SHADER'], bl: 'ShaderNodeVertexColor', props: { layer_name: '' }, fields: { layer_name: { kind: 'attribute' } }, inputs: [], outputs: [C('Color'), V('Alpha')], run: (input, node, ctx) => { const v = ctx.attribute?.(node.values?.layer_name || '#color'); return v == null ? { Color: zero, Alpha: 0 } : Array.isArray(v) ? { Color: v.slice(0, 3), Alpha: v[3] ?? 1 } : { Color: grey(v), Alpha: 1 }; } },
     UV_MAP: over('UV_MAP', { bl: 'ShaderNodeUVMap', props: { uv_map: '' }, fields: { uv_map: { kind: 'uv' } }, run: (input, node, ctx) => { const uv = (node.values?.uv_map && ctx.uvMap?.(node.values.uv_map)) || ctx.uv || [0, 0]; return { UV: [uv[0], uv[1], 0] }; } }),
     TANGENT: { en: 'Tangent', ko: '탄젠트', cat: 'Input', kinds: ['SHADER'], bl: 'ShaderNodeTangent', props: { direction_type: 'RADIAL', axis: 'Z', uv_map: '' }, options: { direction_type: ['RADIAL', 'UV_MAP'], axis: ['X', 'Y', 'Z'] }, fields: { uv_map: { kind: 'uv' } }, shows: (node, key) => key === 'direction_type' || (key === 'axis') === ((node.values?.direction_type ?? 'RADIAL') === 'RADIAL'), inputs: [], outputs: [N('Tangent')],
       run: (input, node, ctx) => {
@@ -579,8 +608,8 @@ export function shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, ol
     TEX_IMAGE: over('TEX_IMAGE', { bl: 'ShaderNodeTexImage', props: { image: null, interpolation: 'Linear', projection: 'FLAT', projection_blend: 0, extension: 'REPEAT', colorspace: 'sRGB' }, options: { interpolation: ['Linear', 'Closest', 'Cubic', 'Smart'], projection: ['FLAT', 'BOX', 'SPHERE', 'TUBE'], extension: ['REPEAT', 'EXTEND', 'CLIP', 'MIRROR'], colorspace: ['sRGB', 'Non-Color'] }, fields: { projection_blend: { kind: 'float', min: 0, max: 1 } }, shows: (node, key) => key !== 'projection_blend' || node.values?.projection === 'BOX',
       run: (input, node, ctx) => {
         const v = node.values ?? {};
-        if (!v.interpolation) return old.TEX_IMAGE.run(input, node, ctx);
         const img = ctx.images?.[v.image];
+        if (!v.interpolation && !img?.tiles && !img?.data) return old.TEX_IMAGE.run(input, node, ctx);
         if (!img) return { Color: [1, 0, 1], Alpha: 1 };
         const p = input('Vector', null) ?? [ctx.uv?.[0] ?? 0, ctx.uv?.[1] ?? 0, 0];
         const look = { interpolation: v.interpolation, extension: v.extension, raw: v.colorspace === 'Non-Color' };
@@ -600,15 +629,16 @@ export function shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, ol
             u = l > 0 && (q[0] || q[1]) ? (1 - Math.atan2(q[0], q[1]) / Math.PI) * 0.5 : 0;
             w = v.projection === 'TUBE' ? (q[2] + 1) * 0.5 : l > 0 ? 1 - Math.acos(Math.max(-1, Math.min(1, q[2] / l))) / Math.PI : 0;
           }
-          c = samplePicture(img, u, w, look);
+          const [tile, a, b] = tileAt(img, u, w);
+          c = tile ? samplePicture(tile, a, b, look) : [1, 0, 1, 1];
         }
         return { Color: c.slice(0, 3), Alpha: c[3] };
       } }),
     TEX_ENVIRONMENT: over('TEX_ENVIRONMENT', { bl: 'ShaderNodeTexEnvironment', kinds: SURF, props: { image: null, projection: 'EQUIRECTANGULAR', interpolation: 'Linear', colorspace: 'sRGB' }, options: { projection: ['EQUIRECTANGULAR', 'MIRROR_BALL'], interpolation: ['Linear', 'Closest', 'Cubic', 'Smart'], colorspace: ['sRGB', 'Non-Color'] },
       run: (input, node, ctx) => {
         const v = node.values ?? {};
-        if (!v.projection) return old.TEX_ENVIRONMENT.run(input, node, ctx);
         const img = ctx.images?.[v.image];
+        if (!v.projection && !img?.data) return old.TEX_ENVIRONMENT.run(input, node, ctx);
         if (!img) return { Color: [1, 0, 1] };
         const [u, w] = directionUV(v3.norm(input('Vector', null) ?? ctx.normal ?? [0, 0, 1]), v.projection);
         return { Color: samplePicture(img, u, w, { interpolation: v.interpolation, raw: v.colorspace === 'Non-Color' }).slice(0, 3) };
@@ -642,9 +672,9 @@ export function shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, ol
     HUE_SAT: over('HUE_SAT', { bl: 'ShaderNodeHueSaturation', kinds: SURF, inputs: [...old.HUE_SAT.inputs, V('Fac', 1)], run: (input) => { const c = input('Color'); const hsv = rgbToHsv(c); const out = hsvToRgb([fract(hsv[0] + input('Hue') + 0.5), clamp01(hsv[1] * input('Saturation')), hsv[2] * input('Value')]); const f = input('Fac'); return { Color: out.map((x, k) => Math.max(0, c[k] + (x - c[k]) * f)) }; } }),
     BRIGHT_CONTRAST: over('BRIGHT_CONTRAST', { bl: 'ShaderNodeBrightContrast' }),
     GAMMA: over('GAMMA', { bl: 'ShaderNodeGamma' }),
-    RGB_CURVES: { en: 'RGB Curves', ko: 'RGB 커브', cat: 'Color', kinds: ALL, bl: 'ShaderNodeRGBCurve', props: { curves: { C: LINE, R: LINE, G: LINE, B: LINE } }, curve: ['C', 'R', 'G', 'B'], inputs: [V('Fac', 1), C('Color', [1, 1, 1])], outputs: [C('Color')], run: (input, node) => { const k = node.values?.curves ?? {}; const f = input('Fac'); return { Color: input('Color').map((x, i) => x + (curveValue(k.C ?? LINE, curveValue(k['RGB'[i]] ?? LINE, x)) - x) * f) }; } },
-    VECTOR_CURVES: { en: 'Vector Curves', ko: '벡터 커브', cat: 'Vector', kinds: ALL, bl: 'ShaderNodeVectorCurve', props: { curves: { X: WIDE, Y: WIDE, Z: WIDE } }, curve: ['X', 'Y', 'Z'], curveRange: [-1, 1], inputs: [V('Fac', 1), N('Vector')], outputs: [N('Vector')], run: (input, node) => { const k = node.values?.curves ?? {}; const f = input('Fac'); return { Vector: input('Vector').map((x, i) => x + (curveValue(k['XYZ'[i]] ?? WIDE, x) - x) * f) }; } },
-    FLOAT_CURVE: { en: 'Float Curve', ko: '실수 커브', cat: 'Converter', kinds: ALL, bl: 'ShaderNodeFloatCurve', props: { curves: { C: LINE } }, curve: ['C'], inputs: [V('Factor', 1), V('Value', 1)], outputs: [V('Value')], run: (input, node) => { const x = input('Value'); return { Value: x + (curveValue(node.values?.curves?.C ?? LINE, x) - x) * input('Factor') }; } },
+    RGB_CURVES: { en: 'RGB Curves', ko: 'RGB 커브', cat: 'Color', kinds: ALL, bl: 'ShaderNodeRGBCurve', props: { curves: { C: LINE, R: LINE, G: LINE, B: LINE }, extend: 'EXTRAPOLATED' }, options: { extend: ['EXTRAPOLATED', 'HORIZONTAL', 'OLD'] }, curve: ['C', 'R', 'G', 'B'], inputs: [V('Fac', 1), C('Color', [1, 1, 1])], outputs: [C('Color')], run: (input, node) => { const c = input('Color').slice(0, 3); const f = input('Fac'); const to = nodeCurves(node, ['R', 'G', 'B'], c, 'C'); return { Color: c.map((x, i) => x + (to[i] - x) * f) }; } },
+    VECTOR_CURVES: { en: 'Vector Curves', ko: '벡터 커브', cat: 'Vector', kinds: ALL, bl: 'ShaderNodeVectorCurve', props: { curves: { X: WIDE, Y: WIDE, Z: WIDE }, extend: 'EXTRAPOLATED' }, options: { extend: ['EXTRAPOLATED', 'HORIZONTAL', 'OLD'] }, curve: ['X', 'Y', 'Z'], curveRange: [-1, 1], inputs: [V('Fac', 1), N('Vector')], outputs: [N('Vector')], run: (input, node) => { const v = input('Vector'); const f = input('Fac'); const to = nodeCurves(node, ['X', 'Y', 'Z'], v, null, -1); return { Vector: v.map((x, i) => x + (to[i] - x) * f) }; } },
+    FLOAT_CURVE: { en: 'Float Curve', ko: '실수 커브', cat: 'Converter', kinds: ALL, bl: 'ShaderNodeFloatCurve', props: { curves: { C: LINE }, extend: 'EXTRAPOLATED' }, options: { extend: ['EXTRAPOLATED', 'HORIZONTAL', 'OLD'] }, curve: ['C'], inputs: [V('Factor', 1), V('Value', 1)], outputs: [V('Value')], run: (input, node) => { const x = input('Value'); return { Value: x + (nodeCurves(node, ['C'], [x])[0] - x) * input('Factor') }; } },
     COLOR_RAMP: over('COLOR_RAMP', { bl: 'ShaderNodeValToRGB', kinds: ALL, props: { ...old.COLOR_RAMP.props, color_mode: 'RGB', interpolation: 'LINEAR', hue_interpolation: 'NEAR' }, options: { color_mode: ['RGB', 'HSV', 'HSL'], interpolation: ['EASE', 'CARDINAL', 'LINEAR', 'B_SPLINE', 'CONSTANT'], hue_interpolation: ['NEAR', 'FAR', 'CW', 'CCW'] }, shows: (node, key) => key === 'color_mode' || (key === 'interpolation') === ((node.values?.color_mode ?? 'RGB') === 'RGB'), run: (input, node) => { const c = rampAt(node.values, input('Fac'), tools); return { Color: c.slice(0, 3), Alpha: c[3] }; } }),
     // ─────────────── converters
     MATH: over('MATH', { bl: 'ShaderNodeMath', props: { operation: 'ADD', use_clamp: false }, options: { operation: Object.keys(MATH_OPS) }, flags: ['use_clamp'], inputs: [V('A', 0.5), V('B', 0.5), V('C', 0.5)], sockets: (node, all) => ({ inputs: all.inputs.slice(0, (MATH_OPS[node.values?.operation ?? 'ADD'] ?? MATH_OPS.ADD)[0]), outputs: all.outputs }),

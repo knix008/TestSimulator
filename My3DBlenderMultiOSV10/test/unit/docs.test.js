@@ -43,7 +43,7 @@ describe('documents', () => {
   test('the guide does not claim formats the code lacks', () => {
     const guide = read('doc/UsersGuide.en.md');
     // Each format it claims has its reader in the code.
-    const uiops = read('src/ui/uiops.js');
+    const uiops = read('src/ui/uiops.js') + read('src/core/sceneimport.js');
     for (const [row, reader] of [['Blender (.blend)', 'importBlendScene'], ['FBX', 'importFBXScene'], ['USD (.usda, .usdc, .usdz)', 'importUSDA'], ['Alembic (.abc)', 'importABC'], ['Collada (.dae)', 'importDAE']]) {
       assert.ok(guide.includes(`| ${row} | Yes |`), row);
       assert.ok(uiops.includes(reader), reader);

@@ -32,7 +32,7 @@ export function lineObjects(doc, { frame = doc.frame, keep = () => true, instanc
     if (!GEOMETRY_TYPES.has(object.type) || !keep(object, owner)) return;
     const got = markedMesh(doc, object, frame);
     if (!got?.mesh.faces.length && !got?.mesh.loose?.length) return;
-    out.push({ object, owner, name: object.name, matrix, ...got, materials: object.materials ?? [] });
+    out.push({ object, owner, name: object.name, matrix, ...got, materials: got.mesh.materials ?? object.materials ?? [] });
   };
   if (instances) for (const inst of sceneInstances(doc, { frame })) if (isVisible(doc, inst.owner) && !inst.owner.hideRender) add(inst.object, inst.matrix, inst.owner);
   for (const obj of doc.objects) {

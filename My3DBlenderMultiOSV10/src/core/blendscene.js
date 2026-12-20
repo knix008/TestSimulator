@@ -1,27 +1,50 @@
 // A .blend file as a scene: objects, parents and collections, meshes with weights and shape keys, curves, texts, surfaces, metaballs, lattices,
-// hair and drawings, node trees, modifiers, constraints, armatures, lights, cameras, physics and animation. Fields are found by name through the file's own struct table (blendfile.js), so it follows the version that saved it.
+// hair and drawings, node trees, movie clips and masks (blendclips.js), modifiers, constraints, armatures, lights, cameras, physics and animation. Fields are found by name through the file's own struct table (blendfile.js), so it follows the version that saved it.
 // Nothing in the file is run: scripts and drivers stay behind. Checked against a real Blender: npm run verify:blender.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { addIK, ikPath, iksOf } from './ikchain.js';
 import { evalFCurve, insertKey } from './anim.js';
-import { createBone, createBoneConstraint, restBoneMatrix, rollFromAxes } from './armature.js';
+import { tieChildOf } from './constraintenv.js';
+import { BONE_CONSTRAINTS, createBone, createBoneConstraint, rollFromAxes } from './armature.js';
+import { assetPose, boneCurve, readArmature, readBone, readIK, readPose, readSplineIK, scaledKeys } from './blendrig.js';
+import { figureOf } from './poseassets.js';
 import { blendObjectMatrix, follow, listOf, openBlend, readBlendMesh, record } from './blendfile.js';
 import { readGreasePencil, readOldDrawing } from './blenddrawings.js';
-import { lookReader, nameOf } from './blendmaterials.js';
+import { effectKeyPath, readEffects } from './blendeffects.js';
+import { collectionLineArt, objectLineArt } from './blendlineart.js';
+import { lookReader, nameOf, packedBytes } from './blendmaterials.js';
+import { toBytes } from './bytes64.js';
+import { SAFE_DEFAULTS } from './scenepresets.js';
+import { DISTANCE_MODELS, SCENE_AUDIO } from './speakersound.js';
+import { PLAIN_WHITE } from './whiteview.js';
 import { readSculptedDetail } from './blendmultires.js';
 import { followed, readNodesModifier, readProperties } from './blendnodes.js';
 import { readCloth, readDeflect, readDynamicPaint, readFluid, readHairKeys, readParticles, readRigidBody, readRigidConstraint, readSoftBody } from './blendphysics.js';
-import { finishConstraint, readDrawingModifier, readModifier, recordAt, settingsOf, tidy } from './blendsettings.js';
-import { groupNames, readCurve, readHairCurves, readLattice, readMeta, readPointCloud, readSurface, readText } from './blendshapes.js';
-import { GEOMETRY_TYPES, addObject, createConstraint, defaultCamera, defaultLight, evaluatedMesh, getObject, newId, setFrame, worldMatrix } from './doc.js';
+import { defaultCollision } from './clothsettings.js';
+import { readCurveMapping } from './blendnodes.js';
+import { readVolumeDisplace, textureReader } from './blendtextures.js';
+import { addTexture } from './textureuse.js';
+import { finishConstraint, movedBy, readDrawingModifier, readModifier, recordAt, settingsOf, tidy } from './blendsettings.js';
+import { addMeshValues, readCloud, readHair } from './blendhair.js';
+import { groupNames, readCurve, readLattice, readMeta, readSurface, readText } from './blendshapes.js';
+import { freeName } from './opprops.js';
+import { linkCollection } from './viewlayers.js';
+import { GEOMETRY_TYPES, addObject, cameraData, createConstraint, defaultCamera, defaultLight, evaluatedMesh, getObject, newId, setFrame, worldMatrix } from './doc.js';
 import { readCamera } from './blendcamera.js';
+import { readFootage } from './blendclips.js';
+import { solverInverse } from './trackconstraints.js';
+import { readExporters } from './exporters.js';
+import { freshLayers, joinCollections, lightLinkReader, lightLists, readCameraStereo, readCollectionFlags, readDeltas, readMultiview, readParentKind, readPictureEmpty, readSpeaker, readViewLayers } from './blendlayers.js';
 import { readVolume } from './blendvolume.js';
 import { defaultLightProbe } from './lightprobes.js';
 import { v3 } from './mesh.js';
+import { defaultDenoising } from './nodes-denoise.js';
 import { bindModifier } from './modifiers.js';
+import { readRays } from './rays.js';
 
 const DEG = 180 / Math.PI;
 const OB = { EMPTY: 0, MESH: 1, CURVE: 2, SURFACE: 3, TEXT: 4, META: 5, LIGHT: 10, CAMERA: 11, SPEAKER: 12, LIGHT_PROBE: 13, LATTICE: 22, ARMATURE: 25, OLD_DRAWING: 26, HAIR: 27, POINTS: 28, VOLUME: 29, DRAWING: 30 };
-const OB_WORDS = { [OB.SPEAKER]: 'a speaker', [OB.VOLUME]: 'a volume' };
+const OB_WORDS = { [OB.VOLUME]: 'a volume' };
 const QUATERNION = 0;
 const AXIS_ANGLE = -1;
 
@@ -50,6 +73,9 @@ const CONSTRAINT_READERS = {
   bArmatureConstraint: 'ARMATURE',
   bActionConstraint: 'ACTION',
   bShrinkwrapConstraint: 'SHRINKWRAP',
+  bCameraSolverConstraint: 'CAMERA_SOLVER',
+  bObjectSolverConstraint: 'OBJECT_SOLVER',
+  bFollowTrackConstraint: 'FOLLOW_TRACK',
 };
 /** bActionConstraint's numbers, as Blender 4.5 writes them. */
 const ACTION_CHANNEL = { 0: 'ROTATION_X', 1: 'ROTATION_Y', 2: 'ROTATION_Z', 10: 'SCALE_X', 11: 'SCALE_Y', 12: 'SCALE_Z', 20: 'LOCATION_X', 21: 'LOCATION_Y', 22: 'LOCATION_Z' };
@@ -60,34 +86,15 @@ const AXIS_NAMES = ['X', 'Y', 'Z', '-X', '-Y', '-Z'];
 
 /** A bone constraint from the file, or null when this program has no such kind. */
 function readBoneConstraint(con, d, kind, link, file) {
-  const known = ['COPY_LOCATION', 'COPY_ROTATION', 'COPY_SCALE', 'COPY_TRANSFORMS', 'LIMIT_ROTATION', 'LIMIT_LOCATION', 'LIMIT_SCALE', 'DAMPED_TRACK', 'LOCKED_TRACK', 'STRETCH_TO', 'TRANSFORMATION', 'SPLINE_IK', 'ARMATURE', 'ACTION'];
-  if (!known.includes(kind)) return null;
+  if (!BONE_CONSTRAINTS[kind]) return null;
   const c = createBoneConstraint(kind);
   c.name = con.get('name') ?? c.name;
   c.influence = con.get('enforce') ?? 1;
   if (con.get('flag') != null && (con.get('flag') & 512)) c.enabled = false;
   if ('target' in c) { c.target = link(d.get('tar')); c.subtarget = d.get('subtarget') ?? ''; }
-  // World and pose space read the same here; the bone's own space is the third.
-  if ('space' in c) c.space = con.get('ownspace') === 1 ? 'LOCAL' : 'POSE';
   const flag = d.get('flag') ?? 0;
   switch (kind) {
-    case 'COPY_LOCATION': c.useX = !!(flag & 1); c.useY = !!(flag & 2); c.useZ = !!(flag & 4); break;
-    case 'LIMIT_ROTATION':
-      c.useX = !!(flag & 1); c.useY = !!(flag & 2); c.useZ = !!(flag & 4);
-      for (const [to, from] of [['minX', 'xmin'], ['maxX', 'xmax'], ['minY', 'ymin'], ['maxY', 'ymax'], ['minZ', 'zmin'], ['maxZ', 'zmax']]) c[to] = (d.get(from) ?? 0) * DEGREES;
-      break;
-    case 'LIMIT_LOCATION':
-      // One flag per end; an axis with one end free is open on that side.
-      c.useX = !!(flag & 3); c.useY = !!(flag & 12); c.useZ = !!(flag & 48);
-      c.minX = flag & 1 ? d.get('xmin') : -Infinity; c.maxX = flag & 2 ? d.get('xmax') : Infinity;
-      c.minY = flag & 4 ? d.get('ymin') : -Infinity; c.maxY = flag & 8 ? d.get('ymax') : Infinity;
-      c.minZ = flag & 16 ? d.get('zmin') : -Infinity; c.maxZ = flag & 32 ? d.get('zmax') : Infinity;
-      break;
-    case 'LIMIT_SCALE': c.min = d.get('xmin') ?? c.min; c.max = d.get('xmax') ?? c.max; break;
-    case 'DAMPED_TRACK': c.axis = AXIS_NAMES[d.get('trackflag') ?? 1] ?? 'Y'; break;
-    case 'LOCKED_TRACK': c.axis = AXIS_NAMES[d.get('trackflag') ?? 1] ?? 'Y'; c.lock = AXIS_NAMES[d.get('lockflag') ?? 2] ?? 'Z'; break;
-    case 'STRETCH_TO': c.rest = d.get('orglength') ?? 0; c.volume = (d.get('volmode') ?? 0) !== 3; break;
-    case 'SPLINE_IK': c.chain = d.get('chainlen') ?? 2; break;
+    case 'SPLINE_IK': readSplineIK(c, d); break;
     case 'ACTION': {
       // The action itself is read by the caller, which knows the rig.
       c.channel = ACTION_CHANNEL[d.get('type') ?? 20] ?? 'LOCATION_X';
@@ -103,22 +110,9 @@ function readBoneConstraint(con, d, kind, link, file) {
       break;
     }
     case 'ARMATURE': {
-      const targets = listOf(file, d.sub('targets'));
-      if (targets[0]) { c.target = link(targets[0].get('tar')); c.subtarget = targets[0].get('subtarget') ?? ''; c.weight = targets[0].get('weight') ?? 1; }
-      if (targets[1]) { c.target2 = link(targets[1].get('tar')); c.subtarget2 = targets[1].get('subtarget') ?? ''; c.weight2 = targets[1].get('weight') ?? 1; }
-      break;
-    }
-    case 'TRANSFORMATION': {
-      const kinds = ['LOCATION', 'ROTATION', 'SCALE'];
-      c.fromType = kinds[d.get('from') ?? 0];
-      c.toType = kinds[d.get('to') ?? 0];
-      const read = (name, type) => {
-        const suffix = type === 'ROTATION' ? '_rot' : type === 'SCALE' ? '_scale' : '';
-        const values = d.get(`${name}${suffix}`) ?? d.get(name) ?? [0, 0, 0];
-        return type === 'ROTATION' ? values.map((x) => x * DEGREES) : values;
-      };
-      const [a, b, e, f] = [read('from_min', c.fromType), read('from_max', c.fromType), read('to_min', c.toType), read('to_max', c.toType)];
-      ['X', 'Y', 'Z'].forEach((axis, n) => { c[`fromMin${axis}`] = a[n]; c[`fromMax${axis}`] = b[n]; c[`toMin${axis}`] = e[n]; c[`toMax${axis}`] = f[n]; });
+      const flag = d.get('flag') ?? 0;
+      Object.assign(c, { preserveVolume: !!(flag & 1), envelopes: !!(flag & 2), ...('currentLocation' in c ? { currentLocation: !!(flag & 4) } : {}) });
+      c.targets = listOf(file, d.sub('targets')).map((t) => ({ target: link(t.get('tar')), subtarget: t.get('subtarget') ?? '', weight: tidy(t.get('weight') ?? 1) }));
       break;
     }
     default:
@@ -139,6 +133,25 @@ function curvesOf(file, owner) {
   return actionCurves(file, record(file, file.structs[actionBlock.index], actionBlock.data), adt.get('slot_handle'));
 }
 
+/** A sound of the file as a clip of the document, once for every sound: only one packed into the file can be. */
+function soundReader(file, doc) {
+  const made = new Map();
+  return (pointer, rec) => {
+    if (made.has(pointer)) return made.get(pointer);
+    const bytes = packedBytes(file, rec.get('packedfile'));
+    const path = (rec.get('filepath') ?? rec.get('name') ?? '').replace(/^\/\//, '');
+    const name = nameOf(rec, 'Sound');
+    const kind = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? /\.([a-z0-9]+)$/i.exec(name)?.[1] ?? 'wav').toLowerCase();
+    const clip = bytes?.length ? { id: newId('clip'), name, kind: 'SOUND', dataUrl: `data:audio/${kind === 'mp3' ? 'mpeg' : kind};base64,${toBytes(bytes)}`, tracks: [], ...((rec.get('flags') ?? 0) & 8 ? { mono: true } : {}) } : null;
+    if (clip) (doc.clips ??= []).push(clip);
+    made.set(pointer, clip?.id ?? null);
+    return clip?.id ?? null;
+  };
+}
+/** How keys run on to the next, how they ease, and their kinds, by their numbers in the file. */
+const KEY_IPO = ['CONSTANT', 'LINEAR', 'BEZIER', 'BACK', 'BOUNCE', 'CIRC', 'CUBIC', 'ELASTIC', 'EXPO', 'QUAD', 'QUART', 'QUINT', 'SINE'];
+const KEY_EASING = ['AUTO', 'IN', 'OUT', 'IN_OUT'];
+const KEY_KIND = ['KEYFRAME', 'EXTREME', 'BREAKDOWN', 'JITTER', 'MOVING_HOLD', 'GENERATED'];
 /** An action's curves: from the old list, or the channel bag of one slot (null: any) of a layered action. */
 function actionCurves(file, action, slot) {
   const out = [];
@@ -152,12 +165,17 @@ function actionCurves(file, action, slot) {
     for (let i = 0; i < count; i++) {
       const b = record(file, struct, bezt.data + i * struct.size);
       const vec = b.get('vec');
-      const ipo = b.get('ipo') ?? 2;
-      keys.push({ f: vec[3], v: vec[4], hl: [vec[0], vec[1]], hr: [vec[6], vec[7]], interp: ipo === 0 ? 'CONSTANT' : ipo === 1 ? 'LINEAR' : 'BEZIER' });
+      const key = { f: vec[3], v: vec[4], hl: [vec[0], vec[1]], hr: [vec[6], vec[7]], interp: KEY_IPO[b.get('ipo') ?? 2] ?? 'BEZIER' };
+      const easing = KEY_EASING[b.get('easing') ?? 0];
+      key.easing = easing;
+      if (key.interp === 'BACK') key.back = b.get('back') ?? 1.70158;
+      if (key.interp === 'ELASTIC') { key.amplitude = b.get('amplitude') ?? 0.8; key.period = b.get('period') ?? 4.1; }
+      const type = KEY_KIND[b.get('hide') ?? 0];
+      if (type !== 'KEYFRAME') key.type = type;
+      keys.push(key);
     }
     out.push({ path: file.text(path), index: curve.get('array_index') ?? 0, keys });
   };
-  for (const curve of listOf(file, action.sub('curves'))) read(curve);
   // Layered actions: arrays of pointers, and only the channels of this owner's slot.
   const pointers = (rec, name, countName) => {
     const b = follow(file, rec.get(name));
@@ -171,6 +189,8 @@ function actionCurves(file, action, slot) {
       for (const curve of pointers(bag, 'fcurve_array', 'fcurve_array_num')) read(curve);
     }
   }
+  // Newer files keep the old list beside the layers, with the curves of every slot in it.
+  if (!out.length && !(action.get('strip_keyframe_data_array_num') > 0)) for (const curve of listOf(file, action.sub('curves'))) read(curve);
   return out;
 }
 
@@ -206,14 +226,25 @@ function channelTransform(rec, curves, frame, paths) {
 
 const unwrap = (angle, previous) => (previous == null ? angle : angle + Math.round((previous - angle) / 360) * 360);
 
+const SHOWS = { show_viewport: 'show', show_render: 'showRender' };
+/** Settings of an object's data that may carry keys → ours, and what one of theirs is in ours. */
+const DATA_KEYS = {
+  LIGHT: {
+    energy: 'energy', color: 'color', shadow_soft_size: 'radius', angle: ['radius', 0.5], spot_size: ['spotSize', DEG], spot_blend: 'spotBlend', size: 'size', size_y: 'sizeY', spread: ['spread', DEG], use_shadow: 'castShadow',
+  },
+  CAMERA: {
+    lens: 'lens', sensor_width: 'sensor', sensor_height: 'sensorHeight', shift_x: 'shiftX', shift_y: 'shiftY', clip_start: 'clipStart', clip_end: 'clipEnd', ortho_scale: 'orthoScale', 'dof.focus_distance': 'dofFocus', 'dof.aperture_fstop': 'fstop', 'dof.use_dof': 'dofEnabled',
+  },
+};
+
 // ─────────────── the scene
 
-const EMPTY_SHAPES = { 1: 'ARROWS', 2: 'PLAIN_AXES', 3: 'CIRCLE', 4: 'ARROWS', 5: 'CUBE', 6: 'SPHERE', 7: 'CIRCLE' };
+const EMPTY_SHAPES = { 1: 'ARROWS', 2: 'PLAIN_AXES', 3: 'CIRCLE', 4: 'SINGLE_ARROW', 5: 'CUBE', 6: 'SPHERE', 7: 'CONE' };
 /** What an empty shows, and the collection it stands for. */
-function readEmpty(ob, places, say) {
+function readEmpty(ob, places, image) {
   const shape = ob.get('empty_drawtype') ?? 2;
-  if (shape === 8 && follow(places.file, ob.get('data'))) say('the picture it shows');
   const data = { display: EMPTY_SHAPES[shape] ?? 'PLAIN_AXES', size: tidy(ob.get('empty_drawsize') ?? 1) };
+  if (shape === 8) Object.assign(data, readPictureEmpty(ob, image));
   if ((ob.get('transflag') ?? 0) & 256) { const id = places.idOf(ob.get('dup_group') ?? ob.get('instance_collection')); if (id) data.instanceCollection = id; }
   return data;
 }
@@ -236,36 +267,34 @@ function readProbe(lp) {
  * The file's collections as the document's: a tree under the scene's own, with what is hidden or left out of the view. A collection no scene holds is
  * there for its instances only, so it is left out of the view here. Returns how to find each object's place in them.
  */
-function readCollections(file, doc) {
+function readCollections(file, doc, listed = new Set()) {
   const ids = new Map();
   const holders = new Map();
   const hidden = new Set();
-  const names = new Map();
   const scene = activeScene(file);
   const layer = scene && currentLayer(file, scene);
-  const states = new Map();
-  const note = (list) => { for (const l of listOf(file, list)) { states.set(l.get('collection'), l.get('flag') ?? 0); note(l.sub('layer_collections')); } };
   if (layer) {
-    note(layer.sub('layer_collections'));
     for (const b of listOf(file, layer.sub('object_bases'))) if ((b.get('flag') ?? 0) & 256) hidden.add(b.get('object'));
   }
   const root = doc.collections.find((c) => !c.parent)?.id ?? 'col_root';
   const join = (rec, pointer, id) => { for (const o of listOf(file, rec.sub('gobject'))) { const ob = o.get('ob'); if (!holders.has(ob)) holders.set(ob, []); holders.get(ob).push(id ?? pointer); } };
   const add = (pointer, parent, loose) => {
-    if (ids.has(pointer)) return;
+    // One that is in several is the same one in each.
+    if (ids.has(pointer)) { const col = doc.collections.find((c) => c.id === ids.get(pointer)); linkCollection(doc, col, parent); return; }
     const rec = recordAt(file, pointer);
     if (!rec) return;
     const name = nameOf(rec, 'Collection');
     // The collection a new document comes with, still empty, takes the place of the one of its name.
     let col = doc.collections.find((c) => c.name === name && c.parent === parent && ![...ids.values()].includes(c.id) && !doc.objects.some((o) => o.collection === c.id));
     if (!col) { col = { id: newId('col'), name, parent, hide: false, exclude: false }; doc.collections.push(col); }
-    const [flag, view] = [rec.get('flag') ?? 0, states.get(pointer) ?? 0];
-    if (loose || view & 16) col.exclude = true;
-    if (flag & 1 || view & 128) col.hide = true;
+    if (loose) col.exclude = true;
+    readCollectionFlags(rec, col);
+    readExporters(file, rec, col);
     const at = rec.get('dupli_ofs') ?? rec.get('instance_offset');
     if (at?.some(Boolean)) col.instanceOffset = tidy(at);
+    const lines = collectionLineArt(rec);
+    if (lines) col.lineArt = lines;
     ids.set(pointer, col.id);
-    names.set(col.id, name);
     join(rec, pointer, col.id);
     for (const child of listOf(file, rec.sub('children'))) add(child.get('collection'), col.id, false);
   };
@@ -275,12 +304,12 @@ function readCollections(file, doc) {
   // The lists a rigid body world keeps its members in are not the user's collections.
   const world = recordAt(file, scene?.get('rigidbody_world'));
   const lists = new Set([world?.get('group'), world?.get('constraints')]);
-  const loose = file.blocks.filter((b) => b.code === 'GR' && !ids.has(b.old) && !lists.has(b.old));
+  const loose = file.blocks.filter((b) => b.code === 'GR' && !ids.has(b.old) && !lists.has(b.old) && !listed.has(b.old));
   const inside = new Set(loose.flatMap((b) => listOf(file, record(file, file.structs[b.index], b.data).sub('children')).map((x) => x.get('collection'))));
   for (const b of loose) if (!inside.has(b.old)) add(b.old, root, Boolean(master));
   return {
     file, hidden, idOf: (pointer) => ids.get(pointer) ?? null, home: (pointer) => holders.get(pointer)?.[0] ?? null,
-    others: (pointer) => [...new Set(holders.get(pointer) ?? [])].slice(1).map((id) => names.get(id) ?? 'Scene Collection'),
+    others: (pointer) => [...new Set(holders.get(pointer) ?? [])].slice(1),
   };
 }
 
@@ -297,10 +326,74 @@ function currentLayer(file, scene) {
   return current?.structName === 'ViewLayer' ? current : listOf(file, scene.sub('view_layers'))[0] ?? null;
 }
 
-/** The world, the compositor and the camera of the file's current scene, where the document has none of its own. */
 /** The pixels a scene renders. */
 const sizeOf = (r) => { const part = (r?.get('size') ?? 100) / 100; return [(r?.get('xsch') ?? 1920) * part, (r?.get('ysch') ?? 1080) * part]; };
 
+/** The bit of a scene's render mode that opens the shutter. */
+const MOTION_BLUR = 1 << 14;
+const DENOISE = { passes: ['NONE', 'ALBEDO', 'ALBEDO_NORMAL'], prefilter: ['NONE', 'FAST', 'ACCURATE'], quality: ['HIGH', 'BALANCED', 'FAST'] };
+const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The denoiser and the open shutter, where the document's own are still as they came. The path tracer's settings are properties in the file: numbers, and only those that were changed. */
+function readRenderLook(file, doc, scene, left) {
+  const c = readProperties(file, scene.sub('id')?.get('properties')).get('cycles') ?? new Map();
+  const r = doc.render;
+  const pick = (key, list, def) => list[(c.get(key) ?? def) - 1] ?? list[def - 1];
+  const group = (head, passes, prefilter, quality) => ({ passes: pick(`${head}denoising_input_passes`, DENOISE.passes, passes), prefilter: pick(`${head}denoising_prefilter`, DENOISE.prefilter, prefilter), quality: pick(`${head}denoising_quality`, DENOISE.quality, quality) });
+  if (r.denoise === true && sameAs(r.denoising, defaultDenoising())) {
+    r.denoise = Boolean(c.get('use_denoising') ?? true);
+    Object.assign(r.denoising, group('', 3, 3, 1), { device: c.get('denoising_use_gpu') ? 'GPU' : 'CPU' });
+    Object.assign(r.denoising.viewport, { enabled: Boolean(c.get('use_preview_denoising') ?? false) }, group('preview_', 2, 2, 2), { startSample: Math.max(1, c.get('preview_denoising_start_sample') ?? 1) });
+    // The other denoiser of the file runs on one maker's cards; the network here takes its place.
+    if (c.get('denoiser') === 2 || c.get('preview_denoiser') === 2) left.add('Scene: not used here: the OptiX denoiser (the neural network here stands in for it)');
+  }
+  // How much light one sample may bring, as the path tracer cuts it; the file holds only what was changed.
+  if ((r.clampDirect ?? 0) === 0 && (r.clampIndirect ?? 10) === 10) Object.assign(r, { clampDirect: tidy(c.get('sample_clamp_direct') ?? 0), clampIndirect: tidy(c.get('sample_clamp_indirect') ?? 10) });
+  const render = scene.sub('r');
+  if (render && sameAs(r.motionBlur, { enabled: false, shutter: 0.5, position: 'CENTER' })) {
+    const blurs = Boolean((render.get('mode') ?? 0) & MOTION_BLUR);
+    r.motionBlur = { enabled: blurs, shutter: tidy(render.get('motion_blur_shutter') ?? render.get('blurfac') ?? 0.5), position: ['CENTER', 'START', 'END'][render.get('motion_blur_position') ?? 0] ?? 'CENTER' };
+    const curve = render.sub('mblur_shutter_curve') && readCurveMapping(file, render.sub('mblur_shutter_curve'))[0];
+    if (curve?.some((p) => Math.abs(p.y - curve[0].y) > 1e-5)) r.motionBlur.curve = curve.map((p) => `${tidy(p.x)},${tidy(p.y)}${p.handle === 'VECTOR' ? 'v' : ''}`).join(' ');
+    if (c.get('rolling_shutter_type') === 1) Object.assign(r.motionBlur, { rolling: 'TOP', rollingDuration: tidy(c.get('rolling_shutter_duration') ?? 0.1) });
+    const steps = scene.sub('eevee')?.get('motion_blur_steps');
+    // There the steps are joined by a smear of their own; here each is a picture, and fewer than eight would show.
+    if (steps > 8) r.motionBlur.steps = steps;
+  }
+}
+
+/** Sound, white balance, threads, the rendered region and the safe areas of the file's scene, where the document keeps the plain ones. */
+function readSceneSettings(file, doc, scene, link) {
+  const audio = scene.sub('audio');
+  if (audio && (!doc.audio || sameAs({ ...SCENE_AUDIO, ...doc.audio }, SCENE_AUDIO))) {
+    doc.audio = { volume: tidy(audio.get('volume') ?? 1), model: DISTANCE_MODELS[audio.get('distance_model') ?? 2] ?? 'INVERSE_CLAMPED', speed: tidy(audio.get('speed_of_sound') ?? 343.3), doppler: tidy(audio.get('doppler_factor') ?? 1) };
+  }
+  const r = doc.render;
+  const view = scene.sub('view_settings');
+  if (view && (!r.whiteBalance || sameAs(r.whiteBalance, PLAIN_WHITE))) r.whiteBalance = { use: Boolean((view.get('flag') ?? 0) & VIEW_WHITE_BALANCE), temperature: tidy(view.get('temperature') ?? 6500), tint: tidy(view.get('tint') ?? 10) };
+  const render = scene.sub('r');
+  const mode = render?.get('mode') ?? 0;
+  if (render && !r.threads && mode & FIXED_THREADS) r.threads = render.get('threads') ?? 0;
+  const border = render?.sub('border');
+  if (border && !r.useBorder) {
+    r.border = { x0: tidy(border.get('xmin') ?? 0), y0: tidy(border.get('ymin') ?? 0), x1: tidy(border.get('xmax') ?? 1), y1: tidy(border.get('ymax') ?? 1) };
+    r.useBorder = Boolean(mode & RENDER_BORDER);
+  }
+  // The file keeps one set of safe areas for the scene; here each camera has its own.
+  const safe = scene.sub('safe_areas');
+  if (safe) {
+    const pair = (key, def) => tidy([...(safe.get(key) ?? def)]);
+    const areas = { ...SAFE_DEFAULTS, title: pair('title', SAFE_DEFAULTS.title), action: pair('action', SAFE_DEFAULTS.action), titleCenter: pair('title_center', SAFE_DEFAULTS.titleCenter), actionCenter: pair('action_center', SAFE_DEFAULTS.actionCenter) };
+    for (const b of file.blocks) {
+      if (b.code !== 'OB') continue;
+      const obj = doc.objects.find((o) => o.id === link(b.old));
+      if (obj?.type === 'CAMERA') obj.data.safe = { ...areas, center: Boolean(obj.data.safe?.center) };
+    }
+  }
+}
+const VIEW_WHITE_BALANCE = 4;
+const FIXED_THREADS = 1 << 19;
+const RENDER_BORDER = 1 << 9;
+/** The world, the compositor, the camera and how it is rendered: the file's current scene, where the document has none of its own. */
 function readScene(file, doc, looks, link, left) {
   const scene = activeScene(file);
   if (!scene) return;
@@ -308,6 +401,9 @@ function readScene(file, doc, looks, link, left) {
   looks.compositor(scene.get('compositing_node_group') ?? scene.get('nodetree'), scene.get('use_nodes'), sizeOf(scene.sub('r')));
   const camera = link(scene.get('camera'));
   if (camera && !doc.activeCamera) doc.activeCamera = camera;
+  readRenderLook(file, doc, scene, left);
+  readSceneSettings(file, doc, scene, link);
+  readMultiview(file, doc, scene);
   if (file.blocks.filter((b) => b.code === 'SC').length > 1) left.add(`Scenes: everything came into one; the look is that of ${nameOf(scene, 'Scene')}`);
 }
 
@@ -316,7 +412,7 @@ const PHYSICS = {
   ClothModifierData: (m, c) => { const cloth = readCloth(c.file, m, c); return cloth && { cloth }; },
   SoftbodyModifierData: (m, c, ob) => { const soft = recordAt(c.file, ob.get('soft')); return soft && { softBody: readSoftBody(c.file, soft, ob.get('softflag') ?? 0, c) }; },
   CollisionModifierData: () => false,
-  FluidModifierData: (m, c) => { const made = readFluid(c.file, m, c); if (made?.obstacle) return { collision: { friction: 0.5, absorption: 0 } }; return made ?? ((m.get('type') ?? 0) === 0 ? false : null); },
+  FluidModifierData: (m, c) => { const made = readFluid(c.file, m, c); if (made?.obstacle) return { collision: defaultCollision() }; return made ?? ((m.get('type') ?? 0) === 0 ? false : null); },
   DynamicPaintModifierData: (m, c) => { const dynamicPaint = readDynamicPaint(c.file, m, c); return dynamicPaint && { dynamicPaint }; },
 };
 
@@ -456,9 +552,15 @@ export function importBlendScene(doc, input) {
   /** Actions read for Action constraints, by their place in the file. */
   const actions = new Map();
 
-  const places = readCollections(file, doc);
+  const fresh = freshLayers(doc);
+  const places = readCollections(file, doc, lightLists(file, blocks.values()));
   const link = (pointer) => (pointer && made.has(pointer) ? made.get(pointer).id : null);
-  const looks = lookReader(file, doc, left, { object: link, collection: places.idOf });
+  const soundOf = soundReader(file, doc);
+  const looks = lookReader(file, doc, left, { object: link, collection: places.idOf, texture: (pointer) => textureOf(pointer), clip: (pointer) => footage.clip(pointer), mask: (pointer) => footage.mask(pointer) });
+  const textureOf = textureReader(file, doc, { image: looks.image, name: (pointer) => nameOf(recordAt(file, pointer), ''), say: (text) => left.add(text), add: addTexture });
+  for (const b of file.blocks) if (b.code === 'TE') textureOf(b.old);
+  const current = activeScene(file);
+  const footage = readFootage(file, doc, { scene: current, size: current && sizeOf(current.sub('r')), image: looks.image, say: (text) => left.add(text) });
   /** Datablocks that several objects share are read once for each, so that each can be changed. Names are Blender's own. */
   for (const [old, ob] of blocks) {
     const obj = addObject(doc, { type: 'EMPTY', name: nameOf(ob, 'Object') });
@@ -477,10 +579,11 @@ export function importBlendScene(doc, input) {
     let props = null;
     if (type === OB.MESH && dataBlock?.code === 'ME') {
       const { mesh } = readBlendMesh(file, dataBlock, ob);
+      addMeshValues(file, dataBlock, mesh);
       props = { type: 'MESH', data: mesh };
     } else if (type === OB.ARMATURE && data) {
       const bones = [];
-      const binds = [];
+      const records = [];
       const walk = (list, parent) => {
         for (const b of list) {
           const index = bones.length;
@@ -490,13 +593,16 @@ export function importBlendScene(doc, input) {
           made.useRoll = true;
           made.roll = rollFromAxes(made.head, made.tail, [frame[0], frame[1], frame[2]]);
           bones.push(made);
-          binds.push(new Matrix4().fromArray(frame));
+          records.push(b);
+
           walk(listOf(file, b.sub('childbase')), index);
         }
       };
       walk(listOf(file, data.sub('bonebase')), null);
-      props = { type: 'ARMATURE', data: { bones } };
-      rigs.set(old, { binds, ids: bones.map((b) => b.name) });
+      const at = (address) => records.findIndex((b) => b.address === address);
+      records.forEach((b, i) => readBone(b, bones[i], (address) => bones[at(address)]?.name ?? ''));
+      props = { type: 'ARMATURE', data: { bones, ...readArmature(file, data, bones, at, records.map((b) => b.get('layer') ?? 0)) } };
+      rigs.set(old, { ids: bones.map((b) => b.name) });
     } else if (type === OB.LIGHT && data) {
       const kind = { 0: 'POINT', 1: 'SUN', 2: 'SPOT', 4: 'AREA' }[data.get('type')] ?? 'POINT';
       const light = defaultLight(kind);
@@ -510,20 +616,40 @@ export function importBlendScene(doc, input) {
       light.spotBlend = tidy(data.get('spotblend') ?? light.spotBlend);
       light.size = tidy(data.get('area_size') ?? data.get('area') ?? light.size);
       if (data.get('mode') != null && !(data.get('mode') & 1)) light.castShadow = false;
-      const shape = data.get('area_shape') ?? 0;
-      if (kind === 'AREA' && (shape !== 0 || (data.get('area_spread') ?? Math.PI) < 3.14)) say(`${shape ? `the area is ${['', 'a rectangle', '', '', 'a disk', 'an ellipse'][shape] ?? 'of another shape'}, here a square` : 'the spread of the area light'}`);
+      if (kind === 'AREA') {
+        light.shape = { 1: 'RECTANGLE', 4: 'DISK', 5: 'ELLIPSE' }[data.get('area_shape')] ?? 'SQUARE';
+        light.sizeY = tidy(data.get('area_sizey') ?? light.size);
+        light.spread = tidy((data.get('area_spread') || Math.PI) * DEG);
+      }
+      // Before the switch there was, every lamp was a disc that turned to what it lit.
+      if (kind === 'POINT' || kind === 'SPOT') light.softFalloff = file.version < 402 || Boolean(data.get('mode') & (1 << 21));
       if (stops) light.energy = tidy(light.energy * 2 ** stops);
+      const traced = readProperties(file, data.sub('id')?.get('properties')).get('cycles');
+      if (traced instanceof Map) {
+        if (traced.has('max_bounces')) light.maxBounces = traced.get('max_bounces');
+        if (traced.has('use_multiple_importance_sampling')) light.multipleImportance = Boolean(traced.get('use_multiple_importance_sampling'));
+        if (kind === 'AREA' && traced.get('is_portal')) light.portal = true;
+      }
       looks.lightTree(data, light, name);
       props = { type: 'LIGHT', data: light };
     } else if (type === OB.CAMERA && data) {
       const focusOn = (pointer) => last.push(() => {
         const to = made.get(pointer);
         if (!to) return;
-        const [m, at] = [worldMatrix(doc, obj).elements, worldMatrix(doc, to).elements];
-        obj.data.dofFocus = tidy(Math.abs(v3.dot([at[12] - m[12], at[13] - m[13], at[14] - m[14]], v3.norm([m[8], m[9], m[10]]))));
-        say(`the focus on ${to.name} is kept as its distance now, it does not follow`);
+        obj.data.dofObject = to.id;
+        obj.data.dofFocus = tidy(cameraData(doc, obj).dofFocus);
       });
-      props = { type: 'CAMERA', data: readCamera(file, data, defaultCamera(), { say, image: looks.image, focusOn }) };
+      props = { type: 'CAMERA', data: readCamera(file, data, defaultCamera(), { say, image: looks.image, focusOn, footage }) };
+      const stereo = readCameraStereo(data);
+      if (stereo) props.data.stereo = stereo;
+      // Its script is a text of the document, as in the file.
+      const { script } = props.data;
+      if (script) {
+        const same = (doc.texts ??= []).find((x) => x.body === script.source);
+        if (!same) doc.texts.push({ id: newId('txt'), name: freeName(doc.texts.map((x) => x.name), script.name), body: script.source });
+        script.text = (same ?? doc.texts.at(-1)).id;
+        delete script.name;
+      }
     } else if (type === OB.CURVE && data) {
       props = { type: 'CURVE', data: readCurve(file, data, { link, say }) };
     } else if (type === OB.SURFACE && data) {
@@ -537,24 +663,28 @@ export function importBlendScene(doc, input) {
     } else if (type === OB.LATTICE && data) {
       props = { type: 'LATTICE', data: readLattice(file, data, say) };
     } else if (type === OB.HAIR && data) {
-      props = { type: 'CURVE', data: readHairCurves(file, data) };
+      props = { type: 'CURVES', data: readHair(file, data, { link }) };
     } else if (type === OB.POINTS && data) {
-      props = { type: 'MESH', data: readPointCloud(file, data) };
+      props = { type: 'POINTCLOUD', data: readCloud(file, data) };
     } else if (type === OB.LIGHT_PROBE && data) {
       props = { type: 'LIGHT_PROBE', data: readProbe(data) };
     } else if (type === OB.VOLUME && data) {
       props = { type: 'VOLUME', data: readVolume(file, data) };
+    } else if (type === OB.SPEAKER && data) {
+      props = { type: 'SPEAKER', data: readSpeaker(data) };
+      const sound = recordAt(file, data.get('sound'));
+      if (sound) { const clip = soundOf(data.get('sound'), sound); if (clip) props.data.sound = clip; else say('the sound it plays: its file is not in the .blend'); }
     } else if ((type === OB.DRAWING || type === OB.OLD_DRAWING) && data) {
       // Layers that follow another object need every object in its place.
       props = { type: 'GPENCIL', data: { layers: [], activeLayer: 0, modifiers: [] } };
     }
     if (!props) {
       if (type !== OB.EMPTY) say(`${OB_WORDS[type] ?? `object type ${type}`} (kept as an empty at its place)`);
-      props = { type: 'EMPTY', data: readEmpty(ob, places, say) };
+      props = { type: 'EMPTY', data: readEmpty(ob, places, looks.image) };
     }
     const { rest, ...own } = props;
     Object.assign(obj, own);
-    if (data && (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME')) obj.materials = materialsOf(ob, data);
+    if (data && (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME' || obj.type === 'GPENCIL')) obj.materials = materialsOf(ob, data);
     // A surface object here has one patch: each further one gets an object of its own, held by the first.
     for (const piece of rest ?? []) {
       const part = addObject(doc, { ...piece, name: `${name} part`, parent: obj.id, materials: [...obj.materials], collection: obj.collection });
@@ -564,12 +694,56 @@ export function importBlendScene(doc, input) {
   }
 
   let lastFrame = 0;
-  const setKeys = (target, path, keys, scale = 1) => {
+  const setKeys = (target, path, keys, scale = 1, offset = 0) => {
     target.anim ??= { fcurves: {}, nla: [] };
-    target.anim.fcurves[path] = keys.map((k) => ({ f: k.f, v: k.v * scale, interp: k.interp, hl: [k.hl[0], k.hl[1] * scale], hr: [k.hr[0], k.hr[1] * scale], handleType: 'FREE' }));
+    target.anim.fcurves[path] = keys.map(({ f, v, hl, hr, ...rest }) => ({ ...rest, f, v: offset + v * scale, hl: [hl[0], offset + hl[1] * scale], hr: [hr[0], offset + hr[1] * scale], handleType: 'FREE' }));
     lastFrame = Math.max(lastFrame, ...keys.map((k) => k.f));
   };
 
+  /** Keys on an object's own switches, and on the settings of its modifiers and constraints. */
+  const settingKeys = (obj, curves, keyed) => {
+    const own = { hide_viewport: 'hideViewport', hide_render: 'hideRender', pass_index: 'passIndex' };
+    for (const { path, index, keys } of curves) {
+      if (own[path]) { setKeys(obj, own[path], keys); continue; }
+      if (path === 'color') { setKeys(obj, `color.${index}`, keys); continue; }
+      const onEffect = effectKeyPath(obj, path, index);
+      if (onEffect) { setKeys(obj, onEffect[0], keys, onEffect[1]); continue; }
+      const [, list, name, rest] = /^(modifiers|constraints)\["((?:[^"\\]|\\.)*)"\](.+)$/.exec(path) ?? [];
+      const thing = keyed.find((x) => x.list === list && x.name === name?.replace(/\\(.)/g, '$1'));
+      const at = thing ? `${list}.${obj[list].indexOf(thing.item)}` : '';
+      const socket = /^\["(.+)"\]$/.exec(rest ?? '')?.[1];
+      const setting = rest?.slice(1);
+      if (thing && setting === 'influence') { setKeys(obj, `${at}.influence`, keys); continue; }
+      if (thing && SHOWS[setting]) { setKeys(obj, `${at}.${SHOWS[setting]}`, keys); continue; }
+      if (thing && socket && thing.socket?.[socket] && !thing.socket[socket].includes('.')) {
+        const now = thing.item.inputs[thing.socket[socket]];
+        setKeys(obj, `${at}.inputs.${thing.socket[socket]}${Array.isArray(now) ? `.${index}` : ''}`, keys);
+        continue;
+      }
+      const moved = thing && !socket ? movedBy(thing.build, setting, index) : [];
+      for (const [key, a, b] of moved) if (key in thing.item) setKeys(obj, `${at}.${key}`, keys, b, a);
+      if (!moved.length) left.add(`${obj.name}: keys on ${path}`);
+    }
+  };
+  /** Keys on the data of an object: how strong a light is, how long a lens, how far a shape key is in. */
+  const dataKeys = (obj, data) => {
+    if (!data) return;
+    const { data: own } = obj;
+    const key = obj.type === 'MESH' ? recordAt(file, data.get('key')) : null;
+    for (const { path, keys } of key ? curvesOf(file, key) : []) {
+      const name = /^key_blocks\["((?:[^"\\]|\\.)*)"\]\.value$/.exec(path)?.[1].replace(/\\(.)/g, '$1');
+      const i = own.shapeKeys?.findIndex((k) => k.name === name) ?? -1;
+      if (i >= 0) setKeys(own, `shapeKeys.${i}.value`, keys); else left.add(`${obj.name}: keys on ${path}`);
+    }
+    const names = DATA_KEYS[obj.type];
+    for (const { path, index, keys } of names ? curvesOf(file, data) : []) {
+      const [to, by] = [names[path]].flat();
+      if (!to || (path === 'angle' && own.kind !== 'SUN')) left.add(`${obj.name}: keys on ${path} of its data`);
+      else setKeys(own, Array.isArray(own[to]) ? `${to}.${index}` : to, keys, path === 'energy' ? 2 ** (data.get('exposure') ?? 0) : by);
+    }
+  };
+
+  const linkLight = lightLinkReader(file, doc, { link, idOf: places.idOf });
   /** Where everything stands, and what carries what. */
   for (const [old, ob] of blocks) {
     const obj = made.get(old);
@@ -582,22 +756,31 @@ export function importBlendScene(doc, input) {
     };
     Object.assign(obj, parts());
     obj.rotationMode = 'XYZ';
-    if (mode === 1 && !ob.get('drot')?.some(Boolean)) obj.rotation = (ob.get('rot') ?? [0, 0, 0]).map((a) => a * DEG);
+    if (mode === 1) obj.rotation = (ob.get('rot') ?? [0, 0, 0]).map((a) => a * DEG);
+    readDeltas(ob, obj);
     const seen = ob.get('visibility_flag') ?? ob.get('restrictflag') ?? 0;
-    if (seen & 1 || places.hidden.has(old)) obj.hide = true;
+    if (seen & 1) obj.hideViewport = true;
+    if (places.hidden.has(old)) obj.hide = true;
+    if (seen & 512 && GEOMETRY_TYPES.has(obj.type)) obj.holdout = true;
     if (seen & 4) obj.hideRender = true;
     if (seen & 2) obj.hideSelect = true;
-    if (seen & 512) obj.shadowCatcher = true;
+    if (seen & 1024 && GEOMETRY_TYPES.has(obj.type)) obj.shadowCatcher = true;
+    readRays(obj, seen, file.version, readProperties(file, ob.sub('id')?.get('properties')).get('cycles_visibility'));
     obj.displayType = { 1: 'BOUNDS', 2: 'WIRE', 3: 'SOLID' }[ob.get('dt')] ?? 'TEXTURED';
+    if (obj.type === 'GPENCIL' && (ob.get('dtx') ?? 0) & 64) obj.inFront = true;
     if (ob.get('index')) obj.passIndex = ob.get('index');
+    const blur = readProperties(file, ob.sub('id')?.get('properties')).get('cycles');
+    if (blur instanceof Map && ['use_motion_blur', 'use_deform_motion', 'motion_steps'].some((k) => blur.has(k))) obj.motionBlur = { use: Boolean(blur.get('use_motion_blur') ?? true), deform: Boolean(blur.get('use_deform_motion') ?? true), steps: blur.get('motion_steps') ?? 1 };
     const color = ob.get('col');
     if (color?.length === 4 && color.some((x) => x !== 1)) obj.color = color.map(tidy);
     const group = recordAt(file, ob.get('lightgroup'))?.get('name');
     if (group) { obj.lightGroup = group; const groups = (doc.viewLayers[0].lightGroups ??= []); if (!groups.some((g) => g.name === group)) groups.push({ name: group }); }
     for (const [key, value] of readProperties(file, ob.sub('id')?.get('properties'))) if (['number', 'string', 'boolean'].includes(typeof value) || Array.isArray(value)) obj.customProps[key] = value;
     obj.collection = places.home(old) ?? obj.collection;
-    const also = places.others(old);
-    if (also.length) left.add(`${obj.name}: also in the collection${also.length > 1 ? 's' : ''} ${also.join(', ')}`);
+    const lines = GEOMETRY_TYPES.has(obj.type) ? objectLineArt(ob) : null;
+    if (lines) obj.lineArt = lines;
+    joinCollections(obj, places.others(old));
+    linkLight(ob, obj);
     const flag = ob.get('transflag') ?? 0;
     if (flag & 16 || flag & 512) {
       obj.instancing = { mode: flag & 16 ? 'VERTS' : 'FACES', scaleByArea: Boolean(flag & 1024), hideSources: !((ob.get('duplicator_visibility_flag') ?? 1) & 1) };
@@ -610,16 +793,7 @@ export function importBlendScene(doc, input) {
     if (parent && made.has(parent)) {
       obj.parent = made.get(parent).id;
       const inverse = new Matrix4().fromArray(ob.get('parentinv') ?? new Matrix4().elements);
-      if (ob.get('partype') === 7) {
-        const rig = rigs.get(parent);
-        const index = rig?.ids.indexOf(ob.get('parsubstr'));
-        if (index >= 0) {
-          const bone = made.get(parent).data.bones[index];
-          const length = new Vector3(...bone.head).distanceTo(new Vector3(...bone.tail));
-          inverse.premultiply(new Matrix4().copy(rig.binds[index]).multiply(new Matrix4().makeTranslation(0, length, 0)));
-          left.add(`${obj.name}: rides a bone, kept where it stands at rest`);
-        }
-      }
+      readParentKind(ob, obj, made.get(parent), (name) => rigs.get(parent)?.ids.indexOf(name) ?? -1);
       obj.parentInverse = [...inverse.elements];
     }
   }
@@ -628,7 +802,7 @@ export function importBlendScene(doc, input) {
     const obj = made.get(old);
     const mode = ob.get('rotmode') ?? 1;
     const c = {
-      file, left, link, self: obj.id, isCurve: obj.type === 'CURVE', mesh: obj.type === 'MESH' ? obj.data : null, shape: ob.get('data'), label: obj.name, groups: [], collection: places.idOf, image: looks.image,
+      file, left, link, ob, self: obj.id, isCurve: obj.type === 'CURVE', mesh: obj.type === 'MESH' ? obj.data : null, shape: ob.get('data'), label: obj.name, groups: [], collection: places.idOf, image: looks.image, texture: textureOf,
       name: (pointer) => { const r = recordAt(file, pointer); return r?.sub('id') ? nameOf(r, '') : null; },
       path: (pointer) => { const ride = blocks.get(pointer); const cu = ride && recordAt(file, ride.get('data')); return cu ? { time: cu.get('ctime') ?? 0, length: cu.get('pathlen') || 100 } : null; },
       firstOf: (pointer) => { const g = recordAt(file, pointer); return g ? link(listOf(file, g.sub('gobject'))[0]?.get('ob')) : null; },
@@ -640,16 +814,19 @@ export function importBlendScene(doc, input) {
       },
     };
     c.groups = groupNames(file, ob.sub('defbase'));
-    if (!c.groups.length && obj.type === 'MESH') c.groups = (obj.data.vgroups ?? []).map((g) => g.name);
+    if (!c.groups.length && obj.type === 'MESH') { const names = recordAt(file, ob.get('data'))?.sub('vertex_group_names'); c.groups = names ? groupNames(file, names) : (obj.data.vgroups ?? []).map((g) => g.name); }
     const drawing = obj.type === 'GPENCIL';
     if (drawing) last.unshift(() => {
       const data = recordAt(file, ob.get('data'));
-      const at = { say: (text) => left.add(`${obj.name}: ${text}`), world: (pointer) => (made.has(pointer) ? worldMatrix(doc, made.get(pointer)) : null), home: () => worldMatrix(doc, obj) };
+      const at = { say: (text) => left.add(`${obj.name}: ${text}`), world: (pointer) => (made.has(pointer) ? worldMatrix(doc, made.get(pointer)) : null), home: () => worldMatrix(doc, obj), image: looks.image };
       const { modifiers } = obj.data;
       obj.data = { ...(data.structName === 'GreasePencil' ? readGreasePencil(file, data, at) : readOldDrawing(file, data, at)), modifiers };
     });
 
     // Modifiers, in order. Those that stand for a simulation are the object's physics here.
+    const keyed = [];
+    const effects = drawing ? readEffects(file, ob, (pointer) => c.link(pointer)) : [];
+    if (effects.length) obj.effects = effects;
     const entries = [...listOf(file, ob.sub('modifiers')), ...(drawing ? listOf(file, ob.sub('greasepencil_modifiers')) : [])];
     for (const m of entries) {
       const head = m.sub('modifier');
@@ -660,12 +837,13 @@ export function importBlendScene(doc, input) {
       if (/^(ParticleSystem|Surface)ModifierData$/.test(m.structName)) continue;
       const physics = PHYSICS[m.structName];
       if (physics) {
-        const result = obj.type === 'MESH' && on & 3 ? physics(m, cc, ob, recordAt) : null;
+        const result = obj.type === 'MESH' && on & 3 ? physics(m, { ...cc, keys: obj.data.shapeKeys ?? [] }, ob, recordAt) : null;
+        const sim = result?.cloth ?? result?.softBody; if (sim) sim.place = obj.modifiers.length;
         if (result) Object.assign(obj, result); else if (result !== false) left.add(label);
         continue;
       }
       if (drawing) {
-        const read = readDrawingModifier(m, { ...cc, size: () => drawnSize(obj) });
+        const read = readDrawingModifier(m, { ...cc, material: looks.materialId, size: () => drawnSize(obj) });
         if (!read) { left.add(label); continue; }
         Object.assign(read, { enabled: Boolean(on & 1), name: shown });
         obj.data.modifiers.push(read);
@@ -673,13 +851,15 @@ export function importBlendScene(doc, input) {
         continue;
       }
       let read = null;
-      if (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME') read = m.structName === 'NodesModifierData' ? readNodesModifier(m, { ...cc, tree: looks.tree, material: looks.materialId }) : readModifier(m, cc);
+      if (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME') read = m.structName === 'NodesModifierData' ? readNodesModifier(m, { ...cc, tree: looks.tree, material: looks.materialId }) : m.structName === 'VolumeDisplaceModifierData' ? readVolumeDisplace(m, cc) : readModifier(m, cc);
       if (!read) { left.add(label); continue; }
       const mod = { ...read, show: !!(on & 1), showRender: !!(on & 2), name: shown };
       // Waiting work holds the modifier itself, so it has to stay the same object.
       Object.assign(read, mod);
       obj.modifiers.push(read);
       settle(m, read, obj, cc);
+      keyed.push({ list: 'modifiers', name: shown, item: read, build: (over) => (m.structName === 'NodesModifierData' ? null : readModifier(m, { ...cc, left: new Set(), later: () => {} }, over)), socket: read.socketNames });
+      delete read.socketNames;
     }
     readPhysics(ob, obj, c);
 
@@ -694,45 +874,20 @@ export function importBlendScene(doc, input) {
       if ((con.get('flag') ?? 0) & 512) made2.enabled = false;
       if ('target' in made2) made2.target = c.link(d.get('tar'));
       if ('influence' in made2) made2.influence = con.get('enforce') ?? 1;
-      if (kind === 'LIMIT_DISTANCE') made2.distance = d.get('dist') ?? made2.distance;
-      if (kind === 'FLOOR') made2.offset = d.get('offset') ?? made2.offset;
-      if (kind === 'LIMIT_ROTATION') {
-        const flag = d.get('flag') ?? 0;
-        made2.useX = !!(flag & 1); made2.useY = !!(flag & 2); made2.useZ = !!(flag & 4);
-        for (const [to, from] of [['minX', 'xmin'], ['maxX', 'xmax'], ['minY', 'ymin'], ['maxY', 'ymax'], ['minZ', 'zmin'], ['maxZ', 'zmax']]) made2[to] = (d.get(from) ?? 0) * DEGREES;
-      }
-      if (kind === 'LIMIT_LOCATION') {
-        const flag = d.get('flag') ?? 0;
-        made2.minX = flag & 1 ? d.get('xmin') : -1e9; made2.maxX = flag & 2 ? d.get('xmax') : 1e9;
-        made2.minY = flag & 4 ? d.get('ymin') : -1e9; made2.maxY = flag & 8 ? d.get('ymax') : 1e9;
-        made2.minZ = flag & 16 ? d.get('zmin') : -1e9; made2.maxZ = flag & 32 ? d.get('zmax') : 1e9;
-      }
-      if (kind === 'LIMIT_SCALE') { const flag = d.get('flag') ?? 0; made2.min = flag & 1 ? d.get('xmin') : 0; made2.max = flag & 2 ? d.get('xmax') : 1e9; }
-      if (kind === 'CHILD_OF') {
-        // Where the target stood when the two were tied; kept only when it is not the middle of the world.
-        const inverse = d.get('invmat');
-        if (inverse && inverse.some((x, i) => Math.abs(x - (i % 5 ? 0 : 1)) > 1e-6)) made2.inverse = tidy(inverse);
-      }
-      if (kind === 'STRETCH_TO') { made2.rest = d.get('orglength') || made2.rest; made2.volume = (d.get('volmode') ?? 0) !== 3; }
-      if (kind === 'TRANSFORMATION' || kind === 'ARMATURE') {
-        // Read as a bone's would be; what an object's has no room for is dropped.
+      if (kind === 'ARMATURE') {
         const read = readBoneConstraint(con, d, kind, (pointer) => c.link(pointer), file);
         for (const key of Object.keys(made2)) if (key in read && key !== 'type') made2[key] = read[key];
       }
-      if (kind === 'SHRINKWRAP') {
-        made2.target = c.link(d.get('target'));
-        made2.mode = ['NEAREST_SURFACE', 'PROJECT', 'NEAREST_VERTEX', 'PROJECT'][d.get('shrinkType') ?? 0] ?? 'NEAREST_SURFACE';
-        made2.distance = d.get('dist') ?? 0;
-        made2.axis = AXIS_NAMES[d.get('projAxis') ?? 0] ?? 'X';
-      }
-      finishConstraint(made2, kind, d, con, { ...c, label: `${obj.name}: constraint ${made2.name}` });
+      finishConstraint(made2, kind, d, con, { ...c, footage, label: `${obj.name}: constraint ${made2.name}` });
       obj.constraints.push(made2);
+      keyed.push({ list: 'constraints', name: con.get('name'), item: made2, build: (over) => { const again = createConstraint(kind); finishConstraint(again, kind, d, con, { ...c, footage, left: new Set() }, over); return again; } });
     }
 
-    // Shape key animation is not carried; a key's value is.
     const curves = curvesOf(file, ob);
     const plain = curves.filter((x) => !x.path.startsWith('pose.bones'));
     const direct = { location: ['location', 1], scale: ['scale', 1], rotation_euler: ['rotation', DEG] };
+    settingKeys(obj, plain.filter((x) => !/^(location|scale|rotation_\w+)$/.test(x.path)), keyed);
+    dataKeys(obj, recordAt(file, ob.get('data')));
     if (mode === 1 || !plain.some((x) => x.path.startsWith('rotation_'))) {
       for (const curve of plain) {
         const to = direct[curve.path];
@@ -754,126 +909,93 @@ export function importBlendScene(doc, input) {
       }
     }
 
-    // A rig's pose, and how it moves: what each bone does in this program's terms, since its rest axes differ from Blender's by the roll.
-    const rig = rigs.get(old);
-    if (rig) {
-      const bones = obj.data.bones;
-      const rest = bones.map((b) => restBoneMatrix(b));
+    // A rig's pose and how it moves. Bones rest in the same frames there and here, so both are taken as they stand.
+    if (rigs.has(old)) {
+      const { bones } = obj.data;
+      const index = new Map(bones.map((b, i) => [b.name, i]));
       const poseBlock = follow(file, ob.get('pose'));
       const pose = poseBlock ? record(file, file.structs[poseBlock.index], poseBlock.data) : null;
-      const channels = new Map((pose ? listOf(file, pose.sub('chanbase')) : []).map((ch) => [ch.get('name'), ch]));
-      const pathOf = (bone) => (property) => `pose.bones["${bone}"].${property}`;
-      /**
-       * An action read through a constraint, into the library: each bone it moves, frame by frame in tenths so that a frame between keys reads true,
-       * turned from Blender's bone axes into this program's (they differ by the roll unless the rest frames agree). Channels it lacks stay at rest.
-       */
+      const say = (text) => left.add(`${obj.name}: ${text}`);
+      if (pose) readPose(file, pose, obj.data, { link: c.link, left: say });
+      /** An action read through a constraint, into the library: the keys of the bones it moves. */
       const libraryAction = (actionBlock, slot) => {
         if (!actionBlock) return null;
         if (actions.has(actionBlock.old)) return actions.get(actionBlock.old);
         const act = record(file, file.structs[actionBlock.index], actionBlock.data);
-        const list = actionCurves(file, act, slot || null);
-        const holder = { anim: { fcurves: {} } };
-        const frames = list.flatMap((x) => x.keys.map((k) => k.f));
-        if (frames.length) {
-          const [from, to] = [Math.min(...frames), Math.max(...frames)];
-          const step = to - from > 400 ? 1 : 0.1;
-          bones.forEach((b, i) => {
-            if (!list.some((x) => x.path.startsWith(`pose.bones["${b.name}"]`))) return;
-            const ch = channels.get(b.name);
-            const bare = { get: (k) => (k === 'rotmode' ? ch?.get('rotmode') ?? 1 : undefined), has: () => true };
-            const C = new Matrix4().copy(rig.binds[i]).invert().multiply(rest[i]);
-            C.setPosition(0, 0, 0);
-            const Ci = C.clone().invert();
-            let before = [null, null, null];
-            for (let n = 0; from + n * step <= to + 1e-9; n++) {
-              const f = Math.round((from + n * step) * 1000) / 1000;
-              const local = Ci.clone().multiply(channelTransform(bare, list, f, pathOf(b.name))).multiply(C);
-              const [p, q, sc] = [new Vector3(), new Quaternion(), new Vector3()];
-              local.decompose(p, q, sc);
-              const e = new Euler().setFromQuaternion(q);
-              const rotation = [e.x * DEG, e.y * DEG, e.z * DEG].map((a, k) => unwrap(a, before[k]));
-              before = rotation;
-              for (const [name, values] of [['location', p.toArray()], ['rotation', rotation], ['scale', sc.toArray()]]) values.forEach((v, k) => insertKey(holder, `bones.${i}.pose.${name}.${k}`, f, v, 'LINEAR'));
-            }
-          });
-        }
+        const fcurves = {};
+        for (const curve of actionCurves(file, act, slot || null)) { const to = boneCurve(curve, index); if (to) fcurves[to.path] = scaledKeys(curve.keys, to.by); }
         doc.actions ??= [];
-        const made = { id: `act${doc.actions.length}_${Date.now().toString(36)}`, name: nameOf(act, 'Action'), fcurves: holder.anim.fcurves, bones: bones.map((b) => b.name) };
+        const made = { id: `act${doc.actions.length}_${Date.now().toString(36)}`, name: nameOf(act, 'Action'), fcurves, bones: bones.map((b) => b.name) };
         doc.actions.push(made);
         actions.set(actionBlock.old, made);
         return made;
       };
-      const at = (frame) => {
-        const posed = [];
-        bones.forEach((b, i) => {
-          const channel = channels.get(b.name);
-          const local = channel ? channelTransform(channel, curves, frame, pathOf(b.name)) : new Matrix4();
-          const relative = b.parent != null ? new Matrix4().copy(rig.binds[b.parent]).invert().multiply(rig.binds[i]) : rig.binds[i].clone();
-          posed.push((b.parent != null ? posed[b.parent].clone() : new Matrix4()).multiply(relative).multiply(local));
-        });
-        const ours = posed.map((m, i) => m.clone().multiply(new Matrix4().copy(rig.binds[i]).invert()).multiply(rest[i]));
-        return bones.map((b, i) => {
-          const local = b.parent != null
-            ? new Matrix4().copy(rest[i]).invert().multiply(rest[b.parent]).multiply(new Matrix4().copy(ours[b.parent]).invert()).multiply(ours[i])
-            : new Matrix4().copy(rest[i]).invert().multiply(ours[i]);
-          const [p, q, s] = [new Vector3(), new Quaternion(), new Vector3()];
-          local.decompose(p, q, s);
-          const e = new Euler().setFromQuaternion(q);
-          return { location: p.toArray(), rotation: [e.x * DEG, e.y * DEG, e.z * DEG], scale: s.toArray() };
-        });
-      };
-      at(doc.frame ?? 1).forEach((p, i) => { bones[i].pose = p; });
-      const boneCurves = curves.filter((x) => x.path.startsWith('pose.bones'));
-      if (boneCurves.length) {
-        const frames = boneCurves.flatMap((x) => x.keys.map((k) => k.f));
-        const [from, to] = [Math.floor(Math.min(...frames)), Math.ceil(Math.max(...frames))];
-        const before = bones.map(() => [null, null, null]);
-        for (let f = from; f <= to; f++) {
-          at(f).forEach((p, i) => {
-            p.rotation = p.rotation.map((a, k) => unwrap(a, before[i][k]));
-            before[i] = p.rotation;
-            for (const name of ['location', 'rotation', 'scale']) p[name].forEach((v, k) => insertKey(obj.data, `bones.${i}.pose.${name}.${k}`, f, v, 'LINEAR'));
-          });
-          lastFrame = Math.max(lastFrame, f);
-        }
-      }
-      // Inverse kinematics: a target object and a chain length. Solving is ours.
-      for (const channel of channels.values()) {
-        const bone = bones.find((b) => b.name === channel.get('name'));
+      const ties = new Map();
+      for (const channel of pose ? listOf(file, pose.sub('chanbase')) : []) {
+        const i = index.get(channel.get('name'));
+        const bone = bones[i];
+        if (!bone) continue;
         for (const con of listOf(file, channel.sub('constraints'))) {
           const block = follow(file, con.get('data'));
-          if (block && file.structs[block.index].name === 'bKinematicConstraint') {
-            const d = record(file, file.structs[block.index], block.data);
-            const target = c.link(d.get('tar'));
-            const pole = c.link(d.get('poletar'));
-            const chain = d.get('rootbone') || 0;
-            bone.ik = { subtarget: d.get('subtarget') ?? '', target, pole, chain: chain > 0 ? chain : bones.length, poleAngle: (d.get('poleangle') ?? 0) * DEG, influence: con.get('enforce') ?? 1, iterations: d.get('iterations') ?? 24 };
+          const data = block ? record(file, file.structs[block.index], block.data) : null;
+          if (data && file.structs[block.index].name === 'bKinematicConstraint') {
+            addIK(bone, readIK(data, con, { link: c.link, left: (text) => say(`${bone.name}: ${text}`) }));
+            ties.set(`${i}/${con.get('name')}`, ikPath(iksOf(bone).length - 1));
           } else {
             const kind = block ? CONSTRAINT_READERS[file.structs[block.index].name] : null;
-            const data = block ? record(file, file.structs[block.index], block.data) : null;
             const made3 = kind ? readBoneConstraint(con, data, kind, (pointer) => c.link(pointer), file) : null;
             if (made3?.type === 'ACTION') made3.action = libraryAction(follow(file, data.get('act')), data.get('action_slot_handle'))?.id ?? '';
-            if (made3) { finishConstraint(made3, kind, data, con, { ...c, label: `${obj.name}/${bone.name}: bone constraint ${made3.name}` }); (bone.constraints ??= []).push(made3); }
+            if (made3) { finishConstraint(made3, kind, data, con, { ...c, footage, label: `${obj.name}/${bone.name}: bone constraint ${made3.name}` }); (bone.constraints ??= []).push(made3); ties.set(`${i}/${con.get('name')}`, `constraints.${bone.constraints.length - 1}`); }
             else left.add(`${obj.name}/${bone.name}: bone constraint ${con.get('name')}`);
           }
         }
       }
+      for (const curve of curves) {
+        if (!curve.path.startsWith('pose.bones')) continue;
+        const to = boneCurve(curve, index, ties);
+        if (to) setKeys(obj.data, to.path, curve.keys, to.by); else say(`keys on ${curve.path}`);
+      }
     }
   }
   readScene(file, doc, looks, link, left);
+  const shown = activeScene(file);
+  if (shown) readViewLayers(file, doc, shown, currentLayer(file, shown), fresh, { idOf: places.idOf, material: looks.materialId, world: looks.worldId, properties: (p) => readProperties(file, p), say: (text) => left.add(text) });
   for (const [obj, part] of parts) { part.collection = obj.collection; part.hide = obj.hide; part.hideRender = obj.hideRender; }
   for (const work of last) work();
+  readPoseAssets();
+  // Ties the file only asked for: from where things stand at its frame.
+  setFrame(doc, doc.frame);
+  for (const obj of created) {
+    for (const c of obj.constraints) if (c.pending) { if (c.type === 'OBJECT_SOLVER') c.inverse = solverInverse(doc, obj, c); else tieChildOf(doc, obj, c); }
+    (obj.type === 'ARMATURE' ? obj.data.bones : []).forEach((b, index) => { for (const c of b.constraints ?? []) if (c.pending && c.type !== 'OBJECT_SOLVER') tieChildOf(doc, obj, c, { arm: obj.data, index }); });
+  }
+  for (const holder of created.flatMap((o) => [o, ...(o.type === 'ARMATURE' ? o.data.bones : [])])) for (const c of holder.constraints ?? []) delete c.pending;
   if (lastFrame > doc.frameEnd) doc.frameEnd = Math.ceil(lastFrame);
   setFrame(doc, doc.frame);
   created.left = [...left];
+  created.clips = footage.clips;
   return created;
 
   // ── what needs the file and the document of this import
 
+  /** Actions of poses marked as assets, for the rig whose bones they name. */
+  function readPoseAssets() {
+    const skeletons = [...rigs.keys()].map((old) => made.get(old)?.data).filter(Boolean);
+    if (!skeletons.length) return;
+    for (const block of file.blocks) {
+      if (block.code !== 'AC') continue;
+      const act = record(file, file.structs[block.index], block.data);
+      if (!follow(file, act.sub('id')?.get('asset_data'))) continue;
+      const list = actionCurves(file, act, null).filter((x) => x.path.startsWith('pose.bones'));
+      const best = skeletons.map((arm) => [arm, assetPose(list, arm.bones, valueAt)]).sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+      if (list.length && Object.keys(best[1]).length) (doc.poseAssets ??= []).push({ id: newId('pose'), name: nameOf(act, 'Pose'), kind: 'POSE', catalog: 'Poses', pose: best[1], figure: figureOf(best[0]) });
+    }
+  }
+
   /** The materials of an object's slots, each from the object or from its data as the slot says. Empty slots count unless all are. */
   function materialsOf(ob, data) {
-    const count = Math.max(data.get('totcol') ?? 0, ob.get('totcol') ?? 0);
-    const [shared, own, which] = [follow(file, data.get('mat')), follow(file, ob.get('mat')), follow(file, ob.get('matbits'))];
+    const count = Math.max(data.get('totcol') ?? data.get('material_array_num') ?? data.get('material_array_size') ?? 0, ob.get('totcol') ?? 0);
+    const [shared, own, which] = [follow(file, data.get('mat') ?? data.get('material_array')), follow(file, ob.get('mat')), follow(file, ob.get('matbits'))];
     const out = [];
     for (let i = 0; i < count; i++) {
       const from = which && file.bytes[which.data + i] ? own : shared;
@@ -900,11 +1022,9 @@ export function importBlendScene(doc, input) {
       const note = (what) => left.add(`${cc.label}: ${what}`);
       // A hook that names no points and no group moves nothing there.
       if (!held && !m.get('name') && mod.strength) { mod.strength = 0; note('holds no points, so its strength is 0'); }
-      const [x, y, z] = m.get('cent') ?? [0, 0, 0];
-      if (m.get('falloff_type') && mod.strength && new Vector3(x, y, z).distanceTo(new Vector3().setFromMatrixPosition(rest)) > 1e-3) note('its falloff has a center of its own; here it is where the hook was');
       return;
     }
-    const was = { MESH_DEFORM: 'bindcagecos', SURFACE_DEFORM: 'verts', CORRECTIVE_SMOOTH: 'bind_coords' }[mod.type];
+    const was = { MESH_DEFORM: 'bindcagecos', SURFACE_DEFORM: 'verts', CORRECTIVE_SMOOTH: 'bind_coords', LAPLACIANDEFORM: 'vertexco' }[mod.type];
     if (!was || !follow(file, m.get(was))) return;
     last.push(() => {
       const other = getObject(doc, mod.object);
@@ -940,6 +1060,11 @@ export function importBlendScene(doc, input) {
       if (mod.type === 'CORRECTIVE_SMOOTH') {
         const rest = follow(file, m.get('bind_coords'));
         const count = m.get('bind_coords_num') ?? m.get('numverts') ?? 0;
+        if (rest && count === was.verts.length) { mod.bound = { verts: Array.from({ length: count }, (_, i) => tidy([0, 1, 2].map((k) => file.view.getFloat32(rest.data + i * 12 + k * 4, file.little)))) }; off = 0; }
+      }
+      if (mod.type === 'LAPLACIANDEFORM') {
+        const rest = follow(file, m.get('vertexco'));
+        const count = (rest?.size ?? 0) / 12;
         if (rest && count === was.verts.length) { mod.bound = { verts: Array.from({ length: count }, (_, i) => tidy([0, 1, 2].map((k) => file.view.getFloat32(rest.data + i * 12 + k * 4, file.little)))) }; off = 0; }
       }
       if (off > 1e-3) left.add(`${cc.label}: bound again to what it follows as that is now`);

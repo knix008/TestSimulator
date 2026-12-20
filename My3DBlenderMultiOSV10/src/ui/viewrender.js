@@ -27,6 +27,15 @@ export function cameraFor(camera, data = null, picture = null) {
   };
 }
 
+/** A camera that sees only a part { x0, x1, y0, y1 } (0 to 1, y going up) of its picture of w by h pixels, with the size of that part. */
+export function cropCamera(view, { x0, x1, y0, y1 }, w, h) {
+  const half = view.kind === 'ORTHO' ? view.orthoScale / 2 : view.tanHalf;
+  const share = x1 - x0;
+  const aside = [view.shift[0] + (x0 + x1 - 1) * half, view.shift[1] + ((y0 + y1 - 1) * half * h) / w];
+  const size = [Math.max(1, Math.round(w * share)), Math.max(1, Math.round(h * (y1 - y0)))];
+  return [{ ...view, shift: aside, ...(view.kind === 'ORTHO' ? { orthoScale: view.orthoScale * share } : { tanHalf: view.tanHalf * share }) }, ...size];
+}
+
 export class ViewRender {
   constructor(renderer, redraw) {
     Object.assign(this, { renderer, redraw, workers: [], key: '', sceneKey: '', job: 0, done: 0, denoised: false, ready: false, timer: null });
@@ -43,11 +52,16 @@ export class ViewRender {
   }
 
   /** Draws what it has for this view; false when there is nothing yet. `width`, `height`: the canvas in device pixels. */
-  draw(doc, camera, { width, height, images, data = null, share = null, moving = false }) {
-    const s = viewSettings(doc.render);
-    const [w, h] = [Math.max(16, Math.round(width / s.pixels)), Math.max(16, Math.round(height / s.pixels))];
-    const view = cameraFor(camera, data, share && { share, width: doc.render.width, height: doc.render.height });
-    const sceneKey = `${doc._rev ?? 0}|${doc.frame}|${Object.keys(images ?? {}).length}`;
+  draw(whole, camera, { width, height, images, data = null, share = null, moving = false, only = null, region = null }) {
+    const s = viewSettings(whole.render);
+    // In Local View the other objects are as if hidden from renders.
+    if (only && (this.local?.of !== whole || this.local.rev !== whole._rev || this.local.ids !== [...only].join())) this.local = { of: whole, rev: whole._rev, ids: [...only].join(), doc: { ...whole, objects: whole.objects.map((o) => (only.has(o.id) ? o : { ...o, hideRender: true })) } };
+    const doc = only ? this.local.doc : whole;
+    let [w, h] = [Math.max(16, Math.round(width / s.pixels)), Math.max(16, Math.round(height / s.pixels))];
+    let view = cameraFor(camera, data, share && { share, width: doc.render.width, height: doc.render.height });
+    const part = region && !view.pano && !view.script ? region : null;
+    if (part) [view, w, h] = cropCamera(view, part, w, h);
+    const sceneKey = `${doc._rev ?? 0}|${doc.frame}|${Object.keys(images ?? {}).length}|${only ? this.local.ids : ''}`;
     const key = `${sceneKey}|${w}|${h}|${JSON.stringify(view)}`;
     if (key !== this.key) {
       this.key = key;
@@ -58,7 +72,9 @@ export class ViewRender {
     const { renderer } = this;
     const kept = renderer.toneMapping;
     renderer.toneMapping = THREE.NoToneMapping;
+    if (part) { const k = renderer.getPixelRatio(); renderer.setViewport((part.x0 * width) / k, (part.y0 * height) / k, ((part.x1 - part.x0) * width) / k, ((part.y1 - part.y0) * height) / k); }
     renderer.render(this.scene, this.camera);
+    if (part) renderer.setViewport(0, 0, width / renderer.getPixelRatio(), height / renderer.getPixelRatio());
     renderer.toneMapping = kept;
     return true;
   }
@@ -141,8 +157,8 @@ export class ViewRender {
   }
 
   show(picture, samples) {
-    const { exposure, gamma, viewTransform } = this.settings;
-    const pixels = toDisplay(picture, { exposure, gamma, viewTransform });
+    const { exposure, gamma, viewTransform, viewCurves, whiteBalance } = this.settings;
+    const pixels = toDisplay(picture, { exposure, gamma, viewTransform, viewCurves, whiteBalance });
     const { width, height } = picture;
     if (this.texture?.image.width !== width || this.texture.image.height !== height) {
       this.texture?.dispose();

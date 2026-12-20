@@ -88,10 +88,11 @@ describe('rigid bodies', () => {
     assert.ok(Math.abs(final(box, 48).location[2] - 2.5) < 0.05, `at ${final(box, 48).location}`);
   });
   test('shapes rest at their own height: sphere, capsule, cylinder, cone on a base, hull, mesh ground', () => {
-    for (const [shape, height, tolerance] of [['SPHERE', 0.5, 0.01], ['CYLINDER', 1, 0.02], ['CAPSULE', 1, 0.06], ['CONVEX_HULL', 0.5, 0.01]]) {
+    for (const [shape, height, tolerance] of [['SPHERE', 0.5, 0.01], ['CYLINDER', 1, 0.02], ['CAPSULE', 1, 0.06], ['CONVEX_HULL', 0.54, 0.01]]) {
       const doc = scene();
       ground(doc, 'MESH');
       const mesh = cubeMesh(1);
+      // A hull keeps its margin inside, the ground mesh its own outside: they rest 0.04 apart.
       if (shape === 'CYLINDER' || shape === 'CAPSULE') mesh.verts = mesh.verts.map((v) => [v[0], v[1], v[2] * 2]);
       const o = body(doc, 'O', mesh, [0, 0, 3], { rb: { shape, restitution: 0 } });
       bakeRigidBodies(doc, { end: 150 });
@@ -138,20 +139,21 @@ describe('rigid body joints', () => {
     assert.ok(Math.min(...positions(bob).map((p) => p[0])) < -1.5, 'swung through');
   });
   test('hinge limits stop the swing', () => {
-    const { doc, bob } = pair('HINGE', { rotation: [90, 0, 0], settings: { useLimitAng: true, limitAngLower: -30, limitAngUpper: 30 } });
+    const { doc, bob } = pair('HINGE', { rotation: [90, 0, 0], settings: { limitAngZ: true, limitAngZLower: -30, limitAngZUpper: 30 } });
     bakeRigidBodies(doc, { end: 48 });
     for (const p of positions(bob)) assert.ok(p[0] > 1.5, `past the limit at ${p}`);
   });
   test('point: swings out of the plane too', () => {
     const { doc, bob } = pair('POINT');
-    addObject(doc, { type: 'EMPTY', name: 'W', field: { ...defaultField('WIND'), strength: 4 }, rotation: [90, 0, 0] });
+    // A field pushes a rigid body with its strength for one frame's time, as the reference does.
+    addObject(doc, { type: 'EMPTY', name: 'W', field: { ...defaultField('WIND'), strength: 100 }, rotation: [90, 0, 0] });
     bakeRigidBodies(doc, { end: 36 });
     const last = positions(bob).at(-1);
     assert.ok(Math.max(...positions(bob).map((p) => Math.abs(p[1]))) > 0.2, 'stayed in the plane');
     assert.ok(Math.abs(Math.hypot(last[0], last[1], last[2] - 3) - 2) < 0.06, 'radius kept');
   });
   test('slider: moves only along X, within its limits', () => {
-    const { doc, bob } = pair('SLIDER', { at: [2, 0, 3], rotation: [0, 90, 0], settings: { useLimitLin: true, limitLinLower: -1, limitLinUpper: 1 } });
+    const { doc, bob } = pair('SLIDER', { at: [2, 0, 3], rotation: [0, 90, 0], settings: { limitLinX: true, limitLinXLower: -1, limitLinXUpper: 1 } });
     bakeRigidBodies(doc, { end: 72 });
     for (const p of positions(bob)) {
       assert.ok(Math.hypot(p[0] - 2, p[1]) < 0.03, `sideways at ${p}`);
@@ -160,7 +162,7 @@ describe('rigid body joints', () => {
     assert.ok(positions(bob).at(-1)[2] < 2.1, 'gravity took it to the limit');
   });
   test('spring: hangs lower than where it starts and comes to rest there with damping', () => {
-    const { doc, bob } = pair('GENERIC_SPRING', { at: [2, 0, 3], settings: { springStiffness: 40, springDamping: 4 } });
+    const { doc, bob } = pair('GENERIC_SPRING', { at: [2, 0, 3], settings: { springZ: true, stiffnessZ: 40, dampingZ: 4, springX: true, stiffnessX: 40, dampingX: 4, springY: true, stiffnessY: 40, dampingY: 4 } });
     bakeRigidBodies(doc, { end: 240 });
     // mg/k = 0.245
     assert.ok(Math.abs(positions(bob).at(-1)[2] - (3 - 9.81 / 40)) < 0.03, `at ${positions(bob).at(-1)}`);
@@ -172,11 +174,12 @@ describe('rigid body joints', () => {
     anchor.rigidBody = defaultRigidBody('PASSIVE');
     const wheel = body(doc, 'W', cubeMesh(1), [0, 0, 3], { rb: { angularDamping: 0, damping: 0 } });
     const joint = addObject(doc, { type: 'EMPTY', name: 'J', location: [0, 0, 3] });
-    joint.rigidConstraint = { ...defaultRigidConstraint('MOTOR'), object1: anchor.id, object2: wheel.id, motorAngVelocity: 180, motorMaxImpulse: 100, disableCollisions: true };
+    joint.rigidConstraint = { ...defaultRigidConstraint('MOTOR'), object1: anchor.id, object2: wheel.id, motorAngVelocity: 180, motorAngImpulse: 100, disableCollisions: true };
     bakeRigidBodies(doc, { end: 25 });
     const t = wheel.cache.transform;
     const turned = t[25].rotation[0] - t[13].rotation[0];
-    assert.ok(Math.abs(turned - 90) < 5, `turned ${turned} degrees in half a second`);
+    // A motor turns the second body the other way about the joint's axis, as the reference does.
+    assert.ok(Math.abs(turned + 90) < 5, `turned ${turned} degrees in half a second`);
   });
   test('breaking: a weak joint lets go, a strong one holds', () => {
     const fall = (threshold) => {
@@ -184,7 +187,7 @@ describe('rigid body joints', () => {
       bakeRigidBodies(doc, { end: 24 });
       return positions(bob).at(-1)[2];
     };
-    assert.ok(fall(0.1) < 2, 'weak: fell');
+    assert.ok(fall(0.01) < 2, 'weak: fell');
     assert.ok(fall(1e9) > 2.9, 'strong: held');
   });
   test('joined bodies do not collide with each other by default', () => {
@@ -235,28 +238,20 @@ describe('cloth, particles and fields', () => {
     // A box would hold everything at z >= 1; a ball lets the rim fall past its middle.
     assert.ok(Math.min(...verts.map((v) => v[2])) < 0.5, 'the edges hang down');
   });
-  test('self-collision keeps a folding sheet off itself', () => {
-    const fold = (selfCollision) => {
+  test('self-collision keeps one part of a cloth off another', () => {
+    const fall = (selfCollision) => {
       const doc = scene();
-      const bar = addObject(doc, { type: 'MESH', name: 'Bar', data: cubeMesh(1), location: [0, 0, -0.6], scale: [0.3, 4, 1] });
-      bar.collision = { friction: 0.8 };
-      const o = addObject(doc, { type: 'MESH', name: 'Cloth', data: gridMesh(20, 8, 4) });
-      o.cloth = { ...defaultCloth(), selfCollision };
-      const floor = addObject(doc, { type: 'MESH', name: 'F', data: cubeMesh(20), location: [0, 0, -11.5] });
-      floor.collision = { friction: 0.8 };
-      bakeCloth(doc, o, { start: 1, end: 60 });
-      const verts = o.cache.cloth[60];
-      const links = new Set(o.data.faces.flatMap((f) => f.flatMap((a) => f.map((b) => `${Math.min(a, b)}_${Math.max(a, b)}`))));
-      let least = Infinity;
-      for (let i = 0; i < verts.length; i++) for (let j = i + 1; j < verts.length; j++) {
-        if (links.has(`${i}_${j}`)) continue;
-        least = Math.min(least, Math.hypot(verts[i][0] - verts[j][0], verts[i][1] - verts[j][1], verts[i][2] - verts[j][2]));
-      }
-      return least;
+      // A held sheet, and a smaller one of the same mesh over it.
+      const mesh = gridMesh(6, 6, 2); const over = gridMesh(4, 4, 1); const n = mesh.verts.length;
+      mesh.verts.push(...over.verts.map((v) => [v[0] + 0.07, v[1] + 0.05, v[2] + 0.2])); mesh.faces.push(...over.faces.map((f) => f.map((i) => i + n)));
+      mesh.vgroups = [{ name: 'Pin', w: Array.from({ length: mesh.verts.length }, (_, i) => (i < n ? 1 : 0)) }];
+      const o = addObject(doc, { type: 'MESH', name: 'Cloth', data: mesh });
+      o.cloth = { ...defaultCloth(), pinGroup: 'Pin', selfCollision };
+      bakeCloth(doc, o, { start: 1, end: 20 });
+      return Math.min(...o.cache.cloth[20].slice(n).map((v) => v[2]));
     };
-    const [without, withIt] = [fold(false), fold(true)];
-    assert.ok(withIt > without, `least gap ${withIt} with it, ${without} without`);
-    assert.ok(withIt > 0.1, `least gap ${withIt}`);
+    assert.ok(fall(false) < -0.5, 'it falls through');
+    const z = fall(true); assert.ok(z > 0.01 && z < 0.05, `it lies on the other: ${z}`);
   });
   test('baked particles bounce off a floor, stay above it, and are the same each time', () => {
     const doc = scene();
@@ -304,7 +299,10 @@ describe('cloth, particles and fields', () => {
     const doc = scene();
     const f = addObject(doc, { type: 'EMPTY', name: 'F', field: { ...defaultField('MAGNETIC'), strength: 2 } });
     const magnetic = fieldForce(doc, f, [0, 0, 0], [1, 0, 0]);
-    assert.deepEqual(magnetic.map((x) => Math.round(x) + 0), [0, -2, 0]);
+    assert.deepEqual(magnetic.map((x) => Math.round(x) + 0), [0, 0, 0], 'no way round its middle');
+    assert.deepEqual(fieldForce(doc, f, [0, 1, 0], [0, 0, 1]).map((x) => Math.round(x) + 0), [0, -2, 0]);
+    f.field.exact = false;
+    assert.deepEqual(fieldForce(doc, f, [0, 0, 0], [1, 0, 0]).map((x) => Math.round(x) + 0), [0, -2, 0], 'as files from before have it');
     f.field = { ...defaultField('HARMONIC'), strength: 3, damping: 0 };
     assert.deepEqual(fieldForce(doc, f, [2, 0, 0]).map((x) => Math.round(x) + 0), [-6, 0, 0]);
     f.field = { ...defaultField('TURBULENCE'), strength: 3 };

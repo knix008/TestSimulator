@@ -1,3 +1,11 @@
+import * as lens from '../../src/core/lens.js';
+import * as bvhmotion from '../../src/core/bvhmotion.js';
+import * as soundpaths from '../../src/core/soundpaths.js';
+import * as soundfiles from '../../src/core/soundfiles.js';
+import * as denoise from '../../src/core/denoise.js';
+import * as oslnode from '../../src/core/oslnode.js';
+import * as volumeobj from '../../src/core/volumeobj.js';
+import * as vdb from '../../src/core/vdb.js';
 import * as svg from '../../src/core/svg.js';
 import * as usdscene from '../../src/core/usdscene.js';
 import * as abcscene from '../../src/core/abcscene.js';
@@ -379,6 +387,7 @@ describe('uv, modifier, material, animation, physics operators', () => {
   test('every modifier type can be added through the operator', () => {
     for (const type of Object.keys(MODIFIERS)) {
       const ctx = context();
+      if (MODIFIERS[type].on === 'VOLUME') run(ctx, 'object.volume_add');
       run(ctx, 'object.modifier_add', { type });
       assert.equal(activeObject(ctx.doc).modifiers[0].type, type);
     }
@@ -446,9 +455,10 @@ describe('uv, modifier, material, animation, physics operators', () => {
     assert.deepEqual(arm.bones[1].head, arm.bones[0].tail);
     assert.equal(arm.bones[1].parent, 0);
     run(ctx, 'pose.ik_solve', { bone: 1, target: [1, 0, 1], chain: 2 });
-    assert.ok(arm.bones.some((b) => b.pose.rotation.some((r) => r !== 0)));
+    // New bones turn by quaternions.
+    assert.ok(arm.bones.some((b) => b.pose.quaternion.slice(1).some((r) => r !== 0)));
     run(ctx, 'pose.transforms_clear');
-    assert.deepEqual(arm.bones[0].pose.rotation, [0, 0, 0]);
+    assert.deepEqual(arm.bones[0].pose.quaternion, [1, 0, 0, 0]);
   });
   test('bake all drives bodies; free all clears', () => {
     const ctx = context();
@@ -558,7 +568,7 @@ describe('scripting', () => {
 });
 
 describe('feature checklist', () => {
-  const modules = { svg, abcscene, usdscene, daescene, fbxscene, blendscene, usdc, rigid, gpencil, addons, anim, armature, assets, blendfile, freestyle, osl, python, sequencer, tracking, keymap, nodes, nurbs, scenes, simulation, doc: doc2, formats, io, meshops, metaball, paint, pathtracer, physics, remesh, script, sculpt, unwrap };
+  const modules = { soundfiles, soundpaths, bvhmotion, lens, denoise, oslnode, volumeobj, vdb, svg, abcscene, usdscene, daescene, fbxscene, blendscene, usdc, rigid, gpencil, addons, anim, armature, assets, blendfile, freestyle, osl, python, sequencer, tracking, keymap, nodes, nurbs, scenes, simulation, doc: doc2, formats, io, meshops, metaball, paint, pathtracer, physics, remesh, script, sculpt, unwrap };
   // Operators the UI layer registers (they need the screen or file dialogs).
   test('ids are unique and every entry is complete', () => {
     const ids = new Set();

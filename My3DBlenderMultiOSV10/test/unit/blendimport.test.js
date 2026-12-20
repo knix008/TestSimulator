@@ -7,8 +7,9 @@ import { listOf, openBlend, record } from '../../src/core/blendfile.js';
 import { BLEND_NODES } from '../../src/core/blendnodetable.js';
 import { nodeLists, nodeTypeFor } from '../../src/core/blendnodes.js';
 import { clipEars, importBlendScene } from '../../src/core/blendscene.js';
-import { createDocument, deserialize, evaluatedMesh, getObject, serialize, worldMatrix } from '../../src/core/doc.js';
+import { addObject, createDocument, deserialize, evaluatedMesh, getObject, serialize, worldMatrix } from '../../src/core/doc.js';
 import { localStrands } from '../../src/core/hairedit.js';
+import { createMesh } from '../../src/core/mesh.js';
 import { latticeDeform } from '../../src/core/modifiers.js';
 import { NODE_TYPES, createNode, evalCompositor, evalShader } from '../../src/core/nodes.js';
 import * as data from './blendimport.data.js';
@@ -130,13 +131,13 @@ describe('.blend: node trees', () => {
     assert.deepEqual([of.Sun.data.color, of.Sun.data.energy, of.Sun.data.radius, of.Sun.data.nodes], [[1, 0.5, 0.25], 6, 0.1, undefined]);
   });
 
-  test('the compositor comes with its nodes: a flip from two switches, a crop from pixels to shares of the picture', () => {
+  test('the compositor comes with its nodes: a flip from two switches, a crop in pixels', () => {
     const { doc } = open('look');
     const g = doc.compositor;
     assert.equal(doc.compositorEnabled, true);
-    assert.equal(only(g, 'CMP_FLIP').values.axis, 'Y');
+    assert.deepEqual(['Flip X', 'Flip Y'].map((k) => only(g, 'CMP_FLIP').values[k]), [0, 1]);
     const crop = only(g, 'CMP_CROP');
-    near(['Left', 'Right', 'Bottom', 'Top'].map((k) => crop.values[k]), [0.1, 0.6, 0.1, 0.5], 1e-6);
+    near(['X', 'Y', 'Width', 'Height'].map((k) => crop.values[k]), [100, 50, 500, 200], 1e-3);
     assert.equal(feeds(g, only(g, 'CMP_OUTPUT'), 'Image')[0], crop);
   });
 
@@ -158,7 +159,7 @@ describe('.blend: node trees', () => {
     near([...evalCompositor(g, picture).data], half, 1e-6, 'typed');
     g.links.push(wire(red, 'Color', mix, 'B'));
     near([...evalCompositor(g, picture).data], half, 1e-6, 'wired');
-    g.links.push(wire(layers, 'Image', apart, 'Image'), wire(apart, 'R', twice, 'A'), wire(twice, 'Value', mix, 'Fac'));
+    g.links.push(wire(layers, 'Image', apart, 'Image'), wire(apart, 'Red', twice, 'A'), wire(twice, 'Value', mix, 'Fac'));
     near([...evalCompositor(g, picture).data], [0.28, 0.16, 0.24, 1, 0.88, 0.1, 0.12, 1], 1e-6, 'masked');
   });
 });
@@ -238,7 +239,7 @@ describe('.blend: modifiers, constraints and collections', () => {
     const { doc, of } = open('scene');
     const at = (name) => doc.collections.find((c) => c.name === name);
     assert.equal(at('Hidden').parent, at('Parts').id);
-    assert.equal(at('Hidden').hide, true);
+    assert.equal(at('Hidden').hideViewport, true);
     assert.equal(of.InParts.collection, at('Parts').id);
     assert.equal(of.InLoose.collection, at('Loose').id);
     assert.equal(at('Loose').exclude, true);
@@ -252,6 +253,19 @@ describe('.blend: modifiers, constraints and collections', () => {
     assert.deepEqual(m.graph.interface.inputs.map((x) => `${x.name}:${x.type}`), ['Geometry:GEOMETRY', 'F:VALUE', 'V:VECTOR', 'C:COLOR', 'S:STRING', 'O:OBJECT', 'W:VALUE']);
     assert.equal(m.graph.links.length, 1);
     sameAsBlender('scene', 'Noded');
+  });
+  test('a value typed into a geometry nodes modifier moves the mesh: its own, the default of the tree, or an attribute', () => {
+    const doc = createDocument();
+    const obj = addObject(doc, { type: 'MESH', name: 'Tri', data: createMesh([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2]]) });
+    const graph = { kind: 'GEOMETRY', interface: { inputs: [{ name: 'Geometry', type: 'GEOMETRY' }, { name: 'By', type: 'VECTOR', def: [0, 0, 1] }], outputs: [{ name: 'Geometry', type: 'GEOMETRY' }] }, nodes: [
+      { id: 'a', type: 'GROUP_INPUT', x: 0, y: 0, values: {}, sockets: [{ name: 'Geometry', type: 'GEOMETRY' }, { name: 'By', type: 'VECTOR' }] }, createNode('SET_POSITION', 0, 0, {}, 'b'), { id: 'c', type: 'GROUP_OUTPUT', x: 0, y: 0, values: {}, sockets: [{ name: 'Geometry', type: 'GEOMETRY' }] },
+    ], links: [] };
+    graph.nodes[1].id = 'b';
+    graph.links = [['a', 'Geometry', 'b', 'Geometry'], ['a', 'By', 'b', 'Offset'], ['b', 'Geometry', 'c', 'Geometry']].map(([from, out, to, into]) => ({ from, out, to, in: into }));
+    const heights = (inputs) => { obj.modifiers = [{ type: 'NODES', name: 'n', show: true, showRender: true, graph, inputs }]; return evaluatedMesh(doc, obj, { frame: 1 }).verts.map((v) => v[2]); };
+    assert.deepEqual(heights({}), [1, 1, 1]);
+    assert.deepEqual(heights({ By: [0, 0, 2.5] }), [2.5, 2.5, 2.5]);
+    assert.deepEqual(heights({ By: { attribute: 'none of that name' } }), [0, 0, 0]);
   });
   test('a file with nothing strange in it leaves nothing to tell, and what it made is saved and opened again', () => {
     const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -296,14 +310,16 @@ describe('.blend: motion and drawings', () => {
     near(ears.reduce((s, ear) => { const [p, q, r] = ear.map((i) => points[i]); return s + Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2; }, 0), 3, 1e-9, 'area');
   });
   test('a grease pencil drawing has its layers, frames, lines, fills, opacity and the place of its layer', () => {
-    const { layers } = open('motion').of.Draw.data;
+    const { doc, of } = open('motion');
+    const { layers } = of.Draw.data;
     assert.deepEqual(layers.map((l) => [l.name, l.hide]), [['Lines', false], ['Off', true]]);
     const [lines] = layers;
     assert.deepEqual([lines.opacity, lines.keyed], [0.75, true]);
-    const [area, around, later] = lines.strokes;
-    assert.deepEqual([area.area, area.fillColor, area.frame], [true, [0, 1, 0], 1]);
-    assert.deepEqual([around.points, around.width, around.strength[0]], [[[0, 0, 3], [1, 0, 3], [1, 1, 3], [0, 0, 3]], 4, 0.25]);
+    const [around, later] = lines.strokes;
+    assert.deepEqual([around.points, around.cyclic, around.width, around.strength[0], around.material, around.frame], [[[0, 0, 3], [1, 0, 3], [1, 1, 3]], true, 4, 0.5, 0, 1]);
     assert.deepEqual([later.points, later.frame], [[[0, 0, 3], [0, 0, 8]], 10]);
+    const ink = doc.materials.find((m) => m.id === of.Draw.materials[0]).gp;
+    assert.deepEqual([ink.color, ink.alpha, ink.showFill, ink.fillColor, ink.fillAlpha], [[1, 0, 0], 0.5, true, [0, 1, 0], 0.25]);
   });
 });
 
@@ -475,5 +491,87 @@ describe('.blend: older files', () => {
     const [m] = made[0].modifiers;
     assert.deepEqual([m.type, m.name, m.inputs], ['NODES', 'Grow', { Height: 3.5, Width: 2 }]);
     assert.deepEqual(m.graph.interface.inputs[1], { name: 'Height', type: 'VALUE', def: 2, min: 0, max: 10 });
+  });
+});
+
+describe('.blend: cameras', () => {
+  const DOF = ['void *focus_object', 'float focus_distance', 'float aperture_fstop', 'float aperture_rotation', 'float aperture_ratio', 'int aperture_blades', 'short flag', 'short pad'];
+  const NOW = ['ID id', 'char type', 'char dtx', 'short flag', 'float passepartalpha', 'float lens', 'float sensor_x', 'float sensor_y', 'float shiftx', 'float shifty', 'char sensor_fit', 'char panorama_type', 'short pad2',
+    'float fisheye_fov', 'float fisheye_lens', 'float longitude_min', 'float longitude_max', 'float central_cylindrical_range_u_min', 'float central_cylindrical_range_u_max', 'float central_cylindrical_range_v_min', 'float central_cylindrical_range_v_max', 'float central_cylindrical_radius', 'int pad3', 'CameraDOFSettings dof', 'ListBase bg_images'];
+  const BACKGROUND = ['void *next', 'void *prev', 'void *ima', 'void *clip', 'float offset[2]', 'float scale', 'float rotation', 'float alpha', 'short flag', 'short source'];
+  const near = (a, b, e = 1e-4) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
+  /** One camera whose block has these values, among `more` blocks. */
+  const shot = (row, more = []) => {
+    const made = importBlendScene(createDocument(), writeBlend(405, { ...BASE, Object: OBJECT, CameraDOFSettings: DOF, Camera: NOW, CameraBGImage: BACKGROUND }, [
+      { code: 'OB', name: 'ob', type: 'Object', rows: [{ id: { name: 'OBEye' }, type: 11, data: '@ca', ...still, loc: [1, 0, 2] }] },
+      { code: 'CA', name: 'ca', type: 'Camera', rows: [{ id: { name: 'CAEye' }, flag: 4, passepartalpha: 0.5, lens: 35, sensor_x: 36, sensor_y: 24, ...row }] }, ...more,
+    ]));
+    return { data: made.find((o) => o.type === 'CAMERA').data, left: made.left };
+  };
+
+  test('each panorama of a camera is the one Blender numbers so, a cylinder with its own range around', () => {
+    const kinds = [0, 1, 2, 3, 4, 5, 6].map((n) => shot({ type: 2, panorama_type: n }).data.panorama);
+    assert.deepEqual(kinds, ['EQUIRECTANGULAR', 'FISHEYE_EQUIDISTANT', 'FISHEYE_EQUISOLID', 'MIRRORBALL', 'FISHEYE_LENS_POLYNOMIAL', 'EQUIANGULAR_CUBEMAP_FACE', 'CENTRAL_CYLINDRICAL']);
+    const around = { longitude_min: -1.1, longitude_max: 1.3, central_cylindrical_range_u_min: -0.7, central_cylindrical_range_u_max: 0.9, central_cylindrical_range_v_min: -0.5, central_cylindrical_range_v_max: 0.8, central_cylindrical_radius: 2, fisheye_fov: 2.5, fisheye_lens: 12 };
+    const [flat, round] = [shot({ type: 2, panorama_type: 0, ...around }).data, shot({ type: 2, panorama_type: 6, ...around }).data];
+    near(flat.longitudeMin, -63.02536); near(flat.longitudeMax, 74.48451); near(flat.fisheyeFov, 143.2394); assert.equal(flat.fisheyeLens, 12);
+    near(round.longitudeMin, -40.10704); near(round.longitudeMax, 51.5662);
+    assert.deepEqual([round.cylinderMin, round.cylinderMax, round.cylinderRadius], [-0.5, 0.8, 2]);
+  });
+
+  test('a camera keeps its film, its opening, its frame, guides and safe areas', () => {
+    const { data, left } = shot({ type: 0, sensor_fit: 2, sensor_y: 20, shiftx: 0.1, shifty: -0.2, dof: { focus_distance: 3, aperture_fstop: 1.4, aperture_rotation: 0.35, aperture_ratio: 1.5, aperture_blades: 5, flag: 1 }, flag: 8, passepartalpha: 0.8, dtx: 1 | 4 | 8 });
+    assert.deepEqual([data.kind, data.lens, data.fit, data.sensorHeight, data.shiftX, data.shiftY], ['PERSP', 35, 'VERTICAL', 20, 0.1, -0.2]);
+    assert.deepEqual([data.dofEnabled, data.dofFocus, data.fstop, data.blades, data.apertureRatio], [true, 3, 1.4, 5, 1.5]);
+    near(data.bladeTurn, 20.05352);
+    assert.deepEqual([data.passepartout, data.passepartoutAlpha, data.safeAreas, data.guides], [false, 0.8, true, ['CENTER', 'THIRDS', 'GOLDEN']]);
+    assert.deepEqual(left, []);
+    assert.deepEqual(shot({ flag: 4, dtx: 2 }).data.guides, ['DIAGONAL']);
+    assert.match(shot({ flag: 4, dtx: 16 }).left.join(), /triangles/);
+  });
+
+  test('a camera that keeps an object sharp follows it, as far as it is along the line of sight', () => {
+    const target = { code: 'OB', name: 'to', type: 'Object', rows: [{ id: { name: 'OBTarget' }, ...still, loc: [4, 4, -7] }] };
+    const { data, left } = shot({ dof: { focus_object: '@to', focus_distance: 3, aperture_fstop: 2, aperture_ratio: 1, flag: 1 } }, [target]);
+    near(data.dofFocus, 9);
+    assert.ok(data.dofObject);
+    assert.deepEqual(left, []);
+  });
+
+  test('pictures behind a camera keep their place, fit, depth and flips; one that shows no movie clip has none', () => {
+    const { data, left } = shot({ flag: 4 | 1024, bg_images: list('b1', 'b2') }, [
+      { name: 'b1', type: 'CameraBGImage', rows: [{ next: '@b2', offset: [0.1, -0.2], scale: 1.5, rotation: 0.5, alpha: 0.3, flag: 754 }] },
+      { name: 'b2', type: 'CameraBGImage', rows: [{ scale: 1, alpha: 0.5, flag: 2 | 4 | 8 | 32 | 256 | 512, source: 1 }] },
+    ]);
+    const [a, b] = data.backgrounds;
+    assert.equal(data.showBackgrounds, true);
+    assert.deepEqual([a.source, a.show, a.alpha, a.depth, a.method, a.offset, a.scale, a.flipX, a.flipY], ['IMAGE', true, 0.3, 'FRONT', 'CROP', [0.1, -0.2], 1.5, true, false]);
+    near(a.rotation, -28.64789);
+    assert.deepEqual([b.source, b.show, b.depth, b.method, b.flipX, b.flipY], ['CLIP', false, 'BACK', 'FIT', false, true]);
+    assert.equal(b.clip ?? null, null);
+    assert.deepEqual(left, []);
+  });
+
+  test('an older camera finds its panorama and opening among the properties the renderer kept, unchanged ones at their defaults', () => {
+    const real = (x) => { const v = new DataView(new ArrayBuffer(8)); v.setFloat64(0, x, true); return { val: v.getInt32(0, true), val2: v.getInt32(4, true) }; };
+    const prop = (name, next, type, data) => ({ name, type: 'IDProperty', rows: [{ name, type, data, ...(next ? { next: `@${next}` } : {}) }] });
+    const open = (kind) => importBlendScene(createDocument(), writeBlend(279, {
+      ...BASE, ID: [...BASE.ID, 'int pad4', 'void *properties'], Object: OBJECT,
+      IDPropertyData: ['void *pointer', 'ListBase group', 'int val', 'int val2'],
+      IDProperty: ['void *next', 'void *prev', 'char type', 'char subtype', 'short flag', 'char name[64]', 'int saved', 'IDPropertyData data', 'int len', 'int totallen'],
+      Camera: ['ID id', 'char type', 'char dtx', 'short flag', 'float passepartalpha', 'float clipsta', 'float clipend', 'float lens', 'float sensor_x', 'float sensor_y', 'float YF_dofdist', 'void *dof_ob'],
+    }, [
+      { code: 'OB', name: 'ob', type: 'Object', rows: [{ id: { name: 'OBEye' }, type: 11, data: '@ca', ...still }] },
+      { code: 'CA', name: 'ca', type: 'Camera', rows: [{ id: { name: 'CAEye', properties: '@all' }, type: kind, flag: 4, passepartalpha: 0.5, clipsta: 0.2, clipend: 50, lens: 50, sensor_x: 36, sensor_y: 24, YF_dofdist: 7 }] },
+      prop('all', null, 6, { group: list('cycles') }), prop('cycles', null, 6, { group: list('panorama_type', 'aperture_rotation') }),
+      prop('panorama_type', 'fisheye_fov', 1, { val: 1 }), prop('fisheye_fov', 'aperture_size', 8, real(2.5)), prop('aperture_size', 'aperture_blades', 8, real(0.0125)), prop('aperture_blades', 'aperture_rotation', 1, { val: 6 }), prop('aperture_rotation', null, 8, real(0.5)),
+    ]))[0].data;
+    const wide = open(2);
+    assert.deepEqual([wide.kind, wide.panorama, wide.fisheyeLens, wide.longitudeMin, wide.clipStart, wide.clipEnd], ['PANO', 'FISHEYE_EQUIDISTANT', 10.5, -180, 0.2, 50]);
+    near(wide.fisheyeFov, 143.2394);
+    // A radius of 12.5 mm behind 50 mm is f/2.
+    assert.deepEqual([wide.dofEnabled, wide.fstop, wide.dofFocus, wide.blades], [true, 2, 7, 6]);
+    near(wide.bladeTurn, 28.64789);
+    assert.equal(open(0).panorama, undefined);
   });
 });

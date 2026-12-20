@@ -25,6 +25,7 @@ describe('grease pencil: following other objects', () => {
     doc.activeId = o.id;
     run({ doc }, 'gpencil.modifier_add', { type: 'HOOK', object: hand.id });
     assert.deepEqual(shown(doc, o)[0].points, line, 'nothing moves before its object does');
+    o.data.modifiers[0].strength = 1;
     hand.location = [1, 0, 2];
     const p = shown(doc, o)[0].points;
     for (const [i, q] of p.entries()) near(q[2], 2, 1e-6, i);

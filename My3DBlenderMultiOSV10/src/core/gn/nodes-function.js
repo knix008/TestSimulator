@@ -2,8 +2,10 @@
 import { constant, makeOp, perElement } from './field.js';
 import { bitsOf, coerce, cross, dot, eulerOfMat3, eulerOfQuat, IDENTITY, len, mat3OfQuat, matDet, matDir, matFlip, matInv, matMul, matOf, matParts, matPoint, quatInv, quatMix, quatMul, quatOfAxis, quatOfEuler, quatOfMat3, quatTurn, quatUnit, scale, sub, unit, wordsOf, axisAngleOfQuat } from './types.js';
 import { hash1, hash2, hash3, hash4 } from '../noisetex.js';
-import { blendColors, hslToRgb, rgbToHsl } from '../nodes-shade.js';
+import { blendColors, hslToRgb, rgbToHsl, blackbody, rampAt } from '../nodes-shade.js';
+import { shared } from './eval.js';
 import { typeOf } from './sockets.js';
+import { tabled } from './mapping.js';
 
 const UNIT = 1 / 0xffffffff;
 export const chance = (...k) => (k.length === 1 ? hash1(k[0]) : k.length === 2 ? hash2(k[0], k[1]) : k.length === 3 ? hash3(k[0], k[1], k[2]) : hash4(k[0], k[1], k[2], k[3])) * UNIT;
@@ -46,7 +48,7 @@ const AXIS = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
 const ortho = (v) => { const p = Math.abs(v[0]) > Math.abs(v[1]) && Math.abs(v[0]) > Math.abs(v[2]) ? [-v[1] - v[2], v[0], v[0]] : Math.abs(v[1]) > Math.abs(v[2]) ? [v[1], -v[0] - v[2], v[1]] : [v[2], v[2], -v[0] - v[1]]; return p; };
 /** A rotation turned so that one of its axes looks along `vector`, freely or around one of its own axes. */
 export function alignTo(q, vector, factor, axis, pivot) {
-  if (!len(vector)) return q;
+  if (!len(vector) || axis === pivot) return q;
   const old = quatTurn(q, AXIS[axis]); const want = unit(vector);
   if (pivot === 'AUTO') {
     let turn = cross(old, want);
@@ -121,7 +123,7 @@ export function formatText(format, items) {
   return { text: out, error };
 }
 /** A text's hash, over its bytes. */
-export function hashText(s) { let h = 5381; for (const b of new TextEncoder().encode(s)) h = (Math.imul(h, 33) + b) | 0; return h; }
+export function hashText(s) { let h = 0; for (const b of new TextEncoder().encode(s)) h = (Math.imul(h, 37) + b) | 0; return h; }
 
 const rot = (fn, ...names) => (n) => ({ Rotation: perElement(names.map((x) => n.f(x)), ['ROTATION'], fn)[0] });
 const text = (value) => value;
@@ -134,11 +136,11 @@ export const functionNodes = ({ rgbToHsv, hsvToRgb }) => ({
   [`${F}BitMath`]: (n) => { const op = n.p.operation; return { Value: perElement(op === 'NOT' ? [n.f('A')] : [n.f('A'), n.f(/SHIFT|ROTATE/.test(op) ? 'Shift' : 'B')], ['INT'], BITS[op])[0] }; },
   [`${F}BooleanMath`]: (n) => { const fn = BOOLS[n.p.operation]; return { Boolean: perElement(n.p.operation === 'NOT' ? [n.f('Boolean')] : [n.f('Boolean'), n.f('Boolean_001')], ['BOOLEAN'], (a, b) => flag(fn(a, b)))[0] }; },
   [`${F}IntegerMath`]: (n) => ({ Value: perElement(n.sockets.inputs.map((s) => n.f(s.name)), ['INT'], INT_OPS[n.p.operation])[0] }),
-  [`${F}CombineColor`]: (n) => { const { mode } = n.p; return { Color: perElement(['Red', 'Green', 'Blue', 'Alpha'].map((x) => n.f(x)), ['COLOR'], (a, b, c, d) => [...(mode === 'HSV' ? hsvToRgb([a, b, c]) : mode === 'HSL' ? hslToRgb([a, b, c]) : [a, b, c]), d])[0] }; },
+  [`${F}CombineColor`]: (n) => { const { mode } = n.p; return { Color: perElement(['Red', 'Green', 'Blue', 'Alpha'].map((x) => n.f(x)), ['COLOR'], (a, b, c, d) => [...(mode === 'HSV' ? rgbOfHsv(a, b, c) : mode === 'HSL' ? hslToRgb([a, b, c]) : [a, b, c]), d])[0] }; },
   [`${F}SeparateColor`]: (n) => { const { mode } = n.p; const [r, g, b, a] = perElement([n.f('Color')], ['VALUE', 'VALUE', 'VALUE', 'VALUE'], (c) => { const x = c.slice(0, 3); return [...(mode === 'HSV' ? rgbToHsv(x) : mode === 'HSL' ? rgbToHsl(x) : x), c[3]]; }); return { Red: r, Green: g, Blue: b, Alpha: a }; },
   [`${F}CombineMatrix`]: (n) => ({ Matrix: perElement(n.sockets.inputs.map((s) => n.f(s.name)), ['MATRIX'], (...v) => v)[0] }),
   [`${F}SeparateMatrix`]: (n) => { const names = n.sockets.outputs.map((s) => s.name); const r = perElement([n.f('Matrix')], names.map(() => 'VALUE'), (m) => m); return Object.fromEntries(names.map((x, i) => [x, r[i]])); },
-  [`${F}CombineTransform`]: (n) => ({ Transform: perElement([n.f('Translation'), n.f('Rotation'), n.f('Scale')], ['MATRIX'], matOf)[0] }),
+  [`${F}CombineTransform`]: (n) => ({ Transform: perElement([n.f('Translation'), n.f('Rotation'), n.f('Scale')], ['MATRIX'], (t, q, s) => { const m = matOf(t, q.map(Math.fround), [1, 1, 1]).map(Math.fround); for (let i = 0; i < 12; i++) m[i] *= s[i >> 2]; return m; })[0] }),
   [`${F}SeparateTransform`]: (n) => { const [Translation, Rotation, Scale] = perElement([n.f('Transform')], ['VECTOR', 'ROTATION', 'VECTOR'], (m) => { const p = matParts(m); return [p.t, p.q, p.s]; }); return { Translation, Rotation, Scale }; },
   [`${F}InvertMatrix`]: (n) => { const [Matrix, Invertible] = perElement([n.f('Matrix')], ['MATRIX', 'BOOLEAN'], (m) => { const i = matInv(m); return [i ?? IDENTITY, i ? 1 : 0]; }); return { Matrix, Invertible }; },
   [`${F}MatrixDeterminant`]: (n) => ({ Determinant: perElement([n.f('Matrix')], ['VALUE'], matDet)[0] }),
@@ -171,7 +173,7 @@ export const functionNodes = ({ rgbToHsv, hsvToRgb }) => ({
   [`${F}RandomValue`]: (n) => {
     const type = typeOf(n.p.data_type); const [id, seed] = [n.f('ID'), n.f('Seed')];
     if (type === 'BOOLEAN') return { Value: perElement([n.f('Probability'), id, seed], ['BOOLEAN'], (p, i, s) => flag(chance(i, s) <= p))[0] };
-    if (type === 'VALUE') return { Value: perElement([n.f('Min'), n.f('Max'), id, seed], ['VALUE'], (a, b, i, s) => chance(i, s) * (b - a) + a)[0] };
+    if (type === 'VALUE') return { Value: perElement([n.f('Min'), n.f('Max'), id, seed], ['VALUE'], (a, b, i, s) => chance(s, i) * (b - a) + a)[0] };
     if (type === 'INT') return { Value: perElement([n.f('Min'), n.f('Max'), id, seed], ['INT'], (a, b, i, s) => Math.max(a, Math.min(b, Math.floor(chance(i, s) * (b + 1 - a) + a))))[0] };
     return { Value: perElement([n.f('Min'), n.f('Max'), id, seed], ['VECTOR'], (a, b, i, s) => [0, 1, 2].map((k) => chance(s, i, k) * (b[k] - a[k]) + a[k]))[0] };
   },
@@ -200,19 +202,29 @@ export const functionNodes = ({ rgbToHsv, hsvToRgb }) => ({
 
 /** Words and a seed as one whole number. */
 export function hashWords(w, seed) {
-  if (w.length === 1) return hash2(w[0], seed) | 0;
-  if (w.length === 3) return hash4(w[0], w[1], w[2], seed) | 0;
-  let h = hash4(w[0], w[1], w[2], w[3]);
-  for (let i = 4; i < w.length; i += 4) h = hash2(h, hash4(w[i], w[i + 1], w[i + 2], w[i + 3]));
-  return hash2(h, seed) | 0;
+  if (w.length === 1) return hash2(hash1(w[0]), seed) | 0;
+  if (w.length === 3) return hash2(hash3(w[0], w[1], w[2]), seed) | 0;
+  const rows = []; for (let i = 0; i < w.length; i += 4) rows.push(hash4(w[i], w[i + 1], w[i + 2], w[i + 3]));
+  return hash2(rows.length === 4 ? hash4(...rows) : rows[0], seed) | 0;
 }
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const ext = (n) => (n.p.extend === 'HORIZONTAL' ? 'HORIZONTAL' : 'EXTRAPOLATED');
+/** Not turned round: a hue outside 0 to 1 stays at the end's red. */
+const rgbOfHsv = (h, s, v) => [Math.abs(h * 6 - 3) - 1, 2 - Math.abs(h * 6 - 2), 2 - Math.abs(h * 6 - 4)].map((x) => ((clamp01(x) - 1) * s + 1) * v);
+const SAFE = { MINIMUM: (a, b) => Math.min(a, b), MAXIMUM: (a, b) => Math.max(a, b), ARCSINE: (a) => Math.asin(Math.max(-1, Math.min(1, a))), ARCCOSINE: (a) => Math.acos(Math.max(-1, Math.min(1, a))) };
 /** Nodes shared with shader trees that carry more here: a fourth colour value, rotations. By their id here. */
 export const sharedNodes = ({ rgbToHsv, hsvToRgb }) => {
   const kit = { rgbToHsv, hsvToRgb };
-  const mixed = (mode, a, b, f) => { const c = blendColors(mode, a.slice(0, 3), b.slice(0, 3), f, kit); return [c[0], c[1], c[2], mode === 'MIX' ? a[3] + (b[3] - a[3]) * f : a[3]]; };
+  const mixed = (mode, a, b, f) => { const c = blendColors(mode, a.slice(0, 3), b.slice(0, 3), f, kit); return [c[0], c[1], c[2], a[3]]; };
   return {
+    MATH: (n) => { const fn = SAFE[n.p.operation]; return fn ? { Value: perElement([n.f('A'), ...(fn.length > 1 ? [n.f('B')] : [])], ['VALUE'], n.p.use_clamp ? (...v) => clamp01(fn(...v)) : fn)[0] } : shared(n); },
+    VECTOR_MATH: (n) => { const fn = { MINIMUM: Math.min, MAXIMUM: Math.max }[n.p.operation]; return fn ? { Vector: perElement([n.f('A'), n.f('B')], ['VECTOR'], (a, b) => a.map((x, k) => fn(x, b[k])))[0] } : shared(n); },
+    COLOR_RAMP: (n) => { const Color = perElement([n.f('Fac')], ['COLOR'], (f) => rampAt(n.p, f, kit))[0]; return { Color, Alpha: perElement([Color], ['VALUE'], (c) => c[3])[0] }; },
+    FLOAT_CURVE: (n) => { const c = n.p.curves?.C; return { Value: perElement([n.f('Factor'), n.f('Value')], ['VALUE'], (f, x) => x + (tabled(c, x, 0, 1, ext(n)) - x) * f)[0] }; },
+    RGB_CURVES: (n) => { const c = n.p.curves ?? {}; return { Color: perElement([n.f('Fac'), n.f('Color')], ['COLOR'], (f, v) => [...[0, 1, 2].map((k) => v[k] + (tabled(c['RGB'[k]], tabled(c.C, v[k], 0, 1, ext(n)), 0, 1, ext(n)) - v[k]) * f), 1])[0] }; },
+    VECTOR_CURVES: (n) => { const c = n.p.curves ?? {}; return { Vector: perElement([n.f('Fac'), n.f('Vector')], ['VECTOR'], (f, v) => v.map((x, k) => x + (tabled(c['XYZ'[k]], x, -1, 1, ext(n), -1) - x) * f))[0] }; },
+    BLACKBODY: (n) => ({ Color: perElement([n.f('Temperature')], ['COLOR'], (t) => [...blackbody(t).map((x) => Math.max(0, x)), 1])[0] }),
     MIX: (n) => {
       const { data_type: t = 'FLOAT', clamp_factor: hold = true, blend_type: mode = 'MIX', clamp_result: top } = n.p;
       const type = typeOf(t); const own = hold === false ? (f) => f : (f) => (Array.isArray(f) ? f.map(clamp01) : clamp01(f));

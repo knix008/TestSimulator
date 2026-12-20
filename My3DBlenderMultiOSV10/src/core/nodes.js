@@ -17,10 +17,13 @@ import { compositorNodes } from './nodes-comp.js';
 import { OLD_VECTOR, shadeNodes } from './nodes-shade.js';
 import { clipNodes } from './nodes-clip.js';
 import { denoiseNodes } from './nodes-denoise.js';
-import { installGeometryNodes, isFirstTree, syncZones, upgradeGeometry } from './gn/index.js';
+import { installGeometryNodes, isFirstTree, syncZones, upgradeGeometry, wiredGraph } from './gn/index.js';
 import { geometryOf } from './gn/output.js';
 import { CRYPTO_RANKS, DATA_PASSES, LIGHT_PASSES, cryptoMatte } from './passes.js';
 import { flatPicture, runWithPictures } from './picturesockets.js';
+import { alphaOf, layerPasses } from './comp/renderlayers.js';
+import { installCompositor, upgradeCompositorNode } from './comp/index.js';
+import { convertFor, realize } from './comp/kit.js';
 import { mixExtras, pickExtras } from './surface.js';
 
 const V = (name, def = 0, extra = {}) => ({ name, type: 'VALUE', def, ...extra });
@@ -185,16 +188,17 @@ export const NODE_TYPES = {
       const output = group.graph.nodes.find((n) => n.type === 'NG_OUTPUT');
       const result = {};
       for (const socket of group.outputs) {
-        const link = group.graph.links.find((l) => l.to === output?.id && l.in === socket.name);
+        const link = group.graph.links.find((l) => l.to === output?.id && l.in === socket.name && !l.muted);
         const source = link && group.graph.nodes.find((n) => n.id === link.from);
-        result[socket.name] = source ? evalNode(group.graph, source, inner)[link.out] : output?.values?.[socket.name];
+        result[socket.name] = source ? evalNode(group.graph, source, inner)[link.out] : output?.values?.[socket.name] ?? socket.def;
       }
+      if (ctx.sinks) runSinks(group.graph, inner);
       return result;
     } },
   NG_INPUT: { en: 'Group Input', ko: '그룹 입력', cat: 'Group', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], hidden: true, inputs: [], outputs: [],
     run: (input, node, ctx) => new Proxy({}, { get: (_, name) => (typeof name === 'string' ? ctx.groupInput?.(name) : undefined) }) },
   NG_OUTPUT: { en: 'Group Output', ko: '그룹 출력', cat: 'Group', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], hidden: true, inputs: [], outputs: [], run: () => ({}) },
-  REROUTE: { en: 'Reroute', ko: '리루트', cat: 'Layout', bl: 'NodeReroute', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], inputs: [{ name: 'Input', type: 'VALUE' }], outputs: [{ name: 'Output', type: 'VALUE' }], props: { type: 'VALUE' }, run: (input) => ({ Output: input('Input') }) },
+  REROUTE: { en: 'Reroute', ko: '리루트', cat: 'Layout', bl: 'NodeReroute', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], inputs: [{ name: 'Input', type: 'VALUE' }], outputs: [{ name: 'Output', type: 'VALUE' }], props: { type: 'VALUE' }, run: (input, node, ctx) => ({ Output: input('Input') ?? (ctx?.render ? undefined : { VALUE: 0, COLOR: [0, 0, 0], VECTOR: [0, 0, 0] }[node.values?.type ?? 'VALUE']) }) },
   FRAME: { en: 'Frame', ko: '프레임', cat: 'Layout', bl: 'NodeFrame', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], inputs: [], outputs: [], props: { width: 320, height: 220, color: [0.06, 0.09, 0.12] }, run: () => ({}) },
   SCRIPT_OSL: { en: 'Script (OSL)', ko: '스크립트 (OSL)', cat: 'Texture', kinds: ['SHADER', 'WORLD'], inputs: [], outputs: [], props: { source: DEFAULT_OSL }, run: (input, node, ctx) => runScript(input, node, ctx, { types: NODE_TYPES, emptyBsdf }) },
   TEX_IMAGE: { en: 'Image Texture', ko: '이미지 텍스처', cat: 'Texture', kinds: ['SHADER', 'WORLD'], inputs: [N('Vector')], outputs: [C('Color'), V('Alpha')], props: { image: null },
@@ -371,16 +375,16 @@ export const NODE_TYPES = {
   },
   // ── Compositor
   CMP_RENDER_LAYERS: { en: 'Render Layers', ko: '렌더 레이어', cat: 'Input', kinds: ['COMPOSITOR'], inputs: [], outputs: [I('Image'), V('Alpha'), I('Depth'), I('Normal'), I('Position'), I('UV'), I('Albedo'), I('Emission'), I('Material Index'), I('Object Index')],
-    run: (input, node, ctx) => ({
+    run: (input, node, all) => { const ctx = layerPasses(node, all); return {
       'Object Index': ctx.passes?.objectIndex ?? emptyImage(),
-      Image: ctx.render ?? emptyImage(), Depth: ctx.passes?.depth ?? emptyImage(), Normal: ctx.passes?.normal ?? emptyImage(), Position: ctx.passes?.position ?? emptyImage(), UV: ctx.passes?.uv ?? emptyImage(), Albedo: ctx.passes?.albedo ?? emptyImage(), Emission: ctx.passes?.emission ?? emptyImage(), 'Material Index': ctx.passes?.materialIndex ?? emptyImage(), Alpha: 1,
+      Image: ctx.render ?? emptyImage(), Depth: ctx.passes?.depth ?? emptyImage(), Normal: ctx.passes?.normal ?? emptyImage(), Position: ctx.passes?.position ?? emptyImage(), UV: ctx.passes?.uv ?? emptyImage(), Albedo: ctx.passes?.albedo ?? emptyImage(), Emission: ctx.passes?.emission ?? emptyImage(), 'Material Index': ctx.passes?.materialIndex ?? emptyImage(), get Alpha() { return alphaOf(ctx.render); },
       ...Object.fromEntries([...LIGHT_PASSES, ...CRYPTO_LAYERS].map((name) => [name, ctx.passes?.light?.[name] ?? emptyImage()])),
-      Vector: ctx.passes?.vector ?? emptyImage(), 'Shadow Catcher': ctx.passes?.shadow ?? emptyImage(),
+      Vector: ctx.passes?.vector ?? emptyImage(), Shadow: ctx.passes?.lightShadow ?? emptyImage(), 'Shadow Catcher': ctx.passes?.shadow ?? emptyImage(), Freestyle: ctx.passes?.freestyle ?? emptyImage(),
       'Noisy Image': ctx.passes?.noisy ?? ctx.render ?? emptyImage(), 'Denoising Albedo': ctx.passes?.denoisingAlbedo ?? emptyImage(), 'Denoising Normal': ctx.passes?.denoisingNormal ?? emptyImage(),
       ...Object.fromEntries(Object.entries(ctx.passes?.aovs ?? {}).map(([name, img]) => [`AOV ${name}`, img])),
       // One Combined image for every light group, as Blender adds them to the node.
       ...Object.fromEntries(Object.entries(ctx.passes?.lightGroups ?? {}).map(([name, img]) => [`Combined_${name}`, img])),
-    }) },
+    }; } },
   // Cryptomatte: a matte of the named objects or materials, from the cryptomatte layers; Pick shows every id in its own colour.
   CMP_CRYPTOMATTE: { en: 'Cryptomatte', ko: '크립토매트', cat: 'Matte', kinds: ['COMPOSITOR'], inputs: [I('Image')], outputs: [I('Image'), I('Matte'), I('Pick')], props: { source: 'OBJECT', matteId: '' }, options: { source: ['OBJECT', 'MATERIAL', 'ASSET'] },
     run: (input, node, ctx) => {
@@ -441,7 +445,7 @@ export const NODE_TYPES = {
 };
 
 Object.assign(NODE_TYPES, moreNodes({ V, C, N, S, G, I, clamp01, lum, mix3, emptyBsdf, mapImage, blurImage, emptyImage, rgbToHsv, fbm, voronoi, freshCtx: (ctx, extra) => makeCtx({ ...ctx, ...extra }), inputOf: (graph, node, name, ctx) => {
-  const link = graph.links.find((l) => l.to === node.id && l.in === name);
+  const link = graph.links.find((l) => l.to === node.id && l.in === name && !l.muted);
   const source = link && graph.nodes.find((n) => n.id === link.from);
   return source ? evalNode(graph, source, ctx)[link.out] : node.values?.[name] ?? NODE_TYPES[node.type].inputs.find((x) => x.name === name)?.def;
 } }));
@@ -450,6 +454,7 @@ Object.assign(NODE_TYPES, compositorNodes({ V, C, I, emptyImage, mapImage, blurI
 Object.assign(NODE_TYPES, shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, old: { ...NODE_TYPES } }));
 Object.assign(NODE_TYPES, clipNodes({ V, I, emptyImage }));
 Object.assign(NODE_TYPES, denoiseNodes({ V, I, emptyImage, old: NODE_TYPES.CMP_DENOISE }));
+installCompositor(NODE_TYPES, { rgbToHsv, hsvToRgb });
 installGeometryNodes({ NODE_TYPES, nodeSockets, mutedLinks, rgbToHsv, hsvToRgb });
 
 function appendMesh(out, m) {
@@ -462,6 +467,8 @@ function appendMesh(out, m) {
 const NODE_SEQ = { n: 1 };
 export function createNode(type, x = 0, y = 0, values = {}) {
   if (!NODE_TYPES[type]) throw new Error(`Unknown node: ${type}`);
+  // A new frame fits itself to what is in it; frames of older documents keep what they had.
+  if (type === 'FRAME') return { id: `n${NODE_SEQ.n++}_${Math.floor(Math.random() * 1e6).toString(36)}`, type, x, y, shrink: true, values: { ...structuredClone(NODE_TYPES[type].props ?? {}), ...values } };
   return { id: `n${NODE_SEQ.n++}_${Math.floor(Math.random() * 1e6).toString(36)}`, type, x, y, values: { ...structuredClone(NODE_TYPES[type].props ?? {}), ...values } };
 }
 
@@ -491,7 +498,7 @@ export function wouldCycle(graph, from, to) {
 export function nodesForKind(kind) {
   // A lamp's tree takes the surface nodes, with an output of its own; a line style's the ones that make colours and numbers.
   const fits = (t) => t.kinds.includes(kind) || (kind === 'LIGHT' && t.kinds.includes('SHADER') && !t.output) || (kind === 'LINESTYLE' && t.kinds.includes('SHADER') && !t.output && t.cat !== 'Shader');
-  return Object.entries(NODE_TYPES).filter(([, t]) => fits(t) && !t.hidden).map(([id, t]) => ({ id, ...t }));
+  return Object.entries(NODE_TYPES).filter(([, t]) => fits(t) && !t.hidden && !t.unlisted?.includes(kind)).map(([id, t]) => ({ id, ...t }));
 }
 
 /** A node's sockets: fixed for most, from the group for group nodes. */
@@ -530,7 +537,12 @@ export function makeGroup(graph, ids, name = 'NodeGroup', groupId = `grp${Date.n
   const outputs = [];
   const innerLinks = [];
   const outerLinks = [];
-  const socketType = (node, name2, dir) => nodeSockets(node)[dir].find((s) => s.name === name2)?.type ?? 'VALUE';
+  /** A group's socket like one of a node's, with the value typed there. */
+  const like = (node, name2, dir, socketName) => {
+    const s = nodeSockets(node)[dir].find((x) => x.name === name2);
+    const def = dir === 'inputs' ? node.values?.[name2] ?? s?.def : undefined;
+    return { name: socketName, type: s?.type ?? 'VALUE', ...(def === undefined ? {} : { def: structuredClone(def) }), ...Object.fromEntries(['min', 'max', 'subtype', 'shape'].filter((k) => s?.[k] !== undefined).map((k) => [k, s[k]])) };
+  };
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const inputFor = new Map();
   const outputFor = new Map();
@@ -542,21 +554,43 @@ export function makeGroup(graph, ids, name = 'NodeGroup', groupId = `grp${Date.n
       const key = `${l.from}|${l.out}`;
       if (!inputFor.has(key)) {
         const socketName = uniqueSocket(inputs, l.in);
-        inputs.push({ name: socketName, type: socketType(byId.get(l.to), l.in, 'inputs') });
+        inputs.push(like(byId.get(l.to), l.in, 'inputs', socketName));
         inputFor.set(key, socketName);
-        outerLinks.push({ from: l.from, out: l.out, toSelf: socketName });
+        outerLinks.push({ from: l.from, out: l.out, toSelf: socketName, ...(l.muted ? { muted: true } : {}) });
       }
       innerLinks.push({ from: inputNode.id, out: inputFor.get(key), to: l.to, in: l.in });
     } else if (fromIn) {
       const key = `${l.from}|${l.out}`;
       if (!outputFor.has(key)) {
         const socketName = uniqueSocket(outputs, l.out);
-        outputs.push({ name: socketName, type: socketType(byId.get(l.from), l.out, 'outputs') });
+        outputs.push(like(byId.get(l.from), l.out, 'outputs', socketName));
         outputFor.set(key, socketName);
         innerLinks.push({ from: l.from, out: l.out, to: outputNode.id, in: socketName });
       }
-      outerLinks.push({ fromSelf: outputFor.get(key), to: l.to, in: l.in });
+      outerLinks.push({ fromSelf: outputFor.get(key), to: l.to, in: l.in, ...(l.muted ? { muted: true } : {}) });
     } else outerLinks.push(l);
+  }
+  const values = {};
+  // One node alone becomes a group with the same sockets, and what was typed in them stands on the group.
+  const solo = nodes.filter((n) => n.type !== 'FRAME');
+  if (solo.length === 1 && solo[0].type !== 'REROUTE') {
+    const [n] = solo;
+    const { inputs: ins, outputs: outs } = nodeSockets(n);
+    for (const s of ins) {
+      if (s.multi || innerLinks.some((l) => l.to === n.id && l.in === s.name)) continue;
+      const socketName = uniqueSocket(inputs, s.name);
+      inputs.push(like(n, s.name, 'inputs', socketName));
+      if (n.values?.[s.name] !== undefined) values[socketName] = structuredClone(n.values[s.name]);
+      innerLinks.push({ from: inputNode.id, out: socketName, to: n.id, in: s.name });
+    }
+    for (const s of outs) {
+      if (innerLinks.some((l) => l.from === n.id && l.out === s.name)) continue;
+      const socketName = uniqueSocket(outputs, s.name);
+      outputs.push(like(n, s.name, 'outputs', socketName));
+      innerLinks.push({ from: n.id, out: s.name, to: outputNode.id, in: socketName });
+    }
+    const order = (list, own) => { const at = new Map(own.map((s, i) => [s.name, i])); list.sort((a, b) => (at.get(a.name) ?? 99) - (at.get(b.name) ?? 99)); };
+    order(inputs, ins); order(outputs, outs);
   }
   // A group with nothing leaving it still needs something to show: every output of its last node.
   if (!outputs.length) {
@@ -569,43 +603,67 @@ export function makeGroup(graph, ids, name = 'NodeGroup', groupId = `grp${Date.n
   }
   inputNode.sockets = inputs;
   outputNode.sockets = outputs;
-  const groupNode = createNode('GROUP', (minX + maxX) / 2, (minY + maxY) / 2);
-  groupNode.group = { id: groupId, name, inputs, outputs, graph: { kind: graph.kind, nodes: [inputNode, ...nodes, outputNode], links: innerLinks } };
+  const groupNode = createNode('GROUP', (minX + maxX) / 2, (minY + maxY) / 2, values);
+  // Frames: the group stands in the one all its nodes stood in, and only frames that came along still hold nodes.
+  const frames = new Set(nodes.filter((n) => !kept.has(n.frame)).map((n) => n.frame));
+  if (frames.size === 1 && !frames.has(undefined)) [groupNode.frame] = frames;
+  for (const n of nodes) if (n.frame && !kept.has(n.frame)) delete n.frame;
+  for (const n of graph.nodes) if (!kept.has(n.id) && kept.has(n.frame)) delete n.frame;
+  groupNode.group ={ id: groupId, name, inputs, outputs, graph: { kind: graph.kind, nodes: [inputNode, ...nodes, outputNode], links: innerLinks } };
   graph.nodes = [...graph.nodes.filter((n) => !kept.has(n.id)), groupNode];
   graph.links = outerLinks.map((l) => {
-    if (l.toSelf) return { from: l.from, out: l.out, to: groupNode.id, in: l.toSelf };
-    if (l.fromSelf) return { from: groupNode.id, out: l.fromSelf, to: l.to, in: l.in };
+    const off = l.muted ? { muted: true } : {};
+    if (l.toSelf) return { from: l.from, out: l.out, to: groupNode.id, in: l.toSelf, ...off };
+    if (l.fromSelf) return { from: groupNode.id, out: l.fromSelf, to: l.to, in: l.in, ...off };
     return l;
   });
   return groupNode;
+}
+
+/** Gives the nodes of a tree ids of their own; links, frames and the pairs of zones follow. `map`, when given, gets old id → new id. */
+export function renewIds(graph, map = new Map()) {
+  for (const n of graph.nodes) { const { id } = createNode(n.type); map.set(n.id, id); n.id = id; }
+  for (const n of graph.nodes) { if (map.has(n.frame)) n.frame = map.get(n.frame); if (map.has(n.values?.paired_output)) n.values.paired_output = map.get(n.values.paired_output); }
+  for (const l of graph.links) { l.from = map.get(l.from) ?? l.from; l.to = map.get(l.to) ?? l.to; }
+  return graph;
 }
 
 /** Puts a group's nodes back in its tree. */
 export function ungroup(graph, groupNodeId) {
   const node = graph.nodes.find((n) => n.id === groupNodeId && n.type === 'GROUP');
   if (!node?.group) return false;
-  const inner = structuredClone(node.group.graph);
-  const input = inner.nodes.find((n) => n.type === 'NG_INPUT');
-  const output = inner.nodes.find((n) => n.type === 'NG_OUTPUT');
+  const inner = renewIds(structuredClone(node.group.graph));
+  // A group may have several nodes for what comes in; all of them hand out the same.
+  const ins = new Set(inner.nodes.filter((n) => n.type === 'NG_INPUT').map((n) => n.id));
+  const outs = inner.nodes.filter((n) => n.type === 'NG_OUTPUT');
+  const output = outs[0];
   const links = [];
   for (const l of inner.links) {
-    if (l.from === input?.id || l.to === output?.id) continue;
+    if (ins.has(l.from) || outs.some((n) => n.id === l.to)) continue;
     links.push(l);
+  }
+  const body = inner.nodes.filter((n) => !ins.has(n.id) && !outs.includes(n));
+  if (body.length) {
+    const middle = (k) => (Math.min(...body.map((n) => n[k])) + Math.max(...body.map((n) => n[k]))) / 2;
+    const [dx, dy] = [node.x - middle('x'), node.y - middle('y')];
+    for (const n of body) { n.x += dx; n.y += dy; if (!n.frame && node.frame) n.frame = node.frame; }
   }
   // Inside values that came through the group's own unlinked inputs stay as typed on the inside nodes.
   for (const l of graph.links) {
     if (l.to === node.id) {
-      for (const i of inner.links) if (i.from === input?.id && i.out === l.in) links.push({ from: l.from, out: l.out, to: i.to, in: i.in });
+      for (const i of inner.links) if (ins.has(i.from) && i.out === l.in && i.to !== output?.id) links.push({ from: l.from, out: l.out, to: i.to, in: i.in, ...(l.muted || i.muted ? { muted: true } : {}) });
     } else if (l.from === node.id) {
-      const source = inner.links.find((i) => i.to === output?.id && i.in === l.out);
-      if (source) links.push({ from: source.from, out: source.out, to: l.to, in: l.in });
+      let source = inner.links.find((i) => i.to === output?.id && i.in === l.out);
+      // What only went through the group goes straight on.
+      if (source && ins.has(source.from)) source = graph.links.find((k) => k.to === node.id && k.in === source.out);
+      if (source) links.push({ from: source.from, out: source.out, to: l.to, in: l.in, ...(l.muted || source.muted ? { muted: true } : {}) });
     } else links.push(l);
   }
   for (const [socket, value] of Object.entries(node.values ?? {})) {
     if (graph.links.some((l) => l.to === node.id && l.in === socket)) continue;
-    for (const i of inner.links) if (i.from === input?.id && i.out === socket) { const target = inner.nodes.find((n) => n.id === i.to); if (target) target.values[i.in] = value; }
+    for (const i of inner.links) if (ins.has(i.from) && i.out === socket) { const target = inner.nodes.find((n) => n.id === i.to); if (target) (target.values ??= {})[i.in] = structuredClone(value); }
   }
-  graph.nodes = [...graph.nodes.filter((n) => n !== node), ...inner.nodes.filter((n) => n !== input && n !== output)];
+  graph.nodes = [...graph.nodes.filter((n) => n !== node), ...body];
   graph.links = links;
   return true;
 }
@@ -629,6 +687,7 @@ export function upgradeGraph(graph) {
   upgradeGeometry(graph);
   for (const node of graph?.nodes ?? []) {
     if (node.type === 'GROUP') { upgradeGraph(node.group?.graph); continue; }
+    upgradeCompositorNode(node, graph);
     const props = NODE_TYPES[node.type]?.props;
     if (!props) continue;
     node.values ??= {};
@@ -636,6 +695,7 @@ export function upgradeGraph(graph) {
     if (node.type === 'TEX_SKY' && v.sky_type === undefined) v.sky_type = 'GRADIENT';
     if (node.type === 'TEX_NOISE' && v.noise_dimensions === undefined) v.Detail ??= 4;
     if (node.type === 'CMP_DENOISE' && v.method === undefined) v.method = 'SMOOTH';
+    if (['RGB_CURVES', 'VECTOR_CURVES', 'FLOAT_CURVE'].includes(node.type) && v.extend === undefined) v.extend = 'OLD';
     if (node.type === 'TEX_WAVE' && v.wave_type === undefined) {
       v.wave_type = v.direction === 'RINGS' ? 'RINGS' : 'BANDS';
       if (v.direction && v.direction !== 'RINGS') v.bands_direction = v.direction;
@@ -660,9 +720,10 @@ const visitGroups = (graph, fn) => { for (const n of graph.nodes) if (n.type ===
 
 /** After editing a group: every other use of it takes the new definition, and it is remembered for the Add menu. */
 export function syncGroupInstances(doc, group) {
-  doc.nodeGroups = [...(doc.nodeGroups ?? []).filter((g) => g.id !== group.id), structuredClone(group)];
+  const own = structuredClone(group);
+  doc.nodeGroups = (doc.nodeGroups ?? []).some((g) => g.id === group.id) ? doc.nodeGroups.map((g) => (g.id === group.id ? own : g)) : [...(doc.nodeGroups ?? []), own];
   let n = 0;
-  for (const graph of allGraphs(doc)) visitGroups(graph, (node) => { if (node.group.id === group.id && node.group !== group) { node.group = structuredClone(group); n++; } });
+  for (const graph of [...allGraphs(doc), ...doc.nodeGroups.filter((g) => g.id !== group.id).map((g) => g.graph)]) if (graph) visitGroups(graph, (node) => { if (node.group.id === group.id && node.group !== group) { node.group = structuredClone(group); n++; } });
   return n;
 }
 
@@ -671,6 +732,17 @@ export function createGroupNode(group, x = 0, y = 0) {
   const node = createNode('GROUP', x, y);
   node.group = structuredClone(group);
   return node;
+}
+
+/** The socket a link really begins at: a reroute has no kind of its own. */
+function socketBehind(graph, source, out) {
+  for (let hops = 0; source.type === 'REROUTE' && hops < 99; hops++) {
+    const link = graph.links.find((l) => l.to === source.id && !l.muted);
+    const before = link && graph.nodes.find((n) => n.id === link.from);
+    if (!before) break;
+    [source, out] = [before, link.out];
+  }
+  return nodeSockets(source).outputs.find((s) => s.name === out);
 }
 
 /** Evaluates one output of a node. */
@@ -683,20 +755,19 @@ function evalNode(graph, node, ctx, stack = new Set()) {
   const sockets = nodeSockets(node).inputs;
   const input = (name, fallback, overrideCtx) => {
     const socket = sockets.find((s) => s.name === name);
-    const link = graph.links.find((l) => l.to === node.id && l.in === name);
+    const link = graph.links.find((l) => l.to === node.id && l.in === name && !l.muted);
     if (link) {
       const source = graph.nodes.find((n) => n.id === link.from);
       if (source) {
         const value = evalNode(graph, source, overrideCtx ?? ctx, overrideCtx ? new Set() : stack)[link.out];
-        return convert(value, socket?.type, source, link.out);
+        return ctx.render ? (node.type === 'REROUTE' ? value : convertFor(value, socketBehind(graph, source, link.out), socket)) : convert(value, socket?.type, source, link.out);
       }
     }
     if (fallback !== undefined) return fallback;
     return node.values?.[name] ?? socket?.def;
   };
   // In the compositor a socket may be handed a colour for a picture, or a picture for a number.
-  const asked = !ctx.render ? input : (name, ...more) => { const v = input(name, ...more); return (typeof v === 'number' || Array.isArray(v)) && sockets.find((s) => s.name === name)?.type === 'IMAGE' ? flatPicture(v, ctx) : v; };
-  const result = node.muted ? passThrough(graph, node, asked) : ctx.render ? runWithPictures(spec, node.type, sockets, asked, (read) => spec.run(read, node, ctx, graph)) : spec.run(input, node, ctx, graph);
+  const result = node.muted ? passThrough(graph, node, input) : ctx.render ? runWithPictures(spec, node.type, sockets, input, (read, within) => spec.run(read, node, within ?? ctx, graph), ctx) : spec.run(input, node, ctx, graph);
   ctx.memo.set(node.id, result);
   stack.delete(node.id);
   return result;
@@ -705,7 +776,7 @@ function evalNode(graph, node, ctx, stack = new Set()) {
 /** Which input a muted node hands to each of its outputs: one of the same kind, a linked one first; then any that can be turned into it. */
 export function mutedLinks(graph, node) {
   const { inputs, outputs } = nodeSockets(node);
-  const linked = (s) => graph.links.some((l) => l.to === node.id && l.in === s.name);
+  const linked = (s) => graph.links.some((l) => l.to === node.id && l.in === s.name && !l.muted);
   const plain = (type) => type === 'VALUE' || type === 'COLOR' || type === 'VECTOR';
   return outputs.map((out) => {
     const same = inputs.filter((s) => s.type === out.type);
@@ -715,8 +786,9 @@ export function mutedLinks(graph, node) {
 }
 const passThrough = (graph, node, input) => Object.fromEntries(mutedLinks(graph, node).map(([out, from]) => { const v = from ? input(from.name) : undefined; return [out.name, convert(v, out.type, node, '') ?? (out.type === 'VALUE' ? 0 : out.type === 'COLOR' || out.type === 'VECTOR' ? [0, 0, 0] : v)]; }));
 
-/** The same tree without frames, reroutes and muted nodes, for what turns a tree into other code. The tree itself when it has none. */
+/** The same tree without frames, reroutes, muted nodes and muted links, for what turns a tree into other code. The tree itself when it has none. */
 export function liveGraph(graph) {
+  if (graph?.links.some((l) => l.muted)) graph = { ...graph, links: graph.links.filter((l) => !l.muted) };
   if (!graph?.nodes.some((n) => n.muted || n.type === 'REROUTE' || n.type === 'FRAME')) return graph;
   const gone = new Map(graph.nodes.filter((n) => n.muted || n.type === 'REROUTE' || n.type === 'FRAME').map((n) => [n.id, n]));
   const values = new Map(); // node id → values typed into a muted node that reach it
@@ -738,9 +810,13 @@ export function liveGraph(graph) {
   return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)).map((n) => (values.has(n.id) ? { ...n, values: { ...n.values, ...values.get(n.id) } } : n)), links };
 }
 
+/** A colour or a number where a shader is asked for glows with it. */
+const asShader = (value) => (typeof value === 'number' ? { ...emptyBsdf(), emission: [value, value, value] } : Array.isArray(value) ? { ...emptyBsdf(), emission: value.slice(0, 3) } : value);
+
 /** Links connect differently typed sockets: value ↔ colour ↔ vector convert like a shader tree expects. */
 function convert(value, to, source, out) {
   if (value == null) return value;
+  if (to === 'SHADER') return asShader(value);
   if (to === 'VALUE') return Array.isArray(value) ? (nodeSockets(source).outputs.find((s) => s.name === out)?.type === 'VECTOR' ? (value[0] + value[1] + value[2]) / 3 : lum(value)) : value;
   if ((to === 'COLOR' || to === 'VECTOR') && typeof value === 'number') return [value, value, value];
   return value;
@@ -768,14 +844,14 @@ function outputNode(graph) {
 export function evalShader(graph, ctx) {
   const output = outputNode(graph);
   if (!output) return null;
-  const link = graph.links.find((l) => l.to === output.id && l.in === 'Surface');
+  const link = graph.links.find((l) => l.to === output.id && l.in === 'Surface' && !l.muted);
   if (!link) return null;
   const source = graph.nodes.find((n) => n.id === link.from);
   if (!source) return null;
-  return evalNode(graph, source, makeCtx(ctx))[link.out] ?? null;
+  return asShader(evalNode(graph, source, makeCtx(ctx))[link.out]) ?? null;
 }
 
-const linkInto = (graph, name) => { const output = outputNode(graph); return output && graph.links.find((l) => l.to === output.id && l.in === name); };
+const linkInto = (graph, name) => { const output = outputNode(graph); return output && graph.links.find((l) => l.to === output.id && l.in === name && !l.muted); };
 /** Whether a tree says anything about one of its output's inputs. */
 export const treeUses = (graph, name) => Boolean(linkInto(graph, name));
 
@@ -791,7 +867,7 @@ export function evalAOV(graph, name, ctx) {
   const node = graph.nodes.find((n) => n.type === 'OUTPUT_AOV' && n.values?.name === name);
   if (!node) return null;
   const c = makeCtx(ctx);
-  const read = (socket) => { const link = graph.links.find((l) => l.to === node.id && l.in === socket); const from = link && graph.nodes.find((n) => n.id === link.from); return from ? evalNode(graph, from, c)[link.out] : undefined; };
+  const read = (socket) => { const link = graph.links.find((l) => l.to === node.id && l.in === socket && !l.muted); const from = link && graph.nodes.find((n) => n.id === link.from); return from ? evalNode(graph, from, c)[link.out] : undefined; };
   const value = read('Value');
   if (value != null) { const v = typeof value === 'number' ? value : Number(value[0]) || 0; return [v, v, v]; }
   const color = read('Color') ?? node.values.Color ?? [0, 0, 0];
@@ -826,7 +902,7 @@ export function evalLineStyle(graph, ctx) {
   if (!output) return null;
   const c = makeCtx(ctx);
   const read = (name, type, plain) => {
-    const link = graph.links.find((l) => l.to === output.id && l.in === name);
+    const link = graph.links.find((l) => l.to === output.id && l.in === name && !l.muted);
     const source = link && graph.nodes.find((n) => n.id === link.from);
     return (source ? convert(evalNode(graph, source, c)[link.out], type, source, link.out) : null) ?? output.values?.[name] ?? plain;
   };
@@ -849,6 +925,7 @@ export function defaultLightGraph(color = [1, 1, 1], strength = 1) {
 
 export function evalGeometryNodes(graph, inputMesh, ctx = {}) {
   if (!isFirstTree(graph)) return geometryOf(graph, inputMesh, ctx);
+  graph = wiredGraph(graph);
   const output = outputNode(graph);
   if (!output) return cloneMesh(inputMesh);
   const link = graph.links.find((l) => l.to === output.id && l.in === 'Geometry');
@@ -858,16 +935,27 @@ export function evalGeometryNodes(graph, inputMesh, ctx = {}) {
   return result ? cloneMesh(result) : createMesh();
 }
 
-/** Runs the compositor over a rendered image ({ width, height, data: Float32Array RGBA, linear }). `extra`: the document, and where clip frames come from. */
+const SINKS = new Set(['CMP_VIEWER', 'CMP_FILE_OUTPUT']);
+const hasSinks = (graph) => Boolean(graph?.nodes.some((n) => !n.muted && (SINKS.has(n.type) || (n.type === 'GROUP' && hasSinks(n.group?.graph)))));
+/** Runs what takes pictures out of a tree beside its output: viewers and files, also those in groups. They put them into ctx.sinks. */
+function runSinks(graph, ctx) {
+  for (const n of graph.nodes) if (!n.muted && (SINKS.has(n.type) || (n.type === 'GROUP' && hasSinks(n.group?.graph)))) evalNode(graph, n, ctx);
+}
+
+/**
+ * Runs the compositor over a rendered image ({ width, height, data: Float32Array RGBA, linear }). `extra`: the document, its decoded images, and where clip frames
+ * come from; with `sinks` ({ files: [], viewer: null }) it also gets what the File Output and Viewer nodes take in.
+ */
 export function evalCompositor(graph, render, passes = null, extra = {}) {
+  const ctx = makeCtx({ ...extra, render, passes });
+  if (ctx.sinks) runSinks(graph, ctx);
   const output = outputNode(graph);
   if (!output) return render;
-  const link = graph.links.find((l) => l.to === output.id && l.in === 'Image');
+  const link = graph.links.find((l) => l.to === output.id && l.in === 'Image' && !l.muted);
   if (!link) return render;
   const source = graph.nodes.find((n) => n.id === link.from);
-  const ctx = makeCtx({ ...extra, render, passes });
   const out = evalNode(graph, source, ctx)[link.out] ?? render;
-  return typeof out === 'number' || Array.isArray(out) ? flatPicture(out, ctx) : out;
+  return typeof out === 'number' || Array.isArray(out) ? flatPicture(out, ctx) : realize(out, { width: render.width, height: render.height, place: null });
 }
 
 /** The Principled node's sockets for what surface.js adds, and the material's own fields for the same things. */

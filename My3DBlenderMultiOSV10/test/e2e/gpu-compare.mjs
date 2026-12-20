@@ -2,8 +2,9 @@
 // picture object by object against the CPU's own noise, the one-sample passes pixel by pixel, the light passes, light groups and cryptomatte by
 // their means. It has its own small server, so nothing else needs to run.
 //
-//   node test/e2e/gpu-compare.mjs [--only=name,…] [--nodes] [--no-scenes] [--gpu] [--root=folder] [--verbose]
+//   node test/e2e/gpu-compare.mjs [--only=name,…] [--nodes] [--no-scenes] [--gpu] [--more=times] [--root=folder] [--engine=folder] [--verbose]
 //   --nodes  every shader node and every choice of its menus, read back through the Albedo pass
+//   --more   so many times the samples, to see past the noise
 //   --gpu    the machine's own graphics card instead of the software one
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,7 +21,7 @@ const project = path.resolve(here, '../..');
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const flag = (name) => process.argv.includes(`--${name}`);
 
-const MODULES = ['core/doc.js', 'core/nodes.js', 'core/mesh.js', 'core/pathtracer.js', 'core/motion.js', 'core/passes.js'];
+const MODULES = ['core/doc.js', 'core/nodes.js', 'core/mesh.js', 'core/pathtracer.js', 'core/motion.js', 'core/passes.js', 'core/simulation.js'];
 const core = async (root) => Object.assign({}, ...await Promise.all(MODULES.map((m) => import(pathToFileURL(path.join(root, 'src', m)).href))));
 const sceneOf = (m, job) => (job.cases ? caseScene(m, nodeCases(m, { kinds: job.kinds }).filter((c) => job.cases.includes(c.label)), { shader: job.shader }) : SCENES[job.name](m));
 
@@ -34,10 +35,11 @@ if (!isMainThread) {
     if (held?.key !== key) {
       const { doc, images } = sceneOf(m, job);
       doc.render.seed = seed;
-      const scene = m.buildRenderScene(doc, { images });
+      doc.render.samples *= job.more ?? 1;
+      const scene = m.movingScene(doc, { images });
       scene.images = images;
       if (doc.viewLayers[0].usePass.vector) m.addMotion(doc, scene, { images });
-      held = { key, scene, bvh: m.buildBVH(scene.positions) };
+      held = { key, scene, bvh: m.buildBVH(scene.positions, scene.shutter) };
     }
     const { scene, bvh } = held;
     const n = scene.width * (y1 - y0);
@@ -82,22 +84,24 @@ function compare(a, b, g, { shader = true } = {}) {
   const regions = new Map();
   for (let p = 0; p < n; p++) { const id = a.extra.objectIndex[p] || (a.extra.materialIndex[p] ? -a.extra.materialIndex[p] : 0); if (!regions.has(id)) regions.set(id, []); regions.get(id).push(p); }
   const label = (id) => (id === 0 ? 'nothing' : a.crypto.materialNames[a.extra.materialIndex[regions.get(id)[0]] - 1]);
-  const close = (name, id, va, vb, vg, floor = 0.012) => {
+  /** How unsure a region's mean is, from how the two renders differ pixel by pixel. */
+  const unsure = (of, pixels) => mean3((p, k) => (of(a, p, k) - of(b, p, k)) ** 2, pixels).map((x) => Math.sqrt(x / 2 / pixels.length));
+  const close = (name, id, va, vb, vg, floor = 0.012, noise = [0, 0, 0]) => {
     for (let k = 0; k < va.length; k++) {
       const middle = (va[k] + vb[k]) / 2;
-      const allowed = floor + 0.04 * Math.abs(middle) + 3 * Math.abs(va[k] - vb[k]);
+      const allowed = floor + 0.04 * Math.abs(middle) + Math.max(3 * Math.abs(va[k] - vb[k]), 4 * noise[k]);
       if (!(Math.abs(vg[k] - middle) <= allowed)) { lines.push(`${name} at ${id}: CPU ${show(va)} | ${show(vb)}  GPU ${show(vg)}`); return; }
     }
   };
   if (shader) {
     for (const [id, pixels] of regions) {
       if (pixels.length < 12) continue;
-      close('picture', label(id), mean3((p, k) => a.data[p * 4 + k], pixels), mean3((p, k) => b.data[p * 4 + k], pixels), mean3((p, k) => g.data[p * 4 + k], pixels));
+      close('picture', label(id), mean3((p, k) => a.data[p * 4 + k], pixels), mean3((p, k) => b.data[p * 4 + k], pixels), mean3((p, k) => g.data[p * 4 + k], pixels), 0.012, unsure((r, p, k) => r.data[p * 4 + k], pixels));
       close('alpha', label(id), [mean3((p) => a.data[p * 4 + 3], pixels)[0]], [mean3((p) => b.data[p * 4 + 3], pixels)[0]], [mean3((p) => g.data[p * 4 + 3], pixels)[0]]);
       const kinds = a.passNames.length;
       a.passNames.forEach((name, slot) => {
         const of = (r) => mean3((p, k) => r.light.v[(p * kinds + slot) * 3 + k] / r.samples, pixels);
-        close(name, label(id), of(a), of(b), of(g), 0.015);
+        close(name, label(id), of(a), of(b), of(g), 0.015, unsure((r, p, k) => r.light.v[(p * kinds + slot) * 3 + k] / r.samples, pixels));
       });
       (a.groups ?? []).forEach((name, i) => { const of = (r) => mean3((p, k) => r.light.g[(p * a.groups.length + i) * 3 + k] / r.samples, pixels); close(`group ${name}`, label(id), of(a), of(b), of(g)); });
     }
@@ -127,7 +131,7 @@ function compare(a, b, g, { shader = true } = {}) {
     for (const [id, list] of bad) {
       if (id && CHANCE.test(label(id))) {
         const [x, y] = [va, vg].map((values) => mean3((p, k) => (k < size ? values[p * size + k] : 0), regions.get(id)));
-        if (x.some((v, k) => Math.abs(v - y[k]) > 0.05)) lines.push(`${name} at ${label(id)}: on average CPU ${show(x)} GPU ${show(y)}`);
+        if (x.some((v, k) => Math.abs(v - y[k]) > 0.03 + 1.5 / Math.sqrt(regions.get(id).length))) lines.push(`${name} at ${label(id)}: on average CPU ${show(x)} GPU ${show(y)}`);
         continue;
       }
       const of = regions.get(id)?.length ?? n;
@@ -158,6 +162,7 @@ window.renderJob = async (job) => {
   const s = await import('/test/e2e/gpu-scenes.mjs');
   const { doc, images } = job.cases ? s.caseScene(m, s.nodeCases(m, { kinds: job.kinds }).filter((c) => job.cases.includes(c.label)), { shader: job.shader }) : s.SCENES[job.name](m);
   doc.render.engine = 'GPU';
+  doc.render.samples *= job.more ?? 1;
   let [longest, last] = [0, performance.now()];
   const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 5);
   const started = performance.now();
@@ -190,15 +195,16 @@ async function main() {
     if (url === '/result') { const parts = []; req.on('data', (c) => parts.push(c)); req.on('end', () => { result = Buffer.concat(parts); res.end('ok'); }); return; }
     if (url === '/') { res.setHeader('content-type', 'text/html'); res.end(`<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/","three/":"/three/"}}</script><script type="module">${inPage}</script>`); return; }
     const file = url.startsWith('/three/') ? path.join(project, 'node_modules', url) : path.join(url.startsWith('/test/') ? project : root, url);
-    // The GPU engine itself always comes from the project.
-    const own = /^\/src\/ui\/gpu[^/]*\.js$/.test(url) ? path.join(project, url) : file;
+    // The GPU engine itself comes from the project, or from --engine (to see that a wrong one is found out).
+    const own = /^\/src\/ui\/gpu[^/]*\.js$/.test(url) ? path.join(arg('engine') ?? project, url) : file;
     fs.readFile(own, (error, data) => { if (error) { res.statusCode = 404; res.end(); return; } res.setHeader('content-type', types[path.extname(own)] ?? 'application/octet-stream'); res.setHeader('cache-control', 'no-store'); res.end(data); });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const exe = BROWSERS.find((x) => fs.existsSync(x));
   if (!exe) throw new Error('Edge or Chrome is needed');
   const port = await freePort();
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'my3d-gpu-'));
+  // --profile=dir keeps the browser's own store between runs, as the app keeps it: programs the driver built before come from it.
+  const profile = arg('profile') ? (fs.mkdirSync(arg('profile'), { recursive: true }), arg('profile')) : fs.mkdtempSync(path.join(os.tmpdir(), 'my3d-gpu-'));
   const browser = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     ...(flag('gpu') ? ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), 'about:blank'], { stdio: 'ignore' });
   const kill = () => { if (browser.exitCode !== null) return; if (process.platform === 'win32') spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(browser.pid)], { stdio: 'ignore' }); else browser.kill('SIGKILL'); };
@@ -229,6 +235,7 @@ async function main() {
       for (const shader of [false, true]) { const list = cases.filter((c) => c.shader === shader); const size = shader ? 10 : 20; for (let i = 0; i < list.length; i += size) jobs.push({ name: `${shader ? 'shaders' : 'nodes'} ${i / size + 1}`, cases: list.slice(i, i + size).map((c) => c.label), shader }); }
     }
     for (const job of jobs) {
+      job.more = Number(arg('more') ?? 1);
       const started = performance.now();
       result = null;
       let info = await cdp.evaluate(`window.renderJob(${JSON.stringify(job)})`).catch((error) => ({ error: String(error) }));
@@ -261,7 +268,7 @@ async function main() {
     server.close();
     await sleep(800);
     kill();
-    try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ }
+    if (!arg('profile')) try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ }
   }
   console.log(`\n  ${passed} scenes agree, ${failed} do not`);
   process.exit(failed ? 1 : 0);

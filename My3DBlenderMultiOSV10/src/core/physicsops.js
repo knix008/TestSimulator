@@ -7,6 +7,12 @@ import { HAIR_BRUSHES, defaultHairBrush, hairDab, makeEditable, mirrorHair, reke
 import { createMesh, v3 } from './mesh.js';
 import { bakeCloth, bakeParticles, bakeRigidBodies, bakeSoftBody, defaultParticles, particlesAt } from './physics.js';
 import { FLUID_PARTICLES, bakeDynamicPaint, bakeLiquid, bakeSmoke, defaultFluidGuide, domainCloud, simBaked, worldVerts } from './simulation.js';
+import { canvasSurfaces } from './dynpaint.js';
+import { bakeParts, domainRange } from './fluidparts.js';
+import { activeCacheOf, allCached, cacheRange, noteBaked } from './pointcaches.js';
+import { registerSimOps } from './simops.js';
+import { registerParticleOps } from './particleops.js';
+import { registerRigidOps } from './rigidops.js';
 import { triTree } from './trimesh.js';
 
 /** Domains in the order they have to be baked: one that guides another, or whose air moves it, before it. */
@@ -20,17 +26,28 @@ function inOrder(doc, domains) {
 }
 
 /** Every simulation of the scene, from frameStart to frameEnd: first what moves by itself, then what it pushes, then what is painted by it. */
-export function bakeEverything(doc) {
+export function bakeEverything(doc, { bake = true } = {}) {
   const frame = doc.frame;
+  // A simulation with caches of its own keeps to the frames of the one in use, and one that is baked stays as it is until it is freed.
+  const own = new Map(allCached(doc).map((e) => [e.kind === 'RIGID_BODY' ? 'RIGID' : e.kind === 'PARTICLES' ? e.holder : e.kind === 'DYNAMIC_PAINT' ? e.holder : `${e.obj.id}`, e]));
+  const each = (key, run) => {
+    const entry = own.get(key);
+    if (entry && activeCacheOf(entry)?.baked) return;
+    const range = entry ? cacheRange(doc, entry) : { start: doc.frameStart, end: doc.frameEnd };
+    if (!bake) range.end = Math.max(range.start, Math.min(range.end, Math.round(frame)));
+    setFrame(doc, range.start);
+    run(range);
+    if (entry && activeCacheOf(entry)) { noteBaked(entry); if (!bake) activeCacheOf(entry).baked = false; }
+  };
+  each('RIGID', (range) => bakeRigidBodies(doc, range));
+  for (const o of doc.objects) if (o.cloth) each(o.id, (range) => bakeCloth(doc, o, range)); else if (o.softBody) each(o.id, (range) => bakeSoftBody(doc, o, range));
   setFrame(doc, doc.frameStart);
-  bakeRigidBodies(doc);
-  for (const o of doc.objects) if (o.cloth) bakeCloth(doc, o); else if (o.softBody) bakeSoftBody(doc, o);
   const domains = inOrder(doc, doc.objects.filter((o) => o.smoke || o.fluid));
-  const bakeDomain = (o) => { if (o.smoke) bakeSmoke(doc, o); if (o.fluid) bakeLiquid(doc, o); };
+  const bakeDomain = (o) => { if ((o.smoke ?? o.fluid).cacheType) { bakeParts(doc, o); return; } const range = { ...domainRange(doc, o) }; if (!bake) range.end = Math.max(range.start, Math.min(range.end, Math.round(frame))); if (o.smoke) bakeSmoke(doc, o, range); if (o.fluid) bakeLiquid(doc, o, range); };
   domains.forEach(bakeDomain);
   const done = new Set();
-  for (const o of doc.objects) for (const system of o.particles ?? []) if (system.kind !== 'HAIR' || system.hairDynamics) bakeParticles(doc, o, system, { setFrame, done });
-  for (const o of doc.objects) if (o.dynamicPaint?.role === 'CANVAS') bakeDynamicPaint(doc, o);
+  for (const o of doc.objects) for (const system of o.particles ?? []) if (system.kind !== 'HAIR' || system.hairDynamics) each(system, (range) => bakeParticles(doc, o, system, { setFrame, done, ...range }));
+  for (const o of doc.objects) canvasSurfaces(o).forEach((s, surface) => { if (!s.off) each(s, (range) => bakeDynamicPaint(doc, o, { surface, ...range })); });
   setFrame(doc, frame);
 }
 
@@ -47,7 +64,8 @@ export const systemOf = (ctx, p = {}) => activeObject(ctx.doc)?.particles?.[p.sy
 /** The hair that Particle Edit works on: the object's chosen hair system. */
 export const editedSystem = (obj) => { const all = (obj?.particles ?? []).filter((s) => s.kind === 'HAIR'); return all.find((s) => s.editing) ?? all[0] ?? null; };
 /** Changed hair swings anew only when it is baked again. */
-const hairChanged = (obj, system) => { obj.cache?.particles?.delete?.(system); };
+/** Hair was shaped anew: its baked swinging no longer fits. */
+export const hairChanged = (obj, system) => { obj.cache?.particles?.delete?.(system); const cache = system.caches?.[system.activeCache ?? 0]; if (cache && !cache.baked) cache.data = null; };
 
 export function registerPhysicsOps(register) {
   const hasSystem = (ctx) => (activeObject(ctx.doc)?.particles?.length ?? 0) > 0;
@@ -94,6 +112,10 @@ export function registerPhysicsOps(register) {
   register({ id: 'particle.edited_clear', en: 'Delete Hair Edit', ko: '헤어 편집 지우기', poll: hasEdit, props: [WHICH], exec: onHair((ctx, obj, s) => { if (!s.hair) return false; s.hair = null; if (ctx.doc.mode === 'PARTICLE_EDIT') ctx.doc.mode = 'OBJECT'; return true; }) });
   register({ id: 'particle.rekey', en: 'Rekey Hair', ko: '헤어 점 다시 나누기', poll: hasEdit, props: [WHICH, int('keys', 'Points', '점 개수', 5, 2, 100)], exec: onHair((ctx, obj, s, p) => { if (!s.hair) return false; rekeyHair(ctx.doc, obj, s, p.keys); return true; }) });
   register({ id: 'particle.mirror', en: 'Mirror Hair', ko: '헤어 대칭 복사', poll: hasEdit, props: [WHICH, choice('from', 'Copy from', '원본 쪽', 'POSITIVE', ['POSITIVE', 'NEGATIVE'])], exec: onHair((ctx, obj, s, p) => { if (!s.hair) return false; mirrorHair(ctx.doc, obj, s, p.from === 'POSITIVE' ? 1 : -1); return true; }) });
+
+  registerRigidOps(register);
+  registerSimOps(register);
+  registerParticleOps(register, { editedSystem, changed: hairChanged });
 
   // ── liquids
   const isDomain = (ctx) => Boolean(activeObject(ctx.doc)?.fluid);

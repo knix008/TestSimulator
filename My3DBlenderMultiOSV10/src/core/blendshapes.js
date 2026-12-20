@@ -41,13 +41,13 @@ export function columnsOf(file, data, storage, domain, count) {
   for (let i = 0; layers && struct && i < (data.get('totlayer') ?? 0); i++) {
     const layer = record(file, struct, layers.data + i * struct.size);
     const values = column(file, follow(file, layer.get('data')), CUSTOM[layer.get('type')], count);
-    if (values) out.set(layer.get('name'), values);
+    if (values) { out.set(layer.get('name'), values); (out.types ??= {})[layer.get('name')] = layer.get('type'); }
   }
   for (const a of storage ? rowOf(file, storage.get('dna_attributes'), storage.get('dna_attributes_num') ?? 0) : []) {
     if (a.get('domain') !== domain) continue;
     const holder = followed(file, a.get('data'));
     const values = holder && column(file, follow(file, holder.get('data')), STORED[a.get('data_type')], count, a.get('storage_type') === 1);
-    if (values) out.set(textOf(file, a.get('name')), values);
+    if (values) { out.set(textOf(file, a.get('name')), values); (out.types ??= {})[textOf(file, a.get('name'))] = `s${a.get('data_type')}`; }
   }
   return out;
 }
@@ -79,6 +79,7 @@ function splineOf(file, nurb, resolution) {
     const vecs = rows.map((r) => r.get('vec').map(clean));
     spline.points = vecs.map((v) => v.slice(3, 6));
     spline.handles = vecs.map((v) => [v.slice(0, 3), v.slice(6, 9)]);
+    spline.handleTypes = rows.map((r) => [r.get('h1'), r.get('h2')].map((h) => ['FREE', 'AUTO', 'VECTOR', 'ALIGNED', 'AUTO', 'ALIGNED'][h ?? 0] ?? 'FREE'));
   } else {
     spline.points = rows.map((r) => { const v = r.get('vec').map(clean); return kind === 'NURBS' ? v : v.slice(0, 3); });
     if (kind === 'NURBS') Object.assign(spline, { order: nurb.get('orderu') ?? 4, endpoint: Boolean(flag & 2), bezierKnots: Boolean(flag & 4) });
@@ -89,6 +90,7 @@ function splineOf(file, nurb, resolution) {
   if (some(tilt, 0)) { spline.tilt = tilt; const how = POINT_BLEND[nurb.get('tilt_interp') ?? 0]; if (how && how !== 'LINEAR') spline.tiltMode = how; }
   if (nurb.get('resolu') && nurb.get('resolu') !== resolution) spline.resolution = nurb.get('resolu');
   if ((nurb.get('flag') ?? 1) & 1) spline.smooth = true;
+  if (nurb.get('mat_nr')) spline.material = nurb.get('mat_nr');
   return spline;
 }
 
@@ -111,7 +113,25 @@ const CU = { SOLID: 1, FRONT: 2, BACK: 4, FILL_CAPS: 1 << 14, MAP_TAPER: 1 << 15
 const TWIST = { 0: 'Z_UP', 3: 'MINIMUM', 4: 'TANGENT' };
 
 /** What a curve's surface is made of, for curves and texts alike. */
-function sweepOf(cu, say) {
+const HANDLE = { 0: 'FREE', 1: 'AUTO', 2: 'VECTOR', 3: 'ALIGN' };
+/** A bevel's corner drawn by hand, for curves and bevel modifiers. */
+export function readProfile(file, pointer) {
+  const block = pointer ? follow(file, pointer) : null;
+  if (!block) return null;
+  const rec = record(file, file.structs[block.index], block.data);
+  const points = rowOf(file, rec.get('path'), rec.get('path_len') ?? 0).map((p) => {
+    const [h1, h2] = [HANDLE[p.get('h1') ?? 1] ?? 'AUTO', HANDLE[p.get('h2') ?? 1] ?? 'AUTO'];
+    const out = { x: clean(p.get('x') ?? 0), y: clean(p.get('y') ?? 0), h1, h2 };
+    if (h1 === 'FREE' || h1 === 'ALIGN') out.left = [...(p.get('h1_loc') ?? [out.x, out.y])].map(clean);
+    if (h2 === 'FREE' || h2 === 'ALIGN') out.right = [...(p.get('h2_loc') ?? [out.x, out.y])].map(clean);
+    return out;
+  });
+  const flag = rec.get('flag') ?? 0;
+  return points.length > 1 ? { points, straight: Boolean(flag & PROFILE_FLAG.STRAIGHT), even: Boolean(flag & PROFILE_FLAG.EVEN) } : null;
+}
+const PROFILE_FLAG = { STRAIGHT: 4, EVEN: 8 };
+
+function sweepOf(file, cu) {
   const flag = cu.get('flag') ?? 0;
   const out = {};
   out.dimensions = flag & CU.SOLID ? '3D' : '2D';
@@ -120,7 +140,7 @@ function sweepOf(cu, say) {
   out.bevelDepth = clean(cu.get('bevel_radius') ?? cu.get('ext2') ?? 0);
   out.bevelResolution = cu.get('bevresol') ?? 0;
   out.offset = clean((cu.get('width') ?? 1) - 1);
-  if (cu.get('bevel_mode') === 2 && out.bevelDepth > 0) say('its bevel follows a profile drawn by hand; a round one is used');
+  if (cu.get('bevel_mode') === 2) { out.bevelMode = 'PROFILE'; out.bevelProfile = readProfile(file, cu.get('bevel_profile')); }
   return out;
 }
 
@@ -128,11 +148,15 @@ function sweepOf(cu, say) {
 export function readCurve(file, cu, { link, say }) {
   const resolution = cu.get('resolu') ?? 12;
   const splines = listOf(file, cu.sub('nurb')).map((n) => splineOf(file, n, resolution)).filter(Boolean);
-  const sweep = sweepOf(cu, say);
+  const sweep = sweepOf(file, cu);
   const flag = cu.get('flag') ?? 0;
   const data = { splines, resolution, bevelDepth: sweep.bevelDepth, dimensions: sweep.dimensions, fillMode: sweep.fillMode, extrude: sweep.extrude, bevelResolution: sweep.bevelResolution, offset: sweep.offset, smooth: splines.some((s) => s.smooth) };
-  for (const s of splines) delete s.smooth;
-  if (sweep.dimensions === '3D') { data.twist = TWIST[cu.get('twist_mode') ?? 3] ?? 'MINIMUM'; if ((cu.get('twist_smooth') ?? 0) > 0) say(`twist smoothing ${clean(cu.get('twist_smooth'))}`); }
+  if (sweep.bevelMode) Object.assign(data, { bevelMode: sweep.bevelMode, bevelProfile: sweep.bevelProfile });
+  for (const s of splines) if (!data.smooth || s.smooth) delete s.smooth;
+  if (sweep.dimensions === '3D') { data.twist = TWIST[cu.get('twist_mode') ?? 3] ?? 'MINIMUM'; if ((cu.get('twist_smooth') ?? 0) > 0) data.twistSmooth = clean(cu.get('twist_smooth')); }
+  if (flag & 128) data.pathStretch = true;
+  if (!(flag & 64)) data.pathBounds = true;
+  if (!(flag & 4096)) data.pathRadius = false;
   if (flag & CU.FILL_CAPS) data.fillCaps = true;
   if (cu.get('bevobj') && (cu.get('bevel_mode') ?? 1) === 1) data.bevelObject = link(cu.get('bevobj'));
   if (cu.get('taperobj')) { data.taperObject = link(cu.get('taperobj')); data.taperRadius = ['OVERRIDE', 'MULTIPLY', 'ADD'][cu.get('taper_radius_mode') ?? 0] ?? 'OVERRIDE'; if (flag & CU.MAP_TAPER) data.taperRange = 'PART'; }
@@ -177,7 +201,7 @@ export function readText(file, cu, { link, say }) {
   const str = follow(file, cu.get('str'));
   const raw = str ? file.bytes.subarray(str.data, str.data + Math.min(str.size, cu.get('len') || str.size)) : new Uint8Array();
   const end = raw.indexOf(0);
-  const sweep = sweepOf(cu, say);
+  const sweep = sweepOf(file, cu);
   const box = rowOf(file, cu.get('tb'), Math.max(1, cu.get('totbox') ?? 1));
   const data = {
     body: new TextDecoder().decode(end >= 0 ? raw.subarray(0, end) : raw), size: clean(cu.get('fsize') ?? 1), extrude: sweep.extrude, align: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFY', 'FLUSH'][cu.get('spacemode') ?? 0] ?? 'LEFT',
@@ -186,12 +210,21 @@ export function readText(file, cu, { link, say }) {
     characterSpacing: clean(cu.get('spacing') ?? 1), wordSpacing: clean(cu.get('wordspace') ?? 1), lineHeight: clean(cu.get('linedist') ?? 1), shear: clean(cu.get('shear') ?? 0), offset: [clean(cu.get('xof') ?? 0), clean(cu.get('yof') ?? 0)],
     bevelDepth: sweep.bevelDepth, bevelResolution: sweep.bevelResolution, outline: sweep.offset, fillMode: sweep.fillMode, resolution: cu.get('resolu') ?? 12, metrics: 'BOX',
   };
-  const first = box[0];
-  if (first && (first.get('w') || first.get('h'))) data.box = { x: clean(first.get('x') ?? 0), y: clean(first.get('y') ?? 0), width: clean(first.get('w') ?? 0), height: clean(first.get('h') ?? 0) };
-  if (box.length > 1) say(`${box.length} text boxes, the first is used`);
+  if (sweep.bevelMode) Object.assign(data, { bevelMode: sweep.bevelMode, bevelProfile: sweep.bevelProfile });
+  const boxes = box.map((b) => ({ x: clean(b.get('x') ?? 0), y: clean(b.get('y') ?? 0), width: clean(b.get('w') ?? 0), height: clean(b.get('h') ?? 0) }));
+  if (boxes.length > 1) { data.boxes = boxes; data.activeBox = Math.max(0, (cu.get('actbox') ?? 1) - 1); } else if (boxes[0] && (boxes[0].width || boxes[0].height || boxes[0].x || boxes[0].y)) data.box = boxes[0];
+  const overflow = ['NONE', 'SCALE', 'TRUNCATE'][cu.get('overflow') ?? 0];
+  if (overflow && overflow !== 'NONE') data.overflow = overflow;
+  for (const [key, field] of [['fontBold', 'vfontb'], ['fontItalic', 'vfonti'], ['fontBoldItalic', 'vfontbi']]) if (cu.get(field) && cu.get(field) !== cu.get('vfont')) { const own = fontOf(file, cu.get(field), say); if (own) data[key] = own; }
   if (cu.get('textoncurve')) { data.onCurve = link(cu.get('textoncurve')); }
-  const marked = rowOf(file, cu.get('strinfo'), data.body.length).filter((c) => (c.get('flag') ?? 0) & 7).length;
-  if (marked) say(`${marked} characters that are bold, italic or underlined are plain`);
+  const total = Array.from(data.body).length;
+  const chars = rowOf(file, cu.get('strinfo'), total).map((c) => {
+    const [flag, kern, mat] = [c.get('flag') ?? 0, c.get('kern') ?? 0, c.get('mat_nr') ?? 0];
+    return { ...(flag & 1 ? { b: true } : {}), ...(flag & 2 ? { i: true } : {}), ...(flag & 4 ? { u: true } : {}), ...(flag & 16 ? { s: true } : {}), ...(kern ? { kern: clean(kern) } : {}), ...(mat > 0 ? { mat } : {}) };
+  });
+  if (chars.some((c) => Object.keys(c).length)) data.chars = chars;
+  if (chars.some((c) => c.s)) data.smallCapsScale = clean(cu.get('smallcaps_scale') ?? 0.75);
+  if (chars.some((c) => c.u)) { data.underlinePosition = clean(cu.get('ulpos') ?? 0); data.underlineHeight = clean(cu.get('ulheight') ?? 0.05); }
   return data;
 }
 
@@ -199,8 +232,8 @@ export function readText(file, cu, { link, say }) {
 
 const META_KIND = { 0: 'BALL', 4: 'CAPSULE', 5: 'PLANE', 6: 'ELLIPSOID', 7: 'CUBE' };
 export function readMeta(file, mb) {
-  const elements = listOf(file, mb.sub('elems')).filter((e) => !((e.get('flag') ?? 0) & 8)).map((e) => {
-    const out = { co: [e.get('x'), e.get('y'), e.get('z')].map(clean), radius: clean(e.get('rad') ?? 2), stiffness: clean(e.get('s') ?? 2) };
+  const elements = listOf(file, mb.sub('elems')).map((e) => {
+    const out = { ...((e.get('flag') ?? 0) & 8 ? { hide: true } : {}), co: [e.get('x'), e.get('y'), e.get('z')].map(clean), radius: clean(e.get('rad') ?? 2), stiffness: clean(e.get('s') ?? 2) };
     const kind = META_KIND[e.get('type') ?? 0] ?? 'BALL';
     if (kind !== 'BALL') { out.kind = kind; out.size = [e.get('expx') ?? 1, e.get('expy') ?? 1, e.get('expz') ?? 1].map(clean); }
     const q = e.get('quat');
@@ -220,8 +253,7 @@ export function readLattice(file, lt, say) {
   const rest = [];
   for (let w = 0; w < res[2]; w++) for (let v = 0; v < res[1]; v++) for (let u = 0; u < res[0]; u++) rest.push([from[0] + u * step[0], from[1] + v * step[1], from[2] + w * step[2]].map(clean));
   const kinds = [lt.get('typeu'), lt.get('typev'), lt.get('typew')].map((k) => KEY_KIND[k] ?? 'KEY_BSPLINE');
-  if ((lt.get('flag') ?? 0) & 2) say('only the outside of the lattice is used there');
-  return { res, rest, points: points.length === count ? points : rest.map((p) => [...p]), kinds };
+  return { res, rest, points: points.length === count ? points : rest.map((p) => [...p]), kinds, ...((lt.get('flag') ?? 0) & 2 ? { outside: true } : {}) };
 }
 
 // ─────────────── hair curves, points, volumes

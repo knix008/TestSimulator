@@ -1,5 +1,8 @@
 // Render passes shared by the path tracer and the compositor: Blender's light pass names and Cryptomatte's ids.
 
+import { otherScene } from './comp/renderlayers.js';
+import { renderedLayers } from './viewlayers.js';
+
 /**
  * The light passes, as Blender names them: each lobe's light that arrived straight from a light (direct) or after more bounces
  * (indirect), the colour of each lobe at the first surface, what glows, and the world seen straight on. Light is kept with its
@@ -8,8 +11,8 @@
 export const LIGHT_PASSES = ['Diffuse Direct', 'Diffuse Indirect', 'Glossy Direct', 'Glossy Indirect', 'Transmission Direct', 'Transmission Indirect', 'Volume Direct', 'Volume Indirect', 'Emit', 'Environment', 'Diffuse Color', 'Glossy Color', 'Transmission Color', 'Ambient Occlusion', 'Mist'];
 /** What the denoiser works from; one switch of the view layer shows all three. */
 const DENOISE_DATA = ['Noisy Image', 'Denoising Albedo', 'Denoising Normal'];
-/** Passes about the picture rather than its light: how far each pixel moved, how dark a shadow catcher is there, and the denoiser's. */
-export const DATA_PASSES = ['Vector', 'Shadow Catcher', ...DENOISE_DATA];
+/** Passes about the picture rather than its light: how far each pixel moved, how dark a shadow catcher is there, the denoiser's, and the lines drawn over it. */
+export const DATA_PASSES = ['Vector', 'Shadow', 'Shadow Catcher', ...DENOISE_DATA, 'Freestyle'];
 /** The view layer's switch for each light pass: 'Diffuse Direct' → usePass.diffuseDirect. */
 export const passKey = (name) => name.toLowerCase().replace(/ (\w)/g, (_, c) => c.toUpperCase());
 
@@ -18,14 +21,16 @@ export const passKey = (name) => name.toLowerCase().replace(/ (\w)/g, (_, c) => 
  * view layer's switches (sockets cannot see the document).
  */
 export function syncRenderLayers(doc, graph = doc.compositor) {
-  const layer = doc.viewLayers?.[0];
-  if (!graph || !layer) return;
-  const on = layer.usePass ?? {};
-  const passes = [...LIGHT_PASSES.filter((name) => on[passKey(name)]), ...DATA_PASSES.filter((name) => on[DENOISE_DATA.includes(name) ? 'denoisingData' : passKey(name)]), ...['Object', 'Material', 'Asset'].filter((k) => on[`crypto${k}`]).flatMap((k) => Array.from({ length: CRYPTO_RANKS / 2 }, (_, i) => `Crypto${k}0${i}`))];
+  if (!graph || !doc.viewLayers?.length) return;
+  const passesOf = (on) => [...LIGHT_PASSES.filter((name) => on[passKey(name)]), ...DATA_PASSES.filter((name) => on[DENOISE_DATA.includes(name) ? 'denoisingData' : passKey(name)]), ...['Object', 'Material', 'Asset'].filter((k) => on[`crypto${k}`]).flatMap((k) => Array.from({ length: CRYPTO_RANKS / 2 }, (_, i) => `Crypto${k}0${i}`))];
   for (const node of graph.nodes) {
     if (node.type !== 'CMP_RENDER_LAYERS') continue;
+    const from = otherScene(doc, node.values.scene) ?? doc;
+    const lines = from.render?.freestyle;
+    // What a render gives where no layer is named: its first one.
+    const layer = node.values.layer ? from.viewLayers?.find((l) => l.id === node.values.layer) ?? {} : renderedLayers(from)[0] ?? {};
     node.values.aovs = (layer.aovs ?? []).map((a) => a.name);
-    node.values.passes = passes;
+    node.values.passes = passesOf({ ...layer.usePass, freestyle: Boolean(lines?.enabled && lines.asPass) });
     node.values.lightGroups = (layer.lightGroups ?? []).map((g) => g.name);
   }
 }

@@ -1,7 +1,7 @@
 // NURBS surfaces: a grid of weighted control points, tessellated by Cox-de Boor into a smooth mesh.
 // data = { pointsU, pointsV, points: [[x,y,z,w], …] (u first), orderU, orderV, cyclicU, cyclicV, resolutionU, resolutionV }.
 // `trims`: closed curves that cut it (nurbstrim.js). Where knots are not the open ones: endpointU/V: false (the surface stops
-// short of its ends), bezierU/V: true (points in threes and twos as Bézier patches).
+// short of its ends), bezierU/V: true (points in threes and twos as Bézier patches). `more`: further patches of the same form (patchedit.js).
 import { curveKnots } from './curvegeo.js';
 import { createMesh } from './mesh.js';
 import { trimmedMesh } from './nurbstrim.js';
@@ -99,8 +99,21 @@ function blend(points, nu, nv, Nu, Nv) {
   return sum > 0 ? [x / sum, y / sum, z / sum] : [0, 0, 0];
 }
 
-/** The surface as a mesh. Faces wind counter-clockwise looking at +U × +V. */
+/** The surface as a mesh: its own patch and the further ones in `more`. A patch of one row is a line. */
 export function surfaceToMesh(data) {
+  const patches = [...(data.points?.length ? [data] : []), ...(data.more ?? [])]; const part = (p) => (Math.min(p.pointsU, p.pointsV) < 2 ? lineMesh(p) : patchMesh(p));
+  if (patches.length === 1 && patches[0] === data && data.smooth !== false) return part(data); const out = createMesh([], [], { uvs: [], smooth: true }); const flat = patches.some((p) => p.smooth === false); if (flat) out.faceSmooth = []; if (patches.some((p) => p.material)) out.faceMat = [];
+  for (const p of patches) { const m = part(p); const base = out.verts.length; for (const v of m.verts) out.verts.push(v); m.faces.forEach((f, i) => { out.faces.push(f.map((v) => v + base)); out.uvs.push(m.uvs?.[i] ?? f.map(() => [0, 0])); if (flat) out.faceSmooth.push(p.smooth !== false); if (out.faceMat) out.faceMat.push(p.material ?? 0); }); for (const [a, b] of m.loose ?? []) out.loose.push([a + base, b + base]); }
+  return out;
+}
+/** A patch with a single row of points, as the line it is. */
+function lineMesh(p) {
+  const along = p.pointsU >= p.pointsV ? 'U' : 'V'; const n = p.points.length; if (n < 2) return createMesh(p.points.map((c) => c.slice(0, 3)), [], { uvs: [] });
+  const s = sampling(n, Math.min(p[`order${along}`] ?? 4, n), Boolean(p[`cyclic${along}`]), p[`resolution${along}`] ?? 6, p[`endpoint${along}`], p[`bezier${along}`]); const verts = s.samples.map((N) => blend(p.points, n, 1, N, [1]));
+  const mesh = createMesh(verts, [], { uvs: [] }); for (let i = 0; i + 1 < verts.length; i++) mesh.loose.push([i, i + 1]); if (p[`cyclic${along}`]) mesh.loose.push([verts.length - 1, 0]); return mesh;
+}
+/** One patch. Faces wind counter-clockwise looking at +U × +V. */
+function patchMesh(data) {
   const { pointsU: nu, pointsV: nv, points, orderU = 4, orderV = 4, cyclicU = false, cyclicV = false, resolutionU = 6, resolutionV = 6 } = data;
   const orderUse = [Math.min(orderU, cyclicU ? nu : nu), Math.min(orderV, cyclicV ? nv : nv)];
   const U = sampling(nu, orderUse[0], cyclicU, resolutionU, data.endpointU, data.bezierU);

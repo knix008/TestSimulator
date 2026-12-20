@@ -5,11 +5,49 @@
 //! the window: frameless, owned by the main window, off the taskbar and hidden until the page has laid it out
 //! and calls `place_popout` with its size and place.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::time::Duration;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
+
+/// How many windows are being built. Building one keeps handling messages on the main thread while it holds the lock on
+/// the list of windows, so a window destroyed from such a message would wait for that lock for ever.
+static BUILDING: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts a window as being built for as long as it lives.
+pub struct Building;
+
+impl Building {
+    pub fn begin() -> Self {
+        BUILDING.fetch_add(1, Ordering::SeqCst);
+        Building
+    }
+}
+
+impl Drop for Building {
+    fn drop(&mut self) {
+        BUILDING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs `work` on the main thread, at once when no window is being built there, else as soon as none is.
+pub fn when_none_is_built(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if BUILDING.load(Ordering::SeqCst) == 0 {
+            work(&handle);
+            return;
+        }
+        std::thread::spawn(move || {
+            while BUILDING.load(Ordering::SeqCst) != 0 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            when_none_is_built(&handle, work);
+        });
+    });
+}
 
 /// The window label from the URL fragment (`popout-` + letters, digits and dashes), or a fresh one.
 pub fn popout_label(fragment: Option<&str>) -> String {
@@ -22,6 +60,7 @@ pub fn popout_label(fragment: Option<&str>) -> String {
 /// Builds the window for a `window.open("about:blank#popout-…")` from the main page.
 pub fn new_window(app: &AppHandle, url: &Url, features: NewWindowFeatures, browser_args: &str) -> NewWindowResponse<tauri::Wry> {
     let label = popout_label(url.fragment());
+    let _building = Building::begin();
     if app.get_webview_window(&label).is_some() {
         return NewWindowResponse::Deny;
     }
@@ -129,7 +168,15 @@ pub fn hide_popout(app: AppHandle, label: String) -> bool {
 
 #[tauri::command]
 pub fn close_popout(app: AppHandle, label: String) -> bool {
-    label.starts_with("popout-") && app.get_webview_window(&label).is_some_and(|w| w.destroy().is_ok())
+    if !label.starts_with("popout-") {
+        return false;
+    }
+    when_none_is_built(&app, move |app| {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+    });
+    true
 }
 
 /// Moves a pop-out with the mouse (its title row; macOS and Linux — Windows uses the CSS app-region).
@@ -148,6 +195,17 @@ mod tests {
         assert!(popout_label(Some("../evil")).starts_with("popout-"));
         assert_ne!(popout_label(Some("../evil")), "../evil");
         assert!(popout_label(None).starts_with("popout-"));
+    }
+
+    #[test]
+    fn building_is_counted_until_it_ends() {
+        let before = BUILDING.load(Ordering::SeqCst);
+        let one = Building::begin();
+        let two = Building::begin();
+        assert_eq!(BUILDING.load(Ordering::SeqCst), before + 2);
+        drop(one);
+        drop(two);
+        assert_eq!(BUILDING.load(Ordering::SeqCst), before);
     }
 
     #[test]

@@ -2,6 +2,8 @@
 import { putVolumeFile, volumeFile, volumePath, wantedFiles } from '../core/volumeobj.js';
 import { fromBytes } from '../core/bytes64.js';
 import { invoke, isTauri } from './native.js';
+import { settleStored } from '../core/cachestore.js';
+import { realPath, settleTreeFiles } from './treefiles.js';
 
 const folderOf = (path) => path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 const running = new Map();
@@ -11,7 +13,7 @@ export const setProjectPlace = (f) => { projectPath = f; };
 
 async function readPath(path) {
   if (!isTauri) throw new Error('A browser cannot read a file again by its path: import it and it is packed in the project');
-  try { return fromBytes(await invoke('read_base64_file', { path })); } catch (error) {
+  try { return fromBytes(await invoke('read_base64_file', { path: realPath(path) })); } catch (error) {
     const beside = projectPath() ? folderOf(projectPath()) + path.split(/[\\/]/).pop() : null;
     if (!beside || beside === path) throw error;
     return fromBytes(await invoke('read_base64_file', { path: beside }));
@@ -28,11 +30,13 @@ export function loadVolumeFile(path) {
 
 /** Waits until every volume of a scene has its file for the frame it is at. */
 export async function loadVolumeFrames(doc, frame = doc.frame) {
+  await settleStored(doc);
   for (const o of doc.objects) {
     if (o.type !== 'VOLUME' || o.data.packed) continue;
     const path = volumePath(o.data, frame);
     if (path && !volumeFile(path)) await loadVolumeFile(path);
   }
+  await settleTreeFiles(doc);
 }
 
 /** Files that were asked for while drawing: true when some are being read; `done` is called when they are here. */

@@ -3,18 +3,27 @@
 // inputs its shader does not take, asks for its `data`: that node then runs its CPU function, and its answer is sent up again when it is needed.
 import { NODE_TYPES, evalCompositor } from '../core/nodes.js';
 import { parseCurve } from '../core/nodes-comp.js';
-import { cryptoHash } from '../core/passes.js';
 import { clipCamera, distortPoint, undistortPoint } from '../core/lensdist.js';
 import { fillCoverage } from '../core/mask.js';
 import { screenColours } from '../core/nodes-clip.js';
 import { fitHomography } from '../core/camsolve.js';
 import { stabilizationAt } from '../core/tracktools.js';
+import { steps as between } from '../core/comp/kit.js';
+import { newShaders, pictureSteps } from './gpucomp-nodes.js';
 
+const because = (why, types) => Object.fromEntries(types.split(' ').map((t) => [`CMP_${t}`, why]));
 /** Nodes that stay on the CPU, and why. */
 export const CPU_NODES = {
-  CMP_RENDER_LAYERS: 'hands out pictures that are there already', CMP_OUTPUT: 'hands on its input', CMP_VIEWER: 'hands on its input', CMP_SWITCH: 'picks one of its inputs, no work',
-  CMP_MOVIE_CLIP: 'a decoded picture, only made to fit', CMP_MASK: 'drawn from its curves', CMP_TRACK_POS: 'a few numbers',
-  CMP_DOUBLE_EDGE: 'its distances go from pixel to pixel in order, forwards and then backwards',
+  ...because('hands on what is there already, no pixels to work out', 'RENDER_LAYERS OUTPUT VIEWER SWITCH SWITCH_V1 SWITCH_VIEW FILE_OUTPUT MOVIE_CLIP_V1'),
+  ...because('gives numbers, not a picture', 'TRACK_POS TRACK_POS_V1 IMAGE_INFO LEVELS RELATIVE_TO_PIXEL SCENE_TIME TIME'),
+  ...because('only says where its picture lies: the pixels are read once, when something needs them', 'TRANSFORM TRANSLATE ROTATE SCALE STABILIZE'),
+  ...because('a picture from a file or a drawing, made once and kept for the run', 'IMAGE MOVIE_CLIP MASK MASK_V1 TEXTURE BOKEH_IMAGE IMAGE_COORDINATES KEYING_SCREEN'),
+  ...because('its distances and fills go from pixel to pixel in order', 'DOUBLE_EDGE DOUBLE_EDGE_V1 INPAINT DILATE NORMALIZE'),
+  ...because('reads stretched pixels over ellipses, in more digits than the card has', 'MAP_UV DISPLACE CORNER_PIN PLANE_TRACK_DEFORM MOVIE_DISTORTION LENS_DISTORT'),
+  ...because('works over a wide area around each pixel; no shader yet', 'GLARE SUN_BEAMS DIRECTIONAL_BLUR VECTOR_BLUR TONEMAP KUWAHARA BOKEH_BLUR DEFOCUS DENOISE'),
+  ...because('compares what lies around a pixel, step after step; no shader yet', 'ANTIALIAS BILATERAL DESPECKLE ID_MASK Z_COMBINE KEYING PIXELATE CRYPTOMATTE CRYPTOMATTE_LEGACY'),
+  ...because('its edges are placed in double precision', 'BOX_MASK ELLIPSE_MASK SPLIT CROP'),
+  ...because('goes through colour spaces whose curves need double precision', 'CONVERT_COLOR_SPACE'),
 };
 
 const HEAD = `#version 300 es
@@ -63,6 +72,8 @@ const same = (a, b) => a.width === b.width && a.height === b.height;
 /** Thrown by a shader node that cannot take what it was given: the CPU function runs instead. */
 const CPU = Symbol('run on the CPU');
 const PIXEL = 16;
+/** The pixels of a picture, however it lies. */
+const pixelsOf = (image) => image.base ?? image;
 
 /** A picture on the card. `data` reads it back, once. */
 class GpuImage {
@@ -149,7 +160,8 @@ class Card {
   }
 
   /** The texture of any picture, sent up when it is not on the card. */
-  texture(image, pinned) {
+  texture(picture, pinned) {
+    const image = pixelsOf(picture);
     let entry = this.live.get(image);
     if (!entry) {
       const { gl } = this;
@@ -167,7 +179,8 @@ class Card {
 
   /** Lets go of a picture nothing will ask for again: the steps inside one node. */
   drop(...images) {
-    for (const image of images) {
+    for (const picture of images) {
+      const image = pixelsOf(picture);
       const entry = this.live.get(image);
       if (!entry) continue;
       this.live.delete(image);
@@ -200,7 +213,7 @@ class Card {
     const declare = Object.entries(values).map(([k, v]) => (typeof v === 'number' ? `uniform float ${k};` : v.length > 4 ? `uniform vec4 ${k}[${v.length / 4}];` : `uniform vec${v.length} ${k};`)).join('\n');
     const { p, at } = this.program(`${HEAD}${names.map((n) => `uniform sampler2D ${n};`).join('\n')}\n${declare}\n${functions}\nvoid main() { ivec2 p = ivec2(gl_FragCoord.xy); ${body} }`);
     const place = (name) => { if (!at.has(name)) at.set(name, gl.getUniformLocation(p, name)); return at.get(name); };
-    const pinned = Object.values(images);
+    const pinned = Object.values(images).map(pixelsOf);
     const textures = names.map((n) => this.texture(images[n], pinned));
     const out = new GpuImage(this, w, h);
     const tex = this.take(w, h, pinned);
@@ -322,7 +335,7 @@ const CHANNEL = { R: 0, G: 1, B: 2 };
 function reader(input, node, ctx) {
   const image = (name) => { const x = input(name); if (!isImage(x)) throw CPU; return x; };
   return {
-    node, ctx, image,
+    node, ctx, image, input,
     maybe: (name) => { const x = input(name); if (x == null) return null; if (!isImage(x)) throw CPU; return x; },
     num: (name) => { const x = input(name); if (typeof x !== 'number' || !Number.isFinite(x)) throw CPU; return x; },
     color: (name) => { const x = input(name); if (!Array.isArray(x) || x.length < 3 || x.some((v) => !Number.isFinite(v))) throw CPU; return x.slice(0, 3); },
@@ -415,55 +428,43 @@ const CURVE = (name) => `float ${name}(float x) {
 /** node type → (card, inputs) => outputs. */
 export const GPU_NODES = {
   // ─────────────── colour
-  CMP_BRIGHT: pointwise('o = vec4((c.rgb - 0.5) * f + 0.5 + b, c.a);', (r) => ({ b: r.num('Bright'), f: 1 + r.num('Contrast') })),
-  CMP_HSV: pointwise('vec3 h = toHsv(max(vec3(0.0), c.rgb)); o = vec4(fromHsv(vec3(rem(h.x + v.x - 0.5 + 1.0, 1.0), clamp(h.y * v.y, 0.0, 1.0), h.z * v.z)), c.a);', (r) => ({ v: [r.num('Hue'), r.num('Saturation'), r.num('Value')] })),
-  CMP_INVERT: pointwise('o = vec4(1.0 - c.rgb, c.a);'),
-  CMP_MIX: (card, r) => {
+  CMP_BRIGHT_V1: pointwise('o = vec4((c.rgb - 0.5) * f + 0.5 + b, c.a);', (r) => ({ b: r.num('Bright'), f: 1 + r.num('Contrast') })),
+  CMP_HSV_V1: pointwise('vec3 h = toHsv(max(vec3(0.0), c.rgb)); o = vec4(fromHsv(vec3(rem(h.x + v.x - 0.5 + 1.0, 1.0), clamp(h.y * v.y, 0.0, 1.0), h.z * v.z)), c.a);', (r) => ({ v: [r.num('Hue'), r.num('Saturation'), r.num('Value')] })),
+  CMP_MIX_V1: (card, r) => {
     const [A, B] = [r.image('A'), r.maybe('B')];
     if (!B) return { Image: A };
     like(A, B);
     const blend = BLENDS[r.option('blend', 'MIX', BLENDS)];
     return { Image: card.draw(`vec4 c = px(A, p); vec3 a = c.rgb, b = px(B, p).rgb; o = vec4(a + (${blend} - a) * t, c.a);`, { images: { A, B }, values: { t: Math.max(0, Math.min(1, r.num('Fac'))) } }) };
   },
-  CMP_ALPHA_OVER: (card, r) => {
+  CMP_ALPHA_OVER_V1: (card, r) => {
     const [A, B] = [r.image('Image'), r.maybe('Foreground')];
     if (!B) return { Image: A };
     like(A, B);
     return { Image: card.draw('vec4 c = px(A, p), f = px(B, p); float a = f.a * k; o = vec4(f.rgb * k + c.rgb * (1.0 - a), a + c.a * (1.0 - a));', { images: { A, B }, values: { k: Math.max(0, Math.min(1, r.num('Fac'))) } }) };
   },
-  CMP_GAMMA: (card, r) => { const g = r.num('Gamma'); if (g < 0) throw CPU; return pointwise('o = vec4(power(c.rgb, vec3(g)), c.a);', () => ({ g }))(card, r); },
-  CMP_COLOR_BALANCE: pointwise('o = vec4(power(max(vec3(0.0), c.rgb * (2.0 - lift) + lift - 1.0), inv) * gain, c.a);', (r) => ({ lift: r.color('Lift'), inv: r.color('Gamma').map((g) => 1 / Math.max(1e-3, g)), gain: r.color('Gain') })),
-  CMP_TONEMAP: pointwise('vec3 v = max(vec3(0.0), c.rgb) * key; o = vec4(v / (1.0 + v), c.a);', (r) => ({ key: r.num('Key') })),
-  CMP_EXPOSURE: pointwise('o = vec4(c.rgb * k, c.a);', (r) => ({ k: 2 ** r.num('Exposure') })),
+  CMP_COLOR_BALANCE_V1: pointwise('o = vec4(power(max(vec3(0.0), c.rgb * (2.0 - lift) + lift - 1.0), inv) * gain, c.a);', (r) => ({ lift: r.color('Lift'), inv: r.color('Gamma').map((g) => 1 / Math.max(1e-3, g)), gain: r.color('Gain') })),
+  CMP_TONEMAP_V1: pointwise('vec3 v = max(vec3(0.0), c.rgb) * key; o = vec4(v / (1.0 + v), c.a);', (r) => ({ key: r.num('Key') })),
   // x times the steps is worked out in two halves: a colour right below a step must not be rounded up onto it.
-  CMP_POSTERIZE: (card, r) => {
-    const s = Math.max(2, Math.min(1024, r.num('Steps')));
-    const hi = new Float32Array(new Uint32Array([new Uint32Array(new Float32Array([s]).buffer)[0] & 0xfffff000]).buffer)[0];
-    return { Image: card.draw('vec4 c = px(A, p); o = vec4(level(c.r), level(c.g), level(c.b), c.a);', { images: { A: r.image('Image') }, values: { sh: hi, sl: s - hi, s }, functions: `float level(float x) {
-      float xh = uintBitsToFloat(floatBitsToUint(x) & 0xfffff000u), xl = x - xh, n = floor(x * s + 0.5);
-      float d = (((xh * sh - n) + xh * sl) + xl * sh) + xl * sl;
-      return (d < 0.0 ? n - 1.0 : n) / s;
-    }` }) };
-  },
-  CMP_CURVES: (card, r) => {
+  CMP_CURVES_V1: (card, r) => {
     const t = ['curve', 'curveR', 'curveG', 'curveB'].map((k) => curveTable(r.node.values?.[k]));
     return { Image: card.draw('vec4 c = px(A, p); o = vec4(c.rgb + (vec3(all_(red(c.r)), all_(green(c.g)), all_(blue(c.b))) - c.rgb) * k, c.a);', {
       images: { A: r.image('Image') }, values: { k: r.num('Fac'), ...Object.fromEntries(['all_', 'red', 'green', 'blue'].flatMap((n, i) => [[`${n}T`, t[i].table], [`${n}N`, t[i].count]])) }, functions: ['all_', 'red', 'green', 'blue'].map(CURVE).join('\n'),
     }) };
   },
-  CMP_COLOR_CORRECTION: pointwise(`float l = lum(c.rgb), s = 1.0 - ramp(0.1, 0.3, l), h = ramp(0.6, 0.8, l), zone = s * z.x + h * z.z + (1.0 - s - h) * z.y;
+  CMP_COLOR_CORRECTION_V1: pointwise(`float l = lum(c.rgb), s = 1.0 - ramp(0.1, 0.3, l), h = ramp(0.6, 0.8, l), zone = s * z.x + h * z.z + (1.0 - s - h) * z.y;
     o = vec4(power(max(vec3(0.0), ((l + (c.rgb - l) * m.x - 0.5) * m.y + 0.5) * m.z * zone + m.w), vec3(inv)), c.a);`,
   (r) => ({ m: ['Saturation', 'Contrast', 'Gain', 'Lift'].map(r.num), z: ['Shadows', 'Midtones', 'Highlights'].map(r.num), inv: 1 / Math.max(1e-3, r.num('Gamma')) })),
   CMP_VIGNETTE: pointwise('vec2 d = vec2(p) / vec2(size) - 0.5; o = vec4(c.rgb * (1.0 - k * min(1.0, dot(d, d) * 2.0)), c.a);', (r) => ({ k: r.num('Amount') })),
-  CMP_Z_COMBINE: (card, r) => {
+  CMP_Z_COMBINE_V1: (card, r) => {
     const [A, ZA, B, ZB] = [r.image('Image A'), r.maybe('Depth A'), r.maybe('Image B'), r.maybe('Depth B')];
     if (!B || !ZA || !ZB) return { Image: A };
     like(A, ZA, B, ZB);
     return { Image: card.draw('vec4 c = px(A, p); o = px(ZB, p).r < px(ZA, p).r ? vec4(px(B, p).rgb, c.a) : c;', { images: { A, ZA, B, ZB } }) };
   },
   // ─────────────── filters
-  CMP_BLUR: (card, r) => ({ Image: blur(card, r.image('Image'), r.num('Size')) }),
-  CMP_GLARE: (card, r) => {
+  CMP_BLUR_V1: (card, r) => ({ Image: blur(card, r.image('Image'), r.num('Size')) }),
+  CMP_GLARE_V1: (card, r) => {
     const A = r.image('Image');
     const bright = card.draw('vec4 c = px(A, p); o = vec4(lum(c.rgb) > limit ? c.rgb : vec3(0.0), c.a);', { images: { A }, values: { limit: r.num('Threshold') } });
     const B = blur(card, bright, r.num('Size'));
@@ -478,10 +479,10 @@ export const GPU_NODES = {
     card.drop(B);
     return { Image: out };
   },
-  CMP_DENOISE: (card, r) => { if (r.node.values?.method === 'NEURAL' && r.ctx.denoiser) throw CPU; const s = Math.max(1e-4, r.node.values?.method === 'NEURAL' ? r.node.values.Strength ?? 0.1 : r.num('Strength')); return { Image: card.draw(`vec4 c = px(A, p); vec3 sum = vec3(0.0); float total = 0.0;
+  CMP_DENOISE_V1: (card, r) => { if (r.node.values?.method === 'NEURAL' && r.ctx.denoiser) throw CPU; const s = Math.max(1e-4, r.node.values?.method === 'NEURAL' ? r.node.values.Strength ?? 0.1 : r.num('Strength')); return { Image: card.draw(`vec4 c = px(A, p); vec3 sum = vec3(0.0); float total = 0.0;
     for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { ivec2 q = p + ivec2(i, j); if (!inside(q, size)) continue; vec3 v = px(A, q).rgb, d = v - c.rgb; float w = exp(-dot(d, d) / (s * s)); sum += v * w; total += w; }
     o = vec4(sum / total, c.a);`, { images: { A: r.image('Image') }, values: { s }, cost: 25 }) }; },
-  CMP_DEFOCUS: (card, r) => {
+  CMP_DEFOCUS_V1: (card, r) => {
     const [A, Z] = [r.image('Image'), r.maybe('Depth')];
     if (!Z) return { Image: A };
     like(A, Z);
@@ -492,7 +493,7 @@ export const GPU_NODES = {
     for (const x of [B, C]) if (x !== A) card.drop(x);
     return { Image: out };
   },
-  CMP_FILTER: (card, r) => {
+  CMP_FILTER_V1: (card, r) => {
     const type = r.option('type', 'SOFTEN', KERNELS);
     const k = KERNELS[type];
     return { Image: card.draw(`vec4 c = px(A, p); vec3 a = vec3(0.0), b = vec3(0.0);
@@ -500,7 +501,7 @@ export const GPU_NODES = {
       if (edges > 0.5) a = sqrt(a * a + b * b);
       o = vec4(c.rgb + (a - c.rgb) * fac, c.a);`, { images: { A: r.image('Image') }, values: { k: new Float32Array([...k, 0, 0, 0]), edges: ['SOBEL', 'PREWITT', 'KIRSCH'].includes(type) ? 1 : 0, fac: Math.max(0, Math.min(1, r.num('Fac'))) }, functions: 'float K(int i) { return k[i / 4][i % 4]; }', cost: 9 }) };
   },
-  CMP_BILATERAL: (card, r) => {
+  CMP_BILATERAL_V1: (card, r) => {
     const A = r.image('Image');
     const by = r.maybe('Determinator');
     const B = by && by.width * by.height === A.width * A.height ? by : A;
@@ -510,7 +511,7 @@ export const GPU_NODES = {
       for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { ivec2 q = p + ivec2(i, j); if (!inside(q, size)) continue; vec3 d = px(B, q).rgb - m; float k = exp(-dot(d, d) / s - float(i * i + j * j) / far); total += k; sum += px(A, q) * k; }
       o = sum / total;`, { images: { A, B }, values: { R, s: 2 * Math.max(1e-3, r.num('Threshold')) ** 2, far: 0.5 * (R + 1) ** 2 }, cost: 2 * (2 * R + 1) ** 2 }) };
   },
-  CMP_DIRECTIONAL_BLUR: (card, r) => {
+  CMP_DIRECTIONAL_BLUR_V1: (card, r) => {
     const A = r.image('Image');
     const { width: w, height: h } = A;
     const size = Math.hypot(w, h);
@@ -522,7 +523,7 @@ export const GPU_NODES = {
       for (int i = 0; i < int(n); i++) { vec4 s = steps[i]; vec2 u = (vec2(p) - mid) / s.z; sum += smp(A, mid + vec2(u.x * s.x - u.y * s.y, u.x * s.y + u.y * s.x) - way * s.w, true); }
       o = sum / n;`, { images: { A }, values: { n, steps, mid: [r.num('X') * w, (1 - r.num('Y')) * h], way: [Math.cos(angle) * distance * size, -Math.sin(angle) * distance * size] }, cost: n * 4 }) };
   },
-  CMP_VECTOR_BLUR: (card, r) => {
+  CMP_VECTOR_BLUR_V1: (card, r) => {
     const [A, S] = [r.image('Image'), r.maybe('Speed')];
     if (!S) return { Image: A };
     like(A, S);
@@ -533,7 +534,7 @@ export const GPU_NODES = {
       for (int i = 0; i < int(n); i++) sum += smp(A, vec2(p) + v * ((float(i) + 0.5) / n - 0.5), true);
       o = sum / n;`, { images: { A, S }, values: { n, shutter: r.num('Shutter') }, cost: n * 4 }) };
   },
-  CMP_BOKEH_BLUR: (card, r) => {
+  CMP_BOKEH_BLUR_V1: (card, r) => {
     const A = r.image('Image');
     const given = r.maybe('Mask');
     const M = given && given.width * given.height === A.width * A.height ? given : null;
@@ -563,7 +564,7 @@ export const GPU_NODES = {
       for (int j = 0; j < int(rows); j++) { ivec3 s = ivec3(table[j].xyz); for (int i = s.y; i <= s.z; i++) sum += edge(A, p + ivec2(i, s.x)); }
       o = c + (sum / count - c) * k;`, { images: { A, ...(M ? { M } : {}) }, values: { table, rows: rows.length, count }, cost: count }) };
   },
-  CMP_PIXELATE: (card, r) => {
+  CMP_PIXELATE_V1: (card, r) => {
     const A = r.image('Image');
     const { width: w, height: h } = A;
     const s = Math.max(1, Math.round(r.num('Size')));
@@ -575,7 +576,7 @@ export const GPU_NODES = {
     card.drop(across, both);
     return { Image: out };
   },
-  CMP_SUN_BEAMS: (card, r) => {
+  CMP_SUN_BEAMS_V1: (card, r) => {
     const A = r.image('Image');
     const { width: w, height: h } = A;
     const reach = r.num('Length') * Math.hypot(w, h);
@@ -583,7 +584,7 @@ export const GPU_NODES = {
       for (int i = 0; i < int(n); i++) { float t = float(i) / n, k = (1.0 - t) * (1.0 - t); sum += smp(A, vec2(p) + way * t, true) * k; total += k; }
       o = sum / total;`, { images: { A }, values: { sun: [r.num('X') * w, (1 - r.num('Y')) * h], reach }, cost: Math.max(1, Math.min(reach, Math.hypot(w, h))) * 4 }) };
   },
-  CMP_DESPECKLE: (card, r) => {
+  CMP_DESPECKLE_V1: (card, r) => {
     const share = r.num('Neighbor');
     // How many of 3, 5 or 8 neighbours are more than the share, counted in full precision.
     const least = [3, 5, 8].map((n) => { let k = 0; while (k <= n && !(k / n > share)) k++; return k; });
@@ -593,7 +594,7 @@ export const GPU_NODES = {
       for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { ivec2 q = p + ivec2(i, j); if ((i == 0 && j == 0) || !inside(q, size)) continue; vec3 v = px(A, q).rgb, d = abs(v - c.rgb); n++; if (max(d.r, max(d.g, d.b)) > limit) odd++; sum += v; }
       o = float(odd) >= (n == 3 ? least.x : n == 5 ? least.y : least.z) ? vec4(sum / float(n), c.a) : c;`, { images: { A }, values: { limit: r.num('Threshold'), least }, cost: 9 }) };
   },
-  CMP_INPAINT: (card, r) => {
+  CMP_INPAINT_V1: (card, r) => {
     const A = r.image('Image');
     const steps = Math.min(Math.max(A.width, A.height), Math.max(0, Math.min(4096, Math.round(r.num('Distance')))));
     let from = A;
@@ -609,7 +610,7 @@ export const GPU_NODES = {
     }
     return { Image: from };
   },
-  CMP_KUWAHARA: (card, r) => {
+  CMP_KUWAHARA_V1: (card, r) => {
     const A = r.image('Image');
     const R = Math.max(1, Math.min(20, Math.round(r.num('Size'))));
     // Measured from the pixel itself: the differences are small, and which quarter is the calmest is not decided by rounding.
@@ -624,7 +625,7 @@ export const GPU_NODES = {
       }
       o = vec4(best, c.a);`, { images: { A }, values: { R }, cost: 4 * (R + 1) ** 2 }) };
   },
-  CMP_ANTIALIAS: (card, r) => ({ Image: card.draw(`vec4 c = px(A, p);
+  CMP_ANTIALIAS_V1: (card, r) => ({ Image: card.draw(`vec4 c = px(A, p);
     vec4 a = vec4(lum(edge(A, p + ivec2(-1, -1)).rgb), lum(edge(A, p + ivec2(1, -1)).rgb), lum(edge(A, p + ivec2(-1, 1)).rgb), lum(edge(A, p + ivec2(1, 1)).rgb)); float m = lum(c.rgb);
     float lo = min(m, min(min(a.x, a.y), min(a.z, a.w))), hi = max(m, max(max(a.x, a.y), max(a.z, a.w)));
     if (hi - lo < limit) { o = c; return; }
@@ -632,31 +633,31 @@ export const GPU_NODES = {
     d = clamp(d / (min(abs(d.x), abs(d.y)) + max((a.x + a.y + a.z + a.w) * 0.03125, 1.0 / 128.0)), -8.0, 8.0);
     o = (smp(A, vec2(p) - d / 6.0, true) + smp(A, vec2(p) + d / 6.0, true)) / 2.0;`, { images: { A: r.image('Image') }, values: { limit: r.num('Threshold') }, cost: 13 }) }),
   // ─────────────── moving pixels
-  CMP_FLIP: (card, r) => { const axis = r.option('axis', 'X', { X: 1, Y: 1, XY: 1 }); return { Image: card.draw('o = px(A, ivec2(flip.x > 0.5 ? size.x - 1 - p.x : p.x, flip.y > 0.5 ? size.y - 1 - p.y : p.y));', { images: { A: r.image('Image') }, values: { flip: [axis.includes('X') ? 1 : 0, axis.includes('Y') ? 1 : 0] } }) }; },
-  CMP_TRANSFORM: (card, r) => {
+  CMP_FLIP_V1: (card, r) => { const axis = r.option('axis', 'X', { X: 1, Y: 1, XY: 1 }); return { Image: card.draw('o = px(A, ivec2(flip.x > 0.5 ? size.x - 1 - p.x : p.x, flip.y > 0.5 ? size.y - 1 - p.y : p.y));', { images: { A: r.image('Image') }, values: { flip: [axis.includes('X') ? 1 : 0, axis.includes('Y') ? 1 : 0] } }) }; },
+  CMP_TRANSFORM_V1: (card, r) => {
     const a = r.num('Angle');
     return { Image: card.draw('vec2 m = vec2(size) / 2.0, d = vec2(p) - m - shift; ivec2 q = ivec2(floor(vec2(d.x * turn.x + d.y * turn.y, -d.x * turn.y + d.y * turn.x) / scale + m + 0.5)); o = inside(q, size) ? px(A, q) : vec4(0.0);',
       { images: { A: r.image('Image') }, values: { shift: [r.num('X'), r.num('Y')], turn: [Math.cos(a), Math.sin(a)], scale: Math.max(1e-4, r.num('Scale')) } }) };
   },
-  CMP_CROP: (card, r) => {
+  CMP_CROP_V1: (card, r) => {
     const A = r.image('Image');
     const box = [['Left', A.width], ['Right', A.width], ['Bottom', A.height], ['Top', A.height]].map(([k, n]) => Math.ceil(r.num(k) * n));
     return { Image: card.draw('vec2 q = vec2(p.x, size.y - 1 - p.y); o = q.x >= box.x && q.x < box.y && q.y >= box.z && q.y < box.w ? px(A, p) : vec4(0.0);', { images: { A }, values: { box } }) };
   },
-  CMP_LENS_DISTORT: (card, r) => ({ Image: card.draw(`vec2 n = vec2(size), u = (vec2(p) / n - 0.5) * 2.0; float r2 = dot(u, u); vec4 v = vec4(0.0, 0.0, 0.0, px(A, p).a);
+  CMP_LENS_DISTORT_V1: (card, r) => ({ Image: card.draw(`vec2 n = vec2(size), u = (vec2(p) / n - 0.5) * 2.0; float r2 = dot(u, u); vec4 v = vec4(0.0, 0.0, 0.0, px(A, p).a);
     for (int c = 0; c < 3; c++) { ivec2 q = ivec2(floor((u * (1.0 + (k + spread * float(c - 1) * 0.5) * r2) * 0.5 + 0.5) * n + 0.5)); if (inside(q, size)) v[c] = px(A, q)[c]; } o = v;`, { images: { A: r.image('Image') }, values: { k: r.num('Distortion'), spread: r.num('Dispersion') }, cost: 4 }) }),
-  CMP_DISPLACE: (card, r) => {
+  CMP_DISPLACE_V1: (card, r) => {
     const [A, D] = [r.image('Image'), r.maybe('Vector')];
     if (!D) return { Image: A };
     like(A, D);
     return { Image: card.draw('o = smp(A, vec2(p) + px(D, p).rg * vec2(-k.x, k.y), false);', { images: { A, D }, values: { k: [r.num('X Scale'), r.num('Y Scale')] }, cost: 5 }) };
   },
-  CMP_MAP_UV: (card, r) => {
+  CMP_MAP_UV_V1: (card, r) => {
     const [A, U] = [r.image('Image'), r.maybe('UV')];
     if (!U) return { Image: A };
     return { Image: card.draw('vec2 u = px(U, p).rg; o = u.x != 0.0 || u.y != 0.0 ? smp(A, vec2(u.x, 1.0 - u.y) * vec2(textureSize(A, 0)) - 0.5, false) : vec4(0.0);', { images: { A, U }, width: U.width, height: U.height, cost: 5 }) };
   },
-  CMP_CORNER_PIN: (card, r) => {
+  CMP_CORNER_PIN_V1: (card, r) => {
     const A = r.image('Image');
     const [x0, y0, x1, y1, x2, y2, x3, y3] = ['Lower Left', 'Lower Right', 'Upper Right', 'Upper Left'].flatMap((k) => [r.num(`${k} X`), r.num(`${k} Y`)]);
     const [sx, sy] = [x0 - x1 + x2 - x3, y0 - y1 + y2 - y3];
@@ -676,7 +677,7 @@ export const GPU_NODES = {
     });
   },
   // ─────────────── footage
-  CMP_STABILIZE: (card, r) => {
+  CMP_STABILIZE_V1: (card, r) => {
     const A = r.image('Image');
     const clip = clipOf(r);
     if (!clip?.tracks?.length) return { Image: A };
@@ -689,13 +690,13 @@ export const GPU_NODES = {
     const near = r.node.values.filter === 'NEAREST';
     return { Image: card.draw(`vec3 u = vec3(vec2(p) + 0.5, 1.0); vec2 q = vec2(dot(mx, u), dot(my, u)) - 0.5; ${near ? 'ivec2 t = ivec2(floor(q + 0.5)); o = inside(t, size) ? px(A, t) : vec4(0.0);' : 'o = smp(A, q, false);'}`, { images: { A }, values: { mx: back.slice(0, 3), my: back.slice(3, 6) }, cost: 4 }) };
   },
-  CMP_MOVIE_DISTORTION: (card, r) => {
+  CMP_MOVIE_DISTORTION_V1: (card, r) => {
     const A = r.image('Image');
     const clip = clipOf(r);
     if (!clip) return { Image: A };
     return { Image: card.draw('vec2 q = px(M, p).rg - 0.5; o = smp(A, q, false);', { images: { A, M: lensMap(clipCamera(clip), clip, A.width, A.height, r.node.values.direction) }, cost: 5 }) };
   },
-  CMP_PLANE_TRACK_DEFORM: (card, r) => {
+  CMP_PLANE_TRACK_DEFORM_V1: (card, r) => {
     const A = r.image('Image');
     const clip = clipOf(r);
     const { plane: id, samples = 1, shutter = 0.5 } = r.node.values;
@@ -731,7 +732,7 @@ export const GPU_NODES = {
     if (!sum) throw CPU;
     return lazy({ Image: () => sum.image, Plane: () => card.draw('o = vec4(vec3(px(A, p).r), 1.0);', { images: { A: sum.part } }) });
   },
-  CMP_KEYING_SCREEN: (card, r) => {
+  CMP_KEYING_SCREEN_V1: (card, r) => {
     const clip = clipOf(r);
     if (!clip) throw CPU;
     const n = frameIn(clip, r);
@@ -747,7 +748,7 @@ export const GPU_NODES = {
     return { Screen };
   },
   // ─────────────── keying
-  CMP_KEYING: (card, r) => {
+  CMP_KEYING_V1: (card, r) => {
     const A = r.image('Image');
     const key = r.color('Key Color');
     const k = key.indexOf(Math.max(...key));
@@ -770,7 +771,7 @@ export const GPU_NODES = {
     const values = { index, amount: r.num('Despill Factor'), db: r.num('Despill Balance') };
     return lazy({ Matte: () => held, Image: () => card.draw('vec4 c = px(A, p); ivec3 i = ivec3(index); float u = c[i.y], v = c[i.z]; c[i.x] -= max(0.0, c[i.x] - (db * min(u, v) + (1.0 - db) * max(u, v))) * amount; o = c * px(M, p).r;', { images: { A, M: held }, values }) });
   },
-  CMP_CHROMA_KEY: keyer(`vec3 y = ycc(c.rgb); float u = y.y * turn.x + y.z * turn.y, v = y.z * turn.x - y.y * turn.y, over = u - abs(v) / accept;
+  CMP_CHROMA_KEY_V1: keyer(`vec3 y = ycc(c.rgb); float u = y.y * turn.x + y.z * turn.y, v = y.z * turn.x - y.y * turn.y, over = u - abs(v) / accept;
     if (over > 0.0) k = abs(v) < cut.x * u || (cut.x < 0.0) ? 0.0 : 1.0 - over * fall;`, (r) => {
     const key = r.color('Key Color');
     const [cb, cr] = [-0.168736 * key[0] - 0.331264 * key[1] + 0.5 * key[2], 0.5 * key[0] - 0.418688 * key[1] - 0.081312 * key[2]];
@@ -779,84 +780,53 @@ export const GPU_NODES = {
     // Where something is over, u is above nought: an angle under the cutoff is a slope under its tangent.
     return { turn: [Math.cos(a), Math.sin(a)], accept: Math.max(1e-6, Math.tan(Math.min(1.55, r.num('Acceptance') / 2))), cut: [cutoff >= Math.PI / 2 ? -1 : cutoff <= 0 ? 0 : Math.tan(cutoff), 0], fall: r.num('Falloff') / Math.max(1e-6, Math.hypot(cb, cr)) };
   }),
-  CMP_COLOR_KEY: keyer('vec3 h = toHsv(max(vec3(0.0), c.rgb)); float d = abs(h.x - key.x); if (min(d, 1.0 - d) <= near.x && abs(h.y - key.y) <= near.y && abs(h.z - key.z) <= near.z) k = 0.0;', (r) => {
+  CMP_COLOR_KEY_V1: keyer('vec3 h = toHsv(max(vec3(0.0), c.rgb)); float d = abs(h.x - key.x); if (min(d, 1.0 - d) <= near.x && abs(h.y - key.y) <= near.y && abs(h.z - key.z) <= near.z) k = 0.0;', (r) => {
     const c = r.color('Key Color');
     const [hi, lo] = [Math.max(...c), Math.min(...c)];
     const d = hi - lo;
     const h = d > 1e-9 ? (hi === c[0] ? ((c[1] - c[2]) / d + 6) % 6 : hi === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4) / 6 : 0;
     return { key: [h, hi > 0 ? d / hi : 0, hi], near: [r.num('Hue'), r.num('Saturation'), r.num('Value')] };
   }),
-  CMP_DIFFERENCE_KEY: (card, r) => {
+  CMP_DIFFERENCE_KEY_V1: (card, r) => {
     const [A, B] = [r.image('Image'), r.maybe('Key Image')];
     if (!B) throw CPU;
     like(A, B);
     return keyer('vec3 d = abs(c.rgb - px(B, p).rgb); k = ramp(t.x, t.y, (d.r + d.g + d.b) / 3.0);', () => ({ t: [r.num('Tolerance'), r.num('Tolerance') + r.num('Falloff')] }), { images: () => ({ B }) })(card, r);
   },
-  CMP_DISTANCE_KEY: (card, r) => {
+  CMP_DISTANCE_KEY_V1: (card, r) => {
     const flat = r.option('space', 'RGB', { RGB: 1, YCC: 1 }) === 'YCC';
     return keyer(`vec3 d = ${flat ? 'ycc(c.rgb) - ycc(key); d.x = 0.0' : 'c.rgb - key'}; k = ramp(t.x, t.y, length(d));`, () => ({ key: r.color('Key Color'), t: [r.num('Tolerance'), r.num('Tolerance') + r.num('Falloff')] }))(card, r);
   },
-  CMP_LUMA_KEY: keyer('k = ramp(t.x, t.y, dot(c.rgb, vec3(0.299, 0.587, 0.114)));', (r) => ({ t: [r.num('Limit Low'), r.num('Limit High')] })),
-  CMP_CHANNEL_KEY: (card, r) => {
+  CMP_LUMA_KEY_V1: keyer('k = ramp(t.x, t.y, dot(c.rgb, vec3(0.299, 0.587, 0.114)));', (r) => ({ t: [r.num('Limit Low'), r.num('Limit High')] })),
+  CMP_CHANNEL_KEY_V1: (card, r) => {
     const most = r.option('limit', 'MAX', { MAX: 1, SINGLE: 1 }) === 'MAX';
     return keyer(`ivec3 i = ivec3(index); k = 1.0 - ramp(t.x, t.y, c[i.x] - ${most ? 'max(c[i.y], c[i.z])' : 'c[i.y]'});`, () => ({ index: around(r.node.values?.channel ?? 'G'), t: [r.num('Limit Low'), r.num('Limit High')] }))(card, r);
   },
-  CMP_COLOR_SPILL: (card, r) => {
+  CMP_COLOR_SPILL_V1: (card, r) => {
     const mean = r.option('limit', 'MAX', { MAX: 1, AVERAGE: 1 }) === 'AVERAGE';
     return pointwise(`ivec3 i = ivec3(index); c[i.x] -= max(0.0, c[i.x] - ${mean ? '(c[i.y] + c[i.z]) / 2.0' : 'max(c[i.y], c[i.z])'} * ratio) * amount; o = c;`, () => ({ index: around(r.node.values?.channel ?? 'G'), ratio: r.num('Ratio'), amount: r.num('Fac') }))(card, r);
   },
   // ─────────────── mattes
-  CMP_BOX_MASK: shapeMask('abs(x) <= 1.0 && abs(y) <= 1.0', true),
-  CMP_ELLIPSE_MASK: shapeMask('x * x + y * y <= 1.0', false),
-  CMP_DILATE: (card, r) => ({ Mask: dilate(card, r.image('Mask'), r.num('Distance'), r.option('mode', 'STEP', { STEP: 1, DISTANCE: 1 }) === 'DISTANCE') }),
-  CMP_ID_MASK: (card, r) => ({ Alpha: card.draw('o = vec4(vec3(float(floor(px(A, p).r + 0.5) == id)), 1.0);', { images: { A: r.image('ID value') }, values: { id: Math.round(r.num('Index')) } }) }),
-  CMP_CRYPTOMATTE: (card, r) => {
-    const image = r.maybe('Image') ?? r.ctx.render;
-    const key = { OBJECT: 'CryptoObject', MATERIAL: 'CryptoMaterial', ASSET: 'CryptoAsset' }[r.option('source', 'OBJECT', { OBJECT: 1, MATERIAL: 1, ASSET: 1 })];
-    const layers = [0, 1, 2].map((i) => r.ctx.passes?.light?.[`${key}0${i}`]).filter(Boolean);
-    const names = [...new Set(String(r.node.values.matteId ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
-    if (!isImage(image) || !layers.length || names.length > 64) throw CPU;
-    like(image, ...layers);
-    const ids = new Float32Array(64);
-    names.forEach((name, i) => { ids[i] = cryptoHash(name); });
-    const L = Object.fromEntries(layers.map((l, i) => [`L${i}`, l]));
-    const matte = card.draw(`float sum = 0.0; ${layers.map((_, i) => `{ vec4 v = px(L${i}, p); sum += held(v.r) * v.g + held(v.b) * v.a; }`).join(' ')} o = vec4(vec3(sum), 1.0);`, { images: L, values: { ids, n: names.length }, functions: 'float held(float id) { for (int i = 0; i < int(n); i++) if (ids[i / 4][i % 4] == id) return 1.0; return 0.0; }', cost: 3 });
-    return lazy({
-      Matte: () => matte, Image: () => card.draw('o = px(A, p) * px(M, p).r;', { images: { A: image, M: matte } }),
-      Pick: () => card.draw('uint h = floatBitsToUint(px(A, p).r); o = vec4(vec3(uvec3(h, h >> 8u, h >> 16u) & 255u) / 255.0, 1.0);', { images: { A: layers[0] } }),
-    });
-  },
+  CMP_BOX_MASK_V1: shapeMask('abs(x) <= 1.0 && abs(y) <= 1.0', true),
+  CMP_ELLIPSE_MASK_V1: shapeMask('x * x + y * y <= 1.0', false),
+  CMP_DILATE_V1: (card, r) => ({ Mask: dilate(card, r.image('Mask'), r.num('Distance'), r.option('mode', 'STEP', { STEP: 1, DISTANCE: 1 }) === 'DISTANCE') }),
+  CMP_ID_MASK_V1: (card, r) => ({ Alpha: card.draw('o = vec4(vec3(float(floor(px(A, p).r + 0.5) == id)), 1.0);', { images: { A: r.image('ID value') }, values: { id: Math.round(r.num('Index')) } }) }),
   // ─────────────── converters
-  CMP_RGB_TO_BW: (card, r) => ({ Val: card.draw('o = vec4(vec3(lum(px(A, p).rgb)), 1.0);', { images: { A: r.image('Image') } }) }),
-  CMP_SEPARATE: (card, r) => { const A = r.image('Image'); return lazy(Object.fromEntries(['R', 'G', 'B', 'A'].map((n, k) => [n, () => card.draw('o = vec4(vec3(px(A, p)[int(k)]), 1.0);', { images: { A }, values: { k } })]))); },
-  CMP_SEPARATE_HSV: (card, r) => { const A = r.image('Image'); return lazy(Object.fromEntries(['H', 'S', 'V'].map((n, k) => [n, () => card.draw('o = vec4(vec3(toHsv(max(vec3(0.0), px(A, p).rgb))[int(k)]), 1.0);', { images: { A }, values: { k } })]))); },
-  CMP_COMBINE: (card, r) => ({ Image: combine(card, r, ['R', 'G', 'B', 'A'], 'o = c;') }),
-  CMP_COMBINE_HSV: (card, r) => ({ Image: combine(card, r, ['H', 'S', 'V'], 'o = vec4(fromHsv(c.rgb), 1.0);') }),
-  CMP_SET_ALPHA: (card, r) => {
+  CMP_SET_ALPHA_V1: (card, r) => {
     const [A, M] = [r.image('Image'), r.maybe('Alpha')];
     if (!M) return { Image: A };
     like(A, M);
     return { Image: card.draw('o = vec4(px(A, p).rgb, px(M, p).r);', { images: { A, M } }) };
   },
-  CMP_NORMALIZE: (card, r) => {
+  CMP_NORMALIZE_V1: (card, r) => {
     const A = r.image('Value');
     const [lo, hi] = range(card, A, 'abs(c.r) < 1e9 ? vec2(c.r) : vec2(1e38, -1e38)');
     if (lo > hi) throw CPU;
     return { Value: card.draw('float x = px(A, p).r; o = vec4(vec3(abs(x) < 1e9 ? clamp((x - lo) / span, 0.0, 1.0) : float(x > 0.0)), 1.0);', { images: { A }, values: { lo, span: Math.max(1e-12, hi - lo) } }) };
   },
-  CMP_MAP_VALUE: (card, r) => ({ Value: card.draw('o = vec4(vec3(max(v.z, min(v.w, (px(A, p).r + v.x) * v.y))), 1.0);', { images: { A: r.image('Value') }, values: { v: ['Offset', 'Size', 'Min', 'Max'].map(r.num) } }) }),
-  CMP_ALPHA_CONVERT: (card, r) => ({ Image: card.draw(`vec4 c = px(A, p); o = vec4(${r.option('mode', 'PREMULTIPLY', { PREMULTIPLY: 1, STRAIGHT: 1 }) === 'STRAIGHT' ? 'c.a > 1e-6 ? c.rgb / c.a : vec3(0.0)' : 'c.rgb * c.a'}, c.a);`, { images: { A: r.image('Image') } }) }),
+  CMP_MAP_VALUE_V1: (card, r) => ({ Value: card.draw('o = vec4(vec3(max(v.z, min(v.w, (px(A, p).r + v.x) * v.y))), 1.0);', { images: { A: r.image('Value') }, values: { v: ['Offset', 'Size', 'Min', 'Max'].map(r.num) } }) }),
+  ...newShaders({ CPU, lazy }),
 };
-
-/** Several one-channel pictures put together: what is missing is nought, or one for alpha. */
-function combine(card, r, names, code) {
-  const parts = names.map((n) => r.maybe(n));
-  const first = parts.find(Boolean);
-  if (!first) throw CPU;
-  like(first, ...parts);
-  const images = Object.fromEntries(parts.map((x, i) => [`T${i}`, x]).filter(([, x]) => x));
-  return card.draw(`vec4 c = vec4(0.0, 0.0, 0.0, 1.0); ${parts.map((x, i) => (x ? `c[${i}] = px(T${i}, p).r;` : '')).join(' ')} ${code}`, { images });
-}
 
 // ─────────────── running a tree
 
@@ -900,13 +870,19 @@ export function evalCompositorGPU(graph, render, passes = null, extra = {}) {
       }
     };
   }
+  const plain = { ...between };
+  Object.assign(between, pictureSteps(card, plain));
   let out = null;
   try {
     const answer = evalCompositor(graph, render, passes, extra);
-    out = answer instanceof GpuImage ? { width: answer.width, height: answer.height, data: answer.data } : answer;
+    // What viewers and files are to have comes down before the card is cleared.
+    const { files = [], viewer = null } = extra.sinks ?? {};
+    for (const holder of [viewer, ...files.flatMap((f) => f.slots)]) if (holder && pixelsOf(holder.image) instanceof GpuImage) { const { width, height, data, grey } = holder.image; holder.image = { width, height, data, ...(grey ? { grey } : {}) }; }
+    out = pixelsOf(answer) instanceof GpuImage ? { width: answer.width, height: answer.height, data: answer.data } : answer;
   } catch (error) {
     report.failed.push(String(error?.message ?? error));
   } finally {
+    Object.assign(between, plain);
     for (const [spec, run] of own) spec.run = run;
   }
   const wrong = card.gl.isContextLost() || card.gl.getError() !== card.gl.NO_ERROR;
@@ -915,5 +891,6 @@ export function evalCompositorGPU(graph, render, passes = null, extra = {}) {
   // Out of memory, or the card went away: the whole tree again without it.
   report.failed.push('the card could not finish; the CPU did it all');
   if (wrong) held = card.gl.isContextLost() ? null : card;
+  if (extra.sinks) Object.assign(extra.sinks, { files: [], viewer: null });
   return evalCompositor(graph, render, passes, extra);
 }

@@ -13,6 +13,17 @@ export const PAINT_FALLOFFS = ['LINEAR', 'SMOOTH', 'CONSTANT', 'RAMP'];
 /** The maps of an image sequence, by the names their files get. */
 export const PAINT_MAPS = { paint: 'paintmap', wet: 'wetmap', displace: 'displacemap', wave: 'wavemap' };
 
+/**
+ * The surfaces of a canvas. The first is the canvas's own record, the others stand in its `more`; `bare` says that it has none. Each has a `name` and can
+ * be switched off (`off`). `outputA` and `outputB` name colour attributes of the mesh that also get its paint and its wetness.
+ */
+export const canvasSurfaces = (obj) => { const p = obj.dynamicPaint; return p?.role === 'CANVAS' && !p.bare ? [p, ...(p.more ?? [])] : []; };
+export const surfaceName = (surface, index) => surface.name ?? (index ? `Surface.${String(index).padStart(3, '0')}` : 'Surface');
+/** The brush of an object: it may be a canvas as well. */
+export const paintBrush = (obj) => (obj.dynamicPaint?.role === 'BRUSH' ? obj.dynamicPaint : obj.dynamicPaint?.brush ?? null);
+/** What was baked for a surface, by its place in the list. */
+export const paintKey = (canvas, index) => (index ? `${canvas.id}/${index}` : canvas.id);
+
 /** A ramp [{ pos, color, alpha }] at x: [r, g, b, alpha]. */
 export function rampAt(ramp, x) {
   const stops = [...(ramp ?? [])].sort((a, b) => a.pos - b.pos);
@@ -28,7 +39,7 @@ export function rampAt(ramp, x) {
 
 /** A brush at this frame, ready to be asked about places: (p) → how far off it is, 0 at full paint and 1 where it ends, or -1 out of reach. */
 function brushReach(doc, brush) {
-  const b = brush.dynamicPaint;
+  const b = paintBrush(brush);
   const reach = Math.max(1e-6, b.radius ?? 0.5);
   if (b.source === 'PARTICLES') {
     const system = brush.particles?.[(b.system ?? 1) - 1];
@@ -96,13 +107,25 @@ function meanEdge(mesh, matrix) {
   return Math.max(1e-6, sum / Math.max(1, count));
 }
 
-/** Bakes a canvas: brushes leave colour where they pass (and an optional dent); paint can fade or spread. */
-export function bakeDynamicPaint(doc, canvas, { start = doc.frameStart, end = doc.frameEnd } = {}) {
-  const settings = canvas.dynamicPaint;
+/** Bakes a canvas, all its surfaces or the one at `surface`. Returns what the first of them got. */
+export function bakeDynamicPaint(doc, canvas, { start = doc.frameStart, end = doc.frameEnd, surface = null } = {}) {
+  let first = null;
+  canvasSurfaces(canvas).forEach((s, index) => {
+    if (surface === null ? s.off : surface !== index) return;
+    const made = bakeSurface(doc, canvas, s, { start, end });
+    simCache.set(paintKey(canvas, index), made);
+    first ??= made;
+  });
+  simChanged();
+  return first;
+}
+
+/** One surface: brushes leave colour where they pass (and an optional dent); paint can fade or spread. */
+function bakeSurface(doc, canvas, settings, { start, end }) {
   const back = doc.frame;
   const mesh = canvas.data;
   const count = mesh.verts.length;
-  const brushes = doc.objects.filter((o) => o.dynamicPaint?.role === 'BRUSH');
+  const brushes = doc.objects.filter((o) => o !== canvas && paintBrush(o));
   const base = settings.base ?? [1, 1, 1];
   const wet = new Float32Array(count);
   const color = new Float32Array(count * 3);
@@ -125,7 +148,7 @@ export function bakeDynamicPaint(doc, canvas, { start = doc.frameStart, end = do
     const pressed = new Float32Array(count);
     const places = mesh.verts.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(inverse); return [p.x, p.y, p.z]; });
     for (const brush of brushes) {
-      const b = brush.dynamicPaint;
+      const b = paintBrush(brush);
       const here = new Vector3().setFromMatrixPosition(worldMatrix(doc, brush)).toArray();
       const move = v3.sub(here, lastPlace.get(brush.id) ?? here);
       lastPlace.set(brush.id, here);
@@ -187,9 +210,7 @@ export function bakeDynamicPaint(doc, canvas, { start = doc.frameStart, end = do
     frames[f] = { color: color.slice(), wet: wet.slice(), ...(waves ? { wave: height.slice() } : {}) };
   }
   setFrame(doc, back);
-  simCache.set(canvas.id, { kind: 'PAINT', start, end, frames });
-  simChanged();
-  return simCache.get(canvas.id);
+  return { kind: 'PAINT', start, end, frames };
 }
 
 /**
@@ -198,8 +219,11 @@ export function bakeDynamicPaint(doc, canvas, { start = doc.frameStart, end = do
  * `range` is as far as white and black reach, in 16 bits (image.grey16). Names are as Blender writes them, paintmap0001.png… A few pixels of
  * margin keep seams from showing the background. Returns [{ frame, name, image }] (image: { width, height, rgba }).
  */
-export function dynamicPaintImages(canvas, { size = canvas.dynamicPaint?.imageSize ?? 256, map = 'paintmap', margin = 2, range = canvas.dynamicPaint?.imageRange ?? 1 } = {}) {
-  const cache = simCache.get(canvas.id);
+export function dynamicPaintImages(canvas, { surface = 0, size = canvasSurfaces(canvas)[surface]?.imageSize ?? 256, map = 'paintmap', margin = 2, range = canvasSurfaces(canvas)[surface]?.imageRange ?? 1 } = {}) {
+  const cache = simCache.get(paintKey(canvas, surface));
+  const settings = canvasSurfaces(canvas)[surface];
+  // A second surface says whose pictures they are.
+  const whose = surface ? `_${surfaceName(settings, surface).replace(/[^\p{L}\p{N}]+/gu, '-')}_` : '';
   const mesh = canvas.data;
   if (cache?.kind !== 'PAINT' || !mesh.uvs?.length) return [];
   const deep = map === 'displacemap' || map === 'wavemap';
@@ -210,7 +234,7 @@ export function dynamicPaintImages(canvas, { size = canvas.dynamicPaint?.imageSi
     const rgba = new Uint8ClampedArray(size * size * 4);
     const filled = new Uint8Array(size * size);
     const grey16 = deep ? new Uint16Array(size * size) : null;
-    const moved = (i) => 0.5 + ((map === 'wavemap' ? data.wave[i] : (canvas.dynamicPaint?.displace ?? 0) * data.wet[i]) / (2 * Math.max(1e-9, range)));
+    const moved = (i) => 0.5 + ((map === 'wavemap' ? data.wave[i] : (settings?.displace ?? 0) * data.wet[i]) / (2 * Math.max(1e-9, range)));
     const value = (i) => (deep ? [moved(i), moved(i), moved(i)] : map === 'wetmap' ? [data.wet[i], data.wet[i], data.wet[i]] : [data.color[i * 3], data.color[i * 3 + 1], data.color[i * 3 + 2]]);
     mesh.faces.forEach((face, fi) => {
       const uv = mesh.uvs[fi];
@@ -253,7 +277,7 @@ export function dynamicPaintImages(canvas, { size = canvas.dynamicPaint?.imageSi
     }
     // Beyond the islands nothing is moved.
     if (deep) for (let i = 0; i < filled.length; i++) if (!filled[i]) { grey16[i] = 32768; rgba.fill(128, i * 4, i * 4 + 3); rgba[i * 4 + 3] = 255; }
-    out.push({ frame, name: `${map}${String(frame).padStart(4, '0')}.png`, image: { width: size, height: size, rgba, ...(deep ? { grey16 } : {}) } });
+    out.push({ frame, name: `${map}${whose}${String(frame).padStart(4, '0')}.png`, image: { width: size, height: size, rgba, ...(deep ? { grey16 } : {}) } });
   }
   return out;
 }
@@ -262,12 +286,27 @@ export function dynamicPaintImages(canvas, { size = canvas.dynamicPaint?.imageSi
  * Applies a baked canvas to the evaluated mesh of a frame: colours, and a dent along the normals where wet. A WEIGHT
  * surface writes the wetness into a vertex group instead (`outputGroup`, "dp_weight"), for other modifiers to use.
  */
-export function applyDynamicPaint(canvas, mesh, frame) {
-  const cache = simCache.get(canvas.id);
+export function applyDynamicPaint(canvas, mesh, frame, only = null) {
+  const surfaces = canvasSurfaces(canvas);
+  // The first that takes paint is the one the surface shows; the others are read by their names.
+  const shown = surfaces.findIndex((s) => !s.off && (s.surface ?? 'PAINT') === 'PAINT');
+  surfaces.forEach((s, index) => { if (!s.off && (only === null || (only === 'WEIGHT') === (s.surface === 'WEIGHT'))) applySurface(s, simCache.get(paintKey(canvas, index)), canvas.data, mesh, frame, index === shown); });
+  return mesh;
+}
+
+/** Colours a colour attribute that the mesh has, whichever it lives on. */
+function paintAttribute(base, mesh, name, colorOf) {
+  const held = name && base.attributes?.[name];
+  if (!held) return;
+  const values = held.domain === 'CORNER' ? mesh.faces.flatMap((f) => f.map(colorOf)) : mesh.verts.map((_, i) => colorOf(i));
+  mesh.attributes = { ...mesh.attributes, [name]: { ...held, values } };
+}
+
+function applySurface(settings, cache, base, mesh, frame, shown) {
   if (cache?.kind !== 'PAINT' || cache.frames[cache.start].wet.length !== mesh.verts.length) return mesh;
-  const data = cache.frames[Math.max(cache.start, Math.min(cache.end, frame))];
-  if (canvas.dynamicPaint?.surface === 'WEIGHT') {
-    const name = canvas.dynamicPaint.outputGroup || 'dp_weight';
+  const data = cache.frames[Math.max(cache.start, Math.min(cache.end, Math.round(frame)))];
+  if (settings.surface === 'WEIGHT') {
+    const name = settings.outputGroup || 'dp_weight';
     const w = Array.from(data.wet, (x) => Math.max(0, Math.min(1, x)));
     mesh.vgroups = [...(mesh.vgroups ?? []).filter((g) => g.name !== name), { name, w }];
     return mesh;
@@ -278,8 +317,10 @@ export function applyDynamicPaint(canvas, mesh, frame) {
     mesh.verts = mesh.verts.map((v, i) => v3.add(v, v3.mul(normals[i], data.wave[i])));
     return mesh;
   }
-  mesh.colors = mesh.verts.map((_, i) => [data.color[i * 3], data.color[i * 3 + 1], data.color[i * 3 + 2]]);
-  const amount = canvas.dynamicPaint?.displace ?? 0;
+  if (shown) mesh.colors = mesh.verts.map((_, i) => [data.color[i * 3], data.color[i * 3 + 1], data.color[i * 3 + 2]]);
+  paintAttribute(base, mesh, settings.outputA, (i) => [data.color[i * 3], data.color[i * 3 + 1], data.color[i * 3 + 2], 1]);
+  paintAttribute(base, mesh, settings.outputB, (i) => [data.wet[i], data.wet[i], data.wet[i], 1]);
+  const amount = settings.displace ?? 0;
   if (amount) {
     const normals = vertexNormals(mesh);
     mesh.verts = mesh.verts.map((v, i) => v3.add(v, v3.mul(normals[i], amount * data.wet[i])));
@@ -288,10 +329,12 @@ export function applyDynamicPaint(canvas, mesh, frame) {
 }
 
 /** The whole image sequence of a canvas: the maps its settings ask for, as far as its surface has them. */
-export function paintSequence(canvas) {
-  const s = canvas.dynamicPaint ?? {};
+export function paintSequence(canvas, only = null) {
+  return canvasSurfaces(canvas).flatMap((s, index) => (s.off || (only !== null && only !== index) ? [] : surfaceSequence(canvas, s, index)));
+}
+function surfaceSequence(canvas, s, surface) {
   const has = { paint: s.surface !== 'WAVE', wet: s.surface !== 'WAVE', displace: s.surface !== 'WAVE' && Boolean(s.displace), wave: s.surface === 'WAVE' };
-  return Object.entries(PAINT_MAPS).filter(([key]) => has[key] && s.imageMaps?.[key] !== false).flatMap(([, map]) => dynamicPaintImages(canvas, { map }));
+  return Object.entries(PAINT_MAPS).filter(([key]) => has[key] && s.imageMaps?.[key] !== false).flatMap(([, map]) => dynamicPaintImages(canvas, { map, surface }));
 }
 
 const crc32 = (bytes) => { let c = 0xffffffff; for (const b of bytes) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return (c ^ 0xffffffff) >>> 0; };

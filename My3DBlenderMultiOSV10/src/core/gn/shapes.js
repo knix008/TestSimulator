@@ -52,7 +52,7 @@ export function cuboid([sx, sy, sz], nx, ny, nz) {
   for (let z = 0; z < ez; z++) for (let y = 0; y < ey; y++) face([[ex, y, z], [ex, y + 1, z], [ex, y + 1, z + 1], [ex, y, z + 1]], (a, b, c) => [0.5 + b / 4, 0.375 + c / 4]);
   return shape(p, faces, null, uv);
 }
-export function boxMesh(min, max) { const { mesh } = cuboid([max[0] - min[0], max[1] - min[1], max[2] - min[2]], 2, 2, 2); const p = mesh.attrs.get('position').data; for (let i = 0; i < p.length; i++) p[i] += (min[i % 3] + max[i % 3]) / 2; return mesh; }
+export function boxMesh(min, max) { const { mesh, uv } = cuboid([max[0] - min[0], max[1] - min[1], max[2] - min[2]], 2, 2, 2); const p = mesh.attrs.get('position').data; for (let i = 0; i < p.length; i++) p[i] += (min[i % 3] + max[i % 3]) / 2; mesh.attrs.set('uv_map', attrOf('CORNER', 'VECTOR', uv, 'FLOAT2')); mesh.materials = []; return mesh; }
 
 export function circle(n, r, fill) {
   const p = []; const e = []; for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n; p.push(r * Math.cos(a), r * Math.sin(a), 0); e.push(i, (i + 1) % n); }
@@ -123,7 +123,7 @@ const V_STEP = 0.1574606;
 export function icoSphere(radius, level) {
   const n = 2 ** (level - 1) - 1; const N = n + 1; const p = ICO.p.map((x) => (x / 200) * radius); const uv = [];
   if (level === 1) { ICO.f.forEach((_, f) => { for (let k = 0; k < 3; k++) uv.push(ICO.uv[f * 6 + k * 2] / 22, ICO.uv[f * 6 + k * 2 + 1] * V_STEP); }); return shape(p, ICO.f, ICO.e, uv); }
-  const out = []; const put = (q) => { const l = radius / Math.hypot(...q); out.push([q[0] * l, q[1] * l, q[2] * l]); return out.length - 1; };
+  const out = []; const put = (q) => out.push(q) - 1;
   for (let i = 0; i < 12; i++) put([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
   /** m points between two, one after the other. */
   const cut = (a, b, m) => { const list = []; let from = a; for (let k = 0; k < m; k++) { const t = 1 / (m + 1 - k); const [x, y] = [out[from], out[b]]; from = put([x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]); list.push(from); } return list; };
@@ -143,5 +143,5 @@ export function icoSphere(radius, level) {
     for (let r = 1; r <= n; r++) for (let k = 1; k <= r; k++) { add([[r, k - 1], [r + 1, k], [r, k]]); add([[r + 1, k], [r + 1, k + 1], [r, k]]); }
   }
   for (const m of marks) for (const [f, x, y, z] of m) for (let k = 0; k < 2; k++) { const s = k ? V_STEP : 1 / 22; uv.push((ICO.uv[f * 6 + k] * x + ICO.uv[f * 6 + 2 + k] * y + ICO.uv[f * 6 + 4 + k] * z) * s); }
-  return shape(out.flat(), faces, edges, uv);
+  return shape(out.flatMap((q) => { const l = radius / Math.hypot(...q); return [q[0] * l, q[1] * l, q[2] * l]; }), faces, edges, uv);
 }

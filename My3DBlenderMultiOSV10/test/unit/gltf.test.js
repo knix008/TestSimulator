@@ -9,6 +9,7 @@ import { exportUSDZ, importUSDA } from '../../src/core/formats.js';
 import { exportGLTFScene, importGLTFScene } from '../../src/core/gltf.js';
 import { exportFBXScene, importFBXScene } from '../../src/core/fbxscene.js';
 import { exportPLYBinary, importPLYAny } from '../../src/core/io.js';
+import { lensOf } from '../../src/core/lens.js';
 import { cubeMesh, signedVolume } from '../../src/core/mesh.js';
 import { createModifier } from '../../src/core/modifiers.js';
 import { addLink, createNode, defaultShaderGraph } from '../../src/core/nodes.js';
@@ -107,7 +108,9 @@ describe('glTF scene', () => {
     const { next, made } = roundTrip(doc);
     const by = (name) => made.find((o) => o.name === name);
     close([...worldMatrix(next, by('Eye')).elements], [...worldMatrix(doc, cam).elements], 1e-3);
-    close([by('Eye').data.lens], [35], 1e-3);
+    // A file says how high a camera sees, so that is what it goes by from then on.
+    assert.equal(by('Eye').data.fit, 'VERTICAL');
+    close([lensOf(by('Eye').data, 16, 9).half], [lensOf(cam.data, 16, 9).half], 1e-5);
     close([by('Lamp').data.energy], [250], 1e-3);
     close(by('Lamp').data.color, lamp.data.color);
     assert.equal(by('Sun').data.kind, 'SUN');
@@ -129,7 +132,7 @@ describe('glTF scene', () => {
   test('what cannot be read says why', () => {
     const doc = createDocument();
     const text = (o) => new TextEncoder().encode(JSON.stringify(o));
-    assert.throws(() => importGLTFScene(doc, text({ asset: { version: '2.0' }, extensionsRequired: ['KHR_draco_mesh_compression'] })), /draco/i);
+    assert.throws(() => importGLTFScene(doc, text({ asset: { version: '2.0' }, extensionsRequired: ['VENDOR_shape_magic'] })), /cannot be read without VENDOR_shape_magic/);
     assert.throws(() => importGLTFScene(doc, text({ asset: { version: '2.0' }, buffers: [{ uri: 'data.bin', byteLength: 4 }] })), /separate file/);
     assert.throws(() => importGLTFScene(doc, text({ nothing: true })), /Not a glTF/);
   });

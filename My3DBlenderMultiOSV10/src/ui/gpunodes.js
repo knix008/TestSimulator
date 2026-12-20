@@ -1,13 +1,14 @@
 // Node trees as GLSL: each material's, lamp's and the world's tree becomes a function of the place it is asked about, with the numbers of its
 // sockets as uniforms, so that animating a value does not mean compiling again. GLSL_NODES (gpunodetable.js) holds the translations, one entry a
 // node type; the `run` functions of core/nodes*.js are what they must agree with. A node without one throws NodeUnsupported.
-import { NODE_TYPES, liveGraph, nodeSockets } from '../core/nodes.js';
+import { NODE_TYPES, liveGraph, mutedLinks, nodeSockets } from '../core/nodes.js';
 import { everyNode } from '../core/shadepoint.js';
+import { t } from './i18n.js';
 import { SURFACE_BASE, SURFACE_STRUCT, glsl } from './gpusurface.js';
 
 /** A node that has no GLSL here: the frame is for the CPU engine. */
 export class NodeUnsupported extends Error {
-  constructor(type, why = '') { super(`${NODE_TYPES[type]?.en ?? type}${why ? ` (${why})` : ''}`); this.unsupported = true; this.nodeType = type; }
+  constructor(type, why = '') { super(`${t(NODE_TYPES[type]?.en ?? type, NODE_TYPES[type]?.ko ?? type)}${why ? ` (${why})` : ''}`); this.unsupported = true; this.nodeType = type; }
 }
 
 /**
@@ -41,6 +42,9 @@ const TYPE = { f: 'float', v: 'vec3', q: 'vec4', s: 'Surf', m: 'Med' };
 export const f = (c) => ({ t: 'f', c });
 export const v = (c) => ({ t: 'v', c });
 
+/** A picture by its key: its id, or `id|number` for a numbered tile of it. */
+export const pictureOf = (images, key) => images?.[key] ?? images?.[key?.split('|')[0]]?.tiles?.[key?.split('|')[1]];
+
 /** Constants, data tables, pictures and library parts gathered while trees are written; the host places them in memory. */
 class Bag {
   constructor({ prefix = '', scene = {}, literal = false } = {}) {
@@ -70,11 +74,12 @@ class Bag {
   table(values) { const ref = { table: this.tables.length }; this.tables.push(Float32Array.from(values)); return `int(${this.number(ref)})`; }
 
   /** A picture: (layer, first pixel, width, height), or null when the document has none of that id. The layer is below zero for pictures of floats. */
-  image(id) {
-    const picture = this.scene.images?.[id];
+  image(id, tile = null) {
+    const key = tile === null ? id : `${id}|${tile}`;
+    const picture = pictureOf(this.scene.images, key);
     if (!picture?.rgba && !picture?.data) return null;
-    let at = this.images.indexOf(id);
-    if (at < 0) { at = this.images.length; this.images.push(id); }
+    let at = this.images.indexOf(key);
+    if (at < 0) { at = this.images.length; this.images.push(key); }
     return this.four([0, 1, 2, 3].map((part) => ({ image: at, part })));
   }
 
@@ -145,7 +150,7 @@ class Writer {
   /** An input as a function of the place: returns (contextCode) → call. For finite differences. */
   sub(name, t = 'f') { return subFunction(this.bag, this.scope, t, (inner) => readInput(this.bag, this.env, this.node, inner, name)); }
 
-  wants(field) { return this.bag.full || !WANTED[this.mode] || WANTED[this.mode].has(field); }
+  wants(field) { const want = this.bag.want ?? WANTED[this.mode]; return this.bag.full || !want || want.has(field); }
 
   /** A surface: field → code, or a function that writes it (asked only when the field matters here), or null for nothing. A tree in a volume's place only glows. */
   surface(spec) {
@@ -204,10 +209,39 @@ function handDown(bag, x, from, to) {
   return { t: here.t, c: name };
 }
 
+/** Colour that went through a number on its way (a muted or reroute node's socket) is grey after it: a node that says so takes their place. */
+function keepGray(graph, live) {
+  if (live === graph) return graph;
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const left = new Set(live.nodes.map((n) => n.id));
+  const typeOf = (node, side, name) => nodeSockets(node)[side].find((s) => s.name === name)?.type;
+  const nodes = [...live.nodes];
+  const extra = [];
+  const links = live.links.map((l) => {
+    let at = graph.links.find((k) => k.to === l.to && k.in === l.in);
+    let number = false;
+    while (at && !left.has(at.from)) {
+      const node = byId.get(at.from);
+      const [out, from] = mutedLinks(graph, node).find(([o]) => o.name === at.out) ?? [];
+      number ||= out?.type === 'VALUE';
+      const { from: here } = at;
+      at = from && graph.links.find((k) => k.to === here && k.in === from.name);
+    }
+    const [of, to] = [typeOf(byId.get(l.from), 'outputs', l.out), typeOf(byId.get(l.to), 'inputs', l.in)];
+    if (!number || to === 'VALUE' || (of !== 'COLOR' && of !== 'VECTOR')) return l;
+    const id = `${l.to} ${l.in} gray`;
+    const [node, input, out] = of === 'COLOR' ? [{ id, type: 'RGB_TO_BW', values: {} }, 'Color', 'Val'] : [{ id, type: 'VECTOR_MATH', values: { operation: 'DOT_PRODUCT', B: [1 / 3, 1 / 3, 1 / 3] } }, 'A', 'Value'];
+    nodes.push(node);
+    extra.push({ from: l.from, out: l.out, to: id, in: input });
+    return { ...l, from: id, out };
+  });
+  return { ...live, nodes, links: [...links, ...extra] };
+}
+
 let environments = 0;
 /** A tree being read: without its muted nodes, reroutes and frames. */
 function environment(graph, outer = null, scope = null) {
-  const live = liveGraph(graph);
+  const live = keepGray(graph, liveGraph(graph));
   return { id: environments++, graph: live, links: live.links, byId: new Map(live.nodes.map((n) => [n.id, n])), outer, scope };
 }
 
@@ -269,12 +303,13 @@ export const newBag = (options) => new Bag(options);
  * Writes `name(Ctx c)` returning the surface a tree makes; false when the tree says nothing (the CPU side then uses the material's plain
  * values). With a Displacement input the shading normal follows its slope, as in the CPU engine's surfaceAt.
  */
-export function writeSurface(bag, graph, name, { mode = 'SURFACE', displacement = true } = {}) {
+export function writeSurface(bag, graph, name, { mode = 'SURFACE', displacement = true, want = null } = {}) {
   const at = wired(graph, 'Surface');
   if (!at) return false;
   const { env, output, link, source } = at;
   // Adding two shaders and turning one into a colour look at all of a surface.
-  Object.assign(bag, { mode, full: mode === 'SURFACE' || [...everyNode(graph)].some((n) => ['SHADER_TO_RGB', 'ADD_SHADER'].includes(n.type)) });
+  // `want`: the only fields that matter here, for a surface seen from afar.
+  Object.assign(bag, { mode, want, full: (mode === 'SURFACE' && !want) || [...everyNode(graph)].some((n) => ['SHADER_TO_RGB', 'ADD_SHADER'].includes(n.type)) });
   const scope = new Scope();
   env.scope = scope;
   const s = writeNode(bag, env, source, link.out, scope);
@@ -298,7 +333,7 @@ export function writeSurface(bag, graph, name, { mode = 'SURFACE', displacement 
 export function writeVolume(bag, graph, name) {
   const at = wired(graph, 'Volume');
   if (!at) return false;
-  Object.assign(bag, { mode: 'VOLUME', full: true });
+  Object.assign(bag, { mode: 'VOLUME', want: null, full: true });
   const scope = new Scope();
   at.env.scope = scope;
   const m = writeNode(bag, at.env, at.source, at.link.out, scope);
@@ -312,7 +347,7 @@ export function writeAOV(bag, graph, aov, name) {
   const env = environment(graph);
   const node = env.graph.nodes.find((n) => n.type === 'OUTPUT_AOV' && n.values?.name === aov);
   if (!node) return false;
-  Object.assign(bag, { mode: 'SURFACE', full: true });
+  Object.assign(bag, { mode: 'SURFACE', want: null, full: true });
   const scope = new Scope();
   env.scope = scope;
   const read = (socket) => { const link = env.links.find((l) => l.to === node.id && l.in === socket); const from = link && env.byId.get(link.from); return from ? writeNode(bag, env, from, link.out, scope) : null; };

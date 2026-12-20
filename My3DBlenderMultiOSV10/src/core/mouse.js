@@ -11,6 +11,7 @@ export const DRAG_ACTIONS = {
   select: { en: 'Select', ko: '선택' },
   'select-add': { en: 'Add', ko: '선택 추가' },
   'select-sub': { en: 'Remove', ko: '선택 빼기' },
+  lasso: { en: 'Lasso', ko: '올가미' },
   move: { en: 'Move it', ko: '끌어 옮기기' },
   orbit: { en: 'Orbit', ko: '보기 회전' },
   pan: { en: 'Pan', ko: '보기 이동' },
@@ -49,8 +50,8 @@ export const MOUSE_PRESETS = {
   },
   classic: {
     en: 'Middle button', ko: '가운데 버튼', select: 'left',
-    tipEn: 'Middle drag turns the view, the right button only opens the menu.', tipKo: '가운데 끌기로 보기를 회전하고, 오른쪽 버튼은 메뉴만 엽니다.',
-    bindings: table(SELECT_ROW, VIEW_ROW, ['none', 'none', 'none', 'none'], WHEEL_ROW),
+    tipEn: 'Middle drag turns the view, the right button opens the menu and with Ctrl draws a lasso.', tipKo: '가운데 끌기로 보기를 회전하고, 오른쪽 버튼은 메뉴를 열며 Ctrl과 함께 끌면 올가미로 선택합니다.',
+    bindings: table(SELECT_ROW, VIEW_ROW, ['none', 'none', 'lasso', 'none'], WHEEL_ROW),
   },
   rightselect: {
     en: 'Right-click select', ko: '오른쪽 클릭 선택', select: 'right',
@@ -77,7 +78,7 @@ export const MOUSE_PRESETS = {
 /** Every option of the mouse besides the table, with its default. */
 export const MOUSE_DEFAULTS = {
   mousePreset: 'standard', mouseBindings: null, selectButton: 'left',
-  selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true,
+  selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
   orbitStyle: 'turntable', orbitAround: 'view', zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
   orbitSpeed: 100, panSpeed: 100, zoomSpeed: 100, smoothView: 200,
 };
@@ -147,9 +148,9 @@ export function dragAction(settings, e) {
   if (e.altKey && action === 'orbit') return e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
   return action;
 }
-export function wheelAction(settings, e) {
+export function wheelAction(settings, e, pinch = e.ctrlKey && Math.abs(e.deltaY) < 50 && e.deltaMode === 0 && !Number.isInteger(e.deltaY)) {
   // A pinch on a touchpad arrives as Ctrl + wheel with small steps: always a zoom.
-  if (e.ctrlKey && Math.abs(e.deltaY) < 50 && e.deltaMode === 0 && !Number.isInteger(e.deltaY)) return 'zoom';
+  if (pinch) return 'zoom';
   return bindingsOf(settings)[bindingKey('WHEEL', modifierOf(e))] ?? 'none';
 }
 
@@ -207,8 +208,10 @@ export function insideLasso(points, x, y) {
   return inside;
 }
 
-/** How picked things join the selection: 'set', 'add', 'sub'. Order is kept, the new ones last. */
+/** How picked things join the selection: 'set', 'add', 'sub', 'and' (only what was selected already), 'xor' (each the other way round). Order is kept, the new ones last. */
 export function combine(current, picked, how) {
+  if (how === 'and') { const both = new Set(picked); return current.filter((x) => both.has(x)); }
+  if (how === 'xor') { const [was, now] = [new Set(current), new Set(picked)]; return [...current.filter((x) => !now.has(x)), ...[...now].filter((x) => !was.has(x))]; }
   if (how === 'sub') { const gone = new Set(picked); return current.filter((x) => !gone.has(x)); }
   if (how === 'add') return [...new Set([...current, ...picked])];
   return [...picked];

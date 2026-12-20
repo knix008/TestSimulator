@@ -24,6 +24,13 @@ const open = new Set();
 /** A window can take its time to get a document; requestAnimationFrame does not run while it is hidden. */
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * One window is made or destroyed at a time. While one is being made the program's main thread goes on handling messages; a window
+ * destroyed in the middle of that waits for a lock the maker holds, and the program hangs.
+ */
+let turn = Promise.resolve();
+export const inTurn = (job) => { const done = turn.then(job); turn = done.catch(() => {}); return done; };
+
 function copyAppearance(fromApp, root) {
   root.className = `${fromApp.className} popout-root`;
   root.style.cssText = fromApp.style.cssText;
@@ -42,8 +49,13 @@ function copyAppearance(fromApp, root) {
  */
 export async function openPopout(kind, extraClass = '') {
   const label = `popout-${kind}-${++seq}`.replace(/[^a-zA-Z0-9-]/g, '');
-  let win = null;
-  try { win = window.open(`about:blank#${label}`, label, 'popup=yes,width=400,height=300'); } catch { win = null; }
+  const win = await inTurn(async () => {
+    let made = null;
+    try { made = window.open(`about:blank#${label}`, label, 'popup=yes,width=400,height=300'); } catch { made = null; }
+    // Its document can be there before the window is finished: the program knows it by name only then.
+    for (const start = Date.now(); made && !made.closed && Date.now() - start < 3000; await wait(10)) if (await invoke('hide_popout', { label }).catch(() => false)) break;
+    return made;
+  });
   if (!win) return null;
   const start = Date.now();
   while (!win.closed) {
@@ -105,13 +117,17 @@ export function hidePopout(popout) {
   if (popout) invoke('hide_popout', { label: popout.label }).catch(() => {});
 }
 
-export function closePopout(popout) {
+export function closePopout(popout, now = false) {
   if (!popout) return;
   open.delete(popout);
   popout.observer.disconnect();
-  invoke('close_popout', { label: popout.label }).catch(() => { try { popout.win.close(); } catch { /* gone */ } });
+  const destroy = () => invoke('close_popout', { label: popout.label }).catch(() => { try { popout.win.close(); } catch { /* gone */ } });
+  if (now) { destroy(); return; }
+  // Out of sight at once, even when its turn to go comes later.
+  hidePopout(popout);
+  inTurn(destroy);
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => { for (const popout of [...open]) closePopout(popout); });
+  window.addEventListener('pagehide', () => { for (const popout of [...open]) closePopout(popout, true); });
 }

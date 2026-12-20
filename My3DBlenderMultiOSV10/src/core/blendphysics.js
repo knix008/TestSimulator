@@ -4,14 +4,18 @@
 // comes close instead of repeating; numbers that mean the same are taken as they are. What has no place here is named.
 import { BOID_RULES, defaultBoidRule, defaultBoidState, defaultBoids } from './boids.js';
 import { follow, listOf, record } from './blendfile.js';
-import { recordAt, report, same, settingsOf, tidy } from './blendsettings.js';
+import { readCurveMapping } from './blendnodes.js';
+import { recordAt, report, settingsOf, tidy } from './blendsettings.js';
+import { readChildShape, readTextureSlots } from './blendtextures.js';
+import { curveText } from './curvemap.js';
 import { defaultField, defaultFieldWeights } from './fields.js';
+import { CLOTH_NAMES, CLOTH_TOUCH_NAMES, COLLISION_NAMES } from './clothsettings.js';
+import { SOFT_NAMES } from './softsettings.js';
 import { RIGID_SHAPES, defaultCloth, defaultParticles, defaultRigidBody, defaultSoftBody } from './physics.js';
-import { RIGID_CONSTRAINT_TYPES, defaultRigidConstraint } from './rigid.js';
+import { RIGID_BODY_NAMES, RIGID_CONSTRAINT_TYPES, RIGID_JOINT_ANGLES, RIGID_JOINT_NAMES, defaultRigidConstraint } from './rigidsettings.js';
 import { defaultDynamicPaint, defaultFluidGuide, defaultLiquidDomain, defaultLiquidFlow, defaultSmokeDomain, defaultSmokeFlow } from './simulation.js';
 
 const DEG = 180 / Math.PI;
-const AXES = ['x', 'y', 'z'];
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 const WEIGHTS = ['all', 'FORCE', 'VORTEX', 'MAGNETIC', 'WIND', 'GUIDE', 'TEXTURE', 'HARMONIC', 'CHARGE', 'LENNARDJ', 'BOID', 'TURBULENCE', 'DRAG', 'FLUIDFLOW'];
@@ -31,94 +35,67 @@ function readWeights(file, pointer, c) {
 /** The name of a vertex group kept as its place in the object's list, counted from 1. */
 const groupAt = (index, c) => (index > 0 ? c.groups?.[index - 1] ?? '' : '');
 
-/** Cloth. Springs are newtons there and the share of a stretch taken back in each pass here: stiffness 15, the usual, is 0.9. */
+// Settings that are kept in a file and that nothing there reads any more either.
+const CLOTH_IDLE = /^(goal_|gravity$|voxel_|density_|internal_friction|collider_friction)/;
+
+/** Cloth, setting for setting. */
 export function readCloth(file, rec, c) {
   const sim = recordAt(file, rec.get('sim_parms'));
   if (!sim) return null;
-  const { s, unused } = settingsOf(sim, 'CLOTH|settings');
-  const notes = [];
-  const cloth = defaultCloth();
-  cloth.stiffness = tidy(s.tension_stiffness / (s.tension_stiffness + 5 / 3));
-  cloth.damping = tidy(Math.min(0.5, s.tension_damping * 0.004));
-  cloth.mass = tidy(s.mass / 0.3);
-  cloth.pinGroup = groupAt(sim.get('vgroup_mass') ?? 0, c);
-  void s.vertex_group_mass;
-  cloth.iterations = Math.max(1, Math.round(s.quality * 1.6));
-  const weights = readWeights(file, sim.get('effector_weights'), c);
-  if (weights) cloth.fieldWeights = weights;
-  cloth.pressure = s.use_pressure ? s.uniform_pressure_force : 0;
-  cloth.sewing = s.use_sewing_springs;
-  cloth.sewingForce = s.sewing_force_max > 0 ? Math.min(1, s.sewing_force_max) : 1;
+  const bag = settingsOf(sim, 'CLOTH|settings'); const cloth = defaultCloth(); const left = [];
+  for (const [ours, name] of Object.entries(CLOTH_NAMES)) cloth[ours] = bag.s[name];
+  const group = (from, field) => groupAt(from.get(field) ?? 0, c);
+  Object.assign(cloth, { pinGroup: group(sim, 'vgroup_mass'), internalGroup: group(sim, 'vgroup_intern'), pressureGroup: group(sim, 'vgroup_pressure'), shrinkGroup: group(sim, 'vgroup_shrink'), structGroup: group(sim, 'vgroup_struct'), shearGroup: group(sim, 'vgroup_shear'), bendGroup: group(sim, 'vgroup_bend') });
+  for (const name of ['mass', 'intern', 'pressure', 'shrink', 'structural_stiffness', 'shear_stiffness', 'bending']) void bag.s[`vertex_group_${name}`];
+  // What the groups lead to counts only where there is one.
+  for (const [ours, field, has] of [['tensionMax', 'max_tension', cloth.structGroup], ['compressionMax', 'max_compression', cloth.structGroup], ['shearMax', 'max_shear', cloth.shearGroup], ['bendingMax', 'max_bend', cloth.bendGroup], ['internalTensionMax', 'max_internal_tension', cloth.internalGroup], ['internalCompressionMax', 'max_internal_compression', cloth.internalGroup]]) if (has && sim.get(field) != null) cloth[ours] = tidy(sim.get(field));
+  void bag.s.bending_stiffness_max;
+  const key = sim.get('shapekey_rest') ?? 0; if (key > 0) { const name = c.keys?.[key - 1]?.name; if (name) cloth.restKey = name; else left.push('rest_shape_key'); }
+  const weights = readWeights(file, sim.get('effector_weights'), c); if (weights) cloth.fieldWeights = weights;
   const touch = recordAt(file, rec.get('coll_parms'));
   if (touch) {
-    const t = settingsOf(touch, 'CLOTH|collision');
-    cloth.selfCollision = t.s.use_self_collision;
-    cloth.selfDistance = t.s.self_distance_min;
-    notes.push(...t.unused((n) => n === 'collision_quality'));
+    const t = settingsOf(touch, 'CLOTH|collision'); for (const [ours, name] of Object.entries(CLOTH_TOUCH_NAMES)) cloth[ours] = t.s[name];
+    cloth.collisionGroup = group(touch, 'vgroup_objcol'); cloth.selfGroup = group(touch, 'vgroup_selfcol'); void t.s.vertex_group_object_collisions; void t.s.vertex_group_self_collisions;
+    cloth.collisionCollection = c.collection?.(touch.get('group')) ?? null;
+    left.push(...t.unused((n) => n === 'friction' || n === 'damping')); // neither does anything there: how cloth rubs is up to what it meets
   }
-  report(c, c.label, [...notes, ...unused((n) => /^(compression_|goal_|pin_stiffness|gravity|internal_(?!springs)|voxel|bending_stiffness_max)/.test(n))]);
+  report(c, c.label, [...left, ...bag.unused((n) => CLOTH_IDLE.test(n))]);
   return cloth;
 }
 
-/** Soft body. `flags` is the object's own word for what is on (goal 2, edges 4, self collision 512 in Blender's files). */
+/** Soft body, setting for setting. `flags` is the object's own word for what is on. */
 export function readSoftBody(file, rec, flags, c) {
-  const { s, unused } = settingsOf(rec, 'SOFT|settings');
-  const soft = defaultSoftBody();
-  soft.stiffness = flags & 4 ? tidy(clamp01((s.pull + s.push) / 2)) : 0;
-  soft.goal = flags & 2 ? tidy(s.goal_default * s.goal_spring) : 0;
-  void s.goal_default; void s.goal_spring;
-  soft.damping = tidy(clamp01(s.damping * 0.1));
-  soft.aero = tidy(s.aero / 100);
-  soft.selfCollision = (flags & 512) !== 0;
-  soft.ballSize = s.ball_size;
-  const weights = readWeights(file, rec.get('effector_weights'), c);
-  if (weights) soft.fieldWeights = weights;
-  report(c, c.label, unused((n) => /^(step_|error_|use_|choke|fuzzy|location_mass|collision_type|ball_|goal_(min|max))/.test(n) || (n === 'vertex_group_goal' && !(rec.get('vertgroup') ?? 0))));
+  const { s, unused } = settingsOf(rec, 'SOFT|settings'); const soft = defaultSoftBody();
+  for (const [ours, name] of Object.entries(SOFT_NAMES)) soft[ours] = s[name];
+  for (const name of ['goal', 'mass', 'spring']) void s[`vertex_group_${name}`];
+  Object.assign(soft, {
+    useGoal: !!(flags & 2), useEdges: !!(flags & 4), stiffQuads: !!(flags & 8), edgeCollision: !!(flags & 2048), faceCollision: !!(flags & 1024), selfCollision: !!(flags & 512), aeroKind: flags & 16384 ? 'LIFT_FORCE' : 'SIMPLE',
+    goalGroup: groupAt(rec.get('vertgroup') ?? 0, c), massGroup: rec.get('namedVG_Mass') ?? '', springGroup: rec.get('namedVG_Spring_K') ?? '', collisionCollection: c.collection?.(rec.get('collision_group')) ?? null, fieldWeights: readWeights(file, rec.get('effector_weights'), c),
+  });
+  report(c, c.label, unused((n) => /^(gravity|use_diagnose|use_estimate_matrix|location_mass|collision_collection)/.test(n)));
   return soft;
 }
 
 export function readRigidBody(rec, c) {
   const { s, unused } = settingsOf(rec, 'RIGID|settings');
   const body = defaultRigidBody(s.type);
-  Object.assign(body, { mass: s.mass, restitution: s.restitution, friction: s.friction, damping: s.linear_damping, angularDamping: s.angular_damping, kinematic: s.kinematic, enabled: s.enabled });
-  body.shape = s.collision_shape;
+  for (const [ours, name] of Object.entries(RIGID_BODY_NAMES)) body[ours] = s[name];
   if (!RIGID_SHAPES.includes(body.shape)) { c.left.add(`${c.label}: collision shape ${body.shape} became CONVEX_HULL`); body.shape = 'CONVEX_HULL'; }
-  report(c, c.label, unused((n) => /^(mesh_source|deactivate_|use_deactivation|collision_margin)/.test(n)));
+  body.groups = (s.collision_collections ?? []).reduce((m, on, i) => (on ? m | (1 << i) : m), 0);
+  report(c, c.label, unused());
   return body;
 }
 
-/** A joint. The limits and springs of its three axes are one value here: the axes that use them must agree, and it is said when they do not. */
+/** A joint, every axis with its own limits and springs. One that is missing a body does nothing there, so it comes in turned off and says so. */
 export function readRigidConstraint(rec, c) {
-  const { s, unused, peek } = settingsOf(rec, 'RIGIDCON|settings');
+  const { s, unused } = settingsOf(rec, 'RIGIDCON|settings');
   if (!RIGID_CONSTRAINT_TYPES.includes(s.type)) return null;
   const joint = defaultRigidConstraint(s.type);
-  const notes = [];
-  const shared = (name, flags, word) => {
-    const list = AXES.map((a) => s[name(a)]).filter((_, k) => flags[k] || !flags.some(Boolean));
-    if (flags.some(Boolean) && list.some((v) => !same(v, list[0]))) notes.push(`${word} differing by axis`);
-    return list[0];
-  };
-  Object.assign(joint, { enabled: s.enabled, object1: c.link(s.object1), object2: c.link(s.object2), disableCollisions: s.disable_collisions, breaking: s.use_breaking, breakingThreshold: s.breaking_threshold });
-  // Which of its axes a kind of joint limits at all.
-  const [slides, turns] = { HINGE: [[], ['z']], SLIDER: [['x'], []], PISTON: [['x'], ['x']], GENERIC: [AXES, AXES], GENERIC_SPRING: [AXES, AXES] }[s.type] ?? [[], []];
-  const lin = AXES.map((a) => s[`use_limit_lin_${a}`] && slides.includes(a));
-  const ang = AXES.map((a) => s[`use_limit_ang_${a}`] && turns.includes(a));
-  joint.useLimitLin = lin.some(Boolean);
-  joint.useLimitAng = ang.some(Boolean);
-  if (joint.useLimitLin && lin.filter(Boolean).length < slides.length) notes.push('limits on some axes only');
-  if (joint.useLimitAng && ang.filter(Boolean).length < turns.length) notes.push('angle limits on some axes only');
-  joint.limitLinLower = shared((a) => `limit_lin_${a}_lower`, lin, 'limits');
-  joint.limitLinUpper = shared((a) => `limit_lin_${a}_upper`, lin, 'limits');
-  joint.limitAngLower = shared((a) => `limit_ang_${a}_lower`, ang, 'angle limits');
-  joint.limitAngUpper = shared((a) => `limit_ang_${a}_upper`, ang, 'angle limits');
-  const springs = AXES.map((a) => s[`use_spring_${a}`]);
-  joint.springStiffness = shared((a) => `spring_stiffness_${a}`, springs, 'spring stiffness');
-  joint.springDamping = shared((a) => `spring_damping_${a}`, springs, 'spring damping');
-  if (s.type === 'GENERIC_SPRING' && !springs.some(Boolean)) joint.springStiffness = 0;
-  const [slide, turn] = [s.motor_lin_max_impulse, s.motor_ang_max_impulse];
-  Object.assign(joint, { useMotorLin: s.use_motor_lin, motorLinVelocity: s.motor_lin_target_velocity, useMotorAng: s.use_motor_ang, motorAngVelocity: tidy(s.motor_ang_target_velocity * DEG), motorMaxImpulse: joint.useMotorLin && !s.use_motor_ang ? slide : turn });
-  const twists = AXES.some((a) => peek(`use_spring_ang_${a}`));
-  report(c, c.label, [...notes, ...unused((n) => n === 'spring_type' || /solver_iterations$/.test(n) || (!twists && /spring_\w+_ang_/.test(n)))]);
+  for (const [ours, name] of Object.entries(RIGID_JOINT_NAMES)) joint[ours] = s[name];
+  for (const [ours, name] of Object.entries(RIGID_JOINT_ANGLES)) joint[ours] = name.startsWith('motor') ? tidy(s[name] * DEG) : s[name];
+  Object.assign(joint, { object1: c.link(s.object1), object2: c.link(s.object2) });
+  if (joint.enabled && !(joint.object1 && joint.object2)) { joint.enabled = false; c.left.add(`${c.label}: a joint with one body only holds nothing; it is turned off`); }
+  report(c, c.label, unused());
   return joint;
 }
 
@@ -129,9 +106,8 @@ export function readDeflect(file, rec, collides, c) {
   if (collides && rec.get('deflect')) {
     const { s, unused } = settingsOf(rec, 'COLLISION|settings');
     void s.use;
-    // Cloth's friction runs to 80 with 5 the usual, particles' from 0 to 1; one number serves both here, 0.5 the usual.
-    collision = { friction: tidy(Math.max(s.friction_factor, clamp01(s.cloth_friction / 10))), absorption: s.absorption };
-    report(c, `${c.label}: collision`, unused((n) => /^(thickness_|use_culling|use_normal|damping$)/.test(n)));
+    collision = Object.fromEntries(Object.entries(COLLISION_NAMES).map(([ours, name]) => [ours, s[name]]));
+    report(c, `${c.label}: collision`, unused());
   }
   if (rec.get('forcefield')) {
     const bag = settingsOf(rec, 'FIELD|settings');
@@ -140,11 +116,10 @@ export function readDeflect(file, rec, collides, c) {
     const notes = [];
     field = { ...defaultField(kind), strength: s.strength, shape: s.shape, falloffShape: s.falloff_type, zDirection: s.z_direction, falloff: s.falloff_power, useMin: s.use_min_distance, minDistance: s.distance_min, useMax: s.use_max_distance, maxDistance: s.distance_max,
       radialFalloff: s.radial_falloff, useRadialMin: s.use_radial_min, radialMin: s.radial_min, useRadialMax: s.use_radial_max, radialMax: s.radial_max, noise: s.noise, seed: s.seed, absorption: s.use_absorption,
-      flow: s.flow, useDensity: s.use_smoke_density, source: c.link(s.source_object) };
+      flow: s.flow, useDensity: s.use_smoke_density, globalCoords: kind === 'TURBULENCE' && s.use_global_coords, gravityFalloff: s.use_gravity_falloff, source: c.link(s.source_object) };
     // These words of the file mean other things to other kinds of field.
     for (const n of ['linear_drag', 'quadratic_drag', 'inflow', 'use_global_coords', 'use_object_coords', 'use_multiple_springs', 'use_2d_force', 'texture_mode', 'texture_nabla', 'harmonic_damping', 'rest_length']) void s[n];
-    field.damping = s.harmonic_damping;
-    if (kind === 'HARMONIC' || s.size) field.size = s.size;
+    field.damping = s.harmonic_damping; field.size = s.size;
     if (kind === 'GUIDE') {
       const names = { guideMinDistance: 'guide_minimum', guideFree: 'guide_free', guideAdditive: 'use_guide_path_add', guideClump: 'guide_clump_amount', guideClumpShape: 'guide_clump_shape', guideKinkAxis: 'guide_kink_axis', guideKinkFrequency: 'guide_kink_frequency', guideKinkShape: 'guide_kink_shape', guideKinkAmplitude: 'guide_kink_amplitude', guideKink: 'guide_kink_type' };
       for (const [ours, name] of Object.entries(names)) field[ours] = s[name];
@@ -153,12 +128,7 @@ export function readDeflect(file, rec, collides, c) {
     }
     if (kind === 'TEXTURE') {
       Object.assign(field, { textureMode: s.texture_mode, nabla: s.texture_nabla, use2d: s.use_2d_force, objectCoords: s.use_object_coords });
-      const kinds = { 1: 'CLOUDS', 2: 'WOOD', 5: 'BLEND', 8: 'IMAGE', 12: 'VORONOI' };
-      const texture = recordAt(file, rec.get('tex'));
-      const theirs = texture?.get('type');
-      field.texture = kinds[theirs] ?? 'CLOUDS';
-      if (texture && !kinds[theirs]) notes.push('its kind of texture (clouds stand in)');
-      if (field.texture === 'IMAGE') field.image = c.image?.(texture.get('ima')) ?? null;
+      field.texture = c.texture?.(rec.get('tex')) ?? '';
     }
     report(c, `${c.label}: force field`, [...notes, ...bag.unused((n) => n.startsWith('guide_') || /^(apply_to_|use_root|use_guide)/.test(n) || (n === 'use_gravity_falloff' && kind !== 'FORCE'))]);
   }
@@ -177,7 +147,7 @@ export function readFluid(file, rec, c) {
     const guides = { guiding: s.use_guide, guideSource: s.guide_source, guideParent: c.link(d.get('guide_parent')), guideAlpha: s.guide_alpha, guideBeta: s.guide_beta, guideFactor: s.guide_vel_factor };
     const weights = readWeights(file, d.get('effector_weights'), c);
     if (s.domain_type === 'LIQUID') {
-      const fluid = { ...defaultLiquidDomain(), ...guides, res: s.resolution_max, flip: s.flip_ratio, particlesPerCell: Math.max(1, s.particle_number ** 3), viscosity: s.use_viscosity ? s.viscosity_value : 0, surfaceTension: s.use_diffusion ? s.surface_tension : 0, adaptive: s.use_adaptive_timesteps };
+      const fluid = { ...defaultLiquidDomain(), ...guides, res: s.resolution_max, flip: s.flip_ratio, particlesPerCell: Math.max(1, s.particle_number ** 3), viscosity: s.use_viscosity ? s.viscosity_value : 0, surfaceTension: s.use_diffusion ? s.surface_tension : 0, adaptive: s.use_adaptive_timesteps, speedVectors: s.use_speed_vectors };
       fluid.foam = [s.use_spray_particles, s.use_foam_particles, s.use_bubble_particles].some(Boolean);
       if (weights) fluid.fieldWeights = weights;
       tell(/^(particle_|timesteps_|cfl|use_mesh|mesh_|sndparticle_|use_collision|fractions_|use_fractions|use_tracer|delete_in|use_speed|adapt_|additional_res|alpha|beta|dissolve|use_dissolve|noise_|flame_|burning|vorticity|highres|sys_)/);
@@ -214,31 +184,38 @@ export function readFluid(file, rec, c) {
 const rampOf = (ramp) => Array.from({ length: ramp.get('tot') ?? 0 }, (_, i) => ramp.item('data', i)).filter(Boolean)
   .map((x) => ({ pos: tidy(x.get('pos')), color: tidy([x.get('r'), x.get('g'), x.get('b')]), alpha: tidy(x.get('a') ?? 1) }));
 
-/** Dynamic Paint: a canvas or a brush, whichever the object was last shown as when it is both. */
+/** Dynamic Paint: a canvas with its surfaces, a brush, or a canvas that is a brush as well. */
 export function readDynamicPaint(file, rec, c) {
   const [canvas, brush] = [recordAt(file, rec.get('canvas')), recordAt(file, rec.get('brush'))];
-  if (canvas && brush) c.left.add(`${c.label}: both a canvas and a brush, one of them is used`);
-  if (brush && (!canvas || rec.get('type') === 2)) {
-    const bag = settingsOf(brush, 'PAINT|BRUSH');
-    const { s } = bag;
-    const p = { ...defaultDynamicPaint('BRUSH'), color: tidy(['r', 'g', 'b'].map((k) => brush.get(k) ?? 0)), strength: s.paint_alpha, radius: s.paint_distance, particleRadius: s.solid_radius, particleSmooth: s.smooth_radius, particleSize: s.use_particle_radius, smudge: s.use_smudge ? s.smudge_strength : 0 };
-    void s.paint_color; void s.smudge_strength;
-    p.source = { VOLUME: 'VOLUME', DISTANCE: 'DISTANCE', VOLUME_DISTANCE: 'VOLUME_DISTANCE', PARTICLE_SYSTEM: 'PARTICLES' }[s.paint_source];
-    const notes = [];
-    if (!p.source) { p.source = 'DISTANCE'; notes.push(`paint_source ${s.paint_source}`); }
-    p.falloff = s.proximity_falloff;
-    const ramp = recordAt(file, brush.get('paint_ramp'));
-    if (ramp && rampOf(ramp).length) p.ramp = rampOf(ramp);
-    report(c, c.label, [...notes, ...bag.unused((n) => /^(wave_clamp|ray_direction|velocity_max)/.test(n))]);
-    return p;
-  }
-  const surfaces = canvas ? listOf(file, canvas.sub('surfaces')) : [];
-  if (!surfaces.length) return null;
-  if (surfaces.length > 1) c.left.add(`${c.label}: ${surfaces.length} painted surfaces, the first is used`);
-  const bag = settingsOf(surfaces[0], 'PAINT|CANVAS');
+  const painter = brush && readBrush(file, brush, c);
+  const surfaces = canvas ? listOf(file, canvas.sub('surfaces')).map((x) => readSurface(x, c)) : [];
+  if (!surfaces.length) return painter;
+  const [first, ...more] = surfaces;
+  return { ...first, ...(more.length ? { more } : {}), ...(painter ? { brush: painter } : {}) };
+}
+
+function readBrush(file, brush, c) {
+  const bag = settingsOf(brush, 'PAINT|BRUSH');
+  const { s } = bag;
+  const p = { ...defaultDynamicPaint('BRUSH'), color: tidy(['r', 'g', 'b'].map((k) => brush.get(k) ?? 0)), strength: s.paint_alpha, radius: s.paint_distance, particleRadius: s.solid_radius, particleSmooth: s.smooth_radius, particleSize: s.use_particle_radius, smudge: s.use_smudge ? s.smudge_strength : 0 };
+  void s.paint_color; void s.smudge_strength;
+  p.source = { VOLUME: 'VOLUME', DISTANCE: 'DISTANCE', VOLUME_DISTANCE: 'VOLUME_DISTANCE', PARTICLE_SYSTEM: 'PARTICLES' }[s.paint_source];
+  const notes = [];
+  if (!p.source) { p.source = 'DISTANCE'; notes.push(`paint_source ${s.paint_source}`); }
+  p.falloff = s.proximity_falloff;
+  const ramp = recordAt(file, brush.get('paint_ramp'));
+  if (ramp && rampOf(ramp).length) p.ramp = rampOf(ramp);
+  report(c, c.label, [...notes, ...bag.unused((n) => /^(wave_clamp|ray_direction|velocity_max)/.test(n))]);
+  return p;
+}
+
+function readSurface(surface, c) {
+  const bag = settingsOf(surface, 'PAINT|CANVAS');
   const { s } = bag;
   const p = defaultDynamicPaint('CANVAS');
-  p.surface = ['PAINT', 'DISPLACE', 'WEIGHT', 'WAVE'][surfaces[0].get('type') ?? 0] ?? 'PAINT';
+  p.surface = ['PAINT', 'DISPLACE', 'WEIGHT', 'WAVE'][surface.get('type') ?? 0] ?? 'PAINT';
+  const name = surface.get('name');
+  if (name) p.name = name;
   // Frames until it is gone, as the share lost in each.
   if (s.use_dissolve) p.fade = tidy(1 / Math.max(1, s.dissolve_speed));
   if (s.use_spread) p.spread = tidy(clamp01(s.spread_speed * 0.25));
@@ -253,7 +230,10 @@ export function readDynamicPaint(file, rec, c) {
 
 // ─────────────── particles
 
-const PARTICLE_QUIET = /^(child_(?!length|parting)|rendered_child|adaptive_|keys_step|color_|render_step|subframes|timestep|time_tweak|courant|jitter|userjit|material|use_hair_bspline|shape|root_radius|tip_radius|radius_scale|use_close|use_modifier|path_|trail|virtual|kink_|clump_noise|clump_shape|roughness_\w+_size|roughness_end_shape|line_|effect_hair|integrator|use_even|use_emit|distribution|angular_velocity_mode|rotation_mode|grid_|use_scale_instance|use_strand|react|use_react|normal_factor|hair_length)/;
+const PARTICLE_QUIET = /^(child_(?!length|parting)|rendered_child|adaptive_|keys_step|color_|render_step|subframes|timestep|time_tweak|courant|jitter|userjit|material|use_hair_bspline|shape|root_radius|tip_radius|radius_scale|use_close|use_modifier|path_|trail|virtual|line_|effect_hair|integrator|use_even|use_emit|distribution|angular_velocity_mode|rotation_mode|grid_|use_scale_instance|use_strand|react|use_react|normal_factor|hair_length)/;
+
+/** The line of a curve of the file, as text; null without points. */
+const curveOf = (file, pointer) => { const mapping = recordAt(file, pointer); const points = mapping && readCurveMapping(file, mapping)[0]; return points ? `~ ${curveText(points.map(({ x, y, handle }) => [tidy(x), tidy(y), handle]))}` : null; };
 
 /** One particle system: `psys` is the object's own part of it, what it points at the settings. */
 export function readParticles(file, psys, c) {
@@ -274,12 +254,21 @@ export function readParticles(file, psys, c) {
   const flows = { 4: 'LIQUID', 5: 'SPRAY', 6: 'BUBBLE', 7: 'FOAM' }[part.get('type')];
   if (flows) { report(c, c.label, bag.unused((n) => n === 'physics_type' || PARTICLE_QUIET.test(n))); return Object.assign(p, { kind: 'EMITTER', fluidSource: flows, velocity: 0, randomVelocity: 0 }); }
   if (part.get('type') > 7) return null;
-  if (s.child_type !== 'NONE') { p.children = s.rendered_child_count; p.childRadius = s.child_radius; void s.child_percent; }
+  if (s.child_type !== 'NONE') { p.children = s.rendered_child_count; p.childRadius = s.child_radius; void s.child_percent; Object.assign(p, readChildShape(s, (text) => notes.push(text), (name) => curveOf(file, part.get(name)))); }
+  if (s.damping && p.kind !== 'HAIR') p.damping = tidy(s.damping);
+  const slots = readTextureSlots(file, part, { ...c, say: (text) => notes.push(text) });
+  if (slots.length) p.textures = slots;
   const what = s.render_type;
   const instance = c.link(s.instance_object);
   if (what === 'OBJECT' && instance) Object.assign(p, { renderAs: 'OBJECT', instanceObject: instance });
-  else if (what === 'COLLECTION') { const first = c.firstOf?.(part.get('instance_collection')); if (first) Object.assign(p, { renderAs: 'OBJECT', instanceObject: first }); notes.push('instances of a whole collection (its first object is used)'); }
-  else if (what === 'NONE' || what === 'LINE' || (what === 'PATH' && p.kind !== 'HAIR')) notes.push(`render_type ${what}`);
+  else if (what === 'COLLECTION') { const held = c.collection?.(part.get('instance_collection') ?? part.get('dup_group')); if (held) Object.assign(p, { renderAs: 'COLLECTION', instanceCollection: held, wholeCollection: Boolean(s.use_whole_collection), pickRandom: Boolean(s.use_collection_pick_random) }); }
+  else if (what === 'NONE' && p.kind !== 'HAIR') p.renderAs = 'NONE';
+  else if (what === 'LINE' || (what === 'PATH' && p.kind !== 'HAIR')) notes.push(`render_type ${what}`);
+  Object.assign(p, {
+    sizeRandom: s.size_random ?? 0, rotations: Boolean(s.use_rotations), rotationAxis: { NOR: 'NORMAL', NOR_TAN: 'NORMAL_TANGENT', VEL: 'VELOCITY', GLOB_X: 'GLOBAL_X', GLOB_Y: 'GLOBAL_Y', GLOB_Z: 'GLOBAL_Z', OB_X: 'OBJECT_X', OB_Y: 'OBJECT_Y', OB_Z: 'OBJECT_Z' }[s.rotation_mode] ?? 'NONE',
+    rotationRandom: s.rotation_factor_random ?? 0, phase: s.phase_factor ?? 0, phaseRandom: s.phase_factor_random ?? 0, spin: s.angular_velocity_mode === 'RAND' ? 'RANDOM' : s.angular_velocity_mode ?? 'NONE', spinFactor: s.angular_velocity_factor ?? 1, spinDynamic: Boolean(s.use_dynamic_rotation),
+    instanceRotation: Boolean(s.use_rotation_instance), instanceScale: s.use_scale_instance !== false,
+  });
   p.physics = s.physics_type === 'NO' ? 'NEWTON' : s.physics_type;
   if (s.physics_type === 'NO') Object.assign(p, { velocity: 0, randomVelocity: 0, gravity: 0 });
   for (const target of listOf(file, psys.sub('targets'))) {
@@ -318,7 +307,8 @@ function readBoids(file, part, c, notes) {
     landSpeedMax: s.land_speed_max, landAcc: s.land_acc_max, landTurn: s.land_ave_max, landSpace: s.land_personal_space, jumpSpeed: s.land_jump_speed, stickForce: s.land_stick_force, height: s.height,
     health: s.health, strength: s.strength, aggression: s.aggression, accuracy: s.accuracy, range: s.range,
   });
-  notes.push(...unused((n) => n === 'bank' || n === 'pitch'));
+  Object.assign(b, { bank: s.bank, pitch: s.pitch });
+  notes.push(...unused());
   const states = listOf(file, rec.sub('states')).map((st) => {
     const state = defaultBoidState(st.get('name') || 'State', []);
     state.ruleSet = ['FUZZY', 'RANDOM', 'AVERAGE'][st.get('ruleset_type') ?? 0] ?? 'FUZZY';

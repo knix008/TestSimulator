@@ -2,8 +2,8 @@
 // iterator that stands on it, values of a line of the line itself; shaders change a stroke's points and their look.
 import { v3 } from './mesh.js';
 import { Vector } from './pymath.js';
-import { NATURE, depthAt, rayHits, sightOf } from './viewmap.js';
-import { AlongNature, Noise, Sketchy, Stroke, StrokeVertex, angleAt, between, dist2, materialAt, normalAt, resampled, tangentAt } from './strokes.js';
+import { NATURE, rayHits, sightOf } from './viewmap.js';
+import { AlongNature, Noise, Sketchy, Stroke, StrokeVertex, angleAt, dist2, inTurn, materialAt, normalAt, resampled, tangentAt } from './strokes.js';
 import { GEOMETRY, keepPoints, materialValue, redraw, smoothStroke } from './linestyle.js';
 import { paintStrokes } from './strokepaint.js';
 
@@ -117,6 +117,18 @@ function gapAt(map, e) {
   return clamp(best.gap / map.depth, 0, 1);
 }
 
+/** Whether the line from a to b touches the box lo … hi. */
+function meets(a, b, lo, hi) {
+  let [from, to] = [0, 1];
+  for (let k = 0; k < 2; k++) {
+    const d = b[k] - a[k];
+    if (Math.abs(d) < 1e-12) { if (a[k] < lo[k] || a[k] > hi[k]) return false; continue; }
+    const [x, y] = [(lo[k] - a[k]) / d, (hi[k] - a[k]) / d];
+    from = Math.max(from, Math.min(x, y)); to = Math.min(to, Math.max(x, y));
+  }
+  return from <= to;
+}
+
 // ───────────────────────────────────────────── colour, by brightness
 
 const toLuv = (c) => {
@@ -136,7 +148,7 @@ const fromLuv = ([L, u, v]) => {
 };
 
 export function styleLibrary(t) {
-  const { define, method, types, int, isA, ask, test, state, num, flt, tuple, raise, native, make, interp, PyInstance, lazy } = t;
+  const { define, method, types, int, ask, test, state, num, flt, tuple, raise, native, make, interp, PyInstance, lazy } = t;
   const { UnaryPredicate0D, UnaryPredicate1D, BinaryPredicate1D, StrokeShader, ChainingIterator, Interface0DIterator } = types;
 
   // ───────────────────────────────────────── values at a point
@@ -294,7 +306,7 @@ export function styleLibrary(t) {
     QuantitativeInvisibilityRangeUP1D: unary('QuantitativeInvisibilityRangeUP1D', (inter, a, b) => { const q = invisibility(inter); return q >= a && q <= b; }, 'qi_start, qi_end'),
     ShapeUP1D: unary('ShapeUP1D', (inter, first) => shapesOf(inter).some((s) => s.id === first), 'first, second=0'),
     ObjectNamesUP1D: unary('ObjectNamesUP1D', (inter, names, negative) => { const list = [...interp.iterate(names)]; return shapesOf(inter).some((s) => list.includes(s.name)) !== Boolean(negative); }, 'names, negative=False'),
-    WithinImageBoundaryUP1D: unary('WithinImageBoundaryUP1D', (inter, x0, y0, x1, y1) => t.pointsIn(inter).some(({ p2 }) => p2[0] >= x0 && p2[0] <= x1 && p2[1] >= y0 && p2[1] <= y1), 'xmin, ymin, xmax, ymax'),
+    WithinImageBoundaryUP1D: unary('WithinImageBoundaryUP1D', (inter, x0, y0, x1, y1) => t.pointsIn(inter).some(({ p2 }, i, all) => meets(p2, all[i + 1]?.p2 ?? p2, [x0, y0], [x1, y1])), 'xmin, ymin, xmax, ymax'),
     EqualToTimeStampUP1D: unary('EqualToTimeStampUP1D', (inter, ts) => (inter.js.time ?? 0) === ts, 'ts'),
     EqualToChainingTimeStampUP1D: unary('EqualToChainingTimeStampUP1D', (inter, ts) => t.edgesOf(inter).every((e) => (e.stamp ?? state.stamp + e.chained) === ts), 'ts'),
     DensityLowerThanUP1D: unary('DensityLowerThanUP1D', (inter, limit, sigma) => value('DensityF1D', inter, sigma) < limit, 'threshold, sigma=2'),
@@ -393,11 +405,11 @@ export function styleLibrary(t) {
   const visible = (e) => e.qi === 0;
   const either = (shown, share, l) => filling(shown, (links) => Math.max(shownLength(links, shown) * share, l));
   /** The contour of everything together: from outline to outline with nothing behind them. */
-  const outer = { next: (vertex, edge) => vertex.edges.find((x) => x.edge !== edge && x.edge.externalContour && !x.edge.chained)?.edge ?? null };
+  const outer = { next: (vertex, edge) => vertex.edges.find((x) => x.edge !== edge && x.edge.externalContour && x.edge.qi === 0 && !x.edge.chained)?.edge ?? null };
   /** Over every edge about a vertex again and again. */
   class Wander extends Sketchy {
     next(vertex, edge) {
-      const on = this.around(vertex, edge).find((x) => this.fits(x.edge))?.edge;
+      const on = inTurn(vertex, edge, this.around(vertex, edge)).reverse().find((x) => this.fits(x.edge))?.edge;
       return on ?? (this.fits(edge) ? edge : null);
     }
   }
@@ -472,7 +484,7 @@ export function styleLibrary(t) {
     SamplingShader: shader('SamplingShader', (s, step) => s.resample(step), 'sampling'),
     SmoothingShader: shader('SmoothingShader', (s, n, point, curvature, difference, anisoPoint, anisoNormal, anisoCurvature, factor) => smoothStroke(s, { iterations: n, point, curvature, difference, anisoPoint, anisoNormal, anisoCurvature, factor }), 'num_iterations=100, factor_point=0.1, factor_curvature=0, factor_curvature_difference=0.2, aniso_point=0, aniso_normal=0, aniso_curvature=0, carricature_factor=1'),
     SpatialNoiseShader: shader('SpatialNoiseShader', (s, amplitude, scale, octaves, smooth, pureRandom) => { if (s.verts.length > 1) GEOMETRY.SPATIAL_NOISE(s, { amplitude, scale, octaves, smooth, pureRandom }, ctx()); }, 'amount, scale, num_octaves, smooth, pure_random'),
-    TipRemoverShader: shader('TipRemoverShader', bent('TIP_REMOVER', (length) => ({ length })), 'tip_length'),
+    TipRemoverShader: shader('TipRemoverShader', bent('TIP_REMOVER', (length) => ({ length, even: true })), 'tip_length'),
     ConstantColorShader: shader('ConstantColorShader', (s, r, g, b, a) => s.verts.forEach((v) => paint(v, [r, g, b], a)), 'red, green, blue, alpha=1'),
     IncreasingColorShader: shader('IncreasingColorShader', (s, ...c) => fade(s, c.slice(0, 4), c.slice(4), step01), 'red_min, green_min, blue_min, alpha_min, red_max, green_max, blue_max, alpha_max'),
     ConstantThicknessShader: shader('ConstantThicknessShader', wide((_, i, s, w) => w), 'thickness'),
@@ -536,7 +548,7 @@ export function styleLibrary(t) {
     pyBackboneStretcherShader: shader('pyBackboneStretcherShader', (s, l) => stretch(s, l), 'l'),
     pyBackboneStretcherNoCuspShader: shader('pyBackboneStretcherNoCuspShader', (s, l) => stretch(s, l, cusp), 'l'),
     pyLengthDependingBackboneStretcherShader: shader('pyLengthDependingBackboneStretcherShader', (s, k) => stretch(s, s.length * k), 'l'),
-    pyTipRemoverShader: shader('pyTipRemoverShader', bent('TIP_REMOVER', (length) => ({ length })), 'l'),
+    pyTipRemoverShader: shader('pyTipRemoverShader', bent('TIP_REMOVER', (length) => ({ length, even: true })), 'l'),
     pyTVertexRemoverShader: shader('pyTVertexRemoverShader', (s) => {
       if (s.verts.length < 4) return;
       const isT = (v) => ((v.sv?.nature ?? 0) & NATURE.T_VERTEX) !== 0;
@@ -547,7 +559,7 @@ export function styleLibrary(t) {
     pySinusDisplacementShader: shader('pySinusDisplacementShader', (s, f, a) => { const n = s.verts.map((_, i) => right(s.verts, i)); s.verts.forEach((v, i) => { const k = a * (1 - 2 * Math.abs(v.u - 0.5)) * Math.cos(f * v.u * 2 * Math.PI); v.p2 = [v.p2[0] + n[i][0] * k, v.p2[1] + n[i][1] * k]; }); }, 'f, a'),
     pyPerlinNoise1DShader: shader('pyPerlinNoise1DShader', (s, f, a, o, seed) => noisy(f, a, o, seed, (v) => [v.s, 0.5])(s), 'freq=10, amp=10, oct=4, seed=-1'),
     pyPerlinNoise2DShader: shader('pyPerlinNoise2DShader', (s, f, a, o, seed) => noisy(f, a, o, seed, (v) => v.p2)(s), 'freq=10, amp=10, oct=4, seed=-1'),
-    pyDiffusion2Shader: shader('pyDiffusion2Shader', (s, k, n) => { for (let r = 0; r < n; r++) { const { verts } = s; const to = verts.map((v, i) => { const m = right(verts, i); const c = k * signedBend(verts, i); return [v.p2[0] + m[0] * c, v.p2[1] + m[1] * c]; }); verts.forEach((v, i) => { v.p2 = to[i]; }); } }, 'lambda1, nbIter'),
+    pyDiffusion2Shader: shader('pyDiffusion2Shader', (s, k, n) => { for (let r = 1; r < n; r++) s.verts.forEach((v, i, verts) => { const m = right(verts, i); const c = k * Math.abs(bend(verts, i)); v.p2 = [v.p2[0] + m[0] * c, v.p2[1] + m[1] * c]; }); }, 'lambda1, nbIter'),
     pyGuidingLineShader: shader('pyGuidingLineShader', (s) => {
       // The stroke turns about its middle until it is the straight line from end to end.
       const { verts } = s;
@@ -576,20 +588,14 @@ export function styleLibrary(t) {
       sides(s, turns, () => [[place(-e1 - l, -e2), place(e1 + l, -e2)], [place(e1, -e2 - l), place(e1, e2 + l)], [place(e1 + l, e2), place(-e1 - l, e2)], [place(-e1, e2 + l), place(-e1, -e2 - l)]]);
     }, 'turns=1, bb_len=10, mult=1'),
   };
-  const signedBend = (verts, i) => {
-    if (!i || i >= verts.length - 1) return 0;
-    const [a, p, b] = [verts[i - 1].p2, verts[i].p2, verts[i + 1].p2];
-    return Math.sign((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) * bend(verts, i);
-  };
 
   // ───────────────────────────────────────── helpers
 
-  const { PyIter } = t;
   const gen = (name, f) => native(name, (args, kwargs) => lazy(name, () => f(args, kwargs)));
   const strokeVerts = (s) => s.js.verts;
   const standing = (s, i) => { const it = new PyInstance(Interface0DIterator); it.js = { list: () => strokeVerts(s), i, dir: 1, started: false, kind: types.StrokeVertex }; return it; };
-  /** The right-hand normal of a drawn line at a point, from where its points are now. */
-  const drawnNormal = (list, i) => v2(right(list, i));
+  /** The left-hand normal of a drawn line at a point, from where its points are now. */
+  const drawnNormal = (list, i) => v2(normalAt(list, i));
   const here = (it) => [it.js.list(), it.js.i];
   const ranged = (d, lo, hi, norm) => flt(clamp(d, lo, hi) === d ? (d - lo) / (norm || 1) : d < lo ? 0 : (hi - lo) / (norm || 1));
   const BoundingBox = define('BoundingBox', null, {
@@ -656,7 +662,7 @@ export function styleLibrary(t) {
     }),
     stroke_normal: gen('stroke_normal', function* normals([s]) { const l = strokeVerts(s); for (let i = 0; i < l.length; i++) yield drawnNormal(l, i); }),
     normal_at_I0D: native('normal_at_I0D', ([it]) => drawnNormal(...here(it))),
-    angle_x_normal: native('angle_x_normal', ([it]) => flt(Math.acos(clamp(right(...here(it))[0], -1, 1)))),
+    angle_x_normal: native('angle_x_normal', ([it]) => flt(Math.acos(clamp(normalAt(...here(it))[0], -1, 1)))),
     rgb_to_bw: native('rgb_to_bw', ([r, g, b]) => flt(0.35 * num(r) + 0.45 * num(g) + 0.2 * num(b))),
     getSquareSegmentDistance: native('getSquareSegmentDistance', ([p, a, b]) => {
       const [q, u, w] = [p, a, b].map((x) => Array.from(x, num));
@@ -673,7 +679,7 @@ export function styleLibrary(t) {
     iter_distance_from_camera: gen('iter_distance_from_camera', function* far([s, lo, hi, norm]) { for (const v of strokeVerts(s)) yield tuple([t.wrap(types.StrokeVertex, v), ranged(v3.len(v.p3), num(lo), num(hi), num(norm))]); }),
     iter_distance_from_object: gen('iter_distance_from_object', function* from([s, at, lo, hi, norm]) { const p = t.map().view.toCamera(Array.from(at, num)); for (const v of strokeVerts(s)) yield tuple([t.wrap(types.StrokeVertex, v), ranged(v3.dist(v.p3, p), num(lo), num(hi), num(norm))]); }),
     iter_material_value: gen('iter_material_value', function* values([s, f, name]) { const l = strokeVerts(s); for (let i = 0; i < l.length; i++) { const m = f ? ask(f, standing(s, i)).js : materialAt(state.map, l[i].edge); yield tuple([t.wrap(types.StrokeVertex, l[i]), flt(materialValue(m, name))]); } }),
-    Interface0DIterator, Stroke: types.Stroke, StrokeShader, StrokeVertexIterator: types.StrokeVertexIterator, Vector: interp.modules?.mathutils?.Vector ?? t.vector,
+    Interface0DIterator, Stroke: types.Stroke, StrokeShader, StrokeVertexIterator: types.StrokeVertexIterator, Vector: interp.modules.mathutils.Vector,
   };
   utils.simplifyDouglasPeucker = utils.simplify;
   chainingiterators.CF = ContextFunctions;
@@ -682,6 +688,5 @@ export function styleLibrary(t) {
   const functions = { ...functions0, ...functions1, integrate, CF: ContextFunctions, IntegrationType: types.IntegrationType };
   Object.assign(predicates, { Id: types.Id, IntegrationType: types.IntegrationType, Nature: types.Nature, TVertex: types.TVertex, Interface0DIterator, UnaryPredicate0D, UnaryPredicate1D, BinaryPredicate1D });
   Object.assign(shaders, { StrokeShader, StrokeAttribute: types.StrokeAttribute, StrokeVertex: types.StrokeVertex, StrokeVertexIterator: types.StrokeVertexIterator, Interface0DIterator, Nature: types.Nature });
-  void PyIter; void isA; void between; void depthAt; void GEOMETRY;
   return { functions, predicates, chainingiterators, shaders, utils };
 }

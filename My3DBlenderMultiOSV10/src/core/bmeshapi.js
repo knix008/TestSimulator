@@ -1,7 +1,8 @@
 // `bmesh` for scripts: a mesh taken apart into vertices, edges and faces that know each other, changed freely, and put back.
 import { applyModifier } from './modifiers.js';
-import { createMesh, cubeMesh, cylinderMesh, faceNormal, icoSphereMesh, selectAll, uvSphereMesh } from './mesh.js';
-import { bevelEdges, insetFaces, mergeByDistance, recalcNormals, subdivideFaces, triangulateFaces } from './meshops.js';
+import { createMesh, cubeMesh, cylinderMesh, edgeKey as keyOf, faceNormal, icoSphereMesh, selectAll, setEdgeSelection, uvSphereMesh } from './mesh.js';
+import { bevelEdges, insetFaces, mergeByDistance, recalcNormals, triangulateFaces } from './meshops.js';
+import { subdivideEdges } from './meshsubdiv.js';
 import { insetRegion } from './meshtools.js';
 import { Matrix, Vector } from './pymath.js';
 
@@ -203,7 +204,11 @@ export function bmeshModule({ raise, native, toJS, API, raw, touch }) {
     }),
     remove_doubles: op('remove_doubles', (bm, { dist = 0.0001 }) => { bm.reset(whole(bm.plain(), (m) => mergeByDistance(m, dist, true))); }),
     bevel: op('bevel', (bm, { geom, offset = 0, segments = 1, profile = 0.5 }) => { const g = geomOf(geom); const on = new Set([...g.verts, ...g.edges.flatMap((e) => e.verts)]); work(bm, (v) => on.has(v), () => false, (m) => bevelEdges(m, offset, { segments, profile })); }),
-    subdivide_edges: op('subdivide_edges', (bm, { edges = bm.edges, cuts = 1 }) => { const on = new Set(edges.flatMap((e) => e.verts)); work(bm, (v) => on.has(v), (f) => f.verts.every((v) => on.has(v)), (m) => subdivideFaces(m, cuts)); }),
+    subdivide_edges: op('subdivide_edges', (bm, { edges = bm.edges, cuts = 0, smooth = 0, fractal = 0, along_normal = 0, seed = 0, quad_corner_type = 'STRAIGHT_CUT', use_grid_fill = false, use_single_edge = false }) => {
+      const number = new Map([...bm.verts].map((v, i) => [v, i]));
+      const keys = [...edges].map((e) => keyOf(number.get(e.verts[0]), number.get(e.verts[1])));
+      work(bm, () => false, () => false, (m) => { setEdgeSelection(m, keys); subdivideEdges(m, cuts, { smooth, fractal, alongNormal: along_normal, seed, corner: quad_corner_type, grid: use_grid_fill, single: use_single_edge }); });
+    }),
     inset_region: op('inset_region', (bm, { faces, thickness = 0, depth = 0 }) => { const on = new Set(faces); work(bm, () => false, (f) => on.has(f), (m) => insetRegion(m, thickness, depth)); }),
     inset_individual: op('inset_individual', (bm, { faces, thickness = 0, depth = 0 }) => { const on = new Set(faces); work(bm, () => false, (f) => on.has(f), (m) => insetFaces(m, thickness, depth)); }),
     solidify: op('solidify', (bm, { geom, thickness = 0 }) => {

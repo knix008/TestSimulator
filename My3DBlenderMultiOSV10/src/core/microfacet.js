@@ -201,6 +201,20 @@ export function drawMirror(f, view, r1, r2) {
   };
   return { h: world, c, keep };
 }
+/** How often a ray seen along `view` is sent to `light` by the mirrors drawMirror draws, per solid angle; with `eta`, through them. Infinity where there is but one way. */
+export function mirrorChance(f, view, light, eta = 0) {
+  if (f.flat) return Infinity;
+  const m = eta ? bentThrough(f, view, light, eta) : mirrored(f, view, light);
+  if (!m || !(m.k > 0)) return 0;
+  const z = v3.dot(light, f.n);
+  // The light sent over the share that gets away (drawMirror's keep).
+  if (f.kind === 'SHIRLEY' && !eta) return (m.k * Math.max(f.z, z)) / z;
+  const [a, b] = eta ? [Math.sqrt(f.ax * f.ay), Math.sqrt(f.ax * f.ay)] : [f.ax, f.ay];
+  const other = lambda(f.kind === 'SHIRLEY' ? 'GGX' : f.kind, a, b, v3.dot(light, f.t), v3.dot(light, f.b), z);
+  if (f.kind === 'GGX') return (m.k * (1 + f.own + other)) / (1 + f.own);
+  const h = v3.norm(eta ? v3.mul(v3.add(v3.mul(light, eta), view), -1) : v3.add(view, light));
+  return (m.k * f.z * Math.max(1e-6, Math.abs(v3.dot(h, f.n))) * (1 + f.own + other)) / Math.max(1e-6, m.c);
+}
 /** The way a ray seen along `view` goes on behind a mirror, or null when all of it comes back. */
 export function bend(view, h, c, eta) {
   const s = 1 - (1 - c * c) / (eta * eta);

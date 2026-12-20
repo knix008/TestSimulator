@@ -19,7 +19,7 @@ export function queryAll(selector) {
 }
 
 /** Opens a dialog; returns { close, body, root }. `id`: an open dialog of the same id comes to the front instead. */
-export async function openDialog({ id, title, icon: name, width = 480, height = 400, body, actions = null, onClose = null, modal = true }) {
+export async function openDialog({ id, title, icon: name, width = 480, height = 400, body, actions = null, onClose = null, modal = true, escape = true, resizable = false }) {
   const existing = id && [...openDialogs].find((d) => d.id === id);
   if (existing) { existing.focus(); return existing; }
   const content = h('div', { className: 'dialog-body' }, body);
@@ -34,7 +34,7 @@ export async function openDialog({ id, title, icon: name, width = 480, height = 
     else dialog.backdrop?.remove();
     document.removeEventListener('keydown', onKey, true);
   };
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  const onKey = (e) => { if (escape && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   const head = h('header', { className: 'popup-title' },
     h('span', { className: 'popup-heading' }, name ? icon(name, 15) : null, h('strong', null, title)),
     h('button', { type: 'button', className: 'popup-close', title: t('Close', '닫기'), dataset: { testid: 'dialog-close' }, onClick: close }, icon('close', 13)));
@@ -60,9 +60,19 @@ export async function openDialog({ id, title, icon: name, width = 480, height = 
   box.style.width = `${width}px`;
   box.style.height = `${height}px`;
   dialog.backdrop = h('div', { className: `popup-backdrop${modal ? '' : ' modeless'}`, onPointerdown: (e) => { if (e.target === dialog.backdrop && modal) close(); } }, box);
+  if (resizable) floats(box, head);
   document.querySelector('.app').append(dialog.backdrop);
   document.addEventListener('keydown', onKey, true);
   return dialog;
+}
+
+/** A window in the page that its title moves and its corner sizes. */
+function floats(box, head) {
+  box.classList.add('floating');
+  const drag = (e, move) => { if (e.button !== 0 || e.target.closest('button')) return; e.preventDefault(); const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); };
+  let [x, y] = [0, 0];
+  head.addEventListener('pointerdown', (e) => { const r = box.getBoundingClientRect(); const [x0, y0] = [x, y]; drag(e, (m) => { const dx = Math.max(40 - r.right, Math.min(window.innerWidth - 40 - r.left, m.clientX - e.clientX)); const dy = Math.max(-r.top, Math.min(window.innerHeight - 34 - r.top, m.clientY - e.clientY)); x = x0 + dx; y = y0 + dy; box.style.translate = `${x}px ${y}px`; }); });
+  box.append(h('span', { className: 'size-grip popup-grip', dataset: { testid: 'dialog-grip' }, onPointerdown: (e) => { const r = box.getBoundingClientRect(); const [x0, y0] = [x, y]; drag(e, (m) => { const w = Math.max(240, Math.min(window.innerWidth - 20, r.width + m.clientX - e.clientX)); const high = Math.max(140, Math.min(window.innerHeight - 20, r.height + m.clientY - e.clientY)); box.style.width = `${w}px`; box.style.height = `${high}px`; x = x0 + (w - r.width) / 2; y = y0 + (high - r.height) / 2; box.style.translate = `${x}px ${y}px`; }); } }, gripDots()));
 }
 
 export function closeAllDialogs() {

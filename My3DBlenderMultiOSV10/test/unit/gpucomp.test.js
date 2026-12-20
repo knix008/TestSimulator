@@ -29,7 +29,7 @@ test('every compositor node is either drawn on the card or named, with the reaso
 
 test('without a graphics card the GPU compositor gives the CPU picture, to the bit, and leaves the nodes as they were', () => {
   const before = Object.fromEntries(Object.entries(NODE_TYPES).map(([k, v]) => [k, v.run]));
-  const graph = chain('CMP_RENDER_LAYERS', ['CMP_BLUR', { Size: 3 }], 'CMP_GLARE', 'CMP_OUTPUT');
+  const graph = chain('CMP_RENDER_LAYERS', ['CMP_BLUR', { Size: [3, 3, 0] }], 'CMP_GLARE', 'CMP_OUTPUT');
   const source = picture(24, 16);
   const [cpu, gpu] = [evalCompositor(graph, source), evalCompositorGPU(graph, source)];
   assert.deepEqual([gpu.width, gpu.height], [24, 16]);

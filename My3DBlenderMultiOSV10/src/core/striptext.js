@@ -29,14 +29,28 @@ let missing = null;
 /** The font for letters that the chosen one lacks, and who is told when there is none yet. */
 export const setTextFallback = (family) => { fallback = family; };
 export const onMissingLetter = (hook) => { missing = hook; };
+/**
+ * Draws letters of fonts whose files cannot be read (a browser shows installed fonts but does not hand them out):
+ * { metrics(family) → { ascent, descent }, advance(code, family) } in thousandths of the size, { cover(glyphs, size, w, h, { lean, bold }) → how much each pixel is covered }.
+ */
+let painter = null;
+export const setLetterPainter = (p) => { painter = p; painted.clear(); };
+const painted = new Map();
+function paintedFace(family) {
+  if (!painter) return null;
+  let face = painted.get(family);
+  if (!face) painted.set(family, face = { family, drawn: true, unitsPerEm: 1000, lineGap: 0, ...painter.metrics(family), glyphIndex: (code) => code, advance: (code) => painter.advance(code, family), outline: () => [] });
+  return face;
+}
+const mainFace = (font) => (font ? getFont(font) ?? paintedFace(font) ?? bundled : bundled);
 const isBlank = (code) => code === 32 || code === 160 || code === 0x3000;
 function faceFor(font, code) {
-  const own = (font && getFont(font)) || bundled;
+  const own = mainFace(font);
   if (isBlank(code) || own.glyphIndex(code)) return own;
   const other = fallback && getFont(fallback);
   if (other?.glyphIndex(code)) return other;
   if (!other) missing?.();
-  return own;
+  return paintedFace('sans-serif') ?? own;
 }
 
 /** Bold widens the letters by a share of their size and italic leans them, as fonts without faces of their own are treated. */
@@ -50,7 +64,7 @@ const LEAN = 0.1797;
  */
 export function layoutText(s, w, h, k = 1) {
   const size = Math.max(1, (s.size ?? 60) * k);
-  const main = (s.font && getFont(s.font)) || bundled;
+  const main = mainFace(s.font);
   const em = (v) => (v / main.unitsPerEm) * size;
   const lineHeight = Math.max(1, Math.round(em(main.ascent - main.descent + (main.lineGap ?? 0))));
   const step = lineHeight * (s.lineSpacing ?? 1);
@@ -138,6 +152,8 @@ export function textCoverage(layout, s, w, h) {
       for (let j = 0; j < out.length; j++) if (more[j] > out[j]) out[j] = more[j];
     }
   }
+  const drawn = layout.glyphs.filter((g) => g.face?.drawn && !isBlank(g.code));
+  if (drawn.length) { const more = painter.cover(drawn, layout.size, w, h, { lean: s.italic ? LEAN : 0, bold: s.bold ? BOLD : 0 }); out = out.slice(); for (let j = 0; j < out.length; j++) if (more[j] > out[j]) out[j] = more[j]; }
   // Letters come out a little heavier than what they cover, so that thin ones can be read.
   for (let i = 0; i < out.length; i++) if (out[i] > 0 && out[i] < 1) out[i] **= 0.71;
   return out;
@@ -246,7 +262,7 @@ export function indexAt(layout, x, y) {
 }
 
 /**
- * One step of writing. `edit` = { at, from } (caret, and where the selection started), counted in characters. Returns the new { text, at, from }.
+ * One step of writing. `edit` = { at, from, home } (caret, and where the selection started), counted in characters. Returns the new { text, at, from }.
  * `what`: { insert } | { erase: 'left' | 'right' | 'word-left' | 'word-right' } | { move: 'left' | 'right' | 'word-left' | 'word-right' | 'home' | 'end' | 'start' | 'finish' | 'up' | 'down', select } | { all: true }.
  */
 export function editText(text, edit, what, layout = null) {
@@ -257,30 +273,32 @@ export function editText(text, edit, what, layout = null) {
   const [lo, hi] = [Math.min(at, from), Math.max(at, from)];
   const word = (i, d) => {
     const solid = (c) => c !== undefined && !/\s/.test(c);
-    if (d < 0) { while (i > 0 && !solid(chars[i - 1])) i--; while (i > 0 && solid(chars[i - 1])) i--; } else { while (i < n && solid(chars[i])) i++; while (i < n && !solid(chars[i])) i++; }
+    if (d < 0) { while (i > 0 && !solid(chars[i - 1])) i--; while (i > 0 && solid(chars[i - 1])) i--; } else { while (i < n && !solid(chars[i])) i++; while (i < n && solid(chars[i])) i++; }
     return i;
   };
   const cut = (a, b, put = '') => { const more = [...put]; return { text: [...chars.slice(0, a), ...more, ...chars.slice(b)].join(''), at: a + more.length, from: a + more.length }; };
-  if (what.all) return { text, at: n, from: 0 };
+  // Marking everything leaves the caret where it was: it goes on from there (`home`).
+  if (what.all) return { text, at: n, from: 0, home: edit.home ?? at };
   if (what.insert !== undefined) return cut(lo, hi, what.insert);
   if (what.erase) {
     if (hi > lo) return cut(lo, hi);
     const to = { left: at - 1, right: at + 1, 'word-left': word(at, -1), 'word-right': word(at, 1) }[what.erase];
     return cut(Math.max(0, Math.min(at, to)), Math.min(n, Math.max(at, to)));
   }
-  let to = at;
+  const here = !what.select && edit.home != null ? Math.min(n, edit.home) : at;
+  let to = here;
   switch (what.move) {
-    case 'left': to = !what.select && hi > lo ? lo : at - 1; break;
-    case 'right': to = !what.select && hi > lo ? hi : at + 1; break;
-    case 'word-left': to = word(at, -1); break;
-    case 'word-right': to = word(at, 1); break;
+    case 'left': to = here - 1; break;
+    case 'right': to = here + 1; break;
+    case 'word-left': to = word(here, -1); break;
+    case 'word-right': to = word(here, 1); break;
     case 'start': to = 0; break;
     case 'finish': to = n; break;
     default: if (layout) {
-      const [x, , , line] = caretAt(layout, at);
+      const [x, , , line] = caretAt(layout, here);
       if (what.move === 'home') to = layout.lines[line].from;
       else if (what.move === 'end') to = layout.lines[line].to;
-      else { const next = layout.lines[line + (what.move === 'up' ? -1 : 1)]; to = next ? indexAt(layout, x, next.y) : what.move === 'up' ? 0 : n; }
+      else { const next = layout.lines[line + (what.move === 'up' ? -1 : 1)]; if (next) to = indexAt(layout, x, next.y); }
     }
   }
   to = Math.max(0, Math.min(n, to));

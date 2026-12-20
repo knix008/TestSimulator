@@ -3,13 +3,19 @@
 import { TABLE } from './table.js';
 import { choicesNow, choicesOf, isChoice, rowOf, SHOWS, settingsOf, socketsOf, typeOf } from './sockets.js';
 import { tools } from './eval.js';
+import { Field } from './field.js';
+import { deep } from './each.js';
+import { captured } from './states.js';
 import { functionNodes, sharedNodes } from './nodes-function.js';
 import { fieldNodes } from './nodes-field.js';
 import { geometryNodes } from './nodes-geometry.js';
 import { meshNodes } from './nodes-mesh.js';
+import { topologyNodes } from './nodes-topology.js';
+import { sampleNodes } from './nodes-sample.js';
 import { curveNodes } from './nodes-curve.js';
 import { instanceNodes } from './nodes-instance.js';
 import { volumeNodes } from './nodes-volume.js';
+import { gpNodes } from './nodes-gp.js';
 import { zoneNodes } from './nodes-zone.js';
 import { sceneNodes } from './nodes-scene.js';
 import { formerNodes } from './former.js';
@@ -26,12 +32,12 @@ const firstSockets = {};
 export const idOf = new Map(); // Blender's id → ours
 
 /** Settings that are neither choices nor switches. */
-const SETTING = { Image: { kind: 'image' }, object: { kind: 'object' }, material: { kind: 'material' }, collection: { kind: 'collection' }, image: { kind: 'image' }, font: { kind: 'font' }, integer: { kind: 'int' }, vector: { kind: 'vector' }, rotation_euler: { kind: 'vector', angle: true }, value: { kind: 'color' }, string: { kind: 'text' } };
+const SETTING = { Image: { kind: 'image' }, object: { kind: 'object' }, material: { kind: 'material' }, collection: { kind: 'collection' }, image: { kind: 'image' }, font: { kind: 'font' }, integer: { kind: 'int' }, inspection_index: { kind: 'int' }, vector: { kind: 'vector' }, rotation_euler: { kind: 'vector', angle: true }, value: { kind: 'color' }, string: { kind: 'text' } };
 
 export function installGeometryNodes({ NODE_TYPES, nodeSockets, mutedLinks, rgbToHsv, hsvToRgb }) {
   Object.assign(tools, { NODE_TYPES, nodeSockets, mutedLinks });
   for (const id of FIRST) firstSockets[id] = { inputs: new Set(NODE_TYPES[id].inputs.map((s) => s.name)), outputs: new Set(NODE_TYPES[id].outputs.map((s) => s.name)) };
-  const work = { ...functionNodes({ rgbToHsv, hsvToRgb }), ...fieldNodes, ...geometryNodes, ...meshNodes, ...curveNodes, ...instanceNodes, ...volumeNodes, ...zoneNodes, ...sceneNodes };
+  const work = { ...functionNodes({ rgbToHsv, hsvToRgb }), ...fieldNodes, ...geometryNodes, ...meshNodes, ...topologyNodes, ...sampleNodes, ...curveNodes, ...instanceNodes, ...volumeNodes, ...gpNodes, ...zoneNodes, ...sceneNodes };
   for (const id of FORMER) Object.assign(NODE_TYPES[id], { hidden: true, legacy: true, gn: formerNodes[id] });
   for (const bl of Object.keys(TABLE)) {
     const row = rowOf(bl);
@@ -100,6 +106,21 @@ export function upgradeGeometry(graph) {
   return graph;
 }
 
+/**
+ * A result with the tree's other outputs written on it. `names`: the attribute name for each output; the domain of one is the socket's,
+ * or else what the group's interface says. Values go on every kind of geometry that has the domain.
+ */
+export function storeOutputs({ set, outputs, interface: face }, names = {}) {
+  let out = set;
+  for (const [name, attribute] of Object.entries(names ?? {})) {
+    const field = outputs?.[name]; if (!attribute || !(field instanceof Field)) continue;
+    const socket = face?.outputs?.find((s) => s.name === name);
+    out = deep(out, (s) => captured(s, attribute, field.type, socket?.domain ?? 'POINT', field));
+    if (out.instances && socket?.domain === 'INSTANCE') out = { ...out, instances: captured({ instances: out.instances }, attribute, field.type, 'INSTANCE', field).instances };
+  }
+  return out;
+}
+
 /** Zones: a start shows the items its end keeps. Called after any change to either. */
 export function syncZones(graph) {
   const KEYS = { REPEAT_OUTPUT: ['repeat_items'], SIM_OUTPUT: ['state_items'], FOREACH_GEOMETRY_ELEMENT_OUTPUT: ['input_items', 'domain'], CLOSURE_OUTPUT: ['input_items'] };
@@ -111,3 +132,10 @@ export function syncZones(graph) {
   return graph;
 }
 export { typeOf };
+
+/** The tree without the links that are muted: an input they led to uses its own value. */
+export function wiredGraph(graph) {
+  const groups = graph.nodes.some((n) => n.type === 'GROUP' && n.group?.graph && wiredGraph(n.group.graph) !== n.group.graph);
+  if (!groups && !graph.links.some((l) => l.muted)) return graph;
+  return { ...graph, links: graph.links.filter((l) => !l.muted), nodes: groups ? graph.nodes.map((n) => (n.type === 'GROUP' && n.group?.graph ? { ...n, group: { ...n.group, graph: wiredGraph(n.group.graph) } } : n)) : graph.nodes };
+}

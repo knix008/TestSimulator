@@ -1,568 +1,578 @@
-// The Node Editor: shader, world, geometry and compositor trees. Nodes are DOM elements in a pannable, zoomable world,
-// links an SVG layer behind them. Drag a socket to link, drag a head to move, X deletes, Shift+A adds.
-import { activeObject, getMaterial } from '../../core/doc.js';
+// The Node Editor: shader, world, lamp, line style, geometry and compositor trees. Nodes are DOM elements in a pannable, zoomable world, links an SVG
+// layer behind them. What is done to a tree are operators (core/treeops.js); tools that follow the pointer are nodetools.js, menus and keys nodemenus.js,
+// the sidebar nodepanels.js, the pictures of nodes nodepreview.js and the compositor's picture behind them nodebackdrop.js.
 import * as freestyle from '../../core/freestyle.js';
-import { NODE_TYPES, addLink, createGroupNode, createNode, hsvToRgb, makeGroup, nodeSockets, nodesForKind, rgbToHsv, syncGroupInstances, ungroup, wouldCycle } from '../../core/nodes.js';
+import { activeObject, getMaterial } from '../../core/doc.js';
+import { NODE_TYPES, hsvToRgb, rgbToHsv } from '../../core/nodes.js';
+import { rampAt } from '../../core/nodes-shade.js';
 import { syncRenderLayers } from '../../core/passes.js';
+import { syncImageNode } from '../../core/comp/imagelayers.js';
+import { run } from '../../core/ops.js';
+import { groupsFor } from '../../core/treegroups.js';
+import { panelRows } from '../../core/treeface.js';
+import { toolGroups } from '../../core/gn/ops.js';
+import { fieldShapes } from '../../core/gn/fieldness.js';
+import { NODE_WIDTH, activeNode, pick, pickedNodes, setActive, settleGroups, shownSockets, spaceOf } from '../../core/treespace.js';
+import { attachNotes } from '../annotationsui.js';
+import { acceptDrops } from '../assetui.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { nameOf, t } from '../i18n.js';
 import { menuTitle, openMenu } from '../menus.js';
-import { rampAt } from '../../core/nodes-shade.js';
 import { nodeFields, rampField, scriptField, socketField } from '../nodefields.js';
-import { button, colorField, emptyNote, numField, select, textField } from '../widgets.js';
+import { button, colorField, emptyNote, numField, select, sidePanel, toggle } from '../widgets.js';
 import { flatNav, flatWheel } from '../flatnav.js';
+import { createFlatView } from '../flatview.js';
 import { curveWidget } from '../curvewidget.js';
 import { clipNodeProps } from './clipnodes.js';
+import { compositorFields } from '../compfields.js';
+import { treeFields, treeSocketField, valueField } from '../treeui.js';
+import { createNodeTools } from '../nodetools.js';
+import { createNodeMenus, nodeKey } from '../nodemenus.js';
+import { nodePanels } from '../nodepanels.js';
+import { compositorPreviews, paintPreview, shaderPreview } from '../nodepreview.js';
+import { createBackdrop } from '../nodebackdrop.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SOCKET_COLOR = { VALUE: '#a1a1a1', COLOR: '#c7c729', VECTOR: '#6363c7', SHADER: '#63c763', GEOMETRY: '#00d6a3', IMAGE: '#c7a229', INT: '#598c5c', BOOLEAN: '#cca6d6', STRING: '#70b2ff', ROTATION: '#a663c7', MATRIX: '#b83385', MENU: '#666666', OBJECT: '#ed9e5c', COLLECTION: '#f5f5f5', MATERIAL: '#eb7582', TEXTURE: '#9e4fa3', BUNDLE: '#c7c7c7', CLOSURE: '#8fb3a5' };
-let copied = null; // nodes and links taken by Ctrl+C, shared by all node editors
+const KIND_NAMES = () => [['SHADER', t('Shader', '셰이더')], ['WORLD', t('World', '월드')], ['LIGHT', t('Light', '조명')], ['LINESTYLE', t('Line Style', '선 스타일')], ['GEOMETRY', t('Geometry', '지오메트리')], ['COMPOSITOR', t('Compositor', '컴포지터')]];
+const ZONE_COLORS = { REPEAT_OUTPUT: '#a05c5c', SIM_OUTPUT: '#8560a0', FOREACH_GEOMETRY_ELEMENT_OUTPUT: '#4f8a98', CLOSURE_OUTPUT: '#8f8a48' };
+const VIEWED = ['GEOMETRY', 'COMPOSITOR'];
+const rgb = (c) => c.slice(0, 3).map((x) => Math.round(Math.max(0, Math.min(1, x)) ** (1 / 2.2) * 255)).join(',');
+const STEP = 8; // between the wires of an input that takes many
 
 export function createNodeEditor(app, el, area) {
   const state = area.state ??= { tree: area.tree ?? 'SHADER', x: 40, y: 40, zoom: 1 };
+  state.groupPath ??= [];
+  state.nodeSideCollapsed ??= true;
   const root = h('div', { className: 'node-editor', dataset: { testid: 'node-editor' } });
   const world = h('div', { className: 'node-world' });
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'node-links');
   svg.setAttribute('width', '10');
   svg.setAttribute('height', '10');
-  world.append(svg);
   const nodesLayer = h('div');
-  world.append(nodesLayer);
-  root.append(world);
-  el.append(root);
-  const selected = new Set();
-  let mouse = { x: 100, y: 100 };
+  world.append(svg, nodesLayer);
+  const notice = h('div', { className: 'node-notice' });
+  const sideBody = h('div', { className: 'node-side', dataset: { testid: 'node-side' } });
+  const side = sidePanel({ id: 'nodeSide', side: 'right', icon: 'ed-properties', title: () => t('Node', '노드'), body: sideBody, store: state, onChange: () => { sideKey = ''; app.invalidate(); } });
+  const holder = h('div', { className: 'node-area' }, root, side);
+  el.append(holder);
 
-  /** The tree being edited: the owner's, or the group it has been entered into (Tab). */
-  const current = () => {
-    const base = baseTree();
-    if (!base.graph) return base;
-    let { graph } = base;
-    const trail = [];
-    for (const id of state.groupPath ?? []) {
-      const node = graph.nodes.find((n) => n.id === id && n.type === 'GROUP');
-      if (!node) { state.groupPath = trail; break; }
-      trail.push(id);
-      graph = node.group.graph;
-    }
-    return { ...base, graph };
-  };
-  const groupNodeAtPath = () => {
-    let { graph } = baseTree();
-    let node = null;
-    for (const id of state.groupPath ?? []) { node = graph?.nodes.find((n) => n.id === id); graph = node?.group?.graph; }
-    return node;
-  };
-  const exitGroup = () => {
-    const node = groupNodeAtPath();
-    if (!node) return;
-    syncGroupInstances(app.doc, node.group);
-    state.groupPath = state.groupPath.slice(0, -1);
-    selected.clear();
-    app.changed('Edit Group', true);
-    lastGraphKey = '';
-    update();
-    frameAll();
-    syncHeader();
-  };
-  const enterGroup = () => {
-    const graph = current().graph;
-    const node = graph?.nodes.find((n) => selected.has(n.id) && n.type === 'GROUP');
-    if (!node) return false;
-    state.groupPath = [...(state.groupPath ?? []), node.id];
-    selected.clear();
-    lastGraphKey = '';
-    update();
-    frameAll();
-    syncHeader();
-    return true;
-  };
-  const groupSelected = () => {
-    const graph = current().graph;
-    if (!graph || !selected.size) return;
-    const taken = new Set((app.doc.nodeGroups ?? []).map((g) => g.name));
-    let name = 'NodeGroup';
-    for (let i = 1; taken.has(name); i++) name = `NodeGroup.${String(i).padStart(3, '0')}`;
-    const node = makeGroup(graph, [...selected], name);
-    if (!node) return;
-    syncGroupInstances(app.doc, node.group);
-    selected.clear();
-    selected.add(node.id);
-    app.changed('Make Group', true);
-    update();
-  };
-  const ungroupSelected = () => {
-    const graph = current().graph;
-    const node = graph?.nodes.find((n) => selected.has(n.id) && n.type === 'GROUP');
-    if (!node || !ungroup(graph, node.id)) return;
-    selected.clear();
-    app.changed('Ungroup', true);
-    update();
-  };
-  const baseTree = () => {
-    const doc = app.doc;
+  // ─────────────── the tree
+  const claim = () => { app.ctx.nodeSpace = own; };
+  /** What this editor shows, without taking the operators over from another node editor. */
+  const spaceFor = () => { const was = app.ctx.nodeSpace; app.ctx.nodeSpace = own; const s = spaceOf(app.ctx); app.ctx.nodeSpace = was ?? own; return s; };
+  const space = () => { claim(); return spaceFor(); };
+  const graphNow = () => spaceFor()?.graph ?? null;
+  const kindNow = () => spaceFor()?.kind ?? state.tree;
+  /** The tree being edited, or what has to be done to get one. */
+  const current = () => { const s = spaceFor(); return s ? { graph: s.graph, owner: s.owner } : missing(); };
+  function missing() {
+    const { doc } = app;
     const obj = activeObject(doc);
-    if (state.tree === 'WORLD') return doc.world.useNodes ? { graph: doc.world.nodes, owner: doc.world } : { need: 'world.use_nodes', label: t('Use World Nodes', '월드 노드 사용') };
-    if (state.tree === 'COMPOSITOR') return doc.compositor ? { graph: doc.compositor } : { need: 'compositor.use_nodes', label: t('Use Compositor Nodes', '컴포지터 노드 사용') };
-    if (state.tree === 'LIGHT') {
-      if (obj?.type !== 'LIGHT') return { none: t('Select a light', '조명을 선택하세요') };
-      return obj.data.useNodes && obj.data.nodes ? { graph: obj.data.nodes, owner: obj.data } : { need: 'light.use_nodes', label: t('Use Light Nodes', '조명 노드 사용') };
+    switch (state.tree) {
+      case 'WORLD': return { need: 'world.use_nodes', label: t('Use World Nodes', '월드 노드 사용') };
+      case 'COMPOSITOR': return { need: 'compositor.use_nodes', label: t('Use Compositor Nodes', '컴포지터 노드 사용') };
+      case 'LIGHT': return obj?.type === 'LIGHT' ? { need: 'light.use_nodes', label: t('Use Light Nodes', '조명 노드 사용') } : { none: t('Select a light', '조명을 선택하세요') };
+      case 'LINESTYLE': return freestyle.activeLineStyle?.(doc) ? { need: 'linestyle.use_nodes', label: t('Use Line Style Nodes', '선 스타일 노드 사용') } : { none: t('The view layer has no line set', '뷰 레이어에 선 세트가 없습니다') };
+      case 'GEOMETRY': return obj?.modifiers && app.canRun('object.modifier_add') ? { need: 'object.modifier_add', props: { type: 'NODES' }, label: t('New Geometry Nodes', '새 지오메트리 노드') } : { none: t('Select a mesh object in Object Mode', '오브젝트 모드에서 메시 오브젝트를 선택하세요') };
+      default: return getMaterial(doc, obj?.materials?.[obj.activeSlot ?? 0] ?? obj?.materials?.find(Boolean)) ? { need: 'material.use_nodes', label: t('Use Nodes', '노드 사용') } : { none: t('The active object has no material', '활성 오브젝트에 재질이 없습니다') };
     }
-    if (state.tree === 'LINESTYLE') {
-      const style = freestyle.activeLineStyle?.(doc);
-      if (!style) return { none: t('The view layer has no line set', '뷰 레이어에 선 세트가 없습니다') };
-      return style.useNodes && style.nodes ? { graph: style.nodes, owner: style } : { need: 'linestyle.use_nodes', label: t('Use Line Style Nodes', '선 스타일 노드 사용') };
-    }
-    if (state.tree === 'GEOMETRY') {
-      const mod = obj?.modifiers?.find((m) => m.type === 'NODES');
-      if (mod) return { graph: mod.graph };
-      if (obj?.type === 'MESH' && app.canRun('object.modifier_add')) return { need: 'object.modifier_add', props: { type: 'NODES' }, label: t('New Geometry Nodes', '새 지오메트리 노드') };
-      return { none: t('Select a mesh object in Object Mode', '오브젝트 모드에서 메시 오브젝트를 선택하세요') };
-    }
-    const id = obj?.materials?.find(Boolean);
-    const mat = id ? getMaterial(doc, id) : null;
-    if (!mat) return { none: t('The active object has no material', '활성 오브젝트에 재질이 없습니다') };
-    return mat.useNodes && mat.nodes ? { graph: mat.nodes, owner: mat } : { need: 'material.use_nodes', label: t('Use Nodes', '노드 사용') };
+  }
+  const settle = () => { const s = space(); if (s) settleGroups(s); };
+  /** After a value was changed in a field; the group's other uses have it when the change is over. */
+  const changed = (label, final = true) => { if (final) settle(); app.changed(label, final); };
+  /** Runs an operator without a word when it had nothing to do. */
+  const act = (id, props = {}) => {
+    claim();
+    try { const result = run(app.ctx, id, props); app.invalidate(); return result !== 'CANCELLED'; } catch (error) { app.status(error.message, true); return false; }
+  };
+  const op = (id, props) => { claim(); return app.op(`node.${id}`, props); };
+  const can = (id) => { claim(); return app.canRun(`node.${id}`); };
+
+  /** What is picked, as a set of node ids; it is kept in the document. */
+  const ids = () => { const g = graphNow(); return g ? pickedNodes(app.doc, g).map((n) => n.id) : []; };
+  const selected = {
+    has: (id) => ids().includes(id), get size() { return ids().length; }, [Symbol.iterator]: () => ids()[Symbol.iterator](), forEach: (fn) => ids().forEach((id) => fn(id)),
+    add(id) { const g = graphNow(); const n = g?.nodes.find((x) => x.id === id); if (n) { pick(app.doc, g, [n], 'ADD'); setActive(app.doc, n); paintSelection(); } return selected; },
+    delete(id) { const g = graphNow(); const done = Boolean(g) && pick(app.doc, g, [id], 'SUB'); paintSelection(); return done; },
+    clear() { const g = graphNow(); if (g) pick(app.doc, g, []); paintSelection(); },
   };
 
-  const notice = h('div', { style: { position: 'absolute', inset: 0, display: 'none', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '8px' } });
-  root.append(notice);
-  const socketEls = new Map();
-
-  const applyView = () => { world.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`; };
+  // ─────────────── places
+  let mouse = null;
+  let last = null;
+  let dots = new Map(); // `node|dir|socket` → its dot
+  let offsets = new Map(); // the same → how far the dot is from the node's corner
+  const applyView = () => { world.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`; notes.sync(); };
+  // Notes written on a tree stay with it, whichever editor shows it; those in a group with the group.
+  const notesAt = () => { const s = spaceFor(); const group = s?.hosts.at(-1)?.group ?? s?.base.group; return !s ? 'node:none' : group ? `node:group:${group.id}` : `node:${s.kind}:${s.owner?.id ?? 'scene'}${s.modifier ? `:${s.owner.modifiers?.indexOf(s.modifier) ?? 0}` : ''}`; };
+  const notes = attachNotes(app, { root, where: notesAt, project: ([x, y]) => [state.x + x * state.zoom, state.y - y * state.zoom], back: ([x, y]) => [(x - state.x) / state.zoom, (state.y - y) / state.zoom] });
   const toWorld = (x, y) => ({ x: (x - state.x) / state.zoom, y: (y - state.y) / state.zoom });
   const localPos = (e) => { const r = root.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const point = (e) => { mouse = localPos(e); last = e; };
+  const pointer = () => (mouse ? toWorld(mouse.x, mouse.y) : null);
+  const middle = () => toWorld(root.clientWidth / 2, root.clientHeight / 2);
+  const page = (p) => { const r = root.getBoundingClientRect(); return [r.left + state.x + p.x * state.zoom, r.top + state.y + p.y * state.zoom]; };
+  const atPage = () => page(pointer() ?? middle());
+  acceptDrops(app, root, (e) => { claim(); const p = localPos(e); return toWorld(p.x, p.y); }, () => rebuild());
+  const elOf = (id) => nodesLayer.querySelector(`[data-id="${id}"]`);
+  const box = (node) => { const e = elOf(node.id); return !e?.offsetWidth ? null : node.type === 'REROUTE' ? { w: 13, h: 13 } : { w: e.offsetWidth, h: e.offsetHeight }; };
+  const sizeOfNode = (node) => box(node) ?? { w: node.width ?? NODE_WIDTH, h: 100 };
+  function anchor(id, dir, name) {
+    const key = `${id}|${dir}|${name}`;
+    let off = offsets.get(key);
+    if (!off) {
+      const dot = dots.get(key);
+      const body = elOf(id);
+      if (!dot || !body?.offsetWidth) return null;
+      const [a, b] = [dot.getBoundingClientRect(), body.getBoundingClientRect()];
+      if (!a.width) return null;
+      const aside = body.classList.contains('reroute') ? 5 : 0;
+      off = { x: (a.left + a.width / 2 - b.left) / state.zoom - aside, y: (a.top + a.height / 2 - b.top) / state.zoom - aside };
+      offsets.set(key, off);
+    }
+    const node = graphNow()?.nodes.find((n) => n.id === id);
+    return node ? { x: node.x + off.x, y: node.y + off.y } : null;
+  }
+  const curve = (a, b) => { const k = Math.max(30, Math.abs(b.x - a.x) * 0.5); return `M${a.x},${a.y} C${a.x + k},${a.y} ${b.x - k},${b.y} ${b.x},${b.y}`; };
 
-  const inputControl = (graph, node, socket) => {
-    const linked = graph.links.some((l) => l.to === node.id && l.in === socket.name);
-    const name = h('span', { className: `sock-name${linked ? ' linked' : ''}`, title: socket.name }, socket.name);
-    const field = linked ? null : socketField(node, socket, (label, final) => app.changed(label, final));
+  // What the operators ask of the editor they work in (see core/treespace.js).
+  const own = {
+    state, size: box, point: (node, dir, name) => anchor(node.id, dir, name), pointer: () => pointer() ?? (root.clientWidth ? middle() : null),
+    tool: (name, p) => toolNamed(name, p), reveal: (node) => reveal(node), rename: (node) => setTimeout(() => { rebuild(); rename(node.id); }),
+    /** Lets `make(true)` follow the pointer until a click or Enter; Esc undoes it. */
+    follow: (cursor, make, cancel = null) => { const go = make(true); const tool = tools.hold(cursor, { move: go, down: (e) => tool.end(e.button === 0), key: (e) => { if (e.key === 'Escape') tool.end(false); else if (e.key === 'Enter') tool.end(true); }, end: (ok) => { if (!ok) cancel?.(); app.invalidate(); } }); return true; },
+    entered: () => { lastKey = ''; claim(); update(); frameAll(); syncHeader(); }, view: (what) => (what === 'all' ? frameAll() : frame(pickedNodes(app.doc, graphNow() ?? { nodes: [] }))), get backdrop() { return backdrop; },
+  };
+  if (!app.ctx.nodeSpace?.size) claim();
+  const backdrop = createBackdrop(app, root, state, { changed, rebuild: () => rebuild(), kind: kindNow });
+  root.append(backdrop.el, world, notice);
+
+  // ─────────────── links and zones
+  let aimed = null; // the link a node is being put on
+  function drawLinks() {
+    while (svg.firstChild) svg.firstChild.remove();
+    const graph = graphNow();
+    if (!graph) return;
+    const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+    svg.append(...zones(graph, nodes));
+    const into = new Map();
+    for (const l of graph.links) { const k = `${l.to}|in|${l.in}`; if (dots.get(k)?.classList.contains('multi')) { if (into.has(k)) into.get(k).push(l); else into.set(k, [l]); } }
+    for (const l of graph.links) {
+      const [a, b] = [anchor(l.from, 'out', l.out), anchor(l.to, 'in', l.in)];
+      if (!a || !b) continue;
+      const many = into.get(`${l.to}|in|${l.in}`);
+      if (many?.length > 1) b.y += (many.indexOf(l) - (many.length - 1) / 2) * STEP;
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('class', `node-link${nodes.get(l.from)?.muted || nodes.get(l.to)?.muted ? ' muted' : ''}${l.muted ? ' off' : ''}${l === aimed ? ' aimed' : ''}`);
+      path.setAttribute('d', curve(a, b));
+      path.setAttribute('stroke', SOCKET_COLOR[dots.get(`${l.from}|out|${l.out}`)?.dataset.type] ?? '#aaa');
+      svg.append(path);
+    }
+  }
+  /** Each zone as a tinted shape round its two ends and all that lies on the way from one to the other. */
+  function zones(graph, nodes) {
+    const out = [];
+    const reach = (from, a, b) => { const seen = new Set([from]); const go = [from]; while (go.length) { const id = go.pop(); for (const l of graph.links) if (l[a] === id && !seen.has(l[b])) { seen.add(l[b]); go.push(l[b]); } } return seen; };
+    for (const start of graph.nodes) {
+      const end = start.values?.paired_output && nodes.get(start.values.paired_output);
+      if (!end) continue;
+      const [down, up] = [reach(start.id, 'from', 'to'), reach(end.id, 'to', 'from')];
+      const inside = graph.nodes.filter((n) => n === start || n === end || (down.has(n.id) && up.has(n.id)));
+      const places = inside.flatMap((n) => { const { w, h: high } = sizeOfNode(n); return [[n.x - 16, n.y - 16], [n.x + w + 16, n.y - 16], [n.x - 16, n.y + high + 16], [n.x + w + 16, n.y + high + 16]]; });
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('class', 'node-zone');
+      path.setAttribute('data-zone', start.id);
+      path.style.setProperty('--zone', ZONE_COLORS[end.type] ?? '#777');
+      path.setAttribute('d', `M${hull(places).map((p) => p.join(',')).join('L')}Z`);
+      out.push(path);
+    }
+    return out;
+  }
+
+  // ─────────────── what is in a node
+  /** Draws the nodes anew even while one of their fields has the keyboard: its choice may have changed which sockets there are. */
+  const rebuild = () => { const on = root.ownerDocument.activeElement; if (on && holder.contains(on) && !on.closest('.finder')) on.blur(); lastKey = ''; buildNodes(); applyView(); sideKey = ''; app.invalidate(); };
+  const how = { changed, reshape: rebuild };
+  const line = (...kids) => h('div', { className: 'node-row' }, ...kids);
+
+  function nodeProps(node, spec, graph, kind) {
+    const geometry = kind === 'GEOMETRY';
+    // Things a geometry node points to have rows of their own (treeFields), and its choices may hang on each other.
+    const plain = geometry && spec.gn ? { ...spec, fields: Object.fromEntries(Object.entries(spec.fields ?? {}).filter(([, f]) => f.kind !== 'object')), options: spec.optionsNow ? Object.fromEntries(Object.keys(spec.options ?? {}).map((k) => [k, spec.optionsNow(node, k)])) : spec.options } : spec;
+    const out = nodeFields(app, node, plain, how);
+    if (geometry) out.push(...treeFields(app, node, spec, { graph, ...how }));
+    out.push(...clipNodeProps(app, node), ...compositorFields(app, graph, node, how));
+    if (node.type === 'SCRIPT_OSL') out.push(...scriptField(app, node, how));
+    if (node.type === 'OUTPUT_AOV') { const names = [...new Set((app.doc.viewLayers ?? []).flatMap((l) => l.aovs ?? []).map((a) => a.name))]; if (node.values.name && !names.includes(node.values.name)) names.unshift(node.values.name); out.push(line(select({ value: node.values.name ?? '', options: [['', t('(choose a pass)', '(패스 선택)')], ...names.map((x) => [x, x])], testid: 'node-OUTPUT_AOV-name', onChange: (v) => { node.values.name = v; changed('AOV'); } }))); }
+    if (node.type === 'CMP_CURVES_V1') out.push(curveWidget(node, (final) => changed('Node Curve', final)));
+    if (node.type === 'VALUE') out.push(line(numField({ value: node.values.value ?? 0.5, step: 0.05, testid: 'node-VALUE-value', onChange: (v, final) => { node.values.value = v; changed('Node Value', final); } })));
+    if (node.type === 'RGB') out.push(line(colorField({ value: node.values.color ?? [0.5, 0.5, 0.5], onChange: (v, final) => { node.values.color = v; changed('Node Value', final); } })));
+    if (node.type === 'TEX_IMAGE') out.push(line(select({ value: node.values.image, options: [[null, t('(none)', '(없음)')], ...app.doc.images.map((i) => [i.id, i.name])], onChange: (v) => { node.values.image = v || null; changed('Node Image'); } })));
+    if (node.type === 'COLOR_RAMP') out.push(rampField(node, (f) => rampAt(node.values, f, { rgbToHsv, hsvToRgb }), how));
+    if (/^CMP_CRYPTOMATTE/.test(node.type)) out.push(line(h('button', { type: 'button', className: `btn node-wide${backdrop.picking(node) ? ' primary' : ''}`, title: t('Click things in the backdrop to add them; Shift takes them out, Esc ends', '배경 그림에서 물체를 눌러 추가합니다. Shift 는 빼기, Esc 는 끝내기'), dataset: { testid: `node-${node.type}-pick` }, onClick: () => backdrop.pickMatte(node) }, icon('eyedropper', 13), h('span', null, t('Pick in the Backdrop', '배경 그림에서 고르기')))));
+    return out;
+  }
+  const inputControl = (graph, node, socket, kind) => {
+    const linked = graph.links.some((l) => l.to === node.id && l.in === socket.name && !l.muted);
+    const name = h('span', { className: `sock-name${linked ? ' linked' : ''}`, title: socket.description || socket.name }, socket.name);
+    node.values ??= {};
+    const field = linked || socket.multi ? null : kind === 'GEOMETRY' && socket.type === 'COLOR' ? valueField(app, socket, node.values[socket.name] ?? socket.def, (v, final) => { node.values[socket.name] = v; changed('Node Value', final); }, `node-${node.type}-${socket.name}`)
+      : treeSocketField(app, node, socket, changed) ?? socketField(node, socket, changed);
     if (!field) return [name];
     if (field.classList.contains('vec-field')) return [h('div', { className: 'sock-vector' }, name, field)];
     name.classList.add('with-field');
     return [name, field];
   };
-  /** Draws the nodes anew even while one of their fields has the keyboard: its choice may have changed which sockets there are. */
-  const reshape = () => { const on = root.ownerDocument.activeElement; if (on && root.contains(on)) on.blur(); lastGraphKey = ''; buildNodes(); applyView(); };
-
-  const nodeProps = (node, spec) => {
-    const out = [];
-    out.push(...nodeFields(app, node, spec, { changed: (label, final) => app.changed(label, final), reshape }));
-    out.push(...clipNodeProps(app, node));
-    if (node.type === 'SCRIPT_OSL') out.push(...scriptField(app, node, { changed: (label, final) => app.changed(label, final), reshape }));
-    if (node.type === 'OUTPUT_AOV') { const names = (app.doc.viewLayers?.[0]?.aovs ?? []).map((a) => a.name); if (node.values.name && !names.includes(node.values.name)) names.unshift(node.values.name); out.push(h('div', { className: 'node-row' }, select({ value: node.values.name ?? '', options: [['', t('(choose a pass)', '(패스 선택)')], ...names.map((x) => [x, x])], testid: 'node-OUTPUT_AOV-name', onChange: (v) => { node.values.name = v; app.changed('AOV', true); } }))); }
-    if (node.type === 'CMP_CRYPTOMATTE') out.push(h('div', { className: 'node-row' }, textField({ value: node.values.matteId ?? '', placeholder: t('Names, by commas', '이름, 쉼표로'), testid: 'node-CMP_CRYPTOMATTE-matteId', onChange: (v) => { node.values.matteId = v; app.changed('Cryptomatte', true); } })));
-    if (node.type === 'CMP_CURVES') out.push(curveWidget(node, (final) => app.changed('Node Curve', final)));
-    if (node.type === 'VALUE') out.push(h('div', { className: 'node-row' }, numField({ value: node.values.value ?? 0.5, step: 0.05, testid: 'node-VALUE-value', onChange: (v, final) => { node.values.value = v; app.changed('Node Value', final); } })));
-    if (node.type === 'RGB') out.push(h('div', { className: 'node-row' }, colorField({ value: node.values.color ?? [0.5, 0.5, 0.5], onChange: (v, final) => { node.values.color = v; app.changed('Node Value', final); } })));
-    if (node.type === 'TEX_IMAGE') out.push(h('div', { className: 'node-row' }, select({ value: node.values.image, options: [[null, t('(none)', '(없음)')], ...app.doc.images.map((i) => [i.id, i.name])], onChange: (v) => { node.values.image = v || null; app.changed('Node Image', true); } })));
-    if (node.type === 'COLOR_RAMP') out.push(rampField(node, (f) => rampAt(node.values, f, { rgbToHsv, hsvToRgb }), { changed: (label, final) => app.changed(label, final), reshape }));
-    return out;
-  };
-
-  const socketDot = (node, name, type, dir) => {
-    const dot = h('span', { className: `socket ${dir} sock-${type}`, dataset: { node: node.id, socket: name, dir, type, testid: `socket-${node.type}-${dir}-${name}` } });
-    socketEls.set(`${node.id}|${dir}|${name}`, dot);
+  const wiresInto = (graph, node, name) => graph.links.filter((l) => l.to === node.id && l.in === name).length;
+  const socketDot = (graph, node, s, dir) => {
+    const many = s.multi && dir === 'in';
+    const dot = h('span', { className: `socket ${dir} sock-${s.type}${many ? ' multi' : ''}`, title: s.name, dataset: { node: node.id, socket: s.name, dir, type: s.type, testid: `socket-${node.type}-${dir}-${s.name}` } });
+    if (many) dot.style.height = `${Math.max(17, 11 + (wiresInto(graph, node, s.name) - 1) * STEP)}px`;
+    dots.set(`${node.id}|${dir}|${s.name}`, dot);
     dot.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
-      const graph = current().graph;
-      startLinkDrag(graph, node, name, dir, e);
+      app.setActiveArea(area);
+      claim();
+      point(e);
+      tools.wire({ node, name: s.name, dir, drag: e });
     });
     return dot;
   };
-
-  let linkDrag = null;
-  const tempLink = document.createElementNS(NS, 'path');
-  tempLink.setAttribute('class', 'node-link');
-  tempLink.setAttribute('stroke', '#fff');
-  tempLink.setAttribute('stroke-dasharray', '4 3');
-
-  const socketPos = (key) => {
-    const dot = socketEls.get(key);
-    if (!dot) return null;
-    const a = dot.getBoundingClientRect();
-    const b = root.getBoundingClientRect();
-    return toWorld(a.left + a.width / 2 - b.left, a.top + a.height / 2 - b.top);
-  };
-  const curve = (a, b) => {
-    const k = Math.max(30, Math.abs(b.x - a.x) * 0.5);
-    return `M${a.x},${a.y} C${a.x + k},${a.y} ${b.x - k},${b.y} ${b.x},${b.y}`;
-  };
-  const drawLinks = () => {
-    const graph = current().graph;
-    while (svg.firstChild) svg.firstChild.remove();
-    if (!graph) return;
-    for (const l of graph.links) {
-      const [a, b] = [socketPos(`${l.from}|out|${l.out}`), socketPos(`${l.to}|in|${l.in}`)];
-      if (!a || !b) continue;
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('class', `node-link${graph.nodes.some((n) => n.muted && (n.id === l.from || n.id === l.to)) ? ' muted' : ''}`);
-      path.setAttribute('d', curve(a, b));
-      path.setAttribute('stroke', socketEls.get(`${l.from}|out|${l.out}`)?.dataset.type ? SOCKET_COLOR[socketEls.get(`${l.from}|out|${l.out}`).dataset.type] : '#aaa');
-      svg.append(path);
-    }
-    if (linkDrag) svg.append(tempLink);
-  };
-
-  function startLinkDrag(graph, node, name, dir, e) {
-    // Dragging from a linked input picks up its link.
-    let from = dir === 'out' ? { node: node.id, socket: name } : null;
-    if (dir === 'in') {
-      const existing = graph.links.find((l) => l.to === node.id && l.in === name);
-      if (existing) {
-        from = { node: existing.from, socket: existing.out };
-        graph.links = graph.links.filter((l) => l !== existing);
-        drawLinks();
+  const socketRow = (graph, node, s, kind) => h('div', { className: 'node-row', style: s.multi ? { minHeight: `${Math.max(21, 17 + (wiresInto(graph, node, s.name) - 1) * STEP)}px` } : null }, socketDot(graph, node, s, 'in'), ...inputControl(graph, node, s, kind));
+  /** The inputs of a node; a group's stand under the panels the group has. */
+  const inputRows = (graph, node, inputs, kind) => {
+    const face = node.type === 'GROUP' ? node.group?.graph?.interface : null;
+    if (!face?.panels?.length) return inputs.map((s) => socketRow(graph, node, s, kind));
+    const out = [];
+    const shut = new Set(); // panels folded, or in one that is
+    const isShut = (p) => node.panels?.[p.id] ?? Boolean(p.closed);
+    const folded = (sockets) => h('div', { className: 'node-folded' }, sockets.map((s) => socketDot(graph, node, { ...s, multi: false }, 'in')));
+    for (const { panel, depth, toggle: flag, sockets } of panelRows(face, inputs)) {
+      if (panel) {
+        if (shut.has(panel.parent)) { shut.add(panel.id); out.push(folded([flag, ...sockets].filter(Boolean))); continue; }
+        const closed = isShut(panel);
+        const flip = () => { (node.panels ??= {})[panel.id] = !closed; changed('Node Panel'); rebuild(); };
+        out.push(h('div', { className: 'node-row node-part', title: panel.description || panel.name, style: { paddingLeft: `${9 + depth * 8}px` } }, flag ? socketDot(graph, node, flag, 'in') : null,
+          h('button', { type: 'button', className: `node-fold panel${closed ? ' closed' : ''}`, title: closed ? t('Expand', '펼치기') : t('Collapse', '접기'), onPointerdown: (e) => e.stopPropagation(), onClick: flip, dataset: { testid: `node-panel-${panel.name}` } }, icon('down', 9)),
+          flag ? toggle({ value: Boolean(node.values[flag.name] ?? flag.def), label: panel.name, testid: `node-GROUP-${flag.name}`, onChange: (v) => { node.values[flag.name] = v; changed('Node Value'); } }) : h('span', { className: 'sock-name' }, panel.name)));
+        if (closed) { shut.add(panel.id); out.push(folded(sockets)); continue; }
       }
+      out.push(...sockets.map((s) => socketRow(graph, node, s, kind)));
     }
-    linkDrag = { from, to: dir === 'in' && !from ? { node: node.id, socket: name } : null };
-    const win = root.ownerDocument.defaultView;
-    const anchorKey = from ? `${from.node}|out|${from.socket}` : `${node.id}|in|${name}`;
-    const move = (m) => {
-      const p = localPos(m);
-      const w = toWorld(p.x, p.y);
-      const anchor = socketPos(anchorKey);
-      tempLink.setAttribute('d', from ? curve(anchor, w) : curve(w, anchor));
-      if (!tempLink.parentNode) svg.append(tempLink);
-    };
-    const up = (m) => {
-      win.removeEventListener('pointermove', move);
-      win.removeEventListener('pointerup', up);
-      tempLink.remove();
-      const under = root.ownerDocument.elementFromPoint(m.clientX, m.clientY);
-      const target = under?.closest?.('.socket');
-      const drag = linkDrag;
-      linkDrag = null;
-      if (target) {
-        const { node: nid, socket, dir: d } = target.dataset;
-        const out = drag.from && d === 'in' ? { from: drag.from.node, out: drag.from.socket, to: nid, input: socket } : drag.to && d === 'out' ? { from: nid, out: socket, to: drag.to.node, input: drag.to.socket } : null;
-        if (out && out.from !== out.to && !wouldCycle(graph, out.from, out.to)) { addLink(graph, out.from, out.out, out.to, out.input); dressReroutes(graph); }
-      }
-      app.changed('Link Nodes', true);
-    };
-    win.addEventListener('pointermove', move);
-    win.addEventListener('pointerup', up);
-    move(e);
-  }
-
-  /** Reroutes take the kind of what comes into them, one after another. */
-  const dressReroutes = (graph) => {
-    const of = (id, name) => nodeSockets(graph.nodes.find((n) => n.id === id) ?? {}).outputs.find((s) => s.name === name)?.type;
-    for (let round = 0; round < 64; round++) {
-      let moved = false;
-      for (const l of graph.links) {
-        const to = graph.nodes.find((n) => n.id === l.to);
-        const type = to?.type === 'REROUTE' && of(l.from, l.out);
-        if (type && to.values.type !== type) { to.values.type = type; moved = true; }
-      }
-      if (!moved) break;
-    }
+    return out;
   };
-  const paintSelection = () => nodesLayer.querySelectorAll('.node').forEach((n) => n.classList.toggle('selected', selected.has(n.dataset.id)));
+  /** Which group a node runs, and the way into it. */
+  const groupRow = (s, node) => {
+    const all = groupsFor(s).map((g) => [g.id, g.name]);
+    if (node.group && !all.some(([id]) => id === node.group.id)) all.unshift([node.group.id, node.group.name]);
+    return line(select({ value: node.group?.id ?? '', options: all, testid: 'node-group-of', onChange: (id) => { const group = app.doc.nodeGroups.find((g) => g.id === id); if (group) { node.group = structuredClone(group); changed('Group'); rebuild(); } } }),
+      h('button', { type: 'button', className: 'btn', title: t('Edit the group (Tab)', '그룹 안을 편집 (Tab)'), dataset: { testid: 'node-group-enter' }, onClick: () => op('group_edit', { node: node.id }) }, icon('enter', 13)));
+  };
+
+  // ─────────────── nodes
+  const paintSelection = () => {
+    const on = new Set(ids());
+    const graph = graphNow();
+    const lead = graph && activeNode(app.doc, graph)?.id;
+    for (const n of nodesLayer.querySelectorAll('.node')) { n.classList.toggle('selected', on.has(n.dataset.id)); n.classList.toggle('active', on.has(n.dataset.id) && n.dataset.id === lead); }
+  };
   /** Pressing `grip` picks the node and, dragged, moves what is selected, with everything inside a selected frame. */
-  const movable = (graph, node, grip) => grip.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    app.setActiveArea(area);
-    if (e.shiftKey) { if (selected.has(node.id)) selected.delete(node.id); else selected.add(node.id); } else if (!selected.has(node.id)) { selected.clear(); selected.add(node.id); }
-    paintSelection();
-    const start = localPos(e);
-    const inFrame = (n) => { for (let id = n.frame, k = 0; id && k < 64; k++) { if (selected.has(id)) return true; id = graph.nodes.find((x) => x.id === id)?.frame; } return false; };
-    const origin = graph.nodes.filter((n) => selected.has(n.id) || inFrame(n)).map((n) => ({ n, x: n.x, y: n.y }));
-    const win = root.ownerDocument.defaultView;
-    let moved = false;
-    const move = (m) => {
-      const p = localPos(m);
-      const [dx, dy] = [(p.x - start.x) / state.zoom, (p.y - start.y) / state.zoom];
-      if (Math.abs(dx) + Math.abs(dy) > 1) moved = true;
-      for (const o of origin) {
-        o.n.x = o.x + dx;
-        o.n.y = o.y + dy;
-        const el2 = nodesLayer.querySelector(`[data-id="${o.n.id}"]`);
-        if (el2) { el2.style.left = `${o.n.x}px`; el2.style.top = `${o.n.y}px`; }
-      }
-      drawLinks();
-    };
-    const up = () => {
-      win.removeEventListener('pointermove', move);
-      win.removeEventListener('pointerup', up);
-      if (moved) app.commit('Move Nodes');
-    };
-    win.addEventListener('pointermove', move);
-    win.addEventListener('pointerup', up);
-  });
-  const buildFrame = (graph, node) => {
-    const v = node.values;
-    const head = h('div', { className: 'frame-head' }, node.label || t('Frame', '프레임'));
-    const grip = h('span', { className: 'frame-grip', title: t('Drag to resize', '끌어서 크기 조절') });
-    const box = h('div', { className: `node frame-node${selected.has(node.id) ? ' selected' : ''}`, style: { left: `${node.x}px`, top: `${node.y}px`, width: `${v.width}px`, height: `${v.height}px`, background: `rgba(${v.color.map((x) => Math.round(Math.max(0, Math.min(1, x)) ** (1 / 2.2) * 255)).join(',')},.55)` }, dataset: { id: node.id, type: 'FRAME', testid: 'node-FRAME' } }, head, grip);
-    movable(graph, node, head);
+  const movable = (node, grip) => {
     grip.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       e.stopPropagation();
-      e.preventDefault();
-      const [x, y, w0, h0] = [e.clientX, e.clientY, v.width, v.height];
+      app.setActiveArea(area);
+      claim();
+      point(e);
+      if (backdrop.press(e)) return;
+      if (e.shiftKey && (e.ctrlKey || e.altKey)) { act(e.altKey ? 'node.select' : 'node.select_link_viewer', { node: node.id }); if (e.altKey) act('node.connect_to_output'); return; }
+      const on = selected.has(node.id);
+      if (e.shiftKey || e.ctrlKey) act('node.select', { node: node.id, toggle: true });
+      else if (!on || activeNode(app.doc, graphNow())?.id !== node.id) { if (on) { setActive(app.doc, node); app.commitSelection(); } else act('node.select', { node: node.id }); }
+      paintSelection();
+      if (!selected.has(node.id)) return;
+      // Only a drag moves: a press alone leaves the one node picked.
+      const from = localPos(e);
       const win = root.ownerDocument.defaultView;
-      const move = (m) => { v.width = Math.max(120, w0 + (m.clientX - x) / state.zoom); v.height = Math.max(60, h0 + (m.clientY - y) / state.zoom); box.style.width = `${v.width}px`; box.style.height = `${v.height}px`; };
-      const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); app.commit('Resize Frame'); };
+      const off = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); };
+      const move = (m) => {
+        const p = localPos(m);
+        if (Math.hypot(p.x - from.x, p.y - from.y) < 3) return;
+        off();
+        mouse = from;
+        const loose = e.altKey && act('node.links_detach');
+        if (loose) rebuild();
+        tools.grab({ drag: e, done: loose });
+      };
+      const up = () => { off(); if (on && !e.shiftKey && !e.ctrlKey) { act('node.select', { node: node.id }); paintSelection(); } };
       win.addEventListener('pointermove', move);
       win.addEventListener('pointerup', up);
     });
-    return box;
+    grip.addEventListener('dblclick', (e) => { if (e.target.closest('button, input')) return; if (node.type === 'GROUP') op('group_edit', { node: node.id }); else rename(node.id); });
   };
-  const buildNodes = () => {
-    socketEls.clear();
-    nodesLayer.replaceChildren();
-    const info = current();
-    const graph = info.graph;
-    notice.style.display = graph ? 'none' : 'flex';
-    world.style.display = graph ? '' : 'none';
-    if (!graph) {
+  const sizer = (node, cls) => h('span', { className: cls, title: t('Drag to resize', '끌어서 크기 조절'), onPointerdown: (e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); claim(); point(e); tools.resize({ node: node.id, drag: e }); } });
+  const marks = (node) => [node.shortcut ? h('span', { className: 'node-key', title: t('The key that shows this viewer', '이 뷰어를 보는 키') }, String(node.shortcut)) : null, node.values?.active && /VIEWER$/.test(node.type) ? icon('eye', 11) : null, node.muted ? icon('node-mute', 11) : null];
+
+  const buildFrame = (node) => {
+    const v = node.values;
+    const size = node.labelSize ?? 12;
+    const head = h('div', { className: 'frame-head', style: size === 12 ? null : { fontSize: `${size}px`, height: `${size + 12}px`, lineHeight: `${size + 12}px` } }, node.label || t('Frame', '프레임'));
+    const body = h('div', { className: 'node frame-node', style: { left: `${node.x}px`, top: `${node.y}px`, width: `${v.width}px`, height: `${v.height}px`, background: `rgba(${rgb(node.useColor && node.color ? node.color : v.color)},.55)` }, dataset: { id: node.id, type: 'FRAME', testid: 'node-FRAME' } }, head, sizer(node, 'frame-grip'));
+    const text = app.doc.texts?.find((x) => x.id === node.text)?.body ?? v.note;
+    if (text) body.append(h('div', { className: 'frame-text', style: { top: `${size + 14}px` }, dataset: { testid: 'frame-text' } }, text));
+    // One that fits itself to what it holds has no size of its own; an empty one has.
+    if (node.shrink && graphNow()?.nodes.some((n) => n.frame === node.id)) body.querySelector('.frame-grip')?.remove();
+    movable(node, head);
+    return body;
+  };
+  /** Frames that shrink are as large as what stands in them, the inner ones first. */
+  function fitFrames(graph) {
+    const done = new Set();
+    const fit = (frame) => {
+      if (done.has(frame)) return;
+      done.add(frame);
+      const held = graph.nodes.filter((n) => n.frame === frame.id);
+      for (const n of held) if (n.type === 'FRAME') fit(n);
+      if (!frame.shrink || !held.length) return;
+      const top = (frame.labelSize ?? 12) + 22;
+      const boxes = held.map((n) => { const { w, h: high } = n.type === 'FRAME' ? { w: n.values.width, h: n.values.height } : sizeOfNode(n); return [n.x, n.y, n.x + w, n.y + high]; });
+      const [x, y, right, bottom] = [0, 1, 2, 3].map((k) => Math.round(Math[k < 2 ? 'min' : 'max'](...boxes.map((b) => b[k]))));
+      const now = { x: x - 20, y: y - top, width: right - x + 40, height: bottom - y + top + 20 };
+      if (frame.x === now.x && frame.y === now.y && frame.values.width === now.width && frame.values.height === now.height) return;
+      Object.assign(frame, { x: now.x, y: now.y }); Object.assign(frame.values, { width: now.width, height: now.height });
+      const e = elOf(frame.id);
+      if (e) Object.assign(e.style, { left: `${now.x}px`, top: `${now.y}px`, width: `${now.width}px`, height: `${now.height}px` });
+    };
+    for (const n of graph.nodes) if (n.type === 'FRAME') fit(n);
+  }
+  const buildReroute = (graph, node) => {
+    const { type } = node.values;
+    const dot = h('div', { className: 'node reroute', title: node.label || nameOf(NODE_TYPES.REROUTE), style: { left: `${node.x}px`, top: `${node.y}px` }, dataset: { id: node.id, type: node.type, testid: 'node-REROUTE' } }, node.label ? h('span', { className: 'reroute-label' }, node.label) : null, socketDot(graph, node, { name: 'Input', type }, 'in'), socketDot(graph, node, { name: 'Output', type }, 'out'));
+    movable(node, dot);
+    return dot;
+  };
+  function buildNode(s, node, spec) {
+    const { graph, kind } = s;
+    const type = node.type === 'GROUP' && node.group ? node.group.name : nameOf(spec);
+    const name = node.label || type;
+    const flip = () => { if (node.collapsed) delete node.collapsed; else node.collapsed = true; changed('Collapse Node'); rebuild(); };
+    const fold = h('button', { type: 'button', className: `node-fold${node.collapsed ? ' closed' : ''}`, title: node.collapsed ? t('Expand (H)', '펼치기 (H)') : t('Collapse (H)', '접기 (H)'), onPointerdown: (e) => e.stopPropagation(), onClick: flip }, icon('down', 9));
+    const head = h('div', { className: `node-head head-${spec.cat.replace(/\s/g, '')}`, title: node.label ? `${name} (${type})` : name }, fold, ...marks(node), h('span', null, name));
+    const tint = node.useColor && node.color ? { background: `color-mix(in srgb, rgb(${rgb(node.color)}) 70%, var(--panel))` } : {};
+    const body = h('div', { className: `node${node.muted ? ' muted' : ''}${node.collapsed ? ' collapsed' : ''}`, style: { left: `${node.x}px`, top: `${node.y}px`, width: `${node.width ?? NODE_WIDTH}px`, ...tint }, dataset: { id: node.id, type: node.type, testid: `node-${node.type}` } }, head);
+    movable(node, head);
+    if (node.type === 'CMP_RENDER_LAYERS') syncRenderLayers(app.doc, graph);
+    if (node.type === 'CMP_IMAGE') syncImageNode(app.doc, graph, node);
+    const sockets = shownSockets(node);
+    if (node.collapsed) {
+      // Folded, a node is its head with the sockets that are in use along its sides.
+      const along = (list, dir) => { const used = list.filter((x) => graph.links.some((l) => (dir === 'in' ? l.to === node.id && l.in === x.name : l.from === node.id && l.out === x.name))); const all = used.length ? used : list.slice(0, 1); return all.map((x, i) => { const dot = socketDot(graph, node, { ...x, multi: false }, dir); dot.style.top = `${((i + 1) / (all.length + 1)) * 100}%`; return dot; }); };
+      const [ins, outs] = [along(sockets.inputs, 'in'), along(sockets.outputs, 'out')];
+      body.style.height = `${Math.max(23, Math.max(ins.length, outs.length) * 13)}px`;
+      body.append(...ins, ...outs, sizer(node, 'node-grip'));
+      return body;
+    }
+    if (node.preview && kind !== 'GEOMETRY') body.append(h('canvas', { className: 'node-preview', width: 8, height: 8, dataset: { preview: node.id, testid: `node-preview-${node.type}` } }));
+    for (const out of sockets.outputs) body.append(h('div', { className: 'node-row out' }, h('span', { className: 'sock-name' }, out.name), socketDot(graph, node, out, 'out')));
+    if (!node.hideOptions) body.append(...nodeProps(node, spec, graph, kind));
+    if (node.type === 'GROUP') body.append(groupRow(s, node));
+    body.append(...inputRows(graph, node, sockets.inputs, kind), sizer(node, 'node-grip'));
+    // The fields of a node start in one column, after its longest name.
+    const names = [...body.querySelectorAll('.sock-name.with-field')].map((x) => [...x.textContent].reduce((n, c) => n + (c > '\u1100' ? 2 : 1), 0));
+    if (names.length) body.style.setProperty('--name', `${Math.max(...names)}ch`);
+    return body;
+  }
+  /** Sockets of a geometry tree by what they carry: a circle for one value, a diamond for a field, a diamond with a dot for either. */
+  function paintShapes(graph) {
+    const shapes = fieldShapes(graph);
+    for (const dot of dots.values()) {
+      const { node, dir, socket } = dot.dataset;
+      const shape = shapes.shape(node, dir, socket);
+      dot.classList.toggle('field', shape !== 'one'); dot.classList.toggle('either', shape === 'either');
+      dot.title = `${socket} · ${shape === 'one' ? t('one value', '값 하나') : shape === 'field' ? t('a field', '필드') : t('a value or a field', '값 또는 필드')}`;
+    }
+  }
+  function buildNodes() {
+    dots = new Map();
+    offsets = new Map();
+    const s = spaceFor();
+    notice.style.display = s ? 'none' : 'flex';
+    world.style.display = s ? '' : 'none';
+    if (!s) {
+      nodesLayer.replaceChildren();
+      const info = missing();
       notice.replaceChildren(info.none ? emptyNote(info.none) : button(info.label, () => app.op(info.need, info.props ?? {}), { className: 'primary', icon: 'add', testid: 'node-use' }));
       return;
     }
-    nodesLayer.append(...graph.nodes.filter((n) => n.type === 'FRAME').map((n) => buildFrame(graph, n)));
-    for (const node of graph.nodes) {
-      const spec = NODE_TYPES[node.type];
-      if (!spec || node.type === 'FRAME') continue;
-      if (node.type === 'REROUTE') {
-        const { type } = node.values;
-        const dot = h('div', { className: `node reroute${selected.has(node.id) ? ' selected' : ''}`, title: node.label || nameOf(spec), style: { left: `${node.x}px`, top: `${node.y}px` }, dataset: { id: node.id, type: node.type, testid: 'node-REROUTE' } }, socketDot(node, 'Input', type, 'in'), socketDot(node, 'Output', type, 'out'));
-        movable(graph, node, dot);
-        nodesLayer.append(dot);
-        continue;
-      }
-      const name = node.label || nameOf(spec);
-      const fold = h('button', { type: 'button', className: `node-fold${node.collapsed ? ' closed' : ''}`, title: node.collapsed ? t('Expand (H)', '펼치기 (H)') : t('Collapse (H)', '접기 (H)'), onPointerdown: (e) => e.stopPropagation(), onClick: () => { node.collapsed = !node.collapsed; app.changed('Collapse Node', true); reshape(); } }, icon('down', 9));
-      const head = h('div', { className: `node-head head-${spec.cat.replace(/\s/g, '')}`, title: node.label ? `${name} (${nameOf(spec)})` : name }, fold, node.muted ? icon('node-mute', 11) : null, h('span', null, name));
-      const box = h('div', { className: `node${selected.has(node.id) ? ' selected' : ''}${node.muted ? ' muted' : ''}${node.collapsed ? ' collapsed' : ''}`, style: { left: `${node.x}px`, top: `${node.y}px` }, dataset: { id: node.id, type: node.type, testid: `node-${node.type}` } }, head);
-      if (node.type === 'CMP_RENDER_LAYERS') syncRenderLayers(app.doc, graph);
-      const sockets = nodeSockets(node);
-      if (node.collapsed) {
-        // Folded, a node is its head with the sockets that are in use along its sides.
-        const side = (list, dir) => { const used = list.filter((s) => graph.links.some((l) => (dir === 'in' ? l.to === node.id && l.in === s.name : l.from === node.id && l.out === s.name))); const all = used.length ? used : list.slice(0, 1); return all.map((s, i) => { const dot = socketDot(node, s.name, s.type, dir); dot.title = s.name; dot.style.top = `${((i + 1) / (all.length + 1)) * 100}%`; return dot; }); };
-        const most = Math.max(1, ...['in', 'out'].map((d) => side(d === 'in' ? sockets.inputs : sockets.outputs, d).length));
-        box.style.height = `${Math.max(23, most * 13)}px`;
-        box.append(...side(sockets.inputs, 'in'), ...side(sockets.outputs, 'out'));
-        movable(graph, node, head);
-        nodesLayer.append(box);
-        continue;
-      }
-      for (const out of sockets.outputs) box.append(h('div', { className: 'node-row out' }, h('span', { className: 'sock-name' }, out.name), socketDot(node, out.name, out.type, 'out')));
-      box.append(...nodeProps(node, spec));
-      if (node.type === 'GROUP') box.append(h('div', { className: 'node-row group-name' }, node.group?.name ?? ''));
-      for (const input of sockets.inputs) box.append(h('div', { className: 'node-row' }, socketDot(node, input.name, input.type, 'in'), ...inputControl(graph, node, input)));
-      movable(graph, node, head);
-      nodesLayer.append(box);
-    }
+    const { graph } = s;
+    nodesLayer.replaceChildren(...graph.nodes.filter((n) => n.type === 'FRAME').map(buildFrame), ...graph.nodes.filter((n) => n.type !== 'FRAME' && NODE_TYPES[n.type]).map((n) => (n.type === 'REROUTE' ? buildReroute(graph, n) : buildNode(s, n, NODE_TYPES[n.type]))));
+    if (s.kind === 'GEOMETRY') paintShapes(graph);
+    if (graph.nodes.some((n) => n.shrink)) fitFrames(graph);
     drawLinks();
-  };
+    paintSelection();
+    queuePreviews();
+  }
 
-  const addMenu = (at) => {
-    const kind = state.tree;
-    const cats = new Map();
-    for (const spec of nodesForKind(kind)) {
-      if (!cats.has(spec.cat)) cats.set(spec.cat, []);
-      cats.get(spec.cat).push(spec);
+  // ─────────────── pictures of nodes, made one at a time when there is nothing else to do
+  let turn = 0;
+  function queuePreviews() {
+    const s = spaceFor();
+    const my = ++turn;
+    const canvases = [...nodesLayer.querySelectorAll('canvas.node-preview')];
+    if (!s || !canvases.length) return;
+    const nodeOf = (c) => s.graph.nodes.find((n) => n.id === c.dataset.preview);
+    const fail = (c, error) => { c.title = error?.message ?? String(error); };
+    const settled = () => { offsets.clear(); drawLinks(); };
+    if (s.kind === 'COMPOSITOR') {
+      setTimeout(() => {
+        if (my !== turn) return;
+        try {
+          const { exposure, gamma, viewTransform, viewCurves, whiteBalance } = app.doc.render;
+          const made = compositorPreviews(app.doc, app.images, s, canvases.map(nodeOf).filter(Boolean), app.renderResult?.raw ?? null, { exposure, gamma, viewTransform, viewCurves, whiteBalance });
+          for (const c of canvases) if (made.get(c.dataset.preview)) paintPreview(c, made.get(c.dataset.preview));
+          settled();
+        } catch (error) { for (const c of canvases) fail(c, error); }
+      }, 120);
+      return;
     }
-    const CAT_KO = { Output: '출력', Shader: '셰이더', Input: '입력', Texture: '텍스처', Color: '색', Converter: '변환', Vector: '벡터', Group: '그룹', Geometry: '지오메트리', 'Mesh Primitives': '메시 프리미티브', Mesh: '메시', Point: '점', Instances: '인스턴스', Filter: '필터', Layout: '정리' };
-    const menu = [...cats].map(([cat, list]) => ({
-      label: t(cat, CAT_KO[cat] ?? cat),
-      items: list.map((spec) => ({ label: nameOf(spec), testid: `add-node-${spec.id}`, onClick: () => addNode(spec.id, at) })),
-    }));
-    const groups = (app.doc.nodeGroups ?? []).filter((g) => g.graph.kind === current().graph?.kind && g.id !== groupNodeAtPath()?.group?.id);
-    if (groups.length) menu.push({ label: t('Node Groups', '노드 그룹'), testid: 'add-node-groups', items: groups.map((g) => ({ label: g.name, testid: `add-group-${g.name}`, onClick: () => { const p = at ?? toWorld(mouse.x, mouse.y); current().graph.nodes.push(createGroupNode(g, p.x, p.y)); app.changed('Add Group', true); update(); } })) });
-    return menu;
-  };
-  const addNode = (type, at) => {
-    const graph = current().graph;
-    if (!graph) return;
-    const p = at ?? toWorld(mouse.x, mouse.y);
-    const node = createNode(type, p.x, p.y);
-    graph.nodes.push(node);
-    selected.clear();
-    selected.add(node.id);
-    app.changed('Add Node', true);
-    update();
-  };
-  /** What can be done with the selected nodes; what cannot is left out. */
-  const nodeMenu = () => {
-    const list = picked();
-    const real = list.filter((n) => n.type !== 'FRAME' && n.type !== 'REROUTE');
-    const row = (name, label, shortcut, onClick, show = true) => (show ? { icon: name, label, shortcut, testid: `node-menu-${name}`, onClick } : null);
-    return [
-      row('duplicate', t('Duplicate', '복제'), 'Shift+D', duplicateNodes),
-      row('copy', t('Copy', '복사'), 'Ctrl+C', copyNodes),
-      row('paste', t('Paste', '붙여넣기'), 'Ctrl+V', () => pasteNodes(), Boolean(copied)),
-      row('rename', t('Rename…', '이름 바꾸기…'), 'F2', renameNode, list.length === 1 && list[0].type !== 'REROUTE'),
-      row('node-mute', real.every((n) => n.muted) ? t('Unmute', '음소거 해제') : t('Mute', '음소거'), 'M', () => flip('muted', 'Mute Nodes'), real.length > 0),
-      row('collapse', real.every((n) => n.collapsed) ? t('Expand', '펼치기') : t('Collapse', '접기'), 'H', () => flip('collapsed', 'Collapse Nodes'), real.length > 0),
-      row('node-frame', t('Put in a Frame', '프레임에 넣기'), 'Ctrl+J', frameSelected),
-      row('leave-frame', t('Take out of the Frame', '프레임에서 꺼내기'), 'Alt+P', leaveFrame, list.some((n) => n.frame)),
-      row('group', t('Make Group', '그룹 만들기'), 'Ctrl+G', groupSelected, real.length > 0),
-      row('ungroup', t('Ungroup', '그룹 풀기'), 'Alt+G', ungroupSelected, list.some((n) => n.type === 'GROUP')),
-      row('delete', t('Delete', '삭제'), 'X', deleteSelected),
-    ].filter(Boolean);
-  };
-  const deleteSelected = () => {
-    const graph = current().graph;
-    if (!graph || !selected.size) return;
-    graph.nodes = graph.nodes.filter((n) => !selected.has(n.id));
-    for (const n of graph.nodes) if (selected.has(n.frame)) delete n.frame;
-    graph.links = graph.links.filter((l) => !selected.has(l.from) && !selected.has(l.to));
-    selected.clear();
-    app.changed('Delete Nodes', true);
-    update();
-  };
+    const next = () => {
+      if (my !== turn) return;
+      const c = canvases.shift();
+      if (!c) { settled(); return; }
+      try { const node = nodeOf(c); const picture = node && shaderPreview(app.doc, app.images, s, node); if (picture) paintPreview(c, picture); } catch (error) { fail(c, error); }
+      setTimeout(next, 15);
+    };
+    setTimeout(next, 60);
+  }
 
-  const picked = () => current().graph?.nodes.filter((n) => selected.has(n.id)) ?? [];
-  const flip = (key, label) => { const list = picked().filter((n) => n.type !== 'FRAME' && n.type !== 'REROUTE'); if (!list.length) return; const on = !list.every((n) => n[key]); for (const n of list) n[key] = on; app.changed(label, true); reshape(); };
-  const selectAll = (on) => { selected.clear(); if (on) for (const n of current().graph?.nodes ?? []) selected.add(n.id); paintSelection(); };
-  const copyNodes = () => { const graph = current().graph; if (!graph || !selected.size) return; copied = structuredClone({ kind: graph.kind ?? state.tree, nodes: picked(), links: graph.links.filter((l) => selected.has(l.from) && selected.has(l.to)) }); };
-  const pasteNodes = (offset = 30) => {
-    const graph = current().graph;
-    if (!graph || !copied) return;
-    const fits = new Set(nodesForKind(state.tree).map((s) => s.id));
-    const ids = new Map();
-    for (const n of copied.nodes) {
-      if (!fits.has(n.type) && n.type !== 'GROUP' && copied.kind !== (graph.kind ?? state.tree)) continue;
-      const made = { ...structuredClone(n), id: createNode(n.type).id, x: n.x + offset, y: n.y + offset };
-      ids.set(n.id, made.id);
-      graph.nodes.push(made);
+  const addNode = (type, at) => { const p = at ?? pointer() ?? middle(); const done = act('node.add_node', { type, x: p.x, y: p.y }); if (done) update(); return done; };
+
+  // ─────────────── tools the operators ask for
+  const tools = createNodeTools({
+    app, root, svg, state, space, pointer: own.pointer, point, edgePan: (moved) => flat.edge(moved), box: sizeOfNode, curve, anchor, act, settle, rebuild, drawLinks, lastEvent: () => last,
+    moved(list, link, sized = false) {
+      aimed = link;
+      for (const n of list) {
+        const e = elOf(n.id);
+        if (!e) continue;
+        e.style.left = `${n.x}px`;
+        e.style.top = `${n.y}px`;
+        if (!sized) continue;
+        e.style.width = `${n.type === 'FRAME' ? n.values.width : n.width}px`;
+        if (n.type === 'FRAME') e.style.height = `${n.values.height}px`;
+        for (const k of [...offsets.keys()]) if (k.startsWith(`${n.id}|`)) offsets.delete(k);
+      }
+      const graph = graphNow();
+      if (graph?.nodes.some((n) => n.shrink)) fitFrames(graph);
+      drawLinks();
+    },
+    nodeUnder: (e) => root.ownerDocument.elementFromPoint(e.clientX, e.clientY)?.closest?.('.node:not(.frame-node)') ?? null,
+    /** The socket at the pointer, or within reach of it, that a wire can end in. */
+    socketAt(e, dir) {
+      let best = null;
+      for (const dot of e ? dots.values() : []) {
+        if (dot.dataset.dir !== dir) continue;
+        const r = dot.getBoundingClientRect();
+        const far = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
+        if (r.width && far < (best?.far ?? 9)) best = { far, node: dot.dataset.node, name: dot.dataset.socket, dir };
+      }
+      return best;
+    },
+    addAlong: (ends, e) => { point(e); menus.search(pointer(), ends); },
+  });
+  const menus = createNodeMenus({ app, state, space, act, op, can, selected, backdrop, middle, page, addNode, rebuild, changed, rename: () => rename(), kind: kindNow, toggleSide: () => toggleSide(), tools: () => tools });
+  function toolNamed(name, p = {}) {
+    if (!root.clientWidth) return false;
+    const spot = () => ({ x: p.x ?? own.pointer().x, y: p.y ?? own.pointer().y });
+    switch (name) {
+      // What an operator has just made has to be on the screen before it can be moved.
+      case 'grab': case 'resize': setTimeout(() => { rebuild(); tools[name](p); }); return true;
+      case 'add': openMenu(menus.addMenu(pointer()), ...atPage()); return true;
+      case 'image': { const at = spot(); if (!app.doc.images.length) return false; openMenu([{ heading: t('Image', '이미지') }, ...app.doc.images.map((x) => ({ label: x.name, icon: 'image', onClick: () => op('add_image', { name: x.id, ...at }) }))], ...atPage()); return true; }
+      case 'importFile': { const at = spot(); import('../../platform/treefiles.js').then((m) => m.chooseTreeFile(app.doc, ['csv', 'obj', 'ply', 'stl', 'txt', 'vdb'])).then((path) => path && op('add_import_node', { files: [path], ...at })).catch((error) => app.showError(t('Could not open the file', '파일을 열 수 없습니다'), error?.message ?? error)); return true; }
+      case 'link': {
+        const goal = own.pointer();
+        let best = null;
+        for (const dot of dots.values()) { const a = anchor(dot.dataset.node, dot.dataset.dir, dot.dataset.socket); const far = a ? Math.hypot(a.x - goal.x, a.y - goal.y) : Infinity; if (far < (best?.far ?? Infinity)) best = { far, dot }; }
+        return best ? tools.wire({ node: graphNow().nodes.find((n) => n.id === best.dot.dataset.node), name: best.dot.dataset.socket, dir: best.dot.dataset.dir }) : false;
+      }
+      case 'viewerBorder':
+        if (!backdrop.place()) { backdrop.show(true); if (!backdrop.place()) return false; }
+        return tools.trace(tools.boxShape, (w) => { const [a, b] = [w[0], w.at(-1)].map((q) => backdrop.share(q.x * state.zoom + state.x, q.y * state.zoom + state.y)); act('node.viewer_border', { xmin: a[0], ymin: a[1], xmax: b[0], ymax: b[1] }); backdrop.recompute(true); });
+      default: return tools[name]?.(p) ?? false;
     }
-    for (const n of graph.nodes) if ([...ids.values()].includes(n.id) && n.frame) n.frame = ids.get(n.frame) ?? (graph.nodes.some((x) => x.id === n.frame) ? n.frame : undefined);
-    for (const l of copied.links) if (ids.has(l.from) && ids.has(l.to)) graph.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to) });
-    selected.clear();
-    for (const id of ids.values()) selected.add(id);
-    app.changed('Paste Nodes', true);
-    reshape();
-  };
-  const duplicateNodes = () => { const keep = copied; copyNodes(); pasteNodes(); copied = keep; };
-  const frameSelected = () => {
-    const graph = current().graph;
-    const list = picked();
-    if (!graph || !list.length) return;
-    const sizes = list.map((n) => { const el2 = nodesLayer.querySelector(`[data-id="${n.id}"]`); return [n.x, n.y, n.x + (el2?.offsetWidth ?? 214), n.y + (el2?.offsetHeight ?? 150)]; });
-    const [x0, y0, x1, y1] = [Math.min(...sizes.map((r) => r[0])), Math.min(...sizes.map((r) => r[1])), Math.max(...sizes.map((r) => r[2])), Math.max(...sizes.map((r) => r[3]))];
-    const frame = createNode('FRAME', x0 - 20, y0 - 34, { width: x1 - x0 + 40, height: y1 - y0 + 54 });
-    const outer = list.every((n) => n.frame === list[0].frame) ? list[0].frame : undefined;
-    if (outer) frame.frame = outer;
-    for (const n of list) n.frame = frame.id;
-    graph.nodes.unshift(frame);
-    selected.clear();
-    selected.add(frame.id);
-    app.changed('Frame Nodes', true);
-    reshape();
-  };
-  const leaveFrame = () => { const graph = current().graph; const list = picked().filter((n) => n.frame); if (!list.length) return; for (const n of list) { const up = graph.nodes.find((x) => x.id === n.frame)?.frame; if (up) n.frame = up; else delete n.frame; } app.changed('Leave Frame', true); reshape(); };
-  const renameNode = (at) => {
-    const node = picked()[0];
-    const el2 = node && nodesLayer.querySelector(`[data-id="${node.id}"] :is(.node-head, .frame-head)`);
-    if (!el2) return;
+  }
+
+  function rename(id = null) {
+    const graph = graphNow();
+    const list = graph ? pickedNodes(app.doc, graph) : [];
+    const node = id ? graph?.nodes.find((n) => n.id === id) : list.find((n) => n === activeNode(app.doc, graph)) ?? list[0];
+    const body = node && elOf(node.id);
+    const place = body?.querySelector('.node-head, .frame-head') ?? (node?.type === 'REROUTE' ? body : null);
+    if (!place) return;
     const input = h('input', { type: 'text', className: 'text-field node-label', value: node.label ?? '', placeholder: nameOf(NODE_TYPES[node.type]), dataset: { testid: 'node-label' } });
     let done = false;
-    const end = (save) => { if (done) return; done = true; if (save && (node.label ?? '') !== input.value) { if (input.value) node.label = input.value; else delete node.label; app.changed('Rename Node', true); } input.remove(); reshape(); };
+    const end = (save) => { if (done) return; done = true; if (save && (node.label ?? '') !== input.value) { if (input.value) node.label = input.value; else delete node.label; changed('Rename Node'); } input.remove(); rebuild(); };
     input.addEventListener('pointerdown', (e) => e.stopPropagation());
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); });
     input.addEventListener('blur', () => end(true));
-    el2.append(input);
+    place.append(input);
     input.focus();
     input.select();
-    void at;
-  };
-  /** Follows the pointer from a press on the background; `done` gets the way it went, in places of the tree. */
-  const trace = (e, shape, done) => {
-    const win = root.ownerDocument.defaultView;
-    const way = [toWorld(localPos(e).x, localPos(e).y)];
-    const line = document.createElementNS(NS, 'path');
-    line.setAttribute('class', 'node-trace');
-    const move = (m) => { const p = localPos(m); way.push(toWorld(p.x, p.y)); line.setAttribute('d', shape(way)); if (!line.parentNode) svg.append(line); };
-    const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); line.remove(); done(way); };
-    win.addEventListener('pointermove', move);
-    win.addEventListener('pointerup', up);
-  };
-  const boxSelect = (e) => trace(e, (w) => { const [a, b] = [w[0], w.at(-1)]; return `M${a.x},${a.y}H${b.x}V${b.y}H${a.x}Z`; }, (w) => {
-    const [a, b] = [w[0], w.at(-1)];
-    for (const n of current().graph?.nodes ?? []) {
-      const el2 = nodesLayer.querySelector(`[data-id="${n.id}"]`);
-      if (!el2) continue;
-      const [x1, y1] = [n.x + el2.offsetWidth, n.y + el2.offsetHeight];
-      const [l, r, o, u] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
-      if (n.type === 'FRAME' ? n.x >= l && x1 <= r && n.y >= o && y1 <= u : n.x < r && x1 > l && n.y < u && y1 > o) selected.add(n.id);
-    }
-    paintSelection();
-  });
-  /** Where a drawn way crosses each link: [link, place]. */
-  const crossed = (way) => {
-    const graph = current().graph;
-    const side = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    const hits = [];
-    const bend = document.createElementNS(NS, 'path');
-    for (const l of graph?.links ?? []) {
-      const [a, b] = [socketPos(`${l.from}|out|${l.out}`), socketPos(`${l.to}|in|${l.in}`)];
-      if (!a || !b) continue;
-      bend.setAttribute('d', curve(a, b));
-      const long = bend.getTotalLength();
-      const pts = Array.from({ length: 25 }, (_, i) => bend.getPointAtLength((i / 24) * long));
-      find: for (let i = 0; i < 24; i++) for (let k = 1; k < way.length; k++) {
-        const [p, q, r, s] = [pts[i], pts[i + 1], way[k - 1], way[k]];
-        if (side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0) { hits.push([l, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]); break find; }
-      }
-    }
-    return hits;
-  };
-  const along = (w) => `M${w.map((p) => `${p.x},${p.y}`).join('L')}`;
-  const cutLinks = (e) => trace(e, along, (way) => {
-    const hits = crossed(way).map(([l]) => l);
-    if (!hits.length) return;
-    const graph = current().graph;
-    graph.links = graph.links.filter((l) => !hits.includes(l));
-    app.changed('Cut Links', true);
-    reshape();
-  });
-  const rerouteLinks = (e) => trace(e, along, (way) => {
-    const graph = current().graph;
-    const made = new Map(); // one reroute for all links from the same output
-    for (const [l, p] of crossed(way)) {
-      const key = `${l.from}|${l.out}`;
-      let dot = made.get(key);
-      if (!dot) { dot = createNode('REROUTE', p.x - 6, p.y - 6, { type: socketEls.get(`${l.from}|out|${l.out}`)?.dataset.type ?? 'VALUE' }); graph.nodes.push(dot); addLink(graph, l.from, l.out, dot.id, 'Input'); made.set(key, dot); }
-      l.from = dot.id;
-      l.out = 'Output';
-    }
-    if (made.size) { app.changed('Add Reroute', true); reshape(); }
+  }
+
+  // ─────────────── the view
+  /** Zooms to a factor, keeping what is at p where it is. */
+  const zoomTo = (zoom, p) => { const before = toWorld(p.x, p.y); state.zoom = Math.max(0.1, Math.min(3, zoom)); state.x = p.x - before.x * state.zoom; state.y = p.y - before.y * state.zoom; applyView(); };
+  function frame(nodes) {
+    if (!nodes.length || !root.clientWidth) return false;
+    const boxes = nodes.map((n) => { const { w, h: high } = sizeOfNode(n); return [n.x, n.y, n.x + w, n.y + high]; });
+    const [x0, y0, x1, y1] = [Math.min, Math.min, Math.max, Math.max].map((f, k) => f(...boxes.map((b) => b[k])));
+    const [w, high] = [root.clientWidth, root.clientHeight];
+    state.zoom = Math.max(0.1, Math.min(1.2, w / (x1 - x0 + 80), high / (y1 - y0 + 80)));
+    state.x = (w - (x1 - x0) * state.zoom) / 2 - x0 * state.zoom;
+    state.y = (high - (y1 - y0) * state.zoom) / 2 - y0 * state.zoom;
+    applyView();
+    return true;
+  }
+  const frameAll = () => frame(graphNow()?.nodes ?? []);
+  const reveal = (node) => { const { w, h: high } = sizeOfNode(node); const [x, y] = [state.x + (node.x + w / 2) * state.zoom, state.y + (node.y + high / 2) * state.zoom]; if (x < 40 || y < 40 || x > root.clientWidth - 40 || y > root.clientHeight - 40) { state.x += root.clientWidth / 2 - x; state.y += root.clientHeight / 2 - y; applyView(); } };
+  const toggleSide = () => side.querySelector('.side-fold')?.click();
+  const flat = createFlatView(app, root, {
+    uniform: true, unit: () => [1, 1], all: frameAll,
+    get: () => { const z = state.zoom; return { x0: -state.x / z, x1: (root.clientWidth - state.x) / z, y0: (state.y - root.clientHeight) / z, y1: state.y / z }; },
+    set: (r) => { state.zoom = Math.max(0.1, Math.min(3, root.clientWidth / (r.x1 - r.x0))); state.x = root.clientWidth / 2 - ((r.x0 + r.x1) / 2) * state.zoom; state.y = root.clientHeight / 2 + ((r.y0 + r.y1) / 2) * state.zoom; applyView(); },
+    content: () => { const list = graphNow()?.nodes ?? []; if (!list.length) return null; const all = list.map((n) => { const { w, h: high } = sizeOfNode(n); return [n.x - 60, n.y - 60, n.x + w + 60, n.y + high + 60]; }); return { x0: Math.min(...all.map((b) => b[0])), x1: Math.max(...all.map((b) => b[2])), y0: -Math.max(...all.map((b) => b[3])), y1: -Math.min(...all.map((b) => b[1])) }; },
   });
 
-  /** Zooms to a factor, keeping what is at p where it is. */
-  const zoomTo = (zoom, p) => {
-    const before = toWorld(p.x, p.y);
-    state.zoom = Math.max(0.2, Math.min(2.5, zoom));
-    state.x = p.x - before.x * state.zoom;
-    state.y = p.y - before.y * state.zoom;
-    applyView();
-    drawLinks();
-  };
-  // Pan and zoom on the background.
   root.addEventListener('pointerdown', (e) => {
     app.setActiveArea(area);
-    if (e.target.closest('.node')) return;
-    if (e.button === 2 && (e.ctrlKey || e.shiftKey)) { (e.ctrlKey ? cutLinks : rerouteLinks)(e); return; }
-    if (e.button === 0 && e.shiftKey && !e.altKey) { boxSelect(e); return; }
-    if (e.button === 0 && !e.altKey) { selected.clear(); nodesLayer.querySelectorAll('.node').forEach((n) => n.classList.remove('selected')); }
+    claim();
+    point(e);
+    if (e.target.closest('.node, .finder')) return;
+    if (backdrop.press(e)) return;
+    if (e.button === 2 && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); (e.ctrlKey ? (e.altKey ? tools.mute : tools.cut) : tools.reroute)({ drag: e }); return; }
+    if (e.button === 0 && e.ctrlKey && e.altKey) { tools.lasso({ drag: e }); return; }
+    if (e.button === 0 && (e.shiftKey || e.ctrlKey) && !e.altKey) { tools.box({ drag: e }); return; }
     const [ox, oy, zoom0] = [state.x, state.y, state.zoom];
     if (flatNav(app, e, { pan: (dx, dy) => { state.x = ox + dx; state.y = oy + dy; applyView(); }, zoom: (dy) => zoomTo(zoom0 * Math.exp(-dy * 0.01), localPos(e)) })) return;
-    if (e.button === 0 && (e.target === root || e.target === world)) {
-      const start = localPos(e);
-      const win = root.ownerDocument.defaultView;
-      const move = (m) => { const p = localPos(m); state.x = ox + p.x - start.x; state.y = oy + p.y - start.y; applyView(); };
-      const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); };
-      win.addEventListener('pointermove', move);
-      win.addEventListener('pointerup', up);
-    }
+    if (e.button !== 0 || !graphNow()) return;
+    // A press on nothing lets go of what is picked; dragged, it moves the view.
+    const start = localPos(e);
+    const win = root.ownerDocument.defaultView;
+    let moved = false;
+    const move = (m) => { const p = localPos(m); if (!moved && Math.hypot(p.x - start.x, p.y - start.y) < 3) return; moved = true; state.x = ox + p.x - start.x; state.y = oy + p.y - start.y; applyView(); };
+    const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); if (!moved) { act('node.select', { location: [pointer().x, pointer().y], deselect_all: true }); paintSelection(); } };
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', up);
   });
-  root.addEventListener('pointermove', (e) => { mouse = localPos(e); });
+  root.addEventListener('pointermove', point);
+  root.addEventListener('pointerenter', claim);
   root.addEventListener('wheel', (e) => {
     e.preventDefault();
     const w = flatWheel(app, e);
@@ -571,83 +581,103 @@ export function createNodeEditor(app, el, area) {
   }, { passive: false });
   root.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!current().graph || e.ctrlKey || e.shiftKey) return;
-    const p = localPos(e);
+    if (!graphNow() || e.ctrlKey || e.shiftKey || tools.running()) return;
+    claim();
+    point(e);
+    const dot = e.target.closest('.socket');
+    if (dot) { openMenu(menus.socketMenu(dot), e.clientX, e.clientY); return; }
     const on = e.target.closest('.node');
-    if (!on) { openMenu(addMenu(toWorld(p.x, p.y)), e.clientX, e.clientY); return; }
-    if (!selected.has(on.dataset.id)) { selected.clear(); selected.add(on.dataset.id); paintSelection(); }
-    openMenu(nodeMenu(), e.clientX, e.clientY);
+    if (!on) { openMenu(menus.addMenu(pointer()), e.clientX, e.clientY); return; }
+    if (!selected.has(on.dataset.id)) { act('node.select', { node: on.dataset.id }); paintSelection(); }
+    openMenu(menus.nodeMenu(), e.clientX, e.clientY);
   });
 
-  const frameAll = () => {
-    const graph = current().graph;
-    if (!graph?.nodes.length) return;
-    const r = root.getBoundingClientRect();
-    const [minX, minY, maxX, maxY] = [Math.min(...graph.nodes.map((n) => n.x)), Math.min(...graph.nodes.map((n) => n.y)), Math.max(...graph.nodes.map((n) => n.x + 170)), Math.max(...graph.nodes.map((n) => n.y + 220))];
-    state.zoom = Math.max(0.2, Math.min(1.2, Math.min(r.width / (maxX - minX + 80), r.height / (maxY - minY + 80))));
-    state.x = (r.width - (maxX - minX) * state.zoom) / 2 - minX * state.zoom;
-    state.y = (r.height - (maxY - minY) * state.zoom) / 2 - minY * state.zoom;
-    applyView();
-    drawLinks();
-  };
-
-  let lastGraphKey = '';
+  let lastKey = '';
+  let sideKey = '';
+  let treeSelect = null;
   const crumb = h('span', { className: 'group-crumb', dataset: { testid: 'node-crumb' } });
-  function syncHeader() { crumb.textContent = groupNodeAtPath() ? `${t('Group', '그룹')}: ${groupNodeAtPath().group.name}` : ''; }
+  function syncHeader() {
+    const s = spaceFor();
+    const hosts = s?.hosts ?? [];
+    const go = (i) => () => { state.groupPath = s.path.slice(0, state.group ? i : i + 1); own.entered(); };
+    crumb.replaceChildren(...(hosts.length ? [h('span', null, `${t('Group', '그룹')}: `), ...hosts.flatMap((host, i) => [i ? icon('right', 9) : null, h('button', { type: 'button', className: 'crumb', title: t('Go to this group', '이 그룹으로'), onClick: go(i) }, host.group.name)]).filter(Boolean)] : []));
+    if (!treeSelect) return;
+    const groups = app.doc.nodeGroups ?? [];
+    const alone = [...toolGroups(app.doc, true).map((g) => [`GROUP:${g.id}`, `${t('Tool', '도구')}: ${g.name}`])];
+    const value = state.group ? `GROUP:${state.group}` : state.tree;
+    if (state.group && !alone.some(([id]) => id === value)) alone.push([value, `${t('Group', '그룹')}: ${groups.find((g) => g.id === state.group)?.name ?? ''}`]);
+    const made = select({ value, options: [...KIND_NAMES(), ...alone], testid: 'node-tree', onChange: (v) => { if (v.startsWith('GROUP:')) { op('group_open', { name: v.slice(6) }); return; } state.tree = v; state.groupPath = []; delete state.group; lastKey = ''; claim(); update(); syncHeader(); } });
+    if (made.outerHTML === treeSelect.outerHTML && made.value === treeSelect.value) return;
+    treeSelect.replaceWith(made);
+    treeSelect = made;
+  }
   function update() {
-    if (app.widgetActive(root) || linkDrag) return;
-    const info = current();
-    const key = info.graph ? JSON.stringify(info.graph) : `none:${info.none ?? info.need}`;
-    if (key === lastGraphKey) { drawLinks(); return; }
-    lastGraphKey = key;
-    buildNodes();
-    applyView();
+    if (app.widgetActive(root) || tools.running()) return;
+    if (state.group && !(app.doc.nodeGroups ?? []).some((g) => g.id === state.group)) delete state.group;
+    const s = spaceFor();
+    if (s && s.path.length !== state.groupPath.length) state.groupPath = s.path;
+    const key = s ? JSON.stringify([s.kind, s.path, s.graph]) : `none:${JSON.stringify(missing())}`;
+    if (key !== lastKey) { lastKey = key; buildNodes(); applyView(); syncHeader(); } else { drawLinks(); paintSelection(); }
+    backdrop.update(s, key);
+    notes.sync();
+    if (state.nodeSideCollapsed || app.widgetActive(side)) return;
+    const now = JSON.stringify([key, ids(), s && activeNode(app.doc, s.graph)?.id, state.backdrop, state.backZoom, state.backX, state.backY, app.doc.compositorBorder, app.settings.nodeSnap, app.settings.nodeAutoOffset, s?.hosts.at(-1)?.group.graph.interface, app.ctx.nodeColorPresets, notes.key()]);
+    if (now === sideKey) return;
+    sideKey = now;
+    sideBody.replaceChildren(...nodePanels(app, { space: s, state, changed, rebuild, op, can, backdrop, nodeProps: (node) => (node.collapsed || node.hideOptions ? nodeProps(node, NODE_TYPES[node.type], s.graph, s.kind) : []) }), ...notes.panels());
   }
   applyView();
   buildNodes();
+
   return {
     update,
     header(hdr) {
+      treeSelect = h('span');
+      const tool = (title, testid, onClick, ...kids) => h('button', { type: 'button', className: 'hdr-btn', title, dataset: { testid }, onClick }, ...kids);
       hdr.append(
-        select({ value: state.tree, options: [['SHADER', t('Shader', '셰이더')], ['WORLD', t('World', '월드')], ['LIGHT', t('Light', '조명')], ['LINESTYLE', t('Line Style', '선 스타일')], ['GEOMETRY', t('Geometry', '지오메트리')], ['COMPOSITOR', t('Compositor', '컴포지터')]], testid: 'node-tree', onChange: (v) => { state.tree = v; lastGraphKey = ''; update(); } }),
-        menuTitle(t('View', '뷰'), () => [{ label: t('Frame All', '전체 맞춤'), shortcut: 'Home', onClick: frameAll }], 'menu-node-view'),
-        menuTitle(t('Node', '노드'), () => (selected.size ? nodeMenu() : [{ icon: 'paste', label: t('Paste', '붙여넣기'), shortcut: 'Ctrl+V', disabled: !copied, onClick: () => pasteNodes() }, { icon: 'tool-box', label: t('Select All', '모두 선택'), shortcut: 'A', onClick: () => selectAll(true) }]), 'menu-node-node'),
-        menuTitle(t('Add', '추가'), () => (current().graph ? addMenu(null) : [{ label: t('No node tree', '노드 트리 없음'), disabled: true }]), 'menu-node-add'),
-        h('button', { type: 'button', className: 'hdr-btn', title: t('Delete selected nodes (X)', '선택 노드 삭제 (X)'), onClick: deleteSelected }, icon('delete', 13)),
-        h('button', { type: 'button', className: 'hdr-btn', title: t('Make a group of the selected nodes (Ctrl+G)', '선택한 노드를 그룹으로 (Ctrl+G)'), dataset: { testid: 'node-group' }, onClick: groupSelected }, 'G+'),
-        h('button', { type: 'button', className: 'hdr-btn', title: t('Ungroup (Alt+G)', '그룹 풀기 (Alt+G)'), dataset: { testid: 'node-ungroup' }, onClick: ungroupSelected }, 'G-'),
-        h('button', { type: 'button', className: 'hdr-btn', title: t('Enter or leave a group (Tab)', '그룹 안으로 들어가기·나오기 (Tab)'), dataset: { testid: 'node-tab' }, onClick: () => { if (!enterGroup()) exitGroup(); } }, 'Tab'),
+        treeSelect,
+        menuTitle(t('View', '뷰'), flat.withItems(menus.viewMenu), 'menu-node-view'),
+        menuTitle(t('Node', '노드'), () => (!space() ? [{ label: t('No node tree', '노드 트리 없음'), disabled: true }] : selected.size ? menus.nodeMenu() : menus.plainMenu()), 'menu-node-node'),
+        menuTitle(t('Add', '추가'), () => menus.addMenu(null), 'menu-node-add'),
+        tool(t('Delete selected nodes (X)', '선택 노드 삭제 (X)'), 'node-delete', () => op('delete'), icon('delete', 13)),
+        tool(t('Make a group of the selected nodes (Ctrl+G)', '선택한 노드를 그룹으로 (Ctrl+G)'), 'node-group', () => op('group_make'), 'G+'),
+        tool(t('Ungroup (Alt+G)', '그룹 풀기 (Alt+G)'), 'node-ungroup', () => op('group_ungroup'), 'G-'),
+        tool(t('Enter or leave a group (Tab)', '그룹 안으로 들어가기·나오기 (Tab)'), 'node-tab', () => op('group_edit'), 'Tab'),
         crumb,
       );
       syncHeader();
     },
+    syncHeader,
     onKey(e) {
+      claim();
+      if (flat.onKey(e)) return true;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
       const key = e.key.toLowerCase();
-      if (key === 'x' || e.key === 'Delete') { deleteSelected(); return true; }
-      if (e.key === 'Home') { frameAll(); return true; }
-      const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && key === 'c') { copyNodes(); return true; }
-      if (ctrl && key === 'v') { pasteNodes(); return true; }
-      if (ctrl && key === 'j') { frameSelected(); return true; }
-      if (e.altKey && key === 'p') { leaveFrame(); return true; }
-      if (e.shiftKey && key === 'd') { duplicateNodes(); return true; }
-      if (e.key === 'F2') { renameNode(); return true; }
-      if (!ctrl && !e.altKey && !e.shiftKey) {
-        if (key === 'm') { flip('muted', 'Mute Nodes'); return true; }
-        if (key === 'h') { flip('collapsed', 'Collapse Nodes'); return true; }
-        if (key === 'a') { selectAll(true); return true; }
-      }
-      if (e.altKey && key === 'a') { selectAll(false); return true; }
-      if (key === 'g' && e.ctrlKey) { groupSelected(); return true; }
-      if (key === 'g' && e.altKey) { ungroupSelected(); return true; }
-      if (e.key === 'Tab') { if (!enterGroup()) exitGroup(); return true; }
-      if (key === 'a' && e.shiftKey) {
-        if (current().graph) { const r = root.getBoundingClientRect(); openMenu(addMenu(toWorld(mouse.x, mouse.y)), r.left + mouse.x, r.top + mouse.y); }
-        return true;
-      }
-      return false;
+      if (e.key === 'F2') { rename(); return true; }
+      if (key === 'escape') return backdrop.stopPicking();
+      if (plain && key === 'n' && !e.shiftKey) { toggleSide(); return true; }
+      if (plain && key === 'a' && e.shiftKey) { if (graphNow()) openMenu(menus.addMenu(pointer()), ...atPage()); return true; }
+      if (plain && key === 'p') { if (!spaceFor()?.hosts.length || !selected.size) return false; openMenu(menus.separateMenu(), ...atPage()); return true; }
+      const digit = /^Digit([1-9])$/.exec(e.code ?? '')?.[1];
+      if (digit && !e.altKey && !e.shiftKey && VIEWED.includes(kindNow())) { const id = e.ctrlKey ? 'viewer_shortcut_set' : 'viewer_shortcut_get'; if (can(id)) op(id, { viewer_index: Number(digit) }); return true; }
+      const hit = nodeKey(e);
+      if (!hit) return false;
+      if (can(hit[0])) op(...hit);
+      return true;
     },
-    dispose() { root.remove(); },
-    api: { duplicateNodes, copyNodes, pasteNodes, frameSelected, leaveFrame, muteSelected: () => flip('muted', 'Mute Nodes'), state, current, addNode, frameAll, selected, redrawLinks: drawLinks, groupSelected, ungroupSelected, enterGroup, exitGroup },
+    dispose() { notes.dispose(); tools.stop(); flat.dispose(); turn++; backdrop.dispose(); holder.remove(); if (app.ctx.nodeSpace === own) app.ctx.nodeSpace = { state: { tree: state.tree, groupPath: [] } }; },
+    api: {
+      duplicateNodes: () => { act('node.duplicate'); rebuild(); }, copyNodes: () => act('node.clipboard_copy'), pasteNodes: () => { act('node.clipboard_paste'); rebuild(); }, frameSelected: () => { act('node.join'); rebuild(); }, leaveFrame: () => { act('node.detach'); rebuild(); }, muteSelected: () => { act('node.mute_toggle'); rebuild(); },
+      groupSelected: () => { act('node.group_make'); rebuild(); }, ungroupSelected: () => { act('node.group_ungroup'); rebuild(); }, enterGroup: () => { const n = pickedNodes(app.doc, graphNow() ?? { nodes: [] }).find((x) => x.type === 'GROUP'); return Boolean(n) && act('node.group_edit', { node: n.id }); }, exitGroup: () => act('node.group_edit', { exit: true }),
+      state, current, addNode, frameAll, selected, redrawLinks: drawLinks, rebuild, backdrop, tools, menus,
+    },
   };
+}
+
+/** The corners of the smallest shape without dents round some places. */
+function hull(points) {
+  const list = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const half = (all) => { const out = []; for (const p of all) { while (out.length > 1 && turn(out.at(-2), out.at(-1), p) <= 0) out.pop(); out.push(p); } out.pop(); return out; };
+  return [...half(list), ...half([...list].reverse())];
 }

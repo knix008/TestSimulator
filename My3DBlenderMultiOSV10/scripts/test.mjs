@@ -1,14 +1,14 @@
 // npm test — every My3DBlender test, by category, with a summary table at the end.
 //
-//   npm test                         js · engine · rust · wasm · web · desktop
-//   npm test -- --only js,engine     just those
+//   npm test                         js · rust · web · realtime · desktop
+//   npm test -- --only js,web     just those
 //   npm test -- --skip web           everything but those
 //
 // Categories
 //   js      node:test over test/unit/*.test.js (pure frontend modules)
 //   rust    cargo test --lib in src-tauri (desktop shell, batch PNG writer)
-//   wasm    npm run build:wasm + engine/wasm-smoke.mjs (the web engine runs)
 //   web     test/e2e/web.mjs — the web build driven in headless Edge/Chrome over CDP
+//   realtime test/e2e/realtime-check.mjs — the real-time renderer and the compositor on the graphics card, in numbers
 //   desktop test/e2e/desktop.mjs — the real program (debug build) over WebView2 CDP, and --batch
 // The output of every tool is re-laid out as aligned, coloured result lines (test/e2e/report.mjs) and kept
 // English only. Results are also written to test-results/summary.json.
@@ -25,6 +25,7 @@ const CATEGORIES = [
   { id: 'js', title: 'JS unit tests', cmd: [process.execPath, ['--test', '--test-reporter=spec', ...fs.readdirSync(path.join(root, 'test', 'unit')).filter((f) => f.endsWith('.test.js')).map((f) => path.join('test', 'unit', f))]], cwd: root },
   { id: 'rust', title: 'Rust desktop shell', cmd: ['cargo', ['test', '--lib', '--', '--test-threads=1']], cwd: path.join(root, 'src-tauri') },
   { id: 'web', title: 'E2E: web (headless browser)', cmd: [process.execPath, ['test/e2e/web.mjs']], cwd: root },
+  { id: 'realtime', title: 'E2E: real-time renderer', cmd: [process.execPath, ['test/e2e/realtime-check.mjs']], cwd: root },
   { id: 'desktop', title: 'E2E: desktop (real app)', cmd: [process.execPath, ['test/e2e/desktop.mjs']], cwd: root },
 ];
 
@@ -56,7 +57,7 @@ function relayout(raw) {
   if (!line.trim()) return '';
   const lead = line.match(/^\s*/)[0].length;
   // Already laid out by report.mjs (the E2E suites): keep their colours.
-  if (/^\s*(✔ PASS|✖ FAIL|○ SKIP)\b/.test(line) || /^\s*↳ /.test(line) || /^E2E\b/.test(line)) {
+  if (/^\s*(✔ PASS|✖ FAIL|○ SKIP)\b/.test(line) || /^\s*↳ /.test(line) || /^(E2E|Realtime)\b/.test(line)) {
     const e2e = line.match(/^\s*(✖ FAIL|○ SKIP)\s+(.+?)\s{2,}\S*\s*\S*$/);
     if (e2e) note(e2e[1].startsWith('✖') ? 'fail' : 'skip', e2e[2].trim());
     return english(raw).replace(/\s+$/, '');
@@ -114,7 +115,7 @@ function counts(output) {
   for (const m of plain.matchAll(/test result: \w+\. (\d+) passed; (\d+) failed/g)) { pass += Number(m[1]); fail += Number(m[2]); }
   const node = plain.match(/ℹ pass (\d+)[\s\S]*?ℹ fail (\d+)/) ?? plain.match(/# pass (\d+)[\s\S]*?# fail (\d+)/);
   if (node) { pass += Number(node[1]); fail += Number(node[2]); }
-  const e2e = plain.match(/E2E: (\d+) passed, (\d+) failed/);
+  const e2e = plain.match(/(?:E2E|Realtime): (\d+) passed, (\d+) failed/);
   if (e2e) { pass += Number(e2e[1]); fail += Number(e2e[2]); }
   return { pass, fail };
 }

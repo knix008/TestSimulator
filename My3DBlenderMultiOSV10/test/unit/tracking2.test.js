@@ -246,7 +246,7 @@ describe('the solve in the scene', () => {
     run(ctx, 'clip.setup_tracking_scene');
     assert.deepEqual([doc.render.width, doc.render.height, doc.frameStart, doc.frameEnd, doc.fps, doc.render.filmTransparent], [W, H, 5, 44, 24, true]);
     assert.equal(doc.compositorEnabled, true);
-    assert.deepEqual(doc.compositor.nodes.map((n) => n.type).sort(), ['CMP_ALPHA_OVER', 'CMP_MOVIE_CLIP', 'CMP_MOVIE_DISTORTION', 'CMP_OUTPUT', 'CMP_RENDER_LAYERS']);
+    assert.deepEqual(doc.compositor.nodes.map((n) => n.type).sort(), ['CMP_ALPHA_OVER', 'CMP_MOVIE_CLIP', 'CMP_MOVIE_DISTORTION', 'CMP_OUTPUT', 'CMP_RENDER_LAYERS', 'CMP_SCALE']);
     const ground = doc.objects.find((o) => o.name === 'Tracking Ground');
     assert.equal(ground.shadowCatcher, true);
     near(ground.location[2], Math.min(...clip.solve.points.filter(Boolean).map((p) => p[2])), 1e-9, 'under the lowest point');
@@ -400,14 +400,15 @@ describe('editing tracks', () => {
     assert.equal(run(ctx, 'clip.delete_track'), 'CANCELLED');
     assert.equal(trackFrames(clip.tracks[0]).length, 6);
   });
-  test('joined tracks become one, the middle of them where they overlap', () => {
+  test('joined tracks become one, going over from one to the other where they overlap', () => {
     const { ctx, clip } = scene();
     run(ctx, 'clip.join_tracks', { active: 'A' });
     assert.deepEqual(clip.tracks.map((t) => t.name), ['A']);
     assert.deepEqual(trackFrames(clip.tracks[0]), [0, 1, 2, 3, 4, 5, 6, 7]);
     near(clip.tracks[0].points[0][0], 10);
     near(clip.tracks[0].points[7][0], 19);
-    assert.ok(clip.tracks[0].points[4][0] > 14 && clip.tracks[0].points[4][0] < 16);
+    near(clip.tracks[0].points[4][0], 14);
+    near(clip.tracks[0].points[5][0], 17);
   });
   test('markers are keyed, unkeyed, switched off and deleted at the frame; tracks hidden, shown, locked and selected', () => {
     const { ctx, clip } = scene();
@@ -477,11 +478,12 @@ describe('stabilization', () => {
     return { clip, at };
   };
   const shown = (clip, f, p) => { const m = stabilizationAt(clip, f).matrix; return [m[0] * p[0] + m[1] * p[1] + m[2], m[3] * p[0] + m[4] * p[1] + m[5]]; };
+  // A hundredth of the picture's height is added to every distance, as the reference does, so the size is held to about a fifth of a percent.
   test('with rotation and scale every place of the picture stays where it was at the anchor', () => {
     const { clip, at } = shaky();
     clip.stabilization = { useRotation: true, useScale: true };
-    for (let f = 0; f < 10; f++) for (const p of [[100, 100], [20, 280]]) { const q = shown(clip, f, at(f, p)); near(q[0], p[0], 0.01, `frame ${f}`); near(q[1], p[1], 0.01, `frame ${f}`); }
-    near(stabilizationAt(clip, 4).scale, 1 / 1.08, 1e-6);
+    for (let f = 0; f < 10; f++) for (const p of [[100, 100], [20, 280]]) { const q = shown(clip, f, at(f, p)); near(q[0], p[0], 0.8, `frame ${f}`); near(q[1], p[1], 0.8, `frame ${f}`); }
+    near(stabilizationAt(clip, 4).scale, 1 / 1.08, 0.004);
     near(stabilizationAt(clip, 4).angle, -0.03 * Math.sin(4), 1e-6);
   });
   test('without them only the place is held; strengths, offset and a target angle and scale do their part', () => {
@@ -633,7 +635,7 @@ describe('masks', () => {
     run(ctx, 'mask.select_all', { action: 'SELECT' });
     run(ctx, 'mask.point_delete');
     assert.equal(mask.layers[0].splines.length, 0);
-    run(ctx, 'mask.delete');
+    run(ctx, 'mask.remove');
     assert.equal(ctx.doc.masks.length, 0);
     const back = deserialize(serialize(ctx.doc));
     assert.deepEqual(back.masks, []);
@@ -659,28 +661,28 @@ describe('compositor nodes for footage', () => {
   test('Movie Clip gives the frame in linear colour, at the render\'s size, and says which frames it needs', () => {
     const doc = setup();
     const asked = [];
-    const image = through(doc, 'CMP_MOVIE_CLIP', { clip: 'c', fit: 'STRETCH' }, { frames: (clip, n) => { asked.push(n); return footage(80, 40, (x) => (x < 40 ? [188, 188, 188] : [0, 0, 255])); } });
+    const image = through(doc, 'CMP_MOVIE_CLIP_V1', { clip: 'c', fit: 'STRETCH' }, { frames: (clip, n) => { asked.push(n); return footage(80, 40, (x) => (x < 40 ? [188, 188, 188] : [0, 0, 255])); } });
     assert.deepEqual([image.width, image.height, asked[0]], [w, h, 2]);
     near(at(image, 5, 5)[0], 0.503, 0.002);
     assert.deepEqual(at(image, 30, 5), [0, 0, 1, 1]);
-    const fitted = through(doc, 'CMP_MOVIE_CLIP', { clip: 'c', fit: 'FIT' }, { frames: () => footage(20, 20) });
+    const fitted = through(doc, 'CMP_MOVIE_CLIP_V1', { clip: 'c', fit: 'FIT' }, { frames: () => footage(20, 20) });
     assert.deepEqual([at(fitted, 2, 10)[3], at(fitted, 20, 10)], [0, [1, 0, 0, 1]]);
-    doc.compositor = { nodes: [createNode('CMP_MOVIE_CLIP', 0, 0, { clip: 'c' })], links: [] };
+    doc.compositor = { nodes: [createNode('CMP_MOVIE_CLIP_V1', 0, 0, { clip: 'c' })], links: [] };
     assert.deepEqual(clipFramesFor(doc).map(([c, n]) => [c.id, n]), [['c', 2]]);
-    const missing = through(doc, 'CMP_MOVIE_CLIP', { clip: 'c' }, { frames: () => null });
+    const missing = through(doc, 'CMP_MOVIE_CLIP_V1', { clip: 'c' }, { frames: () => null });
     assert.deepEqual(at(missing, 5, 5), [0, 0, 0, 0]);
   });
   test('Mask gives the mask at the frame, and steps through the shutter when it moves', () => {
     const doc = setup();
     const mask = createMask(doc);
     addMaskSquare(mask.layers[0], [0.25, 0.5], 0.125, w / h);
-    const still = through(doc, 'CMP_MASK', { mask: mask.id });
+    const still = through(doc, 'CMP_MASK_V1', { mask: mask.id });
     assert.deepEqual([at(still, 10, 10), at(still, 30, 10)], [[1, 1, 1, 1], [0, 0, 0, 1]]);
     insertMaskKey(mask.layers[0], 1);
     editMaskShape(mask.layers[0], 5, ([s]) => { for (const p of s.points) for (const k of ['co', 'hl', 'hr']) p[k] = [p[k][0] + 0.5, p[k][1]]; });
-    const moved = through(doc, 'CMP_MASK', { mask: mask.id });
+    const moved = through(doc, 'CMP_MASK_V1', { mask: mask.id });
     near(at(moved, 20, 10)[0], 1, 1e-6, 'half way');
-    const blurred = through(doc, 'CMP_MASK', { mask: mask.id, samples: 16, shutter: 0.5 });
+    const blurred = through(doc, 'CMP_MASK_V1', { mask: mask.id, samples: 16, shutter: 0.5 });
     assert.ok(at(blurred, 15, 10)[0] > 0.3 && at(blurred, 15, 10)[0] < 0.9, `${at(blurred, 15, 10)}`);
     near(blurred.data.filter((_, i) => i % 4 === 0).reduce((a, b) => a + b), moved.data.filter((_, i) => i % 4 === 0).reduce((a, b) => a + b), 1, 'the same amount, spread');
   });
@@ -688,9 +690,9 @@ describe('compositor nodes for footage', () => {
     const doc = setup();
     const image = flat(0, 0, 0);
     image.data[(12 * w + 14) * 4] = 1;
-    const held = through(doc, 'CMP_STABILIZE', { clip: 'c' }, { image });
+    const held = through(doc, 'CMP_STABILIZE_V1', { clip: 'c' }, { image });
     near(at(held, 10, 10)[0], 1, 1e-5, 'the mark at (14, 12) is back at (10, 10)');
-    const away = through(doc, 'CMP_STABILIZE', { clip: 'c', direction: 'INVERT' }, { image });
+    const away = through(doc, 'CMP_STABILIZE_V1', { clip: 'c', direction: 'INVERT' }, { image });
     near(at(away, 18, 14)[0], 1, 1e-5);
   });
   test('Movie Distortion bends and unbends by the clip\'s lens', () => {
@@ -699,24 +701,24 @@ describe('compositor nodes for footage', () => {
     const image = flat(0, 0, 0);
     for (let y = 0; y < h; y++) image.data[(y * w + 35) * 4] = 1;
     const peak = (img, y) => { let [s, m] = [0, 0]; for (let x = 0; x < w; x++) { s += x * img.data[(y * w + x) * 4]; m += img.data[(y * w + x) * 4]; } return s / m; };
-    const straight = through(doc, 'CMP_MOVIE_DISTORTION', { clip: 'c', direction: 'UNDISTORT' }, { image });
+    const straight = through(doc, 'CMP_MOVIE_DISTORTION_V1', { clip: 'c', direction: 'UNDISTORT' }, { image });
     const want = undistortPoint({ ...defaultClipCamera(), lens: 30, k1: -0.3 }, w, h, [35.5, 10.5])[0] - 0.5;
     near(peak(straight, 10), want, 0.15);
     assert.ok(want > 36);
-    const bent = through(doc, 'CMP_MOVIE_DISTORTION', { clip: 'c', direction: 'DISTORT' }, { image });
+    const bent = through(doc, 'CMP_MOVIE_DISTORTION_V1', { clip: 'c', direction: 'DISTORT' }, { image });
     assert.ok(peak(bent, 10) < 35);
   });
   test('Plane Track Deform lays the picture on the plane, with its matte', () => {
     const doc = setup();
     doc.clips[0].planes = [{ id: 'p', name: 'P', tracks: [], keys: {}, corners: { 2: [[10, 5], [20, 5], [20, 15], [10, 15]] }, image: null }];
-    const laid = through(doc, 'CMP_PLANE_TRACK_DEFORM', { clip: 'c', plane: 'p' }, { image: flat(0.5, 0.25, 1) });
+    const laid = through(doc, 'CMP_PLANE_TRACK_DEFORM_V1', { clip: 'c', plane: 'p' }, { image: flat(0.5, 0.25, 1) });
     assert.deepEqual([at(laid, 15, 10), at(laid, 25, 10)], [[0.5, 0.25, 1, 1], [0, 0, 0, 0]]);
-    const matte = through(doc, 'CMP_PLANE_TRACK_DEFORM', { clip: 'c' }, { image: flat(0.5, 0.25, 1), out: 'Plane' });
+    const matte = through(doc, 'CMP_PLANE_TRACK_DEFORM_V1', { clip: 'c' }, { image: flat(0.5, 0.25, 1), out: 'Plane' });
     near(matte.data.filter((_, i) => i % 4 === 0).reduce((a, b) => a + b), 100, 1e-3);
   });
   test('Track Position is counted from the middle, the start or a frame, and gives the speed', () => {
     const doc = setup();
-    const value = (values, out) => { const node = createNode('CMP_TRACK_POS', 0, 0, { clip: 'c', track: 't', ...values }); return NODE_TYPES.CMP_TRACK_POS.run(() => null, node, { doc, frame: 3, render: flat(0, 0, 0) })[out]; };
+    const value = (values, out) => { const node = createNode('CMP_TRACK_POS_V1', 0, 0, { clip: 'c', track: 't', ...values }); return NODE_TYPES.CMP_TRACK_POS_V1.run(() => null, node, { doc, frame: 3, render: flat(0, 0, 0) })[out]; };
     near(value({}, 'X'), -6);
     near(value({}, 'Y'), 2);
     near(value({ position: 'RELATIVE_START' }, 'X'), 4);
@@ -727,8 +729,8 @@ describe('compositor nodes for footage', () => {
     // Through Transform, a mark in the picture's middle lands on the track.
     const image = flat(0, 0, 0);
     for (const [x, y] of [[19, 9], [20, 9], [19, 10], [20, 10]]) image.data[(y * w + x) * 4] = 1;
-    const node = createNode('CMP_TRANSFORM', 0, 0);
-    const { Image: put } = NODE_TYPES.CMP_TRANSFORM.run((name, def) => ({ Image: image, X: value({}, 'X'), Y: value({}, 'Y'), Angle: 0, Scale: 1 })[name] ?? def, node, { doc });
+    const node = createNode('CMP_TRANSFORM_V1', 0, 0);
+    const { Image: put } = NODE_TYPES.CMP_TRANSFORM_V1.run((name, def) => ({ Image: image, X: value({}, 'X'), Y: value({}, 'Y'), Angle: 0, Scale: 1 })[name] ?? def, node, { doc });
     let [sx, sy, m] = [0, 0, 0];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = put.data[(y * w + x) * 4]; sx += v * (x + 0.5); sy += v * (y + 0.5); m += v; }
     near(sx / m, 14, 0.01);
@@ -737,7 +739,7 @@ describe('compositor nodes for footage', () => {
   test('Keying Screen spreads the colours under the markers over the picture', () => {
     const doc = setup();
     doc.clips[0].tracks.push({ id: 'u', name: 'U', points: { 2: [34, 12] }, score: 1 });
-    const screen = through(doc, 'CMP_KEYING_SCREEN', { clip: 'c' }, { frames: () => footage(w, h, (x) => (x < 24 ? [0, 255, 0] : [0, 0, 255])) });
+    const screen = through(doc, 'CMP_KEYING_SCREEN_V1', { clip: 'c' }, { frames: () => footage(w, h, (x) => (x < 24 ? [0, 255, 0] : [0, 0, 255])) });
     assert.ok(at(screen, 14, 12)[1] > 0.99 && at(screen, 34, 12)[2] > 0.99);
     near(at(screen, 23, 12)[1], at(screen, 24, 12)[2], 0.06, 'even half way');
     for (const p of [[0, 0], [39, 19]]) near(at(screen, ...p)[1] + at(screen, ...p)[2], 1, 0.002);

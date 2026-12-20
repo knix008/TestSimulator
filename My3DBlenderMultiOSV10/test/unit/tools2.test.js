@@ -225,6 +225,7 @@ describe('more constraints', () => {
     const c = createConstraint('FOLLOW_PATH');
     c.target = curve.id;
     c.offset = 0.25;
+    delete c.ownerSpace; // as it was before it had all its settings
     o.constraints.push(c);
     const at = worldPosition(doc, o);
     near(at[0], 2, 0.2);
@@ -249,7 +250,7 @@ describe('soft body pressure', () => {
       doc.objects.length = 0;
       doc.gravity = [0, 0, 0];
       const o = addObject(doc, { type: 'MESH', name: 'S', data: cubeMesh(1) });
-      o.softBody = { ...defaultSoftBody(), goal: 0.05, stiffness: 0.2, pressure };
+      o.softBody = { ...defaultSoftBody(), goalSpring: 0.1, pull: 0.3, push: 0.3, pressure };
       bakeSoftBody(doc, o, { start: 1, end: 20 });
       return Math.max(...o.cache.cloth[20].map((v) => v[0]));
     };
@@ -279,7 +280,7 @@ describe('bone roll and constraints', () => {
     close(axis(turned, 1), [0, 0, 1]);
     near(axis(plain, 0)[0] * axis(turned, 0)[0] + axis(plain, 0)[1] * axis(turned, 0)[1], 0);
     near(rollFromAxes(bone.head, bone.tail, axis(turned, 0)), 90);
-    assert.equal(new Set(Object.keys(BONE_CONSTRAINTS)).size, 14);
+    assert.equal(new Set(Object.keys(BONE_CONSTRAINTS)).size, 26);
   });
   test('a stored pose is left alone; copy location follows another bone, at its influence', () => {
     const { doc, arm, bones } = rig();
@@ -904,7 +905,7 @@ describe('grease pencil sculpting, interpolation and modifiers', () => {
     run(ctx, 'gpencil.modifier_add', { type: 'ARRAY' });
     run(ctx, 'gpencil.stroke_add', { points: [[0, 0, 0], [1, 0, 0]] });
     const o = doc.objects.find((x) => x.id === doc.activeId);
-    assert.equal(gpencilMeshes(o.data, doc.frame)[0].lines.faces.length, 3);
+    assert.equal(gpencilMeshes(o.data, doc.frame)[0].lines.faces.length, 2, 'an array begins with two copies');
     run(ctx, 'gpencil.modifier_remove', { index: 0 });
     assert.equal(o.data.modifiers.length, 0);
   });
@@ -1353,7 +1354,7 @@ describe('USD as a scene: hierarchy, time samples, materials, cameras and lights
         }
         assert.ok(Math.abs(top(doc, doc.objects.find((o) => o.name === 'Morph')) - top(back, named('Morph'))) < 1e-5, `the changing mesh at ${frame}`);
       }
-      assert.deepEqual([named('Cam').data.lens, +named('Cam').data.sensor.toFixed(5)], [35, 32]);
+      assert.deepEqual([+named('Cam').data.lens.toFixed(4), +named('Cam').data.sensor.toFixed(4)], [35, 32]);
       assert.deepEqual([named('Ortho').data.kind, named('Ortho').data.orthoScale], ['ORTHO', 7]);
       for (const n of ['Bulb', 'Sun', 'Spot', 'Panel']) {
         const [a, b] = [doc.objects.find((o) => o.name === n).data, named(n).data];
@@ -1367,9 +1368,9 @@ describe('USD as a scene: hierarchy, time samples, materials, cameras and lights
       assert.equal(box.materials.length, 2, 'two materials, by face');
       assert.deepEqual(box.data.faceMat, [0, 0, 0, 1, 1, 1]);
       const paint = back.materials.find((x) => x.id === box.materials[0]);
-      assert.deepEqual([paint.baseColor, paint.metallic, paint.roughness], [[0.8, 0.2, 0.1], 0.3, 0.6]);
+      assert.deepEqual([paint.baseColor.map((v) => +v.toFixed(6)), +paint.metallic.toFixed(6), +paint.roughness.toFixed(6)], [[0.8, 0.2, 0.1], 0.3, 0.6], 'a .usdz holds binary 32-bit numbers');
       const dots = back.materials.find((x) => x.id === box.materials[1]);
-      assert.equal(Boolean(dots.useNodes && dots.nodes.nodes.some((x) => x.type === 'TEX_IMAGE')), usdz, 'a picture only travels inside a .usdz');
+      assert.equal(Boolean(dots.useNodes && dots.nodes.nodes.some((x) => x.type === 'TEX_IMAGE' && x.values.image)), usdz, 'a picture only travels inside a .usdz');
       if (usdz) assert.ok(back.images.some((im) => im.dataUrl.startsWith('data:image/png;base64,')));
     });
   }
@@ -2004,7 +2005,7 @@ def Xform "Part"
     // As objects: the copy with its red material and scale, the variant's mesh, the outside piece; no class, no prototype doubled.
     const doc = createDocument();
     doc.objects = [];
-    const list = importUSDScene(doc, usdz);
+    const list = importUSDScene(doc, usdz, { apply_unit_conversion_scale: false });
     const named = (n) => list.find((o) => o.name === n);
     assert.ok(!list.some((o) => o.name === '_Base'));
     const copy = named('Body') ?? named('Copy');

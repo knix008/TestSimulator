@@ -3,8 +3,10 @@
 // SceneSync keeps; while it is at work the surfaces are copies of SceneSync's materials with more in their shaders (realtime-glsl.js), so a view or
 // a render with none of this in use is drawn exactly as it always was.
 import * as THREE from 'three';
-import { getObject, isVisible, worldMatrix } from '../core/doc.js';
+import { cameraData, getObject, isVisible, worldMatrix } from '../core/doc.js';
 import { cameraKind, setLens } from './lens3.js';
+import { eyeCamera } from '../core/views.js';
+import { lampSides } from '../core/lamps.js';
 import { probeBake, probeData, realtimeSettings } from '../core/lightprobes.js';
 import {
   COPY_FRAGMENT, DATA_WIDTH, FILTER_FRAGMENT, FRAGMENT_END, FRAGMENT_LIGHT, FRAGMENT_PARS, GATHER_FRAGMENT, GLOSS_LEVELS, MEAN_FRAGMENT, PROBE_LAYERS, QUAD_VERTEX, ROWS, VERTEX_MAIN, VERTEX_PARS, worldFragment,
@@ -86,7 +88,8 @@ export class RealtimeRenderer {
       const value = least[k] ? Math.max(1e-6, base[k]) : base[k];
       if (copy[k] !== value) copy[k] = value;
     }
-    const clear = base.transparent || Boolean(lobes.clear);
+    if (copy.side !== base.side) { copy.side = base.side; copy.needsUpdate = true; }
+    const clear = base.transparent || base.alphaHash || Boolean(lobes.clear);
     if (copy.transparent !== clear) { copy.transparent = clear; copy.needsUpdate = true; }
     return copy;
   }
@@ -169,8 +172,6 @@ export class RealtimeRenderer {
     this.sky.uniforms.plain.value.set(...w.color.map((c) => c * w.strength));
     this.sky.uniforms.around.value = this.skyMap ?? this.blank.color;
     this.sky.uniforms.mapped.value = this.skyMap ? 1 : 0;
-    // A view shows a plain world in its own colour, as it always has; a tree may be far brighter than a screen and is toned like the rest.
-    if (this.sky.toneMapped !== tree) { this.sky.toneMapped = tree; this.sky.needsUpdate = true; }
   }
 
   drawSky(camera, { shown = 1, distance = 0, own = null } = {}) {
@@ -479,10 +480,10 @@ export class RealtimeRenderer {
   /** The finished picture as floats, rows from the top, the mean of `samples` drawings. */
   picture(doc, sync, camera, options) { return finishNow(this.picturing(doc, sync, camera, options)); }
 
-  /** The same in steps, each yielding how much is done (0…1). */
-  *picturing(doc, sync, camera, { width, height, images, transparent = false }) {
+  /** The same in steps, each yielding how much is done (0…1). `first` and `of`: which samples these are of a picture that is drawn at several moments. */
+  *picturing(doc, sync, camera, { width, height, images, transparent = false, samples = realtimeSettings(doc).samples, first = 0, of = samples }) {
     const s = realtimeSettings(doc);
-    const samples = Math.max(1, Math.min(1024, Math.round(s.samples)));
+    samples = Math.max(1, Math.min(1024, Math.round(samples)));
     const options = { depthBuffer: false, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     const sums = [this.frameTarget('sumA', width, height, options), this.frameTarget('sumB', width, height, options)];
     const shot = this.frameTarget('shot', width, height, { samples: 4, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -490,14 +491,14 @@ export class RealtimeRenderer {
     const plain = camera.projectionMatrix.clone();
     const plainInverse = camera.projectionMatrixInverse.clone();
     for (let i = 0; i < samples; i++) {
-      if (samples > 1) {
+      if (of > 1) {
         // A little to the side each time: edges come out smooth without help, and lights with a size get soft shadows.
-        const [dx, dy] = [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5];
+        const [dx, dy] = [halton(first + i + 1, 2) - 0.5, halton(first + i + 1, 3) - 0.5];
         camera.projectionMatrix.copy(new THREE.Matrix4().makeTranslation((2 * dx) / width, (2 * dy) / height, 0).multiply(plain));
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-        if (s.softShadows) for (const [k, held] of lights.entries()) moveLight(held, i, k);
+        if (s.softShadows) for (const [k, held] of lights.entries()) moveLight(held, first + i, k);
       }
-      const steps = this.drawing(doc, sync, camera, { width, height, output: shot, rendering: true, images, transparent, sample: i, samples });
+      const steps = this.drawing(doc, sync, camera, { width, height, output: shot, rendering: true, images, transparent, sample: first + i, samples: of });
       for (let step = steps.next(); !step.done; step = steps.next()) yield (i + Math.min(0.99, step.value)) / samples;
       this.draw('mean', MEAN_FRAGMENT, { from: shot.texture, before: sums[(i + 1) % 2].texture, share: 1 / (i + 1) }, sums[i % 2]);
       yield (i + 1) / samples;
@@ -594,7 +595,12 @@ function moveLight({ l, at, aim }, i, k) {
   const e = matrix.elements;
   const [x, y] = [new THREE.Vector3(e[0], e[1], e[2]).normalize(), new THREE.Vector3(e[4], e[5], e[6]).normalize()];
   const move = new THREE.Vector3();
-  if (data.kind === 'AREA') move.addScaledVector(x, (u - 0.5) * data.size).addScaledVector(y, (v - 0.5) * data.size);
+  if (data.kind === 'AREA') {
+    const [a, b] = lampSides(data);
+    const [r, phi] = [Math.sqrt(u) / 2, v * 2 * Math.PI];
+    const [p, q] = data.shape === 'DISK' || data.shape === 'ELLIPSE' ? [r * Math.cos(phi), r * Math.sin(phi)] : [u - 0.5, v - 0.5];
+    move.addScaledVector(x, p * a).addScaledVector(y, q * b);
+  }
   else {
     const [r, phi] = [Math.sqrt(u) * data.radius, v * 2 * Math.PI];
     if (data.kind === 'SUN') move.addScaledVector(x, Math.cos(phi) * r).addScaledVector(y, Math.sin(phi) * r);
@@ -609,13 +615,12 @@ function moveLight({ l, at, aim }, i, k) {
 /** The camera a document renders through, for a picture of this shape. */
 export function renderCamera(doc, width, height) {
   const object = getObject(doc, doc.activeCamera);
-  const data = object?.data;
   let camera = new THREE.PerspectiveCamera(50, width / height, 0.01, 10000);
   if (!object) return camera;
+  const { data, matrix: m } = eyeCamera(doc, cameraData(doc, object), worldMatrix(doc, object));
   camera = new (cameraKind(data))();
   setLens(camera, data, width, height);
   // The camera's own scale is not part of where it looks.
-  const m = worldMatrix(doc, object);
   const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
   m.decompose(p, q, s);
   camera.matrixAutoUpdate = false;

@@ -154,6 +154,10 @@ export function record(file, struct, at) {
       }
       return read(f.type, o);
     },
+    /** A row of small numbers kept as characters. */
+    small(name) { const f = struct.fields.get(name); return f ? [...bytes.subarray(at + f.offset, at + f.offset + (f.dims[0] ?? 1))] : null; },
+    /** A row of pointers. */
+    pointers(name) { const f = struct.fields.get(name); return f ? Array.from({ length: f.dims[0] ?? 1 }, (_, i) => file.ptr(at + f.offset + i * f.unit)) : []; },
     /** A struct inside this one. */
     sub(name) {
       const f = struct.fields.get(name);
@@ -202,7 +206,7 @@ function customLayers(file, data) {
   const out = [];
   for (let i = 0; i < total; i++) {
     const layer = record(file, struct, layersBlock.data + i * struct.size);
-    out.push({ name: layer.get('name') ?? '', type: layer.get('type'), block: follow(file, layer.get('data')) });
+    out.push({ name: layer.get('name') ?? '', type: layer.get('type'), block: follow(file, layer.get('data')), active: layer.get('active') ?? 0, drawn: layer.get('active_rnd') ?? 0 });
   }
   return out;
 }
@@ -315,8 +319,18 @@ function readMesh(file, block, ob = null) {
   const twoFloats = (l) => l.block && loops && l.block.size === loops * 8;
   const uvLayer = cornerLayers.find((l) => l.type === 49 && !l.name.startsWith('.')) ?? cornerLayers.find((l) => l.type === 16) ?? cornerLayers.find((l) => l.domain === CORNER && !l.name.startsWith('.') && twoFloats(l));
   if (uvLayer?.block && cornerOfFace.length && loops) {
+    const readUVs = (block) => { const step = block.size / loops; return cornerOfFace.map((at) => at.map((c) => { const o = block.data + c * step; return [view.getFloat32(o, little), view.getFloat32(o + 4, little)]; })); };
+    const maps = uvLayer.type === 49 || uvLayer.type === 16 ? cornerLayers.filter((l) => l.type === uvLayer.type && l.block && !l.name.startsWith('.')) : [uvLayer];
     const stride = uvLayer.block.size / loops;
     mesh.uvs = cornerOfFace.map((at) => at.map((c) => { const o = uvLayer.block.data + c * stride; return [view.getFloat32(o, little), view.getFloat32(o + 4, little)]; }));
+    if (maps.length > 1 || uvLayer.name !== 'UVMap') {
+      const active = Math.max(0, Math.min(maps.length - 1, uvLayer.active ?? 0));
+      mesh.uvLayers = maps.map((l, i) => ({ name: l.name, uvs: i === active ? null : readUVs(l.block) }));
+      mesh.uvActive = active;
+      if (active) mesh.uvs = readUVs(maps[active].block);
+      const drawn = maps[uvLayer.drawn ?? 0];
+      if (drawn && drawn !== maps[0]) mesh.uvRender = drawn.name;
+    }
   }
 
   // Edges that belong to no face: a wire mesh, as Skin and curves start from.
@@ -342,6 +356,21 @@ function readMesh(file, block, ob = null) {
         ((mesh.marks ??= {})[mark] ??= {})[a < b ? `${a}_${b}` : `${b}_${a}`] = true;
       }
     }
+    // How much each edge creases and bevels.
+    for (const [attribute, mark] of [['crease_edge', 'crease'], ['bevel_weight_edge', 'bevel']]) {
+      const layer = edgeLayers.find((l) => l.name === attribute)?.block;
+      if (!layer || layer.size < count * 4) continue;
+      for (let e = 0; e < count; e++) {
+        const w = view.getFloat32(layer.data + e * 4, little);
+        if (!(w > 0)) continue;
+        const [a, b] = [view.getInt32(edgeVerts.data + e * 8, little), view.getInt32(edgeVerts.data + e * 8 + 4, little)];
+        ((mesh.marks ??= {})[mark] ??= {})[a < b ? `${a}_${b}` : `${b}_${a}`] = Number(w.toPrecision(7));
+      }
+    }
+  }
+  for (const name of ['crease_vert', 'bevel_weight_vert']) {
+    const layer = vertLayers.find((l) => l.name === name)?.block;
+    if (layer && layer.size >= totvert * 4) (mesh.attributes ??= {})[name] = { domain: 'POINT', type: 'FLOAT', values: Array.from({ length: totvert }, (_, v) => Number(view.getFloat32(layer.data + v * 4, little).toPrecision(7))) };
   }
   // The Skin modifier's radii, where its frames start and which branches reach wide.
   const skinStruct = file.structByName.get('MVertSkin');
@@ -359,6 +388,9 @@ function readMesh(file, block, ob = null) {
   // Flat or smooth: since 4.1 an attribute that is left out when nothing is sharp.
   const sharp = faceLayers.find((l) => l.name === 'sharp_face')?.block;
   if (faces && !mpoly && !mface) mesh.smooth = !sharp || file.bytes.subarray(sharp.data, sharp.data + faces).includes(0);
+  if (sharp && mesh.smooth && !mpoly && file.bytes.subarray(sharp.data, sharp.data + faces).includes(1)) mesh.faceSmooth = Array.from({ length: faces }, (_, f) => !file.bytes[sharp.data + f]);
+  const strength = faceLayers.find((l) => l.name === '__mod_weightednormals_faceweight')?.block;
+  if (strength?.size >= faces * 4) mesh.faceStrength = Array.from({ length: faces }, (_, f) => view.getInt32(strength.data + f * 4, little));
   const materialIndex = faceLayers.find((l) => l.name === 'material_index')?.block;
   if (materialIndex && materialIndex.size >= faces * 4) mesh.faceMat = Array.from({ length: faces }, (_, f) => view.getInt32(materialIndex.data + f * 4, little));
 
@@ -375,7 +407,7 @@ function readMesh(file, block, ob = null) {
       for (let k = 0; list && k < n; k++) {
         const w = record(file, DW, list.data + k * DW.size);
         const group = mesh.vgroups[w.get('def_nr')];
-        if (group && w.get('weight') > 0) group.w[v] = w.get('weight');
+        if (group) group.w[v] = w.get('weight');
       }
     }
   }

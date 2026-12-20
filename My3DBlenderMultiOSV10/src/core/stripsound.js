@@ -4,7 +4,7 @@ import { contentTime, retimeAt } from './striptime.js';
 import { keyedValue } from './stripcomp.js';
 import { fadeAt } from './stripfx.js';
 
-const STEPS = 4; // how many pieces of a frame gains and places are worked out for
+const PIECES = 4; // how many pieces of a frame gains and places are worked out for
 
 /** Where the sound of a strip is (content frames) at a moment of the timeline. Its last frame lasts as long as the others, so the last key counts from that frame's end. */
 function soundTime(s, frame) {
@@ -43,6 +43,27 @@ function panGains(s, pan, mono) {
   if (!mono) return [1, 1];
   const p = pan > 1 ? 2 - pan : pan < -1 ? -2 - pan : pan;
   return [Math.cos(((p + 1) * Math.PI) / 4), Math.sin(((p + 1) * Math.PI) / 4)];
+}
+
+/** The speakers of each way of listening, in the order files have them: degrees to the right of the front, null for the low one, which gets nothing of its own. */
+export const SPEAKERS = {
+  MONO: [0], STEREO: [-90, 90], STEREO_LFE: [-90, 90, null], SURROUND4: [-45, 45, -135, 135], SURROUND5: [-30, 30, 0, -110, 110],
+  SURROUND51: [-30, 30, 0, null, -110, 110], SURROUND61: [-30, 30, 0, null, 180, -110, 110], SURROUND71: [-30, 30, 0, null, -110, 110, -150, 150],
+};
+/** How loud each speaker of a layout plays something that stands at an angle: the two next to it share it at an even loudness. */
+export function speakerGains(layout, angle) {
+  const at = SPEAKERS[layout];
+  const out = at.map(() => 0);
+  if (at.length === 1) { out[0] = 1; return out; }
+  const ring = at.map((a, i) => [a, i]).filter(([a]) => a !== null).map(([a, i]) => [((a % 360) + 360) % 360, i]).sort((a, b) => a[0] - b[0]);
+  const turn = ((angle % 360) + 360) % 360;
+  let k = ring.findIndex(([a]) => a > turn);
+  if (k < 0) k = 0;
+  const [before, after] = [ring[(k + ring.length - 1) % ring.length], ring[k]];
+  const t = (((turn - before[0]) % 360) + 360) % 360 / ((((after[0] - before[0]) % 360) + 360) % 360);
+  out[before[1]] = Math.cos((t * Math.PI) / 2);
+  out[after[1]] = Math.sin((t * Math.PI) / 2);
+  return out;
 }
 
 const read = (c, at) => { const k = Math.floor(at); if (k < 0 || k + 1 >= c.length) return 0; return c[k] + (c[k + 1] - c[k]) * (at - k); };
@@ -101,14 +122,21 @@ function fft(re, im, back = false) {
 
 /** The equalizer goes from 30 to 20000 Hz, evenly, and from −35 to 35 dB; its curve's points are shares of both. */
 export const EQ_RANGE = { low: 30, high: 20000, reach: 35 };
+/** The loudness (dB) an equalizer modifier asks for at each pitch: one curve over everything, or one for each stretch it is split into. */
+export function eqLoudness(m) {
+  const of = (text) => smoothCurve(readCurve(text), { extend: false });
+  if (!m.bands?.length) { const curve = of(m.eq); return (hz) => eqGain(curve, hz); }
+  const bands = m.bands.map((b) => ({ ...b, curve: of(b.eq) }));
+  return (hz) => { const b = bands.find((x) => hz < x.high) ?? bands.at(-1); return (b.curve(Math.max(0, Math.min(1, (hz - b.low) / (b.high - b.low)))) - 0.5) * 2 * EQ_RANGE.reach; };
+}
 export const eqGain = (curve, hz) => ((curve(Math.max(0, Math.min(1, (hz - EQ_RANGE.low) / (EQ_RANGE.high - EQ_RANGE.low)))) - 0.5) * 2 * EQ_RANGE.reach);
-export function equalize(channel, curveText, rate) {
-  const curve = smoothCurve(readCurve(curveText), { extend: false });
+export function equalize(channel, modifier, rate) {
+  const loudness = eqLoudness(typeof modifier === 'string' ? { eq: modifier } : modifier);
   const n = 8192;
   const taps = n / 2;
   // The filter that answers with the curve, the same before and after, so that nothing moves in time.
   const [hr, hi] = [new Float64Array(n), new Float64Array(n)];
-  for (let i = 0; i <= n / 2; i++) { const g = 10 ** (eqGain(curve, (i * rate) / n) / 20); hr[i] = g; if (i && i < n / 2) hr[n - i] = g; }
+  for (let i = 0; i <= n / 2; i++) { const g = 10 ** (loudness((i * rate) / n) / 20); hr[i] = g; if (i && i < n / 2) hr[n - i] = g; }
   fft(hr, hi, true);
   for (let i = 0; i < n; i++) { const d = Math.min(i, n - i); hr[i] *= d < taps / 2 ? 0.5 + 0.5 * Math.cos((2 * Math.PI * d) / taps) : 0; hi[i] = 0; }
   fft(hr, hi);
@@ -128,10 +156,11 @@ export function equalize(channel, curveText, rate) {
 }
 
 /** Adds one voice to `out`. `sound`: { rate, channels, fps } – fps of a movie's own pictures, which its strip's content is counted in. */
-function addVoice(out, voice, sound, fps, first, rate) {
+function addVoice(out, voice, sound, fps, first, rate, { layout = 'STEREO', accuracy = null } = {}) {
   const s = voice.strip;
   const count = out[0].length;
   const contentFps = s.type === 'MOVIE' && s.v === 2 ? sound.fps ?? fps : fps;
+  const STEPS = accuracy ? Math.max(PIECES, Math.ceil(rate / fps / accuracy)) : PIECES;
   const perStep = rate / fps / STEPS;
   const steps = Math.ceil(count / perStep);
   const late = s.soundOffset ?? 0;
@@ -154,7 +183,16 @@ function addVoice(out, voice, sound, fps, first, rate) {
     const [a, b] = [voice.at(f0 + half * 0.5) ?? mid, voice.at(f1 - half * 0.5) ?? mid];
     const slope = ((b - a) / (f1 - f0 - half)) || 0;
     const [l0, l1] = [mid - (slope * (f1 - f0)) / 2, mid + (slope * (f1 - f0)) / 2];
-    const gain = (f) => voice.gain(f);
+    // Gains are looked up every `accuracy` samples, and go evenly between.
+    const coarse = accuracy > perStep ? (accuracy / rate) * fps : 0;
+    const gain = (f) => {
+      if (!coarse) return voice.gain(f);
+      const k = Math.floor((f - first) / coarse);
+      const [a0, b0] = [first + k * coarse, first + (k + 1) * coarse];
+      const of = (x) => (voice.at(x) === null ? voice.gain(f) : voice.gain(x));
+      const va = of(a0);
+      return va + (of(b0) - va) * ((f - a0) / coarse);
+    };
     const pan = (f) => keyedValue(s, 'pan', f, s.pan ?? 0);
     const inner = 1e-6 / STEPS;
     parts.push({ i0: Math.round(k * perStep), i1: Math.min(count, Math.round((k + 1) * perStep)), p0: place(l0), p1: place(l1), g0: gain(f0 + inner), g1: gain(f1 - inner), n0: pan(l0), n1: pan(l1), pitch: pitched ? keyedValue(s, 'pitch', mid, s.pitch ?? 1) : 1 });
@@ -173,8 +211,9 @@ function addVoice(out, voice, sound, fps, first, rate) {
     const step = (p.p1 - p.p0) / Math.max(1, p.i1 - p.i0);
     for (let c = 0; c < source.length; c++) { const [src, dst] = [source[c], raw[c]]; for (let i = p.i0; i < p.i1; i++) dst[i - from] = read(src, p.p0 + (i - p.i0) * step); }
   }
-  const heard = equal.reduce((list, m) => list.map((c) => equalize(c, m.eq, rate)), raw);
+  const heard = equal.reduce((list, m) => list.map((c) => equalize(c, m, rate)), raw);
   for (const p of parts) {
+    if (layout !== 'STEREO') { spread(out, heard, p, from, layout, mono, s); continue; }
     const [l0, r0] = panGains(s, p.n0, mono);
     const [l1, r1] = p.n1 === p.n0 ? [l0, r0] : panGains(s, p.n1, mono);
     const n = Math.max(1, p.i1 - p.i0);
@@ -187,13 +226,26 @@ function addVoice(out, voice, sound, fps, first, rate) {
   }
 }
 
-/** The mix of frames first … last. */
-export function mixVoices(seq, sounds, fps, first, last, rate = 48000, scenes = null) {
+/** One piece of a voice to the speakers of a layout: a mono sound from where its pan puts it, one with two channels from both sides. */
+function spread(out, heard, p, from, layout, mono, s) {
+  const places = (pan) => (mono ? [speakerGains(layout, pan * 90)] : s.v === 2 ? [-90, 90].map((a) => speakerGains(layout, a)) : [-90, 90].map((a, i) => speakerGains(layout, a).map((g) => g * panGains(s, pan, false)[i])));
+  const [g0, g1] = [places(p.n0), places(p.n1)];
+  const n = Math.max(1, p.i1 - p.i0);
+  g0.forEach((gains, c) => gains.forEach((a, k) => {
+    const b = g1[c][k];
+    if (!a && !b) return;
+    const [src, dst] = [heard[c], out[k]];
+    for (let i = p.i0; i < p.i1; i++) { const t = (i - p.i0) / n; dst[i] += src[i - from] * (p.g0 + (p.g1 - p.g0) * t) * (a + (b - a) * t); }
+  }));
+}
+
+/** The mix of frames first … last. `options`: layout (SPEAKERS) and accuracy, the samples between two looks at what is animated. */
+export function mixVoices(seq, sounds, fps, first, last, rate = 48000, scenes = null, options = {}) {
   const count = Math.max(0, Math.round(((last - first + 1) / fps) * rate));
-  const out = [new Float32Array(count), new Float32Array(count)];
+  const out = SPEAKERS[options.layout ?? 'STEREO'].map(() => new Float32Array(count));
   for (const voice of soundVoices(seq, scenes)) {
     const sound = sounds.get(voice.strip.clip);
-    if (sound?.channels?.length) addVoice(out, voice, sound, fps, first, rate);
+    if (sound?.channels?.length) addVoice(out, voice, sound, fps, first, rate, options);
   }
   for (const c of out) for (let i = 0; i < count; i++) if (c[i] > 1) c[i] = 1; else if (c[i] < -1) c[i] = -1;
   return { rate, channels: out };

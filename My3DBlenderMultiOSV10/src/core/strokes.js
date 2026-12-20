@@ -115,6 +115,14 @@ export class Stroke {
   constructor(verts) { this.verts = verts; this.id = strokeId++; this.medium = 'OPAQUE'; this.caps = 'BUTT'; this.texture = null; this.tips = false; this.nodes = null; this.spacing = 1; this.update(); }
   update() { this.length = measure(this.verts); return this; }
   resample(step) { this.verts = resampled(this.verts, step); return this.update(); }
+  /** At least so many points: every segment gets as many new ones, the first few one more. */
+  resampleEven(n) {
+    const missing = n - this.verts.length;
+    const sides = this.verts.length - 1;
+    if (missing <= 0 || sides < 1 || !this.length) return this;
+    this.verts = this.verts.flatMap((v, i) => { const c = i < sides ? Math.floor(missing / sides) + (i < missing % sides ? 1 : 0) : 0; return [v, ...Array.from({ length: c }, (_, k) => between(v, this.verts[i + 1], (k + 1) / (c + 1)))]; });
+    return this.update();
+  }
   /** At least so many points, the new ones spread along the longest segments. */
   resampleTo(n) {
     const missing = n - this.verts.length;
@@ -135,7 +143,7 @@ export class Stroke {
 export class Chain {
   constructor(links, verts = null) { this.links = links; this.verts = verts ?? pointsOf(links); this.length = measure(this.verts); this.id = strokeId++; }
 }
-function pointsOf(links) {
+export function pointsOf(links) {
   const out = [];
   for (const { edge, forward } of links) {
     const list = forward ? edge.fedges : [...edge.fedges].reverse();
@@ -165,12 +173,12 @@ export class Follower {
 }
 
 /** Of the edges at a vertex the one met first going round clockwise from the one that comes in, whatever object it is of. */
-function turnAt(vertex, edge, list) {
+const turnAt = (vertex, edge, list) => inTurn(vertex, edge, list)[0]?.edge ?? null;
+/** The edges at a vertex in the order they are met going round it clockwise from the one that comes in. */
+export function inTurn(vertex, edge, list) {
   const way = (x, out) => { const pts = x.svertices; const [a, b] = out ? [pts[0], pts[1]] : [pts.at(-1), pts.at(-2)]; return Math.atan2(b.p2[1] - a.p2[1], b.p2[0] - a.p2[0]); };
   const from = way(edge, !vertex.edges.find((x) => x.edge === edge)?.incoming);
-  let [best, least] = [null, Infinity];
-  for (const x of list) { const turn = (from - way(x.edge, !x.incoming) + 4 * Math.PI) % (2 * Math.PI) || 2 * Math.PI; if (turn < least) { least = turn; best = x.edge; } }
-  return best;
+  return list.map((x) => ({ x, turn: (from - way(x.edge, !x.incoming) + 4 * Math.PI) % (2 * Math.PI) || 2 * Math.PI })).sort((a, b) => a.turn - b.turn).map((o) => o.x);
 }
 
 /** The line runs on: through a crossing to its other half, at a corner to the only edge of its own kind. */

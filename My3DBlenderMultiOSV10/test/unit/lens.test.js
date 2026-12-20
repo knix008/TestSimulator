@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import { PANORAMAS, cameraDescription, cameraRay, lensOf, lensPoint, panoDirection, panoPlace, projectTo } from '../../src/core/lens.js';
-import { addObject, createDocument, defaultCamera } from '../../src/core/doc.js';
+import { addObject, cameraData, createDocument, defaultCamera } from '../../src/core/doc.js';
 import { cameraFor } from '../../src/ui/viewrender.js';
 import { cameraKind, setLens } from '../../src/ui/lens3.js';
 import { exportGLTFScene, importGLTFScene } from '../../src/core/gltf.js';
@@ -57,7 +57,7 @@ test('lens: an opening with blades is a polygon', () => {
   for (let i = 0; i < 3000; i++) {
     const [x, y] = lensPoint(cam, Math.random(), Math.random());
     const a = Math.atan2(y, x);
-    const part = ((((a % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) - Math.PI / 6);
+    const part = ((((a + Math.PI / 6) % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) - Math.PI / 6;
     assert.ok(Math.hypot(x, y) * Math.cos(part) <= inner + 1e-9);
     far = Math.max(far, Math.hypot(x, y));
   }
@@ -79,6 +79,17 @@ test('lens: the viewport sees what the renderer sees', () => {
     near([((at.x + 1) / 2) * 320, ((1 - at.y) / 2) * 180], [40, 130], 1e-3);
     near(projectTo(cameraFor(camera, data), p, 320, 180), [40, 130], 1e-3);
   }
+});
+
+test('lens: what is kept sharp may be an object, as far as it is ahead', () => {
+  const doc = createDocument();
+  doc.objects = [];
+  const target = addObject(doc, { type: 'EMPTY', location: [1, 5, 0] });
+  const camera = addObject(doc, { type: 'CAMERA', data: { ...defaultCamera(), dofObject: target.id }, rotation: [90, 0, 0] });
+  assert.ok(Math.abs(cameraData(doc, camera).dofFocus - 5) < 1e-9);
+  target.location = [1, 8, 0];
+  assert.ok(Math.abs(cameraData(doc, camera).dofFocus - 8) < 1e-9);
+  assert.equal(cameraData(doc, { ...camera, data: { ...camera.data, dofObject: 'gone' } }).dofFocus, 10);
 });
 
 test('lens: the frame takes its share of the view', () => {

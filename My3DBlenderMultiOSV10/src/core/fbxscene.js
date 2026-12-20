@@ -5,14 +5,16 @@
 import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
-import { bonePoseMatrices, createBone, restBoneMatrix } from './armature.js';
-import { GEOMETRY_TYPES, addObject, defaultCamera, defaultLight, defaultMaterial, evaluatedArmature, evaluatedMesh, getMaterial, isVisible, localMatrix, setFrame, worldMatrix } from './doc.js';
+import { boneLocalMatrix, bonePoseMatrices, createBone, restBoneMatrix, rollFromAxes } from './armature.js';
+import { GEOMETRY_TYPES, addObject, defaultCamera, defaultLight, defaultMaterial, evaluatedArmature, evaluatedMesh, getMaterial, isVisible, matrixInParent, setFrame, worldMatrix } from './doc.js';
 import { D, FBX_MAGIC, FbxWriter, I, L, finishFbx, readFbxAscii, readFbxBinary } from './formats.js';
 import { createMesh } from './mesh.js';
 import { addLink, createNode, defaultShaderGraph } from './nodes.js';
 
 const DEG = Math.PI / 180;
 const KTIME = 46186158000;
+const CREATOR = 'My3DBlender';
+const BONE_SIZE = 33; // in the file, for a bone of length 1.
 const childOf = (node, name) => node?.children.find((c) => c.name === name) ?? null;
 const childrenOf = (node, name) => node?.children.filter((c) => c.name === name) ?? [];
 const prop = (holder, name) => (holder?.children ?? []).find((p) => p.props[0] === name)?.props.slice(4) ?? null;
@@ -39,6 +41,7 @@ export function importFBXScene(doc, input) {
   if (!objects) throw new Error('No Objects section in this FBX file');
   const settingsNode = root.find((n) => n.name === 'GlobalSettings');
   const settings = childOf(settingsNode, 'Properties70') ?? childOf(settingsNode, 'Properties60');
+  const made = childOf(root.find((n) => n.name === 'FBXHeaderExtension'), 'Creator')?.props[0] === CREATOR; // By this program: joints lie along Y and state their length.
   const unit = (prop(settings, 'UnitScaleFactor')?.[0] ?? 1) / 100;
   const upAxis = prop(settings, 'UpAxis')?.[0] ?? 1;
   const G = new Matrix4();
@@ -95,7 +98,7 @@ export function importFBXScene(doc, input) {
     const k = (time - times[i]) / (times[i + 1] - times[i]);
     return values[i] + (values[i + 1] - values[i]) * k;
   };
-  const localOf = (id, time = null) => {
+  const partsOf = (id, time = null) => {
     const model = byId.get(id);
     const p = childOf(model, 'Properties70');
     const curves = time != null ? curvesOf.get(id) : null;
@@ -110,11 +113,27 @@ export function importFBXScene(doc, input) {
     const pre = prop(p, 'PreRotation') ?? [0, 0, 0];
     const post = prop(p, 'PostRotation') ?? [0, 0, 0];
     const rotation = eulerQuat(pre).multiply(eulerQuat(r)).multiply(eulerQuat(post).invert());
-    return new Matrix4().compose(new Vector3(t[0], t[1], t[2]), rotation, new Vector3(s[0], s[1], s[2]));
+    return [new Vector3(t[0], t[1], t[2]), rotation, new Vector3(s[0], s[1], s[2])];
+  };
+  const localOf = (id, time = null) => new Matrix4().compose(...partsOf(id, time));
+  /** How a joint takes over its parent's size: along its own axes, with everything, or all but the parent's own. */
+  const inheritOf = (id) => (byId.get(id).props[2] === 'LimbNode' ? ['ALIGNED', 'FULL', 'NONE'][prop(childOf(byId.get(id), 'Properties70'), 'InheritType')?.[0] ?? 1] ?? 'FULL' : 'FULL');
+  /** The turn and the size a joint has in the world, apart from each other. */
+  const spreadOf = (id, time) => {
+    const [, turn, own] = partsOf(id, time);
+    const parent = modelParent(id);
+    if (parent == null) return { turn, own, size: own };
+    const up = spreadOf(parent, time);
+    const size = own.clone().multiply(up.size);
+    return { turn: up.turn.clone().multiply(turn), own, size: inheritOf(id) === 'NONE' ? size.divide(up.own) : size };
   };
   const worldOf = (id, time = null) => {
     const parent = modelParent(id);
-    return parent != null ? worldOf(parent, time).multiply(localOf(id, time)) : localOf(id, time);
+    if (parent == null) return localOf(id, time);
+    const above = worldOf(parent, time);
+    if (inheritOf(id) === 'FULL') return above.multiply(localOf(id, time));
+    const { turn, size } = spreadOf(id, time);
+    return new Matrix4().compose(partsOf(id, time)[0].applyMatrix4(above), turn, size);
   };
 
   // Materials and their textures.
@@ -299,16 +318,30 @@ export function importFBXScene(doc, input) {
     const positionOf = (id) => new Vector3().setFromMatrixPosition(worldZ.get(id));
     const bones = real.map((id) => {
       const head = positionOf(id);
-      const near = (childrenByParent.get(id) ?? []).filter((k) => limbs.has(k)).map(positionOf).find((p) => p.distanceTo(head) > 1e-4);
+      const axes = [0, 1, 2].map((k) => new Vector3().setFromMatrixColumn(worldZ.get(id), k));
+      const long = axes[1].length();
+      for (const axis of axes) axis.normalize();
+      const below = (childrenByParent.get(id) ?? []).filter((k) => limbs.has(k)).map(positionOf).filter((p) => p.distanceTo(head) > 1e-4);
+      // A joint grows along its own axes, so its bone lies on one of them: towards the child that is there. Only a joint that keeps its size may point elsewhere.
+      const ahead = below.find((p) => { const way = p.clone().sub(head).normalize(); return axes.some((axis) => Math.abs(axis.dot(way)) > 0.9998); });
+      const grows = curvesOf.get(id)?.['Lcl Scaling']?.some((c) => c?.values.some((v) => Math.abs(v - c.values[0]) > 1e-4));
+      const own = made ? (prop(childOf(attributeOf(id), 'Properties70'), 'Size')?.[0] ?? 0) / BONE_SIZE : 0;
+      const near = ahead ?? (grows ? null : below[0]);
       const parent = modelParent(id);
       const parentIndex = real.indexOf(parent);
       let tail;
-      if (near) tail = near;
+      if (own > 0) tail = head.clone().addScaledVector(axes[1], own * long);
+      else if (near) tail = near;
+      else if (below.length) tail = head.clone().addScaledVector(axes[1], below[0].distanceTo(head));
       else {
         const length = parentIndex >= 0 ? head.distanceTo(positionOf(parent)) : 0;
-        tail = head.clone().addScaledVector(new Vector3(0, 1, 0).transformDirection(worldZ.get(id)), length > 1e-4 ? length * 0.5 : 0.25);
+        tail = head.clone().addScaledVector(axes[1], length > 1e-4 ? length * 0.5 : 0.25);
       }
-      return createBone(cleanName(byId.get(id).props[1], 'Bone'), head.toArray(), tail.toArray(), parentIndex >= 0 ? parentIndex : null);
+      const way = tail.clone().sub(head).normalize();
+      const side = [0, 2, 1].reduce((a, b) => (Math.abs(axes[b].dot(way)) < Math.abs(axes[a].dot(way)) - 1e-3 ? b : a));
+      const bone = createBone(cleanName(byId.get(id).props[1], 'Bone'), head.toArray(), tail.toArray(), parentIndex >= 0 ? parentIndex : null);
+      Object.assign(bone, { useRoll: true, roll: rollFromAxes(bone.head, bone.tail, axes[side].toArray()) });
+      return inheritOf(id) === 'FULL' ? bone : { ...bone, inheritScale: inheritOf(id) };
     });
     const arm = addObject(doc, { type: 'ARMATURE', name: modelParent(rootId) != null ? cleanName(byId.get(modelParent(rootId)).props[1], 'Armature') : 'Armature', data: { bones } });
     created.push(arm);
@@ -407,9 +440,7 @@ export function importFBXScene(doc, input) {
       const posed = ids.map((id, j) => new Matrix4().multiplyMatrices(G, worldOf(id, time)).multiply(new Matrix4().copy(worldZ.get(id)).invert()).multiply(rest[j]));
       ids.forEach((_, j) => {
         const bone = arm.data.bones[j];
-        const local = bone.parent != null
-          ? new Matrix4().copy(rest[j]).invert().multiply(rest[bone.parent]).multiply(new Matrix4().copy(posed[bone.parent]).invert()).multiply(posed[j])
-          : new Matrix4().copy(rest[j]).invert().multiply(posed[j]);
+        const local = boneLocalMatrix(arm.data, j, posed);
         const [p, q, s] = [new Vector3(), new Quaternion(), new Vector3()];
         local.decompose(p, q, s);
         const e = new Euler().setFromQuaternion(q);
@@ -420,6 +451,16 @@ export function importFBXScene(doc, input) {
       });
     }
   }
+  // A joint that starts where its parent ends, and never leaves it, is connected.
+  for (const { arm: { data } } of armatureFor.values()) data.bones.forEach((b, j) => {
+    const up = data.bones[b.parent];
+    if (!up || Math.hypot(...b.head.map((v, k) => v - up.tail[k])) > 1e-5 * Math.max(1, Math.hypot(...b.head))) return;
+    const slip = 1e-4 * Math.hypot(...up.tail.map((v, k) => v - up.head[k]));
+    const tracks = [0, 1, 2].map((k) => `bones.${j}.pose.location.${k}`);
+    if (tracks.some((path) => data.anim?.fcurves[path]?.some((key) => Math.abs(key.v) > slip))) return;
+    b.connected = true;
+    for (const path of tracks) if (data.anim) delete data.anim.fcurves[path];
+  });
   for (const [obj, n, curve] of shapeAnims) {
     curve.times.forEach((time, k) => {
       const frame = toFrame(time);
@@ -435,15 +476,22 @@ export function importFBXScene(doc, input) {
 
 // ─────────────── writing
 
-const toEuler = (m) => {
-  const [p, q, s] = [new Vector3(), new Quaternion(), new Vector3()];
-  m.decompose(p, q, s);
-  const e = new Euler().setFromQuaternion(q, 'ZYX');
-  return { t: p.toArray(), r: [e.x / DEG, e.y / DEG, e.z / DEG], s: s.toArray() };
+/** The file's numbers for how a joint takes over its parent's size; the other ways have none. */
+const INHERIT_TYPES = { ALIGNED: 0, FULL: 1, NONE: 2 };
+const split = (m) => {
+  const [t, q, s] = [new Vector3(), new Quaternion(), new Vector3()];
+  m.decompose(t, q, s);
+  return { t, q, s };
 };
+const eulerOf = ({ t, q, s }) => {
+  const e = new Euler().setFromQuaternion(q, 'ZYX');
+  return { t: t.toArray(), r: [e.x / DEG, e.y / DEG, e.z / DEG], s: s.toArray() };
+};
+const toEuler = (m) => eulerOf(split(m));
+const shared = (a, b) => new Vector3(a.x / (b.x || 1), a.y / (b.y || 1), a.z / (b.z || 1));
 
 /** The scene (or the selected objects) as binary FBX 7.4. One unit here is a metre, and Z stays up. */
-export function exportFBXScene(doc, { selectedOnly = false } = {}) {
+export function exportFBXScene(doc, { selectedOnly = false, uv = true, scale = 1 } = {}) {
   const w = new FbxWriter();
   const p70 = (entries) => w.node('Properties70', [], () => { for (const e of entries) w.node('P', e); });
   const usable = (o) => isVisible(doc, o) && (!selectedOnly || doc.selected.includes(o.id)) && (GEOMETRY_TYPES.has(o.type) || ['EMPTY', 'ARMATURE', 'CAMERA', 'LIGHT'].includes(o.type));
@@ -458,7 +506,7 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
   w.node('FBXHeaderExtension', [], () => {
     w.node('FBXHeaderVersion', [I(1003)]);
     w.node('FBXVersion', [I(7400)]);
-    w.node('Creator', ['My3DBlender']);
+    w.node('Creator', [CREATOR]);
   });
   w.node('GlobalSettings', [], () => {
     w.node('Version', [I(1000)]);
@@ -476,10 +524,9 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
   const fixOf = (o) => (o?.type === 'CAMERA' ? CAMERA_FIX : o?.type === 'LIGHT' ? LIGHT_FIX : null);
   const localOf = (o) => {
     let m;
-    if (!parented(o)) m = worldMatrix(doc, o);
+    if (!parented(o)) m = scale === 1 ? worldMatrix(doc, o) : new Matrix4().makeScale(scale, scale, scale).multiply(worldMatrix(doc, o));
     else {
-      m = localMatrix(o);
-      if (o.parentInverse) m = new Matrix4().fromArray(o.parentInverse).multiply(m);
+      m = matrixInParent(doc, o);
       const parentFix = fixOf(doc.objects.find((x) => x.id === o.parent));
       if (parentFix) m = parentFix.clone().invert().multiply(m);
     }
@@ -492,9 +539,49 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     return { o, rest, ids: o.data.bones.map(() => newId()), attributes: o.data.bones.map(() => newId()) };
   });
   const rigOf = new Map(rigs.map((r) => [r.o.id, r]));
-  const boneLocalAt = (rig, matrices, i) => {
-    const b = rig.o.data.bones[i];
-    return b.parent != null ? new Matrix4().copy(matrices[b.parent]).invert().multiply(matrices[i]) : matrices[i].clone();
+  /** What a reader makes of a node's place: its matrix in the world, and apart from it the turn and the size that nodes add up on the way down. */
+  const taken = (type, { t, q, s }, up) => {
+    if (!up) return { world: new Matrix4().compose(t, q, s), turn: q, own: s, size: s };
+    const turn = up.turn.clone().multiply(q);
+    const size = s.clone().multiply(up.size);
+    if (type === INHERIT_TYPES.NONE) size.copy(shared(size, up.own));
+    const world = type === INHERIT_TYPES.FULL ? up.world.clone().multiply(new Matrix4().compose(t, q, s)) : new Matrix4().compose(t.clone().applyMatrix4(up.world), turn, size);
+    return { world, turn, own: s, size };
+  };
+  /** A joint's own place under `up` that puts it at `goal` in the world. */
+  const placeFor = (type, goal, up) => {
+    const back = up.world.clone().invert();
+    if (type === INHERIT_TYPES.FULL) return split(back.multiply(goal));
+    const { t, q, s } = split(goal);
+    return { t: t.applyMatrix4(back), q: up.turn.clone().invert().multiply(q), s: shared(s, type === INHERIT_TYPES.NONE ? shared(up.size, up.own) : up.size) };
+  };
+  /** How far the axes of one matrix are from another's, in parts of their length. */
+  const missed = (a, b) => Math.max(...[0, 4, 8].map((c) => Math.hypot(a[c] - b[c], a[c + 1] - b[c + 1], a[c + 2] - b[c + 2]) / (Math.hypot(b[c], b[c + 1], b[c + 2]) || 1)));
+  const nodeSpread = (o, local) => taken(INHERIT_TYPES.FULL, split(local(o)), parented(o) ? nodeSpread(doc.objects.find((x) => x.id === o.parent), local) : null);
+  const flat = { t: new Vector3(), q: new Quaternion(), s: new Vector3(1, 1, 1) };
+  /**
+   * How every bone of a rig is written so that it stands right in each of the `poses` ({ matrices, up }): its way of taking over size, and its place each time.
+   * A bone keeps its own way. One that the file has no number for, or that would not stand right, gets the first that holds it.
+   */
+  const writtenBones = (rig, poses) => {
+    const ups = poses.map(({ up }) => (Math.abs(up.world.determinant()) > 1e-12 ? up : taken(INHERIT_TYPES.FULL, flat, null)));
+    const made = [];
+    const write = (i) => {
+      if (made[i]) return made[i];
+      const b = rig.o.data.bones[i];
+      const above = b.parent != null ? write(b.parent).spreads : ups;
+      let best = null;
+      for (const type of new Set([INHERIT_TYPES[b.inheritScale ?? 'FULL'] ?? INHERIT_TYPES.FULL, INHERIT_TYPES.FULL, INHERIT_TYPES.ALIGNED])) {
+        const goals = poses.map(({ matrices }, k) => ups[k].world.clone().multiply(matrices[i]));
+        const places = goals.map((goal, k) => placeFor(type, goal, above[k]));
+        const spreads = places.map((place, k) => taken(type, place, above[k]));
+        const off = Math.max(...goals.map((goal, k) => missed(spreads[k].world.elements, goal.elements)));
+        if (!best || off < best.off) best = { type, places, spreads, off };
+        if (off < 1e-5) break;
+      }
+      return (made[i] = best);
+    };
+    return rig.o.data.bones.map((_, i) => write(i));
   };
 
   const materialIds = new Map();
@@ -520,7 +607,7 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
   for (const { id, m } of materialIds.values()) {
     if (!m.useNodes || !m.nodes) continue;
     const bsdf = m.nodes.nodes.find((n) => n.type === 'BSDF_PRINCIPLED');
-    const link = bsdf && m.nodes.links.find((l) => l.to === bsdf.id && l.in === 'Base Color');
+    const link = bsdf && m.nodes.links.find((l) => !l.muted && l.to === bsdf.id && l.in === 'Base Color');
     const node = link && m.nodes.nodes.find((n) => n.id === link.from && n.type === 'TEX_IMAGE');
     const image = node ? (doc.images ?? []).find((im) => im.id === node.values?.image) : null;
     const match = /^data:image\/([a-z]+);base64,(.*)$/s.exec(image?.dataUrl ?? '');
@@ -536,30 +623,32 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     const back = doc.frame;
     const tracks = new Map();
     const trackOf = (id) => { if (!tracks.has(id)) tracks.set(id, { t: [], r: [], s: [] }); return tracks.get(id); };
+    const addTo = (id, parts) => {
+      const track = trackOf(id);
+      const before = track.r.at(-1);
+      track.t.push(parts.t);
+      track.r.push(parts.r.map((a, k) => unwrap(a, before?.[k])));
+      track.s.push(parts.s);
+    };
     const movers = objects.filter((o) => Object.keys(o.anim?.fcurves ?? {}).length);
-    const moving = rigs.filter((r) => Object.keys(r.o.data.anim?.fcurves ?? {}).length || r.o.data.bones.some((b) => b.ik?.target));
+    const moving = rigs.filter((r) => Object.keys(r.o.data.anim?.fcurves ?? {}).length || r.o.data.bones.some((b) => b.ik?.target || b.iks?.length));
     const morphing = geoms.flatMap((g) => g.shapes.filter((x) => g.o.data.anim?.fcurves?.[`shapeKeys.${x.n}.value`]?.length));
     const times = [];
+    const still = new Map(objects.filter((o) => !movers.includes(o)).map((o) => [o, localOf(o)]));
+    for (const rig of moving) rig.poses = [];
     for (let f = start; f <= end; f++) {
       setFrame(doc, f);
       times.push(Math.round(((f - 1) / fps) * KTIME));
-      const add = (id, m) => {
-        const track = trackOf(id);
-        const parts = toEuler(m);
-        const before = track.r.at(-1);
-        track.t.push(parts.t);
-        track.r.push(parts.r.map((a, k) => unwrap(a, before?.[k])));
-        track.s.push(parts.s);
-      };
-      for (const o of movers) add(modelId.get(o.id), localOf(o));
-      for (const rig of moving) {
-        const pose = bonePoseMatrices(evaluatedArmature(doc, rig.o));
-        rig.ids.forEach((id, i) => add(id, boneLocalAt(rig, pose, i)));
-      }
+      for (const o of movers) addTo(modelId.get(o.id), toEuler(localOf(o)));
+      for (const rig of moving) rig.poses.push({ matrices: bonePoseMatrices(evaluatedArmature(doc, rig.o)), up: nodeSpread(rig.o, (o) => still.get(o) ?? localOf(o)) });
       for (const x of morphing) (x.percents ??= []).push((x.key.value ?? 0) * 100);
     }
     for (const x of morphing) anim.shapes.push({ id: newId(), curve: newId(), channel: x.channel, values: x.percents, times });
     setFrame(doc, back);
+    for (const rig of moving) {
+      rig.written = writtenBones(rig, [{ matrices: rig.rest, up: nodeSpread(rig.o, localOf) }, ...rig.poses]);
+      rig.written.forEach(({ places }, i) => places.slice(1).forEach((place) => addTo(rig.ids[i], eulerOf(place))));
+    }
     for (const [model, track] of tracks) {
       for (const [property, list] of [['Lcl Translation', track.t], ['Lcl Rotation', track.r], ['Lcl Scaling', track.s]]) {
         const node = { id: newId(), model, property, first: list[0], curves: [0, 1, 2].map((k) => ({ id: newId(), axis: 'XYZ'[k], values: list.map((v) => v[k]) })), times };
@@ -575,13 +664,14 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     for (const type of ['Model', 'Geometry', 'Material', 'NodeAttribute', 'Deformer', 'Texture', 'Video', 'AnimationStack', 'AnimationLayer', 'AnimationCurveNode', 'AnimationCurve']) w.node('ObjectType', [type], () => { w.node('Count', [I(1)]); });
   });
 
-  const modelNode = (id, name, subtype, m) => {
-    const { t, r, s } = toEuler(m);
+  for (const rig of rigs) rig.written ??= writtenBones(rig, [{ matrices: rig.rest, up: nodeSpread(rig.o, localOf) }]);
+
+  const modelNode = (id, name, subtype, { t, r, s }, inherit = INHERIT_TYPES.FULL) => {
     w.node('Model', [L(id), `${name}\0\u0001Model`, subtype], () => {
       w.node('Version', [I(232)]);
       p70([
         ['RotationActive', 'bool', '', '', I(1)],
-        ['InheritType', 'enum', '', '', I(1)],
+        ['InheritType', 'enum', '', '', I(inherit)],
         ['DefaultAttributeIndex', 'int', 'Integer', '', I(0)],
         ['Lcl Translation', 'Lcl Translation', '', 'A', D(t[0]), D(t[1]), D(t[2])],
         ['Lcl Rotation', 'Lcl Rotation', '', 'A', D(r[0]), D(r[1]), D(r[2])],
@@ -598,7 +688,7 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
         w.node('GeometryVersion', [I(124)]);
         w.node('Vertices', [{ kind: 'd', value: mesh.verts.flat() }]);
         w.node('PolygonVertexIndex', [{ kind: 'i', value: mesh.faces.flatMap((f) => f.map((v, k) => (k === f.length - 1 ? -v - 1 : v))) }]);
-        const hasUv = mesh.uvs?.some(Boolean);
+        const hasUv = uv && mesh.uvs?.some(Boolean);
         if (hasUv) {
           w.node('LayerElementUV', [I(0)], () => {
             w.node('Version', [I(101)]);
@@ -648,7 +738,7 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     }
     for (const o of objects) {
       const subtype = GEOMETRY_TYPES.has(o.type) && geoms.some((g) => g.o === o) ? 'Mesh' : o.type === 'CAMERA' ? 'Camera' : o.type === 'LIGHT' ? 'Light' : 'Null';
-      modelNode(modelId.get(o.id), o.name, subtype, localOf(o));
+      modelNode(modelId.get(o.id), o.name, subtype, toEuler(localOf(o)));
       links.push([modelId.get(o.id), parented(o) ? modelId.get(o.parent) : 0]);
       if (subtype === 'Camera') {
         const attribute = newId();
@@ -695,10 +785,10 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     }
     for (const rig of rigs) {
       rig.o.data.bones.forEach((b, i) => {
-        modelNode(rig.ids[i], b.name, 'LimbNode', boneLocalAt(rig, rig.rest, i));
+        modelNode(rig.ids[i], b.name, 'LimbNode', eulerOf(rig.written[i].places[0]), rig.written[i].type);
         w.node('NodeAttribute', [L(rig.attributes[i]), `${b.name}\0\u0001NodeAttribute`, 'LimbNode'], () => {
           w.node('TypeFlags', ['Skeleton']);
-          p70([['Size', 'double', 'Number', '', D(new Vector3(...b.head).distanceTo(new Vector3(...b.tail)) * 33)]]);
+          p70([['Size', 'double', 'Number', '', D(new Vector3(...b.head).distanceTo(new Vector3(...b.tail)) * BONE_SIZE)]]);
         });
         links.push([rig.attributes[i], rig.ids[i]]);
         links.push([rig.ids[i], b.parent != null ? rig.ids[b.parent] : modelId.get(rig.o.id)]);
@@ -708,7 +798,7 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
     for (const g of geoms) {
       if (!g.rig) continue;
       const arm = g.rig.o;
-      const [meshWorld, armWorld] = [worldMatrix(doc, g.o), worldMatrix(doc, arm)];
+      const [meshWorld, armWorld] = [g.o, arm].map((x) => (scale === 1 ? worldMatrix(doc, x) : new Matrix4().makeScale(scale, scale, scale).multiply(worldMatrix(doc, x))));
       w.node('Deformer', [L(g.skin), `\0\u0001Deformer`, 'Skin'], () => { w.node('Version', [I(101)]); w.node('Link_DeformAcuracy', [D(50)]); });
       links.push([g.skin, g.id]);
       arm.data.bones.forEach((b, i) => {

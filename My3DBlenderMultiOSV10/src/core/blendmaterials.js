@@ -1,31 +1,18 @@
 // Materials, pictures, the world, light trees and the compositor of a .blend file. A material that is one Principled surface with plain values stays a
 // plain material here; anything more comes along as its node tree (blendnodes.js).
 import { follow, listOf, record } from './blendfile.js';
-import { followed, readBlendTree } from './blendnodes.js';
+import { drawnStyle, materialLineArt } from './blendlineart.js';
+import { followed, readBlendTree, readProperties } from './blendnodes.js';
 import { tidy } from './blendsettings.js';
-import { defaultMaterial } from './doc.js';
+import { createDocument, defaultMaterial, newId } from './doc.js';
 import { EXTRA_SOCKETS } from './nodes.js';
-import { createImageBuffer, encodePNGDataUrl } from './paint.js';
+import { freeName } from './opprops.js';
+import { encodePNGDataUrl } from './paint.js';
+import { keepLight, keepPicture } from './picturefile.js';
+import { worldsOf } from './scenes.js';
+import { generatedPicture } from './imageedit.js';
 
 export const nameOf = (rec, fallback) => (rec?.sub('id')?.get('name') ?? `XX${fallback}`).slice(2);
-
-const base64 = (bytes) => {
-  if (typeof btoa === 'function') { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); }
-  return Buffer.from(bytes).toString('base64');
-};
-
-/** What kind of picture file the bytes are, as the browser names it, or the name of a kind it cannot show. */
-function pictureKind(b) {
-  const starts = (...x) => x.every((v, i) => b[i] === v);
-  if (starts(0x89, 0x50, 0x4e, 0x47)) return { mime: 'image/png' };
-  if (starts(0xff, 0xd8)) return { mime: 'image/jpeg' };
-  if (starts(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57) return { mime: 'image/webp' };
-  if (starts(0x42, 0x4d)) return { mime: 'image/bmp' };
-  if (starts(0x76, 0x2f, 0x31, 0x01)) return { other: 'OpenEXR' };
-  if (starts(0x23, 0x3f)) return { other: 'Radiance HDR' };
-  if (starts(0x49, 0x49) || starts(0x4d, 0x4d)) return { other: 'TIFF' };
-  return { other: 'TGA or another kind' };
-}
 
 /** The bytes of a packed file, or null. */
 export function packedBytes(file, pointer) {
@@ -33,6 +20,10 @@ export function packedBytes(file, pointer) {
   const bytes = pf && follow(file, pf.get('data'));
   return bytes ? file.bytes.subarray(bytes.data, bytes.data + (pf.get('size') ?? bytes.size)) : null;
 }
+
+/** Where a picture comes from, and the spaces whose numbers are used as they are. */
+const GENERATED = 4; const TILED = 6; const GENERATED_TILE = 2;
+const WITHOUT_LOOK = new Set(['Non-Color', 'Non-Colour Data', 'Raw', 'Linear', 'Linear Rec.709']);
 
 /** Socket names older versions had for what EXTRA_SOCKETS and the plain fields hold. */
 const FIELD_OF = {
@@ -44,6 +35,7 @@ const FIELD_OF = {
 export function lookReader(file, doc, left, ctx) {
   const pictures = new Map();
   const reasons = new Map();
+  const plain = new Set();
   const materials = new Map();
   const groups = new Map();
 
@@ -55,27 +47,40 @@ export function lookReader(file, doc, left, ctx) {
     const ima = followed(file, pointer);
     if (!ima) return no('its picture is not in the file');
     const name = nameOf(ima, 'Image');
-    const tiles = listOf(file, ima.sub('packedfiles'));
-    const raw = tiles.length ? packedBytes(file, tiles[0].get('packedfile')) : packedBytes(file, ima.get('packedfile'));
-    let dataUrl = null;
-    if (raw) {
-      const kind = pictureKind(raw);
-      if (!kind.mime) return no(`its picture is in a format that is not read here (${kind.other})`);
-      dataUrl = `data:${kind.mime};base64,${base64(raw)}`;
-      if (tiles.length > 1) left.add(`Image ${name}: ${tiles.length} pictures side by side, the first is used`);
-    } else if (ima.get('source') === 4) {
-      const size = followed(file, ima.sub('tiles')?.get('first')) ?? ima;
-      if ((size.get('gen_type') ?? ima.get('gen_type') ?? 0) !== 0) return no('a generated test grid');
-      dataUrl = encodePNGDataUrl(createImageBuffer(size.get('gen_x') || 1024, size.get('gen_y') || 1024, size.get('gen_color') ?? ima.get('gen_color') ?? [0, 0, 0, 1]));
-    } else return no('its picture is an outside file');
-    const entry = { id: `img_blend_${follow(file, pointer).old}`, name, dataUrl };
+    const packed = listOf(file, ima.sub('packedfiles'));
+    const space = ima.sub('colorspace_settings')?.get('name') || null;
+    const tiled = ima.get('source') === TILED;
+    const generated = (of) => {
+      const size = (k, def) => of.get(k) ?? ima.get(k) ?? def;
+      const light = Boolean((of.get('gen_flag') ?? ima.get('gen_flag') ?? 0) & 1);
+      const made = generatedPicture(['BLANK', 'UV_GRID', 'COLOR_GRID'][size('gen_type', 0)] ?? 'BLANK', size('gen_x') || 1024, size('gen_y') || 1024, size('gen_color', [0, 0, 0, 1]), light);
+      return light ? keepLight(made) : { dataUrl: encodePNGDataUrl(made) };
+    };
+    const kept = (bytes) => keepPicture(bytes, space && WITHOUT_LOOK.has(space) ? 'Linear Rec.709' : space === 'sRGB' ? 'sRGB' : null);
+    let entry;
+    try {
+      if (tiled) {
+        const list = listOf(file, ima.sub('tiles')).map((tile) => {
+          const number = tile.get('tile_number'); const own = packed.find((x) => x.get('tile_number') === number); const bytes = own && packedBytes(file, own.get('packedfile'));
+          if (!bytes && !((tile.get('gen_flag') ?? 0) & GENERATED_TILE)) { left.add(`Image ${name}: tile ${number} is an outside file`); return null; }
+          return { number, label: tile.get('label') ?? '', ...(bytes ? kept(bytes) : generated(tile)) };
+        }).filter(Boolean).sort((x, y) => x.number - y.number);
+        if (!list.length) return no('its tiles are outside files');
+        entry = { dataUrl: list[0].dataUrl, ...(list[0].file ? { file: list[0].file } : {}), tiles: list, activeTile: list[0].number };
+      } else {
+        const raw = packed.length ? packedBytes(file, packed[0].get('packedfile')) : packedBytes(file, ima.get('packedfile'));
+        if (raw) entry = kept(raw); else if (ima.get('source') === GENERATED) entry = generated(followed(file, ima.sub('tiles')?.get('first')) ?? ima); else return no('its picture is an outside file');
+      }
+    } catch (error) { return no(`its picture cannot be read (${error.message})`); }
+    if (space && space !== 'sRGB') { if (!WITHOUT_LOOK.has(space)) left.add(`Image ${name}: its numbers are in the space "${space}", they are taken as sRGB`); else plain.add(pointer); }
+    entry = { id: `img_blend_${follow(file, pointer).old}`, name, ...entry };
     if (!(doc.images ??= []).some((x) => x.id === entry.id)) doc.images.push(entry);
     pictures.set(pointer, entry.id);
     return entry.id;
   };
 
   const trees = {
-    ...ctx, left, groups, image, whyNoImage: (pointer) => reasons.get(pointer) ?? null,
+    ...ctx, left, groups, image, imageEntry: (pointer) => doc.images?.find((x) => x.id === pictures.get(pointer)) ?? null, whyNoImage: (pointer) => reasons.get(pointer) ?? null, imageIsPlain: (pointer) => plain.has(pointer),
     material: (pointer) => material(follow(file, pointer))?.id ?? null,
     remember: (group) => { if (!(doc.nodeGroups ??= []).some((g) => g.id === group.id)) doc.nodeGroups.push(structuredClone(group)); },
   };
@@ -91,6 +96,13 @@ export function lookReader(file, doc, left, ctx) {
     if (materials.has(block.old)) return materials.get(block.old);
     const ma = record(file, file.structs[block.index], block.data);
     const mat = { ...defaultMaterial(nameOf(ma, 'Material')), baseColor: [ma.get('r') ?? 0.8, ma.get('g') ?? 0.8, ma.get('b') ?? 0.8], metallic: ma.get('metallic') ?? 0, roughness: ma.get('roughness') ?? 0.5, alpha: ma.get('alpha') ?? 1 };
+    const lines = materialLineArt(ma);
+    if (lines) mat.lineArt = lines;
+    // Whether the path tracer looks for its glow, and on which sides; the file holds it only when it is not Auto.
+    const sampling = ['NONE', 'AUTO', 'FRONT', 'BACK', 'FRONT_BACK'][readProperties(file, ma.sub('id')?.get('properties')).get('cycles')?.get?.('emission_sampling')];
+    if (sampling && sampling !== 'AUTO') mat.emissionSampling = sampling;
+    const drawn = drawnStyle(followed(file, ma.get('gp_style')), image);
+    if (drawn) mat.gp = drawn;
     doc.materials.push(mat);
     materials.set(block.old, mat);
     if (ma.get('use_nodes') === 0) return mat;
@@ -117,14 +129,30 @@ export function lookReader(file, doc, left, ctx) {
     const name = nameOf(wo, 'World');
     const fresh = !doc.world.useNodes && !doc.world.nodes && doc.world.strength === 1 && doc.world.color.every((x) => Math.abs(x - 0.05) < 1e-6);
     if (!fresh) { left.add(`World ${name}: this document has its own`); return; }
+    fillWorld(wo, name, doc.world);
+  };
+  const worlds = new Map();
+  /** Another world of the file, which a view layer puts behind what it shows. */
+  const worldId = (pointer) => {
+    const wo = followed(file, pointer);
+    if (!wo) return null;
+    if (!worlds.has(pointer)) {
+      const made = { ...structuredClone(createDocument().world), id: newId('world'), name: freeName(worldsOf(doc).map((w) => w.name), nameOf(wo, 'World')) };
+      fillWorld(wo, made.name, made);
+      doc.worlds.push(made);
+      worlds.set(pointer, made.id);
+    }
+    return worlds.get(pointer);
+  };
+  const fillWorld = (wo, name, into) => {
     const plain = [wo.get('horr') ?? 0.05, wo.get('horg') ?? 0.05, wo.get('horb') ?? 0.05];
     const graph = wo.get('use_nodes') === 0 ? null : tree(wo.get('nodetree'), 'WORLD', `World ${name}`);
     const background = graph && wiredInto(graph, graph.nodes.find((n) => n.type === 'OUTPUT_WORLD'), 'Surface')?.node;
-    if (!graph) { doc.world.color = plain; return; }
-    if (background?.type === 'BACKGROUND') { doc.world.color = background.values.Color ?? [0.8, 0.8, 0.8]; doc.world.strength = background.values.Strength ?? 1; if (!wired(graph, background)) return; }
-    doc.world.nodes = graph;
-    doc.world.useNodes = true;
-    for (const [to, from] of [['start', 'miststa'], ['depth', 'mistdist']]) if (wo.get(from) != null) (doc.world.mist ??= {})[to] = wo.get(from);
+    if (!graph) { into.color = plain; return; }
+    if (background?.type === 'BACKGROUND') { into.color = background.values.Color ?? [0.8, 0.8, 0.8]; into.strength = background.values.Strength ?? 1; if (!wired(graph, background)) return; }
+    into.nodes = graph;
+    into.useNodes = true;
+    for (const [to, from] of [['start', 'miststa'], ['depth', 'mistdist']]) if (wo.get(from) != null) (into.mist ??= {})[to] = wo.get(from);
   };
 
   /** A light's tree: one plain emission is folded into the light, anything more stays a tree of its own. */
@@ -154,5 +182,5 @@ export function lookReader(file, doc, left, ctx) {
     doc.compositorEnabled = Boolean(enabled);
   };
 
-  return { image, material, materialId: trees.material, world, lightTree, compositor, tree };
+  return { image, material, materialId: trees.material, world, worldId, lightTree, compositor, tree };
 }
