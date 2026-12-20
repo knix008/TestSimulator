@@ -12,6 +12,7 @@ import { UI_ZOOMS } from '../uizoom.js';
 import { CONTRAST_THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { appInfo, desktop } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
+import { dictHtml, dictClick } from './spelldict.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
 import { EXTRA_TABS, EXTRA_NUMERIC, extraPane, extraClick } from '../extras/settingspanes.js';
@@ -57,6 +58,7 @@ function pane(tab, s) {
       row('spellcheck', t('cmd.spellcheck'), toggle('spellcheck', s.spellcheck)),
       row('spelling', t('settings.spellEngine'), select('spellEngine', s.spellEngine, [['app', t('settings.spellEngine.app')], ['system', t('settings.spellEngine.system')]]), t('settings.spellEngineTip')),
       row('globe', t('settings.spellLanguages'), select('spellLanguages', s.spellLanguages, ['both', 'ko', 'en'].map((id) => [id, t(`settings.spellLanguages.${id}`)]))),
+      row('bookFile', t('spellDict.title'), dictHtml(), t('spellDict.tip')),
       row('smallCaps', t('settings.spellCapitals'), toggle('spellCapitals', s.spellCapitals)),
       row('spellAdd', t('settings.userWords'), `<textarea data-setting="userWords" rows="2" spellcheck="false" placeholder="${escapeHtml(t('settings.userWordsHint'))}" aria-label="${escapeHtml(t('settings.userWords'))}">${escapeHtml(s.userWords)}</textarea>`),
       row('notes', t('settings.smartQuotes'), toggle('smartQuotes', s.smartQuotes), t('settings.smartQuotesTip')),
@@ -173,7 +175,7 @@ export function settingRows(settings) {
 }
 
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
-export const SETTINGS_SIZE = { width: 880, height: 596 };
+export const SETTINGS_SIZE = { width: 880, height: 656 };
 
 export function openSettings(app, first = 'general') {
   if (useWindows()) return runInWindow('settings', { tab: first }, { title: t('action.settings'), ...SETTINGS_SIZE, fixed: true });
@@ -223,6 +225,7 @@ export async function renderSettings(app, first = 'general') {
         if (event.target.closest('[data-transition-preview]')) preview(box);
         const speed = event.target.closest('[data-pick-speed]');
         if (speed) { app.updateSettings({ transitionMs: Number(speed.dataset.pickSpeed) }, { quiet: true }); draw(box); preview(box); return; }
+        if (event.target.closest('[data-dict-act]')) { dictClick(event, app); return; }
         // The extras' tabs: AI connection, macros, cloud drives.
         extraClick(event, box, app, () => draw(box)).catch((error) => app.notify?.('error', String(error?.message ?? error)));
       });
@@ -273,7 +276,7 @@ export async function renderSettings(app, first = 'general') {
       if (answer === 'yes') {
         // Choices go back; what the user collected stays.
         const mine = app.settings();
-        const keep = { startLayout: null, pinned: mine.pinned, folders: mine.folders, usualTemplates: mine.usualTemplates, cloudDrives: mine.cloudDrives, cloudRecent: mine.cloudRecent };
+        const keep = { startLayout: null, spellDictionary: mine.spellDictionary, pinned: mine.pinned, folders: mine.folders, usualTemplates: mine.usualTemplates, cloudDrives: mine.cloudDrives, cloudRecent: mine.cloudRecent };
         app.updateSettings({ ...DEFAULTS, ...keep }, { quiet: true });
         draw(box);
 

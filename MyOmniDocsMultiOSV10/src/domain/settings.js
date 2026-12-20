@@ -56,6 +56,7 @@ export const DEFAULTS = Object.freeze({
   spellLanguages: 'both',
   spellCapitals: false,
   userWords: '',
+  spellDictionary: '',
   smartQuotes: false,
   // What joins a table of contents entry to its page number: dots, dashes, a line or nothing.
   tocLeader: 'dots',
@@ -191,6 +192,8 @@ export function normalizeSettings(raw) {
     spellLanguages: oneOf(r.spellLanguages, ['both', 'ko', 'en'], d.spellLanguages),
     spellCapitals: bool(r.spellCapitals, d.spellCapitals),
     userWords: text(r.userWords, d.userWords),
+    // (Which Korean dictionary is in use: a change has the documents checked again.)
+    spellDictionary: text(r.spellDictionary, d.spellDictionary),
     smartQuotes: bool(r.smartQuotes, d.smartQuotes),
     tocLeader: oneOf(r.tocLeader, TOC_LEADERS, d.tocLeader),
     autoCorrect: bool(r.autoCorrect, d.autoCorrect),

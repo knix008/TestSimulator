@@ -178,6 +178,7 @@ Spelling for every editor, stateless apart from the dictionaries it holds. `spel
 - `rules.rs` holds the mistakes that a dictionary cannot see or explains better: 되/돼, 안/않, 할께, 몇일, spacing around 수, 것 and the like, and words judged with their neighbours. Each says why (`kind`, the texts `spelling.why.*`).
 - `tests/rates.rs` measures the rates over word lists in `tests/data` (wrong and right words in both languages, words that were not looked at while writing the rules, and the user's guides as running text) and fails when they get worse.
 - `src/ui/spell.js` loads the dictionaries from `public/spell` when they are first needed, marks mistakes with the highlight registry (nothing is written into the document) and gathers what the dialog (`src/ui/spellwindow.js`) goes through. `src/spelling.js` knows the texts of each kind of document and how a correction is written back. Where the engine has no highlight registry, or the setting says so, the system's checker marks the text instead.
+- `src/ui/spelldict.js` (Settings → Typing) installs a newer Korean dictionary: `spell.unpack {zip}` reads the published ZIP file, tries it on a few words and answers it packed with its version; it is kept in IndexedDB and loaded before the program's own, unless that is newer.
 
 ## speechcore and speech-wasm (crates/speechcore, crates/speech-wasm)
 

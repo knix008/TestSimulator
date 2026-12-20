@@ -3,6 +3,7 @@
 // words to ignore, marks mistakes with wavy lines while typing (the highlight registry: nothing is
 // written into the document) and gathers what the Spelling dialog (ui/spellwindow.js) goes through.
 import * as native from '../platform/native.js';
+import { installedKorean } from './spelldict.js';
 
 const MARK = 'myomnidocs-spell';
 const BASE = new URL('../../', import.meta.url);
@@ -31,6 +32,9 @@ export function ready() {
   return Promise.all(languages().map((lang) => (loading[lang] ??= (async () => {
     const loaded = await native.core('spell.loaded');
     if (loaded[lang]) return;
+    // A Korean dictionary installed in Settings comes before the program's own.
+    const own = lang === 'ko' ? await installedKorean() : null;
+    if (own) { try { await native.core('spell.load', { lang, aff: own.aff, dic: own.dic }); return; } catch { /* the program's own */ } }
     const [aff, dic] = await Promise.all([packed(`${lang}.aff`), packed(`${lang}.dic`)]);
     await native.core('spell.load', { lang, aff, dic });
   })().catch((error) => { delete loading[lang]; throw error; }))));

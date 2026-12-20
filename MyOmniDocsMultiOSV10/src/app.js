@@ -138,7 +138,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('fontFamily' in patch || 'fontSize' in patch || 'fontWeight' in patch || 'fontStyle' in patch) applyFont(s);
   if ('zoom' in patch) for (const doc of wordDocs()) doc.view.setZoom(s.zoom / uiZoom());
   if ('view' in patch) for (const doc of wordDocs()) doc.view.setView(s.view);
-  if (['spellcheck', 'spellEngine', 'spellLanguages', 'spellCapitals', 'userWords'].some((key) => key in patch)) {
+  if (['spellcheck', 'spellEngine', 'spellLanguages', 'spellCapitals', 'userWords', 'spellDictionary'].some((key) => key in patch)) {
     for (const doc of wordDocs()) { doc.view.body.spellcheck = spelling.systemChecks(); doc.view.notes.spellcheck = spelling.systemChecks(); }
     spelling.changed();
     for (const el of root.querySelectorAll('.slide-view textarea, .slide-view input, .slide-notes textarea, [data-f="notes"]')) el.spellcheck = s.spellcheck;

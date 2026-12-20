@@ -125,5 +125,39 @@ export default function checks(h) {
       await exec('spellcheck');
       await until(() => marks().length, 4000, 'the marks again');
     }, WEB],
+    ['review', 'settings', 'Settings → Typing: the Korean dictionary is installed again, offline too; a wrong file changes nothing', async () => {
+      const { BUNDLED } = await mod('/src/ui/spelldict.js');
+      const site = (tag, name) => ({ tag_name: tag, assets: [{ name: 'ko.zip', size: 900000, browser_download_url: `https://github.com/spellcheck-ko/hunspell-dict-ko/releases/download/${tag}/${name}` }] });
+      const done = exec('settings');
+      const box = await dialogBox('settings');
+      box.querySelector('[data-settings-tab="typing"]').click();
+      const state = () => box.querySelector('[data-dict-state]').textContent;
+      const go = (act) => box.querySelector(`[data-dict-act="${act}"]`).click();
+      const asked = () => until(() => [...document.querySelectorAll('.dialog')].find((d) => d !== box && d.querySelector('[data-dialog-button="yes"]')), 4000, 'the question');
+      const pane = box.querySelector('.settings-pane');
+      expect(state().startsWith(BUNDLED), `the version: ${state()}`);
+      expect(pane.scrollHeight <= pane.clientHeight + 1, `the tab is ${pane.scrollHeight - pane.clientHeight} px too high`);
+      const row = [...box.querySelectorAll('[data-dict] > *')].map((el) => el.getBoundingClientRect());
+      expect(row.every((r) => r.right <= pane.getBoundingClientRect().right && Math.abs(r.top + r.height / 2 - row[0].top - row[0].height / 2) < 1), 'the row is cut off or not on one line');
+      try {
+        for (const latest of [async () => site(BUNDLED, 'ko.zip'), async () => { throw new Error('offline'); }]) {
+          globalThis.__myomnidocsDictionary = { latest };
+          go('update');
+          press(await asked(), 'yes');
+          await until(() => state().includes(BUNDLED) && box.querySelector('[data-dict-state].ok'), 20000, 'the dictionary installed again');
+        }
+        globalThis.__myomnidocsDictionary = { latest: async () => site('99.0', 'ko.zip'), zip: async () => btoa('no archive') };
+        go('update');
+        const question = await asked();
+        expect(question.textContent.includes('99.0') && question.textContent.includes('GPL-3.0'), question.textContent);
+        press(question, 'yes');
+        await until(() => box.querySelector('[data-dict-state].error'), 20000, 'the wrong file refused');
+        expect(!box.querySelector('[data-dict-act="restore"]'), 'the wrong file was installed');
+      } finally { delete globalThis.__myomnidocsDictionary; }
+      press(box, 'close');
+      await done;
+      const issues = await app().core?.('spell.check', { texts: ['학교에서 공부했읍니다'] }) ?? null;
+      if (issues) expect(issues[0].length === 1, JSON.stringify(issues));
+    }, WEB],
   ];
 }

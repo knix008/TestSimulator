@@ -48,7 +48,7 @@ export function showPageThumbs(host, doc, content) {
         cache.cost = performance.now() - start;
       }
       for (const i of [...visible].sort((a, b) => a - b)) {
-        if (!list.isConnected) return;
+        if (!list.isConnected) break;
         const width = Math.round(papers[i].clientWidth * sharpness());
         const key = cache.maker.key(i);
         const old = cache.pictures.get(i);
@@ -64,7 +64,7 @@ export function showPageThumbs(host, doc, content) {
     if (!list.isConnected) { const now = host.querySelector('.nav-pages'); if (now && now !== list) showPageThumbs(host, doc, content); }
   };
   // The longer the pages take to make, the longer the pause in the work has to be.
-  const later = () => { clearTimeout(timer); timer = setTimeout(draw, cache.maker ? Math.max(700, cache.cost * 8) : 60, true); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(draw, cache.maker ? Math.min(4000, Math.max(700, cache.cost * 8)) : 60, true); };
   const soon = () => { clearTimeout(drawing); drawing = setTimeout(draw, 120, false); };
   seen = new IntersectionObserver((entries) => {
     for (const e of entries) { const i = papers.indexOf(e.target); if (e.isIntersecting) visible.add(i); else visible.delete(i); }

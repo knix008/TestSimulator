@@ -98,3 +98,38 @@ fn guides() {
         assert!(share(marked, words) <= most, "{f}");
     }
 }
+
+/// Settings → Korean dictionary: the published ZIP file is read and tried, anything else is refused.
+#[test]
+fn installs_a_published_dictionary() {
+    use base64::Engine;
+    use std::io::{Read, Write};
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let plain = |name: &str| {
+        let mut out = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(root().join("public/spell").join(name)).unwrap()).read_to_string(&mut out).unwrap();
+        out
+    };
+    let zip = |files: &[(&str, &str)]| {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        for (name, text) in files { z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap(); z.write_all(text.as_bytes()).unwrap(); }
+        b64(&z.finish().unwrap().into_inner())
+    };
+    let call = |zip: String| spellcore::api::call("spell.unpack", &json!({ "zip": zip }));
+    let (aff, dic) = (plain("ko.aff.gz"), plain("ko.dic.gz"));
+    let got = call(zip(&[("ko-aff-dic/LICENSE", "x"), ("ko-aff-dic/ko.aff", &aff), ("ko-aff-dic/ko.dic", &dic)])).unwrap();
+    let version = got["version"].as_str().unwrap().to_string();
+    assert!(std::fs::read_to_string(root().join("src/ui/spelldict.js")).unwrap().contains(&format!("BUNDLED = '{version}'")), "spelldict.js names another version than {version}");
+    load();
+    spellcore::api::call("spell.load", &json!({ "lang": "ko", "aff": got["aff"], "dic": got["dic"] })).unwrap();
+    assert!(check("학교에서 공부했습니다").is_empty());
+    let english = (plain("en.aff.gz"), plain("en.dic.gz"));
+    for (what, file) in [
+        ("no archive", b64(b"not a zip")), ("not base64", "%%".into()), ("no dictionary", zip(&[("a.txt", "x")])),
+        ("only one file", zip(&[("ko.aff", &aff)])), ("English", zip(&[("en.aff", &english.0), ("en.dic", &english.1)])),
+        ("half the words", zip(&[("ko.aff", &aff), ("ko.dic", "1\n나무/2\n")])),
+    ] {
+        let error = call(file).expect_err(what);
+        assert!(error.starts_with("dictionary:"), "{what}: {error}");
+    }
+}

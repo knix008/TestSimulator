@@ -5029,6 +5029,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spellbook",
+ "zip 2.6.1",
 ]
 
 [[package]]

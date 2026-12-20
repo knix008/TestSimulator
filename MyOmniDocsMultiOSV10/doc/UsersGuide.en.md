@@ -433,6 +433,7 @@ Korean and English are checked with dictionaries that come with the program. No 
 - In a spreadsheet it goes through the text cells of every sheet (not the formulas) and the texts in shapes; in a presentation through the texts, tables, diagrams and notes of every slide.
 - Korean words are taken apart into stems, particles and endings, and common mistakes (되/돼, 안/않, 할께, 몇일) and some spacing (할수 있다, 하면 안된다) are found. Mistakes that only the meaning shows are not found, and technical or new words may be marked although they are right: add those to the dictionary.
 - **Settings → Typing** has the languages, whether words in capitals are checked, and your own dictionary. With **Checked by** set to **The system’s checker** the system draws the wavy lines; the Spelling dialog works all the same.
+- **Korean dictionary** on the same tab shows the version in use. **Reinstall (update)** looks for the latest dictionary at its makers’ site, shows its size and licence, and installs it; without the internet, the one that comes with the program can be installed again. **From a file…** installs a ZIP file you downloaded, **Original** goes back to the program’s own. In the web version, download a newer dictionary from the makers’ page and install it with **From a file…**.
 
 ### Mailings (mail merge)
 

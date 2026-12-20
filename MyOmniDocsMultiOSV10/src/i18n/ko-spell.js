@@ -14,4 +14,12 @@ export default {
   'settings.spellEngine': '검사 방법', 'settings.spellEngine.app': '프로그램 사전 (한국어·영어)', 'settings.spellEngine.system': '시스템 맞춤법 검사기', 'settings.spellEngineTip': '프로그램 사전은 물결선과 맞춤법 검사 창에 함께 쓰입니다',
   'settings.spellLanguages': '검사할 언어', 'settings.spellLanguages.both': '한국어와 영어', 'settings.spellLanguages.ko': '한국어', 'settings.spellLanguages.en': '영어',
   'settings.spellCapitals': '대문자로만 쓴 단어도 검사', 'settings.userWords': '사용자 사전', 'settings.userWordsHint': '한 줄에 한 단어씩',
+  'spellDict.title': '한국어 맞춤법 사전', 'spellDict.tip': '프로그램에 들어 있는 사전(GPL-3.0)을 배포처의 최신 사전으로 다시 설치합니다',
+  'spellDict.bundled': '{version} (프로그램에 포함)', 'spellDict.installed': '{version} (설치함)',
+  'spellDict.update': '재설치(업데이트)', 'spellDict.updateTip': '배포처에서 최신 사전을 확인해 다시 설치합니다', 'spellDict.file': '파일에서…', 'spellDict.fileTip': '내려받아 둔 사전 ZIP 파일을 설치합니다',
+  'spellDict.restore': '기본 사전', 'spellDict.restoreTip': '프로그램에 들어 있는 사전으로 되돌립니다', 'spellDict.looking': '새 사전을 찾는 중…', 'spellDict.installing': '사전을 설치하는 중…',
+  'spellDict.newer': '새 사전 {version}이 있습니다. 지금 사전은 {now}입니다.', 'spellDict.same': '이미 최신 사전({version})입니다. 다시 설치할까요?', 'spellDict.detail': '크기 {size}, 라이선스 GPL-3.0\n{source}',
+  'spellDict.byHand': '웹 브라우저에서는 배포처에서 ZIP 파일을 내려받은 다음 “파일에서…”로 설치하세요.', 'spellDict.openPage': '배포처 열기', 'spellDict.doUpdate': '업데이트', 'spellDict.again': '다시 설치',
+  'spellDict.offline': '배포처에 연결할 수 없습니다. 프로그램에 들어 있는 사전을 다시 설치할까요?', 'spellDict.useBundled': '다시 설치', 'spellDict.done': '{version} 사전을 설치했습니다',
+  'spellDict.bad': '한국어 맞춤법 사전이 아니거나 손상된 파일입니다', 'spellDict.failed': '설치하지 못했습니다: {detail}', 'spellDict.noRelease': '배포처에 사전 파일이 없습니다.',
 };

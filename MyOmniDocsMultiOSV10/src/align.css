@@ -138,3 +138,7 @@
 /* ── the People tab with no session: Start over Join, one left edge and one width */
 .assist-empty .assist-buttons { display: grid; grid-template-columns: max-content; justify-content: center; }
 .assist-empty .assist-buttons .small-button { box-sizing: border-box; width: 100%; }
+/* Settings → Typing, the Korean dictionary: its state, then buttons of one width. */
+.settings-dialog .settings-inline.dict-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 128px); gap: 8px; align-items: center; }
+.settings-dialog .dict-row > .settings-status { padding: 0; text-align: left; }
+.settings-dialog .dict-row > .small-button { width: 100%; margin: 0; justify-content: center; }

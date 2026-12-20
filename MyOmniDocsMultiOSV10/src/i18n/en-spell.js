@@ -14,4 +14,12 @@ export default {
   'settings.spellEngine': 'Checked by', 'settings.spellEngine.app': 'The app (Korean, English)', 'settings.spellEngine.system': 'The system’s checker', 'settings.spellEngineTip': 'The app’s dictionaries also serve the Spelling dialog',
   'settings.spellLanguages': 'Languages', 'settings.spellLanguages.both': 'Korean and English', 'settings.spellLanguages.ko': 'Korean', 'settings.spellLanguages.en': 'English',
   'settings.spellCapitals': 'Check words in capitals', 'settings.userWords': 'Your dictionary', 'settings.userWordsHint': 'One word a line',
+  'spellDict.title': 'Korean dictionary', 'spellDict.tip': 'Puts the latest Korean spelling dictionary (GPL-3.0) in place of the one that comes with the program',
+  'spellDict.bundled': '{version} (comes with the program)', 'spellDict.installed': '{version} (installed)',
+  'spellDict.update': 'Reinstall (update)', 'spellDict.updateTip': 'Looks for the latest dictionary where its makers publish it and installs it', 'spellDict.file': 'From a file…', 'spellDict.fileTip': 'Installs a ZIP file of the dictionary that you downloaded',
+  'spellDict.restore': 'Original', 'spellDict.restoreTip': 'Back to the dictionary that comes with the program', 'spellDict.looking': 'Looking for a new dictionary…', 'spellDict.installing': 'Installing the dictionary…',
+  'spellDict.newer': 'Dictionary {version} is available. You have {now}.', 'spellDict.same': 'You have the latest dictionary ({version}). Install it again?', 'spellDict.detail': 'Size {size}, licence GPL-3.0\n{source}',
+  'spellDict.byHand': 'In a web browser, download the ZIP file there, then install it with “From a file…”.', 'spellDict.openPage': 'Open the page', 'spellDict.doUpdate': 'Update', 'spellDict.again': 'Install again',
+  'spellDict.offline': 'The makers’ site cannot be reached. Install the dictionary that comes with the program again?', 'spellDict.useBundled': 'Install again', 'spellDict.done': 'Dictionary {version} installed',
+  'spellDict.bad': 'Not a Korean spelling dictionary, or a damaged file', 'spellDict.failed': 'Not installed: {detail}', 'spellDict.noRelease': 'There is no dictionary file at the makers’ site.',
 };
