@@ -6,7 +6,7 @@ import { confirmDialog, alertDialog } from '../ui/dialog.js';
 import { typeOfName } from '../office/common.js';
 import { t } from '../i18n.js';
 
-export const MENDABLE = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'odt', 'ott', 'hwpx', 'epub', 'xlsx', 'xlsm', 'xltx', 'ods', 'pptx', 'pptm', 'ppsx', 'potx', 'odp', 'pdf'];
+export const MENDABLE = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'odt', 'ott', 'hwp', 'hwpx', 'doc', 'xls', 'ppt', 'epub', 'xlsx', 'xlsm', 'xltx', 'ods', 'pptx', 'pptm', 'ppsx', 'potx', 'odp', 'pdf'];
 
 /** Opens what can be read of a file. → { doc, notes } */
 export async function mend(name, data) {

@@ -253,7 +253,76 @@ export function zoneParts(table, { parts, top, head, tools }) {
   return out;
 }
 
+/**
+ * Rows higher than their text that would go on on the next page though all of their text has room on this
+ * one: they end where the page ends (tables measured from letter to letter only). → Map row → its height.
+ */
+export function shorterRows(items, places, { shrunk, unitsOf, topOfUnit, contentBottom, ...tools }) {
+  const out = new Map();
+  items.forEach((item, i) => {
+    const { parts } = places[i];
+    if (item.kind !== 'table' || parts.length < 2 || !/"tight":true/.test(item.el.dataset.tx ?? '')) return;
+    const { units } = unitsOf(item);
+    for (let k = 0; k + 1 < parts.length; k += 1) {
+      const unit = units[parts[k + 1].from];
+      if (!unit?.mid || unit.group[0] !== unit.group[1]) continue;
+      const row = item.el.rows[unit.row];
+      const start = units[parts[k].from];
+      if (!row || shrunk.has(row) || (start.mid && start.row === unit.row)) continue;
+      const last = unit.row === item.el.rows.length - 1;
+      const top = parts[k].y + tools.rectOf(row).top - topOfUnit(item, parts[k].from);
+      const room = contentBottom(parts[k].page) - top - (last ? (tableX(item.el).outer?.[2] ?? 0) * PT : 0) - 0.5;
+      const cells = cellsOf(item.el, unit.row, unit.row, tools);
+      const need = Math.max(0, ...(cells ?? []).map((c) => (c.atoms.length ? c.pad[0] + c.pad[1] + Math.max(...c.atoms.map((a) => a.bottom)) - Math.min(...c.atoms.map((a) => a.top)) : 0)));
+      if (cells && need <= room) out.set(row, room);
+    }
+  });
+  return out;
+}
+
 // ───────────────────────── tables that stand by the paper, the page or over the text
+
+/**
+ * A table over or behind the text of a cell with nothing but empty lines in it: the cell grows with it, so
+ * it stands in the cell as any other table does, over those lines. → whether there is one.
+ */
+export function coveringTables(view, set) {
+  let some = false;
+  for (const el of view.body.querySelectorAll('td > table[data-wrap="front"], td > table[data-wrap="behind"]')) {
+    const { place } = tableX(el);
+    const others = [...el.parentElement.children].filter((e) => e !== el);
+    if (!place || place.asChar || /^(paper|page)$/.test(place.relV ?? '') || !others.every(emptyLine)) continue;
+    set(el, { position: 'static' });
+    for (const p of others) set(p, { height: 0, 'min-height': '0', margin: 0 });
+    some = true;
+  }
+  return some;
+}
+
+/** An empty line (or nothing) that holds no picture. */
+const emptyLine = (p) => p.tagName === 'P' && !p.textContent.trim() && !p.querySelector('img, .shape, .math, .field');
+
+/**
+ * The empty line of the paragraph a table hangs from, where the table stands so far down from it that the
+ * line has room over it: it takes none under it. → whether there is one.
+ */
+export function linesOverTables(view, set) {
+  const found = [];
+  for (const table of view.body.querySelectorAll('table[data-tx*=\'"tight":true\'][data-tx*=\'"anchored":true\']')) {
+    const p = table.nextElementSibling;
+    if (!p || !emptyLine(p) || p.dataset.ln) continue;
+    let room = Infinity;
+    for (let t = table; t?.tagName === 'TABLE'; t = t.previousElementSibling) {
+      const { place } = tableX(t);
+      if (t.dataset.wrap) continue;
+      // (One that begins a line, or stands by the page: not a line over it.)
+      room = Math.min(room, place?.anchored && !place.alignV && !/^(paper|page)$/.test(place.relV ?? '') ? (place.y ?? 0) * PT : 0);
+    }
+    if (room < Infinity && room >= (parseFloat(getComputedStyle(p).fontSize) || 14)) found.push(p);
+  }
+  for (const p of found) set(p, { height: 0, 'min-height': '0', margin: 0 });
+  return found.length > 0;
+}
 
 /** The tables of the text that take no part in its flow: Map element → { x, place, over (no room is kept for it), section }. */
 export function standingTables(view, sunk = new Map()) {

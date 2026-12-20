@@ -404,7 +404,7 @@ Tools that belong to no single editor. `index.js` adds their commands to the men
 | `a11y.js`, `narrow.js` | F6 between the parts of the window, names of controls; one side panel at a time on small screens |
 | `webfiles.js`, `update.js` | Files opened with a handle in the browser, the service worker (`public/sw.js`); the update check |
 
-In omnicore `repair.rs` rebuilds a package from the local headers of the parts that are left and closes broken XML, and `finished.rs` reads and writes the "final" mark.
+In omnicore `repair.rs` rebuilds a package from the local headers of the parts that are left and closes broken XML, and has `cfbmend.rs` in docscore write a compound file (.hwp, .doc, .xls, .ppt) whose sector tables do not agree anew (import does this too), and `finished.rs` reads and writes the "final" mark.
 
 ### Interface size, high contrast, double-clicked files, large files
 

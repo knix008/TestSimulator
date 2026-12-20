@@ -6,7 +6,7 @@
 //! A package that is cut off has no list of its parts any more (it stands at the end): the parts are found by their
 //! own headers and unpacked as far as they go. XML that breaks off in the middle is ended where it was still
 //! sound, and its open elements are closed. Parts without which nothing opens (the list of content types, the
-//! first relationships) are made anew.
+//! first relationships) are made anew. The container of an older .doc, .xls or .ppt: docscore cfbmend.rs.
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
@@ -339,6 +339,10 @@ fn repair_bytes(bytes: &[u8]) -> Result<(Vec<u8>, Vec<Note>), String> {
 pub fn repair(args: &Value) -> Result<Value, String> {
     let data = args.get("data").and_then(Value::as_str).ok_or("pkg: no data")?;
     let bytes = STANDARD.decode(data).map_err(|e| e.to_string())?;
+    // (A .xls, .ppt or .doc: its container made sound again.)
+    if let Some(sound) = docscore::cfbmend::mended(&bytes) {
+        return Ok(json!({ "data": STANDARD.encode(sound), "changed": true, "notes": [{ "code": "container", "part": "" }] }));
+    }
     let is_package = bytes.windows(4).take(4096).any(|w| w == b"PK\x03\x04");
     if !is_package {
         return Err("REPAIR_NOTHING".into());

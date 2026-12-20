@@ -668,13 +668,16 @@ export function textLine(block) {
 
 const SERIF = /명조|바탕|신명|궁서|샘물|옛체|순명|송체|myeongjo|batang|myungjo|gungsuh|serif(?! *kr)|song|mincho|ming|roman|times|garamond|georgia|cambria/i;
 const STAND_INS = "Batang, '바탕', AppleMyungjo, 'Noto Serif KR', 'Noto Serif CJK KR', serif";
+// (Heavy ones first for those that are heavy by themselves.)
+const HEAVY = /견\s*명조|태\s*명조|견출명조|HYMyeongJo-?\s?Extra/i;
+const HEAVY_INS = `'OmniBlank', 'HYMyeongJo-Extra', 'HYMyeongJo Extra', 'NanumMyeongjo ExtraBold', ${STAND_INS}`;
 const namesOf = (family) => String(family ?? '').split(',').map((n) => n.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
 /** The fonts that stand in for those this computer does not have: of their kind (with or without serifs). '' where they are here. */
 export function standIns(family) {
   for (const n of namesOf(family)) {
     if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(n) || n.startsWith('var(') || measuredFont(n.toLowerCase())) continue;
     const listed = listedAs(n).filter((l) => measuredFont(l.toLowerCase())).map((l) => `'${l}'`);
-    const kind = SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) ? STAND_INS : plainKind(n);
+    const kind = SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) ? (HEAVY.test(n) ? HEAVY_INS : STAND_INS) : plainKind(n);
     if (listed.length || kind) return [...(listed.length ? ["'OmniBlank'"] : []), ...listed, kind || 'sans-serif'].join(', ');
   }
   return '';

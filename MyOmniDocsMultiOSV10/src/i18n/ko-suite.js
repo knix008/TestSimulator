@@ -156,6 +156,7 @@ export default {
   'repair.offer': '"{name}" 파일을 열 수 없습니다. 읽을 수 있는 내용을 되살려 볼까요?',
   'repair.try': '복구해 보기',
   'repair.note.part-cut': '파일이 중간에 끊겨 뒷부분이 빠졌습니다.',
+  'repair.note.container': '손상된 파일 묶음을 다시 맞추었습니다.',
   'repair.note.made': '없어진 구성 정보를 다시 만들었습니다.',
   'repair.note.list-lost': '파일 목록이 없어 내용을 직접 찾아 모았습니다.',
   'repair.note.xml': '잘못된 내용을 고쳤습니다: {part}',

@@ -14,7 +14,7 @@
 import { moveLines, releaseLines, keepSelection, FRAG } from './fragments.js';
 import { tablesInLines } from './tableline.js';
 import { lineHints, oldPlaces } from './linehints.js';
-import { bandWidth, divided, growRows, zoneParts, fillOf, standingTables, sunkTables, sinkTables, standsAt, sideBySide } from './tableflow.js';
+import { bandWidth, coveringTables, linesOverTables, divided, shorterRows, growRows, zoneParts, fillOf, standingTables, sunkTables, sinkTables, standsAt, sideBySide } from './tableflow.js';
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, div, blockquote, pre, table, hr, figure, figcaption, section, article, center, address';
 const OBJECTS = '.shape, .math, .field';
@@ -171,13 +171,16 @@ function paragraphsInItems(view) {
  * the width and the end of each part, `high`: how high the text is).
  */
 export function flowLayout(view, options) {
-  const o = { ...options, sunk: new Map() };
+  const o = { ...options, sunk: new Map(), shrunk: new Map() };
   let assume = new Map();
   if (!o.cols.some((c) => c.uneven)) {
-    // (Tables down the page with text beside them: until they stand where they belong.)
+    // (Tables down the page with text beside them: until they stand where they belong. Rows with room to
+    // spare that end a page: as high as the page lets them be.)
     for (let k = 0; ; k += 1) {
       const out = place(view, o, assume);
-      if (!out.sunk?.size || k === 4 || !sinkTables(view, out.sunk, o.sunk, { geo: o.geo, boxes: out.boxes, rectOf: out.rectOf })) return out;
+      for (const [row, h] of out.shorter) o.shrunk.set(row, h);
+      const again = out.shorter.size > 0;
+      if (k >= 6 || (!again && (k >= 4 || !out.sunk?.size || !sinkTables(view, out.sunk, o.sunk, { geo: o.geo, boxes: out.boxes, rectOf: out.rectOf })))) return out;
       releaseLines(view);
       for (const el of view.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
       view.pushStyle.textContent = '';
@@ -206,7 +209,7 @@ export function flowLayout(view, options) {
  * decor: what is drawn under the text (borders, colours and heading rows of the parts), areas: where
  * each part is drawn (null without columns) }.
  */
-function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGap, sunk }, assume) {
+function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGap, sunk, shrunk }, assume) {
   const z = view.zoom || 1;
   const origin = view.flow.getBoundingClientRect();
   const toStack = (r) => ({ top: (r.top - origin.top) / z + flowTop, bottom: (r.bottom - origin.top) / z + flowTop, left: (r.left - origin.left) / z, width: r.width / z });
@@ -273,6 +276,9 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     }
     write();
   }
+  if ([coveringTables(view, set), linesOverTables(view, set)].some(Boolean)) write();
+  for (const [row, h] of shrunk) { set(row, { height: h }); for (const cell of row.cells) set(cell, { height: 'auto' }); }
+  if (shrunk.size) write();
   // No space between paragraphs of one style.
   const tight = [...view.body.querySelectorAll('[data-px~="contextual"]')];
   for (const el of tight) {
@@ -396,7 +402,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     if (!anchors.has(item)) anchors.set(item, []);
     anchors.get(item).push(s);
   }
-  if (!items.length) { releaseLines(view); return { boxes: [{ top: 0, p: geo[0], section: 0, number: setups[0]?.startNumber || 1 }], regions: [], split: [], decor: [], areas: null, used: new Map() }; }
+  if (!items.length) { releaseLines(view); return { boxes: [{ top: 0, p: geo[0], section: 0, number: setups[0]?.startNumber || 1 }], regions: [], split: [], decor: [], areas: null, used: new Map(), shorter: new Map() }; }
   const floats = [...view.flow.querySelectorAll('[style*="float"]')].filter((el) => getComputedStyle(el).float !== 'none').map(rectOf).filter(Boolean);
   /** Where an item may be cut, measured when it is first needed: { units, ok[i]: before unit i }. */
   const unitsOf = (item) => {
@@ -636,6 +642,18 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const styled = (item, name, value) => item.push.style?.[name] === value || item.el.style?.[name] === value;
   const keeps = (item) => (isHeading(item.el) && !item.el.matches('[data-px~="loose"]')) || styled(item, 'breakAfter', 'avoid');
   const breaks = (item) => styled(item, 'breakBefore', 'page') || styled(item, 'pageBreakBefore', 'always');
+  // The empty line of the paragraph a table hangs from, after that table: it never begins a page.
+  const hostLine = (item) => {
+    if (item.kind !== 'text' || item.el.tagName !== 'P' || item.el.textContent.trim() || item.el.querySelector('img, .shape, .math, .field')) return false;
+    const table = item.el.previousElementSibling;
+    return Boolean(table?.matches('table[data-tx*=\'"anchored":true\'][data-tx*=\'"tight":true\']')) && (item.el.dataset.ln ? standing.has(table) && !standing.get(table).over : table.hasAttribute('data-ln') || standing.has(table));
+  };
+  // Whether the text before item `i` has lines whose old places are not known: then it was laid out anew.
+  let firstNew = -1;
+  const newLines = (i) => {
+    if (firstNew < 0) { const n = items.findIndex((it) => it.el.parentElement === view.body && it.kind === 'text' && !it.el.dataset.ln && !it.el.previousElementSibling?.matches('table[data-ln]')); firstNew = n < 0 ? Infinity : n; }
+    return firstNew < i;
+  };
   const isBreak = (item, name) => item.el.tagName === 'HR' && item.el.classList.contains(name);
 
   const places = new Array(items.length);
@@ -723,10 +741,11 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         else if (s.forceColumn) y = next(); // (Where there is one column it is a page break.)
         // (A page break under a full page stays on it: on the next one it would leave that page empty.)
         else if (stays) y = Math.max(y, s.colTop);
+        else if (hostLine(item) && limit === null && out[s.i - 1]?.parts.at(-1).page === s.cur && (item.el.dataset.ln ? newLines(s.i) && y <= standsAt(item.el.previousElementSibling, standing.get(item.el.previousElementSibling), { geo: geo[section], box: boxes[s.cur], para: y }).top : y + height(0) > bottomNow(y))) kept0 = true;
         else if ((y > contentBottom(s.cur) - EPS || y !== clear(s.cur, y)) && hinted?.stays(s, s.i, y, footOf(s.cur)) != null) { y = hinted.stays(s, s.i, y, footOf(s.cur)); kept0 = true; }
         else if (y > contentBottom(s.cur) - EPS || (limit !== null && y > bottomNow(y) - EPS)) y = next();
         else y = clear(s.cur, y);
-        if (hinted && !stays && y > s.colTop + 1 && hinted.endsBefore(s, item, bottomNow(y) - y, footOf(s.cur) - contentTop(s.cur))) y = next();
+        if (hinted && !stays && !kept0 && y > s.colTop + 1 && hinted.endsBefore(s, item, bottomNow(y) - y, footOf(s.cur) - contentTop(s.cur))) y = next();
         begin();
         for (let tries = 0; !stays && !kept0 && !failed && y > s.colTop + 1 && tries < 8; tries += 1) {
           const was = y;
@@ -928,6 +947,29 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   }
   while (state.deep > boxes[boxes.length - 1].top + boxes[boxes.length - 1].p.height) addPage(boxes[boxes.length - 1].section);
   if (state.forcePage && !restPages) addPage(boxes[boxes.length - 1].section);
+  // Tables over or behind the text that are taller than what is left of their page go on on the next one.
+  const going = [];
+  for (const [el, t] of standing) {
+    if (!t.over || t.top === undefined || /^(paper|page)$/.test(t.place.relV ?? '') || t.place.asChar || /"whole":true/.test(el.dataset.tx ?? '') || t.top + t.height <= footOf(t.now) + EPS) continue;
+    const item = { kind: 'table', el, push: el, section: t.section, ...rectOf(el) };
+    const parts = [];
+    for (let [from, page, y] = [0, t.now, t.top]; ;) {
+      const at = y + (from ? unitsOf(item).headHeight : 0);
+      const start = topOfUnit(item, from);
+      const room = footOf(page) - at;
+      const part = { from, y: at, h: item.bottom - start, page, col: 0, colTop: contentTop(page) };
+      const n = part.h > room + EPS ? cut(item, from, room, parts.length > 0, page) : 0;
+      if (n) part.h = unitsOf(item).units[from + n - 1].bottom - start;
+      if (n || parts.length) parts.push(part);
+      if (!n) break;
+      from += n;
+      page += 1;
+      if (page === boxes.length) addPage(boxes[page - 1].section);
+      y = contentTop(page);
+    }
+    if (parts.length > 1) going.push([item, parts]);
+  }
+  const shorter = shorterRows(items, places, { shrunk, unitsOf, topOfUnit, contentBottom, rectOf, textRects, linesOf, inner });
 
   // ── a page the text does not fill: in its middle or at its foot
   if (setups.some((s) => s.x?.valign)) {
@@ -1216,6 +1258,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     boxed(el, groups.map((g, k) => ({ page: g.page, x: r.left + shiftOf(g.section, g.col), y: g.top, w: r.width, h: g.bottom - g.top + (k === groups.length - 1 ? tail : 0) })));
   }
 
+  for (const [item, parts] of going) { const n = decor.length; const t = standing.get(item.el); splitTable(item, parts); for (const d of decor.slice(n)) d.x += t.left - t.zeroX; }
   for (const [el, t] of standing) if (t.top !== undefined) set(el, { left: t.left - t.zeroX, top: t.top - t.zeroY });
 
   // The lines of the later parts are found while the text still stands where it was measured.
@@ -1258,5 +1301,5 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   items.forEach((item, i) => { if (places[i].parts.length > 1) split.push({ el: item.el, kind: item.kind, left: item.left, width: widthIn(item, places[i].parts[0].col), moved: moves.has(item.el), parts: places[i].parts.map((p) => ({ ...p, x: shiftOf(item.section, p.col) })) }); });
   // Where every part is drawn, for the mouse (editor/pointer.js).
   const areas = !anyColumns && !moves.size ? null : items.flatMap((item, i) => places[i].parts.map((p, k) => ({ el: item.el, part: moves.has(item.el) ? k : 0, x: item.left + shiftOf(item.section, p.col), y: p.y, w: widthIn(item, p.col), h: p.h }))).concat(noteAreas);
-  return { boxes, regions, split, decor, areas, used, notePages, sunk: sinking, rectOf };
+  return { boxes, regions, split, decor, areas, used, notePages, sunk: sinking, shorter, rectOf };
 }

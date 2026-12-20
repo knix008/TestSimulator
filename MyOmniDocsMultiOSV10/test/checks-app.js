@@ -195,6 +195,27 @@ export default function checks(h) {
       expect(!doc.path, 'the copy would be written over the file');
       await done(doc);
     }],
+    ['app', 'app.repair', 'a .hwp file whose inner tables do not agree opens, and is recovered', async () => {
+      await exec('new'); await setDoc('<p>Kept in the container</p>');
+      const n = await mod('/src/platform/native.js');
+      const bytes = Uint8Array.from(n.fromBase64(await n.core('export', { doc: await app().modelOf(app().activeDoc()), format: 'hwp' })));
+      // Two free places of the sector table lead into the middle of another chain.
+      const view = new DataView(bytes.buffer);
+      const size = 1 << view.getUint16(30, true);
+      const table = (view.getUint32(76, true) + 1) * size;
+      let free = size / 4 - 1;
+      while (free > 1 && (view.getUint32(table + free * 4, true) !== 0xffffffff || view.getUint32(table + free * 4 - 4, true) !== 0xffffffff)) free -= 1;
+      const bad = new Uint8Array(Math.max(bytes.length, (free + 2) * size));
+      bad.set(bytes);
+      for (const k of [free, free - 1]) new DataView(bad.buffer).setUint32(table + k * 4, 1, true);
+      await app().openFile({ file: new File([bad], 'bad.hwp'), path: 'bad.hwp', web: true });
+      await settle();
+      expect(app().view().body.textContent.includes('Kept in the container'), 'not opened');
+      const { doc, notes } = await suite().repair.mend('bad.hwp', n.toBase64(bad));
+      await settle();
+      expect(app().view().body.textContent.includes('Kept in the container') && notes.length === 1, () => JSON.stringify(notes));
+      await done(doc);
+    }],
     ['app', 'app.repair', 'a file that does not open offers the repair', async () => {
       const whole = atob(await docx('<p>Offered text</p>'));
       const bytes = Uint8Array.from(whole.slice(0, whole.length - 40), (c) => c.charCodeAt(0));

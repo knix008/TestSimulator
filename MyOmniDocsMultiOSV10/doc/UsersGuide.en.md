@@ -1494,7 +1494,7 @@ These are in **File → Convert, repair, templates**.
 
 ### Repairing damaged files
 
-When a file cannot be opened, the program offers to recover what can still be read. You can also choose a file yourself with **Repair a damaged file…**. What is left of a file that was cut short, lost its list of parts or has broken contents is gathered and opened as a new document. The original file does not change.
+When a file cannot be opened, the program offers to recover what can still be read. You can also choose a file yourself with **Repair a damaged file…**. What is left of a file that was cut short, lost its list of parts or has broken contents is gathered and opened as a new document. Files in .hwp and the older formats (.doc, .xls, .ppt) are also recovered when their inner tables do not agree. The original file does not change.
 
 ### Comparing and translating
 

@@ -156,6 +156,7 @@ export default {
   'repair.offer': '"{name}" does not open. Try to get back what can be read?',
   'repair.try': 'Try to repair',
   'repair.note.part-cut': 'The file is cut off; its end is missing.',
+  'repair.note.container': 'Its damaged container was put together again.',
   'repair.note.made': 'Missing information about its parts was made again.',
   'repair.note.list-lost': 'The list of its parts was lost; they were found one by one.',
   'repair.note.xml': 'Broken content was mended: {part}',

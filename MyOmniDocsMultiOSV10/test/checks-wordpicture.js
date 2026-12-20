@@ -151,6 +151,37 @@ export default function checks(h) {
       await tools().objectFormat({ tone: '' });
       same(getComputedStyle($('img')).filter, 'none');
     }],
+    ['picture', 'objectSize', 'one behind the text stays under it whatever its number in the order; a watermark is light where the picture is dark', async () => {
+      const { setObjectX } = await mod('/src/editor/picturelook.js');
+      await page(`<p>${free('a', 0, 0, 60, 30, 'behind')}${free('b', 80, 0)}text</p>`);
+      setObjectX(by('a'), { order: 7, brightness: 70, contrast: -50, tone: 'gray' });
+      setObjectX(by('b'), { order: 3 });
+      expect(Number(getComputedStyle(by('a')).zIndex) < 0 && Number(getComputedStyle(by('b')).zIndex) === 3, () => `${by('a').style.zIndex} / ${by('b').style.zIndex}`);
+      const look = [by('a').style.zIndex, by('a').style.filter];
+      // The tone: black to a light grey, white to white.
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [2, 1];
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.filter = look[1];
+      g.fillStyle = '#000000'; g.fillRect(0, 0, 1, 1);
+      g.fillStyle = '#ffffff'; g.fillRect(1, 0, 1, 1);
+      const [dark, , , , light] = g.getImageData(0, 0, 2, 1).data;
+      expect(dark > 185 && dark < 210 && light === 255, () => `black ${dark}, white ${light}`);
+      { const bytes = await exported('hwpx'); await app().openFile({ file: new File([bytes], 'x.hwpx'), path: 'x.hwpx' }); await settle(); }
+      const back = $$('img').find((i) => i.dataset.wrap === 'behind');
+      same([back.style.zIndex, back.style.filter], look, 'as the core writes it');
+    }, WEB],
+    ['picture', 'objectSize', 'pictures above and below the text of one paragraph stand beside each other where there is room', async () => {
+      const { setObjectX } = await mod('/src/editor/picturelook.js');
+      const one = (id) => img(id, 'data-wrap="topBottom" data-align="left" data-dist="6"', 'width:120pt;height:60pt;display:block;margin:6pt auto 6pt 0');
+      await page(`<p>before</p><p>${one('a')}${one('b')}text</p>`);
+      setObjectX(by('a'), { obj: { at: [0, 0], overlap: true } });
+      setObjectX(by('b'), { obj: { at: [200, 0], overlap: true } });
+      v().queueLayout(); await settle(); v().layout(); await settle();
+      const [a, b] = [rect(by('a')), rect(by('b'))];
+      near(a.top, b.top, 2, 'their tops');
+      near(b.left - a.left, 200 / 0.75, 3, 'their distance');
+    }],
     ['picture', 'objectSize', 'mm and per cent, with the proportions kept; behind the text, measured from the page', async () => {
       await page(`<p>x ${img('a')} y</p><p>${'word '.repeat(200)}</p>`);
       const done = exec('objectSize');

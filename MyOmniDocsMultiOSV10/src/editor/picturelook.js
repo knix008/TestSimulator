@@ -3,9 +3,11 @@
 // reflection, what its place goes by, its group and its place in the order. Kept whole as JSON in
 // data-ix; the CSS beside it, the same that the core writes, shows it.
 import { lineParts } from './tablelook.js';
+import { washed } from './drawnlook.js';
 import { placementOf, placementStyle } from './placement.js';
 
 const PX = 0.75; // px → pt
+const BEHIND = 100000;
 const round = (v) => Math.round(v * 100) / 100;
 const FIELDS = ['crop', 'rotate', 'flipH', 'flipV', 'unlocked', 'brightness', 'contrast', 'transparency', 'tone', 'border', 'shadow', 'shadowDist', 'form', 'radius', 'saturation', 'glow', 'glowSize', 'reflection', 'key', 'keyNear', 'original', 'relH', 'relV', 'relX', 'relY', 'alignH', 'alignV', 'group', 'order', 'obj'];
 
@@ -86,15 +88,18 @@ export function lookStyle(x, [w, h], place) {
   if (x.obj) Object.assign(css, moreStyle(x.obj, w, x.rotate && w > 0 && h > 0 ? roomOf(x.rotate, w, h) : [0, 0], place));
   if (x.flipH || x.flipV) css.scale = `${x.flipH ? -1 : 1} ${x.flipV ? -1 : 1}`;
   const filter = [];
-  if (x.brightness) filter.push(`brightness(${round(1 + x.brightness / 100)})`);
-  if (x.contrast) filter.push(`contrast(${round(1 + x.contrast / 100)})`);
+  const wash = washed(x);
+  if (wash) filter.push(wash);
+  else if (x.brightness) filter.push(`brightness(${round(1 + x.brightness / 100)})`);
+  if (!wash && x.contrast) filter.push(`contrast(${round(1 + x.contrast / 100)})`);
   if (x.saturation) filter.push(`saturate(${round(1 + x.saturation / 100)})`);
-  if (x.tone) filter.push({ gray: 'grayscale(1)', sepia: 'sepia(1)', black: 'grayscale(1) contrast(100)' }[x.tone] ?? '');
+  if (x.tone && !(wash && x.tone === 'gray')) filter.push({ gray: 'grayscale(1)', sepia: 'sepia(1)', black: 'grayscale(1) contrast(100)' }[x.tone] ?? '');
   if (x.shadow) { const d = round(x.shadowDist > 0 ? x.shadowDist : 3); filter.push(`drop-shadow(${d}pt ${d}pt ${d}pt ${x.shadow})`); }
   if (x.glow) { const d = round(x.glowSize > 0 ? x.glowSize : 6); filter.push(`drop-shadow(0pt 0pt ${d}pt ${x.glow}) drop-shadow(0pt 0pt ${round(d / 2)}pt ${x.glow})`); }
   if (filter.length) css.filter = filter.join(' ');
   if (x.reflection > 0) css['-webkit-box-reflect'] = `below 1pt linear-gradient(transparent ${round(100 - Math.min(100, x.reflection))}%, rgba(0, 0, 0, 0.45))`;
-  if (x.order) css['z-index'] = String(x.order);
+  // (Files count all objects in one order: one behind the text stays under it, whatever its number.)
+  if (x.order) css['z-index'] = String(place.wrap === 'behind' && x.order > 0 ? x.order - BEHIND : x.order);
   if (x.transparency > 0) css.opacity = String(round(1 - Math.min(100, x.transparency) / 100));
   const line = lineParts(x.border);
   if (line) { css.border = `${round(line.width)}pt ${line.style} ${line.color}`; css['box-sizing'] = 'border-box'; }
@@ -181,7 +186,7 @@ function areasOf(view, el, x) {
   const across = frame ? { from: (frame.left - stack.left) / view.zoom, span: frame.width / view.zoom } : x.obj?.byColumn ? column : { from: (p.x ?? 0) + (x.relH === 'margin' ? p.left : 0), span: p.width - (x.relH === 'margin' ? p.left + p.right : 0) };
   const down = frame ? { from: (frame.top - stack.top) / view.zoom, span: frame.height / view.zoom } : { from: box.top + (x.relV === 'margin' ? p.top : 0), span: p.height - (x.relV === 'margin' ? p.top + p.bottom : 0) };
   const odd = (view.info?.[index]?.number ?? index + 1) % 2 === 1;
-  return { block, left, top, column, across, down, odd, padTop: px('paddingTop') };
+  return { block, left, top, column, across, down, odd, padTop: px('paddingTop'), text: { from: box.top + p.top, to: box.top + p.height - p.bottom } };
 }
 
 /** Where `align` puts something `size` long in an area, `offset` pt from there (inwards from the right and the bottom). */
@@ -242,6 +247,50 @@ export function hideAway(view) {
     for (const el of found) { if (!marked.delete(el)) el.setAttribute('data-away', ''); }
   }
   for (const el of marked) el.removeAttribute('data-away');
+}
+
+const beside = new Map(); // the objects drawn beside another, and those that hold their room
+
+/**
+ * Pictures of one paragraph with the text above and below them that do not cover each other from side to side share
+ * a band: the first takes the room, the others stand beside it. (The style sheet has each begin below the one before.)
+ */
+export function sideBySide(view) {
+  for (const [el, kept] of beside) {
+    beside.delete(el);
+    if (el.isConnected && el.style.cssText === kept) { for (const k of ['position', 'left', 'top']) el.style.removeProperty(k); refreshLook(el); if (!el.getAttribute('style')) el.removeAttribute('style'); }
+  }
+  const groups = new Map();
+  for (const el of view.flow.querySelectorAll('[data-wrap="topBottom"]')) groups.set(el.parentElement, [...(groups.get(el.parentElement) ?? []), el]);
+  const writes = [];
+  for (const [parent, list] of groups) {
+    if (list.length < 2) continue;
+    const span = parent.clientWidth * PX;
+    let band = null;
+    for (const el of list) {
+      const x = objectX(el);
+      const [w, h] = sizeOf(el);
+      // Only one right after the other; what goes by the page has its own way (flowByPage).
+      const after = band && band.last.nextSibling === el;
+      if (x.relH || x.relV || x.rotate || x.obj?.cap || !(w > 0 && h > 0)) { band = null; continue; }
+      const [dx, y] = x.obj?.at?.length === 2 ? x.obj.at : [0, 0];
+      const d = Math.max(0, placementOf(el).dist || 0);
+      const m = x.obj?.margins?.length === 4 ? x.obj.margins : [d, 0, d, 0];
+      const left = { center: (span - w) / 2, right: span - w }[el.dataset.align] ?? dx;
+      const one = { el, left, right: left + w, top: y, bottom: y + h, low: m[2] };
+      if (!after || y >= band.bottom - 0.5 || one.bottom <= band.top || band.all.some((o) => one.left < o.right - 0.5 && one.right > o.left + 0.5)) {
+        band = { all: [one], last: el, top: y, bottom: one.bottom, down: h + m[0] + m[2], lead: one, float: y !== 0 };
+        continue;
+      }
+      band.all.push(one);
+      band.last = el;
+      const down = band.float ? 0 : band.down;
+      writes.push([el, { position: 'absolute', float: 'none', margin: `${round(y - (band.float ? 0 : band.top) - down + m[0])}pt 0 0 ${round(left)}pt` }]);
+      if (one.bottom > band.bottom) { band.bottom = one.bottom; writes.push([band.lead.el, { 'margin-bottom': `${round(band.lead.low + band.bottom - band.lead.bottom)}pt` }]); band.down = band.bottom - band.top + band.lead.low; }
+    }
+  }
+  for (const [el, css] of writes) for (const [k, v] of Object.entries(css)) el.style.setProperty(k, v);
+  for (const [el] of writes) beside.set(el, el.style.cssText);
 }
 
 /** Objects whose place goes by the page or its margins: where that is from their paragraph. An object moved since goes by its new place. */
@@ -320,6 +369,12 @@ function flowByPage(view, el, x, bands) {
   let marginTop = round(y);
   if (el.dataset.wrap === 'topBottom') {
     const key = a.block.closest('td, th') ?? view.flow;
+    const y0 = a.top + a.padTop + dy;
+    // One in the margin of the page keeps no text away (a float down there would push the tables before it).
+    if (key === view.flow && x.relV && (y0 >= a.text.to - 1 || y0 + h <= a.text.from + 1)) {
+      Object.assign(css, { margin: `0pt ${pt(free - dx)} ${pt(-h)} ${pt(dx)}`, display: 'block' });
+      return placedBy(view, el, { a, dx, dy, css, inset: '', marginTop: 0 });
+    }
     const base = Math.max(0, (bands.get(key) ?? 0) - a.top - a.padTop);
     const end = dy + h + own[2] / PX;
     marginTop = dy >= base ? round((dy - base) * PX) : base > 0 ? 0 : round(y);
@@ -330,6 +385,11 @@ function flowByPage(view, el, x, bands) {
   }
   else if (dx > free - dx) Object.assign(css, { float: 'right', margin: `${round(y)}pt ${pt(free - dx)} ${round(own[2])}pt ${round(Math.min(own[3], Math.max(0, dx * PX)))}pt` });
   else css.margin = `${round(y)}pt ${round(Math.min(own[1], Math.max(0, (free - dx) * PX)))}pt ${round(own[2])}pt ${pt(dx)}`;
+  return placedBy(view, el, { a, dx, dy, css, inset, marginTop });
+}
+
+/** The two steps of such an object: its room (`css`), then its place. */
+function placedBy(view, el, { a, dx, dy, css, inset, marginTop }) {
   const key = `${css.float} ${css.margin} ${inset}`;
   const room = () => {
     const was = settling.get(el);

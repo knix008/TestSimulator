@@ -649,14 +649,17 @@ impl FillX {
     /// How a picture looks in it (CSS filter).
     fn filter(&self) -> String {
         let mut f = Vec::new();
-        if self.brightness != 0.0 {
+        let wash = crate::objx::washed(self.brightness as f32, self.contrast as f32, &self.tone);
+        if let Some(wash) = &wash {
+            f.push(wash.clone());
+        } else if self.brightness != 0.0 {
             f.push(format!("brightness({})", r2(1.0 + self.brightness / 100.0)));
         }
-        if self.contrast != 0.0 {
+        if wash.is_none() && self.contrast != 0.0 {
             f.push(format!("contrast({})", r2(1.0 + self.contrast / 100.0)));
         }
         match self.tone.as_str() {
-            "gray" => f.push("grayscale(1)".into()),
+            "gray" if wash.is_none() => f.push("grayscale(1)".into()),
             "black" => f.push("grayscale(1) contrast(100)".into()),
             _ => {}
         }

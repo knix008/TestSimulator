@@ -143,11 +143,23 @@ function stopList(f) {
   }
   return places(f).map((p, i) => [p, f.colors[i]]);
 }
+/**
+ * A picture made lighter and flatter at once (a watermark): its darkest parts become light, its light ones
+ * stay white. "" where it is not both. (The same in the core: objx.rs washed.)
+ */
+export function washed({ brightness = 0, contrast = 0, tone = '' }) {
+  if (!(brightness > 0 && contrast < 0)) return '';
+  const steep = 1 + contrast / 100;
+  const all = steep + 2 * ((1 - steep) / 2 + (0.745 * brightness) / 100);
+  return `${tone === 'gray' ? 'grayscale(1) ' : ''}contrast(${r2(steep / all)}) brightness(${r2(all)})`;
+}
 function filterOf(f) {
   const list = [];
-  if (f.brightness) list.push(`brightness(${r2(1 + f.brightness / 100)})`);
-  if (f.contrast) list.push(`contrast(${r2(1 + f.contrast / 100)})`);
-  if (f.tone === 'gray') list.push('grayscale(1)');
+  const wash = washed(f);
+  if (wash) list.push(wash);
+  else if (f.brightness) list.push(`brightness(${r2(1 + f.brightness / 100)})`);
+  if (!wash && f.contrast) list.push(`contrast(${r2(1 + f.contrast / 100)})`);
+  if (!wash && f.tone === 'gray') list.push('grayscale(1)');
   if (f.tone === 'black') list.push('grayscale(1) contrast(100)');
   return list.length ? ` style="filter:${list.join(' ')}"` : '';
 }

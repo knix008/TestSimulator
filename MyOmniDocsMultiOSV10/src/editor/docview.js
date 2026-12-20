@@ -34,7 +34,7 @@ import { freshLines, touchLines, dropStale } from './linehints.js';
 import { keepSelection, releaseLines, shown, unwrap, FRAG } from './fragments.js';
 import { wirePointer } from './pointer.js';
 import { settlePrompts } from './controls.js';
-import { groupOf, hideAway, objectX, placeByPage, refreshLook, turnOf } from './picturelook.js';
+import { groupOf, hideAway, objectX, placeByPage, refreshLook, sideBySide, turnOf } from './picturelook.js';
 import { enterText, fitGroup, groupHolding, growBox, leaveText, prepareDrawn, pressed, stepInto, typingIn } from './drawnedit.js';
 import { flowBoxes, wholeBoxes } from './boxflow.js';
 import { BOXED, boxLetters, dressStack, gridSvg, releaseVertical, unbox, verticalMargins, verticalPages } from './papers.js';
@@ -519,6 +519,7 @@ export class DocView {
     // page of the one before it. Where every block, line and row goes: editor/flowlayout.js.
     const cols = setups.map((s, i) => columnsOf(s, geo[i].width - geo[i].left - geo[i].right));
     const continuous = setups.map((s, i) => i > 0 && Boolean(s?.continuous));
+    sideBySide(this);
     const { boxes, regions, split, decor, areas, notePages } = flowLayout(this, { geo, cols, continuous, setups, flowTop, flowWidth: flowRight - flowLeft, pageGap: PAGE_GAP });
     this.split = split;
     this.areas = areas;

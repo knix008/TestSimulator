@@ -33,6 +33,11 @@ fn private(c: char) -> bool {
     matches!(c as u32, 0xF020..=0xF0FF | 0xF0000..=0xF0FFF)
 }
 
+/// The lines and brackets of the program's own area are half a letter wide, those of Unicode a whole one.
+fn half(c: char) -> bool {
+    matches!(c as u32, 0xF0800..=0xF085F) && sign(c) != c
+}
+
 /// The sign of Unicode that looks like this one; itself where none is known.
 pub fn sign(c: char) -> char {
     let code = c as u32;
@@ -113,7 +118,7 @@ pub fn runs(text: &str, marks: &Marks) -> Option<Vec<(String, Marks)>> {
         return None;
     }
     let mut out: Vec<(String, Marks)> = Vec::new();
-    let mut open = false;
+    let mut open = None;
     for c in text.chars() {
         let framed = match boxed(c) {
             Some((n, shape)) => Some((n.to_string(), shape)),
@@ -123,12 +128,16 @@ pub fn runs(text: &str, marks: &Marks) -> Option<Vec<(String, Marks)>> {
         if let Some((letters, shape)) = framed {
             let m = crate::hwpfields::overlapped(shape, false, &letters, marks.clone());
             out.push((letters, m));
-            open = false;
+            open = None;
             continue;
         }
-        if !open {
-            out.push((String::new(), marks.clone()));
-            open = true;
+        if open != Some(half(c)) {
+            let mut m = marks.clone();
+            if half(c) {
+                m.x.scale = if m.x.scale > 0.0 { (m.x.scale / 2.0).max(10.0) } else { 50.0 };
+            }
+            out.push((String::new(), m));
+            open = Some(half(c));
         }
         if let Some(last) = out.last_mut() {
             last.0.push(sign(c));
@@ -152,5 +161,7 @@ mod tests {
         assert_eq!(overlapped("\u{F028A}\u{F0295}"), ("23".to_string(), "circle"));
         assert_eq!(overlapped("가나"), ("가나".to_string(), ""));
         assert!(runs("가나", &Marks::default()).is_none());
+        let lines = runs("가\u{F081C}\u{F081C}\u{F0288}", &Marks::default()).unwrap();
+        assert_eq!(lines.iter().map(|r| (r.0.as_str(), r.1.x.scale)).collect::<Vec<_>>(), [("가", 0.0), ("┈┈", 50.0), ("⓪", 0.0)]);
     }
 }

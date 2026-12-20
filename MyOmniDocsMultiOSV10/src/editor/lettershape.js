@@ -22,37 +22,45 @@ export function releaseScaled(view) {
 }
 
 const scaleOf = (el) => { const v = parseFloat(getComputedStyle(el).getPropertyValue('--cw')); return v >= 10 && v <= 600 && v !== 100 ? v / 100 : 1; };
-/** A Korean, Chinese or Japanese letter with the signs that stay with it, or a word. */
-const PIECES = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3][.,!?:;)\]}'"”’…。、」』）]*|[^\s\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3]+/gu;
+/** A Korean, Chinese or Japanese letter with the signs that stay with it, a piece of a drawn line, or a word. */
+const PIECES = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3][.,!?:;)\]}'"”’…。、」』）]*|[\u2500-\u257f]|[^\s\u2500-\u257f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3]+/gu;
 
 const LOOK = ['fontStyle', 'fontWeight', 'fontStretch', 'fontSize', 'fontFamily', 'letterSpacing', 'fontKerning', 'fontVariantCaps', 'fontFeatureSettings', 'textTransform'];
 const PROPS = LOOK.map((name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
+
+/** Widths measured before, by look and text, for each zoom: the headers of a long document ask for the same ones. */
+const known = new Map();
+globalThis.document?.fonts?.addEventListener?.('loadingdone', () => known.clear());
 
 /**
  * How wide the texts `wanted` ([look, text]) for `root` show: a map by both. Each is measured once in a place
  * of its own, while the document waits: a page of Korean has a box for every letter.
  */
 function measured(view, root, wanted) {
+  const z = view.zoom || 1;
+  if (!known.has(z)) { if (known.size > 4) known.clear(); known.set(z, new Map()); }
+  const widths = known.get(z);
+  if (widths.size > 50000) widths.clear();
   const probe = document.createElement('div');
   probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;line-height:1;';
   const found = new Map();
   for (const [font, text] of wanted) {
     const key = `${font}\n${text}`;
-    if (found.has(key)) continue;
+    if (found.has(key) || widths.has(key)) continue;
     const span = document.createElement('span');
     span.style.cssText = `position:absolute;word-spacing:0 !important;${font.split('|').map((v, i) => `${PROPS[i]}:${v} !important`).join(';')}`;
     span.textContent = text;
     probe.append(span);
     found.set(key, span);
   }
-  const { contentVisibility } = root.style;
-  root.style.contentVisibility = 'hidden';
+  if (!found.size) return widths;
+  const waiting = [...new Set([root, view.body])];
+  for (const el of waiting) el.style.contentVisibility = 'hidden';
   view.stack.append(probe);
-  for (const [key, span] of found) found.set(key, span.getBoundingClientRect().width);
+  for (const [key, span] of found) widths.set(key, span.getBoundingClientRect().width);
   probe.remove();
-  root.style.contentVisibility = contentVisibility;
-  if (!root.getAttribute('style')) root.removeAttribute('style');
-  return found;
+  for (const el of waiting) { el.style.contentVisibility = ''; if (!el.getAttribute('style')) el.removeAttribute('style'); }
+  return widths;
 }
 
 /** Draws the scaled letters of `root` (the body, the notes, a header). */
@@ -68,7 +76,9 @@ export function scaleLetters(view, root) {
   const looks = new Map([...blocks].map((block) => [block, look(block)]));
   const changed = [...blocks].filter((block) => done.get(block) !== `${looks.get(block)}|${text(block)}`);
   if (!changed.length) return;
-  const kept = selectionKeeper(view);
+  // (In a header that is only shown there is no caret to keep.)
+  const keeper = () => (view.flow.contains(root) || root.contains(document.activeElement) ? selectionKeeper(view) : (_, fn) => fn());
+  const kept = keeper();
   for (const block of changed) if (block.querySelector(`[${SCALED}]`)) kept(block, () => { if (unscale(block)) block.normalize(); });
   const work = changed.map((block) => {
     const nodes = [];
@@ -88,7 +98,7 @@ export function scaleLetters(view, root) {
   for (const { nodes } of work) for (const n of nodes) n.pieces = [...n.node.data.matchAll(n.split)];
   const wide = vertical ? null : measured(view, root, work.flatMap(({ nodes }) => nodes.flatMap(({ font, pieces }) => pieces.map((m) => [font, m[0]]))));
   const fit = (box, s, width) => { box.style.transform = `scaleX(${s})`; box.style.marginInlineEnd = `${((width / z) * (s - 1)).toFixed(2)}px`; };
-  const keep = selectionKeeper(view);
+  const keep = keeper();
   for (const { block, nodes } of work) {
     if (nodes.length) keep(block, () => {
       for (const { node, s, pieces, space, font } of nodes) {

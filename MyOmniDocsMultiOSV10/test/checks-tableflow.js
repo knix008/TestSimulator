@@ -500,6 +500,35 @@ export default function checks(h) {
       right();
       expect(!/content-visibility/.test(body().getAttribute('style') ?? ''), 'nothing is left on the page');
     }, WEB],
+    ['tableflow', 'insertTable', 'a row with room to spare ends where its page ends when all of its text is there', async () => {
+      const place = { tight: true, margins: [1.4, 1.4, 1.4, 1.4], outer: [1.4, 1.4, 1.4, 1.4], place: { anchored: true, relH: 'column', relV: 'para' } };
+      const form = (high) => `${paras(4, 'p')}${grid([['<p>form</p>'], [`<td style="vertical-align:middle">${paras(6, 'in')}</td>`]], `style="width:400pt;table-layout:fixed" ${tx(place)}`).replace(/<tr>(?=<td style)/, `<tr style="height:${high}pt">`)}`;
+      let view = await page(form(300));
+      expect(view.pages === 1, 'a low one');
+      const room = () => { const b = view.boxes[0]; return (b.top + b.p.height - b.p.bottom) * view.zoom + view.stack.getBoundingClientRect().top - $('table').getBoundingClientRect().bottom; };
+      const high = Math.round(300 + (room() / view.zoom) * 0.75 + 25);
+      view = await page(form(high));
+      expect(view.pages === 1, () => `${view.pages} pages for a row 25 pt higher than the page`);
+      expect(room() >= 0 && room() < 12, () => `it ends at the foot of the page: ${room()}`);
+      same($('tr:last-child').style.height, `${high}pt`, 'what the document says stays');
+      // Text that has no room does go on.
+      view = await page(form(300).replace(paras(6, 'in'), paras(45, 'in')));
+      expect(view.pages === 2 && new Set(lines($('table')).map((l) => l.page)).size === 2, () => `a long one is divided: ${view.pages}, ${lines($('table')).map((l) => l.page).join('')}`);
+    }],
+    ['tableflow', 'insertTable', 'a table in front of the text goes on over the pages, and so does one in front of the text of its cell', async () => {
+      const place = { tight: true, margins: [1.4, 1.4, 1.4, 1.4], outer: [2, 2, 2, 2], place: { anchored: true, relH: 'para', relV: 'para' } };
+      const over = (rows, w) => grid(rows, `data-wrap="front" style="position:absolute;z-index:1;width:${w}pt;table-layout:fixed" ${tx(place)}`);
+      const rows = (n, name) => Array.from({ length: n }, (_, i) => [`<p>${name} ${i}</p>`]);
+      let view = await page(`<p>host</p>${over(rows(70, 'row'), 400)}<p>after</p>`);
+      const on = (text) => lines().find((l) => l.text === text);
+      const inside = (l) => { const b = view.boxes[l.page]; return l.top >= b.top + b.p.top - 2 && l.bottom <= b.top + b.p.height - b.p.bottom + 3; };
+      expect(view.pages === 2, () => `${view.pages} pages`);
+      same([on('after').page, on('row 0').page, on('row 69').page], [0, 0, 1], 'the text stays, the rows go on');
+      expect(lines($('table')).every(inside), 'every row stands within its page');
+      view = await page(`<p>host</p>${over([['<p>top</p>'], [`${over(rows(60, 'in'), 380)}<p><br></p>`], ['<p>tail</p>']], 400)}<p>after</p>`);
+      same([on('in 0').page, on('in 59').page, on('tail').page], [0, 1, 1], 'the inner one');
+      expect(on('tail').top > on('in 59').top && on('in 0').top > on('top').top && lines($('table')).every(inside), 'in their order, within the pages');
+    }],
     ['tableflow', 'insertTable', 'lines closer than their letters are not covered by a table in the next line', async () => {
       await page(grid([[`<p style="--em:0.25;">above</p>${grid([['<p>in it</p>']], tx({ place: { asChar: true } }))}<p>below</p>`]]));
       const [p, t] = [$('td > p'), $('td table')].map((el) => el.getBoundingClientRect());

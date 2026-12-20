@@ -5,6 +5,7 @@
 //! commands), the web build through WebAssembly (crates/docscore-wasm): the same code.
 
 pub mod api;
+pub mod cfbmend;
 pub mod citation;
 pub mod codes;
 pub mod commentx;
@@ -214,6 +215,9 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
 /// Reads a file, opening a password-protected one with `password` (crypt::NEED_PASSWORD without one,
 /// crypt::WRONG_PASSWORD when it does not fit).
 pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::Result<Document> {
+    if let Some(sound) = cfbmend::mended(bytes) {
+        return import_with_password(name, &sound, password);
+    }
     let odf = crypt_odf::is_locked_odf(bytes);
     if odf || crypt::is_encrypted(bytes) {
         if password.is_empty() {

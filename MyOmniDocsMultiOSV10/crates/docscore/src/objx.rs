@@ -9,6 +9,17 @@ use serde::{Deserialize, Serialize};
 
 // ───────────────────────── pictures and shapes
 
+/// A picture made lighter and flatter at once (a watermark): its darkest parts become light, its light
+/// ones stay white. None where it is not both. (The same in the page: drawnlook.js washed.)
+pub fn washed(brightness: f32, contrast: f32, tone: &str) -> Option<String> {
+    if !(brightness > 0.0 && contrast < 0.0) {
+        return None;
+    }
+    let steep = 1.0 + contrast / 100.0;
+    let all = steep + 2.0 * ((1.0 - steep) / 2.0 + 0.745 * brightness / 100.0);
+    Some(format!("{}contrast({}) brightness({})", if tone == "gray" { "grayscale(1) " } else { "" }, round2(steep / all), round2(all)))
+}
+
 /// How a picture is shown (what is not set is as the picture is).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -162,17 +173,20 @@ impl ImageX {
             out.push_str(&format!("scale:{} {};", if self.flip_h { -1 } else { 1 }, if self.flip_v { -1 } else { 1 }));
         }
         let mut filter = String::new();
-        if self.brightness != 0.0 {
+        let wash = washed(self.brightness, self.contrast, &self.tone);
+        if let Some(wash) = &wash {
+            filter.push_str(&format!("{wash} "));
+        } else if self.brightness != 0.0 {
             filter.push_str(&format!("brightness({}) ", round2(1.0 + self.brightness / 100.0)));
         }
-        if self.contrast != 0.0 {
+        if wash.is_none() && self.contrast != 0.0 {
             filter.push_str(&format!("contrast({}) ", round2(1.0 + self.contrast / 100.0)));
         }
         if self.saturation != 0.0 {
             filter.push_str(&format!("saturate({}) ", round2(1.0 + self.saturation / 100.0)));
         }
         filter.push_str(match self.tone.as_str() {
-            "gray" => "grayscale(1) ",
+            "gray" if wash.is_none() => "grayscale(1) ",
             "sepia" => "sepia(1) ",
             "black" => "grayscale(1) contrast(100) ",
             _ => "",
@@ -193,7 +207,8 @@ impl ImageX {
             out.push_str(&format!("-webkit-box-reflect:below 1pt linear-gradient(transparent {}%, rgba(0, 0, 0, 0.45));", round2(100.0 - self.reflection.min(100.0))));
         }
         if self.order != 0 {
-            out.push_str(&format!("z-index:{};", self.order));
+            // (Files count all objects in one order: one behind the text stays under it, whatever its number.)
+            out.push_str(&format!("z-index:{};", if wrap == "behind" && self.order > 0 { self.order - 100_000 } else { self.order }));
         }
         if self.transparency > 0.0 {
             out.push_str(&format!("opacity:{};", round2(1.0 - self.transparency.min(100.0) / 100.0)));
