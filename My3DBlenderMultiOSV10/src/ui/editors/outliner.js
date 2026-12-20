@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { openMenu } from '../menus.js';
 
-const TYPE_ICON = { MESH: 'mesh', LIGHT: 'light', CAMERA: 'camera', EMPTY: 'empty', ARMATURE: 'armature', CURVE: 'curve', TEXT: 'text', META: 'meta', LATTICE: 'lattice', GPENCIL: 'gpencil', SURFACE: 'curve', VOLUME: 'empty' };
+const TYPE_ICON = { MESH: 'mesh', LIGHT: 'light', CAMERA: 'camera', EMPTY: 'empty', ARMATURE: 'armature', CURVE: 'curve', TEXT: 'text', META: 'meta', LATTICE: 'lattice', GPENCIL: 'gpencil', SURFACE: 'curve', VOLUME: 'empty', LIGHT_PROBE: 'light' };
 
 export function createOutliner(app, el) {
   const root = h('div', { className: 'scroll-y', dataset: { testid: 'outliner' } });
@@ -114,7 +114,7 @@ export function createOutliner(app, el) {
   return {
     update,
     header(hdr) {
-      hdr.append(h('span', { className: 'hdr-fill' }), h('input', { className: 'text-field', style: { width: '110px', height: '20px' }, placeholder: t('Filter', '필터'), dataset: { testid: 'outliner-filter' }, onInput: (e) => { filter = e.target.value; update(); }, onKeydown: (e) => e.stopPropagation() }),
+      hdr.append(h('span', { className: 'hdr-fill' }), h('input', { className: 'text-field', style: { width: '110px', minWidth: '30px', flex: '0 1 110px', height: '20px' }, placeholder: t('Filter', '필터'), dataset: { testid: 'outliner-filter' }, onInput: (e) => { filter = e.target.value; update(); }, onKeydown: (e) => e.stopPropagation() }),
         h('button', { type: 'button', className: 'hdr-btn', title: t('New Collection', '새 컬렉션'), onClick: () => app.op('collection.create') }, icon('collection', 14)));
     },
     dispose() { root.remove(); },

@@ -1,14 +1,21 @@
 // Document → three.js. One SceneSync per 3D view (each has its own shading). Geometry is rebuilt only when an object's
 // signature changes, so moving an object or stepping a frame on a static mesh costs almost nothing.
+import { lensOf } from '../core/lens.js';
 import { sceneInstances } from '../core/scenes.js';
 import { sceneVolumes, simBaked, simVersion } from '../core/simulation.js';
+import { volumeLines, volumeText } from '../core/volumeobj.js';
+import { volumeMesh } from './volumeview.js';
 import * as THREE from 'three';
-import { GEOMETRY_TYPES, evaluatedArmature, evaluatedMesh, getMaterial, isVisible, worldMatrix } from '../core/doc.js';
+import { GEOMETRY_TYPES, evaluatedArmature, evaluatedMesh, getMaterial, getObject, isVisible, strokeDeformer, worldMatrix } from '../core/doc.js';
 import { posedBone } from '../core/armature.js';
 import { edgeMap, faceNormal, toTriangles, triangulateIndices, vertexNormals, v3 } from '../core/mesh.js';
 import { evalShader } from '../core/nodes.js';
 import { particlesAt } from '../core/physics.js';
+import { liveStrands } from '../core/hairedit.js';
+import { weightColor } from '../core/sculpt.js';
 import { gpencilMeshes } from '../core/gpencil.js';
+import { probeData } from '../core/lightprobes.js';
+import { LiveSurface } from './livesculpt.js';
 
 export const COLORS = { selected: 0xef8b3c, active: 0xffc266, wire: 0x101010, helper: 0x101010, edge: 0x000000, editSel: 0xffa030, editFace: 0xffa030, vert: 0x101010 };
 
@@ -21,24 +28,36 @@ function hashMesh(mesh) {
   if (mesh.uvs) for (const uv of mesh.uvs) if (uv) h = (h + uv[0][0] * 11 + uv[0][1] * 13) % 1e9;
   if (mesh.faceMat) for (const m of mesh.faceMat) h = (h + m * 19) % 1e9;
   h = (h + Object.keys(mesh.marks?.sharp ?? {}).length * 23) % 1e9;
-  if (mesh.cornerNormals) for (const list of mesh.cornerNormals) if (list) h = (h + list[0][0] * 29 + list[0][1] * 31 + list[0][2] * 37) % 1e9;
+  if (mesh.cornerNormals) for (const list of mesh.cornerNormals) if (list) for (let k = 0; k < list.length; k++) h = (h + list[k][0] * (29 + k) + list[k][1] * (31 + k * 2) + list[k][2] * (37 + k * 3)) % 1e9;
   return h;
+}
+
+/** Sculpted levels are long lists that are always replaced, never changed: a number for each list stands in for its content. */
+const listNumbers = new WeakMap();
+let listCount = 0;
+function sculptedByNumber(key, value) {
+  if (this.type !== 'MULTIRES' || !Array.isArray(value)) return value;
+  if (!listNumbers.has(value)) listNumbers.set(value, ++listCount);
+  return listNumbers.get(value);
 }
 
 function signature(doc, obj) {
   const parts = [obj.type, obj.materials.join()];
   if (obj.type === 'MESH' && obj.data) parts.push(hashMesh(obj.data), JSON.stringify(obj.data.shapeKeys?.map((k) => k.value) ?? []));
-  else parts.push(JSON.stringify(obj.data));
+  else parts.push(JSON.stringify(obj.data, obj.type === 'LIGHT_PROBE' ? (k, x) => (k === 'bake' ? undefined : x) : obj.type === 'VOLUME' ? volumeText : undefined));
+  if (obj.data?.bevelObject || obj.data?.taperObject || obj.data?.onCurve) parts.push(doc._rev ?? 0);
   if (obj.modifiers?.length) {
-    parts.push(JSON.stringify(obj.modifiers));
+    parts.push(JSON.stringify(obj.modifiers, sculptedByNumber));
+    if (doc.mode === 'SCULPT' && obj.modifiers.some((m) => m.type === 'MULTIRES')) parts.push(doc.activeId === obj.id);
     // Time-dependent or scene-dependent modifiers: the frame, and everything else, may change them.
     if (obj.modifiers.some((m) => ['WAVE', 'BUILD', 'NODES', 'OCEAN'].includes(m.type))) parts.push(doc.frame);
+    if (obj.modifiers.some((m) => m.type === 'SKIN')) parts.push(JSON.stringify([obj.data.skin, obj.data.skinRoot, obj.data.skinLoose]));
     if (obj.modifiers.some((m) => m.object)) parts.push(doc._rev ?? 0, doc.frame);
   }
   if (obj.type === 'ARMATURE' && obj.data?.bones?.some((b) => b.ik?.target)) parts.push(doc._rev ?? 0, doc.frame);
   if (obj.cache?.cloth) parts.push(doc.frame);
   if (obj.fluid || obj.dynamicPaint) parts.push(doc.frame, simVersion());
-  if (obj.type === 'VOLUME') parts.push(JSON.stringify(obj.data));
+  if (obj.type === 'VOLUME') parts.push(simVersion(), obj.data.isSequence ? doc.frame : 0);
   return parts.join('|');
 }
 
@@ -112,6 +131,26 @@ function circle(radius, axis = 'z', n = 24, center = [0, 0, 0]) {
   return pairs;
 }
 
+const boxLines = (size, flat = false) => {
+  const corners = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map((c) => c.map((x, k) => (flat && k === 2 ? 0 : x * size)));
+  return (flat ? [[0, 1], [1, 2], [2, 3], [3, 0]] : [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]).flatMap(([a, b]) => [corners[a], corners[b]]);
+};
+
+/** A light probe: how far it reaches, where it begins to fade, what its parallax is corrected to, or the points of its grid. */
+function probeLines(data) {
+  const d = probeData(data);
+  const ring = (r, box) => (box ? boxLines(r) : [...circle(r), ...circle(r, 'x'), ...circle(r, 'y')]);
+  if (d.kind === 'SPHERE') return [...circle(0.15), ...circle(0.15, 'x'), ...circle(0.15, 'y'), ...ring(d.distance, d.influence === 'BOX'), ...(d.falloff > 0 && d.falloff < 1 ? ring(d.distance * (1 - d.falloff), d.influence === 'BOX') : []), ...(d.customParallax ? ring(d.parallaxDistance, d.parallax === 'BOX') : [])];
+  if (d.kind === 'PLANE') return [...boxLines(1, true), [0, 0, 0], [0, 0, 0.4], [0, 0, 0.4], [0.06, 0, 0.3], [0, 0, 0.4], [-0.06, 0, 0.3], [-1, -1, 0], [1, 1, 0], [-1, 1, 0], [1, -1, 0]];
+  const pairs = boxLines(1);
+  const [nx, ny, nz] = d.resolution;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const p = [((i + 0.5) / nx) * 2 - 1, ((j + 0.5) / ny) * 2 - 1, ((k + 0.5) / nz) * 2 - 1];
+    for (const [axis, n] of [nx, ny, nz].entries()) { const [a, b] = [[...p], [...p]]; a[axis] -= 0.15 / n; b[axis] += 0.15 / n; pairs.push(a, b); }
+  }
+  return pairs;
+}
+
 /** The lines that stand for an object with no surface. */
 function helperLines(doc, obj) {
   switch (obj.type) {
@@ -131,21 +170,18 @@ function helperLines(doc, obj) {
     }
     case 'CAMERA': {
       const c = obj.data;
-      const d = 1;
-      const hw = (c.sensor / (2 * c.lens)) * d;
+      const { half: hw, shift: [mx, my] } = lensOf(c, doc.render.width, doc.render.height);
       const hh = hw * (doc.render.height / doc.render.width);
-      const corners = [[-hw, -hh, -d], [hw, -hh, -d], [hw, hh, -d], [-hw, hh, -d]];
+      const d = c.kind === 'ORTHO' ? c.clipStart ?? 0.1 : 1;
+      const corners = [[-hw, -hh, -d], [hw, -hh, -d], [hw, hh, -d], [-hw, hh, -d]].map(([x, y, z]) => [x + mx, y + my, z]);
       const pairs = [];
-      corners.forEach((p, i) => { pairs.push([0, 0, 0], p, p, corners[(i + 1) % 4]); });
-      pairs.push([-hw * 0.5, hh * 1.1, -d], [hw * 0.5, hh * 1.1, -d], [hw * 0.5, hh * 1.1, -d], [0, hh * 1.5, -d], [0, hh * 1.5, -d], [-hw * 0.5, hh * 1.1, -d]);
+      corners.forEach((p, i) => { pairs.push(c.kind === 'ORTHO' ? [p[0], p[1], 0] : [0, 0, 0], p, p, corners[(i + 1) % 4]); });
+      const [a, b, top] = [[mx - hw * 0.5, my + hh * 1.1, -d], [mx + hw * 0.5, my + hh * 1.1, -d], [mx, my + hh * 1.5, -d]];
+      pairs.push(a, b, b, top, top, a);
       return pairs;
     }
-    case 'VOLUME': {
-      const pairs = [];
-      const corners = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
-      for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) pairs.push(corners[a], corners[b]);
-      return pairs;
-    }
+    case 'VOLUME': return volumeLines(doc, obj);
+    case 'LIGHT_PROBE': return probeLines(obj.data);
     case 'EMPTY': {
       const s = obj.data?.size ?? 1;
       const kind = obj.data?.display ?? 'PLAIN_AXES';
@@ -282,7 +318,7 @@ export class SceneSync {
   /** The three.js material for a document material in `material` / `rendered` shading. */
   materialFor(doc, id) {
     const mat = id ? getMaterial(doc, id) : null;
-    if (!mat) return this.solid;
+    if (!mat) return this.realtime?.material(null, 'solid', this.solid) ?? this.solid;
     let m = this.pbr.get(id);
     if (!m) {
       m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide });
@@ -320,12 +356,20 @@ export class SceneSync {
     const e = surface.emission ?? [0, 0, 0];
     m.emissive.setRGB(e[0], e[1], e[2]);
     m.emissiveIntensity = 1;
-    return m;
+    m.clearcoat = surface.coat ?? 0;
+    m.clearcoatRoughness = surface.coatRoughness ?? 0.03;
+    m.sheen = surface.sheen ?? 0;
+    m.sheenRoughness = surface.sheenRoughness ?? 0.5;
+    m.sheenColor.setRGB(...(surface.sheenTint ?? [1, 1, 1]));
+    m.anisotropy = surface.anisotropic ?? 0;
+    m.anisotropyRotation = (surface.anisotropicRotation ?? 0) * Math.PI * 2;
+    return this.realtime?.material(doc, id, m) ?? m;
   }
 
   /** Brings the scene up to date. `shading`: 'WIRE' | 'SOLID' | 'MATERIAL' | 'RENDERED'. `selection`: draw selection outlines. */
-  sync(doc, { shading = 'SOLID', selection = true, xray = false, images = null, renderMode = false } = {}) {
+  sync(doc, { shading = 'SOLID', selection = true, xray = false, images = null, renderMode = false, wires = false } = {}) {
     this.images = images;
+    this.wires = wires || shading === 'WIRE';
     const seen = new Set();
     for (const obj of doc.objects) {
       const visible = isVisible(doc, obj) && !(renderMode && obj.hideRender);
@@ -342,8 +386,10 @@ export class SceneSync {
       item.group.visible = true;
       item.group.matrix.copy(worldMatrix(doc, obj));
       item.group.matrixWorldNeedsUpdate = true;
-      const sig = signature(doc, obj);
-      if (sig !== item.sig) { this.rebuild(doc, obj, item); item.sig = sig; }
+      if (!item.brushing) {
+        const sig = signature(doc, obj);
+        if (sig !== item.sig || (item.surface && (doc.mode !== 'SCULPT' || (!item.wire && (this.wires || obj.showWire))))) { this.rebuild(doc, obj, item); item.sig = sig; }
+      }
       this.style(doc, obj, item, { shading, selection, xray, renderMode });
       this.updateParticles(doc, obj, item);
       this.updateGrease(doc, obj, item);
@@ -366,57 +412,12 @@ export class SceneSync {
     this.volumesKey = key;
     for (const c of [...this.volumeRoot.children]) { this.volumeRoot.remove(c); c.geometry.dispose(); c.material.uniforms.density.value.dispose(); c.material.uniforms.flame.value?.dispose(); c.material.dispose(); }
     if (shading === 'WIRE') return;
-    const texture = (data, n) => {
-      const tex = new THREE.Data3DTexture(data, n[0], n[1], n[2]);
-      tex.format = THREE.RedFormat;
-      tex.type = THREE.UnsignedByteType;
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.unpackAlignment = 1;
-      tex.needsUpdate = true;
-      return tex;
-    };
-    for (const v of sceneVolumes(doc)) {
-      const size = v.max.map((x, k) => x - v.min[k]);
-      const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
-      geometry.translate((v.min[0] + v.max[0]) / 2, (v.min[1] + v.max[1]) / 2, (v.min[2] + v.max[2]) / 2);
-      const material = new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.BackSide,
-        uniforms: { density: { value: texture(v.density, v.n) }, flame: { value: v.flame ? texture(v.flame, v.n) : null }, hasFlame: { value: v.flame ? 1 : 0 }, boxMin: { value: new THREE.Vector3(...v.min) }, boxMax: { value: new THREE.Vector3(...v.max) }, sigma: { value: v.sigma }, tint: { value: new THREE.Vector3(...v.albedo) }, glow: { value: new THREE.Vector3(...v.emission) }, flameColor: { value: new THREE.Vector3(...v.flameColor) } },
-        vertexShader: 'out vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `precision highp float; precision highp sampler3D;
-          in vec3 vWorld; out vec4 outColor;
-          uniform sampler3D density; uniform sampler3D flame; uniform float hasFlame; uniform vec3 boxMin; uniform vec3 boxMax; uniform float sigma; uniform vec3 tint; uniform vec3 glow; uniform vec3 flameColor;
-          void main() {
-            vec3 rd = normalize(vWorld - cameraPosition);
-            vec3 t0 = (boxMin - cameraPosition) / rd, t1 = (boxMax - cameraPosition) / rd;
-            vec3 a = min(t0, t1), b = max(t0, t1);
-            float near = max(max(max(a.x, a.y), a.z), 0.0), far = min(min(b.x, b.y), b.z);
-            const int STEPS = 64;
-            float dt = (far - near) / float(STEPS);
-            vec3 color = vec3(0.0); float tr = 1.0;
-            for (int i = 0; i < STEPS && tr > 0.01; i++) {
-              vec3 p = cameraPosition + rd * (near + (float(i) + 0.5) * dt);
-              vec3 uvw = (p - boxMin) / (boxMax - boxMin);
-              float d = texture(density, uvw).r;
-              float f = hasFlame > 0.5 ? texture(flame, uvw).r : 0.0;
-              float step_ = exp(-d * sigma * dt);
-              color += tr * (1.0 - step_) * (tint * (0.45 + 0.55 * uvw.z) + glow) + tr * dt * f * flameColor * 0.5;
-              tr *= step_;
-            }
-            outColor = vec4(color, 1.0 - tr);
-          }`,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.raycast = () => {};
-      mesh.renderOrder = 5;
-      this.volumeRoot.add(mesh);
-    }
+    for (const v of sceneVolumes(doc)) this.volumeRoot.add(volumeMesh(v, getObject(doc, v.id)?.data));
   }
 
   /** Instances are drawn as InstancedMesh per source object; geometry is shared and rebuilt only when the source changes. */
   syncInstances(doc, shading) {
-    const key = `${doc._rev ?? 0}|${doc.frame}|${shading}`;
+    const key = `${doc._rev ?? 0}|${doc.frame}|${shading}${this.realtime ? '|realtime' : ''}`;
     if (this.instancesKey === key) return;
     this.instancesKey = key;
     for (const c of [...this.instanceRoot.children]) { this.instanceRoot.remove(c); c.dispose?.(); }
@@ -449,12 +450,33 @@ export class SceneSync {
     for (const key of ['mesh', 'wire', 'hull', 'lines', 'points']) {
       if (item[key]) { item.group.remove(item[key]); item[key].geometry.dispose(); item[key] = null; }
     }
+    item.surface = null;
+  }
+
+  put(obj, item, key, object) { object.userData.objId = obj.id; object.matrixAutoUpdate = false; item[key] = object; item.group.add(object); }
+
+  /** A sculpt stroke draws the object from buffers of its own, which it updates piece by piece. */
+  showLive(obj, item, live) {
+    const wires = this.wires || Boolean(obj.showWire);
+    item.brushing = true;
+    if (item.surface?.live === live && (item.wire || !wires)) return;
+    this.disposeItem(item);
+    item.surface = new LiveSurface(live, wires);
+    this.put(obj, item, 'mesh', new THREE.Mesh(item.surface.geometry, this.solid));
+    if (wires) this.put(obj, item, 'wire', new THREE.LineSegments(item.surface.lines, this.wireMaterial));
+  }
+
+  /** The stroke is over and stored: its buffers stay while they show the object as it is. */
+  keepLive(doc, obj, item, same) {
+    item.brushing = false;
+    item.evaluated = item.surface?.live.mesh ?? null;
+    item.sig = same ? signature(doc, obj) : null;
   }
 
   rebuild(doc, obj, item) {
     this.disposeItem(item);
     item.evaluated = null;
-    const add = (key, object) => { object.userData.objId = obj.id; object.matrixAutoUpdate = false; item[key] = object; item.group.add(object); };
+    const add = (key, object) => this.put(obj, item, key, object);
     if (GEOMETRY_TYPES.has(obj.type)) {
       const mesh = evaluatedMesh(doc, obj);
       item.evaluated = mesh;
@@ -483,7 +505,7 @@ export class SceneSync {
         item.mesh.material = hasColors ? this.vertexColored : this.solid;
       } else if (shading !== 'WIRE') {
         const slots = obj.materials;
-        const list = slots.length ? slots.map((id) => this.materialFor(doc, id)) : [this.solid];
+        const list = slots.length ? slots.map((id) => this.materialFor(doc, id)) : [this.materialFor(doc, null)];
         item.mesh.material = list.length > 1 ? list : list[0];
       }
       if (obj.smoke || obj.smokeFlow || obj.fluidFlow || (obj.fluid && !simBaked(obj))) item.mesh.visible = false;
@@ -495,7 +517,7 @@ export class SceneSync {
       }
     }
     if (item.hull) {
-      item.hull.visible = selected && !editing && shading !== 'WIRE' && !renderMode;
+      item.hull.visible = selected && !editing && !(active && doc.mode === 'SCULPT') && shading !== 'WIRE' && !renderMode;
       item.hull.material = this.outlines[active ? 'active' : 'selected'];
     }
     if (item.wire) {
@@ -511,12 +533,12 @@ export class SceneSync {
   /** A drawing's ribbons and fills; the thin helper lines stay as the outline to pick by. */
   updateGrease(doc, obj, item) {
     if (obj.type !== 'GPENCIL') return;
-    const key = JSON.stringify([obj.data.layers.map((l) => [l.hide, l.color, l.fill, l.fillColor, l.opacity, l.thickness, l.keyed, l.strokes.length, l.strokes.at(-1)?.points.length]), l0(obj), doc.frame]);
+    const key = JSON.stringify([obj.data.layers.map((l) => [l.hide, l.color, l.fill, l.fillColor, l.opacity, l.thickness, l.keyed, l.strokes.length, l.strokes.at(-1)?.points.length]), l0(obj), doc.frame, doc._rev ?? 0]);
     if (item.greaseKey === key) return;
     item.greaseKey = key;
     if (item.grease) { for (const m of item.grease) { item.group.remove(m); m.geometry.dispose(); m.material.dispose(); } }
     item.grease = [];
-    for (const part of gpencilMeshes(obj.data, doc.frame)) {
+    for (const part of gpencilMeshes(obj.data, doc.frame, strokeDeformer(doc, obj))) {
       for (const [piece, color] of [[part.fills, part.fillColor], [part.lines, part.color]]) {
         if (!piece.faces.length) continue;
         const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color[0], color[1], color[2]), transparent: part.opacity < 1, opacity: part.opacity, side: THREE.DoubleSide });
@@ -534,13 +556,15 @@ export class SceneSync {
     if (!obj.particles?.length) return;
     const flat = [];
     const pairs = [];
+    const tints = [];
     for (const system of obj.particles) {
       const list = particlesAt(doc, obj, system);
       const source = system.renderAs === 'OBJECT' && system.kind !== 'HAIR' && list.length ? doc.objects.find((o) => o.id === system.instanceObject) : null;
       if (source?.type === 'MESH') {
         // Copies of an object, one per particle.
         const geometry = meshToGeometry(evaluatedMesh(doc, source));
-        const copies = new THREE.InstancedMesh(geometry, this.particleInstanceMaterial ??= new THREE.MeshStandardMaterial({ color: 0xbbbbbb }), list.length);
+        this.particleInstanceMaterial ??= new THREE.MeshStandardMaterial({ color: 0xbbbbbb });
+        const copies = new THREE.InstancedMesh(geometry, this.realtime?.material(null, 'particles', this.particleInstanceMaterial) ?? this.particleInstanceMaterial, list.length);
         const m = new THREE.Matrix4();
         list.forEach((p, i) => { m.makeScale(system.size, system.size, system.size).setPosition(p[0], p[1], p[2]); copies.setMatrixAt(i, m); });
         copies.matrixAutoUpdate = false;
@@ -551,13 +575,21 @@ export class SceneSync {
         item.group.add(copies);
         continue;
       }
-      if (system.kind === 'HAIR') for (const strand of list) for (let i = 0; i + 1 < strand.length; i++) pairs.push(...strand[i], ...strand[i + 1]);
-      else for (const p of list) flat.push(...p);
+      if (system.kind === 'HAIR') {
+        // The weight brush shows how much each point holds its shape.
+        const roots = this.hairWeights && obj.id === doc.activeId && system.hair ? liveStrands(doc, obj, system) : null;
+        for (const [k, strand] of list.entries()) {
+          const w = roots && (k < roots.length ? roots[k] : roots[Math.floor((k - roots.length) / system.children)])?.w;
+          for (let i = 0; i + 1 < strand.length; i++) { pairs.push(...strand[i], ...strand[i + 1]); if (this.hairWeights) tints.push(...weightColor(w?.[i] ?? 0), ...weightColor(w?.[i + 1] ?? 0)); }
+        }
+      } else for (const p of list) flat.push(...p);
     }
     // Particles are computed in world space; the holder cancels the object's own matrix.
     const holder = new THREE.BufferGeometry();
     holder.setAttribute('position', new THREE.Float32BufferAttribute(flat.length ? flat : pairs, 3));
-    const points = flat.length ? new THREE.Points(holder, this.particleMaterial) : new THREE.LineSegments(holder, this.helperMaterials.normal);
+    const tinted = !flat.length && tints.length > 0;
+    if (tinted) holder.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+    const points = flat.length ? new THREE.Points(holder, this.particleMaterial) : new THREE.LineSegments(holder, tinted ? this.weightMaterial ??= new THREE.LineBasicMaterial({ vertexColors: true }) : this.helperMaterials.normal);
     points.matrixAutoUpdate = false;
     points.matrix.copy(item.group.matrix).invert();
     points.raycast = () => {};
@@ -597,6 +629,7 @@ export class SceneSync {
         light.shadow.bias = -0.0005;
         if (l.kind === 'SUN') { const s = 15; Object.assign(light.shadow.camera, { left: -s, right: s, top: s, bottom: -s, far: 100 }); }
       }
+      light.userData = { data: l, matrix: m, casts: light.castShadow };
       this.lightsGroup.add(light);
     }
   }

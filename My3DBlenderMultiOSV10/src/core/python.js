@@ -1,8 +1,12 @@
 // A Python interpreter, written here: indentation, classes, comprehensions, exceptions, f-strings, keyword arguments, and the
 // `bpy` module. It is the language, not CPython: there are no C extensions, no pip and a small standard library. What it does
 // not have fails with a normal ImportError.
-import { activeObject, selectedObjects, setFrame } from './doc.js';
-import { allOps, getOp, register, run as runOp, touch, unregister } from './ops.js';
+import { bmeshModule } from './bmeshapi.js';
+import { API, ITEMS, SPECS, createBpy, raw } from './bpyapi.js';
+import { createLayout, settle } from './pyui.js';
+import { deserialize, serialize } from './doc.js';
+import { getOp, register, touch, unregister } from './ops.js';
+import { Vector, mathutilsModule } from './pymath.js';
 
 // ─────────────── tokens
 
@@ -590,6 +594,14 @@ function scanYields(node) {
   if (any && STATEMENTS.has(node.k)) node.y = true;
   return any;
 }
+/** Whether an expression has a yield of its own (one in a lambda belongs to the lambda). */
+const holdsYield = (n) => {
+  if (!n || typeof n !== 'object') return false;
+  if (Array.isArray(n)) return n.some(holdsYield);
+  if (n.k === 'Yield' || n.k === 'YieldFrom') return true;
+  if (n.k === 'Lambda' || n.k === 'Const') return false;
+  return Object.values(n).some(holdsYield);
+};
 /** Marks the statements of a function body that hold a yield; true when there is one (the function is a generator). */
 function markYields(body) { return scanYields(body); }
 
@@ -612,6 +624,12 @@ class PyGenerator {
   }
   __next() { return this.resume(null); }
   *[Symbol.iterator]() { for (;;) { const r = this.resume(null); if (r.done) return; yield r.value; } }
+}
+/** Values handed out one at a time, as iter(), map(), zip() and the like give them: what was taken is gone. */
+class PyIter {
+  constructor(iterable, name = 'iterator') { this.it = iterable[Symbol.iterator](); this.name = name; }
+  __next() { return this.it.next(); }
+  *[Symbol.iterator]() { for (;;) { const r = this.it.next(); if (r.done) return; yield r.value; } }
 }
 class BoundMethod {
   constructor(self, fn) { this.self = self; this.fn = fn; }
@@ -661,6 +679,7 @@ const typeName = (v) => {
   if (v instanceof PyFunction || v instanceof Native || typeof v === 'function') return 'function';
   if (v instanceof BoundMethod) return 'method';
   if (v instanceof PyGenerator) return 'generator';
+  if (v instanceof PyIter) return v.name;
   return 'object';
 };
 
@@ -711,6 +730,7 @@ function str(interp, v, asRepr = false) {
   if (v instanceof PyClass) return `<class '${v.name}'>`;
   if (v instanceof PyFunction) return `<function ${v.name}>`;
   if (v instanceof PyGenerator) return `<generator object ${v.name}>`;
+  if (v instanceof PyIter) return `<${v.name} object>`;
   if (v instanceof Native || typeof v === 'function') return `<built-in function ${v.name ?? ''}>`;
   if (v instanceof BoundMethod) return '<bound method>';
   if (v.name !== undefined && v.type !== undefined) return `<${v.type} ${v.name}>`;
@@ -814,7 +834,23 @@ class Interpreter {
       for (const x of this.iterate(source)) yield x;
       return null;
     }
-    return raise('SyntaxError', 'yield is supported as a statement, on the right of an assignment or in brackets there, not inside a larger expression');
+    if (!holdsYield(node)) return this.eval(node, scope);
+    const done = (value) => ({ k: 'Const', value });
+    // Only one side of these runs.
+    if (node.k === 'And' || node.k === 'Or') { const l = yield* this.yieldValue(node.left, scope); return truthy(this, l) === (node.k === 'And') ? yield* this.yieldValue(node.right, scope) : l; }
+    if (node.k === 'IfExp') return truthy(this, yield* this.yieldValue(node.test, scope)) ? yield* this.yieldValue(node.body, scope) : yield* this.yieldValue(node.orelse, scope);
+    if (/Comp$|^Gen$/.test(node.k)) return raise('SyntaxError', "'yield' inside a comprehension");
+    // The rest: every part in the order it is written, then the expression over their values.
+    const part = function* part(x) {
+      if (Array.isArray(x)) { const out = []; for (const y of x) out.push(yield* part.call(this, y)); return out; }
+      if (!x || typeof x !== 'object') return x;
+      if (x.k === 'Star') return { ...x, value: done(yield* this.yieldValue(x.value, scope)) };
+      if (x.k === 'Slice' || !x.k) { const out = { ...x }; for (const key of Object.keys(x)) out[key] = yield* part.call(this, x[key]); return out; }
+      return done(yield* this.yieldValue(x, scope));
+    };
+    const ready = { ...node };
+    for (const key of Object.keys(node)) if (key !== 'line' && key !== 'target') ready[key] = yield* part.call(this, node[key]);
+    return this.eval(ready, scope);
   }
 
   *statementG(n, scope) {
@@ -823,10 +859,10 @@ class Interpreter {
       case 'Assign': { const v = yield* this.yieldValue(n.value, scope); for (const t of n.targets) this.assign(t, v, scope); return; }
       case 'AnnAssign': { const v = yield* this.yieldValue(n.value, scope); this.assign(n.target, v, scope); return; }
       case 'AugAssign': { const current = this.eval(n.target, scope); const right = yield* this.yieldValue(n.value, scope); this.assign(n.target, this.binary(n.op, current, right), scope); return; }
-      case 'If': { if (truthy(this, this.eval(n.test, scope))) yield* this.execG(n.body, scope); else yield* this.execG(n.orelse, scope); return; }
+      case 'If': { if (truthy(this, yield* this.yieldValue(n.test, scope))) yield* this.execG(n.body, scope); else yield* this.execG(n.orelse, scope); return; }
       case 'While': {
         let broken = false;
-        while (truthy(this, this.eval(n.test, scope))) {
+        while (truthy(this, yield* this.yieldValue(n.test, scope))) {
           if (++this.steps > MAX_STEPS) raise('TimeoutError', 'The script ran too long and was stopped');
           try { yield* this.execG(n.body, scope); } catch (e) { if (e instanceof BreakSignal) { broken = true; break; } if (!(e instanceof ContinueSignal)) throw e; }
         }
@@ -835,7 +871,7 @@ class Interpreter {
       }
       case 'For': {
         let broken = false;
-        for (const item of this.iterate(this.eval(n.iter, scope))) {
+        for (const item of this.iterate(yield* this.yieldValue(n.iter, scope))) {
           if (++this.steps > MAX_STEPS) raise('TimeoutError', 'The script ran too long and was stopped');
           this.assign(n.target, item, scope);
           try { yield* this.execG(n.body, scope); } catch (e) { if (e instanceof BreakSignal) { broken = true; break; } if (!(e instanceof ContinueSignal)) throw e; }
@@ -887,6 +923,7 @@ class Interpreter {
         return;
       }
       case 'Return': throw new ReturnSignal(n.value ? yield* this.yieldValue(n.value, scope) : null);
+      case 'Assert': { if (!truthy(this, yield* this.yieldValue(n.test, scope))) raise('AssertionError', n.msg ? str(this, this.eval(n.msg, scope)) : ''); return; }
       default: return raise('SyntaxError', `yield cannot stand in a ${n.k} statement here`);
     }
   }
@@ -962,7 +999,7 @@ class Interpreter {
       case 'Del': {
         for (const t of n.targets) {
           if (t.k === 'Name') { if (!scope.vars.delete(t.name)) raise('NameError', `name '${t.name}' is not defined`); } else if (t.k === 'Index') this.deleteItem(this.eval(t.obj, scope), this.eval(t.index, scope));
-          else if (t.k === 'Attr') { const o = this.eval(t.obj, scope); if (o instanceof PyInstance) o.attrs.delete(t.name); else delete o[t.name]; }
+          else if (t.k === 'Attr') { const o = this.eval(t.obj, scope); if (o instanceof PyInstance || o instanceof PyClass) o.attrs.delete(t.name); else delete o[t.name]; }
         }
         return;
       }
@@ -1119,7 +1156,7 @@ class Interpreter {
       case 'Bin': return this.binary(n.op, this.eval(n.left, scope), this.eval(n.right, scope));
       case 'Unary': {
         const v = this.eval(n.value, scope);
-        if (n.op === '-') { if (v instanceof PyInstance) return this.call(this.getAttr(v, '__neg__'), []); if (v instanceof PyFloat) return flt(-v.v); if (isNum(v) || typeof v === 'boolean') return -Number(v); }
+        if (n.op === '-') { if (v instanceof PyInstance) return this.call(this.getAttr(v, '__neg__'), []); if (v instanceof PyFloat) return flt(-v.v); if (isNum(v) || typeof v === 'boolean') return -Number(v); if (v?.__js_ops && v.__neg__) return v.__neg__(); }
         if (n.op === '+') return v;
         if (n.op === '~') return ~num(v);
         return raise('TypeError', `bad operand type for unary ${n.op}: '${typeName(v)}'`);
@@ -1154,10 +1191,10 @@ class Interpreter {
         }
         return this.call(fn, args, kwargs);
       }
-      case 'Yield': case 'YieldFrom': return raise('SyntaxError', 'yield is supported as a statement, on the right of an assignment or in brackets there, not inside a larger expression');
+      case 'Yield': case 'YieldFrom': return raise('SyntaxError', "'yield' outside function");
       case 'Lambda': return new PyFunction('<lambda>', this.params(n.params, scope), n.body, scope, this, true);
       case 'ListComp': return this.comprehend(n, scope, 'list');
-      case 'Gen': return this.comprehend(n, scope, 'list');
+      case 'Gen': return this.lazily(n, scope);
       case 'SetComp': return new PySet(this.comprehend(n, scope, 'list'));
       case 'DictComp': return this.comprehend(n, scope, 'dict');
       case 'Star': return raise('TypeError', 'can only use * in a call or a list');
@@ -1194,13 +1231,39 @@ class Interpreter {
     return out;
   }
 
+  /** A generator expression: its first source is looked up at once, the rest as values are asked for. */
+  lazily(n, scope) {
+    const self = this;
+    const inner = new Scope(scope, 'function');
+    const first = this.eval(n.clauses[0].iter, scope);
+    function* walk(i) {
+      if (i === n.clauses.length) { yield self.eval(n.element, inner); return; }
+      const c = n.clauses[i];
+      for (const item of self.iterate(i ? self.eval(c.iter, inner) : first)) {
+        if (++self.steps > MAX_STEPS) raise('TimeoutError', 'The script ran too long and was stopped');
+        self.assign(c.target, item, inner);
+        if (c.ifs.every((t) => truthy(self, self.eval(t, inner)))) yield* walk(i + 1);
+      }
+    }
+    return new PyIter(walk(0), 'generator');
+  }
+
+  /** One step of an iterator: { done, value }. */
+  step(it) {
+    if (it?.__next) return it.__next();
+    const next = it instanceof PyInstance ? it.cls.lookup('__next__') : null;
+    if (!next) raise('TypeError', `'${typeName(it)}' object is not an iterator`);
+    try { return { done: false, value: this.call(next, [it]) }; } catch (e) { if (e instanceof PyRaise && e.instance.cls.isSubclassOf(ERRORS.StopIteration)) return { done: true, value: undefined }; throw e; }
+  }
+
   *iterate(v) {
+    if (Array.isArray(v) && v[API]) { v[API].refresh?.(v); yield* [...v]; return; }
     if (Array.isArray(v) || typeof v === 'string') { yield* v; return; }
     if (v instanceof PyDict) { yield* v.keys(); return; }
     if (v instanceof PySet) { yield* v.items(); return; }
     if (v instanceof PyInstance) {
       const it = v.cls.lookup('__iter__');
-      if (it) { yield* this.iterate(this.call(it, [v])); return; }
+      if (it) { const own = this.call(it, [v]); if (own !== v) { yield* this.iterate(own); return; } }
       const next = v.cls.lookup('__next__');
       if (next) {
         for (;;) {
@@ -1249,7 +1312,7 @@ class Interpreter {
   equal(a, b) {
     if (a instanceof PyInstance) { const m = a.cls.lookup('__eq__'); if (m) return truthy(this, this.call(m, [a, b])); return a === b; }
     const [x, y] = [num(a), num(b)];
-    if (x === y) return true;
+    if (x === y || (x && typeof x === 'object' && raw(x) === raw(y))) return true;
     if ((x == null) !== (y == null)) return false;
     if (typeof x === 'boolean' || typeof y === 'boolean') return Number(x) === Number(y);
     if (Array.isArray(x) && Array.isArray(y)) return (x instanceof PyTuple) === (y instanceof PyTuple) && x.length === y.length && x.every((v, i) => this.equal(v, y[i]));
@@ -1262,6 +1325,9 @@ class Interpreter {
     if (typeof container === 'string') return container.includes(item);
     if (container instanceof PyDict || container instanceof PySet) return container.has(item);
     if (container instanceof PyInstance) { const m = container.cls.lookup('__contains__'); if (m) return truthy(this, this.call(m, [container, item])); }
+    if (Array.isArray(container) && container[API]?.lookup && typeof item === 'string') { try { container[API].lookup(item); return true; } catch { return false; } }
+    if (Array.isArray(container) && container[API]) container[API].refresh?.(container);
+    if (container && typeof container === 'object' && container[ITEMS] && typeof item === 'string') return item in container[ITEMS];
     if (Array.isArray(container) && typeof item === 'string' && container.some((x) => x?.name === item)) return true;
     for (const x of this.iterate(container)) if (this.equal(x, item)) return true;
     return false;
@@ -1320,13 +1386,16 @@ class Interpreter {
     if (o instanceof PyInstance) { const m = o.cls.lookup('__getitem__'); if (m) return this.call(m, [o, index]); raise('TypeError', `'${o.cls.name}' object is not subscriptable`); }
     if (o instanceof PyDict) { const v = o.get(index); if (v === undefined) { const e = new PyInstance(ERRORS.KeyError); e.attrs.set('args', tuple([index])); throw new PyRaise(e); } return v; }
     if (typeof o === 'string' || Array.isArray(o)) {
+      o[API]?.refresh?.(o);
       if (index?.slice === true) return this.slice(o, index);
+      if (typeof i === 'string' && o[API]?.lookup) return o[API].lookup(i);
       if (typeof i === 'string' && Array.isArray(o)) { const hit = o.find((x) => x?.name === i); if (!hit) { const e = new PyInstance(ERRORS.KeyError); e.attrs.set('args', tuple([i])); throw new PyRaise(e); } return hit; }
       if (typeof i !== 'number') raise('TypeError', `indices must be integers, not ${typeName(index)}`);
-      const at = i < 0 ? o.length + i : i;
+      const at = o[API]?.at ? o[API].at(i) : i < 0 ? o.length + i : i;
       if (at < 0 || at >= o.length) raise('IndexError', `${typeof o === 'string' ? 'string' : 'list'} index out of range`);
       return o[at];
     }
+    if (o && typeof o === 'object' && typeof i === 'string' && o[ITEMS]) { const bag = o[ITEMS]; if (i in bag) return fromJS(bag[i]); const e = new PyInstance(ERRORS.KeyError); e.attrs.set('args', tuple([`bpy_struct[key]: key "${i}" not found`])); throw new PyRaise(e); }
     if (o && typeof o === 'object') { const v = o[i]; if (v !== undefined) return v; }
     return raise('TypeError', `'${typeName(o)}' object is not subscriptable`);
   }
@@ -1352,9 +1421,11 @@ class Interpreter {
       const i = num(index);
       const at = i < 0 ? o.length + i : i;
       if (at < 0 || at >= o.length) raise('IndexError', 'list assignment index out of range');
+      if (o[API]?.set) { o[API].set(at, value); return; }
       o[at] = num(value);
       return;
     }
+    if (o && typeof o === 'object' && typeof index === 'string' && o[ITEMS]) { o[ITEMS][index] = toJS(value); return; }
     if (o && typeof o === 'object') { o[num(index)] = toJS(value); return; }
     raise('TypeError', `'${typeName(o)}' object does not support item assignment`);
   }
@@ -1381,6 +1452,11 @@ class Interpreter {
       if (name === 'throw') return native('throw', ([e]) => step(o.resume(null, 'throw', new PyRaise(e instanceof PyClass ? this.call(e, []) : e, this.line))));
       raise('AttributeError', `'generator' object has no attribute '${name}'`);
     }
+    if (o instanceof PyIter) {
+      if (name === '__next__') return native('__next__', () => { const r = o.__next(); if (r.done) raise('StopIteration', ''); return r.value; });
+      if (name === '__iter__') return native('__iter__', () => o);
+      raise('AttributeError', `'${o.name}' object has no attribute '${name}'`);
+    }
     if (o instanceof PyInstance) {
       if (o.attrs.has(name)) return o.attrs.get(name);
       if (name === '__class__') return o.cls;
@@ -1404,9 +1480,13 @@ class Interpreter {
       if (v !== undefined) return v;
       return raise('AttributeError', `type object '${o.name}' has no attribute '${name}'`);
     }
+    if (o instanceof Vector && name === 'length') return flt(Math.hypot(...o));
+    const api = Array.isArray(o) ? o[API] : null;
+    api?.refresh?.(o);
+    if (api && name in api && name !== 'lookup' && name !== 'set' && name !== 'refresh') { const v = api[name]; return v?.get && !(v instanceof Native) ? wrapJS(o, v.get()) : v; }
+    if (o?.__js_ops && name in o && typeof name === 'string' && !(name in Array.prototype)) return wrapJS(o, o[name]);
     const method = methodOf(this, o, name);
     if (method) return method;
-    if (o instanceof Vector && name === 'length') return flt(Math.hypot(...o));
     if (typeof o === 'object' || typeof o === 'function') {
       if (name in o) return wrapJS(o, o[name]);
       // location.x, location.y, location.z
@@ -1423,6 +1503,7 @@ class Interpreter {
       return;
     }
     if (o instanceof PyClass) { o.attrs.set(name, value); return; }
+    if (Array.isArray(o) && o[API]?.[name]?.set) { o[API][name].set(toJS(value)); return; }
     if (Array.isArray(o) && ['x', 'y', 'z', 'w'].includes(name)) { o['xyzw'.indexOf(name)] = num(value); return; }
     if (o && typeof o === 'object') { o[name] = toJS(value); return; }
     raise('AttributeError', `'${typeName(o)}' object has no attribute '${name}'`);
@@ -1501,6 +1582,7 @@ function toJS(v) {
   if (Array.isArray(v)) return Array.from(v, toJS);
   if (v instanceof PyDict) return Object.fromEntries(v.items().map(([a, b]) => [String(a), toJS(b)]));
   if (v instanceof PySet) return v.items().map(toJS);
+  if (v instanceof PyIter) return Array.from(v, toJS);
   if (v instanceof PyInstance && v.attrs.has('__js__')) return v.attrs.get('__js__');
   return v;
 }
@@ -1564,6 +1646,13 @@ function methodOf(interp, o, name) {
       default: return null;
     }
   }
+  // Custom properties: obj.get('x'), obj.keys()
+  if (typeof o === 'object' && ['get', 'keys', 'values', 'items', 'pop'].includes(name) && o[ITEMS]) {
+    const bag = o[ITEMS];
+    if (name === 'get') return native('get', ([k, d]) => (k in bag ? fromJS(bag[k]) : d ?? null));
+    if (name === 'pop') return native('pop', ([k, d]) => { const v = k in bag ? fromJS(bag[k]) : d ?? null; delete bag[k]; return v; });
+    return native(name, () => (name === 'keys' ? Object.keys(bag) : name === 'values' ? Object.values(bag).map(fromJS) : Object.entries(bag).map(([k, v]) => tuple([k, fromJS(v)]))));
+  }
   if (o instanceof PyDict) {
     switch (name) {
       case 'get': return native('get', ([k, d]) => { const v = o.get(k); return v === undefined ? d ?? null : v; });
@@ -1600,11 +1689,23 @@ function sortedList(interp, items, kwargs) {
   return decorated.map((d) => d.x);
 }
 
+const lazy = (name, walk) => new PyIter(walk(), name);
+/** Tuples of one value from each of some sources, until one of them ends. */
+function* together(interp, sources) {
+  const its = sources.map((s) => interp.iterate(s));
+  if (!its.length) return;
+  for (;;) {
+    const out = [];
+    for (const it of its) { const r = it.next(); if (r.done) return; out.push(r.value); }
+    yield tuple(out);
+  }
+}
+
 function makeBuiltins(interp) {
   const b = {
     print: native('print', (args, kwargs) => { const sep = kwargs?.get('sep') ?? ' '; interp.print(args.map((a) => str(interp, a)).join(sep)); return null; }),
     len: native('len', ([x]) => {
-      if (typeof x === 'string' || Array.isArray(x)) return x.length;
+      if (typeof x === 'string' || Array.isArray(x)) { x[API]?.refresh?.(x); return x.length; }
       if (x instanceof PyDict || x instanceof PySet) return x.size;
       if (x instanceof PyInstance) { const m = x.cls.lookup('__len__'); if (m) return interp.call(m, [x]); }
       return raise('TypeError', `object of type '${typeName(x)}' has no len()`);
@@ -1636,13 +1737,14 @@ function makeBuiltins(interp) {
     min: native('min', (args, kwargs) => extreme(interp, args, kwargs, '<')),
     max: native('max', (args, kwargs) => extreme(interp, args, kwargs, '>')),
     sorted: native('sorted', ([x], kwargs) => sortedList(interp, [...interp.iterate(x)], kwargs)),
-    reversed: native('reversed', ([x]) => [...interp.iterate(x)].reverse()),
-    enumerate: native('enumerate', ([x, start = 0], kwargs) => { const first = num(kwargs?.get('start') ?? start); return [...interp.iterate(x)].map((v, i) => tuple([i + first, v])); }),
-    zip: native('zip', (args) => { const lists = args.map((a) => [...interp.iterate(a)]); const n = lists.length ? Math.min(...lists.map((l) => l.length)) : 0; return Array.from({ length: n }, (_, i) => tuple(lists.map((l) => l[i]))); }),
-    map: native('map', ([f, ...rest]) => { const lists = rest.map((a) => [...interp.iterate(a)]); const n = Math.min(...lists.map((l) => l.length)); return Array.from({ length: n }, (_, i) => interp.call(f, lists.map((l) => l[i]))); }),
-    filter: native('filter', ([f, x]) => [...interp.iterate(x)].filter((v) => truthy(interp, f ? interp.call(f, [v]) : v))),
-    any: native('any', ([x]) => [...interp.iterate(x)].some((v) => truthy(interp, v))),
-    all: native('all', ([x]) => [...interp.iterate(x)].every((v) => truthy(interp, v))),
+    reversed: native('reversed', ([x]) => { const own = x instanceof PyInstance ? x.cls.lookup('__reversed__') : null; return own ? interp.call(own, [x]) : new PyIter([...interp.iterate(x)].reverse(), 'reversed'); }),
+    enumerate: native('enumerate', ([x, start = 0], kwargs) => { let i = num(kwargs?.get('start') ?? start); return lazy('enumerate', function* walk() { for (const v of interp.iterate(x)) yield tuple([i++, v]); }); }),
+    zip: native('zip', (args) => lazy('zip', function* walk() { yield* together(interp, args); })),
+    map: native('map', ([f, ...rest]) => lazy('map', function* walk() { for (const v of together(interp, rest)) yield interp.call(f, [...v]); })),
+    filter: native('filter', ([f, x]) => lazy('filter', function* walk() { for (const v of interp.iterate(x)) if (truthy(interp, f ? interp.call(f, [v]) : v)) yield v; })),
+    any: native('any', ([x]) => { for (const v of interp.iterate(x)) if (truthy(interp, v)) return true; return false; }),
+    all: native('all', ([x]) => { for (const v of interp.iterate(x)) if (!truthy(interp, v)) return false; return true; }),
+    __import__: native('__import__', ([name]) => interp.importModule(name)),
     isinstance: native('isinstance', ([x, t]) => {
       const one = (c) => {
         if (c === b.int) return (typeof x === 'number' && Number.isInteger(x)) || typeof x === 'boolean';
@@ -1653,6 +1755,7 @@ function makeBuiltins(interp) {
         if (c === b.dict) return x instanceof PyDict;
         if (c === b.set) return x instanceof PySet;
         if (c === b.bool) return typeof x === 'boolean';
+        if (c?.js) return x instanceof c.js;
         return c instanceof PyClass && x instanceof PyInstance && x.cls.isSubclassOf(c);
       };
       return Array.isArray(t) ? t.some(one) : one(t);
@@ -1670,8 +1773,12 @@ function makeBuiltins(interp) {
     hex: native('hex', ([x]) => `0x${num(x).toString(16)}`),
     bin: native('bin', ([x]) => `0b${num(x).toString(2)}`),
     oct: native('oct', ([x]) => `0o${num(x).toString(8)}`),
-    iter: native('iter', ([x]) => { const it = interp.iterate(x); return { __next: () => it.next() }; }),
-    next: native('next', ([it, d]) => { const r = it.__next?.(); if (!r || r.done) { if (d !== undefined) return d; raise('StopIteration', ''); } return r.value; }),
+    iter: native('iter', ([x]) => {
+      if (x instanceof PyIter || x instanceof PyGenerator) return x;
+      const own = x instanceof PyInstance ? x.cls.lookup('__iter__') : null;
+      return own ? interp.call(own, [x]) : new PyIter(interp.iterate(x));
+    }),
+    next: native('next', ([it, d]) => { const r = interp.step(it); if (r.done) { if (d !== undefined) return d; raise('StopIteration', ''); } return r.value; }),
     id: native('id', () => 0),
     input: native('input', () => raise('RuntimeError', 'input() is not available: scripts run without a terminal')),
     open: native('open', () => raise('RuntimeError', 'open() is not available: scripts cannot read or write files')),
@@ -1764,24 +1871,75 @@ function randomModule() {
   };
 }
 
-/** A small vector with the operators scripts expect. Items stay plain numbers, so it can be assigned to obj.location. */
-class Vector extends Array {
-  get __js_ops() { return true; }
-  __add__(o) { return Vector.of(...this.map((x, i) => x + num(o[i]))); }
-  __sub__(o) { return Vector.of(...this.map((x, i) => x - num(o[i]))); }
-  __mul__(k) { return Vector.of(...this.map((x) => x * num(k))); }
-  __rmul__(k) { return this.__mul__(k); }
-  __truediv__(k) { return Vector.of(...this.map((x) => x / num(k))); }
-  dot(o) { return this.reduce((s, x, i) => s + x * num(o[i]), 0); }
-  cross(o) { return Vector.of(this[1] * o[2] - this[2] * o[1], this[2] * o[0] - this[0] * o[2], this[0] * o[1] - this[1] * o[0]); }
-  normalized() { const l = Math.hypot(...this) || 1; return Vector.of(...this.map((x) => x / l)); }
+/** What one interpreter's add-on shows: its panels, its menus and what it appended to the program's own menus. */
+function drawnThings(interp, context, changed) {
+  const panels = [];
+  const menus = [];
+  const appended = [];
+  const io = {
+    native,
+    get: (data, name) => toJS(interp.getAttr(data, name)),
+    set: (data, name, value) => { interp.setAttr(data, name, fromJS(value)); changed(); },
+    spec: (data, name) => {
+      const own = data?.[SPECS]?.(name);
+      return own ? { ...own.__prop, name: own.name } : null;
+    },
+  };
+  const draw = (fn, self) => {
+    const items = [];
+    const layout = createLayout(io, items);
+    self.attrs.set('layout', layout);
+    try { interp.call(fn, [self, context]); } catch (e) { items.push({ k: 'label', text: describe(interp, e), alert: true }); }
+    return settle(items);
+  };
+  const ofClass = (cls) => {
+    const self = new PyInstance(cls);
+    const text = (name, other) => { const v = cls.lookup(name); return v === undefined || v === null ? other : String(v); };
+    const poll = cls.lookup('poll');
+    return {
+      cls, id: text('bl_idname', cls.name), title: text('bl_label', cls.name), category: text('bl_category', ''), space: text('bl_space_type', 'VIEW_3D'), region: text('bl_region_type', 'UI'), order: Number(toJS(cls.lookup('bl_order') ?? 0)),
+      closed: cls.lookup('bl_options') instanceof PySet && cls.lookup('bl_options').items().includes('DEFAULT_CLOSED'),
+      visible: () => { if (!poll) return true; try { return truthy(interp, interp.call(interp.getAttr(cls, 'poll'), [context])); } catch { return false; } },
+      draw: () => draw(cls.lookup('draw'), self),
+    };
+  };
+  /** bpy.types.VIEW3D_MT_mesh_add and the like: somewhere to append a drawing function. */
+  const hook = (menu) => ({
+    append: native('append', ([fn]) => { appended.push({ menu, fn, draw: () => draw(fn, new PyInstance(new PyClass(menu, [], new Map()))) }); return null; }),
+    prepend: native('prepend', ([fn]) => { appended.unshift({ menu, fn, draw: () => draw(fn, new PyInstance(new PyClass(menu, [], new Map()))) }); return null; }),
+    remove: native('remove', ([fn]) => { const i = appended.findIndex((a) => a.menu === menu && a.fn === fn); if (i >= 0) appended.splice(i, 1); return null; }),
+  });
+  return { panels, menus, appended, ofClass, hook, drop: (cls) => { for (const l of [panels, menus]) { const i = l.findIndex((p) => p.cls === cls); if (i >= 0) l.splice(i, 1); } } };
 }
 
-function mathutilsModule() {
-  return { Vector: native('Vector', ([x]) => Vector.of(...Array.from(x ?? [0, 0, 0], num))) };
+/** Where bpy.types.Scene.my_setting = FloatProperty(...) is remembered, and how its values live in the document. */
+function customProperties(interp, changed) {
+  const kinds = new Map();
+  const start = (def) => structuredClone(toJS(def));
+  const groupOf = (cls, store) => {
+    const ann = cls.lookup('__annotations__');
+    const spec = (name) => { const s = ann instanceof PyDict && ann.items().find(([k]) => k === name)?.[1]; return s?.__prop ? s : null; };
+    return new Proxy(store, {
+      has: (_, name) => name === SPECS || Boolean(spec(name)),
+      get: (_, name) => { if (name === SPECS) return spec; const s = typeof name === 'string' ? spec(name) : null; return s ? read(s, store, name) : undefined; },
+      set: (_, name, v) => { if (!spec(name)) raise('AttributeError', `'${cls.name}' object has no attribute '${String(name)}'`); store[name] = v; changed(); return true; },
+    });
+  };
+  const read = (s, store, name) => {
+    if (s.__prop.type === 'pointer') return s.__prop.cls instanceof PyClass ? groupOf(s.__prop.cls, (store[name] ??= {})) : null;
+    if (store[name] === undefined && Array.isArray(s.__prop.def)) store[name] = start(s.__prop.def);
+    return store[name] ?? start(s.__prop.def);
+  };
+  return {
+    kinds,
+    has: (kind, name) => Boolean(kinds.get(kind)?.attrs.get(name)?.__prop),
+    spec: (kind, name) => { const s = kinds.get(kind)?.attrs.get(name); return s?.__prop ? s : null; },
+    get: (kind, o, name) => read(kinds.get(kind).attrs.get(name), (o.customProps ??= {}), name),
+    set: (kind, o, name, v) => { (o.customProps ??= {})[name] = v; },
+  };
 }
 
-function registeredClassOps(interp, ctx) {
+function registeredClassOps(interp, context, drawn, types) {
   const made = [];
   const propsOf = (cls) => {
     const props = [];
@@ -1797,8 +1955,15 @@ function registeredClassOps(interp, ctx) {
   return {
     made,
     register_class: native('register_class', ([cls]) => {
+      for (const [list, base] of [[drawn.panels, types.Panel], [drawn.menus, types.Menu]]) {
+        if (!cls.isSubclassOf(base)) continue;
+        if (!cls.lookup('draw')) raise('ValueError', `${cls.name} has no draw(self, context)`);
+        drawn.drop(cls);
+        list.push(drawn.ofClass(cls));
+        return null;
+      }
       const idname = cls.lookup('bl_idname');
-      if (!idname) return null; // Panels and such have nothing to run; they are accepted and ignored.
+      if (!idname) return null; // A property group: it is used through PointerProperty.
       if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(idname)) raise('ValueError', `bl_idname must look like "object.my_tool": ${idname}`);
       const label = cls.lookup('bl_label') ?? idname;
       const execute = cls.lookup('execute');
@@ -1810,7 +1975,7 @@ function registeredClassOps(interp, ctx) {
         exec: (_, values) => {
           const inst = new PyInstance(cls);
           for (const p of props) inst.attrs.set(p.name, values[p.name]);
-          const result = interp.call(execute, [inst, makeContext(ctx)]);
+          const result = interp.call(execute, [inst, context]);
           const done = result instanceof PySet ? result.items() : Array.isArray(result) ? result : [];
           return done.includes('CANCELLED') ? 'CANCELLED' : undefined;
         },
@@ -1818,36 +1983,23 @@ function registeredClassOps(interp, ctx) {
       made.push(idname);
       return null;
     }),
-    unregister_class: native('unregister_class', ([cls]) => { const idname = cls.lookup('bl_idname'); if (idname && getOp(idname)) unregister(idname); return null; }),
-  };
-}
-
-function makeContext(ctx) {
-  return { get active_object() { return activeObject(ctx.doc); }, get selected_objects() { return selectedObjects(ctx.doc); }, get mode() { return ctx.doc.mode; }, get scene() { return makeScene(ctx); }, get object() { return activeObject(ctx.doc); } };
-}
-function makeScene(ctx) {
-  return {
-    get frame_current() { return ctx.doc.frame; }, set frame_current(v) { setFrame(ctx.doc, v); },
-    get frame_start() { return ctx.doc.frameStart; }, set frame_start(v) { ctx.doc.frameStart = v; },
-    get frame_end() { return ctx.doc.frameEnd; }, set frame_end(v) { ctx.doc.frameEnd = v; },
-    frame_set(v) { setFrame(ctx.doc, v); },
-    get render() { return ctx.doc.render; }, get world() { return ctx.doc.world; }, get cursor() { return ctx.doc.cursor; }, get objects() { return ctx.doc.objects; },
+    unregister_class: native('unregister_class', ([cls]) => { drawn.drop(cls); const idname = cls.lookup('bl_idname'); if (idname && getOp(idname)) unregister(idname); return null; }),
   };
 }
 
 function bpyModule(interp, ctx) {
-  const ops = {};
-  for (const op of allOps()) {
-    const [group, name] = op.id.split('.');
-    (ops[group] ??= {})[name] = (props = {}) => {
-      const result = runOp(ctx, op.id, props ?? {});
-      return new PySet([result === 'CANCELLED' ? 'CANCELLED' : 'FINISHED']);
-    };
-  }
-  const classes = registeredClassOps(interp, ctx);
+  const custom = customProperties(interp, () => touch(ctx));
+  const api = createBpy(ctx, { raise, native, toJS, PySet, custom, note: (text) => interp.print(`note: ${text}`) });
+  const typesBase = (name) => new PyClass(name, [], new Map());
+  const types = { Operator: typesBase('Operator'), Panel: typesBase('Panel'), Menu: typesBase('Menu'), PropertyGroup: typesBase('PropertyGroup') };
+  for (const kind of ['Scene', 'Object', 'Material', 'World', 'Collection']) custom.kinds.set(kind, (types[kind] = typesBase(kind)));
+  const drawn = drawnThings(interp, api.context, () => touch(ctx));
+  const classes = registeredClassOps(interp, api.context, drawn, types);
+  const hooks = new Map();
+  const isHook = (key) => typeof key === 'string' && /^[A-Z0-9]+_(MT|PT|HT)_\w+$/.test(key);
   const prop = (type, extra = {}) => native(`${type}Property`, (args, kwargs) => {
     const options = kwargs ? Object.fromEntries([...kwargs].map(([k, v]) => [k, toJS(v)])) : {};
-    const out = { name: options.name, __prop: { type: { Float: 'number', Int: 'int', Bool: 'bool', String: 'string', Enum: 'enum', FloatVector: 'vec3' }[type], def: options.default ?? { Float: 0, Int: 0, Bool: false, String: '', FloatVector: [0, 0, 0] }[type] ?? (options.items?.[0]?.[0] ?? ''), ...extra } };
+    const out = { name: options.name, __prop: { type: { Float: 'number', Int: 'int', Bool: 'bool', String: 'string', Enum: 'enum', FloatVector: /^COLOR/.test(options.subtype ?? '') ? 'color' : 'vec3' }[type], def: options.default ?? { Float: 0, Int: 0, Bool: false, String: '', FloatVector: [0, 0, 0] }[type] ?? (options.items?.[0]?.[0] ?? ''), ...extra } };
     if (options.min !== undefined) out.__prop.min = options.min;
     if (options.max !== undefined) out.__prop.max = options.max;
     if (type === 'Float') out.__prop.step = options.step ?? 0.1;
@@ -1855,18 +2007,19 @@ function bpyModule(interp, ctx) {
     if (type === 'Enum') out.__prop.options = (options.items ?? []).map((i) => i[0]);
     return out;
   });
-  const typesBase = (name) => new PyClass(name, [], new Map());
   return {
-    ops,
-    context: makeContext(ctx),
-    data: {
-      get objects() { return ctx.doc.objects; }, get materials() { return ctx.doc.materials; }, get collections() { return ctx.doc.collections; }, get images() { return ctx.doc.images; }, get texts() { return ctx.doc.texts; }, get scenes() { return ctx.doc.scenes; },
-    },
+    ops: api.ops,
+    context: api.context,
+    data: api.data,
     utils: classes,
-    props: { FloatProperty: prop('Float'), IntProperty: prop('Int'), BoolProperty: prop('Bool'), StringProperty: prop('String'), EnumProperty: prop('Enum'), FloatVectorProperty: prop('FloatVector') },
-    types: { Operator: typesBase('Operator'), Panel: typesBase('Panel'), Menu: typesBase('Menu') },
+    props: { FloatProperty: prop('Float'), IntProperty: prop('Int'), BoolProperty: prop('Bool'), StringProperty: prop('String'), EnumProperty: prop('Enum'), FloatVectorProperty: prop('FloatVector'), PointerProperty: native('PointerProperty', (args, kwargs) => ({ name: toJS(kwargs?.get('name') ?? null) ?? undefined, __prop: { type: 'pointer', cls: kwargs?.get('type') ?? args[0] } })) },
+    types: new Proxy(types, {
+      has: (o, key) => key in o || isHook(key),
+      get: (o, key) => { if (key in o || !isHook(key)) return o[key]; if (!hooks.has(key)) hooks.set(key, drawn.hook(key)); return hooks.get(key); },
+    }),
     app: { version: tuple([1, 0, 0]), version_string: '1.0.0 (My3DBlender)' },
     __classes: classes,
+    __drawn: drawn,
   };
 }
 
@@ -1878,8 +2031,9 @@ const STANDARD = {
 /** A prepared interpreter with its modules. */
 export function createPython(ctx, print) {
   const interp = new Interpreter(print);
+  ctx = quiet(ctx);
   const bpy = bpyModule(interp, ctx);
-  interp.modules = { bpy, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(), sys: STANDARD.sys(), time: STANDARD.time() };
+  interp.modules = { bpy, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(native), bmesh: bmeshModule({ raise, native, toJS, API, raw, touch: () => touch(ctx) }), sys: STANDARD.sys(), time: STANDARD.time() };
   return interp;
 }
 
@@ -1895,18 +2049,25 @@ const describe = (interp, e) => {
 };
 
 /** Runs a script. Returns { ok, output, error }, like runScript. */
-export function runPython(ctx, code) {
+export function runPython(ctx, code, { label = 'Run Script', restore = false } = {}) {
   const output = [];
+  const before = restore ? serialize(ctx.doc) : null;
   const interp = createPython(ctx, (line) => output.push(line));
-  try {
-    interp.run(code);
-    touch(ctx);
-    ctx.history?.push(ctx.doc, 'Run Script');
-    return { ok: true, output };
-  } catch (e) {
-    return { ok: false, error: describe(interp, e), output };
-  }
+  let error = null;
+  try { interp.run(code); } catch (e) { error = describe(interp, e); }
+  // Half a script is no result: `restore` puts the document back as it was.
+  if (error && restore) { ctx.doc = deserialize(before); touch(ctx); return { ok: false, error, output }; }
+  touch(ctx);
+  ctx.history?.push(ctx.doc, label);
+  ctx.lastOp = null;
+  return error ? { ok: false, error, output } : { ok: true, output };
 }
+
+/** The context scripts work in: their operators leave no undo steps of their own, the script as a whole is one. */
+const quiet = (ctx) => new Proxy(ctx, {
+  get: (o, key) => (key === 'history' ? undefined : Reflect.get(o, key, o)),
+  set: (o, key, value) => Reflect.set(o, key, value, o),
+});
 
 /** A console that remembers its names. `run(line)` shows an expression's value as the Python prompt does. */
 export function createPythonConsole(ctx) {
@@ -1925,6 +2086,7 @@ export function createPythonConsole(ctx) {
           if (value !== null && value !== undefined) output.push(repr(interp, value));
         } else interp.exec(body, interp.globals);
         touch(ctx);
+        ctx.history?.push(ctx.doc, 'Python Console');
         return { ok: true, output };
       } catch (e) {
         return { ok: false, error: describe(interp, e), output };
@@ -1949,5 +2111,6 @@ export function loadPythonAddon(ctx, code, print = () => {}) {
     register: guard(g.get('register')),
     unregister: guard(g.get('unregister')),
     registered: () => interp.modules.bpy.__classes.made,
+    drawn: () => interp.modules.bpy.__drawn,
   };
 }

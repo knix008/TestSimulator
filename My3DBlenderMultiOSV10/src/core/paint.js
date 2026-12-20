@@ -4,6 +4,7 @@ import { triangulateFace, v3 } from './mesh.js';
 
 export const PAINT_BLENDS = ['MIX', 'ADD', 'SUB', 'MUL', 'ERASE'];
 export const PAINT_TOOLS = ['DRAW', 'SOFTEN', 'SMEAR', 'CLONE'];
+export const LAYER_BLENDS = ['MIX', 'MULTIPLY', 'ADD', 'SUBTRACT', 'SCREEN', 'OVERLAY', 'DARKEN', 'LIGHTEN'];
 
 export function createImageBuffer(width, height, color = [1, 1, 1, 1]) {
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -20,10 +21,70 @@ function blendPixel(rgba, i, color, k, blend) {
     case 'SUB': for (let a = 0; a < 3; a++) rgba[i + a] = rgba[i + a] - c[a] * k; break;
     case 'MUL': for (let a = 0; a < 3; a++) rgba[i + a] = rgba[i + a] * (1 - k) + (rgba[i + a] * c[a] * k) / 255; break;
     case 'ERASE': rgba[i + 3] = rgba[i + 3] * (1 - k); break;
-    default:
-      for (let a = 0; a < 3; a++) rgba[i + a] = rgba[i + a] * (1 - k) + c[a] * k;
-      rgba[i + 3] = rgba[i + 3] + (255 - rgba[i + 3]) * k;
+    default: {
+      // What is see-through has no colour of its own to mix in: on an empty layer paint keeps its colour up to its soft edge.
+      const below = (rgba[i + 3] / 255) * (1 - k);
+      const all = below + k;
+      if (all <= 0) return;
+      for (let a = 0; a < 3; a++) rgba[i + a] = (rgba[i + a] * below + c[a] * k) / all;
+      rgba[i + 3] = all * 255;
+    }
   }
+}
+
+/**
+ * A picture laid under the brush, repeated over the plane: (x, y) → { color, k }. `mode` COLOR paints the picture's colours, MASK lets the
+ * brush's own colour through where the picture is light. `size`: how wide one copy is, in the units of x and y (y runs down); `angle` in degrees.
+ */
+export function stencilOf(image, { mode = 'COLOR', size = 256, angle = 0, offset = [0, 0] } = {}) {
+  const { width, height, rgba } = image;
+  const turn = (angle * Math.PI) / 180;
+  const [c, s, scale] = [Math.cos(turn), Math.sin(turn), width / Math.max(1e-9, size)];
+  return (x, y) => {
+    const [dx, dy] = [x - offset[0], y - offset[1]];
+    const px = Math.floor((dx * c - dy * s) * scale);
+    const py = Math.floor((dx * s + dy * c) * scale);
+    const i = ((((py % height) + height) % height) * width + (((px % width) + width) % width)) * 4;
+    const color = [rgba[i] / 255, rgba[i + 1] / 255, rgba[i + 2] / 255];
+    const a = rgba[i + 3] / 255;
+    return mode === 'MASK' ? { color: null, k: (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]) * a } : { color, k: a };
+  };
+}
+
+/** Whether a pixel lies inside a selection: a closed line of [u, v] points. */
+export function selectionTest(polygon, width, height) {
+  const pts = polygon.map(([u, v]) => [u * width, (1 - v) * height]);
+  return (x, y) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < ((pts[j][0] - pts[i][0]) * (y - pts[i][1])) / (pts[j][1] - pts[i][1]) + pts[i][0]) inside = !inside;
+    return inside;
+  };
+}
+
+const LAYER_MIX = {
+  MIX: (d, s) => s, MULTIPLY: (d, s) => (d * s) / 255, ADD: (d, s) => Math.min(255, d + s), SUBTRACT: (d, s) => Math.max(0, d - s), SCREEN: (d, s) => 255 - ((255 - d) * (255 - s)) / 255,
+  OVERLAY: (d, s) => (d < 127.5 ? (2 * d * s) / 255 : 255 - (2 * (255 - d) * (255 - s)) / 255), DARKEN: Math.min, LIGHTEN: Math.max,
+};
+/** Paint layers, bottom first ({ rgba, opacity, blend, hide }), put together into `out`; only inside `box` when one is given. */
+export function flattenLayers(layers, out, box = null) {
+  const { width, height, rgba } = out;
+  const { x0, y0, x1, y1 } = box ?? { x0: 0, y0: 0, x1: width - 1, y1: height - 1 };
+  const shown = layers.filter((l) => !l.hide && l.rgba);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * width + x) * 4;
+    let [r, g, b, a] = [0, 0, 0, 0];
+    for (const l of shown) {
+      const sa = (l.rgba[i + 3] / 255) * (l.opacity ?? 1);
+      if (sa <= 0) continue;
+      const mix = LAYER_MIX[l.blend] ?? LAYER_MIX.MIX;
+      const na = sa + a * (1 - sa);
+      // Where nothing lies below, a layer shows its own colour whatever its blending.
+      const part = (d, s) => ((1 - sa) * a * d + sa * ((1 - a) * s + a * mix(d, s))) / na;
+      [r, g, b, a] = [part(r, l.rgba[i]), part(g, l.rgba[i + 1]), part(b, l.rgba[i + 2]), na];
+    }
+    rgba[i] = r; rgba[i + 1] = g; rgba[i + 2] = b; rgba[i + 3] = a * 255;
+  }
+  return out;
 }
 
 const smooth = (t) => { const x = Math.max(0, Math.min(1, 1 - t)); return x * x * (3 - 2 * x); };
@@ -39,9 +100,9 @@ const maskAt = (mask, x, y, width, height) => {
 /**
  * A round dab in image space at (u, v), `radius` in pixels. Returns the changed box, or null.
  * `tool`: DRAW lays colour; SOFTEN blurs what is there; SMEAR drags colour from where the last dab (`from`) was; CLONE copies from `offset` away (in UV).
- * A `mask` image holds back paint where it is dark.
+ * A `mask` image holds back paint where it is dark, a `stencil` (stencilOf) colours or masks it, `inside` (selectionTest) keeps it within a selection.
  */
-export function paintDabImage(image, u, v, { radius = 16, strength = 1, color = [1, 0, 0], blend = 'MIX', tool = 'DRAW', from = null, offset = [0, 0], mask = null } = {}) {
+export function paintDabImage(image, u, v, { radius = 16, strength = 1, color = [1, 0, 0], blend = 'MIX', tool = 'DRAW', from = null, offset = [0, 0], mask = null, stencil = null, inside = null } = {}) {
   const { width, height, rgba } = image;
   const [cx, cy] = [u * width, (1 - v) * height];
   const [x0, x1] = [Math.max(0, Math.floor(cx - radius)), Math.min(width - 1, Math.ceil(cx + radius))];
@@ -53,23 +114,27 @@ export function paintDabImage(image, u, v, { radius = 16, strength = 1, color = 
     const x = Math.max(0, Math.min(width - 1, Math.round(px)));
     const y = Math.max(0, Math.min(height - 1, Math.round(py)));
     const i = (y * width + x) * 4;
-    return [before[i] / 255, before[i + 1] / 255, before[i + 2] / 255];
+    return [before[i] / 255, before[i + 1] / 255, before[i + 2] / 255, before[i + 3] / 255];
   };
   const [dx, dy] = tool === 'SMEAR' && from ? [(from[0] - u) * width, (v - from[1]) * height] : tool === 'CLONE' ? [offset[0] * width, -offset[1] * height] : [0, 0];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-    if (d >= radius) continue;
-    const k = smooth(d / radius) * strength * maskAt(mask, x, y, width, height);
+    if (d >= radius || (inside && !inside(x + 0.5, y + 0.5))) continue;
+    const under = stencil?.(x, y);
+    let k = smooth(d / radius) * strength * maskAt(mask, x, y, width, height) * (under?.k ?? 1);
     if (!k) continue;
-    let paint = color;
+    let paint = under?.color ?? color;
     let how = blend;
     if (tool === 'SOFTEN') {
-      const sum = [0, 0, 0];
-      for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) { const c = read(x + ox, y + oy); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; }
-      paint = sum.map((c) => c / 25);
+      const sum = [0, 0, 0, 0];
+      for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) { const c = read(x + ox, y + oy); for (let a = 0; a < 3; a++) sum[a] += c[a] * c[3]; sum[3] += c[3]; }
+      if (!sum[3]) continue;
+      paint = sum.slice(0, 3).map((c) => c / sum[3]);
+      k *= sum[3] / 25;
       how = 'MIX';
     } else if (tool === 'SMEAR' || tool === 'CLONE') {
       paint = read(x + dx, y + dy);
+      k *= paint[3];
       how = 'MIX';
     }
     blendPixel(rgba, (y * width + x) * 4, paint, k, how);
@@ -80,10 +145,15 @@ export function paintDabImage(image, u, v, { radius = 16, strength = 1, color = 
 /**
  * A dab on the surface: every texel whose 3D point lies inside the brush sphere is painted, through the mesh's UVs. So the
  * paint crosses seams and islands by itself, and its size on the model does not depend on the UV layout.
+ * `read(p)` gives what SOFTEN, SMEAR and CLONE copy, from anywhere on the surface (surfaceReader); `from`: where the last dab was;
+ * `offset`: from what is painted to what is cloned. `stencil(p)` as in stencilOf, by the place on the surface. `box` grows to hold what changed.
  * Returns the number of texels painted.
  */
-export function texturePaintDab(mesh, image, center, { radius = 0.5, strength = 1, color = [1, 0, 0], blend = 'MIX', normal = null } = {}) {
+export function texturePaintDab(mesh, image, center, { radius = 0.5, strength = 1, color = [1, 0, 0], blend = 'MIX', normal = null, tool = 'DRAW', read = null, from = null, offset = [0, 0, 0], stencil = null, box = null } = {}) {
   if (!mesh.uvs) return 0;
+  const drag = tool === 'SMEAR' && from ? v3.sub(from, center) : offset;
+  const near = radius * 0.2;
+  const taps = [[0, 0, 0], [near, 0, 0], [-near, 0, 0], [0, near, 0], [0, -near, 0], [0, 0, near], [0, 0, -near]];
   const { width, height, rgba } = image;
   // A texel shared by two triangles along a UV edge is painted once in a dab.
   const seen = new Set();
@@ -118,12 +188,30 @@ export function texturePaintDab(mesh, image, center, { radius = 0.5, strength = 
         const key = y * width + x;
         if (seen.has(key)) continue;
         seen.add(key);
-        blendPixel(rgba, key * 4, color, smooth(d / radius) * strength, blend);
+        const under = stencil?.(p);
+        let [paint, how] = [under?.color ?? color, blend];
+        if (tool !== 'DRAW' && read) {
+          how = 'MIX';
+          if (tool === 'SOFTEN') { const c = taps.map((o) => read(v3.add(p, o))); paint = [0, 1, 2].map((n) => c.reduce((s, x) => s + x[n], 0) / c.length); } else paint = read(v3.add(p, drag));
+        }
+        blendPixel(rgba, key * 4, paint, smooth(d / radius) * strength * (under?.k ?? 1), how);
+        if (box) { box.x0 = Math.min(box.x0 ?? x, x); box.x1 = Math.max(box.x1 ?? x, x); box.y0 = Math.min(box.y0 ?? y, y); box.y1 = Math.max(box.y1 ?? y, y); }
         painted++;
       }
     }
   });
   return painted;
+}
+
+/** The picture's colour at the place on a surface nearest to a point: `nearest` is surfaceIndex(mesh). The picture is read as it is at each call. */
+export function surfaceReader(mesh, image, nearest) {
+  return (p) => {
+    const hit = nearest(p);
+    const uv = mesh.uvs?.[hit.face];
+    if (!uv) return [0, 0, 0];
+    const at = [0, 1].map((k) => hit.corners.reduce((s, c, i) => s + uv[c][k] * hit.weights[i], 0));
+    return samplePixel(image, at[0], at[1]).slice(0, 3);
+  };
 }
 
 /** Fills the image with a colour. */

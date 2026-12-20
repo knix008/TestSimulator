@@ -1,68 +1,29 @@
-// A .blend file as a scene: objects and parents, meshes with weights and shape keys, materials, modifiers, constraints, armatures, lights,
-// cameras and animation. Fields are found by name through the file's own struct table (blendfile.js), so it follows the version that saved it.
+// A .blend file as a scene: objects, parents and collections, meshes with weights and shape keys, curves, texts, surfaces, metaballs, lattices,
+// hair and drawings, node trees, modifiers, constraints, armatures, lights, cameras, physics and animation. Fields are found by name through the file's own struct table (blendfile.js), so it follows the version that saved it.
 // Nothing in the file is run: scripts and drivers stay behind. Checked against a real Blender: npm run verify:blender.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { evalFCurve, insertKey } from './anim.js';
 import { createBone, createBoneConstraint, restBoneMatrix, rollFromAxes } from './armature.js';
 import { blendObjectMatrix, follow, listOf, openBlend, readBlendMesh, record } from './blendfile.js';
-import { addObject, createConstraint, defaultCamera, defaultLight, defaultMaterial, setFrame } from './doc.js';
-import { addLink, createNode, defaultShaderGraph } from './nodes.js';
+import { readGreasePencil, readOldDrawing } from './blenddrawings.js';
+import { lookReader, nameOf } from './blendmaterials.js';
+import { readSculptedDetail } from './blendmultires.js';
+import { followed, readNodesModifier, readProperties } from './blendnodes.js';
+import { readCloth, readDeflect, readDynamicPaint, readFluid, readHairKeys, readParticles, readRigidBody, readRigidConstraint, readSoftBody } from './blendphysics.js';
+import { finishConstraint, readDrawingModifier, readModifier, recordAt, settingsOf, tidy } from './blendsettings.js';
+import { groupNames, readCurve, readHairCurves, readLattice, readMeta, readPointCloud, readSurface, readText } from './blendshapes.js';
+import { GEOMETRY_TYPES, addObject, createConstraint, defaultCamera, defaultLight, evaluatedMesh, getObject, newId, setFrame, worldMatrix } from './doc.js';
+import { readCamera } from './blendcamera.js';
+import { readVolume } from './blendvolume.js';
+import { defaultLightProbe } from './lightprobes.js';
+import { v3 } from './mesh.js';
+import { bindModifier } from './modifiers.js';
 
 const DEG = 180 / Math.PI;
-const nameOf = (rec, fallback) => (rec.sub('id')?.get('name') ?? `XX${fallback}`).slice(2);
-const OB = { EMPTY: 0, MESH: 1, CURVE: 2, LIGHT: 10, CAMERA: 11, ARMATURE: 25 };
+const OB = { EMPTY: 0, MESH: 1, CURVE: 2, SURFACE: 3, TEXT: 4, META: 5, LIGHT: 10, CAMERA: 11, SPEAKER: 12, LIGHT_PROBE: 13, LATTICE: 22, ARMATURE: 25, OLD_DRAWING: 26, HAIR: 27, POINTS: 28, VOLUME: 29, DRAWING: 30 };
+const OB_WORDS = { [OB.SPEAKER]: 'a speaker', [OB.VOLUME]: 'a volume' };
 const QUATERNION = 0;
 const AXIS_ANGLE = -1;
-
-const base64 = (bytes) => {
-  if (typeof btoa === 'function') { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); }
-  return Buffer.from(bytes).toString('base64');
-};
-
-// ─────────────── modifiers
-
-/** Struct name in the file to this program's modifier. A null result means it cannot be carried over; the caller reports it. */
-const MODIFIER_READERS = {
-  SubsurfModifierData: (m) => ({ type: 'SUBSURF', levels: m.get('levels') ?? 1 }),
-  MirrorModifierData: (m) => { const flag = m.get('flag') ?? 0; return { type: 'MIRROR', x: !!(flag & 8), y: !!(flag & 16), z: !!(flag & 32), merge: !(flag & 128), mergeDistance: m.get('tolerance') ?? 0.001 }; },
-  ArrayModifierData: (m, c) => {
-    const type = m.get('offset_type') ?? 2;
-    const [constant, relative] = [m.get('offset') ?? [0, 0, 0], m.get('scale') ?? [0, 0, 0]];
-    const size = c.size();
-    const axis = (k) => ((type & 1) ? constant[k] : 0) + ((type & 2) ? relative[k] * size[k] : 0);
-    return { type: 'ARRAY', count: m.get('count') ?? 2, offsetX: axis(0), offsetY: axis(1), offsetZ: axis(2) };
-  },
-  SolidifyModifierData: (m) => ({ type: 'SOLIDIFY', thickness: m.get('offset') ?? 0.01 }),
-  BevelModifierData: (m) => ({ type: 'BEVEL', width: m.get('value') ?? 0.1, segments: m.get('res') ?? 1, profile: m.get('profile') ?? 0.5, affect: (m.get('affect_type') ?? 1) === 0 ? 'VERTICES' : 'EDGES', angle: (m.get('bevel_angle') ?? 0.5236) * DEG }),
-  DecimateModifierData: (m) => { const mode = m.get('mode') ?? 0; return mode === 1 ? null : { type: 'DECIMATE', mode: mode === 2 ? 'PLANAR' : 'COLLAPSE', ratio: m.get('percent') ?? 1, angle: (m.get('angle') ?? 0.087) * DEG }; },
-  BooleanModifierData: (m, c) => ({ type: 'BOOLEAN', operation: ['INTERSECT', 'UNION', 'DIFFERENCE'][m.get('operation') ?? 2] ?? 'DIFFERENCE', object: c.link(m.get('object')) }),
-  ScrewModifierData: (m) => ({ type: 'SCREW', angle: (m.get('angle') ?? 6.283) * DEG, steps: m.get('steps') ?? 16, height: m.get('screw_ofs') ?? 0, axis: 'XYZ'[m.get('axis') ?? 2] ?? 'Z' }),
-  WeldModifierData: (m) => ({ type: 'WELD', distance: m.get('merge_dist') ?? 0.001 }),
-  WireframeModifierData: (m) => ({ type: 'WIREFRAME', thickness: m.get('offset') ?? 0.02 }),
-  TriangulateModifierData: () => ({ type: 'TRIANGULATE' }),
-  EdgeSplitModifierData: (m) => ({ type: 'EDGE_SPLIT', angle: (m.get('split_angle') ?? 0.5236) * DEG }),
-  BuildModifierData: (m) => ({ type: 'BUILD', start: m.get('start') ?? 1, length: m.get('length') ?? 100 }),
-  MaskModifierData: (m) => ({ type: 'MASK', group: m.get('vgroup') ?? '', invert: !!((m.get('flag') ?? 0) & 1) }),
-  RemeshModifierData: (m, c) => {
-    const mode = ['BLOCKS', 'SMOOTH', 'SHARP', 'VOXEL'][m.get('mode') ?? 3] ?? 'VOXEL';
-    if (mode === 'VOXEL') return { type: 'REMESH', mode, voxelSize: m.get('voxel_size') ?? 0.1, smooth: true };
-    // Octree cells: the longest side, widened by its scale setting, halved depth times.
-    return { type: 'REMESH', mode, voxelSize: Math.max(...c.size()) / Math.max(1e-6, m.get('scale') ?? 0.9) / 2 ** (m.get('depth') ?? 4), smooth: false };
-  },
-  MultiresModifierData: (m) => ({ type: 'MULTIRES', levels: m.get('lvl') ?? 1, total: m.get('totlvl') ?? 1 }),
-  SkinModifierData: () => ({ type: 'SKIN', method: 'QUADS' }),
-  DisplaceModifierData: (m) => ({ type: 'DISPLACE', strength: m.get('strength') ?? 1, midlevel: m.get('midlevel') ?? 0.5 }),
-  WaveModifierData: (m) => ({ type: 'WAVE', height: m.get('height') ?? 0.5, width: m.get('width') ?? 1.5, speed: m.get('speed') ?? 0.25 }),
-  SmoothModifierData: (m) => ({ type: 'SMOOTH', factor: m.get('fac') ?? 0.5, iterations: m.get('repeat') ?? 1 }),
-  SimpleDeformModifierData: (m) => {
-    const mode = ['', 'TWIST', 'BEND', 'TAPER', 'STRETCH'][m.get('mode') ?? 1] ?? 'TWIST';
-    return { type: 'SIMPLE_DEFORM', mode, angle: (m.get('factor') ?? 0.785) * DEG, factor: m.get('factor') ?? 0.785, axis: 'XYZ'[m.get('deform_axis') ?? 0] ?? 'X' };
-  },
-  CastModifierData: (m) => ({ type: 'CAST', factor: m.get('fac') ?? 0.5, radius: m.get('radius') ?? 0 }),
-  ShrinkwrapModifierData: (m, c) => ({ type: 'SHRINKWRAP', object: c.link(m.get('target')), offset: m.get('keepDist') ?? 0 }),
-  LatticeModifierData: (m, c) => ({ type: 'LATTICE', object: c.link(m.get('object')) }),
-  ArmatureModifierData: (m, c) => ({ type: 'ARMATURE', object: c.link(m.get('object')) }),
-};
 
 /** Struct name to constraint. Only the data block says which kind a constraint is across versions. */
 const CONSTRAINT_READERS = {
@@ -245,118 +206,237 @@ function channelTransform(rec, curves, frame, paths) {
 
 const unwrap = (angle, previous) => (previous == null ? angle : angle + Math.round((previous - angle) / 360) * 360);
 
-// ─────────────── materials
-
-function readMaterial(file, doc, block, memo) {
-  if (memo.has(block.old)) return memo.get(block.old);
-  const ma = record(file, file.structs[block.index], block.data);
-  const mat = { ...defaultMaterial(nameOf(ma, 'Material')), baseColor: [ma.get('r') ?? 0.8, ma.get('g') ?? 0.8, ma.get('b') ?? 0.8], metallic: ma.get('metallic') ?? 0, roughness: ma.get('roughness') ?? 0.5 };
-  doc.materials.push(mat);
-  memo.set(block.old, mat);
-  const treeBlock = follow(file, ma.get('nodetree'));
-  if (!treeBlock) return mat;
-  const tree = record(file, file.structs[treeBlock.index], treeBlock.data);
-  const nodes = listOf(file, tree.sub('nodes'));
-  const principled = nodes.find((n) => n.get('idname') === 'ShaderNodeBsdfPrincipled');
-  if (!principled) return mat;
-  const socket = (name) => {
-    const s = listOf(file, principled.sub('inputs')).find((x) => x.get('name') === name);
-    const value = s && follow(file, s.get('default_value'));
-    return value ? record(file, file.structs[value.index], value.data).get('value') : null;
-  };
-  const color = socket('Base Color');
-  if (color) mat.baseColor = color.slice(0, 3);
-  mat.metallic = socket('Metallic') ?? mat.metallic;
-  mat.roughness = socket('Roughness') ?? mat.roughness;
-  // A packed picture on Base Color. One kept as an outside file cannot be read from here.
-  const inputs = listOf(file, principled.sub('inputs'));
-  const base = inputs.find((x) => x.get('name') === 'Base Color');
-  const link = listOf(file, tree.sub('links')).find((l) => base && l.old('tosock') === base.address);
-  const source = link && nodes.find((n) => n.address === link.get('fromnode') && n.get('idname') === 'ShaderNodeTexImage');
-  const imageBlock = source && follow(file, source.get('id'));
-  if (imageBlock) {
-    const image = record(file, file.structs[imageBlock.index], imageBlock.data);
-    const packed = listOf(file, image.sub('packedfiles'))[0];
-    const holder = packed && follow(file, packed.get('packedfile'));
-    const pf = holder && record(file, file.structs[holder.index], holder.data);
-    const bytes = pf && follow(file, pf.get('data'));
-    if (bytes) {
-      const raw = file.bytes.subarray(bytes.data, bytes.data + (pf.get('size') ?? bytes.size));
-      const mime = raw[0] === 0xff ? 'image/jpeg' : 'image/png';
-      const entry = { id: `img_blend_${imageBlock.old}`, name: nameOf(image, 'Image'), dataUrl: `data:${mime};base64,${base64(raw)}` };
-      if (!(doc.images ??= []).some((x) => x.id === entry.id)) doc.images.push(entry);
-      mat.useNodes = true;
-      mat.nodes = defaultShaderGraph(mat);
-      const bsdf = mat.nodes.nodes.find((n) => n.type === 'BSDF_PRINCIPLED');
-      const tex = createNode('TEX_IMAGE', bsdf.x - 280, bsdf.y, { image: entry.id });
-      mat.nodes.nodes.push(tex);
-      addLink(mat.nodes, tex.id, 'Color', bsdf.id, 'Base Color');
-    }
-  }
-  return mat;
-}
-
-// ─────────────── curves
-
-/** A spline's line as Blender draws it. Handles and knots are this program's points then: its own splines have neither. */
-function readSpline(file, nurb, resolution) {
-  const kind = nurb.get('type') ?? 0;
-  const count = nurb.get('pntsu') ?? 0;
-  const cyclic = !!((nurb.get('flagu') ?? 0) & 1);
-  const steps = Math.max(1, nurb.get('resolu') || resolution || 12);
-  if (kind === 1) {
-    const block = follow(file, nurb.get('bezt'));
-    if (!block) return null;
-    const struct = file.structs[block.index];
-    const keys = Array.from({ length: count }, (_, i) => record(file, struct, block.data + i * struct.size).get('vec'));
-    const points = [];
-    const segments = cyclic ? count : count - 1;
-    for (let i = 0; i < segments; i++) {
-      const [a, b] = [keys[i], keys[(i + 1) % count]];
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        const m = 1 - t;
-        points.push([0, 1, 2].map((k) => m * m * m * a[3 + k] + 3 * m * m * t * a[6 + k] + 3 * m * t * t * b[k] + t * t * t * b[3 + k]));
-      }
-    }
-    if (!cyclic) points.push(keys[count - 1].slice(3, 6));
-    return { kind: 'POLY', cyclic, points };
-  }
-  const block = follow(file, nurb.get('bp'));
-  if (!block) return null;
-  const struct = file.structs[block.index];
-  const control = Array.from({ length: count }, (_, i) => record(file, struct, block.data + i * struct.size).get('vec'));
-  if (kind === 0) return { kind: 'POLY', cyclic, points: control.map((v) => v.slice(0, 3)) };
-  // NURBS, by de Boor: weights in the fourth place, clamped at the ends when asked.
-  const order = Math.min(count, Math.max(2, nurb.get('orderu') ?? 4));
-  const endpoint = !!((nurb.get('flagu') ?? 0) & 2);
-  const knots = Array.from({ length: count + order }, (_, i) => (endpoint ? Math.max(0, Math.min(count - order + 1, i - order + 1)) : i));
-  const [lo, hi] = endpoint ? [0, count - order + 1] : [order - 1, count];
-  const total = Math.max(2, steps * (count - order + 1));
-  const points = [];
-  for (let n = 0; n <= total; n++) {
-    const x = lo + ((hi - lo) * n) / total;
-    let span = order - 1;
-    while (span < count - 1 && x >= knots[span + 1]) span++;
-    const d = Array.from({ length: order }, (_, j) => { const v = control[span - order + 1 + j]; const w = v[3] || 1; return [v[0] * w, v[1] * w, v[2] * w, w]; });
-    for (let r = 1; r < order; r++) for (let j = order - 1; j >= r; j--) {
-      const i = span - order + 1 + j;
-      const denominator = knots[i + order - r] - knots[i];
-      const a = denominator ? (x - knots[i]) / denominator : 0;
-      d[j] = d[j].map((c, k) => (1 - a) * d[j - 1][k] + a * c);
-    }
-    points.push([d[order - 1][0] / d[order - 1][3], d[order - 1][1] / d[order - 1][3], d[order - 1][2] / d[order - 1][3]]);
-  }
-  return { kind: 'POLY', cyclic: false, points };
-}
-
-function readCurve(file, data) {
-  const resolution = data.get('resolu') ?? 12;
-  const splines = listOf(file, data.sub('nurb')).map((n) => readSpline(file, n, resolution)).filter(Boolean);
-  return { splines, bevelDepth: data.get('bevel_radius') ?? data.get('ext2') ?? 0, resolution: 1 };
-}
-
 // ─────────────── the scene
+
+const EMPTY_SHAPES = { 1: 'ARROWS', 2: 'PLAIN_AXES', 3: 'CIRCLE', 4: 'ARROWS', 5: 'CUBE', 6: 'SPHERE', 7: 'CIRCLE' };
+/** What an empty shows, and the collection it stands for. */
+function readEmpty(ob, places, say) {
+  const shape = ob.get('empty_drawtype') ?? 2;
+  if (shape === 8 && follow(places.file, ob.get('data'))) say('the picture it shows');
+  const data = { display: EMPTY_SHAPES[shape] ?? 'PLAIN_AXES', size: tidy(ob.get('empty_drawsize') ?? 1) };
+  if ((ob.get('transflag') ?? 0) & 256) { const id = places.idOf(ob.get('dup_group') ?? ob.get('instance_collection')); if (id) data.instanceCollection = id; }
+  return data;
+}
+
+/** A light probe: the sphere, the plane or the volume. What was baked stays behind; baking again makes it. */
+function readProbe(lp) {
+  const kind = { 0: 'SPHERE', 1: 'PLANE', 2: 'VOLUME' }[lp.get('type') ?? 0] ?? 'SPHERE';
+  const p = defaultLightProbe(kind);
+  const set = (key, field) => { const v = lp.get(field); if (v != null) p[key] = tidy(v); };
+  set('falloff', 'falloff');
+  if (kind !== 'PLANE') { set('clipStart', 'clipsta'); set('clipEnd', 'clipend'); set('intensity', 'intensity'); }
+  if (kind !== 'VOLUME') set('distance', 'distinf');
+  if (kind === 'SPHERE') { p.influence = lp.get('attenuation_type') === 1 ? 'BOX' : 'ELLIPSOID'; p.parallax = lp.get('parallax_type') === 1 ? 'BOX' : 'ELLIPSOID'; p.customParallax = Boolean((lp.get('flag') ?? 0) & 1); set('parallaxDistance', 'distpar'); }
+  if (kind === 'PLANE') set('clipOffset', 'clipsta');
+  if (kind === 'VOLUME') { p.resolution = ['x', 'y', 'z'].map((a) => lp.get(`grid_resolution_${a}`) ?? 4); set('normalBias', 'grid_normal_bias'); set('facing', 'grid_facing_bias'); set('validity', 'grid_validity_threshold'); }
+  return p;
+}
+
+/**
+ * The file's collections as the document's: a tree under the scene's own, with what is hidden or left out of the view. A collection no scene holds is
+ * there for its instances only, so it is left out of the view here. Returns how to find each object's place in them.
+ */
+function readCollections(file, doc) {
+  const ids = new Map();
+  const holders = new Map();
+  const hidden = new Set();
+  const names = new Map();
+  const scene = activeScene(file);
+  const layer = scene && currentLayer(file, scene);
+  const states = new Map();
+  const note = (list) => { for (const l of listOf(file, list)) { states.set(l.get('collection'), l.get('flag') ?? 0); note(l.sub('layer_collections')); } };
+  if (layer) {
+    note(layer.sub('layer_collections'));
+    for (const b of listOf(file, layer.sub('object_bases'))) if ((b.get('flag') ?? 0) & 256) hidden.add(b.get('object'));
+  }
+  const root = doc.collections.find((c) => !c.parent)?.id ?? 'col_root';
+  const join = (rec, pointer, id) => { for (const o of listOf(file, rec.sub('gobject'))) { const ob = o.get('ob'); if (!holders.has(ob)) holders.set(ob, []); holders.get(ob).push(id ?? pointer); } };
+  const add = (pointer, parent, loose) => {
+    if (ids.has(pointer)) return;
+    const rec = recordAt(file, pointer);
+    if (!rec) return;
+    const name = nameOf(rec, 'Collection');
+    // The collection a new document comes with, still empty, takes the place of the one of its name.
+    let col = doc.collections.find((c) => c.name === name && c.parent === parent && ![...ids.values()].includes(c.id) && !doc.objects.some((o) => o.collection === c.id));
+    if (!col) { col = { id: newId('col'), name, parent, hide: false, exclude: false }; doc.collections.push(col); }
+    const [flag, view] = [rec.get('flag') ?? 0, states.get(pointer) ?? 0];
+    if (loose || view & 16) col.exclude = true;
+    if (flag & 1 || view & 128) col.hide = true;
+    const at = rec.get('dupli_ofs') ?? rec.get('instance_offset');
+    if (at?.some(Boolean)) col.instanceOffset = tidy(at);
+    ids.set(pointer, col.id);
+    names.set(col.id, name);
+    join(rec, pointer, col.id);
+    for (const child of listOf(file, rec.sub('children'))) add(child.get('collection'), col.id, false);
+  };
+  const master = scene && recordAt(file, scene.get('master_collection'));
+  const top = doc.activeCollection;
+  if (master) { join(master, null, top); for (const child of listOf(file, master.sub('children'))) add(child.get('collection'), root, false); }
+  // The lists a rigid body world keeps its members in are not the user's collections.
+  const world = recordAt(file, scene?.get('rigidbody_world'));
+  const lists = new Set([world?.get('group'), world?.get('constraints')]);
+  const loose = file.blocks.filter((b) => b.code === 'GR' && !ids.has(b.old) && !lists.has(b.old));
+  const inside = new Set(loose.flatMap((b) => listOf(file, record(file, file.structs[b.index], b.data).sub('children')).map((x) => x.get('collection'))));
+  for (const b of loose) if (!inside.has(b.old)) add(b.old, root, Boolean(master));
+  return {
+    file, hidden, idOf: (pointer) => ids.get(pointer) ?? null, home: (pointer) => holders.get(pointer)?.[0] ?? null,
+    others: (pointer) => [...new Set(holders.get(pointer) ?? [])].slice(1).map((id) => names.get(id) ?? 'Scene Collection'),
+  };
+}
+
+function activeScene(file) {
+  const head = file.blocks.find((b) => b.code === 'GLOB');
+  const current = head && recordAt(file, record(file, file.structs[head.index], head.data).get('curscene'));
+  if (current) return current;
+  const first = file.blocks.find((b) => b.code === 'SC');
+  return first ? record(file, file.structs[first.index], first.data) : null;
+}
+function currentLayer(file, scene) {
+  const head = file.blocks.find((b) => b.code === 'GLOB');
+  const current = head && recordAt(file, record(file, file.structs[head.index], head.data).get('cur_view_layer'));
+  return current?.structName === 'ViewLayer' ? current : listOf(file, scene.sub('view_layers'))[0] ?? null;
+}
+
+/** The world, the compositor and the camera of the file's current scene, where the document has none of its own. */
+/** The pixels a scene renders. */
+const sizeOf = (r) => { const part = (r?.get('size') ?? 100) / 100; return [(r?.get('xsch') ?? 1920) * part, (r?.get('ysch') ?? 1080) * part]; };
+
+function readScene(file, doc, looks, link, left) {
+  const scene = activeScene(file);
+  if (!scene) return;
+  looks.world(scene.get('world'));
+  looks.compositor(scene.get('compositing_node_group') ?? scene.get('nodetree'), scene.get('use_nodes'), sizeOf(scene.sub('r')));
+  const camera = link(scene.get('camera'));
+  if (camera && !doc.activeCamera) doc.activeCamera = camera;
+  if (file.blocks.filter((b) => b.code === 'SC').length > 1) left.add(`Scenes: everything came into one; the look is that of ${nameOf(scene, 'Scene')}`);
+}
+
+/** Simulations that are modifiers in the file and the object's own here. False: nothing to say about it. */
+const PHYSICS = {
+  ClothModifierData: (m, c) => { const cloth = readCloth(c.file, m, c); return cloth && { cloth }; },
+  SoftbodyModifierData: (m, c, ob) => { const soft = recordAt(c.file, ob.get('soft')); return soft && { softBody: readSoftBody(c.file, soft, ob.get('softflag') ?? 0, c) }; },
+  CollisionModifierData: () => false,
+  FluidModifierData: (m, c) => { const made = readFluid(c.file, m, c); if (made?.obstacle) return { collision: { friction: 0.5, absorption: 0 } }; return made ?? ((m.get('type') ?? 0) === 0 ? false : null); },
+  DynamicPaintModifierData: (m, c) => { const dynamicPaint = readDynamicPaint(c.file, m, c); return dynamicPaint && { dynamicPaint }; },
+};
+
+/** Tells `set` the size of what reaches one modifier, through those before it. */
+function sizeBefore(doc, obj, mod, set) {
+  if (obj.modifiers[0] === mod && obj.type === 'MESH') return;
+  evaluatedMesh(doc, obj, { bind: { mod, found: (mesh) => {
+    if (!mesh.verts.length) return;
+    const [lo, hi] = [[1e30, 1e30, 1e30], [-1e30, -1e30, -1e30]];
+    for (const v of mesh.verts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
+    set(hi.map((x, k) => x - lo[k]));
+  } } });
+}
+const drawnSize = (obj) => {
+  const all = obj.data.layers.flatMap((l) => l.strokes.flatMap((s) => s.points));
+  return all.length ? [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k])) - Math.min(...all.map((p) => p[k]))) : [0, 0, 0];
+};
+
+/**
+ * Combed hair as this program keeps it. The file has each strand in the axes of the face it grows from (the normal, the edge from its first to its
+ * third corner, and across) at its root; here it is the axes of one triangle of the face, along that triangle's first edge.
+ */
+/** How each point of a Surface Deform hangs on its target: [[point, [{ kind, verts, weights, out, share }…]]…]. */
+function surfaceBinds(file, m) {
+  const block = follow(file, m.get('verts'));
+  if (!block) return [];
+  const struct = file.structs[block.index];
+  const numbers = (pointer, n, get) => { const b = follow(file, pointer); return b ? Array.from({ length: n }, (_, i) => file.view[get](b.data + i * 4, file.little)) : []; };
+  return Array.from({ length: m.get('numverts') ?? 0 }, (_, i) => {
+    const point = record(file, struct, block.data + i * struct.size);
+    const list = follow(file, point.get('binds'));
+    if (!list) return [i, []];
+    const kind = file.structs[list.index];
+    return [point.get('vertex_idx') ?? i, Array.from({ length: point.get('numbinds') ?? 0 }, (_, k) => {
+      const b = record(file, kind, list.data + k * kind.size);
+      const mode = b.get('mode');
+      const n = b.get('numverts');
+      return { kind: mode, verts: numbers(b.get('vert_inds'), n, 'getUint32'), weights: numbers(b.get('vert_weights'), mode === 1 ? n : 3, 'getFloat32'), out: b.get('normal_dist'), share: b.get('influence') };
+    })];
+  });
+}
+/** Where those points are when the target's vertices are at `target`. */
+function hangingPoints(binds, target) {
+  return binds.filter(([, list]) => list.length).map(([i, list]) => {
+    let at = [0, 0, 0];
+    for (const { kind, verts, weights, out, share } of list) {
+      const p = verts.map((v) => target[v] ?? [0, 0, 0]);
+      const around = p.reduce((n, a, k) => v3.add(n, v3.cross(a, p[(k + 1) % p.length])), [0, 0, 0]);
+      // On a triangle, on a whole face, or between a side and the middle of the face.
+      const on = kind === 2 ? [p[0], p[1], v3.mul(p.reduce((s, a) => v3.add(s, a), [0, 0, 0]), 1 / p.length)] : p;
+      const q = weights.reduce((s, w, k) => v3.add(s, v3.mul(on[k] ?? [0, 0, 0], w)), [0, 0, 0]);
+      at = v3.add(at, v3.mul(v3.add(q, v3.mul(v3.norm(around), out)), share));
+    }
+    return [i, at];
+  });
+}
+
+export function rootedStrands(mesh, keys) {
+  const tidied = (p) => p.map((x) => Math.round(x * 1e6) / 1e6);
+  // Vertex 0 never stands last there, as a last 0 means there is no such corner.
+  const turned = (p) => (p.length === 3 ? (p[2] === 0 ? [p[1], p[2], p[0]] : p) : p[2] === 0 || p[3] === 0 ? [p[2], p[3], p[0], p[1]] : p);
+  // Roots are counted over triangles and quads: a face with more corners stands there as its triangles.
+  const pieces = mesh.faces.flatMap((face, f) => (face.length < 5 ? [{ f, piece: turned(face) }] : clipEars(face.map((v) => mesh.verts[v])).map((t) => ({ f, piece: turned(t.map((k) => face[k])) }))));
+  return keys.map(({ face: at, where, points, weights }) => {
+    if (!pieces[at]) return null;
+    const { f, piece } = pieces[at];
+    const face = mesh.faces[f];
+    const [a, b, c] = [0, 1, 2].map((k) => mesh.verts[piece[k]]);
+    const normal = v3.norm(v3.cross(v3.sub(b, a), v3.sub(c, a)));
+    const up = v3.norm(v3.sub(b, a));
+    const side = v3.cross(up, normal);
+    const root = piece.reduce((sum, v, k) => v3.add(sum, v3.mul(mesh.verts[v], where[k] ?? 0)), [0, 0, 0]);
+    const world = points.map((p) => v3.add(root, v3.add(v3.mul(side, p[0]), v3.add(v3.mul(up, p[1]), v3.mul(normal, p[2])))));
+    // Which triangle of the face the root is in, and where in it.
+    let best = null;
+    for (let t = 0; t + 2 < face.length; t++) {
+      const [p, q, r] = [face[0], face[t + 1], face[t + 2]].map((v) => mesh.verts[v]);
+      const w = weightsAt(root, p, q, r);
+      const low = Math.min(...w);
+      if (!best || low > best.low) best = { t, w, low, p, q, r };
+    }
+    const x = v3.norm(v3.sub(best.q, best.p));
+    const z = v3.norm(v3.cross(v3.sub(best.q, best.p), v3.sub(best.r, best.p)));
+    const y = v3.cross(z, x);
+    const foot = v3.add(v3.mul(best.p, best.w[0]), v3.add(v3.mul(best.q, best.w[1]), v3.mul(best.r, best.w[2])));
+    return { f, t: best.t, b: tidied(best.w), pts: world.map((p) => { const d = v3.sub(p, foot); return tidied([v3.dot(d, x), v3.dot(d, y), v3.dot(d, z)]); }), w: weights };
+  }).filter(Boolean);
+}
+/** A polygon cut into triangles ear by ear, taking every other corner, the way the file counts them: [[corner, corner, corner]…]. */
+export function clipEars(points) {
+  const normal = points.reduce((n, p, i) => v3.add(n, v3.cross(p, points[(i + 1) % points.length])), [0, 0, 0]);
+  const turn = (a, b, c) => v3.dot(v3.cross(v3.sub(points[b], points[a]), v3.sub(points[c], points[b])), normal);
+  const left = points.map((_, i) => i);
+  const step = (i, by) => (i + by + left.length) % left.length;
+  const ear = (i) => {
+    const [a, b, c] = [left[step(i, -1)], left[i], left[step(i, 1)]];
+    if (turn(a, b, c) < 0) return false;
+    return !left.some((p, k) => p !== a && p !== b && p !== c && turn(left[step(k, -1)], p, left[step(k, 1)]) <= 0 && turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0);
+  };
+  const out = [];
+  let from = 0;
+  let way = 1;
+  while (left.length > 3) {
+    let i = from;
+    for (let n = 0; n < left.length && !ear(i); n++) i = step(i, way);
+    out.push([left[step(i, -1)], left[i], left[step(i, 1)]]);
+    left.splice(i, 1);
+    // Two corners further on, so that the triangles do not all meet in one.
+    from = way > 0 ? step(i, 1) : step(i, -2);
+    if (turn(left[step(from, -1)], left[from], left[step(from, 1)]) <= 0) { from = step(from, way); way = -way; }
+  }
+  return [...out, left];
+}
+function weightsAt(p, a, b, c) {
+  const [u, v, w] = [v3.sub(b, a), v3.sub(c, a), v3.sub(p, a)];
+  const [uu, uv, vv, wu, wv] = [v3.dot(u, u), v3.dot(u, v), v3.dot(v, v), v3.dot(w, u), v3.dot(w, v)];
+  const d = uu * vv - uv * uv || 1e-30;
+  const [s, t] = [(vv * wu - uv * wv) / d, (uu * wv - uv * wu) / d];
+  return [1 - s - t, s, t];
+}
 
 /**
  * Adds what the file holds to the document and returns the new objects, with `left` listing in words what could not come along
@@ -369,28 +449,35 @@ export function importBlendScene(doc, input) {
   const created = [];
   const left = new Set();
   const made = new Map();
-  const materials = new Map();
+  const parts = [];
+  /** What can only be settled when every object is in its place. */
+  const last = [];
   const rigs = new Map();
   /** Actions read for Action constraints, by their place in the file. */
   const actions = new Map();
 
-  // First the objects themselves, so that anything can point at anything.
+  const places = readCollections(file, doc);
+  const link = (pointer) => (pointer && made.has(pointer) ? made.get(pointer).id : null);
+  const looks = lookReader(file, doc, left, { object: link, collection: places.idOf });
+  /** Datablocks that several objects share are read once for each, so that each can be changed. Names are Blender's own. */
+  for (const [old, ob] of blocks) {
+    const obj = addObject(doc, { type: 'EMPTY', name: nameOf(ob, 'Object') });
+    made.set(old, obj);
+    created.push(obj);
+  }
+
+  // First what the objects are, so that anything can point at anything.
   for (const [old, ob] of blocks) {
     const type = ob.get('type');
+    const obj = made.get(old);
     const name = nameOf(ob, 'Object');
+    const say = (text) => left.add(`${name}: ${text}`);
     const dataBlock = follow(file, ob.get('data'));
     const data = dataBlock ? record(file, file.structs[dataBlock.index], dataBlock.data) : null;
     let props = null;
     if (type === OB.MESH && dataBlock?.code === 'ME') {
       const { mesh } = readBlendMesh(file, dataBlock, ob);
-      const slots = follow(file, data.get('mat'));
-      const total = data.get('totcol') ?? 0;
-      const ids = [];
-      for (let i = 0; slots && i < total; i++) {
-        const m = follow(file, file.ptr(slots.data + i * file.pointer));
-        if (m) ids.push(readMaterial(file, doc, m, materials).id);
-      }
-      props = { type: 'MESH', data: mesh, materials: ids };
+      props = { type: 'MESH', data: mesh };
     } else if (type === OB.ARMATURE && data) {
       const bones = [];
       const binds = [];
@@ -413,37 +500,69 @@ export function importBlendScene(doc, input) {
     } else if (type === OB.LIGHT && data) {
       const kind = { 0: 'POINT', 1: 'SUN', 2: 'SPOT', 4: 'AREA' }[data.get('type')] ?? 'POINT';
       const light = defaultLight(kind);
-      light.color = [data.get('r') ?? 1, data.get('g') ?? 1, data.get('b') ?? 1];
-      light.energy = data.get('energy') ?? data.get('energy_new') ?? light.energy;
-      light.radius = data.get('radius') ?? data.get('area') ?? light.radius;
-      light.spotSize = (data.get('spotsize') ?? 0.785) * DEG;
-      light.spotBlend = data.get('spotblend') ?? light.spotBlend;
-      light.size = data.get('area_size') ?? data.get('area') ?? light.size;
+      light.color = [data.get('r') ?? 1, data.get('g') ?? 1, data.get('b') ?? 1].map(tidy);
+      light.energy = tidy(data.get('energy_new') ?? data.get('energy') ?? light.energy);
+      const stops = data.get('exposure') ?? 0;
+      light.radius = tidy(data.get('radius') ?? data.get('area') ?? light.radius);
+      // A sun is as wide as the angle it is seen under.
+      if (kind === 'SUN' && data.has('sun_angle')) light.radius = tidy(data.get('sun_angle') / 2);
+      light.spotSize = tidy((data.get('spotsize') ?? 0.785) * DEG);
+      light.spotBlend = tidy(data.get('spotblend') ?? light.spotBlend);
+      light.size = tidy(data.get('area_size') ?? data.get('area') ?? light.size);
+      if (data.get('mode') != null && !(data.get('mode') & 1)) light.castShadow = false;
+      const shape = data.get('area_shape') ?? 0;
+      if (kind === 'AREA' && (shape !== 0 || (data.get('area_spread') ?? Math.PI) < 3.14)) say(`${shape ? `the area is ${['', 'a rectangle', '', '', 'a disk', 'an ellipse'][shape] ?? 'of another shape'}, here a square` : 'the spread of the area light'}`);
+      if (stops) light.energy = tidy(light.energy * 2 ** stops);
+      looks.lightTree(data, light, name);
       props = { type: 'LIGHT', data: light };
     } else if (type === OB.CAMERA && data) {
-      const camera = defaultCamera();
-      camera.kind = data.get('type') === 1 ? 'ORTHO' : 'PERSP';
-      camera.lens = data.get('lens') ?? camera.lens;
-      camera.sensor = data.get('sensor_x') ?? camera.sensor;
-      camera.clipStart = data.get('clip_start') ?? data.get('clipsta') ?? camera.clipStart;
-      camera.clipEnd = data.get('clip_end') ?? data.get('clipend') ?? camera.clipEnd;
-      camera.orthoScale = data.get('ortho_scale') ?? camera.orthoScale;
-      const dof = data.sub('dof');
-      if (dof) { camera.dofFocus = dof.get('focus_distance') ?? camera.dofFocus; camera.fstop = dof.get('aperture_fstop') ?? camera.fstop; camera.dofEnabled = !!((dof.get('flag') ?? 0) & 1); }
-      props = { type: 'CAMERA', data: camera };
+      const focusOn = (pointer) => last.push(() => {
+        const to = made.get(pointer);
+        if (!to) return;
+        const [m, at] = [worldMatrix(doc, obj).elements, worldMatrix(doc, to).elements];
+        obj.data.dofFocus = tidy(Math.abs(v3.dot([at[12] - m[12], at[13] - m[13], at[14] - m[14]], v3.norm([m[8], m[9], m[10]]))));
+        say(`the focus on ${to.name} is kept as its distance now, it does not follow`);
+      });
+      props = { type: 'CAMERA', data: readCamera(file, data, defaultCamera(), { say, image: looks.image, focusOn }) };
     } else if (type === OB.CURVE && data) {
-      props = { type: 'CURVE', data: readCurve(file, data) };
-    } else {
-      if (type !== OB.EMPTY) left.add(`${name}: object type ${type} (kept as an empty at its place)`);
-      props = { type: 'EMPTY' };
+      props = { type: 'CURVE', data: readCurve(file, data, { link, say }) };
+    } else if (type === OB.SURFACE && data) {
+      const { patches, lines } = readSurface(file, data);
+      const pieces = [...patches.map((patch) => ({ type: 'SURFACE', data: patch })), ...(lines ? [{ type: 'CURVE', data: lines }] : [])];
+      if (pieces.length) props = { ...pieces[0], rest: pieces.slice(1) };
+    } else if (type === OB.TEXT && data) {
+      props = { type: 'TEXT', data: readText(file, data, { link, say }) };
+    } else if (type === OB.META && data) {
+      props = { type: 'META', data: readMeta(file, data) };
+    } else if (type === OB.LATTICE && data) {
+      props = { type: 'LATTICE', data: readLattice(file, data, say) };
+    } else if (type === OB.HAIR && data) {
+      props = { type: 'CURVE', data: readHairCurves(file, data) };
+    } else if (type === OB.POINTS && data) {
+      props = { type: 'MESH', data: readPointCloud(file, data) };
+    } else if (type === OB.LIGHT_PROBE && data) {
+      props = { type: 'LIGHT_PROBE', data: readProbe(data) };
+    } else if (type === OB.VOLUME && data) {
+      props = { type: 'VOLUME', data: readVolume(file, data) };
+    } else if ((type === OB.DRAWING || type === OB.OLD_DRAWING) && data) {
+      // Layers that follow another object need every object in its place.
+      props = { type: 'GPENCIL', data: { layers: [], activeLayer: 0, modifiers: [] } };
     }
-    const obj = addObject(doc, { ...props, name });
-    made.set(old, obj);
-    created.push(obj);
+    if (!props) {
+      if (type !== OB.EMPTY) say(`${OB_WORDS[type] ?? `object type ${type}`} (kept as an empty at its place)`);
+      props = { type: 'EMPTY', data: readEmpty(ob, places, say) };
+    }
+    const { rest, ...own } = props;
+    Object.assign(obj, own);
+    if (data && (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME')) obj.materials = materialsOf(ob, data);
+    // A surface object here has one patch: each further one gets an object of its own, held by the first.
+    for (const piece of rest ?? []) {
+      const part = addObject(doc, { ...piece, name: `${name} part`, parent: obj.id, materials: [...obj.materials], collection: obj.collection });
+      created.push(part);
+      parts.push([obj, part]);
+    }
   }
 
-  const fps = doc.fps || 24;
-  void fps;
   let lastFrame = 0;
   const setKeys = (target, path, keys, scale = 1) => {
     target.anim ??= { fcurves: {}, nla: [] };
@@ -451,6 +570,7 @@ export function importBlendScene(doc, input) {
     lastFrame = Math.max(lastFrame, ...keys.map((k) => k.f));
   };
 
+  /** Where everything stands, and what carries what. */
   for (const [old, ob] of blocks) {
     const obj = made.get(old);
     const mode = ob.get('rotmode') ?? 1;
@@ -462,9 +582,28 @@ export function importBlendScene(doc, input) {
     };
     Object.assign(obj, parts());
     obj.rotationMode = 'XYZ';
-    if (mode === 1) obj.rotation = (ob.get('rot') ?? [0, 0, 0]).map((a) => a * DEG);
-    const hidden = (ob.get('visibility_flag') ?? 0) & 1;
-    if (hidden) obj.hide = true;
+    if (mode === 1 && !ob.get('drot')?.some(Boolean)) obj.rotation = (ob.get('rot') ?? [0, 0, 0]).map((a) => a * DEG);
+    const seen = ob.get('visibility_flag') ?? ob.get('restrictflag') ?? 0;
+    if (seen & 1 || places.hidden.has(old)) obj.hide = true;
+    if (seen & 4) obj.hideRender = true;
+    if (seen & 2) obj.hideSelect = true;
+    if (seen & 512) obj.shadowCatcher = true;
+    obj.displayType = { 1: 'BOUNDS', 2: 'WIRE', 3: 'SOLID' }[ob.get('dt')] ?? 'TEXTURED';
+    if (ob.get('index')) obj.passIndex = ob.get('index');
+    const color = ob.get('col');
+    if (color?.length === 4 && color.some((x) => x !== 1)) obj.color = color.map(tidy);
+    const group = recordAt(file, ob.get('lightgroup'))?.get('name');
+    if (group) { obj.lightGroup = group; const groups = (doc.viewLayers[0].lightGroups ??= []); if (!groups.some((g) => g.name === group)) groups.push({ name: group }); }
+    for (const [key, value] of readProperties(file, ob.sub('id')?.get('properties'))) if (['number', 'string', 'boolean'].includes(typeof value) || Array.isArray(value)) obj.customProps[key] = value;
+    obj.collection = places.home(old) ?? obj.collection;
+    const also = places.others(old);
+    if (also.length) left.add(`${obj.name}: also in the collection${also.length > 1 ? 's' : ''} ${also.join(', ')}`);
+    const flag = ob.get('transflag') ?? 0;
+    if (flag & 16 || flag & 512) {
+      obj.instancing = { mode: flag & 16 ? 'VERTS' : 'FACES', scaleByArea: Boolean(flag & 1024), hideSources: !((ob.get('duplicator_visibility_flag') ?? 1) & 1) };
+      if (flag & 16 && flag & 32) left.add(`${obj.name}: instances turned to the vertex normals`);
+      if (flag & 1024 && Math.abs((ob.get('dupfacesca') ?? 1) - 1) > 1e-6) left.add(`${obj.name}: the scale factor of its face instances`);
+    }
 
     // The parent, a bone being the point at its tail as it stands in the file.
     const parent = ob.get('parent');
@@ -483,24 +622,66 @@ export function importBlendScene(doc, input) {
       }
       obj.parentInverse = [...inverse.elements];
     }
+  }
 
-    // Modifiers, in order.
+  for (const [old, ob] of blocks) {
+    const obj = made.get(old);
+    const mode = ob.get('rotmode') ?? 1;
     const c = {
-      link: (pointer) => (pointer && made.has(pointer) ? made.get(pointer).id : null),
+      file, left, link, self: obj.id, isCurve: obj.type === 'CURVE', mesh: obj.type === 'MESH' ? obj.data : null, shape: ob.get('data'), label: obj.name, groups: [], collection: places.idOf, image: looks.image,
+      name: (pointer) => { const r = recordAt(file, pointer); return r?.sub('id') ? nameOf(r, '') : null; },
+      path: (pointer) => { const ride = blocks.get(pointer); const cu = ride && recordAt(file, ride.get('data')); return cu ? { time: cu.get('ctime') ?? 0, length: cu.get('pathlen') || 100 } : null; },
+      firstOf: (pointer) => { const g = recordAt(file, pointer); return g ? link(listOf(file, g.sub('gobject'))[0]?.get('ob')) : null; },
+      later: (mod, set) => last.push(() => sizeBefore(doc, obj, mod, set)),
       size: () => {
         const verts = obj.data?.verts ?? [];
         if (!verts.length) return [0, 0, 0];
         return [0, 1, 2].map((k) => Math.max(...verts.map((v) => v[k])) - Math.min(...verts.map((v) => v[k])));
       },
     };
-    for (const m of listOf(file, ob.sub('modifiers'))) {
-      const reader = MODIFIER_READERS[m.structName];
-      const read = reader && obj.type === 'MESH' ? reader(m, c) : null;
-      const shown = m.sub('modifier')?.get('name') ?? m.structName;
-      if (!read) { left.add(`${obj.name}: modifier ${shown}`); continue; }
-      const mode2 = m.sub('modifier')?.get('mode') ?? 3;
-      obj.modifiers.push({ show: !!(mode2 & 1), showRender: !!(mode2 & 2), name: shown, ...read });
+    c.groups = groupNames(file, ob.sub('defbase'));
+    if (!c.groups.length && obj.type === 'MESH') c.groups = (obj.data.vgroups ?? []).map((g) => g.name);
+    const drawing = obj.type === 'GPENCIL';
+    if (drawing) last.unshift(() => {
+      const data = recordAt(file, ob.get('data'));
+      const at = { say: (text) => left.add(`${obj.name}: ${text}`), world: (pointer) => (made.has(pointer) ? worldMatrix(doc, made.get(pointer)) : null), home: () => worldMatrix(doc, obj) };
+      const { modifiers } = obj.data;
+      obj.data = { ...(data.structName === 'GreasePencil' ? readGreasePencil(file, data, at) : readOldDrawing(file, data, at)), modifiers };
+    });
+
+    // Modifiers, in order. Those that stand for a simulation are the object's physics here.
+    const entries = [...listOf(file, ob.sub('modifiers')), ...(drawing ? listOf(file, ob.sub('greasepencil_modifiers')) : [])];
+    for (const m of entries) {
+      const head = m.sub('modifier');
+      const shown = head?.get('name') ?? m.structName;
+      const on = head?.get('mode') ?? 3;
+      const label = `${obj.name}: modifier ${shown}`;
+      const cc = { ...c, label };
+      if (/^(ParticleSystem|Surface)ModifierData$/.test(m.structName)) continue;
+      const physics = PHYSICS[m.structName];
+      if (physics) {
+        const result = obj.type === 'MESH' && on & 3 ? physics(m, cc, ob, recordAt) : null;
+        if (result) Object.assign(obj, result); else if (result !== false) left.add(label);
+        continue;
+      }
+      if (drawing) {
+        const read = readDrawingModifier(m, { ...cc, size: () => drawnSize(obj) });
+        if (!read) { left.add(label); continue; }
+        Object.assign(read, { enabled: Boolean(on & 1), name: shown });
+        obj.data.modifiers.push(read);
+        if (read.type === 'HOOK') { const back = new Matrix4().fromArray(m.get('parentinv')).invert(); read.bound = { matrix: [...back.elements] }; }
+        continue;
+      }
+      let read = null;
+      if (GEOMETRY_TYPES.has(obj.type) || obj.type === 'VOLUME') read = m.structName === 'NodesModifierData' ? readNodesModifier(m, { ...cc, tree: looks.tree, material: looks.materialId }) : readModifier(m, cc);
+      if (!read) { left.add(label); continue; }
+      const mod = { ...read, show: !!(on & 1), showRender: !!(on & 2), name: shown };
+      // Waiting work holds the modifier itself, so it has to stay the same object.
+      Object.assign(read, mod);
+      obj.modifiers.push(read);
+      settle(m, read, obj, cc);
     }
+    readPhysics(ob, obj, c);
 
     // Constraints
     for (const con of listOf(file, ob.sub('constraints'))) {
@@ -510,6 +691,7 @@ export function importBlendScene(doc, input) {
       const made2 = createConstraint(kind);
       const d = record(file, file.structs[dataBlock.index], dataBlock.data);
       made2.name = con.get('name') ?? made2.name;
+      if ((con.get('flag') ?? 0) & 512) made2.enabled = false;
       if ('target' in made2) made2.target = c.link(d.get('tar'));
       if ('influence' in made2) made2.influence = con.get('enforce') ?? 1;
       if (kind === 'LIMIT_DISTANCE') made2.distance = d.get('dist') ?? made2.distance;
@@ -525,7 +707,12 @@ export function importBlendScene(doc, input) {
         made2.minY = flag & 4 ? d.get('ymin') : -1e9; made2.maxY = flag & 8 ? d.get('ymax') : 1e9;
         made2.minZ = flag & 16 ? d.get('zmin') : -1e9; made2.maxZ = flag & 32 ? d.get('zmax') : 1e9;
       }
-      if (kind === 'LIMIT_SCALE') { made2.min = d.get('xmin') ?? made2.min; made2.max = d.get('xmax') ?? made2.max; }
+      if (kind === 'LIMIT_SCALE') { const flag = d.get('flag') ?? 0; made2.min = flag & 1 ? d.get('xmin') : 0; made2.max = flag & 2 ? d.get('xmax') : 1e9; }
+      if (kind === 'CHILD_OF') {
+        // Where the target stood when the two were tied; kept only when it is not the middle of the world.
+        const inverse = d.get('invmat');
+        if (inverse && inverse.some((x, i) => Math.abs(x - (i % 5 ? 0 : 1)) > 1e-6)) made2.inverse = tidy(inverse);
+      }
       if (kind === 'STRETCH_TO') { made2.rest = d.get('orglength') || made2.rest; made2.volume = (d.get('volmode') ?? 0) !== 3; }
       if (kind === 'TRANSFORMATION' || kind === 'ARMATURE') {
         // Read as a bone's would be; what an object's has no room for is dropped.
@@ -538,6 +725,7 @@ export function importBlendScene(doc, input) {
         made2.distance = d.get('dist') ?? 0;
         made2.axis = AXIS_NAMES[d.get('projAxis') ?? 0] ?? 'X';
       }
+      finishConstraint(made2, kind, d, con, { ...c, label: `${obj.name}: constraint ${made2.name}` });
       obj.constraints.push(made2);
     }
 
@@ -665,15 +853,116 @@ export function importBlendScene(doc, input) {
             const data = block ? record(file, file.structs[block.index], block.data) : null;
             const made3 = kind ? readBoneConstraint(con, data, kind, (pointer) => c.link(pointer), file) : null;
             if (made3?.type === 'ACTION') made3.action = libraryAction(follow(file, data.get('act')), data.get('action_slot_handle'))?.id ?? '';
-            if (made3) (bone.constraints ??= []).push(made3);
+            if (made3) { finishConstraint(made3, kind, data, con, { ...c, label: `${obj.name}/${bone.name}: bone constraint ${made3.name}` }); (bone.constraints ??= []).push(made3); }
             else left.add(`${obj.name}/${bone.name}: bone constraint ${con.get('name')}`);
           }
         }
       }
     }
   }
+  readScene(file, doc, looks, link, left);
+  for (const [obj, part] of parts) { part.collection = obj.collection; part.hide = obj.hide; part.hideRender = obj.hideRender; }
+  for (const work of last) work();
   if (lastFrame > doc.frameEnd) doc.frameEnd = Math.ceil(lastFrame);
   setFrame(doc, doc.frame);
   created.left = [...left];
   return created;
+
+  // ── what needs the file and the document of this import
+
+  /** The materials of an object's slots, each from the object or from its data as the slot says. Empty slots count unless all are. */
+  function materialsOf(ob, data) {
+    const count = Math.max(data.get('totcol') ?? 0, ob.get('totcol') ?? 0);
+    const [shared, own, which] = [follow(file, data.get('mat')), follow(file, ob.get('mat')), follow(file, ob.get('matbits'))];
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const from = which && file.bytes[which.data + i] ? own : shared;
+      const block = from && follow(file, file.ptr(from.data + i * file.pointer));
+      out.push(block ? looks.material(block).id : null);
+    }
+    return out.some(Boolean) ? out : [];
+  }
+
+  /** What a modifier needs after its settings: the points it holds, and what it was bound to. */
+  function settle(m, mod, obj, cc) {
+    if (mod.type === 'MULTIRES' && cc.mesh) {
+      const me = followed(file, cc.shape);
+      const disp = me && readSculptedDetail(file, me, obj.data, mod.total);
+      // A level below the top is the top one's own vertices.
+      if (disp) mod.disp = disp;
+      return;
+    }
+    if (mod.type === 'HOOK') {
+      const held = follow(file, m.get('indexar'));
+      if (held) mod.verts = Array.from({ length: m.get('totindex') ?? 0 }, (_, i) => file.view.getInt32(held.data + i * 4, file.little)).sort((a, b) => a - b);
+      const rest = new Matrix4().fromArray(m.get('parentinv')).invert();
+      mod.bound = { matrix: [...rest.elements] };
+      const note = (what) => left.add(`${cc.label}: ${what}`);
+      // A hook that names no points and no group moves nothing there.
+      if (!held && !m.get('name') && mod.strength) { mod.strength = 0; note('holds no points, so its strength is 0'); }
+      const [x, y, z] = m.get('cent') ?? [0, 0, 0];
+      if (m.get('falloff_type') && mod.strength && new Vector3(x, y, z).distanceTo(new Vector3().setFromMatrixPosition(rest)) > 1e-3) note('its falloff has a center of its own; here it is where the hook was');
+      return;
+    }
+    const was = { MESH_DEFORM: 'bindcagecos', SURFACE_DEFORM: 'verts', CORRECTIVE_SMOOTH: 'bind_coords' }[mod.type];
+    if (!was || !follow(file, m.get(was))) return;
+    last.push(() => {
+      const other = getObject(doc, mod.object);
+      const bind = () => { let bound = null; let place = null; evaluatedMesh(doc, obj, { bind: { mod, found: (mesh, ctx) => { bound = bindModifier(mesh, mod, ctx); place = ctx.matrixInLocal?.(mod.object); } } }); return bound && { ...bound, place }; };
+      const now = bind();
+      if (!now) return;
+      let was = now;
+      let off = Infinity;
+      if (mod.type === 'MESH_DEFORM') {
+        // The cage as it stood is kept in the file, in the world it was bound in; moving the cage as a whole bends nothing.
+        const cage = follow(file, m.get('bindcagecos'));
+        const back = new Matrix4().fromArray(now.place ?? new Matrix4().elements).multiply(new Matrix4().fromArray(m.get('bindmat')).invert());
+        const count = m.get('totcagevert') ?? 0;
+        if (cage && count === now.target?.length && Math.abs(back.determinant()) > 1e-12) {
+          was = { ...now, target: Array.from({ length: count }, (_, i) => tidy(new Vector3(...[0, 1, 2].map((k) => file.view.getFloat32(cage.data + i * 12 + k * 4, file.little))).applyMatrix4(back).toArray())) };
+          off = 0;
+        }
+      } else if (mod.type === 'SURFACE_DEFORM' && now.target) {
+        // The file keeps how each point hangs on the surface, not the surface itself: it is taken as it is now or as it is without
+        // its modifiers, whichever puts the points where they are.
+        const binds = surfaceBinds(file, m);
+        const misses = (target) => { const p = hangingPoints(binds, target); return p.reduce((s, [i, q]) => Math.max(s, v3.dist(q, now.verts[i] ?? [1e9, 0, 0])), 0); };
+        off = binds.length ? misses(now.target) : Infinity;
+        if (off > 1e-3 && other.type === 'MESH' && other.data.verts.length === now.target.length && now.place) {
+          const place = new Matrix4().fromArray(now.place);
+          const plain = other.data.verts.map((p) => tidy(new Vector3(...p).applyMatrix4(place).toArray()));
+          const miss = misses(plain);
+          if (miss < off) { was = { ...now, target: plain }; off = miss; }
+        }
+      }
+      delete was.place;
+      mod.bound = was;
+      if (mod.type === 'CORRECTIVE_SMOOTH') {
+        const rest = follow(file, m.get('bind_coords'));
+        const count = m.get('bind_coords_num') ?? m.get('numverts') ?? 0;
+        if (rest && count === was.verts.length) { mod.bound = { verts: Array.from({ length: count }, (_, i) => tidy([0, 1, 2].map((k) => file.view.getFloat32(rest.data + i * 12 + k * 4, file.little)))) }; off = 0; }
+      }
+      if (off > 1e-3) left.add(`${cc.label}: bound again to what it follows as that is now`);
+    });
+  }
+
+  /** Physics kept on the object itself: its body and joint, its field, its particles. */
+  function readPhysics(ob, obj, c) {
+    const collides = listOf(file, ob.sub('modifiers')).some((m) => m.structName === 'CollisionModifierData');
+    const say = (what) => ({ ...c, label: `${obj.name}${what}` });
+    const deflect = recordAt(file, ob.get('pd'));
+    if (deflect) { const { collision, field } = readDeflect(file, deflect, collides, say('')); if (collision) obj.collision = collision; if (field) obj.field = field; }
+    const body = recordAt(file, ob.get('rigidbody_object'));
+    if (body && obj.type === 'MESH') obj.rigidBody = readRigidBody(body, say(': rigid body'));
+    else if (body) left.add(`${obj.name}: rigid body`);
+    const joint = recordAt(file, ob.get('rigidbody_constraint'));
+    if (joint) { obj.rigidConstraint = readRigidConstraint(joint, say(': rigid body constraint')); if (!obj.rigidConstraint) left.add(`${obj.name}: rigid body constraint`); }
+    for (const psys of listOf(file, ob.sub('particlesystem'))) {
+      const system = obj.type === 'MESH' ? readParticles(file, psys, say(`: particles ${psys.get('name')}`)) : null;
+      if (!system) { left.add(`${obj.name}: particles ${psys.get('name')}`); continue; }
+      obj.particles.push(system);
+      // Hair that was combed keeps its shape; hair that only grew is grown again from the settings.
+      if (system.kind === 'HAIR' && (psys.get('flag') ?? 0) & 2048) { const keys = readHairKeys(file, psys); if (keys.length) last.push(() => { system.hair = { strands: rootedStrands(obj.data, keys) }; }); }
+    }
+  }
 }

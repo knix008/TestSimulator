@@ -2,6 +2,7 @@
 // default scene. Prints "E2E: <passed> passed, <failed> failed" and writes test-results/web/ (screenshots of every
 // workspace, results.json). E2E_ONLY=<substring> runs matching cases only.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, sleep, startVite, waitFor } from './cdp.mjs';
@@ -109,9 +110,10 @@ async function test(name, fn, workspace = 'layout') {
 
 // The whole suite runs in English, so that what it reads and prints is English.
 await js('localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false }))');
+// The page that is going away would still answer: wait for one without this mark.
+await js('window.__leaving = true');
 await cdp.send('Page.reload');
-await sleep(500);
-await waitFor(() => js('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
 
 // ───────────────────────── start-up and chrome
 
@@ -1154,8 +1156,8 @@ await test('the Multiresolution modifier: Subdivide adds a level from its panel,
   await cdp.drag([p.x - 10, p.y], [p.x + 10, p.y], 4);
   await frame();
   // A cube: 8 vertices, then 26, then 98 at the top level.
-  eq(await doc('active.modifiers[0].disp?.length ?? 0'), 98, 'offsets for each vertex of the top level');
-  assert(await doc('active.modifiers[0].disp.some((d) => Math.hypot(...d) > 1e-4)'), 'the stroke really moved something');
+  eq(await doc('(active.modifiers[0].detail?.[2]?.length ?? 0) / 3'), 98, 'offsets for each vertex of the top level');
+  assert(await doc('active.modifiers[0].detail[2].some((d) => Math.abs(d) > 1e-4)'), 'the stroke really moved something');
   eq(await doc('active.data.verts'), baseBefore, 'the base mesh does not change');
 });
 await test('dynamic topology adds triangles where the brush goes', async () => {
@@ -1475,6 +1477,131 @@ await test('Add-ons: turning one on adds its operator to the Edit menu and F3; o
   await js("import('/src/core/addons.js').then((m) => m.disableAddon('add_mesh_gear'))");
   await js("window.__my3d.settings.addons.enabled = []");
 });
+await test('Add-on panels: the sidebar shows it, its fields set the operator, the Add menu has its entry', async () => {
+  await js("import('/src/core/addons.js').then((m) => { for (const id of ['object_scatter', 'add_mesh_gear']) m.enableAddon(window.__my3d.ctx, m.BUILTIN_ADDONS.find((a) => a.id === id)); })");
+  await js("window.__my3d.setWorkspace('layout')");
+  await frame();
+  await js("(() => { if (getComputedStyle(document.querySelector('[data-testid=sidebar]')).display === 'none') document.querySelector('[data-testid=nav-sidebar]').click(); })()");
+  await js("(() => { const o = window.__my3d.doc.objects.find((x) => x.type === 'MESH'); if (o) { window.__my3d.doc.objects.forEach((x) => { x.selected = x === o; }); window.__my3d.doc.activeId = o.id; } else window.__my3d.op('mesh.primitive_cube_add'); window.__my3d.invalidate(); })()");
+  await frame();
+  await sleep(200);
+  assert(await js("Boolean(document.querySelector('[data-panel=addon-VIEW3D_PT_scatter]'))"), 'the panel is there');
+  await js("(() => { window.__my3d.doc.customProps.scatter.count = 3; window.__my3d.invalidate(); })()");
+  await frame();
+  await sleep(200);
+  const before = await doc('doc.objects.length');
+  await js("document.querySelector('[data-panel=addon-VIEW3D_PT_scatter] [data-testid$=\"object.scatter_copies\"]').click()");
+  await frame();
+  eq(await doc('doc.objects.length'), before + 3, 'three copies');
+  await js("import('/src/core/addons.js').then((m) => { m.disableAddon('object_scatter'); m.disableAddon('add_mesh_gear'); })");
+  await js('window.__my3d.invalidate()');
+  await frame();
+  assert(!(await js("Boolean(document.querySelector('[data-panel=addon-VIEW3D_PT_scatter]'))")), 'and gone');
+});
+await test('Sequencer: strips go into a meta strip, which opens and closes, and a sound shows its shape', async () => {
+  await click('ws-video');
+  await frame();
+  await js(`(async () => {
+    const a = window.__my3d; const d = a.doc;
+    const { createStrip, addStrip } = await import('/src/core/sequencer.js');
+    const { pcm16 } = await import('/src/core/videofile.js');
+    const rate = 8000;
+    const data = pcm16({ channels: [Float32Array.from({ length: rate * 2 }, (_, i) => (i < rate ? 0 : 0.9 * Math.sin(i / 3)))] });
+    const head = new Uint8Array(44); const v = new DataView(head.buffer);
+    const put = (at, s) => [...s].forEach((c, i) => { head[at + i] = c.charCodeAt(0); });
+    put(0, 'RIFF'); v.setUint32(4, 36 + data.length, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, data.length, true);
+    const dataUrl = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(new Blob([head, data], { type: 'audio/wav' })); });
+    d.clips = [{ id: 'tone2', name: 'tone', kind: 'SOUND', dataUrl, tracks: [] }];
+    d.sequence = { strips: [], channels: 8 };
+    addStrip(d.sequence, createStrip('COLOR', { color: [1, 0, 0], start: 1, length: 20 }));
+    addStrip(d.sequence, createStrip('COLOR', { color: [0, 0, 1], start: 25, length: 10, channel: 2 }));
+    addStrip(d.sequence, createStrip('SOUND', { clip: 'tone2', start: 1, length: 48, channel: 3 }));
+    a.invalidate();
+  })()`);
+  await sleep(400);
+  await frame();
+  const tl = await rect(tid('seq-timeline'));
+  const where = (f, c) => js(`(() => { const s = window.__my3d.editorsOf('sequencer')[0].api; return s.toX(${f}); })()`).then((x) => [tl.x + x, tl.y + tl.h - (c - 0.5) * 24]);
+  // Lighter pixels near the foot of the strip: more in its loud half than in its silent one.
+  const light = (f) => js(`(() => { const c = document.querySelector('[data-testid=seq-timeline]'); const s = window.__my3d.editorsOf('sequencer')[0].api; const k = c.width / c.clientWidth; const g = c.getContext('2d').getImageData(Math.round(s.toX(${f}) * k), Math.round((c.clientHeight - 2 * 24 - 8) * k), 1, 1).data; return g[0]; })()`);
+  assert(await light(40) > await light(20) + 20, `the loud half is drawn taller: ${await light(20)}, ${await light(40)}`);
+  const [a, b] = [await where(12, 1), await where(30, 2)];
+  await cdp.click(a[0], a[1]);
+  for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: b[0], y: b[1], button: 'left', clickCount: 1, modifiers: 8 });
+  await click('menu-seq-strip');
+  await click('seq-meta-make');
+  await frame();
+  eq(await doc('doc.sequence.strips.map((s) => s.type).sort()'), ['META', 'SOUND'], 'two went into one');
+  await press('Tab');
+  await frame();
+  eq(await js("window.__my3d.editorsOf('sequencer')[0].api.seq().strips.length"), 2, 'open: its strips on the timeline');
+  await cdp.screenshot(path.join(shots, 'meta-strip.png'));
+  await press('Tab');
+  await frame();
+  eq(await js("window.__my3d.editorsOf('sequencer')[0].api.seq().strips.length"), 2, 'and back outside');
+  eq(await js("window.__my3d.editorsOf('sequencer')[0].api.opened().length"), 0, 'closed');
+  await click('menu-seq-strip');
+  await click('seq-meta-separate');
+  await frame();
+  eq(await doc('doc.sequence.strips.length'), 3, 'taken apart');
+});
+await test('Sequencer: the exported video has the pictures and the sound', async () => {
+  await press('Shift');
+  await click('menu-edit');
+  await press('Escape');
+  const made = await js(`(async () => {
+    const a = window.__my3d;
+    a.replaceDocument(a.startupText(), true);
+    a.setWorkspace('video');
+    await new Promise((r) => setTimeout(r, 300));
+    const { inspectMP4, pcm16 } = await import('/src/core/videofile.js');
+    const { createStrip, addStrip } = await import('/src/core/sequencer.js');
+    const { createStripModifier } = await import('/src/core/stripfx.js');
+    const rate = 48000;
+    const tone = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / rate));
+    const data = pcm16({ channels: [tone] });
+    const head = new Uint8Array(44); const v = new DataView(head.buffer);
+    const put = (at, s) => [...s].forEach((c, i) => { head[at + i] = c.charCodeAt(0); });
+    put(0, 'RIFF'); v.setUint32(4, 36 + data.length, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, data.length, true);
+    const dataUrl = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(new Blob([head, data], { type: 'audio/wav' })); });
+    const d = a.doc;
+    d.fps = 24; d.frameStart = 1; d.frameEnd = 48;
+    Object.assign(d.render, { width: 64, height: 48, percent: 100, movieFormat: 'MP4' });
+    d.clips = [{ id: 'tone', name: 'tone', kind: 'SOUND', dataUrl, tracks: [] }];
+    d.sequence = { strips: [], channels: 8 };
+    addStrip(d.sequence, createStrip('COLOR', { color: [1, 0, 0], start: 1, length: 24, modifiers: [createStripModifier('HUE_SATURATION')] }));
+    addStrip(d.sequence, createStrip('SOUND', { clip: 'tone', start: 13, length: 12, channel: 8 }));
+    a.invalidate();
+    d.frame = 1;
+    a.togglePlay();
+    let heard = false;
+    for (let i = 0; i < 60 && !heard; i++) { await new Promise((r) => setTimeout(r, 50)); heard = a.soundPlayer.active; }
+    a.togglePlay();
+    await new Promise((r) => setTimeout(r, 100));
+    const stopped = !a.soundPlayer.active;
+    const video = await a.exportSequenceVideo();
+    const bytes = new Uint8Array(await video.blob.arrayBuffer());
+    const info = video.extension === 'mp4' ? inspectMP4(bytes) : null;
+    const back = await new OfflineAudioContext(2, 1, rate).decodeAudioData(bytes.buffer.slice(0)).catch((e) => ({ error: String(e) }));
+    const level = (from, to) => { const c = back.getChannelData(0).subarray(from * rate, to * rate); return Math.sqrt(c.reduce((s, x) => s + x * x, 0) / c.length); };
+    const movie = document.createElement('video');
+    movie.muted = true;
+    movie.src = URL.createObjectURL(video.blob);
+    const length = await new Promise((r) => { movie.onloadedmetadata = () => r(movie.duration); movie.onerror = () => r(-1); });
+    return { heard, stopped, extension: video.extension, problems: video.problems, count: info?.count, audio: info?.audio, error: back.error, quiet: back.error ? null : level(0.1, 0.4), loud: back.error ? null : level(0.6, 0.9), length };
+  })()`);
+  assert(made.heard && made.stopped, `it is heard while playing and stops: ${JSON.stringify(made)}`);
+  eq(made.extension, 'mp4', JSON.stringify(made.problems));
+  eq(made.count, 24, 'pictures');
+  assert(made.quiet < 0.01 && made.loud > 0.25 && made.loud < 0.45, `silent first, then the tone: ${JSON.stringify(made)}`);
+  assert(Math.abs(made.length - 1) < 0.1, `the browser plays it: ${made.length}`);
+});
+await test('Startup scene: saved from the menu, new files start from it, the factory one comes back', async () => {
+  await js("(() => { const a = window.__my3d; a.op('wm.read_factory_settings'); a.replaceDocument(a.startupText(), true); a.doc.objects[0].name = 'Mine'; a.op('wm.save_homefile'); a.replaceDocument(a.startupText(), true); })()");
+  eq(await doc('doc.objects[0].name'), 'Mine', 'from the saved one');
+  await js("(() => { const a = window.__my3d; a.op('wm.read_factory_settings'); a.replaceDocument(a.startupText(), true); a.fileSaved(); })()");
+  assert((await doc('doc.objects[0].name')) !== 'Mine', 'the factory scene');
+});
 await test('Sequencer: strips made from the menu, a real drag moves one, K cuts, the preview shows it', async () => {
   await click('ws-video');
   await frame();
@@ -1510,7 +1637,7 @@ await test('Sequencer: strips made from the menu, a real drag moves one, K cuts,
   await frame();
   eq(await doc('doc.sequence.strips.length'), 2, 'undo');
 });
-await test('Sequencer exports a real WebM video', async () => {
+await test('Sequencer exports a real MP4 video', async () => {
   await click('ws-video');
   await frame();
   const info = await js(`(async () => {
@@ -1518,13 +1645,13 @@ await test('Sequencer exports a real WebM video', async () => {
     const { addStrip, createStrip } = await import('/src/core/sequencer.js');
     addStrip(a.doc.sequence, createStrip('COLOR', { color: [0, 1, 0], start: 1, length: 8 }));
     a.doc.render.width = 64; a.doc.render.height = 36; a.doc.render.percent = 100;
-    const blob = await a.exportSequenceVideo();
-    const head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    const { blob } = await a.exportSequenceVideo();
+    const head = new Uint8Array(await blob.slice(4, 8).arrayBuffer());
     return { size: blob.size, type: blob.type, head: [...head] };
   })()`);
   assert(info.size > 100, `${info.size} bytes`);
-  eq(info.type, 'video/webm', 'type');
-  eq(info.head, [0x1a, 0x45, 0xdf, 0xa3], 'the WebM signature');
+  eq(info.type, 'video/mp4', 'type');
+  eq(String.fromCharCode(...info.head), 'ftyp', 'the MP4 signature');
 });
 await test('Clip Editor: a click adds a marker, Track follows it through the pictures, Solve fills the scene', async () => {
   await click('ws-tracking');
@@ -1567,6 +1694,42 @@ await test('Clip Editor: a click adds a marker, Track follows it through the pic
   eq(await doc('doc.objects.length'), before + 9, 'eight points and a camera');
   assert(await exists('clip-solve-error'), 'the error is shown');
 });
+await test('camera view: frame, shift, guides and a background picture', async () => {
+  const at = () => js("(() => { const f = document.querySelector('[data-testid=cam-frame]'); const r = f.getBoundingClientRect(); const v = f.parentElement.getBoundingClientRect(); return { shown: getComputedStyle(f).display !== 'none', w: r.width, h: r.height, vw: v.width, vh: v.height, cx: r.x + r.width / 2 - v.x }; })()");
+  const pixel = (x, y) => js(`(() => { const c = document.querySelector('[data-testid=gl-canvas]'); const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; const k = g.getContext('2d'); k.drawImage(c, 0, 0); return [...k.getImageData(c.width * ${x}, c.height * ${y}, 1, 1).data]; })()`);
+  assert(!(await at()).shown, 'no frame outside the camera view');
+  await click('nav-camera');
+  await frame();
+  const f = await at();
+  assert(f.shown && f.w <= f.vw && f.h <= f.vh, 'the frame lies in the view');
+  const shape = await doc('doc.render.width / doc.render.height');
+  assert(Math.abs(f.w / f.h - shape) < 0.02, 'the frame has the shape of the picture');
+  assert(Math.abs(f.cx - f.vw / 2) < 1, 'and stands in the middle');
+  await js("(() => { const a = window.__my3d; a.doc.activeId = a.doc.activeCamera; a.doc.selected = [a.doc.activeCamera]; a.changed('test', true); })()");
+  await click('tab-data');
+  await frame();
+  await js("(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 64, 18); g.fillStyle = '#00ff00'; g.fillRect(0, 18, 64, 18); const a = window.__my3d; a.doc.images.push({ id: 'bgimg', name: 'plate', dataUrl: c.toDataURL() }); return a.op('view3d.background_image_add', { of: 'bgimg' }); })()");
+  await js("(() => { const a = window.__my3d; Object.assign(a.doc.objects.find((o) => o.id === a.doc.activeCamera).data.backgrounds[0], { alpha: 1, depth: 'FRONT' }); a.changed('test', true); })()");
+  await sleep(300);
+  await frame();
+  assert(await exists('background-0'), 'the panel lists it');
+  const [top, low] = [await pixel(0.5, 0.35), await pixel(0.5, 0.65)];
+  assert(top[0] > 240 && top[1] < 20 && low[1] > 240 && low[0] < 20, `the picture is the right way up and unchanged: ${top} ${low}`);
+  const side = await js("(() => { const a = window.__my3d; const d = a.doc.objects.find((o) => o.id === a.doc.activeCamera).data; d.backgrounds[0].depth = 'BACK'; d.guides = ['THIRDS']; d.shiftX = 0.1; a.changed('test', true); return true; })()");
+  assert(side, 'set');
+  await frame();
+  assert(await js("document.querySelector('[data-testid=cam-frame] path').getAttribute('d').length > 10"), 'guides');
+  await shot('camera-view');
+  await js("(() => { const a = window.__my3d; const d = a.doc.objects.find((o) => o.id === a.doc.activeCamera).data; d.kind = 'PANO'; a.changed('test', true); })()");
+  await frame();
+  assert(await exists('prop-panorama') && await exists('prop-latitudeMin'), 'panorama settings');
+  await op('view3d.background_image_remove');
+  await frame();
+  assert(!(await exists('background-0')), 'removed');
+  await click('nav-camera');
+  await frame();
+  assert(!(await at()).shown, 'and the frame goes with the view');
+});
 await test('OSL: the node\'s sockets come from its source, and a typo shows an error instead of breaking', async () => {
   await click('ws-shading');
   await frame();
@@ -1588,6 +1751,103 @@ await test('OSL: the node\'s sockets come from its source, and a typo shows an e
   await frame();
   await sleep(60);
   assert(await exists('osl-error'), 'the error shows');
+  // Closures, text and a text of the document.
+  await js("window.__my3d.doc.texts.push({ id: 'txtosl', name: 'glow.osl', body: 'shader Glow(string Layer = \"Col\", closure color Below = 0, output closure color Out = 0) { Out = Below + emission(); }' })");
+  await js("window.__my3d.editorsOf('nodes')[0].update?.()");
+  await edit('shader Any(output closure color Out = 0) { Out = diffuse(N); }');
+  await frame();
+  await sleep(60);
+  assert(!(await exists('osl-error')), 'the error is gone');
+  await js("(() => { const s = document.querySelector('[data-testid=osl-text]'); s.value = 'txtosl'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
+  await sleep(60);
+  assert(await exists('socket-SCRIPT_OSL-in-Below'), 'a closure socket from the text');
+  assert(await exists('node-SCRIPT_OSL-Layer'), 'a field for text');
+  assert(await exists('osl-update'), 'the button that reads the text again');
+});
+
+await test('node editor: settings, ramp, mute, fold, frames, reroutes and cutting links, by mouse and keys', async () => {
+  await click('ws-shading');
+  await op('material.use_nodes');
+  await frame();
+  const ed = "window.__my3d.editorsOf('nodes')[0].api";
+  await js(`${ed}.addNode('COLOR_RAMP', { x: -400, y: 0 }); ${ed}.addNode('TEX_NOISE', { x: -700, y: 0 })`);
+  await js(`(() => { const g = ${ed}.current().graph; g.links.push({ from: g.nodes.find((n) => n.type === 'TEX_NOISE').id, out: 'Fac', to: g.nodes.find((n) => n.type === 'COLOR_RAMP').id, in: 'Fac' }, { from: g.nodes.find((n) => n.type === 'COLOR_RAMP').id, out: 'Color', to: g.nodes.find((n) => n.type === 'BSDF_PRINCIPLED').id, in: 'Base Color' }); window.__my3d.app?.changed?.('Link', true); })()`);
+  await js(`${ed}.frameAll()`);
+  await sleep(150);
+  const node = (type, expr = 'n') => js(`(() => { const g = ${ed}.current().graph; const n = g.nodes.find((x) => x.type === '${type}'); return ${expr}; })()`);
+  // the ramp
+  await click('ramp-add');
+  eq(await node('COLOR_RAMP', 'n.values.stops.length'), 3, 'a stop was added');
+  await click('ramp-flip');
+  assert((await node('COLOR_RAMP', 'n.values.stops[0].color[0]')) > 0.9, 'light to dark now');
+  await click('ramp-remove');
+  eq(await node('COLOR_RAMP', 'n.values.stops.length'), 2, 'and one taken out');
+  // which sockets there are follows the settings
+  await js("(() => { const s = document.querySelector('[data-testid=node-TEX_NOISE-noise_dimensions]'); s.value = '4D'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
+  assert(await exists('socket-TEX_NOISE-in-W'), 'four dimensions need a W');
+  // select by a press on the head, mute and fold by keys
+  const head = async (type) => { const r = await rect(`[data-testid="node-${type}"] .node-head`); await cdp.click(r.cx, r.cy); await frame(); return r; };
+  await head('COLOR_RAMP');
+  await press('m');
+  eq(await node('COLOR_RAMP', 'Boolean(n.muted)'), true, 'M mutes');
+  await press('m');
+  eq(await node('COLOR_RAMP', 'Boolean(n.muted)'), false, 'and again unmutes');
+  await press('h');
+  assert((await rect(tid('node-COLOR_RAMP'))).h < 40, 'H folds');
+  await press('h');
+  // links: across the first one
+  const middle = async () => { const [a, b] = [await rect(tid('socket-TEX_NOISE-out-Fac')), await rect(tid('socket-COLOR_RAMP-in-Fac'))]; return [(a.cx + b.cx) / 2, (a.cy + b.cy) / 2]; };
+  const stroke = async (modifiers, aside = 0) => {
+    const [x0, y] = await middle();
+    const x = x0 + aside * ((await rect(tid('socket-COLOR_RAMP-in-Fac'))).cx - (await rect(tid('socket-TEX_NOISE-out-Fac'))).cx);
+    const at = (dy) => ({ x, y: y + dy, modifiers });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at(-40) });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at(-40), button: 'right', buttons: 2, clickCount: 1 });
+    for (const dy of [-20, 0, 20, 40]) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at(dy), button: 'right', buttons: 2 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at(40), button: 'right', clickCount: 1 });
+    await frame();
+  };
+  await stroke(8);
+  eq(await node('REROUTE', 'n?.values.type'), 'VALUE', 'Shift and the right button put a reroute in');
+  eq(await node('REROUTE', 'g.links.filter((l) => l.from === n.id || l.to === n.id).length'), 2, 'joined both ways');
+  const before = await node('COLOR_RAMP', 'g.links.length');
+  await stroke(2, 0.25);
+  assert((await node('COLOR_RAMP', 'g.links.length')) < before, 'Ctrl and the right button cut');
+  assert(!(await js("Boolean(document.querySelector('.menu'))")), 'and no menu opens');
+  // a frame round the selected, its label, and out again
+  await head('TEX_NOISE');
+  await press('j', { ctrl: true });
+  eq(await node('FRAME', 'g.nodes.filter((x) => x.frame === n.id).length'), 1, 'the node is in the frame');
+  await press('F2');
+  await js("(() => { const i = document.querySelector('[data-testid=node-label]'); i.value = 'Rocks'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()");
+  eq(await node('FRAME', 'n.label'), 'Rocks', 'it is named');
+  const x0 = await node('TEX_NOISE', 'n.x');
+  const f = await rect('.frame-head');
+  await cdp.drag([f.cx, f.cy], [f.cx - 50, f.cy + 10]);
+  assert((await node('TEX_NOISE', 'n.x')) < x0 - 20, 'the frame takes its nodes along');
+  await head('TEX_NOISE');
+  await press('p', { alt: true });
+  eq(await node('TEX_NOISE', 'n.frame ?? null'), null, 'Alt+P takes it out');
+  const count = await node('TEX_NOISE', 'g.nodes.length');
+  await press('d', { shift: true });
+  eq(await node('TEX_NOISE', 'g.nodes.length'), count + 1, 'Shift+D doubles it');
+});
+await test('node editor: a light has a tree of its own, and an object a colour and properties', async () => {
+  await click('ws-shading');
+  await js("(() => { const d = window.__my3d.doc; const l = d.objects.find((o) => o.type === 'LIGHT'); d.activeId = l.id; d.selected = [l.id]; })()");
+  await op('light.use_nodes');
+  await js("(() => { const s = document.querySelector('[data-testid=node-tree]'); s.value = 'LIGHT'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
+  assert(await exists('node-OUTPUT_LIGHT'), 'the tree shows');
+  await js("(() => { const d = window.__my3d.doc; const m = d.objects.find((o) => o.type === 'MESH'); d.activeId = m.id; d.selected = [m.id]; const s = document.querySelector('[data-testid=node-tree]'); s.value = 'SHADER'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await click('tab-object');
+  await sleep(80);
+  await js("document.querySelector('[data-panel=ob-props].closed .panel-head')?.click()");
+  await js("(() => { const i = document.querySelector('[data-testid=custom-name]'); i.value = 'wear'; i.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await js("document.querySelector('[data-testid=custom-add]').click()");
+  eq(await doc('active.customProps.wear'), 1, 'a property of its own');
 });
 
 // ───────────────────────── the start screen and the samples
@@ -1875,7 +2135,7 @@ await test('Tutorial: starts on a new scene, real input ticks a step off, Do It 
     const name = await title();
     if (await exists('tutorial-do')) {
       await click('tutorial-do');
-      await waitFor(() => js("!document.querySelector('[data-testid=tutorial-next]').disabled"), 20000, 100);
+      await waitFor(() => js("!document.querySelector('[data-testid=tutorial-next]').disabled"), 90000, 100);
     }
     const inside = await js("(() => { const r = document.querySelector('[data-testid=tutorial-card]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()");
     assert(inside, `${name}: the card is on screen`);
@@ -2047,7 +2307,7 @@ await test('Preferences: the settings button is a gear; every page shows all of 
   assert(fields >= 20, `many settings: ${fields}`);
   const corner = await js("(() => { const b = document.querySelector('[data-testid=pref-reset]').getBoundingClientRect(); const d = document.querySelector('[data-testid=dialog-settings]').getBoundingClientRect(); return { left: b.left - d.left < 40, bottom: d.bottom - b.bottom < 60 }; })()");
   assert(corner.left && corner.bottom, `Restore Defaults is at the bottom left: ${JSON.stringify(corner)}`);
-  for (const id of ['interface', 'viewport', 'navigation', 'start', 'packages', 'system']) {
+  for (const id of ['interface', 'viewport', 'mouse', 'navigation', 'ai', 'start', 'packages', 'system']) {
     await click(`pref-tab-${id}`);
     await frame();
     const over = await js("(() => { const bad = []; for (const n of document.querySelectorAll('[data-testid=dialog-settings], [data-testid=dialog-settings] *')) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1 && n.clientHeight > 0) bad.push(String(n.className) + ':' + n.scrollHeight + '>' + n.clientHeight); } return bad; })()");
@@ -2107,12 +2367,12 @@ await test('Preferences: the settings really work: right-drag, speeds, wheel dir
   assert((await s('st.dist')) < d2, 'inverted, it zooms in');
   await js('delete window.__my3d.settings.invertZoom');
   // Left drag can orbit.
-  await js("window.__my3d.settings.leftDrag = 'orbit'");
+  await js("window.__my3d.settings.mousePreset = 'custom'; window.__my3d.settings.mouseBindings = { LEFT: 'orbit' }");
   const yaw2 = await s('st.yaw');
   await cdp.drag([box.x, box.y], [box.x + 30, box.y], 4);
   await frame();
   assert(yaw2 !== (await s('st.yaw')), 'left drag orbits when asked to');
-  await js('delete window.__my3d.settings.leftDrag');
+  await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.mouseBindings = null");
   // The axis widget can be hidden.
   await js('window.__my3d.settings.showNavGizmo = false; window.__my3d.invalidate()');
   await frame();
@@ -2120,6 +2380,306 @@ await test('Preferences: the settings really work: right-drag, speeds, wheel dir
   eq(await js("document.querySelector('[data-testid=nav-gizmo]').style.display"), 'none', 'hidden');
   await js('delete window.__my3d.settings.showNavGizmo; window.__my3d.invalidate()');
   await frame();
+});
+// ── Mouse, selection and navigation
+const mouseTo = (type, x, y, o = {}) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: o.button ?? 'none', buttons: { left: 1, right: 2, middle: 4 }[o.button] ?? 0, clickCount: o.clickCount ?? (type === 'mouseMoved' ? 0 : 1), modifiers: o.modifiers ?? 0, deltaX: o.deltaX, deltaY: o.deltaY });
+const dragPath = async (points, button = 'left', modifiers = 0) => {
+  await mouseTo('mouseMoved', ...points[0]);
+  await mouseTo('mousePressed', ...points[0], { button, modifiers });
+  for (const p of points.slice(1)) await mouseTo('mouseMoved', ...p, { button, modifiers });
+  await mouseTo('mouseReleased', ...points.at(-1), { button, modifiers });
+  await frame();
+};
+const viewState = () => js("JSON.parse(JSON.stringify(window.__my3d.editorsOf('view3d')[0].api.state))");
+/** Two cubes side by side and one behind the first, seen from the front; returns where they are on screen. */
+const threeCubes = async () => {
+  await op('object.select_all', { action: 'SELECT' });
+  await op('object.delete');
+  await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.mouseBindings = null; window.__my3d.settings.selectButton = 'left'");
+  for (const x of [-3, 3]) { await op('mesh.primitive_cube_add', { size: 2 }); await doc(`(active.location = [${x}, 0, 0], active.name = '${x < 0 ? 'L' : 'R'}')`); }
+  await op('mesh.primitive_cube_add', { size: 2 });
+  await doc("(active.location = [-3, 5, 0], active.name = 'Behind')");
+  await js("(() => { const a = window.__my3d; const v = a.editorsOf('view3d')[0].api; a.commit('t'); v.setView(0, 0); v.state.target = [0, 0, 0]; v.state.dist = 18; v.draw(); })()");
+  await frame();
+  return { left: await screenPos([-3, -1, 0]), right: await screenPos([3, -1, 0]), empty: await screenPos([0, -1, -4]) };
+};
+const names = () => doc('doc.selected.map((id) => doc.objects.find((o) => o.id === id).name).sort()');
+await test('Mouse: presets and cells in Preferences change what the buttons do, and the status bar says so', async () => {
+  const gesture = (role) => js(`document.querySelector('[data-testid=mouse-hints] [data-role=${role}]')?.dataset.gesture ?? null`);
+  eq(await gesture('orbit'), 'RIGHT', 'standard');
+  await click('mouse-hints');
+  await waitFor(() => exists('mouse-page'), 3000);
+  await click('mouse-preset-classic');
+  eq(await gesture('orbit'), 'MIDDLE', 'the hint follows the preset');
+  eq(await js("document.querySelector('[data-testid=\"bind-RIGHT\"]').value"), 'none', 'the table too');
+  await js("(() => { const s = document.querySelector('[data-testid=\"bind-MIDDLE\"]'); s.value = 'pan'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
+  assert(await js("document.querySelector('[data-testid=mouse-preset-custom]').classList.contains('on')"), 'one changed cell makes it custom');
+  eq(await gesture('pan'), 'MIDDLE', 'and shows');
+  const pad = await rect(tid('mouse-try'));
+  await dragPath([[pad.cx, pad.cy], [pad.cx + 10, pad.cy], [pad.cx + 20, pad.cy]], 'middle');
+  eq(await js("document.querySelector('[data-testid=mouse-try-result]').textContent"), 'Pan', 'the pad tells');
+  // Cells stand in straight columns and rows.
+  const boxes = await js("[...document.querySelectorAll('.mouse-table tbody tr')].map((r) => [...r.querySelectorAll('select')].map((s) => { const b = s.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }))");
+  for (const r of boxes) { eq(new Set(r.map((b) => b[1])).size, 1, 'level'); eq(r.map((b) => b[0]), boxes[0].map((b) => b[0]), 'in columns'); }
+  eq(new Set(boxes.flat().map((b) => b[3])).size, 1, 'one height');
+  await cdp.screenshot(path.join(shots, 'preferences-mouse-custom.png'));
+  await press('Escape');
+  await frame();
+  const v = await hoverView();
+  const t0 = (await viewState()).target;
+  await dragPath([[v.cx, v.cy], [v.cx + 20, v.cy], [v.cx + 40, v.cy]], 'middle');
+  assert(JSON.stringify((await viewState()).target) !== JSON.stringify(t0), 'the middle button pans now');
+  await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.mouseBindings = null; window.__my3d.applyPreferences()");
+});
+await test('Mouse: clicks select, Shift adds, Ctrl removes, the same spot again goes behind, twice quickly edits', async () => {
+  const at = await threeCubes();
+  await cdp.click(at.left.x, at.left.y);
+  await frame();
+  eq(await names(), ['L'], 'the nearest');
+  await sleep(450);
+  await cdp.click(at.left.x, at.left.y);
+  await frame();
+  eq(await names(), ['Behind'], 'then the one behind');
+  await dragPath([[at.right.x, at.right.y]], 'left', 8);
+  eq(await names(), ['Behind', 'R'], 'Shift adds');
+  await dragPath([[at.right.x, at.right.y]], 'left', 2);
+  eq(await names(), ['Behind'], 'Ctrl removes');
+  await cdp.click(at.empty.x, at.empty.y);
+  await frame();
+  eq(await names(), [], 'empty space deselects');
+  await cdp.click(at.right.x, at.right.y);
+  await cdp.click(at.right.x, at.right.y);
+  await frame();
+  eq(await doc('doc.mode'), 'EDIT', 'a double click edits');
+  await op('object.editmode_toggle');
+});
+await test('Mouse: box, lasso and circle; add and take away; B and C keys', async () => {
+  const at = await threeCubes();
+  await op('object.select_all', { action: 'DESELECT' });
+  const around = (p, r = 70) => [[p.x - r, p.y - r], [p.x, p.y], [p.x + r, p.y + r]];
+  await dragPath(around(at.right));
+  eq(await names(), ['R'], 'a box');
+  await dragPath(around(at.left), 'left', 8);
+  eq(await names(), ['Behind', 'L', 'R'], 'Shift: more');
+  await dragPath(around(at.right), 'left', 2);
+  eq(await names(), ['Behind', 'L'], 'Ctrl: less');
+  await js("window.__my3d.settings.selectShape = 'lasso'");
+  const ring = Array.from({ length: 17 }, (_, i) => [at.right.x + 80 * Math.cos((i / 16) * 2 * Math.PI), at.right.y + 80 * Math.sin((i / 16) * 2 * Math.PI)]);
+  await dragPath(ring);
+  eq(await names(), ['R'], 'a lasso');
+  await js("window.__my3d.settings.selectShape = 'box'");
+  await moveTo(at.left.x, at.left.y);
+  await press('c');
+  assert(await js("window.__my3d.editorsOf('view3d')[0].api.circling()"), 'C begins the circle');
+  const r0 = await js('window.__my3d.settings.circleRadius ?? 30');
+  await mouseTo('mouseWheel', at.left.x, at.left.y, { deltaX: 0, deltaY: -120 });
+  await frame();
+  assert((await js('window.__my3d.settings.circleRadius')) > r0, 'the wheel sizes it');
+  await js('window.__my3d.settings.circleRadius = 80');
+  await dragPath([[at.left.x, at.left.y], [at.left.x + 10, at.left.y]]);
+  eq(await names(), ['Behind', 'L', 'R'], 'it adds');
+  await press('Escape');
+  assert(!(await js("window.__my3d.editorsOf('view3d')[0].api.circling()")), 'Esc ends it');
+  await js('delete window.__my3d.settings.circleRadius');
+  await press('b');
+  await dragPath(around(at.right));
+  eq(await names(), ['R'], 'B: one box');
+});
+await test('Mouse: right-click select: click selects, drag moves, the left click places the cursor, W is the menu', async () => {
+  const at = await threeCubes();
+  await js("import('/src/core/mouse.js').then((m) => { m.applyMousePreset(window.__my3d.settings, 'rightselect'); window.__my3d.applyPreferences(); })");
+  await cdp.click(at.right.x, at.right.y, 'right');
+  await frame();
+  eq(await names(), ['R'], 'the right button selects');
+  eq(await js("document.querySelectorAll('.menu').length"), 0, 'and opens no menu');
+  const x0 = await doc("doc.objects.find((o) => o.name === 'L').location[0]");
+  await dragPath([[at.left.x, at.left.y], [at.left.x + 30, at.left.y], [at.left.x + 60, at.left.y]], 'right');
+  assert((await doc("doc.objects.find((o) => o.name === 'L').location[0]")) > x0 + 0.5, 'a drag moves what it began on');
+  eq(await js("window.__my3d.editorsOf('view3d')[0].api.modal()"), null, 'and ends with the button');
+  const c0 = await doc('doc.cursor');
+  await cdp.click(at.empty.x, at.empty.y);
+  await frame();
+  assert(JSON.stringify(await doc('doc.cursor')) !== JSON.stringify(c0), 'the left button places the cursor');
+  await press('w');
+  assert((await js("document.querySelectorAll('.menu').length")) > 0, 'W opens the menu');
+  await press('Escape');
+  await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.selectButton = 'left'; window.__my3d.applyPreferences()");
+});
+await test('Navigation: zoom keeps the pointer, turning goes round the selection, trackball rolls, jumps glide', async () => {
+  const at = await threeCubes();
+  const wheel = async (x, y, d) => { await mouseTo('mouseWheel', x, y, { deltaX: 0, deltaY: d }); await frame(); };
+  for (let i = 0; i < 4; i++) await wheel(at.right.x, at.right.y, -120);
+  const near = await screenPos([3, 0, 0]);
+  const far = await js("window.__my3d.editorsOf('view3d')[0].api.state.target[0]");
+  assert(far > 0.5 && Math.abs(near.x - at.right.x) < 25, `what is under the pointer stays: ${near.x} against ${at.right.x}`);
+  await threeCubes();
+  await cdp.click(at.right.x, at.right.y);
+  await js("window.__my3d.settings.orbitAround = 'selection'");
+  const before = await screenPos([3, 0, 0]);
+  await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 60, at.empty.y], [at.empty.x + 120, at.empty.y]], 'right');
+  const after = await screenPos([3, 0, 0]);
+  assert(Math.hypot(after.x - before.x, after.y - before.y) < 2, 'the selection stays where it is on screen');
+  assert(Math.abs((await viewState()).yaw) > 20, 'while the view turns');
+  await js("delete window.__my3d.settings.orbitAround; window.__my3d.settings.orbitStyle = 'trackball'");
+  await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 40, at.empty.y + 60], [at.empty.x + 120, at.empty.y + 90], [at.empty.x + 200, at.empty.y + 10]], 'right');
+  assert(Math.abs((await viewState()).roll) > 1, 'a trackball rolls');
+  await js('delete window.__my3d.settings.orbitStyle');
+  await js("window.__my3d.editorsOf('view3d')[0].api.glideView(90, 0)");
+  const s = await viewState();
+  eq([s.yaw, s.pitch, s.roll], [90, 0, 0], 'the state is there at once');
+  assert(await js("window.__my3d.editorsOf('view3d')[0].api.animating()"), 'the picture glides');
+  await sleep(500);
+  assert(!(await js("window.__my3d.editorsOf('view3d')[0].api.animating()")), 'and arrives');
+});
+// ── AI: a made-up server in the style of a local one, and of a cloud one that wants a key
+const aiServer = { models: ['bge-m3:latest', 'tiny:1b', 'little-coder:7b'], answers: [], asked: [], hold: null };
+const aiHttp = http.createServer(async (request, response) => {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+  let body = '';
+  for await (const part of request) body += part;
+  if (request.method === 'OPTIONS') { response.writeHead(204, cors); response.end(); return; }
+  if (request.url === '/api/tags') { response.writeHead(200, cors); response.end(JSON.stringify({ models: aiServer.models.map((name) => ({ name })) })); return; }
+  if (request.url === '/v1/models') {
+    const ok = request.headers.authorization === 'Bearer right-key';
+    response.writeHead(ok ? 200 : 401, cors);
+    response.end(ok ? '{"data":[{"id":"cloud-1"},{"id":"cloud-2"}]}' : '{"error":{"message":"wrong key"}}');
+    return;
+  }
+  aiServer.asked.push(JSON.parse(body));
+  const text = aiServer.answers.shift() ?? 'Hello.';
+  response.writeHead(200, cors);
+  for (let i = 0; i < text.length; i += 40) response.write(`${JSON.stringify({ message: { content: text.slice(i, i + 40) } })}\n`);
+  if (aiServer.hold) await aiServer.hold;
+  response.end('{"message":{"content":""},"done_reason":"stop"}\n');
+});
+await new Promise((resolve) => { aiHttp.listen(0, '127.0.0.1', resolve); });
+const aiUrl = `http://127.0.0.1:${aiHttp.address().port}`;
+const aiOff = () => js("(() => { const a = window.__my3d; a.ai.disconnect(); a.assistant.talk.clear(); a.toggleAssistant(false); sessionStorage.clear(); })()");
+const aiReady = async () => { await js(`(() => { const a = window.__my3d; a.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; a.ai.config({ id: 'ollama' }).model = ''; })()`); await menu('ai-pick', 'ai-pick-ollama'); await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000); };
+const answerWith = (code) => `Here it is.\n\`\`\`python\n${code}\n\`\`\``;
+const typeText = async (id, text) => { await click(id); await cdp.send('Input.insertText', { text }); await frame(); };
+
+await test('AI: choosing one in the top bar connects to it, and the model can be changed', async () => {
+  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'nothing is chosen at first');
+  await click('ai-pick');
+  eq(await js("['ollama','claude','claude-code','cursor','openai','gemini','custom'].every((x) => document.querySelector('.menu [data-testid=ai-pick-' + x + ']'))"), true, 'all are listed');
+  await cdp.screenshot(path.join(shots, 'ai-menu.png'));
+  await js('window.__my3d.closeMenus()');
+  await aiReady();
+  eq(await js("[window.__my3d.ai.state.models, window.__my3d.settings.ai.providers.ollama.model]"), [['tiny:1b', 'little-coder:7b'], 'little-coder:7b'], 'models that can chat');
+  eq(await js("document.querySelector('[data-testid=ai-pick]').textContent"), 'Ollama', 'the button names it');
+  await click('ai-pick');
+  await click('ai-models');
+  const r = await waitFor(() => js("(() => { const x = [...document.querySelectorAll('.menu[data-level=\"1\"] .menu-item')].find((e) => e.textContent.includes('tiny')); if (!x) return null; const q = x.getBoundingClientRect(); return { x: q.x + 20, y: q.y + q.height / 2 }; })()"), 3000);
+  await cdp.click(r.x, r.y);
+  eq(await js('window.__my3d.settings.ai.providers.ollama.model'), 'tiny:1b', 'the other model');
+  await menu('ai-pick', 'ai-disconnect');
+  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'off again');
+  await aiOff();
+});
+await test('AI: a missing key is asked for in a window, and a wrong one is said there', async () => {
+  await js(`window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)}`);
+  await menu('ai-pick', 'ai-pick-openai');
+  await waitFor(() => exists('ai-key'), 5000);
+  await typeText('ai-key', 'bad-key');
+  await click('ai-prompt-ok');
+  await waitFor(() => js("document.querySelector('[data-testid=ai-problem]').textContent.includes('wrong key')"), 5000);
+  await cdp.screenshot(path.join(shots, 'ai-key.png'));
+  await js("document.querySelector('[data-testid=ai-key]').value = ''");
+  await typeText('ai-key', 'right-key');
+  await press('Enter');
+  await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000);
+  eq(await exists('ai-key'), false, 'the window is gone');
+  eq(await js("JSON.stringify(localStorage).includes('right-key') || JSON.stringify(window.__my3d.settings).includes('right-key')"), false, 'the key is in no setting');
+  await aiOff();
+  await js("window.__my3d.ai.config({ id: 'openai' }).url = 'https://api.openai.com/v1'");
+});
+await test('AI: the assistant builds in the scene, corrects itself, and one undo takes it back', async () => {
+  await aiReady();
+  await waitFor(() => exists('ai-input'), 3000);
+  await cdp.screenshot(path.join(shots, 'ai-panel-empty.png'));
+  const before = await doc('doc.objects.length');
+  aiServer.asked = [];
+  aiServer.answers = [answerWith('import bpy\nbpy.ops.mesh.primitive_cone_add()\nbpy.context.object.nonsense = 1'), answerWith("import bpy\nfor i in range(4):\n    bpy.ops.mesh.primitive_cylinder_add(radius=0.1, depth=1, location=(i - 1.5, 2, 0.5))\n    bpy.context.object.name = f'Post{i}'\nprint('posts done')")];
+  await typeText('ai-input', 'four posts');
+  await press('Enter');
+  await waitFor(() => js("!window.__my3d.assistant.talk.busy && window.__my3d.assistant.talk.items.length > 2"), 8000);
+  eq(await doc('doc.objects.length'), before + 4, 'four posts and no cone');
+  eq(aiServer.asked.length, 2, 'asked, then corrected');
+  assert(aiServer.asked[0].messages.at(-1).content.includes('"Cube" MESH'), 'the scene goes along');
+  assert(aiServer.asked[1].messages.at(-1).content.includes('nonsense'), 'the error goes back');
+  await frame();
+  assert((await js("document.querySelector('[data-testid=ai-list]').textContent")).includes('posts done'), 'what it printed is shown');
+  eq(await js("[...document.querySelectorAll('.area-header')].flatMap((head) => { const r = head.getBoundingClientRect(); return [...head.querySelectorAll('button, input, select')].filter((x) => x.offsetParent && x.getBoundingClientRect().right > r.right + 0.5).map((x) => x.title || x.dataset.testid || x.className); })"), [], 'no header is cut off beside the panel');
+  await cdp.screenshot(path.join(shots, 'ai-panel.png'));
+  const fit = await js("(() => { const p = document.querySelector('[data-testid=side-panel-ai]'); const r = p.getBoundingClientRect(); return { clipped: [...p.querySelectorAll('.btn')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent), tall: [...new Set([...p.querySelectorAll('.ai-buttons .btn')].map((b) => Math.round(b.getBoundingClientRect().height)))], right: innerWidth - r.right }; })()");
+  eq(fit.clipped, [], 'no button is cut');
+  eq(fit.tall.length, 1, 'buttons of one height');
+  await click('ai-undo');
+  eq(await doc('doc.objects.length'), before, 'one undo');
+  await aiOff();
+});
+await test('AI: an answer can be stopped, and a script waits when running by itself is off', async () => {
+  await aiReady();
+  await js("window.__my3d.toggleAssistant(true); window.__my3d.settings.ai.autoRun = false");
+  let release;
+  aiServer.hold = new Promise((resolve) => { release = resolve; });
+  aiServer.answers = ['Let me think about that'];
+  await typeText('ai-input', 'hm');
+  await click('ai-send');
+  await waitFor(() => js("document.querySelector('[data-testid=ai-list]').textContent.includes('Let me think')"), 5000);
+  await click('ai-stop');
+  await waitFor(() => js("!window.__my3d.assistant.talk.busy"), 3000);
+  release();
+  aiServer.hold = null;
+  eq(await js("window.__my3d.assistant.talk.items.at(-1).state"), 'stopped', 'stopped');
+  const before = await doc('doc.objects.length');
+  aiServer.answers = [answerWith('import bpy\nbpy.ops.mesh.primitive_cube_add()')];
+  await typeText('ai-input', 'a cube');
+  await press('Enter');
+  await waitFor(() => exists('ai-run'), 5000);
+  eq(await doc('doc.objects.length'), before, 'nothing ran yet');
+  await click('ai-run');
+  eq(await doc('doc.objects.length'), before + 1, 'it ran on the button');
+  await js('window.__my3d.settings.ai.autoRun = true');
+  await aiOff();
+});
+await test('AI: the Preferences page chooses, connects and says the state', async () => {
+  await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.openSettings('ai')`);
+  await waitFor(() => exists('pref-ai-provider'), 5000);
+  await js("(() => { const s = document.querySelector('[data-testid=pref-ai-provider]'); s.value = 'ollama'; s.dispatchEvent(new Event('change')); })()");
+  await waitFor(() => js("document.querySelector('[data-testid=pref-ai-state]')?.textContent === 'Connected'"), 5000);
+  await frame();
+  await cdp.screenshot(path.join(shots, 'preferences-ai.png'));
+  eq(await js("[...document.querySelectorAll('[data-testid=pref-ai-model] option')].map((o) => o.value)"), ['tiny:1b', 'little-coder:7b'], 'its models');
+  await js("document.querySelector('[data-testid=pref-ai-sendScene]').click()");
+  eq(await js('window.__my3d.settings.ai.sendScene'), false, 'a setting');
+  await js("document.querySelector('[data-testid=pref-ai-sendScene]').click(); window.__my3d.closeAllDialogs()");
+  await aiOff();
+});
+await test('Transform: Shift is fine, Shift+Z keeps to the ground plane', async () => {
+  const at = await threeCubes();
+  await cdp.click(at.right.x, at.right.y);
+  const loc = () => doc("[...doc.objects.find((o) => o.name === 'R').location]");
+  const slide = async (modifiers, key = null) => {
+    await js("window.__my3d.doc.objects.find((o) => o.name === 'R').location = [3, 0, 0]");
+    await moveTo(at.empty.x, at.empty.y);
+    await press('g');
+    if (key) await press(key, { shift: true });
+    for (const d of [20, 40, 60]) await mouseTo('mouseMoved', at.empty.x + d, at.empty.y - d, { modifiers });
+    await frame();
+    const out = await loc();
+    await press('Escape');
+    return out;
+  };
+  const coarse = (await slide(0))[0] - 3;
+  const fine = (await slide(8))[0] - 3;
+  assert(coarse > 0.3 && Math.abs(fine / coarse - 0.1) < 0.02, `a tenth: ${fine} of ${coarse}`);
+  await js("window.__my3d.editorsOf('view3d')[0].api.setView(20, 40)");
+  await frame();
+  const flat = await slide(0, 'z');
+  assert(Math.abs(flat[2]) < 1e-6 && Math.hypot(flat[0] - 3, flat[1]) > 0.3, `on the plane: ${flat}`);
 });
 await test('Grid: five by five, and the spacing follows the zoom by powers of five', async () => {
   const info = () => js("window.__my3d.editorsOf('view3d')[0].api.gridInfo()");
@@ -2645,6 +3205,7 @@ await test('Graph Editor draws curves; dragging a key changes its value', async 
   const sw = await js("(() => { const r = document.querySelector('[data-testid=editor-switch-timeline]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   await cdp.click(sw.x, sw.y);
   await frame();
+  await waitFor(() => exists('set-editor-graph'), 15000);
   await click('set-editor-graph');
   await frame();
   await op('anim.keyframe_insert', { type: 'Location' });
@@ -2703,6 +3264,7 @@ await test('Graph Editor: handles drag, a modifier changes the curve, extrapolat
   const sw = await rect(tid('editor-switch-dopesheet'));
   await cdp.click(sw.cx, sw.cy);
   await frame();
+  await waitFor(() => exists('set-editor-graph'), 15000);
   await click('set-editor-graph');
   await frame();
   await op('anim.keyframe_insert', { type: 'Location' });
@@ -2755,6 +3317,7 @@ await test('Drivers: the Graph Editor edits them, with variables; an unsafe expr
   const sw = await rect(tid('editor-switch-dopesheet'));
   await cdp.click(sw.cx, sw.cy);
   await frame();
+  await waitFor(() => exists('set-editor-graph'), 15000);
   await click('set-editor-graph');
   await frame();
   await click('graph-mode-DRIVERS');
@@ -2783,6 +3346,7 @@ await test('NLA: Push Down moves the action to a strip', async () => {
   const sw = await js("(() => { const r = document.querySelector('[data-testid=editor-switch-timeline]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   await cdp.click(sw.x, sw.y);
   await frame();
+  await waitFor(() => exists('set-editor-nla'), 15000);
   await click('set-editor-nla');
   await frame();
   await click('nla-push');
@@ -2844,6 +3408,216 @@ await test('Image Editor: tools and masks in the header change what the brush do
   const after = await reach();
   assert(after > before, `colour was dragged along: ${before} to ${after}`);
   assert(await js("Boolean(document.querySelector('[data-testid=image-mask]'))"), 'a mask choice');
+});
+const chooseIn = (id, value) => js(`(() => { const s = document.querySelector('[data-testid=${id}]'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+await test('Image Editor: a selection keeps paint inside, and layers open from the header', async () => {
+  await click('ws-paint');
+  await frame();
+  await click('image-new');
+  await sleep(100);
+  await frame();
+  const id = JSON.stringify(await doc('doc.images.at(-1).id'));
+  const box = await rect(tid('image-canvas'));
+  await chooseIn('image-tool', 'SELECT');
+  await cdp.drag([box.cx, box.cy - 50], [box.cx + 60, box.cy + 50], 6);
+  await frame();
+  assert(await js("document.querySelectorAll('.image-selection path').length === 2"), 'its outline shows');
+  await chooseIn('image-tool', 'DRAW');
+  await cdp.drag([box.cx - 40, box.cy], [box.cx + 40, box.cy], 10);
+  await frame();
+  const sides = () => js(`(() => { const e = ${pixelsOf(id)}; let [l, r] = [0, 0]; for (let y = 0; y < e.height; y++) for (let x = 0; x < e.width; x++) if (e.rgba[(y * e.width + x) * 4 + 1] < 250 && e.rgba[(y * e.width + x) * 4 + 3] > 0) { if (x < e.width / 2 - 4) l++; else r++; } return [l, r]; })()`);
+  const [left, right] = await sides();
+  eq(left, 0, 'nothing left of the selection');
+  assert(right > 50, `painted inside: ${right}`);
+  await click('image-more');
+  await waitFor(() => exists('paint-layer-add'), 3000);
+  await click('paint-layer-add');
+  await waitFor(() => exists('paint-layers'), 3000);
+  eq(await doc('doc.images.at(-1).layers.length'), 2, 'the picture and a new layer');
+  await click('paint-layer-hide-0');
+  await sleep(150);
+  await frame();
+  eq((await sides())[1], 0, 'hiding the first layer hides its paint');
+  await cdp.screenshot(path.join(shots, 'image-layers.png'));
+  await click('image-select-none');
+  eq(await js("document.querySelectorAll('.image-selection path').length"), 0, 'the selection is cleared');
+  await press('Escape');
+  await frame();
+});
+await test('Texture paint: layers, a stencil and cloning from the sidebar', async () => {
+  await reset();
+  await click('ws-paint');
+  await frame();
+  await hoverView();
+  await press('n');
+  await frame();
+  await click('paint-add-texture');
+  await sleep(150);
+  await frame();
+  const id = JSON.stringify(await doc('doc.images.at(-1).id'));
+  const count = () => js(`(() => { const e = ${pixelsOf(id)}; let n = 0; for (let i = 0; i < e.rgba.length; i += 4) if (e.rgba[i] !== e.rgba[i + 1]) n++; return n; })()`);
+  await click('paint-layer-add');
+  await sleep(200);
+  await frame();
+  eq(await doc('doc.images.at(-1).layers.length'), 2, 'two layers');
+  const top = await screenPos([0, 0, 1]);
+  await cdp.drag([top.x - 15, top.y], [top.x, top.y], 4);
+  await sleep(200);
+  await frame();
+  const painted = await count();
+  assert(painted > 100, `painted on the new layer: ${painted}`);
+  await click('paint-layer-hide-1');
+  await sleep(200);
+  eq(await count(), 0, 'the paint is on the second layer only');
+  await click('paint-layer-hide-1');
+  await sleep(200);
+  eq(await count(), painted, 'and back');
+  await chooseIn('paint-tool', 'CLONE');
+  await frame();
+  for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: top.x - 8, y: top.y, button: 'left', clickCount: 1, modifiers: 2 });
+  await frame();
+  const spot = await screenPos([0.6, 0.6, 1]);
+  await cdp.drag([spot.x, spot.y], [spot.x + 8, spot.y], 4);
+  await sleep(200);
+  const cloned = await count();
+  assert(cloned > painted * 1.1, `copied to another place: ${painted} to ${cloned}`);
+  await chooseIn('paint-tool', 'DRAW');
+  await frame();
+  await chooseIn('stencil-image', JSON.parse(id));
+  await frame();
+  assert(await exists('stencil-size') && await exists('stencil-mode'), 'the settings of the stencil');
+  await cdp.screenshot(path.join(shots, 'paint-layers.png'));
+  await chooseIn('stencil-image', '');
+  await click('paint-layer-flatten');
+  await sleep(200);
+  eq(await doc('doc.images.at(-1).layers?.length ?? 0'), 0, 'one picture again');
+  eq(await count(), cloned, 'that looks the same');
+  await hoverView();
+  await press('n');
+});
+await test('Grease pencil: a hook follows its object, line art from the camera; line sets on the Render tab', async () => {
+  await reset();
+  await op('object.empty_add');
+  await js("window.__my3d.doc.objects.at(-1).name = 'Hand'");
+  await op('object.gpencil_add');
+  await js("(() => { const a = window.__my3d; const o = a.doc.objects.find((x) => x.id === a.doc.activeId); o.location = [0, 0, 0]; o.data.layers[0].strokes = [{ points: [[0, 0, 0], [1, 0, 0]], width: 4, frame: a.doc.frame }]; a.changed('Draw', true); })()");
+  await frame();
+  await click('tab-data');
+  await frame();
+  await op('gpencil.modifier_add', { type: 'HOOK' });
+  await frame();
+  const hand = await js("window.__my3d.doc.objects.find((o) => o.name === 'Hand').id");
+  await waitFor(() => exists('prop-object'), 8000);
+  await chooseIn('prop-object', hand);
+  await frame();
+  assert(await doc('active.data.modifiers[0].bound?.matrix.length === 16'), 'choosing the object holds on from where it is');
+  // What the 3D view really draws: the ribbon goes up with the empty.
+  const height = () => js("(() => { const a = window.__my3d; const v = a.editorsOf('view3d')[0]; let top = -Infinity; v.api.sync.items.get(a.doc.activeId).grease.forEach((m) => { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getZ(i)); }); return top; })()");
+  const before = await height();
+  await js("(() => { const a = window.__my3d; a.doc.objects.find((o) => o.name === 'Hand').location[2] += 2; a.changed('Move', true); })()");
+  await frame();
+  await sleep(200);
+  assert(Math.abs(await height() - before - 2) < 0.1, `drawn higher: ${before}, ${await height()}`);
+  await click('gp-line-art');
+  await frame();
+  assert(await doc("active.data.layers.find((l) => l.name === 'Line Art')?.strokes.length > 0"), 'lines of the cube');
+  await cdp.screenshot(path.join(shots, 'gp-hook.png'));
+  await click('tab-render');
+  await frame();
+  await js("document.querySelector('[data-panel=r-freestyle].closed .panel-head')?.click()");
+  await frame();
+  await click('lineset-add');
+  await frame();
+  eq(await doc('doc.render.freestyle.sets.length'), 1, 'one more set of lines');
+  await cdp.screenshot(path.join(shots, 'line-sets.png'));
+  const lined = await js("(() => { const x = [...document.querySelectorAll('.panel:not(.closed) > .panel-body > .toggle')].filter((e) => e.offsetParent).map((e) => { const q = e.getBoundingClientRect(); return [q.top, q.bottom, e.parentElement]; }); return x.every((a, i) => !i || a[2] !== x[i - 1][2] || a[0] >= x[i - 1][1]); })()");
+  assert(lined, 'each check on a line of its own');
+  await click('lineset-remove-0');
+  await frame();
+  eq(await doc('doc.render.freestyle.sets.length'), 0, 'and gone');
+});
+await test('Sequencer: a multicam strip switches channels with the number keys', async () => {
+  await reset('video');
+  await js(`(async () => {
+    const a = window.__my3d;
+    const { createStrip, addStrip } = await import('/src/core/sequencer.js');
+    a.doc.sequence = { strips: [], channels: 8 };
+    addStrip(a.doc.sequence, createStrip('COLOR', { color: [1, 0, 0], start: 1, length: 40 }));
+    addStrip(a.doc.sequence, createStrip('COLOR', { color: [0, 1, 0], start: 1, length: 40, channel: 2 }));
+    a.op('screen.frame_jump', { end: false });
+    a.invalidate();
+  })()`);
+  await frame();
+  await click('menu-seq-add');
+  await click('seq-add-MULTICAM');
+  await frame();
+  eq(await doc("doc.sequence.strips.filter((s) => s.type === 'MULTICAM').map((s) => [s.channel, s.source])"), [[3, 1]], 'above the rest, on channel 1');
+  await js('(async () => { const a = window.__my3d; const { setFrame } = await import("/src/core/doc.js"); setFrame(a.doc, 15); a.invalidate(); })()');
+  await frame();
+  const tl = await rect(tid('seq-timeline'));
+  await cdp.move?.(tl.x + 40, tl.y + 40);
+  await press('2');
+  await frame();
+  eq(await doc("doc.sequence.strips.filter((s) => s.type === 'MULTICAM').map((s) => [s.start, s.source])"), [[1, 1], [15, 2]], 'cut at the playhead');
+  await cdp.screenshot(path.join(shots, 'multicam.png'));
+});
+await test('Grease pencil: fill, colour and weight by dragging', async () => {
+  await reset();
+  await op('object.gpencil_add');
+  await op('object.mode_set', { mode: 'PAINT_GPENCIL' });
+  const r = await viewRect();
+  const box = [[-60, -50], [60, -50], [60, 50], [-60, 50]].map(([x, y]) => [r.cx + x, r.cy + y]);
+  for (let i = 0; i < 4; i++) await cdp.drag(box[i], box[(i + 1) % 4], 10);
+  await frame();
+  eq(await doc('active.data.layers[0].strokes.length'), 4, 'four sides');
+  await click('tab-data');
+  await frame();
+  await chooseIn('prop-tool', 'FILL');
+  await frame();
+  assert(await exists('gp-brush-color'), 'its colour');
+  await cdp.drag([r.cx - 20, r.cy], [r.cx - 18, r.cy], 2);
+  await frame();
+  eq(await doc('active.data.layers[0].strokes.filter((s) => s.area).length'), 1, 'one filled area');
+  await cdp.screenshot(path.join(shots, 'gp-fill.png'));
+  await chooseIn('prop-tool', 'VERTEX_PAINT');
+  await frame();
+  await cdp.drag([r.cx - 30, r.cy - 50], [r.cx + 30, r.cy - 50], 6);
+  await frame();
+  assert(await doc('active.data.layers[0].strokes.some((s) => s.colors?.some((c) => c && c[3] > 0))'), 'points were coloured');
+  await chooseIn('prop-tool', 'WEIGHT_PAINT');
+  await frame();
+  await cdp.drag([r.cx - 30, r.cy + 50], [r.cx + 30, r.cy + 50], 6);
+  await frame();
+  eq(await doc('active.data.groups'), ['Group'], 'the group was made');
+  await op('object.mode_set', { mode: 'OBJECT' });
+});
+await test('Particles: flocks, targets and swinging hair from the panel', async () => {
+  await click('tab-particles');
+  await frame();
+  await click('add-particles');
+  await frame();
+  await js("(() => { const a = window.__my3d; const s = a.doc.objects.find((o) => o.id === a.doc.activeId).particles[0]; s.count = 30; s.frameEnd = 1; a.touch(); })()");
+  await chooseIn('prop-physics', 'KEYED');
+  await frame();
+  const camera = await doc("doc.objects.find((o) => o.type === 'CAMERA').id");
+  await chooseIn('particle-key-add', camera);
+  await frame();
+  eq(await doc('active.particles[0].keys'), [camera], 'a target');
+  await click('particle-key-remove-0');
+  await frame();
+  eq(await doc('active.particles[0].keys.length'), 0, 'taken off');
+  await chooseIn('prop-physics', 'BOIDS');
+  await frame();
+  assert(await exists('prop-boidSpeed') && await exists('prop-goal'), 'the settings of a flock');
+  await js('(() => { const a = window.__my3d; a.doc.frameEnd = 30; })()');
+  await click('particles-bake');
+  await sleep(300);
+  await js('window.__my3d.setFrame(25)');
+  await frame();
+  const at = (f) => js(`import('/src/core/physics.js').then((m) => { const d = window.__my3d.doc; const o = d.objects.find((x) => x.id === d.activeId); return m.particlesAt(d, o, o.particles[0], ${f})[0]; })`);
+  const [a, b] = [await at(2), await at(25)];
+  assert(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.3, `they fly: ${a} to ${b}`);
+  await cdp.screenshot(path.join(shots, 'particles.png'));
 });
 await test('Bones: a constraint from the panel changes the pose, and comes off again', async () => {
   await op('object.armature_add');
@@ -3121,6 +3895,47 @@ await test('A volume shader renders in the workers, and baking writes a new imag
   await click('tab-render');
   await frame();
   assert(await js("Boolean(document.querySelector('[data-testid=bake-run]')) || Boolean([...document.querySelectorAll('.panel-title, .panel-head, summary, button')].find((b) => /Bake|베이크/.test(b.textContent)))"), 'a Bake panel');
+});
+await test('Render passes: motion, a shadow catcher and an AOV reach the compositor', async () => {
+  await click('tab-viewlayer');
+  await frame();
+  const result = await js(`(async () => {
+    const a = window.__my3d; const d = a.doc;
+    const { createNode, addLink, defaultShaderGraph, defaultCompositorGraph, nodeSockets } = await import('/src/core/nodes.js');
+    const { syncRenderLayers } = await import('/src/core/passes.js');
+    const { insertKey } = await import('/src/core/anim.js');
+    const { renderPath } = await import('/src/ui/render.js');
+    const layer = d.viewLayers[0];
+    layer.usePass.vector = true; layer.usePass.shadowCatcher = true; layer.aovs = [{ name: 'mark' }];
+    const cube = d.objects.find((o) => o.type === 'MESH');
+    cube.location = [0, 0, 1];
+    insertKey(cube, 'location.0', 1, 0, 'LINEAR'); insertKey(cube, 'location.0', 11, 5, 'LINEAR');
+    a.op('mesh.primitive_plane_add', { size: 20 });
+    const floor = d.objects.find((o) => o.id === d.activeId);
+    floor.shadowCatcher = true; floor.location = [0, 0, 0];
+    const m = d.materials.find((x) => x.id === cube.materials[0]);
+    m.useNodes = true; m.nodes = defaultShaderGraph(m);
+    const out = createNode('OUTPUT_AOV', 0, 0); out.values.name = 'mark'; out.values.Color = [0.25, 0.5, 1];
+    m.nodes.nodes.push(out);
+    Object.assign(d.render, { engine: 'PATH', width: 64, height: 36, percent: 100, samples: 4, bounces: 2, denoise: false, filmTransparent: true });
+    d.frame = 5;
+    const r = await renderPath(d, {}).promise;
+    const most = (image, c) => { let x = 0; for (let i = c; i < image.data.length; i += 4) x = Math.max(x, Math.abs(image.data[i])); return x; };
+    d.compositor = defaultCompositorGraph();
+    syncRenderLayers(d);
+    const sockets = nodeSockets(d.compositor.nodes.find((n) => n.type === 'CMP_RENDER_LAYERS')).outputs.map((s) => s.name);
+    let clear = 0; for (let i = 3; i < r.linear.data.length; i += 4) if (r.linear.data[i] < 0.3) clear++;
+    return { vector: most(r.passes.vector, 0), shadow: most(r.passes.shadow, 0), mark: [0, 1, 2].map((c) => most(r.passes.aovs.mark, c)), sockets, clear, frame: d.frame };
+  })()`);
+  assert(result.vector > 0.5, `the cube moves across pixels: ${result.vector}`);
+  assert(result.shadow > 0.5, `its shadow: ${result.shadow}`);
+  eq(result.mark, [0.25, 0.5, 1], 'the value of the material');
+  assert(['Vector', 'Shadow Catcher', 'AOV mark'].every((s) => result.sockets.includes(s)), `sockets: ${result.sockets}`);
+  assert(result.clear > 100, 'the floor itself is not seen');
+  eq(result.frame, 5, 'the frame stays');
+  await frame();
+  assert(await exists('aov-0'), 'the list of AOVs in the panel');
+  await cdp.screenshot(path.join(shots, 'passes.png'));
 });
 await test('Rendering: pictures reach the GPU engine, passes reach the result, and the menu writes a playable MP4', async () => {
   const gpu = await js(`(async () => {

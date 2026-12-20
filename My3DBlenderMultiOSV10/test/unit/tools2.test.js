@@ -10,6 +10,7 @@ import { createImageBuffer, paintDabImage } from '../../src/core/paint.js';
 import { bakeSoftBody, defaultSoftBody } from '../../src/core/physics.js';
 import { alignUVs, minimizeStretch, pinUVs, stitchUVs, unwrapSeams, weldUVs } from '../../src/core/unwrap.js';
 import { buildRenderScene } from '../../src/core/pathtracer.js';
+import { addMotion } from '../../src/core/motion.js';
 import { run } from '../../src/core/ops.js';
 import { BONE_CONSTRAINTS, bonePoseMatrices, createBone, createBoneConstraint, posedBone, restBoneMatrix, rollFromAxes } from '../../src/core/armature.js';
 import { evaluatedArmature, evaluatedMesh } from '../../src/core/doc.js';
@@ -479,8 +480,9 @@ describe('skin hull', () => {
     assert.ok(isManifold(m), 'closed');
     assert.ok(signedVolume(m) > 0, 'faces outward');
   });
-  test('nothing to skin: nothing', () => {
-    assert.equal(skinHull(createMesh([[0, 0, 0]], [])).faces.length, 0);
+  test('a lone vertex becomes a box, and no vertices make nothing', () => {
+    assert.equal(skinHull(createMesh([[0, 0, 0]], [])).faces.length, 6);
+    assert.equal(skinHull(createMesh([], [])).faces.length, 0);
   });
 });
 
@@ -1568,6 +1570,76 @@ describe('render passes: light split, light groups and cryptomatte', () => {
     const again = renderImage(buildRenderScene(doc, { width: 32, height: 24 }), { passes: true });
     const groups = Object.values(again.passes.lightGroups).map(total);
     close([0, 1, 2].map((k) => groups.reduce((s, g) => s + g[k], 0)), total(again), 1e-2);
+  });
+  // One thing in front of a camera that looks straight down from 10 up: a world unit is 14.4 pixels on the ground, 100 pixels wide.
+  const above = (object) => {
+    const doc = createDocument();
+    doc.objects = [];
+    doc.materials.push(defaultMaterial('Plain'));
+    const camera = addObject(doc, { type: 'CAMERA', name: 'Camera', data: { ...defaultCamera(), lens: 36 / (2 * (50 / 144)), sensor: 36 }, location: [0, 0, 10], rotation: [0, 0, 0] });
+    doc.activeCamera = camera.id;
+    Object.assign(doc.render, { samples: 1, width: 100, height: 100, percent: 100 });
+    const o = addObject(doc, { type: 'MESH', name: 'Thing', data: planeMesh(2), ...object });
+    return { doc, o, camera };
+  };
+  const extras = (scene, samples = 1) => {
+    const n = scene.width * scene.height;
+    const extra = { vector: new Float32Array(n * 4), shadow: new Float32Array(n), named: new Float32Array(n * 3 * (scene.aovs?.length ?? 0)) };
+    const data = new Float32Array(n * 4);
+    renderRows(scene, buildBVH(scene.positions), 0, scene.height, data, { samples, aovs: { depth: new Float32Array(n), normal: new Float32Array(n * 3), extra } });
+    for (let i = 0; i < data.length; i++) data[i] /= samples;
+    return { ...extra, data };
+  };
+  test('vector: a thing that moves leaves how far, in pixels, and so does a moving camera', () => {
+    const { doc, o, camera } = above({});
+    for (const [f, x] of [[0, 0], [5, 0.5], [10, 1.5]]) insertKey(o, 'location.0', f, x, 'LINEAR');
+    const at = (frame) => { setFrame(doc, frame); return [...extras(addMotion(doc, buildRenderScene(doc, {}))).vector.subarray((50 * 100 + 60) * 4, (50 * 100 + 60) * 4 + 4)]; };
+    const near4 = (a, b) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 0.02, `${a} is not ${b}`));
+    near4(at(5), [1.44, 0, 2.88, 0]);
+    o.anim = null; o.location = [0, 0, 0];
+    insertKey(camera, 'location.1', 0, 0, 'LINEAR');
+    insertKey(camera, 'location.1', 10, 1, 'LINEAR');
+    near4(at(5), [0, -1.44, 0, -1.44]);
+    assert.equal(doc.frame, 5);
+  });
+  test('a shadow catcher is clear but for its shadow', () => {
+    const { doc, o } = above({ data: planeMesh(20) });
+    o.shadowCatcher = true;
+    addObject(doc, { type: 'MESH', name: 'Cube', data: cubeMesh(1), location: [0, 0, 3] });
+    addObject(doc, { type: 'LIGHT', name: 'Sun', data: { ...defaultLight('SUN'), energy: 3, radius: 0 }, rotation: [0, 45, 0] });
+    doc.world.color = [0.02, 0.02, 0.02];
+    doc.render.filmTransparent = true;
+    const { data, shadow } = extras(buildRenderScene(doc, {}), 4);
+    const pixel = (x, y) => [...data.subarray((y * 100 + x) * 4, (y * 100 + x) * 4 + 4)];
+    // The sun shines from +x down to −x, so the shadow lies 3 to the side.
+    const dark = pixel(7, 50);
+    const clear = pixel(50, 10);
+    assert.ok(dark[3] > 0.7 && Math.max(...dark.slice(0, 3)) < 1e-6, `shadow ${dark}`);
+    assert.ok(clear[3] < 0.1, `elsewhere ${clear}`);
+    assert.ok(Math.abs(pixel(50, 50)[3] - 1) < 1e-6, 'the thing itself is solid');
+    assert.ok(shadow[50 * 100 + 7] > 0.7 && shadow[10 * 100 + 50] < 0.1);
+    doc.render.filmTransparent = false;
+    doc.world.color = [1, 0, 0];
+    doc.world.strength = 1;
+    const over = extras(buildRenderScene(doc, {}), 4).data;
+    assert.ok(Math.abs(over[(10 * 100 + 50) * 4] - 1) < 0.15 && over[(10 * 100 + 50) * 4 + 1] < 1e-6, 'the background shows through');
+  });
+  test('a material hands out a value by name', () => {
+    const { doc, o } = above({});
+    const mat = doc.materials[0];
+    mat.useNodes = true;
+    mat.nodes ??= defaultShaderGraph(mat);
+    const out = createNode('OUTPUT_AOV', 0, 0);
+    out.values.name = 'place';
+    const geometry = createNode('TEX_COORD', 0, 0);
+    mat.nodes.nodes.push(out, geometry);
+    addLink(mat.nodes, geometry.id, 'Object', out.id, 'Color');
+    o.materials = [mat.id];
+    doc.viewLayers[0].aovs = [{ name: 'none' }, { name: 'place' }];
+    const { named } = extras(buildRenderScene(doc, {}));
+    const at = (x, y, k) => [...named.subarray(((y * 100 + x) * 2 + k) * 3, ((y * 100 + x) * 2 + k) * 3 + 3)];
+    assert.deepEqual(at(50, 50, 0), [0, 0, 0]);
+    assert.ok(at(55, 50, 1)[0] > at(45, 50, 1)[0] + 0.5, String([at(45, 50, 1), at(55, 50, 1)]));
   });
   test('cryptomatte: shares per pixel add to one where something is hit, and a matte picks one object out', () => {
     const doc = scene();

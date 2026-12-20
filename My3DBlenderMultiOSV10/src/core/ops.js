@@ -1,31 +1,40 @@
 // The operator registry: every action in the program has one entry here, so that menus, keys, the search box, scripts
 // and tests all run the same code. An operator has an id ('mesh.extrude_region'), names, optional adjustable properties
 // and exec(ctx, props). `ctx` = { doc, history, ... }; the UI adds its own operators the same way.
+import { BACKGROUND_DEFAULTS } from './lens.js';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import * as anim from './anim.js';
 import { autoWeights, createArmature, createBone, solveIK } from './armature.js';
 import {
   CONSTRAINTS, GEOMETRY_TYPES, activeObject, addObject, createConstraint, defaultCamera, defaultLight, defaultMaterial, evaluatedMesh, getMaterial, getObject,
-  newId, removeObject, rotationFromQuat, rotationQuat, selectOnly, selectedObjects, setFrame, toggleSelect, worldBounds, worldMatrix, worldPosition, defaultSnap } from './doc.js';
+  newId, removeObject, rotationFromQuat, rotationQuat, selectOnly, selectedObjects, setFrame, toggleSelect, worldBounds, worldMatrix, worldPosition, defaultSnap, hookRest, strokeDeformer } from './doc.js';
 import {
   circleMesh, cloneMesh, compact, coneMesh, createMesh, cubeMesh, cylinderMesh, gridMesh, icoSphereMesh, planeMesh, selectAll, selectNone, selectedFaces, selectionCenter,
-  setFaceSelection, torusMesh, unwrapBox, unwrapCylinder, unwrapSmart, unwrapSphere, uvSphereMesh, v3,
+  faceNormal, setFaceSelection, torusMesh, unwrapBox, unwrapCylinder, unwrapSmart, unwrapSphere, uvSphereMesh, v3,
 } from './mesh.js';
 import * as meshops from './meshops.js';
 import * as meshtools from './meshtools.js';
-import { MODIFIERS, catmullClark, createModifier, evaluateMesh } from './modifiers.js';
-import { addLink, createNode, defaultCompositorGraph, defaultGeometryGraph, defaultShaderGraph, defaultWorldGraph } from './nodes.js';
+import { monkeyMesh } from './monkey.js';
+import { MODIFIERS, bindModifier, createModifier, evaluateMesh } from './modifiers.js';
+import { addLink, createNode, defaultCompositorGraph, defaultGeometryGraph, defaultLightGraph, defaultShaderGraph, defaultWorldGraph } from './nodes.js';
 import { nurbsPrimitive } from './nurbs.js';
-import { solveCamera } from './tracking.js';
+import { registerClipOps } from './clipops.js';
+import { registerSequencerOps } from './stripops.js';
+import { registerProbeOps } from './probeops.js';
+import { defaultFreestyle, featureEdges, visibleLines } from './freestyle.js';
+import { buildRenderScene } from './pathtracer.js';
 import { readABCTransforms } from './alembic.js';
 import { calculateMotionPath, makeInstancesReal, newScene, removeScene, switchScene } from './scenes.js';
-import { createImageBuffer, encodePNGDataUrl } from './paint.js';
-import { multiresAddLevel, voxelRemesh } from './remesh.js';
+import { createImageBuffer, encodePNGDataUrl, flattenLayers } from './paint.js';
+import { registerMeshAlgoOps } from './meshalgoops.js';
+import { voxelRemesh } from './remesh.js';
 import { unwrapSeams, uvOverlap } from './unwrap.js';
-import { bakeDynamicPaint, bakeLiquid, bakeSmoke, clearSimCache, defaultDynamicPaint, defaultLiquidDomain, defaultLiquidFlow, defaultSmokeDomain, defaultSmokeFlow } from './simulation.js';
-import { bakeCloth, bakeParticles, bakeRigidBodies, bakeSoftBody, clearCaches, defaultCloth, defaultField, defaultParticles, defaultRigidBody, defaultSoftBody } from './physics.js';
+import { FIELD_KINDS, setFieldImages } from './fields.js';
+import { bakeEverything, enterHairEdit, registerPhysicsOps } from './physicsops.js';
+import { clearSimCache,defaultDynamicPaint, defaultLiquidDomain, defaultLiquidFlow, defaultSmokeDomain, defaultSmokeFlow } from './simulation.js';
+import { clearCaches,defaultCloth, defaultField, defaultParticles, defaultRigidBody, defaultSoftBody } from './physics.js';
 import { insertKey } from './anim.js';
-import { GP_EASINGS, GP_MODIFIERS, GP_SCULPT_TOOLS, createGPModifier, eraseAt, gpencilToMesh, interpolateDrawing, neighbourDrawings, sculptStrokes, simplifyStroke, smoothStroke, strokesAt, subdivideStroke } from './gpencil.js';
+import { GP_EASINGS, GP_MODIFIERS, GP_SCULPT_TOOLS, createGPModifier, eraseAt, fillStrokes, gpencilToMesh, paintStrokes, weightStrokes, interpolateDrawing, neighbourDrawings, sculptStrokes, simplifyStroke, smoothStroke, strokesAt, subdivideStroke } from './gpencil.js';
 import { alignUVs, minimizeStretch, pinUVs, stitchUVs, weldUVs } from './unwrap.js';
 import { BONE_CONSTRAINTS, createBoneConstraint } from './armature.js';
 import { RIGID_CONSTRAINT_TYPES, defaultRigidConstraint } from './rigid.js';
@@ -99,6 +108,7 @@ const int = (name, en, ko, def, min, max) => ({ name, en, ko, type: 'int', def, 
 const bool = (name, en, ko, def = false) => ({ name, en, ko, type: 'bool', def });
 const choice = (name, en, ko, def, options) => ({ name, en, ko, type: 'enum', def, options });
 const vec = (name, en, ko, def = [0, 0, 0], step = 0.1) => ({ name, en, ko, type: 'vec3', def, step });
+const col = (name, en, ko, def) => ({ ...vec(name, en, ko, def, 0.05), color: true });
 
 // ─────────────── add objects
 
@@ -140,6 +150,8 @@ primitive('cone', 'Cone', '원뿔', 'prim-cone', [int('vertices', 'Vertices', '�
 primitive('torus', 'Torus', '토러스', 'prim-torus', [int('major', 'Major Segments', '큰 세그먼트', 48, 3, 256), int('minor', 'Minor Segments', '작은 세그먼트', 12, 3, 256), num('majorRadius', 'Major Radius', '큰 반지름', 1, 0), num('minorRadius', 'Minor Radius', '작은 반지름', 0.25, 0)], (p) => torusMesh(p.major, p.minor, p.majorRadius, p.minorRadius));
 primitive('grid', 'Grid', '격자', 'prim-grid', [int('x', 'X Subdivisions', 'X 세분화', 10, 1, 500), int('y', 'Y Subdivisions', 'Y 세분화', 10, 1, 500), num('size', 'Size', '크기', 2, 0)], (p) => gridMesh(p.x, p.y, p.size));
 
+primitive('monkey', 'Monkey', '원숭이', 'prim-monkey', [num('size', 'Size', '크기', 2, 0), int('detail', 'Detail', '세밀함', 3, 1, 8)], (p) => monkeyMesh(p.size, p.detail));
+
 const addOther = (ctx, init, p) => {
   const obj = addObject(ctx.doc, { location: p?.location ?? [...ctx.doc.cursor], ...init });
   selectOnly(ctx.doc, obj);
@@ -171,7 +183,7 @@ register({
   },
 });
 register({ id: 'object.gpencil_add', en: 'Grease Pencil', ko: '그리스 펜슬', icon: 'gpencil', category: 'add', poll: objectMode, exec: (ctx) => { addOther(ctx, { type: 'GPENCIL', name: 'GPencil', data: { layers: [{ name: 'Lines', hide: false, color: [0, 0, 0], strokes: [] }], activeLayer: 0 } }); } });
-register({ id: 'object.forcefield_add', en: 'Force Field', ko: '역장', icon: 'field', category: 'add', poll: objectMode, props: [choice('kind', 'Type', '종류', 'WIND', ['WIND', 'FORCE', 'VORTEX', 'DRAG'])], exec: (ctx, p) => { addOther(ctx, { type: 'EMPTY', name: p.kind[0] + p.kind.slice(1).toLowerCase(), data: { display: 'ARROWS', size: 1 }, field: defaultField(p.kind) }); } });
+register({ id: 'object.forcefield_add', en: 'Force Field', ko: '역장', icon: 'field', category: 'add', poll: objectMode, props: [choice('kind', 'Type', '종류', 'WIND', FIELD_KINDS)], exec: (ctx, p) => { addOther(ctx, { type: 'EMPTY', name: p.kind[0] + p.kind.slice(1).toLowerCase(), data: { display: 'ARROWS', size: 1 }, field: defaultField(p.kind) }); } });
 
 // ─────────────── objects
 
@@ -227,11 +239,12 @@ register({ id: 'object.shade_smooth', en: 'Shade Smooth', ko: '부드러운 셰�
 register({ id: 'object.shade_flat', en: 'Shade Flat', ko: '평면 셰이딩', icon: 'shade-flat', poll: hasSelected, exec: setSmooth(false) });
 register({ id: 'object.hide_set', en: 'Hide Selected', ko: '선택 숨기기', key: 'H', poll: hasSelected, exec: (ctx) => { for (const o of selectedObjects(ctx.doc)) o.hide = true; ctx.doc.selected = []; } });
 register({ id: 'object.hide_view_clear', en: 'Show Hidden', ko: '숨김 해제', key: 'Alt+H', poll: objectMode, exec: (ctx) => { const shown = ctx.doc.objects.filter((o) => o.hide); for (const o of shown) o.hide = false; ctx.doc.selected = shown.map((o) => o.id); } });
-register({ id: 'object.mode_set', en: 'Set Mode', ko: '모드 전환', poll: hasActive, props: [choice('mode', 'Mode', '모드', 'OBJECT', ['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT', 'TEXTURE_PAINT', 'POSE', 'PAINT_GPENCIL'])],
+register({ id: 'object.mode_set', en: 'Set Mode', ko: '모드 전환', poll: hasActive, props: [choice('mode', 'Mode', '모드', 'OBJECT', ['OBJECT', 'EDIT', 'SCULPT', 'VERTEX_PAINT', 'WEIGHT_PAINT', 'TEXTURE_PAINT', 'POSE', 'PAINT_GPENCIL', 'PARTICLE_EDIT'])],
   exec: (ctx, p) => {
     const obj = activeObject(ctx.doc);
     const mesh = obj.type === 'MESH';
     const allowed = { OBJECT: true, EDIT: mesh || obj.type === 'ARMATURE' || obj.type === 'CURVE' || obj.type === 'SURFACE', SCULPT: mesh, VERTEX_PAINT: mesh, WEIGHT_PAINT: mesh, TEXTURE_PAINT: mesh, POSE: obj.type === 'ARMATURE', PAINT_GPENCIL: obj.type === 'GPENCIL' };
+    if (p.mode === 'PARTICLE_EDIT') return enterHairEdit(ctx.doc, obj) ? undefined : 'CANCELLED';
     if (!allowed[p.mode]) return 'CANCELLED';
     ctx.doc.mode = p.mode;
     if (p.mode !== 'OBJECT') ctx.doc.selected = [obj.id];
@@ -285,6 +298,20 @@ register({ id: 'object.parent_set', en: 'Set Parent', ko: '부모 설정', key: 
   } });
 register({ id: 'object.parent_clear', en: 'Clear Parent', ko: '부모 해제', key: 'Alt+P', poll: hasSelected, exec: (ctx) => { for (const o of selectedObjects(ctx.doc)) { o.parent = null; delete o.parentInverse; } } });
 register({ id: 'object.camera_set_active', en: 'Set Active Camera', ko: '활성 카메라 설정', icon: 'camera', poll: (ctx) => activeObject(ctx.doc)?.type === 'CAMERA', exec: (ctx) => { ctx.doc.activeCamera = ctx.doc.activeId; } });
+// Pictures and footage shown with a camera's view.
+const shownCamera = (doc) => { const o = activeObject(doc); return o?.type === 'CAMERA' ? o : doc.objects.find((x) => x.id === doc.activeCamera) ?? null; };
+register({ id: 'view3d.background_image_add', en: 'Add Background Image', ko: '배경 이미지 추가', icon: 'add', poll: (ctx) => Boolean(shownCamera(ctx.doc)),
+  props: [choice('source', 'Source', '소스', 'IMAGE', ['IMAGE', 'CLIP']), { name: 'of', en: 'Picture or Clip', ko: '이미지 또는 클립', type: 'string', def: '' }],
+  exec: (ctx, p) => {
+    const { doc } = ctx;
+    const { data } = shownCamera(doc);
+    const clip = p.source === 'CLIP';
+    const of = p.of || (clip ? doc.clips.find((c) => c.kind !== 'SOUND')?.id : doc.images.at(-1)?.id) || null;
+    data.backgrounds = [...(data.backgrounds ?? []), { ...BACKGROUND_DEFAULTS, offset: [0, 0], source: clip ? 'CLIP' : 'IMAGE', [clip ? 'clip' : 'image']: of }];
+    data.showBackgrounds = true;
+  } });
+register({ id: 'view3d.background_image_remove', en: 'Remove Background Image', ko: '배경 이미지 제거', icon: 'delete', poll: (ctx) => Boolean(shownCamera(ctx.doc)?.data.backgrounds?.length), props: [int('index', 'Index', '순서', 0, 0)],
+  exec: (ctx, p) => { const { data } = shownCamera(ctx.doc); data.backgrounds = data.backgrounds.filter((_, k) => k !== p.index); } });
 register({ id: 'object.convert_mesh', en: 'Convert to Mesh', ko: '메시로 변환', poll: (ctx) => { const o = activeObject(ctx.doc); return hasSelected(ctx) && o && GEOMETRY_TYPES.has(o.type); },
   exec: (ctx) => {
     for (const obj of selectedObjects(ctx.doc)) {
@@ -506,6 +533,17 @@ meshOp('mesh.normals_point_cursor', 'Point Normals to Cursor', '노멀을 커서
   meshops.pointNormalsAt(m, [c.x, c.y, c.z], p.invert);
   return undefined;
 });
+const NORMAL_CORNERS = choice('corners', 'Corners', '코너', 'VERTEX', ['VERTEX', 'FACE']);
+const normalOp = (id, en, ko, props, fn) => meshOp(id, en, ko, [NORMAL_CORNERS, ...props], (m, p) => (meshops.editNormals(m, p.corners, (n, f, k, all) => fn(n, p, m, f, k, all)) ? undefined : 'CANCELLED'));
+normalOp('mesh.normals_set', 'Set Normals to Direction', '노멀을 방향으로', [vec('direction', 'Direction', '방향', [0, 0, 1], 0.1)], (n, p) => p.direction);
+normalOp('mesh.normals_rotate', 'Rotate Normals', '노멀 회전', [choice('axis', 'Axis', '축', 'X', ['X', 'Y', 'Z']), num('angle', 'Angle', '각도', 15, -360, 360, 5)], (n, p) => {
+  const q = new Vector3(...n).applyAxisAngle(new Vector3(p.axis === 'X' ? 1 : 0, p.axis === 'Y' ? 1 : 0, p.axis === 'Z' ? 1 : 0), (p.angle * Math.PI) / 180);
+  return [q.x, q.y, q.z];
+});
+normalOp('mesh.normals_average', 'Merge Normals', '노멀 합치기', [], (n, p, m, f, k, all) => all.at(m.faces[f][k]));
+normalOp('mesh.normals_split', 'Split Normals', '노멀 나누기', [], (n, p, m, f) => faceNormal(m, m.faces[f]));
+normalOp('mesh.normals_smooth', 'Smooth Normals', '노멀 부드럽게', [num('factor', 'Factor', '비율', 0.5, 0, 1, 0.05)], (n, p, m, f, k, all) => v3.lerp(n, v3.norm(all.around(m.faces[f][k])), p.factor));
+normalOp('mesh.normals_reset', 'Reset Normals', '노멀 초기화', [], (n, p, m, f, k, all) => all.plain(f, k));
 meshOp('mesh.normals_custom_clear', 'Clear Custom Normals', '사용자 노멀 지우기', [], meshops.clearCustomNormals);
 meshOp('mesh.skin_radius', 'Skin Radius', '스킨 반지름', [num('radius', 'Radius', '반지름', 0.25, 0.001, undefined, 0.01)], (m, p) => {
   if (!m.selV?.length) return 'CANCELLED';
@@ -549,6 +587,44 @@ const makeImage = (ctx, name, width, height, color) => {
   if (ctx.images) ctx.images[image.id] = { src: dataUrl, ...buffer, version: 0 };
   return image;
 };
+// ── paint layers: an image made of several, bottom first. The image itself is always what they give together.
+const paintImage = (ctx, id) => ctx.doc.images.find((i) => i.id === id) ?? ctx.doc.images.at(-1);
+const layerPoll = (ctx) => ctx.doc.images.length > 0;
+const IMAGE_PROP = { name: 'image', type: 'string', def: '', hidden: true };
+const encodeBuffer = (ctx, buffer) => ctx.encodeImage?.(buffer) ?? encodePNGDataUrl(buffer);
+/** Puts the layers together again after one of them, or its settings, changed. */
+export function refreshLayers(ctx, image) {
+  const entry = ctx.images?.[image.id];
+  if (!entry?.layers || !image.layers) return;
+  flattenLayers(image.layers.map((l) => ({ ...l, rgba: entry.layers[l.id]?.rgba })), entry);
+  image.dataUrl = encodeBuffer(ctx, entry);
+  entry.src = image.dataUrl;
+  entry.version = (entry.version ?? 0) + 1;
+}
+const addLayer = (ctx, image, name, rgba, dataUrl = null) => {
+  const layer = { id: newId('il'), name, opacity: 1, blend: 'MIX', hide: false, dataUrl: dataUrl ?? encodeBuffer(ctx, { width: image.width, height: image.height, rgba }) };
+  image.layers.push(layer);
+  const entry = ctx.images?.[image.id];
+  if (entry) (entry.layers ??= {})[layer.id] = { src: layer.dataUrl, rgba };
+  return layer;
+};
+register({ id: 'image.layer_add', en: 'Add Paint Layer', ko: '페인트 레이어 추가', icon: 'add', poll: layerPoll, props: [IMAGE_PROP],
+  exec: (ctx, p) => {
+    const image = paintImage(ctx, p.image);
+    const entry = ctx.images?.[image.id];
+    image.width ??= entry?.width; image.height ??= entry?.height;
+    if (!image.width) return 'CANCELLED';
+    if (!image.layers) { image.layers = []; addLayer(ctx, image, 'Base', entry ? new Uint8ClampedArray(entry.rgba) : null, image.dataUrl); }
+    addLayer(ctx, image, `Layer ${image.layers.length}`, new Uint8ClampedArray(image.width * image.height * 4));
+    image.activeLayer = image.layers.length - 1;
+    return undefined;
+  } });
+register({ id: 'image.layer_remove', en: 'Remove Paint Layer', ko: '페인트 레이어 제거', icon: 'delete', poll: layerPoll, props: [IMAGE_PROP, int('index', 'Index', '순서', 0, 0)],
+  exec: (ctx, p) => { const image = paintImage(ctx, p.image); if ((image.layers?.length ?? 0) < 2 || !image.layers[p.index]) return 'CANCELLED'; image.layers.splice(p.index, 1); image.activeLayer = Math.min(image.activeLayer ?? 0, image.layers.length - 1); refreshLayers(ctx, image); return undefined; } });
+register({ id: 'image.layer_move', en: 'Move Paint Layer', ko: '페인트 레이어 이동', poll: layerPoll, props: [IMAGE_PROP, int('index', 'Index', '순서', 0, 0), int('by', 'By', '이동', 1, -100, 100)],
+  exec: (ctx, p) => { const image = paintImage(ctx, p.image); const to = p.index + p.by; if (!image.layers?.[p.index] || !image.layers[to]) return 'CANCELLED'; image.layers.splice(to, 0, image.layers.splice(p.index, 1)[0]); image.activeLayer = to; refreshLayers(ctx, image); return undefined; } });
+register({ id: 'image.layer_flatten', en: 'Flatten Paint Layers', ko: '페인트 레이어 합치기', poll: layerPoll, props: [IMAGE_PROP],
+  exec: (ctx, p) => { const image = paintImage(ctx, p.image); if (!image.layers) return 'CANCELLED'; refreshLayers(ctx, image); delete image.layers; delete image.activeLayer; const entry = ctx.images?.[image.id]; if (entry) delete entry.layers; return undefined; } });
 register({ id: 'image.new', en: 'New Image', ko: '새 이미지', icon: 'new', props: [{ name: 'name', en: 'Name', ko: '이름', type: 'string', def: 'Untitled' }, int('width', 'Width', '폭', 1024, 1, 8192), int('height', 'Height', '높이', 1024, 1, 8192), vec('color', 'Color', '색', [0, 0, 0], 0.05), num('alpha', 'Alpha', '알파', 1, 0, 1, 0.05)],
   exec: (ctx, p) => { makeImage(ctx, p.name, p.width, p.height, [...p.color, p.alpha]); } });
 register({ id: 'paint.add_texture', en: 'Add Paint Texture', ko: '칠할 텍스처 추가', icon: 'tool-brush', poll: isMeshActive, props: [int('size', 'Size', '크기', 1024, 8, 8192), vec('color', 'Color', '색', [0.8, 0.8, 0.8], 0.05)],
@@ -576,15 +652,7 @@ register({ id: 'paint.add_texture', en: 'Add Paint Texture', ko: '칠할 텍스�
 
 // ─────────────── sculpt helpers
 
-const multiresOf = (obj) => obj?.modifiers?.find((m) => m.type === 'MULTIRES') ?? null;
-register({ id: 'object.multires_subdivide', en: 'Subdivide (Multiresolution)', ko: '세분화 (멀티레졸루션)', poll: (ctx) => Boolean(multiresOf(activeObject(ctx.doc))),
-  exec: (ctx) => {
-    const obj = activeObject(ctx.doc);
-    const mod = multiresOf(obj);
-    if ((mod.total ?? 0) >= 6) return 'CANCELLED';
-    multiresAddLevel(obj.data, mod, catmullClark);
-    return undefined;
-  } });
+registerMeshAlgoOps(register, { num, int, bool, choice });
 register({ id: 'object.voxel_remesh', en: 'Voxel Remesh', ko: '복셀 리메시', key: 'Ctrl+R', poll: isMeshActive, props: [num('voxelSize', 'Voxel Size', '복셀 크기', 0.1, 0.005, undefined, 0.01)],
   exec: (ctx, p) => {
     const obj = activeObject(ctx.doc);
@@ -595,13 +663,49 @@ register({ id: 'object.voxel_remesh', en: 'Voxel Remesh', ko: '복셀 리메시'
 
 // ─────────────── modifiers and constraints
 
-const modPoll = (ctx) => { const o = activeObject(ctx.doc); return o && GEOMETRY_TYPES.has(o.type) && ctx.doc.mode === 'OBJECT'; };
+const modPoll = (ctx) => { const o = activeObject(ctx.doc); return o && (GEOMETRY_TYPES.has(o.type) || o.type === 'VOLUME') && ctx.doc.mode === 'OBJECT'; };
 
 register({ id: 'object.modifier_add', en: 'Add Modifier', ko: '모디파이어 추가', icon: 'modifier', poll: modPoll, props: [choice('type', 'Type', '종류', 'SUBSURF', Object.keys(MODIFIERS))],
   exec: (ctx, p) => {
+    // Volumes have modifiers of their own, and only those.
+    if ((MODIFIERS[p.type].on === 'VOLUME') !== (activeObject(ctx.doc).type === 'VOLUME')) return 'CANCELLED';
     const mod = createModifier(p.type);
     if (p.type === 'NODES') mod.graph = defaultGeometryGraph();
     activeObject(ctx.doc).modifiers.push(mod);
+    return undefined;
+  } });
+/** Takes the pose a modifier starts from: the hook's place, the cage or surface as it is now. False when there is nothing to take. */
+export function bindNow(doc, obj, mod) {
+  let bound = null;
+  // A drawing has no mesh to bind: its hook only needs to know where the other object is.
+  if (obj.type === 'GPENCIL') { bound = mod.object == null ? null : hookRest(doc, obj, mod.object); if (bound) mod.bound = bound; return Boolean(bound); }
+  evaluatedMesh(doc, obj, { bind: { mod, found: (mesh, ctx) => { bound = bindModifier(mesh, mod, ctx); } } });
+  if (!bound) return false;
+  mod.bound = bound;
+  return true;
+}
+register({ id: 'object.modifier_bind', en: 'Bind Modifier', ko: '모디파이어 바인드', poll: modPoll, props: [int('index', 'Index', '순서', 0, 0), bool('unbind', 'Unbind', '바인드 해제')],
+  exec: (ctx, p) => {
+    const obj = activeObject(ctx.doc);
+    const mod = obj.modifiers[p.index];
+    if (!mod || !MODIFIERS[mod.type].bind) return 'CANCELLED';
+    if (p.unbind) { if (!mod.bound) return 'CANCELLED'; delete mod.bound; return undefined; }
+    return bindNow(ctx.doc, obj, mod) ? undefined : 'CANCELLED';
+  } });
+register({ id: 'object.hook_add', en: 'Hook to New Object', ko: '새 오브젝트에 훅', icon: 'mod-hook', poll: (ctx) => inEdit(ctx) && activeMesh(ctx).selV?.length > 0,
+  exec: (ctx) => {
+    const doc = ctx.doc;
+    const obj = activeObject(doc);
+    const sel = [...obj.data.selV];
+    const middle = new Vector3();
+    for (const i of sel) middle.add(new Vector3(...obj.data.verts[i]));
+    middle.multiplyScalar(1 / sel.length).applyMatrix4(worldMatrix(doc, obj));
+    const empty = addObject(doc, { type: 'EMPTY', name: 'Hook', collection: obj.collection, location: [middle.x, middle.y, middle.z], data: { display: 'PLAIN_AXES', size: 0.5 } });
+    const mod = { ...createModifier('HOOK', `Hook-${empty.name}`), object: empty.id, verts: sel };
+    // Hooks come before the generators, as the vertices they hold are the mesh's own.
+    const at = obj.modifiers.findIndex((m) => m.type !== 'HOOK');
+    obj.modifiers.splice(at < 0 ? obj.modifiers.length : at, 0, mod);
+    bindNow(doc, obj, mod);
   } });
 register({ id: 'object.modifier_remove', en: 'Remove Modifier', ko: '모디파이어 제거', poll: modPoll, props: [int('index', 'Index', '순서', 0, 0)], exec: (ctx, p) => { activeObject(ctx.doc).modifiers.splice(p.index, 1); } });
 register({ id: 'object.modifier_move', en: 'Move Modifier', ko: '모디파이어 이동', poll: modPoll, props: [int('index', 'Index', '순서', 0, 0), int('to', 'To', '대상', 0, 0)],
@@ -671,8 +775,10 @@ register({ id: 'scene.view_layer_remove_unused_lightgroups', en: 'Remove Unused 
 
 // ─────────────── materials, world, nodes
 
-const matPoll = (ctx) => { const o = activeObject(ctx.doc); return o && GEOMETRY_TYPES.has(o.type); };
-register({ id: 'material.new', en: 'New Material', ko: '새 재질', icon: 'material', poll: matPoll, exec: (ctx) => { const m = defaultMaterial(`Material.${String(ctx.doc.materials.length).padStart(3, '0')}`); ctx.doc.materials.push(m); const o = activeObject(ctx.doc); if (o.materials.length) o.materials[ctx.activeSlot ?? 0] = m.id; else o.materials.push(m.id); } });
+/** What a new material of a volume is: a Principled Volume that reads the grids. */
+const volumeGraph = () => { const [node, out] = [createNode('VOLUME_PRINCIPLED', 240, 80), createNode('OUTPUT_MATERIAL', 560, 80)]; return addLink({ kind: 'SHADER', nodes: [node, out], links: [] }, node.id, 'Volume', out.id, 'Volume'); };
+const matPoll = (ctx) => { const o = activeObject(ctx.doc); return o && (GEOMETRY_TYPES.has(o.type) || o.type === 'VOLUME'); };
+register({ id: 'material.new', en: 'New Material', ko: '새 재질', icon: 'material', poll: matPoll, exec: (ctx) => { const m = defaultMaterial(`Material.${String(ctx.doc.materials.length).padStart(3, '0')}`); ctx.doc.materials.push(m); const o = activeObject(ctx.doc); if (o.type === 'VOLUME') Object.assign(m, { useNodes: true, nodes: volumeGraph() }); if (o.materials.length) o.materials[ctx.activeSlot ?? 0] = m.id; else o.materials.push(m.id); } });
 register({ id: 'object.material_slot_add', en: 'Add Material Slot', ko: '재질 슬롯 추가', poll: matPoll, exec: (ctx) => { activeObject(ctx.doc).materials.push(null); } });
 register({ id: 'object.material_slot_remove', en: 'Remove Material Slot', ko: '재질 슬롯 제거', poll: matPoll, props: [int('index', 'Index', '순서', 0, 0)], exec: (ctx, p) => { activeObject(ctx.doc).materials.splice(p.index, 1); } });
 register({ id: 'object.material_slot_assign', en: 'Assign to Selection', ko: '선택에 지정', poll: inEdit, props: [int('slot', 'Slot', '슬롯', 0, 0)],
@@ -689,6 +795,7 @@ register({ id: 'material.use_nodes', en: 'Use Nodes', ko: '노드 사용', poll:
     mat.nodes ??= defaultShaderGraph(mat);
   } });
 register({ id: 'world.use_nodes', en: 'Use World Nodes', ko: '월드 노드 사용', exec: (ctx) => { const w = ctx.doc.world; w.useNodes = true; w.nodes ??= defaultWorldGraph(w.color, w.strength); } });
+register({ id: 'light.use_nodes', en: 'Use Light Nodes', ko: '조명 노드 사용', poll: (ctx) => activeObject(ctx.doc)?.type === 'LIGHT', exec: (ctx) => { const l = activeObject(ctx.doc).data; l.useNodes = true; l.nodes ??= defaultLightGraph(); } });
 register({ id: 'compositor.use_nodes', en: 'Use Compositor Nodes', ko: '컴포지터 노드 사용', exec: (ctx) => { ctx.doc.compositorEnabled = true; ctx.doc.compositor ??= defaultCompositorGraph(); } });
 
 // ─────────────── animation
@@ -866,26 +973,18 @@ register({
 register({ id: 'rigidbody.object_remove', en: 'Remove Rigid Body', ko: '강체 제거', poll: (ctx) => Boolean(activeObject(ctx.doc)?.rigidBody), exec: (ctx) => { activeObject(ctx.doc).rigidBody = null; } });
 register({ id: 'object.cloth_toggle', en: 'Cloth', ko: '천', poll: isMeshActive, exec: addTo('cloth', defaultCloth) });
 register({ id: 'object.softbody_toggle', en: 'Soft Body', ko: '소프트 바디', poll: isMeshActive, exec: addTo('softBody', defaultSoftBody) });
-register({ id: 'object.collision_toggle', en: 'Collision', ko: '충돌', poll: isMeshActive, exec: addTo('collision', () => ({ friction: 0.5 })) });
+register({ id: 'object.collision_toggle', en: 'Collision', ko: '충돌', poll: isMeshActive, exec: addTo('collision', () => ({ friction: 0.5, absorption: 0 })) });
 register({ id: 'object.particle_system_add', en: 'Add Particle System', ko: '파티클 시스템 추가', poll: isMeshActive, props: [choice('kind', 'Type', '종류', 'EMITTER', ['EMITTER', 'HAIR'])], exec: (ctx, p) => { const s = defaultParticles(); s.kind = p.kind; (activeObject(ctx.doc).particles ??= []).push(s); } });
-register({ id: 'object.particle_system_remove', en: 'Remove Particle System', ko: '파티클 시스템 제거', poll: (ctx) => (activeObject(ctx.doc)?.particles?.length ?? 0) > 0, props: [int('index', 'Index', '순서', 0, 0)], exec: (ctx, p) => { activeObject(ctx.doc).particles.splice(p.index, 1); } });
+register({ id: 'object.particle_system_remove', en: 'Remove Particle System', ko: '파티클 시스템 제거', poll: (ctx) => (activeObject(ctx.doc)?.particles?.length ?? 0) > 0, props: [int('index', 'Index', '순서', 0, 0)], exec: (ctx, p) => {
+  const { particles } = activeObject(ctx.doc);
+  particles.splice(p.index, 1);
+  if (ctx.doc.mode === 'PARTICLE_EDIT' && !particles.some((s) => s.kind === 'HAIR')) ctx.doc.mode = 'OBJECT';
+} });
 register({ id: 'ptcache.bake_all', en: 'Bake All Simulations', ko: '모든 시뮬레이션 베이크', icon: 'physics', props: [],
   exec: (ctx) => {
-    const doc = ctx.doc;
-    const frame = doc.frame;
-    setFrame(doc, doc.frameStart);
-    bakeRigidBodies(doc);
-    for (const o of doc.objects) {
-      if (o.cloth) bakeCloth(doc, o);
-      else if (o.softBody) bakeSoftBody(doc, o);
-      for (const system of o.particles ?? []) if (system.kind !== 'HAIR') bakeParticles(doc, o, system);
-    }
-    for (const o of doc.objects) {
-      if (o.smoke) bakeSmoke(doc, o);
-      if (o.fluid) bakeLiquid(doc, o);
-      if (o.dynamicPaint?.role === 'CANVAS') bakeDynamicPaint(doc, o);
-    }
-    setFrame(doc, frame);
+    // Texture fields read the pictures the application has decoded.
+    setFieldImages(ctx.app?.images ?? ctx.images);
+    bakeEverything(ctx.doc);
   } });
 register({ id: 'ptcache.free_all', en: 'Free All Bakes', ko: '모든 베이크 지우기', exec: (ctx) => { clearCaches(ctx.doc); clearSimCache(); } });
 const toggleOn = (key, make) => (ctx) => { const o = activeObject(ctx.doc); o[key] = o[key] ? null : make(); clearSimCache(o.id); };
@@ -929,13 +1028,26 @@ register({ id: 'gpencil.stroke_subdivide', en: 'Subdivide Strokes', ko: '스트�
 register({ id: 'gpencil.erase', en: 'Erase', ko: '지우기', poll: gpPoll, props: [{ name: 'points', type: 'vec3list', def: [], hidden: true }, num('radius', 'Radius', '반지름', 0.1, 0, undefined, 0.01)], exec: (ctx, p) => { let gone = 0; for (const point of p.points) gone += eraseAt(gpLayer(ctx), point, p.radius); if (!gone) return 'CANCELLED'; return undefined; } });
 register({ id: 'gpencil.convert', en: 'Convert to Mesh', ko: '메시로 변환', poll: gpPoll, exec: (ctx) => {
   const source = activeObject(ctx.doc);
-  const mesh = gpencilToMesh(source.data, ctx.doc.frame);
+  const mesh = gpencilToMesh(source.data, ctx.doc.frame, strokeDeformer(ctx.doc, source));
   if (!mesh.faces.length) return 'CANCELLED';
   addOther(ctx, { type: 'MESH', name: `${source.name}.mesh`, data: mesh, location: [...source.location], rotation: [...source.rotation], scale: [...source.scale] });
   return undefined;
 } });
 register({ id: 'gpencil.sculpt', en: 'Sculpt Strokes', ko: '스트로크 스컬프트', poll: gpPoll, props: [choice('tool', 'Tool', '도구', 'SMOOTH', GP_SCULPT_TOOLS), { name: 'points', type: 'vec3list', def: [], hidden: true }, num('radius', 'Radius', '반지름', 0.3, 0, undefined, 0.01), num('strength', 'Strength', '세기', 0.5, 0, 1, 0.05), vec('normal', 'View Axis', '시선 축', [0, 0, 1]), bool('invert', 'Invert', '반대로')],
   exec: (ctx, p) => { const l = gpLayer(ctx); const moved = sculptStrokes(strokesAt(l, ctx.doc.frame), p.tool, p.points, p); return moved ? undefined : 'CANCELLED'; } });
+register({ id: 'gpencil.fill', en: 'Fill Area', ko: '영역 채우기', poll: gpPoll, props: [vec('point', 'Point', '점', [0, 0, 0], 0.1), vec('normal', 'View Direction', '보는 방향', [0, -1, 0], 0.1), col('color', 'Color', '색', [0.8, 0.2, 0.1]), num('gap', 'Close Gaps', '틈 메우기', 0.05, 0, undefined, 0.01)],
+  exec: (ctx, p) => {
+    const d = activeObject(ctx.doc).data;
+    const made = fillStrokes(d, ctx.doc.frame, p.point, p.normal, { gap: p.gap, color: p.color });
+    if (!made) return 'CANCELLED';
+    // Under the lines that hold it.
+    gpLayer(ctx).strokes.unshift({ ...made, frame: ctx.doc.frame });
+    return undefined;
+  } });
+register({ id: 'gpencil.vertex_paint', en: 'Paint Stroke Colors', ko: '스트로크 색 칠하기', poll: gpPoll, props: [{ name: 'points', type: 'vec3list', def: [], hidden: true }, col('color', 'Color', '색', [1, 0, 0]), num('radius', 'Radius', '반지름', 0.3, 0, undefined, 0.01), num('strength', 'Strength', '세기', 0.5, 0, 1, 0.05), choice('mode', 'Mode', '방식', 'DRAW', ['DRAW', 'BLUR', 'ERASE'])],
+  exec: (ctx, p) => (paintStrokes(strokesAt(gpLayer(ctx), ctx.doc.frame), p.points, p) ? undefined : 'CANCELLED') });
+register({ id: 'gpencil.weight_paint', en: 'Paint Stroke Weights', ko: '스트로크 웨이트 칠하기', poll: gpPoll, props: [{ name: 'points', type: 'vec3list', def: [], hidden: true }, { name: 'group', en: 'Group', ko: '그룹', type: 'string', def: 'Group' }, num('weight', 'Weight', '가중치', 1, 0, 1, 0.05), num('radius', 'Radius', '반지름', 0.3, 0, undefined, 0.01), num('strength', 'Strength', '세기', 0.5, 0, 1, 0.05)],
+  exec: (ctx, p) => { const d = activeObject(ctx.doc).data; if (!weightStrokes(strokesAt(gpLayer(ctx), ctx.doc.frame), p.points, p)) return 'CANCELLED'; d.groups = [...new Set([...(d.groups ?? []), p.group])]; return undefined; } });
 register({ id: 'gpencil.interpolate', en: 'Interpolate', ko: '보간', poll: gpPoll, props: [choice('easing', 'Easing', '가감속', 'LINEAR', GP_EASINGS)],
   exec: (ctx, p) => (interpolateDrawing(gpLayer(ctx), ctx.doc.frame, p.easing)?.length ? undefined : 'CANCELLED') });
 register({ id: 'gpencil.interpolate_sequence', en: 'Interpolate Sequence', ko: '시퀀스 보간', poll: gpPoll, props: [choice('easing', 'Easing', '가감속', 'LINEAR', GP_EASINGS)],
@@ -947,8 +1059,38 @@ register({ id: 'gpencil.interpolate_sequence', en: 'Interpolate Sequence', ko: '
     for (let f = before + 1; f < after; f++) interpolateDrawing(l, f, p.easing);
     return undefined;
   } });
-register({ id: 'gpencil.modifier_add', en: 'Add Grease Pencil Modifier', ko: '그리스 펜슬 모디파이어 추가', poll: gpPoll, props: [choice('type', 'Type', '종류', 'THICKNESS', Object.keys(GP_MODIFIERS))],
-  exec: (ctx, p) => { (activeObject(ctx.doc).data.modifiers ??= []).push(createGPModifier(p.type)); } });
+register({ id: 'gpencil.modifier_add', en: 'Add Grease Pencil Modifier', ko: '그리스 펜슬 모디파이어 추가', poll: gpPoll, props: [choice('type', 'Type', '종류', 'THICKNESS', Object.keys(GP_MODIFIERS)), { name: 'object', type: 'string', def: '', hidden: true }],
+  exec: (ctx, p) => {
+    const obj = activeObject(ctx.doc);
+    const m = createGPModifier(p.type);
+    if (p.object && 'object' in m) { if (!getObject(ctx.doc, p.object)) return 'CANCELLED'; m.object = p.object; if (p.type === 'HOOK') bindNow(ctx.doc, obj, m); }
+    (obj.data.modifiers ??= []).push(m);
+    return undefined;
+  } });
+register({ id: 'gpencil.line_art', en: 'Draw Line Art from Camera', ko: '카메라에서 본 선화 그리기', icon: 'camera', poll: (ctx) => gpPoll(ctx) && ctx.doc.objects.some((o) => o.type === 'CAMERA'), props: [num('width', 'Width', '두께', 2, 0.1), num('crease', 'Crease Angle', '크리즈 각도', 40, 0, 180, 5), bool('silhouette', 'Silhouettes', '실루엣', true), bool('creases', 'Creases', '크리즈', true), bool('border', 'Borders', '경계', true)],
+  exec: (ctx, p) => {
+    // The outlines of everything the camera sees now, as strokes on a layer of their own; done again, they are replaced.
+    const obj = activeObject(ctx.doc);
+    const scene = buildRenderScene(ctx.doc);
+    const edges = featureEdges(ctx.doc, scene.camera.position, { ...defaultFreestyle(), ...p });
+    const size = edges.reduce((m, e) => Math.max(m, v3.dist(e.a, e.b)), 0);
+    const lines = visibleLines(scene, edges, { step: Math.max(1e-3, size / 24) });
+    if (!lines.length) return 'CANCELLED';
+    const inverse = worldMatrix(ctx.doc, obj).clone().invert();
+    const at = new Vector3();
+    const name = 'Line Art';
+    const d = obj.data;
+    let layer = d.layers.find((l) => l.name === name);
+    if (!layer) { layer = { name, hide: false, color: [0, 0, 0], strokes: [] }; d.layers.push(layer); }
+    const { frame } = ctx.doc;
+    layer.strokes = layer.strokes.filter((s) => layer.keyed && (s.frame ?? 0) !== frame);
+    for (const points of lines) {
+      const stroke = { points: points.map((q) => { at.set(q[0], q[1], q[2]).applyMatrix4(inverse); return [at.x, at.y, at.z]; }), width: p.width, frame };
+      simplifyStroke(stroke, 1e-4);
+      layer.strokes.push(stroke);
+    }
+    return undefined;
+  } });
 register({ id: 'gpencil.modifier_remove', en: 'Remove Grease Pencil Modifier', ko: '그리스 펜슬 모디파이어 제거', poll: (ctx) => gpPoll(ctx) && (activeObject(ctx.doc).data.modifiers?.length ?? 0) > 0, props: [int('index', 'Index', '순서', 0, 0)],
   exec: (ctx, p) => { const list = activeObject(ctx.doc).data.modifiers; if (!list[p.index]) return 'CANCELLED'; list.splice(p.index, 1); return undefined; } });
 register({ id: 'gpencil.clear', en: 'Clear Layer', ko: '레이어 지우기', poll: gpPoll, exec: (ctx) => { const d = activeObject(ctx.doc).data; d.layers[d.activeLayer].strokes = []; } });
@@ -987,41 +1129,21 @@ register({ id: 'object.onion_set', en: 'Onion Skin', ko: '어니언 스킨', pol
 register({ id: 'asset.mark', en: 'Mark as Asset', ko: '애셋으로 표시', poll: hasActive, props: [{ name: 'catalog', en: 'Catalog', ko: '카탈로그', type: 'string', def: 'File' }], exec: (ctx, p) => { activeObject(ctx.doc).asset = { catalog: p.catalog }; } });
 register({ id: 'asset.clear', en: 'Clear Asset', ko: '애셋 표시 해제', poll: (ctx) => Boolean(activeObject(ctx.doc)?.asset), exec: (ctx) => { activeObject(ctx.doc).asset = null; } });
 
-// ─────────────── movie clips: from tracks to the scene
+// ─────────────── movie clips, tracks and masks
 
-register({ id: 'clip.solve', en: 'Solve Camera', ko: '카메라 풀기', icon: 'camera', poll: (ctx) => (ctx.doc.clips ?? []).some((c) => c.tracks?.length >= 4), props: [{ name: 'clip', type: 'string', def: '', hidden: true }],
-  exec: (ctx, p) => {
-    const doc = ctx.doc;
-    const clip = doc.clips.find((c) => c.id === p.clip) ?? doc.clips.find((c) => c.tracks?.length >= 4);
-    const solve = solveCamera(clip.tracks);
-    clip.solve = { error: solve.error, frames: solve.frames, points: [], camera: [] };
-    // Pixels become scene units: the points fit a box of about 4.
-    const reach = Math.max(1e-6, ...solve.points.flat().map(Math.abs));
-    const unit = 2 / reach;
-    const start = clip.start ?? 1;
-    let collection = doc.collections.find((c) => c.name === 'Tracking');
-    if (!collection) { collection = { id: newId('col'), name: 'Tracking', parent: 'col_root', hide: false, exclude: false }; doc.collections.push(collection); }
-    for (const o of doc.objects.filter((x) => x.collection === collection.id)) removeObject(doc, o.id);
-    clip.solve.points = solve.points.map((point) => point.map((x) => x * unit));
-    solve.points.forEach((point, i) => addObject(doc, { type: 'EMPTY', name: clip.tracks[i].name, collection: collection.id, location: point.map((x) => x * unit), data: { display: 'PLAIN_AXES', size: 0.1 } }));
-    const camera = addObject(doc, { type: 'CAMERA', name: `${clip.name} Camera`, collection: collection.id, data: { ...defaultCamera(), kind: 'ORTHO', orthoScale: (clip.width / (solve.scales[0] || 1)) * unit } });
-    const quaternion = new Quaternion();
-    solve.frames.forEach((f, i) => {
-      quaternion.fromArray(solve.rotations[i]);
-      const rotation = rotationFromQuat(quaternion, 'XYZ');
-      const back = new Vector3(0, 0, 8).applyQuaternion(quaternion);
-      const frame = f + start;
-      clip.solve.camera.push({ frame, location: back.toArray(), quaternion: [...solve.rotations[i]] });
-      for (let k = 0; k < 3; k++) {
-        anim.insertKey(camera, `location.${k}`, frame, back.getComponent(k), 'LINEAR');
-        anim.insertKey(camera, `rotation.${k}`, frame, rotation[k], 'LINEAR');
-      }
-    });
-    doc.activeCamera = camera.id;
-    setFrame(doc, doc.frame);
-    ctx.lastSolve = solve;
-    return undefined;
-  } });
+registerClipOps(register);
+
+// ─────────────── strips of the sequencer
+
+registerSequencerOps(register);
+
+// ─────────────── simulations, boid brains and hair by hand
+
+registerPhysicsOps(register);
+
+// ─────────────── light probes
+
+registerProbeOps(register);
 
 // ─────────────── helpers exported for the UI
 

@@ -160,6 +160,12 @@ export function record(file, struct, at) {
       const inner = f && file.structByName.get(f.type);
       return inner ? record(file, inner, at + f.offset) : null;
     },
+    /** One of a row of structs inside this one. */
+    item(name, i) {
+      const f = struct.fields.get(name);
+      const inner = f && file.structByName.get(f.type);
+      return inner && i < (f.dims[0] ?? 1) ? record(file, inner, at + f.offset + i * inner.size) : null;
+    },
   };
 }
 
@@ -180,7 +186,8 @@ export function listOf(file, list) {
     const item = record(file, file.structs[block.index], block.data);
     item.address = at;
     out.push(item);
-    at = item.get('next');
+    // Every item of a list starts with the pointer to the next one, whatever its struct calls that.
+    at = file.ptr(block.data);
   }
   return out;
 }
@@ -336,12 +343,17 @@ function readMesh(file, block, ob = null) {
       }
     }
   }
-  // The Skin modifier's radii.
+  // The Skin modifier's radii, where its frames start and which branches reach wide.
   const skinStruct = file.structByName.get('MVertSkin');
   const skinLayer = skinStruct && vertLayers.find((l) => l.block && file.structs[l.block.index]?.name === 'MVertSkin')?.block;
   if (skinLayer) {
     mesh.skin = {};
-    for (let v = 0; v < totvert; v++) mesh.skin[v] = record(file, skinStruct, skinLayer.data + v * skinStruct.size).get('radius')[0];
+    for (let v = 0; v < totvert; v++) {
+      const at = record(file, skinStruct, skinLayer.data + v * skinStruct.size);
+      const [x, y] = at.get('radius');
+      mesh.skin[v] = x === y ? x : [x, y];
+      for (const [bit, key] of [[1, 'skinRoot'], [2, 'skinLoose']]) if ((at.get('flag') ?? 0) & bit) (mesh[key] ??= {})[v] = 1;
+    }
   }
 
   // Flat or smooth: since 4.1 an attribute that is left out when nothing is sharp.

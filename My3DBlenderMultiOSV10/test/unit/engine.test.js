@@ -81,8 +81,8 @@ describe('nodes: shader', () => {
     const check = createNode('TEX_CHECKER', 0, 0, { Scale: 1, Color1: [1, 1, 1], Color2: [0, 0, 0] });
     g.nodes.push(check);
     addLink(g, check.id, 'Color', bsdf.id, 'Base Color');
-    assert.deepEqual(evalShader(g, { position: [0.5, 0.5, 0.5] }).baseColor, [1, 1, 1]);
-    assert.deepEqual(evalShader(g, { position: [1.5, 0.5, 0.5] }).baseColor, [0, 0, 0]);
+    assert.deepEqual(evalShader(g, { position: [1.5, 0.5, 0.5] }).baseColor, [1, 1, 1]);
+    assert.deepEqual(evalShader(g, { position: [0.5, 0.5, 0.5] }).baseColor, [0, 0, 0]);
   });
   test('math on a noise value reaches roughness; a value converts to a colour', () => {
     const g = defaultShaderGraph();

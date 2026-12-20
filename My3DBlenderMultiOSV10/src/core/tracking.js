@@ -118,7 +118,7 @@ export function stabilizationOffsets(tracks, reference) {
 // ─────────────── camera solve
 
 /** Eigen decomposition of a symmetric matrix (Jacobi): eigenvalues, largest first, and vectors as columns. */
-function eigenSymmetric(input) {
+export function eigenSymmetric(input) {
   const n = input.length;
   const a = input.map((r) => [...r]);
   const v = a.map((_, i) => a.map((__, j) => (i === j ? 1 : 0)));

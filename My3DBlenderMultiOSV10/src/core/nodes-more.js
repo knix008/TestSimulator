@@ -4,6 +4,7 @@
 import { addFace, boundingBox, cloneMesh, compact, createMesh, cubeMesh, faceCenter, v3, vertexNormals } from './mesh.js';
 import { triangulateMesh, subdivideAll } from './meshtools-graph.js';
 import { convexHull } from './rigid.js';
+import { addExtras } from './surface.js';
 
 /** A simulation's past frames for each output node, so that playing forward does not start over each frame. */
 const simulationCache = new WeakMap();
@@ -58,18 +59,16 @@ export function moreNodes({ V, C, N, S, G, I, clamp01, lum, mix3, emptyBsdf, map
 
   return {
     // ─────────────── shaders
-    BSDF_TRANSLUCENT: { en: 'Translucent BSDF', ko: '반투명 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color')], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: 1, transmission: 1, ior: 1 } }) },
+    BSDF_TRANSLUCENT: { en: 'Translucent BSDF', ko: '반투명 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color')], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: 1, translucent: 1 } }) },
     BSDF_REFRACTION: { en: 'Refraction BSDF', ko: '굴절 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color', [1, 1, 1]), V('Roughness', 0), V('IOR', 1.45)], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: input('Roughness'), ior: input('IOR'), transmission: 1 } }) },
     BSDF_SHEEN: { en: 'Sheen BSDF', ko: '시언 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Roughness', 0.5)], outputs: [S('BSDF')],
-      // Light along the edge of the view, over nothing: velvet's look without a dedicated lobe.
-      run: (input, node, ctx) => { const c = input('Color'); const facing = ctx.view && ctx.normal ? Math.max(0, v3.dot(ctx.view, ctx.normal)) : 1; const k = (1 - facing) ** (1 + 4 * input('Roughness')); return { BSDF: { ...emptyBsdf(), baseColor: c.map((x) => x * k), roughness: 1 } }; } },
-    BSDF_SSS: { en: 'Subsurface Scattering', ko: '서브서피스 스캐터링', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Scale', 0.05)], outputs: [S('BSDF')],
-      // As diffuse with its shadows softened by the colour: no real scattering under the surface.
-      run: (input) => { const c = input('Color'); return { BSDF: { ...emptyBsdf(), baseColor: c, roughness: 1, emission: c.map((x) => x * Math.min(0.1, input('Scale'))) } }; } },
+      run: (input) => ({ BSDF: { ...emptyBsdf(), sheen: 1, sheenTint: input('Color'), sheenRoughness: input('Roughness') } }) },
+    BSDF_SSS: { en: 'Subsurface Scattering', ko: '서브서피스 스캐터링', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Scale', 0.05), N('Radius', [1, 0.2, 0.1])], outputs: [S('BSDF')],
+      run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: 1, subsurface: 1, subsurfaceScale: input('Scale'), subsurfaceRadius: input('Radius') } }) },
     ADD_SHADER: { en: 'Add Shader', ko: '셰이더 더하기', cat: 'Shader', kinds: ['SHADER'], inputs: [S('Shader 1'), S('Shader 2')], outputs: [S('Shader')],
       run: (input) => {
         const [a, b] = [input('Shader 1') ?? emptyBsdf(), input('Shader 2') ?? emptyBsdf()];
-        return { Shader: { ...a, baseColor: a.baseColor.map((x, k) => x + b.baseColor[k]), specular: Math.min(1, a.specular + b.specular), metallic: Math.max(a.metallic, b.metallic), roughness: Math.min(a.roughness, b.roughness), emission: a.emission.map((x, k) => x + b.emission[k]) } };
+        return { Shader: { ...a, baseColor: a.baseColor.map((x, k) => x + b.baseColor[k]), specular: Math.min(1, a.specular + b.specular), metallic: Math.max(a.metallic, b.metallic), roughness: Math.min(a.roughness, b.roughness), emission: a.emission.map((x, k) => x + b.emission[k]), ...addExtras(a, b) } };
       } },
     HOLDOUT: { en: 'Holdout', ko: '홀드아웃', cat: 'Shader', kinds: ['SHADER'], inputs: [], outputs: [S('Holdout')], run: () => ({ Holdout: { ...emptyBsdf(), alpha: 0 } }) },
     // ─────────────── volumes and displacement
@@ -190,15 +189,15 @@ export function moreNodes({ V, C, N, S, G, I, clamp01, lum, mix3, emptyBsdf, map
       // The height's slope at this point, read by evaluating it a little to each side.
       run: (input, node, ctx) => {
         const n = v3.norm(input('Normal', null) ?? ctx.normal ?? [0, 0, 1]);
-        const base = input('Height');
-        if (!ctx.position || typeof base !== 'number') return { Normal: n };
-        const e = 1e-3;
+        if (!ctx.position || typeof input('Height') !== 'number') return { Normal: n };
+        const e = 5e-4;
         const ref = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
         const t = v3.norm(v3.cross(ref, n));
         const b = v3.cross(n, t);
-        const at = (dir, du, dv) => input('Height', undefined, { ...ctx, memo: new Map(), position: v3.add(ctx.position, v3.mul(dir, e)), uv: ctx.uv ? [ctx.uv[0] + du, ctx.uv[1] + dv] : ctx.uv });
+        // The picture's place moves with the surface, as far as the UV layout says.
+        const at = (dir, s, i) => { const du = ctx.uvAlong?.(dir) ?? [i ? 0 : 1, i ? 1 : 0]; return input('Height', undefined, { ...ctx, memo: new Map(), position: v3.add(ctx.position, v3.mul(dir, e * s)), uv: ctx.uv ? [ctx.uv[0] + du[0] * e * s, ctx.uv[1] + du[1] * e * s] : ctx.uv }); };
         const k = input('Strength') * input('Distance');
-        const [dt, db] = [(at(t, e, 0) - base) / e, (at(b, 0, e) - base) / e];
+        const [dt, db] = [(at(t, 1, 0) - at(t, -1, 0)) / (2 * e), (at(b, 1, 1) - at(b, -1, 1)) / (2 * e)];
         return { Normal: v3.norm(v3.sub(n, v3.add(v3.mul(t, dt * k), v3.mul(b, db * k)))) };
       } },
     NORMAL_MAP: { en: 'Normal Map', ko: '노멀 맵', cat: 'Vector', kinds: ['SHADER'], inputs: [V('Strength', 1), C('Color', [0.5, 0.5, 1])], outputs: [N('Normal')],

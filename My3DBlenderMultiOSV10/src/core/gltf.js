@@ -1,6 +1,7 @@
 // glTF 2.0 as a scene: node hierarchy, materials with textures, skins, animation, morph targets, cameras and lights, in both directions.
 // (io.js keeps the plain list of world-space meshes that the simple paths use.) glTF is Y up and this program Z up, so every transform
 // is carried across by C, and vertices with it. Checked against a real Blender: npm run verify:blender.
+import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import { bonePoseMatrices, createBone, restBoneMatrix } from './armature.js';
@@ -196,8 +197,9 @@ export function exportGLTFScene(doc, { selectedOnly = false } = {}) {
     if (o.type === 'CAMERA') {
       const c = o.data ?? defaultCamera();
       const aspect = (doc.render?.width ?? 16) / (doc.render?.height ?? 9);
-      const xfov = 2 * Math.atan((c.sensor ?? 36) / (2 * (c.lens ?? 50)));
-      json.cameras.push({ type: 'perspective', perspective: { aspectRatio: aspect, yfov: 2 * Math.atan(Math.tan(xfov / 2) / aspect), znear: c.clipStart ?? 0.1, zfar: c.clipEnd ?? 1000 } });
+      const { half } = lensOf(c, aspect, 1);
+      const [znear, zfar] = [c.clipStart ?? 0.1, c.clipEnd ?? 1000];
+      json.cameras.push(c.kind === 'ORTHO' ? { type: 'orthographic', orthographic: { xmag: half, ymag: half / aspect, znear, zfar } } : { type: 'perspective', perspective: { aspectRatio: aspect, yfov: 2 * Math.atan(half / aspect), znear, zfar } });
       node.camera = json.cameras.length - 1;
       continue;
     }
@@ -569,10 +571,11 @@ export function importGLTFScene(doc, input) {
         const p = cam?.perspective;
         if (p) {
           const aspect = p.aspectRatio ?? (doc.render?.width ?? 16) / (doc.render?.height ?? 9);
+          data.fit = 'HORIZONTAL';
           data.lens = (data.sensor / 2) / Math.tan(Math.atan(Math.tan(p.yfov / 2) * aspect));
           data.clipStart = p.znear ?? 0.1;
           data.clipEnd = p.zfar ?? 1000;
-        }
+        } else if (cam?.orthographic) Object.assign(data, { kind: 'ORTHO', fit: 'HORIZONTAL', orthoScale: 2 * cam.orthographic.xmag, clipStart: cam.orthographic.znear ?? 0.1, clipEnd: cam.orthographic.zfar ?? 1000 });
         placeNode(i, 'CAMERA', { data });
       } else if (node.mesh == null && node.extensions?.KHR_lights_punctual) {
         const l = json.extensions?.KHR_lights_punctual?.lights?.[node.extensions.KHR_lights_punctual.light];

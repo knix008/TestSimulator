@@ -1,6 +1,10 @@
 // NURBS surfaces: a grid of weighted control points, tessellated by Cox-de Boor into a smooth mesh.
 // data = { pointsU, pointsV, points: [[x,y,z,w], …] (u first), orderU, orderV, cyclicU, cyclicV, resolutionU, resolutionV }.
+// `trims`: closed curves that cut it (nurbstrim.js). Where knots are not the open ones: endpointU/V: false (the surface stops
+// short of its ends), bezierU/V: true (points in threes and twos as Bézier patches).
+import { curveKnots } from './curvegeo.js';
 import { createMesh } from './mesh.js';
+import { trimmedMesh } from './nurbstrim.js';
 
 /** Open uniform knots: the surface reaches its end points. Cyclic ones wrap. */
 export function knotVector(count, order, cyclic) {
@@ -35,7 +39,21 @@ function basisAt(knots, count, order, t) {
   return N;
 }
 
-function sampling(count, order, cyclic, resolution) {
+/** Samples as Blender places them when a surface says how its knots are: so many steps for each point. */
+function statedSampling(count, order, cyclic, resolution, endpoint, bezier) {
+  const knots = curveKnots(count, order, cyclic, endpoint, bezier);
+  const [t0, t1] = [knots[order - 1], knots[cyclic ? count + order - 1 : count]];
+  const total = Math.max(2, count * resolution);
+  const samples = [];
+  for (let s = 0; s < total; s++) {
+    const t = Math.min(t0 + ((t1 - t0) * s) / (cyclic ? total : total - 1), t1 - 1e-9 * (t1 - t0));
+    samples.push(basisAt(knots, count, order, t));
+  }
+  return { samples, total };
+}
+
+function sampling(count, order, cyclic, resolution, endpoint, bezier) {
+  if (endpoint != null) return statedSampling(count, order, cyclic, resolution, endpoint, bezier);
   const spans = cyclic ? count : count - order + 1;
   const steps = Math.max(1, spans * resolution);
   const knots = knotVector(count, order, cyclic);
@@ -50,29 +68,45 @@ function sampling(count, order, cyclic, resolution) {
   return { samples, total };
 }
 
+/** The span of the parameter along one side, with the basis at any place of it: 0 is its start, 1 its end. */
+function along(count, order, cyclic, endpoint, bezier) {
+  const stated = endpoint != null;
+  const knots = stated ? curveKnots(count, order, cyclic, endpoint, bezier) : knotVector(count, order, cyclic);
+  const [t0, t1] = stated ? [knots[order - 1], knots[cyclic ? count + order - 1 : count]] : cyclic ? [order - 1, order - 1 + count] : [0, count - order + 1];
+  return (x) => { const t = t0 + (t1 - t0) * x; return basisAt(knots, !stated && cyclic ? count + order : count, order, stated ? Math.min(t, t1 - 1e-9 * (t1 - t0)) : t); };
+}
+
+/** The surface as a function: (u, v) from 0 to 1 each → the point there. */
+export function surfaceEvaluator(data) {
+  const { pointsU: nu, pointsV: nv, points, orderU = 4, orderV = 4 } = data;
+  const U = along(nu, Math.min(orderU, nu), Boolean(data.cyclicU), data.endpointU, data.bezierU);
+  const V = along(nv, Math.min(orderV, nv), Boolean(data.cyclicV), data.endpointV, data.bezierV);
+  return (u, v) => blend(points, nu, nv, U(u), V(v));
+}
+
+/** The control points weighed by the basis along each side. */
+function blend(points, nu, nv, Nu, Nv) {
+  let [x, y, z, sum] = [0, 0, 0, 0];
+  for (let j = 0; j < Nv.length; j++) {
+    if (!Nv[j]) continue;
+    for (let i = 0; i < Nu.length; i++) {
+      if (!Nu[i]) continue;
+      const p = points[(i % nu) + (j % nv) * nu];
+      const w = Nu[i] * Nv[j] * (p[3] ?? 1);
+      x += p[0] * w; y += p[1] * w; z += p[2] * w; sum += w;
+    }
+  }
+  return sum > 0 ? [x / sum, y / sum, z / sum] : [0, 0, 0];
+}
+
 /** The surface as a mesh. Faces wind counter-clockwise looking at +U × +V. */
 export function surfaceToMesh(data) {
   const { pointsU: nu, pointsV: nv, points, orderU = 4, orderV = 4, cyclicU = false, cyclicV = false, resolutionU = 6, resolutionV = 6 } = data;
   const orderUse = [Math.min(orderU, cyclicU ? nu : nu), Math.min(orderV, cyclicV ? nv : nv)];
-  const U = sampling(nu, orderUse[0], cyclicU, resolutionU);
-  const V = sampling(nv, orderUse[1], cyclicV, resolutionV);
+  const U = sampling(nu, orderUse[0], cyclicU, resolutionU, data.endpointU, data.bezierU);
+  const V = sampling(nv, orderUse[1], cyclicV, resolutionV, data.endpointV, data.bezierV);
   const verts = [];
-  const pointAt = (i, j) => points[(i % nu) + (j % nv) * nu];
-  for (const Nv of V.samples) {
-    for (const Nu of U.samples) {
-      let [x, y, z, sum] = [0, 0, 0, 0];
-      for (let j = 0; j < Nv.length; j++) {
-        if (!Nv[j]) continue;
-        for (let i = 0; i < Nu.length; i++) {
-          if (!Nu[i]) continue;
-          const p = pointAt(i, j);
-          const w = Nu[i] * Nv[j] * (p[3] ?? 1);
-          x += p[0] * w; y += p[1] * w; z += p[2] * w; sum += w;
-        }
-      }
-      verts.push(sum > 0 ? [x / sum, y / sum, z / sum] : [0, 0, 0]);
-    }
-  }
+  for (const Nv of V.samples) for (const Nu of U.samples) verts.push(blend(points, nu, nv, Nu, Nv));
   const faces = [];
   const uvs = [];
   const at = (i, j) => (j % V.total) * U.total + (i % U.total);
@@ -84,7 +118,8 @@ export function surfaceToMesh(data) {
       uvs.push([[a, c], [b, c], [b, d], [a, d]]);
     }
   }
-  return createMesh(verts, faces, { uvs, smooth: true });
+  const full = createMesh(verts, faces, { uvs, smooth: true });
+  return data.trims?.some((t) => t.show !== false) ? trimmedMesh(data, full, [iMax, jMax]) : full;
 }
 
 const grid = (nu, nv, fn) => {

@@ -8,6 +8,7 @@ import { icon } from '../icons.js';
 import { enumName, t } from '../i18n.js';
 import { menuTitle, openMenu } from '../menus.js';
 import { button, numField, row, select, sidePanel, textField, toggle } from '../widgets.js';
+import { flatNav, flatWheel } from '../flatnav.js';
 
 const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
 const CURVE_COLORS = ['#e8596a', '#8cc63f', '#4f9cf0', '#e8b83c', '#c77de0', '#4fd0c0'];
@@ -403,11 +404,32 @@ function createAnimEditor(app, el, area, kind) {
     const f = xFrame(p.x, p.w);
     return f >= c.strip.start && f <= c.strip.end ? c : null;
   };
+  const moveView = (from, p) => {
+    const shift = ((from.x - p.x) / (p.w - left)) * (from.end - from.start);
+    state.start = from.start + shift;
+    state.end = from.end + shift;
+    if (kind === 'graph') {
+      const vs = ((p.y - from.y) / (p.h - rulerH)) * (from.vMax - from.vMin);
+      state.vMin = from.vMin + vs;
+      state.vMax = from.vMax + vs;
+    }
+    redraw();
+  };
+  /** The graph zooms its values, the others their frames. */
+  const zoomView = (from, dy) => {
+    const k = Math.exp(dy * 0.01);
+    const [a, b] = kind === 'graph' ? ['vMin', 'vMax'] : ['start', 'end'];
+    const [mid, half] = [(from[a] + from[b]) / 2, ((from[b] - from[a]) / 2) * k];
+    state[a] = mid - half;
+    state[b] = mid + half;
+    redraw();
+  };
   canvas.addEventListener('pointerdown', (e) => {
     app.setActiveArea(area);
     const p = pos(e);
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1 || (e.button === 0 && e.altKey)) { drag = { kind: e.ctrlKey ? 'zoomv' : 'pan', x: p.x, y: p.y, start: state.start, end: state.end, vMin: state.vMin, vMax: state.vMax }; return; }
+    const from = { x: p.x, y: p.y, start: state.start, end: state.end, vMin: state.vMin, vMax: state.vMax };
+    if (flatNav(app, e, { pan: (dx, dy) => moveView(from, { ...p, x: p.x + dx, y: p.y + dy }), zoom: (dy) => zoomView(from, dy) })) return;
     if (e.button !== 0) return;
     if (p.y < rulerH) { drag = { kind: 'scrub' }; scrub(p); return; }
     if (kind === 'nla') {
@@ -453,24 +475,6 @@ function createAnimEditor(app, el, area, kind) {
       drag.px = p.x;
       drag.py = p.y;
       if (Math.hypot(p.x - drag.x, p.y - drag.y) > 4) drag.moved = true;
-      redraw();
-    } else if (drag.kind === 'pan') {
-      const span = state.end - state.start;
-      const shift = ((drag.x - p.x) / (p.w - left)) * span;
-      state.start = drag.start + shift;
-      state.end = drag.end + shift;
-      if (kind === 'graph') {
-        const vs = ((p.y - drag.y) / (p.h - rulerH)) * (state.vMax - state.vMin);
-        state.vMin = drag.vMin + vs;
-        state.vMax = drag.vMax + vs;
-      }
-      redraw();
-    } else if (drag.kind === 'zoomv') {
-      const k = 1 + (p.y - drag.y) * 0.01;
-      const mid = (drag.vMin + drag.vMax) / 2;
-      const half = ((drag.vMax - drag.vMin) / 2) * Math.max(0.05, k);
-      state.vMin = mid - half;
-      state.vMax = mid + half;
       redraw();
     } else if (drag.kind === 'handle') {
       moveHandle(drag.channel.keys, drag.key, drag.side, [xFrame(p.x, p.w), yValue(p.y, p.h)]);
@@ -550,8 +554,11 @@ function createAnimEditor(app, el, area, kind) {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = canvas.getBoundingClientRect();
+    const w = flatWheel(app, e);
+    if (!w) return;
+    if (!w.zoom) { moveView({ ...state, x: 0, y: 0 }, { x: w.dx, y: w.dy, w: r.width, h: r.height }); return; }
     const f = xFrame(e.clientX - r.left, r.width);
-    const k = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    const k = 1 / w.zoom;
     state.start = f - (f - state.start) * k;
     state.end = f + (state.end - f) * k;
     redraw();

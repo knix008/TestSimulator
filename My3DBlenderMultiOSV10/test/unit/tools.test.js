@@ -591,7 +591,8 @@ describe('multiresolution', () => {
     const push = (top) => { top.verts[10] = v3.add(top.verts[10], [0, 0, 0.25]); };
     multiresSculpt(base, m, catmullClark, push);
     multiresSculpt(base, m, catmullClark, push);
-    near(m.disp[10][2], 0.5);
+    const smooth = catmullClark(catmullClark(base));
+    near(multiresEvaluate(base, m, catmullClark).verts[10][2] - smooth.verts[10][2], 0.5);
   });
   test('a lower level shows the sculpting of the vertices it shares with the top', () => {
     const base = cubeMesh(2);
@@ -657,11 +658,12 @@ describe('dynamic topology', () => {
     near(signedVolume(mesh), volume, volume * 0.1);
     assert.ok(mesh.faces.length > 80);
   });
-  test('quads are triangulated first, and the UVs (no longer valid) dropped', () => {
+  test('quads are triangulated first, and the UVs follow the new triangles', () => {
     const mesh = cubeMesh(2);
     dyntopoRefine(mesh, [0, 0, 1], 1, 1);
     assert.ok(mesh.faces.every((f) => f.length === 3));
-    assert.equal(mesh.uvs, null);
+    assert.equal(mesh.uvs.length, mesh.faces.length);
+    assert.ok(mesh.uvs.flat(2).every((x) => x >= 0 && x <= 1));
   });
   test('very short edges collapse', () => {
     const mesh = icoSphereMesh(3, 1);

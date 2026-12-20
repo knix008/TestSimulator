@@ -120,12 +120,14 @@ export function autoWeights(mesh, arm, meshToArmature = null) {
 
 /**
  * Linear blend skinning. `boneDeform`: matrices from armaturePoseMatrices; `meshWorld` / `armWorld` bring the mesh
- * into armature space and back. Vertex groups named after a bone are its weights.
+ * into armature space and back. Vertex groups named after a bone are its weights, in whatever order they stand; without `names`, the order counts.
  */
-export function deformByArmature(mesh, boneDeform, meshWorld, armWorld) {
+export function deformByArmature(mesh, boneDeform, meshWorld, armWorld, names = null) {
   const toArm = new Matrix4().copy(armWorld).invert().multiply(meshWorld);
   const fromArm = new Matrix4().copy(toArm).invert();
   const groups = mesh.vgroups ?? [];
+  const named = names && groups.some((g) => names.includes(g.name));
+  const boneOf = groups.map((g, i) => (named ? boneDeform[names.indexOf(g.name)] : boneDeform[i]));
   const p = new Vector3();
   const q = new Vector3();
   mesh.verts = mesh.verts.map((v, i) => {
@@ -134,7 +136,7 @@ export function deformByArmature(mesh, boneDeform, meshWorld, armWorld) {
     p.set(v[0], v[1], v[2]).applyMatrix4(toArm);
     groups.forEach((group, g) => {
       const w = group.w[i];
-      const m = boneDeform[g];
+      const m = boneOf[g];
       if (!w || !m) return;
       q.copy(p).applyMatrix4(m);
       sum[0] += q.x * w; sum[1] += q.y * w; sum[2] += q.z * w;

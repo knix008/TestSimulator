@@ -1,16 +1,24 @@
 // The scene document: objects, collections, materials, world, timeline and render settings. Plain JSON-able data;
 // keys starting with "_" are run-time only and never saved. No DOM here.
+import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three';
 import { applyAnimation, evalDriver, evalFCurve, getPath, setPath } from './anim.js';
 import { boundingBox, closestOnTriangle, cubeMesh, createMesh, toTriangles, triangulateIndices, v3 } from './mesh.js';
 import { projectOntoMesh } from './meshtools.js';
-import { evaluateMesh } from './modifiers.js';
-import { ACTION_CHANNELS, ACTION_MIXES, BONE_CONSTRAINTS, armaturePoseMatrices, boneLocalMatrix, bonePoseMatrices, channelValue, deformByArmature, mixMatrices, restBoneMatrix, solvedArmature } from './armature.js';
-import { evalGeometryNodes } from './nodes.js';
+import { applyModifier, evaluateMesh } from './modifiers.js';
+import { SURFACE_EXTRAS } from './surface.js';
+import { ACTION_CHANNELS, ACTION_MIXES, BONE_CONSTRAINTS, armaturePoseMatrices, autoWeights, boneLocalMatrix, bonePoseMatrices, channelValue, deformByArmature, mixMatrices, restBoneMatrix, solvedArmature } from './armature.js';
+import { allGraphs, evalGeometryNodes, upgradeGraph } from './nodes.js';
+import { fullCurveMesh, isFullCurve, walkSpline } from './curvegeo.js';
+import { defaultRealtime } from './lightprobes.js';
+import { defaultDenoising } from './nodes-denoise.js';
 import { metaballToMesh } from './metaball.js';
 import { textToMesh } from './text3d.js';
 import { surfaceToMesh } from './nurbs.js';
+import { emissionAt, particlesAt } from './physics.js';
 import { applyDynamicPaint, liquidMeshAt, simBaked } from './simulation.js';
+import { volumeSurface } from './volumeobj.js';
+import { clipPlace } from './lensdist.js';
 
 export const FORMAT = 'my3dblender';
 export const FORMAT_VERSION = 1;
@@ -24,14 +32,14 @@ export const newId = (prefix = 'id') => `${prefix}${Date.now().toString(36)}${(n
 export function defaultMaterial(name = 'Material') {
   return {
     id: newId('mat'), name, baseColor: [0.8, 0.8, 0.8], metallic: 0, roughness: 0.5, specular: 0.5, ior: 1.45, transmission: 0, alpha: 1,
-    emission: [0, 0, 0], emissionStrength: 1, useNodes: false, nodes: null,
+    emission: [0, 0, 0], emissionStrength: 1, ...structuredClone(SURFACE_EXTRAS), useNodes: false, nodes: null,
   };
 }
 
 export function createDocument() {
   const doc = {
     format: FORMAT, version: FORMAT_VERSION, name: 'Untitled',
-    objects: [], materials: [], images: [], texts: [], palettes: [], clips: [], actions: [], caches: [],
+    objects: [], materials: [], images: [], texts: [], palettes: [], clips: [], masks: [], actions: [], caches: [],
     collections: [{ id: 'col_root', name: 'Scene Collection', parent: null, hide: false, exclude: false }],
     activeCollection: 'col_root',
     activeId: null, selected: [], mode: 'OBJECT', cursor: [0, 0, 0], activeCamera: null,
@@ -43,7 +51,7 @@ export function createDocument() {
     world: { color: [0.05, 0.05, 0.05], strength: 1, useNodes: false, nodes: null, aoDistance: 10, mist: { start: 5, depth: 25, falloff: 'QUADRATIC' } },
     render: {
       engine: 'PATH', samples: 32, bounces: 4, width: 1920, height: 1080, percent: 50, filmTransparent: false, exposure: 0, gamma: 1, format: 'PNG',
-      dofAperture: 0, viewTransform: 'FILMIC', denoise: true, seed: 0,
+      dofAperture: 0, viewTransform: 'FILMIC', denoise: true, denoising: defaultDenoising(), seed: 0, compositorDevice: 'CPU', realtime: defaultRealtime(),
       freestyle: { enabled: false, thickness: 1.5, color: [0, 0, 0], crease: 40, silhouette: true, border: true, creases: true },
     },
     compositor: null, compositorEnabled: false, sequence: { strips: [], channels: 8 }, viewLayers: [{ id: 'vl1', name: 'ViewLayer', usePass: { combined: true, z: false, normal: false } }],
@@ -67,7 +75,7 @@ export function createDefaultScene() {
 
 export const defaultSnap = () => ({ enabled: false, target: 'INCREMENT' });
 export const defaultLight = (kind = 'POINT') => ({ kind, color: [1, 1, 1], energy: kind === 'SUN' ? 3 : 100, radius: kind === 'SUN' ? 0.01 : 0.1, spotSize: 45, spotBlend: 0.15, size: 1, castShadow: true });
-export const defaultCamera = () => ({ kind: 'PERSP', lens: 50, sensor: 36, clipStart: 0.1, clipEnd: 1000, orthoScale: 6, dofFocus: 10, dofEnabled: false, fstop: 2.8 });
+export const defaultCamera = () => ({ kind: 'PERSP', lens: 50, sensor: 36, fit: 'AUTO', sensorHeight: 24, shiftX: 0, shiftY: 0, clipStart: 0.1, clipEnd: 1000, orthoScale: 6, dofFocus: 10, dofEnabled: false, fstop: 2.8 });
 
 export function addObject(doc, init = {}) {
   const base = uniqueName(doc, init.name ?? 'Object');
@@ -129,7 +137,7 @@ export function removeObject(doc, id) {
   if (doc.activeCamera === id) doc.activeCamera = doc.objects.find((o) => o.type === 'CAMERA')?.id ?? null;
   for (const o of doc.objects) {
     if (o.parent === id) o.parent = null;
-    o.modifiers = o.modifiers.map((m) => (m.object === id ? { ...m, object: null } : m));
+    o.modifiers = o.modifiers.map((m) => { const gone = ['object', 'objectFrom', 'objectTo'].filter((k) => m[k] === id); return gone.length ? { ...m, ...Object.fromEntries(gone.map((k) => [k, null])) } : m; });
     o.constraints = o.constraints.filter((c) => c.target !== id);
   }
 }
@@ -241,12 +249,11 @@ export function cacheMatrix(cache, path, frame) {
 }
 
 /** Where a camera sees a point of the clip (pixels, rows down) at a depth in front of it, in the world. */
-function clipPointInWorld(camera, cameraWorld, clip, [u, v], depth) {
-  const aspect = (clip.height || 1) / (clip.width || 1);
-  const x = (u / (clip.width || 1)) * 2 - 1;
-  const y = 1 - (v / (clip.height || 1)) * 2;
-  const half = camera.kind === 'ORTHO' ? (camera.orthoScale ?? 6) / 2 : (depth * (camera.sensor ?? 36)) / 2 / (camera.lens ?? 50);
-  return new Vector3(x * half, y * half * aspect, -depth).applyMatrix4(cameraWorld);
+function clipPointInWorld(camera, cameraWorld, clip, point, depth) {
+  const [x, y] = clipPlace(clip, point);
+  const { half, shift } = lensOf(camera, clip.width || 16, clip.height || 9);
+  const k = camera.kind === 'ORTHO' ? 1 : depth;
+  return new Vector3((x * half + shift[0]) * k, (y * half + shift[1]) * k, -depth).applyMatrix4(cameraWorld);
 }
 
 /** A track's point at a frame: its own where it has one, else the nearest earlier one. */
@@ -259,7 +266,7 @@ function trackPointAt(track, frame) {
 
 /** The line a curve object draws, in world space: for constraints that run along it. */
 function curvePoints(doc, curveObject, matrix) {
-  const line = curveToMesh({ ...curveObject.data, bevelDepth: 0 });
+  const line = curveToMesh({ splines: curveObject.data?.splines ?? [], resolution: curveObject.data?.resolution });
   if (!line?.verts.length) return [];
   const p = new Vector3();
   return line.verts.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(matrix); return p.toArray(); });
@@ -293,7 +300,7 @@ function applyConstraints(doc, obj, matrix, seen) {
       case 'COPY_ROTATION': if (t) rot.slerp(tr, k); break;
       case 'COPY_SCALE': if (t) scl.lerp(ts, k); break;
       case 'COPY_TRANSFORMS': if (t) { pos.lerp(tp, k); rot.slerp(tr, k); scl.lerp(ts, k); } break;
-      case 'CHILD_OF': if (t) { const mm = t.clone().multiply(m); const p2 = new Vector3(); const r2 = new Quaternion(); const s2 = new Vector3(); mm.decompose(p2, r2, s2); pos.lerp(p2, k); rot.slerp(r2, k); scl.lerp(s2, k); } break;
+      case 'CHILD_OF': if (t) { const mm = (c.inverse ? t.clone().multiply(new Matrix4().fromArray(c.inverse)) : t.clone()).multiply(m); const p2 = new Vector3(); const r2 = new Quaternion(); const s2 = new Vector3(); mm.decompose(p2, r2, s2); pos.lerp(p2, k); rot.slerp(r2, k); scl.lerp(s2, k); } break;
       case 'TRACK_TO':
       case 'DAMPED_TRACK':
         if (t) {
@@ -421,8 +428,9 @@ function applyConstraints(doc, obj, matrix, seen) {
         const index = clip ? clip.tracks.findIndex((x) => x.name === c.track) : -1;
         const track = clip?.tracks[index >= 0 ? index : 0];
         if (!track) break;
-        if (c.use3D && clip.solve?.points?.[index >= 0 ? index : 0]) {
-          pos.lerp(new Vector3(...clip.solve.points[index >= 0 ? index : 0]), k);
+        const solvedAt = clip.solve?.points?.[clip.solve.trackIds ? clip.solve.trackIds.indexOf(track.id) : Math.max(0, index)];
+        if (c.use3D && solvedAt) {
+          pos.lerp(new Vector3(...solvedAt), k);
           break;
         }
         const cameraObj = getObject(doc, c.camera ?? doc.activeCamera);
@@ -615,13 +623,51 @@ function meshInSpaceOf(doc, otherId, space, ctxFrame, seen) {
   return { ...mesh, verts: mesh.verts.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(toLocal); return [p.x, p.y, p.z]; }) };
 }
 
+/** What bends a shape by other objects, for something whose own space is `space`: meshes, matrices, lattices and armatures brought into it. */
+function deformContext(doc, space, frame, seen) {
+  return {
+    meshInLocal: (id) => meshInSpaceOf(doc, id, space, frame, seen),
+    matrixInLocal: (id) => { const other = getObject(doc, id); return other ? new Matrix4().copy(space).invert().multiply(worldMatrix(doc, other)).elements.slice() : null; },
+    latticeInLocal: (id) => {
+      const lat = getObject(doc, id);
+      if (!lat || lat.type !== 'LATTICE') return null;
+      const toLocal = new Matrix4().copy(space).invert().multiply(worldMatrix(doc, lat));
+      const p = new Vector3();
+      const move = (list) => list.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(toLocal); return [p.x, p.y, p.z]; });
+      return { res: lat.data.res, rest: move(lat.data.rest), points: move(lat.data.points), ...(lat.data.kinds ? { kinds: lat.data.kinds } : {}) };
+    },
+    deformByArmature: (mesh, id) => {
+      const arm = getObject(doc, id);
+      if (!arm || arm.type !== 'ARMATURE') return mesh;
+      return deformByArmature(mesh, armaturePoseMatrices(evaluatedArmature(doc, arm)), space, worldMatrix(doc, arm), arm.data.bones.map((b) => b.name));
+    },
+  };
+}
+
+/** What moves a drawing's points by other objects: (points, groups, modifier) => points. Points no bone has a weight for follow the nearest bones. */
+export function strokeDeformer(doc, obj, frame = doc.frame) {
+  const space = worldMatrix(doc, obj);
+  const ctx = { ...deformContext(doc, space, frame, new Set([obj.id])), frame, fps: doc.fps };
+  return (points, groups, mod) => {
+    const mesh = { ...createMesh(points.map((p) => [...p]), []), vgroups: groups };
+    const arm = mod.type === 'ARMATURE' ? getObject(doc, mod.object) : null;
+    if (arm?.type === 'ARMATURE' && !groups.some((g) => arm.data.bones.some((b) => b.name === g.name))) autoWeights(mesh, arm.data, new Matrix4().copy(worldMatrix(doc, arm)).invert().multiply(space));
+    return applyModifier(mesh, mod, ctx).verts;
+  };
+}
+
+/** Where a hook's object is now, in the space of the object it pulls: what the hook counts from. */
+export const hookRest = (doc, obj, id) => { const matrix = deformContext(doc, worldMatrix(doc, obj), doc.frame, new Set([obj.id])).matrixInLocal(id); return matrix ? { matrix: [...matrix] } : null; };
+
 /** What an object looks like after shape keys and modifiers. */
-export function evaluatedMesh(doc, obj, { frame = doc.frame, render = false, seen = new Set([obj.id]) } = {}) {
-  if (obj.type === 'CURVE') return obj.data ? curveToMesh(obj.data) : null;
-  if (obj.type === 'TEXT') return obj.data ? textToMesh(obj.data) : null;
-  if (obj.type === 'META') return obj.data ? metaballToMesh(obj.data) : null;
-  if (obj.type === 'SURFACE') return obj.data ? surfaceToMesh(obj.data) : null;
-  if (obj.type !== 'MESH' || !obj.data) return null;
+export function evaluatedMesh(doc, obj, { frame = doc.frame, render = false, seen = new Set([obj.id]), bind = null } = {}) {
+  if (!obj.data || !GEOMETRY_TYPES.has(obj.type)) return null;
+  // Curves, texts, metaballs and surfaces are made into meshes first; their modifiers work on those.
+  const curveOf = (id) => { const o = id ? getObject(doc, id) : null; return o?.type === 'CURVE' && o !== obj ? o.data : null; };
+  const shaped = obj.type === 'CURVE' ? curveToMesh(obj.data, { bevel: curveOf(obj.data.bevelObject), taper: curveOf(obj.data.taperObject) })
+    : obj.type === 'TEXT' ? textToMesh(obj.data, { path: curveOf(obj.data.onCurve), samplePath: sampleSpline })
+      : obj.type === 'META' ? metaballToMesh(obj.data) : obj.type === 'SURFACE' ? surfaceToMesh(obj.data) : null;
+  if (shaped && !obj.modifiers?.length) return shaped;
   if (obj.fluid && simBaked(obj)) {
     // A baked liquid domain is the liquid: its surface comes in world space, and the object's matrix is taken out again.
     const inverse = new Matrix4().copy(worldMatrix(doc, obj)).invert();
@@ -633,33 +679,49 @@ export function evaluatedMesh(doc, obj, { frame = doc.frame, render = false, see
   const points = obj.cache?.points;
   const held = points ? points[frame] ?? points[Math.max(...Object.keys(points).map(Number).filter((f) => f <= frame), Math.min(...Object.keys(points).map(Number)))] : null;
   const clothFrame = obj.cache?.cloth?.[frame] ?? held;
-  const source = clothFrame ? { ...obj.data, verts: clothFrame } : obj.data;
+  const source = shaped ?? (clothFrame ? { ...obj.data, verts: clothFrame } : obj.data);
   const space = worldMatrix(doc, obj);
   return evaluateMesh(source, obj.modifiers ?? [], {
+    ...deformContext(doc, space, frame, seen),
+    bind,
     frame,
+    sculpting: doc.mode === 'SCULPT' && doc.activeId === obj.id,
+    slots: obj.materials?.length ?? 0,
     fps: doc.fps,
-    meshInLocal: (id) => meshInSpaceOf(doc, id, space, frame, seen),
-    latticeInLocal: (id) => {
-      const lat = getObject(doc, id);
-      if (!lat || lat.type !== 'LATTICE') return null;
-      const toLocal = new Matrix4().copy(space).invert().multiply(worldMatrix(doc, lat));
+    cameraOf: (id) => { const other = getObject(doc, id); return other?.type === 'CAMERA' ? { ...defaultCamera(), ...other.data } : null; },
+    curveInLocal: (id) => {
+      const other = getObject(doc, id);
+      const spline = other?.type === 'CURVE' ? other.data.splines?.[0] : null;
+      if (!spline) return null;
+      const fromCurve = new Matrix4().copy(space).invert().multiply(worldMatrix(doc, other));
+      return { points: sampleSpline(spline, other.data.resolution ?? 12), cyclic: Boolean(spline.cyclic), fromCurve: fromCurve.elements.slice(), toCurve: fromCurve.clone().invert().elements.slice() };
+    },
+    particlesInLocal: (id, index) => {
+      const other = getObject(doc, id);
+      const system = other?.particles?.[index];
+      if (!system || seen.has(id)) return null;
+      const toLocal = new Matrix4().copy(space).invert();
       const p = new Vector3();
-      const move = (list) => list.map((v) => { p.set(v[0], v[1], v[2]).applyMatrix4(toLocal); return [p.x, p.y, p.z]; });
-      return { res: lat.data.res, rest: move(lat.data.rest), points: move(lat.data.points) };
+      return particlesAt(doc, other, system, frame).map((q) => { const at = system.kind === 'HAIR' ? q[0] : q; p.set(at[0], at[1], at[2]).applyMatrix4(toLocal); return [p.x, p.y, p.z]; });
     },
-    deformByArmature: (mesh, id) => {
-      const arm = getObject(doc, id);
-      if (!arm || arm.type !== 'ARMATURE') return mesh;
-      return deformByArmature(mesh, armaturePoseMatrices(evaluatedArmature(doc, arm)), space, worldMatrix(doc, arm));
+    emission: (mesh) => {
+      const system = obj.particles?.find((s) => s.kind !== 'HAIR');
+      if (!system) return null;
+      const toLocal = new Matrix4().copy(space).invert();
+      const p = new Vector3();
+      const local = (q) => { p.set(q[0], q[1], q[2]).applyMatrix4(toLocal); return [p.x, p.y, p.z]; };
+      return emissionAt(doc, obj, system, frame, mesh).map((e) => { const start = local(e.start); return { start, move: v3.sub(local(e.now), start), state: e.state }; });
     },
+    volumeMesh: (mod) => volumeSurface(doc, mod.object, space, frame, mod, render),
     evalGeometryNodes: (mesh, mod) => evalGeometryNodes(mod.graph, mesh, { frame, doc }),
     beforeAll: obj.dynamicPaint?.role === 'CANVAS' && obj.dynamicPaint.surface === 'WEIGHT' ? (mesh) => applyDynamicPaint(obj, mesh, frame) : null,
     afterAll: obj.dynamicPaint?.role === 'CANVAS' && obj.dynamicPaint.surface !== 'WEIGHT' ? (mesh) => applyDynamicPaint(obj, mesh, frame) : null,
   }, { render });
 }
 
-/** Curve data: { splines: [{ points: [[x,y,z]…], cyclic, kind:'BEZIER'|'POLY' }], bevelDepth, resolution }. */
-export function curveToMesh(curve) {
+/** Curve data: { splines: [{ points: [[x,y,z]…], cyclic, kind:'BEZIER'|'POLY' }], bevelDepth, resolution }, and what curvegeo.js adds to it. */
+export function curveToMesh(curve, shapes = {}) {
+  if (isFullCurve(curve)) return fullCurveMesh(curve, sampleSpline, shapes);
   const mesh = createMesh();
   const depth = curve.bevelDepth ?? 0;
   const ringSteps = 8;
@@ -743,6 +805,7 @@ export function fillCurve(curve) {
 /** Points along a spline; BEZIER is a Catmull-Rom path through the control points. */
 export function sampleSpline(spline, resolution = 12) {
   const p = spline.points;
+  if (spline.kind === 'NURBS') return walkSpline(spline, resolution, sampleSpline).points;
   // Bézier points with their own handles (from an SVG file): cubic segments, `resolution` steps each, as Blender draws them.
   if (spline.handles?.length === p.length && p.length >= 2) {
     const n = p.length;
@@ -841,7 +904,7 @@ export function appendDocument(doc, other, { name = 'Appended', only = null } = 
     if (!obj.parent) delete obj.parentInverse;
     obj.materials = (obj.materials ?? []).map((m) => remap.get(m) ?? null);
     for (const list of [obj.modifiers, obj.constraints]) for (const item of list ?? []) {
-      for (const key of ['object', 'target']) if (item[key] != null) item[key] = remap.get(item[key]) ?? null;
+      for (const key of ['object', 'target', 'objectFrom', 'objectTo']) if (item[key] != null) item[key] = remap.get(item[key]) ?? null;
     }
   }
   return added;
@@ -858,6 +921,8 @@ export function deserialize(text) {
   // Files saved before a field existed read as a fresh document's defaults.
   const base = createDocument();
   for (const key of Object.keys(base)) if (doc[key] === undefined) doc[key] = base[key];
+  for (const graph of allGraphs(doc)) upgradeGraph(graph);
+  for (const group of doc.nodeGroups ?? []) upgradeGraph(group.graph);
   return doc;
 }
 

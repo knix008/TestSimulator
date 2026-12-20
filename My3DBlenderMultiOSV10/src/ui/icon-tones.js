@@ -19,26 +19,27 @@ const GROUPS = [
   // Editors
   [SKY, ['ed-view3d', 'ed-outliner', 'ed-properties', 'ed-uv', 'ed-image', 'ed-text', 'ed-console', 'ed-sheet', 'ed-coverage', 'ed-info', 'ed-assets', 'ed-clip', 'ed-sequencer']],
   [PURPLE, ['ed-timeline', 'ed-dopesheet', 'ed-graph', 'ed-nla', 'keyframe', 'history']],
-  [TEAL, ['ed-node', 'mod-nodes', 'data', 'view-layer', 'collection', 'output']],
+  [TEAL, ['ed-node', 'mod-nodes', 'data', 'view-layer', 'collection', 'output', 'group', 'node-frame', 'collapse']],
+  [TEAL, ['mod-normal', 'mod-transfer', 'mod-uv', 'mod-weight']],
   // Things in the scene
-  [AMBER, ['prim-plane', 'prim-cube', 'prim-circle', 'prim-sphere', 'prim-ico', 'prim-cone', 'prim-grid', 'prim-cylinder', 'mesh', 'object', 'curve', 'text', 'meta', 'lattice', 'empty', 'duplicate', 'join', 'template']],
+  [AMBER, ['prim-plane', 'prim-cube', 'prim-circle', 'prim-sphere', 'prim-ico', 'prim-cone', 'prim-grid', 'prim-cylinder', 'prim-monkey', 'mesh', 'object', 'curve', 'text', 'meta', 'lattice', 'empty', 'duplicate', 'copy', 'paste', 'rename', 'join', 'template']],
   [YELLOW, ['light', 'sun', 'moon', 'bulb']],
-  [PINK, ['gpencil', 'material', 'texture', 'palette', 'world', 'scene', 'pencil']],
-  [VIOLET, ['armature', 'bone', 'constraint', 'mod-armature', 'mod-lattice', 'mod-deform', 'mod-cast', 'mod-shrink', 'mod-wave', 'mod-smooth', 'mod-displace']],
-  [BLUE, ['modifier', 'mod-remesh', 'mod-multires', 'mod-skin', 'mod-subsurf', 'mod-mirror', 'mod-array', 'mod-solidify', 'mod-bevel', 'mod-decimate', 'mod-boolean', 'mod-screw', 'mod-weld', 'mod-wire', 'mod-tri', 'mod-split', 'mod-build', 'mod-mask', 'mod-ocean']],
+  [PINK, ['gpencil', 'material', 'texture', 'palette', 'world', 'scene', 'pencil', 'refresh', 'ramp-flip']],
+  [VIOLET, ['ai', 'send', 'armature', 'bone', 'constraint', 'mod-armature', 'mod-lattice', 'mod-deform', 'mod-cast', 'mod-shrink', 'mod-wave', 'mod-smooth', 'mod-displace', 'mod-curve', 'mod-hook', 'mod-warp']],
+  [BLUE, ['modifier', 'mod-remesh', 'mod-multires', 'mod-skin', 'mod-subsurf', 'mod-mirror', 'mod-array', 'mod-solidify', 'mod-bevel', 'mod-decimate', 'mod-boolean', 'mod-screw', 'mod-weld', 'mod-wire', 'mod-tri', 'mod-split', 'mod-build', 'mod-mask', 'mod-ocean', 'mod-explode']],
   [GREEN, ['physics', 'particles', 'field', 'run', 'play', 'tutorial', 'samples', 'check', 'add', 'new', 'import', 'sync']],
-  [RED, ['render', 'camera-render', 'camera', 'delete', 'remove', 'close', 'power', 'stop', 'record']],
+  [RED, ['render', 'camera-render', 'camera', 'delete', 'node-mute', 'ungroup', 'leave-frame', 'remove', 'close', 'power', 'stop', 'record']],
   // Tools
-  [BLUE, ['tool', 'tool-select', 'tool-cursor', 'tool-move', 'tool-rotate', 'tool-scale', 'tool-transform', 'move4', 'hand', 'search', 'snap', 'proportional', 'grid']],
+  [BLUE, ['tool', 'tool-select', 'tool-box', 'tool-lasso', 'tool-circle', 'mouse', 'tool-cursor', 'tool-move', 'tool-rotate', 'tool-scale', 'tool-transform', 'move4', 'hand', 'search', 'snap', 'proportional', 'grid']],
   [ORANGE, ['tool-extrude', 'tool-inset', 'tool-bevel', 'tool-loopcut', 'tool-knife', 'tool-spin', 'tool-brush', 'shade-smooth', 'shade-flat']],
   [TEAL, ['tool-annotate', 'tool-measure']],
   // Shading and overlays
   [SKY, ['wire', 'shaded', 'solid', 'rendered', 'xray', 'overlay', 'eye', 'eye-off']],
   // Files and the window
-  [AMBER, ['open', 'folder', 'folder-clock', 'save', 'export', 'bookmark', 'guide', 'library']],
+  [AMBER, ['open', 'folder', 'folder-clock', 'save', 'export', 'bookmark', 'guide', 'library', 'lock']],
   [LIME, ['undo', 'redo', 'first', 'last', 'prev', 'next', 'pause', 'up', 'down', 'left', 'right', 'restore']],
   [SKY, ['video', 'help', 'clock', 'home', 'drag']],
-  [SLATE, ['settings', 'minimize', 'maximize', 'maximize2', 'split-v', 'split-h', 'fullscreen']],
+  [SLATE, ['settings', 'minimize', 'maximize', 'maximize2', 'split-v', 'split-h', 'fullscreen', 'unlock']],
 ];
 
 export const ICON_TONES = Object.fromEntries(GROUPS.flatMap(([tone, names]) => names.map((name) => [name, tone])));

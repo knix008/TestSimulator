@@ -1074,6 +1074,36 @@ export function pointNormalsAt(mesh, target, invert = false) {
   return mesh;
 }
 
+/**
+ * Changes normals corner by corner: at every corner of the selected vertices ('VERTEX'), or only at those that belong to selected faces ('FACE'),
+ * so that the other faces round the same vertex keep theirs. `fn(normal, face, corner, all)` gives the new one; `all`: at(vertex) the sum of
+ * the normals being edited there, around(vertex) the sum at its neighbours, plain(face, corner) the one the shape itself has. Returns how many changed.
+ */
+export function editNormals(mesh, corners, fn) {
+  const sel = corners === 'FACE' ? new Set(selectedFaces(mesh)) : selVSet(mesh);
+  const picked = (f, v) => sel.has(corners === 'FACE' ? f : v);
+  if (!mesh.faces.some((face, f) => face.some((v) => picked(f, v)))) return 0;
+  if (!mesh.cornerNormals) setCustomNormalsFromShading(mesh);
+  mesh.faces.forEach((face, f) => { mesh.cornerNormals[f] ??= face.map(() => faceNormal(mesh, face)); });
+  const before = mesh.cornerNormals.map((list) => list.map((n) => [...n]));
+  let [sums, round, plain] = [null, null, null];
+  const add = (map, v, n) => map.set(v, v3.add(map.get(v) ?? [0, 0, 0], n));
+  const all = {
+    at: (v) => { if (!sums) { sums = new Map(); mesh.faces.forEach((face, f) => face.forEach((w, k) => { if (picked(f, w)) add(sums, w, before[f][k]); })); } return sums.get(v) ?? [0, 0, 0]; },
+    around: (v) => { if (!round) { round = new Map(); mesh.faces.forEach((face, f) => face.forEach((w, k) => { for (const o of [(k + 1) % face.length, (k + face.length - 1) % face.length]) add(round, w, before[f][o]); })); } return round.get(v) ?? [0, 0, 0]; },
+    plain: (f, k) => (plain ??= setCustomNormalsFromShading({ ...mesh, cornerNormals: undefined }).cornerNormals)[f][k],
+  };
+  let count = 0;
+  mesh.faces.forEach((face, f) => face.forEach((v, k) => {
+    if (!picked(f, v)) return;
+    const n = fn(before[f][k], f, k, all);
+    if (!n || v3.len(n) < 1e-9) return;
+    mesh.cornerNormals[f][k] = v3.norm(n);
+    count++;
+  }));
+  return count;
+}
+
 export function clearCustomNormals(mesh) {
   delete mesh.cornerNormals;
   return mesh;

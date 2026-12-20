@@ -6,6 +6,10 @@
  * colour while tracing; the colour is divided out once a pixel's samples are all in.
  */
 export const LIGHT_PASSES = ['Diffuse Direct', 'Diffuse Indirect', 'Glossy Direct', 'Glossy Indirect', 'Transmission Direct', 'Transmission Indirect', 'Volume Direct', 'Volume Indirect', 'Emit', 'Environment', 'Diffuse Color', 'Glossy Color', 'Transmission Color', 'Ambient Occlusion', 'Mist'];
+/** What the denoiser works from; one switch of the view layer shows all three. */
+const DENOISE_DATA = ['Noisy Image', 'Denoising Albedo', 'Denoising Normal'];
+/** Passes about the picture rather than its light: how far each pixel moved, how dark a shadow catcher is there, and the denoiser's. */
+export const DATA_PASSES = ['Vector', 'Shadow Catcher', ...DENOISE_DATA];
 /** The view layer's switch for each light pass: 'Diffuse Direct' → usePass.diffuseDirect. */
 export const passKey = (name) => name.toLowerCase().replace(/ (\w)/g, (_, c) => c.toUpperCase());
 
@@ -17,9 +21,10 @@ export function syncRenderLayers(doc, graph = doc.compositor) {
   const layer = doc.viewLayers?.[0];
   if (!graph || !layer) return;
   const on = layer.usePass ?? {};
-  const passes = [...LIGHT_PASSES.filter((name) => on[passKey(name)]), ...['Object', 'Material', 'Asset'].filter((k) => on[`crypto${k}`]).flatMap((k) => Array.from({ length: CRYPTO_RANKS / 2 }, (_, i) => `Crypto${k}0${i}`))];
+  const passes = [...LIGHT_PASSES.filter((name) => on[passKey(name)]), ...DATA_PASSES.filter((name) => on[DENOISE_DATA.includes(name) ? 'denoisingData' : passKey(name)]), ...['Object', 'Material', 'Asset'].filter((k) => on[`crypto${k}`]).flatMap((k) => Array.from({ length: CRYPTO_RANKS / 2 }, (_, i) => `Crypto${k}0${i}`))];
   for (const node of graph.nodes) {
     if (node.type !== 'CMP_RENDER_LAYERS') continue;
+    node.values.aovs = (layer.aovs ?? []).map((a) => a.name);
     node.values.passes = passes;
     node.values.lightGroups = (layer.lightGroups ?? []).map((g) => g.name);
   }

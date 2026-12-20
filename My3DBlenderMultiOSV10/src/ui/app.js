@@ -23,8 +23,14 @@ import { TUTORIAL_PICTURE } from '../core/tutorial.js';
 import { createLibraryPanel, useLibraryItem } from './library.js';
 import { getFont, parseFont, registerFont } from '../core/ttf.js';
 import { setFallbackFont, setMissingFontHook } from '../core/text3d.js';
+import { createSoundPlayer } from './sound.js';
 import { registerUiOps, fileMenuItems, loadProjectText, recentFiles, setRecentFiles, setRecentLimit } from './uiops.js';
+import { createAi } from './ai.js';
+import { createAiPanel } from './aipanel.js';
 import { button, numField, panel, row, select, toggle } from './widgets.js';
+import { mousePage, navigationPage, statusMouseHints } from './mouseprefs.js';
+import { MOUSE_DEFAULTS, migrateMouse } from '../core/mouse.js';
+import { normalizeAi } from '../ai/providers.js';
 
 import { createAssetBrowser } from './editors/assets.js';
 import { backgroundOptions, createStartScreen, sampleBrowser } from './startscreen.js';
@@ -55,21 +61,27 @@ export const EDITORS = {
 
 const SETTINGS_KEY = 'my3d.settings';
 let prefPage = 'interface';
-const defaults = () => ({ language: 'ko', theme: 'studio', undoSteps: 64, uiScale: 1, showStats: true, emulate3: true, keymap: {}, addons: { enabled: [], user: [] } });
+const defaults = () => ({ language: 'ko', theme: 'studio', undoSteps: 64, uiScale: 1, showStats: true, keymap: {}, addons: { enabled: [], user: [] } });
 
+const STARTUP_KEY = `${SETTINGS_KEY}.startup`;
 function loadSettings() {
-  try { return { ...defaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }; } catch { return defaults(); }
+  try { return migrateMouse({ ...defaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }); } catch { return migrateMouse(defaults()); }
 }
 
 export function createApp(rootEl) {
   const settings = loadSettings();
   setLanguage(settings.language);
+  /** The scene a new file starts from: the user's own when one was saved, else the one this program comes with. */
+  const startupScene = () => {
+    try { const text = localStorage.getItem(STARTUP_KEY); if (text) return deserialize(text); } catch { /* an unreadable one is as none */ }
+    return createDefaultScene();
+  };
   const appEl = h('div', { className: 'app' });
   rootEl.append(appEl);
 
   const history = new History(settings.undoSteps);
   const ctx = {
-    doc: createDefaultScene(), history, lastOp: null,
+    doc: startupScene(), history, lastOp: null,
     undo: () => app.undo(),
     notify: () => {},
     // The canvas compresses far better than the core's plain PNG writer.
@@ -213,8 +225,11 @@ export function createApp(rootEl) {
   let needsUpdate = false;
   // The Tools & Library panel, left of every workspace (made once the operators are registered).
   let library = null;
+  let assistant = null;
   let framePending = false;
   let playClock = 0;
+  const soundPlayer = createSoundPlayer(app);
+  app.soundPlayer = soundPlayer;
   let lastStatsRev = -1;
   function tick(now) {
     framePending = false;
@@ -232,6 +247,7 @@ export function createApp(rootEl) {
       }
       app.requestFrame();
     }
+    soundPlayer.sync();
     if (needsUpdate) {
       needsUpdate = false;
       for (const e of liveEditors()) { try { e.instance.update?.(); } catch (error) { reportError(error); } }
@@ -491,6 +507,7 @@ export function createApp(rootEl) {
     nextTheme.title = t('Next theme', '다음 테마');
     settingsButton.title = t('Preferences', '환경 설정');
     aboutButton.title = t('About', '정보');
+    app.ai.syncButton();
     const theme = resolveTheme(settings.theme);
     themeButton.replaceChildren(themeSwatch(theme, 13), h('span', null, nameOfTheme(theme)), icon('down', 9));
     themeButton.title = t('Theme', '테마');
@@ -504,7 +521,7 @@ export function createApp(rootEl) {
       menuTitle(t('Window', '창'), windowItems, 'menu-window', 'split-v', '#14b8a6'),
       menuTitle(t('Help', '도움말'), helpItems, 'menu-help', 'help', '#3b82f6'),
       h('span', { className: 'top-spacer' }),
-      h('span', { className: 'top-tools' }, sceneButton, flagButton, nextTheme, themeButton, settingsButton, aboutButton),
+      h('span', { className: 'top-tools' }, app.ai.button, sceneButton, flagButton, nextTheme, themeButton, settingsButton, aboutButton),
       isTauri ? h('button', { type: 'button', className: 'win-btn', title: t('Minimize', '최소화'), onClick: () => windowAction('minimize') }, icon('minimize', 12)) : null,
       isTauri ? maxBtn : null,
       isTauri ? h('button', { type: 'button', className: 'win-btn close', title: t('Close', '닫기'), dataset: { testid: 'win-close' }, onClick: () => requestClose() }, icon('close', 12)) : null,
@@ -573,6 +590,9 @@ export function createApp(rootEl) {
 
   const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* private window */ } };
 
+  app.saveSettings = saveSettings;
+  app.ai = createAi(app);
+
   function rebuildChrome() {
     document.documentElement.lang = getLanguage();
     buildTopbar();
@@ -580,6 +600,7 @@ export function createApp(rootEl) {
     buildScreen();
     buildStatusHints();
     library?.rebuild();
+    assistant?.rebuild();
     if (startScreen.isOpen()) startScreen.rebuild();
     app.invalidate();
   }
@@ -592,7 +613,7 @@ export function createApp(rootEl) {
   const hint = (key, text) => h('span', { className: 'key-hint' }, h('kbd', null, key), text);
   function buildStatusHints() {
     if (settings.showHints === false) { statusHints.replaceChildren(); return; }
-    statusHints.replaceChildren(hint(t('LMB', '왼쪽'), t('Select', '선택')), hint(t('RMB drag', '오른쪽 끌기'), t('Orbit', '회전')), hint(t('Shift+RMB drag', 'Shift+오른쪽 끌기'), t('Pan', '이동')), hint(t('RMB', '오른쪽'), t('Menu', '메뉴')), hint('F3', t('Search', '검색')));
+    statusHints.replaceChildren(statusMouseHints(settings, () => openSettings('mouse')), hint('F3', t('Search', '검색')));
   }
   function updateStatusStats() {
     const rev = ctx.doc._rev ?? 0;
@@ -614,7 +635,6 @@ export function createApp(rootEl) {
     const list = h('div', { className: 'search-list', dataset: { testid: 'search-list' } });
     let selectedIndex = 0;
     let rows = [];
-    let dialog;
     const refill = () => {
       const needle = input.value.trim().toLowerCase();
       const all = allOps().filter((op) => !op.props.some((p) => p.hidden && p.def === '') && app.canRun(op.id));
@@ -623,22 +643,23 @@ export function createApp(rootEl) {
       rows = hits;
       list.replaceChildren(...hits.map((op, i) => h('button', { type: 'button', className: `search-row${i === selectedIndex ? ' on' : ''}`, dataset: { testid: `search-${op.id}` }, onClick: () => runIt(op) }, icon(op.icon ?? 'tool', 14), nameOf(op), h('small', null, op.key ?? op.id))));
     };
-    const runIt = (op) => { dialog?.close(); app.op(op.id); };
+    const runIt = (op) => { opened.then((d) => d?.close()); app.op(op.id); };
     input.addEventListener('input', () => { selectedIndex = 0; refill(); });
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'ArrowDown') { selectedIndex = Math.min(rows.length - 1, selectedIndex + 1); refill(); e.preventDefault(); }
       if (e.key === 'ArrowUp') { selectedIndex = Math.max(0, selectedIndex - 1); refill(); e.preventDefault(); }
       if (e.key === 'Enter' && rows[selectedIndex]) runIt(rows[selectedIndex]);
-      if (e.key === 'Escape') dialog?.close();
+      if (e.key === 'Escape') opened.then((d) => d?.close());
     });
     refill();
-    openDialog({ id: 'search', title: t('Search', '검색'), icon: 'search', width: 480, height: 420, body: [input, list] }).then((d) => { dialog = d; input.focus(); });
+    const opened = openDialog({ id: 'search', title: t('Search', '검색'), icon: 'search', width: 480, height: 420, body: [input, list] });
+    opened.then(() => input.focus());
   }
   app.openSearch = openSearch;
 
   /** The settings that have a default worth going back to. */
-  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', 'orbitSpeed', 'panSpeed', 'zoomSpeed', 'invertZoom', 'rightDragNav', 'emulate3', 'leftDrag', 'renderThreads', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval'];
+  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', ...Object.keys(MOUSE_DEFAULTS), 'renderThreads', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval'];
   const applyPreferences = () => {
     setRenderThreads(settings.renderThreads ?? 0);
     setRecentLimit(settings.recentCount ?? 10);
@@ -738,6 +759,7 @@ export function createApp(rootEl) {
     const change = (key) => (v) => { settings[key] = v; saveSettings(); applyPreferences(); };
     const number = (label, key, fallback, min, max, step, suffix = '') => row(label, numField({ value: settings[key] ?? fallback, int: true, min, max, step, suffix, testid: `pref-${key}`, onChange: change(key) }));
     const check = (label, key, fallback = true) => toggle({ value: settings[key] ?? fallback, label, testid: `pref-${key}`, onChange: change(key) });
+    const mouseChanged = () => { saveSettings(); applyPreferences(); };
     const pages = [
       ['interface', 'ed-properties', t('Interface', '화면'), [
         row(t('Language', '언어'), select({ value: settings.language, options: [['ko', '한국어'], ['en', 'English']], testid: 'pref-language', onChange: (v) => { settings.language = v; saveSettings(); setLanguage(v); setLanguageNative(v); rebuildChrome(); } })),
@@ -755,18 +777,15 @@ export function createApp(rootEl) {
         check(t('Show names in the toolbar', '도구 모음에 이름 표시'), 'toolLabels'),
         number(t('Transform Gizmo Size', '변형 기즈모 크기'), 'gizmoSize', 80, 30, 200, 10, '%'),
       ]],
-      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), [
-        number(t('Orbit Speed', '회전 속도'), 'orbitSpeed', 100, 10, 400, 10, '%'),
-        number(t('Pan Speed', '이동 속도'), 'panSpeed', 100, 10, 400, 10, '%'),
-        number(t('Zoom Speed', '확대·축소 속도'), 'zoomSpeed', 100, 10, 400, 10, '%'),
-        check(t('Invert the zoom wheel', '휠 확대·축소 방향 반대로'), 'invertZoom', false),
-        check(t('Right button drag: orbit (Shift: pan, Ctrl: zoom)', '오른쪽 버튼 끌기: 회전 (Shift: 이동, Ctrl: 확대·축소)'), 'rightDragNav'),
-        check(t('Alt + left button drag: orbit', 'Alt + 왼쪽 버튼 끌기: 회전'), 'emulate3'),
-        row(t('Left Button Drag', '왼쪽 버튼 끌기'), select({ value: settings.leftDrag ?? 'box', options: [['box', t('Box select', '상자 선택')], ['orbit', t('Orbit the view', '보기 회전')]], testid: 'pref-leftDrag', onChange: change('leftDrag') })),
-      ]],
+      ['mouse', 'mouse', t('Mouse and Selection', '마우스와 선택'), [mousePage(settings, mouseChanged)]],
+      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), navigationPage(settings, mouseChanged)],
+      ['ai', 'ai', t('AI', 'AI'), [app.ai.settingsPage()]],
       ['start', 'home', t('Start and Tutorial', '시작과 튜토리얼'), [
         check(t('Show the start screen at startup', '시작할 때 시작 화면 표시'), 'showStart'),
         check(t('Ask about the tutorial at startup', '시작할 때 튜토리얼 실행 묻기'), 'askTutorial'),
+        row(t('New Scene', '새 장면'), h('div', { className: 'btn-row pref-buttons' },
+          button(t('Use Current Scene', '현재 장면 사용'), () => app.op('wm.save_homefile'), { testid: 'pref-startup-save', title: t('New files start from the scene open now', '새 파일이 지금 열린 장면으로 시작합니다') }),
+          button(t('Factory Scene', '기본 장면으로'), () => app.op('wm.read_factory_settings'), { testid: 'pref-startup-factory', title: t('New files start from the scene this program comes with', '새 파일이 프로그램의 기본 장면으로 시작합니다') }))),
         row(t('Background', '배경'), select({ value: settings.startBg ?? 'wirecubes', options: backgroundOptions(), testid: 'pref-start-bg', onChange: change('startBg') })),
         check(t('Change the background by itself', '배경 자동 변경'), 'startBgShuffle', false),
         row(t('Change Every', '바꾸는 간격'), select({ value: String(settings.startBgInterval ?? 30), options: [10, 20, 30, 60, 120, 300].map((n) => [String(n), n < 60 ? t(`${n} s`, `${n}초`) : t(`${n / 60} min`, `${n / 60}분`)]), testid: 'pref-startBgInterval', onChange: (v) => change('startBgInterval')(Number(v)) })),
@@ -783,10 +802,12 @@ export function createApp(rootEl) {
       ]],
     ];
     const restore = button(t('Restore Defaults', '기본값으로 되돌리기'), async () => {
-            const answer = await ask({ title: t('Restore Defaults', '기본값으로 되돌리기'), message: t('Put these settings back as they were? Language, theme, keys and add-ons stay.', '이 설정들을 처음 상태로 되돌릴까요? 언어, 테마, 단축키, 애드온은 그대로입니다.'), buttons: [['yes', t('Restore', '되돌리기'), true], ['no', t('Cancel', '취소')]] });
+            const answer = await ask({ title: t('Restore Defaults', '기본값으로 되돌리기'), message: t('Put these settings back as they were? Language, theme, keys, add-ons and the AI connection stay.', '이 설정들을 처음 상태로 되돌릴까요? 언어, 테마, 단축키, 애드온, AI 연결은 그대로입니다.'), buttons: [['yes', t('Restore', '되돌리기'), true], ['no', t('Cancel', '취소')]] });
             if (answer !== 'yes') return;
             for (const key of PREFERENCE_KEYS) delete settings[key];
             Object.assign(settings, defaults(), { language: settings.language, theme: settings.theme, keymap: settings.keymap, addons: settings.addons, undoSteps: settings.undoSteps });
+            migrateMouse(settings);
+            settings.ai = normalizeAi({ provider: settings.ai.provider, providers: settings.ai.providers });
             saveSettings();
             applyPreferences();
             closeAllDialogs();
@@ -802,8 +823,20 @@ export function createApp(rootEl) {
     for (const [id, name, label] of pages) tabs.set(id, h('button', { type: 'button', className: 'pref-tab', dataset: { testid: `pref-tab-${id}` }, onClick: () => show(id) }, icon(name, 15), h('span', null, label)));
     const body = h('div', { className: 'pref-layout', dataset: { testid: 'pref-layout' } }, h('nav', { className: 'pref-tabs' }, [...tabs.values()], restore), h('div', { className: 'pref-pages' }, [...bodies.values()]));
     show(bodies.has(prefPage) ? prefPage : 'interface');
-    openDialog({ id: 'settings', title: t('Preferences', '환경 설정'), icon: 'settings', width: 720, height: 500, body });
+    openDialog({ id: 'settings', title: t('Preferences', '환경 설정'), icon: 'settings', width: 860, height: 580, body });
   }
+
+  app.openSettings = openSettings;
+  app.startupText = () => serialize(startupScene());
+  app.hasStartup = () => { try { return Boolean(localStorage.getItem(STARTUP_KEY)); } catch { return false; } };
+  app.setStartup = (text) => {
+    if (text === null) { localStorage.removeItem(STARTUP_KEY); return true; }
+    try { localStorage.setItem(STARTUP_KEY, text); return true; } catch {
+      showError(t('The startup scene was not saved', '시작 장면을 저장하지 못했습니다'), t('It is too large: a startup scene holds up to about 5 MB. Remove large meshes or pictures and try again.', '장면이 너무 큽니다. 시작 장면은 약 5 MB까지입니다. 큰 메시나 그림을 빼고 다시 해 보세요.'));
+      return false;
+    }
+  };
+  app.applyPreferences = applyPreferences;
 
   const tutorial = createTutorial(app);
   app.tutorial = tutorial;
@@ -831,7 +864,7 @@ export function createApp(rootEl) {
       if (answer !== 'discard') return;
     }
     const empty = ['sculpting', 'gpencil', 'video'].includes(kind);
-    app.replaceDocument(serialize(empty ? createDocument() : createDefaultScene()), true);
+    app.replaceDocument(serialize(empty ? createDocument() : startupScene()), true);
     app.projectPath = null;
     app.projectName = null;
     if (kind === 'sculpting') app.op('mesh.primitive_uv_sphere_add', { segments: 96, rings: 48, radius: 1 });
@@ -895,8 +928,7 @@ export function createApp(rootEl) {
   };
   /** Asked at startup: a tutorial for those who want one, and the choice not to be asked again. */
   app.askTutorial = () => {
-    let dialog;
-    openDialog({
+    const opened = openDialog({
       id: 'tutorial-ask', title: t('Tutorial', '튜토리얼'), icon: 'tutorial', width: 640, height: 298,
       body: h('div', { className: 'tutorial-ask', dataset: { testid: 'tutorial-ask' } },
         h('div', { className: 'tutorial-ask-main' },
@@ -913,10 +945,10 @@ export function createApp(rootEl) {
             ].map((line) => h('li', null, line))))),
         toggle({ value: settings.askTutorial !== false, label: t('Show this at startup', '시작할 때 이 창 표시'), testid: 'tutorial-ask-show', onChange: (v) => { settings.askTutorial = v; saveSettings(); } })),
       actions: [
-        button(t('Run the Tutorial', '튜토리얼 실행'), () => { dialog?.close(); app.startTutorial(); }, { className: 'primary', testid: 'tutorial-ask-run' }),
-        button(t('Later', '나중에'), () => dialog?.close(), { testid: 'tutorial-ask-later' }),
+        button(t('Run the Tutorial', '튜토리얼 실행'), () => { opened.then((d) => d?.close()); app.startTutorial(); }, { className: 'primary', testid: 'tutorial-ask-run' }),
+        button(t('Later', '나중에'), () => opened.then((d) => d?.close()), { testid: 'tutorial-ask-later' }),
       ],
-    }).then((d) => { dialog = d; });
+    });
   };
 
   const allAddons = () => [...BUILTIN_ADDONS, ...(settings.addons.user ?? [])];
@@ -1103,19 +1135,25 @@ export function createApp(rootEl) {
     const editor = mounted.find((m) => m.area === area)?.instance ?? mounted.find((m) => m.area === activeArea)?.instance;
     if (editor?.onKey?.(e)) stop();
   });
-  window.addEventListener('pointerdown', (e) => { pointerDown = e.target?.closest?.('.num-field, select') ?? null; }, true);
+  window.addEventListener('pointerdown', (e) => { pointerDown = e.target?.closest?.('.num-field, select, .trim-map') ?? null; }, true);
   window.addEventListener('pointerup', () => { if (pointerDown) { pointerDown = null; app.invalidate(); } }, true);
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
     e.preventDefault();
-    const file = e.dataTransfer?.files?.[0];
-    if (file) app.importDropped?.(file);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length) app.importDropped?.(files[0], files);
   });
 
   // ── Start
+  // Scripts of the AI work on the document: the operators the interface adds next (files, windows, quitting) are the user's.
+  const documentOps = new Set(allOps().map((op) => op.id));
   registerUiOps(app);
   library = createLibraryPanel(app, { saveSettings });
   screenWrap.prepend(library.root);
+  assistant = createAiPanel(app, { allowed: documentOps });
+  screenWrap.append(assistant.root);
+  app.assistant = assistant;
+  app.toggleAssistant = (open = !settings.aiOpen) => { settings.aiOpen = open; if (open) { settings.aiCollapsed = false; assistant.rebuild(); app.hideStart?.(); assistant.focus(); } saveSettings(); assistant.sync(); };
   app.libraryUse = (item) => useLibraryItem(app, item);
   app.libraryDrop = (item, drop) => useLibraryItem(app, item, drop);
   const startScreen = createStartScreen(app, {
@@ -1201,6 +1239,7 @@ export function createApp(rootEl) {
   }
   requestAnimationFrame(() => requestAnimationFrame(() => windowReady()));
   setLanguageNative(settings.language);
+  if (settings.ai.provider && settings.ai.autoConnect) app.ai.connect(false);
 
   // Test and script access.
   app.closeMenus = closeMenus;

@@ -1,15 +1,24 @@
 // A CPU path tracer: BVH over world-space triangles, next-event estimation for lights, a principled-style surface
 // (diffuse, GGX specular, metal, glass, emission), depth of field. Pure computation: runs in a worker or in Node.
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { GEOMETRY_TYPES, getMaterial, evaluatedMesh, getObject, isVisible, worldMatrix } from './doc.js';
+import { GEOMETRY_TYPES, getMaterial, evaluatedMesh, getObject, isVisible, strokeDeformer, worldMatrix } from './doc.js';
 import { isInstanceSource, sceneInstances } from './scenes.js';
 import { sceneVolumes, simBaked } from './simulation.js';
 import { particlesAt } from './physics.js';
 import { gpencilMeshes } from './gpencil.js';
-import { cloneMesh, toTriangles, triangulateIndices, v3, vertexNormals } from './mesh.js';
-import { evalDisplacement, evalShader, evalWorld, treeUses } from './nodes.js';
+import { boundingBox, cloneMesh, toTriangles, triangulateIndices, v3, vertexNormals } from './mesh.js';
+import { cameraDescription, cameraRay, projectTo } from './lens.js';
+import { evalAOV, evalDisplacement, evalLight, evalShader, evalWorld, treeUses } from './nodes.js';
+import { buildBVH, intersect } from './bvh.js';
+import { cameraRows, everyNode, layerCollector, mayPass, objectRecord, pointContext, treeNeeds } from './shadepoint.js';
+import { lobeDraw, lobeValue, makeLobes } from './lobes.js';
+import { bend, drawMirror, facets } from './microfacet.js';
+import { skyFor } from './sky.js';
+import { mediaThrough, mediaWalk, phaseAt, worldMedium } from './volumes.js';
 import { CRYPTO_RANKS, LIGHT_PASSES, cryptoHash, murmur3 } from './passes.js';
+import { profileRadius, profileReach, profileValue, pickExtras, skinReach, subsurfaceMedium } from './surface.js';
 export { CRYPTO_RANKS, LIGHT_PASSES, cryptoHash, cryptoMatte, murmur3 } from './passes.js';
+export { buildBVH, intersect } from './bvh.js';
 
 // ─────────────── the scene the tracer sees
 
@@ -27,7 +36,7 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
     if (!materialIndex.has(id)) {
       const m = id ? getMaterial(doc, id) : null;
       materialIndex.set(id, materials.length);
-      materials.push(m ? { name: m.name, baseColor: m.baseColor, metallic: m.metallic, roughness: m.roughness, specular: m.specular, ior: m.ior, transmission: m.transmission, alpha: m.alpha, emission: m.emission.map((c) => c * m.emissionStrength), nodes: m.useNodes ? m.nodes : null }
+      materials.push(m ? { name: m.name, baseColor: m.baseColor, metallic: m.metallic, roughness: m.roughness, specular: m.specular, ior: m.ior, transmission: m.transmission, alpha: m.alpha, emission: m.emission.map((c) => c * m.emissionStrength), glowBelow: true, nodes: m.useNodes ? m.nodes : null, passIndex: m.passIndex ?? 0, displacementMethod: m.displacementMethod, ...pickExtras(m) }
         : { name: 'Material', baseColor: [0.8, 0.8, 0.8], metallic: 0, roughness: 0.5, specular: 0.5, ior: 1.45, transmission: 0, alpha: 1, emission: [0, 0, 0], nodes: null });
     }
     return materialIndex.get(id);
@@ -38,12 +47,20 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
   const objects = [];
   const objectIndex = new Map();
   let current = -1;
+  // Each placed object, and what hair and particles know about themselves, for the trees that ask.
+  const places = [];
+  const triPlace = [];
+  let place = -1;
+  const infos = [null];
+  const triInfo = [];
+  let info = 0;
+  const layers = layerCollector(treeNeeds((doc.materials ?? []).filter((x) => x.useNodes).map((x) => x.nodes)));
   const groupNames = (doc.viewLayers?.[0]?.lightGroups ?? []).map((g) => g.name);
   const groupOf = (name) => (name ? groupNames.indexOf(name) : -1);
   // Cryptomatte's asset: an object's topmost parent.
   const rootOf = (obj) => { let o = obj; for (let guard = 0; o.parent && guard < 256; guard++) { const up = getObject(doc, o.parent); if (!up) break; o = up; } return o; };
   const owner = (obj) => {
-    if (!objectIndex.has(obj.id)) { objectIndex.set(obj.id, objects.length); objects.push({ name: obj.name, group: groupOf(obj.lightGroup), index: obj.passIndex ?? 0, asset: rootOf(obj).name }); }
+    if (!objectIndex.has(obj.id)) { objectIndex.set(obj.id, objects.length); objects.push({ name: obj.name, group: groupOf(obj.lightGroup), index: obj.passIndex ?? 0, catcher: Boolean(obj.shadowCatcher), asset: rootOf(obj).name }); }
     current = objectIndex.get(obj.id);
   };
   const p = new Vector3();
@@ -88,7 +105,8 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
       normals.push(n.x, n.y, n.z);
     }
     for (const uv of tri.uvs) uvs.push(uv);
-    for (const t of tri.triMat) { triMat.push(slot(obj.materials[t] ?? obj.materials[0] ?? null)); triObj.push(current); }
+    for (const t of tri.triMat) { triMat.push(slot(obj.materials[t] ?? obj.materials[0] ?? null)); triObj.push(current); triPlace.push(place); triInfo.push(0); }
+    if (layers.wanted) layers.add(mesh, tri, (positions.length - tri.positions.length) / 3, moved || (source !== obj.data && obj.type === 'MESH') ? (obj.data?.verts?.length === source.verts.length ? obj.data : source) : null);
     // Ocean foam whitens the material where it lies.
     if (mesh.foam && tri.corners) {
       anyColors = true;
@@ -99,54 +117,88 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
     } else if (obj.dynamicPaint?.role === 'CANVAS' && tri.colors) { anyColors = true; for (const c of tri.colors) vertexColors.push(c); } else for (let i = 0; i < tri.positions.length; i++) vertexColors.push(-1);
   };
   /** Triangles given directly in world space, with flat normals. */
-  const pushTriangle = (a, b, c, slotIndex) => {
+  const pushTriangle = (a, b, c, slotIndex, round = null) => {
     const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
     const ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
     const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     const len = Math.hypot(nx, ny, nz) || 1;
     positions.push(...a, ...b, ...c);
-    for (let k = 0; k < 3; k++) normals.push(nx / len, ny / len, nz / len);
+    if (round) normals.push(...round[0], ...round[1], ...round[2]); else for (let k = 0; k < 3; k++) normals.push(nx / len, ny / len, nz / len);
     uvs.push(0, 0, 0, 0, 0, 0);
+    triPlace.push(place);
+    triInfo.push(info);
     triMat.push(slotIndex);
     triObj.push(current);
     for (let k = 0; k < 9; k++) vertexColors.push(-1);
   };
   const OCTA = [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
+  /** What a particle knows of itself, for its material. */
+  const about = (obj, system, p, number) => {
+    const [first, last] = [system.frameStart ?? 1, system.frameEnd ?? 200];
+    const born = p.birth ?? first + ((last - first) * number) / Math.max(1, system.count ?? 1);
+    info = infos.length;
+    infos.push({ particle: { index: p.index ?? number, random: p.random ?? murmur3(`${obj.name} particle ${number}`) / 4294967296, age: Math.max(0, frame - born), lifetime: p.life ?? system.lifetime ?? 50, location: [p[0], p[1], p[2]], size: system.size, velocity: p.velocity ?? [0, 0, 0], angular: p.angular ?? [0, 0, 0] } });
+  };
   const addParticles = (obj) => {
     for (const system of obj.particles ?? []) {
       const index = slot(obj.materials[0] ?? null);
       const list = particlesAt(doc, obj, system, frame);
       if (system.kind === 'HAIR') {
-        const w = Math.max(0.002, system.size * 0.15);
-        for (const strand of list) {
+        // Thick at the root, thin at the tip, by the shape between: a three-sided tube that shades as a round one.
+        const full = Math.max(0.0005, system.size * 0.15);
+        const [root, tip, shape] = [system.rootRadius ?? 1, system.tipRadius ?? 1, system.strandShape ?? 0];
+        const thick = (t) => full * (tip + (root - tip) * (1 - t) ** (shape < 0 ? 1 / (1 - shape) : 1 + shape * 2));
+        list.forEach((strand, number) => {
+          let length = 0;
+          const far = strand.map((p, i) => (length += i ? v3.dist(p, strand[i - 1]) : 0));
+          const random = murmur3(`${obj.name} hair ${number}`) / 4294967296;
+          // A frame carried along the strand without twisting.
+          let side = null;
+          const rings = strand.map((p, i) => {
+            const along = v3.norm(v3.sub(strand[Math.min(strand.length - 1, i + 1)], strand[Math.max(0, i - 1)]));
+            const level = side ?? (Math.abs(along[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+            side = v3.norm(v3.sub(level, v3.mul(along, v3.dot(level, along))));
+            const other = v3.cross(along, side);
+            const r = thick(length ? far[i] / length : 0);
+            return { along, r, out: [0, 1, 2].map((k) => { const a = (k * 2 * Math.PI) / 3; return v3.add(v3.mul(side, Math.cos(a)), v3.mul(other, Math.sin(a))); }) };
+          });
           for (let i = 0; i + 1 < strand.length; i++) {
-            const [a, b] = [strand[i], strand[i + 1]];
-            const [p0, p1, p2] = [[a[0] - w, a[1], a[2]], [a[0] + w, a[1], a[2]], [a[0], a[1] + w, a[2]]];
-            const [q0, q1, q2] = [[b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], [b[0], b[1] + w, b[2]]];
-            for (const [x, y, z, u] of [[p0, p1, q1, q0], [p1, p2, q2, q1], [p2, p0, q0, q2]]) { pushTriangle(x, y, z, index); pushTriangle(x, z, u, index); }
+            info = infos.length;
+            infos.push({ hair: { intercept: length ? (far[i] + far[i + 1]) / 2 / length : 0, length, thickness: rings[i].r * 2, random, tangent: v3.norm(v3.sub(strand[i + 1], strand[i])) } });
+            const [A, B] = [rings[i], rings[i + 1]];
+            for (let k = 0; k < 3; k++) {
+              const j = (k + 1) % 3;
+              const [x, y, z, u] = [v3.add(strand[i], v3.mul(A.out[k], A.r)), v3.add(strand[i], v3.mul(A.out[j], A.r)), v3.add(strand[i + 1], v3.mul(B.out[j], B.r)), v3.add(strand[i + 1], v3.mul(B.out[k], B.r))];
+              pushTriangle(x, y, z, index, [A.out[k], A.out[j], B.out[j]]);
+              pushTriangle(x, z, u, index, [A.out[k], B.out[j], B.out[k]]);
+            }
           }
-        }
+        });
+        info = 0;
       } else if (system.renderAs === 'OBJECT' && getObject(doc, system.instanceObject)?.type === 'MESH') {
         const source = evaluatedMesh(doc, getObject(doc, system.instanceObject), { render: true });
         const tris = source ? triangulateIndices(source) : [];
         const flat = source?.verts ?? [];
         const s = system.size;
-        for (const p of list) {
-          const place = (v) => [p[0] + v[0] * s, p[1] + v[1] * s, p[2] + v[2] * s];
-          for (const t of tris) pushTriangle(place(flat[t[0]]), place(flat[t[1]]), place(flat[t[2]]), index);
-        }
+        list.forEach((p, number) => {
+          about(obj, system, p, number);
+          const at = (v) => [p[0] + v[0] * s, p[1] + v[1] * s, p[2] + v[2] * s];
+          for (const t of tris) pushTriangle(at(flat[t[0]]), at(flat[t[1]]), at(flat[t[2]]), index);
+        });
       } else {
         const r = system.size;
-        for (const p of list) {
+        for (const [number, p] of list.entries()) {
+          about(obj, system, p, number);
           const v = [[p[0] + r, p[1], p[2]], [p[0] - r, p[1], p[2]], [p[0], p[1] + r, p[2]], [p[0], p[1] - r, p[2]], [p[0], p[1], p[2] + r], [p[0], p[1], p[2] - r]];
           for (const [a, b, c] of OCTA) pushTriangle(v[a], v[b], v[c], index);
         }
       }
+      info = 0;
     }
   };
   /** A drawing's ribbons and fills: colours of their own, as surfaces that glow by themselves so that lighting does not change a drawing. */
   const addGrease = (obj, m) => {
-    for (const part of gpencilMeshes(obj.data, frame)) {
+    for (const part of gpencilMeshes(obj.data, frame, strokeDeformer(doc, obj, frame))) {
       for (const [piece, color] of [[part.fills, part.fillColor], [part.lines, part.color]]) {
         if (!piece.faces.length) continue;
         const index = materials.length;
@@ -156,8 +208,11 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
       }
     }
   };
+  /** The object as it stands here. `turn` sets copies of one object apart. */
+  const stands = (obj, m, turn = '') => { const box = obj.data?.verts?.length ? boundingBox(obj.data.verts) : null; place = places.length; places.push({ id: turn ? null : obj.id, ...objectRecord(obj, m, box, turn) }); };
+  let copies = 0;
   for (const inst of sceneInstances(doc, { frame })) {
-    if (isVisible(doc, inst.owner) && !inst.owner.hideRender && GEOMETRY_TYPES.has(inst.object.type)) { owner(inst.object); addTriangles(inst.object, inst.matrix); }
+    if (isVisible(doc, inst.owner) && !inst.owner.hideRender && GEOMETRY_TYPES.has(inst.object.type)) { owner(inst.object); stands(inst.object, inst.matrix, ` ${++copies}`); addTriangles(inst.object, inst.matrix); }
   }
   for (const obj of doc.objects) {
     if (!isVisible(doc, obj) || obj.hideRender || isInstanceSource(doc, obj)) continue;
@@ -171,10 +226,11 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
       lights.push({
         kind: l.kind, color: l.color, energy: l.energy, radius: l.radius, size: l.size, spot: (l.spotSize * Math.PI) / 360, blend: l.spotBlend, castShadow: l.castShadow !== false,
         position: [origin.x, origin.y, origin.z], direction: [dir.x, dir.y, dir.z], u: [uAxis.x, uAxis.y, uAxis.z], v: [vAxis.x, vAxis.y, vAxis.z],
-        group: groupOf(obj.lightGroup),
+        group: groupOf(obj.lightGroup), nodes: l.useNodes && l.nodes ? l.nodes : null,
       });
       continue;
     }
+    stands(obj, m);
     if (obj.type === 'GPENCIL') { owner(obj); addGrease(obj, m); continue; }
     if (!GEOMETRY_TYPES.has(obj.type)) continue;
     owner(obj);
@@ -188,13 +244,20 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
   const r = doc.render;
   const w = width ?? Math.max(1, Math.round((r.width * r.percent) / 100));
   const h = height ?? Math.max(1, Math.round((r.height * r.percent) / 100));
-  const camera = camObj ? cameraDescription(camObj.data, worldMatrix(doc, camObj)) : cameraDescription({ kind: 'PERSP', lens: 50, sensor: 36 }, new Matrix4().lookAt(new Vector3(7, -7, 5), new Vector3(0, 0, 0), new Vector3(0, 0, 1)).setPosition(7, -7, 5));
+  const camera = camObj ? cameraDescription(camObj.data, worldMatrix(doc, camObj), w, h) : cameraDescription({ kind: 'PERSP', lens: 50, sensor: 36 }, new Matrix4().lookAt(new Vector3(7, -7, 5), new Vector3(0, 0, 0), new Vector3(0, 0, 1)).setPosition(7, -7, 5));
   return {
     positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), triMat: new Int32Array(triMat), triObj: new Int32Array(triObj),
     vertexColors: anyColors ? new Float32Array(vertexColors) : null,
-    volumes: sceneVolumes(doc, { frame }),
+    volumes: sceneVolumes(doc, { frame, images }),
+    worldVolume: doc.world.useNodes ? worldMedium(doc.world, sceneBox(positions), images) : null,
+    places, triPlace: Int32Array.from(triPlace), infos, triInfo: infos.length > 1 ? Int32Array.from(triInfo) : null, layers: layers.finish(positions.length / 3), clouds: pointClouds(doc, frame), props: { ...(doc.customProps ?? {}) },
+    // Materials that light may pass: shadows ask them how much.
+    passes: materials.map((x) => (x.alpha ?? 1) < 1 || Boolean(x.nodes && mayPass(x.nodes))),
     materials, lights, camera, width: w, height: h,
     lightGroups: groupNames,
+    // Objects that only take shadows, and the values that materials hand out by name.
+    catchers: objects.some((o) => o.catcher) ? Uint8Array.from(objects.map((o) => Number(o.catcher))) : null,
+    aovs: (doc.viewLayers?.[0]?.aovs ?? []).map((a) => a.name),
     // Cryptomatte: every object and material by the hash of its name.
     crypto: {
       objects: Float32Array.from(objects.map((o) => cryptoHash(o.name))), objectNames: objects.map((o) => o.name), objectGroups: Int32Array.from(objects.map((o) => o.group)), objectIndex: Int32Array.from(objects.map((o) => o.index)),
@@ -206,131 +269,50 @@ export function buildRenderScene(doc, { frame = doc.frame, width, height, images
   };
 }
 
-function cameraDescription(cam, m) {
-  const e = m.elements;
-  const lens = cam.lens ?? 50;
-  const sensor = cam.sensor ?? 36;
-  return {
-    kind: cam.kind ?? 'PERSP',
-    position: [e[12], e[13], e[14]],
-    right: v3.norm([e[0], e[1], e[2]]), up: v3.norm([e[4], e[5], e[6]]), forward: v3.norm([-e[8], -e[9], -e[10]]),
-    tanHalf: sensor / (2 * lens), orthoScale: cam.orthoScale ?? 6,
-    aperture: cam.dofEnabled ? lens / (cam.fstop || 2.8) / 2 / 1000 : 0, focus: cam.dofFocus ?? 10,
-  };
-}
+const sceneBox = (positions) => { const box = { min: [0, 1, 2].map(() => Infinity), max: [0, 1, 2].map(() => -Infinity) }; for (let i = 0; i < positions.length; i++) { const k = i % 3; box.min[k] = Math.min(box.min[k], positions[i]); box.max[k] = Math.max(box.max[k], positions[i]); } return positions.length ? box : { min: [-5, -5, -5], max: [5, 5, 5] }; };
 
-// ─────────────── BVH
-
-export function buildBVH(positions) {
-  const count = positions.length / 9;
-  const order = new Int32Array(count).map((_, i) => i);
-  const cx = new Float32Array(count * 3);
-  const bmin = new Float32Array(count * 3);
-  const bmax = new Float32Array(count * 3);
-  for (let t = 0; t < count; t++) {
-    for (let k = 0; k < 3; k++) {
-      const [a, b, c] = [positions[t * 9 + k], positions[t * 9 + 3 + k], positions[t * 9 + 6 + k]];
-      bmin[t * 3 + k] = Math.min(a, b, c);
-      bmax[t * 3 + k] = Math.max(a, b, c);
-      cx[t * 3 + k] = (a + b + c) / 3;
+/** The points a Point Density node gathers: a particle system's, or an object's vertices, with a colour each. */
+function pointClouds(doc, frame) {
+  const out = {};
+  for (const material of doc.materials ?? []) {
+    if (!material.useNodes) continue;
+    for (const node of everyNode(material.nodes)) {
+      if (node.type !== 'TEX_POINT_DENSITY') continue;
+      const v = node.values ?? {};
+      const obj = getObject(doc, v.object);
+      if (!obj) continue;
+      const [points, colors] = [[], []];
+      if (v.point_source === 'OBJECT') {
+        const mesh = evaluatedMesh(doc, obj, { frame, render: true });
+        const m = worldMatrix(doc, obj);
+        const q = new Vector3();
+        const normals = v.vertex_color_source === 'VERTEX_NORMAL' && mesh ? vertexNormals(mesh) : null;
+        const group = mesh?.vgroups?.find((g) => g.name === v.vertex_attribute_name) ?? mesh?.vgroups?.[0];
+        mesh?.verts.forEach((p, i) => {
+          q.set(p[0], p[1], p[2]).applyMatrix4(m);
+          points.push(q.x, q.y, q.z);
+          const weight = group?.w[i] ?? 0;
+          colors.push(...(normals ? normals[i] : v.vertex_color_source === 'VERTEX_WEIGHT' ? [weight, weight, weight] : mesh.colors?.[i] ?? [1, 1, 1]).slice(0, 3));
+        });
+      } else {
+        for (const system of obj.particles ?? []) {
+          const [now, then] = [particlesAt(doc, obj, system, frame), v.particle_color_source === 'PARTICLE_AGE' ? null : particlesAt(doc, obj, system, frame - 1)];
+          const list = system.kind === 'HAIR' ? now.flat() : now;
+          const before = then && system.kind === 'HAIR' ? then.flat() : then;
+          list.forEach((p, i) => {
+            points.push(p[0], p[1], p[2]);
+            const speed = before?.[i] && before.length === list.length ? v3.mul(v3.sub(p, before[i]), doc.render?.fps ?? 24) : [0, 0, 0];
+            const first = system.frameStart ?? 1;
+            const age = Math.max(0, Math.min(1, (frame - (p.birth ?? first + (((system.frameEnd ?? 200) - first) * i) / Math.max(1, list.length))) / Math.max(1, p.life ?? system.lifetime ?? 50)));
+            const fast = v3.len(speed);
+            colors.push(...(!before ? [age, age, age] : v.particle_color_source === 'PARTICLE_SPEED' ? [fast, fast, fast] : speed));
+          });
+        }
+      }
+      out[node.id] = { radius: Math.max(1e-3, v.radius ?? 0.3), points: Float32Array.from(points), colors: Float32Array.from(colors) };
     }
   }
-  const nodes = [];
-  const build = (start, end) => {
-    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    const cBox = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (let i = start; i < end; i++) {
-      const t = order[i];
-      for (let k = 0; k < 3; k++) {
-        box[k] = Math.min(box[k], bmin[t * 3 + k]);
-        box[k + 3] = Math.max(box[k + 3], bmax[t * 3 + k]);
-        cBox[k] = Math.min(cBox[k], cx[t * 3 + k]);
-        cBox[k + 3] = Math.max(cBox[k + 3], cx[t * 3 + k]);
-      }
-    }
-    const index = nodes.length;
-    nodes.push({ box, left: -1, right: -1, start, end });
-    if (end - start <= 4) return index;
-    const spans = [cBox[3] - cBox[0], cBox[4] - cBox[1], cBox[5] - cBox[2]];
-    const axis = spans[0] > spans[1] ? (spans[0] > spans[2] ? 0 : 2) : (spans[1] > spans[2] ? 1 : 2);
-    if (spans[axis] < 1e-9) return index;
-    const midValue = (cBox[axis] + cBox[axis + 3]) / 2;
-    let i = start;
-    let j = end - 1;
-    while (i <= j) {
-      if (cx[order[i] * 3 + axis] < midValue) i++;
-      else { [order[i], order[j]] = [order[j], order[i]]; j--; }
-    }
-    if (i === start || i === end) return index;
-    const left = build(start, i);
-    const right = build(i, end);
-    nodes[index].left = left;
-    nodes[index].right = right;
-    return index;
-  };
-  if (count) build(0, count);
-  return { nodes, order };
-}
-
-// Hit fields as a reusable object: the tracer makes millions of these tests.
-export function intersect(scene, bvh, ox, oy, oz, dx, dy, dz, tMax, anyHit = false, hit = {}) {
-  const { nodes, order } = bvh;
-  if (!nodes.length) return null;
-  const pos = scene.positions;
-  const [ix, iy, iz] = [1 / dx, 1 / dy, 1 / dz];
-  let best = tMax;
-  let bestTri = -1;
-  let bu = 0;
-  let bv = 0;
-  const stack = [0];
-  while (stack.length) {
-    const node = nodes[stack.pop()];
-    const b = node.box;
-    let t0 = (b[0] - ox) * ix;
-    let t1 = (b[3] - ox) * ix;
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    let tn = t0;
-    let tf = t1;
-    t0 = (b[1] - oy) * iy; t1 = (b[4] - oy) * iy;
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    if (t0 > tn) tn = t0;
-    if (t1 < tf) tf = t1;
-    t0 = (b[2] - oz) * iz; t1 = (b[5] - oz) * iz;
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    if (t0 > tn) tn = t0;
-    if (t1 < tf) tf = t1;
-    if (tn > tf || tf < 0 || tn > best) continue;
-    if (node.left >= 0) { stack.push(node.left, node.right); continue; }
-    for (let i = node.start; i < node.end; i++) {
-      const t = order[i];
-      const o = t * 9;
-      const [ax, ay, az] = [pos[o], pos[o + 1], pos[o + 2]];
-      const [e1x, e1y, e1z] = [pos[o + 3] - ax, pos[o + 4] - ay, pos[o + 5] - az];
-      const [e2x, e2y, e2z] = [pos[o + 6] - ax, pos[o + 7] - ay, pos[o + 8] - az];
-      const px = dy * e2z - dz * e2y;
-      const py = dz * e2x - dx * e2z;
-      const pz = dx * e2y - dy * e2x;
-      const det = e1x * px + e1y * py + e1z * pz;
-      if (Math.abs(det) < 1e-12) continue;
-      const inv = 1 / det;
-      const [sx, sy, sz] = [ox - ax, oy - ay, oz - az];
-      const u = (sx * px + sy * py + sz * pz) * inv;
-      if (u < 0 || u > 1) continue;
-      const qx = sy * e1z - sz * e1y;
-      const qy = sz * e1x - sx * e1z;
-      const qz = sx * e1y - sy * e1x;
-      const v = (dx * qx + dy * qy + dz * qz) * inv;
-      if (v < 0 || u + v > 1) continue;
-      const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
-      if (d > 1e-5 && d < best) {
-        if (anyHit) return hit;
-        best = d; bestTri = t; bu = u; bv = v;
-      }
-    }
-  }
-  if (bestTri < 0) return null;
-  hit.t = best; hit.tri = bestTri; hit.u = bu; hit.v = bv;
-  return hit;
+  return out;
 }
 
 // ─────────────── shading
@@ -360,25 +342,122 @@ function cosineSample(n, r1, r2) {
   return v3.norm(v3.add(v3.add(v3.mul(t, r * Math.cos(phi)), v3.mul(b, r * Math.sin(phi))), v3.mul(n, z)));
 }
 
-function ggxHalf(n, roughness, r1, r2) {
-  const a = Math.max(0.001, roughness * roughness);
+/** A direction at a cosine from another, turned about it. */
+function turned(d, z, a) {
+  const ref = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const side = v3.norm(v3.cross(ref, d));
+  const up = v3.cross(d, side);
+  const r = Math.sqrt(Math.max(0, 1 - z * z));
+  return v3.norm(v3.add(v3.mul(d, z), v3.add(v3.mul(side, r * Math.cos(a)), v3.mul(up, r * Math.sin(a)))));
+}
+
+/** The smooth normal where a ray met a triangle, on the side `d` goes to. */
+function leavingNormal(scene, h, d) {
+  const o = h.tri * 9;
+  const [u, v, w] = [h.u, h.v, 1 - h.u - h.v];
+  const nrm = scene.normals;
+  const out = v3.norm([0, 1, 2].map((k) => nrm[o + k] * w + nrm[o + 3 + k] * u + nrm[o + 6 + k] * v));
+  return v3.dot(out, d) < 0 ? v3.mul(out, -1) : out;
+}
+/**
+ * Light under the surface, from where the ray went in to where it comes out: a random walk through a medium that gives the surface
+ * its colour, or (BURLEY) a jump over a disc by the profile such walks leave. Returns { position, normal, weight } or null when it was absorbed.
+ */
+function subsurfaceWalk(scene, bvh, start, n, view, surf, { albedo, n: facing, eta }, throughput, random) {
+  const scale = surf.subsurfaceScale ?? 0.05;
+  const method = surf.subsurfaceMethod ?? 'RANDOM_WALK';
+  const ior = Math.max(1.01, Math.min(3.8, eta));
+  const reach = surf.subsurfaceRadius.map((r) => Math.max(0, r * scale));
+  if (method === 'BURLEY') return subsurfaceDisc(scene, bvh, start, n, albedo, reach, random);
+  const g = Math.max(0, Math.min(0.9, surf.subsurfaceAnisotropy ?? 0));
+  const { alpha, sigma, weight: first } = subsurfaceMedium(albedo, method === 'RANDOM_WALK_SKIN' ? skinReach(albedo, reach, ior) : reach.map((r) => r / (4 * Math.PI)), g);
+  let weight = first;
+  let p = v3.sub(start, v3.mul(n, 1e-5));
+  // Bent into the surface at a small mirror; skin lets half of it in evenly.
+  let d;
+  if (method === 'RANDOM_WALK_SKIN' && random() < 0.5) d = cosineSample(v3.mul(facing, -1), random(), random());
+  else {
+    const rough = method === 'RANDOM_WALK_SKIN' ? 1 : surf.subsurfaceRoughness ?? (surf.roughness ?? 0.5) ** 2;
+    const m = drawMirror(facets(facing, view, { ax: Math.max(1e-3, rough) }), view, random(), random());
+    d = m && bend(view, m.h, m.c, ior);
+  }
+  if (!d || v3.dot(d, n) >= 0) return null;
+  const hit = {};
+  for (let step = 0; step < 2048; step++) {
+    // One channel's distance is sampled, all three are weighed against it.
+    const share = [0, 1, 2].map((k) => Math.max(1e-9, throughput[k] * weight[k] * (step ? alpha[k] : 1)));
+    const sum = share[0] + share[1] + share[2];
+    const r = random() * sum;
+    const c = r < share[0] ? 0 : r < share[0] + share[1] ? 1 : 2;
+    const t = -Math.log(1 - random()) / sigma[c];
+    const h = intersect(scene, bvh, p[0], p[1], p[2], d[0], d[1], d[2], t, false, hit);
+    const far = h ? h.t : t;
+    const pass = sigma.map((s) => Math.exp(-s * far));
+    const value = h ? pass : pass.map((x, k) => x * sigma[k]);
+    const pdf = (share[0] * value[0] + share[1] * value[1] + share[2] * value[2]) / sum;
+    if (!(pdf > 0)) return null;
+    weight = weight.map((w, k) => (w * value[k] * (h ? 1 : alpha[k])) / pdf);
+    p = v3.add(p, v3.mul(d, far));
+    if (h) return { position: p, normal: leavingNormal(scene, h, d), weight };
+    if (step > 8) {
+      const q = Math.min(0.98, Math.max(...weight));
+      if (random() > q) return null;
+      weight = weight.map((w) => w / q);
+    }
+    if (g) { const q = (1 - g * g) / (1 - g + 2 * g * random()); d = turned(d, Math.max(-1, Math.min(1, (1 + g * g - q * q) / (2 * g))), 2 * Math.PI * random()); continue; }
+    const z = 1 - 2 * random();
+    const s = Math.sqrt(Math.max(0, 1 - z * z));
+    const a = 2 * Math.PI * random();
+    d = [s * Math.cos(a), s * Math.sin(a), z];
+  }
+  return null;
+}
+/** The jump: a point on a disc looked at from the normal or a side, weighed by the three ways it could have been found. */
+function subsurfaceDisc(scene, bvh, start, n, albedo, reach, random) {
+  const d = profileReach(albedo, reach);
   const [t, b] = basis(n);
-  const phi = 2 * Math.PI * r1;
-  const cos = Math.sqrt((1 - r2) / (1 + (a * a - 1) * r2));
-  const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
-  return v3.norm(v3.add(v3.add(v3.mul(t, sin * Math.cos(phi)), v3.mul(b, sin * Math.sin(phi))), v3.mul(n, cos)));
+  const axes = [n, t, b];
+  const pick = random();
+  const k = pick < 0.5 ? 0 : pick < 0.75 ? 1 : 2;
+  const chance = [0.25, 0.25, 0.25];
+  chance[k] = 0.5;
+  const [N, T, B] = [axes[k], axes[(k + 1) % 3], axes[(k + 2) % 3]];
+  const { r, height } = profileRadius(d[Math.min(2, Math.floor(random() * 3))], random());
+  const turn = 2 * Math.PI * random();
+  let q = v3.add(start, v3.add(v3.mul(N, height), v3.add(v3.mul(T, r * Math.cos(turn)), v3.mul(B, r * Math.sin(turn)))));
+  const down = v3.mul(N, -1);
+  const object = scene.triObj?.[intersect(scene, bvh, start[0] + n[0] * 1e-3, start[1] + n[1] * 1e-3, start[2] + n[2] * 1e-3, -n[0], -n[1], -n[2], 1e-2, false, {})?.tri];
+  const pdf = d.reduce((x, e) => x + profileValue(e, r) / 3, 0);
+  let left = 2 * height;
+  const found = [];
+  let sum = 0;
+  for (let i = 0; i < 8 && found.length < 4; i++) {
+    const h = intersect(scene, bvh, q[0], q[1], q[2], down[0], down[1], down[2], left, false, {});
+    if (!h) break;
+    q = v3.add(q, v3.mul(down, h.t));
+    if (object === undefined || scene.triObj?.[h.tri] === object) {
+      const normal = leavingNormal(scene, h, n);
+      const flat = [0, 1, 2].map((a) => chance[[0, 1, 2].find((m) => axes[m] === axes[a])] * Math.abs(v3.dot(axes[a], normal)));
+      const own = flat[k];
+      const real = v3.dist(q, start);
+      const w = d.map((e) => ((profileValue(e, real) / Math.max(1e-12, pdf)) * own) / Math.max(1e-9, flat[0] ** 2 + flat[1] ** 2 + flat[2] ** 2));
+      const size = (w[0] + w[1] + w[2]) / 3;
+      if (size > 0) { found.push({ position: [...q], normal, w, size }); sum += size; }
+    }
+    q = v3.add(q, v3.mul(down, 1e-5));
+    left -= h.t + 1e-5;
+  }
+  let u = random() * sum;
+  for (const f of found) { if (u < f.size) return { position: f.position, normal: f.normal, weight: f.w.map((x, c) => (x * albedo[c] * sum) / f.size) }; u -= f.size; }
+  return null;
+}
+/** Whether there is an inside to walk through: something behind the surface, seen from within. */
+function hasInside(scene, bvh, pos, n) {
+  const h = intersect(scene, bvh, pos[0] - n[0] * 1e-3, pos[1] - n[1] * 1e-3, pos[2] - n[2] * 1e-3, -n[0], -n[1], -n[2], Infinity);
+  return Boolean(h);
 }
 
-const reflect = (d, n) => v3.sub(d, v3.mul(n, 2 * v3.dot(d, n)));
 
-function refract(d, n, eta) {
-  const cos = -v3.dot(d, n);
-  const k = 1 - eta * eta * (1 - cos * cos);
-  if (k < 0) return null;
-  return v3.norm(v3.add(v3.mul(d, eta), v3.mul(n, eta * cos - Math.sqrt(k))));
-}
-
-const schlick = (cos, f0) => f0 + (1 - f0) * (1 - cos) ** 5;
 
 /** The light group of the light picked last by sampleLight or volumeLight, and the diffuse share of sampleLight's answer. */
 const picked = { group: -1, diffuse: [0, 0, 0] };
@@ -404,22 +483,22 @@ export function terminatorOffset(positions, normals, o, p, a, b, c) {
   return [p[0] + x, p[1] + y, p[2] + z];
 }
 
-function surfaceAt(scene, material, position, normal, uv, view = null, depth = 0, rayLength = 0) {
+/** The surface a material makes at a point. `ctx` comes from pointContext. */
+function surfaceAt(material, ctx) {
   if (material.nodes) {
-    const ctx = { uv, position, normal, images: scene.images, view, depth, rayLength };
+    const { position, normal } = ctx;
     const bsdf = evalShader(material.nodes, ctx);
     if (bsdf) {
       // Displacement seen as shading: the slope of the height, unless the geometry alone is to move.
       if (material.displacementMethod !== 'TRUE' && treeUses(material.nodes, 'Displacement')) {
-        const e = 1e-3;
+        const e = 5e-4;
         const ref = Math.abs(normal[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
         const t = v3.norm(v3.cross(ref, normal));
         const b = v3.cross(normal, t);
-        const height = (at) => { const d = evalDisplacement(material.nodes, { ...ctx, position: at }); return d ? v3.dot(d, normal) : 0; };
-        const base = height(position);
-        const dt = (height(v3.add(position, v3.mul(t, e))) - base) / e;
-        const db = (height(v3.add(position, v3.mul(b, e))) - base) / e;
-        return { ...bsdf, normal: v3.norm(v3.sub(normal, v3.add(v3.mul(t, dt), v3.mul(b, db)))) };
+        const height = (dir, k) => { const du = ctx.uvAlong?.(dir) ?? [0, 0]; const d = evalDisplacement(material.nodes, { ...ctx, position: v3.add(position, v3.mul(dir, k)), uv: [ctx.uv[0] + du[0] * k, ctx.uv[1] + du[1] * k] }); return d ? v3.dot(d, normal) : 0; };
+        const dt = (height(t, e) - height(t, -e)) / (2 * e);
+        const db = (height(b, e) - height(b, -e)) / (2 * e);
+        return { ...bsdf, normal: v3.norm(v3.sub(bsdf.normal ? v3.norm(bsdf.normal) : normal, v3.add(v3.mul(t, dt), v3.mul(b, db)))) };
       }
       return bsdf;
     }
@@ -427,26 +506,145 @@ function surfaceAt(scene, material, position, normal, uv, view = null, depth = 0
   return material;
 }
 
-function worldColor(scene, dir) {
+function worldColor(scene, dir, ray = null, depth = 0, noSun = false) {
   const w = scene.world;
   if (w.nodes) {
-    const c = evalWorld(w.nodes, { normal: dir });
+    const cam = cameraRows(scene.camera);
+    const c = evalWorld(w.nodes, { normal: dir, images: scene.images, depth, ray, noSun, camera: cam.to, cameraBack: cam.from, sceneProps: scene.props });
     if (c) return c;
   }
   return w.color.map((c) => c * w.strength);
 }
 
-/** Direct light at a point from one randomly picked light (the pick is unbiased: its result is multiplied by the count). */
-function sampleLight(scene, bvh, pos, n, view, surf, random) {
+/**
+ * Where a world's light comes from, when some of it comes from small bright places: a table of directions to draw from, and
+ * the sun of a sky apart as a light of its own. Null for even worlds: rays find those by themselves.
+ */
+const SKIES = new WeakMap();
+const SKY = [192, 96];
+function skyLight(scene) {
+  if (SKIES.has(scene)) return SKIES.get(scene);
+  let out = null;
+  const nodes = [...everyNode(scene.world?.nodes)];
+  if (nodes.some((n) => ['TEX_ENVIRONMENT', 'TEX_IMAGE', 'TEX_SKY'].includes(n.type))) {
+    const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let sun = null;
+    for (const n of nodes) {
+      const v = n.values ?? {};
+      if (n.type !== 'TEX_SKY' || v.sky_type !== 'NISHITA' || v.sun_disc === false || sun) continue;
+      const s = skyFor(v).sun;
+      if (s.up + s.half <= 0) continue;
+      const seen = worldColor(scene, s.sun, { kind: 'DIFFUSE' }, 1);
+      const without = worldColor(scene, s.sun, { kind: 'DIFFUSE' }, 1, true);
+      const glow = seen.map((x, k) => Math.max(0, x - without[k]));
+      // The disc's rim is darker: four fifths of the middle on average.
+      if (lum(glow) > 0) sun = { kind: 'SUN', color: glow, energy: 0.8 * 2 * Math.PI * (1 - Math.cos(s.half)), radius: s.half, direction: v3.mul(s.sun, -1), castShadow: true, group: scene.world.group ?? -1, disc: true };
+    }
+    const [W, H] = SKY;
+    const weight = new Float64Array(W * H);
+    let [sum, most] = [0, 0];
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      let l = 0;
+      for (const [x, y] of [[0.25, 0.3], [0.75, 0.5], [0.4, 0.8]]) l += lum(worldColor(scene, skyDirection((i + x) / W, (j + y) / H), { kind: 'DIFFUSE' }, 1, Boolean(sun))) / 3;
+      const area = Math.sin(((j + 0.5) / H) * Math.PI);
+      weight[j * W + i] = Math.max(0, l) * area;
+      sum += weight[j * W + i];
+      most = Math.max(most, l);
+    }
+    const mean = sum / (W * H * (2 / Math.PI));
+    let table = null;
+    if (sum > 0 && most > mean * 4) {
+      // A little everywhere, for what lies between the looks.
+      const total = new Float64Array(W * H + 1);
+      for (let c = 0; c < W * H; c++) { const area = Math.sin(((Math.floor(c / W) + 0.5) / H) * Math.PI); weight[c] = (0.95 * weight[c]) / sum + (0.05 * area) / (W * H * (2 / Math.PI)); total[c + 1] = total[c] + weight[c]; }
+      table = { weight, total };
+    }
+    if (sun || table) out = { sun, table };
+  }
+  SKIES.set(scene, out);
+  return out;
+}
+const skyDirection = (x, y) => { const [a, t] = [x * 2 * Math.PI, y * Math.PI]; return [Math.sin(t) * Math.cos(a), Math.sin(t) * Math.sin(a), Math.cos(t)]; };
+/** A direction to the world's light and what comes from there, by how likely it was drawn. */
+function drawSky(scene, sky, random) {
+  const { total, weight } = sky.table;
+  const r = random() * total[total.length - 1];
+  let [lo, hi] = [0, weight.length - 1];
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (total[m] <= r) lo = m; else hi = m - 1; }
+  const [W, H] = SKY;
+  const y = (Math.floor(lo / W) + random()) / H;
+  const d = skyDirection(((lo % W) + random()) / W, y);
+  const pdf = (weight[lo] * W * H) / (2 * Math.PI * Math.PI * Math.max(1e-6, Math.sin(y * Math.PI)));
+  return { d, radiance: worldColor(scene, d, { kind: 'DIFFUSE' }, 1, Boolean(sky.sun)).map((c) => c / pdf) };
+}
+
+/** What reaches a point along a way: nothing behind something solid, a share of each colour through clear things and volumes. */
+function lightThrough(scene, bvh, from, dir, dist, random) {
+  let tr = [1, 1, 1];
+  if (bvh !== NOTHING) {
+    if (!scene.passes?.some(Boolean)) { if (intersect(scene, bvh, from[0], from[1], from[2], dir[0], dir[1], dir[2], dist, true)) return null; } else {
+      let p = from;
+      let left = dist;
+      const hit = {};
+      for (let i = 0; i < 64; i++) {
+        const h = intersect(scene, bvh, p[0], p[1], p[2], dir[0], dir[1], dir[2], left, false, hit);
+        if (!h) break;
+        const index = scene.triMat[h.tri];
+        if (!scene.passes[index]) return null;
+        const at = pointAt(scene, h, p, dir);
+        const s = surfaceAt(scene.materials[index], pointContext(scene, bvh, h, { p: at.p, n: at.n, uv: at.uv, rd: dir, length: h.t, depth: i + 1, ray: { kind: 'SHADOW', transparent: i }, entering: at.entering, random }));
+        if (s.portal) return null;
+        // A holdout is a hole for the eye only: light does not come through.
+        const clear = s.holdout ? 0 : 1 - Math.max(0, Math.min(1, s.alpha ?? 1));
+        tr = tr.map((x, k) => x * clear * (s.tint?.[k] ?? 1) * (s.weight ?? 1) * (s.filter?.[k] ?? 1));
+        if (Math.max(...tr) < 1e-4) return null;
+        p = v3.add(at.p, v3.mul(dir, 1e-4));
+        left -= h.t + 1e-4;
+      }
+    }
+    const media = mediaOf(scene);
+    if (media.length) { const through = mediaThrough(media, from, dir, dist, random, scene.images); if (!through) return null; tr = tr.map((x, c) => x * through[c]); }
+  }
+  return tr;
+}
+
+/** Where a ray hit: the point, the smooth normal on the ray's side, the place on the UV map. */
+function pointAt(scene, h, ro, rd) {
+  const t = h.tri;
+  const [u, v, w] = [h.u, h.v, 1 - h.u - h.v];
+  const o = t * 9;
+  const nrm = scene.normals;
+  const p = [ro[0] + rd[0] * h.t, ro[1] + rd[1] * h.t, ro[2] + rd[2] * h.t];
+  let n = v3.norm([nrm[o] * w + nrm[o + 3] * u + nrm[o + 6] * v, nrm[o + 1] * w + nrm[o + 4] * u + nrm[o + 7] * v, nrm[o + 2] * w + nrm[o + 5] * u + nrm[o + 8] * v]);
+  const entering = v3.dot(n, rd) < 0;
+  if (!entering) n = v3.mul(n, -1);
+  const uvs = scene.uvs;
+  return { p, n, entering, u, v, w, o, uv: [uvs[t * 6] * w + uvs[t * 6 + 2] * u + uvs[t * 6 + 4] * v, uvs[t * 6 + 1] * w + uvs[t * 6 + 3] * u + uvs[t * 6 + 5] * v] };
+}
+
+/** A lamp's own tree: what it makes of the light going this way. */
+function lampColor(scene, light, toPoint, dist) {
+  if (!light.nodes) return null;
+  const back = v3.cross(light.u, light.v);
+  return evalLight(light.nodes, { normal: [v3.dot(toPoint, light.u), v3.dot(toPoint, light.v), v3.dot(toPoint, back)], position: light.position, view: toPoint, rayLength: dist, depth: 1, ray: { kind: 'SHADOW' }, images: scene.images, uv: [0, 0] });
+}
+
+/** One light, drawn evenly from all: { light, toLight, dist, radiance } with what would arrive with nothing in the way, or null. */
+function drawLight(scene, pos, random, sky) {
   const lights = scene.lights;
-  picked.diffuse = [0, 0, 0];
-  if (!lights.length) return [0, 0, 0];
-  const light = lights[Math.floor(random() * lights.length) % lights.length];
-  picked.group = light.group ?? -1;
+  const count = lights.length + (sky?.sun ? 1 : 0) + (sky?.table ? 1 : 0);
+  if (!count) return null;
+  let i = Math.floor(random() * count) % count;
+  if (i >= lights.length && !(sky.sun && i === lights.length)) { const s = drawSky(scene, sky, random); return { count, light: { castShadow: true, group: scene.world.group ?? -1 }, toLight: s.d, dist: 1e6, radiance: s.radiance, world: true }; }
+  const light = i < lights.length ? lights[i] : sky.sun;
   let toLight;
   let dist;
   let radiance;
-  if (light.kind === 'SUN') {
+  if (light.disc) {
+    toLight = turned(v3.mul(light.direction, -1), 1 - random() * (1 - Math.cos(light.radius)), 2 * Math.PI * random());
+    dist = 1e6;
+    radiance = v3.mul(light.color, light.energy);
+  } else if (light.kind === 'SUN') {
     const spread = Math.max(0, light.radius);
     const jitter = spread > 0 ? v3.mul(cosineSample(light.direction, random(), random()), spread) : [0, 0, 0];
     toLight = v3.norm(v3.sub(jitter, light.direction));
@@ -454,7 +652,6 @@ function sampleLight(scene, bvh, pos, n, view, surf, random) {
     radiance = v3.mul(light.color, light.energy);
   } else {
     let target = light.position;
-    let area = 1;
     if (light.kind === 'AREA') {
       target = v3.add(v3.add(light.position, v3.mul(light.u, (random() - 0.5) * light.size)), v3.mul(light.v, (random() - 0.5) * light.size));
     } else if (light.radius > 0) {
@@ -463,167 +660,103 @@ function sampleLight(scene, bvh, pos, n, view, surf, random) {
     }
     const d = v3.sub(target, pos);
     dist = v3.len(d);
-    if (dist < 1e-6) return [0, 0, 0];
+    if (dist < 1e-6) return null;
     toLight = v3.mul(d, 1 / dist);
-    area = 1 / (4 * Math.PI * dist * dist);
-    let k = light.energy * area;
+    let k = light.energy / (4 * Math.PI * dist * dist);
     if (light.kind === 'SPOT') {
       const cos = v3.dot(light.direction, v3.mul(toLight, -1));
       const [outer, inner] = [Math.cos(light.spot), Math.cos(light.spot * (1 - Math.max(0.001, light.blend)))];
-      if (cos <= outer) return [0, 0, 0];
+      if (cos <= outer) return { light, count, dark: true };
       k *= Math.min(1, (cos - outer) / Math.max(1e-4, inner - outer));
     } else if (light.kind === 'AREA') {
       k *= Math.max(0, v3.dot(light.direction, v3.mul(toLight, -1))) * 2;
     }
     radiance = v3.mul(light.color, k);
   }
-  const nl = v3.dot(n, toLight);
-  if (nl <= 0) return [0, 0, 0];
-  if (light.castShadow && intersect(scene, bvh, pos[0] + n[0] * 1e-4, pos[1] + n[1] * 1e-4, pos[2] + n[2] * 1e-4, toLight[0], toLight[1], toLight[2], dist - 2e-4, true)) return [0, 0, 0];
-  // Diffuse (for non-metals) plus a GGX highlight.
-  const diffuse = v3.mul(surf.baseColor, ((1 - surf.metallic) * (1 - surf.transmission)) / Math.PI);
-  const h = v3.norm(v3.add(toLight, view));
-  const nh = Math.max(0, v3.dot(n, h));
-  const nv = Math.max(1e-4, v3.dot(n, view));
-  const vh = Math.max(0, v3.dot(view, h));
-  const a = Math.max(0.001, surf.roughness * surf.roughness);
-  const a2 = a * a;
-  const denom = nh * nh * (a2 - 1) + 1;
-  const D = a2 / (Math.PI * denom * denom);
-  const k = ((surf.roughness + 1) ** 2) / 8;
-  const G = (nl / (nl * (1 - k) + k)) * (nv / (nv * (1 - k) + k));
-  const f0 = surf.baseColor.map((c) => 0.08 * (surf.specular ?? 0.5) * (1 - surf.metallic) + c * surf.metallic);
-  const fh = (1 - vh) ** 5;
-  const spec = f0.map((f) => (D * G * (f + (1 - f) * fh)) / (4 * nl * nv));
-  const count = lights.length;
-  picked.diffuse = [0, 1, 2].map((c) => diffuse[c] * radiance[c] * nl * count);
-  return [0, 1, 2].map((c) => (diffuse[c] + spec[c]) * radiance[c] * nl * count);
+  const own = lampColor(scene, light, v3.mul(toLight, -1), dist);
+  if (own) radiance = radiance.map((x, c) => x * own[c]);
+  return { count, light, toLight, dist, radiance };
+}
+
+/** Direct light on a surface's lobes from one randomly picked light (the pick is unbiased: its result is multiplied by the count). `under`: where light from below starts. */
+function sampleLight(scene, bvh, pos, n, set, random, under = pos, thick = 0) {
+  picked.diffuse = [0, 0, 0];
+  const l = drawLight(scene, pos, random, skyLight(scene));
+  if (!l) return [0, 0, 0];
+  picked.group = l.light.group ?? -1;
+  if (l.dark) return [0, 0, 0];
+  const { toLight, dist, count } = l;
+  // The world's highlights, and a sun in a mirror, are found by the rays that bounce there.
+  const value = lobeValue(set, toLight, { world: l.world, disc: l.light.disc });
+  if (!(Math.max(...value.diffuse, ...value.spec) > 0)) return [0, 0, 0];
+  let { radiance } = l;
+  if (l.light.castShadow) {
+    // A strand is so thin that light comes through it: the way starts on its far side.
+    const from = thick ? v3.add(pos, v3.mul(toLight, thick * 1.2)) : v3.dot(toLight, n) < 0 ? v3.sub(under, v3.mul(n, 1e-4)) : v3.add(pos, v3.mul(n, 1e-4));
+    const tr = lightThrough(scene, bvh, from, toLight, dist - 2e-4, random);
+    if (!tr) return [0, 0, 0];
+    radiance = radiance.map((x, k) => x * tr[k]);
+  }
+  picked.diffuse = value.diffuse.map((x, k) => x * radiance[k] * count);
+  return value.spec.map((x, k) => x * radiance[k] * count + picked.diffuse[k]);
 }
 
 // ─────────────── volumes
 
-/** Where a ray is inside a box: [near, far], or null. */
-function boxSpan(v, o, d, tMax) {
-  let near = 0;
-  let far = tMax;
-  for (let k = 0; k < 3; k++) {
-    const inv = 1 / d[k];
-    let t0 = (v.min[k] - o[k]) * inv;
-    let t1 = (v.max[k] - o[k]) * inv;
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    if (t0 > near) near = t0;
-    if (t1 < far) far = t1;
-    if (near > far) return null;
-  }
-  return [near, far];
+/** Everything that fills space in a scene, the world's air too. */
+const MEDIA = new WeakMap();
+function mediaOf(scene) {
+  let m = MEDIA.get(scene);
+  if (!m) { m = [...(scene.volumes ?? []), ...(scene.worldVolume ? [scene.worldVolume] : [])]; MEDIA.set(scene, m); }
+  return m;
 }
 
-/** A grid's value at a world point, 0…1, smooth between cells. */
-function gridAt(v, field, p) {
-  const [nx, ny, nz] = v.n;
-  const x = ((p[0] - v.min[0]) / (v.max[0] - v.min[0])) * nx - 0.5;
-  const y = ((p[1] - v.min[1]) / (v.max[1] - v.min[1])) * ny - 0.5;
-  const z = ((p[2] - v.min[2]) / (v.max[2] - v.min[2])) * nz - 0.5;
-  const fx = Math.max(0, Math.min(nx - 1.001, x));
-  const fy = Math.max(0, Math.min(ny - 1.001, y));
-  const fz = Math.max(0, Math.min(nz - 1.001, z));
-  const [i, j, k] = [Math.floor(fx), Math.floor(fy), Math.floor(fz)];
-  const [u, w, t] = [fx - i, fy - j, fz - k];
-  const at = (a, b, c) => field[a + b * nx + c * nx * ny];
-  const c0 = (at(i, j, k) * (1 - u) + at(i + 1, j, k) * u) * (1 - w) + (at(i, j + 1, k) * (1 - u) + at(i + 1, j + 1, k) * u) * w;
-  const c1 = (at(i, j, k + 1) * (1 - u) + at(i + 1, j, k + 1) * u) * (1 - w) + (at(i, j + 1, k + 1) * (1 - u) + at(i + 1, j + 1, k + 1) * u) * w;
-  return (c0 * (1 - t) + c1 * t) / 255;
-}
-
-/** Fraction of light that gets through the volumes along a shadow ray (ratio tracking). */
-function volumeTransmittance(scene, o, d, tMax, random) {
-  let tr = 1;
-  for (const v of scene.volumes) {
-    const span = boxSpan(v, o, d, tMax);
-    if (!span) continue;
-    let t = span[0];
-    for (let guard = 0; guard < 256; guard++) {
-      t += -Math.log(1 - random()) / v.sigma;
-      if (t >= span[1]) break;
-      const here = gridAt(v, v.density, [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]);
-      // An absorbing medium lets its own colour through; a shadow ray keeps only the brightness of it.
-      tr *= v.absorb ? 1 - here * (1 - (v.albedo[0] + v.albedo[1] + v.albedo[2]) / 3) : 1 - here;
-      if (tr < 0.02) return 0;
-    }
+/** Light reaching a point in a volume from one random light, as the medium there throws it on. */
+function volumeLight(scene, bvh, pos, random, incoming, shape) {
+  const l = drawLight(scene, pos, random, skyLight(scene));
+  if (!l) return [0, 0, 0];
+  picked.group = l.light.group ?? -1;
+  if (l.dark) return [0, 0, 0];
+  let { radiance } = l;
+  if (l.light.castShadow) {
+    const tr = lightThrough(scene, bvh, pos, l.toLight, l.dist - 1e-3, random);
+    if (!tr) return [0, 0, 0];
+    radiance = radiance.map((x, c) => x * tr[c]);
   }
-  return tr;
-}
-
-/** Light reaching a point in a volume from one random light. Scattering is even in all directions. */
-function volumeLight(scene, bvh, pos, random, incoming = null, anisotropy = 0) {
-  const lights = scene.lights;
-  if (!lights.length) return [0, 0, 0];
-  const light = lights[Math.floor(random() * lights.length) % lights.length];
-  picked.group = light.group ?? -1;
-  let toLight;
-  let dist;
-  let radiance;
-  if (light.kind === 'SUN') {
-    toLight = v3.mul(light.direction, -1);
-    dist = 1e6;
-    radiance = v3.mul(light.color, light.energy);
-  } else {
-    const d = v3.sub(light.position, pos);
-    dist = v3.len(d);
-    if (dist < 1e-6) return [0, 0, 0];
-    toLight = v3.mul(d, 1 / dist);
-    radiance = v3.mul(light.color, light.energy / (4 * Math.PI * dist * dist));
-    if (light.kind === 'SPOT') {
-      const cos = v3.dot(light.direction, v3.mul(toLight, -1));
-      const [outer, inner] = [Math.cos(light.spot), Math.cos(light.spot * (1 - Math.max(0.001, light.blend)))];
-      if (cos <= outer) return [0, 0, 0];
-      radiance = v3.mul(radiance, Math.min(1, (cos - outer) / Math.max(1e-4, inner - outer)));
-    }
-  }
-  if (light.castShadow && intersect(scene, bvh, pos[0], pos[1], pos[2], toLight[0], toLight[1], toLight[2], dist - 1e-3, true)) return [0, 0, 0];
-  const tr = volumeTransmittance(scene, pos, toLight, dist, random);
-  // Henyey-Greenstein: with no anisotropy, the same in all directions.
-  let phase = 1 / (4 * Math.PI);
-  if (incoming && anisotropy) {
-    const g = anisotropy;
-    phase = (1 - g * g) / (4 * Math.PI * (1 + g * g - 2 * g * v3.dot(incoming, toLight)) ** 1.5);
-  }
-  const k = tr * lights.length * phase;
-  return [radiance[0] * k, radiance[1] * k, radiance[2] * k];
-}
-
-/** Follows a ray through the volumes up to tMax: the first real collision, or null when it passes through them all. */
-function volumeCollision(scene, o, d, tMax, random) {
-  let best = null;
-  for (const v of scene.volumes) {
-    const span = boxSpan(v, o, d, best ? best.t : tMax);
-    if (!span) continue;
-    let t = span[0];
-    for (let guard = 0; guard < 512; guard++) {
-      t += -Math.log(1 - random()) / v.sigma;
-      if (t >= span[1]) break;
-      const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
-      if (random() < gridAt(v, v.density, p)) { best = { t, v, p }; break; }
-    }
-  }
-  return best;
+  const k = l.count * shape.at(v3.dot(incoming, l.toLight));
+  return radiance.map((x) => x * k);
 }
 
 const [DD, , GD, , TD, , VD, , EM, EN, DC, GC, TC, AO, MIST] = LIGHT_PASSES.keys();
+/** A plain white diffuse surface: what light meets on its way out from under one. */
+const white = (n) => makeLobes({ baseColor: [1, 1, 1], metallic: 0, transmission: 0, specular: 0, roughness: 1 }, n, n);
 const LOBE = { DIFF: 0, GLOSS: 2, TRANS: 4, VOL: 6 };
 
 /**
  * One path from the camera. With `lp` ({ v: 13×3 numbers, g: 3 per light group, obj, mat }), what it gathers is also sorted into the
  * light passes and light groups, and the first thing it hits is noted for cryptomatte.
  */
-export function tracePath(scene, bvh, origin, direction, random, aovs, lp = null) {
+export function tracePath(scene, bvh, origin, direction, random, aovs, lp = null, caught = null, screen = null) {
   const { bounces } = scene.settings;
   let [ro, rd] = [origin, direction];
   const color = [0, 0, 0];
   let throughput = [1, 1, 1];
   let alpha = 0;
-  let specularBounce = true;
   let absorptions = 0;
+  const sky = skyLight(scene);
+  const media = mediaOf(scene);
+  // Nothing has scattered yet: what is seen is what the camera sees, through clear things too.
+  let straight = true;
+  // What the ray is now, for the trees that ask, and how often it did what.
+  const ray = { kind: 'CAMERA', singular: false, diffuse: 0, glossy: 0, transparent: 0, transmission: 0 };
+  // The world's light was already counted where the ray last scattered: all of it, or only the sun.
+  let skySeen = false;
+  let sunSeen = false;
+  const go = (kind, { singular = false, world = false, sun = false } = {}) => {
+    ray.kind = kind; ray.singular = singular; straight = false;
+    if (kind === 'DIFFUSE') ray.diffuse++; else if (kind === 'GLOSSY') ray.glossy++; else if (kind === 'TRANSMISSION') ray.transmission++;
+    skySeen = world && Boolean(sky?.table); sunSeen = (world || sun) && Boolean(sky?.sun);
+  };
   const hit = {};
   // How many times the path has scattered, and the lobe of its first scattering.
   let scatters = 0;
@@ -638,79 +771,78 @@ export function tracePath(scene, bvh, origin, direction, random, aovs, lp = null
   const color3 = (slot, c) => { if (lp) for (let k = 0; k < 3; k++) lp.v[slot * 3 + k] += c[k]; };
   for (let depth = 0; depth <= bounces; depth++) {
     const h = intersect(scene, bvh, ro[0], ro[1], ro[2], rd[0], rd[1], rd[2], Infinity, false, hit);
-    if (scene.volumes?.length) {
-      const event = volumeCollision(scene, ro, rd, h ? h.t : 1e6, random);
-      if (event) {
-        if (depth === 0) alpha = 1;
-        const { v, p } = event;
-        // What the medium itself gives off, then light it scatters towards the viewer.
-        const flame = v.flame ? gridAt(v, v.flame, p) : 0;
-        const dens = Math.max(1e-4, gridAt(v, v.density, p));
-        const glow = [0, 1, 2].map((c) => throughput[c] * (v.emission[c] + (v.flameColor[c] * flame) / dens));
+    if (media.length) {
+      // What the media give off on the way, what they take, and whether the ray scatters in one.
+      const event = mediaWalk(media, ro, rd, h ? h.t : 1e6, random, throughput, (glow) => {
         for (let c = 0; c < 3; c++) color[c] += glow[c];
-        if (lp) { if (depth === 0 && lp.obj < 0) lp.obj = -2; arrive(glow, -1, EM); }
-        // Absorption: each collision takes what the colour does not pass, and the ray goes on. Collisions come at the extinction rate, so this is Beer's law per channel.
-        if (v.absorb) {
-          for (let c = 0; c < 3; c++) throughput[c] *= v.albedo[c];
-          ro = p;
-          if (++absorptions < 4096) depth--;
-          continue;
-        }
-        if (depth === bounces) break;
-        const g = v.anisotropy ?? 0;
-        const light = volumeLight(scene, bvh, p, random, rd, g);
-        for (let c = 0; c < 3; c++) { throughput[c] *= v.albedo[c]; color[c] += throughput[c] * light[c]; }
+        if (lp) { if (straight && lp.obj < 0) lp.obj = -2; arrive(glow, -1, EM); }
+      }, scene.images);
+      if (event) {
+        if (straight) alpha = 1;
+        if (lp && straight && lp.obj < 0) lp.obj = -2;
+        if (event.lost || depth === bounces) break;
+        const { p } = event;
+        const shape = phaseAt(event);
+        const light = volumeLight(scene, bvh, p, random, rd, shape);
+        for (let c = 0; c < 3; c++) color[c] += throughput[c] * light[c];
         if (lp) {
           sort(scatters === 0 ? VD : lobe + 1, throughput.map((x, c) => x * light[c]), picked.group);
           if (scatters === 0) lobe = LOBE.VOL;
           scatters++;
         }
-        // A new direction, by the phase function about the old one.
-        let z;
-        if (Math.abs(g) < 1e-3) z = 1 - 2 * random();
-        else { const q = (1 - g * g) / (1 - g + 2 * g * random()); z = Math.max(-1, Math.min(1, (1 + g * g - q * q) / (2 * g))); }
-        const r = Math.sqrt(Math.max(0, 1 - z * z));
-        const a = 2 * Math.PI * random();
-        const ref = Math.abs(rd[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-        const side = v3.norm(v3.cross(ref, rd));
-        const up = v3.cross(rd, side);
-        rd = v3.norm(v3.add(v3.mul(rd, z), v3.add(v3.mul(side, r * Math.cos(a)), v3.mul(up, r * Math.sin(a)))));
+        rd = turned(rd, shape.sample(random()), 2 * Math.PI * random());
         ro = p;
+        go('VOLUME', { world: true });
         continue;
       }
     }
     if (!h) {
-      if (depth > 0 || !scene.settings.filmTransparent) {
-        const w = worldColor(scene, rd);
+      if ((!straight || !scene.settings.filmTransparent) && !skySeen) {
+        const w = worldColor(scene, rd, ray, depth, sunSeen);
         color[0] += throughput[0] * w[0]; color[1] += throughput[1] * w[1]; color[2] += throughput[2] * w[2];
         if (lp) arrive(throughput.map((x, c) => x * w[c]), scene.world.group ?? -1, EN);
       }
-      if (depth === 0) alpha = scene.settings.filmTransparent ? 0 : 1;
+      // What was taken on the way, by clear things and by air, covers what lies behind.
+      if (straight) alpha = scene.settings.filmTransparent ? Math.max(0, 1 - (throughput[0] + throughput[1] + throughput[2]) / 3) : 1;
       if (lp && scatters === 0 && lp.obj === -1) lp.v[MIST * 3] = lp.v[MIST * 3 + 1] = lp.v[MIST * 3 + 2] = 1;
       break;
     }
-    if (depth === 0) alpha = 1;
+    if (straight) alpha = 1;
     const t = h.tri;
-    const [u, v, w] = [h.u, h.v, 1 - h.u - h.v];
-    const o = t * 9;
     const nrm = scene.normals;
-    const hitPos = [ro[0] + rd[0] * h.t, ro[1] + rd[1] * h.t, ro[2] + rd[2] * h.t];
+    const at = pointAt(scene, h, ro, rd);
+    const { p: hitPos, entering, uv, u, v, w, o } = at;
+    let { n } = at;
     let pos = hitPos;
-    let n = v3.norm([nrm[o] * w + nrm[o + 3] * u + nrm[o + 6] * v, nrm[o + 1] * w + nrm[o + 4] * u + nrm[o + 7] * v, nrm[o + 2] * w + nrm[o + 5] * u + nrm[o + 8] * v]);
-    const entering = v3.dot(n, rd) < 0;
     // Shadow and reflected rays leave a smooth surface from where its vertex normals say it is, not from the flat triangle
     // (Cycles' shadow terminator offset); rays going in or through start at the real hit.
     if (entering) pos = terminatorOffset(scene.positions, nrm, o, pos, w, u, v);
-    if (!entering) n = v3.mul(n, -1);
-    const uvs = scene.uvs;
-    const uv = [uvs[t * 6] * w + uvs[t * 6 + 2] * u + uvs[t * 6 + 4] * v, uvs[t * 6 + 1] * w + uvs[t * 6 + 3] * u + uvs[t * 6 + 5] * v];
     const material = scene.materials[scene.triMat[t]] ?? scene.materials[0];
-    let surf = surfaceAt(scene, material, pos, n, uv, [-rd[0], -rd[1], -rd[2]], depth, h.t);
+    const flat = n;
+    const ctx = material.nodes ? pointContext(scene, bvh, h, { p: pos, n, uv, rd, length: h.t, depth, ray, entering, random, screen, light: (s) => litBy(scene, bvh, pos, flat, v3.mul(rd, -1), s) }) : null;
+    let surf = surfaceAt(material, ctx);
+    if (surf.hair) surf = { ...surf, hair: { ...surf.hair, thick: ctx?.hair?.thickness ?? 0.002 } };
+    if (surf.weight && surf.weight !== 1) throughput = throughput.map((x) => x * surf.weight);
     // A bump or normal map bends the shading normal; it stays on the side the ray came from.
     if (surf.normal) { const bent = v3.norm(surf.normal); if (v3.dot(bent, rd) < 0) n = bent; }
     if (scene.vertexColors && scene.vertexColors[o] >= 0) {
       const vc = scene.vertexColors;
       surf = { ...surf, baseColor: [vc[o] * w + vc[o + 3] * u + vc[o + 6] * v, vc[o + 1] * w + vc[o + 4] * u + vc[o + 7] * v, vc[o + 2] * w + vc[o + 5] * u + vc[o + 8] * v].map((x, c) => x * surf.baseColor[c]) };
+    }
+    if (caught && scatters === 0 && scene.catchers?.[scene.triObj[t]]) {
+      // Seen straight on, a shadow catcher is the light it would get with nothing in the way against what it does get; the eye goes on through it.
+      const seed = Math.floor(random() * 4294967296);
+      const free = sampleLight(scene, NOTHING, pos, n, white(n), mulberry(seed));
+      const lit = sampleLight(scene, bvh, pos, n, white(n), mulberry(seed));
+      const dir = cosineSample(n, random(), random());
+      const sky = worldColor(scene, dir);
+      const open = !intersect(scene, bvh, pos[0] + n[0] * 1e-4, pos[1] + n[1] * 1e-4, pos[2] + n[2] * 1e-4, dir[0], dir[1], dir[2], Infinity, true);
+      for (let c = 0; c < 3; c++) { caught.free += free[c] + sky[c]; caught.lit += lit[c] + (open ? sky[c] : 0); }
+      caught.hit = true;
+      ro = v3.add(hitPos, v3.mul(rd, 1e-4));
+      // Not counted as a bounce, but never for ever.
+      if (++absorptions < 4096) depth--;
+      continue;
     }
     if (lp && scatters === 0 && lp.obj === -1) {
       lp.obj = scene.triObj?.[t] ?? -1;
@@ -727,78 +859,90 @@ export function tracePath(scene, bvh, origin, direction, random, aovs, lp = null
         if (open) lp.v[AO * 3] = lp.v[AO * 3 + 1] = lp.v[AO * 3 + 2] = 1;
       }
     }
-    if (depth === 0 && aovs) { aovs.depth = h.t; aovs.normal = n; aovs.position = pos; aovs.uv = uv; aovs.materialIndex = scene.triMat[t]; aovs.objectIndex = scene.crypto?.objectIndex?.[scene.triObj?.[t]] ?? 0; aovs.albedo = surf.baseColor ?? null; aovs.emission = surf.emission ?? null; }
+    if (straight && aovs && aovs.depth == null) { aovs.depth = h.t; aovs.normal = n; aovs.position = pos; aovs.uv = uv; aovs.materialIndex = scene.triMat[t]; aovs.objectIndex = scene.crypto?.objectIndex?.[scene.triObj?.[t]] ?? 0; aovs.albedo = surf.baseColor ?? null; aovs.emission = surf.emission ?? null;
+      if (scene.motion) {
+        const at = (side) => [0, 1, 2].map((k) => side.positions[o + k] * w + side.positions[o + 3 + k] * u + side.positions[o + 6 + k] * v);
+        const here = projectTo(scene.camera, hitPos, scene.width, scene.height);
+        const [b, a] = [scene.motion.before, scene.motion.after].map((side) => projectTo(side.camera, at(side), scene.width, scene.height));
+        if (here) aovs.vector = [b ? here[0] - b[0] : 0, b ? b[1] - here[1] : 0, a ? a[0] - here[0] : 0, a ? here[1] - a[1] : 0];
+      }
+      if (scene.aovs?.length && material.nodes) aovs.named = scene.aovs.map((name) => evalAOV(material.nodes, name, ctx));
+    }
+    const view = v3.mul(rd, -1);
+    let set = null;
+    const lobesHere = () => (set ??= makeLobes(surf, n, view, { flat, entering, scattered: ray.diffuse > 0, deep: () => hasInside(scene, bvh, hitPos, n) }));
+    const shine = () => {
+      if (!surf.emission || !(surf.emission[0] || surf.emission[1] || surf.emission[2])) return;
+      const over = surf.glowBelow && (surf.sheen > 0 || surf.coat > 0) ? lobesHere().cover : [1, 1, 1];
+      const glow = throughput.map((x, c) => x * surf.emission[c] * over[c]);
+      for (let c = 0; c < 3; c++) color[c] += glow[c];
+      if (lp) arrive(glow, scene.crypto?.objectGroups[scene.triObj?.[t]] ?? -1, EM);
+    };
+    // Some glow whether or not the ray goes through (a flame: glowing and clear).
+    if (surf.glowing) shine();
     // A partly transparent surface: the ray may pass straight through.
-    if ((surf.alpha ?? 1) < 1 && random() > surf.alpha) {
+    if ((surf.alpha ?? 1) < 1 && random() >= surf.alpha) {
+      // A holdout cuts a hole in the picture.
+      if (surf.holdout) { if (straight) alpha = 0; break; }
       ro = v3.add(hitPos, v3.mul(rd, 1e-4));
-      if (depth === 0) alpha = surf.alpha;
+      if (surf.tint) throughput = throughput.map((x, c) => x * surf.tint[c]);
+      if (surf.filter) throughput = throughput.map((x, c) => x * surf.filter[c]);
+      ray.transparent++;
+      // Not a bounce, but never for ever.
+      if (++absorptions < 4096) depth--;
       continue;
     }
-    if (surf.emission && (surf.emission[0] || surf.emission[1] || surf.emission[2])) {
-      color[0] += throughput[0] * surf.emission[0]; color[1] += throughput[1] * surf.emission[1]; color[2] += throughput[2] * surf.emission[2];
-      if (lp) arrive(throughput.map((x, c) => x * surf.emission[c]), scene.crypto?.objectGroups[scene.triObj?.[t]] ?? -1, EM);
+    if (!surf.glowing) shine();
+    if (surf.filter) throughput = throughput.map((x, c) => x * surf.filter[c]);
+    if (surf.portal) {
+      // The ray goes on somewhere else, as if it had only passed through.
+      const { color: share, position, direction: way } = surf.portal;
+      throughput = throughput.map((x, c) => x * share[c]);
+      if (way && v3.len(way) > 1e-9) rd = v3.norm(way);
+      ro = v3.add(v3.dist(position, pos) < 1e-9 ? hitPos : position, v3.mul(rd, 1e-4));
+      ray.transparent++;
+      if (++absorptions < 4096) depth--;
+      continue;
     }
     if (depth === bounces) break;
-    const view = v3.mul(rd, -1);
-    const transmission = surf.transmission ?? 0;
-    const metallic = surf.metallic ?? 0;
-    const cosV = Math.max(0, v3.dot(view, n));
-    const f0 = surf.baseColor.map((c) => 0.08 * (surf.specular ?? 0.5) * (1 - metallic) + c * metallic);
-    const f = f0.map((x) => schlick(cosV, x));
-    if (lp && scatters === 0) {
-      // The colours of the lobes at the first surface, weighted as the lobes are picked, so that colour × light gives the image.
-      const glassF = schlick(cosV, ((1 - (surf.ior ?? 1.45)) / (1 + (surf.ior ?? 1.45))) ** 2);
-      color3(DC, surf.baseColor.map((c) => c * (1 - metallic) * (1 - transmission)));
-      color3(GC, f.map((x) => x * (1 - transmission) + glassF * transmission));
-      color3(TC, surf.baseColor.map((c) => c * transmission * (1 - glassF)));
-    }
-    if (transmission > 0 && random() < transmission) {
-      const eta = entering ? 1 / (surf.ior ?? 1.45) : surf.ior ?? 1.45;
-      const glassF0 = ((1 - (surf.ior ?? 1.45)) / (1 + (surf.ior ?? 1.45))) ** 2;
-      const refracted = refract(rd, n, eta);
-      const half = (surf.roughness ?? 0) > 0.01 ? ggxHalf(n, surf.roughness, random(), random()) : n;
-      let chosen = LOBE.GLOSS;
-      if (!refracted || random() < schlick(cosV, glassF0)) {
-        rd = v3.norm(reflect(rd, half));
-        ro = v3.add(pos, v3.mul(n, 1e-4));
-      } else {
-        rd = half === n ? refracted : v3.norm(v3.lerp(refracted, v3.mul(half, -1), (surf.roughness ?? 0) * 0.5));
-        // Into the surface: from the real hit, not the lifted point, or the ray starts outside it.
-        ro = v3.sub(hitPos, v3.mul(n, 1e-4));
-        throughput = throughput.map((x, c) => x * surf.baseColor[c]);
-        chosen = LOBE.TRANS;
-      }
-      if (scatters === 0) lobe = chosen;
-      scatters++;
-      specularBounce = true;
-      continue;
-    }
-    const direct = sampleLight(scene, bvh, pos, n, view, surf, random);
-    color[0] += throughput[0] * direct[0]; color[1] += throughput[1] * direct[1]; color[2] += throughput[2] * direct[2];
+    lobesHere();
+    const thick = surf.hair?.thick ?? 0;
+    const direct = sampleLight(scene, bvh, pos, n, set, random, hitPos, thick);
+    for (let c = 0; c < 3; c++) color[c] += throughput[c] * direct[c];
     if (lp) {
       if (scatters === 0) {
-        const diffuse = picked.diffuse;
-        sort(DD, throughput.map((x, c) => x * diffuse[c]), picked.group);
+        // The colours of the lobes at the first surface, so that colour × light gives the image.
+        for (const l of set.lobes) { color3(l.cls === 'D' ? DC : l.cls === 'T' ? TC : GC, l.color); if (l.shine) color3(GC, l.shine); }
+        const { diffuse } = picked;
+        const below = set.lobes.some((l) => l.cls === 'T' && l.spread);
+        sort(below ? TD : DD, throughput.map((x, c) => x * diffuse[c]), picked.group);
         sort(GD, throughput.map((x, c) => x * (direct[c] - diffuse[c])), picked.group);
       } else sort(lobe + 1, throughput.map((x, c) => x * direct[c]), picked.group);
     }
-    // Next bounce: glossy or diffuse, chosen by how reflective the surface is here.
-    const pSpec = Math.max(0.05, Math.min(0.95, Math.max(f[0], f[1], f[2]) * (metallic > 0.5 ? 1 : 0.8) + metallic * 0.5));
-    if (random() < pSpec) {
-      const half = ggxHalf(n, surf.roughness ?? 0.5, random(), random());
-      rd = v3.norm(reflect(rd, half));
-      if (v3.dot(rd, n) <= 0) break;
-      throughput = throughput.map((x, c) => (x * f[c]) / pSpec);
-      if (scatters === 0) lobe = LOBE.GLOSS;
-    } else {
-      rd = cosineSample(n, random(), random());
-      const albedo = surf.baseColor.map((c) => c * (1 - metallic));
-      throughput = throughput.map((x, c) => (x * albedo[c]) / (1 - pSpec));
+    // The next bounce: one of the lobes.
+    const next = lobeDraw(set, random);
+    if (!next) break;
+    throughput = throughput.map((x, c) => x * next.weight[c]);
+    if (!(Math.max(...throughput) > 0)) break;
+    if (next.under) {
+      const walk = subsurfaceWalk(scene, bvh, hitPos, n, view, surf, next.under, throughput.map((x, c) => x * next.under.albedo[c]), random);
+      if (!walk) break;
+      throughput = throughput.map((x, c) => x * walk.weight[c]);
+      const light = sampleLight(scene, bvh, walk.position, walk.normal, white(walk.normal), random);
+      for (let c = 0; c < 3; c++) { light[c] *= throughput[c]; color[c] += light[c]; }
       if (scatters === 0) lobe = LOBE.DIFF;
+      if (lp) sort(scatters === 0 ? DD : lobe + 1, light, picked.group);
+      rd = cosineSample(walk.normal, random(), random());
+      ro = v3.add(walk.position, v3.mul(walk.normal, 1e-4));
+      go('DIFFUSE', { world: true });
+    } else {
+      rd = next.d;
+      // Into the surface: from the real hit, not the lifted point, or the ray starts outside it.
+      ro = thick ? v3.add(pos, v3.mul(rd, thick * 1.2)) : next.below ? v3.sub(hitPos, v3.mul(flat, 1e-4)) : v3.add(pos, v3.mul(flat, 1e-4));
+      go(next.kind, next.spread ? { world: true } : { singular: next.rough <= 0.01, sun: next.rough > 0.1 });
+      if (scatters === 0) lobe = next.cls === 'H' || next.cls === 'D' ? LOBE.DIFF : next.kind === 'GLOSSY' ? LOBE.GLOSS : LOBE.TRANS;
     }
     scatters++;
-    ro = v3.add(pos, v3.mul(n, 1e-4));
-    specularBounce = false;
     // Russian roulette after a few bounces, so dark paths end early without bias.
     if (depth > 2) {
       const q = Math.min(0.95, Math.max(throughput[0], throughput[1], throughput[2]));
@@ -806,28 +950,28 @@ export function tracePath(scene, bvh, origin, direction, random, aovs, lp = null
       throughput = throughput.map((x) => x / q);
     }
   }
-  void specularBounce;
   return [color[0], color[1], color[2], alpha];
 }
 
-function cameraRay(cam, x, y, width, height, random) {
-  const aspect = width / height;
-  const sx = (2 * x) / width - 1;
-  const sy = 1 - (2 * y) / height;
-  if (cam.kind === 'ORTHO') {
-    const half = cam.orthoScale / 2;
-    const origin = v3.add(v3.add(cam.position, v3.mul(cam.right, sx * half)), v3.mul(cam.up, (sy * half) / aspect));
-    return [origin, cam.forward];
+const NOTHING = { nodes: [], order: [] };
+
+/** The light on a surface as one number per colour, for trees that go on working with it: every lamp, and the world around. */
+function litBy(scene, bvh, pos, n, view, surf) {
+  const random = mulberry((Math.abs(Math.sin(pos[0] * 12.9898 + pos[1] * 78.233 + pos[2] * 37.719)) * 4294967296) >>> 0);
+  const turn = surf.normal && v3.dot(v3.norm(surf.normal), view) > 0 ? v3.norm(surf.normal) : n;
+  const out = [0, 0, 0];
+  const looks = Math.max(4, scene.lights.length * 4);
+  const set = makeLobes({ ...surf, subsurface: 0 }, turn, view, { flat: n });
+  for (let i = 0; i < looks; i++) { const l = sampleLight(scene, bvh, pos, turn, set, random); for (let c = 0; c < 3; c++) out[c] += l[c] / looks; }
+  const table = Boolean(skyLight(scene)?.table);
+  const albedo = surf.baseColor.map((c) => c * (1 - (surf.metallic ?? 0)) * (1 - (surf.transmission ?? 0)));
+  for (let i = 0; !table && i < 8; i++) {
+    const d = cosineSample(turn, random(), random());
+    if (intersect(scene, bvh, pos[0] + n[0] * 1e-4, pos[1] + n[1] * 1e-4, pos[2] + n[2] * 1e-4, d[0], d[1], d[2], Infinity, true)) continue;
+    const w = worldColor(scene, d, { kind: 'DIFFUSE' }, 1, true);
+    for (let c = 0; c < 3; c++) out[c] += (w[c] * albedo[c]) / 8;
   }
-  const dir = v3.norm(v3.add(v3.add(cam.forward, v3.mul(cam.right, sx * cam.tanHalf)), v3.mul(cam.up, (sy * cam.tanHalf) / aspect)));
-  if (cam.aperture > 0) {
-    const focal = v3.add(cam.position, v3.mul(dir, cam.focus / Math.max(0.01, v3.dot(dir, cam.forward))));
-    const a = 2 * Math.PI * random();
-    const r = Math.sqrt(random()) * cam.aperture;
-    const origin = v3.add(v3.add(cam.position, v3.mul(cam.right, r * Math.cos(a))), v3.mul(cam.up, r * Math.sin(a)));
-    return [origin, v3.norm(v3.sub(focal, origin))];
-  }
-  return [cam.position, dir];
+  return out;
 }
 
 /**
@@ -847,11 +991,19 @@ export function renderRows(scene, bvh, y0, y1, out, { samples = scene.settings.s
       const seenObj = light ? new Map() : null;
       const seenMat = light ? new Map() : null;
       const seenAsset = light ? new Map() : null;
+      const caught = scene.catchers ? { free: 0, lit: 0, hit: false, times: 0, behind: [0, 0, 0, 0] } : null;
       for (let s = 0; s < samples; s++) {
-        const [origin, dir] = cameraRay(camera, x + random(), y + random(), width, height, random);
-        const aov = aovs && s === 0 && firstSample === 0 ? {} : null;
+        const [px, py] = [x + random(), y + random()];
+        const seen = cameraRay(camera, px, py, width, height, random);
+        if (!seen) continue; // a panorama's edge
+        const [origin, dir] = seen;
+        // The first sample fills the passes; the denoiser's helpers are sums over all of them.
+        const opening = s === 0 && firstSample === 0;
+        const aov = aovs && (opening || aovs.guide) ? {} : null;
         if (lp) { lp.v.fill(0); lp.g.fill(0); lp.obj = -1; lp.mat = -1; lp.rng = mulberry((y * 92821 + x * 689 + (firstSample + s) * 7919 + scene.settings.seed + 3) >>> 0); }
-        const c = tracePath(scene, bvh, origin, dir, random, aov, lp);
+        if (caught) caught.hit = false;
+        let c = tracePath(scene, bvh, origin, dir, random, aov, lp, caught, [px / width, 1 - py / height]);
+        if (caught?.hit) { caught.times++; for (let k = 0; k < 4; k++) caught.behind[k] += k < 3 ? Math.min(20, c[k]) : c[k]; c = [0, 0, 0, 0]; }
         if (lp) {
           // The same firefly clamp as the image, so that the passes add up to it.
           const scale = [0, 1, 2].map((k) => (c[k] > 20 ? 20 / c[k] : 1));
@@ -861,16 +1013,25 @@ export function renderRows(scene, bvh, y0, y1, out, { samples = scene.settings.s
         }
         // Fireflies: a clamp on single samples keeps a rare huge value from ruining a pixel.
         out[i] += Math.min(20, c[0]); out[i + 1] += Math.min(20, c[1]); out[i + 2] += Math.min(20, c[2]); out[i + 3] += c[3];
-        if (aov && aovs) {
+        if (aov && aovs.guide) for (let k = 0; k < 3; k++) { aovs.guide.albedo[p * 3 + k] += aov.albedo?.[k] ?? 0; aovs.guide.normal[p * 3 + k] += aov.normal?.[k] ?? 0; }
+        if (aov && opening) {
           aovs.depth[p] = aov.depth ?? 0;
           if (aovs.extra) {
             const put = (name, value, n) => { if (value && aovs.extra[name]) for (let k = 0; k < n; k++) aovs.extra[name][p * n + k] = value[k]; };
-            put('position', aov.position, 3); put('uv', aov.uv, 2); put('albedo', aov.albedo, 3); put('emission', aov.emission, 3);
+            put('position', aov.position, 3); put('uv', aov.uv, 2); put('albedo', aov.albedo, 3); put('emission', aov.emission, 3); put('vector', aov.vector, 4);
+            if (aov.named && aovs.extra.named) aov.named.forEach((value, k) => { if (value) for (let j = 0; j < 3; j++) aovs.extra.named[(p * aov.named.length + k) * 3 + j] = value[j]; });
             if (aovs.extra.materialIndex && aov.materialIndex != null) aovs.extra.materialIndex[p] = aov.materialIndex + 1;
             if (aovs.extra.objectIndex && aov.objectIndex != null) aovs.extra.objectIndex[p] = aov.objectIndex;
           }
           if (aov.normal) { aovs.normal[p * 3] = aov.normal[0]; aovs.normal[p * 3 + 1] = aov.normal[1]; aovs.normal[p * 3 + 2] = aov.normal[2]; }
         }
+      }
+      if (caught?.times) {
+        // Only now is it known how dark the shadow is here: it darkens what lies behind, or stands alone where nothing does.
+        const share = caught.free > 0 ? Math.max(0, Math.min(1, caught.lit / caught.free)) : 1;
+        for (let k = 0; k < 3; k++) out[i + k] += caught.behind[k] * share;
+        out[i + 3] += caught.behind[3] + (caught.times - caught.behind[3]) * (1 - share);
+        if (aovs?.extra?.shadow) aovs.extra.shadow[p] = (caught.times / samples) * (1 - share);
       }
       if (light) {
         // The six most seen, as (id, share) pairs: three layers of two ranks each.

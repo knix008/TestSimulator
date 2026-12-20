@@ -3,6 +3,7 @@
 import { getOp, register, unregister } from './ops.js';
 import { loadPythonAddon } from './python.js';
 import { createApi } from './script.js';
+import { createLayout, settle } from './pyui.js';
 
 export const BUILTIN_ADDONS = [
   {
@@ -47,11 +48,17 @@ class ADD_OT_gear(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def menu(self, context):
+    self.layout.operator("mesh.gear_add")
+
+
 def register():
     bpy.utils.register_class(ADD_OT_gear)
+    bpy.types.VIEW3D_MT_mesh_add.append(menu)
 
 
 def unregister():
+    bpy.types.VIEW3D_MT_mesh_add.remove(menu)
     bpy.utils.unregister_class(ADD_OT_gear)
 `,
   },
@@ -91,11 +98,45 @@ class OBJECT_OT_scatter(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class ScatterSettings(bpy.types.PropertyGroup):
+    count: bpy.props.IntProperty(name="Count", default=10, min=1, max=1000)
+    area: bpy.props.FloatProperty(name="Area", default=10.0, min=0.0)
+    seed: bpy.props.IntProperty(name="Seed", default=1)
+
+
+class VIEW3D_PT_scatter(bpy.types.Panel):
+    bl_label = "Scatter Copies"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Scatter"
+
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.scatter
+        source = context.active_object
+        layout.label(text="Source: " + (source.name if source else "nothing selected"))
+        col = layout.column()
+        col.prop(settings, "count")
+        col.prop(settings, "area")
+        col.prop(settings, "seed")
+        row = layout.row()
+        row.enabled = source is not None
+        op = row.operator("object.scatter_copies", text="Scatter")
+        op.count = settings.count
+        op.area = settings.area
+        op.seed = settings.seed
+
+
 def register():
     bpy.utils.register_class(OBJECT_OT_scatter)
+    bpy.utils.register_class(ScatterSettings)
+    bpy.types.Scene.scatter = bpy.props.PointerProperty(type=ScatterSettings)
+    bpy.utils.register_class(VIEW3D_PT_scatter)
 
 
 def unregister():
+    bpy.utils.unregister_class(VIEW3D_PT_scatter)
+    del bpy.types.Scene.scatter
     bpy.utils.unregister_class(OBJECT_OT_scatter)
 `,
   },
@@ -136,14 +177,23 @@ export function enableAddon(ctx, addon, print = () => {}) {
     const module = loadPythonAddon(ctx, addon.source, print);
     module.register();
     const ops = [...module.registered()];
-    loaded.set(addon.id, { unregister: module.unregister, ops });
+    loaded.set(addon.id, { unregister: module.unregister, ops, drawn: module.drawn() });
     return ops;
   }
   const module = new Function(addon.source)(); // eslint-disable-line no-new-func
   const ops = [];
   const add = (op) => { if (getOp(op.id)) unregister(op.id); register({ addon: true, ...op }); ops.push(op.id); };
-  module.register?.(createApi(ctx, print), add);
-  loaded.set(addon.id, { unregister: () => module.unregister?.(), ops });
+  const drawn = { panels: [], menus: [], appended: [] };
+  const drawJs = (fn) => () => {
+    const items = [];
+    const io = { native: (name, f) => (...args) => { const last = args.at(-1); const named = args.length > 1 && last && Object.getPrototypeOf(last) === Object.prototype ? args.pop() : name === 'label' || name === 'row' || name === 'column' || name === 'box' ? (typeof last === 'string' ? { text: args.pop() } : args.pop() ?? {}) : {}; return f(args, new Map(Object.entries(named))); }, get: (o, k) => o[k], set: (o, k, v) => { o[k] = v; }, spec: () => null };
+    try { fn(createLayout(io, items), ctx); } catch (error) { items.push({ k: 'label', text: error.message, alert: true }); }
+    return settle(items);
+  };
+  const addPanel = (p) => drawn.panels.push({ id: p.id ?? p.title, title: p.title ?? 'Panel', category: p.category ?? '', space: p.space ?? 'VIEW_3D', region: 'UI', order: p.order ?? 0, closed: Boolean(p.closed), visible: () => !p.poll || Boolean(p.poll(ctx)), draw: drawJs(p.draw) });
+  const addMenu = (menu, draw) => drawn.appended.push({ menu, draw: drawJs(draw) });
+  module.register?.(createApi(ctx, print), add, { addPanel, addMenu });
+  loaded.set(addon.id, { unregister: () => module.unregister?.(), ops, drawn });
   return ops;
 }
 
@@ -155,6 +205,13 @@ export function disableAddon(id) {
 }
 
 export const isEnabled = (id) => loaded.has(id);
+/** The panels of the add-ons that are on, for one editor: 'VIEW_3D', 'PROPERTIES', 'NODE_EDITOR', 'IMAGE_EDITOR'. */
+export const addonPanels = (space = 'VIEW_3D') => [...loaded.values()].flatMap((e) => e.drawn?.panels ?? []).filter((p) => p.space === space && p.visible()).sort((a, b) => a.order - b.order);
+/** A menu class by its name, for layout.menu(). */
+export const addonMenu = (id) => [...loaded.values()].flatMap((e) => e.drawn?.menus ?? []).find((m) => m.id === id);
+/** What add-ons appended to the program's menus whose name fits, as layout records. */
+export const addonMenuItems = (pattern) => [...loaded.values()].flatMap((e) => e.drawn?.appended ?? []).filter((a) => pattern.test(a.menu)).flatMap((a) => a.draw());
+export const addonMenus = () => [...loaded.values()].flatMap((e) => e.drawn?.menus ?? []);
 export const addonOperators = () => [...loaded.values()].flatMap((e) => e.ops).filter(getOp);
 
 /** A file's text as an add-on record. */

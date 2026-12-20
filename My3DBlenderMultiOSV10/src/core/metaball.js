@@ -1,18 +1,39 @@
 // Metaballs: a scalar field sampled on a grid, surfaced by marching tetrahedra.
-// Data: { elements: [{ co: [x,y,z], radius, stiffness }], threshold, resolution }.
+// Data: { elements: [{ co: [x,y,z], radius, stiffness }], threshold, resolution }. An element may also have a `kind` (CAPSULE, PLANE, ELLIPSOID, CUBE)
+// with its half `size` along its axes, a `rotation` quaternion [x, y, z, w], and be `negative`: it takes away instead of adding.
 import { createMesh, edgeKey } from './mesh.js';
 
 const TETS = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]];
 const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
 
+export const META_KINDS = ['BALL', 'CAPSULE', 'PLANE', 'ELLIPSOID', 'CUBE'];
+const AXES = { CAPSULE: 1, PLANE: 2, CUBE: 3 };
+
 export const metaField = (elements, x, y, z) => {
   let sum = 0;
   for (const e of elements) {
-    const d2 = ((x - e.co[0]) ** 2 + (y - e.co[1]) ** 2 + (z - e.co[2]) ** 2) / (e.radius * e.radius);
-    if (d2 < 1) { const f = 1 - d2; sum += (e.stiffness ?? 2) * f * f * f; }
+    let [px, py, pz] = [x - e.co[0], y - e.co[1], z - e.co[2]];
+    const q = e.rotation;
+    if (q) {
+      // Into the element's own axes: turned back by its rotation.
+      const [tx, ty, tz] = [2 * (pz * q[1] - py * q[2]), 2 * (px * q[2] - pz * q[0]), 2 * (py * q[0] - px * q[1])];
+      [px, py, pz] = [px - q[3] * tx + (tz * q[1] - ty * q[2]), py - q[3] * ty + (tx * q[2] - tz * q[0]), pz - q[3] * tz + (ty * q[0] - tx * q[1])];
+    }
+    if (e.kind === 'ELLIPSOID') { px /= e.size[0] || 1; py /= e.size[1] || 1; pz /= e.size[2] || 1; } else {
+      // The others are a ball drawn out along one, two or three axes.
+      const n = AXES[e.kind] ?? 0;
+      if (n > 0) px = Math.max(0, Math.abs(px) - e.size[0]);
+      if (n > 1) py = Math.max(0, Math.abs(py) - e.size[1]);
+      if (n > 2) pz = Math.max(0, Math.abs(pz) - e.size[2]);
+    }
+    const d2 = (px * px + py * py + pz * pz) / (e.radius * e.radius);
+    if (d2 < 1) { const f = 1 - d2; sum += (e.negative ? -1 : 1) * (e.stiffness ?? 2) * f * f * f; }
   }
   return sum;
 };
+
+/** How far an element reaches from its middle, whichever way it is turned. */
+const reachOf = (e) => (e.kind === 'ELLIPSOID' ? e.radius * Math.max(...e.size) : e.radius + (AXES[e.kind] ? Math.hypot(...e.size.slice(0, AXES[e.kind])) : 0));
 
 /** The surface `field(x,y,z) = threshold` inside a box. Outward normals point towards lower field values. */
 export function polygonizeField(field, min, max, cell, threshold = 1) {
@@ -84,7 +105,12 @@ export function metaballToMesh(data) {
   if (!elements.length) return createMesh();
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
-  for (const e of elements) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], e.co[k] - e.radius); max[k] = Math.max(max[k], e.co[k] + e.radius); }
+  for (const e of elements) {
+    if (e.negative) continue;
+    const reach = reachOf(e);
+    for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], e.co[k] - reach); max[k] = Math.max(max[k], e.co[k] + reach); }
+  }
+  if (min[0] > max[0]) return createMesh();
   const mesh = polygonizeField((x, y, z) => metaField(elements, x, y, z), min, max, data.resolution ?? 0.1, data.threshold ?? 0.6);
   mesh.smooth = true;
   return mesh;

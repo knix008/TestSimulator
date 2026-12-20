@@ -2,6 +2,7 @@
 // in both directions. formats.js keeps the plain list of world-space meshes the simple paths use.
 // Blender's ways are followed where Collada leaves room: time is frame / fps, a light's colour carries its power (and Blender's own
 // <extra> says both apart), and a skin's bind shape follows its node. Checked against a real Blender: npm run verify:blender.
+import { lensOf } from './lens.js';
 import { Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import { bonePoseMatrices, createBone, restBoneMatrix } from './armature.js';
@@ -139,6 +140,7 @@ export function importDAEScene(doc, text) {
     const holder = persp ?? ortho;
     const value = (name) => { const x = find(holder, name); return x ? Number(x.text) : null; };
     const aspect = value('aspect_ratio') ?? 16 / 9;
+    camera.fit = 'HORIZONTAL';
     if (persp) {
       // Only the field of view is told: Blender's 36 mm film, and the lens that makes that view.
       const xfov = value('xfov') ?? (value('yfov') != null ? (2 * Math.atan(Math.tan((value('yfov') * DEG) / 2) * aspect)) / DEG : null);
@@ -463,8 +465,8 @@ ${hasUv ? `<source id="${id}-mesh-map"><float_array id="${id}-mesh-map-array" co
     } else if (o.type === 'CAMERA') {
       const c = { ...defaultCamera(), ...o.data };
       const shape = c.kind === 'ORTHO'
-        ? `<orthographic><xmag sid="xmag">${number(c.orthoScale / 2)}</xmag><aspect_ratio>${number(aspect)}</aspect_ratio><znear sid="znear">${number(c.clipStart)}</znear><zfar sid="zfar">${number(c.clipEnd)}</zfar></orthographic>`
-        : `<perspective><xfov sid="xfov">${number((2 * Math.atan(c.sensor / 2 / c.lens)) / DEG)}</xfov><aspect_ratio>${number(aspect)}</aspect_ratio><znear sid="znear">${number(c.clipStart)}</znear><zfar sid="zfar">${number(c.clipEnd)}</zfar></perspective>`;
+        ? `<orthographic><xmag sid="xmag">${number(lensOf(c, aspect, 1).half)}</xmag><aspect_ratio>${number(aspect)}</aspect_ratio><znear sid="znear">${number(c.clipStart)}</znear><zfar sid="zfar">${number(c.clipEnd)}</zfar></orthographic>`
+        : `<perspective><xfov sid="xfov">${number((2 * Math.atan(lensOf(c, aspect, 1).half)) / DEG)}</xfov><aspect_ratio>${number(aspect)}</aspect_ratio><znear sid="znear">${number(c.clipStart)}</znear><zfar sid="zfar">${number(c.clipEnd)}</zfar></perspective>`;
       cameraLib.push(`<camera id="${id}-camera" name="${escape(o.name)}"><optics><technique_common>${shape}</technique_common></optics></camera>`);
       inner.push(`<instance_camera url="#${id}-camera"/>`);
     } else if (o.type === 'LIGHT') {

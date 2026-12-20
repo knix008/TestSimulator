@@ -2,6 +2,7 @@
 // picture inside a .usdz), cameras, lights and animation as time samples. Meshes that deform (skins, shape keys) are written as
 // their points at every frame. Blender's ways are followed where USD leaves room: lens and film in tenths of a scene unit, a light's
 // power as Blender divides it (π for lamps, 4 for the sun), a spot's cone as its half angle. Checked against a real Blender: npm run verify:blender.
+import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import { bonePoseMatrices, createBone, restBoneMatrix, rollFromAxes } from './armature.js';
@@ -161,6 +162,9 @@ export function importUSDScene(doc, input) {
     const camera = defaultCamera();
     const tenths = 100 * meters;
     const [focal, h] = [at(prim, 'focalLength'), at(prim, 'horizontalAperture')];
+    camera.fit = 'HORIZONTAL';
+    const aside = [at(prim, 'horizontalApertureOffset'), at(prim, 'verticalApertureOffset')].map((x) => (h && x ? x / h : 0));
+    [camera.shiftX, camera.shiftY] = aside;
     if (at(prim, 'projection') === 'orthographic') {
       camera.kind = 'ORTHO';
       if (h) camera.orthoScale = (h / 10) * meters;
@@ -631,10 +635,12 @@ export function exportUSDScene(doc, { selectedOnly = false, usdz = false, usdc =
       L.push('', ...skeletonLines(o, inner));
     } else if (o.type === 'CAMERA') {
       const c = { ...defaultCamera(), ...o.data };
-      const width = c.kind === 'ORTHO' ? c.orthoScale * 10 : c.sensor / 100;
+      const { half, shift } = lensOf(c, 1, aspect);
+      const unit = c.kind === 'ORTHO' ? 10 : c.lens / 100;
+      const width = 2 * half * unit;
       L.push('', `${inner}def Camera "${id}"`, `${inner}{`, `${inner}    float2 clippingRange = ${tuple([c.clipStart, c.clipEnd])}`);
       if (c.kind !== 'ORTHO') L.push(`${inner}    float focalLength = ${n9(c.lens / 100)}`);
-      L.push(`${inner}    float horizontalAperture = ${n9(width)}`, `${inner}    token projection = "${c.kind === 'ORTHO' ? 'orthographic' : 'perspective'}"`, `${inner}    float verticalAperture = ${n9(width * aspect)}`, `${inner}}`);
+      L.push(`${inner}    float horizontalAperture = ${n9(width)}`, ...(shift[0] ? [`${inner}    float horizontalApertureOffset = ${n9(shift[0] * unit)}`] : []), ...(shift[1] ? [`${inner}    float verticalApertureOffset = ${n9(shift[1] * unit)}`] : []), `${inner}    token projection = "${c.kind === 'ORTHO' ? 'orthographic' : 'perspective'}"`, `${inner}    float verticalAperture = ${n9(width * aspect)}`, `${inner}}`);
     } else if (o.type === 'LIGHT') {
       const l = { ...defaultLight(o.data?.kind), ...o.data };
       const type = l.kind === 'SUN' ? 'DistantLight' : l.kind === 'AREA' ? 'RectLight' : 'SphereLight';

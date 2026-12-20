@@ -350,6 +350,8 @@ export function removeVerts(mesh, drop) {
     group.w = w;
   }
   for (const key of mesh.shapeKeys ?? []) key.verts = key.verts.filter((_, i) => remap[i] >= 0);
+  if (mesh.mask) mesh.mask = Array.from(remap, (to, i) => [to, mesh.mask[i] ?? 0]).filter(([to]) => to >= 0).map(([, m]) => m);
+  for (const key of ['skin', 'skinRoot', 'skinLoose']) if (mesh[key]) mesh[key] = Object.fromEntries(Object.entries(mesh[key]).filter(([i]) => remap[i] >= 0).map(([i, value]) => [remap[i], value]));
   for (const kind of Object.keys(mesh.marks ?? {})) {
     const next = {};
     for (const [key, value] of Object.entries(mesh.marks[kind])) {

@@ -6,7 +6,7 @@ import { numField, row, select, textField, toggle, vecField } from './widgets.js
 export function propsForm(op, values, onChange) {
   const out = [];
   for (const p of op.props) {
-    if (p.hidden) continue;
+    if (p.hidden || (p.when && !p.when(values))) continue;
     const change = (v) => onChange({ [p.name]: v });
     const label = nameOf(p);
     const testid = `op-${p.name}`;

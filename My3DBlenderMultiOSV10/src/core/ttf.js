@@ -342,6 +342,8 @@ export function parseFont(input, index = 0) {
   const cache = new Map();
   return {
     unitsPerEm, ascent, descent, lineGap,
+    // How tall the box around all letters is.
+    boxHeight: r.i16(tables.head + 42) - r.i16(tables.head + 38),
     glyphIndex,
     advance,
     outline: (g) => { if (!cache.has(g)) cache.set(g, outline(g)); return cache.get(g); },

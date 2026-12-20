@@ -85,7 +85,7 @@ The button at the top left of an area changes its editor type. Right-click an ar
 | Toolbar, sidebar | T, N |
 | Operator search | F3 |
 
-The right button opens the menu when it is pressed without dragging. Every fifth grid line is a heavier one, and zooming redraws the grid with its spacing changed five times over. The grid is always drawn behind the shapes, and looking along an axis it stands across the view. The right column and the side panels fold and unfold with the arrow in their heading. Z opens a round menu of shading modes. The search box at the top of the Properties editor finds settings on the current tab. In Edit Mode, K is the knife: click along the cut and press Enter, and C cuts through to the far side. Shift+Tab turns snapping on and off, and the menu beside it chooses vertex, edge, face or object centre. To make a left button drag turn the view, use **Preferences › Navigation**. On a touchpad, drag the axis widget at the top right, or the hand and magnifier buttons. Clicking an axis looks along it. The buttons on the right of the header choose wireframe, solid, material preview or rendered shading.
+The right button opens the menu when it is pressed without dragging. Clicking the same place again selects what lies behind, and clicking empty space deselects. Every fifth grid line is a heavier one, and zooming redraws the grid with its spacing changed five times over. The grid is always drawn behind the shapes, and looking along an axis it stands across the view. The right column and the side panels fold and unfold with the arrow in their heading. Z opens a round menu of shading modes. The search box at the top of the Properties editor finds settings on the current tab. In Edit Mode, K is the knife: click along the cut and press Enter, and C cuts through to the far side. Shift+Tab turns snapping on and off, and the menu beside it chooses vertex, edge, face or object centre. **Preferences › Mouse and Selection** changes what the mouse does: choose a ready-made style, or set each button with Shift, Ctrl and Alt in the table yourself. The select button, the shape a drag selects with (box, lasso or circle) and the pick distance are there too, with a patch at the side to try them on. How the view turns, what it turns around and the speeds are on the **Navigation** page. On a touchpad, drag the axis widget at the top right, or the hand and magnifier buttons. Clicking an axis looks along it. The buttons on the right of the header choose wireframe, solid, material preview or rendered shading.
 
 ## Objects
 
@@ -168,7 +168,7 @@ The UV menu of the UV Editor has tools for selected points. **Pin** keeps a poin
 
 ## Modifiers
 
-Add them in the Modifiers tab of the Properties editor. They run in order without changing the original mesh, and Apply bakes one into it. They include Subdivision Surface, Mirror, Array, Solidify, Bevel, Decimate, Boolean, Screw, Weld, Wireframe, Displace, Wave, Smooth, Simple Deform, Cast, Shrinkwrap, Lattice, Armature, Geometry Nodes, Remesh, Multiresolution, Skin and Ocean. Skin grows a surface around edges, and Ocean makes a sea surface that moves with the frame. Multiresolution gains levels from the Subdivide button on its panel; sculpting then stores the result on the top level and leaves the original mesh as it is.
+Add them in the Modifiers tab of the Properties editor. They run in order without changing the original mesh, and Apply bakes one into it. They include Subdivision Surface, Mirror, Array, Solidify, Bevel, Decimate, Boolean, Screw, Weld, Wireframe, Displace, Wave, Smooth, Simple Deform, Cast, Shrinkwrap, Lattice, Armature, Geometry Nodes, Remesh, Multiresolution, Skin, Ocean, Surface Deform, Mesh Deform, Laplacian Smooth, Data Transfer, Weighted Normal and the conversions between volume and mesh. Skin grows a surface around edges, and Ocean makes a sea surface that moves with the frame. Multiresolution gains levels from the Subdivide button on its panel; sculpting then stores the result on the top level and leaves the original mesh as it is.
 
 ## Sculpt and paint
 
@@ -179,6 +179,16 @@ In Sculpt, turning on **Dynamic Topology** in the sidebar divides the mesh aroun
 ### Texture paint
 
 Go to the Paint workspace and press **Add Paint Texture** in the sidebar: it makes an image and connects it to the material. If the UVs are missing or faces overlap, it unwraps first. Drag on the model to paint; the picture shows in the Image Editor on the left too. The brush button in the Image Editor's header lets you paint on the picture directly.
+
+| Tool | What it does |
+|---|---|
+| Draw, Soften, Smear | Lays colour, blurs it, and drags it along |
+| Clone | Ctrl-click in the 3D view, or Alt-click in the Image Editor, where to copy from; then paint |
+| Select, Lasso | In the Image Editor: paint stays inside the area. A plain click clears it |
+| **Stencil** | Lays another picture under the brush and paints its colours, or through its light parts. Size and angle are yours |
+| **Paint Layers** | Splits the picture into layers with their order, opacity and blending; **Flatten** makes them one |
+
+They are in the N sidebar of the 3D view, and behind the layers button in the Image Editor's header.
 
 ## Materials and nodes
 
@@ -243,7 +253,9 @@ An **Action** constraint picks a frame of a stored action from where one of the 
 
 Add a Grease Pencil from the Add menu and drag in the 3D view in Draw mode to make lines. The Data tab sets a layer's colour, thickness, opacity and fill. Lines and fills appear in the 3D view and in renders, and lighting does not change them. **Hold Drawings per Frame** shows only the drawing last made at or before each frame. Set the tool to ERASE to rub out where you drag; the Strokes panel smooths, simplifies, subdivides and converts to a mesh.
 
-With the tool set to SCULPT, dragging reshapes the strokes under the brush: smooth, thickness, strength, grab, push, twist, pinch and randomize, with thickness and strength held per point. The **Interpolate** panel makes a new drawing between the ones before and after the current frame, stroke by stroke in drawing order, and **Interpolate Sequence** fills every frame between them. **Grease Pencil Modifiers** are thickness, offset, noise, smooth, simplify, subdivide, array, mirror, build, tint and opacity; they change what is shown and leave the strokes alone.
+With the tool set to **Fill**, a click inside an outline fills it with colour; raise **Close Gaps** when the lines do not meet. **Vertex Paint** gives points colours, **Weight Paint** gives them weights, and a modifier with a group chosen works by those weights.
+
+With the tool set to **Sculpt**, dragging reshapes the strokes under the brush: smooth, thickness, strength, grab, push, twist, pinch and randomize, with thickness and strength held per point. The **Interpolate** panel makes a new drawing between the ones before and after the current frame, stroke by stroke in drawing order, and **Interpolate Sequence** fills every frame between them. **Grease Pencil Modifiers** are thickness, offset, noise, smooth, simplify, subdivide, array, mirror, build, tint, opacity, length, dot dash, multiple strokes, time offset, hue/saturation, envelope and outline, and those that follow another object: armature, lattice, hook and shrinkwrap; they change what is shown and leave the strokes alone. **Line Art from Camera** draws the silhouettes, creases and borders of the meshes the camera sees as strokes on a layer of their own; press it again to draw them anew.
 
 ## Animation
 
@@ -274,7 +286,16 @@ Cloth, soft bodies and particles hit the real shape of collision objects. **Self
 
 **Force fields** (**Add › Force Field**) are wind, force, vortex, drag, magnetic, harmonic, turbulence, charge, Lennard-Jones and curve guide. Rigid bodies, cloth, soft bodies, baked particles and smoke all feel them. **Charge** is multiplied by the charge in the particle settings, so like charges push apart; **Lennard-Jones** pushes inside its size and pulls just beyond it. **Curve Guide** pushes along a curve (its own or the one chosen) and pulls things back onto it once they are further than **Min Distance**. Particles feel force fields and collisions only once baked; until then they fly in a plain arc. In the particle settings you can add children, or set **Render As** to OBJECT to scatter copies of another object.
 
-Smoke and liquid flows fill their mesh's real shape, and collision objects are walls they go around. Liquid has viscosity and **Surface Tension**. Surface tension pulls the surface round, and a high value makes the bake slower. **Foam, Spray and Bubbles** makes small particles where the surface moves fast: in the air they fall, on the surface they ride the waves, under it they rise. They are drawn with the second material slot, so add a white one with **Add Foam Material**. Force fields are wind, force, vortex, drag, magnetic, harmonic and turbulence. Smoke does not feel force fields.
+| Particle physics | How they move |
+|---|---|
+| Newton | Fly on as they were thrown |
+| Keyed | Pass the chosen objects in turn. No bake is needed |
+| Boids | Keep apart, fly alike, stay together and follow a goal |
+| Fluid | Push each other apart and settle like water |
+
+**Hair Dynamics** lets hair swing with movement and gravity. Boids, fluid and swinging hair move only once baked.
+
+Smoke and liquid flows fill their mesh's real shape, and collision objects are walls they go around. Liquid has viscosity and **Surface Tension**. Surface tension pulls the surface round, and a high value makes the bake slower. **Foam, Spray and Bubbles** makes small particles where the surface moves fast: in the air they fall, on the surface they ride the waves, under it they rise. They are drawn with the second material slot, so add a white one with **Add Foam Material**. 
 
 ![A smoke simulation](images/en/smoke.png)
 
@@ -296,9 +317,9 @@ F12 renders. There are two engines.
 | Path Tracing (GPU) | The same idea, faster, on the graphics card. Node materials count as one value, and it does not draw volumes |
 | Real-time (GPU) | A fast raster render, with shadows and lights only |
 
-The result appears in the Image Editor; the Render menu saves it as a PNG. For an animation, **Animation File** in the Output tab chooses PNG frames, MP4 or AVI. MP4 is saved as H.264; where there is no encoder the file is saved as AVI with JPEG pictures instead, and the program says so. There is no sound in these files. The Output tab sets the resolution and frame range.
+The result appears in the Image Editor; the Render menu saves it as a PNG. For an animation, **Animation File** in the Output tab chooses PNG frames, MP4 or AVI. MP4 is saved as H.264; where there is no encoder the file is saved as AVI with JPEG pictures instead, and the program says so. A rendered 3D animation has no sound; a film exported from the Video Sequencer has. The Output tab sets the resolution and frame range.
 
-**Volumes** come from **Add › Volume**: fog, clouds and light shafts, drawn by Path Tracing (CPU). **Freestyle** in the Render tab draws lines on silhouettes, creases and borders.
+**Volumes** come from **Add › Volume**: fog, clouds and light shafts, drawn by Path Tracing (CPU). Volumes throw shadows on floors and objects. **Freestyle** in the Render tab draws lines on silhouettes, creases and borders. Lines can have thinner ends, dashes and a wobble, and **Add Line Set** lays lines of another colour and thickness over them.
 
 ### Render passes
 
@@ -306,7 +327,7 @@ Path Tracing (CPU) gathers Blender's passes on every render. The passes switched
 
 | Group | Passes |
 |---|---|
-| Data | Depth, mist, normal, position, UV, albedo, emission, object index, material index |
+| Data | Depth, mist, normal, position, UV, albedo, emission, object index, material index, vector (motion), shadow catcher, shader AOV |
 | Light | Diffuse, glossy and transmission, each direct, indirect and colour. Volume direct and indirect, emission, environment, ambient occlusion |
 | Cryptomatte | Object, material, asset (the topmost parent) |
 
@@ -318,7 +339,11 @@ Path Tracing (CPU) gathers Blender's passes on every render. The passes switched
 
 The **Cryptomatte** node takes names (several, by commas) and makes a matte that keeps only those objects, materials or assets. Where things share a pixel, as on edges, it keeps that share of it. The **Pick** output shows each one in a colour of its own. Ids follow the Cryptomatte specification (MurmurHash3).
 
-The GPU and real-time engines give the image only. There are no motion vector, shadow catcher or shader AOV passes yet.
+- **Vector** is how far each pixel came since the last frame and goes by the next. Wired to the compositor's Vector Blur node it blurs what moves.
+- An object with **Shadow Catcher** on in the Object tab is not seen; only the shadow it takes stays. With a transparent film this gives the shadow alone.
+- **Shader AOV** is a value that materials give out by name. Make the name in the View Layer tab and choose it on an AOV Output node in the material.
+
+The GPU and real-time engines give the image only.
 
 ### Baking
 
@@ -328,7 +353,7 @@ The Bake panel of the Render tab writes the active object's surface into a new i
 
 In the Scripting workspace's Text Editor, Ctrl + Enter runs the script. A name ending in `.py` runs as Python, `.js` as JavaScript. The console chooses its language in its header.
 
-The Python here is an interpreter written for this program. It has classes, comprehensions, exceptions, f-strings, `math`, `random` and `mathutils`. Generators work too (`yield`, `yield from`, `send`, `close`); `yield` stands as a statement, on the right of an assignment or in brackets there. It has no C extensions or pip, and `bpy` covers operators and scene data.
+The Python here is an interpreter written for this program. It has classes, comprehensions, exceptions, f-strings, `math`, `random` and `mathutils`. Generators work too (`yield`, `yield from`, `send`, `close`), and so do classes like `bpy.types.Panel` that make panels, menus and property groups. It has no C extensions or pip, and `bpy` covers operators and scene data.
 
 ```
 import bpy
@@ -343,7 +368,20 @@ Every operator in the menus can be called through `bpy.ops`.
 
 ### Add-ons
 
-**Edit › Add-ons › Manage Add-ons** turns them on and off. Gears, Scatter Copies and Mesh Statistics come with the program, and you can install a `.py` or `.js` file. What an add-on adds appears under **Edit › Add-ons** and in F3. An add-on is a program: install only what you trust.
+**Edit › Add-ons › Manage Add-ons** turns them on and off. Gears, Scatter Copies and Mesh Statistics come with the program, and you can install a `.py` or `.js` file. What an add-on adds appears under **Edit › Add-ons** and in F3, its panels in the 3D view's N sidebar, and its menu entries in menus such as Add. An add-on is a program: install only what you trust.
+
+### Working with an AI
+
+Choose an AI from the **AI** list in the top bar and it connects at once. When something is missing, a window asks for it: a key, an address, signing in or installing.
+
+| AI | What it needs |
+|---|---|
+| Ollama | Ollama on this computer, with one model. No account, and nothing leaves the computer |
+| Claude, OpenAI, Gemini | An API key of the service |
+| Claude Code, Cursor | The program installed and signed in on this computer. Desktop program only |
+| Other server | The address of a server with the /v1 chat API |
+
+Once connected, write in the **AI Assistant** what to make: the AI writes a script and runs it in the scene, and one undo takes back one run. **Preferences › AI** sets the model, connecting at startup, whether scripts run at once, and whether the list of objects or a picture of the 3D view goes along. Keys are kept in the credential store of your system; in a browser they last until the tab is closed. With an AI that is a service, your question and what you chose to send go to that service.
 
 ## Asset Browser
 
@@ -363,11 +401,15 @@ In the Video workspace, strips on a timeline make a film.
 | Move | Drag a strip (it goes up a channel rather than overlap) |
 | Cut | K at the playhead |
 | Delete | X |
-| Transition | Select an overlapping strip, then Cross or Wipe |
+| Transition | Select an overlapping strip, then Cross, Gamma Cross or Wipe |
+| Select several | Shift + click |
+| Group into a meta strip, take apart | Ctrl + G, Ctrl + Alt + G |
+| Open a meta strip, leave it | Tab or double-click |
+| Switch the channel of a multicam strip | Select it, then 1 to 9 at the playhead |
 | Change frame | Drag on the ruler |
 | Zoom | Wheel |
 
-Strips are colour, text, image, scene, movie clip or sound. **Export Video** records a WebM file in real time. Sound plays but does not go into the exported file.
+Strips are colour, text, image, scene, movie clip, sound or adjustment layer. The panel on the right sets place, rotation, crop, speed, fades and blending, and stacks colour and blur modifiers; those of an adjustment layer work on everything below it. A sound strip shows its shape and is heard while playing. **Export Video** makes an MP4 or AVI at the Output tab's resolution, with the sound in it.
 
 ## Motion tracking
 
@@ -405,7 +447,7 @@ File › Append copies objects with their materials from another `.my3d` or `.bl
 
 ## Settings and shortcuts
 
-Preferences are six pages chosen from the list on the left, and **Restore Defaults** at the bottom left puts them back as they were. **Interface**: language, theme, interface scale (desktop), status bar, number of recent projects. **3D View**: grid, axis widget, tool names, gizmo size. **Navigation**: orbit, pan and zoom speed, wheel direction, right and left button drags. **Start and Tutorial**: start screen, tutorial question, background. **Packages**: the state of the outside package the program needs (the WebView2 Runtime), downloading and installing it, progress, stop. A failure asks whether to try again. **System**: undo steps, render threads, keys, add-ons. The installer also downloads and installs WebView2 by itself when it is missing, and asks whether to try again when that fails. The theme can also be changed from the top bar. In **Edit Keymap**, find an operator, click its key and press the new one. Backspace removes the key, Esc cancels, and a clash with another operator is marked.
+Preferences are pages chosen from the list on the left, and **Restore Defaults** at the bottom left puts them back as they were. **Interface**: language, theme, interface scale (desktop), status bar, number of recent projects. **3D View**: grid, axis widget, tool names, gizmo size. **Mouse and Selection**: the mouse style and selecting. **Navigation**: how orbit, pan and zoom work and how fast. **AI**: which AI and model, and what is sent. **Start and Tutorial**: start screen, tutorial question, background, and the scene a new project starts with (save the present one, or go back to the original). **Packages**: the state of the outside package the program needs (the WebView2 Runtime), downloading and installing it, progress, stop. A failure asks whether to try again. **System**: undo steps, render threads, keys, add-ons. The installer also downloads and installs WebView2 by itself when it is missing, and asks whether to try again when that fails. The theme can also be changed from the top bar. In **Edit Keymap**, find an operator, click its key and press the new one. Backspace removes the key, Esc cancels, and a clash with another operator is marked.
 
 | Action | Input |
 |---|---|

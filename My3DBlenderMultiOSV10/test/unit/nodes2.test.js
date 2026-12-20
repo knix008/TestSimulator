@@ -38,12 +38,13 @@ describe('more shader nodes', () => {
   });
   test('Wave stripes repeat; Brick has mortar and brick, offset every other row', () => {
     const at = (x) => runNode('TEX_WAVE', { Scale: 1, Vector: [x, 0, 0] }).Fac;
-    near(at(0.25), at(2.25));
-    assert.ok(at(0) < 0.1 && at(1) > 0.9, 'from dark to light over a unit');
+    near(at(0.25), at(0.25 + Math.PI / 10));
+    assert.ok(at(0) < 0.1 && at(Math.PI / 20) > 0.9, 'from dark to light over half a wave');
     const brick = (x, y) => runNode('TEX_BRICK', { Scale: 1, Vector: [x, y, 0] }).Fac;
-    assert.equal(brick(0.25, 0.125), 0, 'brick');
-    assert.equal(brick(0.5, 0.125), 1, 'mortar between two in a row');
-    assert.equal(brick(0.25, 0.375), 1, 'the next row is shifted: mortar here');
+    assert.equal(brick(0.25, 0.375), 0, 'brick');
+    assert.equal(brick(0.5, 0.375), 1, 'mortar between two in a row');
+    assert.equal(brick(0.5, 0.125), 0, 'the row before is shifted: a brick here');
+    assert.equal(brick(0.25, 0.125), 1, 'and mortar here');
   });
   test('Blackbody: low is red, high is blue; Wavelength peaks where it should', () => {
     const red = runNode('BLACKBODY', { Temperature: 1500 }).Color;

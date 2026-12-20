@@ -83,12 +83,12 @@ export function showError(title, detail) {
 export function ask({ title, message, buttons }) {
   return new Promise((resolve) => {
     let result = null;
-    let dialog;
-    openDialog({
+    // A button may be pressed before the window has finished opening: it closes as soon as it can.
+    const opened = openDialog({
       title, width: 440, height: 170, body: h('p', { className: 'ask-text' }, message),
-      actions: buttons.map(([id, label, primary]) => button(label, () => { result = id; dialog?.close(); }, { className: primary ? 'primary' : '', testid: `ask-${id}` })),
+      actions: buttons.map(([id, label, primary]) => button(label, () => { result = id; opened.then((d) => d?.close()); }, { className: primary ? 'primary' : '', testid: `ask-${id}` })),
       onClose: () => resolve(result),
-    }).then((d) => { dialog = d; });
+    });
   });
 }
 

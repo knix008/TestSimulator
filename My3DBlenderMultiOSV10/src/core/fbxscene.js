@@ -2,6 +2,7 @@
 // (formats.js holds the container reader and writer, and the plain list of world-space meshes the simple paths use.)
 // FBX cameras look along +X and lights along −Y: a quarter turn each, put on when writing and taken off when reading, as Blender does.
 // Checked against a real Blender: npm run verify:blender.
+import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import { bonePoseMatrices, createBone, restBoneMatrix } from './armature.js';
@@ -222,7 +223,8 @@ export function importFBXScene(doc, input) {
     const p = childOf(attribute, 'Properties70');
     const camera = defaultCamera();
     const film = prop(p, 'FilmWidth')?.[0];
-    if (film) camera.sensor = film * 25.4;
+    camera.fit = 'HORIZONTAL';
+    if (film) { camera.sensor = film * 25.4; camera.shiftX = (prop(p, 'FilmOffsetX')?.[0] ?? 0) / film; camera.shiftY = (prop(p, 'FilmOffsetY')?.[0] ?? 0) / film; }
     const focal = prop(p, 'FocalLength')?.[0];
     const fov = prop(p, 'FieldOfView')?.[0] ?? prop(p, 'FieldOfViewX')?.[0];
     if (focal) camera.lens = focal;
@@ -653,13 +655,14 @@ export function exportFBXScene(doc, { selectedOnly = false } = {}) {
         const c = { ...defaultCamera(), ...o.data };
         const r = doc.render ?? {};
         const [width, height] = [r.resX ?? 1920, r.resY ?? 1080];
-        const film = c.sensor / 25.4;
+        const { half, shift } = lensOf({ ...c, kind: 'PERSP' }, width, height);
+        const film = (2 * half * c.lens) / 25.4;
         w.node('NodeAttribute', [L(attribute), `${o.name}\0\u0001NodeAttribute`, 'Camera'], () => {
           p70([
             ['AspectRatioMode', 'enum', '', '', I(2)], ['AspectWidth', 'double', 'Number', '', D(width)], ['AspectHeight', 'double', 'Number', '', D(height)],
             ['FilmWidth', 'double', 'Number', '', D(film)], ['FilmHeight', 'double', 'Number', '', D((film * height) / width)], ['FilmAspectRatio', 'double', 'Number', '', D(width / height)],
-            ['ApertureMode', 'enum', '', '', I(3)], ['GateFit', 'enum', '', '', I(2)],
-            ['FieldOfView', 'FieldOfView', '', 'A', D((2 * Math.atan(c.sensor / 2 / c.lens)) / DEG)],
+            ['FilmOffsetX', 'Number', '', 'A', D((shift[0] * c.lens) / 25.4)], ['FilmOffsetY', 'Number', '', 'A', D((shift[1] * c.lens) / 25.4)], ['ApertureMode', 'enum', '', '', I(3)], ['GateFit', 'enum', '', '', I(2)],
+            ['FieldOfView', 'FieldOfView', '', 'A', D((2 * Math.atan(half)) / DEG)],
             ['FocalLength', 'double', 'Number', 'A', D(c.lens)],
             ['CameraProjectionType', 'enum', '', '', I(c.kind === 'ORTHO' ? 1 : 0)], ['OrthoZoom', 'double', 'Number', '', D(c.orthoScale)],
             ['NearPlane', 'double', 'Number', '', D(c.clipStart)], ['FarPlane', 'double', 'Number', '', D(c.clipEnd)],

@@ -2,6 +2,7 @@
 // on every frame, cameras and curves. Blender's ways are followed where Alembic leaves room: Y up with the object's own axes turned
 // as well, a camera turned a quarter about X to look down -Z as Maya's do (and its children turned back), times as frame ÷ fps.
 // Checked against a real Blender: npm run verify:blender.
+import { lensOf } from './lens.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { insertKey } from './anim.js';
 import {
@@ -105,7 +106,8 @@ export function importABCScene(doc, input) {
       const core = geom.get('.core') ? readSample(reader, geom.get('.core'), 0) : [];
       const camera = defaultCamera();
       if (core[0] > 0) camera.lens = core[0];
-      if (core[1] > 0) camera.sensor = core[1] * 10;
+      camera.fit = 'HORIZONTAL';
+      if (core[1] > 0) { camera.sensor = core[1] * 10; camera.shiftX = (core[2] || 0) / core[1]; camera.shiftY = (core[4] || 0) / core[1]; }
       if (core[14] > 0) camera.clipStart = core[14];
       if (core[15] > 0) camera.clipEnd = core[15];
       return addObject(doc, { type: 'CAMERA', name, data: camera });
@@ -339,7 +341,9 @@ export function exportABCScene(doc, { selectedOnly = false, start = null, end = 
     const wrap = (schema, children) => ({ name: `${label}Shape`, meta: geomMeta(schema), properties: [{ name: '.geom', compound: true, meta: { schema, schemaBaseType: 'AbcGeom_GeomBase_v1' }, children }], kids: [] });
     if (o.type === 'CAMERA') {
       const c = { ...defaultCamera(), ...o.data };
-      const core = [c.lens, c.sensor / 10, 0, (c.sensor / 10) * aspect, 0, 1, 0, 0, 0, 0, c.fStop ?? 2.8, c.focusDistance ?? 10, 0, 0.5, c.clipStart, c.clipEnd];
+      const { half, shift } = lensOf({ ...c, kind: 'PERSP' }, 1, aspect);
+      const film = (2 * half * c.lens) / 10;
+      const core = [c.lens, film, (shift[0] * c.lens) / 10, film * aspect, (shift[1] * c.lens) / 10, 1, 0, 0, 0, 0, c.fStop ?? 2.8, c.focusDistance ?? 10, 0, 0.5, c.clipStart, c.clipEnd];
       return { name: `${label}Shape`, meta: { schema: 'AbcGeom_Camera_v1', schemaObjTitle: 'AbcGeom_Camera_v1:.geom' }, properties: [{ name: '.geom', compound: true, meta: { schema: 'AbcGeom_Camera_v1' }, children: [{ name: '.core', pod: 'f64', extent: 16, bytes: asBytes(Float64Array.from(core)) }] }], kids: [] };
     }
     if (o.type === 'CURVE' && !(o.data?.bevelDepth > 0)) {

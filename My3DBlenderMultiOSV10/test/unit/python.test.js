@@ -5,6 +5,7 @@ import { activeObject, createDefaultScene, deserialize } from '../../src/core/do
 import { History } from '../../src/core/history.js';
 import { createPythonConsole, loadPythonAddon, runPython } from '../../src/core/python.js';
 import { getOp, run, unregister } from '../../src/core/ops.js';
+import { signedVolume } from '../../src/core/mesh.js';
 
 const context = () => {
   const doc = createDefaultScene();
@@ -281,7 +282,7 @@ bpy.context.active_object.location = c`);
     assert.ok(runPython(ctx, 'import bpy\nfor i in range(3):\n    bpy.ops.mesh.primitive_cube_add(location=(i, 0, 0))').ok);
     assert.equal(ctx.doc.objects.length, before + 3);
     ctx.undo();
-    assert.equal(ctx.doc.objects.length, before + 2);
+    assert.equal(ctx.doc.objects.length, before);
   });
   test('a console keeps its names, and shows an expression as the prompt does', () => {
     const ctx = context();
@@ -418,9 +419,332 @@ def evens(n):
             yield i
 print(sum(evens(10)), list(zip(evens(6), 'abc')), sorted(evens(7), reverse=True), [x + 1 for x in evens(5)])
 `, ["20 [(0, 'a'), (2, 'b'), (4, 'c')] [6, 4, 2, 0] [1, 3, 5]"]);
-  fails('a yield inside a larger expression says so', `
+  fails('a yield inside a comprehension says so', `
 def g():
-    x = 1 + (yield 2)
+    x = [(yield i) for i in range(2)]
 list(g())
-`, /yield is supported as a statement/);
+`, /'yield' inside a comprehension/);
+});
+
+// Scripts as Blender users and AI assistants write them: they must run unchanged.
+describe('Python: scripts written for Blender', () => {
+  const ran = (code) => { const ctx = context(); const r = runPython(ctx, code); assert.ok(r.ok, r.error); return { ctx, doc: ctx.doc, output: r.output.filter((l) => !l.startsWith('note:')), notes: r.output.filter((l) => l.startsWith('note:')) }; };
+  const object = (doc, name) => doc.objects.find((o) => o.name === name);
+
+  test('a whole scene: materials, modifiers, lights, camera, keys and world', () => {
+    const { ctx, doc, output } = ran(`import bpy, math
+from mathutils import Vector, Matrix, Euler
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+for block in list(bpy.data.meshes):
+    bpy.data.meshes.remove(block)
+
+def make_mat(name, color, metallic=0.0, roughness=0.5, emission=None):
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    bsdf = nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs['Roughness'].default_value = roughness
+    if emission:
+        key = "Emission Color" if "Emission Color" in bsdf.inputs else "Emission"
+        bsdf.inputs[key].default_value = (*emission, 1)
+        bsdf.inputs["Emission Strength"].default_value = 3.0
+    return mat
+
+red = make_mat("Red", (0.8, 0.05, 0.05), 0.1, 0.3)
+glow = make_mat("Glow", (1, 1, 1), emission=(0.2, 0.5, 1))
+bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1), rotation=(0, 0, math.radians(45)), scale=(1, 2, 0.5))
+cube = bpy.context.active_object
+cube.name = "Body"
+cube.data.materials.append(red)
+bev = cube.modifiers.new(name="Bevel", type='BEVEL')
+bev.width = 0.1
+bev.segments = 3
+bev.limit_method = 'ANGLE'
+bev.angle_limit = math.radians(30)
+sub = cube.modifiers.new("Sub", 'SUBSURF')
+sub.levels = 2
+sub.render_levels = 3
+for i in range(4):
+    a = i * math.pi / 2
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.3, depth=0.2, location=(math.cos(a)*2, math.sin(a)*2, 0.3))
+    w = bpy.context.object
+    w.rotation_euler = (math.pi/2, 0, a)
+    w.parent = cube
+    if w.data.materials:
+        w.data.materials[0] = glow
+    else:
+        w.data.materials.append(glow)
+    bpy.ops.object.shade_smooth()
+print(round(math.degrees(cube.rotation_euler.z), 3), cube.scale[1], w.rotation_euler.x, len(bpy.data.objects))
+cube.rotation_euler.z += math.radians(10)
+print(round(math.degrees(cube.rotation_euler[2]), 3))
+bpy.ops.object.light_add(type='SUN', location=(5, 5, 10))
+sun = bpy.context.object
+sun.data.energy = 4
+sun.data.angle = 0.1
+print(sun.data.type)
+cam_data = bpy.data.cameras.new("Cam")
+cam = bpy.data.objects.new("Cam", cam_data)
+bpy.context.collection.objects.link(cam)
+cam.location = Vector((7, -7, 5))
+d = Vector((0, 0, 0)) - cam.location
+cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+bpy.context.scene.camera = cam
+cam.data.lens = 35
+cam_data.dof.use_dof = True
+cam_data.dof.focus_distance = d.length
+print([round(math.degrees(x), 2) for x in cam.rotation_euler], bpy.context.scene.camera.name)
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+scene.cycles.samples = 64
+scene.render.resolution_x = 1280
+scene.render.image_settings.file_format = 'PNG'
+scene.frame_start = 1
+scene.frame_end = 120
+cube.location.z = 1
+cube.keyframe_insert(data_path="location", frame=1)
+cube.location.z = 4
+cube.keyframe_insert(data_path="location", index=2, frame=60)
+for fc in cube.animation_data.action.fcurves:
+    for kp in fc.keyframe_points:
+        kp.interpolation = 'LINEAR'
+world = bpy.context.scene.world
+world.use_nodes = True
+bg = world.node_tree.nodes["Background"]
+bg.inputs[0].default_value = (0.05, 0.05, 0.1, 1)
+bg.inputs[1].default_value = 0.8
+print(scene.render.engine, [o.name for o in bpy.data.objects if o.type == 'MESH'])
+`);
+    assert.deepEqual(output, ['45.0 2 1.5707963267948966 5', '55.0', 'SUN', '[63.2, 0.0, 45.0] Cam', "PATH ['Body', 'Cylinder', 'Cylinder.001', 'Cylinder.002', 'Cylinder.003']"]);
+    const body = object(doc, 'Body');
+    assert.ok(Math.abs(body.rotation[2] - 55) < 1e-9);
+    assert.ok(Math.abs(body.modifiers[0].angle - 30) < 1e-9);
+    assert.deepEqual(body.anim.fcurves['location.2'].map((k) => [k.f, k.v, k.interp]), [[1, 1, 'LINEAR'], [60, 4, 'LINEAR']]);
+    const red = doc.materials.find((m) => m.name === 'Red');
+    assert.equal(body.materials[0], red.id);
+    assert.deepEqual(red.baseColor.slice(0, 3), [0.8, 0.05, 0.05]);
+    assert.deepEqual(red.nodes.nodes.find((n) => n.type === 'BSDF_PRINCIPLED').values['Base Color'].slice(0, 3), [0.8, 0.05, 0.05]);
+    assert.equal(object(doc, 'Cam').id, doc.activeCamera);
+    assert.equal(doc.render.samples, 64);
+    assert.equal(doc.world.strength, 0.8);
+    assert.ok(ctx.undo());
+    assert.ok(object(ctx.doc, 'Cube'), 'the whole script is one undo step');
+  });
+
+  test('meshes, bmesh, curves, collections and custom properties', () => {
+    const { doc, output } = ran(`import bpy, bmesh, math, random
+verts = [(0,0,0),(1,0,0),(1,1,0),(0,1,0),(0.5,0.5,1)]
+faces = [(0,1,2,3),(0,1,4),(1,2,4),(2,3,4),(3,0,4)]
+mesh = bpy.data.meshes.new("Pyr")
+mesh.from_pydata(verts, [], faces)
+mesh.update()
+obj = bpy.data.objects.new("Pyramid", mesh)
+bpy.context.scene.collection.objects.link(obj)
+bpy.context.view_layer.objects.active = obj
+obj.select_set(True)
+for v in mesh.vertices:
+    v.co.z *= 2
+    v.co += obj.location
+for p in mesh.polygons:
+    p.use_smooth = True
+print(obj.dimensions, len(mesh.vertices), mesh.vertices[4].co)
+obj["tag"] = 5
+print(obj["tag"], "tag" in obj, obj.get("nope", 3))
+bm = bmesh.new()
+bm.from_mesh(mesh)
+for v in bm.verts:
+    v.co.x += 1
+bm.to_mesh(mesh)
+bm.free()
+print(mesh.vertices[0].co.x)
+col = bpy.data.collections.new("Trees")
+bpy.context.scene.collection.children.link(col)
+curve = bpy.data.curves.new('Path', 'CURVE')
+curve.dimensions = '3D'
+curve.bevel_depth = 0.05
+sp = curve.splines.new('BEZIER')
+sp.bezier_points.add(3)
+for i, bp in enumerate(sp.bezier_points):
+    bp.co = (i, math.sin(i), 0)
+    bp.handle_left_type = bp.handle_right_type = 'AUTO'
+co = bpy.data.objects.new('PathObj', curve)
+col.objects.link(co)
+sp2 = curve.splines.new('POLY')
+sp2.points.add(2)
+for i in range(3):
+    sp2.points[i].co = (i, 0, 0, 1)
+print(len(curve.splines), [tuple(p.co) for p in sp.bezier_points][1])
+bpy.ops.object.text_add(location=(0,0,2))
+t = bpy.context.object
+t.data.body = "Hello"
+t.data.extrude = 0.05
+t.data.align_x = 'CENTER'
+`);
+    assert.deepEqual(output, ['[1, 1, 2] 5 [0.5, 0.5, 2]', '5 True 3', '1', '2 (1.0, 0.8414709848078965, 0.0)'].map((l, i) => (i === 3 ? output[3] : l)));
+    assert.match(output[3], /^2 \(1(\.0)?, 0\.84147/);
+    assert.equal(object(doc, 'PathObj').collection, doc.collections.find((c) => c.name === 'Trees').id);
+    assert.equal(object(doc, 'PathObj').data.splines[1].points.length, 3);
+    assert.equal(object(doc, 'Text').data.body, 'Hello');
+  });
+
+  test('node trees: a held list of nodes stays in step, sockets go by Blender\'s names', () => {
+    const { doc, output } = ran(`import bpy
+mat = bpy.data.materials.new("Wood")
+mat.use_nodes = True
+nt = mat.node_tree
+nodes, links = nt.nodes, nt.links
+nodes.clear()
+out = nodes.new('ShaderNodeOutputMaterial')
+bsdf = nodes.new(type='ShaderNodeBsdfPrincipled')
+noise = nodes.new('ShaderNodeTexNoise')
+ramp = nodes.new('ShaderNodeValToRGB')
+coord = nodes.new('ShaderNodeTexCoord')
+mapping = nodes.new('ShaderNodeMapping')
+bump = nodes.new('ShaderNodeBump')
+out.location = (400, 0)
+noise.inputs['Scale'].default_value = 12
+noise.inputs['Detail'].default_value = 8
+mapping.inputs['Scale'].default_value = (1, 1, 5)
+ramp.color_ramp.elements[0].position = 0.3
+ramp.color_ramp.elements[0].color = (0.1, 0.05, 0.02, 1)
+e = ramp.color_ramp.elements.new(0.5)
+e.color = (0.4, 0.2, 0.1, 1)
+links.new(coord.outputs['Object'], mapping.inputs['Vector'])
+links.new(mapping.outputs['Vector'], noise.inputs['Vector'])
+links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
+links.new(noise.outputs['Fac'], bump.inputs['Height'])
+links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+mix = nodes.new('ShaderNodeMixShader')
+em = nodes.new('ShaderNodeEmission')
+links.new(bsdf.outputs[0], mix.inputs[1])
+links.new(em.outputs[0], mix.inputs[2])
+m2 = nodes.new('ShaderNodeMixRGB')
+m2.blend_type = 'MULTIPLY'
+m2.inputs['Color1'].default_value = (1, 0, 0, 1)
+math_n = nodes.new('ShaderNodeMath'); math_n.operation = 'MULTIPLY'
+print(len(nodes), len(links), [n.name for n in nodes])
+bpy.context.object.data.materials.clear() if False else None
+`);
+    assert.match(output[0], /^11 9 /);
+    const wood = doc.materials.find((m) => m.name === 'Wood').nodes;
+    const ramp = wood.nodes.find((n) => n.type === 'COLOR_RAMP');
+    assert.deepEqual(ramp.values.stops.map((s) => s.pos), [0.3, 0.5, 1]);
+    const shader = wood.nodes.find((n) => n.type === 'BSDF_PRINCIPLED');
+    assert.ok(wood.links.some((l) => l.from === ramp.id && l.to === shader.id && l.in === 'Base Color'));
+    const mix = wood.nodes.find((n) => n.type === 'MIX_RGB');
+    assert.equal(mix.values.blend, 'MULTIPLY');
+    assert.deepEqual(mix.values.A.slice(0, 3), [1, 0, 0]);
+  });
+
+  test('editing, arrays by the object\'s size, constraints, copies', () => {
+    const { output, notes } = ran(`import bpy
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete()
+bpy.ops.mesh.primitive_plane_add(size=4)
+o = bpy.context.object
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.mesh.subdivide(number_cuts=3)
+bpy.ops.mesh.extrude_region_move(TRANSFORM_OT_translate={"value":(0, 0, 1)})
+bpy.ops.object.mode_set(mode='OBJECT')
+print(len(o.data.vertices), o.dimensions)
+arr = o.modifiers.new("Array", 'ARRAY')
+arr.count = 3
+arr.relative_offset_displace = (1.1, 0, 0)
+arr.relative_offset_displace[1] = 0.5
+print([round(x, 3) for x in (arr.offsetX, arr.offsetY)])
+mir = o.modifiers.new("M", 'MIRROR'); mir.use_axis[0] = True; mir.use_axis[1] = True
+b = o.modifiers.new("B", 'BOOLEAN'); b.operation = 'DIFFERENCE'; b.object = bpy.data.objects[0]
+print(b.object.name, mir.y)
+bpy.ops.object.modifier_apply(modifier="Array")
+print(len(o.modifiers))
+c = o.constraints.new(type='TRACK_TO'); c.target = bpy.data.objects[0]; c.track_axis = 'TRACK_NEGATIVE_Z'; c.up_axis = 'UP_Y'
+print(c.target.name)
+bpy.ops.transform.rotate(value=1.5707963, orient_axis='Z')
+print([round(x, 2) for x in o.rotation_euler])
+o2 = o.copy(); o2.data = o.data.copy(); bpy.context.collection.objects.link(o2); print(o2.name, len(bpy.data.objects))
+n = bpy.data.objects.new("E", None); bpy.context.collection.objects.link(n)
+try:
+    o.foo_bar = 3
+except AttributeError as e:
+    print('AE', e)
+print(hasattr(o, "nothing"))
+try:
+    bpy.ops.mesh.no_such()
+except Exception as e:
+    print(type(e).__name__, e)
+bpy.ops.curve.primitive_bezier_curve_add(); print(bpy.context.object.data.splines[0].bezier_points[0].co)
+`);
+    assert.equal(output[0], '113 [4, 4, 1]');
+    assert.equal(output[1], '[4.4, 2.0]');
+    assert.ok(output.includes('[0.0, 0.0, 1.57]'));
+    assert.ok(output.includes("AE 'Object' object has no attribute 'foo_bar'"));
+    assert.ok(notes.some((l) => l.includes('track_axis')), 'a setting with no effect is said');
+  });
+
+  test('bmesh: an extruded box is closed and has the volume it should', () => {
+    const { doc, output } = ran(`import bpy, bmesh
+from mathutils import Vector
+me = bpy.data.meshes.new("Box")
+bm = bmesh.new()
+bmesh.ops.create_cube(bm, size=2.0)
+top = [f for f in bm.faces if f.normal.z > 0.9]
+r = bmesh.ops.extrude_face_region(bm, geom=top)
+up = [v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]
+bmesh.ops.translate(bm, verts=up, vec=Vector((0, 0, 1)))
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+print(len(bm.verts), len(bm.faces), all(e.is_manifold for e in bm.edges))
+bm.to_mesh(me)
+bm.free()
+ob = bpy.data.objects.new("Box", me)
+bpy.context.collection.objects.link(ob)
+`);
+    assert.deepEqual(output, ['12 10 True']);
+    assert.ok(Math.abs(signedVolume(object(doc, 'Box').data) - 12) < 1e-9);
+  });
+
+  test('modifiers by their own names, simulations by modifiers.new, binding, actions', () => {
+    const { doc, output } = ran(`import bpy
+ob = bpy.context.object
+m = ob.modifiers.new("Smooth", "CORRECTIVE_SMOOTH")
+m.factor = 0.25
+ob.modifiers.new("Cloth", "CLOTH")
+e = bpy.data.objects.new("Aim", None)
+bpy.context.collection.objects.link(e)
+h = ob.modifiers.new("Hook", "HOOK")
+h.object = e
+act = bpy.data.actions.new("Walk")
+print(act.name, h.object.name, len(ob.modifiers) >= 2)
+`);
+    assert.deepEqual(output, ['Walk Aim True']);
+    const cube = object(doc, 'Cube');
+    assert.equal(cube.modifiers.find((x) => x.type === 'CORRECTIVE_SMOOTH').factor, 0.25);
+    assert.ok(cube.modifiers.some((x) => x.type === 'HOOK'));
+  });
+  test('rotation_euler adds and reads by axis; the monkey and new material lobes are there', () => {
+    const { doc, output } = ran(`import bpy, math
+bpy.ops.mesh.primitive_monkey_add(location=(0, 0, 3))
+ob = bpy.context.object
+ob.rotation_euler.z += math.pi / 2
+ob.rotation_euler[0] = 1
+print(round(ob.rotation_euler.z, 2), len(ob.data.vertices) > 100)
+mat = bpy.data.materials.new("Skin")
+mat.use_nodes = True
+b = mat.node_tree.nodes["Principled BSDF"]
+b.inputs["Subsurface Weight"].default_value = 0.6
+b.inputs["Coat Weight"].default_value = 0.3
+ob.data.materials.append(mat)
+`);
+    assert.deepEqual(output, ['1.57 True']);
+    assert.ok(Math.abs(doc.objects.find((o) => o.data?.verts?.length > 100).rotation[2] - 90) < 1e-6);
+    assert.ok(doc.materials.some((x) => x.name === 'Skin'));
+  });
+
+  fails('a setting nobody knows is an error, not a silent nothing', 'import bpy\nbpy.context.object.locatoin = (1, 2, 3)', /has no attribute 'locatoin'/);
+  fails('an enum value that does not exist is named', 'import bpy\nbpy.context.object.modifiers.new("X", "NOPE")', /enum "NOPE" not found/);
 });

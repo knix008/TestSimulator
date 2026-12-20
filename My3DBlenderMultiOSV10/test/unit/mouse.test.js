@@ -1,0 +1,98 @@
+// The mouse table: presets, the user's own cells, what a press means, the hints, lasso geometry.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, dragAction, flatAction, insideLasso, migrateMouse, mouseHints, setBinding,
+  setSelectButton, wheelAction,
+} from '../../src/core/mouse.js';
+
+const ev = (button, mods = '') => ({ button, shiftKey: mods.includes('S'), ctrlKey: mods.includes('C'), altKey: mods.includes('A'), deltaY: 120, deltaMode: 0 });
+const settings = (preset = 'standard') => { const s = {}; applyMousePreset(s, preset); return s; };
+
+describe('mouse table', () => {
+  test('every preset fills every cell with an action that button can do, and has names and a tip in both languages', () => {
+    for (const [id, p] of Object.entries(MOUSE_PRESETS)) {
+      for (const b of BUTTONS) for (const m of MODIFIERS) assert.ok(actionsFor(b)[p.bindings[bindingKey(b, m)]], `${id} ${m}+${b}`);
+      assert.ok(p.en && p.ko && p.tipEn && p.tipKo, id);
+    }
+  });
+  test('with every preset the view can be turned, moved and zoomed, and things can be selected by a drag', () => {
+    for (const id of Object.keys(MOUSE_PRESETS)) {
+      const values = Object.values(bindingsOf(settings(id)));
+      for (const need of ['orbit', 'zoom', 'select']) assert.ok(values.includes(need), `${id}: ${need}`);
+      assert.ok(values.some((v) => v.startsWith('pan')), `${id}: pan`);
+    }
+  });
+  test('standard: right drag orbits, Shift pans, Ctrl zooms; Blender: the right button is left to the menu', () => {
+    const s = settings();
+    assert.deepEqual([ev(2), ev(2, 'S'), ev(2, 'C'), ev(1), ev(0), ev(0, 'S'), ev(0, 'C')].map((e) => dragAction(s, e)), ['orbit', 'pan', 'zoom', 'orbit', 'select', 'select-add', 'select-sub']);
+    const b = settings('classic');
+    assert.equal(dragAction(b, ev(2)), 'none');
+    assert.equal(dragAction(b, ev(1)), 'orbit');
+  });
+  test('Alt + left stands in for the middle button, with Shift and Ctrl as well', () => {
+    const s = settings();
+    assert.deepEqual([ev(0, 'A'), ev(0, 'AS'), ev(0, 'AC')].map((e) => dragAction(s, e)), ['orbit', 'pan', 'zoom']);
+  });
+  test('changing a cell makes the table the user\'s own; changing it back makes it the preset again', () => {
+    const s = settings();
+    setBinding(s, 'MIDDLE', '', 'pan');
+    assert.equal(s.mousePreset, 'custom');
+    assert.equal(dragAction(s, ev(1)), 'pan');
+    assert.equal(dragAction(s, ev(2)), 'orbit', 'the other cells stay');
+    setBinding(s, 'MIDDLE', '', 'orbit');
+    assert.equal(s.mousePreset, 'standard');
+    assert.equal(s.mouseBindings, null);
+    assert.equal(setBinding(s, 'MIDDLE', '', 'explode'), false);
+  });
+  test('the old switches become a table once', () => {
+    const a = migrateMouse({ rightDragNav: false });
+    assert.equal(a.mousePreset, 'classic');
+    const b = migrateMouse({ leftDrag: 'orbit', emulate3: false });
+    assert.equal(b.mousePreset, 'custom');
+    assert.equal(dragAction(b, ev(0)), 'orbit');
+    assert.equal(dragAction(b, ev(0, 'A')), 'none');
+    assert.ok(!('leftDrag' in b) && !('emulate3' in b));
+    const c = migrateMouse({ mousePreset: 'cad', leftDrag: 'orbit' });
+    assert.equal(c.mousePreset, 'cad', 'never twice');
+  });
+  test('clicks: the select button selects, the other opens the menu or places the cursor', () => {
+    const s = settings();
+    assert.deepEqual([ev(0), ev(2), ev(2, 'S')].map((e) => clickRole(s, e)), ['select', 'menu', 'cursor']);
+    setSelectButton(s, 'right');
+    assert.deepEqual([ev(0), ev(2)].map((e) => clickRole(s, e)), ['cursor', 'select']);
+    s.selectButton = 'left';
+    s.shiftRightCursor = false;
+    assert.equal(clickRole(s, ev(2, 'S')), 'menu');
+  });
+  test('the wheel follows its row, and a pinch always zooms', () => {
+    const s = settings('touchpad');
+    assert.deepEqual([ev(0), ev(0, 'S'), ev(0, 'C')].map((e) => wheelAction(s, e)), ['orbit', 'pan', 'zoom']);
+    setBinding(s, 'WHEEL', 'CTRL', 'none');
+    assert.equal(wheelAction(s, { ctrlKey: true, deltaY: 2.5, deltaMode: 0 }), 'zoom');
+  });
+  test('flat editors move with whatever turns the 3D view, and always with the middle button', () => {
+    const s = settings();
+    assert.deepEqual([ev(1), ev(0, 'A'), ev(2), ev(0), ev(1, 'C')].map((e) => flatAction(s, e)), ['pan', 'pan', 'pan', null, 'zoom']);
+    setBinding(s, 'MIDDLE', '', 'none');
+    assert.equal(flatAction(s, ev(1)), 'pan');
+    assert.equal(flatAction(settings('classic'), ev(2)), null, 'the menu keeps the right button');
+  });
+  test('the hints say what the table does', () => {
+    const find = (s, role) => { const g = mouseHints(s).find((x) => x.role === role); return g && [g.modifier, g.button].filter(Boolean).join('+'); };
+    assert.deepEqual(['select', 'orbit', 'pan', 'menu'].map((r) => find(settings(), r)), ['LEFT', 'RIGHT', 'Shift+RIGHT', 'RIGHT']);
+    assert.deepEqual(['orbit', 'pan'].map((r) => find(settings('classic'), r)), ['MIDDLE', 'Shift+MIDDLE']);
+    assert.deepEqual(['orbit', 'pan'].map((r) => find(settings('cad'), r)), ['Shift+MIDDLE', 'MIDDLE']);
+    assert.equal(find(settings('rightselect'), 'select'), 'RIGHT');
+    assert.equal(find(settings('rightselect'), 'menu'), undefined);
+  });
+  test('a lasso holds what it goes round; selections are set, added to and taken from', () => {
+    const l = [[0, 0], [10, 0], [10, 10], [5, 5], [0, 10]];
+    assert.ok(insideLasso(l, 2, 5));
+    assert.ok(!insideLasso(l, 5, 8), 'the notch is outside');
+    assert.ok(!insideLasso(l, 20, 5));
+    assert.deepEqual(combine([1, 2], [2, 3], 'set'), [2, 3]);
+    assert.deepEqual(combine([1, 2], [2, 3], 'add'), [1, 2, 3]);
+    assert.deepEqual(combine([1, 2], [2, 3], 'sub'), [1]);
+  });
+});

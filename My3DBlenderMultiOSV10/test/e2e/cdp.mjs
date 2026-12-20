@@ -1,6 +1,6 @@
 // A minimal Chrome DevTools Protocol client (Node 22 WebSocket, no
 // dependencies) and helpers to start the web build in headless Edge/Chrome.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -133,6 +133,15 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-features=EdgeSync,msEdgeSyncFeature',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank',
   ], { stdio: 'ignore' });
+  // Killing the process that was started leaves the browser itself running on Windows: its own "close" ends all of it, and when
+  // that cannot be said (a crash, Ctrl+C, a time limit) the whole process tree goes.
+  const killTree = () => {
+    if (browser.exitCode !== null || browser.signalCode !== null) return;
+    if (process.platform === 'win32') spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(browser.pid)], { stdio: 'ignore' });
+    else browser.kill('SIGKILL');
+  };
+  process.once('exit', killTree);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(1));
   const target = await waitFor(async () => {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return list.find((item) => item.type === 'page');
@@ -146,8 +155,7 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
   await cdp.send('Page.navigate', { url });
   await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
   const stop = () => {
-    cdp.close();
-    browser.kill();
+    cdp.send('Browser.close').catch(() => {});
     setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
   };
   return { cdp, browser, errors, stop };
@@ -159,5 +167,6 @@ export async function startVite(root) {
   const vite = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: root, stdio: 'ignore', env: { ...process.env, BROWSER: 'none', MY3D_NO_HMR: '1' } });
   const url = `http://127.0.0.1:${port}/`;
   await waitFor(async () => (await fetch(url)).ok, 30000);
+  process.once('exit', () => vite.kill());
   return { url, stop: () => vite.kill() };
 }

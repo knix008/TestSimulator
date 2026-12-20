@@ -48,6 +48,7 @@ export const FEATURE_TESTS = {
   'ui.preferences': [
     'web › preferences and about open and close; preferences change the undo limit',
     'web › Preferences: the settings really work: right-drag, speeds, wheel direction, grid, axis widget, left drag',
+    'web › Startup scene: saved from the menu, new files start from it, the factory one comes back',
     'web › Preferences: the settings button is a gear; every page shows all of itself without a scroll bar',
   ],
   'ui.keymap_edit': [
@@ -60,6 +61,9 @@ export const FEATURE_TESTS = {
     'editors › Add Gear: on, used, off',
     'editors › a JavaScript add-on',
     'editors › a broken add-on is an error to show, and leaves nothing behind',
+    'pyui › a panel draws labels, properties, rows and operators; what is typed lands in the document and is saved with it',
+    'pyui › menus: what is appended comes out, and goes when the add-on is turned off',
+    'web › Add-on panels: the sidebar shows it, its fields set the operator, the Add menu has its entry',
     'web › Add-ons: turning one on adds its operator to the Edit menu and F3; off takes it away',
   ],
   'ui.asset_browser': [
@@ -302,6 +306,8 @@ export const FEATURE_TESTS = {
     'web › Snapping: the magnet, a target, and G lands on the other object',
   ],
   'mesh.custom_normals': [
+    'particles › corner by corner: only the corners of the chosen faces change',
+    'particles › merging, splitting, smoothing and resetting',
     'tools › custom normals override the shading and aim at a point',
     'tools › sharp edges split smooth normals; the rest stay shared',
   ],
@@ -368,6 +374,57 @@ export const FEATURE_TESTS = {
   ],
   'mod.lattice': [
     'scene › lattice moves points inside by its deformed corners',
+  ],
+  'mod.curve': [
+    'modifiers › curve: a straight curve along X changes nothing; a quarter circle bends a bar round it',
+  ],
+  'mod.hook': [
+    'modifiers › hook: made from the selected vertices, it moves only them, and holds on from where it was bound',
+  ],
+  'mod.warp': [
+    'modifiers › warp: what is near the first object goes where the second one is, fading with distance',
+  ],
+  'mod.laplaciansmooth': [
+    'modifiers › laplacian smooth: takes the bumps off a sphere, keeps its volume and does not blow up at a large factor',
+  ],
+  'mod.corrective_smooth': [
+    'modifiers › corrective smooth: a mesh that was not deformed stays as it is; a sharp jump is eased',
+  ],
+  'mod.mesh_deform': [
+    'modifiers › mesh deform: moving the cage moves what is inside with it, turning it turns it',
+  ],
+  'mod.surface_deform': [
+    'modifiers › surface deform: a patch rides on the sheet it is bound to',
+  ],
+  'mod.explode': [
+    'modifiers › explode: whole before the burst, then every face flies off in one piece',
+  ],
+  'mod.particle_instance': [
+    'modifiers › particle instance: one copy of the mesh at every particle',
+  ],
+  'mod.weighted_normal': [
+    'modifiers › weighted normal: the flat faces of a bevelled cube shade flat',
+  ],
+  'mod.normal_edit': [
+    'modifiers › normal edit: radial normals on a cube point away from its middle, directional ones at the object',
+  ],
+  'mod.data_transfer': [
+    'modifiers › data transfer: weights, colours, UVs and normals come from the nearest place on the other mesh',
+  ],
+  'mod.uv_project': [
+    'modifiers › UV project: from an empty a size-2 square fills the picture; a camera projects by its lens',
+  ],
+  'mod.uv_warp': [
+    'modifiers › UV warp turns about its centre, scales and moves',
+  ],
+  'mod.vertex_weight_edit': [
+    'modifiers › vertex weights: edited by a curve, mixed from two groups, set by nearness',
+  ],
+  'mod.vertex_weight_mix': [
+    'modifiers › vertex weights: edited by a curve, mixed from two groups, set by nearness',
+  ],
+  'mod.vertex_weight_proximity': [
+    'modifiers › vertex weights: edited by a curve, mixed from two groups, set by nearness',
   ],
   'mod.armature': [
     'scene › the armature modifier reads pose through the scene',
@@ -446,6 +503,10 @@ export const FEATURE_TESTS = {
     'web › vertex and weight paint leave data on the mesh',
   ],
   'paint.texture': [
+    'drawing › cloning, smearing and softening over a surface read from where it really is, across UV islands',
+    'drawing › a stencil repeats under the brush, as colour or as mask, and turns',
+    'drawing › layer operators: the first one keeps the picture, removing and moving change it, flattening leaves one picture',
+    'web › Texture paint: layers, a stencil and cloning from the sidebar',
     'tools › a surface dab paints the texels of the 3D neighbourhood, across UV islands',
     'tools › Add Paint Texture wires an image to Base Color and unwraps if needed',
     'tools › a dab in image space paints round, with its centre the strongest',
@@ -474,6 +535,9 @@ export const FEATURE_TESTS = {
     'web › Image Editor: New Image, the brush paints where the mouse is',
   ],
   'image.paint': [
+    'drawing › a selection keeps paint inside it',
+    'drawing › layers: order, opacity, blending, and a see-through place shows what is below',
+    'web › Image Editor: a selection keeps paint inside, and layers open from the header',
     'tools › image.new makes a valid PNG in the document',
     'tools2 › soften blurs an edge and leaves flat areas',
     'tools2 › smear drags colour along the stroke; clone copies from an offset',
@@ -495,6 +559,7 @@ export const FEATURE_TESTS = {
     'engine › a checker plugged into base colour follows position',
     'nodes2 › Fresnel: low head on, one at the edge; Layer Weight likewise',
     'nodes2 › Bump bends the normal through a real tree, and only where the height changes',
+    'surface › the Principled node carries them, Mix Shader blends them, and a material keeps them when it gets nodes',
   ],
   'shade.world': [
     'engine › world: background colour and a sky that depends on direction',
@@ -541,6 +606,10 @@ export const FEATURE_TESTS = {
     'web › Rendering: pictures reach the GPU engine, passes reach the result, and the menu writes a playable MP4',
   ],
   'render.passes': [
+    'tools2 › vector: a thing that moves leaves how far, in pixels, and so does a moving camera',
+    'tools2 › a shadow catcher is clear but for its shadow',
+    'tools2 › a material hands out a value by name',
+    'web › Render passes: motion, a shadow catcher and an AOV reach the compositor',
     'tools2 › colour times light, glow and world add up to the image; each light group to its own share',
     'tools2 › cryptomatte: shares per pixel add to one where something is hit, and a matte picks one object out',
     'tools2 › mist rises with distance by the falloff, AO darkens in a corner, and the object index comes from the object',
@@ -553,6 +622,8 @@ export const FEATURE_TESTS = {
     'web › A failing video encoder costs nothing: the next one or AVI still gets every frame',
   ],
   'render.volumes': [
+    'lines › fog between a lamp and the floor darkens the floor',
+    'lines › a coloured absorbing volume throws a shadow of its colour',
     'simulation › a fog box dims what is behind it, by Beer-Lambert',
     'simulation › light scatters in a volume: a lit fog is brighter than a dark one',
     'tools2 › a volume shader fills its mesh, evaluated per cell, and a surface-less material hides the mesh',
@@ -562,9 +633,17 @@ export const FEATURE_TESTS = {
     'engine › glare adds light round what is over the threshold',
     'engine › blur spreads a bright pixel and keeps the total',
     'nodes2 › a compositor tree with these nodes runs',
+    'comp › every keyer takes a green screen away and leaves the subject',
+    'comp › mattes: box, ellipse, grown, shrunk and between two edges',
+    'comp › filters keep an even picture even, and edges show up in the edge ones',
+    'comp › pixels that move: displace, corner pin, map UV, vector blur',
     'web › compositor tree: Use Nodes, then a render passes through it',
   ],
   'render.freestyle': [
+    'lines › edges are joined into lines, rings and forks apart',
+    'lines › dashes, thinner ends and a wobble change a line',
+    'lines › a second set of lines goes over the first with its own colour',
+    'web › Grease pencil: a hook follows its object, line art from the camera; line sets on the Render tab',
     'simulation › a cube has its silhouette and creases; a closed mesh no borders',
     'simulation › an edge behind something is not drawn',
     'simulation › it paints the given colour over the image, and does nothing when off',
@@ -663,6 +742,11 @@ export const FEATURE_TESTS = {
     'tools2 › pressure swells a closed shape; none leaves it to sag',
   ],
   'phys.particles': [
+    'particles › keyed ones pass through each target in turn, at any frame',
+    'particles › a flock keeps apart, comes to fly one way, and goes to its goal',
+    'particles › liquid fills a box instead of lying in one layer',
+    'particles › hair swings behind a moving head and keeps its length',
+    'web › Particles: flocks, targets and swinging hair from the panel',
     'engine › particles: born over time, repeatable, fall ballistically, end at their lifetime',
     'engine › hair gives a strand per particle at any frame',
     'physics2 › baked particles bounce off a floor, stay above it, and are the same each time',
@@ -696,6 +780,16 @@ export const FEATURE_TESTS = {
     'tools2 › a wave canvas dips under a brush and the dip spreads and dies away',
   ],
   'gp.draw': [
+    'lines › a hook carries points with its object, nearer ones more',
+    'lines › a lattice and a shrinkwrap bend it',
+    'lines › an armature moves points by weights named after its bones, or by the nearest bone without any',
+    'lines › an outline goes round the stroke, and modifiers without their object change nothing',
+    'lines › line art draws what the camera sees, and again replaces it',
+    'web › Grease pencil: a hook follows its object, line art from the camera; line sets on the Render tab',
+    'drawing › a click inside a circle fills it; outside, or on the line, nothing',
+    'drawing › a modifier with a group moves points by their weight',
+    'drawing › time, colour and envelope',
+    'web › Grease pencil: fill, colour and weight by dragging',
     'tools2 › a stroke becomes a ribbon, and with fill also its inside',
     'tools2 › erase cuts a stroke in two and removes what is left too short',
     'tools2 › operators work on the active layer, and a drawing converts and renders',
@@ -712,6 +806,9 @@ export const FEATURE_TESTS = {
     'web › Console evaluates an expression and runs an operator',
   ],
   'ed.python': [
+    'pyui › in sums, calls, lists, conditions and loops, in the order written',
+    'python › a whole scene: materials, modifiers, lights, camera, keys and world',
+    'python › bmesh: an extruded box is closed and has the volume it should',
     'python › a generator runs lazily, a value at a time',
     'python › send gives a value back to the paused yield; the return value comes with StopIteration',
     'python › yield from hands over to another generator and gets its return value',
@@ -738,9 +835,18 @@ export const FEATURE_TESTS = {
     'web › Properties: the tab says what it is, and a search finds a setting, even in a folded panel',
   ],
   'ed.sequencer': [
+    'lines › shows the channel it looks at, and is cut where the camera changes',
+    'web › Sequencer: a multicam strip switches channels with the number keys',
+    'sequencer › a meta strip shows and sounds as the strips it holds, moved, cut and taken apart',
+    'web › Sequencer: strips go into a meta strip, which opens and closes, and a sound shows its shape',
     'editors › cutting: two strips that show the same frames as the one',
     'editors › the higher channel covers the lower; opacity lets it through',
     'editors › a cross fades across the overlap, from one strip to the other',
+    'sequencer › strips turn, flip, crop, fade and blend',
+    'sequencer › a stack of modifiers works in order, and an adjustment strip works on what is below',
+    'sequencer › sound: placed in time, louder, panned, faster, faded, held at full scale',
+    'sequencer › MP4 with a sound track: both tracks read back, and the sound lies behind the pictures',
+    'web › Sequencer: the exported video has the pictures and the sound',
     'web › Sequencer: strips made from the menu, a real drag moves one, K cuts, the preview shows it',
   ],
   'ed.clip': [

@@ -7,12 +7,21 @@
 // context holding that vertex.
 import { addFace, cloneMesh, compact, coneMesh, createMesh, cubeMesh, cylinderMesh, faceArea, faceNormal, gridMesh, icoSphereMesh, uvSphereMesh, v3, vertexNormals } from './mesh.js';
 import { catmullClark } from './modifiers.js';
-import { DEFAULT_OSL, oslShader } from './osl.js';
+import { DEFAULT_OSL } from './osl.js';
+import { runScript, scriptSockets } from './oslnode.js';
 import { booleanMesh } from './csg.js';
 import { extrudeIndividual, flipNormals, mergeByDistance, recalcNormals } from './meshops.js';
 import { fbm, voronoi } from './noise.js';
 import { moreNodes } from './nodes-more.js';
-import { CRYPTO_RANKS, LIGHT_PASSES, cryptoMatte } from './passes.js';
+import { compositorNodes } from './nodes-comp.js';
+import { OLD_VECTOR, shadeNodes } from './nodes-shade.js';
+import { clipNodes } from './nodes-clip.js';
+import { denoiseNodes } from './nodes-denoise.js';
+import { installGeometryNodes, isFirstTree, syncZones, upgradeGeometry } from './gn/index.js';
+import { geometryOf } from './gn/output.js';
+import { CRYPTO_RANKS, DATA_PASSES, LIGHT_PASSES, cryptoMatte } from './passes.js';
+import { flatPicture, runWithPictures } from './picturesockets.js';
+import { mixExtras, pickExtras } from './surface.js';
 
 const V = (name, def = 0, extra = {}) => ({ name, type: 'VALUE', def, ...extra });
 const C = (name, def = [0.8, 0.8, 0.8]) => ({ name, type: 'COLOR', def });
@@ -99,19 +108,26 @@ const emptyImage = (w = 1, h = 1) => ({ width: w, height: h, data: new Float32Ar
 export const NODE_TYPES = {
   // ── Shader: output and BSDFs
   OUTPUT_MATERIAL: { en: 'Material Output', ko: '재질 출력', cat: 'Output', kinds: ['SHADER'], inputs: [S('Surface'), S('Volume'), N('Displacement')], outputs: [], output: true, run: () => ({}) },
+  OUTPUT_AOV: { en: 'AOV Output', ko: 'AOV 출력', cat: 'Output', kinds: ['SHADER'], inputs: [C('Color', [0, 0, 0]), V('Value', 0)], outputs: [], props: { name: '' }, run: () => ({}) },
   OUTPUT_WORLD: { en: 'World Output', ko: '월드 출력', cat: 'Output', kinds: ['WORLD'], inputs: [S('Surface')], outputs: [], output: true, run: () => ({}) },
   BSDF_PRINCIPLED: {
     en: 'Principled BSDF', ko: '프린시펄드 BSDF', cat: 'Shader', kinds: ['SHADER'],
-    inputs: [C('Base Color'), V('Metallic', 0), V('Roughness', 0.5), V('IOR', 1.45), V('Specular', 0.5), V('Transmission', 0), V('Alpha', 1), C('Emission', [0, 0, 0]), V('Emission Strength', 1), N('Normal', null)],
+    inputs: [C('Base Color'), V('Metallic', 0), V('Roughness', 0.5), V('IOR', 1.45), V('Specular', 0.5), V('Transmission', 0), V('Alpha', 1), C('Emission', [0, 0, 0]), V('Emission Strength', 1), N('Normal', null),
+      V('Coat Weight', 0), V('Coat Roughness', 0.03), V('Coat IOR', 1.5), C('Coat Tint', [1, 1, 1]), V('Sheen Weight', 0), V('Sheen Roughness', 0.5), C('Sheen Tint', [1, 1, 1]),
+      V('Subsurface Weight', 0), N('Subsurface Radius', [1, 0.2, 0.1]), V('Subsurface Scale', 0.05), V('Anisotropic', 0), V('Anisotropic Rotation', 0)],
     outputs: [S('BSDF')],
     run: (input) => {
       const e = input('Emission');
       const k = input('Emission Strength');
-      return { BSDF: { baseColor: input('Base Color'), metallic: input('Metallic'), roughness: input('Roughness'), ior: input('IOR'), specular: input('Specular'), transmission: input('Transmission'), alpha: input('Alpha'), emission: [e[0] * k, e[1] * k, e[2] * k], normal: input('Normal', null) } };
+      return { BSDF: { baseColor: input('Base Color'), metallic: input('Metallic'), roughness: input('Roughness'), ior: input('IOR'), specular: input('Specular'), transmission: input('Transmission'), alpha: input('Alpha'), emission: [e[0] * k, e[1] * k, e[2] * k], normal: input('Normal', null),
+        ...pickExtras({
+          coat: input('Coat Weight'), coatRoughness: input('Coat Roughness'), coatIor: input('Coat IOR'), coatTint: input('Coat Tint'), sheen: input('Sheen Weight'), sheenRoughness: input('Sheen Roughness'), sheenTint: input('Sheen Tint'),
+          subsurface: input('Subsurface Weight'), subsurfaceRadius: input('Subsurface Radius'), subsurfaceScale: input('Subsurface Scale'), anisotropic: input('Anisotropic'), anisotropicRotation: input('Anisotropic Rotation'),
+        }) } };
     },
   },
   BSDF_DIFFUSE: { en: 'Diffuse BSDF', ko: '디퓨즈 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Roughness', 0)], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: 1, specular: 0 } }) },
-  BSDF_GLOSSY: { en: 'Glossy BSDF', ko: '글로시 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Roughness', 0.2)], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), metallic: 1, roughness: input('Roughness'), specular: 1 } }) },
+  BSDF_GLOSSY: { en: 'Glossy BSDF', ko: '글로시 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color'), V('Roughness', 0.2), V('Anisotropy', 0), V('Rotation', 0)], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), metallic: 1, roughness: input('Roughness'), specular: 1, ...pickExtras({ anisotropic: input('Anisotropy'), anisotropicRotation: input('Rotation') }) } }) },
   BSDF_GLASS: { en: 'Glass BSDF', ko: '유리 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color', [1, 1, 1]), V('Roughness', 0), V('IOR', 1.45)], outputs: [S('BSDF')], run: (input) => ({ BSDF: { ...emptyBsdf(), baseColor: input('Color'), roughness: input('Roughness'), ior: input('IOR'), transmission: 1, specular: 0.5 } }) },
   EMISSION: { en: 'Emission', ko: '방출', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color', [1, 1, 1]), V('Strength', 1)], outputs: [S('Emission')], run: (input) => { const c = input('Color'); const k = input('Strength'); return { Emission: { ...emptyBsdf(), emission: [c[0] * k, c[1] * k, c[2] * k] } }; } },
   TRANSPARENT: { en: 'Transparent BSDF', ko: '투명 BSDF', cat: 'Shader', kinds: ['SHADER'], inputs: [C('Color', [1, 1, 1])], outputs: [S('BSDF')], run: () => ({ BSDF: { ...emptyBsdf(), alpha: 0 } }) },
@@ -121,7 +137,7 @@ export const NODE_TYPES = {
       const t = clamp01(input('Fac'));
       const [a, b] = [input('Shader 1') ?? emptyBsdf(), input('Shader 2') ?? emptyBsdf()];
       const m = (x, y) => x + (y - x) * t;
-      return { Shader: { baseColor: mix3(a.baseColor, b.baseColor, t), metallic: m(a.metallic, b.metallic), roughness: m(a.roughness, b.roughness), specular: m(a.specular, b.specular), ior: m(a.ior, b.ior), transmission: m(a.transmission, b.transmission), alpha: m(a.alpha, b.alpha), emission: mix3(a.emission, b.emission, t), normal: t < 0.5 ? a.normal ?? b.normal : b.normal ?? a.normal } };
+      return { Shader: { baseColor: mix3(a.baseColor, b.baseColor, t), metallic: m(a.metallic, b.metallic), roughness: m(a.roughness, b.roughness), specular: m(a.specular, b.specular), ior: m(a.ior, b.ior), transmission: m(a.transmission, b.transmission), alpha: m(a.alpha, b.alpha), emission: mix3(a.emission, b.emission, t), normal: t < 0.5 ? a.normal ?? b.normal : b.normal ?? a.normal, ...mixExtras(a, b, t) } };
     },
   },
   BACKGROUND: { en: 'Background', ko: '배경', cat: 'Shader', kinds: ['WORLD'], inputs: [C('Color', [0.05, 0.05, 0.05]), V('Strength', 1)], outputs: [S('Background')], run: (input) => { const c = input('Color'); const k = input('Strength'); return { Background: { emission: [c[0] * k, c[1] * k, c[2] * k] } }; } },
@@ -178,15 +194,9 @@ export const NODE_TYPES = {
   NG_INPUT: { en: 'Group Input', ko: '그룹 입력', cat: 'Group', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], hidden: true, inputs: [], outputs: [],
     run: (input, node, ctx) => new Proxy({}, { get: (_, name) => (typeof name === 'string' ? ctx.groupInput?.(name) : undefined) }) },
   NG_OUTPUT: { en: 'Group Output', ko: '그룹 출력', cat: 'Group', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], hidden: true, inputs: [], outputs: [], run: () => ({}) },
-  SCRIPT_OSL: { en: 'Script (OSL)', ko: '스크립트 (OSL)', cat: 'Texture', kinds: ['SHADER'], inputs: [], outputs: [], props: { source: DEFAULT_OSL },
-    run: (input, node, ctx) => {
-      const { shader } = oslShader(node.values.source ?? '');
-      if (!shader) return {};
-      const values = {};
-      for (const s of shader.inputs) values[s.name] = input(s.name, undefined) ?? s.def;
-      const P = ctx.position ?? [0, 0, 0];
-      return shader.run(values, { P, N: ctx.normal ?? [0, 0, 1], I: [0, 0, 0], u: ctx.uv?.[0] ?? 0, v: ctx.uv?.[1] ?? 0 });
-    } },
+  REROUTE: { en: 'Reroute', ko: '리루트', cat: 'Layout', bl: 'NodeReroute', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], inputs: [{ name: 'Input', type: 'VALUE' }], outputs: [{ name: 'Output', type: 'VALUE' }], props: { type: 'VALUE' }, run: (input) => ({ Output: input('Input') }) },
+  FRAME: { en: 'Frame', ko: '프레임', cat: 'Layout', bl: 'NodeFrame', kinds: ['SHADER', 'WORLD', 'GEOMETRY', 'COMPOSITOR'], inputs: [], outputs: [], props: { width: 320, height: 220, color: [0.06, 0.09, 0.12] }, run: () => ({}) },
+  SCRIPT_OSL: { en: 'Script (OSL)', ko: '스크립트 (OSL)', cat: 'Texture', kinds: ['SHADER', 'WORLD'], inputs: [], outputs: [], props: { source: DEFAULT_OSL }, run: (input, node, ctx) => runScript(input, node, ctx, { types: NODE_TYPES, emptyBsdf }) },
   TEX_IMAGE: { en: 'Image Texture', ko: '이미지 텍스처', cat: 'Texture', kinds: ['SHADER', 'WORLD'], inputs: [N('Vector')], outputs: [C('Color'), V('Alpha')], props: { image: null },
     run: (input, node, ctx) => {
       const img = ctx.images?.[node.values?.image];
@@ -299,8 +309,8 @@ export const NODE_TYPES = {
   EXTRUDE_MESH: { en: 'Extrude Mesh', ko: '메시 돌출', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('Mesh'), V('Offset', 0.2)], outputs: [G('Mesh')],
     run: (input) => { const m = cloneMesh(input('Mesh') ?? createMesh()); m.selMode = 'face'; m.selF = m.faces.map((_, f) => f); extrudeIndividual(m, input('Offset')); return { Mesh: m }; } },
   FLIP_FACES: { en: 'Flip Faces', ko: '면 뒤집기', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('Mesh')], outputs: [G('Mesh')], run: (input) => { const m = cloneMesh(input('Mesh') ?? createMesh()); m.selMode = 'face'; m.selF = m.faces.map((_, f) => f); flipNormals(m); return { Mesh: m }; } },
-  MESH_BOOLEAN: { en: 'Mesh Boolean', ko: '메시 불리언', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('A'), G('B')], outputs: [G('Mesh')], props: { operation: 'DIFFERENCE' }, options: { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'] },
-    run: (input, node) => { const [a, b] = [input('A'), input('B')]; if (!a) return { Mesh: createMesh() }; return { Mesh: b ? booleanMesh(a, b, node.values?.operation ?? 'DIFFERENCE') : a }; } },
+  MESH_BOOLEAN: { en: 'Mesh Boolean', ko: '메시 불리언', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('A'), G('B')], outputs: [G('Mesh')], props: { operation: 'DIFFERENCE', selfIntersection: 'IGNORE' }, options: { operation: ['DIFFERENCE', 'UNION', 'INTERSECT'], selfIntersection: ['IGNORE', 'SELF_INTERSECTION'] },
+    run: (input, node) => { const [a, b] = [input('A'), input('B')]; if (!a) return { Mesh: createMesh() }; return { Mesh: b ? booleanMesh(a, b, node.values?.operation ?? 'DIFFERENCE', { self: node.values?.selfIntersection === 'SELF_INTERSECTION' }) : a }; } },
   MERGE_BY_DISTANCE: { en: 'Merge by Distance', ko: '거리로 병합', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('Geometry'), V('Distance', 0.001)], outputs: [G('Geometry')], run: (input) => { const m = cloneMesh(input('Geometry') ?? createMesh()); mergeByDistance(m, input('Distance'), true); return { Geometry: m }; } },
   SHADE_SMOOTH: { en: 'Set Shade Smooth', ko: '부드러운 셰이딩', cat: 'Mesh', kinds: ['GEOMETRY'], inputs: [G('Geometry'), V('Smooth', 1)], outputs: [G('Geometry')], run: (input) => { const m = cloneMesh(input('Geometry') ?? createMesh()); m.smooth = input('Smooth') > 0.5; return { Geometry: m }; } },
   DELETE_GEOMETRY: {
@@ -365,6 +375,9 @@ export const NODE_TYPES = {
       'Object Index': ctx.passes?.objectIndex ?? emptyImage(),
       Image: ctx.render ?? emptyImage(), Depth: ctx.passes?.depth ?? emptyImage(), Normal: ctx.passes?.normal ?? emptyImage(), Position: ctx.passes?.position ?? emptyImage(), UV: ctx.passes?.uv ?? emptyImage(), Albedo: ctx.passes?.albedo ?? emptyImage(), Emission: ctx.passes?.emission ?? emptyImage(), 'Material Index': ctx.passes?.materialIndex ?? emptyImage(), Alpha: 1,
       ...Object.fromEntries([...LIGHT_PASSES, ...CRYPTO_LAYERS].map((name) => [name, ctx.passes?.light?.[name] ?? emptyImage()])),
+      Vector: ctx.passes?.vector ?? emptyImage(), 'Shadow Catcher': ctx.passes?.shadow ?? emptyImage(),
+      'Noisy Image': ctx.passes?.noisy ?? ctx.render ?? emptyImage(), 'Denoising Albedo': ctx.passes?.denoisingAlbedo ?? emptyImage(), 'Denoising Normal': ctx.passes?.denoisingNormal ?? emptyImage(),
+      ...Object.fromEntries(Object.entries(ctx.passes?.aovs ?? {}).map(([name, img]) => [`AOV ${name}`, img])),
       // One Combined image for every light group, as Blender adds them to the node.
       ...Object.fromEntries(Object.entries(ctx.passes?.lightGroups ?? {}).map(([name, img]) => [`Combined_${name}`, img])),
     }) },
@@ -433,6 +446,12 @@ Object.assign(NODE_TYPES, moreNodes({ V, C, N, S, G, I, clamp01, lum, mix3, empt
   return source ? evalNode(graph, source, ctx)[link.out] : node.values?.[name] ?? NODE_TYPES[node.type].inputs.find((x) => x.name === name)?.def;
 } }));
 
+Object.assign(NODE_TYPES, compositorNodes({ V, C, I, emptyImage, mapImage, blurImage, rgbToHsv, hsvToRgb }));
+Object.assign(NODE_TYPES, shadeNodes({ V, C, N, S, emptyBsdf, mix3, rgbToHsv, hsvToRgb, old: { ...NODE_TYPES } }));
+Object.assign(NODE_TYPES, clipNodes({ V, I, emptyImage }));
+Object.assign(NODE_TYPES, denoiseNodes({ V, I, emptyImage, old: NODE_TYPES.CMP_DENOISE }));
+installGeometryNodes({ NODE_TYPES, nodeSockets, mutedLinks, rgbToHsv, hsvToRgb });
+
 function appendMesh(out, m) {
   const base = out.verts.length;
   for (const v of m.verts) out.verts.push([...v]);
@@ -447,7 +466,10 @@ export function createNode(type, x = 0, y = 0, values = {}) {
 }
 
 export function addLink(graph, from, out, to, input) {
-  graph.links = graph.links.filter((l) => !(l.to === to && l.in === input));
+  const node = graph.nodes?.find((n) => n.id === to);
+  // Inputs that take many wires keep the ones they have.
+  const many = node && nodeSockets(node).inputs.some((s) => s.name === input && s.multi);
+  graph.links = graph.links.filter((l) => !(l.to === to && l.in === input && (!many || (l.from === from && l.out === out))));
   graph.links.push({ from, out, to, in: input });
   return graph;
 }
@@ -467,7 +489,9 @@ export function wouldCycle(graph, from, to) {
 }
 
 export function nodesForKind(kind) {
-  return Object.entries(NODE_TYPES).filter(([, t]) => t.kinds.includes(kind) && !t.hidden).map(([id, t]) => ({ id, ...t }));
+  // A lamp's tree takes the surface nodes, with an output of its own; a line style's the ones that make colours and numbers.
+  const fits = (t) => t.kinds.includes(kind) || (kind === 'LIGHT' && t.kinds.includes('SHADER') && !t.output) || (kind === 'LINESTYLE' && t.kinds.includes('SHADER') && !t.output && t.cat !== 'Shader');
+  return Object.entries(NODE_TYPES).filter(([, t]) => fits(t) && !t.hidden).map(([id, t]) => ({ id, ...t }));
 }
 
 /** A node's sockets: fixed for most, from the group for group nodes. */
@@ -476,12 +500,10 @@ export function nodeSockets(node) {
   if (node.type === 'GROUP') return { inputs: node.group?.inputs ?? [], outputs: node.group?.outputs ?? [] };
   if (node.type === 'NG_INPUT') return { inputs: [], outputs: node.sockets ?? [] };
   if (node.type === 'NG_OUTPUT') return { inputs: node.sockets ?? [], outputs: [] };
-  if (node.type === 'CMP_RENDER_LAYERS') return { inputs: [], outputs: [...spec.outputs, ...(node.values?.passes ?? []).filter((name) => LIGHT_PASSES.includes(name) || CRYPTO_LAYERS.includes(name)).map(I), ...(node.values?.lightGroups ?? []).map((name) => I(`Combined_${name}`))] };
-  if (node.type === 'SCRIPT_OSL') {
-    const { shader } = oslShader(node.values?.source ?? '');
-    const kind = (t) => (t === 'float' || t === 'int' ? 'VALUE' : t === 'color' ? 'COLOR' : 'VECTOR');
-    return shader ? { inputs: shader.inputs.map((s) => ({ name: s.name, type: kind(s.type), def: s.def })), outputs: shader.outputs.map((s) => ({ name: s.name, type: kind(s.type) })) } : { inputs: [], outputs: [] };
-  }
+  if (node.type === 'CMP_RENDER_LAYERS') return { inputs: [], outputs: [...spec.outputs, ...(node.values?.passes ?? []).filter((name) => LIGHT_PASSES.includes(name) || DATA_PASSES.includes(name) || CRYPTO_LAYERS.includes(name)).map(I), ...(node.values?.aovs ?? []).map((name) => I(`AOV ${name}`)), ...(node.values?.lightGroups ?? []).map((name) => I(`Combined_${name}`))] };
+  if (node.type === 'SCRIPT_OSL') return scriptSockets(node);
+  if (node.type === 'REROUTE') { const type = node.values?.type ?? 'VALUE'; return { inputs: [{ name: 'Input', type }], outputs: [{ name: 'Output', type }] }; }
+  if (spec?.sockets) return spec.sockets(node, spec);
   return { inputs: spec?.inputs ?? [], outputs: spec?.outputs ?? [] };
 }
 
@@ -595,8 +617,43 @@ export function allGraphs(doc) {
   for (const m of doc.materials ?? []) take(m.nodes);
   take(doc.world?.nodes);
   take(doc.compositor);
-  for (const o of doc.objects ?? []) for (const mod of o.modifiers ?? []) take(mod.graph);
+  for (const o of doc.objects ?? []) { for (const mod of o.modifiers ?? []) take(mod.graph); if (o.type === 'LIGHT') take(o.data?.nodes); }
+  for (const layer of doc.viewLayers ?? []) for (const set of layer.freestyle?.lineSets ?? []) take(set.style?.nodes);
+  for (const set of doc.render?.freestyle?.sets ?? []) take(set.style?.nodes);
+  for (const brush of Object.values(doc.textures ?? {})) take(brush?.nodes);
   return out;
+}
+
+/** A tree from a file older than some of its nodes' settings gets them, so that what the node shows is what it does. */
+export function upgradeGraph(graph) {
+  upgradeGeometry(graph);
+  for (const node of graph?.nodes ?? []) {
+    if (node.type === 'GROUP') { upgradeGraph(node.group?.graph); continue; }
+    const props = NODE_TYPES[node.type]?.props;
+    if (!props) continue;
+    node.values ??= {};
+    const v = node.values;
+    if (node.type === 'TEX_SKY' && v.sky_type === undefined) v.sky_type = 'GRADIENT';
+    if (node.type === 'TEX_NOISE' && v.noise_dimensions === undefined) v.Detail ??= 4;
+    if (node.type === 'CMP_DENOISE' && v.method === undefined) v.method = 'SMOOTH';
+    if (node.type === 'TEX_WAVE' && v.wave_type === undefined) {
+      v.wave_type = v.direction === 'RINGS' ? 'RINGS' : 'BANDS';
+      if (v.direction && v.direction !== 'RINGS') v.bands_direction = v.direction;
+      if (v.direction === 'RINGS') v.rings_direction = 'Z';
+      v.wave_profile = { SAW: 'SAW', TRIANGLE: 'TRI' }[v.profile] ?? 'SIN';
+      // Stripes were one to every two units; now a scale of one gives twenty radians to the unit.
+      v.Scale = (v.Scale ?? 5) * (Math.PI / 20);
+      delete v.direction; delete v.profile;
+    }
+    if (node.type === 'VECTOR_MATH' && OLD_VECTOR[v.operation]) v.operation = OLD_VECTOR[v.operation];
+    if (node.type === 'VECTOR_MATH' && v.operation === 'SCALE' && v.Scale === undefined) {
+      v.Scale = Array.isArray(v.B) ? v.B[0] : 1;
+      for (const l of graph.links) if (l.to === node.id && l.in === 'B') l.in = 'Scale';
+      delete v.B;
+    }
+    for (const [key, value] of Object.entries(props)) if (v[key] === undefined) v[key] = structuredClone(value);
+  }
+  return graph;
 }
 
 const visitGroups = (graph, fn) => { for (const n of graph.nodes) if (n.type === 'GROUP' && n.group) { fn(n); visitGroups(n.group.graph, fn); } };
@@ -623,29 +680,68 @@ function evalNode(graph, node, ctx, stack = new Set()) {
   if (ctx.memo.has(node.id)) return ctx.memo.get(node.id);
   if (stack.has(node.id)) return {};
   stack.add(node.id);
+  const sockets = nodeSockets(node).inputs;
   const input = (name, fallback, overrideCtx) => {
-    const socket = nodeSockets(node).inputs.find((s) => s.name === name);
+    const socket = sockets.find((s) => s.name === name);
     const link = graph.links.find((l) => l.to === node.id && l.in === name);
     if (link) {
       const source = graph.nodes.find((n) => n.id === link.from);
       if (source) {
         const value = evalNode(graph, source, overrideCtx ?? ctx, overrideCtx ? new Set() : stack)[link.out];
-        return convert(value, socket?.type);
+        return convert(value, socket?.type, source, link.out);
       }
     }
     if (fallback !== undefined) return fallback;
     return node.values?.[name] ?? socket?.def;
   };
-  const result = spec.run(input, node, ctx, graph);
+  // In the compositor a socket may be handed a colour for a picture, or a picture for a number.
+  const asked = !ctx.render ? input : (name, ...more) => { const v = input(name, ...more); return (typeof v === 'number' || Array.isArray(v)) && sockets.find((s) => s.name === name)?.type === 'IMAGE' ? flatPicture(v, ctx) : v; };
+  const result = node.muted ? passThrough(graph, node, asked) : ctx.render ? runWithPictures(spec, node.type, sockets, asked, (read) => spec.run(read, node, ctx, graph)) : spec.run(input, node, ctx, graph);
   ctx.memo.set(node.id, result);
   stack.delete(node.id);
   return result;
 }
 
+/** Which input a muted node hands to each of its outputs: one of the same kind, a linked one first; then any that can be turned into it. */
+export function mutedLinks(graph, node) {
+  const { inputs, outputs } = nodeSockets(node);
+  const linked = (s) => graph.links.some((l) => l.to === node.id && l.in === s.name);
+  const plain = (type) => type === 'VALUE' || type === 'COLOR' || type === 'VECTOR';
+  return outputs.map((out) => {
+    const same = inputs.filter((s) => s.type === out.type);
+    const near = plain(out.type) ? inputs.filter((s) => plain(s.type)) : [];
+    return [out, same.find(linked) ?? near.find(linked) ?? same[0] ?? null];
+  });
+}
+const passThrough = (graph, node, input) => Object.fromEntries(mutedLinks(graph, node).map(([out, from]) => { const v = from ? input(from.name) : undefined; return [out.name, convert(v, out.type, node, '') ?? (out.type === 'VALUE' ? 0 : out.type === 'COLOR' || out.type === 'VECTOR' ? [0, 0, 0] : v)]; }));
+
+/** The same tree without frames, reroutes and muted nodes, for what turns a tree into other code. The tree itself when it has none. */
+export function liveGraph(graph) {
+  if (!graph?.nodes.some((n) => n.muted || n.type === 'REROUTE' || n.type === 'FRAME')) return graph;
+  const gone = new Map(graph.nodes.filter((n) => n.muted || n.type === 'REROUTE' || n.type === 'FRAME').map((n) => [n.id, n]));
+  const values = new Map(); // node id → values typed into a muted node that reach it
+  const links = [];
+  for (const l of graph.links) {
+    if (gone.has(l.to)) continue;
+    let [from, out] = [l.from, l.out];
+    let typed;
+    for (let guard = 0; gone.has(from) && guard < 1000; guard++) {
+      const node = gone.get(from);
+      const source = mutedLinks(graph, node).find(([o]) => o.name === out)?.[1];
+      const up = source && graph.links.find((k) => k.to === from && k.in === source.name);
+      if (!up) { from = null; typed = source ? node.values?.[source.name] ?? source.def : undefined; break; }
+      [from, out] = [up.from, up.out];
+    }
+    if (from) links.push({ ...l, from, out });
+    else if (typed !== undefined) { const to = graph.nodes.find((n) => n.id === l.to); const type = nodeSockets(to).inputs.find((s) => s.name === l.in)?.type; values.set(l.to, { ...values.get(l.to), [l.in]: type === 'VALUE' && Array.isArray(typed) ? lum(typed) : type !== 'VALUE' && typeof typed === 'number' ? [typed, typed, typed] : typed }); }
+  }
+  return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)).map((n) => (values.has(n.id) ? { ...n, values: { ...n.values, ...values.get(n.id) } } : n)), links };
+}
+
 /** Links connect differently typed sockets: value ↔ colour ↔ vector convert like a shader tree expects. */
-function convert(value, to) {
+function convert(value, to, source, out) {
   if (value == null) return value;
-  if (to === 'VALUE') return Array.isArray(value) ? lum(value) : value;
+  if (to === 'VALUE') return Array.isArray(value) ? (nodeSockets(source).outputs.find((s) => s.name === out)?.type === 'VECTOR' ? (value[0] + value[1] + value[2]) / 3 : lum(value)) : value;
   if ((to === 'COLOR' || to === 'VECTOR') && typeof value === 'number') return [value, value, value];
   return value;
 }
@@ -690,22 +786,69 @@ export function evalDisplacement(graph, ctx) {
   return source ? evalNode(graph, source, makeCtx(ctx))[link.out] ?? null : null;
 }
 
+/** What a material gives out under a name, at a surface point: a colour, from its AOV Output node of that name; null without one. */
+export function evalAOV(graph, name, ctx) {
+  const node = graph.nodes.find((n) => n.type === 'OUTPUT_AOV' && n.values?.name === name);
+  if (!node) return null;
+  const c = makeCtx(ctx);
+  const read = (socket) => { const link = graph.links.find((l) => l.to === node.id && l.in === socket); const from = link && graph.nodes.find((n) => n.id === link.from); return from ? evalNode(graph, from, c)[link.out] : undefined; };
+  const value = read('Value');
+  if (value != null) { const v = typeof value === 'number' ? value : Number(value[0]) || 0; return [v, v, v]; }
+  const color = read('Color') ?? node.values.Color ?? [0, 0, 0];
+  return typeof color === 'number' ? [color, color, color] : color.slice(0, 3);
+}
+
 /** The medium at a point: { density, color, anisotropy, emission, absorb }, or null. */
 export function evalVolume(graph, ctx) {
   const link = linkInto(graph, 'Volume');
   const source = link && graph.nodes.find((n) => n.id === link.from);
   const v = source ? evalNode(graph, source, makeCtx(ctx))[link.out] : null;
   if (!v) return null;
-  // An Emission node wired here glows without blocking much.
-  return v.density != null ? v : { density: 1, color: [0, 0, 0], anisotropy: 0, emission: v.emission ?? [0, 0, 0], absorb: false };
+  // An Emission node wired here glows and takes nothing.
+  return v.density != null ? v : { density: 1, color: [0, 0, 0], anisotropy: 0, emission: v.emission ?? [0, 0, 0], absorb: false, scatter: [0, 0, 0], total: [0, 0, 0] };
 }
 
 /** World colour for a direction (`ctx.normal`); null when the tree has no output. */
 export function evalWorld(graph, ctx) {
-  return evalShader(graph, ctx)?.emission ?? null;
+  const s = evalShader(graph, { sky: true, ...ctx });
+  return s?.emission ? s.emission.map((x) => x * (s.weight ?? 1)) : null;
+}
+
+/** What a lamp's tree makes of its light towards a point: a colour to multiply it by. `ctx.normal`: the way from the lamp, in its own axes. */
+export function evalLight(graph, ctx) {
+  const s = evalShader(graph, { lamp: true, ...ctx });
+  return s?.emission ? s.emission.map((x) => x * (s.weight ?? 1)) : [0, 0, 0];
+}
+
+/** What a line style's tree says at a place of a stroke: a colour and an opacity, and how far each counts. `ctx`: strokeU, strokeV, strokeTip, … */
+export function evalLineStyle(graph, ctx) {
+  const output = outputNode(graph);
+  if (!output) return null;
+  const c = makeCtx(ctx);
+  const read = (name, type, plain) => {
+    const link = graph.links.find((l) => l.to === output.id && l.in === name);
+    const source = link && graph.nodes.find((n) => n.id === link.from);
+    return (source ? convert(evalNode(graph, source, c)[link.out], type, source, link.out) : null) ?? output.values?.[name] ?? plain;
+  };
+  return { color: read('Color', 'COLOR', [1, 0, 1]), colorFac: read('Color Fac', 'VALUE', 1), alpha: read('Alpha', 'VALUE', 1), alphaFac: read('Alpha Fac', 'VALUE', 1), blend: output.values?.blend_type ?? 'MIX' };
+}
+
+/** Where a line style's nodes begin: an image that runs along the stroke, ready to link. Until then the line keeps its own look. */
+export function defaultLineStyleGraph(color = [0, 0, 0]) {
+  const uv = createNode('UV_ALONG_STROKE', 0, 80);
+  const image = createNode('TEX_IMAGE', 240, 80);
+  const out = createNode('OUTPUT_LINESTYLE', 520, 80, { Color: [...color], 'Color Fac': 0, Alpha: 1, 'Alpha Fac': 1 });
+  return addLink({ kind: 'LINESTYLE', nodes: [uv, image, out], links: [] }, uv.id, 'UV', image.id, 'Vector');
+}
+
+export function defaultLightGraph(color = [1, 1, 1], strength = 1) {
+  const glow = createNode('EMISSION', 240, 80, { Color: color, Strength: strength });
+  const out = createNode('OUTPUT_LIGHT', 520, 80);
+  return addLink({ kind: 'LIGHT', nodes: [glow, out], links: [] }, glow.id, 'Emission', out.id, 'Surface');
 }
 
 export function evalGeometryNodes(graph, inputMesh, ctx = {}) {
+  if (!isFirstTree(graph)) return geometryOf(graph, inputMesh, ctx);
   const output = outputNode(graph);
   if (!output) return cloneMesh(inputMesh);
   const link = graph.links.find((l) => l.to === output.id && l.in === 'Geometry');
@@ -715,18 +858,29 @@ export function evalGeometryNodes(graph, inputMesh, ctx = {}) {
   return result ? cloneMesh(result) : createMesh();
 }
 
-/** Runs the compositor over a rendered image ({ width, height, data: Float32Array RGBA, linear }). */
-export function evalCompositor(graph, render, passes = null) {
+/** Runs the compositor over a rendered image ({ width, height, data: Float32Array RGBA, linear }). `extra`: the document, and where clip frames come from. */
+export function evalCompositor(graph, render, passes = null, extra = {}) {
   const output = outputNode(graph);
   if (!output) return render;
   const link = graph.links.find((l) => l.to === output.id && l.in === 'Image');
   if (!link) return render;
   const source = graph.nodes.find((n) => n.id === link.from);
-  return evalNode(graph, source, makeCtx({ render, passes }))[link.out] ?? render;
+  const ctx = makeCtx({ ...extra, render, passes });
+  const out = evalNode(graph, source, ctx)[link.out] ?? render;
+  return typeof out === 'number' || Array.isArray(out) ? flatPicture(out, ctx) : out;
 }
 
+/** The Principled node's sockets for what surface.js adds, and the material's own fields for the same things. */
+export const EXTRA_SOCKETS = {
+  'Coat Weight': 'coat', 'Coat Roughness': 'coatRoughness', 'Coat IOR': 'coatIor', 'Coat Tint': 'coatTint', 'Sheen Weight': 'sheen', 'Sheen Roughness': 'sheenRoughness', 'Sheen Tint': 'sheenTint',
+  'Subsurface Weight': 'subsurface', 'Subsurface Radius': 'subsurfaceRadius', 'Subsurface Scale': 'subsurfaceScale', Anisotropic: 'anisotropic', 'Anisotropic Rotation': 'anisotropicRotation',
+};
+
 export function defaultShaderGraph(material = null) {
-  const bsdf = createNode('BSDF_PRINCIPLED', 240, 80, material ? { 'Base Color': material.baseColor, Metallic: material.metallic, Roughness: material.roughness } : {});
+  const bsdf = createNode('BSDF_PRINCIPLED', 240, 80, material ? {
+    'Base Color': material.baseColor, Metallic: material.metallic, Roughness: material.roughness,
+    ...Object.fromEntries(Object.entries(EXTRA_SOCKETS).filter(([, key]) => material[key] !== undefined).map(([name, key]) => [name, structuredClone(material[key])])),
+  } : {});
   const out = createNode('OUTPUT_MATERIAL', 560, 80);
   const graph = { kind: 'SHADER', nodes: [bsdf, out], links: [] };
   return addLink(graph, bsdf.id, 'BSDF', out.id, 'Surface');
@@ -742,7 +896,7 @@ export function defaultWorldGraph(color = [0.05, 0.05, 0.05], strength = 1) {
 export function defaultGeometryGraph() {
   const input = createNode('GROUP_INPUT', 80, 80);
   const out = createNode('GROUP_OUTPUT', 480, 80);
-  const graph = { kind: 'GEOMETRY', nodes: [input, out], links: [] };
+  const graph = { kind: 'GEOMETRY', engine: 2, nodes: [input, out], links: [] };
   return addLink(graph, input.id, 'Geometry', out.id, 'Geometry');
 }
 
@@ -753,4 +907,4 @@ export function defaultCompositorGraph() {
   return addLink(graph, layers.id, 'Image', out.id, 'Image');
 }
 
-export { faceNormal, recalcNormals };
+export { faceNormal, recalcNormals, syncZones };

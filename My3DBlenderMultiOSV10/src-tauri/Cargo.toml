@@ -21,6 +21,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Preferences › Packages: downloading the WebView2 setup with progress and a stop button.
 ureq = "2"
+# API keys of the AI connection, in the system's credential store. On Linux: the Secret Service, without a C library.
+keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "async-secret-service", "tokio", "crypto-rust"] }
 
 [dev-dependencies]
 tempfile = "3"

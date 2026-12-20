@@ -33,8 +33,48 @@ export async function chooseEncoders(width, height, fps) {
 /** The record VP9 in MP4 wants, when the encoder gives none: profile, level, bit depth and colour as the codec string has them. */
 const vpcc = () => Uint8Array.from([0, 40, 0x82, 1, 1, 1, 0, 0]);
 
+/** The sound encoded for an MP4: AAC where the browser makes it, else Opus; null when it makes neither. */
+export async function encodeSound(audio) {
+  if (typeof AudioEncoder === 'undefined') return null;
+  const { rate, channels } = audio;
+  for (const [codec, name] of [['mp4a.40.2', 'mp4a'], ['opus', 'Opus']]) {
+    const config = { codec, sampleRate: rate, numberOfChannels: channels.length, bitrate: 192000 };
+    let encoder = null;
+    try {
+      if (!(await AudioEncoder.isConfigSupported(config)).supported) continue;
+      const samples = [];
+      let description = null;
+      let failure = null;
+      encoder = new AudioEncoder({
+        output: (piece, meta) => {
+          const data = new Uint8Array(piece.byteLength);
+          piece.copyTo(data);
+          samples.push({ data, duration: Math.round(((piece.duration ?? 0) / 1e6) * rate) || (name === 'mp4a' ? 1024 : 960) });
+          const d = meta?.decoderConfig?.description;
+          if (d) description = d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+        },
+        error: (error) => { failure = error; },
+      });
+      encoder.configure(config);
+      const block = rate;
+      for (let at = 0; at < channels[0].length && !failure; at += block) {
+        const n = Math.min(block, channels[0].length - at);
+        const planar = new Float32Array(n * channels.length);
+        channels.forEach((c, k) => planar.set(c.subarray(at, at + n), k * n));
+        const piece = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: channels.length, timestamp: Math.round((at / rate) * 1e6), data: planar });
+        encoder.encode(piece);
+        piece.close();
+      }
+      await encoder.flush();
+      if (failure) throw failure;
+      if (samples.length && (name === 'Opus' || description)) return { codec: name, samples, rate, channels: channels.length, description };
+    } catch { /* the next one */ } finally { try { if (encoder && encoder.state !== 'closed') encoder.close(); } catch { /* already gone */ } }
+  }
+  return null;
+}
+
 /** One attempt with one encoder, over all the frames. Throws when the encoder fails. */
-async function encodeWith(chosen, pictures, { w, h, fps, paint, scratch }) {
+async function encodeWith(chosen, pictures, { w, h, fps, paint, scratch, audio = null }) {
   const samples = [];
   let description = null;
   let failure = null;
@@ -70,11 +110,12 @@ async function encodeWith(chosen, pictures, { w, h, fps, paint, scratch }) {
   } finally {
     try { if (encoder.state !== 'closed') encoder.close(); } catch { /* already gone */ }
   }
-  return muxMP4({ samples, width: w, height: h, fps, codec: chosen.codec, description: description ?? (chosen.codec === 'vp09' ? vpcc() : new Uint8Array()) });
+  return muxMP4({ samples, width: w, height: h, fps, codec: chosen.codec, description: description ?? (chosen.codec === 'vp09' ? vpcc() : new Uint8Array()), audio });
 }
 
 /**
  * Collects frames. `add(canvas)` for each frame in order, then `finish()` gives { blob, extension, codec, frames, fellBack }.
+ * `finish(sound)` puts a mix ({ rate, channels }) in with them.
  * `format` is 'MP4' or 'AVI'. `fellBack` says that MP4 was asked for and AVI is what could be made, and `problems` says why.
  */
 export async function createVideoWriter({ width, height, fps, format = 'MP4' }) {
@@ -91,12 +132,14 @@ export async function createVideoWriter({ width, height, fps, format = 'MP4' }) 
       paint.drawImage(canvas, 0, 0, w, h);
       pictures.push(await toBlob('image/png'));
     },
-    async finish() {
+    async finish(sound = null) {
       const problems = [];
-      if (format === 'MP4') {
+      const audio = sound && format === 'MP4' ? await encodeSound(sound) : null;
+      if (sound && format === 'MP4' && !audio) problems.push('There is no sound encoder here');
+      if (format === 'MP4' && (!sound || audio)) {
         for (const chosen of await chooseEncoders(w, h, fps)) {
           try {
-            const bytes = await encodeWith(chosen, pictures, { w, h, fps, paint, scratch });
+            const bytes = await encodeWith(chosen, pictures, { w, h, fps, paint, scratch, audio });
             return { blob: new Blob([bytes], { type: 'video/mp4' }), extension: 'mp4', codec: chosen.string, frames: pictures.length, fellBack: false, problems };
           } catch (error) {
             problems.push(`${chosen.string} (${chosen.config.hardwareAcceleration}): ${error?.message ?? error}`);
@@ -110,7 +153,7 @@ export async function createVideoWriter({ width, height, fps, format = 'MP4' }) 
         bitmap.close();
         jpegs.push(new Uint8Array(await (await toBlob('image/jpeg', 0.92)).arrayBuffer()));
       }
-      return { blob: new Blob([muxAVI({ pictures: jpegs, width: w, height: h, fps })], { type: 'video/x-msvideo' }), extension: 'avi', codec: 'mjpeg', frames: jpegs.length, fellBack: format === 'MP4', problems };
+      return { blob: new Blob([muxAVI({ pictures: jpegs, width: w, height: h, fps, audio: sound })], { type: 'video/x-msvideo' }), extension: 'avi', codec: 'mjpeg', frames: jpegs.length, fellBack: format === 'MP4', problems };
     },
   };
 }

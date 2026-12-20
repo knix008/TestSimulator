@@ -8,9 +8,10 @@ import { icon } from '../icons.js';
 import { nameOf, t } from '../i18n.js';
 import { menuTitle } from '../menus.js';
 import { getOp } from '../../core/ops.js';
-import { colorField, emptyNote, numField, select } from '../widgets.js';
-import { PAINT_BLENDS, PAINT_TOOLS, paintDabImage } from '../../core/paint.js';
-import { encodeImageData } from '../render.js';
+import { button, colorField, emptyNote, numField, select } from '../widgets.js';
+import { PAINT_BLENDS, PAINT_TOOLS, paintDabImage, selectionTest, stencilOf } from '../../core/paint.js';
+import { layerControls, paintBuffer, stencilControls } from '../paintlayers.js';
+import { openDialog } from '../dialogs.js';
 import { sessionTool } from './view3d.js';
 
 // ─────────────── UV editor
@@ -94,14 +95,8 @@ export function createUVEditor(app, el, area) {
     const [mx, my] = [e.clientX - r.left, e.clientY - r.top];
     const l = layout();
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1 || e.altKey) {
-      const [ox, oy] = [state.x, state.y];
-      const move = (m) => { state.x = ox + m.clientX - e.clientX; state.y = oy + m.clientY - e.clientY; redraw(); };
-      const up = () => { canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); };
-      canvas.addEventListener('pointermove', move);
-      canvas.addEventListener('pointerup', up);
-      return;
-    }
+    const [ox, oy, zoom0] = [state.x, state.y, state.zoom];
+    if (flatNav(app, e, { pan: (dx, dy) => { state.x = ox + dx; state.y = oy + dy; redraw(); }, zoom: (dy) => { state.zoom = Math.max(0.1, Math.min(8, zoom0 * Math.exp(-dy * 0.01))); redraw(); } }) || e.button !== 0) return;
     const hit = pick(mx, my, l);
     if (!e.shiftKey) selectedUV.clear();
     if (!hit) { redraw(); return; }
@@ -127,7 +122,23 @@ export function createUVEditor(app, el, area) {
     canvas.addEventListener('pointerup', up);
     redraw();
   });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); state.zoom = Math.max(0.1, Math.min(8, state.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); redraw(); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const w = flatWheel(app, e);
+    if (!w) return;
+    if (!w.zoom) { state.x += w.dx; state.y += w.dy; redraw(); return; }
+    // What is under the pointer stays there.
+    const r = canvas.getBoundingClientRect();
+    const [mx, my] = [e.clientX - r.left, e.clientY - r.top];
+    const [x0, y0] = toScreen([0, 0], layout());
+    const before = state.zoom;
+    state.zoom = Math.max(0.1, Math.min(8, state.zoom * w.zoom));
+    const k = state.zoom / before;
+    const [x1, y1] = toScreen([0, 0], layout());
+    state.x += mx - (mx - x0) * k - x1;
+    state.y += my - (my - y0) * k - y1;
+    redraw();
+  }, { passive: false });
   const ro = new ResizeObserver(redraw);
   ro.observe(root);
   return {
@@ -193,18 +204,24 @@ export function createImageEditor(app, el, area) {
     if (!entry) return;
     e.preventDefault();
     const win = canvas.ownerDocument.defaultView;
+    if (state.paintTool === 'SELECT' || state.paintTool === 'LASSO') { dragSelection(e, win); return; }
+    const target = paintBuffer(app, state.source);
+    const cover = app.imageCache?.()[sessionTool.stencil];
+    const stencil = cover ? stencilOf(cover, { mode: sessionTool.stencilMode, size: sessionTool.stencilSize, angle: sessionTool.stencilAngle }) : null;
+    const inside = state.selection ? selectionTest(state.selection, entry.width, entry.height) : null;
     // Alt-click says where Clone copies from.
     if (e.altKey && state.paintTool === 'CLONE') { state.cloneFrom = toUV(e); return; }
     const mask = state.paintMask ? app.imageCache?.()[state.paintMask] ?? null : null;
     let previous = toUV(e);
     const offset = state.cloneFrom ? [state.cloneFrom[0] - previous[0], state.cloneFrom[1] - previous[1]] : [0.1, 0];
     const dab = ([u, v]) => {
-      paintDabImage(entry, u, v, { radius: state.brushSize ?? 24, strength: sessionTool.strength, color: sessionTool.paintColor, blend: sessionTool.paintBlend, tool: state.paintTool ?? 'DRAW', from: previous, offset, mask });
+      const box = paintDabImage(target, u, v, { radius: state.brushSize ?? 24, strength: sessionTool.strength, color: sessionTool.paintColor, blend: sessionTool.paintBlend, tool: state.paintTool ?? 'DRAW', from: previous, offset, mask, stencil, inside });
+      if (box) target.done(box);
       previous = [u, v];
     };
     let last = toUV(e);
     dab(last);
-    const changed = () => { entry.version = (entry.version ?? 0) + 1; shown = undefined; draw(); app.touch(); };
+    const changed = () => { shown = undefined; draw(); app.touch(); };
     changed();
     const move = (ev) => {
       const next = toUV(ev);
@@ -218,18 +235,51 @@ export function createImageEditor(app, el, area) {
     const up = () => {
       win.removeEventListener('pointermove', move);
       win.removeEventListener('pointerup', up);
-      const image = app.doc.images.find((x) => x.id === state.source);
-      if (image) { image.dataUrl = encodeImageData(entry); entry.src = image.dataUrl; }
+      target.store();
       app.commit(t('Paint', '칠하기'));
     };
     win.addEventListener('pointermove', move);
     win.addEventListener('pointerup', up);
   });
+  // The selection's outline, over the picture.
+  const outline = h('svg', { svg: true, className: 'image-selection' });
+  root.append(outline);
+  const drawSelection = () => {
+    const pts = state.selection;
+    if (!pts?.length || state.source === 'RENDER' || !canvas.width) { outline.replaceChildren(); return; }
+    const [r, o] = [canvas.getBoundingClientRect(), root.getBoundingClientRect()];
+    const scale = Math.min(r.width / canvas.width, r.height / canvas.height);
+    const [w, hh] = [canvas.width * scale, canvas.height * scale];
+    const path = `M${pts.map(([u, v]) => `${r.left - o.left + (r.width - w) / 2 + u * w},${r.top - o.top + (r.height - hh) / 2 + (1 - v) * hh}`).join('L')}Z`;
+    outline.replaceChildren(h('path', { svg: true, d: path, className: 'sel-dark' }), h('path', { svg: true, d: path, className: 'sel-light' }));
+  };
+  const watch = new ResizeObserver(drawSelection);
+  watch.observe(root);
+  const dragSelection = (e, win) => {
+    const from = toUV(e);
+    const free = state.paintTool === 'LASSO';
+    const points = [from];
+    const show = (ev) => {
+      const to = toUV(ev);
+      if (free) { points.push(to); state.selection = [...points]; } else state.selection = [from, [to[0], from[1]], to, [from[0], to[1]]];
+      drawSelection();
+    };
+    const up = (ev) => {
+      win.removeEventListener('pointermove', show);
+      win.removeEventListener('pointerup', up);
+      const to = toUV(ev);
+      // A click without a drag selects nothing: paint goes everywhere again.
+      if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 0.004 && points.length < 4) state.selection = null;
+      drawSelection();
+    };
+    win.addEventListener('pointermove', show);
+    win.addEventListener('pointerup', up);
+  };
   let holder = null;
   let savable = false;
   let imageCount = app.doc.images.length;
   return {
-    refresh() { shown = undefined; draw(); },
+    refresh() { shown = undefined; draw(); drawSelection(); },
     update() {
       // In Texture Paint the picture being painted is what this editor is there for.
       if (state.source === 'RENDER' && !state.chosen && app.doc.mode === 'TEXTURE_PAINT' && app.doc.images.length) { state.source = app.doc.images.at(-1).id; shown = undefined; }
@@ -244,6 +294,16 @@ export function createImageEditor(app, el, area) {
     frame() { draw(); },
     header(hdr) {
       holder = h('span', { className: 'scroll' });
+      const openMore = () => {
+        const body = h('div', { className: 'paint-more' });
+        const fill = () => {
+          const image = app.doc.images.find((x) => x.id === state.source);
+          body.replaceChildren(...stencilControls(app, sessionTool, fill), ...(image ? layerControls(app, image, fill) : []),
+            button(t('Clear Selection', '선택 지우기'), () => { state.selection = null; drawSelection(); }, { className: 'block', testid: 'image-select-none' }));
+        };
+        fill();
+        openDialog({ id: 'paint-more', title: t('Stencil and Layers', '스텐실과 레이어'), icon: 'tool-brush', width: 320, height: 420, body: [body], modal: false });
+      };
       const sync = () => {
         const painting = state.paint && state.source !== 'RENDER';
         canvas.style.cursor = painting ? 'crosshair' : '';
@@ -254,7 +314,8 @@ export function createImageEditor(app, el, area) {
             colorField({ value: sessionTool.paintColor, onChange: (v) => { sessionTool.paintColor = v; } }),
             numField({ value: state.brushSize ?? 24, step: 1, min: 1, max: 1024, int: true, testid: 'image-brush', onChange: (v) => { state.brushSize = v; } }),
             select({ value: sessionTool.paintBlend, options: PAINT_BLENDS, testid: 'image-blend', onChange: (v) => { sessionTool.paintBlend = v; } }),
-            select({ value: state.paintTool ?? 'DRAW', options: PAINT_TOOLS, testid: 'image-tool', onChange: (v) => { state.paintTool = v; } }),
+            select({ value: state.paintTool ?? 'DRAW', options: [...PAINT_TOOLS, 'SELECT', 'LASSO'], testid: 'image-tool', onChange: (v) => { state.paintTool = v; } }),
+            h('button', { type: 'button', className: 'hdr-btn', title: t('Stencil, paint layers and selection', '스텐실, 페인트 레이어, 선택'), dataset: { testid: 'image-more' }, onClick: () => openMore() }, icon('node-group', 13)),
             select({ value: state.paintMask ?? '', options: [['', t('No Mask', '마스크 없음')], ...app.doc.images.filter((i) => i.id !== state.source).map((i) => [i.id, i.name])], testid: 'image-mask', onChange: (v) => { state.paintMask = v || null; } }),
           ] : []),
           select({ value: state.source, options: [['RENDER', t('Render Result', '렌더 결과')], ...app.doc.images.map((i) => [i.id, i.name])], testid: 'image-source', onChange: (v) => { state.source = v; state.chosen = true; shown = undefined; draw(); sync(); } }),
@@ -267,7 +328,7 @@ export function createImageEditor(app, el, area) {
       this.syncHeader = sync;
     },
     syncHeader() {},
-    dispose() { root.remove(); },
+    dispose() { watch.disconnect(); root.remove(); },
   };
 }
 
@@ -281,6 +342,7 @@ for i in range(5):
 
 print("Objects:", len(bpy.data.objects))
 `;
+import { flatNav, flatWheel } from '../flatnav.js';
 const SAMPLE_JS = `// JavaScript scripts get the same bpy, with props in one object.
 bpy.ops.mesh.primitive_cube_add({ size: 0.5, location: [0, 3, 0.25] });
 print('Objects:', bpy.data.objects.length);

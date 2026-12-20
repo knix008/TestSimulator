@@ -1,3 +1,4 @@
+mod ai;
 pub mod files;
 pub mod fonts;
 pub mod i18n;
@@ -386,6 +387,15 @@ pub fn run() {
             list_fonts,
             open_doc_window,
             read_font,
+            ai::ai_http,
+            ai::ai_stop,
+            ai::ai_key_set,
+            ai::ai_key_has,
+            ai::ai_program,
+            ai::ai_program_models,
+            ai::ai_ask_program,
+            ai::ai_sign_in,
+            ai::ai_start_server,
             packages::package_list,
             packages::package_progress,
             packages::package_install,

@@ -56,6 +56,20 @@ const pkgServer = http.createServer((req, res) => {
   send();
 });
 await new Promise((resolve) => { pkgServer.listen(0, '127.0.0.1', resolve); });
+// A made-up AI: a local server that streams, and a cloud one that wants a key.
+const aiAsked = [];
+const aiServer = http.createServer(async (req, res) => {
+  let body = '';
+  for await (const part of req) body += part;
+  if (req.url === '/api/tags') { res.end('{"models":[{"name":"tiny:1b"}]}'); return; }
+  if (req.url === '/v1/models') { const ok = req.headers.authorization === 'Bearer right-key'; res.writeHead(ok ? 200 : 401); res.end(ok ? '{"data":[{"id":"cloud-1"}]}' : '{"error":{"message":"wrong key"}}'); return; }
+  aiAsked.push(body);
+  const text = 'Here.\n```python\nimport bpy\nbpy.ops.mesh.primitive_torus_add()\n```';
+  for (let i = 0; i < text.length; i += 12) res.write(`${JSON.stringify({ message: { content: text.slice(i, i + 12) } })}\n`);
+  res.end('{"message":{"content":""},"done_reason":"stop"}\n');
+});
+await new Promise((resolve) => { aiServer.listen(0, '127.0.0.1', resolve); });
+const aiUrl = `http://127.0.0.1:${aiServer.address().port}`;
 const app = spawn(exe, [], {
   stdio: 'ignore',
   env: {
@@ -65,6 +79,8 @@ const app = spawn(exe, [], {
     MY3DBLENDER_CONFIG_DIR: path.join(scratch, 'config'),
     MY3DBLENDER_LOCK_DIR: path.join(scratch, 'lock'),
     MY3DBLENDER_NO_OPEN: '1',
+    // Keys of the test stay apart from the user's in the credential store.
+    MY3DBLENDER_KEY_SERVICE: 'My3DBlender-e2e',
     MY3DBLENDER_PKG_URL: `http://127.0.0.1:${pkgServer.address().port}/setup.exe`,
     MY3DBLENDER_PKG_NO_RUN: '1',
   },
@@ -295,6 +311,35 @@ try {
       await sleep(500);
     });
   }
+  await step('AI: choosing one connects through the program, a key is asked for and kept by the system, and a script builds', async () => {
+    const ask = (id) => js(`Boolean(window.__my3d.query('[data-testid="${id}"]'))`);
+    const press = (id) => js(`window.__my3d.query('[data-testid="${id}"]').click()`);
+    const choose = async (id) => { await press('ai-pick'); await waitFor(() => ask(`ai-pick-${id}`), 4000); await press(`ai-pick-${id}`); };
+    const ready = () => waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 8000);
+    await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)};`);
+    await choose('openai');
+    await waitFor(() => ask('ai-key'), 8000);
+    const enter = (v) => js(`(() => { const i = window.__my3d.query('[data-testid="ai-key"]'); i.value = '${v}'; i.dispatchEvent(new Event('input', { bubbles: true })); window.__my3d.query('[data-testid="ai-prompt-ok"]').click(); })()`);
+    await enter('bad-key');
+    await waitFor(() => js("window.__my3d.query('[data-testid=\"ai-problem\"]')?.textContent.includes('wrong key')"), 8000);
+    await enter('right-key');
+    await ready();
+    await js('window.__my3d.ai.disconnect()');
+    await choose('openai');
+    await ready();
+    eq(await ask('ai-key'), false, 'the second time the key is known');
+    await js("(async () => { const { invoke } = window.__TAURI_INTERNALS__; await invoke('ai_key_set', { provider: 'openai', key: '' }); })()");
+    await choose('ollama');
+    await ready();
+    const before = await js('window.__my3d.doc.objects.length');
+    await js('window.__my3d.toggleAssistant(true)');
+    await waitFor(() => ask('ai-input'), 4000);
+    await js("(() => { const i = window.__my3d.query('[data-testid=\"ai-input\"]'); i.value = 'a ring'; i.dispatchEvent(new Event('input', { bubbles: true })); window.__my3d.query('[data-testid=\"ai-send\"]').click(); })()");
+    await waitFor(() => js(`window.__my3d.doc.objects.length === ${before + 1}`), 10000);
+    assert(aiAsked.length === 1 && aiAsked[0].includes('a ring'), 'asked once');
+    await cdp.screenshot(path.join(shots, 'ai.png'));
+    await js('window.__my3d.ai.disconnect(); window.__my3d.toggleAssistant(false); window.__my3d.undo?.()');
+  });
   await step('closing with no unsaved work ends the program', async () => {
     await js('window.__my3d.fileSaved()');
     await js("void document.querySelector('[data-testid=win-close]').click()").catch(() => {});
@@ -314,4 +359,5 @@ const failed = results.filter((r) => !r.ok).length;
 fs.writeFileSync(path.join(shots, 'results.json'), JSON.stringify(results, null, 2));
 console.log(totalsLine('E2E', results.length - failed, failed));
 pkgServer.close();
+aiServer.close();
 process.exit(failed ? 1 : 0);

@@ -2,12 +2,12 @@
 // surface (a Phillips spectrum through an inverse FFT), Multiresolution levels, and dynamic topology for sculpting.
 import { boundingBox, cloneMesh, closestOnTriangle, createMesh, edgeKey, edgeMap, triangulateIndices, v3 } from './mesh.js';
 import { polygonizeField } from './metaball.js';
-import { convexHull as hullOf } from './rigid.js';
+import { LiveMesh } from './sculptmesh.js';
 
 // ─────────────── voxel remesh
 
-/** A signed distance grid (negative inside): the sign by winding along Z, the distance near the surface only. */
-export function signedDistanceGrid(mesh, voxel, band = 2) {
+/** A signed distance grid (negative inside): the sign by winding along Z, the distance near the surface only (or not at all). */
+export function signedDistanceGrid(mesh, voxel, band = 2, distances = true) {
   const box = boundingBox(mesh.verts);
   const pad = voxel * (band + 1);
   // The small shift keeps columns off the mesh's own edges, where a crossing could count twice or not at all.
@@ -55,7 +55,7 @@ export function signedDistanceGrid(mesh, voxel, band = 2) {
       for (let k = k0; k <= k1; k++) sign[at(i, j, k)] = -1;
     }
   }
-  for (const [a, b, c] of tris) {
+  if (distances) for (const [a, b, c] of tris) {
     const lo = [0, 1, 2].map((q) => Math.max(0, Math.floor((Math.min(a[q], b[q], c[q]) - min[q]) / voxel) - band));
     const hi = [0, 1, 2].map((q) => Math.min(n[q] - 1, Math.ceil((Math.max(a[q], b[q], c[q]) - min[q]) / voxel) + band));
     for (let k = lo[2]; k <= hi[2]; k++) for (let j = lo[1]; j <= hi[1]; j++) for (let i = lo[0]; i <= hi[0]; i++) {
@@ -82,17 +82,115 @@ export function voxelRemesh(mesh, { voxel = 0.1, smooth = true, maxCells = 200 }
   return out;
 }
 
+// Which of a cell's twelve edges belong together, for each of the 256 ways its corners can be inside: the surface may pass a cell in
+// several sheets, and each gets a vertex of its own, or thin places would be pinched together.
+const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+const CUBE_FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+const edgeBetween = (a, b) => CUBE_EDGES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
+const SHEETS = Array.from({ length: 256 }, (_, config) => {
+  const inside = (c) => (config >> c) & 1;
+  const of = CUBE_EDGES.map(([a, b], e) => (inside(a) !== inside(b) ? e : -1));
+  const join = (a, b) => { const [p, q] = [of[a], of[b]]; for (let e = 0; e < 12; e++) if (of[e] === q) of[e] = p; };
+  for (const face of CUBE_FACES) {
+    const cut = [0, 1, 2, 3].filter((k) => inside(face[k]) !== inside(face[(k + 1) % 4])).map((k) => edgeBetween(face[k], face[(k + 1) % 4]));
+    if (cut.length === 2) join(cut[0], cut[1]);
+    // Two corners across from each other: each is cut off by itself, the same seen from the cell on the other side.
+    else if (cut.length === 4) for (let k = 0; k < 4; k++) if (inside(face[k])) join(edgeBetween(face[(k + 3) % 4], face[k]), edgeBetween(face[k], face[(k + 1) % 4]));
+  }
+  const ids = [...new Set(of.filter((e) => e >= 0))];
+  return { count: ids.length, of: of.map((e) => (e < 0 ? -1 : ids.indexOf(e))) };
+});
+
+/** Where the surface crosses the grid's lines, and which way it faces there: edge (axis and lower end) → [how far along, normal]. */
+function crossingsOf(mesh, { min, n }, size) {
+  const found = new Map();
+  const total = n[0] * n[1] * n[2];
+  const stride = [1, n[0], n[0] * n[1]];
+  for (const t of triangulateIndices(mesh)) {
+    const p = t.map((i) => mesh.verts[i].map((x, k) => (x - min[k]) / size));
+    const normal = v3.norm(v3.cross(v3.sub(p[1], p[0]), v3.sub(p[2], p[0])));
+    for (let axis = 0; axis < 3; axis++) {
+      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+      const [a, b, c] = p;
+      const den = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
+      if (Math.abs(den) < 1e-14) continue;
+      const [u0, u1] = [Math.max(0, Math.ceil(Math.min(a[u], b[u], c[u]) - 1e-9)), Math.min(n[u] - 1, Math.floor(Math.max(a[u], b[u], c[u]) + 1e-9))];
+      const [w0, w1] = [Math.max(0, Math.ceil(Math.min(a[v], b[v], c[v]) - 1e-9)), Math.min(n[v] - 1, Math.floor(Math.max(a[v], b[v], c[v]) + 1e-9))];
+      for (let j = w0; j <= w1; j++) for (let i = u0; i <= u1; i++) {
+        const l1 = ((i - a[u]) * (c[v] - a[v]) - (j - a[v]) * (c[u] - a[u])) / den;
+        const l2 = ((b[u] - a[u]) * (j - a[v]) - (b[v] - a[v]) * (i - a[u])) / den;
+        if (l1 < -1e-9 || l2 < -1e-9 || l1 + l2 > 1 + 1e-9) continue;
+        const x = a[axis] + (b[axis] - a[axis]) * l1 + (c[axis] - a[axis]) * l2;
+        const k = Math.floor(x);
+        if (k < 0 || k + 1 >= n[axis]) continue;
+        const key = axis * total + k * stride[axis] + i * stride[u] + j * stride[v];
+        const list = found.get(key);
+        if (list) list.push([x - k, normal]); else found.set(key, [[x - k, normal]]);
+      }
+    }
+  }
+  return found;
+}
+
 /**
- * The same grid, as quads. BLOCKS is the grid's own faces between inside and outside cells. SMOOTH is surface nets: one vertex in each cell the surface
- * passes through, at the mean of where it crosses the cell's edges, and one quad for each crossed grid edge. SHARP also pulls those vertices onto the
- * original surface, which brings back flats and most of the edges. Closed input gives closed, all-quad output.
+ * The point that lies best on all the planes (points with normals): least squares about the middle of the points. Directions the
+ * planes say little about (a flat place, or along an edge) stay at the middle; `sharpness` sets how little that is.
  */
-export function quadRemesh(mesh, { voxel = 0.1, mode = 'SMOOTH', maxCells = 200 } = {}) {
+function onPlanes(points, normals, sharpness) {
+  const mid = v3.mul(points.reduce((s, p) => v3.add(s, p), [0, 0, 0]), 1 / points.length);
+  if (!(sharpness > 0)) return mid;
+  const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  const b = [0, 0, 0];
+  points.forEach((p, i) => {
+    const n = normals[i];
+    const d = v3.dot(n, v3.sub(p, mid));
+    for (let r = 0; r < 3; r++) { b[r] += n[r] * d; for (let c = 0; c < 3; c++) A[r][c] += n[r] * n[c]; }
+  });
+  const { values, vectors } = symmetricEigen(A);
+  const least = Math.max(...values) * Math.min(0.9, 0.02 / sharpness);
+  const solve = (count) => {
+    const out = [...mid];
+    for (let k = 0; k < count; k++) { if (values[k] <= least) break; const s = v3.dot(vectors[k], b) / values[k]; for (let r = 0; r < 3; r++) out[r] += vectors[k][r] * s; }
+    return out;
+  };
+  // Far outside of the cell the planes are nearly parallel and their common point means nothing: one direction less, then.
+  for (let count = 3; count > 0; count--) { const p = solve(count); if (p.every((x) => x > -0.5 && x < 1.5)) return p; }
+  return mid;
+}
+
+/** Eigenvalues (largest first) and vectors of a symmetric 3 × 3 matrix, by Jacobi rotations. */
+function symmetricEigen(input) {
+  const a = input.map((r) => [...r]);
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 24; sweep++) {
+    if (Math.abs(a[0][1]) + Math.abs(a[0][2]) + Math.abs(a[1][2]) < 1e-15) break;
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(a[p][q]) < 1e-18) continue;
+      const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+      const t = (theta < 0 ? -1 : 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+      const c = 1 / Math.sqrt(t * t + 1);
+      const s = t * c;
+      for (let k = 0; k < 3; k++) { const [x, y] = [a[k][p], a[k][q]]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+      for (let k = 0; k < 3; k++) { const [x, y] = [a[p][k], a[q][k]]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+      for (let k = 0; k < 3; k++) { const [x, y] = [v[k][p], v[k][q]]; v[k][p] = c * x - s * y; v[k][q] = s * x + c * y; }
+    }
+  }
+  const order = [0, 1, 2].sort((x, y) => a[y][y] - a[x][x]);
+  return { values: order.map((i) => a[i][i]), vectors: order.map((i) => [v[0][i], v[1][i], v[2][i]]) };
+}
+
+/**
+ * The same grid, as quads. BLOCKS is the grid's own faces between inside and outside cells. The others put a vertex in each cell the surface passes
+ * through and a quad across each crossed grid edge: SMOOTH at the mean of where it crosses the cell's edges; SHARP (dual contouring) where the
+ * surface's own planes at those crossings meet, which puts corners and edges exactly where they were. Closed input gives closed, all-quad output.
+ */
+export function quadRemesh(mesh, { voxel = 0.1, mode = 'SMOOTH', sharpness = 1, maxCells = 200 } = {}) {
   if (!mesh.faces.length) return cloneMesh(mesh);
   const box = boundingBox(mesh.verts);
   const longest = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) || 1;
   const size = Math.max(voxel, longest / maxCells);
-  const grid = signedDistanceGrid(mesh, size);
+  const sharp = mode === 'SHARP';
+  const grid = signedDistanceGrid(mesh, size, 2, mode === 'SMOOTH');
   const { min, n, value } = grid;
   const out = createMesh();
   const pointAt = (i, j, k) => [min[0] + i * size, min[1] + j * size, min[2] + k * size];
@@ -117,46 +215,59 @@ export function quadRemesh(mesh, { voxel = 0.1, mode = 'SMOOTH', maxCells = 200 
     }
     return out;
   }
-  // Surface nets: a cell is the cube between eight grid points.
-  const cellId = new Map();
-  const CUBE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  // A cell is the cube between eight grid points.
+  const total = n[0] * n[1] * n[2];
+  const stride = [1, n[0], n[0] * n[1]];
+  const at = (i, j, k) => i + j * stride[1] + k * stride[2];
+  const solid = new Uint8Array(total);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) if (inside(i, j, k)) solid[at(i, j, k)] = 1;
+  const first = new Int32Array(total).fill(-1); // a cell's first vertex
+  const sheet = new Uint8Array(total); // how its corners lie
+  const crossings = sharp ? crossingsOf(mesh, grid, size) : null;
   const corner = (c) => [c & 1, (c >> 1) & 1, (c >> 2) & 1];
   for (let k = 0; k + 1 < n[2]; k++) for (let j = 0; j + 1 < n[1]; j++) for (let i = 0; i + 1 < n[0]; i++) {
-    const values = Array.from({ length: 8 }, (_, c) => { const [a, b, d] = corner(c); return value(i + a, j + b, k + d); });
-    if (values.every((x) => x < 0) || values.every((x) => x >= 0)) continue;
-    const sum = [0, 0, 0];
-    let count = 0;
-    for (const [p, q] of CUBE_EDGES) {
-      const [vp, vq] = [values[p], values[q]];
-      if ((vp < 0) === (vq < 0)) continue;
-      const t = vp / (vp - vq);
-      const [ap, bp, dp] = corner(p);
-      const [aq, bq, dq] = corner(q);
-      sum[0] += ap + (aq - ap) * t; sum[1] += bp + (bq - bp) * t; sum[2] += dp + (dq - dp) * t;
-      count++;
+    const id = at(i, j, k);
+    let config = 0;
+    for (let c = 0; c < 8; c++) if (solid[id + (c & 1) + ((c >> 1) & 1) * stride[1] + (c >> 2) * stride[2]]) config |= 1 << c;
+    if (config === 0 || config === 255) continue;
+    const { count, of } = SHEETS[config];
+    const points = Array.from({ length: count }, () => []);
+    const normals = Array.from({ length: count }, () => []);
+    for (let e = 0; e < 12; e++) {
+      if (of[e] < 0) continue;
+      const [a, b] = CUBE_EDGES[e].map(corner);
+      const axis = e >> 2;
+      const p = [...a];
+      if (sharp) {
+        const list = crossings.get(axis * total + at(i + a[0], j + a[1], k + a[2]));
+        const out = solid[at(i + a[0], j + a[1], k + a[2])] ? 1 : -1; // the way the surface has to face here
+        const hit = list?.find((h) => h[1][axis] * out > 0) ?? list?.[0];
+        p[axis] = hit ? hit[0] : 0.5;
+        if (hit) { points[of[e]].push(p); normals[of[e]].push(hit[1]); } else points[of[e]].unshift(p);
+      } else {
+        const [x, y] = [value(i + a[0], j + a[1], k + a[2]), value(i + b[0], j + b[1], k + b[2])];
+        p[axis] = x / (x - y);
+        points[of[e]].push(p);
+      }
     }
-    cellId.set(`${i},${j},${k}`, out.verts.length);
-    out.verts.push(pointAt(i + sum[0] / count, j + sum[1] / count, k + sum[2] / count));
+    first[id] = out.verts.length;
+    sheet[id] = config;
+    for (let c = 0; c < count; c++) {
+      const known = normals[c].length;
+      const p = known ? onPlanes(points[c].slice(points[c].length - known), normals[c], sharpness) : v3.mul(points[c].reduce((s, q) => v3.add(s, q), [0, 0, 0]), 1 / points[c].length);
+      out.verts.push(pointAt(i + p[0], j + p[1], k + p[2]));
+    }
   }
-  const cell = (i, j, k) => cellId.get(`${i},${j},${k}`);
-  const quad = (a, b, c, d, flip) => {
-    if (a == null || b == null || c == null || d == null) return;
-    out.faces.push(flip ? [d, c, b, a] : [a, b, c, d]);
-  };
-  for (let k = 1; k + 1 < n[2]; k++) for (let j = 1; j + 1 < n[1]; j++) for (let i = 1; i + 1 < n[0]; i++) {
-    const here = inside(i, j, k);
-    if (here !== inside(i + 1, j, k)) quad(cell(i, j - 1, k - 1), cell(i, j, k - 1), cell(i, j, k), cell(i, j - 1, k), !here);
-    if (here !== inside(i, j + 1, k)) quad(cell(i - 1, j, k - 1), cell(i - 1, j, k), cell(i, j, k), cell(i, j, k - 1), !here);
-    if (here !== inside(i, j, k + 1)) quad(cell(i - 1, j - 1, k), cell(i, j - 1, k), cell(i, j, k), cell(i - 1, j, k), !here);
-  }
-  if (mode === 'SHARP') {
-    const tris = triangulateIndices(mesh).map((t) => t.map((v) => mesh.verts[v]));
-    out.verts = out.verts.map((p) => {
-      let best = p;
-      let least = Infinity;
-      for (const [a, b, c] of tris) { const q = closestOnTriangle(p, a, b, c); const d = v3.dist(p, q); if (d < least) { least = d; best = q; } }
-      return least < size * 1.5 ? [...best] : p;
-    });
+  const vertexAt = (id, axis, side) => first[id] + SHEETS[sheet[id]].of[axis * 4 + side];
+  for (let axis = 0; axis < 3; axis++) {
+    // The four cells round a grid edge, and which of their edges it is to each: bit one for the first other axis, bit two for the next.
+    const [u, v] = [[1, 2], [0, 2], [0, 1]][axis].map((x) => stride[x]);
+    for (let id = 0; id + stride[axis] < total; id++) {
+      const here = solid[id];
+      if (here === solid[id + stride[axis]] || first[id] < 0) continue;
+      const round = [vertexAt(id - u - v, axis, 3), vertexAt(id - v, axis, 2), vertexAt(id, axis, 0), vertexAt(id - u, axis, 1)];
+      out.faces.push((axis === 1 ? !here : here) ? round : round.reverse());
+    }
   }
   out.smooth = mode === 'SMOOTH';
   return out;
@@ -172,12 +283,12 @@ const segmentDistance = (p, a, b) => {
 
 /**
  * A surface around the edges of a mesh, like skin around a skeleton: capsules whose radius goes from one vertex's value to
- * the next (`mesh.skin[i]`, or `radius`), joined with a smooth blend. Returns a closed mesh.
+ * the next (`mesh.skin[i]`, or `radius`; of two radii the mean), joined with a smooth blend. Returns a closed mesh.
  */
 export function skinMesh(mesh, { radius = 0.25, resolution = 0.08, blend = 0.1 } = {}) {
   const edges = [...edgeMap(mesh).values()];
   if (!edges.length) return createMesh();
-  const rad = (i) => mesh.skin?.[i] ?? radius;
+  const rad = (i) => { const r = mesh.skin?.[i] ?? radius; return Array.isArray(r) ? (r[0] + r[1]) / 2 : r; };
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const e of edges) for (const i of [e.a, e.b]) for (let k = 0; k < 3; k++) {
@@ -201,104 +312,7 @@ export function skinMesh(mesh, { radius = 0.25, resolution = 0.08, blend = 0.1 }
   return out;
 }
 
-/**
- * Blender's way: a square frame at each vertex, quads along each edge, an end cap at each tip, and at a branch the convex hull of the frames that meet
- * there. It gives quads for Subdivision Surface to round. `mesh.skin[i]` or `radius` is the half-width of a frame.
- */
-export function skinHull(mesh, { radius = 0.25 } = {}) {
-  const neighbours = mesh.verts.map(() => []);
-  for (const e of edgeMap(mesh).values()) { neighbours[e.a].push(e.b); neighbours[e.b].push(e.a); }
-  const out = createMesh();
-  const rad = (i) => mesh.skin?.[i] ?? radius;
-  const seen = new Set();
-  const dirOf = (a, b) => v3.norm(v3.sub(mesh.verts[b], mesh.verts[a]));
-  /** Four corners around a point, square to `axis`. Each is the one before it in the same turn, carried from `ref` so that a tube does not twist. */
-  const frameAt = (centre, axis, r, ref) => {
-    const side = v3.norm(v3.sub(ref, v3.mul(axis, v3.dot(ref, axis))));
-    const up = v3.cross(axis, side);
-    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => { out.verts.push(v3.add(centre, v3.add(v3.mul(side, a * r), v3.mul(up, b * r)))); return out.verts.length - 1; });
-  };
-  const ring = (from, to) => { for (let k = 0; k < 4; k++) out.faces.push([from[k], from[(k + 1) % 4], to[(k + 1) % 4], to[k]]); };
-  /** Between two frames, with rings so that the quads stay about square: half the edge's length over its mean radius, as Blender counts them. */
-  const tube = (from, to, a, b) => {
-    const mean = (rad(a) + rad(b)) / 2;
-    const cuts = mean > 1e-9 ? Math.floor((v3.dist(mesh.verts[a], mesh.verts[b]) / mean) * 0.5) : 0;
-    let last = from;
-    for (let c = 1; c <= cuts; c++) {
-      const next = from.map((id, k) => { out.verts.push(v3.lerp(out.verts[id], out.verts[to[k]], c / (cuts + 1))); return out.verts.length - 1; });
-      ring(last, next);
-      last = next;
-    }
-    ring(last, to);
-  };
-  const startRef = (axis) => (Math.abs(axis[2]) < 0.9 ? v3.norm(v3.cross([0, 0, 1], axis)) : [1, 0, 0]);
-  const branch = (v) => neighbours[v].length >= 3;
-  const branches = new Map(); // a branch vertex and the frames coming into it, each listed in order
-  /** Goes along a chain from `from` (whose frame this is) until it ends or reaches a branch. */
-  const walk = (from, next, frame, ref) => {
-    let [at, to, last, side] = [from, next, frame, ref];
-    for (;;) {
-      seen.add(at < to ? `${at}_${to}` : `${to}_${at}`);
-      const degree = neighbours[to].length;
-      if (degree >= 3) {
-        // The chain stops short of the branch, and the hull closes the gap.
-        const along = dirOf(at, to);
-        const back = Math.min(rad(to) * 1.5, v3.dist(mesh.verts[at], mesh.verts[to]) * 0.45);
-        const stop = frameAt(v3.sub(mesh.verts[to], v3.mul(along, back)), along, rad(to), side);
-        tube(last, stop, at, to);
-        branches.get(to).push(stop);
-        return;
-      }
-      if (degree === 1) {
-        const along = dirOf(at, to);
-        const end = frameAt(mesh.verts[to], along, rad(to), side);
-        tube(last, end, at, to);
-        out.faces.push([...end]);
-        return;
-      }
-      const after = neighbours[to].find((n) => n !== at);
-      const axis = v3.norm(v3.add(dirOf(at, to), dirOf(to, after)));
-      const middle = frameAt(mesh.verts[to], axis, rad(to), side);
-      tube(last, middle, at, to);
-      side = v3.norm(v3.sub(side, v3.mul(axis, v3.dot(side, axis))));
-      [at, to, last] = [to, after, middle];
-      if (seen.has(at < to ? `${at}_${to}` : `${to}_${at}`)) return;
-    }
-  };
-  mesh.verts.forEach((_, v) => { if (branch(v)) branches.set(v, []); });
-  const leave = (v, next, reversed = false) => {
-    const along = dirOf(v, next);
-    const ref = startRef(along);
-    if (branch(v)) {
-      const go = Math.min(rad(v) * 1.5, v3.dist(mesh.verts[v], mesh.verts[next]) * 0.45);
-      const start = frameAt(v3.add(mesh.verts[v], v3.mul(along, go)), along, rad(v), ref);
-      branches.get(v).push(start);
-      walk(v, next, start, ref);
-    } else {
-      const start = frameAt(mesh.verts[v], along, rad(v), ref);
-      out.faces.push([...start].reverse());
-      walk(v, next, start, ref);
-    }
-    void reversed;
-  };
-  // Tips first, then what leaves branches; a loop with neither starts anywhere.
-  mesh.verts.forEach((_, v) => { if (neighbours[v].length === 1 && !seen.has(v < neighbours[v][0] ? `${v}_${neighbours[v][0]}` : `${neighbours[v][0]}_${v}`)) leave(v, neighbours[v][0]); });
-  mesh.verts.forEach((_, v) => { if (branch(v)) for (const n of neighbours[v]) if (!seen.has(v < n ? `${v}_${n}` : `${n}_${v}`)) leave(v, n); });
-  // Hulls over each branch, leaving out what would cover the mouth of a tube.
-  for (const [v, frames] of branches) {
-    const ids = frames.flat();
-    const hull = hullOf(ids.map((i) => out.verts[i]));
-    if (!hull) continue;
-    const idAt = (p) => ids[ids.findIndex((i) => v3.dist(out.verts[i], p) < 1e-9)];
-    for (const face of hull.faces) {
-      const corners = face.v.map((k) => idAt(hull.verts[k]));
-      if (frames.some((f) => corners.every((c) => f.includes(c)))) continue;
-      out.faces.push(corners);
-    }
-    void v;
-  }
-  return out;
-}
+export { skinHull } from './skin.js';
 
 // ─────────────── ocean
 
@@ -514,147 +528,19 @@ export function oceanMesh(options = {}) {
   return mesh;
 }
 
-// ─────────────── multiresolution
-
-/**
- * Levels of subdivision whose vertices keep sculpted offsets. `subdivide` is Catmull-Clark; the offsets (`mod.disp`) belong
- * to the top level, and each vertex of a lower level has a copy at the top, so lower levels show the same sculpting.
- */
-export function multiresLevels(base, levels, subdivide) {
-  const meshes = [base];
-  for (let i = 0; i < levels; i++) meshes.push(subdivide(meshes[i]));
-  return meshes;
-}
-
-/** Where a vertex of one level is found one level up: subdivision puts face points, then edge points, then the old vertices. */
-export const vertexOneLevelUp = (mesh, i) => mesh.faces.length + edgeMap(mesh).size + i;
-
-/** The mesh at `level`, with the top level's offsets applied. */
-export function multiresEvaluate(base, mod, subdivide) {
-  const total = mod.total ?? mod.levels ?? 0;
-  const shown = Math.min(mod.levels ?? total, total);
-  const stack = multiresLevels(base, total, subdivide);
-  const out = cloneMesh(stack[shown]);
-  const top = stack[total];
-  if (mod.disp?.length !== top.verts.length) return out;
-  // Follow each shown vertex up to the top level.
-  const edgeCounts = stack.map((m) => m.faces.length + edgeMap(m).size);
-  out.verts = stack[shown].verts.map((v, i) => {
-    let at = i;
-    for (let level = shown; level < total; level++) at += edgeCounts[level];
-    return v3.add(v, mod.disp[at]);
-  });
-  return out;
-}
-
-/** Runs a brush on the displaced top level and stores the result as offsets. `brush(mesh)` changes the mesh it gets. */
-export function multiresSculpt(base, mod, subdivide, brush) {
-  const total = mod.total ?? mod.levels ?? 0;
-  const smooth = multiresLevels(base, total, subdivide)[total];
-  const working = cloneMesh(smooth);
-  const hasDisp = mod.disp?.length === working.verts.length;
-  if (hasDisp) working.verts = smooth.verts.map((v, i) => v3.add(v, mod.disp[i]));
-  const result = brush(working);
-  mod.disp = working.verts.map((v, i) => v3.sub(v, smooth.verts[i]));
-  return result;
-}
-
-/** One more level, keeping the sculpted shape. */
-export function multiresAddLevel(base, mod, subdivide) {
-  const total = mod.total ?? mod.levels ?? 0;
-  const before = multiresLevels(base, total, subdivide)[total];
-  const shaped = cloneMesh(before);
-  const hadDisp = mod.disp?.length === before.verts.length;
-  if (hadDisp) shaped.verts = before.verts.map((v, i) => v3.add(v, mod.disp[i]));
-  const nextShaped = subdivide(shaped);
-  const nextSmooth = subdivide(before);
-  mod.total = total + 1;
-  mod.levels = total + 1;
-  mod.disp = hadDisp ? nextShaped.verts.map((v, i) => v3.sub(v, nextSmooth.verts[i])) : null;
-}
+// Multiresolution has a file of its own; it was here once.
+export { multiresAddLevel, multiresEvaluate, multiresLevels, multiresSculpt, vertexOneLevelUp } from './multires.js';
 
 // ─────────────── dynamic topology
 
 /**
- * Re-tessellates a triangle mesh near a point: edges longer than `detail` are split, edges much shorter are collapsed,
- * so a brush stroke always has enough triangles of about one size. Returns { split, collapsed }.
+ * Re-tessellates a mesh near a point: edges longer than `detail` are split, edges much shorter are collapsed, so a brush stroke
+ * always has enough triangles of about one size. Returns { split, collapsed }. A stroke keeps a LiveMesh of its own instead.
  */
-export function dyntopoRefine(mesh, center, radius, detail) {
-  let split = 0;
-  let collapsed = 0;
-  const inside = (i) => v3.dist(mesh.verts[i], center) < radius;
-  const faceDrop = () => {
-    if (mesh.uvs) mesh.uvs = null;
-    if (mesh.faceMat) mesh.faceMat = null;
-    if (mesh.cornerNormals) delete mesh.cornerNormals;
-  };
-
-  // Triangulate first: the splitting below is defined on triangles.
-  if (mesh.faces.some((f) => f.length !== 3)) {
-    mesh.faces = triangulateIndices(mesh);
-    faceDrop();
-  }
-
-  // Long edges: one pass of splitting (a triangle with several long edges is split at the longest; later dabs finish it).
-  const long = new Map();
-  for (const [key, e] of edgeMap(mesh)) {
-    if ((inside(e.a) || inside(e.b)) && v3.dist(mesh.verts[e.a], mesh.verts[e.b]) > detail) long.set(key, e);
-  }
-  if (long.size) {
-    const mids = new Map();
-    const midOf = (a, b) => {
-      const key = edgeKey(a, b);
-      if (!mids.has(key)) {
-        mids.set(key, mesh.verts.length);
-        mesh.verts.push(v3.lerp(mesh.verts[a], mesh.verts[b], 0.5));
-        if (mesh.colors) mesh.colors.push(v3.lerp(mesh.colors[a], mesh.colors[b], 0.5));
-        if (mesh.mask) mesh.mask[mesh.verts.length - 1] = ((mesh.mask[a] ?? 0) + (mesh.mask[b] ?? 0)) / 2;
-        split++;
-      }
-      return mids.get(key);
-    };
-    const next = [];
-    for (const [a, b, c] of mesh.faces) {
-      const cuts = [long.has(edgeKey(a, b)), long.has(edgeKey(b, c)), long.has(edgeKey(c, a))];
-      const n = cuts.filter(Boolean).length;
-      if (n === 0) next.push([a, b, c]);
-      else if (n === 3) {
-        const [ab, bc, ca] = [midOf(a, b), midOf(b, c), midOf(c, a)];
-        next.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
-      } else if (n === 1) {
-        if (cuts[0]) { const m = midOf(a, b); next.push([a, m, c], [m, b, c]); }
-        else if (cuts[1]) { const m = midOf(b, c); next.push([a, b, m], [a, m, c]); }
-        else { const m = midOf(c, a); next.push([a, b, m], [m, b, c]); }
-      } else if (!cuts[0]) { const [bc, ca] = [midOf(b, c), midOf(c, a)]; next.push([a, b, bc], [a, bc, ca], [ca, bc, c]); }
-      else if (!cuts[1]) { const [ab, ca] = [midOf(a, b), midOf(c, a)]; next.push([a, ab, ca], [ab, b, c], [ab, c, ca]); }
-      else { const [ab, bc] = [midOf(a, b), midOf(b, c)]; next.push([a, ab, c], [ab, bc, c], [ab, b, bc]); }
-    }
-    mesh.faces = next;
-    faceDrop();
-  }
-
-  // Short edges: collapse unless it would pinch the surface (the ends may share only the two faces' third vertices).
-  const limit = detail * 0.4;
-  const short = [...edgeMap(mesh).values()].filter((e) => e.faces.length === 2 && inside(e.a) && inside(e.b) && v3.dist(mesh.verts[e.a], mesh.verts[e.b]) < limit);
-  if (short.length) {
-    const touched = new Set();
-    const around = mesh.verts.map(() => new Set());
-    for (const [a, b, c] of mesh.faces) { around[a].add(b).add(c); around[b].add(a).add(c); around[c].add(a).add(b); }
-    const redirect = new Map();
-    for (const e of short) {
-      if (touched.has(e.a) || touched.has(e.b)) continue;
-      let common = 0;
-      for (const x of around[e.a]) if (around[e.b].has(x)) common++;
-      if (common !== 2) continue;
-      for (const x of [e.a, e.b, ...around[e.a], ...around[e.b]]) touched.add(x);
-      mesh.verts[e.a] = v3.lerp(mesh.verts[e.a], mesh.verts[e.b], 0.5);
-      redirect.set(e.b, e.a);
-      collapsed++;
-    }
-    if (redirect.size) {
-      mesh.faces = mesh.faces.map((f) => f.map((i) => redirect.get(i) ?? i)).filter(([a, b, c]) => a !== b && b !== c && c !== a);
-      faceDrop();
-    }
-  }
-  return { split, collapsed };
+export function dyntopoRefine(mesh, center, radius, detail, options = {}) {
+  const live = new LiveMesh(mesh);
+  const out = live.refine(center, radius, detail, options);
+  live.begin();
+  live.store();
+  return out;
 }
