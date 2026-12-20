@@ -999,7 +999,7 @@ fn squeeze(s: &str) -> (Vec<char>, Vec<usize>) {
     (cs, idx)
 }
 
-/// `editText { page, old, new, x?, y? }`: replace the text `old` drawn near (x, y) (view space, the run's
+/// `editText { page, old, new, x?, y?, w?, h?, size? }`: replace the text `old` drawn near (x, y) (view space, the run's
 /// left end) with `new`. `old` may span several runs of one line (each run is a text-showing instruction,
 /// often with its own font). The first run's font is kept when it has every character needed; otherwise
 /// the old text is taken out (its space kept) and the new line is drawn in its place with the standard
@@ -1013,6 +1013,20 @@ pub fn edit_text(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
     let mut insts = parse(&page_content(m, page)?);
     let (shows, _) = walk(m, page, &insts);
     let view = View::of(m, page);
+    // Letters that run to the left are set anew as a line: each stands where its neighbours put it.
+    let box4: Vec<f64> = ["x", "y", "w", "h"].iter().filter_map(|k| v.get(*k)?.as_f64()).collect();
+    if let ([x, y, w, h], true) = (box4[..].as_ref(), old.chars().chain(new.chars()).any(crate::shape::rtl)) {
+        let far = |s: &Show| {
+            let (vx, vy) = view.to_view(s.matrix[4], s.matrix[5]);
+            (vx - vx.clamp(*x, x + w)).hypot(vy - vy.clamp(*y, y + h))
+        };
+        let fill = shows.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map_or([0.0; 3], |s| s.fill);
+        let color: String = fill.iter().map(|c| format!("{:02x}", (c * 255.0).round() as u8)).collect();
+        let size = v.get("size").and_then(|s| s.as_f64()).unwrap_or(*h);
+        let rect = if crate::shape::from_right(new) { [x + w - 1e4, *y, 1e4] } else { [*x, *y, 1e4] };
+        let baseline = shows.iter().filter(|s| far(s) < 0.01).map(|s| view.to_view(s.matrix[4], s.matrix[5]).1).next().unwrap_or(y + size * 0.85);
+        return crate::textbox::set(m, &serde_json::json!({ "page": pi, "rect": rect, "baseline": baseline, "erase": [[x, y, w, h]], "runs": [{ "text": new, "size": size, "color": format!("#{color}") }] }));
+    }
     let (needle, _) = squeeze(old);
     if needle.is_empty() {
         return Err("editText.old is empty".into());
@@ -1102,7 +1116,7 @@ pub fn edit_text(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
             let fname = crate::fonts::page_font(m, page, shaped.font);
             let mx = first.matrix;
             let c = format!(
-                "q BT /{fname} {} Tf {} {} {} {} {} {} {} Tm {} Tj ET Q\n",
+                "q BT /{fname} {} Tf {} {} {} {} {} {} {} Tm {} ET Q\n",
                 n(first.size),
                 rgb_op(first.fill, false),
                 n(mx[0]),
@@ -1111,7 +1125,7 @@ pub fn edit_text(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
                 n(mx[3]),
                 n(mx[4]),
                 n(mx[5]),
-                shaped.show()
+                shaped.paint(first.size)
             );
             overlay(m, page, &c);
         }

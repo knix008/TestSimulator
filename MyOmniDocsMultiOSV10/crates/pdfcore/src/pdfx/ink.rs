@@ -1,8 +1,10 @@
 //! Process inks (cyan, magenta, yellow, black): what a screen colour becomes in print, and the colour profile a
 //! print file carries. The measurements (inks → colour) are those of the printing condition CGATS TR 001
-//! (assets/cmyk.icc, public domain); the way back is worked out here.
+//! (assets/cmyk.icc, public domain), or those of a profile a printing house hands out ([`super::icc`]); the way back is
+//! worked out here.
 
-use std::sync::LazyLock;
+use std::cell::RefCell;
+use std::sync::{Arc, LazyLock};
 
 static MEASURED: &[u8] = include_bytes!("../../assets/cmyk.icc");
 
@@ -12,23 +14,70 @@ pub const CONDITION: &str = "CGATS TR 001";
 /// More ink than this (all four together) does not dry.
 const MOST: f64 = 3.0;
 
-type Lab = [f64; 3];
+pub type Lab = [f64; 3];
 type Inks = [f64; 4];
 
 /// The table inks → colour of the profile.
-struct Table {
-    curves: [Vec<f64>; 4],
-    grid: usize,
-    nodes: Vec<Lab>,
-    /// The tag as it stands in the profile.
-    tag: &'static [u8],
+pub struct Table {
+    pub curves: [Vec<f64>; 4],
+    pub grid: [usize; 4],
+    pub nodes: Vec<Lab>,
 }
 
-static TABLE: LazyLock<Table> = LazyLock::new(|| {
+/// A printing condition at work: how its inks look, and the inks a screen colour becomes.
+pub struct Press {
+    pub table: Table,
+    /// More ink than this (all four together) does not dry.
+    most: f64,
+    /// The darkest the press prints: black on the screen becomes this.
+    darkest: f64,
+    /// Screen colour → inks, at the corners of a grid.
+    inks: Vec<[f32; 4]>,
+    /// Its registered name, when it has one, and what it is called.
+    pub condition: Option<String>,
+    pub name: String,
+    /// The profile the file carries.
+    pub profile: Option<Vec<u8>>,
+    /// Its version.
+    pub major: u8,
+}
+
+/// The table inks → colour of the own profile, as it stands there.
+static TAG: LazyLock<&'static [u8]> = LazyLock::new(|| {
     let d = MEASURED;
     let long = |at: usize| u32::from_be_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]) as usize;
+    (0..long(128)).map(|i| 132 + 12 * i).find(|&i| &d[i..i + 4] == b"A2B0").map(|i| &d[long(i + 4)..long(i + 4) + long(i + 8)]).expect("table")
+});
+
+static OWN: LazyLock<Arc<Press>> = LazyLock::new(|| Arc::new(Press::new(own_table(), MOST, Some(CONDITION.into()), "Coated paper, web offset press".into(), None, 2)));
+
+thread_local! {
+    static NOW: RefCell<Option<Arc<Press>>> = const { RefCell::new(None) };
+}
+
+/// The printing condition in use.
+pub fn press() -> Arc<Press> {
+    NOW.with(|n| n.borrow().clone()).unwrap_or_else(|| OWN.clone())
+}
+
+/// Does `work` with a printing house's condition.
+pub fn with_press<T>(press: Option<Arc<Press>>, work: impl FnOnce() -> T) -> T {
+    /// Puts the one before back, whatever happens.
+    struct Back(Option<Arc<Press>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let was = self.0.take();
+            NOW.with(|n| *n.borrow_mut() = was);
+        }
+    }
+    let _back = Back(NOW.with(|n| n.replace(press)));
+    work()
+}
+
+fn own_table() -> Table {
+    let d = *TAG;
     let short = |at: usize| f64::from(u16::from_be_bytes([d[at], d[at + 1]]));
-    let (at, len) = (0..long(128)).map(|i| 132 + 12 * i).find(|&i| &d[i..i + 4] == b"A2B0").map(|i| (long(i + 4), long(i + 8))).expect("table");
+    let at = 0;
     let (grid, n) = (d[at + 10] as usize, short(at + 48) as usize);
     let curves = [0, 1, 2, 3].map(|c| (0..n).map(|i| short(at + 52 + (c * n + i) * 2) / 65535.0).collect());
     let from = at + 52 + 4 * n * 2;
@@ -38,19 +87,19 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
             [short(p) * 100.0 / 65280.0, short(p + 2) / 256.0 - 128.0, short(p + 4) / 256.0 - 128.0]
         })
         .collect();
-    Table { curves, grid, nodes, tag: &d[at..at + len] }
-});
+    Table { curves, grid: [grid; 4], nodes }
+}
 
 impl Table {
     /// The colour the inks give.
-    fn lab(&self, inks: Inks) -> Lab {
+    pub fn lab(&self, inks: Inks) -> Lab {
         let (mut low, mut part) = ([0usize; 4], [0.0f64; 4]);
         for c in 0..4 {
             let t = &self.curves[c];
             let x = inks[c].clamp(0.0, 1.0) * (t.len() - 1) as f64;
             let i = (x as usize).min(t.len() - 2);
-            let y = (t[i] + (t[i + 1] - t[i]) * (x - i as f64)) * (self.grid - 1) as f64;
-            low[c] = (y as usize).min(self.grid - 2);
+            let y = (t[i] + (t[i + 1] - t[i]) * (x - i as f64)) * (self.grid[c] - 1) as f64;
+            low[c] = (y as usize).min(self.grid[c] - 2);
             part[c] = y - low[c] as f64;
         }
         let mut out = [0.0; 3];
@@ -59,7 +108,7 @@ impl Table {
             for c in 0..4 {
                 let up = k >> c & 1;
                 w *= if up == 1 { part[c] } else { 1.0 - part[c] };
-                at = at * self.grid + low[c] + up;
+                at = at * self.grid[c] + low[c] + up;
             }
             if w > 0.0 {
                 let n = &self.nodes[at];
@@ -70,13 +119,13 @@ impl Table {
     }
 
     /// Inks that come nearest to the colour, with black in the place of dark mixtures.
-    fn inks(&self, lab: Lab, start: Inks) -> Inks {
+    fn inks(&self, lab: Lab, start: Inks, most: f64) -> Inks {
         let chroma = lab[1].hypot(lab[2]);
         let black = ((62.0 - lab[0]) / 62.0).max(0.0).powf(1.4) * (1.0 - chroma / 70.0).max(0.0);
         let off = |x: Inks| -> [f64; 5] {
             let l = self.lab(x);
             let sum: f64 = x.iter().sum();
-            [l[0] - lab[0], l[1] - lab[1], l[2] - lab[2], 2.5 * (x[3] - black), 120.0 * (sum - MOST).max(0.0)]
+            [l[0] - lab[0], l[1] - lab[1], l[2] - lab[2], 2.5 * (x[3] - black), 120.0 * (sum - most).max(0.0)]
         };
         let cost = |r: &[f64; 5]| r.iter().map(|v| v * v).sum::<f64>();
         let mut x = start;
@@ -146,8 +195,13 @@ const WHITE: [f64; 3] = [0.9642, 1.0, 0.8249];
 fn lab_of(rgb: [f64; 3]) -> Lab {
     let l = rgb.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
     let m = [[0.4361, 0.3851, 0.1431], [0.2225, 0.7169, 0.0606], [0.0139, 0.0971, 0.7141]];
+    lab_of_xyz(m.map(|r| r[0] * l[0] + r[1] * l[1] + r[2] * l[2]))
+}
+
+/// The same from the light itself.
+pub fn lab_of_xyz(x: [f64; 3]) -> Lab {
     let f = [0, 1, 2].map(|i| {
-        let t = (m[i][0] * l[0] + m[i][1] * l[1] + m[i][2] * l[2]) / WHITE[i];
+        let t = x[i] / WHITE[i];
         if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 }
     });
     [116.0 * f[1] - 16.0, 500.0 * (f[0] - f[1]), 200.0 * (f[1] - f[2])]
@@ -170,13 +224,23 @@ fn guess(rgb: [f64; 3]) -> Inks {
     [1.0 - rgb[0] - k, 1.0 - rgb[1] - k, 1.0 - rgb[2] - k, k].map(|v| v.clamp(0.02, 0.98))
 }
 
-/// The darkest the press prints: black on the screen becomes this.
-static DARKEST: LazyLock<f64> = LazyLock::new(|| TABLE.lab(TABLE.inks([0.0; 3], [0.6, 0.6, 0.6, 1.0]))[0]);
-
 const STEPS: usize = 17;
 
-/// Screen colour → inks, at the corners of a grid.
-static INKS: LazyLock<Vec<[f32; 4]>> = LazyLock::new(|| {
+impl Press {
+    /// The condition a printing house's profile describes.
+    pub fn of(data: &[u8]) -> Result<Press, String> {
+        let p = super::icc::read(data)?;
+        Ok(Press::new(p.table, p.most, super::icc::registered(&p.name), p.name, Some(data.to_vec()), p.major))
+    }
+
+    fn new(table: Table, most: f64, condition: Option<String>, name: String, profile: Option<Vec<u8>>, major: u8) -> Press {
+        let darkest = table.lab(table.inks([0.0; 3], [0.6, 0.6, 0.6, 1.0], most))[0];
+        let inks = corners(&table, most, darkest);
+        Press { table, most, darkest, inks, condition, name, profile, major }
+    }
+}
+
+fn corners(table: &Table, most: f64, darkest: f64) -> Vec<[f32; 4]> {
     let at = |i: usize| i as f64 / (STEPS - 1) as f64;
     (0..STEPS.pow(3))
         .map(|i| {
@@ -185,15 +249,18 @@ static INKS: LazyLock<Vec<[f32; 4]>> = LazyLock::new(|| {
                 return [0.0; 4];
             }
             let mut l = lab_of(rgb);
-            l[0] = *DARKEST + l[0] * (1.0 - *DARKEST / 100.0);
-            TABLE.inks(l, guess(rgb)).map(|v| v as f32)
+            l[0] = darkest + l[0] * (1.0 - darkest / 100.0);
+            table.inks(l, guess(rgb), most).map(|v| v as f32)
         })
         .collect()
-});
+}
 
 /// A screen colour in inks, each 0–1.
 pub fn cmyk(rgb: [f32; 3]) -> [f32; 4] {
-    let t = &*INKS;
+    mix(&press().inks, rgb)
+}
+
+fn mix(t: &[[f32; 4]], rgb: [f32; 3]) -> [f32; 4] {
     let (mut low, mut part) = ([0usize; 3], [0f32; 3]);
     for c in 0..3 {
         let x = rgb[c].clamp(0.0, 1.0) * (STEPS - 1) as f32;
@@ -222,12 +289,13 @@ pub fn solid(rgb: [f32; 3]) -> Result<[f32; 4], f32> {
 
 /// Pixels of three bytes in inks, four bytes each. `greys`: without colour only black is used.
 pub fn pixels(rgb: &[u8], greys: bool) -> Vec<u8> {
+    let press = press();
     let mut out = Vec::with_capacity(rgb.len() / 3 * 4);
     let (mut last, mut inks) = ([255u8; 3], [0u8; 4]);
     for p in rgb.chunks_exact(3) {
         if p != last {
             last = [p[0], p[1], p[2]];
-            inks = if greys && p[0] == p[1] && p[1] == p[2] { [0, 0, 0, 255 - p[0]] } else { cmyk(last.map(|v| f32::from(v) / 255.0)).map(|v| (v * 255.0).round() as u8) };
+            inks = if greys && p[0] == p[1] && p[1] == p[2] { [0, 0, 0, 255 - p[0]] } else { mix(&press.inks, last.map(|v| f32::from(v) / 255.0)).map(|v| (v * 255.0).round() as u8) };
         }
         out.extend_from_slice(&inks);
     }
@@ -257,18 +325,19 @@ fn profile() -> Vec<u8> {
         (0..out).for_each(|_| t.extend_from_slice(&[0, 0, 255, 255]));
         t
     };
+    let (table_of, darkest) = (&OWN.table, OWN.darkest);
     let (mut back, mut gamut) = (Vec::with_capacity(N.pow(3) * 8), Vec::with_capacity(N.pow(3) * 2));
     for i in 0..N.pow(3) {
         let at = |k: usize| k as f64 / (N - 1) as f64 * 65535.0;
         let lab = [at(i / N / N) * 100.0 / 65280.0, at(i / N % N) / 256.0 - 128.0, at(i % N) / 256.0 - 128.0];
-        let l = [(*DARKEST + lab[0] * (1.0 - *DARKEST / 100.0)).min(100.0), lab[1], lab[2]];
-        let inks = if i / N / N == N - 1 && lab[1].hypot(lab[2]) < 1.0 { [0.0; 4] } else { TABLE.inks(l, guess(rgb_of(lab))) };
+        let l = [(darkest + lab[0] * (1.0 - darkest / 100.0)).min(100.0), lab[1], lab[2]];
+        let inks = if i / N / N == N - 1 && lab[1].hypot(lab[2]) < 1.0 { [0.0; 4] } else { table_of.inks(l, guess(rgb_of(lab)), OWN.most) };
         back.extend(inks.iter().flat_map(|v| ((v * 65535.0).round() as u16).to_be_bytes()));
-        let got = TABLE.lab(inks);
+        let got = table_of.lab(inks);
         let far = (0..3).map(|k| (got[k] - l[k]).powi(2)).sum::<f64>().sqrt();
         gamut.extend_from_slice(&(if far > 3.0 { 65535u16 } else { 0 }).to_be_bytes());
     }
-    let parts: Vec<Vec<u8>> = vec![desc, b"text\0\0\0\0Public domain, use freely\0".to_vec(), xyz(WHITE), TABLE.tag.to_vec(), table(4, back), table(1, gamut)];
+    let parts: Vec<Vec<u8>> = vec![desc, b"text\0\0\0\0Public domain, use freely\0".to_vec(), xyz(WHITE), TAG.to_vec(), table(4, back), table(1, gamut)];
     let tags: [(&[u8; 4], usize); 10] =
         [(b"desc", 0), (b"cprt", 1), (b"wtpt", 2), (b"A2B0", 3), (b"A2B1", 3), (b"A2B2", 3), (b"B2A0", 4), (b"B2A1", 4), (b"B2A2", 4), (b"gamt", 5)];
     let base = 128 + 4 + 12 * tags.len();
@@ -306,7 +375,7 @@ mod tests {
         // What a press can print comes out as it went in.
         for rgb in [[0.5, 0.5, 0.5], [0.8, 0.7, 0.6], [0.6, 0.2, 0.2], [0.2, 0.35, 0.5], [0.25, 0.25, 0.25], [0.95, 0.9, 0.5], [0.3, 0.5, 0.3]] {
             let k = cmyk(rgb);
-            let (a, b) = (TABLE.lab(k.map(f64::from)), lab_of(rgb.map(f64::from)));
+            let (a, b) = (press().table.lab(k.map(f64::from)), lab_of(rgb.map(f64::from)));
             let d = (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt();
             assert!(d < 4.5, "{rgb:?} → {k:?}: {d}");
             assert!(k.iter().sum::<f32>() < 3.05);

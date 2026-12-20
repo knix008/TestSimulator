@@ -805,9 +805,10 @@ export function pdfKind(app) {
 
   async function saveArchive(chosen = null) {
     const e = ed();
-    const level = chosen ?? await file.archiveLevel(t('pdf.saveArchive'), 'pdfArchive');
-    if (!level) return;
-    const data = await inStep(e, () => app.core('pdf.save', { id: e.doc.id, pdfa: level, time: nowSeconds() })).catch((error) => { if (error instanceof Cancelled) return null; throw error; });
+    const pick = chosen ? { level: chosen } : await file.archiveLevel(t('pdf.saveArchive'), 'pdfArchive', true);
+    if (!pick) return;
+    const { level, press } = pick;
+    const data = await inStep(e, () => app.core('pdf.save', { id: e.doc.id, pdfa: level, ...(press ? { press } : {}), time: nowSeconds() })).catch((error) => { if (error instanceof Cancelled) return null; throw error; });
     if (!data) return;
     const kind = levelName(level).replace('/', '');
     await app.saveBytesAs?.(`${docName()}-${kind}.pdf`, data, [{ name: 'PDF', extensions: ['pdf'] }]);

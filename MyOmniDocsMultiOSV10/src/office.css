@@ -431,6 +431,7 @@ input.pdf-field[type="radio"]:checked { background: radial-gradient(circle, #000
 .pdf-sig-field span { font-size: 11px; white-space: nowrap; }
 .pdf-sig-field.signed { background: transparent; border-color: transparent; cursor: default; }
 .pdf-editor:not([data-tool="select"]) .pdf-form > .pdf-field { pointer-events: none; }
+.pdf-text-edit, input.pdf-field, textarea.pdf-field { unicode-bidi: plaintext; text-align: start; }
 .pdf-text-edit { z-index: 4; border: 1px solid var(--accent); background: #fff; color: #000; font-family: sans-serif; padding: 0 2px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
 .pdf-editor.pdf-editor[data-tool="editText"] .pdf-text span { pointer-events: auto; cursor: text; }
 .pdf-editor[data-tool="editText"] .pdf-text span:hover { outline: 1px dashed rgba(0, 110, 255, 0.6); background: rgba(0, 110, 255, 0.08); }

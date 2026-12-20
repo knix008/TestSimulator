@@ -62,7 +62,7 @@ polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
 
 /* ── text set on the page */
 .pdf-form > .pdf-text-box { z-index: 6; }
-.pdf-text-body { box-sizing: content-box; padding: 2px; border: 1px solid var(--accent); outline: none; white-space: pre-wrap; overflow-wrap: break-word; resize: horizontal; overflow: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); user-select: text; -webkit-user-select: text; cursor: text; }
+.pdf-text-body { unicode-bidi: plaintext; box-sizing: content-box; padding: 2px; border: 1px solid var(--accent); outline: none; white-space: pre-wrap; overflow-wrap: break-word; resize: horizontal; overflow: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); user-select: text; -webkit-user-select: text; cursor: text; }
 .pdf-text-body span { position: static; }
 .pdf-text-bar { position: absolute; left: 0; bottom: calc(100% + 4px); box-sizing: border-box; width: max-content; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; white-space: nowrap; }
 .pdf-text-box.below .pdf-text-bar { bottom: auto; top: calc(100% + 4px); }

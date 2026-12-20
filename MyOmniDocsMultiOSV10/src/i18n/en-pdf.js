@@ -305,6 +305,11 @@ export default {
   'pdf.optimize.flatten.none': 'Nothing',
   'pdf.optimize.flatten.both': 'Form fields and comments',
   // archive
+  'pdf.press': 'Print condition (PDF/X)',
+  'pdf.press.usual': 'Coated paper, web offset (CGATS TR 001)',
+  'pdf.press.file': 'Choose the color profile (ICC) of the printing house…',
+  'pdf.press.bad': '"{name}" is not a CMYK color profile for printing.',
+  'pdf.press.newer': 'The profile "{name}" is of version 4 and can only go into PDF/X-4.',
   'pdf.pdfa.level': 'Standard',
   'pdf.pdfa.missing': 'Not met: {what}',
   'pdf.pdfa.levelNote': 'Choose one of the archive (PDF/A), print (PDF/X) and accessibility (PDF/UA) standards.',

@@ -2,6 +2,7 @@
 //! profile too) and PDF/X-4 (see-through things and layers too). Writing them; the rules are in [`rules`].
 
 mod flat;
+mod icc;
 mod ink;
 mod paint;
 mod rules;
@@ -10,6 +11,7 @@ use crate::cstream::Mat;
 use crate::obj::{flate_stream, name, nums, text, Dict, Model, Obj, Stream};
 use crate::pdfa::xml_escape;
 use paint::{pack, Painter};
+pub use ink::{with_press, Press, PROFILE as OWN_PROFILE};
 pub use rules::check;
 use std::collections::HashSet;
 
@@ -43,6 +45,9 @@ impl Level {
 /// `dpi`: how fine pictures of see-through places are.
 pub fn convert(m: &mut Model, level: Level, title: &str, now: i64, dpi: f64) -> Result<(), String> {
     let flat = level != Level::X4;
+    if flat && ink::press().major > 2 {
+        return Err("a color profile of version 4 can only go into PDF/X-4".into());
+    }
     if flat {
         crate::layers::flatten(m, None)?;
     }
@@ -254,15 +259,22 @@ fn date(t: i64) -> String {
 
 /// What the file says about itself: which level it is, for which print condition, whose and when.
 fn identify(m: &mut Model, level: Level, title: &str, now: i64) {
-    let profile = m.add(flate_stream(Dict::new().with("N", 4), &ink::PROFILE));
-    let intent = Dict::new()
+    let press = ink::press();
+    let profile = m.add(flate_stream(Dict::new().with("N", 4), press.profile.as_deref().unwrap_or(&ink::PROFILE)));
+    let known = press.condition.as_deref();
+    let mut intent = Dict::new()
         .with("Type", name("OutputIntent"))
         .with("S", name("GTS_PDFX"))
-        .with("OutputConditionIdentifier", Obj::Str(ink::CONDITION.as_bytes().to_vec()))
-        .with("OutputCondition", Obj::Str(b"Coated paper, web offset press".to_vec()))
-        .with("RegistryName", Obj::Str(b"http://www.color.org".to_vec()))
-        .with("Info", Obj::Str(b"Coated paper, web offset press (CGATS TR 001)".to_vec()))
+        .with("OutputConditionIdentifier", Obj::Str(known.unwrap_or("Custom").as_bytes().to_vec()))
+        .with("OutputCondition", text(&press.name))
+        .with("Info", text(&match known {
+            Some(k) if !press.name.contains(k) => format!("{} ({k})", press.name),
+            _ => press.name.clone(),
+        }))
         .with("DestOutputProfile", Obj::Ref(profile));
+    if known.is_some() {
+        intent.set("RegistryName", Obj::Str(b"http://www.color.org".to_vec()));
+    }
     let now = date(now);
     let mut meta = crate::meta::read(m);
     for (k, v) in [("title", if title.is_empty() { "Document" } else { title }), ("creator", "MyOmniDocs"), ("created", now.as_str())] {

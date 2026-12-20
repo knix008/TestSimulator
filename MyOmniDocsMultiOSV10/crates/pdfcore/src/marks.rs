@@ -103,7 +103,7 @@ pub fn watermark(m: &mut Model, v: &Value) -> Result<(), String> {
                     for (i, l) in lines.iter().enumerate() {
                         let y = h / 2.0 - size * 1.2 * i as f64 - size * 0.95;
                         body += &format!(
-                            "BT /{} {} Tf {} {} {} {} {} {} Tm {} {} Td {} Tj ET\n",
+                            "BT /{} {} Tf {} {} {} {} {} {} Tm {} {} Td {} ET\n",
                             names[i],
                             n(size),
                             n(c),
@@ -114,7 +114,7 @@ pub fn watermark(m: &mut Model, v: &Value) -> Result<(), String> {
                             n(cy),
                             n(-l.width(size) / 2.0),
                             n(y),
-                            l.show()
+                            l.paint(size)
                         );
                     }
                 }

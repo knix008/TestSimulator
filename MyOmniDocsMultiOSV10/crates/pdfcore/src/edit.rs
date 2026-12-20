@@ -274,13 +274,13 @@ fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
         let y = if lower.starts_with("top") { vh - margin - size * 0.75 } else { margin };
         let f = crate::fonts::page_font(m, page, shaped.font);
         let content = format!(
-            "q {} {} BT /{f} {} Tf {} {} Td {} Tj ET Q\n",
+            "q {} {} BT /{f} {} Tf {} {} Td {} ET Q\n",
             cm(view.up_matrix()),
             rgb_op(color, false),
             n(size),
             n(x),
             n(y),
-            shaped.show()
+            shaped.paint(size)
         );
         overlay(m, page, &crate::marks::wrap(if lower.starts_with("top") { "Header" } else { "Footer" }, &content));
     }
@@ -343,7 +343,7 @@ fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
                     _ => vw - margin - tw,
                 };
                 let y = if top { vh - margin - size * 0.75 } else { margin };
-                c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", n(size), n(x), n(y), shaped.show());
+                c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {}\n", n(size), n(x), n(y), shaped.paint(size));
             }
             c += "ET Q\n";
             overlay(m, page, &crate::marks::wrap(if top { "Header" } else { "Footer" }, &c));

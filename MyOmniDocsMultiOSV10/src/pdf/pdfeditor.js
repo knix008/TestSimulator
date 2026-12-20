@@ -417,7 +417,7 @@ export class PdfEditor {
     const layer = node?.querySelector('.pdf-text');
     if (!layer) return;
     const s = this.scale;
-    layer.innerHTML = (this.texts.get(i) ?? []).map((it, k) => `<span data-k="${k}" style="left:${it.x * s}px;top:${it.y * s}px;font-size:${(it.size || it.h) * s}px;width:${it.w * s}px;height:${it.h * s}px;${it.dir === 'ttb' ? 'writing-mode:vertical-rl;' : ''}">${escapeHtml(it.str)}</span>`).join('');
+    layer.innerHTML = (this.texts.get(i) ?? []).map((it, k) => `<span data-k="${k}" style="left:${it.x * s}px;top:${it.y * s}px;font-size:${(it.size || it.h) * s}px;width:${it.w * s}px;height:${it.h * s}px;${it.dir === 'ttb' ? 'writing-mode:vertical-rl;' : it.dir === 'rtl' ? 'direction:rtl;' : ''}">${escapeHtml(it.str)}</span>`).join('');
     // Stretch each run to its real width so selections line up with the picture.
     for (const span of layer.children) {
       const it = this.texts.get(i)[Number(span.dataset.k)];
@@ -1144,7 +1144,7 @@ export class PdfEditor {
   editTextAt(page, k, value) {
     const it = this.texts.get(page)?.[k];
     if (!it) return undefined;
-    return this.edit('editText', [{ op: 'editText', page, old: it.str, new: value, x: it.x, y: it.y }]);
+    return this.edit('editText', [{ op: 'editText', page, old: it.str, new: value, x: it.x, y: it.y, w: it.w, h: it.h, size: it.size }]);
   }
 
   async imagesOf(page) {

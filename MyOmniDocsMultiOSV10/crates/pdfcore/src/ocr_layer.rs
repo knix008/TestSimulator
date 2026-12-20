@@ -32,7 +32,7 @@ pub fn text_layer(m: &mut Model, v: &Value) -> Result<(), String> {
         let f = crate::fonts::page_font(m, page, s.font);
         let natural = s.width(size);
         let tz = if natural > 0.0 { (ww / natural * 100.0).clamp(10.0, 1000.0) } else { 100.0 };
-        c += &format!("/{f} {} Tf {} Tz 1 0 0 1 {} {} Tm {} Tj\n", n(size), n(tz), n(x), n(vh - base), s.show());
+        c += &format!("/{f} {} Tf {} Tz 1 0 0 1 {} {} Tm {}\n", n(size), n(tz), n(x), n(vh - base), s.paint(size));
     }
     c += "ET Q\n";
     overlay(m, page, &c);
@@ -48,7 +48,7 @@ fn blank_shape(m: &mut Model, s: &str) -> crate::fonts::Shaped {
     let font = known.unwrap_or_else(|| blank_font(m));
     let enc: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
     let w = enc.len() as f64 / 2.0 * 1000.0;
-    crate::fonts::Shaped { font, enc, w, cid: true }
+    crate::fonts::Shaped { font, enc, w, cid: true, placed: None }
 }
 
 fn blank_font(m: &mut Model) -> u32 {

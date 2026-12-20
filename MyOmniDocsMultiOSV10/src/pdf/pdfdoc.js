@@ -5,6 +5,7 @@ import { t, getLanguage } from '../i18n.js';
 import { escapeHtml } from '../ui/dom.js';
 import { formDialog, confirmDialog } from './pdfdialog.js';
 import { openProgress, Cancelled } from '../ui/progress.js';
+import { kv } from '../suite/store.js';
 import { section, row, text, select, buttons, empty } from '../office/panel.js';
 
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} KB`);
@@ -371,10 +372,31 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
 
   // ── archive levels
 
-  async function archiveLevel(title, glyph) {
+  const presses = kv('press');
+
+  async function archiveLevel(title, glyph, saving = false) {
     const tagged = Boolean((await app.core('pdf.tags', { id: ed().doc.id, limit: 1 })).tags);
-    const v = await formDialog({ title, icon: glyph, width: 660, note: t(tagged ? 'pdf.pdfa.levelNote' : 'pdf.pdfa.levelUntagged'), fields: [{ id: 'level', label: t('pdf.pdfa.level'), icon: 'pdfArchive', type: 'select', value: '2b', options: LEVELS.filter((l) => tagged || l[0] === 'x' || !/a$/.test(l)).map((l) => [l, t(`pdf.pdfa.level.${l}`)]) }] });
-    return v?.level ?? null;
+    const mine = saving ? await presses.get('last').catch(() => null) : null;
+    const v = await formDialog({ title, icon: glyph, width: 660, note: t(tagged ? 'pdf.pdfa.levelNote' : 'pdf.pdfa.levelUntagged'), fields: [{ id: 'level', label: t('pdf.pdfa.level'), icon: 'pdfArchive', type: 'select', value: '2b', options: LEVELS.filter((l) => tagged || l[0] === 'x' || !/a$/.test(l)).map((l) => [l, t(`pdf.pdfa.level.${l}`)]) }, ...(saving ? [{ id: 'press', label: t('pdf.press'), icon: 'print', type: 'select', value: mine ? 'mine' : '', options: [['', t('pdf.press.usual')], ...(mine ? [['mine', mine.name]] : []), ['file', t('pdf.press.file')]] }] : [])] });
+    if (!v) return null;
+    if (!saving) return v.level;
+    if (v.level[0] !== 'x' || !v.press) return { level: v.level };
+    const press = v.press === 'mine' ? mine : await pickPress();
+    if (!press) return null;
+    // The older standards know only the older kind of profile.
+    if (press.version > 2 && v.level !== 'x4') { app.notify('warning', t('pdf.press.newer', { name: press.name })); return null; }
+    return { level: v.level, press: press.data };
+  }
+
+  /** The color profile a printing house hands out; it is kept for the next time. */
+  async function pickPress() {
+    const [f] = (await app.chooseFiles(['icc', 'icm'], false)) ?? [];
+    if (!f) return null;
+    const said = await app.core('pdf.pressProfile', { data: f.data }).catch(() => null);
+    if (!said) { app.notify('error', t('pdf.press.bad', { name: f.name })); return null; }
+    const press = { ...said, data: f.data };
+    await presses.set('last', press).catch(() => {});
+    return press;
   }
 
   // ── protection for certificates

@@ -490,6 +490,9 @@ pub fn lines(s: &Scene, ids: &[usize], gap: f64) -> Vec<Line> {
 }
 
 fn line_of(s: &Scene, mut l: Vec<usize>) -> Option<Line> {
+    if let Some(order) = crate::shape::read_order(l.len(), |k| s.letters[l[k]].text.chars().next()) {
+        l = order.into_iter().map(|k| l[k]).collect();
+    }
     while l.last().is_some_and(|i| s.letters[*i].text.trim().is_empty()) && l.len() > 1 && s.letters[l[l.len() - 2]].text.trim().is_empty() {
         l.pop();
     }
@@ -524,7 +527,7 @@ pub fn space_between(s: &Scene, a: usize, b: usize) -> bool {
     if a.text.ends_with(char::is_whitespace) || b.text.starts_with(char::is_whitespace) {
         return false;
     }
-    let gap = b.x - (a.x + a.w);
+    let gap = if b.x < a.x && (a.text.chars().chain(b.text.chars())).any(crate::shape::rtl) { a.x - (b.x + b.w) } else { b.x - (a.x + a.w) };
     gap > 0.18 * a.size.min(b.size).max(1.0)
 }
 
@@ -1329,6 +1332,8 @@ impl Writer<'_> {
             "right"
         } else if p.lines.len() > 2 && p.lines[..p.lines.len() - 1].iter().all(|l| c1 - l.r[2] < size * 0.5) {
             "justify"
+        } else if p.lines.iter().all(|l| c1 - l.r[2] < size * 0.8) && crate::shape::from_right(&line_text(self.s, &p.lines[0])) {
+            "right"
         } else {
             ""
         }
@@ -1343,6 +1348,9 @@ impl Writer<'_> {
         let c0 = p.col[0];
         let align = self.align(p, cell);
         let mut css = String::from(lead);
+        if crate::shape::from_right(&line_text(s, first)) {
+            css += "direction:rtl;";
+        }
         if !align.is_empty() {
             css += &format!("text-align:{align};");
         }

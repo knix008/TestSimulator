@@ -153,11 +153,40 @@ pub struct Shaped {
     /// Advance in 1/1000 em.
     pub w: f64,
     pub cid: bool,
+    /// Letters that join or run to the left: every glyph where it stands (shape.rs), and the text.
+    pub placed: Option<(Vec<crate::shape::Placed>, String)>,
 }
 
 impl Shaped {
+    /// The instructions that show it at a font size, inside a text object with the font set.
+    pub fn paint(&self, size: f64) -> String {
+        let Some((glyphs, says)) = &self.placed else { return format!("{} Tj", self.show()) };
+        let actual: String = std::iter::once(0xFEFF).chain(says.encode_utf16()).map(|u| format!("{u:04X}")).collect();
+        let mut s = format!("/Span <</ActualText <{actual}>>> BDC [");
+        let (mut pen, mut up) = (0.0, 0.0);
+        for g in glyphs {
+            if (g.y - up).abs() > 0.5 {
+                up = g.y;
+                s += &format!("] TJ {} Ts [", crate::content::n(up * size / 1000.0));
+            }
+            if (g.x - pen).abs() > 0.5 {
+                s += &crate::content::n(pen - g.x);
+            }
+            s += &format!("<{:04X}>", g.gid);
+            pen = g.x + g.adv;
+        }
+        if (self.w - pen).abs() > 0.5 {
+            s += &crate::content::n(pen - self.w);
+        }
+        s += "] TJ ";
+        if up != 0.0 {
+            s += "0 Ts ";
+        }
+        s + "EMC"
+    }
+
     /// The string operand (`(…)` or `<…>`).
-    pub fn show(&self) -> String {
+    fn show(&self) -> String {
         if self.cid {
             let mut s = String::with_capacity(self.enc.len() * 2 + 2);
             s.push('<');
@@ -233,11 +262,30 @@ impl Writer {
         let font = self.standard(m);
         let enc = winansi(s);
         let w = crate::content::width(&enc, self.bold);
-        Shaped { font, enc, w, cid: false }
+        Shaped { font, enc, w, cid: false, placed: None }
     }
 
     /// Encode with a given face, adding the glyphs to its embedded font.
     pub fn shape_with(&mut self, m: &mut Model, face: &Arc<Face>, s: &str) -> Shaped {
+        self.shape_toward(m, face, s, None)
+    }
+
+    /// The same for a piece of a line whose way (to the left?) is known.
+    pub fn shape_toward(&mut self, m: &mut Model, face: &Arc<Face>, s: &str, left: Option<bool>) -> Shaped {
+        if left == Some(true) || crate::shape::needed(s) {
+            if let Some((glyphs, w)) = crate::shape::place(face, s, left) {
+                let mut need: BTreeMap<u16, String> = BTreeMap::new();
+                for g in glyphs.iter().filter(|g| g.gid != 0) {
+                    let had = need.entry(g.gid).or_default();
+                    if had.is_empty() || (!g.text.is_empty() && g.text.len() < had.len()) {
+                        had.clone_from(&g.text);
+                    }
+                }
+                let font = self.embedded(m, face, &need);
+                let enc = glyphs.iter().flat_map(|g| g.gid.to_be_bytes()).collect();
+                return Shaped { font, enc, w, cid: true, placed: Some((glyphs, s.to_string())) };
+            }
+        }
         let mut enc = Vec::with_capacity(s.len() * 2);
         let mut w = 0.0;
         let mut need = BTreeMap::new();
@@ -246,9 +294,15 @@ impl Writer {
             enc.extend_from_slice(&g.to_be_bytes());
             w += face.width(g);
             if g != 0 {
-                need.insert(g, c);
+                need.insert(g, c.to_string());
             }
         }
+        let font = self.embedded(m, face, &need);
+        Shaped { font, enc, w, cid: true, placed: None }
+    }
+
+    /// The face's font in the document, with these glyphs in it.
+    fn embedded(&mut self, m: &mut Model, face: &Arc<Face>, need: &BTreeMap<u16, String>) -> u32 {
         let font = match self.uni.iter().find(|(f, _)| Arc::ptr_eq(f, face)) {
             Some((_, id)) => *id,
             None => {
@@ -257,8 +311,8 @@ impl Writer {
                 id
             }
         };
-        grow(m, font, face, &need);
-        Shaped { font, enc, w, cid: true }
+        grow(m, font, face, need);
+        font
     }
 }
 
@@ -277,7 +331,7 @@ pub(crate) fn uncovered(faces: &[&str], s: &str) -> String {
 /// Embeds a face with exactly these glyphs; returns the font object.
 pub(crate) fn embed(m: &mut Model, face: &Face, need: &BTreeMap<u16, char>) -> u32 {
     let font = new_embedded(m, face);
-    grow(m, font, face, need);
+    grow(m, font, face, &need.iter().map(|(g, c)| (*g, c.to_string())).collect());
     font
 }
 
@@ -358,23 +412,37 @@ fn new_embedded(m: &mut Model, face: &Face) -> u32 {
     )
 }
 
-/// Glyphs (and their characters) the embedded font already holds, from its ToUnicode map.
-fn held(m: &Model, font: u32) -> BTreeMap<u16, char> {
-    let Some(tu) = m.dict(font).and_then(|d| d.get("ToUnicode")).map(|o| m.resolve(o)).and_then(crate::cstream::decoded) else {
-        return BTreeMap::new();
-    };
-    crate::cstream::parse_tounicode(&tu).into_iter().filter_map(|(k, v)| Some((k as u16, v.chars().next()?))).collect()
+/// Glyphs (and their characters) the embedded font already holds, from its widths and its ToUnicode map.
+fn held(m: &Model, font: u32) -> BTreeMap<u16, String> {
+    let mut out = BTreeMap::new();
+    // (The widths list them all: a mark may say nothing by itself.)
+    let cid = m.dict(font).and_then(|d| m.rarray(d.get("DescendantFonts"))).and_then(|a| a.first()).and_then(|o| m.rdict(o));
+    let mut first = None;
+    for o in cid.and_then(|d| m.rarray(d.get("W"))).map(|a| a.as_slice()).unwrap_or_default() {
+        match (o, first) {
+            (Obj::Int(g), _) => first = Some(*g),
+            (Obj::Array(w), Some(g)) => out.extend((0..w.len() as i64).map(|k| ((g + k) as u16, String::new()))),
+            _ => {}
+        }
+    }
+    if let Some(tu) = m.dict(font).and_then(|d| d.get("ToUnicode")).map(|o| m.resolve(o)).and_then(crate::cstream::decoded) {
+        out.extend(crate::cstream::parse_tounicode(&tu).into_iter().map(|(k, v)| (k as u16, v)));
+    }
+    out
 }
 
 /// Make the embedded font hold `need` as well as what it had.
-fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
+fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, String>) {
     let mut all = held(m, font);
     let had_file = m.dict(font).is_some_and(|d| d.contains("ToUnicode"));
-    if had_file && need.keys().all(|g| all.contains_key(g)) {
+    if had_file && need.iter().all(|(g, t)| all.get(g).is_some_and(|had| t.is_empty() || !had.is_empty())) {
         return;
     }
-    for (&g, &c) in need {
-        all.entry(g).or_insert(c);
+    for (&g, t) in need {
+        let had = all.entry(g).or_default();
+        if had.is_empty() {
+            had.clone_from(t);
+        }
     }
     let gids: BTreeSet<u16> = all.keys().copied().collect();
     let program = face.subset(&gids, None);
@@ -400,7 +468,7 @@ fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
         w.push(Obj::Int(s as i64));
         w.push(Obj::Array(run));
     }
-    let tu = to_unicode(&all);
+    let tu = unicode_map(all.iter().map(|(g, t)| (*g, t.clone())));
     let tu_stream = flate_stream(Dict::new(), tu.as_bytes());
     let cid = m.dict(font).and_then(|d| m.rarray(d.get("DescendantFonts"))).and_then(|a| a.first()).and_then(|o| o.as_ref_id());
     let desc = cid.and_then(|c| m.dict(c)).and_then(|d| d.get("FontDescriptor")).and_then(|o| o.as_ref_id());
@@ -420,15 +488,19 @@ fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
 }
 
 pub(crate) fn to_unicode(map: &BTreeMap<u16, char>) -> String {
+    unicode_map(map.iter().map(|(g, c)| (*g, c.to_string())))
+}
+
+/// What the codes of a font say (those that say nothing by themselves are left out).
+fn unicode_map(map: impl Iterator<Item = (u16, String)>) -> String {
     let mut s = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
     );
-    let entries: Vec<(&u16, &char)> = map.iter().collect();
+    let entries: Vec<(u16, String)> = map.filter(|e| !e.1.is_empty()).collect();
     for chunk in entries.chunks(100) {
         s += &format!("{} beginbfchar\n", chunk.len());
         for (g, c) in chunk {
-            let mut u = [0u16; 2];
-            let hex: String = c.encode_utf16(&mut u).iter().map(|x| format!("{x:04X}")).collect();
+            let hex: String = c.encode_utf16().map(|x| format!("{x:04X}")).collect();
             s += &format!("<{:04X}> <{hex}>\n", g);
         }
         s += "endbfchar\n";
@@ -534,7 +606,7 @@ mod tests {
         assert!(s.cid);
         assert_eq!(s.enc.len(), 2 * "한글 Hello".chars().count());
         let held = held(&m, s.font);
-        assert!(held.values().any(|&c| c == '한') && held.values().any(|&c| c == 'H'));
+        assert!(held.values().any(|c| c == "한") && held.values().any(|c| c == "H"));
         // Plain Western text keeps the standard font.
         assert!(!w.shape(&mut m, "Café").cid);
     }

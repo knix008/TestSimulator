@@ -90,6 +90,11 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pdf.artifacts" => with_doc(args, |_, d| Ok(crate::marks::read(&d.model))),
         "pdf.sanitizeScan" => with_doc(args, |_, d| Ok(crate::sanitize::scan(&d.model))),
         // Several pages on a sheet, booklets and posters: a new file.
+        "pdf.ownPress" => Ok(json!(b64().encode(&*crate::pdfx::OWN_PROFILE))),
+        "pdf.pressProfile" => {
+            let p = crate::pdfx::Press::of(&b64().decode(args["data"].as_str().unwrap_or("")).map_err(|e| e.to_string())?)?;
+            Ok(json!({ "name": p.name, "condition": p.condition, "version": p.major }))
+        }
         "pdf.impose" => with_doc(args, |_, d| Ok(write_b64(&crate::pagetools::impose(&d.model, args)?))),
         "pdf.splitPlan" => with_doc(args, |_, d| Ok(json!(crate::pagetools::split_plan(&d.model, args)?))),
         // The document's text, tables and pictures as HTML with the formatting written out.

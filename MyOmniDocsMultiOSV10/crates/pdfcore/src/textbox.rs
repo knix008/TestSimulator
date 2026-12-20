@@ -81,9 +81,10 @@ fn para_json(s: &Scene, p: &Para, cell: bool) -> Option<Value> {
         let v: Vec<f64> = p.lines.iter().map(f).collect();
         v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min) < 2.0
     };
+    let leftward = crate::shape::from_right(&runs.iter().map(|r| r.2.as_str()).collect::<String>());
     let align = if p.lines.iter().all(|l| ((l.r[0] - col[0]) - (col[1] - l.r[2])).abs() < 3.0 && l.r[0] - col[0] > l.size) {
         "center"
-    } else if left > right + 12.0 && even(&|l| l.r[2]) {
+    } else if (left > right + 12.0 || leftward) && even(&|l| l.r[2]) {
         "right"
     } else if p.lines.len() > 2 && {
         let body = &p.lines[..p.lines.len() - 1];
@@ -94,9 +95,14 @@ fn para_json(s: &Scene, p: &Para, cell: bool) -> Option<Value> {
     } else {
         "left"
     };
-    let indent = if p.lines.len() > 1 && align != "center" { p.lines[0].r[0] - p.lines[1].r[0] } else { 0.0 };
+    let indent = match p.lines.len() > 1 && align != "center" {
+        true if leftward => p.lines[1].r[2] - p.lines[0].r[2],
+        true => p.lines[0].r[0] - p.lines[1].r[0],
+        false => 0.0,
+    };
     let width = (col[1] - r[0]).max(r[2] - r[0]);
     Some(json!({
+        "dir": if leftward { "rtl" } else { "ltr" },
         "rect": [r2(r[0]), r2(r[1]), r2(if align == "left" || align == "justify" { width } else { r[2] - r[0] }), r2(r[3] - r[1])],
         "lines": p.lines.iter().map(|l| [r2(l.r[0]), r2(l.r[1]), r2(l.r[2] - l.r[0]), r2(l.r[3] - l.r[1])]).collect::<Vec<_>>(),
         "baseline": r2(p.lines[0].y),
@@ -255,7 +261,8 @@ pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
     if runs.iter().all(|r| r.text.trim().is_empty()) {
         return if gone.is_empty() { Err("there is no text".into()) } else { Ok(()) };
     }
-    let align = v.get("align").and_then(|a| a.as_str()).unwrap_or("left");
+    let leftward = crate::shape::from_right(&runs.iter().map(|r| r.text.as_str()).collect::<String>());
+    let align = v.get("align").and_then(|a| a.as_str()).unwrap_or(if leftward { "right" } else { "left" });
     let indent = v.get("indent").and_then(|x| x.as_f64()).unwrap_or(0.0);
     let lines = break_lines(&runs, r[2], indent);
     let biggest = |l: &[Letter]| l.iter().map(|x| runs[x.1].size).fold(0.0, f64::max);
@@ -290,6 +297,58 @@ pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
                 "right" => room - w,
                 _ => 0.0,
             };
+        if l.iter().any(|x| crate::shape::rtl(x.0)) {
+            // A line with letters that run to the left: its pieces as they stand, each with the width it really has.
+            let mut at = Vec::with_capacity(l.len() + 1);
+            let mut text = String::new();
+            for x in l {
+                at.push(text.len());
+                text.push(x.0);
+            }
+            let mut pieces = Vec::new();
+            for (part, left) in crate::shape::runs(&text, Some(leftward)) {
+                let inside: Vec<usize> = (0..l.len()).filter(|k| part.contains(&at[*k])).collect();
+                let mut looks: Vec<Vec<usize>> = Vec::new();
+                for k in inside {
+                    match looks.last_mut().filter(|p| p.last().is_some_and(|b| l[*b].1 == l[k].1)) {
+                        Some(p) => p.push(k),
+                        None => looks.push(vec![k]),
+                    }
+                }
+                if left {
+                    looks.reverse();
+                }
+                for p in looks {
+                    let run = &runs[l[p[0]].1];
+                    let t: String = p.iter().map(|k| l[*k].0).collect();
+                    let wr = if run.bold { &mut strong } else { &mut plain };
+                    let shaped = match &run.face {
+                        Some(f) => wr.shape_toward(m, f, &t, Some(left)),
+                        None => wr.shape(m, &t),
+                    };
+                    pieces.push((run, shaped));
+                }
+            }
+            let w: f64 = pieces.iter().map(|(r, s)| s.width(r.size)).sum();
+            let mut x = match (align, leftward) {
+                ("center", _) => r[0] + (r[2] - w) / 2.0,
+                ("right", _) | ("justify", true) => r[0] + r[2] - w - if leftward { lead } else { 0.0 },
+                _ => r[0] + if leftward { 0.0 } else { lead },
+            };
+            for (run, shaped) in pieces {
+                let fname = page_font(m, page, shaped.font);
+                let pw = shaped.width(run.size);
+                let heavy = run.bold && run.face.as_ref().is_some_and(|f| f.weight < 600);
+                let slant = if run.italic && !run.face.as_ref().is_some_and(|f| f.italic) { 0.21 } else { 0.0 };
+                let thick = if heavy { format!("{} {} w 2 Tr ", rgb_op(run.color, true), n(run.size * 0.03)) } else { String::new() };
+                c += &format!("BT {} {thick}/{fname} {} Tf 1 0 {} 1 {} {} Tm {} {}ET\n", rgb_op(run.color, false), n(run.size), n(slant), n(x), n(vh - y), shaped.paint(run.size), if heavy { "0 Tr " } else { "" });
+                if run.underline {
+                    c += &format!("{} {} {} {} {} re f\n", rgb_op(run.color, false), n(x), n(vh - y - run.size * 0.14), n(pw), n(run.size * 0.055));
+                }
+                x += pw;
+            }
+            continue;
+        }
         let gaps = l.iter().filter(|x| x.0 == ' ').count();
         let stretch = if align == "justify" && !ends && gaps > 0 { ((room - w) / gaps as f64).max(0.0) } else { 0.0 };
         let mut i = 0;
@@ -320,7 +379,7 @@ pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
             if heavy {
                 c += &format!("{} {} w 2 Tr ", rgb_op(run.color, true), n(run.size * 0.03));
             }
-            c += &format!("/{fname} {} Tf 1 0 {} 1 {} {} Tm {}{} Tj ", n(run.size), n(slant), n(x), n(vh - y), if run.spacing == 0.0 { String::new() } else { format!("{} Tc ", n(run.spacing)) }, shaped.show());
+            c += &format!("/{fname} {} Tf 1 0 {} 1 {} {} Tm {}{} ", n(run.size), n(slant), n(x), n(vh - y), if run.spacing == 0.0 { String::new() } else { format!("{} Tc ", n(run.spacing)) }, shaped.paint(run.size));
             if heavy {
                 c += "0 Tr ";
             }

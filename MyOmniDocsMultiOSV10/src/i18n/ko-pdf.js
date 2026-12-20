@@ -305,6 +305,11 @@ export default {
   'pdf.optimize.flatten.none': '고정하지 않음',
   'pdf.optimize.flatten.both': '양식과 주석',
   // archive
+  'pdf.press': '인쇄 조건 (PDF/X)',
+  'pdf.press.usual': '코팅지, 윤전 오프셋 (CGATS TR 001)',
+  'pdf.press.file': '인쇄소의 색 프로필 파일(ICC) 고르기…',
+  'pdf.press.bad': '"{name}" 파일은 인쇄용 CMYK 색 프로필이 아닙니다.',
+  'pdf.press.newer': '"{name}" 프로필은 버전 4여서 PDF/X-4에만 넣을 수 있습니다.',
   'pdf.pdfa.level': '표준',
   'pdf.pdfa.missing': '해당하지 않음: {what}',
   'pdf.pdfa.levelNote': '보관용(PDF/A), 인쇄용(PDF/X), 접근성(PDF/UA) 표준 가운데 고르세요.',

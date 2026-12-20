@@ -139,7 +139,7 @@ fn appearance(m: &mut Model, bw: f64, bh: f64, lines: &[String], image: Option<(
             if i > 0 {
                 c += "T*\n";
             }
-            c += &format!("/{} {} Tf {} Tj\n", names.name(e.font), n(size), e.show());
+            c += &format!("/{} {} Tf {}\n", names.name(e.font), n(size), e.paint(size));
         }
         c += "ET\n";
         res.set("Font", names.dict());

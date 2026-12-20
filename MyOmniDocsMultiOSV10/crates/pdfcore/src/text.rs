@@ -58,7 +58,7 @@ impl Item {
         let b = self.bbox();
         json!({
             "str": self.text(), "x": r2(b[0]), "y": r2(b[1]), "w": r2(b[2]), "h": r2(b[3]),
-            "size": r2(self.size), "dir": if self.vertical { "ttb" } else { "ltr" },
+            "size": r2(self.size), "dir": if self.vertical { "ttb" } else if crate::shape::from_right(&self.text()) { "rtl" } else { "ltr" },
         })
     }
 }
@@ -200,6 +200,7 @@ fn glyph_rect(g: &Glyph) -> [f64; 4] {
 pub fn items(glyphs: &[Glyph]) -> Vec<Item> {
     let mut out: Vec<Item> = Vec::new();
     let mut end = (0.0f64, 0.0f64); // where the last glyph ended
+    let mut began = (0.0f64, 0.0f64);
     for g in glyphs {
         let rect = glyph_rect(g);
         let mut new_item = true;
@@ -215,6 +216,10 @@ pub fn items(glyphs: &[Glyph]) -> Vec<Item> {
                     (vx * g.dx + vy * g.dy, -vx * g.dy + vy * g.dx)
                 };
                 let s = g.size.max(cur.size);
+                // Letters drawn one to the left of the other: the gap is on their other side.
+                let runs_left = !g.vertical && cur.chars.last().is_some_and(|c| crate::shape::rtl(c.c)) | g.text.chars().any(crate::shape::rtl);
+                let back = (began.0 - g.ox) * g.dx + (began.1 - g.oy) * g.dy - g.adv;
+                let along = if runs_left && along < -s * 0.05 && back > -s * 0.6 { back } else { along };
                 if across.abs() < s * 0.5 && along > -s * 0.6 && along < s * 3.0 {
                     new_item = false;
                     let starts_blank = g.text.starts_with(char::is_whitespace);
@@ -240,7 +245,8 @@ pub fn items(glyphs: &[Glyph]) -> Vec<Item> {
             let gap = if g.vertical {
                 [last[0], last[1] + last[3], last[2], (rect[1] - last[1] - last[3]).max(0.0)]
             } else {
-                [last[0] + last[2], last[1], (rect[0] - last[0] - last[2]).max(0.0), last[3]]
+                let (from, to) = if rect[0] < last[0] { (rect[0] + rect[2], last[0]) } else { (last[0] + last[2], rect[0]) };
+                [from, last[1], (to - from).max(0.0), last[3]]
             };
             cur.chars.push(Ch { c: ' ', rect: gap });
         }
@@ -250,11 +256,17 @@ pub fn items(glyphs: &[Glyph]) -> Vec<Item> {
             let r = if g.vertical {
                 [rect[0], rect[1] + rect[3] * i as f64 / n, rect[2], rect[3] / n]
             } else {
-                [rect[0] + rect[2] * i as f64 / n, rect[1], rect[2] / n, rect[3]]
+                let i = if crate::shape::rtl(c) { n - 1.0 - i as f64 } else { i as f64 };
+                [rect[0] + rect[2] * i / n, rect[1], rect[2] / n, rect[3]]
             };
             cur.chars.push(Ch { c, rect: r });
         }
+        began = (g.ox, g.oy);
         end = if g.vertical { (g.ox, g.oy + g.adv) } else { (g.ox + g.dx * g.adv, g.oy + g.dy * g.adv) };
+    }
+    join_from_right(&mut out);
+    for it in out.iter_mut().filter(|i| !i.vertical && i.dx > 0.99) {
+        read_from_right(&mut it.chars);
     }
     for it in &mut out {
         while it.chars.last().is_some_and(|c| c.c.is_whitespace()) {
@@ -373,4 +385,61 @@ pub fn search_page(items: &[Item], query: &str, match_case: bool, whole_word: bo
         i += 1;
     }
     out
+}
+
+/// Pieces of a line with letters that run to the left, drawn one to the left of the other: one text.
+fn join_from_right(items: &mut Vec<Item>) {
+    let level = |i: &Item| !i.vertical && i.dx > 0.99;
+    let leftward = |i: &Item| i.chars.iter().any(|c| crate::shape::rtl(c.c) && c.c.is_alphabetic());
+    let mut k = 1;
+    while k < items.len() {
+        let (a, b) = (&items[k - 1], &items[k]);
+        let s = a.size.max(b.size);
+        let join = level(a) && level(b) && (leftward(a) || leftward(b)) && (a.oy - b.oy).abs() < s * 0.5 && (a.size - b.size).abs() <= s * 0.4;
+        let (ra, rb) = (union(a.chars.iter().map(|c| c.rect)), union(b.chars.iter().map(|c| c.rect)));
+        let gap = if rb[0] < ra[0] { ra[0] - rb[0] - rb[2] } else { rb[0] - ra[0] - ra[2] };
+        if !join || gap > s || gap < -s * 0.6 {
+            k += 1;
+            continue;
+        }
+        let mut b = items.remove(k);
+        let a = &mut items[k - 1];
+        if gap > s * 0.18 {
+            let from = if rb[0] < ra[0] { rb[0] + rb[2] } else { ra[0] + ra[2] };
+            a.chars.push(Ch { c: ' ', rect: [from, ra[1], gap, ra[3]] });
+        }
+        a.ox = a.ox.min(b.ox);
+        a.chars.append(&mut b.chars);
+    }
+}
+
+/// A line with letters that run to the left, in the order it is read in, however it was drawn.
+fn read_from_right(chars: &mut Vec<Ch>) {
+    if !chars.iter().any(|c| crate::shape::rtl(c.c) && c.c.is_alphabetic()) {
+        return;
+    }
+    let mid = |c: &Ch| c.rect[0] + c.rect[2] / 2.0;
+    // Gaps taken for spaces where something else stands.
+    let mut k = 0;
+    while k < chars.len() {
+        let r = chars[k].rect;
+        let taken = chars[k].c == ' ' && chars.iter().enumerate().any(|(i, o)| i != k && !crate::shape::mark(o.c) && mid(o) > r[0] - 0.01 && mid(o) < r[0] + r[2] + 0.01);
+        if taken {
+            chars.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    let mut groups: Vec<Vec<Ch>> = Vec::new();
+    for c in chars.drain(..) {
+        match groups.last_mut().filter(|_| crate::shape::mark(c.c)) {
+            Some(g) => g.push(c),
+            None => groups.push(vec![c]),
+        }
+    }
+    groups.sort_by(|a, b| mid(&a[0]).total_cmp(&mid(&b[0])));
+    let order = crate::shape::read_order(groups.len(), |k| Some(groups[k][0].c)).unwrap_or_else(|| (0..groups.len()).collect());
+    for k in order {
+        chars.append(&mut groups[k]);
+    }
 }

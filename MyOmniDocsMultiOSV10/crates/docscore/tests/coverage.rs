@@ -126,6 +126,8 @@ emphasis open-circle | {"x":{"emphasis":"open-circle"}}
 emphasis under-dot | {"x":{"emphasis":"under-dot"}}
 lineColor | {"underline":"single","x":{"lineColor":"#ff0000"}}
 doubleStrike | {"strike":true,"x":{"doubleStrike":true}}
+noBold | {"x":{"noBold":true}}
+noItalic | {"x":{"noItalic":true}}
 overline | {"x":{"overline":true}}
 hidden | {"x":{"hidden":true}}
 border | {"x":{"border":"0.5pt solid #ff0000"}}
@@ -573,6 +575,8 @@ fn usual(line: &str) -> bool {
 /// What these formats have no words for: cases (by how their names begin), the formats, the reason. It is
 /// kept beside (keep.rs); other programs see the nearest thing. A case that is said after all has to go.
 const KEPT: &[(&str, &str, &str)] = &[
+    ("letters: noBold", "rtf doc odt docx", "a paragraph that is not bold has nothing to take back (headings: tests/formatting.rs)"),
+    ("letters: noItalic", "rtf doc odt docx", "the same for italics"),
     ("letters: code", "rtf docx", "a font is all that says code"),
     ("letters: ruby", "rtf doc", "no ruby text: the note follows its word in brackets"),
     ("letters: enclose", "rtf doc", "no letters in a shape: the nearest characters"),

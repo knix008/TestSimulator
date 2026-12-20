@@ -337,7 +337,9 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
     let (bw, bh) = widget_box(m, w);
     let (mut size, color) = parse_da(&da_of(m, f.obj));
     let flags = ff(m, f.obj);
-    let q = inherited(m, f.obj, "Q").and_then(|o| o.as_f64()).unwrap_or(0.0) as i64;
+    // Text that runs from the right stands at the right when nothing else is said.
+    let leftward = crate::shape::from_right(shown);
+    let q = inherited(m, f.obj, "Q").and_then(|o| o.as_f64()).map_or(if leftward { 2 } else { 0 }, |q| q as i64);
     let multiline = f.kind == "text" && flags & FF_MULTILINE != 0;
     let shown = if f.kind == "text" && flags & FF_PASSWORD != 0 { "*".repeat(shown.chars().count()) } else { shown.to_string() };
     if size <= 0.0 {
@@ -373,7 +375,7 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
                 c += &format!("0.6 0.75 0.95 rg 1 {} {} {} re f\n", n(top - lh), n(bw - 2.0), n(lh));
             }
             let s = fw.shape(m, d);
-            c += &format!("BT /{} {} Tf {} 3 {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n(top - size * 0.95), s.show());
+            c += &format!("BT /{} {} Tf {} 3 {} Td {} ET\n", names.name(s.font), n(size), rgb_op(color, false), n(top - size * 0.95), s.paint(size));
         }
     } else if multiline {
         let lines = crate::fonts::wrap(&shown, size, bw - pad * 2.0 - 2.0, &mut |s| fw.shape(m, s).w);
@@ -385,7 +387,7 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
                 2 => bw - pad - 1.0 - s.width(size),
                 _ => pad + 1.0,
             };
-            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", names.name(s.font), n(size), n(x), n(bh - pad - 1.0 - size * 0.9 - size * 1.15 * i as f64), s.show());
+            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {}\n", names.name(s.font), n(size), n(x), n(bh - pad - 1.0 - size * 0.9 - size * 1.15 * i as f64), s.paint(size));
         }
         c += "ET\n";
     } else if let Some(cells) = (f.kind == "text" && flags & (1 << 24) != 0).then(|| inherited(m, f.obj, "MaxLen").and_then(|o| o.as_f64())).flatten().filter(|&l| l >= 1.0) {
@@ -407,8 +409,9 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
         c += &format!("BT {}\n", rgb_op(color, false));
         for (i, ch) in shown.chars().enumerate() {
             let s = fw.shape(m, &ch.to_string());
-            let x = cell * (lead + i as f64 + 0.5) - s.width(size) / 2.0;
-            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", names.name(s.font), n(size), n(x), n((bh - size * 0.72) / 2.0), s.show());
+            let i = if leftward { count - 1.0 - i as f64 } else { i as f64 };
+            let x = cell * (lead + i + 0.5) - s.width(size) / 2.0;
+            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {}\n", names.name(s.font), n(size), n(x), n((bh - size * 0.72) / 2.0), s.paint(size));
         }
         c += "ET\n";
     } else {
@@ -420,7 +423,7 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
             _ => pad + 1.0,
         };
         let y = (bh - size * 0.72) / 2.0;
-        c += &format!("BT /{} {} Tf {} {} {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n(x), n(y), s.show());
+        c += &format!("BT /{} {} Tf {} {} {} Td {} ET\n", names.name(s.font), n(size), rgb_op(color, false), n(x), n(y), s.paint(size));
     }
     c += "Q\nEMC\n";
     let ap = put_ap(m, &c, bw, bh, Some(names.dict()));
@@ -501,7 +504,7 @@ fn push_appearance(m: &mut Model, w: u32, font: u32) {
         }
     }
     let mut c = crate::formprops::frame(m, w, bw, bh, false);
-    c += &format!("BT /{} {} Tf {} {} {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n((bw - s.width(size)) / 2.0), n((bh - size * 0.72) / 2.0), s.show());
+    c += &format!("BT /{} {} Tf {} {} {} Td {} ET\n", names.name(s.font), n(size), rgb_op(color, false), n((bw - s.width(size)) / 2.0), n((bh - size * 0.72) / 2.0), s.paint(size));
     let ap = put_ap(m, &c, bw, bh, Some(names.dict()));
     if let Some(d) = m.dict_mut(w) {
         d.set("AP", Dict::new().with("N", Obj::Ref(ap)));

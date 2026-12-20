@@ -172,3 +172,41 @@ fn symbols_are_embedded_for_an_archive_and_for_print() {
         assert!(ink > 2000 && far < 60, "{level}: {far} of {ink} spots differ");
     }
 }
+
+/// The profile a printing house hands out takes the place of the usual print condition.
+#[test]
+fn a_print_condition_of_ones_own() {
+    let (id, _) = open(&page());
+    // The own profile, under another name and with its cyan and black the other way round.
+    let file = unb64(&call("pdf.save", json!({ "id": id, "pdfa": "x4", "time": 1 })));
+    let profile = call("pdf.ownPress", json!({}));
+    let mut data = unb64(&profile);
+    let at = data.windows(17).position(|w| w == b"Coated paper, web").unwrap();
+    data[at..at + 39].copy_from_slice(b"Uncoated FOGRA47 of the printing house ");
+    let b64 = common::b64(&data);
+    let said = call("pdf.pressProfile", json!({ "data": b64 }));
+    assert_eq!((&said["condition"], &said["version"]), (&json!("FOGRA47"), &json!(2)), "{said}");
+    assert!(said["name"].as_str().unwrap().starts_with("Uncoated FOGRA47"));
+    for level in ["x1a", "x4"] {
+        let new = unb64(&call("pdf.save", json!({ "id": id, "pdfa": level, "press": b64, "time": 1 })));
+        let s = String::from_utf8_lossy(&new);
+        assert!(s.contains("/OutputConditionIdentifier (FOGRA47)") && !s.contains("CGATS TR 001"), "{level}");
+        let (new, _) = open(&new);
+        assert_eq!(call("pdf.archiveCheck", json!({ "id": new, "level": level })), json!([]), "{level}");
+    }
+    // The next file is for the usual condition again.
+    let again = unb64(&call("pdf.save", json!({ "id": id, "pdfa": "x4", "time": 1 })));
+    assert!(again == file);
+    // A version 4 profile is too new for the older levels, and what is no profile is refused.
+    data[8] = 4;
+    let e = pdfcore::call("pdf.save", &json!({ "id": id, "pdfa": "x3", "press": common::b64(&data) })).unwrap_err();
+    assert!(e.contains("version 4"), "{e}");
+    assert!(pdfcore::call("pdf.pressProfile", &json!({ "data": common::b64(b"no profile at all") })).is_err());
+    if let Ok(real) = std::fs::read("C:/Windows/System32/spool/drivers/color/RSWOP.icm") {
+        let said = call("pdf.pressProfile", json!({ "data": common::b64(&real) }));
+        let new = unb64(&call("pdf.save", json!({ "id": id, "pdfa": "x1a", "press": common::b64(&real), "time": 1 })));
+        let (new, _) = open(&new);
+        assert_eq!(call("pdf.archiveCheck", json!({ "id": new, "level": "x1a" })), json!([]), "{said}");
+        println!("{said}");
+    }
+}

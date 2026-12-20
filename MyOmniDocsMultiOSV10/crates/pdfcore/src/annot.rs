@@ -609,7 +609,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             let pad = 2.0 + border;
             let lines = crate::fonts::wrap(contents, fs, tw - pad * 2.0, &mut |s| fw.shape(m, s).w);
             c += &format!("q {} {} {} {} re W n\nBT\n{}\n", n(tx), n(ty0), n(tw), n(th), rgb_op(color, false));
-            let align = f(v, "align").unwrap_or(0.0) as i64;
+            let align = f(v, "align").map_or(if crate::shape::from_right(contents) { 2 } else { 0 }, |q| q as i64);
             for (i, l) in lines.iter().enumerate() {
                 let s = fw.shape(m, l);
                 let w = s.width(fs);
@@ -619,7 +619,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                     _ => pad,
                 };
                 let y = ty0 + th - pad - fs * 0.85 - fs * 1.2 * i as f64;
-                c += &format!("/{} {} Tf 1 0 {} 1 {} {} Tm {} Tj\n", names.name(s.font), n(fs), if italic { "0.2" } else { "0" }, n(x), n(y), s.show());
+                c += &format!("/{} {} Tf 1 0 {} 1 {} {} Tm {}\n", names.name(s.font), n(fs), if italic { "0.2" } else { "0" }, n(x), n(y), s.paint(fs));
             }
             c += "ET Q\n";
             res.set("Font", names.dict());
@@ -748,7 +748,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             let x = (bw - tw * size / 1000.0) / 2.0;
             let y = (bh - size * 0.7) / 2.0;
             c += &format!(
-                "{} 2.5 w\n2 2 {} {} re S\nBT /F1 {} Tf {} {} {} Td {} Tj ET\n",
+                "{} 2.5 w\n2 2 {} {} re S\nBT /F1 {} Tf {} {} {} Td {} ET\n",
                 rgb_op(color, true),
                 n(bw - 4.0),
                 n(bh - 4.0),
@@ -756,7 +756,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                 rgb_op(color, false),
                 n(x),
                 n(y),
-                shaped.show()
+                shaped.paint(size)
             );
             res.set("Font", Dict::new().with("F1", Obj::Ref(shaped.font)));
         }
@@ -1059,7 +1059,7 @@ fn caption(m: &mut Model, res: &mut Dict, label: &str, a: (f64, f64), b: (f64, f
     let (co, si) = (ang.cos(), ang.sin());
     let (cx, cy) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
     let w = s.width(size);
-    format!("{} BT /F1 {} Tf {} {} {} {} {} {} Tm {} 3 Td {} Tj ET\n", rgb_op(color, false), n(size), n(co), n(si), n(-si), n(co), n(cx), n(cy), n(-w / 2.0), s.show())
+    format!("{} BT /F1 {} Tf {} {} {} {} {} {} Tm {} 3 Td {} ET\n", rgb_op(color, false), n(size), n(co), n(si), n(-si), n(co), n(cx), n(cy), n(-w / 2.0), s.paint(size))
 }
 
 /// Changes a foreign annotation without losing its look: the new place, size, text, author and state go

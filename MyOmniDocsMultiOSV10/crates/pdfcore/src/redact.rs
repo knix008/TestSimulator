@@ -765,13 +765,13 @@ fn draw_boxes(m: &mut Model, pi: usize, rects: &[([f64; 4], Look)]) {
             while ty > y - size {
                 let mut tx = x + 2.0;
                 while tx < x + w {
-                    c += &format!("1 0 0 1 {} {} Tm {} Tj\n", n(tx), n(ty), s.show());
+                    c += &format!("1 0 0 1 {} {} Tm {}\n", n(tx), n(ty), s.paint(size));
                     tx += tw + size;
                 }
                 ty -= step;
             }
         } else {
-            c += &format!("1 0 0 1 {} {} Tm {} Tj\n", n(x + (w - tw) / 2.0), n(y + (h - size * 0.7) / 2.0), s.show());
+            c += &format!("1 0 0 1 {} {} Tm {}\n", n(x + (w - tw) / 2.0), n(y + (h - size * 0.7) / 2.0), s.paint(size));
         }
         c += "ET Q\n";
     }

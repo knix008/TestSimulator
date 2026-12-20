@@ -782,7 +782,11 @@ fn archive(m: &mut Model, file: &str, level: &str, args: &Value) -> Result<(), S
     let title = file.rsplit(['/', '\\']).next().unwrap_or("");
     let title = title.rsplit_once('.').map_or(title, |t| t.0);
     let dpi = args.get("dpi").and_then(|v| v.as_f64()).unwrap_or(300.0).clamp(72.0, 600.0);
-    crate::pdfx::convert(m, x, title, sign::now(args), dpi)
+    let press = match args.get("press").and_then(|v| v.as_str()) {
+        Some(p) => Some(Arc::new(crate::pdfx::Press::of(&b64().decode(p).map_err(|e| format!("press: {e}"))?)?)),
+        None => None,
+    };
+    crate::pdfx::with_press(press, || crate::pdfx::convert(m, x, title, sign::now(args), dpi))
 }
 
 /// Pen strokes as text: `{ strokes: [[[x, y], …]], lang? }` → the lines written, each with its strokes.
@@ -795,7 +799,7 @@ fn ink_text(args: &Value) -> Value {
     json!({ "lines": lines.iter().map(|l| json!({ "text": l.text, "sure": text::r2(l.sure as f64), "strokes": l.strokes })).collect::<Vec<_>>() })
 }
 
-/// `pdf.save { id, protect?, compact?, pdfa?, seed? }`: the file to write to disk. Without options it is
+/// `pdf.save { id, protect?, compact?, pdfa?, press?, seed? }` (`press`: the printing house's color profile): the file to write to disk. Without options it is
 /// the document as it is (`pdf.bytes`).
 fn save(d: &mut Doc, args: &Value) -> Result<Value, String> {
     let protect = args.get("protect").filter(|p| p.is_object());

@@ -74,7 +74,7 @@ fn page(face: &Arc<Face>, lines: &[String], size: f64, dpi: f64) -> Gray {
         let s = w.shape_with(&mut m, face, l);
         font = s.font;
         widest = widest.max(s.width(size));
-        cs += &format!("BT /F1 {} Tf 40 {} Td {} Tj ET\n", n(size), n(40.0 + lead * (lines.len() - i) as f64), s.show());
+        cs += &format!("BT /F1 {} Tf 40 {} Td {} ET\n", n(size), n(40.0 + lead * (lines.len() - i) as f64), s.paint(size));
     }
     let content = m.add(flate_stream(Dict::new(), cs.as_bytes()));
     let page = m.add(

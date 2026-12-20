@@ -45,6 +45,7 @@ mod redact;
 mod revoke;
 mod sanitize;
 mod sfnt;
+mod shape;
 mod shapes;
 mod sign;
 mod substitute;

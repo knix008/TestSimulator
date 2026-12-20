@@ -228,6 +228,32 @@ export default function checks(h) {
       await until(async () => (await text())[0].includes('Added words'), 5000, 'the words in the page');
       expect(!e.pagesEl.querySelector('.pdf-text-box'), 'the box stayed');
     }],
+    ['pdf', 'pdf.tool.addText', 'text that runs from the right stands at the right, with its letters joined', async () => {
+      const e = await open();
+      const type = async (words, box) => {
+        await exec('pdf.tool.addText');
+        await e.placeBox('addText', 0, box);
+        const body = await until(() => e.pagesEl.querySelector('.pdf-text-body'), 4000, 'the text box');
+        body.focus();
+        const all = document.createRange(); all.selectNodeContents(body);
+        getSelection().removeAllRanges(); getSelection().addRange(all);
+        document.execCommand('insertText', false, words);
+        const on = e.pagesEl.querySelector('[data-text="align-right"]').classList.contains('active');
+        e.pagesEl.querySelector('[data-text="ok"]').click();
+        await until(async () => (await text())[0].includes(words), 8000, `${words} in the page`);
+        return on;
+      };
+      expect(await type('שלום עולם 25', [72, 500, 240, 20]), 'the box does not turn to the right');
+      expect(await type('السلام عليكم', [72, 560, 240, 20]), 'the second box does not turn to the right');
+      expect(!(await type('Plain words', [72, 620, 240, 20])), 'Latin words turned to the right');
+      const { items } = await core('pdf.text', { id: e.doc.id, page: 0 });
+      for (const words of ['שלום עולם 25', 'السلام عليكم']) {
+        const it = items.find((x) => x.str === words);
+        expect(it?.dir === 'rtl' && Math.abs(it.x + it.w - 312) < 6, () => JSON.stringify(items));
+      }
+      const span = await until(() => [...e.pagesEl.querySelectorAll('.pdf-text span')].find((x) => x.textContent === 'שלום עולם 25'), 4000, 'the letters to select');
+      expect(getComputedStyle(span).direction === 'rtl', 'the letters to select run the other way');
+    }],
     ['pdf', 'pdf.autoLinks', 'makes links of the addresses in the text', async () => {
       const e = await open(['See https://example.com/help for more']);
       await exec('pdf.autoLinks');
@@ -440,6 +466,19 @@ export default function checks(h) {
         const file = await until(() => save.saved[0], 20000, 'the saved file');
         const data = new TextDecoder('latin1').decode(save.bytes(file));
         expect(file.name.endsWith('-PDFX-1a.pdf') && data.startsWith('%PDF-1.4') && data.includes('/GTS_PDFX') && data.includes('/TrimBox') && !data.includes('/DeviceRGB'), () => `${file.name} ${data.slice(0, 20)}`);
+        // The profile of a printing house: asked for once, offered the next time.
+        const { kv } = await mod('/src/suite/store.js');
+        await kv('press').remove('last');
+        const own = await core('pdf.ownPress');
+        const bytes = Uint8Array.from(atob(own), (c) => c.charCodeAt(0));
+        const at = new TextDecoder('latin1').decode(bytes).indexOf('Coated paper');
+        bytes.set(new TextEncoder().encode('House FOGRA52 for uncoated paper       '), at);
+        fakeOpen([new File([bytes], 'house.icc')]);
+        await officeExec('pdf.saveArchive', { values: { level: 'x1a', press: 'file' } });
+        const second = await until(() => save.saved[1], 20000, 'the file for the printing house');
+        expect(new TextDecoder('latin1').decode(save.bytes(second)).includes('/OutputConditionIdentifier (FOGRA52)'), 'another print condition is in the file');
+        expect((await kv('press').get('last'))?.name.includes('FOGRA52'), 'the profile is not kept');
+        await kv('press').remove('last');
       } finally { save.restore(); }
     }, WEB],
 

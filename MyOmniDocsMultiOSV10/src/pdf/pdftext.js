@@ -58,6 +58,8 @@ export function textPart(app, { ed, C, has, docName }) {
     const body = wrap.querySelector('.pdf-text-body');
     const bar = wrap.querySelector('.pdf-text-bar');
     let align = para.align || 'left';
+    let chosen = !fresh; // how a new text stands: by its own letters until it is said
+    const leftward = (text) => /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(text);
     let lead = 0; // chosen line spacing (times the largest letters), 0: as it was
     let flow = !fresh && !para.cell && flowing();
     const largest = () => Math.max(0, ...runsOf(body, s, fonts).map((r) => r.size)) || base.size;
@@ -143,7 +145,9 @@ export function textPart(app, { ed, C, has, docName }) {
       const big = Math.max(0, ...runs.map((r) => r.size));
       const same = Math.abs(big - Math.max(0, ...para.runs.map((r) => r.size))) < 0.3;
       const last = (para.baseline ?? 0) + (para.pitch ?? 0) * ((para.lines ?? []).length - 1);
-      const written = await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(lead ? { pitch: lead * big } : same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }), ...(flow && para.baseline ? { flow: { last, col: para.col } } : {}) }]);
+      // One line at the right grows to the left.
+      const leftEnd = !fresh && para.dir === 'rtl' && align === 'right' && (para.lines ?? []).length === 1 && !para.cell;
+      const written = await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [leftEnd ? Math.max(0, para.rect[0] + para.rect[2] - room) : para.rect[0], para.rect[1], leftEnd ? Math.min(room, para.rect[0] + para.rect[2]) : grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(lead ? { pitch: lead * big } : same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }), ...(flow && para.baseline ? { flow: { last, col: para.col } } : {}) }]);
       const over = written && e.doc.notes?.find((x) => x.op === 'flow')?.over;
       if (over > 1) app.notify('warning', t('pdf.text.flow.over', { n: Math.ceil(over) }));
     };
@@ -158,7 +162,7 @@ export function textPart(app, { ed, C, has, docName }) {
       if (!act) return;
       if (act === 'ok' || act === 'cancel') { finish(act === 'ok'); return; }
       if (act === 'flow') { flow = !flow; try { localStorage.setItem(FLOW, flow ? '1' : '0'); } catch { /* for this time only */ } state(); return; }
-      if (act.startsWith('align-')) { align = act.slice(6); body.style.textAlign = align; if (align === 'center') body.style.textIndent = '0'; state(); return; }
+      if (act.startsWith('align-')) { align = act.slice(6); chosen = true; body.style.textAlign = align; if (align === 'center') body.style.textIndent = '0'; state(); return; }
       style(act);
     });
     fontBox.addEventListener('change', () => { if (fontBox.value) { fonts.set(fontBox.value, fontBox.value); style('fontName', `"${fontBox.value.replace(/["\\]/g, '')}"`); } });
@@ -172,6 +176,10 @@ export function textPart(app, { ed, C, has, docName }) {
       if (event.key === 'Enter' && event.target === body && !event.isComposing) { event.preventDefault(); if (event.ctrlKey) finish(true); else document.execCommand('insertLineBreak'); }
       const look = { b: 'bold', i: 'italic', u: 'underline' }[event.key.toLowerCase()];
       if (look && (event.ctrlKey || event.metaKey)) { event.preventDefault(); style(look); }
+    });
+    body.addEventListener('input', () => {
+      if (chosen || align === (leftward(body.textContent) ? 'right' : 'left')) return;
+      align = align === 'left' ? 'right' : 'left'; body.style.textAlign = align; state();
     });
     body.addEventListener('paste', (event) => { event.preventDefault(); event.stopPropagation(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); });
     body.addEventListener('copy', (event) => event.stopPropagation());
