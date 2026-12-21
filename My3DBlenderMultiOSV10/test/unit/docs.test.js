@@ -8,7 +8,8 @@ import { iconNames } from '../../src/ui/icons.js';
 import { THEMES, themeById, themeVars } from '../../src/core/themes.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+// Git may check the files out with CRLF line ends: they are read the same either way.
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 const shape = (text) => ({
   headings: text.split('\n').filter((l) => /^#{1,4}\s/.test(l)).map((l) => l.match(/^#+/)[0].length),
   tableRows: text.split('\n').filter((l) => l.startsWith('|')).length,

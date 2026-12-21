@@ -34,6 +34,7 @@ import { drawingModifiers, layerLookPanels, lineArtPanel, materialLineArtPanel, 
 import { treePanel } from '../treeui.js';
 import { keyingSetPanel } from '../animui.js';
 import { customPanel, ownPanels } from '../custompropsui.js';
+import { PROPERTIES_CONTEXT, addonPanelSections } from '../addonui.js';
 import { effectsPanel } from '../effectspanel.js';
 import { markProperties, tagged, watchProperties } from '../propmenu.js';
 import { pinButton, pinnable, servePanel } from '../panelops.js';
@@ -887,7 +888,7 @@ export function createProperties(app, el, area) {
     const tabInfo = TABS.find((x) => x && x[0] === state.tab);
     const search = h('input', { className: 'props-search', type: 'search', placeholder: t('Search settings', '설정 검색'), value: state.search ?? '', dataset: { testid: 'props-search' }, onInput: (e) => { state.search = e.target.value; filterPanels(); }, onKeydown: (e) => { e.stopPropagation(); if (e.key === 'Escape') { state.search = ''; e.target.value = ''; filterPanels(); e.target.blur(); } } });
     const head = h('div', { className: 'props-head', dataset: { testid: 'props-head' } }, tabInfo ? icon(tabInfo[1], 14) : null, h('strong', null, tabInfo ? t(tabInfo[2], tabInfo[3]) : ''), search, pinButton(program, state));
-    content.replaceChildren(...[head, crumb, ...body.flat(Infinity), ...ownPanels(app, state, obj)].filter(Boolean));
+    content.replaceChildren(...[head, crumb, ...body.flat(Infinity), ...ownPanels(app, state, obj), ...addonPanelSections(app, 'PROPERTIES', PROPERTIES_CONTEXT[state.tab] ?? state.tab)].filter(Boolean));
     filterPanels();
     markProperties(doc, content);
     content.scrollTop = scroll;

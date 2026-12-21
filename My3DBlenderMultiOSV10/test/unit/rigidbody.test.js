@@ -5,7 +5,7 @@ import { Euler, Quaternion } from 'three';
 import { insertKey } from '../../src/core/anim.js';
 import { addObject, createDocument, deserialize, serialize } from '../../src/core/doc.js';
 import { defaultField } from '../../src/core/fields.js';
-import { createMesh } from '../../src/core/mesh.js';
+import { createMesh, uvSphereMesh } from '../../src/core/mesh.js';
 import { createModifier } from '../../src/core/modifiers.js';
 import { bakeRigidBodies } from '../../src/core/physics.js';
 import { runPython } from '../../src/core/python.js';
@@ -96,6 +96,28 @@ describe('rigid body settings', () => {
     };
     assert.ok(Math.abs(fall(1 | 4) - 0.5) < 0.01, 'shares the first: lands');
     assert.ok(fall(4) < -1, 'shares none: falls through');
+  });
+  test('a moving body with a hollow mesh shape carries what lies inside it', () => {
+    const drop = (shape) => {
+      const doc = createDocument(); doc.objects = []; doc.frameEnd = 60; doc.rigidWorld = defaultRigidWorld();
+      const floor = addObject(doc, { type: 'MESH', name: 'F', data: createMesh([-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [x * 5, y * 5, z]))), CUBE_FACES), location: [0, 0, -1] });
+      floor.rigidBody = { ...defaultRigidBody('PASSIVE'), shape: 'BOX' };
+      // An open box, 2 wide and 1 high: a bottom and four walls, no lid. The ball starts inside it.
+      const v = [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+      const cup = addObject(doc, { type: 'MESH', name: 'Cup', data: createMesh(v, [[0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]), location: [0, 0, 0.5] });
+      cup.rigidBody = { ...defaultRigidBody(), shape };
+      const ball = addObject(doc, { type: 'MESH', name: 'Ball', data: uvSphereMesh(12, 8, 0.25), location: [0, 0, 1] });
+      ball.rigidBody = { ...defaultRigidBody(), shape: 'SPHERE' };
+      bakeRigidBodies(doc);
+      return { cup: cup.cache.transform[60].location, ball: ball.cache.transform[60].location };
+    };
+    const { cup, ball } = drop('MESH');
+    assert.ok(Math.abs(cup[2]) < 0.06, `the cup falls onto the floor: ${cup[2]}`);
+    assert.ok(Math.abs(ball[2] - (cup[2] + 0.25)) < 0.04, `the ball rests on its bottom: ${ball[2]}`);
+    assert.ok(Math.hypot(ball[0] - cup[0], ball[1] - cup[1]) < 0.75, 'and stays between its walls');
+    // As a hull the cup is solid: the ball inside it pushes it away.
+    const solid = drop('CONVEX_HULL');
+    assert.ok(solid.cup[2] > 1 || solid.ball[2] > solid.cup[2] + 1, 'a hull has no inside');
   });
   test('scripts set bodies, joints and caches by their own names', () => {
     const doc = createDocument(); doc.objects = [];

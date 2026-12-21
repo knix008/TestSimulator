@@ -381,7 +381,7 @@ await test('areas: split, join, and the divider drags', async () => {
   assert((await viewRect()).w < before - 150, 'the divider did not move');
 });
 await test('every editor type can be switched in; each draws without error', async () => {
-  for (const [type, marker] of [['image', 'image-editor'], ['uv', 'uv-editor'], ['nodes', 'node-editor'], ['timeline', 'editor-timeline'], ['dopesheet', 'editor-dopesheet'], ['graph', 'editor-graph'], ['nla', 'editor-nla'], ['text', 'text-editor'], ['console', 'console'], ['info', 'info-log'], ['outliner', 'outliner'], ['properties', 'properties'], ['spreadsheet', 'spreadsheet'], ['view3d', 'view3d']]) {
+  for (const [type, marker] of [['image', 'image-editor'], ['uv', 'uv-editor'], ['nodes', 'node-editor'], ['timeline', 'editor-timeline'], ['dopesheet', 'editor-dopesheet'], ['graph', 'editor-graph'], ['nla', 'editor-nla'], ['text', 'text-editor'], ['console', 'console'], ['info', 'info-log'], ['outliner', 'outliner'], ['properties', 'properties'], ['spreadsheet', 'spreadsheet'], ['files', 'file-browser'], ['view3d', 'view3d']]) {
     const id = await js("document.querySelector('[data-testid=area-timeline] .editor-switch, .area:last-of-type .editor-switch')?.dataset.testid");
     const sw = await js("(() => { const all = [...document.querySelectorAll('.editor-switch')]; const el = all[1]; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
     void id;
@@ -2851,6 +2851,141 @@ await test('AI: the Preferences page chooses, connects and says the state', asyn
   eq(await js('window.__my3d.settings.ai.sendScene'), false, 'a setting');
   await js("document.querySelector('[data-testid=pref-ai-sendScene]').click(); window.__my3d.closeAllDialogs()");
   await aiOff();
+});
+/** A right click in the middle of the 3D view: it opens the menu and leaves the selection as it is. */
+const contextOpen = async () => { const r = await viewRect(); await cdp.click(r.cx, r.cy, 'right'); await frame(); await waitFor(() => rect('.menu'), 3000); };
+/** Rows of the open menus by test id: each hovered, the last clicked. */
+async function contextWalk(...ids) {
+  for (const [i, id] of ids.entries()) {
+    const q = await waitFor(() => rect(`.menu [data-testid="${id}"]`), 3000);
+    await moveTo(q.cx, q.cy);
+    if (i === ids.length - 1) await cdp.click(q.cx, q.cy);
+    await frame();
+  }
+}
+const menuHead = () => js("document.querySelector('.menu .menu-heading')?.textContent ?? null");
+await test('Context menu: what is selected comes first, with what its kind needs; with nothing selected, adding', async () => {
+  await op('object.select_all', { action: 'DESELECT' });
+  await contextOpen();
+  eq(await menuHead(), 'Nothing selected', 'the head');
+  eq([await exists('quick-add'), await exists('quick-select-all'), await exists('menu-ai')], [true, true, true], 'adding, selecting and the AI');
+  eq(await js("Boolean(document.querySelector('.menu [data-op=\"object.delete\"]'))"), false, 'no object tools for nothing');
+  await contextWalk('quick-add');
+  assert(await js("[...document.querySelectorAll('.menu[data-level=\"1\"] .menu-item')].some((x) => x.textContent.includes('Mesh'))"), 'the Add menu opens beside it');
+  await press('Escape');
+  await op('mesh.primitive_cube_add');
+  await contextOpen();
+  eq(await menuHead(), `${await doc('active.name')} · Mesh`, 'a mesh is named');
+  eq([await exists('quick-mode-EDIT'), await exists('quick-mode-SCULPT'), await exists('quick-material'), await exists('quick-modifier'), await exists('quick-rename'), await exists('menu-ai')], [true, true, true, true, true, true], 'what a mesh needs');
+  eq(await js("Boolean(document.querySelector('.menu [data-op=\"object.delete\"]'))"), true, 'the object tools follow');
+  eq(await js("[...document.querySelectorAll('.menu-sep')].length > 0 && !document.querySelector('.menu > .menu-sep:first-child, .menu > .menu-sep:last-child')"), true, 'no separator at an end');
+  await cdp.screenshot(path.join(shots, 'context-menu-mesh.png'));
+  eq(await js("(() => { const m = document.querySelector('.menu'); return m.scrollHeight <= m.clientHeight + 1 && m.getBoundingClientRect().bottom <= innerHeight; })()"), true, 'the menu fits the window without scrolling');
+  await contextWalk('menu-more-tools');
+  assert(await js("Boolean(document.querySelector('.menu[data-level=\"1\"] [data-testid=menu-quad-remesh]'))"), 'the rarer tools are one level down');
+  await press('Escape');
+  await contextOpen();
+  await contextWalk('quick-modifier', 'quick-modifier-BEVEL');
+  eq(await doc('active.modifiers.map((m) => m.type)'), ['BEVEL'], 'a modifier from the menu');
+  await contextOpen();
+  await contextWalk('quick-material', 'quick-material-new');
+  const made = await doc('doc.materials.find((m) => m.id === active.materials[0])?.name ?? null');
+  assert(made, 'a new material on it');
+  await op('object.light_add', { kind: 'POINT' });
+  const energy = await doc('active.data.energy');
+  await contextOpen();
+  eq(await menuHead(), `${await doc('active.name')} · Light`, 'a light is named');
+  eq([await exists('quick-material'), await exists('quick-modifier')], [false, false], 'a light has no materials or modifiers');
+  await cdp.screenshot(path.join(shots, 'context-menu-light.png'));
+  await contextWalk('quick-light-type', 'quick-light-SUN');
+  eq(await doc('active.data.kind'), 'SUN', 'its type');
+  await contextOpen();
+  await contextWalk('quick-light-brighter');
+  eq(await doc('active.data.energy'), energy * 2, 'twice as bright');
+  await js('window.__my3d.undo()');
+  eq(await doc('active.data.energy'), energy, 'one undo step');
+  await op('object.select_all', { action: 'DESELECT' });
+});
+await test('Context menu: the AI is asked about the selected object by name; its script is one undo step; "..." waits for words', async () => {
+  await aiReady();
+  await op('mesh.primitive_cube_add');
+  await js("(() => { const d = window.__my3d.doc; d.objects.find((o) => o.id === d.activeId).name = 'Crate'; window.__my3d.commit('Rename'); })()");
+  aiServer.asked = [];
+  aiServer.answers = [answerWith("import bpy\nbpy.data.objects['Crate'].scale = (2, 2, 2)")];
+  await contextOpen();
+  await contextWalk('menu-ai');
+  await cdp.screenshot(path.join(shots, 'context-menu-ai.png'));
+  await contextWalk('ai-ask-material');
+  await waitFor(() => js('!window.__my3d.assistant.talk.busy && window.__my3d.assistant.talk.items.length >= 2'), 8000);
+  assert(aiServer.asked[0].messages.at(-1).content.includes('"Crate" (mesh)'), 'the selection is named');
+  eq(await doc('active.scale'), [2, 2, 2], 'the script ran');
+  await click('ai-undo');
+  eq(await doc('active.scale'), [1, 1, 1], 'one undo');
+  aiServer.asked = [];
+  await contextOpen();
+  await contextWalk('menu-ai', 'ai-ask-ask');
+  eq(await js("document.querySelector('[data-testid=ai-input]').value"), 'About "Crate" (mesh): ', 'written for the user to finish');
+  eq(aiServer.asked.length, 0, 'and not sent');
+  await js("document.querySelector('[data-testid=ai-input]').value = ''");
+  await aiOff();
+  // Without an AI the request waits in the box until one is chosen.
+  await contextOpen();
+  await contextWalk('menu-ai', 'ai-ask-explain');
+  eq([await js('window.__my3d.settings.aiOpen'), (await js("document.querySelector('[data-testid=ai-input]').value")).startsWith('What is "Crate" (mesh)')], [true, true], 'the panel opens with it');
+  await js("document.querySelector('[data-testid=ai-input]').value = ''; window.__my3d.toggleAssistant(false)");
+});
+const dblclickAt = async (x, y) => {
+  for (const clickCount of [1, 2]) { await mouseTo('mousePressed', x, y, { button: 'left', clickCount }); await mouseTo('mouseReleased', x, y, { button: 'left', clickCount }); }
+  await frame();
+};
+const switchSecondArea = async (type) => {
+  const sw = await js("(() => { const el = [...document.querySelectorAll('.editor-switch')][1]; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  await cdp.click(sw.x, sw.y);
+  await frame();
+  await click(`set-editor-${type}`);
+  await frame();
+};
+const fbRows = () => js("[...document.querySelectorAll('[data-testid=fb-list] .fb-row')].map((r) => r.dataset.testid.slice(7))");
+await test('File Browser: folders are walked, filtered and searched; a mesh is imported and a script opens as a text', async () => {
+  await js(`import('/src/platform/folders.js').then((m) => {
+    const tree = { '/proj': [{ name: 'models', dir: true }, { name: 'box.obj', size: 2048 }, { name: 'notes.py', size: 12 }, { name: 'tool.exe' }, { name: '.git', dir: true, hidden: true }], '/proj/models': [{ name: 'tri.obj', size: 30 }] };
+    const files = { '/proj/box.obj': 'v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nv 1 1 0\\nf 1 2 4 3\\n', '/proj/notes.py': 'print(1)\\n', '/proj/models/tri.obj': 'v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n' };
+    const full = (e) => ({ dir: false, size: 0, modified: 0, hidden: false, ...e });
+    m.useFolderSource({
+      list: async (path) => { const p = path || '/proj'; if (!tree[p]) throw new Error('no ' + p); return { path: p, parent: p === '/proj' ? null : '/proj', entries: tree[p].map(full) }; },
+      places: async () => [{ name: 'Project', path: '/proj', kind: 'home' }],
+      read: (path) => ({ name: path.split('/').pop(), path, text: async () => files[path], bytes: async () => new TextEncoder().encode(files[path]) }),
+    });
+  })`);
+  await switchSecondArea('files');
+  await waitFor(() => exists('fb-row-models'), 5000);
+  eq(await fbRows(), ['models', 'box.obj', 'notes.py'], 'folders first; what cannot be opened and hidden files are left out');
+  assert((await js("document.querySelector('[data-testid=\"fb-row-box.obj\"] .fb-size').textContent")) === '2.0 KB', 'sizes as people read them');
+  await cdp.screenshot(path.join(shots, 'file-browser.png'));
+  await js("(() => { const s = document.querySelector('[data-testid=fb-filter]'); s.value = 'ALL'; s.dispatchEvent(new Event('change')); })()");
+  eq(await fbRows(), ['models', 'box.obj', 'notes.py', 'tool.exe'], 'all files');
+  await click('fb-hidden');
+  eq((await fbRows())[0], '.git', 'hidden ones on request');
+  await click('fb-hidden');
+  await typeText('fb-search', 'note');
+  eq(await fbRows(), ['notes.py'], 'search');
+  await js("(() => { const s = document.querySelector('[data-testid=fb-search]'); s.value = ''; s.dispatchEvent(new Event('input')); })()");
+  const models = await rect('[data-testid="fb-row-models"]');
+  await dblclickAt(models.cx, models.cy);
+  await waitFor(() => exists('fb-row-tri.obj'), 3000);
+  eq(await js("[...document.querySelectorAll('[data-testid=fb-crumbs] .fb-crumb')].map((c) => c.textContent)"), ['/', 'proj', 'models'], 'where it is');
+  await click('fb-back');
+  await waitFor(() => exists('fb-row-box.obj'), 3000);
+  const before = await doc('doc.objects.length');
+  const box = await rect('[data-testid="fb-row-box.obj"]');
+  await dblclickAt(box.cx, box.cy);
+  await waitFor(async () => (await doc('doc.objects.length')) === before + 1, 5000);
+  const notes = await rect('[data-testid="fb-row-notes.py"]');
+  await cdp.click(notes.cx, notes.cy);
+  await press('Enter');
+  await waitFor(() => doc("doc.texts.some((x) => x.name === 'notes.py' && x.body === 'print(1)\\n')"), 3000);
+  await js("import('/src/platform/folders.js').then((m) => m.useFolderSource(null))");
+  await switchSecondArea('timeline');
 });
 await test('Transform: Shift is fine, Shift+Z keeps to the ground plane', async () => {
   const at = await threeCubes();

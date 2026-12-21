@@ -22,6 +22,7 @@ import { clipFrame } from '../clipframes.js';
 import { sceneDocument } from '../stripframes.js';
 import { STRIP_KINDS, TAG_COLORS, kindIcon, kindName, named } from '../striplabels.js';
 import { attachNotes } from '../annotationsui.js';
+import { addonPanelSections } from '../addonui.js';
 import { createPreview } from './strippreview.js';
 import { fadeItems, stripPanels, viewPanels } from './strippanels.js';
 
@@ -732,7 +733,7 @@ export function createSequencer(app, el, area) {
     shown = key;
     tabs.replaceChildren(...[['STRIP', t('Strip', '스트립'), 'ed-sequencer'], ['VIEW', t('View', '보기'), 'eye']].map(([id, label, name]) => h('button', { type: 'button', className: `btn${state.tab === id ? ' primary' : ''}`, dataset: { testid: `seq-tab-${id}` }, onClick: () => { state.tab = id; rebuild(); } }, icon(name, 13), h('span', null, label))));
     const top = props.scrollTop;
-    props.replaceChildren(...(state.tab === 'VIEW' ? [...viewPanels(app, api), ...onPicture.panels(), ...onStrips.panels()] : stripPanels(app, api)));
+    props.replaceChildren(...(state.tab === 'VIEW' ? [...viewPanels(app, api), ...onPicture.panels(), ...onStrips.panels()] : stripPanels(app, api)), ...addonPanelSections(app, 'SEQUENCE_EDITOR'));
     props.scrollTop = top;
   };
 

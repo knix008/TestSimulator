@@ -20,6 +20,7 @@ import { lastViewer, lookKey, relook } from '../render.js';
 import { eyeTurns } from '../eyeturns.js';
 import { asPair } from '../renderparts.js';
 import { select, sidePanel } from '../widgets.js';
+import { addonPanelSections } from '../addonui.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const FIXED = new Set(['RENDER', 'VIEWER']);
@@ -439,7 +440,7 @@ export function createImageEditor(app, el, area) {
     if (key === sideKey) return;
     sideKey = key;
     const top = sideBody.scrollTop;
-    sideBody.replaceChildren(...imagePanels(ed), ...notes.panels());
+    sideBody.replaceChildren(...imagePanels(ed), ...notes.panels(), ...addonPanelSections(app, 'IMAGE_EDITOR'));
     sideBody.scrollTop = top;
   }
 

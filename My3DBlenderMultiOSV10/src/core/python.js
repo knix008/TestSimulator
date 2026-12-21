@@ -1900,7 +1900,7 @@ function drawnThings(interp, context, changed) {
     const text = (name, other) => { const v = cls.lookup(name); return v === undefined || v === null ? other : String(v); };
     const poll = cls.lookup('poll');
     return {
-      cls, id: text('bl_idname', cls.name), title: text('bl_label', cls.name), category: text('bl_category', ''), space: text('bl_space_type', 'VIEW_3D'), region: text('bl_region_type', 'UI'), order: Number(toJS(cls.lookup('bl_order') ?? 0)),
+      cls, id: text('bl_idname', cls.name), title: text('bl_label', cls.name), category: text('bl_category', ''), space: text('bl_space_type', 'VIEW_3D'), region: text('bl_region_type', 'UI'), context: text('bl_context', ''), order: Number(toJS(cls.lookup('bl_order') ?? 0)),
       closed: cls.lookup('bl_options') instanceof PySet && cls.lookup('bl_options').items().includes('DEFAULT_CLOSED'),
       visible: () => { if (!poll) return true; try { return truthy(interp, interp.call(interp.getAttr(cls, 'poll'), [context])); } catch { return false; } },
       draw: () => draw(cls.lookup('draw'), self),

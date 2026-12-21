@@ -190,7 +190,7 @@ export function enableAddon(ctx, addon, print = () => {}) {
     try { fn(createLayout(io, items), ctx); } catch (error) { items.push({ k: 'label', text: error.message, alert: true }); }
     return settle(items);
   };
-  const addPanel = (p) => drawn.panels.push({ id: p.id ?? p.title, title: p.title ?? 'Panel', category: p.category ?? '', space: p.space ?? 'VIEW_3D', region: 'UI', order: p.order ?? 0, closed: Boolean(p.closed), visible: () => !p.poll || Boolean(p.poll(ctx)), draw: drawJs(p.draw) });
+  const addPanel = (p) => drawn.panels.push({ id: p.id ?? p.title, title: p.title ?? 'Panel', category: p.category ?? '', space: p.space ?? 'VIEW_3D', context: p.context ?? '', region: 'UI', order: p.order ?? 0, closed: Boolean(p.closed), visible: () => !p.poll || Boolean(p.poll(ctx)), draw: drawJs(p.draw) });
   const addMenu = (menu, draw) => drawn.appended.push({ menu, draw: drawJs(draw) });
   module.register?.(createApi(ctx, print), add, { addPanel, addMenu });
   loaded.set(addon.id, { unregister: () => module.unregister?.(), ops, drawn });
@@ -205,8 +205,11 @@ export function disableAddon(id) {
 }
 
 export const isEnabled = (id) => loaded.has(id);
-/** The panels of the add-ons that are on, for one editor: 'VIEW_3D', 'PROPERTIES', 'NODE_EDITOR', 'IMAGE_EDITOR'. */
-export const addonPanels = (space = 'VIEW_3D') => [...loaded.values()].flatMap((e) => e.drawn?.panels ?? []).filter((p) => p.space === space && p.visible()).sort((a, b) => a.order - b.order);
+/**
+ * The panels of the add-ons that are on, for one editor: 'VIEW_3D', 'PROPERTIES', 'NODE_EDITOR', 'IMAGE_EDITOR', 'SEQUENCE_EDITOR', 'CLIP_EDITOR', 'TEXT_EDITOR'.
+ * `context`: the tab of the properties editor, by the reference's name (bl_context: 'object', 'material', ...); a panel that names none shows on every tab.
+ */
+export const addonPanels = (space = 'VIEW_3D', context = null) => [...loaded.values()].flatMap((e) => e.drawn?.panels ?? []).filter((p) => p.space === space && (context == null || !p.context || p.context === context) && p.visible()).sort((a, b) => a.order - b.order);
 /** A menu class by its name, for layout.menu(). */
 export const addonMenu = (id) => [...loaded.values()].flatMap((e) => e.drawn?.menus ?? []).find((m) => m.id === id);
 /** What add-ons appended to the program's menus whose name fits, as layout records. */

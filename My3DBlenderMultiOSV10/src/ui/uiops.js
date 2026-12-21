@@ -7,6 +7,8 @@ import { importABC } from '../core/alembic.js';
 import { importDAE, importFBX, importUSDA } from '../core/formats.js';
 import { registerSceneExports } from './collectionexport.js';
 import { droppedFiles, importerOf, registerSceneImports } from './scenefilesui.js';
+import { extensionOf, kindOf } from '../core/filebrowse.js';
+import { newText } from '../core/textbufferops.js';
 import { importBlend } from '../core/blendfile.js';
 import { importBlendScene } from '../core/blendscene.js';
 import { addTransformCache, getOp, register, touch } from '../core/ops.js';
@@ -173,25 +175,29 @@ function exportOp(id, en, ko, ext, make) {
 }
 const baseName = (app) => (app.projectName ?? 'untitled').replace(/\.[^.]+$/, '');
 
+/** A .blend file or a single mesh (OBJ, STL, PLY) brought into the scene: { name, path, bytes }. */
+async function importPicked(app, file) {
+  if (/\.blend$/i.test(file.name)) {
+    // A whole scene: hierarchy, materials and textures, skins and animation.
+    const made = importBlendScene(app.doc, file.bytes);
+    reportLeftOut(app, made);
+    app.doc.selected = made.map((o) => o.id);
+    app.doc.activeId = made.at(-1)?.id ?? app.doc.activeId;
+    app.doc.mode = 'OBJECT';
+    app.images = await decodeImages(app.doc, app.images);
+    app.commit(t('Import', '가져오기'));
+    await findClipFiles(app, made.clips ?? [], file.path);
+  } else addImported(app, parseGeometry(file.name, file.bytes));
+  app.log(t(`Imported ${file.name}`, `${file.name} 가져오기 완료`), 'report');
+}
+
 function importOp(id, en, ko, extensions) {
   register({
     id, en, ko, icon: 'import', undo: false,
     exec: (ctx) => {
       const app = ctx.app;
       pickBinary(extensions).then(async (file) => {
-        if (!file) return;
-        if (/\.blend$/i.test(file.name)) {
-          // A whole scene: hierarchy, materials and textures, skins and animation.
-          const made = importBlendScene(app.doc, file.bytes);
-          reportLeftOut(app, made);
-          app.doc.selected = made.map((o) => o.id);
-          app.doc.activeId = made.at(-1)?.id ?? app.doc.activeId;
-          app.doc.mode = 'OBJECT';
-          app.images = await decodeImages(app.doc, app.images);
-          app.commit(t('Import', '가져오기'));
-          await findClipFiles(app, made.clips ?? [], file.path);
-        } else addImported(app, parseGeometry(file.name, file.bytes));
-        app.log(t(`Imported ${file.name}`, `${file.name} 가져오기 완료`), 'report');
+        if (file) await importPicked(app, file);
       }).catch((error) => showError(t('Could not import the file', '파일을 가져올 수 없습니다'), error?.message ?? error));
     },
   });
@@ -232,6 +238,29 @@ export function registerUiOps(app) {
     });
     if (answer === 'save') return app.saveProject();
     return answer === 'discard';
+  };
+
+  /**
+   * A file chosen in the built-in file browser: { name, path, bytes(), text() }. A project opens (after asking about unsaved changes), a scene or
+   * mesh is imported, a picture becomes an image, a script or text a text block. Returns whether it was taken.
+   */
+  app.openBrowsedFile = async (file) => {
+    const kind = kindOf({ name: file.name, dir: false });
+    try {
+      if (kind === 'project') {
+        if (!(await confirmDiscard())) return false;
+        return await loadProjectText(app, { name: file.name, path: file.path, text: await file.text() });
+      }
+      if (kind === 'blend' || ['obj', 'stl', 'ply'].includes(extensionOf(file.name))) { await importPicked(app, { name: file.name, path: file.path, bytes: await file.bytes() }); return true; }
+      if (importerOf(file.name)) { await app.importScenes([{ name: file.name, path: file.path, bytes: await file.bytes() }]); return true; }
+      if (kind === 'image') { const made = await app.imageFiles.add([{ name: file.name, path: file.path, bytes: await file.bytes() }]); app.commit(t('Open Image', '이미지 열기')); return Boolean(made); }
+      if (kind === 'text') { newText(app.doc, { name: file.name, body: await file.text(), path: file.path ?? '' }); app.commit(t('Open Text', '텍스트 열기')); app.log(t(`Opened ${file.name} as a text`, `${file.name}을(를) 텍스트로 열기 완료`), 'report'); return true; }
+      app.status(t(`${file.name} is not a kind of file this program opens`, `${file.name}은(는) 이 프로그램이 여는 파일이 아닙니다`), true);
+      return false;
+    } catch (error) {
+      showError(t('Could not open the file', '파일을 열 수 없습니다'), error?.message ?? error);
+      return false;
+    }
   };
 
   register({

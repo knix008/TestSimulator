@@ -111,6 +111,56 @@ describe('add-on panels', () => {
     assert.equal(ctx.doc.objects.length, before + 4);
     disableAddon('object_scatter');
   });
+  test('panels go to the editor they name, and in the properties editor to the tab they name', () => {
+    const ctx = context();
+    const addon = addonFromFile('places.py', `import bpy
+class MAT_PT_tint(bpy.types.Panel):
+    bl_label = "Tint"
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    bl_context = "material"
+    def draw(self, context):
+        self.layout.label(text="on materials")
+class ANY_PT_note(bpy.types.Panel):
+    bl_label = "Note"
+    bl_space_type = 'PROPERTIES'
+    bl_region_type = 'WINDOW'
+    def draw(self, context):
+        self.layout.label(text="on every tab")
+class NODE_PT_help(bpy.types.Panel):
+    bl_label = "Node Help"
+    bl_space_type = 'NODE_EDITOR'
+    bl_region_type = 'UI'
+    def draw(self, context):
+        self.layout.label(text="nodes")
+class IMAGE_PT_help(bpy.types.Panel):
+    bl_label = "Image Help"
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'UI'
+    def draw(self, context):
+        self.layout.label(text="pictures")
+def register():
+    for c in (MAT_PT_tint, ANY_PT_note, NODE_PT_help, IMAGE_PT_help):
+        bpy.utils.register_class(c)
+def unregister():
+    pass
+`);
+    enableAddon(ctx, addon);
+    const titles = (space, tab) => addonPanels(space, tab).map((p) => p.title);
+    assert.deepEqual(titles('PROPERTIES', 'material'), ['Tint', 'Note']);
+    assert.deepEqual(titles('PROPERTIES', 'object'), ['Note'], 'a panel of another tab stays there');
+    assert.deepEqual(titles('NODE_EDITOR'), ['Node Help']);
+    assert.deepEqual(titles('IMAGE_EDITOR'), ['Image Help']);
+    assert.deepEqual(titles('VIEW_3D'), [], 'none in the 3D view');
+    assert.equal(addonPanels('NODE_EDITOR')[0].draw()[0].text, 'nodes');
+    disableAddon(addon.id);
+    const js = addonFromFile('jsplaces.js', `return { bl_info: { name: 'P' }, register(bpy, add, ui) {
+      ui.addPanel({ title: 'Seq', space: 'SEQUENCE_EDITOR', draw(l) { l.label('strips'); } });
+      ui.addPanel({ title: 'World Tab', space: 'PROPERTIES', context: 'world', draw(l) { l.label('sky'); } }); } };`);
+    enableAddon(ctx, js);
+    assert.deepEqual([titles('SEQUENCE_EDITOR'), titles('PROPERTIES', 'world'), titles('PROPERTIES', 'render')], [['Seq'], ['World Tab'], []]);
+    disableAddon(js.id);
+  });
   test('an add-on in JavaScript adds a panel and menu entries too', () => {
     const ctx = context();
     const addon = addonFromFile('js.js', `return { bl_info: { name: 'J' }, register(bpy, add, ui) {

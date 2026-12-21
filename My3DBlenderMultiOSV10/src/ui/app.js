@@ -51,6 +51,7 @@ import { normalizeAi } from '../ai/providers.js';
 
 import { registerAssetUi } from './assetui.js';
 import { createAssetBrowser } from './editors/assets.js';
+import { createFileBrowser } from './editors/files.js';
 import { backgroundOptions, createStartScreen, sampleBrowser } from './startscreen.js';
 import { watchHeader } from './headerfit.js';
 import { createClipEditor } from './editors/clip.js';
@@ -76,6 +77,7 @@ export const EDITORS = {
   info: { en: 'Info', ko: '정보', icon: 'ed-info', create: createInfo },
   spreadsheet: { en: 'Spreadsheet', ko: '스프레드시트', icon: 'ed-sheet', create: createSpreadsheet },
   assets: { en: 'Asset Browser', ko: '애셋 브라우저', icon: 'ed-assets', create: createAssetBrowser },
+  files: { en: 'File Browser', ko: '파일 브라우저', icon: 'folder', create: createFileBrowser },
   sequencer: { en: 'Video Sequencer', ko: '비디오 시퀀서', icon: 'ed-sequencer', create: createSequencer },
   clip: { en: 'Movie Clip Editor', ko: '무비 클립 에디터', icon: 'ed-clip', create: createClipEditor },
 };
@@ -396,7 +398,7 @@ export function createApp(rootEl) {
       { heading: t('General', '일반') }, ...group(['view3d', 'image', 'uv', 'nodes', 'sequencer', 'clip']),
       { heading: t('Animation', '애니메이션') }, ...group(['timeline', 'dopesheet', 'graph', 'nla']),
       { heading: t('Scripting', '스크립팅') }, ...group(['text', 'console', 'info']),
-      { heading: t('Data', '데이터') }, ...group(['outliner', 'properties', 'spreadsheet', 'assets']),
+      { heading: t('Data', '데이터') }, ...group(['outliner', 'properties', 'spreadsheet', 'files', 'assets']),
     ];
   };
 
@@ -1235,6 +1237,12 @@ export function createApp(rootEl) {
   screenWrap.append(assistant.root);
   app.assistant = assistant;
   app.toggleAssistant = (open = !settings.aiOpen) => { settings.aiOpen = open; if (open) { settings.aiCollapsed = false; assistant.rebuild(); app.hideStart?.(); assistant.focus(); } saveSettings(); assistant.sync(); };
+  // A request from a menu: sent at once when an AI is ready, otherwise left in the box until one is chosen. `send` false: only written, to be finished.
+  app.askAssistant = (text, { send = true } = {}) => {
+    if (!settings.aiOpen) app.toggleAssistant(true);
+    if (send && assistant.ready() && !assistant.talk.busy) assistant.send(text);
+    else assistant.prefill(text);
+  };
   app.libraryUse = (item) => useLibraryItem(app, item);
   app.libraryDrop = (item, drop) => useLibraryItem(app, item, drop);
   const startScreen = createStartScreen(app, {

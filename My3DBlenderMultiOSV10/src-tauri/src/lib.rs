@@ -1,5 +1,6 @@
 mod ai;
 pub mod files;
+pub mod folders;
 pub mod fonts;
 pub mod i18n;
 pub mod instance;
@@ -147,6 +148,21 @@ async fn write_base64_file(app: AppHandle, path: PathBuf, data: String, op: Stri
 #[tauri::command]
 async fn delete_proxy_file(folder: PathBuf, path: String) -> Result<bool, String> {
     blocking(move || proxies::delete_proxy(&folder, &path)).await
+}
+
+/// The built-in file browser: a folder's contents (home when none is given), and where to start from.
+#[tauri::command]
+async fn list_folder(path: Option<PathBuf>) -> Result<folders::Folder, String> {
+    let dir = match path {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => folders::home().ok_or_else(|| "There is no home folder".to_string())?,
+    };
+    tauri::async_runtime::spawn_blocking(move || folders::read_folder(&dir)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn folder_places() -> Vec<folders::Place> {
+    tauri::async_runtime::spawn_blocking(folders::places).await.unwrap_or_default()
 }
 
 #[tauri::command]
@@ -394,6 +410,8 @@ pub fn run() {
             write_text_file,
             write_base64_file,
             read_base64_file,
+            list_folder,
+            folder_places,
             delete_proxy_file,
             list_fonts,
             open_doc_window,
