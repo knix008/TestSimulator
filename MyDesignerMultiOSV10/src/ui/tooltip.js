@@ -17,6 +17,27 @@ export function tooltipPlace(target, size, viewport) {
   };
 }
 
+const LABELLED = 'button, summary, label, input, select, textarea, output, h2, h3, p, small, b, td, th, .prop-label, .grad-label, .row-mini > span, .field-row > span, .bg-custom-label, .design-size, .layer-name, .grid-head, .sel-summary, .prop-row, .grad-row, .find-row, .field-row, .row-mini, .pen-preview, .grad-preview, .trans-group, .drop-note';
+const wordsOf = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+/**
+ * Everything in a panel says what it is: whatever has no tooltip of its own (nor stands in something
+ * that has) gets its label, in full, so that a name cut off with … can still be read. A field says
+ * its label and what is in it.
+ */
+export function titleAll(host) {
+  for (const el of host.querySelectorAll(LABELLED)) {
+    const has = el.closest('[title], [data-tip]');
+    const field = el.matches('input, select, textarea') && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'color';
+    if (el.hasAttribute('title') || el.dataset.tip !== undefined) continue;
+    if (has && host.contains(has) && !field) continue;
+    const row = el.closest('.prop-row, .field-row, .grad-row, .row-mini, label, .find-row');
+    const label = el.getAttribute('aria-label') || (row && row !== el ? row.getAttribute('title') || wordsOf(row.querySelector('.prop-label, .grad-label, span')) : '') || (field ? el.placeholder : '') || wordsOf(el) || wordsOf(el.closest('details, section')?.querySelector('summary, h3'));
+    if (!label) continue;
+    const value = el.tagName === 'SELECT' ? wordsOf(el.selectedOptions[0]) : field && el.type !== 'password' ? el.value : '';
+    el.title = (value && value !== label ? `${label}: ${value}` : label).slice(0, 300);
+  }
+}
+
 /** Starts the tooltips of this document. Returns a function that stops them. */
 export function installTooltips(doc = document) {
   let current = null; // the element under the pointer that has a tooltip

@@ -243,14 +243,13 @@ async function action(name) {
 // ─────────────────────────────────────────────────────────────────── the checks
 
 const checks = [
-  ['start page › boots with its cards, the sizes, the templates and the lessons', async () => {
+  ['start page › boots with its cards, the sizes and the templates', async () => {
     const a = app();
     if (!a.state.showStart) await a.showStartPage();
     await until(() => !a.transitionRunning() && !document.querySelector('#start-page').hidden, 6000, 'the start page');
     await until(() => document.querySelector('#start-page [data-start="preset"]') && document.querySelector('#start-page [data-start="template"]'), 8000, 'the sizes and templates');
     expect(document.querySelectorAll('#start-page [data-start="preset"]').length >= 30, 'fewer than 30 sizes');
     expect(document.querySelectorAll('#start-page [data-start="template"]').length >= 20, 'fewer than 20 templates');
-    expect(document.querySelectorAll('#start-page [data-start="lesson"]').length === 5, 'not 5 lessons');
     const { PANEL_WIDTH } = await mod('/src/domain/settings.js');
     expect(PANEL_WIDTH.rightMin === PANEL_WIDTH.rail + PANEL_WIDTH.min, 'the narrowest right panel is not as wide as the narrowest left panel');
     expect(a.state.settings.leftWidth === PANEL_WIDTH.min, () => `the left panel starts at ${a.state.settings.leftWidth}`);
@@ -803,7 +802,8 @@ const checks = [
     const area = await until(() => document.querySelector('.design-view .cell-editor'), 2000, 'the cell editor');
     area.value = 'Cell!';
     area.dispatchEvent(new Event('input', { bubbles: true }));
-    area.dispatchEvent(new FocusEvent('blur'));
+    area.blur();
+    area.dispatchEvent(new FocusEvent('blur')); // (a window without the keyboard sends none itself)
     await settle();
     expect(JSON.stringify(last().rows).includes('Cell!'), () => `rows ${JSON.stringify(last().rows)}`);
   }],
@@ -1657,6 +1657,257 @@ const checks = [
     a.state.styleParts = { colors: true, fonts: true };
     a.applyStylePreset('elegant');
     expect(els()[0].font === "'Times New Roman'", () => `font ${els()[0].font}`);
+  }],
+  ['toolbar › the two rows fit and follow the kind of design; a table button in every kind, no tutorial button', async () => {
+    const a = app();
+    const { KIND_TOOLS } = await mod('/src/ui/kinds.js');
+    const seen = new Set();
+    for (const [preset, kind] of [['instagramPost', 'social'], ['presentation', 'presentation'], ['a4Portrait', 'print'], ['naverBlogTitle', 'social'], ['daumCafeCover', 'social']]) {
+      const known = a.state.presets.find((p) => p.id === preset) ?? a.state.presets.find((p) => (preset.startsWith('naver') ? p.group === 'naver' : preset.startsWith('daum') ? p.group === 'daum' : p.group === kind));
+      await fresh(known.id);
+      const first = [...document.querySelectorAll('#toolbar [data-kind-insert] [data-command]')].map((b) => b.dataset.command);
+      expect(first.join() === KIND_TOOLS[kind].insert.join(), () => `${known.id}: ${first.join()}`);
+      expect(first.includes('table'), `${kind}: no table button`);
+      expect(!document.querySelector('#toolbar [data-command="tutorial"]'), 'a tutorial button on the toolbar');
+      const second = document.querySelector('#formatbar');
+      for (const id of KIND_TOOLS[kind].page) expect(second.querySelector(`[data-command="${id}"], [data-action="${id}"]`) || id === 'animate', `${kind}: ${id} is not in the second row`);
+      expect(second.scrollWidth <= second.clientWidth + 1, () => `${kind}: the second row is ${second.scrollWidth - second.clientWidth} px too wide`);
+      seen.add(first.join());
+    }
+    expect(seen.size === 3, () => `${seen.size} different rows for 3 kinds`);
+  }],
+  ['start page › no tutorial card; six Naver and six Daum examples fill a row each', async () => {
+    const a = app();
+    if (!a.state.showStart) await a.showStartPage();
+    await until(() => !a.transitionRunning() && document.querySelector('#start-page [data-start="template"]'), 8000, 'the templates');
+    await settle();
+    expect(!document.querySelector('#start-page [data-start="lesson"]'), 'the tutorial card is still there');
+    for (const group of ['naver', 'daum']) {
+      const ids = a.state.templates.filter((tpl) => tpl.category === group).map((tpl) => tpl.id);
+      expect(ids.length === 6, () => `${ids.length} ${group} examples`);
+      const tops = new Set(ids.map((id) => Math.round(document.querySelector(`#start-page .template-all [data-value="${id}"]`).getBoundingClientRect().top)));
+      if (innerWidth >= 1200) expect(tops.size === 1, () => `the ${group} examples stand on ${tops.size} rows`);
+      expect(a.state.presets.filter((p) => p.group === group).length === 6, `not 6 ${group} sizes`);
+    }
+  }],
+  ['context menu › a text has its font, size, style and alignment at once, and they work', async () => {
+    const a = app();
+    await fresh();
+    const el = await add({ kind: 'text', preset: 'heading' });
+    const p = at(el.x + el.w / 2, el.y + el.h / 2);
+    document.elementFromPoint(p.clientX, p.clientY).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...p }));
+    const menu = await until(() => document.querySelector('.popup-menu'), 3000, 'the menu');
+    const words = menu.textContent;
+    for (const key of ['props.font', 'props.size', 'submenu.textStyle', 'submenu.textAlign']) expect(words.includes(await tr(key)), () => `no "${key}" in ${words.slice(0, 200)}`);
+    expect(document.querySelectorAll('.popup-menu').length === 1, 'more than one menu');
+    closeMenus();
+    await until(() => !document.querySelector('.popup-menu'), 2000, 'the menu to close');
+    // The page itself, and an element of another type, have menus of their own.
+    const menus = new Set([words]);
+    for (const item of [{ kind: 'shape', shape: 'rect' }, { kind: 'table', cols: 3, rows: 2 }, { kind: 'chart', chart: 'pie' }]) {
+      a.view().page.elements.length = 0;
+      const other = await add(item);
+      const q = at(other.x + other.w / 2, other.y + other.h / 2);
+      document.elementFromPoint(q.clientX, q.clientY).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...q }));
+      menus.add((await until(() => document.querySelector('.popup-menu'), 3000, `the menu of ${item.kind}`)).textContent);
+      closeMenus();
+      await until(() => !document.querySelector('.popup-menu'), 2000, 'the menu to close');
+    }
+    expect(menus.size === 4, () => `${menus.size} different menus for 4 types`);
+  }, WEB],
+  ['library › shapes, lines, frames, grids and graphics are in colours that follow the theme', async () => {
+    const a = app();
+    await fresh();
+    await leftTab('tools');
+    const before = { theme: a.state.settings.theme, folded: a.state.settings.libFolded };
+    a.updateSettings({ libFolded: [] }, { quiet: true });
+    await settle();
+    const colours = () => [...leftPanel().querySelectorAll('.lib-tile > svg.tint')].slice(0, 60).map((el) => getComputedStyle(el).color);
+    try {
+      const sets = [];
+      for (const theme of ['light', 'dark']) {
+        a.updateSettings({ theme }, { quiet: true });
+        await settle();
+        const now = colours();
+        expect(now.length === 60, () => `${now.length} coloured tiles`);
+        expect(new Set(now).size >= 8, () => `${theme}: only ${new Set(now).size} colours`);
+        sets.push(now.join());
+      }
+      expect(sets[0] !== sets[1], 'the colours are the same in both themes');
+      const cut = [...leftPanel().querySelectorAll('.lib-tile > svg')].filter((el) => { const s = el.getBoundingClientRect(); const t = el.parentElement.getBoundingClientRect(); return s.width < 14 || s.right > t.right + 0.5 || s.left < t.left - 0.5 || s.bottom > t.bottom + 0.5; });
+      expect(!cut.length, () => `${cut.length} pictures cut off, first ${cut[0].parentElement.title}`);
+      const loose = [...leftPanel().querySelectorAll('.lib-body .lib-grid')].filter((grid) => { const last = grid.lastElementChild.getBoundingClientRect(); return last.right < grid.getBoundingClientRect().right - 3; });
+      expect(!loose.length, () => `${loose.length} sets with an unfilled last row: ${loose[0].className}`);
+    } finally { a.updateSettings({ theme: before.theme, libFolded: before.folded }, { quiet: true }); }
+  }],
+  ['library › every ready-made block of "More" is added with its parts inside the page', async () => {
+    const a = app();
+    await fresh();
+    const { BLOCK_IDS } = await mod('/src/design/blocks.js');
+    expect(BLOCK_IDS.length >= 48, () => `${BLOCK_IDS.length} blocks`);
+    for (const id of BLOCK_IDS) {
+      a.view().page.elements.length = 0;
+      await a.addItem({ kind: 'block', block: id });
+      const el = last();
+      expect(el, `${id}: nothing added`);
+      expect(el.x >= -1 && el.y >= -1 && el.x + el.w <= 1081 && el.y + el.h <= 1081, () => `${id}: ${Math.round(el.x)},${Math.round(el.y)} ${Math.round(el.w)}×${Math.round(el.h)}`);
+    }
+  }],
+  ['text › a list leaves room between its marker and the words, with two figures too', async () => {
+    const { layoutText, listIndentOf } = await mod('/src/design/textlayout.js');
+    const g = document.createElement('canvas').getContext('2d');
+    for (const [list, count] of [['bullet', 3], ['number', 3], ['number', 12], ['number', 120]]) {
+      const el = { type: 'text', list, size: 40, w: 600, lineHeight: 1.3, font: '', text: Array(count).fill('word').join('\n') };
+      const { lines } = layoutText(el);
+      g.font = '40px sans-serif';
+      const marker = lines.at(-1).marker;
+      const gap = listIndentOf(el, count, 40, '40px sans-serif') - g.measureText(marker).width;
+      expect(gap >= 40 * 0.5, () => `${list} "${marker}": ${gap.toFixed(1)} px between the marker and the text`);
+    }
+  }],
+  ['tools › the right panel shows the properties of the tool, and what it draws has them', async () => {
+    const a = app();
+    await fresh();
+    const kept = a.state.settings.toolProps;
+    a.updateSettings({ toolProps: {} }, { quiet: true });
+    try {
+      for (const tool of ['text', 'shape:star', 'line', 'arrow', 'sticky', 'frame', 'draw', 'eraser', 'hand', 'select']) {
+        await rightTab('animate');
+        a.api.setTool(tool);
+        await settle();
+        const panel = rightPanel();
+        expect(a.state.settings.rightTab === 'props' || tool === 'select', `${tool}: the properties are not in front`);
+        if (!['eraser', 'hand', 'select'].includes(tool)) expect(panel.querySelector('[data-prop], [data-fb-pen-size], [data-color-prop], [data-color]'), `${tool}: no properties`);
+      }
+      a.api.setTool('shape:star');
+      await settle();
+      a.setProp('fill', '#123456');
+      a.setProp('strokeWidth', 7);
+      await drag({ x: 200, y: 200 }, { x: 500, y: 500 });
+      expect(last()?.shape === 'star' && last().fill === '#123456' && last().strokeWidth === 7, () => `drawn ${JSON.stringify(last())?.slice(0, 200)}`);
+      a.api.setTool('shape:ellipse');
+      await settle();
+      await drag({ x: 600, y: 600 }, { x: 800, y: 800 });
+      expect(last().fill === '#123456', 'the tool forgot its fill');
+    } finally { a.api.setTool('select'); a.updateSettings({ toolProps: kept ?? {} }, { quiet: true }); }
+  }],
+  ['tooltips › everything in both side panels says what it is, in every tab and for every kind of element', async () => {
+    const a = app();
+    await fresh();
+    const { titleAll } = await mod('/src/ui/tooltip.js');
+    expect(typeof titleAll === 'function', 'no titleAll');
+    const bare = (panel) => [...panel.querySelectorAll('button, input, select, textarea, .prop-label, .layer-name, .lib-tile')].filter((el) => !el.closest('[title]:not([title=""]), [data-tip]') && el.getClientRects().length);
+    for (const tab of [...leftPanel().querySelectorAll('[data-left-tab]')].map((b) => b.dataset.leftTab)) {
+      await leftTab(tab);
+      const left = bare(leftPanel());
+      expect(!left.length, () => `left ${tab}: ${left.length} without a tooltip, first ${left[0].outerHTML.slice(0, 140)}`);
+    }
+    for (const item of [{ kind: 'text', preset: 'heading' }, { kind: 'shape', shape: 'star' }, { kind: 'table', cols: 3, rows: 2 }, { kind: 'chart', chart: 'pie' }, null]) {
+      if (item) select(await add(item)); else a.view().select([]);
+      for (const tab of ['props', 'animate', 'design']) {
+        await rightTab(tab);
+        const right = bare(rightPanel());
+        expect(!right.length, () => `right ${tab} (${item?.kind ?? 'page'}): ${right.length} without a tooltip, first ${right[0].outerHTML.slice(0, 140)}`);
+      }
+    }
+  }],
+  ['transitions › sixty kinds: each has a tile, moves the pages both ways and ends on the new one', async () => {
+    const a = app();
+    await fresh();
+    await rightTab('animate');
+    const { PAGE_TRANSITIONS, TRANSITION_GROUPS, playTransition } = await mod('/src/design/transitions.js');
+    expect(PAGE_TRANSITIONS.length >= 60 && new Set(PAGE_TRANSITIONS).size === PAGE_TRANSITIONS.length, () => `${PAGE_TRANSITIONS.length} kinds`);
+    for (const [group, kinds] of Object.entries(TRANSITION_GROUPS)) expect(kinds.length % 3 === 0, `${group}: its last row is not full`);
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-3000px;top:0;width:320px;height:180px';
+    host.innerHTML = '<div style="position:absolute;inset:0"></div><div style="position:absolute;inset:0"></div>';
+    document.body.append(host);
+    try {
+      const [leaving, incoming] = host.children;
+      for (const kind of PAGE_TRANSITIONS) {
+        expect(rightPanel().querySelector(`[data-transition="${kind}"]`), `${kind}: no tile`);
+        if (kind === 'none') continue;
+        for (const dir of [1, -1]) {
+          const played = playTransition(kind, incoming, leaving, { w: 320, h: 180, dir });
+          expect(played?.animations.length === 2, `${kind}: nothing plays`);
+          const looks = () => [incoming, leaving].map((el) => { const s = getComputedStyle(el); return [s.transform, s.opacity, s.clipPath, s.filter, s.maskImage, s.maskSize, s.maskPosition].join('|'); }).join('/');
+          for (const anim of played.animations) { anim.pause(); anim.currentTime = 0; }
+          const first = looks();
+          for (const anim of played.animations) anim.currentTime = played.ms * 0.5;
+          expect(looks() !== first, `${kind} (${dir}): the pages do not move`);
+          for (const anim of played.animations) anim.finish();
+          const end = getComputedStyle(incoming);
+          expect(Number(end.opacity) > 0.99, `${kind}: the new page ends at opacity ${end.opacity}`);
+          expect(new DOMMatrix(end.transform === 'none' ? '' : end.transform).toFloat64Array().every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 0.01), () => `${kind} (${dir}): ends at ${end.transform}`);
+          for (const anim of played.animations) anim.cancel();
+        }
+      }
+    } finally { host.remove(); }
+  }],
+  ['styles › every style works on every template: its background, readable text, its fonts, one after another', async () => {
+    const a = app();
+    const { STYLE_PRESETS, applyStyle, contrast } = await mod('/src/design/extras.js');
+    const { walk } = await mod('/src/design/model.js');
+    const HEX = /^#[0-9a-f]{6}$/i;
+    const templates = a.state.templates.filter((tpl) => tpl.design);
+    expect(STYLE_PRESETS.length >= 30 && templates.length >= 48, () => `${STYLE_PRESETS.length} styles, ${templates.length} templates`);
+    const bad = [];
+    for (const [k, tpl] of templates.entries()) {
+      const d = structuredClone(tpl.design);
+      for (let i = 0; i < STYLE_PRESETS.length; i += 1) {
+        const style = STYLE_PRESETS[(i + k) % STYLE_PRESETS.length];
+        applyStyle(d, style);
+        const own = new Set(style.colors.map((c) => c.toLowerCase()));
+        const grounds = d.pages.flatMap(({ background: bg }) => (bg.image ? [] : bg.gradient ? bg.gradient.stops.map((s) => s[1]) : [bg.color]));
+        if (!grounds.every((c) => own.has(String(c).slice(0, 7).toLowerCase()))) bad.push(`${tpl.id} · ${style.id}: background ${grounds.join()}`);
+        for (const page of d.pages) {
+          const bg = page.background;
+          const over = (el, u) => u.x < el.x + el.w && u.x + u.w > el.x && u.y < el.y + el.h && u.y + u.h > el.y;
+          // Words that stand on the page itself (nothing under them).
+          for (const [at, el] of page.elements.entries()) if (el.type === 'text' && !bg.image && !bg.gradient && HEX.test(el.color) && el.effect?.kind !== 'background' && !page.elements.slice(0, at).some((u) => over(el, u)) && contrast(el.color, bg.color) < 3) bad.push(`${tpl.id} · ${style.id}: text ${el.color} on ${bg.color}`);
+          walk(page.elements, (el) => {
+            if (['text', 'shape', 'table', 'chart'].includes(el.type) && ![style.heading, style.body].includes(el.font)) bad.push(`${tpl.id} · ${style.id}: font ${el.font}`);
+            if (el.type === 'shape' && el.text && HEX.test(el.fill) && HEX.test(el.color) && contrast(el.fill, el.color) < 3) bad.push(`${tpl.id} · ${style.id}: ${el.color} on ${el.fill}`);
+          });
+        }
+        const once = JSON.stringify(d);
+        applyStyle(d, style);
+        if (JSON.stringify(d) !== once) bad.push(`${tpl.id} · ${style.id}: a second time changes it again`);
+      }
+    }
+    expect(!bad.length, () => `${bad.length} problems: ${bad.slice(0, 8).join(' ; ')}`);
+  }],
+  ['fonts › every font field opens a list in the colours of the theme, each name in its own font', async () => {
+    const a = app();
+    await fresh();
+    await leftTab('brand');
+    expect(!document.querySelector('input[list]'), 'a field still opens the list of the browser');
+    const theme = a.state.settings.theme;
+    try {
+      for (const next of ['light', 'dark']) {
+        a.updateSettings({ theme: next }, { quiet: true });
+        await settle();
+        for (const key of ['headingFont', 'bodyFont']) {
+          const input = await until(() => leftPanel().querySelector(`[data-brand-font="${key}"]`), 2000, key);
+          input.scrollIntoView({ block: 'center' });
+          await settle();
+          input.focus();
+          input.click();
+          const list = await until(() => document.querySelector('.combo-list'), 2000, 'the list');
+          const surface = getComputedStyle(list).backgroundColor;
+          const [r, g, b] = surface.match(/[\d.]+/g).map(Number);
+          const light = (surface.startsWith('color(') ? 255 : 1) * (r + g + b) / 3;
+          expect(next === 'dark' ? light < 110 : light > 200, () => `${next}: the list is ${surface}`);
+          const item = [...list.querySelectorAll('[data-combo-value]')].find((x) => x.dataset.comboValue.includes('Georgia'));
+          expect(item, 'no Georgia in the list');
+          expect(/georgia/i.test(item.outerHTML) && [item, ...item.querySelectorAll('*')].some((x) => /georgia/i.test(getComputedStyle(x).fontFamily)), 'a name is not drawn in its font');
+          item.click();
+          await settle();
+          expect(!document.querySelector('.combo-list'), 'the list stays open');
+          expect(leftPanel().querySelector(`[data-brand-font="${key}"]`).value.includes('Georgia'), 'the choice is not in the field');
+        }
+      }
+    } finally { a.updateSettings({ theme }, { quiet: true }); }
   }],
   ['video › a video shows its first picture, and the slide show plays it with the background sound', async () => {
     const a = app();

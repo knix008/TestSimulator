@@ -19,7 +19,9 @@ const local = (r) => ({ left: r.left - menu.x, right: r.right - menu.x, top: r.t
 const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
 function build(items) {
-  return items.map((item) => (item === 'sep' ? 'sep' : { ...item, items: item.items ? build(item.items) : undefined, run: item.items ? undefined : () => send('choose', { path: item.path }) }));
+  const choose = (path) => () => send('choose', { path });
+  const tool = (one) => (one === 'sep' ? 'sep' : { ...one, run: choose(one.path) });
+  return items.map((item) => (item === 'sep' ? 'sep' : item.tools ? { tools: item.tools.map(tool) } : { ...item, items: item.items ? build(item.items) : undefined, run: item.items ? undefined : choose(item.path) }));
 }
 
 async function load() {

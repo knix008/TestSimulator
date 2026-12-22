@@ -6,9 +6,11 @@ import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { LEFT_TABS } from '../domain/settings.js';
-import { SHAPE_GROUPS, FRAME_SHAPES, shapeIcon } from '../design/shapes.js';
+import { SHAPE_GROUPS, FRAME_SHAPES } from '../design/shapes.js';
 import { GRAPHIC_ICONS, ICON_GROUPS, EMOJI_GROUPS, TEXT_PRESETS, TEXT_COMBOS, SWATCHES, GRADIENTS, PATTERNS, patternTile, LINE_PRESETS } from '../design/library.js';
-import { CHART_KINDS } from '../design/charts.js';
+import { CHART_GROUPS } from '../design/charts.js';
+import { BLOCK_GROUPS } from '../design/blocks.js';
+import { shapePicture, framePicture, graphicPicture, linePicture, chartPicture, blockPicture, toneStyle } from './pictures.js';
 import { BRUSHES, BRUSH_ICONS } from '../design/brushes.js';
 import { pageSvg } from '../design/render.js';
 import { openColorPopover } from './colorpop.js';
@@ -22,35 +24,6 @@ const item = (data) => escapeHtml(JSON.stringify(data));
 const tile = (data, inner, label, cls = '') => `<button type="button" class="lib-tile ${cls}" draggable="true" data-item="${item(data)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${inner}</button>`;
 
 export const graphicSvg = (name, size = 28) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GRAPHIC_ICONS[name] ?? ''}</svg>`;
-
-const lineSvg = ([start, end, dash, curve]) => {
-  const d = curve === 'elbow' ? 'M4 22H22V8H40' : curve === 'curve' ? 'M4 22C16 22 24 6 40 8' : 'M4 15H40';
-  const dashArray = dash === 'dash' ? '6 4' : dash === 'dot' ? '1 4' : '';
-  const cap = (kind, x, y, dir) => {
-    if (kind === 'arrow') return `<path d="M${x - 6 * dir} ${y - 5}L${x} ${y}L${x - 6 * dir} ${y + 5}" fill="none" stroke="currentColor" stroke-width="2"/>`;
-    if (kind === 'triangle') return `<path d="M${x - 7 * dir} ${y - 5}L${x} ${y}L${x - 7 * dir} ${y + 5}z" fill="currentColor"/>`;
-    if (kind === 'circle') return `<circle cx="${x}" cy="${y}" r="3.5" fill="currentColor"/>`;
-    if (kind === 'square') return `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" fill="currentColor"/>`;
-    if (kind === 'bar') return `<path d="M${x} ${y - 6}V${y + 6}" stroke="currentColor" stroke-width="2"/>`;
-    return '';
-  };
-  const [sx, sy, ex, ey] = curve === 'straight' ? [4, 15, 40, 15] : curve === 'elbow' ? [4, 22, 40, 8] : [4, 22, 40, 8];
-  return `<svg viewBox="0 0 44 30" width="38" height="26" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" ${dashArray ? `stroke-dasharray="${dashArray}"` : ''} stroke-linecap="round"/>${cap(start, sx, sy, -1)}${cap(end, ex, ey, 1)}</svg>`;
-};
-
-const chartSvgIcon = (kind) => {
-  const bars = (horizontal) => [8, 14, 11, 18].map((v, i) => (horizontal ? `<rect x="4" y="${4 + i * 6}" width="${v + 6}" height="4" rx="1"/>` : `<rect x="${4 + i * 6}" y="${24 - v}" width="4" height="${v}" rx="1"/>`)).join('');
-  const body = {
-    column: bars(false), bar: bars(true),
-    stacked: [0, 1, 2, 3].map((i) => `<rect x="${4 + i * 6}" y="${12 - i}" width="4" height="${6 + i}" opacity=".55"/><rect x="${4 + i * 6}" y="${18}" width="4" height="6"/>`).join(''),
-    line: '<path d="M3 20L9 13L15 16L21 7L27 10" fill="none" stroke="currentColor" stroke-width="2"/>',
-    area: '<path d="M3 24V20L9 13L15 16L21 7L27 10V24Z" opacity=".75"/>',
-    pie: '<circle cx="15" cy="14" r="10" opacity=".45"/><path d="M15 14V4A10 10 0 0 1 24.5 17Z"/>',
-    donut: '<circle cx="15" cy="14" r="9" fill="none" stroke="currentColor" stroke-width="5" opacity=".45"/><path d="M15 5A9 9 0 0 1 24 14" fill="none" stroke="currentColor" stroke-width="5"/>',
-    progress: '<rect x="3" y="11" width="24" height="6" rx="3" opacity=".35"/><rect x="3" y="11" width="16" height="6" rx="3"/>',
-  }[kind];
-  return `<svg viewBox="0 0 30 28" width="40" height="36" fill="currentColor" aria-hidden="true">${body}</svg>`;
-};
 
 /** A page drawn small (templates, pages): an <svg> fitted to `max` × `max`. */
 export function miniPage(design, page, max = 140) {
@@ -100,17 +73,25 @@ function mineSection(app) {
 
 /** The library under the Tools tab: shapes, lines, frames, grids, icons, emoji, tables, charts and more, by category. */
 function elementsTab(app) {
-  const shapeTiles = (ids) => ids.filter((id) => matches(app, id, t(`shape.${id}`))).map((id) => tile({ kind: 'shape', shape: id }, shapeIcon(id, { size: 20 }), t(`shape.${id}`), 'shape-tile')).join('');
+  const shapeTiles = (ids) => ids.filter((id) => matches(app, id, t(`shape.${id}`))).map((id) => tile({ kind: 'shape', shape: id }, shapePicture(id), t(`shape.${id}`), 'shape-tile')).join('');
   const groups = Object.entries(SHAPE_GROUPS).map(([group, ids]) => { const tiles = shapeTiles(ids); return tiles ? foldSection(app, `shape:${group}`, t(`shapegroup.${group}`), `<div class="lib-grid compact">${tiles}</div>`, 'shapes', tileCount(tiles)) : ''; }).join('');
-  const lines = matches(app, t('elements.lines'), 'line', 'arrow') ? foldSection(app, 'lines', t('elements.lines'), `<div class="lib-grid lines">${LINE_PRESETS.map((p, i) => tile({ kind: 'line', preset: i }, lineSvg(p), t('elements.lineN', { n: i + 1 }), 'line-tile')).join('')}</div>`, 'lineTool', LINE_PRESETS.length) : '';
-  const frames = FRAME_SHAPES.filter((id) => matches(app, t('elements.frames'), 'frame', t(`shape.${id}`))).map((id) => tile({ kind: 'frame', shape: id }, `<span class="frame-icon">${shapeIcon(id, { size: 20, fill: 'url(#frame-hatch)' })}</span>`, `${t('elements.frame')} · ${t(`shape.${id}`)}`, 'frame-tile')).join('');
+  const lines = matches(app, t('elements.lines'), 'line', 'arrow') ? foldSection(app, 'lines', t('elements.lines'), `<div class="lib-grid lines">${LINE_PRESETS.map((p, i) => tile({ kind: 'line', preset: i }, linePicture(p, i), t('elements.lineN', { n: i + 1 }), 'line-tile')).join('')}</div>`, 'lineTool', LINE_PRESETS.length) : '';
+  const frames = FRAME_SHAPES.filter((id) => matches(app, t('elements.frames'), 'frame', t(`shape.${id}`))).map((id) => tile({ kind: 'frame', shape: id }, framePicture(id), `${t('elements.frame')} · ${t(`shape.${id}`)}`, 'frame-tile')).join('');
   const graphics = Object.entries(ICON_GROUPS).map(([group, ids]) => {
-    const tiles = ids.filter((id) => GRAPHIC_ICONS[id] && matches(app, id, t(`graphic.${id}`, null, id), t(`icongroup.${group}`))).map((id) => tile({ kind: 'icon', icon: id }, graphicSvg(id), t(`graphic.${id}`, null, id), 'icon-tile')).join('');
+    const tiles = ids.filter((id) => GRAPHIC_ICONS[id] && matches(app, id, t(`graphic.${id}`, null, id), t(`icongroup.${group}`))).map((id) => tile({ kind: 'icon', icon: id }, graphicPicture(id), t(`graphic.${id}`, null, id), 'icon-tile')).join('');
     return tiles ? foldSection(app, `icon:${group}`, `${t('elements.graphics')} · ${t(`icongroup.${group}`)}`, `<div class="lib-grid icons">${tiles}</div>`, 'star', tileCount(tiles)) : '';
   }).join('');
   const stickers = Object.entries(EMOJI_GROUPS).map(([group, chars]) => (matches(app, t('elements.stickers'), t(`emojigroup.${group}`), 'emoji') ? foldSection(app, `emoji:${group}`, `${t('elements.stickers')} · ${t(`emojigroup.${group}`)}`, `<div class="lib-grid emoji-grid">${chars.map((c) => tile({ kind: 'emoji', char: c }, `<span class="emoji-glyph">${c}</span>`, c, 'emoji-tile')).join('')}</div>`, 'emoji', chars.length) : '')).join('');
-  const tables = matches(app, t('elements.tables'), 'table') ? foldSection(app, 'tables', t('elements.tables'), `<div class="lib-grid wide">${[[2, 2], [3, 3], [4, 3], [4, 4], [3, 5], [5, 4], [6, 3]].map(([c, r]) => tile({ kind: 'table', cols: c, rows: r }, `<span class="table-icon" style="--c:${c};--r:${r}">${'<i></i>'.repeat(c * r)}</span><small>${c} × ${r}</small>`, t('elements.tableN', { c, r }), 'table-tile')).join('')}<button type="button" class="lib-tile table-tile table-custom" data-table-custom title="${escapeHtml(t('tablePick.customTip'))}" aria-label="${escapeHtml(t('tablePick.custom'))}"><span class="table-icon" style="--c:3;--r:3">${'<i></i>'.repeat(9)}</span><small>${escapeHtml(t('tablePick.custom'))}</small></button></div>`, 'table', 8) : '';
-  const charts = CHART_KINDS.filter((k) => matches(app, t('elements.charts'), t(`chart.${k}`))).map((k) => tile({ kind: 'chart', chart: k }, `${chartSvgIcon(k)}<small>${escapeHtml(t(`chart.${k}`))}</small>`, t(`chart.${k}`), 'chart-tile')).join('');
+  const tables = matches(app, t('elements.tables'), 'table') ? foldSection(app, 'tables', t('elements.tables'), `<div class="lib-grid wide">${[[2, 2], [3, 3], [4, 3], [4, 4], [3, 5], [5, 4], [6, 3]].map(([c, r], i) => tile({ kind: 'table', cols: c, rows: r }, `<span class="table-icon tint" style="--c:${c};--r:${r};${toneStyle(i)}">${'<i></i>'.repeat(c * r)}</span><small>${c} × ${r}</small>`, t('elements.tableN', { c, r }), 'table-tile')).join('')}<button type="button" class="lib-tile table-tile table-custom" data-table-custom title="${escapeHtml(t('tablePick.customTip'))}" aria-label="${escapeHtml(t('tablePick.custom'))}"><span class="table-icon tint" style="--c:3;--r:3;${toneStyle(7)}">${'<i></i>'.repeat(9)}</span><small>${escapeHtml(t('tablePick.custom'))}</small></button></div>`, 'table', 8) : '';
+  const charts = Object.entries(CHART_GROUPS).map(([group, kinds]) => {
+    const tiles = kinds.filter((k) => matches(app, t('elements.charts'), k, t(`chart.${k}`), t(`chartgroup.${group}`))).map((k) => tile({ kind: 'chart', chart: k }, `${chartPicture(k)}<small>${escapeHtml(t(`chart.${k}`))}</small>`, t(`chart.${k}`), 'chart-tile')).join('');
+    return tiles ? foldSection(app, `chart:${group}`, `${t('elements.charts')} · ${t(`chartgroup.${group}`)}`, `<div class="lib-grid wide">${tiles}</div>`, 'chartIcon', tileCount(tiles)) : '';
+  }).join('');
+  // Ready-made blocks (cards, badges, steps …): each tile shows the very elements it adds.
+  const blocks = Object.entries(BLOCK_GROUPS).map(([group, ids]) => {
+    const tiles = ids.filter((id) => matches(app, t('elements.more'), id, t(`block.name.${id}`), t(`blockgroup.${group}`))).map((id) => tile({ kind: 'block', block: id }, `${blockPicture(id, app.state.brand?.colors?.[0])}<small>${escapeHtml(t(`block.name.${id}`))}</small>`, t(`block.name.${id}`), 'block-tile')).join('');
+    return tiles ? foldSection(app, `more:${group}`, `${t('elements.more')} · ${t(`blockgroup.${group}`)}`, `<div class="lib-grid wide">${tiles}</div>`, 'plus', tileCount(tiles)) : '';
+  }).join('');
   const extra = [
     matches(app, t('elements.qr'), 'qr') ? tile({ kind: 'qr' }, `${icon('qr')}<small>${escapeHtml(t('elements.qr'))}</small>`, t('elements.qr'), 'chart-tile') : '',
     matches(app, t('elements.sticky'), 'sticky', 'note') ? tile({ kind: 'sticky' }, `${icon('notes')}<small>${escapeHtml(t('elements.sticky'))}</small>`, t('elements.sticky'), 'chart-tile') : '',
@@ -119,15 +100,14 @@ function elementsTab(app) {
   ].join('');
   const mine = mineSection(app);
   const toolKeys = ['mine', ...Object.keys(SHAPE_GROUPS).map((g) => `shape:${g}`), 'lines', 'frames', 'grids', ...Object.keys(ICON_GROUPS).map((g) => `icon:${g}`), ...Object.keys(EMOJI_GROUPS).map((g) => `emoji:${g}`)];
-  const allKeys = [...toolKeys, 'tables', 'charts', 'more'];
+  const allKeys = [...toolKeys, 'tables', ...Object.keys(CHART_GROUPS).map((g) => `chart:${g}`), 'more', ...Object.keys(BLOCK_GROUPS).map((g) => `more:${g}`)];
   // Photo grids: frames that fill the page in rows and columns (a collage; pictures dropped on them fill them).
   const gridIds = Object.keys(PHOTO_GRIDS).filter((id) => matches(app, t('elements.grids'), 'grid', t(`grid.${id}`)));
   const grids = gridIds.length ? foldSection(app, 'grids', t('elements.grids'), `<div class="lib-grid grids">${gridIds.map((id) => tile({ kind: 'grid', grid: id }, gridPreview(id), `${t('elements.grid')} · ${t(`grid.${id}`)}`, 'grid-tile')).join('')}</div>`, 'columns', gridIds.length) : '';
   return `${search(app, t('panel.searchElements'))}
     <div class="lib-fold-all" data-fold-keys="${escapeHtml(allKeys.join(' '))}"><button type="button" class="chip" data-fold-all="fold">${icon('chevronUp')}<span>${escapeHtml(t('panel.foldAll'))}</span></button><button type="button" class="chip" data-fold-all="unfold">${icon('chevronDown')}<span>${escapeHtml(t('panel.unfoldAll'))}</span></button></div>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="frame-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#c7cdd8"/><rect width="3" height="6" fill="#aeb6c4"/></pattern></defs></svg>
-    ${mine}${groups}${lines}${frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : ''}${grids}${graphics}${stickers}${tables}${charts ? foldSection(app, 'charts', t('elements.charts'), `<div class="lib-grid wide">${charts}</div>`, 'chartIcon', tileCount(charts)) : ''}${extra ? foldSection(app, 'more', t('elements.more'), `<div class="lib-grid wide">${extra}</div>`, 'plus', tileCount(extra)) : ''}
-    ${groups || lines || frames || grids || graphics || stickers || tables || charts || extra ? '' : `<p class="lib-empty">${escapeHtml(t('panel.nothingFound'))}</p>`}`;
+    ${mine}${groups}${lines}${frames ? foldSection(app, 'frames', t('elements.frames'), `<div class="lib-grid compact">${frames}</div>`, 'picture', tileCount(frames)) : ''}${grids}${graphics}${stickers}${tables}${charts}${extra ? foldSection(app, 'more', t('elements.more'), `<div class="lib-grid wide">${extra}</div>`, 'plus', tileCount(extra)) : ''}${blocks}
+    ${groups || lines || frames || grids || graphics || stickers || tables || charts || extra || blocks ? '' : `<p class="lib-empty">${escapeHtml(t('panel.nothingFound'))}</p>`}`;
 }
 
 function textTab(app) {
@@ -137,7 +117,7 @@ function textTab(app) {
   return `<button type="button" class="button primary wide-button" data-item="${item({ kind: 'text', preset: 'body' })}">${icon('textTool')}<span>${escapeHtml(t('text.addBox'))}</span></button>
     ${section(t('text.styles'), `<div class="text-presets">${presets}</div>`, 'font')}
     ${section(t('text.combos'), `<div class="text-combos">${combos}</div>`, 'sparkles')}
-    ${section(t('text.fonts'), `${search(app, t('panel.searchFonts'))}<div class="font-list">${fonts.map((f) => `<button type="button" class="font-row" data-font-apply="${escapeHtml(f)}" style="font-family:'${escapeHtml(f)}'" title="${escapeHtml(t('text.applyFont'))}">${escapeHtml(f)}</button>`).join('')}</div>`, 'font')}`;
+    ${section(t('text.fonts'), `${search(app, t('panel.searchFonts'))}<div class="font-list">${fonts.map((f) => `<button type="button" class="font-row" data-font-apply="${escapeHtml(f)}" style="font-family:'${escapeHtml(f)}'" title="${escapeHtml(`${f} · ${t('text.applyFont')}`)}">${escapeHtml(f)}</button>`).join('')}</div>`, 'font')}`;
 }
 
 function uploadsTab(app) {
@@ -257,7 +237,7 @@ function layersTab(app) {
       const b = bounds(el);
       return `<li class="layer-row ${selected.has(el.id) ? 'on' : ''} ${el.hidden ? 'is-hidden' : ''}" data-layer="${escapeHtml(el.id)}" draggable="true">
         <span class="layer-thumb">${icon(TYPE_ICONS[el.type] ?? 'shapes')}</span>
-        <span class="layer-name" title="${escapeHtml(`${Math.round(b.w)} × ${Math.round(b.h)}`)}">${escapeHtml(elementLabel(el))}</span>
+        <span class="layer-name" title="${escapeHtml(`${elementLabel(el)} · ${Math.round(b.w)} × ${Math.round(b.h)}`)}">${escapeHtml(elementLabel(el))}</span>
         <button type="button" class="icon-button" data-layer-toggle="hidden" title="${escapeHtml(t(el.hidden ? 'layers.show' : 'layers.hide'))}" aria-label="${escapeHtml(t(el.hidden ? 'layers.show' : 'layers.hide'))}">${icon(el.hidden ? 'eye' : 'eye', el.hidden ? 'icon off' : 'icon')}</button>
         <button type="button" class="icon-button ${el.locked ? 'on' : ''}" data-layer-toggle="locked" title="${escapeHtml(t(el.locked ? 'layers.unlock' : 'layers.lock'))}" aria-label="${escapeHtml(t(el.locked ? 'layers.unlock' : 'layers.lock'))}">${icon('lock', el.locked ? 'icon' : 'icon off')}</button>
       </li>`;

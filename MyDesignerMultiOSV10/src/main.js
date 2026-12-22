@@ -7,6 +7,7 @@ import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { installTooltips } from './ui/tooltip.js';
 import { installNumericControls } from './ui/numeric.js';
 import { installIconSelects } from './ui/selects.js';
+import { installCombos } from './ui/combobox.js';
 
 const store = globalThis.localStorage;
 const view = window.__MYDESIGNER_VIEW__ ?? new URLSearchParams(location.search).get('view');
@@ -25,6 +26,7 @@ installTooltips(document);
 // Every number field gets its − and + buttons; every drop-down list is drawn with icons.
 installNumericControls(document);
 installIconSelects(document);
+installCombos(document);
 
 if (view === 'guide') {
   document.documentElement.classList.add('is-guide');

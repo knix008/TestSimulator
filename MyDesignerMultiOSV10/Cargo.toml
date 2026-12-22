@@ -4,7 +4,7 @@ members = ["crates/designcore", "crates/designcore-wasm", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 authors = ["SHKWON <knix008@naver.com>"]
 

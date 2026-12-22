@@ -64,7 +64,7 @@ function textLines(el, layout, { fill, stroke, strokeWidth = 0, dx = 0, dy = 0, 
     const inner = width - line.x;
     const x = line.x + dx + (anchor === 'middle' ? inner / 2 : anchor === 'end' ? inner : 0);
     if (line.marker) {
-      const mx = dx + (anchor === 'middle' ? (width - line.width) / 2 + line.x - layout.size * 1.2 : anchor === 'end' ? width - line.width - layout.size * 1.2 : 0);
+      const mx = dx + (anchor === 'middle' ? (width - line.width) / 2 + line.x / 2 - line.x : anchor === 'end' ? width - line.width - line.x : 0);
       out += `<text x="${r2(mx)}" y="${r2(y)}" dominant-baseline="central" ${attrs} ${paintAttrs}>${esc(line.marker)}</text>`;
     }
     if (!line.text) return;
@@ -114,7 +114,7 @@ function textSvg(el, defs, { width = el.w, height = el.h, valign = 'top' } = {})
       let rects = '';
       layout.lines.forEach((line, i) => {
         if (!line.text && !line.marker) return;
-        const lw = line.width + (line.marker ? layout.size * 1.4 : 0);
+        const lw = line.width + (line.marker ? layout.listIndent : 0);
         const inner = width - line.x;
         const x = el.align === 'center' ? (width - lw) / 2 : el.align === 'right' ? width - lw : line.marker ? 0 : line.x;
         rects += `<rect x="${r2(x - pad)}" y="${r2(top + i * layout.lineHeight)}" width="${r2(Math.min(inner + line.x, lw) + pad * 2)}" height="${r2(layout.lineHeight)}" rx="${r2((fx.round ?? 30) / 100 * layout.lineHeight / 2)}" fill="${esc(fxColor)}"/>`;

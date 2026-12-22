@@ -1,6 +1,6 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving background
 // behind a board of translucent cards that can be moved and resized (the same board as MyUMLMaker):
-// what to do (launcher tiles), recent documents, the templates (from the Rust core) and the moving
+// what to do (launcher tiles), recent documents, the sizes, the templates (from the Rust core) and the moving
 // background. The program card on top stays put. Choosing anything that opens a design turns the
 // window over to the editor (ui/transition.js).
 import { escapeHtml } from './dom.js';
@@ -12,7 +12,6 @@ import { TRANSITION_ICONS, previewHtml, speedButtonsHtml } from './transition.js
 import { switchFlag } from '../flags.js';
 import { baseName, extOf } from '../platform/native.js';
 import { miniPage } from './sidepanel.js';
-import { lessonListHtml } from './tutorial.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
@@ -52,7 +51,7 @@ function actionsBody(L) {
     ['camera', 'picture', t('cmd.camera'), t('start.tipCamera')],
     ['paste-new', 'paste', t('start.pasteNew'), t('start.tipPasteNew')],
     ['picture-new', 'imageFormat', t('start.pictureNew'), t('start.tipPictureNew')],
-    ['tutorial', 'tutorial', t('cmd.tutorial'), t('start.tipTutorial')],
+    ['preset', 'presentation', t('start.newSlides'), t('start.tipNewSlides'), { value: 'presentation' }],
     ['guide', 'userGuide', t('cmd.userGuide'), t('tip.userGuide')],
     ['shortcuts', 'keyboard', t('cmd.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
@@ -71,10 +70,6 @@ function sizesBody(app) {
   return `<div class="preset-strip" data-full-rows="150">${list.map((p) => `<button type="button" class="start-tile preset-start" data-start="preset" data-value="${escapeHtml(p.id)}" title="${escapeHtml(`${t(`preset.${p.id}`)} · ${Math.round(p.width)} × ${Math.round(p.height)} px`)}">${ratio(p.width, p.height)}<b>${escapeHtml(t(`preset.${p.id}`))}</b><small>${escapeHtml(t(`presetgroup.${p.group}`))}</small></button>`).join('')}</div>`;
 }
 
-function lessonsBody(app) {
-  return `<p class="start-note">${escapeHtml(t('tut.intro'))}</p>${lessonListHtml(app).replace('class="lesson-list"', 'class="lesson-list" data-full-rows="170"').replace(/data-lesson=/g, 'data-start="lesson" data-value=')}`;
-}
-
 function recentBody(app, settings) {
   const recent = app.state.recent.slice(0, settings.startRecentCount);
   const rows = recent.length ? recent.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
@@ -87,7 +82,7 @@ function recentBody(app, settings) {
 function templatesBody(app) {
   const list = app.state.templates;
   if (!list.length) return `<div class="start-empty">${icon('hourglass')}<span>${escapeHtml(t('start.loadingTemplates'))}</span></div>`;
-  return `<div class="template-grid template-all" data-full-rows="92">${list.map((tpl) => `<button type="button" class="start-tile template-tile" data-start="template" data-value="${escapeHtml(tpl.id)}" title="${escapeHtml(tpl.name)}"><span class="template-pic">${tpl.design ? miniPage(tpl.design, tpl.design.pages[0], 80) : ''}</span><b>${escapeHtml(tpl.name)}</b><small>${escapeHtml(t(`tplcat.${tpl.category}`))}</small></button>`).join('')}</div>`;
+  return `<div class="template-grid template-all" data-full-rows="150">${list.map((tpl) => `<button type="button" class="start-tile template-tile" data-start="template" data-value="${escapeHtml(tpl.id)}" title="${escapeHtml(tpl.name)}"><span class="template-pic">${tpl.design ? miniPage(tpl.design, tpl.design.pages[0], 120) : ''}</span><b>${escapeHtml(tpl.name)}</b><small>${escapeHtml(t(`tplcat.${tpl.category}`))}</small></button>`).join('')}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -143,7 +138,6 @@ export function startPageHtml(app) {
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('sizes', 'paperSize', t('start.sizes'), sizesBody(app), { extra: `<span class="start-card-note">${app.state.presets.length}</span>` }),
     card('templates', 'template', t('start.templates'), templatesBody(app), { extra: `<span class="start-card-note">${app.state.templates.length}</span>` }),
-    card('lessons', 'tutorial', t('start.lessons'), lessonsBody(app)),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
   ];

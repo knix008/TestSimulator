@@ -7,6 +7,8 @@ import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialo
 import { renderAbout, renderSettings, renderShortcuts, renderTutorialOffer } from './ui/appdialogs.js';
 import { renderNewDesign, renderResize, renderExport } from './ui/designdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
+import { showMenu } from './ui/menu.js';
+import { installFieldMenus } from './ui/contextmenu.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
@@ -52,6 +54,7 @@ async function finish(result) {
 async function main() {
   document.documentElement.classList.add('is-dialog-window');
   applyLook();
+  installFieldMenus(showMenu);
   // Alt+F4 or the taskbar: the same as Cancel.
   const { getCurrentWindow } = await tauriApi('window');
   getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); finish('cancel'); });

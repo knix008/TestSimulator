@@ -6,17 +6,19 @@ import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { RIGHT_TABS } from '../domain/settings.js';
-import { SHAPE_GROUPS, FRAME_SHAPES, shapeIcon } from '../design/shapes.js';
-import { TEXT_EFFECTS, FILTERS, ADJUSTMENTS, CAPS, ANIMATIONS, PAGE_TRANSITIONS, GRAPHIC_ICONS } from '../design/library.js';
-import { CHART_KINDS } from '../design/charts.js';
+import { FRAME_SHAPES } from '../design/shapes.js';
+import { TEXT_EFFECTS, FILTERS, ADJUSTMENTS, CAPS, ANIMATIONS } from '../design/library.js';
+import { TRANSITION_GROUPS } from '../design/transitions.js';
+import { BRUSHES, BRUSH_ICONS } from '../design/brushes.js';
 import { isGradient, fillColor, toUnit, formatLength, UNITS } from '../design/model.js';
 import { gradientCss } from './colorpop.js';
 import { elementLabel } from './sidepanel.js';
+import { shapePicture, graphicPicture, chartPicture } from './pictures.js';
 
 const TAB_ICONS = { props: 'formatShape', animate: 'play', design: 'docProps' };
 const r1 = (n) => Math.round(n * 10) / 10;
 
-const row = (label, control, glyph = '') => `<div class="prop-row"><span class="prop-label">${glyph ? icon(glyph) : ''}<span>${escapeHtml(label)}</span></span><span class="prop-control">${control}</span></div>`;
+const row = (label, control, glyph = '') => `<div class="prop-row" title="${escapeHtml(label)}"><span class="prop-label">${glyph ? icon(glyph) : ''}<span>${escapeHtml(label)}</span></span><span class="prop-control">${control}</span></div>`;
 const num = (prop, value, { min = '', max = '', step = 1, unit = '' } = {}) => `<input type="number" data-prop="${prop}" value="${r1(Number(value) || 0)}" ${min !== '' ? `min="${min}"` : ''} ${max !== '' ? `max="${max}"` : ''} step="${step}" ${unit ? `data-unit="${escapeHtml(unit)}"` : ''}/>`;
 const slider = (prop, value, min, max, step = 1, suffix = '') => `<span class="slider"><input type="range" data-prop="${prop}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${r1(value)}${suffix}</output></span>`;
 const select = (prop, value, options) => `<select data-prop="${prop}">${options.map(([v, label, glyph]) => `<option value="${escapeHtml(v)}" ${String(v) === String(value) ? 'selected' : ''} ${glyph ? `data-icon="${glyph}"` : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
@@ -77,32 +79,30 @@ function textGroup(app, el, title = t('props.text')) {
       ${row(t('props.letterSpacing'), slider('letterSpacing', el.letterSpacing ?? 0, -20, 100, 1), 'letterSpacing')}
       ${row(t('props.curve'), slider('curve', el.curve ?? 0, -100, 100, 1), 'routeCurved')}
       ${row(t('props.effect'), select('effect.kind', fx.kind, TEXT_EFFECTS.map((k) => [k, t(`effect.${k}`)])), 'sparkles')}${fxOptions}` : ''}
-    ${row(t('props.textContent'), `<textarea data-prop="text" rows="3">${escapeHtml(el.text ?? '')}</textarea>`, 'edit')}`, 'textTool');
+    ${el.tool ? '' : row(t('props.textContent'), `<textarea data-prop="text" rows="3">${escapeHtml(el.text ?? '')}</textarea>`, 'edit')}`, 'textTool');
 }
 
 function shapeGroup(app, el) {
-  const shapes = Object.values(SHAPE_GROUPS).flat();
   return group(t('props.shape'), `
-    ${row(t('props.shapeKind'), `<button type="button" class="shape-pick" data-action="shapeMenu">${shapeIcon(el.shape, { size: 22 })}<span>${escapeHtml(t(`shape.${el.shape}`))}</span>${icon('chevronDown')}</button>`, 'shapes')}
+    ${row(t('props.shapeKind'), `<button type="button" class="shape-pick" data-action="shapeMenu">${shapePicture(el.shape, 22)}<span>${escapeHtml(t(`shape.${el.shape}`))}</span>${icon('chevronDown')}</button>`, 'shapes')}
     ${row(t('props.fill'), color('fill', el.fill, { gradients: true, none: true }), 'fillColor')}
     ${isGradient(el.fill) ? row(t('props.gradientAngle'), slider('fill.angle', el.fill.angle ?? 90, 0, 360, 5, '°')) + row(t('props.gradientKind'), select('fill.type', el.fill.type ?? 'linear', [['linear', t('gradient.linear')], ['radial', t('gradient.radial')]])) : ''}
     ${row(t('props.border'), color('stroke', el.stroke, { none: true }), 'lineColor')}
     ${row(t('props.borderWidth'), num('strokeWidth', el.strokeWidth ?? 0, { min: 0, max: 200, step: 0.5, unit: 'px' }), 'lineWeight')}
     ${row(t('props.dash'), select('dash', el.dash ?? 'solid', ['solid', 'dash', 'dot', 'longDash'].map((d) => [d, t(`dash.${d}`)])), 'linePattern')}
-    ${['rect', 'roundrect'].includes(el.shape) ? row(t('props.corner'), num('radius', el.radius ?? 0, { min: 0, max: 2000, unit: 'px' }), 'rounding') : ''}
-    <span hidden>${shapes.length}</span>`, 'shapes') + textGroup(app, el, t('props.textInShape'));
+    ${['rect', 'roundrect'].includes(el.shape) ? row(t('props.corner'), num('radius', el.radius ?? 0, { min: 0, max: 2000, unit: 'px' }), 'rounding') : ''}`, 'shapes') + textGroup(app, el, t('props.textInShape'));
 }
 
 function lineGroup(el) {
   const caps = CAPS.map((c) => [c, t(`cap.${c}`)]);
   return group(t('props.line'), `
-    ${row(t('props.color'), color('stroke', el.stroke), 'lineColor')}
+    ${row(t('draw.color'), color('stroke', el.stroke), 'lineColor')}
     ${row(t('props.thickness'), num('strokeWidth', el.strokeWidth, { min: 0.5, max: 200, step: 0.5, unit: 'px' }), 'lineWeight')}
     ${row(t('props.dash'), select('dash', el.dash ?? 'solid', ['solid', 'dash', 'dot', 'longDash'].map((d) => [d, t(`dash.${d}`)])), 'linePattern')}
     ${row(t('props.startCap'), select('startCap', el.startCap, caps), 'arrowStart')}
     ${row(t('props.endCap'), select('endCap', el.endCap, caps), 'arrowEnd')}
     ${row(t('props.route'), select('curve', el.curve ?? 'straight', [['straight', t('route.straight'), 'routeStraight'], ['elbow', t('route.elbow'), 'routeOrtho'], ['curve', t('route.curve'), 'routeCurved']]), 'routeCurved')}
-    ${buttons([['reverseLine', 'reverse', t('cmd.reverseLine')]])}`, 'lineTool');
+    ${el.tool ? '' : buttons([['reverseLine', 'reverse', t('cmd.reverseLine')]])}`, 'lineTool');
 }
 
 function pictureGroup(app, el) {
@@ -168,7 +168,7 @@ function chartGroup(app, el) {
     <span class="grid-head">${escapeHtml(t('props.label'))}</span>${series.map((s, k) => `<input type="text" class="grid-head" data-series-name="${k}" value="${escapeHtml(s.name)}" placeholder="${escapeHtml(t('props.seriesN', { n: k + 1 }))}"/>`).join('')}
     ${el.labels.map((label, i) => `<input type="text" data-label="${i}" value="${escapeHtml(label)}"/>${series.map((s, k) => `<input type="text" inputmode="decimal" data-value="${k},${i}" value="${escapeHtml(String(s.values[i] ?? ''))}"/>`).join('')}`).join('')}</div>`;
   return group(t('props.chart'), `
-    ${row(t('props.chartKind'), select('chart', el.chart, CHART_KINDS.map((k) => [k, t(`chart.${k}`), 'chartIcon'])), 'chartIcon')}
+    ${row(t('props.chartKind'), `<button type="button" class="shape-pick" data-action="chartMenu" aria-haspopup="true">${chartPicture(el.chart, 28)}<span>${escapeHtml(t(`chart.${el.chart}`))}</span>${icon('chevronDown')}</button>`, 'chartIcon')}
     ${row(t('props.chartTitle'), text('title', el.title, t('props.chartTitlePlaceholder')), 'heading')}
     ${grid}
     ${buttons([['chart:rowAdd', 'rowBelow', t('cmd.chartRowAdd')], ['chart:rowDel', 'rowDelete', t('cmd.chartRowDelete')], ['chart:seriesAdd', 'colRight', t('cmd.seriesAdd')], ['chart:seriesDel', 'colDelete', t('cmd.seriesDelete')]])}
@@ -200,13 +200,13 @@ function videoGroup(el) {
 
 function iconGroup(el) {
   return group(t('props.graphic'), `
-    ${row(t('props.graphicKind'), `<button type="button" class="shape-pick" data-action="iconMenu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${GRAPHIC_ICONS[el.icon] ?? ''}</svg><span>${escapeHtml(t(`graphic.${el.icon}`, null, el.icon))}</span>${icon('chevronDown')}</button>`, 'star')}
-    ${row(t('props.color'), color('color', el.color), 'lineColor')}
+    ${row(t('props.graphicKind'), `<button type="button" class="shape-pick" data-action="iconMenu">${graphicPicture(el.icon, 22)}<span>${escapeHtml(t(`graphic.${el.icon}`, null, el.icon))}</span>${icon('chevronDown')}</button>`, 'star')}
+    ${row(t('draw.color'), color('color', el.color), 'lineColor')}
     ${row(t('props.thickness'), slider('strokeWidth', el.strokeWidth ?? 2, 0.5, 4, 0.1), 'lineWeight')}`, 'star');
 }
 
 function drawGroup(el) {
-  return group(t('props.drawing'), `${row(t('props.color'), color('color', el.color), 'lineColor')}${el.mode === 'stroke' ? row(t('props.thickness'), num('size', el.size, { min: 0.5, max: 200, step: 0.5, unit: 'px' }), 'lineWeight') : ''}`, 'pencil');
+  return group(t('props.drawing'), `${row(t('draw.color'), color('color', el.color), 'lineColor')}${el.mode === 'stroke' ? row(t('props.thickness'), num('size', el.size, { min: 0.5, max: 200, step: 0.5, unit: 'px' }), 'lineWeight') : ''}`, 'pencil');
 }
 
 function emojiGroup(el) {
@@ -217,7 +217,7 @@ function shadowGroup(el) {
   const s = el.shadow;
   return group(t('props.shadow'), `
     ${row(t('props.shadowOn'), check('shadow', Boolean(s), t('props.shadowOn'), 'shadow'))}
-    ${s ? `${row(t('props.color'), color('shadow.color', s.color ?? 'rgba(0,0,0,0.3)'))}
+    ${s ? `${row(t('draw.color'), color('shadow.color', s.color ?? 'rgba(0,0,0,0.3)'))}
       ${row('X', num('shadow.x', s.x ?? 0, { min: -500, max: 500, unit: 'px' }))}${row('Y', num('shadow.y', s.y ?? 8, { min: -500, max: 500, unit: 'px' }))}
       ${row(t('props.blur'), num('shadow.blur', s.blur ?? 16, { min: 0, max: 500, unit: 'px' }))}` : ''}`, 'shadow', Boolean(s));
 }
@@ -228,11 +228,39 @@ function linkGroup(el) {
   return group(t('props.linkAndName'), `${row(t('props.link'), text('link', el.link ?? '', 'https://'), 'link')}${row(t('props.name'), text('name', el.name ?? '', t('props.namePlaceholder')), 'tag')}${alt}`, 'link', Boolean(el.link || el.name || el.alt));
 }
 
+const commandButtons = (list) => `<div class="prop-buttons">${list.map(([id, glyph, label, on]) => `<button type="button" class="prop-button ${on ? 'on' : ''}" data-command="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-pressed="${Boolean(on)}">${icon(glyph)}</button>`).join('')}</div>`;
+
+/** Nothing selected: the tool in use and what it is set to (what the next element is made with). */
+function toolPanel(app) {
+  const tool = app.tool();
+  const s = app.settings();
+  const el = app.toolElement();
+  const name = tool.startsWith('shape:') ? t(`shape.${tool.slice(6)}`) : t(`tool.${tool}`);
+  const glyph = { select: 'pointer', draw: 'pencil', eraser: 'clear', text: 'textTool', sticky: 'notes', line: 'lineTool', arrow: 'arrowEnd', frame: 'picture' }[tool] ?? (tool === 'hand' ? 'hand' : 'shapes');
+  const head = `<div class="sel-summary tool-summary" data-tool-panel="${escapeHtml(tool)}">${icon(glyph)}<span>${escapeHtml(name)}</span><small>${escapeHtml(t('props.toolSettings'))}</small></div>`;
+  const note = (key) => `<p class="lib-note">${icon('info')}<span>${escapeHtml(t(key))}</span></p>`;
+  const opacity = el ? row(t('props.opacity'), slider('opacity', Math.round((el.opacity ?? 1) * 100), 0, 100, 1, '%'), 'opacity') : '';
+  if (tool === 'draw') {
+    return `${head}${group(t('props.drawing'), `<div class="prop-buttons wrap brush-picks">${BRUSHES.map((b) => `<button type="button" class="prop-button ${s.brush === b ? 'on' : ''}" data-brush-pick="${b}" title="${escapeHtml(`${t(`brush.${b}`)} — ${t(`brush.${b}Tip`)}`)}" aria-label="${escapeHtml(t(`brush.${b}`))}" aria-pressed="${s.brush === b}">${icon(BRUSH_ICONS[b])}</button>`).join('')}<button type="button" class="prop-button" data-action="tool:eraser" title="${escapeHtml(t('brush.eraser'))}" aria-label="${escapeHtml(t('brush.eraser'))}">${icon('clear')}</button></div>
+      ${row(t('draw.color'), `<button type="button" class="color-button" data-pen-pick style="--c:${s.penColor}" title="${escapeHtml(t('draw.color'))}" aria-label="${escapeHtml(t('draw.color'))}"><span class="color-chip"><i></i></span><b>${escapeHtml(s.penColor)}</b></button>`, 'lineColor')}
+      ${row(t('draw.size'), `<span class="slider"><input type="range" data-fb-pen-size value="${s.penSize}" min="1" max="120" step="1"/><output>${s.penSize}</output></span>`, 'lineWeight')}`, 'pencil')}${note('props.toolNote')}`;
+  }
+  if (el) {
+    const body = { text: () => textGroup(app, el), shape: () => shapeGroup(app, el), line: () => lineGroup(el), frame: () => group(t('props.frame'), `
+      ${row(t('props.mask'), select('mask', el.mask, FRAME_SHAPES.map((id) => [id, t(`shape.${id}`)])), 'shapes')}
+      ${row(t('props.corner'), num('radius', el.radius, { min: 0, max: 2000, unit: 'px' }), 'rounding')}
+      ${row(t('props.border'), color('stroke', el.stroke, { none: true }), 'lineColor')}
+      ${row(t('props.borderWidth'), num('strokeWidth', el.strokeWidth, { min: 0, max: 200, step: 0.5, unit: 'px' }), 'lineWeight')}`, 'picture') }[el.type]();
+    return `${head}${body}${group(t('props.look'), opacity, 'opacity')}${shadowGroup(el)}${note('props.toolNote')}${wideButton('toolReset', 'refresh', t('props.toolReset'))}`;
+  }
+  if (tool === 'hand') return `${head}${note('props.handNote')}${commandButtons([['zoomOut', 'zoomOut', t('cmd.zoomOut')], ['zoomFit', 'fitPage', t('cmd.zoomFit')], ['zoomIn', 'zoomIn', t('cmd.zoomIn')]])}`;
+  if (tool === 'eraser') return `${head}${note('props.eraserNote')}<div class="prop-buttons"><button type="button" class="button" data-action="tool:draw" title="${escapeHtml(t('tool.draw'))}">${icon('pencil')}<span>${escapeHtml(t('tool.draw'))}</span></button></div>`;
+  return `${head}${group(t('props.toolOptions'), `${commandButtons([['snap', 'snap', t('cmd.snap'), s.snap], ['keepTool', 'pointer', t('cmd.keepTool'), s.keepTool], ['showGrid', 'grid', t('cmd.showGrid'), s.showGrid], ['showRulers', 'ruler', t('cmd.showRulers'), s.showRulers]])}`, 'gear')}${note('props.nothingSelected')}`;
+}
+
 function propsTab(app) {
   const els = app.selected();
-  if (!els.length) {
-    return `<p class="lib-note">${icon('pointer')}<span>${escapeHtml(t('props.nothingSelected'))}</span></p>`;
-  }
+  if (!els.length) return toolPanel(app);
   const el = els[0];
   const same = els.every((e) => e.type === el.type);
   let body = `<div class="sel-summary">${icon('pointer')}<span>${escapeHtml(els.length > 1 ? t('props.selectedN', { n: els.length }) : elementLabel(el))}</span><small>${escapeHtml(t(`type.${els.length > 1 && !same ? 'mixed' : el.type}`))}</small></div>`;
@@ -258,10 +286,12 @@ function animateTab(app) {
   const page = app.page();
   const anim = els[0]?.anim ?? { kind: 'none', duration: 0.6, delay: 0 };
   const chips = (list, value, attr, prefix) => `<div class="anim-grid">${list.map((k) => `<button type="button" class="anim-tile ${k === value ? 'on' : ''}" data-${attr}="${k}"><span class="anim-demo demo-${k}"><i></i></span><small>${escapeHtml(t(`${prefix}.${k}`))}</small></button>`).join('')}</div>`;
+  const now = page?.transition ?? 'none';
+  const transitions = Object.entries(TRANSITION_GROUPS).map(([family, kinds]) => `<p class="trans-group">${escapeHtml(t(`transgroup.${family}`))}</p><div class="anim-grid">${kinds.map((k) => `<button type="button" class="anim-tile ${k === now ? 'on' : ''}" data-transition="${k}" aria-pressed="${k === now}" title="${escapeHtml(t(`pagetrans.${k}`))}"><span class="trans-demo ${k === 'none' ? 'none' : ''}" data-kind="${k}"><i class="from">A</i><i class="to">B</i></span><small>${escapeHtml(t(`pagetrans.${k}`))}</small></button>`).join('')}</div>`).join('');
   return `${els.length ? group(t('anim.elements'), `${chips(ANIMATIONS, anim.kind, 'anim', 'anim')}
       ${anim.kind !== 'none' ? row(t('anim.duration'), num('anim.duration', anim.duration ?? 0.6, { min: 0.1, max: 10, step: 0.1, unit: 's' }), 'clock') + row(t('anim.delay'), num('anim.delay', anim.delay ?? 0, { min: 0, max: 30, step: 0.1, unit: 's' }), 'hourglass') : ''}
       ${buttons([['animAll', 'layers', t('anim.applyPage')], ['animClear', 'clear', t('anim.clearPage')]])}`, 'sparkles') : `<p class="lib-note">${icon('info')}<span>${escapeHtml(t('anim.selectFirst'))}</span></p>`}
-    ${page ? group(t('anim.page'), `${chips(PAGE_TRANSITIONS, page.transition ?? 'none', 'transition', 'pagetrans')}
+    ${page ? group(t('anim.page'), `${transitions}
       ${row(t('anim.pageTime'), `<input type="number" data-page-prop="duration" value="${page.duration ?? 5}" min="1" max="600" step="0.5" data-unit="s"/>`, 'clock')}
       ${buttons([['transitionAll', 'pageDuplicate', t('anim.transitionAll')]])}
       ${wideButton('present', 'presentation', t('cmd.present'), 'primary')}`, 'presentation') : ''}`;

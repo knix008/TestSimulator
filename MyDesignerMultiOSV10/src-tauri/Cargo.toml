@@ -1,6 +1,6 @@
 [package]
 name = "mydesigner"
-version = "1.0.0"
+version = "1.0.1"
 description = "Graphic design editor: social posts, presentations, posters, documents and more"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"

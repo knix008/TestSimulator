@@ -18,13 +18,17 @@ export function stepValue(input, dir) {
   return Number(next.toFixed(Math.max(decimals(step), decimals(current) > 6 ? 6 : 0)));
 }
 
-const button = (dir, cls, label) => {
+/** What a field is called, for the tooltips of its − and + buttons. */
+const nameOf = (input) => (input.getAttribute('aria-label') || input.closest('.prop-row, .field-row, .grad-row, .row-mini')?.title || input.title.split(': ')[0] || '').trim();
+
+const button = (dir, cls, label, name) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = cls;
   b.dataset.autoStep = String(dir);
   b.tabIndex = -1;
-  b.setAttribute('aria-label', label);
+  b.setAttribute('aria-label', name ? `${name} ${label}` : label);
+  b.title = name ? `${name} ${label}` : label;
   b.innerHTML = icon(dir < 0 ? 'minus' : 'plus');
   return b;
 };
@@ -32,24 +36,26 @@ const button = (dir, cls, label) => {
 function wrapNumber(input) {
   const wrap = document.createElement('span');
   wrap.className = 'stepper auto-stepper';
+  const name = nameOf(input);
   input.replaceWith(wrap);
   input.classList.add('stepper-value');
-  wrap.append(button(-1, 'stepper-button', '−'), input);
+  wrap.append(button(-1, 'stepper-button', '−', name), input);
   if (input.dataset.unit) {
     const unit = document.createElement('span');
     unit.className = 'stepper-unit';
     unit.textContent = input.dataset.unit;
     wrap.append(unit);
   }
-  wrap.append(button(1, 'stepper-button', '+'));
+  wrap.append(button(1, 'stepper-button', '+', name));
   if (input.disabled) wrap.classList.add('disabled');
 }
 
 function wrapRange(input) {
   const wrap = document.createElement('span');
   wrap.className = 'range-stepper';
+  const name = nameOf(input);
   input.replaceWith(wrap);
-  wrap.append(button(-1, 'range-step', '−'), input, button(1, 'range-step', '+'));
+  wrap.append(button(-1, 'range-step', '−', name), input, button(1, 'range-step', '+', name));
 }
 
 /** Adds the buttons to the fields under `root` that have none yet. */

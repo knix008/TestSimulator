@@ -221,5 +221,3 @@ export const CAPS = ['none', 'arrow', 'triangle', 'circle', 'square', 'bar'];
 
 /** Element animations in presentations. */
 export const ANIMATIONS = ['none', 'fade', 'rise', 'drop', 'pan', 'pop', 'zoom', 'wipe', 'spin', 'bounce', 'blur', 'typewriter', 'panRight', 'flipIn', 'flipUp', 'wipeDown', 'reveal', 'swing', 'tumble', 'flicker', 'elastic', 'roll', 'drift', 'skew'];
-/** Page transitions in presentations. */
-export const PAGE_TRANSITIONS = ['none', 'fade', 'slide', 'push', 'zoom', 'flip', 'cover', 'dissolve'];

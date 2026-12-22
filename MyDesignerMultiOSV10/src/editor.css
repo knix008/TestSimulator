@@ -154,4 +154,15 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .popup-menu.no-checks .menu-item { grid-template-columns: 20px minmax(0, auto) 1fr; padding-left: 8px; }
 .popup-menu.no-checks .menu-check { display: none; }
 .popup-menu { min-width: 180px; }
+.popup-menu > * { flex: none; }
+.menu-swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--border); background: var(--c); }
+.menu-swatch.none { background: linear-gradient(to top right, transparent 45%, var(--danger) 45% 55%, transparent 55%); }
+/* a row of icon buttons at the top of a menu (bold, italic, alignment …) */
+.menu-tools { display: flex; align-items: center; gap: 2px; padding: 2px 4px 5px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.menu-tools-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.menu-tool { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: default; }
+.menu-tool .icon { width: 17px; height: 17px; }
+.menu-tool.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.menu-tool:hover:not(:disabled), .menu-tool:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
+.menu-tool:disabled { opacity: 0.4; }
 

@@ -1,9 +1,13 @@
 // Drop-down menus inside the page: the menu bar's menus, submenus, split-button and context
-// menus. An item is { id, label, icon, key, checked, disabled, danger, items (submenu), run }
+// menus. An item is { id, label, icon, key, checked, disabled, danger, items (submenu), run },
+// with swatch (a colour chip in place of the icon) or font (the label drawn in that font) when it
+// stands for one; a row of icon buttons { tools: [{ label, icon, checked, disabled, run } | 'sep'] };
 // or 'sep'. Arrow keys move, Enter runs, Esc / a click outside closes.
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
 import * as native from '../platform/native.js';
+
+const FOCUSABLE = '.menu-item:not(:disabled), .menu-tool:not(:disabled)';
 
 let layer = null;
 let current = null; // { panels: [element], onClose, anchor }
@@ -19,10 +23,15 @@ function ensureLayer() {
 function panelHtml(items) {
   return items.map((item, index) => {
     if (item === 'sep') return '<div class="menu-sep" role="separator"></div>';
+    if (item.tools) {
+      return `<div class="menu-tools" role="group">${item.tools.map((tool, k) => (tool === 'sep' ? '<span class="menu-tools-sep" aria-hidden="true"></span>'
+        : `<button type="button" class="menu-tool ${tool.checked ? 'on' : ''}" role="menuitemcheckbox" aria-checked="${Boolean(tool.checked)}" data-index="${index}" data-tool="${k}" ${tool.disabled ? 'disabled' : ''} title="${escapeHtml(tool.label)}" aria-label="${escapeHtml(tool.label)}">${icon(tool.icon)}</button>`)).join('')}</div>`;
+    }
     const check = item.checked === undefined ? '' : item.checked ? icon('check') : '';
-    const glyph = item.flag ?? (item.icon ? icon(item.icon) : '');
+    const chip = item.swatch === undefined ? null : `<span class="menu-swatch ${item.swatch ? '' : 'none'}" style="--c:${escapeHtml(item.swatch || 'transparent')}"></span>`;
+    const glyph = item.flag ?? chip ?? (item.icon ? icon(item.icon) : '');
     return `<button type="button" class="menu-item ${item.danger ? 'danger' : ''} ${item.items ? 'has-sub' : ''}" role="menuitem${item.checked !== undefined ? 'checkbox' : ''}" ${item.checked !== undefined ? `aria-checked="${Boolean(item.checked)}"` : ''} data-index="${index}" ${item.disabled ? 'disabled' : ''} ${item.items ? 'aria-haspopup="true"' : ''} title="${escapeHtml(item.tip ?? '')}">
-      <span class="menu-check">${check}</span><span class="menu-icon">${glyph}</span><span class="menu-label">${escapeHtml(item.label)}</span><span class="menu-key">${item.items ? icon('caretRight', 'icon tiny') : escapeHtml(item.key ? keyLabel(item.key) : '')}</span>
+      <span class="menu-check">${check}</span><span class="menu-icon">${glyph}</span><span class="menu-label"${item.font ? ` style="font-family:'${escapeHtml(item.font)}'"` : ''}>${escapeHtml(item.label)}</span><span class="menu-key">${item.items ? icon('caretRight', 'icon tiny') : escapeHtml(item.key ? keyLabel(item.key) : '')}</span>
     </button>`;
   }).join('');
 }
@@ -41,6 +50,12 @@ function place(panel, rect, { side = false } = {}) {
   panel.style.maxHeight = `${vh - 8}px`;
 }
 
+/** The item (or the tool of a row) a button of the panel stands for. */
+function itemOf(items, button) {
+  const item = items[Number(button.dataset.index)];
+  return button.dataset.tool === undefined ? item : item.tools[Number(button.dataset.tool)];
+}
+
 function openPanel(items, rect, depth, side) {
   const host = ensureLayer();
   const panel = document.createElement('div');
@@ -52,22 +67,27 @@ function openPanel(items, rect, depth, side) {
   host.appendChild(panel);
   place(panel, rect, { side });
   panel.items = items;
+  // A long list (fonts, sizes) opens at the one that is on.
+  if (depth > 0) panel.querySelector('.menu-item[aria-checked="true"]')?.scrollIntoView({ block: 'nearest' });
+  // A menu for a text field leaves the keyboard (and what is selected) in the field.
+  const { keepFocus } = current;
+  if (keepFocus) panel.addEventListener('mousedown', (event) => event.preventDefault());
   let hoverTimer = 0;
   panel.addEventListener('pointerover', (event) => {
-    const button = event.target.closest('.menu-item');
+    const button = event.target.closest('.menu-item, .menu-tool');
     if (!button || !panel.contains(button)) return;
     clearTimeout(hoverTimer);
-    button.focus({ preventScroll: true });
-    const item = items[Number(button.dataset.index)];
+    if (!keepFocus) button.focus({ preventScroll: true });
+    const item = itemOf(items, button);
     hoverTimer = setTimeout(() => {
       closeDeeper(depth);
       if (item?.items && !button.disabled) openSub(button, item, depth);
     }, item?.items ? 90 : 120);
   });
   panel.addEventListener('click', (event) => {
-    const button = event.target.closest('.menu-item');
+    const button = event.target.closest('.menu-item, .menu-tool');
     if (!button || button.disabled) return;
-    const item = items[Number(button.dataset.index)];
+    const item = itemOf(items, button);
     if (item.items) { closeDeeper(depth); openSub(button, item, depth); return; }
     activate(item);
   });
@@ -109,8 +129,15 @@ function serialize(items, prefix, map) {
   return items.map((item, index) => {
     if (item === 'sep') return 'sep';
     const path = `${prefix}${index}`;
+    if (item.tools) {
+      return { tools: item.tools.map((tool, k) => {
+        if (tool === 'sep') return 'sep';
+        map.set(`${path}.t${k}`, tool);
+        return { path: `${path}.t${k}`, label: tool.label, icon: tool.icon, checked: tool.checked, disabled: tool.disabled };
+      }) };
+    }
     map.set(path, item);
-    return { path, label: item.label, icon: item.icon, flag: item.flag, key: item.key, checked: item.checked, disabled: item.disabled, danger: item.danger, tip: item.tip, items: item.items ? serialize(item.items, `${path}.`, map) : undefined };
+    return { path, swatch: item.swatch, font: item.font, label: item.label, icon: item.icon, flag: item.flag, key: item.key, checked: item.checked, disabled: item.disabled, danger: item.danger, tip: item.tip, items: item.items ? serialize(item.items, `${path}.`, map) : undefined };
   });
 }
 
@@ -152,7 +179,7 @@ async function showRemote(items, rect, options) {
   // The menu-bar menus under the pointer switch the open menu (the menu window covers them).
   const bar = options.key ? [...document.querySelectorAll('[data-menu]')].map((el) => ({ key: el.dataset.menu, rect: screen(el.getBoundingClientRect()) })) : [];
   if (remote?.seq !== seq) return;
-  const payload = { seq, owner: origin.label, items: serial, anchor: screen(rect), key: options.key ?? null, header: options.header ?? null, focus: options.focus !== false, side: Boolean(options.onSide), bar };
+  const payload = { seq, owner: origin.label, items: serial, anchor: screen(rect), key: options.key ?? null, header: options.header ?? null, focus: options.focus !== false && !options.keepFocus, side: Boolean(options.onSide), bar };
   native.openMenuWindow(origin.label, JSON.stringify(payload)).catch(() => finishRemote());
 }
 
@@ -186,8 +213,14 @@ function onOutside(event) {
 function onKey(event) {
   if (!current) return;
   const panel = current.panels.find((p) => p.contains(document.activeElement)) ?? current.panels[current.panels.length - 1];
-  const buttons = [...panel.querySelectorAll('.menu-item:not(:disabled)')];
-  const index = buttons.indexOf(document.activeElement);
+  const active = document.activeElement;
+  const row = active?.closest?.('.menu-tools');
+  // ↑ ↓ go line by line: a row of tools counts as one line, ← → move inside it.
+  const buttons = [...panel.querySelectorAll(FOCUSABLE)].filter((b) => {
+    const tools = b.closest('.menu-tools');
+    return !tools || (tools === row ? b === active : b === tools.querySelector('.menu-tool:not(:disabled)'));
+  });
+  const index = buttons.indexOf(active);
   const depth = Number(panel.dataset.depth);
   const stop = () => { event.preventDefault(); event.stopPropagation(); };
   if (event.key === 'Escape') { stop(); if (depth > 0) { const owner = panel.owner; closeDeeper(depth - 1); owner?.focus(); } else closeMenu(); return; }
@@ -195,7 +228,13 @@ function onKey(event) {
   if (event.key === 'ArrowUp') { stop(); buttons[(index - 1 + buttons.length) % buttons.length]?.focus(); return; }
   if (event.key === 'Home') { stop(); buttons[0]?.focus(); return; }
   if (event.key === 'End') { stop(); buttons[buttons.length - 1]?.focus(); return; }
-  const item = index >= 0 ? panel.items[Number(buttons[index].dataset.index)] : null;
+  const item = index >= 0 ? itemOf(panel.items, buttons[index]) : null;
+  if (row && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+    stop();
+    const tools = [...row.querySelectorAll('.menu-tool:not(:disabled)')];
+    tools[(tools.indexOf(active) + (event.key === 'ArrowRight' ? 1 : tools.length - 1)) % tools.length]?.focus();
+    return;
+  }
   if (event.key === 'ArrowRight') {
     stop();
     if (item?.items) { closeDeeper(depth); openSub(buttons[index], item, depth).querySelector('.menu-item:not(:disabled)')?.focus(); } else current.onSide?.(1);
@@ -219,7 +258,8 @@ function onKey(event) {
 /**
  * Opens a menu below (or beside) `anchor` (an element or a DOMRect / {left, top}).
  * options: key (which menu-bar menu), onClose, onSide(direction) for ← → between menu-bar menus,
- * onSwitch(key) for another menu-bar menu under the pointer (menu window), focus (first item), header.
+ * onSwitch(key) for another menu-bar menu under the pointer (menu window), focus (first item), header,
+ * keepFocus (the menu of a text field: the field keeps the keyboard and its selection).
  */
 export function showMenu(items, anchor, options = {}) {
   const rect = anchor instanceof Element ? anchor.getBoundingClientRect()
@@ -230,7 +270,7 @@ export function showMenu(items, anchor, options = {}) {
     return null;
   }
   closeMenu();
-  current = { panels: [], onClose: options.onClose, onSide: options.onSide, key: options.key ?? null, anchor };
+  current = { panels: [], onClose: options.onClose, onSide: options.onSide, key: options.key ?? null, keepFocus: Boolean(options.keepFocus), anchor };
   const panel = openPanel(items, rect, 0, false);
   if (options.header) panel.insertAdjacentHTML('afterbegin', `<div class="menu-header">${icon(options.header.icon)}<span>${escapeHtml(options.header.title)}</span></div>`);
   document.addEventListener('pointerdown', onOutside, true);
@@ -238,6 +278,6 @@ export function showMenu(items, anchor, options = {}) {
   window.addEventListener('blur', closeMenu);
   // (The menu window is sized to the screen just before it draws a menu: that is no reason to close it.)
   if (globalThis.window?.__MYDESIGNER_VIEW__ !== 'menu') window.addEventListener('resize', closeMenu);
-  if (options.focus !== false) panel.querySelector('.menu-item:not(:disabled)')?.focus({ preventScroll: true });
+  if (options.focus !== false && !options.keepFocus) panel.querySelector('.menu-item:not(:disabled)')?.focus({ preventScroll: true });
   return panel;
 }

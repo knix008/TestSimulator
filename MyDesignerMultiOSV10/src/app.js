@@ -7,11 +7,15 @@
 import { DesignView, fitTextHeight, coverCrop, drawElement } from './design/stage.js';
 import { History, snapshot } from './design/history.js';
 import * as ops from './design/ops.js';
+import { chartSample } from './design/charts.js';
+import { BLOCK_IDS, buildBlock } from './design/blocks.js';
+import { readyTransitionTiles, runTransitionTile } from './design/transitions.js';
+import { toolElement, toolKey, toolProps, withToolProp } from './domain/toolprops.js';
+import { titleAll } from './ui/tooltip.js';
 import { colorUsesOf, makeElement, makePage, fixDesign, findElement, unionBounds, bounds, clone, uid, walk, colorsOf, replaceColor, textsOf, isGradient, moveBy, syncLineBox } from './design/model.js';
 import { layoutText, naturalWidth } from './design/textlayout.js';
 import { tableHeight } from './design/render.js';
 import { TEXT_PRESETS, TEXT_COMBOS, LINE_PRESETS, BASE_FONTS, GRAPHIC_ICONS, ANIMATIONS } from './design/library.js';
-import { SHAPE_GROUPS } from './design/shapes.js';
 import { preparePicture, removeBackground, pictureColors, blobToDataUrl } from './design/photo.js';
 import { exportDesign, elementsPicture, safeName, EXPORT_FORMATS } from './design/exporter.js';
 import { Presenter } from './design/present.js';
@@ -25,6 +29,8 @@ import { play, playPreview, transitionRunning } from './ui/transition.js';
 import { setSelectValue } from './ui/selects.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
+import { formatItems, typingItems, fieldItems, isField, textElements, tidyItems, chartKindItems, shapeKindItems } from './ui/contextmenu.js';
+import { KIND_IDS, KIND_ICONS, KIND_TOOLS, designKind } from './ui/kinds.js';
 import { confirmDialog, alertDialog, formDialog, dialogOpen, openDialog } from './ui/dialog.js';
 import { startPageHtml, fileIcon, fitFullRows } from './ui/startpage.js';
 import { openPrint } from './ui/printwindow.js';
@@ -45,7 +51,7 @@ import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
 
 const appIconUrl = 'assets/icon-256.png';
-const VERSION = globalThis.__MYDESIGNER_BUILD__?.version ?? '1.0.0';
+const VERSION = globalThis.__MYDESIGNER_BUILD__?.version ?? '1.0.1';
 const root = document.querySelector('#app');
 const desktop = native.desktop;
 const nativeCaption = desktop && /Windows/i.test(globalThis.navigator?.userAgent ?? '');
@@ -245,10 +251,14 @@ function makeDoc({ name, path = null, model, format = null, web = false, handle 
     onPage: () => { if (doc === activeDoc()) { renderRightPanel(); renderFormatbar(); if (state.settings.bottomTab === 'pages') renderStripActive(); else renderStrip(); renderStatus(); if (['layers', 'background'].includes(state.settings.leftTab)) renderLeftPanel(); } },
     onLive: () => { if (doc === activeDoc()) renderSelectionStatus(); },
     onContext: (event, hit) => contextMenu(event, hit),
+    onAidContext: (event, guide) => aidMenu(event, guide),
+    onPinContext: (event, id) => pinMenu(event, id),
+    onPageContext: (event, i) => { event.preventDefault(); pageMenu(i, { left: event.clientX, top: event.clientY }); },
     onCommentPin: (id) => { if (doc === activeDoc()) openCommentsOf(id); },
     onPageAction: (action, i) => pageCommand(action, i),
     onDropItem: (item, p) => addItem(item, p),
-    onTool: () => { renderToolbarState(); renderFormatbar(); if (state.settings.leftTab === 'draw') renderLeftPanel(); renderStatus(); },
+    toolProps: (tool) => toolProps(tool, state.settings.toolProps, scaleOf()),
+    onTool: (tool) => { if (doc === activeDoc() && tool !== 'select' && state.settings.rightOpen && state.settings.rightTab !== 'props') updateSettings({ rightTab: 'props' }, { quiet: true }); renderToolbarState(); renderFormatbar(); renderRightPanel(); if (state.settings.leftTab === 'draw') renderLeftPanel(); renderStatus(); },
     onZoom: () => renderZoom(),
     onEditText: (on) => { root.classList.toggle('editing-text', on); renderFormatbar(); },
     onCrop: () => { renderRightPanel(); renderFormatbar(); },
@@ -575,16 +585,28 @@ async function addItem(item, at = null) {
     case 'chart': {
       const w = Math.min(d.width * 0.8, 640 * k);
       const h = w * 0.66;
-      const pie = ['pie', 'donut'].includes(item.chart);
-      const progress = item.chart === 'progress';
+      const sample = chartSample(item.chart);
+      const n = sample.values[0].length;
+      const labels = { quarters: ['chart.q1', 'chart.q2', 'chart.q3', 'chart.q4'], parts: ['chart.sampleA', 'chart.sampleB', 'chart.sampleC'], one: ['chart.done'], days: ['chart.d1', 'chart.d2', 'chart.d3', 'chart.d4', 'chart.d5', 'chart.d6', 'chart.d7'] }[sample.labels];
+      const square = ['progress', 'gauge', 'speedometer', 'waffle'].includes(item.chart);
+      const single = sample.values.length === 1 && sample.labels !== 'quarters';
       const el = makeElement('chart', {
-        chart: item.chart, ...placeAt(progress ? h : w, h, at), w: progress ? h : w, h, size: Math.round(20 * k),
-        labels: progress ? [t('chart.done')] : pie ? [t('chart.sampleA'), t('chart.sampleB'), t('chart.sampleC')] : [t('chart.q1'), t('chart.q2'), t('chart.q3'), t('chart.q4')],
-        series: progress ? [{ name: '', values: [72] }] : pie ? [{ name: '', values: [45, 30, 25] }] : [{ name: t('chart.series1'), values: [12, 19, 14, 23] }, ...(item.chart === 'stacked' || item.chart === 'line' ? [{ name: t('chart.series2'), values: [8, 11, 15, 12] }] : [])],
-        colors: brand.colors.length >= 3 ? brand.colors.slice(0, 6) : undefined,
+        chart: item.chart, ...placeAt(square ? h : w, h, at), w: square ? h : w, h, size: Math.round(20 * k),
+        labels: Array.from({ length: n }, (_, i) => t(labels[i])),
+        series: sample.values.map((values, i) => ({ name: single ? '' : sample.names ? t(`chart.${sample.names[i]}`) : t(['chart.series1', 'chart.series2', 'chart.series3'][i]), values: [...values] })),
+        ...(brand.colors.length >= 3 ? { colors: brand.colors.slice(0, 6) } : {}),
       });
-      if (!el.colors) delete el.colors;
-      return addElements([{ ...makeElement('chart'), ...el }], 'addChart');
+      return addElements([el], 'addChart');
+    }
+    case 'block': {
+      if (!BLOCK_IDS.includes(item.block)) return [];
+      const el = buildBlock(item.block, { t, color: brand.colors[0], k });
+      // As large as it is drawn for, but never wider or taller than most of the page.
+      const fit = Math.min(1, (d.width * 0.9) / el.w, (d.height * 0.9) / el.h);
+      const made = fit < 1 ? buildBlock(item.block, { t, color: brand.colors[0], k: k * fit }) : el;
+      const place = placeAt(made.w, made.h, at);
+      moveBy(made, place.x - made.x, place.y - made.y);
+      return addElements([made], 'addBlock');
     }
     case 'qr': {
       const s = 300 * k;
@@ -1090,13 +1112,17 @@ function setPath(obj, path, value) {
   o[keys[keys.length - 1]] = value;
 }
 
+const TEXT_PROPS = new Set(['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'align', 'valign', 'case', 'list', 'lineHeight', 'letterSpacing', 'effect']);
+
 /** A property of every selected element that has it (live: while a slider or picker moves). */
 function setProp(path, value, { live = false } = {}) {
   const v = view();
   if (!v) return;
-  const els = selected().filter((el) => !el.locked || ['locked', 'name'].includes(path));
-  if (!els.length) return;
   const top = path.split('.')[0];
+  if (!v.selection.length) { setToolProp(path, value, { live }); return; }
+  // A group passes a change of its text on to the texts in it.
+  const els = selected().filter((el) => !el.locked || ['locked', 'name'].includes(path)).flatMap((el) => (el.type === 'group' && TEXT_PROPS.has(top) ? textElements([el]) : [el]));
+  if (!els.length) return;
   const d = design();
   const unitProps = new Set(['x', 'y', 'w', 'h', 'x1', 'y1', 'x2', 'y2']);
   for (const el of els) {
@@ -1121,6 +1147,18 @@ function setProp(path, value, { live = false } = {}) {
   commit(`prop:${path}`, { merge: true });
   if (path === 'text' && els.some((el) => el.type === 'qr')) refreshQr(els.filter((el) => el.type === 'qr'));
   if (path === 'ecc') refreshQr(els.filter((el) => el.type === 'qr'));
+}
+
+/** The tool in use as an element with its settings (null: the tool makes none, or something is selected). */
+const toolEl = () => { const v = onDoc() ? view() : null; return v && !v.selection.length ? toolElement(v.tool, state.settings.toolProps, scaleOf()) : null; };
+/** What the property panel shows: the selection's first element, or the tool. */
+const propTarget = () => selected()[0] ?? toolEl();
+/** A property of the tool in use: what it makes from now on. */
+function setToolProp(path, value, { live = false } = {}) {
+  if (!toolEl()) return;
+  const toolProps = withToolProp(state.settings.toolProps, view().tool, path, value, scaleOf());
+  if (live) { state.settings.toolProps = toolProps; return; }
+  updateSettings({ toolProps }, { quiet: true });
 }
 
 async function refreshQr(els) {
@@ -1178,8 +1216,8 @@ async function propAction(action, button) {
     case 'delete': run('delete'); return;
     case 'group': run('group'); return;
     case 'ungroup': run('ungroup'); return;
-    case 'toggle': { const el = selected()[0]; if (el) setProp(a, !el[a]); return; }
-    case 'set': { const el = selected()[0]; if (el) setProp(a, a === 'case' && el.case === b ? 'none' : a === 'list' && el.list === b ? 'none' : b); return; }
+    case 'toggle': { const el = propTarget(); if (el) setProp(a, !el[a]); return; }
+    case 'set': { const el = propTarget(); if (el) setProp(a, a === 'case' && el.case === b ? 'none' : a === 'list' && el.list === b ? 'none' : b); return; }
     case 'crop': run('crop'); return;
     case 'replacePicture': return replacePicture();
     case 'removeBackground': return removeBg();
@@ -1189,6 +1227,8 @@ async function propAction(action, button) {
     case 'resetAdjust': setProp('adjust', {}); setProp('filter', 'none'); return;
     case 'shapeMenu': return shapeMenu(button);
     case 'iconMenu': return iconMenu(button);
+    case 'chartMenu': { const el = selected()[0]; if (el?.type === 'chart') showMenu(chartKindItems(appApi, el.chart), button); return; }
+    case 'toolReset': { const { [toolKey(v.tool)]: _, ...rest } = state.settings.toolProps; updateSettings({ toolProps: rest }, { quiet: true }); return; }
     case 'reverseLine': change('reverse', () => { for (const el of selected()) if (el.type === 'line') { [el.x1, el.y1, el.x2, el.y2, el.startCap, el.endCap] = [el.x2, el.y2, el.x1, el.y1, el.endCap, el.startCap]; } }); return;
     case 'table': return tableAction(a);
     case 'chart': return chartAction(a);
@@ -1302,8 +1342,8 @@ async function csvInto(el, kind) {
 }
 
 function shapeMenu(anchor) {
-  const items = Object.entries(SHAPE_GROUPS).map(([group, ids]) => ({ label: t(`shapegroup.${group}`), icon: 'shapes', items: ids.map((id) => ({ label: t(`shape.${id}`), icon: 'shapes', run: () => setProp('shape', id) })) }));
-  showMenu(items, anchor);
+  const el = propTarget();
+  showMenu(shapeKindItems(el?.shape, (id) => { if (selected().length) setProp('shape', id); else view().setTool(`shape:${id}`); }), anchor);
 }
 
 function iconMenu(anchor) {
@@ -1564,6 +1604,8 @@ function leftPanelMenu(event) {
     if (!v.selection.includes(id)) selectLayer(id, false);
     const one = findElement(design().pages[v.current], id)?.el;
     showMenu([
+      { label: t('submenu.format'), icon: 'formatShape', items: tidyItems(formatItems(menuApi, selected())), disabled: selected().every((x) => x.locked) },
+      { label: t('menu.renameLayer'), icon: 'edit', run: () => renameLayer(id).catch(showError) }, 'sep',
       ...menuItems(['duplicate', 'copy', 'cut', 'sep', 'bringFront', 'bringForward', 'sendBackward', 'sendBack', 'sep']),
       { label: t(one?.hidden ? 'layers.show' : 'layers.hide'), icon: 'eye', run: () => toggleLayer(id, 'hidden') },
       { label: t(one?.locked ? 'layers.unlock' : 'layers.lock'), icon: 'lock', run: () => toggleLayer(id, 'locked') },
@@ -1591,6 +1633,18 @@ function leftPanelMenu(event) {
     ], at);
     return true;
   }
+  const swatch = el.closest('[data-apply-color], [data-brand-color-take]');
+  if (swatch) {
+    const c = swatch.dataset.applyColor ?? swatch.dataset.brandColorTake;
+    const own = state.brand.colors.includes(c);
+    showMenu([
+      { label: t('brand.applyColor'), icon: 'fillColor', disabled: !onDoc(), run: () => applyColor(c) },
+      { label: t('props.copyColor'), icon: 'copy', run: () => copyColorCode(c) }, 'sep',
+      own ? { label: t('brand.removeColor'), icon: 'trash', danger: true, run: () => brandChange((b) => { b.colors = b.colors.filter((x) => x !== c); }) }
+        : { label: t('props.colorToBrand'), icon: 'star', run: () => brandChange((b) => b.colors.push(c)) },
+    ], at);
+    return true;
+  }
   const bg = el.closest('[data-bg-color], [data-bg-pattern], [data-bg-gradient]');
   if (bg) {
     showMenu([{ label: t('lib.applyBackground'), icon: 'pageBg', disabled: !onDoc(), run: () => bg.click() }], at);
@@ -1615,6 +1669,13 @@ function leftPanelMenu(event) {
 
 function toggleLayer(id, key) {
   change(key === 'hidden' ? 'hide' : 'lock', (p) => { const el = p.elements.find((x) => x.id === id); if (el) el[key] = !el[key]; });
+}
+
+async function renameLayer(id) {
+  const el = findElement(page(), id)?.el;
+  if (!el) return;
+  const values = await formDialog({ title: t('menu.renameLayer'), icon: 'edit', ok: t('action.ok'), fields: [{ id: 'name', label: t('props.name'), icon: 'edit', type: 'text', value: el.name || elementLabel(el), autofocus: true }] });
+  if (values) change('prop:name', () => { el.name = String(values.name ?? '').trim(); });
 }
 
 function selectLayer(id, add) {
@@ -1815,6 +1876,7 @@ async function resizeFlow() {
     const copy = snapshot(d);
     ops.resizeDesign(copy, answer.width, answer.height);
     copy.preset = answer.preset;
+    delete copy.kind;
     copy.unit = answer.unit;
     await addDocument(copy, { name: `${stemOf(doc.name)} (${Math.round(answer.width)}×${Math.round(answer.height)})`, format: 'mdsn', kind: 'mdsn' });
     return;
@@ -1822,6 +1884,7 @@ async function resizeFlow() {
   ops.resizeDesign(d, answer.width, answer.height);
   d.preset = answer.preset;
   d.unit = answer.unit;
+  delete d.kind;
   doc.view.setZoom(1, { fit: true });
   doc.view.build();
   commit('resize');
@@ -1978,7 +2041,7 @@ const commands = {
 };
 
 function shapesToolMenu(anchor) {
-  const items = Object.entries(SHAPE_GROUPS).map(([group, ids]) => ({ label: t(`shapegroup.${group}`), icon: 'shapes', items: ids.map((id) => ({ label: t(`shape.${id}`), icon: 'shapes', checked: view()?.tool === `shape:${id}`, run: () => view()?.setTool(`shape:${id}`) })) }));
+  const items = shapeKindItems(String(view()?.tool).replace('shape:', ''), (id) => view()?.setTool(`shape:${id}`));
   showMenu([...menuItems(['toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolDiamond', 'toolHexagon', 'toolHeart', 'toolSpeech', 'sep']), ...items, 'sep', ...menuItems(['toolLine', 'toolArrow', 'toolFrame'])], anchor ?? toolbarAnchor('shapes'));
 }
 
@@ -2028,7 +2091,7 @@ function menus() {
     edit: menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'copyPicture', 'duplicate', 'delete', 'sep', 'copyStyle', 'pasteStyle', 'sep', 'selectAll', 'deselect', 'sep', 'editText', 'crop', 'sep', 'find', 'translateDesign', 'styles', 'sep', 'addComment', 'sep', 'settings']),
     insert: [
       ...menuItems(['addHeading', 'addText', 'aiWrite', 'aiRewrite', 'sep']),
-      { label: t('cmd.shapes'), icon: 'shapes', items: Object.entries(SHAPE_GROUPS).map(([group, ids]) => ({ label: t(`shapegroup.${group}`), icon: 'shapes', items: ids.map((id) => ({ label: t(`shape.${id}`), icon: 'shapes', run: () => addItem({ kind: 'shape', shape: id }) })) })) },
+      { label: t('cmd.shapes'), icon: 'shapes', items: shapeKindItems('', (id) => addItem({ kind: 'shape', shape: id })) },
       { label: t('elements.lines'), icon: 'lineTool', items: LINE_PRESETS.map((p, i) => ({ label: `${t('elements.lineN', { n: i + 1 })} · ${t(`cap.${p[1]}`)} · ${t(`route.${p[3]}`)}`, icon: 'lineTool', run: () => addItem({ kind: 'line', preset: i }) })) },
       ...menuItems(['frame']),
       { label: t('cmd.photoGrid'), icon: 'photoGrid', items: photoGridItems() },
@@ -2149,7 +2212,6 @@ async function aiRewrite(how) {
 
 const aiRewriteItems = () => AI_REWRITES.map((how) => ({ label: t(`ai.rewrite.${how}`), icon: 'wand', run: () => aiRewrite(how).catch(showError) }));
 
-/** The context menu over the pages. */
 // ───────────────────────── comments, tidy up, styles, bulk create, translation, video and sound
 
 /** Adds a comment to the selected element (or to the page when nothing is selected); asks for the text when none is given. */
@@ -2439,27 +2501,259 @@ function removeAudio() {
 /** Insert › Photo grid: the layouts as a submenu. */
 const photoGridItems = () => Object.keys(PHOTO_GRIDS).map((id) => ({ label: t(`grid.${id}`), icon: 'photoGrid', run: () => addItem({ kind: 'grid', grid: id }).catch(showError) }));
 
+// ───────────────────────── context menus
+
+/** Where the menu was opened: a colour editor opened from it shows there. */
+let menuAt = { left: 0, top: 0 };
+const pointAnchor = () => ({ getBoundingClientRect: () => new DOMRect(menuAt.left, menuAt.top, 0, 0), contains: () => false });
+
+/** What ui/contextmenu.js needs of the app. */
+const menuApi = {
+  setProp,
+  menuItems,
+  action: (id) => propAction(id).catch(showError),
+  cropping: () => Boolean(view()?.cropping),
+  fonts: () => fontList(),
+  usedFonts: () => [...new Set([state.brand.headingFont, state.brand.bodyFont, ...(design()?.pages ?? []).flatMap((p) => { const out = []; walk(p.elements, (el) => { if (el.font) out.push(el.font); }); return out; })].filter(Boolean))],
+  designColors: () => (design() ? colorsOf(design()) : []),
+  brandColors: () => state.brand.colors,
+  aiItem: () => ({ label: t('cmd.aiRewrite'), icon: 'wand', disabled: !commandEnabled('aiRewrite'), items: aiRewriteItems() }),
+  openColor: (prop, { none, gradients }) => openColorFor(Object.assign(pointAnchor(), { dataset: { colorProp: prop, none: none ? '1' : '', gradients: gradients ? '1' : '' } })),
+  scaleText,
+  askNumber: async (prop, { label, icon: glyph, value, min, max, step }) => {
+    const values = await formDialog({ title: label, icon: glyph, ok: t('action.ok'), fields: [{ id: 'value', label, icon: glyph, type: 'number', value, min, max, step, autofocus: true }] });
+    const n = Number(values?.value);
+    if (values && Number.isFinite(n)) setProp(prop, Math.max(min ?? -Infinity, Math.min(max ?? Infinity, n)));
+  },
+  editQr: async (el) => {
+    const values = await formDialog({ title: t('menu.editQr'), icon: 'qr', width: 520, height: 280, ok: t('action.ok'), fields: [{ id: 'text', label: t('props.qrText'), icon: 'link', type: 'textarea', rows: 4, value: el.text, autofocus: true }] });
+    if (values && String(values.text).trim()) setProp('text', values.text);
+  },
+  editCell: (el, cell) => view()?.startCellEdit(el, cell.point),
+  tableEdit,
+};
+
+/** The selected texts larger or smaller, each from its own size. */
+function scaleText(k) {
+  const els = selected().filter((el) => !el.locked).flatMap((el) => (el.type === 'group' ? textElements([el]) : [el])).filter((el) => 'size' in el && el.type !== 'draw');
+  if (!els.length) return;
+  change('prop:size', () => {
+    for (const el of els) {
+      const next = Math.round(el.size * k);
+      el.size = Math.max(4, next === Math.round(el.size) ? next + (k > 1 ? 1 : -1) : next);
+      if (el.type === 'text') fitTextHeight(el);
+      if (el.type === 'table') el.h = Math.max(el.h, tableHeight(el));
+    }
+  }, { merge: true });
+}
+
+/** A row or column put in or taken out at a cell; the other columns keep their widths. */
+function tableEdit(el, kind, { r, c }) {
+  change('table', () => {
+    const cols = Math.max(1, ...el.rows.map((row) => row.length));
+    for (const row of el.rows) while (row.length < cols) row.push('');
+    const widths = el.colW?.length === cols ? [...el.colW] : Array(cols).fill(1 / cols);
+    if (kind === 'rowAbove' || kind === 'rowBelow') el.rows.splice(kind === 'rowAbove' ? r : r + 1, 0, Array(cols).fill(''));
+    if (kind === 'rowDelete' && el.rows.length > 1) el.rows.splice(r, 1);
+    if (kind === 'colLeft' || kind === 'colRight') {
+      const at = kind === 'colLeft' ? c : c + 1;
+      for (const row of el.rows) row.splice(at, 0, '');
+      widths.splice(at, 0, widths[c]);
+    }
+    if (kind === 'colDelete' && cols > 1) { for (const row of el.rows) row.splice(c, 1); widths.splice(c, 1); }
+    const sum = widths.reduce((n, w) => n + w, 0);
+    el.w *= sum;
+    el.colW = widths.map((w) => w / sum);
+    el.h = tableHeight(el);
+  });
+}
+
+const openProps = (rightTab) => updateSettings({ rightOpen: true, rightTab }, { quiet: true });
+const alignItems = () => menuItems(['alignLeft', 'alignCenter', 'alignRight', 'sep', 'alignTop', 'alignMiddle', 'alignBottom', 'sep', 'distributeH', 'distributeV']);
+
+/** The menu of the selected elements: first how they look, then what can be done with them. */
+function elementItems(els, cell = null) {
+  const locked = els.every((el) => el.locked);
+  const opacity = Math.round((els[0].opacity ?? 1) * 100);
+  const clip = menuItems(['cut', 'copy', 'paste', 'duplicate', 'delete']);
+  if (locked) for (const item of clip) if (['cut', 'delete'].includes(item.id)) item.disabled = true;
+  const unlock = { ...menuItems(['lock'])[0], checked: undefined, label: t(locked ? 'cmd.unlock' : 'cmd.lock') };
+  return tidyItems([
+    ...formatItems(menuApi, els, cell),
+    'sep', ...clip,
+    { label: t('submenu.copyLook'), icon: 'formatPainter', items: menuItems(['copyStyle', 'pasteStyle', 'sep', 'copyPicture']) },
+    'sep',
+    ...(locked ? [] : [
+      { label: t('submenu.order'), icon: 'layers', items: menuItems(['bringFront', 'bringForward', 'sendBackward', 'sendBack']) },
+      { label: t('submenu.align'), icon: 'alignCenter', items: alignItems() },
+      { label: t('submenu.turn'), icon: 'rotateRight', items: menuItems(['rotateRight', 'rotateLeft', 'sep', 'flipH', 'flipV']) },
+      { label: t('props.opacity'), icon: 'opacity', items: [...new Set([100, 90, 75, 50, 25, 10, opacity])].sort((x, y) => y - x).map((n) => ({ label: `${n}%`, icon: 'opacity', checked: n === opacity, run: () => setProp('opacity', n) })) },
+      ...(els.length > 1 ? menuItems(['group', 'tidyUp']) : []),
+      ...(els.some((el) => el.type === 'group') ? menuItems(['ungroup']) : []),
+    ]),
+    unlock,
+    'sep',
+    ...(locked ? [] : [{ label: t('cmd.animate'), icon: 'sparkles', items: ANIMATIONS.map((k) => ({ label: t(`anim.${k}`), icon: 'sparkles', checked: (els[0].anim?.kind ?? 'none') === k, run: () => setProp('anim.kind', k) })) }]),
+    ...menuItems(['addComment']),
+    { label: t('cmd.properties'), icon: 'formatShape', run: () => openProps('props') },
+  ]);
+}
+
+/** The menu of an empty place on a page. */
+function emptyPageItems(at) {
+  return [
+    { label: t('cmd.paste'), icon: 'paste', key: 'Ctrl+V', run: () => (state.clipboard ? pasteElements(state.clipboard, at) : pasteFromClipboard()) },
+    ...menuItems(['selectAll', 'sep']),
+    { label: t('menu.insert'), icon: 'iconInsert', items: menuItems(KIND_TOOLS[kindNow()].insert) },
+    { label: t('props.background'), icon: 'fillColor', run: () => openColorFor(Object.assign(pointAnchor(), { dataset: { colorProp: 'page.color', gradients: '1' } })) },
+    { label: t('cmd.background'), icon: 'pageBg', run: () => updateSettings({ leftOpen: true, leftTab: 'background' }, { quiet: true }) },
+    'sep', ...menuItems(['addPage', 'duplicatePage', 'deletePage', 'resize']),
+    'sep', { label: t('menu.view'), icon: 'eye', items: aidItems() },
+    ...menuItems(['addComment', 'presentHere']),
+  ];
+}
+
 function contextMenu(event, hit) {
   event.preventDefault();
+  const v = view();
+  menuAt = { left: event.clientX, top: event.clientY };
   const els = selected();
-  const at = view().toPage(event.clientX, event.clientY);
-  const items = els.length ? [
-    ...menuItems(['cut', 'copy', 'paste', 'copyPicture', 'duplicate', 'delete', 'sep', 'copyStyle', 'pasteStyle', 'sep']),
-    { label: t('submenu.order'), icon: 'layers', items: menuItems(['bringFront', 'bringForward', 'sendBackward', 'sendBack']) },
-    { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'sep', 'alignTop', 'alignMiddle', 'alignBottom', 'sep', 'distributeH', 'distributeV']) },
-    ...menuItems(['group', 'ungroup', 'lock', 'flipH', 'flipV', ...(els.length > 1 ? ['tidyUp'] : [])]),
-    ...(['image', 'frame'].includes(els[0].type) && els[0].src ? ['sep', ...menuItems(['crop']), { label: t('cmd.removeBackground'), icon: 'transparentBg', run: () => removeBg().catch(showError) }, { label: t('cmd.setAsBackground'), icon: 'pageBg', disabled: els[0].type !== 'image', run: setPictureAsBackground }] : []),
-    ...(['text', 'shape'].includes(els[0].type) ? ['sep', ...menuItems(['editText']), { label: t('cmd.aiRewrite'), icon: 'wand', items: aiRewriteItems() }] : []),
-    'sep', { label: t('cmd.animate'), icon: 'sparkles', items: ANIMATIONS.map((k) => ({ label: t(`anim.${k}`), icon: 'sparkles', checked: els[0].anim?.kind === k, run: () => setProp('anim.kind', k) })) },
-    ...menuItems(['addComment']),
-    { label: t('cmd.properties'), icon: 'formatShape', run: () => updateSettings({ rightOpen: true, rightTab: 'props' }, { quiet: true }) },
-  ] : [
-    { label: t('cmd.paste'), icon: 'paste', run: () => (state.clipboard ? pasteElements(state.clipboard, at) : pasteFromClipboard()) },
-    ...menuItems(['selectAll', 'sep', 'addText', 'picture', 'sep', 'addPage', 'duplicatePage', 'deletePage', 'sep']),
-    { label: t('cmd.background'), icon: 'pageBg', run: () => updateSettings({ leftOpen: true, leftTab: 'background' }, { quiet: true }) },
-    ...menuItems(['resize', 'addComment', 'sep', 'presentHere']),
-  ];
-  showMenu(items, { left: event.clientX, top: event.clientY });
+  const at = v.toPage(event.clientX, event.clientY);
+  const cell = els.length === 1 && hit?.type === 'table' ? { ...v.cellAt(hit, at), point: at } : null;
+  showMenu(els.length ? elementItems(els, cell) : emptyPageItems(at), menuAt);
+}
+
+const aidItems = () => menuItems(['showRulers', 'showGrid', 'showMargins', 'showBleed', 'snap', 'sep', 'clearGuides', 'sep', 'zoomIn', 'zoomOut', 'zoom100', 'zoomFit']);
+
+/** The rulers' menu; on a guide line, first the guide itself. */
+function aidMenu(event, guide) {
+  event.preventDefault();
+  const remove = () => {
+    const list = design()?.guides?.[guide.axis];
+    if (!list || !(guide.index in list)) return;
+    list.splice(guide.index, 1);
+    view().drawGuides();
+    commit('guide');
+  };
+  showMenu([...(guide ? [{ label: t('menu.guideRemove'), icon: 'trash', danger: true, run: remove }, 'sep'] : []), ...aidItems()], { left: event.clientX, top: event.clientY });
+}
+
+/** A comment pin on the page. */
+function pinMenu(event, id) {
+  event.preventDefault();
+  const open = (page()?.comments ?? []).filter((c) => (c.el ?? '') === id && !c.done);
+  showMenu([
+    { label: t('menu.commentsShow'), icon: 'comment', run: () => openCommentsOf(id) },
+    { label: t('comments.resolve'), icon: 'commentResolve', disabled: !open.length, run: () => { for (const c of open) resolveComment(c.id); } },
+    ...(open.length === 1 ? [{ label: t('comments.delete'), icon: 'commentDelete', danger: true, run: () => deleteComment(open[0].id) }] : []),
+  ], { left: event.clientX, top: event.clientY });
+}
+
+/** The menu while text is typed on the page: its format, and cut, copy and paste. Typing goes on after it. */
+function typingMenu(area) {
+  const v = view();
+  const { el } = v.editing;
+  const span = [area.selectionStart, area.selectionEnd];
+  const again = () => {
+    if (v.editing?.area !== area) return;
+    v.placeEditor();
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(...span);
+  };
+  const back = (items) => items.map((item) => (item === 'sep' ? item : {
+    ...item, tools: item.tools && back(item.tools), items: item.items && back(item.items), run: item.run && (() => { item.run(); again(); }),
+  }));
+  showMenu(tidyItems([...back(typingItems(menuApi, el)), 'sep', ...fieldItems(area), 'sep', { label: t('menu.finishText'), icon: 'check', key: 'Esc', run: () => v.finishTextEdit() }]), menuAt, { keepFocus: true });
+}
+
+const viewItems = () => menuItems(['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep', 'showRulers', 'showGrid', 'snap', 'sep', 'zoomIn', 'zoomOut', 'zoom100', 'zoomFit']);
+
+/** The menu of the page strip's tabs: a page, a comment, a step of the history, or the strip. */
+function stripMenu(el, at) {
+  const strip = el.closest('[data-strip-page]');
+  if (strip) { pageMenu(Number(strip.dataset.stripPage), at); return; }
+  const comment = el.closest('[data-comment]');
+  if (comment) {
+    const id = comment.dataset.comment;
+    const done = findComment(design(), id)?.c.done;
+    showMenu([
+      { label: t('menu.commentGo'), icon: 'pointer', run: () => goComment(id) },
+      { label: t(done ? 'comments.reopen' : 'comments.resolve'), icon: done ? 'refresh' : 'commentResolve', run: () => resolveComment(id) },
+      'sep', { label: t('comments.delete'), icon: 'commentDelete', danger: true, run: () => deleteComment(id) },
+    ], at);
+    return;
+  }
+  const step = el.closest('[data-history]');
+  if (step) { showMenu([{ label: t('menu.historyGo'), icon: 'history', run: () => goHistory(Number(step.dataset.history)) }, 'sep', ...menuItems(['undo', 'redo'])], at); return; }
+  const tabs = [['pages', 'pagesPanel', 'panel.pageStrip'], ['notes', 'notes', 'bottom.notes'], ['history', 'history', 'bottom.history'], ['comments', 'comment', 'bottom.comments']];
+  showMenu([
+    ...menuItems(['addPage', 'sep']),
+    ...tabs.map(([id, glyph, label]) => ({ label: t(label), icon: glyph, checked: state.settings.bottomOpen && state.settings.bottomTab === id, run: () => { updateSettings({ bottomOpen: true, bottomTab: id }, { quiet: true }); renderStrip(); } })),
+    'sep', ...menuItems(['bottomPanel']),
+  ], at);
+}
+
+/** The right panel: a colour of it, or its tabs. */
+function rightPanelMenu(el, at) {
+  const button = el.closest('[data-color-prop]');
+  const prop = button?.dataset.colorProp;
+  const value = prop === 'page.color' ? page()?.background?.color : prop && propTarget() ? getPath(propTarget(), prop) : null;
+  const code = isGradient(value) ? null : value;
+  showMenu(tidyItems([
+    ...(button ? [{ label: t('color.edit'), icon: 'palette', run: () => openColorFor(button.isConnected ? button : Object.assign(pointAnchor(), { dataset: { ...button.dataset } })) }] : []),
+    ...(code ? [{ label: t('props.copyColor'), icon: 'copy', run: () => copyColorCode(code) }, { label: t('props.colorToBrand'), icon: 'star', disabled: state.brand.colors.includes(code), run: () => brandChange((b) => b.colors.push(code)) }] : []),
+    'sep',
+    ...[['props', 'formatShape'], ['animate', 'play'], ['design', 'docProps']].map(([id, glyph]) => ({ label: t(`props.tab.${id}`), icon: glyph, checked: state.settings.rightTab === id, run: () => openProps(id) })),
+    'sep', ...menuItems(['rightPanel']),
+  ]), at);
+}
+
+/** The start page: a recent file, a size, a template, or the page. */
+function startMenu(el, at) {
+  const tile = el.closest('[data-start]') ?? el.closest('.start-row')?.querySelector('[data-start]');
+  const action = (id, value) => () => Promise.resolve(onStartAction({ dataset: { start: id, value } })).catch(showError);
+  const value = tile?.dataset.value;
+  const kind = tile?.dataset.start;
+  let own = [];
+  if (kind === 'open-recent' || kind === 'remove-recent') {
+    own = [
+      { label: t('menu.openFile'), icon: 'folderOpen', run: action('open-recent', value) },
+      { label: t('recent.remove'), icon: 'close', run: action('remove-recent', value) },
+      { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: action('clear-recent') }, 'sep',
+    ];
+  } else if (kind === 'preset') own = [{ label: t('menu.newOfSize'), icon: 'fileNew', run: action('preset', value) }, 'sep'];
+  else if (kind === 'template') own = [{ label: t('lib.templateNew'), icon: 'template', run: action('template', value) }, 'sep'];
+  showMenu([...own, ...menuItems(['new', 'open', 'sep']), { label: t('action.shuffleBackground'), icon: 'refresh', run: action('shuffle') }, { label: t('action.settings'), icon: 'gear', run: action('start-settings') }], at);
+}
+
+/** Right-click anywhere but on the pages: the menu of what is under the pointer. The browser's own menu never shows. */
+function onContextMenu(event) {
+  if (event.defaultPrevented) return; // the pages (design/stage.js) answered it
+  event.preventDefault();
+  const el = event.target;
+  const at = { left: event.clientX, top: event.clientY };
+  if (!el?.closest || el.closest('.menu-layer')) return;
+  menuAt = at;
+  if (view()?.editing?.area === el) { typingMenu(el); return; }
+  if (isField(el)) { showMenu(fieldItems(el), at, { keepFocus: true }); return; }
+  if (!root.contains(el) || dialogOpen()) return;
+  const tab = el.closest('.tab-strip [data-tab]');
+  if (tab) {
+    const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
+    showMenu([
+      { label: t('cmd.save'), icon: 'save', key: 'Ctrl+S', run: () => saveDocument(doc).catch(showError) },
+      { label: t('cmd.saveAs'), icon: 'saveAs', run: () => saveDocument(doc, { as: true }).catch(showError) }, 'sep', ...menuItems(['new', 'sep']),
+      { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) },
+    ], at);
+    return;
+  }
+  if (el.closest('#start-page')) { startMenu(el, at); return; }
+  if (!onDoc()) return;
+  if (el.closest('#tabs')) showMenu(menuItems(['new', 'open', 'sep', 'prevTab', 'nextTab', 'sep', 'closeAll']), at);
+  else if (el.closest('#page-strip')) stripMenu(el, at);
+  else if (el.closest('#left-panel')) leftPanelMenu(event);
+  else if (el.closest('#right-panel')) rightPanelMenu(el, at);
+  else if (el.closest('#toolbar, #statusbar')) showMenu(viewItems(), at);
 }
 
 // ───────────────────────── shell
@@ -2479,7 +2773,6 @@ function renderShell() {
           <div class="splitter vertical panel-split" data-split="left" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="vertical"></div>
           <section id="center">
             <div id="tabs"></div>
-            <div id="formatbar" role="toolbar" aria-label="${escapeHtml(t('panel.contextbar'))}"></div>
             <div id="design-host"></div>
             <div class="splitter bottom-split" data-split="bottom" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="horizontal"></div>
             <section id="page-strip" aria-label="${escapeHtml(t('panel.pageStrip'))}"></section>
@@ -2584,11 +2877,11 @@ const TOOLBAR = [
   ['new', 'open', 'save', 'print', 'export'],
   ['undo', 'redo'],
   ['cut', 'copy', 'paste'],
-  ['addText', 'picture', 'camera', 'table', 'chart', 'qr', 'frame'],
+  'insert', // what is put on a page of this kind of design (ui/kinds.js)
   ['group', 'ungroup', 'duplicate', 'delete'],
   ['bringFront', 'sendBack'],
   ['find', 'zoomOut', 'zoomFit', 'zoomIn', 'showRulers', 'showGrid'],
-  ['addPage', 'present', 'tutorial'],
+  ['addPage', 'present'],
 ];
 /** The drawing tools live in a dock at the top of the left panel; 'shapes' opens the menu of every shape. */
 const TOOL_DOCK = ['toolSelect', 'toolHand', 'toolText', 'toolSticky', 'toolRect', 'toolRoundRect', 'toolEllipse', 'toolTriangle', 'toolStar', 'toolDiamond', 'toolHexagon', 'toolHeart', 'toolSpeech', 'shapes', 'toolLine', 'toolArrow', 'toolFrame', 'toolDraw', 'toolMarker', 'toolHighlighter', 'toolEraser'];
@@ -2599,6 +2892,18 @@ function toolDockHtml() {
     <div class="tool-dock" role="toolbar" aria-label="${escapeHtml(t('menu.tools'))}">${TOOL_DOCK.map((id) => toolButton(id, id === 'shapes' ? 'dock-menu' : '')).join('')}</div></section>`;
 }
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
+
+/** The kind of the open design (social, presentation, print, video, other): it decides the toolbar's tools. */
+const kindNow = () => designKind(onDoc() ? design() : null, state.presets);
+
+/** The kind button of the second row: the kind the tools are for, and the size. */
+function kindMenu(anchor) {
+  const now = kindNow();
+  showMenu([
+    ...KIND_IDS.map((id) => ({ label: t(`presetgroup.${id}`), icon: KIND_ICONS[id], checked: id === now, run: () => { design().kind = id; commit('designProps'); renderFormatbar(); } })),
+    'sep', ...menuItems(['resize', 'designProps']),
+  ], anchor);
+}
 
 function toolbarAnchor(id) {
   return root.querySelector(`#toolbar [data-command="${id}"], #formatbar [data-command="${id}"], #left-panel .tool-dock [data-command="${id}"]`) ?? root.querySelector('#toolbar');
@@ -2612,16 +2917,18 @@ const toolButton = (id, extra = '') => {
 
 function renderToolbar() {
   const toolbar = root.querySelector('#toolbar');
+  const kind = kindNow();
+  toolbar.dataset.kind = kind;
   const button = (id) => {
     if (id === 'shapesSplit') return `<span class="split-button">${toolButton('toolRect')}<button class="tool-button split-arrow" data-command="shapes" title="${escapeHtml(t('cmd.shapes'))}" aria-label="${escapeHtml(t('cmd.shapes'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     if (id === 'themeSplit') return `<span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${escapeHtml(commandTip('themeMenu'))}" aria-label="${escapeHtml(t('cmd.themeMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
     return toolButton(id);
   };
   toolbar.innerHTML = `<div class="toolbar-inner">
-    <div class="toolbar-left">${TOOLBAR.map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
+    <div class="toolbar-left">${TOOLBAR.map((group) => (group === 'insert' ? `<div class="tool-group" data-kind-insert>${KIND_TOOLS[kind].insert.map(button).join('')}</div>` : `<div class="tool-group">${group.map(button).join('')}</div>`)).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
     <span class="grow"></span>
     <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map(button).join('')}</div>
-  </div>`;
+  </div><div id="formatbar" role="toolbar" aria-label="${escapeHtml(t('panel.contextbar'))}"></div>`;
   updateMinimumWidth();
 }
 
@@ -2647,14 +2954,21 @@ const fbButton = (action, glyph, label, on = false) => `<button type="button" cl
 const fbColor = (prop, value, label, opts = '') => `<button type="button" class="tool-button color-tool" data-color-prop="${prop}" ${opts} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" style="--c:${escapeHtml(isGradient(value) ? 'linear-gradient(90deg,' + value.stops.map((s) => s[1]).join(',') + ')' : value || 'transparent')}">${icon(prop === 'color' ? 'textColor' : prop === 'stroke' ? 'lineColor' : 'fillColor')}<i></i></button>`;
 const sep = '<span class="tool-sep" aria-hidden="true"></span>';
 
-/** The context bar: what can be done to the selection (or the page, or the drawing tool) right now. */
+/**
+ * The toolbar's second row: the kind of the design, then what can be done to the selection (or the
+ * drawing tool) right now; with nothing selected, the page and what this kind of design needs.
+ */
 function renderFormatbar() {
+  const toolbar = root.querySelector('#toolbar');
+  if (!toolbar) return;
+  if (toolbar.dataset.kind !== kindNow()) { renderToolbar(); renderToolbarState(); }
   const bar = root.querySelector('#formatbar');
-  if (!bar) return;
   const v = onDoc() ? view() : null;
   if (!v) { bar.innerHTML = `<div class="toolbar-inner"><span class="fb-hint">${icon('info')}<span>${escapeHtml(t('fb.noDesign'))}</span></span></div>`; return; }
   const els = v.selected();
   const el = els[0];
+  const kind = kindNow();
+  const kindButton = `<button type="button" class="small-button kind-button" data-kind-menu title="${escapeHtml(t('kind.tip'))}" aria-haspopup="true">${icon(KIND_ICONS[kind])}<span>${escapeHtml(t(`presetgroup.${kind}`))}</span>${icon('chevronDown', 'icon tiny')}</button>${sep}`;
   let left = '';
   if (v.tool === 'draw' || v.tool === 'eraser') {
     const s = state.settings;
@@ -2668,10 +2982,8 @@ function renderFormatbar() {
     const bg = v.page.background ?? {};
     left = `<span class="fb-label">${icon('pageSetup')}<span>${escapeHtml(t('page.label', { n: v.current + 1 }))}</span></span>
       ${fbColor('page.color', bg.gradient ?? bg.color, t('props.background'), 'data-gradients="1"')}
-      <button type="button" class="small-button" data-command="resize">${icon('resetSize')}<span>${escapeHtml(t('cmd.resize'))}</span></button>
-      <button type="button" class="small-button" data-panel-open="background">${icon('pageBg')}<span>${escapeHtml(t('cmd.background'))}</span></button>
-      <button type="button" class="small-button" data-panel-open="templates">${icon('template')}<span>${escapeHtml(t('panel.tab.templates'))}</span></button>
-      ${sep}<span class="fb-hint">${icon('info')}<span>${escapeHtml(t('fb.hint'))}</span></span>`;
+      <button type="button" class="small-button" data-panel-open="background">${icon('pageBg')}<span>${escapeHtml(t('cmd.background'))}</span></button>${sep}
+      ${KIND_TOOLS[kind].page.map((id) => (id === 'animate' ? `<button type="button" class="small-button" data-tab-open="animate">${icon('sparkles')}<span>${escapeHtml(t('props.tab.animate'))}</span></button>` : `<button type="button" class="small-button" data-command="${id}" title="${escapeHtml(commandTip(id))}">${icon(commands[id].icon)}<span>${escapeHtml(t(commands[id].label))}</span></button>`)).join('')}`;
   } else {
     const textual = ['text', 'shape'].includes(el.type) && els.every((e) => e.type === el.type);
     if (textual) {
@@ -2683,7 +2995,7 @@ function renderFormatbar() {
         ${el.type === 'text' ? fbButton('set:list:bullet', 'listBullet', t('cmd.bullets'), el.list === 'bullet') + fbButton('set:case:upper', 'caseChange', t('cmd.uppercase'), el.case === 'upper') : ''}${sep}`;
     }
     if (el.type === 'shape') left += `${fbColor('fill', el.fill, t('props.fill'), 'data-gradients="1" data-none="1"')}${fbColor('stroke', el.stroke, t('props.border'), 'data-none="1"')}${sep}`;
-    if (el.type === 'line') left += `${fbColor('stroke', el.stroke, t('props.color'))}<span class="fb-field"><span>${escapeHtml(t('props.thickness'))}</span><input type="number" data-fb-prop="strokeWidth" value="${Math.round(el.strokeWidth * 10) / 10}" min="0.5" max="200" step="0.5"/></span>${fbButton('reverseLine', 'reverse', t('cmd.reverseLine'))}${sep}`;
+    if (el.type === 'line') left += `${fbColor('stroke', el.stroke, t('draw.color'))}<span class="fb-field"><span>${escapeHtml(t('props.thickness'))}</span><input type="number" data-fb-prop="strokeWidth" value="${Math.round(el.strokeWidth * 10) / 10}" min="0.5" max="200" step="0.5"/></span>${fbButton('reverseLine', 'reverse', t('cmd.reverseLine'))}${sep}`;
     if (['icon', 'draw'].includes(el.type)) left += `${fbColor('color', el.color, t('props.color'))}${sep}`;
     if (['image', 'frame'].includes(el.type) && el.src) left += `<button type="button" class="small-button ${v.cropping ? 'active' : ''}" data-action="crop">${icon('imageFormat')}<span>${escapeHtml(t(v.cropping ? 'cmd.cropDone' : 'cmd.crop'))}</span></button><button type="button" class="small-button" data-action="removeBackground">${icon('transparentBg')}<span>${escapeHtml(t('cmd.removeBackground'))}</span></button><button type="button" class="small-button" data-tab-open="props">${icon('sparkles')}<span>${escapeHtml(t('props.filters'))}</span></button>${sep}`;
     if (['table', 'chart', 'qr'].includes(el.type)) left += `<button type="button" class="small-button" data-tab-open="props">${icon('edit')}<span>${escapeHtml(t('fb.editData'))}</span></button>${sep}`;
@@ -2691,7 +3003,7 @@ function renderFormatbar() {
       <span class="fb-field"><span>${icon('opacity')}</span><input type="range" data-fb-prop="opacity" min="0" max="100" value="${Math.round((el.opacity ?? 1) * 100)}" aria-label="${escapeHtml(t('props.opacity'))}"/></span>
       ${sep}${toolButton('bringForward')}${toolButton('sendBackward')}${toolButton('flipH')}${toolButton('lock')}${toolButton('copyStyle')}${toolButton('pasteStyle')}`;
   }
-  bar.innerHTML = `<div class="toolbar-inner"><div class="toolbar-left fb-left">${left}</div></div>`;
+  bar.innerHTML = `<div class="toolbar-inner"><div class="fb-left">${kindButton}${left}</div></div>`;
   renderToolbarState();
 }
 
@@ -2755,6 +3067,7 @@ const appApi = {
   selection: () => view()?.selection ?? [],
   pageIndex: () => view()?.current ?? 0,
   tool: () => view()?.tool ?? 'select',
+  toolElement: toolEl,
   toolDock: () => toolDockHtml(),
   setTool: (id) => { if (onDoc()) view().setTool(id, id === 'draw' ? drawOptions() : {}); },
   cropping: () => Boolean(view()?.cropping),
@@ -2831,6 +3144,7 @@ function renderLeftPanel() {
   renderSidePanel(appApi, host);
   // Every row of the library's tile grids is full; the panel's width changes refit them.
   fillRows(host);
+  titleAll(host);
   if (!leftRows && globalThis.ResizeObserver) {
     let width = 0;
     leftRows = new ResizeObserver(() => { const w = host.clientWidth; if (w !== width) { width = w; fillRows(host); } });
@@ -2846,6 +3160,8 @@ function renderRightPanel() {
   if (active && host.contains(active) && active.matches('input[type="text"], input:not([type]), textarea')) return;
   renderProps(appApi, host);
   fillRows(host);
+  readyTransitionTiles(host);
+  titleAll(host);
 }
 
 /** The page strip under the pages: every page small, the current one marked; drag to reorder. */
@@ -3263,7 +3579,7 @@ function wireEvents() {
       const toBrand = target.closest('[data-color-brand]');
       if (toBrand) { const c = toBrand.dataset.colorBrand; brandChange((b) => { if (!b.colors.includes(c)) b.colors.push(c); }); notify('success', t('props.addedToBrand', { c })); return; }
       const toggle = target.closest('[data-toggle]');
-      if (toggle) { const el = selected()[0]; if (el) setProp(toggle.dataset.toggle, !el[toggle.dataset.toggle]); return; }
+      if (toggle) { const el = propTarget(); if (el) setProp(toggle.dataset.toggle, !el[toggle.dataset.toggle]); return; }
       const filter = target.closest('[data-filter]');
       if (filter) { setProp('filter', filter.dataset.filter); return; }
       const anim = target.closest('[data-anim]');
@@ -3276,6 +3592,8 @@ function wireEvents() {
       if (pen) { penColorPopover(pen); return; }
       const panelOpen = target.closest('[data-panel-open]');
       if (panelOpen) { updateSettings({ leftOpen: true, leftTab: panelOpen.dataset.panelOpen }, { quiet: true }); return; }
+      const kindOpen = target.closest('[data-kind-menu]');
+      if (kindOpen) { kindMenu(kindOpen); return; }
       const tabOpen = target.closest('[data-tab-open]');
       if (tabOpen) { updateSettings({ rightOpen: true, rightTab: tabOpen.dataset.tabOpen }, { quiet: true }); return; }
       const action = target.closest('[data-action]');
@@ -3384,24 +3702,18 @@ function wireEvents() {
     const menu = event.target.closest?.('[data-menu]');
     if (menu && menuOpen() && menuKey() && menuKey() !== menu.dataset.menu && Object.hasOwn(MENU_ICONS, menuKey())) openMenubarMenu(menu.dataset.menu);
   });
+  // The page transition under the pointer plays in its tile.
+  for (const [type, on] of [['pointerover', true], ['pointerout', false]]) {
+    root.addEventListener(type, (event) => {
+      const tile = event.target.closest?.('[data-transition]');
+      if (tile && !tile.contains(event.relatedTarget)) runTransitionTile(tile.querySelector('.trans-demo'), on);
+    });
+  }
   root.addEventListener('auxclick', (event) => {
     const tab = event.target.closest('.tab-strip [data-tab]');
     if (tab && event.button === 1) closeDocument(state.docs.find((doc) => doc.id === Number(tab.dataset.tab))).catch(showError);
   });
-  root.addEventListener('contextmenu', (event) => {
-    if (event.target.closest('input, textarea')) return;
-    if (event.target.closest('.design-view')) return; // the view's own menu
-    event.preventDefault();
-    const tab = event.target.closest('.tab-strip [data-tab]');
-    if (tab) {
-      const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
-      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }], { left: event.clientX, top: event.clientY });
-      return;
-    }
-    const strip = event.target.closest('[data-strip-page]');
-    if (strip) { pageMenu(Number(strip.dataset.stripPage), { left: event.clientX, top: event.clientY }); return; }
-    if (root.querySelector('#left-panel')?.contains(event.target)) leftPanelMenu(event);
-  });
+  document.addEventListener('contextmenu', onContextMenu);
   document.addEventListener('paste', (event) => { onPaste(event).catch(showError); });
   document.addEventListener('copy', (event) => onCopy(event, false));
   document.addEventListener('cut', (event) => onCopy(event, true));
@@ -3433,7 +3745,7 @@ function fieldChange(el, live) {
     setProp(prop, value, { live });
     return;
   }
-  if (el.matches('[data-fb-pen-size]')) { updateSettings({ penSize: Number(el.value) || 6 }, { quiet: true }); return; }
+  if (el.matches('[data-fb-pen-size]')) { const out = el.closest('.slider')?.querySelector('output'); if (out) out.textContent = el.value; if (live) return; updateSettings({ penSize: Number(el.value) || 6 }, { quiet: true }); return; }
   if (el.matches('[data-page-prop]')) { setPageProp(el.dataset.pageProp, el.value); return; }
   if (el.matches('[data-design-prop]')) {
     const d = design();
@@ -3464,7 +3776,7 @@ function fieldChange(el, live) {
 /** A colour button: the chooser opens under it; the pick goes to the property it names. */
 function openColorFor(button) {
   const prop = button.dataset.colorProp;
-  const el = selected()[0];
+  const el = propTarget();
   const bg = page()?.background ?? {};
   const value = prop === 'page.color' ? bg.gradient ?? bg.color : el ? getPath(el, prop) : '';
   openColorPopover(button, {

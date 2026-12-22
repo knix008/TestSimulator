@@ -4,6 +4,7 @@
 // B black; W white; Esc ends. A click goes on, a click on the left third goes back; swipes too.
 import { pageSvg } from './render.js';
 import { pageDuration } from './exporter.js';
+import { playTransition } from './transitions.js';
 
 export class Presenter {
   constructor(design, { start = 0, autoplay = false, notes = false, loop = false, text = (k) => k, onEnd = () => {} } = {}) {
@@ -114,13 +115,23 @@ export class Presenter {
     const old = [...this.stage.children];
     const kind = from === null ? 'none' : p.transition || 'none';
     const back = from !== null && from > this.index;
-    slide.classList.add(`in-${kind}`);
-    if (back) slide.classList.add('back');
-    for (const o of old) { o.classList.add(`out-${kind}`); if (back) o.classList.add('back'); }
     this.mountMedia(slide, p);
+    // A page still leaving from the change before goes at once: only two pages are ever on the move.
+    for (const o of old.slice(0, -1)) o.remove();
+    const leaving = old.at(-1) ?? null;
+    for (const a of leaving?.getAnimations() ?? []) a.finish();
     this.stage.append(slide);
-    const clean = () => { for (const o of old) o.remove(); };
-    if (kind === 'none') clean(); else setTimeout(clean, 700);
+    const box = this.stage.getBoundingClientRect();
+    const played = playTransition(kind, slide, leaving, { w: box.width, h: box.height, dir: back ? -1 : 1 });
+    this.stage.style.background = played?.back ?? '';
+    const clean = () => {
+      leaving?.remove();
+      if (!slide.isConnected) return;
+      for (const a of played?.animations ?? []) a.cancel();
+      slide.style.transformOrigin = '';
+    };
+    this.moving = played?.ms ?? 0;
+    if (played) setTimeout(clean, played.ms + 30); else clean();
     this.el.querySelector('.present-count').textContent = `${this.index + 1} / ${this.pages.length}`;
     const notes = this.el.querySelector('.present-notes');
     notes.textContent = p.notes || this.text('present.noNotes');

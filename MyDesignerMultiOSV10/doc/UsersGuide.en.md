@@ -11,15 +11,14 @@ If you are new, start with **Help → Tutorial**. Its five short lessons point a
 The start page appears when the app starts. Each card holds one kind of task.
 
 - **New design**: opens the size dialog.
-- **Shortcuts**: new design, open, camera, pasted picture, **New design from a picture** (choose picture files and get a new design with them in it), tutorial, user's guide, shortcut keys, language, settings, about and exit — 12, every row full.
-- **Sizes**: 36 sizes in five groups (social media, presentations, print, video and screens, other), such as Instagram post, story, presentation (16:9), A4, poster, business card and YouTube thumbnail. A click opens an empty design of that size.
-- **Templates**: 36 finished designs as small picture buttons, every row full. A click opens the template as a new design.
+- **Shortcuts**: new design, open, camera, pasted picture, **New design from a picture** (choose picture files and get a new design with them in it), new presentation, user's guide, shortcut keys, language, settings, about and exit — 12, every row full.
+- **Sizes**: 48 sizes in seven groups (social media, presentations, print, video and screens, other, Naver, Daum), such as Instagram post, story, presentation (16:9), A4, poster, business card and YouTube thumbnail. A click opens an empty design of that size.
+- **Templates**: 48 finished designs as small picture buttons, every row full. Six Naver examples (blog header and thumbnail, cafe header, store detail and main picture, place) and six Daum ones (cafe header and notice, Tistory thumbnail and header, Brunch cover, ad banner) fill a row each. A click opens the template as a new design.
 - **Recent designs** and **Open**: designs you saved before.
-- **Tutorial**: the five lessons in one row; a click starts one.
 - **Moving background**: the background that moves behind the start page. All 24 are scenes of design work: palette, brush strokes, letters, paint chips, wireframes, pen tool, resize handles, rulers and guides, mesh gradient, Memphis, stickers, mosaic, spray paint, ink, moodboard, kaleidoscope, halftone, highlighter, CMYK inks, paper planes, icons, charts, colour wheel and layers. Their colours follow the theme. **Background speed** runs from 0 to 100 % (100 % is the fastest); **Background opacity** is how much of the background shows and does not change the cards.
 - **Screen change**: see the next section.
 
-Cards can be dragged to other places and resized, and the layout is kept. **Arrange** puts them back with no gaps: the recent items beside the shortcuts, then the sizes, templates, tutorial, moving background and screen change, each across the page. Choosing a card turns the window in 3D to the editor.
+Cards can be dragged to other places and resized, and the layout is kept. **Arrange** puts them back with no gaps: the recent items beside the shortcuts, then the sizes, templates, moving background and screen change, each across the page. Choosing a card turns the window in 3D to the editor.
 
 ### Screen change
 
@@ -38,12 +37,12 @@ Drop a file on the window to open it. While a design is open, a dropped picture 
 ![The editor](images/en/editor.png)
 
 - **Menu bar**: File, Edit, Insert, Arrange, Tools, View, Present, Help.
-- **Toolbar**: file commands (new, open, save, print, export), undo, cut/copy/paste, insert (text, picture, camera, table, chart, QR code, frame), group/duplicate/delete, bring to front/send to back, find, zoom and fit, rulers and grid, page/present/tutorial, the theme and the language.
+- **Toolbar** (two rows): the first has the file commands (new, open, save, print, export), undo, cut/copy/paste, insert, group/duplicate/delete, bring to front/send to back, find, zoom and fit, rulers and grid, page/present, the theme and the language. The second has the kind of document and what you change most often on the selection — colour, font, size, alignment, effects — or, with nothing selected, the buttons that kind of page needs. The insert buttons and the second row follow the **kind of document** (social media, presentation, print, video, other). The kind comes from the size you chose; the button at the left of the second row changes it.
 - **Tabs** (top of the centre): one per open design; ● marks unsaved changes. The **‹ ›** buttons at the right end of the tab row go to the previous and next design (Ctrl+Shift+Tab / Ctrl+Tab), and **+** makes a new design.
 - **Library panel** (left, right under the toolbar): the panel's title bar at the top, with the red button at its right end that folds and unfolds the panel. The rail's first tab, **Tools**, holds the **Tools** box with its own title bar (select, hand, text, sticky note, rectangle, rounded rectangle, ellipse, triangle, star, every shape ▾, line, arrow, picture frame, pen, marker, highlighter, eraser; the title bar shows the current tool) and, under it, the whole library by category (shapes, lines, frames, photo grids, icons, emoji, tables, charts and more); the former Elements tab is part of Tools now. The tabs come most used first: Tools, Text, Templates, Uploads, Draw, Background, Layers and Brand. Pages are handled in the bottom panel's **page strip**. In Tools, each category (shapes, lines, frames, icons, emoji, tables, charts) folds and unfolds by its title, which shows how many items it has; **Fold all / Unfold all** do every category at once, and while you search every category is open.
 - **Design area** (centre): the pages one under the other. The small buttons over each page copy, delete or hide it, or add a page.
-- **Context bar** (under the tabs): what you change most often on the selection — colour, font, size, alignment, effects.
-- **Properties panel** (right, right under the toolbar): the Properties, Animate, Page and Design tabs.
+- **Properties panel** (right, right under the toolbar): the Properties, Animate and Design tabs. Choose a tool and **Properties** shows its settings (font, size, colour, border, thickness …); what you change there is used from the next element you draw and is remembered. **Back to the defaults** resets it.
+- Every item in both side panels has a tooltip with its full name, so a name cut off with … can still be read.
 - **Page strip** (bottom): a top row with its name and page count, and Present and fold at the right end; under it **‹** the pages **›** side by side (**›** always at the right end). Click a page to go to it, drag to reorder, and its bin button deletes it. Drag its top edge to make it taller or shorter. The tabs on the top row switch between the **Page strip**, **Speaker notes** (type the current page's notes right there), **History** (every change so far; a click goes back to that step) and **Comments** (see "Comments" below).
 - **Status bar**: the page, the number of elements and the zoom.
 
@@ -68,7 +67,7 @@ Fold and unfold the panels from the **View** menu, the buttons at the right end 
 Click an item in the library panel to put it in the middle of the page, or drag it onto the page to put it where you drop it. The search field above finds items.
 
 - **Templates**: a click adds the template's pages to the current design, in the design's size. On an empty page it replaces that page.
-- **Tools** (the library below the tools): **My items** at the top (below), 94 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 12 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), 90 graphic icons, 252 emoji, a gradient box and circle, tables, charts, QR codes and sticky notes. The picture buttons are all one size, six to a row (colours, gradients and patterns eight, tables and charts four), every row full.
+- **Tools** (the library below the tools): **My items** at the top (below), 94 shapes (basic shapes, stars and symbols, arrows, callouts, flowchart, math symbols), lines and arrows, picture frames, 12 **photo grids** (2, 3, 4, 6 and 9 cells and layouts with one large cell: frames cover the page, and a picture dropped on a cell fills it), 90 graphic icons, 252 emoji, a gradient box and circle, tables, charts, and 48 ready-made pieces under **More** (notes and quotes, buttons and badges, cards, steps and dates, screens and frames, titles and decoration). Shapes, lines, frames, grids and icons are drawn in several colours that follow the theme. The picture buttons are all one size, six to a row (colours, gradients and patterns eight, tables and charts four), every row full.
 - **My items**: the pictures and elements you use often. **Add** takes BMP, JPG, GIF, PNG, WEBP and AVIF files, **Selected elements** the current selection (several as one item), **Paste** a picture on the clipboard. Click or drag an item to put it on the page; its right-click menu inserts, copies, cuts, renames or deletes it, and Ctrl+C, Ctrl+X and Ctrl+V work too. Every design shares them.
 - **Text**: text boxes (heading, subheading, body, quote, list…) and ready-made text combinations. Below them is the font list, which applies to the selected text.
 - **Uploads**: pictures from files, the camera, the clipboard and web addresses. Click one to put it on the page; its ⋯ menu deletes it or makes it the background.
@@ -110,7 +109,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 ### Tables, charts and QR codes
 
 - **Tables**: the toolbar's **Table** button (or the **Custom** tile among the left panel's tables) opens a grid of cells. Drag or move over it to choose columns × rows; release or click to add a table of that size (the arrow keys and Enter work too). Double-click a cell to type; Tab goes to the next cell. In the properties panel, add and delete rows and columns and change the header row, colours and borders. **Fill from CSV** pastes CSV into the table.
-- **Charts**: column, bar, stacked, line, area, pie, donut and progress. Edit the names and values of the categories and series in the properties panel, or paste them all at once with **Data from CSV**.
+- **Charts**: 56 kinds in groups: bars (column, bar, stacked, 100%, grouped, histogram, waterfall, range …), lines and areas, round ones and gauges, and spread and flow. **Chart type** in the properties panel, or the right-click menu, changes one kind to another at any time. Edit the names and values of the categories and series in the properties panel, or paste them all at once with **Data from CSV**.
 - **QR codes**: type an address or text in the properties panel and the code changes at once. Also set the error correction level (L, M, Q, H), the code colour and the background colour.
 
 ## Editing
@@ -119,6 +118,7 @@ The drawing tools at the top of the left panel and in the **Tools** menu work wi
 
 - Click to select; Shift+click adds to or removes from the selection; drag on an empty spot to select with a rectangle.
 - While you type in a text box, drag the frame around it or the move grip (✥) at its top left to move it.
+- Right-click an element for a menu of its own. **Text** has bold, italic and alignment buttons at the top and its font, size, style, alignment, colour, list, spacing and effect; shapes, pictures, lines, tables (the row and column of the cell you clicked) and charts have theirs. The empty page, the rulers and guides, comment pins and text fields have menus too.
 - The left panel has a right-click menu for what is under the pointer: a layer (duplicate, order, hide, lock, delete), a library item (add to the design), a template (apply, new design), an upload, or the panel (fold/unfold all, close).
 - While you move, elements snap to the page's centre and edges and to other elements, and violet guides show where (**View → Snap to guides**). Shift keeps the move horizontal or vertical; Alt moves a copy.
 - The corner handles resize, the round handle on top rotates. Shift keeps the proportions and rotates in 15° steps.
@@ -200,7 +200,7 @@ The **Brand** tab keeps brand colours, a heading font, a body font and logos. Br
 
 ## Styles
 
-The 30 **Styles** at the top of the **Brand** tab (Classic, Ocean, Forest, Sunset, Berry, Mono, Night, Pastel, Elegant, Taegeuk, Coral, Mint, Lavender, the four seasons, Retro, Neon, Corporate, Tech, Coffee, Wine, Hanji, Dusk and more) put a colour palette and a font pair on the whole design at once. Light colours (backgrounds) become the style's background colour, dark ones (text) its text colour, and the others its three accents in order of use; greys stay as they are. Each page's large text (headings) gets the heading font and the rest the body font. The **Colours** and **Fonts** check boxes choose which part changes. **Edit → Styles** opens them too. Undo (Ctrl+Z) takes a style back.
+The 30 **Styles** at the top of the **Brand** tab (Classic, Ocean, Forest, Sunset, Berry, Mono, Night, Pastel, Elegant, Taegeuk, Coral, Mint, Lavender, the four seasons, Retro, Neon, Corporate, Tech, Coffee, Wine, Hanji, Dusk and more) put a colour palette and a font pair on the whole design at once. The pages' background, light or dark, becomes the style's background colour, the opposite end (text) its text colour, and the others its three accents in order of use; greys stay as they are. Text that would no longer show on what is behind it gets a colour that does. Styles can be tried one after another. Each page's large text (headings) gets the heading font and the rest the body font. The **Colours** and **Fonts** check boxes choose which part changes. **Edit → Styles** opens them too. Undo (Ctrl+Z) takes a style back.
 
 ## Comments
 
@@ -245,7 +245,7 @@ Connect an AI service in **Settings → AI** to have it write, rewrite and trans
 In the properties panel's **Animate** tab:
 
 - **Element animation**: how the selected element appears — fade, rise, pop, wipe, drop, bounce, zoom, spin, blur, pan, typewriter, from right, flip, flip up, wipe down, reveal, swing, tumble, flicker, elastic, roll in, drift or skew in (24 in all; hover a tile to preview it) — with its duration and delay. **Apply to the whole page** animates every element, one after another.
-- **Page transition**: the movement when the page changes; **Same transition on all pages** sets it everywhere.
+- **Page transition**: 60 movements for when the page changes (basic, move, wipe, shapes, zoom, depth); point at a button to see it play. **Same transition on all pages** sets it everywhere.
 
 ### Presenting
 
@@ -312,7 +312,7 @@ The user guide window's **Print** button opens the same print window over the gu
 
 ![The tutorial](images/en/tutorial.png)
 
-Start it from **Help → Tutorial** or a lesson card on the start page.
+Start it from **Help → Tutorial** or the **Tutorial** button at the top of the start page.
 
 1. **Basics: add and style text**
 2. **Elements: shapes and graphics**

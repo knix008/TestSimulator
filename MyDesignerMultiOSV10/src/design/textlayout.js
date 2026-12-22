@@ -68,6 +68,12 @@ function tokens(text) {
 
 /** The marker before a paragraph of a list. */
 export const listMarker = (list, n) => (list === 'bullet' ? '•' : list === 'number' ? `${n}.` : '');
+/** How far a list's text stands from its edge: the widest marker of the list and a clear gap after it. */
+export function listIndentOf(el, count, size, font, letterSpacing = 0) {
+  if (!el.list || el.list === 'none') return 0;
+  const widest = Math.max(measure(listMarker(el.list, count), font, letterSpacing), measure(listMarker(el.list, Math.min(count, 9)), font, letterSpacing));
+  return Math.max(size * 1.4, widest + size * 0.6);
+}
 
 /**
  * Breaks `el.text` into lines at `width`. Returns
@@ -78,7 +84,7 @@ export function layoutText(el, width = el.w, size = el.size) {
   const ls = (el.letterSpacing || 0) * (size / 100);
   const lineHeight = size * (el.lineHeight || 1.3);
   const paras = cased(String(el.text ?? ''), el.case).split('\n');
-  const listIndent = el.list && el.list !== 'none' ? size * 1.4 : 0;
+  const listIndent = listIndentOf(el, paras.length, size, font, ls);
   const avail = Math.max(size * 0.6, width - listIndent);
   const lines = [];
   paras.forEach((para, p) => {
@@ -114,6 +120,6 @@ export const textHeight = (el) => Math.ceil(layoutText(el).height + 2);
 export function naturalWidth(el) {
   const font = fontString(el);
   const ls = (el.letterSpacing || 0) * (el.size / 100);
-  const indent = el.list && el.list !== 'none' ? el.size * 1.4 : 0;
+  const indent = listIndentOf(el, String(el.text ?? '').split('\n').length, el.size, font, ls);
   return Math.ceil(Math.max(...cased(String(el.text ?? ''), el.case).split('\n').map((t) => measure(t, font, ls)), el.size) + indent + 4);
 }

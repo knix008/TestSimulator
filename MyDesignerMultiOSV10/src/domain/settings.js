@@ -3,6 +3,7 @@
 import { THEME_IDS, normalizeCustom } from '../themes.js';
 import { BRUSHES } from '../design/brushes.js';
 import { AI_DEFAULTS, normalizeAi } from './ai.js';
+import { normalizeToolProps } from './toolprops.js';
 
 export const STORAGE_KEY = 'mydesigner.settings';
 
@@ -62,6 +63,8 @@ export const DEFAULTS = Object.freeze({
   penSize: 6,
   penColor: '#1f2430',
   brush: 'pen',
+  // What each tool makes its elements with, where it differs from the defaults (domain/toolprops.js).
+  toolProps: {},
   // export
   exportFormat: 'png',
   exportScale: 1,
@@ -152,6 +155,7 @@ export function normalizeSettings(raw) {
     penSize: number(r.penSize, d.penSize, 1, 120),
     penColor: color(r.penColor, d.penColor),
     brush: oneOf(r.brush, BRUSHES, d.brush),
+    toolProps: normalizeToolProps(r.toolProps),
     exportFormat: oneOf(r.exportFormat, EXPORT_FORMATS, d.exportFormat),
     exportScale: number(r.exportScale, d.exportScale, 0.25, 4),
     exportQuality: number(r.exportQuality, d.exportQuality, 30, 100),

@@ -137,7 +137,6 @@
 .lib-tile:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: var(--accent); }
 .lib-tile svg { max-width: 100%; max-height: 100%; }
 .lib-tile.wide { aspect-ratio: 4 / 3; }
-.lib-tile .frame-icon svg { color: #94a3b8; }
 .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 3px; }
 .emoji-glyph { font-size: 24px; line-height: 1; }
 .table-icon { width: 100%; }
@@ -286,10 +285,10 @@
 .anim-demo { position: relative; display: block; width: 40px; height: 28px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 14%, transparent); overflow: hidden; }
 .anim-demo i { position: absolute; left: 12px; top: 6px; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); }
 .anim-tile:hover .anim-demo i { animation: 1s ease-out infinite both; }
-.anim-tile:hover .demo-fade i, .anim-tile:hover .demo-dissolve i { animation-name: md-fade; }
+.anim-tile:hover .demo-fade i { animation-name: md-fade; }
 .anim-tile:hover .demo-rise i { animation-name: md-rise; }
 .anim-tile:hover .demo-drop i { animation-name: md-drop; }
-.anim-tile:hover .demo-pan i, .anim-tile:hover .demo-slide i, .anim-tile:hover .demo-push i, .anim-tile:hover .demo-cover i { animation-name: md-pan; }
+.anim-tile:hover .demo-pan i { animation-name: md-pan; }
 .anim-tile:hover .demo-pop i { animation-name: md-pop; }
 .anim-tile:hover .demo-zoom i { animation-name: md-zoom; }
 .anim-tile:hover .demo-wipe i { animation-name: md-wipe; }
@@ -309,7 +308,15 @@
 .anim-tile:hover .demo-roll i { animation-name: md-roll; }
 .anim-tile:hover .demo-drift i { animation-name: md-drift; }
 .anim-tile:hover .demo-skew i { animation-name: md-skew; }
-.anim-tile:hover .demo-flip i { animation-name: md-flip; }
+
+/* page transitions: two small pages standing in the middle of the change; the tile under the pointer plays it */
+.trans-group { margin: 8px 0 5px; font-size: 0.78em; font-weight: 600; color: var(--muted); }
+.trans-group:first-child { margin-top: 0; }
+.trans-demo { position: relative; display: block; width: 60px; height: 38px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--muted) 20%, var(--surface)); }
+.trans-demo > i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 15px; line-height: 1; backface-visibility: hidden; }
+.trans-demo > .from { background: color-mix(in srgb, var(--tone-slate) 38%, var(--surface)); color: var(--text); }
+.trans-demo > .to { background: linear-gradient(135deg, var(--accent), var(--tone-pink)); color: #fff; }
+.trans-demo.none > .to { clip-path: inset(0 0 0 50%); }
 
 /* ───────────────────────── element animations (pageSvg with animate: true) */
 svg .anim { transform-box: fill-box; transform-origin: 50% 50%; animation-fill-mode: both; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
@@ -346,7 +353,6 @@ svg .anim-skew { animation-name: md-skew; }
 @keyframes md-spin { from { opacity: 0; transform: rotate(-180deg) scale(0.5); } to { opacity: 1; transform: none; } }
 @keyframes md-bounce { 0% { opacity: 0; transform: translateY(-40%); } 50% { opacity: 1; transform: translateY(0); } 70% { transform: translateY(-10%); } 85% { transform: translateY(0); } 93% { transform: translateY(-3%); } 100% { transform: none; } }
 @keyframes md-blur { from { opacity: 0; filter: blur(12px); } to { opacity: 1; filter: none; } }
-@keyframes md-flip { from { transform: perspective(200px) rotateY(90deg); } to { transform: none; } }
 @keyframes md-pan-right { from { opacity: 0; transform: translateX(30%); } to { opacity: 1; transform: none; } }
 @keyframes md-flip-in { from { opacity: 0; transform: scaleX(0); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes md-flip-up { from { opacity: 0; transform: scaleY(0); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
@@ -372,7 +378,13 @@ svg .anim-skew { animation-name: md-skew; }
 .color-code input.bad { border-color: var(--danger, #dc2626); }
 .color-custom { flex: none; width: 34px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }
 
-/* ───────────────────────── context bar (#formatbar) */
+/* ───────────────────────── the toolbar's second row (#formatbar): the design's kind, and the selection's tools */
+#toolbar { padding: 0; }
+#toolbar > .toolbar-inner { padding: 3px 8px; }
+#app #toolbar #formatbar { padding: 3px 8px; border: 0; border-top: 1px solid var(--hairline, var(--border)); }
+#app.on-start #formatbar { display: none; }
+.kind-button { font-weight: 600; }
+.kind-button > .icon:first-child { color: var(--accent); }
 /* One fixed height whatever is selected (a scroll bar coming and going would change the page's fit
    zoom and move the page under the pointer): no scroll bar, the wheel turns it sideways. */
 #formatbar { height: 38px; min-height: 38px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -382,9 +394,15 @@ svg .anim-skew { animation-name: md-skew; }
 .fb-left > .sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--border); }
 .fb-left select, .fb-left input[type="number"] { height: 28px; }
 .fb-left .fb-font { width: 150px; }
-.fb-left .fb-size { width: 64px; }
+.fb-left .fb-size { flex: none; width: 106px; }
+.fb-left .fb-font { flex: none; }
+.fb-left .fb-field { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 4px; font-size: 0.9em; white-space: nowrap; }
+.fb-left .fb-field > span:first-child .icon { display: block; width: 16px; height: 16px; }
+.fb-left .fb-font > input { width: 100%; min-width: 0; }
 .fb-hint { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.86em; white-space: nowrap; }
 .fb-hint .icon { width: 15px; height: 15px; }
+.fb-label { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 2px; font-size: 0.9em; white-space: nowrap; }
+.fb-label .icon { flex: none; width: 16px; height: 16px; }
 .fb-color { display: inline-grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); cursor: pointer; }
 .fb-color i { display: block; width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
 .fb-color:hover { border-color: var(--accent); }
@@ -438,30 +456,12 @@ svg .anim-skew { animation-name: md-skew; }
 /* ───────────────────────── presenter */
 .presenter { position: fixed; inset: 0; z-index: 1000; background: #0b0b10; color: #fff; outline: none; overflow: hidden; cursor: none; }
 .presenter.show-bar { cursor: default; }
-.present-stage { position: absolute; left: 50%; top: calc((100% - var(--notes-h, 0px)) / 2); width: var(--slide-w); height: var(--slide-h); transform: translate(-50%, -50%); perspective: 1600px; }
-.slide { position: absolute; inset: 0; animation-duration: 0.6s; animation-fill-mode: both; animation-timing-function: cubic-bezier(.3, .7, .2, 1); backface-visibility: hidden; }
+.present-stage { position: absolute; left: 50%; top: calc((100% - var(--notes-h, 0px)) / 2); width: var(--slide-w); height: var(--slide-h); transform: translate(-50%, -50%); overflow: hidden; }
+/* The page transitions play from script (design/transitions.js). */
+.slide { position: absolute; inset: 0; backface-visibility: hidden; }
 .slide > svg { width: 100%; height: 100%; display: block; }
 .slide-media { position: absolute; inset: 0; pointer-events: none; }
 .slide-media video { position: absolute; object-fit: cover; background: #000; pointer-events: auto; }
-.slide.in-fade, .slide.in-dissolve { animation-name: md-fade; }
-.slide.out-fade, .slide.out-dissolve { animation-name: md-out-fade; }
-.slide.in-slide { animation-name: md-in-right; } .slide.in-slide.back { animation-name: md-in-left; }
-.slide.out-slide { animation-name: md-out-fade; }
-.slide.in-push { animation-name: md-in-right; } .slide.in-push.back { animation-name: md-in-left; }
-.slide.out-push { animation-name: md-out-left; } .slide.out-push.back { animation-name: md-out-right; }
-.slide.in-cover { animation-name: md-in-up; z-index: 2; } .slide.out-cover { animation-name: md-hold; }
-.slide.in-zoom { animation-name: md-zoom; } .slide.out-zoom { animation-name: md-out-zoom; }
-.slide.in-flip { animation-name: md-in-flip; animation-delay: 0.3s; animation-duration: 0.3s; } .slide.out-flip { animation-name: md-out-flip; animation-duration: 0.3s; }
-@keyframes md-out-fade { from { opacity: 1; } to { opacity: 0; } }
-@keyframes md-in-right { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes md-in-left { from { transform: translateX(-100%); } to { transform: none; } }
-@keyframes md-out-left { to { transform: translateX(-100%); } }
-@keyframes md-out-right { to { transform: translateX(100%); } }
-@keyframes md-in-up { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes md-hold { from { opacity: 1; } to { opacity: 1; } }
-@keyframes md-out-zoom { to { opacity: 0; transform: scale(0.6); } }
-@keyframes md-in-flip { from { transform: rotateY(-90deg); } to { transform: none; } }
-@keyframes md-out-flip { to { transform: rotateY(90deg); } }
 .present-notes { position: absolute; left: 0; right: 0; bottom: 0; height: var(--notes-h, 0px); box-sizing: border-box; padding: 14px 24px; overflow-y: auto; display: none;
   background: #16161f; border-top: 1px solid #2a2a38; font-size: 18px; line-height: 1.5; white-space: pre-wrap; }
 .presenter.with-notes .present-notes { display: block; }
@@ -508,7 +508,9 @@ svg .anim-skew { animation-name: md-skew; }
 /* ───────────────────────── design dialogs */
 .size-dialog .popup-body, .export-dialog .popup-body { display: flex; flex-direction: column; gap: 10px; }
 .size-presets { flex: 1; min-height: 0; overflow-y: auto; }
-.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 8px; }
+/* every row is full: the tiles are shared out over the rows (presetRows in designdialogs.js) */
+.preset-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.preset-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .preset-tile { display: grid; grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 9px;
   background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
 .preset-tile b { font-size: 0.84em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -562,7 +564,6 @@ svg .anim-skew { animation-name: md-skew; }
 .slider input[type="range"] { flex: 1; min-width: 0; width: auto; }
 .slider output { flex: none; min-width: 34px; text-align: right; font-size: 0.82em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .slider .range-stepper { flex: 1 1 auto; min-width: 0; }
-#center > #formatbar { flex: none; }
 /* ───────────────────────── tool dock (drawing tools at the top of the left panel) */
 .tool-dock-box { flex: none; border-bottom: 1px solid var(--border); }
 .tool-dock-head { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 12px; background: color-mix(in srgb, var(--accent) 8%, var(--panel, var(--surface))); border-bottom: 1px solid var(--border); }
@@ -789,7 +790,7 @@ svg .anim-skew { animation-name: md-skew; }
 /* photo grids and styles in the side panel */
 .lib-grid.grids { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
 .lib-grid.grids .lib-tile { aspect-ratio: 10 / 7; padding: 5px; }
-.grid-tile svg { width: 100%; height: 100%; fill: color-mix(in srgb, var(--accent) 30%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 0.8; }
+.grid-tile svg rect { --ink: color-mix(in oklch, var(--t) 84%, var(--accent)); fill: var(--ink); stroke: color-mix(in srgb, var(--ink) 70%, var(--text)); stroke-width: 1; }
 .style-parts { display: flex; gap: 14px; margin: 2px 0 8px; font-size: 0.86em; }
 .style-parts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; }
@@ -815,13 +816,15 @@ svg .anim-skew { animation-name: md-skew; }
 
 /* left panel: shapes, frames, graphics and stickers share one tile — the basic shapes' size, a 20 px picture */
 #left-panel .lib-grid.compact, #left-panel .lib-grid.icons, #left-panel .lib-grid.emoji-grid, #left-panel .lib-grid.lines, #left-panel .lib-grid.grids { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-#left-panel .lib-grid.lines > .lib-tile, #left-panel .lib-grid.grids > .lib-tile { aspect-ratio: auto; height: 44px; padding: 4px; }
-#left-panel .lib-grid.lines > .lib-tile > svg, #left-panel .lib-grid.grids > .lib-tile > svg { width: 100%; height: 26px; }
+#left-panel .lib-grid.lines > .lib-tile, #left-panel .lib-grid.grids > .lib-tile { aspect-ratio: auto; height: 44px; padding: 2px; }
+#left-panel .lib-grid.lines > .lib-tile > svg { width: 100%; height: 30px; }
+#left-panel .lib-grid.grids > .lib-tile > svg { width: 100%; height: 32px; }
 /* every colour, gradient and pattern button: 8 a row, one size */
 #left-panel .swatches { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
 #left-panel .swatches > .swatch, #left-panel .swatches > .swatch-wrap, #left-panel .swatches > label { width: auto; height: auto; aspect-ratio: 1; min-width: 0; }
 #left-panel .lib-grid.compact > .lib-tile, #left-panel .lib-grid.icons > .lib-tile, #left-panel .lib-grid.emoji-grid > .lib-tile { display: grid; place-items: center; aspect-ratio: auto; width: auto; height: 44px; padding: 0; border-radius: 8px; }
-#left-panel .lib-grid.compact > .lib-tile > svg, #left-panel .lib-grid.icons > .lib-tile > svg, #left-panel .lib-grid.compact > .lib-tile > span > svg { width: 20px; height: 20px; }
+#left-panel .lib-grid.compact > .lib-tile > svg, #left-panel .lib-grid.icons > .lib-tile > svg { width: 26px; height: 26px; }
+#left-panel .lib-grid.compact > .frame-tile > svg { width: 32px; height: 32px; }
 #left-panel .lib-grid.emoji-grid .emoji-glyph { font-size: 19px; line-height: 20px; width: auto; height: 20px; }
 /* tables, charts and more: 4 a row, one size; the table picture shows its cells */
 #left-panel .lib-grid.wide { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -831,4 +834,28 @@ svg .anim-skew { animation-name: md-skew; }
 #left-panel .lib-grid.wide .grad-chip { width: 28px; height: 22px; display: block; border-radius: 6px; }
 #left-panel .lib-grid.wide .grad-chip.round { width: 26px; height: 26px; border-radius: 50%; }
 .table-icon { display: grid; grid-template-columns: repeat(var(--c), 1fr); gap: 1.5px; width: 30px; height: 26px; }
-.table-icon i { display: block; border-radius: 1px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.table-icon i { display: block; border-radius: 1px; background: color-mix(in srgb, var(--ink, var(--accent)) 38%, var(--surface)); }
+
+/* coloured pictures (ui/pictures.js): the hue --t comes with the picture, mixed with the theme's accent */
+.tint { --ink: color-mix(in oklch, var(--t) 84%, var(--accent)); color: var(--ink); }
+.tint .tint-fill { fill: color-mix(in srgb, var(--ink) 40%, var(--surface)); stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; }
+.tint .tint-line { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; }
+.tint .tint-icon { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tint .tint-icon > :first-child { fill: color-mix(in srgb, var(--ink) 20%, transparent); }
+.popup-menu .menu-item .tint, .popup-menu .menu-item .chart-picture { width: 18px; height: 18px; flex: none; }
+.chart-picture, .block-picture { display: block; }
+#left-panel .lib-grid.wide > .chart-tile > .chart-picture { width: 46px; height: 36px; }
+#left-panel .lib-grid.wide > .block-tile > .block-picture { width: 48px; height: 33px; }
+#left-panel .lib-grid.wide > .block-tile { background: color-mix(in srgb, var(--muted) 15%, var(--surface)); }
+.shape-pick .tint, .shape-pick .chart-picture { flex: none; }
+
+/* a text field with suggestions (ui/combobox.js): its arrow, and its list in the theme's colours */
+input.combo-input { padding-right: 24px !important; background-image: linear-gradient(45deg, transparent 40%, var(--accent) 40%, var(--accent) 60%, transparent 60%), linear-gradient(135deg, transparent 40%, var(--accent) 40%, var(--accent) 60%, transparent 60%) !important; background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50% !important; background-size: 4px 4px !important; background-repeat: no-repeat !important; text-overflow: ellipsis; }
+.combo-list .dd-item { content-visibility: auto; contain-intrinsic-size: auto 28px; }
+.combo-list .dd-item:not(.active):hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.combo-list .dd-item.chosen:not(.active) { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+.combo-list .dd-item.chosen.active { background: var(--accent); }
+
+/* the tool's own settings in the right panel */
+.brush-picks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.brush-picks .prop-button { width: 100%; }

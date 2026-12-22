@@ -39,7 +39,8 @@ export function fillRows(host, selector = FULL_ROW_GRIDS) {
         if (!cols || Math.abs(c - natural) < Math.abs(cols - natural) || (Math.abs(c - natural) === Math.abs(cols - natural) && c > cols)) cols = c;
       }
     } else {
-      cols = n % (natural + 1) === 0 && tileWidth(natural + 1) >= tileWidth(natural) * 0.78 ? natural + 1 : 0;
+      // Tiles with a name under them keep their width when their rows are full already.
+      cols = !(grid.matches('.wide') && n % natural === 0) && n % (natural + 1) === 0 && tileWidth(natural + 1) >= tileWidth(natural) * 0.78 ? natural + 1 : 0;
       for (let c = natural; !cols && c >= Math.max(2, Math.ceil(natural * 0.6)); c -= 1) if (n % c === 0) cols = c;
     }
     if (cols) {

@@ -6,12 +6,12 @@ The desktop app is built on Tauri 2. A Rust core, **designcore**, holds the desi
 
 ## What it does
 
-- **Start anywhere.** 36 sizes in five groups (social media, presentations, print, video and web, other) or a custom size in px, mm, cm, in or pt. 36 templates, which come in the size of the open design when added to it.
+- **Start anywhere.** 48 sizes in seven groups (social media, presentations, print, video and web, other, Naver, Daum) or a custom size in px, mm, cm, in or pt. 48 templates, which come in the size of the open design when added to it.
 - **Many kinds of element:**
   - text boxes with presets (heading, subheading, body, quote, list…) and ready-made text combinations;
   - 94 shapes in six groups (basic, stars and symbols, arrows, callouts, flowchart, math), lines and arrows (straight, elbow, curved, with ends), picture frames in 24 shapes;
   - icons, emoji, sticky notes;
-  - tables, charts (column, bar, stacked, line, area, pie, donut, progress) with data typed in or read from CSV, QR codes;
+  - tables, 56 kinds of chart with data typed in or read from CSV, QR codes, 48 ready-made pieces (cards, badges, timelines, device frames…);
   - photo grids (10 layouts of frames over the page), videos that play in the slide show, and a background sound for it.
 - **Many ways in:**
   - 20 tools for the mouse, pen and touch: select, hand, text, rectangle, rounded rectangle, ellipse, triangle, star, diamond, hexagon, heart, speech bubble, line, arrow, picture frame, pen, marker, highlighter, eraser and sticky note, in a dock at the top of the left panel (a pen's pressure changes the stroke's width);
@@ -25,12 +25,12 @@ The desktop app is built on Tauri 2. A Rust core, **designcore**, holds the desi
 - **Comments.** Comments on elements or pages, with pins on the page and a Comments tab to go to, resolve or delete them.
 - **AI.** Settings → AI connects Claude, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq, OpenRouter, Ollama, LM Studio or any OpenAI-compatible service (Cursor has no public model API: use its model's provider or a custom address). Write with AI, rewrite a text, and translate a whole design into 16 languages, in place or as a copy.
 - **Looks.** Solid colours or gradients, borders, corner radius, opacity, shadows; text effects (shadow, lift, hollow, outline, neon, echo, glitch, splice, background) and curved text; picture filters (13), adjustments, cropping and background removal; page backgrounds with colours, gradients, 24 patterns or a picture; a brand kit of colours, fonts and logos.
-- **Pages and presenting.** Pages are added, copied, hidden, reordered and renamed and deleted in the page strip of the bottom panel; Ctrl/Shift+click picks several to delete at once. Strip pages, layers, library items, templates and uploads have right-click menus. Elements have entrance animations (24 kinds: fade, rise, pop, wipe, typewriter, flip, reveal, swing, elastic…) and pages have transitions. Present full screen with speaker notes, a page counter and looping.
+- **Pages and presenting.** Pages are added, copied, hidden, reordered and renamed and deleted in the page strip of the bottom panel; Ctrl/Shift+click picks several to delete at once. Strip pages, layers, library items, templates and uploads have right-click menus. Elements have entrance animations (24 kinds: fade, rise, pop, wipe, typewriter, flip, reveal, swing, elastic…) and pages have 60 transitions. Present full screen with speaker notes, a page counter and looping.
 - **Export.** PNG, JPG, WebP (all pages or a range, at 0.5× to 4×, transparent backgrounds), PDF, PowerPoint, SVG, HTML, an animated GIF or a WebM video; several pictures come as one ZIP. **File → Print** (or the toolbar's Print) opens a print window of its own: printer, detailed page setup (paper, orientation, margins, fit, page numbers, header and footer with their positions) and a one-sheet preview. The user guide prints through the same window.
 - **Rulers and grid.** Rulers in the design's unit that follow the zoom and mark the pointer in red; a grid of dots joined by faint dashed lines.
 - **Colours.** Every colour shows as a swatch; the chooser steps R, G, B and alpha with − and +. The design's colours are listed with swatches and how often each is used, and change everywhere at once with a live preview. Page backgrounds take a custom colour, gradients edited stop by stop (linear or radial) and 24 patterns.
 - **The tutorial.** A welcome popup at start introduces the program and offers the tutorial ("Show this at start" can be turned off, also in Settings). Five lessons: basics, elements, pictures, pages and presenting, drawing and exporting. Each step points at the part of the window it is about, notices when you have done it, and can show you how ("Show me").
-- **Start page and window.** A start page of cards (sizes, templates, recent files, the lessons) that moves in 3D to the editor (13 movements). 40 themes plus your own; Korean and English.
+- **Start page and window.** A start page of cards (sizes, templates, recent files, moving backgrounds) that moves in 3D to the editor (13 movements). 40 themes plus your own; Korean and English.
 
 The user's guide is [USERSGUIDE.md](USERSGUIDE.md). The full text is [doc/UsersGuide.md](doc/UsersGuide.md) in Korean and [doc/UsersGuide.en.md](doc/UsersGuide.en.md) in English. The app shows it in its own window (F1).
 

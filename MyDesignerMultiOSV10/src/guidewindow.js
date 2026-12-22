@@ -8,6 +8,8 @@ import { showGuide } from './ui/guide.js';
 import { openPrint } from './ui/printwindow.js';
 import { helpText, loadHelp } from './help.js';
 import { escapeHtml } from './ui/dom.js';
+import { showMenu } from './ui/menu.js';
+import { installFieldMenus } from './ui/contextmenu.js';
 import { icon } from './icons.js';
 import { t, setLanguage, getLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
@@ -23,6 +25,7 @@ const desktop = native.desktop;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 let settings = loadSettings(globalThis.localStorage);
 let guide = null;
+installFieldMenus(showMenu);
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 
 const isDark = () => resolveTheme(settings.theme, prefersDark(), settings.customTheme).dark;

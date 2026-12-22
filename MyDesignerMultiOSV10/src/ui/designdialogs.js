@@ -2,6 +2,7 @@
 // Each render function takes plain params and resolves with the answer, so on the desktop it can run
 // in a window of its own (dialogwindow.js) and in the browser over the page. The camera always opens
 // over the page (the picture it takes stays in this window).
+import { KIND_ICONS } from './kinds.js';
 import { openDialog } from './dialog.js';
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
@@ -10,7 +11,6 @@ import { useWindows, runInWindow } from './winbridge.js';
 import { UNITS, toUnit, fromUnit, formatLength } from '../design/model.js';
 import { cameraStill } from '../design/photo.js';
 
-const GROUP_ICONS = { social: 'heartIcon', presentation: 'presentation', video: 'play', print: 'print', document: 'file', web: 'globe', other: 'shapes' };
 
 /** A preset's small picture: its proportions. */
 const ratioBox = (w, h) => {
@@ -18,13 +18,19 @@ const ratioBox = (w, h) => {
   return `<span class="ratio-box"><i style="width:${Math.max(4, w * k)}px;height:${Math.max(4, h * k)}px"></i></span>`;
 };
 
+/** The tiles shared out over rows of at most five, as evenly as they go: 13 → 5, 4, 4; 6 → 3, 3. */
+function presetRows(list, tile) {
+  const rows = Math.ceil(list.length / 5);
+  return Array.from({ length: rows }, (_, r) => `<div class="preset-row">${list.slice(Math.ceil((r * list.length) / rows), Math.ceil(((r + 1) * list.length) / rows)).map(tile).join('')}</div>`).join('');
+}
+
 function sizeBody(presets, current, { resize = false } = {}) {
   const groups = [...new Set(presets.map((p) => p.group))];
   const u = current.unit || 'px';
   return `<div class="size-dialog">
     <div class="size-presets" role="listbox" aria-label="${escapeHtml(t('newDesign.presets'))}">
-      ${groups.map((g) => `<h4>${icon(GROUP_ICONS[g] ?? 'shapes')}<span>${escapeHtml(t(`presetgroup.${g}`))}</span></h4>
-        <div class="preset-grid">${presets.filter((p) => p.group === g).map((p) => `<button type="button" class="preset-tile ${p.id === current.preset ? 'on' : ''}" data-preset="${p.id}" role="option" aria-selected="${p.id === current.preset}" title="${escapeHtml(t(`preset.${p.id}`))}">${ratioBox(p.width, p.height)}<b>${escapeHtml(t(`preset.${p.id}`))}</b><small>${escapeHtml(`${formatLength(p.width, p.unit)} × ${formatLength(p.height, p.unit)} ${p.unit}`)}</small></button>`).join('')}</div>`).join('')}
+      ${groups.map((g) => `<h4>${icon(KIND_ICONS[g] ?? 'shapes')}<span>${escapeHtml(t(`presetgroup.${g}`))}</span></h4>
+        <div class="preset-grid">${presetRows(presets.filter((p) => p.group === g), (p) => `<button type="button" class="preset-tile ${p.id === current.preset ? 'on' : ''}" data-preset="${p.id}" role="option" aria-selected="${p.id === current.preset}" title="${escapeHtml(t(`preset.${p.id}`))}">${ratioBox(p.width, p.height)}<b>${escapeHtml(t(`preset.${p.id}`))}</b><small>${escapeHtml(`${formatLength(p.width, p.unit)} × ${formatLength(p.height, p.unit)} ${p.unit}`)}</small></button>`)}</div>`).join('')}
     </div>
     <div class="size-custom">
       <h4>${icon('resetSize')}<span>${escapeHtml(t('newDesign.custom'))}</span></h4>

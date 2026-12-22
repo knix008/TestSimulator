@@ -86,6 +86,18 @@ pub fn presets() -> Vec<Preset> {
         px("webBanner", "other", 728.0, 90.0),
         px("mediumRectangle", "other", 300.0, 250.0),
         px("skyscraper", "other", 160.0, 600.0),
+        px("naverBlogHeader", "naver", 966.0, 300.0),
+        px("naverBlogThumbnail", "naver", 1080.0, 1080.0),
+        px("naverCafeHeader", "naver", 1080.0, 300.0),
+        px("naverStoreDetail", "naver", 860.0, 2000.0),
+        px("naverStoreThumbnail", "naver", 1000.0, 1000.0),
+        px("naverPlace", "naver", 1280.0, 960.0),
+        px("daumCafeHeader", "daum", 1100.0, 300.0),
+        px("daumCafePost", "daum", 860.0, 1200.0),
+        px("tistoryThumbnail", "daum", 1200.0, 630.0),
+        px("tistoryHeader", "daum", 1600.0, 500.0),
+        px("brunchCover", "daum", 1500.0, 1000.0),
+        px("daumBanner", "daum", 640.0, 200.0),
     ]
 }
 

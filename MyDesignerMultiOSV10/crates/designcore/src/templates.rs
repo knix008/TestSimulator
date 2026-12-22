@@ -660,6 +660,166 @@ fn phone_wallpaper(l: L) -> Value {
     ])])
 }
 
+// ───────────────────────── Korean portals: Naver and Daum
+
+const NAVER: &str = "#03c75a";
+const DAUM: &str = "#2f6bff";
+
+fn center(v: Value) -> Value {
+    with(v, json!({ "align": "center" }))
+}
+
+fn button(x: f64, y: f64, w: f64, h: f64, fill: &str, label: &str, size: f64, color: &str) -> Value {
+    with(shape("pill", x, y, w, h, fill), json!({ "text": label, "size": size, "bold": true, "color": color }))
+}
+
+fn naver_blog_header(l: L) -> Value {
+    design("naverBlogHeader", l.t("네이버 블로그 타이틀", "Naver blog header"), vec![page(bg_grad(20.0, "#e8fff1", "#b9f3d0"), vec![
+        ellipse(700.0, -90.0, 360.0, 360.0, "rgba(3,199,90,0.18)"),
+        ellipse(600.0, 170.0, 200.0, 200.0, "rgba(3,199,90,0.14)"),
+        rect(60.0, 84.0, 8.0, 132.0, NAVER),
+        with(text(92.0, 78.0, 600.0, 70.0, l.t("오늘도 기록하는 하루", "A day worth writing"), 50.0, "#14432a"), json!({ "bold": true })),
+        text(94.0, 158.0, 560.0, 40.0, l.t("일상 · 여행 · 맛집 이야기", "Life · Travel · Good food"), 26.0, "#2f7d53"),
+        emoji(770.0, 82.0, 120.0, "🌿"),
+    ])])
+}
+
+fn naver_blog_thumbnail(l: L) -> Value {
+    design("naverBlogThumbnail", l.t("네이버 블로그 썸네일", "Naver blog thumbnail"), vec![page(bg(NAVER), vec![
+        frame(60.0, 60.0, 960.0, 560.0, "rect"),
+        with(shape("roundrect", 60.0, 560.0, 960.0, 460.0, "#ffffff"), json!({ "radius": 36 })),
+        button(110.0, 610.0, 220.0, 64.0, NAVER, l.t("맛집 리뷰", "Review"), 32.0, "#ffffff"),
+        with(text(110.0, 700.0, 860.0, 200.0, l.t("줄 서서 먹는\n동네 맛집 BEST 5", "Five places worth\nstanding in line for"), 74.0, "#111827"), json!({ "bold": true, "lineHeight": 1.25 })),
+        text(110.0, 920.0, 860.0, 50.0, l.t("직접 다녀온 솔직 후기", "An honest visit, no ads"), 34.0, "#6b7280"),
+    ])])
+}
+
+fn naver_cafe_header(l: L) -> Value {
+    design("naverCafeHeader", l.t("네이버 카페 대문", "Naver cafe header"), vec![page(bg_grad(0.0, "#065f46", "#03c75a"), vec![
+        ellipse(-80.0, 120.0, 300.0, 300.0, "rgba(255,255,255,0.10)"),
+        ellipse(900.0, -110.0, 320.0, 320.0, "rgba(255,255,255,0.12)"),
+        center(heading(140.0, 66.0, 800.0, 80.0, l.t("함께 키우는 식물 모임", "Plants we grow together"), 58.0, "#ffffff")),
+        center(text(140.0, 152.0, 800.0, 40.0, l.t("초보 집사도 환영해요", "Beginners are welcome"), 28.0, "#d1fae5")),
+        button(430.0, 212.0, 220.0, 56.0, "#ffffff", l.t("가입 인사하기", "Say hello"), 26.0, "#047857"),
+        emoji(60.0, 100.0, 90.0, "🪴"),
+        emoji(930.0, 100.0, 90.0, "🌱"),
+    ])])
+}
+
+fn naver_store_detail(l: L) -> Value {
+    let w = 860.0;
+    let mut els = vec![
+        frame(0.0, 0.0, w, 760.0, "rect"),
+        center(text(60.0, 810.0, w - 120.0, 44.0, "NEW ARRIVAL", 28.0, NAVER)),
+        center(heading(60.0, 860.0, w - 120.0, 90.0, l.t("매일 쓰는 텀블러", "The everyday tumbler"), 64.0, "#111827")),
+        center(text(60.0, 960.0, w - 120.0, 50.0, l.t("하루 종일 시원하게, 가볍게", "Cold all day, light in hand"), 30.0, "#6b7280")),
+        rect(0.0, 1060.0, w, 560.0, "#f3faf6"),
+    ];
+    let points = [("snowflake", l.t("24시간 보냉", "Cold for 24 hours")), ("feather", l.t("280 g 초경량", "Only 280 g")), ("recycle", l.t("재활용 소재", "Recycled steel"))];
+    for (i, (name, label)) in points.iter().enumerate() {
+        let y = 1110.0 + i as f64 * 160.0;
+        els.push(with(shape("roundrect", 70.0, y, 720.0, 132.0, "#ffffff"), json!({ "radius": 22 })));
+        els.push(ellipse(100.0, y + 21.0, 90.0, 90.0, NAVER));
+        els.push(icon(122.0, y + 43.0, 46.0, name, "#ffffff"));
+        els.push(with(text(220.0, y + 40.0, 540.0, 56.0, label, 38.0, "#111827"), json!({ "bold": true })));
+    }
+    els.push(button(180.0, 1720.0, 500.0, 110.0, NAVER, l.t("지금 구매하기", "Buy now"), 42.0, "#ffffff"));
+    els.push(center(text(60.0, 1870.0, w - 120.0, 40.0, l.t("오후 2시 전 주문 시 당일 발송", "Ships today when ordered by 2 pm"), 26.0, "#6b7280")));
+    design("naverStoreDetail", l.t("스마트스토어 상세 페이지", "Smart store detail page"), vec![page(bg("#ffffff"), els)])
+}
+
+fn naver_store_thumbnail(l: L) -> Value {
+    design("naverStoreThumbnail", l.t("스마트스토어 대표 이미지", "Smart store main picture"), vec![page(bg("#f4f6f5"), vec![
+        with(frame(130.0, 110.0, 740.0, 640.0, "roundrect"), json!({ "radius": 40 })),
+        with(shape("burst", 690.0, 40.0, 260.0, 260.0, "#ff4d4f"), json!({ "text": "30%", "size": 66, "bold": true, "color": "#ffffff" })),
+        center(heading(60.0, 785.0, 880.0, 80.0, l.t("오늘만 특가", "Today only"), 64.0, "#111827")),
+        button(290.0, 880.0, 420.0, 76.0, NAVER, l.t("무료 배송", "Free shipping"), 38.0, "#ffffff"),
+    ])])
+}
+
+fn naver_place(l: L) -> Value {
+    design("naverPlace", l.t("네이버 플레이스 소개", "Naver place card"), vec![page(bg("#ffffff"), vec![
+        frame(0.0, 0.0, 640.0, 960.0, "rect"),
+        rect(640.0, 0.0, 16.0, 960.0, NAVER),
+        with(text(710.0, 110.0, 520.0, 80.0, l.t("카페 온기", "Cafe Warmth"), 64.0, "#111827"), json!({ "bold": true })),
+        text(710.0, 205.0, 520.0, 90.0, l.t("골목 안쪽, 조용한\n로스터리 카페", "A quiet roastery\ndown the lane"), 32.0, "#4b5563"),
+        icon(710.0, 390.0, 52.0, "clock", NAVER),
+        text(785.0, 392.0, 450.0, 50.0, "10:00 – 21:00", 34.0, "#111827"),
+        icon(710.0, 490.0, 52.0, "location", NAVER),
+        text(785.0, 492.0, 450.0, 50.0, l.t("역에서 걸어서 3분", "3 minutes from the station"), 34.0, "#111827"),
+        icon(710.0, 590.0, 52.0, "phone", NAVER),
+        text(785.0, 592.0, 450.0, 50.0, "02-000-0000", 34.0, "#111827"),
+        button(710.0, 750.0, 480.0, 100.0, NAVER, l.t("예약하기", "Book a table"), 40.0, "#ffffff"),
+    ])])
+}
+
+fn daum_cafe_header(l: L) -> Value {
+    design("daumCafeHeader", l.t("다음 카페 대문", "Daum cafe header"), vec![page(bg_grad(0.0, "#1e40af", "#38bdf8"), vec![
+        with(shape("wave", 0.0, 190.0, 1100.0, 110.0, "rgba(255,255,255,0.25)"), json!({})),
+        with(text(70.0, 62.0, 760.0, 84.0, l.t("주말 등산 클럽", "Weekend hiking club"), 62.0, "#ffffff"), json!({ "bold": true })),
+        text(74.0, 156.0, 700.0, 44.0, l.t("이번 주도 정상에서 만나요", "See you at the top this week"), 30.0, "#e0f2fe"),
+        shape("triangle", 800.0, 90.0, 260.0, 210.0, "#1e3a8a"),
+        shape("triangle", 720.0, 150.0, 190.0, 150.0, "#1d4ed8"),
+        ellipse(880.0, 30.0, 64.0, 64.0, "#fde047"),
+    ])])
+}
+
+fn daum_cafe_notice(l: L) -> Value {
+    let rules = [l.t("서로 존댓말을 써요", "Be polite to each other"), l.t("광고 글은 삭제돼요", "No advertisements"), l.t("궁금한 건 질문 게시판에", "Ask on the questions board"), l.t("사진 출처를 남겨요", "Credit your pictures")];
+    let mut els = vec![
+        rect(0.0, 0.0, 860.0, 260.0, DAUM),
+        with(text(60.0, 70.0, 740.0, 50.0, l.t("카페 공지", "CAFE NOTICE"), 34.0, "#dbeafe"), json!({ "bold": true })),
+        with(text(60.0, 122.0, 740.0, 90.0, l.t("꼭 읽어 주세요!", "Please read this"), 66.0, "#ffffff"), json!({ "bold": true })),
+    ];
+    for (i, rule) in rules.iter().enumerate() {
+        let y = 310.0 + i as f64 * 180.0;
+        els.push(with(shape("roundrect", 60.0, y, 740.0, 146.0, "#eff6ff"), json!({ "radius": 24 })));
+        els.push(with(ellipse(92.0, y + 32.0, 82.0, 82.0, DAUM), json!({ "text": format!("{}", i + 1), "size": 40, "bold": true, "color": "#ffffff" })));
+        els.push(with(text(206.0, y + 48.0, 570.0, 54.0, rule, 36.0, "#111827"), json!({ "bold": true })));
+    }
+    els.push(center(text(60.0, 1090.0, 740.0, 44.0, l.t("함께 만드는 즐거운 카페", "A cafe we make together"), 28.0, "#64748b")));
+    design("daumCafePost", l.t("다음 카페 공지", "Daum cafe notice"), vec![page(bg("#ffffff"), els)])
+}
+
+fn tistory_thumbnail(l: L) -> Value {
+    design("tistoryThumbnail", l.t("티스토리 썸네일", "Tistory thumbnail"), vec![page(bg("#18181b"), vec![
+        rect(0.0, 0.0, 24.0, 630.0, "#ff5544"),
+        with(text(90.0, 90.0, 900.0, 50.0, l.t("개발 노트 #12", "DEV NOTE #12"), 34.0, "#ff8a7d"), json!({ "bold": true, "letterSpacing": 4 })),
+        with(text(90.0, 170.0, 1000.0, 230.0, l.t("처음 만나는\n반응형 레이아웃", "Your first\nresponsive layout"), 88.0, "#ffffff"), json!({ "bold": true, "lineHeight": 1.25 })),
+        with(shape("roundrect", 90.0, 470.0, 420.0, 80.0, "#27272a"), json!({ "radius": 16 })),
+        font(text(120.0, 488.0, 380.0, 46.0, "display: grid;", 32.0, "#a7f3d0"), MONO),
+        icon(960.0, 390.0, 160.0, "code", "#ff5544"),
+    ])])
+}
+
+fn tistory_header(l: L) -> Value {
+    design("tistoryHeader", l.t("티스토리 머리 이미지", "Tistory header"), vec![page(bg("#fff4ec"), vec![
+        with(frame(1000.0, 60.0, 520.0, 380.0, "blob"), json!({})),
+        with(text(120.0, 130.0, 840.0, 110.0, l.t("느린 산책", "Slow walks"), 88.0, "#3b1d12"), json!({ "bold": true })),
+        text(124.0, 260.0, 820.0, 54.0, l.t("걷고, 보고, 적은 것들", "Things walked past and written down"), 36.0, "#9a5b3c"),
+        rect(124.0, 340.0, 120.0, 10.0, "#ff5544"),
+    ])])
+}
+
+fn brunch_cover(l: L) -> Value {
+    design("brunchCover", l.t("브런치스토리 표지", "Brunch story cover"), vec![page(bg("#f2efe9"), vec![
+        with(frame(840.0, 0.0, 660.0, 1000.0, "rect"), json!({})),
+        font(with(text(110.0, 250.0, 660.0, 260.0, l.t("퇴사하고\n바다로 갔습니다", "I quit, and went\nto the sea"), 80.0, "#22252a"), json!({ "lineHeight": 1.35 })), SERIF),
+        line(114.0, 560.0, 254.0, 560.0, "#22252a", 4.0),
+        text(110.0, 600.0, 640.0, 100.0, l.t("서른다섯, 처음으로\n쉬어 가는 이야기", "On resting for the first\ntime at thirty-five"), 34.0, "#6b665d"),
+        text(110.0, 840.0, 640.0, 44.0, l.t("글 · 바다보리", "by Barley"), 28.0, "#8d877c"),
+    ])])
+}
+
+fn daum_banner(l: L) -> Value {
+    design("daumBanner", l.t("다음 광고 배너", "Daum ad banner"), vec![page(bg_grad(0.0, "#fef3c7", "#fde68a"), vec![
+        with(text(32.0, 36.0, 400.0, 60.0, l.t("봄맞이 이사 준비", "Moving this spring?"), 42.0, "#111827"), json!({ "bold": true })),
+        text(34.0, 96.0, 400.0, 36.0, l.t("무료 견적 3분이면 끝", "A free quote in 3 minutes"), 24.0, "#92400e"),
+        button(34.0, 140.0, 150.0, 42.0, DAUM, l.t("견적 받기", "Get a quote"), 19.0, "#ffffff"),
+        emoji(478.0, 40.0, 120.0, "🚚"),
+    ])])
+}
+
 /// Every template, in the language `lang` ("ko" or anything else for English).
 pub fn list(lang: &str) -> Vec<Template> {
     let l = L(lang == "ko");
@@ -700,6 +860,18 @@ pub fn list(lang: &str) -> Vec<Template> {
         ("brainstorm", "other", brainstorm(l)),
         ("webBanner", "other", web_banner(l)),
         ("emailHeader", "other", email_header(l)),
+        ("naverBlogHeader", "naver", naver_blog_header(l)),
+        ("naverBlogThumbnail", "naver", naver_blog_thumbnail(l)),
+        ("naverCafeHeader", "naver", naver_cafe_header(l)),
+        ("naverStoreDetail", "naver", naver_store_detail(l)),
+        ("naverStoreThumbnail", "naver", naver_store_thumbnail(l)),
+        ("naverPlace", "naver", naver_place(l)),
+        ("daumCafeHeader", "daum", daum_cafe_header(l)),
+        ("daumCafeNotice", "daum", daum_cafe_notice(l)),
+        ("tistoryThumbnail", "daum", tistory_thumbnail(l)),
+        ("tistoryHeader", "daum", tistory_header(l)),
+        ("brunchCover", "daum", brunch_cover(l)),
+        ("daumBanner", "daum", daum_banner(l)),
     ];
     all.into_iter()
         .map(|(id, category, design)| Template {
@@ -726,8 +898,11 @@ mod tests {
     fn every_template_is_a_valid_design_in_both_languages() {
         for lang in ["ko", "en"] {
             let all = list(lang);
-            // 36 fills whole rows of 2, 3, 4, 6, 9 or 12 on the start page and in the panel.
-            assert_eq!(all.len(), 36, "{}", all.len());
+            // 48 fills whole rows of 2, 3, 4, 6, 8, 12 or 16 on the start page and in the panel.
+            assert_eq!(all.len(), 48, "{}", all.len());
+            for portal in ["naver", "daum"] {
+                assert_eq!(all.iter().filter(|t| t.category == portal).count(), 6, "{portal}");
+            }
             let mut ids: Vec<_> = all.iter().map(|t| t.id).collect();
             ids.sort();
             ids.dedup();

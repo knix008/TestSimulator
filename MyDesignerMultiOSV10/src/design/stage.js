@@ -438,6 +438,8 @@ export class DesignView {
     this.finishTextEdit();
     this.tool = tool;
     this.toolOptions = options;
+    // A tool that makes something works on nothing selected: the panel shows the tool's own settings.
+    if (!['select', 'hand'].includes(tool) && this.selection.length) this.select([]);
     this.el.dataset.tool = tool.split(':')[0];
     this.hooks.onTool?.(tool);
   }
@@ -449,14 +451,26 @@ export class DesignView {
     s.addEventListener('pointerdown', (e) => this.onDown(e));
     s.addEventListener('dblclick', (e) => this.onDouble(e));
     s.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('textarea')) return;
+      if (e.target.closest('textarea')) return; // typing: the text field's own menu (app.js)
+      if (this.editing) this.finishTextEdit();
       const i = this.pageAt(e.clientX, e.clientY);
       if (i >= 0 && i !== this.current) this.setPage(i);
+      const guide = e.target.closest('[data-guide]');
+      if (guide) { this.hooks.onAidContext?.(e, { axis: guide.dataset.guide, index: Number(guide.dataset.guideIndex) }); return; }
+      const pin = e.target.closest('[data-comment-pin]');
+      if (pin) { this.hooks.onPinContext?.(e, pin.dataset.commentPin); return; }
+      if (e.target.closest('.page-head')) { this.hooks.onPageContext?.(e, i); return; }
       const p = this.toPage(e.clientX, e.clientY);
       const hit = i >= 0 ? this.hit(p) : null;
-      if (hit && !this.selection.includes(hit.id)) this.select([hit.id]);
+      // The menu is for what is under the pointer: an element (selected now), the selection when the
+      // pointer is inside its box, or the page.
+      if (hit) { if (!this.selection.includes(hit.id)) this.select([hit.id]); } else if (this.selection.length) {
+        const box = unionBounds(this.selected());
+        if (!box || p.x < box.x || p.y < box.y || p.x > box.x + box.w || p.y > box.y + box.h) this.select([]);
+      }
       this.hooks.onContext?.(e, hit);
     });
+    for (const ruler of this.el.querySelectorAll('.ruler, .ruler-corner')) ruler.addEventListener('contextmenu', (e) => this.hooks.onAidContext?.(e, null));
     s.addEventListener('wheel', (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
@@ -958,25 +972,27 @@ export class DesignView {
     }, (ev, moved) => {
       ghost.remove();
       const scale = Math.min(this.design.width, this.design.height) / 1080;
+      // The tool's settings (the right panel shows them while the tool is in use).
+      const set = this.hooks.toolProps?.(tool) ?? {};
       let el;
       if (isLine) {
         const end = moved ? p1 : { x: p0.x + 300 * scale, y: p0.y };
-        el = makeElement('line', { x1: p0.x, y1: p0.y, x2: end.x, y2: end.y, stroke: this.toolOptions.color ?? '#1f2430', strokeWidth: Math.max(2, 6 * scale), endCap: tool === 'arrow' ? 'arrow' : this.toolOptions.endCap ?? 'none' });
+        el = makeElement('line', { x1: p0.x, y1: p0.y, x2: end.x, y2: end.y, ...set });
         syncLineBox(el);
       } else {
         const box = moved && Math.abs(p1.x - p0.x) > 4 ? { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) } : null;
         if (tool === 'text') {
-          el = makeElement('text', { text: '', size: Math.round(40 * scale), x: p0.x, y: p0.y, w: box?.w ?? 500 * scale });
+          el = makeElement('text', { text: '', ...set, x: p0.x, y: p0.y, w: box?.w ?? 500 * scale });
           fitTextHeight(el);
         } else if (tool === 'frame') {
           const s = 360 * scale;
-          el = makeElement('frame', { mask: 'rect', x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? s });
+          el = makeElement('frame', { ...set, x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? s });
         } else if (tool === 'sticky') {
           const s = 300 * scale;
-          el = makeElement('shape', { shape: 'rect', fill: this.toolOptions.color ?? '#fef08a', color: '#1f2937', size: Math.round(32 * scale), text: '', x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? s, shadow: { x: 0, y: 6 * scale, blur: 18 * scale, color: 'rgba(0,0,0,0.22)' } });
+          el = makeElement('shape', { ...set, text: '', x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? s });
         } else {
           const s = 260 * scale;
-          el = makeElement('shape', { shape: tool.slice(6), fill: this.toolOptions.color ?? '#8b5cf6', x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? (box ? box.h : s) });
+          el = makeElement('shape', { ...set, shape: tool.slice(6), x: box?.x ?? p0.x - s / 2, y: box?.y ?? p0.y - s / 2, w: box?.w ?? s, h: box?.h ?? (box ? box.h : s) });
           if (box && box.h < 4) el.h = el.w;
         }
       }
@@ -1108,7 +1124,8 @@ export class DesignView {
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this.finishTextEdit(); }
       ev.stopPropagation();
     });
-    area.addEventListener('blur', () => setTimeout(() => { if (this.editing?.area === area && document.activeElement !== area) this.finishTextEdit(); }, 0));
+    // (The field's own context menu is no reason to stop typing.)
+    area.addEventListener('blur', () => setTimeout(() => { if (this.editing?.area === area && document.activeElement !== area && !document.activeElement?.closest?.('.menu-layer')) this.finishTextEdit(); }, 0));
     area.focus();
     area.select();
     this.hooks.onEditText?.(true);
@@ -1174,8 +1191,8 @@ export class DesignView {
     this.hooks.onSelect?.();
   }
 
-  /** A table cell typed in place (double click): the cell under the pointer. */
-  startCellEdit(el, p) {
+  /** The cell of a table at a page point: { r, c, x, y, widths, heights, cols }. */
+  cellAt(el, p) {
     const rows = el.rows;
     const cols = Math.max(1, ...rows.map((r) => r.length));
     const widths = (el.colW?.length === cols ? el.colW : Array(cols).fill(1 / cols)).map((f) => f * el.w);
@@ -1192,6 +1209,13 @@ export class DesignView {
     let y = el.y;
     let r = 0;
     while (r < rows.length - 1 && local.y > y + heights[r]) { y += heights[r]; r += 1; }
+    return { r, c, x, y, widths, heights, cols };
+  }
+
+  /** A table cell typed in place (double click): the cell under the pointer. */
+  startCellEdit(el, p) {
+    const { rows } = el;
+    const { r, c, x, y, widths, heights, cols } = this.cellAt(el, p);
     const area = document.createElement('textarea');
     area.className = 'text-editor cell-editor';
     area.value = rows[r]?.[c] ?? '';
@@ -1230,7 +1254,8 @@ export class DesignView {
         }
       }
     });
-    area.addEventListener('blur', () => done(true));
+    // Another window taking the keyboard (the menu window) leaves the cell open.
+    area.addEventListener('blur', () => { if (document.activeElement !== area) done(true); });
   }
 
   // ───────────────────────── cropping
