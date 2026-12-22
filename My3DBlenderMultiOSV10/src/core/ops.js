@@ -52,6 +52,7 @@ import { voxelRemesh } from './remesh.js';
 import { unwrapSeams, uvOverlap } from './unwrap.js';
 import { FIELD_KINDS, setFieldImages } from './fields.js';
 import { bakeEverything, enterHairEdit, registerPhysicsOps } from './physicsops.js';
+import { registerSelectionOps } from './selectionops.js';
 import { clearSimCache,defaultDynamicPaint, defaultLiquidDomain, defaultLiquidFlow, defaultSmokeDomain, defaultSmokeFlow } from './simulation.js';
 import { defaultCollision } from './clothsettings.js';
 import { clearCaches,defaultCloth, defaultField, defaultParticles, defaultRigidBody, defaultRigidWorld, defaultSoftBody } from './physics.js';
@@ -1176,6 +1177,10 @@ registerSequencerOps(register);
 // ─────────────── simulations, boid brains and hair by hand
 
 registerPhysicsOps(register);
+
+// ─────────────── the quick part of the context menu: materials and lights of everything selected
+
+registerSelectionOps(register);
 
 // ─────────────── light probes
 

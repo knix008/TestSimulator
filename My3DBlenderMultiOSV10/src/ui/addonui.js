@@ -33,8 +33,11 @@ export function addonControls(app, items, id, off = false) {
   });
 }
 
-/** The add-ons' panels for one editor, as sections to append. */
-export const addonPanelSections = (app, space) => addonPanels(space).map((p) => panel(`addon-${p.id}`, p.category && p.category !== p.title ? `${p.category} · ${p.title}` : p.title, addonControls(app, p.draw(), `addon-${p.id}`), { icon: 'library', closed: p.closed }));
+/** The reference's name (bl_context) of each tab of the properties editor. */
+export const PROPERTIES_CONTEXT = { render: 'render', output: 'output', viewlayer: 'view_layer', scene: 'scene', world: 'world', collection: 'collection', texture: 'texture', object: 'object', modifiers: 'modifier', particles: 'particle', physics: 'physics', constraints: 'constraint', effects: 'shaderfx', data: 'data', material: 'material' };
+
+/** The add-ons' panels for one editor, as sections to append; `context` a tab of the properties editor. */
+export const addonPanelSections = (app, space, context = null) => addonPanels(space, context).map((p) => panel(`addon-${p.id}`, p.category && p.category !== p.title ? `${p.category} · ${p.title}` : p.title, addonControls(app, p.draw(), `addon-${p.id}`), { icon: 'library', closed: p.closed }));
 
 /** What an add-on drew for a menu, as menu entries. */
 export function addonMenuEntries(app, items) {

@@ -128,11 +128,16 @@ describe('denoiser settings and node', () => {
     assert.equal(runs, 4);
   });
   test('only trees with a neural Denoise node ask for the network', () => {
+    // The Denoise node of now always runs the network; the older one, which files from before still hold, only when set to.
     const node = createNode('CMP_DENOISE', 0, 0);
-    assert.equal(node.values.method, 'NEURAL');
+    assert.equal(node.values.method, undefined);
     assert.equal(wantsDenoiser({ nodes: [node] }), true);
     assert.equal(wantsDenoiser({ nodes: [{ ...node, muted: true }] }), false);
-    assert.equal(wantsDenoiser({ nodes: [{ ...node, values: { ...node.values, method: 'SMOOTH' } }] }), false);
+    const older = createNode('CMP_DENOISE_V1', 0, 0);
+    assert.equal(older.values.method, 'NEURAL');
+    assert.equal(wantsDenoiser({ nodes: [older] }), true);
+    assert.equal(wantsDenoiser({ nodes: [{ ...older, values: { ...older.values, method: 'SMOOTH' } }] }), false);
     assert.equal(wantsDenoiser({ nodes: [{ type: 'GROUP', group: { graph: { nodes: [node] } } }] }), true);
+    assert.equal(wantsDenoiser({ nodes: [{ type: 'CMP_BLUR' }] }), false);
   });
 });

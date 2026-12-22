@@ -16,7 +16,7 @@ import { savePicture } from './screenshots.js';
 /** Panels beside what an editor shows. */
 const SIDES = '.sidebar-n, .code-side, .side-panel';
 /** Blender's kinds of editors, and the ones here that each goes through. */
-export const SPACES = { VIEW_3D: ['view3d'], IMAGE_EDITOR: ['image', 'uv'], NODE_EDITOR: ['nodes'], SEQUENCE_EDITOR: ['sequencer'], CLIP_EDITOR: ['clip'], DOPESHEET_EDITOR: ['dopesheet', 'timeline'], GRAPH_EDITOR: ['graph'], NLA_EDITOR: ['nla'], TEXT_EDITOR: ['text'], CONSOLE: ['console'], INFO: ['info'], OUTLINER: ['outliner'], PROPERTIES: ['properties'], FILE_BROWSER: ['assets'], SPREADSHEET: ['spreadsheet'] };
+export const SPACES = { VIEW_3D: ['view3d'], IMAGE_EDITOR: ['image', 'uv'], NODE_EDITOR: ['nodes'], SEQUENCE_EDITOR: ['sequencer'], CLIP_EDITOR: ['clip'], DOPESHEET_EDITOR: ['dopesheet', 'timeline'], GRAPH_EDITOR: ['graph'], NLA_EDITOR: ['nla'], TEXT_EDITOR: ['text'], CONSOLE: ['console'], INFO: ['info'], OUTLINER: ['outliner'], PROPERTIES: ['properties'], FILE_BROWSER: ['files', 'assets'], SPREADSHEET: ['spreadsheet'] };
 const SPACE_KEYS = { F2: 'CLIP_EDITOR', F3: 'NODE_EDITOR', F4: 'CONSOLE', F5: 'VIEW_3D', F6: 'GRAPH_EDITOR', F7: 'PROPERTIES', F8: 'SEQUENCE_EDITOR', F9: 'OUTLINER', F10: 'IMAGE_EDITOR', F11: 'TEXT_EDITOR', F12: 'DOPESHEET_EDITOR' };
 export const spaceKey = (e) => (e.shiftKey && !e.ctrlKey && !e.altKey ? SPACE_KEYS[e.key] ?? null : null);
 

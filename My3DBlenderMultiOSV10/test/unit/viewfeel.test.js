@@ -136,10 +136,15 @@ test('Select all, none and invert change only what can be seen and selected; a h
 
 test('Selecting is a light undo step: undo and redo across select, move, select, delete give back every state exactly', () => {
   const doc = createDefaultScene();
+  // The default scene starts with the cube selected: nothing is, so that selecting it is a change. Select All leaves the camera, which cannot be
+  // clicked, so that the delete leaves something to select afterwards.
+  doc.selected = [];
+  doc.activeId = null;
+  const [cube, light, camera] = doc.objects;
+  camera.hideSelect = true;
   const history = new History();
   const ctx = { doc, history };
   history.reset(doc);
-  const [cube, light, camera] = doc.objects;
   const states = [serialize(doc)];
   const step = (id, props) => { run(ctx, id, props); states.push(serialize(ctx.doc)); };
   step('object.select_set', { id: cube.id });

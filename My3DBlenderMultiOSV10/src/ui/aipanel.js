@@ -153,6 +153,10 @@ export function createAiPanel(app, { allowed }) {
     rebuild() { footKey = null; drawn.clear(); holder.replaceChildren(sidePanel({ id: 'ai', side: 'right', icon: 'ai', title: () => t('AI Assistant', 'AI 도우미'), body, store: settings, onChange: () => { app.saveSettings(); app.invalidate(); } })); drawState(); draw(); panel.sync(); },
     sync() { holder.style.display = settings.aiOpen ? '' : 'none'; app.invalidate(); },
     focus() { input.focus(); },
+    /** Puts words in the box for the user to finish, the cursor after them. */
+    prefill(text) { input.value = text; input.focus(); input.setSelectionRange(text.length, text.length); },
+    /** Whether a question sent now would reach an AI. */
+    ready: () => Boolean(ai.current()) && ai.state.status === 'ready',
   };
   panel.rebuild();
   return panel;

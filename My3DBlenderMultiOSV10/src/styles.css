@@ -1154,3 +1154,24 @@ input, textarea { user-select: text; }
 .light-thumb img { display: block; height: 44px; max-width: 88px; border-radius: 4px; cursor: pointer; }
 .light-thumb .icon-btn { position: absolute; top: 1px; right: 1px; width: 15px; height: 15px; background: rgba(0, 0, 0, .55); color: #fff; }
 .keymap-row > svg.ico, .keyitem-op svg.ico, .file-row > svg.ico, .light-label svg.ico { flex: none; color: var(--tone, currentColor); }
+
+/* File Browser editor */
+.file-browser { position: absolute; inset: 0; display: flex; min-height: 0; background: var(--panel); }
+.fb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fb-crumbs { display: flex; align-items: center; gap: 2px; padding: 4px 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.fb-crumb { background: none; border: 0; color: var(--text); padding: 2px 5px; border-radius: 3px; cursor: pointer; font: inherit; }
+.fb-crumb:hover { background: var(--hover, rgba(255,255,255,0.08)); }
+.fb-list { flex: 1; min-height: 0; overflow-y: auto; outline: none; padding: 2px 0; }
+.fb-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 72px 150px; align-items: center; gap: 6px; padding: 3px 10px; cursor: default; user-select: none; }
+.fb-row:hover { background: rgba(255,255,255,0.05); }
+.fb-row.on { background: var(--accent); color: #111; }
+.fb-row.dim { opacity: 0.55; }
+.fb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-size, .fb-date { color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; overflow: hidden; }
+.fb-row.on .fb-size, .fb-row.on .fb-date { color: #222; }
+.fb-note { padding: 3px 10px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); min-height: 18px; }
+.fb-places { display: flex; flex-direction: column; gap: 1px; padding: 4px; }
+.fb-place { display: flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--text); padding: 4px 6px; border-radius: 3px; cursor: pointer; text-align: left; font: inherit; }
+.fb-place:hover { background: rgba(255,255,255,0.06); }
+.fb-place.on { background: var(--accent); color: #111; }
+@container (max-width: 520px) { .fb-row { grid-template-columns: 18px minmax(0, 1fr) 64px; } .fb-date { display: none; } }

@@ -56,6 +56,7 @@ import { bonePanels } from '../bonepanels.js';
 import { createMeshUi } from '../meshui.js';
 import { createParticleUi } from '../particleui.js';
 import { createPhysicsMenus } from '../physicstools.js';
+import { createSelectionMenu } from '../selectionmenu.js';
 
 const DEG = Math.PI / 180;
 const MODE_ICON = { OBJECT: 'object', EDIT: 'mesh', SCULPT: 'tool-brush', VERTEX_PAINT: 'tool-brush', WEIGHT_PAINT: 'tool-brush', TEXTURE_PAINT: 'tool-brush', POSE: 'armature', PAINT_GPENCIL: 'gpencil', SCULPT_GPENCIL: 'gp-smooth', VERTEX_GPENCIL: 'vertex-paint', WEIGHT_GPENCIL: 'mod-weight', PARTICLE_EDIT: 'particles', SCULPT_CURVES: 'hair' };
@@ -1653,31 +1654,44 @@ export function createView3D(app, el, area) {
     return [opItem('object.select_all', { action: 'SELECT' }), opItem('object.select_all', { action: 'DESELECT' }, t('Select None', '선택 해제')), opItem('object.select_all', { action: 'INVERT' }, t('Invert', '반전')), ...(app.doc.mode === 'OBJECT' ? objects.selectItems() : [])];
   };
   const algoItem = (id, props, label) => ({ ...opItem(id, props, label), onClick: () => runAlgo(app, id, props) });
-  const objectItems = () => [
-    { label: t('Transform', '트랜스폼'), icon: 'tool-transform', items: views.transformItems() },
-    { label: t('Clear', '지우기'), icon: 'reset', items: [opItem('object.location_clear'), opItem('object.rotation_clear'), opItem('object.scale_clear'), opItem('object.origin_clear')] },
-    { label: t('Apply', '적용'), icon: 'check', items: [opItem('object.transform_apply'), opItem('object.visual_transform_apply'), ...objects.applyItems()] },
-    { label: t('Snap', '스냅'), icon: 'snap', items: views.snapItems() }, opItem('view3d.copybuffer'), opItem('view3d.pastebuffer'),
-    opItem('object.origin_set'),
-    null,
-    opItem('object.duplicate'), { ...opItem('object.duplicate_move_linked'), onClick: duplicateLinked }, opItem('object.join'), opItem('object.join_shapes'),
-    null,
-    ...objects.objectItems(),
-    null,
-    opItem('object.shade_smooth'), opItem('object.shade_flat'), opItem('object.convert_mesh'),
+  const quick = createSelectionMenu(app, { opItem, addItems });
+  // What is selected and what is done most with it come first; with nothing selected there is nothing for the object tools to work on.
+  // What is selected and what is done most with it come first; with nothing selected there is nothing for the object tools to work on. The menu keeps
+  // to the height of a window: the tools used now and then wait one level down.
+  const objectItems = () => (app.doc.selected.length ? [...quick.selected(), null, ...objectTools({ fold: true })] : quick.nothing());
+  const objectTools = ({ fold = false } = {}) => {
+    const basics = [
+      { label: t('Transform', '트랜스폼'), icon: 'tool-transform', items: views.transformItems() },
+      { label: t('Clear', '지우기'), icon: 'reset', items: [opItem('object.location_clear'), opItem('object.rotation_clear'), opItem('object.scale_clear'), opItem('object.origin_clear')] },
+      { label: t('Apply', '적용'), icon: 'check', items: [opItem('object.transform_apply'), opItem('object.visual_transform_apply'), ...objects.applyItems()] },
+      { label: t('Snap', '스냅'), icon: 'snap', items: views.snapItems() }, opItem('view3d.copybuffer'), opItem('view3d.pastebuffer'),
+      opItem('object.origin_set'),
+    ];
+    const copies = [opItem('object.duplicate'), { ...opItem('object.duplicate_move_linked'), onClick: duplicateLinked }, opItem('object.join')];
+    const shading = [opItem('object.shade_smooth'), opItem('object.shade_flat')];
+    const reshape = [
+      opItem('object.convert_mesh'),
       { ...opItem('object.voxel_size_edit'), onClick: () => startVoxelSize() }, opItem('object.voxel_remesh'),
-    { ...opItem('object.quadriflow_remesh'), testid: 'menu-quad-remesh', onClick: () => openQuadRemesh(app) },
-    ...(activeObject(app.doc)?.type === 'SURFACE' ? [{ label: t('Trims', '트림'), icon: 'curve', items: [algoItem('surface.trim_add', { shape: 'CIRCLE' }, t('Add Circle', '원 추가')), algoItem('surface.trim_add', { shape: 'SQUARE' }, t('Add Square', '사각형 추가')), algoItem('surface.trim_from_curve', { method: 'NEAREST' }, t('From Selected Curve', '선택한 커브로')), algoItem('surface.trim_from_curve', { method: 'PROJECT' }, t('From Selected Curve, Along Its Z', '선택한 커브로, 커브 Z 방향')), null, algoItem('surface.trim_remove')] }] : []),
-    null,
-    { label: t('Animation', '애니메이션'), icon: 'keyframe', items: [opItem('anim.keyframe_insert'), opItem('anim.keyframe_delete'), opItem('anim.keyframe_clear'), null, opItem('object.paths_calculate', { start: app.doc.frameStart, end: app.doc.frameEnd }), opItem('object.paths_clear'), opItem('object.onion_set')] },
-    { label: t('Instancing', '인스턴싱'), icon: 'duplicate', items: [opItem('object.instancer_set', { mode: 'VERTS' }, t('On Vertices', '꼭짓점에')), opItem('object.instancer_set', { mode: 'FACES' }, t('On Faces', '면에')), opItem('object.instancer_set', { mode: 'NONE' }, t('Off', '끄기')), null, opItem('object.instances_make_real'), opItem('object.duplicates_make_real'), opItem('object.make_dupli_face')] },
-    { label: t('Asset', '애셋'), icon: 'bookmark', items: objectAssetItems(app) },
-    { label: t('Rigid Body', '강체'), icon: 'physics', items: [opItem('rigidbody.object_add', { type: 'ACTIVE' }, t('Add Active', '활성 추가')), opItem('rigidbody.object_add', { type: 'PASSIVE' }, t('Add Passive', '수동 추가')), opItem('rigidbody.object_remove'), null, ...physicsMenus.rigid()] },
-    ...physicsMenus.systems(),
-    null,
-    { label: t('Show/Hide', '보이기·숨기기'), icon: 'eye', testid: 'menu-show-hide', items: objects.showItems() }, opItem('object.delete'),
-  ];
-  const contextItems = () => (paint.active() ? paint.contextItems() : strands.active() ? strands.contextItems() : bones.active() ? bones.contextItems() : points.active() ? points.contextItems() : meshes.active() ? meshes.context() : objectItems());
+      { ...opItem('object.quadriflow_remesh'), testid: 'menu-quad-remesh', onClick: () => openQuadRemesh(app) },
+      ...(activeObject(app.doc)?.type === 'SURFACE' ? [{ label: t('Trims', '트림'), icon: 'curve', items: [algoItem('surface.trim_add', { shape: 'CIRCLE' }, t('Add Circle', '원 추가')), algoItem('surface.trim_add', { shape: 'SQUARE' }, t('Add Square', '사각형 추가')), algoItem('surface.trim_from_curve', { method: 'NEAREST' }, t('From Selected Curve', '선택한 커브로')), algoItem('surface.trim_from_curve', { method: 'PROJECT' }, t('From Selected Curve, Along Its Z', '선택한 커브로, 커브 Z 방향')), null, algoItem('surface.trim_remove')] }] : []),
+    ];
+    const extras = [
+      { label: t('Animation', '애니메이션'), icon: 'keyframe', items: [opItem('anim.keyframe_insert'), opItem('anim.keyframe_delete'), opItem('anim.keyframe_clear'), null, opItem('object.paths_calculate', { start: app.doc.frameStart, end: app.doc.frameEnd }), opItem('object.paths_clear'), opItem('object.onion_set')] },
+      { label: t('Instancing', '인스턴싱'), icon: 'duplicate', items: [opItem('object.instancer_set', { mode: 'VERTS' }, t('On Vertices', '꼭짓점에')), opItem('object.instancer_set', { mode: 'FACES' }, t('On Faces', '면에')), opItem('object.instancer_set', { mode: 'NONE' }, t('Off', '끄기')), null, opItem('object.instances_make_real'), opItem('object.duplicates_make_real'), opItem('object.make_dupli_face')] },
+      { label: t('Asset', '애셋'), icon: 'bookmark', items: objectAssetItems(app) },
+      { label: t('Rigid Body', '강체'), icon: 'physics', items: [opItem('rigidbody.object_add', { type: 'ACTIVE' }, t('Add Active', '활성 추가')), opItem('rigidbody.object_add', { type: 'PASSIVE' }, t('Add Passive', '수동 추가')), opItem('rigidbody.object_remove'), null, ...physicsMenus.rigid()] },
+      ...physicsMenus.systems(),
+    ];
+    const ends = [
+      { label: t('Show/Hide', '보이기·숨기기'), icon: 'eye', testid: 'menu-show-hide', items: objects.showItems() }, opItem('object.delete'),
+    ];
+    if (!fold) return [...basics, null, ...copies, opItem('object.join_shapes'), null, ...objects.objectItems(), null, ...shading, ...reshape, null, ...extras, null, ...ends];
+    const more = [opItem('object.join_shapes'), null, ...objects.objectItems(), null, ...reshape, null, ...extras];
+    return [...basics, null, ...copies, null, ...shading, null, { label: t('More Tools', '그 밖의 도구'), icon: 'tool', testid: 'menu-more-tools', items: more }, null, ...ends];
+  };
+  const modeItems = () => (paint.active() ? paint.contextItems() : strands.active() ? strands.contextItems() : bones.active() ? bones.contextItems() : points.active() ? points.contextItems() : meshes.active() ? meshes.context() : null);
+  // Every mode's menu ends with the AI, asked about what is selected there.
+  const contextItems = () => { const mode = modeItems(); return mode ? [...mode, null, quick.ai()] : objectItems(); };
 
   // ── Header
   let headerEl = null;
@@ -1707,7 +1721,7 @@ export function createView3D(app, el, area) {
       menuTitle(t('View', '뷰'), viewItems, 'menu-view'),
       paint.active() ? paint.titles() : points.hair.active() && !selectItems().length ? null : menuTitle(t('Select', '선택'), selectItems, 'menu-select'),
       paint.active() || strands.active() || ((points.active() || bones.active()) && !addItems().length) ? null : menuTitle(t('Add', '추가'), addItems, 'menu-add'),
-      paint.active() ? null : strands.active() ? menuTitle(t('Hair', '헤어'), () => strands.mainItems(), 'menu-object') : bones.active() ? menuTitle(bones.title(), () => [...bones.mainItems(), ...toolMenu(app)], 'menu-object') : points.active() ? menuTitle(points.title(), () => points.mainItems(), 'menu-object') : menuTitle(editing ? t('Mesh', '메시') : t('Object', '오브젝트'), () => [...(editing ? meshes.menu() : objectItems()), ...points.objectItems(), ...toolMenu(app)], 'menu-object'),
+      paint.active() ? null : strands.active() ? menuTitle(t('Hair', '헤어'), () => strands.mainItems(), 'menu-object') : bones.active() ? menuTitle(bones.title(), () => [...bones.mainItems(), ...toolMenu(app)], 'menu-object') : points.active() ? menuTitle(points.title(), () => points.mainItems(), 'menu-object') : menuTitle(editing ? t('Mesh', '메시') : t('Object', '오브젝트'), () => [...(editing ? meshes.menu() : objectTools()), ...points.objectItems(), ...toolMenu(app)], 'menu-object'),
       h('span', { className: 'hdr-fill' }),
       h('button', { type: 'button', className: `hdr-btn${(doc.orientation ?? 'GLOBAL') !== 'GLOBAL' ? ' on' : ''}`, title: `${t('Transform Orientation', '트랜스폼 방향')}: ${enumName(doc.orientation ?? 'GLOBAL')} (,)`, dataset: { testid: 'orientation' }, onClick: (e) => openMenuBelow(e.currentTarget, views.orientationItems()) }, icon('orientation', 14)),
       h('button', { type: 'button', className: `hdr-btn${(doc.pivot ?? 'MEDIAN_POINT') !== 'MEDIAN_POINT' ? ' on' : ''}`, title: `${t('Pivot Point', '피벗')}: ${enumName(doc.pivot ?? 'MEDIAN_POINT')} (.)`, dataset: { testid: 'pivot-button' }, onClick: (e) => openMenuBelow(e.currentTarget, views.pivotItems()) }, icon('pivot', 14)),

@@ -32,6 +32,7 @@ import { createNodeMenus, nodeKey } from '../nodemenus.js';
 import { nodePanels } from '../nodepanels.js';
 import { compositorPreviews, paintPreview, shaderPreview } from '../nodepreview.js';
 import { createBackdrop } from '../nodebackdrop.js';
+import { addonPanelSections } from '../addonui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SOCKET_COLOR = { VALUE: '#a1a1a1', COLOR: '#c7c729', VECTOR: '#6363c7', SHADER: '#63c763', GEOMETRY: '#00d6a3', IMAGE: '#c7a229', INT: '#598c5c', BOOLEAN: '#cca6d6', STRING: '#70b2ff', ROTATION: '#a663c7', MATRIX: '#b83385', MENU: '#666666', OBJECT: '#ed9e5c', COLLECTION: '#f5f5f5', MATERIAL: '#eb7582', TEXTURE: '#9e4fa3', BUNDLE: '#c7c7c7', CLOSURE: '#8fb3a5' };
@@ -624,7 +625,7 @@ export function createNodeEditor(app, el, area) {
     const now = JSON.stringify([key, ids(), s && activeNode(app.doc, s.graph)?.id, state.backdrop, state.backZoom, state.backX, state.backY, app.doc.compositorBorder, app.settings.nodeSnap, app.settings.nodeAutoOffset, s?.hosts.at(-1)?.group.graph.interface, app.ctx.nodeColorPresets, notes.key()]);
     if (now === sideKey) return;
     sideKey = now;
-    sideBody.replaceChildren(...nodePanels(app, { space: s, state, changed, rebuild, op, can, backdrop, nodeProps: (node) => (node.collapsed || node.hideOptions ? nodeProps(node, NODE_TYPES[node.type], s.graph, s.kind) : []) }), ...notes.panels());
+    sideBody.replaceChildren(...nodePanels(app, { space: s, state, changed, rebuild, op, can, backdrop, nodeProps: (node) => (node.collapsed || node.hideOptions ? nodeProps(node, NODE_TYPES[node.type], s.graph, s.kind) : []) }), ...notes.panels(), ...addonPanelSections(app, 'NODE_EDITOR'));
   }
   applyView();
   buildNodes();

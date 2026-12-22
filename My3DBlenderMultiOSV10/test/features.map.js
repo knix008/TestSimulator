@@ -56,6 +56,25 @@ export const FEATURE_TESTS = {
     'ops › every visible operator property has names in both languages',
     'web › language button switches the interface to Korean and back',
   ],
+  'ui.selection_menu': [
+    'selectionmenu › the head names the one selected thing and its kind, or how many there are',
+    'selectionmenu › the requests fit what is selected: the scene, a mesh, a light, a camera, several, edit mode',
+    'selectionmenu › a material goes to every selected object that has slots, as one step that undo takes back',
+    'selectionmenu › the type and power of every selected light change; other objects are left alone',
+    'web › Context menu: what is selected comes first, with what its kind needs; with nothing selected, adding',
+  ],
+  'ui.ai_assistant': [
+    'ai › Ollama, Claude, Claude Code, Cursor and others can be chosen',
+    'ai › the scene is described with names, places and what is selected',
+    'ai › a script runs as one undo step',
+    'ai › a failed script leaves nothing behind, and its error goes back for another try',
+    "ai › operators that are the user's are refused to scripts",
+    'selectionmenu › the AI is told the names exactly, quoted, with their kinds, and how many more there are',
+    'selectionmenu › a request names the selection and the frame range; questions say not to change anything; "..." ones are only written',
+    'selectionmenu › in Korean the requests are Korean, and particles follow 오브젝트 rather than the names',
+    'web › AI: the assistant builds in the scene, corrects itself, and one undo takes it back',
+    'web › Context menu: the AI is asked about the selected object by name; its script is one undo step; "..." waits for words',
+  ],
   'ui.preferences': [
     'web › preferences and about open and close; preferences change the undo limit',
     'web › Preferences: the settings really work: right-drag, speeds, wheel direction, grid, axis widget, left drag',
@@ -69,6 +88,7 @@ export const FEATURE_TESTS = {
     'web › Keymap editor: a new key runs the operator, the old one stops, reset brings it back',
   ],
   'ui.addons': [
+    'pyui › panels go to the editor they name, and in the properties editor to the tab they name',
     'editors › Add Gear: on, used, off',
     'editors › a JavaScript add-on',
     'editors › a broken add-on is an error to show, and leaves nothing behind',
@@ -86,6 +106,10 @@ export const FEATURE_TESTS = {
     'web › Asset Browser: previews draw, a double-click gives the selection a material and adds an object',
   ],
   'ui.file_browser': [
+    'filebrowse › filters show the kinds they name and every folder but hidden ones; words narrow by name',
+    'filebrowse › paths of both kinds come apart into folders, and go back together',
+    'filebrowse › back and forward walk the folders seen; going somewhere new drops what was ahead',
+    'web › File Browser: folders are walked, filtered and searched; a mesh is imported and a script opens as a text',
     'web › File menu: every new format is offered, for import and for export',
     'web › import through drag and drop: OBJ, STL, GLB round trips make objects',
   ],
@@ -1118,6 +1142,8 @@ export const FEATURE_TESTS = {
     'ops › bake all drives bodies; free all clears',
     'physicsops › rigid bodies get masses from their shape and material as in the reference',
     'physicsops › the rigid body world has a pace, a collection and weights of its own; without one nothing falls; a compound falls as one',
+    'rigidbody › collision collections: bodies meet only when they share one',
+    'rigidbody › a moving body with a hollow mesh shape carries what lies inside it',
   ],
   'phys.cloth': [
     'tools3 › cloth pressure inflates a closed mesh; without it the same mesh sags',
@@ -1126,6 +1152,7 @@ export const FEATURE_TESTS = {
     'engine › cloth rests on a collider',
     'physics2 › a cloth wraps a sphere: real shape, not its box',
     'physics2 › self-collision keeps one part of a cloth off another',
+    'softcloth › ${soft ? \'soft bodies\' : \'cloths\'} end where the reference has them, setting by setting',
   ],
   'phys.soft': [
     'tools3 › soft body aerodynamics: a falling sheet flat to the air falls slower than one without, and slower than an edge-on one',
@@ -1306,6 +1333,9 @@ export const FEATURE_TESTS = {
     'gpencilmods › Every drawing modifier is in the comparison, but for those lineart.test.js looks at',
     'tracedorder › Strokes that stand apart in depth hide each other in the order they were drawn, whatever that depth is',
     'objects-neighbours › The look of a drawing material is kept as a preset, taken up by another, and taken away',
+    'gpencilblend › each way of laying a colour on another',
+    'gpencilblend › layers that only cover are one picture, the others each one of their own',
+    'gpencilblend › the way is kept in the project file, and every way has a name',
   ],
   'ed.text': [
     'ops › bpy.ops runs operators; bpy.context and bpy.data read the scene',
@@ -1601,6 +1631,8 @@ export const FEATURE_TESTS = {
     'physicsops › the noise of smoke and its guides are baked by themselves with the same result as together',
     'physicsops › cloth, liquid and hair settings are named, used again and taken away; those of the program stay',
     'objects-neighbours › Simulations of whole objects are worked out up to the frame, baked so that they hold, and their caches deleted',
+    'cachestore › cache save: cloth, soft body, particles, paint and rigid bodies come back baked, the inactive caches too',
+    'cachestore › cache on disk: files beside the project, read when they are there, the project kept when they are not',
   ],
   'anim.keying_sets': [
     'anim2 › every built-in keying set keys the same channels of an object',
@@ -2069,6 +2101,8 @@ export const FEATURE_TESTS = {
   ],
   'gp.annotations': [
     'gpencildraw › Annotations are drawn, pointed with an arrow, rubbed out, and kept in the document',
+    "gpencilblend › drawn in the editor's own places, kept for it alone, moved and grown with it",
+    "gpencilblend › rubbed out where the editor shows them now, cut in two, and the 3D view's are left alone",
   ],
   'gp.trace': [
     'gpencildraw › A ring in a picture is traced as its outline and the hole in it, standing where the picture stands',

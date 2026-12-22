@@ -18,6 +18,7 @@ import { openMenu, openMenuBelow } from '../menus.js';
 import { getOp } from '../../core/ops.js';
 import { attachNotes } from '../annotationsui.js';
 import { button, row, select, sidePanel, toggle } from '../widgets.js';
+import { addonPanelSections } from '../addonui.js';
 import { chartRange, drawChart } from './clipcharts.js';
 import { clipPanels } from './clippanels.js';
 import { CLIP_KEYS, clipMenus, keyCombo, leaveClipView, useClipView } from './cliptools.js';
@@ -338,7 +339,7 @@ export function createClipEditor(app, el, area) {
     root.querySelector('.side-title').textContent = state.mode === 'MASK' ? t('Masks', '마스크') : t('Tracks', '트랙');
     const top = list.scrollTop;
     const inner = list.querySelector('.clip-list')?.scrollTop ?? 0;
-    list.replaceChildren(...build(clip()), ...notes.panels());
+    list.replaceChildren(...build(clip()), ...notes.panels(), ...addonPanelSections(app, 'CLIP_EDITOR'));
     list.scrollTop = top;
     const again = list.querySelector('.clip-list');
     if (again) again.scrollTop = inner;

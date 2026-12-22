@@ -1,4 +1,7 @@
 import * as lens from '../../src/core/lens.js';
+import * as selectionops from '../../src/core/selectionops.js';
+import * as filebrowse from '../../src/core/filebrowse.js';
+import * as assistant from '../../src/ai/assistant.js';
 import * as bvhmotion from '../../src/core/bvhmotion.js';
 import * as soundpaths from '../../src/core/soundpaths.js';
 import * as soundfiles from '../../src/core/soundfiles.js';
@@ -568,7 +571,7 @@ describe('scripting', () => {
 });
 
 describe('feature checklist', () => {
-  const modules = { soundfiles, soundpaths, bvhmotion, lens, denoise, oslnode, volumeobj, vdb, svg, abcscene, usdscene, daescene, fbxscene, blendscene, usdc, rigid, gpencil, addons, anim, armature, assets, blendfile, freestyle, osl, python, sequencer, tracking, keymap, nodes, nurbs, scenes, simulation, doc: doc2, formats, io, meshops, metaball, paint, pathtracer, physics, remesh, script, sculpt, unwrap };
+  const modules = { selectionops, assistant, filebrowse, soundfiles, soundpaths, bvhmotion, lens, denoise, oslnode, volumeobj, vdb, svg, abcscene, usdscene, daescene, fbxscene, blendscene, usdc, rigid, gpencil, addons, anim, armature, assets, blendfile, freestyle, osl, python, sequencer, tracking, keymap, nodes, nurbs, scenes, simulation, doc: doc2, formats, io, meshops, metaball, paint, pathtracer, physics, remesh, script, sculpt, unwrap };
   // Operators the UI layer registers (they need the screen or file dialogs).
   test('ids are unique and every entry is complete', () => {
     const ids = new Set();

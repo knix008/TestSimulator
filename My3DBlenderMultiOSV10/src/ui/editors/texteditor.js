@@ -9,6 +9,7 @@ import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { openMenu } from '../menus.js';
 import { button, numField, panel, row, select, textField, toggle } from '../widgets.js';
+import { addonPanelSections } from '../addonui.js';
 
 const SAMPLE_SCRIPT = `# Runs inside the program. bpy.ops are the same operators as the menus.
 import bpy
@@ -353,7 +354,8 @@ export function createTextEditor(app, el, area) {
         number('fontSize', t('Font Size', '글자 크기'), 8, 32), number('tabWidth', t('Tab Width', '탭 너비'), 2, 8),
         check('lineNumbers', t('Line Numbers', '줄 번호')), check('wordWrap', t('Word Wrap', '자동 줄 바꿈')), check('syntax', t('Syntax Colors', '구문 색')), check('lineHighlight', t('Highlight Line', '현재 줄 강조')),
         check('live', t('Live Script Nodes', '스크립트 노드 바로 갱신')), check('margin', t('Margin', '여백 선'), () => syncSide(true)), ...(v.margin ? [number('marginColumn', t('Margin Column', '여백 칸'), 1, 1024)] : []),
-      ], { icon: 'ed-text' }));
+      ], { icon: 'ed-text' }),
+      ...addonPanelSections(app, 'TEXT_EDITOR'));
     syncFound();
   }
   const openSide = () => { state.side = true; v.finding = false; syncSide(true); };

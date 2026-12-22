@@ -51,8 +51,8 @@ describe('objects: files of collections and scenes', () => {
     for (const file of SCENE_FILES) {
       const { doc } = scene();
       const before = JSON.stringify(doc);
-      // Some formats leave lamps, cameras and modifiers out until they are asked for.
-      const whole = read(file.id, write(doc, file.id, { 'export_scene.gltf': { export_cameras: true, export_lights: true, export_apply: true }, 'wm.collada_export': { apply_modifiers: true, triangulate: false } }[file.id] ?? {}));
+      // Some formats leave lamps, cameras, modifiers and movement (USD, as in the reference) out until they are asked for.
+      const whole = read(file.id, write(doc, file.id, { 'export_scene.gltf': { export_cameras: true, export_lights: true, export_apply: true }, 'wm.collada_export': { apply_modifiers: true, triangulate: false }, 'wm.usd_export': { export_animation: true }, 'wm.usdc_export': { export_animation: true }, 'wm.usdz_export': { export_animation: true } }[file.id] ?? {}));
       const less = read(file.id, write(doc, file.id, off[file.id] ?? { export_cameras: false, export_lights: false, export_animation: false, export_materials: false, export_uvmaps: false, triangulate_meshes: true }));
       assert.equal(JSON.stringify(doc), before, `${file.id} leaves the scene as it was`);
       assert.ok(whole.objects.some((o) => o.type === 'CAMERA') && moves(whole), `${file.id} whole`);
