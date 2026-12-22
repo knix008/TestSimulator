@@ -235,7 +235,7 @@ input, textarea { user-select: text; }
 .props-tab:hover { background: var(--button); color: var(--text); }
 .props-tab.on { background: var(--panel); color: var(--accent); }
 .props-tab-gap { height: 7px; flex: 0 0 auto; }
-.props-content { flex: 1 1 auto; min-width: 0; }
+.props-content { flex: 1 1 auto; min-width: 0; scroll-padding-top: 40px; } /* what it scrolls to stays clear of the sticky .props-head */
 .crumb { display: flex; align-items: center; gap: 4px; padding: 3px 7px; color: var(--muted); }
 .crumb b { color: var(--text); font-weight: 500; }
 .slot-list { background: var(--bg); border-radius: 3px; margin-bottom: 4px; max-height: 110px; overflow-y: auto; }
@@ -958,7 +958,7 @@ input, textarea { user-select: text; }
 
 /* Colour icons on every toolbar, header, tab bar and menu: each icon in its own tone (icon-tones.js). A pressed button keeps
    its own colour so its icon reads on the accent. */
-.hdr-btn svg.ico, .top-btn svg.ico, .tool-btn svg.ico, .icon-btn svg.ico, .ws-tab svg.ico, .props-tab svg.ico, .pref-tab svg.ico,
+.hdr-btn svg.ico, .top-btn svg.ico, .tool-btn svg.ico, .icon-btn svg.ico, .ws-tab svg.ico, .ws-add svg.ico, .props-tab svg.ico, .pref-tab svg.ico,
 .nav-buttons svg.ico, .menu-icon svg.ico, .menu-title svg.ico, .start-toggle svg.ico, .start-btn svg.ico, .library-head svg.ico,
 .area-type svg.ico, .hdr-menu svg.ico, .tool-shelf svg.ico, .toolbar-t svg.ico, .editor-switch svg.ico, .side-fold svg.ico,
 .btn svg.ico, .num-step svg.ico { color: var(--tone, currentColor); }

@@ -34,6 +34,8 @@ export function freePort() {
 }
 
 export async function waitFor(check, timeout = 20000, interval = 100) {
+  // Where the test waited, to name in the failure (the lines of the test files, innermost first).
+  const where = (new Error().stack ?? '').split('\n').map((l) => l.match(/[\\/](\w+\.mjs):(\d+)/)).filter((m) => m && m[1] !== 'cdp.mjs').slice(0, 3).map((m) => `${m[1]}:${m[2]}`).join(' < ');
   const end = Date.now() + timeout;
   let last;
   while (Date.now() < end) {
@@ -45,7 +47,7 @@ export async function waitFor(check, timeout = 20000, interval = 100) {
     }
     await sleep(interval);
   }
-  throw new Error(`timed out${last instanceof Error ? `: ${last.message}` : ''}`);
+  throw new Error(`timed out${where ? ` (${where})` : ''}${last instanceof Error ? `: ${last.message}` : ''}`);
 }
 
 export class Cdp {
@@ -158,6 +160,8 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
   cdp.on('Runtime.consoleAPICalled', (p) => { if (p.type === 'error') errors.push(p.args.map((a) => a.value ?? a.description).join(' ')); });
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
+  // A dialog of the page (such as the question before leaving with unsaved work) would hold every later call: it is answered and told.
+  cdp.on('Page.javascriptDialogOpening', (p) => { console.log(`    (a ${p.type} dialog of the page was answered: ${p.message || 'no text'})`); cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
   await cdp.send('Page.navigate', { url });
   try {
     await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);

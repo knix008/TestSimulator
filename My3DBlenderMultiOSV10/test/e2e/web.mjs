@@ -338,15 +338,17 @@ await test('preferences and about open and close; preferences change the undo li
   await waitFor(() => exists('about-body'), 3000);
   await press('Escape');
 });
-await test('feature coverage shows the real percentage and what is only partly done', async () => {
+await test('feature coverage shows the real percentage, every feature with its status, and what is only partly done', async () => {
   await menu('menu-help', 'menu-coverage');
   await waitFor(() => exists('coverage-table'), 3000);
   const text = await js("document.querySelector('[data-testid=coverage-percent]').textContent");
-  const percent = Number(text.replace('%', ''));
-  assert(percent > 0 && percent < 100, `percent ${text}`);
-  // What is missing stays on show: the partly done with their notes, and whatever is not started.
-  assert(await js("document.querySelectorAll('.status-partial').length") > 0, 'the partly done are listed');
-  assert(await js("document.querySelectorAll('[data-testid=coverage-table] .note').length") > 0, 'with what is missing');
+  const want = await js("import('/src/core/features.js').then((m) => [m.coverage().percent, m.FEATURES.length, m.FEATURES.filter((f) => f.status !== 'done').length])");
+  eq(Number(text.replace('%', '')), want[0], 'the percentage of the checklist');
+  eq(await js("document.querySelectorAll('[data-testid=coverage-table] tr[data-feature]').length"), want[1], 'every feature has a row');
+  // Whatever is not done stays on show with what it is missing.
+  eq(await js("document.querySelectorAll('.status-partial, .status-planned').length"), want[2], 'the partly done are listed');
+  eq(await js("document.querySelectorAll('[data-testid=coverage-table] .note.missing').length"), want[2], 'with what is missing');
+  assert(await js("document.querySelectorAll('[data-testid=coverage-table] .note').length") > 0, 'notes say what each covers');
   await cdp.screenshot(path.join(shots, 'coverage.png'));
 });
 await test('operator search (F3) finds and runs an operator', async () => {
@@ -1397,7 +1399,10 @@ await test('Asset catalogs: made, named, nested, filled by a drop and undone; ta
   await cdp.screenshot(path.join(shots, 'asset-catalogs.png'));
   // The shelf at the foot of the view while sculpting.
   await js("window.__my3d.op('object.mode_set', { mode: 'SCULPT' })");
+  // The mode's headers come in on the next frames and move the tab; it is pressed once it stands still.
+  await waitFor(async () => { const a = await rect(tid('asset-shelf-tab')); await frame(); const b = await rect(tid('asset-shelf-tab')); return a?.w > 0 && b && a.cx === b.cx && a.cy === b.cy; }, 3000);
   await click('asset-shelf-tab');
+  await waitFor(() => js("document.querySelector('[data-testid=asset-shelf]')?.offsetHeight > 0"), 3000);
   await click('shelf-brush:grab');
   eq(await js("document.querySelector('[data-testid=\"shelf-brush:grab\"]').classList.contains('on')"), true, 'the brush in hand');
   await cdp.screenshot(path.join(shots, 'asset-shelf.png'));
@@ -1931,8 +1936,10 @@ await test('camera view: frame, shift, guides and a background picture', async (
   assert(Math.abs(f.w / f.h - shape) < 0.02, 'the frame has the shape of the picture');
   assert(Math.abs(f.cx - f.vw / 2) < 1, 'and stands in the middle');
   await js("(() => { const a = window.__my3d; a.doc.activeId = a.doc.activeCamera; a.doc.selected = [a.doc.activeCamera]; a.changed('test', true); })()");
-  await click('tab-data');
+  // The Properties editor shows the camera's tabs once it has been drawn again.
   await frame();
+  await click('tab-data');
+  await waitFor(() => js("document.querySelector('[data-testid=tab-data]')?.classList.contains('on')"), 3000);
   await js("(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 64, 18); g.fillStyle = '#00ff00'; g.fillRect(0, 18, 64, 18); const a = window.__my3d; a.doc.images.push({ id: 'bgimg', name: 'plate', dataUrl: c.toDataURL() }); return a.op('view3d.background_image_add', { of: 'bgimg' }); })()");
   await js("(() => { const a = window.__my3d; Object.assign(a.doc.objects.find((o) => o.id === a.doc.activeCamera).data.backgrounds[0], { alpha: 1, depth: 'FRONT' }); a.changed('test', true); })()");
   await sleep(300);
@@ -2779,12 +2786,19 @@ await test('Navigation: zoom keeps the pointer, turning goes round the selection
   await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 40, at.empty.y + 60], [at.empty.x + 120, at.empty.y + 90], [at.empty.x + 200, at.empty.y + 10]], 'right');
   assert(Math.abs((await viewState()).roll) > 1, 'a trackball rolls');
   await js('delete window.__my3d.settings.orbitStyle');
+  // Whether the system asks for less motion is the PC's setting (Windows: animation effects); both ways are set here.
+  const motion = (value) => cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  await motion('no-preference');
   await js("window.__my3d.editorsOf('view3d')[0].api.glideView(90, 0)");
   const s = await viewState();
   eq([s.yaw, s.pitch, s.roll], [90, 0, 0], 'the state is there at once');
   assert(await js("window.__my3d.editorsOf('view3d')[0].api.animating()"), 'the picture glides');
   await sleep(500);
   assert(!(await js("window.__my3d.editorsOf('view3d')[0].api.animating()")), 'and arrives');
+  await motion('reduce');
+  await js("window.__my3d.editorsOf('view3d')[0].api.glideView(0, 0)");
+  assert(!(await js("window.__my3d.editorsOf('view3d')[0].api.animating()")), 'with less motion asked for, it jumps');
+  await motion('');
 });
 // ── AI: a made-up server in the style of a local one, and of a cloud one that wants a key
 const aiServer = { models: ['bge-m3:latest', 'tiny:1b', 'little-coder:7b'], answers: [], asked: [], hold: null };
@@ -4034,9 +4048,13 @@ await test('Texture paint: layers, a stencil and cloning from the sidebar', asyn
   assert(await exists('stencil-size') && await exists('stencil-mode'), 'the settings of the stencil');
   await cdp.screenshot(path.join(shots, 'paint-layers.png'));
   await chooseIn('stencil-image', '');
+  // The stencil's rows go away and the sidebar moves up under them: click once it stands still.
+  await waitFor(async () => !(await exists('stencil-size')), 3000);
+  await frame();
   await click('paint-layer-flatten');
-  await sleep(200);
+  await waitFor(async () => (await doc('doc.images.at(-1).layers?.length ?? 0')) === 0, 3000).catch(() => {});
   eq(await doc('doc.images.at(-1).layers?.length ?? 0'), 0, 'one picture again');
+  await sleep(200);
   eq(await count(), cloned, 'that looks the same');
   await hoverView();
   await press('n');
@@ -4063,7 +4081,9 @@ await test('Grease pencil: a hook follows its object, line art from the camera; 
   await js("(() => { const a = window.__my3d; a.doc.objects.find((o) => o.name === 'Hand').location[2] += 2; a.changed('Move', true); })()");
   await frame();
   await sleep(200);
-  assert(Math.abs(await height() - before - 2) < 0.1, `drawn higher: ${before}, ${await height()}`);
+  // As far as the hook's strength takes it (0.5 when made, as in Blender).
+  const strength = await doc('active.data.modifiers[0].strength');
+  assert(strength > 0 && Math.abs(await height() - before - 2 * strength) < 0.1, `drawn higher: ${before}, ${await height()} at strength ${strength}`);
   await click('gp-line-art');
   await frame();
   assert(await doc("active.data.layers.find((l) => l.name === 'Line Art')?.strokes.length > 0"), 'lines of the cube');
@@ -4823,7 +4843,8 @@ await test('A shortcut of one\'s own runs its operator with its settings, after 
     eq(await doc('Math.max(...active.data.verts.map((v) => v[0]))'), 2.5, `${when}: its size`);
   };
   await run('set');
-  await js('window.__my3d.saveSettings(); window.__leaving = true');
+  // The cubes it made are not saved: the page would ask before going, and the reload would wait on that question.
+  await js('window.__my3d.saveSettings(); window.__my3d.fileSaved(); window.__leaving = true');
   await cdp.send('Page.reload');
   await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
   await frame();
