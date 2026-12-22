@@ -312,6 +312,7 @@ export async function renderPrint(content) {
   o.docPage = content.page && Number(content.page.width) > 0 ? content.page : null;
   const save = () => { try { const { kind, title, docPage, pageCount, ...rest } = o; globalThis.localStorage?.setItem(STORE, JSON.stringify(rest)); } catch { /* private mode */ } };
   let printers = { printers: [], defaultPrinter: '', filePrinters: [] };
+  let listing = null; // the printers on their way (seconds, with network printers)
   const desktopPrint = native.desktop;
 
   const row = (glyph, label, control, cls = '') => `<div class="print-row ${cls}"><span class="print-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="print-control">${control}</span></div>`;
@@ -494,7 +495,7 @@ export async function renderPrint(content) {
     onMount: (box) => {
       loadFrame(box);
       if (desktopPrint) {
-        native.invokeCommand('list_printers').then((list) => {
+        listing = native.invokeCommand('list_printers').then((list) => {
           printers = { printers: [], defaultPrinter: '', filePrinters: [], ...list };
           if (o.printer && o.printer !== DIALOG && !printers.printers.includes(o.printer)) o.printer = '';
           // Asked for a PDF (mail merge → PDF): a printer that writes PDF files, when there is one.
@@ -547,6 +548,7 @@ export async function renderPrint(content) {
       if (button) button.disabled = true;
       status(box, t('print.sending'));
       try {
+        await listing;
         const done = await runJob(jobHtml(content, o), o, printers);
         if (done === 'cancel') { status(box, ''); return false; }
         return true;

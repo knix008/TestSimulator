@@ -88,10 +88,10 @@ mod platform {
                     }
                 }
             }
-            let mut length = 0u32;
-            let _ = GetDefaultPrinterW(None, &mut length);
+            // Once, with room for any name: with network printers each call can take seconds.
+            let mut length = 1024u32;
             let mut wide = vec![0u16; length as usize];
-            let default_printer = if length > 0 && GetDefaultPrinterW(Some(PWSTR(wide.as_mut_ptr())), &mut length).as_bool() {
+            let default_printer = if GetDefaultPrinterW(Some(PWSTR(wide.as_mut_ptr())), &mut length).as_bool() {
                 String::from_utf16_lossy(&wide[..(length as usize).saturating_sub(1)])
             } else {
                 String::new()
@@ -197,6 +197,23 @@ mod platform {
         wait(receiver).await
     }
 
+    /// The system's own print dialog: a window that can be moved anywhere (the browser's preview would
+    /// open inside the print window).
+    pub fn system_dialog(window: &WebviewWindow) -> Result<(), String> {
+        let fallback = window.clone();
+        window
+            .with_webview(move |webview| unsafe {
+                let shown = (|| -> windows::core::Result<()> {
+                    let core: ICoreWebView2_16 = webview.controller().CoreWebView2()?.cast()?;
+                    core.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM)
+                })();
+                if shown.is_err() {
+                    let _ = fallback.print();
+                }
+            })
+            .map_err(|error| error.to_string())
+    }
+
     async fn wait(receiver: mpsc::Receiver<Result<(), String>>) -> Result<(), String> {
         tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(std::time::Duration::from_secs(120)))
             .await
@@ -213,6 +230,10 @@ mod platform {
         PrinterList::default()
     }
 
+    pub fn system_dialog(window: &WebviewWindow) -> Result<(), String> {
+        window.print().map_err(|error| error.to_string())
+    }
+
     pub async fn print(_window: &WebviewWindow, _job: PrintJob) -> Result<(), String> {
         Err("direct printing needs Windows".to_string())
     }
@@ -222,7 +243,7 @@ mod platform {
     }
 }
 
-pub use platform::{print, print_to_pdf, printers};
+pub use platform::{print, print_to_pdf, printers, system_dialog};
 
 #[cfg(test)]
 mod tests {

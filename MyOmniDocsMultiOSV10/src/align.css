@@ -142,3 +142,11 @@
 .settings-dialog .settings-inline.dict-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 128px); gap: 8px; align-items: center; }
 .settings-dialog .dict-row > .settings-status { padding: 0; text-align: left; }
 .settings-dialog .dict-row > .small-button { width: 100%; margin: 0; justify-content: center; }
+
+/* ── the side panels' fold button: the size of the tab icons beside it, and folded at the same height,
+   so that it stays on the line of the panel's title and the document tabs */
+.side-title > .panel-fold > .icon { width: 15px; height: 15px; }
+.panel-rail-thin { padding-top: 4px; }
+/* Seven tabs (a presentation's properties): a little narrower, so that a long title keeps them on its row. */
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(7):last-child) { gap: 4px; }
+.side-title > .panel-tabs:has(> .panel-tab:nth-child(7):last-child) > .panel-tab { width: 24px; }

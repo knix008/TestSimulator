@@ -278,6 +278,32 @@ const checks = [
     } finally { tour.close(); localStorage.removeItem('myomnidocs.tour.done'); if (id === 'word') { const d = a.activeDoc(); if (d) d.savedSerial = d.serial ?? 0; } else await closeOffice(id); }
     expect(!bad.length, () => bad.join(' | '));
   }, { web: true }]),
+  ['panels › the fold button is on the line of the tab icons, as large as they are, and stays at that height folded', async () => {
+    const a = app(); const bad = []; const old = { leftOpen: a.state.settings.leftOpen, rightOpen: a.state.settings.rightOpen, leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth };
+    const middle = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; };
+    const look = async (kind) => {
+      for (const side of ['left', 'right']) {
+        a.updateSettings({ leftOpen: true, rightOpen: true, leftWidth: 300, rightWidth: 300 }, { quiet: true }); await settle();
+        const fold = () => [...document.querySelectorAll(`#${side}-panel .panel-fold svg`)].find((x) => x.getBoundingClientRect().width);
+        const f = fold(); const tab = f.closest('.side-title').querySelector('.panel-tab svg'); const y = middle(f);
+        if (Math.abs(y - middle(tab)) > 0.5 || f.getBoundingClientRect().width !== tab.getBoundingClientRect().width) bad.push(`${kind} ${side}: ${y} beside ${middle(tab)}, ${f.getBoundingClientRect().width} px beside ${tab.getBoundingClientRect().width}`);
+        a.updateSettings({ [`${side}Open`]: false }, { quiet: true }); await settle();
+        if (Math.abs(middle(fold()) - y) > 0.5) bad.push(`${kind} ${side}: ${y}, folded ${middle(fold())}`);
+      }
+    };
+    try {
+      await setDoc('<p>Text</p>'); await look('word');
+      for (const kind of ['sheet', 'slide']) { await a.newOffice(kind); await until(() => a.activeEditor(kind), 6000, kind); await settle(); await look(kind); }
+    } finally { await closeOffice(); a.updateSettings(old, { quiet: true }); }
+    expect(!bad.length, () => bad.join(' | '));
+  }],
+  ['dialogs › in a window of its own a dialog fills it from side to side, with no lines down its sides', async () => {
+    const host = document.createElement('div'); host.className = 'dialog-overlay in-window';
+    host.innerHTML = ['print', 'settings', 'about'].map((id) => `<section class="popup dialog ${id}-dialog" data-dialog="${id}"></section>`).join(''); document.body.append(host);
+    try {
+      for (const box of host.children) { const r = box.getBoundingClientRect(); const s = getComputedStyle(box); expect(r.left === 0 && Math.abs(r.width - innerWidth) < 1 && parseFloat(s.borderLeftWidth) === 0 && parseFloat(s.borderRightWidth) === 0, `${box.dataset.dialog}: ${r.left}..${r.right} of ${innerWidth}, ${s.borderLeftWidth}`); }
+    } finally { host.remove(); }
+  }],
   ['menus › a menu chosen from stays closed: the pointer resting on a submenu before does not bring it back', async () => {
     const { showMenu } = await mod('/src/ui/menu.js'); let ran = 0;
     showMenu([{ label: 'More', items: [{ label: 'One', run: () => { ran += 1; } }] }, { label: 'Two', run: () => { ran += 1; } }], { x: 200, y: 200 }, {});
