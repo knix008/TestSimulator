@@ -5340,7 +5340,8 @@ await test('notes over the node editor: drawn, moved and grown with it, rubbed o
   const nodes = await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))');
   await noteOver('node-editor', [0.1, 0.8], [0.4, 0.9]);
   const was = await noteLine('node-editor');
-  assert(was?.n > 3, 'the note is seen');
+  const why = () => js("(() => { const a = window.__my3d; const f = document.activeElement; const r = document.querySelector('[data-testid=node-editor]').getBoundingClientRect(); const u = document.elementFromPoint(r.x + r.width * 0.1, r.y + r.height * 0.8); return JSON.stringify({ was: " + JSON.stringify(was) + ", focus: f?.tagName + ' ' + (f?.dataset?.testid ?? ''), under: u?.tagName + ' ' + (u?.dataset?.testid ?? u?.className), notes: a.doc.notes ?? null, size: [r.width, r.height], workspace: a.workspace }).slice(0, 900); })()");
+  if (!(was?.n > 3)) assert(false, `the note is seen: ${await why()}`);
   eq(await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))'), nodes, 'no node moved');
   eq(await doc('[doc.notes.active, Object.keys(doc.notes.used)[0].split(":").slice(0, 2).join()]'), [null, 'node,SHADER'], 'kept for this tree, not for the 3D view');
   const zoom = await js(`${state}.zoom`);
