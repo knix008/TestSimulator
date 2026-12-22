@@ -9,7 +9,7 @@ import { PROPORTIONAL_FALLOFFS, proportionalWeights } from '../../core/meshops.j
 import { createPaintUi } from '../paintui.js';
 import { sessionTool } from '../sessiontool.js';
 import { onionFrames } from '../../core/scenes.js';
-import { NAVIGATION, clickRole, combine, createAxisLock, dragAction, emptyDragAction, objectDragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
+import { NAVIGATION, clickRole, combine, createAxisLock, dragAction, emptyDragAction, nearAxisView, objectDragAction, insideLasso, option, toolDragAction, wheelAction } from '../../core/mouse.js';
 import { MODIFIERS } from '../../core/modifiers.js';
 import { h, replace, svg } from '../dom.js';
 import { icon } from '../icons.js';
@@ -449,7 +449,7 @@ export function createView3D(app, el, area) {
     }
     redraw();
   };
-  const jumpView = (yaw, pitch) => { state.yaw = yaw; state.pitch = pitch; state.roll = 0; state.camView = false; };
+  const jumpView = (yaw, pitch) => { state.yaw = yaw; state.pitch = pitch; state.roll = 0; state.camView = false; if (yaw % 90 === 0 && pitch % 90 === 0) state.persp = nav.onAxis(state.persp); };
   const setView = (yaw, pitch) => { endAnim(); jumpView(yaw, pitch); redraw(); };
   const glideView = (yaw, pitch) => glide(() => jumpView(yaw, pitch));
 
@@ -969,7 +969,7 @@ export function createView3D(app, el, area) {
     drag = { kind: 'press', action: boxed ? (e.shiftKey ? 'select-add' : e.ctrlKey ? 'select-sub' : 'select') : action, shape: boxed ? 'box' : null, role, button: e.button, x: p.x, y: p.y, how: e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey ? 'toggle' : 'set', keys: { button: e.button, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey } };
     endBoxOnce();
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1) { e.preventDefault(); if (NAVIGATION.has(action)) startView(action, p, { held: e.shiftKey }); }
+    if (e.button === 1) { e.preventDefault(); if (NAVIGATION.has(action)) startView(action, p, { held: e.shiftKey, alt: e.altKey }); }
   });
   /** Is there nothing to pick at this place: the floor or the background? */
   const onNothing = (x, y) => {
@@ -982,9 +982,9 @@ export function createView3D(app, el, area) {
    * nothing, where Ctrl changes between turning and moving on the way. Shift pressed on the way keeps it level or upright;
    * `held`: Shift was down from the start, where it belongs to the table.
    */
-  const startView = (kind, p, { free = false, held = false } = {}) => {
+  const startView = (kind, p, { free = false, held = false, alt = false } = {}) => {
     if (!nav.movesCamera() && (kind === 'orbit' || !nav.framed())) leaveCamera();
-    drag = { kind, x: p.x, y: p.y, about: kind === 'orbit' ? orbitPivot(p) : null, free, held, lock: createAxisLock() };
+    drag = { kind, alt, x: p.x, y: p.y, about: kind === 'orbit' ? orbitPivot(p) : null, free, held, lock: createAxisLock() };
   };
 
   canvas.addEventListener('pointermove', (e) => {
@@ -1007,13 +1007,16 @@ export function createView3D(app, el, area) {
       const d = drag;
       const free = d.shape || sessionTool.name === 'annotate' ? null : emptyDragAction(app.settings, d.keys, app.doc.mode);
       const holds = d.shape || sessionTool.name === 'annotate' ? null : objectDragAction(app.settings, d.keys, app.doc.mode);
+      const tool = d.shape || !['OBJECT', 'EDIT', 'POSE'].includes(app.doc.mode) ? null : toolDragAction(app.settings, d.keys, sessionTool.name);
+      if (tool) { drag = null; startFrom(d, tool, {}, e); return; }
+      if (d.action === 'axis') { drag = null; lookAside(p.x - d.x, p.y - d.y); return; }
       const nothing = (free || holds) && onNothing(d.x, d.y);
       if (holds && !nothing) { drag = null; pressMove(d, holds === 'rotate' ? 'R' : 'G', { ctrlHeld: d.keys.ctrlKey, hand: { grab: castAt(d.x, d.y).intersectObjects(sync.pickables().filter((m) => m.isMesh), false)[0]?.point.toArray() ?? null } }, e); return; }
       const turns = nothing ? free : null;
       const does = turns ?? d.action;
       if (NAVIGATION.has(does)) {
         if (d.button === 2) rightRole = 'dragged';
-        startView(does, { x: d.x, y: d.y }, { free: Boolean(turns), held: d.keys.shiftKey });
+        startView(does, { x: d.x, y: d.y }, { free: Boolean(turns), held: d.keys.shiftKey, alt: d.keys.altKey });
         if (turns) app.status(t('Turning the view. Ctrl: move it, Shift: only level or upright. Shift + drag from the start, or B: box select', '보기 회전 중. Ctrl: 이동, Shift: 수평·수직으로만. 처음부터 Shift + 끌기나 B: 상자 선택'));
         viewDrag(does, p.x - d.x, p.y - d.y, drag.about);
         return;
@@ -1036,7 +1039,7 @@ export function createView3D(app, el, area) {
         if (kind !== drag.kind) startView(kind, p, { free: true });
       }
       const [mx, my] = drag.kind === 'zoom' ? [dx, dy] : drag.lock(dx, dy, e.shiftKey && !drag.held);
-      if (mx || my) viewDrag(drag.kind, mx, my, drag.about);
+      if (mx || my) { if (drag.kind === 'orbit') turnHeld(drag, mx, my, e.altKey && !drag.alt); else viewDrag(drag.kind, mx, my, drag.about); }
     } else if (drag.kind === 'circle') {
       circleSelect(p, drag.how);
     } else if (drag.kind === 'region') {
@@ -1067,7 +1070,8 @@ export function createView3D(app, el, area) {
     const doc = app.doc;
     if (d.free) app.status('');
     if (d.kind === 'press') {
-      if (d.button !== 1 && meshes.click(p, d.keys)) { if (d.button === 2) rightRole = 'dragged'; } else if (d.role === 'cursor') placeCursor(p);
+      if (d.button === 1 && d.action === 'axis') app.op('view3d.view_center_pick', { location: [d.x, size().h - d.y] });
+      else if (d.button !== 1 && meshes.click(p, d.keys)) { if (d.button === 2) rightRole = 'dragged'; } else if (d.role === 'cursor') placeCursor(p);
       else if (d.role === 'menu') { if (d.menuAt) openMenu(contextItems(), d.menuAt[0], d.menuAt[1]); } else if (d.role === 'select' && sessionTool.name !== 'annotate' && !(d.keys.altKey && nav.choose(d.how))) clickSelect({ x: d.x, y: d.y }, d.how, e.timeStamp);
     } else if (d.kind === 'circle') {
       app.selectionDone();
@@ -1147,6 +1151,10 @@ export function createView3D(app, el, area) {
       const pick = meshes.pick(obj, d.x, d.y);
       if (pick && !meshes.isOn(obj.data, pick)) { meshes.applyPick(obj, pick, 'set'); app.commitSelection(); }
     } else points.pressPick({ x: d.x, y: d.y });
+    startFrom(d, how, options, keys);
+  };
+  /** The transform a drag starts: it counts from where the button went down, and lets go where the button does. */
+  const startFrom = (d, how, options, keys) => {
     const now = mouse;
     mouse = { x: d.x, y: d.y };
     startModal(how, { release: true, ...options });
@@ -1220,6 +1228,24 @@ export function createView3D(app, el, area) {
     const [ux, uy] = [new THREE.Vector3(1, 0, 0).applyQuaternion(flat), new THREE.Vector3(0, 1, 0).applyQuaternion(flat)];
     state.roll = Math.atan2(-up.dot(ux), up.dot(uy)) / DEG;
   };
+  /** One step of a turn by hand. While Alt is held (`snaps`) the view stays on the nearest straight or diagonal way to look, and goes on freely without it. */
+  const turnHeld = (d, dx, dy, snaps) => {
+    if (d.loose) Object.assign(state, d.loose, { target: [...d.loose.target] });
+    d.loose = null;
+    viewDrag('orbit', dx, dy, d.about);
+    const to = snaps && !state.camView && !app.quads?.locked(area) ? nearAxisView(state.yaw, state.pitch) : null;
+    if (!to) return;
+    d.loose = { yaw: state.yaw, pitch: state.pitch, roll: state.roll ?? 0, persp: state.persp, target: [...state.target] };
+    const before = viewQuat(state);
+    nav.moving(() => {
+      Object.assign(state, to, { roll: 0 });
+      if (d.about) state.target = new THREE.Vector3(...state.target).sub(d.about).applyQuaternion(viewQuat(state).multiply(before.invert())).add(d.about).toArray();
+      if (option(app.settings, 'autoPersp') && to.yaw % 90 === 0 && to.pitch % 90 === 0) state.persp = false;
+    });
+    redraw('view');
+  };
+  /** Alt + a middle drag: the view along the axis on that side of the present one. */
+  const lookAside = (dx, dy) => app.op('view3d.view_axis', { type: Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'RIGHT' : 'LEFT') : dy < 0 ? 'TOP' : 'BOTTOM', relative: true });
   /** One step of turning, moving or zooming the view, however the drag began. `about`: the point it turns round. */
   const viewDrag = (kind, dx, dy, about = null) => nav.moving(() => turnView(kind, dx, dy, about));
   const turnView = (kind, dx, dy, about) => {
@@ -1234,6 +1260,7 @@ export function createView3D(app, el, area) {
     }
     leaveCamera();
     if (kind === 'orbit') {
+      state.persp = nav.offAxis(state.persp);
       const speed = 0.4 * (o('orbitSpeed') / 100);
       const [tx, ty] = [dx * speed * (o('invertOrbitX') ? -1 : 1), dy * speed * (o('invertOrbitY') ? -1 : 1)];
       const before = viewQuat(state);
@@ -1430,7 +1457,7 @@ export function createView3D(app, el, area) {
     h('button', { type: 'button', className: 'tool-btn', title: t('Drag to move the view', '끌어서 보기 이동'), dataset: { testid: 'nav-pan' }, onPointerdown: navDrag('pan') }, icon('hand', 15)),
     h('button', { type: 'button', className: 'tool-btn', title: t('Drag to zoom the view', '끌어서 확대·축소'), dataset: { testid: 'nav-zoom' }, onPointerdown: navDrag('zoom') }, icon('search', 15)),
     h('button', { type: 'button', className: 'tool-btn', title: t('Toggle camera view (Numpad 0)', '카메라 시점 전환 (숫자패드 0)'), dataset: { testid: 'nav-camera' }, onClick: () => { state.camView = !state.camView; redraw(); } }, icon('camera', 15)),
-    h('button', { type: 'button', className: 'tool-btn', title: t('Perspective / orthographic (Numpad 5)', '원근/직교 전환 (숫자패드 5)'), onClick: () => { state.persp = !state.persp; redraw(); } }, icon('grid', 15)));
+    h('button', { type: 'button', className: 'tool-btn', title: t('Perspective / orthographic (Numpad 5)', '원근/직교 전환 (숫자패드 5)'), onClick: () => { nav.onAxis(null); state.persp = !state.persp; redraw(); } }, icon('grid', 15)));
   root.append(navButtons);
 
   const emptyHint = h('div', { className: 'view-empty', dataset: { testid: 'view-empty' } }, h('strong', null, t('An empty scene', '빈 장면')), h('span', null, t('Use Add in the header, or Shift+A, to put something here.', '머리글의 추가 메뉴나 Shift+A로 무언가를 넣어 보세요.')));
@@ -1802,7 +1829,7 @@ export function createView3D(app, el, area) {
     if (points.busy() || (points.editing()?.type === 'TEXT' && !points.busy())) return points.onKey(e, key);
     if (views.onKey(e, key)) return true;
     if (NUMPAD[e.code]) { const [y, p, y2, p2] = NUMPAD[e.code]; if (e.ctrlKey) glideView(y2, p2); else glideView(y, p); return true; }
-    if (e.code === 'Numpad5') { state.persp = !state.persp; redraw(); return true; }
+    if (e.code === 'Numpad5') { nav.onAxis(null); state.persp = !state.persp; redraw(); return true; }
     if (e.code === 'Numpad0') { state.camView = !state.camView; redraw(); return true; }
     if (e.code === 'NumpadDecimal') { frameSelected(); return true; }
     if (e.key === 'Home') { frameAll(); return true; }

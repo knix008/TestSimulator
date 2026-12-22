@@ -1,6 +1,7 @@
 // The tutorial on screen: what a step talks about is lit, a card lists what to do, and doing the work by hand ticks it off. The window
 // stays usable underneath, and the card can be dragged out of the way.
 import { TUTORIAL_STEPS, taskStates, tasksOf } from '../core/tutorial.js';
+import { dragAction } from '../core/mouse.js';
 import { h, replace } from './dom.js';
 import { getLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -60,17 +61,19 @@ export function createTutorial(app) {
     placeCard(rects);
   };
 
+  /** What a step or task says: another text where the view is turned with the middle button only. */
+  const told = (o, key = null) => (o.middle && dragAction(app.settings, { button: 2 }) !== 'orbit' ? o.middle : key ? o[key] : o);
   const render = () => {
     const step = TUTORIAL_STEPS[index];
     const e = env();
     const states = taskStates(step, e, memo);
     const done = states.every((s) => s.done);
     const last = index === TUTORIAL_STEPS.length - 1;
-    const next = `${index}|${states.map((s) => s.done).join()}|${getLanguage()}`;
+    const next = `${index}|${states.map((s) => s.done).join()}|${getLanguage()}|${dragAction(app.settings, { button: 2 })}`;
     if (next === signature) return;
     signature = next;
     const head = h('header', { onPointerdown: moveCard }, icon('tutorial', 16), h('strong', { dataset: { testid: 'tutorial-title' } }, words(step.title)), h('span', { className: 'tutorial-count', dataset: { testid: 'tutorial-count' } }, `${index + 1} / ${TUTORIAL_STEPS.length}`));
-    const list = tasksOf(step).length ? h('ul', { className: 'tutorial-tasks', dataset: { testid: 'tutorial-tasks' } }, states.map(({ task, done: ok }) => h('li', { className: ok ? 'done' : '', dataset: { testid: `tutorial-task-${task.id}`, done: ok ? 'yes' : 'no' } }, icon(ok ? 'check' : 'right', 13), h('span', null, words(task))))) : null;
+    const list = tasksOf(step).length ? h('ul', { className: 'tutorial-tasks', dataset: { testid: 'tutorial-tasks' } }, states.map(({ task, done: ok }) => h('li', { className: ok ? 'done' : '', dataset: { testid: `tutorial-task-${task.id}`, done: ok ? 'yes' : 'no' } }, icon(ok ? 'check' : 'right', 13), h('span', null, words(told(task)))))) : null;
     const foot = h('footer', null,
       h('button', { type: 'button', dataset: { testid: 'tutorial-close' }, onClick: () => close() }, icon('close', 12), last ? t('Close', '닫기') : t('Stop', '그만하기')),
       h('span', { className: 'tutorial-gap' }),
@@ -80,7 +83,7 @@ export function createTutorial(app) {
         ? h('button', { type: 'button', className: 'primary', dataset: { testid: 'tutorial-done' }, onClick: () => { app.onTutorialFinished?.(); close(); } }, icon('check', 12), t('Finish', '마치기'))
         : h('button', { type: 'button', className: 'primary', disabled: !done, title: done ? '' : t('Finish what is listed first', '먼저 목록의 일을 마치세요'), dataset: { testid: 'tutorial-next' }, onClick: () => go(index + 1) }, t('Next', '다음'), icon('right', 11)));
     const picture = step.picture ? h('figure', { className: 'tutorial-picture', dataset: { testid: 'tutorial-picture' } }, h('img', { src: `./${step.picture.src}`, alt: words(step.picture), draggable: false }), h('figcaption', null, words(step.picture))) : null;
-    replace(card, head, picture, h('p', { dataset: { testid: 'tutorial-text' } }, words(step.text)), list, h('div', { className: 'tutorial-progress' }, h('i', { style: { width: `${((index + 1) / TUTORIAL_STEPS.length) * 100}%` } })), foot);
+    replace(card, head, picture, h('p', { dataset: { testid: 'tutorial-text' } }, words(told(step, 'text'))), list, h('div', { className: 'tutorial-progress' }, h('i', { style: { width: `${((index + 1) / TUTORIAL_STEPS.length) * 100}%` } })), foot);
     measure();
   };
 

@@ -2361,6 +2361,115 @@ await test('Samples: at least 40 in their section on the start screen, grouped b
   eq(await js('window.__my3d.projectPath'), null, 'saving asks where: a sample is not overwritten');
   assert((await js("document.querySelector('[data-testid=status-msg]').textContent")).length > 3, 'it says what to try');
 });
+await test('Print: the button beside File and the File menu open the print window, which lays out what is seen', async () => {
+  const [file, print, edit] = [await rect(tid('menu-file')), await rect(tid('print')), await rect(tid('menu-edit'))];
+  assert(file.x + file.w <= print.x && print.x + print.w <= edit.x, 'right of File');
+  assert(Math.abs(file.cy - print.cy) < 0.6 && file.h === print.h, 'level with it');
+  // The window that would open is a page inside this one here, which the test can look into.
+  await js(`window.__open = window.open; window.open = (url) => { const f = document.createElement('iframe'); f.id = 'print-frame'; f.src = url; Object.assign(f.style, { position: 'fixed', inset: '0', width: '1240px', height: '860px', zIndex: 999, border: 0 }); document.getElementById('print-frame')?.remove(); document.body.append(f); window.__printUrl = url; return f.contentWindow; }`);
+  const inside = (expression) => js(`document.getElementById('print-frame').contentWindow.eval(${JSON.stringify(expression)})`);
+  const made = () => waitFor(() => inside('Boolean(window.__print) && !window.__print.state.making && window.__print.state.pages.length > 0'), 30000);
+  const id = (name) => `document.querySelector('[data-testid="${name}"]')`;
+  const set = (name, index) => inside(`(() => { const s = ${id(name)}; s.selectedIndex = ${index}; s.dispatchEvent(new Event('change')); })()`);
+  try {
+    await click('print');
+    await made();
+    eq(await inside('window.__print.state.sources.map((s) => s.id).slice(0, 3)'), ['window', 'view-1', 'editor-view3d-1'], 'what there is to print');
+    // The picture is of the program: many colours, and as wide as the window.
+    eq(await inside("window.__print.state.pictures.get('window').width"), 1600, 'the whole window');
+    const colours = await inside(`(async () => { const im = new Image(); im.src = window.__print.state.pictures.get('window').url; await im.decode(); const c = document.createElement('canvas'); c.width = 80; c.height = 48; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 80, 48); const d = g.getImageData(0, 0, 80, 48).data; const s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3)); return s.size; })()`);
+    assert(colours > 20, `a picture of the window: ${colours}`);
+    await inside(`${id('print-source-view-1')}.click()`);
+    await made();
+    eq(await inside('window.__print.sheets()'), 2, 'a page for each');
+    // Every tab fits, with its controls in line.
+    for (const tab of ['general', 'page', 'lines']) {
+      await inside(`${id(`print-tab-${tab}`)}.click()`);
+      eq(await inside("(() => { const p = document.querySelector('.panel'); return [p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth]; })()"), [0, 0], `${tab} needs no scrolling`);
+      const lefts = await inside("[...new Set([...document.querySelectorAll('.row .control > :first-child')].map((e) => Math.round(e.getBoundingClientRect().left)))]");
+      eq(lefts.length, 1, `${tab}: the controls start on one line (${lefts})`);
+    }
+    const tops = await inside("[...document.querySelectorAll('.foot .btn')].map((b) => { const r = b.getBoundingClientRect(); return [r.top, r.height].join(); })");
+    eq(new Set(tops).size, 1, 'the buttons below are level');
+    await inside(`${id('print-tab-page')}.click()`);
+    await set('print-per-sheet', 1);
+    await made();
+    eq(await inside('window.__print.sheets()'), 1, 'two on a sheet');
+    await inside(`${id('print-tab-general')}.click()`);
+    await set('print-mode', 4);
+    await inside(`(() => { const i = ${id('print-range')}; i.value = '9-4'; i.dispatchEvent(new Event('input')); })()`);
+    eq(await inside(`[${id('print-range')}.className, ${id('print-go')}.disabled]`), ['bad', true], 'a range that makes no sense');
+    await inside(`(() => { const i = ${id('print-range')}; i.value = '2'; i.dispatchEvent(new Event('input')); })()`);
+    eq(await inside(`[${id('print-range')}.className, ${id('print-go')}.disabled, window.__print.chosen()]`), ['', false, [2]], 'one that does');
+    await js("document.getElementById('print-frame').remove()");
+    // The File menu, and the start screen: only the window is seen there.
+    const first = await js('window.__printUrl');
+    await menu('menu-file', 'menu-print');
+    await made();
+    assert(await js('window.__printUrl') !== first, 'asked again');
+    await js("document.getElementById('print-frame').remove(); window.__my3d.showStart()");
+    await sleep(300);
+    eq(await js('window.__my3d.printSources().map((s) => s.id)'), ['window'], 'on the start screen');
+    await js('window.__my3d.hideStart()');
+    // The documents: the same window, by themselves.
+    await js("void window.open('./print.html?doc=Tutorial.en.html')");
+    await made();
+    assert(await inside('window.__print.sheets()') >= 5, 'the tutorial course');
+    eq(await inside('window.__print.state.cut'), [], 'nothing cut off');
+    await set('print-chapter', 2);
+    await made();
+    const part = await inside('window.__print.sheets()');
+    assert(part >= 1 && part < 5, `one part of it: ${part}`);
+  } finally {
+    await js("document.getElementById('print-frame')?.remove(); window.open = window.__open;");
+  }
+});
+await test('Print: on Windows the button sends the sheets straight to the chosen printer; one that writes a file asks where', async () => {
+  // The desktop program is played by a few lines here: nothing reaches a printer. The frame is not looked into before it has loaded:
+  // its first, empty window would be kept, and those lines would not run in it.
+  const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.endsWith('/print.html')) {
+    window.__calls = [];
+    window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'print' }, currentWebview: { label: 'print' } }, invoke: async (c, a) => {
+      if (c === 'print_list') return [{ name: 'Alpha', isDefault: false, fileOutput: false }, { name: 'Beta', isDefault: true, fileOutput: false }, { name: 'To PDF', isDefault: false, fileOutput: true }];
+      const root = document.getElementById('print-root');
+      window.__calls.push([c, a, root ? root.shadowRoot.querySelectorAll('.sheet').length : 0]);
+      if (c === 'plugin:dialog|save') return 'C:/out/guide.pdf';
+      if (c === 'print_sheets' && a.job.printer === 'Alpha') throw 'unavailable';
+      return null;
+    } };
+    window.print = () => window.__calls.push(['dialog']);
+  }` });
+  const inside = (expression) => js(`document.getElementById('print-frame').contentWindow.eval(${JSON.stringify(expression)})`);
+  const made = () => waitFor(() => inside('Boolean(window.__print) && !window.__print.state.making && window.__print.state.pages.length > 0'), 30000);
+  const calls = () => inside("window.__calls.filter(([c]) => c === 'print_sheets' || c === 'print_pdf' || c === 'dialog' || c.includes('save'))");
+  const note = () => inside("document.querySelector('[data-testid=print-note]').textContent");
+  const go = async (n) => { await inside("document.querySelector('[data-testid=print-go]').click()"); await waitFor(async () => (await calls()).length === n && !(await inside('window.__print.state.busy')), 8000); };
+  try {
+    await js("new Promise((done) => { window.__my3d.saveSettings(); const f = document.createElement('iframe'); f.id = 'print-frame'; f.src = './print.html?doc=Tutorial.en.html'; Object.assign(f.style, { position: 'fixed', inset: '0', width: '1240px', height: '860px', zIndex: 999, border: 0 }); f.onload = () => done(); document.body.append(f); })");
+    await made();
+    await waitFor(() => inside("document.querySelector('[data-testid=print-printer]')?.value === 'Beta (default)'"), 5000).catch(async () => { throw new Error(`the printers: ${await inside("JSON.stringify([document.querySelector('[data-testid=print-panel]').textContent.slice(0, 160), window.__print.state.printers])")}`); });
+    await inside("window.__print.state.copies = 3; window.__print.change({ duplex: 'long', color: false, landscape: true, collate: false })");
+    await made();
+    await go(1);
+    const [name, { job }, sheets] = (await calls())[0];
+    eq([name, job], ['print_sheets', { printer: 'Beta', copies: 3, collate: false, color: false, duplex: 'long', widthMm: 297, heightMm: 210 }], 'the job, at once and with no dialog');
+    eq(sheets, await inside('window.__print.sheets()'), 'every sheet is on the page that is printed');
+    assert((await note()).includes('Beta'), 'it says where it went');
+    eq(await inside("document.getElementById('print-root')"), null, 'and is gone after');
+    await inside("window.__print.change({ printer: 'Alpha' })");
+    await made();
+    await go(2);
+    assert(/not available/.test(await note()), `a printer that is off: ${await note()}`);
+    await inside("window.__print.change({ printer: 'To PDF' })");
+    await made();
+    await go(4);
+    const [saved, pdf] = (await calls()).slice(2);
+    eq([saved[0], pdf[0], pdf[1].path], ['plugin:dialog|save', 'print_pdf', 'C:/out/guide.pdf'], 'a printer that writes a file');
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await js("document.getElementById('print-frame')?.remove()");
+  }
+});
 await test('Start screen: Help opens its menu, the tutorial video and documents are there, the banner goes once the tutorial is finished', async () => {
   await js('window.__my3d.settings.tutorialDone = false; window.__my3d.showStart()');
   await frame();
@@ -3144,6 +3253,107 @@ await test('Mouse: right-click select: click selects, drag moves, the left click
   assert((await js("document.querySelectorAll('.menu').length")) > 0, 'W opens the menu');
   await press('Escape');
   await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.selectButton = 'left'; window.__my3d.applyPreferences()");
+});
+await test('Control style: MyCAD\'s way at first; Preferences switch to Blender\'s and back, for the view and for objects', async () => {
+  const at = await threeCubes();
+  const e = at.empty;
+  const R = () => doc("(({ location, rotation }) => ({ location, rotation }))(doc.objects.find((o) => o.name === 'R'))");
+  const on = () => js("[...document.querySelectorAll('.style-card.on')].map((c) => c.dataset.testid)");
+  const pick = async (id) => { await click('pref-tab-controls'); await click(`control-style-${id}`); await frame(); };
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-tab-controls'), 3000);
+  await click('pref-tab-controls');
+  eq(await on(), ['control-style-direct'], 'what the program begins with');
+  // The two cards are as large as each other, and nothing in them is cut off.
+  const cards = await js("[...document.querySelectorAll('[data-testid=control-styles] .style-card')].map((c) => { const b = c.getBoundingClientRect(); return [Math.round(b.y), Math.round(b.width), Math.round(b.height), c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight]; })");
+  eq(cards[0].slice(1), cards[1].slice(1), 'two equal cards');
+  assert(cards[0][3], 'nothing is cut off');
+  await cdp.screenshot(path.join(shots, 'preferences-style-direct.png'));
+  await pick('blender');
+  eq(await on(), ['control-style-blender'], 'chosen');
+  eq(await js("['pref-emptyDrag', 'pref-objectDrag', 'pref-orbitAround'].map((id) => document.querySelector(`[data-testid=${id}]`).value)"), ['select', 'select', 'view'], 'the other pages go along');
+  await cdp.screenshot(path.join(shots, 'preferences-style-blender.png'));
+  await click('pref-tab-navigation');
+  await js("(() => { const s = document.querySelector('[data-testid=pref-orbitAround]'); s.value = 'pointer'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await cdp.screenshot(path.join(shots, 'preferences-style-navigation.png'));
+  eq(await on(), [], 'one option changed: neither style');
+  await pick('blender');
+  await press('Escape');
+  await frame();
+  // Blender: a left drag draws a box, on nothing and over an object; nothing moves, the view stays.
+  const reset = async () => { await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.state.persp = true; v.state.wasPersp = false; v.setView(20, 20); v.state.target = [0, 0, 0]; v.draw(); })()"); await frame(); };
+  const v0 = await viewState();
+  const r0 = await R();
+  await op('object.select_all', { action: 'DESELECT' });
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq([await names(), await R()], [['R'], r0], 'a box over an object');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 20]]);
+  eq([await names(), (await viewState()).yaw], [[], v0.yaw], 'and on nothing, where it deselects');
+  // The middle button turns round the middle of the view, Shift moves it.
+  await cdp.click(at.right.x, at.right.y);
+  await reset();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 60, e.y + 10]], 'middle');
+  const v1 = await viewState();
+  assert(Math.abs(v1.yaw - 20) > 10 && Math.hypot(...v1.target) < 1e-6, 'turned about the middle, not the selection');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 60, e.y]], 'middle', 8);
+  assert(Math.hypot(...(await viewState()).target) > 0.1, 'Shift moves the view');
+  // Alt on the way holds it to an axis, flat; without Alt it goes on where it was.
+  await reset();
+  await mouseTo('mouseMoved', e.x, e.y);
+  await mouseTo('mousePressed', e.x, e.y, { button: 'middle' });
+  await mouseTo('mouseMoved', e.x + 20, e.y - 20, { button: 'middle' });
+  await mouseTo('mouseMoved', e.x + 40, e.y - 40, { button: 'middle', modifiers: 1 });
+  const held = await viewState();
+  eq([Math.round(held.yaw), Math.round(held.pitch), held.persp], [0, 0, false], 'on the front view');
+  await mouseTo('mouseMoved', e.x + 41, e.y - 40, { button: 'middle' });
+  const loose = await viewState();
+  assert(Math.abs(loose.yaw) > 0.5 && loose.persp, `free again: ${loose.yaw}`);
+  await mouseTo('mouseReleased', e.x + 41, e.y - 40, { button: 'middle' });
+  // Alt + middle drag: the next axis view. Turned away from it, the perspective comes back.
+  await reset();
+  await js("window.__my3d.editorsOf('view3d')[0].api.setView(0, 0)");
+  eq((await viewState()).persp, false, 'flat along an axis');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 40, e.y]], 'middle', 1);
+  await sleep(300);
+  const side = await viewState();
+  nearTo(((Math.round(side.yaw) % 360) + 360) % 360, 270, 0, 'the scene goes with the pointer, as when it is turned by hand');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 40, e.y + 20]], 'middle');
+  eq((await viewState()).persp, true, 'in perspective again');
+  // G moves with the pointer until a click; the Move tool drags from anywhere.
+  await threeCubes().then(() => js("window.__my3d.editorsOf('view3d')[0].api.setView(0, 0)"));
+  await js("import('/src/core/mouse.js').then((m) => { m.applyControlStyle(window.__my3d.settings, 'blender'); window.__my3d.applyPreferences(); })");
+  await cdp.click(at.right.x, at.right.y);
+  await frame();
+  eq(await names(), ['R'], 'chosen');
+  const g0 = await R();
+  await mouseTo('mouseMoved', e.x, e.y);
+  await press('g');
+  await mouseTo('mouseMoved', e.x + 20, e.y);
+  await mouseTo('mouseMoved', e.x + 60, e.y);
+  await cdp.click(e.x + 60, e.y);
+  await frame();
+  const g1 = await R();
+  assert(g1.location[0] > g0.location[0] + 0.5, 'G moves it');
+  await click('tool-move');
+  await dragPath([[e.x, e.y + 20], [e.x - 20, e.y + 20], [e.x - 60, e.y + 20]]);
+  assert((await R()).location[0] < g1.location[0] - 0.5, 'the Move tool from empty space');
+  eq(await names(), ['R'], 'with the same selection');
+  await click('tool-select');
+  // And back: a drag on nothing turns the view again, a drag on an object moves it.
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-tab-controls'), 3000);
+  await pick('direct');
+  eq(await on(), ['control-style-direct'], 'back');
+  await press('Escape');
+  await frame();
+  const back = await threeCubes();
+  const y0 = (await viewState()).yaw;
+  await dragPath([[back.empty.x, back.empty.y], [back.empty.x + 20, back.empty.y], [back.empty.x + 50, back.empty.y]]);
+  assert(Math.abs((await viewState()).yaw - y0) > 5, 'the view turns');
+  const again = await threeCubes();
+  const b0 = await R();
+  await dragPath([[again.right.x, again.right.y], [again.right.x + 20, again.right.y], [again.right.x + 50, again.right.y]]);
+  assert((await R()).location[0] > b0.location[0] + 0.3, 'the object moves');
 });
 await test('Navigation: zoom keeps the pointer, turning goes round the selection, trackball rolls, jumps glide', async () => {
   const at = await threeCubes();

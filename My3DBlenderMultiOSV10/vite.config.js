@@ -34,6 +34,8 @@ export default defineConfig({
     // no extra downloads, and cutting it by file names makes chunks that import each other in circles.
     chunkSizeWarningLimit: 9000,
     rollupOptions: {
+      // The program, and the print window (a page of its own).
+      input: { main: 'index.html', print: 'print.html' },
       output: {
         manualChunks(id) {
           const file = id.replace(/\\/g, '/');

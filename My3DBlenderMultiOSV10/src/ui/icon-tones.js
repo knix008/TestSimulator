@@ -52,7 +52,7 @@ const GROUPS = [
   [SLATE, ['settings', 'panel-left', 'panel-bottom', 'panel-right', 'minimize', 'maximize', 'maximize2', 'split-v', 'split-h', 'fullscreen', 'unlock']],
   // Strips
   [ORANGE, ['seq-ripple', 'seq-slip', 'seq-handles', 'cut', 'eyedropper','seq-speed', 'mod-curves', 'color', 'marker']],
-  [BLUE, ['link', 'seq-swap', 'seq-freeze', 'mask', 'proxy', 'mod-huecorrect']],
+  [BLUE, ['print', 'portrait', 'landscape', 'link', 'seq-swap', 'seq-freeze', 'mask', 'proxy', 'mod-huecorrect']],
   [GREEN, ['seq-gap-open', 'sound', 'mod-equalizer', 'scope']],
   [RED, ['seq-gap-close', 'seq-unlink']],
   [PURPLE, ['key', 'seq-fade', 'seq-range', 'mod-balance', 'strobe']],

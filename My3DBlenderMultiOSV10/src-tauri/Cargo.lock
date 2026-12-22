@@ -2247,6 +2247,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

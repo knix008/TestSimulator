@@ -35,6 +35,7 @@ import { followHeld } from './livesculpt.js';
 import { createLive } from './liveupdate.js';
 import { modeOfDoc } from '../core/brushes.js';
 import { bottomCuts, closeArea, ensureBottom, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
+import { connectPrinting } from './printui.js';
 import { closeMenus, menuOpen, menuTitle, openMenu, openMenuBelow } from './menus.js';
 import { createTutorial } from './tutorial.js';
 import { TUTORIAL_PICTURE } from '../core/tutorial.js';
@@ -48,7 +49,7 @@ import { registerUiOps, fileMenuItems, loadProjectText, recentFiles, setRecentFi
 import { createAi } from './ai.js';
 import { createAiPanel } from './aipanel.js';
 import { foldButton, button, numField, panel, row, select, toggle } from './widgets.js';
-import { mousePage, navigationPage, statusMouseHints } from './mouseprefs.js';
+import { mousePage, navigationPage, statusMouseHints, stylePage } from './mouseprefs.js';
 import { MOUSE_DEFAULTS, migrateMouse } from '../core/mouse.js';
 import { normalizeAi } from '../ai/providers.js';
 
@@ -685,7 +686,11 @@ export function createApp(rootEl) {
   const brand = h('span', { className: 'brand', dataset: { testid: 'brand' } }, h('img', { src: './icon.png', alt: '' }), brandName);
   const startToggle = h('button', { type: 'button', className: 'start-toggle', dataset: { testid: 'start-toggle' }, onClick: () => { if (startScreen.isOpen()) app.hideStart(); else app.showStart(); } });
 
+  const printButton = h('button', { type: 'button', className: 'menu-title print-btn', dataset: { testid: 'print' }, onClick: () => app.op('wm.print') });
+
   function buildTopbar() {
+    printButton.replaceChildren(icon('print', 14), h('span', null, t('Print', '인쇄')));
+    printButton.title = `${t('Print', '인쇄')} (Ctrl Alt P)`;
     brandName.replaceChildren('My3DBlender ', h('small', null, `v${__APP_VERSION__}`));
     startToggle.replaceChildren(icon('home', 14), h('span', null, t('Start', '시작')));
     startToggle.title = t('Start screen', '시작 화면');
@@ -703,6 +708,7 @@ export function createApp(rootEl) {
       brand,
       startToggle,
       menuTitle(t('File', '파일'), () => fileMenuItems(app), 'menu-file', 'open', '#f59e0b'),
+      printButton,
       menuTitle(t('Edit', '편집'), editItems, 'menu-edit', 'pencil', '#22c55e'),
       menuTitle(t('Render', '렌더'), renderItems, 'menu-render', 'camera-render', '#ef4444'),
       menuTitle(t('Window', '창'), windowItems, 'menu-window', 'split-v', '#14b8a6'),
@@ -947,8 +953,9 @@ export function createApp(rootEl) {
         check(t('Show names in the toolbar', '도구 모음에 이름 표시'), 'toolLabels'),
         number(t('Transform Gizmo Size', '변형 기즈모 크기'), 'gizmoSize', 80, 30, 200, 10, '%'),
       ]],
+      ['controls', 'orbit', t('Control Style', '조작 방식'), [stylePage(settings, mouseChanged)]],
       ['mouse', 'mouse', t('Mouse and Selection', '마우스와 선택'), [mousePage(settings, mouseChanged)]],
-      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), navigationPage(settings, mouseChanged)],
+      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), [navigationPage(settings, mouseChanged)]],
       ['ai', 'ai', t('AI', 'AI'), [app.ai.settingsPage()]],
       ['start', 'home', t('Start and Tutorial', '시작과 튜토리얼'), [
         check(t('Show the start screen at startup', '시작할 때 시작 화면 표시'), 'showStart'),
@@ -1336,6 +1343,7 @@ export function createApp(rootEl) {
     factoryText: () => serialize(createDefaultScene()), keptSettings: () => (localStorage.getItem(SETTINGS_KEY) ? loadSettings() : null), factorySettings: defaults,
     openSearch: (what) => openSearch(what), requestClose: () => requestClose(), openAbout: () => openAbout(), openDoc: (base) => openDoc(base), openSettings: (page) => openSettings(page), restoreSettings: (next) => { Object.assign(settings, next); setLanguage(settings.language); applyKeymap(settings.keymap); applyTheme(); applyPreferences(); rebuildChrome(); } });
   registerUiOps(app);
+  connectPrinting(app, { appEl, editors: EDITORS, startOpen: () => startScreen.isOpen(), inTurn });
   registerLibraryUI(app);
   app.python = registerPythonUI(app);
   registerWindowUi(app);

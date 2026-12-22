@@ -5,8 +5,8 @@ import { createDefaultScene, worldPosition } from '../../src/core/doc.js';
 import { orbitCenter } from '../../src/core/orbit.js';
 import { run } from '../../src/core/ops.js';
 import {
-  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, createAxisLock, dragAction, emptyDragAction, flatAction, insideLasso, migrateMouse, mouseHints, objectDragAction, option, setBinding,
-  setSelectButton, wheelAction,
+  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyControlStyle, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, controlStyle, createAxisLock, dragAction,
+  emptyDragAction, flatAction, insideLasso, migrateMouse, mouseHints, nearAxisView, objectDragAction, option, setBinding, setSelectButton, toolDragAction, wheelAction,
 } from '../../src/core/mouse.js';
 
 const ev = (button, mods = '') => ({ button, shiftKey: mods.includes('S'), ctrlKey: mods.includes('C'), altKey: mods.includes('A'), deltaY: 120, deltaMode: 0 });
@@ -44,6 +44,42 @@ describe('mouse table', () => {
     const own = settings();
     setBinding(own, 'LEFT', '', 'lasso');
     assert.equal(at(own), null);
+  });
+  test('control styles: MyCAD\'s way by default; Blender\'s sets everything at once; one changed option is neither; and back again', () => {
+    assert.equal(controlStyle({}), 'direct');
+    assert.equal(controlStyle(migrateMouse({})), 'direct');
+    const s = { language: 'ko', orbitSpeed: 150, orbitAround: 'pointer' };
+    assert.equal(controlStyle(s), 'custom');
+    applyControlStyle(s, 'blender');
+    assert.equal(controlStyle(s), 'blender');
+    // The left button selects, on nothing and on an object alike; the middle one is for the view; the right one for the menu.
+    assert.deepEqual([ev(0), ev(0, 'S'), ev(0, 'C'), ev(0, 'A'), ev(1), ev(1, 'S'), ev(1, 'C'), ev(1, 'A'), ev(2), ev(2, 'C')].map((e) => dragAction(s, e)), ['select', 'select-add', 'select-sub', 'none', 'orbit', 'pan', 'zoom', 'axis', 'none', 'lasso']);
+    assert.deepEqual([emptyDragAction(s, ev(0), 'OBJECT'), objectDragAction(s, ev(0), 'OBJECT')], [null, null]);
+    assert.deepEqual(['orbitAround', 'orbitStyle', 'zoomToPointer', 'autoPersp', 'shiftRightCursor'].map((k) => option(s, k)), ['view', 'turntable', false, true, true]);
+    s.orbitAround = 'selection';
+    assert.equal(controlStyle(s), 'custom');
+    applyControlStyle(s, 'direct');
+    assert.equal(controlStyle(s), 'direct');
+    assert.deepEqual([emptyDragAction(s, ev(0), 'OBJECT'), objectDragAction(s, ev(0), 'OBJECT'), objectDragAction(s, ev(0, 'C'), 'OBJECT'), option(s, 'orbitAround')], ['orbit', 'move', 'rotate', 'selection']);
+    assert.deepEqual([s.language, s.orbitSpeed], ['ko', 150], 'speeds and the rest stay');
+  });
+  test('the Move, Rotate and Scale tools work from anywhere in the Blender style only, and with no key held', () => {
+    const s = {};
+    assert.equal(toolDragAction(s, ev(0), 'move'), null);
+    applyControlStyle(s, 'blender');
+    assert.deepEqual(['move', 'rotate', 'scale', 'select', 'cursor'].map((x) => toolDragAction(s, ev(0), x)), ['G', 'R', 'S', null, null]);
+    assert.deepEqual([ev(0, 'S'), ev(0, 'C'), ev(0, 'A'), ev(1)].map((e) => toolDragAction(s, e, 'move')), [null, null, null, null]);
+  });
+  test('a held turn stays on straight and diagonal views within 15 degrees, and keeps the turns made before', () => {
+    assert.deepEqual(nearAxisView(4, -6), { yaw: 0, pitch: 0 });
+    assert.deepEqual(nearAxisView(364, 3), { yaw: 360, pitch: 0 });
+    assert.deepEqual(nearAxisView(-88, 5), { yaw: -90, pitch: 0 });
+    assert.deepEqual(nearAxisView(33, 83), { yaw: 0, pitch: 90 });
+    assert.deepEqual(nearAxisView(2, 47), { yaw: 0, pitch: 45 });
+    const corner = nearAxisView(43, 33);
+    assert.equal(corner.yaw, 45);
+    assert.ok(Math.abs(corner.pitch - 35.264) < 0.001);
+    assert.equal(nearAxisView(20, 22), null, 'too far from all');
   });
   test('the axis lock goes the way the drag first goes, loses nothing, and starts afresh', () => {
     const lock = createAxisLock(4);

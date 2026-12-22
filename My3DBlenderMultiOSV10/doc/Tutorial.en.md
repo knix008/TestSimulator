@@ -19,6 +19,8 @@ It is exactly what the Render step gives when every step is done with **Do It fo
 | Pan | Shift + drag with the middle button |
 | Undo | Ctrl + Z |
 
+This table is for the default control style. If **Preferences › Control Style** is set to Blender, turn the view by dragging with the middle button.
+
 Keys go to the area the mouse is over. If a key does nothing, move the mouse over the 3D view.
 
 ## Tutorial 1. Make a mug (beginner)

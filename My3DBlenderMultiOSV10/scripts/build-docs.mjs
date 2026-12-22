@@ -135,6 +135,15 @@ const SCRIPT = `(function () {
     link.scrollIntoView({ block: 'nearest' });
     keepPlace(found.id);
   }
+  // Print opens the print window of the program, a window of its own.
+  var print = document.getElementById('doc-print');
+  function openPrint() {
+    var query = 'doc=' + location.pathname.split('/').pop(), tauri = window.__TAURI_INTERNALS__;
+    if (tauri) tauri.invoke('open_print_window', { query: query, title: print.dataset.title }).catch(function (error) { alert(String(error)); });
+    else window.open('../print.html?' + query, 'my3d-print', 'popup,width=1240,height=860');
+  }
+  print.addEventListener('click', openPrint);
+  window.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openPrint(); } });
   main.addEventListener('scroll', mark, { passive: true });
   mark();
 })();
@@ -149,9 +158,9 @@ for (const file of fs.readdirSync(source).filter((f) => f.endsWith('.md'))) {
   const en = file.endsWith('.en.md');
   const other = en ? file.replace(/\.en\.md$/, '.html') : file.replace(/\.md$/, '.en.html');
   const words = en
-    ? { size: 'Text size', smaller: 'Smaller text', larger: 'Larger text', reset: 'Back to 15px', tree: 'Contents', fold: 'Fold the contents', unfold: 'Unfold the contents', languageTip: '한국어로 보기', flag: taegukgiMarkup(15) }
-    : { size: '글자 크기', smaller: '글자 작게', larger: '글자 크게', reset: '15px로 되돌리기', tree: '목차', fold: '목차 접기', unfold: '목차 펼치기', languageTip: 'English로 보기', flag: unionJackMarkup(15) };
-  const top = `<header class="doc-top"><span class="doc-title">${escape(title)}</span><span class="doc-label">${words.size}</span><button type="button" class="doc-btn" id="doc-font-down" title="${words.smaller}" aria-label="${words.smaller}">−</button><button type="button" class="doc-btn doc-value" id="doc-font-reset" title="${words.reset}"><span id="doc-font-value"></span></button><button type="button" class="doc-btn" id="doc-font-up" title="${words.larger}" aria-label="${words.larger}">+</button><span class="doc-sep"></span><a class="doc-btn doc-flag" id="doc-lang" href="${other}" title="${words.languageTip}" aria-label="${words.languageTip}">${words.flag}</a></header>`;
+    ? { print: 'Print', printTip: 'Print this document (Ctrl + P)', size: 'Text size', smaller: 'Smaller text', larger: 'Larger text', reset: 'Back to 15px', tree: 'Contents', fold: 'Fold the contents', unfold: 'Unfold the contents', languageTip: '한국어로 보기', flag: taegukgiMarkup(15) }
+    : { print: '인쇄', printTip: '이 문서 인쇄 (Ctrl + P)', size: '글자 크기', smaller: '글자 작게', larger: '글자 크게', reset: '15px로 되돌리기', tree: '목차', fold: '목차 접기', unfold: '목차 펼치기', languageTip: 'English로 보기', flag: unionJackMarkup(15) };
+  const top = `<header class="doc-top"><span class="doc-title">${escape(title)}</span><span class="doc-label">${words.size}</span><button type="button" class="doc-btn" id="doc-font-down" title="${words.smaller}" aria-label="${words.smaller}">−</button><button type="button" class="doc-btn doc-value" id="doc-font-reset" title="${words.reset}"><span id="doc-font-value"></span></button><button type="button" class="doc-btn" id="doc-font-up" title="${words.larger}" aria-label="${words.larger}">+</button><span class="doc-sep"></span><button type="button" class="doc-btn" id="doc-print" data-title="${words.print}" title="${words.printTip}"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 6V2h7v4M4.500 11.500H2.500V6h11v5.500h-2M4.500 9.500h7V14h-7z"/></svg><span>${words.print}</span></button><a class="doc-btn doc-flag" id="doc-lang" href="${other}" title="${words.languageTip}" aria-label="${words.languageTip}">${words.flag}</a></header>`;
   const tree = `<nav class="doc-tree" aria-label="${words.tree}"><div class="doc-tree-head"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M3 3h4M5 6.500h8M5 10h8M5 13.500h8M3 4v9.500"/></svg><span class="doc-tree-name">${words.tree}</span><button type="button" class="doc-fold" id="doc-tree-fold" data-close="${words.fold}" data-open="${words.unfold}">\u2039</button></div><div class="doc-tree-body">${toc.map((t) => `<a class="l${t.level}" href="#${t.id}" title="${escape(t.text.replace(/[\`*]/g, ''))}">${inline(t.text)}</a>`).join('')}</div></nav>`;
   const html = `<!doctype html><html lang="${en ? 'en' : 'ko'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><style>${STYLE}</style></head><body>${top}${tree}<main><div class="doc-page">${body}</div></main><script src="doc.js"></script></body></html>`;
   fs.writeFileSync(path.join(target, file.replace(/\.md$/, '.html')), html);

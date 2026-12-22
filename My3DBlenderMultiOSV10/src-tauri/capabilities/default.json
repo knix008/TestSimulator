@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "The main window",
-  "windows": ["main", "doc-*", "popout-*"],
+  "windows": ["main", "doc-*", "print", "popout-*"],
   "permissions": [
     "core:default",
     "core:window:allow-show",

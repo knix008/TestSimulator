@@ -16,6 +16,7 @@ export const DRAG_ACTIONS = {
   orbit: { en: 'Orbit', ko: '보기 회전' },
   pan: { en: 'Pan', ko: '보기 이동' },
   zoom: { en: 'Zoom', ko: '확대·축소' },
+  axis: { en: 'Axis view', ko: '축 시점' },
 };
 /** What turning the wheel, or two fingers on a touchpad, can do. */
 export const WHEEL_ACTIONS = {
@@ -50,8 +51,8 @@ export const MOUSE_PRESETS = {
   },
   classic: {
     en: 'Middle button', ko: '가운데 버튼', select: 'left',
-    tipEn: 'Middle drag turns the view, the right button opens the menu and with Ctrl draws a lasso.', tipKo: '가운데 끌기로 보기를 회전하고, 오른쪽 버튼은 메뉴를 열며 Ctrl과 함께 끌면 올가미로 선택합니다.',
-    bindings: table(SELECT_ROW, VIEW_ROW, ['none', 'none', 'lasso', 'none'], WHEEL_ROW),
+    tipEn: 'Middle drag turns the view, with Alt it jumps to the next axis view. The right button opens the menu and with Ctrl draws a lasso.', tipKo: '가운데 끌기로 보기를 회전하고, Alt와 함께 끌면 옆 축 시점으로 바뀝니다. 오른쪽 버튼은 메뉴를 열며 Ctrl과 함께 끌면 올가미로 선택합니다.',
+    bindings: table(['select', 'select-add', 'select-sub', 'none'], ['orbit', 'pan', 'zoom', 'axis'], ['none', 'none', 'lasso', 'none'], WHEEL_ROW),
   },
   rightselect: {
     en: 'Right-click select', ko: '오른쪽 클릭 선택', select: 'right',
@@ -78,8 +79,8 @@ export const MOUSE_PRESETS = {
 /** Every option of the mouse besides the table, with its default. */
 export const MOUSE_DEFAULTS = {
   mousePreset: 'standard', mouseBindings: null, selectButton: 'left',
-  emptyDrag: 'object', objectDrag: 'move', objectGizmo: 'none', selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
-  orbitStyle: 'turntable', orbitAround: 'selection', zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
+  emptyDrag: 'object', objectDrag: 'move', toolDrag: false, objectGizmo: 'none', selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
+  orbitStyle: 'turntable', orbitAround: 'selection', autoPersp: false, zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
   orbitSpeed: 100, panSpeed: 100, zoomSpeed: 100, smoothView: 200,
 };
 export const option = (settings, key) => settings[key] ?? MOUSE_DEFAULTS[key];
@@ -117,6 +118,27 @@ function adopt(settings, next) {
   settings.mousePreset = same ? same[0] : 'custom';
   settings.mouseBindings = same ? null : next;
   return true;
+}
+
+/**
+ * The two whole ways of working with the mouse. 'direct' (the default, as in MyCAD and MySketchBook): what is dragged moves, and a drag on nothing
+ * turns the view. 'blender': as Blender does it with its own settings. Each is a table and the options that go with it.
+ */
+export const CONTROL_STYLES = {
+  direct: { preset: 'standard', options: {} },
+  blender: { preset: 'classic', options: { emptyDrag: 'select', objectDrag: 'select', toolDrag: true, orbitAround: 'view', autoPersp: true, zoomToPointer: false, doubleClickEdit: false } },
+};
+/** The options a style decides: with 'direct' they are the program's defaults. */
+const STYLE_KEYS = ['emptyDrag', 'objectDrag', 'toolDrag', 'objectGizmo', 'selectShape', 'clickEmptyDeselects', 'doubleClickEdit', 'shiftRightCursor', 'orbitStyle', 'orbitAround', 'autoPersp', 'zoomToPointer', 'zoomAxis', 'invertZoom', 'invertOrbitX', 'invertOrbitY'];
+export function applyControlStyle(settings, id) {
+  const style = CONTROL_STYLES[id] ?? CONTROL_STYLES.direct;
+  applyMousePreset(settings, style.preset);
+  for (const key of STYLE_KEYS) { if (key in style.options) settings[key] = style.options[key]; else delete settings[key]; }
+}
+/** Which style the settings are, or 'custom' when one of its options was changed. */
+export function controlStyle(settings) {
+  const is = ([, { preset, options }]) => (settings.mousePreset ?? 'standard') === preset && option(settings, 'selectButton') === MOUSE_PRESETS[preset].select && STYLE_KEYS.every((key) => option(settings, key) === (options[key] ?? MOUSE_DEFAULTS[key]));
+  return Object.entries(CONTROL_STYLES).find(is)?.[0] ?? 'custom';
 }
 
 /** The three old switches (right drag navigates, Alt + left orbits, left drag orbits) as a table. Once, when settings load. */
@@ -174,6 +196,30 @@ export function objectDragAction(settings, keys, mode) {
   if (keys.shiftKey) return b['SHIFT+LEFT'] === 'select-add' ? 'move' : null;
   if (keys.ctrlKey) return b['CTRL+LEFT'] === 'select-sub' ? 'rotate' : null;
   return b.LEFT === 'select' ? 'move' : null;
+}
+
+/** With the Move, Rotate or Scale tool and `toolDrag` on, a plain left drag anywhere does to the selection what the tool is for: 'G', 'R', 'S', or null. */
+export function toolDragAction(settings, keys, tool) {
+  if (!option(settings, 'toolDrag') || keys.button !== 0 || keys.altKey || keys.shiftKey || keys.ctrlKey || bindingsOf(settings).LEFT !== 'select') return null;
+  return { move: 'G', rotate: 'R', scale: 'S' }[tool] ?? null;
+}
+
+/** The view along an axis that a turned view is held to: the nearest of the 26 straight and diagonal ones within 15°, as { yaw, pitch }, or null. */
+export function nearAxisView(yaw, pitch, within = 15) {
+  const eye = (y, p) => { const [a, b] = [(y * Math.PI) / 180, (p * Math.PI) / 180]; return [Math.sin(a) * Math.cos(b), -Math.cos(a) * Math.cos(b), Math.sin(b)]; };
+  const at = eye(yaw, pitch);
+  const flipped = Math.cos((pitch * Math.PI) / 180) < 0;
+  let best = null;
+  for (let turn = 0; turn < 360; turn += 45) for (const up of [-90, -45, 0, 45, 90]) {
+    // A corner of a cube is seen from a little lower than an edge.
+    const p = turn % 90 && Math.abs(up) === 45 ? Math.sign(up) * 35.264389682754654 : up;
+    const cos = eye(turn, p).reduce((sum, c, i) => sum + c * at[i], 0);
+    if (!best || cos > best.cos + 1e-9) best = { cos, turn, p };
+  }
+  if (flipped || best.cos < Math.cos((within * Math.PI) / 180)) return null;
+  // Straight down or up any turn looks the same way: the nearest quarter is taken.
+  const near = Math.abs(best.p) === 90 ? Math.round(yaw / 90) * 90 : best.turn + 360 * Math.round((yaw - best.turn) / 360);
+  return { yaw: near, pitch: best.p };
 }
 
 /** Holds a drag to straight across or straight up and down while `on`: the way it first goes decides, afresh each time. */

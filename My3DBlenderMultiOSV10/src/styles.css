@@ -737,6 +737,17 @@ input, textarea { user-select: text; }
 .pref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 18px; align-items: center; }
 .pref-grid > .toggle { min-height: 30px; }
 .mouse-page { display: flex; flex-direction: column; gap: 7px; }
+.style-cards { display: grid; gap: 8px; }
+.style-card { display: flex; flex-direction: column; gap: 7px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--button); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.style-card:hover { border-color: var(--accent); }
+.style-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.style-head { display: flex; align-items: center; gap: 7px; }
+.style-head strong { font-size: 13px; white-space: nowrap; }
+.style-about { color: var(--muted); }
+.style-dot { flex: none; width: 13px; height: 13px; box-sizing: border-box; border: 1.5px solid var(--muted); border-radius: 50%; }
+.style-card.on .style-dot { border: 4px solid var(--accent); }
+.style-lines { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; line-height: 1.4; }
+.style-lines b { font-weight: 600; color: var(--muted); }
 .mouse-cards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .mouse-card { height: 34px; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--button); color: var(--text); font-size: 12px; line-height: 1.15; cursor: pointer; }
 .mouse-card:hover { border-color: var(--accent); }

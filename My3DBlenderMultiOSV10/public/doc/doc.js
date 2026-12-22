@@ -46,6 +46,15 @@
     link.scrollIntoView({ block: 'nearest' });
     keepPlace(found.id);
   }
+  // Print opens the print window of the program, a window of its own.
+  var print = document.getElementById('doc-print');
+  function openPrint() {
+    var query = 'doc=' + location.pathname.split('/').pop(), tauri = window.__TAURI_INTERNALS__;
+    if (tauri) tauri.invoke('open_print_window', { query: query, title: print.dataset.title }).catch(function (error) { alert(String(error)); });
+    else window.open('../print.html?' + query, 'my3d-print', 'popup,width=1240,height=860');
+  }
+  print.addEventListener('click', openPrint);
+  window.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openPrint(); } });
   main.addEventListener('scroll', mark, { passive: true });
   mark();
 })();

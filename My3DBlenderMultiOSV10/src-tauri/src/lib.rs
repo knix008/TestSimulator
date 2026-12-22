@@ -7,6 +7,7 @@ pub mod instance;
 mod packages;
 pub mod pyodide;
 pub mod popout;
+pub mod printing;
 pub mod proxies;
 pub mod window_icon;
 pub mod window_state;
@@ -431,6 +432,10 @@ pub fn run() {
             delete_proxy_file,
             list_fonts,
             open_doc_window,
+            printing::open_print_window,
+            printing::print_list,
+            printing::print_sheets,
+            printing::print_pdf,
             read_font,
             ai::ai_http,
             ai::ai_stop,

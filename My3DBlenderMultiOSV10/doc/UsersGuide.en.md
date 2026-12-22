@@ -38,7 +38,7 @@ The `sample` folder holds samples by level. Choose one from the level groups in 
 
 ## The screen
 
-The title bar at the top has the File, Edit, Render, Window and Help menus and, left of Minimize, **buttons that fold and unfold the left, bottom and right panels**. The toolbar below it has the workspace tabs and, at the right end, the scene, theme, language, preferences and about buttons. In a narrow window the tabs show icons only, except the current one. The red button on each panel does the same, and on a folded panel it stays at the top of the strip (at the right end for the bottom panel). Each menu title has a coloured icon, and so has every row of the menus and their submenus. The buttons of every toolbar, area header and tab bar draw their icons in colour by kind too (a pressed button follows its own text colour, so the icon reads on the accent). Below it are the **Tools & Library** panel on the left and the editor areas on the right, and at the bottom the status bar.
+The title bar at the top has the File, Edit, Render, Window and Help menus, the **Print** button and, left of Minimize, **buttons that fold and unfold the left, bottom and right panels**. The toolbar below it has the workspace tabs and, at the right end, the scene, theme, language, preferences and about buttons. In a narrow window the tabs show icons only, except the current one. The red button on each panel does the same, and on a folded panel it stays at the top of the strip (at the right end for the bottom panel). Each menu title has a coloured icon, and so has every row of the menus and their submenus. The buttons of every toolbar, area header and tab bar draw their icons in colour by kind too (a pressed button follows its own text colour, so the icon reads on the accent). Below it are the **Tools & Library** panel on the left and the editor areas on the right, and at the bottom the status bar.
 
 ### Areas and properties
 
@@ -83,6 +83,33 @@ Every workspace has a panel at the bottom. It starts with the timeline or an edi
 | Tracking | Movie clips and camera solving |
 | Assets | The Asset Browser |
 | Scripting | Scripts and the console |
+
+## Choosing a control style
+
+**Preferences › Control Style** chooses how the view is turned and how objects are moved. One choice changes all the options that belong to it, and it works at once.
+
+![Choosing the control style](images/en/controls.png)
+
+| | Drag Directly (default) | Blender |
+|---|---|---|
+| Works like | MyCAD, MySketchBook | Blender with its own settings |
+| Turn the view | Left drag on empty space, right or middle drag | Middle drag |
+| Move the view | Ctrl + left drag on empty space, Shift + right or middle drag | Shift + middle drag |
+| Zoom | Wheel, Ctrl + right or middle drag | Wheel, Ctrl + middle drag |
+| Turns round | The selection | The middle of the view |
+| The wheel zooms to | The pointer | The middle of the view |
+| Move and turn objects | Drag an object to move it, Ctrl + drag to turn it. G, R and S work too | G moves, R turns, S sizes, or the Move, Rotate and Scale tools |
+| Left drag | Moves the object or the view | Box select (Shift adds, Ctrl removes) |
+| Right button | Drag turns, a press opens the menu | A press opens the menu, Ctrl + drag draws a lasso |
+
+The Blender style also does these.
+
+- **Alt** pressed while the view is being turned holds it to the nearest axis or 45 degree direction.
+- **Alt + middle drag** goes to the next axis view on that side, and **Alt + middle click** brings that place to the middle of the view.
+- Front, right and top views are orthographic, and turning away from them gives back the perspective.
+- With the Move, Rotate or Scale tool, a left drag anywhere in the view changes the selection.
+
+The rest of this guide describes the default, **Drag Directly**. To change single options use the **Mouse and Selection** and **Navigation** pages; pressing a style again puts it back as it was. The speeds of turning, moving and zooming stay when the style changes.
 
 ## Moving around in the 3D view
 
@@ -726,14 +753,29 @@ Projects are saved as `.my3d` files. Import and export are in the File menu. You
 
 File › Append copies objects with their materials from another `.my3d` or `.blend` file.
 
+## Printing
+
+The **Print** button right of **File** in the title bar, **File › Print** and **Ctrl + Alt + P** print what is on the screen. The windows of the User's Guide and the tutorial course have a **Print** button too (Ctrl + P). All of them open the print window, a window of its own whose preview is exactly what comes out on paper. On Windows **Print** sends the pages straight to the chosen printer, with no further dialog. On the web, macOS and Linux the print dialog of the system chooses the printer.
+
+![The print window](images/en/print.png)
+
+- **General**: the printer, copies, collating, colour or greyscale, two-sided, which pages (all, the page in view, odd, even, or chosen like 1-3, 5), and last page first.
+- **What to print**: the whole window, the picture of a 3D view alone (drawn again at a high resolution), each editor that is seen, and the render result. Several come out one to a page. **Take Again** takes the screen as it is now.
+- **Document**: the language, the whole document or one part, the text size, contents, pictures, and chapters on new pages.
+- **Page**: the paper size (your own too), orientation, the four margins, the scale and place of a picture, pages per sheet (1, 2, 4, 6, 9), and a line round each page.
+- **Header and Footer**: text at the left, middle and right. It can hold the name, the date and the page number.
+
+**Save as PDF** (Windows) makes a PDF file of the same pages. Choosing a printer that writes a file, such as a PDF printer, asks where to save it too. The settings are remembered, those of the screen apart from those of documents.
+
 ## Settings and shortcuts
 
-Preferences are pages chosen from the list on the left, and **Restore Defaults** at the bottom left puts them back as they were. **Interface**: language, theme, interface scale (desktop), status bar, number of recent projects. **3D View**: grid, axis widget, tool names, gizmo size. **Mouse and Selection**: the mouse style and selecting. **Navigation**: how orbit, pan and zoom work and how fast. **AI**: which AI and model, and what is sent. **Start and Tutorial**: start screen, tutorial question, background, and the scene a new project starts with (save the present one, or go back to the original). **Packages**: the state of the outside package the program needs (the WebView2 Runtime), downloading and installing it, progress, stop. A failure asks whether to try again. **System**: undo steps, render threads, keys, add-ons. The installer also downloads and installs WebView2 by itself when it is missing, and asks whether to try again when that fails. The theme can also be changed from the top bar. In **Edit Keymap**, find an operator, click its key and press the new one. Backspace removes the key, Esc cancels, and a clash with another operator is marked.
+Preferences are pages chosen from the list on the left, and **Restore Defaults** at the bottom left puts them back as they were. **Interface**: language, theme, interface scale (desktop), status bar, number of recent projects. **3D View**: grid, axis widget, tool names, gizmo size. **Control Style**: drag directly (as in MyCAD and MySketchBook) or the Blender style. **Mouse and Selection**: what each button does, and selecting. **Navigation**: how orbit, pan and zoom work and how fast. **AI**: which AI and model, and what is sent. **Start and Tutorial**: start screen, tutorial question, background, and the scene a new project starts with (save the present one, or go back to the original). **Packages**: the state of the outside package the program needs (the WebView2 Runtime), downloading and installing it, progress, stop. A failure asks whether to try again. **System**: undo steps, render threads, keys, add-ons. The installer also downloads and installs WebView2 by itself when it is missing, and asks whether to try again when that fails. The theme can also be changed from the top bar. In **Edit Keymap**, find an operator, click its key and press the new one. Backspace removes the key, Esc cancels, and a clash with another operator is marked.
 
 | Action | Input |
 |---|---|
 | Undo, redo | Ctrl + Z, Ctrl + Shift + Z |
 | Save, save as | Ctrl + S, Ctrl + Shift + S |
 | Open, new | Ctrl + O, Ctrl + N |
+| Print | Ctrl + Alt + P |
 | Maximize area | Ctrl + Space |
 | Full screen | F11 |

@@ -50,10 +50,15 @@ export const TUTORIAL_STEPS = [
       en: 'Press the right mouse button in the 3D view and drag: the view turns around the scene. The scene itself does not change. With Shift the same drag moves the view instead.',
       ko: '3D 뷰에서 오른쪽 버튼을 누른 채 끌면 장면을 중심으로 보기가 돕니다. 장면 자체는 바뀌지 않습니다. Shift를 누르고 끌면 보기가 이동합니다.',
     },
+    // Where the right button does not turn the view (the Blender style) the middle one does.
+    middle: {
+      en: 'Press the middle mouse button (the wheel) in the 3D view and drag: the view turns around the scene. The scene itself does not change. With Shift the same drag moves the view instead.',
+      ko: '3D 뷰에서 가운데 버튼(휠)을 누른 채 끌면 장면을 중심으로 보기가 돕니다. 장면 자체는 바뀌지 않습니다. Shift를 누르고 끌면 보기가 이동합니다.',
+    },
     selectors: ['[data-testid=area-view3d]'],
     begin: (env) => ({ yaw: env.view?.yaw ?? 0, pitch: env.view?.pitch ?? 0 }),
     tasks: [{
-      id: 'turn', en: 'Drag with the right button in the 3D view', ko: '3D 뷰에서 오른쪽 버튼으로 끌기',
+      id: 'turn', en: 'Drag with the right button in the 3D view', ko: '3D 뷰에서 오른쪽 버튼으로 끌기', middle: { en: 'Drag with the middle button in the 3D view', ko: '3D 뷰에서 가운데 버튼으로 끌기' },
       done: (env, memo) => Boolean(env.view) && Math.abs(env.view.yaw - memo.yaw) + Math.abs(env.view.pitch - memo.pitch) > 5,
       run: (env) => { env.view.yaw -= 25; env.view.pitch += 6; env.touch?.(); },
     }],
