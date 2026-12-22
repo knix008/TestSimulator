@@ -109,7 +109,7 @@ async function test(name, fn, workspace = 'layout') {
 }
 
 // The whole suite runs in English, so that what it reads and prints is English.
-await js('localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false }))');
+await js('localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false, pythonRuntime: "builtin" }))');
 // The page that is going away would still answer: wait for one without this mark.
 await js('window.__leaving = true');
 await cdp.send('Page.reload');
@@ -1651,6 +1651,37 @@ await test('The console speaks Python, keeps its names, and JavaScript is a choi
   await say('[1,2].map((n) => n * 100).join("|")');
   assert((await js("document.querySelector('[data-testid=console-log]').textContent")).includes('100|200'), 'javascript');
 });
+await test('CPython: the first script starts it (from the CDN in a browser), numpy is loaded for it, and pip installs from Preferences › Python', async () => {
+  await js("window.__my3d.settings.pythonRuntime = 'auto'");
+  try {
+    await click('ws-scripting');
+    await frame();
+    await js(`window.__my3d.editorsOf('text')[0].api.setText('import sys, numpy as np\\nimport bpy\\nbpy.ops.mesh.primitive_cube_add(location=tuple(np.array([1.0, 2.0, 3.0]) * 2))\\nprint("python", *sys.version_info[:2], type(np.zeros(2)).__name__)\\n', 'numbers.py')`);
+    await click('text-run');
+    await waitFor(() => js("window.__my3d.logLines.some((l) => l.text === 'python 3 14 ndarray')"), 120000);
+    eq(await doc('doc.objects.at(-1).location'), [2, 4, 6], 'placed by numpy');
+    // The console goes to CPython too, and keeps its names.
+    const say = async (line) => { await click('console-input'); await cdp.send('Input.insertText', { text: line }); await press('Enter'); await frame(); };
+    await say('import statistics as st; m = st.median([5, 1, 9])');
+    await say('m * 2');
+    await waitFor(() => js("document.querySelector('[data-testid=console-log]').textContent.includes('10')"), 5000);
+    await js("window.__my3d.openSettings('python')");
+    await waitFor(() => exists('py-page'), 3000);
+    await waitFor(() => js("document.querySelector('[data-testid=py-state]').textContent.startsWith('Running')"), 10000);
+    await click('py-pip-name');
+    await cdp.send('Input.insertText', { text: 'six' });
+    await click('py-pip-install');
+    await waitFor(() => exists('py-pkg-six'), 60000);
+    eq(await js('window.__my3d.settings.pythonPackages'), ['six'], 'remembered, installed again when CPython starts');
+    await cdp.screenshot(path.join(shots, 'preferences-python-running.png'));
+    await click('py-uninstall-six');
+    await waitFor(async () => !(await exists('py-uninstall-six')), 10000);
+    eq(await js('window.__my3d.settings.pythonPackages'), [], 'and forgotten');
+    await press('Escape');
+  } finally {
+    await js("(async () => { window.__my3d.settings.pythonRuntime = 'builtin'; (await import('/src/core/python.js')).setPythonRuntime(null); })()");
+  }
+});
 await test('Add-ons: turning one on adds its operator to the Edit menu and F3; off takes it away', async () => {
   await js('window.__my3d.openAddons()');
   await frame();
@@ -2027,6 +2058,35 @@ await test('node editor: settings, ramp, mute, fold, frames, reroutes and cuttin
   const count = await node('TEX_NOISE', 'g.nodes.length');
   await press('d', { shift: true });
   eq(await node('TEX_NOISE', 'g.nodes.length'), count + 1, 'Shift+D doubles it');
+});
+await test('node editor: an add-on\'s kind of tree is offered, made, filled from its categories and drives the scene', async () => {
+  await click('ws-shading');
+  await js("import('/src/core/addons.js').then((m) => m.enableAddon(window.__my3d.ctx, m.BUILTIN_ADDONS.find((a) => a.id === 'node_number_tree')))");
+  await js('window.__my3d.invalidate()');
+  await frame();
+  await sleep(100);
+  await js("(() => { const s = document.querySelector('[data-testid=node-tree]'); s.value = 'NumberTreeType'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
+  await click('node-use');
+  await frame();
+  await sleep(100);
+  eq(await js("window.__my3d.doc.nodeGroups.filter((g) => g.graph.kind === 'NumberTreeType').length"), 1, 'a tree of the kind');
+  assert(await exists('node-custom-tree'), 'the tree to show is chosen in the header');
+  const ed = "window.__my3d.editorsOf('nodes')[0].api";
+  await js(`${ed}.addNode('NumberValueNode', { x: 0, y: 0 })`);
+  await js(`${ed}.addNode('NumberObjectNode', { x: 320, y: 0 })`);
+  await frame();
+  await sleep(100);
+  assert(await exists('node-NumberValueNode') && await exists('node-NumberObjectNode'), 'both nodes are drawn');
+  eq(await js("getComputedStyle(document.querySelector('[data-testid=socket-NumberValueNode-out-Value]')).backgroundColor"), 'rgb(255, 153, 51)', 'the socket has the colour its add-on gave');
+  assert(await js("Boolean(document.querySelector('[data-id] [data-testid=node-NumberValueNode-value]'))"), 'what draw_buttons drew is in the node');
+  await cdp.screenshot(path.join(shots, 'custom-node-tree.png'));
+  await js(`(() => { const g = ${ed}.current().graph; const [v, o] = g.nodes; g.links.push({ from: v.id, out: 'Value', to: o.id, in: 'Value' }); v.values.value = 2; window.__my3d.changed('Link'); })()`);
+  await frame();
+  eq(await js("window.__my3d.doc.objects.find((o) => o.name === 'Cube').scale"), [2, 2, 2], 'the tree set the cube\'s size');
+  await js("import('/src/core/addons.js').then((m) => m.disableAddon('node_number_tree'))");
+  await js("(() => { const s = document.querySelector('[data-testid=node-tree]'); s.value = 'SHADER'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await frame();
 });
 await test('node editor: a light has a tree of its own, and an object a colour and properties', async () => {
   await click('ws-shading');
@@ -2501,7 +2561,7 @@ await test('Preferences: the settings button is a gear; every page shows all of 
   assert(fields >= 20, `many settings: ${fields}`);
   const corner = await js("(() => { const b = document.querySelector('[data-testid=pref-reset]').getBoundingClientRect(); const d = document.querySelector('[data-testid=dialog-settings]').getBoundingClientRect(); return { left: b.left - d.left < 40, bottom: d.bottom - b.bottom < 60 }; })()");
   assert(corner.left && corner.bottom, `Restore Defaults is at the bottom left: ${JSON.stringify(corner)}`);
-  for (const id of ['interface', 'viewport', 'mouse', 'navigation', 'ai', 'start', 'packages', 'system']) {
+  for (const id of ['interface', 'viewport', 'mouse', 'navigation', 'ai', 'start', 'packages', 'python', 'system']) {
     await click(`pref-tab-${id}`);
     await frame();
     const over = await js("(() => { const bad = []; for (const n of document.querySelectorAll('[data-testid=dialog-settings], [data-testid=dialog-settings] *')) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1 && n.clientHeight > 0) bad.push(String(n.className) + ':' + n.scrollHeight + '>' + n.clientHeight); } return bad; })()");

@@ -3,6 +3,7 @@
 import { BlockStore, LONG, listOfMap, mapOfList, squares } from './blockstore.js';
 import { deserialize, serialize } from './doc.js';
 import { lateOf, storeLate, withName } from './latepictures.js';
+import { keepLinked } from './libraries.js';
 import { encodePNGDataUrl } from './paint.js';
 
 // Pictures are megabytes of text that rarely change. Snapshots hold them once, by reference, or 64 steps of undo would hold
@@ -156,6 +157,8 @@ export class History {
 
   /** Records that an edit happened. No-op when nothing really changed. */
   push(doc, label, stroke = null) {
+    // Linked blocks are as their library has them: a change to one is taken back before it can be kept.
+    if (doc.libraries?.length && !stroke?.selection) keepLinked(doc, () => (this.current ? deserialize(this.textNow()) : null));
     if (stroke?.selection && this.current && doc._edits === this.edits) {
       const sel = selectionOf(doc);
       if (sameSelection(sel, this.current.sel)) return false;

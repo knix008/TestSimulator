@@ -5,6 +5,7 @@ pub mod fonts;
 pub mod i18n;
 pub mod instance;
 mod packages;
+pub mod pyodide;
 pub mod popout;
 pub mod proxies;
 pub mod window_icon;
@@ -158,6 +159,12 @@ async fn list_folder(path: Option<PathBuf>) -> Result<folders::Folder, String> {
         _ => folders::home().ok_or_else(|| "There is no home folder".to_string())?,
     };
     tauri::async_runtime::spawn_blocking(move || folders::read_folder(&dir)).await.map_err(|e| e.to_string())?
+}
+
+/// When a file last changed: libraries linked from it follow it.
+#[tauri::command]
+async fn file_stamp(path: PathBuf) -> Option<folders::Stamp> {
+    tauri::async_runtime::spawn_blocking(move || folders::stamp(&path)).await.ok().flatten()
 }
 
 #[tauri::command]
@@ -338,6 +345,8 @@ pub fn run() {
     let others = instance.as_ref().map_or(0, |instance| instance.others);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // CPython for scripts: http://my3dpy.localhost/ on Windows, my3dpy://localhost/ elsewhere (pyodide.rs).
+        .register_asynchronous_uri_scheme_protocol("my3dpy", |ctx, request, responder| pyodide::protocol(ctx.app_handle(), request, responder))
         .manage(AppState::default())
         .setup(move |app| {
             install_panic_hook(app.handle());
@@ -412,6 +421,7 @@ pub fn run() {
             read_base64_file,
             list_folder,
             folder_places,
+            file_stamp,
             delete_proxy_file,
             list_fonts,
             open_doc_window,

@@ -2,13 +2,15 @@
 // `bpy` module. It is the language, not CPython: there are no C extensions, no pip and a small standard library. What it does
 // not have fails with a normal ImportError.
 import { bmeshModule } from './bmeshapi.js';
-import { API, ITEMS, SPECS, createBpy, raw } from './bpyapi.js';
+import { API, ITEMS, KIND, RAW, SPECS, createBpy, raw } from './bpyapi.js';
 import { createLayout, settle } from './pyui.js';
 import { deserialize, serialize } from './doc.js';
 import { getOp, register, touch, unregister } from './ops.js';
 import { Vector, mathutilsModule } from './pymath.js';
 import { freestyleModule, runStyleModules } from './freestyle-py.js';
 import { setModuleRunner } from './freestyle.js';
+import { PERSISTENT, handlers, registerTimer, setHandlerCaller, timerRegistered, unregisterTimer } from './apphandlers.js';
+import { registerNodeCategories, registerNodeType, registerSocketType, registerTreeType, unregisterNodeCategories, unregisterNodeType, unregisterSocketType, unregisterTreeType } from './customnodes.js';
 
 // ─────────────── tokens
 
@@ -1759,6 +1761,8 @@ function makeBuiltins(interp) {
         if (c === b.set) return x instanceof PySet;
         if (c === b.bool) return typeof x === 'boolean';
         if (c?.js) return x instanceof c.js;
+        // A value of the program (bpy.data.objects[0]) is an instance of the bpy type it stands for, and of that type's parents.
+        if (c instanceof PyClass && x && typeof x === 'object' && !(x instanceof PyInstance) && x[KIND]) return rnaIs(x[KIND], c.name);
         return c instanceof PyClass && x instanceof PyInstance && x.cls.isSubclassOf(c);
       };
       return Array.isArray(t) ? t.some(one) : one(t);
@@ -1942,7 +1946,7 @@ function customProperties(interp, changed) {
   };
 }
 
-function registeredClassOps(interp, context, drawn, types) {
+function registeredClassOps(interp, context, drawn, types, nodes) {
   const made = [];
   const propsOf = (cls) => {
     const props = [];
@@ -1958,6 +1962,7 @@ function registeredClassOps(interp, context, drawn, types) {
   return {
     made,
     register_class: native('register_class', ([cls]) => {
+      if (nodes.register(cls)) return null;
       for (const [list, base] of [[drawn.panels, types.Panel], [drawn.menus, types.Menu]]) {
         if (!cls.isSubclassOf(base)) continue;
         if (!cls.lookup('draw')) raise('ValueError', `${cls.name} has no draw(self, context)`);
@@ -1970,15 +1975,19 @@ function registeredClassOps(interp, context, drawn, types) {
       if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(idname)) raise('ValueError', `bl_idname must look like "object.my_tool": ${idname}`);
       const label = cls.lookup('bl_label') ?? idname;
       const execute = cls.lookup('execute');
-      if (!execute) raise('ValueError', `${cls.name} has no execute(self, context)`);
+      const invoke = cls.lookup('invoke');
+      if (!execute && !invoke) raise('ValueError', `${cls.name} has no execute(self, context)`);
+      const poll = cls.lookup('poll');
       if (getOp(idname)) unregister(idname);
       const props = propsOf(cls);
       register({
         id: idname, en: label, ko: label, addon: true, props,
+        ...(poll ? { poll: () => { try { return truthy(interp, interp.call(interp.getAttr(cls, 'poll'), [context])); } catch { return false; } } } : {}),
         exec: (_, values) => {
           const inst = new PyInstance(cls);
           for (const p of props) inst.attrs.set(p.name, values[p.name]);
-          const result = interp.call(execute, [inst, context]);
+          // Run from a script, an operator executes; one that only has invoke() is invoked, with an event of nothing.
+          const result = execute ? interp.call(execute, [inst, context]) : interp.call(invoke, [inst, context, NO_EVENT]);
           const done = result instanceof PySet ? result.items() : Array.isArray(result) ? result : [];
           return done.includes('CANCELLED') ? 'CANCELLED' : undefined;
         },
@@ -1986,18 +1995,164 @@ function registeredClassOps(interp, context, drawn, types) {
       made.push(idname);
       return null;
     }),
-    unregister_class: native('unregister_class', ([cls]) => { drawn.drop(cls); const idname = cls.lookup('bl_idname'); if (idname && getOp(idname)) unregister(idname); return null; }),
+    unregister_class: native('unregister_class', ([cls]) => { if (nodes.unregister(cls)) return null; drawn.drop(cls); const idname = cls.lookup('bl_idname'); if (idname && getOp(idname)) unregister(idname); return null; }),
   };
+}
+
+/** The attributes of a node or tree as Python sees them: its properties are in the document, the rest is the program's view of it. */
+class ViewAttrs extends Map {
+  constructor(store, facade, specs) { super(); this.store = store; this.facade = facade; this.specs = specs; }
+  has(k) { return super.has(k) || this.specs.has(k) || (typeof k === 'string' && k !== '__js__' && Boolean(this.facade) && k in this.facade); }
+  get(k) {
+    if (super.has(k)) return super.get(k);
+    if (this.specs.has(k)) { const v = this.store[k]; return fromJS(v === undefined ? toJS(this.specs.get(k).__prop.def) : v); }
+    return fromJS(this.facade?.[k]);
+  }
+  set(k, v) {
+    if (this.specs.has(k)) { this.store[k] = toJS(v); return this; }
+    if (typeof k === 'string' && this.facade && k in this.facade) { this.facade[k] = v; return this; }
+    return super.set(k, v);
+  }
+}
+
+/** bpy.types.NodeTree, Node and NodeSocket as add-ons subclass them, and the nodeitems_utils module. core/customnodes.js keeps what they make. */
+function nodeClasses(interp, api, context, types, changed) {
+  const made = { trees: [], nodes: [], sockets: [], categories: [] };
+  const classes = new Map();
+  const text = (cls, name, other) => { const v = cls.lookup(name); return v === undefined || v === null ? other : String(toJS(v)); };
+  const annotations = (cls) => { const ann = cls.lookup('__annotations__'); return new Map(ann instanceof PyDict ? ann.items().filter(([, s]) => s?.__prop) : []); };
+  const views = new WeakMap();
+  const viewOf = (cls, target, store, facade) => {
+    const kept = views.get(target);
+    if (kept?.cls === cls) { kept.attrs.facade = facade; return kept; }
+    const inst = new PyInstance(cls);
+    const specs = annotations(cls);
+    inst.attrs = new ViewAttrs(store, facade, specs);
+    inst[SPECS] = (name) => specs.get(name) ?? null;
+    inst[RAW] = target;
+    views.set(target, inst);
+    return inst;
+  };
+  const alone = (node) => ({ kind: '', nodes: [node], links: [] });
+  const nodeView = (cls, node, graph) => api.wrapNode(graph ?? alone(node), node, null);
+  const treeView = (cls, graph, tree) => api.wrapTree(graph, tree);
+
+  const io = {
+    native,
+    get: (data, name) => toJS(interp.getAttr(data, name)),
+    set: (data, name, value) => { interp.setAttr(data, name, fromJS(value)); changed(); },
+    spec: (data, name) => { const own = data?.[SPECS]?.(name); return own ? { ...own.__prop, name: own.name } : null; },
+  };
+  const drawWith = (fn, self, ...rest) => {
+    const items = [];
+    const layout = createLayout(io, items);
+    try { interp.call(fn, [self, context, layout, ...rest]); } catch (e) { items.push({ k: 'label', text: describe(interp, e), alert: true }); }
+    return settle(items);
+  };
+  const say = (what, e) => interp.print(`${what}: ${describe(interp, e)}`);
+  /** Where the reference's poll(context) looks: context.space_data.tree_type. */
+  const editorOf = (kind) => ({ space_data: { tree_type: kind, edit_tree: { bl_idname: kind, name: kind } }, scene: context.scene });
+  const BASES = { number: 'VALUE', int: 'INT', bool: 'BOOLEAN', vec3: 'VECTOR', color: 'COLOR', string: 'STRING', enum: 'MENU' };
+  const colorOf = (cls) => {
+    try {
+      if (cls.lookup('draw_color_simple')) return toJS(interp.call(interp.getAttr(cls, 'draw_color_simple'), []));
+      if (cls.lookup('draw_color')) return toJS(interp.call(cls.lookup('draw_color'), [new PyInstance(cls), context, null]));
+    } catch (e) { say(`${cls.name}.draw_color`, e); }
+    return [0.6, 0.6, 0.6, 1];
+  };
+
+  const register = (cls) => {
+    const id = text(cls, 'bl_idname', cls.name);
+    if (cls.isSubclassOf(types.NodeTree)) {
+      const update = cls.lookup('update');
+      registerTreeType({ id, label: text(cls, 'bl_label', id), icon: 'ed-node', description: text(cls, 'bl_description', ''), view: (graph, owner, f) => viewOf(cls, graph, (graph.values ??= {}), f), update: update ? (graph, ctx, tree) => interp.call(update, [treeView(cls, graph, tree)]) : null });
+      classes.set(cls, ['trees', id]); made.trees.push(id);
+      return true;
+    }
+    if (cls.isSubclassOf(types.NodeSocket)) {
+      const value = annotations(cls).get('default_value');
+      registerSocketType({ id, label: text(cls, 'bl_label', id), color: colorOf(cls), base: BASES[value?.__prop.type] ?? 'VALUE', def: value ? toJS(value.__prop.def) : 0 });
+      classes.set(cls, ['sockets', id]); made.sockets.push(id);
+      return true;
+    }
+    if (!cls.isSubclassOf(types.Node)) return false;
+    const specs = annotations(cls);
+    const on = (name) => cls.lookup(name);
+    const call = (name, node, graph, ...rest) => interp.call(on(name), [nodeView(cls, node, graph), ...rest]);
+    const guarded = (name, fn) => (on(name) ? (...a) => { try { return fn(...a); } catch (e) { say(`${id}.${name}`, e); return undefined; } } : null);
+    registerNodeType({
+      id, label: text(cls, 'bl_label', id), category: text(cls, 'bl_category', 'Custom'), view: (graph, node, f) => viewOf(cls, node, node.values, f),
+      trees: on('poll') ? (kind) => { try { return truthy(interp, interp.call(interp.getAttr(cls, 'poll'), [{ bl_idname: kind, type: 'CUSTOM', name: kind }])); } catch { return false; } } : null,
+      props: Object.fromEntries([...specs].map(([k, s]) => [k, toJS(s.__prop.def)])),
+      specs: Object.fromEntries([...specs].map(([k, s]) => [k, { ...s.__prop, name: s.name }])),
+      init: guarded('init', (node, graph) => call('init', node, graph, context)),
+      update: guarded('update', (node, graph) => call('update', node, graph)),
+      draw: on('draw_buttons') ? (node, graph) => drawWith(on('draw_buttons'), nodeView(cls, node, graph)) : null,
+      drawExt: on('draw_buttons_ext') ? (node, graph) => drawWith(on('draw_buttons_ext'), nodeView(cls, node, graph)) : null,
+      drawLabel: guarded('draw_label', (node) => String(toJS(call('draw_label', node, null)))),
+      insertLink: guarded('insert_link', (node, link, graph) => call('insert_link', node, graph, link)),
+      copy: guarded('copy', (node, from) => call('copy', node, null, nodeView(cls, from, null))),
+      free: guarded('free', (node) => call('free', node, null)),
+    });
+    classes.set(cls, ['nodes', id]); made.nodes.push(id);
+    return true;
+  };
+  const unregister = (cls) => {
+    const [kind, id] = classes.get(cls) ?? [];
+    if (!kind) return false;
+    ({ trees: unregisterTreeType, sockets: unregisterSocketType, nodes: unregisterNodeType })[kind](id);
+    made[kind] = made[kind].filter((x) => x !== id);
+    classes.delete(cls);
+    return true;
+  };
+
+  // nodeitems_utils: categories of the Add menu.
+  const NodeCategory = new PyClass('NodeCategory', [], new Map([
+    ['__init__', native('__init__', ([self, identifier, name, description = '', items = null], kw) => {
+      const get = (k, v) => (kw?.has(k) ? kw.get(k) : v);
+      self.attrs.set('identifier', get('identifier', identifier)); self.attrs.set('name', get('name', name ?? identifier)); self.attrs.set('description', get('description', description)); self.attrs.set('items', get('items', items) ?? []);
+      return null;
+    })],
+    ['poll', new ClassValue(native('poll', () => true))],
+  ]));
+  const NodeItem = new PyClass('NodeItem', [], new Map([
+    ['__init__', native('__init__', ([self, nodetype, label = null, settings = null, poll = null], kw) => {
+      self.attrs.set('nodetype', kw?.get('nodetype') ?? nodetype); self.attrs.set('label', kw?.get('label') ?? label); self.attrs.set('settings', kw?.get('settings') ?? settings); self.attrs.set('poll', kw?.get('poll') ?? poll);
+      return null;
+    })],
+  ]));
+  const nodeitems = {
+    NodeCategory, NodeItem,
+    register_node_categories: native('register_node_categories', ([identifier, list]) => {
+      const cats = [...interp.iterate(list)].map((cat) => ({
+        id: String(toJS(cat.attrs.get('identifier'))), label: String(toJS(cat.attrs.get('name'))),
+        items: [...interp.iterate(cat.attrs.get('items') ?? [])].map((item) => String(toJS(item instanceof PyInstance ? item.attrs.get('nodetype') : item))),
+        poll: (kind) => truthy(interp, interp.call(interp.getAttr(cat, 'poll'), [editorOf(kind)])),
+      }));
+      registerNodeCategories(String(identifier), cats);
+      made.categories.push(String(identifier));
+      return null;
+    }),
+    unregister_node_categories: native('unregister_node_categories', ([identifier]) => { unregisterNodeCategories(String(identifier)); made.categories = made.categories.filter((x) => x !== String(identifier)); return null; }),
+  };
+  return { made, register, unregister, nodeitems };
 }
 
 function bpyModule(interp, ctx) {
   const custom = customProperties(interp, () => touch(ctx));
-  const api = createBpy(ctx, { raise, native, toJS, PySet, custom, note: (text) => interp.print(`note: ${text}`) });
+  const deps = { raise, native, toJS, PySet, custom, note: (text) => interp.print(`note: ${text}`) };
+  const api = createBpy(ctx, deps);
   const typesBase = (name) => new PyClass(name, [], new Map());
-  const types = { Operator: typesBase('Operator'), Panel: typesBase('Panel'), Menu: typesBase('Menu'), PropertyGroup: typesBase('PropertyGroup') };
+  const types = { Operator: new PyClass('Operator', [], new Map([['report', native('report', ([, kinds, message]) => {
+    const level = String((kinds instanceof PySet ? kinds.items() : Array.isArray(kinds) ? kinds : [kinds])[0] ?? 'INFO');
+    if (ctx.report) ctx.report(level === 'ERROR' || level.startsWith('ERROR') ? 'ERROR' : 'INFO', String(message), String(message)); else interp.print(`${level}: ${message}`);
+    return null;
+  })], ['bl_options', new PySet(['REGISTER'])]])), Panel: typesBase('Panel'), Menu: typesBase('Menu'), PropertyGroup: typesBase('PropertyGroup'), NodeTree: typesBase('NodeTree'), Node: typesBase('Node'), NodeSocket: typesBase('NodeSocket') };
+  types.NodeCustomGroup = new PyClass('NodeCustomGroup', [types.Node], new Map());
   for (const kind of ['Scene', 'Object', 'Material', 'World', 'Collection']) custom.kinds.set(kind, (types[kind] = typesBase(kind)));
   const drawn = drawnThings(interp, api.context, () => touch(ctx));
-  const classes = registeredClassOps(interp, api.context, drawn, types);
+  const nodes = nodeClasses(interp, api, api.context, types, () => touch(ctx));
+  const classes = registeredClassOps(interp, api.context, drawn, types, nodes);
   const hooks = new Map();
   const isHook = (key) => typeof key === 'string' && /^[A-Z0-9]+_(MT|PT|HT)_\w+$/.test(key);
   const prop = (type, extra = {}) => native(`${type}Property`, (args, kwargs) => {
@@ -2017,14 +2172,90 @@ function bpyModule(interp, ctx) {
     utils: classes,
     props: { FloatProperty: prop('Float'), IntProperty: prop('Int'), BoolProperty: prop('Bool'), StringProperty: prop('String'), EnumProperty: prop('Enum'), FloatVectorProperty: prop('FloatVector'), PointerProperty: native('PointerProperty', (args, kwargs) => ({ name: toJS(kwargs?.get('name') ?? null) ?? undefined, __prop: { type: 'pointer', cls: kwargs?.get('type') ?? args[0] } })) },
     types: new Proxy(types, {
-      has: (o, key) => key in o || isHook(key),
-      get: (o, key) => { if (key in o || !isHook(key)) return o[key]; if (!hooks.has(key)) hooks.set(key, drawn.hook(key)); return hooks.get(key); },
+      has: (o, key) => key in o || isHook(key) || RNA_TYPES.has(key),
+      get: (o, key) => {
+        if (key in o) return o[key];
+        if (RNA_TYPES.has(key)) return (o[key] = new PyClass(key, [], new Map()));
+        if (!isHook(key)) return o[key];
+        if (!hooks.has(key)) hooks.set(key, drawn.hook(key));
+        return hooks.get(key);
+      },
     }),
-    app: { version: tuple([1, 0, 0]), version_string: '1.0.0 (My3DBlender)' },
+    app: {
+      version: tuple([1, 0, 0]), version_string: '1.0.0 (My3DBlender)', background: false, debug: false, binary_path: '', tempdir: '',
+      handlers: { ...handlers, persistent: native('persistent', ([fn]) => { if (fn && typeof fn === 'object') fn[PERSISTENT] = true; return fn; }) },
+      timers: {
+        register: native('register', ([fn, first], kwargs) => { registerTimer(fn, ctx, { first: Number(num(kwargs?.get('first_interval') ?? first ?? 0)), persistent: truthy(interp, kwargs?.get('persistent') ?? false) }); return null; }),
+        unregister: native('unregister', ([fn]) => { if (!unregisterTimer(fn)) raise('ValueError', 'Error: function is not registered'); return null; }),
+        is_registered: native('is_registered', ([fn]) => timerRegistered(fn)),
+      },
+    },
+    path: bpyPath(),
     __classes: classes,
     __drawn: drawn,
+    __nodes: nodes,
   };
 }
+
+// ─────────────── bpy.types for the values of the program: isinstance(obj, bpy.types.Object), bpy.types.Mesh.bl_rna…
+
+const ID_TYPES = new Set(['Object', 'Mesh', 'Curve', 'TextCurve', 'SurfaceCurve', 'Curves', 'PointCloud', 'Volume', 'MetaBall', 'Lattice', 'Armature', 'Camera', 'Light', 'LightProbe', 'Speaker', 'GreasePencil', 'Material', 'World', 'Scene', 'Collection', 'Image', 'Texture', 'NodeTree', 'Action', 'Text', 'Library', 'ParticleSettings', 'Brush', 'Palette', 'MovieClip', 'Mask', 'Sound', 'VectorFont', 'WindowManager', 'Screen', 'WorkSpace']);
+const RNA_PARENTS = { TextCurve: 'Curve', SurfaceCurve: 'Curve', ShaderNodeTree: 'NodeTree', GeometryNodeTree: 'NodeTree', CompositorNodeTree: 'NodeTree', ShaderNode: 'Node', GeometryNode: 'Node', CompositorNode: 'Node' };
+const RNA_TYPES = new Set([...ID_TYPES, 'ID', 'bpy_struct', 'Modifier', 'Constraint', 'Node', 'NodeSocket', 'Bone', 'EditBone', 'PoseBone', 'BoneCollection', 'ViewLayer', 'RenderSettings', 'KeyingSet', 'Spline', 'MetaElement', 'ParticleSystem', 'FCurve', 'Keyframe', 'Depsgraph', 'Context', 'Event', 'UILayout', 'ShaderNode', 'GeometryNode', 'CompositorNode', 'ShaderNodeTree', 'GeometryNodeTree', 'CompositorNodeTree']);
+/** Whether a value of RNA type `{ kind, family }` is an instance of the type named `name`. */
+function rnaIs({ kind, family }, name) {
+  if (name === 'bpy_struct' || name === kind || name === family) return true;
+  if (name === 'ID') return ID_TYPES.has(kind);
+  for (let k = RNA_PARENTS[kind]; k; k = RNA_PARENTS[k]) if (k === name) return true;
+  return false;
+}
+
+/** An operator run from a script that has only invoke() gets this as its event. */
+const NO_EVENT = Object.freeze({ type: 'NONE', value: 'NOTHING', mouse_x: 0, mouse_y: 0, mouse_region_x: 0, mouse_region_y: 0, mouse_prev_x: 0, mouse_prev_y: 0, shift: false, ctrl: false, alt: false, oskey: false, is_repeat: false });
+
+/** bpy.path: names of files as Blender writes them, "//" being the folder of the .blend. */
+function bpyPath() {
+  const plain = (p) => String(p ?? '').replace(/^\/\//, '');
+  const base = (p) => plain(p).split(/[\\/]/).pop();
+  const words = (name) => { const bare = name.replace(/\.[^.]*$/, '').replace(/_/g, ' ').trim(); return bare === bare.toLowerCase() ? bare.replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : bare; };
+  const ext = (list) => new PySet(list.split(' ').map((e) => `.${e}`));
+  return {
+    abspath: native('abspath', ([p]) => plain(p)),
+    relpath: native('relpath', ([p]) => (String(p).startsWith('//') ? String(p) : `//${base(p)}`)),
+    basename: native('basename', ([p]) => base(p)),
+    clean_name: native('clean_name', ([name], kwargs) => String(name).replace(/[^A-Za-z0-9_.\-]/g, String(kwargs?.get('replace') ?? '_'))),
+    display_name: native('display_name', ([name]) => words(String(name))),
+    display_name_from_filepath: native('display_name_from_filepath', ([p]) => base(p).replace(/\.[^.]*$/, '')),
+    ensure_ext: native('ensure_ext', ([p, e], kwargs) => { const s = String(p); const lower = truthy(null, kwargs?.get('case_sensitive') ?? false) ? s : s.toLowerCase(); return lower.endsWith(String(e).toLowerCase()) ? s : s.replace(/\.[^./\\]*$/, '') + e; }),
+    native_pathsep: native('native_pathsep', ([p]) => String(p)),
+    is_subdir: native('is_subdir', ([p, dir]) => plain(p).startsWith(plain(dir).replace(/[\\/]?$/, '/'))),
+    resolve_ncase: native('resolve_ncase', ([p]) => String(p)),
+    extensions_image: ext('png jpg jpeg bmp tga tif tiff exr hdr webp avif gif psd dds cin dpx jp2 j2c sgi rgb rgba'),
+    extensions_movie: ext('mp4 mov avi mkv webm ogv m4v mpg mpeg flv wmv'),
+    extensions_audio: ext('wav mp3 ogg flac aac m4a opus aif aiff'),
+  };
+}
+
+// Handlers and timers of either Python: a function of the interpreter here runs in its own; one of CPython calls back by itself.
+setHandlerCaller((fn, ctx, args) => {
+  const own = fn instanceof PyFunction ? fn.interp : fn instanceof BoundMethod && fn.fn instanceof PyFunction ? fn.fn.interp : null;
+  const interp = own ?? createPython(ctx, (line) => ctx.print?.(line));
+  const scene = args.length ? interp.getAttr(interp.modules.bpy.context, 'scene') : null;
+  const all = args.length ? [scene, null] : [];
+  const takes = fn instanceof PyFunction && !fn.params.some((p) => p.star) ? fn.params.filter((p) => !p.dstar).length : all.length;
+  // The script that made the function has ended: what it prints now goes to the program's log.
+  const was = interp.print;
+  if (own && ctx.print) interp.print = (line) => ctx.print(line);
+  try { return interp.call(fn, all.slice(0, Math.min(takes, all.length))); } catch (e) {
+    // A function of CPython written for one argument (scene), as older scripts are.
+    if (!(fn instanceof PyFunction) && all.length > 1 && e instanceof PyRaise && /positional argument/.test(str(interp, e.instance))) {
+      try { return interp.call(fn, all.slice(0, 1)); } catch (again) { throw new Error(describe(interp, again)); }
+    }
+    throw new Error(describe(interp, e));
+  } finally {
+    interp.print = was;
+  }
+});
 
 const STANDARD = {
   sys: () => ({ version: '3.12 (My3DBlender subset)', argv: [], path: [] }),
@@ -2058,7 +2289,7 @@ export function createPython(ctx, print) {
   const interp = new Interpreter(print);
   ctx = quiet(ctx);
   const bpy = bpyModule(interp, ctx);
-  interp.modules = { bpy, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(native), bmesh: bmeshModule({ raise, native, toJS, API, raw, touch: () => touch(ctx) }), sys: STANDARD.sys(), time: STANDARD.time(), itertools: STANDARD.itertools(interp), functools: STANDARD.functools(interp) };
+  interp.modules = { bpy, nodeitems_utils: bpy.__nodes.nodeitems, math: mathModule(), random: randomModule(), mathutils: mathutilsModule(native), bmesh: bmeshModule({ raise, native, toJS, API, raw, touch: () => touch(ctx) }), sys: STANDARD.sys(), time: STANDARD.time(), itertools: STANDARD.itertools(interp), functools: STANDARD.functools(interp) };
   // Made when a script asks for it: most never do.
   let lines = null;
   Object.defineProperty(interp.modules, 'freestyle', { enumerable: true, get: () => (lines ??= freestyleModule({ PyClass, PyInstance, PropertyValue, PyIter, lazy, native, flt, num, tuple, raise, truthy }, interp)) });
@@ -2083,12 +2314,17 @@ setModuleRunner((doc, map, modules) => runStyleModules(doc, map, modules, (print
   return { interp, run: (code) => { try { interp.run(code); return null; } catch (e) { return describe(interp, e); } } };
 }));
 
-export function runPython(ctx, code, { label = 'Run Script', restore = false } = {}) {
+export function runPython(ctx, code, { label = 'Run Script', restore = false, builtin = false } = {}) {
   const output = [];
   const before = restore ? serialize(ctx.doc) : null;
-  const interp = createPython(ctx, (line) => output.push(line));
+  const print = (line) => output.push(line);
   let error = null;
-  try { interp.run(code); } catch (e) { error = describe(interp, e); }
+  // With CPython running, scripts run there, over the same bpy.
+  if (runtime && !builtin) error = runtime.exec(ctx, code, print);
+  else {
+    const interp = createPython(ctx, print);
+    try { interp.run(code); } catch (e) { error = describe(interp, e); }
+  }
   // Half a script is no result: `restore` puts the document back as it was.
   if (error && restore) { ctx.doc = deserialize(before); touch(ctx); return { ok: false, error, output }; }
   touch(ctx);
@@ -2097,6 +2333,13 @@ export function runPython(ctx, code, { label = 'Run Script', restore = false } =
   return error ? { ok: false, error, output } : { ok: true, output };
 }
 
+// ─────────────── another runtime: CPython (cpython.js) takes scripts, the console and add-ons once it is loaded
+
+let runtime = null;
+/** `rt`: { name, exec(ctx, code, print) → error | null, console(ctx) → { exec(source, print) }, addon(ctx, code, print) } or null for the interpreter here. */
+export function setPythonRuntime(rt) { runtime = rt; }
+export const pythonRuntime = () => runtime;
+
 /** The context scripts work in: their operators leave no undo steps of their own, the script as a whole is one. */
 const quiet = (ctx) => new Proxy(ctx, {
   get: (o, key) => (key === 'history' ? undefined : Reflect.get(o, key, o)),
@@ -2104,7 +2347,20 @@ const quiet = (ctx) => new Proxy(ctx, {
 });
 
 /** A console that remembers its names. `run(line)` shows an expression's value as the Python prompt does. */
-export function createPythonConsole(ctx) {
+export function createPythonConsole(ctx, { builtin = false } = {}) {
+  if (runtime && !builtin) {
+    const own = runtime.console(ctx);
+    return {
+      run(line) {
+        const output = [];
+        const error = own.exec(line, (x) => output.push(x));
+        if (error) return { ok: false, error, output };
+        touch(ctx);
+        ctx.history?.push(ctx.doc, 'Python Console');
+        return { ok: true, output };
+      },
+    };
+  }
   let sink = () => {};
   const interp = createPython(ctx, (line) => sink(line));
   interp.globals.vars.set('bpy', interp.modules.bpy);
@@ -2130,7 +2386,8 @@ export function createPythonConsole(ctx) {
 }
 
 /** Loads an add-on written in Python: its module runs, and its bl_info and register/unregister are returned. */
-export function loadPythonAddon(ctx, code, print = () => {}) {
+export function loadPythonAddon(ctx, code, print = () => {}, { builtin = false } = {}) {
+  if (runtime && !builtin) return runtime.addon(ctx, code, print);
   const interp = createPython(ctx, print);
   try {
     interp.run(code);
@@ -2146,5 +2403,9 @@ export function loadPythonAddon(ctx, code, print = () => {}) {
     unregister: guard(g.get('unregister')),
     registered: () => interp.modules.bpy.__classes.made,
     drawn: () => interp.modules.bpy.__drawn,
+    madeNodes: () => interp.modules.bpy.__nodes.made,
   };
 }
+
+/** What another runtime needs to hand values to this interpreter and back (cpython.js). */
+export const PY_PARTS = { PyFloat, flt, PyTuple, tuple, PyDict, PySet, PyClass, PyInstance, Native, native, BoundMethod, ClassValue, StaticValue, PropertyValue, PyRaise, raise, ERRORS, Scope, parseExpressionText, str, repr, truthy, toJS, describe, touch };

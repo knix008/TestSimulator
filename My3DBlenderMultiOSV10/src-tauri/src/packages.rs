@@ -1,6 +1,6 @@
 //! What the program needs from outside, and fetching it: Preferences › Packages shows the state, and on Windows can download and run
-//! the WebView2 setup with progress and a stop button. Everything else the program uses is built in. On macOS and Linux the web view
-//! belongs to the system (the Linux packages declare it as a dependency), so there is only the state to show.
+//! the WebView2 setup with progress and a stop button, and on every system CPython for scripts (pyodide.rs). On macOS and Linux the
+//! web view belongs to the system (the Linux packages declare it as a dependency), so there is only its state to show.
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,8 @@ pub struct PackageInfo {
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
+    /// The package being installed.
+    id: String,
     /// idle, download, install, done, failed or cancelled
     phase: String,
     received: u64,
@@ -56,17 +58,31 @@ fn skip_running() -> bool {
     cfg!(debug_assertions) && std::env::var_os("MY3DBLENDER_PKG_NO_RUN").is_some()
 }
 
-#[tauri::command]
-pub fn package_list() -> Vec<PackageInfo> {
+fn list(python: Option<&std::path::Path>) -> Vec<PackageInfo> {
     let version = tauri::webview_version().ok();
-    vec![PackageInfo {
-        id: "webview2",
-        name: if cfg!(windows) { "WebView2 Runtime" } else if cfg!(target_os = "macos") { "WebKit" } else { "WebKitGTK" },
-        required: true,
-        installed: version.is_some(),
-        version,
-        can_install: cfg!(windows),
-    }]
+    vec![
+        PackageInfo {
+            id: "webview2",
+            name: if cfg!(windows) { "WebView2 Runtime" } else if cfg!(target_os = "macos") { "WebKit" } else { "WebKitGTK" },
+            required: true,
+            installed: version.is_some(),
+            version,
+            can_install: cfg!(windows),
+        },
+        PackageInfo {
+            id: "python",
+            name: "CPython (Pyodide)",
+            required: false,
+            installed: python.is_some_and(crate::pyodide::installed),
+            version: Some(format!("Python {} · Pyodide {}", crate::pyodide::PYTHON, crate::pyodide::VERSION)),
+            can_install: python.is_some(),
+        },
+    ]
+}
+
+#[tauri::command]
+pub fn package_list(app: tauri::AppHandle) -> Vec<PackageInfo> {
+    list(crate::pyodide::folder(&app).as_deref())
 }
 
 #[tauri::command]
@@ -80,19 +96,28 @@ pub fn package_cancel() {
 }
 
 #[tauri::command]
-pub fn package_install(id: String) -> Result<(), String> {
-    if id != "webview2" || !cfg!(windows) {
-        return Err(format!("{id} cannot be installed from here"));
-    }
+pub fn package_install(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    start(id, crate::pyodide::folder(&app))
+}
+
+fn start(id: String, python: Option<std::path::PathBuf>) -> Result<(), String> {
+    let python = match (id.as_str(), python) {
+        ("webview2", _) if cfg!(windows) => None,
+        ("python", Some(folder)) => Some(folder),
+        _ => return Err(format!("{id} cannot be installed from here")),
+    };
     let now = phase();
     if now == "download" || now == "install" {
         return Err("already running".into());
     }
     CANCEL.store(false, Ordering::SeqCst);
-    set(|p| *p = Progress { phase: "download".into(), ..Progress::default() });
-    std::thread::spawn(|| {
+    set(|p| *p = Progress { id: id.clone(), phase: "download".into(), ..Progress::default() });
+    std::thread::spawn(move || {
         let folder = std::env::temp_dir().join(format!("my3dblender-package-{}", std::process::id()));
-        let outcome = run(&folder);
+        let outcome = match &python {
+            Some(target) => run_python(target),
+            None => run(&folder),
+        };
         let _ = std::fs::remove_dir_all(&folder);
         set(|p| match outcome {
             Ok(()) => p.phase = "done".into(),
@@ -104,6 +129,18 @@ pub fn package_install(id: String) -> Result<(), String> {
         });
     });
     Ok(())
+}
+
+/// CPython: its core files, one after the other, against their total.
+fn run_python(target: &std::path::Path) -> Result<(), Option<String>> {
+    let total = crate::pyodide::core_size();
+    set(|p| p.total = total);
+    let mut received = 0u64;
+    crate::pyodide::install(target, |n| {
+        received += n;
+        set(|p| p.received = received);
+        !CANCEL.load(Ordering::SeqCst)
+    })
 }
 
 /// `Err(None)`: stopped by the user. `Err(Some(..))`: failed.
@@ -170,14 +207,28 @@ mod tests {
 
     #[test]
     fn the_required_package_is_listed_and_the_real_address_is_microsofts() {
-        let list = package_list();
+        let list = list(None);
         assert_eq!(list[0].id, "webview2");
         assert!(list[0].required);
         assert!(WEBVIEW2_SETUP_URL.starts_with("https://go.microsoft.com/"));
+        assert_eq!((list[1].id, list[1].required, list[1].installed, list[1].can_install), ("python", false, false, false));
+    }
+
+    #[test]
+    fn python_is_installed_when_its_core_is_in_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!list(Some(dir.path()))[1].installed);
+        for name in crate::pyodide::CORE {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let python = &list(Some(dir.path()))[1];
+        assert!(python.installed && python.can_install);
+        assert!(python.version.as_deref().unwrap_or("").contains(crate::pyodide::VERSION));
     }
 
     #[test]
     fn unknown_packages_are_refused() {
-        assert!(package_install("nothing".into()).is_err());
+        assert!(start("nothing".into(), None).is_err());
+        assert!(start("python".into(), None).is_err());
     }
 }

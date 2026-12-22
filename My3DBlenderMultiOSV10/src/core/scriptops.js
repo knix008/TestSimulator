@@ -2,7 +2,7 @@
 import { consoleOf, promptOf, remember, say, setLine } from './consoleops.js';
 import { opIds } from './ops.js';
 import { bool } from './opprops.js';
-import { createPythonConsole, runPython } from './python.js';
+import { createPythonConsole, pythonRuntime, runPython } from './python.js';
 import { createApi, runConsoleLine, runScript } from './script.js';
 import { activeText } from './textbufferops.js';
 import { languageOf, settle } from './textbuffer.js';
@@ -48,11 +48,25 @@ export function executeLine(ctx, { echo = true } = {}) {
     return true;
   }
   c.buffer = [];
-  const make = { PYTHON: () => { c.python ??= createPythonConsole(ctx); return c.python.run(source); }, JAVASCRIPT: () => runConsoleLine(ctx, source, c.scope ??= {}) };
+  // CPython still on its way (installed on first use, or a package the line imports): the line runs once it is there.
+  if (c.language === 'PYTHON' && ctx.python?.pending(source)) {
+    say(c, ctx.korean?.() ? 'CPython을 준비하는 중…' : 'Getting CPython ready…', 'INFO');
+    ctx.python.prepare(source).then(() => { answer(ctx, c, source); ctx.notify?.({ id: 'console.execute' }); }, (error) => { say(c, String(error?.message ?? error), 'ERROR'); ctx.notify?.({ id: 'console.execute' }); });
+    return true;
+  }
+  return answer(ctx, c, source);
+}
+function answer(ctx, c, source) {
+  const make = { PYTHON: () => pythonConsole(ctx, c).run(source), JAVASCRIPT: () => runConsoleLine(ctx, source, c.scope ??= {}) };
   const r = make[c.language]();
   for (const out of r.output) say(c, out, 'OUTPUT');
   if (!r.ok) say(c, r.error, 'ERROR');
   return r.ok;
+}
+/** The console's Python: made again when another runtime has taken over (CPython started, or was turned off). */
+function pythonConsole(ctx, c) {
+  if (!c.python || c.pythonFor !== pythonRuntime()) { c.python = createPythonConsole(ctx); c.pythonFor = pythonRuntime(); }
+  return c.python;
 }
 /** Runs a text in the language its name says. */
 export function runText(ctx, t) {
@@ -62,6 +76,11 @@ export function runText(ctx, t) {
 export function registerScriptOps(register) {
   register({ id: 'text.run_script', en: 'Run Script', ko: '스크립트 실행', icon: 'run', key: 'Alt+P', undo: false, poll: (ctx) => Boolean(activeText(ctx.doc)?.body.trim()) && ['py', 'js', ''].includes(languageOf(activeText(ctx.doc).name)), exec: (ctx) => {
     const t = activeText(ctx.doc);
+    if (languageOf(t.name) !== 'js' && ctx.python?.pending(t.body)) {
+      const done = () => { const r = runText(ctx, t); ctx.afterScript?.(t, r); ctx.notify?.({ id: 'text.run_script' }); };
+      ctx.python.prepare(t.body).then(done, (error) => ctx.report?.('ERROR', String(error?.message ?? error), String(error?.message ?? error)));
+      return 'CANCELLED';
+    }
     const r = runText(ctx, t);
     ctx.afterScript?.(t, r);
     return r.ok ? undefined : 'CANCELLED';

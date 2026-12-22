@@ -1,7 +1,7 @@
 // The smaller editors: UV, Image, Text, Console, Info, Spreadsheet.
 import { newId } from '../../core/doc.js';
 import { runConsoleLine, runScript } from '../../core/script.js';
-import { createPythonConsole, runPython } from '../../core/python.js';
+import { createPythonConsole, pythonRuntime, runPython } from '../../core/python.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -52,10 +52,16 @@ export function createTextEditor(app, el, area) {
     if ((e.ctrlKey || e.altKey) && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); run(); }
     if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); run(); }
   });
-  const run = () => {
+  const run = async () => {
     const c = current();
     if (!c) return;
-    const r = /\.py$/i.test(c.name) ? runPython(app.ctx, c.body) : runScript(app.ctx, c.body);
+    const python = /\.py$/i.test(c.name);
+    // CPython installed on first use, and the packages a script imports loaded, before it runs.
+    if (python && app.ctx.python?.pending(c.body)) {
+      app.status(t('Getting CPython ready…', 'CPython을 준비하는 중…'));
+      try { await app.ctx.python.prepare(c.body); } catch (error) { app.log(String(error?.message ?? error), 'error'); app.status(String(error?.message ?? error), true); return; }
+    }
+    const r = python ? runPython(app.ctx, c.body) : runScript(app.ctx, c.body);
     for (const line of r.output) app.log(line, 'info');
     if (r.ok) app.log(t(`Ran ${c.name}`, `${c.name} 실행 완료`), 'report');
     else { app.log(r.error, 'error'); app.status(r.error, true); }
@@ -93,7 +99,10 @@ export function createConsole(app, el) {
   el.append(root);
   const add = (text, kind) => { log.append(h('div', { className: `log-line ${kind}` }, text)); log.scrollTop = log.scrollHeight; };
   add(t('Python console. Try: bpy.ops.mesh.primitive_torus_add()', 'Python 콘솔입니다. 예: bpy.ops.mesh.primitive_torus_add()'), 'report');
-  const python = createPythonConsole(app.ctx);
+  let python = null;
+  let pythonFor = null;
+  // Made again when another runtime takes over (CPython started, or was turned off).
+  const pythonConsole = () => { if (!python || pythonFor !== pythonRuntime()) { python = createPythonConsole(app.ctx); pythonFor = pythonRuntime(); } return python; };
   let language = 'PYTHON';
   const history = [];
   let index = -1;
@@ -106,11 +115,19 @@ export function createConsole(app, el) {
       history.unshift(line);
       index = -1;
       input.value = '';
-      const r = language === 'PYTHON' ? python.run(line) : runConsoleLine(app.ctx, line);
-      for (const o of r.output) add(o, 'info');
-      if (!r.ok) add(r.error, 'error');
-      app.ctx.history?.push(app.doc, 'Console');
-      app.invalidate();
+      const answer = () => {
+        const r = language === 'PYTHON' ? pythonConsole().run(line) : runConsoleLine(app.ctx, line);
+        for (const o of r.output) add(o, 'info');
+        if (!r.ok) add(r.error, 'error');
+        app.ctx.history?.push(app.doc, 'Console');
+        app.invalidate();
+      };
+      if (language === 'PYTHON' && app.ctx.python?.pending(line)) {
+        add(t('Getting CPython ready…', 'CPython을 준비하는 중…'), 'report');
+        app.ctx.python.prepare(line).then(answer, (error) => add(String(error?.message ?? error), 'error'));
+        return;
+      }
+      answer();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (index < history.length - 1) input.value = history[++index];

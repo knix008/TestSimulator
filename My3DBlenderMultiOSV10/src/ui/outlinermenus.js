@@ -120,8 +120,21 @@ export function rowMenu(app, state, row, picked, { op, rename }) {
       return [held.length ? { label: t('Select What It Holds', '안에 있는 것 선택'), icon: 'select', onClick: () => { state.open[row.key] = true; held.forEach((key, i) => op('outliner.item_activate', { key, extend: i > 0 })); } } : undefined, item('outliner.item_openclose', { key: row.key, all: true }, t('Open or Fold Everything in It', '안까지 모두 펴기·접기'))];
     },
   };
+  // What comes from another file: overridden, made local, read again.
+  const libraryItems = () => {
+    if (!row?.linked || row.kind === 'library') return [];
+    const lo = (type, en, ko, symbol) => on('liboverride_operation', { type, selection_set: 'SELECTED' }, t(en, ko), symbol);
+    return [sub('Library Override', '라이브러리 재정의', 'link', row.linked === 'LINKED'
+      ? [lo('OVERRIDE_LIBRARY_CREATE_HIERARCHY', 'Make Library Override', '라이브러리 재정의 만들기', 'edit'), lo('OVERRIDE_LIBRARY_MAKE_LOCAL', 'Make Local', '로컬로 만들기', 'import')]
+      : [lo('OVERRIDE_LIBRARY_RESET', 'Reset', '되돌리기', 'reset'), lo('OVERRIDE_LIBRARY_CLEAR_SINGLE', 'Clear', '링크로 되돌리기', 'link'), lo('OVERRIDE_LIBRARY_MAKE_LOCAL', 'Make Local', '로컬로 만들기', 'import'), null,
+        on('liboverride_troubleshoot_operation', { type: 'OVERRIDE_LIBRARY_RESYNC_HIERARCHY' }, t('Resync', '다시 맞추기'), 'refresh')], 'ol-liboverride'), null];
+  };
+  makers.library = () => [
+    on('lib_operation', { type: 'RELOAD' }, t('Reload', '다시 읽기'), 'refresh'), on('lib_operation', { type: 'RELOCATE' }, t('Relocate...', '위치 바꾸기...'), 'folder'), null,
+    on('lib_operation', { type: 'DELETE' }, t('Delete', '삭제'), 'delete'),
+  ];
   if (!row) return tidyMenu([...(state.mode === 'VIEW_LAYER' ? [item('outliner.collection_new', { nested: false }), item('outliner.id_paste'), null] : []), ...view(), null, item('outliner.orphans_purge'), state.mode === 'ORPHAN_DATA' ? undefined : item('outliner.orphans_manage')]);
   // What cannot be done now is left out.
   const able = (items) => items.filter((x) => !x || (!x.disabled && !(Array.isArray(x.items) && !x.items.length)));
-  return tidyMenu(able((makers[row.kind] ?? view)()));
+  return tidyMenu(able([...libraryItems(), ...(makers[row.kind] ?? view)()]));
 }

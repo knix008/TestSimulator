@@ -1,6 +1,7 @@
 // The Node Editor: shader, world, lamp, line style, geometry and compositor trees. Nodes are DOM elements in a pannable, zoomable world, links an SVG
 // layer behind them. What is done to a tree are operators (core/treeops.js); tools that follow the pointer are nodetools.js, menus and keys nodemenus.js,
 // the sidebar nodepanels.js, the pictures of nodes nodepreview.js and the compositor's picture behind them nodebackdrop.js.
+import { chooseTreeFile } from '../../platform/treefiles.js';
 import * as freestyle from '../../core/freestyle.js';
 import { activeObject, getMaterial } from '../../core/doc.js';
 import { NODE_TYPES, hsvToRgb, rgbToHsv } from '../../core/nodes.js';
@@ -32,13 +33,18 @@ import { createNodeMenus, nodeKey } from '../nodemenus.js';
 import { nodePanels } from '../nodepanels.js';
 import { compositorPreviews, paintPreview, shaderPreview } from '../nodepreview.js';
 import { createBackdrop } from '../nodebackdrop.js';
-import { addonPanelSections } from '../addonui.js';
+import { addonControls, addonPanelSections } from '../addonui.js';
+import { SOCKET_TYPES, TREE_TYPES, activeCustomTree, customButtons, customLabel, customTrees, isCustomTree, socketColor } from '../../core/customnodes.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const SOCKET_COLOR = { VALUE: '#a1a1a1', COLOR: '#c7c729', VECTOR: '#6363c7', SHADER: '#63c763', GEOMETRY: '#00d6a3', IMAGE: '#c7a229', INT: '#598c5c', BOOLEAN: '#cca6d6', STRING: '#70b2ff', ROTATION: '#a663c7', MATRIX: '#b83385', MENU: '#666666', OBJECT: '#ed9e5c', COLLECTION: '#f5f5f5', MATERIAL: '#eb7582', TEXTURE: '#9e4fa3', BUNDLE: '#c7c7c7', CLOSURE: '#8fb3a5' };
-const KIND_NAMES = () => [['SHADER', t('Shader', '셰이더')], ['WORLD', t('World', '월드')], ['LIGHT', t('Light', '조명')], ['LINESTYLE', t('Line Style', '선 스타일')], ['GEOMETRY', t('Geometry', '지오메트리')], ['COMPOSITOR', t('Compositor', '컴포지터')]];
+/** This program's kinds of trees, and those add-ons made. */
+const KIND_NAMES = () => [...BUILT_IN_KINDS(), ...[...TREE_TYPES.values()].map((x) => [x.id, x.label])];
+const BUILT_IN_KINDS = () => [['SHADER', t('Shader', '셰이더')], ['WORLD', t('World', '월드')], ['LIGHT', t('Light', '조명')], ['LINESTYLE', t('Line Style', '선 스타일')], ['GEOMETRY', t('Geometry', '지오메트리')], ['COMPOSITOR', t('Compositor', '컴포지터')]];
 const ZONE_COLORS = { REPEAT_OUTPUT: '#a05c5c', SIM_OUTPUT: '#8560a0', FOREACH_GEOMETRY_ELEMENT_OUTPUT: '#4f8a98', CLOSURE_OUTPUT: '#8f8a48' };
 const VIEWED = ['GEOMETRY', 'COMPOSITOR'];
+/** A socket's colour: this program's own by type, or the one its add-on gave. */
+const socketCss = (type) => SOCKET_COLOR[type] ?? (socketColor(type) ? `rgb(${socketColor(type).slice(0, 3).map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(',')})` : null);
 const rgb = (c) => c.slice(0, 3).map((x) => Math.round(Math.max(0, Math.min(1, x)) ** (1 / 2.2) * 255)).join(',');
 const STEP = 8; // between the wires of an input that takes many
 
@@ -72,6 +78,9 @@ export function createNodeEditor(app, el, area) {
   function missing() {
     const { doc } = app;
     const obj = activeObject(doc);
+    // A kind of tree an add-on made, with no tree of it yet.
+    if (isCustomTree(state.tree)) return { need: 'node.new_node_tree', props: { type: state.tree }, label: t(`New ${TREE_TYPES.get(state.tree).label}`, `새 ${TREE_TYPES.get(state.tree).label}`) };
+    if (!BUILT_IN_KINDS().some(([k]) => k === state.tree)) return { none: t('The add-on that made this kind of tree is off', '이 트리 종류를 만든 애드온이 꺼져 있습니다') };
     switch (state.tree) {
       case 'WORLD': return { need: 'world.use_nodes', label: t('Use World Nodes', '월드 노드 사용') };
       case 'COMPOSITOR': return { need: 'compositor.use_nodes', label: t('Use Compositor Nodes', '컴포지터 노드 사용') };
@@ -169,7 +178,7 @@ export function createNodeEditor(app, el, area) {
       const path = document.createElementNS(NS, 'path');
       path.setAttribute('class', `node-link${nodes.get(l.from)?.muted || nodes.get(l.to)?.muted ? ' muted' : ''}${l.muted ? ' off' : ''}${l === aimed ? ' aimed' : ''}`);
       path.setAttribute('d', curve(a, b));
-      path.setAttribute('stroke', SOCKET_COLOR[dots.get(`${l.from}|out|${l.out}`)?.dataset.type] ?? '#aaa');
+      path.setAttribute('stroke', socketCss(dots.get(`${l.from}|out|${l.out}`)?.dataset.type) ?? '#aaa');
       svg.append(path);
     }
   }
@@ -200,6 +209,8 @@ export function createNodeEditor(app, el, area) {
   const line = (...kids) => h('div', { className: 'node-row' }, ...kids);
 
   function nodeProps(node, spec, graph, kind) {
+    // A node of an add-on draws what it wants (draw_buttons); without that its settings show as they are.
+    if (spec.custom) { const items = customButtons(node, graph); if (items) return addonControls(app, items, `node-${node.type}`); }
     const geometry = kind === 'GEOMETRY';
     // Things a geometry node points to have rows of their own (treeFields), and its choices may hang on each other.
     const plain = geometry && spec.gn ? { ...spec, fields: Object.fromEntries(Object.entries(spec.fields ?? {}).filter(([, f]) => f.kind !== 'object')), options: spec.optionsNow ? Object.fromEntries(Object.keys(spec.options ?? {}).map((k) => [k, spec.optionsNow(node, k)])) : spec.options } : spec;
@@ -221,7 +232,7 @@ export function createNodeEditor(app, el, area) {
     const name = h('span', { className: `sock-name${linked ? ' linked' : ''}`, title: socket.description || socket.name }, socket.name);
     node.values ??= {};
     const field = linked || socket.multi ? null : kind === 'GEOMETRY' && socket.type === 'COLOR' ? valueField(app, socket, node.values[socket.name] ?? socket.def, (v, final) => { node.values[socket.name] = v; changed('Node Value', final); }, `node-${node.type}-${socket.name}`)
-      : treeSocketField(app, node, socket, changed) ?? socketField(node, socket, changed);
+      : treeSocketField(app, node, socket, changed) ?? socketField(node, SOCKET_TYPES.has(socket.type) ? { ...socket, type: SOCKET_TYPES.get(socket.type).base } : socket, changed);
     if (!field) return [name];
     if (field.classList.contains('vec-field')) return [h('div', { className: 'sock-vector' }, name, field)];
     name.classList.add('with-field');
@@ -232,6 +243,7 @@ export function createNodeEditor(app, el, area) {
     const many = s.multi && dir === 'in';
     const dot = h('span', { className: `socket ${dir} sock-${s.type}${many ? ' multi' : ''}`, title: s.name, dataset: { node: node.id, socket: s.name, dir, type: s.type, testid: `socket-${node.type}-${dir}-${s.name}` } });
     if (many) dot.style.height = `${Math.max(17, 11 + (wiresInto(graph, node, s.name) - 1) * STEP)}px`;
+    if (SOCKET_TYPES.has(s.type)) dot.style.background = socketCss(s.type);
     dots.set(`${node.id}|${dir}|${s.name}`, dot);
     dot.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -360,7 +372,7 @@ export function createNodeEditor(app, el, area) {
   function buildNode(s, node, spec) {
     const { graph, kind } = s;
     const type = node.type === 'GROUP' && node.group ? node.group.name : nameOf(spec);
-    const name = node.label || type;
+    const name = node.label || (spec.custom && customLabel(node)) || type;
     const flip = () => { if (node.collapsed) delete node.collapsed; else node.collapsed = true; changed('Collapse Node'); rebuild(); };
     const fold = h('button', { type: 'button', className: `node-fold${node.collapsed ? ' closed' : ''}`, title: node.collapsed ? t('Expand (H)', '펼치기 (H)') : t('Collapse (H)', '접기 (H)'), onPointerdown: (e) => e.stopPropagation(), onClick: flip }, icon('down', 9));
     const head = h('div', { className: `node-head head-${spec.cat.replace(/\s/g, '')}`, title: node.label ? `${name} (${type})` : name }, fold, ...marks(node), h('span', null, name));
@@ -495,7 +507,7 @@ export function createNodeEditor(app, el, area) {
       case 'grab': case 'resize': setTimeout(() => { rebuild(); tools[name](p); }); return true;
       case 'add': openMenu(menus.addMenu(pointer()), ...atPage()); return true;
       case 'image': { const at = spot(); if (!app.doc.images.length) return false; openMenu([{ heading: t('Image', '이미지') }, ...app.doc.images.map((x) => ({ label: x.name, icon: 'image', onClick: () => op('add_image', { name: x.id, ...at }) }))], ...atPage()); return true; }
-      case 'importFile': { const at = spot(); import('../../platform/treefiles.js').then((m) => m.chooseTreeFile(app.doc, ['csv', 'obj', 'ply', 'stl', 'txt', 'vdb'])).then((path) => path && op('add_import_node', { files: [path], ...at })).catch((error) => app.showError(t('Could not open the file', '파일을 열 수 없습니다'), error?.message ?? error)); return true; }
+      case 'importFile': { const at = spot(); chooseTreeFile(app.doc, ['csv', 'obj', 'ply', 'stl', 'txt', 'vdb']).then((path) => path && op('add_import_node', { files: [path], ...at })).catch((error) => app.showError(t('Could not open the file', '파일을 열 수 없습니다'), error?.message ?? error)); return true; }
       case 'link': {
         const goal = own.pointer();
         let best = null;
@@ -608,16 +620,23 @@ export function createNodeEditor(app, el, area) {
     const value = state.group ? `GROUP:${state.group}` : state.tree;
     if (state.group && !alone.some(([id]) => id === value)) alone.push([value, `${t('Group', '그룹')}: ${groups.find((g) => g.id === state.group)?.name ?? ''}`]);
     const made = select({ value, options: [...KIND_NAMES(), ...alone], testid: 'node-tree', onChange: (v) => { if (v.startsWith('GROUP:')) { op('group_open', { name: v.slice(6) }); return; } state.tree = v; state.groupPath = []; delete state.group; lastKey = ''; claim(); update(); syncHeader(); } });
-    if (made.outerHTML === treeSelect.outerHTML && made.value === treeSelect.value) return;
-    treeSelect.replaceWith(made);
-    treeSelect = made;
+    // A kind of tree an add-on made: which tree of it, and a new one.
+    const custom = isCustomTree(state.tree) && !state.group ? h('span', { className: 'node-tree-pick' },
+      customTrees(app.doc, state.tree).length ? select({ value: activeCustomTree(app.doc, state.tree)?.id, options: customTrees(app.doc, state.tree).map((g) => [g.id, g.name]), testid: 'node-custom-tree', onChange: (id) => { (app.doc.activeTrees ??= {})[state.tree] = id; lastKey = ''; app.commitSelection(); update(); syncHeader(); } }) : null,
+      h('button', { type: 'button', className: 'hdr-btn', title: t('New tree of this kind', '이 종류의 새 트리'), dataset: { testid: 'node-custom-new' }, onClick: () => { claim(); app.op('node.new_node_tree', { type: state.tree }); lastKey = ''; update(); syncHeader(); } }, icon('add', 13))) : h('span', { className: 'node-tree-pick' });
+    const both = h('span', { className: 'node-tree-select' }, made, custom);
+    if (both.outerHTML === treeSelect.outerHTML && made.value === treeSelect.querySelector('select')?.value) return;
+    treeSelect.replaceWith(both);
+    treeSelect = both;
   }
   function update() {
     if (app.widgetActive(root) || tools.running()) return;
     if (state.group && !(app.doc.nodeGroups ?? []).some((g) => g.id === state.group)) delete state.group;
     const s = spaceFor();
     if (s && s.path.length !== state.groupPath.length) state.groupPath = s.path;
-    const key = s ? JSON.stringify([s.kind, s.path, s.graph]) : `none:${JSON.stringify(missing())}`;
+    // Add-ons that come and go bring kinds of trees and nodes with them.
+    const kinds = [...TREE_TYPES.keys()].join();
+    const key = s ? JSON.stringify([s.kind, s.path, s.graph, kinds]) : `none:${JSON.stringify(missing())}:${kinds}`;
     if (key !== lastKey) { lastKey = key; buildNodes(); applyView(); syncHeader(); } else { drawLinks(); paintSelection(); }
     backdrop.update(s, key);
     notes.sync();

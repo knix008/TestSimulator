@@ -7,6 +7,7 @@ import { setTextureImages } from '../core/textures.js';
 import { History } from '../core/history.js';
 import { activeLayer } from '../core/viewlayers.js';
 import { adjustLast, allOps, canRun, getOp, run, SELECTION_ONLY, touch } from '../core/ops.js';
+import { dropForNewFile, fireHandlers } from '../core/apphandlers.js';
 import { THEMES, resolveTheme, themeVars, themesByMode } from '../core/themes.js';
 import { appInfo, isTauri, onCloseRequested, onMaximizedChange, quit, setLanguageNative, setMinWidth, setWindowTheme, setWindowTitle, startupFiles, windowAction, windowReady, openExternal, startResize, invoke, readFont, listFonts, getUiZoom, setUiZoom, toggleFullscreen, saveTextFile } from '../platform/native.js';
 import { inTurn } from '../platform/popout.js';
@@ -41,6 +42,8 @@ import { createLibraryPanel, useLibraryItem } from './library.js';
 import { getFont, parseFont, registerFont } from '../core/ttf.js';
 import { setFallbackFont, setMissingFontHook, TEXT_FONTS } from '../core/text3d.js';
 import { createSoundPlayer } from './sound.js';
+import { registerPythonUI } from './pythonui.js';
+import { registerLibraryUI } from './libraryui.js';
 import { registerUiOps, fileMenuItems, loadProjectText, recentFiles, setRecentFiles, setRecentLimit } from './uiops.js';
 import { createAi } from './ai.js';
 import { createAiPanel } from './aipanel.js';
@@ -235,10 +238,10 @@ export function createApp(rootEl) {
     get workspace() { return workspaceId; },
     workspaces: null,
     /** The file's text: the document, and the workspaces it was worked on in. */
-    fileText: (quiet = false) => app.projectText({ ...ctx.doc, workspaces: workspaces.plain(workspaceId) }, quiet),
+    fileText: (quiet = false) => (fireHandlers('save_pre', ctx, 'scene'), app.projectText({ ...ctx.doc, workspaces: workspaces.plain(workspaceId) }, quiet)),
     editorsOf: (type) => liveEditors().filter((e) => e.type === type).map((e) => e.instance),
     openDialog, ask, showError,
-    fileSaved() { app.savedRev = history.current?.text ?? null; if (ctx.library?.unsaved?.()) ctx.library.saveCatalogs(); updateTitle(); },
+    fileSaved() { app.savedRev = history.current?.text ?? null; if (ctx.library?.unsaved?.()) ctx.library.saveCatalogs(); updateTitle(); fireHandlers('save_post', ctx, 'scene'); },
     isDirty() { return app.savedRev !== (history.current?.text ?? null); },
     updateTitle: () => updateTitle(),
     replaceDocument: (text, reset = false) => replaceDocument(text, reset),
@@ -266,8 +269,12 @@ export function createApp(rootEl) {
     if (along) along.drawnRev = doc._rev;
   }
   ctx.showStep = showStep;
+  // bpy.app.handlers.frame_change_*: once for each frame the scene is shown at, however it got there.
+  let heardFrame = null;
+  let heardEdits = null;
   /** `text`: that of a file, or a document. */
   function replaceDocument(text, reset = false) {
+    if (reset) { fireHandlers('load_pre', ctx, 'scene'); dropForNewFile(); }
     ctx.doc = typeof text === 'string' ? deserialize(text) : text;
     takeStored(ctx.doc);
     const screens = ctx.doc.workspaces;
@@ -284,6 +291,7 @@ export function createApp(rootEl) {
     syncSceneButton();
     app.invalidate();
     updateTitle();
+    if (reset) { heardFrame = ctx.doc.frame; heardEdits = ctx.doc._edits ?? 0; fireHandlers('load_post', ctx, 'scene'); }
   }
 
   // ── Frame loop
@@ -305,6 +313,17 @@ export function createApp(rootEl) {
   const live = createLive(app, { editors: () => liveEditors(), rest: afterUpdate, failed: (error) => reportError(error) });
   function tick(now) {
     framePending = false;
+    if (heardFrame !== ctx.doc.frame) {
+      const first = heardFrame === null;
+      heardFrame = ctx.doc.frame;
+      if (!first) { fireHandlers('frame_change_pre', ctx, 'scene'); fireHandlers('frame_change_post', ctx, 'scene'); }
+    }
+    // depsgraph_update_post: once for each drawn state that was edited, as the scene is evaluated again.
+    if (heardEdits !== (ctx.doc._edits ?? 0)) {
+      const first = heardEdits === null;
+      heardEdits = ctx.doc._edits ?? 0;
+      if (!first) { fireHandlers('depsgraph_update_pre', ctx, 'scene'); fireHandlers('depsgraph_update_post', ctx, 'scene'); heardEdits = ctx.doc._edits ?? 0; }
+    }
     if (app.playing) {
       const doc = ctx.doc;
       const spf = 1000 / doc.fps;
@@ -780,7 +799,7 @@ export function createApp(rootEl) {
       start.textContent = info?.installed ? t('Download and Install Again', '다시 받아 설치') : t('Download and Install', '받아서 설치');
     };
     const refresh = async () => {
-      [info] = await invoke('package_list');
+      info = (await invoke('package_list')).find((p) => p.id === 'webview2');
       name.textContent = info.name;
       state.textContent = info.installed ? `${t('Installed', '설치됨')} · ${info.version}` : t('Not installed', '설치되어 있지 않음');
       state.classList.toggle('missing', !info.installed);
@@ -788,6 +807,8 @@ export function createApp(rootEl) {
     };
     const poll = async () => {
       const p = await invoke('package_progress');
+      // CPython is installed from Preferences › Python.
+      if (p.id && p.id !== 'webview2') { stopTimer(); return; }
       const running = p.phase === 'download' || p.phase === 'install';
       bar.style.display = running ? '' : 'none';
       stop.style.display = running ? '' : 'none';
@@ -836,7 +857,7 @@ export function createApp(rootEl) {
     page.append(
       h('p', { className: 'ask-text' }, t('My3DBlender needs one package from outside: the web view it draws its window with. Everything else is built in.', 'My3DBlender에 필요한 외부 패키지는 창을 그리는 웹 뷰 하나입니다. 나머지는 모두 프로그램에 들어 있습니다.')),
       h('div', { className: 'pkg-row' }, h('div', { className: 'pkg-head' }, name, h('span', { className: 'pkg-tag' }, t('Required', '필수')), state), bar, line, h('div', { className: 'pkg-buttons' }, start, stop)));
-    refresh().then(async () => { const p = await invoke('package_progress'); if (p.phase === 'download' || p.phase === 'install') { lastPhase = p.phase; watch(); } });
+    refresh().then(async () => { const p = await invoke('package_progress'); if ((!p.id || p.id === 'webview2') && (p.phase === 'download' || p.phase === 'install')) { lastPhase = p.phase; watch(); } });
     return page;
   }
 
@@ -881,6 +902,7 @@ export function createApp(rootEl) {
         number(t('Card Opacity', '카드 불투명도'), 'startCardOpacity', 85, 20, 100, 5, '%'),
       ]],
       ['packages', 'import', t('Packages', '패키지'), [packagesPage()]],
+      ['python', 'ed-console', t('Python', 'Python'), [app.python.page()]],
       ['files', 'save', t('Files', '파일'), app.filesPage(check, number)],
       ['system', 'settings', t('System', '시스템'), [
         row(t('Undo Steps', '실행 취소 단계'), numField({ value: settings.undoSteps, int: true, min: 1, max: 500, step: 8, testid: 'pref-undo', onChange: (v) => { settings.undoSteps = v; history.limit = v; saveSettings(); } })),
@@ -1050,12 +1072,23 @@ export function createApp(rootEl) {
     for (const id of settings.addons.enabled ?? []) {
       const addon = allAddons().find((a) => a.id === id);
       if (!addon) continue;
-      try { enableAddon(ctx, addon, addonLog); } catch (error) { app.log(`${addon.name}: ${error.message}`, 'error'); }
+      const go = () => { try { enableAddon(ctx, addon, addonLog); } catch (error) { app.log(`${addon.name}: ${error.message}`, 'error'); } app.invalidate(); };
+      whenPythonReady(addon, go);
     }
   }
+  /** A Python add-on of the user's waits for CPython (and the packages it imports) when CPython is to run it. */
+  const whenPythonReady = (addon, go) => {
+    if (addon.language !== 'python' || addon.builtin || !ctx.python?.pending(addon.source)) { go(); return; }
+    ctx.python.prepare(addon.source).then(go, (error) => { app.log(`${addon.name}: ${error.message ?? error}`, 'error'); });
+  };
   function openAddons() {
     const list = h('div', { className: 'keymap-list', dataset: { testid: 'addon-list' } });
     const toggleAddon = (addon) => {
+      if (!isEnabled(addon.id) && addon.language === 'python' && !addon.builtin && ctx.python?.pending(addon.source)) {
+        app.status(t('Getting CPython ready…', 'CPython을 준비하는 중…'));
+        whenPythonReady(addon, () => toggleAddon(addon));
+        return;
+      }
       try {
         if (isEnabled(addon.id)) { disableAddon(addon.id); settings.addons.enabled = settings.addons.enabled.filter((x) => x !== addon.id); }
         else { enableAddon(ctx, addon, addonLog); settings.addons.enabled = [...new Set([...settings.addons.enabled, addon.id])]; }
@@ -1229,6 +1262,8 @@ export function createApp(rootEl) {
     factoryText: () => serialize(createDefaultScene()), keptSettings: () => (localStorage.getItem(SETTINGS_KEY) ? loadSettings() : null), factorySettings: defaults,
     openSearch: (what) => openSearch(what), requestClose: () => requestClose(), openAbout: () => openAbout(), openDoc: (base) => openDoc(base), openSettings: (page) => openSettings(page), restoreSettings: (next) => { Object.assign(settings, next); setLanguage(settings.language); applyKeymap(settings.keymap); applyTheme(); applyPreferences(); rebuildChrome(); } });
   registerUiOps(app);
+  registerLibraryUI(app);
+  app.python = registerPythonUI(app);
   registerWindowUi(app);
   registerAssetUi(app);
   library = createLibraryPanel(app, { saveSettings });

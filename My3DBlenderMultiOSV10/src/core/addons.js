@@ -4,6 +4,7 @@ import { getOp, register, unregister } from './ops.js';
 import { loadPythonAddon } from './python.js';
 import { createApi } from './script.js';
 import { createLayout, settle } from './pyui.js';
+import { registerNodeCategories, registerNodeType, registerSocketType, registerTreeType, unregisterNodeCategories, unregisterNodeType, unregisterSocketType, unregisterTreeType } from './customnodes.js';
 
 export const BUILTIN_ADDONS = [
   {
@@ -141,6 +142,168 @@ def unregister():
 `,
   },
   {
+    id: 'node_number_tree', name: 'Number Nodes', builtin: true, language: 'python',
+    source: `bl_info = {
+    "name": "Number Nodes",
+    "author": "SHKWON",
+    "version": (1, 0),
+    "category": "Node",
+    "description": "A node tree of its own: numbers and maths that set an object's size, height or turn",
+}
+
+import bpy
+import math
+import nodeitems_utils
+from nodeitems_utils import NodeCategory, NodeItem
+
+
+class NumberTree(bpy.types.NodeTree):
+    bl_idname = "NumberTreeType"
+    bl_label = "Number Nodes"
+    bl_icon = "NODETREE"
+
+    def update(self):
+        # Each node works its outputs out once the nodes before it have.
+        done = set()
+        for _ in range(len(self.nodes)):
+            for node in self.nodes:
+                if node.name in done:
+                    continue
+                if all(not s.is_linked or s.links[0].from_node.name in done for s in node.inputs):
+                    node.compute()
+                    done.add(node.name)
+
+
+class NumberSocket(bpy.types.NodeSocket):
+    bl_idname = "NumberSocketType"
+    bl_label = "Number"
+
+    default_value: bpy.props.FloatProperty(name="Value", default=0.0)
+
+    @classmethod
+    def draw_color_simple(cls):
+        return (1.0, 0.6, 0.2, 1.0)
+
+
+class NumberNode:
+    @classmethod
+    def poll(cls, ntree):
+        return ntree.bl_idname == "NumberTreeType"
+
+    def read(self, name):
+        socket = self.inputs[name]
+        if socket.is_linked:
+            return socket.links[0].from_socket.default_value
+        return socket.default_value
+
+
+class ValueNode(NumberNode, bpy.types.Node):
+    bl_idname = "NumberValueNode"
+    bl_label = "Number"
+
+    value: bpy.props.FloatProperty(name="Value", default=1.0)
+
+    def init(self, context):
+        self.outputs.new("NumberSocketType", "Value")
+
+    def draw_buttons(self, context, layout):
+        layout.prop(self, "value")
+
+    def compute(self):
+        self.outputs["Value"].default_value = self.value
+
+
+class MathNode(NumberNode, bpy.types.Node):
+    bl_idname = "NumberMathNode"
+    bl_label = "Math"
+
+    operation: bpy.props.EnumProperty(name="Operation", items=[("ADD", "Add", ""), ("SUBTRACT", "Subtract", ""), ("MULTIPLY", "Multiply", ""), ("DIVIDE", "Divide", ""), ("POWER", "Power", ""), ("SINE", "Sine", "")], default="ADD")
+
+    def init(self, context):
+        self.inputs.new("NumberSocketType", "A")
+        self.inputs.new("NumberSocketType", "B")
+        self.outputs.new("NumberSocketType", "Result")
+
+    def draw_buttons(self, context, layout):
+        layout.prop(self, "operation", text="")
+
+    def draw_label(self):
+        return self.operation.title()
+
+    def compute(self):
+        a = self.read("A")
+        b = self.read("B")
+        op = self.operation
+        if op == "ADD":
+            r = a + b
+        elif op == "SUBTRACT":
+            r = a - b
+        elif op == "MULTIPLY":
+            r = a * b
+        elif op == "DIVIDE":
+            r = a / b if b else 0.0
+        elif op == "POWER":
+            r = a ** b if a > 0 else 0.0
+        else:
+            r = math.sin(a)
+        self.outputs["Result"].default_value = r
+
+
+class ObjectNode(NumberNode, bpy.types.Node):
+    bl_idname = "NumberObjectNode"
+    bl_label = "Set Object"
+
+    target: bpy.props.StringProperty(name="Object", default="Cube")
+    channel: bpy.props.EnumProperty(name="Channel", items=[("SCALE", "Size", ""), ("HEIGHT", "Height", ""), ("TURN", "Turn", "")], default="SCALE")
+
+    def init(self, context):
+        self.inputs.new("NumberSocketType", "Value")
+        self.inputs["Value"].default_value = 1.0
+
+    def draw_buttons(self, context, layout):
+        layout.prop(self, "target")
+        layout.prop(self, "channel", text="")
+
+    def compute(self):
+        obj = bpy.data.objects.get(self.target)
+        if obj is None:
+            return
+        v = self.read("Value")
+        if self.channel == "SCALE":
+            obj.scale = (v, v, v)
+        elif self.channel == "HEIGHT":
+            obj.location = (obj.location[0], obj.location[1], v)
+        else:
+            obj.rotation_euler = (obj.rotation_euler[0], obj.rotation_euler[1], math.radians(v))
+
+
+class NumberCategory(NodeCategory):
+    @classmethod
+    def poll(cls, context):
+        return context.space_data.tree_type == "NumberTreeType"
+
+
+categories = [
+    NumberCategory("NUMBER_INPUT", "Input", items=[NodeItem("NumberValueNode")]),
+    NumberCategory("NUMBER_MATH", "Math", items=[NodeItem("NumberMathNode")]),
+    NumberCategory("NUMBER_OUTPUT", "Output", items=[NodeItem("NumberObjectNode")]),
+]
+classes = (NumberTree, NumberSocket, ValueNode, MathNode, ObjectNode)
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+    nodeitems_utils.register_node_categories("NUMBER_NODES", categories)
+
+
+def unregister():
+    nodeitems_utils.unregister_node_categories("NUMBER_NODES")
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)
+`,
+  },
+  {
     id: 'mesh_stats', name: 'Mesh Statistics', builtin: true, language: 'javascript',
     source: `const bl_info = { name: 'Mesh Statistics', author: 'SHKWON', version: [1, 0], category: 'Mesh', description: 'Prints the size of each selected mesh to the Info log' };
 function register(bpy, addOperator) {
@@ -163,7 +326,7 @@ const loaded = new Map();
 /** Reads an add-on's description without keeping it. */
 export function addonInfo(ctx, addon) {
   try {
-    if (addon.language === 'python') return loadPythonAddon(ctx, addon.source).info ?? {};
+    if (addon.language === 'python') return loadPythonAddon(ctx, addon.source, () => {}, { builtin: addon.builtin }).info ?? {};
     return new Function(addon.source)()?.bl_info ?? {}; // eslint-disable-line no-new-func
   } catch (error) {
     return { error: error.message };
@@ -174,10 +337,10 @@ export function addonInfo(ctx, addon) {
 export function enableAddon(ctx, addon, print = () => {}) {
   if (loaded.has(addon.id)) disableAddon(addon.id);
   if (addon.language === 'python') {
-    const module = loadPythonAddon(ctx, addon.source, print);
+    const module = loadPythonAddon(ctx, addon.source, print, { builtin: addon.builtin });
     module.register();
     const ops = [...module.registered()];
-    loaded.set(addon.id, { unregister: module.unregister, ops, drawn: module.drawn() });
+    loaded.set(addon.id, { unregister: () => { try { module.unregister(); } finally { dropMade(module.madeNodes()); } }, ops, drawn: module.drawn() });
     return ops;
   }
   const module = new Function(addon.source)(); // eslint-disable-line no-new-func
@@ -192,9 +355,27 @@ export function enableAddon(ctx, addon, print = () => {}) {
   };
   const addPanel = (p) => drawn.panels.push({ id: p.id ?? p.title, title: p.title ?? 'Panel', category: p.category ?? '', space: p.space ?? 'VIEW_3D', context: p.context ?? '', region: 'UI', order: p.order ?? 0, closed: Boolean(p.closed), visible: () => !p.poll || Boolean(p.poll(ctx)), draw: drawJs(p.draw) });
   const addMenu = (menu, draw) => drawn.appended.push({ menu, draw: drawJs(draw) });
-  module.register?.(createApi(ctx, print), add, { addPanel, addMenu });
-  loaded.set(addon.id, { unregister: () => module.unregister?.(), ops, drawn });
+  // Kinds of node trees, their nodes, sockets and Add menu entries.
+  const made = { trees: [], nodes: [], sockets: [], categories: [] };
+  const addNodeTree = (spec) => { registerTreeType({ ...spec, addon: addon.id }); made.trees.push(spec.id); };
+  const addSocket = (spec) => { registerSocketType({ ...spec, addon: addon.id }); made.sockets.push(spec.id); };
+  const addNode = (spec) => {
+    const draw = spec.draw && ((node, graph) => { const items = []; const io = { native: (name, f) => (...args) => { const last = args.at(-1); const named = args.length > 1 && last && Object.getPrototypeOf(last) === Object.prototype ? args.pop() : {}; return f(args, new Map(Object.entries(named))); }, get: (o, k) => o[k], set: (o, k, v) => { o[k] = v; }, spec: (o, k) => (o === node.values ? spec.specs?.[k] ?? null : null) }; spec.draw(createLayout(io, items), node, graph, ctx); return settle(items); });
+    registerNodeType({ ...spec, draw, addon: addon.id });
+    made.nodes.push(spec.id);
+  };
+  const addNodeCategories = (id, list) => { registerNodeCategories(id, list); made.categories.push(id); };
+  module.register?.(createApi(ctx, print), add, { addPanel, addMenu, addNodeTree, addNode, addSocket, addNodeCategories });
+  loaded.set(addon.id, { unregister: () => { module.unregister?.(); dropMade(made); }, ops, drawn });
   return ops;
+}
+
+/** Takes away the tree, node and socket types and the categories an add-on made. */
+function dropMade(made) {
+  for (const id of made?.categories ?? []) unregisterNodeCategories(id);
+  for (const id of made?.nodes ?? []) unregisterNodeType(id);
+  for (const id of made?.sockets ?? []) unregisterSocketType(id);
+  for (const id of made?.trees ?? []) unregisterTreeType(id);
 }
 
 export function disableAddon(id) {

@@ -56,7 +56,13 @@ export function objectMenus(app, opItem) {
       single('Object', '오브젝트', { object: true }), single('Object & Data', '오브젝트와 데이터', { object: true, obdata: true }), single('Object & Data & Materials', '오브젝트·데이터·재질', { object: true, obdata: true, material: true }),
       single('Materials', '재질', { material: true }), single('Object Animation', '오브젝트 애니메이션', { animation: true }), single('Object Data Animation', '오브젝트 데이터 애니메이션', { obdata_animation: true }),
     ], 'single-user'),
-    opItem('object.unlink_data'),
+    opItem('object.unlink_data'), null,
+    // What comes from another file.
+    sub('Make Local', '로컬로 만들기', 'import', [
+      plain('object.make_local', 'object', { type: 'SELECT_OBJECT' }, t('Selected Objects', '선택한 오브젝트')), plain('object.make_local', 'material', { type: 'SELECT_OBDATA_MATERIAL' }, t('Selected Objects, Data and Materials', '선택한 오브젝트·데이터·재질')),
+      plain('object.make_local', 'link', { type: 'ALL' }, t('All', '모두')),
+    ], 'make-local'),
+    opItem('object.make_override_library'),
   ];
   const collectionItems = () => tidyMenu([
     opItem('collection.create'), plain('object.collection_add', 'add'), null,

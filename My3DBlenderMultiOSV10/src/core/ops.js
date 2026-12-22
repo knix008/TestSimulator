@@ -53,6 +53,8 @@ import { unwrapSeams, uvOverlap } from './unwrap.js';
 import { FIELD_KINDS, setFieldImages } from './fields.js';
 import { bakeEverything, enterHairEdit, registerPhysicsOps } from './physicsops.js';
 import { registerSelectionOps } from './selectionops.js';
+import { registerLibraryOps } from './libraryops.js';
+import { tellCustomTrees } from './customnodes.js';
 import { clearSimCache,defaultDynamicPaint, defaultLiquidDomain, defaultLiquidFlow, defaultSmokeDomain, defaultSmokeFlow } from './simulation.js';
 import { defaultCollision } from './clothsettings.js';
 import { clearCaches,defaultCloth, defaultField, defaultParticles, defaultRigidBody, defaultRigidWorld, defaultSoftBody } from './physics.js';
@@ -198,6 +200,8 @@ export function touch(ctx, places = false) {
   ctx.doc._placesFrom = places ? ctx.doc._placesFrom ?? ctx.doc._rev ?? 0 : null;
   ctx.doc._rev = (ctx.doc._rev ?? 0) + 1;
   linkActions(ctx.doc);
+  // Trees of add-ons hear of their changes (their update()).
+  if (places !== 'selection') tellCustomTrees(ctx.doc, ctx, (line) => ctx.print?.(line));
   settleCaches(ctx.doc);
   syncImageNodes(ctx.doc);
   for (const t of [ctx.doc, ctx.doc.world, ...ctx.doc.materials, ...ctx.doc.objects, ...ctx.doc.objects.map((o) => o.data)]) if (t?.anim?.extrapolation || t?.anim?.modifiers || t?.anim?.meta) anim.settleEnds(t.anim);
@@ -370,6 +374,8 @@ register({ id: 'object.mode_set', en: 'Set Mode', ko: '모드 전환', poll: has
     const obj = activeObject(ctx.doc);
     const mesh = obj.type === 'MESH';
     const allowed = { OBJECT: true, EDIT: isEditable(obj), SCULPT_CURVES: obj.type === 'CURVES', SCULPT: mesh, VERTEX_PAINT: mesh, WEIGHT_PAINT: mesh, TEXTURE_PAINT: mesh, POSE: obj.type === 'ARMATURE', PAINT_GPENCIL: obj.type === 'GPENCIL', SCULPT_GPENCIL: obj.type === 'GPENCIL', WEIGHT_GPENCIL: obj.type === 'GPENCIL', VERTEX_GPENCIL: obj.type === 'GPENCIL' };
+    // What is linked from another file is changed there; an override changes the object, not its data.
+    if (p.mode !== 'OBJECT' && (obj.lib || obj.override)) return 'CANCELLED';
     if (p.mode === 'PARTICLE_EDIT') return enterHairEdit(ctx.doc, obj) ? undefined : 'CANCELLED';
     if (!allowed[p.mode]) return 'CANCELLED';
     ctx.doc.mode = p.mode;
@@ -1206,6 +1212,7 @@ registerPoseOps(register);
 registerPoseLibOps(register);
 registerOutlinerOps(register, getOp);
 registerOutlinerHands(register, getOp);
+registerLibraryOps(register);
 registerEffectOps(register);
 
 // ─────────────── the window: texts, console, reports, the table, settings by path, names, doing again

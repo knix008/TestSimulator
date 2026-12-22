@@ -469,7 +469,10 @@ export function createNode(type, x = 0, y = 0, values = {}) {
   if (!NODE_TYPES[type]) throw new Error(`Unknown node: ${type}`);
   // A new frame fits itself to what is in it; frames of older documents keep what they had.
   if (type === 'FRAME') return { id: `n${NODE_SEQ.n++}_${Math.floor(Math.random() * 1e6).toString(36)}`, type, x, y, shrink: true, values: { ...structuredClone(NODE_TYPES[type].props ?? {}), ...values } };
-  return { id: `n${NODE_SEQ.n++}_${Math.floor(Math.random() * 1e6).toString(36)}`, type, x, y, values: { ...structuredClone(NODE_TYPES[type].props ?? {}), ...values } };
+  const node = { id: `n${NODE_SEQ.n++}_${Math.floor(Math.random() * 1e6).toString(36)}`, type, x, y, values: { ...structuredClone(NODE_TYPES[type].props ?? {}), ...values } };
+  // Nodes of add-ons make their own sockets (core/customnodes.js).
+  NODE_TYPES[type].initNode?.(node);
+  return node;
 }
 
 export function addLink(graph, from, out, to, input) {

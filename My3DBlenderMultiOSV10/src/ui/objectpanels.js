@@ -6,6 +6,7 @@ import { worldsOf } from '../core/scenes.js';
 import { KEY_INTERPOLATIONS, basisNameOf, keyIndexOf } from '../core/shapekeys.js';
 import { groupIndexOf, renameGroup, uniqueGroupName, weightsOfVertex } from '../core/vgroups.js';
 import { layerParts, setLayerPart } from '../core/layerparts.js';
+import { libraryOf, overriddenKeys } from '../core/libraries.js';
 import { activeLayer, collectionTree, findCollection, layerFlag, linkObject, objectCollections, rootCollection, setLayerFlag, unlinkObject } from '../core/viewlayers.js';
 import { ANAGLYPHS, DISPLAYS, INTERLACES, defaultCameraStereo } from '../core/views.js';
 import { h } from './dom.js';
@@ -56,6 +57,22 @@ export function objectPanels(app, { num, chk, sel, txt, vec, pick, opens }) {
     ...objectCollections(obj).filter(Boolean).map((id) => row(t('In Collection', '들어 있는 컬렉션'), h('span', { className: 'with-tools' }, h('span', { className: 'name' }, findCollection(app.doc, id)?.name ?? ''), mini('close', t('Remove from this collection', '이 컬렉션에서 빼기'), () => { unlinkObject(obj, id); changed('Collection'); }, `collection-remove-${id}`)))),
     row(t('Link to', '연결할 컬렉션'), select({ value: '', options: [['', '—'], ...app.doc.collections.filter((c) => !objectCollections(obj).includes(c.id)).map((c) => [c.id, c.name])], testid: 'prop-collection-add', onChange: (v) => { if (v) { linkObject(obj, v); changed('Collection'); } } })),
   ];
+  /** Where a linked or overridden object comes from, and what can be done about it. */
+  const libraryPanel = (obj) => {
+    const lib = libraryOf(app.doc, obj);
+    if (!lib) return null;
+    const over = Boolean(obj.override);
+    const changedHere = overriddenKeys(obj);
+    return panel('ob-library', over ? t('Library Override', '라이브러리 재정의') : t('Linked', '링크됨'), [
+      row(t('Library', '라이브러리'), h('span', { className: 'name', title: lib.path ?? '', dataset: { testid: 'ob-library-name' } }, lib.missing ? `${lib.name} — ${t('missing', '없음')}` : lib.name)),
+      row(t('Source Name', '원본 이름'), h('span', { className: 'name' }, obj.libName ?? obj.override?.name ?? '')),
+      over ? row(t('Changed Here', '여기서 바꾼 것'), h('span', { className: 'name', dataset: { testid: 'ob-library-changed' } }, changedHere.length ? changedHere.join(', ') : t('nothing yet', '아직 없음'))) : h('div', { className: 'hint' }, t('Its data follow its file and cannot be changed here.', '데이터는 원본 파일을 따르며 여기서 바꿀 수 없습니다.')),
+      h('div', { className: 'btn-row' },
+        over ? null : button(t('Override', '재정의'), () => app.op('object.make_override_library', { hierarchy: false }), { icon: 'edit', testid: 'ob-library-override' }),
+        button(t('Make Local', '로컬로 만들기'), () => app.op('object.make_local', { type: 'SELECT_OBDATA_MATERIAL' }), { icon: 'import', testid: 'ob-library-local' }),
+        button(t('Reload', '다시 읽기'), () => app.op('wm.lib_reload', { library: lib.name }), { icon: 'refresh', testid: 'ob-library-reload' })),
+    ], { icon: 'link' });
+  };
   const deltaPanel = (obj) => {
     const keys = { deltaLocation: [0, 0, 0], deltaRotation: [0, 0, 0], deltaScale: [1, 1, 1] };
     const used = Object.keys(keys).every((k) => obj[k]);
@@ -308,5 +325,5 @@ export function objectPanels(app, { num, chk, sel, txt, vec, pick, opens }) {
     ] : []),
   ], { icon: 'empty' })];
 
-  return { relationRows, deltaPanel, visibilityRows, lightLinkPanel, layerPanels, stereoPanel, cameraStereoPanel, worldRows, groupPanel, vertexPanel, keyPanel, modifierMenu, constraintMenu, materialTools, cacheLayers, speakerPanels, emptyPanels };
+  return { libraryPanel, relationRows, deltaPanel, visibilityRows, lightLinkPanel, layerPanels, stereoPanel, cameraStereoPanel, worldRows, groupPanel, vertexPanel, keyPanel, modifierMenu, constraintMenu, materialTools, cacheLayers, speakerPanels, emptyPanels };
 }

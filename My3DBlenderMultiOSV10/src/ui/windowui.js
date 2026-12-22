@@ -59,6 +59,8 @@ export function connectWindow(app, tools) {
   ctx.status = (text) => app.say(text);
   ctx.korean = () => getLanguage() === 'ko';
   /** report(en, ko), or report(kind, en, ko) with INFO, WARNING or ERROR first. */
+  // What scripts print when no script is running (handlers, timers, operators of add-ons) goes to the Info log.
+  ctx.print ??= (line) => app.log(String(line), 'info');
   ctx.report = (...said) => { const [kind, en, ko] = said.length > 2 ? said : ['INFO', ...said]; app.log(t(en, ko), kind === 'ERROR' ? 'error' : 'report'); app.say(t(en, ko)); };
   ctx.completeName = (path, language) => namesIn(ctx, path, language);
   ctx.runConsoleLine ??= () => { executeLine(ctx); app.invalidate(); };

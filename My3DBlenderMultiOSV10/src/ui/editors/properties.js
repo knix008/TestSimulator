@@ -382,6 +382,7 @@ export function createProperties(app, el, area) {
   };
   const tabObject = (obj) => {
     const items = [
+      tools.libraryPanel(obj),
       panel('ob-transform', t('Transform', '트랜스폼'), [
         ...vec(obj, 'location', t('Location', '위치')),
         ...vec(obj, 'rotation', t('Rotation', '회전'), { step: 1 }),

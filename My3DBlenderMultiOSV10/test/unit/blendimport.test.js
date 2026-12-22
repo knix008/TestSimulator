@@ -12,6 +12,7 @@ import { localStrands } from '../../src/core/hairedit.js';
 import { createMesh } from '../../src/core/mesh.js';
 import { latticeDeform } from '../../src/core/modifiers.js';
 import { NODE_TYPES, createNode, evalCompositor, evalShader } from '../../src/core/nodes.js';
+import { SEQUENCE_MODES } from '../../src/core/volumeobj.js';
 import * as data from './blendimport.data.js';
 
 const near = (a, b, eps = 1e-4, what = '') => {
@@ -573,5 +574,56 @@ describe('.blend: cameras', () => {
     assert.deepEqual([wide.dofEnabled, wide.fstop, wide.dofFocus, wide.blades], [true, 2, 7, 6]);
     near(wide.bladeTurn, 28.64789);
     assert.equal(open(0).panorama, undefined);
+  });
+});
+
+describe('.blend: the other kinds of object', () => {
+  test('hair curves, point clouds, light probes, volumes and speakers come as objects of their own kind, none as an empty', () => {
+    const layer = (type, name, data) => ({ type, name, data: `@${data}` });
+    const file = writeBlend(405, {
+      ...BASE, Object: OBJECT,
+      CustomDataLayer: ['int type', 'int flag', 'char name[68]', 'void *data'],
+      CustomData: ['void *layers', 'int totlayer'],
+      CurvesGeometry: ['int point_num', 'int curve_num', 'void *curve_offsets', 'CustomData point_data', 'CustomData curve_data'],
+      Curves: ['ID id', 'CurvesGeometry geometry', 'int flag', 'float surface_collision_distance', 'char selection_domain'],
+      PointCloud: ['ID id', 'int totpoint', 'CustomData pdata'],
+      LightProbe: ['ID id', 'char type', 'char flag', 'char attenuation_type', 'char parallax_type', 'float distinf', 'float distpar', 'float falloff', 'float clipsta', 'float clipend', 'float intensity'],
+      VolumeRender: ['int space', 'float clipping'],
+      Volume: ['ID id', 'char filepath[1024]', 'char is_sequence', 'char sequence_mode', 'char pad[2]', 'int frame_start', 'int frame_duration', 'int frame_offset', 'VolumeRender render'],
+      Speaker: ['ID id', 'float volume', 'float pitch', 'float distance_reference', 'float cone_angle_outer', 'short flag'],
+      Float3: ['float v[3]'], Float1: ['float v'], Int1: ['int v'],
+    }, [
+      { code: 'OB', name: 'o1', type: 'Object', rows: [{ id: { name: 'OBHair' }, type: 27, data: '@cv', ...still }] },
+      { code: 'OB', name: 'o2', type: 'Object', rows: [{ id: { name: 'OBDots' }, type: 28, data: '@pt', ...still }] },
+      { code: 'OB', name: 'o3', type: 'Object', rows: [{ id: { name: 'OBProbe' }, type: 13, data: '@lp', ...still }] },
+      { code: 'OB', name: 'o4', type: 'Object', rows: [{ id: { name: 'OBFog' }, type: 29, data: '@vo', ...still }] },
+      { code: 'OB', name: 'o5', type: 'Object', rows: [{ id: { name: 'OBSpeaker' }, type: 12, data: '@sk', ...still }] },
+      { code: 'CV', name: 'cv', type: 'Curves', rows: [{ id: { name: 'CVHair' }, geometry: { point_num: 5, curve_num: 2, curve_offsets: '@offs', point_data: { layers: '@cvl', totlayer: 2 } }, flag: 4, surface_collision_distance: 0.01, selection_domain: 1 }] },
+      { name: 'offs', type: 'Int1', rows: [0, 2, 5].map((v) => ({ v })) },
+      { name: 'cvl', type: 'CustomDataLayer', rows: [layer(48, 'position', 'cvp'), layer(10, 'radius', 'cvr')] },
+      { name: 'cvp', type: 'Float3', rows: [[0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 0, 0.5], [1, 0, 1]].map((v) => ({ v })) },
+      { name: 'cvr', type: 'Float1', rows: [0.1, 0.05, 0.2, 0.1, 0.05].map((v) => ({ v })) },
+      { code: 'PT', name: 'pt', type: 'PointCloud', rows: [{ id: { name: 'PTDots' }, totpoint: 3, pdata: { layers: '@ptl', totlayer: 2 } }] },
+      { name: 'ptl', type: 'CustomDataLayer', rows: [layer(48, 'position', 'ptp'), layer(10, 'radius', 'ptr')] },
+      { name: 'ptp', type: 'Float3', rows: [[0, 0, 0], [2, 0, 0], [0, 2, 0]].map((v) => ({ v })) },
+      { name: 'ptr', type: 'Float1', rows: [0.25, 0.5, 0.75].map((v) => ({ v })) },
+      { code: 'LP', name: 'lp', type: 'LightProbe', rows: [{ id: { name: 'LPProbe' }, type: 0, attenuation_type: 1, distinf: 3, distpar: 4, falloff: 0.5, clipsta: 0.2, clipend: 30, intensity: 2 }] },
+      { code: 'VO', name: 'vo', type: 'Volume', rows: [{ id: { name: 'VOFog' }, filepath: '//smoke_####.vdb', is_sequence: 1, sequence_mode: 2, frame_start: 5, frame_duration: 40, frame_offset: 1, render: { space: 1, clipping: 0.01 } }] },
+      { code: 'SK', name: 'sk', type: 'Speaker', rows: [{ id: { name: 'SKSpeaker' }, volume: 0.5, pitch: 1.5, distance_reference: 2, cone_angle_outer: 90, flag: 2 }] },
+    ]);
+    const made = importBlendScene(createDocument(), file);
+    const of = Object.fromEntries(made.map((o) => [o.name, o]));
+    assert.deepEqual(made.map((o) => [o.name, o.type]), [['Hair', 'CURVES'], ['Dots', 'POINTCLOUD'], ['Probe', 'LIGHT_PROBE'], ['Fog', 'VOLUME'], ['Speaker', 'SPEAKER']]);
+    assert.deepEqual(made.left.filter((x) => /empty/.test(x)), []);
+    const hair = of.Hair.data;
+    assert.deepEqual([hair.sizes, hair.attributes.position.values[3], hair.attributes.radius.values, hair.selectionDomain, hair.surfaceCollision, hair.surfaceCollisionDistance], [[2, 3], [1, 0, 0.5], [0.1, 0.05, 0.2, 0.1, 0.05], 'CURVE', true, 0.01]);
+    const dots = of.Dots.data.attributes;
+    assert.deepEqual([dots.position.values, dots.radius.values], [[[0, 0, 0], [2, 0, 0], [0, 2, 0]], [0.25, 0.5, 0.75]]);
+    const probe = of.Probe.data;
+    assert.deepEqual([probe.kind, probe.influence, probe.distance, probe.parallaxDistance, probe.falloff, probe.clipStart, probe.clipEnd, probe.intensity], ['SPHERE', 'BOX', 3, 4, 0.5, 0.2, 30, 2]);
+    const fog = of.Fog.data;
+    assert.deepEqual([fog.isSequence, fog.sequenceMode, fog.frameStart, fog.frameDuration, fog.frameOffset, fog.space, fog.clipping], [true, SEQUENCE_MODES[2], 5, 40, 1, 'WORLD', 0.01]);
+    const speaker = of.Speaker.data;
+    assert.deepEqual([speaker.volume, speaker.pitch, speaker.distanceReference, speaker.coneAngleOuter, speaker.muted], [0.5, 1.5, 2, 90, true]);
   });
 });

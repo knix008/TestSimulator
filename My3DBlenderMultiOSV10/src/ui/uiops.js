@@ -648,7 +648,7 @@ export function fileMenuItems(app) {
     null,
     entry('wm.save'), entry('wm.save_as'), ...app.fileRows.save(),
     null,
-    entry('wm.append'), app.fileRows.external(),
+    entry('wm.link'), entry('wm.append'), ...(app.doc.libraries?.length ? [entry('wm.lib_reload', {}, t('Reload Libraries', '라이브러리 다시 읽기'))] : []), app.fileRows.external(),
     { label: t('Startup Scene', '시작 장면'), icon: 'home', testid: 'menu-startup', items: [entry('wm.save_homefile'), entry('wm.read_factory_settings')] },
     { label: t('Samples...', '샘플...'), icon: 'open', testid: 'menu-samples', onClick: () => app.openSamples() },
     { label: t('Import', '가져오기'), icon: 'import', testid: 'menu-import', items: [entry('import_scene.blend'), ask('import_scene.fbx'), ask('import_scene.gltf'), ask('wm.usd_import'), ask('wm.alembic_import'), ask('wm.collada_import'), entry('import_anim.bvh'), ask('wm.obj_import', 'Wavefront (.obj)'), ask('wm.stl_import', 'STL (.stl)'), ask('wm.ply_import', 'PLY (.ply)'), ask('wm.fbx_import', t('FBX with Settings (.fbx)...', 'FBX, 설정하며 (.fbx)...')), entry('import_curve.svg'), ask('wm.grease_pencil_import_svg'), entry('object.volume_import')] },

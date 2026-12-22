@@ -59,6 +59,20 @@ fn is_hidden(name: &str, _path: &Path) -> bool {
     name.starts_with('.')
 }
 
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Stamp {
+    /// Milliseconds since 1970.
+    pub modified: f64,
+    pub size: u64,
+}
+
+/// When a file last changed and how long it is: linked libraries are read again when it differs. None when there is no such file.
+pub fn stamp(path: &Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0);
+    Some(Stamp { modified, size: m.len() })
+}
+
 /// The user's home folder.
 pub fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).filter(|p| p.is_dir())
@@ -105,6 +119,22 @@ pub fn places() -> Vec<Place> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stamp_changes_with_the_file_and_is_none_without_one() {
+        let dir = std::env::temp_dir().join(format!("my3d-stamp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("lib.my3d");
+        assert_eq!(stamp(&file), None);
+        std::fs::write(&file, b"123").unwrap();
+        let first = stamp(&file).unwrap();
+        assert_eq!(first.size, 3);
+        std::fs::write(&file, b"12345").unwrap();
+        assert_ne!(stamp(&file).unwrap(), first);
+        assert_eq!(stamp(&dir), None, "a folder is no file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_folder_lists_folders_first_then_files_by_name_with_sizes() {

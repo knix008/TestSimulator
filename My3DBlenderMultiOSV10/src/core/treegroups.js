@@ -5,6 +5,7 @@ import { createModifier } from './modifiers.js';
 import { NODE_TYPES, createGroupNode, createNode, defaultGeometryGraph, makeGroup, nodeSockets, syncGroupInstances, ungroup } from './nodes.js';
 import { cloneNodes, groupId, groupName, removeNodes } from './treeedit.js';
 import { shownFace } from './treeface.js';
+import { isCustomTree, newCustomTree } from './customnodes.js';
 import { activeNode, isEnd, nodeName, pick, pickedNodes, setActive, spaceOf } from './treespace.js';
 
 const KINDS = ['SHADER', 'GEOMETRY', 'COMPOSITOR'];
@@ -225,6 +226,13 @@ export function registerGroupOps({ op, register, at }) {
 
   // trees of their own
   op('new_node_tree', 'New Node Tree', '새 노드 트리', 'ed-node', [choice('type', 'Tree Type', '트리 종류', 'SHADER', KINDS), text('name', 'Name', '이름', 'NodeTree')], (s, p, ctx) => {
+    // A kind of tree an add-on made: an empty one, shown in the editor.
+    if (isCustomTree(p.type)) {
+      newCustomTree(ctx.doc, p.type, p.name && p.name !== 'NodeTree' ? p.name : null);
+      const state = ctx.nodeSpace?.state;
+      if (state) { state.tree = p.type; delete state.group; state.groupPath = []; }
+      return true;
+    }
     const geo = [{ name: 'Geometry', type: 'GEOMETRY' }];
     const group = emptyGroup(ctx.doc, p.type, p.name || 'NodeTree', p.type === 'GEOMETRY' ? { inputs: geo, outputs: geo } : undefined);
     if (p.type === 'GEOMETRY') group.graph.links.push({ from: group.graph.nodes[0].id, out: 'Geometry', to: group.graph.nodes[1].id, in: 'Geometry' });

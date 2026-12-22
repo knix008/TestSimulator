@@ -21,6 +21,7 @@ import { MODIFIERS, createModifier } from './modifiers.js';
 import { boundingBox, createMesh, cylinderMesh, edgeMap, faceArea, faceCenter, faceNormal, selectedFaces, vertexNormals } from './mesh.js';
 import { syncImageNode } from './comp/imagelayers.js';
 import { EXTRA_SOCKETS, NODE_TYPES, addLink, createNode, defaultCompositorGraph, defaultGeometryGraph, defaultShaderGraph, defaultWorldGraph, nodeSockets } from './nodes.js';
+import { TREE_TYPES, addNodeSocket, clearNodeSockets, customNodeSpec, isCustomTree, newCustomTree, removeNodeSocket, socketDefault, startCustomNode } from './customnodes.js';
 import { allOps, bindNow, getOp, run as runOp, touch } from './ops.js';
 import { Euler, Matrix, Quaternion, Vector } from './pymath.js';
 import { orientationSlotsOf, toolSettingsOf } from './transformops.js';
@@ -40,6 +41,8 @@ export const API = Symbol('api');
 export const ITEMS = Symbol('items');
 /** What an object's own property is: its record from bpy.props, asked by name. */
 export const SPECS = Symbol('specs');
+/** The RNA type a facade stands for, and the family it belongs to: { kind: 'Subdivision Surface', family: 'Modifier' } (isinstance). */
+export const KIND = Symbol('kind');
 
 export const raw = (v) => (v && typeof v === 'object' ? v[RAW] ?? v : v);
 /** Keeps a list that a script holds in step with the document: `nodes = tree.nodes` sees the nodes added later. */
@@ -105,16 +108,17 @@ export function createBpy(ctx, deps) {
 
   // ── Facades
   const cache = new WeakMap();
-  const facade = (o, kind, spec, { soft = false, items = null } = {}) => {
+  const facade = (o, kind, spec, { soft = false, items = null, key = kind, family = null } = {}) => {
     if (!o) return null;
     let kinds = cache.get(o);
     if (!kinds) cache.set(o, (kinds = new Map()));
-    if (kinds.has(kind)) return kinds.get(kind);
+    if (kinds.has(key)) return kinds.get(key);
     const field = (key) => (key in o ? key : camel(key) in o ? camel(key) : null);
     const p = new Proxy(o, {
-      has: (_, key) => key === RAW || key === SPECS || key in spec || (typeof key === 'string' ? Boolean(deps.custom?.has(kind, key)) || Boolean(field(key)) || (soft && SOFT.has(key)) : key in o),
+      has: (_, key) => key === RAW || key === SPECS || key === KIND || key in spec || (typeof key === 'string' ? Boolean(deps.custom?.has(kind, key)) || Boolean(field(key)) || (soft && SOFT.has(key)) : key in o),
       get(_, key) {
         if (key === RAW) return o;
+        if (key === KIND) return { kind, family };
         if (key === ITEMS) return items?.(o);
         if (key === SPECS) return (name) => deps.custom?.spec(kind, name);
         if (typeof key !== 'string') return o[key];
@@ -146,7 +150,7 @@ export function createBpy(ctx, deps) {
         return true;
       },
     });
-    kinds.set(kind, p);
+    kinds.set(key, p);
     return p;
   };
 
@@ -473,7 +477,7 @@ export function createBpy(ctx, deps) {
     // Names of the other modifiers are no names of this one.
     const has = { invert_vertex_group: 'invertGroup', use_rim: 'fillRim', use_rim_only: 'onlyRim', use_even_offset: 'evenThickness', use_flip_normals: 'fillRim', object_from: 'objectFrom', object_to: 'objectTo', mirror_object: 'bisect', offset_object: 'fit', use_object_offset: 'fit', use_bisect_axis: 'bisect', fit_type: 'fit', use_merge_vertices: 'fit', lambda_factor: 'preserveVolume', lambda_border: 'border', use_volume_preserve: 'preserveVolume', use_only_smooth: 'onlySmooth', use_pin_boundary: 'pinBoundary', vertex_group_a: 'mixSet', vertex_group_b: 'groupB', mix_set: 'mixSet', is_bound: 'type', render_levels: 'levels', angle_limit: 'angle', merge_threshold: 'type', use_mirror_merge: 'merge', use_axis: 'x', decimate_type: 'ratio', deform_method: 'mode', deform_axis: 'axis', screw_offset: 'steps', mid_level: 'midlevel', frame_start: 'start', frame_duration: 'length', wrap_method: 'positive', object: 'object', target: 'object', use_smooth_shade: 'smooth', wind_velocity: 'windSpeed', node_group: 'graph', show_viewport: 'show', show_render: 'showRender' };
     for (const [k, need] of Object.entries(has)) if (!(need in m)) delete spec[k];
-    return facade(m, MODIFIERS[m.type]?.en ?? 'Modifier', { ...spec, ...animationMethods }, { soft: true });
+    return facade(m, MODIFIERS[m.type]?.en ?? 'Modifier', { ...spec, ...animationMethods }, { soft: true, family: 'Modifier' });
   };
   const wrapEffect = (o, e) => {
     const keys = [...Object.keys(EFFECTS[e.type].props), 'viewport', 'render', 'editmode'];
@@ -483,7 +487,7 @@ export function createBpy(ctx, deps) {
     return facade(e, EFFECTS[e.type].en, { ...spec, type: { get: (x) => `FX_${x.type}` }, keyframe_insert: M('keyframe_insert', ['data_path', 'index', 'frame'], on(insertKey)), keyframe_delete: M('keyframe_delete', ['data_path', 'index', 'frame'], on(deleteKey)) }, { soft: true });
   };
   const CON = { target: ref('target'), mute: { get: (c) => !c.enabled, set: (c, v) => { c.enabled = !v; } }, use_curve_follow: alias('followCurve'), rest_length: alias('rest'), ...Object.fromEntries(['x', 'y', 'z'].flatMap((a) => ['min', 'max'].flatMap((e) => [[`${e}_${a}`, alias(`${e}${a.toUpperCase()}`)], [`use_${e}_${a}`, { get: () => true, set: () => {} }]]))) };
-  const wrapConstraint = (c) => facade(c, CONSTRAINTS[c.type]?.en ?? 'Constraint', { ...Object.fromEntries(Object.entries(CON).filter(([k]) => (k === 'target' ? 'target' in c : !/^(use_)?(min|max)_/.test(k) || 'minX' in c))), ...animationMethods }, { soft: true });
+  const wrapConstraint = (c) => facade(c, CONSTRAINTS[c.type]?.en ?? 'Constraint', { ...Object.fromEntries(Object.entries(CON).filter(([k]) => (k === 'target' ? 'target' in c : !/^(use_)?(min|max)_/.test(k) || 'minX' in c))), ...animationMethods }, { soft: true, family: 'Constraint' });
   const mutable = (get, set, wrap, make) => {
     const api = {
       new: make,
@@ -522,6 +526,8 @@ export function createBpy(ctx, deps) {
       // A constant's value is the node's, not its socket's.
       if (isOut && node.type === 'VALUE') return [node.values, 'value'];
       if (isOut && node.type === 'RGB') return [node.values, 'color'];
+      // A node of an add-on keeps what its outputs hold apart from its inputs.
+      if (isOut && NODE_TYPES[node.type]?.custom) { const key = `out:${name}`; if (node.values[key] === undefined) node.values[key] = socketDefault(def.type); return [node.values, key]; }
       if (node.values[name] === undefined) node.values[name] = structuredClone(def.def ?? (def.type === 'COLOR' ? [0.8, 0.8, 0.8] : def.type === 'VECTOR' ? [0, 0, 0] : 0));
       return [node.values, name];
     };
@@ -534,7 +540,7 @@ export function createBpy(ctx, deps) {
     };
     const path = () => { const [, key] = own(); return `${'graph' in (owner ?? {}) ? 'graph' : 'nodes'}.nodes.${tree.nodes.indexOf(node)}.values.${key}`; };
     const s = {
-      name, identifier: name, type: def.type === 'COLOR' ? 'RGBA' : def.type, is_output: isOut, node_: node, tree_: tree,
+      name, identifier: def.identifier ?? name, type: def.type === 'COLOR' ? 'RGBA' : def.type, bl_idname: def.type, is_output: isOut, node_: node, tree_: tree,
       get node() { return wrapNode(tree, node, owner); },
       get is_linked() { return tree.links.some((l) => (isOut ? l.from === node.id && l.out === name : l.to === node.id && l.in === name)); },
       get links() { return list(tree.links.filter((l) => (isOut ? l.from === node.id && l.out === name : l.to === node.id && l.in === name)).map((l) => wrapLink(tree, l, owner))); },
@@ -573,6 +579,14 @@ export function createBpy(ctx, deps) {
       if (!real) raise('KeyError', `'bpy_prop_collection[key]: key "${name}" not found; ${nodeName(tree, node)} has: ${defs.map((d) => d.name).join(', ')}'`);
       return l.find((s) => s.name === real);
     }, get: native('get', ([name, d = null]) => { try { return l[API].lookup(name); } catch { return d; } }) };
+    // Nodes of add-ons make their sockets: inputs.new('NodeSocketFloat', 'Value').
+    if (NODE_TYPES[node.type]?.custom) {
+      Object.assign(l[API], {
+        new: M('new', ['type', 'name', 'identifier'], ({ type, name: label, identifier }) => { const made = addNodeSocket(node, isOut, type, label ?? type, identifier ?? label ?? type); touch(ctx); return socket(tree, node, made, isOut, owner); }),
+        remove: M('remove', ['socket'], ({ socket: which }) => { removeNodeSocket(tree, node, isOut, which?.name); touch(ctx); }),
+        clear: M('clear', [], () => { clearNodeSockets(tree, node, isOut); touch(ctx); }),
+      });
+    }
     return l;
   };
   const rampView = (node) => {
@@ -589,7 +603,13 @@ export function createBpy(ctx, deps) {
     }, { interpolation: way('interpolation', 'LINEAR'), color_mode: way('color_mode', 'RGB'), hue_interpolation: way('hue_interpolation', 'NEAR') });
   };
   const looks = createTextureApi(ctx, { facade, list, vec, M, note, raise, raw, ref, alias, rampView });
-  const wrapNode = (tree, node, owner) => facade(node, 'Node', {
+  /** A node as scripts see it: an instance of the add-on's own class for its nodes (the spec's view()), the program's view for the rest. */
+  const wrapNode = (tree, node, owner) => { const f = nodeFacade(tree, node, owner); return (NODE_TYPES[node.type]?.custom && customNodeSpec(node.type)?.view?.(tree, node, f)) || f; };
+  // A node's view knows its tree: one for each tree it is seen in.
+  const treeKeys = new WeakMap();
+  let trees = 0;
+  const treeKey = (tree) => { if (!treeKeys.has(tree)) treeKeys.set(tree, `Node@${++trees}`); return treeKeys.get(tree); };
+  const nodeFacade = (tree, node, owner) => facade(node, 'Node', {
     name: { get: (x) => nodeName(tree, x), set: (x, v) => { x.label = v; } }, label: { get: (x) => x.label ?? '', set: (x, v) => { x.label = v; } },
     bl_idname: { get: (x) => x.type }, bl_label: { get: (x) => NODE_TYPES[x.type]?.en ?? x.type },
     location: { get: (x) => new Proxy(Vector.from3([x.x, -x.y]), { set(t, k, v) { t[k] = v; if (k === '0') x.x = num(v); if (k === '1') x.y = -num(v); return true; } }), set: (x, v) => { x.x = Number(v[0]); x.y = -Number(v[1]); } },
@@ -606,16 +626,18 @@ export function createBpy(ctx, deps) {
       x.values[k] = value;
       if (x.type === 'CMP_IMAGE') syncImageNode(ctx.doc, tree, x);
     } }])),
-  }, { soft: true });
+  }, { soft: true, key: treeKey(tree) });
   const wrapLink = (tree, l, owner) => {
     const side = (id, name, isOut) => { const node = tree.nodes.find((x) => x.id === id); return node ? socketList(tree, node, isOut, owner).find((s) => s.name === name) : null; };
     return { raw_: l, get from_node() { return side(l.from, l.out, true)?.node ?? null; }, get to_node() { return side(l.to, l.in, false)?.node ?? null; }, get from_socket() { return side(l.from, l.out, true); }, get to_socket() { return side(l.to, l.in, false); } };
   };
-  const wrapTree = (tree, owner) => facade(tree, 'NodeTree', {
-    name: { get: () => 'Node Tree', set: () => {} }, type: { get: (g) => g.kind },
+  const wrapTree = (tree, owner) => { const f = treeFacade(tree, owner); return (isCustomTree(tree.kind) && TREE_TYPES.get(tree.kind)?.view?.(tree, owner, f)) || f; };
+  const treeFacade = (tree, owner) => facade(tree, 'NodeTree', {
+    name: { get: () => (owner && owner.graph === tree ? owner.name : 'Node Tree'), set: (g, v) => { if (owner && owner.graph === tree) owner.name = String(v); } },
+    type: { get: (g) => (isCustomTree(g.kind) ? 'CUSTOM' : g.kind) }, bl_idname: { get: (g) => ({ SHADER: 'ShaderNodeTree', WORLD: 'ShaderNodeTree', LIGHT: 'ShaderNodeTree', GEOMETRY: 'GeometryNodeTree', COMPOSITOR: 'CompositorNodeTree', LINESTYLE: 'ShaderNodeTree' })[g.kind] ?? g.kind },
     nodes: { get: (g) => {
       const api = {
-        new: M('new', ['type'], ({ type }) => { const node = createNode(nodeType(type, g), 80 + g.nodes.length * 60, 80); if (/^ShaderNodeMix$/.test(type)) mixes.add(node); if (/Musgrave/.test(type)) note('the Musgrave texture is drawn as noise, as in Blender since 4.1'); g.nodes.push(node); touch(ctx); return wrapNode(g, node, owner); }),
+        new: M('new', ['type'], ({ type }) => { const node = createNode(nodeType(type, g), 80 + g.nodes.length * 60, 80); if (/^ShaderNodeMix$/.test(type)) mixes.add(node); if (/Musgrave/.test(type)) note('the Musgrave texture is drawn as noise, as in Blender since 4.1'); g.nodes.push(node); startCustomNode(node, g); touch(ctx); return wrapNode(g, node, owner); }),
         remove: M('remove', ['node'], ({ node }) => { const x = raw(node); g.nodes = g.nodes.filter((y) => y !== x); g.links = g.links.filter((l) => l.from !== x.id && l.to !== x.id); touch(ctx); }),
         clear: M('clear', [], () => { g.nodes = []; g.links = []; touch(ctx); }),
       };
@@ -866,7 +888,20 @@ export function createBpy(ctx, deps) {
     get scenes() { return sceneApi.scenes(scene); },
     get armatures() { return list(dataOf('ARMATURE'), { ...gone, new: M('new', ['name'], ({ name }) => named({ bones: [] }, 'ARMATURE', name)) }); },
     get textures() { return looks.textures(); },
-    get node_groups() { return list([], { new: M('new', ['name', 'type'], ({ type = 'GeometryNodeTree' }) => { if (type !== 'GeometryNodeTree') raise('RuntimeError', `node groups of type ${type} cannot be made by a script here`); return wrapTree(defaultGeometryGraph(), null); }) }); },
+    get node_groups() {
+      return list((ctx.doc.nodeGroups ?? []).filter((g) => g.graph).map((g) => wrapTree(g.graph, g)), {
+        new: M('new', ['name', 'type'], ({ name = 'NodeTree', type = 'GeometryNodeTree' }) => {
+          // A tree of a kind an add-on made, kept in the file.
+          if (isCustomTree(type)) { const made = newCustomTree(ctx.doc, type, String(name)); touch(ctx); return wrapTree(made.graph, made); }
+          if (type !== 'GeometryNodeTree') raise('RuntimeError', `node groups of type ${type} cannot be made by a script here`);
+          const made = { id: `grp${Date.now().toString(36)}${(ctx.doc.nodeGroups ?? []).length}`, name: freeName(ctx.doc.nodeGroups ?? [], String(name)), graph: defaultGeometryGraph() };
+          (ctx.doc.nodeGroups ??= []).push(made);
+          touch(ctx);
+          return wrapTree(made.graph, made);
+        }),
+        remove: M('remove', ['tree'], ({ tree: which }) => { const g = raw(which); ctx.doc.nodeGroups = (ctx.doc.nodeGroups ?? []).filter((x) => x.graph !== g); touch(ctx); }),
+      });
+    },
     get particles() { return list([]); }, orphans_purge: M('orphans_purge', ['do_local_ids', 'do_linked_ids', 'do_recursive'], (p) => sceneApi.orphansPurge(p)),
     get images() { return ctx.doc.images; }, get texts() { return ctx.doc.texts; }, get actions() { return list([...actions.values()], { new: M('new', ['name'], ({ name = 'Action' }) => newAction(String(name))), remove: M('remove', ['action'], ({ action }) => { actions.delete(action?.name); }) }); },
   });
@@ -967,5 +1002,5 @@ export function createBpy(ctx, deps) {
     },
   })]));
 
-  return { ops, context, data, wrapObject };
+  return { ops, context, data, wrapObject, wrapNode, wrapTree };
 }

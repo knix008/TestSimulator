@@ -12,6 +12,7 @@ import { CONSTRAINTS, isVisible } from './doc.js';
 import { MODIFIERS } from './modifiers.js';
 import { ID_KINDS, blockId, blockName, countUsers, dataNameOf, usersIn } from './datablocks.js';
 import { childCollections, objectCollections, rootCollection } from './viewlayers.js';
+import { LINKED_LISTS, linkState, linkedBlocks } from './libraries.js';
 
 export const DISPLAY_MODES = ['SCENES', 'VIEW_LAYER', 'SEQUENCE', 'LIBRARIES', 'DATA_API', 'ORPHAN_DATA'];
 export const OBJECT_STATES = ['ALL', 'VISIBLE', 'SELECTED', 'ACTIVE', 'SELECTABLE'];
@@ -57,7 +58,8 @@ export function outlinerRows(doc, state) {
     const at = rows.length;
     const shown = state.open[row.key] ?? open;
     const hit = matches(row.name);
-    rows.push({ twist: null, ...row, depth, hit: Boolean(wild) && hit });
+    // `linked`: 'LINKED' or 'OVERRIDE' for what comes from another file.
+    rows.push({ twist: null, linked: linkState(row.item), ...row, depth, hit: Boolean(wild) && hit });
     if (holds && (shown || wild)) inside(depth + 1, shown);
     if (wild && !hit && rows.length === at + 1) { rows.pop(); return; }
     if (holds) rows[at].twist = shown || (Boolean(wild) && rows.length > at + 1);
@@ -168,6 +170,17 @@ export function outlinerRows(doc, state) {
           if (list.length) put(d, { key: `kind:${kind}`, kind: 'group', idGroup: kind, name: k.en, en: k.en, ko: k.ko, icon: k.icon, count: list.length }, (e) => { for (const x of sort(list, (y) => blockName(kind, y))) blockRow(e, kind, x, { users: usersIn(counts, doc, kind, x), fake: Boolean(x.fakeUser) }); }, { open: Boolean(f.idType) });
         }
       }, { open: true });
+      // Each file things are linked from, with what comes from it.
+      for (const lib of sort(doc.libraries ?? [])) {
+        const mine = linkedBlocks(doc, lib);
+        put(0, { key: `library:${lib.id}`, kind: 'library', id: lib.id, item: lib, name: lib.name, path: lib.path, missing: Boolean(lib.missing), icon: 'link' }, (d) => {
+          for (const [field, [, kind]] of Object.entries(LINKED_LISTS)) {
+            if (f.idType && f.idType !== kind) continue;
+            const list = mine.filter(([x]) => x === field).map(([, x]) => x);
+            if (list.length) put(d, { key: `lib:${lib.id}:${kind}`, kind: 'group', idGroup: kind, name: ID_KINDS[kind].en, en: ID_KINDS[kind].en, ko: ID_KINDS[kind].ko, icon: ID_KINDS[kind].icon, count: list.length }, (e) => { for (const x of sort(list, (y) => blockName(kind, y))) blockRow(e, kind, x, { key: `lib:${lib.id}:${blockId(kind, x)}` }); }, { open: true });
+          }
+        }, { open: true, holds: mine.length > 0 });
+      }
     },
     ORPHAN_DATA() {
       const counts = countUsers(doc);

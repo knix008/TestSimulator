@@ -76,7 +76,7 @@ export function createDocument() {
       dofAperture: 0, viewTransform: 'FILMIC', denoise: true, denoising: defaultDenoising(), motionBlur: { enabled: false, shutter: 0.5, position: 'CENTER' }, seed: 0, compositorDevice: 'CPU', realtime: defaultRealtime(),
       freestyle: { enabled: false, thickness: 1.5, color: [0, 0, 0], crease: 40, silhouette: true, border: true, creases: true },
     },
-    compositor: null, compositorEnabled: false, sequence: { strips: [], channels: 8 }, viewLayers: [{ id: 'vl1', name: 'ViewLayer', usePass: { combined: true, z: false, normal: false } }],
+    libraries: [], compositor: null, compositorEnabled: false, sequence: { strips: [], channels: 8 }, viewLayers: [{ id: 'vl1', name: 'ViewLayer', usePass: { combined: true, z: false, normal: false } }],
   };
   return doc;
 }

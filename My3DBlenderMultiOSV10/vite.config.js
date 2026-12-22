@@ -30,7 +30,9 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
-    chunkSizeWarningLimit: 2000,
+    // The program is read from its own folder (the desktop app) or once into the browser's cache: one big chunk of its own code costs
+    // no extra downloads, and cutting it by file names makes chunks that import each other in circles.
+    chunkSizeWarningLimit: 9000,
     rollupOptions: {
       output: {
         manualChunks(id) {

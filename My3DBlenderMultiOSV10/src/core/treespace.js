@@ -4,6 +4,7 @@
 import { activeObject, getMaterial } from './doc.js';
 import * as freestyle from './freestyle.js';
 import { NODE_TYPES, allGraphs, nodeSockets, syncGroupInstances } from './nodes.js';
+import { activeCustomTree, isCustomTree } from './customnodes.js';
 
 export const NODE_WIDTH = 214;
 const SURFACES = ['SHADER', 'WORLD', 'LIGHT', 'LINESTYLE'];
@@ -14,6 +15,8 @@ export function treeOfKind(doc, kind) {
   const obj = activeObject(doc);
   if (kind === 'WORLD') return doc.world.useNodes && doc.world.nodes ? { graph: doc.world.nodes, owner: doc.world } : null;
   if (kind === 'COMPOSITOR') return doc.compositor ? { graph: doc.compositor, owner: doc } : null;
+  // A kind of tree an add-on made: the one of that kind that is shown.
+  if (isCustomTree(kind)) { const tree = activeCustomTree(doc, kind); return tree ? { graph: tree.graph, owner: tree } : null; }
   if (kind === 'LIGHT') return obj?.type === 'LIGHT' && obj.data.useNodes && obj.data.nodes ? { graph: obj.data.nodes, owner: obj.data } : null;
   if (kind === 'LINESTYLE') { const style = freestyle.activeLineStyle?.(doc); return style?.useNodes && style.nodes ? { graph: style.nodes, owner: style } : null; }
   if (kind === 'GEOMETRY') { const all = obj?.modifiers?.filter((m) => m.type === 'NODES' && m.graph) ?? []; const mod = all.find((m) => m.name === obj.activeModifier) ?? all[0]; return mod ? { graph: mod.graph, owner: obj, modifier: mod } : null; }

@@ -1,5 +1,6 @@
 // The Node Editor's menus, the list of nodes to add, and its keys. `ed` is the editor (see editors/nodes.js).
 import { NODE_TYPES, nodeSockets, nodesForKind } from '../core/nodes.js';
+import { categoriesFor } from '../core/customnodes.js';
 import { getOp } from '../core/ops.js';
 import { groupKind, groupsFor } from '../core/treegroups.js';
 import { fits } from '../core/treeedit.js';
@@ -37,7 +38,10 @@ export function createNodeMenus(ed) {
     if (!s) return [{ label: t('No node tree', '노드 트리 없음'), disabled: true }];
     const p = at ?? ed.middle();
     const cats = new Map();
-    for (const spec of nodesForKind(s.kind)) { if (!cats.has(spec.cat)) cats.set(spec.cat, []); cats.get(spec.cat).push(spec); }
+    // The categories add-ons gave (nodeitems_utils) come first; their nodes are not listed again.
+    const listed = new Set();
+    for (const c of categoriesFor(s.kind)) { cats.set(c.label, c.items.map((id) => ({ id, ...NODE_TYPES[id] }))); c.items.forEach((id) => listed.add(id)); }
+    for (const spec of nodesForKind(s.kind)) { if (listed.has(spec.id)) continue; if (!cats.has(spec.cat)) cats.set(spec.cat, []); cats.get(spec.cat).push(spec); }
     const entry = (id, icon) => { const o = getOp(`node.${id}`); return { icon: icon ?? o.icon, label: nameOf(o), testid: `add-${id}`, onClick: () => op(id, here(p)) }; };
     const menu = [{ icon: 'search', label: t('Search…', '검색…'), testid: 'add-node-search', onClick: () => search(p) }, null];
     for (const [cat, list] of cats) menu.push({ label: catName(cat), icon: CAT_ICONS[cat], testid: `add-cat-${cat}`, items: [...(cat === 'Zones' && s.kind === 'GEOMETRY' ? [...ZONE_OPS.map((id) => entry(id, 'zone')), null] : []), ...list.map((spec) => ({ label: nameOf(spec), icon: CAT_ICONS[cat], testid: `add-node-${spec.id}`, onClick: () => ed.addNode(spec.id, at) }))] });

@@ -107,6 +107,10 @@ export function createOutliner(app, el, area = null) {
     if (row.kind === 'layer') return row.scene === doc.activeScene && (doc.activeViewLayer ?? doc.viewLayers?.[0]?.id) === row.id;
     return Boolean(row.active);
   };
+  /** Linked from another file, or overridden here. */
+  const linkMark = (row) => (row.linked && row.kind !== 'library'
+    ? h('span', { className: `ol-linked ${row.linked === 'OVERRIDE' ? 'override' : ''}`, title: row.linked === 'OVERRIDE' ? t('Library override: changed here, the rest follows its file', '라이브러리 재정의: 여기서 바꾼 것 외에는 원본 파일을 따릅니다') : t('Linked from another file', '다른 파일에서 링크됨'), dataset: { testid: `ol-linked-${row.name}` } }, icon(row.linked === 'OVERRIDE' ? 'edit' : 'link', 12))
+    : null);
   const rowLook = (row, index) => {
     const { doc } = app;
     const tag = row.kind === 'collection' && row.item.colorTag;
@@ -119,6 +123,8 @@ export function createOutliner(app, el, area = null) {
       h('span', { className: 'ol-grab', draggable: !editing }, tag ? tagMark(tag) : icon(row.icon, 14), editing ? null : h('span', { className: 'tree-name' }, row.en ? nameOf(row) : row.name)),
       editing ? renameField(row) : null,
       contents(row),
+      linkMark(row),
+      row.kind === 'library' ? h('span', { className: `ol-value${row.missing ? ' ol-missing' : ''}`, title: row.path ?? '' }, row.missing ? t('missing', '없음') : row.path ?? t('chosen file', '고른 파일')) : null,
       row.value ? h('span', { className: 'ol-value' }, row.value) : null,
       h('span', { className: 'ol-fill' }),
       row.users !== undefined || row.count ? h('span', { className: 'ol-users', title: row.count ? t('How many there are', '개수') : t('Users', '쓰는 곳') }, row.count ?? row.users) : null,
