@@ -21,7 +21,7 @@ const local = (r) => { const z = uiZoom(); return { left: (r.left - menu.x) / z,
 const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
 function build(items) {
-  return items.map((item) => (item === 'sep' ? 'sep' : item.bar ? { ...item, bar: build(item.bar) } : { ...item, items: item.items ? build(item.items) : undefined, run: item.items ? undefined : () => send('choose', { path: item.path }) }));
+  return items.map((item) => (item === 'sep' ? 'sep' : item.bar ? { ...item, bar: build(item.bar) } : item.look ? { ...item, look: build(item.look) } : { ...item, items: item.items ? build(item.items) : undefined, set: (value) => send('set', { path: item.path, value }), run: item.items ? undefined : () => send(item.keep ? 'keep' : 'choose', { path: item.path }) }));
 }
 
 async function load() {

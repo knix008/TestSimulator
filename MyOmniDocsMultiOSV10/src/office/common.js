@@ -1,5 +1,6 @@
 // Small pieces the sheet, slide and PDF editors share: colour menus, font lists, dialogs with
 // custom bodies, file-type helpers.
+import { lookRow } from '../ui/look.js';
 import { showMenu } from '../ui/menu.js';
 import { openDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -73,15 +74,25 @@ const TEXT_STYLES = [['title', 'styles', 40, true], ['subtitle', 'quickStyle', 2
  * The context menu's font, size and style lists for the text selected in a shape (presentation,
  * spreadsheet): `e` is the drawing layer, which sets them on the selection; the current one is ticked.
  */
-export function textLookItems(app, e) {
+export function textLook(app, e) {
   const now = e.textState?.() ?? {};
-  const font = String(now.font ?? '').toLowerCase();
-  const style = (size, bold) => () => { e.formatText('size', size); if (Boolean(e.textState?.().bold) !== bold) e.formatText('bold'); };
-  return [
-    { id: 'ctx.font', label: t('tip.font'), icon: 'font', inline: false, items: fontNames(app).map((f) => ({ label: f, checked: f.toLowerCase() === font, run: () => e.formatText('font', f) })) },
-    { id: 'ctx.fontSize', label: t('tip.fontSize'), icon: 'fontSizePick', inline: false, items: TEXT_SIZES.map((n) => ({ label: String(n), checked: Math.abs(n - (now.size ?? 0)) < 0.01, run: () => e.formatText('size', n) })) },
-    { id: 'ctx.style', label: t('ctx.style'), icon: 'styles', inline: false, items: TEXT_STYLES.map(([id, glyph, size, bold]) => ({ label: t(`style.${id}`), icon: glyph, checked: now.size === size && Boolean(now.bold) === bold, run: style(size, bold) })) },
-  ];
+  const bold = (on) => { if (Boolean(e.textState?.().bold) !== on) e.formatText('bold'); };
+  return lookRow({
+    font: now.font ?? '', fonts: fontNames(app), setFont: (f) => e.formatText('font', f),
+    size: now.size ?? 0, sizes: TEXT_SIZES, setSize: (n) => e.formatText('size', n),
+    style: TEXT_STYLES.find(([, , size, heavy]) => now.size === size && Boolean(now.bold) === heavy)?.[0], styles: TEXT_STYLES.map(([id, glyph]) => [id, t(`style.${id}`), glyph]),
+    setStyle: (id) => { const [, , size, heavy] = TEXT_STYLES.find((x) => x[0] === id); e.formatText('size', size); bold(heavy); },
+  });
+}
+
+const CELL_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+/** The same for the cells selected, or the part of a cell's text selected while it is typed. */
+export function cellLook(app, e) {
+  const st = e.activeStyle();
+  return lookRow({
+    font: st.font ?? 'Malgun Gothic', fonts: [...new Set(['Malgun Gothic', ...fontNames(app)])], setFont: (font) => e.styleSelection('font', { font }),
+    size: st.size ?? 11, sizes: CELL_SIZES, setSize: (size) => e.styleSelection('fontSize', { size: Math.min(409, size) }),
+  });
 }
 
 export function fontNames(app) {

@@ -60,7 +60,7 @@ export default {
   // 보기
   'cmd.viewPrint': '쪽 보기', 'cmd.viewWeb': '웹 보기', 'cmd.focusMode': '집중 모드', 'cmd.showRuler': '눈금자', 'cmd.showMarks': '편집 기호', 'cmd.leftPanel': '탐색 패널',
   'cmd.rightPanel': '속성 패널', 'cmd.statusBar': '상태 표시줄', 'cmd.zoomIn': '확대', 'cmd.zoomOut': '축소', 'cmd.zoom100': '실제 크기', 'cmd.fitWidth': '쪽 너비에 맞춤', 'cmd.fitPage': '쪽 전체',
-  'cmd.theme': '테마', 'cmd.themeMenu': '테마', 'cmd.language': '언어', 'cmd.userGuide': '사용 설명서', 'cmd.tutorial': '튜토리얼', 'guide.printTutorialTip': '튜토리얼을 인쇄 (프린터·페이지 설정·미리 보기)', 'start.tipTutorial': '네 편집기를 차례로 따라 해 보는 튜토리얼을 별도 창으로 엽니다', 'tip.userGuide': '사용 설명서를 별도 창으로 엽니다', 'cmd.shortcuts': '바로 가기 키', 'cmd.about': 'MyOmniDocs 정보',
+  'cmd.theme': '테마', 'cmd.themeMenu': '테마', 'cmd.language': '언어', 'cmd.userGuide': '사용 설명서', 'cmd.tutorial': '튜토리얼', 'guide.printTutorialTip': '튜토리얼을 인쇄 (프린터·페이지 설정·미리 보기)', 'start.tipTutorial': '실제 편집기에서 문서, 스프레드시트, 프레젠테이션, PDF 작성법을 한 단계씩 따라 합니다', 'tip.userGuide': '사용 설명서를 별도 창으로 엽니다', 'cmd.shortcuts': '바로 가기 키', 'cmd.about': 'MyOmniDocs 정보',
 
   // 문단 스타일
   'style.p': '본문', 'style.title': '제목', 'style.subtitle': '부제목', 'style.h1': '제목 1', 'style.h2': '제목 2', 'style.h3': '제목 3', 'style.h4': '제목 4',

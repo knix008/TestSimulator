@@ -14,6 +14,7 @@ import drawing from './en-drawing.js';
 import slides from './en-slides.js';
 import sheets from './en-sheets.js';
 import suite from './en-suite.js';
+import tour from './en-tour.js';
 import pdf from './en-pdf.js';
 import sheetgap from './en-sheetgap.js';
 import sheetdev from './en-sheetdev.js';
@@ -137,7 +138,7 @@ const base = {
   'settings.viewMode': 'View', 'settings.previewScripts': 'Run scripts in the HTML preview', 'settings.previewScriptsTip': "When on, an HTML document's <script> runs in the preview. The preview is then cut off from the program, so scroll sync works by proportion only. Turn it on for documents you trust.",
   'settings.autoSave': 'Auto save', 'settings.autoSaveTip': 'Saves documents that already have a file at an interval (desktop)', 'settings.autoSaveSeconds': 'Auto save every', 'settings.seconds': 's',
   'settings.restoreSession': 'Reopen the last documents at start', 'settings.restoreSessionTip': 'Documents open at exit (unsaved text included) open again next time',
-  'settings.askTutorial': 'Show the tutorial popup at every start', 'tutorialAsk.question': 'Would you like to run the tutorial?', 'tutorialAsk.about': 'Follow along through the four editors one by one. Each step shows what to press, with pictures.', 'tutorialAsk.doc': 'Documents: write a notice', 'tutorialAsk.sheet': 'Spreadsheets: a budget', 'tutorialAsk.slide': 'Presentations: lecture slides', 'tutorialAsk.pdf': 'PDF: annotate, merge and split', 'tutorialAsk.show': 'Show at every start', 'tutorialAsk.run': 'Run the Tutorial', 'tutorialAsk.later': 'Later', 'settings.showStartPage': 'Show the start page at start', 'settings.startShowRecent': 'Recent card', 'settings.startRecentCount': 'Recent items shown', 'settings.startShowSamples': 'Samples card',
+  'settings.askTutorial': 'Show the tutorial popup at every start', 'tutorialAsk.question': 'Would you like to run the tutorial?', 'tutorialAsk.about': 'Choose a kind of document: a practice document opens and you build it step by step in the real editor.', 'tutorialAsk.doc': 'Documents: write a notice', 'tutorialAsk.sheet': 'Spreadsheets: a budget', 'tutorialAsk.slide': 'Presentations: lecture slides', 'tutorialAsk.pdf': 'PDF: annotate, merge and split', 'tutorialAsk.show': 'Show at every start', 'tutorialAsk.run': 'Run the Tutorial', 'tutorialAsk.later': 'Later', 'settings.showStartPage': 'Show the start page at start', 'settings.startShowRecent': 'Recent card', 'settings.startRecentCount': 'Recent items shown', 'settings.startShowSamples': 'Samples card',
   'settings.startShowBackground': 'Moving background card', 'settings.backgroundMoves': 'Background', 'settings.bgAnimated': 'Moving', 'settings.bgStatic': 'Still', 'settings.animation': 'Background kind', 'settings.animationSpeed': 'Background speed',
   'settings.reset': 'Reset to defaults', 'settings.resetConfirm': 'Put every setting back to its default? Recent files and open documents stay.', 'settings.resetDone': 'Settings reset to defaults',
   'color.bg': 'Background', 'color.surface': 'Surface', 'color.panel': 'Panel', 'color.text': 'Text', 'color.muted': 'Muted text', 'color.border': 'Border', 'color.accent': 'Accent', 'color.accentText': 'Text on accent',
@@ -170,4 +171,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...tour, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };

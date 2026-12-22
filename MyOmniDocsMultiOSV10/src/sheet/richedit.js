@@ -8,7 +8,7 @@ const PART_KEYS = ['font', 'size', 'bold', 'italic', 'underline', 'underlineKind
 const PT = 4 / 3;
 const ON_OFF = ['bold', 'italic', 'underline', 'strike'];
 /** Commands of the strip over a text, and over a formula (looks go on typed text only). */
-const TEXT_BAR = ['cut', 'copy', 'paste', 'selectAll', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.superscript', 'sh.subscript', 'hanja'];
+const TEXT_BAR = ['sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sep', 'sh.textColor', 'sep', 'sh.superscript', 'sh.subscript'];
 const FORMULA_BAR = ['cut', 'copy', 'paste', 'selectAll', 'sh.absoluteRef', 'sh.evaluatePart'];
 
 const same = (a, b) => a === b || JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});

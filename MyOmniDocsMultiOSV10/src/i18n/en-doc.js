@@ -60,7 +60,7 @@ export default {
   // view
   'cmd.viewPrint': 'Page view', 'cmd.viewWeb': 'Web view', 'cmd.focusMode': 'Focus mode', 'cmd.showRuler': 'Ruler', 'cmd.showMarks': 'Formatting marks', 'cmd.leftPanel': 'Navigator',
   'cmd.rightPanel': 'Inspector', 'cmd.statusBar': 'Status bar', 'cmd.zoomIn': 'Zoom in', 'cmd.zoomOut': 'Zoom out', 'cmd.zoom100': 'Actual size', 'cmd.fitWidth': 'Fit page width', 'cmd.fitPage': 'Whole page',
-  'cmd.theme': 'Theme', 'cmd.themeMenu': 'Theme', 'cmd.language': 'Language', 'cmd.userGuide': 'User guide', 'cmd.tutorial': 'Tutorial', 'guide.printTutorialTip': 'Print the tutorial (printer, page setup, preview)', 'start.tipTutorial': 'Opens the step-by-step tutorial of the four editors in a window of its own', 'tip.userGuide': "Opens the user's guide in a window of its own", 'cmd.shortcuts': 'Keyboard shortcuts', 'cmd.about': 'About MyOmniDocs',
+  'cmd.theme': 'Theme', 'cmd.themeMenu': 'Theme', 'cmd.language': 'Language', 'cmd.userGuide': 'User guide', 'cmd.tutorial': 'Tutorial', 'guide.printTutorialTip': 'Print the tutorial (printer, page setup, preview)', 'start.tipTutorial': 'Build a document, spreadsheet, presentation or PDF step by step in the real editor', 'tip.userGuide': "Opens the user's guide in a window of its own", 'cmd.shortcuts': 'Keyboard shortcuts', 'cmd.about': 'About MyOmniDocs',
 
   // paragraph styles
   'style.p': 'Body text', 'style.title': 'Title', 'style.subtitle': 'Subtitle', 'style.h1': 'Heading 1', 'style.h2': 'Heading 2', 'style.h3': 'Heading 3', 'style.h4': 'Heading 4',

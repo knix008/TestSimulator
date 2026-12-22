@@ -27,7 +27,9 @@ export default function checks(h) {
   /** Strips of one width, first in the menu; every button in its column, named, usable, there once; the name below. */
   function measure(box) {
     const strips = [...box.querySelectorAll('.menu-tools')];
-    expect(strips.length && box.firstElementChild === strips[0], () => `${strips.length} strips; selected: “${getSelection()}”; the menu: ${[...box.querySelectorAll('.menu-label')].slice(0, 5).map((x) => x.textContent)}`);
+    // (Text: its font, size and style stand above the strips, its commands by name below.)
+    const look = box.querySelector('.menu-look');
+    expect(strips.length && box.firstElementChild === (look ?? strips[0]) && (!look || look.nextElementSibling === strips[0]), () => `${strips.length} strips; selected: “${getSelection()}”; the menu: ${[...box.querySelectorAll('.menu-label')].slice(0, 5).map((x) => x.textContent)}`);
     const columns = Number(strips[0].dataset.columns);
     expect(columns <= 10 && strips.every((s) => Number(s.dataset.columns) === columns), () => `${strips.map((s) => s.dataset.columns)} columns`);
     const lefts = [];
@@ -53,7 +55,7 @@ export default function checks(h) {
     expect(box.getBoundingClientRect().width < 420, () => `the menu is ${box.getBoundingClientRect().width} px wide`);
     buttons.at(-1).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     expect(box.querySelector('.menu-caption span').textContent === buttons.at(-1).querySelector('.menu-label').textContent, 'the name of the button is not shown');
-    const of = (id) => buttons.find((b) => b.querySelector('.menu-label').textContent === translate(app().commands[id].label)) ?? null;
+    const of = (id) => [...box.querySelectorAll('.menu-item:not(.menu-combo)')].find((b) => b.querySelector('.menu-label').textContent === translate(app().commands[id].label)) ?? null;
     of.all = (has, not) => {
       const no = has.filter((id) => !of(id)); const yes = not.filter(of);
       expect(!no.length && !yes.length, () => `missing: ${no}; should not be there: ${yes}; there: ${names}`);
@@ -89,10 +91,13 @@ export default function checks(h) {
       expect(button('bold').getAttribute('aria-checked') === 'true', 'bold is not shown as on');
       // The keys go along the rows and from row to row.
       const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
-      button('cut').focus(); key('ArrowRight');
-      expect(document.activeElement === button('copy'), () => `→ went to ${document.activeElement.textContent}`);
+      button('bold').focus(); key('ArrowRight');
+      expect(document.activeElement === button('italic'), () => `→ went to ${document.activeElement.textContent}`);
       key('ArrowDown');
-      expect(document.activeElement === button('italic'), () => `↓ went to ${document.activeElement.textContent}`);
+      expect(document.activeElement.matches('.menu-tool') && document.activeElement.getBoundingClientRect().top > button('italic').getBoundingClientRect().top, () => `↓ went to ${document.activeElement.textContent}`);
+      // The commands of the clipboard, the link and the comment: by name in a list, each on a row of its own.
+      const rows = ['cut', 'copy', 'paste', 'link', 'comment'].map((id) => button(id));
+      expect(rows.every((x) => x && !x.matches('.menu-tool') && x.querySelector('.menu-label').getBoundingClientRect().width > 20), 'cut, copy, paste, link or comment is not in the list');
       // A colour: its menu opens at the pointer, and the colour goes on the word.
       button('textColor').click();
       const swatch = await until(() => [...document.querySelectorAll('.popup-menu .menu-item:has(.menu-swatch)')][3], 3000, 'the colours');
@@ -102,41 +107,53 @@ export default function checks(h) {
       const rgb = getComputedStyle(pick(v.body, 'chosen')).color.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
       expect(`#${rgb}` === color, () => `#${rgb}, not ${color}`);
     }, WEB],
-    ['format', 'fontSize', 'selected text: the context menu sets the font, the size and the style (본문, 제목 …), the current one ticked', async () => {
+    ['format', 'fontSize', 'selected text: the context menu shows the font, size and style and sets them: lists, a typed size, − and +; the menu stays open', async () => {
       await ready();
       const v = await setDoc('<p>One chosen word here</p>');
-      const named = (box, key) => [...box.querySelectorAll('.menu-tool')].find((b) => b.getAttribute('aria-label') === translate(key));
-      /** Opens the list behind a button of the menu and returns it. */
-      const list = async (key) => {
-        const box = await open(pick(v.body, 'chosen'));
-        measure(box);
-        const button = named(box, key);
-        expect(button, () => `no “${translate(key)}” in the menu`);
-        button.click();
-        return until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${key}`);
+      const word = () => getComputedStyle(pickless(v.body, 'chosen'));
+      const pickless = (root, text) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes(text)); return n.parentElement; };
+      const pt = (n) => until(() => Math.abs(parseFloat(word().fontSize) - n * 96 / 72) < 0.6, 3000, () => `the word in ${n} pt, not ${word().fontSize}`);
+      const size = () => menu().querySelector('.menu-size-value');
+      const drop = async (kind) => {
+        menu().querySelector(`.menu-${kind}`).click();
+        const sub = await until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${kind}`);
+        const a = sub.getBoundingClientRect(); const f = menu().querySelector(`.menu-${kind}`).getBoundingClientRect();
+        expect(a.height <= 342 && (a.top >= f.bottom - 1 || a.bottom <= f.top + 1), () => `the list of ${kind}: ${a.height} high, at ${a.top}, its field ends at ${f.bottom}`);
+        return sub;
       };
       const entry = (sub, label) => [...sub.querySelectorAll('.menu-item')].find((b) => b.querySelector('.menu-label').textContent === label);
       selectText(v.body.querySelector('p'), 'chosen');
-      let sub = await list('tip.font');
-      const font = [...sub.querySelectorAll('.menu-item .menu-label')].map((x) => x.textContent).find((f) => /^(Georgia|Arial|Verdana|Tahoma)$/.test(f));
+      measure(await open(v.body.querySelector('p')));
+      expect(menu().querySelector('.menu-font .menu-value').textContent && size().value === '11', () => `shown: ${menu().querySelector('.menu-font .menu-value').textContent}, ${size().value}`);
+      // The parts of the row: − size + side by side, − on the left, + on the right.
+      const [less, more] = menu().querySelectorAll('.menu-step');
+      expect(less.getBoundingClientRect().right <= size().getBoundingClientRect().left + 1 && more.getBoundingClientRect().left >= size().getBoundingClientRect().right - 1, '− and + are not on both sides of the size');
+      let sub = await drop('font');
+      const names = [...sub.querySelectorAll('.menu-item .menu-label')].map((x) => x.textContent);
+      expect(!names.some((n) => n.includes(' – ')), 'the fonts are cut into parts');
+      expect([...sub.querySelectorAll('.menu-item')].every((x) => x.getBoundingClientRect().height >= 27.5), 'the rows of the list are squeezed');
+      const font = names.find((f) => /^(Georgia|Arial|Verdana|Tahoma)$/.test(f));
       expect(font, 'no ordinary font in the list');
       entry(sub, font).click();
-      await until(() => getComputedStyle(pick(v.body, 'chosen')).fontFamily.includes(font), 3000, `the word in ${font}`);
-      sub = await list('tip.font');
-      expect(entry(sub, font).getAttribute('aria-checked') === 'true', `${font} is not ticked`);
-      await esc(); await esc();
-      sub = await list('tip.fontSize');
-      entry(sub, '20').click();
-      await until(() => Math.abs(parseFloat(getComputedStyle(pick(v.body, 'chosen')).fontSize) - 20 * 96 / 72) < 0.6, 3000, 'the word in 20 pt');
-      sub = await list('tip.fontSize');
-      expect(entry(sub, '20').getAttribute('aria-checked') === 'true', '20 is not ticked');
-      await esc(); await esc();
-      sub = await list('ctx.style');
+      await until(() => word().fontFamily.includes(font), 3000, `the word in ${font}`);
+      expect(menu() && !document.querySelector('.popup-menu[data-depth="1"]') && menu().querySelector('.menu-font .menu-value').textContent === font, 'the menu closed or shows another font');
+      more.click(); await pt(12); more.click(); await pt(14); less.click(); await pt(12);
+      expect(size().value === '12', () => `after + + −: ${size().value}`);
+      size().focus(); size().value = '17.5'; size().dispatchEvent(new Event('change', { bubbles: true })); await pt(17.5);
+      sub = await drop('size-list'); entry(sub, '20').click(); await pt(20);
+      sub = await drop('style');
       for (const key of ['style.p', 'style.title', 'style.h1']) expect(entry(sub, translate(key)), () => `no “${translate(key)}” among the styles`);
       expect(entry(sub, translate('style.p')).getAttribute('aria-checked') === 'true', 'the body style is not ticked');
       entry(sub, translate('style.h1')).click();
-      await until(() => pick(v.body, 'chosen').closest('h1'), 3000, 'the paragraph a heading');
+      await until(() => pickless(v.body, 'chosen').closest('h1'), 3000, 'the paragraph a heading');
       await esc();
+      expect(getSelection().toString() === 'chosen', () => `selected: “${getSelection()}”`);
+      // Opened again: the current ones; a typed size and Enter close it.
+      await open(pickless(v.body, 'chosen'));
+      expect(menu().querySelector('.menu-font .menu-value').textContent === font && size().value === '20' && menu().querySelector('.menu-style .menu-value').textContent === translate('style.h1'), () => `shown: ${[...menu().querySelectorAll('.menu-value')].map((x) => x.textContent)}, ${size().value}`);
+      size().focus(); size().value = '30';
+      size().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await pt(30); expect(!menu(), 'Enter does not close the menu');
     }, WEB],
     ['format', 'alignCenter', 'a caret has what can be done there (nothing to cut or copy); selected words of a cell have the text and the table', async () => {
       await ready();
@@ -144,11 +161,13 @@ export default function checks(h) {
       const p = v.body.querySelector('p');
       h.caretAt(p, 2);
       const plain = measure(await press(p, 5, 5));
-      plain.all(['paste', 'pasteText', 'alignCenter', 'link'], ['cut', 'copy', 'bold', 'rowAbove', 'cellTop']);
+      plain.all(['paste', 'pasteText', 'bold', 'alignCenter', 'link'], ['cut', 'copy', 'rowAbove', 'cellTop']);
       await esc();
       const td = pick(v.body, 'words');
       const button = measure(await open(td));
-      button.all(['cut', 'bold', 'rowAbove', 'deleteCol', 'cellMiddle'], []);
+      button.all(['cut', 'bold'], []);
+      const own = [...menu().items].find((x) => x.label === translate('menu.table'));
+      for (const id of ['rowAbove', 'deleteCol', 'cellMiddle']) expect(JSON.stringify(own?.items).includes(`"${id}"`), `${id} is not under the table's commands`);
       button('alignCenter').click();
       await until(() => [...v.body.querySelectorAll('td, td p')].some((x) => x.textContent.includes('words') && getComputedStyle(x).textAlign === 'center'), 3000, 'the cell centred');
     }, WEB],
@@ -166,18 +185,16 @@ export default function checks(h) {
       button('sl.bold').click();
       await settle();
       // The size and the style lists of the menu: 28 for “Alpha”, the title style (40, bold) for “Beta”.
-      const choose = async (word, key, label) => {
+      const choose = async (word, kind, label) => {
         measure(await open(pick(e.editing.box, word)));
-        const b2 = [...menu().querySelectorAll('.menu-tool')].find((x) => x.getAttribute('aria-label') === translate(key));
-        expect(b2, () => `no “${translate(key)}” in the menu`);
-        b2.click();
-        const sub = await until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${key}`);
+        menu().querySelector(`.menu-${kind}`).click();
+        const sub = await until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${kind}`);
         const item = [...sub.querySelectorAll('.menu-item')].find((x) => x.querySelector('.menu-label').textContent === label);
         expect(item, () => `no ${label}`);
-        item.click(); await settle();
+        item.click(); await settle(); await esc();
       };
-      await choose('Alpha', 'tip.fontSize', '28');
-      await choose('Beta', 'ctx.style', translate('style.title'));
+      await choose('Alpha', 'size-list', '28');
+      await choose('Beta', 'style', translate('style.title'));
       e.finishEditing?.();
       await settle();
       const runs = e.find(id).text.paragraphs[0].runs;
@@ -257,7 +274,14 @@ export default function checks(h) {
       await settle();
       const cell = () => { const c = s.cellRect(1, 1); return [c.x + 8, c.y + 6]; };
       let button = measure(await press(s.scroller, ...cell()));
-      button.all(['cut', 'copy', 'paste', 'sh.insertCells', 'sh.deleteRows', 'sh.sortAsc', 'sh.formatCells'], ['sh.autoFitRows', 'sh.tabColor', 'sh.editChart', 'sh.pivotRefresh']);
+      button.all(['cut', 'copy', 'paste', 'sh.formatCells', 'sh.bold', 'sh.fillColor'], ['sh.autoFitRows', 'sh.tabColor', 'sh.editChart', 'sh.pivotRefresh']);
+      await esc();
+      // The font and size of the cells: − and + and a typed size, with the menu open.
+      await press(s.scroller, ...cell()); await until(menu, 3000, 'the menu of the cell');
+      const field = menu().querySelector('.menu-size-value'); const styled = () => s.style(s.cell(1, 1))?.size;
+      expect(field.value === '11', () => `the size shown is ${field.value}`);
+      menu().querySelectorAll('.menu-step')[1].click(); await until(() => styled() === 12, 3000, () => `12, not ${styled()}`);
+      field.focus(); field.value = '19'; field.dispatchEvent(new Event('change', { bubbles: true })); await until(() => styled() === 19, 3000, () => `19, not ${styled()}`);
       await esc();
       const tab = document.querySelector('[data-sheet-tab], .sheet-tab');
       button = measure(await press(tab));

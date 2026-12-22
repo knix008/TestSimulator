@@ -38,6 +38,25 @@ body.splitting iframe { pointer-events: none; }
 /* A button with a menu of its own: a small corner. */
 .menu-tools > .menu-tool.has-sub::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2.5px solid transparent; border-right-color: var(--muted); border-bottom-color: var(--muted); }
 .menu-tools + .menu-tools { padding-top: 0; }
+/* The font, size and style of the text, above the strips: fields with the current ones. */
+.menu-look { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 3px 2px 6px; width: 318px; }
+.popup-menu .menu-combo { display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; height: 30px; padding: 0 6px 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.popup-menu .menu-combo .icon { width: 15px; height: 15px; flex: none; }
+.menu-combo .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.menu-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-style { grid-column: 1 / -1; }
+.menu-size { display: flex; align-items: stretch; box-sizing: border-box; height: 30px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.menu-size .menu-step, .popup-menu .menu-size .menu-size-list { display: grid; place-items: center; width: 28px; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--accent); }
+.popup-menu .menu-size .menu-size-list { width: 18px; }
+.menu-size .menu-step { background: var(--panel); cursor: default; }
+.menu-size .menu-step:first-child { border-right: 1px solid var(--border); }
+.menu-size .menu-step:last-child { border-left: 1px solid var(--border); }
+.menu-size .menu-step .icon { width: 14px; height: 14px; }
+.menu-size-value { width: 40px; min-width: 0; padding: 0 2px; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; text-align: center; outline: none; }
+.menu-size:focus-within { border-color: var(--accent); }
+.popup-menu .menu-look .menu-combo:hover:not(:disabled), .popup-menu .menu-look .menu-combo:focus-visible, .popup-menu .menu-look .menu-combo.open, .menu-size .menu-step:hover { background: var(--hover); color: var(--text); border-color: var(--accent); }
+.popup-menu.menu-drop { box-sizing: border-box; }
+.menu-drop > .menu-item { flex: none; height: 28px; }
 .menu-caption { display: flex; justify-content: space-between; align-items: center; gap: 12px; box-sizing: border-box; height: 24px; margin: 2px 2px 0; padding: 0 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88em; white-space: nowrap; contain: inline-size; }
 .menu-caption > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 /* (The icons keep their colours: a filled button would hide those of its own hue.) */

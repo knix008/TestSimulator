@@ -44,6 +44,9 @@ import { startPageHtml, fileIcon } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { escapeHtml, keyLabel } from './ui/dom.js';
+import { tourPart } from './tutorial/tour.js';
+import { foldMenu } from './ui/menufold.js';
+import { lookRow, listed } from './ui/look.js';
 import { openSettings, openAbout, openShortcuts, openTutorialAsk } from './ui/appdialogs.js';
 import { openPrint as openPrintWindow, printToPdfFile } from './ui/printwindow.js';
 import { icon } from './icons.js';
@@ -2734,7 +2737,7 @@ const commands = {
   language: C('cmd.language', 'globe', () => updateSettings({ language: lang() === 'ko' ? 'en' : 'ko' }), { key: 'Ctrl+Shift+K' }),
   // help
   userGuide: C('cmd.userGuide', 'userGuide', () => native.openGuideWindow(t('cmd.userGuide')), { key: 'F1' }),
-  tutorial: C('cmd.tutorial', 'tutorial', () => native.openGuideWindow(t('cmd.tutorial'), 'tutorial')),
+  tutorial: C('cmd.tutorial', 'tutorial', () => tour().chooser()),
   shortcuts: C('cmd.shortcuts', 'keyboard', () => openShortcuts(appApi)),
   about: C('cmd.about', 'info', () => openAbout(appApi)),
 };
@@ -2879,9 +2882,10 @@ let barAnchor = null; // where the menus of a command chosen in a context menu's
  * (ui/menu.js strips). `fixes`: the corrections of a marked word. A colour or a list that a command
  * opens comes at the pointer.
  */
-function contextMenu(items, at, { fixes = [], columns = 10 } = {}) {
+function contextMenu(items, at, { fixes = [], columns = 10, look = null, tools = [] } = {}) {
   // The keyboard was in the menu: text that was selected is selected again before the command runs.
-  const range = getSelection().rangeCount && !getSelection().isCollapsed ? getSelection().getRangeAt(0).cloneRange() : null;
+  const taken = () => (getSelection().rangeCount && !getSelection().isCollapsed ? getSelection().getRangeAt(0).cloneRange() : null);
+  let range = taken();
   const reselect = () => {
     if (!range?.startContainer.isConnected) return;
     const from = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
@@ -2892,25 +2896,35 @@ function contextMenu(items, at, { fixes = [], columns = 10 } = {}) {
   };
   const wrap = (item) => (item === 'sep' ? item : item.items ? { ...item, items: item.items.map(wrap) }
     : { ...item, run: () => { reselect(); barAnchor = at; try { return item.run?.(); } finally { barAnchor = null; } } });
-  return showMenu(strips(items.filter(Boolean).map(wrap), { columns, fixes }), at);
+  if (!look) return showMenu(strips(items.filter(Boolean).map(wrap), { columns, fixes }), at);
+  // Text (as in office programs): its font, size and style, the format buttons, then the commands by name.
+  // The menu stays open while the look is changed: the selection is kept for the next change, and the field in use its keyboard.
+  const keep = (fn) => (value) => {
+    const field = document.activeElement?.closest?.('.menu-layer') ? document.activeElement : null;
+    reselect(); fn(value); range = taken() ?? range;
+    if (field?.isConnected) field.focus({ preventScroll: true });
+  };
+  const top = { look: look.look.map((p) => ({ ...p, set: p.set && keep(p.set), items: p.items.map((x) => (x.run ? { ...x, run: keep(x.run) } : x)) })) };
+  const bars = strips(listed(tools).map(wrap), { columns });
+  const list = listed([...fixes, ...(fixes.length ? ['sep'] : []), ...items.filter(Boolean)], tools.filter((x) => x !== 'sep')).map(wrap);
+  return showMenu([top, ...bars, ...(list.length ? ['sep'] : []), ...list], at);
 }
-/** The selected text's font, size and style as lists in its context menu, the current one ticked. */
-function textLookItems(rootEl) {
+/** The look of the text at the caret or selected: font, size and style, in the first rows of its context menu. */
+function textLook(rootEl) {
   const mixed = fmt.mixedText();
-  const font = mixed.font ? '' : String(fmt.currentMarks().font ?? '').toLowerCase();
-  const size = mixed.size ? 0 : fmt.currentFontSize();
-  const style = fmt.caretElement()?.closest?.('[data-cs]')?.dataset.cs ?? fmt.blockStyle(fmt.selectedBlocks(rootEl)[0]);
   const model = activeDoc()?.model;
-  return [
-    { id: 'ctx.font', label: t('tip.font'), icon: 'font', inline: false, items: fontList().filter((f) => f !== t('font.default')).map((f) => ({ label: f, checked: f.toLowerCase() === font, run: () => edit('font', () => fmt.setFont(f)) })) },
-    { id: 'ctx.fontSize', label: t('tip.fontSize'), icon: 'fontSizePick', inline: false, items: fmt.FONT_SIZES.map((n) => ({ label: String(n), checked: Math.abs(n - size) < 0.01, run: () => edit('fontSize', (r) => fmt.setFontSize(r, n)) })) },
-    { id: 'ctx.style', label: t('ctx.style'), icon: 'styles', inline: false, items: styleList(model).map(([id, label, glyph]) => ({ label, icon: glyph, checked: id === style, run: () => edit('style', (r) => applyStyleTo(r, id, model)) })) },
-  ];
+  const fonts = fontList().filter((f) => f !== t('font.default'));
+  const shown = () => root.querySelector('#fb-font')?.value;
+  return lookRow({
+    font: mixed.font ? '' : fmt.currentMarks().font || shown() || '', fonts, setFont: (f) => edit('font', () => fmt.setFont(f)),
+    size: mixed.size ? 0 : fmt.currentFontSize(), sizes: fmt.FONT_SIZES, setSize: (n) => edit('fontSize', (r) => fmt.setFontSize(r, n)),
+    style: fmt.caretElement()?.closest?.('[data-cs]')?.dataset.cs ?? fmt.blockStyle(fmt.selectedBlocks(rootEl)[0]), styles: styleList(model), setStyle: (id) => edit('style', (r) => applyStyleTo(r, id, model)),
+  });
 }
 
-const WORD_TEXT_MENU = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight', 'sep',
-  'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment', 'sep'];
-const WORD_CARET_MENU = ['paste', 'pasteText', 'pasteSpecial', 'selectAll', 'formatPainter', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineSpacing', 'sep', 'link', 'comment', 'sep'];
+const WORD_LOOK_TOOLS = ['bold', 'italic', 'underline', 'strike', 'sep', 'textColor', 'highlight', 'formatPainter', 'clearFormat', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'bullets', 'numbering', 'outdent', 'indent', 'lineSpacing'];
+const WORD_TEXT_MENU = ['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep'];
+const WORD_CARET_MENU = ['paste', 'pasteText', 'pasteSpecial', 'selectAll', 'sep', 'link', 'comment', 'sep'];
 
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'iconInsert', format: 'font', table: 'table', mailings: 'envelope', review: 'trackChanges', view: 'eye', help: 'question' };
 
@@ -3850,12 +3864,39 @@ function previewTransition(box) {
 }
 
 /** Back to the start page (the Home button): the same turn the other way. */
+/** Where a command is in the menus as they are shown ("Insert → Table…"), or null. */
+function menuPath(id) {
+  const label = commands[id] ? t(commands[id].label) : null;
+  const find = (items, test) => {
+    for (const item of items) {
+      if (item === 'sep' || item.bar) continue;
+      if (test(item)) return [item.label];
+      const below = item.items && find(item.items, test);
+      if (below) return [item.label, ...below];
+    }
+    return null;
+  };
+  const all = Object.entries(menus()).map(([name, items]) => [name, foldMenu(items)]);
+  for (const test of [(x) => x.id === id, (x) => !x.id && x.label === label]) for (const [name, items] of all) { const path = find(items, test); if (path) return [t(`menu.${name}`), ...path].join(' → '); }
+  return null;
+}
+
+let theTour = null;
+const tour = () => (theTour ??= tourPart(appApi, {
+  activeDoc: () => (state.showStart ? null : activeDoc()), activate, newOffice, menuPath,
+  openBytes: (name, bytes) => openOfficeBytes(name, native.toBase64(bytes)),
+  readGuide: () => native.openGuideWindow(t('cmd.tutorial'), 'tutorial'),
+}));
+
 /**
  * Asks whether to run the tutorial. At startup (`atStart`) only on the start page, while the setting
  * says so, and not under test automation; the answer's "show this at startup" goes to the settings.
  */
+let askedTutorial = false; // once in a session: at startup, or when the start page is first shown
 async function askTutorial({ atStart = false } = {}) {
+  if (atStart && askedTutorial) return null;
   if (atStart && (!state.showStart || state.settings.askTutorial === false || globalThis.navigator?.webdriver)) return null;
+  askedTutorial = true;
   const answer = await openTutorialAsk(appApi);
   if (!answer) return null;
   if (answer.ask !== (state.settings.askTutorial !== false)) updateSettings({ askTutorial: answer.ask }, { quiet: true });
@@ -3882,6 +3923,8 @@ async function showStartPage() {
     state.transitioning = false;
   }
   renderAll();
+  // (Started in an editor, with the last documents: asked when the start page is first shown.)
+  if (globalThis.__myomnidocsBooted && !theTour?.state()) setTimeout(() => askTutorial({ atStart: true }).catch(showError), 300);
 }
 
 async function onStartAction(target) {
@@ -4136,19 +4179,19 @@ function wireEvents() {
       }
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
+      const textRoot = fmt.editableRoot(event.target) ?? view().body;
       const at = { left: event.clientX, top: event.clientY };
       // Only what suits the thing under the pointer: a picture, selected text, a table cell or the caret.
       const chosen = getSelection();
       const texted = Boolean(chosen.rangeCount) && !chosen.isCollapsed && chosen.toString().trim() !== '' && !event.target.closest('img, .shape, .math');
       const objected = Boolean(event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math')) && !texted;
       const items = menuItems(objected ? ['cut', 'copy', 'paste', 'sep', 'link', 'comment', 'sep'] : texted ? WORD_TEXT_MENU : WORD_CARET_MENU);
-      // Selected text: its font, size and style (본문, 제목 …), each a list with the current one ticked.
-      if (texted) items.push(...textLookItems(fmt.editableRoot(event.target) ?? view().body), 'sep');
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
       if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']), 'sep');
+      // (A table's commands under one name: the text's come first.)
       if (cell && !objected) {
-        items.push(...menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'deleteRow', 'deleteCol', 'deleteTable', 'cellTop', 'cellMiddle', 'cellBottom', 'sep',
-          'mergeCells', 'mergeRight', 'mergeDown', 'sortAsc', 'sortDesc', 'sep', ...objects.menus.table.context]));
+        items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'deleteRow', 'deleteCol', 'deleteTable', 'cellTop', 'cellMiddle', 'cellBottom', 'sep',
+          'mergeCells', 'mergeRight', 'mergeDown', 'sortAsc', 'sortDesc', 'sep', ...objects.menus.table.context]) });
       }
       const mine = [...plus.api.contextItems(event.target), ...objects.api.contextItems(event.target)];
       if (mine.length) items.push('sep', ...mine);
@@ -4192,7 +4235,7 @@ function wireEvents() {
         ...menuItems([...(object || cell ? [] : ['caption']), 'toc', 'figureList', 'updateToc']),
       ] });
       items.push(...extras.contextItems('word'), ...menuItems(['print']));
-      spelling.menuAt(event).then((fixes) => contextMenu(items, at, { fixes }));
+      spelling.menuAt(event).then((fixes) => contextMenu(items, at, objected || linked || object ? { fixes } : { fixes, look: textLook(textRoot), tools: menuItems(WORD_LOOK_TOOLS) }));
     }
   });
   // Copy / cut of a selected picture, shape or equation (text selections are the browser's own).
@@ -4360,7 +4403,7 @@ async function boot() {
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__myomnidocs = { askTutorial, word: word.api, plus: plus.api, objects: objects.api, views: views.api, pagedContent, printContent, state, panelState, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
+globalThis.__myomnidocs = { askTutorial, tour, word: word.api, plus: plus.api, objects: objects.api, views: views.api, pagedContent, printContent, state, panelState, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
 
 boot().catch((error) => {
   console.error(error);

@@ -27,7 +27,7 @@ import { chartSvg } from '../office/chart.js';
 import { chartCategories, chartColors, chartKind, rendered, setChartData, setChartKind } from './chartdata.js';
 import { chartPart } from './chartui.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
-import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames, textLookItems } from '../office/common.js';
+import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames, textLook } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
 import { formDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -504,18 +504,17 @@ export function slideKind(app) {
   }
 
   /** Shows a context menu; over a marked word its corrections come first. */
-  function openAt(e, event, items) {
+  function openAt(e, event, items, text = {}) {
     const at = { left: event.clientX, top: event.clientY };
     const fixes = app.spellingMenu?.(event, (range, text) => e.correct(range, text));
-    if (fixes) fixes.then((list) => app.contextMenu(items, at, { fixes: list })); else app.contextMenu(items, at);
+    if (fixes) fixes.then((list) => app.contextMenu(items, at, { ...text, fixes: list })); else app.contextMenu(items, at, text);
   }
   /** Right click while typing in a shape. */
   function editingMenu(e, event) {
     event.preventDefault();
     const texted = String(getSelection()).trim();
-    openAt(e, event, [...app.menuItems(texted
-      ? ['cut', 'copy', 'paste', 'sl.textEffects', 'sl.bullets', 'sl.numbering', 'sl.fontGrow', 'sl.fontShrink', 'sl.textColor', 'sl.highlight', 'sep', 'sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.link', 'sl.symbol']
-      : ['paste', 'sep', 'sl.bullets', 'sl.numbering', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.symbol']), ...(texted ? ['sep', ...textLookItems(app, e)] : [])]);
+    openAt(e, event, app.menuItems([...(texted ? ['cut', 'copy', 'paste', 'sep', 'sl.link', 'sl.textEffects'] : ['paste', 'sep']), 'sl.symbol']),
+      { look: textLook(app, e), tools: app.menuItems(['sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sep', 'sl.textColor', 'sl.highlight', 'sep', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sep', 'sl.bullets', 'sl.numbering']) });
   }
 
   function thumbMenu(index, event) {
