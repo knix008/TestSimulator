@@ -7,6 +7,7 @@ import { defaultsOf, getOp, touch } from '../core/ops.js';
 import { KINDS, PROPORTIONAL, beginTransform, modeWorks } from '../core/transformkinds.js';
 import { whyNot } from '../core/transformops.js';
 import { FALLOFFS, orientationAxes } from '../core/xform.js';
+import { option } from '../core/mouse.js';
 import { h, parseNumber } from './dom.js';
 import { enumName, nameOf, t } from './i18n.js';
 
@@ -71,14 +72,15 @@ export function createViewTransform(app, host) {
   /**
    * Starts a transform: 'G', 'R', 'S' or a mode's name. options: axis, release (letting go of the button confirms), label, normalAxis (only along
    * this world direction), wasNew (cancelling takes the step before back too), orientation, center, even,
-   * gizmo (the handles it was started with), plane.
+   * gizmo (the handles it was started with), plane, ctrlHeld (Ctrl was down to start it: it snaps only when pressed again),
+   * hand ({ grab }: the object itself was taken hold of, at that place: it goes the way the pointer goes, with Shift over the ground, and turns upright).
    */
   const start = (type, options = {}) => {
     if (modal) cancel();
     const mode = LETTERS[type] ?? type;
     const base = options.orientation ?? app.doc.orientation ?? 'GLOBAL';
     const m = {
-      type: Object.keys(LETTERS).find((k) => LETTERS[k] === mode) ?? mode, mode, base, orientation: mode === 'SHEAR' ? 'VIEW' : base, axis: options.axis ?? null, plane: Boolean(options.plane), gizmo: options.gizmo ?? null, auto: false,
+      type: Object.keys(LETTERS).find((k) => LETTERS[k] === mode) ?? mode, mode, base, orientation: mode === 'SHEAR' ? 'VIEW' : base, axis: options.axis ?? null, plane: Boolean(options.plane), gizmo: options.gizmo ?? null, ctrlHeld: Boolean(options.ctrlHeld), hand: options.hand ? { ...options.hand } : null, other: false, auto: false,
       release: options.release ?? false, label: options.label, normalAxis: options.normalAxis ?? null, wasNew: options.wasNew ?? false, center: options.center ?? null,
       snap: false, fine: false, typed: ['', '', ''], field: 0, turned: 0, even: Boolean(options.even), flipped: false, clamp: true, ortho: 'X', lean: 'Z', value: KINDS[mode].start[0],
     };
@@ -111,11 +113,12 @@ export function createViewTransform(app, host) {
     ring.style.display = 'none';
     clearLines();
   };
-  const confirm = () => {
+  const confirm = (e = null) => {
     if (!modal) return;
     const m = modal;
     // A handle that was pressed and let go without a move has done nothing.
-    if (m.gizmo && !m.moved) { cancel(); return; }
+    // On the handles that are always there it was a click on what lies under them.
+    if (m.gizmo && !m.moved) { cancel(); if (m.gizmo.own && e) host.click?.(m.start, e); return; }
     const places = onlyPlaces();
     const last = m.held.x?.kind === 'points' && app.doc.mode === 'PARTICLE_EDIT' ? null : recipe(m);
     modal = null;
@@ -190,9 +193,10 @@ export function createViewTransform(app, host) {
     const now = host.mouse();
     if (now.x !== m.last.x || now.y !== m.last.y) m.moved = true;
     const before = m.at;
-    const k = e.shiftKey && !m.auto ? 0.1 : 1;
-    m.fine = Boolean(e.shiftKey);
-    if (e.ctrlKey != null) m.snap = e.ctrlKey;
+    m.other = otherWay(m, e);
+    m.fine = Boolean(e.shiftKey) && !m.other;
+    const k = m.fine && !m.auto ? 0.1 : 1;
+    if (e.ctrlKey != null) m.snap = ctrlSnaps(m, e);
     m.at = { x: before.x + (now.x - m.last.x) * k, y: before.y + (now.y - m.last.y) * k };
     m.last = { ...now };
     const angle = (p) => Math.atan2(m.pivot2d.y - p.y, p.x - m.pivot2d.x) / DEG;
@@ -211,12 +215,18 @@ export function createViewTransform(app, host) {
     m.axis = AXES[along.indexOf(Math.max(...along))];
     m.plane = m.fine && PLANES.has(m.mode);
   };
+  /** Shift takes an object in the hand over the ground, where it otherwise is for fine work. */
+  const otherWay = (m, e) => Boolean(e.shiftKey && m.hand && m.mode === 'TRANSLATION' && !m.axis);
+  const ctrlSnaps = (m, e) => { if (!e.ctrlKey) m.ctrlHeld = false; return Boolean(e.ctrlKey) && !m.ctrlHeld; };
   /** Ctrl or Shift goes down or comes up while the pointer stands still: the snapping shows at once. */
   const modifiers = (e) => {
     const m = modal;
-    if (!m || (m.snap === Boolean(e.ctrlKey) && m.fine === Boolean(e.shiftKey))) return;
-    m.snap = Boolean(e.ctrlKey);
-    m.fine = Boolean(e.shiftKey);
+    if (!m) return;
+    const snap = ctrlSnaps(m, e);
+    const other = otherWay(m, e);
+    const fine = Boolean(e.shiftKey) && !other;
+    if (m.snap === snap && m.fine === fine && m.other === other) return;
+    Object.assign(m, { snap, fine, other });
     update();
   };
   /** Does it snap to what is under the pointer? Then the pointer has to stay where it points. */
@@ -249,6 +259,15 @@ export function createViewTransform(app, host) {
     const snap = (x, by) => (m.snap ? step(m, x, by) : x);
     mark.style.display = 'none';
     if (mode === 'TRANSLATION') return moveBy(m);
+    if (m.hand && mode === 'ROTATION' && !m.axis) {
+      // Across turns it upright, about the vertical; up and down tips it to the eye. The way it first goes decides.
+      const far2 = Math.max(Math.abs(dx), Math.abs(dy));
+      const across = m.hand.across ?? Math.abs(dx) >= Math.abs(dy);
+      if (far2 >= 12) m.hand.across = across;
+      const [right, up] = viewAxes();
+      m.about = across ? [0, 0, 1] : right;
+      return [typed ?? snap((across ? dx * (up[2] < -1e-6 ? -1 : 1) : dy) * 0.5, 5)];
+    }
     if (TURNS.has(mode)) {
       const look = viewAxes()[2];
       const axis = m.axis && CONSTRAINED.has(mode) ? m.held.axes[AXES.indexOf(m.axis)] : null;
@@ -294,6 +313,39 @@ export function createViewTransform(app, host) {
     if (m.held.slide) return [slideBy(m, typed, snap)];
     return [...KINDS[mode].start];
   };
+  /**
+   * How far an object in the hand has gone, staying under the pointer: up, down, left and right as the pointer goes, in the upright plane that faces
+   * the eye; with Shift over the ground, at the height it was taken hold of. Looked at from above or below the ground is what faces the eye: there it is
+   * the other way round, and Shift goes up and down.
+   */
+  const handMove = (m) => {
+    const g = m.hand;
+    if (!g.now) {
+      const grab = V(g.grab ?? m.held.pivot);
+      const eye = host.camera();
+      const look = eye.isOrthographicCamera ? V(viewAxes()[2]) : eye.getWorldPosition(new THREE.Vector3()).sub(grab).normalize();
+      Object.assign(g, { grab, base: new THREE.Vector3(), now: new THREE.Vector3(), from: { ...m.start }, at: { ...m.start }, other: false, look, above: Math.abs(look.z) > 0.85, edge: Math.abs(look.z) < 0.2 });
+    }
+    if (m.other !== g.other) Object.assign(g, { base: g.now.clone(), from: { ...g.at }, other: m.other });
+    g.at = { ...m.at };
+    const place = g.grab.clone().add(g.base);
+    let by = null;
+    if (g.above && g.other) by = new THREE.Vector3(0, 0, alongAxis({ ...m, start: g.from, held: { pivot: place.toArray() } }, [0, 0, 1]));
+    else if (g.edge && g.other) {
+      // The ground from its edge: across, and up the screen is away from the eye.
+      const k = host.pixel(place.toArray());
+      by = V(viewAxes()[0]).multiplyScalar((m.at.x - g.from.x) * k).addScaledVector(new THREE.Vector3(g.look.x, g.look.y, 0).normalize(), (m.at.y - g.from.y) * k);
+    } else {
+      const facing = g.above || g.other ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(g.look.x, g.look.y, 0).normalize();
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(facing, place);
+      const [a, b] = [g.from, m.at].map((p) => host.ray(p.x, p.y).intersectPlane(plane, new THREE.Vector3()));
+      // At the horizon a plane has no end: it stays where it was.
+      if (!a || !b || b.distanceTo(a) > host.pixel(place.toArray()) * host.size().h * 10) return g.now;
+      by = b.sub(a);
+    }
+    g.now = g.base.clone().add(by);
+    return g.now;
+  };
   const moveBy = (m) => {
     const { pivot } = m.held;
     const way = m.normalAxis && V(m.normalAxis.toArray?.() ?? m.normalAxis).normalize();
@@ -319,7 +371,7 @@ export function createViewTransform(app, host) {
     else if (open.length === 1) out[open[0]] = hit ? hit.dot(axes[open[0]]) : grid(alongAxis(m, m.held.axes[open[0]]));
     else {
       const [x, y] = [m.pivot2d.x + m.at.x - m.start.x, m.pivot2d.y + m.at.y - m.start.y];
-      let w = hit ?? host.plane(x, y, V(pivot)).sub(V(pivot));
+      let w = hit ?? (m.hand && !on ? handMove(m).clone() : host.plane(x, y, V(pivot)).sub(V(pivot)));
       if (m.plane && !hit) {
         // Where the sight line meets the plane; seen edge-on there is no such place, and the axis is only taken out.
         const n = axes[AXES.indexOf(m.axis)];
@@ -415,7 +467,7 @@ export function createViewTransform(app, host) {
       ...(m.mode === 'TRANSLATION' && slideMode() ? [`G ${t('slide', '슬라이드')}`] : []), ...(m.mode === 'ROTATION' ? [`R ${t('trackball', '트랙볼')}`] : []),
       ...(PROPORTIONAL.has(m.mode) && ['EDIT', 'OBJECT'].includes(app.doc.mode) ? [`O ${t('proportional', '비례 편집')}`] : []),
       ...(m.held.x?.chainLength ? [`${t('wheel', '휠')} ${t('chain', '체인')} ${m.held.x.chainLength}`] : []),
-      `Shift ${t('fine', '미세')}`, `Ctrl ${t('snap', '스냅')}`, `Enter ${t('confirm', '확정')}`, `Esc ${t('cancel', '취소')}`,
+      `Shift ${m.hand && m.mode === 'TRANSLATION' && !m.axis ? m.hand.above ? t('up and down', '위아래로') : t('over the ground', '바닥을 따라') : t('fine', '미세')}`, `Ctrl ${t('snap', '스냅')}`, `Enter ${t('confirm', '확정')}`, `Esc ${t('cancel', '취소')}`,
     ];
     return `${m.label ?? nameOf(KINDS[m.mode])}: ${value}${KINDS[m.mode].unit === 'angle' ? '°' : ''}${where}${frame}   [${keys.join(' · ')}]`;
   };
@@ -520,7 +572,7 @@ export function createViewTransform(app, host) {
   const pointerUp = (e) => {
     if (!modal) return false;
     if (modal.auto && e.button === 1) modal.auto = false;
-    else if (modal.release) confirm();
+    else if (modal.release) confirm(e);
     return true;
   };
   /** How many bones a move with Auto IK pulls along. */
@@ -544,16 +596,37 @@ export function createViewTransform(app, host) {
   // ─────────────── gizmos
 
   const BY_TOOL = { move: 'translate', rotate: 'rotate', scale: 'scale' };
-  const BY_KIND = { translate: 'TRANSLATION', rotate: 'ROTATION', scale: 'RESIZE' };
+  // 'arrows' and 'turn' are what a selected object has by itself: the three arrows and the three rings only, taken hold of where they are drawn, so
+  // that the object under them can still be pressed and dragged.
+  const BY_KIND = { translate: 'TRANSLATION', rotate: 'ROTATION', scale: 'RESIZE', arrows: 'TRANSLATION', turn: 'ROTATION' };
+  const MODES = { arrows: 'translate', turn: 'rotate' };
+  const slim = (g, kind) => {
+    const mode = MODES[kind];
+    for (const part of [g._gizmo.gizmo[mode], g._gizmo.picker[mode]]) for (const c of part.children.filter((x) => !AXES.includes(x.name))) part.remove(c);
+    const had = new Set();
+    for (const c of [...g._gizmo.picker[mode].children]) {
+      // One place to take each arrow by, its outer half, and of a ring the half that is drawn: the one on this side.
+      if (had.has(c.name)) { g._gizmo.picker[mode].remove(c); continue; }
+      had.add(c.name);
+      c.geometry.dispose();
+      const shape = kind === 'turn' ? new THREE.TorusGeometry(0.5, 0.045, 4, 32, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI / 2) : new THREE.CylinderGeometry(0.09, 0.09, 0.37, 6).translate(0, 0.435, 0);
+      if (kind === 'turn') { if (c.name === 'Y') shape.rotateZ(-Math.PI / 2); else if (c.name === 'Z') shape.rotateY(Math.PI / 2); } else if (c.name === 'X') shape.rotateZ(-Math.PI / 2); else if (c.name === 'Z') shape.rotateX(Math.PI / 2);
+      c.geometry = shape;
+    }
+  };
+  const OWN = { both: ['translate', 'rotate'], move: ['translate'], rotate: ['rotate'], none: [] };
+  /** The handles a selected object has by itself when Preferences ask for them: with the select tool, until the view is told which to show. */
+  const ownGizmos = () => (host.tool.name === 'select' && app.doc.mode === 'OBJECT' && !app.playing ? OWN[option(app.settings, 'objectGizmo')] ?? [] : []);
   const proxy = new THREE.Object3D();
   scene.add(proxy);
   const gizmos = {};
   const makeGizmo = (kind) => {
     const g = new TransformControls(host.camera(), canvas);
-    g.setMode(kind);
+    g.setMode(MODES[kind] ?? kind);
     g.setSpace('local');
     g.attach(proxy);
     const helper = g.getHelper();
+    if (MODES[kind]) slim(g, kind);
     scene.add(helper);
     // A handle starts the transform the keys start, held to the handle's axis or plane: typed numbers, Ctrl, Shift and Esc work in it as well.
     g.addEventListener('dragging-changed', (e) => {
@@ -566,20 +639,31 @@ export function createViewTransform(app, host) {
       const mode = part === 'XYZE' ? 'TRACKBALL' : BY_KIND[kind];
       const axis = !along?.length ? null : along.length === 1 ? along[0] : AXES.find((a) => !along.includes(a));
       for (const x of Object.values(gizmos)) x.g.enabled = false;
-      start(mode, { axis, plane: along?.length === 2, release: true, gizmo: { kind, part } });
+      start(mode, { axis, plane: along?.length === 2, release: true, gizmo: { kind, part, own: !host.state.gizmos && host.tool.name === 'select' } });
     });
     return { g, helper };
   };
+  /** The middle and the axes of the selection. With many objects that is work: turning the view alone does not do it again. */
+  let kept = null;
+  const whereItIs = () => {
+    const { doc } = app;
+    const view = viewAxes();
+    const find = () => beginTransform(doc, 'TRANSLATION', { view, proportional: null });
+    if (doc.mode !== 'OBJECT' || doc.selected.length < 50) return find();
+    const key = JSON.stringify([doc._rev ?? 0, doc.frame, doc.selected.length, doc.selected[0], doc.selected.at(-1), doc.activeId, doc.orientation, doc.pivot, doc.cursor, doc.orientation === 'VIEW' ? view : 0]);
+    if (kept?.doc !== doc || kept.key !== key) { const { error, pivot, axes } = find(); kept = { doc, key, found: { error, pivot, axes } }; }
+    return kept.found;
+  };
   const updateGizmo = () => {
-    const shown = new Set(host.state.gizmos ?? []);
+    const shown = new Set(host.state.gizmos ?? ownGizmos().map((k) => (k === 'rotate' ? 'turn' : 'arrows')));
     if (BY_TOOL[host.tool.name]) shown.add(BY_TOOL[host.tool.name]);
     let frame = null;
     const held = modal?.gizmo;
     if (shown.size && !modal && ['OBJECT', 'EDIT', 'POSE'].includes(app.doc.mode) && host.anySelected()) {
-      const probe = beginTransform(app.doc, 'TRANSLATION', { view: viewAxes(), proportional: null });
+      const probe = whereItIs();
       if (!probe.error) frame = probe;
     }
-    for (const kind of ['translate', 'rotate', 'scale']) {
+    for (const kind of ['translate', 'rotate', 'scale', 'arrows', 'turn']) {
       const visible = held ? held.kind === kind : Boolean(frame && shown.has(kind));
       if (!gizmos[kind] && !visible) continue;
       const { g, helper } = gizmos[kind] ??= makeGizmo(kind);
@@ -588,17 +672,19 @@ export function createViewTransform(app, host) {
       if (held && visible) g.axis = held.part;
       g.camera = host.camera();
       // Side by side the rings go around the arrows, and the scale handles stay inside them.
-      g.setSize(((app.settings.gizmoSize ?? 80) / 100) * (shown.size < 2 ? 1 : { translate: 1, rotate: 1.25, scale: 0.55 }[kind]));
+      g.setSize(((app.settings.gizmoSize ?? 80) / 100) * (shown.size < 2 ? 1 : { translate: 1, rotate: 1.25, arrows: 1, turn: 1.25, scale: 0.55 }[kind]));
     }
     if (held) { proxy.position.set(...modal.held.pivot); if (modal.vector) proxy.position.add(V(modal.vector)); }
     if (!frame) return;
+    // An arrow that points at the eye, or away from it, would only be in the way.
+    if (gizmos.arrows) { const eye = host.camera(); const look = eye.isOrthographicCamera ? V(viewAxes()[2]) : eye.getWorldPosition(new THREE.Vector3()).sub(V(frame.pivot)).normalize(); AXES.forEach((a, i) => { gizmos.arrows.g[`show${a}`] = Math.abs(V(frame.axes[i]).normalize().dot(look)) < 0.93; }); }
     proxy.position.set(...frame.pivot);
     proxy.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...frame.axes.map(V)));
     proxy.scale.set(1, 1, 1);
   };
 
   return {
-    start, update, confirm, cancel, track, onKey, pointerDown, pointerUp, wheel, modifiers, pointing, words, viewAxes, updateGizmo, propOn, slideMode,
+    start, update, confirm, cancel, track, onKey, pointerDown, pointerUp, wheel, modifiers, pointing, words, viewAxes, updateGizmo, ownGizmos, propOn, slideMode,
     modal: () => modal,
     dragging: () => Boolean(modal?.gizmo),
     overGizmo: () => Object.values(gizmos).some(({ g, helper }) => helper.visible && g.axis),

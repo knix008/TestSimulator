@@ -159,7 +159,7 @@ export function registerViewOps(register, opOf) {
   view('matcap_set', 'MatCap', '매트캡', 'matcap', null, [choice('name', 'Material', '재질', '', ['', ...Object.keys(MATCAPS)])], (v, p) => { v.state.matcap = p.name || null; if (p.name) v.state.shading = 'SOLID'; v.refresh(); });
   view('transform_gizmo_set', 'Transform Gizmos', '트랜스폼 기즈모', 'tool-transform', null, [bool('extend', 'Extend', '추가', false), flags('type', 'Type', '종류', [], Object.keys(GIZMOS))], (v, p) => {
     const asked = Object.keys(GIZMOS).filter((k) => holds(p.type, k)).map((k) => GIZMOS[k]);
-    const now = v.state.gizmos ?? [];
+    const now = v.state.gizmos ?? v.ownGizmos?.() ?? [];
     v.state.gizmos = p.extend ? [...now.filter((k) => !asked.includes(k)), ...asked.filter((k) => !now.includes(k))] : now.length === asked.length && asked.every((k) => now.includes(k)) ? [] : asked;
     v.refresh();
   });

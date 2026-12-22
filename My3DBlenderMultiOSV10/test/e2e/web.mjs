@@ -376,10 +376,27 @@ await test('Panels: the three buttons of the title bar fold and unfold the left,
   for (const x of ['left', 'bottom', 'right']) await click(`fold-${x}`);
   await sleep(100);
   eq(await state(), ['open', 'open', 'open'], 'open again');
-  // Without a panel at the bottom there is nothing to press; two columns fold together.
+  // Every workspace has a panel at the bottom that the button folds and unfolds.
+  for (const id of await js('window.__my3d.workspaces.list.map((w) => w.id)')) {
+    await click(`ws-${id}`);
+    await sleep(80);
+    eq((await state())[1], 'open', `${id}: a panel at the bottom`);
+    assert((await js("[...document.querySelectorAll('[data-testid^=bottom-collapse-]')].map((b) => b.closest('.area').getBoundingClientRect()).filter((r) => r.height > 60 && r.width > 200).length")) >= 1, `${id}: and it is seen`);
+    await click('fold-bottom');
+    await sleep(40);
+    assert((await state())[1] === 'folded' && await exists('bottom-strip'), `${id}: folded`);
+    await click('fold-bottom');
+    await sleep(40);
+    eq((await state())[1], 'open', `${id}: open again`);
+  }
+  // Taken away by joining, a strip is left to open it again.
   await click('ws-modeling');
-  await sleep(80);
-  eq((await state())[1], 'none', 'nothing at the bottom');
+  await js("(() => { const s = window.__my3d.screens; s.tree.a = s.tree.a.a; s.buildScreen(); })()");
+  eq([(await state())[1], await exists('bottom-strip')], ['folded', true], 'a strip is left');
+  await click('bottom-expand');
+  await sleep(60);
+  assert(await exists('area-timeline'), 'and opens');
+  // Two columns fold together.
   await click('ws-scripting');
   await sleep(80);
   await click('fold-bottom');
@@ -2822,6 +2839,8 @@ await test('Preferences: the settings really work: right-drag, speeds, wheel dir
 });
 // ── Mouse, selection and navigation
 const mouseTo = (type, x, y, o = {}) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: o.button ?? 'none', buttons: { left: 1, right: 2, middle: 4 }[o.button] ?? 0, clickCount: o.clickCount ?? (type === 'mouseMoved' ? 0 : 1), modifiers: o.modifiers ?? 0, deltaX: o.deltaX, deltaY: o.deltaY });
+const viewApi = "window.__my3d.editorsOf('view3d')[0].api";
+const nearTo = (a, b, e, message) => { if (!(Math.abs(a - b) <= e)) throw new Error(`${message}: got ${a}, want ${b} ± ${e}`); };
 const dragPath = async (points, button = 'left', modifiers = 0) => {
   await mouseTo('mouseMoved', ...points[0]);
   await mouseTo('mousePressed', ...points[0], { button, modifiers });
@@ -2933,12 +2952,13 @@ await test('Mouse: a left drag on the floor turns the view, with Ctrl moves it, 
   assert(Math.abs(upright.pitch) > 10 && Math.abs(upright.yaw) < 1e-6, `upright: ${JSON.stringify(upright)}`);
   const across = await way([[8, 0, 2], [20, 6, 10], [20, 6, 10]]);
   assert(Math.abs(across.target[0]) > 0.1 && Math.abs(across.target[2]) < 1e-6, `straight across: ${JSON.stringify(across)}`);
-  // On an object the drag selects; a click on the floor deselects.
+  // On an object the drag takes the object along (see the next test); a click on the floor deselects.
   await still();
   const s0 = await look();
   await dragPath([[at.right.x, at.right.y], [at.right.x + 15, at.right.y + 15], [at.right.x + 40, at.right.y + 40]]);
   eq(await look(), s0, 'the view stays');
-  eq(await names(), ['R'], 'a box from the object');
+  eq(await names(), ['R'], 'the object it began on is selected');
+  await op('ed.undo');
   await cdp.click(e.x, e.y);
   await frame();
   eq(await names(), [], 'a click on the floor deselects');
@@ -2953,6 +2973,123 @@ await test('Mouse: a left drag on the floor turns the view, with Ctrl moves it, 
   eq(await names(), ['R'], 'a box again');
   eq(await look(), s0, 'and the view stays');
   await js('delete window.__my3d.settings.emptyDrag');
+});
+await test('Mouse: an object is dragged to move it, with Ctrl to turn it; arrows and rings only when asked for, and a click on them picks what is under', async () => {
+  const at = await threeCubes();
+  const R = () => doc("(({ location, rotation }) => ({ location, rotation }))(doc.objects.find((o) => o.name === 'R'))");
+  await op('object.select_all', { action: 'DESELECT' });
+  await frame();
+  const shown = () => js(`(() => { const out = []; ${viewApi}.scene.traverse((o) => { if (o.isTransformControlsRoot && o.visible) out.push(o.controls.mode); }); return out.sort(); })()`);
+  eq(await shown(), [], 'nothing selected, no handles');
+  const was = await R();
+  const v0 = await viewState();
+  // Not selected before: the drag picks it and moves it, as far as the pointer goes.
+  const p0 = await screenPos([3, -1, 0]); // the face it is taken by
+  await dragPath([[at.right.x + 12, at.right.y + 12], [at.right.x + 40, at.right.y - 10], [at.right.x + 72, at.right.y - 28]]);
+  eq(await names(), ['R'], 'picked');
+  const moved = await R();
+  const p1 = await screenPos([moved.location[0], moved.location[1] - 1, moved.location[2]]);
+  nearTo(p1.x - p0.x, 60, 3, 'moved across');
+  nearTo(p1.y - p0.y, -40, 3, 'and up');
+  eq(moved.rotation, was.rotation, 'not turned');
+  eq((await viewState()).yaw, v0.yaw, 'the view stays');
+  eq(await shown(), [], 'selected it has its outline only');
+  await op('ed.undo');
+  eq((await R()).location, was.location, 'one step');
+  // With Ctrl from the start it turns where it is, smoothly; pressed again on the way Ctrl snaps.
+  await dragPath([[at.right.x - 25, at.right.y + 25], [at.right.x, at.right.y + 25], [at.right.x + 36, at.right.y + 25]], 'left', 2);
+  const turned = await R();
+  eq(turned.location, was.location, 'in its place');
+  assert(Math.abs(turned.rotation[0]) < 1e-3 && Math.abs(turned.rotation[1]) < 1e-3 && turned.rotation[2] > 0, `upright, the near side goes along: ${turned.rotation}`);
+  const degrees = Math.hypot(...turned.rotation.map((x, i) => x - was.rotation[i]));
+  assert(degrees > 10 && Math.abs(degrees / 5 - Math.round(degrees / 5)) > 0.02, `turned, not in steps: ${degrees}`);
+  eq(await names(), ['R'], 'still selected');
+  await op('ed.undo');
+  await dragPath([[at.right.x - 25, at.right.y + 25], [at.right.x - 25, at.right.y + 45], [at.right.x - 22, at.right.y + 85]], 'left', 2);
+  const tipped = await R();
+  assert(tipped.rotation[0] > 20 && Math.abs(tipped.rotation[1]) < 1e-3 && Math.abs(tipped.rotation[2]) < 1e-3, `up and down tips it: ${tipped.rotation}`);
+  await op('ed.undo');
+  // Seen at an angle it goes up, down, left and right with the pointer; with Shift, from the start or on the way, over the ground.
+  await js(`(() => { const v = ${viewApi}; v.setView(35, 30); v.draw(); })()`);
+  await frame();
+  const top = await screenPos([3, 0, 1]);
+  for (const [dx, dy] of [[0, -60], [0, 60], [-60, 0], [60, 0], [50, -40]]) {
+    await dragPath([[top.x, top.y], [top.x + dx / 2, top.y + dy / 2], [top.x + dx, top.y + dy]]);
+    const { location: [x, y, z] } = await R();
+    const q = await screenPos([x, y, z + 1]);
+    assert(Math.hypot(q.x - top.x - dx, q.y - top.y - dy) < 2, `under the pointer: ${[dx, dy]}`);
+    if (!dx) assert(Math.sign(z) === -Math.sign(dy) && Math.hypot(x - 3, y) < Math.abs(z) * 0.12, `up and down is up and down: ${[x, y, z]}`);
+    if (!dy) assert(Math.hypot(x - 3, y) > 0.5 && Math.abs(z) < Math.hypot(x - 3, y) * 0.12, `left and right is level: ${[x, y, z]}`);
+    await op('ed.undo');
+  }
+  await dragPath([[top.x, top.y], [top.x - 30, top.y + 20], [top.x - 90, top.y + 50]], 'left', 8);
+  const floor = await R();
+  eq(floor.location[2], was.location[2], 'on the ground');
+  const under = await screenPos([floor.location[0], floor.location[1], floor.location[2] + 1]);
+  nearTo(under.x, top.x - 90, 2, 'under the pointer, across');
+  nearTo(under.y, top.y + 50, 2, 'under the pointer, down');
+  await op('ed.undo');
+  await mouseTo('mouseMoved', top.x, top.y);
+  await mouseTo('mousePressed', top.x, top.y, { button: 'left' });
+  await mouseTo('mouseMoved', top.x - 40, top.y - 30, { button: 'left' });
+  await frame();
+  const half = await R();
+  await mouseTo('mouseMoved', top.x - 40, top.y - 50, { button: 'left', modifiers: 8 });
+  await mouseTo('mouseMoved', top.x - 40, top.y - 70, { button: 'left', modifiers: 8 });
+  await frame();
+  const both = await R();
+  assert(half.location[2] > 0.3 && Math.abs(both.location[2] - half.location[2]) < 1e-6 && Math.hypot(both.location[0] - half.location[0], both.location[1] - half.location[1]) > 0.5, `then away at that height: ${both.location}`);
+  await mouseTo('mouseReleased', top.x - 40, top.y - 70, { button: 'left' });
+  await op('ed.undo');
+  eq((await R()).location, was.location, 'one step');
+  // From above the ground faces the eye: it moves over it, and Shift lifts.
+  await js(`(() => { const v = ${viewApi}; v.setView(0, 89); v.draw(); })()`);
+  await frame();
+  const seen = await screenPos([3, 0, 1]);
+  await dragPath([[seen.x, seen.y], [seen.x + 30, seen.y - 30], [seen.x + 50, seen.y - 50]]);
+  const above = (await R()).location;
+  assert(above[0] > 3.5 && above[1] > 0.5 && Math.abs(above[2]) < 1e-6, `over the ground from above: ${above}`);
+  await op('ed.undo');
+  await dragPath([[seen.x, seen.y], [seen.x, seen.y - 30], [seen.x, seen.y - 50]], 'left', 8);
+  const raised = (await R()).location;
+  assert(Math.abs(raised[2]) > 0.3 && Math.abs(raised[0] - 3) < 1e-6 && Math.abs(raised[1]) < 1e-6, `Shift lifts: ${raised}`);
+  await op('ed.undo');
+  await js(`(() => { const v = ${viewApi}; v.setView(0, 0); v.state.target = [0, 0, 0]; v.state.dist = 18; v.draw(); })()`);
+  // Asked for in Preferences, there are arrows and rings.
+  await js("window.__my3d.settings.objectGizmo = 'both'; window.__my3d.invalidate()");
+  // A ring turns about its own axis: here the one that faces the eye, about Y, taken by the half that is drawn.
+  await op('object.select_set', { id: await doc("doc.objects.find((o) => o.name === 'R').id") });
+  await sleep(80);
+  eq(await shown(), ['rotate', 'translate'], 'arrows and rings');
+  await cdp.screenshot(path.join(shots, 'object-handles.png'));
+  const c = await screenPos([3, 0, 0]);
+  const ring = await js(`(() => { const v = ${viewApi}; let found = null; v.scene.traverse((o) => { if (o.isTransformControlsRoot && o.visible && o.controls.mode === 'rotate') found = o; }); const mesh = found.controls._gizmo.gizmo.rotate.children.find((x) => x.name === 'Y'); const w = 0.5 * mesh.matrixWorld.getMaxScaleOnAxis(); const q = v.project([3 + w * 0.7071, 0, w * 0.7071]); const o = v.project([3, 0, 0]); return Math.hypot(q.x - o.x, q.y - o.y); })()`);
+  const on = (deg) => [c.x + ring * Math.cos((deg * Math.PI) / 180), c.y - ring * Math.sin((deg * Math.PI) / 180)];
+  await moveTo(...on(134));
+  await dragPath([on(135), on(150), on(165)]);
+  const about = await R();
+  eq(about.location, was.location, 'the ring moves nothing');
+  assert(Math.abs(Math.abs(about.rotation[1] - was.rotation[1]) - 30) < 4 && Math.abs(about.rotation[0]) < 1e-3 && Math.abs(about.rotation[2]) < 1e-3, `about Y: ${JSON.stringify(about)}`);
+  await op('ed.undo');
+  // Clicked, not dragged, the handles are no obstacle: L is picked under the middle of its own arrows again, and the one behind after it.
+  await op('object.select_set', { id: await doc("doc.objects.find((o) => o.name === 'L').id") });
+  await sleep(500);
+  const l = await screenPos([-3, 0, 0]);
+  await moveTo(l.x, l.y);
+  for (const want of ['L', 'Behind']) { await cdp.click(l.x, l.y); await sleep(450); if (want === 'Behind') assert((await names()).length === 1, 'one is selected'); }
+  eq((await doc("doc.objects.find((o) => o.name === 'L').location")), [-3, 0, 0], 'nothing moved');
+  eq(await names(), ['Behind'], 'the one behind');
+  await js('delete window.__my3d.settings.objectGizmo');
+  // B and Preferences give the box back.
+  await op('object.select_all', { action: 'DESELECT' });
+  await press('b');
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq([await names(), (await R()).location], [['R'], was.location], 'B draws a box on an object');
+  await js("window.__my3d.settings.objectDrag = 'select'; window.__my3d.applyPreferences(); window.__my3d.invalidate()");
+  await frame();
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq((await R()).location, was.location, 'Preferences: a box again');
+  await js('delete window.__my3d.settings.objectDrag');
 });
 await test('Mouse: box, lasso and circle; add and take away; B and C keys', async () => {
   const at = await threeCubes();
@@ -5415,8 +5552,6 @@ await test('notes over the image, the clip and the sequencer stay with what is s
 });
 
 // ── The feel of the 3D view: transforms, handles, regions, walking, the locked camera, four views, headers, pictures
-const viewApi = "window.__my3d.editorsOf('view3d')[0].api";
-const nearTo = (a, b, e, message) => { if (!(Math.abs(a - b) <= e)) throw new Error(`${message}: got ${a}, want ${b} ± ${e}`); };
 const placeOf = () => doc('[...active.location]');
 /** Modifier keys as a keyboard sends them: the key that goes down already counts itself. */
 const hold = async (key, down) => { await cdp.send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', key, code: `${key}Left`, modifiers: down ? { Control: 2, Shift: 8 }[key] : 0, windowsVirtualKeyCode: { Control: 17, Shift: 16 }[key] }); await frame(); };

@@ -9,7 +9,7 @@ import { PROPORTIONAL_FALLOFFS, proportionalWeights } from '../../core/meshops.j
 import { createPaintUi } from '../paintui.js';
 import { sessionTool } from '../sessiontool.js';
 import { onionFrames } from '../../core/scenes.js';
-import { NAVIGATION, clickRole, combine, createAxisLock, dragAction, emptyDragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
+import { NAVIGATION, clickRole, combine, createAxisLock, dragAction, emptyDragAction, objectDragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
 import { MODIFIERS } from '../../core/modifiers.js';
 import { h, replace, svg } from '../dom.js';
 import { icon } from '../icons.js';
@@ -281,7 +281,7 @@ export function createView3D(app, el, area) {
   const perPixel = (p) => { const k = 2 / (camera.projectionMatrix.elements[5] * size().h); return camera.isPerspectiveCamera ? Math.max(1e-6, -new THREE.Vector3(...p).applyMatrix4(camera.matrixWorldInverse).z) * k : k; };
   /** Moving, turning, sizing and every other transform, by key and by handle: viewtransform.js. */
   const transforms = createViewTransform(app, {
-    root, canvas, scene, state, tool: sessionTool, camera: () => camera, project: (p) => project(p), plane: (x, y, through) => planePoint(x, y, through), ray: (x, y) => castAt(x, y).ray.clone(), size: () => size(), mouse: () => mouse, pixel: perPixel,
+    root, canvas, scene, state, tool: sessionTool, camera: () => camera, project: (p) => project(p), plane: (x, y, through) => planePoint(x, y, through), ray: (x, y) => castAt(x, y).ray.clone(), size: () => size(), mouse: () => mouse, pixel: perPixel, click: (p, e) => clickSelect(p, e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey ? 'toggle' : 'set', e.timeStamp),
     world: (p) => new THREE.Vector3(...p).applyMatrix4(worldMatrix(app.doc, activeObject(app.doc))).toArray(), snapPoint: (target, x) => snapPoint(target, x), redraw: () => redraw(), strands: (pivot) => strands.beginXform(pivot),
     anySelected: () => { const { doc } = app; if (bones.active()) return bones.anySelected(); if (doc.mode !== 'EDIT') return doc.selected.length > 0; return points.anySelected() ?? (activeObject(doc)?.type !== 'MESH' || activeObject(doc).data.selV.length > 0); },
   });
@@ -1006,7 +1006,10 @@ export function createView3D(app, el, area) {
       if (Math.hypot(p.x - drag.x, p.y - drag.y) < slack(e)) return;
       const d = drag;
       const free = d.shape || sessionTool.name === 'annotate' ? null : emptyDragAction(app.settings, d.keys, app.doc.mode);
-      const turns = free && onNothing(d.x, d.y) ? free : null;
+      const holds = d.shape || sessionTool.name === 'annotate' ? null : objectDragAction(app.settings, d.keys, app.doc.mode);
+      const nothing = (free || holds) && onNothing(d.x, d.y);
+      if (holds && !nothing) { drag = null; pressMove(d, holds === 'rotate' ? 'R' : 'G', { ctrlHeld: d.keys.ctrlKey, hand: { grab: castAt(d.x, d.y).intersectObjects(sync.pickables().filter((m) => m.isMesh), false)[0]?.point.toArray() ?? null } }, e); return; }
+      const turns = nothing ? free : null;
       const does = turns ?? d.action;
       if (NAVIGATION.has(does)) {
         if (d.button === 2) rightRole = 'dragged';
@@ -1132,7 +1135,7 @@ export function createView3D(app, el, area) {
     app.op('object.select_set', { id: hit?.id ?? '', extend: how === 'toggle' });
   };
   /** A drag that moves what it began on: picks it first when it was not selected, and lets go where the button does. */
-  const pressMove = (d) => {
+  const pressMove = (d, how = 'G', options = {}, keys = {}) => {
     const doc = app.doc;
     const obj = activeObject(doc);
     if (doc.mode === 'OBJECT') {
@@ -1146,9 +1149,9 @@ export function createView3D(app, el, area) {
     } else points.pressPick({ x: d.x, y: d.y });
     const now = mouse;
     mouse = { x: d.x, y: d.y };
-    startModal('G', { release: true });
+    startModal(how, { release: true, ...options });
     mouse = now;
-    if (transforms.modal()) { transforms.track({}); transforms.update(); }
+    if (transforms.modal()) { transforms.track({ shiftKey: options.hand ? keys.shiftKey : false }); transforms.update(); }
   };
 
   // Circle select (C): a round brush that selects; with Shift, Ctrl or the middle button it takes away. The wheel sizes it.
@@ -1969,7 +1972,7 @@ export function createView3D(app, el, area) {
     api: {
       knife: () => meshes.tools.knife.state(), points, meshes, nav, transforms, bones, paint,
       gridInfo: () => ({ spacing: gridSpacing, major: gridSpacing * 5, plane: gridPlane, lines: grid.children.reduce((sum, c) => sum + c.geometry.attributes.position.count / 2, 0), behind: !gridMaterial.depthTest && !gridMaterial.depthWrite && grid.children.every((c) => c.renderOrder < 0) }),
-      traced: () => traced, pathGroup, state, sync, startModal, setView, frameAll, frameSelected, project: (p) => { endAnim(); updateCamera(); return project(p); }, glideView, regionSelect, pickObjects, animating: () => Boolean(anim), circling: () => circle, setTool: (name) => { if (name === 'measure') { nav.start('ruler'); app.invalidate(); return; } if (nav.tool()?.ruler) nav.end(true); sessionTool.name = name; app.invalidate(); }, tool: sessionTool, confirmModal, cancelModal, modal: () => transforms.modal(), setMouse: (x, y) => { away = null; mouse = { x, y }; }, renderer, camera: () => camera, draw, scene,
+      traced: () => traced, pathGroup, state, sync, startModal, setView, frameAll, frameSelected, ownGizmos: () => transforms.ownGizmos(), project: (p) => { endAnim(); updateCamera(); return project(p); }, glideView, regionSelect, pickObjects, animating: () => Boolean(anim), circling: () => circle, setTool: (name) => { if (name === 'measure') { nav.start('ruler'); app.invalidate(); return; } if (nav.tool()?.ruler) nav.end(true); sessionTool.name = name; app.invalidate(); }, tool: sessionTool, confirmModal, cancelModal, modal: () => transforms.modal(), setMouse: (x, y) => { away = null; mouse = { x, y }; }, renderer, camera: () => camera, draw, scene,
       capture: () => { draw(); return canvas.toDataURL('image/png'); }, grab, shoot, root: () => root, width: () => size().w, shelf,
     },
   };

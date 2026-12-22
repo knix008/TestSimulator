@@ -99,6 +99,17 @@ export function bottomCuts(tree) {
   if (!tree?.split || tree.quad) return [];
   return tree.split === 'v' ? [tree] : [...bottomCuts(tree.a), ...bottomCuts(tree.b)];
 }
+/**
+ * Every screen has a panel at the bottom: one without gets the timeline there, beside the column at the right. `folded`: as a strip only, for a screen
+ * whose panel the user has just taken away. Says whether it was missing.
+ */
+export function ensureBottom(tree, folded = false) {
+  const beside = tree.split === 'h';
+  if (bottomCuts(beside ? tree.a : tree).length) return false;
+  const under = (a) => ({ split: 'v', ratio: 0.8, ...(folded ? { bottomCollapsed: true } : {}), a, b: { editor: 'timeline' } });
+  if (beside) tree.a = under(tree.a); else become(tree, under({ ...tree }));
+  return true;
+}
 /** Plain data of a screen, for files. */
 export function plainScreen(n) {
   if (n.split) return { split: n.split, ratio: n.ratio, ...(n.sideCollapsed ? { sideCollapsed: true } : {}), ...(n.bottomCollapsed ? { bottomCollapsed: true } : {}), ...(n.quad ? { quad: n.quad } : {}), a: plainScreen(n.a), b: plainScreen(n.b) };

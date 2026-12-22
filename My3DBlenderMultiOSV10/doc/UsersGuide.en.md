@@ -65,11 +65,11 @@ It is on the left of every workspace. The red button in its header folds it to a
 
 The Asset Browser's cards can be dragged into a 3D view as well.
 
-The button at the top left of an area changes its editor type. Right-click an area's header for split, join and maximize. Drag the border between two areas to resize them.
+Every workspace has a panel at the bottom. It starts with the timeline or an editor that suits the work, and folds to a thin strip. The button at the top left of an area changes its editor type. Right-click an area's header for split, join and maximize. Drag the border between two areas to resize them.
 
 | Workspace | For |
 |---|---|
-| Layout | Arranging the scene, with a timeline |
+| Layout | Arranging the scene |
 | Modeling | Editing meshes |
 | Sculpting | Shaping with brushes |
 | UV | Unwrapping and adjusting UVs |
@@ -106,7 +106,7 @@ The right button opens the menu when it is pressed without dragging. Clicking th
 
 ## Objects
 
-Click with the left button to select; hold Shift to add to the selection. For box select press B and drag, Shift + drag (adds), or drag from an object. In Object Mode a drag on empty space turns the view. To have that in Edit and Pose Mode too, or to go back to box select, use **Left Drag on Empty Space** in **Preferences › Mouse and Selection**. When the selection shape is a lasso or a circle, a drag on empty space selects. Shift + right button places the 3D cursor, and new objects appear there.
+Click with the left button to select; hold Shift to add to the selection. Drag an object to move it up, down, left and right with the pointer, and hold Shift to move it over the ground at the same height. Seen from above or below it is the other way round: a drag moves it over the ground, and Shift moves it up and down. Hold Ctrl and drag across to turn it upright, or up and down to tip it. It need not be selected first. While dragging, Ctrl goes in steps and Esc cancels. For box select press B and drag, or Shift + drag on empty space (adds). To box select when dragging an object, use **Left Drag on an Object** in **Preferences › Mouse and Selection**. **Handles on the Selection** in the same place keeps arrows and rings on a selected object, to move or turn it along or around one axis only. In Object Mode a drag on empty space turns the view. To have that in Edit and Pose Mode too, or to go back to box select, use **Left Drag on Empty Space** in **Preferences › Mouse and Selection**. When the selection shape is a lasso or a circle, a drag on empty space selects. Shift + right button places the 3D cursor, and new objects appear there.
 
 | Action | Input |
 |---|---|

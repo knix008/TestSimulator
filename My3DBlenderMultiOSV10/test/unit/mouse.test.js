@@ -5,7 +5,7 @@ import { createDefaultScene, worldPosition } from '../../src/core/doc.js';
 import { orbitCenter } from '../../src/core/orbit.js';
 import { run } from '../../src/core/ops.js';
 import {
-  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, createAxisLock, dragAction, emptyDragAction, flatAction, insideLasso, migrateMouse, mouseHints, option, setBinding,
+  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, createAxisLock, dragAction, emptyDragAction, flatAction, insideLasso, migrateMouse, mouseHints, objectDragAction, option, setBinding,
   setSelectButton, wheelAction,
 } from '../../src/core/mouse.js';
 
@@ -150,4 +150,18 @@ test('Turning goes round the selection unless Preferences say otherwise, and rou
     for (const b of rig.data.bones) b.sel = false;
     assert.equal(orbitCenter(doc), null, mode);
   }
+});
+
+test('A left drag on an object moves it, with Ctrl turns it, in Object Mode and where the table leaves the left button to selecting', () => {
+  const keys = (more = {}) => ({ button: 0, altKey: false, ctrlKey: false, shiftKey: false, ...more });
+  const s = settings();
+  assert.equal(objectDragAction(s, keys(), 'OBJECT'), 'move');
+  assert.equal(objectDragAction(s, keys({ ctrlKey: true }), 'OBJECT'), 'rotate');
+  assert.equal(objectDragAction(s, keys({ shiftKey: true }), 'OBJECT'), 'move');
+  for (const more of [{ shiftKey: true, ctrlKey: true }, { altKey: true }, { button: 2 }]) assert.equal(objectDragAction(s, keys(more), 'OBJECT'), null);
+  assert.equal(objectDragAction(s, keys(), 'EDIT'), null);
+  assert.equal(objectDragAction({ ...s, objectDrag: 'select' }, keys(), 'OBJECT'), null);
+  assert.equal(objectDragAction({ ...s, selectShape: 'lasso' }, keys(), 'OBJECT'), null);
+  setBinding(s, 'LEFT', '', 'orbit');
+  assert.equal(objectDragAction(s, keys(), 'OBJECT'), null);
 });

@@ -34,7 +34,7 @@ import { connectWindow, openKeymapWindow, registerWindowUi, themePage } from './
 import { followHeld } from './livesculpt.js';
 import { createLive } from './liveupdate.js';
 import { modeOfDoc } from '../core/brushes.js';
-import { bottomCuts, closeArea, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
+import { bottomCuts, closeArea, ensureBottom, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
 import { closeMenus, menuOpen, menuTitle, openMenu, openMenuBelow } from './menus.js';
 import { createTutorial } from './tutorial.js';
 import { TUTORIAL_PICTURE } from '../core/tutorial.js';
@@ -556,6 +556,7 @@ export function createApp(rootEl) {
   function buildScreen() {
     disposeEditors();
     building = null;
+    if (!maximized) ensureBottom(tree(), true);
     screen.classList.toggle('bare', Boolean(maximized?.bare));
     screen.replaceChildren(buildNode(maximized ?? tree()));
     if (!activeArea && mounted[0]) app.setActiveArea(mounted.find((e) => e.type === 'view3d')?.area ?? mounted[0].area);

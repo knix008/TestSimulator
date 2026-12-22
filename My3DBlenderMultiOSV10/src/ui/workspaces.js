@@ -1,5 +1,5 @@
 // The list of workspaces: each holds one or more screens (trees of areas), the mode it works in and, when pinned, its own scene. No drawing here.
-import { plainScreen } from '../core/areas.js';
+import { ensureBottom, plainScreen } from '../core/areas.js';
 import { freeName } from '../core/opprops.js';
 import { WORKSPACES } from './layouts.js';
 
@@ -46,6 +46,7 @@ export function createWorkspaces() {
       const made = (Array.isArray(data?.list) ? data.list : []).flatMap((x) => {
         if (!x || typeof x.id !== 'string') return [];
         const screens = (x.screens ?? [null]).map((s) => (s && good(s) ? s : null));
+        for (const s of screens) if (s) ensureBottom(s); // files from before every screen had one
         return [{ ...fresh(x.kind, x.id, x.name ?? null), ...(x.mode ? { mode: x.mode } : {}), scene: x.scene ?? null, screens: screens.length ? screens : [null], at: Math.max(0, Math.min(x.at ?? 0, screens.length - 1)) }];
       }).filter((w, i, all) => all.findIndex((x) => x.id === w.id) === i);
       if (!made.length) return false;

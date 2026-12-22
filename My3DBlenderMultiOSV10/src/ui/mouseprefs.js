@@ -94,6 +94,8 @@ export function mousePage(settings, changed) {
         row(t('Select With', '선택 버튼'), select({ value: option(settings, 'selectButton'), options: [['left', t('Left click', '왼쪽 클릭')], ['right', t('Right click', '오른쪽 클릭')]], testid: 'pref-selectButton', onChange: (v) => { setSelectButton(settings, v); apply(); } })),
         row(t('Drag Selects With', '끌기 선택 모양'), select({ value: option(settings, 'selectShape'), options: selectShapes(), testid: 'pref-selectShape', onChange: set('selectShape') })),
         row(t('Left Drag on Empty Space', '빈 곳을 왼쪽으로 끌면'), select({ value: option(settings, 'emptyDrag'), options: [['object', t('Turn the view (Object Mode)', '보기 회전 (오브젝트 모드)')], ['all', t('Turn the view (Edit and Pose Mode too)', '보기 회전 (편집·포즈 모드도)')], ['select', t('Select', '선택')]], testid: 'pref-emptyDrag', onChange: set('emptyDrag') })),
+        row(t('Left Drag on an Object', '물체를 왼쪽으로 끌면'), select({ value: option(settings, 'objectDrag'), options: [['move', t('Move it (Shift: over the ground, Ctrl: turn)', '이동 (Shift: 바닥을 따라, Ctrl: 회전)')], ['select', t('Box select', '상자 선택')]], testid: 'pref-objectDrag', onChange: set('objectDrag') })),
+        row(t('Handles on the Selection', '선택한 물체의 손잡이'), select({ value: option(settings, 'objectGizmo'), options: [['none', t('None', '없음')], ['move', t('Move', '이동')], ['rotate', t('Rotate', '회전')], ['both', t('Move and rotate', '이동과 회전')]], testid: 'pref-objectGizmo', onChange: set('objectGizmo') })),
         number(t('Pick Distance', '선택 허용 거리'), 'selectRadius', 4, 40, 1, ' px'),
         number(t('Drag Starts After', '끌기로 보는 거리'), 'dragThreshold', 1, 20, 1, ' px'),
         check(t('Clicking empty space deselects', '빈 곳을 클릭하면 선택 해제'), 'clickEmptyDeselects'),

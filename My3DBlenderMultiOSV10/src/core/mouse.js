@@ -45,7 +45,7 @@ const WHEEL_ROW = ['zoom', 'pan-y', 'pan-x', 'frame'];
 export const MOUSE_PRESETS = {
   standard: {
     en: 'Standard', ko: '기본', select: 'left',
-    tipEn: 'Left selects, right or middle drag turns the view, and so does a left drag on empty space. Works with any mouse.', tipKo: '왼쪽은 선택, 오른쪽·가운데 끌기는 보기 회전. 빈 곳은 왼쪽으로 끌어도 회전합니다. 어떤 마우스에서도 됩니다.',
+    tipEn: 'Left selects and drags objects. Right or middle drag, or left on empty space, turns the view. Works with any mouse.', tipKo: '왼쪽은 선택과 물체 끌기. 오른쪽·가운데 끌기나 빈 곳을 왼쪽으로 끌면 보기 회전. 어떤 마우스에서도 됩니다.',
     bindings: table(SELECT_ROW, VIEW_ROW, VIEW_ROW, WHEEL_ROW),
   },
   classic: {
@@ -78,7 +78,7 @@ export const MOUSE_PRESETS = {
 /** Every option of the mouse besides the table, with its default. */
 export const MOUSE_DEFAULTS = {
   mousePreset: 'standard', mouseBindings: null, selectButton: 'left',
-  emptyDrag: 'object', selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
+  emptyDrag: 'object', objectDrag: 'move', objectGizmo: 'none', selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
   orbitStyle: 'turntable', orbitAround: 'selection', zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
   orbitSpeed: 100, panSpeed: 100, zoomSpeed: 100, smoothView: 200,
 };
@@ -161,6 +161,19 @@ export function emptyDragAction(settings, keys, mode) {
   const b = bindingsOf(settings);
   if (keys.ctrlKey) return b['CTRL+LEFT'] === 'select-sub' ? 'pan' : null;
   return b.LEFT === 'select' ? 'orbit' : null;
+}
+
+/**
+ * A left drag that begins on an object, in Object Mode: 'move' (the way the pointer goes, with Shift over the ground), with Ctrl 'rotate', or null where it selects
+ * as the table says. B still draws a box there. It gives way to the same things as a drag on nothing. `objectDrag`: 'move' or 'select'.
+ */
+export function objectDragAction(settings, keys, mode) {
+  if (mode !== 'OBJECT' || option(settings, 'objectDrag') !== 'move') return null;
+  if (keys.button !== 0 || keys.altKey || (keys.shiftKey && keys.ctrlKey) || option(settings, 'selectShape') !== 'box') return null;
+  const b = bindingsOf(settings);
+  if (keys.shiftKey) return b['SHIFT+LEFT'] === 'select-add' ? 'move' : null;
+  if (keys.ctrlKey) return b['CTRL+LEFT'] === 'select-sub' ? 'rotate' : null;
+  return b.LEFT === 'select' ? 'move' : null;
 }
 
 /** Holds a drag to straight across or straight up and down while `on`: the way it first goes decides, afresh each time. */
