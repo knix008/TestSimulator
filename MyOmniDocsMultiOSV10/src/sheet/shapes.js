@@ -258,7 +258,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     void e;
     return toOwn(kind.formatBody(layer(), el)) + own;
   }
-  const emptyPanel = () => `${empty('chartIcon', t('sheet.noObject'))}${`<div class="insp-buttons"><button type="button" class="insp-cmd insp-button" data-panel-open="left:tools" title="${escapeHtml(t('tools.open'))}">${icon('iconInsert')}<span>${escapeHtml(t('tools.open'))}</span></button></div>`}`;
+  const emptyPanel = () => empty('chartIcon', t('sheet.noObject'));;
   /** Whether the panel's fields are the selected shape's. */
   const mine = () => panelState.right === 'object' && on();
 

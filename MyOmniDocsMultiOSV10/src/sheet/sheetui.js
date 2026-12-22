@@ -102,7 +102,7 @@ export function sheetKind(app) {
   const S = () => ed().sheetIndex;
   const rowsOf = () => { const r = ed().range; return { at: r.r1, count: r.r2 - r.r1 + 1 }; };
   const colsOf = () => { const r = ed().range; return { at: r.c1, count: r.c2 - r.c1 + 1 }; };
-  const panelState = app.panelState('sheet', { left: 'functions', right: 'format', bottom: 'problems' });
+  const panelState = app.panelState('sheet', { left: 'tools', right: 'format', bottom: 'problems' });
 
   const autoSum = (fn = 'SUM') => {
     const e = ed();
@@ -1052,7 +1052,8 @@ export function sheetKind(app) {
 
   // ───────────────────────── panels
 
-  const LEFT_TABS = () => [['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')], ['tools', 'iconInsert', t('panel.tools')]];
+  // The tools first and shown at the start; functions, names and sheets are tabs to pick.
+  const LEFT_TABS = () => [['tools', 'iconInsert', t('panel.tools')], ['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')]];
   const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['analysis', 'shData', t('sheet.panel.analysis')], ['table', 'shTblDesign', t('sheet.tbl.design')], ['sheet', 'docProps', t('sheet.panel.sheet')], ['review', 'shMiscReview', t('sheet.misc.review')]];
 
   /** The analysis tab: the pivot table and sparkline at the active cell, outline, what-if and protection. */
@@ -1118,6 +1119,8 @@ export function sheetKind(app) {
     const e = ed();
     let tab = panelState.right;
     if (e?.selectedObject && panelState.autoObject !== e.selectedObject.id) { panelState.autoObject = e.selectedObject.id; tab = panelState.right = 'object'; }
+    // Nothing picked: the panel is about the selected cells (the tools are in the left panel).
+    if (e && !e.selectedObject && tab === 'object') { panelState.autoObject = null; tab = panelState.right = 'format'; }
     let body = '';
     if (!e) body = empty('info', t('bottom.noDocument'));
     else if (tab === 'format') {
@@ -1196,7 +1199,7 @@ export function sheetKind(app) {
         ].join('')),
       ].join('');
     }
-    host.innerHTML = sidePanel({ side: 'right', open, tabs: RIGHT_TABS(), tab, body, glyph: 'inspector' });
+    host.innerHTML = sidePanel({ side: 'right', open, tabs: RIGHT_TABS().filter(([id]) => id !== 'object' || e?.selectedObject), tab, body, glyph: 'inspector' });
   }
 
   function renderBottom(host, open) {

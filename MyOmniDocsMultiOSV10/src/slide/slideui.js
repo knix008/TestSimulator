@@ -706,7 +706,7 @@ export function slideKind(app) {
     const el = e?.selected[0];
     if (!e) body = empty('info', t('bottom.noDocument'));
     else if (tab === 'format') {
-      if (!el) body = `${empty('slShapes', t('slide.noSelection'))}${`<div class="insp-buttons"><button type="button" class="insp-cmd insp-button" data-panel-open="left:tools" title="${escapeHtml(t('tools.open'))}">${icon('iconInsert')}<span>${escapeHtml(t('tools.open'))}</span></button></div>`}`;
+      if (!el) body = empty('slShapes', t('slide.noSelection'));
       else body = formatBody(e, el);
     } else if (tab === 'slide') {
       const s = e.slide;

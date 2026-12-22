@@ -78,7 +78,7 @@ The four editors share one frame. Only the menus, toolbar, format bar and panels
 | Toolbar | Frequent commands (hover for the name and shortcut) |
 | Format bar | Font, size, bold, italic, underline, colors, alignment and so on. In the PDF editor, the annotation tools |
 | Document tabs | The open files. Documents, spreadsheets, presentations and PDFs share one row; clicking a tab switches to its editor. Changed files have a dot after the name |
-| Left panel | Documents: outline, pages, objects, find, insert. Spreadsheets: Functions, Names, Sheets, Tools. Presentations: Slides, Outline, Tools. PDF: Pages, Bookmarks, Annotations. The pictures of pages and slides grow as you drag the edge of the panel wider |
+| Left panel | Documents: outline, pages, objects, find, insert. Spreadsheets: Tools (the tab it opens on), Functions, Names, Sheets. Presentations: Slides, Outline, Tools. PDF: Pages, Bookmarks, Annotations. The pictures of pages and slides grow as you drag the edge of the panel wider |
 | Right panel | The properties of what is selected: format, layout, object, transition, animation, annotation … |
 | Bottom panel | Documents: History, Comments, Problems, Statistics. Spreadsheets: Errors, Found. Presentations: Notes, Found. PDF: Found |
 | Status bar | Page, cell or slide position, file format, zoom |
@@ -633,8 +633,8 @@ Start from **New spreadsheet** or a tile of the **Spreadsheet templates** card. 
 - The **formula bar** at the top: the name box on the left (type a cell address or a name and press Enter to go there), the ✕ and ✓ buttons and the function button, and the cell's content or formula on the right.
 - The cell grid. Click a column header (A, B, …) or row header (1, 2, …) to select the whole column or row; drag a header border to resize, double-click it to fit the content.
 - The **sheet tabs** below: click one to show that sheet. **+** adds a sheet (Shift+F11). Right-click a tab to delete, rename, duplicate, move, color or hide it.
-- Left panel: **Functions** (every function by category, with search; click one to insert it), **Names** (defined names), **Sheets** (the list of sheets), **Tools** (everything you can add: text boxes and lines, connectors, every shape, ink, pictures and objects, charts and pivots, tables and slicers, form controls, rows, columns and sheets, comments and links). Pick a shape or connector, then drag on the sheet; hold Ctrl to draw several. The picked tool stays lit until it is used or clicked again.
-- Right panel: **Format** (number format, font, alignment, borders, conditional formatting), **Object** (the selected chart or picture), **Sheet** (sheet settings), **Analysis** (pivot table fields, sparklines, outline, what-if and protection).
+- Left panel: it opens on **Tools** (everything you can add, as icons: text boxes and lines, connectors, every shape, ink, pictures and objects, charts and pivots, tables and slicers, form controls, rows, columns and sheets, comments and links; point at one for its name). Pick a shape or connector, then drag on the sheet; hold Ctrl to draw several. The picked tool stays lit until it is used or clicked again. The other tabs open when picked: **Functions** (every function by category, with search; click one to insert it), **Names** (defined names), **Sheets** (the list of sheets).
+- Right panel: **Format** (the selected cells' number format, font, alignment, borders and conditional formatting, to see and change; shown when no object is picked), **Object** (only while a chart, picture or shape is picked), **Sheet** (sheet settings), **Analysis** (pivot table fields, sparklines, outline, what-if and protection).
 - Bottom panel: **Errors** (cells showing errors such as #DIV/0!) and **Found**.
 
 ### Typing and moving

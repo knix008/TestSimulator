@@ -390,6 +390,23 @@ export default function checks(h) {
       expect((await stored(s.id)).text.paragraphs[0].runs[0].text === 'New words', () => JSON.stringify(shapes()[0].text));
     }],
 
+    ['sheet', 'sh.formatCells', 'the right panel is about the selected cells; the object tab only while one is picked; the tools tab comes first on the left', async () => {
+      await fresh();
+      app().updateSettings({ leftOpen: true, rightOpen: true }, { quiet: true });
+      await settle();
+      const tabs = (side) => [...document.querySelectorAll(`#${side}-panel [data-panel-tab^="${side}:"]`)].map((b) => b.dataset.panelTab.split(':')[1]);
+      const active = () => document.querySelector('#right-panel .panel-tab.active')?.dataset.panelTab;
+      expect(tabs('left')[0] === 'tools', () => `left tabs: ${tabs('left')}`);
+      expect(!tabs('right').includes('object') && active() === 'right:format', () => `right tabs: ${tabs('right')}, open: ${active()}`);
+      expect(document.querySelector('#right-panel [data-f="numFmt"], #right-panel [data-f="font"]'), 'the format of the cells is not shown');
+      expect(!document.querySelector('[data-panel-open="left:tools"]'), 'a button to open the tools tab is still there');
+      const s = box();
+      layer().select(s.id);
+      await until(() => active() === 'right:object', 3000, 'the object tab for the picked shape');
+      layer().select([]);
+      await until(() => active() === 'right:format' && !tabs('right').includes('object'), 3000, 'the cells again');
+    }],
+
     // ───────────────────────── order, groups, lining up
     ...[['sh.bringFront', 0, [1, 2, 0]], ['sh.bringForward', 0, [1, 0, 2]], ['sh.sendBackward', 2, [0, 2, 1]], ['sh.sendBack', 2, [2, 0, 1]]].map(([id, which, want]) => ['sheet', id, 'changes what lies over what', async () => {
       const ids = await three();

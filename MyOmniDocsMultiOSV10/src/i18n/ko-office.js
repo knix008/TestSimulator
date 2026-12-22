@@ -157,7 +157,7 @@ export default {
   'tools.group.charts': '차트와 피벗', 'tools.group.tables': '표와 슬라이서', 'tools.group.controls': '양식 컨트롤', 'tools.group.cells': '셀과 시트', 'tools.group.notes': '메모와 링크',
   'slide.panel.outline': '개요', 'slide.panel.format': '서식', 'slide.panel.slide': '슬라이드', 'slide.panel.transition': '전환',
   'slide.panel.animation': '애니메이션', 'slide.panel.notes': '노트', 'slide.notesPlaceholder': '클릭하여 슬라이드 노트 추가', 'slide.status': '슬라이드 {n}/{total}',
-  'slide.selected': '{n}개 선택됨', 'slide.editingText': '텍스트 편집 중', 'slide.hidden': '숨긴 슬라이드', 'slide.noSelection': '선택한 개체가 없습니다. 넣을 개체는 왼쪽 도구 탭에 있습니다.', 'tools.open': '도구 탭 열기',
+  'slide.selected': '{n}개 선택됨', 'slide.editingText': '텍스트 편집 중', 'slide.hidden': '숨긴 슬라이드', 'slide.noSelection': '선택한 개체가 없습니다. 넣을 개체는 왼쪽 도구 탭에 있습니다.',
   'slide.sizePos': '크기 및 위치', 'slide.rotation': '회전', 'slide.fillType': '채우기 종류', 'slide.fill.none': '채우기 없음', 'slide.fill.solid': '단색 채우기',
   'slide.fill.gradient': '그라데이션 채우기', 'slide.color': '색', 'slide.color1': '시작 색', 'slide.color2': '끝 색', 'slide.angle': '각도', 'slide.transparency': '투명도',
   'slide.shapeKind': '도형 모양', 'slide.lineFormat': '선', 'slide.lineWidth': '두께', 'slide.dash': '대시 종류', 'slide.arrowStart': '시작 화살표', 'slide.arrowEnd': '끝 화살표',

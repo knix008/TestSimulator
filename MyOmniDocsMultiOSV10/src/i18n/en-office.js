@@ -189,7 +189,7 @@ export default {
   'slide.panel.outline': 'Outline', 'slide.panel.format': 'Format', 'slide.panel.slide': 'Slide',
   'slide.panel.transition': 'Transition', 'slide.panel.animation': 'Animation', 'slide.panel.notes': 'Notes',
   'slide.notesPlaceholder': 'Click to add speaker notes', 'slide.status': 'Slide {n} of {total}', 'slide.selected': '{n} selected',
-  'slide.editingText': 'Editing text', 'slide.hidden': 'Hidden slide', 'slide.noSelection': 'Nothing is selected. Things to add are in the Tools tab on the left.', 'tools.open': 'Open the Tools tab',
+  'slide.editingText': 'Editing text', 'slide.hidden': 'Hidden slide', 'slide.noSelection': 'Nothing is selected. Things to add are in the Tools tab on the left.',
   'slide.sizePos': 'Size and position', 'slide.rotation': 'Rotation', 'slide.fillType': 'Fill type', 'slide.fill.none': 'No fill',
   'slide.fill.solid': 'Solid fill', 'slide.fill.gradient': 'Gradient fill', 'slide.color': 'Color', 'slide.color1': 'Start color', 'slide.color2': 'End color',
   'slide.angle': 'Angle', 'slide.transparency': 'Transparency', 'slide.shapeKind': 'Shape', 'slide.lineFormat': 'Line', 'slide.lineWidth': 'Width',
