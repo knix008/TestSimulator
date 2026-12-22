@@ -23,7 +23,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 /// The narrowest and lowest the main window may get, in logical px: every top-bar button stays visible.
 const MIN_HEIGHT: f64 = 600.0;
-static MIN_WIDTH: AtomicU32 = AtomicU32::new(1000);
+static MIN_WIDTH: AtomicU32 = AtomicU32::new(1200);
 
 #[derive(Default)]
 struct Shared {
@@ -358,12 +358,14 @@ pub fn run() {
             }
             let state_path = window_state::state_file(app.handle());
             let install_reset = state_path.as_deref().and_then(window_state::take_install_reset);
+            // The language chosen in the installer: the page opens in it.
+            let install_language = state_path.as_deref().and_then(window_state::take_install_language);
             let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(app.handle(), path));
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title(app_title(app.package_info()))
                 .decorations(false)
                 .shadow(true)
-                .min_inner_size(1000.0, MIN_HEIGHT)
+                .min_inner_size(1200.0, MIN_HEIGHT)
                 .visible(false)
                 .additional_browser_args(BROWSER_ARGS);
             // Dialogs open as pop-out windows (popout.rs) so they can reach past this window.
@@ -376,6 +378,10 @@ pub fn run() {
             });
             let builder = match install_reset {
                 Some(token) => builder.initialization_script(format!("window.__MY3DBLENDER_INSTALL_RESET__ = {};", serde_json::to_string(&token).unwrap_or_default())),
+                None => builder,
+            };
+            let builder = match install_language {
+                Some(language) => builder.initialization_script(format!("window.__MY3DBLENDER_INSTALL_LANGUAGE__ = '{language}';")),
                 None => builder,
             };
             let builder = match placement {

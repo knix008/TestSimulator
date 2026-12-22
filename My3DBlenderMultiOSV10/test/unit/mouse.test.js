@@ -1,8 +1,11 @@
 // The mouse table: presets, the user's own cells, what a press means, the hints, lasso geometry.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { createDefaultScene, worldPosition } from '../../src/core/doc.js';
+import { orbitCenter } from '../../src/core/orbit.js';
+import { run } from '../../src/core/ops.js';
 import {
-  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, dragAction, flatAction, insideLasso, migrateMouse, mouseHints, setBinding,
+  BUTTONS, MODIFIERS, MOUSE_PRESETS, actionsFor, applyMousePreset, bindingKey, bindingsOf, clickRole, combine, createAxisLock, dragAction, emptyDragAction, flatAction, insideLasso, migrateMouse, mouseHints, option, setBinding,
   setSelectButton, wheelAction,
 } from '../../src/core/mouse.js';
 
@@ -33,6 +36,21 @@ describe('mouse table', () => {
   test('Alt + left stands in for the middle button, with Shift and Ctrl as well', () => {
     const s = settings();
     assert.deepEqual([ev(0, 'A'), ev(0, 'AS'), ev(0, 'AC')].map((e) => dragAction(s, e)), ['orbit', 'pan', 'zoom']);
+  });
+  test('a left drag on nothing turns the view, with Ctrl moves it; Shift, a table of one\'s own and other modes still select', () => {
+    const at = (s, mods = '', mode = 'OBJECT', button = 0) => emptyDragAction(s, ev(button, mods), mode);
+    assert.deepEqual([at({}), at({}, 'C'), at({}, 'S'), at({}, 'A'), at({}, '', 'EDIT'), at({}, '', 'OBJECT', 2)], ['orbit', 'pan', null, null, null, null]);
+    assert.deepEqual([at({ emptyDrag: 'all' }, '', 'EDIT'), at({ emptyDrag: 'all' }, 'C', 'POSE'), at({ emptyDrag: 'select' }), at({ selectShape: 'lasso' })], ['orbit', 'pan', null, null]);
+    const own = settings();
+    setBinding(own, 'LEFT', '', 'lasso');
+    assert.equal(at(own), null);
+  });
+  test('the axis lock goes the way the drag first goes, loses nothing, and starts afresh', () => {
+    const lock = createAxisLock(4);
+    assert.deepEqual(lock(3, 2, false), [3, 2]);
+    assert.deepEqual([lock(2, 1, true), lock(3, 1, true), lock(1, 9, true)], [[0, 0], [5, 0], [1, 0]]);
+    assert.deepEqual(lock(1, 9, false), [1, 9]);
+    assert.deepEqual(lock(1, -9, true), [0, -9]);
   });
   test('changing a cell makes the table the user\'s own; changing it back makes it the preset again', () => {
     const s = settings();
@@ -95,4 +113,41 @@ describe('mouse table', () => {
     assert.deepEqual(combine([1, 2], [2, 3], 'add'), [1, 2, 3]);
     assert.deepEqual(combine([1, 2], [2, 3], 'sub'), [1]);
   });
+});
+
+test('Turning goes round the selection unless Preferences say otherwise, and round nothing when nothing seen is selected', () => {
+  assert.equal(option({}, 'orbitAround'), 'selection');
+  for (const other of ['view', 'pointer']) assert.equal(option({ orbitAround: other }, 'orbitAround'), other);
+  const doc = createDefaultScene();
+  const ctx = { doc };
+  const cube = doc.objects.find((o) => o.type === 'MESH');
+  const light = doc.objects.find((o) => o.type === 'LIGHT');
+  cube.location = [4, 0, 2];
+  doc.selected = [cube.id]; doc.activeId = cube.id;
+  assert.deepEqual(orbitCenter(doc), [4, 0, 2]);
+  doc.selected = [cube.id, light.id];
+  const l = worldPosition(doc, light);
+  orbitCenter(doc).forEach((c, i) => assert.ok(Math.abs(c - ([4, 0, 2][i] + l[i]) / 2) < 1e-9));
+  light.hide = true;
+  assert.deepEqual(orbitCenter(doc), [4, 0, 2], 'what is hidden does not count');
+  doc.selected = [];
+  assert.equal(orbitCenter(doc), null);
+  // In Edit Mode it is what is selected of the mesh, and nothing there means the middle of the view.
+  doc.selected = [cube.id];
+  doc.mode = 'EDIT';
+  cube.data.selV = [0];
+  orbitCenter(doc).forEach((c, i) => assert.ok(Math.abs(c - ([4, 0, 2][i] + cube.data.verts[0][i])) < 1e-9));
+  cube.data.selV = [];
+  assert.equal(orbitCenter(doc), null);
+  // Bones: the selected one, posed or not.
+  doc.mode = 'OBJECT';
+  run(ctx, 'object.armature_add');
+  const rig = doc.objects.find((o) => o.type === 'ARMATURE');
+  for (const mode of ['POSE', 'EDIT']) {
+    doc.mode = mode;
+    for (const b of rig.data.bones) { delete b.selHead; delete b.selTail; b.sel = true; }
+    assert.ok(orbitCenter(doc)?.every(Number.isFinite), mode);
+    for (const b of rig.data.bones) b.sel = false;
+    assert.equal(orbitCenter(doc), null, mode);
+  }
 });

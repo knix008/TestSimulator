@@ -14,7 +14,7 @@ It is exactly what the Render step gives when every step is done with **Do It fo
 
 | Action | Input |
 |---|---|
-| Turn the view | Drag with the middle button, Alt + left button, or drag the axis widget at the top right |
+| Turn the view | Drag empty space with the left button, drag with the middle button, Alt + left button, or drag the axis widget at the top right |
 | Zoom | Wheel |
 | Pan | Shift + drag with the middle button |
 | Undo | Ctrl + Z |

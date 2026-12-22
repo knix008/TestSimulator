@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GEOMETRY_TYPES, activeObject, cameraData, evaluatedMesh, getObject, isVisible, rotationFromQuat, rotationQuat, selectedObjects, worldBounds, worldMatrix } from '../../core/doc.js';
 import { edgeMap, faceNormal, selVSet, triangulateIndices, v3, selectionCenter } from '../../core/mesh.js';
-import { allOps, getOp, selectionPivot, touch } from '../../core/ops.js';
+import { orbitCenter } from '../../core/orbit.js';
+import { allOps, getOp, touch } from '../../core/ops.js';
 import { PROPORTIONAL_FALLOFFS, proportionalWeights } from '../../core/meshops.js';
 import { createPaintUi } from '../paintui.js';
 import { sessionTool } from '../sessiontool.js';
 import { onionFrames } from '../../core/scenes.js';
-import { NAVIGATION, clickRole, combine, dragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
+import { NAVIGATION, clickRole, combine, createAxisLock, dragAction, emptyDragAction, insideLasso, option, wheelAction } from '../../core/mouse.js';
 import { MODIFIERS } from '../../core/modifiers.js';
 import { h, replace, svg } from '../dom.js';
 import { icon } from '../icons.js';
@@ -968,12 +969,22 @@ export function createView3D(app, el, area) {
     drag = { kind: 'press', action: boxed ? (e.shiftKey ? 'select-add' : e.ctrlKey ? 'select-sub' : 'select') : action, shape: boxed ? 'box' : null, role, button: e.button, x: p.x, y: p.y, how: e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey ? 'toggle' : 'set', keys: { button: e.button, altKey: e.altKey, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey } };
     endBoxOnce();
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1) { e.preventDefault(); if (NAVIGATION.has(action)) startView(action, p); }
+    if (e.button === 1) { e.preventDefault(); if (NAVIGATION.has(action)) startView(action, p, { held: e.shiftKey }); }
   });
-  /** The view starts to turn, move or zoom. What it turns about is found once, as the drag begins. */
-  const startView = (kind, p) => {
+  /** Is there nothing to pick at this place: the floor or the background? */
+  const onNothing = (x, y) => {
+    if (app.doc.mode === 'OBJECT') return !pickObjects(x, y).length;
+    if (meshes.active() && meshes.pick(activeObject(app.doc), x, y)) return false;
+    return !castAt(x, y).intersectObjects(sync.pickables().filter((m) => m.isMesh), false).length;
+  };
+  /**
+   * The view starts to turn, move or zoom. What it turns about is found once, as the drag begins. `free`: a left drag on
+   * nothing, where Ctrl changes between turning and moving on the way. Shift pressed on the way keeps it level or upright;
+   * `held`: Shift was down from the start, where it belongs to the table.
+   */
+  const startView = (kind, p, { free = false, held = false } = {}) => {
     if (!nav.movesCamera() && (kind === 'orbit' || !nav.framed())) leaveCamera();
-    drag = { kind, x: p.x, y: p.y, about: kind === 'orbit' ? orbitPivot(p) : null };
+    drag = { kind, x: p.x, y: p.y, about: kind === 'orbit' ? orbitPivot(p) : null, free, held, lock: createAxisLock() };
   };
 
   canvas.addEventListener('pointermove', (e) => {
@@ -994,10 +1005,14 @@ export function createView3D(app, el, area) {
     if (drag.kind === 'press') {
       if (Math.hypot(p.x - drag.x, p.y - drag.y) < slack(e)) return;
       const d = drag;
-      if (NAVIGATION.has(d.action)) {
+      const free = d.shape || sessionTool.name === 'annotate' ? null : emptyDragAction(app.settings, d.keys, app.doc.mode);
+      const turns = free && onNothing(d.x, d.y) ? free : null;
+      const does = turns ?? d.action;
+      if (NAVIGATION.has(does)) {
         if (d.button === 2) rightRole = 'dragged';
-        startView(d.action, { x: d.x, y: d.y });
-        viewDrag(d.action, p.x - d.x, p.y - d.y, drag.about);
+        startView(does, { x: d.x, y: d.y }, { free: Boolean(turns), held: d.keys.shiftKey });
+        if (turns) app.status(t('Turning the view. Ctrl: move it, Shift: only level or upright. Shift + drag from the start, or B: box select', '보기 회전 중. Ctrl: 이동, Shift: 수평·수직으로만. 처음부터 Shift + 끌기나 B: 상자 선택'));
+        viewDrag(does, p.x - d.x, p.y - d.y, drag.about);
         return;
       }
       const picks = app.doc.mode === 'OBJECT' || app.doc.mode === 'EDIT' || strands.active() || bones.active();
@@ -1012,7 +1027,13 @@ export function createView3D(app, el, area) {
       if (drag.shape === 'circle') { if (drag.how === 'and') drag.how = 'sub'; circleSelect({ x: d.x, y: d.y }, drag.how); if (drag.how === 'set') drag.how = 'add'; }
     }
     if (drag.kind === 'orbit' || drag.kind === 'pan' || drag.kind === 'zoom') {
-      viewDrag(drag.kind, dx, dy, drag.about);
+      if (!e.shiftKey) drag.held = false;
+      if (drag.free) {
+        const kind = e.ctrlKey || e.metaKey ? 'pan' : 'orbit';
+        if (kind !== drag.kind) startView(kind, p, { free: true });
+      }
+      const [mx, my] = drag.kind === 'zoom' ? [dx, dy] : drag.lock(dx, dy, e.shiftKey && !drag.held);
+      if (mx || my) viewDrag(drag.kind, mx, my, drag.about);
     } else if (drag.kind === 'circle') {
       circleSelect(p, drag.how);
     } else if (drag.kind === 'region') {
@@ -1041,6 +1062,7 @@ export function createView3D(app, el, area) {
     drag = null;
     const p = local(e);
     const doc = app.doc;
+    if (d.free) app.status('');
     if (d.kind === 'press') {
       if (d.button !== 1 && meshes.click(p, d.keys)) { if (d.button === 2) rightRole = 'dragged'; } else if (d.role === 'cursor') placeCursor(p);
       else if (d.role === 'menu') { if (d.menuAt) openMenu(contextItems(), d.menuAt[0], d.menuAt[1]); } else if (d.role === 'select' && sessionTool.name !== 'annotate' && !(d.keys.altKey && nav.choose(d.how))) clickSelect({ x: d.x, y: d.y }, d.how, e.timeStamp);
@@ -1164,7 +1186,7 @@ export function createView3D(app, el, area) {
   const orbitPivot = (p) => {
     headlong = Math.cos(state.pitch * DEG) < 0 && !state.camView;
     const about = option(app.settings, 'orbitAround');
-    if (about === 'selection') return app.doc.selected.length ? new THREE.Vector3(...selectionPivot(app.doc, 'MEDIAN')) : null;
+    if (about === 'selection') { const c = orbitCenter(app.doc); return c && new THREE.Vector3(...c); }
     if (about === 'pointer' && p) {
       castAt(p.x, p.y);
       return raycaster.intersectObjects(sync.pickables().filter((m) => m.isMesh), false)[0]?.point.clone() ?? null;

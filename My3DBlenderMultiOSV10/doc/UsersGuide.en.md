@@ -4,9 +4,11 @@ My3DBlender is a 3D creation program for web browsers, Windows, macOS and Linux.
 
 It does not yet do everything Blender does. **Help › Feature Coverage** shows, item by item, what is done, partial or planned.
 
+The Windows installer first asks for a language, Korean or English. The installer continues in that language and the program starts in it. You can change it later with the language button in the toolbar or in **Preferences › Interface**. When you install again and keep the user data, only the preferences go back to their defaults; recent files, keys, your themes and presets, add-ons and the AI connection stay.
+
 ## The start screen
 
-The program opens with the start screen and a window asking whether to run the tutorial. **Run the Tutorial** starts a step-by-step course inside the window. It shows where to look, ticks itself off as you work, and **Do It for Me** moves on for you. **Help › Tutorial** starts it again at any time. Turning off **Show this at startup** in that window stops it coming back, and **Preferences › Start and Tutorial** turns it on again. The **Start** button right of the name in the top bar opens and closes it at any time. Translucent cards sit on a moving background, and the screen scrolls when they do not fit.
+The program opens with the start screen and a window asking whether to run the tutorial. That window appears on the start screen only and closes when you leave it. **Run the Tutorial** starts a step-by-step course inside the window. It shows where to look, ticks itself off as you work, and **Do It for Me** moves on for you. **Help › Tutorial** starts it again at any time. Turning off **Show this at startup** in that window stops it coming back, and **Preferences › Start and Tutorial** turns it on again. The **Start** button right of the name in the top bar opens and closes it at any time. Translucent cards sit on a moving background, and the screen scrolls when they do not fit.
 
 ![The start screen](images/en/start.png)
 
@@ -36,7 +38,7 @@ The `sample` folder holds samples by level. Choose one from the level groups in 
 
 ## The screen
 
-The bar at the top has the File, Edit, Render, Window and Help menus, the workspace tabs, and the language, theme, preferences and about buttons. Each menu title has a coloured icon, and so has every row of the menus and their submenus. The buttons of every toolbar, area header and tab bar draw their icons in colour by kind too (a pressed button follows its own text colour, so the icon reads on the accent). Below it are the **Tools & Library** panel on the left and the editor areas on the right, and at the bottom the status bar.
+The title bar at the top has the File, Edit, Render, Window and Help menus and, left of Minimize, **buttons that fold and unfold the left, bottom and right panels**. The toolbar below it has the workspace tabs and, at the right end, the scene, theme, language, preferences and about buttons. In a narrow window the tabs show icons only, except the current one. The red button on each panel does the same, and on a folded panel it stays at the top of the strip (at the right end for the bottom panel). Each menu title has a coloured icon, and so has every row of the menus and their submenus. The buttons of every toolbar, area header and tab bar draw their icons in colour by kind too (a pressed button follows its own text colour, so the icon reads on the accent). Below it are the **Tools & Library** panel on the left and the editor areas on the right, and at the bottom the status bar.
 
 ### Areas and properties
 
@@ -50,7 +52,7 @@ The bar at the top has the File, Edit, Render, Window and Help menus, the worksp
 
 ### The Tools & Library panel
 
-It is on the left of every workspace. The **‹** button in its header folds it to a thin strip and back, and typing in the search box at the top keeps only what matches. A click on a section's title folds it, and the panel remembers. Items that cannot be used now (a modifier with no object selected, say) are dimmed.
+It is on the left of every workspace. The red button in its header folds it to a thin strip and back, and typing in the search box at the top keeps only what matches. A click on a section's title folds it, and the panel remembers. Items that cannot be used now (a modifier with no object selected, say) are dimmed.
 
 | Section | What is in it | How to use it |
 |---|---|---|
@@ -86,8 +88,9 @@ The button at the top left of an area changes its editor type. Right-click an ar
 
 | Action | Input |
 |---|---|
-| Turn the view | Drag with the right button, the middle button, Alt + left button, or drag the axis widget at the top right |
-| Pan | Shift + drag with the right or middle button, or drag the hand button |
+| Turn the view | **Drag empty space or the floor with the left button**, drag with the right button, the middle button, Alt + left button, or drag the axis widget at the top right |
+| Pan | **Ctrl + drag empty space or the floor with the left button**, Shift + drag with the right or middle button, or drag the hand button |
+| Only level or upright | Press Shift after starting to turn or pan |
 | Zoom | Wheel, Ctrl + drag with the right or middle button, or drag the magnifier button |
 | Touchpad | Pinch with two fingers to zoom, slide two fingers to orbit |
 | Front, right, top view | Numpad 1, 3, 7 (with Ctrl: the opposite side) |
@@ -99,11 +102,11 @@ The button at the top left of an area changes its editor type. Right-click an ar
 
 While orbiting, panning or moving with G, R or S, the pointer goes on from the other side when it reaches the edge of the 3D view. This works on the desktop only and can be turned off with **Keep going past the edge (desktop)** in Preferences. **Select All** and **Deselect All** change only visible objects; hidden objects keep their selection. When F12 renders and no Image Editor is open, a **Render Result** window opens.
 
-The right button opens the menu when it is pressed without dragging. Clicking the same place again selects what lies behind, and clicking empty space deselects. Every fifth grid line is a heavier one, and zooming redraws the grid with its spacing changed five times over. The grid is always drawn behind the shapes, and looking along an axis it stands across the view. The right column and the side panels fold and unfold with the arrow in their heading. Z opens a round menu of shading modes. The search box at the top of the Properties editor finds settings on the current tab. In Edit Mode, K is the knife: click along the cut and press Enter, and C cuts through to the far side. Shift+Tab turns snapping on and off, and the menu beside it chooses vertex, edge, face or object centre. **Preferences › Mouse and Selection** changes what the mouse does: choose a ready-made style, or set each button with Shift, Ctrl and Alt in the table yourself. The select button, the shape a drag selects with (box, lasso or circle) and the pick distance are there too, with a patch at the side to try them on. How the view turns, what it turns around and the speeds are on the **Navigation** page. On a touchpad, drag the axis widget at the top right, or the hand and magnifier buttons. Clicking an axis looks along it. The buttons on the right of the header choose wireframe, solid, material preview or rendered shading.
+The right button opens the menu when it is pressed without dragging. Clicking the same place again selects what lies behind, and clicking empty space deselects. Every fifth grid line is a heavier one, and zooming redraws the grid with its spacing changed five times over. The grid is always drawn behind the shapes, and looking along an axis it stands across the view. The right column and the side panels fold and unfold with the arrow in their heading. Z opens a round menu of shading modes. The search box at the top of the Properties editor finds settings on the current tab. In Edit Mode, K is the knife: click along the cut and press Enter, and C cuts through to the far side. Shift+Tab turns snapping on and off, and the menu beside it chooses vertex, edge, face or object centre. **Preferences › Mouse and Selection** changes what the mouse does: choose a ready-made style, or set each button with Shift, Ctrl and Alt in the table yourself. The select button, the shape a drag selects with (box, lasso or circle) and the pick distance are there too, with a patch at the side to try them on. The view turns around the selection, or around the middle of the view when nothing is selected. To turn around the middle of the view or what is under the pointer instead, use **Turn Around** on the **Navigation** page. The style and the speeds are there too. On a touchpad, drag the axis widget at the top right, or the hand and magnifier buttons. Clicking an axis looks along it. The buttons on the right of the header choose wireframe, solid, material preview or rendered shading.
 
 ## Objects
 
-Click with the left button to select; hold Shift to add to the selection. Drag from an empty spot for box select. Shift + right button places the 3D cursor, and new objects appear there.
+Click with the left button to select; hold Shift to add to the selection. For box select press B and drag, Shift + drag (adds), or drag from an object. In Object Mode a drag on empty space turns the view. To have that in Edit and Pose Mode too, or to go back to box select, use **Left Drag on Empty Space** in **Preferences › Mouse and Selection**. When the selection shape is a lasso or a circle, a drag on empty space selects. Shift + right button places the 3D cursor, and new objects appear there.
 
 | Action | Input |
 |---|---|
@@ -147,7 +150,7 @@ The same thing drawn many times without making copies. Change the original and t
 
 ### Several scenes
 
-The scene button at the right of the top bar makes a new scene, copies this one, deletes one and switches between them. Scenes share materials and images.
+The scene button at the right of the toolbar makes a new scene, copies this one, deletes one and switches between them. Scenes share materials and images.
 
 ### Outliner and collections
 
@@ -625,7 +628,7 @@ Every operator in the menus can be called through `bpy.ops`.
 
 ### Working with an AI
 
-Choose an AI from the **AI** list in the top bar and it connects at once. When something is missing, a window asks for it: a key, an address, signing in or installing.
+Choose an AI in **Preferences › AI** and it connects at once. When something is missing, a window asks for it: a key, an address, signing in or installing.
 
 | AI | What it needs |
 |---|---|

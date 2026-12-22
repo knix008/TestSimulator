@@ -45,7 +45,7 @@ const WHEEL_ROW = ['zoom', 'pan-y', 'pan-x', 'frame'];
 export const MOUSE_PRESETS = {
   standard: {
     en: 'Standard', ko: '기본', select: 'left',
-    tipEn: 'Left selects, right or middle drag turns the view. Works with any mouse.', tipKo: '왼쪽은 선택, 오른쪽·가운데 끌기는 보기 회전. 어떤 마우스에서도 됩니다.',
+    tipEn: 'Left selects, right or middle drag turns the view, and so does a left drag on empty space. Works with any mouse.', tipKo: '왼쪽은 선택, 오른쪽·가운데 끌기는 보기 회전. 빈 곳은 왼쪽으로 끌어도 회전합니다. 어떤 마우스에서도 됩니다.',
     bindings: table(SELECT_ROW, VIEW_ROW, VIEW_ROW, WHEEL_ROW),
   },
   classic: {
@@ -78,8 +78,8 @@ export const MOUSE_PRESETS = {
 /** Every option of the mouse besides the table, with its default. */
 export const MOUSE_DEFAULTS = {
   mousePreset: 'standard', mouseBindings: null, selectButton: 'left',
-  selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
-  orbitStyle: 'turntable', orbitAround: 'view', zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
+  emptyDrag: 'object', selectShape: 'box', circleRadius: 30, selectRadius: 14, dragThreshold: 4, clickEmptyDeselects: true, cycleOverlaps: true, doubleClickEdit: true, shiftRightCursor: true, wrapPointer: true,
+  orbitStyle: 'turntable', orbitAround: 'selection', zoomToPointer: true, zoomAxis: 'vertical', invertZoom: false, invertOrbitX: false, invertOrbitY: false,
   orbitSpeed: 100, panSpeed: 100, zoomSpeed: 100, smoothView: 200,
 };
 export const option = (settings, key) => settings[key] ?? MOUSE_DEFAULTS[key];
@@ -148,6 +148,36 @@ export function dragAction(settings, e) {
   if (e.altKey && action === 'orbit') return e.shiftKey ? 'pan' : e.ctrlKey ? 'zoom' : 'orbit';
   return action;
 }
+
+/**
+ * A left drag that begins on nothing (the floor, the background): 'orbit', with Ctrl 'pan', or null where it selects as the
+ * table says. Shift + drag and B still select there. It gives way to a table of the user's own, and to a lasso or circle
+ * chosen to select with. `emptyDrag`: 'object' (Object Mode only), 'all' (Edit and Pose Mode too), 'select' (never).
+ */
+export function emptyDragAction(settings, keys, mode) {
+  const where = option(settings, 'emptyDrag');
+  if (keys.button !== 0 || keys.altKey || keys.shiftKey || option(settings, 'selectShape') !== 'box') return null;
+  if (!(mode === 'OBJECT' ? where !== 'select' : where === 'all')) return null;
+  const b = bindingsOf(settings);
+  if (keys.ctrlKey) return b['CTRL+LEFT'] === 'select-sub' ? 'pan' : null;
+  return b.LEFT === 'select' ? 'orbit' : null;
+}
+
+/** Holds a drag to straight across or straight up and down while `on`: the way it first goes decides, afresh each time. */
+export function createAxisLock(least = 4) {
+  let [axis, x, y] = [null, 0, 0];
+  return (dx, dy, on) => {
+    if (!on) { [axis, x, y] = [null, 0, 0]; return [dx, dy]; }
+    if (!axis) {
+      x += dx; y += dy;
+      if (Math.max(Math.abs(x), Math.abs(y)) < least) return [0, 0];
+      axis = Math.abs(x) >= Math.abs(y) ? 'x' : 'y';
+      return axis === 'x' ? [x, 0] : [0, y];
+    }
+    return axis === 'x' ? [dx, 0] : [0, dy];
+  };
+}
+
 export function wheelAction(settings, e, pinch = e.ctrlKey && Math.abs(e.deltaY) < 50 && e.deltaMode === 0 && !Number.isInteger(e.deltaY)) {
   // A pinch on a touchpad arrives as Ctrl + wheel with small steps: always a zoom.
   if (pinch) return 'zoom';

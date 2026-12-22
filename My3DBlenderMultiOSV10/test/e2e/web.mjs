@@ -315,6 +315,84 @@ await test('the top bar fits: nothing is cut off at the measured minimum width',
   assert(narrow.overflow <= 0, `overflow at the minimum: ${narrow.overflow}`);
   assert(narrow.page <= 0, `page scrolls sideways: ${narrow.page}`);
 });
+await test('Bars: the panel buttons are left of the window buttons, the tools are at the right end of the toolbar, and none is ever cut', async () => {
+  const look = () => js(`(() => {
+    const r = (id) => { const b = document.querySelector('[data-testid=' + id + ']').getBoundingClientRect(); return [b.left, b.right, b.top, b.height]; };
+    const inside = (id, bar) => Boolean(document.querySelector(bar + ' [data-testid=' + id + ']'));
+    const tools = ['scene-menu', 'theme-next', 'theme', 'language', 'settings', 'about'];
+    const folds = ['fold-left', 'fold-bottom', 'fold-right'];
+    return { tools: tools.map(r), folds: folds.map(r), inBar: tools.every((x) => inside(x, '[data-testid=ws-bar]')), inTop: folds.every((x) => inside(x, '[data-testid=topbar]')), end: innerWidth, compact: document.querySelector('.ws-bar').classList.contains('compact'),
+      tabs: [...document.querySelectorAll('.ws-tab')].at(-1).getBoundingClientRect().right, plus: r('ws-add')[1] };
+  })()`);
+  const min = await js('window.__my3d.minWidth');
+  for (const width of [1600, min]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    const m = await look();
+    assert(m.inBar && m.inTop, 'each in its bar');
+    for (const list of [m.tools, m.folds]) {
+      eq([new Set(list.map((x) => x[2])).size, new Set(list.map((x) => x[3])).size], [1, 1], 'one line, one height');
+      for (let i = 1; i < list.length; i++) assert(list[i][0] >= list[i - 1][1] - 0.5, `${width}: in order, none over another`);
+      const gap = m.end - list.at(-1)[1];
+      assert(gap >= 0 && gap < 12, `${width}: at the right end: ${gap}`);
+    }
+    assert(m.plus <= m.tools[0][0] && m.tabs <= m.tools[0][0], `${width}: the tabs stop before the tools`);
+    const rows = await js("['outliner', 'properties', 'timeline'].map((x) => { const f = document.querySelector('[data-testid=area-' + x + '] .area-fold').getBoundingClientRect(); const e = document.querySelector('[data-testid=editor-switch-' + x + ']').getBoundingClientRect(); return Math.abs(f.top + f.height / 2 - e.top - e.height / 2) < 4; })");
+    eq(rows, [true, true, true], `${width}: the fold buttons stand on the first line of their headers`);
+    await cdp.screenshot(path.join(shots, `bars-${width === 1600 ? 'wide' : 'narrow'}.png`));
+  }
+  assert((await look()).compact, 'at the least width the tabs are icons');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
+  await sleep(200);
+  assert(!(await look()).compact, 'and names again');
+});
+await test('Panels: the three buttons of the title bar fold and unfold the left, bottom and right panel; the strips keep the button first', async () => {
+  await click('ws-layout');
+  await frame();
+  const state = () => js("['fold-left', 'fold-bottom', 'fold-right'].map((x) => { const b = document.querySelector('[data-testid=' + x + ']'); return b.disabled ? 'none' : b.classList.contains('folded') ? 'folded' : 'open'; })");
+  eq(await state(), ['open', 'open', 'open'], 'all open');
+  const red = await js("['side-fold-library', 'bottom-collapse-timeline', 'side-collapse-outliner'].map((x) => { const s = document.querySelector('[data-testid=' + x + '] svg'); return [getComputedStyle(s).color, s.dataset.icon]; })");
+  // Level with each other and with every icon beside them, and as far from the panel's edge.
+  const levels = (ids) => js(`${JSON.stringify(ids)}.map((x) => { const b = document.querySelector('[data-testid=' + x + ']'); const y = (s) => { const q = s.getBoundingClientRect(); return q.y + q.height / 2; }; const own = y(b.querySelector('svg')); return [own, Math.max(...[...b.parentElement.querySelectorAll('svg')].filter((s) => s.getBoundingClientRect().width).map((s) => Math.abs(y(s) - own))), b.parentElement.getBoundingClientRect().right - b.getBoundingClientRect().right]; })`);
+  const open = await levels(['side-fold-library', 'side-collapse-outliner', 'side-collapse-properties', 'bottom-collapse-timeline']);
+  assert(Math.abs(open[0][0] - open[1][0]) < 0.6 && open.every(([, off, gap]) => off < 0.6 && Math.abs(gap - open[1][2]) < 0.6), `level: ${JSON.stringify(open)}`);
+  eq(red, [['rgb(239, 68, 68)', 'panel-left'], ['rgb(239, 68, 68)', 'panel-bottom'], ['rgb(239, 68, 68)', 'panel-right']], 'the pictures of the title bar, in red');
+  for (const x of ['left', 'bottom', 'right']) await click(`fold-${x}`);
+  await sleep(100);
+  eq(await state(), ['folded', 'folded', 'folded'], 'all folded');
+  assert(await exists('side-strip') && await exists('bottom-strip') && !(await exists('area-timeline')), 'strips are left');
+  const first = await js("['side-panel-library', 'side-strip'].map((x) => { const p = document.querySelector('[data-testid=' + x + ']'); const b = p.querySelector('.side-fold').getBoundingClientRect(); return [Math.round(b.top - p.getBoundingClientRect().top), [...p.querySelectorAll('svg')].every((s) => s.closest('.side-fold') || !s.getBoundingClientRect().width || s.getBoundingClientRect().top >= b.bottom - 1)]; })");
+  assert(first.every(([top, over]) => top <= 6 && over), `the button is at the top: ${JSON.stringify(first)}`);
+  const strips = await js("['side-panel-library', 'side-strip'].map((x) => [...document.querySelectorAll('[data-testid=' + x + '] svg')].filter((s) => s.getBoundingClientRect().width).map((s) => { const q = s.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }).sort((a, b) => a[1] - b[1]))");
+  assert([0, 1].every((i) => Math.abs(strips[0][i][1] - strips[1][i][1]) < 0.6) && strips.every((list) => list.every(([x]) => Math.abs(x - list[0][0]) < 0.6)), `the strips are level: ${JSON.stringify(strips)}`);
+  await cdp.screenshot(path.join(shots, 'panels-folded.png'));
+  // Back from the strips and from the title bar.
+  await click('bottom-expand');
+  await sleep(60);
+  assert(await exists('area-timeline'), 'the bottom panel is back');
+  await click('bottom-collapse-timeline');
+  await sleep(60);
+  assert(await exists('bottom-strip'), 'its own button folds it');
+  for (const x of ['left', 'bottom', 'right']) await click(`fold-${x}`);
+  await sleep(100);
+  eq(await state(), ['open', 'open', 'open'], 'open again');
+  // Without a panel at the bottom there is nothing to press; two columns fold together.
+  await click('ws-modeling');
+  await sleep(80);
+  eq((await state())[1], 'none', 'nothing at the bottom');
+  await click('ws-scripting');
+  await sleep(80);
+  await click('fold-bottom');
+  await sleep(80);
+  eq(await js("document.querySelectorAll('[data-testid=bottom-strip]').length"), 2, 'both columns');
+  await click('fold-bottom');
+  await sleep(80);
+  await js('window.__my3d.showStart({ still: true })');
+  eq(await state(), ['none', 'none', 'none'], 'nothing to fold on the start screen');
+  await js('window.__my3d.hideStart()');
+  await click('ws-layout');
+  await sleep(80);
+});
 await test('language button switches the interface to Korean and back', async () => {
   await click('language');
   assert((await js("document.querySelector('[data-testid=menu-file]').textContent")) !== 'File', 'still English');
@@ -443,6 +521,7 @@ await test('click selects an object, Shift adds, empty space deselects, box sele
   await press('Escape');
   await cdp.click(r.x + 300, r.y + r.h - 40);
   await frame();
+  await press('b');
   await cdp.drag([p.x - 60, p.y - 60], [p.x + 60, p.y + 60]);
   await frame();
   assert((await doc('doc.selected.map((id) => doc.objects.find((o) => o.id === id).name)')).includes('Cube'), 'box selected the cube');
@@ -2415,12 +2494,12 @@ await test('Samples: the Menu card opens the gallery window above the start scre
   await js('window.__my3d.hideStart()');
 });
 await test('Tutorial picture: the startup question shows what the tutorial makes, and the tutorial shows the same picture at its first step', async () => {
-  await js('window.__my3d.askTutorial()');
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-ask-picture]')?.naturalWidth > 0"), 4000);
   const asked = await js("document.querySelector('[data-testid=tutorial-ask-picture]').src");
   assert(asked.endsWith('/tutorial/result.png'), asked);
   await click('tutorial-ask-later');
-  await js('window.__my3d.fileSaved(); window.__my3d.startTutorial()');
+  await js('window.__my3d.hideStart(); window.__my3d.fileSaved(); window.__my3d.startTutorial()');
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-picture] img')?.naturalWidth > 0"), 4000);
   eq(await js("document.querySelector('[data-testid=tutorial-picture] img').src"), asked, 'the same picture in the tutorial');
   assert((await js("document.querySelector('[data-testid=tutorial-picture] figcaption').textContent")).length > 3, 'with a caption');
@@ -2428,7 +2507,15 @@ await test('Tutorial picture: the startup question shows what the tutorial makes
   await frame();
 });
 await test('Tutorial popup: it offers the tutorial, and its check box and Preferences both decide whether it comes back', async () => {
-  await js('window.__my3d.settings.askTutorial = true; window.__my3d.askTutorial()');
+  // Only over the start screen: nothing in the workspace, and it goes when the start screen does.
+  await js('window.__my3d.settings.askTutorial = true; window.__my3d.hideStart(); window.__my3d.askTutorial()');
+  await sleep(300);
+  assert(!(await exists('tutorial-ask')), 'not over the workspace');
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
+  await waitFor(() => exists('tutorial-ask'), 4000);
+  await js('window.__my3d.hideStart()');
+  await waitFor(async () => !(await exists('tutorial-ask')), 4000);
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
   await waitFor(() => exists('tutorial-ask'), 4000);
   for (const id of ['tutorial-ask-run', 'tutorial-ask-later', 'tutorial-ask-show']) assert(await exists(id), id);
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-ask-picture]').naturalWidth > 0"), 4000);
@@ -2446,6 +2533,7 @@ await test('Tutorial popup: it offers the tutorial, and its check box and Prefer
   await click('tutorial-ask-later');
   await frame();
   assert(!(await exists('tutorial-ask')), 'closed');
+  await js('window.__my3d.hideStart()');
   await click('settings');
   await waitFor(() => exists('dialog-settings'), 3000);
   await click('pref-tab-start');
@@ -2805,14 +2893,77 @@ await test('Mouse: clicks select, Shift adds, Ctrl removes, the same spot again 
   eq(await doc('doc.mode'), 'EDIT', 'a double click edits');
   await op('object.editmode_toggle');
 });
+await test('Mouse: a left drag on the floor turns the view, with Ctrl moves it, and Shift on the way keeps it straight; on an object it selects', async () => {
+  const at = await threeCubes();
+  const e = at.empty;
+  const look = async () => { const v = await viewState(); return { yaw: v.yaw, pitch: v.pitch, target: v.target }; };
+  const moved = (a, b) => Math.hypot(...a.target.map((c, i) => c - b.target[i]));
+  const before = await names();
+  await js("window.__my3d.settings.orbitAround = 'view'"); // the middle of the view: a turn then leaves the target alone
+  const v0 = await look();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 25]]);
+  const v1 = await look();
+  assert(Math.abs(v1.yaw - v0.yaw) > 5 && Math.abs(v1.pitch - v0.pitch) > 2, 'it turns both ways');
+  assert(moved(v0, v1) < 1e-6, 'and does not move');
+  await js('delete window.__my3d.settings.orbitAround');
+  eq(await names(), before, 'the selection stays');
+  // Ctrl from the start moves the view. Up on the screen has nothing to do with left and right there.
+  const still = async () => { await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.setView(0, 0); v.state.target = [0, 0, 0]; v.draw(); })()"); await frame(); };
+  await still();
+  const v2 = await look();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 25]], 'left', 2);
+  const v3 = await look();
+  assert(moved(v2, v3) > 0.1 && v3.yaw === v2.yaw && v3.pitch === v2.pitch, 'Ctrl moves it');
+  assert(Math.abs(v3.target[0]) > 0.05 && Math.abs(v3.target[2]) > 0.05, 'across and up');
+  // Keys pressed on the way: Shift holds it to one direction, Ctrl changes to moving.
+  const way = async (steps) => {
+    await still();
+    await mouseTo('mouseMoved', e.x, e.y);
+    await mouseTo('mousePressed', e.x, e.y, { button: 'left' });
+    let [x, y] = [e.x, e.y];
+    for (const [dx, dy, modifiers] of steps) { x += dx; y += dy; await mouseTo('mouseMoved', x, y, { button: 'left', modifiers }); }
+    const held = await look();
+    await mouseTo('mouseReleased', x, y, { button: 'left' });
+    await frame();
+    return held;
+  };
+  const level = await way([[8, 0, 0], [20, 6, 8], [20, 6, 8]]);
+  assert(Math.abs(level.yaw) > 10 && Math.abs(level.pitch) < 1e-6, `level: ${JSON.stringify(level)}`);
+  const upright = await way([[0, 8, 0], [6, 20, 8], [6, 20, 8]]);
+  assert(Math.abs(upright.pitch) > 10 && Math.abs(upright.yaw) < 1e-6, `upright: ${JSON.stringify(upright)}`);
+  const across = await way([[8, 0, 2], [20, 6, 10], [20, 6, 10]]);
+  assert(Math.abs(across.target[0]) > 0.1 && Math.abs(across.target[2]) < 1e-6, `straight across: ${JSON.stringify(across)}`);
+  // On an object the drag selects; a click on the floor deselects.
+  await still();
+  const s0 = await look();
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 15, at.right.y + 15], [at.right.x + 40, at.right.y + 40]]);
+  eq(await look(), s0, 'the view stays');
+  eq(await names(), ['R'], 'a box from the object');
+  await cdp.click(e.x, e.y);
+  await frame();
+  eq(await names(), [], 'a click on the floor deselects');
+  // The choice in Preferences.
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-emptyDrag'), 3000);
+  await js("(() => { const s = document.querySelector('[data-testid=pref-emptyDrag]'); s.value = 'select'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await cdp.screenshot(path.join(shots, 'preferences-mouse-empty.png'));
+  await press('Escape');
+  await frame();
+  await dragPath([[at.right.x - 70, at.right.y - 70], [at.right.x, at.right.y], [at.right.x + 70, at.right.y + 70]]);
+  eq(await names(), ['R'], 'a box again');
+  eq(await look(), s0, 'and the view stays');
+  await js('delete window.__my3d.settings.emptyDrag');
+});
 await test('Mouse: box, lasso and circle; add and take away; B and C keys', async () => {
   const at = await threeCubes();
   await op('object.select_all', { action: 'DESELECT' });
   const around = (p, r = 70) => [[p.x - r, p.y - r], [p.x, p.y], [p.x + r, p.y + r]];
+  await press('b');
   await dragPath(around(at.right));
   eq(await names(), ['R'], 'a box');
   await dragPath(around(at.left), 'left', 8);
   eq(await names(), ['Behind', 'L', 'R'], 'Shift: more');
+  await press('b');
   await dragPath(around(at.right), 'left', 2);
   eq(await names(), ['Behind', 'L'], 'Ctrl: less');
   await js("window.__my3d.settings.selectShape = 'lasso'");
@@ -2866,13 +3017,28 @@ await test('Navigation: zoom keeps the pointer, turning goes round the selection
   assert(far > 0.5 && Math.abs(near.x - at.right.x) < 25, `what is under the pointer stays: ${near.x} against ${at.right.x}`);
   await threeCubes();
   await cdp.click(at.right.x, at.right.y);
-  await js("window.__my3d.settings.orbitAround = 'selection'");
+  eq(await js('window.__my3d.settings.orbitAround ?? null'), null, 'nobody chose it: it is what the program does');
   const before = await screenPos([3, 0, 0]);
   await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 60, at.empty.y], [at.empty.x + 120, at.empty.y]], 'right');
   const after = await screenPos([3, 0, 0]);
   assert(Math.hypot(after.x - before.x, after.y - before.y) < 2, 'the selection stays where it is on screen');
   assert(Math.abs((await viewState()).yaw) > 20, 'while the view turns');
-  await js("delete window.__my3d.settings.orbitAround; window.__my3d.settings.orbitStyle = 'trackball'");
+  // Nothing selected, or the middle of the view chosen in Preferences: the target stays where it is.
+  const target = async () => (await viewState()).target;
+  const turn = () => dragPath([[at.empty.x, at.empty.y], [at.empty.x + 60, at.empty.y], [at.empty.x + 120, at.empty.y]], 'right');
+  const same = (a, b) => Math.hypot(...a.map((c, i) => c - b[i])) < 1e-6;
+  await js("window.__my3d.settings.orbitAround = 'view'");
+  let t0 = await target();
+  await turn();
+  assert(same(await target(), t0), 'round the middle of the view');
+  await js('delete window.__my3d.settings.orbitAround');
+  await turn();
+  assert(!same(await target(), t0), 'round the selection again');
+  await op('object.select_all', { action: 'DESELECT' });
+  t0 = await target();
+  await turn();
+  assert(same(await target(), t0), 'nothing selected: round the middle of the view');
+  await js("window.__my3d.settings.orbitStyle = 'trackball'");
   await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 40, at.empty.y + 60], [at.empty.x + 120, at.empty.y + 90], [at.empty.x + 200, at.empty.y + 10]], 'right');
   assert(Math.abs((await viewState()).roll) > 1, 'a trackball rolls');
   await js('delete window.__my3d.settings.orbitStyle');
@@ -2914,31 +3080,38 @@ const aiHttp = http.createServer(async (request, response) => {
 await new Promise((resolve) => { aiHttp.listen(0, '127.0.0.1', resolve); });
 const aiUrl = `http://127.0.0.1:${aiHttp.address().port}`;
 const aiOff = () => js("(() => { const a = window.__my3d; a.ai.disconnect(); a.assistant.talk.clear(); a.toggleAssistant(false); sessionStorage.clear(); })()");
-const aiReady = async () => { await js(`(() => { const a = window.__my3d; a.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; a.ai.config({ id: 'ollama' }).model = ''; })()`); await menu('ai-pick', 'ai-pick-ollama'); await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000); };
+const aiReady = async () => { await js(`(() => { const a = window.__my3d; a.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; a.ai.config({ id: 'ollama' }).model = ''; })()`); await js("void window.__my3d.ai.select('ollama')"); await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000); };
 const answerWith = (code) => `Here it is.\n\`\`\`python\n${code}\n\`\`\``;
 const typeText = async (id, text) => { await click(id); await cdp.send('Input.insertText', { text }); await frame(); };
 
-await test('AI: choosing one in the top bar connects to it, and the model can be changed', async () => {
-  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'nothing is chosen at first');
-  await click('ai-pick');
-  eq(await js("['ollama','claude','claude-code','cursor','openai','gemini','custom'].every((x) => document.querySelector('.menu [data-testid=ai-pick-' + x + ']'))"), true, 'all are listed');
-  await cdp.screenshot(path.join(shots, 'ai-menu.png'));
-  await js('window.__my3d.closeMenus()');
-  await aiReady();
+await test('AI: choosing one in the Preferences connects to it, and the model can be changed; the title bar has nothing of it', async () => {
+  eq(await js("document.querySelectorAll('.topbar [data-icon=ai], .ws-bar [data-icon=ai]').length"), 0, 'no AI button in the bars');
+  await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.ai.config({ id: 'ollama' }).model = ''; window.__my3d.openSettings('ai')`);
+  await waitFor(() => exists('pref-ai-provider'), 3000);
+  const pick = (id, value) => js(`(() => { const s = document.querySelector('[data-testid=${id}]'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  eq(await js("['', 'ollama', 'claude', 'openai', 'gemini', 'custom'].every((x) => [...document.querySelector('[data-testid=pref-ai-provider]').options].some((o) => o.value === x))"), true, 'all are listed');
+  eq(await js("document.querySelector('[data-testid=pref-ai-provider]').value"), '', 'nothing is chosen at first');
+  await pick('pref-ai-provider', 'ollama');
+  await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000);
   eq(await js("[window.__my3d.ai.state.models, window.__my3d.settings.ai.providers.ollama.model]"), [['tiny:1b', 'little-coder:7b'], 'little-coder:7b'], 'models that can chat');
-  eq(await js("document.querySelector('[data-testid=ai-pick]').textContent"), 'Ollama', 'the button names it');
-  await click('ai-pick');
-  await click('ai-models');
-  const r = await waitFor(() => js("(() => { const x = [...document.querySelectorAll('.menu[data-level=\"1\"] .menu-item')].find((e) => e.textContent.includes('tiny')); if (!x) return null; const q = x.getBoundingClientRect(); return { x: q.x + 20, y: q.y + q.height / 2 }; })()"), 3000);
-  await cdp.click(r.x, r.y);
+  await frame();
+  await cdp.screenshot(path.join(shots, 'ai-preferences.png'));
+  await pick('pref-ai-model', 'tiny:1b');
   eq(await js('window.__my3d.settings.ai.providers.ollama.model'), 'tiny:1b', 'the other model');
-  await menu('ai-pick', 'ai-disconnect');
-  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'off again');
+  await click('pref-ai-open');
+  eq(await js('window.__my3d.settings.aiOpen'), true, 'the assistant opens from there');
+  await click('pref-ai-disconnect');
+  eq(await js('[window.__my3d.ai.state.status, window.__my3d.settings.ai.provider]'), ['off', null], 'off again');
+  await press('Escape');
+  await click('ai-settings');
+  await waitFor(() => exists('pref-ai-provider'), 3000);
+  await press('Escape');
+  await frame();
   await aiOff();
 });
 await test('AI: a missing key is asked for in a window, and a wrong one is said there', async () => {
   await js(`window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)}`);
-  await menu('ai-pick', 'ai-pick-openai');
+  await js("void window.__my3d.ai.select('openai')");
   await waitFor(() => exists('ai-key'), 5000);
   await typeText('ai-key', 'bad-key');
   await click('ai-prompt-ok');

@@ -142,7 +142,8 @@ export function createAiPanel(app, { allowed }) {
   const drawState = () => {
     const p = ai.current();
     replace(state, h('span', { className: 'ai-dot', dataset: { state: ai.state.status } }),
-      h('span', { className: 'ai-state', title: ai.statusText() }, p ? `${ai.nameOf(p)} · ${ai.state.status === 'ready' ? ai.modelName(p, ai.config(p).model) : ai.statusText()}` : t('Choose an AI in the top bar', '위쪽 도구 모음에서 AI를 선택하세요')));
+      h('span', { className: 'ai-state', title: ai.statusText() }, p ? `${ai.nameOf(p)} · ${ai.state.status === 'ready' ? ai.modelName(p, ai.config(p).model) : ai.statusText()}` : t('Choose an AI in Preferences', '환경 설정에서 AI를 선택하세요')),
+      h('button', { type: 'button', className: 'icon-btn', title: t('AI Settings', 'AI 설정'), dataset: { testid: 'ai-settings' }, onClick: () => app.openSettings('ai') }, icon('settings', 13)));
     drawFoot();
   };
   ai.onChange(drawState);

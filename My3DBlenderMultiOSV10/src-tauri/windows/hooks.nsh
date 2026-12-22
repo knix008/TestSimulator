@@ -23,14 +23,22 @@
 ;  3. Kept data: the preferences of the previous installation are reset. They
 ;     live in the WebView2 profile, which an installer cannot edit, so after
 ;     installing a marker is left in %APPDATA%\com.shkwon.my3dblender\install-reset
-;     and the window place is deleted. The next start resets theme, fonts,
-;     panels, units, colour map and editor options, and keeps the recent files
-;     (window_state.rs, resetForNewInstall in src/core/settings.js).
+;     and the window place is deleted. The next start resets the preferences and
+;     keeps the recent files and what the user made or connected: keys, themes,
+;     presets, add-ons, the AI connection (window_state.rs, applyInstallReset in
+;     src/core/newinstall.js). Not after a silent or passive installation.
 ; Shortcuts: a "Shortcuts" page before the Start menu folder page lets the user
 ;  choose a desktop shortcut and a Start menu shortcut (both checked). Without
 ;  the Start menu one the folder page is skipped; the desktop one replaces the
 ;  template's check box on the finish page. Silent (/S) and passive (/P)
 ;  installs keep Tauri's behaviour (both, or none with /NS).
+; Language: the selector opens at every installation with both languages. The template
+;  remembers the last choice in the registry, and NSIS then skips the selector unless
+;  MUI_LANGDLL_ALWAYSSHOW is defined; without MUI_LANGDLL_ALLLANGUAGES it also hides languages
+;  outside the system's code page. The choice goes to
+;  %APPDATA%\com.shkwon.my3dblender\install-language, which the next start reads (once): the
+;  program opens in the language of the installation. Silent and passive installs choose nothing
+;  and write nothing, so an update keeps the user's language.
 ; After installing:
 ;  4. .my3d projects get their own icon (project.ico),
 ;     not the app icon.
@@ -56,6 +64,12 @@
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
 
+; The language selector: always asked, always both languages. Its text has room for two short lines.
+!define MUI_LANGDLL_ALWAYSSHOW
+!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_WINDOWTITLE "언어 / Language"
+!define MUI_LANGDLL_INFO "설치와 프로그램에 사용할 언어$\nInstaller and program language"
+
 ; Every define can be set beforehand (the hook test points them at a fake installation).
 !define /IfNDef MUM_NAME "My3DBlender"
 !define /IfNDef MUM_EXE "My3DBlender.exe"
@@ -78,6 +92,8 @@ LangString MumAskReinstall 1042 "이전에 설치한 My3DBlender 가 있습니�
 LangString MumAskReinstall 1033 "An earlier My3DBlender is installed.$\n$R9$\n$\nRemove the earlier program completely and install again?$\n$\nYes: remove the earlier program and its shortcuts, then install. The next question decides about the user data.$\nNo: stop the installation."
 LangString MumWv2Failed 1042 "My3DBlender 에 필요한 WebView2 런타임을 설치하지 못했습니다(취소했거나 인터넷 연결에 실패했습니다).$\n$\n다시 설치할까요? 아니요를 누르면 설치를 끝냅니다."
 LangString MumWv2Failed 1033 "The WebView2 Runtime that My3DBlender needs could not be installed (it was cancelled, or the internet connection failed).$\n$\nTry again? No ends the installation."
+LangString MumRemoving 1042 "이전 프로그램을 지우는 중:"
+LangString MumRemoving 1033 "Removing the previous installation:"
 LangString MumShortcutsTitle 1042 "바로가기"
 LangString MumShortcutsTitle 1033 "Shortcuts"
 LangString MumShortcutsSubtitle 1042 "My3DBlender 바로가기를 만들 곳을 고르십시오."
@@ -88,8 +104,8 @@ LangString MumShortcutDesktop 1042 "바탕 화면에 바로가기 만들기"
 LangString MumShortcutDesktop 1033 "Create a shortcut on the desktop"
 LangString MumShortcutStartMenu 1042 "시작 메뉴에 바로가기 만들기 (사용 설명서 포함)"
 LangString MumShortcutStartMenu 1033 "Create shortcuts in the Start menu (with the user's guide)"
-LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(환경 설정, 최근 파일 목록, 창 위치)를 삭제할까요? 저장한 모델 파일(.my3d)은 지우지 않습니다.$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
-LangString MumAskData 1033 "Delete the user data from earlier use (settings, recent file list, window position)? Model files (.my3d) you saved are not deleted.$\n$\nYes: delete all user data and start as a fresh installation.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start.$\nCancel: stop the installation."
+LangString MumAskData 1042 "이전에 사용하던 사용자 데이터(환경 설정, 최근 파일 목록, 창 위치)를 삭제할까요? 저장한 모델 파일(.my3d)은 지우지 않습니다.$\n$\n예: 사용자 데이터를 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 사용자 데이터를 그대로 둡니다. 다음 실행 때 환경 설정만 기본값으로 돌아갑니다(단축키, 내 테마와 프리셋, 애드온, AI 연결은 남습니다).$\n취소: 설치를 그만둡니다."
+LangString MumAskData 1033 "Delete the user data from earlier use (settings, recent file list, window position)? Model files (.my3d) you saved are not deleted.$\n$\nYes: delete all user data and start as a fresh installation.$\nNo: keep the user data. Only the preferences go back to their defaults at the next start (keys, your themes and presets, add-ons and the AI connection stay).$\nCancel: stop the installation."
 LangString MumRunning 1042 "My3DBlender 가 실행 중입니다 (창 $R9개). 설치하려면 모두 닫아야 합니다.$\n저장하지 않은 변경 내용은 사라집니다.$\n$\n확인: My3DBlender 를 닫고 계속합니다.$\n취소: 설치를 그만둡니다."
 LangString MumRunning 1033 "My3DBlender is running ($R9 window(s)). All of them must be closed to install.$\nUnsaved changes are lost.$\n$\nOK: close My3DBlender and continue.$\nCancel: stop the installation."
 
@@ -305,7 +321,7 @@ Function MumRemoveOld
     Call MumRemoveOldShortcuts
   ${EndIf}
   ${If} $MumOldUser != ""
-    DetailPrint "Removing the previous installation: $MumOldUser"
+    DetailPrint "$(MumRemoving) $MumOldUser"
     ExecWait '"$MumOldUser\uninstall.exe" /S /UPDATE _?=$MumOldUser'
     Push $MumOldUser
     Call MumSweep
@@ -313,7 +329,7 @@ Function MumRemoveOld
   ${EndIf}
   ${If} $MumOldMachine != ""
     ; A per-machine copy needs administrator rights: one elevated command removes it and its folder.
-    DetailPrint "Removing the previous installation: $MumOldMachine"
+    DetailPrint "$(MumRemoving) $MumOldMachine"
     ${GetFileName} "$MumOldMachine" $0
     ${If} $0 == "${MUM_NAME}"
       ExecShellWait "runas" "$SYSDIR\cmd.exe" '/c start "" /wait "$MumOldMachine\uninstall.exe" /S /UPDATE _?=$MumOldMachine & rmdir /s /q "$MumOldMachine"' SW_HIDE
@@ -426,6 +442,21 @@ Function MumGuiInit
   Call MumRemoveOld
 FunctionEnd
 
+; Leaves the installer's language for the next start of the program (window_state.rs). After
+; MumWipeData: that deletes the folder.
+Function MumWriteLanguage
+  Push $0
+  CreateDirectory "${MUM_ROAMING}"
+  FileOpen $0 "${MUM_ROAMING}\install-language" w
+  ${If} $LANGUAGE == 1042
+    FileWrite $0 "ko"
+  ${Else}
+    FileWrite $0 "en"
+  ${EndIf}
+  FileClose $0
+  Pop $0
+FunctionEnd
+
 ; Deletes the user data (after the old copy is gone and no My3DBlender runs).
 Function MumWipeData
   RMDir /r "${MUM_ROAMING}"
@@ -535,14 +566,20 @@ FunctionEnd
   ${If} $MumWipe == 1
     ; 2. Yes: a fresh start, no marker needed.
     Call MumWipeData
-  ${Else}
-    ; 3. Preferences: reset at the next start. Written after the old uninstaller ran.
+  ${ElseIfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    ; 3. Preferences: reset at the next start, as the question said (silent and passive installs asked nothing: all stays). Written after the old uninstaller ran.
     CreateDirectory "$APPDATA\${BUNDLEID}"
     Delete "$APPDATA\${BUNDLEID}\window-state.json"
     System::Call 'kernel32::GetTickCount() i .r9'
     FileOpen $R9 "$APPDATA\${BUNDLEID}\install-reset" w
     FileWrite $R9 "$9"
     FileClose $R9
+  ${EndIf}
+  ; The program starts in the language chosen for this installation (silent and passive installs chose nothing).
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    Call MumWriteLanguage
   ${EndIf}
   ; 4. Document icons (Tauri registers the types with the app icon).
   WriteRegStr SHCTX "Software\Classes\My3DBlender.Project\DefaultIcon" "" "$INSTDIR\project.ico"

@@ -768,7 +768,7 @@ input, textarea { user-select: text; }
 .tutorial-ask-text p { margin: 5px 0; color: var(--muted); }
 .tutorial-ask-text ul { margin: 6px 0 0; padding-left: 18px; }
 .tutorial-ask-text li { margin-bottom: 2px; }
-.side-head { flex: none; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 3px 0 7px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.side-head { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 7px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .side-head > svg { flex: none; color: var(--accent); }
 .side-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .side-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; }
@@ -779,11 +779,12 @@ input, textarea { user-select: text; }
 .side-panel .side-panel-body { flex: 1 1 0; min-height: 0; border: 0; }
 .side-panel.collapsed { width: 28px; }
 .side-panel.collapsed .side-panel-body, .side-panel.collapsed .side-title { display: none; }
-.side-panel.collapsed .side-head { flex-direction: column; height: auto; gap: 5px; padding: 4px 0; border: 0; }
+.side-panel.collapsed .side-head { flex-direction: column; height: auto; gap: 8.5px; padding: 3.5px 0; border: 0; }
+.side-panel.collapsed .side-head > svg { width: 15px; height: 15px; }
 .sidebar-content { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .area-title { flex: 0 0 auto; margin: 0 6px 0 2px; font-weight: 600; }
 .area-fold { margin-left: auto; }
-.side-strip { flex: none; width: 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 3px 0; background: var(--panel); border-left: 1px solid var(--line); }
+.side-strip { flex: none; width: 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 3.5px 0; background: var(--panel); border-left: 1px solid var(--line); }
 .side-strip-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text); cursor: pointer; }
 .side-strip-icon:hover { background: var(--button); color: var(--accent); }
 .tutorial-ask { display: flex; flex-direction: column; gap: 8px; }
@@ -960,7 +961,9 @@ input, textarea { user-select: text; }
 .menu-title > svg { flex: 0 0 auto; }
 /* Tools & Library: the panel left of every workspace. */
 .side-panel.left[data-testid=side-panel-library] { width: 236px; }
-.side-panel.left.collapsed[data-testid=side-panel-library] { width: 28px; }
+/* The library stands beside the editors, which begin 2px lower: its heading is level with theirs. */
+.side-panel[data-testid=side-panel-library] { padding-top: 2px; }
+.side-panel.left.collapsed[data-testid=side-panel-library] { width: 30px; }
 .library { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .library-search { flex: none; margin: 6px 8px; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink, var(--text)); font: inherit; font-size: 12px; min-width: 0; }
 .library-search:focus { outline: none; border-color: var(--accent-line, var(--accent)); }
@@ -988,10 +991,19 @@ input, textarea { user-select: text; }
 .btn svg.ico, .num-step svg.ico { color: var(--tone, currentColor); }
 .hdr-btn.on svg.ico, .tool-btn.on svg.ico, .start-toggle.active svg.ico, .start-btn.primary svg.ico, .props-tab.on svg.ico, .menu-item.checked .menu-icon svg.ico, .btn.primary svg.ico { color: inherit; }
 .ws-tab > svg { opacity: 1; }
+/* The buttons that fold a panel: the pictures of the title bar, in red on the panels themselves. A folded panel's side is drawn empty. */
+.side-fold svg.ico { color: #ef4444; }
+/* Folded to a strip, the button is always the first thing at the top. */
+.side-panel.collapsed .side-head .side-fold { order: -1; }
+.side-fold.folded .part, .fold-btn.folded .part { fill: none; }
+.top-btn:disabled { opacity: .35; pointer-events: none; }
+.ws-bar .bar-tools { align-self: center; padding: 0; }
+.ws-bar.compact .ws-tab:not(.on) > span { display: none; }
+.side-strip.bottom { width: auto; height: 28px; flex-direction: row; padding: 0 6px; border-left: 0; border-top: 1px solid var(--line); }
+.side-strip-icon.named { width: auto; gap: 5px; padding: 0 6px; }
+.strip-fill { flex: 1 1 auto; }
 
 /* The AI connection and the assistant */
-/* One width for every name, so that choosing another AI moves nothing in the top bar. */
-.ai-pick .ai-name { display: inline-block; width: 76px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .ai-dot[data-state=ready] { background: #22c55e; }
 .ai-dot[data-state=error] { background: #ef4444; }

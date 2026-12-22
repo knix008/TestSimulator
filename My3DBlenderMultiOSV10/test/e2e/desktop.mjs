@@ -318,9 +318,10 @@ try {
       assert(need >= 800, `minimum ${need}`);
       setWindowSizeOS(app.pid, 620, 500);
       await sleep(900);
-      const m = await js(`(() => { const bar = document.querySelector('[data-testid=topbar]'); return { w: innerWidth, h: innerHeight, overflow: bar.scrollWidth - bar.clientWidth, page: document.documentElement.scrollWidth - innerWidth }; })()`);
+      const m = await js(`(() => { const bar = document.querySelector('[data-testid=topbar]'); return { w: innerWidth, h: innerHeight, overflow: bar.scrollWidth - bar.clientWidth, tools: innerWidth - document.querySelector('[data-testid=about]').getBoundingClientRect().right, page: document.documentElement.scrollWidth - innerWidth }; })()`);
       assert(m.w >= need - 1, `width ${m.w} is under ${need}`);
       assert(m.overflow <= 0, `top bar overflow ${m.overflow}`);
+      assert(m.tools >= 0 && m.tools < 12, `the tools of the toolbar end ${m.tools} px before the edge`);
       assert(m.page <= 0, `page scrolls sideways ${m.page}`);
       setWindowSizeOS(app.pid, 1500, 900);
       await sleep(500);
@@ -329,7 +330,7 @@ try {
   await step('AI: choosing one connects through the program, a key is asked for and kept by the system, and a script builds', async () => {
     const ask = (id) => js(`Boolean(window.__my3d.query('[data-testid="${id}"]'))`);
     const press = (id) => js(`window.__my3d.query('[data-testid="${id}"]').click()`);
-    const choose = async (id) => { await press('ai-pick'); await waitFor(() => ask(`ai-pick-${id}`), 4000); await press(`ai-pick-${id}`); };
+    const choose = (id) => js(`void window.__my3d.ai.select('${id}')`);
     const ready = () => waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 8000);
     await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)};`);
     await choose('openai');
