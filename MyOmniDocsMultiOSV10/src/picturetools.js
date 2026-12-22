@@ -122,7 +122,7 @@ export function pictureTools(ctx) {
     };
     const by = (text) => [['', t(text)], ['margin', t('place.margin')], ['page', t('place.page')]];
     const v = values ?? await ask({
-      title: t('cmd.objectSize'), icon: 'objectSize', maxHeight: 480, note: t('place.note'), fields: [
+      title: t('cmd.objectSize'), icon: 'objectSize', width: 820, columns: 2, note: t('place.note'), fields: [
         ...(math ? [] : [
           { id: 'width', label: t('size.width'), icon: 'sizeWidth', type: 'number', value: now.width, min: 1, max: 1000, step: 0.1 },
           { id: 'height', label: t('size.height'), icon: 'sizeHeight', type: 'number', value: now.height, min: 0.4, max: 1000, step: 0.1 },
@@ -183,7 +183,7 @@ export function pictureTools(ctx) {
     const color = (id, glyph) => ({ id, label: t(`picture.${id}`), icon: glyph, type: 'color', value: now[id] });
     const select = (id, glyph, options) => ({ id, label: t(`picture.${id}`), icon: glyph, type: 'select', value: now[id], options });
     const v = values ?? await ask({
-      title: t('cmd.objectFormat'), icon: 'objectFormat', maxHeight: 480, note: t('picture.note'), fields: [
+      title: t('cmd.objectFormat'), icon: 'objectFormat', width: 820, columns: 2, note: t('picture.note'), fields: [
         ...(img ? [number('brightness', 'picBrightness', -100, 100), number('contrast', 'picContrast', -100, 100), number('saturation', 'picSaturation', -100, 100), select('tone', 'picTone', ['', 'gray', 'sepia', 'black'].map((id) => [id, t(`tone.${id || 'none'}`)]))] : []),
         number('transparency', 'picTransparency', 0, 100),
         ...(img ? [number('lineWidth', 'lineWeight', 0, 40, 0.25), select('line', 'lineStyle', LINES.map((id) => [id, t(`lineStyle.${id}`)])), color('lineColor', 'lineColor'), select('form', 'picCorners', ['', 'round', 'oval'].map((id) => [id, t(`corners.${id || 'square'}`)])), number('radius', 'picRadius', 0, 200)] : []),

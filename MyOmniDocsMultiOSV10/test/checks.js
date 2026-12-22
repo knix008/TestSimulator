@@ -304,6 +304,25 @@ const checks = [
       for (const box of host.children) { const r = box.getBoundingClientRect(); const s = getComputedStyle(box); expect(r.left === 0 && Math.abs(r.width - innerWidth) < 1 && parseFloat(s.borderLeftWidth) === 0 && parseFloat(s.borderRightWidth) === 0, `${box.dataset.dialog}: ${r.left}..${r.right} of ${innerWidth}, ${s.borderLeftWidth}`); }
     } finally { host.remove(); }
   }],
+  ['dialogs › the format windows show everything: no scroll bar, no control or name cut off', async () => {
+    const a = app(); const bad = [];
+    const look = async (id) => {
+      a.run(id); const box = await until(() => document.querySelector('.dialog-overlay .dialog'), 4000, id); await settle();
+      for (const x of [box, ...box.querySelectorAll('*')]) if (x.tagName !== 'TEXTAREA' && /auto|scroll/.test(getComputedStyle(x).overflowY) && x.clientHeight && x.scrollHeight > x.clientHeight + 1) bad.push(`${id}: ${x.className} scrolls, ${x.scrollHeight} in ${x.clientHeight}`);
+      for (const row of box.querySelectorAll('.row')) {
+        const label = row.querySelector('.row-label'); const control = row.querySelector('.row-control'); if (!label || !control) continue;
+        const words = document.createRange(); words.selectNodeContents(label.querySelector('span'));
+        if (words.getBoundingClientRect().right > label.getBoundingClientRect().right + 1) bad.push(`${id}: “${words}” is cut`);
+        if ([...control.children].some((x) => x.getBoundingClientRect().right > control.getBoundingClientRect().right + 1)) bad.push(`${id}: a control of “${words}” is cut`);
+      }
+      box.querySelector('[data-dialog-button="cancel"]').click(); await until(() => !document.querySelector('.dialog-overlay'), 3000, `${id} closed`);
+    };
+    try {
+      await setDoc('<p>Text</p>'); await look('letterShape'); await look('paraShape');
+      await a.newOffice('sheet'); await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle(); await look('sh.formatCells');
+    } finally { await closeOffice(); }
+    expect(!bad.length, () => bad.join(' | '));
+  }],
   ['menus › a menu chosen from stays closed: the pointer resting on a submenu before does not bring it back', async () => {
     const { showMenu } = await mod('/src/ui/menu.js'); let ran = 0;
     showMenu([{ label: 'More', items: [{ label: 'One', run: () => { ran += 1; } }] }, { label: 'Two', run: () => { ran += 1; } }], { x: 200, y: 200 }, {});
