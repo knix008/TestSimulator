@@ -102,6 +102,42 @@ export default function checks(h) {
       const rgb = getComputedStyle(pick(v.body, 'chosen')).color.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
       expect(`#${rgb}` === color, () => `#${rgb}, not ${color}`);
     }, WEB],
+    ['format', 'fontSize', 'selected text: the context menu sets the font, the size and the style (본문, 제목 …), the current one ticked', async () => {
+      await ready();
+      const v = await setDoc('<p>One chosen word here</p>');
+      const named = (box, key) => [...box.querySelectorAll('.menu-tool')].find((b) => b.getAttribute('aria-label') === translate(key));
+      /** Opens the list behind a button of the menu and returns it. */
+      const list = async (key) => {
+        const box = await open(pick(v.body, 'chosen'));
+        measure(box);
+        const button = named(box, key);
+        expect(button, () => `no “${translate(key)}” in the menu`);
+        button.click();
+        return until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${key}`);
+      };
+      const entry = (sub, label) => [...sub.querySelectorAll('.menu-item')].find((b) => b.querySelector('.menu-label').textContent === label);
+      selectText(v.body.querySelector('p'), 'chosen');
+      let sub = await list('tip.font');
+      const font = [...sub.querySelectorAll('.menu-item .menu-label')].map((x) => x.textContent).find((f) => /^(Georgia|Arial|Verdana|Tahoma)$/.test(f));
+      expect(font, 'no ordinary font in the list');
+      entry(sub, font).click();
+      await until(() => getComputedStyle(pick(v.body, 'chosen')).fontFamily.includes(font), 3000, `the word in ${font}`);
+      sub = await list('tip.font');
+      expect(entry(sub, font).getAttribute('aria-checked') === 'true', `${font} is not ticked`);
+      await esc(); await esc();
+      sub = await list('tip.fontSize');
+      entry(sub, '20').click();
+      await until(() => Math.abs(parseFloat(getComputedStyle(pick(v.body, 'chosen')).fontSize) - 20 * 96 / 72) < 0.6, 3000, 'the word in 20 pt');
+      sub = await list('tip.fontSize');
+      expect(entry(sub, '20').getAttribute('aria-checked') === 'true', '20 is not ticked');
+      await esc(); await esc();
+      sub = await list('ctx.style');
+      for (const key of ['style.p', 'style.title', 'style.h1']) expect(entry(sub, translate(key)), () => `no “${translate(key)}” among the styles`);
+      expect(entry(sub, translate('style.p')).getAttribute('aria-checked') === 'true', 'the body style is not ticked');
+      entry(sub, translate('style.h1')).click();
+      await until(() => pick(v.body, 'chosen').closest('h1'), 3000, 'the paragraph a heading');
+      await esc();
+    }, WEB],
     ['format', 'alignCenter', 'a caret has what can be done there (nothing to cut or copy); selected words of a cell have the text and the table', async () => {
       await ready();
       const v = await setDoc('<p>Plain text</p><table class="grid" data-borders="grid"><tr><td>cell words</td><td>b</td></tr></table>');
@@ -116,7 +152,7 @@ export default function checks(h) {
       button('alignCenter').click();
       await until(() => [...v.body.querySelectorAll('td, td p')].some((x) => x.textContent.includes('words') && getComputedStyle(x).textAlign === 'center'), 3000, 'the cell centred');
     }, WEB],
-    ['slide', 'sl.bold', 'selected text in a shape: the same strip of icons', async () => {
+    ['slide', 'sl.bold', 'selected text in a shape: the same strip of icons; its font, size and style lists', async () => {
       await ready();
       await closeOffice('slide');
       await app().newOffice('slide');
@@ -129,10 +165,24 @@ export default function checks(h) {
       const button = measure(await open(pick(e.editing.box, 'Beta')));
       button('sl.bold').click();
       await settle();
+      // The size and the style lists of the menu: 28 for “Alpha”, the title style (40, bold) for “Beta”.
+      const choose = async (word, key, label) => {
+        measure(await open(pick(e.editing.box, word)));
+        const b2 = [...menu().querySelectorAll('.menu-tool')].find((x) => x.getAttribute('aria-label') === translate(key));
+        expect(b2, () => `no “${translate(key)}” in the menu`);
+        b2.click();
+        const sub = await until(() => document.querySelector('.popup-menu[data-depth="1"]'), 3000, `the list of ${key}`);
+        const item = [...sub.querySelectorAll('.menu-item')].find((x) => x.querySelector('.menu-label').textContent === label);
+        expect(item, () => `no ${label}`);
+        item.click(); await settle();
+      };
+      await choose('Alpha', 'tip.fontSize', '28');
+      await choose('Beta', 'ctx.style', translate('style.title'));
       e.finishEditing?.();
       await settle();
       const runs = e.find(id).text.paragraphs[0].runs;
-      expect(runs.find((x) => x.text === 'Beta')?.bold && !runs.find((x) => x.text.startsWith('Alpha'))?.bold, () => JSON.stringify(runs));
+      expect(runs.find((x) => x.text.includes('Beta'))?.bold && !runs.find((x) => x.text.startsWith('Alpha'))?.bold, () => JSON.stringify(runs));
+      expect(runs.find((x) => x.text.startsWith('Alpha'))?.size === 28 && runs.find((x) => x.text.includes('Beta'))?.size === 40, () => `sizes: ${JSON.stringify(runs)}`);
       await closeOffice('slide');
     }, WEB],
     ['sheet', 'sh.bold', 'selected text in a sheet’s shape: the same strip of icons', async () => {

@@ -23,6 +23,27 @@ export default function checks(h) {
   const titled = (texts) => ({ elements: texts.map((text, i) => ({ id: `t${i}${Math.round(performance.now())}`, type: 'text', placeholder: i ? 'body' : 'title', x: 50, y: 40 + i * 120, w: 700, h: 90, text: { vAlign: 'top', wrap: true, paragraphs: [{ runs: [{ text, size: 28 }] }] } })) });
   const write = (e, list) => { e.change('test', () => list.forEach((texts, i) => { if (texts) e.pres.slides[i].elements = titled(texts).elements; })); };
 
+  /** Every grid of the left panel: six square buttons a row, the first row from edge to edge, one size in every group, every row full. */
+  const gridsFull = () => {
+      // Every grid: six square buttons a row, the first row from edge to edge, one size in every group.
+      const sizes = new Set();
+      const short = [];
+      for (const g of document.querySelectorAll('#left-panel :is(.insert-tools, .insert-shapes, .tool-shape-grid, .insert-grid)')) {
+        const cells = [...g.children].filter((x) => x.getBoundingClientRect().width > 0);
+        if (!cells.length) continue;
+        const box = g.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(g).paddingLeft) + parseFloat(getComputedStyle(g).paddingRight);
+        const cols = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+        const row = cells.filter((x) => Math.abs(x.getBoundingClientRect().top - cells[0].getBoundingClientRect().top) < 1);
+        const q = cells[0].getBoundingClientRect();
+        expect(cols === 6 && row.length === Math.min(6, cells.length), () => `${g.className}: ${cols} columns, ${row.length} in the first row`);
+        expect(cells.every((x) => { const r = x.getBoundingClientRect(); return Math.abs(r.width - r.height) < 1.5 && Math.abs(r.width - q.width) < 0.5; }), () => `${g.className}: buttons not square or not one size`);
+        if (cells.length >= 6) expect(Math.abs(row[5].getBoundingClientRect().right - (box.right - parseFloat(getComputedStyle(g).paddingRight))) < 1.5 && Math.abs(row[0].getBoundingClientRect().left - (box.left + parseFloat(getComputedStyle(g).paddingLeft))) < 1.5, () => `${g.className}: the row does not reach its ends (${pad})`);
+        sizes.add(Math.round(q.width)); if (cells.length % 6) short.push(`${g.closest('section')?.querySelector('button')?.textContent.trim() ?? g.className} ${cells.length}`);
+      }
+      expect(sizes.size === 1, () => `buttons of different sizes in the groups: ${[...sizes]}`);
+      expect(!short.length, () => `rows not full (a group of six each): ${short.join(' | ')}`);
+  };
+
   /** Opens the left panel on its Tools tab; returns a getter for the tab's body. */
   async function openTools() {
     app().updateSettings({ leftOpen: true });
@@ -384,6 +405,8 @@ export default function checks(h) {
       expect(tools().querySelector(`[data-tool-key="shape:${id}"]`)?.classList.contains('on'), 'the picked shape is not lit');
       tools().querySelector(`[data-tool-key="shape:${id}"]`).click(); await settle();
       expect(!e.tool, 'a second click does not drop the tool');
+      tools().querySelector('[data-act="toolConnector:straight:start"]').click(); await settle();
+      expect(e.tool?.type === 'line' && e.tool.arrow === 'start', () => `the start-arrow connector is ${JSON.stringify(e.tool)}`);
       tools().querySelector('[data-act="toolConnector:elbow:end"]').click(); await settle();
       expect(e.tool?.type === 'line' && e.tool.shape === 'bentConnector3' && e.tool.arrow === 'end', () => `the connector tool is ${JSON.stringify(e.tool)}`);
       expect(tools().querySelector('[data-tool-key="connector:elbow:end"]')?.classList.contains('on'), 'the connector is not lit');
@@ -392,10 +415,21 @@ export default function checks(h) {
       const before = e.slide.elements.length;
       // The tools are icons only, square, named by their tooltip.
       const plain = [...tools().querySelectorAll('.insert-tool')];
-      expect(plain.length && plain.every((b) => !b.textContent.trim() && b.querySelector('svg') && b.title && b.getAttribute('aria-label')), 'a tool shows its name or has none');
-      expect(plain.every((b) => { const q = b.getBoundingClientRect(); return Math.abs(q.width - q.height) < 1.5 && q.width < 48; }), () => `tool sizes: ${plain.slice(0, 3).map((b) => { const q = b.getBoundingClientRect(); return `${q.width}×${q.height}`; })}`);
+      // (Words drawn inside a picture, a sign's “!” or “STOP”, are part of it, not a name.)
+      expect(plain.length && plain.every((b) => ![...b.childNodes].filter((n) => n.nodeName.toLowerCase() !== 'svg').map((n) => n.textContent).join('').trim() && b.querySelector('svg') && b.title && b.getAttribute('aria-label')), 'a tool shows its name or has none');
+      gridsFull();
+      // Everything in colour: each group of shapes in its tone, each connector its own picture.
+      const grey = [...tools().querySelectorAll('.tool-shape svg')].filter((x) => !/--tone-/.test(x.getAttribute('style') ?? ''));
+      expect(!grey.length, () => `${grey.length} shapes without a colour`);
+      const links = [...tools().querySelectorAll('[data-act^="toolConnector:"] svg')];
+      expect(links.length === 12 && new Set(links.map((x) => x.innerHTML)).size === 12 && links.every((x) => /--tone-/.test(x.getAttribute('style') ?? '')), () => `${links.length} connectors, ${new Set(links.map((x) => x.innerHTML)).size} pictures`);
       tools().querySelector('[data-act="toolRun:sl.textBox"]').click(); await settle();
       await until(() => e.slide.elements.length === before + 1, 3000, 'the text box from the Tools tab');
+      // A ready-made picture: an image in the theme's colour.
+      const pics = tools().querySelectorAll('[data-act^="toolPicture:"]');
+      expect(pics.length >= 120 && [...pics].every((x) => x.querySelector('svg')), () => `${pics.length} pictures`);
+      pics[0].click(); await settle();
+      await until(() => e.slide.elements.length === before + 2 && e.slide.elements.at(-1).type === 'image' && /^data:image\/svg\+xml/.test(e.slide.elements.at(-1).src), 3000, 'the picture from the Tools tab');
       const all = tools().querySelectorAll('.tool-shape').length;
       const box = tools().querySelector('[data-f="toolQuery"]');
       box.value = 'connector'; box.dispatchEvent(new Event('input', { bubbles: true })); await settle();
@@ -405,7 +439,7 @@ export default function checks(h) {
       const again = tools().querySelector('[data-f="toolQuery"]'); again.value = ''; again.dispatchEvent(new Event('input', { bubbles: true })); await settle();
       expect(!document.querySelector('#toolbar [data-command="sl.shape"]'), 'the insert tools are still on the toolbar');
     }],
-    [G, 'sh.shape', 'the spreadsheet has the Tools tab too: a shape picks the drawing tool of the sheet', async () => {
+    [G, 'sh.shape', 'the spreadsheet has the Tools tab too: a shape picks the drawing tool of the sheet; six to a row, every row full', async () => {
       await app().newOffice('sheet');
       const sheet = await until(() => app().activeEditor('sheet'), 5000, 'the spreadsheet');
       const tools = await openTools();
@@ -414,6 +448,9 @@ export default function checks(h) {
       expect(sheet.shapes?.tool?.type === 'shape', () => `the sheet's tool is ${JSON.stringify(sheet.shapes?.tool)}`);
       sheet.shapes.setTool(null); await settle();
       expect(tools().querySelector('[data-act="toolRun:sh.chart"]') && tools().querySelector('[data-act="toolRun:sh.insertRowAbove"]'), 'the chart and cell tools are missing');
+      gridsFull();
+      tools().querySelector('[data-act^="toolPicture:"]').click(); await settle();
+      await until(() => sheet.shapes?.selected?.[0]?.type === 'image', 3000, 'the picture on the sheet');
       expect(!document.querySelector('#toolbar [data-command="sh.shape"]'), 'the insert tools are still on the toolbar');
     }],
   ];

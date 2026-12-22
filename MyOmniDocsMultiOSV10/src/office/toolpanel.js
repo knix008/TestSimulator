@@ -6,11 +6,25 @@
 // dropped (the drawing layer, a presentation editor, sends 'slide-tool-change').
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
+import { SHAPE_TONES } from '../editor/shapes.js';
+import { LIBRARY_GROUPS, CLIPART_GROUPS, clipartSvg, clipartUrl } from '../editor/clipart.js';
+
+const lang = () => (getLanguage() === 'ko' ? 'ko' : 'en');
 
 // Connectors: [kind, preset geometry, icon] × ends [id, arrow] (as the Connector command offers them).
 const CONNECTORS = [['straight', '', 'slLine'], ['elbow', 'bentConnector3', 'drElbow'], ['curved', 'curvedConnector3', 'drCurved']];
-const ENDS = [['none', ''], ['end', 'end'], ['both', 'both']];
+const ENDS = [['none', ''], ['end', 'end'], ['start', 'start'], ['both', 'both']];
+const CONNECTOR_TONES = { straight: 'blue', elbow: 'teal', curved: 'purple' };
+
+/** A connector of that kind with its arrow heads, in its colour (each of the nine buttons its own picture). */
+function connectorPicture(kind, ends) {
+  const d = kind === 'elbow' ? 'M4 18H12V6H20' : kind === 'curved' ? 'M4 18C13 18 11 6 20 6' : 'M4 18L20 6';
+  const head = (x, y, a) => { const w = (b) => `${(x - 5.5 * Math.cos(b)).toFixed(1)} ${(y - 5.5 * Math.sin(b)).toFixed(1)}`; return `<path d="M${w(a - 0.5)}L${x} ${y}L${w(a + 0.5)}"/>`; };
+  const at = kind === 'straight' ? [Math.atan2(-12, 16), Math.atan2(12, -16)] : [0, Math.PI];
+  const heads = (ends === 'end' || ends === 'both' ? head(20, 6, at[0]) : '') + (ends === 'start' || ends === 'both' ? head(4, 18, at[1]) : '');
+  return `<svg class="icon tool-pic" viewBox="0 0 24 24" style="color:var(--tone-${CONNECTOR_TONES[kind]})" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/>${heads}</svg>`;
+}
 const SHAPE_GROUPS = ['lines', 'rects', 'basic', 'arrows', 'math', 'flowchart', 'stars', 'callouts', 'action', 'other'];
 
 const matches = (query, ...texts) => !query || texts.some((text) => String(text ?? '').toLowerCase().includes(query));
@@ -69,10 +83,10 @@ export function toolPanel(app, o) {
     if (!o.command(o.connector)) return '';
     const name = t('tools.group.connectors');
     const on = lit();
-    const list = CONNECTORS.flatMap(([kind, , glyph]) => ENDS.map(([ends]) => ({ kind, ends, glyph: ends === 'none' ? glyph : ends === 'end' ? 'slArrow' : 'drArrowBoth', label: `${t(`draw.connector.${kind}`)} – ${t(`draw.ends.${ends}`)}` })))
+    const list = CONNECTORS.flatMap(([kind, , glyph]) => ENDS.map(([ends]) => ({ kind, ends, glyph: ends === 'none' ? glyph : ends === 'end' ? 'slArrow' : ends === 'start' ? 'arrowStart' : 'drArrowBoth', label: `${t(`draw.connector.${kind}`)} – ${t(`draw.ends.${ends}`)}` })))
       .filter((c) => matches(q, name, c.label, c.kind));
     if (!list.length) return '';
-    return group('connectors', name, list.length, `<div class="insert-tools">${list.map((c) => `<button type="button" class="insert-tool ${on === `connector:${c.kind}:${c.ends}` ? 'on' : ''}" data-act="toolConnector:${c.kind}:${c.ends}" data-tool-key="connector:${c.kind}:${c.ends}" title="${escapeHtml(c.label)}" aria-label="${escapeHtml(c.label)}">${icon(c.glyph)}</button>`).join('')}</div>`, q);
+    return group('connectors', name, list.length, `<div class="insert-tools">${list.map((c) => `<button type="button" class="insert-tool ${on === `connector:${c.kind}:${c.ends}` ? 'on' : ''}" data-act="toolConnector:${c.kind}:${c.ends}" data-tool-key="connector:${c.kind}:${c.ends}" title="${escapeHtml(c.label)}" aria-label="${escapeHtml(c.label)}">${connectorPicture(c.kind, c.ends)}</button>`).join('')}</div>`, q);
   }
 
   function shapeGroups(q) {
@@ -85,22 +99,36 @@ export function toolPanel(app, o) {
       if (!list.length) return '';
       return group(`shapes.${g}`, name, list.length, `<div class="tool-shape-grid">${list.map((s) => {
         const label = t(`shape.${s.id}`, null, s.id);
-        return `<button type="button" class="tool-shape ${on === `shape:${s.id}` ? 'on' : ''}" data-act="toolShape:${escapeHtml(s.id)}" data-tool-key="shape:${escapeHtml(s.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><svg viewBox="-8 -8 116 116" aria-hidden="true"><path d="${escapeHtml(s.path)}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></button>`;
+        return `<button type="button" class="tool-shape ${on === `shape:${s.id}` ? 'on' : ''}" data-act="toolShape:${escapeHtml(s.id)}" data-tool-key="shape:${escapeHtml(s.id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><svg viewBox="-8 -8 116 116" style="color:var(--tone-${SHAPE_TONES[g] ?? 'brown'})" aria-hidden="true"><path d="${escapeHtml(s.path)}" style="fill:${g !== 'lines' && /z/i.test(s.path) ? 'color-mix(in srgb, currentColor 28%, transparent)' : 'none'}" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></button>`;
       }).join('')}</div>`, q);
+    }).join('');
+  }
+
+  /** The accent of the slide's theme: the colour of a picture put in. */
+  const accent = () => o.layer()?.pres?.theme?.colors?.accent1 ?? '#4472c4';
+
+  /** Ready-made pictures (icons, signs, nature, decorations …): a click puts one in the middle. */
+  function pictureGroups(q) {
+    const color = accent();
+    return CLIPART_GROUPS.map(([id, items]) => {
+      const name = LIBRARY_GROUPS.find((g) => g.id === id)?.[lang()] ?? id;
+      const list = items.filter((x) => matches(q, name, x.id, x.ko, x.en));
+      if (!list.length) return '';
+      return group(`pictures.${id}`, name, list.length, `<div class="insert-tools">${list.map((x) => `<button type="button" class="insert-tool tool-picture" data-act="toolPicture:${escapeHtml(x.id)}" title="${escapeHtml(x[lang()])}" aria-label="${escapeHtml(x[lang()])}">${clipartSvg(x, color, 22)}</button>`).join('')}</div>`, q);
     }).join('');
   }
 
   /** The tab's body. */
   function html() {
     const q = query();
-    const body = o.groups.map(([id, ids]) => commandGroup(id, ids, q) + (id === o.drawAfter ? connectorGroup(q) + shapeGroups(q) : '')).join('');
+    const body = o.groups.map(([id, ids]) => commandGroup(id, ids, q) + (id === o.drawAfter ? connectorGroup(q) + shapeGroups(q) + pictureGroups(q) : '')).join('');
     const search = `<div class="insert-search-row"><label class="insert-search nav-field">${icon('search')}<input type="search" data-f="toolQuery" value="${escapeHtml(o.panelState.toolQuery ?? '')}" placeholder="${escapeHtml(t('tools.search'))}" aria-label="${escapeHtml(t('tools.search'))}" spellcheck="false"/></label>
       <button type="button" class="icon-button" data-act="toolFoldAll:0" title="${escapeHtml(t('insert.unfoldAll'))}" aria-label="${escapeHtml(t('insert.unfoldAll'))}">${icon('chevronDown')}</button><button type="button" class="icon-button" data-act="toolFoldAll:1" title="${escapeHtml(t('insert.foldAll'))}" aria-label="${escapeHtml(t('insert.foldAll'))}">${icon('chevronUp')}</button></div>`;
     const tip = `<p class="panel-note">${icon('info')}<span>${escapeHtml(t('tools.tip'))}</span></p>`;
     return `<div class="insert-panel tool-panel">${search}${tip}<div class="insert-scroll">${body || `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('insert.none'))}</span></div>`}</div></div>`;
   }
 
-  const allGroups = () => [...o.groups.map(([id]) => id), 'connectors', ...SHAPE_GROUPS.map((g) => `shapes.${g}`)];
+  const allGroups = () => [...o.groups.map(([id]) => id), 'connectors', ...SHAPE_GROUPS.map((g) => `shapes.${g}`), ...CLIPART_GROUPS.map(([id]) => `pictures.${id}`)];
 
   /** Lights the button of the tool being drawn with (without drawing the panel again). */
   function syncMarks() {
@@ -122,6 +150,12 @@ export function toolPanel(app, o) {
         if (!layer) return true;
         layer.setTool(lit() === `shape:${arg}` ? null : { type: 'shape', shape: arg });
         syncMarks();
+        return true;
+      }
+      case 'toolPicture': {
+        const layer = o.layer();
+        const entry = CLIPART_GROUPS.flatMap(([, items]) => items).find((x) => x.id === arg);
+        if (layer && entry) layer.insert({ type: 'image', w: 96, h: 96, src: clipartUrl(entry, accent()), name: entry.id, alt: entry[lang()] }, { label: 'picture' });
         return true;
       }
       case 'toolConnector': {

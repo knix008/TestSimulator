@@ -65,6 +65,25 @@ export const formRows = (rows, labelCol = 150) => `<div class="form-rows" style=
 export const opt = (value, label, current) => `<option value="${escapeHtml(value)}" ${String(value) === String(current) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
 
 /** Fonts for the font lists (the system's when known). */
+const TEXT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 72];
+// The styles of text in a shape (it has no paragraph styles of its own): a size and bold or not.
+const TEXT_STYLES = [['title', 'styles', 40, true], ['subtitle', 'quickStyle', 28, false], ['h1', 'heading', 28, true], ['p', 'paragraphMark', 18, false], ['caption', 'caption', 12, false]];
+
+/**
+ * The context menu's font, size and style lists for the text selected in a shape (presentation,
+ * spreadsheet): `e` is the drawing layer, which sets them on the selection; the current one is ticked.
+ */
+export function textLookItems(app, e) {
+  const now = e.textState?.() ?? {};
+  const font = String(now.font ?? '').toLowerCase();
+  const style = (size, bold) => () => { e.formatText('size', size); if (Boolean(e.textState?.().bold) !== bold) e.formatText('bold'); };
+  return [
+    { id: 'ctx.font', label: t('tip.font'), icon: 'font', inline: false, items: fontNames(app).map((f) => ({ label: f, checked: f.toLowerCase() === font, run: () => e.formatText('font', f) })) },
+    { id: 'ctx.fontSize', label: t('tip.fontSize'), icon: 'fontSizePick', inline: false, items: TEXT_SIZES.map((n) => ({ label: String(n), checked: Math.abs(n - (now.size ?? 0)) < 0.01, run: () => e.formatText('size', n) })) },
+    { id: 'ctx.style', label: t('ctx.style'), icon: 'styles', inline: false, items: TEXT_STYLES.map(([id, glyph, size, bold]) => ({ label: t(`style.${id}`), icon: glyph, checked: now.size === size && Boolean(now.bold) === bold, run: style(size, bold) })) },
+  ];
+}
+
 export function fontNames(app) {
   const list = app.fonts?.() ?? [];
   return list.filter((f) => f && f !== t('font.default'));

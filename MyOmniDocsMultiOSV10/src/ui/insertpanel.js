@@ -2,54 +2,49 @@
 // emoji, icons and shapes, each a click away. Every group folds and unfolds on its header; a search
 // box filters the current kind; a click inserts at the caret (or replaces the selection).
 // Icons go in as small SVG pictures in the colour and size chosen here.
-import { SHAPE_GROUPS, SHAPE_KINDS as KINDS, shapePreview } from '../editor/shapes.js';
+import { SHAPE_GROUPS, SHAPE_KINDS as KINDS, SHAPE_TONES, shapePreview } from '../editor/shapes.js';
 import { escapeHtml } from './dom.js';
 import { icon, ICON_NAMES } from '../icons.js';
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
 import { loadHistory, pushHistory } from '../domain/symbolhistory.js';
+import { EMOJIS, EMOJI_GROUPS as EMOJI_IDS } from '../editor/emojidata.js';
+import { LIBRARY, LIBRARY_GROUPS, CLIPART_GROUPS, clipartSvg } from '../editor/clipart.js';
 
-export const INSERT_KINDS = [['tools', 'iconInsert'], ['symbols', 'symbol'], ['emoji', 'emoji'], ['icons', 'diagramThemes'], ['shapes', 'shapes']];
+export const INSERT_KINDS = [['tools', 'iconInsert'], ['symbols', 'symbol'], ['emoji', 'emoji'], ['icons', 'diagramThemes'], ['clipart', 'slIcHeart'], ['shapes', 'shapes']];
 
 // The insert tools by group: [group key, command ids].
 export const TOOL_GROUPS = [
-  ['objects', ['insertTable', 'drawTable', 'eraseTable', 'picture', 'textBox', 'equation', 'editEquation', 'hrule', 'wordArt', 'symbol', 'rubyText', 'encloseChars', 'dateTime']],
-  ['graphics', ['insertChart', 'smartArt', 'drawingCanvas', 'editGraphic', 'qrCode', 'barcode', 'signatureLine', 'insertFilm', 'insertObject', 'textFromFile', 'screenshot']],
-  ['draw', ['drawLine', 'drawArrow', 'drawConnector', 'drawFreeform', 'drawCurve', 'drawScribble', 'editPoints', 'selectionPane', 'inkMode', 'inkPencil', 'inkLasso', 'inkActionPen', 'inkToShape', 'inkToMath', 'inkToText', 'inkRuler', 'inkReplay']],
-  ['forms', ['controlText', 'controlRich', 'controlCheck', 'controlDrop', 'controlCombo', 'controlDate', 'controlRadio', 'controlButton', 'controlList']],
-  ['quick', ['quickParts', 'quickPartNew', 'coverPage', 'columnBreak', 'sectionBreakContinuous']],
-  ['pages', ['pageBreak', 'sectionBreak', 'toc', 'figureList', 'caption', 'markIndex', 'insertIndex', 'citation', 'bibliography', 'manageSources', 'updateToc']],
-  ['links', ['link', 'bookmark', 'crossRef']],
-  ['notes', ['footnote', 'endnote', 'comment']],
-  ['headerFooter', ['editHeader', 'editFooter', 'pageNumber', 'pageNumberTotal']],
-  ['fields', ['fieldPage', 'fieldPages', 'fieldDate', 'fieldTime', 'fieldTitle', 'fieldAuthor', 'fieldFile']],
+  ['objects', ['insertTable', 'drawTable', 'eraseTable', 'textToTable', 'textBox', 'equation', 'editEquation', 'equationNumber', 'wordArt', 'symbol', 'rubyText', 'encloseChars']],
+  ['graphics', ['picture', 'pastePicture', 'insertChart', 'smartArt', 'qrCode', 'barcode', 'signatureLine', 'insertFilm', 'insertObject', 'textFromFile', 'hrule', 'pasteLink']],
+  ['draw', ['shapes', 'drawingCanvas', 'editGraphic', 'inkMode', 'inkPencil', 'inkLasso', 'inkActionPen', 'inkToShape', 'inkToMath', 'inkToText', 'inkRuler', 'inkReplay']],
+  ['forms', ['controlText', 'controlRich', 'controlCheck', 'controlDrop', 'controlCombo', 'controlDate', 'formEdit', 'formCheckBox', 'formRadio', 'formCombo', 'formListBox', 'formButton']],
+  ['quick', ['quickParts', 'quickPartNew', 'quickPartExpand', 'quickPartsExport', 'quickPartsImport', 'coverPage', 'pageBreak', 'columnBreak', 'sectionBreak', 'sectionBreakContinuous', 'sectionBreakEven', 'sectionBreakOdd']],
+  ['pages', ['toc', 'tocCustom', 'tocMark', 'updateToc', 'caption', 'figureList', 'markIndex', 'insertIndex', 'citation', 'manageSources', 'bibliography', 'tableOfAuthorities']],
+  ['links', ['link', 'unlink', 'bookmark', 'crossRef', 'footnote', 'endnote']],
+  ['notes', ['comment', 'commentReply', 'commentPrev', 'commentNext', 'commentResolve', 'deleteComments']],
+  ['headerFooter', ['editHeader', 'editFooter', 'closeHeader', 'pageNumber', 'pageNumberTotal', 'newPageNumber']],
+  ['fields', ['fieldPage', 'fieldPages', 'fieldDate', 'fieldTime', 'fieldTitle', 'fieldAuthor', 'fieldFile', 'dateTime', 'mailInsertField', 'mailIfField', 'mailRecordField', 'mailNextRecordField']],
 ];
 
 // Characters by group: [group key, characters].
 export const SYMBOL_GROUPS = [
-  ['common', '©®™§¶†‡•·…—–‰′″'],
-  ['quotes', '“”‘’«»‹›„‚「」『』【】〈〉《》'],
-  ['currency', '€£¥₩¢$₹₽₺₿¤'],
-  ['math', '±×÷≠≤≥≈≡∞√∛∑∏∫∂∇∆∈∉⊂⊃∪∩∧∨¬∀∃∅°‰¹²³½¼¾⅓⅔'],
-  ['greek', 'αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩ'],
-  ['arrows', '←↑→↓↔↕⇐⇑⇒⇓⇔↖↗↘↙↩↪⟵⟶➔➜➤'],
-  ['shapes', '■□▪▫▲△▶▷▼▽◀◁◆◇○●◎◉★☆♠♣♥♦♤♧♡♢'],
-  ['marks', '✓✔✗✘☐☑☒※†‡⁂☞☜☎✉✂✏✒⌘⌥⏎⌫'],
-  ['numbers', '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ㉠㉡㉢㉣㉤㉮㉯㉰'],
-  ['units', '℃℉㎜㎝㎞㎡㎏㎎㎖ℓ㏄㎐㎑㎒㎾Ω'],
+  ['common', '©®™§¶†‡•·…—–‰′″¡¿№'],
+  ['quotes', '“”‘’«»‹›„‚「」『』【】〈〉《》❛❜❝❞'],
+  ['currency', '€£¥₩¢$₹₽₺₿¤₫'],
+  ['math', '±×÷≠≤≥≈≡∞√∛∑∏∫∂∇∆∈∉⊂⊃∪∩∧∨¬∀∃∅°‰¹²³½¼¾⅓⅔∝∠⊥'],
+  ['greek', 'αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩςΥ'],
+  ['arrows', '←↑→↓↔↕⇐⇑⇒⇓⇔↖↗↘↙↩↪⟵⟶➔➜➤⇄⇅'],
+  ['shapes', '■□▪▫▲△▶▷▼▽◀◁◆◇○●◎◉★☆♠♣♥♦♤♧♡♢◐◑'],
+  ['marks', '✓✔✗✘☐☑☒※†‡⁂☞☜☎✉✂✏✒⌘⌥⏎⌫♪♫'],
+  ['numbers', '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ㉠㉡㉢㉣㉤㉮㉯㉰⑯⑰⑱'],
+  ['units', '℃℉㎜㎝㎞㎡㎏㎎㎖ℓ㏄㎐㎑㎒㎾Ω㎗㎘'],
 ];
 
-export const EMOJI_GROUPS = [
-  ['smileys', '😀😃😄😁😆😅😂🤣😊😇🙂😉😍🥰😘😋😎🤓🧐🤔🤨😐😑😶🙄😏😴😌😔😢😭😤😡🤯😳🥳🤗🤫🤭😱'],
-  ['gestures', '👍👎👌✌🤞🤟🤘👏🙌🙏💪👋✋🖐👆👇👈👉☝✍🤝'],
-  ['people', '👶🧒👦👧🧑👨👩🧓👴👵👮👷💂🕵👩‍⚕️👨‍🎓👩‍🏫👨‍💻👩‍🔬🧑‍🍳'],
-  ['animals', '🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🐔🐧🐦🐤🦆🦉🐴🦄🐝🦋🐢🐍🐙🐬🐳🌵🌲🌳🌴🌷🌹🌻🌼🍀🍁'],
-  ['food', '🍎🍐🍊🍋🍌🍉🍇🍓🍒🍑🥝🍅🥑🥕🌽🍞🧀🥚🍳🥞🍔🍟🍕🌭🌮🍜🍣🍱🍙🍚🍰🎂🍪🍫🍩☕🍵🥤🍺🍷'],
-  ['travel', '🚗🚕🚌🚎🚓🚑🚒🚲🛵🚂🚆✈🚀🛸🚢⛵🏠🏢🏫🏥🏦🏪⛪🗼🗽⛰🏖🌋🌅🌄🌃🌉🎡🎢'],
-  ['activities', '⚽🏀🏈⚾🎾🏐🏉🎱🏓🏸⛳🎣🎽🎿🏆🥇🥈🥉🎖🎫🎭🎨🎬🎤🎧🎹🥁🎷🎸🎮🎲🧩'],
-  ['objects', '📱💻⌨🖥🖨🖱💾💿📷📹🎥📞☎📺📻⏰⌛💡🔦📔📕📗📘📙📚📖🔖📎📌📍✂🖊🖋✏📝📁📂📅📆📊📈📉🗂🔒🔑🔨🧰'],
-  ['symbols', '❤🧡💛💚💙💜🖤🤍💔❣💕💯✅☑✔❌❎➕➖➗❓❔❕❗⚠🚫⛔🔴🟠🟡🟢🔵🟣⚫⚪⭐🌟✨⚡🔥💧🌈☀⛅☁🌧❄☃'],
-  ['flags', '🏁🚩🏳🏴🇰🇷🇺🇸🇯🇵🇨🇳🇬🇧🇫🇷🇩🇪🇮🇹🇪🇸🇨🇦🇦🇺🇧🇷🇮🇳🇷🇺🇺🇳'],
-];
+// The emoji by group (each group's characters in one string, as the symbol groups), and their search words.
+export const EMOJI_GROUPS = EMOJI_IDS.map((id) => [id, EMOJIS.filter((x) => x.group === id).map((x) => x.char).join('')]);
+const EMOJI_WORDS = new Map(EMOJIS.map((x) => [x.char, x.words]));
+
+
 
 const SHAPE_GLYPHS = { rect: 'rectTool', roundrect: 'rectTool', ellipse: 'ellipseTool', arrow: 'arrowEnd', callout: 'comment', line: 'lineTool', textbox: 'textBoxIcon' };
 export const SHAPE_KINDS = KINDS.map((kind) => [kind, SHAPE_GLYPHS[kind] ?? 'shapes']);
@@ -97,27 +92,58 @@ const matches = (query, ...texts) => !query || texts.some((text) => String(text 
 function charGrid(groups, kind, query) {
   const html = groups.map(([group_, chars]) => {
     const name = t(`insert.${kind}.${group_}`);
-    const list = graphemes(chars).filter((ch) => matches(query, ch, name, group_));
+    const all = graphemes(chars).filter((ch) => matches(query, ch, name, group_, EMOJI_WORDS.get(ch)));
+    // Without a search a group is whole rows of six (a search lists every match).
+    const list = query ? all : all.slice(0, all.length - (all.length % 6));
     if (!list.length) return '';
     return group(`${kind}.${group_}`, name, list.length, `<div class="insert-grid ${kind}">${list.map((ch) => `<button type="button" class="insert-cell" data-insert-char="${escapeHtml(ch)}" title="${escapeHtml(`${ch}  U+${[...ch].map((c) => c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')}`)}">${escapeHtml(ch)}</button>`).join('')}</div>`, query);
   }).join('');
   return html || empty();
 }
 
+/** Each picture once (some icons share one under several names). */
+let pictures = null;
+const iconPictures = () => pictures ??= (() => {
+  const seen = new Set();
+  return ICON_NAMES.filter((name) => { const k = icon(name).replace(/data-(icon|tone)="[^"]*"/g, ''); return !seen.has(k) && seen.add(k); });
+})();
+
 function iconGrid(query) {
-  const list = ICON_NAMES.filter((name) => matches(query, name));
+  // Without a search the grid is whole rows of six; the last few icons (newest) are found by a search, which lists every match.
+  const all = iconPictures();
+  const list = query ? all.filter((name) => matches(query, name)) : all.slice(0, all.length - (all.length % 6));
   const colors = ICON_COLORS.map((c) => `<button type="button" class="insert-color ${insertState.color === c ? 'on' : ''}" data-insert-color="${c}" style="--swatch:${c}" title="${c}" aria-label="${c}"></button>`).join('');
   const sizes = ICON_SIZES.map((n) => `<button type="button" class="insert-size ${insertState.size === n ? 'on' : ''}" data-insert-size="${n}">${n}</button>`).join('');
   return `<div class="insert-icon-tools"><span class="insert-colors" role="radiogroup" aria-label="${escapeHtml(t('insert.color'))}">${colors}</span><span class="insert-sizes" role="radiogroup" aria-label="${escapeHtml(t('insert.size'))}" title="${escapeHtml(t('insert.size'))}">${sizes}<small>pt</small></span></div>
     ${list.length ? group('icons.all', t('insert.kind.icons'), list.length, `<div class="insert-grid icons" style="--icon-color:${insertState.color}">${list.map((name) => `<button type="button" class="insert-cell icon-cell" data-insert-icon="${name}" title="${escapeHtml(name)}">${icon(name)}</button>`).join('')}</div>`, query) : empty()}`;
 }
 
+const lang = () => (getLanguage() === 'ko' ? 'ko' : 'en');
+
+function clipartGrid(query) {
+  const colors = ICON_COLORS.map((c) => `<button type="button" class="insert-color ${insertState.color === c ? 'on' : ''}" data-insert-color="${c}" style="--swatch:${c}" title="${c}" aria-label="${c}"></button>`).join('');
+  const html = CLIPART_GROUPS.map(([id, items]) => {
+    const name = LIBRARY_GROUPS.find((g) => g.id === id)?.[lang()] ?? id;
+    const list = items.filter((x) => matches(query, x.id, x.ko, x.en, name));
+    if (!list.length) return '';
+    return group(`clipart.${id}`, name, list.length, `<div class="insert-grid clipart">${list.map((x) => `<button type="button" class="insert-cell clipart-cell" data-insert-clipart="${escapeHtml(x.id)}" title="${escapeHtml(x[lang()])}" aria-label="${escapeHtml(x[lang()])}">${clipartSvg(x, insertState.color, 24)}</button>`).join('')}</div>`);
+  }).join('');
+  return `<div class="insert-icon-tools"><span class="insert-colors" role="radiogroup" aria-label="${escapeHtml(t('insert.color'))}">${colors}</span></div>${html || empty()}`;
+}
+
+/** A picture of the Pictures tab as it goes into the document (an SVG picture, 48 pt). */
+export function clipartPicture(id, color, sizePt = 48) {
+  const entry = LIBRARY.find((x) => x.id === id);
+  if (!entry) return '';
+  const svg = clipartSvg(entry, color, +(sizePt * 4 / 3).toFixed(2));
+  return `<img class="clipart" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" alt="${escapeHtml(entry[lang()])}" style="width:${sizePt}pt;height:${sizePt}pt;vertical-align:middle;">`;
+}
 function shapeList(query) {
   const html = SHAPE_GROUPS.map(([id, kinds]) => {
     const name = t(`shape.group.${id}`);
     const list = SHAPE_KINDS.filter(([kind]) => kinds.includes(kind) && matches(query, kind, name, t(`shape.${kind}`)));
     if (!list.length) return '';
-    return group(`shapes.${id}`, name, list.length, `<div class="insert-shapes">${list.map(([kind, glyph]) => `<button type="button" class="insert-shape" data-insert-shape="${kind}" title="${escapeHtml(t(`shape.${kind}`))}">${shapePreview(kind) || icon(glyph)}<span>${escapeHtml(t(`shape.${kind}`))}</span></button>`).join('')}</div>`, query);
+    return group(`shapes.${id}`, name, list.length, `<div class="insert-shapes">${list.map(([kind, glyph]) => `<button type="button" class="insert-shape" data-insert-shape="${kind}" style="--shape-tone:var(--tone-${SHAPE_TONES[id] ?? 'brown'})" title="${escapeHtml(t(`shape.${kind}`))}" aria-label="${escapeHtml(t(`shape.${kind}`))}">${shapePreview(kind) || icon(glyph)}</button>`).join('')}</div>`, query);
   }).join('');
   return html || empty();
 }
@@ -151,6 +177,7 @@ export function insertPanelHtml(app) {
   if (insertState.kind === 'tools') body = toolList(app, query);
   else if (insertState.kind === 'emoji') body = charGrid(EMOJI_GROUPS, 'emoji', query);
   else if (insertState.kind === 'icons') body = iconGrid(query);
+  else if (insertState.kind === 'clipart') body = clipartGrid(query);
   else if (insertState.kind === 'shapes') body = shapeList(query);
   else body = charGrid(SYMBOL_GROUPS, 'symbols', query);
   const off = app.onDoc() ? '' : `<p class="panel-note">${icon('info')}<span>${escapeHtml(t('insert.noDocument'))}</span></p>`;
@@ -188,6 +215,8 @@ export function insertPanelClick(app, target) {
   }
   const iconButton = target.closest('[data-insert-icon]');
   if (iconButton) { app.insertHtml('icon', iconPicture(iconButton.dataset.insertIcon, insertState.color, insertState.size)); return true; }
+  const clip = target.closest('[data-insert-clipart]');
+  if (clip) { app.insertHtml('picture', clipartPicture(clip.dataset.insertClipart, insertState.color)); return true; }
   const shape = target.closest('[data-insert-shape]');
   if (shape) { app.insertShape(shape.dataset.insertShape); return true; }
   return false;
@@ -198,6 +227,7 @@ export function groupIds(kind = insertState.kind) {
   if (kind === 'tools') return TOOL_GROUPS.map(([id]) => `tools.${id}`);
   if (kind === 'symbols') return ['recent', ...SYMBOL_GROUPS.map(([id]) => `symbols.${id}`)];
   if (kind === 'emoji') return ['recent', ...EMOJI_GROUPS.map(([id]) => `emoji.${id}`)];
+  if (kind === 'clipart') return CLIPART_GROUPS.map(([id]) => `clipart.${id}`);
   return [`${kind}.all`];
 }
 

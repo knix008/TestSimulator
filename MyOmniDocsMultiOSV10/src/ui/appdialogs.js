@@ -158,6 +158,7 @@ function pane(tab, s) {
     }
     case 'start': return [
       row('home', t('settings.showStartPage'), toggle('showStartPage', s.showStartPage)),
+      row('tutorial', t('settings.askTutorial'), toggle('askTutorial', s.askTutorial)),
       row('recent', t('settings.startShowRecent'), toggle('startShowRecent', s.startShowRecent)),
       row('list', t('settings.startRecentCount'), number('startRecentCount', s.startRecentCount, 3, 30)),
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
@@ -298,9 +299,12 @@ export async function renderSettings(app, first = 'general') {
   });
 }
 
+/** The about window: wide and low (the build and the formats side by side). */
+const ABOUT_W = 960; const ABOUT_H = 490;
+
 export function openAbout(app) {
   const params = { version: app.version(), formats: app.fileFormats?.() ?? [] };
-  return useWindows() ? runInWindow('about', params, { title: t('action.about'), width: 600, height: 520 }) : renderAbout(params);
+  return useWindows() ? runInWindow('about', params, { title: t('action.about'), width: ABOUT_W, height: ABOUT_H }) : renderAbout(params);
 }
 
 export async function renderAbout({ version, formats = [] }) {
@@ -319,19 +323,47 @@ export async function renderAbout({ version, formats = [] }) {
     ['user', t('about.author'), 'SHKWON (knix008@naver.com)'],
   ];
   await openDialog({
-    id: 'about', title: t('action.about'), icon: 'info', width: 600,
+    id: 'about', title: t('action.about'), icon: 'info', width: ABOUT_W,
+    // Wide and low: the program and its build side by side, the formats in one row each below.
     body: `<div class="about"><div class="about-top"><img class="about-icon" src="${appIcon}" alt=""/><div class="about-text">
         <div class="about-name">MyOmniDocs <span class="about-version">v${escapeHtml(app.version())}</span></div>
         <p class="about-tagline">${escapeHtml(t('start.tagline'))}</p>
-        <p class="about-description">${escapeHtml(t('about.description'))}</p></div></div>
-      <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
-      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
+        <p class="about-description">${escapeHtml(t('about.description'))}</p>
+        <p class="about-libraries muted">${icon('star')}<span><b>${escapeHtml(t('about.libraries'))}</b> Rust (docscore: zip · quick-xml · pulldown-cmark · calamine · image) · Tauri 2 · WebView2 / WebKit</span></p></div>
+      <div class="about-build"><div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
+      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl></div></div>
       <div class="about-section">${icon('exportFile')}<span>${escapeHtml(t('about.formats'))}</span></div>
-      <dl class="about-table about-formats">${formats.map((f) => `<dt>${icon(f.icon)}<span>${escapeHtml(t(`kind.${f.kind}`))}</span></dt><dd><span class="about-format-line"><b>${escapeHtml(t('about.formatsOpen'))}</b> ${escapeHtml(f.open.join(', '))}</span><span class="about-format-line"><b>${escapeHtml(t('about.formatsSave'))}</b> ${escapeHtml(f.save.join(', '))}</span></dd>`).join('')}</dl>
-      <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
-      <p class="about-description muted">Rust (docscore: zip · quick-xml · pulldown-cmark · calamine · image) · Tauri 2 · WebView2 / WebKit</p></div>`,
+      <div class="about-formats" role="table"><span class="about-fh" role="columnheader"></span><span class="about-fh" role="columnheader">${escapeHtml(t('about.formatsOpen'))}</span><span class="about-fh" role="columnheader">${escapeHtml(t('about.formatsSave'))}</span>${formats.map((f) => `<span class="about-fkind" role="rowheader">${icon(f.icon)}<span>${escapeHtml(t(`kind.${f.kind}`))}</span></span><span class="about-flist" role="cell">${escapeHtml(f.open.join(', '))}</span><span class="about-flist" role="cell">${escapeHtml(f.save.join(', '))}</span>`).join('')}</div></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
   });
+}
+
+// ───────────────────────── asked at startup: run the tutorial?
+
+const TUTORIAL_PARTS = [['wordFile', 'tutorialAsk.doc'], ['sheetFile', 'tutorialAsk.sheet'], ['slideFile', 'tutorialAsk.slide'], ['pdfFile', 'tutorialAsk.pdf']];
+const TUTORIAL_W = 620; const TUTORIAL_H = 330;
+
+/** Asks whether to run the tutorial; answers { run, ask } (ask: show this again at startup), or null when closed. */
+export async function openTutorialAsk(app) {
+  const params = { ask: app.settings().askTutorial !== false };
+  const answer = useWindows() ? await runInWindow('tutorialAsk', params, { title: t('cmd.tutorial'), width: TUTORIAL_W, height: TUTORIAL_H }) : await renderTutorialAsk(params);
+  return answer && typeof answer === 'object' ? answer : null;
+}
+
+export async function renderTutorialAsk({ ask = true }) {
+  // Closed in any way (a button, ×, Escape), the switch counts.
+  let show = ask;
+  const pressed = await openDialog({
+    id: 'tutorialAsk', title: t('cmd.tutorial'), icon: 'tutorial', width: TUTORIAL_W, className: 'tutorial-ask',
+    body: `<div class="tutorial-ask-main"><span class="tutorial-ask-icon">${icon('tutorial')}</span><div class="tutorial-ask-text">
+        <strong>${escapeHtml(t('tutorialAsk.question'))}</strong>
+        <p>${escapeHtml(t('tutorialAsk.about'))}</p>
+        <ul class="tutorial-ask-parts">${TUTORIAL_PARTS.map(([glyph, key]) => `<li>${icon(glyph)}<span>${escapeHtml(t(key))}</span></li>`).join('')}</ul></div></div>
+      <label class="tutorial-ask-show"><span class="switch-wrap"><input type="checkbox" data-tutorial-ask-show ${ask ? 'checked' : ''}/><span class="switch"></span></span><span>${escapeHtml(t('tutorialAsk.show'))}</span></label>`,
+    buttons: [{ id: 'run', label: t('tutorialAsk.run'), icon: 'tutorial', primary: true }, { id: 'later', label: t('tutorialAsk.later'), icon: 'clock' }],
+    onMount: (box) => box.querySelector('[data-tutorial-ask-show]').addEventListener('change', (event) => { show = event.target.checked; }),
+  });
+  return { run: pressed === 'run', ask: show };
 }
 
 /** The list is made from the main window's commands; the dialog only shows it. */

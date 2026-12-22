@@ -13,7 +13,7 @@ const BY_MEANING = [
   [/undo|redo|refresh|sync|reload|chevron|caret|arrow|back|forward/i, 'sky'],
   [/copy|paste|cut|duplicate|clone|clipboard/i, 'cyan'],
   [/theme|palette|color|colour|paint|fill|brush|font|text/i, 'pink'],
-  [/gear|setting|slider|option|prefer|keyboard|dot|grip|more/i, 'slate'],
+  [/gear|setting|slider|option|prefer|keyboard|dot|grip|more/i, 'indigo'], // every icon in colour: no grey ones
   [/info|question|help|guide|doc|book|about/i, 'blue'],
   [/bulb|idea|spark|star|warn|flag|dice/i, 'yellow'],
   [/print|image|picture|video|camera/i, 'purple'],

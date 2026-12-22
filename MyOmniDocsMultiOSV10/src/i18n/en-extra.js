@@ -15,7 +15,7 @@ export default {
   'notice.view.wysiwyg': 'WYSIWYG: edit the document as it looks', 'notice.syntax': 'Syntax: {name}', 'notice.autoSaved': 'Auto saved {name}',
   'notice.dictionaryAdded': 'Added to the dictionary: {word}', 'notice.imageEmbedded': 'The document is not saved, so the picture is embedded in it (once saved, pictures are copied to an images folder)',
   'notice.imagesInserted': 'Inserted {n} pictures', 'notice.macroRecording': 'Recording a macro — Ctrl+Shift+T stops', 'notice.macroStopped': 'Macro recorded ({n} steps)',
-  'panel.left': 'Left panel', 'panel.right': 'Right panel', 'panel.bottom': 'Bottom panel', 'panel.collapse': 'Collapse the panel', 'panel.expand': 'Expand the panel', 'panel.panels': 'Fold and unfold panels', 'panel.leftTitle': 'Tools and objects', 'panel.rightTitle': 'Colors and properties',
+  'panel.left': 'Left panel', 'panel.right': 'Right panel', 'panel.leftName': 'Tools', 'panel.rightName': 'Properties', 'panel.bottom': 'Bottom panel', 'panel.collapse': 'Collapse the panel', 'panel.expand': 'Expand the panel', 'panel.panels': 'Fold and unfold panels', 'panel.leftTitle': 'Tools and objects', 'panel.rightTitle': 'Colors and properties',
   'panel.explorer': 'Explorer', 'panel.documents': 'Open documents', 'panel.info': 'Information', 'panel.bookmarks': 'Bookmarks', 'panel.search': 'Find in files', 'panel.problems': 'Problems', 'panel.log': 'Log',
   'tip.bottomSplitter': 'Drag to resize the bottom panel',
   'explorer.choose': 'Choose a folder', 'explorer.collapseAll': 'Collapse all', 'explorer.docFolder': "The current document's folder", 'explorer.empty': '(empty)', 'explorer.hidden': 'Show hidden files',

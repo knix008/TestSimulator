@@ -10,6 +10,7 @@ import { openSymbols } from '../ui/symbolwindow.js';
 import { formDialog } from '../ui/dialog.js';
 import { section, row, text, select, toggle, empty } from '../office/panel.js';
 import { showMenu } from '../ui/menu.js';
+import { textLookItems } from '../office/common.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { cellName } from './refs.js';
@@ -237,9 +238,10 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   }
   function editingMenu(e, event) {
     event.preventDefault();
-    openAt(e, event, app.menuItems(String(getSelection()).trim()
+    const texted = String(getSelection()).trim();
+    openAt(e, event, [...app.menuItems(texted
       ? ['cut', 'copy', 'paste', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.textEffects', 'sep', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.link', 'sh.symbol']
-      : ['paste', 'sep', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.symbol']));
+      : ['paste', 'sep', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.symbol']), ...(texted ? ['sep', ...textLookItems(app, e)] : [])]);
   }
 
   // ───────────────────────── the object panel, the format bar

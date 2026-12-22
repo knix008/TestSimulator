@@ -54,7 +54,9 @@ function objectsClick(app, target) {
 }
 
 function head(app, tab) {
-  return `<div class="panel-title side-title">${icon('navigator')}<span class="panel-name">${escapeHtml(t('panel.navigator'))}</span>
+  // A short name for the panel and the icon of the tab shown (as in the other editors).
+  const [id, glyph] = TABS.find(([x]) => x === tab) ?? TABS[0];
+  return `<div class="panel-title side-title" title="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}<span class="panel-name">${escapeHtml(t('panel.leftName'))}</span>
     <span class="panel-tabs" role="tablist">${TABS.map(([id, glyph]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-nav-tab="${id}" role="tab" aria-selected="${tab === id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</span>
     <button class="icon-button panel-fold" data-nav-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('navigator')}</button></div>`;
 }

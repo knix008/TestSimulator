@@ -27,7 +27,7 @@ import { chartSvg } from '../office/chart.js';
 import { chartCategories, chartColors, chartKind, rendered, setChartData, setChartKind } from './chartdata.js';
 import { chartPart } from './chartui.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
-import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
+import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames, textLookItems } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
 import { formDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -212,13 +212,15 @@ export function slideKind(app) {
     layer: ed, command: (id) => commands[id], panelState, ensureShapes, shapeList, store: 'myomnidocs.slideToolsFolded',
     connector: 'sl.connector', textTool: 'sl.drawText', drawAfter: 'draw',
     groups: [
-      ['draw', ['sl.textBox', 'sl.drawText', 'sl.line', 'sl.arrow', 'sl.freeform', 'sl.curve', 'sl.scribble', 'sl.editPoints', 'sl.mergeShapes']],
-      ['ink', ['sl.ink', 'sl.inkToText', ...(draw.inkMenuIds ?? []).filter((id) => id !== 'sep')]],
-      ['objects', ['sl.picture', 'sl.photoAlbum', 'sl.screenshot', 'sl.icons', 'sl.wordArt', 'sl.table', 'sl.drawTable', 'sl.chart', 'sl.diagram', 'sl.equation', 'sl.model3d', 'sl.cameo', 'sl.object']],
-      ['media', ['sl.video', 'sl.audio', 'sl.onlineVideo', 'sl.recordSound', 'sl.recordScreen']],
-      ['links', ['sl.link', 'sl.actionButton', 'sl.zoom', 'sl.sectionZoom', 'sl.summaryZoom']],
-      ['text', ['sl.comment', 'sl.symbol', 'sl.headerFooter', 'sl.slideNumber', 'sl.date', 'sl.dateTime']],
-      ['slides', ['sl.newSlide', 'sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides']],
+      ['draw', ['sl.textBox', 'sl.drawText', 'sl.wordArt', 'sl.textEffects', 'sl.line', 'sl.arrow']],
+      ['ink', ['sl.ink', 'sl.inkPencil', 'sl.inkLasso', 'sl.inkActionPen', 'sl.inkRuler', 'sl.inkReplay']],
+      ['convert', ['sl.inkToShape', 'sl.inkToMath', 'sl.inkToText', 'sl.textToDiagram', 'sl.diagramToShapes', 'sl.diagramToText']],
+      ['objects', ['sl.picture', 'sl.photoAlbum', 'sl.cropPicture', 'sl.icons', 'sl.model3d', 'sl.object', 'sl.table', 'sl.drawTable', 'sl.tableEraser', 'sl.chart', 'sl.chartData', 'sl.diagram']],
+      ['media', ['sl.video', 'sl.audio', 'sl.onlineVideo', 'sl.recordSound', 'sl.recordScreen', 'sl.recordShow']],
+      ['links', ['sl.link', 'sl.actionButton', 'sl.zoom', 'sl.sectionZoom', 'sl.summaryZoom', 'sl.showStart']],
+      ['text', ['sl.symbol', 'sl.equation', 'sl.headerFooter', 'sl.slideNumber', 'sl.date', 'sl.dateTime']],
+      ['comments', ['sl.comment', 'sl.replyComment', 'sl.prevComment', 'sl.nextComment', 'sl.resolveComment', 'sl.showComments']],
+      ['slides', ['sl.newSlide', 'sl.duplicateSlide', 'sl.copySlides', 'sl.pasteSlides', 'sl.fromOutline', 'sl.reuseSlides']],
     ],
   });
   Object.assign(commands, draw.commands);
@@ -510,9 +512,10 @@ export function slideKind(app) {
   /** Right click while typing in a shape. */
   function editingMenu(e, event) {
     event.preventDefault();
-    openAt(e, event, app.menuItems(String(getSelection()).trim()
+    const texted = String(getSelection()).trim();
+    openAt(e, event, [...app.menuItems(texted
       ? ['cut', 'copy', 'paste', 'sl.textEffects', 'sl.bullets', 'sl.numbering', 'sl.fontGrow', 'sl.fontShrink', 'sl.textColor', 'sl.highlight', 'sep', 'sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.link', 'sl.symbol']
-      : ['paste', 'sep', 'sl.bullets', 'sl.numbering', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.symbol']));
+      : ['paste', 'sep', 'sl.bullets', 'sl.numbering', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.symbol']), ...(texted ? ['sep', ...textLookItems(app, e)] : [])]);
   }
 
   function thumbMenu(index, event) {

@@ -2,7 +2,7 @@
 export default {
   // ── 연결선, 펜, 글맵시
   'draw.connector': '연결선…', 'draw.connector.straight': '직선 연결선', 'draw.connector.elbow': '꺾인 연결선', 'draw.connector.curved': '굽은 연결선',
-  'draw.ends.none': '화살표 없음', 'draw.ends.end': '끝에 화살표', 'draw.ends.both': '양쪽 화살표',
+  'draw.ends.none': '화살표 없음', 'draw.ends.end': '끝에 화살표', 'draw.ends.start': '시작에 화살표', 'draw.ends.both': '양쪽 화살표',
   'draw.ink': '펜으로 그리기', 'draw.inkText': '손글씨를 텍스트로', 'draw.inkMore': '이어서 그리기', 'draw.strokes': '획 수',
   'draw.wordArt': '글맵시…', 'draw.wordArtEdit': '글맵시 고치기', 'draw.textEffects': '글자 효과…',
   'draw.moreSymbols': '다른 기호…',

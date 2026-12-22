@@ -71,7 +71,7 @@ This tutorial is hands-on practice with each of MyOmniDocs's four editors. Follo
 ![A column chart next to the table](images/en/tutorial-sheet-4.png)
 
 1. Select A1:D6 (leave out the total row).
-2. Choose **Insert → Chart…**. Pick **Column**, type `First-quarter spending` as the **Chart title** and press **OK**.
+2. Choose **Insert → Charts and sparklines → Chart…**. Pick **Column**, type `First-quarter spending` as the **Chart title** and press **OK**.
 3. The chart appears to the right of the table. Drag it to move it and use its handles to resize it. Change an amount and the chart follows at once.
 4. With the chart selected, try another chart type (such as **Pie**) and legend position on the **Object** tab of the right panel.
 5. Press Ctrl+S to save it as an `.xlsx` file.
@@ -146,7 +146,7 @@ Try more: select the amounts (B2:D6) and choose **Format → Conditional formatt
 
 ![The Tools menu: Merge PDFs, Split PDF and Extract pages](images/en/tutorial-pdf-3.png)
 
-1. Choose **Tools → Merge PDFs…**.
+1. Choose **Tools → Merge and split → Merge PDFs…**.
 2. Pick the PDF files to add (several at once is fine).
 3. A new PDF with those files after the current one opens in a new tab. Save it to keep it as one file.
 
@@ -154,14 +154,14 @@ Try more: select the amounts (B2:D6) and choose **Format → Conditional formatt
 
 ![The Split PDF window](images/en/tutorial-pdf-4.png)
 
-1. Choose **Tools → Split PDF…**.
+1. Choose **Tools → Merge and split → Split PDF…**.
 2. Under **Split by**, choose **Every few pages** and set **Pages per file**, or choose **Page ranges** and type ranges such as `1-2; 3-`.
 3. Press **OK** and pick a folder. The parts are saved as `name-1.pdf`, `name-2.pdf` and so on.
-4. To take out just a few pages, type them, such as `1, 3`, in **Tools → Extract pages…**.
+4. To take out just a few pages, type them, such as `1, 3`, in **Tools → Merge and split → Extract pages…**.
 
 ## What to try next
 
-- Documents: **Insert → Table of contents**, **Review → Track changes**, **Insert → Equation…**.
-- Spreadsheets: **Data → Filter** (Ctrl+Shift+L), **View → Freeze top row**, the **Loan calculator** spreadsheet template.
+- Documents: **Insert → Contents and references → Table of contents**, **Review → Track changes**, **Insert → Equations → Equation…**.
+- Spreadsheets: **Data → Filters → Filter** (Ctrl+Shift+L), **View → Freeze top row**, the **Loan calculator** spreadsheet template.
 - Presentations: **Design → Theme** to change the colors and fonts of every slide at once, **Speaker notes**.
 - PDF: **Pages → Watermark…**, **Page numbers…**, **Tools → Convert to editable document**.

@@ -15,7 +15,7 @@ export default {
   'notice.view.wysiwyg': 'WYSIWYG: 보이는 문서를 바로 고칩니다', 'notice.syntax': '구문 강조: {name}', 'notice.autoSaved': '자동 저장: {name}',
   'notice.dictionaryAdded': '사전에 추가했습니다: {word}', 'notice.imageEmbedded': '저장하지 않은 문서라 그림을 문서 안에 넣었습니다 (저장 후에는 images 폴더로 복사됩니다)',
   'notice.imagesInserted': '그림 {n}개를 넣었습니다', 'notice.macroRecording': '매크로 녹화 중 — 끝내려면 Ctrl+Shift+T', 'notice.macroStopped': '매크로를 녹화했습니다 ({n}단계)',
-  'panel.left': '왼쪽 패널', 'panel.right': '오른쪽 패널', 'panel.bottom': '아래 패널', 'panel.collapse': '패널 접기', 'panel.expand': '패널 펴기', 'panel.panels': '패널 접기·펴기', 'panel.leftTitle': '도구와 개체', 'panel.rightTitle': '색과 속성',
+  'panel.left': '왼쪽 패널', 'panel.right': '오른쪽 패널', 'panel.leftName': '도구', 'panel.rightName': '속성', 'panel.bottom': '아래 패널', 'panel.collapse': '패널 접기', 'panel.expand': '패널 펴기', 'panel.panels': '패널 접기·펴기', 'panel.leftTitle': '도구와 개체', 'panel.rightTitle': '색과 속성',
   'panel.explorer': '탐색기', 'panel.documents': '열린 문서', 'panel.info': '정보', 'panel.bookmarks': '책갈피', 'panel.search': '파일에서 찾기', 'panel.problems': '문제', 'panel.log': '로그',
   'tip.bottomSplitter': '끌어서 아래 패널 높이 조절',
   'explorer.choose': '폴더 고르기', 'explorer.collapseAll': '모두 접기', 'explorer.docFolder': '지금 문서의 폴더', 'explorer.empty': '(비어 있음)', 'explorer.hidden': '숨김 파일 보이기',

@@ -30,7 +30,7 @@ export function sidePanel({ side, open, tabs, tab, body, glyph }) {
     return `<div class="panel-rail-thin"><button class="icon-button panel-fold" data-panel-open="${side}:${tab}" title="${escapeHtml(t('tip.unfoldPanel'))}" aria-label="${escapeHtml(t('tip.unfoldPanel'))}">${icon(glyph)}</button><span class="rail-sep" aria-hidden="true"></span>${tabs.map(([id, g, label]) => `<button class="icon-button" data-panel-open="${side}:${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(g)}</button>`).join('')}</div>`;
   }
   const current = tabs.find(([id]) => id === tab) ?? tabs[0];
-  return `<div class="panel-title side-title">${icon(current[1])}<span class="panel-name">${escapeHtml(current[2])}</span>
+  return `<div class="panel-title side-title" title="${escapeHtml(current[2])}">${icon(current[1])}<span class="panel-name">${escapeHtml(t(side === 'left' ? 'panel.leftName' : 'panel.rightName'))}</span>
     <span class="panel-tabs" role="tablist">${tabs.map(([id, g, label]) => `<button class="panel-tab ${current[0] === id ? 'active' : ''}" data-panel-tab="${side}:${id}" role="tab" aria-selected="${current[0] === id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(g)}</button>`).join('')}</span>
     <button class="icon-button panel-fold" data-panel-fold="${side}" title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon(glyph)}</button></div>
     <div class="panel-body insp-body">${body}</div>`;

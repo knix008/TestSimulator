@@ -1399,7 +1399,7 @@ export class SlideEditor {
     const from = line ? nearestSite(this.slide.elements, [start.x, start.y], 10 / this.scale) : null;
     let to = null;
     const drawn = (p) => {
-      const el = { id: 'ghost', type: 'line', ...(tool.shape ? { shape: tool.shape } : {}), ...lineFromPoints([from?.at ?? [start.x, start.y], to?.at ?? p]), line: { color: theme.accent1 ?? '#4472c4', width: 2 }, arrow: tool.arrow ? { head: 'triangle', tail: tool.arrow === 'both' || tool.arrow === 'double' ? 'triangle' : 'none' } : undefined };
+      const el = { id: 'ghost', type: 'line', ...(tool.shape ? { shape: tool.shape } : {}), ...lineFromPoints([from?.at ?? [start.x, start.y], to?.at ?? p]), line: { color: theme.accent1 ?? '#4472c4', width: 2 }, arrow: tool.arrow ? { head: tool.arrow === 'start' ? 'none' : 'triangle', tail: ['both', 'double', 'start'].includes(tool.arrow) ? 'triangle' : 'none' } : undefined };
       if (from || to) el.conn = { ...(from ? { start: { id: from.id, site: from.site } } : {}), ...(to ? { end: { id: to.id, site: to.site } } : {}) };
       return reroute(el, (id) => this.find(id), [from?.at ?? [start.x, start.y], to?.at ?? p]);
     };

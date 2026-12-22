@@ -85,6 +85,7 @@ export const DOC_ICONS = {
   mergeDown: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h3M18 12h3"/><path d="M12 6v12M9 15l3 3 3-3"/>',
   wrapTopBottom: '<path d="M3 4h18M3 20h18"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
   wrapBehind: '<rect x="7" y="5" width="10" height="14" rx="1" stroke-dasharray="2 2"/><path d="M3 8h18M3 12h18M3 16h18"/>',
+  fontSizePick: '<path d="M2 20l5.5-15h1L14 20M4.2 15h7.6"/><path d="M15 20l3-8h1l3 8M16.2 17.5h4.6"/>',
   wrapFront: '<path d="M3 8h4M17 8h4M3 12h4M17 12h4M3 16h4M17 16h4"/><rect x="7" y="5" width="10" height="14" rx="1" fill="currentColor" fill-opacity="0.3"/>',
   splitCell: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M12 5v14"/><path d="M10 12H5M7 10l-2 2 2 2M14 12h5M17 10l2 2-2 2"/>',
   cellShading: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 12h18M12 4v16"/><path d="M12 12h9v8h-9z" fill="currentColor" fill-opacity=".35"/>',

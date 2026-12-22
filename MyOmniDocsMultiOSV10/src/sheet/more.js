@@ -115,7 +115,7 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
       if (e.mode === 'ready') e.beginEdit('edit', `=${text}`);
       else e.rich.insert(e.input.value ? text : `=${text}`);
     };
-    showMenu([...list.slice(0, 60).map((n) => ({ label: n.name, icon: 'tag', tip: n.ref, run: () => put(n.name) })), ...(e.mode === 'ready' ? ['sep', { label: t('sheet.m.pasteNameList'), icon: 'list', run: () => apply('names', { op: 'setMany', sheet: S(), ...at(), rows: list.map((n) => [n.name, `'${n.ref.startsWith('=') ? n.ref : `=${n.ref}`}`]) }) }] : [])], app.anchor('sh.pasteName') ?? e.cellRect?.(at().r, at().c));
+    showMenu([...list.map((n) => ({ label: n.name, icon: 'tag', tip: n.ref, run: () => put(n.name) })), ...(e.mode === 'ready' ? ['sep', { label: t('sheet.m.pasteNameList'), icon: 'list', run: () => apply('names', { op: 'setMany', sheet: S(), ...at(), rows: list.map((n) => [n.name, `'${n.ref.startsWith('=') ? n.ref : `=${n.ref}`}`]) }) }] : [])], app.anchor('sh.pasteName') ?? e.cellRect?.(at().r, at().c));
   }
 
   async function nameDialog(old = null) {

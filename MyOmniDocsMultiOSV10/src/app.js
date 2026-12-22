@@ -44,7 +44,7 @@ import { startPageHtml, fileIcon } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { escapeHtml, keyLabel } from './ui/dom.js';
-import { openSettings, openAbout, openShortcuts } from './ui/appdialogs.js';
+import { openSettings, openAbout, openShortcuts, openTutorialAsk } from './ui/appdialogs.js';
 import { openPrint as openPrintWindow, printToPdfFile } from './ui/printwindow.js';
 import { icon } from './icons.js';
 import { switchFlag } from './flags.js';
@@ -1533,7 +1533,9 @@ function tableGridMenu(anchor) {
 
 /** The Shapes menu: a submenu for each group, every shape with its own small drawing. */
 function shapeMenu(disabled = false) {
-  return SHAPE_GROUPS.map(([id, kinds]) => ({ label: t(`shape.group.${id}`), icon: id === 'lines' ? 'lineTool' : id === 'arrows' ? 'arrowEnd' : id === 'callouts' ? 'comment' : 'shapes', items: kinds.map((kind) => ({ label: t(`shape.${kind}`), flag: shapePreview(kind), disabled, run: () => insertShape(kind) })) }));
+  // (The basic shapes are many: the plain ones, then the signs from the cross on.)
+  const groups = SHAPE_GROUPS.flatMap(([id, kinds]) => (id === 'basic' ? [[id, kinds.slice(0, kinds.indexOf('cross'))], ['signs', kinds.slice(kinds.indexOf('cross'))]] : [[id, kinds]]));
+  return groups.map(([id, kinds]) => ({ label: t(`shape.group.${id}`), icon: id === 'signs' ? 'symbols' : id === 'lines' ? 'lineTool' : id === 'arrows' ? 'arrowEnd' : id === 'callouts' ? 'comment' : 'shapes', items: kinds.map((kind) => ({ label: t(`shape.${kind}`), flag: shapePreview(kind), disabled, run: () => insertShape(kind) })) }));
 }
 /**
  * A new shape in the theme's colours (a light fill and a line that reads on the paper), in front of
@@ -2892,6 +2894,20 @@ function contextMenu(items, at, { fixes = [], columns = 10 } = {}) {
     : { ...item, run: () => { reselect(); barAnchor = at; try { return item.run?.(); } finally { barAnchor = null; } } });
   return showMenu(strips(items.filter(Boolean).map(wrap), { columns, fixes }), at);
 }
+/** The selected text's font, size and style as lists in its context menu, the current one ticked. */
+function textLookItems(rootEl) {
+  const mixed = fmt.mixedText();
+  const font = mixed.font ? '' : String(fmt.currentMarks().font ?? '').toLowerCase();
+  const size = mixed.size ? 0 : fmt.currentFontSize();
+  const style = fmt.caretElement()?.closest?.('[data-cs]')?.dataset.cs ?? fmt.blockStyle(fmt.selectedBlocks(rootEl)[0]);
+  const model = activeDoc()?.model;
+  return [
+    { id: 'ctx.font', label: t('tip.font'), icon: 'font', inline: false, items: fontList().filter((f) => f !== t('font.default')).map((f) => ({ label: f, checked: f.toLowerCase() === font, run: () => edit('font', () => fmt.setFont(f)) })) },
+    { id: 'ctx.fontSize', label: t('tip.fontSize'), icon: 'fontSizePick', inline: false, items: fmt.FONT_SIZES.map((n) => ({ label: String(n), checked: Math.abs(n - size) < 0.01, run: () => edit('fontSize', (r) => fmt.setFontSize(r, n)) })) },
+    { id: 'ctx.style', label: t('ctx.style'), icon: 'styles', inline: false, items: styleList(model).map(([id, label, glyph]) => ({ label, icon: glyph, checked: id === style, run: () => edit('style', (r) => applyStyleTo(r, id, model)) })) },
+  ];
+}
+
 const WORD_TEXT_MENU = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight', 'sep',
   'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment', 'sep'];
 const WORD_CARET_MENU = ['paste', 'pasteText', 'pasteSpecial', 'selectAll', 'formatPainter', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineSpacing', 'sep', 'link', 'comment', 'sep'];
@@ -3834,6 +3850,19 @@ function previewTransition(box) {
 }
 
 /** Back to the start page (the Home button): the same turn the other way. */
+/**
+ * Asks whether to run the tutorial. At startup (`atStart`) only on the start page, while the setting
+ * says so, and not under test automation; the answer's "show this at startup" goes to the settings.
+ */
+async function askTutorial({ atStart = false } = {}) {
+  if (atStart && (!state.showStart || state.settings.askTutorial === false || globalThis.navigator?.webdriver)) return null;
+  const answer = await openTutorialAsk(appApi);
+  if (!answer) return null;
+  if (answer.ask !== (state.settings.askTutorial !== false)) updateSettings({ askTutorial: answer.ask }, { quiet: true });
+  if (answer.run) run('tutorial');
+  return answer;
+}
+
 async function showStartPage() {
   if (state.showStart && startPageShown) return;
   flushTyping();
@@ -4113,6 +4142,8 @@ function wireEvents() {
       const texted = Boolean(chosen.rangeCount) && !chosen.isCollapsed && chosen.toString().trim() !== '' && !event.target.closest('img, .shape, .math');
       const objected = Boolean(event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math')) && !texted;
       const items = menuItems(objected ? ['cut', 'copy', 'paste', 'sep', 'link', 'comment', 'sep'] : texted ? WORD_TEXT_MENU : WORD_CARET_MENU);
+      // Selected text: its font, size and style (본문, 제목 …), each a list with the current one ticked.
+      if (texted) items.push(...textLookItems(fmt.editableRoot(event.target) ?? view().body), 'sep');
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
       if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']), 'sep');
       if (cell && !objected) {
@@ -4321,13 +4352,15 @@ async function boot() {
   for (const path of startup) await openFile({ path }).catch(showError);
   if (!wantStart && state.showStart && activeDoc()) await showEditor();
   globalThis.__myomnidocsBooted = true;
+  // On the start page only: run the tutorial? (Not when a file was opened, nor under test automation.)
+  if (state.showStart) setTimeout(() => askTutorial({ atStart: true }).catch(showError), 700);
   if (native.menuWindows) setTimeout(() => native.windowOrigin().then((o) => native.prepareMenuWindow(o.label)).catch(() => {}), 1200);
   if (restored) notify('info', t('notice.restored', { n: restored }));
   loadFonts();
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__myomnidocs = { word: word.api, plus: plus.api, objects: objects.api, views: views.api, pagedContent, printContent, state, panelState, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
+globalThis.__myomnidocs = { askTutorial, word: word.api, plus: plus.api, objects: objects.api, views: views.api, pagedContent, printContent, state, panelState, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
 
 boot().catch((error) => {
   console.error(error);

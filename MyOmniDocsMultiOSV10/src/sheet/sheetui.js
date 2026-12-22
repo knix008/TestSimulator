@@ -299,14 +299,15 @@ export function sheetKind(app) {
     ensureShapes: async () => { if (!shapeList().length) setShapes(await app.core('slide.shapes', {})); },
     connector: 'sh.connector', textTool: 'sh.textBox', drawAfter: 'draw',
     groups: [
-      ['draw', ['sh.selectObjects', 'sh.textBox', 'sh.line', 'sh.arrow', 'sh.freeform', 'sh.curve', 'sh.scribble', 'sh.snapCells']],
-      ['ink', ['sh.ink', 'sh.inkPencil', 'sh.inkLasso', 'sh.inkActionPen', 'sh.inkToShape', 'sh.inkToMath', 'sh.inkToText', 'sh.inkRuler', 'sh.inkReplay']],
-      ['objects', ['sh.picture', 'sh.cellPicture', 'sh.screenshot', 'sh.icons', 'sh.wordArt', 'sh.diagram', 'sh.equation', 'sh.symbol', 'sh.object', 'sh.checkbox', 'sh.cellCheckbox']],
-      ['charts', ['sh.chart', 'sh.recommendedCharts', 'sh.chartSheet', 'sh.pivot', 'sh.recommendedPivots', 'sh.pivotChart', 'sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss']],
-      ['tables', ['sh.tableCreate', 'sh.slicer', 'sh.timeline']],
-      ['controls', ['sh.ctlButton', 'sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlLabel', 'sh.ctlGroup']],
-      ['cells', ['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sh.insertSheet', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']],
-      ['notes', ['sh.comment', 'sh.note', 'sh.link']],
+      ['draw', ['sh.selectObjects', 'sh.textBox', 'sh.wordArt', 'sh.line', 'sh.arrow', 'sh.snapCells']],
+      ['ink', ['sh.ink', 'sh.inkPencil', 'sh.inkLasso', 'sh.inkActionPen', 'sh.inkRuler', 'sh.inkReplay']],
+      ['convert', ['sh.inkToShape', 'sh.inkToMath', 'sh.inkToText', 'sh.textToColumns', 'sh.tableConvert', 'sh.importText']],
+      ['objects', ['sh.picture', 'sh.cellPicture', 'sh.pasteLinkedPicture', 'sh.cropPicture', 'sh.pictureSwap', 'sh.icons', 'sh.diagram', 'sh.equation', 'sh.object', 'sh.openObject', 'sh.saveObject', 'sh.altText']],
+      ['charts', ['sh.chart', 'sh.recommendedCharts', 'sh.chartSheet', 'sh.pivotChart', 'sh.chartApplyTemplate', 'sh.chartSaveTemplate', 'sh.chartData', 'sh.chartSwap', 'sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sh.sparkClear']],
+      ['tables', ['sh.tableCreate', 'sh.pivot', 'sh.recommendedPivots', 'sh.slicer', 'sh.timeline', 'sh.newTableStyle']],
+      ['controls', ['sh.ctlButton', 'sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlLabel', 'sh.ctlGroup', 'sh.formatControl', 'sh.controlProps', 'sh.cellLink']],
+      ['cells', ['sh.insertCells', 'sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sh.insertCopied', 'sh.insertSheet', 'sh.duplicateSheet', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime', 'sh.symbol']],
+      ['notes', ['sh.comment', 'sh.showComments', 'sh.clearComments', 'sh.notesToThreads', 'sh.link', 'sh.bookLinks']],
     ],
   });
   shp.share(commands);
@@ -883,7 +884,7 @@ export function sheetKind(app) {
 
   function menus(menuItems) {
     const e = ed();
-    const fnMenu = (cat) => ({ label: t(`sheet.cat.${cat}`), icon: 'shFunction', items: (e?.functions ?? []).filter((f) => f.category === cat).slice(0, 60).map((f) => ({ label: f.name, icon: 'shFunction', tip: f.description, run: () => { if (e.mode === 'ready') e.beginEdit('edit', `=${f.name}(`); } })) });
+    const fnMenu = (cat) => ({ label: t(`sheet.cat.${cat}`), icon: 'shFunction', items: (e?.functions ?? []).filter((f) => f.category === cat).sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => ({ label: f.name, icon: 'shFunction', tip: f.description, run: () => { if (e.mode === 'ready') e.beginEdit('edit', `=${f.name}(`); } })) });
     return {
       edit: [
         ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sh.pasteValues', 'sh.pasteSpecial', 'sh.insertCopied']),

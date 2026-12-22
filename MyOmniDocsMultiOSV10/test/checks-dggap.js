@@ -49,7 +49,10 @@ export default function checks(h) {
       await run('sl.textToDiagram');
       const group = await tr('slide.dgCat.process'); const name = await tr('slide.dg.bendingProcess');
       (await until(() => item(group), 3000, 'the layout menu')).click(); await settle();
-      (await until(() => item(name), 3000, 'the process layouts')).click();
+      // (A long group comes in parts, "first – last": the part with the layout is opened.)
+      const part = await until(() => [...document.querySelectorAll('.popup-menu')].at(-1).items.find((x) => x.label === name || x.items?.some((y) => y.label === name)), 3000, 'the process layouts');
+      if (part.items) { item(part.label).click(); await settle(); }
+      (await until(() => item(name), 3000, 'the layout')).click();
       await until(() => sel()?.type === 'diagram', 4000, 'the diagram');
       expect(sel().diagram.layout === 'bendingProcess', () => sel().diagram.layout);
     }, { web: true }],

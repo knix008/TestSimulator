@@ -21,7 +21,7 @@ import { t, getLanguage } from '../i18n.js';
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const CONNECTORS = [['straight', '', 'slLine'], ['elbow', 'bentConnector3', 'drElbow'], ['curved', 'curvedConnector3', 'drCurved']];
-const ENDS = [['none', ''], ['end', 'end'], ['both', 'both']];
+const ENDS = [['none', ''], ['end', 'end'], ['start', 'start'], ['both', 'both']];
 /** What an element can wear: text in shapes, text boxes and table cells. */
 const hasText = (el) => Boolean(el?.text || el?.type === 'table' || ['shape', 'text'].includes(el?.type));
 const bytesText = (base64) => new TextDecoder('utf-8').decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
@@ -33,7 +33,7 @@ export function drawingPart(app, { ed, has, hasSel, C, shapeMenu }) {
   // ───────────────────────── connectors, ink
 
   function connectorMenu(anchor) {
-    showMenu(CONNECTORS.flatMap(([id, shape, glyph], i) => [...(i ? ['sep'] : []), ...ENDS.map(([ends, arrow]) => ({ label: `${t(`draw.connector.${id}`)} – ${t(`draw.ends.${ends}`)}`, icon: ends === 'none' ? glyph : ends === 'end' ? 'slArrow' : 'drArrowBoth', run: () => useConnector(id, ends) }))]), anchor);
+    showMenu(CONNECTORS.flatMap(([id, shape, glyph], i) => [...(i ? ['sep'] : []), ...ENDS.map(([ends, arrow]) => ({ label: `${t(`draw.connector.${id}`)} – ${t(`draw.ends.${ends}`)}`, icon: ends === 'none' ? glyph : ends === 'end' ? 'slArrow' : ends === 'start' ? 'arrowStart' : 'drArrowBoth', run: () => useConnector(id, ends) }))]), anchor);
   }
   function useConnector(kind, ends = 'none') {
     const shape = CONNECTORS.find(([id]) => id === kind)?.[1] ?? '';

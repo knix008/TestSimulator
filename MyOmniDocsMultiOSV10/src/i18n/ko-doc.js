@@ -4,7 +4,7 @@ export default {
   // 앱
   'app.name': 'MyOmniDocs',
   'action.about': 'MyOmniDocs 정보',
-  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기. 문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트, EPUB), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 를 열고 저장합니다. 자체 문서 형식은 .odocx 입니다.',
+  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기.',
   'start.tagline': '문서, 스프레드시트, 프레젠테이션, PDF — 한곳에서 다루는 통합 오피스',
   'start.tipNew': '빈 새 문서 (Ctrl+N)',
   'start.tipOpen': '문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 파일 열기 (Ctrl+O)',
@@ -68,7 +68,7 @@ export default {
   // 도형
   'shape.rect': '사각형', 'shape.roundrect': '둥근 사각형', 'shape.ellipse': '타원', 'shape.triangle': '삼각형', 'shape.diamond': '마름모', 'shape.arrow': '화살표',
   'shape.star': '별', 'shape.hexagon': '육각형', 'shape.heart': '하트', 'shape.cloud': '구름', 'shape.callout': '설명선', 'shape.line': '선', 'shape.textbox': '글상자', 'shape.textboxText': '텍스트',
-  'shape.snip': '모서리 잘린 사각형', 'shape.rtriangle': '직각 삼각형', 'shape.parallelogram': '평행 사변형', 'shape.trapezoid': '사다리꼴', 'shape.pentagon': '오각형', 'shape.octagon': '팔각형', 'shape.cross': '십자형', 'shape.can': '원통', 'shape.cube': '정육면체', 'shape.teardrop': '눈물 방울', 'shape.moon': '달', 'shape.lightning': '번개', 'shape.sun': '해', 'shape.wave': '물결', 'shape.leftarrow': '왼쪽 화살표', 'shape.uparrow': '위쪽 화살표', 'shape.downarrow': '아래쪽 화살표', 'shape.leftrightarrow': '양쪽 화살표', 'shape.chevron': '갈매기형', 'shape.homeplate': '오각형 화살표', 'shape.star4': '꼭짓점 4개 별', 'shape.star6': '꼭짓점 6개 별', 'shape.star8': '꼭짓점 8개 별', 'shape.ovalcallout': '타원형 설명선', 'shape.terminator': '순서도: 시작/끝', 'shape.document': '순서도: 문서', 'shape.delay': '순서도: 지연', 'shape.group.basic': '기본 도형', 'shape.group.arrows': '화살표', 'shape.group.stars': '별', 'shape.group.callouts': '설명선', 'shape.group.flowchart': '순서도', 'shape.group.lines': '선·글상자',
+  'shape.updownarrow': '위아래 화살표', 'shape.quadarrow': '네 방향 화살표', 'shape.notchedarrow': '톱니 화살표', 'shape.stripedarrow': '줄무늬 화살표', 'shape.bentuparrow': '위로 꺾인 화살표', 'shape.star7': '꼭짓점 7개 별', 'shape.star12': '꼭짓점 12개 별', 'shape.rightcallout': '오른쪽 화살표 설명선', 'shape.leftcallout': '왼쪽 화살표 설명선', 'shape.downcallout': '아래쪽 화살표 설명선', 'shape.upcallout': '위쪽 화살표 설명선', 'shape.manualinput': '수동 입력', 'shape.manualop': '수동 연산', 'shape.merge': '병합', 'shape.snip': '모서리 잘린 사각형', 'shape.rtriangle': '직각 삼각형', 'shape.parallelogram': '평행 사변형', 'shape.trapezoid': '사다리꼴', 'shape.pentagon': '오각형', 'shape.octagon': '팔각형', 'shape.cross': '십자형', 'shape.can': '원통', 'shape.cube': '정육면체', 'shape.teardrop': '눈물 방울', 'shape.moon': '달', 'shape.lightning': '번개', 'shape.sun': '해', 'shape.wave': '물결', 'shape.leftarrow': '왼쪽 화살표', 'shape.uparrow': '위쪽 화살표', 'shape.downarrow': '아래쪽 화살표', 'shape.leftrightarrow': '양쪽 화살표', 'shape.chevron': '갈매기형', 'shape.homeplate': '오각형 화살표', 'shape.star4': '꼭짓점 4개 별', 'shape.star6': '꼭짓점 6개 별', 'shape.star8': '꼭짓점 8개 별', 'shape.ovalcallout': '타원형 설명선', 'shape.terminator': '순서도: 시작/끝', 'shape.document': '순서도: 문서', 'shape.delay': '순서도: 지연', 'shape.group.basic': '기본 도형', 'shape.group.arrows': '화살표', 'shape.group.stars': '별', 'shape.group.callouts': '설명선', 'shape.group.flowchart': '순서도', 'shape.group.lines': '선·글상자',
   // 필드
   'field.page': '쪽 번호', 'field.pages': '전체 쪽 수', 'field.date': '날짜', 'field.time': '시간', 'field.title': '문서 제목', 'field.author': '작성자', 'field.filename': '파일 이름',
   'field.unit': '단위',
@@ -120,7 +120,7 @@ export default {
   'toc.title': '목차', 'toc.empty': '제목(제목 1 – 3)을 넣고 목차를 업데이트하세요.',
   // 상태 표시줄과 도움말
   'status.words': '{n} 단어', 'status.page': '{total} 쪽 중 {n} 쪽', 'status.editingPart': '편집 중: {part}', 'status.trackOn': '추적 중', 'status.trackOff': '추적 안 함', 'status.spellOn': '맞춤법', 'status.spellOff': '맞춤법 끔',
-  'tip.foldPanel': '패널 접기', 'tip.tabsLeft': '왼쪽 탭 보기', 'tip.tabsRight': '오른쪽 탭 보기', 'tip.unfoldPanel': '패널 펴기', 'tip.font': '글꼴', 'tip.format': '파일 형식', 'tip.paragraphStyle': '문단 스타일', 'tip.tableGrid': '표 크기 고르기',
+  'tip.foldPanel': '패널 접기', 'tip.tabsLeft': '왼쪽 탭 보기', 'tip.tabsRight': '오른쪽 탭 보기', 'tip.unfoldPanel': '패널 펴기', 'tip.font': '글꼴', 'ctx.style': '스타일 (제목, 본문 …)', 'tip.format': '파일 형식', 'tip.paragraphStyle': '문단 스타일', 'tip.tableGrid': '표 크기 고르기',
   'tip.zoom': '확대/축소 (%)', 'tip.textColor': '글자 색 고르기', 'tip.highlight': '형광펜 색 고르기', 'tip.fontSize': '글자 크기 (pt)', 'tip.lineSpacing': '줄 간격 (줄 수)',
   'drop.hint': '파일을 놓으면 열고, 그림을 놓으면 텍스트에 넣습니다',
   // 눈금자
@@ -208,15 +208,15 @@ export default {
   'history.shading': '음영', 'history.shape': '도형', 'history.style': '스타일', 'history.tab': '탭',
   'history.table': '표', 'history.wrap': '텍스트 배치', 'history.settings': '쪽 설정',
   'nav.insert': '삽입', 'insert.kind.tools': '도구', 'insert.kind.symbols': '기호', 'insert.kind.emoji': '이모지',
-  'insert.kind.icons': '아이콘', 'insert.kind.shapes': '도형', 'insert.search': '검색', 'insert.none': '맞는 항목이 없습니다.',
+  'insert.kind.clipart': '그림', 'insert.emoji.nature': '동물과 자연', 'insert.emoji.activity': '활동', 'insert.kind.icons': '아이콘', 'insert.kind.shapes': '도형', 'insert.search': '검색', 'insert.none': '맞는 항목이 없습니다.',
   'insert.noDocument': '문서를 열거나 새로 만들면 삽입할 수 있습니다.', 'insert.recent': '최근 사용', 'insert.color': '아이콘 색', 'insert.size': '아이콘 크기',
-  'insert.foldAll': '모든 분류 접기', 'insert.unfoldAll': '모든 분류 펴기', 'insert.tools.objects': '개체', 'insert.tools.pages': '쪽과 목차',
-  'insert.tools.links': '링크', 'insert.tools.notes': '각주와 메모', 'insert.tools.headerFooter': '머리글과 바닥글', 'insert.tools.fields': '필드',
+  'insert.foldAll': '모든 분류 접기', 'insert.unfoldAll': '모든 분류 펴기', 'insert.tools.objects': '개체', 'insert.tools.pages': '목차와 참조',
+  'insert.tools.links': '링크와 각주', 'insert.tools.notes': '메모', 'insert.tools.headerFooter': '머리글과 바닥글', 'insert.tools.fields': '필드',
   'insert.tools.graphics': '차트와 그래픽', 'insert.tools.draw': '그리기와 잉크', 'insert.tools.forms': '양식 필드', 'insert.tools.quick': '상용구와 나누기',
   'insert.symbols.common': '일반', 'insert.symbols.quotes': '따옴표와 괄호', 'insert.symbols.currency': '통화', 'insert.symbols.math': '수학',
   'insert.symbols.greek': '그리스 문자', 'insert.symbols.arrows': '화살표', 'insert.symbols.shapes': '도형 문자', 'insert.symbols.marks': '표시와 부호',
   'insert.symbols.numbers': '원·로마 숫자', 'insert.symbols.units': '단위', 'insert.emoji.smileys': '표정', 'insert.emoji.gestures': '손짓',
-  'insert.emoji.people': '사람', 'insert.emoji.animals': '동물과 자연', 'insert.emoji.food': '음식과 음료', 'insert.emoji.travel': '여행과 장소',
+  'insert.emoji.people': '표정과 사람', 'insert.emoji.animals': '동물과 자연', 'insert.emoji.food': '음식과 음료', 'insert.emoji.travel': '여행과 장소',
   'insert.emoji.activities': '활동', 'insert.emoji.objects': '사물', 'insert.emoji.symbols': '기호', 'insert.emoji.flags': '깃발',
   'history.icon': '아이콘',
   'equation.title': '수식 편집기', 'equation.insert': '삽입', 'equation.apply': '적용', 'equation.insertTip': '문서의 커서 위치에 수식을 넣습니다 (Ctrl+Enter). 이 창은 열린 채로 있습니다',

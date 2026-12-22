@@ -41,6 +41,20 @@ pub const OUTLINES: &[(&str, &str)] = &[
     ("terminator", "M 3600 0 L 18000 0 C 19988 0 21600 4835 21600 10800 C 21600 16765 19988 21600 18000 21600 L 3600 21600 C 1612 21600 0 16765 0 10800 C 0 4835 1612 0 3600 0 Z"),
     ("document", "M 0 0 L 21600 0 L 21600 17322 C 10800 17322 10800 23922 0 20172 Z"),
     ("delay", "M 0 0 L 10800 0 C 16765 0 21600 4835 21600 10800 C 21600 16765 16765 21600 10800 21600 L 0 21600 Z"),
+    ("updownarrow", "M 10800 0 L 21600 5400 L 15120 5400 L 15120 16200 L 21600 16200 L 10800 21600 L 0 16200 L 6480 16200 L 6480 5400 L 0 5400 Z"),
+    ("quadarrow", "M 10800 0 L 14400 3600 L 12000 3600 L 12000 9600 L 18000 9600 L 18000 7200 L 21600 10800 L 18000 14400 L 18000 12000 L 12000 12000 L 12000 18000 L 14400 18000 L 10800 21600 L 7200 18000 L 9600 18000 L 9600 12000 L 3600 12000 L 3600 14400 L 0 10800 L 3600 7200 L 3600 9600 L 9600 9600 L 9600 3600 L 7200 3600 Z"),
+    ("notchedarrow", "M 0 6480 L 14040 6480 L 14040 0 L 21600 10800 L 14040 21600 L 14040 15120 L 0 15120 L 4320 10800 Z"),
+    ("stripedarrow", "M 0 6480 L 1350 6480 L 1350 15120 L 0 15120 Z M 2700 6480 L 4050 6480 L 4050 15120 L 2700 15120 Z M 5400 6480 L 14040 6480 L 14040 0 L 21600 10800 L 14040 21600 L 14040 15120 L 5400 15120 Z"),
+    ("bentuparrow", "M 0 16200 L 13500 16200 L 13500 5400 L 10800 5400 L 16200 0 L 21600 5400 L 18900 5400 L 18900 21600 L 0 21600 Z"),
+    ("star7", "M 10800 0 L 13377 5448 L 19244 4066 L 16591 9478 L 21329 13203 L 15444 14504 L 15486 20530 L 10800 16740 L 6114 20530 L 6156 14504 L 271 13203 L 5009 9478 L 2356 4066 L 8223 5448 Z"),
+    ("star12", "M 10800 0 L 12896 2976 L 16200 1447 L 16528 5072 L 20153 5400 L 18624 8704 L 21600 10800 L 18624 12896 L 20153 16200 L 16528 16528 L 16200 20153 L 12896 18624 L 10800 21600 L 8704 18624 L 5400 20153 L 5072 16528 L 1447 16200 L 2976 12896 L 0 10800 L 2976 8704 L 1447 5400 L 5072 5072 L 5400 1447 L 8704 2976 Z"),
+    ("rightcallout", "M 0 0 L 12960 0 L 12960 7020 L 16200 7020 L 16200 3780 L 21600 10800 L 16200 17820 L 16200 14580 L 12960 14580 L 12960 21600 L 0 21600 Z"),
+    ("leftcallout", "M 21600 0 L 8640 0 L 8640 7020 L 5400 7020 L 5400 3780 L 0 10800 L 5400 17820 L 5400 14580 L 8640 14580 L 8640 21600 L 21600 21600 Z"),
+    ("downcallout", "M 0 0 L 0 12960 L 7020 12960 L 7020 16200 L 3780 16200 L 10800 21600 L 17820 16200 L 14580 16200 L 14580 12960 L 21600 12960 L 21600 0 Z"),
+    ("upcallout", "M 0 21600 L 0 8640 L 7020 8640 L 7020 5400 L 3780 5400 L 10800 0 L 17820 5400 L 14580 5400 L 14580 8640 L 21600 8640 L 21600 21600 Z"),
+    ("manualinput", "M 0 4320 L 21600 0 L 21600 21600 L 0 21600 Z"),
+    ("manualop", "M 0 0 L 21600 0 L 17280 21600 L 4320 21600 Z"),
+    ("merge", "M 0 0 L 21600 0 L 10800 21600 Z"),
 ];
 
 /// The kinds written as their own outline in OpenDocument and DOCX files, with the name each
@@ -74,6 +88,20 @@ pub const PRESETS: &[(&str, &str, &str)] = &[
     ("terminator", "flowchart-terminator", "flowChartTerminator"),
     ("document", "flowchart-document", "flowChartDocument"),
     ("delay", "flowchart-delay", "flowChartDelay"),
+    ("updownarrow", "up-down-arrow", "upDownArrow"),
+    ("quadarrow", "quad-arrow", "quadArrow"),
+    ("notchedarrow", "notched-right-arrow", "notchedRightArrow"),
+    ("stripedarrow", "striped-right-arrow", "stripedRightArrow"),
+    ("bentuparrow", "ooxml-bentUpArrow", "bentUpArrow"),
+    ("star7", "ooxml-star7", "star7"),
+    ("star12", "ooxml-star12", "star12"),
+    ("rightcallout", "right-arrow-callout", "rightArrowCallout"),
+    ("leftcallout", "left-arrow-callout", "leftArrowCallout"),
+    ("downcallout", "down-arrow-callout", "downArrowCallout"),
+    ("upcallout", "up-arrow-callout", "upArrowCallout"),
+    ("manualinput", "flowchart-manual-input", "flowChartManualInput"),
+    ("manualop", "flowchart-manual-operation", "flowChartManualOperation"),
+    ("merge", "flowchart-merge", "flowChartMerge"),
 ];
 
 /// The kind of a shape another program names `name` (a draw:type or a prst), if it is one of PRESETS.

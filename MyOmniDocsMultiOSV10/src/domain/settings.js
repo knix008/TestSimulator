@@ -92,7 +92,8 @@ export const DEFAULTS = Object.freeze({
   rightOpen: true,
   leftTab: 'outline',
   rightTab: 'format',
-  leftWidth: 240,
+  leftWidth: 300, // as wide as the right panel: the icon, the name and the tabs on one row
+  panelLayout: 2,
   rightWidth: 300,
   // The bottom panel under the pages: history, comments, problems, statistics.
   bottomOpen: true,
@@ -110,6 +111,8 @@ export const DEFAULTS = Object.freeze({
   reviewFilter: { hidden: [], without: [] },
   // start page
   showStartPage: true,
+  // Asked on the start page when the program starts: run the tutorial?
+  askTutorial: true,
   startShowRecent: true,
   startShowBackground: true,
   startRecentCount: 12,
@@ -247,7 +250,9 @@ export function normalizeSettings(raw) {
     rightOpen: bool(r.rightOpen, d.rightOpen),
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
-    leftWidth: number(r.leftWidth, d.leftWidth, 160, PANEL_MOST),
+    // (Saved before layout 2 with the old 240 px of the left panel: as wide as the right one now.)
+    leftWidth: (r.panelLayout ?? 1) < 2 && r.leftWidth === 240 ? d.leftWidth : number(r.leftWidth, d.leftWidth, 160, PANEL_MOST),
+    panelLayout: 2,
     rightWidth: number(r.rightWidth, d.rightWidth, 240, PANEL_MOST),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
@@ -261,6 +266,7 @@ export function normalizeSettings(raw) {
     reviewFilter: Object.fromEntries(['hidden', 'without'].map((k) => [k, Array.isArray(r.reviewFilter?.[k]) ? [...new Set(r.reviewFilter[k].filter((x) => typeof x === 'string').map((x) => x.slice(0, 200)))].slice(0, 200) : []])),
     reviewerColors: r.reviewerColors && typeof r.reviewerColors === 'object' ? Object.fromEntries(Object.entries(r.reviewerColors).filter(([, c]) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 100)) : {},
     showStartPage: bool(r.showStartPage, d.showStartPage),
+    askTutorial: bool(r.askTutorial, d.askTutorial),
     startShowRecent: bool(r.startShowRecent, d.startShowRecent),
     startShowBackground: bool(r.startShowBackground, d.startShowBackground),
     startRecentCount: number(r.startRecentCount, d.startRecentCount, 3, 30),

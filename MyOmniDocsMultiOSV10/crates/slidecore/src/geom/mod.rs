@@ -130,7 +130,20 @@ pub fn adjust_defaults(name: &str) -> Vec<(String, f64)> {
 }
 
 /// The palette group a preset belongs to.
+///
+/// Some shapes go to the group they look like, so that every group fills its rows of six in the pickers;
+/// `hidden` (a chart helper) is drawn in files but not offered.
 pub fn group(name: &str) -> &'static str {
+    match name {
+        "chartPlus" => return "hidden",
+        "arc" => return "lines",
+        "leftBrace" | "rightBrace" | "leftBracket" | "rightBracket" | "bracePair" | "bracketPair" => return "math",
+        "frame" | "plaque" | "foldedCorner" | "halfFrame" | "corner" | "bevel" | "diagStripe" | "squareTabs" | "plaqueTabs" => return "rects",
+        "sun" | "moon" | "lightningBolt" => return "stars",
+        "cloud" => return "callouts",
+        "can" => return "flowchart",
+        _ => {}
+    }
     if name.starts_with("actionButton") {
         "action"
     } else if name.starts_with("flowChart") {

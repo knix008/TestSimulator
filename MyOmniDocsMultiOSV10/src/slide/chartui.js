@@ -46,7 +46,14 @@ export function chartPart(app, { ed, hasSel, sel, C }) {
   // ───────────────────────── kinds, colours, layouts
 
   const setKind = (kind) => change('chart', (c) => setChartKind(c, kind));
-  const kindItems = () => SHEET_CHART_KINDS.map((k) => ({ label: chxKindLabel(k), icon: chxIconOf(k), checked: chartEl() && chartKind(chartEl().chart) === k ? true : undefined, run: () => setKind(k) }));
+  // By family: 45 kinds in one list would run down the whole screen.
+  const FAMILIES = [['column', /^(column|combo)/], ['bar', /^bar(?!OfPie)/], ['line', /^line/], ['area', /^area/], ['pie', /^(pie|doughnut|barOfPie|sunburst)/], ['scatter', /^(scatter|bubble)/], ['radar', /^radar/], ['stock', /^stock/], ['stats', /./]];
+  const kindItems = () => FAMILIES.map(([id, test], i) => {
+    const kinds = SHEET_CHART_KINDS.filter((k) => test.test(k) && !FAMILIES.slice(0, i).some(([, before]) => before.test(k)));
+    const items = kindRows(kinds);
+    return { label: t(`chart.family.${id}`), icon: chxIconOf(kinds[0]), checked: items.some((x) => x.checked) || undefined, items };
+  });
+  const kindRows = (kinds) => kinds.map((k) => ({ label: chxKindLabel(k), icon: chxIconOf(k), checked: chartEl() && chartKind(chartEl().chart) === k ? true : undefined, run: () => setKind(k) }));
 
   /** The colour sets: the theme's, and shades of each of its accents. */
   const colorSets = () => {

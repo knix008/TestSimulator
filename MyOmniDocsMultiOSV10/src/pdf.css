@@ -105,12 +105,10 @@ polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
 .pdf-camera video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .pdf-camera-opt { display: inline-flex; align-items: center; gap: 8px; }
 
-/* ── six tabs leave no room for the panel's name in a narrow panel: the lit tab says which it is */
-.side-title:has(> .panel-tabs > .panel-tab:nth-child(6)) { container-type: inline-size; }
-@container (max-width: 300px) {
-  .panel-tabs:has(> .panel-tab:nth-child(6)) { margin-left: auto; }
-  .panel-name:has(+ .panel-tabs > .panel-tab:nth-child(6)), .icon:has(+ .panel-name + .panel-tabs > .panel-tab:nth-child(6)) { display: none; }
-}
+/* ── many tabs: the icon, the name, the tabs and the fold button share one row (as in the right panel); only
+   a panel too narrow for them all sends the tabs and the fold button to a row of their own below */
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(6)) { flex-wrap: wrap; row-gap: 2px; }
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(6)) > .panel-name { flex: 1 0 auto; }
 
 /* ── pages picked in the thumbnails, and where pages dragged would go */
 .pdf-thumbs:focus { outline: none; }

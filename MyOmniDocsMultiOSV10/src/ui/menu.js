@@ -2,6 +2,7 @@
 // menus. An item is { id, label, icon, key, checked, disabled, danger, items (submenu), run }
 // or 'sep', or { bar: [item …], columns }: a strip of icon buttons in rows (a context menu: the
 // commands that apply to what is selected, see strips); the name of the button under the pointer stands below. Arrow keys move, Enter runs, Esc / a click outside closes.
+import { foldMenu } from './menufold.js';
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
 import * as native from '../platform/native.js';
@@ -313,7 +314,9 @@ function onKey(event) {
  * options: key (which menu-bar menu), onClose, onSide(direction) for ← → between menu-bar menus,
  * onSwitch(key) for another menu-bar menu under the pointer (menu window), focus (first item), header.
  */
-export function showMenu(items, anchor, options = {}) {
+export function showMenu(whole, anchor, options = {}) {
+  // Long menus in submenus (the menu window gets them folded already).
+  const items = globalThis.window?.__MYOMNIDOCS_VIEW__ === 'menu' ? whole : foldMenu(whole);
   const rect = anchor instanceof Element ? anchor.getBoundingClientRect()
     : anchor && 'width' in anchor ? anchor : { left: anchor.left, right: anchor.left, top: anchor.top, bottom: anchor.top, width: 0, height: 0 };
   if (menusInWindow()) {

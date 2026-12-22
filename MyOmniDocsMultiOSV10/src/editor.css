@@ -719,7 +719,9 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 .menu-icon .shape-preview { width: 18px; height: 17px; overflow: visible; }
 .insert-tool .icon { width: 18px; height: 18px; justify-self: center; }
 /* Tools are icons only (the name is the tooltip), in a palette of squares like the shapes. */
-.insert-tools { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
+.insert-tools, .insert-shapes { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
+.insert-shape { grid-template-columns: 1fr; place-items: center; aspect-ratio: 1; min-height: 0; padding: 3px; }
+.insert-shape .shape-preview { width: 24px; height: 22px; }
 .insert-tool { grid-template-columns: 1fr; place-items: center; aspect-ratio: 1; min-height: 0; padding: 4px; }
 .insert-tool .icon { width: 20px; height: 20px; }
 .insert-panel .panel-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.84em; }
@@ -793,3 +795,12 @@ html.dragging-object, html.dragging-object * { cursor: move !important; user-sel
 .table-grid { display: grid; grid-template-columns: repeat(var(--cols, 10), 16px); grid-auto-rows: 16px; gap: 3px; padding: 2px; cursor: pointer; touch-action: none; user-select: none; }
 .table-grid-cell { border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-radius: 2px; background: var(--surface); }
 .table-grid-cell.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+
+/* ── Every grid of the left panels (tools, connectors, shapes, symbols, emoji, icons) is the same:
+   six square buttons a row, sharing the row's whole width (no gap left at its end), the picture growing with them. */
+.insert-panel :is(.insert-tools, .insert-shapes, .tool-shape-grid, .insert-grid) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 2px 4px 0; }
+.insert-panel :is(.insert-tool, .insert-shape, .tool-shape, .insert-cell) { display: grid; grid-template-columns: 1fr; place-items: center; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); font-size: 18px; }
+.insert-panel :is(.insert-tool, .insert-cell) .icon { width: 56%; height: 56%; max-width: 30px; max-height: 30px; }
+.insert-panel .tool-shape svg, .insert-panel .insert-shape .shape-preview { width: 64%; height: 64%; max-width: 34px; max-height: 34px; }
+.insert-panel :is(.insert-tool:hover:not(:disabled), .insert-shape:hover, .tool-shape:hover, .insert-cell:hover) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.insert-panel :is(.tool-shape.on, .insert-tool.on) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }

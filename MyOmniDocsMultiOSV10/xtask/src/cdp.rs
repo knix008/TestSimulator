@@ -179,6 +179,8 @@ impl Browser {
         let child = util::command(exe)
             .args([
                 "--headless=new".to_string(),
+                // navigator.webdriver: the app does not ask about the tutorial under test.
+                "--enable-automation".into(),
                 format!("--remote-debugging-port={port}"),
                 format!("--user-data-dir={}", profile.display()),
                 format!("--window-size={width},{height}"),

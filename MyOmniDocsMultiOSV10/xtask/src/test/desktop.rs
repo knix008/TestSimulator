@@ -220,7 +220,7 @@ fn file_to_tab(main: &mut Page, exe: &Path, profile: &Path, port: u16) -> Result
         .arg(&file)
         .env("WEBVIEW2_USER_DATA_FOLDER", profile)
         .env("MYOMNIDOCS_CONFIG_DIR", profile.join("config"))
-        .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port}"))
+        .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port} --enable-automation"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
@@ -303,7 +303,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         .env("WEBVIEW2_USER_DATA_FOLDER", &profile)
         // The app's own settings, secrets and versions in the throw-away profile (never the user's credential store).
         .env("MYOMNIDOCS_CONFIG_DIR", profile.join("config"))
-        .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port}"))
+        .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port} --enable-automation"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
@@ -453,6 +453,11 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         main.eval("globalThis.__myomnidocs.run('about'); return true;")?;
         let mut dialog = window_with(port, "dialog", ".about-version", 10_000)?;
         dialog.wait_for("document.querySelector('.about-version')?.textContent.startsWith('v')", 8_000)?;
+        // Wide and low, no lines down its sides, nothing to scroll.
+        let look = dialog.eval("const p = document.querySelector('.popup'); const s = getComputedStyle(p); return { w: innerWidth, h: innerHeight, left: s.borderLeftWidth, right: s.borderRightWidth, scroll: [...document.querySelectorAll('.popup *')].some((x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY)) };")?;
+        if look["left"] != "0px" || look["right"] != "0px" || look["w"].as_f64().unwrap_or(0.0) < 900.0 || look["w"].as_f64() <= look["h"].as_f64() || look["scroll"] == true {
+            bail!("the about window: {look}");
+        }
         dialog.eval("document.querySelector('[data-dialog-button=\"ok\"]').click(); return true;")?;
         Ok(())
     });

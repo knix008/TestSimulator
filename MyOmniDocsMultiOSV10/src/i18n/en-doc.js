@@ -4,7 +4,7 @@ export default {
   // app
   'app.name': 'MyOmniDocs',
   'action.about': 'About MyOmniDocs',
-  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting. Opens and saves documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text, EPUB), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) and PDF; its own document format is .odocx.',
+  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting.',
   'start.tagline': 'Documents, spreadsheets, presentations and PDF — one office suite in one place',
   'start.tipNew': 'A new empty document (Ctrl+N)',
   'start.tipOpen': 'Open documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) or PDF files (Ctrl+O)',
@@ -68,7 +68,7 @@ export default {
   // shapes
   'shape.rect': 'Rectangle', 'shape.roundrect': 'Rounded rectangle', 'shape.ellipse': 'Ellipse', 'shape.triangle': 'Triangle', 'shape.diamond': 'Diamond', 'shape.arrow': 'Arrow',
   'shape.star': 'Star', 'shape.hexagon': 'Hexagon', 'shape.heart': 'Heart', 'shape.cloud': 'Cloud', 'shape.callout': 'Callout', 'shape.line': 'Line', 'shape.textbox': 'Text box', 'shape.textboxText': 'Text',
-  'shape.snip': 'Snipped rectangle', 'shape.rtriangle': 'Right triangle', 'shape.parallelogram': 'Parallelogram', 'shape.trapezoid': 'Trapezoid', 'shape.pentagon': 'Pentagon', 'shape.octagon': 'Octagon', 'shape.cross': 'Cross', 'shape.can': 'Cylinder', 'shape.cube': 'Cube', 'shape.teardrop': 'Teardrop', 'shape.moon': 'Moon', 'shape.lightning': 'Lightning', 'shape.sun': 'Sun', 'shape.wave': 'Wave', 'shape.leftarrow': 'Left arrow', 'shape.uparrow': 'Up arrow', 'shape.downarrow': 'Down arrow', 'shape.leftrightarrow': 'Left-right arrow', 'shape.chevron': 'Chevron', 'shape.homeplate': 'Pentagon arrow', 'shape.star4': '4-point star', 'shape.star6': '6-point star', 'shape.star8': '8-point star', 'shape.ovalcallout': 'Oval callout', 'shape.terminator': 'Flowchart: terminator', 'shape.document': 'Flowchart: document', 'shape.delay': 'Flowchart: delay', 'shape.group.basic': 'Basic shapes', 'shape.group.arrows': 'Arrows', 'shape.group.stars': 'Stars', 'shape.group.callouts': 'Callouts', 'shape.group.flowchart': 'Flowchart', 'shape.group.lines': 'Lines and text boxes',
+  'shape.updownarrow': 'Up-down arrow', 'shape.quadarrow': 'Quad arrow', 'shape.notchedarrow': 'Notched arrow', 'shape.stripedarrow': 'Striped arrow', 'shape.bentuparrow': 'Bent-up arrow', 'shape.star7': '7-point star', 'shape.star12': '12-point star', 'shape.rightcallout': 'Right arrow callout', 'shape.leftcallout': 'Left arrow callout', 'shape.downcallout': 'Down arrow callout', 'shape.upcallout': 'Up arrow callout', 'shape.manualinput': 'Manual input', 'shape.manualop': 'Manual operation', 'shape.merge': 'Merge', 'shape.snip': 'Snipped rectangle', 'shape.rtriangle': 'Right triangle', 'shape.parallelogram': 'Parallelogram', 'shape.trapezoid': 'Trapezoid', 'shape.pentagon': 'Pentagon', 'shape.octagon': 'Octagon', 'shape.cross': 'Cross', 'shape.can': 'Cylinder', 'shape.cube': 'Cube', 'shape.teardrop': 'Teardrop', 'shape.moon': 'Moon', 'shape.lightning': 'Lightning', 'shape.sun': 'Sun', 'shape.wave': 'Wave', 'shape.leftarrow': 'Left arrow', 'shape.uparrow': 'Up arrow', 'shape.downarrow': 'Down arrow', 'shape.leftrightarrow': 'Left-right arrow', 'shape.chevron': 'Chevron', 'shape.homeplate': 'Pentagon arrow', 'shape.star4': '4-point star', 'shape.star6': '6-point star', 'shape.star8': '8-point star', 'shape.ovalcallout': 'Oval callout', 'shape.terminator': 'Flowchart: terminator', 'shape.document': 'Flowchart: document', 'shape.delay': 'Flowchart: delay', 'shape.group.basic': 'Basic shapes', 'shape.group.arrows': 'Arrows', 'shape.group.stars': 'Stars', 'shape.group.callouts': 'Callouts', 'shape.group.flowchart': 'Flowchart', 'shape.group.lines': 'Lines and text boxes',
   // fields
   'field.page': 'Page number', 'field.pages': 'Number of pages', 'field.date': 'Date', 'field.time': 'Time', 'field.title': 'Document title', 'field.author': 'Author', 'field.filename': 'File name',
   'field.unit': 'Unit',
@@ -120,7 +120,7 @@ export default {
   'toc.title': 'Contents', 'toc.empty': 'Add headings (Heading 1 – 3) and update the table of contents.',
   // status bar and tips
   'status.words': '{n} words', 'status.page': 'Page {n} of {total}', 'status.editingPart': 'Editing: {part}', 'status.trackOn': 'Tracking', 'status.trackOff': 'Not tracking', 'status.spellOn': 'Spelling', 'status.spellOff': 'No spelling',
-  'tip.foldPanel': 'Fold the panel', 'tip.tabsLeft': 'Tabs to the left', 'tip.tabsRight': 'Tabs to the right', 'tip.unfoldPanel': 'Unfold the panel', 'tip.font': 'Font', 'tip.format': 'File format', 'tip.paragraphStyle': 'Paragraph style', 'tip.tableGrid': 'Pick the table size',
+  'tip.foldPanel': 'Fold the panel', 'tip.tabsLeft': 'Tabs to the left', 'tip.tabsRight': 'Tabs to the right', 'tip.unfoldPanel': 'Unfold the panel', 'tip.font': 'Font', 'ctx.style': 'Style (title, body …)', 'tip.format': 'File format', 'tip.paragraphStyle': 'Paragraph style', 'tip.tableGrid': 'Pick the table size',
   'tip.zoom': 'Zoom (%)', 'tip.textColor': 'Text colors', 'tip.highlight': 'Highlight colors', 'tip.fontSize': 'Font size (pt)', 'tip.lineSpacing': 'Line spacing (lines)',
   'drop.hint': 'Drop files to open them, or pictures to put them in the text',
   // ruler
@@ -208,15 +208,15 @@ export default {
   'history.shading': 'Shading', 'history.shape': 'Shape', 'history.style': 'Style', 'history.tab': 'Tab',
   'history.table': 'Table', 'history.wrap': 'Text wrapping', 'history.settings': 'Page setup',
   'nav.insert': 'Insert', 'insert.kind.tools': 'Tools', 'insert.kind.symbols': 'Symbols', 'insert.kind.emoji': 'Emoji',
-  'insert.kind.icons': 'Icons', 'insert.kind.shapes': 'Shapes', 'insert.search': 'Search', 'insert.none': 'Nothing matches.',
+  'insert.kind.clipart': 'Pictures', 'insert.emoji.nature': 'Animals and nature', 'insert.emoji.activity': 'Activities', 'insert.kind.icons': 'Icons', 'insert.kind.shapes': 'Shapes', 'insert.search': 'Search', 'insert.none': 'Nothing matches.',
   'insert.noDocument': 'Open or create a document to insert into it.', 'insert.recent': 'Recently used', 'insert.color': 'Icon color', 'insert.size': 'Icon size',
-  'insert.foldAll': 'Fold all groups', 'insert.unfoldAll': 'Unfold all groups', 'insert.tools.objects': 'Objects', 'insert.tools.pages': 'Pages and contents',
-  'insert.tools.links': 'Links', 'insert.tools.notes': 'Notes and comments', 'insert.tools.headerFooter': 'Header and footer', 'insert.tools.fields': 'Fields',
+  'insert.foldAll': 'Fold all groups', 'insert.unfoldAll': 'Unfold all groups', 'insert.tools.objects': 'Objects', 'insert.tools.pages': 'Contents and references',
+  'insert.tools.links': 'Links and notes', 'insert.tools.notes': 'Comments', 'insert.tools.headerFooter': 'Header and footer', 'insert.tools.fields': 'Fields',
   'insert.tools.graphics': 'Charts and graphics', 'insert.tools.draw': 'Drawing and ink', 'insert.tools.forms': 'Form fields', 'insert.tools.quick': 'Quick parts and breaks',
   'insert.symbols.common': 'Common', 'insert.symbols.quotes': 'Quotes and brackets', 'insert.symbols.currency': 'Currency', 'insert.symbols.math': 'Mathematics',
   'insert.symbols.greek': 'Greek', 'insert.symbols.arrows': 'Arrows', 'insert.symbols.shapes': 'Geometric shapes', 'insert.symbols.marks': 'Marks and signs',
   'insert.symbols.numbers': 'Enclosed numbers', 'insert.symbols.units': 'Units', 'insert.emoji.smileys': 'Smileys', 'insert.emoji.gestures': 'Gestures',
-  'insert.emoji.people': 'People', 'insert.emoji.animals': 'Animals and nature', 'insert.emoji.food': 'Food and drink', 'insert.emoji.travel': 'Travel and places',
+  'insert.emoji.people': 'Smileys and people', 'insert.emoji.animals': 'Animals and nature', 'insert.emoji.food': 'Food and drink', 'insert.emoji.travel': 'Travel and places',
   'insert.emoji.activities': 'Activities', 'insert.emoji.objects': 'Objects', 'insert.emoji.symbols': 'Symbols', 'insert.emoji.flags': 'Flags',
   'history.icon': 'Icon',
   'equation.title': 'Equation editor', 'equation.insert': 'Insert', 'equation.apply': 'Apply', 'equation.insertTip': 'Put the equation at the cursor of the document (Ctrl+Enter); this window stays open',

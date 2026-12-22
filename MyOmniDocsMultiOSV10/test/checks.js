@@ -168,6 +168,95 @@ const checks = [
     expect(!document.querySelector('#main-view').hidden, 'the editor is hidden');
     expect(a.view()?.body, 'no document view');
   }],
+  ['start page › asks whether to run the tutorial: on the start page only, not under test automation; Later keeps “show at startup”, Run opens it', async () => {
+    const a = app();
+    // Under test automation (navigator.webdriver) nothing was asked when the program started.
+    expect(navigator.webdriver && !document.querySelector('[data-dialog="tutorialAsk"]'), 'the question came up under test automation');
+    const box = () => document.querySelector('.dialog[data-dialog="tutorialAsk"]');
+    const was = { ask: a.state.settings.askTutorial, tutorial: a.commands.tutorial };
+    let ran = 0;
+    a.commands.tutorial = { ...was.tutorial, run: () => { ran += 1; } };
+    Object.defineProperty(navigator, 'webdriver', { get: () => false, configurable: true });
+    try {
+      a.updateSettings({ askTutorial: true }, { quiet: true });
+      // A document on screen: no question (it is for the start page).
+      await setDoc('<p>Open</p>');
+      expect(await a.askTutorial({ atStart: true }) === null && !box(), 'asked while a document is open');
+      a.showStartPage();
+      await until(() => !document.querySelector('#start-page').hidden && !a.transitionRunning(), 4000, 'the start page');
+      // Turned off in the settings: no question.
+      a.updateSettings({ askTutorial: false }, { quiet: true });
+      expect(await a.askTutorial({ atStart: true }) === null && !box(), 'asked though it is turned off');
+      a.updateSettings({ askTutorial: true }, { quiet: true });
+      let answer = a.askTutorial({ atStart: true });
+      const d = await until(box, 3000, 'the question');
+      expect(d.querySelectorAll('.tutorial-ask-parts li').length === 4 && d.querySelector('.tutorial-ask-text strong').textContent.trim(), 'not the four parts or no question');
+      const show = d.querySelector('[data-tutorial-ask-show]');
+      expect(show.checked, '“show at startup” is not on');
+      const r = d.getBoundingClientRect();
+      expect(r.width >= 560 && r.right <= innerWidth && r.bottom <= innerHeight && d.querySelector('.popup-body').scrollHeight <= d.querySelector('.popup-body').clientHeight + 1, () => `the box is ${r.width}×${r.height} or scrolls`);
+      show.click();
+      d.querySelector('[data-dialog-button="later"]').click();
+      expect((await answer)?.run === false && a.state.settings.askTutorial === false && !ran, () => `Later: ask ${a.state.settings.askTutorial}, ran ${ran}`);
+      a.updateSettings({ askTutorial: true }, { quiet: true });
+      // Closed with ×: the switch counts too.
+      answer = a.askTutorial({ atStart: true });
+      (await until(box, 3000, 'the question')).querySelector('[data-tutorial-ask-show]').click();
+      box().querySelector('.dialog-close').click();
+      expect((await answer)?.run === false && a.state.settings.askTutorial === false, '× lost the switch');
+      // The Start tab of the settings has the same switch, and it follows.
+      const { openSettings } = await mod('/src/ui/appdialogs.js');
+      openSettings({ settings: () => a.state.settings, updateSettings: a.updateSettings }, 'start');
+      const set = await until(() => document.querySelector('.dialog [data-setting="askTutorial"]'), 3000, 'the switch in Settings › Start');
+      expect(!set.checked, 'the settings do not show it off');
+      set.click();
+      await until(() => a.state.settings.askTutorial === true, 2000, 'the setting on again');
+      set.closest('.dialog').querySelector('.dialog-close').click();
+      answer = a.askTutorial({ atStart: true });
+      (await until(box, 3000, 'the question again')).querySelector('[data-dialog-button="run"]').click();
+      expect((await answer)?.run === true && a.state.settings.askTutorial === true, 'Run did not answer');
+      await until(() => ran === 1, 2000, 'the tutorial');
+    } finally {
+      delete navigator.webdriver;
+      a.commands.tutorial = was.tutorial;
+      a.updateSettings({ askTutorial: was.ask }, { quiet: true });
+      box()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    }
+  }, { web: true }],
+  ['menus › none has more than 18 rows in any editor: long ones in named submenus, nothing lost', async () => {
+    const a = app(); const long = [];
+    const { MOST, rows, foldMenu } = await mod('/src/ui/menufold.js');
+    const names = (items) => items.flatMap((x) => (x === 'sep' || x.bar ? [] : x.items ? names(x.items) : [x.id ?? x.label]));
+    const walk = (items, path) => {
+      if (rows(items) > MOST) long.push(`${path} ${rows(items)}`);
+      if (items[0] === 'sep' || items.at(-1) === 'sep' || items.some((x, i) => x === 'sep' && items[i + 1] === 'sep')) long.push(`${path}: a line too many`);
+      for (const x of items) if (x !== 'sep' && x.items) { if (/menu\.set|chart\.family/.test(x.label) || !x.items.length) long.push(`${path}/${x.label}: no name or empty`); walk(x.items, `${path}/${x.label}`); }
+    };
+    const all = async (kind) => {
+      for (const key of [...document.querySelectorAll('#menubar [data-menu]')].map((m) => m.dataset.menu)) {
+        document.querySelector(`#menubar [data-menu="${key}"]`).click(); await settle();
+        const p = await until(() => document.querySelector('.popup-menu[data-depth="0"]'), 2000, `${kind}: ${key}`);
+        walk(p.items, `${kind}:${key}`);
+        const r = p.getBoundingClientRect();
+        if (r.bottom > innerHeight || p.scrollHeight > p.clientHeight + 2) long.push(`${kind}:${key} runs off the window`);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+      }
+    };
+    try {
+      await setDoc('<p>Text</p>'); await all('word');
+      await a.newOffice('sheet'); await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle(); await all('sheet');
+      await a.newOffice('slide'); await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle(); await all('slide');
+      await a.openOfficeBytes('look.pdf', textPdf(['One', 'Two'])); await until(() => a.activeEditor('pdf'), 5000, 'the PDF'); await settle(); await all('pdf');
+    } finally { await closeOffice(); }
+    expect(!long.length, () => long.join(' | '));
+    // A long plain list (300 fonts): parts in order, nothing lost, the part with the current one ticked.
+    const fonts = Array.from({ length: 300 }, (_, i) => ({ label: `F${i}`, checked: i === 150 }));
+    const folded = foldMenu(fonts);
+    walk(folded, 'fonts');
+    expect(!long.length && names(folded).join() === fonts.map((x) => x.label).join() && folded.filter((x) => x.checked).length === 1, () => `fonts: ${folded.map((x) => x.label)} ${long}`);
+    const short = [{ label: 'a' }, 'sep', { label: 'b' }];
+    expect(foldMenu(short).length === 3 && !foldMenu(short)[0].items, 'a short menu was changed');
+  }],
   ['start page › Home turns back, every kind of change works', async () => {
     const a = app();
     const { TRANSITION_KINDS } = await mod('/src/ui/transition.js');
@@ -820,6 +909,7 @@ const checks = [
     await exec('bibliography');
     await until(() => v.body.querySelectorAll('.bib').length === 2, 3000, 'two bibliography entries');
     document.querySelector('[data-menu="insert"]').click();
+    (await menuItem(await tr('menu.set.refs'))).click();
     (await menuItem(await tr('submenu.references'))).click();
     const ieee = await menuItem(await tr('cite.style.ieee'));
     expect((await menuItem(await tr('cite.style.apa'))).getAttribute('aria-checked') === 'true', 'APA is not ticked');
@@ -858,7 +948,50 @@ const checks = [
     await sleep(60);
     expect(document.querySelector('#menubar').textContent.includes('삽입'), 'no Korean menu');
   }],
-  ['left panel › the Insert tab inserts symbols, emoji, icons and shapes, and its groups fold', async () => {
+  ['left panel › every editor’s side panels are titled short (Tools, Properties) with the open tab’s icon, on one row; narrow too, the tabs stay whole', async () => {
+    const a = app();
+    const was = { leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth };
+    const { t } = await mod('/src/i18n.js');
+    /** A side panel's header: the short name, the open tab's icon, every tab seen and inside the panel; one row from 300 px. */
+    const look = (what, width) => {
+      for (const side of ['left', 'right']) {
+        const head = document.querySelector(`#${side}-panel .side-title`);
+        expect(head, `${what} ${side}: no header`);
+        const panel = document.querySelector(`#${side}-panel`).getBoundingClientRect();
+        const seen = (el) => { const r = el?.getBoundingClientRect(); return r && r.width > 4 && r.height > 4 && r.left >= panel.left - 1 && r.right <= panel.right + 1; };
+        const glyph = head.querySelector(':scope > .icon'); const name = head.querySelector(':scope > .panel-name');
+        const short = t(side === 'left' ? 'panel.leftName' : 'panel.rightName');
+        expect(seen(glyph) && seen(name) && name.scrollWidth <= name.clientWidth + 1, () => `${what} ${side}: the icon or the name is hidden or cut (“${name?.textContent}”)`);
+        expect(name.textContent.trim() === short, () => `${what} ${side}: the title is “${name.textContent}”, not “${short}”`);
+        const tabs = [...head.querySelectorAll('.panel-tab')];
+        expect(tabs.length && tabs.every(seen), () => `${what} ${side}: a tab is hidden`);
+        const active = head.querySelector('.panel-tab.active .icon');
+        expect(!active || active.dataset.icon === glyph.dataset.icon, () => `${what} ${side}: the title shows “${glyph.dataset.icon}”, the open tab is “${active.dataset.icon}”`);
+        if (width >= 300) {
+          const tops = [...head.querySelectorAll(':scope > .icon, :scope > .panel-name, .panel-tab, :scope > .panel-fold')].map((x) => Math.round(x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2));
+          expect(Math.max(...tops) - Math.min(...tops) <= 2, () => `${what} ${side} ${width}px: the header is not one row (${tops})`);
+        }
+      }
+    };
+    try {
+      for (const width of [240, 300, 360]) {
+        a.updateSettings({ leftOpen: true, rightOpen: true, leftWidth: width, rightWidth: Math.max(width, 240), leftTab: 'outline' }, { quiet: true });
+        await closeOffice();
+        await setDoc('<h1>Title</h1><p>Text</p>');
+        await settle();
+        look(`document ${width}px`, width);
+        await a.openOfficeBytes('look.pdf', textPdf(['One', 'Two']));
+        await until(() => a.activeEditor('pdf'), 5000, 'the PDF');
+        await settle();
+        look(`PDF ${width}px`, width);
+        await a.newOffice('sheet'); await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle();
+        look(`spreadsheet ${width}px`, width);
+        await a.newOffice('slide'); await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle();
+        look(`presentation ${width}px`, width);
+      }
+    } finally { a.updateSettings(was, { quiet: true }); await closeOffice(); }
+  }],
+  ['left panel › the Insert tab inserts symbols, emoji, icons, pictures and shapes, and its groups fold', async () => {
     const a = app();
     await fresh();
     const v = a.view();
@@ -875,7 +1008,32 @@ const checks = [
     expect(panel().querySelector('[data-insert-command="insertTable"]') && panel().querySelector('[data-insert-command="fieldDate"]'), 'no insert tools');
     const plain = [...panel().querySelectorAll('.insert-tool')];
     expect(plain.every((b) => !b.textContent.trim() && b.querySelector('svg') && b.title && b.getAttribute('aria-label')), 'a tool shows its name or has none');
-    expect(plain.every((b) => { const q = b.getBoundingClientRect(); return Math.abs(q.width - q.height) < 1.5 && q.width < 48; }), 'the tools are not small squares');
+    const grids = () => {
+    // Every grid: six square buttons a row, the first row from edge to edge, one size in every group.
+    const sizes = new Set();
+    const short = [];
+    for (const g of document.querySelectorAll('#left-panel :is(.insert-tools, .insert-shapes, .tool-shape-grid, .insert-grid)')) {
+      const cells = [...g.children].filter((x) => x.getBoundingClientRect().width > 0);
+      if (!cells.length) continue;
+      const box = g.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(g).paddingLeft) + parseFloat(getComputedStyle(g).paddingRight);
+      const cols = getComputedStyle(g).gridTemplateColumns.split(' ').length;
+      const row = cells.filter((x) => Math.abs(x.getBoundingClientRect().top - cells[0].getBoundingClientRect().top) < 1);
+      const q = cells[0].getBoundingClientRect();
+      expect(cols === 6 && row.length === Math.min(6, cells.length), () => `${g.className}: ${cols} columns, ${row.length} in the first row`);
+      expect(cells.every((x) => { const r = x.getBoundingClientRect(); return Math.abs(r.width - r.height) < 1.5 && Math.abs(r.width - q.width) < 0.5; }), () => `${g.className}: buttons not square or not one size`);
+      if (cells.length >= 6) expect(Math.abs(row[5].getBoundingClientRect().right - (box.right - parseFloat(getComputedStyle(g).paddingRight))) < 1.5 && Math.abs(row[0].getBoundingClientRect().left - (box.left + parseFloat(getComputedStyle(g).paddingLeft))) < 1.5, () => `${g.className}: the row does not reach its ends (${pad})`);
+      sizes.add(Math.round(q.width)); if (cells.length % 6) short.push(`${g.closest('section')?.querySelector('button')?.textContent.trim() ?? g.className} ${cells.length}`);
+    }
+    expect(sizes.size === 1, () => `buttons of different sizes in the groups: ${[...sizes]}`);
+    expect(!short.length, () => `rows not full (a group of six each): ${short.join(' | ')}`);
+    };
+    grids();
+    for (const k of ['symbols', 'emoji', 'icons', 'clipart', 'shapes']) { await kind(k); grids(); }
+    // The kinds' buttons all in the panel, none cut.
+    const lp = document.querySelector('#left-panel').getBoundingClientRect();
+    const kindsCut = [...panel().querySelectorAll('[data-insert-kind]')].filter((x) => { const r = x.getBoundingClientRect(); return r.width < 20 || r.right > lp.right + 1 || r.left < lp.left - 1; });
+    expect(!kindsCut.length && panel().querySelectorAll('[data-insert-kind]').length === 6, () => `kinds cut: ${kindsCut.map((x) => x.dataset.insertKind)}`);
+    await kind('tools');
     const head = () => panel().querySelector('[data-insert-group="tools.fields"]');
     if (head().getAttribute('aria-expanded') === 'false') { head().click(); await settle(); }
     head().click();
@@ -905,7 +1063,12 @@ const checks = [
     box.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     expect(!panel().querySelector('[data-insert-char]') && panel().querySelector('.panel-empty'), 'the search did not filter');
-    box.value = '';
+    // Emoji are found by their words too (Korean and English).
+    panel().querySelector('[data-insert-query]').value = '강아지';
+    panel().querySelector('[data-insert-query]').dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(panel().querySelector('[data-insert-char="🐶"]'), 'the dog is not found by its word');
+    panel().querySelector('[data-insert-query]').value = '';
     panel().querySelector('[data-insert-query]').dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     // Icons: a one-colour SVG picture in the chosen colour.
@@ -916,6 +1079,17 @@ const checks = [
     await settle();
     const img = v.body.querySelector('img.inline-icon');
     expect(img && decodeURIComponent(img.src).includes('#c0392b') && !decodeURIComponent(img.src).includes('currentColor'), 'no coloured icon picture');
+    // Pictures: a ready-made picture (a sign, a leaf …) in the chosen colour.
+    await kind('clipart');
+    panel().querySelector('[data-insert-color="#2e8b57"]').click();
+    await settle();
+    const clip = panel().querySelector('[data-insert-clipart]');
+    expect(clip?.querySelector('svg') && panel().querySelectorAll('[data-insert-clipart]').length >= 120, () => `${panel().querySelectorAll('[data-insert-clipart]').length} pictures`);
+    clip.click();
+    await settle();
+    const art = v.body.querySelector('img.clipart');
+    const artSvg = art && decodeURIComponent(art.src);
+    expect(art && artSvg.includes('#2e8b57') && !/currentFill|currentStroke|color-mix/.test(artSvg), () => `no coloured picture: ${artSvg?.slice(0, 200)}`);
     // Shapes.
     await kind('shapes');
     panel().querySelector('[data-insert-shape="star"]').click();
@@ -2049,7 +2223,8 @@ const commandChecks = [
     // The shapes come in groups, each shape with a drawing of itself.
     const groups = [...document.querySelectorAll('.popup-menu .menu-item')].map((b) => b.querySelector('.menu-label')?.textContent.trim());
     const { SHAPE_GROUPS, SHAPE_KINDS } = await mod('/src/editor/shapes.js');
-    expect(groups.length === SHAPE_GROUPS.length && SHAPE_KINDS.length >= 40, () => `groups ${groups.join(', ')}; ${SHAPE_KINDS.length} shapes`);
+    // (The basic ones in two: the plain shapes, and the signs and solids.)
+    expect(groups.length === SHAPE_GROUPS.length + 1 && SHAPE_KINDS.length >= 40, () => `groups ${groups.join(', ')}; ${SHAPE_KINDS.length} shapes`);
     await menuPick(await tr('shape.group.basic'));
     expect((await menuItem(await tr('shape.octagon'))).querySelector('.menu-icon .shape-preview path'), 'the octagon has no drawing in the menu');
     await menuPick(await tr('shape.ellipse'));
@@ -2061,7 +2236,7 @@ const commandChecks = [
     // the theme's colours with a line that reads on the paper.
     caretAt(v.body.querySelector('p'), -1);
     await exec('shapes');
-    await menuPick(await tr('shape.group.basic'));
+    await menuPick(await tr('shape.group.signs'));
     await menuPick(await tr('shape.heart'));
     const heart = v.body.querySelector('.shape[data-shape="heart"]');
     expect(heart, 'no heart');
@@ -2734,6 +2909,19 @@ const commandChecks = [
     const done = exec('about');
     const box = await dialogBox('about');
     expect(box.querySelector('.about-version')?.textContent.startsWith('v'), 'no version');
+    press(box, 'ok');
+    await done;
+  }, WEB],
+  ['help', 'about', 'wide and low: the program and its build side by side, the formats below, nothing scrolls, it fits the 960 × 490 window', async () => {
+    const done = exec('about');
+    const box = await dialogBox('about');
+    await settle();
+    const [left, right] = ['.about-text', '.about-build'].map((q) => box.querySelector(q)?.getBoundingClientRect());
+    expect(left && right && Math.abs(left.top - right.top) < 1 && right.left >= left.right, 'the program and its build are not side by side');
+    const r = box.getBoundingClientRect();
+    const inner = [...box.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY));
+    expect(Math.abs(r.width - Math.min(960, innerWidth - 16)) < 20, () => `${r.width} px wide`);
+    expect(r.height <= 490 && !inner.length, () => `${Math.round(r.width)} × ${Math.round(r.height)}, the content needs ${box.querySelector('.about')?.scrollHeight} px (top ${Math.round(box.querySelector('.about-top').getBoundingClientRect().height)}, text ${Math.round(left.height)}, build ${Math.round(right.height)}, formats ${Math.round(box.querySelector('.about-formats').getBoundingClientRect().height)}, head+foot ${Math.round(r.height - box.querySelector('.popup-body, .about').getBoundingClientRect().height)}); scrolls: ${inner.map((x) => x.className)}`);
     press(box, 'ok');
     await done;
   }, WEB],

@@ -544,7 +544,7 @@ export default function checks(h) {
         await settle();
         expect(width() === before, () => `${kind}: the document is ${width()} px wide, not ${before}`);
         expect(row().children.length === own && row().querySelectorAll('.active').length === 1 && row().querySelector('[data-assist-tab="ai"].active'), `${kind}: no tab of its own`);
-        expect(document.querySelector('#right-panel .panel-name').textContent === row().querySelector('.active').title, `${kind}: the title is another tab's`);
+        expect(document.querySelector('#right-panel .side-title').title === row().querySelector('.active').title && document.querySelector('#right-panel .side-title > .icon').dataset.icon === row().querySelector('.active .icon').dataset.icon, `${kind}: the title is another tab's`);
         // Another tab of the panel and back; the words in the box stay.
         const box = document.querySelector('[data-assist-prompt]');
         if (box) { box.value = 'keep me'; box.dispatchEvent(new Event('input', { bubbles: true })); }

@@ -318,7 +318,7 @@ export function renderInspector(app, host) {
     return;
   }
   const tab = s.rightTab === 'comments' ? 'review' : s.rightTab;
-  const tabs = `<div class="panel-title side-title">${icon('inspector')}<span class="panel-name">${escapeHtml(t(`insp.tab.${tab}`))}</span>
+  const tabs = `<div class="panel-title side-title" title="${escapeHtml(t(`insp.tab.${tab}`))}">${icon(TABS.find(([id]) => id === tab)?.[1] ?? 'inspector')}<span class="panel-name">${escapeHtml(t('panel.rightName'))}</span>
     <span class="panel-tabs" role="tablist">${TABS.map(([id, glyph]) => `<button class="panel-tab ${tab === id ? 'active' : ''}" data-insp-tab="${id}" role="tab" aria-selected="${tab === id}" title="${escapeHtml(t(`insp.tab.${id}`))}" aria-label="${escapeHtml(t(`insp.tab.${id}`))}">${icon(glyph)}</button>`).join('')}</span>
     <button class="icon-button panel-fold" data-insp-fold title="${escapeHtml(t('tip.foldPanel'))}" aria-label="${escapeHtml(t('tip.foldPanel'))}">${icon('inspector')}</button></div>`;
   let body = '';

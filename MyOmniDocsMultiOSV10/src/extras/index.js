@@ -94,7 +94,8 @@ export function decorateAssist(host) {
   const [, glyph, key] = tabOf(panel.tab);
   const title = host.querySelector(':scope > .panel-title');
   title.querySelector(':scope > .icon').outerHTML = icon(glyph);
-  title.querySelector('.panel-name').textContent = t(key);
+  // The panel keeps its short name; the tab's own name is the title's tip.
+  title.title = t(key);
   const close = t('action.close');
   if (!ALWAYS.includes(panel.tab)) title.querySelector('.panel-fold').insertAdjacentHTML('beforebegin', `<button type="button" class="panel-tab" data-assist="close" title="${escapeHtml(close)}" aria-label="${escapeHtml(close)}">${icon('winClose')}</button>`);
   for (const el of title.querySelectorAll('.panel-tab.active:not([data-assist-tab])')) { el.classList.remove('active'); el.setAttribute('aria-selected', 'false'); }
