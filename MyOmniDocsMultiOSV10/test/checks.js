@@ -278,6 +278,80 @@ const checks = [
     } finally { tour.close(); localStorage.removeItem('myomnidocs.tour.done'); if (id === 'word') { const d = a.activeDoc(); if (d) d.savedSerial = d.serial ?? 0; } else await closeOffice(id); }
     expect(!bad.length, () => bad.join(' | '));
   }, { web: true }]),
+  ['menus › a menu chosen from stays closed: the pointer resting on a submenu before does not bring it back', async () => {
+    const { showMenu } = await mod('/src/ui/menu.js'); let ran = 0;
+    showMenu([{ label: 'More', items: [{ label: 'One', run: () => { ran += 1; } }] }, { label: 'Two', run: () => { ran += 1; } }], { x: 200, y: 200 }, {});
+    const [more, two] = document.querySelectorAll('.popup-menu[data-depth="0"] .menu-item');
+    more.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); two.click();
+    await sleep(300);
+    expect(ran === 1 && !document.querySelector('.popup-menu'), `ran ${ran}, menus left ${document.querySelectorAll('.popup-menu').length}`);
+  }],
+  ['slide text › a press on a holder leaves the pointer free, so a double click reaches its text; a drag takes it', async () => {
+    const a = app();
+    try {
+      await a.newOffice('slide'); const e = await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle();
+      const el = e.slide.elements.find((x) => x.placeholder); const node = e.canvas.querySelector(`[data-id="${el.id}"]`);
+      const r = node.getBoundingClientRect(); const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      const taken = []; e.stage.setPointerCapture = (id) => taken.push(id);
+      const fire = (type, target, more = {}) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, ...at, ...more }));
+      fire('pointerdown', node); fire('pointerup', node);
+      expect(!taken.length, 'a mere press took the pointer: the double click would go to the stage');
+      fire('pointerdown', node); fire('pointermove', node, { clientX: at.clientX + 30 });
+      expect(taken.length === 1, 'the drag did not take the pointer');
+      fire('pointerup', node, { clientX: at.clientX + 30 });
+      delete e.stage.setPointerCapture;
+    } finally { await closeOffice(); }
+  }],
+  ['slide text › a new slide takes the decoration the deck came with, not a shape drawn by the user', async () => {
+    const a = app();
+    try {
+      await a.newOffice('slide'); const e = await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle();
+      const shape = (x) => ({ id: `s${x}`, type: 'shape', shape: 'rect', x, y: 20, w: 30, h: 40, fill: { type: 'solid', color: '#ff0000' } });
+      await e.addSlide('titleContent');
+      e.change('test', () => { e.slide.elements.push(shape(300)); });
+      await e.addSlide('titleContent');
+      expect(!e.slide.elements.some((x) => x.type === 'shape' && !x.placeholder), 'the drawn shape came along');
+      const pres = structuredClone(e.pres); pres.slides.splice(2); pres.slides[1].elements = pres.slides[1].elements.filter((x) => x.placeholder).concat(shape(7));
+      const { SlideEditor } = await mod('/src/slide/slideeditor.js'); const host = document.createElement('div'); document.body.append(host);
+      try {
+        const own = new SlideEditor(host, e.ctx, pres); const made = own.styleLikeDeck(structuredClone(e.slide), 2);
+        expect(made.elements.some((x) => x.x === 7 && x.id !== 's7'), 'the decoration of the template is missing');
+      } finally { host.remove(); }
+    } finally { await closeOffice(); }
+  }],
+  ['slide text › what is kept by itself every minute leaves the typing alone, and has the typed text in it', async () => {
+    const a = app(); const session = await mod('/src/suite/session.js');
+    try {
+      await a.newOffice('slide'); const e = await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle();
+      const el = e.slide.elements.find((x) => x.placeholder); e.startEditing(el.id);
+      const { box } = e.editing; document.execCommand('insertText', false, 'typing on'); await settle();
+      const seen = []; const { core } = e.ctx; e.ctx.core = (m, v) => { if (m === 'slide.export') seen.push(JSON.stringify(v.pres)); return core(m, v); };
+      try { await session.keepOffice(); } finally { e.ctx.core = core; }
+      expect(e.editing?.box === box && box.isConnected, 'the typing was ended');
+      expect(seen.length === 1 && seen[0].includes('typing on'), 'the typed text was not kept');
+      document.execCommand('insertText', false, ' further'); e.layout(); expect(e.editing, 'a layout of the same size ended the typing');
+      const steps = e.undoStack.length; e.finishEditing();
+      expect(JSON.stringify(e.slide).includes('typing on further') && e.undoStack.length === steps + 1, 'the text or its undo step is missing');
+    } finally { await closeOffice(); }
+  }],
+  ['sheet typing › what is kept by itself leaves a formula half typed', async () => {
+    const a = app(); const session = await mod('/src/suite/session.js');
+    try {
+      await a.newOffice('sheet'); const e = await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle();
+      await e.ctx.core; e.dirty = true; e.input.focus(); e.input.value = '=SUM(A1'; e.input.dispatchEvent(new InputEvent('input', { bubbles: true, data: '1' })); await settle();
+      const { mode } = e; expect(mode !== 'ready', `not typing: ${mode}`);
+      await session.keepOffice();
+      expect(e.mode === mode && /=SUM\(A1/.test(e.input.value), `mode ${e.mode}, text ${e.input.value}`);
+      e.cancelEdit?.();
+    } finally { await closeOffice(); }
+  }],
+  ['pdf text › Korean names of bookmarks, properties and layers ask for no font; words drawn on a page do', async () => {
+    const { foreignText } = await mod('/src/pdf/pdfeditor.js');
+    const kept = foreignText([{ op: 'setOutline', items: [{ title: '첫 장', page: 0, children: [{ title: '둘째' }] }] }, { op: 'setMeta', title: '제목' }, { op: 'addLayer', title: '층' }]);
+    expect(kept === '', `asks for ${kept}`);
+    const drawn = foreignText([{ op: 'watermark', text: '대외비' }, { op: 'addAnnot', annot: { type: 'freeText', contents: '글' } }]);
+    expect(['대', '외', '비', '글'].every((c) => drawn.includes(c)), `only ${drawn}`);
+  }],
   ['menus › none has more than 18 rows in any editor: long ones in named submenus, nothing lost', async () => {
     const a = app(); const long = [];
     const { MOST, rows, foldMenu } = await mod('/src/ui/menufold.js');

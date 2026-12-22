@@ -26,12 +26,14 @@ export function pointerDrag(event, { move, end, threshold = 3, cursor = '' }) {
   const startY = event.clientY;
   let moved = false;
   const target = event.currentTarget ?? event.target;
-  try { target.setPointerCapture?.(event.pointerId); } catch { /* synthetic event */ }
   if (cursor) document.body.style.cursor = cursor;
   const onMove = (e) => {
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     if (!moved && Math.hypot(dx, dy) < threshold) return;
+    // The pointer is taken only once it drags: a capture at the press would send the click and the
+    // double click to `target` instead of to what is under the pointer.
+    if (!moved) try { target.setPointerCapture?.(event.pointerId); } catch { /* synthetic event */ }
     moved = true;
     move?.(dx, dy, e);
   };

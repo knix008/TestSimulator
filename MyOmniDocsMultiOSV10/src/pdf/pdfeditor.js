@@ -56,6 +56,9 @@ const STANDARD_CHARS = /[\u0000-\u00ff\u0152\u0153\u0160\u0161\u0178\u017d\u017e
 /** Keys of edit ops whose strings are not drawn on the page. */
 const NOT_DRAWN = new Set(['data', 'image', 'p12', 'png', 'id', 'author', 'uri', 'name', 'kind', 'op', 'type', 'color', 'font', 'password', 'seed', 'target', 'kindOf']);
 
+/** Ops whose words are kept in the file but never drawn on a page: bookmarks, properties, names and descriptions. */
+const NOT_DRAWN_OPS = new Set(['setOutline', 'setMeta', 'setLabels', 'setView', 'addLayer', 'setLayer', 'addArticle', 'addTag', 'setTag', 'attachFile', 'setPortfolio']);
+
 /** The characters of what `value` (edit ops, sign args) draws that the standard fonts do not have. */
 export function foreignText(value) {
   let out = '';
@@ -66,7 +69,7 @@ export function foreignText(value) {
       const popup = key === 'contents' && parent?.type && !['freeText', 'stamp'].includes(parent.type);
       if (!hidden && !popup) out += v.replace(STANDARD_CHARS, '');
     } else if (Array.isArray(v)) v.forEach((x) => walk(x, key, parent, parentKey));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k, v, key);
+    else if (v && typeof v === 'object' && !NOT_DRAWN_OPS.has(v.op)) for (const [k, x] of Object.entries(v)) walk(x, k, v, key);
   };
   walk(value, '', null, '');
   return [...new Set(out.replace(/\s+/gu, ''))].join('');

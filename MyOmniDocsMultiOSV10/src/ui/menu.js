@@ -170,6 +170,7 @@ function openPanel(items, rect, depth, side) {
     if (!document.activeElement?.matches?.('.menu-size-value')) button.focus({ preventScroll: true });
     const item = itemAt(items, button.dataset.index);
     hoverTimer = setTimeout(() => {
+      if (!current?.panels.includes(panel)) return; // (something was chosen meanwhile)
       closeDeeper(depth);
       if (item?.items && !button.disabled && !button.matches('.menu-tool, .menu-combo')) openSub(button, item, depth);
     }, item?.items ? 90 : 120);

@@ -73,11 +73,16 @@ export function boundsOf(list) {
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 }
 
+/** An element by its kind and place: the same decoration on another slide has the same one. */
+const placeOf = (el) => [el.type, el.shape ?? '', ...[el.x, el.y, el.w, el.h].map((n) => Math.round(n ?? 0))].join();
+
 export class SlideEditor {
   constructor(host, ctx, pres) {
     this.type = 'slide';
     this.ctx = ctx;
     this.pres = pres;
+    // What the deck came with: only this can be a template's decoration, never what is drawn later.
+    this.cameWith = new Set(pres.slides.flatMap((s) => s.elements.map(placeOf)));
     showFonts(pres);
     this.index = 0;
     this.selection = [];
@@ -173,6 +178,7 @@ export class SlideEditor {
     this.px = this.zoom ? this.pres.width * this.zoom * (96 / 72) : fit;
     // The window or a panel changed the fitted size: the zoom shown on the tool bar and the status bar follows.
     if (was && was !== this.px) this.ctx.refresh(this, 'mode');
+    if (this.editing && was === this.px) return; // (nothing to draw anew: the typing goes on)
     this.frame.style.width = `${this.px}px`;
     this.frame.style.height = `${(this.px * this.pres.height) / this.pres.width}px`;
     this.render();
@@ -425,7 +431,7 @@ export class SlideEditor {
   /**
    * A new slide made from a layout takes the look of the deck's slides of that layout (a template's): the
    * placeholders' places and text formatting, the slide's own background and its decoration (shapes and lines
-   * without text, such as an accent bar). With no slide of that layout, a slide whose title sits in the same place lends them.
+   * without text, such as an accent bar; not what the user drew). With no slide of that layout, a slide whose title sits in the same place lends them.
    */
   styleLikeDeck(slide, at) {
     const others = this.pres.slides.map((s, i) => ({ s, d: Math.abs(i - (at - 0.5)) })).sort((p, q) => p.d - q.d).map(({ s }) => s);
@@ -456,7 +462,7 @@ export class SlideEditor {
       }
       for (const key of ['fill', 'line', 'shadow']) if (like[key] !== undefined) el[key] = clone(like[key]);
     }
-    const plain = (el) => ['shape', 'line'].includes(el.type) && !el.placeholder && !plainText(el.text) && !el.link && !el.anim?.length;
+    const plain = (el) => ['shape', 'line'].includes(el.type) && this.cameWith.has(placeOf(el)) && !el.placeholder && !plainText(el.text) && !el.link && !el.anim?.length;
     const decoration = model.elements.filter(plain).map((el) => { const c = clone(el); c.id = newId(); walk(c.children, (k) => { k.id = newId(); }); return c; });
     out.elements = [...out.elements, ...decoration];
     if (model.background) out.background = clone(model.background);
@@ -1693,11 +1699,24 @@ export class SlideEditor {
     });
   }
 
+  /** The deck with the text being typed in it, as a copy: the typing goes on. */
+  withTyping() {
+    const { id, cell, box } = this.editing; const el = this.find(id);
+    if (!el) return structuredClone(this.pres);
+    const holder = cell ? el.table.rows[cell[0]][cell[1]] : el;
+    const was = holder.text;
+    holder.text = readBody(box, this.scale, was ?? { paragraphs: [] });
+    try { return structuredClone(this.pres); } finally { holder.text = was; }
+  }
+
+  /** The file. `quiet` (saving by itself, src/suite/session.js): what is being typed is in it, and the typing goes on. */
   async bytes(format) {
-    if (this.editing) this.finishEditing();
-    const old = ['ppt', 'pps', 'pot'].includes(format) ? { pictures: await oldPictures(this.pres) } : /^(pptx|pptm|potx|potm|ppsx|ppsm)$/.test(format) ? { pictures: await zoomPictures(this.pres) } : {};
+    const typed = this.quiet && this.editing ? this.withTyping() : null;
+    if (this.editing && !typed) this.finishEditing();
+    const deck = typed ?? this.pres;
+    const old = ['ppt', 'pps', 'pot'].includes(format) ? { pictures: await oldPictures(deck) } : /^(pptx|pptm|potx|potm|ppsx|ppsm)$/.test(format) ? { pictures: await zoomPictures(deck) } : {};
     // The fonts to keep in the file: read from the computer when saving.
-    const pres = this.pres.embedFonts ? { ...this.pres, fonts: await fontsToKeep(this.pres) } : this.pres;
+    const pres = deck.embedFonts ? { ...deck, fonts: await fontsToKeep(deck) } : deck;
     return this.ctx.core('slide.export', { pres, format, ...old });
   }
 

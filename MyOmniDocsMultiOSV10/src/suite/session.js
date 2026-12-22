@@ -24,6 +24,14 @@ const sessionOf = (key) => String(key).split(':')[0];
 /** A change in a spreadsheet, a presentation or a PDF. */
 export function touched(doc) { if (doc) doc.touched = (doc.touched ?? 0) + 1; }
 
+/** Runs `work` for a save nobody asked for: the editor's bytes() then leaves what is being typed as it is. */
+export async function quietly(doc, work) {
+  const e = doc.editor;
+  if (!e) return work();
+  e.quiet = (e.quiet ?? 0) + 1;
+  try { return await work(); } finally { e.quiet -= 1; }
+}
+
 /** Every changed office document, kept aside (the word processor keeps its own). */
 export async function keepOffice() {
   let n = 0;
@@ -32,10 +40,10 @@ export async function keepOffice() {
     try {
       if (!doc.editor.dirty) { if (doc.keptAt !== undefined) { await office.remove(key); delete doc.keptAt; } continue; }
       n += 1;
-      if (doc.keptAt === (doc.touched ?? 0)) continue;
+      if (doc.keptAt === (doc.touched ?? 0) && !doc.editor.editing) continue;
       const at = doc.touched ?? 0;
       const ext = { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' }[doc.type];
-      const data = await docBytes(doc, ext);
+      const data = await quietly(doc, () => docBytes(doc, ext));
       if (data.length > LARGEST * 2) continue;
       await office.set(key, { at: Date.now(), name: doc.name, path: doc.path ?? '', type: doc.type, ext, data });
       doc.keptAt = at;
@@ -93,9 +101,9 @@ export async function keepVersion(doc) {
   if (!doc?.editor || H.settings().keepVersions === false) return;
   try {
     const name = t('versions.saved');
-    const data = await docBytes(doc, extOf(doc));
+    const data = await quietly(doc, () => docBytes(doc, extOf(doc)));
     if (data.length > LARGEST) return;
-    await versions.saveVersion(doc, name);
+    await quietly(doc, () => versions.saveVersion(doc, name));
     const autos = (await versions.listVersions(doc)).filter((v) => ['저장', 'Saved', name].includes(v.name)).sort((a, b) => b.at - a.at);
     for (const old of autos.slice(KEEP_AUTO)) await versions.deleteVersion(doc, old.id);
   } catch { /* no storage: nothing is kept */ }
@@ -112,7 +120,7 @@ export async function autoSave(dirty, force = false) {
     H.flushTyping();
     const place = doc.web ? doc.handle : doc.path;
     if (!place || !(doc.format) || !dirty(doc) || typeOf(doc) === null) continue;
-    if (await H.saveDocument(doc).catch(() => false)) n += 1;
+    if (await quietly(doc, () => H.saveDocument(doc)).catch(() => false)) n += 1;
   }
   return n;
 }

@@ -2235,7 +2235,8 @@ export class SheetEditor {
   layout() { this.refreshSize(); }
 
   async bytes(format) {
-    if (this.mode !== 'ready') await this.commitEdit(0, 0, { stay: true });
+    // Saving by itself (`quiet`) leaves the cell being typed in alone: it goes in with the next one.
+    if (this.mode !== 'ready' && !this.quiet) await this.commitEdit(0, 0, { stay: true });
     await this.shapes?.settled();
     // Base64, like the other editors' bytes(): the app writes it with native.writeBase64.
     // The .xls format has no form for the newer chart kinds: the page draws the pictures that stand for them.
