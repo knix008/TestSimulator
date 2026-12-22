@@ -1,4 +1,5 @@
 // npm run guide:images — takes the pictures of the User's Guide and the Tutorial from the running program: doc/images/{ko,en}/*.png.
+// npm run guide:images -- start mug: only these. The start screen shows a 3D background; E2E_GPU=1 draws it with the graphics card.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ const openSample = async (id, name) => {
 };
 
 const SHOTS = [
-  ['start', async () => { await js('window.__my3d.showStart()'); await settle(1200); }],
+  ['start', async () => { await js("window.__my3d.settings.startBg = 'cubefield'; window.__my3d.showStart()"); await waitFor(() => js("document.querySelector('[data-testid=start-canvas]').__background.ready"), 20000); await settle(1500); }],
   ['mug', async () => { await openSample('subsurf-mug', 'Mug'); await js("window.__my3d.setWorkspace('layout')"); await js("window.__my3d.doc.mode = 'OBJECT'; window.__my3d.touch();"); await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.state.shading = 'MATERIAL'; v.frameAll(); })()"); await settle(800); }],
   ['paint', async () => { await openSample('texture-painted', 'Texture Painting'); await js("window.__my3d.setWorkspace('paint'); window.__my3d.doc.activeId = window.__my3d.doc.objects.find((o) => o.name === 'Cube').id; window.__my3d.doc.mode = 'TEXTURE_PAINT'; window.__my3d.touch();"); await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.frameAll(); })()"); await settle(900); }],
   ['shading', async () => { await openSample('noise-material', 'Marble'); await js("window.__my3d.setWorkspace('shading')"); await settle(500); await js("window.__my3d.editorsOf('nodes')[0].api.frameAll()"); await settle(700); }],
@@ -33,7 +34,7 @@ const SHOTS = [
 // The tutorial popup and the tutorial's first and last steps show it (public/tutorial/result.png), and so does the
 // written tutorial (doc/images/tutorial-result.png).
 async function tutorialResult() {
-  await js(`localStorage.setItem('my3d.settings', JSON.stringify({ language: 'ko', showStart: false, askTutorial: false }))`);
+  await js(`localStorage.setItem('my3d.settings', JSON.stringify({ language: 'ko', showStart: false, askTutorial: false, startChange: 'none' }))`);
   await cdp.send('Page.reload');
   await sleep(600);
   await waitFor(() => js('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
@@ -63,16 +64,18 @@ async function tutorialResult() {
   await js("document.querySelector('[data-testid=tutorial-done]')?.click()");
   console.log(`  tutorial result: ${png.length} bytes`);
 }
-await tutorialResult();
+const only = process.argv.slice(2);
+if (!only.length) await tutorialResult();
 
 for (const language of ['ko', 'en']) {
-  await js(`localStorage.setItem('my3d.settings', JSON.stringify({ language: ${JSON.stringify(language)}, showStart: false, askTutorial: false }))`);
+  await js(`localStorage.setItem('my3d.settings', JSON.stringify({ language: ${JSON.stringify(language)}, showStart: false, askTutorial: false, startChange: 'none' }))`);
   await cdp.send('Page.reload');
   await sleep(600);
   await waitFor(() => js('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
   const dir = path.join(root, 'doc', 'images', language);
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, prepare] of SHOTS) {
+    if (only.length && !only.includes(name)) continue;
     await prepare();
     await cdp.screenshot(path.join(dir, `${name}.png`));
     await js('window.__my3d.hideStart()');

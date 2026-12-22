@@ -4,13 +4,26 @@
 import { h, replace, svg, themeSwatch } from './dom.js';
 import { t, getLanguage } from './i18n.js';
 import { icon } from './icons.js';
-import { ANIMATIONS, AnimatedBackground } from './background.js';
+import { ANIMATIONS } from './background.js';
+import { BACKDROPS, backdropOf, createBackdrop } from './backdrop.js';
+import { SCENES } from './start3d.js';
+import { TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_KINDS, TRANSITION_SPEEDS, playPreview } from './transition.js';
 import { COLS, GAP, ROW, autoArrange, cardsOf, compact, layoutValue, place, rowsFor } from './startlayout.js';
 import { THEMES, themesByMode } from '../core/themes.js';
 
 const drawing = (inner, size, viewBox) => svg(`<svg width="${size}" height="${size}" viewBox="${viewBox}" aria-hidden="true">${inner}</svg>`);
 
 const BG_NAMES = {
+  cubefield: ['Block Field', '블록 들판', '#f59e0b', 'M3 14l4-2 4 2-4 2zM13 10l4-2 4 2-4 2zM3 14v4l4 2 4-2v-4M13 10v8l4 2 4-2v-8'],
+  studio: ['Turntable', '턴테이블', '#38bdf8', 'M21 17c0 2-4 3.500-9 3.500S3 19 3 17s4-3.500 9-3.500 9 1.500 9 3.500zM12 3l4.500 2.500v5L12 13l-4.500-2.500v-5z'],
+  terrain: ['Hills', '언덕', '#22c55e', 'M2 19l6-10 4 6 3-4 7 8zM8 9l1 10M15 11l-1 8'],
+  ocean: ['Ocean', '바다', '#0ea5e9', 'M7 11a5 5 0 0 1 10 0M2 15c3-3 6-3 10 0s7 3 10 0M2 19c3-3 6-3 10 0s7 3 10 0'],
+  city: ['City Flight', '도시 비행', '#a78bfa', 'M3 21V9h5v12M8 21V4h6v17M14 21v-9h6v9M10.500 8h1M10.500 12h1M16.500 15h1'],
+  galaxy: ['Galaxy', '은하', '#e879f9', 'M12 12c2-3 6-1 5 3s-8 5-11 1S5 4 12 4M12 12c-2 3-5 1-4-1'],
+  tunnel: ['Tunnel', '터널', '#f97316', 'M12 2l9 5v10l-9 5-9-5V7zM12 7l4.500 2.500v5L12 17l-4.500-2.500v-5z'],
+  bands: ['Silk Bands', '비단 띠', '#fb7185', 'M2 6c6-5 8 7 20 1v4C10 17 8 5 2 10zM2 15c6-4 8 6 20 1'],
+  crystals: ['Crystals', '크리스털', '#2dd4bf', 'M12 2l6 8-6 12-6-12zM6 10h12M12 2l-2 8 2 12 2-12z'],
+  voxels: ['Voxel Ball', '복셀 공', '#eab308', 'M9 4h6v5H9zM4 9h5v6H4zM15 9h5v6h-5zM9 15h6v5H9zM9 9h6v6H9z'],
   wirecubes: ['Wire Cubes', '철사 큐브', '#f59e0b', 'M12 3l7 4v10l-7 4-7-4V7zM5 7l7 4 7-4M12 11v10'],
   floorgrid: ['Floor Grid', '바닥 격자', '#14b8a6', 'M3 20L9 6M21 20L15 6M3 20h18M6 13h12M8 8h8M12 6v14'],
   nodegraph: ['Node Graph', '노드 그래프', '#3b82f6', 'M3 5h6v5H3zM15 14h6v5h-6zM9 7.500c5 0 1 9 6 9'],
@@ -34,7 +47,30 @@ const BG_NAMES = {
 };
 
 /** The backgrounds as [id, name], for the preferences. */
-export const backgroundOptions = () => ANIMATIONS.map((kind) => [kind, t(BG_NAMES[kind][0], BG_NAMES[kind][1])]);
+export const backgroundOptions = () => BACKDROPS.map((kind) => [kind, `${t(BG_NAMES[kind][0], BG_NAMES[kind][1])}${SCENES.includes(kind) ? ' (3D)' : ''}`]);
+
+const CHANGE_NAMES = {
+  flip: ['Flip', '뒤집기', 'M12 3v18M9 6L3 9v6l6 3zM15 6l6 3v6l-6 3z'], flipUp: ['Flip Up', '위로 뒤집기', 'M3 12h18M6 9l3-6h6l3 6zM6 15l3 6h6l3-6z'],
+  cube: ['Cube', '큐브', 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9'], cubeUp: ['Cube Up', '큐브 위로', 'M4 9l8-5 8 5-8 5zM4 9v7l8 5 8-5V9M12 21v-7'],
+  carousel: ['Carousel', '회전목마', 'M8 7h8v9H8zM5 9H2v5h3M19 9h3v5h-3M6 20c4 1.500 8 1.500 12 0'], door: ['Door', '문', 'M5 21V3l10 2.500V21M15 5h4v16M3 21h18M12 12v1.500'],
+  swing: ['Swing', '간판', 'M3 4h18M6 4l2 14h8l2-14'], page: ['Page', '책장', 'M12 5v15M12 5C9 3 6 3 3 4v14c3-1 6-1 9 2M12 5l7-2v14l-7 3'],
+  fold: ['Fold', '접기', 'M4 4h16v7H4zM4 11l3 9h10l3-9'], zoom: ['Fly Through', '통과', 'M9 9h6v6H9zM3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4'],
+  tilt: ['Tilt', '기울이기', 'M7 5h10l4 14H3zM5 12h14'], spin: ['Spin', '소용돌이', 'M20 12a8 8 0 1 1-3-6.200M20 3v5h-5'],
+  slide: ['Slide', '옆으로', 'M3 6h9v12H3zM15 8h6v8h-6'], rise: ['Rise', '위로', 'M6 3h12v8H6zM8 15h8v6H8'],
+  drop: ['Drop', '떨어뜨리기', 'M5 13h14v8H5zM12 2v8M9 7l3 3 3-3'], iris: ['Iris', '조리개', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+  wipe: ['Wipe', '닦아내기', 'M3 5h18v14H3zM11 5v14M14 12h5M17 9.500l2.500 2.500-2.500 2.500'], twist: ['Twist', '비틀기', 'M6 3c0 9 12 9 12 18M18 3c0 9-12 9-12 18M8 7h8M8 17h8'],
+  blur: ['Blur', '흐림', 'M12 4v.010M7 7v.010M17 7v.010M5 12v.010M12 12v.010M19 12v.010M7 17v.010M17 17v.010M12 20v.010'], random: ['Random', '무작위', 'M4 4h16v16H4zM8.500 8.500h.010M15.500 8.500h.010M12 12h.010M8.500 15.500h.010M15.500 15.500h.010'], none: ['None', '없음', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM6 6l12 12'],
+};
+const EASE_NAMES = { smooth: ['Smooth', '부드럽게'], soft: ['Soft', '은은하게'], snappy: ['Snappy', '빠르게 시작'], spring: ['Spring', '튕기듯'], linear: ['Even', '일정하게'] };
+const DEPTH_NAMES = { near: ['Near', '가까이'], normal: ['Normal', '보통'], far: ['Far', '멀리'] };
+const SPEED_NAMES = { verySlow: ['Very Slow', '아주 느리게'], slow: ['Slow', '느리게'], normal: ['Normal', '보통'], fast: ['Fast', '빠르게'], veryFast: ['Very Fast', '아주 빠르게'] };
+/** How the start screen and the workspace change places, as the settings say. */
+export const changeOf = (settings) => ({ kind: TRANSITION_KINDS.includes(settings.startChange) ? settings.startChange : 'cube', duration: settings.startChangeMs ?? 650, ease: settings.startChangeEase ?? 'smooth', depth: settings.startChangeDepth ?? 'normal' });
+/** Choices for the preferences and the card: [id, name]. */
+export const changeOptions = () => ({
+  kind: TRANSITION_KINDS.map((id) => [id, t(...CHANGE_NAMES[id])]), ease: TRANSITION_EASES.map((id) => [id, t(...EASE_NAMES[id])]),
+  depth: TRANSITION_DEPTHS.map((id) => [id, t(...DEPTH_NAMES[id])]), speed: TRANSITION_SPEEDS.map(([id, ms]) => [String(ms), t(...SPEED_NAMES[id])]),
+});
 
 export const LEVELS = {
   beginner: { en: 'Beginner', ko: '초급' },
@@ -77,8 +113,8 @@ export function sampleBrowser(app, state, { onOpen, tiles = false }) {
 }
 
 const FIT_SHRINK_ROWS = 1;
-const START_CARDS = ['hero', 'actions', 'recent', 'templates', 'samples', 'theme', 'background'];
-const DEFAULT_SPAN = { hero: 3, actions: 2, recent: 1, templates: 3, samples: 3, theme: 3, background: 3 };
+const START_CARDS = ['hero', 'actions', 'recent', 'templates', 'samples', 'theme', 'background', 'change'];
+const DEFAULT_SPAN = { hero: 3, actions: 2, recent: 1, templates: 3, samples: 3, theme: 3, background: 3, change: 3 };
 
 /** A see-through copy of the dragged card that follows the pointer. */
 function dragGhost(element, event, container) {
@@ -154,9 +190,8 @@ export function createStartScreen(app, actions) {
   const settings = app.settings;
   const speed = () => settings.startBgSpeed ?? 100;
   const opacity = () => settings.startCardOpacity ?? 85;
-  const canvas = h('canvas', { className: 'start-canvas', dataset: { testid: 'start-canvas' } });
   const scroller = h('div', { className: 'start-scroll' });
-  const root = h('div', { className: 'start', dataset: { testid: 'start-screen' } }, canvas, scroller);
+  const root = h('div', { className: 'start', dataset: { testid: 'start-screen' } }, scroller);
   const colors = () => {
     const style = getComputedStyle(root);
     const read = (name) => style.getPropertyValue(name).trim();
@@ -165,26 +200,19 @@ export function createStartScreen(app, actions) {
     const lum = (0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255)) / 255;
     return { bg, accent: read('--accent'), accent2: read('--accent'), text: read('--text'), danger: read('--danger'), dark: lum < 0.45 };
   };
-  let engine = null;
+  const backdrop = createBackdrop(root, { colors, speed: () => Math.max(0, Number(speed()) || 0) / 100 });
   let shuffleTimer = 0;
-  const startEngine = () => {
-    engine?.destroy();
-    engine = new AnimatedBackground(canvas, { colors, speed: () => Math.max(0, Number(speed()) || 0) / 100, kind: settings.startBg ?? 'wirecubes', vivid: true });
-    canvas.__background = engine;
-    engine.resize();
-    engine.start();
-  };
   const applyOpacity = () => root.style.setProperty('--start-card-alpha', `${opacity()}%`);
   const setBackground = (kind) => {
     settings.startBg = kind;
     actions.saveSettings();
-    engine?.setKind(kind);
+    backdrop.show(kind);
     root.querySelectorAll('[data-bg-card]').forEach((c) => c.classList.toggle('on', c.dataset.bgCard === kind));
   };
   const interval = () => settings.startBgInterval ?? 30;
   const nextBackground = () => {
-    const i = ANIMATIONS.indexOf(settings.startBg ?? 'wirecubes');
-    setBackground(ANIMATIONS[(i + 1) % ANIMATIONS.length]);
+    const i = BACKDROPS.indexOf(backdropOf(settings));
+    setBackground(BACKDROPS[(i + 1) % BACKDROPS.length]);
   };
   const runShuffle = () => {
     clearInterval(shuffleTimer);
@@ -358,11 +386,33 @@ export function createStartScreen(app, actions) {
     return h('button', { type: 'button', className: 'start-tile', title: tip, dataset: { testid: id }, onClick }, flag ? h('span', { className: 'flag-slot' }, mark) : mark, h('b', null, label), h('small', null, tip));
   };
   const button = (id, iconName, label, onClick, { primary = false, title = null } = {}) => h('button', { type: 'button', className: `start-btn${primary ? ' primary' : ''}`, title, dataset: { testid: id }, onClick }, icon(iconName, 16), h('span', null, label));
-  const bgTiles = () => h('div', { className: 'bg-grid', dataset: { testid: 'bg-cards' } }, ANIMATIONS.map((kind) => {
+  const bgTiles = (kinds) => h('div', { className: 'bg-grid fives' }, kinds.map((kind) => {
     const [en, ko, color, path] = BG_NAMES[kind];
-    return h('button', { type: 'button', className: `bg-tile${kind === (settings.startBg ?? 'wirecubes') ? ' on' : ''}`, title: t(en, ko), dataset: { bgCard: kind }, onClick: () => setBackground(kind) },
+    return h('button', { type: 'button', className: `bg-tile${kind === backdropOf(settings) ? ' on' : ''}`, title: t(en, ko), dataset: { bgCard: kind }, onClick: () => setBackground(kind) },
       drawing(`<path d="${path}" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`, 18, '0 0 24 24'), h('span', null, t(en, ko)));
   }));
+  // The change between this screen and the workspace, with a small stage that shows it.
+  const changeCard = () => {
+    const face = (cls, name, ...lines) => h('div', { className: `tp-face ${cls}` }, h('b', null, name), ...lines);
+    const row = () => h('i', { className: 'tp-row' }, h('u'), h('u'), h('u'));
+    const stage = h('div', { className: 'transition-preview', ariaHidden: 'true', dataset: { testid: 'start-change-preview' } },
+      face('tp-start', t('Start', '시작'), row(), row()), face('tp-editor', t('Workspace', '작업 화면'), h('i', { className: 'tp-bar' }), h('i', { className: 'tp-work' }, h('u'), h('s'))));
+    const show = () => { playPreview(stage, changeOf(settings)); };
+    const set = (key, v) => { settings[key] = v; actions.saveSettings(); show(); };
+    const names = changeOptions();
+    const now = changeOf(settings);
+    const grid = h('div', { className: 'bg-grid sevens', role: 'radiogroup', ariaLabel: t('Screen Change', '화면 전환 효과') }, names.kind.map(([id, name]) => h('button', {
+      type: 'button', role: 'radio', ariaChecked: String(id === now.kind), className: `bg-tile${id === now.kind ? ' on' : ''}`, title: name, dataset: { change: id },
+      onClick: () => { for (const b of grid.children) { b.classList.toggle('on', b.dataset.change === id); b.ariaChecked = String(b.dataset.change === id); } set('startChange', id); },
+    }, drawing(`<path d="${CHANGE_NAMES[id][2]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`, 16, '0 0 24 24'), h('span', null, name))));
+    const pick = (id, label, key, value, options) => h('label', { className: 'start-interval' }, label, h('select', { dataset: { testid: id }, onChange: (e) => set(key, key === 'startChangeMs' ? Number(e.target.value) : e.target.value) }, options.map(([v, name]) => h('option', { value: v, selected: v === String(value) }, name))));
+    return h('div', { className: 'transition-card' },
+      h('div', { className: 'transition-side' }, stage, h('button', { type: 'button', className: 'start-btn small', dataset: { testid: 'start-change-play' }, onClick: show }, icon('play', 12), h('span', null, t('Preview', '미리 보기')))),
+      h('div', { className: 'transition-main' }, grid,
+        h('div', { className: 'start-controls' },
+          pick('start-change-speed', t('Speed', '속도'), 'startChangeMs', now.duration, names.speed), pick('start-change-ease', t('Movement', '움직임'), 'startChangeEase', now.ease, names.ease), pick('start-change-depth', t('Depth', '깊이감'), 'startChangeDepth', now.depth, names.depth),
+          h('label', { className: 'start-check' }, h('input', { type: 'checkbox', checked: settings.startChangeBack !== false, dataset: { testid: 'start-change-back' }, onChange: (e) => { settings.startChangeBack = e.target.checked; actions.saveSettings(); } }), h('span', null, t('Also when coming back here', '시작 화면으로 돌아올 때도'))))));
+  };
   const themeTile = (theme) => h('button', {
     type: 'button', className: `bg-tile st-theme-tile${settings.theme === theme.id ? ' on' : ''}`, title: actions.themeName(theme), dataset: { startTheme: theme.id },
     onClick: () => {
@@ -500,7 +550,9 @@ export function createStartScreen(app, actions) {
     makeCard('theme', 'palette', t('Theme', '테마'), [h('div', { className: 'st-theme-columns' }, themeGroup('dark', 'moon', t('Dark', '어두운 테마')), themeGroup('light', 'sun', t('Light', '밝은 테마')))],
       { extra: h('button', { type: 'button', className: 'start-btn small', title: t('Pick a theme and its colours', '테마를 고르고 색을 바꿉니다'), dataset: { testid: 'start-theme-settings' }, onClick: () => actions.preferences('theme') }, icon('settings', 14), h('span', null, t('Theme Settings', '테마 설정'))) });
     makeCard('background', 'ed-image', t('Moving Background', '움직이는 배경'), [
-      bgTiles(),
+      h('div', { dataset: { testid: 'bg-cards' } },
+        sub('prim-cube', t('3D Scenes', '3D 장면'), null), bgTiles(SCENES),
+        sub('gpencil', t('Drawn', '그림'), null), bgTiles(ANIMATIONS)),
       h('div', { className: 'start-controls', dataset: { testid: 'start-bg-controls' } },
         h('button', { type: 'button', className: 'start-btn', title: t('Change the background now', '배경을 지금 바꿉니다'), dataset: { testid: 'start-bg-next' }, onClick: () => nextBackground() }, icon('sync', 14), h('span', null, t('Change Background', '움직이는 배경 바꾸기'))),
         h('div', { className: 'start-range' }, h('span', { className: 'start-range-label' }, icon('ed-timeline', 14), t('Speed', '움직임 속도')),
@@ -514,6 +566,7 @@ export function createStartScreen(app, actions) {
           h('select', { dataset: { testid: 'start-interval' }, onChange: (e) => { settings.startBgInterval = Number(e.target.value); actions.saveSettings(); runShuffle(); } },
             INTERVALS.map((n) => h('option', { value: String(n), selected: n === interval() }, intervalLabel(n)))))),
     ]);
+    makeCard('change', 'sync', t('Screen Change', '화면 전환 효과'), [changeCard()], { extra: h('span', { className: 'start-card-note' }, t('Between the start screen and the workspace', '시작 화면과 작업 화면이 바뀔 때')) });
     const tools = h('div', { className: 'start-tools' },
       h('label', { className: 'start-btn start-startup', title: t('Show the start screen at startup', '시작할 때 시작 화면 표시') },
         h('input', { type: 'checkbox', checked: settings.showStart !== false, dataset: { testid: 'start-option' }, onChange: (e) => { settings.showStart = e.target.checked; actions.saveSettings(); } }),
@@ -535,28 +588,33 @@ export function createStartScreen(app, actions) {
     scroller.scrollTop = top;
   };
 
+  let open = false;
   return {
     root,
     show() {
+      open = true;
+      root.inert = false;
       root.style.display = '';
       applyOpacity();
       build();
       scroller.scrollTop = 0;
-      startEngine();
+      backdrop.show(backdropOf(settings));
       runShuffle();
     },
+    /** It is on its way out: shown until hide(), and no more to be used. */
+    leave() { open = false; root.inert = true; clearInterval(shuffleTimer); },
     hide() {
+      open = false;
       root.style.display = 'none';
       clearInterval(shuffleTimer);
-      engine?.destroy();
-      engine = null;
+      backdrop.destroy();
     },
     rebuild: () => build(),
     /** The preferences changed something this screen shows. */
     sync() {
       applyOpacity();
-      if (root.style.display !== 'none') { engine?.setKind(settings.startBg ?? 'wirecubes'); runShuffle(); build(); }
+      if (open) { backdrop.show(backdropOf(settings)); runShuffle(); build(); }
     },
-    isOpen: () => root.style.display !== 'none',
+    isOpen: () => open,
   };
 }

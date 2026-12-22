@@ -147,11 +147,20 @@ try {
     await waitFor(() => js("Boolean(window.__my3d.query('[data-testid=\"tutorial-ask-later\"]'))"), 10000);
     await js("window.__my3d.query('[data-testid=\"tutorial-ask-later\"]').click()");
     eq(await js("document.querySelector('[data-testid=start-screen]').style.display !== 'none'"), true, 'shown at start');
-    await waitFor(() => js("document.querySelectorAll('[data-card]').length === 7"), 10000);
+    await waitFor(() => js("document.querySelectorAll('[data-card]').length === 8"), 10000);
     await waitFor(() => js("document.querySelectorAll('[data-testid=start-card-samples] .sample-card').length >= 40"), 10000);
     await waitFor(() => js("document.querySelector('[data-testid=start-card-samples] .sample-card img').naturalWidth > 0"), 10000);
   });
-  await js('window.__my3d.hideStart()');
+  await step('the start screen turns into the workspace, over a 3D background where there is a graphics card', async () => {
+    const card = await js("(() => { const g = document.createElement('canvas').getContext('webgl2'); return String(g?.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)); })()");
+    const software = /swiftshader|llvmpipe|software|basic render/i.test(card);
+    eq(await js("document.querySelector('[data-testid=start-canvas]').dataset.kind"), software ? 'wirecubes' : 'cubefield', card);
+    if (!software) await waitFor(() => js("document.querySelector('[data-testid=start-canvas]').__background.frames > 3"), 20000);
+    await cdp.screenshot(path.join(shots, 'start-screen.png'));
+    await js('window.__my3d.hideStart()');
+    eq(await js("document.querySelector('.screen-wrap').classList.contains('transition-stage')"), true, 'it plays');
+    await waitFor(() => js("document.querySelector('[data-testid=start-screen]').style.display === 'none' && !document.querySelector('.transition-stage')"), 10000);
+  });
 
   await step('the program starts, shows its window and draws the scene with the GPU', async () => {
     await waitFor(() => js('!document.hidden'), 20000);
@@ -224,7 +233,7 @@ try {
     await waitFor(() => js("Boolean(document.querySelector('[data-testid=sample-snowman]'))"), 10000);
     await js("document.querySelector('[data-testid=sample-snowman]').click()");
     await waitFor(() => js("window.__my3d.doc.name === 'Snowman'"), 10000);
-    eq(await js("document.querySelector('[data-testid=start-screen]').style.display"), 'none', 'the start screen closes');
+    await waitFor(() => js("document.querySelector('[data-testid=start-screen]').style.display === 'none'"), 10000);
   });
   await step('the tutorial runs to its end in the real program, with a real render', async () => {
     await js('void window.__my3d.startTutorial()');

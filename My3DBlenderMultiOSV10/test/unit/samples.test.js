@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { deserialize, evaluatedMesh, GEOMETRY_TYPES, sceneStats } from '../../src/core/doc.js';
+import { createDocument, deserialize, evaluatedMesh, GEOMETRY_TYPES, sceneStats } from '../../src/core/doc.js';
 import { buildRenderScene, renderImage } from '../../src/core/pathtracer.js';
 import { History } from '../../src/core/history.js';
 import { run } from '../../src/core/ops.js';
@@ -24,6 +24,10 @@ describe('sample list', () => {
     assert.ok(index.length >= 40, `${index.length}`);
     for (const level of ['beginner', 'intermediate', 'advanced']) assert.ok(index.filter((s) => s.level === level).length >= 10, level);
     assert.deepEqual([...new Set(index.map((s) => s.level))].sort(), ['advanced', 'beginner', 'intermediate']);
+  });
+  test('a new scene and every sample render at their full size, not a part of it enlarged', () => {
+    assert.equal(createDocument().render.percent, 100);
+    for (const s of index) assert.equal(load(s).render.percent, 100, s.id);
   });
   test('names are unique, texts in both languages, a picture for each, a real workspace', () => {
     const ids = new Set();

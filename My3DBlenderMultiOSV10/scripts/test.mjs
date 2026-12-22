@@ -7,7 +7,7 @@
 // Categories
 //   js      node:test over test/unit/*.test.js (pure frontend modules)
 //   rust    cargo test --lib in src-tauri (desktop shell, batch PNG writer)
-//   web     test/e2e/web.mjs — the web build driven in headless Edge/Chrome over CDP
+//   web     test/e2e/web.mjs — the web build driven in headless Edge/Chrome over CDP, in parts side by side (web-all.mjs; E2E_SHARDS=<n>)
 //   realtime test/e2e/realtime-check.mjs — the real-time renderer and the compositor on the graphics card, in numbers
 //   desktop test/e2e/desktop.mjs — the real program (debug build) over WebView2 CDP, and --batch
 // The output of every tool is re-laid out as aligned, coloured result lines (test/e2e/report.mjs) and kept
@@ -24,7 +24,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CATEGORIES = [
   { id: 'js', title: 'JS unit tests', cmd: [process.execPath, ['--test', '--test-reporter=spec', ...fs.readdirSync(path.join(root, 'test', 'unit')).filter((f) => f.endsWith('.test.js')).map((f) => path.join('test', 'unit', f))]], cwd: root },
   { id: 'rust', title: 'Rust desktop shell', cmd: ['cargo', ['test', '--lib', '--', '--test-threads=1']], cwd: path.join(root, 'src-tauri') },
-  { id: 'web', title: 'E2E: web (headless browser)', cmd: [process.execPath, ['test/e2e/web.mjs']], cwd: root },
+  { id: 'web', title: 'E2E: web (headless browser)', cmd: [process.execPath, ['test/e2e/web-all.mjs']], cwd: root },
   { id: 'realtime', title: 'E2E: real-time renderer', cmd: [process.execPath, ['test/e2e/realtime-check.mjs']], cwd: root },
   { id: 'desktop', title: 'E2E: desktop (real app)', cmd: [process.execPath, ['test/e2e/desktop.mjs']], cwd: root },
 ];

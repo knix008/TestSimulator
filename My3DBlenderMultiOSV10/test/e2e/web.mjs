@@ -16,7 +16,9 @@ fs.rmSync(shots, { recursive: true, force: true });
 fs.mkdirSync(shots, { recursive: true });
 
 const vite = await startVite(root);
-const { cdp, errors, stop } = await launchBrowser(vite.url, { width: 1600, height: 950 });
+// The whole suite runs in English, so that what it reads and prints is English. The start screen goes at once, but in the tests of the change itself.
+const before = 'localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false, pythonRuntime: "builtin", startChange: "none" }))';
+const { cdp, errors, stop } = await launchBrowser(vite.url, { width: 1600, height: 950, before });
 const js = (expression) => cdp.evaluate(expression);
 await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false }).catch(() => {});
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -29,6 +31,8 @@ const rect = (selector) => js(`(() => { const r = document.querySelector(${JSON.
 async function click(id, button = 'left') {
   await waitFor(() => rect(tid(id)), 5000).catch((error) => { throw new Error(`nothing to click with test id ${id}: ${error.message}`); });
   await js(`document.querySelector(${JSON.stringify(tid(id))})?.scrollIntoView({ block: 'nearest' })`);
+  // What slides to its place (the cards of the start screen) is pressed where it comes to rest.
+  await js(`(() => { const el = document.querySelector(${JSON.stringify(tid(id))}); return Promise.race([Promise.allSettled(document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.contains(el) && Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished)), new Promise((resolve) => { setTimeout(resolve, 1500); })]).then(() => true); })()`);
   const r = await rect(tid(id));
   await cdp.click(r.cx, r.cy, button);
   await frame();
@@ -113,18 +117,6 @@ async function test(name, fn, workspace = 'layout') {
   }
 }
 
-// The whole suite runs in English, so that what it reads and prints is English.
-await js('localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false, pythonRuntime: "builtin" }))');
-// The page that is going away would still answer: wait for one without this mark.
-const refused = [];
-cdp.on('Network.responseReceived', ({ response }) => { if (response.status >= 400) refused.push(`${response.status} ${response.url}`); });
-cdp.on('Network.loadingFailed', (p) => refused.push(`${p.errorText} ${p.type}`));
-await cdp.send('Network.enable');
-await js('window.__leaving = true');
-await cdp.send('Page.reload');
-await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000)
-  .catch(async (error) => { throw new Error(`the page did not start: ${error.message}; ${JSON.stringify({ page: await js('[Boolean(window.__leaving), document.readyState, Boolean(window.__my3d)]').catch(String), errors, refused })}`); });
-await cdp.send('Network.disable');
 if (process.env.E2E_SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.E2E_SLOW) });
 
 // ───────────────────────── start-up and chrome
@@ -2145,16 +2137,16 @@ const boardSettled = async () => {
   await sleep(120);
   await waitFor(() => js("document.querySelector('[data-testid=start-board]').getAnimations({ subtree: true }).length === 0"), 6000, 50);
 };
-await test('Start screen: seven cards as MyUMLMaker lays them out, tools, banner and footer; the Start button in the top bar shows and hides it', async () => {
+await test('Start screen: eight cards as MyUMLMaker lays them out, tools, banner and footer; the Start button in the top bar shows and hides it', async () => {
   await js('window.__my3d.showStart()');
   await frame();
   await sleep(150);
   assert(await js("document.querySelector('[data-testid=start-screen]').style.display !== 'none'"), 'visible');
-  for (const id of ['start-card-hero', 'start-card-actions', 'start-card-recent', 'start-card-templates', 'start-card-samples', 'start-card-theme', 'start-card-background', 'start-footer', 'start-banner', 'start-guide', 'start-tutorial-doc', 'start-tutorial-video', 'start-help', 'start-tutorial', 'start-arrange', 'start-settings', 'start-option', 'start-import', 'start-action-open', 'start-folders-empty', 'start-theme-settings', 'start-bg-next', 'start-interval', 'bg-cards']) assert(await exists(id), id);
+  for (const id of ['start-card-hero', 'start-card-actions', 'start-card-recent', 'start-card-templates', 'start-card-samples', 'start-card-theme', 'start-card-background', 'start-card-change', 'start-footer', 'start-banner', 'start-guide', 'start-tutorial-doc', 'start-tutorial-video', 'start-help', 'start-tutorial', 'start-arrange', 'start-settings', 'start-option', 'start-import', 'start-action-open', 'start-folders-empty', 'start-theme-settings', 'start-bg-next', 'start-interval', 'bg-cards']) assert(await exists(id), id);
   eq(await js("document.querySelectorAll('[data-testid^=start-template-]').length"), 10, 'ten templates');
   assert((await js("document.querySelector('[data-testid=start-author]').textContent")).includes('SHKWON(knix008@naver.com)'), 'the author');
   assert(await js("document.querySelector('[data-testid=start-tutorial]').classList.contains('primary')"), 'Start Tutorial is the main button');
-  eq(await js("document.querySelectorAll('[data-bg-card]').length"), 20, 'twenty backgrounds');
+  eq(await js("document.querySelectorAll('[data-bg-card]').length"), 30, 'ten 3D scenes and twenty drawn backgrounds');
   // Shortcuts and Recent side by side, New under them, the samples under New.
   await boardSettled();
   const box = (id) => js(`(() => { const r = document.querySelector('[data-testid=start-card-${id}]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, b: r.bottom }; })()`);
@@ -2187,8 +2179,10 @@ await test('Start screen: keys do not reach the hidden view, and each background
   const kinds = await js("[...document.querySelectorAll('[data-bg-card]')].map((b) => b.dataset.bgCard)");
   for (const kind of kinds) {
     await click2bg(kind);
+    await waitFor(() => js(`(() => { const c = document.querySelector('[data-testid=start-canvas]'); return c.dataset.kind === '${kind}' && (c.__background.ready ?? true); })()`), 20000, 40);
     await sleep(70);
-    const n = await js(`(() => { const c = document.querySelector('[data-testid=start-canvas]'); const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; const set = new Set(); for (let i = 0; i < d.length; i += 4 * 97) set.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return set.size; })()`);
+    // A 3D scene is drawn and copied at once: its canvas is empty again after the page was shown.
+    const n = await js(`(() => { const c = document.querySelector('[data-testid=start-canvas]'); c.__background.draw?.(); const o = document.createElement('canvas'); o.width = 480; o.height = 270; const g = o.getContext('2d'); g.drawImage(c, 0, 0, 480, 270); const d = g.getImageData(0, 0, 480, 270).data; const set = new Set(); for (let i = 0; i < d.length; i += 4 * 97) set.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return set.size; })()`);
     assert(n > 2, `${kind} shows only ${n} colours`);
   }
   eq(await js("window.__my3d.settings.startBg"), kinds.at(-1), 'the choice is remembered');
@@ -2200,7 +2194,7 @@ await test('Start screen: a card moves by its handle, with a ghost and an outlin
   await boardSettled();
   const read = () => js("(() => { const out = {}; for (const el of document.querySelectorAll('.start-board > [data-card]')) { const r = el.getBoundingClientRect(); out[el.dataset.card] = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } return out; })()");
   const before = await read();
-  eq(Object.keys(before).length, 7, 'seven cards');
+  eq(Object.keys(before).length, 8, 'eight cards');
   assert(before.hero.y < before.actions.y && before.actions.y === before.recent.y && before.recent.y < before.templates.y && before.templates.y < before.samples.y && before.samples.y < before.theme.y, 'in order, top to bottom');
   // No two cards overlap.
   const clear = (l) => { const c = Object.values(l); return c.every((a, i) => c.every((b, j) => i === j || a.y + a.h <= b.y || b.y + b.h <= a.y || a.x + a.w <= b.x || b.x + b.w <= a.x)); };
@@ -2264,7 +2258,7 @@ await test('Samples: at least 40 in their section on the start screen, grouped b
     eq(await js(`[...document.querySelectorAll('${group} .sample-card')].filter((c) => /span/.test(c.style.gridColumn)).length`), 0, `${level}: none stretched`);
   }
   await click('sample-snowman');
-  await waitFor(() => js("window.__my3d.doc.name === 'Snowman'"), 4000);
+  await waitFor(() => js("window.__my3d.doc.name === 'Snowman'"), 20000); // the file comes from the dev server
   await frame();
   eq(await js("document.querySelector('[data-testid=start-screen]').style.display"), 'none', 'the start screen closes');
   eq(await doc("doc.objects.some((o) => o.name === 'Nose')"), true, 'the sample is there');
@@ -2336,6 +2330,76 @@ await test('Start screen: the background changes on demand, and by itself at the
   await js("document.querySelector('[data-testid=start-shuffle]').click()");
   eq(await js('window.__my3d.settings.startBgShuffle'), false, 'and off');
   await js(`window.__my3d.settings.startBg = ${JSON.stringify(first)}; window.__my3d.settings.startBgInterval = 30; window.__my3d.hideStart();`);
+});
+await test('Start screen: one background fades into the next, and only the new one is left', async () => {
+  await js("window.__my3d.settings.startBg = 'aurora'; window.__my3d.showStart()");
+  await frame();
+  eq(await js("(() => { document.querySelector('[data-bg-card=waves]').click(); return document.querySelectorAll('.start-canvas').length; })()"), 2, 'both while it fades');
+  await waitFor(() => js("document.querySelectorAll('.start-canvas').length === 1"), 8000, 50);
+  eq(await js("document.querySelector('.start-canvas').dataset.kind"), 'waves', 'the new one stays');
+  await js("window.__my3d.settings.startBg = 'wirecubes'; window.__my3d.hideStart()");
+  eq(await js("document.querySelectorAll('.start-canvas').length"), 0, 'nothing is drawn behind the workspace');
+});
+await test('Screen change: the start screen turns into the workspace and back; a new change ends the old one; it can be off', async () => {
+  const state = () => js("(() => { const s = document.querySelector('[data-testid=start-screen]'); const w = document.querySelector('.screen-wrap'); return { shown: s.style.display !== 'none', stage: w.classList.contains('transition-stage'), layers: document.querySelectorAll('.transition-layer').length, moving: document.querySelector('.work-area').getAnimations().length }; })()");
+  const rest = { stage: false, layers: 0, moving: 0 };
+  const over = (shown) => waitFor(async () => JSON.stringify(await state()) === JSON.stringify({ shown, ...rest }), 10000, 40);
+  await js("Object.assign(window.__my3d.settings, { startChange: 'none' }); window.__my3d.showStart()");
+  eq(await state(), { shown: true, ...rest }, 'off: open at once');
+  await js("Object.assign(window.__my3d.settings, { startChange: 'cube', startChangeMs: 1200 }); window.__my3d.hideStart()");
+  eq(await state(), { shown: true, stage: true, layers: 2, moving: 1 }, 'both sheets while it plays');
+  assert(await js("Boolean(document.querySelector('.work-area .library') && document.querySelector('.work-area .screen'))"), 'the side panels turn with the workspace');
+  await over(false);
+  await js('window.__my3d.showStart()');
+  eq((await state()).stage, true, 'it plays backwards too');
+  await over(true);
+  // Open again in the middle of leaving: the start screen stays.
+  await js('window.__my3d.hideStart()');
+  await sleep(150);
+  await js('window.__my3d.showStart()');
+  await over(true);
+  await sleep(200);
+  eq((await state()).shown, true, 'the change that was cut short hides nothing');
+  // Every kind plays to its end.
+  const kinds = await js("[...document.querySelectorAll('[data-change]')].map((b) => b.dataset.change)");
+  eq(kinds.length, 21, 'nineteen changes, random and none');
+  await js("Object.assign(window.__my3d.settings, { startChangeMs: 60, startChangeBack: false })");
+  for (const kind of kinds) {
+    await js(`window.__my3d.settings.startChange = ${JSON.stringify(kind)}; window.__my3d.hideStart()`);
+    await over(false);
+    await js('window.__my3d.showStart()');
+    eq(await state(), { shown: true, ...rest }, `${kind}: back at once when that is off`);
+  }
+  await js("Object.assign(window.__my3d.settings, { startChange: 'none', startChangeMs: 650, startChangeBack: true }); window.__my3d.hideStart()");
+});
+await test('Screen change: the card chooses it and shows a preview, whole rows and nothing cut off; the preferences show the same', async () => {
+  await js('window.__my3d.showStart()');
+  await frame();
+  await boardSettled();
+  await js("document.querySelector('[data-testid=start-card-change]').scrollIntoView({ block: 'center' })");
+  await frame();
+  await js("document.querySelector('[data-change=door]').click()");
+  eq(await js('window.__my3d.settings.startChange'), 'door', 'chosen');
+  await waitFor(() => js("Boolean(document.querySelector('[data-testid=start-change-preview]').dataset.playing)"), 3000, 20);
+  await waitFor(() => js("!document.querySelector('[data-testid=start-change-preview]').dataset.playing"), 15000, 50);
+  await js("(() => { const s = document.querySelector('[data-testid=start-change-depth]'); s.value = 'far'; s.dispatchEvent(new Event('change')); })()");
+  eq(await js('window.__my3d.settings.startChangeDepth'), 'far', 'the depth');
+  for (const id of ['background', 'change']) {
+    const bad = await js(`(() => { const out = []; for (const grid of document.querySelectorAll('[data-testid=start-card-${id}] .bg-grid')) { const right = grid.getBoundingClientRect().right; const rows = new Map(); for (const b of grid.children) { const r = b.getBoundingClientRect(); rows.set(Math.round(r.top), Math.max(rows.get(Math.round(r.top)) ?? 0, r.right)); const s = b.querySelector('span'); if (s && s.scrollWidth > s.clientWidth + 1) out.push('cut: ' + s.textContent); } for (const end of rows.values()) if (Math.abs(end - right) > 2) out.push('a short row'); } return out; })()`);
+    eq(bad, [], `${id}: whole rows, whole names`);
+  }
+  await cdp.screenshot(path.join(shots, 'start-change.png'));
+  await js('window.__my3d.hideStart()');
+  await waitFor(() => js("document.querySelector('[data-testid=start-screen]').style.display === 'none'"), 10000);
+  await click('settings');
+  await waitFor(() => exists('dialog-settings'), 3000);
+  await click('pref-tab-start');
+  await waitFor(() => exists('pref-startChange'), 5000);
+  const chosen = (id) => js(`window.__my3d.query(${JSON.stringify(tid(id))}).value`);
+  eq([await chosen('pref-startChange'), await chosen('pref-startChangeDepth')], ['door', 'far'], 'the preferences show it');
+  await press('Escape');
+  await frame();
+  await js("Object.assign(window.__my3d.settings, { startChange: 'none', startChangeDepth: 'normal' })");
 });
 await test('Samples: the Menu card opens the gallery window above the start screen', async () => {
   await js('window.__my3d.showStart()');
@@ -4872,7 +4936,7 @@ await test('A shortcut of one\'s own runs its operator with its settings, after 
   // The cubes it made are not saved: the page would ask before going, and the reload would wait on that question.
   await js('window.__my3d.saveSettings(); window.__my3d.fileSaved(); window.__leaving = true');
   await cdp.send('Page.reload');
-  await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+  await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 90000);
   await frame();
   await run('after a reload');
   await op('preferences.keyitem_remove', { item_id: 1 });

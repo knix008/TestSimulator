@@ -33,7 +33,7 @@ export function english(text) {
 }
 
 export const NAME_WIDTH = 74;
-export const formatTime = (ms) => (!Number.isFinite(ms) ? '' : ms < 1000 ? `${Math.round(ms)} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} m ${Math.round((ms % 60000) / 1000)} s`);
+export const formatTime = (ms) => (!Number.isFinite(ms) ? '' : ms < 1000 ? `${Math.round(ms)} ms` : ms < 59950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} m ${Math.round(ms / 1000) % 60} s`);
 
 /** One result line: "  ✔ PASS  name ……  12 ms"; a failure gets its reason on the next line. */
 export function resultLine({ status, name, ms, error, indent = 2 }) {

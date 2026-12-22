@@ -18,7 +18,8 @@ The program opens with the start screen and a window asking whether to run the t
 - **New card**: General, Empty Scene, Modeling, Sculpting, Animation, 2D Animation, Shading, Geometry Nodes, VFX, Video Editing. Each makes a scene for that work and opens its workspace (Sculpting: a dense sphere in Sculpt Mode; 2D Animation: a camera and a Grease Pencil in Draw Mode)
 - **Sample Projects card**: 15 beginner, 20 intermediate and 20 advanced samples in a group per level, each with a small picture
 - **Theme card**: dark and light themes, with **Theme Settings** at the top right
-- **Moving Background card**: 20 backgrounds, **Change Background**, speed, card opacity, **Auto change** and how often (10 s to 5 min)
+- **Moving Background card**: 10 3D scenes (Block Field, Turntable, Hills, Ocean, City Flight, Galaxy, Tunnel, Silk Bands, Crystals, Voxel Ball) and 20 drawn ones, in the colours of the theme; one fades into the next. **Change Background**, speed, card opacity, **Auto change** and how often (10 s to 5 min). A PC without a graphics card starts with a drawn one
+- **Screen Change card**: how the start screen and the workspace turn into each other: 19 3D effects (Flip, Cube, Door, Page, Fly Through and more), Random, or None. A choice is shown in the preview at the left; speed, movement, depth and **Also when coming back here** are set below
 - **Bottom line**: version and author
 
 A card moves by the four-way arrow left of its title and resizes by its bottom right corner. While dragging, a see-through copy follows the pointer, a dashed outline shows where the card will land, and the others make way so that nothing overlaps. Double-clicking the corner fits the card to its content again, and **Auto Arrange** puts the whole board back. The background and card settings are also in **Preferences › Start and Tutorial**. The tutorial video opens in a window of its own on the desktop, and in a new window on the web.

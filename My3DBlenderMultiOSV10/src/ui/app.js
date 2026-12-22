@@ -55,7 +55,9 @@ import { normalizeAi } from '../ai/providers.js';
 import { registerAssetUi } from './assetui.js';
 import { createAssetBrowser } from './editors/assets.js';
 import { createFileBrowser } from './editors/files.js';
-import { backgroundOptions, createStartScreen, sampleBrowser } from './startscreen.js';
+import { backgroundOptions, changeOf, changeOptions, createStartScreen, sampleBrowser } from './startscreen.js';
+import { backdropOf } from './backdrop.js';
+import { play as playChange } from './transition.js';
 import { watchHeader } from './headerfit.js';
 import { createClipEditor } from './editors/clip.js';
 import { createSequencer } from './editors/sequencer.js';
@@ -503,7 +505,9 @@ export function createApp(rootEl) {
     return el;
   }
 
-  const screenWrap = h('div', { className: 'screen-wrap' }, screen);
+  // The workspace with the panels at its sides is one sheet: the start screen lies over it and turns into it.
+  const workArea = h('div', { className: 'work-area' }, screen);
+  const screenWrap = h('div', { className: 'screen-wrap' }, workArea);
   function buildScreen() {
     disposeEditors();
     building = null;
@@ -764,7 +768,7 @@ export function createApp(rootEl) {
   app.openSearch = openSearch;
 
   /** The settings that have a default worth going back to. */
-  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', ...Object.keys(MOUSE_DEFAULTS), 'renderThreads', 'newCurveSmoothing', 'loadUi', 'autoSave', 'autoSaveMinutes', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval'];
+  const PREFERENCE_KEYS = ['showStats', 'showHints', 'toolLabels', 'recentCount', 'viewGrid', 'showNavGizmo', 'gizmoSize', ...Object.keys(MOUSE_DEFAULTS), 'renderThreads', 'newCurveSmoothing', 'loadUi', 'autoSave', 'autoSaveMinutes', 'showStart', 'askTutorial', 'startBg', 'startBgSpeed', 'startCardOpacity', 'startBgShuffle', 'startBgInterval', 'startChange', 'startChangeMs', 'startChangeEase', 'startChangeDepth', 'startChangeBack'];
   const applyPreferences = () => {
     setRenderThreads(settings.renderThreads ?? 0);
     setNewCurveSmoothing(settings.newCurveSmoothing ?? 'CONT_ACCEL');
@@ -896,11 +900,16 @@ export function createApp(rootEl) {
         row(t('New Scene', '새 장면'), h('div', { className: 'btn-row pref-buttons' },
           button(t('Use Current Scene', '현재 장면 사용'), () => app.op('wm.save_homefile'), { testid: 'pref-startup-save', title: t('New files start from the scene open now', '새 파일이 지금 열린 장면으로 시작합니다') }),
           button(t('Factory Scene', '기본 장면으로'), () => app.op('wm.read_factory_settings'), { testid: 'pref-startup-factory', title: t('New files start from the scene this program comes with', '새 파일이 프로그램의 기본 장면으로 시작합니다') }))),
-        row(t('Background', '배경'), select({ value: settings.startBg ?? 'wirecubes', options: backgroundOptions(), testid: 'pref-start-bg', onChange: change('startBg') })),
+        row(t('Background', '배경'), select({ value: backdropOf(settings), options: backgroundOptions(), testid: 'pref-start-bg', onChange: change('startBg') })),
         check(t('Change the background by itself', '배경 자동 변경'), 'startBgShuffle', false),
         row(t('Change Every', '바꾸는 간격'), select({ value: String(settings.startBgInterval ?? 30), options: [10, 20, 30, 60, 120, 300].map((n) => [String(n), n < 60 ? t(`${n} s`, `${n}초`) : t(`${n / 60} min`, `${n / 60}분`)]), testid: 'pref-startBgInterval', onChange: (v) => change('startBgInterval')(Number(v)) })),
         number(t('Background Speed', '배경 속도'), 'startBgSpeed', 100, 0, 300, 10, '%'),
         number(t('Card Opacity', '카드 불투명도'), 'startCardOpacity', 85, 20, 100, 5, '%'),
+        row(t('Screen Change', '화면 전환 효과'), select({ value: changeOf(settings).kind, options: changeOptions().kind, testid: 'pref-startChange', onChange: change('startChange') })),
+        row(t('Change Speed', '전환 속도'), select({ value: String(changeOf(settings).duration), options: changeOptions().speed, testid: 'pref-startChangeMs', onChange: (v) => change('startChangeMs')(Number(v)) })),
+        row(t('Change Movement', '전환 움직임'), select({ value: changeOf(settings).ease, options: changeOptions().ease, testid: 'pref-startChangeEase', onChange: change('startChangeEase') })),
+        row(t('Change Depth', '전환 깊이감'), select({ value: changeOf(settings).depth, options: changeOptions().depth, testid: 'pref-startChangeDepth', onChange: change('startChangeDepth') })),
+        check(t('Change also when coming back to the start screen', '시작 화면으로 돌아올 때도 전환 효과'), 'startChangeBack'),
       ]],
       ['packages', 'import', t('Packages', '패키지'), [packagesPage()]],
       ['python', 'ed-console', t('Python', 'Python'), [app.python.page()]],
@@ -1272,9 +1281,9 @@ export function createApp(rootEl) {
   registerWindowUi(app);
   registerAssetUi(app);
   library = createLibraryPanel(app, { saveSettings });
-  screenWrap.prepend(library.root);
+  workArea.prepend(library.root);
   assistant = createAiPanel(app, { allowed: documentOps });
-  screenWrap.append(assistant.root);
+  workArea.append(assistant.root);
   app.assistant = assistant;
   app.toggleAssistant = (open = !settings.aiOpen) => { settings.aiOpen = open; if (open) { settings.aiCollapsed = false; assistant.rebuild(); app.hideStart?.(); assistant.focus(); } saveSettings(); assistant.sync(); };
   // A request from a menu: sent at once when an AI is ready, otherwise left in the box until one is chosen. `send` false: only written, to be finished.
@@ -1312,8 +1321,23 @@ export function createApp(rootEl) {
   });
   screenWrap.append(startScreen.root);
   startScreen.root.style.display = 'none';
-  app.showStart = () => { startScreen.show(); startToggle.classList.add('active'); };
-  app.hideStart = () => { if (startScreen.isOpen()) { startScreen.hide(); app.requestFrame(); app.invalidate(); } startToggle.classList.remove('active'); };
+  // The start screen lies over the workspace; one turns into the other (transition.js). What asks whether it is open hears the end at once.
+  app.showStart = ({ still = false } = {}) => {
+    startToggle.classList.add('active');
+    if (startScreen.isOpen()) return;
+    startScreen.show();
+    if (!still && settings.startChangeBack !== false) playChange(screenWrap, workArea, startScreen.root, { ...changeOf(settings), back: true });
+  };
+  app.hideStart = () => {
+    startToggle.classList.remove('active');
+    if (!startScreen.isOpen()) return;
+    startScreen.leave();
+    app.requestFrame();
+    app.invalidate();
+    const change = changeOf(settings);
+    if (change.kind === 'none') { startScreen.hide(); return; }
+    playChange(screenWrap, startScreen.root, workArea, change).then(() => { if (!startScreen.isOpen()) startScreen.hide(); });
+  };
   /** Opens a sample as a new, unnamed-on-disk project; saving asks where. */
   app.openSample = async (sample) => {
     try {
@@ -1353,7 +1377,7 @@ export function createApp(rootEl) {
   updateTitle();
   if (isTauri && (settings.uiScale ?? 1) !== 1) setUiZoom(settings.uiScale).then(() => updateMinWidth());
   applyPreferences();
-  if (settings.showStart !== false) app.showStart();
+  if (settings.showStart !== false) app.showStart({ still: true });
   if (settings.askTutorial !== false) app.askTutorial();
 
   if (isTauri) {

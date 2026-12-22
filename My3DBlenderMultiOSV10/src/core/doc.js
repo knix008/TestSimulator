@@ -72,7 +72,7 @@ export function createDocument() {
     gravity: [0, 0, -9.81], unitScale: 1, unitSystem: 'METRIC', audio: { volume: 1, model: 'INVERSE_CLAMPED', speed: 343.3, doppler: 1 },
     world: { color: [0.05, 0.05, 0.05], strength: 1, useNodes: false, nodes: null, aoDistance: 10, mist: { start: 5, depth: 25, falloff: 'QUADRATIC' } },
     render: {
-      engine: 'PATH', samples: 32, bounces: 4, width: 1920, height: 1080, percent: 50, filmTransparent: false, exposure: 0, gamma: 1, format: 'PNG', useSequencer: true,
+      engine: 'PATH', samples: 32, bounces: 4, width: 1920, height: 1080, percent: 100, filmTransparent: false, exposure: 0, gamma: 1, format: 'PNG', useSequencer: true,
       dofAperture: 0, viewTransform: 'FILMIC', denoise: true, denoising: defaultDenoising(), motionBlur: { enabled: false, shutter: 0.5, position: 'CENTER' }, seed: 0, compositorDevice: 'CPU', realtime: defaultRealtime(),
       freestyle: { enabled: false, thickness: 1.5, color: [0, 0, 0], crease: 40, silhouette: true, border: true, creases: true },
     },

@@ -17,7 +17,7 @@ npm run dev          # 웹 개발 서버 (http://localhost:1537)
 ```
 npm test             # js · rust · web · desktop 전부
 npm run test:js      # 코어 단위 테스트
-npm run test:web     # 실제 마우스·키 입력으로 앱을 조작하는 웹 E2E
+npm run test:web     # 실제 마우스·키 입력으로 앱을 조작하는 웹 E2E (나눠서 동시에 실행, E2E_SHARDS=1 이면 한 줄로)
 npm run coverage     # 기능 구현 현황 (--planned 로 남은 항목까지)
 npm run verify:formats  # 다른 프로그램이 만든 실제 .blend·FBX·Collada 파일로 판독기 확인 (내려받기 필요)
 npm run verify:blender -- <blender.exe>   # both directions against a real Blender (Alembic, FBX, glTF, Collada, USD, OBJ, STL, PLY, .blend)

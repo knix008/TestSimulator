@@ -129,8 +129,8 @@ export class Cdp {
   }
 }
 
-/** Starts headless Edge/Chrome on `url`; returns { cdp, browser, errors, stop }. */
-export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
+/** Starts headless Edge/Chrome on `url`; returns { cdp, browser, errors, stop }. `before` is run in the page ahead of the app, at this first load only. */
+export async function launchBrowser(url, { width = 1600, height = 950, before = null } = {}) {
   const exe = BROWSERS.find((candidate) => fs.existsSync(candidate));
   if (!exe) throw new Error('Edge or Chrome is needed for the GUI tests');
   const port = await freePort();
@@ -138,7 +138,8 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
   const browser = spawn(exe, [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-features=EdgeSync,msEdgeSyncFeature',
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank',
+    // The same pictures on every PC; E2E_GPU=1 draws with the graphics card, to look at something or time it.
+    ...(process.env.E2E_GPU ? ['--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), 'about:blank',
   ], { stdio: 'ignore' });
   // The process that was started hands over to the browser itself and ends (on Windows), so the browser is found by its profile.
   // Its own "close" ends all of it; when that cannot be said (a crash, Ctrl+C) the profile's processes go, and a test killed from
@@ -162,14 +163,23 @@ export async function launchBrowser(url, { width = 1600, height = 950 } = {}) {
   await cdp.send('Page.enable');
   // A dialog of the page (such as the question before leaving with unsaved work) would hold every later call: it is answered and told.
   cdp.on('Page.javascriptDialogOpening', (p) => { console.log(`    (a ${p.type} dialog of the page was answered: ${p.message || 'no text'})`); cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
+  // How far the page came, for when it does not start.
+  const load = { asked: 0, answered: 0, refused: [] };
+  cdp.on('Network.requestWillBeSent', () => { load.asked++; });
+  cdp.on('Network.loadingFinished', () => { load.answered++; });
+  cdp.on('Network.loadingFailed', (p) => load.refused.push(`${p.errorText} ${p.type}`));
+  await cdp.send('Network.enable');
+  const seed = before && await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   await cdp.send('Page.navigate', { url });
   try {
-    await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+    await waitFor(() => cdp.evaluate('document.readyState === "complete" && Boolean(window.__my3d)'), 90000); // The dev server hands out some 800 files, slowly on a busy PC.
   } catch (error) {
     // The browser must not outlive an app that does not load: the process that was started has ended long before.
     await Promise.race([cdp.send('Browser.close').catch(() => {}), new Promise((resolve) => { setTimeout(resolve, 2000); })]);
-    throw new Error(`The app did not load: ${errors[0] ?? error.message}`);
+    throw new Error(`The app did not load: ${errors[0] ?? error.message} (${JSON.stringify(load)})`);
   }
+  await cdp.send('Network.disable');
+  if (seed) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seed.identifier });
   return { cdp, browser, errors, stop };
 }
 
