@@ -768,6 +768,10 @@ fn said(form: &FormX, shape: &Shape) -> FormX {
     if text == crate::import::hwp_form::words(form) || (shape.blocks.is_empty() && shape.text.is_empty()) {
         return f;
     }
+    // (A list box shows its items: what is chosen is the field's own.)
+    if f.kind == "list" {
+        return f;
+    }
     let bare = text.trim_start_matches(['☑', '☐', '◉', '○']).trim();
     f.on = text.starts_with(['☑', '◉']);
     match f.kind.as_str() {

@@ -162,6 +162,8 @@ struct Ctx {
     defaults: Rc<Props>,
     /// Embedded objects by their numbers.
     objects: Rc<HashMap<u32, Object>>,
+    /// The slide's size in points.
+    size: (f64, f64),
 }
 
 /// An embedded object: the program's name for its kind, and its storage.
@@ -253,6 +255,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         holders: Rc::default(),
         defaults: Rc::default(),
         objects: Rc::new(read_objects(&dkids, &object)),
+        size: (pres.width, pres.height),
     };
     let mut styles = Styles::default();
     if let Some(env) = find(&dkids, ENVIRONMENT) {
@@ -912,11 +915,60 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
     if let Some(info) = find(&sk, SLIDE_SHOW_INFO) {
         ppt_show::read_slide_info(info.data, &mut out);
     }
+    read_timeline(ctx, &sk, &mut out);
     let has = |k: &str| out.elements.iter().any(|e| e.placeholder.as_deref() == Some(k));
     if out.layout == "blank" && has("title") {
         out.layout = if has("body") { "titleContent" } else { "titleOnly" }.into();
     }
     out
+}
+
+/// The slide's timeline (in the tag of the version that brought it): every effect with its timing, in place
+/// of the one entrance effect each shape's own record says. Then the shape ids go, but for the shapes whose
+/// click starts an effect.
+fn read_timeline(ctx: &Ctx, sk: &[Rec], out: &mut Slide) {
+    let mut blob = None;
+    for tags in sk.iter().filter(|r| r.kind == PROG_TAGS) {
+        for tag in kids(tags).iter().filter(|r| r.kind == PROG_BINARY_TAG) {
+            let parts = kids(tag);
+            if find(&parts, CSTRING).is_some_and(|n| utf16z(n.data) == "___PPT10") {
+                blob = find(&parts, BINARY_TAG_DATA).map(|b| b.data);
+            }
+        }
+    }
+    let mut spans: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+    let mut lines: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
+    for e in &out.elements {
+        e.walk(&mut |e| {
+            if let (Some(t), Some(id)) = (&e.text, e.id.strip_prefix("sp")) {
+                spans.extend(id.parse().ok().map(|n| (n, crate::ppt_time::spans(t))));
+                lines.insert(id.to_string(), crate::builds::lines(t));
+            }
+        });
+    }
+    let xml = blob.filter(|_| !ctx.master).and_then(|b| crate::ppt_time::read(b, &|spid| spans.get(&spid).cloned().unwrap_or_default()));
+    let doc = xml.as_deref().and_then(|x| roxmltree::Document::parse(x).ok());
+    if let Some(doc) = &doc {
+        let t = crate::pptx::anim::read(doc.root_element(), ctx.size, &|id| lines.get(id).cloned().unwrap_or_default(), &mut |_| None);
+        if !t.anims.is_empty() {
+            for e in &mut out.elements {
+                e.walk_mut(&mut |e| {
+                    e.anim = t.anims.iter().filter(|a| e.id.strip_prefix("sp") == Some(a.0.as_str())).map(|a| a.1.clone()).collect();
+                });
+            }
+        }
+    }
+    let mut clicked = std::collections::HashSet::new();
+    for e in &out.elements {
+        e.walk(&mut |e| clicked.extend(e.anim.iter().map(|a| a.on_click.clone()).filter(|c| !c.is_empty())));
+    }
+    for e in &mut out.elements {
+        e.walk_mut(&mut |e| {
+            if !clicked.contains(&e.id) {
+                e.id.clear();
+            }
+        });
+    }
 }
 
 /// Reads the shapes of a group; `map` scales child coordinates into the parent.
@@ -959,6 +1011,9 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
                     }
                     let props = find(&own, OPT).map(|o| read_opt(&o)).unwrap_or_default();
                     (g.name, g.alt) = (props.text(0x0380), props.text(0x0381));
+                    if let Some(f) = find(&own, FSP) {
+                        g.id = format!("sp{}", u32le(f.data, 0));
+                    }
                     read_client(ctx, &data, &mut g);
                     out.push(g);
                 }
@@ -1088,6 +1143,7 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     let own = props.clone();
     props = props.over(&ctx.defaults);
     let mut el = El::new("shape", x, y, w, h);
+    el.id = format!("sp{}", u32le(fsp.data, 0));
     (el.name, el.alt) = (own.text(0x0380), own.text(0x0381));
     el.flip_h = flags & 0x40 != 0;
     el.flip_v = flags & 0x80 != 0;

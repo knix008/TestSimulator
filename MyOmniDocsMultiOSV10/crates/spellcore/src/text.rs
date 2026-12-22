@@ -25,6 +25,8 @@ pub struct Options {
     pub user: HashSet<String>,
     /// Words in capitals are not checked.
     pub skip_upper: bool,
+    /// The groups of grammar and style rules that run (grammar.rs GROUPS); none: spelling only.
+    pub grammar: Vec<String>,
 }
 impl Options {
     pub fn knows(&self, w: &str) -> bool { self.user.contains(w) || self.user.contains(&w.to_lowercase()) }
@@ -82,6 +84,19 @@ impl Checker<'_> {
                 done = to;
                 hits.push((from, to, rule.into(), write));
             }
+        }
+        // Grammar and style over the whole text: where spelling found nothing, or a better reason for an unknown word.
+        if !options.grammar.is_empty() {
+            let knows_ko = |w: &str| options.knows(w) || self.ko.is_none_or(|ko| ko.check(w, &|w| options.knows(w)));
+            for g in crate::grammar::check(text, &options.grammar, &knows_ko) {
+                let over: Vec<usize> = hits.iter().enumerate().filter(|(_, h)| h.0 < g.to && g.from < h.1).map(|(i, _)| i).collect();
+                if over.is_empty() {
+                    hits.push((g.from, g.to, g.rule.into(), g.write));
+                } else if g.rule == "g.particle" && over.len() == 1 && hits[over[0]].2 == "word" && (hits[over[0]].0, hits[over[0]].1) == (g.from, g.to) {
+                    hits[over[0]] = (g.from, g.to, g.rule.into(), g.write);
+                }
+            }
+            hits.sort_by_key(|h| h.0);
         }
         // Characters → UTF-16 units.
         let mut units = Vec::with_capacity(c.len() + 1);

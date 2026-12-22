@@ -26,6 +26,32 @@ pub struct Look {
 pub const COUNT: usize = 28;
 
 impl Look {
+    /// The look of a style, the workbook's custom styles and its default pivot style included.
+    pub fn of_in(doc: &crate::model::Doc, s: Option<&PivotStyle>) -> Look {
+        let name = s.map(|x| x.name.clone()).or_else(|| crate::calcx::default_pivot_style(doc));
+        let own = name.as_deref().and_then(|n| crate::calcx::custom(doc, n, true));
+        let Some(own) = own else {
+            return match (s, name) {
+                (None, Some(n)) => Look::of(Some(&PivotStyle { name: n, ..Default::default() })),
+                _ => Look::of(s),
+            };
+        };
+        let k = crate::calcx::pivot_colors(own);
+        Look {
+            plain: false,
+            set: s.cloned().unwrap_or_else(|| PivotStyle { name: own.name.clone(), ..Default::default() }),
+            header_fill: k.header_fill,
+            header_color: k.header_color,
+            body_fill: k.body_fill,
+            body_color: k.body_color,
+            sub_fill: k.sub_fill,
+            grand_fill: k.grand_fill,
+            grand_color: k.grand_color,
+            stripe: k.stripe,
+            line: k.line,
+        }
+    }
+
     pub fn of(s: Option<&PivotStyle>) -> Look {
         let Some(s) = s else { return Look { plain: true, ..Default::default() } };
         let mut l = Look { set: s.clone(), ..Default::default() };

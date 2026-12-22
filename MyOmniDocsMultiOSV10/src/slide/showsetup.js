@@ -272,6 +272,7 @@ export function showPart(app, { ed, has, C, keepInk }) {
     'sl.showStart': C('slide.showStart', 'slPlay', () => slideshow(null), { key: 'F5' }),
     'sl.showCurrent': C('slide.showCurrent', 'slPlayCurrent', () => slideshow(ed().index), { key: 'Shift+F5' }),
     'sl.presenterView': C('slide.presenterView', 'slPresenter', () => play(ed().index, { presenter: true }), { key: 'Alt+F5' }),
+    'sl.readingView': C('slide.readingView', 'slReadingView', () => play(ed().index, { kind: 'window' })),
     'sl.rehearse': C('slide.rehearse', 'slRehearse', (arg) => rehearse(arg)),
     'sl.recordShow': C('slide.record', 'slRecord', (arg) => recordShow(arg), { enabled: () => has() && typeof MediaRecorder !== 'undefined' }),
     'sl.clearRecording': C('slide.clearRecording', 'slClearRecording', (arg) => (given(arg) ? clearRecording(given(arg).what, given(arg).all) : clearMenu(app.anchor('sl.clearRecording')))),

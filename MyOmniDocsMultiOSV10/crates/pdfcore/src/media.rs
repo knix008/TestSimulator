@@ -352,3 +352,239 @@ pub fn file(m: &Model, v: &Value) -> Result<(String, String, Vec<u8>), String> {
     };
     Ok((f.name, f.mime, data.ok_or("the data cannot be read")?))
 }
+
+// ───────────────────────── putting sound, films and models on a page
+
+/// The samples of a WAV file: rate, channels, bits, and the samples as a sound stream stores them (high byte
+/// first, with a sign).
+fn pcm_of_wav(b: &[u8]) -> Result<(u32, u16, u16, Vec<u8>), String> {
+    if b.len() < 44 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
+        return Err("the sound is not a WAV file".into());
+    }
+    let (mut at, mut fmt, mut data) = (12usize, None, None);
+    while at + 8 <= b.len() {
+        let id = &b[at..at + 4];
+        let len = u32::from_le_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]]) as usize;
+        let body = &b[at + 8..(at + 8 + len).min(b.len())];
+        match id {
+            b"fmt " if body.len() >= 16 => fmt = Some(body),
+            b"data" => data = Some(body),
+            _ => {}
+        }
+        at += 8 + len + (len & 1);
+    }
+    let (f, d) = (fmt.ok_or("the WAV file has no format")?, data.ok_or("the WAV file has no samples")?);
+    let format = u16::from_le_bytes([f[0], f[1]]);
+    if format != 1 {
+        return Err("only plain (PCM) WAV sound can be put in".into());
+    }
+    let ch = u16::from_le_bytes([f[2], f[3]]);
+    let rate = u32::from_le_bytes([f[4], f[5], f[6], f[7]]);
+    let bits = u16::from_le_bytes([f[14], f[15]]);
+    let out = match bits {
+        8 => d.iter().map(|x| x ^ 0x80).collect(),
+        16 | 24 | 32 => d.chunks_exact(bits as usize / 8).flat_map(|c| c.iter().rev().copied().collect::<Vec<u8>>()).collect(),
+        _ => return Err(format!("{bits}-bit sound is not supported")),
+    };
+    Ok((rate, ch.max(1), bits, out))
+}
+
+fn rect_user(m: &Model, pi: usize, v: &Value) -> Result<[f64; 4], String> {
+    let page = *m.pages.get(pi).ok_or("page out of range")?;
+    let r: Vec<f64> = v.get("rect").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+    if r.len() != 4 || r[2] <= 0.0 || r[3] <= 0.0 {
+        return Err("rect must be [x, y, w, h]".into());
+    }
+    Ok(View::of(m, page).rect_to_user([r[0], r[1], r[2], r[3]]))
+}
+
+fn push_annot(m: &mut Model, pi: usize, id: u32) {
+    let page = m.pages[pi];
+    let mut list = m.dict(page).and_then(|d| m.rarray(d.get("Annots"))).cloned().unwrap_or_default();
+    list.push(Obj::Ref(id));
+    if let Some(d) = m.dict_mut(page) {
+        d.set("Annots", Obj::Array(list));
+    }
+}
+
+/// The look of a player: the poster picture, or a dark box with a play sign (a cube for a model).
+fn player_look(m: &mut Model, r: [f64; 4], poster: Option<&str>, kind: &str) -> Result<u32, String> {
+    use crate::content::n;
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    let mut res = Dict::new();
+    let mut c = String::new();
+    if let Some(p) = poster.filter(|p| !p.is_empty()) {
+        let data = crate::api::decode_b64(p.find(";base64,").map_or(p, |i| &p[i + 8..]))?;
+        let (img, _, _) = crate::images::image_object(m, &data, "")?;
+        res.set("XObject", Dict::new().with("Im0", Obj::Ref(img)));
+        c += &format!("q {} 0 0 {} 0 0 cm /Im0 Do Q\n", n(w), n(h));
+    } else {
+        c += &format!("0.13 0.14 0.16 rg 0 0 {} {} re f\n", n(w), n(h));
+    }
+    let s = w.min(h) * 0.18;
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    c += "1 1 1 rg 1 1 1 RG\n";
+    match kind {
+        "model" => {
+            // A cube.
+            c += &format!(
+                "{} w {} {} m {} {} l {} {} l {} {} l h S {} {} m {} {} l {} {} l {} {} l S {} {} m {} {} l S\n",
+                n(s * 0.08),
+                n(cx - s), n(cy - s), n(cx + s * 0.6), n(cy - s), n(cx + s * 0.6), n(cy + s * 0.6), n(cx - s), n(cy + s * 0.6),
+                n(cx - s), n(cy + s * 0.6), n(cx - s * 0.4), n(cy + s), n(cx + s), n(cy + s), n(cx + s * 0.6), n(cy + s * 0.6),
+                n(cx + s), n(cy + s), n(cx + s), n(cy - s * 0.4)
+            );
+            c += &format!("{} {} m {} {} l S\n", n(cx + s), n(cy - s * 0.4), n(cx + s * 0.6), n(cy - s));
+        }
+        "sound" => {
+            c += &format!("{} {} m {} {} l {} {} l {} {} l {} {} l {} {} l h f\n", n(cx - s), n(cy - s * 0.4), n(cx - s * 0.4), n(cy - s * 0.4), n(cx + s * 0.3), n(cy - s), n(cx + s * 0.3), n(cy + s), n(cx - s * 0.4), n(cy + s * 0.4), n(cx - s), n(cy + s * 0.4));
+        }
+        _ => {
+            c += &format!("{} {} m {} {} l {} {} l h f\n", n(cx - s * 0.7), n(cy - s), n(cx + s), n(cy), n(cx - s * 0.7), n(cy + s));
+        }
+    }
+    let d = Dict::new().with("Type", crate::obj::name("XObject")).with("Subtype", crate::obj::name("Form")).with("BBox", crate::obj::nums(&[0.0, 0.0, w, h])).with("Resources", res);
+    Ok(m.add(crate::obj::flate_stream(d, c.as_bytes())))
+}
+
+/// `addMedia { page, rect, name, data, poster?, title? }`: a film or a sound (any of the usual types) played in
+/// a box of the page, carried in the document; a 3D model (U3D or PRC) becomes a 3D note. The notes give the
+/// new note's id.
+pub fn add_media(m: &mut Model, v: &Value) -> Result<(), String> {
+    use crate::obj::{name, text};
+    let pi = v.get("page").and_then(|x| x.as_u64()).ok_or("addMedia.page missing")? as usize;
+    let r = rect_user(m, pi, v)?;
+    let nm = v.get("name").and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()).ok_or("addMedia.name missing")?.trim().to_string();
+    let data = crate::api::decode_b64(v.get("data").and_then(|x| x.as_str()).ok_or("addMedia.data missing")?)?;
+    let ext = nm.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+    let known = TYPES.iter().find(|t| t.0 == ext).or_else(|| sniff(&data).and_then(|e| TYPES.iter().find(|t| t.0 == e))).ok_or("this kind of file cannot be played")?;
+    let title = v.get("title").and_then(|x| x.as_str()).unwrap_or(&nm).to_string();
+    let look = player_look(m, r, v.get("poster").and_then(|x| x.as_str()), known.2)?;
+    let id = m.alloc();
+    let key = format!("annot-{id}");
+    let mut d = Dict::new()
+        .with("Type", name("Annot"))
+        .with("Rect", crate::obj::nums(&r))
+        .with("P", Obj::Ref(m.pages[pi]))
+        .with("F", 4)
+        .with("NM", text(&key))
+        .with("Contents", text(&title))
+        .with("AP", Dict::new().with("N", Obj::Ref(look)));
+    if known.2 == "model" {
+        let sub = if known.0 == "prc" { "PRC" } else { "U3D" };
+        let s = m.add(crate::obj::flate_stream(Dict::new().with("Type", name("3D")).with("Subtype", name(sub)), &data));
+        d.set("Subtype", name("3D"));
+        d.set("3DD", Obj::Ref(s));
+        d.set("3DA", Dict::new().with("A", name("PO")).with("D", name("PC")));
+        d.set("3DI", true);
+    } else {
+        let file = crate::attach::spec(m, &nm, &data, "", "", None);
+        let clip = Dict::new().with("Type", name("MediaClip")).with("S", name("MCD")).with("N", text(&title)).with("CT", Obj::Str(known.1.as_bytes().to_vec())).with("D", Obj::Ref(file)).with("P", Dict::new().with("TF", Obj::Str(b"TEMPACCESS".to_vec())));
+        let rendition = Dict::new()
+            .with("Type", name("Rendition"))
+            .with("S", name("MR"))
+            .with("N", text(&title))
+            .with("C", clip)
+            .with("P", Dict::new().with("Type", name("MediaPlayParams")).with("BE", Dict::new().with("C", true)));
+        d.set("Subtype", name("Screen"));
+        d.set("T", text(&title));
+        d.set("A", Dict::new().with("Type", name("Action")).with("S", name("Rendition")).with("OP", 0).with("AN", Obj::Ref(id)).with("R", rendition));
+        d.set("MK", Dict::new().with("BG", crate::obj::nums(&[0.0, 0.0, 0.0])));
+    }
+    m.objs.insert(id, Obj::Dict(d));
+    push_annot(m, pi, id);
+    m.notes.push(json!({ "op": "addMedia", "id": key, "kind": known.2 }));
+    Ok(())
+}
+
+/// `addSound { page, rect, data, contents?, color? }`: a sound note holding a recording (`data`: a plain WAV file).
+pub fn add_sound(m: &mut Model, v: &Value) -> Result<(), String> {
+    let data = crate::api::decode_b64(v.get("data").and_then(|x| x.as_str()).ok_or("addSound.data missing")?)?;
+    let (rate, ch, bits, pcm) = pcm_of_wav(&data)?;
+    let mut a = v.clone();
+    a["type"] = json!("sound");
+    if let Some(o) = a.as_object_mut() {
+        o.remove("data");
+        o.remove("op");
+    }
+    let id = crate::annot::add(m, &a)?;
+    let (_, obj) = crate::annot::find(m, &id).ok_or("the sound note went missing")?;
+    let s = m.add(crate::obj::flate_stream(
+        Dict::new().with("Type", crate::obj::name("Sound")).with("R", f64::from(rate)).with("C", i64::from(ch)).with("B", i64::from(bits)).with("E", crate::obj::name("Signed")),
+        &pcm,
+    ));
+    if let Some(d) = m.dict_mut(obj) {
+        d.set("Sound", Obj::Ref(s));
+        d.set("Name", crate::obj::name("Speaker"));
+    }
+    m.notes.push(json!({ "op": "addSound", "id": id, "seconds": pcm.len() as f64 / (f64::from(rate) * f64::from(ch) * f64::from(bits / 8)) }));
+    Ok(())
+}
+
+pub fn op(m: &mut Model, kind: &str, v: &Value) -> Option<Result<(), String>> {
+    Some(match kind {
+        "addMedia" => add_media(m, v),
+        "addSound" => add_sound(m, v),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine as _;
+
+    fn one_page() -> Model {
+        let mut m = crate::edit::empty_model();
+        let p = m.add(Dict::new().with("Type", crate::obj::name("Page")).with("MediaBox", crate::obj::nums(&[0.0, 0.0, 300.0, 300.0])));
+        m.pages.push(p);
+        m.sync_pages();
+        m
+    }
+
+    fn wav16(samples: &[i16], rate: u32) -> Vec<u8> {
+        let body: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let mut o = b"RIFF".to_vec();
+        o.extend_from_slice(&(body.len() as u32 + 36).to_le_bytes());
+        o.extend_from_slice(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+        o.extend_from_slice(&rate.to_le_bytes());
+        o.extend_from_slice(&(rate * 2).to_le_bytes());
+        o.extend_from_slice(b"\x02\0\x10\0data");
+        o.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        o.extend_from_slice(&body);
+        o
+    }
+
+    #[test]
+    fn a_recording_goes_in_and_comes_out_the_same() {
+        let mut m = one_page();
+        let samples: Vec<i16> = (0..800).map(|i| ((i as f64 / 10.0).sin() * 9000.0) as i16).collect();
+        let w = wav16(&samples, 8000);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&w);
+        add_sound(&mut m, &json!({ "page": 0, "rect": [10, 10, 20, 20], "data": b64 })).unwrap();
+        assert!((m.notes.last().unwrap()["seconds"].as_f64().unwrap() - 0.1).abs() < 1e-9);
+        let list = read(&m);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["kind"], json!("sound"));
+        let (_, mime, back) = file(&m, &json!({ "index": 0 })).unwrap();
+        assert_eq!(mime, "audio/wav");
+        assert_eq!(back, w);
+    }
+
+    #[test]
+    fn films_and_models_are_put_on_the_page() {
+        let mut m = one_page();
+        let mp4 = [0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 0, 0];
+        let b = |d: &[u8]| base64::engine::general_purpose::STANDARD.encode(d);
+        add_media(&mut m, &json!({ "page": 0, "rect": [10, 10, 160, 90], "name": "clip.mp4", "data": b(&mp4) })).unwrap();
+        add_media(&mut m, &json!({ "page": 0, "rect": [10, 120, 100, 100], "name": "part.u3d", "data": b(b"U3D\0rest") })).unwrap();
+        assert!(add_media(&mut m, &json!({ "page": 0, "rect": [0, 0, 10, 10], "name": "x.txt", "data": b(b"hello") })).is_err());
+        let list = read(&m);
+        assert_eq!(list.len(), 2);
+        assert_eq!((list[0]["kind"].as_str(), list[0]["mime"].as_str()), (Some("film"), Some("video/mp4")));
+        assert_eq!(list[1]["kind"], json!("model"));
+        assert_eq!(list[0]["rect"], json!([10.0, 10.0, 160.0, 90.0]));
+        let (_, _, back) = file(&m, &json!({ "index": 0 })).unwrap();
+        assert_eq!(back, mp4);
+    }
+}

@@ -210,7 +210,7 @@ fn read_changes(root: Node) -> HashMap<String, (bool, Change)> {
                 _ => return None,
             };
             let author = attr(n, "authorID").and_then(|a| authors.get(a)).copied().unwrap_or("").to_string();
-            Some((attr(n, "id")?.to_string(), (inserted, Change { author, date: attr(n, "date").unwrap_or("").into() })))
+            Some((attr(n, "id")?.to_string(), (inserted, Change { author, date: attr(n, "date").unwrap_or("").into(), ..Default::default() })))
         })
         .collect()
 }
@@ -450,6 +450,8 @@ fn char_pr(pr: Node) -> CharShape {
     c.sup = child(pr, "supscript").is_some() || child(pr, "superscript").is_some();
     c.sub = child(pr, "subscript").is_some();
     c.outline = child(pr, "outline").is_some_and(|o| attr(o, "type").is_some_and(|t| t != "NONE"));
+    c.emboss = child(pr, "emboss").is_some();
+    c.engrave = child(pr, "engrave").is_some();
     c.shadow = child(pr, "shadow").filter(|s| attr(*s, "type").is_some_and(|t| t != "NONE")).map(|s| {
         let rgb = color(attr(s, "color"));
         (if rgb.is_empty() { "#b2b2b2".to_string() } else { rgb }, num(s, "offsetX"), num(s, "offsetY"))
@@ -548,7 +550,7 @@ fn read_paragraphs(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
     for p in children(parent, "p") {
         out.extend(read_paragraph(ctx, p));
     }
-    (ctx.page.columns, ctx.page.column_gap, ctx.page.column_line, ctx.page.x.columns) = (page.columns, page.column_gap, page.column_line, page.x.columns);
+    crate::pagex::copy_columns(&mut ctx.page, &page);
     (ctx.new_columns, ctx.ended) = (columns, ended);
     out
 }
@@ -691,9 +693,9 @@ fn section(ctx: &mut Ctx, sec: Node) {
         // landscape="NARROWLY" lays the paper on its side ("WIDELY" is upright).
         let landscape = attr(page, "landscape") == Some("NARROWLY");
         let gutter = m("gutter");
-        let (line, own) = (ctx.page.column_line, std::mem::take(&mut ctx.page.x.columns));
-        ctx.page = PageSetup { columns: ctx.page.columns, column_gap: ctx.page.column_gap, ..hwpdoc::page_setup(num(page, "width"), num(page, "height"), m("left"), m("right"), m("top"), m("bottom"), m("header"), m("footer"), gutter, landscape) };
-        (ctx.page.column_line, ctx.page.x.columns) = (line, own);
+        let before = ctx.page.clone();
+        ctx.page = hwpdoc::page_setup(num(page, "width"), num(page, "height"), m("left"), m("right"), m("top"), m("bottom"), m("header"), m("footer"), gutter, landscape);
+        crate::pagex::copy_columns(&mut ctx.page, &before);
         ctx.page.vertical = attr(sec, "textDirection").is_some_and(|d| d.starts_with("VERTICAL"));
         ctx.page.x.gutter_top = attr(page, "gutterType") == Some("TOP_BOTTOM");
         ctx.page.x.facing = attr(page, "gutterType") == Some("LEFT_RIGHT");
@@ -756,8 +758,20 @@ fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
             let mut page = ctx.page.clone();
             page.columns = num::<u8>(c, "colCount").max(1);
             page.column_gap = if gap > 0 { hwpdoc::unit_mm(gap) } else { own.first().map(|c| c[1]).filter(|g| *g > 0.0).unwrap_or(12.7) };
-            page.column_line = child(c, "colLine").is_some_and(|l| attr(l, "type").is_some_and(|t| t != "NONE"));
+            let rule = child(c, "colLine").filter(|l| attr(*l, "type").is_some_and(|t| t != "NONE"));
+            page.column_line = rule.is_some();
             page.x.columns = own;
+            page.x.column_kind = crate::pagex::column_kind_of_hwpx(attr(c, "type").unwrap_or("")).into();
+            (page.x.column_rule_style, page.x.column_rule_width, page.x.column_rule_color) = match rule {
+                Some(l) => {
+                    let kind = attr(l, "type").unwrap_or("SOLID");
+                    let mm: f32 = attr(l, "width").and_then(|w| w.trim_end_matches("mm").trim().parse().ok()).unwrap_or(0.12);
+                    let at = crate::pagex::HWP_LINE_WIDTHS.iter().position(|w| (w - mm).abs() < 0.005).unwrap_or(1);
+                    let color = attr(l, "color").map(str::to_ascii_lowercase).filter(|c| c.len() == 7 && c != "#000000").unwrap_or_default();
+                    (crate::pagex::COLUMN_RULES.iter().find(|k| k.2 == kind).map_or("", |k| k.0).into(), if at == 1 { 0.0 } else { crate::pagex::hwp_width_pt(at) }, color)
+                }
+                None => (String::new(), 0.0, String::new()),
+            };
             if ctx.first {
                 ctx.page = page;
             } else {

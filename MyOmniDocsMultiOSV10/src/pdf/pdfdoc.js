@@ -11,7 +11,7 @@ import { section, row, text, select, buttons, empty } from '../office/panel.js';
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} KB`);
 const none = (v) => v === undefined || v === null;
 const HIDDEN = { metadata: 'docProps', attachments: 'pdfAttach', scripts: 'pdfFormat', comments: 'comment', hiddenLayers: 'pdfLayerOff', hiddenText: 'pdfEditText', thumbnails: 'picture', private: 'lock', links: 'pdfLink', bookmarks: 'bookmark', fields: 'pdfTextField' };
-const TAG_TYPES = ['Document', 'Sect', 'H1', 'H2', 'H3', 'H4', 'P', 'L', 'LI', 'Table', 'TR', 'TH', 'TD', 'Figure', 'Caption', 'Link', 'Form', 'Note', 'Span', 'Artifact'];
+export const TAG_TYPES = ['Document', 'Part', 'Art', 'Sect', 'Div', 'BlockQuote', 'TOC', 'TOCI', 'Index', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'THead', 'TBody', 'TFoot', 'TR', 'TH', 'TD', 'Figure', 'Formula', 'Caption', 'Link', 'Annot', 'Form', 'Note', 'Reference', 'BibEntry', 'Quote', 'Code', 'Span', 'Artifact'];
 /** Tags listed in the panel (a long file has many thousands). */
 const TAG_ROWS = 1500;
 const LEVELS = ['2b', '2u', '2a', '3b', '3u', '3a', 'x1a', 'x3', 'x4', 'ua'];
@@ -318,7 +318,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       row('globe', t('pdf.tag.lang'), text('tagLang', now.lang ?? '', a.lang || 'ko-KR')),
     ].join('');
     return section('pdfAccess', t('pdf.access.result', { bad: bad.length, total: a.checks.length }), `${[...bad, ...a.checks.filter((c) => c.ok)].map(line).join('')}${buttons([['pdf.accessFix', 'pdfAccessFix', t('pdf.accessFix')]])}`)
-      + (tagRows ? section('tag', t('pdf.tag'), tagRows) : '')
+      + section('tag', t('pdf.tag'), `${tagRows || ''}${buttons([['pdf.tagAdd', 'pdfTagAdd', t('pdf.tagAdd')], ['pdf.tagDelete', 'pdfTagDelete', t('pdf.tagDelete')], ['pdf.tagUp', 'pdfTagUp', t('pdf.tagUp')], ['pdf.tagDown', 'pdfTagDown', t('pdf.tagDown')], ['pdf.tagIn', 'pdfTagIn', t('pdf.tagIn')], ['pdf.tagOut', 'pdfTagOut', t('pdf.tagOut')], ['pdf.tool.tagBox', 'pdfTagBox', t('pdf.tool.tagBox')], ['pdf.readingOrder', 'pdfReadingOrder', t('pdf.readingOrder')], ['pdf.tableEditor', 'pdfTableTags', t('pdf.tableEditor')]], { compact: true })}`)
       + section('listNumber', t('pdf.tags'), a.tags ? tags(a.tags) + (left < 0 ? `<div class="insp-note">${escapeHtml(t('pdf.tags.more', { n: TAG_ROWS }))}</div>` : '') : `<div class="insp-note">${escapeHtml(t('pdf.tags.none'))}</div>`);
   }
   async function accessFix() {

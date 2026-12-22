@@ -197,3 +197,26 @@ fn ppt_writes_the_new_objects_readably() {
     assert!(texts.contains(first.as_str()), "{texts}");
     assert!(p.slides[1].hide_master);
 }
+
+#[test]
+fn picture_diagrams_keep_their_pictures() {
+    let mut pres = Pres::default();
+    let theme = pres.theme.clone();
+    let mut d = diagram::sample("captionedPictures", "en");
+    for n in d.nodes.iter_mut().filter(|n| n.level == 0).take(2) {
+        n.pic = Some(PNG.into());
+    }
+    let mut dg = El::new("diagram", 60.0, 60.0, 600.0, 360.0);
+    dg.children = diagram::layout(&d, dg.x, dg.y, dg.w, dg.h, &theme);
+    dg.diagram = Some(d.clone());
+    pres.slides = vec![Slide { id: "a".into(), elements: vec![dg], ..Default::default() }];
+    pres.assign_ids();
+    for format in ["pptx", "odp", "ppt"] {
+        let back = slidecore::import(&format!("x.{format}"), &slidecore::export(&pres, format).unwrap()).unwrap();
+        let el = back.slides[0].elements.iter().find(|e| e.kind == "diagram").unwrap_or_else(|| panic!("{format}: no diagram"));
+        let got = el.diagram.as_ref().unwrap();
+        assert_eq!(got.layout, "captionedPictures", "{format}");
+        assert_eq!(got.nodes.iter().filter(|n| n.pic.is_some()).count(), 2, "{format}: node pictures");
+        assert_eq!(el.children.iter().filter(|c| c.kind == "image").count(), 2, "{format}: pictures drawn");
+    }
+}

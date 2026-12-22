@@ -721,7 +721,14 @@ fn answer(method: &str, args: &Json) -> Res {
         m if crate::misc::api::is_book_method(m) => with_book(args, |wb| crate::misc::api::call_book(m, wb, args)),
         m if crate::misc::api::is_free_method(m) => crate::misc::api::call_free(m, args),
         m if crate::anaops::BOOK_METHODS.contains(&m) => with_book(args, |wb| crate::anaops::call_book(m, wb, args)),
+        m if crate::recommend::METHODS.contains(&m) => with_book(args, |wb| crate::recommend::call_book(m, wb, args)),
+        m if crate::bookcheck::METHODS.contains(&m) => with_book(args, |wb| crate::bookcheck::call_book(m, wb, args)),
         m if crate::anaops::FREE_METHODS.contains(&m) => crate::anaops::call_free(m, args),
+        m if crate::chartx::FREE_METHODS.contains(&m) => crate::chartx::call_free(m, args),
+        m if crate::calcx::BOOK_METHODS.contains(&m) => with_book(args, |wb| crate::calcx::call_book(m, wb, args)),
+        m if crate::calcx::FREE_METHODS.contains(&m) => crate::calcx::call_free(m, args),
+        m if crate::xmlmap::BOOK_METHODS.contains(&m) => with_book(args, |wb| crate::xmlmap::call_book(m, wb, args)),
+        m if crate::xmlmap::FREE_METHODS.contains(&m) => crate::xmlmap::call_free(m, args),
         _ => Err(format!("unknown method: {method}")),
     }
 }

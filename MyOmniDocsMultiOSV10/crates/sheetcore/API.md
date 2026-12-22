@@ -294,7 +294,12 @@ At least these functions (more is better):
   `[n]`, `[last()]`, `[@a='v']`, `[child='v']`), WEBSERVICE.
 - Data from outside (`eval/extra.rs`): WEBSERVICE, IMPORTTEXT and IMPORTCSV never reach the network or a disk themselves. `sheet.outside { id }` gives what
   formulas ask for, `[[kind, key]]` (`web`, `file`); the page asks the user, fetches, and answers with `sheet.outsideData { id, answers: [{ kind, key, text | error }] }`.
-  Until then a cell keeps the value of the file. Cube functions, RTD, DDE, STOCKHISTORY and TRANSLATE have nobody to ask and keep the file's value.
+  Until then a cell keeps the value of the file. STOCKHISTORY asks `stock` (key: its arguments joined by `|`): the page fetches the quotes from a public
+  quote service that needs no key when online and answers CSV rows; offline (or refused) it sends no answer and the cell keeps its value. TRANSLATE asks
+  `translate` (key `from|to|text`): the page asks the AI connection of the settings, and without one sends no answer. Cube functions, RTD and DDE keep the
+  file's value. CALL and REGISTER.ID are not supported on purpose: they would run code of native libraries named in a file, which is not safe; they give #NAME?.
+- PHONETIC(ref) gives the phonetic guides of the cells of `ref` (row by row): the text with each read part replaced by its reading in the sheet's kana
+  (see "Phonetic guides" below), the text itself where a cell has none.
 - References: sheets in a row (`Jan:Dec!A1`), unions, intersections, `@`, R1C1 (the page's style; `formula/r1c1.rs`), and cells of other workbooks (`[Book.xlsx]Sheet1!A1`,
   `links.rs`), whose last values are kept in the file. The other functions of both standards are in `eval/extra.rs` (East Asian and Thai texts, GETPIVOTDATA, OpenFormula's own).
 - IMAGE(source, [alt_text], [sizing], [height], [width]): `source` is an `http(s):` or `data:image/` address. The cell's value is a picture:
@@ -391,8 +396,12 @@ Modules: `solver.rs` (the Solver), `analysis.rs` (the analysis tools and their d
 `anaops.rs` (the ops and methods below, custom lists).
 
 - `Sheet.solver`: the sheet's Solver model, or absent. `SolverModel`: `{ objective: "B7", goal: max|min|value, value, variables: "B2:B4,D2",
-  constraints: [{ left, op: <=|>=|=|int|bin|dif, right }], nonNegative, method: auto|simplex|grg, precision, maxIterations, maxTime (s, 0 = none),
-  intTolerance (%), multistart, seed }`. `left` may be a range; `right` a number, a cell or a range of the same size.
+  constraints: [{ left, op: <=|>=|=|int|bin|dif, right }], nonNegative, method: auto|simplex|grg|evo, precision, maxIterations, maxTime (s, 0 = none),
+  intTolerance (%), multistart, seed, population (evo, 4‥2000), mutation (evo, 0‥1), noImprove (evo, s without a better member, 0 = no limit) }`.
+  - `evo` (evolutionary): a genetic search for models that are not smooth: tournament choice, blend crossover, mutation (small steps or a new value),
+    the best tenth carried over, a penalty that ranks every feasible member first. Variables without bounds get a box around their start; `int`/`bin`
+    stay integers; a `dif` group stays a permutation. The same seed gives the same answer. It stops at the iteration or time limit, after `noImprove`
+    seconds or 200 generations without a better member. xlsx keeps the options as `solver_eng` 3, `solver_ssz`, `solver_mrt`, `solver_nwt`. `left` may be a range; `right` a number, a cell or a range of the same size.
   - Linear models are detected by finite differences on a scratch copy (two points per variable) and solved with a two-phase simplex;
     others with an augmented Lagrangian whose inner steps are projected gradients (Barzilai–Borwein steps, backtracking), optionally from
     several random starts. `int`/`bin` constraints use branch and bound; `dif` (all different, n ≤ 7 per group, 5040 combinations in all) tries the permutations of 1‥n.
@@ -570,3 +579,91 @@ accessibility and inspection, `import.rs` text / workbook / web tables, `ods.rs`
   - ods: named cell styles (`style:display-name`, `style:parent-style-name` of the automatic styles), both ways.
   - json: all of it.
 - The desktop host has a `fetch_web_page { url }` command (base64 of the page) for web import.
+
+## Quick Analysis, recommendations, the performance check, merging copies
+
+Modules: `recommend.rs` (what a selection holds and what suits it; previews on a scratch copy) and `bookcheck.rs` (looks
+beyond the used cells; the changes of copies).
+
+- `sheet.recommend { id, sheet, range }` → `{ range, ref, header, columns: [{ c, name, kind: number|date|text|mixed|empty, count, distinct }],
+  formatting, charts, totals, tables, pivots, sparklines }`. A single cell stands for its current region; whole rows and columns end
+  at the used extent; the first row is a header when every cell of it is text and there are rows under it. Each choice carries `ops`
+  (for `sheet.apply`, one step):
+  - `formatting: [{ id: dataBar|colorScale|iconSet|greater|top10|duplicate|unique|clear, value?, ops }]` — rules over the number columns
+    (`greater` above the average, `value`), the first text column (duplicates only when items repeat), and `clear` (the rules that touch
+    the selection, removed).
+  - `charts: [{ id, kind, reason: trend|compare|share|relation|parts|mix|distribution, chart, drawn }]`, best first: `chart` a full
+    `Chart` (id empty) placed two columns right of the data, `drawn` the same with its computed `categories`/`series` for a preview.
+    Scatter for number columns without labels, lines for dates or more than 12 rows, pie and doughnut for one positive series of 2‥8
+    rows, a combo (columns and a line on a second axis) for two series whose maxima differ tenfold, stacked kinds, radar, histogram
+    (one unlabelled column of 10+ numbers), Pareto.
+  - `totals: [{ id: <func>Below|<func>Right, func: sum|average|count|percent|running, where, blocked, cells, ops }]` — formulas in the
+    row under the body (per number column) or the column beside it (per row), bold, `0.00%` for percent, a heading word in the
+    workbook's language; `blocked` when a target cell has content.
+  - `tables: [{ id: "table", ops }]` (`tableCreate`, when the range overlaps no table or pivot table).
+  - `pivots: [{ id, rows, cols, field, func: sum|average|count, pivot, preview: [[text]] }]` (needs a header): columns whose items
+    repeat as rows, number columns as values, two repeating columns as rows × columns; `pivot` is a full `Pivot` over the range
+    (absolute, with the sheet name) and `preview` the first 14 × 6 shown cells of it built on a scratch copy.
+  - `sparklines: [{ id: line|column|winLoss, cells, ops }]` — a group with one item per body row, in the column right of the range.
+- `sheet.previewOps { id, sheet, ops }` → `{ sheet: Sheet, styles }`: the sheet after the ops on a scratch copy of the workbook;
+  the workbook, its undo history and its recorded changes do not change.
+- `sheet.excessFormats { id }` → `{ sheets: [{ sheet, name, used: "A1:D20" | null, cells, rows, cols, rules, validations, reach, total }],
+  total }`. Used = the last row and column with content (also merges, tables and pivot tables). Counted beyond it: cells with only a
+  style, whole-row / whole-column styles, conditional formats and validations whose areas reach past it; `reach` is the farthest such
+  cell.
+- Op `cleanExcess { sheet? }` (all sheets without `sheet`): removes those cells and line styles, clips rules and validations to the
+  used range (drops those left with nothing); `count` = sheets cleaned. A protected sheet refuses (`protected:format`).
+- `sheet.mergeCopy { id, data, name }` → `{ from: changes|cells, count, items: [{ sheet, sheetName, r, c, cell, mine, theirs, base,
+  conflict, author }] }` (inputs as typed; up to 20 000 items). A copy that recorded changes (`changes.rs`) gives the cells of its
+  `cell` changes that are not in this workbook's record (same kind, sheet, cell, old, new and author), with `base` the value before its
+  first such change; a conflict is a cell whose value here is no longer `base`. Otherwise every cell whose input differs, on sheets of
+  the same name; a conflict is a cell filled on both sides. Nothing changes: the page applies the chosen ones with `set` ops.
+
+## XML maps and controls with properties
+
+Module `xmlmap.rs`; the .xlsx part is `io/xlsx/devext.rs` (our own extension of the workbook: other programs skip it).
+
+- `BookMisc.xmlMaps: [XmlMap]`. `XmlMap { name, root, namespace?, elements: [XmlElem], links: [XmlLink] }`; `XmlElem { path, name, depth, repeating?, attribute?, leaf?, type: string|number|date|boolean }`
+  in document order (paths `/root/item/name`, attributes `/root/item/@id`); `XmlLink { path, sheet (its name), r, c }`. A link to an element inside a repeating one is a
+  list: its cell is the heading, record n goes into row `r + n`.
+- Methods:
+  - `sheet.xmlSchema { data (text), root? }` → `{ root, namespace, elements }` — an XSD (global elements, named complex types, `ref`, sequence / choice / all, `maxOccurs`,
+    attributes, simple and complex content) or any other XML read as a sample (an element seen twice under one parent repeats; leaves holding numbers are `number`).
+  - `sheet.xmlImport { id, map (name), data (text) }` → `{ ops }`: the `set` ops that put the file into the mapped cells (text elements that look like numbers stay text;
+    the rows a longer earlier import filled are emptied). The root must be the map's; else `invalid:`.
+  - `sheet.xmlExport { id, map }` → `{ xml }`: single elements first, then one record per row of each list until a row is empty in all its columns.
+- Op `xmlMap { name, map: XmlMap | null }` adds, replaces (by name) or deletes a map; links to unknown or non-leaf elements and a second link of one element are dropped.
+- Files: .xlsx (the extension), .ods and .xls (with the sheet's JSON), .json.
+
+Controls with properties and events are `Control`s whose `kind` begins with `ax` (`axButton`, `axText`, `axList`, `axCombo`, `axCheck`, `axOption`, `axToggle`, `axSpin`,
+`axScroll`, `axLabel`, `axImage`); their properties are extra fields (`name`, `text`, `groupName`, `multiLine`, `enabled`, `invisible`, `backColor`, `foreColor`,
+`fontName`, `fontSize`, `fontBold`, `fontItalic`, `picture`, `items`). They are not written as form controls: .xlsx keeps them in the extension, .ods and .xls with the
+sheet's JSON.
+
+## Merging scenarios, the scenario pivot report, custom table and pivot styles, phonetic guides
+
+Module `calcx.rs`.
+
+- `scenarioMerge { sheet, from }` adds the scenarios of sheet `from`; `scenarioMerge { sheet, scenarios: [Scenario], source }` adds those of another
+  workbook (the page reads the file with `sheet.peekScenarios { data, name }` → `{ sheets: [{ name, scenarios }] }`). Names already in use get " (2)", " (3)" …;
+  a scenario without a comment gets its source as the comment.
+- `scenarioPivot { sheet, results: "B10,B11" }` adds a sheet "Scenario Pivot Table" with the result cells under each scenario (a source block to the
+  right) and a pivot table over it: the changing cells as the row field (one item per scenario), each result cell a value.
+- Custom styles: `bookMisc.tableStyles` = `StyleBook { styles: [CustomStyle], defaultTable?, defaultPivot? }`; `CustomStyle { name, pivot, elements: { part:
+  { fill?, color?, bold?, italic?, border? } } }`. Table parts: wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, secondRowStripe,
+  firstColumnStripe, secondColumnStripe (painted in that order of precedence: whole table < column stripes < row stripes < last/first column < header/total).
+  Pivot parts: wholeTable, headerRow, firstColumn, firstRowStripe, firstColumnStripe, firstSubtotalRow, totalRow (the grand total).
+  - `customStyle { do: save, style, old? }` adds or replaces (renaming `old` renames it in every table and pivot table); `{ do: delete, name, pivot }`
+    (tables go back to TableStyleMedium2, pivot tables to the plain look); `{ do: default, name | "", pivot }`. Pivot tables with the style are drawn again.
+  - New tables get the default table style; pivot tables without a style of their own look like the default pivot style.
+  - A table with a custom style gets `look.elements` (its parts) beside the simple look; "convert to range" bakes the parts in.
+  - `sheet.customStyles { id }` → `{ styles (each with look or swatch), defaultTable, defaultPivot, tableElements, pivotElements }`.
+  - xlsx: `<tableStyles>` with `<tableStyle>` (`pivot="0"` for table styles, `table="0"` for pivot styles) and a dxf for each part; ods and json keep
+    `bookMisc.tableStyles` with the workbook.
+- Phonetic guides: `Sheet.phonetic` = `{ settings: { kind: hiragana|fullKatakana|halfKatakana|noConversion, align: left|center|distributed|noControl,
+  font?, size (pt), color? }, cells: [{ r, c, base, runs: [{ from, to, text }], show }] }`. A guide holds while the cell's text is still `base`
+  (character positions `from`‥`to`, `to` not included). Guides move with their cells when rows and columns are inserted or deleted.
+  - `phonetic { sheet, r, c | ranges, text?, runs?, show? }`: `text` is one reading for the whole text ("" removes it), `runs` the parts, `show` shows the
+    guide over the text. `phoneticSettings { sheet, settings }`.
+  - xlsx: `<rPh sb eb>` runs and `<phoneticPr type alignment>` in the shared string, `ph="1"` on shown cells; ods and json keep `phonetic` with the sheet.
+

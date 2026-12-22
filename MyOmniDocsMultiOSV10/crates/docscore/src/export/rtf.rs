@@ -239,7 +239,7 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
                 numbers.end();
                 out.push_str("\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20 \\par\n");
             }
-            Block::Toc { levels, label } => {
+            Block::Toc { levels, label, .. } => {
                 numbers.end();
                 let instr = super::doc::toc_code(*levels, label).1;
                 out.push_str(&format!("{{\\field{{\\*\\fldinst{}}}{{\\fldrslt ", encode(&instr)));
@@ -585,6 +585,11 @@ fn run_rtf(tables: &mut Tables, run: &TextRun) -> String {
         }
         if effect.shadow.is_some() {
             codes.push_str("\\shad");
+        }
+        match effect.relief.as_str() {
+            "emboss" => codes.push_str("\\embo"),
+            "engrave" => codes.push_str("\\impr"),
+            _ => {}
         }
     }
     if m.sup {

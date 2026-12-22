@@ -6,6 +6,7 @@ import * as native from '../platform/native.js';
 import { installedKorean } from './spelldict.js';
 
 const MARK = 'myomnidocs-spell';
+const GRAMMAR_MARK = 'myomnidocs-grammar';
 const BASE = new URL('../../', import.meta.url);
 
 let settings = () => ({});
@@ -44,8 +45,17 @@ export function ready() {
 export async function check(texts) {
   await ready();
   const s = settings();
-  return native.core('spell.check', { texts, user: userWords(s), ignore: [...ignored], langs: languages(s), skipUpper: s.spellCapitals !== true });
+  const found = await native.core('spell.check', { texts, user: userWords(s), ignore: [...ignored], langs: languages(s), skipUpper: s.spellCapitals !== true, grammar: grammarGroups(s) });
+  // (Ignore all also passes over the same grammar issue.)
+  return ignored.size ? found.map((list) => list.filter((x) => !isGrammar(x) || !ignored.has(x.word))) : found;
 }
+/** The groups of grammar and style rules the settings turn on (spellcore grammar.rs). */
+export function grammarGroups(s = settings()) {
+  if (s.grammarCheck === false) return [];
+  return [['grammar', true], ['confused', s.grammarConfused !== false], ['punct', s.grammarPunct !== false], ['style', s.grammarStyle === true], ['korean', s.grammarKorean !== false]].filter(([, on]) => on).map(([g]) => g);
+}
+/** Is an issue one of grammar or style (marked in blue), not of spelling? */
+export const isGrammar = (issue) => String(issue?.kind ?? '').startsWith('g.');
 export async function suggest(word) {
   await ready();
   return native.core('spell.suggest', { word, user: userWords() });
@@ -180,21 +190,25 @@ function beingTyped(range) {
 function paint() {
   if (!canMark()) return;
   const ranges = [];
+  const grammar = [];
   let waiting = false;
   for (const w of watched.values()) {
     for (const { entry, issues } of w.blocks.values()) {
       if (!issues.length || !entry.block.isConnected) continue;
       for (const issue of issues) {
         if (ranges.length >= 4000) break;
-        try { const r = place(entry, issue.at, issue.len, StaticRange); if (beingTyped(r)) waiting = true; else ranges.push(r); } catch { /* the text changed: it is looked at again */ }
+        try { const r = place(entry, issue.at, issue.len, StaticRange); if (beingTyped(r)) waiting = true; else (isGrammar(issue) ? grammar : ranges).push(r); } catch { /* the text changed: it is looked at again */ }
       }
     }
   }
   if (ranges.length) CSS.highlights.set(MARK, new Highlight(...ranges)); else CSS.highlights.delete(MARK);
+  if (grammar.length) CSS.highlights.set(GRAMMAR_MARK, new Highlight(...grammar)); else CSS.highlights.delete(GRAMMAR_MARK);
   if (waiting) schedule(1600);
 }
 /** How many mistakes are marked now (for the tests and the status bar). */
 export const marked = () => CSS.highlights?.get(MARK)?.size ?? 0;
+/** How many grammar and style issues are marked now. */
+export const markedGrammar = () => CSS.highlights?.get(GRAMMAR_MARK)?.size ?? 0;
 
 /** The mistake under a point: { issue, range, root } or null. */
 export function issueAt(x, y) {

@@ -24,6 +24,10 @@ pub enum Node {
     Func { name: String, limits: bool },
     Text(String),
     Frac { num: Box<Node>, den: Box<Node>, bar: bool },
+    /// A skewed fraction (`\sfrac`): the numerator up and left, the denominator down and right.
+    Skew { num: Box<Node>, den: Box<Node> },
+    /// Something set over or under something else (`\overset`, `\underset`, `\xrightarrow`).
+    Stack { body: Box<Node>, over: Option<Box<Node>>, under: Option<Box<Node>> },
     Sqrt { index: Option<Box<Node>>, body: Box<Node> },
     Scripts { base: Box<Node>, sub: Option<Box<Node>>, sup: Option<Box<Node>> },
     Fenced { open: String, body: Box<Node>, close: String },
@@ -55,6 +59,9 @@ fn letterlike(name: &str) -> Option<&'static str> {
         "infty" => "∞", "partial" => "∂", "nabla" => "∇", "hbar" => "ℏ", "ell" => "ℓ", "Re" => "ℜ", "Im" => "ℑ", "aleph" => "ℵ",
         "emptyset" => "∅", "varnothing" => "∅", "imath" => "ı", "jmath" => "ȷ", "wp" => "℘", "top" => "⊤", "bot" => "⊥", "angle" => "∠",
         "triangle" => "△", "Box" => "□", "degree" => "°", "prime" => "′", "dagger" => "†",
+        "ddagger" => "‡", "beth" => "ℶ", "gimel" => "ℷ", "daleth" => "ℸ", "complement" => "∁", "measuredangle" => "∡", "sphericalangle" => "∢",
+        "square" => "□", "blacksquare" => "■", "lozenge" => "◊", "diamondsuit" => "♢", "heartsuit" => "♡", "clubsuit" => "♣", "spadesuit" => "♠",
+        "checkmark" => "✓", "natural" => "♮", "flat" => "♭", "sharp" => "♯", "mho" => "℧", "circledR" => "®", "S" => "§", "P" => "¶",
         _ => return None,
     })
 }
@@ -74,6 +81,16 @@ fn operator(name: &str) -> Option<&'static str> {
         "cdots" => "⋯", "ldots" => "…", "dots" => "…", "vdots" => "⋮", "ddots" => "⋱",
         "langle" => "⟨", "rangle" => "⟩", "lfloor" => "⌊", "rfloor" => "⌋", "lceil" => "⌈", "rceil" => "⌉", "lvert" => "|", "rvert" => "|",
         "vert" => "|", "Vert" => "‖", "lVert" => "‖", "rVert" => "‖", "colon" => ":",
+        "coloneqq" => "≔", "eqqcolon" => "≕", "triangleq" => "≜", "doteqdot" => "≑", "approxeq" => "≊", "asymp" => "≍", "bumpeq" => "≏",
+        "nless" => "≮", "ngtr" => "≯", "nleq" => "≰", "ngeq" => "≱", "nsim" => "≁", "ncong" => "≇", "nequiv" => "≢", "leqq" => "≦", "geqq" => "≧",
+        "lesssim" => "≲", "gtrsim" => "≳", "preceq" => "⪯", "succeq" => "⪰", "subsetneq" => "⊊", "supsetneq" => "⊋", "nsubseteq" => "⊈", "nsupseteq" => "⊉",
+        "sqsubset" => "⊏", "sqsupset" => "⊐", "sqsubseteq" => "⊑", "sqsupseteq" => "⊒", "sqcup" => "⊔", "sqcap" => "⊓", "uplus" => "⊎", "oslash" => "⊘",
+        "nparallel" => "∦", "nmid" => "∤", "vdash" => "⊢", "dashv" => "⊣", "models" => "⊨", "vDash" => "⊨", "nvdash" => "⊬", "veebar" => "⊻", "barwedge" => "⊼",
+        "amalg" => "⨿", "wr" => "≀", "diamond" => "⋄", "bigtriangleup" => "△", "bigtriangledown" => "▽", "triangleleft" => "◁", "triangleright" => "▷",
+        "approxident" => "≅","smile" => "⌣", "frown" => "⌢", "bowtie" => "⋈", "owns" => "∋",
+        "Longleftarrow" => "⟸", "longleftrightarrow" => "⟷", "Longleftrightarrow" => "⟺", "hookleftarrow" => "↩", "leftrightarrows" => "⇆", "rightleftarrows" => "⇄",
+        "leftharpoonup" => "↼", "rightharpoonup" => "⇀", "leftharpoondown" => "↽", "rightharpoondown" => "⇁", "upharpoonleft" => "↿", "upharpoonright" => "↾",
+        "Updownarrow" => "⇕", "twoheadrightarrow" => "↠", "rightsquigarrow" => "⇝", "circlearrowleft" => "↺", "circlearrowright" => "↻", "longmapsto" => "⟼",
         _ => return None,
     })
 }
@@ -84,6 +101,7 @@ fn large(name: &str) -> Option<(&'static str, bool)> {
         "sum" => ("∑", true), "prod" => ("∏", true), "coprod" => ("∐", true), "bigcup" => ("⋃", true), "bigcap" => ("⋂", true),
         "bigoplus" => ("⨁", true), "bigotimes" => ("⨂", true), "bigvee" => ("⋁", true), "bigwedge" => ("⋀", true),
         "int" => ("∫", false), "iint" => ("∬", false), "iiint" => ("∭", false), "oint" => ("∮", false),
+        "oiint" => ("∯", false), "oiiint" => ("∰", false), "bigsqcup" => ("⨆", true), "biguplus" => ("⨄", true), "bigodot" => ("⨀", true),
         _ => return None,
     })
 }
@@ -103,6 +121,7 @@ fn accent(name: &str) -> Option<(&'static str, bool)> {
         "hat" | "widehat" => ("^", true), "bar" | "overline" => ("‾", true), "vec" | "overrightarrow" => ("→", true), "overleftarrow" => ("←", true),
         "dot" => ("˙", true), "ddot" => ("¨", true), "tilde" | "widetilde" => ("~", true), "check" => ("ˇ", true), "breve" => ("˘", true),
         "acute" => ("´", true), "grave" => ("`", true), "overbrace" => ("⏞", true), "underline" => ("_", false), "underbrace" => ("⏟", false),
+        "overleftrightarrow" => ("↔", true), "mathring" => ("˚", true), "dddot" => ("⃛", true), "overbracket" => ("⎴", true), "underbracket" => ("⎵", false),
         _ => return None,
     })
 }
@@ -133,6 +152,30 @@ fn styled(c: char, style: &str) -> char {
         _ => return c,
     };
     char::from_u32(code).unwrap_or(c)
+}
+
+/// What a TeX command name stands for as text: α for alpha, ∑ for sum, ≤ for le (None: not a symbol).
+pub(crate) fn symbol_of(name: &str) -> Option<String> {
+    greek(name).map(String::from).or_else(|| letterlike(name).map(String::from)).or_else(|| operator(name).map(String::from)).or_else(|| large(name).map(|(s, _)| s.to_string()))
+}
+
+/// Whether a name is a function TeX writes upright (sin, lim …): Some(scripts go under it).
+pub(crate) fn function_kind(name: &str) -> Option<bool> {
+    function(name)
+}
+
+/// The TeX command of a big operator's sign (∑ → sum).
+pub(crate) fn large_name(sign: &str) -> Option<&'static str> {
+    [
+        "sum", "prod", "coprod", "bigcup", "bigcap", "bigoplus", "bigotimes", "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot", "int", "iint", "iiint", "oint", "oiint", "oiiint",
+    ]
+    .into_iter()
+    .find(|n| large(n).map(|(s, _)| s) == Some(sign))
+}
+
+/// The TeX for one character of an equation's text (None: the character as it is).
+pub(crate) fn tex_char(c: char) -> Option<String> {
+    tex_of_char(c)
 }
 
 // ───────────────────────── parsing
@@ -385,6 +428,44 @@ impl Parser<'_> {
                 let den = self.argument();
                 Node::Frac { num: Box::new(num), den: Box::new(den), bar: true }
             }
+            "sfrac" => {
+                let num = self.argument();
+                let den = self.argument();
+                Node::Skew { num: Box::new(num), den: Box::new(den) }
+            }
+            "overset" | "stackrel" | "underset" => {
+                let mark = self.argument();
+                let body = self.argument();
+                let (over, under) = if name == "underset" { (None, Some(Box::new(mark))) } else { (Some(Box::new(mark)), None) };
+                Node::Stack { body: Box::new(body), over, under }
+            }
+            "xrightarrow" | "xleftarrow" | "xRightarrow" | "xLeftarrow" | "xleftrightarrow" | "xLeftrightarrow" | "xmapsto" => {
+                self.skip_space();
+                let under = if self.peek() == Some('[') {
+                    self.at += 1;
+                    let start = self.at;
+                    while self.peek().is_some_and(|c| c != ']') {
+                        self.at += 1;
+                    }
+                    let inner: String = self.chars[start..self.at].iter().collect();
+                    self.at += 1;
+                    Some(Box::new(parse(&inner)))
+                } else {
+                    None
+                };
+                let over = self.argument();
+                let arrow = match name.as_str() {
+                    "xleftarrow" => "←",
+                    "xRightarrow" => "⇒",
+                    "xLeftarrow" => "⇐",
+                    "xleftrightarrow" => "↔",
+                    "xLeftrightarrow" => "⇔",
+                    "xmapsto" => "↦",
+                    _ => "→",
+                };
+                let over = if matches!(over, Node::Row(ref v) if v.is_empty()) { None } else { Some(Box::new(over)) };
+                Node::Stack { body: Box::new(Node::Op { text: arrow.into(), large: false, limits: false }), over, under }
+            }
             "binom" | "dbinom" | "tbinom" | "choose" => {
                 let num = self.argument();
                 let den = self.argument();
@@ -567,6 +648,34 @@ fn write_mathml(node: &Node, out: &mut String) {
             wrap(den, out);
             out.push_str("</mfrac>");
         }
+        Node::Skew { num, den } => {
+            out.push_str("<mfrac bevelled=\"true\">");
+            wrap(num, out);
+            wrap(den, out);
+            out.push_str("</mfrac>");
+        }
+        Node::Stack { body, over, under } => {
+            let (open, close) = match (over.is_some(), under.is_some()) {
+                (true, true) => ("<munderover>", "</munderover>"),
+                (false, true) => ("<munder>", "</munder>"),
+                _ => ("<mover>", "</mover>"),
+            };
+            out.push_str(open);
+            match &**body {
+                // An arrow under or over words grows with them.
+                Node::Op { text, large: false, .. } if "→←⇒⇐↔⇔↦".contains(text.as_str()) && over.is_some() => {
+                    let _ = write!(out, "<mo stretchy=\"true\">{}</mo>", esc(text));
+                }
+                other => wrap(other, out),
+            }
+            if let Some(u) = under {
+                wrap(u, out);
+            }
+            if let Some(o) = over {
+                wrap(o, out);
+            }
+            out.push_str(close);
+        }
         Node::Sqrt { index, body } => match index {
             Some(index) => {
                 out.push_str("<mroot>");
@@ -742,6 +851,27 @@ fn write_omml(node: &Node, out: &mut String) {
             e(num, "num", out);
             e(den, "den", out);
             out.push_str("</m:f>");
+        }
+        Node::Skew { num, den } => {
+            out.push_str("<m:f><m:fPr><m:type m:val=\"skw\"/></m:fPr>");
+            e(num, "num", out);
+            e(den, "den", out);
+            out.push_str("</m:f>");
+        }
+        Node::Stack { body, over, under } => {
+            let mut inner = String::new();
+            write_omml(body, &mut inner);
+            if let Some(u) = under {
+                let mut low = String::new();
+                write_omml(u, &mut low);
+                inner = format!("<m:limLow><m:e>{inner}</m:e><m:lim>{low}</m:lim></m:limLow>");
+            }
+            if let Some(o) = over {
+                let mut high = String::new();
+                write_omml(o, &mut high);
+                inner = format!("<m:limUpp><m:e>{inner}</m:e><m:lim>{high}</m:lim></m:limUpp>");
+            }
+            out.push_str(&inner);
         }
         Node::Sqrt { index, body } => {
             out.push_str("<m:rad>");
@@ -972,9 +1102,14 @@ fn omml_element(node: roxmltree::Node) -> String {
             text_tex(&text)
         }
         "f" => {
-            let no_bar = val(node, "fPr", "type").as_deref() == Some("noBar");
+            let kind = val(node, "fPr", "type");
             let (num, den) = (part(node, "num"), part(node, "den"));
-            if no_bar { format!("\\binom{{{num}}}{{{den}}}") } else { format!("\\frac{{{num}}}{{{den}}}") }
+            match kind.as_deref() {
+                Some("noBar") => format!("\\binom{{{num}}}{{{den}}}"),
+                Some("skw") => format!("\\sfrac{{{num}}}{{{den}}}"),
+                Some("lin") => format!("{{{num}}}/{{{den}}}"),
+                _ => format!("\\frac{{{num}}}{{{den}}}"),
+            }
         }
         "rad" => {
             let deg = part(node, "deg");
@@ -986,7 +1121,7 @@ fn omml_element(node: roxmltree::Node) -> String {
         "sSubSup" => format!("{}_{}^{}", group(part(node, "e")), group(part(node, "sub")), group(part(node, "sup"))),
         "nary" => {
             let chr = val(node, "naryPr", "chr").unwrap_or_else(|| "∫".into());
-            let name = ["sum", "prod", "coprod", "bigcup", "bigcap", "int", "iint", "iiint", "oint"].iter().find(|n| large(n).map(|(s, _)| s) == Some(chr.as_str())).copied().unwrap_or("int");
+            let name = ["sum", "prod", "coprod", "bigcup", "bigcap", "int", "iint", "iiint", "oint", "oiint", "oiiint", "bigoplus", "bigotimes", "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot"].iter().find(|n| large(n).map(|(s, _)| s) == Some(chr.as_str())).copied().unwrap_or("int");
             let mut s = format!("\\{name}");
             let sub = part(node, "sub");
             let sup = part(node, "sup");
@@ -1054,8 +1189,17 @@ fn omml_element(node: roxmltree::Node) -> String {
             format!("\\{}{{{}}}", if bottom { "underbrace" } else { "overbrace" }, part(node, "e"))
         }
         "func" => format!("{}{}", kid(node, "fName").map(omml_to_tex).unwrap_or_default(), part(node, "e")),
-        "limLow" => format!("{}_{}", part(node, "e").trim(), group(part(node, "lim"))),
-        "limUpp" => format!("{}^{}", part(node, "e").trim(), group(part(node, "lim"))),
+        // Under or over a function name (lim, max …): its scripts; over anything else: a stack.
+        "limLow" | "limUpp" => {
+            let base = part(node, "e");
+            let mark = part(node, "lim");
+            let name = base.trim().trim_start_matches('\\');
+            if function(name).is_some() {
+                format!("{}{}{}", base.trim(), if node.tag_name().name() == "limLow" { "_" } else { "^" }, group(mark))
+            } else {
+                format!("\\{}{{{}}}{{{}}}", if node.tag_name().name() == "limLow" { "underset" } else { "overset" }, mark.trim(), base.trim())
+            }
+        }
         "box" | "borderBox" | "phant" | "e" | "oMath" => omml_to_tex(node),
         _ if node.tag_name().name().ends_with("Pr") => String::new(),
         _ => omml_to_tex(node),
@@ -1244,6 +1388,12 @@ fn mml_group(s: String) -> String {
     }
 }
 
+/// Whether TeX names something whose scripts go under and over it (∑, lim …).
+fn limits_base(tex: &str) -> bool {
+    let name = tex.trim().trim_start_matches('\\');
+    large(name).is_some() || function(name).is_some() || ["∑", "∏", "∐", "⋃", "⋂", "⨁", "⨂", "⋁", "⋀", "∫", "∬", "∭", "∮"].contains(&tex.trim())
+}
+
 fn mml_arg(node: Option<roxmltree::Node>) -> String {
     node.map(mml_element).unwrap_or_default()
 }
@@ -1271,7 +1421,7 @@ fn mml_element(node: roxmltree::Node) -> String {
             match s.as_str() {
                 "{" => "\\{".into(),
                 "}" => "\\}".into(),
-                _ => match ["sum", "prod", "coprod", "bigcup", "bigcap", "bigoplus", "bigotimes", "int", "iint", "iiint", "oint"].iter().find(|n| large(n).map(|(s, _)| s) == Some(s.as_str())) {
+                _ => match ["sum", "prod", "coprod", "bigcup", "bigcap", "bigoplus", "bigotimes", "bigvee", "bigwedge", "bigsqcup", "biguplus", "bigodot", "int", "iint", "iiint", "oint", "oiint", "oiiint"].iter().find(|n| large(n).map(|(s, _)| s) == Some(s.as_str())) {
                     Some(name) => format!("\\{name} "),
                     None => text_tex(&s),
                 },
@@ -1301,7 +1451,13 @@ fn mml_element(node: roxmltree::Node) -> String {
         }
         "mfrac" => {
             let thin = mml_attr(node, "linethickness").is_some_and(|t| t.trim_start_matches('0').trim_start_matches('.').trim_start_matches('0').is_empty() || t == "0px" || t == "0pt");
-            if thin { format!("\\binom{{{}}}{{{}}}", arg(0), arg(1)) } else { format!("\\frac{{{}}}{{{}}}", arg(0), arg(1)) }
+            if thin {
+                format!("\\binom{{{}}}{{{}}}", arg(0), arg(1))
+            } else if mml_attr(node, "bevelled") == Some("true") {
+                format!("\\sfrac{{{}}}{{{}}}", arg(0), arg(1))
+            } else {
+                format!("\\frac{{{}}}{{{}}}", arg(0), arg(1))
+            }
         }
         "msqrt" => format!("\\sqrt{{{}}}", mml_children(node)),
         "mroot" => format!("\\sqrt[{}]{{{}}}", arg(1), arg(0)),
@@ -1330,9 +1486,11 @@ fn mml_element(node: roxmltree::Node) -> String {
             };
             match accent {
                 Some(cmd) => format!("\\{cmd}{{{}}}", arg(0)),
-                None => format!("{}{}{}", mml_group(arg(0)), if over { "^" } else { "_" }, mml_group(arg(1))),
+                None if limits_base(&arg(0)) => format!("{}{}{}", mml_group(arg(0)), if over { "^" } else { "_" }, mml_group(arg(1))),
+                None => format!("\\{}{{{}}}{{{}}}", if over { "overset" } else { "underset" }, arg(1).trim(), arg(0).trim()),
             }
         }
+        "munderover" if !limits_base(&arg(0)) => format!("\\overset{{{}}}{{\\underset{{{}}}{{{}}}}}", arg(2).trim(), arg(1).trim(), arg(0).trim()),
         "munderover" => format!("{}_{}^{}", mml_group(arg(0)), mml_group(arg(1)), mml_group(arg(2))),
         "mtable" => format!("\\begin{{matrix}}{}\\end{{matrix}}", mml_rows(node)),
         "mfenced" => {

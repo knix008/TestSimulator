@@ -65,6 +65,20 @@
 .mode-surface.table { cursor: crosshair; }
 .ink-surface { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 .ink-surface[data-tool="eraser"] { cursor: cell; }
+/* The Draw tools (ui/ink.js): lasso and action pen cursors, the drawing ruler, Ink replay. */
+.ink-surface:is([data-tool="lasso"], [data-tool="action"]) { cursor: default; }
+.mode-bar > .mode-hint { display: inline-flex; align-items: center; max-width: 360px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85em; color: var(--muted); }
+.ink-ruler { position: absolute; z-index: 6; box-sizing: border-box; transform-origin: 50% 50%; border: 1px solid rgba(60, 70, 90, .55); border-radius: 6px; background: rgba(235, 240, 248, .88); box-shadow: 0 3px 12px rgba(0, 0, 0, .2); cursor: move; touch-action: none; }
+.ink-ruler[hidden] { display: none; }
+.ink-ruler-marks { position: absolute; inset: 0 12px; pointer-events: none; }
+.ink-ruler-marks > i { position: absolute; top: 0; width: 1px; background: rgba(40, 50, 70, .75); }
+.ink-ruler-angle { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font: 600 12px/1 system-ui, sans-serif; color: #2a3445; pointer-events: none; }
+.ink-ruler-turn { position: absolute; right: 6px; bottom: 5px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid rgba(60, 70, 90, .45); border-radius: 50%; background: #fff; color: #2a3445; cursor: grab; }
+.ink-ruler-turn .icon { width: 14px; height: 14px; }
+.ink-replay { position: absolute; left: 0; top: 0; z-index: 7; pointer-events: none; }
+.mode-bar.ink-replay-bar { top: 56px; z-index: 46; }
+.ink-replay-meter { display: inline-block; width: 120px; height: 6px !important; margin: 0 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.ink-replay-meter > i { display: block; height: 100%; width: 0; background: var(--accent); }
 .mode-bar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .22); color: var(--text); }
 .mode-bar > * { box-sizing: border-box; flex: none; height: 28px; }
 .mode-bar > button { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 28px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; }
@@ -151,7 +165,7 @@
 .art-tile { box-sizing: border-box; min-width: 0; height: 46px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: #1f1f1f; display: grid; place-items: center; overflow: hidden; }
 .art-tile:hover { border-color: var(--accent); }
 .art-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.art-tile canvas { width: 80px; height: 38px; display: block; }
+.art-tile canvas { width: min(80px, 100%); height: auto; aspect-ratio: 80 / 38; display: block; }
 .art-main { min-width: 0; min-height: 0; display: grid; grid-template-rows: 170px minmax(0, 1fr); gap: 10px; }
 .art-preview { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: repeating-conic-gradient(#f1f1f1 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
 .art-preview canvas { width: 100%; height: 100%; display: block; }

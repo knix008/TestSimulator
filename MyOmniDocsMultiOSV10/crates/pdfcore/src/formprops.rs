@@ -93,97 +93,19 @@ pub fn caption(m: &Model, w: u32) -> String {
     mk_text(m, w, "CA").unwrap_or_default()
 }
 
-/// What a button (or the widget's mouse-up trigger) does.
+/// What a button (or the widget's mouse-up trigger) does, as [`crate::actions`] reads it.
 fn action(m: &Model, w: u32) -> Value {
     let Some(d) = m.dict(w) else { return Value::Null };
-    let a = d.get("A").and_then(|o| m.rdict(o)).or_else(|| d.get("AA").and_then(|o| m.rdict(o)).and_then(|aa| aa.get("U")).and_then(|o| m.rdict(o)));
-    let Some(a) = a else { return Value::Null };
-    let s = |k: &str| a.get(k).and_then(|o| m.resolve(o).as_str_bytes()).map(decode_text).unwrap_or_default();
-    let names = || -> Vec<String> {
-        m.rarray(a.get("Fields"))
-            .map(|l| {
-                l.iter()
-                    .filter_map(|o| match o {
-                        Obj::Ref(r) => forms::fields(m).into_iter().find(|f| f.obj == *r || f.widgets.contains(r)).map(|f| f.name),
-                        o => o.as_str_bytes().map(decode_text),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    match a.name("S").unwrap_or(b"") {
-        b"URI" => json!({ "kind": "url", "url": s("URI") }),
-        b"GoTo" => json!({ "kind": "page", "page": a.get("D").and_then(|d| crate::annot::dest_page(m, d)) }),
-        b"Named" => {
-            let what = a.name("N").map(|x| String::from_utf8_lossy(x).into_owned()).unwrap_or_default();
-            json!({ "kind": match what.as_str() { "NextPage" => "next", "PrevPage" => "prev", "FirstPage" => "first", "LastPage" => "last", "Print" => "print", _ => "other" } })
-        }
-        b"ResetForm" => json!({ "kind": "reset", "fields": names(), "except": m.rnum(a.get("Flags")).unwrap_or(0.0) as i64 & 1 != 0 }),
-        b"SubmitForm" => {
-            let url = match a.get("F").map(|o| m.resolve(o)) {
-                Some(Obj::Dict(f)) => f.get("F").and_then(|o| m.resolve(o).as_str_bytes()).map(decode_text).unwrap_or_default(),
-                Some(o) => o.as_str_bytes().map(decode_text).unwrap_or_default(),
-                None => String::new(),
-            };
-            let fl = m.rnum(a.get("Flags")).unwrap_or(0.0) as i64;
-            json!({ "kind": "submit", "url": url, "format": if fl & 4 != 0 { "html" } else if fl & 32 != 0 { "xfdf" } else if fl & 256 != 0 { "pdf" } else { "fdf" } })
-        }
-        b"Hide" => json!({ "kind": "hide", "hide": !matches!(a.get("H"), Some(Obj::Bool(false))) }),
-        b"JavaScript" => {
-            // A print button is usually the one-line script for it.
-            let js = s("JS");
-            let js = js.trim().trim_end_matches(';').trim();
-            json!({ "kind": if matches!(js, "this.print()" | "print()" | "this.print(true)" | "this.print({bUI:true})") { "print" } else { "script" } })
-        }
-        _ => json!({ "kind": "other" }),
-    }
+    let a = d.get("A").or_else(|| d.get("AA").and_then(|o| m.rdict(o)).and_then(|aa| aa.get("U")));
+    crate::actions::read(m, a)
 }
 
+/// Writes what a button does (kind `other`: kept as it is).
 fn write_action(m: &mut Model, w: u32, v: &Value) -> Result<(), String> {
-    let kind = v.get("kind").and_then(|k| k.as_str()).unwrap_or("none");
-    let a = |s: &str| Dict::new().with("Type", name("Action")).with("S", name(s));
-    let d = match kind {
-        "none" => None,
-        "url" => {
-            let url = v.get("url").and_then(|u| u.as_str()).map(str::trim).filter(|u| !u.is_empty()).ok_or("the address is missing")?;
-            Some(a("URI").with("URI", Obj::Str(url.as_bytes().to_vec())))
-        }
-        "page" => {
-            let p = *m.pages.get(v.get("page").and_then(|p| p.as_u64()).unwrap_or(0) as usize).ok_or("page out of range")?;
-            Some(a("GoTo").with("D", Obj::Array(vec![Obj::Ref(p), name("Fit")])))
-        }
-        "next" | "prev" | "first" | "last" | "print" => {
-            let n = match kind {
-                "next" => "NextPage",
-                "prev" => "PrevPage",
-                "first" => "FirstPage",
-                "last" => "LastPage",
-                _ => "Print",
-            };
-            Some(a("Named").with("N", name(n)))
-        }
-        "reset" => {
-            let mut d = a("ResetForm");
-            let l: Vec<Obj> = v.get("fields").and_then(|f| f.as_array()).map(|l| l.iter().filter_map(|x| x.as_str()).map(text).collect()).unwrap_or_default();
-            if !l.is_empty() {
-                d.set("Fields", l);
-                d.set("Flags", i64::from(v.get("except").and_then(|x| x.as_bool()).unwrap_or(false)));
-            }
-            Some(d)
-        }
-        "submit" => {
-            let url = v.get("url").and_then(|u| u.as_str()).map(str::trim).filter(|u| !u.is_empty()).ok_or("the address is missing")?;
-            let flags = match v.get("format").and_then(|f| f.as_str()).unwrap_or("fdf") {
-                "html" => 4,
-                "xfdf" => 32,
-                "pdf" => 256,
-                _ => 0,
-            };
-            Some(a("SubmitForm").with("F", Dict::new().with("FS", name("URL")).with("F", Obj::Str(url.as_bytes().to_vec()))).with("Flags", flags))
-        }
-        "hide" | "script" | "other" => return Ok(()), // kept as it is
-        k => return Err(format!("unknown button action: {k}")),
-    };
+    if v.get("kind").and_then(|k| k.as_str()) == Some("other") {
+        return Ok(());
+    }
+    let d = crate::actions::write(m, v)?;
     let mut aa = m.dict(w).and_then(|d| d.get("AA")).and_then(|o| m.rdict(o)).cloned();
     if let Some(x) = &mut aa {
         x.remove("U");
@@ -205,6 +127,27 @@ fn write_action(m: &mut Model, w: u32, v: &Value) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// The triggers of a field and its first widget other than the mouse-up of buttons and the field's own
+/// format, check and calculation: `{ D|E|X|Fo|Bl|PO|PC|PV|PI: action }`.
+fn triggers(m: &Model, f: &Field) -> Value {
+    let mut out = serde_json::Map::new();
+    for obj in std::iter::once(f.obj).chain(f.widgets.first().copied()) {
+        let Some(aa) = m.dict(obj).and_then(|d| d.get("AA")).and_then(|o| m.rdict(o)) else { continue };
+        for k in ["D", "U", "E", "X", "Fo", "Bl", "PO", "PC", "PV", "PI"] {
+            if k == "U" && f.kind == "push" {
+                continue;
+            }
+            if let Some(a) = aa.get(k).filter(|_| !out.contains_key(k)) {
+                out.insert(k.to_string(), crate::actions::read(m, Some(a)));
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+/// The ways a push button sets its caption and picture (`/TP`).
+pub const LAYOUTS: [&str; 7] = ["textOnly", "iconOnly", "iconTextV", "textIconV", "iconTextH", "textIconH", "overlay"];
 
 /// Adds the properties to a field's JSON.
 pub fn read(m: &Model, f: &Field, flags: i64, v: &mut Value) {
@@ -243,8 +186,16 @@ pub fn read(m: &Model, f: &Field, flags: i64, v: &mut Value) {
         "push" => {
             v["caption"] = json!(caption(m, w));
             v["action"] = action(m, w);
+            let mk = m.dict(w).and_then(|d| d.get("MK")).and_then(|o| m.rdict(o));
+            let tp = mk.and_then(|d| m.rnum(d.get("TP"))).unwrap_or(0.0) as usize;
+            v["layout"] = json!(LAYOUTS.get(tp).copied().unwrap_or("textOnly"));
+            v["icon"] = json!(mk.is_some_and(|d| d.contains("I")));
         }
         _ => {}
+    }
+    let t = triggers(m, f);
+    if t.as_object().is_some_and(|o| !o.is_empty()) {
+        v["triggers"] = t;
     }
     if let Some(d) = m.dict(f.obj).filter(|_| matches!(f.kind, "text" | "combo")) {
         if let Some(b) = crate::formjs::read(m, d).as_object().filter(|b| !b.is_empty()) {
@@ -252,7 +203,11 @@ pub fn read(m: &Model, f: &Field, flags: i64, v: &mut Value) {
                 v[k] = x.clone();
             }
             let raw = v["value"].as_str().unwrap_or("").to_string();
-            v["shown"] = json!(crate::formjs::shown(&Value::Object(b.clone()), &raw));
+            let custom = b.get("format").filter(|x| x["kind"] == "custom").and_then(|x| x["format"].as_str()).filter(|js| !js.trim().is_empty() && !raw.is_empty());
+            v["shown"] = json!(match custom {
+                Some(js) => crate::scripts::format(m, f, js, &raw).unwrap_or(raw),
+                None => crate::formjs::shown(&Value::Object(b.clone()), &raw),
+            });
         }
     }
 }
@@ -429,7 +384,7 @@ pub fn write(m: &mut Model, f: &Field, v: &Value) -> Result<(), String> {
 }
 
 /// Puts a calculated field into the form's order of calculation (last), or takes it out.
-fn order(m: &mut Model, obj: u32, on: bool) {
+pub(crate) fn order(m: &mut Model, obj: u32, on: bool) {
     let af = forms::ensure_acroform(m);
     let mut co = m.dict(af).and_then(|d| m.rarray(d.get("CO"))).cloned().unwrap_or_default();
     let has = co.contains(&Obj::Ref(obj));
@@ -484,9 +439,18 @@ pub fn calculate(m: &mut Model) -> Vec<Field> {
                     let rest: Vec<f64> = hit.filter_map(num).collect();
                     if rest.is_empty() { num(first) } else { Some(num(first).unwrap_or(0.0) + rest.iter().sum::<f64>()) }
                 };
-                crate::formjs::calculate(rule, &get)
+                if rule["kind"] == "custom" {
+                    None
+                } else {
+                    Some(crate::formjs::calculate(rule, &get).unwrap_or_default())
+                }
             };
-            let new = got.unwrap_or_default();
+            // A calculation of its own is a script: what it leaves is the value (nothing when it fails).
+            let got = match got {
+                Some(g) => Some(g),
+                None => crate::scripts::calculate(m, &all[*i], rule["script"].as_str().unwrap_or("")),
+            };
+            let Some(new) = got else { continue };
             if plain_value(m, &all[*i]) != new {
                 if let Some(d) = m.dict_mut(all[*i].obj) {
                     d.set("V", text(&new));

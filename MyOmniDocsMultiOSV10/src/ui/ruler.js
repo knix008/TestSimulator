@@ -76,7 +76,7 @@ export function drawRuler(host, view, { unit = 'mm', lastRange = null } = {}) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (!view || !view.doc || view.view === 'web' || !width) { marks.innerHTML = ''; host.dataset.empty = 'true'; return; }
+  if (!view || !view.doc || view.paged === false || !width) { marks.innerHTML = ''; host.dataset.empty = 'true'; return; }
   delete host.dataset.empty;
   const z = view.zoom || 1;
   const p = view.pageSize();

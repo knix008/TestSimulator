@@ -255,6 +255,11 @@ fn corners(table: &Table, most: f64, darkest: f64) -> Vec<[f32; 4]> {
         .collect()
 }
 
+/// What inks (each 0–1) look like on the screen, in the printing condition in use.
+pub fn screen(inks: [f64; 4]) -> [f64; 3] {
+    rgb_of(press().table.lab(inks))
+}
+
 /// A screen colour in inks, each 0–1.
 pub fn cmyk(rgb: [f32; 3]) -> [f32; 4] {
     mix(&press().inks, rgb)

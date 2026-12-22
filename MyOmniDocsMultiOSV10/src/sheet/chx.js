@@ -7,7 +7,11 @@ import { LINE_DASHES } from '../office/chartx.js';
 import { stripComputed } from './sheeteditor.js';
 import { CHART_KINDS, CHART_COLORS } from '../office/chart.js';
 import { SURFACE_VIEW } from '../office/surface.js';
-import { SHEET_CHART_KINDS, TRENDLINES, ERROR_BARS } from '../office/chartx.js';
+import { SHEET_CHART_KINDS, TRENDLINES, ERROR_BARS, KINDS_3D } from '../office/chartx.js';
+import { CHART_STYLES, QUICK_LAYOUTS, stylePatch, layoutPatch, chartLook, view3dOf } from '../office/chartplus.js';
+import { chartSvg } from '../office/chart.js';
+import { writeData } from '../editor/clipboard.js';
+import * as native from '../platform/native.js';
 import { section, row, select, toggle, color, buttons } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -252,6 +256,23 @@ export function chartsPart(ctx) {
       );
     }
     if (kind === 'waterfall') rows.push(formRow('shSum', t('sheet.chx.totals'), textIn('data-chx-o="totals"', (c.totals ?? []).map((i) => i + 1).join(', '), '1, 5')));
+    const op = c.ofPie ?? {}; const mp = c.map ?? {};
+    if (kind === 'pieOfPie' || kind === 'barOfPie') {
+      rows.push(
+        formRow('shChxPieOfPie', t('sheet.chx.splitBy'), `<select data-chx-o="split">${['pos', 'val', 'percent'].map((k) => opt(k, t(`sheet.chx.split.${k}`), op.split ?? 'pos')).join('')}</select>`),
+        formRow('shCount', t('sheet.chx.splitValue'), numIn('data-chx-o="splitValue"', op.value, 'step="any" min="0"')),
+        formRow('resetSize', t('sheet.chx.secondSize'), numIn('data-chx-o="second"', op.second ?? 75, 'min="5" max="200" step="5"')),
+        formRow('shChxBarOfPie', t('sheet.chx.gapWidth'), numIn('data-chx-o="ofGap"', op.gap ?? 100, 'min="0" max="500" step="10"')),
+      );
+    }
+    if (kind === 'filledMap') {
+      rows.push(
+        formRow('shChxFilledMap', t('sheet.chx.mapArea'), `<select data-chx-o="mapArea">${['auto', 'world', 'korea'].map((k) => opt(k, t(`sheet.chx.map.${k}`), mp.area ?? 'auto')).join('')}</select>`),
+        formRow('zoomIn', t('sheet.chx.mapExtent'), `<select data-chx-o="mapExtent">${['auto', 'data', 'all'].map((k) => opt(k, t(`sheet.chx.extent.${k}`), mp.extent ?? 'auto')).join('')}</select>`),
+        formRow('fillColor', t('sheet.chx.mapLow'), `<input type="color" data-chx-o="mapLow" value="${mp.low ?? '#deebf7'}"/>`),
+        formRow('fillColor', t('sheet.chx.mapHigh'), `<input type="color" data-chx-o="mapHigh" value="${mp.high ?? '#1f4e79'}"/>`),
+      );
+    }
     const columns = /^(column|bar|combo)/.test(kind); const lines = /^(line|area|combo)/.test(kind);
     const turns = kind === 'surface' || kind === 'surfaceWire';
     if (turns) rows.push(...['rotX', 'rotY'].map((k) => formRow(k === 'rotX' ? 'shChxSurface' : 'rotateRight', t(`sheet.chx.${k}`), numIn(`data-chx-o="${k}"`, c.view3d?.[k] ?? SURFACE_VIEW[k], k === 'rotX' ? 'min="0" max="90" step="5"' : 'min="-180" max="360" step="10"'))));
@@ -269,6 +290,9 @@ export function chartsPart(ctx) {
         if (g('binMode')) out.binning = tidy({ mode: g('binMode').value === 'auto' ? '' : g('binMode').value, width: numOr(g('binWidth').value), count: numOr(g('binCount').value), overflow: numOr(g('overflow').value), underflow: numOr(g('underflow').value) });
         if (turns) out.view3d = { rotX: numOr(g('rotX').value) ?? SURFACE_VIEW.rotX, rotY: numOr(g('rotY').value) ?? SURFACE_VIEW.rotY };
         if (g('quartiles')) out.box = { quartiles: g('quartiles').value, mean: g('mean').checked, outliers: g('outliers').checked };
+        if (g('split')) out.ofPie = tidy({ split: g('split').value, value: numOr(g('splitValue').value), second: numOr(g('second').value), gap: numOr(g('ofGap').value) });
+        if (g('mapArea')) out.map = tidy({ area: g('mapArea').value === 'auto' ? '' : g('mapArea').value, extent: g('mapExtent').value === 'auto' ? '' : g('mapExtent').value, low: g('mapLow').value, high: g('mapHigh').value });
+        for (const k of ['ofPie', 'map']) if (out[k] && !Object.keys(out[k]).length) out[k] = undefined;
         if (g('totals')) out.totals = g('totals').value.split(/[,;\s]+/).map((s) => Number(s) - 1).filter((n) => Number.isInteger(n) && n >= 0);
         for (const k of ['binning', 'totals']) if (out[k] && !Object.keys(out[k]).length) out[k] = undefined;
         return out;
@@ -413,6 +437,190 @@ export function chartsPart(ctx) {
     e.selectObject({ kind: 'chart', id });
   }
 
+  // ───────────────────────── styles, layouts, 3-D, templates, pictures
+
+  /** The chart as the renderer takes it, with a change. */
+  const drawable = (c, patch = {}) => {
+    const next = { ...c, ...patch };
+    for (const [k, v] of Object.entries(patch)) if (v === undefined) delete next[k];
+    return { ...next, kind: next.type ?? next.kind };
+  };
+  const preview = (c, patch, w = 168, h = 112) => chartSvg(drawable(c, patch), w, h, { background: '#ffffff', fontSize: 7 });
+
+  /** A gallery of pictures to pick one from; resolves to the id picked or null. */
+  async function gallery({ title, glyph, items, current, width = 640 }) {
+    let chosen = current ?? items[0]?.id;
+    return bodyDialog({
+      title, glyph, width,
+      body: `<div class="chx-gallery">${items.map((it) => `<button type="button" class="chx-gallery-item ${it.id === chosen ? 'active' : ''}" data-chx-g="${escapeHtml(String(it.id))}" title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}">${it.svg}<span>${escapeHtml(it.label)}</span></button>`).join('')}</div>`,
+      onMount: (box) => {
+        box.addEventListener('click', (ev) => {
+          const b = ev.target.closest('[data-chx-g]');
+          if (!b) return;
+          chosen = b.dataset.chxG;
+          box.querySelectorAll('[data-chx-g]').forEach((x) => x.classList.toggle('active', x === b));
+        });
+        box.addEventListener('dblclick', (ev) => { if (ev.target.closest('[data-chx-g]')) box.closest('.dialog')?.querySelector('[data-dialog-button="ok"]')?.click(); });
+      },
+      read: () => chosen,
+    });
+  }
+
+  async function stylesDialog() {
+    const c = chartOf();
+    if (!c) return;
+    const items = CHART_STYLES.map((st) => ({ id: String(st.id), label: t('sheet.chx.styleN', { n: st.id }), svg: preview(c, stylePatch(c, st.id)) }));
+    const v = await gallery({ title: t('sheet.chx.styles'), glyph: 'shChxStyles', items, current: String(c.style ?? 1) });
+    if (v) await update('chartStyle', stylePatch(chartOf(), Number(v)));
+  }
+
+  const layoutWords = () => ({ title: t('sheet.chx.chartTitleWord'), axisTitle: t('sheet.chx.axisTitleWord') });
+  async function quickLayoutDialog() {
+    const c = chartOf();
+    if (!c) return;
+    const items = QUICK_LAYOUTS.map((l) => ({ id: String(l.id), label: t('sheet.chx.layoutN', { n: l.id }), svg: preview(c, layoutPatch(c, l.id, layoutWords())) }));
+    const v = await gallery({ title: t('sheet.chx.quickLayout'), glyph: 'shChxQuickLayout', items, current: String(c.layout ?? 1) });
+    if (v) await update('chartLayout', layoutPatch(chartOf(), Number(v), layoutWords()));
+  }
+
+  const SHAPES = ['box', 'cylinder', 'cone', 'pyramid'];
+  async function rotationDialog() {
+    const c = chartOf();
+    if (!c) return;
+    const kind = c.type ?? c.kind ?? 'column';
+    const is3d = KINDS_3D.includes(kind);
+    const v3 = view3dOf({ ...c, kind });
+    const rows = [
+      formRow('shChx3D', t('sheet.chx.kind3d'), `<select data-chx-3="kind">${['column3D', 'bar3D', 'line3D', 'area3D', 'pie3D'].map((k) => opt(k, chxKindLabel(k), is3d ? kind : /^bar/.test(kind) ? 'bar3D' : /^line/.test(kind) ? 'line3D' : /^area/.test(kind) ? 'area3D' : /^(pie|doughnut)/.test(kind) ? 'pie3D' : 'column3D')).join('')}</select>`),
+      formRow('shChxSurface', t('sheet.chx.rotX'), numIn('data-chx-3="rotX"', v3.rotX, 'min="-90" max="90" step="5"')),
+      formRow('rotateRight', t('sheet.chx.rotY'), numIn('data-chx-3="rotY"', v3.rotY, 'min="0" max="359" step="10"')),
+      formRow('zoomIn', t('sheet.chx.perspective'), numIn('data-chx-3="perspective"', c.view3d?.perspective ?? 30, 'min="0" max="120" step="5"')),
+      formRow('shChxColumn3D', t('sheet.chx.rightAngle'), sw('data-chx-3="rightAngle"', v3.rightAngle)),
+      formRow('resetSize', t('sheet.chx.depthPct'), numIn('data-chx-3="depth"', v3.depth, 'min="20" max="2000" step="10"')),
+      formRow('shChxPie3D', t('sheet.chx.heightPct'), numIn('data-chx-3="height"', v3.height, 'min="5" max="500" step="5"')),
+      formRow('shChxBar3D', t('sheet.chx.shape'), `<select data-chx-3="shape">${SHAPES.map((k) => opt(k, t(`sheet.chx.shape.${k}`), c.shape ?? 'box')).join('')}</select>`),
+    ];
+    const v = await bodyDialog({
+      title: t('sheet.chx.rotation3d'), glyph: 'shChx3D', width: 560,
+      body: `<div class="chx-rotation">${formRows(rows, 170)}<div class="chx-rotation-preview" data-chx-3p>${preview(c, { type: is3d ? kind : 'column3D' }, 220, 150)}</div></div>`,
+      onMount: (box) => {
+        const g = (k) => box.querySelector(`[data-chx-3="${k}"]`);
+        const redraw = () => {
+          const k = g('kind').value;
+          box.querySelector('[data-chx-3p]').innerHTML = preview(c, { type: k, view3d: { rotX: numOr(g('rotX').value), rotY: numOr(g('rotY').value), perspective: numOr(g('perspective').value), rightAngle: g('rightAngle').checked, depth: numOr(g('depth').value), height: numOr(g('height').value) }, shape: g('shape').value }, 220, 150);
+        };
+        box.addEventListener('input', redraw);
+        box.addEventListener('change', redraw);
+        redraw();
+      },
+      read: (box) => {
+        const g = (k) => box.querySelector(`[data-chx-3="${k}"]`);
+        const k = g('kind').value;
+        const view3d = tidy({ rotX: numOr(g('rotX').value), rotY: numOr(g('rotY').value), perspective: numOr(g('perspective').value), rightAngle: g('rightAngle').checked, depth: numOr(g('depth').value), height: numOr(g('height').value) });
+        return { type: k, view3d: Object.keys(view3d).length ? view3d : undefined, shape: (k === 'column3D' || k === 'bar3D') && g('shape').value !== 'box' ? g('shape').value : undefined };
+      },
+    });
+    if (v) await update('chart3d', v);
+  }
+
+  // Templates: kept on this computer (by name) and as .crtx files.
+  const TEMPLATE_STORE = 'myomnidocs.chartTemplates';
+  const storedTemplates = () => { try { return JSON.parse(globalThis.localStorage?.getItem(TEMPLATE_STORE) ?? '[]'); } catch { return []; } };
+  const storeTemplates = (list) => { try { globalThis.localStorage?.setItem(TEMPLATE_STORE, JSON.stringify(list.slice(-40))); } catch { /* private mode */ } };
+  const plainSeries = (c) => (c.series ?? []).map((s) => ({ name: String(s.name ?? ''), values: (s.values ?? []).map((v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null)) }));
+
+  async function saveTemplate() {
+    const c = chartOf();
+    if (!c) return;
+    const v = await bodyDialog({
+      title: t('sheet.chx.saveTemplate'), glyph: 'shChxTemplateSave', width: 440,
+      body: formRows([formRow('tag', t('sheet.chx.templateName'), textIn('data-chx-t="name"', c.title || t('sheet.chx.templateDefault')))], 130),
+      read: (box) => { const name = box.querySelector('[data-chx-t="name"]').value.trim(); return name || null; },
+    });
+    if (!v) return;
+    const look = chartLook(c);
+    storeTemplates([...storedTemplates().filter((x) => x.name !== v), { name: v, look }]);
+    const data = await app.core('sheet.chartTemplate', { look, title: c.title ?? '', categories: (c.categories ?? []).map(String), series: plainSeries(c) });
+    await app.saveBytesAs(`${v.replace(/[\\/:*?"<>|]+/g, '_')}.crtx`, data, [{ name: t('sheet.chx.templateFile'), extensions: ['crtx'] }]);
+    app.notify('success', t('sheet.chx.templateSaved', { name: v }));
+  }
+
+  /** The look a .crtx file gives. */
+  const readTemplate = async (file) => (await app.core('sheet.readChartTemplate', { data: file.data })).look;
+
+  async function applyTemplate() {
+    const c = chartOf();
+    if (!c) return;
+    let list = storedTemplates();
+    let picked = list.length ? 0 : -1;
+    let fromFile = null;
+    const draw = (box) => {
+      box.querySelector('[data-chx-tl]').innerHTML = list.length || fromFile
+        ? `${fromFile ? `<button type="button" class="chx-gallery-item ${picked === 'file' ? 'active' : ''}" data-chx-tp="file" title="${escapeHtml(fromFile.name)}">${preview(c, fromFile.look)}<span>${escapeHtml(fromFile.name)}</span></button>` : ''}${list.map((x, i) => `<span class="chx-gallery-cell"><button type="button" class="chx-gallery-item ${picked === i ? 'active' : ''}" data-chx-tp="${i}" title="${escapeHtml(x.name)}">${preview(c, x.look)}<span>${escapeHtml(x.name)}</span></button><button type="button" class="icon-button chx-gallery-remove" data-chx-tr="${i}" title="${escapeHtml(t('sheet.chx.templateRemove'))}" aria-label="${escapeHtml(t('sheet.chx.templateRemove'))}">${icon('trash')}</button></span>`).join('')}`
+        : `<div class="insp-note muted">${escapeHtml(t('sheet.chx.noTemplates'))}</div>`;
+    };
+    const v = await bodyDialog({
+      title: t('sheet.chx.applyTemplate'), glyph: 'shChxTemplateApply', width: 660,
+      body: `<div class="chx-gallery" data-chx-tl></div><div class="chx-data-add"><button type="button" class="button" data-chx-tb>${icon('folderOpen')}<span>${escapeHtml(t('sheet.chx.templateBrowse'))}</span></button></div>`,
+      onMount: (box) => {
+        draw(box);
+        box.addEventListener('click', async (ev) => {
+          const pick = ev.target.closest('[data-chx-tp]');
+          const rm = ev.target.closest('[data-chx-tr]');
+          if (rm) { list.splice(Number(rm.dataset.chxTr), 1); storeTemplates(list); list = storedTemplates(); picked = list.length ? 0 : fromFile ? 'file' : -1; draw(box); return; }
+          if (pick) { picked = pick.dataset.chxTp === 'file' ? 'file' : Number(pick.dataset.chxTp); draw(box); return; }
+          if (ev.target.closest('[data-chx-tb]')) {
+            const file = await app.chooseFile(['crtx']);
+            if (!file) return;
+            try { fromFile = { name: file.name.replace(/\.crtx$/i, ''), look: await readTemplate(file) }; picked = 'file'; draw(box); } catch (err) { app.notify('warning', t('sheet.chx.templateBad', { error: String(err?.message ?? err) })); }
+          }
+        });
+      },
+      read: () => (picked === 'file' ? fromFile?.look : list[picked]?.look) ?? null,
+    });
+    if (!v) return;
+    const patch = { ...v };
+    // What the template does not set goes back to the usual.
+    for (const k of Object.keys(chartLook(c))) if (!(k in patch)) patch[k] = undefined;
+    if (c.axes) {
+      // Axis titles stay with the chart.
+      const axes = JSON.parse(JSON.stringify(patch.axes ?? {}));
+      for (const [k, o] of Object.entries(c.axes)) if (o?.title) axes[k] = { ...(axes[k] ?? {}), title: o.title };
+      patch.axes = Object.keys(axes).length ? axes : undefined;
+    }
+    await update('chartTemplate', patch);
+  }
+
+  async function copyPicture() {
+    const c = chartOf();
+    if (!c) return;
+    const v = await bodyDialog({
+      title: t('sheet.chx.copyPicture'), glyph: 'shChxCopyPicture', width: 420,
+      body: formRows([
+        formRow('shChxCopyPicture', t('sheet.chx.pictureFormat'), `<select data-chx-p="format">${opt('png', t('sheet.chx.pictureBitmap'), 'png')}${opt('svg', t('sheet.chx.pictureVector'), 'png')}</select>`),
+        formRow('zoomIn', t('sheet.chx.pictureScale'), `<select data-chx-p="scale">${['1', '2', '3'].map((k) => opt(k, `${k}×`, '2')).join('')}</select>`),
+      ], 130),
+      read: (box) => ({ format: box.querySelector('[data-chx-p="format"]').value, scale: Number(box.querySelector('[data-chx-p="scale"]').value) || 1 }),
+    });
+    if (!v) return;
+    const w = Math.max(120, Math.round(c.w || 480)); const h = Math.max(80, Math.round(c.h || 300));
+    const svg = chartSvg(drawable(c), w, h, { background: c.fill || '#ffffff' });
+    const img = new Image();
+    img.width = w * v.scale; img.height = h * v.scale;
+    const sized = svg.replace(/width="[\d.]+" height="[\d.]+"/, `width="${w * v.scale}" height="${h * v.scale}"`);
+    img.src = `data:image/svg+xml;base64,${native.toBase64(new TextEncoder().encode(sized))}`;
+    await img.decode().catch(() => {});
+    // A bitmap of it, so programs without the vector form paste it too.
+    const canvas = document.createElement('canvas');
+    canvas.width = w * v.scale; canvas.height = h * v.scale;
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const png = new Image();
+    png.src = canvas.toDataURL('image/png');
+    await png.decode().catch(() => {});
+    const ok = await writeData({ html: `<img src="${png.src}" width="${w}" height="${h}" alt="${escapeHtml(c.title ?? '')}"/>`, text: c.title ?? '', img: png, svg: v.format === 'svg' ? sized : undefined });
+    app.notify(ok ? 'success' : 'warning', t(ok ? 'sheet.chx.pictureCopied' : 'sheet.chx.pictureFailed'));
+  }
+
   const commands = {
     [id('pivotChart')]: C('sheet.chx.pivotChart', 'shChxPivotChart', () => pivotChart(), { enabled: () => has() && Boolean(pivotAt?.()) }),
     [id('chartSeries')]: C('sheet.chx.seriesOptions', 'shChxSeries', () => seriesDialog(), { enabled: () => has() && isChart() }),
@@ -421,6 +629,11 @@ export function chartsPart(ctx) {
     [id('chartDataLabels')]: C('sheet.chx.dataLabels', 'shChxDataLabels', () => dataLabelsDialog(), { enabled: () => has() && isChart(), checked: () => has() && Boolean(chartOf()?.dataLabels) }),
     [id('chartAxes')]: C('sheet.chx.axes', 'shChxAxes', () => axesDialog(), { enabled: () => has() && isChart() }),
     [id('chartOptions')]: C('sheet.chx.options', 'shChxOptions', () => optionsDialog(), { enabled: () => has() && isChart() }),
+    [id('chartStyles')]: C('sheet.chx.styles', 'shChxStyles', () => stylesDialog(), { enabled: () => has() && isChart() }),
+    [id('chart3D')]: C('sheet.chx.rotation3d', 'shChx3D', () => rotationDialog(), { enabled: () => has() && isChart() }),
+    [id('chartSaveTemplate')]: C('sheet.chx.saveTemplate', 'shChxTemplateSave', () => saveTemplate(), { enabled: () => has() && isChart() }),
+    [id('chartApplyTemplate')]: C('sheet.chx.applyTemplate', 'shChxTemplateApply', () => applyTemplate(), { enabled: () => has() && isChart() }),
+    [id('chartCopyPicture')]: C('sheet.chx.copyPicture', 'shChxCopyPicture', () => copyPicture(), { enabled: () => has() && isChart() }),
   };
   // The slides' charts have a small sheet of their own in place of these.
   if (!ctx.prefix) {
@@ -431,9 +644,10 @@ export function chartsPart(ctx) {
       'sh.chartSwap': C('sheet.chx.swap', 'shChxSwap', () => swap(), { enabled: () => has() && isChart() && !chartOf().pivot, checked: () => has() && Boolean(chartOf()?.seriesInRows) }),
       'sh.chartColors': C('sheet.chx.colors', 'shChxColors', (arg) => colorsMenu(arg instanceof Element ? arg : undefined), on),
       'sh.chartMove': C('sheet.chx.move', 'shChxMove', () => moveDialog(), on),
+      'sh.chartQuickLayout': C('sheet.chx.quickLayout', 'shChxQuickLayout', () => quickLayoutDialog(), on),
     });
   }
-  const OPTION_COMMANDS = ['chartSeries', 'chartTrendline', 'chartErrorBars', 'chartDataLabels', 'chartAxes', 'chartOptions'].map(id).concat(ctx.prefix ? [] : ['sh.chartData', 'sh.chartPoints', 'sh.chartSwap', 'sh.chartColors', 'sh.chartMove']);
+  const OPTION_COMMANDS = ['chartSeries', 'chartTrendline', 'chartErrorBars', 'chartDataLabels', 'chartAxes', 'chartOptions', 'chartStyles', 'chart3D', 'chartSaveTemplate', 'chartApplyTemplate', 'chartCopyPicture'].map(id).concat(ctx.prefix ? [] : ['sh.chartData', 'sh.chartPoints', 'sh.chartSwap', 'sh.chartColors', 'sh.chartMove', 'sh.chartQuickLayout']);
 
   /** The context menu items of a selected chart. */
   function objectMenuItems(e) {

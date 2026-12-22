@@ -67,6 +67,7 @@ export function wordFormat(ctx) {
     }
     return values;
   }
+  const STYLE_SOURCES = ['odocx', 'docx', 'dotx', 'docm', 'dotm', 'doc', 'dot', 'odt', 'ott', 'fodt', 'rtf', 'hwp', 'hwt', 'hwpx', 'hml'];
   const field = (type, id, label, icon, value, more = {}) => ({ id, label: t(label), icon, type, value, ...more });
   const head = (key, icon) => field('head', `head-${key}`, `fx.${key}`, icon);
   const select = (id, label, icon, value, options) => field('select', id, label, icon, value, { options });
@@ -153,6 +154,7 @@ export function wordFormat(ctx) {
         number('frameWidth', 'fx.frameWidth', 'pageBorders', before.frameWidth, 'pt', { min: 0.25, max: 12 }),
         color('frameColor', 'fx.frameColor', 'pageBorders', before.frameColor),
         check('hidden', 'fx.hidden', 'hiddenText', now.hidden),
+        select('relief', 'fx.relief', 'letterShape', now.relief, [none(), ['emboss', t('fx.relief.emboss')], ['engrave', t('fx.relief.engrave')]]),
         head('typography', 'symbol'),
         select('lang', 'fx.lang', 'globe', now.lang, [['', t('fx.docLang')], ['zxx', t('fx.noProof')], ...LANGS.map((l) => [l, langName(l)])]),
         select('numForm', 'fx.numForm', 'listNumber', now.numForm, [usual(), ['onum', t('fx.numForm.old')], ['lnum', t('fx.numForm.lining')]]),
@@ -373,6 +375,38 @@ export function wordFormat(ctx) {
     });
     return id;
   }
+  /** Format → Styles → Import styles…: the styles of another document or template, those ticked copied in (one of the same name is replaced). */
+  async function importStyles(values = null) {
+    const d = doc();
+    if (!d) return false;
+    let model = values?.model;
+    if (!model) {
+      const [file] = await native.chooseFiles([{ name: t('fx.styleFiles'), extensions: STYLE_SOURCES }], { multiple: false });
+      if (!file) return false;
+      try {
+        model = await native.core('import', { name: native.baseName(file.path ?? file.name ?? 'a.docx'), data: await native.readBase64(file) });
+      } catch { notify('error', t('fx.styleFileBad')); return false; }
+    }
+    const theirs = (model.styles ?? []).filter((s) => s.id && (fmt.isOwnStyle(s.id) ? s.name : true));
+    if (!theirs.length) { notify('info', t('fx.noStylesThere')); return 0; }
+    const label = (s) => (fmt.isOwnStyle(s.id) ? s.name : t(`style.${s.id}`, null, s.name || s.id));
+    let ids = values?.ids;
+    if (!ids) {
+      const answer = await ask({ title: t('cmd.importStyles'), icon: 'importStyles', width: 520, labelWidth: 300, maxHeight: 460, ok: t('fx.copyStyles'), note: t('fx.importNote'),
+        fields: theirs.slice(0, 60).map((s, i) => ({ id: `s${i}`, label: `${label(s)}${(d.model.styles ?? []).some((o) => o.id === s.id) ? ` · ${t('fx.replaces')}` : ''}`, icon: s.kind === 'char' ? 'letterStyle' : 'styles', type: 'checkbox', value: true })) });
+      if (!answer) return false;
+      ids = theirs.slice(0, 60).filter((_, i) => answer[`s${i}`]).map((s) => s.id);
+    }
+    const chosen = theirs.filter((s) => ids.includes(s.id));
+    if (!chosen.length) return 0;
+    const done = edit('style', () => {
+      for (const s of chosen) setSpec(d.model, s.id, s);
+      ctx.view().applyLook();
+      notify('success', t('fx.stylesCopied', { n: chosen.length }));
+      return true;
+    });
+    return done ? chosen.length : false;
+  }
   /** Format → Styles → Delete style…: its text goes back to the normal style. */
   async function deleteStyle(values = null) {
     const d = doc();
@@ -454,7 +488,11 @@ export function wordFormat(ctx) {
       fields: [
         number('count', 'insp.columns', 'columnSettings', count, '', { min: 1, max: 10, step: 1 }),
         number('gap', 'insp.columnGap', 'columnSettings', gap, 'mm', { min: 0, max: 100 }),
+        select('kind', 'wo.column.kind', 'columnSettings', p.x?.columnKind ?? '', [['', t('wo.column.kind.newspaper')], ['balanced', t('wo.column.kind.balanced')], ['parallel', t('wo.column.kind.parallel')]]),
         check('line', 'insp.columnLine', 'columnSettings', p.columnLine),
+        select('ruleStyle', 'wo.column.ruleStyle', 'pageBorders', p.x?.columnRuleStyle ?? '', [['', t('fx.line.solid')], ...['dotted', 'dashed', 'dash-dot', 'long-dash', 'double'].map((k) => [k, t(`wo.column.rule.${k}`)])]),
+        number('ruleWidth', 'wo.column.ruleWidth', 'pageBorders', p.x?.columnRuleWidth || 0.5, 'pt', { min: 0.25, max: 6, step: 0.25 }),
+        color('ruleColor', 'wo.column.ruleColor', 'pageBorders', p.x?.columnRuleColor ?? '', '#000000'),
         check('alike', 'fx.alike', 'columnSettings', !own.length),
         ...Array.from({ length: COLUMNS }, (_, i) => [
           { ...number(`w${i}`, 'fx.columnWidth', 'columnSettings', own[i]?.[0] ?? (i < count ? even : 0), 'mm', { min: 0, max: 500 }), label: t('fx.columnWidth', { n: i + 1 }) },
@@ -468,6 +506,10 @@ export function wordFormat(ctx) {
       m.page.columns = n;
       if ('gap' in values) m.page.columnGap = Math.max(0, Number(values.gap) || 0);
       if ('line' in values) m.page.columnLine = Boolean(values.line);
+      if ('kind' in values) setX(m, { columnKind: ['balanced', 'parallel'].includes(values.kind) ? values.kind : '' });
+      if ('ruleStyle' in values) setX(m, { columnRuleStyle: ['dotted', 'dashed', 'dash-dot', 'long-dash', 'double'].includes(values.ruleStyle) ? values.ruleStyle : '' });
+      if ('ruleWidth' in values) { const w = Math.round((Number(values.ruleWidth) || 0) * 100) / 100; setX(m, { columnRuleWidth: w > 0 && w !== 0.5 ? Math.min(6, w) : 0 }); }
+      if ('ruleColor' in values) setX(m, { columnRuleColor: /^#[0-9a-f]{6}$/i.test(values.ruleColor ?? '') && values.ruleColor.toLowerCase() !== '#000000' ? values.ruleColor.toLowerCase() : '' });
       const widths = (values.alike ?? true) || n < 2 || n > COLUMNS ? [] : Array.from({ length: n }, (_, i) => [Math.max(5, Number(values[`w${i}`]) || even), i < n - 1 ? Math.max(0, Number(values[`g${i}`] ?? gap) || 0) : 0]);
       // Together as wide as the text.
       const sum = widths.reduce((s, [w]) => s + w, 0);
@@ -772,6 +814,24 @@ export function wordFormat(ctx) {
     return true;
   }
 
+  /** File → Export → XPS: every page as it prints, each a fixed page of its own size (the size from the picture). */
+  async function exportXps(values = null) {
+    const d = doc();
+    if (!d) return false;
+    const dpi = 150;
+    const size = (data) => {
+      const head = atob(data.slice(0, 32));
+      const at = (i) => ((head.charCodeAt(i) << 24) | (head.charCodeAt(i + 1) << 16) | (head.charCodeAt(i + 2) << 8) | head.charCodeAt(i + 3)) >>> 0;
+      return { width: (at(16) * 72) / dpi, height: (at(20) * 72) / dpi };
+    };
+    const pages = (await pagePictures(await ctx.printContent(d), dpi)).map((data) => ({ data, ...size(data) }));
+    const stem = d.name.replace(/\.[^.]+$/, '');
+    const data = await native.core('xps', { pages, title: d.meta?.title || stem });
+    if (values?.keep) return { pages: pages.length, data };
+    await ctx.saveBytesAs(`${stem}.xps`, data, [{ name: t('format.xps'), extensions: ['xps'] }]);
+    return true;
+  }
+
   /** View → Many pages: all of them side by side in one window; the one clicked is gone to. */
   async function manyPages() {
     const d = doc();
@@ -846,6 +906,7 @@ export function wordFormat(ctx) {
     headingNumbers: win('headingNumbers', headingNumbers),
     newStyle: win('newStyle', newStyle),
     deleteStyle: win('deleteStyle', deleteStyle),
+    importStyles: win('importStyles', importStyles),
     sectionBreakEven: plain('sectionBreakEven', () => ctx.insertSectionBreak(false, 'even')),
     sectionBreakOdd: plain('sectionBreakOdd', () => ctx.insertSectionBreak(false, 'odd')),
     sectionSettings: win('sectionSettings', sectionSettings),
@@ -868,6 +929,7 @@ export function wordFormat(ctx) {
     docInfo: win('docInfo', docInfo),
     printBooklet: win('printBooklet', printBooklet),
     pagePictures: win('pagePictures', pagesAsPictures),
+    exportXps: win('exportXps', exportXps),
     manyPages: plain('manyPages', manyPages),
     pageGrid: plain('pageGrid', () => ctx.updateSettings({ pageGrid: !ctx.settings().pageGrid }, { quiet: true }), { checked: () => ctx.settings().pageGrid }),
   };
@@ -875,7 +937,7 @@ export function wordFormat(ctx) {
     font: ['letterShape', 'lettersWider', 'lettersNarrower', 'hiddenText'],
     paragraph: ['paraShape', 'alignDistribute'],
     lists: ['listShape', 'pictureBullet', 'listRestart', 'listContinue', 'sep', 'headingNumbers'],
-    styles: ['newStyle', 'deleteStyle'],
+    styles: ['newStyle', 'deleteStyle', 'importStyles'],
     breaks: ['sectionBreakEven', 'sectionBreakOdd'],
     page: ['sectionSettings', 'columnSettings', 'pageBorders', 'pageBackground', 'pagePicture', 'watermarkShape', 'lineNumbering'],
     file: ['printBooklet', 'pagePictures'],

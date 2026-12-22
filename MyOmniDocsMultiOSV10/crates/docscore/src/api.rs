@@ -48,10 +48,12 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 /// - `protect {protection, mode, password}` → protection; `checkProtection {protection, password}` → bool
 /// - master documents: `subPart {doc, taken, page?, last}`, `masterLinks {doc}` (master.rs)
 /// - `readability {doc}`, `accessibility {doc}`, `inspect {doc}`, `clean {doc, parts}`
+/// - `equationLinear {linear}` → {tex}, `{tex}` → {linear} (UnicodeMath);
 /// - `equationScript {script}` → {tex}, `{tex}` → {script};  `pictureShown {name, url}` → {url, kept} or null
 /// - `embedFile {name, data}` → the picture of a file put in a document (model.rs Image);
 ///   `embeddedFile {image}` → {name, data} of the file in it, or null
 /// - `qrCode {text, level}`, `barcode {text, kind}` → SVG
+/// - `fieldEval {doc, items, env}` → {results}: fields kept whole worked out again (fieldcode.rs)
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
         "detect" => to_value(crate::detect(arg_str(args, "name")?, &arg_bytes(args)?)),
@@ -137,6 +139,13 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 .collect();
             Ok(json!({ "active": active, "position": position, "record": record, "values": values }))
         }
+        "fieldEval" => {
+            // Kept fields worked out again (fieldcode.rs): { doc, items, env } → { results }.
+            let doc = arg_doc(args).unwrap_or_default();
+            let items: Vec<crate::fieldcode::Item> = serde_json::from_value(args.get("items").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let env: crate::fieldcode::Env = serde_json::from_value(args.get("env").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            Ok(json!({ "results": crate::fieldcode::evaluate(&doc, &items, &env) }))
+        }
         "mergeLayouts" => {
             let envelopes: Vec<Value> = crate::merge::ENVELOPES.iter().map(|(id, w, h)| json!({ "id": id, "width": w, "height": h })).collect();
             let labels: Vec<Value> = crate::merge::LABEL_SHEETS.iter().map(|s| json!({ "id": s.id, "paper": [s.paper.0, s.paper.1], "columns": s.columns, "rows": s.rows, "label": [s.label.0, s.label.1] })).collect();
@@ -166,6 +175,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "readability" => to_value(crate::inspect::readability(&arg_doc(args)?)),
         "accessibility" => to_value(crate::inspect::accessibility(&arg_doc(args)?)),
         "inspect" => to_value(crate::inspect::inspect(&arg_doc(args)?)),
+        "compatibility" => to_value(crate::compat::check(&arg_doc(args)?, args.get("format").and_then(Value::as_str).unwrap_or("doc"))?),
         "clean" => {
             let parts: Vec<String> = serde_json::from_value(args.get("parts").cloned().unwrap_or(Value::Null)).unwrap_or_default();
             to_value(crate::inspect::clean(arg_doc(args)?, &parts))
@@ -174,6 +184,11 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let level = args.get("level").and_then(Value::as_str).and_then(|l| l.chars().next()).unwrap_or('M');
             crate::codes::qr_svg(arg_str(args, "text")?, level).map(Value::String).ok_or_else(|| "TEXT_TOO_LONG".to_string())
         }
+        // An equation's linear form (UnicodeMath) as TeX, and the other way round.
+        "equationLinear" => match args.get("linear").and_then(Value::as_str) {
+            Some(linear) => Ok(json!({ "tex": crate::unimath::to_tex(linear) })),
+            None => Ok(json!({ "linear": crate::unimath::from_tex(arg_str(args, "tex")?) })),
+        },
         // What an equation's script says in TeX, and the other way round.
         "equationScript" => match args.get("script").and_then(Value::as_str) {
             Some(script) => Ok(json!({ "tex": crate::hwpeq::to_tex(script) })),
@@ -189,6 +204,33 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let image: model::Image = serde_json::from_value(args.get("image").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())?;
             let file = crate::embedded::of(&model::Image { graphic: None, ..image }).and_then(|e| e.file);
             Ok(file.map_or(Value::Null, |(name, data)| json!({ "name": name, "data": b64().encode(data) })))
+        }
+        "exportText" => {
+            // Plain text in a chosen encoding, with or without a byte order mark and with chosen line ends.
+            let text = String::from_utf8_lossy(&crate::export_words(&arg_doc(args)?, "txt")?).to_string();
+            let s = |k: &str, d: &'static str| args.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+            let (bytes, missing) = crate::textenc::encode(&text, &s("encoding", "utf-8"), args.get("bom").and_then(Value::as_bool).unwrap_or(false), &s("eol", "crlf"))?;
+            Ok(json!({ "data": b64().encode(bytes), "missing": missing }))
+        }
+        "textEncodings" => Ok(json!(crate::textenc::ENCODINGS.iter().map(|(id, _)| *id).collect::<Vec<_>>())),
+        "xps" => {
+            let mut pages = Vec::new();
+            for p in args.get("pages").and_then(Value::as_array).ok_or("no pages")? {
+                let picture = b64().decode(p.get("data").and_then(Value::as_str).unwrap_or("")).map_err(|e| format!("bad base64: {e}"))?;
+                let size = |k: &str| p.get(k).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                pages.push(crate::xps::Page { picture, width: size("width"), height: size("height") });
+            }
+            Ok(Value::String(b64().encode(crate::xps::write(&pages, args.get("title").and_then(Value::as_str).unwrap_or(""))?)))
+        }
+        "themeOf" => {
+            // The document's theme (the standard one when it names none).
+            let doc = arg_doc(args)?;
+            to_value(doc.look.x.theme.clone().unwrap_or_else(crate::theme::DocTheme::standard))
+        }
+        "themeRead" => to_value(crate::theme::DocTheme::from_package(&arg_bytes(args)?).ok_or("NOT_A_THEME")?),
+        "themeFile" => {
+            let theme: crate::theme::DocTheme = serde_json::from_value(args.get("theme").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())?;
+            Ok(Value::String(b64().encode(theme.thmx()?)))
         }
         "barcode" => crate::codes::barcode_svg(arg_str(args, "text")?, args.get("kind").and_then(Value::as_str).unwrap_or("code128")).map(Value::String).ok_or_else(|| "BAD_BARCODE_TEXT".to_string()),
         other => Err(format!("unknown method: {other}")),

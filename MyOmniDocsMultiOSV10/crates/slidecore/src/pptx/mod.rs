@@ -1,11 +1,13 @@
 //! OOXML presentations (pptx, pptm, ppsx, potx).
 
 pub(crate) mod anim;
+mod am3d;
 mod art;
 mod chart;
 mod diagram;
 mod dml;
 mod effects3;
+mod modern;
 pub(crate) mod ole;
 mod read;
 mod themefile;
@@ -15,7 +17,7 @@ mod write;
 pub use themefile::{read_theme_file, write_theme};
 pub use read::{read, DrawingReader};
 pub(crate) use dml::effect_parts;
-pub use write::{side_sites, write, write_drawing, Drawing};
+pub use write::{side_sites, write, write_drawing, write_with, Drawing};
 
 /// Chart and diagram parts on their own (the word processor writes them into its documents too).
 pub mod parts {

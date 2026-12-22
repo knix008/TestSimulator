@@ -233,6 +233,15 @@ html.is-dialog-window #app { display: none; }
 .eq-status.error { color: var(--danger, #e5484d); }
 .eq-status.done { color: var(--success, #30a46c); }
 math .math-error, .eq-preview .math-error { color: var(--danger, #e5484d); }
+/* The handwriting pad (Ink to math, inkmath.js): under the TeX while it is open. */
+.eq-pad:empty { display: none; }
+.eq-source-head .small-button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+.ink-math-pad { display: flex; flex-direction: column; gap: 4px; }
+.ink-math-head { display: flex; align-items: center; gap: 4px; min-height: 28px; font-size: 0.85em; color: var(--muted); }
+.ink-math-head > .icon { width: 14px; height: 14px; }
+.ink-math-head .grow { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ink-math-area { position: relative; height: 150px; border: 1px dashed var(--border); border-radius: 8px; background: #fff; touch-action: none; background-image: linear-gradient(transparent 74px, color-mix(in srgb, var(--accent) 20%, transparent) 74px, transparent 76px); }
+.ink-math-area > canvas { position: absolute; inset: 0; }
 
 /* The Tabs dialog. */
 .tabs-dialog { display: grid; gap: 10px; }

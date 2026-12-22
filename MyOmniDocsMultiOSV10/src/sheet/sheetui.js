@@ -19,16 +19,24 @@ import { tablesPart } from './tables.js';
 import { pivotsPart } from './pivots.js';
 import { chartsPart, chxIconOf } from './chx.js';
 import { auditPart } from './audit.js';
+import { focusCellPart } from './focuscell.js';
 import { pageLayoutPart } from './pagelayout.js';
 import { windowsPart } from './windows.js';
 import { analysisPart, customLists } from './analysis.js';
 import { miscPart } from './misc.js';
 import { objectMacrosPart } from './objectmacros.js';
 import { shapesPart } from './shapes.js';
+import { toolPanel } from '../office/toolpanel.js';
+import { shapeList, setShapes } from '../slide/render.js';
 import { rulesPart } from './rules.js';
 import { morePart } from './more.js';
 import { filesPart } from './files.js';
 import { changesPart, changeTip } from './changes.js';
+import { gapsPart } from './gaps.js';
+import { developerPart } from './developer.js';
+import { quickPart } from './quick.js';
+import { arrangePart } from './arrange.js';
+import { calcxPart } from './calcx.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
@@ -192,9 +200,9 @@ export function sheetKind(app) {
     'sh.textColor': C('cmd.textColor', 'textColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.textColor'), (c, ref) => { panelState.lastText = c; ed().styleSelection('color', { color: c, ...(ref ? { colorTheme: ref } : {}) }); }, { auto: true, current: ed().activeStyle().color, theme: misc.themeSwatches() })),
     'sh.fillColor': C('sheet.fillColor', 'fillColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.fillColor'), (c, ref) => { panelState.lastFill = c; ed().styleSelection('fill', { fill: c, ...(ref ? { fillTheme: ref } : {}) }); }, { none: true, current: ed().activeStyle().fill, theme: misc.themeSwatches() })),
     'sh.borders': C('sheet.borders', 'tableBorders', (anchor) => showMenu([...BORDER_PRESETS.map(([id, glyph]) => ({ label: t(`sheet.border.${id}`), icon: glyph, run: () => border(id) })), 'sep', { label: `${t('sheet.borderMore')}…`, icon: 'shFormatCells', run: () => formatCellsDialog('border') }], anchor ?? app.anchor('sh.borders'))),
-    'sh.alignLeft': C('cmd.alignLeft', 'alignLeft', style('align', { hAlign: 'left' }), { checked: checkedStyle('hAlign', 'left') }),
-    'sh.alignCenter': C('cmd.alignCenter', 'alignCenter', style('align', { hAlign: 'center' }), { checked: checkedStyle('hAlign', 'center') }),
-    'sh.alignRight': C('cmd.alignRight', 'alignRight', style('align', { hAlign: 'right' }), { checked: checkedStyle('hAlign', 'right') }),
+    'sh.alignLeft': C('cmd.alignLeft', 'textAlignLeft', style('align', { hAlign: 'left' }), { checked: checkedStyle('hAlign', 'left') }),
+    'sh.alignCenter': C('cmd.alignCenter', 'textAlignCenter', style('align', { hAlign: 'center' }), { checked: checkedStyle('hAlign', 'center') }),
+    'sh.alignRight': C('cmd.alignRight', 'textAlignRight', style('align', { hAlign: 'right' }), { checked: checkedStyle('hAlign', 'right') }),
     'sh.alignTop': C('cmd.cellTop', 'valignTop', style('valign', { vAlign: 'top' }), { checked: checkedStyle('vAlign', 'top') }),
     'sh.alignMiddle': C('cmd.cellMiddle', 'valignMiddle', style('valign', { vAlign: 'middle' }), { checked: checkedStyle('vAlign', 'middle') }),
     'sh.alignBottom': C('cmd.cellBottom', 'valignBottom', style('valign', { vAlign: 'bottom' }), { checked: () => has() && (ed().activeStyle().vAlign ?? 'bottom') === 'bottom' }),
@@ -278,19 +286,39 @@ export function sheetKind(app) {
   const aud = auditPart({ app, ed, S, has, C });
   const pgl = pageLayoutPart({ app, ed, S, has, C });
   const win = windowsPart({ app, ed, S, has, C });
-  Object.assign(commands, aud.commands, pgl.commands, win.commands);
+  Object.assign(commands, aud.commands, pgl.commands, win.commands, focusCellPart({ ed, has, C }).commands);
   const ana = analysisPart({ app, ed, S, has, C });
   Object.assign(commands, ana.commands);
   const misc = miscPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, misc.commands, objectMacrosPart({ app, ed, S, C }).commands);
   const shp = shapesPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, shp.commands);
+  // The left panel's Tools tab: shapes and connectors are drawn on the sheet's drawing layer.
+  const toolsTab = toolPanel(app, {
+    layer: () => ed()?.shapes ?? null, command: (id) => commands[id], panelState, shapeList, store: 'myomnidocs.sheetToolsFolded',
+    ensureShapes: async () => { if (!shapeList().length) setShapes(await app.core('slide.shapes', {})); },
+    connector: 'sh.connector', textTool: 'sh.textBox', drawAfter: 'draw',
+    groups: [
+      ['draw', ['sh.selectObjects', 'sh.textBox', 'sh.line', 'sh.arrow', 'sh.freeform', 'sh.curve', 'sh.scribble', 'sh.snapCells']],
+      ['ink', ['sh.ink', 'sh.inkPencil', 'sh.inkLasso', 'sh.inkActionPen', 'sh.inkToShape', 'sh.inkToMath', 'sh.inkToText', 'sh.inkRuler', 'sh.inkReplay']],
+      ['objects', ['sh.picture', 'sh.cellPicture', 'sh.screenshot', 'sh.icons', 'sh.wordArt', 'sh.diagram', 'sh.equation', 'sh.symbol', 'sh.object', 'sh.checkbox', 'sh.cellCheckbox']],
+      ['charts', ['sh.chart', 'sh.recommendedCharts', 'sh.chartSheet', 'sh.pivot', 'sh.recommendedPivots', 'sh.pivotChart', 'sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss']],
+      ['tables', ['sh.tableCreate', 'sh.slicer', 'sh.timeline']],
+      ['controls', ['sh.ctlButton', 'sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlLabel', 'sh.ctlGroup']],
+      ['cells', ['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sh.insertSheet', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']],
+      ['notes', ['sh.comment', 'sh.note', 'sh.link']],
+    ],
+  });
   shp.share(commands);
   const chg = changesPart({ app, ed, S, has, C });
   const rul = rulesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
   const mor = morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
   const fil = filesPart({ app, ed, S, C });
   Object.assign(commands, chg.commands, rul.commands, mor.commands, fil.commands);
+  // The parts that close the last gaps: each adds commands, menu items and right-click items.
+  const gapCtx = { app, ed, S, has, C, panelState, currentRegion, looksLikeHeader, misc };
+  const gapParts = [gapsPart(gapCtx), developerPart(gapCtx), quickPart(gapCtx), arrangePart(gapCtx), calcxPart(gapCtx)];
+  for (const p of gapParts) Object.assign(commands, p.commands);
 
   // ───────────────────────── small actions
 
@@ -422,8 +450,8 @@ export function sheetKind(app) {
       formRow('shNumber', t('sheet.fmt.category'), `<select data-fc="cat">${[...NUM_FORMATS().map(([id]) => opt(id, t(`sheet.num.${id}`), numId)), opt('custom', t('sheet.num.custom'), numId)].join('')}</select>`),
       formRow('edit', t('sheet.fmt.code'), `<input type="text" data-fc="code" value="${escapeHtml(st.numFmt ?? 'General')}" spellcheck="false"/>`),
       formRow('eye', t('sheet.fmt.sample'), '<output data-fc="sample" class="fc-sample"></output>'),
-      `<h4 class="dialog-section">${icon('alignCenter')}${escapeHtml(t('sheet.fmt.alignment'))}</h4>`,
-      formRow('alignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${H_ALIGNS.map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
+      `<h4 class="dialog-section">${icon('textAlignCenter')}${escapeHtml(t('sheet.fmt.alignment'))}</h4>`,
+      formRow('textAlignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${H_ALIGNS.map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
       formRow('valignMiddle', t('sheet.fmt.vAlign'), `<select data-fc="vAlign">${V_ALIGNS.map((id) => opt(id, t(`sheet.v.${id}`), st.vAlign ?? 'bottom')).join('')}</select>`),
       formRow('shWrap', t('sheet.wrap'), `<label class="switch-wrap"><input type="checkbox" data-fc="wrap" ${st.wrap ? 'checked' : ''}/><span class="switch"></span></label>`),
       formRow('indentMore', t('sheet.fmt.indent'), `<input type="number" data-fc="indent" min="0" max="15" step="1" value="${st.indent ?? 0}"/>`),
@@ -873,7 +901,7 @@ export function sheetKind(app) {
       format: [
         ...menuItems(['sh.formatCells', 'sep']),
         { label: t('submenu.font'), icon: 'font', items: menuItems(['sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.superscript', 'sh.subscript', 'sep', 'sh.fontGrow', 'sh.fontShrink', 'sep', 'sh.textColor', 'sh.fillColor']) },
-        { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sep', 'sh.alignTop', 'sh.alignMiddle', 'sh.alignBottom', 'sep', 'sh.wrap', 'sh.indentMore', 'sh.indentLess']) },
+        { label: t('submenu.align'), icon: 'textAlignCenter', items: menuItems(['sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sep', 'sh.alignTop', 'sh.alignMiddle', 'sh.alignBottom', 'sep', 'sh.wrap', 'sh.indentMore', 'sh.indentLess']) },
         { label: t('sheet.numberFormat'), icon: 'shNumber', items: [...NUM_FORMATS().map(([id, code, glyph]) => ({ label: t(`sheet.num.${id}`), icon: glyph, disabled: !e, run: () => e.styleSelection('numFmt', { numFmt: code === 'General' ? null : code }) })), 'sep', ...menuItems(['sh.decInc', 'sh.decDec'])] },
         { label: t('sheet.borders'), icon: 'tableBorders', items: BORDER_PRESETS.map(([id, glyph]) => ({ label: t(`sheet.border.${id}`), icon: glyph, disabled: !e, run: () => border(id) })) },
         { label: t('sheet.merge'), icon: 'mergeCells', items: [{ label: t('sheet.mergeCenter'), icon: 'mergeCells', disabled: !e, run: () => merge('center') }, { label: t('sheet.mergeAcross'), icon: 'shMergeAcross', disabled: !e, run: () => merge('across') }, { label: t('sheet.mergeOnly'), icon: 'shMergeOnly', disabled: !e, run: () => merge('merge') }, ...menuItems(['sh.unmerge'])] },
@@ -904,7 +932,7 @@ export function sheetKind(app) {
       view: [
         { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sh.zoomSelection']) },
         'sep', ...pgl.viewMenu(menuItems), ...menuItems(['sh.namedViews']), 'sep', ...win.viewMenu(menuItems),
-        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', { label: t('sheet.m.show'), icon: 'eye', items: menuItems(['sh.gridlines', 'sh.headings', 'sh.zeros', 'sh.formulaBar', 'sh.showFormulas', 'sep', 'sh.sheetRtl', 'sh.r1c1']) }, 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', { label: t('sheet.m.show'), icon: 'eye', items: menuItems(['sh.gridlines', 'sh.headings', 'sh.focusCell', 'sh.zeros', 'sh.formulaBar', 'sh.showFormulas', 'sep', 'sh.sheetRtl', 'sh.r1c1']) }, 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -936,6 +964,7 @@ export function sheetKind(app) {
     if (String(cell?.i ?? '').startsWith('=')) items.push(...app.menuItems(['sh.functionArgs']));
     if (changeTip(e, e.sel.active.r, e.sel.active.c)) items.push(...app.menuItems(['sh.changeList']));
     if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => mor.openCellLink(e, cell.link) }, { label: t('sheet.m.removeLink'), icon: 'shLinkBreak', run: () => e.apply('link', [{ op: 'link', sheet: S(), ...e.sel.active, url: null }]) });
+    for (const p of gapParts) items.push(...(p.cellMenuItems(e) ?? []));
     items.push(...(app.extraMenu?.('sheet') ?? []));
     app.contextMenu(items, { left: event.clientX, top: event.clientY });
   }
@@ -951,6 +980,7 @@ export function sheetKind(app) {
     const items = [...tbl.objectMenuItems(e)];
     items.push(...chx.objectMenuItems(e));
     items.push(...misc.objectMenuItems(e));
+    for (const p of gapParts) items.push(...(p.objectMenuItems?.(e) ?? []));
     items.push({ label: t('action.delete'), icon: 'trash', danger: true, run: () => e.deleteObject() });
     app.contextMenu(items, { left: event.clientX, top: event.clientY });
   }
@@ -962,7 +992,6 @@ export function sheetKind(app) {
     ['undo', 'redo'],
     ['cut', 'copy', 'paste', 'sh.formatPainter'],
     ['sh.insertFunction', 'sh.autoSum', 'sh.sortAsc', 'sh.sortDesc', 'sh.filter'],
-    ['sh.chart', 'sh.picture', 'sh.shape', 'sh.comment', 'sh.link'],
     ['sh.insertRowAbove', 'sh.insertColLeft', 'sh.freeze', 'find', 'dictation'],
     ['zoom'],
   ];
@@ -1023,7 +1052,7 @@ export function sheetKind(app) {
 
   // ───────────────────────── panels
 
-  const LEFT_TABS = () => [['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')]];
+  const LEFT_TABS = () => [['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')], ['tools', 'iconInsert', t('panel.tools')]];
   const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['analysis', 'shData', t('sheet.panel.analysis')], ['table', 'shTblDesign', t('sheet.tbl.design')], ['sheet', 'docProps', t('sheet.panel.sheet')], ['review', 'shMiscReview', t('sheet.misc.review')]];
 
   /** The analysis tab: the pivot table and sparkline at the active cell, outline, what-if and protection. */
@@ -1068,6 +1097,7 @@ export function sheetKind(app) {
     const tab = panelState.left;
     let body = '';
     if (!e) body = empty('info', t('bottom.noDocument'));
+    else if (tab === 'tools') body = toolsTab.html();
     else if (tab === 'functions') {
       const q = (panelState.fnQuery ?? '').toUpperCase();
       const cat = panelState.fnCat ?? '';
@@ -1108,8 +1138,8 @@ export function sheetKind(app) {
           row('textColor', t('sheet.fmt.color'), color('color', st.color, '#000000')),
           row('fillColor', t('sheet.fillColor'), color('fill', st.fill, '#ffff00')),
         ].join('')),
-        section('alignCenter', t('sheet.fmt.alignment'), [
-          row('alignLeft', t('sheet.fmt.hAlign'), seg('hAlign', st.hAlign ?? 'general', [['general', 'shNumGeneral', t('sheet.h.general')], ['left', 'alignLeft', t('sheet.h.left')], ['center', 'alignCenter', t('sheet.h.center')], ['right', 'alignRight', t('sheet.h.right')]])),
+        section('textAlignCenter', t('sheet.fmt.alignment'), [
+          row('textAlignLeft', t('sheet.fmt.hAlign'), seg('hAlign', st.hAlign ?? 'general', [['general', 'shNumGeneral', t('sheet.h.general')], ['left', 'textAlignLeft', t('sheet.h.left')], ['center', 'textAlignCenter', t('sheet.h.center')], ['right', 'textAlignRight', t('sheet.h.right')]])),
           row('valignMiddle', t('sheet.fmt.vAlign'), seg('vAlign', st.vAlign ?? 'bottom', [['top', 'valignTop', t('sheet.v.top')], ['middle', 'valignMiddle', t('sheet.v.middle')], ['bottom', 'valignBottom', t('sheet.v.bottom')]])),
           row('shWrap', t('sheet.wrap'), toggle('wrap', st.wrap)),
           row('indentMore', t('sheet.fmt.indent'), num('indent', st.indent ?? 0, 0, 15, 1)),
@@ -1186,6 +1216,7 @@ export function sheetKind(app) {
     if (!e) return;
     const [kind, ...rest] = act.split(':');
     const arg = rest.join(':');
+    if (toolsTab.onAct(kind, arg)) return;
     if (kind === 'shapeFound') { const [sheet, id] = arg.split(/:(.*)/s); shp.showFound(Number(sheet), id); return; }
     if (shp.onAct(act)) return;
     if (pvt.onAct(kind, arg)) return;
@@ -1208,6 +1239,7 @@ export function sheetKind(app) {
   }
 
   function onField(key, value, el) {
+    if (toolsTab.onField(key, value, el)) return;
     const e = ed();
     if (!e) return;
     const n = Number(value);
@@ -1306,7 +1338,7 @@ export function sheetKind(app) {
     type: 'sheet',
     commands,
     menuIcons: { edit: 'edit', insert: 'iconInsert', format: 'font', data: 'shData', formulas: 'shFunction', review: 'shMiscReview', view: 'eye' },
-    menus: (menuItems) => misc.extendMenus(menus(menuItems), menuItems),
+    menus: (menuItems) => gapParts.reduce((m, p) => p.extendMenus(m, menuItems), misc.extendMenus(menus(menuItems), menuItems)),
     toolbar,
     renderFormatbar,
     formatbarState,

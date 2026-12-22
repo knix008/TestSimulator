@@ -80,11 +80,23 @@ fn comment_range(ctx: &mut Ctx, node: Node) {
     }
 }
 
+/// The empty field where an editable range of a protected document begins or ends.
+fn permission(node: Node) -> Option<Inline> {
+    let id = attr(node, "id")?;
+    let field = if node.tag_name().name() == "permStart" {
+        let who = attr(node, "ed").filter(|e| !e.is_empty()).or_else(|| attr(node, "edGrp")).unwrap_or("everyone");
+        format!("perm:{id}:{who}")
+    } else {
+        format!("perme:{id}")
+    };
+    Some(Inline::Field { field })
+}
+
 /// The empty field where a bookmark begins or ends (marks.rs).
 fn bookmark(ctx: &mut Ctx, node: Node) -> Option<Inline> {
     let id = attr(node, "id").unwrap_or("");
     let field = if node.tag_name().name() == "bookmarkStart" {
-        let name = attr(node, "name").filter(|n| !n.is_empty() && !n.starts_with('_'))?;
+        let name = attr(node, "name").filter(|n| !n.is_empty() && (!n.starts_with('_') || n.starts_with("_Ref")))?;
         ctx.bookmarks.push((id.to_string(), name.to_string()));
         format!("bm:{name}")
     } else {
@@ -118,7 +130,7 @@ fn field_events(p: Node) -> Vec<FieldEvent> {
 }
 
 /// A paragraph that starts a table of contents field: (levels, fields left open at its end).
-fn toc_field_start(p: Node) -> Option<(u8, i32, String)> {
+fn toc_field_start(p: Node) -> Option<(u8, i32, String, crate::tocx::TocX)> {
     let events = field_events(p);
     let begin = events.iter().position(|e| matches!(e, FieldEvent::Begin))?;
     let instr: String = events[begin + 1..].iter().take_while(|e| matches!(e, FieldEvent::Instr(_))).map(|e| if let FieldEvent::Instr(t) = e { t.as_str() } else { "" }).collect();
@@ -131,7 +143,7 @@ fn toc_field_start(p: Node) -> Option<(u8, i32, String)> {
             FieldEvent::End => -1,
             _ => 0,
         }).sum::<i32>();
-        return Some((2, depth, label.to_string()));
+        return Some((2, depth, label.to_string(), Default::default()));
     }
     if !upper.starts_with("TOC") {
         return None;
@@ -151,7 +163,9 @@ fn toc_field_start(p: Node) -> Option<(u8, i32, String)> {
         FieldEvent::End => -1,
         _ => 0,
     }).sum::<i32>();
-    Some((levels, depth, label))
+    // The options of a table of contents (a table of figures keeps none).
+    let (x, levels) = if label.is_empty() { crate::tocx::TocX::from_instr(instr) } else { (Default::default(), levels) };
+    Some((levels, depth, label, x))
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -195,6 +209,10 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             ctx.threads = crate::commentx::DocxThreads::read(&comments, &extended);
         }
     }
+    // The theme first: styles and runs name its fonts and colours.
+    let theme = part("theme").and_then(|p| ctx.zip.text(&p)).and_then(|x| crate::theme::DocTheme::parse(&x));
+    crate::theme::set_reading(theme.clone());
+    doc.look.x.theme = theme.filter(|t| *t != crate::theme::DocTheme::standard());
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
     read_sources(&mut ctx, &mut doc);
     // Settings the document keeps: automatic hyphenation.
@@ -215,12 +233,16 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             // Editing restrictions (enforced ones only).
             if let Some(n) = descendant(xml.root(), "documentProtection").filter(|n| attr(*n, "enforcement").is_some_and(|v| v == "1" || v == "true" || v == "on")) {
                 let mode = attr(n, "edit").unwrap_or("readOnly");
-                if matches!(mode, "readOnly" | "comments" | "trackedChanges" | "forms") {
+                let formatting = attr(n, "formatting").is_some_and(|v| v == "1" || v == "true" || v == "on");
+                let mode = if attr(n, "edit").is_none() && formatting { "" } else { mode };
+                if matches!(mode, "readOnly" | "comments" | "trackedChanges" | "forms") || formatting {
                     doc.protection = Protection {
                         mode: mode.into(),
                         hash: attr(n, "hashValue").or_else(|| attr(n, "hash")).unwrap_or("").into(),
                         salt: attr(n, "saltValue").or_else(|| attr(n, "salt")).unwrap_or("").into(),
                         spin: attr(n, "spinCount").or_else(|| attr(n, "cryptSpinCount")).and_then(|v| v.parse().ok()).unwrap_or(0),
+                        formatting,
+                        styles: Vec::new(),
                     };
                 }
             }
@@ -229,6 +251,24 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     read_numbering(&mut ctx, &format!("{base}/numbering.xml"));
     read_outline(&mut ctx, &mut doc);
     read_core(&mut ctx.zip, &mut doc);
+    // Formatting limited to some styles: those the styles part does not lock.
+    if doc.protection.formatting {
+        let text = ctx.zip.text(&format!("{base}/styles.xml")).unwrap_or_default();
+        if let Ok(xml) = util::parse_xml(&text) {
+            for s in xml.descendants().filter(|n| n.tag_name().name() == "style" && matches!(attr(*n, "type"), Some("paragraph" | "character"))) {
+                if child(s, "locked").is_some_and(|l| attr(l, "val").is_none_or(|v| v != "0" && v != "false")) {
+                    continue;
+                }
+                let id = attr(s, "styleId").unwrap_or("");
+                let name = child_val(s, "name").unwrap_or("");
+                let body = attr(s, "default").is_some_and(|v| v == "1" || v == "true") && attr(s, "type") == Some("paragraph");
+                let ours = if body { Some("p".to_string()) } else { super::style_from_name(name).or_else(|| super::style_from_name(id)).map(String::from).or_else(|| ctx.own_styles.get(id).map(|o| o.id.clone())) };
+                if let Some(ours) = ours.filter(|o| !doc.protection.styles.contains(o)) {
+                    doc.protection.styles.push(ours);
+                }
+            }
+        }
+    }
 
     let text = ctx.zip.text(&main).ok_or("the document part is missing")?;
     let xml = util::parse_xml(&text)?;
@@ -877,8 +917,8 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                     }
                     continue;
                 }
-                if let Some((levels, depth, label)) = toc_field_start(node) {
-                    blocks.push(Block::Toc { levels, label });
+                if let Some((levels, depth, label, x)) = toc_field_start(node) {
+                    blocks.push(Block::Toc { levels, label, x });
                     ctx.toc_depth = depth.max(0);
                     continue;
                 }
@@ -905,6 +945,11 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
             }
             "tbl" => blocks.push(Block::Table(read_table(ctx, node))),
             "commentRangeStart" | "commentRangeEnd" => comment_range(ctx, node),
+            "permStart" => ctx.marks_before.extend(permission(node)),
+            "permEnd" => match blocks.last_mut() {
+                Some(Block::Paragraph(p)) => p.inlines.extend(permission(node)),
+                _ => ctx.marks_before.extend(permission(node)),
+            },
             "bookmarkStart" => {
                 if let Some(mark) = bookmark(ctx, node) {
                     ctx.marks_before.push(mark);
@@ -924,7 +969,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
             "sdt" => {
                 let gallery = descendant(node, "docPartGallery").and_then(|n| attr(n, "val")).unwrap_or("");
                 if gallery.contains("Table of Contents") {
-                    blocks.push(Block::Toc { levels: 3, label: String::new() });
+                    blocks.push(Block::Toc { levels: 3, label: String::new(), x: Default::default() });
                 } else if let Some(content) = child(node, "sdtContent") {
                     let from = blocks.len();
                     blocks.extend(read_blocks(ctx, content));
@@ -1069,6 +1114,29 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         if let Some(sect) = child(ppr, "sectPr") {
             mid_section = Some(page_setup(ctx, sect));
         }
+        // A tracked change of the paragraph's look: the look it had before.
+        if let Some(change) = child(ppr, "pPrChange") {
+            let old = child(change, "pPr");
+            let old_id = old.and_then(|n| child_val(n, "pStyle")).map(String::from).unwrap_or_else(|| ctx.default_style.clone());
+            let old_style = resolved_style(ctx, &old_id);
+            let style = style_from_name(&old_style.name).or_else(|| style_from_name(&old_id)).map(String::from).or_else(|| old_style.outline.filter(|l| *l < 6).map(|l| format!("h{}", l + 1))).or_else(|| ctx.own_styles.get(&old_id).map(|s| s.id.clone())).unwrap_or_else(|| "p".into());
+            let mut was = crate::fmtx::ParaWas { author: attr(change, "author").unwrap_or("").into(), date: attr(change, "date").unwrap_or("").into(), style, ..Default::default() };
+            if let Some(old) = old {
+                was.align = child_val(old, "jc").map(align_of).filter(|a| a != "left").unwrap_or_default();
+                if let Some(ind) = child(old, "ind") {
+                    let tw = |names: &[&str]| names.iter().find_map(|n| attr(ind, n)).and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+                    was.indent_left = tw(&["left", "start"]).unwrap_or(0.0);
+                    was.indent_right = tw(&["right", "end"]).unwrap_or(0.0);
+                    was.indent_first = tw(&["firstLine"]).unwrap_or(0.0) - tw(&["hanging"]).unwrap_or(0.0);
+                }
+                if let Some(spacing) = child(old, "spacing") {
+                    was.space_before = attr(spacing, "before").and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+                    was.space_after = attr(spacing, "after").and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+                    was.line_height = line_height(spacing);
+                }
+            }
+            para.x.was = Some(Box::new(was));
+        }
     }
     // (The headings' own numbers are the document's: look.x.outline.)
     if let Some((id, level)) = num.filter(|(id, _)| !(para.style.starts_with('h') && ctx.outline.as_ref() == Some(id))) {
@@ -1138,6 +1206,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
         match node.tag_name().name() {
             "r" => read_run(ctx, node, marks, out, page_break),
             "bookmarkStart" | "bookmarkEnd" => out.extend(bookmark(ctx, node)),
+            "permStart" | "permEnd" => out.extend(permission(node)),
             "hyperlink" => {
                 let mut m = marks.clone();
                 m.link = match (attr(node, "id"), attr(node, "anchor")) {
@@ -1149,7 +1218,13 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             }
             "ins" | "del" | "moveFrom" | "moveTo" => {
                 let mut m = marks.clone();
-                let change = Change { author: attr(node, "author").unwrap_or("").into(), date: attr(node, "date").unwrap_or("").into() };
+                let mut change = Change { author: attr(node, "author").unwrap_or("").into(), date: attr(node, "date").unwrap_or("").into(), ..Default::default() };
+                if node.tag_name().name().starts_with("move") {
+                    // A move: both halves carry the same name, the one its range start gives (else the time pairs them).
+                    let start = format!("{}RangeStart", node.tag_name().name());
+                    let named = std::iter::successors(node.prev_sibling_element(), |n| n.prev_sibling_element()).find(|n| n.tag_name().name() == start).and_then(|n| attr(n, "name"));
+                    change.moved = named.map_or_else(|| format!("move{}", change.date.chars().filter(|c| c.is_ascii_digit()).collect::<String>()), str::to_string);
+                }
                 if matches!(node.tag_name().name(), "ins" | "moveTo") {
                     m.ins = Some(change);
                 } else {
@@ -1172,6 +1247,8 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "fldSimple" => {
                 let instr = attr(node, "instr").unwrap_or("").trim().to_string();
                 if let Some(field) = field_kind(&instr) {
+                    let result: String = node.descendants().filter(|n| n.tag_name().name() == "t").filter_map(|n| n.text()).collect();
+                    let field = if crate::fieldcode::is_code(&field) { crate::fieldcode::with_result(&field, &result) } else { field };
                     out.push(Inline::Field { field });
                 } else {
                     let mut m = marks.clone();
@@ -1339,15 +1416,19 @@ pub(crate) fn field_kind(instr: &str) -> Option<String> {
         let label = words.next().filter(|w| !w.starts_with('\\'))?.trim_matches('"');
         return (!label.is_empty() && !label.contains(':')).then(|| format!("seq:{label}"));
     }
+    // Cross-references, document properties, fill-ins, conditions … and fields with switches of their own.
+    if crate::fieldcode::kept(instr) {
+        return Some(crate::fieldcode::make(instr, ""));
+    }
     Some(match word.as_str() {
         "PAGE" => "page",
-        "NUMPAGES" | "SECTIONPAGES" => "pages",
-        "DATE" | "CREATEDATE" | "SAVEDATE" | "PRINTDATE" => "date",
+        "NUMPAGES" => "pages",
+        "DATE" => "date",
         "TIME" => "time",
         "TITLE" => "title",
         "AUTHOR" => "author",
         "FILENAME" => "filename",
-        "MERGEREC" | "MERGESEQ" => "mergerec",
+        "MERGEREC" => "mergerec",
         "NEXT" => "mergenext",
         _ => return None,
     }
@@ -1377,7 +1458,14 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 marks = overlay(&marks, &style.marks);
             }
         }
+        let before = marks.clone();
         marks = run_marks(rpr, &marks);
+        // A tracked change of the letters' look: the look they had before.
+        if let Some(change) = child(rpr, "rPrChange") {
+            let mut old = child(change, "rPr").map(|o| run_marks(o, &before)).unwrap_or_else(|| before.clone());
+            old.x.was = None;
+            marks.x.was = Some(Box::new(crate::fmtx::FormatWas { author: attr(change, "author").unwrap_or("").into(), date: attr(change, "date").unwrap_or("").into(), marks: old }));
+        }
         // A language that is not the document's.
         if let Some(lang) = child(rpr, "lang").filter(|_| marks.x.lang.is_empty()) {
             let other = |name: &str, usual: &str| attr(lang, name).filter(|v| !v.is_empty() && !usual.is_empty() && *v != usual && *v != "en-US" && *v != "ko-KR").map(String::from);
@@ -1450,6 +1538,12 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 }
                 _ => {}
             },
+            // A kept field (fieldcode.rs) keeps the result it shows.
+            "t" if !in_instruction && ctx.field.last().is_some_and(|(i, _)| i.starts_with('\u{1}')) && matches!(out.last(), Some(Inline::Field { field }) if crate::fieldcode::is_code(field)) => {
+                if let Some(Inline::Field { field }) = out.last_mut() {
+                    field.push_str(node.text().unwrap_or(""));
+                }
+            }
             // A table formula's field keeps the result it shows.
             "t" if !in_instruction && ctx.field.last().is_some_and(|(i, _)| i.starts_with('\u{1}') && i.trim_start_matches('\u{1}').trim_start().starts_with('=')) => {
                 if let Some(Inline::Field { field }) = out.last_mut() {
@@ -1590,8 +1684,12 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
         }
         _ => {}
     }
-    if let Some(color) = child_val(rpr, "color") {
-        m.color = util::normalize_color(color);
+    if let Some(c) = child(rpr, "color") {
+        // A theme colour is the document theme's (with its tint or shade), whatever value stands beside it.
+        let themed = attr(c, "themeColor").and_then(|name| crate::theme::reading_color(name, attr(c, "themeTint"), attr(c, "themeShade")));
+        if let Some(color) = themed.or_else(|| attr(c, "val").map(util::normalize_color)) {
+            m.color = color;
+        }
     }
     if let Some(h) = child_val(rpr, "highlight") {
         m.highlight = if h == "none" { String::new() } else { util::highlight_color(h) };
@@ -1610,6 +1708,12 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
     if let Some(fonts) = child(rpr, "rFonts") {
         if let Some(font) = attr(fonts, "ascii").or_else(|| attr(fonts, "hAnsi")).or_else(|| attr(fonts, "eastAsia")) {
             m.font = font.to_string();
+        } else if let Some(name) = attr(fonts, "asciiTheme").or_else(|| attr(fonts, "hAnsiTheme")).or_else(|| attr(fonts, "eastAsiaTheme")) {
+            // The heading or body font of the document's theme.
+            let font = crate::theme::reading_font(name);
+            if !font.is_empty() {
+                m.font = font;
+            }
         }
         if ["Courier New", "Consolas", "Courier", "Lucida Console", "Menlo"].contains(&m.font.as_str()) {
             m.code = true;
@@ -1617,6 +1721,11 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
         }
     }
     m.x.read_rpr(rpr);
+    if m.x.asian_font.is_empty() {
+        if let Some(name) = child(rpr, "rFonts").filter(|f| attr(*f, "eastAsia").is_none()).and_then(|f| attr(f, "eastAsiaTheme")) {
+            m.x.asian_font = crate::theme::reading_font(name);
+        }
+    }
     if m.x.asian_font == m.font {
         m.x.asian_font.clear();
     }
@@ -1652,6 +1761,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         })
         .unwrap_or((0.0, 0.0));
     let alt = child(holder, "docPr").and_then(|d| attr(d, "descr").or_else(|| attr(d, "title"))).unwrap_or("").to_string();
+    let hidden = child(holder, "docPr").and_then(|d| attr(d, "hidden")).is_some_and(|v| v == "1" || v == "true");
     // Placement: in line, or anchored with its wrapping, alignment, offsets and distance from text.
     let mut placed = Image::default();
     if holder.tag_name().name() == "anchor" {
@@ -1720,6 +1830,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
                 fx.original = image_src(ctx, &original).unwrap_or_default();
             }
             object::picture_files(ctx, holder, &mut fx);
+            fx.hidden = hidden;
             out.push(Inline::Image(Image { src, width, height, alt, fx, ..placed }));
         }
         return;
@@ -1803,6 +1914,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
                 }
                 fx.read_positions(holder);
                 fx.read_own(holder);
+                fx.hidden = hidden;
                 fx
             },
             name: if chain.is_some() { box_name } else { String::new() },

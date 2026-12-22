@@ -101,6 +101,9 @@ link | {"link":"https://example.com/a?b=c"}
 link to a bookmark | {"link":"#place"}
 ins | {"ins":{"author":"Ann","date":"2026-01-02T03:04:00Z"}}
 del | {"del":{"author":"Bob","date":"2026-01-02T03:04:00Z"}}
+moved away | {"del":{"author":"Bob","date":"2026-01-02T03:04:00Z","moved":"move1"}}
+moved here | {"ins":{"author":"Bob","date":"2026-01-02T03:04:00Z","moved":"move1"}}
+formatting was | {"bold":true,"x":{"was":{"author":"Ann","date":"2026-01-02T03:04:00Z","marks":{"italic":true}}}}
 ruby | {"ruby":"note"}
 rubyUnder | {"ruby":"note","rubyUnder":true}
 enclose | {"text":"A","enclose":"circle"}
@@ -109,6 +112,8 @@ stack | {"text":"AX","stack":true}
 effect outline | {"effect":"outline:#c00000:0.75"}
 effect shadow | {"effect":"shadow:#808080:1:1:2"}
 effect glow | {"effect":"glow:#ffc000:4"}
+effect emboss | {"effect":"emboss"}
+effect engrave | {"effect":"shadow:#808080:1:1:2;engrave"}
 control text | {"control":{"id":"c1","kind":"text","title":"Name","tag":"tg","prompt":"type","lockDelete":true}}
 control empty | {"text":"type here","control":{"id":"c1","kind":"text","title":"Name","prompt":"type here","empty":true,"lockEdit":true}}
 control checkbox | {"text":"☒","control":{"id":"c1","kind":"checkbox","checked":true}}
@@ -116,6 +121,8 @@ control dropdown | {"text":"two","control":{"id":"c1","kind":"dropdown","items":
 control combo | {"text":"two","control":{"id":"c1","kind":"combo","items":["one","two"]}}
 control date | {"text":"2026-01-02","control":{"id":"c1","kind":"date","format":"yyyy-MM-dd"}}
 control rich | {"control":{"id":"c1","kind":"rich"}}
+control legacy text | {"text":"Lee","control":{"id":"c1","kind":"text","title":"Name","legacy":true,"textType":"number","maxLen":5,"defaultText":"Kim"}}
+control legacy checkbox | {"text":"☒","control":{"id":"c1","kind":"checkbox","legacy":true,"checked":true,"size":12.0,"defaultChecked":true}}
 scale | {"x":{"scale":80.0}}
 rise | {"x":{"rise":3.0}}
 emphasis dot | {"x":{"emphasis":"dot"}}
@@ -163,6 +170,7 @@ rtl | {"rtl":true}
 bookmark | {"bookmark":"place"}
 tabs | {"tabs":[{"pos":72.0,"kind":"left","leader":""},{"pos":144.0,"kind":"center","leader":"dot"},{"pos":216.0,"kind":"right","leader":"hyphen"},{"pos":288.0,"kind":"decimal","leader":"underscore"}]}
 line exact | {"x":{"lineRule":"exact","linePt":18.0}}
+look was | {"align":"center","x":{"was":{"author":"Ann","date":"2026-01-02T03:04:00Z","style":"p","align":"right"}}}
 line atLeast | {"x":{"lineRule":"atLeast","linePt":18.0}}
 line em | {"lineHeight":1.6,"x":{"lineRule":"em"}}
 line gap | {"x":{"lineRule":"gap","linePt":6.0}}
@@ -180,6 +188,7 @@ oneLine | {"x":{"oneLine":true}}
 loose heading | {"style":"h2","x":{"loose":true}}
 apart | {"border":"1pt solid #ff0000","x":{"apart":true}}
 latinAnywhere | {"x":{"breaks":"word","latinAnywhere":true}}
+collapsed heading | {"style":"h2","x":{"collapsed":true}}
 valign | {"x":{"valign":"center"}}
 mark | {"inlines":[],"x":{"markSize":20.0,"markFont":"Arial"}}
 style h1 | {"style":"h1"}
@@ -200,6 +209,7 @@ style nospacing | {"style":"nospacing"}
 const PICTURES: &str = r##"
 plain | {}
 alt | {"alt":"a dot"}
+hidden | {"fx":{"hidden":true}}
 caption | {"caption":"Fig"}
 square left | {"wrap":"square","align":"left","float":"left","dist":9.0}
 square right | {"wrap":"square","align":"right","float":"right","dist":9.0}
@@ -219,6 +229,10 @@ tone black | {"fx":{"tone":"black"}}
 border | {"fx":{"border":"2pt solid #ff0000"}}
 shadow | {"fx":{"shadow":"#808080","shadowDist":4.0}}
 form | {"fx":{"form":"round","radius":8.0}}
+cut to a shape | {"fx":{"form":"star"}}
+cut to a heart | {"fx":{"form":"heart"}}
+artistic effect | {"fx":{"effect":"pencilSketch","effectAmount":60.0,"original":"$PNG"}}
+background removed | {"fx":{"cutout":{"near":18.0,"soft":1.0,"holes":true,"marks":[{"keep":true,"r":0.02,"points":[[0.5,0.5]]}]},"original":"$PNG"}}
 saturation | {"fx":{"saturation":-50.0}}
 glow | {"fx":{"glow":"#ffc000","glowSize":5.0}}
 reflection | {"fx":{"reflection":30.0}}
@@ -236,6 +250,7 @@ a placed embedded file | {"wrap":"square","align":"left","float":"left","fx":{"o
 an embedded file in front | {"wrap":"front","x":20.0,"y":10.0,"fx":{"obj":{"ole":"$OLE"}}}
 a film | {"fx":{"obj":{"video":{"src":"https://example.com/v","web":true,"code":"<i>","name":"v.mp4"}}}}
 a form field | {"fx":{"obj":{"form":{"kind":"edit","name":"n","label":"l","text":"t","on":true,"off":true,"ink":"#000000","paper":"#ffffff","items":["a"],"letters":{"bold":true},"more":{"a":1}}}}}
+a list box | {"fx":{"obj":{"form":{"kind":"list","name":"n","text":"b","items":["a","b"],"multi":true}}}}
 a chart | {"graphic":{"kind":"chart","data":{"kind":"column","title":"C","categories":["a","b"],"series":[{"name":"s","values":[1.0,2.0]}]}}}
 a drawing | {"graphic":{"kind":"drawing","data":{"box":[0,0,60,40],"strokes":[{"tool":"pen","color":"#ff0000","width":2,"points":[{"x":1,"y":1},{"x":20,"y":20}]}]}}}
 decorative text | {"fx":{"obj":{"art":{"text":"WOW","font":"Arial","bold":true,"italic":true,"shape":"wave","align":"center","line":1.2,"spacing":1.0}}}}
@@ -325,6 +340,8 @@ numberFormat | {"x":{"numberFormat":"lower-roman"}}
 numberFormat hangul | {"x":{"numberFormat":"hangul"}}
 valign | {"x":{"valign":"center"}}
 columns of widths | {"columns":2,"x":{"columns":[[100.0,10.0],[49.0,0.0]]}}
+column kind and line | {"columns":2,"columnLine":true,"x":{"columnKind":"parallel","columnRuleStyle":"dashed","columnRuleWidth":1.5,"columnRuleColor":"#ff0000"}}
+balanced columns | {"columns":3,"x":{"columnKind":"balanced"}}
 borders | {"x":{"borders":["1pt solid #ff0000","","1pt solid #ff0000",""],"borderSpace":12.0,"borderText":true,"borderPages":"first"}}
 lines | {"x":{"lines":{"step":5,"start":11,"restart":"section","distance":12.0}}}
 "##;
@@ -416,7 +433,7 @@ fn cases() -> Vec<Case> {
     let chained = |n: &str, next: &str, t: &str| para(vec![with(shape.clone(), &json!({ "kind": "textbox", "text": t, "name": n, "next": next }))]);
     add("shape: linked text boxes", doc(vec![chained("A", "B", "long text"), chained("B", "", "")], &none));
     let script = json!({ "place": { "wrap": "", "align": "", "x": 0.0, "y": 0.0, "dist": 0.0, "fx": { "obj": { "eq": { "script": "a over b", "size": 12.0, "color": "#ff0000", "font": "F", "version": "60", "base": 60.0, "line": true, "tex": "\\frac{a}{b}", "own": [20.0, 20.0] } } } } });
-    for (name, place) in [("in line", json!({})), ("placed", json!({ "place": { "wrap": "square", "align": "left", "x": 0.0, "y": 0.0, "dist": 9.0 } })), ("script", script)] {
+    for (name, place) in [("in line", json!({})), ("placed", json!({ "place": { "wrap": "square", "align": "left", "x": 0.0, "y": 0.0, "dist": 9.0 } })), ("script", script.clone()), ("linear", { let mut l = script; l["place"]["fx"]["obj"]["eq"]["linear"] = json!(true); l })] {
         add(&format!("equation: {name}"), doc(vec![para(vec![text("a "), with(json!({ "type": "equation", "tex": "\\frac{a}{b}" }), &place), text(" z")])], &none));
     }
 
@@ -490,8 +507,9 @@ fn cases() -> Vec<Case> {
     add("heading numbers: own letters", doc(vec![with(style("h1", "One"), &json!({ "x": { "number": "14 700 #ff0000" } }))], &outline));
     add("heading numbers and lists", doc(vec![style("h1", "One"), item(json!({}), "a"), item(json!({}), "b"), style("h2", "Two")], &outline));
     add("meta", doc(vec![line("a")], &json!({ "meta": { "title": "T", "subject": "S", "author": "A", "keywords": "k, l", "description": "D", "created": "2026-01-02T03:04:05Z", "modified": "2026-02-03T04:05:06Z", "language": "ko", "company": "Firm", "manager": "M", "category": "Kind", "custom": [["Number", "A-1"]], "variables": [["Client", "Kim"]] } })));
-    add("mail merge", doc(vec![line("a")], &json!({ "mailMerge": { "kind": "labels", "source": "a.csv", "fields": ["Name"], "records": [["Ann"], ["Bob"]], "excluded": [1], "filters": [{ "field": "Name", "op": "=", "value": "Ann" }], "current": 1, "layout": "a4-21" } })));
+    add("mail merge", doc(vec![line("a")], &json!({ "mailMerge": { "kind": "labels", "source": "a.csv", "fields": ["Name"], "records": [["Ann"], ["Bob"]], "excluded": [1], "filters": [{ "field": "Name", "op": "=", "value": "Ann" }, { "field": "Name", "op": "=", "value": "Bob", "or": true }], "current": 1, "layout": "a4-21", "sort": [{ "field": "Name", "descending": true }], "matched": [["firstName", "Name"]] } })));
     add("protection", doc(vec![line("a")], &json!({ "protection": { "mode": "readOnly", "hash": "AAAA", "salt": "BBBB", "spin": 1000 } })));
+    add("protection: formatting", doc(vec![line("a")], &json!({ "protection": { "mode": "forms", "formatting": true, "styles": ["p", "h1"] } })));
     add("sources", doc(vec![line("a")], &source));
     out
 }
@@ -601,6 +619,7 @@ const KEPT: &[(&str, &str, &str)] = &[
     ("paragraph: oneLine", "rtf doc docx", "no paragraph squeezed into one line"),
     ("paragraph: apart", "rtf doc docx", "like borders always join"),
     ("paragraph: latinAnywhere", "rtf doc docx", "no such rule"),
+    ("paragraph: collapsed heading", "rtf doc docx", "no word for a heading folded when the file opens (kept beside it)"),
     ("paragraph: pageBreakBefore", "odt", "read as a page break before it"),
     ("paragraph: style intense", "odt docx", "the look of the style is read as the paragraph's own"),
     ("paragraph: style quote", "docx", "the look of the style is read as the paragraph's own"),
@@ -640,6 +659,8 @@ const KEPT: &[(&str, &str, &str)] = &[
     ("picture: aligned on the page", "docx", "the side is said twice"),
     ("picture: object", "docx", "the room round it is said side by side"),
     ("picture: a chart", "docx", "without its own data it is a picture (the app writes a live chart)"),
+    ("picture: artistic effect", "docx", "the effect is drawn into the picture; its name and strength are ours"),
+    ("picture: background removed", "docx", "the background is taken out of the picture; how it was found is ours"),
     ("shape: line", "odt", "a line has no fill"),
     ("shape: place", "odt docx", "the float of an object is its place"),
     ("shape: blocks", "docx", "an empty look is said"),
@@ -676,7 +697,14 @@ const KEPT: &[(&str, &str, &str)] = &[
     ("heading numbers", "docx", "the bookmark its contents point to is read as the heading's"),
     ("meta", "rtf doc", "a language is said with its country"),
     ("mail merge", "rtf doc odt docx", "the records are not part of a document"),
-    ("protection", "rtf doc odt", "no salted hash of a password"),
+    ("protection", "rtf doc", "no salted hash of a password"),
+    ("letters: moved", "rtf doc", "a change says it was made, not that it was a move"),
+    ("letters: formatting was", "rtf doc", "a change of formatting says who and when, not the formatting before"),
+    ("paragraph: look was", "rtf doc", "a change of formatting says who and when, not the formatting before"),
+    ("page: column kind and line", "rtf doc docx", "only whether a line runs between columns, not its colour, style or width, nor how columns fill"),
+    ("section: column kind and line", "rtf doc docx", "only whether a line runs between columns, not its colour, style or width, nor how columns fill"),
+    ("page: balanced columns", "rtf doc docx", "columns are evened by a section break there, not a setting"),
+    ("section: balanced columns", "rtf doc docx", "columns are evened by a section break there, not a setting"),
 ];
 
 #[test]

@@ -161,6 +161,21 @@ export default function checks(h) {
       await exec('pdf.forth');
       expect(e.page === 2, () => `page ${e.page}`);
     }],
+    ['pdf', 'pdf.spelling', 'finds the misspelt words of the comments and changes the chosen ones', async () => {
+      const e = await open();
+      await e.edit('annot', [{ op: 'addAnnot', annot: { id: 'n1', type: 'text', page: 0, rect: [100, 100, 20, 20], contents: 'Teh quick note is fine.' } }]);
+      await settle();
+      const issues = await app().commands['pdf.spelling'].run(null, { quiet: true });
+      const at = issues.findIndex((x) => x.word === 'Teh');
+      expect(at >= 0, () => `Teh found: ${JSON.stringify(issues)}`);
+      expect(!issues.some((x) => ['quick', 'note', 'fine'].includes(x.word)), 'the right words are left alone');
+      await app().commands['pdf.spelling'].run(null, { changes: [[at, 'The']] });
+      await settle();
+      e.annotsLoaded = -1;
+      await e.loadAllAnnots();
+      const note = [...e.annots.values()].flat().find((a) => a.id === 'n1' || a.contents?.includes('quick note'));
+      expect(note?.contents === 'The quick note is fine.', () => `changed: ${note?.contents}`);
+    }],
     ['pdf', 'pdf.tool.select', 'a click on a link goes to its page; an address is asked about first', async () => {
       const e = await open();
       await e.edit('annot', [{ op: 'addAnnot', annot: { id: 'l1', type: 'link', page: 0, rect: [300, 300, 100, 20], dest: 2 } }, { op: 'addAnnot', annot: { id: 'l2', type: 'link', page: 0, rect: [300, 400, 100, 20], uri: 'https://example.com/x' } }]);

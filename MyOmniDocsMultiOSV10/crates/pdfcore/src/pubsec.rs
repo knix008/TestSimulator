@@ -23,7 +23,7 @@ pub fn protect(groups: &[(Vec<Vec<u8>>, Perms)], id: Vec<u8>, seed: &[u8]) -> Re
     for (certs, p) in groups.iter().filter(|g| !g.0.is_empty()) {
         let mut content = secret.to_vec();
         // Bit 2: may change everything, the security too; given when nothing is forbidden.
-        let all = p.print && p.copy && p.edit && p.annotate;
+        let all = p.all();
         content.extend_from_slice(&((p.p() | 1 | if all { 2 } else { 0 }) as u32).to_be_bytes());
         let env = crypto::seal(&content, certs, &mut rng)?;
         h.update(&env);

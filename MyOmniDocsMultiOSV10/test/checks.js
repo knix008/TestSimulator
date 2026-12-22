@@ -598,7 +598,7 @@ const checks = [
   }],
   ['panels › every navigator and inspector tab draws', async () => {
     const a = app();
-    for (const tab of ['outline', 'pages', 'find']) {
+    for (const tab of ['outline', 'pages', 'objects', 'find']) {
       a.updateSettings({ leftOpen: true, leftTab: tab }, { quiet: true });
       await sleep(30);
       expect(document.querySelector(`#left-panel [data-nav-tab="${tab}"].active`), `navigator ${tab}`);
@@ -873,6 +873,9 @@ const checks = [
     // Tools: the Insert menu's commands, by group; a group folds and unfolds on its header.
     await kind('tools');
     expect(panel().querySelector('[data-insert-command="insertTable"]') && panel().querySelector('[data-insert-command="fieldDate"]'), 'no insert tools');
+    const plain = [...panel().querySelectorAll('.insert-tool')];
+    expect(plain.every((b) => !b.textContent.trim() && b.querySelector('svg') && b.title && b.getAttribute('aria-label')), 'a tool shows its name or has none');
+    expect(plain.every((b) => { const q = b.getBoundingClientRect(); return Math.abs(q.width - q.height) < 1.5 && q.width < 48; }), 'the tools are not small squares');
     const head = () => panel().querySelector('[data-insert-group="tools.fields"]');
     if (head().getAttribute('aria-expanded') === 'false') { head().click(); await settle(); }
     head().click();
@@ -1749,7 +1752,7 @@ const commandChecks = [
   ['edit', 'settings', 'opens the settings with every tab', async () => {
     const done = exec('settings');
     const box = await dialogBox('settings');
-    expect(box.querySelectorAll('[data-settings-tab]').length === 15, 'not 15 tabs');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 16, 'not 16 tabs');
     for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
     press(box, 'close');
     await done;
@@ -2082,6 +2085,9 @@ const commandChecks = [
     const box = await dialogBox('equation');
     expect(box.closest('.dialog-overlay').classList.contains('modeless'), 'the equation window blocks the page');
     const source = box.querySelector('[data-eq-source]');
+    // The TeX input mode (the window opens in the mode last used: visual by default).
+    box.querySelector('[data-eq-mode="tex"]').click();
+    expect(box.querySelector('.eq-layout').dataset.mode === 'tex' && source.offsetWidth > 0, 'no TeX input');
     // Typed TeX is drawn as MathML at once.
     source.value = String.raw`\frac{a}{b} + \sqrt{x}`;
     source.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2095,10 +2101,10 @@ const commandChecks = [
     await until(() => box.querySelector('.eq-status.done'), 2000, 'the inserted notice');
     // The toolbar writes its snippet at the cursor; a ready-made equation replaces the text.
     source.value = ''; source.focus(); source.setSelectionRange(0, 0);
-    box.querySelector('[data-eq-tab="greek"]').click();
-    box.querySelector('[data-eq-tool="0"]').click();
+    box.querySelector('[data-eq-tab="greekLower"]').click();
+    box.querySelector('[data-eq-sym="0"]').click();
     expect(source.value === String.raw`\alpha `, () => `toolbar gave ${source.value}`);
-    box.querySelector('[data-eq-tab="structures"]').click();
+    box.querySelector('[data-eq-tab="fraction"]').click();
     source.setSelectionRange(0, 6);
     box.querySelector('[data-eq-tool="0"]').click();
     expect(source.value.startsWith(String.raw`\frac{\alpha}{}`), () => `fraction gave ${source.value}`);
@@ -2107,7 +2113,8 @@ const commandChecks = [
     // Every preset and toolbar piece is understood by the TeX reader.
     const { PRESETS, TOOL_GROUPS } = await mod('/src/ui/equationwindow.js');
     const native = await mod('/src/platform/native.js');
-    for (const tex of [...PRESETS.map(([, t]) => t), ...TOOL_GROUPS.flatMap(([, list]) => list).map((s) => s.replace('#', 'x'))]) {
+    const { SYMBOL_GROUPS } = await mod('/src/ui/mathedit.js');
+    for (const tex of [...PRESETS.map(([, t]) => t), ...TOOL_GROUPS.flatMap(([, list]) => list).map((s) => s.replace('#', 'x')), ...SYMBOL_GROUPS.flatMap(([, list]) => list.map(([x]) => `${x} x`))]) {
       const m = await native.core('texToMathml', { tex });
       expect(!m.includes('math-error'), () => `not understood: ${tex}`);
     }
@@ -2127,13 +2134,18 @@ const commandChecks = [
     press(box, 'cancel');
     await until(() => !box.isConnected, 2000, 'the window to close');
   }, WEB],
-  ['insert', 'editEquation', 'the toolbar button opens the equation editor on the selected equation', async () => {
+  ['insert', 'editEquation', 'the tool in the left panel opens the equation editor on the selected equation', async () => {
     const v = await setDoc();
     caretAt(v.body.querySelector('p'), -1);
     await app().api.insertEquationTex('a^2');
     const math = await until(() => v.body.querySelector('.math'), 3000, 'the equation');
     v.selectObject(math);
-    expect(document.querySelector('#toolbar [data-command="editEquation"]'), 'no Edit equation button on the toolbar');
+    app().updateSettings({ leftOpen: true, leftTab: 'insert' });
+    // The tools, every group open (earlier checks may have left another kind or folded groups).
+    (await until(() => document.querySelector('#left-panel [data-insert-kind="tools"]'), 3000, 'the Insert tab'))?.click();
+    document.querySelector('#left-panel [data-insert-query]')?.value && (document.querySelector('#left-panel [data-insert-query]').value = '');
+    document.querySelector('#left-panel [data-insert-fold-all="0"]')?.click();
+    await until(() => document.querySelector('#left-panel [data-insert-command="editEquation"]'), 3000, 'the Edit equation tool in the left panel');
     // The right panel: the TeX with the editor's button beside it, no delete button (deleting is done in the text).
     app().updateSettings({ rightOpen: true, rightTab: 'format' }, { quiet: true });
     app().api.renderRightPanel();
@@ -3529,7 +3541,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js', 'checks-pdfjs.js', 'checks-pdfprod.js', 'checks-wordgap.js', 'checks-sheetgap.js', 'checks-sheetgap-dev.js', 'checks-sheetgap-quick.js', 'checks-sheetgap-win.js', 'checks-slidegap.js', 'checks-inkgap.js', 'checks-dggap.js', 'checks-tbgap.js', 'checks-slidefile.js', 'checks-sheetdata.js', 'checks-sheetdata-chart.js', 'checks-sheetdata-calc.js', 'checks-wordfile.js', 'checks-wordobj.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 

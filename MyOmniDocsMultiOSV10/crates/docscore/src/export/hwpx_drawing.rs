@@ -173,6 +173,7 @@ fn form(f: &FormX, letters: usize) -> (&'static str, String, String) {
         "check" => "checkBtn",
         "radio" => "radioBtn",
         "combo" => "comboBox",
+        "list" => "listBox",
         _ => "edit",
     };
     match f.kind.as_str() {
@@ -181,6 +182,7 @@ fn form(f: &FormX, letters: usize) -> (&'static str, String, String) {
             put("value", if f.on { "CHECKED" } else { "UNCHECKED" });
         }
         "combo" => put("selectedValue", &f.text),
+        "list" => put("selectedValue", f.text.lines().next().unwrap_or("")),
         _ => {}
     }
     put("name", &f.name);
@@ -193,7 +195,7 @@ fn form(f: &FormX, letters: usize) -> (&'static str, String, String) {
     }
     let more: String = forms::LETTERS.iter().map(|one| format!(r#" {}="{}""#, one.0, forms::word_of(one, &f.more))).collect();
     let mut inner = format!(r#"<hp:formCharPr charPrIDRef="{letters}"{more}/>"#);
-    if f.kind == "combo" {
+    if f.kind == "combo" || f.kind == "list" {
         for i in &f.items {
             let _ = write!(inner, r#"<hp:listItem displayText="{0}" value="{0}"/>"#, esc(i));
         }

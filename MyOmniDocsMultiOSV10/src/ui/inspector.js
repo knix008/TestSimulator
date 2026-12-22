@@ -379,7 +379,7 @@ export function inspectorChange(app, event) {
       if (key === 'mathTex') {
         // Drawn again from the new TeX (the document keeps the TeX; the drawing follows it).
         object.dataset.tex = value;
-        import('./equationwindow.js').then(({ mathml }) => mathml(value)).then((m) => { if (object.dataset.tex === value) { object.innerHTML = m; v.layout(); v.placeFrame(); } });
+        import('./mathedit.js').then(({ equationLook }) => equationLook(object, value)).then((m) => { if (object.dataset.tex === value) { object.innerHTML = m; v.layout(); v.placeFrame(); } });
       }
       v.layout();
       v.placeFrame();

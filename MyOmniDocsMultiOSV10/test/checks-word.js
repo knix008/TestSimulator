@@ -299,10 +299,10 @@ export default function checks(h) {
       const chart = await until(() => v().body.querySelector('img[data-graphic="chart"]'), 3000, 'the chart');
       v().selectObject(chart);
       const done = exec('editGraphic');
-      const box = await dialogBox('form');
-      const area = box.querySelector('[data-field="data"]');
-      expect(area.value.includes('Apple\t3') && box.querySelector('[data-field="title"]').value === 'Fruit', () => `not filled in: ${area.value}`);
-      fill(box, { title: 'Fruit sold' });
+      const box = await dialogBox('wdchart');
+      const cell = (key) => box.querySelector(`[data-wdc-${key}]`)?.value;
+      expect(cell('cat="0"') === 'Apple' && cell('v="0:0"') === '3' && cell('name="0"') === 'Kg' && box.querySelector('[data-wdc="title"]').value === 'Fruit', () => `not filled in: ${box.querySelector('[data-wdc-grid]').textContent}`);
+      box.querySelector('[data-wdc="title"]').value = 'Fruit sold';
       press(box, 'ok');
       await done;
       expect(JSON.parse(chart.dataset.graphicData).title === 'Fruit sold', 'not changed');

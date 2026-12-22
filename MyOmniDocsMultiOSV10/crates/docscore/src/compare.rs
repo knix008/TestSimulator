@@ -7,7 +7,7 @@ use crate::model::*;
 /// The revised document with what differs from the original marked: deleted text (from the original)
 /// as deletions and new text as insertions, by `author` at `date`.
 pub fn compare(original: &Document, revised: &Document, author: &str, date: &str) -> Document {
-    let change = Change { author: author.to_string(), date: date.to_string() };
+    let change = Change { author: author.to_string(), date: date.to_string(), ..Default::default() };
     let mut out = revised.clone();
     out.blocks = diff_blocks(&original.blocks, &revised.blocks, &change, false);
     // Notes that only the original had stay with their deleted references.
@@ -22,7 +22,7 @@ pub fn compare(original: &Document, revised: &Document, author: &str, date: &str
 /// Combines a reviser's copy into a document that may already have tracked changes: what is the same
 /// keeps the first document's paragraphs (and their changes), what differs is marked as `author`'s.
 pub fn combine(original: &Document, revised: &Document, author: &str, date: &str) -> Document {
-    let change = Change { author: author.to_string(), date: date.to_string() };
+    let change = Change { author: author.to_string(), date: date.to_string(), ..Default::default() };
     let mut out = original.clone();
     out.blocks = diff_blocks(&original.blocks, &revised.blocks, &change, true);
     for comment in &revised.comments {
@@ -301,7 +301,7 @@ mod tests {
         let mut a = doc(&["One.", "Two."]);
         if let Block::Paragraph(p) = &mut a.blocks[0] {
             if let Inline::Text(r) = &mut p.inlines[0] {
-                r.marks.ins = Some(Change { author: "Lee".into(), date: String::new() });
+                r.marks.ins = Some(Change { author: "Lee".into(), date: String::new(), ..Default::default() });
             }
         }
         let b = doc(&["One.", "Two.", "Three."]);

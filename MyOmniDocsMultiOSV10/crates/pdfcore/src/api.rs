@@ -90,10 +90,17 @@ impl Doc {
     }
 }
 
+/// Takes a model changed by the document's own scripts (on opening, on a page): no step to undo.
+pub(crate) fn adopt_model(d: &mut Doc, m: Model) {
+    d.model = Arc::new(m);
+    d.touched(false);
+}
+
 /// Edits that leave the pages' own drawing as it is: the page need not be drawn or read again.
-const LIGHT: [&str; 18] = [
+const LIGHT: [&str; 22] = [
     "addAnnot", "updateAnnot", "removeAnnot", "setMeta", "setFields", "resetFields", "updateField", "addField", "removeField", "copyField", "importData", "moveField", "tabOrder",
     "setOutline", "setLabels", "attachFile", "removeAttachment", "setView",
+    "fieldEvent", "setScripts", "setPageActions", "setFieldAction",
 ];
 
 /// Edits that take something out of the file for good.
@@ -193,7 +200,7 @@ pub(crate) fn doc_json(id: u32, d: &Doc) -> Value {
         "layers": crate::layers::read(&d.model, &d.layers).len(),
         "attachments": crate::attach::read(&d.model).len(),
         "encrypted": d.encrypted,
-        "permissions": d.perms.map(|p| json!({ "print": p.print, "copy": p.copy, "edit": p.edit, "annotate": p.annotate })),
+        "permissions": d.perms.map(|p| p.json()),
         "fields": forms::fields(&d.model).iter().filter(|f| f.kind != "push").count(),
         "signatures": forms::fields(&d.model).iter().filter(|f| f.kind == "signature" && d.model.dict(f.obj).is_some_and(|x| x.contains("V"))).count(),
         "version": format!("{maj}.{min}"),
@@ -583,7 +590,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         // editor can keep it when the file is saved again.
         "pdf.protection" => with_doc(args, |_, d| {
             Ok(match d.perms.filter(|_| d.encrypted) {
-                Some(p) => json!({ "password": d.password, "permissions": { "print": p.print, "copy": p.copy, "edit": p.edit, "annotate": p.annotate } }),
+                Some(p) => json!({ "password": d.password, "permissions": p.json() }),
                 None => Value::Null,
             })
         }),
@@ -667,6 +674,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }
         "pdf.certCreate" => sign::cert_create(args),
         "pdf.certInfo" => sign::cert_info(args),
+        "pdf.keyStores" => sign::key_stores(args),
         "pdf.signatures" => {
             let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
             with_doc(args, |_, d| {
@@ -739,7 +747,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 for wd in &line.words {
                     words.push(json!({
                         "text": wd.text, "x": text::r2(wd.x * k), "y": text::r2(wd.y * k), "w": text::r2(wd.w * k), "h": text::r2(wd.h * k),
-                        "baseline": text::r2(line.baseline * k), "size": text::r2(line.size * k),
+                        "baseline": text::r2(line.baseline * k), "size": text::r2(line.size * k), "sure": text::r2(wd.sure),
                     }));
                 }
             }

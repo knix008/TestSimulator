@@ -2148,6 +2148,9 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
         }
         k if crate::moreops::handles(k) => crate::moreops::apply_op(wb, k, op, fx)?,
         k if crate::anaops::handles(k) => crate::anaops::apply_op(wb, k, op, fx)?,
+        k if crate::calcx::handles(k) => crate::calcx::apply_op(wb, k, op, fx)?,
+        k if crate::bookcheck::handles(k) => crate::bookcheck::apply_op(wb, op, fx)?,
+        k if crate::xmlmap::handles(k) => crate::xmlmap::apply_op(wb, k, op, fx)?,
         other => return Err(format!("unknown op: {other}")),
     }
     Ok(())

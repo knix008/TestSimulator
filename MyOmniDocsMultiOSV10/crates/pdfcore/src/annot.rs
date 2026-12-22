@@ -241,6 +241,27 @@ fn read_one(m: &Model, pi: usize, view: &View, a: u32) -> Option<Value> {
                     v[key] = json!(true);
                 }
             }
+            if let Some(f) = d.name("OmniFont") {
+                v["font"] = json!(String::from_utf8_lossy(f));
+            }
+            if let Some(b) = color_of(m, d.get("OmniBorder")) {
+                v["borderColor"] = json!(color_hex(b));
+            }
+            // A note written elsewhere tells its style in the default style string.
+            if !d.contains(OWN) {
+                let ds = style_of(&str_of(m, d, "DS"));
+                for (k, x) in ds {
+                    if v.get(k).is_none() {
+                        v[k] = x;
+                    }
+                }
+                if let Some(c) = v.get("dsColor").and_then(|x| x.as_str()).and_then(parse_color) {
+                    color = Some(c);
+                }
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("dsColor");
+                }
+            }
             let cl = nums_of(m, d.get("CL"));
             if cl.len() >= 4 {
                 v["callout"] = json!(points_view(view, &cl));
@@ -600,26 +621,39 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                     c += &format!("{}\n", rgb_op(bg, false));
                 }
                 if border > 0.0 || fill.is_some() {
-                    c += &format!("{} {} w {}{} {} {} {} re {paint}\n", rgb_op(color, true), n(border), dash_op(&dash), n(tx + h), n(ty0 + h), n((tw - border).max(0.0)), n((th - border).max(0.0)));
+                    let edge = v.get("borderColor").and_then(|x| x.as_str()).and_then(parse_color).unwrap_or(color);
+                    c += &format!("{} {} w {}{} {} {} {} re {paint}\n", rgb_op(edge, true), n(border), dash_op(&dash), n(tx + h), n(ty0 + h), n((tw - border).max(0.0)), n((th - border).max(0.0)));
                 }
             }
             let (bold, italic) = (v.get("bold").and_then(|b| b.as_bool()).unwrap_or(false), v.get("italic").and_then(|b| b.as_bool()).unwrap_or(false));
             let mut fw = crate::fonts::Writer::new(bold);
             let mut names = crate::fonts::FormFonts::default();
             let pad = 2.0 + border;
-            let lines = crate::fonts::wrap(contents, fs, tw - pad * 2.0, &mut |s| fw.shape(m, s).w);
+            // Serif and fixed-width letters come from the standard fonts when the text is in Western letters.
+            let family = v.get("font").and_then(|x| x.as_str()).unwrap_or("sans");
+            let face = crate::press::standard_base(family, bold).filter(|_| crate::fonts::standard_can_show(contents));
+            let face_font = face.map(|b| crate::press::standard_font(m, b));
+            let lines = match face {
+                Some(b) => crate::fonts::wrap(contents, fs, tw - pad * 2.0, &mut |s| crate::press::standard_text_width(b, s)),
+                None => crate::fonts::wrap(contents, fs, tw - pad * 2.0, &mut |s| fw.shape(m, s).w),
+            };
             c += &format!("q {} {} {} {} re W n\nBT\n{}\n", n(tx), n(ty0), n(tw), n(th), rgb_op(color, false));
             let align = f(v, "align").map_or(if crate::shape::from_right(contents) { 2 } else { 0 }, |q| q as i64);
             for (i, l) in lines.iter().enumerate() {
-                let s = fw.shape(m, l);
-                let w = s.width(fs);
+                let (font, w, show) = match (face, face_font) {
+                    (Some(b), Some(fid)) => (fid, crate::press::standard_text_width(b, l) * fs / 1000.0, format!("{} Tj", crate::content::lit(&crate::content::winansi(l)))),
+                    _ => {
+                        let s = fw.shape(m, l);
+                        (s.font, s.width(fs), s.paint(fs))
+                    }
+                };
                 let x = tx + match align {
                     1 => (tw - w) / 2.0,
                     2 => tw - pad - w,
                     _ => pad,
                 };
                 let y = ty0 + th - pad - fs * 0.85 - fs * 1.2 * i as f64;
-                c += &format!("/{} {} Tf 1 0 {} 1 {} {} Tm {}\n", names.name(s.font), n(fs), if italic { "0.2" } else { "0" }, n(x), n(y), s.paint(fs));
+                c += &format!("/{} {} Tf 1 0 {} 1 {} {} Tm {show}\n", names.name(font), n(fs), if italic { "0.2" } else { "0" }, n(x), n(y));
             }
             c += "ET Q\n";
             res.set("Font", names.dict());
@@ -707,7 +741,13 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                 c += &format!("{} {} {} {} re S\n", n(lx(q[0]) + 0.5), n(ly(q[1] + q[3]) + 0.5), n((q[2] - 1.0).max(0.5)), n((q[3] - 1.0).max(0.5)));
             }
         }
-        "file" | "sound" => {
+        "sound" => {
+            // A loudspeaker.
+            let k = bw.min(bh) / 20.0;
+            c += &format!("{} 0.25 0.25 0.25 RG {} w 1 J 1 j {} 0 0 {} 0 0 cm\n", rgb_op(color, false), n(1.0), n(k), n(k));
+            c += "1 1 18 18 re B 0.2 0.2 0.2 rg 4 7.5 m 7 7.5 l 11 4 l 11 16 l 7 12.5 l 4 12.5 l h f 13 7 m 14.5 8.5 14.5 11.5 13 13 c S 15 5 m 18 8 18 12 15 15 c S\n";
+        }
+        "file" => {
             // A paper clip.
             let k = bw.min(bh) / 20.0;
             c += &format!("{} 0.25 0.25 0.25 RG {} w 1 J 1 j {} 0 0 {} 0 0 cm\n", rgb_op(color, false), n(1.0), n(k), n(k));
@@ -806,6 +846,22 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                 d.remove(flag);
             }
         }
+        let family = v.get("font").and_then(|x| x.as_str()).filter(|x| matches!(*x, "serif" | "mono")).unwrap_or("sans");
+        if family == "sans" {
+            d.remove("OmniFont");
+        } else {
+            d.set("OmniFont", name(family));
+        }
+        match v.get("borderColor").and_then(|x| x.as_str()).and_then(parse_color) {
+            Some(b) => d.set("OmniBorder", nums(&b)),
+            None => {
+                d.remove("OmniBorder");
+            }
+        }
+        // The style written out as well, for programs that read formatted text.
+        let (ds, rc) = rich_text(contents, fs, color, family, v.get("bold").and_then(|b| b.as_bool()).unwrap_or(false), v.get("italic").and_then(|b| b.as_bool()).unwrap_or(false), f(v, "align").unwrap_or(0.0) as i64);
+        d.set("DS", text(&ds));
+        d.set("RC", text(&rc));
         d.set("BS", border_style(f(v, "width").unwrap_or(0.0), &dash));
         if callout.len() >= 2 {
             let pts: Vec<f64> = callout.iter().flat_map(|&(x, y)| { let (a, b) = view.to_user(x, y); [a, b] }).collect();
@@ -940,6 +996,80 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
 }
 
 /// Flags from the JSON (`hidden`, `locked`, `noPrint`), the rest as they were.
+/// The default style string and the formatted text (XHTML) of a text box.
+fn rich_text(contents: &str, fs: f64, color: [f64; 3], family: &str, bold: bool, italic: bool, align: i64) -> (String, String) {
+    let fam = match family {
+        "serif" => "Times New Roman,serif",
+        "mono" => "Courier New,monospace",
+        _ => "Helvetica,sans-serif",
+    };
+    let al = match align {
+        1 => "center",
+        2 => "right",
+        _ => "left",
+    };
+    let style = format!(
+        "font-family:{fam};font-size:{}pt;font-weight:{};font-style:{};text-align:{al};color:{}",
+        crate::content::n(fs),
+        if bold { "bold" } else { "normal" },
+        if italic { "italic" } else { "normal" },
+        color_hex(color)
+    );
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let paras: String = contents.split('\n').map(|l| format!("<p>{}</p>", if l.is_empty() { "<br/>".to_string() } else { esc(l) })).collect();
+    (style.clone(), format!("<?xml version=\"1.0\"?><body xmlns=\"http://www.w3.org/1999/xhtml\" style=\"{style}\">{paras}</body>"))
+}
+
+/// What a default style string says: size, colour, alignment, bold, italic, family.
+fn style_of(ds: &str) -> Vec<(&'static str, Value)> {
+    let mut out = Vec::new();
+    for part in ds.split(';') {
+        let Some((k, x)) = part.split_once(':') else { continue };
+        let (k, x) = (k.trim().to_ascii_lowercase(), x.trim());
+        let size = |s: &str| s.trim_end_matches("pt").trim_end_matches("px").trim().parse::<f64>().ok();
+        match k.as_str() {
+            "font-size" => {
+                if let Some(s) = size(x) {
+                    out.push(("fontSize", json!(s)));
+                }
+            }
+            "color" => out.push(("dsColor", json!(x))),
+            "text-align" => match x {
+                "center" => out.push(("align", json!(1))),
+                "right" => out.push(("align", json!(2))),
+                _ => {}
+            },
+            "font-weight" if x == "bold" || x.parse::<u32>().is_ok_and(|w| w >= 600) => out.push(("bold", json!(true))),
+            "font-style" if x == "italic" || x == "oblique" => out.push(("italic", json!(true))),
+            "font-family" => {
+                let l = x.to_ascii_lowercase();
+                if l.contains("mono") || l.contains("courier") {
+                    out.push(("font", json!("mono")));
+                } else if l.contains("times") || l.contains("serif") && !l.contains("sans") {
+                    out.push(("font", json!("serif")));
+                }
+            }
+            "font" => {
+                // The short form: [style] [weight] size family.
+                for w in x.split_whitespace() {
+                    match w {
+                        "bold" => out.push(("bold", json!(true))),
+                        "italic" => out.push(("italic", json!(true))),
+                        w if w.ends_with("pt") => {
+                            if let Some(s) = size(w) {
+                                out.push(("fontSize", json!(s)));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn flags_of(v: &Value, old: i64) -> i64 {
     let mut fl = old;
     for (k, bit, on) in [("hidden", 2, true), ("locked", 128, true), ("noPrint", 4, false)] {
@@ -1070,7 +1200,7 @@ fn patch(m: &Model, pi: usize, obj: u32, v: &Value) -> Option<Dict> {
     let same = |k: &str| v.get(k).is_none_or(|x| x.is_null() || old.get(k).unwrap_or(&Value::Null) == x || matches!((old.get(k).and_then(|o| o.as_f64()), x.as_f64()), (Some(a), Some(b)) if (a - b).abs() < 1e-6));
     let ty = old["type"].as_str()?;
     let needs = match ty {
-        "freeText" | "stamp" => ["contents", "color", "opacity", "width", "fontSize", "fill", "align"].iter().all(|k| same(k)),
+        "freeText" | "stamp" => ["contents", "color", "opacity", "width", "fontSize", "fill", "align", "bold", "italic", "font", "borderColor"].iter().all(|k| same(k)),
         "other" | "sound" => true,
         "link" => return None,
         _ => ["color", "opacity", "width", "fill", "dash", "ends", "cloud", "label", "labelColor"].iter().all(|k| same(k)),
@@ -1280,4 +1410,24 @@ pub fn clone_for_page(m: &mut Model, from_page: u32, to_page: u32) {
         }
     }
     crate::forms::clone_fields(m, from_page, to_page);
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::*;
+
+    #[test]
+    fn default_style_strings_are_read() {
+        let s = style_of("font: italic bold 14pt Helvetica; text-align:center; color:#ff0000; font-family: Courier New");
+        let get = |k: &str| s.iter().find(|x| x.0 == k).map(|x| x.1.clone());
+        assert_eq!(get("fontSize"), Some(json!(14.0)));
+        assert_eq!(get("bold"), Some(json!(true)));
+        assert_eq!(get("italic"), Some(json!(true)));
+        assert_eq!(get("align"), Some(json!(1)));
+        assert_eq!(get("font"), Some(json!("mono")));
+        let (ds, rc) = rich_text("a<b\n\nc", 12.0, [0.0, 0.0, 1.0], "serif", true, false, 2);
+        assert!(ds.contains("font-weight:bold") && ds.contains("text-align:right") && ds.contains("#0000ff"), "{ds}");
+        assert!(rc.contains("<p>a&lt;b</p><p><br/></p><p>c</p>"), "{rc}");
+        assert_eq!(style_of(&ds).iter().find(|x| x.0 == "font").map(|x| x.1.clone()), Some(json!("serif")));
+    }
 }

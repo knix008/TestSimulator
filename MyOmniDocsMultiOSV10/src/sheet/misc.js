@@ -99,6 +99,9 @@ const absRef = (r) => rangeName(r).replace(/([A-Z]+)(\d+)/g, '$$$1$$$2');
 
 const CONTROL_KINDS = { checkbox: 'shMiscCheckbox', option: 'shMiscOption', dropdown: 'shMiscDropdown', listbox: 'shMiscListbox', spin: 'shMiscSpin', scroll: 'shMiscScroll', button: 'shMiscButton', label: 'shMiscButton', group: 'shMiscOption' };
 
+/** Kinds of control another part draws and wires (developer.js): { kind: { html(e, ctl), bind(e, ctl, body) } }. */
+export const controlTypes = {};
+
 function linkedValue(e, ctl) {
   const ref = resolveRef(e, ctl.link);
   if (!ref) return ctl.value ?? 0;
@@ -123,7 +126,12 @@ export const miscList = (sheet, kind) => (kind === 'control' ? sheet.controls ??
 
 /** What an object shows depends on: its linked cells / its source range. */
 export function miscSig(e, kind, obj) {
-  if (kind === 'control') return JSON.stringify([linkedValue(e, obj), listItems(e, obj)]);
+  if (kind === 'control') {
+    // The cell as it is too: a text (a list box's pick) counts as 0 for the number.
+    const ref = resolveRef(e, obj.link);
+    const raw = ref ? e.cell(ref.r1, ref.c1, ref.sheet)?.v ?? null : null;
+    return JSON.stringify([linkedValue(e, obj), raw, listItems(e, obj)]);
+  }
   const ref = resolveRef(e, obj.source);
   if (!ref) return '';
   const parts = [];
@@ -142,6 +150,7 @@ function setControl(e, ctl, value) {
 }
 
 export function controlHtml(e, ctl) {
+  if (controlTypes[ctl.kind]) return controlTypes[ctl.kind].html(e, ctl);
   const v = linkedValue(e, ctl);
   const cap = escapeHtml(ctl.caption ?? '');
   switch (ctl.kind) {
@@ -164,8 +173,9 @@ export function controlHtml(e, ctl) {
 
 /** Wires a control's inputs (after its HTML was put in `body`). */
 export function bindControl(e, ctl, body, runMacro) {
-  // A press on the control uses it; Ctrl+press (or the frame and handles) selects and moves it.
-  body.querySelectorAll('.misc-ctl:not(.misc-label):not(.misc-group)').forEach((el) => el.addEventListener('pointerdown', (ev) => { if (!ev.ctrlKey && !ev.metaKey) ev.stopPropagation(); }));
+  if (controlTypes[ctl.kind]) { controlTypes[ctl.kind].bind(e, ctl, body); return; }
+  // A press on the control uses it; Ctrl+press (or the frame and handles) selects and moves it; in design mode any press does.
+  body.querySelectorAll('.misc-ctl:not(.misc-label):not(.misc-group)').forEach((el) => el.addEventListener('pointerdown', (ev) => { if (!ev.ctrlKey && !ev.metaKey && !e.designMode) ev.stopPropagation(); }));
   const set = async (to, v) => { await setControl(e, to, v); if (ctl.macro) runMacro(ctl); };
   body.querySelectorAll('[data-ctl]').forEach((el) => {
     const kind = el.dataset.ctl;

@@ -1,0 +1,21 @@
+// 한국어: 문서 창 (suite/arrange.js) — ko.js 에 합쳐진다; en-sheetwin.js 와 같은 키.
+export default {
+  'cmd.app.arrangeTiled': '바둑판식 정렬',
+  'cmd.app.arrangeHorizontal': '위아래로 정렬',
+  'cmd.app.arrangeVertical': '좌우로 정렬',
+  'cmd.app.arrangeCascade': '계단식 정렬',
+  'cmd.app.sideBySide': '나란히 보기',
+  'cmd.app.syncScroll': '동시 스크롤',
+  'cmd.app.resetWindows': '창 위치 원래대로',
+  'cmd.app.hideWindow': '창 숨기기',
+  'cmd.app.unhideWindow': '창 숨기기 취소…',
+  'cmd.app.switchWindows': '창 전환',
+  'submenu.arrangeAll': '모두 정렬',
+  'win.splitTip': '끌어서 두 창의 크기를 바꿉니다',
+  'win.onlyOne': '열린 창이 하나뿐입니다. 다른 문서나 창을 먼저 여세요.',
+  'win.noOther': '나란히 볼 다른 문서나 창을 여세요.',
+  'win.with': '함께 볼 창',
+  'win.otherWindow': '다른 창',
+  'win.noneHidden': '숨긴 창이 없습니다.',
+  'win.unhideWhich': '창',
+};

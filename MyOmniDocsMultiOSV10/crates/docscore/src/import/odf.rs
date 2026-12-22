@@ -59,6 +59,18 @@ struct Columns {
     count: u8,
     gap: f32,
     line: bool,
+    /// The line's kind (its place in pagex::COLUMN_RULES), width (pt; 0: the usual) and colour (rgb; None: black).
+    rule: (u8, f32, Option<u32>),
+}
+
+impl Columns {
+    /// The look of the line between the columns into a page.
+    fn rule_into(&self, page: &mut PageSetup) {
+        let (kind, width, color) = self.rule;
+        page.x.column_rule_style = crate::pagex::COLUMN_RULES.get(usize::from(kind)).map_or("", |k| k.0).into();
+        page.x.column_rule_width = width;
+        page.x.column_rule_color = color.map(|c| format!("#{c:06x}")).unwrap_or_default();
+    }
 }
 
 /// The sections of the body as it is read: breaks go in where the page setup changes.
@@ -130,6 +142,9 @@ struct Ctx {
     changes: HashMap<String, (bool, Change, Vec<Inline>)>,
     /// The insertion and the comment whose range is open.
     open_change: Option<Change>,
+    /// Tracked changes of the look by id (the look before, ours: `omd:was`), and the one open.
+    formats: HashMap<String, crate::fmtx::FormatWas>,
+    open_was: Option<crate::fmtx::FormatWas>,
     threads: crate::commentx::OdtThreads,
     /// Graphic styles: (parent, graphic properties by local name).
     graphics: HashMap<String, (Option<String>, HashMap<String, String>)>,
@@ -166,7 +181,7 @@ struct DisplayLine {
 
 impl Ctx {
     fn new(zip: ZipIn) -> Ctx {
-        Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new(), default_line: None, ours: false, used: Vec::new(), tabs_from_indent: false }
+        Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, formats: HashMap::new(), open_was: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new(), default_line: None, ours: false, used: Vec::new(), tabs_from_indent: false }
     }
 
     /// The marks of text here: the open insertion and comment ranges added.
@@ -174,6 +189,9 @@ impl Ctx {
         let mut m = marks.clone();
         if m.ins.is_none() {
             m.ins = self.open_change.clone();
+        }
+        if m.x.was.is_none() {
+            m.x.was = self.open_was.clone().map(Box::new);
         }
         if m.comment.is_empty() {
             if let Some(id) = self.threads.open() {
@@ -205,6 +223,12 @@ fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let set = |name: &str| settings.split(&format!("config:name=\"{name}\"")).nth(1).and_then(|rest| rest.split('>').nth(1)).map(|v| v.starts_with("true"));
     ctx.tabs_from_indent = set("TabsRelativeToIndent").unwrap_or(!settings.is_empty() && !ctx.ours);
     ctx.doc.protection.mode = if set("ProtectForm") == Some(true) { "forms" } else if set("LoadReadonly") == Some(true) { "readOnly" } else { "" }.into();
+    // Ours: the protection whole (the formatting limit, the password's hash).
+    if let Some(own) = settings.split("config:name=\"MyOmniDocsProtection\"").nth(1).and_then(|rest| rest.split_once('>')).and_then(|(_, v)| v.split('<').next()) {
+        if let Ok(p) = serde_json::from_str::<Protection>(&own.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'").replace("&amp;", "&")) {
+            ctx.doc.protection = p;
+        }
+    }
     if let Some(meta) = ctx.zip.text("meta.xml") {
         if let Ok(xml) = util::parse_xml(&meta) {
             for node in xml.descendants().filter(|n| n.is_element()) {
@@ -240,6 +264,13 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
             let info = child(kind, "change-info");
             let author = info.and_then(|i| i.children().find(|n| n.tag_name().name() == "creator")).and_then(|n| n.text()).unwrap_or("").to_string();
             let date = info.and_then(|i| i.children().find(|n| n.tag_name().name() == "date")).and_then(|n| n.text()).unwrap_or("").to_string();
+            if kind.tag_name().name() == "format-change" {
+                // A change of the look: what it was is ours alone (other programs keep only who and when).
+                let marks = region.attribute((crate::graphics::NS_OMD, "was")).and_then(|w| serde_json::from_str::<Marks>(w).ok()).unwrap_or_default();
+                ctx.formats.insert(id, crate::fmtx::FormatWas { author, date, marks });
+                continue;
+            }
+            let moved = region.attribute((crate::graphics::NS_OMD, "move")).unwrap_or("").to_string();
             let mut removed = Vec::new();
             for p in kind.children().filter(|n| matches!(n.tag_name().name(), "p" | "h")) {
                 if !removed.is_empty() {
@@ -247,7 +278,7 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
                 }
                 read_inlines(&mut ctx, p, &Marks::default(), &mut removed);
             }
-            ctx.changes.insert(id, (deletion, Change { author, date }, removed));
+            ctx.changes.insert(id, (deletion, Change { author, date, moved }, removed));
         }
     }
     ctx.flow.page = ctx.doc.page.clone();
@@ -369,6 +400,17 @@ fn read_columns(columns: Node) -> Columns {
         count: attr(columns, "column-count").and_then(|v| v.parse::<u8>().ok()).unwrap_or(1).clamp(1, 12),
         gap: gap.filter(|g| *g > 0.0).or_else(margins).unwrap_or(0.0),
         line: child(columns, "column-sep").is_some_and(|s| attr(s, "style") != Some("none") && attr(s, "width").and_then(util::parse_length).is_none_or(|w| w > 0.0)),
+        rule: child(columns, "column-sep").map_or((0, 0.0, None), |s| {
+            let kind = match attr(s, "style") {
+                Some("dotted") => 1,
+                Some("dashed") => 2,
+                Some("dot-dashed") => 3,
+                _ => 0,
+            };
+            let width = attr(s, "width").and_then(util::parse_length).map(util::round2).filter(|w| (*w - 0.5).abs() > 0.01).unwrap_or(0.0);
+            let color = attr(s, "color").and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok()).filter(|c| *c != 0);
+            (kind, width, color)
+        }),
     }
 }
 
@@ -416,6 +458,7 @@ fn page_setup(layout: Node, header: bool, footer: bool) -> PageSetup {
         if c.count > 1 {
             page.column_gap = c.gap;
             page.column_line = c.line;
+            c.rule_into(&mut page);
         }
     }
     page.vertical = matches!(attr(props, "writing-mode"), Some("tb-rl" | "tb"));
@@ -495,6 +538,11 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
                     let color = s.split_whitespace().map(util::normalize_color).find(|c| !c.is_empty()).unwrap_or_else(|| "#808080".into());
                     e.shadow = Some((color, lens.first().copied().unwrap_or(1.0), lens.get(1).copied().unwrap_or(1.0), lens.get(2).copied().unwrap_or(0.0)));
                 }
+                e.relief = match attr(text, "font-relief") {
+                    Some("embossed") => "emboss".into(),
+                    Some("engraved") => "engrave".into(),
+                    _ => String::new(),
+                };
                 e.text()
             });
             odfx::read_char(text, m);
@@ -978,6 +1026,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                 let mut page = PageSetup { columns: c.count, column_line: c.line, continuous, ..base.clone() };
                 if c.count > 1 {
                     page.column_gap = c.gap;
+                    c.rule_into(&mut page);
                 }
                 let def = ctx.styles.get(attr(node, "style-name").unwrap_or("")).cloned().unwrap_or_default();
                 if let Some(own) = def.section {
@@ -1002,7 +1051,8 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                 if flow {
                     blocks.extend(ctx.flow.text());
                 }
-                blocks.extend(odfx::index_of(node).map(|(levels, label)| Block::Toc { levels, label }));
+                let x: crate::tocx::TocX = node.attribute((crate::graphics::NS_OMD, "toc")).and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default();
+                blocks.extend(odfx::index_of(node).map(|(levels, label)| Block::Toc { levels, label, x: x.clone() }));
             }
             "frame" => {
                 if let Some(table) = child(node, "table") {
@@ -1160,7 +1210,9 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 m.x.no_italic &= !m.italic;
                 let own = |name: &str| node.attribute((crate::graphics::NS_OMD, name));
                 if let Some(field) = own("field") {
-                    out.push(Inline::Field { field: field.into() });
+                    let text: String = node.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+                    let field = if crate::fieldcode::is_code(field) { crate::fieldcode::from_odt("span", Some(field), &|_| None, &text).unwrap_or_default() } else { field.into() };
+                    out.push(Inline::Field { field });
                     continue;
                 }
                 if let Some(text) = own("text") {
@@ -1228,6 +1280,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             }
             "tab" => out.push(Inline::Tab),
             "line-break" => out.push(Inline::Break),
+            "bookmark-ref" | "text-input" | "word-count" | "character-count" | "user-defined" | "subject" | "keywords" | "description" | "title" if crate::fieldcode::from_odt(node.tag_name().name(), None, &|n| attr(node, n).map(String::from), "").is_some() || node.attribute((crate::graphics::NS_OMD, "field")).is_some() => {
+                let text: String = node.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+                if let Some(field) = crate::fieldcode::from_odt(node.tag_name().name(), node.attribute((crate::graphics::NS_OMD, "field")), &|n| attr(node, n).map(String::from), &text) {
+                    out.push(Inline::Field { field });
+                }
+            }
             "page-number" => out.push(Inline::Field { field: "page".into() }),
             "database-display" => {
                 if let Some(name) = attr(node, "column-name").filter(|n| !n.is_empty()) {
@@ -1282,11 +1340,16 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "annotation" => ctx.threads.start(node, &mut ctx.doc.comments, out),
             "annotation-end" => ctx.threads.end(attr(node, "name")),
             "change-start" => {
-                if let Some((false, change, _)) = attr(node, "change-id").and_then(|id| ctx.changes.get(id)).cloned() {
+                if let Some(was) = attr(node, "change-id").and_then(|id| ctx.formats.get(id)).cloned() {
+                    ctx.open_was = Some(was);
+                } else if let Some((false, change, _)) = attr(node, "change-id").and_then(|id| ctx.changes.get(id)).cloned() {
                     ctx.open_change = Some(change);
                 }
             }
-            "change-end" => ctx.open_change = None,
+            "change-end" => {
+                ctx.open_change = None;
+                ctx.open_was = None;
+            }
             "change" => {
                 if let Some((true, change, removed)) = attr(node, "change-id").and_then(|id| ctx.changes.get(id)).cloned() {
                     for inline in removed {
@@ -1364,6 +1427,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 }
             }
             "custom-shape" | "line" | "rect" | "ellipse" => out.push(drawn_shape(ctx, node)),
+            "bookmark" if attr(node, "name").is_some_and(|n| n.starts_with("__perm")) => {
+                // Ours: an editable range of a protected document.
+                let name = attr(node, "name").unwrap_or("");
+                let field = name.strip_prefix("__permstart:").map(|r| format!("perm:{r}")).or_else(|| name.strip_prefix("__permend:").map(|r| format!("perme:{r}")));
+                out.extend(field.map(|field| Inline::Field { field }));
+            }
             "bookmark" | "bookmark-start" | "bookmark-end" => {
                 if let Some(name) = attr(node, "name").filter(|n| !n.is_empty() && !n.starts_with('_')) {
                     let tag = node.tag_name().name();

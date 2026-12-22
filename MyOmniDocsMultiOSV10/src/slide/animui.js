@@ -14,14 +14,30 @@ import { escapeHtml, pointerDrag } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { pickedParas } from './animparas.js';
+import { fontNames } from '../office/common.js';
 
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const GROUPS = { transition: ['subtle', 'exciting', 'dynamic'], anim: ['basic', 'subtle', 'moderate', 'exciting'], path: ['basic', 'shapes', 'curves'] };
+const GROUPS = { transition: ['subtle', 'exciting', 'dynamic'], anim: ['basic', 'subtle', 'moderate', 'exciting'], path: ['basic', 'shapes', 'curves', 'special'] };
+/** The ways of drawing a path of one's own and their icons. */
+const DRAW_MODES = [['lines', 'slLine'], ['curve', 'slPathCurve'], ['free', 'slDrawPath'], ['scribble', 'slPathScribble']];
+/** Points as a smooth SVG path (Catmull-Rom through every point, written as cubic Béziers). */
+export function smoothPath(points, r = (v) => v) {
+  if (!points.length) return 'M0 0';
+  const p = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
+  let d = `M${r(points[0][0])} ${r(points[0][1])}`;
+  if (points.length === 2) return `${d} L${r(points[1][0])} ${r(points[1][1])}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [a, b, c, n] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
+    d += ` C${r(b[0] + (c[0] - a[0]) / 6)} ${r(b[1] + (c[1] - a[1]) / 6)} ${r(c[0] - (n[0] - b[0]) / 6)} ${r(c[1] - (n[1] - b[1]) / 6)} ${r(c[0])} ${r(c[1])}`;
+  }
+  return d;
+}
 const KIND_ICONS = { entrance: 'slAnimIn', emphasis: 'slAnimStress', exit: 'slAnimOut', path: 'slMotionPath', media: 'slVideo' };
 const TINT = { entrance: '#2e9d5b', emphasis: '#d99a16', exit: '#d0453b', path: '#2f6fd6', media: '#7a5cc7' };
 const REPEATS = ['1', '2', '3', '4', '5', '10', 'click', 'slide'];
-const list = (kind) => { const c = catalogue(); return kind === 'emphasis' ? c.emphasis : kind === 'path' ? c.paths : kind === 'transition' ? c.transitions : kind === 'media' ? [{ id: 'play', g: 'basic' }, { id: 'pause', g: 'basic' }, { id: 'stop', g: 'basic' }] : c.entrance; };
+// (A 3D model comes in by "arrive" and goes by "leave".)
+const list = (kind) => { const c = catalogue(); return kind === 'emphasis' ? c.emphasis : kind === 'path' ? c.paths : kind === 'transition' ? c.transitions : kind === 'media' ? [{ id: 'play', g: 'basic' }, { id: 'pause', g: 'basic' }, { id: 'stop', g: 'basic' }] : c.entrance.filter((x) => x.id !== (kind === 'exit' ? 'arrive' : 'leave')); };
 /** An effect's name. */
 export const effectName = (kind, id) => t(kind === 'transition' ? `slide.tr.${id}` : kind === 'path' ? `slide.path.${id}` : kind === 'media' ? `slide.media.${id}` : `slide.fx.${id}`, null, id);
 const kindOf = (a) => (a.effect === 'path' ? 'path' : a.kind ?? 'entrance');
@@ -135,6 +151,10 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     if (kind === 'path') { a.effect = 'path'; a.option = effect; a.path = fx?.path ?? 'M0 0 L240 0'; a.accel = 0.5; a.decel = 0.5; return a; }
     if (fx?.dirs?.length) a.dir = fx.dirs[0];
     if (fx?.opts?.length) a.option = fx.opts[0];
+    // Effects that go letter by letter, and the face a change of font goes to.
+    if (fx?.by) { a.by = fx.by; a.partDelay = 10; }
+    if (fx?.id === 'colorTypewriter') a.color = '#c00000';
+    if (fx?.id === 'changeFont') a.option = 'Arial';
     return a;
   }
   function add(kind, effect, more = {}) {
@@ -248,15 +268,19 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
 
   function pathMenu(anchor) {
     showMenu([...GROUPS.path.map((g) => ({ label: t(`slide.fxGroup.${g}`), icon: 'slMotionPath', items: list('path').filter((p) => p.g === g).map((p) => ({ label: effectName('path', p.id), flag: `<img class="menu-fx" src="${tilePicture('path', p.id)}" alt=""/>`, run: () => add('path', p.id) })) })), 'sep',
-      ...['free', 'lines'].map((m) => ({ label: t(`slide.path.draw.${m}`), icon: 'slDrawPath', run: () => drawPath(m) }))], anchor);
+      ...DRAW_MODES.map(([m, glyph]) => ({ label: t(`slide.path.draw.${m}`), icon: glyph, run: () => drawPath(m) }))], anchor);
   }
-  /** Draws a path on the slide: by hand, or corner by corner (a double click or Enter ends it). */
+  /**
+   * Draws a path on the slide: by hand (simplified to lines), corner by corner, through points as a smooth
+   * curve, or as a scribble that keeps every turn of the hand (smoothed). A double click or Enter ends the clicked ones.
+   */
   function drawPath(mode) {
     const e = ed();
     const id = e.selection[0];
     const el = e.find(id);
     if (!el) return;
-    app.notify('info', t(mode === 'free' ? 'slide.path.freeHint' : 'slide.path.linesHint'));
+    const clicked = mode === 'lines' || mode === 'curve';
+    app.notify('info', t(clicked ? (mode === 'curve' ? 'slide.path.curveHint' : 'slide.path.linesHint') : 'slide.path.freeHint'));
     const layer = document.createElement('div');
     layer.className = 'path-layer';
     layer.innerHTML = '<svg><path/></svg>';
@@ -264,21 +288,21 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const line = layer.querySelector('path');
     const pts = [];
     const at = (event) => { const p = e.point(event); return [p.x, p.y]; };
-    const show = (extra = []) => line.setAttribute('d', [...pts, ...extra].map((p, i) => `${i ? 'L' : 'M'}${p[0] * e.scale} ${p[1] * e.scale}`).join(''));
+    const show = (extra = []) => { const all = [...pts, ...extra]; line.setAttribute('d', mode === 'curve' || mode === 'scribble' ? smoothPath(all.map(([x, y]) => [x * e.scale, y * e.scale])) : all.map((p, i) => `${i ? 'L' : 'M'}${p[0] * e.scale} ${p[1] * e.scale}`).join('')); };
     const close = (keep) => {
       layer.remove();
       window.removeEventListener('keydown', key, true);
-      if (keep && pts.length > 1) setPath(id, pathFrom(pts, el));
+      if (keep && pts.length > 1) setPath(id, mode === 'curve' ? curveFrom(pts) : mode === 'scribble' ? curveFrom(thin(pts, 4)) : pathFrom(pts, el));
     };
     const key = (event) => { if (event.key === 'Escape' || event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); close(event.key === 'Enter'); } };
     window.addEventListener('keydown', key, true);
     layer.addEventListener('pointerdown', (event) => {
       event.preventDefault(); event.stopPropagation();
-      if (mode === 'lines') { pts.push(at(event)); show(); return; }
+      if (clicked) { pts.push(at(event)); show(); return; }
       pts.push(at(event));
       pointerDrag(event, { threshold: 0, move: (dx, dy, ev) => { const p = at(ev); const q = pts[pts.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 2) { pts.push(p); show(); } }, end: () => close(true) });
     });
-    if (mode === 'lines') {
+    if (clicked) {
       layer.addEventListener('pointermove', (event) => { if (pts.length) show([at(event)]); });
       layer.addEventListener('dblclick', (event) => { event.preventDefault(); close(true); });
     }
@@ -295,6 +319,19 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const [ox, oy] = points[0];
     void el;
     return keep(points).map(([x, y], i) => `${i ? 'L' : 'M'}${Math.round((x - ox) * 10) / 10} ${Math.round((y - oy) * 10) / 10}`).join(' ');
+  }
+  /** Every point at least `gap` from the one kept before it (and the last one). */
+  function thin(points, gap) {
+    const out = [points[0]];
+    for (const p of points.slice(1)) { const q = out[out.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= gap) out.push(p); }
+    const last = points[points.length - 1];
+    if (out[out.length - 1] !== last) out.push(last);
+    return out;
+  }
+  /** A smooth curve through points (Catmull-Rom as cubic Béziers), relative to the first point. */
+  function curveFrom(points) {
+    const [ox, oy] = points[0];
+    return smoothPath(points.map(([x, y]) => [x - ox, y - oy]), (v) => Math.round(v * 10) / 10);
   }
   function setPath(id, path) {
     const e = ed();
@@ -419,7 +456,7 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const marks = e.slide.elements.filter((x) => x.media?.bookmarks?.length).flatMap((x) => x.media.bookmarks.map((b) => same(`${x.id}|${b.name}`, `${x.name || t('slide.type.media')}: ${b.name}`)));
     const starts = a.onClick ? (a.bookmark ? `${a.onClick}|${a.bookmark}` : a.onClick) : '';
     const repeat = a.until || String(a.repeat && a.repeat > 1 ? a.repeat : 1);
-    const colour = kind === 'emphasis' && (fx?.color || fx?.id === 'colorPulse');
+    const colour = (kind === 'emphasis' && (fx?.color || fx?.id === 'colorPulse')) || fx?.id === 'colorTypewriter';
     const build = el.type === 'chart' ? [['', t('slide.build.all')], ...['series', 'category', 'seriesPoint', 'categoryPoint'].map((b) => [b, t(`slide.build.${b}`)])] : el.type === 'diagram' ? [['', t('slide.build.all')], ['node', t('slide.build.node')]] : null;
     const paras = el.text?.paragraphs ?? [];
     const paraList = paras.map((p, i) => [String(i), `${i + 1}. ${(p.runs ?? []).map((r) => r.text ?? '').join('').trim().slice(0, 28)}`]);
@@ -431,6 +468,7 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
         row(KIND_ICONS[kind], t('slide.effect'), kind === 'path' ? select('anPath', a.option || 'custom', [['custom', t('slide.path.custom')], ...list('path').map((p) => [p.id, effectName('path', p.id)])]) : select('anEffect', a.effect, list(kind).map((x) => [x.id, effectName(kind, x.id)]))),
         fx?.dirs?.length ? row('chevronRight', t('slide.direction'), select('anDir', a.dir || fx.dirs[0], fx.dirs.map((d) => [d, t(`slide.dir.${d}`)]))) : '',
         fx?.opts?.length && kind !== 'path' ? row('list', t('slide.effectOption'), select('anOption', a.option || fx.opts[0], fx.opts.map((o) => [o, t(`slide.opt.${o}`, null, o)]))) : '',
+        fx?.id === 'changeFont' ? row('font', t('slide.changeFontTo'), select('anOption', a.option || 'Arial', [...new Set([a.option || 'Arial', ...fontNames(app)])].map((f) => [f, f]))) : '',
         fx?.turn ? row('rotateRight', t('slide.turnBy'), num('anAmount', a.amount || fx.turn, -3600, 3600, 15, '°')) : '',
         fx?.scale || fx?.font ? row('zoomIn', t('slide.sizeBy'), num('anAmount', a.amount || fx.scale || fx.font, 1, 1000, 10, '%')) : '',
         fx?.opacity !== undefined ? row('opacity', t('slide.transparency'), num('anAmount', a.amount || fx.opacity, 0, 100, 5, '%')) : '',
@@ -464,12 +502,12 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     let kind = panelState.animKind;
     if (kind === 'media' && el?.type !== 'media') kind = 'entrance';
     const kinds = ['entrance', 'emphasis', 'exit', 'path', ...(el?.type === 'media' ? ['media'] : [])];
-    const groups = kind === 'path' ? GROUPS.path : GROUPS.anim;
+    const groups = kind === 'path' ? GROUPS.path : el?.type === 'model3d' ? ['model', ...GROUPS.anim] : GROUPS.anim;
     const item = current(e);
     const shownKind = item ? kindOf(item.a) : '';
     const active = item && shownKind === kind ? (kind === 'path' ? item.a.option : item.a.effect) : '';
     return [
-      el ? section('slAnimation', t('slide.addAnimation'), `${seg('animKind', kind, kinds.map((k) => [k, KIND_ICONS[k], t(`slide.anim.${k}`)]))}<div class="fx-gallery ${kind}">${gallery(kind, (id) => `anim:${kind}:${id}`, groups, active)}</div>${kind === 'path' ? actions([['drawPath:free', 'slDrawPath', t('slide.path.draw.free')], ['drawPath:lines', 'slLine', t('slide.path.draw.lines')]]) : ''}`) : empty('slAnimation', t('slide.selectForAnimation')),
+      el ? section('slAnimation', t('slide.addAnimation'), `${seg('animKind', kind, kinds.map((k) => [k, KIND_ICONS[k], t(`slide.anim.${k}`)]))}<div class="fx-gallery ${kind}">${gallery(kind, (id) => `anim:${kind}:${id}`, groups, active)}</div>${kind === 'path' ? actions(DRAW_MODES.map(([m, glyph]) => [`drawPath:${m}`, glyph, t(`slide.path.draw.${m}`)])) : ''}`) : empty('slAnimation', t('slide.selectForAnimation')),
       section('slAnimPane', t('slide.animationPane'), pane(e)),
       item ? options(e, item) : '',
     ].join('');
@@ -561,7 +599,7 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     patch(e, item, (a) => {
       if (FIELDS[key]) { if (value) a[FIELDS[key]] = value; else delete a[FIELDS[key]]; return; }
       if (NUMBERS[key]) { const [name, per] = NUMBERS[key]; a[name] = (n || 0) / per; return; }
-      if (key === 'anEffect') { const f = fresh(kindOf(a), value); for (const k of ['dir', 'option', 'amount', 'color']) delete a[k]; Object.assign(a, { effect: f.effect, duration: f.duration, ...(f.dir ? { dir: f.dir } : {}), ...(f.option ? { option: f.option } : {}) }); }
+      if (key === 'anEffect') { const f = fresh(kindOf(a), value); for (const k of ['dir', 'option', 'amount', 'color']) delete a[k]; Object.assign(a, { effect: f.effect, duration: f.duration, ...(f.dir ? { dir: f.dir } : {}), ...(f.option ? { option: f.option } : {}), ...(f.color ? { color: f.color } : {}), ...(f.by ? { by: f.by, partDelay: f.partDelay } : {}) }); }
       if (key === 'anPath' && value !== 'custom') { a.option = value; a.path = effectOf('path', value)?.path ?? a.path; }
       if (key === 'anReverse') { if (checked) a.reverse = true; else delete a.reverse; }
       if (key === 'anRewind') { if (checked) a.rewind = true; else delete a.rewind; }
@@ -583,7 +621,7 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     'sl.transition': C('slide.transition', 'slTransition', () => { panelState.right = 'transition'; app.showPanel('right'); }),
     'sl.animation': C('slide.animation', 'slAnimation', (arg) => { const v = given(arg); if (v) add(v.kind, v.effect, v.more ?? {}); panelState.right = 'animation'; app.showPanel('right'); app.renderPanels('right'); ed().drawSelection(); }, { enabled: hasSel }),
     'sl.motionPath': C('slide.motionPath', 'slMotionPath', (arg) => (given(arg) ? add('path', given(arg).path) : pathMenu(app.anchor('sl.motionPath'))), { enabled: hasSel }),
-    'sl.drawPath': C('slide.drawPath', 'slDrawPath', (arg) => (given(arg) ? setPath(ed().selection[0], given(arg).path) : drawPath('free')), { enabled: hasSel }),
+    'sl.drawPath': C('slide.drawPath', 'slDrawPath', (arg) => (given(arg) ? setPath(ed().selection[0], given(arg).path) : drawPath(DRAW_MODES.some(([m]) => m === arg) ? arg : 'free')), { enabled: hasSel }),
     'sl.animationPane': C('slide.animationPane', 'slAnimPane', () => { panelState.right = 'animation'; app.showPanel('right'); app.renderPanels('right'); ed().drawSelection(); }),
     'sl.previewSlide': C('slide.previewSlide', 'slPreview', async () => { const e = ed(); await previewTransition(e); await previewAnimation(e); }, { enabled: () => has() && !ed().masterMode && ((ed().slide?.transition?.type ?? 'none') !== 'none' || order(ed()).length > 0) }),
     'sl.removeAnimations': C('slide.removeAnimations', 'slAnimRemove', () => removeAll(), { enabled: () => has() && order(ed()).length > 0 }),

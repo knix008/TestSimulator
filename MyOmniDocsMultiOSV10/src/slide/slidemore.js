@@ -10,6 +10,9 @@ import { trimPlayer } from './clip.js';
 import { chartCategories, setChartData } from './chartdata.js';
 import { newId, walk } from './slideeditor.js';
 import { objectFile } from './insertplus.js';
+import { diagramGap } from './diagramgap.js';
+import { normalizeStyle } from './tablestyles.js';
+import { openSlideTableStyles, LOOK_FLAGS } from './tablestylewindow.js';
 import { section, row, select, toggle, num, actions, empty } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt, SLIDE_EXT } from '../office/common.js';
 import { PRESETS } from '../ui/equationwindow.js';
@@ -20,12 +23,11 @@ import { icon, hasIcon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const CATEGORIES = ['list', 'process', 'cycle', 'hierarchy', 'relationship', 'matrix', 'pyramid'];
-const CATEGORY_ICONS = { list: 'slDgList', process: 'slDgProcess', cycle: 'slDgCycle', hierarchy: 'slDgHierarchy', relationship: 'slDgRelationship', matrix: 'slDgMatrix', pyramid: 'slDgPyramid' };
+const CATEGORIES = ['list', 'process', 'cycle', 'hierarchy', 'relationship', 'matrix', 'pyramid', 'picture'];
+const CATEGORY_ICONS = { list: 'slDgList', process: 'slDgProcess', cycle: 'slDgCycle', hierarchy: 'slDgHierarchy', relationship: 'slDgRelationship', matrix: 'slDgMatrix', pyramid: 'slDgPyramid', picture: 'slDgPicture' };
 const DIAGRAM_COLORS = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'colorful', 'dark', 'light'];
 const DIAGRAM_STYLES = ['flat', 'subtle', 'intense', 'outline', 'gradient'];
 const ACTIONS = [['#next', 'actionButtonForwardNext'], ['#prev', 'actionButtonBackPrevious'], ['#first', 'actionButtonBeginning'], ['#last', 'actionButtonEnd'], ['#end', 'actionButtonReturn'], ['#home', 'actionButtonHome']];
-const TABLE_STYLES = ['medium2-accent1', 'medium2-accent2', 'medium2-accent3', 'medium2-accent4', 'medium2-accent5', 'medium2-accent6', 'medium2-accent0', 'light1-accent1', 'light1-accent2', 'light1-accent3', 'light1-accent4', 'light1-accent5', 'light1-accent6', 'none'];
 const GALLERY_ICONS = ['home', 'user', 'star', 'slIcHeart', 'check', 'clock', 'calendar', 'slIcMail', 'slIcPhone', 'globe', 'lock', 'key', 'search', 'gear', 'chartIcon', 'bulb', 'flag', 'slIcBell', 'slIcCamera', 'picture', 'slIcMusic', 'slIcCloud', 'comment', 'hyperlink', 'tag', 'info', 'warning', 'question', 'folder', 'file', 'slIcShield', 'slIcRocket', 'slIcTarget', 'slIcTrophy', 'slIcGift', 'slIcCart', 'money', 'slIcPin', 'sun', 'moon', 'slIcLeaf', 'slIcPlane', 'database', 'server', 'hourglass', 'percent', 'sparkles', 'eye'];
 const MEDIA_EXT = { video: ['mp4', 'webm', 'ogv', 'mov', 'm4v'], audio: ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'weba'] };
 const MIME = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', weba: 'audio/webm' };
@@ -75,7 +77,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     const v = given(arg);
     if (v) { await insertDiagram(v.layout ?? 'basicBlockList', v.colors, v.style); return; }
     const info = await diagramLayouts();
-    const tiles = (cat) => info.layouts.filter((l) => l.category === cat).map((l, i) => `<button type="button" class="dg-tile ${cat === 'list' && i === 0 ? 'active' : ''}" data-layout="${l.id}" title="${escapeHtml(t(`slide.dg.${l.id}`, null, l.id))}">${icon(CATEGORY_ICONS[cat])}<span>${escapeHtml(t(`slide.dg.${l.id}`, null, l.id))}</span></button>`).join('');
+    const tiles = (cat) => info.layouts.filter((l) => l.category === cat).map((l, i) => `<button type="button" class="dg-tile ${cat === 'list' && i === 0 ? 'active' : ''}" data-layout="${l.id}" title="${escapeHtml(t(`slide.dg.${l.id}`, null, l.id))}"><i class="dg-thumb" data-thumb="${l.id}">${icon(CATEGORY_ICONS[cat])}</i><span>${escapeHtml(t(`slide.dg.${l.id}`, null, l.id))}</span></button>`).join('');
     const picked = await bodyDialog({
       title: t('slide.diagram'), glyph: 'slDiagram', width: 720,
       body: `<div class="dg-gallery">${CATEGORIES.map((cat) => `<div class="dg-cat"><h4>${icon(CATEGORY_ICONS[cat])}<span>${escapeHtml(t(`slide.dgCat.${cat}`))}</span></h4><div class="dg-tiles">${tiles(cat)}</div></div>`).join('')}</div>${formRows([
@@ -85,10 +87,28 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
       onMount: (box) => {
         box.addEventListener('click', (event) => { const b = event.target.closest('[data-layout]'); if (!b) return; box.querySelectorAll('.dg-tile').forEach((x) => x.classList.toggle('active', x === b)); });
         box.addEventListener('dblclick', (event) => { if (event.target.closest('[data-layout]')) box.closest('.popup')?.querySelector('[data-dialog-button="ok"]')?.click(); });
+        drawThumbs(box);
       },
       read: (box) => ({ layout: box.querySelector('.dg-tile.active')?.dataset.layout ?? 'basicBlockList', colors: box.querySelector('[data-dg="colors"]').value, style: box.querySelector('[data-dg="style"]').value }),
     });
     if (picked) await insertDiagram(picked.layout, picked.colors, picked.style);
+  }
+  /** Small pictures of the layouts in the gallery, drawn from their samples (one after another). */
+  const thumbs = new Map();
+  async function drawThumbs(box) {
+    const e = ed();
+    for (const slot of box.querySelectorAll('[data-thumb]')) {
+      const id = slot.dataset.thumb;
+      try {
+        if (!thumbs.has(id)) {
+          const sample = await app.core('slide.diagramSample', { layout: id, lang: lang() });
+          thumbs.set(id, await app.core('slide.layoutDiagram', { diagram: sample, x: 0, y: 0, w: 160, h: 100, theme: e?.pres.theme, lang: lang(), id: `t${id}` }));
+        }
+        if (!slot.isConnected) return;
+        const els = thumbs.get(id);
+        slot.innerHTML = slideHtml({ width: 160, height: 100, theme: e?.pres.theme, slides: [] }, { id: 'thumb', background: { type: 'solid', color: e?.pres.theme?.colors?.lt1 ?? '#ffffff' }, elements: els.map((x) => ({ ...x, text: x.text ? { ...x.text, paragraphs: [] } : x.text })), hideMaster: true }, 48);
+      } catch { /* the icon stays */ }
+    }
   }
   async function diagramLayoutMenu(anchor) {
     const info = await diagramLayouts();
@@ -144,6 +164,9 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     e.diagramNode = i;
     return updateDiagram(`diagram.${op}`, { nodes });
   }
+
+  // Text to a diagram, pictures to a picture diagram, a diagram to shapes or text (diagramgap.js).
+  const diagramMore = diagramGap(app, { ed, hasSel, C, dataUrl, layoutDiagram, diagramLayouts, categories: CATEGORIES, categoryIcons: CATEGORY_ICONS, updateDiagram });
 
   // ───────────────────────── sections, comments
 
@@ -234,7 +257,9 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     e.change('summaryZoom', () => {
       const title = e.slide.elements.find((x) => x.placeholder === 'title');
       if (title?.text?.paragraphs?.[0]) title.text.paragraphs = [{ ...title.text.paragraphs[0], runs: [{ ...(title.text.paragraphs[0].runs?.[0] ?? {}), text: t('slide.summaryTitle') }] }];
-      targets.forEach((id, k) => e.slide.elements.push({ id: newId(), type: 'zoom', zoom: id, x: left + (k % cols) * (w + gap), y: top + Math.floor(k / cols) * (h + gap), w, h, line: { color: e.pres.theme?.colors?.accent1 ?? '#4472c4', width: 1.5 } }));
+      // Each zoom shows a section (or a slide) and comes back to the summary when it ends.
+      const ends = new Map(starts.map((s, k) => [e.pres.slides[s]?.id, e.pres.slides[(starts[k + 1] ?? e.pres.slides.length) - 1]?.id]));
+      targets.forEach((id, k) => e.slide.elements.push({ id: newId(), type: 'zoom', zoom: id, zoomSummary: true, zoomBack: true, ...(ends.get(id) && ends.get(id) !== id ? { zoomEnd: ends.get(id) } : {}), x: left + (k % cols) * (w + gap), y: top + Math.floor(k / cols) * (h + gap), w, h, line: { color: e.pres.theme?.colors?.accent1 ?? '#4472c4', width: 1.5 } }));
     });
     app.refresh();
   }
@@ -325,13 +350,14 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     const svg = icon(name).replace(/<svg\b[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">`).replace(/currentColor/g, color);
     return e.insert({ type: 'image', w: 96, h: 96, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`, name, alt: t(`slide.icon.${name}`, null, name) }, { label: 'icon' });
   }
-  function tableStyleMenu(anchor) {
-    const current = sel()?.table?.style;
-    const theme = ed()?.pres.theme?.colors ?? {};
-    const swatch = (id) => { const [, kind, n] = /^(medium2|light1|none)(?:-accent(\d))?/.exec(id) ?? []; const c = n === '0' ? theme.dk1 : theme[`accent${n}`]; return `<span class="menu-swatch" style="display:inline-block;width:14px;height:14px;border:1px solid #8888;border-radius:2px;background:${kind === 'none' ? 'transparent' : kind === 'light1' ? `linear-gradient(${c} 0 2px, #fff 2px)` : c ?? '#888'}"></span>`; };
-    showMenu(TABLE_STYLES.map((id) => ({ label: t(`slide.tableStyle.${id.split('-')[0]}`, { n: id.split('accent')[1] ?? '' }), flag: swatch(id), checked: current === id ? true : undefined, run: () => setTableStyle(id) })), anchor);
+  /** The style gallery: every built-in design drawn in the theme, with the parts it shows. */
+  async function tableStyleMenu() {
+    const x = sel()?.table;
+    if (!x) return;
+    const v = await openSlideTableStyles({ style: x.style || 'medium2-accent1', theme: ed().pres.theme, look: { firstRow: x.firstRow, lastRow: x.lastRow, firstCol: x.firstCol, lastCol: x.lastCol, bandRows: x.bandRows, bandCols: x.bandCols } });
+    if (v) setTableStyle(v.style, v.look);
   }
-  const setTableStyle = (id) => ed().updateSelected('tableStyle', (x) => { if (x.table) x.table.style = id; });
+  const setTableStyle = (id, look = null) => ed().updateSelected('tableStyle', (x) => { if (!x.table) return; if (id) x.table.style = normalizeStyle(id); for (const [k, on] of Object.entries(look ?? {})) if (LOOK_FLAGS.some(([, f]) => f === k)) x.table[k] = Boolean(on); });
   /** The chart's data as a sheet: series in rows, categories in columns. */
   async function chartData(arg) {
     const e = ed(); const el = sel();
@@ -473,6 +499,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     'sl.diagramDeleteNode': C('slide.diagramDeleteNode', 'slNodeDelete', () => nodeOp('delete'), { enabled: isDiagram }),
     'sl.diagramPromote': C('slide.diagramPromote', 'slNodePromote', () => nodeOp('promote'), { enabled: isDiagram }),
     'sl.diagramDemote': C('slide.diagramDemote', 'slNodeDemote', () => nodeOp('demote'), { enabled: isDiagram }),
+    ...diagramMore.commands,
     'sl.hideMaster': C('slide.hideMaster', 'slHideMaster', () => ed().setSlide('hideMaster', { hideMaster: !ed().slide.hideMaster }), { enabled: () => has() && !ed().masterMode, checked: () => has() && Boolean(ed().slide?.hideMaster) }),
     'sl.addSection': C('slide.addSection', 'slSectionAdd', (arg) => addSection(arg), { enabled: () => has() && !ed().masterMode }),
     'sl.renameSection': C('slide.renameSection', 'slSectionRename', (arg) => renameSection(arg), { enabled: () => has() && Boolean(sectionAt(ed())) }),
@@ -489,7 +516,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     'sl.spelling': C('slide.spelling', 'spellcheck', () => { app.run('spellcheck'); }, { checked: () => Boolean(app.spellcheck?.()) }),
     'sl.equation': C('slide.equation', 'slEquation', (arg) => equation(arg)),
     'sl.icons': C('slide.icons', 'slIcons', (arg) => (given(arg) ? insertIcon(given(arg).name) : iconMenu(app.anchor('sl.icons')))),
-    'sl.tableStyle': C('slide.tableStyle', 'slTableStyle', (arg) => (given(arg) ? setTableStyle(given(arg).style) : tableStyleMenu(app.anchor('sl.tableStyle'))), { enabled: () => hasSel() && sel()?.type === 'table' }),
+    'sl.tableStyle': C('slide.tableStyle', 'slTableStyle', (arg) => (given(arg) ? setTableStyle(given(arg).style, given(arg).look) : tableStyleMenu()), { enabled: () => hasSel() && sel()?.type === 'table' }),
     'sl.chartData': C('slide.chartDataSheet', 'slChartData', (arg) => chartData(arg), { enabled: () => hasSel() && sel()?.type === 'chart' }),
     'sl.photoAlbum': C('slide.photoAlbum', 'slPhotoAlbum', (arg) => photoAlbum(arg)),
     'sl.reuseSlides': C('slide.reuseSlides', 'slReuse', (arg) => reuseSlides(arg)),
@@ -514,6 +541,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
         row('slDiagramColors', t('slide.dgColors'), select('dgColors', d.colors ?? 'accent1', DIAGRAM_COLORS.map((c) => [c, t(`slide.dgColor.${c}`)]), 'slDiagramColors')),
         row('slShapes', t('slide.dgStyle'), select('dgStyle', d.style ?? 'flat', DIAGRAM_STYLES.map((c) => [c, t(`slide.dgLook.${c}`)]), 'slShapes')),
         actions([['sl.diagramText', 'slDiagramText', t('slide.diagramText')], ['sl.diagramAddNode', 'slNodeAdd', t('slide.diagramAddNode')], ['sl.diagramDeleteNode', 'slNodeDelete', t('slide.diagramDeleteNode')], ['sl.diagramPromote', 'slNodePromote', t('slide.diagramPromote')], ['sl.diagramDemote', 'slNodeDemote', t('slide.diagramDemote')]]),
+        actions([['sl.diagramPicture', 'dgNodePicture', t('slide.diagramPicture')], ['sl.diagramToShapes', 'dgToShapes', t('slide.diagramToShapes')], ['sl.diagramToText', 'dgToText', t('slide.diagramToText')]]),
       ].join(''));
     }
     if (el.type === 'media') {

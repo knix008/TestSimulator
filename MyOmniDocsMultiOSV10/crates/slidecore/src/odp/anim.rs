@@ -157,7 +157,7 @@ fn effect(s: &mut String, e: &Step, node: &str, size: (f64, f64)) {
         esc(&name)
     );
     let usual = |f: &effects::Effect| f.dirs.first().or(f.opts.first()).cloned().unwrap_or_default();
-    let sub = fx.map_or(String::new(), |f| [&a.option, &a.dir].into_iter().find(|v| !v.is_empty()).cloned().unwrap_or_else(|| usual(f)));
+    let sub = fx.filter(|f| f.id != "changeFont").map_or(String::new(), |f| [&a.option, &a.dir].into_iter().find(|v| !v.is_empty()).cloned().unwrap_or_else(|| usual(f)));
     if !sub.is_empty() {
         let _ = write!(s, r#" presentation:preset-sub-type="{}""#, esc(to_sub(&sub)));
     }
@@ -237,6 +237,9 @@ fn emphasis(s: &mut String, a: &Anim, fx: &effects::Effect, head: &str) {
         };
         let c = if a.color.is_empty() { "#c00000" } else { &a.color };
         let _ = write!(s, r#"<anim:animateColor{head} smil:attributeName="{name}" smil:to="{}" anim:color-interpolation="rgb"/>"#, util::norm_color(c));
+    }
+    if fx.id == "changeFont" {
+        let _ = write!(s, r#"<anim:set{head} smil:attributeName="font-family" smil:to="{}"/>"#, esc(if a.option.is_empty() { "Arial" } else { &a.option }));
     }
     let style = fx.id == "fontStyle";
     let looks = [
@@ -432,6 +435,7 @@ fn read_effect<'a>(n: Node<'a, '_>, size: (f64, f64)) -> Option<(&'a str, Anim)>
                 }
             }
             ("set", "opacity") => a.amount = num.map_or(0.0, |v| util::round2((1.0 - v) * 100.0)),
+            ("set", "font-family") if a.effect == "changeFont" => a.option = to.to_string(),
             ("animate", "font-size") => a.amount = num.map_or(0.0, |v| util::round2(v * 100.0)),
             _ => {}
         }

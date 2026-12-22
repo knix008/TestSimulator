@@ -162,6 +162,18 @@ pub fn effect_rpr(effect: &str) -> String {
     look_rpr(&Value::Object(look))
 }
 
+/// Raised or cut-in letters as the run's old switches ("" none).
+pub fn relief_rpr(effect: &str) -> &'static str {
+    if effect.is_empty() {
+        return "";
+    }
+    match Effect::parse(effect).relief.as_str() {
+        "emboss" => "<w:emboss/>",
+        "engrave" => "<w:imprint/>",
+        _ => "",
+    }
+}
+
 pub fn read_effect(rpr: Node) -> String {
     let mut e = Effect::default();
     if let Some(look) = read_look(rpr) {
@@ -177,6 +189,11 @@ pub fn read_effect(rpr: Node) -> String {
     }
     if e.shadow.is_none() && old("shadow") {
         e.shadow = Some(("#808080".into(), 1.0, 1.0, 0.0));
+    }
+    if old("emboss") {
+        e.relief = "emboss".into();
+    } else if old("imprint") {
+        e.relief = "engrave".into();
     }
     e.text()
 }
@@ -352,6 +369,49 @@ pub fn control_start(c: &Control, value: &str) -> String {
 
 pub const CONTROL_END: &str = "</w:sdtContent></w:sdt>";
 
+/// The start of an older form field up to its result (FORMTEXT, FORMCHECKBOX, FORMDROPDOWN); the end is
+/// FORM_END. `value`: its text. A check box has no result: its runs are left out.
+pub fn form_field_start(c: &Control, value: &str) -> String {
+    let mut ff = String::new();
+    let name: String = c.title.chars().filter(|ch| !ch.is_whitespace()).take(20).collect();
+    let _ = write!(ff, r#"<w:name w:val="{}"/><w:enabled/><w:calcOnExit w:val="0"/>"#, esc(&name));
+    if !c.prompt.is_empty() {
+        let _ = write!(ff, r#"<w:helpText w:type="text" w:val="{}"/>"#, esc(&c.prompt));
+    }
+    let instr = match c.kind.as_str() {
+        "checkbox" => {
+            let size = if c.size > 0.0 { format!(r#"<w:size w:val="{}"/>"#, (c.size * 2.0).round() as u32) } else { "<w:sizeAuto/>".into() };
+            let _ = write!(ff, r#"<w:checkBox>{size}<w:default w:val="{}"/><w:checked w:val="{}"/></w:checkBox>"#, u8::from(c.default_checked), u8::from(c.checked));
+            "FORMCHECKBOX"
+        }
+        "dropdown" | "combo" => {
+            let at = c.items.iter().position(|i| i == value).unwrap_or(0);
+            let entries: String = c.items.iter().take(25).map(|i| format!(r#"<w:listEntry w:val="{}"/>"#, esc(i))).collect();
+            let _ = write!(ff, r#"<w:ddList><w:result w:val="{at}"/><w:default w:val="0"/>{entries}</w:ddList>"#);
+            "FORMDROPDOWN"
+        }
+        _ => {
+            let kind = if c.kind == "date" { "date" } else if c.text_type.is_empty() { "regular" } else { c.text_type.as_str() };
+            let mut input = format!(r#"<w:type w:val="{kind}"/>"#);
+            if !c.default_text.is_empty() {
+                let _ = write!(input, r#"<w:default w:val="{}"/>"#, esc(&c.default_text));
+            }
+            if c.max_len > 0 {
+                let _ = write!(input, r#"<w:maxLength w:val="{}"/>"#, c.max_len);
+            }
+            if !c.format.is_empty() {
+                let _ = write!(input, r#"<w:format w:val="{}"/>"#, esc(&c.format));
+            }
+            let _ = write!(ff, "<w:textInput>{input}</w:textInput>");
+            "FORMTEXT"
+        }
+    };
+    let result = if c.kind == "checkbox" { String::new() } else { r#"<w:r><w:fldChar w:fldCharType="separate"/></w:r>"#.to_string() };
+    format!(r#"<w:r><w:fldChar w:fldCharType="begin"><w:ffData>{ff}</w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> {instr} </w:instrText></w:r>{result}"#)
+}
+
+pub const FORM_END: &str = r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#;
+
 /// The date in text with year, month and day as numbers in that order ("2026-12-19", "2026년 12월 19일").
 pub fn iso_date(value: &str) -> Option<String> {
     let n: Vec<u32> = value.split(|c: char| !c.is_ascii_digit()).filter_map(|p| p.parse().ok()).collect();
@@ -435,19 +495,24 @@ pub fn read_control(pr: Node, prompts: &[(String, String)]) -> Option<Control> {
 /// The control of an older form field (w:ffData): text, check box or drop-down.
 pub fn read_form_field(ff: Node) -> Control {
     let title = child_val(ff, "name").unwrap_or("").to_string();
-    let mut c = Control { title, prompt: child_val(ff, "helpText").or_else(|| child_val(ff, "statusText")).unwrap_or("").into(), ..Default::default() };
+    let mut c = Control { title, prompt: child_val(ff, "helpText").or_else(|| child_val(ff, "statusText")).unwrap_or("").into(), legacy: true, ..Default::default() };
     if let Some(b) = child(ff, "checkBox") {
         c.kind = "checkbox".into();
-        c.checked = util::on_off(b, "checked").or_else(|| util::on_off(b, "default")).unwrap_or(false);
+        c.default_checked = util::on_off(b, "default").unwrap_or(false);
+        c.checked = util::on_off(b, "checked").unwrap_or(c.default_checked);
+        // (Half points.)
+        c.size = child_val(b, "size").and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| v / 2.0);
     } else if let Some(d) = child(ff, "ddList") {
         c.kind = "dropdown".into();
         c.items = children(d, "listEntry").filter_map(|e| attr(e, "val")).map(String::from).collect();
     } else {
         let input = child(ff, "textInput");
-        c.kind = if input.and_then(|i| child_val(i, "type")) == Some("date") { "date".into() } else { "text".into() };
-        if c.kind == "date" {
-            c.format = input.and_then(|i| child_val(i, "format")).unwrap_or("").into();
-        }
+        let kind = input.and_then(|i| child_val(i, "type")).unwrap_or("regular");
+        c.kind = if kind == "date" { "date".into() } else { "text".into() };
+        c.format = input.and_then(|i| child_val(i, "format")).unwrap_or("").into();
+        c.text_type = if matches!(kind, "number" | "currentDate" | "currentTime" | "calculated") { kind.into() } else { String::new() };
+        c.max_len = input.and_then(|i| child_val(i, "maxLength")).and_then(|v| v.parse().ok()).unwrap_or(0);
+        c.default_text = input.and_then(|i| child_val(i, "default")).unwrap_or("").into();
     }
     c
 }

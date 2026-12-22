@@ -33,6 +33,11 @@ export default {
   'tableGrid.hint': '끌어서 행과 열 수를 고르세요', 'tableGrid.size': '{rows} × {cols} 표',
   'cmd.picture': '그림…', 'cmd.insertTable': '표…', 'cmd.shapes': '도형', 'cmd.textBox': '글상자', 'cmd.link': '링크…', 'cmd.unlink': '링크 제거', 'cmd.bookmark': '책갈피…',
   'cmd.crossRef': '상호 참조…', 'cmd.equation': '수식…', 'cmd.editEquation': '수식 편집…', 'cmd.symbol': '기호…', 'cmd.hrule': '가로줄', 'cmd.pageBreak': '쪽 나누기', 'cmd.manageSources': '자료 관리…', 'cmd.citation': '인용 삽입…', 'cmd.bibliography': '참고 문헌', 'submenu.references': '인용과 참고 문헌', 'cite.bibliography': '참고 문헌', 'cite.noCitations': '아직 인용이 없습니다. 삽입 → 인용과 참고 문헌 → 인용 삽입…으로 넣습니다.', 'cite.addFirst': '먼저 인용할 책·논문·웹 페이지를 자료로 추가하세요.', 'cite.source': '자료', 'cite.pages': '쪽', 'cite.style.apa': '스타일: APA', 'cite.style.mla': '스타일: MLA', 'cite.style.chicago': '스타일: Chicago', 'cite.style.ieee': '스타일: IEEE', 'sources.dialog': '자료', 'sources.none': '아직 자료가 없습니다.', 'sources.pick': '왼쪽에서 자료를 고르거나 추가하세요.', 'sources.add': '자료 추가', 'sources.delete': '삭제', 'sources.kind': '종류', 'sources.kind.book': '책', 'sources.kind.article': '학술지 논문', 'sources.kind.website': '웹 페이지', 'sources.kind.report': '보고서', 'sources.kind.other': '기타', 'sources.author': '저자', 'sources.authorHint': '성, 이름; 성, 이름', 'sources.title': '제목', 'sources.year': '연도', 'sources.publisher': '출판사', 'sources.city': '도시', 'sources.journal': '학술지 / 사이트', 'sources.volume': '권', 'sources.issue': '호', 'sources.pages': '쪽', 'sources.url': '주소(URL)', 'sources.tag': '태그: {tag}', 'sources.noAuthor': '저자 없음', 'sources.noTitle': '제목 없음', 'cmd.markIndex': '색인 항목 표시…', 'cmd.insertIndex': '색인', 'index.title': '색인', 'index.empty': '아직 색인 항목이 없습니다. 낱말을 선택하고 삽입 → 색인 항목 표시…를 쓰세요.', 'index.entry': '항목', 'index.sub': '하위 항목', 'index.markNote': '선택한 글자 끝에 항목이 표시됩니다. 삽입 → 색인은 모든 항목을 쪽 번호와 함께 모읍니다.', 'cmd.caption': '캡션…', 'cmd.figureList': '그림 목차…', 'caption.label': '레이블', 'caption.text': '캡션', 'caption.figure': '그림', 'caption.table': '표', 'caption.equation': '수식', 'figures.title': '그림 목차', 'figures.empty': '레이블이 {label}인 캡션이 아직 없습니다. 삽입 → 캡션…으로 넣습니다.', 'cmd.modifyStyle': '스타일 수정…', 'cmd.updateStyle': '선택 영역에 맞게 스타일 업데이트', 'styleEdit.title': '스타일 수정: {name}', 'styleEdit.note': '이 스타일의 모든 문단이 바뀝니다. 문단에 직접 준 서식은 그대로입니다.', 'styleEdit.asIs': '기본값', 'styleEdit.asIsPt': '기본값(pt)', 'styleEdit.on': '켜기', 'styleEdit.off': '끄기', 'styleEdit.reset': '기본 모양으로 되돌리기', 'styleEdit.updated': '{name} 스타일이 선택한 문단처럼 바뀌었습니다.', 'cmd.tabs': '탭…', 'tabs.title': '탭', 'tabs.position': '위치', 'tabs.alignment': '맞춤', 'tabs.leader': '채움선', 'tabs.remove': '이 탭 정지 삭제', 'tabs.add': '탭 정지 추가', 'tabs.clear': '모두 지우기', 'tabs.none': '자체 탭 정지가 없습니다.', 'tabs.note': '자체 탭 정지가 없으면 탭은 다음 {n} {unit} 위치로 갑니다. 위치는 왼쪽 여백에서 잽니다.', 'tabs.kind.left': '왼쪽', 'tabs.kind.center': '가운데', 'tabs.kind.right': '오른쪽', 'tabs.kind.decimal': '소수점', 'tabs.leader.none': '없음', 'tabs.leader.dot': '. . . . . .', 'tabs.leader.hyphen': '- - - - - -', 'tabs.leader.underscore': '______', 'insp.tabs': '탭 정지', 'ruler.tabKind': '눈금자가 추가할 탭 종류: {kind} (누르면 바뀜)', 'ruler.tab': '{kind} 탭: {value}. 끌어서 옮기고, 눈금자 밖으로 끌면 삭제합니다.', 'ruler.addTab': '누르면 탭 정지를 추가합니다', 'cmd.sectionBreak': '구역 나누기(다음 쪽)', 'cmd.sectionBreakContinuous': '구역 나누기(이어서)', 'insp.continuous': '같은 쪽에서 시작', 'insp.sectionNote': '구역 {n}/{total}: 이 설정은 커서가 있는 구역에 적용됩니다.',
+  'cmd.tocCustom': '사용자 지정 목차…', 'cmd.tocMark': '목차 항목 표시',
+  'tocx.from': '시작 수준', 'tocx.levels': '끝 수준', 'tocx.pages': '쪽 번호 표시', 'tocx.right': '쪽 번호 오른쪽 맞춤',
+  'tocx.leader': '채움 선', 'tocx.leader.usual': '설정대로', 'tocx.leader.dots': '점', 'tocx.leader.dashes': '대시', 'tocx.leader.line': '실선', 'tocx.leader.none': '없음',
+  'tocx.links': '항목을 링크로', 'tocx.outline': '제목과 개요 수준', 'tocx.tc': '표시한 항목(TC 필드)', 'tocx.styles': '다른 스타일 (스타일,수준; …)',
+  'tocx.entry': '항목', 'tocx.level': '수준',
   'cmd.footnote': '각주', 'cmd.endnote': '미주', 'cmd.toc': '목차', 'cmd.updateToc': '목차 업데이트', 'cmd.comment': '메모',
   'cmd.editHeader': '머리글 편집', 'cmd.editFooter': '바닥글 편집', 'cmd.closeHeader': '머리글/바닥글 닫기', 'cmd.pageNumber': '쪽 번호', 'cmd.pageNumberTotal': 'X / Y 쪽',
   // 서식
@@ -40,7 +45,7 @@ export default {
   'cmd.dropCap': '단락 첫 문자 장식', 'cmd.keepNext': '다음 단락과 같은 쪽에', 'cmd.hyphenate': '자동 하이픈 넣기', 'insp.keepNext': '다음 단락과 함께', 'insp.keepLines': '줄 나누지 않기', 'insp.dropCap': '첫 문자 장식', 'dropCap.none': '없음', 'dropCap.lines': '{n}줄', 'insp.hyphenate': '하이픈 넣기', 'history.keep': '다음 단락과 함께', 'history.dropCap': '첫 문자 장식',
   'insp.differentOddEven': '홀수/짝수 쪽 다르게',
   'settings.autoCorrect': '기호 자동 고침', 'settings.autoCorrectTip': '(c) → ©, -> → →, ... → …, 단어--단어 → 긴 줄표, 1/2 → ½', 'settings.autoLists': '자동 목록', 'settings.autoListsTip': '단락 처음에 "1. ", "* ", "- ", "[ ] " 를 쓰면 목록이 됩니다', 'settings.autoLinks': '자동 링크', 'settings.autoLinksTip': '웹 주소 뒤에 띄어쓰기를 하면 링크가 됩니다', 'settings.capitalize': '문장 첫 글자 대문자', 'settings.capitalizeTip': '문장의 첫 영문자를 대문자로 바꿉니다',
-  'settings.tab.typing': '입력',
+  'settings.tab.typing': '입력', 'settings.tab.proofing': '교정',
   'cmd.smallCaps': '작은 대문자', 'cmd.allCaps': '모두 대문자', 'cmd.textColor': '글자 색', 'cmd.highlight': '형광펜', 'cmd.clearFormat': '서식 지우기',
   'cmd.fontGrow': '글자 크게', 'cmd.fontShrink': '글자 작게', 'cmd.alignLeft': '왼쪽 맞춤', 'cmd.alignCenter': '가운데 맞춤', 'cmd.alignRight': '오른쪽 맞춤', 'cmd.alignJustify': '양쪽 맞춤',
   'cmd.lineSpacing': '줄 간격', 'cmd.lineSpacingUp': '줄 간격 넓게', 'cmd.lineSpacingDown': '줄 간격 좁게', 'lineSpacing.style': '스타일대로', 'cmd.indent': '들여쓰기', 'cmd.outdent': '내어쓰기', 'cmd.bullets': '글머리 기호 목록', 'cmd.numbering': '번호 매기기 목록', 'cmd.checklist': '확인 목록',
@@ -71,7 +76,7 @@ export default {
   'case.upper': '모두 대문자', 'case.lower': '모두 소문자', 'case.title': '단어 첫 글자만 대문자', 'case.sentence': '문장 첫 글자만 대문자', 'case.toggle': '대/소문자 뒤집기',
   // 형식
   'format.odocx': 'MyOmniDocs 문서 (.odocx)', 'format.docx': '문서 (.docx)', 'format.dotx': '문서 서식 파일 (.dotx)', 'format.odt': 'OpenDocument 텍스트 (.odt)', 'format.rtf': '서식 있는 텍스트 (.rtf)',
-  'format.html': '웹 페이지 (.html)', 'format.md': 'Markdown (.md)', 'format.txt': '일반 텍스트 (.txt)', 'format.epub': '전자책 (.epub)', 'format.pdf': 'PDF (.pdf)',
+  'format.html': '웹 페이지 (.html)', 'format.md': 'Markdown (.md)', 'format.txt': '일반 텍스트 (.txt)', 'format.epub': '전자책 (.epub)', 'format.xps': 'XPS 문서 (.xps)', 'format.fodt': '단일 파일 ODF 텍스트 (.fodt)', 'format.hwt': '한글 서식 파일 (.hwt)', 'format.hml': '한글 XML (.hml)', 'format.mht': '웹 보관 파일 (.mht)', 'format.pdf': 'PDF (.pdf)',
   'filter.documents': '모든 문서', 'filter.pictures': '그림', 'filter.odocx': 'MyOmniDocs 문서', 'filter.word': '워드 프로세서 문서', 'filter.sheets': '스프레드시트', 'filter.slides': '프레젠테이션', 'filter.all': '모든 파일',
   // 여백과 용지
   'margins.choose': '미리 정한 여백 고르기…', 'margins.normal': '보통 (2.54 cm)', 'margins.narrow': '좁게 (1.27 cm)', 'margins.moderate': '중간', 'margins.wide': '넓게', 'margins.mirrored': '제본 (왼쪽 넓게)',
@@ -89,7 +94,7 @@ export default {
   'valign.top': '위', 'valign.middle': '가운데', 'valign.bottom': '아래',
   'wrap.inline': '텍스트와 같은 줄', 'wrap.left': '왼쪽에 두고 텍스트 감싸기', 'wrap.right': '오른쪽에 두고 텍스트 감싸기',
   // 색과 글꼴
-  'color.none': '없음', 'color.automatic': '자동 (검정)', 'color.custom': '다른 색…', 'font.default': '문서 글꼴',
+  'color.none': '없음', 'color.eyedropper': '화면에서 색 고르기', 'color.automatic': '자동 (검정)', 'color.custom': '다른 색…', 'font.default': '문서 글꼴',
 
   // 대화 상자와 양식
   'form.rows': '행', 'form.cols': '열', 'form.headerRow': '첫 행을 머리글로', 'form.url': '주소 (URL)', 'form.linkText': '표시할 텍스트', 'form.target': '책갈피',
@@ -111,7 +116,7 @@ export default {
   'find.count': '{n} 개 중 {i}', 'find.none': '찾는 내용이 없습니다', 'find.replaceOne': '바꾸기', 'find.replaceAll': '모두 바꾸기', 'find.replaced': '{n} 개를 바꿨습니다',
   // 탐색 패널
   'panel.navigator': '탐색', 'panel.inspector': '속성', 'panel.formatbar': '서식 막대', 'panel.layout': '쪽 설정',
-  'nav.outline': '개요', 'nav.pages': '쪽', 'nav.find': '찾아 바꾸기', 'nav.noHeadings': '아직 제목이 없습니다. 제목 스타일을 쓰면 개요가 만들어집니다.',
+  'nav.outline': '개요', 'nav.pages': '쪽', 'nav.objects': '개체', 'nav.noObjects': '아직 그림, 도형, 수식이 없습니다.', 'nav.objPicture': '그림 {n}', 'nav.objShape': '도형 {n}', 'nav.objEquation': '수식 {n}', 'nav.hideObject': '숨기기', 'nav.showObject': '보이기', 'nav.objectTip': '문서에서 선택', 'nav.find': '찾아 바꾸기', 'nav.noHeadings': '아직 제목이 없습니다. 제목 스타일을 쓰면 개요가 만들어집니다.',
   'toc.title': '목차', 'toc.empty': '제목(제목 1 – 3)을 넣고 목차를 업데이트하세요.',
   // 상태 표시줄과 도움말
   'status.words': '{n} 단어', 'status.page': '{total} 쪽 중 {n} 쪽', 'status.editingPart': '편집 중: {part}', 'status.trackOn': '추적 중', 'status.trackOff': '추적 안 함', 'status.spellOn': '맞춤법', 'status.spellOff': '맞춤법 끔',
@@ -207,6 +212,7 @@ export default {
   'insert.noDocument': '문서를 열거나 새로 만들면 삽입할 수 있습니다.', 'insert.recent': '최근 사용', 'insert.color': '아이콘 색', 'insert.size': '아이콘 크기',
   'insert.foldAll': '모든 분류 접기', 'insert.unfoldAll': '모든 분류 펴기', 'insert.tools.objects': '개체', 'insert.tools.pages': '쪽과 목차',
   'insert.tools.links': '링크', 'insert.tools.notes': '각주와 메모', 'insert.tools.headerFooter': '머리글과 바닥글', 'insert.tools.fields': '필드',
+  'insert.tools.graphics': '차트와 그래픽', 'insert.tools.draw': '그리기와 잉크', 'insert.tools.forms': '양식 필드', 'insert.tools.quick': '상용구와 나누기',
   'insert.symbols.common': '일반', 'insert.symbols.quotes': '따옴표와 괄호', 'insert.symbols.currency': '통화', 'insert.symbols.math': '수학',
   'insert.symbols.greek': '그리스 문자', 'insert.symbols.arrows': '화살표', 'insert.symbols.shapes': '도형 문자', 'insert.symbols.marks': '표시와 부호',
   'insert.symbols.numbers': '원·로마 숫자', 'insert.symbols.units': '단위', 'insert.emoji.smileys': '표정', 'insert.emoji.gestures': '손짓',
@@ -292,7 +298,7 @@ export default {
   'envelope.dl': 'DL', 'envelope.c5': 'C5', 'envelope.c6': 'C6', 'envelope.c4': 'C4', 'envelope.no10': 'No. 10', 'envelope.monarch': 'Monarch', 'envelope.korean': '규격 봉투(한국)',
   // 암호와 보호
   'encrypt.password': '암호', 'encrypt.confirm': '암호 확인', 'encrypt.note': '.docx, .odocx, .odt로 저장할 때 이 암호로 파일을 암호화합니다. 둘 다 비우면 암호 없이 저장합니다.',
-  'encrypt.mismatch': '두 암호가 같지 않습니다.', 'encrypt.set': '저장할 때 문서를 암호로 암호화합니다.', 'encrypt.setOther': '암호는 .docx, .odocx, .odt로 저장할 때 쓰입니다(이 형식에는 넣을 수 없습니다).',
+  'encrypt.mismatch': '두 암호가 같지 않습니다.', 'encrypt.set': '저장할 때 문서를 암호로 암호화합니다.', 'encrypt.setOther': '암호는 .docx, .odocx, .odt, .doc로 저장할 때 쓰입니다(이 형식에는 넣을 수 없습니다).',
   'encrypt.removed': '문서를 암호 없이 저장합니다.', 'encrypt.openTitle': '암호가 걸린 문서', 'encrypt.wrong': '암호가 맞지 않습니다.', 'encrypt.savedWithout': '이 형식에는 암호를 넣을 수 없어 {name} 파일을 암호 없이 저장했습니다. 잠그려면 새 형식(.xlsx, .pptx)으로 저장하십시오.',
   'protect.mode': '허용할 편집', 'protect.readOnly': '변경 불가(읽기 전용)', 'protect.comments': '메모만', 'protect.trackedChanges': '변경 내용 추적만', 'protect.forms': '양식 채우기만',
   'protect.note': '암호는 넣지 않아도 됩니다. 암호가 없으면 누구나 보호를 중지할 수 있습니다.', 'protect.on': '편집이 제한되었습니다: {mode}.', 'protect.off': '보호를 껐습니다.',
@@ -302,7 +308,7 @@ export default {
   'inspect.note': '공유하고 싶지 않은 정보를 제거하세요. 문서를 저장하면 제거한 내용은 되돌릴 수 없습니다.', 'inspect.remove': '제거', 'inspect.none': '없음', 'inspect.found': '있음', 'inspect.count': '{n}개',
   'inspect.comments': '메모', 'inspect.revisions': '변경 내용 추적', 'inspect.properties': '문서 속성과 사람 이름', 'inspect.headersFooters': '머리글과 바닥글',
   'inspect.mergeData': '편지 병합 받는 사람', 'inspect.hiddenText': '숨긴 텍스트', 'inspect.watermark': '워터마크', 'inspect.removed': '정보 {n}종류를 제거했습니다.',
-  'access.none': '접근성 문제가 없습니다.', 'access.count': '문제 {n}개를 찾았습니다.', 'access.goFirst': '첫 문제로 이동',
+  'access.none': '접근성 문제가 없습니다.', 'cmd.checkCompatibility': '호환성 검사…', 'compat.check': '검사', 'compat.format': '저장 형식', 'compat.none': '{format}(으)로 저장해도 다른 프로그램이 이 문서를 모두 봅니다.', 'compat.count': '{format}에서 다른 프로그램이 보지 못하는 것 {n}가지 (이 프로그램은 그대로 다시 읽습니다).', 'compat.times': '{n}곳', 'compat.area.letters': '글자', 'compat.area.paragraphs': '문단', 'compat.area.tables': '표', 'compat.area.pictures': '그림·도형', 'compat.area.notes': '주석', 'compat.area.page': '쪽', 'compat.area.styles': '스타일·목록', 'compat.area.document': '문서', 'access.count': '문제 {n}개를 찾았습니다.', 'access.goFirst': '첫 문제로 이동',
   'access.severity.error': '오류', 'access.severity.warning': '경고', 'access.severity.tip': '도움말',
   'access.missingAlt': '대체 텍스트가 없는 그림', 'access.tableHeader': '머리글 행이 없는 표', 'access.mergedCells': '병합된 표 셀', 'access.headingOrder': '건너뛴 제목 수준',
   'access.noHeadings': '제목이 없음', 'access.noTitle': '문서 제목이 없음', 'access.lowContrast': '읽기 어려운 글자 색', 'access.vagueLink': '뜻이 분명하지 않은 링크 텍스트',

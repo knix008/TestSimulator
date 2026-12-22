@@ -10,6 +10,7 @@ mod convert;
 mod finished;
 mod graphics;
 mod lock;
+mod lock_doc;
 mod lock_parts;
 mod lock_ppt;
 mod lock_xls;
@@ -30,6 +31,14 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pkg.embed" => return package::embed(args),
         "pkg.unlock" => return lock::unlock(args),
         "pkg.lock" => return lock::lock(args),
+        // An old document with a password: opened here (the RC4 of the old formats lives in this crate), then read.
+        "import" if args.get("password").and_then(serde_json::Value::as_str).is_some_and(|p| !p.is_empty()) && args.get("name").and_then(serde_json::Value::as_str).is_some_and(|n| n.to_lowercase().ends_with(".doc") || n.to_lowercase().ends_with(".dot")) => {
+            let open = lock::unlock(args)?;
+            let mut with = args.clone();
+            with["data"] = open;
+            with["password"] = serde_json::Value::from("");
+            return docscore::api::call(method, &with);
+        }
         "pkg.repair" => return repair::repair(args),
         "pkg.final" => return finished::call(args),
         _ => {}

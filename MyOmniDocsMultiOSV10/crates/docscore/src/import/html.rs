@@ -229,7 +229,8 @@ impl Builder {
             self.flush();
             let levels = element.value().attr("data-levels").and_then(|v| v.parse().ok()).unwrap_or(3);
             let label = element.value().attr("data-label").unwrap_or("").to_string();
-            self.blocks.push(Block::Toc { levels, label });
+            let x = crate::tocx::TocX::read_attrs(&|name| element.value().attr(name).map(String::from));
+            self.blocks.push(Block::Toc { levels, label, x });
             return;
         }
         if BLOCKS.contains(&name.as_str()) && name != "body" && name != "html" {
@@ -448,14 +449,14 @@ impl Builder {
             }
             "ins" => {
                 if let Some(author) = v.attr("data-author") {
-                    m.ins = Some(Change { author: author.into(), date: v.attr("data-date").unwrap_or("").into() });
+                    m.ins = Some(Change { author: author.into(), date: v.attr("data-date").unwrap_or("").into(), moved: v.attr("data-move").unwrap_or("").into() });
                 } else {
                     m.underline = "single".into();
                 }
             }
             "del" => {
                 if let Some(author) = v.attr("data-author") {
-                    m.del = Some(Change { author: author.into(), date: v.attr("data-date").unwrap_or("").into() });
+                    m.del = Some(Change { author: author.into(), date: v.attr("data-date").unwrap_or("").into(), moved: v.attr("data-move").unwrap_or("").into() });
                 } else {
                     m.strike = true;
                 }
@@ -506,6 +507,9 @@ impl Builder {
                 *dst = value.to_string();
             }
         }
+        if let Some(was) = v.attr("data-was").and_then(|w| serde_json::from_str::<crate::fmtx::FormatWas>(w).ok()) {
+            m.x.was = Some(Box::new(was));
+        }
         if let Some(effect) = v.attr("data-fx") {
             m.effect = crate::effects::Effect::parse(effect).text();
         }
@@ -518,8 +522,10 @@ impl Builder {
         }
         // Editor inline objects.
         if let Some(field) = v.attr("data-field") {
+            // A kept field (fieldcode.rs): the text it holds is its result.
+            let field = if crate::fieldcode::is_code(field) { crate::fieldcode::make(&crate::fieldcode::from_printable(&field[4..]), &element.text().collect::<String>().replace('\u{200b}', "")) } else { field.to_string() };
             let p = self.open(tpl);
-            p.inlines.push(Inline::Field { field: field.to_string() });
+            p.inlines.push(Inline::Field { field });
             return;
         }
         if let Some(note) = v.attr("data-note") {
@@ -531,6 +537,11 @@ impl Builder {
         if let Some(tex) = v.attr("data-tex") {
             let mut place = place_of(&element);
             place.fx = v.attr("data-ix").map(|x| Box::new(crate::objx::ImageX::read(Some(x)))).filter(|x| !x.is_empty());
+            if v.attr("data-hidden").is_some() {
+                place.fx.get_or_insert_with(Default::default).hidden = true;
+            } else if let Some(fx) = place.fx.as_mut() {
+                fx.hidden = false;
+            }
             let p = self.open(tpl);
             p.inlines.push(Inline::Equation { tex: tex.to_string(), place });
             return;
@@ -556,7 +567,7 @@ impl Builder {
                 place: place_of(&element),
                 name: v.attr("data-name").unwrap_or("").into(),
                 next: v.attr("data-next").unwrap_or("").into(),
-                fx: crate::objx::ImageX::read(v.attr("data-ix")),
+                fx: crate::objx::ImageX { hidden: v.attr("data-hidden").is_some(), ..crate::objx::ImageX::read(v.attr("data-ix")) },
                 blocks,
                 parts,
             };
@@ -676,6 +687,7 @@ impl Builder {
             image.float.clear();
         }
         image.fx = crate::objx::ImageX::read(v.attr("data-ix"));
+        image.fx.hidden = v.attr("data-hidden").is_some();
         image.caption = v.attr("data-caption").unwrap_or("").to_string();
         // A chart, diagram or drawing kept as data (written by MyOmniDocs).
         if let (Some(kind), Some(data)) = (v.attr("data-graphic"), v.attr("data-graphic-data")) {

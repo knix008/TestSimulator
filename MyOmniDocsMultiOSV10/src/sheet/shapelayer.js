@@ -171,6 +171,13 @@ export class ShapeLayer extends SlideEditor {
 
   snapshot() { return ''; }
 
+  /** A change of another kind while strokes (or nudges …) still wait to be sent: those go first, as
+   *  their own undo step. */
+  change(label, mutate, opts) {
+    if (this.waiting && this.waiting !== label && TOGETHER.has(this.waiting)) { clearTimeout(this.timer); this.flush(); }
+    return super.change(label, mutate, opts);
+  }
+
   /** Sends what is different from the core's shapes and pictures. */
   commit() {
     const label = this.undoStack[this.undoStack.length - 1]?.label ?? 'shape';

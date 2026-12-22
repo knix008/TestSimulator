@@ -111,6 +111,11 @@ pub struct Control {
     pub extra: Map<String, Json>,
 }
 
+/// A control with properties and events (kinds "axButton", "axText", …) rather than a form control.
+pub fn is_activex(kind: &str) -> bool {
+    kind.starts_with("ax")
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
@@ -221,6 +226,12 @@ pub struct BookMisc {
     /// Formulas of queries another program made (io/xlsx/mashup.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mashup: Option<Mashup>,
+    /// XML maps: schemas whose elements are tied to cells (xmlmap.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub xml_maps: Vec<crate::xmlmap::XmlMap>,
+    /// Custom table and pivot styles and the default styles (calcx.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table_styles: Option<crate::calcx::StyleBook>,
 }
 
 /// The formulas, and what their file says about them (XML).
@@ -283,6 +294,9 @@ pub struct SheetMisc {
     /// Headings, zeros, direction, background, ranges open on a protected sheet (view.rs).
     #[serde(default, skip_serializing_if = "crate::view::SheetView::is_default")]
     pub view: crate::view::SheetView,
+    /// Phonetic guides of cells and how they are shown (calcx.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phonetic: Option<crate::calcx::Phonetics>,
 }
 
 impl SheetMisc {
@@ -295,7 +309,7 @@ impl SheetMisc {
     /// Reads them back from a sheet's JSON (unknown keys are ignored).
     pub fn from_sheet_json(sj: &Json) -> SheetMisc {
         let mut m = Map::new();
-        for k in ["controls", "threads", "cameras", "queries", "bookMisc", "codeName", "view"] {
+        for k in ["controls", "threads", "cameras", "queries", "bookMisc", "codeName", "view", "phonetic"] {
             if let Some(v) = sj.get(k) {
                 m.insert(k.into(), v.clone());
             }
@@ -525,6 +539,18 @@ fn shift_ref_text(v: &mut String, home: &str, shift: &Shift) -> bool {
 
 /// Moves cell positions and range texts of controls, threads, cameras and queries.
 pub fn shift_refs(sheet: &mut Sheet, home: &str, shift: &Shift) {
+    if sheet.name == home {
+        if let Some(ph) = &mut sheet.misc.phonetic {
+            ph.cells.retain_mut(|p| match crate::ops::shift_rect(Rect::cell(p.r, p.c), home, shift) {
+                Some(x) => {
+                    p.r = x.r1;
+                    p.c = x.c1;
+                    true
+                }
+                None => false,
+            });
+        }
+    }
     if sheet.misc == SheetMisc::default() || sheet.misc.controls.is_empty() && sheet.misc.threads.is_empty() && sheet.misc.cameras.is_empty() && sheet.misc.queries.is_empty() {
         return;
     }

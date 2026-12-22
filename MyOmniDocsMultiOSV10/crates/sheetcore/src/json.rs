@@ -87,7 +87,7 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
     Json::Object(m)
 }
 
-fn chart_json(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles, ch: &Chart) -> Json {
+pub(crate) fn chart_json(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles, ch: &Chart) -> Json {
     let mut v = serde_json::to_value(ch).unwrap_or(Json::Null);
     let series = crate::io::xlsx::chart_series(book, sheet, ch, styles);
     if let Json::Object(m) = &mut v {
@@ -175,7 +175,7 @@ pub fn sheet_meta(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles) -> Map<St
     if let Some(sv) = &sheet.solver {
         m.insert("solver".into(), serde_json::to_value(sv).unwrap_or(Json::Null));
     }
-    m.insert("tables".into(), crate::tables::tables_json(sheet));
+    m.insert("tables".into(), crate::calcx::tables_json(book, sheet));
     m.insert("slicers".into(), serde_json::to_value(&sheet.slicers).unwrap_or(Json::Null));
     m
 }

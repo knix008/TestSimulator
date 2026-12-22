@@ -46,6 +46,8 @@ import { releaseScaled, scaleLetters, SCALED, unscale } from './lettershape.js';
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
 export const PAGE_GAP = 24;
+/** The width of the draft view's style area (px), left of the text. */
+export const DRAFT_STYLE_AREA = 110;
 /** The handles round a selected picture or shape: corners and sides (compass points). */
 export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const MIN_SIDE = 12;
@@ -273,7 +275,9 @@ export class DocView {
 
   setView(view) {
     this.view = view;
-    this.el.classList.toggle('web-view', view === 'web');
+    // Draft: the text without pages (as the web view), but as wide as the page's text and with its breaks shown.
+    this.el.classList.toggle('web-view', view === 'web' || view === 'draft');
+    this.el.classList.toggle('draft-view', view === 'draft');
     this.layout();
   }
 
@@ -357,11 +361,22 @@ export class DocView {
     return this.sectionGeometry?.[section] ?? geometry(this.doc?.page ?? {});
   }
 
+  /** Whether the text stands on pages (print layout), not in one long column (web and draft). */
+  get paged() { return this.view !== 'web' && this.view !== 'draft'; }
+
+  /** The draft's column: as wide as the page's text, after the style area (px). */
+  draftColumn() {
+    const g = geometry(this.doc?.page ?? {});
+    const area = this.hooks.settings?.().draftStyleArea ? DRAFT_STYLE_AREA : 0;
+    return { left: 24 + area, width: Math.max(160, g.width - g.left - g.right) };
+  }
+
   applySize() {
     const p = this.pageSize();
     const lastBox = this.boxes?.[this.boxes.length - 1];
-    const width = this.view === 'web' ? Math.max(320, this.el.clientWidth / this.zoom - 48) : (this.stackWidth || p.width);
-    const height = this.view === 'web' ? this.flow.offsetHeight + 96 : lastBox ? lastBox.top + lastBox.p.height : p.height;
+    const column = this.view === 'draft' ? this.draftColumn() : null;
+    const width = column ? Math.max(column.left + column.width + 24, this.el.clientWidth / this.zoom - 8) : this.view === 'web' ? Math.max(320, this.el.clientWidth / this.zoom - 48) : (this.stackWidth || p.width);
+    const height = !this.paged ? this.flow.offsetHeight + 96 : lastBox ? lastBox.top + lastBox.p.height : p.height;
     this.stack.style.width = `${width}px`;
     this.stack.style.height = `${height}px`;
     this.stack.style.transform = `scale(${this.zoom})`;
@@ -471,12 +486,13 @@ export class DocView {
     const paper = dressStack(this);
     const vertical = this.stack.classList.contains('vertical');
     if (!vertical) releaseVertical(this);
-    if (this.view === 'web') {
+    if (!this.paged) {
       releaseLines(this);
       this.under.innerHTML = '';
-      this.flow.style.left = '24px';
-      this.flow.style.top = '48px';
-      this.flow.style.width = `calc(100% - 48px)`;
+      const column = this.view === 'draft' ? this.draftColumn() : null;
+      this.flow.style.left = `${column ? column.left : 24}px`;
+      this.flow.style.top = column ? '24px' : '48px';
+      this.flow.style.width = column ? `${column.width}px` : `calc(100% - 48px)`;
       this.pages = 1;
       this.boxes = [];
       this.info = [];
@@ -587,10 +603,10 @@ export class DocView {
       out.push(`<div class="part-box" style="${place(d)}${d.back ? `background:${d.back};` : ''}${(d.image ?? '').replace(/"/g, '&quot;')}${['top', 'right', 'bottom', 'left'].map((s) => (d[s] ? `border-${s}:${d[s]};` : '')).join('')}"></div>`);
     }
     for (const r of regions) {
-      const { n, line, xs, ws } = cols[r.section];
+      const { n, line, xs, ws, rule } = cols[r.section];
       if (!line) continue;
       const x0 = this.sectionGeometry[r.section].inset.left;
-      for (let c = 1; c < n; c += 1) out.push(`<div class="column-line" style="left:${px(x0 + (xs[c - 1] + ws[c - 1] + xs[c]) / 2)};top:${px(r.top)};height:${px(r.bottom - r.top)}"></div>`);
+      for (let c = 1; c < n; c += 1) out.push(`<div class="column-line" style="left:${px(x0 + (xs[c - 1] + ws[c - 1] + xs[c]) / 2)};top:${px(r.top)};height:${px(r.bottom - r.top)};border-left:${rule ?? '0.5pt solid #000'}"></div>`);
     }
     const html = out.join('') + (this.hooks.whole ? '' : partMarks(this, flowLeft));
     if (html || this.under.firstChild) this.under.innerHTML = html;
@@ -736,7 +752,7 @@ export class DocView {
   reveal(el) {
     if (!el) return;
     const y = this.yOf(el) * this.zoom;
-    if (this.view === 'web') { el.scrollIntoView({ block: 'center' }); return; }
+    if (!this.paged) { el.scrollIntoView({ block: 'center' }); return; }
     this.el.scrollTo({ top: Math.max(0, y - this.el.clientHeight / 3), behavior: 'smooth' });
   }
 
@@ -1276,7 +1292,7 @@ export function topIn(el, container) {
 function plainHtml(root) {
   let from = root;
   if (root.querySelector(`[${FRAG}], [${BOXED}], [${SCALED}], .ctl[data-active], [data-flowed], .shape.drawn[data-next]`)) { from = root.cloneNode(true); wholeBoxes(from); unwrap(from); unbox(from); unscale(from); from.normalize(); settlePrompts(from); }
-  return from.innerHTML.replace(/ data-(?:push|hnum|marker|lead|trim|fit|even|lw|side|away)="[^"]*"/g, '').replaceAll('class="ctl ctl-focus"', 'class="ctl"');
+  return from.innerHTML.replace(/ data-(?:push|hnum|marker|lead|trim|fit|even|lw|side|away|fold)="[^"]*"/g, '').replaceAll('class="ctl ctl-focus"', 'class="ctl"');
 }
 
 /** The HTML of an editable root without the screen's helpers (pushes, selection marks, editable flags). */
@@ -1292,6 +1308,8 @@ export function cleanHtml(root, stale = null) {
   for (const el of copy.querySelectorAll(`[${JOIN}], [${LIFT}]`)) { el.removeAttribute(JOIN); el.removeAttribute(LIFT); }
   for (const el of copy.querySelectorAll(`[${WIDTH}]`)) el.removeAttribute(WIDTH);
   for (const el of copy.querySelectorAll('[data-lead]')) el.removeAttribute('data-lead');
+  // (Hidden under a collapsed heading: the view's, not the document's.)
+  for (const el of copy.querySelectorAll('[data-fold], [data-folded]')) { el.removeAttribute('data-fold'); el.removeAttribute('data-folded'); }
   unwrap(copy);
   unlockCopy(copy);
   unbox(copy);

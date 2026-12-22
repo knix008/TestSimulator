@@ -1,5 +1,6 @@
-//! Digital signatures: certificates (self-signed, PKCS#12), signing as an incremental update with a
-//! detached CMS signature (SHA-256 with RSA) and a visible appearance, and checking signatures.
+//! Digital signatures: certificates (self-signed, PKCS#12, or keys the system or a token keeps), signing as
+//! an incremental update with a detached CMS signature and a visible appearance — approvals, certifications
+//! (what may change afterwards) and signatures that lock fields — document time stamps, and checking them.
 
 use crate::content::n;
 use crate::crypto::revocation::Kind;
@@ -45,14 +46,18 @@ pub fn now(v: &Value) -> i64 {
     }
 }
 
-/// `pdf.certCreate { name, organization?, email?, days?, password, seed?, time? }` → `{ p12, info }`.
+/// `pdf.certCreate { name, organization?, email?, days?, password, keyType?, seed?, time? }` → `{ p12, info }`.
 pub fn cert_create(v: &Value) -> Result<Value, String> {
     let cn = v.get("name").and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).ok_or("name missing")?;
     let org = v.get("organization").and_then(|x| x.as_str()).unwrap_or("").trim();
     let email = v.get("email").and_then(|x| x.as_str()).unwrap_or("").trim();
     let days = v.get("days").and_then(|x| x.as_u64()).unwrap_or(1825).clamp(1, 36500) as u32;
     let password = v.get("password").and_then(|x| x.as_str()).unwrap_or("");
-    let bits = v.get("bits").and_then(|x| x.as_u64()).unwrap_or(2048) as usize;
+    // The kind of key: `keyType` (rsa2048, rsa3072, rsa4096, p256, p384), or RSA of `bits`.
+    let key_type = match v.get("keyType").and_then(|x| x.as_str()) {
+        Some(t) => t.to_string(),
+        None => format!("rsa{}", v.get("bits").and_then(|x| x.as_u64()).unwrap_or(2048)),
+    };
     let mut rng = rng_of(v);
     // Issued by another certificate (an organisation's own authority) when one is given.
     let issuer = match v.get("issuerP12").and_then(|x| x.as_str()) {
@@ -63,12 +68,25 @@ pub fn cert_create(v: &Value) -> Result<Value, String> {
     let list = |k: &str| v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|u| u.as_str()).map(String::from).collect()).unwrap_or_default();
     let sources = crypto::revocation::Sources { ocsp: list("ocspUrls"), crl: list("crlUrls"), issuers: list("issuerUrls") };
     let responder = v.get("ocspSigning").and_then(|x| x.as_bool()).unwrap_or(false);
-    let mut id = crypto::create_cert_with(cn, org, email, days, now(v), bits, &mut rng, issuer.as_ref(), ca, &sources, responder)?;
+    let mut id = crypto::create_cert_typed(cn, org, email, days, now(v), &key_type, &mut rng, issuer.as_ref(), ca, &sources, responder)?;
     if v.get("leaveOutChain").and_then(|x| x.as_bool()).unwrap_or(false) {
         id.chain.clear();
     }
     let p12 = crypto::p12_write(&id, password, cn, &mut rng);
     Ok(json!({ "p12": b64().encode(p12), "cert": b64().encode(&id.cert), "info": crypto::cert_info(&id.cert)? }))
+}
+
+/// `pdf.keyStores { library?, pin? }`: the signing identities the system's certificate store (and the
+/// keychain) keep, and those of a token when `library` names its module → `[{ store, handle, cert, chain, info }]`.
+pub fn key_stores(v: &Value) -> Result<Value, String> {
+    let ks = crate::host::key_store().ok_or("unavailable")?;
+    let mut out = Vec::new();
+    for mut item in (ks.list)(v)? {
+        let cert = b64_arg(&item, "cert")?;
+        item["info"] = json!(crypto::cert_info(&cert).ok());
+        out.push(item);
+    }
+    Ok(json!(out))
 }
 
 /// `pdf.timestampReply { request, p12, password, time?, serial? }`: answer a time-stamp request with a
@@ -156,11 +174,91 @@ pub enum Signed {
     Ask(Vec<u8>),
 }
 
-/// `pdf.sign`: the document's bytes plus an incremental update.
-pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String> {
+/// The signer: a PKCS #12 file and its password, or `key: { store, handle, cert, chain? }` — a key the
+/// system's certificate store, the keychain or a token keeps (signing goes through the host).
+pub fn identity(v: &Value) -> Result<crypto::Identity, String> {
+    if let Some(k) = v.get("key").filter(|k| k.is_object()) {
+        let cert = b64_arg(k, "cert")?;
+        let chain: Vec<Vec<u8>> = k.get("chain").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|x| b64().decode(x).ok()).collect()).unwrap_or_default();
+        let store = k.get("store").and_then(|x| x.as_str()).ok_or("key.store missing")?.to_string();
+        let handle = k.get("handle").and_then(|x| x.as_str()).ok_or("key.handle missing")?.to_string();
+        let pin = k.get("pin").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let key = crypto::PrivKey::external(&cert, store, handle, pin)?;
+        return Ok(crypto::Identity { cert, chain, key });
+    }
     let p12 = b64_arg(v, "p12")?;
-    let ident = crypto::p12_read(&p12, v.get("password").and_then(|x| x.as_str()).unwrap_or(""))?;
-    let info = crypto::cert_info(&ident.cert)?;
+    crypto::p12_read(&p12, v.get("password").and_then(|x| x.as_str()).unwrap_or(""))
+}
+
+/// What a field lock covers: `{ action: all | include | exclude, fields: [names] }` → the `/Action` and
+/// `/Fields` of a lock dictionary.
+fn lock_dict(v: &Value) -> Result<Option<Dict>, String> {
+    let action = match v.get("action").and_then(|a| a.as_str()).unwrap_or("none") {
+        "none" => return Ok(None),
+        "all" => "All",
+        "include" => "Include",
+        "exclude" => "Exclude",
+        a => return Err(format!("unknown lock: {a}")),
+    };
+    let mut d = Dict::new().with("Action", name(action));
+    if action != "All" {
+        let names: Vec<Obj> = v.get("fields").and_then(|f| f.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).map(text).collect()).unwrap_or_default();
+        if names.is_empty() {
+            return Err("the lock names no fields".into());
+        }
+        d.set("Fields", Obj::Array(names));
+    }
+    Ok(Some(d))
+}
+
+/// A lock dictionary as JSON.
+fn lock_json(m: &Model, d: &Dict) -> Value {
+    let action = d.name("Action").map(|a| String::from_utf8_lossy(a).to_lowercase()).unwrap_or_default();
+    let fields: Vec<String> = m.rarray(d.get("Fields")).map(|a| a.iter().filter_map(|o| m.resolve(o).as_str_bytes()).map(decode_text).collect()).unwrap_or_default();
+    json!({ "action": action, "fields": fields })
+}
+
+/// The fields a lock covers, among those of the document.
+fn locked_fields(m: &Model, lock: &Value) -> Vec<String> {
+    let listed: Vec<String> = lock["fields"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let hit = |n: &str| listed.iter().any(|l| n == l || n.strip_prefix(l.as_str()).is_some_and(|r| r.starts_with('.')));
+    forms::fields(m)
+        .into_iter()
+        .filter(|f| f.kind != "push")
+        .map(|f| f.name)
+        .filter(|n| match lock["action"].as_str().unwrap_or("") {
+            "all" => true,
+            "include" => hit(n),
+            "exclude" => !hit(n),
+            _ => false,
+        })
+        .collect()
+}
+
+/// `pdf.sign`: the document's bytes plus an incremental update. With `certify: 1 | 2 | 3` the signature
+/// certifies the document (no changes, filling and signing, or those and comments); with `lock` (or a
+/// field that carries a lock) the fields it names are locked; `documentTimestamp: true` signs with a
+/// time stamp alone.
+pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String> {
+    let stamp_only = v.get("documentTimestamp").and_then(|x| x.as_bool()).unwrap_or(false);
+    let ident = if stamp_only { None } else { Some(identity(v)?) };
+    let info = match &ident {
+        Some(i) => crypto::cert_info(&i.cert)?,
+        None => crypto::CertInfo::default(),
+    };
+    let certify = v.get("certify").and_then(|x| x.as_u64()).filter(|p| *p > 0);
+    if let Some(p) = certify {
+        if !(1..=3).contains(&p) {
+            return Err("certify: 1, 2 or 3".into());
+        }
+        if has_signatures(prev_model) {
+            return Err("only the first signature can certify the document".into());
+        }
+    }
+    if let Some(p) = certification_level(prev_model).filter(|p| *p == 1) {
+        let _ = p;
+        return Err("the certified document allows no changes".into());
+    }
     let t = now(v);
     let tz = v.get("tzOffset").and_then(|x| x.as_i64()).unwrap_or(0);
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
@@ -214,12 +312,34 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
         }
     };
 
+    // A lock the field carries, or one asked for (kept in the field for those who read it).
+    let field_obj = forms::fields(&m).into_iter().find(|f| f.widgets.contains(&widget)).map(|f| f.obj).unwrap_or(widget);
+    let lock = match v.get("lock") {
+        Some(l) if !stamp_only => lock_dict(l)?,
+        _ => m.dict(field_obj).and_then(|d| d.get("Lock")).and_then(|o| m.rdict(o)).cloned(),
+    };
+    if let Some(l) = &lock {
+        let lj = lock_json(&m, l);
+        if let Some(d) = m.dict_mut(field_obj) {
+            d.set("Lock", l.clone().with("Type", name("SigFieldLock")));
+        }
+        // The locked fields can no longer be changed here.
+        for nm in locked_fields(&m, &lj) {
+            if let Some(f) = forms::find(&m, &nm).filter(|f| f.kind != "signature") {
+                let ff = forms::ff(&m, f.obj) | forms::FF_READONLY;
+                if let Some(d) = m.dict_mut(f.obj) {
+                    d.set("Ff", ff);
+                }
+            }
+        }
+    }
+
     // The visible part.
     let page = m.pages[pi];
     let view = View::of(&m, page);
     let rect = m.dict(widget).and_then(|d| m.rect(d.get("Rect"))).unwrap_or([0.0; 4]);
     let vr = view.rect_to_view(rect);
-    if vr[2] >= 2.0 && vr[3] >= 2.0 {
+    if vr[2] >= 2.0 && vr[3] >= 2.0 && !stamp_only {
         let mut lines = Vec::new();
         if v.get("showText").and_then(|x| x.as_bool()).unwrap_or(true) {
             lines.push(format!("Digitally signed by {}", info.subject));
@@ -249,7 +369,7 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
 
     // Long-term validation: the certificates needed to check the signature later go into the document
     // security store.
-    if v.get("embedChain").and_then(|x| x.as_bool()).unwrap_or(true) {
+    if let (Some(ident), true) = (&ident, v.get("embedChain").and_then(|x| x.as_bool()).unwrap_or(true)) {
         add_dss(&mut m, std::iter::once(&ident.cert).chain(ident.chain.iter()));
     }
     let tsa_url = v.get("timestampUrl").and_then(|x| x.as_str()).map(str::trim).unwrap_or("").to_string();
@@ -258,6 +378,9 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
     let ask = v.get("timestampAsk").and_then(|x| x.as_bool()).unwrap_or(false);
     let reply = v.get("timestampReply").and_then(|x| x.as_str()).map(|_| b64_arg(v, "timestampReply")).transpose()?;
     let stamping = ask || reply.is_some() || !tsa_url.is_empty();
+    if stamp_only && !stamping {
+        return Err("a document time stamp needs a time-stamp server".into());
+    }
     let client = if tsa_url.is_empty() || ask || reply.is_some() {
         None
     } else {
@@ -265,13 +388,32 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
     };
 
     // The signature value, with room for the CMS (and a time stamp).
-    let room = 8192 + ident.cert.len() * 2 + ident.chain.iter().map(|c| c.len() * 2).sum::<usize>() + if stamping { 16384 } else { 0 };
-    let mut sig = Dict::new()
-        .with("Type", name("Sig"))
-        .with("Filter", name("MyOmniDocs.Sign"))
-        .with("SubFilter", name("ETSI.CAdES.detached"))
-        .with("Name", text(&info.subject))
-        .with("M", Obj::Str(pdf_date(t, tz).into_bytes()));
+    let room = 8192 + ident.as_ref().map_or(0, |i| i.cert.len() * 2 + i.chain.iter().map(|c| c.len() * 2).sum::<usize>()) + if stamping { 16384 } else { 0 };
+    let mut sig = if stamp_only {
+        Dict::new().with("Type", name("DocTimeStamp")).with("Filter", name("MyOmniDocs.Sign")).with("SubFilter", name("ETSI.RFC3161"))
+    } else {
+        Dict::new()
+            .with("Type", name("Sig"))
+            .with("Filter", name("MyOmniDocs.Sign"))
+            .with("SubFilter", name("ETSI.CAdES.detached"))
+            .with("Name", text(&info.subject))
+            .with("M", Obj::Str(pdf_date(t, tz).into_bytes()))
+    };
+    // What the signature says about later changes: a certification (DocMDP), a field lock (FieldMDP).
+    let mut refs = Vec::new();
+    if let Some(p) = certify {
+        let params = Dict::new().with("Type", name("TransformParams")).with("P", p as i64).with("V", name("1.2"));
+        refs.push(Obj::Dict(Dict::new().with("Type", name("SigRef")).with("TransformMethod", name("DocMDP")).with("TransformParams", params)));
+    }
+    if let Some(l) = lock.as_ref().filter(|_| !stamp_only) {
+        let mut params = l.clone();
+        params.set("Type", name("TransformParams"));
+        params.set("V", name("1.2"));
+        refs.push(Obj::Dict(Dict::new().with("Type", name("SigRef")).with("TransformMethod", name("FieldMDP")).with("TransformParams", params)));
+    }
+    if !refs.is_empty() {
+        sig.set("Reference", Obj::Array(refs));
+    }
     if !reason.is_empty() {
         sig.set("Reason", text(&reason));
     }
@@ -286,6 +428,14 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
     let sig_id = m.add(sig);
     if let Some(d) = m.dict_mut(widget) {
         d.set("V", Obj::Ref(sig_id));
+    }
+    if certify.is_some() {
+        let root = m.root;
+        let mut perms = m.catalog().and_then(|c| c.get("Perms")).and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
+        perms.set("DocMDP", Obj::Ref(sig_id));
+        if let Some(c) = m.dict_mut(root) {
+            c.set("Perms", perms);
+        }
     }
 
     let mut out = m.write_update(prev, prev_model);
@@ -309,6 +459,31 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String
         r
     };
     let seed = b64_arg(v, "seed").unwrap_or_default();
+    if stamp_only {
+        // The token itself is the signature: its imprint is the hash of the signed bytes.
+        let mut nonce = [0u8; 8];
+        nonce.copy_from_slice(&crypto::sha256(&[seed.as_slice(), &digest, &t.to_le_bytes()].concat())[..8]);
+        nonce[0] &= 0x7f;
+        let req = crypto::ts_request(&digest, &nonce);
+        let answer = match (&reply, client) {
+            (Some(r), _) => r.clone(),
+            (None, Some(post)) => post(&tsa_url, &req)?,
+            (None, None) => return Ok(Signed::Ask(req)),
+        };
+        let token = crypto::ts_token(&answer)?;
+        let signed = [&out[..c0], &out[c1..]].concat();
+        let check = crypto::ts_check(&token, &signed);
+        if !check.valid {
+            return Err(format!("the time stamp does not hold: {}", check.error.unwrap_or_default()));
+        }
+        if token.len() > room {
+            return Err("the time stamp does not fit".into());
+        }
+        let hex: String = token.iter().map(|b| format!("{b:02X}")).collect();
+        out[c0 + 1..c0 + 1 + hex.len()].copy_from_slice(hex.as_bytes());
+        return Ok(Signed::File(out));
+    }
+    let ident = ident.ok_or("no signer")?;
     let asked = std::cell::RefCell::new(None);
     let stamp = |sig: &[u8]| -> Result<Vec<u8>, String> {
         let mut nonce = [0u8; 8];
@@ -544,9 +719,86 @@ fn check_all(m: &Model, data: &[u8], trusted: &[Vec<u8>], v: &Value) -> Vec<(Val
         let gap = &data[br[1]..br[2]];
         let gap_ok = gap.first() == Some(&b'<') && gap.last() == Some(&b'>');
         let parts = [&data[..br[1]], &data[br[2]..br[2] + br[3]]];
+        let end = br[2] + br[3];
+        let whole = end == data.len() || data[end..].iter().all(|c| c.is_ascii_whitespace() || *c == 0);
+        let changes = if whole { Changes::default() } else { later_changes(data, end) };
+        j["changes"] = changes.json();
+        let is_stamp = sig.is_type("Type", "DocTimeStamp") || sig.name("SubFilter") == Some(b"ETSI.RFC3161".as_slice());
+        // What the signature says about later changes.
+        let mut level = None;
+        let mut lock = None;
+        for r in m.rarray(sig.get("Reference")).cloned().unwrap_or_default() {
+            let Some(r) = m.rdict(&r) else { continue };
+            let params = r.get("TransformParams").and_then(|o| m.rdict(o));
+            match r.name("TransformMethod") {
+                Some(b"DocMDP") => level = Some(params.and_then(|p| m.rnum(p.get("P"))).unwrap_or(2.0) as i64),
+                Some(b"FieldMDP") => lock = params.map(|p| lock_json(m, p)),
+                _ => {}
+            }
+        }
+        if lock.is_none() {
+            lock = m.dict(f.obj).and_then(|d| d.get("Lock")).and_then(|o| m.rdict(o)).map(|l| lock_json(m, l));
+        }
+        j["kind"] = json!(if is_stamp {
+            "timestamp"
+        } else if level.is_some() {
+            "certification"
+        } else {
+            "approval"
+        });
+        let mut allowed = changes.allowed(level.unwrap_or(3));
+        if let Some(l) = &lock {
+            // The fields it locks keep the values they were signed with.
+            let names = locked_fields(m, l);
+            let touched = if whole { Vec::new() } else { changed_values(data, end, &names) };
+            allowed &= touched.is_empty();
+            j["lock"] = l.clone();
+            j["lock"]["locked"] = json!(names);
+            j["lock"]["changed"] = json!(touched);
+        }
+        if let Some(p) = level {
+            j["certification"] = json!({ "level": p });
+        }
+        j["changesAllowed"] = json!(allowed);
+        if is_stamp {
+            let signed = [parts[0], parts[1]].concat();
+            let ts = crypto::ts_check(&contents, &signed);
+            j["valid"] = json!(ts.valid && gap_ok);
+            j["digestOk"] = json!(ts.valid && gap_ok);
+            j["signatureOk"] = json!(ts.valid);
+            j["coversWholeDocument"] = json!(whole || only_validation_data(data, end));
+            j["modifiedAfter"] = json!(!whole);
+            j["signingTime"] = json!(ts.time);
+            j["name"] = json!(ts.authority);
+            j["selfSigned"] = json!(false);
+            j["certValidAtSigning"] = json!(ts.valid);
+            if let Some(tsa) = &ts.signer {
+                let mut pool = ts.certs.clone();
+                pool.extend(dss.iter().cloned());
+                pool.extend(fetched.iter().cloned());
+                let chain = crypto::check_chain(tsa, &pool, &anchors, ts.unix);
+                let quiet = crate::revoke::Context { network: cx.network && ts.valid, ..cx };
+                let mut local = crate::revoke::pieces("signature", &ts.revocation);
+                local.extend(crate::revoke::pieces("document", &stored));
+                let st = crate::revoke::path(&chain, &local, ts.unix, &quiet, ["timestamp", "timestampIssuer"]);
+                j["trusted"] = json!(chain.trusted && ts.valid && st.status != "revoked");
+                j["trustSource"] = json!(chain.source);
+                j["trustProblem"] = json!(chain.problem);
+                j["revocation"] = st.json();
+                j["signer"] = json!(crypto::cert_info(tsa).ok());
+                j["path"] = json!(chain.path);
+                j["signerCert"] = json!(b64().encode(tsa));
+                j["ltv"] = json!(dss.iter().any(|c| c == tsa));
+            }
+            if let Some(e) = ts.error {
+                j["error"] = json!(e);
+            }
+            j["timestamp"] = json!({ "time": ts.time, "authority": j["name"], "valid": ts.valid });
+            out.push((j, None));
+            continue;
+        }
         let check = crypto::cms_verify(&contents, &parts);
-        let whole = br[2] + br[3] == data.len() || data[br[2] + br[3]..].iter().all(|c| c.is_ascii_whitespace() || *c == 0);
-        let covers = whole || only_validation_data(data, br[2] + br[3]);
+        let covers = whole || only_validation_data(data, end);
         let valid = check.digest_ok && check.signature_ok && gap_ok;
         let at_time = check.signing_time.clone().unwrap_or_else(|| j["signingTime"].as_str().unwrap_or("").to_string());
         let cert_ok = check.signer.as_ref().map(|s| {
@@ -623,6 +875,139 @@ fn check_all(m: &Model, data: &[u8], trusted: &[Vec<u8>], v: &Value) -> Vec<(Val
         out.push((j, proof));
     }
     out
+}
+
+/// What changed in the revisions after a signature.
+#[derive(Default)]
+struct Changes {
+    /// Field values and their looks.
+    fill: bool,
+    /// Signatures and document time stamps added.
+    signatures: bool,
+    /// Comments added, changed or taken away.
+    annots: bool,
+    /// Anything else: pages, their drawing, the document's structure.
+    other: bool,
+}
+
+impl Changes {
+    fn json(&self) -> Value {
+        json!({ "fill": self.fill, "signatures": self.signatures, "annots": self.annots, "other": self.other })
+    }
+    /// Whether a certification of level `p` allows them.
+    fn allowed(&self, p: i64) -> bool {
+        !self.other && (p >= 3 || !self.annots) && (p >= 2 || !(self.fill || self.signatures))
+    }
+}
+
+fn read_model(d: &[u8]) -> Option<Model> {
+    hayro::hayro_syntax::Pdf::new(d.to_vec()).ok().and_then(|p| crate::load::load(&p).ok())
+}
+
+/// Sorts what the revisions after byte `end` changed; additions to the security store change nothing.
+fn later_changes(data: &[u8], end: usize) -> Changes {
+    let mut c = Changes::default();
+    let (Some(old), Some(new)) = (read_model(&data[..end]), read_model(data)) else {
+        c.other = true;
+        return c;
+    };
+    if old.pages.len() != new.pages.len() {
+        c.other = true;
+    }
+    let mut store = Vec::new();
+    if let Some(d) = new.catalog().and_then(|c| c.get("DSS")) {
+        crate::obj::collect_refs(d, &mut store);
+    }
+    let mut k = 0;
+    while k < store.len() {
+        if let Some(o) = new.objs.get(&store[k]) {
+            let mut more = Vec::new();
+            crate::obj::collect_refs(o, &mut more);
+            more.retain(|r| !store.contains(r));
+            store.extend(more);
+        }
+        k += 1;
+    }
+    let fields: std::collections::HashSet<u32> = forms::fields(&new).iter().flat_map(|f| std::iter::once(f.obj).chain(f.widgets.iter().copied())).collect();
+    let contents: std::collections::HashSet<u32> = old
+        .pages
+        .iter()
+        .filter_map(|&p| old.dict(p))
+        .flat_map(|d| {
+            let mut r = Vec::new();
+            if let Some(o) = d.get("Contents") {
+                crate::obj::collect_refs(o, &mut r);
+            }
+            r
+        })
+        .collect();
+    let without = |d: &Dict, keys: &[&str]| Dict(d.0.iter().filter(|(k, _)| !keys.iter().any(|x| k.as_slice() == x.as_bytes())).cloned().collect());
+    let removed_annots = old.objs.iter().any(|(id, o)| matches!(o, Obj::Dict(d) if d.is_type("Type", "Annot") && !d.is_type("Subtype", "Widget")) && !new.objs.contains_key(id));
+    c.annots |= removed_annots;
+    for (id, o) in &new.objs {
+        if store.contains(id) || old.objs.get(id) == Some(o) {
+            continue;
+        }
+        let was = old.objs.get(id);
+        match o {
+            Obj::Dict(d) if *id == new.root => {
+                let keys = ["DSS", "Pages", "AcroForm", "Perms"];
+                if was.and_then(|w| w.as_dict()).map(|w| without(w, &keys)) != Some(without(d, &keys)) {
+                    c.other = true;
+                }
+            }
+            Obj::Dict(d) if d.is_type("Type", "Pages") => {}
+            Obj::Dict(d) if d.is_type("Type", "Page") => {
+                let keys = ["Annots", "Parent"];
+                if was.and_then(|w| w.as_dict()).map(|w| without(w, &keys)) != Some(without(d, &keys)) {
+                    c.other = true;
+                }
+            }
+            Obj::Dict(d) if d.is_type("Type", "Sig") || d.is_type("Type", "DocTimeStamp") => c.signatures = true,
+            Obj::Dict(d) if d.is_type("Subtype", "Widget") || fields.contains(id) => {
+                if matches!(d.get("FT").or_else(|| forms::inherited(&new, *id, "FT")), Some(Obj::Name(n)) if n.as_slice() == b"Sig") {
+                    c.signatures = true;
+                } else {
+                    c.fill = true;
+                }
+            }
+            Obj::Dict(d) if d.is_type("Type", "Annot") || d.contains("Subtype") && d.contains("Rect") => c.annots = true,
+            Obj::Dict(d) if d.contains("Fields") || d.contains("DR") => c.fill = true,
+            Obj::Dict(d) if d.is_type("Type", "Font") || d.is_type("Type", "Encoding") || d.is_type("Type", "FontDescriptor") || d.contains("Producer") || d.contains("ModDate") => {}
+            Obj::Stream(_) if contents.contains(id) => c.other = true,
+            // Looks of fields and notes, pictures of signatures: new streams that only something new uses.
+            Obj::Stream(_) if was.is_none() => {}
+            Obj::Stream(st) if st.dict.is_type("Subtype", "Form") => c.fill = true,
+            _ => c.other = true,
+        }
+    }
+    c
+}
+
+/// Fields among `names` whose values differ between the revision ending at `end` and now.
+fn changed_values(data: &[u8], end: usize, names: &[String]) -> Vec<String> {
+    let (Some(old), Some(new)) = (read_model(&data[..end]), read_model(data)) else { return names.to_vec() };
+    names
+        .iter()
+        .filter(|n| {
+            let get = |m: &Model| forms::find(m, n).map(|f| forms::value_json(m, &f, "V"));
+            get(&old) != get(&new)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The level of the document's certification (`/Perms /DocMDP`): 1 no changes, 2 filling and signing,
+/// 3 those and comments.
+pub fn certification_level(m: &Model) -> Option<i64> {
+    let sig = m.catalog()?.get("Perms").and_then(|o| m.rdict(o))?.get("DocMDP").and_then(|o| m.rdict(o))?;
+    for r in m.rarray(sig.get("Reference"))? {
+        let r = m.rdict(r)?;
+        if r.name("TransformMethod") == Some(b"DocMDP".as_slice()) {
+            return Some(r.get("TransformParams").and_then(|o| m.rdict(o)).and_then(|p| m.rnum(p.get("P"))).unwrap_or(2.0) as i64);
+        }
+    }
+    None
 }
 
 /// Unix time of an ISO 8601 date-time (`YYYY-MM-DDTHH:MM:SS`, optional zone).

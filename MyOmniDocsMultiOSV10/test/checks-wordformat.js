@@ -426,6 +426,14 @@ export default function checks(h) {
       for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark += 1;
       expect(dark > 20, 'the page is empty');
     }],
+    ['file', 'exportXps', 'every page as a fixed page of its own size, packed as XPS', async () => {
+      await page('<p>one</p><hr class="page-break"><p>two</p>');
+      const out = await give('exportXps', { keep: true });
+      same(out.pages, 2);
+      const bytes = atob(out.data);
+      expect(bytes.startsWith('PK'), 'a ZIP package');
+      for (const part of ['Documents/1/FixedDocument.fdoc', 'Documents/1/Pages/1.fpage', 'Documents/1/Pages/2.fpage']) expect(bytes.includes(part), `holds ${part}`);
+    }],
     ['format', 'paraShape', 'spaces get narrower for one more word on a line, a paragraph stays on one line', async () => {
       const words = Array.from({ length: 600 }, () => '가나').join(' ');
       await page(`<p>${words}</p><p>${words.slice(0, 260)}</p>`);

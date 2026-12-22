@@ -502,3 +502,33 @@ fn manual_calculation_and_goal_seek() {
     ));
     assert_eq!(b.machine.as_ref().unwrap().output.replace("\r\n", "\n"), " 7  7  14  4 \nTrue 10 \n");
 }
+
+#[test]
+fn add_in_functions_reach_the_cells() {
+    use base64::Engine;
+    let b64 = |s: &[u8]| base64::engine::general_purpose::STANDARD.encode(s);
+    let bas = b"Attribute VB_Name = \"Tools\"\r\nFunction Triple(x)\r\n    Triple = x * 3\r\nEnd Function\r\nPrivate Function Hidden()\r\nEnd Function\r\n";
+    let info = vbahost::api::call("vba.addinInfo", &json!({ "name": "tools.bas", "data": b64(bas) })).unwrap();
+    assert_eq!(info["modules"], json!(["Tools"]));
+    assert_eq!(info["functions"], json!(["Triple"]));
+    // A package with a macro project carries its modules too.
+    let project = vbahost::api::call("vba.create", &json!({ "host": "sheet", "documents": ["ThisWorkbook"] })).unwrap();
+    let with = vbahost::api::call("vba.write", &json!({ "data": project["data"], "modules": [{ "name": "Pack", "kind": "module", "code": "Function Half(x)\r\nHalf = x / 2\r\nEnd Function\r\n" }] })).unwrap();
+    let bin = base64::engine::general_purpose::STANDARD.decode(with["data"].as_str().unwrap()).unwrap();
+    let mods = vbahost::api::addin_modules("pack.bin", &bin).unwrap();
+    assert!(mods.iter().any(|m| m.name == "Pack"));
+    // Both work in a workbook that has no macros of its own.
+    let book = sheetcore::api::call("sheet.new", &json!({ "lang": "en" })).unwrap();
+    let id = book["id"].as_u64().unwrap();
+    sheetcore::api::call("sheet.apply", &json!({ "id": id, "label": "x", "ops": [{ "op": "set", "sheet": 0, "r": 0, "c": 0, "input": "=TRIPLE(4)+HALF(8)" }] })).unwrap();
+    let r = vbahost::api::call("vba.functions", &json!({ "book": id, "addins": [{ "name": "tools.bas", "data": b64(bas) }, { "name": "pack.xlam", "data": with["data"] }] })).unwrap();
+    let mut names: Vec<String> = serde_json::from_value(r["functions"].clone()).unwrap();
+    names.sort();
+    assert_eq!(names, ["HALF", "TRIPLE"]);
+    let snap = sheetcore::api::call("sheet.snapshot", &json!({ "id": id })).unwrap();
+    assert_eq!(snap["sheets"][0]["cells"][0]["d"], "16");
+    // Taken away again.
+    vbahost::api::call("vba.functions", &json!({ "book": id, "addins": [] })).unwrap();
+    let snap = sheetcore::api::call("sheet.snapshot", &json!({ "id": id })).unwrap();
+    assert_eq!(snap["sheets"][0]["cells"][0]["d"], "#NAME?");
+}

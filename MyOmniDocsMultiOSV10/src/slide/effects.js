@@ -235,7 +235,7 @@ export function emphasisAt(anim, t) {
   if (fx.y) s.dyPart = track(fx.y, t);
   if (fx.opacity !== undefined) s.opacity = 1 - (amount || fx.opacity) / 100;
   if (fx.css?.length) s.filter = filterAt(fx.css[1], fx.css.length > 2 ? Math.sin(Math.PI * t) : t);
-  if (fx.color || fx.font || fx.bold || fx.under || fx.id === 'fontStyle') s.look = back;
+  if (fx.color || fx.font || fx.bold || fx.under || fx.id === 'fontStyle' || fx.id === 'changeFont') s.look = back;
   return s;
 }
 
@@ -270,6 +270,7 @@ export function changed(el, anim, k) {
   }
   if (fx.font) { const f = 1 + ((Number(anim.amount) || fx.font) / 100 - 1) * k; runs((r) => { r.size = (r.size ?? 18) * f; }); }
   if (fx.id === 'fontStyle') runs((r) => { r[anim.option || 'bold'] = true; });
+  if (fx.id === 'changeFont') runs((r) => { r.font = anim.option || 'Arial'; r.fontEa = anim.option || 'Arial'; });
   if (fx.bold && k > 0.2) runs((r) => { r.bold = true; });
   if (fx.under) runs((r) => { r.underline = true; });
   return out;

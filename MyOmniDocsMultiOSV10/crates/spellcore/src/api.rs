@@ -60,6 +60,7 @@ fn unpack_korean(zip: &str) -> Result<Value, String> {
 
 fn options(args: &Value) -> Options {
     let mut o = Options { skip_upper: args["skipUpper"].as_bool().unwrap_or(true), ..Default::default() };
+    o.grammar = args["grammar"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|g| crate::grammar::GROUPS.contains(g)).map(str::to_string).collect();
     for key in ["user", "ignore"] {
         for w in args[key].as_array().into_iter().flatten().filter_map(Value::as_str) { o.user.insert(w.into()); o.user.insert(w.to_lowercase()); }
     }
@@ -95,6 +96,18 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let o = options(args);
             let out: Vec<_> = args["texts"].as_array().into_iter().flatten().map(|t| c.check(t.as_str().unwrap_or(""), &o)).collect();
             serde_json::to_value(out).map_err(|e| e.to_string())
+        }
+        // {texts, groups} → grammar and style alone, without the dictionaries: [[{at, len, word, kind, write}]].
+        "spell.grammar" => {
+            let groups: Vec<String> = args["groups"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            let groups = if groups.is_empty() { crate::grammar::GROUPS.iter().map(|g| g.to_string()).collect() } else { groups };
+            let out: Vec<Vec<Value>> = args["texts"].as_array().into_iter().flatten().map(|t| {
+                let text = t.as_str().unwrap_or("");
+                let c: Vec<char> = text.chars().collect();
+                let unit = |i: usize| c[..i.min(c.len())].iter().map(|ch| ch.len_utf16()).sum::<usize>();
+                crate::grammar::check(text, &groups, &|_| true).into_iter().map(|h| json!({ "at": unit(h.from), "len": unit(h.to) - unit(h.from), "word": c[h.from..h.to.min(c.len())].iter().collect::<String>(), "kind": h.rule, "write": h.write })).collect()
+            }).collect();
+            Ok(json!(out))
         }
         // {word, user} → corrections.
         "spell.suggest" => {

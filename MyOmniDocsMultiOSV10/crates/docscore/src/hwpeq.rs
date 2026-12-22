@@ -471,8 +471,9 @@ impl Reader {
                 let arrow = self.group();
                 let above = self.group();
                 let below = if low == "rel" && self.peek() == Some(&Tok::Open) { self.group() } else { String::new() };
-                let under = if below.trim().is_empty() { String::new() } else { format!("_{{{below}}}") };
-                return format!("{{{arrow}}}{under}^{{{above}}}");
+                // Words over (and under) the arrow: a stack.
+                let over = if above.trim().is_empty() { format!("{{{arrow}}}") } else { format!("\\overset{{{above}}}{{{arrow}}}") };
+                return if below.trim().is_empty() { over } else { format!("\\underset{{{below}}}{{{over}}}") };
             }
             "not" => {
                 let next = self.group();
@@ -640,6 +641,24 @@ fn write(node: &Node, out: &mut String) {
             out.push_str(if *bar { "over" } else { "atop" });
             in_braces(den, out);
             out.push_str("} ");
+        }
+        Node::Skew { num, den } => {
+            out.push_str(" {");
+            in_braces(num, out);
+            out.push_str("over");
+            in_braces(den, out);
+            out.push_str("} ");
+        }
+        Node::Stack { body, over, under } => {
+            out.push_str(" rel");
+            in_braces(body, out);
+            match over {
+                Some(o) => in_braces(o, out),
+                None => out.push_str(" {} "),
+            }
+            if let Some(u) = under {
+                in_braces(u, out);
+            }
         }
         Node::Sqrt { index, body } => {
             match index {

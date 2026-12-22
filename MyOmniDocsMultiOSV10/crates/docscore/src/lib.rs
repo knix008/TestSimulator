@@ -7,6 +7,7 @@
 pub mod api;
 pub mod cfbmend;
 pub mod citation;
+pub mod compat;
 pub mod codes;
 pub mod commentx;
 pub mod compare;
@@ -19,8 +20,11 @@ pub mod cellborders;
 pub mod effects;
 pub mod embedded;
 pub mod export;
+pub mod fieldcode;
+pub mod flat;
 pub mod fmtx;
 pub mod graphics;
+pub mod hml;
 pub mod hwpbands;
 pub mod hwpeq;
 pub mod hwpfields;
@@ -36,7 +40,9 @@ pub mod lists;
 pub mod marks;
 pub mod master;
 pub mod math;
+pub mod unimath;
 pub mod merge;
+pub mod mht;
 pub mod odocx;
 pub mod picconv;
 pub mod objkeep;
@@ -53,9 +59,14 @@ pub mod tablecalc;
 pub mod tablefx;
 pub mod tablestyle;
 pub mod templates;
+pub mod textenc;
 pub mod textflow;
+pub mod theme;
+pub mod tocx;
 pub mod util;
 pub mod wordml;
+pub mod wordxml;
+pub mod xps;
 
 pub use model::Document;
 use serde::Serialize;
@@ -169,6 +180,19 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     if bytes.starts_with(b"{\\rtf") {
         return Kind::Rtf;
     }
+    // The one-file forms of packages, and the web archive.
+    if hml::is_hml(bytes) {
+        return Kind::Hwp;
+    }
+    if flat::flat_odf_mime(bytes).is_some_and(|m| m.contains("opendocument.text")) {
+        return Kind::Odt;
+    }
+    if flat::is_flat_opc(bytes) || wordxml::is_wordxml(bytes) {
+        return Kind::Docx;
+    }
+    if mht::is_mht(bytes) {
+        return Kind::Html;
+    }
     let mime = util::image_mime(bytes, &ext);
     if mime.starts_with("image/") && mime != "image/svg+xml" {
         return Kind::Image;
@@ -187,7 +211,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         "odp" => Kind::Odp,
         "epub" => Kind::Epub,
         "pages" => Kind::Pages,
-        "hwp" => Kind::Hwp,
+        "hwp" | "hwt" | "hml" => Kind::Hwp,
         "hwpx" => Kind::Hwpx,
         "html" | "htm" | "xhtml" | "mht" | "mhtml" => Kind::Html,
         "md" | "markdown" | "mdown" | "mkd" => Kind::Markdown,
@@ -246,8 +270,11 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
 fn import_words(name: &str, bytes: &[u8], kind: Kind) -> util::Result<Document> {
     let mut doc = match kind {
         Kind::Odocx => odocx::read(bytes)?,
+        Kind::Docx if flat::is_flat_opc(bytes) => import::docx::read(&flat::opc_from_flat(bytes)?)?,
+        Kind::Docx if wordxml::is_wordxml(bytes) => import::docx::read(&wordxml::docx_from_wordxml(bytes)?)?,
         Kind::Docx => import::docx::read(bytes)?,
         Kind::Doc => import::doc::read(bytes)?,
+        Kind::Odt if !bytes.starts_with(b"PK") && flat::flat_odf_mime(bytes).is_some() => import::odf::read_text(&flat::odf_from_flat(bytes)?)?,
         Kind::Odt => import::odf::read_text(bytes)?,
         Kind::Rtf => import::rtf::read(&util::decode_text(bytes))?,
         Kind::Xlsx | Kind::Xls | Kind::Ods => import::sheet::read(bytes, kind)?,
@@ -257,8 +284,10 @@ fn import_words(name: &str, bytes: &[u8], kind: Kind) -> util::Result<Document> 
         Kind::Epub => import::epub::read(bytes)?,
         Kind::Pages => import::pages::read(bytes)?,
         Kind::Hwp if import::hwp3::is_hwp3(bytes) => import::hwp3::read(bytes)?,
+        Kind::Hwp if hml::is_hml(bytes) => hml::read(bytes)?,
         Kind::Hwp => import::hwp::read(bytes)?,
         Kind::Hwpx => import::hwpx::read(bytes)?,
+        Kind::Html if mht::is_mht(bytes) => import::html::read(&mht::read_html(bytes)),
         Kind::Html => import::html::read(&util::decode_text(bytes)),
         Kind::Markdown => import::markdown::read(&util::decode_text(bytes)),
         Kind::Csv => import::csv::read(&util::decode_text(bytes), None),
@@ -306,6 +335,15 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
 
 /// Writes a document in the format's own words alone.
 pub fn export_words(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+    // The one-file forms: the package, then spread out in one XML file.
+    match format {
+        "fodt" => return flat::flat_from_odf(&export_words(doc, "odt")?),
+        "wordxml" => return wordxml::wordxml_from_docx(&export_words(doc, "docx")?),
+        "flatxml" | "xml" => return flat::flat_from_opc(&export_words(doc, "docx")?),
+        "hwt" => return export_words(doc, "hwp"),
+        "mht" | "mhtml" => return Ok(mht::write(&String::from_utf8_lossy(&export_words(doc, "html")?), &doc.meta.title)),
+        _ => {}
+    }
     let lifted = embedded::lifted(doc, format);
     let doc = lifted.as_ref().unwrap_or(doc);
     let numbered = export::number_captions(doc);
@@ -357,6 +395,7 @@ pub fn export_words(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
         "epub" => export::epub::write(doc),
         "hwpx" => export::hwpx::write(doc),
         "hwp" => export::hwp::write(doc),
+        "hml" => hml::write(doc),
         "doc" | "dot" => export::doc::write(doc),
         "csv" => Ok(export::text::write_csv(doc).into_bytes()),
         "json" | "myomnidocs" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
@@ -390,13 +429,19 @@ pub fn formats() -> Vec<FormatInfo> {
         f("odocx", &["odocx", "mdoc"], true, true),
         f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
         f("doc", &["doc", "dot"], true, true),
-        f("odt", &["odt", "ott", "fodt"], true, true),
+        f("odt", &["odt", "ott"], true, true),
+        f("fodt", &["fodt"], true, true),
+        f("wordxml", &["xml"], true, true),
+        f("flatxml", &["xml"], true, true),
         f("odm", &["odm"], true, true),
         f("rtf", &["rtf"], true, true),
         f("pages", &["pages"], true, false),
         f("hwp", &["hwp"], true, true),
+        f("hwt", &["hwt"], true, true),
+        f("hml", &["hml"], true, true),
         f("hwpx", &["hwpx"], true, true),
         f("html", &["html", "htm", "xhtml"], true, true),
+        f("mht", &["mht", "mhtml"], true, true),
         f("md", &["md", "markdown"], true, true),
         f("txt", &["txt", "text", "log"], true, true),
         f("csv", &["csv"], true, true),
@@ -411,5 +456,6 @@ pub fn formats() -> Vec<FormatInfo> {
         f("json", &["json", "xml"], true, false),
         f("image", &["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg"], true, false),
         f("pdf", &["pdf"], false, true),
+        f("xps", &["xps"], false, true),
     ]
 }

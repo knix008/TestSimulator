@@ -60,12 +60,21 @@ struct Writer<'d> {
 /// The columns of a section from here on.
 fn columns_xml(page: &PageSetup) -> String {
     let n = page.columns.max(1);
-    let line = if page.column_line && n > 1 { r##"<hp:colLine type="SOLID" width="0.12 mm" color="#000000"/>"## } else { "" };
+    let x = &page.x;
+    let line = if page.column_line && n > 1 {
+        let kind = crate::pagex::COLUMN_RULES.iter().find(|k| k.0 == x.column_rule_style).map_or("SOLID", |k| k.2);
+        let width = crate::pagex::HWP_LINE_WIDTHS[usize::from(crate::pagex::hwp_width_index(x.column_rule_width))];
+        let color = if x.column_rule_color.is_empty() { "#000000".to_string() } else { x.column_rule_color.to_ascii_uppercase() };
+        format!(r#"<hp:colLine type="{kind}" width="{width} mm" color="{color}"/>"#)
+    } else {
+        String::new()
+    };
+    let kind = crate::pagex::hwpx_column_kind(&x.column_kind);
     if page.x.columns.len() == usize::from(n) && n > 1 {
         let each: String = page.x.columns.iter().map(|c| format!(r#"<hp:colSz width="{}" gap="{}"/>"#, mm_unit(c[0]), mm_unit(c[1]))).collect();
-        return format!(r#"<hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="0" sameGap="0">{line}{each}</hp:colPr>"#);
+        return format!(r#"<hp:colPr id="" type="{kind}" layout="LEFT" colCount="{n}" sameSz="0" sameGap="0">{line}{each}</hp:colPr>"#);
     }
-    format!(r#"<hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="1" sameGap="{}">{line}</hp:colPr>"#, mm_unit(page.column_gap.max(0.0)))
+    format!(r#"<hp:colPr id="" type="{kind}" layout="LEFT" colCount="{n}" sameSz="1" sameGap="{}">{line}</hp:colPr>"#, mm_unit(page.column_gap.max(0.0)))
 }
 
 pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
@@ -208,7 +217,7 @@ impl Writer<'_> {
                     out.push(self.empty_para("p", page_break));
                     page_break = false;
                 }
-                Block::Toc { levels, label } => {
+                Block::Toc { levels, label, .. } => {
                     for (level, text, _) in super::toc_entries(self.doc, *levels, label) {
                         let mut p = Paragraph::text("p", &text);
                         p.indent_left = 10.0 * f32::from(level.saturating_sub(1));
@@ -647,7 +656,7 @@ impl Writer<'_> {
                 format!(r#"<hh:underline type="BOTTOM" shape="{shape}" color="{}"/>"#, hex(c.line.unwrap_or(c.color)))
             };
             out.push_str(&format!(
-                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="{}" useKerning="0" symMark="{}" borderFillIDRef="{}"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="{}"/>{}{}{}</hh:charPr>"##,
+                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="{}" useKerning="0" symMark="{}" borderFillIDRef="{}"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="{}"/>{}{}{}{}</hh:charPr>"##,
                 c.height,
                 hex(c.color),
                 u8::from(plan.font_space),
@@ -666,6 +675,7 @@ impl Writer<'_> {
                     Some((color, x, y)) => format!(r#"<hh:shadow type="DROP" color="{}" offsetX="{x}" offsetY="{y}"/>"#, hex(color)),
                     None => r##"<hh:shadow type="NONE" color="#B2B2B2" offsetX="10" offsetY="10"/>"##.to_string(),
                 },
+                if c.emboss { "<hh:emboss/>" } else if c.engrave { "<hh:engrave/>" } else { "" },
                 if c.sup { "<hh:supscript/>" } else { "" },
                 if c.sub { "<hh:subscript/>" } else { "" },
             ));

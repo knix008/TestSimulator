@@ -1,7 +1,7 @@
 //! The JSON entry point (see API.md).
 
 use crate::model::*;
-use crate::{deck, diagram, effects, geom, layouts, patterns, templates, themes, util};
+use crate::{deck, diagram, effects, geom, layouts, patterns, tablestyles, templates, themes, util};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -189,6 +189,33 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(Value::String(diagram::to_text(&d)))
         }
         "slide.diagramFromText" => to_json(&diagram::from_text(s(args, "text"))),
+        "slide.tableStyles" => {
+            // The built-in table styles: id, style id in files, English name.
+            let list: Vec<Value> = tablestyles::STYLES.iter().map(|(id, g)| json!({ "id": id, "guid": g, "name": tablestyles::english_name(id) })).collect();
+            Ok(Value::Array(list))
+        }
+        "slide.tableLook" => {
+            // What a table's style paints on each cell (rows of { fill: [colour, alpha], text, bold, borders: [[colour, width] | null ×4] }).
+            let t: Table = serde_json::from_value(args.get("table").cloned().unwrap_or(Value::Null)).map_err(|e| format!("bad table: {e}"))?;
+            let theme = theme_arg(args, "theme", lang(args))?.unwrap_or_else(themes::default_theme);
+            let rows = t.rows.len();
+            let cols = t.rows.iter().map(Vec::len).max().unwrap_or(0);
+            let out: Vec<Vec<Value>> = t
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(ri, row)| {
+                    row.iter()
+                        .enumerate()
+                        .map(|(ci, cell)| {
+                            let l = tablestyles::cell_look(&t, &theme, ri, ci, ri + cell.row_span.max(1) as usize - 1, ci + cell.grid_span.max(1) as usize - 1, rows, cols);
+                            json!({ "fill": l.fill, "text": l.text, "bold": l.bold, "borders": l.borders })
+                        })
+                        .collect()
+                })
+                .collect();
+            to_json(&out)
+        }
         "slide.pack" => {
             // Files (name + base64) into one ZIP (base64): pictures of the slides.
             let mut zip = util::ZipOut::new();

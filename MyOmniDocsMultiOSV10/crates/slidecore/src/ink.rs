@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 /// How much of the page shows through a highlighter (as src/ui/ink.js draws it).
 const HIGHLIGHT_OPACITY: f64 = 0.45;
+/// How dark a pencil line is in files that keep it as a line (src/ui/ink.js draws it grainy).
+const PENCIL_OPACITY: f64 = 0.8;
 
 /// The strokes in their own units and the box they cover; the box is stretched over the element.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -22,7 +24,7 @@ pub struct Ink {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct Stroke {
-    /// "pen" or "highlighter".
+    /// "pen", "pencil" (drawn lighter, as src/ui/ink.js does) or "highlighter".
     pub tool: String,
     pub color: String,
     pub width: f64,
@@ -86,7 +88,11 @@ pub fn shapes(el: &El) -> Vec<El> {
             h,
             shape: Some("rect".into()),
             custom: Some(CustomGeom { w, h, path }),
-            line: Some(Line { color: s.color.clone(), width: s.drawn_width() * ((kx + ky) / 2.0), alpha: if s.tool == "highlighter" { HIGHLIGHT_OPACITY } else { 1.0 }, ..Default::default() }),
+            line: Some(Line { color: s.color.clone(), width: s.drawn_width() * ((kx + ky) / 2.0), alpha: match s.tool.as_str() {
+                    "highlighter" => HIGHLIGHT_OPACITY,
+                    "pencil" => PENCIL_OPACITY,
+                    _ => 1.0,
+                }, ..Default::default() }),
             ..Default::default()
         });
     }
@@ -276,5 +282,16 @@ mod tests {
         let list = shapes(&el);
         assert_eq!(list.len(), 1);
         assert!(list[0].x >= 10.0 && list[0].x + list[0].w <= 154.1 && list[0].w > 135.0);
+    }
+
+    #[test]
+    fn pencil_strokes_keep_their_tool() {
+        let ink = Ink { area: [0.0, 0.0, 40.0, 20.0], strokes: vec![Stroke { tool: "pencil".into(), color: "#333333".into(), width: 2.0, points: vec![Point { x: 0.0, y: 0.0, p: None }, Point { x: 40.0, y: 20.0, p: None }] }] };
+        let el = El { id: "k".into(), x: 0.0, y: 0.0, w: 40.0, h: 20.0, ink: Some(ink.clone()), ..Default::default() };
+        let list = shapes(&el);
+        assert_eq!(list.len(), 1);
+        assert!((list[0].line.as_ref().unwrap().alpha - PENCIL_OPACITY).abs() < 1e-9);
+        let back: Ink = serde_json::from_value(serde_json::to_value(&ink).unwrap()).unwrap();
+        assert_eq!(back.strokes[0].tool, "pencil");
     }
 }

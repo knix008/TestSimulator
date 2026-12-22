@@ -642,7 +642,12 @@ export function wordPlus(ctx) {
 
   // ───────────────────────── the table pen, ink
 
-  const modes = pageModes({ view, edit: (label, fn) => ctx.edit(label, fn), onChange: () => ctx.renderToolbarState(), toText: () => inkToText().catch(ctx.showError) });
+  const modes = pageModes({ view, edit: (label, fn) => ctx.edit(label, fn), onChange: () => ctx.renderToolbarState(), toText: () => inkToText().catch(ctx.showError), toMath: () => inkToMath() });
+  /** Ink to math: the equation window with its handwriting pad; what is read goes in as an equation. */
+  const inkToMath = () => ctx.insertEquation?.(null, { pad: true });
+  /** The drawing tools (Draw): ink with a tool or an option on. */
+  const inkWith = (patch) => { if (protectedFor() && protectedFor() !== 'trackedChanges') { ctx.notify('warning', t('protect.blocked')); return false; } if (view().view !== 'print') ctx.updateSettings({ view: 'print' }, { quiet: true }); return modes.inkWith(patch); };
+  const inkTool = (tool) => modes.active() === 'ink' && modes.ink.tool === tool;
   /** Handwriting to text: the chosen ink picture, or all of them on the page being looked at. → lines read. */
   async function inkToText(picture = ctx.selectedObject?.()) {
     if (protectedFor() && protectedFor() !== 'trackedChanges') { ctx.notify('warning', t('protect.blocked')); return 0; }
@@ -754,6 +759,13 @@ export function wordPlus(ctx) {
     eraseTable: C('cmd.eraseTable', 'tableEraser', () => mode('tableErase'), { ...D, checked: () => !['', 'ink'].includes(modes.active()) && modes.tool() === 'erase' }),
     inkMode: C('cmd.ink', 'inkMode', () => mode('ink'), { ...D, checked: () => modes.active() === 'ink' }),
     inkToText: C('cmd.inkText', 'inkText', () => inkToText(), D),
+    inkPencil: C('inkgap.pencil', 'inkgapPencil', () => inkWith({ tool: 'pencil' }), { ...D, checked: () => inkTool('pencil') }),
+    inkLasso: C('inkgap.lasso', 'inkgapLasso', () => inkWith({ tool: 'lasso' }), { ...D, checked: () => inkTool('lasso') }),
+    inkActionPen: C('inkgap.actionPen', 'inkgapAction', () => inkWith({ tool: 'action' }), { ...D, checked: () => inkTool('action') }),
+    inkToShape: C('inkgap.toShape', 'inkgapShape', () => inkWith((s) => ({ shapes: !s.shapes, tool: ['pen', 'pencil'].includes(s.tool) ? s.tool : 'pen' })), { ...D, checked: () => modes.active() === 'ink' && Boolean(modes.ink.shapes) }),
+    inkRuler: C('inkgap.ruler', 'inkgapRuler', () => inkWith((s) => ({ ruler: { ...(s.ruler ?? { angle: 0 }), on: !s.ruler?.on } })), { ...D, checked: () => modes.active() === 'ink' && Boolean(modes.ink.ruler?.on) }),
+    inkReplay: C('inkgap.replay', 'inkgapReplay', () => { if (!modes.replay()) ctx.notify('info', t('ink.text.none')); }, { enabled: () => has() && inkPictures(view()).length > 0 }),
+    inkToMath: C('inkgap.toMath', 'inkgapMath', () => inkToMath(), D),
     manuscript: C('cmd.manuscript', 'manuscript', () => manuscript(), { ...D, checked: () => Boolean(doc()?.model?.page?.manuscript) }),
     verticalText: C('cmd.verticalText', 'verticalText', () => verticalText(), { ...D, checked: () => Boolean(doc()?.model?.page?.vertical) }),
   };
@@ -764,6 +776,7 @@ export function wordPlus(ctx) {
     fields: ['controlText', 'controlRich', 'controlCheck', 'controlDrop', 'controlCombo', 'controlDate', 'sep', 'controlProps', 'controlRemove', 'sep', 'controlPrev', 'controlNext', 'fillMode'],
     language: ['hanja', 'hanjaToHangul', 'thesaurus'],
     table: ['drawTable', 'eraseTable'],
+    draw: ['inkMode', 'inkPencil', 'inkLasso', 'inkActionPen', 'sep', 'inkToShape', 'inkToMath', 'inkToText', 'sep', 'inkRuler', 'inkReplay'],
     page: ['manuscript', 'verticalText'],
   };
 

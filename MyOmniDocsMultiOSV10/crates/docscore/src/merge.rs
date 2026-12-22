@@ -227,17 +227,203 @@ pub fn is_merge_field(field: &str) -> bool {
 
 // ───────────────────────── records
 
-/// The records that take part: not excluded, and passing every filter rule (indices into `records`).
+/// The records that take part: not excluded, and passing every filter rule (indices into `records`),
+/// in the order of the sort keys (numbers as numbers).
 pub fn active_records(mm: &MailMerge) -> Vec<usize> {
-    (0..mm.records.len()).filter(|i| !mm.excluded.contains(i) && passes(mm, *i)).collect()
+    let mut list: Vec<usize> = (0..mm.records.len()).filter(|i| !mm.excluded.contains(i) && passes(mm, *i)).collect();
+    if !mm.sort.is_empty() {
+        list.sort_by(|a, b| {
+            for key in mm.sort.iter().filter(|k| !k.field.is_empty()) {
+                let (x, y) = (value_of(mm, *a, &key.field), value_of(mm, *b, &key.field));
+                let order = match (x.trim().parse::<f64>(), y.trim().parse::<f64>()) {
+                    (Ok(p), Ok(q)) => p.total_cmp(&q),
+                    _ => x.to_lowercase().cmp(&y.to_lowercase()),
+                };
+                let order = if key.descending { order.reverse() } else { order };
+                if order != std::cmp::Ordering::Equal {
+                    return order;
+                }
+            }
+            std::cmp::Ordering::Equal
+        });
+    }
+    list
+}
+
+// ───────────────────────── address fields, the address block and the greeting line
+
+/// The address fields a merge can match with its columns, and the column names that stand for them
+/// unless matched by hand.
+pub const ADDRESS_FIELDS: [(&str, &[&str]); 12] = [
+    ("Courtesy Title", &["title", "courtesy title", "호칭", "직함"]),
+    ("First Name", &["first name", "firstname", "given name", "이름"]),
+    ("Last Name", &["last name", "lastname", "surname", "family name", "성"]),
+    ("Full Name", &["full name", "name", "성명", "이름 전체"]),
+    ("Company", &["company", "company name", "organization", "회사", "회사명"]),
+    ("Address 1", &["address", "address 1", "address1", "street", "주소", "주소 1"]),
+    ("Address 2", &["address 2", "address2", "주소 2", "상세 주소"]),
+    ("City", &["city", "town", "시", "도시"]),
+    ("State", &["state", "province", "region", "도", "시도"]),
+    ("Postal Code", &["postal code", "zip", "zip code", "postcode", "우편번호"]),
+    ("Country", &["country", "country or region", "국가"]),
+    ("Email", &["email", "e-mail", "e-mail address", "email address", "전자 메일", "이메일"]),
+];
+
+/// The column that stands for an address field: matched by hand, else by its name or a usual one.
+pub fn matched_column(mm: &MailMerge, field: &str) -> Option<String> {
+    if let Some(m) = mm.matched.iter().find(|m| m[0].eq_ignore_ascii_case(field)) {
+        return (!m[1].is_empty()).then(|| m[1].clone());
+    }
+    let names = ADDRESS_FIELDS.iter().find(|(f, _)| f.eq_ignore_ascii_case(field)).map(|(_, n)| *n).unwrap_or(&[]);
+    mm.fields.iter().find(|c| c.eq_ignore_ascii_case(field) || names.iter().any(|n| c.trim().eq_ignore_ascii_case(n))).cloned()
+}
+
+fn address_value(mm: &MailMerge, index: usize, field: &str) -> String {
+    matched_column(mm, field).map(|c| value_of(mm, index, &c)).unwrap_or_default()
+}
+
+/// The lines of the address block of a record (empty lines left out).
+pub fn address_block(mm: &MailMerge, index: usize, code: &crate::fieldcode::Code) -> Vec<String> {
+    let v = |f: &str| address_value(mm, index, f).trim().to_string();
+    let mut name = [v("Courtesy Title"), v("First Name"), v("Last Name")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        name = v("Full Name");
+    }
+    let company = if code.switch("c").is_some_and(|c| c == "0") { String::new() } else { v("Company") };
+    let place = [v("City"), v("State"), v("Postal Code")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+    let country = if code.switch("e").is_some() || code.switch("d").is_some_and(|d| d == "0") { String::new() } else { v("Country") };
+    [name, company, v("Address 1"), v("Address 2"), place, country].into_iter().filter(|s| !s.is_empty()).collect()
+}
+
+/// The greeting line of a record: `\f "<<_BEFORE_ Dear >><<_TITLE0_ >><<_FIRST0_ >><<_LAST0_>><<_AFTER_ ,>>"`;
+/// `\e` the greeting for a record without a name.
+pub fn greeting(mm: &MailMerge, index: usize, code: &crate::fieldcode::Code) -> String {
+    let v = |f: &str| address_value(mm, index, f).trim().to_string();
+    let format = code.switch("f").unwrap_or("<<_BEFORE_ Dear >><<_TITLE0_ >><<_LAST0_>><<_AFTER_ ,>>");
+    let (title, first, last) = (v("Courtesy Title"), v("First Name"), v("Last Name"));
+    if title.is_empty() && first.is_empty() && last.is_empty() {
+        return code.switch("e").unwrap_or("").to_string();
+    }
+    let mut out = String::new();
+    for part in format.split("<<").filter(|p| !p.is_empty()) {
+        let part = part.trim_end_matches(">>");
+        // The tag (_TITLE0_ …) with the text before and after it; one space after _BEFORE_ / _AFTER_ only parts.
+        let (pre, tag, post) = match part.find('_').and_then(|s| part[s + 1..].find('_').map(|e| (s, s + e + 2))) {
+            Some((s, e)) => (&part[..s], &part[s..e], &part[e..]),
+            None => ("", "", part),
+        };
+        let around = |value: &str| if value.is_empty() { String::new() } else { format!("{pre}{value}{post}") };
+        let value = match tag {
+            "_BEFORE_" | "_AFTER_" => post.strip_prefix(' ').unwrap_or(post).to_string(),
+            "_TITLE0_" => around(&title),
+            "_FIRST0_" => around(&first),
+            "_LAST0_" => around(&last),
+            _ => String::new(),
+        };
+        out.push_str(&value);
+    }
+    out
+}
+
+/// What a merge rule (a kept field: fieldcode.rs) does for a record.
+#[derive(Debug, Default, PartialEq)]
+pub enum Rule {
+    /// Shows this text.
+    #[default]
+    Text,
+    /// The next record goes on (NEXTIF that holds).
+    Next,
+    /// This copy is left out (SKIPIF that holds).
+    Skip,
+}
+
+/// The state of the rules while one copy is filled.
+#[derive(Debug, Default)]
+pub struct Rules {
+    pub vars: std::collections::HashMap<String, String>,
+    pub skip: bool,
+    /// The number of the copy being merged (MERGESEQ).
+    pub seq: usize,
+}
+
+/// A rule or field kept whole, for record `index`: (its text, what it does).
+pub fn rule(mm: &MailMerge, index: usize, field: &str, rules: &mut Rules) -> Option<(String, Rule)> {
+    let (instr, result) = crate::fieldcode::split(field)?;
+    // Nested merge fields by their values (IF { MERGEFIELD x } = "y" …).
+    let mut flat = String::new();
+    let mut inner = String::new();
+    let mut depth = 0;
+    for c in instr.chars() {
+        match c {
+            '\u{2}' => depth += 1,
+            '\u{3}' if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    let word = inner.split_whitespace().collect::<Vec<_>>();
+                    let v = match word.first().map(|w| w.to_ascii_uppercase()).as_deref() {
+                        Some("MERGEFIELD") => value_of(mm, index, word.get(1).map(|w| w.trim_matches('"')).unwrap_or("")),
+                        Some("REF") => rules.vars.get(word.get(1).copied().unwrap_or("")).cloned().unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    flat.push_str(&format!("\"{}\"", v.replace('"', "'")));
+                    inner.clear();
+                }
+            }
+            _ if depth > 0 => inner.push(c),
+            _ => flat.push(c),
+        }
+    }
+    let code = crate::fieldcode::parse(&flat);
+    let arg = |i: usize| code.args.get(i).cloned().unwrap_or_default();
+    let cond = |rules: &Rules| {
+        let mut probe = code.clone();
+        probe.args.extend(["1".to_string(), String::new()]);
+        crate::fieldcode::if_result(&probe, &rules.vars) == "1"
+    };
+    Some(match code.name.as_str() {
+        "ADDRESSBLOCK" => (address_block(mm, index, &code).join("\n"), Rule::Text),
+        "GREETINGLINE" => (greeting(mm, index, &code), Rule::Text),
+        "MERGESEQ" => (rules.seq.to_string(), Rule::Text),
+        "SET" => {
+            rules.vars.insert(arg(0), arg(1));
+            (String::new(), Rule::Text)
+        }
+        "ASK" => {
+            rules.vars.insert(arg(0), code.switch("d").unwrap_or("").to_string());
+            (String::new(), Rule::Text)
+        }
+        "FILLIN" => (code.switch("d").map(String::from).unwrap_or_else(|| result.to_string()), Rule::Text),
+        "REF" => (rules.vars.get(&arg(0)).cloned().unwrap_or_else(|| result.to_string()), Rule::Text),
+        "IF" => (crate::fieldcode::if_result(&code, &rules.vars), Rule::Text),
+        "NEXTIF" => (String::new(), if cond(rules) { Rule::Next } else { Rule::Text }),
+        "SKIPIF" => {
+            if cond(rules) {
+                rules.skip = true;
+            }
+            (String::new(), if rules.skip { Rule::Skip } else { Rule::Text })
+        }
+        _ => return None,
+    })
 }
 
 fn passes(mm: &MailMerge, index: usize) -> bool {
-    mm.filters.iter().filter(|f| !f.field.is_empty()).all(|f| test(&value_of(mm, index, &f.field), &f.op, &f.value))
+    // Groups of And rules, any group holding (an Or starts a new group).
+    let mut groups: Vec<bool> = Vec::new();
+    for f in mm.filters.iter().filter(|f| !f.field.is_empty()) {
+        let holds = test(&value_of(mm, index, &f.field), &f.op, &f.value);
+        match groups.last_mut() {
+            Some(last) if !f.or => *last &= holds,
+            _ => groups.push(holds),
+        }
+    }
+    groups.is_empty() || groups.iter().any(|g| *g)
 }
 
 /// What a merge field shows for record `index` (preview); other fields: "".
 pub fn preview(mm: &MailMerge, index: usize, field: &str) -> String {
+    if let Some((text, _)) = rule(mm, index, field, &mut Rules { seq: index + 1, ..Default::default() }) {
+        return text;
+    }
     if let Some(name) = field.strip_prefix("merge:") {
         return value_of(mm, index, name);
     }
@@ -258,18 +444,18 @@ pub fn value_of(mm: &MailMerge, index: usize, field: &str) -> String {
 // ───────────────────────── merging
 
 /// Fills a list of blocks with records from `order`, starting at `*cursor` (each `mergenext` takes the next).
-fn fill_blocks(blocks: &[Block], mm: &MailMerge, order: &[usize], cursor: &mut usize) -> Vec<Block> {
-    blocks.iter().map(|b| fill_block(b, mm, order, cursor)).collect()
+fn fill_blocks(blocks: &[Block], mm: &MailMerge, order: &[usize], cursor: &mut usize, rules: &mut Rules) -> Vec<Block> {
+    blocks.iter().map(|b| fill_block(b, mm, order, cursor, rules)).collect()
 }
 
-fn fill_block(block: &Block, mm: &MailMerge, order: &[usize], cursor: &mut usize) -> Block {
+fn fill_block(block: &Block, mm: &MailMerge, order: &[usize], cursor: &mut usize, rules: &mut Rules) -> Block {
     match block {
-        Block::Paragraph(p) => Block::Paragraph(fill_paragraph(p, mm, order, cursor)),
+        Block::Paragraph(p) => Block::Paragraph(fill_paragraph(p, mm, order, cursor, rules)),
         Block::Table(t) => {
             let mut t = t.clone();
             for row in &mut t.rows {
                 for cell in &mut row.cells {
-                    cell.blocks = fill_blocks(&cell.blocks, mm, order, cursor);
+                    cell.blocks = fill_blocks(&cell.blocks, mm, order, cursor, rules);
                 }
             }
             Block::Table(t)
@@ -278,7 +464,7 @@ fn fill_block(block: &Block, mm: &MailMerge, order: &[usize], cursor: &mut usize
     }
 }
 
-fn fill_paragraph(p: &Paragraph, mm: &MailMerge, order: &[usize], cursor: &mut usize) -> Paragraph {
+fn fill_paragraph(p: &Paragraph, mm: &MailMerge, order: &[usize], cursor: &mut usize, rules: &mut Rules) -> Paragraph {
     let mut out = p.clone();
     out.inlines.clear();
     for inline in &p.inlines {
@@ -291,6 +477,20 @@ fn fill_paragraph(p: &Paragraph, mm: &MailMerge, order: &[usize], cursor: &mut u
             continue;
         }
         let record = order.get(*cursor).copied();
+        if let Some((text, what)) = record.and_then(|r| rule(mm, r, field, rules)) {
+            if what == Rule::Next {
+                *cursor += 1;
+            }
+            let marks = out.inlines.iter().rev().find_map(|i| if let Inline::Text(run) = i { Some(run.marks.clone()) } else { None }).unwrap_or_default();
+            // The address block's lines are lines of the paragraph.
+            for (i, line) in text.split('\n').enumerate() {
+                if i > 0 {
+                    out.inlines.push(Inline::Break);
+                }
+                crate::import::push_text(&mut out.inlines, line, &Marks { comment: String::new(), ins: None, del: None, ..marks.clone() });
+            }
+            continue;
+        }
         let text = if let Some(name) = field.strip_prefix("merge:") {
             record.map(|r| value_of(mm, r, name)).unwrap_or_default()
         } else if field == "mergerec" {
@@ -389,19 +589,23 @@ pub fn merge_each(doc: &Document) -> crate::util::Result<Vec<Document>> {
         let start = cursor;
         let mut copy = doc.clone();
         copy.mail_merge = None;
-        let blocks = fill_blocks(&doc.blocks, mm, &order, &mut cursor);
+        let mut rules = Rules { seq: out.len() + 1, ..Default::default() };
+        let blocks = fill_blocks(&doc.blocks, mm, &order, &mut cursor, &mut rules);
         copy.blocks = drop_blank_lines(blocks, &doc.blocks);
         let mut first = start;
         for part in [&mut copy.header, &mut copy.footer, &mut copy.first_header, &mut copy.first_footer, &mut copy.even_header, &mut copy.even_footer] {
-            *part = fill_blocks(part, mm, &order, &mut first);
+            *part = fill_blocks(part, mm, &order, &mut first, &mut Rules { seq: rules.seq, vars: rules.vars.clone(), ..Default::default() });
             first = start;
         }
         for note in copy.footnotes.iter_mut().chain(copy.endnotes.iter_mut()) {
-            note.blocks = fill_blocks(&note.blocks, mm, &order, &mut first);
+            note.blocks = fill_blocks(&note.blocks, mm, &order, &mut first, &mut Rules { seq: rules.seq, vars: rules.vars.clone(), ..Default::default() });
             first = start;
         }
         cursor += 1;
-        out.push(copy);
+        // SKIPIF: this record's copy is left out.
+        if !rules.skip {
+            out.push(copy);
+        }
     }
     Ok(out)
 }
@@ -610,6 +814,37 @@ mod tests {
     }
 
     #[test]
+    fn rules_address_blocks_and_sorting() {
+        let mut doc = Document::new();
+        let mm = MailMerge {
+            kind: "letters".into(),
+            fields: vec!["First Name".into(), "Surname".into(), "City".into(), "Amount".into()],
+            records: vec![vec!["Ann".into(), "Kim".into(), "Seoul".into(), "30".into()], vec!["Bo".into(), "Lee".into(), "Busan".into(), "5".into()], vec!["Cy".into(), "Park".into(), "Seoul".into(), "100".into()]],
+            sort: vec![MergeSort { field: "Amount".into(), descending: true }],
+            ..Default::default()
+        };
+        let f = |code: &str| Inline::Field { field: crate::fieldcode::make(code, "") };
+        let mut p = Paragraph::text("p", "");
+        p.inlines = vec![f("SKIPIF \u{2}MERGEFIELD City\u{3} = \"Busan\""), f(r#"GREETINGLINE \f "<<_BEFORE_ Dear >><<_FIRST0_ >><<_LAST0_>><<_AFTER_ ,>>""#), Inline::text(" #"), f("MERGESEQ"), Inline::Break, f("ADDRESSBLOCK")];
+        doc.blocks = vec![Block::Paragraph(p)];
+        doc.mail_merge = Some(mm.clone());
+        assert_eq!(active_records(&mm), vec![2, 0, 1]);
+        let copies = merge_each(&doc).unwrap();
+        let text: Vec<String> = copies.iter().map(|d| d.paragraphs()[0].plain()).collect();
+        assert_eq!(copies.len(), 2, "{text:?}");
+        assert!(text[0].starts_with("Dear Cy Park, #1"), "{text:?}");
+        assert!(text[1].starts_with("Dear Ann Kim, #2"), "{text:?}");
+        assert!(copies[0].paragraphs()[0].inlines.iter().filter(|i| matches!(i, Inline::Break)).count() >= 2);
+        assert_eq!(matched_column(&mm, "Last Name").as_deref(), Some("Surname"));
+        let mut either = mm.clone();
+        either.filters = vec![
+            MergeFilter { field: "City".into(), op: "=".into(), value: "Busan".into(), ..Default::default() },
+            MergeFilter { field: "Amount".into(), op: ">=".into(), value: "100".into(), or: true },
+        ];
+        assert_eq!(active_records(&either), vec![2, 1]);
+    }
+
+    #[test]
     fn merges_one_copy_per_record_with_conditions() {
         let out = merge(&letter()).unwrap();
         let text = out.plain_text();
@@ -626,7 +861,7 @@ mod tests {
     fn filters_and_exclusions_choose_the_records() {
         let mut doc = letter();
         let mm = doc.mail_merge.as_mut().unwrap();
-        mm.filters.push(MergeFilter { field: "Amount".into(), op: ">=".into(), value: "100".into() });
+        mm.filters.push(MergeFilter { field: "Amount".into(), op: ">=".into(), value: "100".into(), ..Default::default() });
         assert_eq!(active_records(mm), vec![0, 2]);
         mm.excluded.push(2);
         assert_eq!(active_records(mm), vec![0]);

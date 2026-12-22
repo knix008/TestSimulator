@@ -7,7 +7,7 @@ import { refreshLook, groupOf } from './picturelook.js';
 import { tableX, setTableX, reframe } from './tablelook.js';
 
 export const WRAPS = ['inline', 'square', 'topBottom', 'behind', 'front'];
-export const WRAP_ICONS = { inline: 'imageInline', square: 'imageWrap', topBottom: 'alignCenter', behind: 'layers', front: 'layers' };
+export const WRAP_ICONS = { inline: 'imageInline', square: 'imageWrap', topBottom: 'wrapTopBottom', behind: 'wrapBehind', front: 'wrapFront' };
 export const DEFAULT_DIST = 6;
 
 const num = (value, fallback = 0) => {

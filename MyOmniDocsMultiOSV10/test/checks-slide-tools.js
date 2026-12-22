@@ -23,6 +23,15 @@ export default function checks(h) {
   const titled = (texts) => ({ elements: texts.map((text, i) => ({ id: `t${i}${Math.round(performance.now())}`, type: 'text', placeholder: i ? 'body' : 'title', x: 50, y: 40 + i * 120, w: 700, h: 90, text: { vAlign: 'top', wrap: true, paragraphs: [{ runs: [{ text, size: 28 }] }] } })) });
   const write = (e, list) => { e.change('test', () => list.forEach((texts, i) => { if (texts) e.pres.slides[i].elements = titled(texts).elements; })); };
 
+  /** Opens the left panel on its Tools tab; returns a getter for the tab's body. */
+  async function openTools() {
+    app().updateSettings({ leftOpen: true });
+    const tab = await until(() => document.querySelector('#left-panel [data-panel-tab="left:tools"]'), 3000, 'the Tools tab');
+    tab.click(); await settle();
+    await until(() => document.querySelector('#left-panel .tool-panel'), 3000, 'the Tools tab body');
+    return () => document.querySelector('#left-panel .tool-panel');
+  }
+
   return [
     [G, 'sl.dateTime', 'a date that stays up to date in the chosen form; another one that stays as it is', async () => {
       const { dateText } = await mod('/src/slide/render.js');
@@ -364,6 +373,48 @@ export default function checks(h) {
       const done = run('sl.customShows', { values: { play: 'Short' } });
       await until(() => show()?.querySelector('.show-count')?.textContent === '1 / 2', 4000, 'two slides in the show');
       key('Escape'); await done;
+    }],
+    [G, 'leftPanel', 'the Tools tab of the left panel: shapes and connectors pick the drawing tool, lit while it is on; commands run; the search filters', async () => {
+      const e = await deck();
+      const tools = await openTools();
+      const shapeButton = await until(() => tools().querySelector('.tool-shape[data-act^="toolShape:"]'), 6000, 'the shapes in the Tools tab');
+      const id = shapeButton.dataset.act.slice('toolShape:'.length);
+      shapeButton.click(); await settle();
+      expect(e.tool?.type === 'shape' && e.tool.shape === id, () => `the tool is ${JSON.stringify(e.tool)}, not the shape ${id}`);
+      expect(tools().querySelector(`[data-tool-key="shape:${id}"]`)?.classList.contains('on'), 'the picked shape is not lit');
+      tools().querySelector(`[data-tool-key="shape:${id}"]`).click(); await settle();
+      expect(!e.tool, 'a second click does not drop the tool');
+      tools().querySelector('[data-act="toolConnector:elbow:end"]').click(); await settle();
+      expect(e.tool?.type === 'line' && e.tool.shape === 'bentConnector3' && e.tool.arrow === 'end', () => `the connector tool is ${JSON.stringify(e.tool)}`);
+      expect(tools().querySelector('[data-tool-key="connector:elbow:end"]')?.classList.contains('on'), 'the connector is not lit');
+      e.setTool(null); await settle();
+      expect(!tools().querySelector('.on[data-tool-key]'), 'a button stays lit after the tool is dropped');
+      const before = e.slide.elements.length;
+      // The tools are icons only, square, named by their tooltip.
+      const plain = [...tools().querySelectorAll('.insert-tool')];
+      expect(plain.length && plain.every((b) => !b.textContent.trim() && b.querySelector('svg') && b.title && b.getAttribute('aria-label')), 'a tool shows its name or has none');
+      expect(plain.every((b) => { const q = b.getBoundingClientRect(); return Math.abs(q.width - q.height) < 1.5 && q.width < 48; }), () => `tool sizes: ${plain.slice(0, 3).map((b) => { const q = b.getBoundingClientRect(); return `${q.width}×${q.height}`; })}`);
+      tools().querySelector('[data-act="toolRun:sl.textBox"]').click(); await settle();
+      await until(() => e.slide.elements.length === before + 1, 3000, 'the text box from the Tools tab');
+      const all = tools().querySelectorAll('.tool-shape').length;
+      const box = tools().querySelector('[data-f="toolQuery"]');
+      box.value = 'connector'; box.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+      const left = tools().querySelectorAll('.insert-tool, .tool-shape').length;
+      expect(left > 0 && tools().querySelectorAll('.tool-shape').length < all, () => `the search left ${left} buttons of ${all} shapes`);
+      expect(document.activeElement === tools().querySelector('[data-f="toolQuery"]'), 'the search box lost the caret');
+      const again = tools().querySelector('[data-f="toolQuery"]'); again.value = ''; again.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+      expect(!document.querySelector('#toolbar [data-command="sl.shape"]'), 'the insert tools are still on the toolbar');
+    }],
+    [G, 'sh.shape', 'the spreadsheet has the Tools tab too: a shape picks the drawing tool of the sheet', async () => {
+      await app().newOffice('sheet');
+      const sheet = await until(() => app().activeEditor('sheet'), 5000, 'the spreadsheet');
+      const tools = await openTools();
+      const shapeButton = await until(() => tools().querySelector('.tool-shape[data-act^="toolShape:"]'), 6000, 'the shapes in the Tools tab');
+      shapeButton.click(); await settle();
+      expect(sheet.shapes?.tool?.type === 'shape', () => `the sheet's tool is ${JSON.stringify(sheet.shapes?.tool)}`);
+      sheet.shapes.setTool(null); await settle();
+      expect(tools().querySelector('[data-act="toolRun:sh.chart"]') && tools().querySelector('[data-act="toolRun:sh.insertRowAbove"]'), 'the chart and cell tools are missing');
+      expect(!document.querySelector('#toolbar [data-command="sh.shape"]'), 'the insert tools are still on the toolbar');
     }],
   ];
 }

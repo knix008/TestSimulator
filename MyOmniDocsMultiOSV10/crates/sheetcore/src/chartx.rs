@@ -21,10 +21,38 @@ pub const EXTRA_KINDS: &[&str] = &[
     "columnPercent", "barPercent", "lineStacked", "linePercent", "areaPercent", "combo", "stockHLC", "stockOHLC", "histogram", "pareto",
     "boxWhisker", "waterfall", "funnel", "treemap", "sunburst", "bubble", "radarFilled", "heatmap", "pieExploded",
     "surface", "surfaceWire", "contour", "contourWire",
+    "filledMap", "pieOfPie", "barOfPie", "stockVHLC", "stockVOHLC", "column3D", "bar3D", "line3D", "area3D", "pie3D",
 ];
 
 /// The kinds a spreadsheet program keeps in the newer chart part (not the classic chart part).
-pub const CHARTEX_KINDS: &[&str] = &["histogram", "pareto", "boxWhisker", "waterfall", "funnel", "treemap", "sunburst"];
+pub const CHARTEX_KINDS: &[&str] = &["histogram", "pareto", "boxWhisker", "waterfall", "funnel", "treemap", "sunburst", "filledMap"];
+
+/// Methods that need no workbook: chart templates.
+pub const FREE_METHODS: &[&str] = &["sheet.chartTemplate", "sheet.readChartTemplate"];
+
+/// `sheet.chartTemplate` { look, title, categories, series: [{ name, values }] } → the .crtx file (base64);
+/// `sheet.readChartTemplate` { data } → { look }.
+pub fn call_free(method: &str, args: &Json) -> Result<Json, String> {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    match method {
+        "sheet.chartTemplate" => {
+            let cats: Vec<String> = args.get("categories").and_then(Json::as_array).map(|a| a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect()).unwrap_or_default();
+            let series: Vec<(String, Vec<Option<f64>>)> = args
+                .get("series")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(|s| (s.get("name").and_then(Json::as_str).unwrap_or("").to_string(), s.get("values").and_then(Json::as_array).map(|v| v.iter().map(Json::as_f64).collect()).unwrap_or_default())).collect())
+                .unwrap_or_default();
+            let bytes = crate::io::xlsx::write_chart_template(args.get("look").unwrap_or(&Json::Null), args.get("title").and_then(Json::as_str).unwrap_or(""), &cats, &series)?;
+            Ok(Json::String(b64.encode(bytes)))
+        }
+        "sheet.readChartTemplate" => {
+            let data = b64.decode(args.get("data").and_then(Json::as_str).unwrap_or("").trim()).map_err(|e| format!("not base64: {e}"))?;
+            Ok(json!({ "look": crate::io::xlsx::read_chart_template(&data)? }))
+        }
+        _ => Err(format!("unknown method: {method}")),
+    }
+}
 
 /// How a surface chart is seen.
 #[derive(Debug, Clone, Copy, PartialEq)]

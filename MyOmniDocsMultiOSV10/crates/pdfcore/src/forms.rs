@@ -168,7 +168,7 @@ pub fn on_state(m: &Model, w: u32) -> Option<String> {
     states.0.iter().map(|(k, _)| k).find(|k| k.as_slice() != b"Off").map(|k| String::from_utf8_lossy(k).into_owned())
 }
 
-fn value_json(m: &Model, f: &Field, key: &str) -> Value {
+pub(crate) fn value_json(m: &Model, f: &Field, key: &str) -> Value {
     match inherited(m, f.obj, key) {
         Some(Obj::Str(s)) => json!(decode_text(s)),
         Some(Obj::Name(n)) => json!(String::from_utf8_lossy(n)),
@@ -185,7 +185,7 @@ fn value_json(m: &Model, f: &Field, key: &str) -> Value {
 }
 
 /// Options of a choice field: (export value, shown text).
-fn options(m: &Model, id: u32) -> Vec<(String, String)> {
+pub(crate) fn options(m: &Model, id: u32) -> Vec<(String, String)> {
     let Some(Obj::Array(a)) = inherited(m, id, "Opt") else { return Vec::new() };
     a.iter()
         .filter_map(|o| match m.resolve(o) {
@@ -271,6 +271,7 @@ pub fn read(m: &Model) -> Vec<Value> {
             "text" => {
                 v["multiline"] = json!(flags & FF_MULTILINE != 0);
                 v["password"] = json!(flags & FF_PASSWORD != 0);
+                v["noSpell"] = json!(flags & (1 << 22) != 0);
                 if let Some(ml) = inherited(m, f.obj, "MaxLen").and_then(|o| o.as_f64()) {
                     v["maxLen"] = json!(ml as i64);
                 }
@@ -554,7 +555,14 @@ fn shown_text(m: &Model, f: &Field) -> String {
         }
     }
     match m.dict(f.obj).filter(|d| d.contains("AA")) {
-        Some(d) => crate::formjs::shown(&crate::formjs::read(m, d), &v),
+        Some(d) => {
+            let b = crate::formjs::read(m, d);
+            // A format of its own is a script: what it leaves is shown (the value when it fails).
+            match b["format"]["format"].as_str().filter(|_| b["format"]["kind"] == "custom" && !v.is_empty()) {
+                Some(js) if !js.trim().is_empty() => crate::scripts::format(m, f, js, &v).unwrap_or(v),
+                _ => crate::formjs::shown(&b, &v),
+            }
+        }
         None => v,
     }
 }

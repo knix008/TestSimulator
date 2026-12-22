@@ -163,8 +163,19 @@ export const isRecording = () => Boolean(recording);
 
 const NOT_RECORDED = new Set(['macro.record', 'macro.editor', 'macro.run', 'macro.security', 'macro.assign', 'macro.enable', 'macro.reference', 'undo', 'redo', 'home', 'settings', 'about', 'userGuide', 'tutorial', 'shortcuts', 'exit']);
 
+/** Cells are recorded relative to the active cell (moves of it included) instead of by their addresses. */
+let relative = false;
+export const recordsRelative = () => relative;
+export function setRelative(on) {
+  relative = Boolean(on);
+  if (recording && relative && !recording.cursor) recording.cursor = { ...(H.activeEditorOf('sheet')?.sel?.active ?? { r: 0, c: 0 }) };
+  changed();
+}
+
 export function startRecording() {
   recording = { lines: [], type: typeOf(H.activeDoc()), text: '', started: new Date() };
+  // Where the macro's moves start: the active cell when it runs is this one when it was recorded.
+  if (relative) recording.cursor = { ...(H.activeEditorOf('sheet')?.sel?.active ?? { r: 0, c: 0 }) };
   H.notify('info', t('macro.recordingStarted'));
   changed();
 }
@@ -187,12 +198,26 @@ export function recordTyping(text) {
   recording.text += text;
 }
 
+/** In relative recording: a move of the active cell to (r, c) from where the last step left it. */
+function moveTo(r, c) {
+  const at = recording.cursor;
+  if (at.r !== r || at.c !== c) recording.lines.push(`await sheet.select(await sheet.offset(${r - at.r}, ${c - at.c}));`);
+  recording.cursor = { r, c };
+}
+
 /** Changes of a spreadsheet's cells: a value or a formula set is written as such, the rest as the change itself. */
 export function recordSheetOps(label, ops) {
   if (!recording) return;
   flushText();
   for (const op of ops ?? []) {
-    if (op.op === 'set' && typeof op.input === 'string') {
+    if (relative && recording.cursor && op.op === 'set' && typeof op.input === 'string') {
+      moveTo(op.r, op.c);
+      recording.lines.push(`await sheet.${op.input.startsWith('=') ? 'setFormula' : 'setValue'}(await sheet.offset(0, 0), ${JSON.stringify(op.input)});`);
+    } else if (relative && recording.cursor && op.op === 'style' && op.ranges?.length === 1) {
+      const g = op.ranges[0];
+      moveTo(g.r1, g.c1);
+      recording.lines.push(`await sheet.format(await sheet.offset(0, 0, ${g.r2 - g.r1 + 1}, ${g.c2 - g.c1 + 1}), ${JSON.stringify(op.patch ?? {})});`);
+    } else if (op.op === 'set' && typeof op.input === 'string') {
       const ref = cellName(op.r, op.c);
       recording.lines.push(op.input.startsWith('=') ? `await sheet.setFormula(${JSON.stringify(ref)}, ${JSON.stringify(op.input)});` : `await sheet.setValue(${JSON.stringify(ref)}, ${JSON.stringify(op.input)});`);
     } else if (op.op === 'style' && op.ranges?.length) {
@@ -205,6 +230,9 @@ export function recordSheetOps(label, ops) {
 export async function stopRecording(answer = null) {
   if (!recording) return null;
   flushText();
+  // The active cell ends where it ended while recording.
+  const last = H.activeEditorOf('sheet')?.sel?.active;
+  if (relative && recording.cursor && last && recording.lines.length) moveTo(last.r, last.c);
   const lines = recording.lines;
   const started = recording.started;
   recording = null;
@@ -374,6 +402,15 @@ export const API = {
     return e.apply('macro', [{ op: 'style', sheet: sheetIndex(e, ref), ranges, patch: clean }]);
   },
   'sheet.select': (ref) => { const e = needEditor('sheet'); const r = cellOf(ref); e.select(r.r1, r.c1); return true; },
+  // The cell `dr` rows and `dc` columns from the active cell (with `rows` × `cols` cells: a range), as "C4" or "C4:D6".
+  'sheet.offset': (dr = 0, dc = 0, rows = 1, cols = 1) => {
+    const e = needEditor('sheet'); const { r, c } = e.sel.active;
+    const r1 = r + Number(dr); const c1 = c + Number(dc);
+    if (r1 < 0 || c1 < 0) throw new Error(t('macro.err.offset'));
+    const n = Math.max(1, Number(rows) || 1); const m = Math.max(1, Number(cols) || 1);
+    return n === 1 && m === 1 ? cellName(r1, c1) : rangeName({ r1, c1, r2: r1 + n - 1, c2: c1 + m - 1 });
+  },
+  'sheet.activeCell': () => { const e = needEditor('sheet'); return cellName(e.sel.active.r, e.sel.active.c); },
   'sheet.selection': () => { const e = needEditor('sheet'); return e.range ? rangeName(e.range) : cellName(e.sel.active.r, e.sel.active.c); },
   'sheet.sheetNames': () => needEditor('sheet').book.sheets.map((s) => s.name),
   'sheet.activate': (which) => { const e = needEditor('sheet'); const i = typeof which === 'number' ? which : e.book.sheets.findIndex((s) => s.name === which); if (i < 0) throw new Error(t('macro.err.noSheet', { name: which })); e.showSheet(i); return true; },

@@ -14,6 +14,11 @@ pub fn words(form: &FormX) -> String {
         "check" => format!("{} {}", if form.on { '☑' } else { '☐' }, form.label),
         "radio" => format!("{} {}", if form.on { '◉' } else { '○' }, form.label),
         "combo" => format!("{} ▾", form.text),
+        // A list box: its items a line each, those chosen marked.
+        "list" => {
+            let chosen: Vec<&str> = form.text.lines().collect();
+            form.items.iter().map(|i| format!("{} {i}", if chosen.contains(&i.as_str()) { '▸' } else { '▹' })).collect::<Vec<_>>().join("\n")
+        }
         "edit" => form.text.clone(),
         _ => form.label.clone(),
     }
@@ -30,10 +35,13 @@ pub fn shape(form: FormX, (w, h): (f64, f64), mut fx: ImageX, mut obj: ObjX) -> 
     let mut p = Paragraph { align: if form.kind == "button" { "center" } else { "" }.into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() };
     p.style = "p".into();
     let text = words(&form);
-    if !text.is_empty() {
-        p.inlines.push(Inline::Text(TextRun { text: text.clone(), marks }));
+    for (i, line) in text.split('\n').enumerate().filter(|_| !text.is_empty()) {
+        if i > 0 {
+            p.inlines.push(Inline::Break);
+        }
+        p.inlines.push(Inline::Text(TextRun { text: line.to_string(), marks: marks.clone() }));
     }
-    (obj.pad, obj.valign) = (vec![0.0, 2.0, 0.0, 2.0], "middle".into());
+    (obj.pad, obj.valign) = (vec![0.0, 2.0, 0.0, 2.0], if form.kind == "list" { "top" } else { "middle" }.into());
     obj.geo = Some(GeoX { kind: "rect".into(), ..Default::default() });
     let fill = if !form.paper.is_empty() {
         form.paper.clone()
@@ -139,6 +147,7 @@ pub fn same_of(kind: &str) -> &'static [Same] {
             ("backStyle", "ButtonSet", "BackStyle", &["TRANSPARENT", "OPAQUE"], "OPAQUE"),
         ],
         "combo" => &[("listBoxRows", "ComboBoxSet", "ListBoxRows", &[], "4"), ("listBoxWidth", "ComboBoxSet", "ListBoxWidth", &[], "0"), ("editEnable", "ComboBoxSet", "EditEnable", ON, "1")],
+        "list" => &[("itemHeight", "ListBoxSet", "ItemHeight", &[], "0"), ("topIdx", "ListBoxSet", "TopIdx", &[], "0")],
         _ => &[
             ("multiLine", "EditSet", "MultiLine", ON, "0"),
             ("passwordChar", "EditSet", "PasswordChar", TEXT, ""),
@@ -246,7 +255,7 @@ pub fn list_script(doc: &Document) -> Option<Vec<u8>> {
         let Inline::Shape(s) = i else { return };
         let Some(form) = s.fx.obj.as_ref().and_then(|o| o.form.as_ref()) else { return };
         let named = form.name.chars().all(|c| c.is_alphanumeric() || c == '_') && !form.name.starts_with(|c: char| c.is_ascii_digit());
-        if form.kind == "combo" && named && !form.name.is_empty() {
+        if (form.kind == "combo" || form.kind == "list") && named && !form.name.is_empty() {
             for (n, item) in form.items.iter().enumerate() {
                 lines.push_str(&format!("\t{}.InsertString(\"{}\", {n});\r\n", form.name, item.replace(['"', '\\', '\r', '\n'], " ")));
             }

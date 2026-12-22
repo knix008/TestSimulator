@@ -14,9 +14,29 @@ pub enum PrivKey {
     Rsa(Box<RsaPrivateKey>),
     P256(p256::SecretKey),
     P384(p384::SecretKey),
+    /// A key that never leaves where it is kept (the system's certificate store, the keychain, a token):
+    /// the host signs with it.
+    External(Box<External>),
+}
+
+/// Where an outside key is kept and what it is.
+#[derive(Clone)]
+pub struct External {
+    pub store: String,
+    pub handle: String,
+    pub pin: String,
+    pub rsa: bool,
+    pub public: Vec<u8>,
 }
 
 impl PrivKey {
+    /// The key of a certificate kept outside, by its store and handle.
+    pub fn external(cert: &[u8], store: String, handle: String, pin: String) -> Result<PrivKey, String> {
+        let c = super::x509::parse_cert(cert)?;
+        let k = super::spki_key(&c.spki)?;
+        Ok(PrivKey::External(Box::new(External { store, handle, pin, rsa: matches!(k, super::PubKey::Rsa(_)), public: k.bytes() })))
+    }
+
     /// An elliptic-curve key from its number.
     pub(crate) fn ec(curve: &str, d: &[u8]) -> Result<PrivKey, String> {
         match curve {
@@ -42,6 +62,7 @@ impl PrivKey {
             PrivKey::Rsa(k) => k.n().to_bytes_be(),
             PrivKey::P256(k) => k.public_key().to_encoded_point(false).as_bytes().to_vec(),
             PrivKey::P384(k) => k.public_key().to_encoded_point(false).as_bytes().to_vec(),
+            PrivKey::External(e) => e.public.clone(),
         }
     }
 
@@ -59,6 +80,12 @@ impl PrivKey {
                 let s: p384::ecdsa::Signature = p384::ecdsa::SigningKey::from(k).sign_prehash(&hash).map_err(|e| format!("EC signature: {e}"))?;
                 Ok(s.to_der().as_bytes().to_vec())
             }
+            PrivKey::External(e) => {
+                let sign = crate::host::key_store().ok_or("signing with this key needs the desktop app")?;
+                let sig = (sign.sign)(&e.store, &e.handle, &e.pin, &hash, e.rsa)?;
+                // Stores answer an elliptic-curve signature as r and s side by side: written as DER here.
+                Ok(if e.rsa || sig.first() == Some(&0x30) { sig } else { ec_der(&sig) })
+            }
         }
     }
 
@@ -66,6 +93,7 @@ impl PrivKey {
     pub(crate) fn sig_alg(&self, signer_info: bool) -> Vec<u8> {
         match self {
             PrivKey::Rsa(_) => der::alg(if signer_info { oids::RSA } else { oids::SHA256_RSA }, Some(&der::null())),
+            PrivKey::External(e) if e.rsa => der::alg(if signer_info { oids::RSA } else { oids::SHA256_RSA }, Some(&der::null())),
             _ => der::alg(ECDSA_SHA256, None),
         }
     }
@@ -74,7 +102,7 @@ impl PrivKey {
     pub(crate) fn agree(&self, point: &[u8]) -> Result<Vec<u8>, String> {
         let bad = "the file's key cannot be read".to_string();
         match self {
-            PrivKey::Rsa(_) => Err("another certificate opens this file".into()),
+            PrivKey::Rsa(_) | PrivKey::External(_) => Err("another certificate opens this file".into()),
             PrivKey::P256(k) => {
                 let p = p256::PublicKey::from_sec1_bytes(point).map_err(|_| bad)?;
                 Ok(p256::ecdh::diffie_hellman(k.to_nonzero_scalar(), p.as_affine()).raw_secret_bytes().to_vec())
@@ -96,6 +124,14 @@ impl PrivKey {
             PrivKey::Rsa(k) => super::pkcs12::pkcs8(k),
             PrivKey::P256(k) => ec(P256, &k.to_bytes()),
             PrivKey::P384(k) => ec(P384, &k.to_bytes()),
+            // Such a key cannot be taken out of where it is kept.
+            PrivKey::External(_) => Vec::new(),
         }
     }
+}
+
+/// An ECDSA signature `r ‖ s` as a DER sequence of two integers.
+pub fn ec_der(raw: &[u8]) -> Vec<u8> {
+    let (r, s) = raw.split_at(raw.len() / 2);
+    der::seq(&[&der::uint(r), &der::uint(s)])
 }

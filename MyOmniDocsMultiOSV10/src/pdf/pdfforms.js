@@ -45,7 +45,7 @@ export function formsPart(app, { ed, C, has, docName, parsePages, selectedField,
       { type: 'tab', id: 'look', label: t('pdf.field.look'), icon: 'palette' },
       ...(typed ? [
         { id: 'fontSize', label: t('pdf.field.fontSize'), icon: 'fontUp', type: 'number', value: f.fontSize ?? 0, min: 0, max: 144, unit: 'pt' },
-        { id: 'align', label: t('pdf.field.align'), icon: 'alignLeft', type: 'select', value: String(f.align ?? 0), options: opts([['0', 'cmd.alignLeft'], ['1', 'cmd.alignCenter'], ['2', 'cmd.alignRight']]) },
+        { id: 'align', label: t('pdf.field.align'), icon: 'textAlignLeft', type: 'select', value: String(f.align ?? 0), options: opts([['0', 'cmd.alignLeft'], ['1', 'cmd.alignCenter'], ['2', 'cmd.alignRight']]) },
       ] : []),
       ...(f.type !== 'signature' ? [{ id: 'color', label: t('pdf.field.color'), icon: 'textColor', type: 'color', value: f.color ?? '#000000' }] : []),
       { id: 'border', label: t('pdf.field.border'), icon: 'pdfSquare', type: 'color', value: f.border ?? '' },

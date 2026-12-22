@@ -123,7 +123,7 @@ fn looks(m: &Model, space: &Obj, list: &[Vec<f64>]) -> Vec<[f32; 3]> {
 }
 
 /// Values of a function (or of several, one for each colour) at the places given.
-fn values(m: &Model, f: &Obj, at: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+pub(super) fn values(m: &Model, f: &Obj, at: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let list: Vec<Obj> = match m.resolve(f) {
         Obj::Array(a) => a.clone(),
         _ => vec![f.clone()],

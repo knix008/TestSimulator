@@ -124,8 +124,69 @@ fn classic_kind(kind: &str) -> &str {
         "histogram" | "pareto" | "boxWhisker" | "treemap" | "sunburst" => "column",
         "waterfall" => "column",
         "funnel" => "bar",
+        "filledMap" => "column",
+        "pieOfPie" | "barOfPie" | "pie3D" => "pie",
+        "column3D" => "column",
+        "bar3D" => "bar",
+        "line3D" => "line",
+        "area3D" => "area",
+        "stockVHLC" => "stockHLC",
+        "stockVOHLC" => "stockOHLC",
         k => k,
     }
+}
+
+/// The kinds drawn in three dimensions (true 3-D: series one behind the other).
+const TRUE_3D: &[&str] = &["column3D", "bar3D", "line3D", "area3D", "pie3D"];
+
+/// The `view3D` element of a true 3-D chart (src/office/chartplus.js has the same defaults).
+fn view3d_xml(chart: &Chart) -> String {
+    let v = opt(chart, "view3d");
+    let pie = chart.kind == "pie3D";
+    let rot_x = f(v, "rotX").unwrap_or(if pie { 30.0 } else { 15.0 }).clamp(-90.0, 90.0).round();
+    let rot_y = f(v, "rotY").unwrap_or(if pie { 0.0 } else { 20.0 }).round().rem_euclid(360.0);
+    let right = b(v, "rightAngle");
+    let mut x = format!("<c:view3D><c:rotX val=\"{rot_x}\"/>");
+    if let Some(h) = f(v, "height") {
+        let _ = write!(x, "<c:hPercent val=\"{}\"/>", h.clamp(5.0, 500.0).round());
+    }
+    let _ = write!(x, "<c:rotY val=\"{rot_y}\"/>");
+    if !pie {
+        let _ = write!(x, "<c:depthPercent val=\"{}\"/>", f(v, "depth").unwrap_or(100.0).clamp(20.0, 2000.0).round());
+    }
+    let _ = write!(x, "<c:rAngAx val=\"{}\"/>", u8::from(right));
+    if !right {
+        // The file counts the field of view in half degrees.
+        let _ = write!(x, "<c:perspective val=\"{}\"/>", (f(v, "perspective").unwrap_or(15.0).clamp(0.0, 120.0) * 2.0).round());
+    }
+    x.push_str("</c:view3D>");
+    x
+}
+
+/// The `view3d` of a chart, from the `view3D` element of a file.
+fn view3d_of(root: Node, pie: bool) -> Option<Json> {
+    let view = root.descendants().find(|n| n.tag_name().name() == "view3D")?;
+    let num = |k: &str| val_of(view, k).and_then(|v| v.parse::<f64>().ok());
+    let mut m = Map::new();
+    let (dx, dy) = if pie { (30.0, 0.0) } else { (15.0, 20.0) };
+    if let Some(v) = num("rotX").filter(|v| *v != dx) {
+        m.insert("rotX".into(), json!(v));
+    }
+    if let Some(v) = num("rotY").filter(|v| *v != dy) {
+        m.insert("rotY".into(), json!(v));
+    }
+    if let Some(v) = num("depthPercent").filter(|v| *v != 100.0) {
+        m.insert("depth".into(), json!(v));
+    }
+    if let Some(v) = num("hPercent") {
+        m.insert("height".into(), json!(v));
+    }
+    if val_of(view, "rAngAx").is_some_and(|v| v == "1" || v == "true") {
+        m.insert("rightAngle".into(), json!(true));
+    } else if let Some(v) = num("perspective").map(|v| v / 2.0).filter(|v| *v != 15.0) {
+        m.insert("perspective".into(), json!(v));
+    }
+    (!m.is_empty()).then_some(Json::Object(m))
 }
 
 fn group_of(kind: &str, ser_type: Option<&str>) -> Group {
@@ -492,6 +553,10 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     let stacked = kind.ends_with("Stacked") || percent;
     let grouping = if percent { "percentStacked" } else if stacked { "stacked" } else { "standard" };
     let horizontal = kind.starts_with("bar");
+    let true3d = TRUE_3D.contains(&chart.kind.as_str());
+    let of_pie = matches!(chart.kind.as_str(), "pieOfPie" | "barOfPie");
+    // Stock with volume: the volume in columns on the first axes, the prices on the second.
+    let volume = matches!(chart.kind.as_str(), "stockVHLC" | "stockVOHLC");
     let axes = opt(chart, "axes");
     let (ax_v, ax_c, ax_s) = (axes.and_then(|a| a.get("value")), axes.and_then(|a| a.get("category")), axes.and_then(|a| a.get("secondary")));
     // Series → (group, secondary).
@@ -503,6 +568,10 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         let ty = if kind == "combo" { ty.or(if i == 0 { Some("column") } else { Some("line") }) } else { ty.filter(|_| matches!(group_of(kind, None), Group::Bar | Group::Line | Group::Area)) };
         let g = group_of(kind, ty);
         let sec = o.and_then(|o| o.get("secondary")).and_then(|v| v.as_bool()).unwrap_or(false) && matches!(g, Group::Bar | Group::Line | Group::Area);
+        if volume {
+            members.push(if i == 0 { (Group::Bar, false, i) } else { (Group::Stock, true, i) });
+            continue;
+        }
         members.push((g, sec, i));
     }
     let mut groups: Vec<(Group, bool)> = members.iter().map(|m| (m.0, m.1)).collect();
@@ -510,7 +579,8 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     groups.dedup();
     let has_secondary = groups.iter().any(|g| g.1);
     // Deep columns and pies have chart elements of their own, which stand alone.
-    let deep = opt(chart, "depth").and_then(Json::as_bool) == Some(true) && groups.len() == 1 && matches!(groups[0].0, Group::Bar | Group::Pie);
+    let deep = (opt(chart, "depth").and_then(Json::as_bool) == Some(true) || true3d) && groups.len() == 1 && matches!(groups[0].0, Group::Bar | Group::Pie);
+    let third = if true3d && !matches!(chart.kind.as_str(), "pie3D") { "<c:axId val=\"500000005\"/>" } else { "" };
     let whole = |k: &str, lo: f64, hi: f64| opt(chart, k).and_then(Json::as_f64).map(|v| v.clamp(lo, hi).round());
     let on = |k: &str| opt(chart, k).and_then(Json::as_bool) == Some(true);
     let gap = whole("gapWidth", 0.0, 500.0).unwrap_or(150.0);
@@ -526,12 +596,42 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
             Group::Bar => {
                 let gr = if percent { "percentStacked" } else if stacked { "stacked" } else { "clustered" };
                 let (dir, end) = (if horizontal { "bar" } else { "col" }, if deep { "bar3DChart" } else { "barChart" });
-                let tail = if deep { "<c:shape val=\"box\"/>" } else { overlap.as_str() };
-                let third = if deep { "<c:axId val=\"0\"/>" } else { "" };
+                // True 3-D columns stand one series behind the other.
+                let gr = if true3d { "standard" } else { gr };
+                let shape = match opt(chart, "shape").and_then(Json::as_str) {
+                    Some("cylinder") => "cylinder",
+                    Some("cone") => "cone",
+                    Some("pyramid") => "pyramid",
+                    _ => "box",
+                };
+                let tail = if deep { format!("<c:shape val=\"{shape}\"/>") } else { overlap.clone() };
+                let third = if true3d { third } else if deep { "<c:axId val=\"0\"/>" } else { "" };
                 format!("<c:{end}><c:barDir val=\"{dir}\"/><c:grouping val=\"{gr}\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"{gap}\"/>{tail}{axes}{third}</c:{end}>")
             }
+            Group::Line if true3d => format!("<c:line3DChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{sers}{drop}{axes}{third}</c:line3DChart>"),
+            Group::Area if true3d => format!("<c:area3DChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{sers}{drop}{axes}{third}</c:area3DChart>"),
             Group::Line => format!("<c:lineChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{drop}{hilo}{updown}<c:marker val=\"1\"/>{axes}</c:lineChart>"),
             Group::Area => format!("<c:areaChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{drop}{axes}</c:areaChart>"),
+            Group::Pie if of_pie => {
+                let o = opt(chart, "ofPie");
+                let split = match s(o, "split") {
+                    Some("val") => "val",
+                    Some("percent") => "percent",
+                    _ => "pos",
+                };
+                let usual = match split {
+                    "percent" => 10.0,
+                    "val" => 0.0,
+                    _ => 2.0,
+                };
+                format!(
+                    "<c:ofPieChart><c:ofPieType val=\"{}\"/><c:varyColors val=\"1\"/>{sers}<c:gapWidth val=\"{}\"/><c:splitType val=\"{split}\"/><c:splitPos val=\"{}\"/><c:secondPieSize val=\"{}\"/><c:serLines/></c:ofPieChart>",
+                    if chart.kind == "barOfPie" { "bar" } else { "pie" },
+                    f(o, "gap").unwrap_or(100.0).clamp(0.0, 500.0).round(),
+                    num(f(o, "value").unwrap_or(usual)),
+                    f(o, "second").unwrap_or(75.0).clamp(5.0, 200.0).round()
+                )
+            }
             Group::Pie if deep => format!("<c:pie3DChart><c:varyColors val=\"1\"/>{sers}</c:pie3DChart>"),
             Group::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}<c:firstSliceAng val=\"0\"/></c:pieChart>"),
             Group::Doughnut => format!("<c:doughnutChart><c:varyColors val=\"1\"/>{sers}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"50\"/></c:doughnutChart>"),
@@ -572,6 +672,9 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         ),
         _ => {
             let mut x = format!("{}{}", cat_ax(500000001, 500000002, cat_pos, ax_c, false), val_ax(500000002, 500000001, val_pos, ax_v, true, false, between, percent));
+            if !third.is_empty() {
+                let _ = write!(x, "<c:serAx><c:axId val=\"500000005\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/>{TICKS}<c:crossAx val=\"500000002\"/><c:crosses val=\"autoZero\"/></c:serAx>");
+            }
             if has_secondary {
                 let (cp2, vp2) = if horizontal { ("r", "t") } else { ("t", "r") };
                 x.push_str(&cat_ax(500000003, 500000004, cp2, None, true));
@@ -584,7 +687,8 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     let surface = crate::chartx::surface_view(chart).map(|v| {
         format!("<c:view3D><c:rotX val=\"{}\"/><c:rotY val=\"{}\"/><c:rAngAx val=\"0\"/><c:perspective val=\"{}\"/></c:view3D>", v.rot_x, v.rot_y, if v.above { 0 } else { 30 })
     });
-    let view3d = if let Some(v) = surface.as_deref() { v } else if deep && groups[0].0 == Group::Pie { "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/></c:view3D>" } else if deep { "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:rAngAx val=\"1\"/></c:view3D>" } else { "" };
+    let true_view = true3d.then(|| view3d_xml(chart));
+    let view3d = if let Some(v) = surface.as_deref().or(true_view.as_deref()) { v } else if deep && groups[0].0 == Group::Pie { "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/></c:view3D>" } else if deep { "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:rAngAx val=\"1\"/></c:view3D>" } else { "" };
     let table = if on("dataTable") && !axis_xml.is_empty() { "<c:dTable><c:showHorzBorder val=\"1\"/><c:showVertBorder val=\"1\"/><c:showOutline val=\"1\"/><c:showKeys val=\"1\"/></c:dTable>" } else { "" };
     let legend = match chart.legend.as_str() {
         "none" => String::new(),
@@ -601,8 +705,10 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     let plot_fill = s(opt(chart, "plotFill").map(|v| json!({ "c": v })).as_ref(), "c").map(|c| format!("<c:spPr>{}</c:spPr>", solid(c))).unwrap_or_default();
     let fill = s(opt(chart, "fill").map(|v| json!({ "c": v })).as_ref(), "c").map(|c| format!("<c:spPr>{}</c:spPr>", solid(c))).unwrap_or_default();
     let own = serde_json::to_string(chart).unwrap_or_default();
+    // The chart style of the gallery (1‥48 in the file).
+    let style = opt(chart, "style").and_then(Json::as_f64).filter(|v| (1.0..=48.0).contains(v)).map(|v| format!("<c:style val=\"{}\"/>", v as u32)).unwrap_or_default();
     let xml = format!(
-        "{XML_HEAD}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/>\
+        "{XML_HEAD}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/>{style}\
          <c:chart>{title}{view3d}<c:plotArea><c:layout/>{plot}{axis_xml}{table}{plot_fill}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>{fill}\
          <c:extLst><c:ext uri=\"{EXT_URI}\" xmlns:omni=\"{NS_OMNI}\"><omni:chart>{}</omni:chart></c:ext></c:extLst></c:chartSpace>",
         xml_escape(&own)
@@ -619,6 +725,7 @@ fn cx_layout(kind: &str) -> &'static str {
         "waterfall" => "waterfall",
         "funnel" => "funnel",
         "treemap" => "treemap",
+        "filledMap" => "regionMap",
         _ => "sunburst",
     }
 }
@@ -771,9 +878,10 @@ pub(crate) fn chartex_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
                     }
                 }
                 "treemap" => "<cx:layoutPr><cx:parentLabelLayout val=\"overlapping\"/></cx:layoutPr>".into(),
+                "filledMap" => "<cx:layoutPr><cx:regionLabelLayout val=\"bestFitOnly\"/></cx:layoutPr>".into(),
                 _ => String::new(),
             };
-            let axis_ids = if matches!(kind, "treemap" | "sunburst") { "" } else { "<cx:axisId val=\"0\"/><cx:axisId val=\"1\"/>" };
+            let axis_ids = if matches!(kind, "treemap" | "sunburst" | "filledMap") { "" } else { "<cx:axisId val=\"0\"/><cx:axisId val=\"1\"/>" };
             let axis_ids = if kind == "funnel" { "<cx:axisId val=\"0\"/>" } else { axis_ids };
             let _ = write!(sers, "<cx:series layoutId=\"{}\" uniqueId=\"{{00000000-0000-4000-8000-000000000001}}\">{}{}{labels}<cx:dataId val=\"0\"/>{layout_pr}{axis_ids}</cx:series>", cx_layout(kind), name_tx(s0), color(0));
             if kind == "pareto" {
@@ -800,7 +908,7 @@ pub(crate) fn chartex_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     };
     let gl = |o: Option<&Json>, d: bool| if o.and_then(|v| v.get("gridlines")).and_then(|v| v.as_bool()).unwrap_or(d) { "<cx:majorGridlines/>" } else { "" };
     let axis_xml = match kind {
-        "treemap" | "sunburst" => String::new(),
+        "treemap" | "sunburst" | "filledMap" => String::new(),
         "funnel" => format!("<cx:axis id=\"0\"><cx:catScaling gapWidth=\"0.06\"/>{}<cx:tickLabels/></cx:axis>", cx_title(ax_c)),
         _ => {
             let mut x = format!(
@@ -845,6 +953,7 @@ pub(crate) fn chartex_frame(kind: &str, shape_id: usize, name: &str, cx_rid: &st
     // The newer layouts came in steps; each names the namespace a reader must know.
     let (prefix, ns) = match kind {
         "waterfall" | "histogram" | "pareto" | "boxWhisker" | "treemap" | "sunburst" => ("cx1", "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"),
+        "filledMap" => ("cx4", "http://schemas.microsoft.com/office/drawing/2016/5/10/chartex"),
         _ => ("cx2", "http://schemas.microsoft.com/office/drawing/2015/10/21/chartex"),
     };
     let frame = |inner: &str| -> String {
@@ -1142,7 +1251,52 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
     let grouping = val_of(first, "grouping").unwrap_or_default();
     let base = chart.kind.clone();
     let mut kind = base.clone();
-    match first.tag_name().name() {
+    let tag = first.tag_name().name();
+    let has = |name: &str| groups.iter().any(|g| g.tag_name().name() == name);
+    let true3d = match tag {
+        "bar3DChart" => grouping == "standard",
+        "line3DChart" => grouping == "standard" || grouping.is_empty(),
+        "area3DChart" => grouping == "standard" || grouping.is_empty(),
+        // A deep pie of this program says no more than its tilt.
+        "pie3DChart" => root.descendants().find(|n| n.tag_name().name() == "view3D").is_none_or(|v| child(v, "perspective").is_some() || child(v, "depthPercent").is_some() || child(v, "hPercent").is_some() || val_of(v, "rotX").as_deref() != Some("30") || val_of(v, "rotY").as_deref() != Some("0")),
+        _ => false,
+    };
+    match tag {
+        "bar3DChart" if true3d => kind = if val_of(first, "barDir").as_deref() == Some("bar") { "bar3D".into() } else { "column3D".into() },
+        "line3DChart" if true3d => kind = "line3D".into(),
+        "area3DChart" if true3d => kind = "area3D".into(),
+        "pie3DChart" if true3d => kind = "pie3D".into(),
+        "ofPieChart" => {
+            kind = if val_of(first, "ofPieType").as_deref() == Some("bar") { "barOfPie".into() } else { "pieOfPie".into() };
+            let mut o = Map::new();
+            let n = |k: &str| val_of(first, k).and_then(|v| v.parse::<f64>().ok());
+            let split = val_of(first, "splitType").unwrap_or_else(|| "auto".into());
+            let split = match split.as_str() {
+                "val" | "percent" => split.clone(),
+                _ => "pos".into(),
+            };
+            if split != "pos" {
+                o.insert("split".into(), json!(split));
+            }
+            let usual = match split.as_str() {
+                "percent" => 10.0,
+                "val" => 0.0,
+                _ => 2.0,
+            };
+            if let Some(v) = n("splitPos").filter(|v| *v != usual) {
+                o.insert("value".into(), json!(v));
+            }
+            if let Some(v) = n("secondPieSize").filter(|v| *v != 75.0) {
+                o.insert("second".into(), json!(v));
+            }
+            if let Some(v) = n("gapWidth").filter(|v| *v != 100.0) {
+                o.insert("gap".into(), json!(v));
+            }
+            if !o.is_empty() {
+                chart.extra.insert("ofPie".into(), Json::Object(o));
+            }
+        }
+        "barChart" | "bar3DChart" if has("stockChart") => {}
         "barChart" | "bar3DChart" if grouping == "percentStacked" => kind = if base.starts_with("bar") { "barPercent".into() } else { "columnPercent".into() },
         "lineChart" | "line3DChart" if grouping == "percentStacked" => kind = "linePercent".into(),
         "lineChart" | "line3DChart" if grouping == "stacked" => kind = "lineStacked".into(),
@@ -1200,7 +1354,16 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
             opts.push((order, o));
         }
     }
-    if combo {
+    // Columns with a stock group: the volume of a stock chart.
+    let volume = has("stockChart") && groups.len() == 2 && groups.iter().any(|g| g.tag_name().name().starts_with("bar"));
+    if volume {
+        let prices = groups.iter().find(|g| g.tag_name().name() == "stockChart").map_or(0, |g| children(*g, "ser").count());
+        kind = if prices >= 4 { "stockVOHLC".into() } else { "stockVHLC".into() };
+        for o in &mut opts {
+            o.1.remove("type");
+            o.1.remove("secondary");
+        }
+    } else if combo {
         kind = "combo".into();
     }
     if combo || kind == "bubble" {
@@ -1246,8 +1409,18 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
         chart.extra.insert("axes".into(), Json::Object(axes));
     }
     let name = first.tag_name().name();
-    if matches!(name, "bar3DChart" | "pie3DChart") {
+    if true3d {
+        if let Some(v) = view3d_of(root, name == "pie3DChart") {
+            chart.extra.insert("view3d".into(), v);
+        }
+        if let Some(shape) = val_of(first, "shape").filter(|v| matches!(v.as_str(), "cylinder" | "cone" | "pyramid" | "coneToMax" | "pyramidToMax")) {
+            chart.extra.insert("shape".into(), json!(shape.trim_end_matches("ToMax")));
+        }
+    } else if matches!(name, "bar3DChart" | "pie3DChart") {
         chart.extra.insert("depth".into(), json!(true));
+    }
+    if let Some(v) = child(root, "style").and_then(|n| attr(n, "val")).and_then(|v| v.parse::<u32>().ok()).filter(|v| (2..=12).contains(v)) {
+        chart.extra.insert("style".into(), json!(v));
     }
     if children(plot, "dTable").next().is_some() {
         chart.extra.insert("dataTable".into(), json!(true));
@@ -1290,6 +1463,7 @@ pub(crate) fn read_chartex(text: &str, id: String, bx: (f64, f64, f64, f64)) -> 
         "funnel" => "funnel",
         "treemap" => "treemap",
         "sunburst" => "sunburst",
+        "regionMap" => "filledMap",
         _ => "column",
     };
     let mut rects: Vec<Rect> = Vec::new();
@@ -1566,6 +1740,50 @@ mod tests {
             }
             assert_eq!(Json::Object(c.extra), want, "{kind}");
         }
+    }
+
+    #[test]
+    fn true_3d_of_pie_volume_and_style_read_without_our_copy() {
+        let wb = book();
+        for (kind, extra) in [
+            ("column3D", json!({ "view3d": { "rotX": 25.0, "rotY": 40.0, "perspective": 40.0, "depth": 150.0 }, "shape": "cylinder" })),
+            ("bar3D", json!({ "view3d": { "rightAngle": true }, "shape": "pyramid" })),
+            ("line3D", json!({})),
+            ("area3D", json!({ "view3d": { "height": 80.0 } })),
+            ("pie3D", json!({ "view3d": { "rotX": 50.0, "rotY": 90.0 } })),
+            ("pieOfPie", json!({ "ofPie": { "split": "percent", "value": 15.0, "second": 60.0, "gap": 150.0 } })),
+            ("barOfPie", json!({})),
+            ("column", json!({ "style": 7 })),
+        ] {
+            let c = classic(&wb, &chart("x", kind, extra.clone()));
+            assert_eq!(c.kind, kind, "{kind}");
+            for (k, v) in extra.as_object().unwrap() {
+                assert_eq!(&c.extra[k], v, "{kind} {k}");
+            }
+            assert!(!c.extra.contains_key("depth"), "{kind}");
+        }
+        // Volume, then high, low and close: columns on the first axes, prices on the second.
+        let s = &wb.doc.sheets[0];
+        let c = chart("x", "stockVHLC", json!({}));
+        let series = super::super::chart_series(&wb.doc.sheets, s, &c, &wb.styles);
+        let xml = classic_xml(s, &wb.styles, &c, &series, &s.name);
+        assert!(xml.contains("<c:barChart>") && xml.contains("<c:stockChart>") && xml.contains("500000004"), "{xml}");
+        let back = classic(&wb, &c);
+        assert_eq!(back.kind, "stockVHLC");
+        assert!(back.extra.get("seriesOptions").and_then(Json::as_array).is_none_or(|a| a.iter().all(|o| o.get("secondary").is_none())));
+    }
+
+    #[test]
+    fn filled_map_is_a_region_map() {
+        let wb = book();
+        let s = &wb.doc.sheets[0];
+        let c = chart("x", "filledMap", json!({ "map": { "area": "korea" } }));
+        let series = super::super::chart_series(&wb.doc.sheets, s, &c, &wb.styles);
+        let xml = chartex_xml(s, &wb.styles, &c, &series, &s.name);
+        assert!(xml.contains("layoutId=\"regionMap\"") && !xml.contains("<cx:axis "), "{xml}");
+        assert!(chartex_frame("filledMap", 2, "Map", "rId1", "rId2").contains("2016/5/10/chartex"));
+        let back = read_chartex(&xml, "x".into(), (0.0, 0.0, 400.0, 250.0)).unwrap();
+        assert_eq!(back.kind, "filledMap");
     }
 
     #[test]

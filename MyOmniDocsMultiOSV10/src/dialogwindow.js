@@ -16,6 +16,7 @@ import { renderDrawing } from './ui/wordwindows.js';
 import { renderWordArt, renderTextEffects } from './ui/wordartwindow.js';
 import { renderHanja, renderThesaurus, renderGallery, renderEnclose } from './ui/pluswindows.js';
 import { renderTableStyles } from './ui/tablewindows.js';
+import { renderSlideTableStyles } from './slide/tablestylewindow.js';
 import { renderPictureStyles } from './ui/picturewindows.js';
 import { renderProofSigns } from './ui/reviewwindows.js';
 import { renderMacroEditor } from './extras/macroeditor.js';
@@ -123,6 +124,7 @@ async function main() {
     gallery: () => renderGallery(p),
     enclose: () => renderEnclose(p),
     tablestyles: () => renderTableStyles(p),
+    slidetablestyles: () => renderSlideTableStyles(p),
     picturestyles: () => renderPictureStyles(p),
     proofsigns: () => renderProofSigns(p),
     // The extras: the macro editor (stays open) and the cloud drive's file browser.
@@ -135,7 +137,7 @@ async function main() {
     // Stays open: Insert sends the TeX to the main window; the main window sends the next one to edit.
     equation: () => renderEquation(p, {
       insert: (tex, editing) => callMain('insertEquationTex', tex, editing),
-      listen: (load) => getCurrentWindow().listen('equation-load', (event) => load(event.payload?.tex ?? '', event.payload?.editing)),
+      listen: (load) => getCurrentWindow().listen('equation-load', (event) => load(event.payload?.tex ?? '', event.payload?.editing, event.payload?.pad)),
     }),
   }[spec.kind];
   if (!run) { await finish(null); return; }

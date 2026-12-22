@@ -277,7 +277,7 @@ fn other_objects_are_written() {
     slide.elements.push(chart);
 
     let mut diagram = El::new("diagram", 50.0, 200.0, 300.0, 100.0);
-    diagram.diagram = Some(Diagram { nodes: vec![DiagramNode { text: "One".into(), level: 0 }, DiagramNode { text: "Two".into(), level: 0 }], ..Default::default() });
+    diagram.diagram = Some(Diagram { nodes: vec![DiagramNode { text: "One".into(), level: 0, pic: None }, DiagramNode { text: "Two".into(), level: 0, pic: None }], ..Default::default() });
     let mut n1 = text_el("shape", None, 50.0, 200.0, 140.0, 100.0, vec![para(vec![run("One", 18.0, "#ffffff")])]);
     n1.fill = Some(Fill::solid("#4472c4"));
     let mut n2 = text_el("shape", None, 210.0, 200.0, 140.0, 100.0, vec![para(vec![run("Two", 18.0, "#ffffff")])]);
@@ -286,7 +286,7 @@ fn other_objects_are_written() {
     slide.elements.push(diagram);
 
     let mut empty_diagram = El::new("diagram", 50.0, 320.0, 300.0, 100.0);
-    empty_diagram.diagram = Some(Diagram { nodes: vec![DiagramNode { text: "Lone".into(), level: 0 }], ..Default::default() });
+    empty_diagram.diagram = Some(Diagram { nodes: vec![DiagramNode { text: "Lone".into(), level: 0, pic: None }], ..Default::default() });
     slide.elements.push(empty_diagram);
 
     let mut math = El::new("math", 400.0, 300.0, 200.0, 50.0);

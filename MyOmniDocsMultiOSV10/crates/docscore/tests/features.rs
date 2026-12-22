@@ -113,7 +113,7 @@ fn compare_marks_changes_as_revisions() {
 fn column_breaks_and_authorities_survive_the_formats() {
     let mut doc = Document::new();
     doc.blocks = vec![
-        Block::Toc { levels: 2, label: ":authorities".into() },
+        Block::Toc { levels: 2, label: ":authorities".into(), x: Default::default() },
         Block::Paragraph(Paragraph::styled("p", vec![Inline::text("As held in Smith"), Inline::Field { field: "ta:1:Smith v. Jones, 1 U.S. 1 (1990)".into() }])),
         Block::ColumnBreak,
         Block::Paragraph(Paragraph::styled("p", vec![Inline::text("Under the act"), Inline::Field { field: "ta:2:Clean Air Act".into() }])),

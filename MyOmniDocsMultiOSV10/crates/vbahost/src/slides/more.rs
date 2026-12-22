@@ -386,7 +386,7 @@ impl SlideHost {
                             None => (d.nodes.len(), 0),
                         };
                         self.with_diagram(o, id, |d| {
-                            d.nodes.insert(at, DiagramNode { text: String::new(), level });
+                            d.nodes.insert(at, DiagramNode { text: String::new(), level, pic: None });
                             Ok(())
                         })?;
                         give(Node::SmartNode(o.clone(), id.clone(), at))
@@ -418,7 +418,7 @@ impl SlideHost {
                                 // Above: the node and what is under it go one level down.
                                 d.nodes[*i..end].iter_mut().for_each(|n| n.level += 1);
                             }
-                            d.nodes.insert(at, DiagramNode { text: String::new(), level });
+                            d.nodes.insert(at, DiagramNode { text: String::new(), level, pic: None });
                             Ok(())
                         })?;
                         same(at)

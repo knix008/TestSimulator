@@ -251,17 +251,43 @@ enum Group {
 
 fn group_of(kind: &str) -> Group {
     match kind {
-        "line" => Group::Line,
-        "area" => Group::Area,
-        "pie" | "pieExploded" => Group::Pie,
+        "line" | "line3D" => Group::Line,
+        "area" | "area3D" => Group::Area,
+        "pie" | "pieExploded" | "pie3D" | "pieOfPie" | "barOfPie" => Group::Pie,
         "doughnut" => Group::Doughnut,
         "scatter" => Group::Scatter,
         "bubble" => Group::Bubble,
         "radar" | "radarFilled" => Group::Radar,
-        "stockHLC" | "stockOHLC" => Group::Stock,
+        "stockHLC" | "stockOHLC" | "stockVHLC" | "stockVOHLC" => Group::Stock,
         "heatmap" | "surface" | "surfaceWire" | "contour" | "contourWire" => Group::Surface,
         _ => Group::Bar,
     }
+}
+
+/// The kinds drawn in true 3-D (series one behind the other).
+const TRUE_3D: [&str; 5] = ["column3D", "bar3D", "line3D", "area3D", "pie3D"];
+
+/// The `view3D` of a true 3-D chart (the page's defaults: src/office/chartplus.js).
+fn view3d_xml(c: &Chart) -> String {
+    let v = c.more.get("view3d");
+    let pie = c.kind == "pie3D";
+    let rot_x = f(v, "rotX").unwrap_or(if pie { 30.0 } else { 15.0 }).clamp(-90.0, 90.0).round();
+    let rot_y = f(v, "rotY").unwrap_or(if pie { 0.0 } else { 20.0 }).round().rem_euclid(360.0);
+    let right = b(v, "rightAngle");
+    let mut x = format!(r#"<c:view3D><c:rotX val="{rot_x}"/>"#);
+    if let Some(h) = f(v, "height") {
+        let _ = write!(x, r#"<c:hPercent val="{}"/>"#, h.clamp(5.0, 500.0).round());
+    }
+    let _ = write!(x, r#"<c:rotY val="{rot_y}"/>"#);
+    if !pie {
+        let _ = write!(x, r#"<c:depthPercent val="{}"/>"#, f(v, "depth").unwrap_or(100.0).clamp(20.0, 2000.0).round());
+    }
+    let _ = write!(x, r#"<c:rAngAx val="{}"/>"#, bit(right));
+    if !right {
+        let _ = write!(x, r#"<c:perspective val="{}"/>"#, (f(v, "perspective").unwrap_or(15.0).clamp(0.0, 120.0) * 2.0).round());
+    }
+    x.push_str("</c:view3D>");
+    x
 }
 
 fn label_pos(group: Group, stacked: bool, pos: &str) -> Option<&'static str> {
@@ -559,6 +585,8 @@ impl W<'_> {
 fn stand_in(c: &Chart) -> Chart {
     let kind = match c.kind.as_str() {
         "funnel" => "bar",
+        // No classic form: the map's values as columns (our own copy keeps the map).
+        "filledMap" => "column",
         k if NEWER.contains(&k) => "column",
         _ => return c.clone(),
     };
@@ -625,9 +653,15 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
     // Each series' group and axis.
     let base = if kind == "combo" { Group::Bar } else { group_of(kind) };
     let mixes = matches!(base, Group::Bar | Group::Line | Group::Area) && kind != "bar";
+    let volume = matches!(kind, "stockVHLC" | "stockVOHLC");
+    let true3d = TRUE_3D.contains(&kind);
     let members: Vec<(bool, Group, usize)> = (0..chart.series.len())
         .step_by(if base == Group::Bubble { 2 } else { 1 })
         .map(|i| {
+            // Stock with volume: the volume in columns on the first axes, the prices on the second.
+            if volume {
+                return if i == 0 { (false, Group::Bar, i) } else { (true, Group::Stock, i) };
+            }
             let o = w.opt(i);
             let g = match s(o, "type").filter(|_| mixes) {
                 Some("line") => Group::Line,
@@ -653,6 +687,9 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
         let (x, y, eye) = if chart.kind.starts_with("surface") { (turn("rotX", 20.0).clamp(0.0, 90.0) as i32, (turn("rotY", 30.0) as i32).rem_euclid(360), Some(30)) } else { (90, 0, (chart.kind != "heatmap").then_some(0)) };
         let _ = write!(out, r#"<c:view3D><c:rotX val="{x}"/><c:rotY val="{y}"/><c:rAngAx val="0"/>{}</c:view3D>"#, eye.map(|e| format!(r#"<c:perspective val="{e}"/>"#)).unwrap_or_default());
     }
+    if true3d {
+        out.push_str(&view3d_xml(chart));
+    }
     out.push_str("<c:plotArea><c:layout/>");
     let grouping = |plain: &'static str| {
         if percent {
@@ -666,7 +703,39 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
     for &(second, g) in &groups {
         let axes = if second && !alone { r#"<c:axId val="333333333"/><c:axId val="444444444"/>"# } else { r#"<c:axId val="111111111"/><c:axId val="222222222"/>"# };
         let sers: String = members.iter().filter(|m| (m.0, m.1) == (second, g)).map(|m| w.series(g, kind, stacked, markers, m.2)).collect();
+        let third = if true3d { r#"<c:axId val="555555555"/>"# } else { "" };
+        let shape = match chart.more.get("shape").and_then(Value::as_str) {
+            Some(sh @ ("cylinder" | "cone" | "pyramid")) => sh,
+            _ => "box",
+        };
         let x = match g {
+            Group::Bar if true3d => format!(
+                r#"<c:bar3DChart><c:barDir val="{}"/><c:grouping val="standard"/><c:varyColors val="0"/>{sers}<c:gapWidth val="150"/><c:shape val="{shape}"/>{axes}{third}</c:bar3DChart>"#,
+                if kind == "bar3D" { "bar" } else { "col" }
+            ),
+            Group::Line if true3d => format!(r#"<c:line3DChart><c:grouping val="standard"/><c:varyColors val="0"/>{sers}{axes}{third}</c:line3DChart>"#),
+            Group::Area if true3d => format!(r#"<c:area3DChart><c:grouping val="standard"/><c:varyColors val="0"/>{sers}{axes}{third}</c:area3DChart>"#),
+            Group::Pie if true3d => format!(r#"<c:pie3DChart><c:varyColors val="1"/>{sers}</c:pie3DChart>"#),
+            Group::Pie if matches!(kind, "pieOfPie" | "barOfPie") => {
+                let o = chart.more.get("ofPie");
+                let split = match s(o, "split") {
+                    Some("val") => "val",
+                    Some("percent") => "percent",
+                    _ => "pos",
+                };
+                let usual = match split {
+                    "percent" => 10.0,
+                    "val" => 0.0,
+                    _ => 2.0,
+                };
+                format!(
+                    r#"<c:ofPieChart><c:ofPieType val="{}"/><c:varyColors val="1"/>{sers}<c:gapWidth val="{}"/><c:splitType val="{split}"/><c:splitPos val="{}"/><c:secondPieSize val="{}"/><c:serLines/></c:ofPieChart>"#,
+                    if kind == "barOfPie" { "bar" } else { "pie" },
+                    f(o, "gap").unwrap_or(100.0).clamp(0.0, 500.0).round(),
+                    num(f(o, "value").unwrap_or(usual)),
+                    f(o, "second").unwrap_or(75.0).clamp(5.0, 200.0).round()
+                )
+            }
             Group::Bar => format!(
                 r#"<c:barChart><c:barDir val="{}"/><c:grouping val="{}"/><c:varyColors val="0"/>{sers}<c:gapWidth val="{}"/><c:overlap val="{}"/>{axes}</c:barChart>"#,
                 if kind == "bar" { "bar" } else { "col" },
@@ -681,7 +750,7 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
             Group::Scatter => format!(r#"<c:scatterChart><c:scatterStyle val="{}"/><c:varyColors val="0"/>{sers}{axes}</c:scatterChart>"#, if members.iter().any(|m| b(w.opt(m.2), "smooth")) { "smoothMarker" } else { "lineMarker" }),
             Group::Bubble => format!(r#"<c:bubbleChart><c:varyColors val="0"/>{sers}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/>{axes}</c:bubbleChart>"#),
             Group::Radar => format!(r#"<c:radarChart><c:radarStyle val="{}"/><c:varyColors val="0"/>{sers}{axes}</c:radarChart>"#, if kind == "radarFilled" { "filled" } else { "marker" }),
-            Group::Stock => format!("<c:stockChart>{sers}<c:hiLowLines/>{}{axes}</c:stockChart>", if kind == "stockOHLC" { r#"<c:upDownBars><c:gapWidth val="150"/><c:upBars/><c:downBars/></c:upDownBars>"# } else { "" }),
+            Group::Stock => format!("<c:stockChart>{sers}<c:hiLowLines/>{}{axes}</c:stockChart>", if kind.ends_with("OHLC") { r#"<c:upDownBars><c:gapWidth val="150"/><c:upBars/><c:downBars/></c:upDownBars>"# } else { "" }),
             Group::Surface => {
                 let tag = if chart.kind.starts_with("surface") { "surface3DChart" } else { "surfaceChart" };
                 format!(r#"<c:{tag}><c:wireframe val="{}"/>{sers}<c:axId val="111111111"/><c:axId val="222222222"/><c:axId val="555555555"/></c:{tag}>"#, bit(chart.kind.ends_with("Wire")))
@@ -710,6 +779,9 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
             let crosses = if bar && !b(ac, "reverse") { "max" } else { "autoZero" };
             out.push_str(&w.cat_axis((111_111_111, 222_222_222), ac, bar, &chart.x_title, false));
             out.push_str(&w.val_axis(&ValAxis { pos: if bar { "b" } else { "l" }, crosses, between, ..main }));
+            if true3d {
+                out.push_str(r#"<c:serAx><c:axId val="555555555"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="222222222"/><c:crosses val="autoZero"/></c:serAx>"#);
+            }
             if !alone && groups.iter().any(|g| g.0) {
                 out.push_str(&w.cat_axis((333_333_333, 444_444_444), ac, bar, "", true));
                 let crosses = if crosses == "max" { "autoZero" } else { "max" };
@@ -1137,6 +1209,67 @@ pub fn read(xml: &str, resolve: &dyn Fn(Node) -> Option<String>) -> Option<Chart
         _ => "column",
     }
     .into();
+    // True 3-D kinds, pie of pie and bar of pie, and stock charts with their volume.
+    let standard = val_of(group, "grouping").is_none_or(|g| g == "standard");
+    let deep = match group.tag_name().name() {
+        "bar3DChart" if standard => Some(if val_of(group, "barDir") == Some("bar") { "bar3D" } else { "column3D" }),
+        "line3DChart" if standard => Some("line3D"),
+        "area3DChart" if standard => Some("area3D"),
+        "pie3DChart" => Some("pie3D"),
+        _ => None,
+    };
+    if let Some(k) = deep.filter(|_| !mixed) {
+        chart.kind = k.into();
+        if let Some(view) = child(chart_node, "view3D") {
+            let pie = k == "pie3D";
+            let mut m = Map::new();
+            let (dx, dy) = if pie { (30.0, 0.0) } else { (15.0, 20.0) };
+            for (key, at, usual) in [("rotX", "rotX", Some(dx)), ("rotY", "rotY", Some(dy)), ("depth", "depthPercent", Some(100.0)), ("height", "hPercent", None)] {
+                if let Some(v) = val_f(view, at).filter(|v| Some(*v) != usual) {
+                    m.insert(key.into(), json!(v));
+                }
+            }
+            if on(view, "rAngAx") {
+                m.insert("rightAngle".into(), json!(true));
+            } else if let Some(v) = val_f(view, "perspective").map(|v| v / 2.0).filter(|v| *v != 15.0) {
+                m.insert("perspective".into(), json!(v));
+            }
+            if !m.is_empty() {
+                chart.more.insert("view3d".into(), Value::Object(m));
+            }
+        }
+        if let Some(sh) = val_of(group, "shape").map(|v| v.trim_end_matches("ToMax")).filter(|v| matches!(*v, "cylinder" | "cone" | "pyramid")) {
+            chart.more.insert("shape".into(), json!(sh));
+        }
+    }
+    if group.tag_name().name() == "ofPieChart" {
+        chart.kind = if val_of(group, "ofPieType") == Some("bar") { "barOfPie" } else { "pieOfPie" }.into();
+        let split = match val_of(group, "splitType") {
+            Some(v @ ("val" | "percent")) => v,
+            _ => "pos",
+        };
+        let usual = match split {
+            "percent" => 10.0,
+            "val" => 0.0,
+            _ => 2.0,
+        };
+        let mut m = Map::new();
+        if split != "pos" {
+            m.insert("split".into(), json!(split));
+        }
+        for (key, at, d) in [("value", "splitPos", usual), ("second", "secondPieSize", 75.0), ("gap", "gapWidth", 100.0)] {
+            if let Some(v) = val_f(group, at).filter(|v| *v != d) {
+                m.insert(key.into(), json!(v));
+            }
+        }
+        if !m.is_empty() {
+            chart.more.insert("ofPie".into(), Value::Object(m));
+        }
+    }
+    if groups.len() == 2 && groups.iter().any(|g| g.tag_name().name() == "stockChart") && groups.iter().any(|g| g.tag_name().name().starts_with("bar")) {
+        let prices = groups.iter().find(|g| g.tag_name().name() == "stockChart").map_or(0, |g| children(*g, "ser").count());
+        chart.kind = if prices >= 4 { "stockVOHLC" } else { "stockVHLC" }.into();
+    }
     let grouping = groups.iter().filter_map(|g| val_of(*g, "grouping")).find(|g| g.ends_with("tacked")).unwrap_or("");
     chart.stacked = !grouping.is_empty();
     chart.percent = grouping == "percentStacked";

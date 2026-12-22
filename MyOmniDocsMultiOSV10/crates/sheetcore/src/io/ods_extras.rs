@@ -63,6 +63,7 @@ pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     put("threads", to(serde_json::to_value(&s.misc.threads)));
     put("cameras", to(serde_json::to_value(&s.misc.cameras)));
     put("queries", to(serde_json::to_value(&s.misc.queries)));
+    put("phonetic", to(serde_json::to_value(&s.misc.phonetic)));
     if let Some(b) = s.misc.book.as_ref().filter(|b| !b.is_empty()) {
         put("bookMisc", to(serde_json::to_value(b)));
     }

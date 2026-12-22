@@ -70,18 +70,18 @@ const toDataUrl = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-/** What the clipboard holds: { html, text, picture } (picture: a data URL or ''). Throws when it cannot be read. */
+/** What the clipboard holds: { html, text, rtf, picture } (picture: a data URL or ''; rtf: rich text, on the desktop). Throws when it cannot be read. */
 export async function readClipboard() {
   // The checks (test/checks.js) put their own clipboard here, so they never read the user's.
   const fake = globalThis.__myomnidocsClipboard;
-  if (fake) return { html: fake.html ?? '', text: fake.text ?? '', picture: fake.picture ?? '' };
+  if (fake) return { html: fake.html ?? '', text: fake.text ?? '', rtf: fake.rtf ?? '', picture: fake.picture ?? '' };
   if (native.desktop) {
     try {
       const all = await native.clipboardReadAll();
-      return { html: all.html ?? '', text: all.text ?? '', picture: all.image ? rgbaToPng(all.image) : '' };
+      return { html: all.html ?? '', text: all.text ?? '', rtf: all.rtf ?? '', picture: all.image ? rgbaToPng(all.image) : '' };
     } catch { /* the page's clipboard instead */ }
   }
-  const out = { html: '', text: '', picture: '' };
+  const out = { html: '', text: '', rtf: '', picture: '' };
   for (const item of await navigator.clipboard.read()) {
     if (!out.html && item.types.includes('text/html')) out.html = await (await item.getType('text/html')).text();
     if (!out.text && item.types.includes('text/plain')) out.text = await (await item.getType('text/plain')).text();

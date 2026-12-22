@@ -8,6 +8,7 @@ import { connectorPath } from './connect.js';
 import { boxEffects, diagonalCss, lightFilter, withMirror } from './boxfx.js';
 import { behind, fillCssBackground, layoutTabs, lineCss, svgFillDef, themeOf } from './look.js';
 import { escapeHtml } from '../ui/dom.js';
+import { cellLook } from './tablestyles.js';
 
 /** Preset shape outlines for a 100 × 100 box (from the core's `slide.shapes`, set once). */
 let SHAPES = new Map();
@@ -294,6 +295,12 @@ function drawn(el, scale, theme, opts) {
     const m = el.math ?? {};
     return `<div class="sp-el sp-math" data-id="${id}"${anim} style="${box}font-size:${(m.size || 28) * scale}px;color:${css(m.color || textColor(theme))}">${m.mathml || escapeHtml(m.latex ?? '')}</div>`;
   }
+  if (el.type === 'model3d') {
+    // A 3D model: its picture (drawn live while it turns, see model3d.js).
+    const poster = el.model3d?.poster;
+    const face = poster ? `<img class="sp-model" src="${escapeHtml(poster)}" alt="${escapeHtml(el.alt ?? '')}" draggable="false">` : `<img class="sp-model" alt="" draggable="false"><span class="sp-model-sign">3D</span>`;
+    return `<div class="sp-el sp-model3d" data-id="${id}"${anim} style="${box}${shadow}">${face}</div>`;
+  }
   if (el.type === 'zoom') {
     // The slide it goes to, drawn small (not inside another zoom).
     const target = opts.pres?.slides?.find((s) => s.id === el.zoom);
@@ -414,49 +421,20 @@ export function placeholderText(el, lang = 'ko') {
   }[el.placeholder] ?? '';
 }
 
-/** A colour mixed with white: `k` of the colour (a theme tint). */
-function tint(hex, k) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c * k + 255 * (1 - k)).toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** A table drawn with its style: "medium2-accentN" (accent header, cells tinted 20 % / bands 40 %, white lines; accent0 = dk1),
- *  "light1-accentN" (no fill, accent lines, bands tinted 20 %) or "none". The cells are light in every theme: text in dk1, header text in lt1. */
+/** A table drawn with its style (tablestyles.js: the 74 built-in designs, the same painting the core gives odp and ppt);
+ *  a cell's own fill and sides win over the style's. */
 function tableHtml(el, scale, theme, opts = {}) {
   const t = el.table ?? { rows: [] };
   const widths = t.colWidths ?? [];
   const heights = t.rowHeights ?? [];
-  const colors = theme?.colors ?? {};
-  const [, kind = 'medium2', n = '1'] = /^(medium2|light1|none)(?:-accent(\d))?/.exec(t.style ?? '') ?? [];
-  const accent = n === '0' ? colors.dk1 ?? '#000000' : colors[`accent${n}`] ?? colors.accent1 ?? '#4472c4';
-  const plain = kind === 'none';
-  const light = kind === 'light1';
-  const ink = colors.dk1 ?? '#000000';
-  const paper = colors.lt1 ?? '#ffffff';
   const rule = (w) => `${Math.max(0.5, w * scale)}px solid`;
   const rows = (t.rows ?? []).map((row, ri) => `<tr style="height:${(heights[ri] ?? 0) * scale}px">${row.map((cell, ci) => {
     if (cell.hMerge || cell.vMerge) return '';
-    const first = !plain && t.firstRow !== false && ri === 0;
-    const last = !plain && t.lastRow && ri === t.rows.length - 1;
-    const edgeCol = !plain && ((t.firstCol && ci === 0) || (t.lastCol && ci === row.length - 1));
-    const strong = first || last || edgeCol;
-    const bodyRow = ri - (t.firstRow !== false ? 1 : 0);
-    const banded = !plain && ((t.bandRows !== false && !first && bodyRow % 2 === 0) || (t.bandCols && ci % 2 === 0));
-    let bg = 'transparent';
-    let color = ink;
-    let lines = '';
-    if (light) {
-      if (banded && !first && !last) bg = tint(accent, 0.2);
-      if (first) lines = `border-bottom:${rule(1)} ${accent};`;
-      if (ri === 0) lines += `border-top:${rule(1)} ${accent};`;
-      if (ri === t.rows.length - 1) lines += `border-bottom:${rule(1)} ${accent};`;
-    } else if (!plain) {
-      bg = first || last || (edgeCol && !banded) ? accent : banded ? tint(accent, 0.4) : tint(accent, 0.2);
-      if (first || last || (edgeCol && !banded)) color = paper;
-      lines = `border:${rule(1)} ${paper};${first ? `border-bottom:${rule(3)} ${paper};` : ''}${last ? `border-top:${rule(3)} ${paper};` : ''}`;
-    }
+    const look = cellLook(t, theme, ri, ci, ri + Math.max(1, cell.rowSpan ?? 1) - 1, ci + Math.max(1, cell.gridSpan ?? 1) - 1);
+    const strong = look.bold;
+    let bg = look.fill ? alphaColor(look.fill[0], look.fill[1]) : 'transparent';
+    const color = look.text ?? textColor(theme);
+    const lines = look.borders.map((l, k) => (l ? `border-${['left', 'top', 'right', 'bottom'][k]}:${rule(l[1])} ${l[0]};` : '')).join('');
     if (cell.fill) bg = fillCssBackground(cell.fill, scale);
     const b = cell.borders ?? {};
     const across = diagonalCss(b, scale);

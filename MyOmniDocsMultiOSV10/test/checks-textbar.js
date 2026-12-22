@@ -46,6 +46,10 @@ export default function checks(h) {
     expect(!off.length, () => `cannot be used: ${off}`);
     const names = [...box.querySelectorAll('.menu-item')].map((b) => b.querySelector('.menu-label').textContent);
     expect(new Set(names).size === names.length, () => `twice: ${names.filter((n, i) => names.indexOf(n) !== i)}`);
+    // Each button has a picture of its own: no two commands of a menu look the same.
+    const pics = buttons.map((b) => b.querySelector('svg').dataset.icon);
+    const repeats = buttons.filter((b, i) => pics.indexOf(pics[i]) !== i || pics.lastIndexOf(pics[i]) !== i);
+    expect(!repeats.length, () => `the same icon: ${repeats.map((b) => `${b.querySelector('.menu-label').textContent} (${b.querySelector('svg').dataset.icon})`).join(', ')}`);
     expect(box.getBoundingClientRect().width < 420, () => `the menu is ${box.getBoundingClientRect().width} px wide`);
     buttons.at(-1).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     expect(box.querySelector('.menu-caption span').textContent === buttons.at(-1).querySelector('.menu-label').textContent, 'the name of the button is not shown');

@@ -115,6 +115,8 @@ export function analysisPart(ctx) {
       precision: Number(q('precision').value) || 1e-6, maxIterations: Math.max(1, Math.round(Number(q('maxIterations').value) || 1000)),
       maxTime: Math.max(0, Number(q('maxTime').value) || 0), intTolerance: Math.max(0, Number(q('intTolerance').value) || 0),
       multistart: q('multistart').checked, seed: Math.max(1, Math.round(Number(q('seed').value) || 1)),
+      population: Math.min(2000, Math.max(4, Math.round(Number(q('population').value) || 100))),
+      mutation: Math.min(1, Math.max(0, Number(q('mutation').value) || 0)), noImprove: Math.max(0, Number(q('noImprove').value) || 0),
     };
     if (!m.objective || !m.variables) { box.querySelector('[data-ana-msg]').textContent = L('needCells'); return null; }
     return m;
@@ -134,13 +136,16 @@ export function analysisPart(ctx) {
       <div class="ana-cons" data-ana-cons>${(m.constraints ?? []).map(conRow).join('')}</div>
       ${formRows([
         formRow('shAnaNonNeg', L('nonNegative'), sw('nonNegative', m.nonNegative !== false)),
-        formRow('shAnaMethod', L('method'), `<select data-ana-s="method">${['auto', 'simplex', 'grg'].map((k) => opt(k, L(`method.${k}`), m.method ?? 'auto')).join('')}</select>`),
+        formRow('shAnaMethod', L('method'), `<select data-ana-s="method">${['auto', 'simplex', 'grg', 'evo'].map((k) => opt(k, L(`method.${k}`), m.method ?? 'auto')).join('')}</select>`),
         formRow('ruler', L('precision'), inp('precision', m.precision ?? 1e-6, 'number', 'step="any" min="0"')),
         formRow('refresh', L('maxIterations'), inp('maxIterations', m.maxIterations ?? 1000, 'number', 'min="1"')),
         formRow('clock', L('maxTime'), inp('maxTime', m.maxTime ?? 0, 'number', 'min="0" step="any"')),
         formRow('percent', L('intTolerance'), inp('intTolerance', m.intTolerance ?? 1, 'number', 'min="0" step="any"')),
         formRow('shAnaMultistart', L('multistart'), sw('multistart', m.multistart)),
         formRow('shAnaRandom', L('seed'), inp('seed', m.seed ?? 1, 'number', 'min="1"')),
+        formRow('shAnaPopulation', L('population'), inp('population', m.population ?? 100, 'number', 'min="4" max="2000"')),
+        formRow('shAnaMutation', L('mutation'), inp('mutation', m.mutation ?? 0.075, 'number', 'min="0" max="1" step="any"')),
+        formRow('shAnaNoImprove', L('noImprove'), inp('noImprove', m.noImprove ?? 30, 'number', 'min="0" step="any"')),
       ], 190)}
       <p class="muted form-note" data-ana-msg></p>`;
     const v = await bodyDialog({

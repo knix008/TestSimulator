@@ -307,7 +307,7 @@ impl Ctx {
     /// The marks of the letters of one language.
     fn marks(&self, cs: &CharShape, slot: usize) -> Marks {
         let size = if cs.size > 0 { (pt(i32::from(cs.size)) * 2.0).round() / 2.0 } else { 0.0 };
-        let effect = crate::effects::Effect { outline: (cs.attr & 0x08 != 0).then(|| ("#000000".to_string(), 0.5)), shadow: (cs.attr & 0x10 != 0).then(|| ("#b2b2b2".to_string(), size * 0.1, size * 0.1, 0.0)), glow: None };
+        let effect = crate::effects::Effect { outline: (cs.attr & 0x08 != 0).then(|| ("#000000".to_string(), 0.5)), shadow: (cs.attr & 0x10 != 0).then(|| ("#b2b2b2".to_string(), size * 0.1, size * 0.1, 0.0)), glow: None, ..Default::default() };
         Marks {
             x: crate::fmtx::CharX { scale: if matches!(cs.scale[slot], 0 | 100) { 0.0 } else { f32::from(cs.scale[slot]) }, ..Default::default() },
             spacing: util::round2(size * f32::from(cs.spacing[slot]) / 100.0),

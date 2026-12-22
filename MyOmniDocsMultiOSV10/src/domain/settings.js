@@ -14,7 +14,7 @@ export const ANIMATIONS = [
 /** Units for page sizes and margins in the dialogs. */
 export const UNITS = ['mm', 'cm', 'in', 'pt'];
 export const TOC_LEADERS = ['dots', 'dashes', 'line', 'none'];
-export const LEFT_TABS = ['outline', 'master', 'pages', 'find', 'insert'];
+export const LEFT_TABS = ['outline', 'master', 'pages', 'objects', 'find', 'insert'];
 export const BOTTOM_TABS = ['history', 'comments', 'problems', 'stats'];
 export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
 /** The 3D transitions between the start page and the editor (ui/transition.js). */
@@ -57,7 +57,17 @@ export const DEFAULTS = Object.freeze({
   spellCapitals: false,
   userWords: '',
   spellDictionary: '',
+  // Grammar and style rules (spellcore grammar.rs), group by group, and readability statistics after the Spelling dialog.
+  grammarCheck: true,
+  grammarConfused: true,
+  grammarPunct: true,
+  grammarStyle: false,
+  grammarKorean: true,
+  readabilityAfter: false,
   smartQuotes: false,
+  // How Ctrl+V pastes in the word processor (keep, merge or text: pastetools.js), and whether the button after a paste shows.
+  pasteMode: 'keep',
+  pasteOptions: true,
   // What joins a table of contents entry to its page number: dots, dashes, a line or nothing.
   tocLeader: 'dots',
   // AutoCorrect / AutoFormat as you type (editor/autoformat.js).
@@ -72,6 +82,11 @@ export const DEFAULTS = Object.freeze({
   showMarks: false,
   // Lines every 5 mm over the pages, to line things up by.
   pageGrid: false,
+  // Draft view: the style names left of the text. Print layout: the pages side by side, turned one at a time.
+  draftStyleArea: false,
+  sidePages: false,
+  // Headings opened folded (their text hidden under them).
+  collapseOnOpen: false,
   showStatusBar: true,
   leftOpen: true,
   rightOpen: true,
@@ -205,14 +220,25 @@ export function normalizeSettings(raw) {
     userWords: text(r.userWords, d.userWords),
     // (Which Korean dictionary is in use: a change has the documents checked again.)
     spellDictionary: text(r.spellDictionary, d.spellDictionary),
+    grammarCheck: bool(r.grammarCheck, d.grammarCheck),
+    grammarConfused: bool(r.grammarConfused, d.grammarConfused),
+    grammarPunct: bool(r.grammarPunct, d.grammarPunct),
+    grammarStyle: bool(r.grammarStyle, d.grammarStyle),
+    grammarKorean: bool(r.grammarKorean, d.grammarKorean),
+    readabilityAfter: bool(r.readabilityAfter, d.readabilityAfter),
     smartQuotes: bool(r.smartQuotes, d.smartQuotes),
+    pasteMode: oneOf(r.pasteMode, ['keep', 'merge', 'text'], d.pasteMode),
+    pasteOptions: bool(r.pasteOptions, d.pasteOptions),
     tocLeader: oneOf(r.tocLeader, TOC_LEADERS, d.tocLeader),
     autoCorrect: bool(r.autoCorrect, d.autoCorrect),
     autoLists: bool(r.autoLists, d.autoLists),
     autoLinks: bool(r.autoLinks, d.autoLinks),
     capitalize: bool(r.capitalize, d.capitalize),
     zoom: number(r.zoom, d.zoom, 0.25, 4),
-    view: oneOf(r.view, ['print', 'web', 'focus'], d.view),
+    view: oneOf(r.view, ['print', 'web', 'focus', 'draft'], d.view),
+    draftStyleArea: bool(r.draftStyleArea, d.draftStyleArea),
+    sidePages: bool(r.sidePages, d.sidePages),
+    collapseOnOpen: bool(r.collapseOnOpen, d.collapseOnOpen),
     showRuler: bool(r.showRuler, d.showRuler),
     showMarks: bool(r.showMarks, d.showMarks),
     pageGrid: bool(r.pageGrid, d.pageGrid),

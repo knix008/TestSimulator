@@ -10,6 +10,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import * as native from '../platform/native.js';
+import { stockRows, translated } from './calcx.js';
 
 const absolute = (ref) => ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2');
 const bookMisc = (e) => e?.book?.sheets?.[0]?.bookMisc ?? {};
@@ -283,7 +284,22 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
       const file = await app.chooseFile(['csv', 'txt', 'tsv']);
       answers.push(file ? { kind, key, text: utf8(file.data) } : { kind, key, error: '#N/A' });
     }
-    // Quotes and translations have no service behind them: those cells keep the value they have.
+    // Quotes from a public quote service when online; translations through the AI connection. What cannot be had
+    // now gets no answer, so those cells keep the value they have.
+    const stocks = todo.filter(([kind]) => kind === 'stock');
+    if (stocks.length && (globalThis.navigator?.onLine !== false || globalThis.__calcxQuote)) {
+      e.webAllowed ??= (await confirmDialog({ title: t('sheet.m.outside'), message: t('sheet.m.outsideAsk'), detail: stocks.map(([, key]) => key.split('|')[0]).slice(0, 8).join('\n'), yes: t('sheet.m.allow'), no: t('sheet.m.notNow'), icon: 'shMiscImportWeb' })) === 'yes';
+      const fetchText = globalThis.__calcxQuote ? async (url) => globalThis.__calcxQuote(url) : async (url) => utf8(await fetchData(url));
+      for (const [kind, key] of stocks) {
+        if (!e.webAllowed) break;
+        const text = await stockRows(key, fetchText).catch(() => null);
+        if (text) answers.push({ kind, key, text });
+      }
+    }
+    for (const [kind, key] of todo.filter(([k]) => k === 'translate')) {
+      const text = await translated(key).catch(() => null);
+      if (text) answers.push({ kind, key, text });
+    }
     if (!answers.length) return;
     const delta = await app.core('sheet.outsideData', { id: e.id, answers });
     e.merge(delta);

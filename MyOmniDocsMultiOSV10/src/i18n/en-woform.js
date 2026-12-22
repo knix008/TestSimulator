@@ -1,0 +1,22 @@
+// English: the word processor's form objects, older form fields and columns (merged into en.js; the keys are those of ko-woform.js).
+export default {
+  'submenu.formObjects': 'Form objects', 'submenu.formObject': 'Form object',
+  'cmd.formButton': 'Push button', 'cmd.formCheckBox': 'Check box object', 'cmd.formRadio': 'Radio button', 'cmd.formCombo': 'Combo box', 'cmd.formListBox': 'List box', 'cmd.formEdit': 'Edit box',
+  'cmd.formProps': 'Form object properties…', 'cmd.formRun': 'Press the button',
+  'cmd.legacyText': 'Legacy text field', 'cmd.legacyCheck': 'Legacy check box', 'cmd.legacyDrop': 'Legacy drop-down list…', 'cmd.legacyProps': 'Legacy field options…',
+  'wo.form.button': 'Button', 'wo.form.option': 'Option',
+  'wo.form.name': 'Name', 'wo.form.caption': 'Caption', 'wo.form.on': 'Selected', 'wo.form.group': 'Group',
+  'wo.form.groupHint': 'Radio buttons of one group: only one is selected',
+  'wo.form.action': 'When pressed', 'wo.form.actionHint': 'A macro of the document, or a command such as print',
+  'wo.form.items': 'Items', 'wo.form.multi': 'Several can be selected', 'wo.form.text': 'Text', 'wo.form.chosen': 'Selected item',
+  'wo.form.ink': 'Text colour', 'wo.form.paper': 'Background', 'wo.form.off': 'Disabled',
+  'wo.form.select': 'Select a form object first.', 'wo.form.selectButton': 'Select a push button first.', 'wo.form.noAction': 'This button has nothing to run. Set it in its properties.',
+  'wo.legacy.prompt': 'Type here', 'wo.legacy.select': 'Put the cursor in a legacy form field first.',
+  'wo.legacy.name': 'Bookmark name', 'wo.legacy.help': 'Help text', 'wo.legacy.type': 'Type',
+  'wo.legacy.type.regular': 'Regular text', 'wo.legacy.type.number': 'Number', 'wo.legacy.type.date': 'Date', 'wo.legacy.type.currentDate': 'Current date', 'wo.legacy.type.currentTime': 'Current time', 'wo.legacy.type.calculated': 'Calculation',
+  'wo.legacy.maxLen': 'Maximum length (0: unlimited)', 'wo.legacy.default': 'Default text', 'wo.legacy.format': 'Format', 'wo.legacy.size': 'Size (0: automatic)', 'wo.legacy.defaultChecked': 'Checked by default',
+  'wo.legacy.tooLong': 'This field takes at most {n} characters.', 'wo.legacy.numbersOnly': 'This field takes numbers only.',
+  'wo.column.kind': 'Column type', 'wo.column.kind.newspaper': 'Newspaper (text flows on)', 'wo.column.kind.balanced': 'Balanced (columns end even)', 'wo.column.kind.parallel': 'Parallel (side by side)',
+  'wo.column.ruleStyle': 'Line type', 'wo.column.ruleWidth': 'Line width', 'wo.column.ruleColor': 'Line colour',
+  'wo.column.rule.dotted': 'Dotted', 'wo.column.rule.dashed': 'Dashed', 'wo.column.rule.dash-dot': 'Dash dot', 'wo.column.rule.long-dash': 'Long dash', 'wo.column.rule.double': 'Double',
+};

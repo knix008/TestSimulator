@@ -12,7 +12,11 @@ export const INSERT_KINDS = [['tools', 'iconInsert'], ['symbols', 'symbol'], ['e
 
 // The insert tools by group: [group key, command ids].
 export const TOOL_GROUPS = [
-  ['objects', ['insertTable', 'picture', 'textBox', 'equation', 'hrule']],
+  ['objects', ['insertTable', 'drawTable', 'eraseTable', 'picture', 'textBox', 'equation', 'editEquation', 'hrule', 'wordArt', 'symbol', 'rubyText', 'encloseChars', 'dateTime']],
+  ['graphics', ['insertChart', 'smartArt', 'drawingCanvas', 'editGraphic', 'qrCode', 'barcode', 'signatureLine', 'insertFilm', 'insertObject', 'textFromFile', 'screenshot']],
+  ['draw', ['drawLine', 'drawArrow', 'drawConnector', 'drawFreeform', 'drawCurve', 'drawScribble', 'editPoints', 'selectionPane', 'inkMode', 'inkPencil', 'inkLasso', 'inkActionPen', 'inkToShape', 'inkToMath', 'inkToText', 'inkRuler', 'inkReplay']],
+  ['forms', ['controlText', 'controlRich', 'controlCheck', 'controlDrop', 'controlCombo', 'controlDate', 'controlRadio', 'controlButton', 'controlList']],
+  ['quick', ['quickParts', 'quickPartNew', 'coverPage', 'columnBreak', 'sectionBreakContinuous']],
   ['pages', ['pageBreak', 'sectionBreak', 'toc', 'figureList', 'caption', 'markIndex', 'insertIndex', 'citation', 'bibliography', 'manageSources', 'updateToc']],
   ['links', ['link', 'bookmark', 'crossRef']],
   ['notes', ['footnote', 'endnote', 'comment']],
@@ -128,7 +132,7 @@ function toolList(app, query) {
       const c = app.commands[cmd];
       const label = t(c.label);
       const off = c.enabled && !c.enabled();
-      return `<button type="button" class="insert-tool" data-insert-command="${cmd}" title="${escapeHtml(label)}" ${off ? 'disabled' : ''}>${icon(c.icon)}<span>${escapeHtml(label)}</span></button>`;
+      return `<button type="button" class="insert-tool" data-insert-command="${cmd}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${off ? 'disabled' : ''}>${icon(c.icon)}</button>`;
     }).join('')}</div>`, query);
   }).join('');
   return html || empty();

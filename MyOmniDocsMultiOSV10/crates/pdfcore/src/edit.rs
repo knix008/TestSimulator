@@ -311,7 +311,17 @@ fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
     let bsuffix = bates.and_then(|b| b.get("suffix")).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let bstart = bates.and_then(|b| b.get("start")).and_then(|x| x.as_i64()).unwrap_or(1);
     let bdigits = bates.and_then(|b| b.get("digits")).and_then(|x| x.as_u64()).unwrap_or(6).min(12) as usize;
-    let mut fonts = crate::fonts::Writer::new(false);
+    let bold = v.get("bold").and_then(|x| x.as_bool()).unwrap_or(false);
+    let family = v.get("font").and_then(|x| x.as_str()).unwrap_or("sans").to_string();
+    let side = f64_arg(v, "side", margin);
+    // The settings go with the drawing, so that they can be read back and changed (`pdf.headerFooter`).
+    let mut keep = v.clone();
+    if let Some(o) = keep.as_object_mut() {
+        o.remove("op");
+        o.remove("pages");
+    }
+    let said = crate::content::lit(crate::obj::text(&keep.to_string()).as_str_bytes().unwrap_or_default());
+    let mut fonts = crate::fonts::Writer::new(bold);
     let pages = pages_arg(m, v, "pages")?;
     let total = m.pages.len() as i64 + start - 1;
     for (k, &pi) in pages.iter().enumerate() {
@@ -334,19 +344,25 @@ fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
                 if t.trim().is_empty() {
                     continue;
                 }
-                let shaped = fonts.shape(m, &fill(t));
-                let tw = shaped.width(size);
-                let f = crate::fonts::page_font(m, page, shaped.font);
+                let said = fill(t);
+                let (f, tw, show) = match crate::press::standard_face(m, &family, bold, &said) {
+                    Some((font, enc, w)) => (crate::fonts::page_font(m, page, font), w * size / 1000.0, format!("{} Tj", crate::content::lit(&enc))),
+                    None => {
+                        let shaped = fonts.shape(m, &said);
+                        (crate::fonts::page_font(m, page, shaped.font), shaped.width(size), shaped.paint(size))
+                    }
+                };
                 let x = match i {
-                    0 => margin,
+                    0 => side,
                     1 => (vw - tw) / 2.0,
-                    _ => vw - margin - tw,
+                    _ => vw - side - tw,
                 };
                 let y = if top { vh - margin - size * 0.75 } else { margin };
-                c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {}\n", n(size), n(x), n(y), shaped.paint(size));
+                c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {show}\n", n(size), n(x), n(y));
             }
             c += "ET Q\n";
-            overlay(m, page, &crate::marks::wrap(if top { "Header" } else { "Footer" }, &c));
+            let kind = if top { "Header" } else { "Footer" };
+            overlay(m, page, &format!("/Artifact <</Type /Pagination /Subtype /{kind} /OmniHF {said}>> BDC\n{c}EMC\n"));
         }
     }
     Ok(())
@@ -533,7 +549,10 @@ fn run(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>)
         "pasteShapes" => crate::shapes::paste(m, op)?,
         "optimize" => crate::optimize::optimize(m, op)?,
         "textLayer" => crate::ocr_layer::text_layer(m, op)?,
-        other => return Err(format!("unknown op: {other}")),
+        other => match crate::press::op(m, other, op).or_else(|| crate::extra::op(m, other, op)).or_else(|| crate::scripts::op(m, other, op)) {
+            Some(r) => r?,
+            None => return Err(format!("unknown op: {other}")),
+        },
     }
     Ok(())
 }

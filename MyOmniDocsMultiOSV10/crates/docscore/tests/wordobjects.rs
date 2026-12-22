@@ -223,3 +223,33 @@ fn picture_looks_round_trip() {
         assert!(a.border.contains("#c00000") && a.glow == b.glow && !a.shadow.is_empty(), "{format}: {a:?}");
     }
 }
+
+/// A picture cut to a shape: a preset of its own in `.docx` (read back without what is kept beside),
+/// the same mask in the HTML as the editor draws; effects and a removed background ride along.
+#[test]
+fn picture_cut_to_a_shape_round_trips() {
+    for (form, prst) in [("star", "star5"), ("heart", "heart"), ("hexagon", "hexagon"), ("chevron", "chevron"), ("cloud", "cloud")] {
+        let image = Image { src: DOT.into(), width: 60.0, height: 40.0, fx: docscore::objx::ImageX { form: form.into(), ..Default::default() }, ..Default::default() };
+        let doc = Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Image(image)], ..Default::default() })], ..Document::new() };
+        let words = docscore::export_words(&doc, "docx").unwrap();
+        let back = docscore::import("a.docx", &words).unwrap();
+        assert_eq!(first_image(&back).fx.form, form, "docx without what is kept: {form}");
+        assert_eq!(docscore::objx::form_preset(form), Some(prst));
+        let html = docscore::to_html(&doc);
+        assert!(html.contains("mask-image:url('data:image/svg+xml,%3Csvg"), "{form}: {html}");
+        // (HWPX has no word for it: the picture goes as it is, uncut.)
+        for format in ["odt", "odocx", "rtf", "doc"] {
+            let back = docscore::import(&format!("a.{format}"), &docscore::export(&doc, format).unwrap()).unwrap();
+            assert_eq!(first_image(&back).fx.form, form, "{format}");
+        }
+    }
+    let mut fx = docscore::objx::ImageX { effect: "watercolor".into(), effect_amount: 70.0, original: DOT.into(), ..Default::default() };
+    fx.cutout = serde_json::json!({ "near": 20.0, "soft": 0.5, "holes": false, "marks": [] });
+    let image = Image { src: DOT.into(), width: 60.0, height: 40.0, fx: fx.clone(), ..Default::default() };
+    let doc = Document { blocks: vec![Block::Paragraph(Paragraph { inlines: vec![Inline::Image(image)], ..Default::default() })], ..Document::new() };
+    for format in ["docx", "odt", "odocx", "rtf", "doc"] {
+        let back = docscore::import(&format!("a.{format}"), &docscore::export(&doc, format).unwrap()).unwrap();
+        let a = &first_image(&back).fx;
+        assert_eq!((a.effect.as_str(), a.effect_amount, &a.cutout), ("watercolor", 70.0, &fx.cutout), "{format}");
+    }
+}

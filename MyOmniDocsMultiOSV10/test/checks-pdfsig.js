@@ -168,6 +168,23 @@ export default function checks(h) {
       await has('pdf.rev.status.good');
       await has('pdf.sig.ltvFull');
     }, { who: null }), WEB],
+    ['pdf', 'pdf.sign', 'the first signature can certify the file, saying what may change after it', () => withAuthority(async (a) => {
+      globalThis.__pdfCertStore.setItem('myomnidocs.pdf.certificates', JSON.stringify([{ id: 'c', name: 'Panel Signer', p12: a.signer.p12, info: a.signer.info }]));
+      const sign = async (values) => {
+        const done = ed().placeBox('sign', 0, [300, 600, 200, 60]);
+        const box = await dialogBox('office');
+        const has = Boolean(box.querySelector('[data-field="certify"]'));
+        fill(box, { password: 'pw', ...values });
+        press(box, 'ok');
+        await done;
+        return has;
+      };
+      expect(await sign({ certify: '2' }), 'the first signature offers Certify');
+      await until(() => ed().doc.signatures === 1, 8000, 'the signature');
+      const [sig] = await core('pdf.signatures', { id: ed().doc.id });
+      expect(sig.kind === 'certification' && sig.certification?.level === 2, () => `certified for forms and signing: ${JSON.stringify({ kind: sig.kind, c: sig.certification })}`);
+      expect(!(await sign({})), 'a second signature cannot certify');
+    }, { who: null }), WEB],
     ['pdf', 'pdf.ocr', 'reads Hanja beside Hangul on a scanned page, without a font', async () => {
       const lines = ['大韓民國의 主權은 國民에게 있고,', '계약(契約)과 損害賠償의 責任'];
       const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 700 });
@@ -181,7 +198,7 @@ export default function checks(h) {
       await until(() => ed(), 5000, 'the PDF editor');
       const done = exec('pdf.ocr');
       const box = await dialogBox('form');
-      expect([...box.querySelector('[data-field="lang"]').options].map((o) => o.value).join() === 'auto,ko,zh,en', 'not the four choices');
+      expect([...box.querySelector('[data-field="lang"]').options].map((o) => o.value).join() === 'auto,ko,zh,ja,en', 'not the five choices');
       fill(box, { lang: 'auto' });
       press(box, 'ok');
       await done;

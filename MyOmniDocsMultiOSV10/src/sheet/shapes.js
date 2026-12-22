@@ -8,7 +8,7 @@ import { plainText } from '../slide/render.js';
 import { walk } from '../slide/slideeditor.js';
 import { openSymbols } from '../ui/symbolwindow.js';
 import { formDialog } from '../ui/dialog.js';
-import { section, row, text, select, toggle, buttons, empty } from '../office/panel.js';
+import { section, row, text, select, toggle, empty } from '../office/panel.js';
 import { showMenu } from '../ui/menu.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
@@ -22,7 +22,8 @@ const MAPPED = {
   'sl.diagram': ['sh.diagram'], 'sl.diagramLayout': ['sh.diagramLayout'], 'sl.diagramColors': ['sh.diagramColors'], 'sl.diagramText': ['sh.diagramText'],
   'sl.diagramAddNode': ['sh.diagramAddNode'], 'sl.diagramDeleteNode': ['sh.diagramDeleteNode'], 'sl.diagramPromote': ['sh.diagramPromote'], 'sl.diagramDemote': ['sh.diagramDemote'],
   'sl.object': ['sh.object'], 'sl.openObject': ['sh.openObject'], 'sl.saveObject': ['sh.saveObject'],
-  'sl.icons': ['sh.icons'], 'sl.equation': ['sh.equation'], 'sl.ink': ['sh.ink'], 'sl.inkToText': ['sh.inkToText'], 'sl.wordArt': ['sh.wordArt'], 'sl.textEffects': ['sh.textEffects'],
+  'sl.icons': ['sh.icons'], 'sl.equation': ['sh.equation'], 'sl.ink': ['sh.ink'], 'sl.inkToText': ['sh.inkToText'],
+  'sl.inkPencil': ['sh.inkPencil'], 'sl.inkLasso': ['sh.inkLasso'], 'sl.inkActionPen': ['sh.inkActionPen'], 'sl.inkToShape': ['sh.inkToShape'], 'sl.inkRuler': ['sh.inkRuler'], 'sl.inkReplay': ['sh.inkReplay'], 'sl.inkToMath': ['sh.inkToMath'], 'sl.wordArt': ['sh.wordArt'], 'sl.textEffects': ['sh.textEffects'],
   'sl.fill': ['sh.shapeFill', 'spFill'], 'sl.outline': ['sh.shapeOutline'], 'sl.outlineWidth': ['sh.shapeOutlineWidth'], 'sl.shadow': ['sh.shapeShadow'], 'sl.changeShape': ['sh.changeShape'],
   'sl.bringFront': ['sh.bringFront'], 'sl.bringForward': ['sh.bringForward'], 'sl.sendBackward': ['sh.sendBackward'], 'sl.sendBack': ['sh.sendBack'],
   'sl.alignObjLeft': ['sh.alignObjLeft'], 'sl.alignObjCenter': ['sh.alignObjCenter'], 'sl.alignObjRight': ['sh.alignObjRight'],
@@ -199,6 +200,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   const insertItems = (menuItems) => [
     ...menuItems(['sh.cellPicture', 'sh.object']),
     { label: t('sheet.sp.drawing'), icon: 'slShapes', items: menuItems(['sh.textBox', 'sh.shape', 'sh.line', 'sh.arrow', 'sh.connector', 'sep', 'sh.diagram', 'sh.icons', 'sh.equation', 'sh.wordArt', 'sh.symbol', 'sep', 'sh.ink', 'sh.inkToText', 'sh.selectObjects', 'sh.snapCells']) },
+    { label: t('inkgap.drawMenu'), icon: 'inkgapDraw', items: menuItems(['sh.ink', 'sh.inkPencil', 'sh.inkLasso', 'sh.inkActionPen', 'sep', 'sh.inkToShape', 'sh.inkToMath', 'sh.inkToText', 'sep', 'sh.inkRuler', 'sh.inkReplay']) },
   ];
   const formatItems = (menuItems) => [
     { label: t('slide.shapeFormat'), icon: 'slChangeShape', items: menuItems(['sh.shapeFill', 'sh.shapeOutline', 'sh.shapeOutlineWidth', 'sh.shapeShadow', 'sh.changeShape', 'sep', 'sh.editShapeText', 'sh.cellLink', 'sh.textEffects', 'sh.shapeLetter', 'sh.shapeParagraph', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.shapeListOptions', 'sep', 'sh.duplicateShape', 'sh.deleteShape']) },
@@ -256,7 +258,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     void e;
     return toOwn(kind.formatBody(layer(), el)) + own;
   }
-  const emptyPanel = () => `${empty('chartIcon', t('sheet.noObject'))}${buttons([['sh.chart', 'chartIcon', t('sheet.chart')], ['sh.picture', 'picture', t('sheet.picture')], ['sh.shape', 'slShapes', t('slide.shape')], ['sh.textBox', 'slTextBox', t('slide.textBox')], ['sh.connector', 'drConnector', t('draw.connector')], ['sh.diagram', 'slDiagram', t('slide.diagram')], ['sh.wordArt', 'wordArt', t('draw.wordArt')], ['sh.ink', 'inkMode', t('draw.ink')]])}`;
+  const emptyPanel = () => `${empty('chartIcon', t('sheet.noObject'))}${`<div class="insp-buttons"><button type="button" class="insp-cmd insp-button" data-panel-open="left:tools" title="${escapeHtml(t('tools.open'))}">${icon('iconInsert')}<span>${escapeHtml(t('tools.open'))}</span></button></div>`}`;
   /** Whether the panel's fields are the selected shape's. */
   const mine = () => panelState.right === 'object' && on();
 

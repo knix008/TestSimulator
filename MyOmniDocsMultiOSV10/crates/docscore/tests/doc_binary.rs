@@ -263,7 +263,7 @@ fn fields_links_and_contents() {
     h.style = "h1".into();
     let if_field = docscore::merge::IfField { field: "City".into(), op: "=".into(), value: "Seoul".into(), then: "Hi".into(), otherwise: "Hello".into() }.code();
     doc.blocks = vec![
-        Block::Toc { levels: 2, label: String::new() },
+        Block::Toc { levels: 2, label: String::new(), x: Default::default() },
         Block::Paragraph(h),
         Block::Paragraph(Paragraph::styled(
             "p",

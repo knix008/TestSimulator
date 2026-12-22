@@ -42,6 +42,9 @@ pub struct CharShape {
     /// Hollow letters and a shadow: colour, offsets (% of the size).
     pub outline: bool,
     pub shadow: Option<(String, i32, i32)>,
+    /// Raised (양각) and cut-in (음각) letters.
+    pub emboss: bool,
+    pub engrave: bool,
     /// The width of the letters (%) and how far they stand below the line (% of the size), per slot.
     pub scale: [u8; LANGS],
     pub offset: [i8; LANGS],
@@ -78,6 +81,8 @@ impl Default for CharShape {
             shade: String::new(),
             outline: false,
             shadow: None,
+            emboss: false,
+            engrave: false,
             scale: [100; LANGS],
             offset: [0; LANGS],
             emphasis: "",
@@ -527,6 +532,7 @@ impl<'h> Mapper<'h> {
                 outline: c.outline.then(|| ("#000000".to_string(), 0.5)),
                 shadow: c.shadow.as_ref().map(|(color, x, y)| (color.clone(), size * *x as f32 / 100.0, size * *y as f32 / 100.0, 0.0)),
                 glow: None,
+                relief: if c.emboss { "emboss".into() } else if c.engrave { "engrave".into() } else { String::new() },
             }
             .text(),
             ..Default::default()

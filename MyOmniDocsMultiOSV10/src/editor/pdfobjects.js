@@ -125,10 +125,10 @@ export function turnedText(pages, node, layer) {
 
 // ───────────────────────── pictures
 
-const LOOK = ['object-view-box', 'object-fit', 'filter', '-webkit-box-reflect', 'border', 'border-radius', 'box-sizing', 'rotate', 'scale', 'background-color'];
+const LOOK = ['object-view-box', 'object-fit', 'filter', '-webkit-box-reflect', 'border', 'border-radius', 'box-sizing', 'rotate', 'scale', 'background-color', 'mask-image', 'mask-size', 'mask-repeat'];
 
 /** Is a picture shown otherwise than its file is? */
-export const changed = (cs) => cs.rotate !== 'none' || cs.scale !== 'none' || (cs.objectViewBox && cs.objectViewBox !== 'none') || (cs.webkitBoxReflect && cs.webkitBoxReflect !== 'none');
+export const changed = (cs) => cs.rotate !== 'none' || cs.scale !== 'none' || (cs.objectViewBox && cs.objectViewBox !== 'none') || (cs.webkitBoxReflect && cs.webkitBoxReflect !== 'none') || (cs.maskImage && cs.maskImage !== 'none');
 
 /** A picture (or a drawn shape) with all that is done to it, on a canvas. → { data, kind, w, h, x, y }: its place from the corner of the page's box `r`. */
 export async function pictured(el, r) {

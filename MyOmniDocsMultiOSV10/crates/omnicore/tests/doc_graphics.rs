@@ -122,3 +122,48 @@ fn diagrams_are_diagram_parts() {
     let data = part(&bytes, "word/diagrams/data1.xml");
     assert!(!data.contains('\u{1}'), "the drawing's relationship id is filled in");
 }
+
+/// A chart with every kind of option the chart engine has (the slide model's form, as the word
+/// processor keeps it): kind, trendline, error bars, data labels, axis titles and options, fills.
+fn full_chart(kind: &str) -> serde_json::Value {
+    json!({
+        "kind": kind, "title": "Costs", "categories": ["Start", "Rent", "Wages", "Sales"],
+        "series": [{ "name": "Amount", "values": [100.0, -20.0, -35.0, 60.0] }, { "name": "Plan", "values": [90.0, -25.0, -30.0, 70.0] }],
+        "legend": "top", "dataLabels": true, "labels": { "value": true, "position": "outside" },
+        "xTitle": "Step", "yTitle": "Euro", "yMin": -50.0,
+        "seriesOptions": [{ "trendline": { "type": "polynomial", "order": 2, "showR2": true }, "errorBars": { "type": "percent", "value": 5.0 } }],
+        "axes": { "value": { "major": 25.0, "numFmt": "0.0" } },
+        "fill": "#fdf6e3", "plotFill": "#eee8d5", "colors": ["#1f4e79", "#c55a11"]
+    })
+}
+
+#[test]
+fn a_chart_with_every_option_round_trips_in_every_document_format() {
+    for kind in ["waterfall", "line", "columnPercent", "boxWhisker", "bubble"] {
+        let data = full_chart(kind);
+        let doc = doc_with("chart", data.clone());
+        for format in ["docx", "odt", "odocx", "hwpx", "hwp"] {
+            let bytes = docscore::export(&doc, format).unwrap_or_else(|e| panic!("{format}: {e}"));
+            let back = docscore::import(&format!("x.{format}"), &bytes).unwrap_or_else(|e| panic!("{format}: {e}"));
+            let image = image_of(&back);
+            let g = image.graphic.as_ref().unwrap_or_else(|| panic!("{kind} {format}: no chart"));
+            assert_eq!(g.kind, "chart", "{kind} {format}");
+            let d = &g.data;
+            let what = format!("{kind} {format}: {d}");
+            // (A kind with flags may come back as its base and the flags.)
+            let k = d["kind"].as_str().unwrap_or_default();
+            assert!(k == kind || (kind == "columnPercent" && k == "column" && d["percent"] == json!(true)), "kind {what}");
+            assert_eq!(d["categories"], data["categories"], "{what}");
+            assert_eq!(d["series"][1]["values"], data["series"][1]["values"], "{what}");
+            assert_eq!(d["seriesOptions"][0]["trendline"]["type"], "polynomial", "trendline {what}");
+            assert_eq!(d["seriesOptions"][0]["errorBars"]["type"], "percent", "error bars {what}");
+            assert_eq!(d["xTitle"], "Step", "{what}");
+            assert_eq!(d["yTitle"], "Euro", "{what}");
+            assert_eq!(d["axes"]["value"]["major"], json!(25.0), "{what}");
+            assert_eq!(d["fill"], "#fdf6e3", "{what}");
+            assert_eq!(d["plotFill"], "#eee8d5", "{what}");
+            assert_eq!(d["legend"], "top", "{what}");
+            assert_eq!(d["labels"]["position"], "outside", "{what}");
+        }
+    }
+}

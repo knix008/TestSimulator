@@ -39,5 +39,9 @@ regex-lite = "0.1"
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "ecdh"] }
 p384 = { version = "0.13", default-features = false, features = ["ecdsa", "ecdh"] }
 
+# Barcode form fields: QR Code, PDF417 and Data Matrix symbols.
+qrcodegen = "1.8"
+datamatrix = "0.4"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 getrandom = "0.3"

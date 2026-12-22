@@ -42,6 +42,8 @@ pub struct Effect {
     pub shadow: Option<(String, f32, f32, f32)>,
     /// Colour, radius (pt).
     pub glow: Option<(String, f32)>,
+    /// Letters raised from the page ("emboss") or cut into it ("engrave"); "" none.
+    pub relief: String,
 }
 
 impl Effect {
@@ -49,6 +51,10 @@ impl Effect {
         let mut out = Effect::default();
         for part in text.split(';') {
             let bits: Vec<&str> = part.trim().split(':').collect();
+            if matches!(bits[0], "emboss" | "engrave") {
+                out.relief = bits[0].to_string();
+                continue;
+            }
             let color = bits.get(1).map(|c| util::normalize_color(c)).unwrap_or_default();
             if color.is_empty() {
                 continue;
@@ -76,6 +82,9 @@ impl Effect {
         if let Some((c, g)) = &self.glow {
             out.push(format!("glow:{c}:{}", r(*g)));
         }
+        if !self.relief.is_empty() {
+            out.push(self.relief.clone());
+        }
         out.join(";")
     }
 
@@ -92,6 +101,12 @@ impl Effect {
         if let Some((c, r)) = &self.glow {
             shadows.push(format!("0 0 {r}pt {c}"));
             shadows.push(format!("0 0 {}pt {c}", r / 2.0));
+        }
+        // Raised letters are lit from the top left; cut ones are the other way round.
+        match self.relief.as_str() {
+            "emboss" => shadows.push("-0.05em -0.05em 0 rgba(255,255,255,.95), 0.05em 0.05em 0 rgba(0,0,0,.45)".into()),
+            "engrave" => shadows.push("0.05em 0.05em 0 rgba(255,255,255,.95), -0.05em -0.05em 0 rgba(0,0,0,.45)".into()),
+            _ => {}
         }
         if !shadows.is_empty() {
             out.push_str(&format!("text-shadow:{};", shadows.join(", ")));
@@ -225,6 +240,9 @@ mod tests {
         assert_eq!(e.text(), text);
         assert!(e.css().contains("-webkit-text-stroke:0.75pt #c00000") && e.css().contains("0 0 4pt #ffc000"), "{}", e.css());
         assert_eq!(Effect::parse("outline:nonsense;x"), Effect::default());
+        let raised = Effect::parse("shadow:#808080:1:1:2;emboss");
+        assert_eq!((raised.relief.as_str(), raised.text().as_str()), ("emboss", "shadow:#808080:1:1:2;emboss"));
+        assert!(Effect::parse("engrave").css().contains("-0.05em -0.05em 0 rgba(0,0,0,.45)"));
     }
 
     #[test]

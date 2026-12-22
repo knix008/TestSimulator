@@ -25,6 +25,10 @@ pub struct Effect {
     /// Its OpenDocument name ("ooo-entrance-…").
     pub ooo: String,
     pub dur: f64,
+    /// A 3D model's animation (Arrive, Turntable…): files keep it with an ordinary effect as the
+    /// fallback, so its number and OpenDocument name are that effect's.
+    #[serde(default)]
+    pub model: bool,
     #[serde(default)]
     pub dirs: Vec<String>,
     #[serde(default)]
@@ -185,7 +189,7 @@ mod tests {
     fn the_catalogue_is_whole() {
         let c = catalogue();
         assert!(c.entrance.len() >= 50 && c.emphasis.len() >= 30 && c.paths.len() >= 40 && c.transitions.len() >= 48);
-        for e in &c.entrance {
+        for e in c.entrance.iter().filter(|e| !e.model) {
             assert_eq!(by_number("entrance", e.n).unwrap().id, e.id);
             assert_eq!(by_odf("entrance", &format!("ooo-entrance-{}", e.ooo)).unwrap().id, e.id);
             for v in e.dirs.iter().chain(&e.opts) {

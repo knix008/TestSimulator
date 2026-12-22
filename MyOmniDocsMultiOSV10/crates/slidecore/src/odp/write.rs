@@ -744,28 +744,29 @@ fn line(st: &mut Styles, el: &El) -> String {
     format!(r#"<draw:line draw:style-name="{gs}"{}{coords}>{}<text:p/></draw:line>"#, name_attr(el), desc(el))
 }
 
-/// Table cell fills a table style gives (row, column) → colour.
+/// Table cell fills a table style gives (row, column) → colour (a see-through fill as it shows on the slide's light paper).
 pub(crate) fn style_fill(t: &Table, theme: &Theme, ri: usize, ci: usize, rows: usize, cols: usize) -> Option<String> {
-    let (family, accent) = t.style.split_once('-').unwrap_or((t.style.as_str(), "accent1"));
-    if family == "none" {
-        return None;
+    let look = crate::tablestyles::cell_look(t, theme, ri, ci, ri, ci, rows, cols);
+    let paper = themes::resolve(theme, "bg1").map(|c| c.0).unwrap_or_else(|| theme.colors.lt1.clone());
+    look.fill.map(|(c, a)| if a >= 0.999 { c } else { util::mix(&paper, &c, a) })
+}
+
+/// A cell's text with what the table style gives it: bold in the header parts, the style's colour for text of the usual colour.
+pub(crate) fn styled_text(t: &Table, theme: &Theme, cell: &Cell, ri: usize, ci: usize, rows: usize, cols: usize) -> TextBody {
+    let look = crate::tablestyles::cell_look(t, theme, ri, ci, ri + cell.row_span.max(1) as usize - 1, ci + cell.grid_span.max(1) as usize - 1, rows, cols);
+    let mut text = cell.text.clone();
+    let usual = themes::resolve(theme, "tx1").map(|c| c.0).unwrap_or_else(|| theme.colors.dk1.clone());
+    for r in text.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
+        if look.bold {
+            r.bold = true;
+        }
+        if let Some(c) = &look.text {
+            if cell.fill.is_none() && (r.color.is_empty() || r.color.eq_ignore_ascii_case(&usual) || r.color.eq_ignore_ascii_case(&theme.colors.dk1)) {
+                r.color = c.clone();
+            }
+        }
     }
-    let slot = if accent == "accent0" { "dk1" } else { accent };
-    let base = theme.colors.slot(slot).unwrap_or(&theme.colors.accent1).to_string();
-    let tint = |v: f64| util::apply_mods(&base, &[("tint".into(), v)]).0;
-    let header = (t.first_row && ri == 0) || (t.last_row && ri + 1 == rows) || (t.first_col && ci == 0) || (t.last_col && ci + 1 == cols);
-    let data_row = if t.first_row { ri.wrapping_sub(1) } else { ri };
-    let banded = t.band_rows && data_row % 2 == 0 && !header;
-    if family == "light1" {
-        return banded.then(|| tint(20000.0));
-    }
-    Some(if header {
-        base
-    } else if banded {
-        tint(40000.0)
-    } else {
-        tint(20000.0)
-    })
+    text
 }
 
 fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
@@ -835,11 +836,15 @@ fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
                         }
                     }
                 }
-                None if t.style.starts_with("medium2") => {
-                    let c = themes::resolve(theme, "bg1").map(|c| c.0).unwrap_or_else(|| "#ffffff".into());
-                    let _ = write!(cp, r#" fo:border="0.035cm solid {c}""#);
+                None => {
+                    // The style's sides.
+                    let look = crate::tablestyles::cell_look(&t, theme, ri, ci, ri, ci, rows, cols);
+                    let side = |b: &Option<(String, f64)>| b.as_ref().map_or("none".to_string(), |(c, w)| format!("{} solid {}", cm(*w), c));
+                    if look.borders.iter().any(Option::is_some) {
+                        let [l, tp, r, bt] = &look.borders;
+                        let _ = write!(cp, r#" fo:border-left="{}" fo:border-top="{}" fo:border-right="{}" fo:border-bottom="{}""#, side(l), side(tp), side(r), side(bt));
+                    }
                 }
-                None => {}
             }
             let _ = write!(cp, r#" style:vertical-align="{va}" fo:padding-left="{}" fo:padding-top="{}" fo:padding-right="{}" fo:padding-bottom="{}"/>"#, cm(ins[0]), cm(ins[1]), cm(ins[2]), cm(ins[3]));
             let ce = st.style("ce", "table-cell", &format!("{props}{cp}"));
@@ -850,7 +855,8 @@ fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
             if cell.row_span > 1 {
                 let _ = write!(attrs, r#" table:number-rows-spanned="{}""#, cell.row_span);
             }
-            let _ = write!(s, r#"<table:table-cell table:style-name="{ce}"{attrs}>{}</table:table-cell>"#, paragraphs(st, &cell.text));
+            let text = styled_text(&t, theme, cell, ri, ci, rows, cols);
+            let _ = write!(s, r#"<table:table-cell table:style-name="{ce}"{attrs}>{}</table:table-cell>"#, paragraphs(st, &text));
         }
         s.push_str("</table:table-row>");
     }
@@ -1310,6 +1316,19 @@ fn element_inner(st: &mut Styles, el: &El, theme: &Theme) -> String {
         "object" => object(st, el),
         "wordart" if el.art.as_ref().is_some_and(super::fontwork::is_bent) => bent(st, el),
         "wordart" => text_frame(st, &plain_art(el)),
+        "model3d" => {
+            // A 3D model: its picture, with the model file in the package and its turn among our properties.
+            let m = el.model3d.clone().unwrap_or_default();
+            let pic = El { kind: "image".into(), src: m.poster.clone(), model3d: None, ..el.clone() };
+            let mut value = serde_json::json!({ "model3d": { "format": m.format, "rx": m.rx, "ry": m.ry, "rz": m.rz, "zoom": m.zoom, "view": m.view } });
+            if let Some((mime, bytes)) = el.src.as_deref().and_then(util::parse_data_url) {
+                let path = format!("Models/model{}.glb", st.clips.len() + 1);
+                value["file"] = path.clone().into();
+                st.clips.push((path, mime, bytes));
+            }
+            let x = extra(st, value);
+            first_tag_with(picture(st, &pic), &x)
+        }
         "ink" => element_inner(st, &El { kind: "group".into(), children: crate::ink::shapes(el), ink: None, ..el.clone() }, theme),
         "media" => media(st, el),
         "math" => math(st, el),
@@ -1652,6 +1671,29 @@ fn package(pres: &Pres) -> Package {
         if pres.width >= pres.height { "landscape" } else { "portrait" },
         ms.auto
     );
+    // Fonts kept in the package (beside styles.xml's faces).
+    let mut faces = String::new();
+    if !pres.embed_fonts.is_empty() {
+        let mut families: Vec<(&str, String)> = Vec::new();
+        for (i, f) in pres.fonts.iter().filter(|f| !f.packed).enumerate() {
+            let Ok(data) = util::b64_decode(&f.data) else { continue };
+            if !crate::fonts::is_font(&data) || !crate::fonts::may_embed(&data) {
+                continue;
+            }
+            let (ext, format) = if data.starts_with(b"OTTO") { ("otf", "opentype") } else { ("ttf", "truetype") };
+            let path = format!("Fonts/font{}.{ext}", i + 1);
+            let uri = format!(r#"<svg:font-face-uri xlink:href="{path}" xlink:type="simple"><svg:font-face-format svg:string="{format}"/></svg:font-face-uri>"#);
+            match families.iter_mut().find(|x| x.0 == f.name) {
+                Some(x) => x.1.push_str(&uri),
+                None => families.push((&f.name, uri)),
+            }
+            st.clips.push((path, format!("application/x-font-{ext}"), data));
+        }
+        for (name, uris) in &families {
+            let _ = write!(faces, r#"<style:font-face style:name="{}" svg:font-family="{}"><svg:font-face-src>{uris}</svg:font-face-src></style:font-face>"#, esc(name), esc(&quote_font(name)));
+        }
+    }
+    let styles = if faces.is_empty() { styles } else { styles.replacen("<office:styles>", &format!("<office:font-face-decls>{faces}</office:font-face-decls><office:styles>"), 1) };
     let mut manifest = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.presentation"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#);
     for (path, bytes) in &st.pictures {
         let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="{}"/>"#, util::image_mime(bytes, path));

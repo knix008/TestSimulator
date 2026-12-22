@@ -257,6 +257,19 @@ pub struct PageX {
     /// Columns of different widths: [width, gap after it] each, mm (empty: all alike).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<[f32; 2]>,
+    /// How the text goes through the columns: "" (from one column on into the next), balanced (the
+    /// columns end even, also on the last page), parallel (a column break in the last column goes on
+    /// under the deepest column, in the first: columns side by side, row after row).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub column_kind: String,
+    /// The line between columns (with `PageSetup::column_line`): its kind ("": solid; dotted, dashed,
+    /// dash-dot, long-dash, double), width (pt; 0: the usual thin line) and colour ("": black).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub column_rule_style: String,
+    #[serde(skip_serializing_if = "zero")]
+    pub column_rule_width: f32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub column_rule_color: String,
     /// The page's borders: top, right, bottom, left ("" none).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub borders: Vec<String>,
@@ -383,6 +396,9 @@ pub struct LookX {
     /// their own indents (as .hwp documents have them).
     #[serde(skip_serializing_if = "no")]
     pub lists_in_text: bool,
+    /// The document's theme: its colours, heading and body fonts and effects (theme.rs). None: the standard one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<crate::theme::DocTheme>,
 }
 
 impl LookX {
@@ -410,7 +426,7 @@ impl LookX {
     /// Takes back what `kept` gave.
     pub fn take_kept(&mut self, json: &str) {
         if let Ok(k) = serde_json::from_str::<LookX>(json) {
-            *self = LookX { outline: std::mem::take(&mut self.outline), watermark: self.watermark.take(), picture: std::mem::take(&mut self.picture), ..k };
+            *self = LookX { outline: std::mem::take(&mut self.outline), watermark: self.watermark.take(), picture: std::mem::take(&mut self.picture), theme: self.theme.take(), ..k };
         }
     }
 }
@@ -529,6 +545,84 @@ impl PageX {
 
     pub fn has_borders(&self) -> bool {
         self.borders.iter().any(|b| cellborders::parts(b).is_some())
+    }
+
+    /// The line between the columns as CSS ("0.5pt dashed #ff0000").
+    pub fn column_rule_css(&self) -> String {
+        let style = match self.column_rule_style.as_str() {
+            "" | "solid" => "solid",
+            "dotted" => "dotted",
+            "double" => "double",
+            _ => "dashed",
+        };
+        let width = if self.column_rule_width > 0.0 { self.column_rule_width } else { 0.5 };
+        // (A double line needs room for two lines and the space between them.)
+        let width = if style == "double" { width.max(2.0) } else { width };
+        let color = if self.column_rule_color.is_empty() { "#000000" } else { self.column_rule_color.as_str() };
+        format!("{}pt {style} {color}", util::round2(width))
+    }
+}
+
+/// Takes the columns of `from` (their number, gap, line, widths, kind and the line's look) into `to`.
+pub fn copy_columns(to: &mut PageSetup, from: &PageSetup) {
+    (to.columns, to.column_gap, to.column_line) = (from.columns, from.column_gap, from.column_line);
+    to.x.columns.clone_from(&from.x.columns);
+    to.x.column_kind.clone_from(&from.x.column_kind);
+    to.x.column_rule_style.clone_from(&from.x.column_rule_style);
+    to.x.column_rule_width = from.x.column_rule_width;
+    to.x.column_rule_color.clone_from(&from.x.column_rule_color);
+}
+
+/// The kinds of the line between columns: ours, the HWP binary format's number and the package format's name.
+pub const COLUMN_RULES: [(&str, u8, &str); 6] = [("", 1, "SOLID"), ("dotted", 2, "DOT"), ("dashed", 3, "DASH"), ("dash-dot", 4, "DASH_DOT"), ("long-dash", 6, "LONG_DASH"), ("double", 8, "DOUBLE_SLIM")];
+/// The widths of lines in the HWP formats (mm); the second is the usual thin line.
+pub const HWP_LINE_WIDTHS: [f32; 16] = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0];
+
+/// The HWP number of a line width in pt (0: the usual).
+pub fn hwp_width_index(pt: f32) -> u8 {
+    if pt <= 0.0 {
+        return 1;
+    }
+    let mm = util::pt_to_mm(pt);
+    HWP_LINE_WIDTHS.iter().enumerate().min_by(|a, b| (a.1 - mm).abs().total_cmp(&(b.1 - mm).abs())).map_or(1, |(i, _)| i as u8)
+}
+
+/// A line width in pt of an HWP number (0: the usual).
+pub fn hwp_width_pt(index: usize) -> f32 {
+    if index == 1 {
+        return 0.0;
+    }
+    HWP_LINE_WIDTHS.get(index).map_or(0.0, |mm| util::round2(util::mm_to_pt(*mm)))
+}
+
+/// The column kind's number in the HWP binary format (bits 0–1 of the column definition).
+pub fn hwp_column_kind(kind: &str) -> u16 {
+    match kind {
+        "balanced" => 1,
+        "parallel" => 2,
+        _ => 0,
+    }
+}
+pub fn column_kind_of_hwp(n: u16) -> &'static str {
+    match n & 3 {
+        1 => "balanced",
+        2 => "parallel",
+        _ => "",
+    }
+}
+/// The package format's word for a column kind, and back.
+pub fn hwpx_column_kind(kind: &str) -> &'static str {
+    match kind {
+        "balanced" => "BALANCED_NEWSPAPER",
+        "parallel" => "PARALLEL",
+        _ => "NEWSPAPER",
+    }
+}
+pub fn column_kind_of_hwpx(word: &str) -> &'static str {
+    match word {
+        "BALANCED_NEWSPAPER" | "BalancedNewspaper" => "balanced",
+        "PARALLEL" | "Parallel" => "parallel",
+        _ => "",
     }
 }
 

@@ -3,6 +3,7 @@
 // (setLetters, setParagraph). The markup is the core's (fmtx.rs: CharX::html, ParaX::html).
 import * as fmt from './format.js';
 import { bulletPicture } from './numbers.js';
+import { parseEffect, effectText, textEffectCss } from '../ui/wordart.js';
 
 const BLOCK = /^(P|H[1-6]|LI|TD|TH|PRE|DIV|BLOCKQUOTE|CAPTION|FIGCAPTION|DT|DD|UL|OL)$/;
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
@@ -62,7 +63,7 @@ export function lineParts(css) {
 export function lettersOf() {
   const el = firstElement();
   const marks = fmt.currentMarks();
-  const out = { ...marks, font: '', asianFont: '', scale: 100, rise: 0, emphasis: '', frame: lineParts(''), underline: '', lineColor: '', strike: '', overline: false, position: marks.sup ? 'sup' : marks.sub ? 'sub' : '', caps: marks.caps ? 'all' : marks.smallCaps ? 'small' : '', spacing: r2(marks.spacing), hidden: false, lang: '', numForm: '', numSpacing: '', liga: '', dlig: '', calt: '', set: '', style: '' };
+  const out = { ...marks, font: '', asianFont: '', scale: 100, rise: 0, emphasis: '', frame: lineParts(''), underline: '', lineColor: '', strike: '', overline: false, position: marks.sup ? 'sup' : marks.sub ? 'sub' : '', caps: marks.caps ? 'all' : marks.smallCaps ? 'small' : '', spacing: r2(marks.spacing), hidden: false, relief: '', lang: '', numForm: '', numSpacing: '', liga: '', dlig: '', calt: '', set: '', style: '' };
   if (!el) return out;
   const seen = new Set();
   const once = (key, value) => { if (!seen.has(key)) { seen.add(key); Object.assign(out, value); } };
@@ -85,6 +86,7 @@ export function lettersOf() {
     if (/^(S|STRIKE)$/.test(at.tagName) || /line-through/.test(s.textDecorationLine || s.textDecoration)) once('strike', { strike: at.dataset.double ? 'double' : 'single' });
     if (at.dataset.over) once('overline', { overline: true });
     if (at.dataset.hidden) once('hidden', { hidden: true });
+    if (at.dataset.fx) once('relief', { relief: parseEffect(at.dataset.fx).relief ?? '' });
     if (at.dataset.lang) once('lang', { lang: at.dataset.lang });
     if (at.dataset.cs) once('style', { style: at.dataset.cs });
     const features = own('font-feature-settings');
@@ -185,6 +187,18 @@ export function setLetters(root, change, full = { ...lettersOf(), ...change }) {
       if (full.lang) attrs.push(['data-lang', full.lang], ['lang', full.lang], ...(full.lang === 'zxx' ? [['spellcheck', 'false']] : []));
     }
     if (has('style')) { off(node, [(el) => el.dataset.cs, (el) => delete el.dataset.cs]); if (full.style) attrs.push(['data-cs', full.style]); }
+    if (has('relief')) {
+      // Raised or cut-in letters are one more effect of the run (data-fx), beside its outline, shadow and glow.
+      const host = [...inlineUp(node)].find((el) => el.dataset.fx);
+      const fx = host ? parseEffect(host.dataset.fx) : {};
+      fx.relief = full.relief || undefined;
+      const paint = (el) => {
+        const text = effectText(fx);
+        if (text) el.dataset.fx = text; else delete el.dataset.fx;
+        for (const [k, v] of Object.entries(textEffectCss(fx))) if (v) el.style.setProperty(k, v); else el.style.removeProperty(k);
+      };
+      if (host) { isolate(host, node); paint(host); unwrapBare(host); } else if (full.relief) wrap(node, 'span', paint);
+    }
     if (css.length || attrs.length) wrap(node, 'span', (el) => { for (const [k, v] of css) el.style.setProperty(k, v); for (const [k, v] of attrs) el.setAttribute(k, v); });
     if (has('underline', 'lineColor')) {
       off(node, [(el) => /underline/.test(el.style.textDecorationLine || el.style.textDecoration) && el.tagName !== 'U', (el) => el.style.removeProperty('text-decoration')]);

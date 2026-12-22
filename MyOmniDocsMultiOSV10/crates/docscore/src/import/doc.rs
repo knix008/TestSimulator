@@ -24,7 +24,8 @@ pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
         return Err("this is not a 97-2003 binary document".into());
     }
     if u16_at(&word, 0x0A) & 0x0100 != 0 {
-        return Err("encrypted documents cannot be opened".into());
+        // (A password opens it: the caller unlocks it first.)
+        return Err(crate::crypt::NEED_PASSWORD.into());
     }
     let table_name = if u16_at(&word, 0x0A) & 0x0200 != 0 { "/1Table" } else { "/0Table" };
     let table = stream(&mut cfb, table_name).unwrap_or_default();
@@ -787,6 +788,8 @@ impl<'a> Reader<'a> {
                 sprm::C_RGFTC0 => m.font = self.font(u16_of(v)),
                 sprm::C_FOUTLINE if on(v, false) && !m.effect.contains("outline") => m.effect = crate::effects::joined(&m.effect, "outline:#000000:0.5"),
                 sprm::C_FSHADOW if on(v, false) && !m.effect.contains("shadow") => m.effect = crate::effects::joined(&m.effect, "shadow:#808080:1:1:1"),
+                sprm::C_FEMBOSS if on(v, false) && !m.effect.contains("emboss") => m.effect = crate::effects::joined(&m.effect, "emboss"),
+                sprm::C_FIMPRINT if on(v, false) && !m.effect.contains("engrave") => m.effect = crate::effects::joined(&m.effect, "engrave"),
                 sprm::C_DXA_SPACE => m.spacing = pt(i32::from(i16_of(v))),
                 sprm::C_FSPEC => c.special = on(v, c.special),
                 sprm::C_FDATA => c.data = on(v, c.data),
@@ -1151,7 +1154,7 @@ impl<'a> Reader<'a> {
         if let Some((levels, label)) = toc_field(&instr).filter(|_| b.rows.is_empty() && b.cells.is_empty() && b.cell.is_empty()) {
             b.blocks.truncate(frame.blocks);
             out.truncate(from);
-            b.blocks.push(Block::Toc { levels, label });
+            b.blocks.push(Block::Toc { levels, label, x: Default::default() });
             self.after_toc = true;
         } else if let Some(own) = instr.strip_prefix("ADDIN OMD ").and_then(|name| self.objects.own.get(name.trim())) {
             out.truncate(from);
@@ -1173,6 +1176,9 @@ impl<'a> Reader<'a> {
             if let Some(rest) = kind.strip_prefix("calc:|") {
                 let shown: String = out[from..].iter().filter_map(|i| if let Inline::Text(run) = i { Some(run.text.replace('|', "")) } else { None }).collect();
                 kind = format!("calc:{shown}|{rest}");
+            } else if crate::fieldcode::is_code(&kind) {
+                let shown: String = out[from..].iter().filter_map(|i| if let Inline::Text(run) = i { Some(run.text.clone()) } else { None }).collect();
+                kind = crate::fieldcode::with_result(&kind, &shown);
             }
             out.truncate(from);
             out.push(Inline::Field { field: kind });

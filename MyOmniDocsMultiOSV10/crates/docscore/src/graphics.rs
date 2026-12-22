@@ -76,7 +76,7 @@ pub const NS_OMD: &str = "urn:myomnidocs:graphic";
 /// One stroke of a drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
-    /// pen, highlighter, line, arrow, rect, ellipse.
+    /// pen, pencil, highlighter, line, arrow, rect, ellipse.
     pub tool: String,
     pub color: String,
     pub width: f64,
@@ -257,6 +257,7 @@ fn stroke_name(tool: &str) -> &'static str {
         "line" => "Line",
         "arrow" => "Arrow",
         "highlighter" => "Highlighter",
+        "pencil" => "Pencil",
         _ => "Stroke",
     }
 }
@@ -319,7 +320,15 @@ pub fn read_drawing_docx(group: roxmltree::Node) -> Option<Value> {
         if points.is_empty() {
             return None;
         }
-        let tool = if points.len() == 2 && (arrow || name.starts_with("Line") || name.starts_with("Arrow")) { if arrow { "arrow" } else { "line" } } else if opacity < 1.0 { "highlighter" } else { "pen" };
+        let tool = if points.len() == 2 && (arrow || name.starts_with("Line") || name.starts_with("Arrow")) {
+            if arrow { "arrow" } else { "line" }
+        } else if opacity < 1.0 {
+            "highlighter"
+        } else if name.starts_with("Pencil") {
+            "pencil"
+        } else {
+            "pen"
+        };
         list.push(Stroke { tool: tool.into(), color, width, opacity, points });
     }
     if list.is_empty() {
@@ -427,5 +436,26 @@ pub fn picture_for(graphic: &Graphic) -> String {
     match graphic.kind.as_str() {
         "drawing" => format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(drawing_svg(&graphic.data))),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod pencil_tests {
+    use super::*;
+
+    #[test]
+    fn pencil_strokes_come_back_from_docx() {
+        let data = serde_json::json!({ "ink": true, "box": [0.0, 0.0, 50.0, 30.0], "strokes": [
+            { "tool": "pencil", "color": "#404040", "width": 2.0, "points": [{ "x": 2.0, "y": 2.0 }, { "x": 20.0, "y": 25.0 }, { "x": 48.0, "y": 4.0 }] },
+            { "tool": "pen", "color": "#c00000", "width": 1.0, "points": [{ "x": 5.0, "y": 20.0 }, { "x": 30.0, "y": 10.0 }, { "x": 40.0, "y": 28.0 }] }
+        ] });
+        let xml = drawing_docx(&data, 635000, 381000);
+        assert!(xml.contains(r#"name="Pencil 1""#), "{xml}");
+        let doc = format!(r#"<r xmlns:wpg="urn:wpg" xmlns:wps="urn:wps" xmlns:a="urn:a">{}</r>"#, xml.replace(r#" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main""#, ""));
+        let parsed = roxmltree::Document::parse(&doc).unwrap();
+        let group = parsed.descendants().find(|n| n.tag_name().name() == "wgp").unwrap();
+        let back = read_drawing_docx(group).unwrap();
+        let (list, _) = strokes(&back);
+        assert_eq!(list.iter().map(|s| s.tool.as_str()).collect::<Vec<_>>(), ["pencil", "pen"]);
     }
 }

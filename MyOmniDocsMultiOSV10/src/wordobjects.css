@@ -82,3 +82,36 @@ html.resizing-object .object-bar, html.dragging-object .object-bar, html.turning
 .insp-sign-go q { color: var(--muted); }
 .insp-reply .icon-button { width: 20px; height: 20px; margin-left: auto; }
 .insp-note { margin: 4px 0 0; color: var(--muted); font-size: 0.86em; }
+
+/* Charts in documents (wordcharts.js): the data sheet's buttons, the style gallery. */
+.wdc-dialog .data-sheet-box { max-height: 30vh; }
+.wdc-sheet .wdc-corner { background: var(--hover); min-width: 88px; }
+.wdc-sheet-buttons { margin: 0; }
+.wdc-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 60vh; overflow: auto; }
+.wdc-style { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.wdc-style:hover { background: var(--hover); }
+.wdc-style.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.wdc-style-pic { display: flex; justify-content: center; background: #fff; border-radius: 4px; overflow: hidden; }
+.wdc-style-pic > svg { width: 100%; height: auto; }
+.wdc-style-name { font-size: 11.5px; text-align: center; }
+/* Artistic effects (picturemore.js): a gallery of previews of the picture. */
+.art-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 96px; max-height: 330px; margin-bottom: 10px; }
+.art-sample { display: flex; align-items: center; justify-content: center; width: 96px; height: 60px; flex: none; background: repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 10px 10px; border-radius: 4px; overflow: hidden; }
+.art-sample img { max-width: 96px; max-height: 60px; }
+/* Paste Special (pastetools.js): the forms as a list of choices. */
+.paste-forms { display: flex; flex-direction: column; gap: 6px; }
+.paste-form { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.paste-form > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.paste-form small { color: var(--muted); }
+.paste-form:hover:not(:disabled), .paste-form.on { border-color: var(--accent); }
+.paste-form.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.paste-form:disabled { opacity: 0.45; cursor: default; }
+/* The button after a paste. */
+.paste-options { position: absolute; z-index: 30; display: inline-flex; align-items: center; gap: 1px; height: 24px; padding: 0 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); cursor: pointer; }
+.paste-options:hover { border-color: var(--accent); }
+.paste-options .icon { width: 16px; height: 16px; }
+.paste-options .icon.tiny { width: 10px; height: 10px; }
+/* The kinds as a strip on top (two rows, scrolled): beside the data sheet they would stand level with nothing. */
+.chart-dialog.many.wdc-dialog { grid-template-columns: minmax(0, 1fr); }
+.chart-dialog.many.wdc-dialog .chart-kinds { grid-template-columns: repeat(auto-fill, 40px); max-height: 84px; overflow-y: auto; }
+.wdc-sheet input[type="text"] { height: 28px; box-sizing: border-box; }

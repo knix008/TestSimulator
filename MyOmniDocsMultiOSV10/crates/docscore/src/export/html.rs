@@ -144,13 +144,13 @@ fn in_columns(doc: &Document, body: &str) -> String {
         let (end, next) = breaks.get(i).map(|&(s, e)| (s, e)).unwrap_or((body.len(), body.len()));
         let part = &body[at.min(end)..end];
         if page.columns > 1 && !part.trim().is_empty() {
-            let balance = sections.get(i + 1).is_some_and(|p| p.continuous);
+            let balance = sections.get(i + 1).is_some_and(|p| p.continuous) || page.x.column_kind == "balanced";
             out.push_str(&format!(
                 "<div class=\"columns{}\" style=\"column-count:{};column-gap:{}mm{}\">{part}</div>",
                 if balance { "" } else { " fill" },
                 page.columns,
                 util::round2(page.column_gap),
-                if page.column_line { ";column-rule:0.5pt solid #000" } else { "" }
+                if page.column_line { format!(";column-rule:{}", page.x.column_rule_css()) } else { String::new() }
             ));
         } else {
             out.push_str(part);
@@ -373,9 +373,9 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
             if sub.state.is_empty() { String::new() } else { format!(" data-state=\"{}\"", html_escape(&sub.state)) }
         ),
         Block::SubDocEnd => "<hr class=\"subdoc-end\">".into(),
-        Block::Toc { levels, label } => {
+        Block::Toc { levels, label, x } => {
             let label_attr = if label.is_empty() { String::new() } else { format!(" data-label=\"{}\"", html_escape(label)) };
-            let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}>");
+            let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}{}>", x.attrs());
             if label == crate::citation::BIBLIOGRAPHY {
                 for (_, text, _) in super::toc_entries(ctx.doc, *levels, label) {
                     out.push_str(&format!("<p class=\"bib\">{}</p>", html_escape(&text)));
@@ -383,8 +383,13 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
                 out.push_str("</div>");
                 return out;
             }
-            for (level, text, id) in super::toc_entries(ctx.doc, *levels, label) {
-                out.push_str(&format!("<p class=\"l{level}\"><a href=\"#{}\">{}</a></p>", html_escape(&id), html_escape(&text)));
+            let entries = if label.is_empty() { crate::tocx::entries(ctx.doc, *levels, x) } else { super::toc_entries(ctx.doc, *levels, label) };
+            for (level, text, id) in entries {
+                if x.no_links {
+                    out.push_str(&format!("<p class=\"l{level}\">{}</p>", html_escape(&text)));
+                } else {
+                    out.push_str(&format!("<p class=\"l{level}\"><a href=\"#{}\">{}</a></p>", html_escape(&id), html_escape(&text)));
+                }
             }
             out.push_str("</div>");
             out
@@ -652,6 +657,10 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
             )),
             // Where a bookmark begins is a place links can go to.
             Inline::Field { field } if crate::marks::begins(field).is_some() => out.push_str(&format!("<span class=\"field\" data-field=\"{}\" id=\"{}\"></span>", html_escape(field), html_escape(&field[3..]))),
+            Inline::Field { field } if crate::fieldcode::is_code(field) => {
+                let (instr, result) = crate::fieldcode::split(field).unwrap_or_default();
+                out.push_str(&format!("<span class=\"field\" data-field=\"fld:{}\">{}</span>", html_escape(&crate::fieldcode::printable(instr)), html_escape(result)));
+            }
             Inline::Field { field } => out.push_str(&format!("<span class=\"field\" data-field=\"{}\">{}</span>", html_escape(field), html_escape(&field_text(ctx.doc, field)))),
             // Drawn as MathML; the TeX it is written in stays with it.
             Inline::Equation { tex, place } => out.push_str(&equation_html(tex, place)),
@@ -676,6 +685,9 @@ pub fn image_html(image: &Image) -> String {
     style.push_str(&placement_style(wrap, align, image.x, image.y, image.dist));
     style.push_str(&image.fx.css((image.width, image.height), wrap, align, image.dist));
     let mut data = image.fx.data();
+    if image.fx.hidden {
+        data.push_str(" data-hidden=\"\"");
+    }
     if wrap != "inline" {
         data.push_str(&format!(" data-wrap=\"{wrap}\""));
         if !align.is_empty() {
@@ -738,9 +750,14 @@ pub fn equation_html(tex: &str, place: &Place) -> String {
             }
         }
         data.push_str(&fx.data());
+        if fx.hidden {
+            data.push_str(" data-hidden=\"\"");
+        }
     }
     let style = if style.is_empty() { String::new() } else { format!(" style=\"{style}\"") };
-    format!("<span class=\"math\" data-tex=\"{}\"{data}{style} contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))
+    let linear = place.fx.as_ref().and_then(|fx| fx.obj.as_ref()).and_then(|o| o.eq.as_ref()).is_some_and(|e| e.linear);
+    let drawn = if linear { format!("<span class=\"math-linear\">{}</span>", html_escape(&crate::unimath::from_tex(tex))) } else { crate::math::to_mathml(tex, false) };
+    format!("<span class=\"math\" data-tex=\"{}\"{data}{style} contenteditable=\"false\">{drawn}</span>", html_escape(tex))
 }
 
 /// A shape; `inside` writes what is in it (its paragraphs and tables).
@@ -755,6 +772,9 @@ pub fn shape_html(shape: &Shape, inside: &dyn Fn(&[Block]) -> String) -> String 
     }
     place_style.push_str(&fx.css((shape.width, shape.height), wrap, &shape.place.align, shape.place.dist));
     place_data.push_str(&shape.fx.data());
+    if shape.fx.hidden {
+        place_data.push_str(" data-hidden=\"\"");
+    }
     let stroke = if shape.stroke.is_empty() { "#404040" } else { shape.stroke.as_str() };
     // Linked text boxes: the box's name and the box its text goes on in.
     let link = [("data-name", &shape.name), ("data-next", &shape.next)].iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!(" {k}=\"{}\"", html_escape(v))).collect::<String>();
@@ -887,10 +907,12 @@ fn run_markup(run: &TextRun, alone: bool) -> String {
         text = format!("<span data-comment=\"{}\">{text}</span>", html_escape(&m.comment));
     }
     if let Some(change) = &m.ins {
-        text = format!("<ins data-author=\"{}\" data-date=\"{}\">{text}</ins>", html_escape(&change.author), html_escape(&change.date));
+        let moved = if change.moved.is_empty() { String::new() } else { format!(" data-move=\"{}\"", html_escape(&change.moved)) };
+        text = format!("<ins data-author=\"{}\" data-date=\"{}\"{moved}>{text}</ins>", html_escape(&change.author), html_escape(&change.date));
     }
     if let Some(change) = &m.del {
-        text = format!("<del data-author=\"{}\" data-date=\"{}\">{text}</del>", html_escape(&change.author), html_escape(&change.date));
+        let moved = if change.moved.is_empty() { String::new() } else { format!(" data-move=\"{}\"", html_escape(&change.moved)) };
+        text = format!("<del data-author=\"{}\" data-date=\"{}\"{moved}>{text}</del>", html_escape(&change.author), html_escape(&change.date));
     }
     text
 }

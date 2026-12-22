@@ -25,13 +25,21 @@ pub struct Picture {
 pub struct Only {
     pub hangul: bool,
     pub han: bool,
+    /// Japanese syllables (hiragana and katakana).
+    pub kana: bool,
 }
 
 impl Only {
-    pub const ALL: Only = Only { hangul: true, han: true };
-    pub const LATIN: Only = Only { hangul: false, han: false };
-    pub const KOREAN: Only = Only { hangul: true, han: false };
-    pub const CHINESE: Only = Only { hangul: false, han: true };
+    pub const ALL: Only = Only { hangul: true, han: true, kana: true };
+    pub const LATIN: Only = Only { hangul: false, han: false, kana: false };
+    pub const KOREAN: Only = Only { hangul: true, han: false, kana: false };
+    pub const CHINESE: Only = Only { hangul: false, han: true, kana: false };
+    pub const JAPANESE: Only = Only { hangul: false, han: true, kana: true };
+
+    /// Whether a character of this script may be read.
+    pub fn allows(self, c: char) -> bool {
+        (self.hangul || !is_hangul(c)) && (self.han || !is_han(c) || is_kana(c)) && (self.kana || !is_kana(c))
+    }
 }
 
 /// A character read: where it stands (pixels from the picture's left) and how sure it is (0 to 1).
@@ -75,6 +83,11 @@ impl Model {
 
 pub fn is_hangul(c: char) -> bool {
     ('\u{ac00}'..='\u{d7a3}').contains(&c) || ('\u{3131}'..='\u{3163}').contains(&c)
+}
+
+/// Hiragana and katakana.
+pub fn is_kana(c: char) -> bool {
+    ('\u{3041}'..='\u{30ff}').contains(&c)
 }
 
 /// Chinese characters and kana.
@@ -289,7 +302,7 @@ impl Model {
     /// The best character of every step, repeats and empty steps dropped: (character, its middle step, how sure).
     fn best(&self, picture: &[f32], w: usize, only: Only) -> Vec<(char, f32, f32)> {
         let steps = self.net.look(picture, w);
-        let may: Vec<bool> = self.chars.iter().map(|&c| (only.hangul || !is_hangul(c)) && (only.han || !is_han(c))).collect();
+        let may: Vec<bool> = self.chars.iter().map(|&c| only.allows(c)).collect();
         let mut out: Vec<(char, f32, f32)> = Vec::new();
         let (mut last, mut began) = (0, 0);
         for (block, some) in steps.chunks(16 * net::WIDTH).enumerate() {
@@ -310,5 +323,25 @@ impl Model {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_model_knows_kana_for_japanese() {
+        let m = model().expect("model");
+        let kana = m.chars.iter().filter(|&&c| is_kana(c)).count();
+        assert!(kana >= 80, "only {kana} kana in the model");
+    }
+
+    #[test]
+    fn chinese_leaves_kana_out_and_japanese_keeps_it() {
+        let allowed = |only: Only, c: char| only.allows(c);
+        assert!(allowed(Only::JAPANESE, 'の') && allowed(Only::JAPANESE, '漢'));
+        assert!(!allowed(Only::CHINESE, 'の') && allowed(Only::CHINESE, '漢'));
+        assert!(!allowed(Only::JAPANESE, '한') && !allowed(Only::LATIN, 'の'));
     }
 }

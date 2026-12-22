@@ -45,7 +45,46 @@ export function createSpelling(app) {
     ...(slide.notes?.trim() ? [{ text: slide.notes, place: t('spelling.slideNotes', { n: i + 1 }), fix: (list) => { for (const x of list) slide.notes = spell.splice(slide.notes, x); } }] : []),
   ]);
 
+  /**
+   * A PDF: the comments (notes and text boxes), the text typed into form fields, then the words printed on
+   * each page. A correction becomes an edit of the comment, a new field value or a text edit of that run.
+   */
+  async function pdfTargets(doc) {
+    const e = doc.editor;
+    const id = e.doc.id;
+    const ops = [];
+    const targets = [];
+    const spliced = (text, list) => { let s = text; for (const x of list) s = spell.splice(s, x); return s; };
+    const annots = await e.ctx.core('pdf.annots', { id }).catch(() => []);
+    for (const a of annots) {
+      if (typeof a.contents !== 'string' || !a.contents.trim()) continue;
+      targets.push({ text: a.contents, place: t('spelling.pdfComment', { n: a.page + 1 }), fix: (list) => { ops.push({ op: 'updateAnnot', annot: { ...a, contents: spliced(a.contents, list) } }); } });
+    }
+    const fields = e.doc.fields ? await e.ctx.core('pdf.fields', { id }).catch(() => []) : [];
+    const values = {};
+    for (const f of fields) {
+      if (f.type !== 'text' || f.password || f.noSpell || typeof f.value !== 'string' || !f.value.trim()) continue;
+      targets.push({ text: f.value, place: t('spelling.pdfField', { name: f.name }), fix: (list) => { values[f.name] = spliced(values[f.name] ?? f.value, list); } });
+    }
+    for (let page = 0; page < e.pageCount; page++) {
+      const items = (await e.ctx.core('pdf.text', { id, page }).catch(() => ({ items: [] }))).items ?? [];
+      for (const it of items) {
+        if (!it.str?.trim()) continue;
+        targets.push({ text: it.str, place: t('spelling.pdfPage', { n: page + 1 }), fix: (list) => { ops.push({ op: 'editText', page, old: it.str, new: spliced(it.str, list), x: it.x, y: it.y, w: it.w, h: it.h, size: it.size }); } });
+      }
+    }
+    return {
+      targets,
+      write: async (fix) => {
+        fix();
+        if (Object.keys(values).length) ops.push({ op: 'setFields', values });
+        if (ops.length) { e.texts?.clear?.(); await e.edit('spelling', ops); }
+      },
+    };
+  }
+
   async function targetsOf(doc) {
+    if (doc.type === 'pdf') return pdfTargets(doc);
     if (doc.view) return { targets: wordTargets(doc), write: (fix) => { app.edit('spelling', fix); for (const root of [doc.view.body, doc.view.notes]) root.normalize(); } };
     const e = doc.editor;
     if (doc.type === 'slide') {
@@ -72,7 +111,7 @@ export function createSpelling(app) {
   /** Review → Spelling…: goes through the document; `given` (macros, tests) answers instead of the dialog. */
   async function run(given = null) {
     const doc = app.activeDoc();
-    if (!doc || doc.type === 'pdf') return 0;
+    if (!doc || (doc.type === 'pdf' && !doc.editor)) return 0;
     app.notify('info', t('spelling.loading'));
     const { targets, write } = await targetsOf(doc);
     const issues = await spell.collect(targets);
@@ -85,6 +124,8 @@ export function createSpelling(app) {
     if (changes.length) await write(() => { for (const [target, list] of spell.byTarget(issues, changes)) targets[target].fix(list); });
     app.notify(changes.length ? 'success' : 'info', changes.length ? t('spelling.applied', { n: changes.length }) : t('spelling.applied0'));
     app.refresh();
+    // Readability statistics when the check is done (Settings → Typing).
+    if (!given && app.settings().readabilityAfter && doc.type === 'word') await app.readability?.();
     return changes.length;
   }
 
@@ -101,6 +142,7 @@ export function createSpelling(app) {
     const words = issue.write ?? await spell.suggest(issue.word).catch(() => []);
     const put = putIn ?? ((at, text) => app.edit('spelling', () => { write(at, text); }));
     return [
+      ...(spell.isGrammar(issue) ? [{ label: t(`spelling.why.${issue.kind}`), icon: 'info', disabled: true }] : []),
       ...(words.length ? words.slice(0, 5).map((w) => ({ label: w, icon: 'spelling', run: () => put(range, w, issue) })) : [{ label: t('spelling.none'), icon: 'info', disabled: true }]),
       'sep',
       { label: t('spelling.ignoreWord', { word: issue.word }), icon: 'spellSkipAll', run: () => spell.ignoreWord(issue.word) },

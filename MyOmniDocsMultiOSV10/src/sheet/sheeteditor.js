@@ -21,6 +21,7 @@ import { miscObjects, miscList, miscSig, miscObjectBody, paintThreadMarks, threa
 import { ShapeLayer } from './shapelayer.js';
 import { isHidden, macroOf, pressed } from './objectmacros.js';
 import { PaneCopies } from './panes.js';
+import { paintPhonetics } from './calcx.js';
 import { turnedOver, upright } from './mirror.js';
 import { paintTableFills, paintTableLines, tableFilterHit, tableTextAt, slicerBody, slicerClick, slicerPlain } from './tables.js';
 
@@ -593,6 +594,7 @@ export class SheetEditor {
       }
     }
     this.paintSparklines(ctx, first, last, at);
+    paintPhonetics(this, ctx, first, last, at);
     if (!this.printing) { paintChanges(this, ctx, first, last, at); paintThreadMarks(this, ctx, first, last, at); }
     // Borders.
     for (let r = first.r; r <= last.r; r += 1) {
@@ -977,7 +979,7 @@ export class SheetEditor {
   placeObjects() {
     const host = this.objects;
     const sheet = this.sheet;
-    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)].filter((it) => !isHidden(it.obj));
+    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)].filter((it) => !isHidden(it.obj) || (this.designMode && it.kind === 'control'));
     const ids = new Set(items.map((it) => `${it.kind}:${it.obj.id}`));
     for (const el of [...host.children]) if (!ids.has(el.dataset.obj) && el !== this.shapes?.el) el.remove();
     for (const { kind, obj } of items) {
@@ -1035,7 +1037,7 @@ export class SheetEditor {
   onObjectDown(event, kind, id) {
     if (event.button !== 0) return;
     if (kind === 'slicer') { const sl = (this.sheet.slicers ?? []).find((o) => o.id === id); if (sl && slicerClick(this, sl, event)) return; }
-    if (['chart', 'control'].includes(kind) && this.selectedObject?.id !== id) { const c = (this.sheet[`${kind}s`] ?? []).find((o) => o.id === id); if (c && !(kind === 'control' && !['label', 'group'].includes(c.kind)) && pressed(this, event, c)) { event.stopPropagation(); return; } }
+    if (['chart', 'control'].includes(kind) && this.selectedObject?.id !== id && !this.designMode) { const c = (this.sheet[`${kind}s`] ?? []).find((o) => o.id === id); if (c && !(kind === 'control' && !['label', 'group'].includes(c.kind)) && pressed(this, event, c)) { event.stopPropagation(); return; } }
     event.preventDefault();
     event.stopPropagation();
     this.commitEdit(0, 0, { stay: true });
@@ -1931,6 +1933,14 @@ export class SheetEditor {
   /** Sends ops to the core as one undo step; merges the reply. Returns false when the core refused. */
   async apply(label, ops, sure = false) {
     if (this.shapes?.waiting) await this.shapes.flush();
+    // One change at a time: the desktop core answers calls side by side, and an older answer (the shapes
+    // before the last one went in) merged after a newer one would take the newer change away here.
+    const turn = (this.applying ?? Promise.resolve()).then(() => this.applyNow(label, ops, sure));
+    this.applying = turn.catch(() => false);
+    return turn;
+  }
+
+  async applyNow(label, ops, sure = false) {
     try {
       const now = Date.now();
       if (this.group && !sure) ops = groupedOps(this, ops);
@@ -1946,7 +1956,7 @@ export class SheetEditor {
         // A rule of data validation: refused, or asked whether the value is wanted all the same.
         const [, style, title, text] = message.split('\u001f');
         const answer = await this.ctx.askInvalid?.({ style, title, text });
-        if (answer === 'yes') return this.apply(label, ops.map((op) => ({ ...op, sure: true })), true);
+        if (answer === 'yes') return this.applyNow(label, ops.map((op) => ({ ...op, sure: true })), true);
         this.refused = answer === 'cancel';
       } else if (message.startsWith('invalid:')) this.ctx.invalidInput(message.slice(8).trim());
       else if (message.startsWith('protected:')) this.ctx.notify('warning', t(`sheet.protected.${message.slice(10).trim()}`));

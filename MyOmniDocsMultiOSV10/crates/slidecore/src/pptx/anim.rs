@@ -208,6 +208,9 @@ fn emphasis(ids: &mut Ids, a: &Anim, fx: &Effect, tgt: &str, dur: i64) -> String
     if fx.bold || a.effect == "fontStyle" && matches!(a.option.as_str(), "" | "bold") {
         s.push_str(&set_prop(ids, tgt, 0, "style.fontWeight", "bold"));
     }
+    if a.effect == "changeFont" {
+        s.push_str(&set_prop(ids, tgt, 0, "style.fontFamily", if a.option.is_empty() { "Arial" } else { &a.option }));
+    }
     if a.effect == "fontStyle" && a.option == "italic" {
         s.push_str(&set_prop(ids, tgt, 0, "style.fontStyle", "italic"));
     }
@@ -276,6 +279,10 @@ fn behaviours(ids: &mut Ids, a: &Anim, tgt: &str, dur: i64, slide: (f64, f64)) -
     }
     if let Some(f) = effects::filter(fx, &a.dir, &a.option) {
         s.push_str(&filter_effect(ids, tgt, dur, io, &f));
+    }
+    if let (Some(name), false) = (&fx.color, exit) {
+        // Letters that come in a colour and turn back to their own (colour typewriter).
+        s.push_str(&color_change(ids, tgt, (dur / 2).max(1), name, if a.color.is_empty() { "#c00000" } else { &a.color }, true));
     }
     let dir = if a.dir.is_empty() { fx.dirs.first().map_or("d", String::as_str) } else { &a.dir };
     // On the way out the formulas name the element's place without the sign.
@@ -704,6 +711,11 @@ fn read_emphasis(a: &mut Anim, list: Node) {
     match a.effect.as_str() {
         "transparency" => a.amount = descendant(list, "strVal").and_then(|v| part(v, "val")).map_or(50.0, |o| crate::util::round2((1.0 - o) * 100.0)),
         "fontSize" => a.amount = descendant(list, "anim").and_then(|s| part(s, "to")).map_or(150.0, |v| v * 100.0),
+        "changeFont" => {
+            if let Some(v) = list.descendants().find(|n| n.tag_name().name() == "attrName" && crate::util::all_text(*n) == "style.fontFamily").and_then(|n| n.ancestors().find(|p| p.tag_name().name() == "set")).and_then(|set| descendant(set, "strVal")).and_then(|v| attr(v, "val")) {
+                a.option = v.to_string();
+            }
+        }
         "fontStyle" => {
             let names: Vec<String> = list.descendants().filter(|n| n.tag_name().name() == "attrName").map(crate::util::all_text).collect();
             if names.iter().any(|n| n.contains("Underline")) {

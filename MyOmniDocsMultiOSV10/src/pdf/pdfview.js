@@ -83,6 +83,21 @@ class SplitPane {
 }
 
 /** The pages full screen, one at a time (two beside each other when the view shows two). */
+/** Page transitions as keyframes of the stage (the file's styles; "R" is none). */
+const TRANSITIONS = {
+  Fade: () => [{ opacity: 0 }, { opacity: 1 }],
+  Dissolve: () => [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0)' }],
+  Glitter: () => [{ opacity: 0, filter: 'contrast(3)' }, { opacity: 1, filter: 'contrast(1)' }],
+  Wipe: (h) => [{ clipPath: (h.direction ?? 0) === 180 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+  Split: (h) => [{ clipPath: h.dimension === 'V' ? 'inset(0 50% 0 50%)' : 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+  Blinds: (h) => [{ clipPath: h.dimension === 'V' ? 'inset(0 0 0 100%)' : 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+  Box: (h) => [{ clipPath: h.motion === 'O' ? 'inset(50% 50% 50% 50%)' : 'inset(0 0 0 0)', opacity: h.motion === 'O' ? 1 : 0 }, { clipPath: 'inset(0 0 0 0)', opacity: 1 }],
+  Fly: () => [{ transform: 'translateX(100%) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+  Push: () => [{ transform: 'translateX(100%)' }, { transform: 'none' }],
+  Cover: () => [{ transform: 'translateY(-100%)' }, { transform: 'none' }],
+  Uncover: () => [{ transform: 'scale(1.08)', opacity: 0.2 }, { transform: 'none', opacity: 1 }],
+};
+
 export function present(ed, { onClose } = {}) {
   const el = document.createElement('div');
   el.className = 'pdf-present';
@@ -97,6 +112,10 @@ export function present(ed, { onClose } = {}) {
   let closed = false;
   const stage = el.querySelector('.pdf-present-stage');
   const pictures = new Map();
+  // How each page comes on the screen and how long it stays, as the file says.
+  let changes = new Map();
+  ed.ctx.core('pdf.transitions', { id: ed.doc.id }).then((list) => { changes = new Map(list.map((x) => [x.page, x])); }).catch(() => {});
+  let advance = 0;
   const picture = (i) => {
     if (!pictures.has(i)) {
       const p = ed.doc.pages[i];
@@ -115,6 +134,11 @@ export function present(ed, { onClose } = {}) {
     const srcs = await Promise.all(list.map(picture)).catch(() => []);
     if (closed || now !== page) return;
     stage.innerHTML = srcs.map((src) => `<img alt="" draggable="false" src="${src}"/>`).join('');
+    const how = changes.get(now);
+    const frames = how && TRANSITIONS[how.style];
+    if (frames && how.duration > 0) stage.animate(frames(how), { duration: how.duration * 1000, easing: 'ease-out' });
+    clearTimeout(advance);
+    if (how?.advance > 0) advance = setTimeout(() => { if (!closed && page === now) move(1); }, how.advance * 1000 + (how.duration ?? 0) * 1000);
     const next = list[list.length - 1] + 1;
     if (next < ed.pageCount) picture(next).catch(() => {});
   };
@@ -122,6 +146,7 @@ export function present(ed, { onClose } = {}) {
   const close = () => {
     if (closed) return;
     closed = true;
+    clearTimeout(advance);
     document.removeEventListener('keydown', keys, true);
     document.removeEventListener('fullscreenchange', left);
     if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});

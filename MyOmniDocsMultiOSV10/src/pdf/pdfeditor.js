@@ -7,7 +7,9 @@ import { uiZoom } from '../uizoom.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 import { annotSvg, SIZABLE, moved as shifted } from './annotsvg.js';
 import { textSelection } from './pdfselect.js';
-import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes, pageUnder } from './pdfshapes.js';
+import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes, pageUnder, localPoint } from './pdfshapes.js';
+
+export { localPoint };
 import { drawMedia } from './pdfmedia.js';
 import { inkGroups, readInk, textRoom } from '../ui/inktext.js';
 import { copyPicked, duplicatePicked, pasteFromSystem, pasteInto } from './pdfclip.js';
@@ -23,17 +25,20 @@ const TYPING = 'input, textarea, select, [contenteditable="true"]';
 let uid = 0;
 const newId = () => `a${Date.now().toString(36)}${(uid += 1).toString(36)}`;
 
-export const ANNOT_TOOLS = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser', 'callout', 'caret', 'replaceText', 'polygon', 'polyLine', 'cloud', 'attachNote', 'measure', 'measureArea', 'redactText'];
+
+export const ANNOT_TOOLS = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser', 'callout', 'caret', 'replaceText', 'polygon', 'polyLine', 'cloud', 'attachNote', 'measure', 'measureArea', 'redactText', 'measurePerimeter', 'sound'];
 /** Tools that work on selected text. */
 export const TEXT_TOOLS = ['highlight', 'underline', 'strikeout', 'squiggly', 'caret', 'replaceText', 'redactText'];
 /** Tools that set corner after corner (a double click or Enter ends the shape). */
-const PATH_TOOLS = { polygon: 'polygon', polyLine: 'polyLine', cloud: 'polygon', measureArea: 'polygon' };
+const PATH_TOOLS = { polygon: 'polygon', polyLine: 'polyLine', cloud: 'polygon', measureArea: 'polygon', measurePerimeter: 'polyLine' };
 /** Form design tools → the field type they add. */
 export const FIELD_TOOLS = { textField: 'text', checkBox: 'checkbox', radioButton: 'radio', dropDown: 'combo', listBox: 'list', pushButton: 'push', signatureField: 'signature' };
 /** Editing tools: change the page's text, pick a picture, draw a link. */
-export const EDIT_TOOLS = ['editText', 'addText', 'editImage', 'editShape', 'link', 'fieldDesign', 'cropBox', 'copyArea'];
+export const EDIT_TOOLS = ['editText', 'addText', 'editImage', 'editShape', 'link', 'fieldDesign', 'cropBox', 'copyArea', 'tagBox', 'mediaBox', 'articleBox', 'cropPicture'];
 /** Tools that draw a box: fields, links, a picture or signature being placed ("place"), a digital signature ("sign"). */
-const BOX_TOOLS = new Set([...Object.keys(FIELD_TOOLS), 'link', 'place', 'sign', 'addText', 'cropBox', 'copyArea']);
+const BOX_TOOLS = new Set([...Object.keys(FIELD_TOOLS), 'link', 'place', 'sign', 'addText', 'cropBox', 'copyArea', 'tagBox', 'mediaBox', 'articleBox', 'cropPicture']);
+/** Tools whose points keep to the grid and the guides. */
+const SNAPPING = new Set([...BOX_TOOLS, 'freeText', 'square', 'circle', 'line', 'arrow', 'measure', 'measureArea', 'measurePerimeter', 'polygon', 'polyLine', 'cloud', 'callout', 'note', 'stamp', 'redact', 'editImage', 'editShape', 'fieldDesign']);
 /** A box clicked instead of drawn gets this size (points). */
 const CLICK_SIZE = { textField: [160, 22], checkBox: [14, 14], radioButton: [14, 14], dropDown: [140, 22], listBox: [140, 60], pushButton: [90, 24], addText: [240, 20], signatureField: [180, 50], sign: [200, 60] };
 /** Field ops that leave the page picture as it is (fields are drawn over it). */
@@ -67,7 +72,7 @@ export function foreignText(value) {
   return [...new Set(out.replace(/\s+/gu, ''))].join('');
 }
 
-export const TOOL_COLORS = { highlight: '#ffeb3b', underline: '#1e88e5', strikeout: '#e53935', squiggly: '#43a047', note: '#ffc107', freeText: '#d32f2f', ink: '#1e88e5', square: '#e53935', circle: '#e53935', line: '#e53935', arrow: '#e53935', stamp: '#2e7d32', redact: '#000000', callout: '#d32f2f', caret: '#1e88e5', replaceText: '#e53935', polygon: '#e53935', polyLine: '#e53935', cloud: '#e53935', attachNote: '#1e88e5', measure: '#1565c0', measureArea: '#1565c0' };
+export const TOOL_COLORS = { highlight: '#ffeb3b', underline: '#1e88e5', strikeout: '#e53935', squiggly: '#43a047', note: '#ffc107', freeText: '#d32f2f', ink: '#1e88e5', square: '#e53935', circle: '#e53935', line: '#e53935', arrow: '#e53935', stamp: '#2e7d32', redact: '#000000', callout: '#d32f2f', caret: '#1e88e5', replaceText: '#e53935', polygon: '#e53935', polyLine: '#e53935', cloud: '#e53935', attachNote: '#1e88e5', measure: '#1565c0', measureArea: '#1565c0', measurePerimeter: '#1565c0', sound: '#1e88e5' };
 
 export class PdfEditor {
   constructor(host, ctx, doc) {
@@ -216,7 +221,27 @@ export class PdfEditor {
       if (!node) return;
       node.style.width = `${p.width * this.scale}px`;
       node.style.height = `${p.height * this.scale}px`;
+      // Turned in the view only: the page keeps its own size and takes the room of the turned one.
+      const turn = this.viewTurn || 0;
+      node.dataset.turn = String(turn);
+      node.style.transform = turn ? `rotate(${turn}deg)` : '';
+      const side = turn % 180 ? ((p.height - p.width) * this.scale) / 2 : 0;
+      node.style.margin = side ? `${-side}px ${side}px` : '';
     });
+    this.ctx.drawAids?.(this);
+  }
+
+  /** A drag of (dx, dy) screen pixels from a point, on a page that may be turned in the view. */
+  turned(start, dx, dy) {
+    const a = (-(this.viewTurn || 0) * Math.PI) / 180;
+    const ux = dx * Math.cos(a) - dy * Math.sin(a); const uy = dx * Math.sin(a) + dy * Math.cos(a);
+    return { x: start.x + ux / this.scale, y: start.y + uy / this.scale };
+  }
+
+  /** The pages are shown turned by `deg` (0, 90, 180, 270); the document stays as it is. */
+  setViewTurn(deg) {
+    this.viewTurn = ((deg % 360) + 360) % 360;
+    this.relayout();
   }
 
   relayout(place = this.placeAt()) {
@@ -305,6 +330,8 @@ export class PdfEditor {
     if (!layer) return;
     const s = this.scale;
     const out = [];
+    // The browser marks misspelt words in text fields when Settings → Typing asks for its checker, unless the field says not to.
+    const spellOn = (f) => Boolean(this.ctx.systemSpelling?.() && !f.noSpell);
     for (const f of this.fields) {
       for (const w of f.widgets) {
         if (w.page !== i || f.visibility === 'hidden' || f.visibility === 'print') continue;
@@ -315,11 +342,11 @@ export class PdfEditor {
         const attrs = `class="${cls}" data-field-name="${escapeHtml(f.name)}" data-widget="${escapeHtml(w.id)}" style="${style}${f.align ? `;text-align:${['left', 'center', 'right'][f.align] ?? 'left'}` : ''}${f.color && f.color !== '#000000' ? `;color:${escapeHtml(f.color)}` : ''}" title="${escapeHtml(f.tooltip || f.name)}" ${w.tab !== undefined ? `tabindex="${w.tab + 1}"` : ''} ${f.readOnly ? 'disabled' : ''}`;
         const opts = (f.options ?? []).map((o) => `<option value="${escapeHtml(o.value)}" ${[].concat(f.value).includes(o.value) ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
         switch (f.type) {
-          case 'text': out.push(f.multiline ? `<textarea ${attrs} spellcheck="false">${escapeHtml(f.value ?? '')}</textarea>` : `<input type="${f.password ? 'password' : 'text'}" ${attrs} value="${escapeHtml(f.value ?? '')}" ${f.maxLen ? `maxlength="${f.maxLen}"` : ''} spellcheck="false"/>`); break;
+          case 'text': out.push(f.multiline ? `<textarea ${attrs} spellcheck="${spellOn(f)}">${escapeHtml(f.value ?? '')}</textarea>` : `<input type="${f.password ? 'password' : 'text'}" ${attrs} value="${escapeHtml(f.value ?? '')}" ${f.maxLen ? `maxlength="${f.maxLen}"` : ''} spellcheck="${spellOn(f)}"/>`); break;
           case 'checkbox': out.push(`<input type="checkbox" ${attrs} data-on="${escapeHtml(w.on ?? 'Yes')}" ${f.value && f.value !== 'Off' ? 'checked' : ''}/>`); break;
           case 'radio': out.push(`<input type="radio" ${attrs} name="pdf-${this.doc.id}-${escapeHtml(f.name)}" data-on="${escapeHtml(w.on ?? '')}" ${f.value === w.on ? 'checked' : ''}/>`); break;
           case 'combo':
-            if (f.editable) { const id = `pdfopt-${this.doc.id}-${escapeHtml(w.id)}`; out.push(`<input type="text" list="${id}" ${attrs} value="${escapeHtml(f.value ?? '')}" spellcheck="false"/><datalist id="${id}">${opts}</datalist>`); }
+            if (f.editable) { const id = `pdfopt-${this.doc.id}-${escapeHtml(w.id)}`; out.push(`<input type="text" list="${id}" ${attrs} value="${escapeHtml(f.value ?? '')}" spellcheck="${spellOn(f)}"/><datalist id="${id}">${opts}</datalist>`); }
             else out.push(`<select ${attrs}><option value=""></option>${opts}</select>`);
             break;
           case 'list': out.push(`<select ${attrs} size="2" ${f.multiSelect ? 'multiple' : ''}>${opts}</select>`); break;
@@ -568,8 +595,23 @@ export class PdfEditor {
   pageAt(event) {
     const node = event.target.closest?.('.pdf-page');
     if (!node) return null;
-    const box = node.getBoundingClientRect();
-    return { page: Number(node.dataset.page), x: (event.clientX - box.left) / this.scale, y: (event.clientY - box.top) / this.scale, node };
+    const [px, py] = localPoint(node, event.clientX, event.clientY);
+    const at = { page: Number(node.dataset.page), x: px / this.scale, y: py / this.scale, node };
+    return SNAPPING.has(this.tool) ? this.snapPoint(at) : at;
+  }
+
+  /** A point moved onto the nearest guide or grid line, when those are on and near enough (a few pixels). */
+  snapPoint(at) {
+    const snap = this.snapTo?.(at.page);
+    if (!snap) return at;
+    const near = 6 / this.scale;
+    const fit = (v, lines, step) => {
+      let best = v; let far = near;
+      for (const l of lines) if (Math.abs(l - v) < far) { far = Math.abs(l - v); best = l; }
+      if (step > 0) { const g = Math.round(v / step) * step; if (Math.abs(g - v) < far) best = g; }
+      return best;
+    };
+    return { ...at, x: fit(at.x, snap.xs ?? [], snap.step ?? 0), y: fit(at.y, snap.ys ?? [], snap.step ?? 0) };
   }
 
   annotAt(event) {
@@ -618,6 +660,7 @@ export class PdfEditor {
     if (tool === 'note') { this.addAnnot({ type: 'text', page: at.page, rect: [at.x - 10, at.y - 10, 20, 20], contents: '' }, { edit: true }); return; }
     if (tool === 'stamp') { this.ctx.chooseStamp?.(this, at); return; }
     if (tool === 'attachNote') { this.ctx.attachAt?.(this, at); return; }
+    if (tool === 'sound') { this.ctx.recordSound?.(this, at); return; }
     if (PATH_TOOLS[tool]) { this.addCorner(at, tool); return; }
     if (tool === 'ink') { this.drawInk(event, at); return; }
     this.drawBox(event, at, tool);
@@ -638,7 +681,12 @@ export class PdfEditor {
       if (layer.contains(whole.startContainer)) range.setStart(whole.startContainer, whole.startOffset);
       if (layer.contains(whole.endContainer)) range.setEnd(whole.endContainer, whole.endOffset);
       const box = node.getBoundingClientRect();
-      const quads = mergeRects([...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2).map((r) => [(r.left - box.left) / s, (r.top - box.top) / s, r.width / s, r.height / s]));
+      const onPage = (r) => {
+        const pts = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([cx, cy]) => localPoint(node, cx, cy));
+        const xs = pts.map((p) => p[0] / s); const ys = pts.map((p) => p[1] / s);
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      };
+      const quads = mergeRects([...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2).map(onPage));
       if (!quads.length) continue;
       const x1 = Math.min(...quads.map((q) => q[0])); const y1 = Math.min(...quads.map((q) => q[1]));
       const x2 = Math.max(...quads.map((q) => q[0] + q[2])); const y2 = Math.max(...quads.map((q) => q[1] + q[3]));
@@ -696,7 +744,8 @@ export class PdfEditor {
     pointerDrag(event, {
       threshold: 0,
       move: (dx, dy) => {
-        end = { x: start.x + dx / this.scale, y: start.y + dy / this.scale };
+        end = this.turned(start, dx, dy);
+        if (SNAPPING.has(tool)) end = this.snapPoint({ page: start.page, ...end });
         const x = Math.min(start.x, end.x); const y = Math.min(start.y, end.y); const w = Math.abs(end.x - start.x); const h = Math.abs(end.y - start.y);
         if (tool === 'circle') { ghost.setAttribute('cx', x + w / 2); ghost.setAttribute('cy', y + h / 2); ghost.setAttribute('rx', w / 2); ghost.setAttribute('ry', h / 2); }
         else if (['line', 'arrow', 'measure', 'callout'].includes(tool)) { ghost.setAttribute('x1', start.x); ghost.setAttribute('y1', start.y); ghost.setAttribute('x2', end.x); ghost.setAttribute('y2', end.y); }
@@ -800,7 +849,7 @@ export class PdfEditor {
     if (tool !== this.tool && tool === 'radioButton') this.radioGroup = null;
     this.dropPath();
     if (tool !== 'place') this.pending = tool === 'place' ? this.pending : null;
-    if (tool !== 'editImage' && this.selectedImage) { const p = this.selectedImage.page; this.selectedImage = null; this.drawAnnots(p); }
+    if (tool !== 'editImage' && tool !== 'cropPicture' && this.selectedImage) { const p = this.selectedImage.page; this.selectedImage = null; this.drawAnnots(p); }
     dropShapes(this);
     this.tool = tool;
     this.el.dataset.tool = tool;
@@ -1010,8 +1059,8 @@ export class PdfEditor {
     const { page, tool, points } = this.path;
     this.dropPath();
     if (points.length < (PATH_TOOLS[tool] === 'polygon' ? 3 : 2)) return undefined;
-    const area = tool === 'measureArea';
-    return this.addAnnot({ type: PATH_TOOLS[tool], page, rect: boxOf(points), points: [points], color: this.toolColor[tool], width: area ? 1 : this.strokeWidth, ...(tool === 'cloud' ? { cloud: true } : {}), ...(area ? { measure: true, contents: this.areaText(points) } : {}) });
+    const area = tool === 'measureArea'; const around = tool === 'measurePerimeter';
+    return this.addAnnot({ type: PATH_TOOLS[tool], page, rect: boxOf(points), points: [points], color: this.toolColor[tool], width: area || around ? 1 : this.strokeWidth, ...(tool === 'cloud' ? { cloud: true } : {}), ...(area ? { measure: true, contents: this.areaText(points) } : {}), ...(around ? { measure: true, contents: this.lengthText(points) } : {}) });
   }
 
   /** Real lengths: how many units a point on the page stands for (a plan's scale). */
@@ -1104,7 +1153,7 @@ export class PdfEditor {
       if (p.kind === 'image') return this.edit('addImage', [{ op: 'addImage', page, rect, data: p.data, kind: p.type }]);
       return this.addAnnot({ type: 'image', page, rect, image: p.data, contents: p.label ?? '', color: '#000000' });
     }
-    return undefined;
+    return this.ctx.boxTool?.(this, tool, page, rect);
   }
 
   /** A picture (or a drawn signature) to put on the page: the next click or box places it. */
@@ -1125,7 +1174,7 @@ export class PdfEditor {
     const input = document.createElement('input');
     input.className = 'pdf-text-edit';
     input.value = it.str;
-    input.spellcheck = false;
+    input.spellcheck = Boolean(this.ctx.systemSpelling?.());
     input.style.cssText = `left:${it.x * s - 2}px;top:${it.y * s - 2}px;width:${Math.max(it.w * s + 40, 80)}px;height:${it.h * s + 4}px;font-size:${(it.size || it.h) * s * 0.9}px`;
     layer.append(input);
     input.focus();

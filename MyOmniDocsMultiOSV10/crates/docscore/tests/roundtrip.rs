@@ -451,7 +451,7 @@ fn captions_and_the_table_of_figures_survive_word_and_html() {
         })
     };
     let mut doc = Document::default();
-    doc.blocks.push(Block::Toc { levels: 3, label: "Figure".into() });
+    doc.blocks.push(Block::Toc { levels: 3, label: "Figure".into(), x: Default::default() });
     doc.blocks.push(caption("Figure", "A cat"));
     doc.blocks.push(caption("Table", "Prices"));
     doc.blocks.push(caption("Figure", "A dog"));
@@ -490,7 +490,7 @@ fn index_entries_and_the_index_survive_word_and_html() {
     doc.blocks.push(marked("Pears are sweet.", &["Pear"]));
     doc.blocks.push(marked("Apples are red or green.", &["Apple", "Fruit:Apple"]));
     doc.blocks.push(marked("More apples.", &["apple"]));
-    doc.blocks.push(Block::Toc { levels: 2, label: ":index".into() });
+    doc.blocks.push(Block::Toc { levels: 2, label: ":index".into(), x: Default::default() });
     let entries: Vec<(u8, String)> = docscore::export::toc_entries(&doc, 2, ":index").into_iter().map(|(l, t, _)| (l, t)).collect();
     assert_eq!(entries, vec![(1, "Apple".into()), (1, "Fruit".into()), (2, "Apple".into()), (1, "Pear".into())]);
     let fields = |back: &Document| -> Vec<String> {
@@ -531,7 +531,7 @@ fn sources_citations_and_the_bibliography_survive_word_and_html() {
         ],
         ..Default::default()
     }));
-    doc.blocks.push(Block::Toc { levels: 1, label: ":bibliography".into() });
+    doc.blocks.push(Block::Toc { levels: 1, label: ":bibliography".into(), x: Default::default() });
     let check = |back: &Document, how: &str| {
         assert_eq!(back.sources, doc.sources, "{how}: sources");
         assert_eq!(back.citation_style, "mla", "{how}: style");

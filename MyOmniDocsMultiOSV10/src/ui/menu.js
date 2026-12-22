@@ -65,6 +65,10 @@ export function strips(items, { columns = 10, fixes = [] } = {}) {
     if (last && last.length + group.length <= columns) last.push({ ...group[0], first: true }, ...group.slice(1));
     else bars.push([...group]);
   }
+  // Each button of the strips has a picture of its own (they show no names): a repeat is reported for the checks.
+  const shown = bars.flat();
+  const twice = shown.filter((b) => shown.filter((x) => x.icon === b.icon).length > 1);
+  if (twice.length) (globalThis.__myomnidocsErrors ??= []).push(`context menu: the same icon for ${twice.map((b) => `${b.label} (${b.icon})`).join(', ')}`);
   const wide = Math.min(columns, Math.max(0, ...bars.map((b) => b.length)));
   const below = [...fixes, ...list];
   while (below[below.length - 1] === 'sep') below.pop();

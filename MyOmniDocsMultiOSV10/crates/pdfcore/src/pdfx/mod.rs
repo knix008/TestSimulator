@@ -333,9 +333,106 @@ fn packet(m: &Model, level: Level, trapped: bool) -> String {
     x + "</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>"
 }
 
+/// Pages in inks alone, as a print file of the first level has them: what is see-through merged into pictures,
+/// every colour in process or named inks. `notes`: what prints of the notes and fields is drawn into the pages
+/// first (and every layer is merged). Used to show the plates of a page and to convert its colours.
+pub fn to_inks(m: &mut Model, pages: &[usize], dpi: f64, notes: bool) -> Result<(), String> {
+    let ids: Vec<u32> = pages.iter().filter_map(|&p| m.pages.get(p).copied()).collect();
+    if notes {
+        crate::layers::flatten(m, None)?;
+        stamp_notes(m);
+    }
+    let mut over: Vec<(u32, Mat, Stream)> = Vec::new();
+    flat::pictures(m, true, dpi, |page, at, p| {
+        if ids.contains(&page) {
+            over.push((page, at, pack(&p, false, true, None)));
+        }
+    })?;
+    let mut painter = Painter::new(m, Level::X1a, None);
+    for &p in &ids {
+        painter.page(p)?;
+    }
+    for (page, at, s) in over {
+        let im = m.add(s);
+        let nm = crate::edit::add_resource(m, page, "XObject", "OmniFlat", Obj::Ref(im));
+        crate::edit::overlay(m, page, &format!("q {} /{nm} Do Q\n", crate::edit::cm(at)));
+    }
+    Ok(())
+}
+
+/// The places of a page where something is see-through (in the page's own space, y up): what a print file
+/// without see-through things has to turn into pictures.
+pub fn see_through(m: &Model, page: usize) -> Result<Vec<[f64; 4]>, String> {
+    flat::areas(m, page)
+}
+
+/// What is see-through on the pages merged into pictures (with screen colours, `dpi` pixels to the inch) and
+/// taken out of what is drawn: a page that looks the same without transparency.
+pub fn flatten_see_through(m: &mut Model, pages: &[usize], dpi: f64) -> Result<usize, String> {
+    let ids: Vec<u32> = pages.iter().filter_map(|&p| m.pages.get(p).copied()).collect();
+    let srgb = {
+        let p = m.add(flate_stream(Dict::new().with("N", 3).with("Alternate", name("DeviceRGB")), &crate::optimize::srgb_icc()));
+        Obj::Array(vec![name("ICCBased"), Obj::Ref(p)])
+    };
+    let mut over: Vec<(u32, Mat, Stream)> = Vec::new();
+    flat::pictures(m, false, dpi, |page, at, p| {
+        if ids.contains(&page) {
+            over.push((page, at, pack(&p, false, true, Some(&srgb))));
+        }
+    })?;
+    let count = over.len();
+    if count == 0 {
+        return Ok(0);
+    }
+    let mut painter = Painter::new(m, Level::X3, Some(srgb.clone()));
+    for &p in &ids {
+        if over.iter().any(|o| o.0 == p) {
+            painter.page(p)?;
+        }
+    }
+    for (page, at, s) in over {
+        let im = m.add(s);
+        let nm = crate::edit::add_resource(m, page, "XObject", "OmniFlat", Obj::Ref(im));
+        crate::edit::overlay(m, page, &format!("q {} /{nm} Do Q\n", crate::edit::cm(at)));
+    }
+    Ok(count)
+}
+
+/// The values of a function (or of several, one for each colour) at the places given.
+pub fn function_values(m: &Model, f: &Obj, at: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+    paint::values(m, f, at)
+}
+
+/// The colour on the screen that process inks (0–1 each) print in the printing condition in use.
+pub fn screen_of_inks(inks: [f64; 4]) -> [f64; 3] {
+    ink::screen(inks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inks_on_the_screen() {
+        let white = screen_of_inks([0.0; 4]);
+        assert!(white.iter().all(|v| *v > 0.9), "{white:?}");
+        let black = screen_of_inks([0.0, 0.0, 0.0, 1.0]);
+        assert!(black.iter().all(|v| *v < 0.35), "{black:?}");
+        let cyan = screen_of_inks([1.0, 0.0, 0.0, 0.0]);
+        assert!(cyan[0] < 0.3 && cyan[2] > 0.6, "{cyan:?}");
+    }
+
+    #[test]
+    fn a_page_in_inks_has_no_screen_colours_left() {
+        let mut m = crate::edit::empty_model();
+        let c = m.add(flate_stream(Dict::new(), b"1 0 0 rg 10 10 100 100 re f 0 0 1 RG 4 w 0 0 m 200 200 l S"));
+        let p = m.add(Dict::new().with("Type", name("Page")).with("MediaBox", nums(&[0.0, 0.0, 300.0, 400.0])).with("Contents", Obj::Ref(c)));
+        m.pages.push(p);
+        m.sync_pages();
+        to_inks(&mut m, &[0], 150.0, true).unwrap();
+        let s = String::from_utf8_lossy(&crate::cstream::page_content(&m, p).unwrap()).into_owned();
+        assert!(!s.contains(" rg") && !s.contains(" RG") && s.contains(" k") && s.contains(" K"), "{s}");
+    }
 
     #[test]
     fn dates_of_the_calendar() {

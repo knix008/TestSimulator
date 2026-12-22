@@ -309,9 +309,6 @@ pub fn shapes_of(el: &El, t: &Table, theme: &Theme) -> (Vec<El>, Vec<f64>) {
         out
     };
     let (xs, ys) = (sum(&widths, el.x), sum(&heights, el.y));
-    let (family, accent) = t.style.split_once('-').unwrap_or((t.style.as_str(), "accent1"));
-    let accent = theme.colors.slot(if accent == "accent0" { "dk1" } else { accent }).unwrap_or(&theme.colors.accent1).to_string();
-    let paper = theme.colors.lt1.clone();
     let mut out = Vec::new();
     // The borders by the place of their edge; a later cell's own border wins over a style's.
     let mut across: Vec<Vec<(Option<Line>, bool)>> = vec![vec![(None, false); cols]; rows + 1];
@@ -326,25 +323,18 @@ pub fn shapes_of(el: &El, t: &Table, theme: &Theme) -> (Vec<El>, Vec<f64>) {
             let mut e = El::new("shape", xs[ci], ys[ri], xs[ce] - xs[ci], ys[re] - ys[ri]);
             e.shape = Some("rect".into());
             e.fill = cell.fill.clone().or_else(|| crate::odp::style_fill(t, theme, ri, ci, rows, cols).map(|c| Fill::solid(&c)));
-            let strong = family != "none" && ((t.first_row && ri == 0) || (t.last_row && ri + 1 == rows) || (t.first_col && ci == 0) || (t.last_col && ci + 1 == cols));
-            let mut text = cell.text.clone();
-            if strong {
-                for r in text.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
-                    r.bold = true;
-                    if family != "light1" && (r.color.is_empty() || r.color == theme.colors.dk1) && cell.fill.is_none() {
-                        r.color = paper.clone();
-                    }
-                }
-            }
-            e.text = Some(text);
+            e.text = Some(crate::odp::styled_text(t, theme, cell, ri, ci, rows, cols));
+            let look = crate::tablestyles::cell_look(t, theme, ri, ci, re - 1, ce - 1, rows, cols);
             out.push(e);
             // The four sides: the cell's own, else the style's.
             let styled = |side: char| -> Option<Line> {
-                match family {
-                    "none" => None,
-                    "light1" => ((side == 't' && ri == 0) || (side == 'b' && (re == rows || (t.first_row && ri == 0)))).then(|| Line::new(&accent, 1.0)),
-                    _ => Some(Line::new(&paper, if side == 'b' && t.first_row && ri == 0 { 3.0 } else { 1.0 })),
-                }
+                let k = match side {
+                    'l' => 0,
+                    't' => 1,
+                    'r' => 2,
+                    _ => 3,
+                };
+                look.borders[k].as_ref().map(|(c, w)| Line::new(c, *w))
             };
             let own = cell.borders.clone().unwrap_or_default();
             let set = |slot: &mut (Option<Line>, bool), own: &Option<Line>, side: char| match own {

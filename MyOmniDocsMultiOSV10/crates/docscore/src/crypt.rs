@@ -432,7 +432,7 @@ pub fn protect(p: &crate::model::Protection, mode: &str, password: &str) -> crat
         return Ok(crate::model::Protection { mode: mode.into(), ..Default::default() });
     }
     let (hash, salt) = protection_hash(password, None, SPIN);
-    Ok(crate::model::Protection { mode: mode.into(), hash, salt, spin: SPIN })
+    Ok(crate::model::Protection { mode: mode.into(), hash, salt, spin: SPIN, ..Default::default() })
 }
 
 /// Whether `password` lifts the protection (one without a password lifts with any; a hash in a form

@@ -66,13 +66,13 @@ fn class_of(kind: &str) -> &'static str {
     match kind {
         k if k.starts_with("line") => "chart:line",
         k if k.starts_with("area") => "chart:area",
-        "pie" | "pieExploded" => "chart:circle",
+        "pie" | "pieExploded" | "pie3D" | "pieOfPie" | "barOfPie" => "chart:circle",
         "doughnut" => "chart:ring",
         "scatter" => "chart:scatter",
         "bubble" => "chart:bubble",
         "radar" => "chart:radar",
         "radarFilled" => "chart:filled-radar",
-        "stockHLC" | "stockOHLC" => "chart:stock",
+        "stockHLC" | "stockOHLC" | "stockVHLC" | "stockVOHLC" => "chart:stock",
         _ => "chart:bar",
     }
 }
@@ -153,12 +153,19 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
     let fill = |v: Option<&Json>| v.and_then(|v| v.as_str()).map(|c| format!("<style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"{}\"/>", xml_escape(c))).unwrap_or_default();
     let _ = write!(auto, "<style:style style:name=\"ch\" style:family=\"chart\">{}</style:style>", fill(opt(c, "fill")));
     let _ = write!(auto, "<style:style style:name=\"wall\" style:family=\"chart\">{}</style:style>", fill(opt(c, "plotFill")));
+    // True 3-D: the series stand one behind the other (deep), columns in a shape of their own.
+    let true3d = matches!(kind, "column3D" | "bar3D" | "line3D" | "area3D" | "pie3D");
+    let deep = if true3d && kind != "pie3D" { " chart:deep=\"true\"" } else { "" };
+    let solid = match opt(c, "shape").and_then(Json::as_str) {
+        Some(sh @ ("cylinder" | "cone" | "pyramid")) if true3d => format!(" chart:solid-type=\"{sh}\""),
+        _ => String::new(),
+    };
     let _ = write!(
         auto,
-        "<style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties chart:stacked=\"{stacked}\" chart:percentage=\"{percent}\" chart:vertical=\"{}\" chart:japanese-candle-stick=\"{}\" chart:three-dimensional=\"{}\"/></style:style>",
-        kind.starts_with("bar") || kind == "funnel",
-        kind == "stockOHLC",
-        opt(c, "depth").and_then(Json::as_bool) == Some(true) && (kind.starts_with("bar") || kind.starts_with("column") || kind.starts_with("pie")) || view.is_some_and(|v| !v.above)
+        "<style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties chart:stacked=\"{stacked}\" chart:percentage=\"{percent}\" chart:vertical=\"{}\" chart:japanese-candle-stick=\"{}\" chart:three-dimensional=\"{}\"{deep}{solid}/></style:style>",
+        (kind.starts_with("bar") && !kind.ends_with("OfPie")) || kind == "funnel",
+        kind.ends_with("OHLC"),
+        true3d || opt(c, "depth").and_then(Json::as_bool) == Some(true) && (kind.starts_with("bar") || kind.starts_with("column") || kind.starts_with("pie")) || view.is_some_and(|v| !v.above)
     );
     let axes = opt(c, "axes");
     let (av, ac, asec) = (axes.and_then(|a| a.get("value")), axes.and_then(|a| a.get("category")), axes.and_then(|a| a.get("secondary")));
@@ -183,7 +190,9 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
         .unwrap_or_default();
     let so = |i: usize| opt(c, "seriesOptions").and_then(|a| a.get(i));
     let mut plot = String::new();
-    let has_secondary = (0..series.len()).any(|i| b(so(i), "secondary"));
+    // Stock with volume: the volume in columns on the first axis, the prices on the second.
+    let volume = matches!(kind, "stockVHLC" | "stockVOHLC");
+    let has_secondary = volume || (0..series.len()).any(|i| b(so(i), "secondary"));
     // Axes.
     if !matches!(class, "chart:circle" | "chart:ring") {
         let cat = place(0, 1).map(|r| format!("<chart:categories table:cell-range-address=\"{}\"/>", xml_escape(&r))).unwrap_or_default();
@@ -292,7 +301,9 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
                 _ => "chart:bar",
             });
         }
-        if b(o, "secondary") {
+        if volume && i == 0 {
+            attrs.push_str(" chart:class=\"chart:bar\" chart:attached-axis=\"primary-y\"");
+        } else if volume || b(o, "secondary") {
             attrs.push_str(" chart:attached-axis=\"secondary-y\"");
         } else if !matches!(class, "chart:circle" | "chart:ring") {
             attrs.push_str(" chart:attached-axis=\"primary-y\"");
@@ -486,6 +497,15 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     let yes = |k: &str| prop(pst, k) == Some("true");
     let sers: Vec<Node> = children(plot, "series").collect();
     let mut kind = kind_of(class, yes("stacked"), yes("percentage"), yes("vertical"), sers.len(), yes("japanese-candle-stick"), yes("three-dimensional")).to_string();
+    // Series one behind the other: true 3-D; a stock chart with columns: the volume.
+    let true3d = yes("three-dimensional") && yes("deep") && matches!(kind.as_str(), "column" | "bar" | "line" | "lineMarkers" | "area");
+    if true3d {
+        kind = format!("{}3D", kind.trim_end_matches("Markers"));
+    }
+    let volume = class == "chart:stock" && sers.first().and_then(|s| attr(*s, "class")) == Some("chart:bar");
+    if volume {
+        kind = if yes("japanese-candle-stick") || sers.len() >= 5 { "stockVOHLC".into() } else { "stockVHLC".into() };
+    }
     let mut rects: Vec<Rect> = Vec::new();
     if let Some(r) = attr(plot, "cell-range-address").and_then(local_rect) {
         rects.push(r);
@@ -506,11 +526,11 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
         }
         let sst = attr(*ser, "style-name").and_then(|k| st.get(k));
         let mut o = Map::new();
-        if let Some(sc) = attr(*ser, "class").filter(|c| *c != class) {
+        if let Some(sc) = attr(*ser, "class").filter(|c| *c != class && !volume) {
             combo = true;
             o.insert("type".into(), json!(match sc { "chart:line" => "line", "chart:area" => "area", _ => "column" }));
         }
-        if attr(*ser, "attached-axis") == Some("secondary-y") {
+        if attr(*ser, "attached-axis") == Some("secondary-y") && !volume {
             combo = combo || i > 0;
             o.insert("secondary".into(), json!(true));
         }
@@ -685,7 +705,11 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     if let Some(wf) = gfill(child(plot, "wall").and_then(|w| attr(w, "style-name")).and_then(|k| st.get(k))) {
         extra.insert("plotFill".into(), json!(wf));
     }
-    if prop(attr(plot, "style-name").and_then(|k| st.get(k)), "three-dimensional") == Some("true") && !matches!(kind.as_str(), "line" | "lineMarkers" | "area" | "areaStacked") {
+    if true3d {
+        if let Some(sh) = prop(pst, "solid-type").filter(|v| matches!(*v, "cylinder" | "cone" | "pyramid")) {
+            extra.insert("shape".into(), json!(sh));
+        }
+    } else if prop(attr(plot, "style-name").and_then(|k| st.get(k)), "three-dimensional") == Some("true") && !matches!(kind.as_str(), "line" | "lineMarkers" | "area" | "areaStacked") {
         extra.insert("depth".into(), json!(true));
     }
     if kind.starts_with("column") || kind.starts_with("bar") {
@@ -814,6 +838,22 @@ mod tests {
         for (g, w) in got.iter().zip(&want) {
             assert_eq!((g.kind.as_str(), &g.extra, g.data.as_str()), (w.kind.as_str(), &w.extra, w.data.as_str()));
             assert!((g.x - w.x).abs() < 1.0 && (g.w - w.w).abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn true_3d_and_volume_objects_read_without_our_copy() {
+        let wb = book();
+        let s = &wb.doc.sheets[0];
+        for (kind, extra) in [("column3D", json!({ "shape": "cone" })), ("bar3D", json!({})), ("line3D", json!({})), ("area3D", json!({})), ("stockVHLC", json!({}))] {
+            let c = chart("x", kind, extra.clone());
+            let xml = object_xml(&wb.doc.sheets, s, &wb.styles, &c);
+            let back = read_object(&xml, "x".into(), (0.0, 0.0, 400.0, 250.0)).unwrap();
+            assert_eq!(back.kind, kind, "{xml}");
+            for (k, v) in extra.as_object().unwrap() {
+                assert_eq!(&back.extra[k], v, "{kind} {k}");
+            }
+            assert!(!back.extra.contains_key("depth") && back.extra.get("seriesOptions").is_none(), "{kind}: {:?}", back.extra);
         }
     }
 

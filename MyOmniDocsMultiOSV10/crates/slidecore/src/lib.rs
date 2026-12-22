@@ -9,6 +9,7 @@ pub mod deck;
 pub mod diagram;
 pub mod effects;
 pub mod embed;
+pub mod fonts;
 pub mod geom;
 pub mod ink;
 pub mod keep;
@@ -22,8 +23,10 @@ mod ppt95;
 mod ppt_draw;
 mod ppt_text;
 mod ppt_show;
+pub mod ppt_time;
 pub mod ppt_write;
 pub mod pptx;
+pub mod tablestyles;
 pub mod templates;
 pub mod themes;
 pub mod util;
@@ -82,11 +85,11 @@ pub fn export(pres: &Pres, format: &str) -> util::Result<Vec<u8>> {
 /// The same; `pictures` (PNG data URLs by element id) stand for what the legacy format cannot hold.
 pub fn export_with(pres: &Pres, format: &str, pictures: &ppt_write::Pictures) -> util::Result<Vec<u8>> {
     match format.to_ascii_lowercase().trim_start_matches('.') {
-        "pptx" | "pptm" => pptx::write(pres, pptx::Variant::Pptx),
-        "potx" => pptx::write(pres, pptx::Variant::Potx),
-        "ppsx" => pptx::write(pres, pptx::Variant::Ppsx),
-        "potm" => pptx::write(pres, pptx::Variant::Potm),
-        "ppsm" => pptx::write(pres, pptx::Variant::Ppsm),
+        "pptx" | "pptm" => pptx::write_with(pres, pptx::Variant::Pptx, pictures),
+        "potx" => pptx::write_with(pres, pptx::Variant::Potx, pictures),
+        "ppsx" => pptx::write_with(pres, pptx::Variant::Ppsx, pictures),
+        "potm" => pptx::write_with(pres, pptx::Variant::Potm, pictures),
+        "ppsm" => pptx::write_with(pres, pptx::Variant::Ppsm, pictures),
         "odp" => kept(pres, odp::write(pres)?),
         "otp" => kept(pres, odp::write_template(pres)?),
         "fodp" => kept(pres, odp::write_flat(pres)?),

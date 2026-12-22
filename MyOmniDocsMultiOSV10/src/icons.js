@@ -13,6 +13,23 @@ import { SLIDE_ICONS } from './icons-slides.js';
 import { SHEET_ICONS } from './icons-sheets.js';
 import { SUITE_ICONS } from './icons-suite.js';
 import { PDF_ICONS } from './icons-pdf.js';
+import { SHEETGAP_ICONS } from './icons-sheetgap.js';
+import { SHEETDEV_ICONS } from './icons-sheetdev.js';
+import { SHEETQUICK_ICONS } from './icons-sheetquick.js';
+import { SHEETWIN_ICONS } from './icons-sheetwin.js';
+import { SLIDEGAP_ICONS } from './icons-slidegap.js';
+import { INKGAP_ICONS } from './icons-inkgap.js';
+import { DGGAP_ICONS } from './icons-dggap.js';
+import { TBGAP_ICONS } from './icons-tbgap.js';
+import { SHEETCALC_ICONS } from './icons-sheetcalc.js';
+import { WOCHART_ICONS } from './icons-wochart.js';
+import { WOSHAPE_ICONS } from './icons-woshape.js';
+import { WOPASTE_ICONS } from './icons-wopaste.js';
+import { WOEQ_ICONS } from './icons-woeq.js';
+import { WOFORM_ICONS } from './icons-woform.js';
+import { WOVIEW_ICONS } from './icons-woview.js';
+import { WOFILE_ICONS } from './icons-wofile.js';
+import { CHARTGAP_ICONS } from './icons-chartgap.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -76,6 +93,7 @@ const base = {
   panelBottom: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 14.2v2.4"/><circle cx="12" cy="18.2" r="0.4"/>',
   // A problem list: a triangle with "!" and two lines.
   problems: '<path d="M7 3l5 9H2z"/><path d="M7 6.5v2.3M7 10.4v.1"/><path d="M14 6h7M14 11h7M3 16h18M3 20h12"/>',
+  eyedropper: '<path d="M14.5 4.5l5 5"/><path d="M17 3a2.1 2.1 0 0 1 3 3l-2.5 2.5-3-3z"/><path d="M14.5 7.5l-9 9V19h2.5l9-9"/><path d="M4 20l1.5-1.5"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.1" fill="currentColor"/>',
   chevronDown: '<path d="M5 9l7 7 7-7"/>',
@@ -213,9 +231,9 @@ const base = {
   textAlignLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   textAlignCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   textAlignRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
-  valignTop: '<path d="M4 4h16"/><rect x="8" y="7" width="8" height="6" rx="1"/><path d="M12 13v7"/>',
-  valignMiddle: '<path d="M4 12h4M16 12h4"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
-  valignBottom: '<path d="M4 20h16"/><rect x="8" y="11" width="8" height="6" rx="1"/><path d="M12 4v7"/>',
+  valignTop: '<path d="M4 4h16M12 20V8M8 12l4-4 4 4"/>',
+  valignMiddle: '<path d="M4 12h16M12 3v6M9 6l3 3 3-3M12 21v-6M9 18l3-3 3 3"/>',
+  valignBottom: '<path d="M4 20h16M12 4v12M8 12l4 4 4-4"/>',
   fontUp: '<path d="M3 20l5-14h1l5 14M5 15h7"/><path d="M18 11V5M15 8l3-3 3 3"/>',
   fontDown: '<path d="M3 20l5-14h1l5 14M5 15h7"/><path d="M18 5v6M15 8l3 3 3-3"/>',
   textColor: '<path d="M6 16l5-12h2l5 12M8 11.5h8"/><path d="M4 20h16" stroke-width="3"/>',
@@ -373,7 +391,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...FORMAT_ICONS, ...DRAW_ICONS, ...TABLE_ICONS, ...SLIDE_ICONS, ...SHEET_ICONS, ...SUITE_ICONS, ...PDF_ICONS };
+const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...FORMAT_ICONS, ...DRAW_ICONS, ...TABLE_ICONS, ...SLIDE_ICONS, ...SHEET_ICONS, ...SUITE_ICONS, ...PDF_ICONS, ...SHEETGAP_ICONS, ...SHEETDEV_ICONS, ...SHEETQUICK_ICONS, ...SHEETWIN_ICONS, ...SLIDEGAP_ICONS, ...INKGAP_ICONS, ...DGGAP_ICONS, ...TBGAP_ICONS, ...SHEETCALC_ICONS, ...WOCHART_ICONS, ...WOSHAPE_ICONS, ...WOPASTE_ICONS, ...WOEQ_ICONS, ...WOFORM_ICONS, ...WOVIEW_ICONS, ...WOFILE_ICONS, ...CHARTGAP_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

@@ -344,6 +344,9 @@ struct Writer<'a> {
     links: Vec<Target>,
     /// Background, text, shadow, title, fill, accent, hyperlink, followed hyperlink.
     scheme: [String; 8],
+    /// The element whose first shape is drawn next, and the shape ids the slide's elements got.
+    pending: Option<String>,
+    spids: HashMap<String, u32>,
 }
 
 /// Writes a legacy binary presentation (97–2003 format).
@@ -608,6 +611,8 @@ impl<'a> Writer<'a> {
             drawings: 0,
             links: Vec::new(),
             scheme,
+            pending: None,
+            spids: HashMap::new(),
         };
         // Font 0 is the body face, 1 the heading face, then their East Asian faces.
         for f in [&t.fonts.minor_latin, &t.fonts.major_latin, &t.fonts.minor, &t.fonts.major] {
@@ -693,6 +698,9 @@ impl<'a> Writer<'a> {
         self.clusters[k].1 += 1;
         dg.count += 1;
         dg.last = spid;
+        if let Some(id) = self.pending.take() {
+            self.spids.entry(id).or_insert(spid);
+        }
         self.spid_max = self.spid_max.max(spid + 1);
         spid
     }
@@ -1033,6 +1041,7 @@ impl<'a> Writer<'a> {
         let mut dg = self.begin_dg();
         let mut shapes = Vec::new();
         let mut position = 0;
+        self.spids.clear();
         for el in &slide.elements {
             let ph = el.placeholder.as_deref().filter(|_| el.kind != "image").and_then(|p| placeholder_kind(p, title_layout)).map(|(kind, text)| {
                 let ph = Ph { kind, text, size: if half && kind == 14 { 1 } else { 0 }, position };
@@ -1046,10 +1055,43 @@ impl<'a> Writer<'a> {
             Some(f) => f.clone(),
             None => self.theme_background(),
         };
+        self.pending = None;
         let bg = self.background(&mut dg, &bg);
         parts.push(self.finish_dg(dg, shapes, Some(bg)));
         parts.push(self.color_scheme(1));
+        // Every effect with its timing, in the tag of the version that brought the timeline.
+        if let Some(data) = self.timeline(slide) {
+            let tag = container(PROG_BINARY_TAG, 0, &[atom(0, 0, CSTRING, &utf16("___PPT10")), atom(0, 0, BINARY_TAG_DATA, &data)]);
+            parts.push(container(PROG_TAGS, 0, &[tag]));
+        }
         container(SLIDE, 0, &parts)
+    }
+
+    /// The slide's timeline: its effects as the newer files write them, turned into records.
+    fn timeline(&self, slide: &Slide) -> Option<Vec<u8>> {
+        let mut all: Vec<&El> = Vec::new();
+        for el in &slide.elements {
+            el.walk(&mut |e| all.push(e));
+        }
+        let mut targets = Vec::new();
+        let mut spans: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+        for e in all {
+            let Some(&spid) = self.spids.get(&e.id) else { continue };
+            let has_text = e.text.as_ref().is_some_and(|t| t.paragraphs.iter().any(|p| p.runs.iter().any(|r| !r.text.is_empty())));
+            if let Some(t) = &e.text {
+                spans.insert(spid, crate::ppt_time::spans(t));
+            }
+            for a in &e.anim {
+                let on_click = if a.on_click.is_empty() { None } else { self.spids.get(&a.on_click).copied() };
+                let chart = e.chart.as_ref().map(|c| (c.series.len(), c.categories.len()));
+                targets.push(crate::pptx::anim::Target { spid, anim: a, lines: e.text.as_ref().map(crate::builds::lines).unwrap_or_default(), has_text, slide: (self.pres.width, self.pres.height), chart, sound: None, on_click });
+            }
+        }
+        if targets.is_empty() {
+            return None;
+        }
+        let xml = crate::pptx::anim::write(&targets, &[]);
+        crate::ppt_time::write(&xml, &|spid| spans.get(&spid).cloned().unwrap_or_default())
     }
 
     /// The background shape: a solid colour or a stretched (or tiled) picture.
@@ -1083,6 +1125,9 @@ impl<'a> Writer<'a> {
 
     /// One element as a shape (SpContainer) or group (SpgrContainer); `None` when nothing is drawn.
     fn element(&mut self, dg: &mut Dg, el: &El, place: Place, ph: Option<Ph>) -> Option<Vec<u8>> {
+        if !self.spids.contains_key(&el.id) {
+            self.pending = Some(el.id.clone());
+        }
         match el.kind.as_str() {
             "group" => Some(self.group(dg, el, &el.children, place)),
             "diagram" if !el.children.is_empty() => Some(self.group(dg, el, &el.children, place)),
@@ -1098,7 +1143,7 @@ impl<'a> Writer<'a> {
                 let picture = El { kind: "image".into(), math: None, src: self.made.get(&el.id).cloned(), ..el.clone() };
                 Some(self.picture(dg, &picture, place))
             }
-            "media" | "math" | "zoom" | "diagram" | "ink" | "wordart" => {
+            "media" | "math" | "zoom" | "diagram" | "ink" | "wordart" | "model3d" => {
                 let low = self.lower(el);
                 self.element(dg, &low, place, ph)
             }
@@ -1647,6 +1692,17 @@ impl<'a> Writer<'a> {
                 out.ink = None;
                 out.children = crate::ink::shapes(el);
             }
+            "model3d" => match el.model3d.as_ref().and_then(|m| m.poster.clone()) {
+                // A 3D model: its picture (the model itself is kept beside, see `keep`).
+                Some(p) => {
+                    out.kind = "image".into();
+                    out.src = Some(p);
+                }
+                None => {
+                    out.line = Some(Line::new("#7f7f7f", 0.75));
+                    out.text = Some(self.plain_text(&[("3D".into(), 0)], 18.0, &text, "center", false));
+                }
+            },
             "wordart" => return crate::odp::plain_art(el),
             "math" => {
                 let m = el.math.clone().unwrap_or_default();

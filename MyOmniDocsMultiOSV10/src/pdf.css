@@ -142,3 +142,74 @@ video.pdf-media-player { background: #000; }
 .side-title:has(> .panel-tabs > .panel-tab:nth-child(8)) { padding-left: 4px; gap: 2px; }
 .panel-tabs:has(> .panel-tab:nth-child(8)) { flex: 1 1 auto; min-width: 0; gap: 0; }
 .panel-tabs > .panel-tab:nth-child(8), .panel-tabs:has(> .panel-tab:nth-child(8)) > .panel-tab { flex: 1 1 26px; width: auto; max-width: 26px; min-width: 0; }
+
+/* Print production: output preview (plates), the flattener preview. */
+.pdf-sep { display: flex; gap: 12px; min-height: 360px; }
+.pdf-sep-view { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; overflow: auto; max-height: 62vh; }
+.pdf-sep-view canvas { max-width: 100%; max-height: 60vh; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+.pdf-sep-side { flex: 0 0 220px; display: flex; flex-direction: column; gap: 6px; }
+.pdf-ink-list { display: flex; flex-direction: column; gap: 2px; max-height: 44vh; overflow: auto; }
+.pdf-ink-row { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.pdf-ink-swatch { flex: 0 0 14px; width: 14px; height: 14px; border: 1px solid var(--border); border-radius: 2px; }
+.pdf-ink-row > span:first-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-ink-at { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-sep-tac, .pdf-sep-at { font-size: 12px; font-variant-numeric: tabular-nums; }
+.pdf-flat-view { position: relative; max-height: 64vh; margin: 0 auto; border: 1px solid var(--border); }
+.pdf-flat-view img { display: block; width: 100%; height: 100%; }
+.pdf-flat-box { position: absolute; background: rgba(229, 57, 53, 0.28); outline: 1.5px solid #e53935; pointer-events: none; }
+
+/* Portfolios. */
+.pdf-folio { display: flex; flex-direction: column; gap: 8px; }
+.pdf-folio-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.pdf-folio-bar label { display: inline-flex; align-items: center; gap: 4px; }
+.pdf-folio-table { width: 100%; border-collapse: collapse; }
+.pdf-folio-table th, .pdf-folio-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.pdf-folio-table input { width: 100%; box-sizing: border-box; }
+
+/* Recognition: the doubtful words. */
+.pdf-ocr-review { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow: auto; }
+.pdf-ocr-word { display: flex; align-items: center; gap: 10px; }
+.pdf-ocr-shot { flex: 0 0 auto; background-repeat: no-repeat; border: 1px solid var(--border); background-color: #fff; }
+.pdf-ocr-word input { flex: 1 1 auto; min-width: 0; }
+
+/* Tags: the reading order over the page, the table editor. */
+.pdf-order { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.pdf-order-box { position: absolute; box-sizing: border-box; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: #fff; font: 600 11px/1 system-ui, sans-serif; padding: 0; pointer-events: auto; cursor: pointer; display: flex; align-items: flex-start; justify-content: flex-start; }
+.pdf-order-box > span { background: var(--accent); padding: 2px 4px; white-space: nowrap; }
+.pdf-order-box.untagged { border-color: #e53935; border-style: dashed; background: rgba(229, 57, 53, 0.1); }
+.pdf-order-box.untagged > span { background: #e53935; }
+.pdf-order-box.active { border-width: 2.5px; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.pdf-tt { max-height: 58vh; overflow: auto; }
+.pdf-tt table { border-collapse: collapse; }
+.pdf-tt-cell { border: 1px solid var(--border); padding: 4px; vertical-align: top; min-width: 120px; }
+.pdf-tt-cell.head { background: var(--accent-soft); }
+.pdf-tt-text { font-size: 12px; margin-bottom: 4px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-tt-tools { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.pdf-tt-tools .button { min-width: 0; padding: 2px 6px; }
+.pdf-tt-tools label { display: inline-flex; align-items: center; gap: 2px; }
+.pdf-tt-tools input[type="number"] { width: 44px; }
+
+/* Viewing aids: grid, guides, rulers, the loupe, article beads. */
+.pdf-aids { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.pdf-aids-svg { position: absolute; left: 0; top: 0; }
+.pdf-aids-svg line { stroke: rgba(30, 136, 229, 0.25); stroke-width: 1; }
+.pdf-aids-svg line.guide { stroke: #00bcd4; stroke-width: 1; stroke-dasharray: 4 3; }
+.pdf-ruler { position: absolute; background: color-mix(in srgb, var(--surface) 92%, transparent); pointer-events: auto; cursor: copy; }
+.pdf-ruler.top { left: 0; top: 0; border-bottom: 1px solid var(--border); }
+.pdf-ruler.left { left: 0; top: 0; border-right: 1px solid var(--border); }
+.pdf-ruler line { stroke: var(--muted); stroke-width: 1; }
+.pdf-ruler text { fill: var(--muted); font: 8px system-ui, sans-serif; }
+.pdf-loupe { position: fixed; z-index: 9000; width: 240px; height: 240px; border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); pointer-events: none; background: #fff; }
+.pdf-bead { position: absolute; z-index: 6; box-sizing: border-box; border: 2px solid #fb8c00; background: rgba(251, 140, 0, 0.12); pointer-events: none; }
+.pdf-articles { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow: auto; }
+.pdf-article-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.pdf-article-at { font-variant-numeric: tabular-nums; }
+
+/* Pictures and sound. */
+.pdf-adjust { display: flex; justify-content: center; margin-bottom: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 6px; }
+.pdf-adjust canvas { max-width: 100%; max-height: 40vh; }
+.pdf-rec { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 28px; padding: 12px 0; }
+.pdf-rec .icon { width: 32px; height: 32px; color: #e53935; animation: pdf-rec-pulse 1.2s ease-in-out infinite; }
+.pdf-rec-time { font-variant-numeric: tabular-nums; }
+@keyframes pdf-rec-pulse { 50% { opacity: 0.45; } }
+.pdf-editor:is([data-tool="measurePerimeter"], [data-tool="sound"], [data-tool="tagBox"], [data-tool="mediaBox"], [data-tool="articleBox"], [data-tool="cropPicture"]) .pdf-page { cursor: crosshair; }

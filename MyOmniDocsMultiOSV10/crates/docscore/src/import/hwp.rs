@@ -368,7 +368,7 @@ fn read_changes(recs: &[Record]) -> HashMap<String, (bool, Change)> {
         if kind == 0x10 || kind == 0x11 {
             let date = crate::hwpmarks::date_text([d.u16(4), d.u16(6), d.u16(8), d.u16(10), d.u16(12), 0]);
             let author = authors.get(usize::from(d.u16(14)).wrapping_sub(1)).cloned().unwrap_or_default();
-            out.insert((k + 1).to_string(), (kind == 0x10, Change { author, date }));
+            out.insert((k + 1).to_string(), (kind == 0x10, Change { author, date, ..Default::default() }));
         }
     }
     out
@@ -614,6 +614,8 @@ fn char_shape(b: &Bytes) -> CharShape {
     c.double_strike = c.strike && (7..=10).contains(&((prop >> 26) & 0xF));
     c.emphasis = crate::hwpfields::mark_of_number(((prop >> 21) & 0xF) as u8);
     c.outline = (prop >> 8) & 0x7 != 0;
+    c.emboss = prop & (1 << 13) != 0;
+    c.engrave = prop & (1 << 14) != 0;
     if (prop >> 11) & 0x3 != 0 {
         c.shadow = Some((hwpdoc::colorref(b.u32(64)), i32::from(b.u8(50) as i8), i32::from(b.u8(51) as i8)));
     }
@@ -742,7 +744,7 @@ fn read_paragraphs(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, paras: &[usize])
     for &p in paras {
         out.extend(read_paragraph(ctx, mapper, tree, p));
     }
-    (ctx.page.columns, ctx.page.column_gap, ctx.page.column_line, ctx.page.x.columns) = (page.columns, page.column_gap, page.column_line, page.x.columns);
+    crate::pagex::copy_columns(&mut ctx.page, &page);
     ctx.new_columns = columns;
     out
 }
@@ -1012,6 +1014,14 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             page.column_gap = if gap > 0.0 { gap } else { own.first().map(|c| c[1]).filter(|g| *g > 0.0).unwrap_or(12.7) };
             page.column_line = count > 1 && d.u8(line) != 0;
             page.x.columns = own;
+            page.x.column_kind = crate::pagex::column_kind_of_hwp(prop).into();
+            let kind = d.u8(line);
+            (page.x.column_rule_style, page.x.column_rule_width, page.x.column_rule_color) = if page.column_line {
+                let color = hwpdoc::colorref(d.u32(line + 2));
+                (crate::pagex::COLUMN_RULES.iter().find(|k| k.1 == kind).map_or("", |k| k.0).into(), crate::pagex::hwp_width_pt(usize::from(d.u8(line + 1))), if color == "#000000" { String::new() } else { color })
+            } else {
+                (String::new(), 0.0, String::new())
+            };
             if ctx.first {
                 ctx.page = page;
             } else {

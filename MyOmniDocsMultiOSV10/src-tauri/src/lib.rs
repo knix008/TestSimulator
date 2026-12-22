@@ -4,6 +4,7 @@
 //! (crates/docscore): every reader and writer runs here natively; the page (src/) is the editor.
 //! The web build runs the same core as WebAssembly.
 pub mod ai;
+pub mod arrange;
 pub mod cloud;
 pub mod collab_host;
 mod drives;
@@ -18,6 +19,8 @@ mod macrofiles;
 mod mail;
 mod oauth;
 mod pdfhost;
+mod keystore;
+mod pkcs11;
 mod permit;
 mod pkifetch;
 mod webfetch;
@@ -222,8 +225,9 @@ async fn clipboard_read() -> Result<String, String> {
     .await
 }
 
-/// Everything the clipboard holds that a document can take: { text, html, image } — image is
-/// { width, height, rgba } (RGBA pixels in base64; the page makes a PNG of them) or null.
+/// Everything the clipboard holds that a document can take: { text, html, rtf, image } — image is
+/// { width, height, rgba } (RGBA pixels in base64; the page makes a PNG of them) or null; rtf the
+/// rich text other programs put there (Windows), or null.
 #[tauri::command]
 async fn clipboard_read_all() -> Result<serde_json::Value, String> {
     use base64::Engine;
@@ -234,9 +238,44 @@ async fn clipboard_read_all() -> Result<serde_json::Value, String> {
             serde_json::json!({ "width": image.width, "height": image.height, "rgba": base64::engine::general_purpose::STANDARD.encode(&image.bytes) })
         });
         let text = clipboard.get_text().unwrap_or_default();
-        Ok(serde_json::json!({ "text": text, "html": html, "image": image }))
+        drop(clipboard);
+        Ok(serde_json::json!({ "text": text, "html": html, "rtf": clipboard_rtf(), "image": image }))
     })
     .await
+}
+
+/// The clipboard's rich text ("Rich Text Format"), read straight from the system's clipboard.
+#[cfg(windows)]
+fn clipboard_rtf() -> Option<String> {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    // SAFETY: the clipboard is opened and closed here; the memory it hands out is only read while it is locked.
+    unsafe {
+        let format = RegisterClipboardFormatW(windows::core::w!("Rich Text Format"));
+        if format == 0 || IsClipboardFormatAvailable(format).is_err() || OpenClipboard(None).is_err() {
+            return None;
+        }
+        let out = GetClipboardData(format).ok().and_then(|handle| {
+            let global = HGLOBAL(handle.0);
+            let at = GlobalLock(global) as *const u8;
+            if at.is_null() {
+                return None;
+            }
+            let bytes = std::slice::from_raw_parts(at, GlobalSize(global));
+            let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+            let text = String::from_utf8_lossy(&bytes[..end]).into_owned();
+            let _ = GlobalUnlock(global);
+            Some(text)
+        });
+        let _ = CloseClipboard();
+        out.filter(|t| t.trim_start().starts_with("{\\rtf"))
+    }
+}
+
+#[cfg(not(windows))]
+fn clipboard_rtf() -> Option<String> {
+    None
 }
 
 /// A picture onto the clipboard (RGBA pixels in base64), for other programs to paste.
@@ -584,6 +623,7 @@ fn quit_app(app: AppHandle) {
 
 pub fn run() {
     pdfhost::install();
+    keystore::install();
     let startup = files::document_files(std::env::args().skip(1));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -738,6 +778,9 @@ pub fn run() {
             speech::speech_stop,
             speech::speech_release,
             suite::new_window,
+            arrange::program_windows,
+            arrange::arrange_program_windows,
+            arrange::focus_program_window,
             suite::scan_page,
             macrofiles::macro_files
         ])

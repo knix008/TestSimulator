@@ -311,12 +311,15 @@ pub struct EqX {
     /// The size of its box.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<f64>,
+    /// Shown in its linear form (UnicodeMath), not built up.
+    #[serde(skip_serializing_if = "no")]
+    pub linear: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FormX {
-    /// button, check, radio, combo, edit.
+    /// button, check, radio, combo, list (a list box), edit.
     pub kind: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -336,6 +339,9 @@ pub struct FormX {
     pub paper: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// A list box: more than one item can be chosen (`text` holds them a line each).
+    #[serde(skip_serializing_if = "no")]
+    pub multi: bool,
     /// The letters it is written in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub letters: Option<crate::model::Marks>,

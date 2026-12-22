@@ -65,7 +65,7 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                 counter.next(None);
                 out.push_str("----------\n");
             }
-            Block::Toc { levels, label } => {
+            Block::Toc { levels, label, .. } => {
                 counter.next(None);
                 for (level, text, _) in super::toc_entries(doc, *levels, label) {
                     out.push_str(&"  ".repeat(usize::from(level - 1)));

@@ -310,12 +310,14 @@ export function wordArtPng(art, scale = 3) {
 //
 // fx, as kept on a run (data-fx, the core's Marks.effect): parts joined by ";":
 //   outline:#rrggbb:width   shadow:#rrggbb:dx:dy:blur   glow:#rrggbb:radius   (lengths in pt)
+//   emboss | engrave   (raised letters, or letters cut into the page)
 
 /** "outline:#c00000:0.75;shadow:#808080:1:1:2" → { outline, shadow, glow }. */
 export function parseEffect(text) {
   const out = {};
   for (const part of String(text ?? '').split(';')) {
     const [kind, color, ...n] = part.split(':');
+    if (kind === 'emboss' || kind === 'engrave') { out.relief = kind; continue; }
     const v = n.map(Number);
     if (!hex(color, '') || v.some((x) => !Number.isFinite(x))) continue;
     if (kind === 'outline') out.outline = { color: hex(color), width: v[0] ?? 0.75 };
@@ -324,14 +326,17 @@ export function parseEffect(text) {
   }
   return out;
 }
-export function effectText({ outline, shadow, glow } = {}) {
-  return [outline && `outline:${outline.color}:${outline.width}`, shadow && `shadow:${shadow.color}:${shadow.dx}:${shadow.dy}:${shadow.blur}`, glow && `glow:${glow.color}:${glow.radius}`].filter(Boolean).join(';');
+export function effectText({ outline, shadow, glow, relief } = {}) {
+  return [outline && `outline:${outline.color}:${outline.width}`, shadow && `shadow:${shadow.color}:${shadow.dx}:${shadow.dy}:${shadow.blur}`, glow && `glow:${glow.color}:${glow.radius}`, (relief === 'emboss' || relief === 'engrave') && relief].filter(Boolean).join(';');
 }
 /** The CSS declarations of the effects (the core's export/html.rs writes the same). */
 export function textEffectCss(fx) {
-  const { outline, shadow, glow } = typeof fx === 'string' ? parseEffect(fx) : fx ?? {};
+  const { outline, shadow, glow, relief } = typeof fx === 'string' ? parseEffect(fx) : fx ?? {};
   const shadows = [];
   if (shadow) shadows.push(`${shadow.dx}pt ${shadow.dy}pt ${shadow.blur}pt ${shadow.color}`);
   if (glow) shadows.push(`0 0 ${glow.radius}pt ${glow.color}`, `0 0 ${glow.radius / 2}pt ${glow.color}`);
+  // (As the core's effects.rs: lit from the top left, or the other way round when cut in.)
+  if (relief === 'emboss') shadows.push('-0.05em -0.05em 0 rgba(255,255,255,.95), 0.05em 0.05em 0 rgba(0,0,0,.45)');
+  if (relief === 'engrave') shadows.push('0.05em 0.05em 0 rgba(255,255,255,.95), -0.05em -0.05em 0 rgba(0,0,0,.45)');
   return { '-webkit-text-stroke': outline ? `${outline.width}pt ${outline.color}` : '', 'paint-order': outline ? 'stroke fill' : '', 'text-shadow': shadows.join(', ') };
 }

@@ -3,6 +3,9 @@
 //! models to a reduced-gradient style method (an augmented Lagrangian with a projected gradient
 //! inner loop, optionally from several starting points). Integer and binary variables are handled by
 //! branch and bound; "all different" groups by trying every permutation (small groups only).
+//! The evolutionary method (`evo`) is a genetic search with a penalty for broken constraints, for
+//! models that are not smooth (IF, ABS, lookups …); it honours its population, mutation rate, seed
+//! and time limit, and keeps integer, binary and all-different variables as such.
 //! Everything runs on a scratch copy of the workbook: the real one only changes by ops.
 
 use crate::addr::{cell_name, Rect};
@@ -28,7 +31,7 @@ pub struct SolverModel {
     pub constraints: Vec<SolverConstraint>,
     /// Variables without a lower bound of their own are kept ≥ 0.
     pub non_negative: bool,
-    /// auto | simplex | grg
+    /// auto | simplex | grg | evo
     pub method: String,
     pub precision: f64,
     pub max_iterations: u32,
@@ -38,6 +41,12 @@ pub struct SolverModel {
     pub int_tolerance: f64,
     pub multistart: bool,
     pub seed: u64,
+    /// Evolutionary method: members of each generation.
+    pub population: u32,
+    /// Evolutionary method: the chance (0‥1) that a value of a child is changed at random.
+    pub mutation: f64,
+    /// Evolutionary method: seconds without a better member before the search stops (0 = never).
+    pub no_improve: f64,
 }
 
 impl Default for SolverModel {
@@ -56,6 +65,9 @@ impl Default for SolverModel {
             int_tolerance: 1.0,
             multistart: false,
             seed: 1,
+            population: 100,
+            mutation: 0.075,
+            no_improve: 30.0,
         }
     }
 }
@@ -849,6 +861,128 @@ impl Rng {
     }
 }
 
+/// The evolutionary method: a genetic search over the box (variables without bounds get a box around
+/// their start), with tournament choice, blend crossover, mutation, a penalty for broken constraints
+/// and the best members carried over. Integer variables are rounded; all-different groups are kept
+/// permutations. Stops at the iteration or time limit, or after `no_improve` seconds (or 200
+/// generations) without a better member. None = no member met the constraints.
+fn evolve(p: &mut Problem, lo: &[f64], hi: &[f64], start: &[f64], m: &SolverModel, cut: &mut bool) -> Option<Relaxed> {
+    let n = start.len();
+    let size = m.population.clamp(4, 2000) as usize;
+    let rate = if m.mutation.is_finite() { m.mutation.clamp(0.0, 1.0) } else { 0.075 };
+    let mut rng = Rng::new(m.seed.max(1));
+    let (a, b): (Vec<f64>, Vec<f64>) = (0..n)
+        .map(|j| {
+            let w = 10.0 * (start[j].abs() + 1.0);
+            let a = if lo[j].is_finite() { lo[j] } else if hi[j].is_finite() { hi[j].min(start[j]) - w } else { start[j] - w };
+            let b = if hi[j].is_finite() { hi[j] } else { a.max(start[j]) + w };
+            (a, b.max(a))
+        })
+        .unzip();
+    let difs = p.difs.clone();
+    let ints = p.ints.clone();
+    let fix = |x: &mut Vec<f64>, rng: &mut Rng| {
+        for j in 0..n {
+            x[j] = x[j].max(a[j]).min(b[j]);
+            if ints[j] {
+                x[j] = x[j].round().max(a[j].ceil()).min(b[j].floor().max(a[j].ceil()));
+            }
+        }
+        // An all-different group: its values in rank order become 1‥k (ties broken at random).
+        for g in &difs {
+            let mut order: Vec<(f64, usize)> = g.iter().map(|&j| (x[j] + rng.next() * 1e-6, j)).collect();
+            order.sort_by(|u, v| u.0.total_cmp(&v.0));
+            for (k, (_, j)) in order.into_iter().enumerate() {
+                x[j] = (k + 1) as f64;
+            }
+        }
+    };
+    // Fitness: the objective, and the constraint violation ranked first (a feasible member always wins).
+    let score = |p: &mut Problem, x: &[f64]| -> (f64, f64) {
+        match p.eval(x) {
+            Some((f, g)) => (p.violation(&g), if f.is_finite() { f } else { f64::INFINITY }),
+            None => (f64::INFINITY, f64::INFINITY),
+        }
+    };
+    let better = |u: (f64, f64), v: (f64, f64)| -> bool {
+        let tol = 1e-7;
+        match (u.0 <= tol, v.0 <= tol) {
+            (true, true) => u.1 < v.1,
+            (true, false) => true,
+            (false, true) => false,
+            (false, false) => u.0 < v.0,
+        }
+    };
+    let mut pop: Vec<(Vec<f64>, (f64, f64))> = Vec::with_capacity(size);
+    for k in 0..size {
+        let mut x: Vec<f64> = if k == 0 { start.to_vec() } else { (0..n).map(|j| a[j] + (b[j] - a[j]) * rng.next()).collect() };
+        fix(&mut x, &mut rng);
+        let s = score(p, &x);
+        pop.push((x, s));
+        if p.limit.over(p.evals) {
+            *cut = true;
+            break;
+        }
+    }
+    let best_of = |pop: &[(Vec<f64>, (f64, f64))]| -> usize { (0..pop.len()).fold(0, |bi, i| if better(pop[i].1, pop[bi].1) { i } else { bi }) };
+    let mut best = pop[best_of(&pop)].clone();
+    let mut still = 0u32;
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut since = std::time::Instant::now();
+    let elite = (size / 10).max(1);
+    while !*cut {
+        pop.sort_by(|u, v| if better(u.1, v.1) { std::cmp::Ordering::Less } else if better(v.1, u.1) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+        let mut next: Vec<(Vec<f64>, (f64, f64))> = pop[..elite.min(pop.len())].to_vec();
+        let pick = |rng: &mut Rng, pop: &[(Vec<f64>, (f64, f64))]| -> usize {
+            let i = (rng.next() * pop.len() as f64) as usize % pop.len();
+            let j = (rng.next() * pop.len() as f64) as usize % pop.len();
+            if better(pop[i].1, pop[j].1) { i } else { j }
+        };
+        while next.len() < size {
+            let (u, v) = (pick(&mut rng, &pop), pick(&mut rng, &pop));
+            let mut x: Vec<f64> = (0..n)
+                .map(|j| {
+                    let t = rng.next() * 1.5 - 0.25;
+                    pop[u].0[j] + t * (pop[v].0[j] - pop[u].0[j])
+                })
+                .collect();
+            for j in 0..n {
+                if rng.next() < rate {
+                    // Half the mutations are small steps, half are a new value anywhere in the box.
+                    x[j] = if rng.next() < 0.5 { x[j] + (rng.next() - 0.5) * 0.2 * (b[j] - a[j]) } else { a[j] + (b[j] - a[j]) * rng.next() };
+                }
+            }
+            fix(&mut x, &mut rng);
+            let s = score(p, &x);
+            next.push((x, s));
+            if p.limit.over(p.evals) {
+                *cut = true;
+                break;
+            }
+        }
+        pop = next;
+        let i = best_of(&pop);
+        if better(pop[i].1, best.1) && (best.1 .0 > 1e-7 || best.1 .1 - pop[i].1 .1 > m.precision.max(1e-12) * (1.0 + best.1 .1.abs())) {
+            best = pop[i].clone();
+            still = 0;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                since = std::time::Instant::now();
+            }
+        } else {
+            still += 1;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if m.no_improve > 0.0 && since.elapsed().as_secs_f64() > m.no_improve {
+            break;
+        }
+        if still >= 200 {
+            break;
+        }
+    }
+    (best.1 .0 <= 1e-7).then(|| Relaxed { obj: best.1 .1, x: best.0 })
+}
+
 /// Branch and bound over the relaxation for integer variables.
 #[allow(clippy::too_many_arguments)]
 fn branch(p: &mut Problem, how: &Relax, lo: Vec<f64>, hi: Vec<f64>, start: &[f64], m: &SolverModel, best: &mut Option<Relaxed>, nodes: &mut u32, unbounded: &mut bool, cut: &mut bool) {
@@ -937,7 +1071,7 @@ pub fn solve(wb: &Workbook, si: usize, m: &SolverModel) -> Result<Solution, Stri
     let mut start = original.clone();
     let (lo, hi) = (p.lower.clone(), p.upper.clone());
     p.clamp(&mut start, &lo, &hi);
-    let want_linear = m.method != "grg";
+    let want_linear = m.method != "grg" && m.method != "evo";
     let lin = if want_linear { linearize(&mut p, &start) } else { None };
     if m.method == "simplex" && lin.is_none() {
         return Err("invalid: the model is not linear; choose the non-linear method".into());
@@ -950,7 +1084,9 @@ pub fn solve(wb: &Workbook, si: usize, m: &SolverModel) -> Result<Solution, Stri
     let mut unbounded = false;
     let mut cut = false;
     let mut best: Option<Relaxed> = None;
-    if !p.difs.is_empty() && p.difs.iter().all(|g| g.len() <= 7) && p.difs.iter().map(|g| g.len()).product::<usize>() <= 5040 {
+    if m.method == "evo" {
+        best = evolve(&mut p, &lo, &hi, &start, m, &mut cut);
+    } else if !p.difs.is_empty() && p.difs.iter().all(|g| g.len() <= 7) && p.difs.iter().map(|g| g.len()).product::<usize>() <= 5040 {
         // Every permutation of each group: the group's variables are fixed, the rest is solved.
         let groups = p.difs.clone();
         let perms: Vec<Vec<Vec<usize>>> = groups.iter().map(|g| permutations(g.len())).collect();
@@ -1159,7 +1295,7 @@ pub fn solve(wb: &Workbook, si: usize, m: &SolverModel) -> Result<Solution, Stri
         limits.push((l, lo_obj, u, up_obj));
     }
     let _ = p.eval(&x);
-    let status = if cut { Status::Limit } else if linear { Status::Optimal } else { Status::Converged };
+    let status = if cut && m.method != "evo" { Status::Limit } else if linear { Status::Optimal } else { Status::Converged };
     Ok(Solution {
         status,
         cells: p.vars.clone(),
@@ -1400,7 +1536,7 @@ pub fn xlsx_names(sheet_name: &str, local: usize, m: &SolverModel) -> String {
         put(&format!("solver_rhs{k}"), rhs);
     }
     put("solver_neg", if m.non_negative { "1" } else { "2" }.into());
-    put("solver_eng", match m.method.as_str() { "simplex" => "2", "grg" => "1", _ => "0" }.into());
+    put("solver_eng", match m.method.as_str() { "simplex" => "2", "grg" => "1", "evo" => "3", _ => "0" }.into());
     put("solver_lin", if m.method == "simplex" { "1" } else { "2" }.into());
     put("solver_pre", crate::value::num_text(m.precision));
     put("solver_itr", m.max_iterations.to_string());
@@ -1408,6 +1544,9 @@ pub fn xlsx_names(sheet_name: &str, local: usize, m: &SolverModel) -> String {
     put("solver_tol", crate::value::num_text(m.int_tolerance / 100.0));
     put("solver_msl", if m.multistart { "1" } else { "2" }.into());
     put("solver_rsd", m.seed.to_string());
+    put("solver_ssz", m.population.to_string());
+    put("solver_mrt", crate::value::num_text(m.mutation));
+    put("solver_nwt", crate::value::num_text(m.no_improve));
     put("solver_ver", "3".into());
     let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     items.iter().map(|(k, v)| format!("<definedName name=\"{k}\" localSheetId=\"{local}\" hidden=\"1\">{}</definedName>", esc(v))).collect()
@@ -1449,6 +1588,7 @@ pub fn from_xlsx_names(sheet_name: &str, names: &[(String, String)]) -> Option<S
     m.method = match num("solver_eng").map(|v| v as i64) {
         Some(2) => "simplex",
         Some(1) => "grg",
+        Some(3) => "evo",
         _ => {
             if num("solver_lin").map(|v| v as i64) == Some(1) {
                 "simplex"
@@ -1473,6 +1613,15 @@ pub fn from_xlsx_names(sheet_name: &str, names: &[(String, String)]) -> Option<S
     m.multistart = num("solver_msl").map(|v| v as i64) == Some(1);
     if let Some(v) = num("solver_rsd").filter(|v| *v >= 1.0) {
         m.seed = v as u64;
+    }
+    if let Some(v) = num("solver_ssz").filter(|v| *v >= 4.0) {
+        m.population = v.min(2000.0) as u32;
+    }
+    if let Some(v) = num("solver_mrt").filter(|v| (0.0..=1.0).contains(v)) {
+        m.mutation = v;
+    }
+    if let Some(v) = num("solver_nwt").filter(|v| *v >= 0.0) {
+        m.no_improve = v;
     }
     Some(m)
 }
@@ -1586,6 +1735,55 @@ mod tests {
         let m = SolverModel { objective: "A2".into(), goal: "min".into(), variables: "A1:B1".into(), non_negative: false, max_iterations: 5000, ..Default::default() };
         let s = solve(&wb, 0, &m).unwrap();
         assert!((s.values[0] - 1.0).abs() < 2e-2 && (s.values[1] - 1.0).abs() < 4e-2, "{:?}", s.values);
+    }
+
+    #[test]
+    fn evolutionary_non_smooth() {
+        // min |x − 3| + |y + 2| (not smooth), x, y free in [−10, 10] → (3, −2).
+        let wb = book(&[(0, 0, "0"), (0, 1, "0"), (1, 0, "=ABS(A1-3)+ABS(B1+2)")]);
+        let m = SolverModel {
+            objective: "A2".into(),
+            goal: "min".into(),
+            variables: "A1:B1".into(),
+            non_negative: false,
+            constraints: vec![con("A1:B1", ">=", "-10"), con("A1:B1", "<=", "10")],
+            method: "evo".into(),
+            population: 60,
+            mutation: 0.1,
+            seed: 7,
+            max_iterations: 100_000,
+            ..Default::default()
+        };
+        let s = solve(&wb, 0, &m).unwrap();
+        assert!(s.status.found(), "{:?}", s.status);
+        assert!((s.values[0] - 3.0).abs() < 0.05 && (s.values[1] + 2.0).abs() < 0.05, "{:?}", s.values);
+        // The same seed gives the same answer.
+        let again = solve(&wb, 0, &m).unwrap();
+        assert_eq!(s.values, again.values);
+        // Integer variables stay integers; a constraint is met: max x + y, x + y ≤ 7.5 (cells), x, y int in [0, 5].
+        let wb = book(&[(0, 0, "0"), (0, 1, "0"), (1, 0, "=A1+B1")]);
+        let m = SolverModel {
+            objective: "A2".into(),
+            goal: "max".into(),
+            variables: "A1:B1".into(),
+            constraints: vec![con("A1:B1", "int", ""), con("A1:B1", "<=", "5"), con("A2", "<=", "7.5")],
+            method: "evo".into(),
+            seed: 3,
+            max_iterations: 100_000,
+            ..Default::default()
+        };
+        let s = solve(&wb, 0, &m).unwrap();
+        assert_eq!(s.values.iter().sum::<f64>(), 7.0, "{:?}", s.values);
+        assert!(s.values.iter().all(|v| v.fract() == 0.0));
+        // The options go through the file names.
+        let names: Vec<(String, String)> = {
+            let text = xlsx_names("Sheet1", 0, &SolverModel { objective: "A2".into(), variables: "A1".into(), method: "evo".into(), population: 77, mutation: 0.2, ..Default::default() });
+            let wrapped = format!("<r>{text}</r>");
+            let doc = roxmltree::Document::parse(&wrapped).unwrap();
+            doc.root_element().children().filter(|n| n.is_element()).map(|n| (n.attribute("name").unwrap().to_string(), n.text().unwrap_or("").to_string())).collect()
+        };
+        let back = from_xlsx_names("Sheet1", &names).unwrap();
+        assert_eq!((back.method.as_str(), back.population, back.mutation), ("evo", 77, 0.2));
     }
 
     #[test]

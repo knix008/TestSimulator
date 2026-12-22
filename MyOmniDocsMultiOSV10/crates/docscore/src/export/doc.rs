@@ -41,6 +41,8 @@ pub mod sprm {
     pub const C_FSTRIKE: u16 = 0x0837;
     pub const C_FOUTLINE: u16 = 0x0838;
     pub const C_FSHADOW: u16 = 0x0839;
+    pub const C_FEMBOSS: u16 = 0x0858;
+    pub const C_FIMPRINT: u16 = 0x0854;
     pub const C_FSMALLCAPS: u16 = 0x083A;
     pub const C_FCAPS: u16 = 0x083B;
     pub const C_KUL: u16 = 0x2A3E;
@@ -290,6 +292,10 @@ pub fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
             let switch = if format.is_empty() { String::new() } else { format!(r##" \# "{}""##, format.replace('"', "'")) };
             (34, format!(" {formula}{switch} "), shown.to_string())
         }
+        f if crate::fieldcode::is_code(f) => {
+            let (instr, result) = crate::fieldcode::split(f)?;
+            (crate::fieldcode::flt(instr), format!(" {instr} "), result.to_string())
+        }
         f if f.starts_with("var:") => (64, format!(" DOCVARIABLE \"{}\" ", &f[4..]), label),
         f if f.starts_with("ta:") => {
             let (category, citation) = super::authority_entry(f)?;
@@ -421,6 +427,15 @@ impl Writer<'_> {
             }
             if effect.shadow.is_some() {
                 g.b(sprm::C_FSHADOW, 1);
+            }
+            match effect.relief.as_str() {
+                "emboss" => {
+                    g.b(sprm::C_FEMBOSS, 1);
+                }
+                "engrave" => {
+                    g.b(sprm::C_FIMPRINT, 1);
+                }
+                _ => {}
             }
         }
         if m.small_caps {
@@ -619,7 +634,7 @@ impl Writer<'_> {
                     }
                     if last { self.end_cell(0, g.0) } else { self.text.end_para(13, 0, g.0) }
                 }
-                Block::Toc { levels, label } => {
+                Block::Toc { levels, label, .. } => {
                     numbers.end();
                     // A field around the entries: TOC, INDEX or BIBLIOGRAPHY.
                     let (flt, instr) = toc_code(*levels, label);

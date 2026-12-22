@@ -1,0 +1,21 @@
+// Korean: the word processor's woeq commands (merged into ko.js; the keys are those of en-woeq.js).
+export default {
+  'woeq.group.fraction': '분수', 'woeq.group.script': '첨자', 'woeq.group.radical': '근호', 'woeq.group.integral': '적분', 'woeq.group.largeOp': '큰 연산자',
+  'woeq.group.bracket': '괄호', 'woeq.group.function': '함수', 'woeq.group.accent': '악센트', 'woeq.group.limitLog': '극한과 로그', 'woeq.group.operator': '연산자', 'woeq.group.matrix': '행렬',
+  'woeq.group.greekLower': '그리스 문자', 'woeq.group.greekUpper': '그리스 대문자', 'woeq.group.operators': '연산 기호', 'woeq.group.relations': '관계 기호', 'woeq.group.arrows': '화살표',
+  'woeq.group.logic': '논리', 'woeq.group.sets': '집합', 'woeq.group.geometry': '기하', 'woeq.group.misc': '기타 기호',
+  'woeq.mode.visual': '보이는 대로', 'woeq.mode.tex': 'TeX', 'woeq.mode.linear': '선형', 'woeq.mode.script': '한글 수식',
+  'woeq.modeTip.visual': '보이는 모양 그대로 만듭니다: 칸에 입력하고 화살표 키로 옮겨 다닙니다',
+  'woeq.modeTip.tex': '수식을 TeX로 입력합니다',
+  'woeq.modeTip.linear': '수식을 한 줄로 입력합니다(UnicodeMath): (a+b)/2, x^2, √(x)',
+  'woeq.modeTip.script': '수식을 한글 수식 스크립트로 입력합니다: a over b, sqrt x',
+  'woeq.hint.visual': '칸에 입력하세요. ^ 와 _ 는 첨자, / 는 분수, \\이름 은 기호를 만듭니다. Tab 은 다음 칸으로, Backspace 는 구조를 풉니다.',
+  'woeq.hint.linear': '한 줄 입력: (a+b)/2 는 분수, x^2 는 거듭제곱, √(x) 는 근호, ∑_(i=1)^n 은 합입니다. 띄어 쓰면 모양이 만들어집니다.',
+  'woeq.hint.script': '한글 수식: a over b, sqrt x, x^2, sum from i=1 to n, matrix{a & b # c & d}.',
+  'woeq.placeholder.linear': '(a+b)/2', 'woeq.placeholder.script': 'a over b',
+  'woeq.matrixSize': '크기', 'woeq.matrixRows': '행', 'woeq.matrixCols': '열',
+  'woeq.env.pmatrix': '( )', 'woeq.env.bmatrix': '[ ]', 'woeq.env.vmatrix': '| |', 'woeq.env.matrix': '괄호 없음',
+  'cmd.equationLinear': '선형으로 보기', 'cmd.equationsLinear': '모든 수식을 선형으로', 'cmd.equationsProfessional': '모든 수식을 전문가형으로', 'cmd.equationNumber': '수식 번호 달기',
+  'submenu.equations': '수식',
+  'woeq.noEquation': '먼저 수식을 선택하세요.', 'woeq.noEquations': '문서에 수식이 없습니다.',
+};

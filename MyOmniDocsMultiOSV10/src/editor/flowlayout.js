@@ -706,6 +706,11 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         if (multi && s.col + 1 < cols[section].n) { s.col += 1; return clear(s.cur, s.colTop); }
         return newPage();
       };
+      const nextRow = () => {
+        if (s.deep > contentBottom(s.cur) - 12) return newPage();
+        s.col = 0; s.colTop = s.deep;
+        return clear(s.cur, s.colTop);
+      };
       const stays = limit === null && isBreak(item, 'page-break');
       // It stood on this page, though there is no room for it now.
       let kept0 = false;
@@ -738,7 +743,9 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
             else { s.colTop = y; s.deep = y; check = { i: s.i, from: 0, colTop: y, cur: s.cur }; }
           } else y = newPage();
         } else if (s.forcePage || (breaks(item) && y > contentTop(s.cur) + 1)) y = newPage(); // (Two page breaks in a row leave an empty page.)
-        else if (s.forceColumn) y = next(); // (Where there is one column it is a page break.)
+        // (Where there is one column it is a page break. Parallel columns: a break in the last one goes on
+        // in the first, under the deepest of them.)
+        else if (s.forceColumn) y = cols[section].kind === 'parallel' && multi && s.col + 1 >= cols[section].n ? nextRow() : next();
         // (A page break under a full page stays on it: on the next one it would leave that page empty.)
         else if (stays) y = Math.max(y, s.colTop);
         else if (hostLine(item) && limit === null && out[s.i - 1]?.parts.at(-1).page === s.cur && (item.el.dataset.ln ? newLines(s.i) && y <= standsAt(item.el.previousElementSibling, standing.get(item.el.previousElementSibling), { geo: geo[section], box: boxes[s.cur], para: y }).top : y + height(0) > bottomNow(y))) kept0 = true;
@@ -915,7 +922,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       let end = from;
       while (end < items.length && items[end].section === section) end += 1;
       run(state, end, places);
-      if (end < items.length && continuous[items[end].section]) balance(section, end);
+      // (Balanced columns end even on the section's last page also where no section goes on there.)
+      if ((end < items.length && continuous[items[end].section]) || cols[section].kind === 'balanced') balance(section, end);
       from = end;
     }
     textDone = true;

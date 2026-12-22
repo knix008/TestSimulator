@@ -16,6 +16,7 @@ import { pressed, isGroup, splitGroup, takesText } from './editor/drawnedit.js';
 import { pictured } from './editor/pdfobjects.js';
 import { paintShape } from './editor/shapes.js';
 import { openPictureStyles, PICTURE_STYLES, STYLE_FIELDS } from './ui/picturewindows.js';
+import { rebake, withEffect } from './editor/artistic.js';
 
 const round = (v, by = 100) => Math.round(v * by) / by;
 const MM = 25.4 / 72;
@@ -231,8 +232,7 @@ export function pictureTools(ctx) {
     });
     return true;
   }
-  const bake = async (el, from, key, near) => { el.src = await ops.withoutColor(from, key, near); await el.decode().catch(() => {}); };
-  /** Shows one colour through. values { color, near } */
+    /** Shows one colour through. values { color, near } */
   async function pictureKey(values = null) {
     const el = picture();
     if (!el || el.dataset.graphic) return false;
@@ -246,8 +246,9 @@ export function pictureTools(ctx) {
     });
     if (!v) return false;
     ctx.flushTyping();
-    await bake(el, from, v.color, v.near);
-    setObjectX(el, { key: v.color, keyNear: v.near, original: from });
+    // (Its background taken out or an effect drawn in are made again over it.)
+    const kept = await rebake(el, { key: v.color, keyNear: v.near }, native.core);
+    setObjectX(el, { key: v.color, keyNear: v.near, ...kept });
     settle();
     return true;
   }
@@ -264,13 +265,15 @@ export function pictureTools(ctx) {
     const img = new Image();
     img.src = v.url;
     try { await img.decode(); } catch { ctx.notify('error', t('notice.badPicture')); return false; }
+    // (An artistic effect stays on the new picture; a colour or background taken out of the old one does not.)
+    const effect = objectX(el).effect ? await withEffect(v.url, objectX(el).effect, objectX(el).effectAmount || 0) : null;
     return change([el], () => {
       const [w] = sizeOf(el);
-      el.src = v.url;
+      el.src = effect ?? v.url;
       if (v.alt !== undefined) el.alt = v.alt;
       delete el.dataset.graphic;
       delete el.dataset.graphicData;
-      setObjectX(el, { crop: [], key: '', keyNear: 0, original: '' });
+      setObjectX(el, { crop: [], key: '', keyNear: 0, cutout: null, original: effect ? v.url : '' });
       // (What the old one was read from is gone with it.)
       setMore(el, { file: v.kept || '', link: '', missing: false, ole: '', art: null });
       resize(el, w, (w * img.naturalHeight) / img.naturalWidth);

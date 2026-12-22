@@ -1000,7 +1000,11 @@ fn read_shape(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Ve
             }
         }
         "graphicFrame" => {
-            if let Some(el) = read_frame(ctx, node) {
+            if let Some(list) = read_zooms(ctx, node) {
+                out.extend(list);
+            } else if let Some(el) = read_model(ctx, node) {
+                out.push(el);
+            } else if let Some(el) = read_frame(ctx, node) {
                 out.push(el);
             }
         }
@@ -1412,6 +1416,61 @@ fn caption_parts(ctx: &mut Ctx, nv_pr: Node) -> Vec<Caption> {
     tracks.into_iter().filter_map(|(label, lang, part)| ctx.zip.text(&part).map(|vtt| Caption { label, lang, vtt })).collect()
 }
 
+/// Slide, section and summary zoom frames: one zoom each (a summary: one per section), going to "#sld=<slide number>"
+/// or "#sec=<section id>" until slides have ids.
+fn read_zooms(ctx: &mut Ctx, node: Node) -> Option<Vec<El>> {
+    let data = descendant(node, "graphicData")?;
+    let uri = attr(data, "uri").unwrap_or("");
+    let summary = uri.ends_with("/summaryzoom");
+    if !(summary || uri.ends_with("/slidezoom") || uri.ends_with("/sectionzoom")) {
+        return None;
+    }
+    let (name, spid, descr, _) = nv_info(node, ctx);
+    let frame = xfrm_of(node).unwrap_or_default();
+    let mut out = Vec::new();
+    for (k, obj) in data.descendants().filter(|n| n.tag_name().name().ends_with("ZmObj")).enumerate() {
+        let props = child(obj, "zmPr");
+        let sp = props.and_then(|p| elements(p).find(|n| n.tag_name().name() == "spPr"));
+        let xf = sp.and_then(|s| child(s, "xfrm"));
+        let num = |n: Option<Node>, k: &str| n.and_then(|n| attr_f(n, k)).map(|v| util::round2(v / 12700.0));
+        let (off, ext) = (xf.and_then(|x| child(x, "off")), xf.and_then(|x| child(x, "ext")));
+        let (x, y, w, h) = if summary {
+            (frame.x + num(off, "x").unwrap_or(0.0), frame.y + num(off, "y").unwrap_or(0.0), num(ext, "cx").unwrap_or(frame.w), num(ext, "cy").unwrap_or(frame.h))
+        } else {
+            (frame.x, frame.y, frame.w, frame.h)
+        };
+        let mut el = El::new("zoom", x, y, w, h);
+        el.id = if summary { format!("sp{spid}z{k}") } else { format!("sp{spid}") };
+        if !summary {
+            el.name = name.clone();
+            el.alt = descr.clone();
+        }
+        el.zoom = attr(obj, "sldId").map(|v| format!("#sld={v}")).or_else(|| attr(obj, "sectionId").map(|v| format!("#sec={v}")));
+        el.zoom_back = props.and_then(|p| attr(p, "returnToParent")).is_some_and(|v| v == "1" || v == "true");
+        el.zoom_summary = summary;
+        el.line = sp.and_then(|s| child(s, "ln")).and_then(|ln| line_of(ctx, ln, None, 0.75));
+        out.push(el);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// A 3D model frame: the model part, its turn and its picture.
+fn read_model(ctx: &mut Ctx, node: Node) -> Option<El> {
+    let (m, rid, poster) = super::am3d::read(node)?;
+    let (name, spid, descr, link) = nv_info(node, ctx);
+    let frame = xfrm_of(node).unwrap_or_default();
+    let target = ctx.rels.get(&rid)?.target.clone();
+    let bytes = ctx.zip.bytes(&target)?;
+    let mut el = El::new("model3d", frame.x, frame.y, frame.w, frame.h);
+    el.rot = frame.rot;
+    el.id = format!("sp{spid}");
+    (el.name, el.alt, el.link) = (name, descr, link);
+    el.src = Some(format!("data:{};base64,{}", super::am3d::CT_GLB, util::b64_encode(&bytes)));
+    let picture = poster.and_then(|p| ctx.rels.get(&p).map(|r| r.target.clone())).and_then(|t| ctx.zip.bytes(&t).map(|b| util::data_url(&b, &t)));
+    el.model3d = Some(Model3d { format: "glb".into(), poster: picture, ..m });
+    Some(el)
+}
+
 fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
     let (name, spid, descr, _) = nv_info(node, ctx);
     let frame = xfrm_of(node).unwrap_or_default();
@@ -1519,6 +1578,22 @@ fn read_diagram(ctx: &mut Ctx, data: Node, frame: &El) -> Option<El> {
             e.id.clear();
         });
     }
+    // Node pictures come back as pictures, and into their nodes.
+    let mut outline = outline;
+    for k in &mut kids {
+        let Some(i) = k.name.strip_prefix("node:").and_then(|n| n.parse::<usize>().ok()) else { continue };
+        if let Some(Fill::Image { src, .. }) = k.fill.clone() {
+            if let Some(node) = outline.as_mut().and_then(|d| d.nodes.get_mut(i)) {
+                node.pic = Some(src.clone());
+            }
+            k.kind = "image".into();
+            k.src = Some(src);
+            k.fill = None;
+            if k.shape.as_deref() == Some("rect") {
+                k.shape = None;
+            }
+        }
+    }
     let mut el = frame.clone();
     el.kind = if outline.is_some() { "diagram".into() } else { "group".into() };
     el.diagram = outline;
@@ -1527,33 +1602,16 @@ fn read_diagram(ctx: &mut Ctx, data: Node, frame: &El) -> Option<El> {
 }
 
 fn table_style_name(ctx: &mut Ctx, id: &str) -> String {
-    let known = [
-        ("{073A0DAA-6AF3-43AB-8588-CEC1D06C72B9}", "medium2-accent0"),
-        ("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}", "medium2-accent1"),
-        ("{21E4AEA4-8DFA-4A89-87EB-49C32662AFE8}", "medium2-accent2"),
-        ("{F5AB1C69-6EDB-4FF4-983F-18BD219EF322}", "medium2-accent3"),
-        ("{00A15C55-8517-42AA-B614-E9B94910E393}", "medium2-accent4"),
-        ("{7DF18680-E054-41AD-8BC1-D1AEF772440D}", "medium2-accent5"),
-        ("{93296810-A885-4BE3-A3E7-6D5BEEA58F35}", "medium2-accent6"),
-        ("{2D5ABB26-0587-4C30-8999-92F81FD0307C}", "none"),
-        ("{5940675A-B579-460E-94D1-54222C63F5DA}", "none"),
-    ];
-    if let Some((_, n)) = known.iter().find(|k| k.0.eq_ignore_ascii_case(id)) {
-        return n.to_string();
+    if let Some(n) = crate::tablestyles::from_guid(id) {
+        return n;
     }
     // A style defined in the package: by its name.
     if let Some(xml) = ctx.zip.text("ppt/tableStyles.xml") {
         if let Ok(doc) = util::parse_xml(&xml) {
             if let Some(st) = doc.descendants().find(|n| n.tag_name().name() == "tblStyle" && attr(*n, "styleId").is_some_and(|s| s.eq_ignore_ascii_case(id))) {
-                let name = attr(st, "styleName").unwrap_or("").to_ascii_lowercase();
-                let accent = name.rsplit("accent").next().and_then(|n| n.trim().parse::<u32>().ok()).unwrap_or(if name.contains("accent") { 1 } else { 0 });
-                if name.starts_with("no style") {
-                    return "none".into();
+                if let Some(n) = crate::tablestyles::from_name(attr(st, "styleName").unwrap_or("")) {
+                    return n;
                 }
-                if name.starts_with("light") {
-                    return format!("light1-accent{accent}");
-                }
-                return format!("medium2-accent{accent}");
             }
         }
     }
@@ -1581,7 +1639,9 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
         }
     };
     t.col_widths = child(tbl, "tblGrid").map(|g| children(g, "gridCol").map(|c| util::round2(attr_f(c, "w").unwrap_or(0.0) / 12700.0)).collect()).unwrap_or_default();
-    let header_light = t.style.starts_with("medium2");
+    let theme = ctx.theme.theme.clone();
+    let row_count = children(tbl, "tr").count();
+    let col_count = t.col_widths.len().max(1);
     let layers = vec![ctx.default_style.clone()];
     for (ri, tr) in children(tbl, "tr").enumerate() {
         t.row_heights.push(util::round2(attr_f(tr, "h").unwrap_or(0.0) / 12700.0));
@@ -1590,8 +1650,11 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             let mut cell = Cell { grid_span: attr(tc, "gridSpan").and_then(|v| v.parse().ok()).unwrap_or(1), row_span: attr(tc, "rowSpan").and_then(|v| v.parse().ok()).unwrap_or(1), ..Default::default() };
             cell.h_merge = util::attr_bool(tc, "hMerge").unwrap_or(false);
             cell.v_merge = util::attr_bool(tc, "vMerge").unwrap_or(false);
-            // Header cells of the medium styles: bold light text.
-            let header = (ri == 0 && t.first_row && header_light).then(|| ParaP { run: RunP { bold: Some(true), color: Some(ColorSpec { base: Base::Scheme("lt1".into()), mods: vec![] }), ..Default::default() }, ..Default::default() });
+            // What the style gives the cell's text: bold in the header parts, its colour where it is not the usual dark text.
+            let ci = row.len();
+            let look = crate::tablestyles::cell_look(&t, &theme, ri, ci, ri + cell.row_span.max(1) as usize - 1, ci + cell.grid_span.max(1) as usize - 1, row_count, col_count);
+            let color = look.text_slot.filter(|s| look.bold || !matches!(s.as_str(), "dk1" | "tx1")).map(|s| ColorSpec { base: Base::Scheme(s), mods: vec![] });
+            let header = (look.bold || color.is_some()).then(|| ParaP { run: RunP { bold: look.bold.then_some(true), color, ..Default::default() }, ..Default::default() });
             if let Some(body) = child(tc, "txBody") {
                 cell.text = ctx.text_body(body, &layers, BodyP::default(), None, false, header.as_ref());
             }
@@ -1912,6 +1975,24 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         pres.width = util::round2(attr_f(sz, "cx").unwrap_or(12_192_000.0) / 12700.0);
         pres.height = util::round2(attr_f(sz, "cy").unwrap_or(6_858_000.0) / 12700.0);
     }
+    // Fonts kept in the file.
+    for ef in child(pres_root, "embeddedFontLst").into_iter().flat_map(|l| children(l, "embeddedFont")) {
+        let name = child(ef, "font").and_then(|n| attr(n, "typeface")).unwrap_or("").to_string();
+        for (tag, bold, italic) in [("regular", false, false), ("bold", true, false), ("italic", false, true), ("boldItalic", true, true)] {
+            let Some(rel) = child(ef, tag).and_then(|n| util::attr_ns(n, "relationships", "id")).and_then(|id| pres_rels.get(id)) else { continue };
+            let Some(data) = zip.bytes(&rel.target) else { continue };
+            if let Some(mut f) = crate::fonts::unwrap(&data) {
+                (f.bold, f.italic) = (bold, italic);
+                if !name.is_empty() {
+                    f.name = name.clone();
+                }
+                pres.fonts.push(f);
+            }
+        }
+    }
+    if !pres.fonts.is_empty() {
+        pres.embed_fonts = "used".into();
+    }
     read_core(&mut zip, &mut pres.meta);
     pres.finished = read_props(&mut zip, &mut pres.meta);
     // Slides in order, with their sldId numbers (sections refer to those).
@@ -1926,7 +2007,14 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     }
     // Sections (an extension list).
     let mut sections = Vec::new();
+    // Section ids → the parts of their first and last slides (section zooms name them).
+    let mut section_parts: HashMap<String, (String, String)> = HashMap::new();
     for sec in pres_root.descendants().filter(|n| n.tag_name().name() == "section") {
+        let part = |id: Option<&str>| id.and_then(|id| slide_list.iter().find(|(sid, _)| sid == id)).map(|s| s.1.clone());
+        let ids: Vec<&str> = sec.descendants().filter(|n| n.tag_name().name() == "sldId").filter_map(|n| attr(n, "id")).collect();
+        if let (Some(id), Some(a), Some(b)) = (attr(sec, "id"), part(ids.first().copied()), part(ids.last().copied())) {
+            section_parts.insert(id.to_string(), (a, b));
+        }
         let first = descendant(sec, "sldId").and_then(|s| attr(s, "id"));
         let start = first.and_then(|id| slide_list.iter().position(|(sid, _)| sid == id));
         let name = attr(sec, "name").unwrap_or("").to_string();
@@ -2227,7 +2315,10 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             });
         }
         // Comments.
-        if let Some(cp) = rels.values().find(|r| r.kind == "comments" && !r.external).map(|r| r.target.clone()) {
+        let mut parts: Vec<&Rel> = rels.values().filter(|r| r.kind == "comments" && !r.external).collect();
+        // The threaded comments when there are both (the older list repeats them).
+        parts.sort_by_key(|r| !r.target.contains("modernComment"));
+        if let Some(cp) = parts.first().map(|r| r.target.clone()) {
             if let Some(xml) = ctx.zip.text(&cp) {
                 slide.comments = read_comments(&xml, &authors);
             }
@@ -2246,6 +2337,20 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         show_names.push((attr(c, "id").and_then(|v| v.parse().ok()).unwrap_or(0), name.clone()));
         let slides = c.descendants().filter(|n| n.tag_name().name() == "sld").filter_map(|s| ids.get(&pres_rels.get(util::attr_ns(s, "relationships", "id")?)?.target).cloned()).collect();
         pres.custom_shows.push(CustomShow { name, slides });
+    }
+    // Zooms name slides by number and sections by id: their parts first.
+    let by_number: HashMap<String, String> = slide_list.iter().cloned().collect();
+    for e in pres.slides.iter_mut().flat_map(|s| &mut s.elements) {
+        if e.kind != "zoom" {
+            continue;
+        }
+        if let Some(n) = e.zoom.as_deref().and_then(|z| z.strip_prefix("#sld=")) {
+            e.zoom = by_number.get(n).map(|p| format!("#part={p}"));
+        } else if let Some(id) = e.zoom.as_deref().and_then(|z| z.strip_prefix("#sec=")) {
+            let found = section_parts.get(id).cloned();
+            e.zoom = found.as_ref().map(|f| format!("#part={}", f.0));
+            e.zoom_end = found.map(|f| format!("#part={}", f.1));
+        }
     }
     let fix = |v: &mut Option<String>| {
         if let Some(part) = v.as_deref().and_then(|l| l.strip_prefix("#part=")) {
@@ -2266,6 +2371,10 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
         if let Some(z) = e.zoom.take() {
             e.zoom = z.strip_prefix("#slide=").map(String::from);
+        }
+        if e.zoom_end.as_deref().is_some_and(|z| z.starts_with("#part=")) {
+            fix(&mut e.zoom_end);
+            e.zoom_end = e.zoom_end.take().and_then(|z| z.strip_prefix("#slide=").map(String::from));
         }
         if e.kind == "zoom" && e.zoom.is_none() {
             e.kind = "shape".into();
@@ -2421,7 +2530,9 @@ fn read_comments(xml: &str, authors: &HashMap<String, (String, String)>) -> Vec<
         let who = |n: Node| attr(n, "authorId").and_then(|a| authors.get(a)).cloned().unwrap_or_default();
         let (author, initials) = who(cm);
         let pos = descendant(cm, "pos");
-        let at = |k: &str| pos.and_then(|p| attr_f(p, k)).map_or(0.0, |v| util::round2(v / 8.0));
+        // Threaded comments place themselves in EMU, the older ones in eighths of a point.
+        let unit = if doc.root_element().tag_name().namespace().is_some_and(|n| n.contains("/2018/")) { 12700.0 } else { 8.0 };
+        let at = |k: &str| pos.and_then(|p| attr_f(p, k)).map_or(0.0, |v| util::round2(v / unit));
         let date = |n: Node| attr(n, "dt").or_else(|| attr(n, "created")).unwrap_or("").to_string();
         let key = (attr(cm, "authorId").unwrap_or("").to_string(), attr(cm, "idx").unwrap_or("").to_string());
         let mut c = Comment { id: format!("c{}", i + 1), author, initials, text: words(cm), date: date(cm), x: at("x"), y: at("y"), resolved: attr(cm, "status") == Some("resolved") || descendant(cm, "resolved").is_some(), ..Default::default() };

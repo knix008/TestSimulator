@@ -15,7 +15,7 @@ fn run(text: &str, change: impl FnOnce(&mut Marks)) -> Inline {
 
 fn sample() -> Document {
     let mut doc = Document::new();
-    let who = |author: &str, date: &str| Some(Change { author: author.into(), date: date.into() });
+    let who = |author: &str, date: &str| Some(Change { author: author.into(), date: date.into(), ..Default::default() });
     let mut p = Block::para("p", "");
     if let Block::Paragraph(p) = &mut p {
         p.bookmark = "start".into();

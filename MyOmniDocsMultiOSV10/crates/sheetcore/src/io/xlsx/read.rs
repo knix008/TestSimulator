@@ -476,8 +476,12 @@ pub(super) fn anchor_box(sheet: &Sheet, a: Node) -> (f64, f64, f64, f64) {
 }
 
 fn read_chart(zip: &mut ZipIn, path: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart> {
-    let text = zip.text(path)?;
-    let xml = parse_xml(&text).ok()?;
+    read_chart_text(&zip.text(path)?, id, bx)
+}
+
+/// A chart from the text of a classic chart part.
+pub(super) fn read_chart_text(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart> {
+    let xml = parse_xml(text).ok()?;
     let root = xml.root_element();
     let plot = root.descendants().find(|n| n.tag_name().name() == "plotArea")?;
     let kind_node = plot.children().find(|n| n.is_element() && n.tag_name().name().ends_with("Chart"))?;
@@ -658,6 +662,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let mut styles = Styles::default();
     let ss = read_styles(&mut zip, &mut styles, &colors);
     let strings = shared_strings(&mut zip, &colors);
+    let phonetics = zip.text("xl/sharedStrings.xml").map(|t| crate::calcx::xlsx_read_phonetics(&t)).unwrap_or_default();
     let cell_pictures = super::cellpics::read(&mut zip, &wb_rels);
     let date1904 = child(wb_root, "workbookPr").and_then(|p| bool_attr(p, "date1904")).unwrap_or(false);
     let active: usize = child(wb_root, "bookViews")
@@ -806,8 +811,11 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     let v_text = child(c, "v").and_then(|v| v.text()).unwrap_or("");
                     let mut runs: Vec<(String, Option<Style>)> = Vec::new();
                     let mut value = match t {
-                        "s" => match v_text.trim().parse::<usize>().ok().and_then(|i| strings.get(i)) {
-                            Some(x) => {
+                        "s" => match v_text.trim().parse::<usize>().ok().and_then(|i| strings.get(i).map(|x| (i, x))) {
+                            Some((i, x)) => {
+                                if let Some((ph, set)) = phonetics.get(&i) {
+                                    crate::calcx::put_phonetic(&mut sheet, rr, cc, &x.0, ph, set.as_ref(), bool_attr(c, "ph") == Some(true));
+                                }
                                 runs.clone_from(&x.1);
                                 Value::Str(x.0.clone())
                             }
@@ -1058,6 +1066,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
     let mut doc = Doc { sheets, names, props, active, protection };
+    if let Some(text) = zip.text("xl/styles.xml") {
+        crate::calcx::read_xlsx_table_styles(&text, &ss.dxfs, &mut doc);
+    }
     stored_records(&mut zip, &pivot_caches, &mut doc, &mut styles);
     book_links::read(&mut zip, wb_root, &wb_rels, &mut doc);
     if !ours(&mut zip) {

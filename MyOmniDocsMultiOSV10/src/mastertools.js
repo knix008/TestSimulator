@@ -652,7 +652,7 @@ export function masterTools(ctx) {
     if (!v || !hasParts(v.body)) return [];
     return regions(v.body).map((r) => {
       const hr = r.start;
-      const seen = !hr.hasAttribute('data-sub-hidden') && v.view !== 'web';
+      const seen = !hr.hasAttribute('data-sub-hidden') && v.paged !== false;
       return { index: r.index, depth: r.depth, href: hr.dataset.href, name: fileName(hr.dataset.href), collapsed: hr.dataset.collapsed === '1', state: hr.dataset.state ?? '', picked: hr.hasAttribute('data-picked'), page: seen ? v.pageLabel(v.pageOf(hr.hasAttribute('data-bar') ? hr : hr.nextElementSibling ?? hr)) : null };
     });
   }

@@ -238,6 +238,40 @@ export function auditPart(ctx) {
     e.draw();
   }
 
+  const ERROR_TEXT = /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA)/;
+  const isError = (e, r, c, sheet = e.sheetIndex) => ERROR_TEXT.test(String(e.cell(r, c, sheet)?.d ?? ''));
+  /** Formulas → Trace error: red arrows from the active cell's error back through the cells with errors to where it began. */
+  async function traceError() {
+    const e = ed();
+    const a = A();
+    const { r, c } = e.sel.active;
+    if (!isError(e, r, c)) { app.notify('info', t('sheet.aud.notError')); return []; }
+    const seen = new Set([`${e.sheetIndex}:${r}:${c}`]);
+    let front = [{ sheet: e.sheetIndex, r, c }];
+    const out = [];
+    for (let level = 0; level < 40 && front.length; level += 1) {
+      const next = [];
+      for (const cell of front) {
+        const found = (await app.core('sheet.trace', { id: e.id, sheet: cell.sheet, cells: [{ r: cell.r, c: cell.c }], dir: 'precedents' })) ?? [];
+        for (const x of found) {
+          const bad = [];
+          for (let rr = x.from.r1; rr <= Math.min(x.from.r2, x.from.r1 + 200); rr += 1) for (let cc = x.from.c1; cc <= Math.min(x.from.c2, x.from.c1 + 50); cc += 1) if (isError(e, rr, cc, x.from.sheet)) bad.push({ sheet: x.from.sheet, r: rr, c: cc });
+          if (!bad.length) continue;
+          out.push({ ...x, error: true });
+          for (const b of bad) { const k = `${b.sheet}:${b.r}:${b.c}`; if (!seen.has(k)) { seen.add(k); if (isFormula(e, b.r, b.c, b.sheet)) next.push(b); } }
+        }
+      }
+      front = next;
+    }
+    if (!out.length) { app.notify('info', t('sheet.aud.errorHere')); return []; }
+    const sig = (x) => JSON.stringify([x.from, x.to]);
+    const have = new Set(a.arrows.map(sig));
+    a.arrows.push(...out.filter((x) => !have.has(sig(x))));
+    a.keepArrows = true;
+    e.draw();
+    return out;
+  }
+
   async function evaluateDialog() {
     const e = ed();
     const { r, c } = e.sel.active;
@@ -351,6 +385,7 @@ export function auditPart(ctx) {
   const commands = {
     'sh.tracePrecedents': C('sheet.aud.tracePrecedents', 'shAudPrecedents', () => trace('precedents')),
     'sh.traceDependents': C('sheet.aud.traceDependents', 'shAudDependents', () => trace('dependents')),
+    'sh.traceError': C('sheet.aud.traceError', 'shAudTraceError', () => traceError()),
     'sh.removeArrows': C('sheet.aud.removeArrows', 'shAudRemoveArrows', () => { const a = A(); a.arrows = []; a.front = {}; ed().draw(); }, { enabled: () => has() && Boolean(ed().audit?.arrows?.length) }),
     'sh.showFormulas': C('sheet.aud.showFormulas', 'shAudShowFormulas', () => ed().apply('showFormulas', [{ op: 'showFormulas', sheet: S(), on: !ed().sheet.showFormulas }]), { key: 'Ctrl+`', checked: () => has() && Boolean(ed().sheet.showFormulas) }),
     'sh.evaluateFormula': C('sheet.aud.evaluateFormula', 'shAudEvaluate', () => evaluateDialog()),
@@ -363,8 +398,8 @@ export function auditPart(ctx) {
   };
 
   /** The Formulas menu's auditing submenu. */
-  const formulasMenu = (menuItems) => [{ label: t('sheet.aud.menu'), icon: 'shAudPrecedents', items: menuItems(['sh.tracePrecedents', 'sh.traceDependents', 'sh.removeArrows', 'sep', 'sh.showFormulas', 'sh.evaluateFormula', 'sep', 'sh.errorChecking', 'sh.errorMarks', 'sh.ignoreError', 'sep', 'sh.watchWindow', 'sh.addWatch']) }];
+  const formulasMenu = (menuItems) => [{ label: t('sheet.aud.menu'), icon: 'shAudPrecedents', items: menuItems(['sh.tracePrecedents', 'sh.traceDependents', 'sh.traceError', 'sh.removeArrows', 'sep', 'sh.showFormulas', 'sh.evaluateFormula', 'sep', 'sh.errorChecking', 'sh.errorMarks', 'sh.ignoreError', 'sep', 'sh.watchWindow', 'sh.addWatch']) }];
   /** Right click on a cell with an error mark. */
-  const cellMenuItems = () => (has() && errorsAt() ? app.menuItems(['sep', 'sh.ignoreError', 'sh.errorChecking']) : []);
+  const cellMenuItems = () => (has() && errorsAt() ? app.menuItems(['sep', 'sh.traceError', 'sh.ignoreError', 'sh.errorChecking']) : []);
   return { commands, formulasMenu, cellMenuItems };
 }

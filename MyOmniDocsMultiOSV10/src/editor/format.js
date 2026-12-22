@@ -1084,12 +1084,53 @@ export function setListStart(root, start) {
 
 // ───────────────────────── inserting
 
+/** A space right before the caret at the end of its text node is collapsed whitespace to the browser,
+ *  which drops it when something is inserted after it: made a hard space first (the browser turns it
+ *  back into a plain one once words follow). */
+function keepSpaceBefore() {
+  const sel = getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return () => {};
+  const { startContainer: node, startOffset: at } = sel.getRangeAt(0);
+  if (node.nodeType !== 3 || at !== node.length || at === 0 || node.data[at - 1] !== ' ') return () => {};
+  node.replaceData(at - 1, 1, '\u00a0');
+  sel.collapse(node, at);
+  // Once something follows it, it is a plain space again.
+  return () => {
+    if (!node.isConnected || node.data[at - 1] !== '\u00a0' || at !== node.length) return;
+    const after = document.createRange();
+    after.setStartAfter(node);
+    after.setEnd(node.parentElement.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, div') ?? node.parentNode, (node.parentElement.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, div') ?? node.parentNode).childNodes.length);
+    if (/^\S/.test(after.toString())) node.replaceData(at - 1, 1, ' ');
+  };
+}
+
 export function insertHtml(html) {
+  const done = keepSpaceBefore();
   exec('insertHTML', html);
+  done();
+}
+
+/** Inline markup (words, breaks, spans) at the caret as nodes, the caret after them: insertHTML moves
+ *  a line break at a paragraph's end out of it. */
+export function insertInlineHtml(html) {
+  const range = selectionRange();
+  if (!range) return false;
+  range.deleteContents();
+  const frag = range.createContextualFragment(html);
+  const last = frag.lastChild;
+  if (!last) return false;
+  range.insertNode(frag);
+  const after = document.createRange();
+  after.setStartAfter(last);
+  getSelection().removeAllRanges();
+  getSelection().addRange(after);
+  return true;
 }
 
 export function insertText(text) {
+  const done = keepSpaceBefore();
   exec('insertText', text);
+  done();
 }
 
 /** A node at the caret (the selection is replaced), the caret after it. */

@@ -142,6 +142,8 @@ pub(super) struct StyleTable {
     /// Named styles (misc_write): their formats and names; Normal (0) is implicit.
     style_xfs: Vec<String>,
     cell_styles: Vec<String>,
+    /// The tableStyles element (custom table and pivot styles, calcx.rs); empty: none of them.
+    table_styles: String,
 }
 
 fn intern(list: &mut Vec<String>, item: String) -> usize {
@@ -275,6 +277,7 @@ impl StyleTable {
             dxfs: Vec::new(),
             style_xfs: Vec::new(),
             cell_styles: Vec::new(),
+            table_styles: String::new(),
         }
     }
 
@@ -440,7 +443,11 @@ impl StyleTable {
             self.cell_styles.concat()
         );
         let _ = write!(x, "<dxfs count=\"{}\">{}</dxfs>", self.dxfs.len(), self.dxfs.concat());
-        x.push_str("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/>");
+        if self.table_styles.is_empty() {
+            x.push_str("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/>");
+        } else {
+            x.push_str(&self.table_styles);
+        }
         x.push_str("</styleSheet>");
         x
     }
@@ -462,6 +469,13 @@ impl Strings {
         }
         self.list.push(s.to_string());
         self.map.insert(s.to_string(), self.list.len() - 1);
+        self.list.len() - 1
+    }
+    /// A text with its own body (phonetic runs): never shared with another one.
+    fn add_body(&mut self, body: String) -> usize {
+        self.count += 1;
+        self.rich.insert(self.list.len(), body);
+        self.list.push(String::new());
         self.list.len() - 1
     }
     /// A text whose parts look different: never shared with another one.
@@ -1002,11 +1016,20 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                             let _ = write!(x, "<c r=\"{a}\"{s} t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
                             continue;
                         }
+                        let mut ph = "";
                         let i = match crate::looks::pieces(cell, &wb.styles) {
                             Some(parts) => sst.add_rich(&parts),
-                            None => sst.add(&crate::value::display_text(t)),
+                            None => match crate::calcx::xlsx_phonetic(sheet, r, c, &crate::value::display_text(t)) {
+                                Some((body, show)) => {
+                                    if show {
+                                        ph = " ph=\"1\"";
+                                    }
+                                    sst.add_body(body)
+                                }
+                                None => sst.add(&crate::value::display_text(t)),
+                            },
                         };
-                        let _ = write!(x, "<c r=\"{a}\"{s} t=\"s\"><v>{i}</v></c>");
+                        let _ = write!(x, "<c r=\"{a}\"{s} t=\"s\"{ph}><v>{i}</v></c>");
                     }
                     Value::Bool(b) => {
                         let _ = write!(x, "<c r=\"{a}\"{s} t=\"b\"><v>{}</v></c>", u8::from(*b));
@@ -1083,7 +1106,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         notes.extend(thread_notes.iter().map(|(r, c, n)| (*r, *c, n)));
         notes.sort_by_key(|(r, c, _)| (*r, *c));
         let objects = super::objects::of(sheet);
-        if !notes.is_empty() || !sheet.misc.controls.is_empty() || !objects.is_empty() {
+        if !notes.is_empty() || misc_write::form_controls(sheet) || !objects.is_empty() {
             n_comments += 1;
         }
         let first_object = 1024 * n_comments + notes.len() + sheet.misc.controls.len() + 1;
@@ -1179,7 +1202,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             rels.add("comments", &format!("../comments{n_comments}.xml"), false);
         }
         let objects = super::objects::write(&mut pkg, &mut rels, sheet, &objects, first_object, &mut n_object)?;
-        if !notes.is_empty() || !sheet.misc.controls.is_empty() || !objects.vml.is_empty() {
+        if !notes.is_empty() || misc_write::form_controls(sheet) || !objects.vml.is_empty() {
             let vid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{n_comments}.vml"), false);
             pkg.defaults.insert("vml".into(), "application/vnd.openxmlformats-officedocument.vmlDrawing".into());
             let mut v = vml(&notes, n_comments);
@@ -1288,7 +1311,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         w.push_str("</pivotCaches>");
     }
-    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views));
+    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views)) + &super::devext::ext(&wb.doc);
     // The change history: the parts of the format, and what they cannot say.
     let st_cell = std::cell::RefCell::new(&mut st);
     let journal = super::revisions::write(&mut super::revisions::Book {
@@ -1334,6 +1357,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     misc_write::persons_part(&mut pkg, &mut wb_rels, wb)?;
     wb_rels.add("sharedStrings", "sharedStrings.xml", false);
     pkg.part("xl/_rels/workbook.xml.rels", None, &wb_rels.xml())?;
+    let table_styles = crate::calcx::xlsx_table_styles(&wb.doc, &mut |s| st.add_dxf(s));
+    st.table_styles = table_styles;
     pkg.part("xl/styles.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"), &st.xml())?;
     pkg.part("xl/sharedStrings.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"), &sst.xml())?;
     let core = format!(

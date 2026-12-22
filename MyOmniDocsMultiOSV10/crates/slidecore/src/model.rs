@@ -71,6 +71,53 @@ pub struct Pres {
     /// Names with values that macros and add-ins keep here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<[String; 2]>,
+    /// Font files carried in the file (shown with the presentation where the computer lacks them).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<EmbeddedFont>,
+    /// Put fonts into the file when saving: "" no, "used" the faces the slides use, "all" every face of their families.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub embed_fonts: String,
+}
+
+/// A font file kept in the presentation: the face's family name, its weight and slant, and the file
+/// (base64 of a TrueType or OpenType file; with `packed` the file's own compressed form, kept but not shown).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EmbeddedFont {
+    pub name: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub italic: bool,
+    pub data: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub packed: bool,
+}
+
+/// type "model3d": a 3D model (`src` is the file: binary glTF or OBJ) and how it is turned in its frame.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Model3d {
+    /// "glb" or "obj".
+    pub format: String,
+    /// Turns in degrees about the frame's x (tilt), y (turn) and z (roll) axes, applied in that order.
+    pub rx: f64,
+    pub ry: f64,
+    pub rz: f64,
+    /// How large the model is in its frame (1 = it fits).
+    pub zoom: f64,
+    /// The view last picked ("front", "aboveFrontLeft", …; empty: turned by hand).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub view: String,
+    /// A picture of the model as it stands (PNG data URL): what pictures of the slide and other programs show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+}
+
+impl Default for Model3d {
+    fn default() -> Self {
+        Model3d { format: "glb".into(), rx: 0.0, ry: 0.0, rz: 0.0, zoom: 1.0, view: String::new(), poster: None }
+    }
 }
 
 impl Default for Pres {
@@ -92,6 +139,8 @@ impl Default for Pres {
             handout_master: None,
             finished: false,
             tags: Vec::new(),
+            fonts: Vec::new(),
+            embed_fonts: String::new(),
         }
     }
 }
@@ -267,6 +316,9 @@ impl Default for Diagram {
 pub struct DiagramNode {
     pub text: String,
     pub level: u32,
+    /// Picture diagrams: the node's picture (a data URL).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pic: Option<String>,
 }
 
 /// Sound or video on a slide; the clip itself is the element's `src` (a data URL).
@@ -1054,6 +1106,12 @@ pub struct El {
     pub zoom_back: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom_end: Option<String>,
+    /// A zoom that is one of a summary zoom's (they are written as one frame).
+    #[serde(skip_serializing_if = "is_false")]
+    pub zoom_summary: bool,
+    /// type "model3d": the model and its turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model3d: Option<Model3d>,
     /// type "object": a file put on the slide (`src` is it, `file` its name).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub file: String,
@@ -1115,6 +1173,8 @@ impl Default for El {
             click_sound: None,
             zoom_back: false,
             zoom_end: None,
+            zoom_summary: false,
+            model3d: None,
             file: String::new(),
             decorative: false,
             effects: None,

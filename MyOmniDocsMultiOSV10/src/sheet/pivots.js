@@ -657,12 +657,15 @@ export function pivotsPart(ctx) {
   function styleDialog(store) {
     return ask(store, 'pivotStyle', store.get(), async (p) => {
       const list = await styles();
+      // The workbook's own pivot styles come first.
+      const own = ((await app.core('sheet.customStyles', { id: ed().id }).catch(() => null))?.styles ?? []).filter((x) => x.pivot).map((x) => x.swatch);
       const s = p.style ?? {};
       let picked = s.name ?? '';
       const swatch = (x) => `<button type="button" class="tbl-swatch ${picked === x.name ? 'active' : ''}" data-pv-style="${escapeHtml(x.name)}" title="${escapeHtml(styleLabel(x.name))}" aria-label="${escapeHtml(styleLabel(x.name))}">${['header', 'sub', 'body', 'grand'].map((k) => `<i style="background:${x[k] ?? 'transparent'};${k === 'header' ? `border-bottom:1px solid ${x.line ?? 'transparent'}` : ''}"></i>`).join('')}</button>`;
       return bodyDialog({
         title: t('sheet.pv.style'), glyph: 'shPivotStyle', width: 560,
         body: `<div class="pv-settings"><div class="pv-plain">${[['', 'sheet.pv.style.default', 'shPivot'], ['None', 'sheet.tbl.styles.none', 'clearFormat']].map(([id, key, glyph]) => `<button type="button" class="insp-button ${picked === id ? 'active' : ''}" data-pv-style="${id}">${icon(glyph)}<span>${escapeHtml(t(key))}</span></button>`).join('')}</div>
+          ${own.length ? `<div class="insp-note muted">${escapeHtml(t('sheet.cx.customGroup'))}</div><div class="pv-gallery">${own.map(swatch).join('')}</div>` : ''}
           ${['Light', 'Medium', 'Dark'].map((k) => `<div class="insp-note muted">${escapeHtml(t(`sheet.tbl.styles.${k.toLowerCase()}`))}</div><div class="pv-gallery">${list.filter((x) => x.name.includes(k)).map(swatch).join('')}</div>`).join('')}
           ${formRows([['rowHeaders', 'shTblFirstCol', true], ['colHeaders', 'shTblHeaderRow', true], ['rowStripes', 'shTblBandedRows', false], ['colStripes', 'shTblBandedCols', false]].map(([k, glyph, def]) => formRow(glyph, t(`sheet.pv.style.${k}`), sw(`data-pv-mark="${k}"`, s[k] ?? def))), 150)}</div>`,
         onMount: (box) => box.addEventListener('click', (ev) => {

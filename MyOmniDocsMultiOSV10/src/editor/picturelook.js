@@ -5,11 +5,12 @@
 import { lineParts } from './tablelook.js';
 import { washed } from './drawnlook.js';
 import { placementOf, placementStyle } from './placement.js';
+import { OUTLINES } from './shapes.js';
 
 const PX = 0.75; // px → pt
 const BEHIND = 100000;
 const round = (v) => Math.round(v * 100) / 100;
-const FIELDS = ['crop', 'rotate', 'flipH', 'flipV', 'unlocked', 'brightness', 'contrast', 'transparency', 'tone', 'border', 'shadow', 'shadowDist', 'form', 'radius', 'saturation', 'glow', 'glowSize', 'reflection', 'key', 'keyNear', 'original', 'relH', 'relV', 'relX', 'relY', 'alignH', 'alignV', 'group', 'order', 'obj'];
+const FIELDS = ['crop', 'rotate', 'flipH', 'flipV', 'unlocked', 'brightness', 'contrast', 'transparency', 'tone', 'border', 'shadow', 'shadowDist', 'form', 'radius', 'saturation', 'glow', 'glowSize', 'reflection', 'key', 'keyNear', 'effect', 'effectAmount', 'cutout', 'original', 'relH', 'relV', 'relX', 'relY', 'alignH', 'alignV', 'group', 'order', 'obj'];
 
 export function objectX(el) {
   try { return el.dataset.ix ? JSON.parse(el.dataset.ix) : {}; } catch { return {}; }
@@ -105,13 +106,20 @@ export function lookStyle(x, [w, h], place) {
   if (line) { css.border = `${round(line.width)}pt ${line.style} ${line.color}`; css['box-sizing'] = 'border-box'; }
   if (x.form === 'round') css['border-radius'] = x.radius > 0 ? `${round(x.radius)}pt` : '10%';
   if (x.form === 'oval') css['border-radius'] = '50%';
+  if (OUTLINES[x.form]) Object.assign(css, { 'mask-image': formMask(OUTLINES[x.form]), 'mask-size': '100% 100%', 'mask-repeat': 'no-repeat' });
   return css;
+}
+
+/** The mask that cuts a picture to an outline of shapes.js (the core writes the same: objx.rs form_mask). */
+export function formMask(path) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21600 21600' preserveAspectRatio='none'><path d='${path}'/></svg>`;
+  return `url('data:image/svg+xml,${svg.replace(/</g, '%3C').replace(/>/g, '%3E').replace(/'/g, '%27').replace(/ /g, '%20')}')`;
 }
 
 /** Writes the look again (after its size or place changed). */
 export function refreshLook(el, x = objectX(el)) {
   const s = el.style;
-  for (const k of ['object-view-box', 'rotate', 'scale', 'filter', '-webkit-box-reflect', 'opacity', 'shape-outside', 'clear', 'mask-image', 'mask-composite']) s.removeProperty(k);
+  for (const k of ['object-view-box', 'rotate', 'scale', 'filter', '-webkit-box-reflect', 'opacity', 'shape-outside', 'clear', 'mask-image', 'mask-composite', 'mask-size', 'mask-repeat']) s.removeProperty(k);
   // (A shape's outline and corners are its own.)
   if (el.tagName === 'IMG') for (const k of ['border', 'box-sizing', 'border-radius']) s.removeProperty(k);
   const place = placementOf(el);

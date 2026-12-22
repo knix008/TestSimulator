@@ -65,6 +65,21 @@ pub struct MailMerge {
     pub current: usize,
     /// Labels: the sheet's id (merge::LABEL_SHEETS). Envelopes: the envelope's id (merge::ENVELOPES).
     pub layout: String,
+    /// The order of the records: by these fields in turn.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sort: Vec<MergeSort>,
+    /// Which column stands for each of the address fields (merge::ADDRESS_FIELDS): [field, column].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<[String; 2]>,
+}
+
+/// One key of a mail merge's sort.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MergeSort {
+    pub field: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub descending: bool,
 }
 
 /// One rule of a mail merge's filter: field, operator (=, <>, <, >, <=, >=, contains, empty, notEmpty), value.
@@ -74,6 +89,9 @@ pub struct MergeFilter {
     pub field: String,
     pub op: String,
     pub value: String,
+    /// Joined to the rule before by Or (else And; And binds first).
+    #[serde(skip_serializing_if = "is_false")]
+    pub or: bool,
 }
 
 /// Restrict editing (a word processor's document protection).
@@ -86,12 +104,24 @@ pub struct Protection {
     pub hash: String,
     pub salt: String,
     pub spin: u32,
+    /// Formatting limited to the styles of `styles` (their ids: p, h1 … or u-… of the document's own).
+    #[serde(skip_serializing_if = "is_false")]
+    pub formatting: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<String>,
 }
 
 impl Protection {
     pub fn is_off(&self) -> bool {
-        self.mode.is_empty()
+        self.mode.is_empty() && !self.formatting
     }
+}
+
+/// The parts anyone (or the people named) may still change in a protected document: an empty field
+/// where each begins (`perm:<id>:<who>`, who: everyone or a name) and where it ends (`perme:<id>`).
+pub fn editable_range(field: &str) -> Option<(&str, &str)> {
+    let rest = field.strip_prefix("perm:")?;
+    Some(rest.split_once(':').unwrap_or((rest, "everyone")))
 }
 
 /// A source for citations and the bibliography (a book, an article, a web page…).
@@ -409,6 +439,29 @@ pub struct Control {
     pub lock_delete: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub lock_edit: bool,
+    /// An older form field (a field with form data, not a content control) in the files that have them.
+    #[serde(skip_serializing_if = "is_false")]
+    pub legacy: bool,
+    /// Such a text field: what may be typed ("": any text; number, date, currentDate, currentTime,
+    /// calculated), how many letters at most (0: any), and its text at first.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text_type: String,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub max_len: u32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub default_text: String,
+    /// Such a check box: how large (pt; 0: as its letters), and whether it is ticked at first.
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub size: f32,
+    #[serde(skip_serializing_if = "is_false")]
+    pub default_checked: bool,
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
 }
 
 impl Default for PageSetup {
@@ -495,6 +548,9 @@ pub enum Block {
         levels: u8,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         label: String,
+        /// Page numbers, leader, links, levels from, TC fields, styles (tocx.rs).
+        #[serde(default, skip_serializing_if = "crate::tocx::TocX::is_default")]
+        x: crate::tocx::TocX,
     },
 }
 
@@ -726,6 +782,9 @@ fn is_zero(value: &f32) -> bool {
 pub struct Change {
     pub author: String,
     pub date: String,
+    /// A move: the name that pairs the text moved away (a deletion) with where it went (an insertion).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub moved: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

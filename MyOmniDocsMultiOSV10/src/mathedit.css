@@ -1,0 +1,81 @@
+/* The equation window's visual editor (src/ui/mathedit.js), its input modes and palettes, and equations
+   shown in their linear form or numbered in the document. */
+.me-editor { position: relative; flex: none; min-height: 92px; max-height: 180px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #111; cursor: text; scrollbar-width: thin; }
+.me-editor.focused { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.me-input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; }
+.me-view { font: 24px/1.25 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif; white-space: nowrap; }
+.me-row { display: inline-flex; align-items: center; min-height: 1.1em; vertical-align: middle; }
+.me-row.me-empty { min-width: 0.7em; height: 1em; border: 1px dashed color-mix(in srgb, var(--accent) 60%, #999); border-radius: 2px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.me-small { font-size: 0.7em; }
+.me-item { display: inline-flex; align-items: center; }
+.me-sel { background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 2px; }
+.me-it { font-style: italic; }
+.me-bin { padding: 0 0.18em; }
+.me-raw { font-family: ui-monospace, monospace; font-size: 0.7em; color: #a33; }
+.me-caret { display: inline-block; width: 0; height: 1.1em; margin: 0 -1px; border-left: 2px solid var(--accent); animation: me-blink 1.06s steps(1) infinite; }
+.me-editor:not(.focused) .me-caret { visibility: hidden; }
+@keyframes me-blink { 50% { opacity: 0; } }
+.me-command { font: 0.7em ui-monospace, monospace; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 3px; padding: 0 2px; }
+.me-stack { display: inline-flex; flex-direction: column; align-items: center; margin: 0 0.12em; font-size: 0.9em; }
+.me-num { display: flex; justify-content: center; padding: 0 0.15em 0.08em; border-bottom: 0.06em solid currentColor; }
+.me-den { display: flex; justify-content: center; padding: 0.08em 0.15em 0; }
+.me-nobar .me-num { border-bottom-color: transparent; }
+.me-skew { align-items: stretch; }
+.me-skew .me-up { align-self: flex-start; }
+.me-skew .me-down { align-self: flex-end; }
+.me-slash { font-size: 1.3em; }
+.me-scr, .me-pre, .me-scripts { display: inline-flex; flex-direction: column; justify-content: center; font-size: 0.72em; line-height: 1; }
+.me-sup { display: flex; min-height: 0.5em; margin-bottom: 0.45em; }
+.me-sub { display: flex; min-height: 0.5em; margin-top: 0.45em; }
+.me-sup:empty, .me-sub:empty { min-height: 0; margin: 0; }
+.me-scr .me-sup:empty + .me-sub, .me-pre .me-sup:empty + .me-sub { margin-top: 1em; }
+.me-sqrt { align-items: stretch; }
+.me-index { align-self: flex-start; margin-right: -0.35em; font-size: 0.8em; }
+.me-radix { display: inline-flex; align-items: flex-end; transform-origin: bottom; }
+.me-radicand { display: inline-flex; align-items: center; padding: 0.08em 0.1em 0 0.05em; border-top: 0.06em solid currentColor; }
+.me-limits { flex-direction: column; justify-content: center; margin: 0 0.1em; }
+.me-over, .me-under { display: flex; justify-content: center; font-size: 0.7em; min-height: 0.2em; }
+.me-bigsym { font-size: 1.45em; line-height: 1.05; }
+.me-int { font-size: 1.6em; margin-right: 0.05em; }
+.me-fname { font-style: normal; padding-right: 0.15em; }
+.me-delim { display: inline-block; transform-origin: center; padding: 0 0.04em; }
+.me-acc, .me-under-acc { flex-direction: column; }
+.me-mark { display: flex; justify-content: center; height: 0.45em; line-height: 0.45em; font-size: 0.8em; }
+.me-mark.me-line { align-self: stretch; height: 0; margin: 0.08em 0; border-top: 0.06em solid currentColor; }
+.me-arrow { font-size: 1.1em; line-height: 0.9; transform: scaleX(1.6); margin: 0 0.4em; }
+.me-grid { display: inline-grid; gap: 0.15em 0.8em; align-items: center; justify-items: center; margin: 0 0.1em; }
+.me-grid.me-left { justify-items: start; }
+.me-text { font-style: normal; font-family: inherit; }
+.me-text .me-it, .me-text .me-item { font-style: normal; }
+.me-font[data-font="mathbf"], .me-font[data-font="boldsymbol"], .me-font[data-font="bm"] { font-weight: 700; }
+.me-font[data-font="mathbb"] { font-family: 'Cambria Math', 'STIX Two Math', serif; text-decoration: underline double; text-underline-offset: -0.35em; }
+.me-font[data-font="mathrm"] .me-it, .me-font[data-font="mathsf"] .me-it, .me-font[data-font="mathtt"] .me-it { font-style: normal; }
+.me-font[data-font="mathcal"], .me-font[data-font="mathscr"] { font-family: cursive; }
+.me-font[data-font="mathsf"] { font-family: sans-serif; }
+.me-font[data-font="mathtt"] { font-family: ui-monospace, monospace; }
+.me-grp { padding: 0 0.02em; }
+
+/* Input modes and the palettes' two rows of tabs. */
+.eq-modes { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
+.eq-modes button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 0.84em; cursor: pointer; white-space: nowrap; }
+.eq-modes button .icon { width: 14px; height: 14px; }
+.eq-modes button:hover { background: var(--hover); color: var(--text); }
+.eq-modes button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.eq-tab { display: inline-flex; align-items: center; gap: 5px; }
+.eq-tab-glyph { display: inline-grid; place-items: center; min-width: 16px; font: 15px/1 'Cambria Math', 'STIX Two Math', serif; color: var(--text); }
+.eq-tab.on .eq-tab-glyph { color: var(--accent); }
+.eq-tabs { flex-direction: column; gap: 3px; }
+.eq-tab-row { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
+.eq-tab-row + .eq-tab-row { padding-top: 3px; border-top: 1px solid var(--border); }
+.eq-sym { font: 19px/1 'Cambria Math', 'STIX Two Math', serif; min-width: 34px; }
+.eq-matrix-size { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 8px; border: 1px dashed var(--border); border-radius: 6px; font-size: 0.84em; color: var(--muted); }
+.eq-matrix-size input { width: 46px; height: 26px; }
+.eq-alt { flex: none; height: 92px; resize: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: 15px/1.5 'Cambria Math', ui-monospace, monospace; outline: none; }
+.eq-alt:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.eq-layout[data-mode="visual"] .eq-source, .eq-layout[data-mode="visual"] .eq-alt,
+.eq-layout[data-mode="tex"] .me-editor, .eq-layout[data-mode="tex"] .eq-alt,
+.eq-layout[data-mode="linear"] .me-editor, .eq-layout[data-mode="linear"] .eq-source,
+.eq-layout[data-mode="script"] .me-editor, .eq-layout[data-mode="script"] .eq-source { display: none; }
+
+/* An equation in the document shown as its linear form, and a numbered display equation. */
+.math .math-linear { font-family: 'Cambria Math', 'STIX Two Math', serif; white-space: pre-wrap; }

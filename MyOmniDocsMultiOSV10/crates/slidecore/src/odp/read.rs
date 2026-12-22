@@ -768,6 +768,15 @@ impl Ctx<'_> {
                 el.diagram = Some(d);
             }
         }
+        if let Some(m) = x.get("model3d") {
+            let mut model: Model3d = serde_json::from_value(m.clone()).unwrap_or_default();
+            model.poster = el.src.take().filter(|_| el.kind == "image");
+            if let Some(bytes) = x.get("file").and_then(|f| f.as_str()).and_then(|f| self.zip.bytes(f)) {
+                el.src = Some(format!("data:model/gltf-binary;base64,{}", util::b64_encode(&bytes)));
+            }
+            el.kind = "model3d".into();
+            el.model3d = Some(model);
+        }
         if x.get("zoom").is_some() {
             if let Some(target) = el.link.take() {
                 el.kind = "zoom".into();
@@ -1097,7 +1106,7 @@ impl Ctx<'_> {
         let mut table = Table::default();
         let theme = self.theme.clone();
         let template = attr(t, "template-name").unwrap_or("");
-        let ours = template == "none" || template.starts_with("medium2-accent") || template.starts_with("light1-accent");
+        let ours = crate::tablestyles::STYLES.iter().any(|s| s.0 == template);
         table.first_row = attr(t, "use-first-row-styles") == Some("true");
         table.band_rows = attr(t, "use-banding-rows-styles") == Some("true");
         table.style = if ours { template.to_string() } else { "none".into() };
@@ -2003,7 +2012,30 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
     let styles = zip.text("styles.xml");
     let meta = zip.text("meta.xml");
-    read_document(&mut zip, &content, styles.as_deref(), meta.as_deref())
+    let mut pres = read_document(&mut zip, &content, styles.as_deref(), meta.as_deref())?;
+    // Fonts kept in the package: the font faces that name a file of it.
+    for xml in [Some(content.as_str()), styles.as_deref()].into_iter().flatten() {
+        let Ok(doc) = util::parse_xml(xml) else { continue };
+        for face in doc.descendants().filter(|n| n.tag_name().name() == "font-face" && n.parent().is_some_and(|p| p.tag_name().name() == "font-face-decls")) {
+            let family = attr(face, "font-family").or_else(|| attr(face, "name")).unwrap_or("").trim_matches(['\'', '"']).to_string();
+            for uri in face.descendants().filter(|n| n.tag_name().name() == "font-face-uri") {
+                let Some(href) = attr(uri, "href").filter(|h| !h.contains("://")) else { continue };
+                let Some(data) = zip.bytes(href.trim_start_matches("./")) else { continue };
+                if let Some(mut font) = crate::fonts::unwrap(&data).filter(|f| !f.packed) {
+                    if !family.is_empty() {
+                        font.name = family.clone();
+                    }
+                    if !pres.fonts.iter().any(|f| f.name == font.name && f.bold == font.bold && f.italic == font.italic) {
+                        pres.fonts.push(font);
+                    }
+                }
+            }
+        }
+    }
+    if !pres.fonts.is_empty() {
+        pres.embed_fonts = "used".into();
+    }
+    Ok(pres)
 }
 
 /// A flat (single XML) presentation.

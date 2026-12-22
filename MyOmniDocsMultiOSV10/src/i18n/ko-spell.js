@@ -10,7 +10,7 @@ export default {
   'spelling.why.word': '사전에 없는 단어입니다.', 'spelling.why.usual': '자주 틀리는 말입니다.', 'spelling.why.deun': '고르는 뜻이면 “-든지”, 지난 일이면 “-던지”로 씁니다.', 'spelling.why.nida': '“-ㅂ니다, -습니다”로 씁니다.',
   'spelling.why.lge': '“-ㄹ게, -ㄹ걸”은 된소리로 적지 않습니다.', 'spelling.why.doe': '“되어”로 풀어 쓸 수 있으면 “돼”, 아니면 “되”로 씁니다.', 'spelling.why.an': '“안”은 “아니”, “않-”은 “아니하-”의 준말입니다.',
   'spelling.why.apart': '띄어 씁니다.', 'spelling.why.twice': '같은 단어가 두 번 이어집니다.', 'spelling.why.have': '“could have”처럼 have를 씁니다.',
-  'spelling.slidePlace': '슬라이드 {n}', 'spelling.slideNotes': '슬라이드 {n} 노트', 'spelling.shapePlace': '{sheet}, 도형',
+  'spelling.slidePlace': '슬라이드 {n}', 'spelling.slideNotes': '슬라이드 {n} 노트', 'spelling.shapePlace': '{sheet}, 도형', 'spelling.pdfComment': '{n}쪽 메모', 'spelling.pdfField': '양식 필드 {name}', 'spelling.pdfPage': '{n}쪽 본문',
   'settings.spellEngine': '검사 방법', 'settings.spellEngine.app': '프로그램 사전 (한국어·영어)', 'settings.spellEngine.system': '시스템 맞춤법 검사기', 'settings.spellEngineTip': '프로그램 사전은 물결선과 맞춤법 검사 창에 함께 쓰입니다',
   'settings.spellLanguages': '검사할 언어', 'settings.spellLanguages.both': '한국어와 영어', 'settings.spellLanguages.ko': '한국어', 'settings.spellLanguages.en': '영어',
   'settings.spellCapitals': '대문자로만 쓴 단어도 검사', 'settings.userWords': '사용자 사전', 'settings.userWordsHint': '한 줄에 한 단어씩',

@@ -24,6 +24,9 @@ pub fn washed(brightness: f32, contrast: f32, tone: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImageX {
+    /// Hidden (the selection pane's eye): kept in the document, not shown or printed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// Cut away at the top, right, bottom and left, % of the picture.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub crop: Vec<f32>,
@@ -56,7 +59,8 @@ pub struct ImageX {
     pub shadow: String,
     #[serde(skip_serializing_if = "zero")]
     pub shadow_dist: f32,
-    /// The outline's form: "" (straight corners), round, oval.
+    /// The outline's form: "" (straight corners), round, oval, or a shape it is cut to (a kind of
+    /// shapes.rs OUTLINES: star, heart, triangle …).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub form: String,
     /// How round the corners of a round one are (pt; 0: a tenth of its sides).
@@ -78,7 +82,18 @@ pub struct ImageX {
     pub key: String,
     #[serde(skip_serializing_if = "zero")]
     pub key_near: f32,
-    /// The picture as it was before a colour was taken out (a data address; "": the picture itself).
+    /// An artistic effect drawn into the picture (pencilSketch, lineDrawing, blur …; `original` keeps the
+    /// picture without it), and how strong (1‥100; 0: the usual).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effect: String,
+    #[serde(skip_serializing_if = "zero")]
+    pub effect_amount: f32,
+    /// The background taken out of the picture (`original` keeps it): how it was found
+    /// ({ near, soft, holes, marks }, as the editor's remove-background tool takes them).
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    pub cutout: serde_json::Value,
+    /// The picture as it was before a colour, its background or an effect was taken out or drawn in (a
+    /// data address; "": the picture itself).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub original: String,
     /// What a picture behind or in front of the text is placed by: "" (the column and its paragraph),
@@ -105,6 +120,36 @@ pub struct ImageX {
     /// Its margins, lines, fills, geometry, caption and the data a format keeps with it (drawx.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub obj: Option<Box<crate::drawx::ObjX>>,
+}
+
+/// The kinds a picture can be cut to that the DrawingML presets name otherwise than shapes.rs PRESETS.
+const FORM_PRESETS: [(&str, &str); 8] = [
+    ("triangle", "triangle"),
+    ("diamond", "diamond"),
+    ("arrow", "rightArrow"),
+    ("star", "star5"),
+    ("callout", "wedgeRoundRectCallout"),
+    ("hexagon", "hexagon"),
+    ("heart", "heart"),
+    ("cloud", "cloud"),
+];
+
+/// The DrawingML preset of a picture cut to the shape `form` (None: not a shape of ours).
+pub fn form_preset(form: &str) -> Option<&'static str> {
+    crate::shapes::outline(form)?;
+    FORM_PRESETS.iter().find(|(k, _)| *k == form).map(|(_, p)| *p).or_else(|| crate::shapes::PRESETS.iter().find(|(k, _, _)| *k == form).map(|(_, _, p)| *p))
+}
+
+/// The shape a picture is cut to from its DrawingML preset (None: none of ours).
+pub fn preset_form(prst: &str) -> Option<&'static str> {
+    FORM_PRESETS.iter().find(|(_, p)| *p == prst).map(|(k, _)| *k).or_else(|| crate::shapes::PRESETS.iter().find(|(_, _, p)| *p == prst).map(|(k, _, _)| *k)).filter(|k| crate::shapes::outline(k).is_some())
+}
+
+/// The mask that cuts a picture to an outline (21600 × 21600, stretched over the picture). The editor
+/// writes the same (src/editor/picturelook.js formMask).
+pub fn form_mask(path: &str) -> String {
+    let svg = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21600 21600' preserveAspectRatio='none'><path d='{path}'/></svg>");
+    format!("url('data:image/svg+xml,{}')", svg.replace('<', "%3C").replace('>', "%3E").replace('\'', "%27").replace(' ', "%20"))
 }
 
 /// Our extension of a drawing's properties in a .docx file.
@@ -220,7 +265,11 @@ impl ImageX {
             "round" if self.radius > 0.0 => out.push_str(&format!("border-radius:{}pt;", round2(self.radius))),
             "round" => out.push_str("border-radius:10%;"),
             "oval" => out.push_str("border-radius:50%;"),
-            _ => {}
+            form => {
+                if let Some(path) = crate::shapes::outline(form) {
+                    out.push_str(&format!("mask-image:{};mask-size:100% 100%;mask-repeat:no-repeat;", form_mask(path)));
+                }
+            }
         }
         out
     }
@@ -284,7 +333,7 @@ impl ImageX {
                 format!(r#"<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {}"/></a:avLst></a:prstGeom>"#, (part * 100_000.0).round())
             }
             "oval" => r#"<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>"#.into(),
-            _ => r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#.into(),
+            form => format!(r#"<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>"#, form_preset(form).unwrap_or("rect")),
         }
     }
 
@@ -431,7 +480,8 @@ impl ImageX {
         x.form = match child(sp, "prstGeom").and_then(|g| attr(g, "prst")) {
             Some("roundRect") => "round",
             Some("ellipse") => "oval",
-            _ => "",
+            Some(prst) => preset_form(prst).unwrap_or(""),
+            None => "",
         }
         .into();
         // How round: a part of the shorter side (a tenth is the usual of ours).

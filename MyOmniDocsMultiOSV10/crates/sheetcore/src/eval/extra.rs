@@ -593,10 +593,21 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
         "DATESTRING" => texted(ctx, args, &|a| date_text(to_num(&a[0])?)),
         "WON" => texted(ctx, args, &|a| money(a, "₩")),
         "YEN" => texted(ctx, args, &|a| money(a, "¥")),
+        // The phonetic guides of the cells (their text where they have none), row by row.
         "PHONETIC" => match ctx.eval(&args[0]) {
-            V::Ref(r) => match ctx.cell(r.sheet, r.rect.r1, r.rect.c1) {
-                V::Str(s) => V::Str(s),
-                _ => V::str(""),
+            V::Ref(r) => match ctx.doc.sheets.get(r.sheet) {
+                Some(sheet) => {
+                    let mut out = String::new();
+                    for row in r.rect.r1..=r.rect.r2.min(r.rect.r1 + 10_000) {
+                        for col in r.rect.c1..=r.rect.c2.min(r.rect.c1 + 1_000) {
+                            if let V::Str(_) = ctx.cell(r.sheet, row, col) {
+                                out.push_str(&crate::calcx::phonetic_text(sheet, row, col));
+                            }
+                        }
+                    }
+                    V::Str(out.into())
+                }
+                None => V::Err(ErrKind::Ref),
             },
             V::Err(e) => V::Err(e),
             _ => V::Err(ErrKind::NA),

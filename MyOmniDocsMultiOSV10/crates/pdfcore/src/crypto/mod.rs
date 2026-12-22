@@ -20,7 +20,7 @@ pub use envelope::{can_seal, seal, unseal};
 pub use keys::PrivKey;
 pub use rng::Rng;
 pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token, ChainCheck};
-pub use x509::{cert_info, create_cert_with};
+pub use x509::{cert_info, create_cert_typed, CertInfo};
 #[cfg(test)]
 pub use x509::create_self_signed;
 #[cfg(test)]

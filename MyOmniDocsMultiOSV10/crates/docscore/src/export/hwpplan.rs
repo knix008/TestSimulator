@@ -43,6 +43,9 @@ pub struct CharPr {
     pub spacing: i8,
     /// Hollow letters.
     pub outline: bool,
+    /// Raised (양각) or cut-in (음각) letters.
+    pub emboss: bool,
+    pub engrave: bool,
     /// A shadow: colour and offsets (% of the size).
     pub shadow: Option<((u8, u8, u8), i8, i8)>,
     /// The font of Latin letters (`font`: of Hangul and the rest).
@@ -388,6 +391,8 @@ impl Plan {
                 spacing: 0,
                 outline: false,
                 shadow: None,
+                emboss: false,
+                engrave: false,
                 latin: font,
                 scale: 100,
                 offset: 0,
@@ -584,6 +589,8 @@ impl Plan {
         }
         let effect = crate::effects::Effect::parse(&marks.effect);
         pr.outline = effect.outline.is_some();
+        pr.emboss = effect.relief == "emboss";
+        pr.engrave = effect.relief == "engrave";
         if let Some((color, x, y, _)) = &effect.shadow {
             let part = |v: f32| (v / (pr.height as f32 / 100.0).max(1.0) * 100.0).round().clamp(-48.0, 50.0) as i8;
             pr.shadow = Some((rgb(color).unwrap_or((0xB2, 0xB2, 0xB2)), part(*x), part(*y)));

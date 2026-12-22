@@ -20,6 +20,7 @@ import { t } from '../i18n.js';
 // chart.js imports this module back, so nothing here reads chart.js's exports while the module loads.
 import { CHART_COLORS, niceAxis } from './chart.js';
 import { drawSurface, isSurface, surfaceBands, SURFACE_KINDS } from './surface.js';
+import { draw3D, drawPie3D, drawOfPie, drawFilledMap } from './chartplus.js';
 
 const BASIC_KINDS = ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'lineMarkers', 'area', 'areaStacked', 'pie', 'doughnut', 'scatter', 'radar'];
 
@@ -27,7 +28,10 @@ export const EXTRA_KINDS = [
   'columnPercent', 'barPercent', 'lineStacked', 'linePercent', 'areaPercent', 'combo', 'stockHLC', 'stockOHLC', 'histogram', 'pareto',
   'boxWhisker', 'waterfall', 'funnel', 'treemap', 'sunburst', 'bubble', 'radarFilled', 'heatmap', 'pieExploded',
   ...SURFACE_KINDS,
+  'filledMap', 'pieOfPie', 'barOfPie', 'stockVHLC', 'stockVOHLC', 'column3D', 'bar3D', 'line3D', 'area3D', 'pie3D',
 ];
+/** The kinds drawn in three dimensions (turned with view3d). */
+export const KINDS_3D = ['column3D', 'bar3D', 'line3D', 'area3D', 'pie3D'];
 /** Every kind the spreadsheet offers. */
 export const SHEET_CHART_KINDS = [...BASIC_KINDS, ...EXTRA_KINDS];
 export const TRENDLINES = ['linear', 'exponential', 'logarithmic', 'polynomial', 'power', 'movingAverage'];
@@ -285,7 +289,7 @@ export function chartxSvg(chart, width, height, opts = {}) {
     top += big * 1.56;
   }
   const done = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${escapeHtml(font)}">${P.join('')}</svg>`;
-  const pieLike = ['pie', 'doughnut', 'pieExploded'].includes(kind);
+  const pieLike = ['pie', 'doughnut', 'pieExploded', 'pieOfPie', 'barOfPie', 'pie3D'].includes(kind);
   const levels = chart.computed?.levels ?? (categories.length ? [categories] : []);
   // The legend.
   let items;
@@ -300,7 +304,7 @@ export function chartxSvg(chart, width, height, opts = {}) {
   } else if (pieLike) items = categories.map((c, i) => ({ name: c || String(i + 1), color: so[0]?.points?.[i] ?? chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'treemap' || kind === 'sunburst') items = [...new Set(levels[0] ?? [])].map((c, i) => ({ name: c, color: chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'waterfall') items = [['increase', '#70ad47'], ['decrease', '#c00000'], ['total', '#4472c4']].map(([n, c]) => ({ name: (opts.words ?? {})[n] ?? t(`sheet.chx.${n}`, null, n), color: c }));
-  else if (kind === 'histogram' || kind === 'pareto' || kind.startsWith('stock') || kind === 'heatmap' || kind === 'funnel') items = [];
+  else if (kind === 'histogram' || kind === 'pareto' || kind.startsWith('stock') || kind === 'heatmap' || kind === 'funnel' || kind === 'filledMap') items = [];
   else if (kind === 'bubble') items = series.filter((_, i) => i % 2 === 0).map((s) => ({ name: s.name || `Series ${s.index + 1}`, color: s.color }));
   else items = series.map((s, i) => ({ name: s.name || `Series ${i + 1}`, color: s.color }));
   const legendPos = chart.legend ?? 'right';
@@ -327,6 +331,10 @@ export function chartxSvg(chart, width, height, opts = {}) {
   const box = { left, right, top, bottom };
   const cx = { P, fs, tp, sizeOf, fontOf, lettersOf, text, grid, labels, axes, chart, series, categories, count, kind, box, words: opts.words ?? {} };
   if (kind === 'pie' || kind === 'doughnut' || kind === 'pieExploded') drawPie(cx);
+  else if (kind === 'pie3D') drawPie3D(cx, HELP);
+  else if (kind === 'pieOfPie' || kind === 'barOfPie') drawOfPie(cx, HELP);
+  else if (kind === 'filledMap') drawFilledMap(cx, HELP);
+  else if (['column3D', 'bar3D', 'line3D', 'area3D'].includes(kind)) draw3D(cx, HELP);
   else if (kind === 'radar' || kind === 'radarFilled') drawRadar(cx);
   else if (kind === 'funnel') drawFunnel(cx);
   else if (kind === 'treemap') drawTreemap(cx, levels);
@@ -585,7 +593,9 @@ function drawAxes(cx) {
   } else if (kind === 'waterfall') {
     special = { kind: 'waterfall' };
   } else if (kind.startsWith('stock')) {
-    special = { kind: 'stock', ohlc: kind === 'stockOHLC' };
+    // With volume: the first series is the volume, in columns on the first axis; the prices go on the second.
+    special = { kind: 'stock', ohlc: /OHLC$/.test(kind), volume: /^stockV/.test(kind) };
+    if (special.volume) layers.push({ s: series[0], type: 'column', secondary: false });
   } else if (kind === 'bubble') {
     for (let i = 0; i < series.length; i += 2) layers.push({ s: series[i], size: series[i + 1]?.values ?? [], type: 'bubble', secondary: Boolean(series[i].opt.secondary) });
   } else {
@@ -597,7 +607,7 @@ function drawAxes(cx) {
     const vals = [];
     if (special?.kind === 'box') series.forEach((s) => s.values.slice(0, count).forEach((v) => { if (v !== null) vals.push(v); }));
     else if (special?.kind === 'waterfall') { let run = 0; series[0].values.slice(0, count).forEach((v, i) => { if ((chart.totals ?? []).includes(i)) run = v ?? 0; else run += v ?? 0; vals.push(run); }); }
-    else if (special?.kind === 'stock') series.forEach((s) => s.values.forEach((v) => { if (v !== null) vals.push(v); }));
+    else if (special?.kind === 'stock') series.forEach((s, k) => { if (special.volume && (k === 0) === sec) return; s.values.forEach((v) => { if (v !== null) vals.push(v); }); });
     const ls = layers.filter((l) => l.secondary === sec);
     if (stacked && !special) {
       for (let i = 0; i < n; i += 1) {
@@ -615,10 +625,10 @@ function drawAxes(cx) {
     return vals.length ? [Math.min(...vals), Math.max(...vals)] : null;
   };
   const r1 = rangeOf(false) ?? [0, 1];
-  const r2 = layers.some((l) => l.secondary) ? rangeOf(true) ?? [0, 1] : null;
+  const r2 = layers.some((l) => l.secondary) || special?.volume ? rangeOf(true) ?? [0, 1] : null;
   const vOpt = axes.value ?? {};
-  const ax1 = makeAxis(r1[0], r1[1], percent ? { ...vOpt, max: vOpt.max ?? 100 } : vOpt, !special || special.kind === 'waterfall');
-  const ax2 = r2 ? makeAxis(r2[0], r2[1], layers.some((l) => l.pct) ? { max: 100, ...(axes.secondary ?? {}) } : axes.secondary ?? {}) : null;
+  const ax1 = makeAxis(r1[0], r1[1], percent ? { ...vOpt, max: vOpt.max ?? 100 } : vOpt, !special || special.kind === 'waterfall' || Boolean(special.volume));
+  const ax2 = r2 ? makeAxis(r2[0], r2[1], layers.some((l) => l.pct) ? { max: 100, ...(axes.secondary ?? {}) } : axes.secondary ?? {}, !special?.volume) : null;
   const pctFmt = percent ? (v) => `${short(v)}%` : null;
   const lab1 = (v) => (pctFmt ? pctFmt(v) : fmtNum(v, ax1.numFmt));
   const lab2 = (v) => (layers.some((l) => l.pct && l.secondary) ? `${short(v)}%` : fmtNum(v, ax2?.numFmt));
@@ -729,18 +739,29 @@ function drawAxes(cx) {
     return;
   }
   if (special?.kind === 'stock') {
-    const get = (k) => series[k]?.values ?? [];
+    const at = special.volume ? 1 : 0;
+    const get = (k) => series[k + at]?.values ?? [];
     const [o, hi, lo, cl] = special.ohlc ? [get(0), get(1), get(2), get(3)] : [null, get(0), get(1), get(2)];
+    const pax = special.volume && ax2 ? ax2 : ax1;
+    if (special.volume) {
+      const bw = band * 0.6;
+      for (let i = 0; i < n; i += 1) {
+        const v = series[0].values[i];
+        if (v === null || v === undefined) continue;
+        const a = vpos(ax1, Math.max(ax1.min, 0)); const b = vpos(ax1, Math.min(ax1.max, v));
+        P.push(`<rect class="chart-volume" x="${f1(cpos(i) - bw / 2)}" y="${f1(Math.min(a, b))}" width="${f1(bw)}" height="${f1(Math.max(0.5, Math.abs(a - b)))}" fill="${series[0].color}" fill-opacity="0.75"/>`);
+      }
+    }
     for (let i = 0; i < n; i += 1) {
       const c = cpos(i);
-      if (hi[i] !== null && lo[i] !== null && hi[i] !== undefined) P.push(`<line x1="${f1(c)}" y1="${f1(vpos(ax1, hi[i]))}" x2="${f1(c)}" y2="${f1(vpos(ax1, lo[i]))}" stroke="${text}" stroke-width="1.2"/>`);
+      if (hi[i] !== null && lo[i] !== null && hi[i] !== undefined) P.push(`<line x1="${f1(c)}" y1="${f1(vpos(pax, hi[i]))}" x2="${f1(c)}" y2="${f1(vpos(pax, lo[i]))}" stroke="${text}" stroke-width="1.2"/>`);
       if (o && o[i] !== null && cl[i] !== null && o[i] !== undefined) {
         const up = cl[i] >= o[i];
-        const a = vpos(ax1, o[i]); const b = vpos(ax1, cl[i]);
+        const a = vpos(pax, o[i]); const b = vpos(pax, cl[i]);
         const bw = band * 0.5;
         P.push(`<rect x="${f1(c - bw / 2)}" y="${f1(Math.min(a, b))}" width="${f1(bw)}" height="${f1(Math.max(1, Math.abs(a - b)))}" fill="${up ? '#ffffff' : '#404040'}" stroke="${text}"/>`);
       } else if (cl[i] !== null && cl[i] !== undefined) {
-        const y = vpos(ax1, cl[i]);
+        const y = vpos(pax, cl[i]);
         P.push(`<line x1="${f1(c)}" y1="${f1(y)}" x2="${f1(c + band * 0.25)}" y2="${f1(y)}" stroke="${text}" stroke-width="2"/>`);
       }
     }
@@ -881,6 +902,9 @@ function drawAxes(cx) {
     }
   }
 }
+
+/** What chartplus.js draws with. */
+const HELP = { f1, shade, labelText, makeAxis, textW, fmtNum, t, escapeHtml };
 
 /** The upper and the right side of a column that looks deep. */
 function columnDepth({ x, y, w, h }, d, color) {

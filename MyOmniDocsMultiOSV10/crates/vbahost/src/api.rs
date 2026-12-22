@@ -11,6 +11,9 @@
 //!   vba.resume { id, budget, step?, forms? } · vba.answer { id, answer, budget } · vba.stop { id } → a reply
 //!   vba.form   { id, form, what, budget }          → a reply (a form beside the document)
 //!   vba.close  { id }
+//!   vba.addinInfo { name, data }                → { name, modules, functions } (an add-in: .xlam/.xlsm/.xlsb, a vbaProject.bin or a .bas module)
+//!   vba.functions { book, data?, addins }       → { functions, delta } (the cells' functions: the workbook's and its add-ins')
+//!              `addins` [{ name, data }] may also be given to vba.load.
 //!
 //! A reply: { status: more|ask|paused|done|failed|idle, ask?, error?, output?, module?, line?, locals?,
 //! forms?, delta? | model? | pres?, selection?, message?, wishes? }. The page asks again while the
@@ -180,6 +183,25 @@ fn run(method: &str, args: &Json) -> Res {
             Ok(json!({ "controls": f.controls.iter().map(forms::Control::spec).collect::<Vec<_>>() }))
         }
         "vba.sync" => sync(args),
+        "vba.addinInfo" => {
+            let sources = addin_modules(text(args, "name").unwrap_or("addin"), &bytes(args)?)?;
+            let names = function_names(&sources);
+            Ok(json!({ "name": text(args, "name").unwrap_or(""), "modules": sources.iter().map(|s| s.name.clone()).collect::<Vec<_>>(), "functions": names }))
+        }
+        "vba.functions" => {
+            let book = args["book"].as_u64().ok_or("vba: no book")? as u32;
+            let (mut sources, code_page, modules) = match args["data"].as_str().filter(|d| !d.is_empty()) {
+                Some(_) => {
+                    let p = project(args)?;
+                    let sources: Vec<Source> = p.modules.iter().map(|m| Source { name: m.name.clone(), kind: m.kind, source: m.source.clone() }).collect();
+                    (sources, p.code_page, documents(&p))
+                }
+                None => (Vec::new(), 1252, Vec::new()),
+            };
+            sources.extend(addin_sources(args, &sources));
+            let functions = udf::register(book, &sources, code_page, &modules);
+            Ok(json!({ "functions": functions, "delta": recalculated(book) }))
+        }
         "vba.load" => load(args),
         "vba.close" => {
             if let Some(s) = SESSIONS.with(|s| s.borrow_mut().remove(args["id"].as_str().unwrap_or(""))) {
@@ -290,7 +312,9 @@ fn load(args: &Json) -> Res {
             let mut h = SheetHost::new();
             h.modules = documents(&p);
             if args["functions"].as_bool().unwrap_or(false) {
-                functions = udf::register(book, &sources, p.code_page, &h.modules);
+                let mut all: Vec<Source> = sources.iter().map(|s| Source { name: s.name.clone(), kind: s.kind, source: s.source.clone() }).collect();
+                all.extend(addin_sources(args, &sources));
+                functions = udf::register(book, &all, p.code_page, &h.modules);
             }
             let mut d = Desk::new(h);
             d.slots[0].book = Some(book);
@@ -344,18 +368,78 @@ fn load(args: &Json) -> Res {
     let mut reply = reply;
     if !reply["functions"].as_array().is_none_or(Vec::is_empty) {
         // The cells that call them have their values now.
-        let book = args["book"].as_u64().unwrap_or(0) as u32;
-        reply["delta"] = sheetcore::api::with_workbook(book, |wb| {
-            let before = wb.doc.clone();
-            let styles = wb.styles.list.len();
-            wb.recalc_all();
-            if wb.doc == before { Json::Null } else { sheetcore::json::delta(wb, &before, styles, None, false) }
-        }).unwrap_or(Json::Null);
+        reply["delta"] = recalculated(args["book"].as_u64().unwrap_or(0) as u32);
     }
     let program: Rc<Program> = Rc::new(program);
     let s = Session { app, machine: Machine::new(program), keeps: vec![Keep::default()], front: 0, told: 0, forms: Json::Array(vec![]), modules };
     SESSIONS.with(|all| all.borrow_mut().insert(id, s));
     Ok(reply)
+}
+
+/// A workbook calculated again: the delta, or null when nothing changed.
+fn recalculated(book: u32) -> Json {
+    sheetcore::api::with_workbook(book, |wb| {
+        let before = wb.doc.clone();
+        let styles = wb.styles.list.len();
+        wb.recalc_all();
+        if wb.doc == before { Json::Null } else { sheetcore::json::delta(wb, &before, styles, None, false) }
+    })
+    .unwrap_or(Json::Null)
+}
+
+/// The standard modules of an add-in: a package with a macro project (.xlam, .xlsm, .xlsb), a project itself
+/// (vbaProject.bin) or the text of an exported module (.bas).
+pub fn addin_modules(name: &str, data: &[u8]) -> Result<Vec<Source>, String> {
+    let project = |bin: &[u8]| -> Result<Vec<Source>, String> {
+        let p = Project::read(bin)?;
+        Ok(p.modules.iter().filter(|m| m.kind == ModuleKind::Module).map(|m| Source { name: m.name.clone(), kind: m.kind, source: m.source.clone() }).collect())
+    };
+    if data.starts_with(b"PK") {
+        let mut zip = sheetcore::util::ZipIn::open(data)?;
+        let path = zip.names().into_iter().find(|n| n.to_ascii_lowercase().ends_with("vbaproject.bin")).ok_or("vba: the add-in has no macros")?;
+        return project(&zip.bytes(&path).unwrap_or_default());
+    }
+    if data.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        return project(data);
+    }
+    let text = String::from_utf8(data.to_vec()).unwrap_or_else(|_| data.iter().map(|&b| b as char).collect());
+    let own = text.lines().find_map(|l| l.trim().strip_prefix("Attribute VB_Name").map(|r| r.trim_start_matches([' ', '=']).trim().trim_matches('"').to_string()));
+    let stem = name.rsplit(['/', '\\']).next().unwrap_or(name).split('.').next().unwrap_or("AddIn").chars().filter(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+    let module = own.filter(|n| !n.is_empty()).unwrap_or(if stem.is_empty() { "AddIn".into() } else { stem });
+    if !text.to_ascii_lowercase().contains("function") && !text.to_ascii_lowercase().contains("sub") {
+        return Err("vba: the add-in has no macros".into());
+    }
+    Ok(vec![Source { name: module, kind: ModuleKind::Module, source: text }])
+}
+
+/// The public functions modules define (upper case).
+fn function_names(sources: &[Source]) -> Vec<String> {
+    let program = compile(sources, 1252, &crate::sheet::SheetHost::new());
+    let mut out: Vec<String> = program.modules.iter().flat_map(|m| m.procs.iter().filter(|p| p.kind == ProcKind::Function && !p.private).map(|p| p.name.to_string())).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The modules of the add-ins in `args["addins"]`, renamed where a module of the workbook (or another add-in) has the name.
+fn addin_sources(args: &Json, taken: &[Source]) -> Vec<Source> {
+    let mut names: HashSet<String> = taken.iter().map(|s| s.name.to_ascii_lowercase()).collect();
+    let mut out = Vec::new();
+    for a in args["addins"].as_array().into_iter().flatten() {
+        let Some(data) = a["data"].as_str().and_then(|d| b64().decode(d).ok()) else { continue };
+        let Ok(list) = addin_modules(a["name"].as_str().unwrap_or("addin"), &data) else { continue };
+        for mut s in list {
+            let base = s.name.clone();
+            let mut n = 1;
+            while names.contains(&s.name.to_ascii_lowercase()) {
+                n += 1;
+                s.name = format!("{base}{n}");
+            }
+            names.insert(s.name.to_ascii_lowercase());
+            out.push(s);
+        }
+    }
+    out
 }
 
 /// The shortcuts of macros (a hidden attribute holds the letter): name in lower case → "Ctrl+M".

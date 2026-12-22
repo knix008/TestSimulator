@@ -1,12 +1,12 @@
 //! What fields do by themselves: formats, limits and calculations. Files keep them as calls of a fixed set
-//! of script functions (and a simplified notation for formulas); exactly those are read and written here,
-//! no script is ever run.
+//! of script functions (and a simplified notation for formulas), read and written here as settings; any
+//! other script is kept as it is (kind `custom`) and run by [`crate::scripts`].
 
 use crate::obj::{decode_text, fmt_num, name, text, Dict, Model, Obj};
 use serde_json::{json, Value};
 
 /// The script under one of a field's triggers (`F` format, `V` validate, `C` calculate, `K` keystroke).
-fn script(m: &Model, d: &Dict, key: &str) -> Option<String> {
+pub(crate) fn script(m: &Model, d: &Dict, key: &str) -> Option<String> {
     let a = d.get("AA").and_then(|o| m.rdict(o))?.get(key).and_then(|o| m.rdict(o))?;
     if !a.is_type("S", "JavaScript") {
         return None;
@@ -151,12 +151,11 @@ fn quoted(s: &str) -> String {
 
 const OPS: [(&str, &str); 5] = [("sum", "SUM"), ("product", "PRD"), ("average", "AVG"), ("minimum", "MIN"), ("maximum", "MAX")];
 
-/// A field's `format`, `validate` and `calculate` as JSON; `script: true` when it has others, which are
-/// kept but not run.
+/// A field's `format`, `validate` and `calculate` as JSON; scripts of their own are kind `custom` with the
+/// script (`format` has `format` and `keystroke`).
 pub fn read(m: &Model, d: &Dict) -> Value {
     let mut v = json!({});
-    let mut other = false;
-    if let Some(js) = script(m, d, "F") {
+    if let Some(js) = script(m, d, "F").or_else(|| script(m, d, "K").map(|_| String::new())) {
         let num = |a: &[Arg], i: usize| a.get(i).map_or(0.0, |x| x.num()) as i64;
         let first = |a: &[Arg]| a.first().map(|x| x.str()).unwrap_or_default();
         if let Some(a) = call_args(&js, "AFNumber_Format") {
@@ -178,7 +177,7 @@ pub fn read(m: &Model, d: &Dict) -> Value {
         } else if let Some(a) = call_args(&js, "AFSpecial_Format") {
             v["format"] = json!({ "kind": "special", "which": SPECIAL.get(num(&a, 0) as usize).unwrap_or(&"zip") });
         } else {
-            other = true;
+            v["format"] = json!({ "kind": "custom", "format": js, "keystroke": script(m, d, "K").unwrap_or_default() });
         }
     }
     if let Some(js) = script(m, d, "V") {
@@ -186,7 +185,7 @@ pub fn read(m: &Model, d: &Dict) -> Value {
             Some(a) if a.len() >= 4 => {
                 v["validate"] = json!({ "min": a[0].truth().then(|| a[1].num()), "max": a[2].truth().then(|| a[3].num()) });
             }
-            _ => other = true,
+            _ => v["validate"] = json!({ "kind": "custom", "script": js }),
         }
     }
     if let Some(js) = script(m, d, "C") {
@@ -200,11 +199,8 @@ pub fn read(m: &Model, d: &Dict) -> Value {
         } else if let Some(f) = js.split_once("BVCALC").and_then(|(_, r)| r.split_once("EVCALC")).map(|x| x.0.trim()) {
             v["calculate"] = json!({ "kind": "formula", "formula": f });
         } else {
-            other = true;
+            v["calculate"] = json!({ "kind": "custom", "script": js });
         }
-    }
-    if other {
-        v["script"] = json!(true);
     }
     v
 }
@@ -219,9 +215,22 @@ pub fn write(m: &mut Model, obj: u32, v: &Value) -> Result<(), String> {
     let Some(d) = m.dict(obj) else { return Ok(()) };
     let mut aa = d.get("AA").and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
     let js = |s: String| Dict::new().with("S", name("JavaScript")).with("JS", text(&s));
+    let own = |x: &Value, k: &str| -> Result<String, String> {
+        let s = x.get(k).and_then(|s| s.as_str()).unwrap_or("").to_string();
+        crate::js::parse::Parser::program(&s).map_err(|e| format!("{k}: {e}"))?;
+        Ok(s)
+    };
     if let Some(f) = v.get("format") {
         aa.remove("F");
         aa.remove("K");
+        if f.get("kind").and_then(|k| k.as_str()) == Some("custom") {
+            for (k, key) in [("format", "F"), ("keystroke", "K")] {
+                let s = own(f, k)?;
+                if !s.trim().is_empty() {
+                    aa.set(key, js(s));
+                }
+            }
+        }
         let n = |k: &str, hi: i64| f.get(k).and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, hi);
         let pattern = |def: &str| f.get("pattern").and_then(|p| p.as_str()).filter(|p| !p.is_empty()).unwrap_or(def).to_string();
         let pair = match f.get("kind").and_then(|k| k.as_str()).unwrap_or("none") {
@@ -254,7 +263,12 @@ pub fn write(m: &mut Model, obj: u32, v: &Value) -> Result<(), String> {
     if let Some(r) = v.get("validate") {
         aa.remove("V");
         let (lo, hi) = (r.get("min").and_then(|x| x.as_f64()), r.get("max").and_then(|x| x.as_f64()));
-        if lo.is_some() || hi.is_some() {
+        if r.get("kind").and_then(|k| k.as_str()) == Some("custom") {
+            let s = own(r, "script")?;
+            if !s.trim().is_empty() {
+                aa.set("V", js(s));
+            }
+        } else if lo.is_some() || hi.is_some() {
             aa.set("V", js(format!("AFRange_Validate({}, {}, {}, {});", lo.is_some(), fmt_num(lo.unwrap_or(0.0)), hi.is_some(), fmt_num(hi.unwrap_or(0.0)))));
         }
     }
@@ -266,6 +280,11 @@ pub fn write(m: &mut Model, obj: u32, v: &Value) -> Result<(), String> {
             let t = c.get("formula").and_then(|f| f.as_str()).unwrap_or("").trim().replace("EVCALC", "");
             let e = parse(&t)?;
             aa.set("C", js(format!("/** BVCALC {t} EVCALC **/ event.value = {};", e.script())));
+        } else if kind == "custom" {
+            let s = own(c, "script")?;
+            if !s.trim().is_empty() {
+                aa.set("C", js(s));
+            }
         } else if let Some(op) = OPS.iter().find(|o| o.0 == kind) {
             let fields: Vec<String> = c.get("fields").and_then(|f| f.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).map(quoted).collect()).unwrap_or_default();
             if fields.is_empty() {
@@ -360,7 +379,7 @@ fn pieces(p: &str) -> Vec<(char, usize)> {
 }
 
 /// Year, month, day, hour, minute, second read from what was typed for a pattern (or an ISO date).
-fn when(s: &str, pattern: &str) -> Option<[i64; 6]> {
+pub(crate) fn when(s: &str, pattern: &str) -> Option<[i64; 6]> {
     let low = s.to_lowercase();
     let mut vals: Vec<(i64, usize)> = Vec::new();
     for part in low.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()) {
@@ -430,7 +449,7 @@ fn weekday(y: i64, m: i64, d: i64) -> usize {
     (y + y / 4 - y / 100 + y / 400 + t[(m - 1) as usize] + d).rem_euclid(7) as usize
 }
 
-fn print_date(t: [i64; 6], pattern: &str) -> String {
+pub(crate) fn print_date(t: [i64; 6], pattern: &str) -> String {
     let mut s = String::new();
     for (c, n) in pieces(pattern) {
         let (mo, wd) = (MONTHS[(t[1] - 1) as usize], DAYS[weekday(t[0], t[1], t[2])]);
@@ -494,6 +513,18 @@ pub fn shown(behaviour: &Value, value: &str) -> String {
     }
 }
 
+/// Whether what is being typed can still become a value of the format (keystrokes before the end).
+pub fn typing(behaviour: &Value, partial: &str) -> bool {
+    let f = &behaviour["format"];
+    let comma = matches!(f["separators"].as_i64().unwrap_or(0), 2 | 3);
+    let cur = f["currency"].as_str().unwrap_or("");
+    match f["kind"].as_str().unwrap_or("") {
+        "number" | "percent" => partial.replace(cur, "").chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ' ' | '(' | ')' | '%' | '\'') || c == if comma { ',' } else { '.' } || c == if comma { '.' } else { ',' }),
+        "special" => partial.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | ' ' | '(' | ')' | '.')),
+        _ => true,
+    }
+}
+
 /// A stored number (with a decimal point, or a comma from other programs).
 pub fn plain(s: &str) -> Option<f64> {
     s.trim().replace(',', ".").parse().ok().or_else(|| number(s, 0))
@@ -542,7 +573,7 @@ pub fn accept(behaviour: &Value, typed: &str) -> Result<String, &'static str> {
         _ => typed.to_string(),
     };
     let r = &behaviour["validate"];
-    if r.is_object() {
+    if r.is_object() && r["kind"] != "custom" {
         let v = plain(&value).ok_or("number")?;
         if r["min"].as_f64().is_some_and(|lo| v < lo) || r["max"].as_f64().is_some_and(|hi| v > hi) {
             return Err("range");

@@ -239,6 +239,7 @@ pub fn create_cert(
 
 /// A new key and certificate, signed by itself or by `issuer`; `ca` makes a certificate that may
 /// issue others, `ocsp_signing` that of an OCSP responder. `sources` says where its status can be asked.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn create_cert_with(
     cn: &str,
@@ -253,12 +254,41 @@ pub fn create_cert_with(
     sources: &Sources,
     ocsp_signing: bool,
 ) -> Result<Identity, String> {
-    if !(1024..=8192).contains(&bits) {
-        return Err("key size must be between 1024 and 8192 bits".into());
-    }
-    let key = RsaPrivateKey::new(rng, bits).map_err(|e| format!("RSA key generation: {e}"))?;
-    let public = key.to_public_key();
-    let key = super::PrivKey::Rsa(Box::new(key));
+    create_cert_typed(cn, org, email, valid_days, now_unix, &format!("rsa{bits}"), rng, issuer, ca, sources, ocsp_signing)
+}
+
+/// As [`create_cert_with`], with a key type: `rsa<bits>` (1024 … 8192), `p256` or `p384` (ECDSA).
+#[allow(clippy::too_many_arguments)]
+pub fn create_cert_typed(
+    cn: &str,
+    org: &str,
+    email: &str,
+    valid_days: u32,
+    now_unix: i64,
+    key_type: &str,
+    rng: &mut Rng,
+    issuer: Option<&Identity>,
+    ca: bool,
+    sources: &Sources,
+    ocsp_signing: bool,
+) -> Result<Identity, String> {
+    let (key, spki) = match key_type {
+        "p256" | "p384" => {
+            let curve = if key_type == "p256" { super::keys::P256 } else { super::keys::P384 };
+            let key = super::PrivKey::new_ec(curve, rng)?;
+            let spki = der::seq(&[&der::alg(oids::EC_PUBLIC_KEY, Some(&der::oid(curve))), &der::bit_string(&key.public())]);
+            (key, spki)
+        }
+        t => {
+            let bits: usize = t.strip_prefix("rsa").and_then(|b| b.parse().ok()).ok_or_else(|| format!("unknown key type: {t}"))?;
+            if !(1024..=8192).contains(&bits) {
+                return Err("key size must be between 1024 and 8192 bits".into());
+            }
+            let key = RsaPrivateKey::new(rng, bits).map_err(|e| format!("RSA key generation: {e}"))?;
+            let spki = rsa_spki(&key.to_public_key());
+            (super::PrivKey::Rsa(Box::new(key)), spki)
+        }
+    };
 
     let mut serial = [0u8; 16];
     rng.fill_bytes(&mut serial);
@@ -274,7 +304,6 @@ pub fn create_cert_with(
     let name = der::seq(&name_parts.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
 
     let validity = der::seq(&[&der::time(now_unix), &der::time(now_unix + valid_days as i64 * 86_400)]);
-    let spki = rsa_spki(&public);
     let ski = key_id(&der::parse_one(&spki)?);
 
     let mut exts = vec![

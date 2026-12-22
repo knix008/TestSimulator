@@ -21,7 +21,7 @@ import { EXTRA_TABS, EXTRA_NUMERIC, extraPane, extraClick } from '../extras/sett
 const appIcon = 'assets/icon-256.png';
 
 export const SETTINGS_TABS = [
-  ['general', 'gear'], ['typing', 'spellcheck'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
+  ['general', 'gear'], ['proofing', 'spellcheck'], ['typing', 'keyboard'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
   // The extras: AI connection, macros, cloud drives, co-editing.
   ...EXTRA_TABS,
 ];
@@ -53,19 +53,30 @@ function pane(tab, s) {
       row('viewPrint', t('settings.view'), select('view', s.view, [['print', t('cmd.viewPrint')], ['web', t('cmd.viewWeb')]])),
       row('zoomIn', t('settings.zoom'), number('zoomPercent', Math.round(s.zoom * 100), 25, 400, 10, '%')),
     ].join('');
-    // Spelling, and what AutoCorrect / AutoFormat does as you type (editor/autoformat.js).
-    case 'typing': return [
+    // Spelling, the dictionary, grammar and readability..
+    case 'proofing': return [
       row('spellcheck', t('cmd.spellcheck'), toggle('spellcheck', s.spellcheck)),
       row('spelling', t('settings.spellEngine'), select('spellEngine', s.spellEngine, [['app', t('settings.spellEngine.app')], ['system', t('settings.spellEngine.system')]]), t('settings.spellEngineTip')),
       row('globe', t('settings.spellLanguages'), select('spellLanguages', s.spellLanguages, ['both', 'ko', 'en'].map((id) => [id, t(`settings.spellLanguages.${id}`)]))),
       row('bookFile', t('spellDict.title'), dictHtml(), t('spellDict.tip')),
       row('smallCaps', t('settings.spellCapitals'), toggle('spellCapitals', s.spellCapitals)),
+      row('grammarCheck', t('settings.grammarCheck'), toggle('grammarCheck', s.grammarCheck), t('settings.grammarCheckTip')),
+      row('grammarConfused', t('settings.grammarConfused'), toggle('grammarConfused', s.grammarConfused), t('settings.grammarConfusedTip')),
+      row('grammarPunct', t('settings.grammarPunct'), toggle('grammarPunct', s.grammarPunct), t('settings.grammarPunctTip')),
+      row('grammarStyle', t('settings.grammarStyle'), toggle('grammarStyle', s.grammarStyle), t('settings.grammarStyleTip')),
+      row('grammarKorean', t('settings.grammarKorean'), toggle('grammarKorean', s.grammarKorean), t('settings.grammarKoreanTip')),
       row('spellAdd', t('settings.userWords'), `<textarea data-setting="userWords" rows="2" spellcheck="false" placeholder="${escapeHtml(t('settings.userWordsHint'))}" aria-label="${escapeHtml(t('settings.userWords'))}">${escapeHtml(s.userWords)}</textarea>`),
+    ].join('');
+    // What AutoCorrect / AutoFormat does as you type (editor/autoformat.js), and pasting.
+    case 'typing': return [
       row('notes', t('settings.smartQuotes'), toggle('smartQuotes', s.smartQuotes), t('settings.smartQuotesTip')),
+      row('paste', t('settings.pasteMode'), select('pasteMode', s.pasteMode, ['keep', 'merge', 'text'].map((id) => [id, t(`paste.mode.${id}`)])), t('settings.pasteModeTip')),
+      row('wpPasteOptions', t('settings.pasteOptions'), toggle('pasteOptions', s.pasteOptions), t('settings.pasteOptionsTip')),
       row('symbol', t('settings.autoCorrect'), toggle('autoCorrect', s.autoCorrect), t('settings.autoCorrectTip')),
       row('listNumber', t('settings.autoLists'), toggle('autoLists', s.autoLists), t('settings.autoListsTip')),
       row('link', t('settings.autoLinks'), toggle('autoLinks', s.autoLinks), t('settings.autoLinksTip')),
       row('caseChange', t('settings.capitalize'), toggle('capitalize', s.capitalize), t('settings.capitalizeTip')),
+      row('readability', t('settings.readabilityAfter'), toggle('readabilityAfter', s.readabilityAfter), t('settings.readabilityAfterTip')),
     ].join('');
     case 'appearance': {
       // Small theme buttons: the system setting and the custom theme, then 20 dark and 20 light.
@@ -288,11 +299,11 @@ export async function renderSettings(app, first = 'general') {
 }
 
 export function openAbout(app) {
-  const params = { version: app.version() };
+  const params = { version: app.version(), formats: app.fileFormats?.() ?? [] };
   return useWindows() ? runInWindow('about', params, { title: t('action.about'), width: 600, height: 520 }) : renderAbout(params);
 }
 
-export async function renderAbout({ version }) {
+export async function renderAbout({ version, formats = [] }) {
   const app = { version: () => version };
   const info = await appInfo().catch(() => null);
   const L = getLanguage();
@@ -315,6 +326,8 @@ export async function renderAbout({ version }) {
         <p class="about-description">${escapeHtml(t('about.description'))}</p></div></div>
       <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
       <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
+      <div class="about-section">${icon('exportFile')}<span>${escapeHtml(t('about.formats'))}</span></div>
+      <dl class="about-table about-formats">${formats.map((f) => `<dt>${icon(f.icon)}<span>${escapeHtml(t(`kind.${f.kind}`))}</span></dt><dd><span class="about-format-line"><b>${escapeHtml(t('about.formatsOpen'))}</b> ${escapeHtml(f.open.join(', '))}</span><span class="about-format-line"><b>${escapeHtml(t('about.formatsSave'))}</b> ${escapeHtml(f.save.join(', '))}</span></dd>`).join('')}</dl>
       <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
       <p class="about-description muted">Rust (docscore: zip · quick-xml · pulldown-cmark · calamine · image) · Tauri 2 · WebView2 / WebKit</p></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],

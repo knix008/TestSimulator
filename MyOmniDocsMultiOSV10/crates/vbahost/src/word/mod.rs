@@ -730,7 +730,7 @@ impl WordHost {
     }
 
     fn change(&self) -> Change {
-        Change { author: self.user.clone(), date: iso_now() }
+        Change { author: self.user.clone(), date: iso_now(), ..Default::default() }
     }
 
     /// Where text can be put for a position: never after a story's or cell's last end.

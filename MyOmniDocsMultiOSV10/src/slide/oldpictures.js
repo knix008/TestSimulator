@@ -1,6 +1,6 @@
 // For the older binary presentation format: pictures of what it has no form for, made by the page itself
 // (what a chart object looks like, equations, files without a picture, GIF, SVG and WebP pictures).
-import { imageCanvas, loadImage, nodeImage, offPage } from './picture.js';
+import { imageCanvas, loadImage, nodeImage, offPage, slidePng } from './picture.js';
 
 /** { element id → PNG data URL } of a presentation. */
 export async function oldPictures(pres) {
@@ -25,5 +25,19 @@ export async function oldPictures(pres) {
     }
   };
   for (const list of lists) for (const el of list) await each(el);
+  return out;
+}
+
+/** { element id → PNG data URL } of the zooms (a picture of the slide each shows) for the newer format's fallback pictures. */
+export async function zoomPictures(pres) {
+  const out = {};
+  const made = new Map();
+  for (const slide of pres.slides) for (const el of slide.elements ?? []) {
+    if (el.type !== 'zoom' || !el.zoom) continue;
+    const at = pres.slides.findIndex((s) => s.id === el.zoom);
+    if (at < 0) continue;
+    if (!made.has(el.zoom)) { try { made.set(el.zoom, await slidePng(pres, pres.slides[at], at + 1, 480)); } catch { made.set(el.zoom, null); } }
+    if (made.get(el.zoom)) out[el.id] = made.get(el.zoom);
+  }
   return out;
 }

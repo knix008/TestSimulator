@@ -362,7 +362,7 @@ export function paintCellText(ctx, book, cell, r, c, x, y, w, h, o) {
   const number = cell.k === 'n' && !o.formula;
   if (number && o.hideZeros && cell.v === 0) return;
   const tl = o.sheet.tables?.length ? tableTextAt(o.sheet, r, c) : null;
-  const base = { ...look, bold: look.bold ?? tl?.bold };
+  const base = { ...look, bold: look.bold ?? tl?.bold, italic: look.italic ?? (tl?.italic || undefined) };
   const ruled = look.ruled?.color;
   const color = (part) => ruled ?? (part.color !== undefined && part.color !== base.color ? part.color : cell.dColor ?? cell.color ?? part.color ?? tl?.color ?? (cell.k === 'e' ? '#c00000' : cell.link ? '#0563c1' : '#1f1f1f'));
   let align = base.hAlign;

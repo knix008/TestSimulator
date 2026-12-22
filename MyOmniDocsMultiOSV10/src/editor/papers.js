@@ -119,8 +119,8 @@ export function boxLetters(view, roots, b, vertical) {
 /** Says on the stack what the page is, and gives the style sheet its measures; → the boxes (or null). */
 export function dressStack(view) {
   const page = view.doc?.page;
-  const b = view.view === 'web' ? null : boxesOf(page);
-  const vertical = Boolean(page?.vertical) && view.view !== 'web';
+  const b = view.paged === false ? null : boxesOf(page);
+  const vertical = Boolean(page?.vertical) && view.paged !== false;
   view.stack.classList.toggle('manuscript', Boolean(b));
   view.stack.classList.toggle('vertical', vertical);
   if (b) { view.stack.style.setProperty('--ms-box', `${b.along}px`); view.stack.style.setProperty('--ms-line', `${b.pitch}px`); view.stack.style.setProperty('--ms-size', `${b.letter}pt`); }

@@ -695,7 +695,7 @@ pub fn create(wb: &mut Workbook, si: usize, range: Rect, headers: bool, style: O
         }
         _ => unique_name(&wb.doc, if wb.lang.starts_with("ko") { "표" } else { "Table" }),
     };
-    let t = Table { name, range, style: style.unwrap_or("TableStyleMedium2").to_string(), ..Default::default() };
+    let t = Table { name, range, style: style.map(str::to_string).unwrap_or_else(|| crate::calcx::default_table_style(&wb.doc)), ..Default::default() };
     let sheet = wb.doc.sheet_mut(si);
     sheet.tables.push(t);
     let ti = sheet.tables.len() - 1;
@@ -864,10 +864,17 @@ pub fn resize(wb: &mut Workbook, si: usize, ti: usize, range: Rect) -> Res<()> {
 /// Bakes a table's look into the cells' own styles (for "convert to range").
 pub fn bake(wb: &mut Workbook, si: usize, t: &Table) {
     let l = look(&t.style);
+    let own = crate::calcx::custom(&wb.doc, &t.style, false).cloned();
     for r in t.range.r1..=t.range.r2 {
         for c in t.range.c1..=t.range.c2 {
-            let (fill, color, bold) = cell_look(t, &l, r, c);
-            if fill.is_none() && color.is_none() && !bold {
+            let (fill, color, bold, italic) = match &own {
+                Some(s) => crate::calcx::custom_cell_look(t, s, r, c),
+                None => {
+                    let (f, c, b) = cell_look(t, &l, r, c);
+                    (f, c, b, false)
+                }
+            };
+            if fill.is_none() && color.is_none() && !bold && !italic {
                 continue;
             }
             let base = wb.doc.sheets[si].style_of(r, c);
@@ -880,6 +887,9 @@ pub fn bake(wb: &mut Workbook, si: usize, t: &Table) {
             }
             if bold && st.bold.is_none() {
                 st.bold = Some(true);
+            }
+            if italic && st.italic.is_none() {
+                st.italic = Some(true);
             }
             let i = wb.styles.add(st);
             wb.doc.sheet_mut(si).cell_mut(r, c).style = i;

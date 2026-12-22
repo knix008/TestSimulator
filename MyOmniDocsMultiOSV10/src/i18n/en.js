@@ -15,6 +15,23 @@ import slides from './en-slides.js';
 import sheets from './en-sheets.js';
 import suite from './en-suite.js';
 import pdf from './en-pdf.js';
+import sheetgap from './en-sheetgap.js';
+import sheetdev from './en-sheetdev.js';
+import sheetquick from './en-sheetquick.js';
+import sheetwin from './en-sheetwin.js';
+import slidegap from './en-slidegap.js';
+import inkgap from './en-inkgap.js';
+import dggap from './en-dggap.js';
+import tbgap from './en-tbgap.js';
+import sheetcalc from './en-sheetcalc.js';
+import wochart from './en-wochart.js';
+import woshape from './en-woshape.js';
+import wopaste from './en-wopaste.js';
+import woeq from './en-woeq.js';
+import woform from './en-woform.js';
+import woview from './en-woview.js';
+import wofile from './en-wofile.js';
+import chartgap from './en-chartgap.js';
 
 const base = {
   // menus
@@ -127,7 +144,7 @@ const base = {
   'color.gridAlt': 'Alternate rows', 'color.chart': 'Editing area', 'color.toolbar': 'Toolbar', 'color.status': 'Status bar', 'color.dark': 'Dark theme',
   // about & stats
   'about.description': 'Edits Markdown, HTML and text files: tabs, syntax highlighting, side-by-side preview with scroll sync, outline, find and replace, formatting and line tools, encodings (UTF-8, UTF-16, EUC-KR) and line endings, HTML export and printing. Runs on Windows, macOS, Linux and the web.',
-  'about.build': 'Build', 'about.version': 'Version', 'about.built': 'Built', 'about.commit': 'Commit', 'about.platform': 'Platform', 'about.runtime': 'Runtime', 'about.author': 'Author', 'about.libraries': 'Libraries',
+  'about.build': 'Build', 'about.version': 'Version', 'about.built': 'Built', 'about.commit': 'Commit', 'about.platform': 'Platform', 'about.runtime': 'Runtime', 'about.author': 'Author', 'about.libraries': 'Libraries', 'about.formats': 'Supported file formats', 'about.formatsOpen': 'Open', 'about.formatsSave': 'Save, export',
   'stats.words': 'Words', 'stats.chars': 'Characters (with spaces)', 'stats.noSpaces': 'Characters (no spaces)', 'stats.lines': 'Lines', 'stats.paragraphs': 'Paragraphs', 'stats.reading': 'Reading time', 'stats.minutes': 'about {n} min',
   'stats.encoding': 'Encoding', 'stats.kind': 'Document kind', 'stats.selection': 'Selection: {n} characters',
   'shortcut.editor': 'Editor', 'shortcut.nextTab': 'Next tab', 'shortcut.prevTab': 'Previous tab', 'shortcut.moveLine': 'Move line up / down', 'shortcut.selectNext': 'Select the next match',
@@ -153,4 +170,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };

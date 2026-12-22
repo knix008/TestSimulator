@@ -35,6 +35,16 @@ fn all() -> Vec<Chart> {
     v.push(chart("pareto", json!({})));
     v.push(chart("boxWhisker", json!({ "box": { "quartiles": "exclusive", "mean": true, "outliers": false } })));
     v.push(chart("waterfall", json!({ "totals": [3] })));
+    // True 3-D, pie of pie and bar of pie, stock with volume (the first series), filled maps.
+    v.push(chart("column3D", json!({ "view3d": { "rotX": 25.0, "rotY": 40.0, "perspective": 40.0 }, "shape": "cylinder" })));
+    v.push(chart("bar3D", json!({ "view3d": { "rightAngle": true } })));
+    v.push(chart("line3D", json!({})));
+    v.push(chart("area3D", json!({ "view3d": { "depth": 200.0 } })));
+    v.push(chart("pie3D", json!({ "view3d": { "rotX": 45.0 } })));
+    v.push(chart("pieOfPie", json!({ "ofPie": { "split": "val", "value": 12.0, "second": 60.0 } })));
+    v.push(chart("barOfPie", json!({})));
+    v.push(chart("stockVHLC", json!({})));
+    v.push(chart("filledMap", json!({ "map": { "area": "world" } })));
     let mut c = chart(
         "combo",
         json!({
@@ -103,7 +113,7 @@ fn the_classic_part_says_the_options_itself() {
     let theme = slidecore::themes::default_theme();
     for w in all() {
         let w = parts::plain_chart(&w);
-        if ["histogram", "pareto", "boxWhisker", "waterfall", "funnel", "treemap", "sunburst"].contains(&w.kind.as_str()) {
+        if ["histogram", "pareto", "boxWhisker", "waterfall", "funnel", "treemap", "sunburst", "filledMap"].contains(&w.kind.as_str()) {
             continue;
         }
         let mut xml = parts::write_chart(&w, &theme);
@@ -114,6 +124,9 @@ fn the_classic_part_says_the_options_itself() {
         assert_eq!((&g.kind, g.stacked, g.percent), (&w.kind, w.stacked, w.percent));
         if w.kind != "bubble" {
             assert_eq!(g.series.iter().map(|s| s.values.clone()).collect::<Vec<_>>(), w.series.iter().map(|s| s.values.clone()).collect::<Vec<_>>(), "{}", w.kind);
+        }
+        for k in ["view3d", "shape", "ofPie"] {
+            assert_eq!(g.more.get(k), w.more.get(k), "{} {k}", w.kind);
         }
         if w.kind == "combo" {
             for k in ["seriesOptions", "labels", "axes", "fill", "plotFill"] {

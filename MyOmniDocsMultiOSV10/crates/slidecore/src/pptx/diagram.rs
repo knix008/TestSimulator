@@ -112,7 +112,12 @@ pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32, mut media: Op
         let mut e = c.clone();
         e.x -= el.x;
         e.y -= el.y;
-        let _ = write!(shapes, r#"<dsp:sp modelId="{}"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr>"#, guid(k, salt + 7));
+        // A node's picture: a shape filled with it, named after its node (read back into the outline).
+        if e.kind == "image" {
+            e.fill = e.src.take().map(|src| Fill::Image { src, fit: None });
+            e.shape = e.shape.or_else(|| Some("rect".into()));
+        }
+        let _ = write!(shapes, r#"<dsp:sp modelId="{}"><dsp:nvSpPr><dsp:cNvPr id="0" name="{}"/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr>"#, guid(k, salt + 7), esc(&e.name));
         shapes.push_str(&dml::xfrm("a:xfrm", &e));
         if e.kind == "line" {
             shapes.push_str(r#"<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:noFill/>"#);
@@ -205,7 +210,7 @@ pub fn read_data(xml: &str) -> Option<Diagram> {
                 return;
             }
             if let Some((_, t)) = texts.iter().find(|(tid, _)| *tid == c) {
-                out.push(DiagramNode { text: t.clone(), level });
+                out.push(DiagramNode { text: t.clone(), level, pic: None });
                 visit(&c, level + 1, kids, texts, out, guard);
             }
         }
@@ -213,7 +218,7 @@ pub fn read_data(xml: &str) -> Option<Diagram> {
     let mut guard = 0;
     visit(&doc_id, 0, &kids, &texts, &mut nodes, &mut guard);
     if nodes.is_empty() {
-        nodes = texts.into_iter().map(|(_, t)| DiagramNode { text: t, level: 0 }).collect();
+        nodes = texts.into_iter().map(|(_, t)| DiagramNode { text: t, level: 0, pic: None }).collect();
     }
     let tail = |v: &str| v.rsplit('/').next().unwrap_or("").to_string();
     let ours = layout.starts_with(ID_PREFIX);
@@ -235,30 +240,103 @@ pub fn read_data(xml: &str) -> Option<Diagram> {
     Some(Diagram { layout, colors, style, nodes })
 }
 
-/// The nearest of our layouts for another program's layout name (by its family).
+/// The nearest of our layouts for another program's layout name (by its name, else its family).
 fn known_layout(name: &str) -> &'static str {
+    // Our own ids, in any case.
+    if let Some(l) = crate::diagram::LAYOUTS.iter().find(|l| l.0.eq_ignore_ascii_case(name)) {
+        return l.0;
+    }
     let n = name.to_ascii_lowercase();
-    if n.contains("org") || n.contains("hierarchy") {
-        if n.contains("horizontal") { "horizontalHierarchy" } else { "orgChart" }
-    } else if n.contains("cycle") {
-        if n.contains("radial") { "radialCycle" } else { "basicCycle" }
-    } else if n.contains("venn") {
+    let has = |k: &str| n.contains(k);
+    // Names other programs use, nearest first.
+    const NAMED: &[(&str, &str)] = &[
+        ("bendingpicture", "bendingPictureCaption"),
+        ("accentedpicture", "accentedPicture"),
+        ("circularpicture", "circularPictureCallout"),
+        ("picturegrid", "pictureGrid"),
+        ("picturestrip", "pictureStrips"),
+        ("pictureaccent", "pictureAccentList"),
+        ("titledpicture", "titlePictureLineup"),
+        ("pictureline", "titlePictureLineup"),
+        ("snapshot", "snapshotPictureList"),
+        ("framed", "framedPictures"),
+        ("hexagonpicture", "hexagonPictures"),
+        ("plist", "captionedPictures"),
+        ("picture", "captionedPictures"),
+        ("bprocess", "bendingProcess"),
+        ("bending", "bendingProcess"),
+        ("alternatingflow", "alternatingFlow"),
+        ("staggered", "staggeredProcess"),
+        ("stepdown", "stepDownProcess"),
+        ("stepup", "stepUpProcess"),
+        ("upwardarrow", "upwardArrow"),
+        ("arrow2", "upwardArrow"),
+        ("circlearrow", "circleArrowProcess"),
+        ("continuousarrow", "continuousArrowProcess"),
+        ("hprocess", "continuousArrowProcess"),
+        ("funnel", "funnel"),
+        ("gear", "gear"),
+        ("hexagon", "hexagonCluster"),
+        ("segmentedpyramid", "segmentedPyramid"),
+        ("pyramid4", "segmentedPyramid"),
+        ("stackedvenn", "stackedVenn"),
+        ("venn3", "stackedVenn"),
+        ("radialvenn", "radialVenn"),
+        ("radial5", "radialVenn"),
+        ("radiallist", "radialList"),
+        ("convergingradial", "convergingRadial"),
+        ("radial3", "convergingRadial"),
+        ("divergingradial", "divergingRadial"),
+        ("radial6", "divergingRadial"),
+        ("radialcluster", "radialCluster"),
+        ("cycle5", "segmentedCycle"),
+        ("segmentedcycle", "segmentedCycle"),
+        ("blockarc", "blockArcCycle"),
+        ("cycle4", "cycleMatrix"),
+        ("cyclematrix", "cycleMatrix"),
+        ("nestedtarget", "nestedTarget"),
+        ("target2", "nestedTarget"),
+        ("opposing", "opposingArrows"),
+        ("diverging", "divergingArrows"),
+        ("converging", "convergingArrows"),
+        ("arrow5", "divergingArrows"),
+        ("arrow3", "opposingArrows"),
+        ("tablehierarchy", "tableHierarchy"),
+        ("hierarchy3", "hierarchyList"),
+        ("architecture", "architectureLayout"),
+        ("squareaccent", "squareAccentList"),
+        ("vchevron", "verticalChevronList"),
+        ("chevron2", "verticalChevronList"),
+        ("bracket", "bracketList"),
+        ("lineddlist", "linedList"),
+        ("lined", "linedList"),
+        ("tablelist", "tableList"),
+        ("trapezoid", "trapezoidList"),
+        ("equation", "equation"),
+        ("timeline", "basicTimeline"),
+    ];
+    if let Some((_, id)) = NAMED.iter().find(|(k, _)| has(k)) {
+        return id;
+    }
+    if has("org") || has("hierarchy") {
+        if has("horizontal") { "horizontalHierarchy" } else { "orgChart" }
+    } else if has("cycle") {
+        if has("radial") { "radialCycle" } else { "basicCycle" }
+    } else if has("venn") {
         "basicVenn"
-    } else if n.contains("target") {
+    } else if has("target") {
         "basicTarget"
-    } else if n.contains("matrix") {
+    } else if has("matrix") {
         "basicMatrix"
-    } else if n.contains("pyramid") {
-        if n.contains("invert") { "invertedPyramid" } else { "basicPyramid" }
-    } else if n.contains("chevron") || n.contains("hchevron") {
-        "chevronProcess"
-    } else if n.contains("timeline") {
-        "basicTimeline"
-    } else if n.contains("process") || n.contains("arrow") {
-        "basicProcess"
-    } else if n.contains("vlist") || n.contains("vertical") {
+    } else if has("pyramid") {
+        if has("invert") { "invertedPyramid" } else if has("list") { "pyramidList" } else { "basicPyramid" }
+    } else if has("chevron") {
+        if has("v") && !has("hchevron") { "verticalChevronProcess" } else { "chevronProcess" }
+    } else if has("process") || has("arrow") {
+        if has("vprocess") || has("vertical") { "verticalProcess" } else { "basicProcess" }
+    } else if has("vlist") || has("vertical") {
         "verticalBulletList"
-    } else if n.contains("hlist") {
+    } else if has("hlist") {
         "horizontalBulletList"
     } else {
         "basicBlockList"

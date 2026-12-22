@@ -2,7 +2,9 @@
 
 mod chartfonts;
 mod chartx;
+mod charttemplate;
 mod cellpics;
+mod devext;
 mod drawing;
 mod features;
 mod filters;
@@ -21,6 +23,7 @@ mod write;
 mod tests;
 
 pub use read::read;
+pub(crate) use charttemplate::{read as read_chart_template, write as write_chart_template};
 pub(crate) use pivot_write::{date_text, plan as pivot_plan, own_json as pivot_own_json, sign as pivot_sign};
 pub use write::write;
 pub(crate) use write::file_names;

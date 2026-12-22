@@ -10,6 +10,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { showMenu } from '../ui/menu.js';
 import { t, getLanguage } from '../i18n.js';
+import { customCellLook } from './calcx.js';
 
 export const TOTAL_FUNCS = ['none', 'sum', 'average', 'count', 'countNums', 'max', 'min', 'stdDev', 'var'];
 export const SLICER_STYLES = ['SlicerStyleLight1', 'SlicerStyleLight2', 'SlicerStyleLight3', 'SlicerStyleLight4', 'SlicerStyleLight5', 'SlicerStyleLight6', 'SlicerStyleDark1', 'SlicerStyleDark2', 'SlicerStyleDark3', 'SlicerStyleDark4', 'SlicerStyleDark5', 'SlicerStyleDark6'];
@@ -34,6 +35,8 @@ export function tableData(tb) {
 /** What a table style gives cell (r, c): its fill, text colour and weight (cell formats win over it). */
 export function tableCellLook(tb, r, c) {
   const l = tb.look ?? {};
+  // A style the user made: its parts, painted in order.
+  if (l.elements) return customCellLook(tb, l.elements, r, c);
   if (tb.header && r === tb.range.r1) return { fill: l.headerFill, color: l.headerColor, bold: true };
   if (tb.totals && r === tb.range.r2) return { fill: l.totalFill, color: l.bodyColor, bold: true };
   const d = tableData(tb);
@@ -358,17 +361,18 @@ export function tablesPart(ctx) {
     const l = s.look ?? {};
     return `<button type="button" class="tbl-swatch ${current === s.name ? 'active' : ''}" data-tbl-style="${escapeHtml(s.name)}" title="${escapeHtml(styleLabel(s.name))}" aria-label="${escapeHtml(styleLabel(s.name))}"><i style="background:${l.headerFill ?? 'transparent'};border-bottom:1px solid ${l.headerBorder ?? l.border ?? 'transparent'}"></i><i style="background:${l.band ?? 'transparent'}"></i><i style="background:${l.band2 ?? 'transparent'}"></i><i style="background:${l.band ?? 'transparent'}"></i></button>`;
   };
-  const galleryHtml = (list, current) => ['light', 'medium', 'dark'].map((k) => `<div class="insp-note muted">${escapeHtml(t(`sheet.tbl.styles.${k}`))}</div><div class="tbl-gallery">${list.filter((s) => s.name.toLowerCase().includes(k)).map((s) => swatch(s, current)).join('')}</div>`).join('');
+  const galleryHtml = (list, current, own = []) => `${own.length ? `<div class="insp-note muted">${escapeHtml(t('sheet.cx.customGroup'))}</div><div class="tbl-gallery">${own.map((s) => swatch(s, current)).join('')}</div>` : ''}${['light', 'medium', 'dark'].map((k) => `<div class="insp-note muted">${escapeHtml(t(`sheet.tbl.styles.${k}`))}</div><div class="tbl-gallery">${list.filter((s) => s.name.startsWith('TableStyle') && s.name.toLowerCase().includes(k)).map((s) => swatch(s, current)).join('')}</div>`).join('')}`;
 
   /** The style gallery: a swatch per built-in style (and "no style"). */
   async function styleDialog() {
     const tb = here();
     if (!tb) return;
     const list = await styles();
+    const own = ((await app.core('sheet.customStyles', { id: ed().id }).catch(() => null))?.styles ?? []).filter((s) => !s.pivot);
     let picked = tb.style;
     const v = await bodyDialog({
       title: t('sheet.tbl.style'), glyph: 'shTblStyle', width: 520,
-      body: `<div class="tbl-style-dialog"><button type="button" class="insp-button ${picked === 'None' ? 'active' : ''}" data-tbl-style="None">${icon('clearFormat')}<span>${escapeHtml(t('sheet.tbl.styles.none'))}</span></button>${galleryHtml(list, picked)}</div>`,
+      body: `<div class="tbl-style-dialog"><button type="button" class="insp-button ${picked === 'None' ? 'active' : ''}" data-tbl-style="None">${icon('clearFormat')}<span>${escapeHtml(t('sheet.tbl.styles.none'))}</span></button>${galleryHtml(list, picked, own)}</div>`,
       onMount: (box) => box.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-tbl-style]');
         if (!b) return;

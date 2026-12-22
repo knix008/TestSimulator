@@ -7,6 +7,7 @@ import { showMenu } from '../ui/menu.js';
 import { formDialog } from '../ui/dialog.js';
 import { pointerDrag } from '../ui/dom.js';
 import { t } from '../i18n.js';
+import { tablePen } from './tablepen.js';
 
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
 const BORDERS = ['all', 'none', 'outside', 'inside', 'insideH', 'insideV', 'top', 'bottom', 'left', 'right', 'down', 'up', 'cross'];
@@ -205,8 +206,10 @@ export function tablePart(app, { ed, has, C }) {
     'sl.cellVAlign': C('slide.cellVAlign', 'valignTop', (arg) => (given(arg) ? onField('cellVAlign', given(arg).to, null, ed()) : showMenu(['top', 'middle', 'bottom'].map((v) => ({ label: t(`sheet.v.${v}`), icon: { top: 'valignTop', middle: 'valignMiddle', bottom: 'valignBottom' }[v], run: () => onField('cellVAlign', v, null, ed()) })), app.anchor('sl.cellVAlign'))), on),
     'sl.rowsEven': C('slide.rowsEven', 'rowsEven', () => act('tableSize', (el, b) => evenRows(el, b)), on),
     'sl.colsEven': C('slide.colsEven', 'colsEven', () => act('tableSize', (el, b) => evenCols(el, b)), on),
+    'sl.drawTable': C('tbgap.drawTable', 'tbDrawTable', () => tablePen(ed(), 'draw'), { checked: () => has() && ed().tablePen?.kind === 'draw' }),
+    'sl.tableEraser': C('tbgap.eraser', 'tbTableEraser', () => tablePen(ed(), 'erase'), { enabled: () => has() && (Boolean(ed().tablePen) || Boolean(ed().slide?.elements.some((x) => x.type === 'table'))), checked: () => has() && ed().tablePen?.kind === 'erase' }),
   };
-  const menuIds = ['sl.rowAbove', 'sl.rowBelow', 'sl.colLeft', 'sl.colRight', 'sep', 'sl.rowDelete', 'sl.colDelete', 'sep', 'sl.pickRow', 'sl.pickCol', 'sep', 'sl.mergeCells', 'sl.splitCell', 'sep', 'sl.cellFill', 'sl.cellBorders', 'sl.cellVAlign', 'sl.rowsEven', 'sl.colsEven', 'sep', 'sl.tableStyle'];
+  const menuIds = ['sl.rowAbove', 'sl.rowBelow', 'sl.colLeft', 'sl.colRight', 'sep', 'sl.rowDelete', 'sl.colDelete', 'sep', 'sl.pickRow', 'sl.pickCol', 'sep', 'sl.mergeCells', 'sl.splitCell', 'sep', 'sl.cellFill', 'sl.cellBorders', 'sl.cellVAlign', 'sl.rowsEven', 'sl.colsEven', 'sep', 'sl.drawTable', 'sl.tableEraser', 'sep', 'sl.tableStyle'];
   const firstCell = (e) => { const el = table(e); return el ? cellsIn(el.table, block(e, el))[0]?.[2] : null; };
   return { commands, menuIds, section: tableSection, each, firstCell, overlay, overlayDown, onField, onAct, hooks: { cellKey, cellsText, pasteCells } };
 }

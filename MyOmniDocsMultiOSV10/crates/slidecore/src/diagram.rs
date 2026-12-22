@@ -2,42 +2,174 @@
 //!
 //! `layout` turns a `Diagram` into the shapes it shows inside a box (slide coordinates). The page keeps
 //! those shapes in the diagram element's `children` (so every view draws them) and asks for them again
-//! after each change. Layouts come in seven kinds: list, process, cycle, hierarchy, relationship, matrix
-//! and pyramid (`LAYOUTS`).
+//! after each change. Layouts come in eight kinds: list, process, cycle, hierarchy, relationship, matrix,
+//! pyramid and picture (`LAYOUTS`, over 100). Many are drawn by another layout's algorithm with another node
+//! shape, turned or mirrored (`VARIANTS`); the newer algorithms are in `diagram_more.rs`.
 
 use crate::model::*;
 use crate::util;
 use std::f64::consts::PI;
 
+#[path = "diagram_more.rs"]
+mod more;
+
 /// (id, category) of every layout, in gallery order.
-pub const LAYOUTS: [(&str, &str); 27] = [
+pub const LAYOUTS: &[(&str, &str)] = &[
     ("basicBlockList", "list"),
+    ("roundedBlockList", "list"),
+    ("circleBlockList", "list"),
+    ("hexagonBlockList", "list"),
+    ("snipBlockList", "list"),
+    ("plaqueBlockList", "list"),
     ("verticalBulletList", "list"),
+    ("verticalBoxList", "list"),
+    ("stripeList", "list"),
+    ("tabList", "list"),
+    ("verticalArrowList", "list"),
     ("horizontalBulletList", "list"),
+    ("groupedList", "list"),
+    ("trapezoidList", "list"),
     ("linedList", "list"),
     ("tableList", "list"),
+    ("squareAccentList", "list"),
+    ("verticalChevronList", "list"),
+    ("bracketList", "list"),
+    ("descendingBlockList", "list"),
+    ("radialList", "list"),
     ("basicProcess", "process"),
-    ("chevronProcess", "process"),
-    ("stepUpProcess", "process"),
+    ("accentProcess", "process"),
+    ("circleProcess", "process"),
+    ("hexagonProcess", "process"),
+    ("tabProcess", "process"),
+    ("reverseProcess", "process"),
     ("verticalProcess", "process"),
+    ("verticalCircleProcess", "process"),
+    ("chevronProcess", "process"),
+    ("closedChevronProcess", "process"),
+    ("verticalChevronProcess", "process"),
+    ("stepUpProcess", "process"),
+    ("stepDownProcess", "process"),
+    ("bendingProcess", "process"),
+    ("verticalBendingProcess", "process"),
+    ("alternatingFlow", "process"),
+    ("staggeredProcess", "process"),
+    ("continuousArrowProcess", "process"),
+    ("verticalArrowProcess", "process"),
+    ("circleArrowProcess", "process"),
+    ("upwardArrow", "process"),
     ("basicTimeline", "process"),
+    ("verticalTimeline", "process"),
     ("basicCycle", "cycle"),
+    ("blockCycle", "cycle"),
+    ("hexagonCycle", "cycle"),
     ("textCycle", "cycle"),
-    ("radialCycle", "cycle"),
+    ("nondirectionalCycle", "cycle"),
+    ("multidirectionalCycle", "cycle"),
     ("continuousCycle", "cycle"),
+    ("segmentedCycle", "cycle"),
+    ("blockArcCycle", "cycle"),
+    ("radialCycle", "cycle"),
+    ("radialCluster", "cycle"),
+    ("divergingRadial", "cycle"),
+    ("gear", "cycle"),
     ("orgChart", "hierarchy"),
+    ("boxOrgChart", "hierarchy"),
+    ("circleOrgChart", "hierarchy"),
+    ("tabOrgChart", "hierarchy"),
+    ("bottomUpOrgChart", "hierarchy"),
     ("horizontalHierarchy", "hierarchy"),
+    ("horizontalBoxHierarchy", "hierarchy"),
     ("hierarchyList", "hierarchy"),
+    ("tableHierarchy", "hierarchy"),
+    ("architectureLayout", "hierarchy"),
+    ("horizontalTableHierarchy", "hierarchy"),
     ("basicVenn", "relationship"),
     ("linearVenn", "relationship"),
+    ("stackedVenn", "relationship"),
+    ("radialVenn", "relationship"),
     ("basicTarget", "relationship"),
+    ("nestedTarget", "relationship"),
+    ("convergingRadial", "relationship"),
     ("equation", "relationship"),
+    ("verticalEquation", "relationship"),
+    ("funnel", "relationship"),
+    ("opposingArrows", "relationship"),
+    ("divergingArrows", "relationship"),
+    ("convergingArrows", "relationship"),
+    ("hexagonCluster", "relationship"),
     ("basicMatrix", "matrix"),
     ("titledMatrix", "matrix"),
     ("gridMatrix", "matrix"),
+    ("circleMatrix", "matrix"),
+    ("snipMatrix", "matrix"),
+    ("cycleMatrix", "matrix"),
     ("basicPyramid", "pyramid"),
     ("invertedPyramid", "pyramid"),
     ("pyramidList", "pyramid"),
+    ("invertedPyramidList", "pyramid"),
+    ("segmentedPyramid", "pyramid"),
+    ("steppedPyramid", "pyramid"),
+    ("accentedPicture", "picture"),
+    ("captionedPictures", "picture"),
+    ("pictureGrid", "picture"),
+    ("framedPictures", "picture"),
+    ("circlePictureList", "picture"),
+    ("titlePictureLineup", "picture"),
+    ("pictureStrips", "picture"),
+    ("snapshotPictureList", "picture"),
+    ("circularPictureCallout", "picture"),
+    ("bendingPictureCaption", "picture"),
+    ("pictureAccentList", "picture"),
+    ("hexagonPictures", "picture"),
+];
+
+/// Turned a quarter (rows become columns), mirrored left to right, mirrored top to bottom.
+const TURN: u8 = 1;
+const MIRROR: u8 = 2;
+const UPSIDE: u8 = 4;
+
+/// Layouts drawn by another layout's algorithm: (id, base, node shape or "", flags).
+const VARIANTS: &[(&str, &str, &str, u8)] = &[
+    ("roundedBlockList", "basicBlockList", "roundRect", 0),
+    ("circleBlockList", "basicBlockList", "ellipse", 0),
+    ("hexagonBlockList", "basicBlockList", "hexagon", 0),
+    ("snipBlockList", "basicBlockList", "snip2DiagRect", 0),
+    ("plaqueBlockList", "basicBlockList", "plaque", 0),
+    ("verticalBoxList", "verticalBulletList", "rect", 0),
+    ("stripeList", "verticalBulletList", "round2SameRect", 0),
+    ("tabList", "verticalBulletList", "snip1Rect", 0),
+    ("verticalArrowList", "verticalBulletList", "homePlate", 0),
+    ("groupedList", "horizontalBulletList", "roundRect", 0),
+    ("trapezoidList", "horizontalBulletList", "trapezoid", 0),
+    ("descendingBlockList", "stepUpProcess", "", MIRROR),
+    ("accentProcess", "basicProcess", "rect", 0),
+    ("circleProcess", "basicProcess", "ellipse", 0),
+    ("hexagonProcess", "basicProcess", "hexagon", 0),
+    ("tabProcess", "basicProcess", "snip1Rect", 0),
+    ("reverseProcess", "basicProcess", "", MIRROR),
+    ("verticalCircleProcess", "verticalProcess", "ellipse", 0),
+    ("closedChevronProcess", "chevronProcess", "", 0),
+    ("verticalChevronProcess", "chevronProcess", "", TURN),
+    ("verticalBendingProcess", "bendingProcess", "", TURN),
+    ("staggeredProcess", "alternatingFlow", "", TURN),
+    ("verticalArrowProcess", "continuousArrowProcess", "", TURN),
+    ("verticalTimeline", "basicTimeline", "", TURN),
+    ("blockCycle", "basicCycle", "roundRect", 0),
+    ("hexagonCycle", "basicCycle", "hexagon", 0),
+    ("nondirectionalCycle", "basicCycle", "", 0),
+    ("multidirectionalCycle", "basicCycle", "", 0),
+    ("radialCluster", "radialCycle", "roundRect", 0),
+    ("boxOrgChart", "orgChart", "rect", 0),
+    ("circleOrgChart", "orgChart", "ellipse", 0),
+    ("tabOrgChart", "orgChart", "round2SameRect", 0),
+    ("bottomUpOrgChart", "orgChart", "", UPSIDE),
+    ("horizontalBoxHierarchy", "horizontalHierarchy", "rect", 0),
+    ("architectureLayout", "tableHierarchy", "", UPSIDE),
+    ("horizontalTableHierarchy", "tableHierarchy", "", TURN),
+    ("verticalEquation", "equation", "", TURN),
+    ("circleMatrix", "basicMatrix", "ellipse", 0),
+    ("snipMatrix", "basicMatrix", "snip2DiagRect", 0),
+    ("invertedPyramidList", "pyramidList", "", 0),
 ];
 
 /// Colour sets and looks the gallery offers.
@@ -48,11 +180,22 @@ pub fn category(layout: &str) -> &'static str {
     LAYOUTS.iter().find(|l| l.0 == layout).map_or("list", |l| l.1)
 }
 
+/// The algorithm a layout is drawn with, its node shape (if not the algorithm's own) and its flags.
+fn variant(layout: &str) -> (&str, Option<&'static str>, u8) {
+    match VARIANTS.iter().find(|v| v.0 == layout) {
+        Some(v) => (v.1, (!v.2.is_empty()).then_some(v.2), v.3),
+        None => (layout, None, 0),
+    }
+}
+
 /// A node with its children (the outline's levels made a tree).
 #[derive(Clone, Debug, Default)]
 pub struct Node {
     pub text: String,
     pub children: Vec<Node>,
+    /// The picture of the node (picture layouts) and its place in the outline.
+    pub pic: Option<String>,
+    pub index: usize,
 }
 
 /// The outline as a tree: a node's children are the deeper lines that follow it.
@@ -69,7 +212,7 @@ pub fn tree(nodes: &[DiagramNode]) -> Vec<Node> {
                 out.last_mut().unwrap().children.extend(kids);
                 continue;
             }
-            out.push(Node { text: n.text.clone(), children: Vec::new() });
+            out.push(Node { text: n.text.clone(), children: Vec::new(), pic: n.pic.clone(), index: *i });
             *i += 1;
         }
         out
@@ -97,27 +240,36 @@ pub fn sample(layout: &str, lang: &str) -> Diagram {
         "matrix" => 4,
         "pyramid" | "relationship" => 3,
         "hierarchy" => 0,
+        "picture" => 4,
         _ => 3,
     };
+    let n = match layout {
+        "gear" | "opposingArrows" | "divergingArrows" | "convergingArrows" => 2.max(n.min(3)) - usize::from(layout != "gear"),
+        "segmentedPyramid" => 4,
+        "hexagonCluster" | "bendingProcess" | "verticalBendingProcess" | "segmentedCycle" | "blockArcCycle" => 5,
+        "funnel" | "radialVenn" | "convergingRadial" | "divergingRadial" | "radialList" | "radialCluster" => 4,
+        _ => n,
+    };
+    let (base, _, _) = variant(layout);
     if category(layout) == "hierarchy" {
         let (root, mgr, staff) = if ko { ("대표", "부서장", "팀원") } else { ("Director", "Manager", "Staff") };
-        nodes.push(DiagramNode { text: root.into(), level: 0 });
+        nodes.push(DiagramNode { text: root.into(), level: 0, pic: None });
         for i in 0..2 {
-            nodes.push(DiagramNode { text: format!("{mgr} {}", i + 1), level: 1 });
+            nodes.push(DiagramNode { text: format!("{mgr} {}", i + 1), level: 1, pic: None });
             for j in 0..2 {
-                nodes.push(DiagramNode { text: format!("{staff} {}", i * 2 + j + 1), level: 2 });
+                nodes.push(DiagramNode { text: format!("{staff} {}", i * 2 + j + 1), level: 2, pic: None });
             }
         }
-    } else if layout == "titledMatrix" {
-        nodes.push(DiagramNode { text: if ko { "주제" } else { "Topic" }.into(), level: 0 });
+    } else if layout == "titledMatrix" || layout == "cycleMatrix" {
+        nodes.push(DiagramNode { text: if ko { "주제" } else { "Topic" }.into(), level: 0, pic: None });
         for w in words.iter().take(4) {
-            nodes.push(DiagramNode { text: (*w).into(), level: 1 });
+            nodes.push(DiagramNode { text: (*w).into(), level: 1, pic: None });
         }
     } else {
         for w in words.iter().take(n) {
-            nodes.push(DiagramNode { text: (*w).into(), level: 0 });
-            if category(layout) == "list" || layout == "chevronProcess" || layout == "pyramidList" {
-                nodes.push(DiagramNode { text: sub.into(), level: 1 });
+            nodes.push(DiagramNode { text: (*w).into(), level: 0, pic: None });
+            if (category(layout) == "list" && !matches!(base, "basicBlockList" | "stepUpProcess" | "radialList")) || matches!(base, "chevronProcess" | "pyramidList") || matches!(layout, "snapshotPictureList" | "pictureAccentList" | "pictureStrips") {
+                nodes.push(DiagramNode { text: sub.into(), level: 1, pic: None });
             }
         }
     }
@@ -130,6 +282,8 @@ struct Look<'a> {
     theme: &'a Theme,
     colors: &'a str,
     style: &'a str,
+    /// The node shape a variant draws instead of the algorithm's own.
+    shape: Option<&'a str>,
 }
 
 impl Look<'_> {
@@ -151,6 +305,11 @@ impl Look<'_> {
     }
     /// A main node's shape: fill, line, text colour by the look; `i` picks the colour in "colorful".
     fn node(&self, el: &mut El, i: usize, depth: usize) {
+        if let Some(s) = self.shape {
+            if el.custom.is_none() && el.text.is_some() && matches!(el.shape.as_deref(), Some("rect" | "roundRect" | "ellipse")) {
+                el.shape = Some(s.into());
+            }
+        }
         let base = self.base(i);
         let c = if depth > 0 { util::mix(&base, "#ffffff", 0.55) } else { base.clone() };
         let bg = self.theme.colors.lt1.clone();
@@ -307,15 +466,43 @@ fn grid(n: usize, w: f64, h: f64, ratio: f64) -> (usize, usize) {
 
 /// Lays the diagram out in the box (x, y, w, h): the shapes, in slide coordinates.
 pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec<El> {
-    let look = Look { theme, colors: if d.colors.is_empty() { "accent1" } else { &d.colors }, style: if d.style.is_empty() { "flat" } else { &d.style } };
-    let nodes = tree(&d.nodes);
-    let mut out = Out { els: Vec::new(), ox: x, oy: y };
     let (w, h) = (w.max(20.0), h.max(20.0));
+    let (base, shape, flags) = variant(&d.layout);
+    let look = Look { theme, colors: if d.colors.is_empty() { "accent1" } else { &d.colors }, style: if d.style.is_empty() { "flat" } else { &d.style }, shape };
+    let nodes = tree(&d.nodes);
     if nodes.is_empty() {
         return Vec::new();
     }
+    // A turned layout is drawn in the turned box and turned back.
+    let (lw, lh) = if flags & TURN != 0 { (h, w) } else { (w, h) };
+    let mut out = Out { els: Vec::new(), ox: 0.0, oy: 0.0 };
+    if !more::draw(&mut out, &look, base, &d.layout, &nodes, lw, lh) {
+        draw(&mut out, &look, base, &d.layout, &nodes, lw, lh);
+    }
+    let mut els = out.els;
+    for e in &mut els {
+        if flags & TURN != 0 {
+            more::turn(e);
+        }
+        if flags & MIRROR != 0 {
+            more::mirror(e, w, true);
+        }
+        if flags & UPSIDE != 0 {
+            more::mirror(e, h, false);
+        }
+        e.x = util::round2(e.x + x);
+        e.y = util::round2(e.y + y);
+    }
+    fit(els, x, y, w, h)
+}
+
+/// The first 27 layouts (the others are drawn by `more`): the shapes in a w × h box at 0, 0.
+fn draw(out: &mut Out, look: &Look, base: &str, id: &str, nodes: &[Node], w: f64, h: f64) {
+    let theme = look.theme;
     let n = nodes.len();
     let gap = (w.min(h) * 0.04).clamp(3.0, 18.0);
+    let d = Diagram { layout: base.into(), ..Default::default() };
+    let nodes = nodes.to_vec();
     match d.layout.as_str() {
         "verticalBulletList" => {
             let weights: Vec<f64> = nodes.iter().map(|t| 1.0 + 0.55 * t.children.len() as f64).collect();
@@ -433,7 +620,7 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
             let cy = if has_kids { 0.0 } else { (h - ch) / 2.0 };
             for (i, t) in nodes.iter().enumerate() {
                 let cx = i as f64 * (cw - gap * 0.5);
-                let el = out.shape(if i == 0 { "homePlate" } else { "chevron" }, cx, cy, cw, ch, Some(body(&t.text, &[], cw * 0.75, ch, "center", 24.0)));
+                let el = out.shape(if i == 0 && id != "closedChevronProcess" { "homePlate" } else { "chevron" }, cx, cy, cw, ch, Some(body(&t.text, &[], cw * 0.75, ch, "center", 24.0)));
                 look.node(el, i, 0);
                 if has_kids {
                     let el = out.shape("rect", cx + ch * 0.25, ch + gap, cw - ch * 0.5, h - ch - gap, Some(body("", &flatten(t), cw - ch * 0.5, h - ch - gap, "left", 18.0)));
@@ -512,7 +699,7 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
                     look.node(el, i, 0);
                 }
             }
-            if d.layout != "continuousCycle" && n > 1 {
+            if d.layout != "continuousCycle" && id != "nondirectionalCycle" && n > 1 {
                 let stroke = Line::new(&util::mix(&look.base(0), "#ffffff", 0.35), 2.0);
                 for i in 0..n {
                     let a0 = -PI / 2.0 + 2.0 * PI * (i as f64 + 0.32) / n as f64;
@@ -520,6 +707,11 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
                     let p0 = (cx + ring * a0.cos(), cy + ring * a0.sin());
                     let p1 = (cx + ring * a1.cos(), cy + ring * a1.sin());
                     out.line(p0, p1, &stroke, true);
+                    if id == "multidirectionalCycle" {
+                        if let Some(Arrow { tail, .. }) = &mut out.els.last_mut().unwrap().arrow {
+                            *tail = "triangle".into();
+                        }
+                    }
                 }
             }
         }
@@ -595,7 +787,7 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
             }
             let mut at = 0.0;
             for (i, t) in nodes.iter().enumerate() {
-                place(&mut out, &look, t, at, 0, slot, row, bw, bh, horizontal, &stroke, i);
+                place(out, look, t, at, 0, slot, row, bw, bh, horizontal, &stroke, i);
                 at += leaves(t) as f64 * slot;
             }
         }
@@ -615,7 +807,7 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
                     (cx + spread * a.cos(), cy + spread * a.sin())
                 };
                 let el = out.shape("ellipse", px - r, py - r, r * 2.0, r * 2.0, Some(body(&t.text, &flatten(t), r * 1.2, r * 1.2, "center", 24.0)));
-                let mut l = Look { theme, colors: if look.colors.starts_with("accent") && n > 1 { "colorful" } else { look.colors }, style: look.style };
+                let mut l = Look { theme, colors: if look.colors.starts_with("accent") && n > 1 { "colorful" } else { look.colors }, style: look.style, shape: look.shape };
                 if look.colors.starts_with("accent") {
                     l.colors = look.colors;
                 }
@@ -711,6 +903,7 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
             let sh = h / n as f64;
             if list {
                 let el = out.shape("triangle", px, 0.0, pw, h, None);
+                el.flip_v = id == "invertedPyramidList";
                 look.soft(el, 0);
             }
             for (i, t) in nodes.iter().enumerate() {
@@ -750,7 +943,6 @@ pub fn layout(d: &Diagram, x: f64, y: f64, w: f64, h: f64, theme: &Theme) -> Vec
             }
         }
     }
-    fit(out.els, x, y, w, h)
 }
 
 /// Shapes that reach outside the box are shrunk (all alike) and centred in it.
@@ -800,7 +992,7 @@ pub fn from_text(text: &str) -> Vec<DiagramNode> {
                 }
             }
             let t = rest.trim().trim_start_matches(['-', '•', '*']).trim();
-            DiagramNode { text: t.into(), level }
+            DiagramNode { text: t.into(), level, pic: None }
         })
         .collect()
 }
@@ -818,5 +1010,90 @@ mod tests {
         assert_eq!(t[0].children[1].children[0].text, "x");
         assert_eq!(t[2].children[0].text, "c1");
         assert_eq!(to_text(&Diagram { nodes, ..Default::default() }), "A\n\ta1\n\ta2\n\t\tx\nB\nC\n\tc1");
+    }
+
+    #[test]
+    fn the_catalogue_is_large_and_whole() {
+        assert!(LAYOUTS.len() >= 100, "{} layouts", LAYOUTS.len());
+        let cats = ["list", "process", "cycle", "hierarchy", "relationship", "matrix", "pyramid", "picture"];
+        for c in cats {
+            assert!(LAYOUTS.iter().filter(|l| l.1 == c).count() >= 6, "few in {c}");
+        }
+        let mut ids: Vec<&str> = LAYOUTS.iter().map(|l| l.0).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), LAYOUTS.len(), "an id twice");
+        // Every variant names a layout of the list and an algorithm that is not itself a variant.
+        for v in VARIANTS {
+            assert!(LAYOUTS.iter().any(|l| l.0 == v.0), "{} not listed", v.0);
+            assert!(!VARIANTS.iter().any(|w| w.0 == v.1), "{} draws with a variant", v.0);
+        }
+    }
+
+    #[test]
+    fn every_layout_lays_out_inside_its_box_without_nan() {
+        let theme = crate::themes::default_theme();
+        for (id, _) in LAYOUTS {
+            for n in [1usize, 2, 5, 9] {
+                let mut d = sample(id, "en");
+                // More or fewer top-level items than the sample.
+                let tops: Vec<usize> = d.nodes.iter().enumerate().filter(|(_, x)| x.level == 0).map(|(i, _)| i).collect();
+                if n < tops.len() {
+                    d.nodes.truncate(tops[n]);
+                } else {
+                    for k in tops.len()..n {
+                        d.nodes.push(DiagramNode { text: format!("Item {k}"), level: 0, pic: None });
+                    }
+                }
+                let (x, y, w, h) = (30.0, 20.0, 640.0, 360.0);
+                let els = layout(&d, x, y, w, h, &theme);
+                assert!(!els.is_empty(), "{id} × {n}: nothing");
+                for e in &els {
+                    for v in [e.x, e.y, e.w, e.h, e.rot] {
+                        assert!(v.is_finite(), "{id} × {n}: {} has {v}", e.kind);
+                    }
+                    // A turned shape is measured by the box it shows.
+                    let (bw, bh) = if (e.rot - 90.0).abs() < 1.0 || (e.rot - 270.0).abs() < 1.0 { (e.h, e.w) } else { (e.w, e.h) };
+                    let (cx, cy) = (e.x + e.w / 2.0, e.y + e.h / 2.0);
+                    assert!(cx - bw / 2.0 >= x - 1.5 && cy - bh / 2.0 >= y - 1.5 && cx + bw / 2.0 <= x + w + 1.5 && cy + bh / 2.0 <= y + h + 1.5, "{id} × {n}: {} at {},{} {}×{} is outside", e.kind, e.x, e.y, e.w, e.h);
+                    if let Some(c) = &e.custom {
+                        assert!(!c.path.contains("NaN") && c.path.starts_with('M'), "{id}: path {}", c.path);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn picture_layouts_show_node_pictures() {
+        let theme = crate::themes::default_theme();
+        let pic = "data:image/png;base64,iVBORw0KGgo=";
+        for (id, cat) in LAYOUTS.iter().filter(|l| l.1 == "picture") {
+            let mut d = sample(id, "en");
+            let empty = layout(&d, 0.0, 0.0, 600.0, 400.0, &theme);
+            assert!(empty.iter().all(|e| e.kind != "image"), "{id}: a picture without one");
+            assert!(empty.iter().any(|e| e.name == "node:0"), "{id}: no frame for the first picture");
+            for n in d.nodes.iter_mut().filter(|n| n.level == 0) {
+                n.pic = Some(pic.into());
+            }
+            let els = layout(&d, 0.0, 0.0, 600.0, 400.0, &theme);
+            let pics: Vec<&El> = els.iter().filter(|e| e.kind == "image").collect();
+            assert_eq!(pics.len(), d.nodes.iter().filter(|n| n.level == 0).count(), "{id} ({cat})");
+            assert!(pics.iter().all(|e| e.src.as_deref() == Some(pic) && e.name.starts_with("node:")));
+        }
+    }
+
+    #[test]
+    fn variants_turn_and_mirror() {
+        let theme = crate::themes::default_theme();
+        let flat = layout(&sample("basicProcess", "en"), 0.0, 0.0, 600.0, 300.0, &theme);
+        let back = layout(&sample("reverseProcess", "en"), 0.0, 0.0, 600.0, 300.0, &theme);
+        let first = |els: &[El]| els.iter().find(|e| e.text.as_ref().is_some_and(|t| t.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.text == "First")))).map(|e| e.x).unwrap();
+        assert!(first(&flat) < 100.0 && first(&back) > 400.0);
+        assert!(back.iter().any(|e| e.shape.as_deref() == Some("leftArrow")));
+        let down = layout(&sample("verticalChevronProcess", "en"), 0.0, 0.0, 300.0, 600.0, &theme);
+        assert!(down.iter().any(|e| e.shape.as_deref() == Some("chevron") && (e.rot - 90.0).abs() < 0.1));
+        let circles = layout(&sample("circleProcess", "en"), 0.0, 0.0, 600.0, 300.0, &theme);
+        assert!(circles.iter().filter(|e| e.shape.as_deref() == Some("ellipse")).count() == 3);
     }
 }

@@ -394,11 +394,12 @@ export default function checks(h) {
     ...[['sh.bringFront', 0, [1, 2, 0]], ['sh.bringForward', 0, [1, 0, 2]], ['sh.sendBackward', 2, [0, 2, 1]], ['sh.sendBack', 2, [2, 0, 1]]].map(([id, which, want]) => ['sheet', id, 'changes what lies over what', async () => {
       const ids = await three();
       layer().select(ids[which]);
+      const before = { order: layer().slide.elements.map((el) => ids.indexOf(el.id)), sel: layer().selection.map((x) => ids.indexOf(x)), pending: layer().pending, waiting: layer().waiting };
       await run(id);
       await layer().settled();
       await settle();
       const now = layer().slide.elements.map((el) => ids.indexOf(el.id));
-      expect(JSON.stringify(now) === JSON.stringify(want), () => JSON.stringify(now));
+      expect(JSON.stringify(now) === JSON.stringify(want), () => `${JSON.stringify(now)}, before the command ${JSON.stringify(before)}`);
     }]),
     ...[['Left', (b) => b.x], ['Center', (b) => b.x + b.w / 2], ['Right', (b) => b.x + b.w], ['Top', (b) => b.y], ['Middle', (b) => b.y + b.h / 2], ['Bottom', (b) => b.y + b.h]].map(([how, of]) => ['sheet', `sh.alignObj${how}`, 'lines shapes up', async () => {
       await three();

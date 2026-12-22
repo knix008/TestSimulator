@@ -342,7 +342,7 @@ impl Writer<'_> {
                     out.push(self.empty("p", page_break));
                     page_break = false;
                 }
-                Block::Toc { levels, label } => {
+                Block::Toc { levels, label, .. } => {
                     for (level, text, _) in super::toc_entries(self.doc, *levels, label) {
                         let mut p = Paragraph::text("p", &text);
                         p.indent_left = 10.0 * f32::from(level.saturating_sub(1));
@@ -830,7 +830,7 @@ impl Writer<'_> {
         let n = u16::from(page.columns.max(1));
         let own = page.x.columns.len() == usize::from(n) && n > 1;
         let mut col = Buf::default();
-        col.u32(ctrl_id(b"cold")).u16((n << 2) | if own { 0 } else { 0x1000 });
+        col.u32(ctrl_id(b"cold")).u16((n << 2) | if own { 0 } else { 0x1000 } | crate::pagex::hwp_column_kind(&page.x.column_kind));
         if own {
             col.u16(0);
             for c in &page.x.columns {
@@ -840,7 +840,10 @@ impl Writer<'_> {
             col.u16(mm_unit(page.column_gap.max(0.0)) as u16).u16(0);
         }
         // The line between them: kind, width, colour.
-        col.u8(u8::from(page.column_line && n > 1)).u8(1).u32(0);
+        let x = &page.x;
+        let kind = crate::pagex::COLUMN_RULES.iter().find(|k| k.0 == x.column_rule_style).map_or(1, |k| k.1);
+        let color = util::rgb(&x.column_rule_color).map_or(0, colorref);
+        col.u8(if page.column_line && n > 1 { kind } else { 0 }).u8(crate::pagex::hwp_width_index(x.column_rule_width)).u32(color);
         Piece::Ctrl(2, ctrl_id(b"cold"), vec![(CTRL_HEADER, 0, col.take())], self.plan.style_chars("p"))
     }
 
@@ -915,6 +918,12 @@ impl Writer<'_> {
             }
             if c.outline {
                 prop |= 1 << 8;
+            }
+            if c.emboss {
+                prop |= 1 << 13;
+            }
+            if c.engrave {
+                prop |= 1 << 14;
             }
             if plan.font_space {
                 prop |= 1 << 25;

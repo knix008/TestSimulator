@@ -19,7 +19,8 @@ import { icon } from './icons.js';
 import { t, getLanguage } from './i18n.js';
 import * as fmt from './editor/format.js';
 import * as native from './platform/native.js';
-import { chartSvg, CHART_KINDS } from './office/chart.js';
+import { chartSvg } from './office/chart.js';
+import { chartDialog, drawable } from './wordcharts.js';
 import { slidePng } from './slide/picture.js';
 import { setShapes, setShapeSource, shapeList, prepareShapes } from './slide/render.js';
 import { openPrint, printToPdfFile } from './ui/printwindow.js';
@@ -194,15 +195,13 @@ export function chartToText(chart) {
   return [head, ...rows].join('\n');
 }
 
-/** A chart as a PNG data URL (chartSvg on white). */
+/** A chart as a PNG data URL (chartSvg on white): the data in the word processor's form (wordcharts.js) or the renderer's. */
 export async function chartPng(chart, width = 560, height = 340) {
-  const svg = chartSvg(chart, width, height, { font: 'Segoe UI, Malgun Gothic, sans-serif' });
+  const svg = chartSvg(drawable(chart), width, height, { font: 'Segoe UI, Malgun Gothic, sans-serif' });
   const wrapped = svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   return svgToPng(wrapped, { scale: 2 });
 }
 
-/** The chart kind the dialog lists for a chart's data (its kind and whether it is stacked). */
-const chartKindOf = (chart) => (chart?.stacked && !/Stacked$/.test(chart.kind ?? '') && ['column', 'bar', 'area'].includes(chart.kind) ? `${chart.kind}Stacked` : chart?.kind ?? 'column');
 
 /** A small key-value store (IndexedDB) for versions and recovered documents. */
 function store(name) {
@@ -596,7 +595,7 @@ export function wordTools(ctx) {
     // The next save writes the file again (with or without the password).
     d.savedSerial = -1;
     ctx.renderAll();
-    ctx.notify('success', d.password ? t(['docx', 'dotx', 'odocx', 'odt', 'odm'].includes(d.format) ? 'encrypt.set' : 'encrypt.setOther') : t('encrypt.removed'));
+    ctx.notify('success', d.password ? t(['docx', 'dotx', 'odocx', 'odt', 'odm', 'doc'].includes(d.format) ? 'encrypt.set' : 'encrypt.setOther') : t('encrypt.removed'));
     return true;
   }
 
@@ -715,6 +714,7 @@ export function wordTools(ctx) {
 
   const INSPECT_PARTS = ['comments', 'revisions', 'properties', 'headersFooters', 'mergeData', 'hiddenText', 'watermark'];
   /** File → Inspect document…: what the document carries, and what to remove. values { parts: [...] }. */
+  const COMPAT_FORMATS = ['doc', 'rtf', 'docx', 'odt', 'hwp', 'hwpx', 'html', 'epub'];
   async function inspectDoc(values = null) {
     const d = doc();
     if (!d) return null;
@@ -739,6 +739,28 @@ export function wordTools(ctx) {
     await replaceModel(d, cleaned, 'inspect');
     ctx.notify('success', t('inspect.removed', { n: values.parts.length }));
     return found;
+  }
+
+  /** File → Info → Check compatibility…: what other programs will not see of the document in a format. */
+  async function checkCompatibility(values = null) {
+    const d = doc();
+    if (!d) return [];
+    let format = values?.format;
+    if (!format) {
+      const pick = await ask({ title: t('cmd.checkCompatibility'), icon: 'docCompat', width: 480, labelWidth: 150, ok: t('compat.check'), fields: [{ id: 'format', label: t('compat.format'), icon: 'saveAs', type: 'select', value: 'doc', options: COMPAT_FORMATS.map((f) => [f, t(`format.${f}`)]) }] });
+      if (!pick) return [];
+      format = pick.format;
+    }
+    const losses = await core('compatibility', { doc: await ctx.modelOf(d), format });
+    if (values?.quiet) return losses;
+    const fname = t(`format.${format}`);
+    if (!losses.length) { await alertDialog({ title: t('cmd.checkCompatibility'), message: t('compat.none', { format: fname }), icon: 'docCompat' }); return losses; }
+    const words = (what) => t(`compat.what.${what}`, null, what.replace(/\./g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
+    const rows = losses.slice(0, 40).map((l, i) => ({ id: `l${i}`, label: `${t(`compat.area.${l.area}`)} · ${words(l.what)}`, icon: 'warning', type: 'info', value: t('compat.times', { n: l.count }) }));
+    const first = losses.find((l) => l.block != null);
+    const go = await ask({ title: t('cmd.checkCompatibility'), icon: 'docCompat', width: 640, labelWidth: 300, maxHeight: 440, ok: first ? t('access.goFirst') : t('action.close'), note: t('compat.count', { n: losses.length, format: fname }), fields: rows });
+    if (go && first) revealBlock(first.block);
+    return losses;
   }
 
   /** Review → Check accessibility: the issues, each with where it is; Go to shows the first. */
@@ -883,17 +905,21 @@ export function wordTools(ctx) {
   const graphicOf = (img) => { try { return img?.dataset.graphic ? { kind: img.dataset.graphic, data: JSON.parse(img.dataset.graphicData || 'null') } : null; } catch { return null; } };
   const selectedGraphic = () => { const el = ctx.selectedObject(); return el?.matches?.('img[data-graphic]') && el.isConnected ? el : null; };
 
-  /** Insert → Chart…: values { kind, title, data } (data: the data sheet, rows with the first naming the series). `target`: a chart to edit. */
+  /**
+   * Insert → Chart…: the chart dialog (every kind of the chart engine, a data sheet, a preview; wordcharts.js).
+   * values: { chart } (the model's form), or { kind, title, data } (data: rows, the first naming the series). `target`: a chart to edit.
+   */
   async function insertChart(values = null, target = null) {
     const old = graphicOf(target)?.data;
-    values ??= await ask({ title: t(target ? 'cmd.editGraphic' : 'cmd.insertChart'), icon: 'docChart', width: 600, note: t('chartData.note'), fields: [
-      { id: 'kind', label: t('chartData.kind'), icon: 'docChart', type: 'select', value: old ? chartKindOf(old) : 'column', options: CHART_KINDS.map((k) => [k, t(`chart.${k}`, null, k)]) },
-      { id: 'title', label: t('chartData.title'), icon: 'textTool', type: 'text', value: old?.title ?? '' },
-      { id: 'data', label: t('chartData.data'), icon: 'csvFile', type: 'textarea', rows: 7, value: old ? chartToText(old) : t('chartData.sample') },
-    ] });
-    if (!values) return false;
+    if (!values) {
+      const chart = await chartDialog(old);
+      if (!chart) return false;
+      values = { chart };
+    }
     const chart = values.chart ?? chartFromText(values.data, values.kind, values.title);
     if (!chart) { ctx.notify('warning', t('chartData.empty')); return false; }
+    // A chart edited again keeps its look (3-D view, shape, split, map, style, colours).
+    if (old && !values.chart) for (const k of ['view3d', 'shape', 'ofPie', 'map', 'style', 'colors', 'fill', 'plotFill', 'fonts', 'dataLabels', 'axes']) if (old[k] !== undefined && chart[k] === undefined) chart[k] = old[k];
     return ctx.insertPictureUrl(await chartPng(chart), chart.title || t('cmd.insertChart'), { kind: 'chart', data: chart }, target);
   }
 
@@ -1625,6 +1651,7 @@ export function wordTools(ctx) {
     exportDoc: C('cmd.exportDoc', 'docLegacy', () => ctx.saveDocument(doc(), { format: 'doc', copy: true }), { enabled: () => Boolean(ctx.view()) }),
     encryptDoc: C('cmd.encryptDoc', 'fileLock', () => encryptDoc(), { enabled: () => Boolean(ctx.view()), checked: () => Boolean(doc()?.password) }),
     inspectDoc: C('cmd.inspectDoc', 'docInspect', () => inspectDoc(), D),
+    checkCompatibility: C('cmd.checkCompatibility', 'docCompat', (anchor, v) => checkCompatibility(v), D),
     versions: C('cmd.versions', 'versionHistory', () => versions(), D),
     recoverDocs: C('cmd.recoverDocs', 'recoverDocs', () => recoverDocs()),
     // edit
@@ -1692,7 +1719,7 @@ export function wordTools(ctx) {
   const menus = {
     master: master.menu,
     file: ['exportDoc'],
-    protect: ['encryptDoc', 'restrictEditing', 'stopProtection', 'sep', 'inspectDoc', 'checkAccessibility'],
+    protect: ['encryptDoc', 'restrictEditing', 'stopProtection', 'sep', 'inspectDoc', 'checkAccessibility', 'checkCompatibility'],
     history: ['versions', 'recoverDocs'],
     edit: ['findAdvanced', 'goTo'],
     insert: ['columnBreak', 'dateTime', 'insertObject', 'textFromFile', 'signatureLine'],

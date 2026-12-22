@@ -404,6 +404,18 @@ export default function checks(h) {
       expect(!document.querySelector('.slideshow'), 'the show is still there');
       expect(e.index === 1, () => `editor at ${e.index}`);
     }],
+    ['slide', 'sl.readingView', 'plays from this slide in the window, not full screen, whatever the set-up says', async () => {
+      const e = await deck(3);
+      e.go(1);
+      const s = await show('sl.readingView');
+      const root = document.querySelector('.slideshow');
+      expect(root.classList.contains('windowed') && !document.fullscreenElement, () => `windowed: ${root.className}`);
+      expect(s.text().includes('Slide 2'), () => s.text());
+      expect(!e.pres.show?.kind, 'the set-up is left as it was');
+      key('Escape');
+      await s.done;
+      expect(!document.querySelector('.slideshow'), 'the show is still there');
+    }],
     ['slide', 'sl.showCurrent', 'plays from this slide, hidden slides left out', async () => {
       const e = await deck(3);
       e.go(1);
@@ -891,7 +903,7 @@ export default function checks(h) {
       const done = exec('sl.diagram');
       const box = await dialogBox('office');
       const tiles = box.querySelectorAll('[data-layout]');
-      expect(tiles.length >= 20 && box.querySelectorAll('.dg-cat').length === 7, () => `${tiles.length} layouts`);
+      expect(tiles.length >= 20 && box.querySelectorAll('.dg-cat').length === 8, () => `${tiles.length} layouts`);
       box.querySelector('[data-layout="basicCycle"]').click();
       box.querySelector('[data-dg="colors"]').value = 'colorful';
       press(box, 'ok');

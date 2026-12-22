@@ -45,9 +45,10 @@ export function showSlides(pres, start = null, { custom = null } = {}) {
 const KEYS = [['→ ↓ Space Enter N', 'slide.nextSlide'], ['← ↑ Backspace P', 'slide.prevSlide'], ['1 2 3 … Enter', 'show.goTo'], ['Home / End', 'show.firstLast'], ['G', 'show.allSlides'], ['B / W', 'show.blackWhite'], ['Ctrl + P I L E A', 'show.toolKeys'], ['E', 'show.clear'], ['Ctrl + H / U', 'show.pointerKeys'], ['Z  +  −', 'show.zoom'], ['C', 'draw.captions'], ['T', 'show.pause'], ['Esc', 'slide.endShow']];
 
 /** Starts the show at `start` (null: the beginning). Returns a promise that ends with the show. */
-export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openLink = null, onObject = null } = {}) {
+export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openLink = null, onObject = null, kind = null } = {}) {
   let pres = presentation;
-  const settings = pres.show ?? {};
+  // `kind`: how this one show runs, whatever the set-up says (Reading view: in the window).
+  const settings = kind ? { ...(pres.show ?? {}), kind } : pres.show ?? {};
   let slides = showSlides(pres, start, { custom });
   let pos = start === null ? 0 : Math.max(0, slides.findIndex(({ i }) => i === start));
   const timed = rehearse || Boolean(recorder);

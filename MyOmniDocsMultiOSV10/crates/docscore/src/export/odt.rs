@@ -140,7 +140,11 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
         "forms" => "ProtectForm",
         _ => "",
     };
-    let locked = if locked.is_empty() { String::new() } else { format!(r#"<config:config-item config:name="{locked}" config:type="boolean">true</config:config-item>"#) };
+    let mut locked = if locked.is_empty() { String::new() } else { format!(r#"<config:config-item config:name="{locked}" config:type="boolean">true</config:config-item>"#) };
+    // Ours: the edit mode and the styles formatting is limited to (no such setting in the format).
+    if !doc.protection.is_off() {
+        locked.push_str(&format!(r#"<config:config-item config:name="MyOmniDocsProtection" config:type="string">{}</config:config-item>"#, esc(&serde_json::to_string(&doc.protection).unwrap_or_default())));
+    }
     zip.add_text("settings.xml", &format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="MsWordCompGridMetrics" config:type="boolean">true</config:config-item><config:config-item config:name="UseFormerObjectPositioning" config:type="boolean">false</config:config-item><config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>{locked}</config:config-item-set></office:settings></office:document-settings>"#))?;
     for (name, bytes) in &w.pictures {
         zip.add(&format!("Pictures/{name}"), bytes, false)?;
@@ -267,7 +271,20 @@ fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -
 /// A section's columns: their number, the gap and the line between them.
 fn columns_xml(p: &PageSetup) -> String {
     let n = p.columns.max(1);
-    let line = if p.column_line && n > 1 { r##"<style:column-sep style:width="0.5pt" style:color="#000000" style:height="100%" style:style="solid"/>"## } else { "" };
+    let x = &p.x;
+    let line = if p.column_line && n > 1 {
+        let style = match x.column_rule_style.as_str() {
+            "dotted" => "dotted",
+            "dashed" | "long-dash" => "dashed",
+            "dash-dot" => "dot-dashed",
+            _ => "solid",
+        };
+        let width = if x.column_rule_width > 0.0 { x.column_rule_width } else { 0.5 };
+        let color = if x.column_rule_color.is_empty() { "#000000" } else { x.column_rule_color.as_str() };
+        format!(r#"<style:column-sep style:width="{}pt" style:color="{color}" style:height="100%" style:style="{style}"/>"#, util::round2(width))
+    } else {
+        String::new()
+    };
     let own = odfx::own_columns(p);
     if !own.is_empty() {
         return format!(r#"<style:columns fo:column-count="{n}">{line}{own}</style:columns>"#);
@@ -482,6 +499,9 @@ impl Writer {
             if e.outline.is_some() {
                 props.push_str(r#" style:text-outline="true""#);
             }
+            if !e.relief.is_empty() {
+                props.push_str(if e.relief == "emboss" { r#" style:font-relief="embossed""# } else { r#" style:font-relief="engraved""# });
+            }
             if let Some((color, x, y, _)) = &e.shadow {
                 props.push_str(&format!(r#" fo:text-shadow="{x}pt {y}pt {color}""#));
             }
@@ -660,11 +680,14 @@ impl Writer {
                     let name = self.para_style(&Paragraph { border: "0.5pt solid #808080".into(), ..Default::default() });
                     out.push_str(&format!(r#"<text:p text:style-name="{name}"/>"#));
                 }
-                Block::Toc { levels, label } => {
+                Block::Toc { levels, label, x } => {
                     let (kind, source) = odfx::index_kind(*levels, label);
                     self.indexes += 1;
-                    out.push_str(&format!(r#"<text:{kind} text:name="Contents{}"><text:{kind}-source {source}/><text:index-body>"#, self.indexes));
-                    for (level, text, _) in super::toc_entries(doc, *levels, label) {
+                    // Ours: the options of a table of contents.
+                    let own = if x.is_default() { String::new() } else { format!(r#" omd:toc="{}""#, esc(&serde_json::to_string(x).unwrap_or_default())) };
+                    out.push_str(&format!(r#"<text:{kind} text:name="Contents{}"{own}><text:{kind}-source {source}/><text:index-body>"#, self.indexes));
+                    let entries = if label.is_empty() { crate::tocx::entries(doc, *levels, x) } else { super::toc_entries(doc, *levels, label) };
+                    for (level, text, _) in entries {
                         out.push_str(&format!(r#"<text:p text:style-name="Standard">{}{}</text:p>"#, "<text:tab/>".repeat(usize::from(level - 1)), esc(&text)));
                     }
                     out.push_str(&format!("</text:index-body></text:{kind}>"));
@@ -881,7 +904,8 @@ impl Writer {
                         let id = format!("ct{}", self.changes.len() + 1);
                         let name = self.text_style(&run.marks);
                         self.changes.push(format!(
-                            r#"<text:changed-region text:id="{id}" xml:id="{id}"><text:deletion><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info><text:p>{}</text:p></text:deletion></text:changed-region>"#,
+                            r#"<text:changed-region text:id="{id}" xml:id="{id}"{}><text:deletion><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info><text:p>{}</text:p></text:deletion></text:changed-region>"#,
+                            moved_attr(change),
                             esc(&change.author),
                             esc(&change_date(&change.date)),
                             match name {
@@ -916,9 +940,21 @@ impl Writer {
                     if let Some(change) = &run.marks.ins {
                         let id = format!("ct{}", self.changes.len() + 1);
                         self.changes.push(format!(
-                            r#"<text:changed-region text:id="{id}" xml:id="{id}"><text:insertion><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info></text:insertion></text:changed-region>"#,
+                            r#"<text:changed-region text:id="{id}" xml:id="{id}"{}><text:insertion><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info></text:insertion></text:changed-region>"#,
+                            moved_attr(change),
                             esc(&change.author),
                             esc(&change_date(&change.date))
+                        ));
+                        piece = format!(r#"<text:change-start text:change-id="{id}"/>{piece}<text:change-end text:change-id="{id}"/>"#);
+                    }
+                    if let Some(was) = &run.marks.x.was {
+                        // A change of the look: who and when; the look before for reading it back.
+                        let id = format!("ct{}", self.changes.len() + 1);
+                        self.changes.push(format!(
+                            r#"<text:changed-region text:id="{id}" xml:id="{id}" omd:was="{}"><text:format-change><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info></text:format-change></text:changed-region>"#,
+                            esc(&serde_json::to_string(&was.marks).unwrap_or_default()),
+                            esc(&was.author),
+                            esc(&change_date(&was.date))
                         ));
                         piece = format!(r#"<text:change-start text:change-id="{id}"/>{piece}<text:change-end text:change-id="{id}"/>"#);
                     }
@@ -983,6 +1019,15 @@ impl Writer {
                 Inline::Field { field } if crate::marks::is_mark(field) => {
                     let (word, name) = if let Some(n) = crate::marks::begins(field) { ("start", n) } else { ("end", &field[4..]) };
                     out.push_str(&format!(r#"<text:bookmark-{word} text:name="{}"/>"#, esc(name)));
+                }
+                Inline::Field { field } if crate::fieldcode::is_code(field) => out.push_str(&crate::fieldcode::odt_xml(field)),
+                Inline::Field { field } if crate::model::editable_range(field).is_some() || field.starts_with("perme:") => {
+                    // An editable range: a point bookmark of ours where it begins and one where it ends (the format has none).
+                    let name = match crate::model::editable_range(field) {
+                        Some((id, who)) => format!("__permstart:{id}:{who}"),
+                        None => format!("__permend:{}", &field[6..]),
+                    };
+                    out.push_str(&format!(r#"<text:bookmark text:name="{}"/>"#, esc(&name)));
                 }
                 Inline::Field { field } if !matches!(field.as_str(), "page" | "pages" | "date" | "time" | "title" | "author" | "filename") => {
                     // (No element of its own: what it shows, and what it is for reading back.)
@@ -1493,6 +1538,11 @@ fn spaces(text: &str) -> String {
 }
 
 /// ODF dates are xsd:dateTime without a zone letter.
+/// Ours: the name of a move (OpenDocument keeps a move as a deletion and an insertion).
+fn moved_attr(change: &Change) -> String {
+    if change.moved.is_empty() { String::new() } else { format!(r#" omd:move="{}""#, esc(&change.moved)) }
+}
+
 fn change_date(date: &str) -> String {
     let d = if date.is_empty() { "2024-01-01T00:00:00" } else { date };
     d.trim_end_matches('Z').to_string()

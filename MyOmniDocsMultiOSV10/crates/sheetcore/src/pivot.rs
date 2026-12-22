@@ -278,7 +278,7 @@ pub fn draw(wb: &mut Workbook, si: usize, idx: usize) -> Result<Vec<Key>, String
         wb.doc.sheet_mut(si).cell_mut(rr, cc).style = 0;
         changed.push((si, rr, cc));
     }
-    for (r, c, style) in look::Look::of(p.style.as_ref()).cells(&lay, &p, &formats) {
+    for (r, c, style) in look::Look::of_in(&wb.doc, p.style.as_ref()).cells(&lay, &p, &formats) {
         let format = style.num_fmt.clone();
         let id = if style == Default::default() { 0 } else { wb.styles.add(style) };
         let cell = wb.doc.sheet_mut(si).cell_mut(p.r + r, p.c + c);

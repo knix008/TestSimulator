@@ -98,7 +98,7 @@ export function drawReview(view, o) {
   let layer = view.stack.querySelector('.review-layer');
   const changes = o.mode === 'all' || o.mode === 'simple' ? [view.body, view.notes].flatMap(changesIn).filter((c) => passes(o.filter, c.author, c.kind)) : [];
   const comments = o.mode === 'all' || o.mode === 'simple' ? commentsIn(view.body).filter((c) => passes(o.filter, c.author, kindOf(c))) : [];
-  const beside = o.balloons && o.mode === 'all' && view.view !== 'web' && (changes.length || comments.length);
+  const beside = o.balloons && o.mode === 'all' && view.paged !== false && (changes.length || comments.length);
   view.el.classList.toggle('with-balloons', Boolean(beside));
   view.el.style.setProperty('--review-zoom', String(view.zoom));
   if (!changes.length && !comments.length) { layer?.remove(); return; }

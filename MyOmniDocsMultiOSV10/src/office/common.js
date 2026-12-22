@@ -29,7 +29,16 @@ export function swatchMenu(anchor, apply, { none = false, auto = false, current 
   if (theme?.items?.length) first.push({ label: theme.label, icon: 'palette', items: theme.items.map((x) => ({ label: x.label, flag: `<span class="menu-swatch" style="background:${x.color}"></span>`, run: () => apply(x.color, x.ref) })) });
   if (auto) first.push({ label: t('color.automatic'), icon: 'clear', run: () => apply(null) });
   if (none) first.push({ label: t('color.none'), icon: 'clear', run: () => apply(null) });
-  showMenu([...first, ...(first.length ? ['sep'] : []), ...items, 'sep', { label: t('color.custom'), icon: 'palette', run: () => pickColor(apply, current ?? '#2f5496') }], anchor);
+  showMenu([...first, ...(first.length ? ['sep'] : []), ...items, 'sep', ...eyedropperItem(apply), { label: t('color.custom'), icon: 'palette', run: () => pickColor(apply, current ?? '#2f5496') }], anchor);
+}
+
+/** "Pick from the screen" (the eyedropper): any colour shown, the page's own included; [] where the browser has none. */
+export function eyedropperItem(apply) {
+  if (typeof window === 'undefined' || !('EyeDropper' in window)) return [];
+  return [{ label: t('color.eyedropper'), icon: 'eyedropper', run: async () => {
+    const got = await new window.EyeDropper().open().catch(() => null);
+    if (got?.sRGBHex) apply(got.sRGBHex.toLowerCase());
+  } }];
 }
 
 /**

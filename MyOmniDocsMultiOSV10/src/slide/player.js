@@ -3,6 +3,7 @@
 // redraws an element when an effect changes the element itself (its colours, its letters, a chart's parts).
 import { elementHtml, fitText, chartStages } from './render.js';
 import { changed, ease, emphasisAt, entranceAt, lengthOf, maskPath, pathAt, planOf } from './effects.js';
+import { MODEL_EFFECTS, endLive, modelEffectAt, paintLive } from './model3d.js';
 
 const kindOf = (a) => (a.effect === 'path' ? 'path' : a.kind ?? 'entrance');
 const paragraphs = (el) => (el.text?.paragraphs ?? []).filter((p) => (p.runs ?? []).some((r) => r.text || r.field));
@@ -270,7 +271,12 @@ export class SlidePlayer {
     const n = this.nodes(r, key)[0];
     if (!n || kind === 'media') return;
     let s;
-    if (kind === 'path') { const [x, y] = pathAt(a.path, p); s = { dx: x * this.scale, dy: y * this.scale, sx: 1, sy: 1, rot: 0, opacity: 1, clip: null, filter: '' }; }
+    if (r.el.type === 'model3d' && MODEL_EFFECTS.has(a.effect)) {
+      // A model's own effect: drawn turning in 3D, moved and sized on the slide.
+      const m = modelEffectAt(a.effect, kind === 'exit' ? 1 - p : p);
+      paintLive(n, r.el, m.pose);
+      s = { dx: 0, dy: m.dy * r.el.h * this.scale, sx: m.scale, sy: m.scale, rot: 0, opacity: m.opacity, clip: null, filter: '' };
+    } else if (kind === 'path') { const [x, y] = pathAt(a.path, p); s = { dx: x * this.scale, dy: y * this.scale, sx: 1, sy: 1, rot: 0, opacity: 1, clip: null, filter: '' }; }
     else if (kind === 'emphasis') {
       s = emphasisAt(a, p);
       if (s.dyPart) s.dy = s.dyPart * this.H;
@@ -282,6 +288,8 @@ export class SlidePlayer {
     } else {
       const box = this.place(r, n, key);
       s = entranceAt(a, kind === 'exit' ? 1 - p : p, box, this.W, this.H);
+      // Colour typewriter: each letter comes in a colour of its own and turns to its own colour.
+      if (a.effect === 'colorTypewriter' && kind === 'entrance') { const tint = p < 1 ? a.color || '#c00000' : ''; for (const x of key ? [n] : n.querySelectorAll('.sp-unit')) x.style.color = tint; }
       if (a.build && r.el.type === 'chart' && run.stage > 0) { s.opacity = 1; s.dx = 0; s.dy = 0; s.sx = 1; s.sy = 1; s.rot = 0; s.clip = null; }
     }
     if (!r.live.has(key)) r.live.set(key, new Map());
@@ -299,6 +307,7 @@ export class SlidePlayer {
     if (!run.began) this.begin(run);
     const finalT = a.reverse ? 0 : 1;
     if (run.dur > 0 || kind === 'emphasis') this.set(run, finalT);
+    if (r.el.type === 'model3d' && MODEL_EFFECTS.has(a.effect)) endLive(this.nodes(r, key)[0]);
     const s = r.live.get(key)?.get(run.id);
     r.live.get(key)?.delete(run.id);
     if (kind === 'exit' && !a.rewind) { r.hidden.add(key); if (run.last && run.key !== run.base) { r.hidden.add(run.base); } }

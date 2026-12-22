@@ -1,7 +1,7 @@
 // The word processor's drawing modes: ink on the pages (ui/ink.js) and Draw table (tabledraw.js). Each
 // lays a transparent surface over the pages and a floating bar with its tools at the top; Esc or Done
 // ends it, the wheel still scrolls. One mode is on at a time.
-import { inkSurface, inkBar, inkState, inkBox, inkPng, inkData, eraseStrokes } from '../ui/ink.js';
+import { inkSurface, inkBar, inkState, inkBox, inkPng, inkData, eraseStrokes, inkReplay, strokeInside, pointInPolygon } from '../ui/ink.js';
 import { readInk } from '../ui/inktext.js';
 import { setPlacement } from './placement.js';
 import { planOf, applyPlan, splitAlong, borderAt, styleBorder, eraseBorder, drawnTable } from './tabledraw.js';
@@ -104,6 +104,82 @@ export function eraseInk(view, at, radius, mode) {
 /** Every ink picture in the text. */
 export const inkPictures = (view) => [...view.body.querySelectorAll('img[data-graphic="drawing"]')].filter(inkOf);
 
+/** Where a point of the page stack (pt) is on the screen. */
+const clientOf = (view, p) => { const s = view.stack.getBoundingClientRect(); return { x: s.left + p.x * PT * view.zoom, y: s.top + p.y * PT * view.zoom }; };
+
+/**
+ * The lasso in the text: the strokes in the loop (pt in the page stack) are taken out of their pictures into one
+ * picture of their own, which is then picked. → that picture, or null when the loop holds no ink.
+ */
+export function lassoInk(view, poly, edit) {
+  const found = inkPictures(view).map((img) => { const all = placedStrokes(view, img); return { img, all, inside: all.filter((s) => strokeInside(s, poly)) }; }).filter((f) => f.inside.length);
+  if (!found.length) return null;
+  // A whole picture in the loop is picked as it is.
+  if (found.length === 1 && found[0].inside.length === found[0].all.length) return found[0].img;
+  let made = null;
+  edit(() => {
+    for (const f of found) drawInto(view, f.img, f.all.filter((s) => !f.inside.includes(s)));
+    made = addInk(view, found.flatMap((f) => f.inside));
+    return Boolean(made);
+  });
+  return made;
+}
+
+/** The pictures, shapes and equations whose middles are in the loop (pt in the page stack). */
+export function objectsIn(view, poly) {
+  const loop = poly.map((p) => clientOf(view, p));
+  return [...view.body.querySelectorAll('img, .shape, .math')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && pointInPolygon({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, loop); });
+}
+
+/** The text a gesture runs over (its points in pt in the page stack): from its left end to its right, at its middle height. */
+export function textUnder(view, points, layer) {
+  const xs = points.map((p) => p.x);
+  const y = points.reduce((n, p) => n + p.y, 0) / points.length;
+  const a = clientOf(view, { x: Math.min(...xs), y }); const b = clientOf(view, { x: Math.max(...xs), y });
+  const was = layer?.style.pointerEvents;
+  if (layer) layer.style.pointerEvents = 'none';
+  const at = (q) => document.caretRangeFromPoint?.(q.x, q.y) ?? null;
+  const [r0, r1] = [at(a), at(b)];
+  if (layer) layer.style.pointerEvents = was ?? '';
+  if (!r0 || !r1 || !view.body.contains(r0.startContainer) || !view.body.contains(r1.startContainer)) return null;
+  const range = document.createRange();
+  range.setStart(r0.startContainer, r0.startOffset);
+  range.setEnd(r1.startContainer, r1.startOffset);
+  return range.collapsed ? null : range;
+}
+
+/**
+ * The action pen in the text: a scratch rubs out the ink under it, else takes away the picture or shape under it,
+ * else deletes the text under it; a loop picks what is in it; a line through text strikes it out. → what it did.
+ */
+export function actionInk(view, kind, stroke, edit, layer) {
+  if (kind === 'scratch') {
+    const pictures = inkPictures(view);
+    const hit = pictures.map((img) => { const all = placedStrokes(view, img); let left = all; for (const p of stroke.points) left = eraseStrokes(left, p, 3, 'stroke') ?? left; return { img, left, all }; }).filter((f) => f.left.length < f.all.length);
+    if (hit.length) { edit('actionPen', () => { for (const f of hit) drawInto(view, f.img, f.left); return true; }); return 'ink'; }
+    const box = inkBox([stroke]);
+    const c = clientOf(view, { x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 });
+    const under = [...view.body.querySelectorAll('img, .shape, .math')].filter((el) => { const r = el.getBoundingClientRect(); return !inkOf(el) && r.width && c.x >= r.left && c.x <= r.right && c.y >= r.top && c.y <= r.bottom; });
+    if (under.length) { edit('actionPen', () => { under.forEach((el) => el.remove()); return true; }); return 'object'; }
+    const range = textUnder(view, stroke.points, layer);
+    if (range) { edit('actionPen', () => { range.deleteContents(); return true; }); return 'text'; }
+    return '';
+  }
+  if (kind === 'line') {
+    const range = textUnder(view, stroke.points, layer);
+    if (!range) return '';
+    edit('actionPen', () => { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); return document.execCommand('strikeThrough'); });
+    return 'strike';
+  }
+  return '';
+}
+
+/** Ink replay: the strokes of the pictures drawn again in order, over `host` (a mode surface). */
+export function replayInk(view, pictures, host, barHost) {
+  const toScreen = (p) => { const s = view.stack.getBoundingClientRect(); const o = host.getBoundingClientRect(); return { x: s.left - o.left + p.x * PT * view.zoom, y: s.top - o.top + p.y * PT * view.zoom }; };
+  return inkReplay(host, pictures.map((img) => ({ strokes: placedStrokes(view, img), toScreen, scale: PT * view.zoom })), { barHost });
+}
+
 /** A new paragraph like `block` for a line of text. */
 function lineLike(block, text) {
   const el = document.createElement(block?.matches('li') ? 'li' : 'p');
@@ -196,10 +272,24 @@ export function pageModes(ctx) {
       },
       onErase: (at, r) => { if (eraseInk(view, at, r, ink.erase)) erased = true; },
       onDone: () => { if (erased) { erased = false; ctx.edit('inkErase', () => true); } },
+      onLasso: (poly) => {
+        const img = lassoInk(view, poly, (fn) => ctx.edit('lasso', fn)) ?? objectsIn(view, poly)[0];
+        if (!img) return;
+        last = null;
+        stop();
+        view.selectObject(img);
+      },
+      onAction: (kind, stroke) => {
+        if (kind === 'loop') { const img = objectsIn(view, stroke.points)[0]; if (img) { stop(); view.selectObject(img); } return; }
+        last = null;
+        actionInk(view, kind, stroke, (label, fn) => ctx.edit(label, fn), layer.el);
+      },
     });
-    const bar = inkBar(view.el.parentElement, { state: ink, onChange: (s) => { surface.canvas.dataset.tool = s.tool; }, onDone: stop, onText: () => { last = null; ctx.toText?.(); } });
+    let replaying = null;
+    const replay = () => { replaying?.close(); replaying = replayInk(view, inkPictures(view), layer.el, view.el.parentElement); replaying.done.then(() => { replaying = null; }); return replaying; };
+    const bar = inkBar(view.el.parentElement, { state: ink, onChange: () => surface.refresh(), onDone: stop, onText: () => { last = null; ctx.toText?.(); }, onReplay: replay, onMath: () => ctx.toMath?.() });
     surface.canvas.dataset.tool = ink.tool;
-    return { surface, bar, close() { surface.close(); layer.close(); bar.close(); } };
+    return { surface, bar, replay, close() { replaying?.close(); surface.close(); layer.close(); bar.close(); } };
   }
 
   // ── Draw table
@@ -361,5 +451,25 @@ export function pageModes(ctx) {
     return bar;
   }
 
-  return { start, stop, active: () => mode?.kind ?? '', tool: () => pen.tool, ink, pen, newTable, penLine, erase, current: () => mode };
+  /** Ink with these settings (a tool, Ink to shape, the ruler): the mode starts when it is off. */
+  function inkWith(patch) {
+    if (mode?.kind !== 'ink' && !start('ink')) return false;
+    Object.assign(ink, typeof patch === 'function' ? patch(ink) : patch);
+    mode.bar.draw();
+    mode.surface.refresh();
+    ctx.onChange?.();
+    return true;
+  }
+  /** Ink replay of every ink picture (in the mode or out of it). → the replay, or null when there is no ink. */
+  function replay() {
+    const view = ctx.view();
+    if (!view || !inkPictures(view).length) return null;
+    if (mode?.kind === 'ink') return mode.replay();
+    const layer = overlay(view, 'replay');
+    const r = replayInk(view, inkPictures(view), layer.el, view.el.parentElement);
+    r.done.then(() => layer.close());
+    return r;
+  }
+
+  return { start, stop, active: () => mode?.kind ?? '', tool: () => pen.tool, ink, pen, newTable, penLine, erase, current: () => mode, inkWith, replay };
 }

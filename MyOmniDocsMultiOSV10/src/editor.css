@@ -335,6 +335,10 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .toc[data-leader="dashes"] .toc-page::before { border-bottom-style: dashed; border-bottom-width: 1px; }
 .doc-body .toc[data-leader="line"] .toc-page::before { border-bottom-style: solid; border-bottom-width: 1px; }
 .doc-body .toc[data-leader="none"] .toc-page::before { border-bottom-color: transparent; }
+.doc-body .toc p > .toc-text { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-body .toc .toc-page.toc-near { flex: none; }
+.doc-body .toc .toc-page.toc-near::before { display: none; }
+.doc-body .tc-field, .doc-body [data-field^="fld:TC "] { display: none; }
 .doc-body .toc .toc-title { font-size: 14pt; font-weight: 600; color: #1f3864; margin-bottom: 6pt; display: block; }
 .doc-body .toc .toc-empty { color: #9aa0a6; font-style: italic; }
 .doc-body .toc .l1 { font-weight: 600; }
@@ -714,6 +718,10 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 /* (The previews carry the theme's colours inline: src/editor/shapes.js shapePreview.) */
 .menu-icon .shape-preview { width: 18px; height: 17px; overflow: visible; }
 .insert-tool .icon { width: 18px; height: 18px; justify-self: center; }
+/* Tools are icons only (the name is the tooltip), in a palette of squares like the shapes. */
+.insert-tools { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
+.insert-tool { grid-template-columns: 1fr; place-items: center; aspect-ratio: 1; min-height: 0; padding: 4px; }
+.insert-tool .icon { width: 20px; height: 20px; }
 .insert-panel .panel-note { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.84em; }
 img.inline-icon { display: inline-block; }
 .insert-panel > .insert-kinds, .insert-panel > .insert-search-row, .insert-panel > .panel-note { flex: none; }

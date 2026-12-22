@@ -246,6 +246,11 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         w.files.push(("word/glossary/document.xml".into(), wordml::glossary_xml(&w.prompts, NS).into_bytes(), Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document.glossary+xml")));
     }
 
+    // The theme: the document's own, or the standard one (other programs resolve theme names with it).
+    let theme = doc.look.x.theme.clone().unwrap_or_else(crate::theme::DocTheme::standard);
+    main.rel("theme", "theme/theme1.xml", false);
+    w.files.push(("word/theme/theme1.xml".into(), theme.xml().into_bytes(), Some("application/vnd.openxmlformats-officedocument.theme+xml")));
+
     zip.add_text("[Content_Types].xml", &content_types(&w, &extra_parts, template))?;
     let custom = if doc.meta.custom.is_empty() { "" } else { r#"<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>"# };
     zip.add_text("_rels/.rels", &format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>{custom}</Relationships>"#))?;
@@ -265,7 +270,7 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         zip.add_text("customXml/item2.xml", &format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><look xmlns="urn:myomnidocs:look">{}</look>"#, esc(&kept)))?;
     }
     zip.add_text("word/document.xml", &document)?;
-    zip.add_text("word/styles.xml", &crate::tablestyle::into_docx(apply_style_specs(styles_xml(doc), doc), doc))?;
+    zip.add_text("word/styles.xml", &lock_styles(crate::tablestyle::into_docx(apply_style_specs(styles_xml(doc), doc), doc), &doc.protection))?;
     zip.add_text("word/settings.xml", &settings_xml(doc, footnotes.is_some(), endnotes.is_some()))?;
     let (numbering, numbering_rels) = w.numbering_xml();
     zip.add_text("word/numbering.xml", &numbering)?;
@@ -456,7 +461,37 @@ fn protection_xml(p: &Protection) -> String {
     }
     let track = if p.mode == "trackedChanges" { "<w:trackRevisions/>" } else { "" };
     let hash = if p.hash.is_empty() { String::new() } else { format!(r#" w:algorithmName="SHA-512" w:hashValue="{}" w:saltValue="{}" w:spinCount="{}""#, esc(&p.hash), esc(&p.salt), p.spin) };
-    format!(r#"{track}<w:documentProtection w:edit="{}" w:enforcement="1"{hash}/>"#, esc(&p.mode))
+    let edit = if p.mode.is_empty() { String::new() } else { format!(r#" w:edit="{}""#, esc(&p.mode)) };
+    let formatting = if p.formatting { r#" w:formatting="1""# } else { "" };
+    format!(r#"{track}<w:documentProtection{edit}{formatting} w:enforcement="1"{hash}/>"#)
+}
+
+/// Formatting limited to some styles: every other style of the styles part is locked.
+fn lock_styles(xml: String, p: &Protection) -> String {
+    if !p.formatting {
+        return xml;
+    }
+    let allowed: Vec<String> = p.styles.iter().map(|s| if s == "p" { "Normal".into() } else { style_id(s).map(String::from).unwrap_or_else(|| s.strip_prefix("u-").unwrap_or(s).to_string()) }).collect();
+    let mut out = String::with_capacity(xml.len() + 1024);
+    let mut rest = xml.as_str();
+    while let Some(at) = rest.find("<w:style ") {
+        out.push_str(&rest[..at]);
+        let end = rest[at..].find("</w:style>").map(|e| at + e + 10).unwrap_or(rest.len());
+        let style = &rest[at..end];
+        let id = style.split("w:styleId=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
+        let kind = style.split("w:type=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
+        if matches!(kind, "paragraph" | "character") && !allowed.iter().any(|a| a == id) && !style.contains("<w:locked") {
+            let spot = ["<w:rsid", "<w:pPr>", "<w:rPr>", "<w:tblPr>", "</w:style>"].iter().filter_map(|t| style.find(t)).min().unwrap_or(style.len());
+            out.push_str(&style[..spot]);
+            out.push_str("<w:locked/>");
+            out.push_str(&style[spot..]);
+        } else {
+            out.push_str(style);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 pub(crate) fn styles_xml(doc: &Document) -> String {
@@ -659,17 +694,17 @@ impl Writer<'_> {
                     previous_list = false;
                     out.push_str(r#"<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>"#);
                 }
-                Block::Toc { levels, label } => {
+                Block::Toc { levels, label, x } => {
                     counter.next(None);
                     previous_list = false;
-                    self.toc(out, *levels, label);
+                    self.toc(out, *levels, label, x);
                 }
             }
         }
     }
 
-    fn toc(&mut self, out: &mut String, levels: u8, label: &str) {
-        let entries = super::toc_entries(self.doc, levels, label);
+    fn toc(&mut self, out: &mut String, levels: u8, label: &str, x: &crate::tocx::TocX) {
+        let entries = if label.is_empty() { crate::tocx::entries(self.doc, levels, x) } else { super::toc_entries(self.doc, levels, label) };
         if label == super::INDEX {
             self.index_field(out, &entries, r#"INDEX \e "	" \c "1""#, "Index");
             return;
@@ -687,7 +722,7 @@ impl Writer<'_> {
         if !figures {
             out.push_str(r#"<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>"#);
         }
-        let instr = if figures { format!(r#"TOC \h \z \c "{}""#, label.replace('"', "")) } else { format!(r#"TOC \o "1-{levels}" \h \z \u"#) };
+        let instr = if figures { format!(r#"TOC \h \z \c "{}""#, label.replace('"', "")) } else { x.instr(levels) };
         if entries.is_empty() {
             out.push_str(&format!(r#"<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t> </w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#, esc(&instr)));
         }
@@ -698,7 +733,11 @@ impl Writer<'_> {
             if index == 0 {
                 out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#, esc(&instr)));
             }
-            out.push_str(&format!(r#"<w:hyperlink w:anchor="{}" w:history="1"><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:hyperlink>"#, esc(&bookmark_name(&id)), esc(&text)));
+            if x.no_links {
+                out.push_str(&format!(r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r>"#, esc(&text)));
+            } else {
+                out.push_str(&format!(r#"<w:hyperlink w:anchor="{}" w:history="1"><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:hyperlink>"#, esc(&bookmark_name(&id)), esc(&text)));
+            }
             if index + 1 == count {
                 out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#);
             }
@@ -860,6 +899,36 @@ impl Writer<'_> {
             let size = if p.x.mark_size > 0.0 { format!(r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#, (p.x.mark_size * 2.0).round().max(1.0)) } else { String::new() };
             ppr.push_str(&format!("<w:rPr>{font}{size}</w:rPr>"));
         }
+        if let Some(was) = &p.x.was {
+            // A tracked change of the paragraph's look: the properties before it, last.
+            let mut old = String::new();
+            if let Some(id) = style_id(&was.style) {
+                old.push_str(&format!(r#"<w:pStyle w:val="{id}"/>"#));
+            } else if let Some(own) = was.style.strip_prefix("u-") {
+                old.push_str(&format!(r#"<w:pStyle w:val="{}"/>"#, esc(own)));
+            }
+            if was.space_before.is_some() || was.space_after.is_some() || was.line_height.is_some() {
+                let before = was.space_before.map(|v| format!(r#" w:before="{}""#, util::pt_to_twips(v))).unwrap_or_default();
+                let after = was.space_after.map(|v| format!(r#" w:after="{}""#, util::pt_to_twips(v))).unwrap_or_default();
+                let line = was.line_height.map(|v| format!(r#" w:line="{}" w:lineRule="auto""#, (v * 240.0).round() as i64)).unwrap_or_default();
+                old.push_str(&format!("<w:spacing{before}{after}{line}/>"));
+            }
+            if was.indent_left != 0.0 || was.indent_right != 0.0 || was.indent_first != 0.0 {
+                let first = if was.indent_first >= 0.0 { format!(r#" w:firstLine="{}""#, util::pt_to_twips(was.indent_first)) } else { format!(r#" w:hanging="{}""#, util::pt_to_twips(-was.indent_first)) };
+                old.push_str(&format!(r#"<w:ind w:left="{}" w:right="{}"{first}/>"#, util::pt_to_twips(was.indent_left), util::pt_to_twips(was.indent_right)));
+            }
+            if !was.align.is_empty() {
+                let jc = match was.align.as_str() {
+                    "center" => "center",
+                    "right" => "right",
+                    "justify" => "both",
+                    "distribute" | "divide" => "distribute",
+                    _ => "left",
+                };
+                old.push_str(&format!(r#"<w:jc w:val="{jc}"/>"#));
+            }
+            ppr.push_str(&format!(r#"<w:pPrChange w:id="{}" w:author="{}" w:date="{}"><w:pPr>{old}</w:pPr></w:pPrChange>"#, self.next_change(), esc(&was.author), esc(&date_or_now(&was.date))));
+        }
         if !ppr.is_empty() {
             out.push_str(&format!("<w:pPr>{ppr}</w:pPr>"));
         }
@@ -910,12 +979,12 @@ impl Writer<'_> {
         for (index, inline) in list.iter().enumerate() {
             let control = super::html::control_at(list, index);
             if control != open {
-                if open.is_some() {
-                    out.push_str(wordml::CONTROL_END);
+                if let Some(o) = open {
+                    out.push_str(if o.legacy { wordml::FORM_END } else { wordml::CONTROL_END });
                 }
                 if let Some(c) = control {
                     let value: String = list[index..].iter().map_while(|i| if let Inline::Text(t) = i { t.marks.control.as_deref().filter(|o| *o == c).map(|_| t.text.as_str()) } else { None }).collect();
-                    out.push_str(&wordml::control_start(c, &value));
+                    out.push_str(&if c.legacy { wordml::form_field_start(c, &value) } else { wordml::control_start(c, &value) });
                     if !c.prompt.is_empty() && c.kind != "checkbox" && !self.prompts.contains(&c.prompt) {
                         self.prompts.push(c.prompt.clone());
                     }
@@ -936,6 +1005,14 @@ impl Writer<'_> {
                 }
             }
             match inline {
+                // An older form field's check box is drawn by its field; an empty text field shows five spaces.
+                Inline::Text(_) if control.is_some_and(|c| c.legacy && c.kind == "checkbox") => {}
+                Inline::Text(run) if control.is_some_and(|c| c.legacy && c.empty) => {
+                    let blank = TextRun { text: "\u{2002}".repeat(5), marks: Marks { control: None, ..run.marks.clone() } };
+                    if !list[..index].iter().rev().take_while(|i| matches!(i, Inline::Text(t) if t.marks.control.as_deref() == control)).any(|_| true) {
+                        self.run(out, part, &blank);
+                    }
+                }
                 Inline::Text(run) => self.run(out, part, run),
                 Inline::Image(image) => {
                     let xml = self.embedded(part, image).unwrap_or_else(|| self.image(part, image));
@@ -969,6 +1046,22 @@ impl Writer<'_> {
                         }
                         other if crate::marks::is_mark(other) => {
                             self.bookmark_mark(out, other);
+                            continue;
+                        }
+                        other if crate::model::editable_range(other).is_some() || other.starts_with("perme:") => {
+                            // An editable range of a protected document.
+                            if let Some((id, who)) = crate::model::editable_range(other) {
+                                let who = if who == "everyone" { r#"w:edGrp="everyone""#.to_string() } else { format!(r#"w:ed="{}""#, esc(who)) };
+                                out.push_str(&format!(r#"<w:permStart w:id="{}" {who}/>"#, esc(id)));
+                            } else {
+                                out.push_str(&format!(r#"<w:permEnd w:id="{}"/>"#, esc(&other[6..])));
+                            }
+                            continue;
+                        }
+                        other if crate::fieldcode::is_code(other) => {
+                            if let Some((instr, result)) = crate::fieldcode::split(other) {
+                                out.push_str(&code_field_xml(instr, result));
+                            }
                             continue;
                         }
                         other if other.starts_with("var:") => {
@@ -1054,15 +1147,15 @@ impl Writer<'_> {
                 }
             }
         }
-        if open.is_some() {
-            out.push_str(wordml::CONTROL_END);
+        if let Some(o) = open {
+            out.push_str(if o.legacy { wordml::FORM_END } else { wordml::CONTROL_END });
         }
         // (A range over several paragraphs: commentx.rs joins its pieces.)
         self.close_comment(out);
     }
 
-    fn run(&mut self, out: &mut String, part: &mut Part, run: &TextRun) {
-        let m = &run.marks;
+    /// The run properties of marks (without the tracked change of their look).
+    fn rpr_of(&self, m: &Marks) -> String {
         let mut rpr = String::new();
         if !m.link.is_empty() {
             rpr.push_str(r#"<w:rStyle w:val="Hyperlink"/>"#);
@@ -1140,10 +1233,26 @@ impl Writer<'_> {
             rpr.push_str(r#"<w:vertAlign w:val="subscript"/>"#);
         }
         rpr.push_str(&wordml::effect_rpr(&m.effect));
+        let relief = wordml::relief_rpr(&m.effect);
+        if !relief.is_empty() {
+            rpr.push_str(relief);
+            rpr = in_order(&rpr, RPR_ORDER);
+        }
         if !m.x.is_empty() {
             rpr.push_str(&m.x.rpr());
             rpr.push_str(&m.x.rpr_w14());
             rpr = in_order(&rpr, RPR_ORDER);
+        }
+        rpr
+    }
+
+    fn run(&mut self, out: &mut String, part: &mut Part, run: &TextRun) {
+        let m = &run.marks;
+        let mut rpr = self.rpr_of(m);
+        if let Some(was) = &m.x.was {
+            // A tracked change of the look: the properties before it, last in the run's.
+            let old = self.rpr_of(&was.marks);
+            rpr.push_str(&format!(r#"<w:rPrChange w:id="{}" w:author="{}" w:date="{}"><w:rPr>{old}</w:rPr></w:rPrChange>"#, self.next_change(), esc(&was.author), esc(&date_or_now(&was.date))));
         }
         let deleted = m.del.is_some();
         let mut xml = String::new();
@@ -1178,11 +1287,16 @@ impl Writer<'_> {
             let size = if m.size > 0.0 { m.size } else if self.doc.look.font_size > 0.0 { self.doc.look.font_size } else { 11.0 };
             r = wordml::ruby(m, &r, &rpr, size);
         }
-        if let Some(change) = &m.del {
-            r = format!(r#"<w:del w:id="{}" w:author="{}" w:date="{}">{r}</w:del>"#, self.next_change(), esc(&change.author), esc(&date_or_now(&change.date)));
-        }
-        if let Some(change) = &m.ins {
-            r = format!(r#"<w:ins w:id="{}" w:author="{}" w:date="{}">{r}</w:ins>"#, self.next_change(), esc(&change.author), esc(&date_or_now(&change.date)));
+        for (change, tag, moved) in [(&m.del, "del", "moveFrom"), (&m.ins, "ins", "moveTo")] {
+            let Some(change) = change else { continue };
+            let (author, date) = (esc(&change.author), esc(&date_or_now(&change.date)));
+            if change.moved.is_empty() {
+                r = format!(r#"<w:{tag} w:id="{}" w:author="{author}" w:date="{date}">{r}</w:{tag}>"#, self.next_change());
+            } else {
+                // A move: the text between the range marks of its name.
+                let (range, id) = (self.next_change(), self.next_change());
+                r = format!(r#"<w:{moved}RangeStart w:id="{range}" w:name="{}" w:author="{author}" w:date="{date}"/><w:{moved} w:id="{id}" w:author="{author}" w:date="{date}">{r}</w:{moved}><w:{moved}RangeEnd w:id="{range}"/>"#, esc(&change.moved));
+            }
         }
         if !m.link.is_empty() {
             if let Some(anchor) = m.link.strip_prefix('#') {
@@ -1345,6 +1459,8 @@ impl Writer<'_> {
             alt_xml(&image.alt),
             own
         );
+        // Hidden (the selection pane): kept, not shown.
+        let doc_pr = if image.fx.hidden { doc_pr.replacen("<wp:docPr ", r#"<wp:docPr hidden="1" "#, 1) } else { doc_pr };
         let (wrap, align) = image.placement();
         let place = Place::new(wrap, align, image.x, image.y, image.dist);
         placed_drawing(id, w, h, &doc_pr, &graphic, &place, &image.fx)
@@ -1405,6 +1521,7 @@ impl Writer<'_> {
         let name = drawn.as_ref().map_or("Shape", |d| d.0);
         let geometry = drawn.map_or_else(|| format!(r#"<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>"#), |d| d.1);
         let doc_pr = if link.is_some() { format!(r#"<wp:docPr id="{id}" name="{}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, esc(&shape.name), own) } else { format!(r#"<wp:docPr id="{id}" name="{name} {id}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, own) };
+        let doc_pr = if shape.fx.hidden { doc_pr.replacen("<wp:docPr ", r#"<wp:docPr hidden="1" "#, 1) } else { doc_pr };
         let content = match &link {
             Some((chain, 0, _)) => format!(r#"<wps:txbx id="{chain}"><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#),
             Some((chain, seq, _)) => format!(r#"<wps:linkedTxbx id="{chain}" seq="{seq}"/>"#),
@@ -1645,6 +1762,44 @@ impl Writer<'_> {
 const OUTLINE_NUM: usize = 9000;
 
 /// A merge field as a word processor keeps it: MERGEFIELD, MERGEREC, NEXT, or IF with a MERGEFIELD inside.
+/// A kept field (fieldcode.rs): begin, its instruction (fields nested in it as fields of their own),
+/// separate, the result it shows, end.
+fn code_field_xml(instr: &str, result: &str) -> String {
+    let run = |inner: &str| format!("<w:r>{inner}</w:r>");
+    let mut out = run(r#"<w:fldChar w:fldCharType="begin"/>"#);
+    let mut text = String::new();
+    let flush = |out: &mut String, text: &mut String| {
+        if !text.is_empty() {
+            out.push_str(&run(&format!(r#"<w:instrText xml:space="preserve">{}</w:instrText>"#, esc(text))));
+            text.clear();
+        }
+    };
+    text.push(' ');
+    for c in instr.chars() {
+        match c {
+            '\u{2}' => {
+                flush(&mut out, &mut text);
+                out.push_str(&run(r#"<w:fldChar w:fldCharType="begin"/>"#));
+                text.push(' ');
+            }
+            '\u{3}' => {
+                text.push(' ');
+                flush(&mut out, &mut text);
+                out.push_str(&run(r#"<w:fldChar w:fldCharType="end"/>"#));
+            }
+            c => text.push(c),
+        }
+    }
+    text.push(' ');
+    flush(&mut out, &mut text);
+    out.push_str(&run(r#"<w:fldChar w:fldCharType="separate"/>"#));
+    if !result.is_empty() {
+        out.push_str(&run(&format!(r#"<w:t xml:space="preserve">{}</w:t>"#, esc(result))));
+    }
+    out.push_str(&run(r#"<w:fldChar w:fldCharType="end"/>"#));
+    out
+}
+
 fn merge_field_xml(field: &str) -> String {
     let quote = |name: &str| if name.contains(' ') { format!("\"{}\"", name.replace('"', "")) } else { name.to_string() };
     let complex = |instr: &str, result: &str| {

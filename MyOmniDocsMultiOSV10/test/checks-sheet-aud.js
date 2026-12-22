@@ -67,6 +67,35 @@ export default function checks(h) {
 
   return [
     // ── formula auditing
+    ['sheet-aud', 'sh.focusCell', 'tints the active cell\'s row and column across the sheet, and stops', async () => {
+      const e = await sheetFresh([['a', 'b']]);
+      pick('C3');
+      await settle();
+      const at = (r, c) => { const b = e.cellRect(r, c); const d = e.dpr || 1; return [...e.canvas.getContext('2d').getImageData(Math.round((b.x + b.w / 2) * d), Math.round((b.y + b.h / 2) * d), 1, 1).data].join(); };
+      const [row, col, off] = [at(2, 6), at(7, 2), at(7, 6)];
+      expect(await app().commands['sh.focusCell'].run() === true, 'on');
+      e.draw();
+      await settle();
+      expect(at(2, 6) !== row && at(7, 2) !== col, () => `row and column tinted: ${row}→${at(2, 6)} ${col}→${at(7, 2)}`);
+      expect(at(7, 6) === off, 'other cells as they were');
+      expect(await app().commands['sh.focusCell'].run() === false, 'off');
+      e.draw();
+      await settle();
+      expect(at(2, 6) === row, 'back as it was');
+    }],
+    ['sheet-aud', 'sh.traceError', 'red arrows from an error back through the cells with errors to where it began', async () => {
+      const e = await sheetFresh([['1', '0', '=A1/B1'], ['5', '', '=C1+A2'], ['', '', '=C2*2']]);
+      pick('C3');
+      await settle();
+      const out = await app().commands['sh.traceError'].run();
+      await settle();
+      const froms = (out ?? []).map((a) => `${a.from.r1},${a.from.c1}`).sort();
+      expect(out?.length === 2 && out.every((a) => a.error), () => `two red arrows: ${JSON.stringify(out)}`);
+      expect(froms.join(' ') === '0,2 1,2', () => `C2 then C1, not the good cells: ${froms}`);
+      expect(e.audit.arrows.filter((a) => a.error).length === 2, 'drawn');
+      pick('A1');
+      expect((await app().commands['sh.traceError'].run()).length === 0, 'no error: nothing');
+    }],
     ['sheet-aud', 'sh.tracePrecedents', 'draws arrows to the cells a formula reads, one level more each time', async () => {
       const e = await sheetFresh();
       pick('B4');

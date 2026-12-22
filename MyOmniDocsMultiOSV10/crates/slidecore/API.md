@@ -62,7 +62,7 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
   "art": { "text", "warp", "font", … },                         // wordart (src/ui/wordart.js normalizeArt)
   "children": [El],           // group (child coordinates are slide coordinates)
   "link": "https://…" | "#next|#prev|#first|#last|#end" | "#slide=<slide id>"?,   // the "#…" links jump inside the show
-  "diagram": { "layout", "colors", "style", "nodes": [{ "text", "level": 0 }] },   // diagram: `children` are its laid-out shapes
+  "diagram": { "layout", "colors", "style", "nodes": [{ "text", "level": 0, "pic"?: "data:image/…" }] },   // diagram: `children` are its laid-out shapes; picture layouts draw `pic` as `image` children named "node:<index>"
   "media": { "kind": "video|audio", "mime", "autoplay": false, "loop": false, "poster"?: "data:image/…", "trimStart"?: s, "trimEnd"?: s, "duration"?: s, "captions"?: [{ "label", "lang", "vtt" }] },  // media: `src` = the clip's data URL
   "math": { "latex", "mathml", "size": 28, "color"? },                             // math: an equation
   "zoom": "<slide id>",                                                             // zoom: a picture of that slide, a jump in the show
@@ -100,7 +100,7 @@ JSON carries its final position and every run its final font/size/colour (missin
 | `slide.fromOutline` | `{ text, lang, theme? }` | `Pres` (one slide per top-level line, indented lines become bullets: "outline → slides") |
 | `slide.shapes` | `{}` | `[{ id, group, path }]` — every preset name the core supports with an SVG path for a 100 × 100 box (`path` uses `adj` defaults). The page draws shapes with these, so the screen equals the file |
 | `slide.shapePath` | `{ shape, w, h, adj? }` | `{ path, textRect: [x,y,w,h] }` — the SVG path for that size |
-| `slide.diagramLayouts` | `{}` | `{ layouts: [{ id, category }], colors: [..], styles: [..] }` — 27 layouts in 7 groups (list, process, cycle, hierarchy, relationship, matrix, pyramid) |
+| `slide.diagramLayouts` | `{}` | `{ layouts: [{ id, category }], colors: [..], styles: [..] }` — 106 layouts in 8 groups (list, process, cycle, hierarchy, relationship, matrix, pyramid, picture) |
 | `slide.diagramSample` | `{ layout, lang }` | `Diagram` with sample items for that layout |
 | `slide.layoutDiagram` | `{ diagram, x, y, w, h, theme, id? }` | `[El]` — the diagram's shapes laid out in the box (ids `"{id}-{n}"`); the page stores them as the element's `children` |
 | `slide.diagramText` | `{ diagram }` | the items as text: one line each, a tab per level (the text pane) |
@@ -152,7 +152,8 @@ Everything above is implemented; these are the details and the additions the pag
 
 **Tables and charts**
 - Covered cells must be present: a cell spanning 2 columns is followed by a cell with `hMerge: true`; rows spanned have `vMerge: true` cells.
-- `Table` also has `firstCol`, `lastRow`, `lastCol`, `bandCols`. Styles: `medium2-accent1…6` (`medium2-accent0` = dark), `light1-accent1…6`, `none`.
+- `Table` also has `firstCol`, `lastRow`, `lastCol`, `bandCols`. Styles (74, each written to pptx by its standard style GUID and read back by it): `none` (no style, no grid), `grid` (no style, table grid), `themed1-accent1…6`, `themed2-accent1…6`, and `light1…3`, `medium1…4`, `dark1` each with `-accent0` (plain) to `-accent6`; `dark2-accent0/1/3/5` (accent 1/2, 3/4, 5/6). `tablestyles.rs` holds them and how each part is painted.
+  `slide.tableStyles` → `[{id, guid, name}]`; `slide.tableLook {table, theme}` → per cell `{fill, text, bold, borders}` (what odp and ppt write; the page's `src/slide/tablestyles.js` paints the same).
   The style draws light cells in any theme, so table text uses `dk1` / header `lt1` (templates do this).
 - `Chart` adds `percent` (100 % stacked) and `dataLabels`; `Series.xValues` for scatter charts (then `categories` may be empty).
 

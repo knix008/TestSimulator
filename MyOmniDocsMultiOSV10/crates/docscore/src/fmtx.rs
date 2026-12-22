@@ -68,6 +68,53 @@ pub struct CharX {
     pub no_bold: bool,
     #[serde(skip_serializing_if = "no")]
     pub no_italic: bool,
+    /// A tracked change of the look: who changed it, when, and the look it had before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<Box<FormatWas>>,
+}
+
+/// A tracked change of the letters' look (rPrChange): the marks before the change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FormatWas {
+    pub author: String,
+    pub date: String,
+    pub marks: crate::model::Marks,
+}
+
+/// A tracked change of a paragraph's look (pPrChange): its style, alignment, indents and spacing before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ParaWas {
+    pub author: String,
+    pub date: String,
+    pub style: String,
+    pub align: String,
+    pub indent_left: f32,
+    pub indent_right: f32,
+    pub indent_first: f32,
+    pub space_before: Option<f32>,
+    pub space_after: Option<f32>,
+    pub line_height: Option<f32>,
+}
+
+impl ParaWas {
+    /// What a paragraph's look is now, to keep as "before".
+    pub fn of(p: &Paragraph, author: &str, date: &str) -> ParaWas {
+        ParaWas { author: author.into(), date: date.into(), style: p.style.clone(), align: p.align.clone(), indent_left: p.indent_left, indent_right: p.indent_right, indent_first: p.indent_first, space_before: p.space_before, space_after: p.space_after, line_height: p.line_height }
+    }
+    /// Puts the look back (rejecting the change).
+    pub fn restore(&self, p: &mut Paragraph) {
+        p.style = self.style.clone();
+        p.align = self.align.clone();
+        p.indent_left = self.indent_left;
+        p.indent_right = self.indent_right;
+        p.indent_first = self.indent_first;
+        p.space_before = self.space_before;
+        p.space_after = self.space_after;
+        p.line_height = self.line_height;
+        p.x.was = None;
+    }
 }
 
 /// The CSS of it all for a page (the editor's editor.css has the same).
@@ -173,6 +220,9 @@ impl CharX {
         }
         if !self.style.is_empty() {
             attrs.push_str(&format!(" data-cs=\"{}\"", html_escape(&self.style)));
+        }
+        if let Some(was) = &self.was {
+            attrs.push_str(&format!(" data-was=\"{}\"", html_escape(&serde_json::to_string(was).unwrap_or_default())));
         }
         (css, attrs)
     }
@@ -475,6 +525,9 @@ pub struct ParaX {
     /// Broken between Korean words only, but anywhere in Latin ones (with `breaks` "word").
     #[serde(skip_serializing_if = "no")]
     pub latin_anywhere: bool,
+    /// A heading whose text below it is folded away when the document opens ("collapsed by default").
+    #[serde(skip_serializing_if = "no")]
+    pub collapsed: bool,
     /// Letters of different sizes on a line: top, center, bottom ("": on the base line).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub valign: String,
@@ -489,6 +542,9 @@ pub struct ParaX {
     /// Where its lines stood when its file was last laid out (import/hwp_lines.rs).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub lines: String,
+    /// A tracked change of its look (pPrChange).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<Box<ParaWas>>,
 }
 
 /// The parts of ParaX::number.
@@ -507,7 +563,7 @@ impl ParaX {
     }
 
     fn flags(&self) -> String {
-        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline"), (self.loose, "loose"), (self.apart, "apart"), (self.latin_anywhere, "latin")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
+        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline"), (self.loose, "loose"), (self.apart, "apart"), (self.latin_anywhere, "latin"), (self.collapsed, "collapsed")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
     }
 
     pub fn has_borders(&self) -> bool {
@@ -576,6 +632,9 @@ impl ParaX {
         if !self.lines.is_empty() {
             attrs.push_str(&format!(" data-ln=\"{}\"", util::xml_escape(&self.lines)));
         }
+        if let Some(was) = &self.was {
+            attrs.push_str(&format!(" data-pwas=\"{}\"", html_escape(&serde_json::to_string(was).unwrap_or_default())));
+        }
         (css, attrs)
     }
 
@@ -594,6 +653,7 @@ impl ParaX {
         if let Some((size, font)) = attr("data-mk").as_deref().and_then(|m| m.split_once('|')) {
             (self.mark_size, self.mark_font) = (size.parse().unwrap_or(0.0), font.into());
         }
+        self.was = attr("data-pwas").and_then(|w| serde_json::from_str::<ParaWas>(&w).ok()).map(Box::new);
         for (k, v) in style {
             match k.as_str() {
                 "--em" => letters = crate::linefit::read_css(v),
@@ -642,6 +702,7 @@ impl ParaX {
         self.loose = has("loose");
         self.apart = has("apart");
         self.latin_anywhere = has("latin");
+        self.collapsed = has("collapsed");
         self.tight = attr("data-tight").and_then(|v| v.parse::<u8>().ok()).map_or(0, |v| v.min(75));
         self.lines = attr("data-ln").unwrap_or_default();
         own.is_some()
@@ -686,6 +747,8 @@ impl ParaX {
         self.no_line_numbers = on_off(ppr, "suppressLineNumbers") == Some(true);
         self.no_hyphens = on_off(ppr, "suppressAutoHyphens") == Some(true);
         self.contextual = on_off(ppr, "contextualSpacing") == Some(true);
+        // (Another program's "collapsed by default": w15:collapsed.)
+        self.collapsed = on_off(ppr, "collapsed") == Some(true);
         self.breaks = match on_off(ppr, "wordWrap") {
             Some(false) => "letter".into(),
             Some(true) => "word".into(),
@@ -746,5 +809,20 @@ mod tests {
         let own = back.read_css(&pairs(&css), &|name| attrs.split(&format!("{name}=\"")).nth(1).and_then(|r| r.split('"').next()).map(String::from));
         assert!(own);
         assert_eq!(back, x);
+    }
+
+    #[test]
+    fn a_collapsed_heading_survives_its_attributes_and_is_read_from_docx() {
+        let x = ParaX { collapsed: true, ..Default::default() };
+        let (css, attrs) = x.html();
+        assert!(attrs.contains(r#"data-px="collapsed""#), "{attrs}");
+        let mut back = ParaX::default();
+        back.read_css(&pairs(&css), &|name| attrs.split(&format!("{name}=\"")).nth(1).and_then(|r| r.split('"').next()).map(String::from));
+        assert!(back.collapsed);
+        let xml = r#"<w:pPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w:outlineLvl w:val="0"/><w15:collapsed/></w:pPr>"#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let mut read = ParaX::default();
+        read.read_ppr(doc.root_element());
+        assert!(read.collapsed);
     }
 }

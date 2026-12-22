@@ -287,7 +287,16 @@ export function drawLineNumbers(view, info, cols) {
 }
 
 /** A section's columns in px: { n, w, gap, line, xs: each one's left, ws: each one's width, uneven, area }. */
+/** The line between a section's columns as CSS (crates/docscore/src/pagex.rs column_rule_css). */
+export function columnRule(x = {}) {
+  const style = { '': 'solid', solid: 'solid', dotted: 'dotted', double: 'double' }[x.columnRuleStyle ?? ''] ?? 'dashed';
+  let width = x.columnRuleWidth > 0 ? x.columnRuleWidth : 0.5;
+  if (style === 'double') width = Math.max(width, 2);
+  return `${Math.round(width * 100) / 100}pt ${style} ${x.columnRuleColor || '#000000'}`;
+}
+
 export function columnsOf(setup, area) {
+  const more = { kind: setup?.x?.columnKind ?? '', rule: columnRule(setup?.x ?? {}) };
   const own = setup?.x?.columns ?? [];
   if (own.length > 1) {
     const sum = own.reduce((a, [w], i) => a + w + (i + 1 < own.length ? own[i][1] : 0), 0) * MM;
@@ -296,10 +305,10 @@ export function columnsOf(setup, area) {
     const xs = [];
     let x = 0;
     own.forEach(([w, gap]) => { xs.push(x); x += (w + gap) * MM * k; });
-    return { n: own.length, w: ws[0], gap: own[0][1] * MM * k, line: Boolean(setup.columnLine), xs, ws, uneven: ws.some((w) => Math.abs(w - ws[0]) > 0.5), area };
+    return { n: own.length, w: ws[0], gap: own[0][1] * MM * k, line: Boolean(setup.columnLine), xs, ws, uneven: ws.some((w) => Math.abs(w - ws[0]) > 0.5), area, ...more };
   }
   const n = Math.max(1, Math.min(6, Math.round(Number(setup?.columns) || 1)));
   const gap = Math.max(0, Number(setup?.columnGap ?? 12.7)) * MM;
   const w = n > 1 ? Math.max(24, (area - gap * (n - 1)) / n) : area;
-  return { n, gap, w, line: Boolean(setup?.columnLine), xs: Array.from({ length: n }, (_, i) => i * (w + gap)), ws: new Array(n).fill(w), uneven: false, area };
+  return { n, gap, w, line: Boolean(setup?.columnLine), xs: Array.from({ length: n }, (_, i) => i * (w + gap)), ws: new Array(n).fill(w), uneven: false, area, ...more };
 }

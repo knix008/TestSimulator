@@ -139,7 +139,7 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                 previous_list = false;
                 out.push_str("---\n\n");
             }
-            Block::Toc { levels, label } => {
+            Block::Toc { levels, label, .. } => {
                 counter.next(None);
                 previous_list = false;
                 for (level, text, id) in super::toc_entries(doc, *levels, label) {

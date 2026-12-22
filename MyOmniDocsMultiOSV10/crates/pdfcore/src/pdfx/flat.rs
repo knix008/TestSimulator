@@ -149,6 +149,29 @@ fn joined(mut list: Vec<Rect>, page: Rect) -> Vec<Rect> {
     out
 }
 
+/// The see-through places of one page (with its notes as they print), joined as for the pictures: boxes
+/// `[x0, y0, x1, y1]` in the page's space.
+pub fn areas(m: &Model, page: usize) -> Result<Vec<[f64; 4]>, String> {
+    let pdf = crate::api::single_page(m, page, |c, p| {
+        let media = c.dict(p).and_then(|d| c.rect(d.get("MediaBox"))).unwrap_or(View::of(c, p).bx);
+        if let Some(d) = c.dict_mut(p) {
+            d.set("MediaBox", nums(&media));
+            d.remove("CropBox");
+            d.remove("Rotate");
+        }
+    })?;
+    let id = *m.pages.get(page).ok_or("page out of range")?;
+    let b: Box4 = View::of(m, id).bx;
+    let media = m.dict(id).and_then(|d| m.rect(d.get("MediaBox"))).unwrap_or(b);
+    let sheet = Rect::new(media[0], media[1], media[2], media[3]);
+    let p = pdf.pages().first().ok_or("no page")?;
+    let cache = InterpreterCache::new();
+    let mut ctx = Context::new(Affine::IDENTITY, sheet.inflate(1e4, 1e4), &cache, p.xref(), crate::substitute::settings(RenderContent::PAGE | RenderContent::ANNOTATIONS));
+    let mut f = Finder::new(false);
+    interpret_page(p, &mut ctx, &mut f);
+    Ok(joined(f.out, sheet).into_iter().map(|r| [r.x0, r.y0, r.x1, r.y1]).collect())
+}
+
 /// The pages' pictures of their see-through places: `(page, box in the page's space, pixels)`.
 /// `m` is the document as it was, with nothing left that is drawn over the pages.
 pub fn pictures(m: &Model, inks: bool, dpi: f64, mut done: impl FnMut(u32, Mat, Pixels)) -> Result<(), String> {

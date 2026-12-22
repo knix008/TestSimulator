@@ -15,40 +15,81 @@ const PAD: [u8; 32] = [
     0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
 ];
 
-/// What the protected file allows a reader who opens it with the user password.
+/// What the protected file allows a reader who opens it with the user password (the bits of `/P`).
 #[derive(Clone, Copy, Debug)]
 pub struct Perms {
+    /// Printing at all (bit 3), and at full quality (bit 12; without it only a low-resolution copy).
     pub print: bool,
+    pub print_high: bool,
+    /// Copying text and pictures (bit 5), and taking text out for accessibility tools (bit 10).
     pub copy: bool,
+    pub access: bool,
+    /// Changing the document (bit 4), and putting its pages together: insert, rotate, delete, bookmarks (bit 11).
     pub edit: bool,
+    pub assemble: bool,
+    /// Adding comments and filling fields (bit 6), and filling fields alone (bit 9).
     pub annotate: bool,
+    pub fill: bool,
 }
 
 impl Perms {
     /// The `/P` value: reserved bits set, permission bits from the flags.
     pub fn p(self) -> i32 {
         let mut p: u32 = 0xFFFF_F0C0;
-        if self.print {
-            p |= 4 | 2048;
-        }
-        if self.edit {
-            p |= 8 | 1024;
-        }
-        if self.copy {
-            p |= 16 | 512;
-        }
-        if self.annotate {
-            p |= 32 | 256;
+        for (on, bit) in [
+            (self.print, 4),
+            (self.print && self.print_high, 2048),
+            (self.edit, 8),
+            (self.copy, 16),
+            (self.access, 512),
+            (self.annotate, 32),
+            (self.fill || self.annotate, 256),
+            (self.assemble || self.edit, 1024),
+        ] {
+            if on {
+                p |= bit;
+            }
         }
         p as i32
     }
     pub fn from_p(p: i64) -> Perms {
         let p = p as u32;
-        Perms { print: p & 4 != 0, edit: p & 8 != 0, copy: p & 16 != 0, annotate: p & 32 != 0 }
+        Perms {
+            print: p & 4 != 0,
+            print_high: p & 4 != 0 && p & 2048 != 0,
+            edit: p & 8 != 0,
+            copy: p & 16 != 0,
+            access: p & 512 != 0,
+            annotate: p & 32 != 0,
+            fill: p & 256 != 0,
+            assemble: p & 1024 != 0,
+        }
     }
+    /// From `{ print, highPrint, copy, access, edit, assemble, annotate, fill }`; what is left out is allowed,
+    /// except the finer ones, which follow the coarse one they belong to.
     pub fn from_json(v: Option<&Value>) -> Perms {
-        let flag = |k: &str| v.and_then(|v| v.get(k)).and_then(|x| x.as_bool()).unwrap_or(true);
-        Perms { print: flag("print"), copy: flag("copy"), edit: flag("edit"), annotate: flag("annotate") }
+        let get = |k: &str| v.and_then(|v| v.get(k)).and_then(|x| x.as_bool());
+        let (print, copy, edit, annotate) = (get("print").unwrap_or(true), get("copy").unwrap_or(true), get("edit").unwrap_or(true), get("annotate").unwrap_or(true));
+        Perms {
+            print,
+            print_high: print && get("highPrint").unwrap_or(true),
+            copy,
+            access: get("access").unwrap_or(true),
+            edit,
+            assemble: get("assemble").unwrap_or(edit) || edit,
+            annotate,
+            fill: get("fill").unwrap_or(annotate) || annotate,
+        }
+    }
+    pub fn json(self) -> Value {
+        serde_json::json!({
+            "print": self.print, "highPrint": self.print_high, "copy": self.copy, "access": self.access,
+            "edit": self.edit, "assemble": self.assemble, "annotate": self.annotate, "fill": self.fill,
+        })
+    }
+    /// Nothing is forbidden.
+    pub fn all(self) -> bool {
+        self.print && self.print_high && self.copy && self.access && self.edit && self.assemble && self.annotate && self.fill
     }
 }
 

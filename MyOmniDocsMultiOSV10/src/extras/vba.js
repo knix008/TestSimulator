@@ -20,6 +20,7 @@ import { endActs } from './vbaacts.js';
 import * as later from './vbalater.js';
 import { layoutOf, placeOf } from './vbalayout.js';
 import { noteMacros } from '../sheet/changes.js';
+import { addinKey, addinPayload } from '../sheet/addins.js';
 
 const DIRS = { word: 'word', sheet: 'xl', slide: 'ppt' };
 /** Formats a VBA project can be saved in. */
@@ -126,9 +127,9 @@ export async function load(doc) {
   const data = projectOf(doc);
   const s = stateOf(doc);
   if (!data) { s.loaded = ''; s.macros = []; s.errors = []; s.handlers = new Set(); return s; }
-  const key = `${data.length}:${data.slice(-200)}:${doc.editor?.id ?? ''}:${allowed(doc)}:${lang()}`;
+  const key = `${data.length}:${data.slice(-200)}:${doc.editor?.id ?? ''}:${allowed(doc)}:${lang()}:${typeOf(doc) === 'sheet' ? addinKey() : ''}`;
   if (s.loaded === key && s.data === data) return s;
-  const r = await core('vba.load', { id: s.id, host: typeOf(doc), data, book: doc.editor?.id, functions: allowed(doc), ...clock() });
+  const r = await core('vba.load', { id: s.id, host: typeOf(doc), data, book: doc.editor?.id, functions: allowed(doc), ...(typeOf(doc) === 'sheet' ? { addins: addinPayload() } : {}), ...clock() });
   Object.assign(s, { loaded: key, data, macros: r.macros ?? [], procs: r.procs ?? [], handlers: new Set(r.handlers ?? []), errors: r.errors ?? [], functions: r.functions ?? [] });
   if (r.delta && doc.editor) { doc.editor.merge(r.delta); doc.editor.tellViews?.(r.delta); }
   if (formsOf === doc || !formsOf) closeForms();

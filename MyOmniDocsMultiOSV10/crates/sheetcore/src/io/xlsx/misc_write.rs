@@ -227,9 +227,14 @@ pub(super) fn persons_part(pkg: &mut Package, wb_rels: &mut Rels, wb: &Workbook)
     Ok(())
 }
 
+/// Whether the sheet has form controls (the controls with properties and events go into devext.rs).
+pub(super) fn form_controls(sheet: &Sheet) -> bool {
+    sheet.misc.controls.iter().any(|c| !crate::misc::is_activex(&c.kind))
+}
+
 /// VML shapes of the sheet's form controls (shape ids continue after `first`).
 pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
-    if sheet.misc.controls.is_empty() {
+    if !form_controls(sheet) {
         return String::new();
     }
     let mut x = String::from(
@@ -238,7 +243,7 @@ pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
     );
     let grid = crate::shapes::Grid::of(sheet);
     let mut groups: Vec<String> = Vec::new();
-    for (i, c) in sheet.misc.controls.iter().enumerate() {
+    for (i, c) in sheet.misc.controls.iter().enumerate().filter(|(_, c)| !crate::misc::is_activex(&c.kind)) {
         let (c1, o1) = grid.cols().locate(c.x);
         let (r1, p1) = grid.rows().locate(c.y);
         let (c2, o2) = grid.cols().locate(c.x + c.w.max(8.0));

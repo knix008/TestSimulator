@@ -20,6 +20,7 @@ import * as session from './session.js';
 import * as protect from './protect.js';
 import * as webfiles from './webfiles.js';
 import * as narrow from './narrow.js';
+import * as arrange from './arrange.js';
 import { t } from '../i18n.js';
 
 const has = () => Boolean(H.activeDoc()) && !H.state.showStart;
@@ -54,6 +55,7 @@ function commandTable(C) {
     'app.copyPath': C('cmd.app.copyPath', 'pathCopy', () => tabs.copyPath(), { enabled: () => has() && tabs.onDisk() }),
     'app.newWindow': C('cmd.app.newWindow', 'windowNew', () => tabs.newWindow()),
     'app.tabToWindow': C('cmd.app.tabToWindow', 'tabToWindow', () => tabs.newWindow(H.activeDoc()), { enabled: () => has() && tabs.onDisk() }),
+    ...arrange.commandTable(C),
     // the keyboard's way round, updates
     'app.nextRegion': C('cmd.app.nextRegion', 'regionNext', () => a11y.nextRegion(1), { key: 'F6' }),
     'app.prevRegion': C('cmd.app.prevRegion', 'regionPrev', () => a11y.nextRegion(-1), { key: 'Shift+F6' }),
@@ -78,6 +80,7 @@ export function menus(all) {
   else all.tools.push(...m(['app.screenshot', 'app.camera', 'app.scan']));
   all.tools.push('sep', ...m(['app.compare', 'app.translate']), 'sep', ...m(['app.search', 'app.keys', 'app.bar']));
   if (!all.edit) all.tools.push(...m(['app.clipboard']));
+  arrange.addToMenus(all);
   if (all.view) all.view.push('sep', ...m(['app.nextRegion', 'app.prevRegion']));
   after(all.help, 'shortcuts', m(['app.keys', 'app.checkUpdate']));
   return all;
@@ -122,6 +125,7 @@ export function initSuite(C) {
   tabs.watch();
   a11y.watch();
   narrow.watch();
+  arrange.init();
   protect.guard();
   session.startKeeping();
   H.root.addEventListener('input', (event) => { if (event.target.matches?.('[data-start-search]')) start.filter(event.target.value); });
@@ -132,7 +136,7 @@ export function initSuite(C) {
 }
 
 /** Drawn with the chrome. */
-export function render() { protect.bar(); }
+export function render() { protect.bar(); arrange.apply(); }
 
 /** A file was opened. */
 export const opened = (doc, name, data) => protect.opened(doc, name, data);
@@ -140,6 +144,6 @@ export const opened = (doc, name, data) => protect.opened(doc, name, data);
 export const { touched, forget, keepVersion, autoSave } = session;
 export const { quickAccessHtml } = customize;
 export { newPdf } from './newpdf.js';
-export { start, tabs, protect, repair, webfiles };
+export { start, tabs, protect, repair, webfiles, arrange };
 export const refuses = (id) => protect.refuses(id);
-export const api = { palette, customize, convert, compare, translate, capture, clips, repair, start, tabs, a11y, update, session, protect, webfiles, desktop };
+export const api = { palette, customize, convert, compare, translate, capture, clips, repair, start, tabs, a11y, update, session, protect, webfiles, arrange, desktop };

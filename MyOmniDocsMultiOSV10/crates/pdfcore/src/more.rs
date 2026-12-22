@@ -108,6 +108,6 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }
         // Fonts a file asks for that are not at hand (the page is drawn with another one until `pdf.fontAdd`).
         "pdf.fontsWanted" => Ok(json!({ "text": crate::substitute::take_wanted() })),
-        _ => Err(format!("unknown method: {method}")),
+        _ => crate::press::call(method, args).or_else(|| crate::scripts::call(method, args)).unwrap_or_else(|| crate::extra::call(method, args)),
     }
 }

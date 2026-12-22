@@ -88,12 +88,22 @@ export async function pickShapesIn(e, page, rect, add = false) {
 /** Picks the drawings with these keys (those just put on a page). */
 export async function chooseShapes(e, page, keys) { choose(e, page, keys.length ? await ask(e, page, { keys }) : []); }
 
+/** A point of the screen on a page node, in the page's own pixels (the page may be turned in the view). */
+export function localPoint(node, cx, cy) {
+  const box = node.getBoundingClientRect();
+  const turn = Number(node.dataset.turn || 0);
+  if (!turn) return [cx - box.left, cy - box.top];
+  const dx = cx - (box.left + box.width / 2); const dy = cy - (box.top + box.height / 2);
+  const a = (-turn * Math.PI) / 180;
+  return [dx * Math.cos(a) - dy * Math.sin(a) + node.offsetWidth / 2, dx * Math.sin(a) + dy * Math.cos(a) + node.offsetHeight / 2];
+}
+
 /** The page under the pointer, with the place on it. */
 export function pageUnder(e, event) {
   const node = document.elementsFromPoint(event.clientX, event.clientY).map((x) => x.closest('.pdf-page')).find((x) => x && e.pagesEl.contains(x));
   if (!node) return null;
-  const box = node.getBoundingClientRect();
-  return { page: Number(node.dataset.page), x: (event.clientX - box.left) / e.scale, y: (event.clientY - box.top) / e.scale };
+  const [x, y] = localPoint(node, event.clientX, event.clientY);
+  return { page: Number(node.dataset.page), x: x / e.scale, y: y / e.scale };
 }
 
 /** A press with the drawing tool. */

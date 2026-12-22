@@ -25,6 +25,8 @@ pub enum Lang {
     Korean,
     /// Chinese, simplified and traditional.
     Chinese,
+    /// Japanese: kana and kanji.
+    Japanese,
     English,
 }
 
@@ -33,6 +35,7 @@ impl Lang {
         match s {
             "ko" | "korean" => Lang::Korean,
             "zh" | "chinese" => Lang::Chinese,
+            "ja" | "japanese" => Lang::Japanese,
             "en" | "english" | "latin" => Lang::English,
             _ => Lang::Auto,
         }
@@ -43,6 +46,7 @@ impl Lang {
             Lang::Auto => Only::ALL,
             Lang::Korean => Only::KOREAN,
             Lang::Chinese => Only::CHINESE,
+            Lang::Japanese => Only::JAPANESE,
             Lang::English => Only::LATIN,
         }
     }
@@ -69,6 +73,8 @@ pub struct Word {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// How sure the reader is of the word (its least sure letter, 0 to 1).
+    pub sure: f64,
 }
 
 /// A recognised line of words in reading order.
@@ -860,15 +866,17 @@ fn line_picture(page: &PageImage, ids: &[usize], dark: f32) -> (Picture, [i32; 4
 
 /// The words of a line: (text, left, right) in pixels from the picture's left. A word ends where its ink
 /// does: at the widest gap between the characters beside the space.
-fn words(pic: &Picture, read: &[readcore::Char]) -> Vec<(String, f32, f32)> {
+fn words(pic: &Picture, read: &[readcore::Char]) -> Vec<(String, f32, f32, f32)> {
     let ink: Vec<bool> = (0..pic.w).map(|x| (0..pic.h).any(|y| pic.px[y * pic.w + x] < 176)).collect();
-    let mut out: Vec<(String, usize, usize)> = Vec::new();
+    let mut out: Vec<(String, usize, usize, f32)> = Vec::new();
     let mut open = false;
     for (k, c) in read.iter().enumerate() {
         if c.c == ' ' {
             open = false;
         } else if open {
-            out.last_mut().expect("a word is open").0.push(c.c);
+            let w = out.last_mut().expect("a word is open");
+            w.0.push(c.c);
+            w.3 = w.3.min(c.sure);
         } else {
             let mut from = 0;
             if k > 0 {
@@ -899,11 +907,11 @@ fn words(pic: &Picture, read: &[readcore::Char]) -> Vec<(String, f32, f32)> {
                 }
                 from = gap.2;
             }
-            out.push((c.c.to_string(), from, pic.w));
+            out.push((c.c.to_string(), from, pic.w, c.sure));
             open = true;
         }
     }
-    out.into_iter().map(|(t, a, b)| (t, a as f32, b.max(a + 1) as f32)).collect()
+    out.into_iter().map(|(t, a, b, sure)| (t, a as f32, b.max(a + 1) as f32, sure)).collect()
 }
 
 fn read_page(page: &PageImage, only: Only) -> Vec<Line> {
@@ -934,7 +942,7 @@ fn read_page(page: &PageImage, only: Only) -> Vec<Line> {
         let full = chars.iter().filter(|c| readcore::is_hangul(c.c) || readcore::is_han(c.c)).count() * 3 >= chars.len();
         let band = full.then(|| band(&atoms));
         let mut line_words = Vec::new();
-        for (text, x0, x1) in words(pic, &chars) {
+        for (text, x0, x1, sure) in words(pic, &chars) {
             let (x0, x1) = (x0 + b[0] as f32, x1 + b[0] as f32);
             let cx = 0.5 * (x0 + x1);
             let base = m.base(cx);
@@ -944,7 +952,7 @@ fn read_page(page: &PageImage, only: Only) -> Vec<Line> {
             };
             let (ix, iy) = page.to_input(cx, 0.5 * (top + bot));
             let (w, h) = (x1 - x0, bot - top);
-            line_words.push(Word { text, x: (ix - 0.5 * w) as f64, y: (iy - 0.5 * h) as f64, w: w as f64, h: h as f64 });
+            line_words.push(Word { text, x: (ix - 0.5 * w) as f64, y: (iy - 0.5 * h) as f64, w: w as f64, h: h as f64, sure: f64::from(sure) });
         }
         let cx = 0.5 * (b[0] + b[2]) as f32;
         let (_, by) = page.to_input(cx, m.base(cx));

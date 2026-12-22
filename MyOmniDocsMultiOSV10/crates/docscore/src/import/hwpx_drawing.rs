@@ -295,7 +295,7 @@ fn picture(n: Node, p: &mut Part) {
 
 fn form(n: Node, mapper: &hwpdoc::Mapper) -> FormX {
     let name = n.tag_name().name();
-    let mut f = FormX { kind: match name { "btn" => "button", "checkBtn" => "check", "radioBtn" => "radio", "comboBox" | "listBox" => "combo", _ => "edit" }.into(), ..Default::default() };
+    let mut f = FormX { kind: match name { "btn" => "button", "checkBtn" => "check", "radioBtn" => "radio", "comboBox" => "combo", "listBox" => "list", _ => "edit" }.into(), ..Default::default() };
     let text = |k: &str| attr(n, k).unwrap_or("").to_string();
     (f.name, f.label) = (text("name"), text("captionText"));
     if f.label.is_empty() {

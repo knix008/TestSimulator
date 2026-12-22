@@ -15,6 +15,23 @@ import slides from './ko-slides.js';
 import sheets from './ko-sheets.js';
 import suite from './ko-suite.js';
 import pdf from './ko-pdf.js';
+import sheetgap from './ko-sheetgap.js';
+import sheetdev from './ko-sheetdev.js';
+import sheetquick from './ko-sheetquick.js';
+import sheetwin from './ko-sheetwin.js';
+import slidegap from './ko-slidegap.js';
+import inkgap from './ko-inkgap.js';
+import dggap from './ko-dggap.js';
+import tbgap from './ko-tbgap.js';
+import sheetcalc from './ko-sheetcalc.js';
+import wochart from './ko-wochart.js';
+import woshape from './ko-woshape.js';
+import wopaste from './ko-wopaste.js';
+import woeq from './ko-woeq.js';
+import woform from './ko-woform.js';
+import woview from './ko-woview.js';
+import wofile from './ko-wofile.js';
+import chartgap from './ko-chartgap.js';
 
 const base = {
   // menus
@@ -127,7 +144,7 @@ const base = {
   'color.gridAlt': '교차 줄', 'color.chart': '편집 영역', 'color.toolbar': '도구 모음', 'color.status': '상태 표시줄', 'color.dark': '어두운 테마',
   // about & stats
   'about.description': 'Markdown, HTML, 텍스트 파일을 편집합니다. 탭, 문법 강조, 나란히 미리 보기와 스크롤 맞추기, 개요, 찾기·바꾸기, 서식 도구, 줄 도구, 인코딩(UTF-8·UTF-16·EUC-KR)과 줄 끝, HTML 내보내기와 인쇄를 지원합니다. Windows·macOS·Linux·웹에서 실행됩니다.',
-  'about.build': '빌드 정보', 'about.version': '버전', 'about.built': '빌드 날짜', 'about.commit': '커밋', 'about.platform': '플랫폼', 'about.runtime': '실행 환경', 'about.author': '만든 사람', 'about.libraries': '사용한 라이브러리',
+  'about.build': '빌드 정보', 'about.version': '버전', 'about.built': '빌드 날짜', 'about.commit': '커밋', 'about.platform': '플랫폼', 'about.runtime': '실행 환경', 'about.author': '만든 사람', 'about.libraries': '사용한 라이브러리', 'about.formats': '지원하는 파일 형식', 'about.formatsOpen': '열기', 'about.formatsSave': '저장·내보내기',
   'stats.words': '단어', 'stats.chars': '글자 (공백 포함)', 'stats.noSpaces': '글자 (공백 제외)', 'stats.lines': '줄', 'stats.paragraphs': '문단', 'stats.reading': '읽는 시간', 'stats.minutes': '약 {n}분',
   'stats.encoding': '인코딩', 'stats.kind': '문서 종류', 'stats.selection': '선택한 글: {n}자',
   'shortcut.editor': '편집기', 'shortcut.nextTab': '다음 탭', 'shortcut.prevTab': '이전 탭', 'shortcut.moveLine': '줄 위/아래로 옮기기', 'shortcut.selectNext': '같은 단어 하나 더 선택',
@@ -153,4 +170,4 @@ const base = {
   'tour.done.title': '끝났습니다', 'tour.done.text': '이제 직접 써 보세요. 더 자세한 내용은 도움말 › 사용 설명서(F1)와 튜토리얼 문서에 있습니다. 바로 가기 키 목록은 도움말 › 바로 가기 키에서 볼 수 있습니다.',
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };

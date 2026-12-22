@@ -572,7 +572,7 @@ impl Reader<'_> {
                     if let Some((at, levels, label)) = self.toc.take() {
                         let blocks = &mut self.flow().blocks;
                         blocks.truncate(at);
-                        blocks.push(Block::Toc { levels, label });
+                        blocks.push(Block::Toc { levels, label, x: Default::default() });
                         self.after_toc = true;
                     }
                 }
@@ -1042,8 +1042,8 @@ impl Reader<'_> {
                     change.date = super::doc::dttm_text(n as u32);
                 }
             }
-            "revised" => s.marks.ins = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
-            "deleted" => s.marks.del = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
+            "revised" => s.marks.ins = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new(), ..Default::default() }),
+            "deleted" => s.marks.del = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new(), ..Default::default() }),
             "revauth" => {
                 let author = self.authors.get(n.max(0) as usize).cloned().unwrap_or_default();
                 if let Some(change) = self.state.marks.ins.as_mut() {
@@ -1106,6 +1106,8 @@ impl Reader<'_> {
             "striked" => (s.marks.strike, s.marks.x.double_strike) = (on, on),
             "outl" if on && !s.marks.effect.contains("outline") => s.marks.effect = crate::effects::joined(&s.marks.effect, "outline:#000000:0.5"),
             "shad" if on && !s.marks.effect.contains("shadow") => s.marks.effect = crate::effects::joined(&s.marks.effect, "shadow:#808080:1:1:1"),
+            "embo" if on && !s.marks.effect.contains("emboss") => s.marks.effect = crate::effects::joined(&s.marks.effect, "emboss"),
+            "impr" if on && !s.marks.effect.contains("engrave") => s.marks.effect = crate::effects::joined(&s.marks.effect, "engrave"),
             "super" => {
                 s.marks.sup = on;
                 s.marks.sub = false;
@@ -1394,6 +1396,15 @@ impl Reader<'_> {
                             if let Some(Inline::Field { field }) = self.flows.last_mut().and_then(|f| f.inlines.last_mut()) {
                                 if let Some(at) = field.find('|').filter(|_| c != '|' && field.starts_with("calc:")) {
                                     field.insert(at, c);
+                                }
+                            }
+                            return;
+                        }
+                        Some(kind) if crate::fieldcode::is_code(&kind) => {
+                            // What a kept field shows is kept with it.
+                            if let Some(Inline::Field { field }) = self.flows.last_mut().and_then(|f| f.inlines.last_mut()) {
+                                if crate::fieldcode::is_code(field) {
+                                    field.push(c);
                                 }
                             }
                             return;

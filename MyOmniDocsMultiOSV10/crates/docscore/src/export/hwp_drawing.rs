@@ -215,7 +215,9 @@ impl Writer<'_> {
                 out.push((EQEDIT, 1, b.take()));
             }
             Kind::Form => {
-                let f = &raw.part.form;
+                // (The binary format has no list box of its own: one is written as a combo box.)
+                let list = (raw.part.form.kind == "list").then(|| FormX { kind: "combo".into(), text: raw.part.form.text.lines().next().unwrap_or("").into(), ..raw.part.form.clone() });
+                let f = list.as_ref().unwrap_or(&raw.part.form);
                 let kind = match f.kind.as_str() {
                     "button" => b"tbp+",
                     "check" => b"tbc+",

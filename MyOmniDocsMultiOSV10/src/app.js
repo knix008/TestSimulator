@@ -18,6 +18,7 @@ import { renderInspector, inspectorChange, inspectorClick, refreshInspectorValue
 import { renderBottomPanel, bottomPanelClick } from './ui/bottompanel.js';
 import { openSymbols } from './ui/symbolwindow.js';
 import { renderEquation, mathml, EQUATION_SIZE } from './ui/equationwindow.js';
+import { equationLook } from './ui/mathedit.js';
 import { renderTabs as renderTabsDialog } from './ui/tabswindow.js';
 import { renderSources as renderSourcesDialog, sourceLabel } from './ui/sourceswindow.js';
 import { speak, blocksFrom } from './editor/readaloud.js';
@@ -56,14 +57,18 @@ import { tauriApi } from './platform/tauriapi.js';
 import { sheetKind } from './sheet/sheetui.js';
 import { slideKind } from './slide/slideui.js';
 import { pdfKind, imagePage } from './pdf/pdfui.js';
-import { typeOfName, SHEET_EXT, SLIDE_EXT } from './office/common.js';
+import { typeOfName, SHEET_EXT, SLIDE_EXT, eyedropperItem } from './office/common.js';
+import { TARGETS as CONVERT_TARGETS } from './suite/convert.js';
 import { SLIDE_CSS, slideHtml, fitText, prepareShapes } from './slide/render.js';
 import { wordTools, AUTHORITIES } from './wordtools.js';
+import { tocApi } from './wordgap.js';
+const gap = { api: tocApi };
 import { wordPlus } from './wordplus.js';
 import { partOf, setPart } from './editor/pagelook.js';
 import { printedPages } from './editor/printpages.js';
 import { wordObjects } from './wordobjects.js';
 import { wordFormat, applyStyleTo } from './wordformat.js';
+import { wordViews } from './wordviews.js';
 import { pagedHtml, coverOnPaper } from './editor/paged.js';
 import * as extras from './extras/index.js';
 import * as suite from './suite/index.js';
@@ -140,7 +145,8 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('fontFamily' in patch || 'fontSize' in patch || 'fontWeight' in patch || 'fontStyle' in patch) applyFont(s);
   if ('zoom' in patch) for (const doc of wordDocs()) doc.view.setZoom(s.zoom / uiZoom());
   if ('view' in patch) for (const doc of wordDocs()) doc.view.setView(s.view);
-  if (['spellcheck', 'spellEngine', 'spellLanguages', 'spellCapitals', 'userWords', 'spellDictionary'].some((key) => key in patch)) {
+  if (['view', 'sidePages', 'draftStyleArea', 'language'].some((key) => key in patch)) for (const doc of wordDocs()) views.api.applyTo(doc.view);
+  if (['spellcheck', 'spellEngine', 'spellLanguages', 'spellCapitals', 'userWords', 'spellDictionary', 'grammarCheck', 'grammarConfused', 'grammarPunct', 'grammarStyle', 'grammarKorean'].some((key) => key in patch)) {
     for (const doc of wordDocs()) { doc.view.body.spellcheck = spelling.systemChecks(); doc.view.notes.spellcheck = spelling.systemChecks(); }
     spelling.changed();
     for (const el of root.querySelectorAll('.slide-view textarea, .slide-view input, .slide-notes textarea, [data-f="notes"]')) el.spellcheck = s.spellcheck;
@@ -399,8 +405,10 @@ function makeDoc({ name, path = null, model, parts, format = null, web = false, 
   const doc = { id: nextId++, name, path, model, format, web, handle, kind, view: v, history: null, savedSerial: 0, typingDirty: false };
   plus.api.wireView(v);
   objects.api.wireView(v);
+  views.api.wireView(v);
   v.el.hidden = true;
   v.setView(state.settings.view);
+  views.api.applyTo(v);
   v.setZoom(state.settings.zoom / uiZoom());
   v.body.spellcheck = spelling.systemChecks();
   v.notes.spellcheck = spelling.systemChecks();
@@ -561,14 +569,30 @@ async function readFile(file) {
   return doc;
 }
 
+// What the word processor opens: its own files and the text formats (the Open dialog's filters, and Help → About).
+const WORD_OPEN = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot', 'odt', 'ott', 'fodt', 'odm', 'hwp', 'hwt', 'hml', 'hwpx', 'rtf', 'pages'];
+const TEXT_OPEN = ['md', 'markdown', 'html', 'htm', 'xhtml', 'mht', 'mhtml', 'txt', 'text', 'log', 'json', 'epub'];
+
+/** The file formats of each editor, for Help → About: what it opens and what it saves or exports to. */
+function fileFormats() {
+  const exts = (list) => list.flatMap((f) => f.extensions);
+  const both = (...lists) => [...new Set(lists.flat())];
+  return [
+    { kind: 'word', icon: 'wordFile', open: both(WORD_OPEN, TEXT_OPEN), save: both(exts(FORMAT_FILTERS()), CONVERT_TARGETS.word) },
+    { kind: 'sheet', icon: 'sheetFile', open: SHEET_EXT, save: both(exts(kinds.sheet?.formats ?? []), exts(MACRO_FORMATS.sheet), CONVERT_TARGETS.sheet) },
+    { kind: 'slide', icon: 'slideFile', open: SLIDE_EXT, save: both(exts(kinds.slide?.formats ?? []), exts(MACRO_FORMATS.slide), CONVERT_TARGETS.slide) },
+    { kind: 'pdf', icon: 'pdfFile', open: ['pdf'], save: both(exts(kinds.pdf?.formats ?? []), CONVERT_TARGETS.pdf, ['png', 'jpg', 'webp']) },
+  ];
+}
+
 async function openWithDialog() {
   const filters = [
     { name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS },
-    { name: t('filter.word'), extensions: ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'odt', 'ott', 'odm', 'hwp', 'hwpx', 'rtf', 'pages'] },
+    { name: t('filter.word'), extensions: WORD_OPEN },
     { name: t('filter.sheet'), extensions: SHEET_EXT },
     { name: t('filter.slide'), extensions: SLIDE_EXT },
     { name: 'PDF', extensions: ['pdf'] },
-    { name: t('filter.text'), extensions: ['md', 'markdown', 'html', 'htm', 'xhtml', 'txt', 'text', 'json', 'epub'] },
+    { name: t('filter.text'), extensions: TEXT_OPEN },
     { name: t('filter.all'), extensions: ['*'] },
   ];
   // The browser's own window gives a file that Save writes back (null: it has none).
@@ -614,11 +638,15 @@ const FORMAT_FILTERS = () => [
   { id: 'docx', name: t('format.docx'), extensions: ['docx'] },
   { id: 'doc', name: t('format.doc'), extensions: ['doc'] },
   { id: 'odt', name: t('format.odt'), extensions: ['odt'] },
+  { id: 'fodt', name: t('format.fodt'), extensions: ['fodt'] },
   { id: 'odm', name: t('format.odm'), extensions: ['odm'] },
   { id: 'hwpx', name: t('format.hwpx'), extensions: ['hwpx'] },
   { id: 'hwp', name: t('format.hwp'), extensions: ['hwp'] },
+  { id: 'hwt', name: t('format.hwt'), extensions: ['hwt'] },
+  { id: 'hml', name: t('format.hml'), extensions: ['hml'] },
   { id: 'rtf', name: t('format.rtf'), extensions: ['rtf'] },
   { id: 'html', name: t('format.html'), extensions: ['html'] },
+  { id: 'mht', name: t('format.mht'), extensions: ['mht'] },
   { id: 'md', name: t('format.md'), extensions: ['md'] },
   { id: 'txt', name: t('format.txt'), extensions: ['txt'] },
   { id: 'epub', name: t('format.epub'), extensions: ['epub'] },
@@ -637,7 +665,7 @@ async function saveDocument(doc, options = {}) {
 }
 
 // The package with its macros gets its password last.
-const lockWord = (data, password, format) => (password && ['docx', 'docm', 'dotx', 'odocx', 'odt', 'odm'].includes(format) ? native.core('pkg.lock', { data, password }) : data);
+const lockWord = (data, password, format) => (password && ['docx', 'docm', 'dotx', 'odocx', 'odt', 'odm', 'doc'].includes(format) ? native.core('pkg.lock', { data, password }) : data);
 
 // `path`: the file is named already (a macro that saves; the user allowed it); `suggested`: a name for the dialog.
 async function writeDocument(doc, { as = false, format: wanted = null, copy = false, path: named = null, suggested: proposed = null } = {}) {
@@ -1208,6 +1236,8 @@ function initKinds() {
     contextMenu,
     runMacro: (name) => extras.runMacroByName(name),
     macroNames: () => extras.macroNames(),
+    // The equation window for another editor: its Insert goes to insert(tex) (pad: with the handwriting pad).
+    openEquation: ({ pad = false, insert }) => insertEquation(null, { pad, insert }),
   };
   kinds.sheet = sheetKind(officeApp);
   kinds.slide = slideKind(officeApp);
@@ -1317,7 +1347,7 @@ async function onPaste(event, rootEl) {
     try {
       fmt.focusAt(range?.startContainer, rootEl);
       if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
-      await pasteHtml(html);
+      await objects.api.pasteWith(objects.api.pasteMode(), { html, text: data?.getData('text/plain') ?? '', rtf: data?.getData('text/rtf') ?? '', picture: '' });
     } catch (error) {
       notify('error', String(error?.message ?? error));
     }
@@ -1328,8 +1358,10 @@ async function onPaste(event, rootEl) {
 async function pasteHtml(html) {
   const parts = await native.core('toEditor', { doc: await native.core('fromHtml', { html }) });
   const body = parts.body.replace(/^<p>([\s\S]*?)<\/p>$/, '$1');
-  // MathML does not go through insertHTML (Chrome moves it out of the paragraph): placed as nodes.
-  if (body.includes('<math')) {
+  // MathML does not go through insertHTML (Chrome moves it out of the paragraph), and words alone keep
+  // the space before the caret that insertHTML drops: placed as nodes.
+  const inline = !/<(p|h[1-6]|ul|ol|li|table|div|blockquote|pre|hr|section|figure)\b/i.test(body);
+  if (body.includes('<math') || inline) {
     edit('paste', () => {
       const range = fmt.selectionRange();
       if (!range) return false;
@@ -1562,53 +1594,63 @@ async function insertCrossReference() {
   const v = view();
   const targets = [...v.body.querySelectorAll('[id]')].filter((el) => !/^h-\d+$/.test(el.id) || /^H\d$/.test(el.tagName));
   if (!targets.length) { notify('info', t('notice.noBookmarks')); return; }
-  const values = await formDialog({ title: t('cmd.crossRef'), icon: 'crossRef', fields: [{ id: 'target', label: t('form.target'), icon: 'bookmark', type: 'select', value: targets[0].id, options: targets.map((el) => [el.id, `${el.id} — ${el.textContent.trim().slice(0, 40)}`]) }] });
+  const values = await formDialog({ title: t('cmd.crossRef'), icon: 'crossRef', fields: [{ id: 'target', label: t('form.target'), icon: 'bookmark', type: 'select', value: targets[0].id, options: targets.map((el) => [el.id, `${el.id} — ${(el.id.startsWith('eq_') ? `(${el.querySelector('.field[data-field^="seq:"]')?.textContent ?? ''}) ${el.querySelector('.math')?.dataset.tex ?? ''}` : el.textContent).trim().slice(0, 40)}`]) }] });
   if (!values) return;
   const el = targets.find((x) => x.id === values.target);
-  edit('crossref', () => fmt.insertHtml(`<a href="#${escapeHtml(values.target)}">${escapeHtml(el?.textContent.trim().slice(0, 60) || values.target)}</a>`));
+  // A numbered equation is referred to by its number.
+  const number = el?.id.startsWith('eq_') ? el.querySelector('.field[data-field^="seq:"]')?.textContent : null;
+  edit('crossref', () => fmt.insertHtml(`<a href="#${escapeHtml(values.target)}">${escapeHtml(number ? `(${number})` : el?.textContent.trim().slice(0, 60) || values.target)}</a>`));
 }
 
 // The equation window (ui/equationwindow.js) stays open beside the document: its Insert comes back
 // here (insertEquationTex). Opened on an equation (double click, Edit equation…), Insert updates it.
 let equationTarget = null; // the equation being edited, or null: Insert adds a new one at the caret
 let equationWindow = null; // desktop: the window's label ('opening' meanwhile); browser: { load }
+let equationInsert = null; // another editor's Insert (the presentation's, the sheet's), or null: the word processor's
 
-/** Insert → Equation, or editing `existing`: opens the equation window (or gives it this equation). */
-async function insertEquation(existing = null) {
-  if (!onDoc()) return;
-  rememberRange();
+/**
+ * Insert → Equation, or editing `existing`: opens the equation window (or gives it this equation).
+ * pad: with the handwriting pad open (Ink to math); insert(tex): where Insert puts it (another editor).
+ */
+async function insertEquation(existing = null, { pad = false, insert = null } = {}) {
+  if (!insert && !onDoc()) return;
+  if (!insert) rememberRange();
   equationTarget = existing;
+  equationInsert = insert;
   const tex = existing?.dataset.tex ?? '';
   const editing = Boolean(existing);
   if (equationWindow === 'opening') return;
   if (equationWindow) {
     if (typeof equationWindow === 'string') {
       const { emitTo } = await tauriApi('event');
-      await emitTo(equationWindow, 'equation-load', { tex, editing }).catch(() => {});
+      await emitTo(equationWindow, 'equation-load', { tex, editing, pad }).catch(() => {});
       native.focusWindow(equationWindow);
-    } else equationWindow.load(tex, editing);
+    } else equationWindow.load(tex, editing, pad);
     return;
   }
-  const closed = () => { equationWindow = null; equationTarget = null; };
+  const closed = () => { equationWindow = null; equationTarget = null; equationInsert = null; };
   if (useWindows()) {
     equationWindow = 'opening';
-    runInWindow('equation', { tex, editing }, { title: t('equation.title'), ...EQUATION_SIZE, fixed: true, modeless: true, onOpen: (label) => { equationWindow = label; } })
+    runInWindow('equation', { tex, editing, pad }, { title: t('equation.title'), ...EQUATION_SIZE, fixed: true, modeless: true, onOpen: (label) => { equationWindow = label; } })
       .catch(showError).finally(closed);
   } else {
     let load = null;
-    equationWindow = { load: (text, isEditing) => load?.(text, isEditing) };
-    renderEquation({ tex, editing }, { insert: insertEquationTex, listen: (fn) => { load = fn; } }).finally(closed);
+    equationWindow = { load: (text, isEditing, withPad) => load?.(text, isEditing, withPad) };
+    renderEquation({ tex, editing, pad }, { insert: insertEquationTex, listen: (fn) => { load = fn; } }).finally(closed);
   }
 }
 
 /** The equation window's Insert: updates the equation being edited, or puts a new one at the caret. */
 async function insertEquationTex(tex, editing = false) {
   tex = String(tex ?? '').trim();
+  if (tex && equationInsert) { await equationInsert(tex, editing); return; }
   if (!tex || !onDoc()) return;
   const drawn = await mathml(tex);
   const target = editing && equationTarget?.isConnected && view()?.el.contains(equationTarget) ? equationTarget : null;
   if (target) {
-    edit('equation', () => { target.dataset.tex = tex; target.innerHTML = drawn; });
+    // (Shown linear, it stays linear.)
+    const look = await equationLook(target, tex);
+    edit('equation', () => { target.dataset.tex = tex; target.innerHTML = look; });
     view().layout?.();
     renderRightPanel();
     return;
@@ -1709,6 +1751,11 @@ function renumberCaptions(v) {
     counts.set(label, n);
     if (field.dataset.field !== `seq:${label}`) field.dataset.field = `seq:${label}`;
     if (field.textContent !== String(n)) field.textContent = String(n);
+  }
+  // A cross-reference to a numbered equation says its number: "(2)" (wordequations.js).
+  for (const link of v.body.querySelectorAll('a[href^="#eq_"]')) {
+    const number = v.body.querySelector(`[id="${CSS.escape(link.getAttribute('href').slice(1))}"] .field[data-field^="seq:"]`);
+    if (number && link.textContent !== `(${number.textContent})`) link.textContent = `(${number.textContent})`;
   }
 }
 
@@ -1856,18 +1903,22 @@ async function setCitationStyle(style) {
 }
 
 /** A table of contents (headings to `levels`) or, with a label, a table of figures. */
-function tocHtml(v, levels = 3, label = '') {
+function tocHtml(v, levels = 3, label = '', opts = {}) {
   if (label === INDEX) return indexHtml(v);
   if (label === AUTHORITIES) return word.api.authoritiesHtml(v);
-  const headings = label ? captionsOf(v, label) : [...v.body.querySelectorAll(OUTLINE)].filter((h) => outlineLevel(h) <= levels && !h.closest('.toc, [data-sub-hidden]') && h.textContent.trim());
+  // A table of contents with its options (levels from, styles, TC fields …: wordgap.js); captions of one label.
+  const entries = label ? captionsOf(v, label).map((el) => ({ el, level: 1 })) : gap.api.tocEntries(v, levels, opts, OUTLINE, outlineLevel);
   let n = 0;
-  for (const h of headings) {
+  for (const { el: h } of entries) {
     if (!h.id) { while (v.body.querySelector(`#h-${n}`)) n += 1; h.id = `h-${n}`; }
   }
   const pageOf = (el) => v.pageLabel(v.pageOf(el));
-  const rows = headings.map((h) => `<p class="l${label ? 1 : outlineLevel(h)}"><a href="#${escapeHtml(h.id)}">${escapeHtml(`${h.dataset.hnum ? `${h.dataset.hnum} ` : ''}${h.textContent.trim()}`)}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
+  const rows = entries.map(({ el: h, level, text }) => {
+    const words = escapeHtml(text ?? `${h.dataset.hnum ? `${h.dataset.hnum} ` : ''}${h.textContent.trim()}`);
+    return `<p class="l${level}">${opts.noLinks ? `<span class="toc-text" data-target="${escapeHtml(h.id)}">${words}</span>` : `<a href="#${escapeHtml(h.id)}">${words}</a>`}${opts.noPages ? '' : `<span class="toc-page${opts.noRight ? ' toc-near' : ''}">${v.view === 'print' ? pageOf(h) : ''}</span>`}</p>`;
+  }).join('');
   const labelAttr = label ? ` data-label="${escapeHtml(label)}"` : '';
-  return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr} data-leader="${escapeHtml(state.settings.tocLeader)}" contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.titleOf', { label }) : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
+  return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr}${label ? '' : gap.api.tocAttrs(opts)} data-leader="${escapeHtml(state.settings.tocLeader)}" contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.titleOf', { label }) : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
 }
 
 const CAPTION_LABELS = ['figure', 'table', 'equation'];
@@ -1930,6 +1981,59 @@ function insertToc() {
   updateTocs(view());
 }
 
+/** References → Custom table of contents…: the levels from and to, page numbers and where, the
+ *  leader, links, TC fields, styles. With the caret in a table of contents it changes that one. */
+async function customToc(anchor, given) {
+  const v = view();
+  if (!v) return false;
+  const at = getSelection().rangeCount ? getSelection().getRangeAt(0).startContainer : null;
+  const old = (at?.nodeType === 1 ? at : at?.parentElement)?.closest?.('.toc[data-toc]:not([data-label])') ?? null;
+  const range = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
+  const now = { levels: Number(old?.dataset.levels) || 3, ...gap.api.tocOpts(old) };
+  const values = given ?? await formDialog({ title: t('cmd.tocCustom'), icon: 'tocCustom', fields: [
+    { id: 'from', label: t('tocx.from'), icon: 'outline', type: 'number', value: now.from ?? 1, min: 1, max: 9 },
+    { id: 'levels', label: t('tocx.levels'), icon: 'outline', type: 'number', value: now.levels, min: 1, max: 9 },
+    { id: 'pages', label: t('tocx.pages'), icon: 'pageNumber', type: 'checkbox', value: !now.noPages },
+    { id: 'right', label: t('tocx.right'), icon: 'alignRight', type: 'checkbox', value: !now.noRight },
+    { id: 'leader', label: t('tocx.leader'), icon: 'tocUpdate', type: 'select', value: now.leader ?? '', options: ['', 'dots', 'dashes', 'line', 'none'].map((l) => [l, t(`tocx.leader.${l || 'usual'}`)]) },
+    { id: 'links', label: t('tocx.links'), icon: 'link', type: 'checkbox', value: !now.noLinks },
+    { id: 'outline', label: t('tocx.outline'), icon: 'outline', type: 'checkbox', value: !now.noOutline },
+    { id: 'tc', label: t('tocx.tc'), icon: 'tocMark', type: 'checkbox', value: Boolean(now.tc) },
+    { id: 'styles', label: t('tocx.styles'), icon: 'styles', value: now.styles ?? '', placeholder: 'quote,2;Note,3' },
+  ] });
+  if (!values) return false;
+  const opts = {
+    from: Math.min(9, Math.max(1, Number(values.from) || 1)), noPages: values.pages === false, noRight: values.right === false,
+    leader: values.leader || '', noLinks: values.links === false, noOutline: values.outline === false, tc: Boolean(values.tc), styles: String(values.styles ?? '').trim(),
+  };
+  const levels = Math.max(opts.from, Math.min(9, Number(values.levels) || 3));
+  if (range && !given) { getSelection().removeAllRanges(); getSelection().addRange(range); }
+  const ok = edit('tocCustom', (rootEl) => {
+    const html = tocHtml(v, levels, '', opts);
+    if (old?.isConnected) { const holder = document.createElement('div'); holder.innerHTML = html; old.replaceWith(holder.firstElementChild); } else fmt.insertBlockHtml(rootEl, html);
+  });
+  updateTocs(v);
+  return ok !== false;
+}
+
+/** References → Mark entry: a TC field for the table of contents, of the selected words or given text. */
+async function markTocEntry(anchor, given) {
+  if (!view()) return false;
+  const picked = getSelection().toString().trim();
+  const values = given ?? await formDialog({ title: t('cmd.tocMark'), icon: 'tocMark', fields: [
+    { id: 'text', label: t('tocx.entry'), icon: 'textTool', value: picked, autofocus: true },
+    { id: 'level', label: t('tocx.level'), icon: 'outline', type: 'number', value: 1, min: 1, max: 9 },
+  ] });
+  const text = String(values?.text ?? '').trim().replace(/"/g, "'");
+  if (!text) return false;
+  const level = Math.min(9, Math.max(1, Number(values.level) || 1));
+  const sel = getSelection();
+  if (sel.rangeCount && !sel.isCollapsed) sel.collapseToEnd();
+  const ok = edit('tocMark', () => fmt.insertHtml(`<span class="field tc-field" data-field="fld:TC &quot;${escapeHtml(text)}&quot; \\l ${level}" contenteditable="false"></span>&#8203;`));
+  updateTocs(view());
+  return ok !== false;
+}
+
 /** After the pages are laid out again: the caption numbers and every list follow the document. */
 let tocTimer = 0;
 function refreshTocsSoon(doc) {
@@ -1947,9 +2051,10 @@ function updateTocs(v) {
   // The bibliography is the core's (refreshCitations).
   const tocs = [...v.body.querySelectorAll('.toc[data-toc]')].filter((toc) => toc.dataset.label !== BIBLIOGRAPHY);
   for (const toc of tocs) {
-    if (toc.dataset.leader !== state.settings.tocLeader) toc.dataset.leader = state.settings.tocLeader;
+    const leader = toc.dataset.tocLeader || state.settings.tocLeader;
+    if (toc.dataset.leader !== leader) toc.dataset.leader = leader;
     const holder = document.createElement('div');
-    holder.innerHTML = tocHtml(v, Number(toc.dataset.levels) || 3, toc.dataset.label ?? '');
+    holder.innerHTML = tocHtml(v, Number(toc.dataset.levels) || 3, toc.dataset.label ?? '', gap.api.tocOpts(toc));
     if (toc.innerHTML !== holder.firstElementChild.innerHTML) toc.innerHTML = holder.firstElementChild.innerHTML;
   }
   return tocs.length > 0;
@@ -1984,7 +2089,7 @@ function colorMenu(anchor, kind) {
   };
   const items = list.map((color) => ({ label: color, flag: `<span class="menu-swatch" style="background:${color}"></span>`, run: () => apply(color) }));
   const none = kind === 'color' ? { label: t('color.automatic'), icon: 'clear', run: () => apply('#000000') } : { label: t('color.none'), icon: 'clear', run: () => apply('') };
-  showMenu([none, 'sep', ...items, 'sep', { label: t('color.custom'), icon: 'palette', run: () => pickColor((color) => apply(color)) }], anchor);
+  showMenu([none, 'sep', ...items, 'sep', ...eyedropperItem((color) => apply(color)), { label: t('color.custom'), icon: 'palette', run: () => pickColor((color) => apply(color)) }], anchor);
 }
 
 /** The system colour chooser. */
@@ -2150,7 +2255,8 @@ function withTabWidths(html, v) {
 /** The leader and page numbers of a list, for the printed page (the editor's editor.css rules). */
 const TOC_PRINT_CSS = `.toc { margin: 0 0 12pt; } .toc p { margin: 0 0 3pt; display: flex; gap: 6pt; break-inside: avoid; }
 .toc p > a { color: inherit; text-decoration: none; flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toc p > .index-term { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc p > .toc-text, .toc p > .index-term { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc .toc-page.toc-near { flex: none; } .toc .toc-page.toc-near::before { display: none; } [data-field^="fld:TC "], .tc-field { display: none; }
 .toc .toc-title { font-size: 14pt; font-weight: 600; color: #1f3864; margin-bottom: 6pt; display: block; }
 .toc .toc-empty { color: #9aa0a6; font-style: italic; } .toc .l1 { font-weight: 600; } .toc.index .l1 { font-weight: 400; }
 .toc .toc-page { flex: 1; display: flex; align-items: baseline; justify-content: flex-end; white-space: nowrap; }
@@ -2491,6 +2597,8 @@ const commands = {
   footnote: C('cmd.footnote', 'footnote', () => insertFootnote(false), { key: 'Ctrl+Alt+F', enabled: has }),
   endnote: C('cmd.endnote', 'endnote', () => insertFootnote(true), { key: 'Ctrl+Alt+D', enabled: has }),
   toc: C('cmd.toc', 'toc', () => insertToc(), { enabled: has }),
+  tocCustom: C('cmd.tocCustom', 'tocCustom', customToc, { enabled: has }),
+  tocMark: C('cmd.tocMark', 'tocMark', markTocEntry, { key: 'Alt+Shift+O', enabled: has }),
   updateToc: C('cmd.updateToc', 'tocUpdate', async () => {
     flushTyping();
     renumberCaptions(view());
@@ -2581,11 +2689,11 @@ const commands = {
   deleteCol: C('cmd.deleteCol', 'colDelete', () => edit('table', (r) => tables.deleteColumn(r)), { enabled: inTable }),
   deleteTable: C('cmd.deleteTable', 'tableDelete', () => edit('table', (r) => tables.deleteTable(r)), { enabled: inTable }),
   mergeCells: C('cmd.mergeCells', 'mergeCells', () => edit('table', (r) => tables.mergeSelection(r)), { enabled: () => inTable() && (view()?.body.querySelectorAll('.cell-selected').length ?? 0) > 1 }),
-  mergeRight: C('cmd.mergeRight', 'mergeCells', () => edit('table', (r) => tables.mergeCells(r, 'right')), { enabled: inTable }),
-  mergeDown: C('cmd.mergeDown', 'mergeCells', () => edit('table', (r) => tables.mergeCells(r, 'down')), { enabled: inTable }),
+  mergeRight: C('cmd.mergeRight', 'mergeRight', () => edit('table', (r) => tables.mergeCells(r, 'right')), { enabled: inTable }),
+  mergeDown: C('cmd.mergeDown', 'mergeDown', () => edit('table', (r) => tables.mergeCells(r, 'down')), { enabled: inTable }),
   splitCell: C('cmd.splitCell', 'splitCell', () => edit('table', (r) => tables.splitCell(r) || tables.splitCellInto(r, 2)), { enabled: inTable }),
-  sortAsc: C('cmd.sortAsc', 'sortRows', () => edit('table', (r) => tables.sortRows(r, false)), { enabled: inTable }),
-  sortDesc: C('cmd.sortDesc', 'sortRows', () => edit('table', (r) => tables.sortRows(r, true)), { enabled: inTable }),
+  sortAsc: C('cmd.sortAsc', 'shSortAsc', () => edit('table', (r) => tables.sortRows(r, false)), { enabled: inTable }),
+  sortDesc: C('cmd.sortDesc', 'shSortDesc', () => edit('table', (r) => tables.sortRows(r, true)), { enabled: inTable }),
   cellTop: C('cmd.cellTop', 'valignTop', () => edit('table', (r) => tables.setCellAlign(r, 'top')), { enabled: inTable, checked: () => cellVAlign() === 'top' }),
   cellMiddle: C('cmd.cellMiddle', 'valignMiddle', () => edit('table', (r) => tables.setCellAlign(r, 'middle')), { enabled: inTable, checked: () => cellVAlign() === 'middle' }),
   cellBottom: C('cmd.cellBottom', 'valignBottom', () => edit('table', (r) => tables.setCellAlign(r, 'bottom')), { enabled: inTable, checked: () => cellVAlign() === 'bottom' }),
@@ -2601,7 +2709,7 @@ const commands = {
   comment: C('cmd.comment', 'commentAdd', () => addCommentDialog(), { key: 'Ctrl+Alt+M', enabled: has }),
   deleteComments: C('cmd.deleteComments', 'commentDelete', () => edit('comments', () => review.deleteAllComments(view().body)), { enabled: has }),
   spellcheck: C('cmd.spellcheck', 'spellcheck', () => updateSettings({ spellcheck: !state.settings.spellcheck }, { quiet: true }), { key: 'F7', checked: () => state.settings.spellcheck }),
-  spelling: C('cmd.spelling', 'spelling', (anchor, given) => spelling.run(given), { key: 'Ctrl+F7', enabled: () => onAny() && activeDoc()?.type !== 'pdf' }),
+  spelling: C('cmd.spelling', 'spelling', (anchor, given) => spelling.run(given), { key: 'Ctrl+F7', enabled: () => onAny() }),
   readAloud: C('cmd.readAloud', 'readAloud', readAloud, { key: 'Ctrl+Alt+Space', enabled: has, checked: () => Boolean(reader) }),
   wordCount: C('cmd.wordCount', 'wordCount', () => showStats(), { key: 'Ctrl+Shift+G', enabled: has }),
   // view
@@ -2642,14 +2750,15 @@ const plus = wordPlus({
   C, state, notify, showError, busy, activeDoc, view, onDoc, edit, changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
   renderToolbarState: () => renderToolbarState(), updateSettings, lang, fonts: () => fontList(), typed: (rootEl, type) => onInput(rootEl, type), word: () => word.api,
   textHost: () => textHost(officeDoc()?.editor),
+  insertEquation: (existing, opts) => insertEquation(existing, opts),
 });
 Object.assign(commands, plus.commands);
 
 // The tools for tables, pictures and review: styles, formulas, cropping, effects, replies … (wordobjects.js).
 const objects = wordObjects({
-  C, state, notify, showError, busy, activeDoc, view, onDoc, edit, commit, changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
+  C, state, notify, showError, busy, activeDoc, view, onDoc, edit, commit, core: native.core, chooseFile: async (extensions) => (await chooseOfficeFiles(extensions, false))[0] ?? null, menuItems: (ids) => menuItems(ids), saveBytesAs: (name, data, filters) => native.saveBytes(native.fromBase64(data), name, filters?.[0]?.name ?? 'File', native.extOf(name)), changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
   renderRightPanel: () => renderRightPanel(), renderToolbarState: () => renderToolbarState(), updateSettings, authorName, modelOf,
-  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands, insertPictureUrl: (url, alt) => insertPictureUrl(url, alt), openBytes: (name, data) => openOfficeBytes(name, data),
+  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands, insertPictureUrl: (url, alt) => insertPictureUrl(url, alt), pasteHtml, settings: () => state.settings, openBytes: (name, data) => openOfficeBytes(name, data),
 });
 Object.assign(commands, objects.commands);
 
@@ -2657,13 +2766,17 @@ Object.assign(commands, objects.commands);
 const formats = wordFormat({
   C, notify, activeDoc, view, onDoc, edit, commit, changeModel, rememberRange, lastRange: () => lastRange, fonts: () => fontList(), sectionPage: () => sectionPage(), insertSectionBreak,
   renderRightPanel: () => renderRightPanel(), settings: () => state.settings, updateSettings, openPrint,
-  printContent: (doc) => printContent(doc), saveBytesAs: (name, data, filters) => appApi.saveBytesAs(name, data, filters),
+  printContent: (doc) => printContent(doc), core: native.core, chooseFile: async (extensions) => (await chooseOfficeFiles(extensions, false))[0] ?? null, menuItems: (ids) => menuItems(ids), saveBytesAs: (name, data, filters) => native.saveBytes(native.fromBase64(data), name, filters?.[0]?.name ?? 'File', native.extOf(name)),
 });
 Object.assign(commands, formats.commands);
 
+// Draft view, pages side by side, headings that fold, the navigator's heading commands (wordviews.js).
+const views = wordViews({ C, state, view, onDoc, edit, updateSettings, fitPage: () => fitPage(), activeDoc, lastRange: () => lastRange });
+Object.assign(commands, views.commands);
+
 // Spelling: the dialog and the wavy lines of every editor (spelling.js).
 const spelling = createSpelling({
-  settings: () => state.settings, updateSettings, activeDoc: () => (state.showStart ? null : activeDoc()), edit, notify,
+  settings: () => state.settings, updateSettings, activeDoc: () => (state.showStart ? null : activeDoc()), edit, notify, readability: () => run('readability'),
   refresh: () => { const doc = activeDoc(); if (doc?.editor) officeRefresh(doc.editor, 'change'); },
 });
 
@@ -2697,6 +2810,8 @@ async function pasteFromClipboard(plain) {
   }
   const choice = plain ? (clip.text ? 'text' : '') : pasteChoice({ html: clip.html, text: clip.text, picture: Boolean(clip.picture) });
   editorRoot();
+  // The way the settings say (keep, merge or the text only), with the button that pastes it another way (pastetools.js).
+  if (choice === 'html' || (choice === 'text' && plain)) { await objects.api.pasteWith(plain ? 'text' : objects.api.pasteMode(), clip).catch(showError); return; }
   if (choice === 'html') await pasteHtml(clip.html).catch(showError);
   else if (choice === 'picture') await insertPictureUrl(clip.picture);
   else if (choice === 'text') edit('paste', () => fmt.insertText(clip.text));
@@ -2779,7 +2894,7 @@ function contextMenu(items, at, { fixes = [], columns = 10 } = {}) {
 }
 const WORD_TEXT_MENU = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight', 'sep',
   'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment', 'sep'];
-const WORD_CARET_MENU = ['paste', 'pasteText', 'selectAll', 'formatPainter', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineSpacing', 'sep', 'link', 'comment', 'sep'];
+const WORD_CARET_MENU = ['paste', 'pasteText', 'pasteSpecial', 'selectAll', 'formatPainter', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineSpacing', 'sep', 'link', 'comment', 'sep'];
 
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'iconInsert', format: 'font', table: 'table', mailings: 'envelope', review: 'trackChanges', view: 'eye', help: 'question' };
 
@@ -2843,7 +2958,7 @@ function wordMenus() {
       ...menuItems(['pasteNew', 'sep', 'open']),
       { label: t('cmd.openRecent'), icon: 'recent', items: recentItems },
       ...menuItems(['sep', 'save', 'saveAs', 'saveAll']),
-      { label: t('submenu.export'), icon: 'exportFile', items: menuItems(['exportDocx', 'exportDoc', 'exportOdt', 'exportHwpx', 'exportHwp', 'exportRtf', 'exportDotx', 'sep', 'exportHtml', 'exportMd', 'exportTxt', 'exportEpub', 'sep', 'exportPdf']) },
+      { label: t('submenu.export'), icon: 'exportFile', items: menuItems(['exportDocx', 'exportDoc', 'exportOdt', 'exportHwpx', 'exportHwp', 'exportRtf', 'exportDotx', 'sep', 'exportHtml', 'exportMd', 'exportTxt', 'exportEpub', 'sep', 'exportPdf', 'exportXps']) },
       { label: t('submenu.protect'), icon: 'restrictEdit', items: menuItems(word.menus.protect) },
       { label: t('submenu.versions'), icon: 'versionHistory', items: menuItems(word.menus.history) },
       ...menuItems(['sep', 'print', ...formats.menus.file, 'docProps', 'docInfo', 'sep']),
@@ -2851,7 +2966,9 @@ function wordMenus() {
       ...menuItems(['exit']),
     ],
     edit: [
-      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pasteText', 'sep', 'selectAll', 'sep', 'find', 'replace', 'findAdvanced', 'findNext', 'findPrev', 'goToPage', 'goTo', 'sep', ...plus.menus.language, 'sep', 'selectSimilar', 'formatPainter', 'clearFormat', 'sep', 'settings']),
+      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pasteText']),
+      { label: t('submenu.pasteOptions'), icon: 'wpPasteOptions', items: menuItems(objects.menus.paste) },
+      ...menuItems(['sep', 'selectAll', 'sep', 'find', 'replace', 'findAdvanced', 'findNext', 'findPrev', 'goToPage', 'goTo', 'sep', ...plus.menus.language, 'sep', 'selectSimilar', 'formatPainter', 'clearFormat', 'sep', 'settings']),
     ],
     insert: [
       { label: t('submenu.cover'), icon: 'coverPage', items: menuItems(plus.menus.cover) },
@@ -2862,14 +2979,18 @@ function wordMenus() {
       ...menuItems(['picture']),
       { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu(!onDoc()) },
       ...menuItems(['textBox', 'equation', 'editEquation']),
+      { label: t('submenu.equations'), icon: 'woeqMenu', items: menuItems(objects.menus.equation) },
       { label: t('submenu.textBoxLinks'), icon: 'linkBoxes', items: menuItems(word.menus.textBoxes) },
       { label: t('submenu.graphics'), icon: 'docChart', items: menuItems([...word.menus.insertGraphics, 'sep', ...objects.menus.insert]) },
-      ...menuItems(['wordArt', 'inkMode', 'inkToText', 'symbol', ...plus.menus.characters, ...word.menus.insert]),
+      ...menuItems(['wordArt', 'inkMode', 'inkToText']),
+      { label: t('inkgap.drawMenu'), icon: 'inkgapDraw', items: menuItems(plus.menus.draw) },
+      ...menuItems(['symbol', ...plus.menus.characters, ...word.menus.insert]),
       { label: t('submenu.quickParts'), icon: 'quickParts', items: menuItems(plus.menus.quick) },
       { label: t('submenu.formFields'), icon: 'controlText', items: menuItems(plus.menus.fields) },
+      { label: t('submenu.formObjects'), icon: 'formButton', items: menuItems(objects.menus.form) },
       { label: t('submenu.master'), icon: 'masterDoc', items: menuItems(word.menus.master) },
       'sep',
-      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'noteShape', 'comment', 'sep', 'caption', 'toc', 'figureList', 'markIndex', 'insertIndex', 'updateToc', 'sep']),
+      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'noteShape', 'comment', 'sep', 'caption', 'toc', 'tocCustom', 'tocMark', 'figureList', 'markIndex', 'insertIndex', 'updateToc', 'sep']),
       { label: t('submenu.authorities'), icon: 'authorities', items: menuItems(word.menus.authorities) },
       { label: t('submenu.references'), icon: 'sources', items: [...menuItems(['manageSources', 'citation', 'bibliography', 'sep']), ...CITATION_STYLES.map((id) => ({ label: t(`cite.style.${id}`), icon: 'citation', checked: (activeDoc()?.model.citationStyle || 'apa') === id, disabled: !onDoc(), run: () => setCitationStyle(id) }))] },
       { label: t('submenu.headerFooter'), icon: 'header', items: menuItems(['editHeader', 'editFooter', 'closeHeader', 'sep', 'pageNumber', 'pageNumberTotal', 'sep', ...formats.menus.header]) },
@@ -2900,6 +3021,7 @@ function wordMenus() {
       { label: t('submenu.picture'), icon: 'picture', items: menuItems(objects.menus.picture.picture) },
       { label: t('submenu.turn'), icon: 'rotateRight', items: menuItems(objects.menus.picture.turn) },
       { label: t('submenu.arrange'), icon: 'layers', items: menuItems(objects.menus.picture.arrange) },
+      { label: t('submenu.chart'), icon: 'docChart', items: [...menuItems(objects.menus.chart.chart), { label: t('sheet.chx.elements'), icon: 'shChxOptions', items: menuItems(objects.menus.chart.elements) }] },
       ...menuItems(['sep', 'formatPainter', 'clearFormat']),
     ],
     table: menuItems(['insertTable', 'textToTable', ...plus.menus.table, 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc', 'tableSort', 'sep', ...objects.menus.table.look, 'sep']).concat([
@@ -2916,8 +3038,9 @@ function wordMenus() {
       { label: t('submenu.reviewChanges'), icon: 'acceptShown', items: menuItems(objects.menus.review.changes) },
       ...menuItems(objects.menus.review.more), 'sep', ...word.menus.review, 'sep', 'spelling', 'spellcheck', 'wordCount', 'readAloud']),
     view: [
-      ...menuItems(['viewPrint', 'viewWeb', ...word.menus.view.slice(0, 3), 'focusMode', 'sep']),
+      ...menuItems(['viewPrint', 'viewWeb', ...views.menus.view, ...word.menus.view.slice(0, 3), 'focusMode', 'sep']),
       { label: t('submenu.outline'), icon: 'outlineView', items: menuItems(word.menus.outline) },
+      { label: t('submenu.headings'), icon: 'heading', items: menuItems(views.menus.headings) },
       { label: t('submenu.window'), icon: 'splitWindow', items: menuItems(['splitView', 'sideBySide']) },
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'zoomDialog', 'sep', 'fitWidth', 'fitPage']) },
       ...menuItems(['sep', 'showRuler', 'showMarks', 'pageGrid', 'manyPages', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
@@ -2989,7 +3112,7 @@ function renderChrome() {
   root.classList.toggle('left-closed', !s.leftOpen || state.focusMode);
   root.classList.toggle('right-closed', !s.rightOpen || state.focusMode);
   root.classList.toggle('no-status', !s.showStatusBar);
-  root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web' || Boolean(officeDoc()));
+  root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web' || s.view === 'draft' || Boolean(officeDoc()));
   root.classList.toggle('focus-mode', state.focusMode);
   root.style.setProperty('--left-width', sideWidth(s.leftWidth));
   root.style.setProperty('--right-width', sideWidth(s.rightWidth));
@@ -3070,7 +3193,6 @@ const TOOLBAR = [
   ['new', 'open', 'save', 'print'],
   ['undo', 'redo'],
   ['cut', 'copy', 'paste', 'formatPainter'],
-  ['tableSplit', 'picture', 'shapes', 'textBox', 'equation', 'editEquation', 'symbol'],
   ['link', 'footnote', 'comment', 'toc', 'pageBreak', 'editHeader'],
   ['trackChanges', 'find', 'readAloud', 'dictation'],
   ['zoom', 'viewPrint', 'viewWeb'],
@@ -3255,7 +3377,7 @@ function updateMinimumWidth() {
 function renderTabs() {
   const host = root.querySelector('#tabs');
   if (!host) return;
-  host.innerHTML = `<div class="tab-strip" role="tablist">${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.activeId}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.${TYPE_EXT[doc.type ?? 'word']}`), 'icon tiny')}<span class="tab-name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('cmd.closeTab'))}" aria-label="${escapeHtml(t('cmd.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>
+  host.innerHTML = `<div class="tab-strip" role="tablist">${state.docs.filter((doc) => !doc.windowHidden).map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.activeId}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.${TYPE_EXT[doc.type ?? 'word']}`), 'icon tiny')}<span class="tab-name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('cmd.closeTab'))}" aria-label="${escapeHtml(t('cmd.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>
     <span class="tab-tools">
       <button class="tab-scroll" data-tab-scroll="-1" title="${escapeHtml(t('tip.tabsLeft'))}" aria-label="${escapeHtml(t('tip.tabsLeft'))}">${icon('chevronLeft')}</button>
       <button class="tab-scroll" data-tab-scroll="1" title="${escapeHtml(t('tip.tabsRight'))}" aria-label="${escapeHtml(t('tip.tabsRight'))}">${icon('chevronRight')}</button>
@@ -3291,6 +3413,7 @@ function scrollTabs(direction) {
 
 const appApi = {
   state,
+  fileFormats,
   extrasRun: (id) => run(id),
   extraStartCards: (card) => extras.startCards(card),
   suite,
@@ -3923,7 +4046,7 @@ function wireEvents() {
     if (el.matches('[data-start-transition-ms]')) { state.settings.transitionMs = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value} ms`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-speed]')) { state.settings.animationSpeed = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-opacity]')) { state.settings.startCardOpacity = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${el.value}%`); storeSettings(store, state.settings); return; }
-    if (activeKind()) { if (['notes', 'fnQuery', 'contents'].includes(el.dataset?.f)) activeKind().onField(el.dataset.f, el.value, el); return; }
+    if (activeKind()) { if (['notes', 'fnQuery', 'contents', 'toolQuery'].includes(el.dataset?.f)) activeKind().onField(el.dataset.f, el.value, el); return; }
     if (root.querySelector('#left-panel')?.contains(el)) { navigatorInput(appApi, event); return; }
     if (root.querySelector('#right-panel')?.contains(el) && el.type === 'color') inspectorChange(appApi, event);
   });
@@ -3965,6 +4088,14 @@ function wireEvents() {
     if (tab) {
       const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
       contextMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }, ...suite.tabs.items(doc)], { left: event.clientX, top: event.clientY });
+      return;
+    }
+    // A heading of the navigator: what can be done to its part of the document.
+    const navRow = event.target.closest('#left-panel [data-nav-heading]');
+    if (navRow && onDoc()) {
+      navigatorClick(appApi, { target: navRow });
+      const ids = views.menus.navigator();
+      if (ids.some((id) => id !== 'sep')) contextMenu(menuItems(ids), { left: event.clientX, top: event.clientY });
       return;
     }
     if (onDoc() && view().el.contains(event.target)) {
@@ -4196,7 +4327,7 @@ async function boot() {
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__myomnidocs = { word: word.api, plus: plus.api, objects: objects.api, pagedContent, printContent, state, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
+globalThis.__myomnidocs = { word: word.api, plus: plus.api, objects: objects.api, views: views.api, pagedContent, printContent, state, panelState, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
 
 boot().catch((error) => {
   console.error(error);

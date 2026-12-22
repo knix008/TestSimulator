@@ -164,7 +164,7 @@ export default function checks(h) {
     await popup('drawing canvas', 'drawing', () => exec('drawingCanvas'));
     await popup('recipients', 'form', () => exec('mailEditList'));
     await popup('envelopes', 'form', () => exec('envelopes'));
-    await popup('chart data', 'form', () => exec('insertChart'));
+    await popup('chart data', 'wdchart', () => exec('insertChart'));
     await popup('readability', 'form', () => exec('readability'));
     await popup('advanced find', 'form', () => exec('findAdvanced'));
     await exec('stylesGallery');

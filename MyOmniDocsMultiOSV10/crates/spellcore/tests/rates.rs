@@ -133,3 +133,19 @@ fn installs_a_published_dictionary() {
         assert!(error.starts_with("dictionary:"), "{what}: {error}");
     }
 }
+
+/// Grammar and punctuation over the guides (the style group points at taste, not mistakes, and is left
+/// out): few false alarms in real prose.
+#[test]
+fn grammar_on_the_guides() {
+    load();
+    let strip = |s: String| -> String { s.split("```").step_by(2).collect::<Vec<_>>().join("\n").split('`').step_by(2).collect::<Vec<_>>().join("Code").lines().filter(|l| !l.starts_with("![") && !l.starts_with('|') && !l.starts_with('#')).collect::<Vec<_>>().join("\n") };
+    for f in ["doc/UsersGuide.md", "doc/UsersGuide.en.md"] {
+        let text = strip(std::fs::read_to_string(root().join(f)).unwrap());
+        let words = text.split_whitespace().count();
+        let found = spellcore::api::call("spell.grammar", &json!({ "texts": text.lines().collect::<Vec<_>>(), "groups": ["grammar", "confused", "punct", "korean"] })).unwrap();
+        let hits: Vec<String> = found.as_array().unwrap().iter().flat_map(|l| l.as_array().unwrap().iter().map(|h| format!("{}:{}", h["kind"].as_str().unwrap(), h["word"].as_str().unwrap()))).collect();
+        println!("{f}: {} grammar issues in {words} words: {}", hits.len(), hits.iter().take(80).cloned().collect::<Vec<_>>().join(" | "));
+        assert!(hits.len() * 1000 <= words * 2, "{f}: {} issues in {words} words", hits.len());
+    }
+}

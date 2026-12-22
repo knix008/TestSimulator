@@ -125,12 +125,12 @@ export default function checks(h) {
       await exec('spellcheck');
       await until(() => marks().length, 4000, 'the marks again');
     }, WEB],
-    ['review', 'settings', 'Settings → Typing: the Korean dictionary is installed again, offline too; a wrong file changes nothing', async () => {
+    ['review', 'settings', 'Settings → Proofing: the Korean dictionary is installed again, offline too; a wrong file changes nothing', async () => {
       const { BUNDLED } = await mod('/src/ui/spelldict.js');
       const site = (tag, name) => ({ tag_name: tag, assets: [{ name: 'ko.zip', size: 900000, browser_download_url: `https://github.com/spellcheck-ko/hunspell-dict-ko/releases/download/${tag}/${name}` }] });
       const done = exec('settings');
       const box = await dialogBox('settings');
-      box.querySelector('[data-settings-tab="typing"]').click();
+      box.querySelector('[data-settings-tab="proofing"]').click();
       const state = () => box.querySelector('[data-dict-state]').textContent;
       const go = (act) => box.querySelector(`[data-dict-act="${act}"]`).click();
       const asked = () => until(() => [...document.querySelectorAll('.dialog')].find((d) => d !== box && d.querySelector('[data-dialog-button="yes"]')), 4000, 'the question');

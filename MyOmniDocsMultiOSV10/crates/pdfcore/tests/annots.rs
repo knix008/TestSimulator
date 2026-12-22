@@ -276,3 +276,17 @@ fn annotations_on_cropped_rotated_page() {
     assert!(img.count(hello, yellow) as f64 > hello[2] * hello[3] * 0.5);
     assert!(img.dark(hello) > 150);
 }
+
+#[test]
+fn text_box_styles_are_kept_and_written_out() {
+    let (id, _) = open(&sample(1, false));
+    let a = json!({ "id": "fx", "page": 0, "type": "freeText", "rect": [100, 100, 220, 60], "contents": "Styled <box>", "fontSize": 16,
+        "color": "#123456", "fill": "#ffeecc", "width": 2, "borderColor": "#ff0000", "bold": true, "italic": true, "align": 1, "font": "serif" });
+    edit(id, json!([{ "op": "addAnnot", "annot": a }]));
+    let bytes = unb64(&call("pdf.bytes", json!({ "id": id })));
+    let (id2, _) = open(&bytes);
+    let f = by_id(&annots(id2, 0), "fx").clone();
+    for (k, v) in [("font", json!("serif")), ("bold", json!(true)), ("italic", json!(true)), ("align", json!(1)), ("borderColor", json!("#ff0000")), ("fill", json!("#ffeecc")), ("color", json!("#123456"))] {
+        assert_eq!(f[k], v, "{k}");
+    }
+}

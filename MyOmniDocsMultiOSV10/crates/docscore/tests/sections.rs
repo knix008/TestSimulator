@@ -245,8 +245,49 @@ fn other_formats_get_the_complete_text() {
 #[test]
 fn headings_of_linked_documents_are_in_the_contents() {
     let mut doc = master();
-    doc.blocks.insert(0, Block::Toc { levels: 3, label: String::new() });
+    doc.blocks.insert(0, Block::Toc { levels: 3, label: String::new(), x: Default::default() });
     let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
     let toc = &html[html.find("data-toc").unwrap()..];
     assert!(toc[..toc.find("</div>").unwrap()].contains("Chapter one"), "{toc}");
+}
+
+/// Column kinds (parallel, balanced), the line's kind, width and colour, and column breaks in the HWP
+/// formats and the OpenDocument file (where they have words for them).
+#[test]
+fn column_kinds_and_lines_go_through_the_files() {
+    let mut first = PageSetup { columns: 2, column_gap: 8.0, column_line: true, ..PageSetup::a4() };
+    first.x.column_kind = "parallel".into();
+    first.x.column_rule_style = "dashed".into();
+    first.x.column_rule_width = 1.42;
+    first.x.column_rule_color = "#ff0000".into();
+    let mut last = PageSetup { columns: 3, column_gap: 5.0, column_line: true, continuous: true, ..PageSetup::a4() };
+    last.x.column_kind = "balanced".into();
+    last.x.column_rule_style = "double".into();
+    let mut doc = Document::new();
+    doc.blocks = vec![text("left"), Block::ColumnBreak, text("right"), Block::SectionBreak { page: first.clone() }, text("one"), Block::ColumnBreak, text("two")];
+    doc.page = last.clone();
+    for format in ["hwp", "hwpx"] {
+        let bytes = export(&doc, format).unwrap();
+        let back = import(&format!("a.{format}"), &bytes).unwrap();
+        let got = sections(&back);
+        assert_eq!(got.len(), 2, "{format}: {got:?}");
+        for (g, w) in got.iter().map(|s| &s.1).zip([&first, &last]) {
+            assert_eq!((g.columns, g.column_line), (w.columns, w.column_line), "{format}");
+            assert_eq!(g.x.column_kind, w.x.column_kind, "{format}");
+            assert_eq!(g.x.column_rule_style, w.x.column_rule_style, "{format}");
+            assert_eq!(g.x.column_rule_color, w.x.column_rule_color, "{format}");
+            assert!((g.x.column_rule_width - w.x.column_rule_width).abs() < 0.05, "{format}: {}", g.x.column_rule_width);
+        }
+        assert_eq!(back.blocks.iter().filter(|b| matches!(b, Block::ColumnBreak)).count(), 2, "{format}: column breaks");
+    }
+    let content = part(&export(&doc, "odt").unwrap(), "content.xml");
+    assert!(content.contains(r##"style:width="1.42pt" style:color="#ff0000" style:height="100%" style:style="dashed""##), "{content}");
+    let back = import("a.odt", &export(&doc, "odt").unwrap()).unwrap();
+    let got = sections(&back);
+    assert_eq!((got[0].1.x.column_rule_style.as_str(), got[0].1.x.column_rule_color.as_str()), ("dashed", "#ff0000"));
+    assert_eq!(got[0].1.x.column_kind, "parallel", "kept for the OpenDocument file");
+    let back = import("a.docx", &export(&doc, "docx").unwrap()).unwrap();
+    let got = sections(&back);
+    assert_eq!((got[0].1.x.column_kind.as_str(), got[1].1.x.column_kind.as_str()), ("parallel", "balanced"), "kept for the DOCX file");
+    assert_eq!(got[1].1.x.column_rule_style, "double");
 }

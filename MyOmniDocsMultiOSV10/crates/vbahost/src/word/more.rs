@@ -336,7 +336,7 @@ impl WordHost {
         let blocks = self.blocks(&StoryId::Main);
         let mut out = Vec::new();
         for l in ix.leaves.iter().filter(|l| l.kind == LeafKind::Other) {
-            if let Some(Block::Toc { levels, label }) = story::block(blocks, &l.path) {
+            if let Some(Block::Toc { levels, label, .. }) = story::block(blocks, &l.path) {
                 if kind == if label.is_empty() { 0 } else if label == ":index" { 2 } else { 1 } {
                     out.push((l.start, *levels, label.clone()));
                 }
@@ -373,7 +373,7 @@ impl WordHost {
                         let (x, y) = at.at();
                         let y = if y > x && self.ix(&at.story).text[y - 1] == '\r' { y - 1 } else { y };
                         self.erase(&at.story, x, y)?;
-                        let (p, q) = self.put_blocks(&at.story, x, vec![Block::Toc { levels, label }], true)?;
+                        let (p, q) = self.put_blocks(&at.story, x, vec![Block::Toc { levels, label, x: Default::default() }], true)?;
                         // After the text before it a new paragraph's end came too.
                         let ix = self.ix(&StoryId::Main);
                         let p = ix.leaves.iter().find(|l| l.start >= p && l.start <= q && l.kind == LeafKind::Other).map_or(p, |l| l.start);
@@ -398,7 +398,7 @@ impl WordHost {
                 let at = s.a.get();
                 let ix = self.ix(&s.story);
                 let path = ix.leaves[ix.leaf(at)].path.clone();
-                let Some(Block::Toc { levels, label }) = story::block(self.blocks(&s.story), &path).cloned() else { return Err(no_item()) };
+                let Some(Block::Toc { levels, label, .. }) = story::block(self.blocks(&s.story), &path).cloned() else { return Err(no_item()) };
                 match name {
                     "range" | "" => give(Node::Range(self.span(&s.story, at, at + 1))),
                     // The app fills it in from the headings itself; its page numbers are those of the print.
@@ -425,7 +425,7 @@ impl WordHost {
                 self.guard()?;
                 let ix = self.ix(&s.story);
                 let path = ix.leaves[ix.leaf(s.a.get())].path.clone();
-                if let Some(Block::Toc { levels, label }) = story::block_mut(self.blocks(&s.story), &path) {
+                if let Some(Block::Toc { levels, label, .. }) = story::block_mut(self.blocks(&s.story), &path) {
                     if name == "caption" { *label = v.to_text()?.to_string() } else { *levels = v.to_i32()?.clamp(1, 9) as u8 }
                 }
                 self.touch();
@@ -449,11 +449,11 @@ impl WordHost {
             "MERGEREC" => "mergerec".into(),
             "NEXT" => "mergenext".into(),
             "XE" => format!("xe:{}", name()),
-            "INDEX" => return Some(Err(Block::Toc { levels: 3, label: ":index".into() })),
+            "INDEX" => return Some(Err(Block::Toc { levels: 3, label: ":index".into(), x: Default::default() })),
             "TOC" => {
                 let after = |k: &str| code.split(k).nth(1).map(|t| t.trim().trim_start_matches('"').split('"').next().unwrap_or("").to_string());
                 let levels = after("\\o").and_then(|t| t.rsplit('-').next().and_then(|n| n.trim().parse().ok())).unwrap_or(3);
-                return Some(Err(Block::Toc { levels, label: after("\\c").unwrap_or_default() }));
+                return Some(Err(Block::Toc { levels, label: after("\\c").unwrap_or_default(), x: Default::default() }));
             }
             _ => return None,
         }))
@@ -811,6 +811,6 @@ fn where_of(sql: &str) -> Run<Vec<MergeFilter>> {
     let bare = |t: &str| t.trim().trim_matches(['(', ')', ' ']).trim_matches(['`', '[', ']', '\'', '"']).to_string();
     rest.split(" AND ").map(|one| {
         let (op, at) = ["<>", "<=", ">=", "=", "<", ">"].iter().filter_map(|o| one.find(o).map(|p| (*o, p))).min_by_key(|x| (x.1, 2 - x.0.len())).ok_or_else(|| not_here(one))?;
-        Ok(MergeFilter { field: bare(&one[..at]), op: op.into(), value: bare(&one[at + op.len()..]) })
+        Ok(MergeFilter { field: bare(&one[..at]), op: op.into(), value: bare(&one[at + op.len()..]), ..Default::default() })
     }).collect()
 }

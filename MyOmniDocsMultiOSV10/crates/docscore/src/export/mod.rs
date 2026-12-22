@@ -283,6 +283,7 @@ pub fn field_text(doc: &Document, field: &str) -> String {
         "pages" => "1".into(),
         _ if seq_label(field).is_some() => seq_number(field),
         _ if field.starts_with("calc:") => calc_parts(field).map(|(shown, ..)| shown.to_string()).unwrap_or_default(),
+        _ if crate::fieldcode::is_code(field) => crate::fieldcode::split(field).map(|(_, r)| r.to_string()).unwrap_or_default(),
         _ if field.starts_with("cite:") => crate::citation::field_citation(doc, field),
         // A document variable.
         _ if field.starts_with("var:") => doc.meta.variables.iter().find(|v| v[0].eq_ignore_ascii_case(&field[4..])).map(|v| v[1].clone()).unwrap_or_default(),
