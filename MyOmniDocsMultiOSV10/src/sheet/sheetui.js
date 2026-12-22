@@ -1,5 +1,6 @@
 // The spreadsheet's commands, menus, tool bars, panels and dialogs. The editor (sheeteditor.js)
 // draws and edits the grid; everything here turns a command into `ops` for the core.
+import { cellLook } from '../office/common.js';
 import { SheetEditor, stripComputed } from './sheeteditor.js';
 import { colName, cellName, rangeName, parseRange, MAX_ROWS, MAX_COLS } from './refs.js';
 import { chartSheetName, chartSheetOps, namedRefs } from './chartsheet.js';
@@ -37,6 +38,7 @@ import { developerPart } from './developer.js';
 import { quickPart } from './quick.js';
 import { arrangePart } from './arrange.js';
 import { calcxPart } from './calcx.js';
+
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
@@ -967,7 +969,11 @@ export function sheetKind(app) {
     if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => mor.openCellLink(e, cell.link) }, { label: t('sheet.m.removeLink'), icon: 'shLinkBreak', run: () => e.apply('link', [{ op: 'link', sheet: S(), ...e.sel.active, url: null }]) });
     for (const p of gapParts) items.push(...(p.cellMenuItems(e) ?? []));
     items.push(...(app.extraMenu?.('sheet') ?? []));
-    app.contextMenu(items, { left: event.clientX, top: event.clientY });
+    // As in office programs: the font and size of the cells and their format buttons on top, the commands by name below.
+    app.contextMenu(items, { left: event.clientX, top: event.clientY }, {
+      look: cellLook(app, e),
+      tools: app.menuItems(['sh.bold', 'sh.italic', 'sh.underline', 'sep', 'sh.textColor', 'sh.fillColor', 'sh.borders', 'sh.formatPainter', 'sep', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sep', 'sh.currency', 'sh.percent', 'sh.comma', 'sh.decInc', 'sh.decDec', 'sep', 'sh.mergeCenter', 'sh.wrap']),
+    });
   }
 
   function sheetTabMenu(e, event) {

@@ -85,7 +85,7 @@ const SETS = [
   ['access', 'pdf.access', ['pdf.access', 'pdf.accessFix', '@pdfTagAdd']],
 ];
 
-const row = (item) => item !== 'sep' && !item.bar;
+const row = (item) => item !== 'sep' && !item.bar && !item.look;
 export const rows = (items) => items.filter(row).length;
 const idOf = (item) => (item === 'sep' ? '' : item.id ?? (item.items ? `@${item.icon}` : ''));
 
@@ -128,5 +128,5 @@ export function foldMenu(items) {
   let list = items;
   for (const set of SETS) { if (rows(list) <= MOST) break; list = gather(list, set); }
   if (rows(list) > MOST) list = parts(list);
-  return list.map((x) => (x === 'sep' || x.bar || !x.items ? x : { ...x, items: foldMenu(x.items) }));
+  return list.map((x) => (x === 'sep' || x.bar || x.look || !x.items ? x : { ...x, items: foldMenu(x.items) }));
 }

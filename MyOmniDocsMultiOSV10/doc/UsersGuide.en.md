@@ -66,6 +66,17 @@ Also set: **Speed** (very slow, 1.8 s, to very fast, 0.25 s), **Change duration*
 
 Drop files from the file manager onto the window to open them in the right editor. A picture dropped onto a document goes into the text where it lands.
 
+### Tutorial
+
+The start page asks whether to run the tutorial (turn it off with **Show the tutorial popup at every start** in the start page tab of **Settings**). Open it at any time with **Help → Tutorial**.
+
+Choose a document, a spreadsheet, a presentation or a PDF: a practice document opens in a new tab and a card leads you step by step in the real editor.
+
+- The place to press is outlined, and a step you have done is marked.
+- **Do it for me** does the step; **Open it** opens the menu, dialog or tool it needs.
+- Go to any step from the list of steps. Drag the card by its title bar.
+- **Read as a guide** opens the written tutorial in a window of its own.
+
 ## The window
 
 ![The document editor](images/en/editor.png)
@@ -161,7 +172,7 @@ Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, 
 
 ![The right-click menu of selected text](images/en/textmenu.png)
 
-The right-click menu shows **only the commands that apply to what is selected**, as rows of icons. Selected text has cut, copy, size, colors, bold, alignment, link and so on; a picture or a shape has crop, styles, turning, order, text wrapping and caption; a table cell has the commands of rows, columns and cells. With nothing selected you see what can be done at that place. The name and key of the command under the pointer stand at the bottom of the menu; the arrow keys move between the icons too. An icon with a small corner opens a list. Spreadsheets, presentations and PDFs work the same way; in a PDF highlight, underline and strikeout go on the selected text at once.
+The right-click menu shows **only the commands that apply to what is selected**. Selected text has a **font list showing the current font**, the **size** (type it, or step it with **−** and **+** on its sides) and a **style list** on top, then buttons for bold, colors, alignment and so on, then cut, copy, paste, link and others by name. The menu stays open while you change the font and size. A picture or a shape has crop, styles, turning, order, text wrapping and caption; a table cell has the commands of rows, columns and cells. With nothing selected you see what can be done at that place. The name and key of the command under the pointer stand at the bottom of the menu; the arrow keys move between the icons too. An icon with a small corner opens a list. Spreadsheets, presentations and PDFs work the same way; in a PDF highlight, underline and strikeout go on the selected text at once.
 
 ### Letter shape
 
@@ -702,7 +713,7 @@ On top of the functions above you can use these. Find them with a description in
 #### More cell formatting
 
 - **Format cells…** has double and accounting underlines, superscript and subscript, shrink to fit, distributed alignment, stacked letters, reading order, 18 fill patterns and gradients, 13 border lines and diagonal borders.
-- **Formatting part of a cell's text**: while editing a cell, select some letters and press bold, a color, superscript and so on; only those letters change. A right click on selected text shows the text commands as rows of icons, in the formula bar too. Sizes and fonts show while you type. With no letters selected, a format goes on what you type next.
+- **Formatting part of a cell's text**: while editing a cell, select some letters and press bold, a color, superscript and so on; only those letters change. A right click on selected text shows the font, the size and the text formats, in the formula bar too. Sizes and fonts show while you type. With no letters selected, a format goes on what you type next.
 - **Data → Protection → Ranges users may edit…** sets the cells that can still be changed on a protected sheet, each range with its own password if you like.
 
 ### Conditional formatting

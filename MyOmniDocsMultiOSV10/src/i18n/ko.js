@@ -14,6 +14,7 @@ import drawing from './ko-drawing.js';
 import slides from './ko-slides.js';
 import sheets from './ko-sheets.js';
 import suite from './ko-suite.js';
+import tour from './ko-tour.js';
 import pdf from './ko-pdf.js';
 import sheetgap from './ko-sheetgap.js';
 import sheetdev from './ko-sheetdev.js';
@@ -137,7 +138,7 @@ const base = {
   'settings.viewMode': '보기', 'settings.previewScripts': 'HTML 미리 보기에서 스크립트 실행', 'settings.previewScriptsTip': '켜면 HTML 문서의 <script> 가 미리 보기에서 실행됩니다. 이때 미리 보기는 프로그램과 분리되어 스크롤 맞추기가 비율로만 동작합니다. 믿을 수 있는 문서에서만 켜세요.',
   'settings.autoSave': '자동 저장', 'settings.autoSaveTip': '이미 파일로 저장된 문서를 정해진 간격으로 저장합니다 (데스크톱)', 'settings.autoSaveSeconds': '자동 저장 간격', 'settings.seconds': '초',
   'settings.restoreSession': '시작할 때 지난 문서 다시 열기', 'settings.restoreSessionTip': '끝낼 때 열려 있던 문서(저장하지 않은 내용 포함)를 다음에 다시 엽니다',
-  'settings.showStartPage': '시작할 때 시작 화면 보이기', 'settings.askTutorial': '시작할 때마다 튜토리얼 팝업 보기', 'tutorialAsk.question': '튜토리얼을 실행할까요?', 'tutorialAsk.about': '네 가지 편집기를 차례로 따라 하며 익힙니다. 단계마다 무엇을 누를지 그림과 함께 안내합니다.', 'tutorialAsk.doc': '문서: 안내문 쓰기', 'tutorialAsk.sheet': '스프레드시트: 가계부 만들기', 'tutorialAsk.slide': '프레젠테이션: 강의 자료 만들기', 'tutorialAsk.pdf': 'PDF: 주석, 합치기와 나누기', 'tutorialAsk.show': '시작할 때마다 보기', 'tutorialAsk.run': '튜토리얼 실행', 'tutorialAsk.later': '나중에', 'settings.startShowRecent': '최근 항목 카드', 'settings.startRecentCount': '최근 항목 개수', 'settings.startShowSamples': '예제 문서 카드',
+  'settings.showStartPage': '시작할 때 시작 화면 보이기', 'settings.askTutorial': '시작할 때마다 튜토리얼 팝업 보기', 'tutorialAsk.question': '튜토리얼을 실행할까요?', 'tutorialAsk.about': '문서 종류를 고르면 연습 문서가 열리고, 실제 편집기에서 작성법을 한 단계씩 안내합니다.', 'tutorialAsk.doc': '문서: 안내문 쓰기', 'tutorialAsk.sheet': '스프레드시트: 가계부 만들기', 'tutorialAsk.slide': '프레젠테이션: 강의 자료 만들기', 'tutorialAsk.pdf': 'PDF: 주석, 합치기와 나누기', 'tutorialAsk.show': '시작할 때마다 보기', 'tutorialAsk.run': '튜토리얼 실행', 'tutorialAsk.later': '나중에', 'settings.startShowRecent': '최근 항목 카드', 'settings.startRecentCount': '최근 항목 개수', 'settings.startShowSamples': '예제 문서 카드',
   'settings.startShowBackground': '움직이는 배경 카드', 'settings.backgroundMoves': '배경', 'settings.bgAnimated': '움직임', 'settings.bgStatic': '멈춤', 'settings.animation': '배경 종류', 'settings.animationSpeed': '배경 속도',
   'settings.reset': '기본값으로', 'settings.resetConfirm': '모든 설정을 기본값으로 되돌릴까요? 최근 파일 목록과 열린 문서는 그대로입니다.', 'settings.resetDone': '설정을 기본값으로 되돌렸습니다',
   'color.bg': '배경', 'color.surface': '표면', 'color.panel': '패널', 'color.text': '글자', 'color.muted': '흐린 글자', 'color.border': '테두리', 'color.accent': '강조', 'color.accentText': '강조 위 글자',
@@ -170,4 +171,4 @@ const base = {
   'tour.done.title': '끝났습니다', 'tour.done.text': '이제 직접 써 보세요. 더 자세한 내용은 도움말 › 사용 설명서(F1)와 튜토리얼 문서에 있습니다. 바로 가기 키 목록은 도움말 › 바로 가기 키에서 볼 수 있습니다.',
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...tour, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap };

@@ -10,7 +10,7 @@ import { openSymbols } from '../ui/symbolwindow.js';
 import { formDialog } from '../ui/dialog.js';
 import { section, row, text, select, toggle, empty } from '../office/panel.js';
 import { showMenu } from '../ui/menu.js';
-import { textLookItems } from '../office/common.js';
+import { textLook } from '../office/common.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { cellName } from './refs.js';
@@ -211,10 +211,10 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     { label: t('slide.diagram'), icon: 'slDiagram', items: menuItems(diagramIds) },
   ];
 
-  function openAt(e, event, items) {
+  function openAt(e, event, items, text = {}) {
     const at = { left: event.clientX, top: event.clientY };
     const fixes = app.spellingMenu?.(event, (range, value) => e.correct(range, value));
-    if (fixes) fixes.then((list) => app.contextMenu(items, at, { fixes: list })); else app.contextMenu(items, at);
+    if (fixes) fixes.then((list) => app.contextMenu(items, at, { ...text, fixes: list })); else app.contextMenu(items, at, text);
   }
   /** Right click on a shape or a picture (`e` is the layer). */
   function contextMenu(e, event, hit) {
@@ -239,9 +239,8 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   function editingMenu(e, event) {
     event.preventDefault();
     const texted = String(getSelection()).trim();
-    openAt(e, event, [...app.menuItems(texted
-      ? ['cut', 'copy', 'paste', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.textEffects', 'sep', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.link', 'sh.symbol']
-      : ['paste', 'sep', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.symbol']), ...(texted ? ['sep', ...textLookItems(app, e)] : [])]);
+    openAt(e, event, app.menuItems([...(texted ? ['cut', 'copy', 'paste', 'sep', 'sh.link', 'sh.textEffects'] : ['paste', 'sep']), 'sh.symbol']),
+      { look: textLook(app, e), tools: app.menuItems(['sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sep', 'sh.textColor', 'sep', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sep', 'sh.shapeBullets', 'sh.shapeNumbering']) });
   }
 
   // ───────────────────────── the object panel, the format bar

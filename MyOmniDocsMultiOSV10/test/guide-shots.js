@@ -146,17 +146,23 @@ const wordScenes = [
     const bottom = Math.min(innerHeight, Math.max(t.bottom, menu ? menu.getBoundingClientRect().bottom : 0) + 12);
     return { x: left, y: top, width: right - left, height: bottom - top };
   }],
-  ['textmenu', 'the context menu of selected text: its commands in rows of icons', async () => {
+  ['textmenu', 'the context menu of selected text: its font, size and formats, and its commands', async () => {
     const a = app();
     a.updateSettings({ bottomOpen: false }, { quiet: true });
     const v = a.view();
-    selectWords(v.body);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const p = [...v.body.querySelectorAll('p')].find((x) => x.textContent.trim().length > 12 && !x.closest('table, .toc, [contenteditable="false"]') && getComputedStyle(x).textAlign !== 'center');
+    p.scrollIntoView({ block: 'start' }); await sleep(300);
+    v.body.focus();
+    const text = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().setBaseAndExtent(text, 0, text, Math.min(text.length, 11)); await sleep(200);
     a.api?.rememberRange?.();
     const r = getSelection().getRangeAt(0).getBoundingClientRect();
     getSelection().anchorNode.parentElement.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.bottom - 4 }));
     await sleep(400);
     const m = document.querySelector('.menu-layer .popup-menu')?.getBoundingClientRect() ?? r;
-    return { x: r.left - 40, y: r.top - 40, width: Math.max(m.right - r.left + 80, 520), height: Math.min(innerHeight, m.bottom + 12) - r.top + 40 };
+    const top = Math.max(0, Math.min(r.top, m.top) - 24);
+    return { x: r.left - 40, y: top, width: Math.max(m.right - r.left + 80, 520), height: Math.min(innerHeight, Math.max(m.bottom, r.bottom) + 16) - top };
   }],
   ['bottom', 'the bottom panel: history, comments, problems and statistics', async () => {
     app().updateSettings({ bottomOpen: true, bottomTab: 'stats', bottomHeight: 200 }, { quiet: true });

@@ -127,7 +127,12 @@ export default function checks(h) {
       const box = await menu();
       const strip = box.querySelector('.menu-tools');
       const tops = new Set([...strip.children].map((b) => Math.round(b.getBoundingClientRect().top)));
-      expect(strip.children.length >= 10 && tops.size === 2, () => `${strip.children.length} buttons in ${tops.size} rows`);
+      expect(strip.children.length >= 6 && tops.size === 1 && box.querySelectorAll('.menu-item:not(.menu-tool, .menu-combo)').length >= 3, () => `${strip.children.length} buttons in ${tops.size} rows`);
+      // The size of the selected part: stepped with the menu open, the text still being typed.
+      expect(box.querySelector('.menu-size-value').value === '11', () => `shown ${box.querySelector('.menu-size-value').value}`);
+      box.querySelectorAll('.menu-step')[1].click();
+      await until(() => e.rich.looks?.[0]?.size === 12 && !e.rich.looks?.[4]?.size, 3000, () => `12 for the part: ${JSON.stringify(e.rich.looks)}`);
+      expect(e.mode !== 'ready' && box.isConnected, 'the editing or the menu ended');
       [...strip.children].find((b) => /^(굵게|Bold)/.test(b.getAttribute('aria-label'))).click();
       await until(() => e.rich.looks?.[0]?.bold, 3000, 'the bold part');
       expect(e.mode !== 'ready' && e.input.value === 'Apple', () => `${e.mode} ${e.input.value}`);

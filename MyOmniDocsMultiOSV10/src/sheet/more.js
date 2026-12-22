@@ -1,6 +1,7 @@
 // More commands of the spreadsheet: keys of the editor that need a question (editing.js, richedit.js call them
 // through the hooks here), choosing cells by what they are, names, calculation, views, linked workbooks, data
 // from outside, ranges others may edit, the data form, the forecast sheet and comparing sheets.
+import { cellLook } from '../office/common.js';
 import { colName, cellName, rangeName, parseRange, inRange, formulaRefs, MAX_ROWS, MAX_COLS } from './refs.js';
 import { columnTexts } from './editing.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
@@ -741,9 +742,10 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
       .then((a) => (style === 'stop' ? (a === 'yes' ? 'no' : 'cancel') : a));
   }
   /** The menu of a text being typed, in the cell or in the formula bar. */
-  function editMenu(e, point, { selected, bar, plain }) {
-    void e;
-    app.contextMenu(app.menuItems(selected ? [...bar, 'sep', ...plain] : plain.filter((id) => !['cut', 'copy'].includes(id))), point);
+  function editMenu(e, point, { selected, formula, bar, plain }) {
+const usual = plain.filter((id) => selected || !['cut', 'copy'].includes(id));
+    if (formula) { app.contextMenu(app.menuItems(selected ? [...bar, 'sep', ...plain] : usual), point); return; }
+    app.contextMenu(app.menuItems([...usual.filter((id) => id !== 'sh.textColor'), 'hanja']), point, { look: cellLook(app, e), tools: app.menuItems(bar) });
   }
   /** The list of a validated cell, or the texts of its column. */
   async function pickList() {

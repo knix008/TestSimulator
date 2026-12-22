@@ -182,13 +182,15 @@ const checks = [
       // A document on screen: no question (it is for the start page).
       await setDoc('<p>Open</p>');
       expect(await a.askTutorial({ atStart: true }) === null && !box(), 'asked while a document is open');
-      a.showStartPage();
-      await until(() => !document.querySelector('#start-page').hidden && !a.transitionRunning(), 4000, 'the start page');
+      const home = async () => { a.showStartPage(); await until(() => !document.querySelector('#start-page').hidden && !a.transitionRunning(), 4000, 'the start page'); };
       // Turned off in the settings: no question.
       a.updateSettings({ askTutorial: false }, { quiet: true });
+      await home(); await sleep(700);
       expect(await a.askTutorial({ atStart: true }) === null && !box(), 'asked though it is turned off');
+      // Started in an editor: the question comes when the start page is first shown.
       a.updateSettings({ askTutorial: true }, { quiet: true });
-      let answer = a.askTutorial({ atStart: true });
+      await setDoc('<p>Open</p>'); await home();
+      let answer;
       const d = await until(box, 3000, 'the question');
       expect(d.querySelectorAll('.tutorial-ask-parts li').length === 4 && d.querySelector('.tutorial-ask-text strong').textContent.trim(), 'not the four parts or no question');
       const show = d.querySelector('[data-tutorial-ask-show]');
@@ -197,10 +199,12 @@ const checks = [
       expect(r.width >= 560 && r.right <= innerWidth && r.bottom <= innerHeight && d.querySelector('.popup-body').scrollHeight <= d.querySelector('.popup-body').clientHeight + 1, () => `the box is ${r.width}×${r.height} or scrolls`);
       show.click();
       d.querySelector('[data-dialog-button="later"]').click();
-      expect((await answer)?.run === false && a.state.settings.askTutorial === false && !ran, () => `Later: ask ${a.state.settings.askTutorial}, ran ${ran}`);
+      await until(() => !box() && a.state.settings.askTutorial === false, 3000, 'the answer');
+      expect(await a.askTutorial({ atStart: true }) === null, 'asked twice in a session');
+      expect(!ran, () => `Later: ask ${a.state.settings.askTutorial}, ran ${ran}`);
       a.updateSettings({ askTutorial: true }, { quiet: true });
       // Closed with ×: the switch counts too.
-      answer = a.askTutorial({ atStart: true });
+      answer = a.askTutorial();
       (await until(box, 3000, 'the question')).querySelector('[data-tutorial-ask-show]').click();
       box().querySelector('.dialog-close').click();
       expect((await answer)?.run === false && a.state.settings.askTutorial === false, '× lost the switch');
@@ -212,7 +216,7 @@ const checks = [
       set.click();
       await until(() => a.state.settings.askTutorial === true, 2000, 'the setting on again');
       set.closest('.dialog').querySelector('.dialog-close').click();
-      answer = a.askTutorial({ atStart: true });
+      answer = a.askTutorial();
       (await until(box, 3000, 'the question again')).querySelector('[data-dialog-button="run"]').click();
       expect((await answer)?.run === true && a.state.settings.askTutorial === true, 'Run did not answer');
       await until(() => ran === 1, 2000, 'the tutorial');
@@ -223,6 +227,57 @@ const checks = [
       box()?.querySelector('[data-dialog-button="cancel"]')?.click();
     }
   }, { web: true }],
+  ...['word', 'sheet', 'slide', 'pdf'].map((id) => [`tutorial › ${id}: every step has its words, its place and its command; "Do it for me" makes what the step asks for`, async () => {
+    const a = app(); const bad = [];
+    const { COURSES } = await mod('/src/tutorial/courses.js'); const { DICTIONARIES } = await mod('/src/i18n.js');
+    const course = COURSES.find((c) => c.id === id); const tour = globalThis.__myomnidocs.tour();
+    const own = a.activeDoc?.(); const before = a.state.docs.length;
+    try {
+      tour.chooser();
+      expect(document.querySelectorAll('.tour-course').length === 4, 'the list does not have four lessons');
+      document.querySelector(`.tour-course[data-value="${id}"]`).click();
+      await until(() => tour.state()?.course === id, 9000, 'the practice document');
+      expect(a.state.docs.length >= before && a.activeDoc() !== own, 'no practice document of its own');
+      for (let i = 0; i < course.steps.length; i += 1) {
+        const s = course.steps[i]; const key = `tour.${id}.${s.id}`;
+        for (const [language, words] of Object.entries(DICTIONARIES)) for (const part of ['title', 'why', 'do']) if (!words[`${key}.${part}`]) bad.push(`${key}.${part} (${language})`);
+        await until(() => tour.state()?.index === i, 2000, `step ${s.id}`); await settle();
+        const card = document.querySelector('.tour-card');
+        if (/\{\w+:|undefined|\*\*/.test(card.textContent)) bad.push(`${s.id}: ${card.textContent.match(/.{0,20}(\{\w+:|undefined|\*\*).{0,20}/)[0]}`);
+        for (const m of Object.values(DICTIONARIES).flatMap((w) => [...`${w[`${key}.do`]}${w[`${key}.why`]}${w[`${key}.tip`] ?? ''}`.matchAll(/\{(cmd|key):([\w.]+)\}/g)])) { if (!a.commands[m[2]]) bad.push(`${s.id}: no command ${m[2]}`); else if (m[1] === 'key' && !a.commands[m[2]].key) bad.push(`${s.id}: ${m[2]} has no key`); }
+        for (const p of card.querySelectorAll('.tour-path')) if (!p.textContent.includes('→')) bad.push(`${s.id}: "${p.textContent}" is not in the menus`);
+        await sleep(400);
+        if (document.querySelector('.tour-outline').hidden) bad.push(`${s.id}: nothing outlined`);
+        const r = card.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || card.querySelector('.tour-foot').scrollWidth > card.clientWidth + 1) bad.push(`${s.id}: the card does not fit`);
+        if (s.done && tour.state().done) bad.push(`${s.id}: done before it was`);
+        const wrong = document.querySelector('#statusbar .status-notice.error'); if (wrong) bad.push(`${s.id}: ${wrong.textContent}`);
+        for (const k of card.querySelectorAll('kbd')) if (k.getBoundingClientRect().width > 110) bad.push(`${s.id}: the key ${k.textContent} is too wide`);
+        // (Merging asks the system for files: only looked at.)
+        if (s.open && s.open !== 'pdf.merge') {
+          card.querySelector('[data-tour="open"]').click(); await sleep(450);
+          if (!(a.commands[s.open]?.enabled?.() ?? Boolean(a.commands[s.open]))) bad.push(`${s.id}: ${s.open} cannot be opened`);
+          for (let n = 0; n < 4 && document.querySelector('.slideshow, .popup-menu, .dialog-overlay'); n += 1) {
+            document.querySelector('.dialog-overlay .dialog-close')?.click();
+            for (const to of [document.querySelector('.slideshow') ?? document, window]) to.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            await sleep(150);
+          }
+          if (document.querySelector('.slideshow, .popup-menu, .dialog-overlay')) bad.push(`${s.id}: what it opened stays`);
+          await a.activate?.(a.activeDoc());
+        }
+        if (s.act) {
+          card.querySelector('[data-tour="act"]').click();
+          await until(() => tour.state()?.done, 6000, 'x').catch(() => bad.push(`${s.id}: "Do it for me" did not do it`));
+          await until(() => !document.querySelector('[data-tour="next"]')?.disabled && document.querySelector('.tour-card.is-done'), 3000, 'x').catch(() => bad.push(`${s.id}: not marked as done`));
+          await sleep(60);
+        }
+        document.querySelector('[data-tour="next"], [data-tour="finish"]').click(); await sleep(60);
+      }
+      expect(document.querySelector(`.tour-course[data-value="${id}"] .tour-count .icon`), 'the finished lesson is not marked');
+      document.querySelector('[data-tour="close"]').click();
+      expect(!document.querySelector('#tutorial-layer'), 'the tutorial stays');
+    } finally { tour.close(); localStorage.removeItem('myomnidocs.tour.done'); if (id === 'word') { const d = a.activeDoc(); if (d) d.savedSerial = d.serial ?? 0; } else await closeOffice(id); }
+    expect(!bad.length, () => bad.join(' | '));
+  }, { web: true }]),
   ['menus › none has more than 18 rows in any editor: long ones in named submenus, nothing lost', async () => {
     const a = app(); const long = [];
     const { MOST, rows, foldMenu } = await mod('/src/ui/menufold.js');
@@ -2888,11 +2943,15 @@ const commandChecks = [
     try { await exec('userGuide'); } finally { globalThis.open = original; }
     expect(url.includes('view=guide'), () => `opened ${url}`);
   }, WEB],
-  ['help', 'tutorial', 'opens the tutorial in a window of its own', async () => {
+  ['help', 'tutorial', 'opens the list of lessons; the written tutorial opens in a window of its own', async () => {
     let url = '';
     const original = globalThis.open;
     globalThis.open = (u) => { url = String(u); return { focus() {} }; };
-    try { await exec('tutorial'); } finally { globalThis.open = original; }
+    try {
+      await exec('tutorial');
+      expect(document.querySelectorAll('.tour-card .tour-course').length === 4, 'not four lessons');
+      document.querySelector('[data-tour="guide"]').click(); await settle();
+    } finally { globalThis.open = original; globalThis.__myomnidocs.tour().close(); }
     expect(url.includes('view=guide') && url.includes('doc=tutorial'), () => `opened ${url}`);
     const { loadHelp, helpText } = await mod('/src/help.js');
     await loadHelp('tutorial');
