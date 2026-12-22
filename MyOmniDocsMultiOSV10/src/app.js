@@ -3144,8 +3144,8 @@ function renderChrome() {
   root.classList.toggle('no-status', !s.showStatusBar);
   root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web' || s.view === 'draft' || Boolean(officeDoc()));
   root.classList.toggle('focus-mode', state.focusMode);
-  root.style.setProperty('--left-width', sideWidth(s.leftWidth));
-  root.style.setProperty('--right-width', sideWidth(s.rightWidth));
+  root.style.setProperty('--left-width', sideWidth(s.leftWidth, 'left'));
+  root.style.setProperty('--right-width', sideWidth(s.rightWidth, 'right'));
   root.classList.toggle('bottom-closed', !s.bottomOpen);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   renderMenubar();
@@ -3553,9 +3553,10 @@ function renderLeftPanel() {
   const host = root.querySelector('#left-panel');
   if (!host || (state.showStart && !state.transitioning)) return;
   const kind = activeKind();
-  if (kind) { const memo = rememberOfficeFocus(host); kind.renderLeft(host, state.settings.leftOpen && !state.focusMode); restoreOfficeFocus(host, memo); return; }
+  if (kind) { const memo = rememberOfficeFocus(host); kind.renderLeft(host, state.settings.leftOpen && !state.focusMode); fitSidePanel('left'); restoreOfficeFocus(host, memo); return; }
   const memo = rememberPanelFocus(host);
   renderNavigator(appApi, host);
+  fitSidePanel('left');
   restorePanelFocus(host, memo);
 }
 
@@ -3568,10 +3569,11 @@ function renderRightPanel() {
   const want = activeKind() ? `${officeDoc().type}:${panelStates[officeDoc().type]?.right}` : `word:${state.settings.rightTab}`;
   if (want !== rightWanted && want.split(':')[0] === rightWanted.split(':')[0]) extras.leaveAssist();
   rightWanted = want;
-  if (extras.assistDrawn(host)) return;
+  if (extras.assistDrawn(host)) { fitSidePanel('right'); return; }
   if (extras.assistOpen() || host.querySelector('[data-assist-host]')) { if (host.contains(document.activeElement)) document.activeElement.blur(); }
   drawRightPanel(host);
   extras.decorateAssist(host);
+  fitSidePanel('right');
 }
 function drawRightPanel(host) {
   const kind = activeKind();
@@ -4289,9 +4291,26 @@ let selectionTimer = 0;
 /** Settings → Files: saved every few minutes (what is kept after a crash: suite/session.js). */
 const autoSave = () => suite.autoSave((doc) => isDirty(doc) || doc.typingDirty);
 
-/** A side panel's width: what was set, but never more than its share of the window. */
+/** A side panel's width: what was set, but never more than its share of the window, and never less than its title row needs. */
 const SIDE_SHARE = 0.42;
-const sideWidth = (px) => `min(${px}px, max(240px, ${SIDE_SHARE * 100}%))`;
+const SIDE_LEAST = 240;
+const sideLeast = { left: SIDE_LEAST, right: SIDE_LEAST };
+const sideWidth = (px, side) => `max(${sideLeast[side]}px, min(${px}px, ${SIDE_SHARE * 100}%))`;
+
+/** The narrowest a side panel may be: its icon, name, tabs and fold button whole on one row. Measured, as the
+ *  tabs differ by the kind of document, the assistant's open tabs, the language and the text size. */
+function fitSidePanel(side) {
+  const title = root.querySelector(`#${side}-panel > .side-title`);
+  if (!title?.offsetParent) return; // folded or hidden: measured when it shows
+  title.style.width = 'max-content';
+  const least = Math.max(SIDE_LEAST, title.offsetWidth + 2); // (the panel's border, and a part of a pixel)
+  title.style.width = '';
+  if (least === sideLeast[side]) return;
+  sideLeast[side] = least;
+  root.style.setProperty(`--${side}-width`, sideWidth(state.settings[`${side}Width`], side));
+  // The pages have another width beside it now.
+  requestAnimationFrame(() => { renderRuler(); view()?.applySize(); officeDoc()?.editor.layout?.(); });
+}
 
 function startSplit(event, which) {
   event.preventDefault();
@@ -4300,14 +4319,14 @@ function startSplit(event, which) {
   const key = which === 'left' ? 'leftWidth' : 'rightWidth';
   // (As wide as it is shown: a small window shows less than what was set.)
   const start = root.querySelector(which === 'left' ? '#left-panel' : '#right-panel')?.offsetWidth || state.settings[key];
-  const least = which === 'left' ? 160 : 240;
-  const most = Math.min(PANEL_MOST, Math.max(240, Math.floor((root.querySelector('#editor-grid')?.clientWidth ?? 1300) * SIDE_SHARE)));
+  const least = sideLeast[which];
+  const most = Math.min(PANEL_MOST, Math.max(least, Math.floor((root.querySelector('#editor-grid')?.clientWidth ?? 1300) * SIDE_SHARE)));
   document.body.classList.add('splitting');
   const move = (e) => {
     const dx = e.clientX - startX;
     const width = Math.round(Math.min(most, Math.max(least, start + (which === 'left' ? dx : -dx))));
     state.settings[key] = width;
-    root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', sideWidth(width));
+    root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', sideWidth(width, which));
     renderRuler();
   };
   const up = () => {

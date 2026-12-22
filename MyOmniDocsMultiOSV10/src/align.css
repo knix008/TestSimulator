@@ -150,3 +150,10 @@
 /* Seven tabs (a presentation's properties): a little narrower, so that a long title keeps them on its row. */
 .side-title:has(> .panel-tabs > .panel-tab:nth-child(7):last-child) { gap: 4px; }
 .side-title > .panel-tabs:has(> .panel-tab:nth-child(7):last-child) > .panel-tab { width: 24px; }
+
+/* ── a side panel's title is one row and nothing in it shrinks: the panel is never narrower than it (app.js fitSidePanel) */
+.side-title { box-sizing: border-box; flex-wrap: nowrap; }
+.side-title > *, .side-title .panel-tab { flex-shrink: 0; }
+.side-title > .panel-name { flex: 1 0 auto; }
+/* (A phone's screen may be narrower than the row: there the name gives way, never a tab.) */
+@media (max-width: 480px) { .side-title > .panel-name { flex: 1 1 0; } }
