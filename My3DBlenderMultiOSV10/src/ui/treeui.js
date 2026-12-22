@@ -281,12 +281,15 @@ export function registerTreeUI(app) {
   const near = { view: null, mouse: [0, 0] };
   const views = () => app.editorsOf('view3d').filter((v) => v?.api?.camera);
   const own = (v) => v.api.renderer.domElement;
-  window.addEventListener('pointermove', (e) => {
+  app.watchView = (win) => win.addEventListener('pointermove', (e) => {
+    // Moves in another window are passed on to this one, and are about the window itself (areaui.js).
+    if (!e.target?.nodeType) return;
     const view = views().find((v) => own(v).parentElement?.contains(e.target));
     if (!view) return;
     const r = own(view).getBoundingClientRect();
     near.view = view; near.mouse = [e.clientX - r.left, r.bottom - e.clientY];
   }, { capture: true, passive: true });
+  app.watchView(window);
   const viewNow = () => { const all = views(); return all.includes(near.view) ? near.view : all[0] ?? null; };
   ctx.viewport = () => { const c = viewNow()?.api.camera(); return c ? { projection: c.projectionMatrix.toArray(), view: c.matrixWorldInverse.toArray(), ortho: Boolean(c.isOrthographicCamera) } : null; };
   Object.defineProperty(ctx, 'pointer', { configurable: true, get() { const v = viewNow(); if (!v) return null; const r = own(v).getBoundingClientRect(); return { mouse: near.mouse, region: [r.width, r.height] }; } });

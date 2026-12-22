@@ -34,8 +34,16 @@ export async function windowSteps({ step, js: ask, scratch, targets, assert, eq,
     const seen = await js(`(() => { const root = ${q('area-window')}; const cut = [...root.querySelectorAll('.area-header')].filter((e) => e.scrollWidth > e.clientWidth + 1 && !e.querySelector('.scroll')).length; return { own: root.ownerDocument !== document, canvas: root.querySelectorAll('canvas').length, cut }; })()`);
     assert(seen.own && seen.canvas > 0, lit(seen));
     eq(seen.cut, 0, 'headers cut off');
+    // The pointer over it (its moves are passed on to the main window), and a button held down in it while the scene changes.
+    eq(await js(`(() => { const c = ${q('area-window')}.querySelector('canvas'); const r = c.getBoundingClientRect(); const W = c.ownerDocument.defaultView; c.dispatchEvent(new W.PointerEvent('pointermove', { bubbles: true, clientX: r.left + 7, clientY: r.bottom - 9 })); return ${A}.ctx.pointer.mouse.map(Math.round); })()`), [7, 9], 'the view under the pointer');
+    const press = (type) => js(`(() => { const b = window.__held ??= ${q('area-window')}.querySelector('.props-tab'); const W = b.ownerDocument.defaultView; b.dispatchEvent(new W.PointerEvent('${type}', { bubbles: true })); })()`);
+    await press('pointerdown');
     await op('mesh.primitive_torus_add');
     await waitFor(() => js(`${q('area-window')}.textContent.includes('Torus')`), 8000);
+    eq(await js('window.__held.isConnected'), true, 'a button is not replaced while it is held down');
+    await press('pointerup');
+    await waitFor(() => js('!window.__held.isConnected'), 8000);
+    await js('delete window.__held');
     await op('wm.window_close');
     await waitFor(async () => (await windows()) === 0, 8000);
     eq(await js(`Boolean(${q('area-window')})`), false, 'nothing of it is left');

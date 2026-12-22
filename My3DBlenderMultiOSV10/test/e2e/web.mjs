@@ -1,6 +1,8 @@
 // Web E2E: the app in headless Edge/Chrome, driven with real mouse and key events over CDP. Each case starts from a fresh
 // default scene. Prints "E2E: <passed> passed, <failed> failed" and writes test-results/web/ (screenshots of every
-// workspace, results.json). E2E_ONLY=<substring> runs matching cases only.
+// workspace, results.json). E2E_ONLY=<substring>[|<substring>…] runs matching cases only;
+// E2E_SHARD=<i>/<n> runs every n-th case from the i-th; E2E_OUT=<name> writes to test-results/<name>, so that runs side by side keep apart;
+// E2E_SLOW=<rate> slows the page's processor down, to find what depends on its speed.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,7 +11,7 @@ import { launchBrowser, sleep, startVite, waitFor } from './cdp.mjs';
 import { resultLine, totalsLine } from './report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const shots = path.join(root, 'test-results', 'web');
+const shots = path.join(root, 'test-results', path.basename(process.env.E2E_OUT || 'web'));
 fs.rmSync(shots, { recursive: true, force: true });
 fs.mkdirSync(shots, { recursive: true });
 
@@ -25,7 +27,7 @@ const exists = (id) => js(`Boolean(window.__my3d.query(${JSON.stringify(tid(id))
 const rect = (selector) => js(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 } : null; })()`);
 /** A real click on an element found by test id. */
 async function click(id, button = 'left') {
-  await waitFor(() => rect(tid(id)), 5000);
+  await waitFor(() => rect(tid(id)), 5000).catch((error) => { throw new Error(`nothing to click with test id ${id}: ${error.message}`); });
   await js(`document.querySelector(${JSON.stringify(tid(id))})?.scrollIntoView({ block: 'nearest' })`);
   const r = await rect(tid(id));
   await cdp.click(r.cx, r.cy, button);
@@ -81,6 +83,8 @@ const menuLabel = async (title, text) => {
 
 const results = [];
 const only = process.env.E2E_ONLY?.toLowerCase();
+const [shard, shards] = (process.env.E2E_SHARD ?? '1/1').split('/').map(Number);
+let turn = 0;
 async function reset(workspace = 'layout') {
   await js(`(() => {
     const app = window.__my3d;
@@ -92,7 +96,8 @@ async function reset(workspace = 'layout') {
   await frame();
 }
 async function test(name, fn, workspace = 'layout') {
-  if (only && !name.toLowerCase().includes(only)) return;
+  if (only && !only.split('|').some((part) => name.toLowerCase().includes(part))) return;
+  if (turn++ % shards !== shard - 1) return;
   const started = performance.now();
   const before = errors.length;
   try {
@@ -111,9 +116,16 @@ async function test(name, fn, workspace = 'layout') {
 // The whole suite runs in English, so that what it reads and prints is English.
 await js('localStorage.setItem("my3d.settings", JSON.stringify({ language: "en", showStart: false, askTutorial: false, pythonRuntime: "builtin" }))');
 // The page that is going away would still answer: wait for one without this mark.
+const refused = [];
+cdp.on('Network.responseReceived', ({ response }) => { if (response.status >= 400) refused.push(`${response.status} ${response.url}`); });
+cdp.on('Network.loadingFailed', (p) => refused.push(`${p.errorText} ${p.type}`));
+await cdp.send('Network.enable');
 await js('window.__leaving = true');
 await cdp.send('Page.reload');
-await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000);
+await waitFor(() => js('!window.__leaving && document.readyState === "complete" && Boolean(window.__my3d)'), 30000)
+  .catch(async (error) => { throw new Error(`the page did not start: ${error.message}; ${JSON.stringify({ page: await js('[Boolean(window.__leaving), document.readyState, Boolean(window.__my3d)]').catch(String), errors, refused })}`); });
+await cdp.send('Network.disable');
+if (process.env.E2E_SLOW) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.E2E_SLOW) });
 
 // ───────────────────────── start-up and chrome
 
@@ -1519,6 +1531,20 @@ await test('Asset catalogs: made, named, nested, filled by a drop and undone; ta
 });
 
 // ───────────────────────── simulations, GPU render, lines, surfaces
+
+await test('A button that is held down keeps its place while the scene changes, and its click counts', async () => {
+  const r = await rect(tid('tab-physics'));
+  const mouse = (type) => cdp.send('Input.dispatchMouseEvent', { type, x: r.cx, y: r.cy, button: 'left', clickCount: 1 });
+  await mouse('mousePressed');
+  await js("window.__held = document.querySelector('[data-testid=tab-physics]'); window.__my3d.touch(); window.__my3d.invalidate()");
+  await frame();
+  await frame();
+  assert(await js('window.__held.isConnected'), 'not replaced while pressed');
+  await mouse('mouseReleased');
+  await frame();
+  assert(await exists('phys-smoke-domain'), 'the tab opens');
+  assert(!(await js('window.__held.isConnected')), 'and the editor is drawn anew after it');
+});
 
 await test('Add › Volume draws in the view; a Smoke Domain bakes and shows from the Physics tab', async () => {
   await click('menu-add');
@@ -5118,7 +5144,7 @@ await test('notes over the image, the clip and the sequencer stay with what is s
   await frame();
   await noteOver('image-editor', [0.35, 0.4], [0.6, 0.6]);
   const inImage = await noteLine('image-editor');
-  assert(inImage?.n > 3, 'over the image');
+  assert(inImage?.n > 3, `over the image: ${JSON.stringify(inImage)}`);
   await js("(() => { const s = window.__my3d.editorsOf('image')[0].api.state; s.zoom = 4; s.at = [0.5, 0.5]; window.__my3d.invalidate(); })()");
   await frame();
   const uv = await doc("doc.notes.sets.find((s) => s.id === doc.notes.used.image).layers[0].strokes[0].points[0]");

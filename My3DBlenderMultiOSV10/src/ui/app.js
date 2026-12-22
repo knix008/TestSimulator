@@ -199,7 +199,8 @@ export function createApp(rootEl) {
     log(text, kind = 'info', more = null) { app.logLines.push({ text, kind, ...more }); if (app.logLines.length > 2000) app.logLines.shift(); },
     status(text, error = false) { statusMsg.textContent = text; statusMsg.classList.toggle('status-error', error); },
 
-    /** Does this subtree hold a field being typed in or dragged? Then it must not be rebuilt under the user's hands. */
+    /** Does this subtree hold a field being typed in or dragged, or a button held down? Then it must not be rebuilt under the user's hands: a
+     *  button replaced between the press and the release gets no click. */
     widgetActive(el) {
       const active = el.ownerDocument.activeElement;
       return Boolean(active && el.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && !active.readOnly) || (pointerDown && el.contains(pointerDown));
@@ -1241,8 +1242,12 @@ export function createApp(rootEl) {
   };
   window.addEventListener('keydown', onKeydown);
   app.onKeydown = onKeydown;
-  window.addEventListener('pointerdown', (e) => { pointerDown = e.target?.closest?.('.num-field, select, .trim-map') ?? null; }, true);
-  window.addEventListener('pointerup', () => { if (pointerDown) { pointerDown = null; app.invalidate(); } }, true);
+  /** What is held down in a window of the program, for widgetActive. */
+  app.watchPress = (win) => {
+    win.addEventListener('pointerdown', (e) => { pointerDown = e.target?.closest?.('.num-field, select, .trim-map, button') ?? null; }, true);
+    for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => { if (pointerDown) { pointerDown = null; app.invalidate(); } }, true);
+  };
+  app.watchPress(window);
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
     e.preventDefault();

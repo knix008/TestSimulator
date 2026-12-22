@@ -38,7 +38,7 @@ export function createNotesUi(app, view) {
   root.append(ring);
   let shown = '';
   let held = null;
-  /** With D held the pointer draws whatever the tool is. */
+  /** With D held the pointer draws, whatever the tool is and however it was last set (Eraser as well). */
   let quick = false;
   const size = () => { const r = root.getBoundingClientRect(); return [r.width, r.height]; };
   const on = () => quick || tool.name === 'annotate';
@@ -112,7 +112,7 @@ export function createNotesUi(app, view) {
       return false;
     }
     if (!on() || e.altKey || (e.button !== 0 && !(quick && e.button === 2))) return false;
-    const mode = e.button === 2 || e.ctrlKey || e.button === 5 ? 'ERASER' : quick && e.shiftKey ? 'DRAW_STRAIGHT' : noteTool.mode;
+    const mode = e.button === 2 || e.ctrlKey || e.button === 5 ? 'ERASER' : quick ? (e.shiftKey ? 'DRAW_STRAIGHT' : 'DRAW') : noteTool.mode;
     const { doc } = app;
     held = { way: { ...noteTool, mode }, places: [place(e, p)], before: doc.notes && structuredClone(doc.notes), n: 0, did: false };
     if (e.button === 2) view.eatMenu();
@@ -121,7 +121,7 @@ export function createNotesUi(app, view) {
     return true;
   };
   const move = (e, p) => {
-    const rubbing = held ? held.way.mode === 'ERASER' : on() && noteTool.mode === 'ERASER';
+    const rubbing = held ? held.way.mode === 'ERASER' : !quick && on() && noteTool.mode === 'ERASER';
     if (rubbing) { const r = app.doc.notes?.eraser ?? 25; Object.assign(ring.style, { display: 'block', left: `${p.x}px`, top: `${p.y}px`, width: `${r * 2}px`, height: `${r * 2}px` }); } else ring.style.display = 'none';
     if (!held) return false;
     if (held.way.mode === 'DRAW_POLY') held.places[held.places.length - 1] = place(e, p); else held.places.push(place(e, p));

@@ -202,6 +202,8 @@ export function connectAreas(app) {
         const { win } = d.popout;
         watchMenus(win);
         follow(win);
+        app.watchPress(win);
+        app.watchView?.(win);
         win.addEventListener('keydown', app.onKeydown);
         // What is dragged here is followed on the main window by the editors.
         for (const kind of ['pointermove', 'pointerup', 'pointercancel']) win.addEventListener(kind, (e) => window.dispatchEvent(new PointerEvent(kind, { clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, pointerId: e.pointerId, pointerType: e.pointerType })));
