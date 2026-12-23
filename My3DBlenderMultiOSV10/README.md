@@ -40,6 +40,18 @@ npm run build:web    # 웹 빌드 (dist/)
 
 Tauri는 교차 빌드를 하지 않으므로 각 OS에서 만듭니다. 만든 파일은 `release/`와 프로젝트 루트에 복사됩니다.
 
+Windows 설치 프로그램은 실행할 때마다 한국어와 English 중에서 언어를 묻습니다. 설치 화면과 설치 뒤 처음 켜는 프로그램이 고른 언어로 나옵니다.
+
+## 정리
+
+```
+npm run clean        # 빌드 결과, 설치 파일, 테스트 결과, 캐시 지우기
+npm run clean:all    # 위에 더해 node_modules/ 까지 (다음에 npm install 필요)
+npm run clean -- --dry-run   # 지우지 않고 목록만 보기
+```
+
+소스, 샘플, 문서, 튜토리얼 영상은 지우지 않습니다.
+
 ## 문서
 
 - [사용자 설명서](doc/UsersGuide.md) / [User's Guide](doc/UsersGuide.en.md)

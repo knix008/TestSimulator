@@ -116,7 +116,7 @@ export function createLibraryPanel(app, { saveSettings }) {
       el.classList.toggle('dim', !ok);
     }
   };
-  const root = sidePanel({ id: 'library', side: 'left', icon: 'ed-assets', title: () => t('Tools & Library', '도구와 라이브러리'), body, store: settings, onChange: () => { saveSettings(); app.invalidate(); app.requestFrame?.(); } });
+  const root = sidePanel({ id: 'library', side: 'left', icon: 'ed-assets', title: () => t('Tools & Library', '도구와 라이브러리'), body, store: settings, onChange: () => { saveSettings(); app.syncFolds?.(); app.invalidate(); app.requestFrame?.(); } });
   fill();
   let lastKey = '';
   const assetsKey = () => `${userStore.rev}/${fileAssets(app.doc).map((a) => `${a.id}:${a.name}`).join()}`;

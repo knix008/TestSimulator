@@ -56,6 +56,17 @@ export function createViewNav(app, host) {
     obj.scale = keep;
     app.touch();
   };
+  /**
+   * Auto Perspective: a view along an axis is flat, and turning away from it gives back the perspective it had before. `onAxis(null)`: the user chose
+   * for themselves, nothing to give back.
+   */
+  const onAxis = (persp) => {
+    if (persp === null) { state.wasPersp = false; return null; }
+    if (!option(app.settings, 'autoPersp')) return persp;
+    if (persp) state.wasPersp = true;
+    return false;
+  };
+  const offAxis = (persp) => { const back = Boolean(state.wasPersp); state.wasPersp = false; return persp || back; };
   /** Changes the view. With the camera locked to it, the camera goes along. */
   const glide = (change) => {
     const cam = lockedCamera();
@@ -634,7 +645,7 @@ export function createViewNav(app, host) {
   };
   const refresh = () => { host.update(); host.redraw(); };
   const api = {
-    state, root, get settings() { return app.settings; }, get, set: (patch) => { put(patch); host.redraw(); refresh(); }, glide, moving, follow, size: host.size, mouse: host.mouse, project: host.project, redraw: host.redraw, refresh, shows, localIds, planesOf, inClip, clipPlanes, surfaceAt, zoomBox, regionOf, regionPixels, regionShare, beforeDraw, movesCamera: () => Boolean(lockedCamera()), realSize,
+    state, root, get settings() { return app.settings; }, get, set: (patch) => { put(patch); host.redraw(); refresh(); }, glide, moving, follow, onAxis, offAxis, size: host.size, mouse: host.mouse, project: host.project, redraw: host.redraw, refresh, shows, localIds, planesOf, inClip, clipPlanes, surfaceAt, zoomBox, regionOf, regionPixels, regionShare, beforeDraw, movesCamera: () => Boolean(lockedCamera()), realSize,
     hit: (x, y) => { const s = host.hitScene(x, y); return s && { point: [...(s.point.toArray?.() ?? s.point)], normal: [...(s.normal.toArray?.() ?? s.normal)] }; }, plane: (x, y, through) => host.plane(x, y, V(through)).toArray(),
     framed, moveFrame, zoomFrame, zoomBy: (k, p) => { if (framed()) { zoomFrame(k, p); return true; } moving(() => { host.leaveCamera(); host.zoomBy(k, p); }); host.redraw('view'); return true; }, frameSelected: () => { host.frameSelected(); return true; },
     region: (within, how) => region(within, how), pick, under, pickBone: (i, how) => { const arm = activeObject(app.doc); setBoneParts(arm.data, app.doc.mode, [`${i}:body`], { set: 'SET', add: 'ADD', sub: 'SUB', toggle: 'XOR', xor: 'XOR', and: 'AND' }[how] ?? 'SET'); if (how !== 'sub') arm.data.active = i; app.commitSelection(); },

@@ -278,6 +278,51 @@ const checks = [
     } finally { tour.close(); localStorage.removeItem('myomnidocs.tour.done'); if (id === 'word') { const d = a.activeDoc(); if (d) d.savedSerial = d.serial ?? 0; } else await closeOffice(id); }
     expect(!bad.length, () => bad.join(' | '));
   }, { web: true }]),
+  ['panels › the fold button is on the line of the tab icons, as large as they are, and stays at that height folded', async () => {
+    const a = app(); const bad = []; const old = { leftOpen: a.state.settings.leftOpen, rightOpen: a.state.settings.rightOpen, leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth };
+    const middle = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; };
+    const look = async (kind) => {
+      for (const side of ['left', 'right']) {
+        a.updateSettings({ leftOpen: true, rightOpen: true, leftWidth: 300, rightWidth: 300 }, { quiet: true }); await settle();
+        const fold = () => [...document.querySelectorAll(`#${side}-panel .panel-fold svg`)].find((x) => x.getBoundingClientRect().width);
+        const f = fold(); const tab = f.closest('.side-title').querySelector('.panel-tab svg'); const y = middle(f);
+        if (Math.abs(y - middle(tab)) > 0.5 || f.getBoundingClientRect().width !== tab.getBoundingClientRect().width) bad.push(`${kind} ${side}: ${y} beside ${middle(tab)}, ${f.getBoundingClientRect().width} px beside ${tab.getBoundingClientRect().width}`);
+        a.updateSettings({ [`${side}Open`]: false }, { quiet: true }); await settle();
+        if (Math.abs(middle(fold()) - y) > 0.5) bad.push(`${kind} ${side}: ${y}, folded ${middle(fold())}`);
+      }
+    };
+    try {
+      await setDoc('<p>Text</p>'); await look('word');
+      for (const kind of ['sheet', 'slide']) { await a.newOffice(kind); await until(() => a.activeEditor(kind), 6000, kind); await settle(); await look(kind); }
+    } finally { await closeOffice(); a.updateSettings(old, { quiet: true }); }
+    expect(!bad.length, () => bad.join(' | '));
+  }],
+  ['dialogs › in a window of its own a dialog fills it from side to side, with no lines down its sides', async () => {
+    const host = document.createElement('div'); host.className = 'dialog-overlay in-window';
+    host.innerHTML = ['print', 'settings', 'about'].map((id) => `<section class="popup dialog ${id}-dialog" data-dialog="${id}"></section>`).join(''); document.body.append(host);
+    try {
+      for (const box of host.children) { const r = box.getBoundingClientRect(); const s = getComputedStyle(box); expect(r.left === 0 && Math.abs(r.width - innerWidth) < 1 && parseFloat(s.borderLeftWidth) === 0 && parseFloat(s.borderRightWidth) === 0, `${box.dataset.dialog}: ${r.left}..${r.right} of ${innerWidth}, ${s.borderLeftWidth}`); }
+    } finally { host.remove(); }
+  }],
+  ['dialogs › the format windows show everything: no scroll bar, no control or name cut off', async () => {
+    const a = app(); const bad = [];
+    const look = async (id) => {
+      a.run(id); const box = await until(() => document.querySelector('.dialog-overlay .dialog'), 4000, id); await settle();
+      for (const x of [box, ...box.querySelectorAll('*')]) if (x.tagName !== 'TEXTAREA' && /auto|scroll/.test(getComputedStyle(x).overflowY) && x.clientHeight && x.scrollHeight > x.clientHeight + 1) bad.push(`${id}: ${x.className} scrolls, ${x.scrollHeight} in ${x.clientHeight}`);
+      for (const row of box.querySelectorAll('.row')) {
+        const label = row.querySelector('.row-label'); const control = row.querySelector('.row-control'); if (!label || !control) continue;
+        const words = document.createRange(); words.selectNodeContents(label.querySelector('span'));
+        if (words.getBoundingClientRect().right > label.getBoundingClientRect().right + 1) bad.push(`${id}: “${words}” is cut`);
+        if ([...control.children].some((x) => x.getBoundingClientRect().right > control.getBoundingClientRect().right + 1)) bad.push(`${id}: a control of “${words}” is cut`);
+      }
+      box.querySelector('[data-dialog-button="cancel"]').click(); await until(() => !document.querySelector('.dialog-overlay'), 3000, `${id} closed`);
+    };
+    try {
+      await setDoc('<p>Text</p>'); await look('letterShape'); await look('paraShape');
+      await a.newOffice('sheet'); await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle(); await look('sh.formatCells');
+    } finally { await closeOffice(); }
+    expect(!bad.length, () => bad.join(' | '));
+  }],
   ['menus › a menu chosen from stays closed: the pointer resting on a submenu before does not bring it back', async () => {
     const { showMenu } = await mod('/src/ui/menu.js'); let ran = 0;
     showMenu([{ label: 'More', items: [{ label: 'One', run: () => { ran += 1; } }] }, { label: 'Two', run: () => { ran += 1; } }], { x: 200, y: 200 }, {});
@@ -1077,13 +1122,21 @@ const checks = [
     await sleep(60);
     expect(document.querySelector('#menubar').textContent.includes('삽입'), 'no Korean menu');
   }],
-  ['left panel › every editor’s side panels are titled short (Tools, Properties) with the open tab’s icon, on one row; narrow too, the tabs stay whole', async () => {
+  ['left panel › every editor’s side panels are titled short (Tools, Properties) with the open tab’s icon, on one row; dragged as narrow as they go too, every tab whole', async () => {
     const a = app();
-    const was = { leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth };
+    const was = { leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth, language: a.state.settings.language, leftTab: a.state.settings.leftTab, leftOpen: a.state.settings.leftOpen, rightOpen: a.state.settings.rightOpen };
     const { t } = await mod('/src/i18n.js');
-    /** A side panel's header: the short name, the open tab's icon, every tab seen and inside the panel; one row from 300 px. */
+    const narrowest = [];
+    /** A side panel's header (0: the panel is dragged as narrow as it goes first): the short name, the open tab's icon, every tab and the fold button whole inside the panel, on one row. */
     const look = (what, width) => {
       for (const side of ['left', 'right']) {
+        if (width === 0) {
+          const x = document.querySelector(`.splitter[data-split="${side}"]`).getBoundingClientRect().left;
+          document.querySelector(`.splitter[data-split="${side}"]`).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: 300 }));
+          dispatchEvent(new PointerEvent('pointermove', { clientX: side === 'left' ? x - 900 : x + 900, clientY: 300 }));
+          dispatchEvent(new PointerEvent('pointerup', {}));
+          narrowest.push(`${what} ${side} ${document.querySelector(`#${side}-panel`).offsetWidth}`);
+        }
         const head = document.querySelector(`#${side}-panel .side-title`);
         expect(head, `${what} ${side}: no header`);
         const panel = document.querySelector(`#${side}-panel`).getBoundingClientRect();
@@ -1093,18 +1146,17 @@ const checks = [
         expect(seen(glyph) && seen(name) && name.scrollWidth <= name.clientWidth + 1, () => `${what} ${side}: the icon or the name is hidden or cut (“${name?.textContent}”)`);
         expect(name.textContent.trim() === short, () => `${what} ${side}: the title is “${name.textContent}”, not “${short}”`);
         const tabs = [...head.querySelectorAll('.panel-tab')];
-        expect(tabs.length && tabs.every(seen), () => `${what} ${side}: a tab is hidden`);
+        expect(tabs.length && tabs.every(seen) && seen(head.querySelector(':scope > .panel-fold')), () => `${what} ${side}: a tab or the fold button is hidden`);
+        expect(tabs.every((x) => x.offsetWidth >= 24) && tabs.every((x, i) => !i || x.getBoundingClientRect().left >= tabs[i - 1].getBoundingClientRect().right - 1), () => `${what} ${side}: the tabs are squeezed (${tabs.map((x) => x.offsetWidth)})`);
         const active = head.querySelector('.panel-tab.active .icon');
         expect(!active || active.dataset.icon === glyph.dataset.icon, () => `${what} ${side}: the title shows “${glyph.dataset.icon}”, the open tab is “${active.dataset.icon}”`);
-        if (width >= 300) {
-          const tops = [...head.querySelectorAll(':scope > .icon, :scope > .panel-name, .panel-tab, :scope > .panel-fold')].map((x) => Math.round(x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2));
-          expect(Math.max(...tops) - Math.min(...tops) <= 2, () => `${what} ${side} ${width}px: the header is not one row (${tops})`);
-        }
+        const tops = [...head.querySelectorAll(':scope > .icon, :scope > .panel-name, .panel-tab, :scope > .panel-fold')].map((x) => Math.round(x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2));
+        expect(Math.max(...tops) - Math.min(...tops) <= 2, () => `${what} ${side} ${width}px: the header is not one row (${tops})`);
       }
     };
     try {
-      for (const width of [240, 300, 360]) {
-        a.updateSettings({ leftOpen: true, rightOpen: true, leftWidth: width, rightWidth: Math.max(width, 240), leftTab: 'outline' }, { quiet: true });
+      for (const [width, language] of [[0, 'ko'], [0, 'en'], [240, was.language], [360, was.language]]) {
+        a.updateSettings({ language, leftOpen: true, rightOpen: true, leftWidth: width, rightWidth: Math.max(width, 240), leftTab: 'outline' }, { quiet: true });
         await closeOffice();
         await setDoc('<h1>Title</h1><p>Text</p>');
         await settle();
@@ -1118,6 +1170,7 @@ const checks = [
         await a.newOffice('slide'); await until(() => a.activeEditor('slide'), 6000, 'the deck'); await settle();
         look(`presentation ${width}px`, width);
       }
+      console.log(`narrowest panels: ${narrowest.join(', ')}`);
     } finally { a.updateSettings(was, { quiet: true }); await closeOffice(); }
   }],
   ['left panel › the Insert tab inserts symbols, emoji, icons, pictures and shapes, and its groups fold', async () => {

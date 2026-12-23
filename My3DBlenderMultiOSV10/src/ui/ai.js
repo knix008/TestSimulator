@@ -1,13 +1,11 @@
 // The AI connection: which AI is chosen, connecting to it by itself, the windows that ask for what is missing (a key, an address, a
-// sign-in, a program), the drop-down in the top bar and the page in the Preferences.
+// sign-in, a program), and the page in the Preferences.
 import { AiError, PROVIDERS, chat, cleanUrl, flatten, listModels, normalizeAi, pickModel, providerById } from '../ai/providers.js';
 import { aiSend, askProgram, hasKey, programModels, programState, setKey, signIn, startServer } from '../platform/ai.js';
 import { isTauri, openExternal } from '../platform/native.js';
 import { openDialog } from './dialogs.js';
 import { h } from './dom.js';
 import { t } from './i18n.js';
-import { icon } from './icons.js';
-import { openMenuBelow } from './menus.js';
 import { button, row, select, toggle } from './widgets.js';
 
 const about = (p) => t(p.en, p.ko);
@@ -207,35 +205,9 @@ export function createAi(app) {
     takesPictures: () => current()?.kind === 'server',
   };
 
-  // ── The drop-down in the top bar
   const usable = (p) => isTauri || p.kind === 'server';
-  const menuItems = () => {
-    const p = current();
-    return [
-      { heading: t('Choose an AI', 'AI 선택') },
-      ...PROVIDERS.map((x) => ({ label: `${nameOf(x)} — ${usable(x) ? about(x) : t('desktop program only', '데스크톱 프로그램 전용')}`, icon: x.kind === 'program' ? 'ed-console' : x.local ? 'data' : 'world', checked: x.id === p?.id, disabled: !usable(x), testid: `ai-pick-${x.id}`, onClick: () => ai.select(x.id) })),
-      null,
-      p && state.status === 'ready' ? { label: `${t('Model', '모델')}: ${modelName(p, config(p).model)}`, icon: 'ai', testid: 'ai-models', items: state.models.slice(0, 60).map((m) => ({ label: modelName(p, m), icon: 'ai', checked: m === config(p).model, onClick: () => ai.setModel(m) })) } : null,
-      p && state.status !== 'ready' && state.status !== 'connecting' ? { label: t('Connect Again', '다시 연결'), icon: 'sync', testid: 'ai-reconnect', onClick: () => connect(true) } : null,
-      p ? { label: t('Disconnect', '연결 해제'), icon: 'power', testid: 'ai-disconnect', onClick: () => ai.disconnect() } : null,
-      { label: t('AI Assistant', 'AI 도우미'), icon: 'ed-text', checked: Boolean(settings.aiOpen), testid: 'ai-open', onClick: () => app.toggleAssistant() },
-      { label: t('AI Settings...', 'AI 설정...'), icon: 'settings', testid: 'ai-settings', onClick: () => app.openSettings('ai') },
-    ].filter((x, i, all) => x !== null || (i > 0 && all[i - 1] !== null));
-  };
-  const dot = h('span', { className: 'ai-dot' });
-  const label = h('span', { className: 'ai-name' });
-  const pick = h('button', { type: 'button', className: 'top-btn ai-pick', dataset: { testid: 'ai-pick' }, onClick: () => openMenuBelow(pick, menuItems()) }, icon('ai', 15), dot, label, icon('down', 9));
   const statusText = () => ({ off: t('No AI is chosen', 'AI를 선택하지 않았습니다'), connecting: t('Connecting...', '연결하는 중...'), ready: t('Connected', '연결됨'), error: state.error }[state.status]);
   ai.statusText = statusText;
-  ai.button = pick;
-  ai.syncButton = () => {
-    const p = current();
-    label.textContent = p ? nameOf(p) : t('AI', 'AI');
-    dot.dataset.state = state.status;
-    pick.dataset.state = state.status;
-    pick.title = p ? `${nameOf(p)}${state.status === 'ready' ? ` · ${modelName(p, config(p).model)}` : ''}\n${statusText()}` : t('Choose the AI to work with', '함께 쓸 AI 선택');
-  };
-  ai.onChange(ai.syncButton);
 
   // ── The page in the Preferences
   ai.settingsPage = () => {
@@ -258,7 +230,9 @@ export function createAi(app) {
           button(t('Remove', '지우기'), async () => { await setKey(p.id, ''); await readKey(); connect(false); }, { icon: 'delete', testid: 'pref-ai-key-remove' }))) : null,
         p ? row(t('Model', '모델'), select({ value: s.model, options: state.models.length ? state.models.map((m) => [m, modelName(p, m)]) : [[s.model, s.model || '—']], testid: 'pref-ai-model', onChange: (v) => ai.setModel(v) })) : null,
         p ? row(t('State', '상태'), h('div', { className: 'ai-line' }, h('span', { className: 'ai-dot', dataset: { state: state.status } }), h('span', { className: 'ai-state', title: statusText(), dataset: { testid: 'pref-ai-state' } }, statusText()),
-          button(t('Connect', '연결'), () => connect(true), { icon: 'sync', testid: 'pref-ai-connect', disabled: state.status === 'connecting' }))) : null,
+          button(t('Connect', '연결'), () => connect(true), { icon: 'sync', testid: 'pref-ai-connect', disabled: state.status === 'connecting' }),
+          button(t('Disconnect', '연결 해제'), () => ai.disconnect(), { icon: 'power', testid: 'pref-ai-disconnect' }))) : null,
+        row(t('Assistant', '도우미'), h('div', { className: 'ai-line' }, button(t('Open the AI Assistant', 'AI 도우미 열기'), () => app.toggleAssistant(true), { icon: 'ai', testid: 'pref-ai-open' }))),
         check('autoConnect', t('Connect at startup', '시작할 때 자동 연결')),
         check('autoRun', t('Run the scripts of the AI at once (one undo step each)', 'AI가 만든 스크립트를 바로 실행 (한 번에 실행 취소 가능)')),
         check('autoFix', t('When a script fails, send the error back and try again', '스크립트가 실패하면 오류를 보내 다시 시도')),
@@ -278,6 +252,5 @@ export function createAi(app) {
     return page;
   };
 
-  ai.syncButton();
   return ai;
 }

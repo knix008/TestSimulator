@@ -317,13 +317,14 @@ async fn system_font_file(name: String) -> Result<tauri::ipc::Response, String> 
 /// The system's print dialog for the calling window (the print window, where direct printing is not available).
 #[tauri::command]
 fn print_window(window: WebviewWindow) -> Result<(), String> {
-    window.print().map_err(|error| tr!("인쇄를 시작할 수 없습니다: {error}", "Could not start printing: {error}"))
+    printing::system_dialog(&window).map_err(|error| tr!("인쇄를 시작할 수 없습니다: {error}", "Could not start printing: {error}"))
 }
 
 /// The printers of this computer (none: the print window uses the system dialog).
 #[tauri::command]
-fn list_printers() -> printing::PrinterList {
-    printing::printers()
+async fn list_printers() -> Result<printing::PrinterList, String> {
+    // Off the main thread: with network printers it takes seconds, and no window could be moved meanwhile.
+    blocking(|| Ok(printing::printers())).await
 }
 
 /// Prints the calling window's print view straight to a printer, with no dialog.

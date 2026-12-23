@@ -315,6 +315,101 @@ await test('the top bar fits: nothing is cut off at the measured minimum width',
   assert(narrow.overflow <= 0, `overflow at the minimum: ${narrow.overflow}`);
   assert(narrow.page <= 0, `page scrolls sideways: ${narrow.page}`);
 });
+await test('Bars: the panel buttons are left of the window buttons, the tools are at the right end of the toolbar, and none is ever cut', async () => {
+  const look = () => js(`(() => {
+    const r = (id) => { const b = document.querySelector('[data-testid=' + id + ']').getBoundingClientRect(); return [b.left, b.right, b.top, b.height]; };
+    const inside = (id, bar) => Boolean(document.querySelector(bar + ' [data-testid=' + id + ']'));
+    const tools = ['scene-menu', 'theme-next', 'theme', 'language', 'settings', 'about'];
+    const folds = ['fold-left', 'fold-bottom', 'fold-right'];
+    return { tools: tools.map(r), folds: folds.map(r), inBar: tools.every((x) => inside(x, '[data-testid=ws-bar]')), inTop: folds.every((x) => inside(x, '[data-testid=topbar]')), end: innerWidth, compact: document.querySelector('.ws-bar').classList.contains('compact'),
+      tabs: [...document.querySelectorAll('.ws-tab')].at(-1).getBoundingClientRect().right, plus: r('ws-add')[1] };
+  })()`);
+  const min = await js('window.__my3d.minWidth');
+  for (const width of [1600, min]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    const m = await look();
+    assert(m.inBar && m.inTop, 'each in its bar');
+    for (const list of [m.tools, m.folds]) {
+      eq([new Set(list.map((x) => x[2])).size, new Set(list.map((x) => x[3])).size], [1, 1], 'one line, one height');
+      for (let i = 1; i < list.length; i++) assert(list[i][0] >= list[i - 1][1] - 0.5, `${width}: in order, none over another`);
+      const gap = m.end - list.at(-1)[1];
+      assert(gap >= 0 && gap < 12, `${width}: at the right end: ${gap}`);
+    }
+    assert(m.plus <= m.tools[0][0] && m.tabs <= m.tools[0][0], `${width}: the tabs stop before the tools`);
+    const rows = await js("['outliner', 'properties', 'timeline'].map((x) => { const f = document.querySelector('[data-testid=area-' + x + '] .area-fold').getBoundingClientRect(); const e = document.querySelector('[data-testid=editor-switch-' + x + ']').getBoundingClientRect(); return Math.abs(f.top + f.height / 2 - e.top - e.height / 2) < 4; })");
+    eq(rows, [true, true, true], `${width}: the fold buttons stand on the first line of their headers`);
+    await cdp.screenshot(path.join(shots, `bars-${width === 1600 ? 'wide' : 'narrow'}.png`));
+  }
+  assert((await look()).compact, 'at the least width the tabs are icons');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 950, deviceScaleFactor: 1, mobile: false });
+  await sleep(200);
+  assert(!(await look()).compact, 'and names again');
+});
+await test('Panels: the three buttons of the title bar fold and unfold the left, bottom and right panel; the strips keep the button first', async () => {
+  await click('ws-layout');
+  await frame();
+  const state = () => js("['fold-left', 'fold-bottom', 'fold-right'].map((x) => { const b = document.querySelector('[data-testid=' + x + ']'); return b.disabled ? 'none' : b.classList.contains('folded') ? 'folded' : 'open'; })");
+  eq(await state(), ['open', 'open', 'open'], 'all open');
+  const red = await js("['side-fold-library', 'bottom-collapse-timeline', 'side-collapse-outliner'].map((x) => { const s = document.querySelector('[data-testid=' + x + '] svg'); return [getComputedStyle(s).color, s.dataset.icon]; })");
+  // Level with each other and with every icon beside them, and as far from the panel's edge.
+  const levels = (ids) => js(`${JSON.stringify(ids)}.map((x) => { const b = document.querySelector('[data-testid=' + x + ']'); const y = (s) => { const q = s.getBoundingClientRect(); return q.y + q.height / 2; }; const own = y(b.querySelector('svg')); return [own, Math.max(...[...b.parentElement.querySelectorAll('svg')].filter((s) => s.getBoundingClientRect().width).map((s) => Math.abs(y(s) - own))), b.parentElement.getBoundingClientRect().right - b.getBoundingClientRect().right]; })`);
+  const open = await levels(['side-fold-library', 'side-collapse-outliner', 'side-collapse-properties', 'bottom-collapse-timeline']);
+  assert(Math.abs(open[0][0] - open[1][0]) < 0.6 && open.every(([, off, gap]) => off < 0.6 && Math.abs(gap - open[1][2]) < 0.6), `level: ${JSON.stringify(open)}`);
+  eq(red, [['rgb(239, 68, 68)', 'panel-left'], ['rgb(239, 68, 68)', 'panel-bottom'], ['rgb(239, 68, 68)', 'panel-right']], 'the pictures of the title bar, in red');
+  for (const x of ['left', 'bottom', 'right']) await click(`fold-${x}`);
+  await sleep(100);
+  eq(await state(), ['folded', 'folded', 'folded'], 'all folded');
+  assert(await exists('side-strip') && await exists('bottom-strip') && !(await exists('area-timeline')), 'strips are left');
+  const first = await js("['side-panel-library', 'side-strip'].map((x) => { const p = document.querySelector('[data-testid=' + x + ']'); const b = p.querySelector('.side-fold').getBoundingClientRect(); return [Math.round(b.top - p.getBoundingClientRect().top), [...p.querySelectorAll('svg')].every((s) => s.closest('.side-fold') || !s.getBoundingClientRect().width || s.getBoundingClientRect().top >= b.bottom - 1)]; })");
+  assert(first.every(([top, over]) => top <= 6 && over), `the button is at the top: ${JSON.stringify(first)}`);
+  const strips = await js("['side-panel-library', 'side-strip'].map((x) => [...document.querySelectorAll('[data-testid=' + x + '] svg')].filter((s) => s.getBoundingClientRect().width).map((s) => { const q = s.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }).sort((a, b) => a[1] - b[1]))");
+  assert([0, 1].every((i) => Math.abs(strips[0][i][1] - strips[1][i][1]) < 0.6) && strips.every((list) => list.every(([x]) => Math.abs(x - list[0][0]) < 0.6)), `the strips are level: ${JSON.stringify(strips)}`);
+  await cdp.screenshot(path.join(shots, 'panels-folded.png'));
+  // Back from the strips and from the title bar.
+  await click('bottom-expand');
+  await sleep(60);
+  assert(await exists('area-timeline'), 'the bottom panel is back');
+  await click('bottom-collapse-timeline');
+  await sleep(60);
+  assert(await exists('bottom-strip'), 'its own button folds it');
+  for (const x of ['left', 'bottom', 'right']) await click(`fold-${x}`);
+  await sleep(100);
+  eq(await state(), ['open', 'open', 'open'], 'open again');
+  // Every workspace has a panel at the bottom that the button folds and unfolds.
+  for (const id of await js('window.__my3d.workspaces.list.map((w) => w.id)')) {
+    await click(`ws-${id}`);
+    await sleep(80);
+    eq((await state())[1], 'open', `${id}: a panel at the bottom`);
+    assert((await js("[...document.querySelectorAll('[data-testid^=bottom-collapse-]')].map((b) => b.closest('.area').getBoundingClientRect()).filter((r) => r.height > 60 && r.width > 200).length")) >= 1, `${id}: and it is seen`);
+    await click('fold-bottom');
+    await sleep(40);
+    assert((await state())[1] === 'folded' && await exists('bottom-strip'), `${id}: folded`);
+    await click('fold-bottom');
+    await sleep(40);
+    eq((await state())[1], 'open', `${id}: open again`);
+  }
+  // Taken away by joining, a strip is left to open it again.
+  await click('ws-modeling');
+  await js("(() => { const s = window.__my3d.screens; s.tree.a = s.tree.a.a; s.buildScreen(); })()");
+  eq([(await state())[1], await exists('bottom-strip')], ['folded', true], 'a strip is left');
+  await click('bottom-expand');
+  await sleep(60);
+  assert(await exists('area-timeline'), 'and opens');
+  // Two columns fold together.
+  await click('ws-scripting');
+  await sleep(80);
+  await click('fold-bottom');
+  await sleep(80);
+  eq(await js("document.querySelectorAll('[data-testid=bottom-strip]').length"), 2, 'both columns');
+  await click('fold-bottom');
+  await sleep(80);
+  await js('window.__my3d.showStart({ still: true })');
+  eq(await state(), ['none', 'none', 'none'], 'nothing to fold on the start screen');
+  await js('window.__my3d.hideStart()');
+  await click('ws-layout');
+  await sleep(80);
+});
 await test('language button switches the interface to Korean and back', async () => {
   await click('language');
   assert((await js("document.querySelector('[data-testid=menu-file]').textContent")) !== 'File', 'still English');
@@ -443,6 +538,7 @@ await test('click selects an object, Shift adds, empty space deselects, box sele
   await press('Escape');
   await cdp.click(r.x + 300, r.y + r.h - 40);
   await frame();
+  await press('b');
   await cdp.drag([p.x - 60, p.y - 60], [p.x + 60, p.y + 60]);
   await frame();
   assert((await doc('doc.selected.map((id) => doc.objects.find((o) => o.id === id).name)')).includes('Cube'), 'box selected the cube');
@@ -2265,6 +2361,115 @@ await test('Samples: at least 40 in their section on the start screen, grouped b
   eq(await js('window.__my3d.projectPath'), null, 'saving asks where: a sample is not overwritten');
   assert((await js("document.querySelector('[data-testid=status-msg]').textContent")).length > 3, 'it says what to try');
 });
+await test('Print: the button beside File and the File menu open the print window, which lays out what is seen', async () => {
+  const [file, print, edit] = [await rect(tid('menu-file')), await rect(tid('print')), await rect(tid('menu-edit'))];
+  assert(file.x + file.w <= print.x && print.x + print.w <= edit.x, 'right of File');
+  assert(Math.abs(file.cy - print.cy) < 0.6 && file.h === print.h, 'level with it');
+  // The window that would open is a page inside this one here, which the test can look into.
+  await js(`window.__open = window.open; window.open = (url) => { const f = document.createElement('iframe'); f.id = 'print-frame'; f.src = url; Object.assign(f.style, { position: 'fixed', inset: '0', width: '1240px', height: '860px', zIndex: 999, border: 0 }); document.getElementById('print-frame')?.remove(); document.body.append(f); window.__printUrl = url; return f.contentWindow; }`);
+  const inside = (expression) => js(`document.getElementById('print-frame').contentWindow.eval(${JSON.stringify(expression)})`);
+  const made = () => waitFor(() => inside('Boolean(window.__print) && !window.__print.state.making && window.__print.state.pages.length > 0'), 30000);
+  const id = (name) => `document.querySelector('[data-testid="${name}"]')`;
+  const set = (name, index) => inside(`(() => { const s = ${id(name)}; s.selectedIndex = ${index}; s.dispatchEvent(new Event('change')); })()`);
+  try {
+    await click('print');
+    await made();
+    eq(await inside('window.__print.state.sources.map((s) => s.id).slice(0, 3)'), ['window', 'view-1', 'editor-view3d-1'], 'what there is to print');
+    // The picture is of the program: many colours, and as wide as the window.
+    eq(await inside("window.__print.state.pictures.get('window').width"), 1600, 'the whole window');
+    const colours = await inside(`(async () => { const im = new Image(); im.src = window.__print.state.pictures.get('window').url; await im.decode(); const c = document.createElement('canvas'); c.width = 80; c.height = 48; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 80, 48); const d = g.getImageData(0, 0, 80, 48).data; const s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3)); return s.size; })()`);
+    assert(colours > 20, `a picture of the window: ${colours}`);
+    await inside(`${id('print-source-view-1')}.click()`);
+    await made();
+    eq(await inside('window.__print.sheets()'), 2, 'a page for each');
+    // Every tab fits, with its controls in line.
+    for (const tab of ['general', 'page', 'lines']) {
+      await inside(`${id(`print-tab-${tab}`)}.click()`);
+      eq(await inside("(() => { const p = document.querySelector('.panel'); return [p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth]; })()"), [0, 0], `${tab} needs no scrolling`);
+      const lefts = await inside("[...new Set([...document.querySelectorAll('.row .control > :first-child')].map((e) => Math.round(e.getBoundingClientRect().left)))]");
+      eq(lefts.length, 1, `${tab}: the controls start on one line (${lefts})`);
+    }
+    const tops = await inside("[...document.querySelectorAll('.foot .btn')].map((b) => { const r = b.getBoundingClientRect(); return [r.top, r.height].join(); })");
+    eq(new Set(tops).size, 1, 'the buttons below are level');
+    await inside(`${id('print-tab-page')}.click()`);
+    await set('print-per-sheet', 1);
+    await made();
+    eq(await inside('window.__print.sheets()'), 1, 'two on a sheet');
+    await inside(`${id('print-tab-general')}.click()`);
+    await set('print-mode', 4);
+    await inside(`(() => { const i = ${id('print-range')}; i.value = '9-4'; i.dispatchEvent(new Event('input')); })()`);
+    eq(await inside(`[${id('print-range')}.className, ${id('print-go')}.disabled]`), ['bad', true], 'a range that makes no sense');
+    await inside(`(() => { const i = ${id('print-range')}; i.value = '2'; i.dispatchEvent(new Event('input')); })()`);
+    eq(await inside(`[${id('print-range')}.className, ${id('print-go')}.disabled, window.__print.chosen()]`), ['', false, [2]], 'one that does');
+    await js("document.getElementById('print-frame').remove()");
+    // The File menu, and the start screen: only the window is seen there.
+    const first = await js('window.__printUrl');
+    await menu('menu-file', 'menu-print');
+    await made();
+    assert(await js('window.__printUrl') !== first, 'asked again');
+    await js("document.getElementById('print-frame').remove(); window.__my3d.showStart()");
+    await sleep(300);
+    eq(await js('window.__my3d.printSources().map((s) => s.id)'), ['window'], 'on the start screen');
+    await js('window.__my3d.hideStart()');
+    // The documents: the same window, by themselves.
+    await js("void window.open('./print.html?doc=Tutorial.en.html')");
+    await made();
+    assert(await inside('window.__print.sheets()') >= 5, 'the tutorial course');
+    eq(await inside('window.__print.state.cut'), [], 'nothing cut off');
+    await set('print-chapter', 2);
+    await made();
+    const part = await inside('window.__print.sheets()');
+    assert(part >= 1 && part < 5, `one part of it: ${part}`);
+  } finally {
+    await js("document.getElementById('print-frame')?.remove(); window.open = window.__open;");
+  }
+});
+await test('Print: on Windows the button sends the sheets straight to the chosen printer; one that writes a file asks where', async () => {
+  // The desktop program is played by a few lines here: nothing reaches a printer. The frame is not looked into before it has loaded:
+  // its first, empty window would be kept, and those lines would not run in it.
+  const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.pathname.endsWith('/print.html')) {
+    window.__calls = [];
+    window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'print' }, currentWebview: { label: 'print' } }, invoke: async (c, a) => {
+      if (c === 'print_list') return [{ name: 'Alpha', isDefault: false, fileOutput: false }, { name: 'Beta', isDefault: true, fileOutput: false }, { name: 'To PDF', isDefault: false, fileOutput: true }];
+      const root = document.getElementById('print-root');
+      window.__calls.push([c, a, root ? root.shadowRoot.querySelectorAll('.sheet').length : 0]);
+      if (c === 'plugin:dialog|save') return 'C:/out/guide.pdf';
+      if (c === 'print_sheets' && a.job.printer === 'Alpha') throw 'unavailable';
+      return null;
+    } };
+    window.print = () => window.__calls.push(['dialog']);
+  }` });
+  const inside = (expression) => js(`document.getElementById('print-frame').contentWindow.eval(${JSON.stringify(expression)})`);
+  const made = () => waitFor(() => inside('Boolean(window.__print) && !window.__print.state.making && window.__print.state.pages.length > 0'), 30000);
+  const calls = () => inside("window.__calls.filter(([c]) => c === 'print_sheets' || c === 'print_pdf' || c === 'dialog' || c.includes('save'))");
+  const note = () => inside("document.querySelector('[data-testid=print-note]').textContent");
+  const go = async (n) => { await inside("document.querySelector('[data-testid=print-go]').click()"); await waitFor(async () => (await calls()).length === n && !(await inside('window.__print.state.busy')), 8000); };
+  try {
+    await js("new Promise((done) => { window.__my3d.saveSettings(); const f = document.createElement('iframe'); f.id = 'print-frame'; f.src = './print.html?doc=Tutorial.en.html'; Object.assign(f.style, { position: 'fixed', inset: '0', width: '1240px', height: '860px', zIndex: 999, border: 0 }); f.onload = () => done(); document.body.append(f); })");
+    await made();
+    await waitFor(() => inside("document.querySelector('[data-testid=print-printer]')?.value === 'Beta (default)'"), 5000).catch(async () => { throw new Error(`the printers: ${await inside("JSON.stringify([document.querySelector('[data-testid=print-panel]').textContent.slice(0, 160), window.__print.state.printers])")}`); });
+    await inside("window.__print.state.copies = 3; window.__print.change({ duplex: 'long', color: false, landscape: true, collate: false })");
+    await made();
+    await go(1);
+    const [name, { job }, sheets] = (await calls())[0];
+    eq([name, job], ['print_sheets', { printer: 'Beta', copies: 3, collate: false, color: false, duplex: 'long', widthMm: 297, heightMm: 210 }], 'the job, at once and with no dialog');
+    eq(sheets, await inside('window.__print.sheets()'), 'every sheet is on the page that is printed');
+    assert((await note()).includes('Beta'), 'it says where it went');
+    eq(await inside("document.getElementById('print-root')"), null, 'and is gone after');
+    await inside("window.__print.change({ printer: 'Alpha' })");
+    await made();
+    await go(2);
+    assert(/not available/.test(await note()), `a printer that is off: ${await note()}`);
+    await inside("window.__print.change({ printer: 'To PDF' })");
+    await made();
+    await go(4);
+    const [saved, pdf] = (await calls()).slice(2);
+    eq([saved[0], pdf[0], pdf[1].path], ['plugin:dialog|save', 'print_pdf', 'C:/out/guide.pdf'], 'a printer that writes a file');
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await js("document.getElementById('print-frame')?.remove()");
+  }
+});
 await test('Start screen: Help opens its menu, the tutorial video and documents are there, the banner goes once the tutorial is finished', async () => {
   await js('window.__my3d.settings.tutorialDone = false; window.__my3d.showStart()');
   await frame();
@@ -2415,12 +2620,12 @@ await test('Samples: the Menu card opens the gallery window above the start scre
   await js('window.__my3d.hideStart()');
 });
 await test('Tutorial picture: the startup question shows what the tutorial makes, and the tutorial shows the same picture at its first step', async () => {
-  await js('window.__my3d.askTutorial()');
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-ask-picture]')?.naturalWidth > 0"), 4000);
   const asked = await js("document.querySelector('[data-testid=tutorial-ask-picture]').src");
   assert(asked.endsWith('/tutorial/result.png'), asked);
   await click('tutorial-ask-later');
-  await js('window.__my3d.fileSaved(); window.__my3d.startTutorial()');
+  await js('window.__my3d.hideStart(); window.__my3d.fileSaved(); window.__my3d.startTutorial()');
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-picture] img')?.naturalWidth > 0"), 4000);
   eq(await js("document.querySelector('[data-testid=tutorial-picture] img').src"), asked, 'the same picture in the tutorial');
   assert((await js("document.querySelector('[data-testid=tutorial-picture] figcaption').textContent")).length > 3, 'with a caption');
@@ -2428,7 +2633,15 @@ await test('Tutorial picture: the startup question shows what the tutorial makes
   await frame();
 });
 await test('Tutorial popup: it offers the tutorial, and its check box and Preferences both decide whether it comes back', async () => {
-  await js('window.__my3d.settings.askTutorial = true; window.__my3d.askTutorial()');
+  // Only over the start screen: nothing in the workspace, and it goes when the start screen does.
+  await js('window.__my3d.settings.askTutorial = true; window.__my3d.hideStart(); window.__my3d.askTutorial()');
+  await sleep(300);
+  assert(!(await exists('tutorial-ask')), 'not over the workspace');
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
+  await waitFor(() => exists('tutorial-ask'), 4000);
+  await js('window.__my3d.hideStart()');
+  await waitFor(async () => !(await exists('tutorial-ask')), 4000);
+  await js('window.__my3d.showStart({ still: true }); window.__my3d.askTutorial()');
   await waitFor(() => exists('tutorial-ask'), 4000);
   for (const id of ['tutorial-ask-run', 'tutorial-ask-later', 'tutorial-ask-show']) assert(await exists(id), id);
   await waitFor(() => js("document.querySelector('[data-testid=tutorial-ask-picture]').naturalWidth > 0"), 4000);
@@ -2446,6 +2659,7 @@ await test('Tutorial popup: it offers the tutorial, and its check box and Prefer
   await click('tutorial-ask-later');
   await frame();
   assert(!(await exists('tutorial-ask')), 'closed');
+  await js('window.__my3d.hideStart()');
   await click('settings');
   await waitFor(() => exists('dialog-settings'), 3000);
   await click('pref-tab-start');
@@ -2734,6 +2948,8 @@ await test('Preferences: the settings really work: right-drag, speeds, wheel dir
 });
 // ── Mouse, selection and navigation
 const mouseTo = (type, x, y, o = {}) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: o.button ?? 'none', buttons: { left: 1, right: 2, middle: 4 }[o.button] ?? 0, clickCount: o.clickCount ?? (type === 'mouseMoved' ? 0 : 1), modifiers: o.modifiers ?? 0, deltaX: o.deltaX, deltaY: o.deltaY });
+const viewApi = "window.__my3d.editorsOf('view3d')[0].api";
+const nearTo = (a, b, e, message) => { if (!(Math.abs(a - b) <= e)) throw new Error(`${message}: got ${a}, want ${b} ± ${e}`); };
 const dragPath = async (points, button = 'left', modifiers = 0) => {
   await mouseTo('mouseMoved', ...points[0]);
   await mouseTo('mousePressed', ...points[0], { button, modifiers });
@@ -2805,14 +3021,195 @@ await test('Mouse: clicks select, Shift adds, Ctrl removes, the same spot again 
   eq(await doc('doc.mode'), 'EDIT', 'a double click edits');
   await op('object.editmode_toggle');
 });
+await test('Mouse: a left drag on the floor turns the view, with Ctrl moves it, and Shift on the way keeps it straight; on an object it selects', async () => {
+  const at = await threeCubes();
+  const e = at.empty;
+  const look = async () => { const v = await viewState(); return { yaw: v.yaw, pitch: v.pitch, target: v.target }; };
+  const moved = (a, b) => Math.hypot(...a.target.map((c, i) => c - b.target[i]));
+  const before = await names();
+  await js("window.__my3d.settings.orbitAround = 'view'"); // the middle of the view: a turn then leaves the target alone
+  const v0 = await look();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 25]]);
+  const v1 = await look();
+  assert(Math.abs(v1.yaw - v0.yaw) > 5 && Math.abs(v1.pitch - v0.pitch) > 2, 'it turns both ways');
+  assert(moved(v0, v1) < 1e-6, 'and does not move');
+  await js('delete window.__my3d.settings.orbitAround');
+  eq(await names(), before, 'the selection stays');
+  // Ctrl from the start moves the view. Up on the screen has nothing to do with left and right there.
+  const still = async () => { await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.setView(0, 0); v.state.target = [0, 0, 0]; v.draw(); })()"); await frame(); };
+  await still();
+  const v2 = await look();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 25]], 'left', 2);
+  const v3 = await look();
+  assert(moved(v2, v3) > 0.1 && v3.yaw === v2.yaw && v3.pitch === v2.pitch, 'Ctrl moves it');
+  assert(Math.abs(v3.target[0]) > 0.05 && Math.abs(v3.target[2]) > 0.05, 'across and up');
+  // Keys pressed on the way: Shift holds it to one direction, Ctrl changes to moving.
+  const way = async (steps) => {
+    await still();
+    await mouseTo('mouseMoved', e.x, e.y);
+    await mouseTo('mousePressed', e.x, e.y, { button: 'left' });
+    let [x, y] = [e.x, e.y];
+    for (const [dx, dy, modifiers] of steps) { x += dx; y += dy; await mouseTo('mouseMoved', x, y, { button: 'left', modifiers }); }
+    const held = await look();
+    await mouseTo('mouseReleased', x, y, { button: 'left' });
+    await frame();
+    return held;
+  };
+  const level = await way([[8, 0, 0], [20, 6, 8], [20, 6, 8]]);
+  assert(Math.abs(level.yaw) > 10 && Math.abs(level.pitch) < 1e-6, `level: ${JSON.stringify(level)}`);
+  const upright = await way([[0, 8, 0], [6, 20, 8], [6, 20, 8]]);
+  assert(Math.abs(upright.pitch) > 10 && Math.abs(upright.yaw) < 1e-6, `upright: ${JSON.stringify(upright)}`);
+  const across = await way([[8, 0, 2], [20, 6, 10], [20, 6, 10]]);
+  assert(Math.abs(across.target[0]) > 0.1 && Math.abs(across.target[2]) < 1e-6, `straight across: ${JSON.stringify(across)}`);
+  // On an object the drag takes the object along (see the next test); a click on the floor deselects.
+  await still();
+  const s0 = await look();
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 15, at.right.y + 15], [at.right.x + 40, at.right.y + 40]]);
+  eq(await look(), s0, 'the view stays');
+  eq(await names(), ['R'], 'the object it began on is selected');
+  await op('ed.undo');
+  await cdp.click(e.x, e.y);
+  await frame();
+  eq(await names(), [], 'a click on the floor deselects');
+  // The choice in Preferences.
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-emptyDrag'), 3000);
+  await js("(() => { const s = document.querySelector('[data-testid=pref-emptyDrag]'); s.value = 'select'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await cdp.screenshot(path.join(shots, 'preferences-mouse-empty.png'));
+  await press('Escape');
+  await frame();
+  await dragPath([[at.right.x - 70, at.right.y - 70], [at.right.x, at.right.y], [at.right.x + 70, at.right.y + 70]]);
+  eq(await names(), ['R'], 'a box again');
+  eq(await look(), s0, 'and the view stays');
+  await js('delete window.__my3d.settings.emptyDrag');
+});
+await test('Mouse: an object is dragged to move it, with Ctrl to turn it; arrows and rings only when asked for, and a click on them picks what is under', async () => {
+  const at = await threeCubes();
+  const R = () => doc("(({ location, rotation }) => ({ location, rotation }))(doc.objects.find((o) => o.name === 'R'))");
+  await op('object.select_all', { action: 'DESELECT' });
+  await frame();
+  const shown = () => js(`(() => { const out = []; ${viewApi}.scene.traverse((o) => { if (o.isTransformControlsRoot && o.visible) out.push(o.controls.mode); }); return out.sort(); })()`);
+  eq(await shown(), [], 'nothing selected, no handles');
+  const was = await R();
+  const v0 = await viewState();
+  // Not selected before: the drag picks it and moves it, as far as the pointer goes.
+  const p0 = await screenPos([3, -1, 0]); // the face it is taken by
+  await dragPath([[at.right.x + 12, at.right.y + 12], [at.right.x + 40, at.right.y - 10], [at.right.x + 72, at.right.y - 28]]);
+  eq(await names(), ['R'], 'picked');
+  const moved = await R();
+  const p1 = await screenPos([moved.location[0], moved.location[1] - 1, moved.location[2]]);
+  nearTo(p1.x - p0.x, 60, 3, 'moved across');
+  nearTo(p1.y - p0.y, -40, 3, 'and up');
+  eq(moved.rotation, was.rotation, 'not turned');
+  eq((await viewState()).yaw, v0.yaw, 'the view stays');
+  eq(await shown(), [], 'selected it has its outline only');
+  await op('ed.undo');
+  eq((await R()).location, was.location, 'one step');
+  // With Ctrl from the start it turns where it is, smoothly; pressed again on the way Ctrl snaps.
+  await dragPath([[at.right.x - 25, at.right.y + 25], [at.right.x, at.right.y + 25], [at.right.x + 36, at.right.y + 25]], 'left', 2);
+  const turned = await R();
+  eq(turned.location, was.location, 'in its place');
+  assert(Math.abs(turned.rotation[0]) < 1e-3 && Math.abs(turned.rotation[1]) < 1e-3 && turned.rotation[2] > 0, `upright, the near side goes along: ${turned.rotation}`);
+  const degrees = Math.hypot(...turned.rotation.map((x, i) => x - was.rotation[i]));
+  assert(degrees > 10 && Math.abs(degrees / 5 - Math.round(degrees / 5)) > 0.02, `turned, not in steps: ${degrees}`);
+  eq(await names(), ['R'], 'still selected');
+  await op('ed.undo');
+  await dragPath([[at.right.x - 25, at.right.y + 25], [at.right.x - 25, at.right.y + 45], [at.right.x - 22, at.right.y + 85]], 'left', 2);
+  const tipped = await R();
+  assert(tipped.rotation[0] > 20 && Math.abs(tipped.rotation[1]) < 1e-3 && Math.abs(tipped.rotation[2]) < 1e-3, `up and down tips it: ${tipped.rotation}`);
+  await op('ed.undo');
+  // Seen at an angle it goes up, down, left and right with the pointer; with Shift, from the start or on the way, over the ground.
+  await js(`(() => { const v = ${viewApi}; v.setView(35, 30); v.draw(); })()`);
+  await frame();
+  const top = await screenPos([3, 0, 1]);
+  for (const [dx, dy] of [[0, -60], [0, 60], [-60, 0], [60, 0], [50, -40]]) {
+    await dragPath([[top.x, top.y], [top.x + dx / 2, top.y + dy / 2], [top.x + dx, top.y + dy]]);
+    const { location: [x, y, z] } = await R();
+    const q = await screenPos([x, y, z + 1]);
+    assert(Math.hypot(q.x - top.x - dx, q.y - top.y - dy) < 2, `under the pointer: ${[dx, dy]}`);
+    if (!dx) assert(Math.sign(z) === -Math.sign(dy) && Math.hypot(x - 3, y) < Math.abs(z) * 0.12, `up and down is up and down: ${[x, y, z]}`);
+    if (!dy) assert(Math.hypot(x - 3, y) > 0.5 && Math.abs(z) < Math.hypot(x - 3, y) * 0.12, `left and right is level: ${[x, y, z]}`);
+    await op('ed.undo');
+  }
+  await dragPath([[top.x, top.y], [top.x - 30, top.y + 20], [top.x - 90, top.y + 50]], 'left', 8);
+  const floor = await R();
+  eq(floor.location[2], was.location[2], 'on the ground');
+  const under = await screenPos([floor.location[0], floor.location[1], floor.location[2] + 1]);
+  nearTo(under.x, top.x - 90, 2, 'under the pointer, across');
+  nearTo(under.y, top.y + 50, 2, 'under the pointer, down');
+  await op('ed.undo');
+  await mouseTo('mouseMoved', top.x, top.y);
+  await mouseTo('mousePressed', top.x, top.y, { button: 'left' });
+  await mouseTo('mouseMoved', top.x - 40, top.y - 30, { button: 'left' });
+  await frame();
+  const half = await R();
+  await mouseTo('mouseMoved', top.x - 40, top.y - 50, { button: 'left', modifiers: 8 });
+  await mouseTo('mouseMoved', top.x - 40, top.y - 70, { button: 'left', modifiers: 8 });
+  await frame();
+  const both = await R();
+  assert(half.location[2] > 0.3 && Math.abs(both.location[2] - half.location[2]) < 1e-6 && Math.hypot(both.location[0] - half.location[0], both.location[1] - half.location[1]) > 0.5, `then away at that height: ${both.location}`);
+  await mouseTo('mouseReleased', top.x - 40, top.y - 70, { button: 'left' });
+  await op('ed.undo');
+  eq((await R()).location, was.location, 'one step');
+  // From above the ground faces the eye: it moves over it, and Shift lifts.
+  await js(`(() => { const v = ${viewApi}; v.setView(0, 89); v.draw(); })()`);
+  await frame();
+  const seen = await screenPos([3, 0, 1]);
+  await dragPath([[seen.x, seen.y], [seen.x + 30, seen.y - 30], [seen.x + 50, seen.y - 50]]);
+  const above = (await R()).location;
+  assert(above[0] > 3.5 && above[1] > 0.5 && Math.abs(above[2]) < 1e-6, `over the ground from above: ${above}`);
+  await op('ed.undo');
+  await dragPath([[seen.x, seen.y], [seen.x, seen.y - 30], [seen.x, seen.y - 50]], 'left', 8);
+  const raised = (await R()).location;
+  assert(Math.abs(raised[2]) > 0.3 && Math.abs(raised[0] - 3) < 1e-6 && Math.abs(raised[1]) < 1e-6, `Shift lifts: ${raised}`);
+  await op('ed.undo');
+  await js(`(() => { const v = ${viewApi}; v.setView(0, 0); v.state.target = [0, 0, 0]; v.state.dist = 18; v.draw(); })()`);
+  // Asked for in Preferences, there are arrows and rings.
+  await js("window.__my3d.settings.objectGizmo = 'both'; window.__my3d.invalidate()");
+  // A ring turns about its own axis: here the one that faces the eye, about Y, taken by the half that is drawn.
+  await op('object.select_set', { id: await doc("doc.objects.find((o) => o.name === 'R').id") });
+  await sleep(80);
+  eq(await shown(), ['rotate', 'translate'], 'arrows and rings');
+  await cdp.screenshot(path.join(shots, 'object-handles.png'));
+  const c = await screenPos([3, 0, 0]);
+  const ring = await js(`(() => { const v = ${viewApi}; let found = null; v.scene.traverse((o) => { if (o.isTransformControlsRoot && o.visible && o.controls.mode === 'rotate') found = o; }); const mesh = found.controls._gizmo.gizmo.rotate.children.find((x) => x.name === 'Y'); const w = 0.5 * mesh.matrixWorld.getMaxScaleOnAxis(); const q = v.project([3 + w * 0.7071, 0, w * 0.7071]); const o = v.project([3, 0, 0]); return Math.hypot(q.x - o.x, q.y - o.y); })()`);
+  const on = (deg) => [c.x + ring * Math.cos((deg * Math.PI) / 180), c.y - ring * Math.sin((deg * Math.PI) / 180)];
+  await moveTo(...on(134));
+  await dragPath([on(135), on(150), on(165)]);
+  const about = await R();
+  eq(about.location, was.location, 'the ring moves nothing');
+  assert(Math.abs(Math.abs(about.rotation[1] - was.rotation[1]) - 30) < 4 && Math.abs(about.rotation[0]) < 1e-3 && Math.abs(about.rotation[2]) < 1e-3, `about Y: ${JSON.stringify(about)}`);
+  await op('ed.undo');
+  // Clicked, not dragged, the handles are no obstacle: L is picked under the middle of its own arrows again, and the one behind after it.
+  await op('object.select_set', { id: await doc("doc.objects.find((o) => o.name === 'L').id") });
+  await sleep(500);
+  const l = await screenPos([-3, 0, 0]);
+  await moveTo(l.x, l.y);
+  for (const want of ['L', 'Behind']) { await cdp.click(l.x, l.y); await sleep(450); if (want === 'Behind') assert((await names()).length === 1, 'one is selected'); }
+  eq((await doc("doc.objects.find((o) => o.name === 'L').location")), [-3, 0, 0], 'nothing moved');
+  eq(await names(), ['Behind'], 'the one behind');
+  await js('delete window.__my3d.settings.objectGizmo');
+  // B and Preferences give the box back.
+  await op('object.select_all', { action: 'DESELECT' });
+  await press('b');
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq([await names(), (await R()).location], [['R'], was.location], 'B draws a box on an object');
+  await js("window.__my3d.settings.objectDrag = 'select'; window.__my3d.applyPreferences(); window.__my3d.invalidate()");
+  await frame();
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq((await R()).location, was.location, 'Preferences: a box again');
+  await js('delete window.__my3d.settings.objectDrag');
+});
 await test('Mouse: box, lasso and circle; add and take away; B and C keys', async () => {
   const at = await threeCubes();
   await op('object.select_all', { action: 'DESELECT' });
   const around = (p, r = 70) => [[p.x - r, p.y - r], [p.x, p.y], [p.x + r, p.y + r]];
+  await press('b');
   await dragPath(around(at.right));
   eq(await names(), ['R'], 'a box');
   await dragPath(around(at.left), 'left', 8);
   eq(await names(), ['Behind', 'L', 'R'], 'Shift: more');
+  await press('b');
   await dragPath(around(at.right), 'left', 2);
   eq(await names(), ['Behind', 'L'], 'Ctrl: less');
   await js("window.__my3d.settings.selectShape = 'lasso'");
@@ -2857,6 +3254,107 @@ await test('Mouse: right-click select: click selects, drag moves, the left click
   await press('Escape');
   await js("window.__my3d.settings.mousePreset = 'standard'; window.__my3d.settings.selectButton = 'left'; window.__my3d.applyPreferences()");
 });
+await test('Control style: MyCAD\'s way at first; Preferences switch to Blender\'s and back, for the view and for objects', async () => {
+  const at = await threeCubes();
+  const e = at.empty;
+  const R = () => doc("(({ location, rotation }) => ({ location, rotation }))(doc.objects.find((o) => o.name === 'R'))");
+  const on = () => js("[...document.querySelectorAll('.style-card.on')].map((c) => c.dataset.testid)");
+  const pick = async (id) => { await click('pref-tab-controls'); await click(`control-style-${id}`); await frame(); };
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-tab-controls'), 3000);
+  await click('pref-tab-controls');
+  eq(await on(), ['control-style-direct'], 'what the program begins with');
+  // The two cards are as large as each other, and nothing in them is cut off.
+  const cards = await js("[...document.querySelectorAll('[data-testid=control-styles] .style-card')].map((c) => { const b = c.getBoundingClientRect(); return [Math.round(b.y), Math.round(b.width), Math.round(b.height), c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight]; })");
+  eq(cards[0].slice(1), cards[1].slice(1), 'two equal cards');
+  assert(cards[0][3], 'nothing is cut off');
+  await cdp.screenshot(path.join(shots, 'preferences-style-direct.png'));
+  await pick('blender');
+  eq(await on(), ['control-style-blender'], 'chosen');
+  eq(await js("['pref-emptyDrag', 'pref-objectDrag', 'pref-orbitAround'].map((id) => document.querySelector(`[data-testid=${id}]`).value)"), ['select', 'select', 'view'], 'the other pages go along');
+  await cdp.screenshot(path.join(shots, 'preferences-style-blender.png'));
+  await click('pref-tab-navigation');
+  await js("(() => { const s = document.querySelector('[data-testid=pref-orbitAround]'); s.value = 'pointer'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await cdp.screenshot(path.join(shots, 'preferences-style-navigation.png'));
+  eq(await on(), [], 'one option changed: neither style');
+  await pick('blender');
+  await press('Escape');
+  await frame();
+  // Blender: a left drag draws a box, on nothing and over an object; nothing moves, the view stays.
+  const reset = async () => { await js("(() => { const v = window.__my3d.editorsOf('view3d')[0].api; v.state.persp = true; v.state.wasPersp = false; v.setView(20, 20); v.state.target = [0, 0, 0]; v.draw(); })()"); await frame(); };
+  const v0 = await viewState();
+  const r0 = await R();
+  await op('object.select_all', { action: 'DESELECT' });
+  await dragPath([[at.right.x, at.right.y], [at.right.x + 20, at.right.y + 20], [at.right.x + 40, at.right.y + 40]]);
+  eq([await names(), await R()], [['R'], r0], 'a box over an object');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 50, e.y + 20]]);
+  eq([await names(), (await viewState()).yaw], [[], v0.yaw], 'and on nothing, where it deselects');
+  // The middle button turns round the middle of the view, Shift moves it.
+  await cdp.click(at.right.x, at.right.y);
+  await reset();
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 60, e.y + 10]], 'middle');
+  const v1 = await viewState();
+  assert(Math.abs(v1.yaw - 20) > 10 && Math.hypot(...v1.target) < 1e-6, 'turned about the middle, not the selection');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 60, e.y]], 'middle', 8);
+  assert(Math.hypot(...(await viewState()).target) > 0.1, 'Shift moves the view');
+  // Alt on the way holds it to an axis, flat; without Alt it goes on where it was.
+  await reset();
+  await mouseTo('mouseMoved', e.x, e.y);
+  await mouseTo('mousePressed', e.x, e.y, { button: 'middle' });
+  await mouseTo('mouseMoved', e.x + 20, e.y - 20, { button: 'middle' });
+  await mouseTo('mouseMoved', e.x + 40, e.y - 40, { button: 'middle', modifiers: 1 });
+  const held = await viewState();
+  eq([Math.round(held.yaw), Math.round(held.pitch), held.persp], [0, 0, false], 'on the front view');
+  await mouseTo('mouseMoved', e.x + 41, e.y - 40, { button: 'middle' });
+  const loose = await viewState();
+  assert(Math.abs(loose.yaw) > 0.5 && loose.persp, `free again: ${loose.yaw}`);
+  await mouseTo('mouseReleased', e.x + 41, e.y - 40, { button: 'middle' });
+  // Alt + middle drag: the next axis view. Turned away from it, the perspective comes back.
+  await reset();
+  await js("window.__my3d.editorsOf('view3d')[0].api.setView(0, 0)");
+  eq((await viewState()).persp, false, 'flat along an axis');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y], [e.x + 40, e.y]], 'middle', 1);
+  await sleep(300);
+  const side = await viewState();
+  nearTo(((Math.round(side.yaw) % 360) + 360) % 360, 270, 0, 'the scene goes with the pointer, as when it is turned by hand');
+  await dragPath([[e.x, e.y], [e.x + 20, e.y + 10], [e.x + 40, e.y + 20]], 'middle');
+  eq((await viewState()).persp, true, 'in perspective again');
+  // G moves with the pointer until a click; the Move tool drags from anywhere.
+  await threeCubes().then(() => js("window.__my3d.editorsOf('view3d')[0].api.setView(0, 0)"));
+  await js("import('/src/core/mouse.js').then((m) => { m.applyControlStyle(window.__my3d.settings, 'blender'); window.__my3d.applyPreferences(); })");
+  await cdp.click(at.right.x, at.right.y);
+  await frame();
+  eq(await names(), ['R'], 'chosen');
+  const g0 = await R();
+  await mouseTo('mouseMoved', e.x, e.y);
+  await press('g');
+  await mouseTo('mouseMoved', e.x + 20, e.y);
+  await mouseTo('mouseMoved', e.x + 60, e.y);
+  await cdp.click(e.x + 60, e.y);
+  await frame();
+  const g1 = await R();
+  assert(g1.location[0] > g0.location[0] + 0.5, 'G moves it');
+  await click('tool-move');
+  await dragPath([[e.x, e.y + 20], [e.x - 20, e.y + 20], [e.x - 60, e.y + 20]]);
+  assert((await R()).location[0] < g1.location[0] - 0.5, 'the Move tool from empty space');
+  eq(await names(), ['R'], 'with the same selection');
+  await click('tool-select');
+  // And back: a drag on nothing turns the view again, a drag on an object moves it.
+  await click('mouse-hints');
+  await waitFor(() => exists('pref-tab-controls'), 3000);
+  await pick('direct');
+  eq(await on(), ['control-style-direct'], 'back');
+  await press('Escape');
+  await frame();
+  const back = await threeCubes();
+  const y0 = (await viewState()).yaw;
+  await dragPath([[back.empty.x, back.empty.y], [back.empty.x + 20, back.empty.y], [back.empty.x + 50, back.empty.y]]);
+  assert(Math.abs((await viewState()).yaw - y0) > 5, 'the view turns');
+  const again = await threeCubes();
+  const b0 = await R();
+  await dragPath([[again.right.x, again.right.y], [again.right.x + 20, again.right.y], [again.right.x + 50, again.right.y]]);
+  assert((await R()).location[0] > b0.location[0] + 0.3, 'the object moves');
+});
 await test('Navigation: zoom keeps the pointer, turning goes round the selection, trackball rolls, jumps glide', async () => {
   const at = await threeCubes();
   const wheel = async (x, y, d) => { await mouseTo('mouseWheel', x, y, { deltaX: 0, deltaY: d }); await frame(); };
@@ -2866,13 +3364,28 @@ await test('Navigation: zoom keeps the pointer, turning goes round the selection
   assert(far > 0.5 && Math.abs(near.x - at.right.x) < 25, `what is under the pointer stays: ${near.x} against ${at.right.x}`);
   await threeCubes();
   await cdp.click(at.right.x, at.right.y);
-  await js("window.__my3d.settings.orbitAround = 'selection'");
+  eq(await js('window.__my3d.settings.orbitAround ?? null'), null, 'nobody chose it: it is what the program does');
   const before = await screenPos([3, 0, 0]);
   await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 60, at.empty.y], [at.empty.x + 120, at.empty.y]], 'right');
   const after = await screenPos([3, 0, 0]);
   assert(Math.hypot(after.x - before.x, after.y - before.y) < 2, 'the selection stays where it is on screen');
   assert(Math.abs((await viewState()).yaw) > 20, 'while the view turns');
-  await js("delete window.__my3d.settings.orbitAround; window.__my3d.settings.orbitStyle = 'trackball'");
+  // Nothing selected, or the middle of the view chosen in Preferences: the target stays where it is.
+  const target = async () => (await viewState()).target;
+  const turn = () => dragPath([[at.empty.x, at.empty.y], [at.empty.x + 60, at.empty.y], [at.empty.x + 120, at.empty.y]], 'right');
+  const same = (a, b) => Math.hypot(...a.map((c, i) => c - b[i])) < 1e-6;
+  await js("window.__my3d.settings.orbitAround = 'view'");
+  let t0 = await target();
+  await turn();
+  assert(same(await target(), t0), 'round the middle of the view');
+  await js('delete window.__my3d.settings.orbitAround');
+  await turn();
+  assert(!same(await target(), t0), 'round the selection again');
+  await op('object.select_all', { action: 'DESELECT' });
+  t0 = await target();
+  await turn();
+  assert(same(await target(), t0), 'nothing selected: round the middle of the view');
+  await js("window.__my3d.settings.orbitStyle = 'trackball'");
   await dragPath([[at.empty.x, at.empty.y], [at.empty.x + 40, at.empty.y + 60], [at.empty.x + 120, at.empty.y + 90], [at.empty.x + 200, at.empty.y + 10]], 'right');
   assert(Math.abs((await viewState()).roll) > 1, 'a trackball rolls');
   await js('delete window.__my3d.settings.orbitStyle');
@@ -2914,31 +3427,38 @@ const aiHttp = http.createServer(async (request, response) => {
 await new Promise((resolve) => { aiHttp.listen(0, '127.0.0.1', resolve); });
 const aiUrl = `http://127.0.0.1:${aiHttp.address().port}`;
 const aiOff = () => js("(() => { const a = window.__my3d; a.ai.disconnect(); a.assistant.talk.clear(); a.toggleAssistant(false); sessionStorage.clear(); })()");
-const aiReady = async () => { await js(`(() => { const a = window.__my3d; a.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; a.ai.config({ id: 'ollama' }).model = ''; })()`); await menu('ai-pick', 'ai-pick-ollama'); await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000); };
+const aiReady = async () => { await js(`(() => { const a = window.__my3d; a.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; a.ai.config({ id: 'ollama' }).model = ''; })()`); await js("void window.__my3d.ai.select('ollama')"); await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000); };
 const answerWith = (code) => `Here it is.\n\`\`\`python\n${code}\n\`\`\``;
 const typeText = async (id, text) => { await click(id); await cdp.send('Input.insertText', { text }); await frame(); };
 
-await test('AI: choosing one in the top bar connects to it, and the model can be changed', async () => {
-  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'nothing is chosen at first');
-  await click('ai-pick');
-  eq(await js("['ollama','claude','claude-code','cursor','openai','gemini','custom'].every((x) => document.querySelector('.menu [data-testid=ai-pick-' + x + ']'))"), true, 'all are listed');
-  await cdp.screenshot(path.join(shots, 'ai-menu.png'));
-  await js('window.__my3d.closeMenus()');
-  await aiReady();
+await test('AI: choosing one in the Preferences connects to it, and the model can be changed; the title bar has nothing of it', async () => {
+  eq(await js("document.querySelectorAll('.topbar [data-icon=ai], .ws-bar [data-icon=ai]').length"), 0, 'no AI button in the bars');
+  await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.ai.config({ id: 'ollama' }).model = ''; window.__my3d.openSettings('ai')`);
+  await waitFor(() => exists('pref-ai-provider'), 3000);
+  const pick = (id, value) => js(`(() => { const s = document.querySelector('[data-testid=${id}]'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  eq(await js("['', 'ollama', 'claude', 'openai', 'gemini', 'custom'].every((x) => [...document.querySelector('[data-testid=pref-ai-provider]').options].some((o) => o.value === x))"), true, 'all are listed');
+  eq(await js("document.querySelector('[data-testid=pref-ai-provider]').value"), '', 'nothing is chosen at first');
+  await pick('pref-ai-provider', 'ollama');
+  await waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 5000);
   eq(await js("[window.__my3d.ai.state.models, window.__my3d.settings.ai.providers.ollama.model]"), [['tiny:1b', 'little-coder:7b'], 'little-coder:7b'], 'models that can chat');
-  eq(await js("document.querySelector('[data-testid=ai-pick]').textContent"), 'Ollama', 'the button names it');
-  await click('ai-pick');
-  await click('ai-models');
-  const r = await waitFor(() => js("(() => { const x = [...document.querySelectorAll('.menu[data-level=\"1\"] .menu-item')].find((e) => e.textContent.includes('tiny')); if (!x) return null; const q = x.getBoundingClientRect(); return { x: q.x + 20, y: q.y + q.height / 2 }; })()"), 3000);
-  await cdp.click(r.x, r.y);
+  await frame();
+  await cdp.screenshot(path.join(shots, 'ai-preferences.png'));
+  await pick('pref-ai-model', 'tiny:1b');
   eq(await js('window.__my3d.settings.ai.providers.ollama.model'), 'tiny:1b', 'the other model');
-  await menu('ai-pick', 'ai-disconnect');
-  eq(await js("document.querySelector('[data-testid=ai-pick]').dataset.state"), 'off', 'off again');
+  await click('pref-ai-open');
+  eq(await js('window.__my3d.settings.aiOpen'), true, 'the assistant opens from there');
+  await click('pref-ai-disconnect');
+  eq(await js('[window.__my3d.ai.state.status, window.__my3d.settings.ai.provider]'), ['off', null], 'off again');
+  await press('Escape');
+  await click('ai-settings');
+  await waitFor(() => exists('pref-ai-provider'), 3000);
+  await press('Escape');
+  await frame();
   await aiOff();
 });
 await test('AI: a missing key is asked for in a window, and a wrong one is said there', async () => {
   await js(`window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)}`);
-  await menu('ai-pick', 'ai-pick-openai');
+  await js("void window.__my3d.ai.select('openai')");
   await waitFor(() => exists('ai-key'), 5000);
   await typeText('ai-key', 'bad-key');
   await click('ai-prompt-ok');
@@ -5167,7 +5687,8 @@ await test('notes over the node editor: drawn, moved and grown with it, rubbed o
   const nodes = await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))');
   await noteOver('node-editor', [0.1, 0.8], [0.4, 0.9]);
   const was = await noteLine('node-editor');
-  assert(was?.n > 3, 'the note is seen');
+  const why = () => js("(() => { const a = window.__my3d; const f = document.activeElement; const r = document.querySelector('[data-testid=node-editor]').getBoundingClientRect(); const u = document.elementFromPoint(r.x + r.width * 0.1, r.y + r.height * 0.8); return JSON.stringify({ was: " + JSON.stringify(was) + ", focus: f?.tagName + ' ' + (f?.dataset?.testid ?? ''), under: u?.tagName + ' ' + (u?.dataset?.testid ?? u?.className), notes: a.doc.notes ?? null, size: [r.width, r.height], workspace: a.workspace }).slice(0, 900); })()");
+  if (!(was?.n > 3)) assert(false, `the note is seen: ${await why()}`);
   eq(await doc('JSON.stringify(doc.materials.map((m) => m.nodes?.nodes.map((n) => [n.x, n.y])))'), nodes, 'no node moved');
   eq(await doc('[doc.notes.active, Object.keys(doc.notes.used)[0].split(":").slice(0, 2).join()]'), [null, 'node,SHADER'], 'kept for this tree, not for the 3D view');
   const zoom = await js(`${state}.zoom`);
@@ -5241,8 +5762,6 @@ await test('notes over the image, the clip and the sequencer stay with what is s
 });
 
 // ── The feel of the 3D view: transforms, handles, regions, walking, the locked camera, four views, headers, pictures
-const viewApi = "window.__my3d.editorsOf('view3d')[0].api";
-const nearTo = (a, b, e, message) => { if (!(Math.abs(a - b) <= e)) throw new Error(`${message}: got ${a}, want ${b} ± ${e}`); };
 const placeOf = () => doc('[...active.location]');
 /** Modifier keys as a keyboard sends them: the key that goes down already counts itself. */
 const hold = async (key, down) => { await cdp.send('Input.dispatchKeyEvent', { type: down ? 'keyDown' : 'keyUp', key, code: `${key}Left`, modifiers: down ? { Control: 2, Shift: 8 }[key] : 0, windowsVirtualKeyCode: { Control: 17, Shift: 16 }[key] }); await frame(); };

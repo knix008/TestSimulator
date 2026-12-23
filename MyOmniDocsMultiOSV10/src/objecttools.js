@@ -162,7 +162,7 @@ export function objectTools(ctx) {
     if (!el) return false;
     const now = nowOf(el);
     const fields = fieldsOf(el, now);
-    const v = values ?? await ask({ title: t('cmd.objectProps'), icon: 'objectProps', fields, maxHeight: 470, note: t('ox.note') });
+    const v = values ?? await ask({ title: t('cmd.objectProps'), icon: 'objectProps', fields, width: 820, columns: 2, note: t('ox.note') });
     if (!v || !el.isConnected) return false;
     const next = { ...now, ...v };
     const changed = (...ids) => ids.some((id) => next[id] !== now[id] && !(typeof now[id] === 'number' && Math.abs(Number(next[id]) - now[id]) < 0.001));

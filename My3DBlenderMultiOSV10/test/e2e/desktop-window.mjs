@@ -168,6 +168,69 @@ export async function windowSteps({ step, js: ask, scratch, targets, assert, eq,
     await js(`${A}.closeAllDialogs(); ${A}.fileSaved()`);
   });
 
+  /** A copy of the program with a config folder of its own: returns what starts it once, looks, and closes it again. */
+  const programIn = (own) => {
+    const marker = path.join(own, 'config', 'install-language');
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    // One run of the program: the language it shows, then (optionally) the language button and a reload.
+    const run = async (chosen, { change = false, reset = false, act = null, args = [] } = {}) => {
+      if (reset) fs.writeFileSync(path.join(own, 'config', 'install-reset'), '123');
+      if (chosen) fs.writeFileSync(marker, chosen);
+      const port = await freePort();
+      const child = spawn(exe, args, { stdio: 'ignore', env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: path.join(own, 'webview'), MY3DBLENDER_CONFIG_DIR: path.join(own, 'config'), MY3DBLENDER_LOCK_DIR: path.join(own, 'lock') } });
+      const ended = new Promise((done) => { child.on('exit', done); });
+      const gone = ended.then(() => { throw new Error('the program has ended'); });
+      gone.catch(() => {});
+      try {
+        const page = await waitFor(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page' && /localhost/.test(x.url)), 60000, 300);
+        const cdp = await new Cdp(page.webSocketDebuggerUrl).open();
+        await cdp.send('Runtime.enable');
+        const ask = (e) => within(Promise.race([cdp.evaluate(e), gone]), 20000, e.slice(0, 80));
+        const shown = async () => {
+          await waitFor(() => ask(`Boolean(${A}?.doc && ${A}.query)`), 30000);
+          return ask(`[document.documentElement.lang, document.querySelector('[data-testid=language]').title === '한국어' ? 'en' : 'ko', JSON.parse(localStorage.getItem('my3d.settings') ?? '{}').language]`);
+        };
+        const result = [await shown(), fs.existsSync(marker)];
+        if (change) {
+          await ask(`document.querySelector('[data-testid=language]').click(); window.__old = true; setTimeout(() => location.reload(), 300)`);
+          await waitFor(() => ask('!window.__old').catch(() => false), 15000);
+          result.push(await shown());
+        }
+        if (act) result.push(await ask(act));
+        await sleep(800);
+        await ask("void document.querySelector('[data-testid=win-close]').click()").catch(() => {});
+        await Promise.race([ended, sleep(10000)]);
+        cdp.close();
+        return result;
+      } finally { child.kill(); await sleep(500); }
+    };
+    return run;
+  };
+
+  await step('the first start after installing: the language chosen in the installer, and preferences back to their defaults', async () => {
+    const run = programIn(path.join(scratch, 'installed'));
+    eq(await run('en'), [['en', 'en', 'en'], false], 'English chosen');
+    eq((await run(null))[0], ['en', 'en', 'en'], 'and it stays at the next start');
+    eq(await run('ko'), [['ko', 'ko', 'ko'], false], 'installed again in Korean over the kept settings');
+    eq(await run('en', { change: true }), [['en', 'en', 'en'], false, ['ko', 'ko', 'ko']], 'the user changes it: a reload does not bring the installer language back');
+    const look = `(() => { const s = ${A}.settings; const kept = JSON.parse(localStorage.getItem('my3d.settings')); return [s.theme, kept.theme, s.undoSteps, s.clipPresets?.mine ?? null, localStorage.getItem('my3d.recent')]; })()`;
+    const mine = await run(null, { act: `(() => { Object.assign(${A}.settings, { theme: 'nord', undoSteps: 8, clipPresets: { mine: 1 } }); ${A}.saveSettings(); localStorage.setItem('my3d.recent', '["C:/a.my3d"]'); return ${look}; })()` });
+    eq(mine[2], ['nord', 'nord', 8, 1, '["C:/a.my3d"]'], 'settings of the user');
+    eq((await run(null, { act: look }))[2], mine[2], 'an ordinary start keeps them');
+    eq(await run('en', { reset: true, act: look }), [['en', 'en', 'en'], false, ['studio', 'studio', 64, 1, '["C:/a.my3d"]']], 'installed again, data kept: preferences reset, own presets and recent files stay');
+  });
+
+  await step('the tutorial question comes on the start screen only: not in the workspace, and not over a file opened at the start', async () => {
+    const run = programIn(path.join(scratch, 'asking'));
+    const file = at('asked.my3d');
+    // Long enough for the question to come; then whether it is there, and whether the start screen is.
+    const look = `await new Promise((r) => setTimeout(r, 2500)); return [Boolean(${A}.query('[data-testid="tutorial-ask"]')), document.querySelector('[data-testid=start-screen]').style.display !== 'none'];`;
+    const start = async (more = '', args = []) => (await run(null, { args, act: `(async () => { ${look.replace('return', 'const seen =')} ${more}; return seen; })()` }))[2];
+    eq(await start(`await ${A}.op('wm.save_as_mainfile', { filepath: ${lit(file)} })`), [true, true], 'the start screen asks');
+    eq(await start(`${A}.settings.showStart = false; ${A}.saveSettings()`, [file]), [false, false], 'opened with a file');
+    eq(await start(), [false, false], 'the start screen is switched off');
+  });
+
   await step('quitting with unsaved work asks: cancel stays, save writes the file, and not saving leaves it as it was', async () => {
     const own = path.join(scratch, 'second');
     const running = new Set();

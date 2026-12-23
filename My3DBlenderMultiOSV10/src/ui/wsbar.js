@@ -15,6 +15,7 @@ export function connectWorkspaceBar(app) {
   const korean = () => getLanguage() === 'ko';
   const nameOfWs = (w) => workspaces.label(w, korean());
   let tabs = null;
+  let row = null;
   let renaming = null;
   let pressed = { id: null, at: 0 };
   const plus = h('button', { type: 'button', className: 'ws-add', dataset: { testid: 'ws-add' }, onClick: (e) => openMenuBelow(e.currentTarget, s.addItems()) }, icon('add', 12));
@@ -67,7 +68,8 @@ export function connectWorkspaceBar(app) {
   s.buildWorkspaceBar = (bar, el, go) => {
     tabs = el;
     if (renaming) return;
-    if (!bar.contains(el)) bar.append(el, plus);
+    row = bar;
+    if (!bar.contains(el)) bar.prepend(el, plus);
     plus.title = t('Add Workspace', '워크스페이스 추가');
     const left = el.scrollLeft;
     el.replaceChildren(...workspaces.list.map((w) => {
@@ -84,11 +86,29 @@ export function connectWorkspaceBar(app) {
       tab.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(s.workspaceItems(w), e.clientX, e.clientY); });
       return tab;
     }));
+    s.fitWorkspaceBar();
     el.scrollLeft = left;
     const on = el.querySelector('.ws-tab.on');
     if (on && el.scrollWidth > el.clientWidth) { if (on.offsetLeft < el.scrollLeft) el.scrollLeft = on.offsetLeft; else if (on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = on.offsetLeft + on.offsetWidth - el.clientWidth; }
   };
-  /** What the tabs that come with the program take: more of them are reached by scrolling. */
+  const besides = () => { const style = getComputedStyle(row); return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + plus.getBoundingClientRect().width + 14 + (row.querySelector('.bar-tools')?.getBoundingClientRect().width ?? 0); };
+  /** With too little room the tabs show their icons only, but for the one in use: the tools at the right end stay whole. */
+  s.fitWorkspaceBar = () => {
+    if (!row || renaming) return;
+    row.classList.remove('compact');
+    const all = [...tabs.children].reduce((sum, x) => sum + x.getBoundingClientRect().width + 1, 0);
+    row.classList.toggle('compact', all + besides() > row.clientWidth);
+  };
+  /** The least the row needs: the tabs that come with the program as icons, the longest name, and the tools. More tabs are reached by scrolling. */
+  s.barWidth = () => {
+    if (!row) return 0;
+    const was = row.classList.contains('compact');
+    row.classList.remove('compact');
+    const names = [...tabs.querySelectorAll('.ws-tab > span')].map((x) => x.getBoundingClientRect().width + 5);
+    const need = s.tabsWidth() - names.reduce((a, b) => a + b, 0) + Math.max(0, ...names) + besides();
+    row.classList.toggle('compact', was);
+    return need;
+  };
   s.tabsWidth = () => {
     if (!tabs) return 0;
     const own = [...tabs.querySelectorAll('.ws-tab')].filter((x) => { const w = workspaces.byId(x.dataset.testid.slice(3)); return w && !w.name && !w.scene && w.id === w.kind; });

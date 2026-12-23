@@ -312,15 +312,73 @@ try {
     await guide.evaluate("document.getElementById('doc-font-reset').click(); document.getElementById('doc-lang').click()");
     await waitFor(async () => (await targets()).some((url) => /doc\/UsersGuide\.html/.test(url)), 8000);
   });
+  // The sheets go to a PDF in the scratch folder. Nothing is ever sent to a printer, and Print is not pressed.
+  const list = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const pageAt = async (part) => {
+    const page = await waitFor(async () => (await list()).find((t) => t.type === 'page' && t.url.includes(part)), 15000);
+    const c = await new Cdp(page.webSocketDebuggerUrl).open();
+    await c.send('Runtime.enable');
+    return c;
+  };
+  const made = (c) => waitFor(() => c.evaluate('Boolean(window.__print) && !window.__print.state.making && window.__print.state.pages.length > 0'), 40000);
+  /** The pages of a PDF and the size of the first, in mm. */
+  const pdfOf = async (c, name) => {
+    const file = path.join(scratch, name);
+    await c.evaluate(`window.__print.pdfTo(${JSON.stringify(file)})`);
+    const text = fs.readFileSync(file, 'latin1');
+    const box = text.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/);
+    return { pages: (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length, size: [box[1], box[2]].map((x) => Math.round((Number(x) / 72) * 25.4)) };
+  };
+  await step('Print in the guide opens the print window with the printers, and its sheets come out page for page', async () => {
+    await js("window.__TAURI_INTERNALS__.invoke('open_doc_window', { name: 'UsersGuide.html', title: 'Guide' })");
+    const guide = await pageAt('doc/UsersGuide.html');
+    await waitFor(() => guide.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('doc-print'))"), 8000);
+    await guide.evaluate("document.getElementById('doc-print').click()");
+    const print = await pageAt('print.html?doc=UsersGuide.html');
+    await made(print);
+    if (process.platform === 'win32') {
+      await waitFor(() => print.evaluate('window.__print.state.printers !== null'), 20000);
+      eq(await print.evaluate("['print-printer', 'print-copies', 'print-collate', 'print-duplex', 'print-pdf', 'print-go'].filter((id) => !document.querySelector(`[data-testid=${id}]`))"), [], 'what a printer offers');
+      const sheets = await print.evaluate('window.__print.sheets()');
+      assert(sheets > 15, `a book: ${sheets}`);
+      eq(await print.evaluate('window.__print.state.cut'), [], 'nothing is cut off');
+      eq(await pdfOf(print, 'guide.pdf'), { pages: sheets, size: [210, 297] }, 'the guide on A4');
+      await print.evaluate("window.__print.change({ perSheet: 2, paper: 'A5' })");
+      await made(print);
+      eq(await pdfOf(print, 'two.pdf'), { pages: Math.ceil(await print.evaluate('window.__print.state.pages.length') / 2), size: [210, 148] }, 'two A5 pages on a sheet turned round');
+      await print.evaluate("window.__print.change({ perSheet: 1, paper: 'A4' })");
+      await made(print);
+    }
+    await print.screenshot(path.join(shots, 'print-guide.png'));
+  });
+  await step('Print in the program shows the window in the same print window, which closes for good', async () => {
+    await js('window.__my3d.hideStart()');
+    await sleep(1500);
+    await js("document.querySelector('[data-testid=print]').click()");
+    const print = await pageAt('print.html?job=');
+    await made(print);
+    eq((await list()).filter((t) => t.url.includes('print.html')).length, 1, 'one print window');
+    const ids = await print.evaluate('window.__print.state.sources.map((s) => s.id)');
+    assert(ids.includes('window') && ids.includes('view-1'), ids.join());
+    await print.evaluate("(() => { const p = window.__print; p.state.wanted.clear(); p.state.wanted.add('window'); p.state.wanted.add('view-1'); p.change({ landscape: true }); })()");
+    await made(print);
+    if (process.platform === 'win32') eq(await pdfOf(print, 'screen.pdf'), { pages: 2, size: [297, 210] }, 'the window and the view on A4 on its side');
+    await print.screenshot(path.join(shots, 'print-screen.png'));
+    await print.evaluate("document.querySelector('[data-testid=print-close]').click()").catch(() => {});
+    await waitFor(async () => !(await targets()).some((url) => url.includes('print.html')), 8000);
+    await js("document.querySelector('[data-testid=print]').click()");
+    await made(await pageAt('print.html?job='));
+  });
   if (process.platform === 'win32') {
     await step('the window cannot be made narrower than the top bar, even by the OS', async () => {
       const need = await js('window.__my3d.minWidth');
       assert(need >= 800, `minimum ${need}`);
       setWindowSizeOS(app.pid, 620, 500);
       await sleep(900);
-      const m = await js(`(() => { const bar = document.querySelector('[data-testid=topbar]'); return { w: innerWidth, h: innerHeight, overflow: bar.scrollWidth - bar.clientWidth, page: document.documentElement.scrollWidth - innerWidth }; })()`);
+      const m = await js(`(() => { const bar = document.querySelector('[data-testid=topbar]'); return { w: innerWidth, h: innerHeight, overflow: bar.scrollWidth - bar.clientWidth, tools: innerWidth - document.querySelector('[data-testid=about]').getBoundingClientRect().right, page: document.documentElement.scrollWidth - innerWidth }; })()`);
       assert(m.w >= need - 1, `width ${m.w} is under ${need}`);
       assert(m.overflow <= 0, `top bar overflow ${m.overflow}`);
+      assert(m.tools >= 0 && m.tools < 12, `the tools of the toolbar end ${m.tools} px before the edge`);
       assert(m.page <= 0, `page scrolls sideways ${m.page}`);
       setWindowSizeOS(app.pid, 1500, 900);
       await sleep(500);
@@ -329,7 +387,7 @@ try {
   await step('AI: choosing one connects through the program, a key is asked for and kept by the system, and a script builds', async () => {
     const ask = (id) => js(`Boolean(window.__my3d.query('[data-testid="${id}"]'))`);
     const press = (id) => js(`window.__my3d.query('[data-testid="${id}"]').click()`);
-    const choose = async (id) => { await press('ai-pick'); await waitFor(() => ask(`ai-pick-${id}`), 4000); await press(`ai-pick-${id}`); };
+    const choose = (id) => js(`void window.__my3d.ai.select('${id}')`);
     const ready = () => waitFor(() => js("window.__my3d.ai.state.status === 'ready'"), 8000);
     await js(`window.__my3d.ai.config({ id: 'ollama' }).url = ${JSON.stringify(aiUrl)}; window.__my3d.ai.config({ id: 'openai' }).url = ${JSON.stringify(`${aiUrl}/v1`)};`);
     await choose('openai');

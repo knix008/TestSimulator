@@ -236,7 +236,7 @@ export function tableTools(ctx) {
     const x = tableX(table);
     const m = usualMargins(table);
     const given = await form({
-      title: t('cmd.tableOptions'), icon: 'tableOptions', width: 520, labelWidth: 210, maxHeight: 460,
+      title: t('cmd.tableOptions'), icon: 'tableOptions', width: 900, labelWidth: 210, columns: 2,
       fields: [
         { id: 'caption', label: t('insp.caption'), icon: 'textTool', type: 'text', value: table.querySelector(':scope > caption')?.textContent ?? '' },
         sel('captionSide', 'tableO.captionSide', 'caption', x.captionSide ?? '', [['', t('tableO.above')], ['bottom', t('tableO.below')]]),

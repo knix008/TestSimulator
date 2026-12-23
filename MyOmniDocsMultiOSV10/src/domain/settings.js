@@ -251,7 +251,7 @@ export function normalizeSettings(raw) {
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
     // (Saved before layout 2 with the old 240 px of the left panel: as wide as the right one now.)
-    leftWidth: (r.panelLayout ?? 1) < 2 && r.leftWidth === 240 ? d.leftWidth : number(r.leftWidth, d.leftWidth, 160, PANEL_MOST),
+    leftWidth: (r.panelLayout ?? 1) < 2 && r.leftWidth === 240 ? d.leftWidth : number(r.leftWidth, d.leftWidth, 240, PANEL_MOST),
     panelLayout: 2,
     rightWidth: number(r.rightWidth, d.rightWidth, 240, PANEL_MOST),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),

@@ -27,7 +27,7 @@ export const PICTURE_STYLES = {
   mirrorSoft: { form: 'round', radius: 8, reflection: 35 },
 };
 
-const SIZE = { width: 620, height: 560 };
+const SIZE = { width: 620, height: 580 };
 export async function openPictureStyles(params) {
   const result = useWindows() ? await runInWindow('picturestyles', params, { title: t('cmd.pictureStyles'), ...SIZE, fixed: true }) : await renderPictureStyles(params);
   return typeof result === 'string' && PICTURE_STYLES[result] ? result : null;

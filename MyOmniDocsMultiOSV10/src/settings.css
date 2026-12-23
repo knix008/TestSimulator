@@ -44,11 +44,10 @@
 html.is-dialog-window, html.is-dialog-window body { background: var(--surface); overflow: hidden; }
 html.is-dialog-window #app { display: none; }
 .dialog-overlay.in-window { inset: 0; display: block; background: none; animation: none; }
-.dialog-overlay.in-window > .dialog.popup { width: 100vw !important; max-height: none; border-radius: 0; box-shadow: none; border: 1px solid var(--border); }
+/* As wide as its window, with no lines down its sides: the window's own edge is enough. */
+.dialog-overlay.in-window > .dialog.popup { width: 100vw !important; max-width: none; max-height: none; border-radius: 0; box-shadow: none; border: 1px solid var(--border); border-inline: 0; }
 .dialog-overlay.in-window > .dialog.popup:not(.fit) { height: 100vh !important; }
 .dialog-overlay.in-window .popup-head { cursor: default; }
-/* The about window has no lines down its sides: the window's own edge is enough. */
-.dialog-overlay.in-window > .dialog.popup[data-dialog="about"] { border-left: 0; border-right: 0; }
 /* The owner window while a dialog window waits: dimmed, a click brings the dialog forward. */
 .window-wait { position: fixed; inset: 0; z-index: 6000; background: color-mix(in srgb, #000 22%, transparent); animation: fade-in 0.12s ease-out; }
 

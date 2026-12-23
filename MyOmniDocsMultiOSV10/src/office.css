@@ -138,7 +138,28 @@
 /* spreadsheet dialogs */
 .dialog-section { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline, var(--border)); font-size: 12px; font-weight: 600; color: var(--muted); }
 .dialog-section:first-child { margin-top: 0; }
-.fc-dialog { max-height: 62vh; overflow: auto; padding-right: 4px; }
+.fc-dialog { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
+.fc-dialog .row { min-height: 34px; }
+.fc-dialog .row-control > :is(select, .icon-select, .stepper, input[type="text"], .fc-sample, .fc-fill) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; max-width: none; }
+.fc-dialog .stepper { display: flex; }
+.fc-dialog .stepper .stepper-value { flex: 1 1 auto; min-width: 0; }
+.fc-dialog .fc-fill > :is(select, .icon-select, .check-chip) { flex: 1 1 auto; min-width: 0; }
+/* Bold, italic, underline, strike: four buttons, pressed in or not. */
+.fc-dialog .row-control > .check-chip { position: relative; box-sizing: border-box; flex: 1 1 0; min-width: 0; height: 28px; justify-content: center; padding: 0; border-radius: 7px; cursor: pointer; }
+.fc-dialog .row-control > .check-chip > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.fc-dialog .row-control > .check-chip:hover { background: var(--hover); }
+.fc-dialog .row-control > .check-chip:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.fc-dialog .row-control > .check-chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fc-dialog .row-control:has(> .check-chip) { gap: 4px; }
+/* Forms in columns: lists and number fields as wide as their column. */
+.dialog .form-columns .row-control > :is(select, .icon-select, .stepper) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; max-width: none; }
+.dialog .form-columns .stepper { display: flex; }
+.dialog .form-columns .stepper .stepper-value.stepper-value { flex: 1 1 auto; width: 40px; min-width: 0; }
+/* A long name in a form takes a second line instead of being cut off. */
+.dialog .form-rows .row-label { white-space: normal; line-height: 1.2; }
+.dialog .form-rows .row-label > span { overflow: visible; text-overflow: clip; white-space: normal; }
+@media (max-width: 900px) { .fc-dialog { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .fc-dialog { grid-template-columns: minmax(0, 1fr); } }
 .fc-sample { display: flex; align-items: center; min-height: 30px; padding: 4px 10px; border: 1px dashed var(--border); border-radius: 4px; background: #fff; color: #111; }
 .fc-fill { display: flex; align-items: center; gap: 8px; }
 .fn-dialog { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; height: 380px; }

@@ -648,6 +648,8 @@ export function fileMenuItems(app) {
     null,
     entry('wm.save'), entry('wm.save_as'), ...app.fileRows.save(),
     null,
+    { ...entry('wm.print'), testid: 'menu-print' },
+    null,
     entry('wm.link'), entry('wm.append'), ...(app.doc.libraries?.length ? [entry('wm.lib_reload', {}, t('Reload Libraries', '라이브러리 다시 읽기'))] : []), app.fileRows.external(),
     { label: t('Startup Scene', '시작 장면'), icon: 'home', testid: 'menu-startup', items: [entry('wm.save_homefile'), entry('wm.read_factory_settings')] },
     { label: t('Samples...', '샘플...'), icon: 'open', testid: 'menu-samples', onClick: () => app.openSamples() },

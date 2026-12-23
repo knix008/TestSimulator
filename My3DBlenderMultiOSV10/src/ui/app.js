@@ -34,7 +34,8 @@ import { connectWindow, openKeymapWindow, registerWindowUi, themePage } from './
 import { followHeld } from './livesculpt.js';
 import { createLive } from './liveupdate.js';
 import { modeOfDoc } from '../core/brushes.js';
-import { closeArea, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
+import { bottomCuts, closeArea, ensureBottom, leaves, moveEdge, parentOf, splitArea as cutArea } from '../core/areas.js';
+import { connectPrinting } from './printui.js';
 import { closeMenus, menuOpen, menuTitle, openMenu, openMenuBelow } from './menus.js';
 import { createTutorial } from './tutorial.js';
 import { TUTORIAL_PICTURE } from '../core/tutorial.js';
@@ -47,8 +48,8 @@ import { registerLibraryUI } from './libraryui.js';
 import { registerUiOps, fileMenuItems, loadProjectText, recentFiles, setRecentFiles, setRecentLimit } from './uiops.js';
 import { createAi } from './ai.js';
 import { createAiPanel } from './aipanel.js';
-import { button, numField, panel, row, select, toggle } from './widgets.js';
-import { mousePage, navigationPage, statusMouseHints } from './mouseprefs.js';
+import { foldButton, button, numField, panel, row, select, toggle } from './widgets.js';
+import { mousePage, navigationPage, statusMouseHints, stylePage } from './mouseprefs.js';
 import { MOUSE_DEFAULTS, migrateMouse } from '../core/mouse.js';
 import { normalizeAi } from '../ai/providers.js';
 
@@ -65,6 +66,7 @@ import { BUILTIN_ADDONS, addonFromFile, addonInfo, addonOperators, disableAddon,
 import { applyKeymap, comboFromEvent, lookupKey } from '../core/keymap.js';
 import { itemFor } from '../core/keyconfig.js';
 import { usePackedFonts } from '../core/docfiles.js';
+import { applyInstallLanguage, applyInstallReset } from '../core/newinstall.js';
 
 export const EDITORS = {
   view3d: { en: '3D Viewport', ko: '3D 뷰포트', icon: 'ed-view3d', create: createView3D },
@@ -98,7 +100,13 @@ function loadSettings() {
 
 export function createApp(rootEl) {
   const settings = loadSettings();
+  const reset = applyInstallReset(settings, window.__MY3DBLENDER_INSTALL_RESET__, defaults(), window.sessionStorage);
+  if (reset) migrateMouse(settings);
+  if (applyInstallLanguage(settings, window.__MY3DBLENDER_INSTALL_LANGUAGE__, window.sessionStorage) || reset) {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage full or off: this run only */ }
+  }
   setLanguage(settings.language);
+  document.documentElement.lang = getLanguage();
   /** The scene a new file starts from: the user's own when one was saved, else the one this program comes with. */
   const startupScene = () => {
     try { const text = localStorage.getItem(STARTUP_KEY); if (text) return deserialize(text); } catch { /* an unreadable one is as none */ }
@@ -403,7 +411,8 @@ export function createApp(rootEl) {
     mounted.push({ type: node.editor, instance, area, root, window: building });
     app.screens?.dress(root, node, building);
     instance.header?.(header);
-    if (inSide) header.append(h('button', { type: 'button', className: 'side-fold area-fold', title: t('Collapse this column', '이 열 접기'), dataset: { testid: `side-collapse-${node.editor}` }, onClick: () => foldSide(true) }, icon('right', 11)));
+    if (inSide) header.append(foldButton({ side: 'right', className: 'area-fold', title: t('Collapse this column', '이 열 접기'), testid: `side-collapse-${node.editor}`, onToggle: () => foldSide(true) }));
+    else if (isBottomArea(node)) header.append(foldButton({ side: 'bottom', className: 'area-fold', title: t('Collapse the bottom panel', '아래 패널 접기'), testid: `bottom-collapse-${node.editor}`, onToggle: () => foldBottom(true) }));
     watchHeader(header);
     root.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.area-header') && !e.target.closest('input, select')) {
@@ -461,16 +470,53 @@ export function createApp(rootEl) {
     buildScreen();
     app.invalidate();
   };
+  /** The cuts with a panel at the bottom, beside the column at the right; none while one area fills the window. */
+  const bottoms = () => { const root = tree(); return maximized || building ? [] : bottomCuts(sideRoot() ? root.a : root); };
+  /** Does this area carry the button of the bottom panel: the one at its top right? */
+  function isBottomArea(node) {
+    const corner = (n) => (n.split ? corner(n.split === 'h' ? n.b : n.a) : n);
+    return bottoms().some((cut) => corner(cut.b) === node);
+  }
+  const foldBottom = (closed) => {
+    const cuts = bottoms();
+    if (!cuts.length) return;
+    for (const cut of cuts) cut.bottomCollapsed = closed;
+    activeArea = null;
+    buildScreen();
+    app.invalidate();
+  };
+  /** The three buttons left of Minimize: each says and shows whether its panel is open. */
+  function syncFolds() {
+    const covered = startScreen.isOpen();
+    const show = (button2, there, folded, close, open) => {
+      button2.disabled = covered || !there;
+      button2.classList.toggle('folded', Boolean(folded) || !there);
+      button2.title = folded ? open : close;
+      button2.setAttribute('aria-pressed', String(there && !folded));
+    };
+    const cuts = bottoms();
+    show(foldLeftButton, Boolean(library), settings.libraryCollapsed, t('Collapse the left panel', '왼쪽 패널 접기'), t('Expand the left panel', '왼쪽 패널 펼치기'));
+    show(foldBottomButton, cuts.length > 0, cuts.length > 0 && cuts.every((cut) => cut.bottomCollapsed), t('Collapse the bottom panel', '아래 패널 접기'), t('Expand the bottom panel', '아래 패널 펼치기'));
+    show(foldRightButton, Boolean(sideRoot()), sideRoot()?.sideCollapsed, t('Collapse the right panel', '오른쪽 패널 접기'), t('Expand the right panel', '오른쪽 패널 펼치기'));
+  }
+  app.syncFolds = () => syncFolds();
   const leafEditors = (tree) => (tree.split ? [...leafEditors(tree.a), ...leafEditors(tree.b)] : [tree.editor]);
 
   function buildNode(node) {
     if (!node.split) return buildArea(node);
     if (node === sideRoot() && node.sideCollapsed) {
       const strip = h('div', { className: 'side-strip', dataset: { testid: 'side-strip' } },
-        h('button', { type: 'button', className: 'side-fold', title: t('Expand this column', '이 열 펼치기'), dataset: { testid: 'side-expand' }, onClick: () => foldSide(false) }, icon('left', 11)),
+        foldButton({ side: 'right', folded: true, title: t('Expand this column', '이 열 펼치기'), testid: 'side-expand', onToggle: () => foldSide(false) }),
         leafEditors(node.b).map((key) => { const spec = EDITORS[key] ?? EDITORS.info; return h('button', { type: 'button', className: 'side-strip-icon', title: nameOf(spec), onClick: () => foldSide(false) }, icon(spec.icon, 15)); }));
       const pane = h('div', { className: 'pane', style: { flex: '1 1 0' } }, buildNode(node.a));
       return h('div', { className: 'split h' }, pane, strip);
+    }
+    if (node.bottomCollapsed && bottoms().includes(node)) {
+      const strip = h('div', { className: 'side-strip bottom', dataset: { testid: 'bottom-strip' } },
+        leafEditors(node.b).map((key) => { const spec = EDITORS[key] ?? EDITORS.info; return h('button', { type: 'button', className: 'side-strip-icon named', title: nameOf(spec), onClick: () => foldBottom(false) }, icon(spec.icon, 14), h('span', null, nameOf(spec))); }),
+        h('span', { className: 'strip-fill' }),
+        foldButton({ side: 'bottom', folded: true, title: t('Expand the bottom panel', '아래 패널 펼치기'), testid: 'bottom-expand', onToggle: () => foldBottom(false) }));
+      return h('div', { className: 'split v' }, h('div', { className: 'pane', style: { flex: '1 1 0' } }, buildNode(node.a)), strip);
     }
     const el = h('div', { className: `split ${node.split}` });
     const [paneA, paneB] = [h('div', { className: 'pane' }), h('div', { className: 'pane' })];
@@ -511,9 +557,11 @@ export function createApp(rootEl) {
   function buildScreen() {
     disposeEditors();
     building = null;
+    if (!maximized) ensureBottom(tree(), true);
     screen.classList.toggle('bare', Boolean(maximized?.bare));
     screen.replaceChildren(buildNode(maximized ?? tree()));
     if (!activeArea && mounted[0]) app.setActiveArea(mounted.find((e) => e.type === 'view3d')?.area ?? mounted[0].area);
+    syncFolds();
   }
 
   function buildWindow(w) {
@@ -579,6 +627,7 @@ export function createApp(rootEl) {
     { label: t('Toggle Maximize Area', '영역 최대화 전환'), icon: 'maximize2', shortcut: 'Ctrl Space', onClick: () => { const area = activeArea ?? mounted[0]?.area; if (area) toggleMaximize(maximized ?? area); } },
     { label: t('Reset This Workspace Layout', '이 워크스페이스 배치 초기화'), icon: 'restore', onClick: () => { workspaces.reset(workspaces.byId(workspaceId)); maximized = null; buildScreen(); app.invalidate(); } },
     ...app.screens.windowRows(),
+    { label: t('AI Assistant', 'AI 도우미'), icon: 'ai', checked: Boolean(settings.aiOpen), testid: 'menu-assistant', onClick: () => app.toggleAssistant() },
     null,
     { label: t('Toggle Full Screen', '전체 화면 전환'), icon: 'fullscreen', shortcut: 'F11', onClick: () => toggleFullscreen() },
     ...app.screens.pictureRows(),
@@ -624,12 +673,24 @@ export function createApp(rootEl) {
   const nextTheme = h('button', { type: 'button', className: 'top-btn', dataset: { testid: 'theme-next' }, onClick: () => { const i = THEMES.findIndex((x) => x.id === settings.theme); settings.theme = THEMES[(i + 1) % THEMES.length].id; saveSettings(); applyTheme(); } }, icon('palette', 15));
   const settingsButton = h('button', { type: 'button', className: 'top-btn', dataset: { testid: 'settings' }, onClick: () => openSettings() }, icon('settings', 15));
   const aboutButton = h('button', { type: 'button', className: 'top-btn', dataset: { testid: 'about' }, onClick: () => openAbout() }, aboutMark());
+  const foldControl = (side, onClick) => h('button', { type: 'button', className: 'top-btn fold-btn', dataset: { testid: `fold-${side}` }, onClick }, icon(`panel-${side}`, 16));
+  const foldLeftButton = foldControl('left', () => { library.root.fold(!settings.libraryCollapsed); });
+  const foldBottomButton = foldControl('bottom', () => foldBottom(!bottoms().every((cut) => cut.bottomCollapsed)));
+  const foldRightButton = foldControl('right', () => foldSide(!sideRoot()?.sideCollapsed));
+  // The buttons at the right end of the toolbar, the row of the workspaces.
+  const barTools = h('span', { className: 'top-tools bar-tools', dataset: { testid: 'bar-tools' } }, sceneButton, nextTheme, themeButton, flagButton, settingsButton, aboutButton);
+  wsBar.append(h('span', { className: 'top-spacer' }), barTools);
+  new ResizeObserver(() => app.screens.fitWorkspaceBar()).observe(wsBar);
   const maxBtn = h('button', { type: 'button', className: 'win-btn', onClick: () => windowAction('toggleMaximize') }, icon('maximize', 12));
   const brandName = h('span', null);
   const brand = h('span', { className: 'brand', dataset: { testid: 'brand' } }, h('img', { src: './icon.png', alt: '' }), brandName);
   const startToggle = h('button', { type: 'button', className: 'start-toggle', dataset: { testid: 'start-toggle' }, onClick: () => { if (startScreen.isOpen()) app.hideStart(); else app.showStart(); } });
 
+  const printButton = h('button', { type: 'button', className: 'menu-title print-btn', dataset: { testid: 'print' }, onClick: () => app.op('wm.print') });
+
   function buildTopbar() {
+    printButton.replaceChildren(icon('print', 14), h('span', null, t('Print', '인쇄')));
+    printButton.title = `${t('Print', '인쇄')} (Ctrl Alt P)`;
     brandName.replaceChildren('My3DBlender ', h('small', null, `v${__APP_VERSION__}`));
     startToggle.replaceChildren(icon('home', 14), h('span', null, t('Start', '시작')));
     startToggle.title = t('Start screen', '시작 화면');
@@ -639,7 +700,6 @@ export function createApp(rootEl) {
     nextTheme.title = t('Next theme', '다음 테마');
     settingsButton.title = t('Preferences', '환경 설정');
     aboutButton.title = t('About', '정보');
-    app.ai.syncButton();
     const theme = app.themeOf(settings.theme);
     themeButton.replaceChildren(themeSwatch(theme, 13), h('span', null, nameOfTheme(theme)), icon('down', 9));
     themeButton.title = t('Theme', '테마');
@@ -648,21 +708,23 @@ export function createApp(rootEl) {
       brand,
       startToggle,
       menuTitle(t('File', '파일'), () => fileMenuItems(app), 'menu-file', 'open', '#f59e0b'),
+      printButton,
       menuTitle(t('Edit', '편집'), editItems, 'menu-edit', 'pencil', '#22c55e'),
       menuTitle(t('Render', '렌더'), renderItems, 'menu-render', 'camera-render', '#ef4444'),
       menuTitle(t('Window', '창'), windowItems, 'menu-window', 'split-v', '#14b8a6'),
       menuTitle(t('Help', '도움말'), helpItems, 'menu-help', 'help', '#3b82f6'),
       h('span', { className: 'top-spacer' }),
-      h('span', { className: 'top-tools' }, app.ai.button, sceneButton, flagButton, nextTheme, themeButton, settingsButton, aboutButton),
+      h('span', { className: 'top-tools', dataset: { testid: 'panel-folds' } }, foldLeftButton, foldBottomButton, foldRightButton),
       isTauri ? h('button', { type: 'button', className: 'win-btn', title: t('Minimize', '최소화'), onClick: () => windowAction('minimize') }, icon('minimize', 12)) : null,
       isTauri ? maxBtn : null,
       isTauri ? h('button', { type: 'button', className: 'win-btn close', title: t('Close', '닫기'), dataset: { testid: 'win-close' }, onClick: () => requestClose() }, icon('close', 12)) : null,
     );
+    syncFolds();
     updateMinWidth();
   }
   const nameOfTheme = (theme) => theme.name[getLanguage()] ?? theme.name.en;
 
-  /** The narrowest the window may get: every button in the top bar must stay fully visible. */
+  /** The narrowest the window may get: every button in the title bar and the toolbar must stay fully visible. */
   const measureTopBar = () => {
     const bar = getComputedStyle(topbar);
     let width = parseFloat(bar.paddingLeft) + parseFloat(bar.paddingRight) + parseFloat(bar.columnGap || 0) * (topbar.children.length - 1);
@@ -671,8 +733,8 @@ export function createApp(rootEl) {
       const style = getComputedStyle(child);
       width += child.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
     }
-    // The tabs have their own row: the wider of the two sets the limit.
-    return Math.ceil(Math.max(width, app.screens.tabsWidth() + 12) + 2);
+    // The toolbar with the tabs is the other row: the wider of the two sets the limit, and the columns at the sides need room to show their headers whole.
+    return Math.ceil(Math.max(width, app.screens.barWidth(), 1198) + 2);
   };
   let measuringWidth = false;
   /** The narrowest the window may get: every button stays visible in either language, so that switching language leaves the window as it is. */
@@ -891,12 +953,13 @@ export function createApp(rootEl) {
         check(t('Show names in the toolbar', '도구 모음에 이름 표시'), 'toolLabels'),
         number(t('Transform Gizmo Size', '변형 기즈모 크기'), 'gizmoSize', 80, 30, 200, 10, '%'),
       ]],
+      ['controls', 'orbit', t('Control Style', '조작 방식'), [stylePage(settings, mouseChanged)]],
       ['mouse', 'mouse', t('Mouse and Selection', '마우스와 선택'), [mousePage(settings, mouseChanged)]],
-      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), navigationPage(settings, mouseChanged)],
+      ['navigation', 'tool-rotate', t('Navigation', '화면 조작'), [navigationPage(settings, mouseChanged)]],
       ['ai', 'ai', t('AI', 'AI'), [app.ai.settingsPage()]],
       ['start', 'home', t('Start and Tutorial', '시작과 튜토리얼'), [
         check(t('Show the start screen at startup', '시작할 때 시작 화면 표시'), 'showStart'),
-        check(t('Ask about the tutorial at startup', '시작할 때 튜토리얼 실행 묻기'), 'askTutorial'),
+        check(t('Ask about the tutorial on the start screen at startup', '시작할 때 시작 화면에서 튜토리얼 실행 묻기'), 'askTutorial'),
         row(t('New Scene', '새 장면'), h('div', { className: 'btn-row pref-buttons' },
           button(t('Use Current Scene', '현재 장면 사용'), () => app.op('wm.save_homefile'), { testid: 'pref-startup-save', title: t('New files start from the scene open now', '새 파일이 지금 열린 장면으로 시작합니다') }),
           button(t('Factory Scene', '기본 장면으로'), () => app.op('wm.read_factory_settings'), { testid: 'pref-startup-factory', title: t('New files start from the scene this program comes with', '새 파일이 프로그램의 기본 장면으로 시작합니다') }))),
@@ -1051,7 +1114,10 @@ export function createApp(rootEl) {
     return row(label, main ? h('span', { className: 'font-row' }, pick, open) : pick);
   };
   /** Asked at startup: a tutorial for those who want one, and the choice not to be asked again. */
+  /** Asks whether to run the tutorial: only over the start screen, and leaving that closes the question (hideStart). */
+  let tutorialAsk = null;
   app.askTutorial = () => {
+    if (!startScreen.isOpen()) return;
     const opened = openDialog({
       id: 'tutorial-ask', title: t('Tutorial', '튜토리얼'), icon: 'tutorial', width: 640, height: 298,
       body: h('div', { className: 'tutorial-ask', dataset: { testid: 'tutorial-ask' } },
@@ -1073,6 +1139,7 @@ export function createApp(rootEl) {
         button(t('Later', '나중에'), () => opened.then((d) => d?.close()), { testid: 'tutorial-ask-later' }),
       ],
     });
+    tutorialAsk = opened;
   };
 
   const allAddons = () => [...BUILTIN_ADDONS, ...(settings.addons.user ?? [])];
@@ -1276,6 +1343,7 @@ export function createApp(rootEl) {
     factoryText: () => serialize(createDefaultScene()), keptSettings: () => (localStorage.getItem(SETTINGS_KEY) ? loadSettings() : null), factorySettings: defaults,
     openSearch: (what) => openSearch(what), requestClose: () => requestClose(), openAbout: () => openAbout(), openDoc: (base) => openDoc(base), openSettings: (page) => openSettings(page), restoreSettings: (next) => { Object.assign(settings, next); setLanguage(settings.language); applyKeymap(settings.keymap); applyTheme(); applyPreferences(); rebuildChrome(); } });
   registerUiOps(app);
+  connectPrinting(app, { appEl, editors: EDITORS, startOpen: () => startScreen.isOpen(), inTurn });
   registerLibraryUI(app);
   app.python = registerPythonUI(app);
   registerWindowUi(app);
@@ -1326,12 +1394,16 @@ export function createApp(rootEl) {
     startToggle.classList.add('active');
     if (startScreen.isOpen()) return;
     startScreen.show();
+    syncFolds();
     if (!still && settings.startChangeBack !== false) playChange(screenWrap, workArea, startScreen.root, { ...changeOf(settings), back: true });
   };
   app.hideStart = () => {
     startToggle.classList.remove('active');
     if (!startScreen.isOpen()) return;
+    tutorialAsk?.then((d) => d?.close());
+    tutorialAsk = null;
     startScreen.leave();
+    syncFolds();
     app.requestFrame();
     app.invalidate();
     const change = changeOf(settings);
@@ -1378,15 +1450,16 @@ export function createApp(rootEl) {
   if (isTauri && (settings.uiScale ?? 1) !== 1) setUiZoom(settings.uiScale).then(() => updateMinWidth());
   applyPreferences();
   if (settings.showStart !== false) app.showStart({ still: true });
-  if (settings.askTutorial !== false) app.askTutorial();
+  const askAtStart = () => { if (settings.askTutorial !== false) app.askTutorial(); };
 
   if (isTauri) {
     onCloseRequested(() => requestClose());
     onMaximizedChange((isMax) => maxBtn.replaceChildren(icon(isMax ? 'restore' : 'maximize', 12)));
     startupFiles().then(async (files) => {
-      if (files[0]) { await loadProjectText(app, files[0]); app.hideStart(); }
+      if (files[0]) { await loadProjectText(app, files[0]); app.hideStart(); } else askAtStart();
     });
   } else {
+    askAtStart();
     onCloseRequested((asking) => asking && app.isDirty());
   }
   requestAnimationFrame(() => requestAnimationFrame(() => windowReady()));

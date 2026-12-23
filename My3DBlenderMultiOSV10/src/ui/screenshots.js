@@ -32,7 +32,7 @@ export async function pictureOf(el) {
   const shell = doc.createElement('div');
   const app = el.closest('.app');
   if (app && app !== el) { shell.className = app.className; shell.style.cssText = app.style.cssText; for (const [k, v] of Object.entries(app.dataset)) shell.dataset[k] = v; }
-  Object.assign(shell.style, { position: 'relative', display: 'flex', width: `${box.width}px`, height: `${box.height}px`, minWidth: '0', overflow: 'hidden' });
+  Object.assign(shell.style, { position: 'relative', display: 'flex', width: `${box.width}px`, height: `${box.height}px`, minWidth: '0', overflow: 'hidden', colorScheme: doc.defaultView.getComputedStyle(doc.documentElement).colorScheme });
   Object.assign(copy.style, { width: `${box.width}px`, height: `${box.height}px`, flex: 'none' });
   const style = doc.createElement('style');
   style.textContent = css;

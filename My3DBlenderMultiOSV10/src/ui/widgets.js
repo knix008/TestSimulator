@@ -133,12 +133,16 @@ export function panel(id, title, children, { actions = null, closed = false, ico
 export const emptyNote = (text) => h('div', { className: 'empty-note' }, text);
 export const noteLine = (text) => h('div', { className: 'note-line' }, text ?? t('', ''));
 
-/** The heading of a side panel. The arrow points the way the panel will go. */
+/** The button that folds a panel at one side ('left', 'bottom', 'right'): the same picture as in the title bar, its side filled while the panel is open. */
+export function foldButton({ side, folded, title, testid, onToggle, className = '' }) {
+  return h('button', { type: 'button', className: `side-fold${folded ? ' folded' : ''}${className ? ` ${className}` : ''}`, title, dataset: testid ? { testid } : undefined, onClick: onToggle }, icon(`panel-${side}`, 15));
+}
+
+/** The heading of a side panel. */
 export function sideHead({ icon: name, title, side = 'right', collapsed = false, onToggle, testid }) {
-  const arrow = (side === 'right') === collapsed ? 'left' : 'right';
   const label = collapsed ? t('Expand', '펼치기') : t('Collapse', '접기');
   return h('div', { className: 'side-head' }, icon(name, 14), h('span', { className: 'side-title' }, title),
-    h('button', { type: 'button', className: 'side-fold', title: `${label}: ${title}`, dataset: testid ? { testid } : undefined, onClick: onToggle }, icon(arrow, 11)));
+    foldButton({ side, folded: collapsed, title: `${label}: ${title}`, testid, onToggle }));
 }
 
 /** Wraps a panel's content with that heading. `store` remembers whether it is folded. */
@@ -148,8 +152,9 @@ export function sidePanel({ id, side = 'right', icon: name, title, body, store, 
   const sync = () => {
     const collapsed = Boolean(store[`${id}Collapsed`]);
     root.classList.toggle('collapsed', collapsed);
-    root.replaceChildren(sideHead({ icon: name, title: title(), side, collapsed, testid: `side-fold-${id}`, onToggle: () => { store[`${id}Collapsed`] = !collapsed; sync(); onChange?.(); } }), body);
+    root.replaceChildren(sideHead({ icon: name, title: title(), side, collapsed, testid: `side-fold-${id}`, onToggle: () => root.fold(!collapsed) }), body);
   };
+  root.fold = (collapsed) => { store[`${id}Collapsed`] = collapsed; sync(); onChange?.(); };
   sync();
   return root;
 }

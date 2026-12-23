@@ -94,9 +94,25 @@ function boxOf(tree, node, box = { x: 0, y: 0, w: 1, h: 1 }) {
   const [a, b] = tree.split === 'h' ? [{ ...box, w: box.w * tree.ratio }, { ...box, x: box.x + box.w * tree.ratio, w: box.w * (1 - tree.ratio) }] : [{ ...box, h: box.h * tree.ratio }, { ...box, y: box.y + box.h * tree.ratio, h: box.h * (1 - tree.ratio) }];
   return boxOf(tree.a, node, a) ?? boxOf(tree.b, node, b);
 }
+/** The cuts of a screen that have a panel at the bottom: of the tree itself, or of each of the columns side by side in it. Four views (`quad`) are one thing. */
+export function bottomCuts(tree) {
+  if (!tree?.split || tree.quad) return [];
+  return tree.split === 'v' ? [tree] : [...bottomCuts(tree.a), ...bottomCuts(tree.b)];
+}
+/**
+ * Every screen has a panel at the bottom: one without gets the timeline there, beside the column at the right. `folded`: as a strip only, for a screen
+ * whose panel the user has just taken away. Says whether it was missing.
+ */
+export function ensureBottom(tree, folded = false) {
+  const beside = tree.split === 'h';
+  if (bottomCuts(beside ? tree.a : tree).length) return false;
+  const under = (a) => ({ split: 'v', ratio: 0.8, ...(folded ? { bottomCollapsed: true } : {}), a, b: { editor: 'timeline' } });
+  if (beside) tree.a = under(tree.a); else become(tree, under({ ...tree }));
+  return true;
+}
 /** Plain data of a screen, for files. */
 export function plainScreen(n) {
-  if (n.split) return { split: n.split, ratio: n.ratio, ...(n.sideCollapsed ? { sideCollapsed: true } : {}), ...(n.quad ? { quad: n.quad } : {}), a: plainScreen(n.a), b: plainScreen(n.b) };
+  if (n.split) return { split: n.split, ratio: n.ratio, ...(n.sideCollapsed ? { sideCollapsed: true } : {}), ...(n.bottomCollapsed ? { bottomCollapsed: true } : {}), ...(n.quad ? { quad: n.quad } : {}), a: plainScreen(n.a), b: plainScreen(n.b) };
   const keep = (x) => { try { const s = JSON.stringify(x, (k, v) => (k[0] === '_' || typeof v === 'function' ? undefined : v)); return s === undefined || s.length > 20000 ? undefined : JSON.parse(s); } catch { return undefined; } };
   const { editor, state, ...rest } = n;
   const out = { editor };

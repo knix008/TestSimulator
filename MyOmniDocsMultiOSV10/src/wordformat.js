@@ -57,7 +57,7 @@ export function wordFormat(ctx) {
   async function ask(params) {
     ctx.rememberRange();
     const range = ctx.lastRange()?.cloneRange() ?? null;
-    const values = await formDialog({ maxHeight: 560, ...params });
+    const values = await formDialog({ ...(params.columns ? {} : { maxHeight: 560 }), ...params });
     if (range?.startContainer.isConnected) {
       fmt.editableRoot(range.startContainer)?.focus({ preventScroll: true });
       const sel = getSelection();
@@ -129,7 +129,7 @@ export function wordFormat(ctx) {
     const now = lettersOf();
     const before = { ...now, frameStyle: now.frame.style, frameWidth: now.frame.width, frameColor: now.frame.style ? now.frame.color : '' };
     values ??= await ask({
-      title: t('cmd.letterShape'), icon: 'letterShape', width: 880, labelWidth: 160, columns: 2, note: t('fx.letterNote'),
+      title: t('cmd.letterShape'), icon: 'letterShape', width: 1160, labelWidth: 150, columns: 3, note: t('fx.letterNote'),
       fields: [
         head('letters', 'font'),
         select('font', 'fx.latinFont', 'font', now.font, fontOptions(t('fx.styleFont'))),
@@ -181,7 +181,7 @@ export function wordFormat(ctx) {
     if (!now) return false;
     const before = { ...now, outline: String(now.outline), ...Object.fromEntries(SIDES.map((s, i) => [edge(s), now.sides[i]])), borderColor: now.borderStyle ? now.borderColor : '' };
     values ??= await ask({
-      title: t('cmd.paraShape'), icon: 'paraShape', width: 880, labelWidth: 170, columns: 2, note: t('fx.paraNote'),
+      title: t('cmd.paraShape'), icon: 'paraShape', width: 1160, labelWidth: 150, columns: 3, note: t('fx.paraNote'),
       fields: [
         head('places', 'indentMore'),
         select('align', 'insp.align', 'textAlignLeft', now.align, named('fx.align', ['left', 'center', 'right', 'justify', 'distribute', 'divide'])),

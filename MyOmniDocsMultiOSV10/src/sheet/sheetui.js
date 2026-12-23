@@ -448,36 +448,41 @@ export function sheetKind(app) {
     const numId = numFormatId(st.numFmt);
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
     const sample = cell && typeof cell.v === 'number' ? cell.v : 1234.5678;
-    const rows = [
-      `<h4 class="dialog-section" ${focus === 'number' ? 'data-focus' : ''}>${icon('shNumber')}${escapeHtml(t('sheet.fmt.number'))}</h4>`,
-      formRow('shNumber', t('sheet.fmt.category'), `<select data-fc="cat">${[...NUM_FORMATS().map(([id]) => opt(id, t(`sheet.num.${id}`), numId)), opt('custom', t('sheet.num.custom'), numId)].join('')}</select>`),
-      formRow('edit', t('sheet.fmt.code'), `<input type="text" data-fc="code" value="${escapeHtml(st.numFmt ?? 'General')}" spellcheck="false"/>`),
-      formRow('eye', t('sheet.fmt.sample'), '<output data-fc="sample" class="fc-sample"></output>'),
-      `<h4 class="dialog-section">${icon('textAlignCenter')}${escapeHtml(t('sheet.fmt.alignment'))}</h4>`,
-      formRow('textAlignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${H_ALIGNS.map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
-      formRow('valignMiddle', t('sheet.fmt.vAlign'), `<select data-fc="vAlign">${V_ALIGNS.map((id) => opt(id, t(`sheet.v.${id}`), st.vAlign ?? 'bottom')).join('')}</select>`),
-      formRow('shWrap', t('sheet.wrap'), `<label class="switch-wrap"><input type="checkbox" data-fc="wrap" ${st.wrap ? 'checked' : ''}/><span class="switch"></span></label>`),
-      formRow('indentMore', t('sheet.fmt.indent'), `<input type="number" data-fc="indent" min="0" max="15" step="1" value="${st.indent ?? 0}"/>`),
-      formRow('rotateRight', t('sheet.fmt.rotate'), `<input type="number" data-fc="rotate" min="-90" max="90" step="5" value="${st.rotate === 255 ? 0 : st.rotate ?? 0}" data-unit="°"/>`),
-      ...more.align,
-      `<h4 class="dialog-section">${icon('font')}${escapeHtml(t('sheet.fmt.font'))}</h4>`,
-      formRow('font', t('sheet.fmt.fontName'), `<select data-fc="font">${[...new Set([st.font ?? 'Malgun Gothic', ...fonts])].map((f) => opt(f, f, st.font ?? 'Malgun Gothic')).join('')}</select>`),
-      formRow('fontUp', t('sheet.fmt.size'), `<input type="number" data-fc="size" min="1" max="409" step="0.5" value="${st.size ?? 11}" data-unit="pt"/>`),
-      formRow('bold', t('sheet.fmt.style'), ['bold', 'italic', 'underline', 'strike'].map((k) => `<label class="check-chip"><input type="checkbox" data-fc="${k}" ${st[k] ? 'checked' : ''}/>${icon(k)}</label>`).join('')),
-      ...more.font,
-      formRow('textColor', t('sheet.fmt.color'), `<input type="color" data-fc="color" value="${st.color ?? '#000000'}"/>`),
-      `<h4 class="dialog-section" ${focus === 'border' ? 'data-focus' : ''}>${icon('tableBorders')}${escapeHtml(t('sheet.fmt.borderFill'))}</h4>`,
-      formRow('fillColor', t('sheet.fillColor'), `<span class="fc-fill"><label class="check-chip"><input type="checkbox" data-fc="hasFill" ${st.fill ? 'checked' : ''}/>${escapeHtml(t('sheet.fmt.useFill'))}</label><input type="color" data-fc="fill" value="${st.fill ?? '#ffff00'}"/></span>`),
-      ...more.fill,
-      formRow('tableBorders', t('sheet.fmt.borderPreset'), `<select data-fc="border">${opt('', t('sheet.fmt.keepBorder'), '')}${BORDER_PRESETS.map(([id]) => opt(id, t(`sheet.border.${id}`), '')).join('')}</select>`),
-      formRow('lineWeight', t('sheet.fmt.borderStyle'), `<select data-fc="borderStyle">${LINE_STYLES.map((id) => opt(id, t(`sheet.line.${id}`), 'thin')).join('')}</select>`),
-      formRow('lineColor', t('sheet.fmt.borderColor'), '<input type="color" data-fc="borderColor" value="#000000"/>'),
-      `<h4 class="dialog-section" ${focus === 'protection' ? 'data-focus' : ''}>${icon('shLockCell')}${escapeHtml(t('sheet.fmt.protection'))}</h4>`,
-      formRow('shLockCell', t('sheet.fmt.locked'), `<label class="switch-wrap"><input type="checkbox" data-fc="locked" ${st.locked === false ? '' : 'checked'}/><span class="switch"></span></label>`),
-      formRow('eye', t('sheet.fmt.hidden'), `<label class="switch-wrap"><input type="checkbox" data-fc="hidden" ${st.hidden ? 'checked' : ''}/><span class="switch"></span></label>`),
+    // Three columns, so that every setting is seen at once with no scroll bar.
+    const columns = [
+      [
+        `<h4 class="dialog-section" ${focus === 'number' ? 'data-focus' : ''}>${icon('shNumber')}${escapeHtml(t('sheet.fmt.number'))}</h4>`,
+        formRow('shNumber', t('sheet.fmt.category'), `<select data-fc="cat">${[...NUM_FORMATS().map(([id]) => opt(id, t(`sheet.num.${id}`), numId)), opt('custom', t('sheet.num.custom'), numId)].join('')}</select>`),
+        formRow('edit', t('sheet.fmt.code'), `<input type="text" data-fc="code" value="${escapeHtml(st.numFmt ?? 'General')}" spellcheck="false"/>`),
+        formRow('eye', t('sheet.fmt.sample'), '<output data-fc="sample" class="fc-sample"></output>'),
+        `<h4 class="dialog-section">${icon('font')}${escapeHtml(t('sheet.fmt.font'))}</h4>`,
+        formRow('font', t('sheet.fmt.fontName'), `<select data-fc="font">${[...new Set([st.font ?? 'Malgun Gothic', ...fonts])].map((f) => opt(f, f, st.font ?? 'Malgun Gothic')).join('')}</select>`),
+        formRow('fontUp', t('sheet.fmt.size'), `<input type="number" data-fc="size" min="1" max="409" step="0.5" value="${st.size ?? 11}" data-unit="pt"/>`),
+        formRow('bold', t('sheet.fmt.style'), ['bold', 'italic', 'underline', 'strike'].map((k) => `<label class="check-chip" title="${escapeHtml(t(`cmd.${k}`))}"><input type="checkbox" data-fc="${k}" ${st[k] ? 'checked' : ''}/>${icon(k)}</label>`).join('')),
+        ...more.font,
+        formRow('textColor', t('sheet.fmt.color'), `<input type="color" data-fc="color" value="${st.color ?? '#000000'}"/>`),
+      ], [
+        `<h4 class="dialog-section">${icon('textAlignCenter')}${escapeHtml(t('sheet.fmt.alignment'))}</h4>`,
+        formRow('textAlignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${H_ALIGNS.map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
+        formRow('valignMiddle', t('sheet.fmt.vAlign'), `<select data-fc="vAlign">${V_ALIGNS.map((id) => opt(id, t(`sheet.v.${id}`), st.vAlign ?? 'bottom')).join('')}</select>`),
+        formRow('shWrap', t('sheet.wrap'), `<label class="switch-wrap"><input type="checkbox" data-fc="wrap" ${st.wrap ? 'checked' : ''}/><span class="switch"></span></label>`),
+        formRow('indentMore', t('sheet.fmt.indent'), `<input type="number" data-fc="indent" min="0" max="15" step="1" value="${st.indent ?? 0}"/>`),
+        formRow('rotateRight', t('sheet.fmt.rotate'), `<input type="number" data-fc="rotate" min="-90" max="90" step="5" value="${st.rotate === 255 ? 0 : st.rotate ?? 0}" data-unit="°"/>`),
+        ...more.align,
+      ], [
+        `<h4 class="dialog-section" ${focus === 'border' ? 'data-focus' : ''}>${icon('tableBorders')}${escapeHtml(t('sheet.fmt.borderFill'))}</h4>`,
+        formRow('fillColor', t('sheet.fillColor'), `<span class="fc-fill"><label class="check-chip"><input type="checkbox" data-fc="hasFill" ${st.fill ? 'checked' : ''}/>${escapeHtml(t('sheet.fmt.useFill'))}</label><input type="color" data-fc="fill" value="${st.fill ?? '#ffff00'}"/></span>`),
+        ...more.fill,
+        formRow('tableBorders', t('sheet.fmt.borderPreset'), `<select data-fc="border">${opt('', t('sheet.fmt.keepBorder'), '')}${BORDER_PRESETS.map(([id]) => opt(id, t(`sheet.border.${id}`), '')).join('')}</select>`),
+        formRow('lineWeight', t('sheet.fmt.borderStyle'), `<select data-fc="borderStyle">${LINE_STYLES.map((id) => opt(id, t(`sheet.line.${id}`), 'thin')).join('')}</select>`),
+        formRow('lineColor', t('sheet.fmt.borderColor'), '<input type="color" data-fc="borderColor" value="#000000"/>'),
+        `<h4 class="dialog-section" ${focus === 'protection' ? 'data-focus' : ''}>${icon('shLockCell')}${escapeHtml(t('sheet.fmt.protection'))}</h4>`,
+        formRow('shLockCell', t('sheet.fmt.locked'), `<label class="switch-wrap"><input type="checkbox" data-fc="locked" ${st.locked === false ? '' : 'checked'}/><span class="switch"></span></label>`),
+        formRow('eye', t('sheet.fmt.hidden'), `<label class="switch-wrap"><input type="checkbox" data-fc="hidden" ${st.hidden ? 'checked' : ''}/><span class="switch"></span></label>`),
+      ],
     ];
     const v = await bodyDialog({
-      title: t('sheet.formatCells'), glyph: 'shFormatCells', width: 560, body: `<div class="fc-dialog">${formRows(rows, 140)}</div>`,
+      title: t('sheet.formatCells'), glyph: 'shFormatCells', width: 1100, body: `<div class="fc-dialog">${columns.map((rows) => formRows(rows, 128)).join('')}</div>`,
       onMount: (box) => {
         const code = box.querySelector('[data-fc="code"]');
         const cat = box.querySelector('[data-fc="cat"]');

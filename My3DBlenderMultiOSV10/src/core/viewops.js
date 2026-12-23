@@ -62,7 +62,7 @@ export function registerViewOps(register, opOf) {
 
   // ─────────────── steps and ways to look
 
-  view('view_orbit', 'Orbit Step', '보기 회전 단계', 'orbit', 'Numpad 4 6 8 2', [choice('type', 'Direction', '방향', 'ORBITLEFT', ['ORBITLEFT', 'ORBITRIGHT', 'ORBITUP', 'ORBITDOWN']), angle('angle')], step((now, p) => math.orbitStep(now, p.type, p.angle || 15)));
+  view('view_orbit', 'Orbit Step', '보기 회전 단계', 'orbit', 'Numpad 4 6 8 2', [choice('type', 'Direction', '방향', 'ORBITLEFT', ['ORBITLEFT', 'ORBITRIGHT', 'ORBITUP', 'ORBITDOWN']), angle('angle')], step((now, p, v) => ({ ...math.orbitStep(now, p.type, p.angle || 15), persp: v.offAxis(now.persp) })));
   view('view_roll', 'Roll Step', '보기 기울이기 단계', 'roll', 'Shift+Numpad 4 6', [choice('type', 'Direction', '방향', 'ANGLE', ['ANGLE', 'LEFT', 'RIGHT']), angle('angle')], step((now, p) => math.rollStep(now, p.type === 'ANGLE' ? p.angle : (p.type === 'LEFT' ? -1 : 1) * (p.angle || 15))));
   view('view_pan', 'Pan Step', '보기 이동 단계', 'hand', 'Ctrl+Numpad 4 6 8 2', [choice('type', 'Direction', '방향', 'PANLEFT', ['PANLEFT', 'PANRIGHT', 'PANUP', 'PANDOWN'])],
     step((now, p, v) => math.panBy(now, { PANLEFT: 32, PANRIGHT: -32 }[p.type] ?? 0, { PANUP: 25, PANDOWN: -25 }[p.type] ?? 0, v.size().h)));
@@ -70,9 +70,9 @@ export function registerViewOps(register, opOf) {
     step((now, p, v, ctx) => {
       const obj = p.align_active ? activeObject(ctx.doc) : null;
       const own = obj ? new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(worldMatrix(ctx.doc, obj))) : null;
-      return { ...math.axisView(now, p.type, { own, relative: p.relative }), persp: now.persp, camView: false };
+      return { ...math.axisView(now, p.type, { own, relative: p.relative }), persp: v.onAxis(now.persp), camView: false };
     }));
-  view('view_persportho', 'Perspective/Orthographic', '원근/직교 전환', 'grid', 'Numpad 5', [], (v) => v.set({ persp: !v.get().persp }));
+  view('view_persportho', 'Perspective/Orthographic', '원근/직교 전환', 'grid', 'Numpad 5', [], (v) => { v.onAxis(null); v.set({ persp: !v.get().persp }); });
   view('view_camera', 'View Camera', '카메라 시점', 'camera', 'Numpad 0', [], (v) => v.set({ camView: !v.get().camView }), (ctx) => ctx.view3d.get().camView || Boolean(getObject(ctx.doc, ctx.doc.activeCamera)));
   view('view_all', 'Frame All', '모두 보기', 'frame-all', 'Home', [given('use_all_regions', false), bool('center', 'Center', '커서와 함께 원점으로', false)], (v, p, ctx) => {
     if (p.center) { ctx.doc.cursor = [0, 0, 0]; delete ctx.doc.cursorRotation; }
@@ -159,7 +159,7 @@ export function registerViewOps(register, opOf) {
   view('matcap_set', 'MatCap', '매트캡', 'matcap', null, [choice('name', 'Material', '재질', '', ['', ...Object.keys(MATCAPS)])], (v, p) => { v.state.matcap = p.name || null; if (p.name) v.state.shading = 'SOLID'; v.refresh(); });
   view('transform_gizmo_set', 'Transform Gizmos', '트랜스폼 기즈모', 'tool-transform', null, [bool('extend', 'Extend', '추가', false), flags('type', 'Type', '종류', [], Object.keys(GIZMOS))], (v, p) => {
     const asked = Object.keys(GIZMOS).filter((k) => holds(p.type, k)).map((k) => GIZMOS[k]);
-    const now = v.state.gizmos ?? [];
+    const now = v.state.gizmos ?? v.ownGizmos?.() ?? [];
     v.state.gizmos = p.extend ? [...now.filter((k) => !asked.includes(k)), ...asked.filter((k) => !now.includes(k))] : now.length === asked.length && asked.every((k) => now.includes(k)) ? [] : asked;
     v.refresh();
   });
