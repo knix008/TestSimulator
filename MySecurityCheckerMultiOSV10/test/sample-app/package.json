@@ -1,0 +1,1 @@
+{ "name": "sample-shop", "version": "0.1.0", "private": true, "dependencies": { "lodash": "4.17.15", "minimist": "1.2.0", "express": "4.17.1" } }

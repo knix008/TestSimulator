@@ -6,7 +6,7 @@ import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialo
 import { renderPrint } from './ui/printwindow.js';
 import { dialogKinds, renderDialogKind } from './dialogs/open.js';
 import { setupSatellite } from './satellite.js';
-import { loadState } from './context.js';
+import { ctx, loadScan, loadState } from './context.js';
 import { onNews } from './core.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
@@ -29,7 +29,7 @@ async function main() {
   const p = spec.params ?? {};
   const simple = { confirm: renderConfirm, alert: renderAlert, form: renderForm, print: renderPrint }[spec.kind];
   await setupSatellite();
-  if (!simple) onNews((news) => { if (news.some((n) => n.type === 'changed' && ['accounts', 'folders', 'lists'].includes(n.what))) loadState(); });
+  if (!simple) onNews((news) => { if (news.some((n) => n.type === 'changed')) { loadState(); if (ctx.data) loadScan(ctx.data.scan.id); } });
   drawInWindow({
     drag: () => native.windowDrag(),
     minimize: () => native.windowCommand('minimize'),

@@ -1,6 +1,6 @@
-// What a window beside the main one (a letter, a message, a dialog) shares with it: the settings and
+// What a window beside the main one (a dialog) shares with it: the settings and
 // their look, the engine's state, and calls to the main window for what only it can do.
-import { ctx, loadState } from './context.js';
+import { ctx, loadScan, loadState } from './context.js';
 import { errorText } from './core.js';
 import { setLanguage, L } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
@@ -29,12 +29,13 @@ export async function setupSatellite({ onLook = () => {}, own = {} } = {}) {
     notify: (kind, text) => callMain('notify', kind, text),
     fail: async (error) => { console.warn(error); await alertDialog({ title: L('문제가 생겼습니다', 'Something went wrong'), message: errorText(error).split('\n')[0], detail: errorText(error).split('\n').slice(1).join('\n'), error: true }); },
     errorText,
-    compose: (params) => callMain('compose', params),
-    openMessage: (m) => callMain('openMessage', m),
-    newEvent: async (event) => { const { openDialogKind } = await import('./dialogs/open.js'); await openDialogKind('event', { event }); },
-    sending: (id, info) => callMain('sending', id, info),
+    // What Undo must know of is done by the main window; the engine's news brings it back here.
+    done: (step) => callMain('notify', 'success', step.label),
+    judgeThere: (list, status, note) => callMain('judge', list, status, note),
+    refreshScan: () => (ctx.data ? loadScan(ctx.data.scan.id) : null),
+    openScan() {}, openFinding() {}, chooseTarget() {}, selectionChanged() {}, askAi() {},
     run: (command, arg) => callMain('run', command, arg),
-    reload: loadState,
+    reload: async () => { await loadState(); await callMain('reload'); },
     ...own,
   });
   globalThis.addEventListener('storage', (event) => { if (event.key === STORAGE_KEY) { settings = loadSettings(globalThis.localStorage); applyLook(); onLook(); } });

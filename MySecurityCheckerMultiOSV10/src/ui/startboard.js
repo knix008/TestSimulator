@@ -3,7 +3,7 @@
 // resizes it, a double click on the corner fits it again. The arrangement goes to the settings.
 import { autoArrange, cardsOf, COLS, GAP, layoutValue, compact, place, ROW, rowsFor } from './startlayout.js';
 
-export const START_CARD_SPAN = { actions: 2, today: 1, accounts: 3, background: 3, transition: 3 };
+export const START_CARD_SPAN = { actions: 2, state: 1, targets: 3, background: 3, transition: 3 };
 
 /** Starts the board in `host` (a .start-board). onSave(saved layout). Returns { arrange, destroy }. */
 export function startBoard(host, { saved, onSave, reduced = false }) {

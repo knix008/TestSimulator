@@ -1,7 +1,7 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving background
 // behind a board of translucent cards that can be moved and resized: what to do (launcher tiles),
-// today at a glance, the mail servers, the moving background and the screen change. The program card
-// on top stays put. Choosing a tile turns the window over to the mail screen (ui/transition.js).
+// how safe things are, the targets, the moving background and the screen change. The program card on
+// top stays put. Choosing a tile turns the window over to the results (ui/transition.js).
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
@@ -10,10 +10,9 @@ import { ANIMATION_INTERVALS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS }
 import { TRANSITION_ICONS, previewHtml, speedButtonsHtml } from './transition.js';
 import { switchFlag } from '../flags.js';
 import { L } from '../i18n.js';
-import { accountName } from '../context.js';
-import { stateOf } from '../sidepanels.js';
-import { serviceOf, servicePicture } from '../serviceicons.js';
-import { colorOf, count, dateText, listDate, timeText } from '../format.js';
+import { scansOf, runningFor } from '../context.js';
+import { countsHtml, scoreHtml } from '../sec/parts.js';
+import { KIND_ICONS, SEVERITIES, count, listDate, severityName, targetAddress } from '../format.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
@@ -37,61 +36,47 @@ const tile = (start, glyph, label, tip, { value = '', flag = '', cls = 'start-ti
 
 function actionsBody(lang) {
   const items = [
-    ['mail', 'mail', L('메일', 'Mail'), L('받은 편지함 열기', 'Open the inbox')],
-    ['new-mail', 'mailNew', L('새 메일', 'New message'), L('메일 쓰기', 'Write a message')],
-    ['calendar', 'today', L('일정', 'Calendar'), L('캘린더 열기', 'Open the calendar')],
-    ['new-event', 'eventNew', L('새 일정', 'New event'), L('일정이나 모임 만들기', 'Add an event or a meeting')],
-    ['people', 'people', L('연락처', 'People'), L('사람과 그룹', 'Contacts and groups')],
-    ['tasks', 'taskNew', L('할 일', 'Tasks'), L('할 일과 플래그한 메일', 'Tasks and flagged mail')],
-    ['notes', 'notes', L('메모', 'Notes'), L('색깔 메모판', 'Coloured notes')],
-    ['accounts', 'account', L('계정', 'Accounts'), L('메일 서버와 서명', 'Mail servers and signatures')],
+    ['scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정과 프로그램 점검', 'Settings and programs')],
+    ['new-kind', 'tplNetwork', L('네트워크 검사', 'Check a network'), L('장비와 열린 포트', 'Devices and open ports'), { value: 'network' }],
+    ['new-kind', 'globe', L('웹 사이트 검사', 'Check a web site'), L('헤더, 암호화, 노출된 파일', 'Headers, encryption, exposed files'), { value: 'web' }],
+    ['new-kind', 'source', L('소스 검사', 'Check source code'), L('코드, 비밀 정보, 라이브러리', 'Code, secrets, libraries'), { value: 'source' }],
+    ['results', 'warning', L('발견 항목', 'Findings'), L('최근 검사의 문제', 'Problems of the latest check')],
+    ['compliance', 'standard', L('규정·표준', 'Standards'), L('항목별 점검 결과', 'Results by requirement')],
+    ['rules', 'rules', L('점검 규칙', 'Rules'), L('무엇을 어떻게 보는지', 'What is checked, and how')],
+    ['data', 'database', L('취약점 자료', 'Vulnerability data'), L('온라인·오프라인 조회', 'Online and offline lookup')],
+    ['ai', 'ai', L('AI 연계', 'AI'), L('연결할 모델 (선택)', 'Models to connect (optional)')],
     ['guide', 'userGuide', t('action.userGuide'), L('기능별 설명을 새 창에서', 'Every feature, in its own window')],
     ['tutorial', 'play', L('따라 하기', 'Tutorial'), L('처음부터 차근차근', 'Step by step from the start')],
     ['shortcuts', 'keyboard', t('action.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', lang === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(lang) }],
     ['settings', 'gear', t('action.settings').replace('…', ''), t('start.tipSettings')],
     ['about', 'info', t('action.about'), t('start.tipAbout')],
-    ['import', 'importFile', L('가져오기', 'Import'), L('메일·일정·연락처 파일', 'Mail, calendar and contact files')],
     ['exit', 'exit', L('끝내기', 'Exit'), t('start.tipExit')],
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip, options]) => tile(start, glyph, label, tip, options)).join('')}</div>`;
 }
 
-function todayBody(today) {
-  if (!today) return `<div class="start-empty">${icon('hourglass')}<span>${L('불러오는 중…', 'Loading…')}</span></div>`;
-  const row = (start, value, glyph, name, detail) => `<div class="start-row"><button class="start-link" data-start="${start}" data-value="${escapeHtml(value)}" title="${escapeHtml(name)}">${icon(glyph)}<span class="name">${escapeHtml(name)}</span><span class="path">${escapeHtml(detail)}</span></button></div>`;
-  const events = today.events.map((o) => row('open-day', o.startMs, 'today', o.title || L('제목 없음', 'Untitled'), o.allDay ? L('종일', 'All day') : timeText(o.startMs)));
-  const tasks = today.tasks.map((x) => row('tasks', '', 'taskNew', x.title, x.due < today.day ? L('기한 지남', 'Overdue') : L('오늘까지', 'Today')));
-  const mail = today.mail.map((m) => row('open-message', m.id, 'mailUnread', m.subject || L('(제목 없음)', '(no subject)'), `${m.fromName || m.fromEmail} · ${listDate(m.date)}`));
-  const part = (glyph, name, list, empty) => `<h3 class="start-sub">${icon(glyph)}<span>${escapeHtml(name)}</span></h3><div class="start-list">${list.join('') || `<p class="muted start-none">${escapeHtml(empty)}</p>`}</div>`;
-  return part('today', dateText(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }), [...events, ...tasks], L('오늘 일정과 할 일이 없습니다', 'No events or tasks today')) + part('mailUnread', L(`읽지 않은 메일 ${count(today.unread)}`, `${count(today.unread)} unread`), mail, L('모두 읽었습니다', 'All read'));
+/** All targets together: what is open in their latest results, and the latest checks. */
+function stateBody(state) {
+  const latest = state.targets.map((x) => scansOf(x.id).find((s) => s.state === 'done')).filter(Boolean);
+  const sum = (k) => latest.reduce((n, s) => n + (s.counts[k] ?? 0), 0);
+  const tiles = `<div class="start-tiles">${SEVERITIES.slice(0, 4).map((k) => `<span class="sev-tile sev-${k}"><b>${count(sum(k))}</b><span>${escapeHtml(severityName(k))}</span></span>`).join('')}</div>`;
+  const rows = state.scans.filter((s) => s.state !== 'running').slice(0, 5).map((s) => `<div class="start-row"><button class="start-link" data-start="open-scan" data-value="${s.id}" title="${escapeHtml(s.name)}">${icon(KIND_ICONS[s.kind])}<span class="name">${escapeHtml(s.name)}</span><span class="path">${escapeHtml(listDate(s.started))}</span></button>${scoreHtml(s.score)}</div>`);
+  return `<h3 class="start-sub">${icon('warning')}<span>${L('남은 문제 (대상별 마지막 검사)', 'Open problems (latest checks)')}</span></h3>${tiles}<h3 class="start-sub">${icon('history')}<span>${L('최근 검사', 'Recent checks')}</span></h3><div class="start-list">${rows.join('') || `<p class="muted start-none">${L('아직 검사한 적이 없습니다', 'Nothing has been checked yet')}</p>`}</div>`;
 }
-
-/** One server in words: "imap.example.com:993 · SSL/TLS"; nothing set yet is said, too. */
-const SECURITY = { tls: 'SSL/TLS', starttls: 'STARTTLS' };
-export function serverText(kind, server) {
-  if (!server?.host) return `<span class="server-text none"><b>${kind}</b><span>${L('서버를 정하지 않음', 'No server set')}</span></span>`;
-  const words = `${server.host}:${server.port}`;
-  return `<span class="server-text" title="${escapeHtml(words)}"><b>${kind}</b><span>${escapeHtml(words)}</span><small>${SECURITY[server.security] ?? L('암호화 안 함', 'Not encrypted')}</small></span>`;
-}
-
-/** The mail servers card: every account with its two servers and its state, and what can be done with them. */
-export function serversBody(app) {
-  const list = app.state.accounts.filter((a) => a.kind !== 'local');
-  const small = (start, glyph, name, id) => `<button type="button" class="icon-button" data-start="${start}" data-value="${id}" title="${escapeHtml(name)}" aria-label="${escapeHtml(name)}">${icon(glyph)}</button>`;
-  const rows = list.map((a) => {
-    const inbox = app.state.folders.find((f) => f.accountId === a.id && f.role === 'inbox');
-    const color = a.color || colorOf(a.email);
-    const [glyph, cls, words] = stateOf(a);
-    return `<div class="server-row" data-server-row="${a.id}" role="listitem">
-      <button type="button" class="server-account" data-start="open-account" data-value="${a.id}" title="${escapeHtml(L(`${a.email} — 받은 편지함 열기`, `${a.email} — open the inbox`))}">${servicePicture(serviceOf(a), color)}<span class="two-lines"><b>${escapeHtml(accountName(a))}</b><small>${escapeHtml(a.email)} · ${L(`읽지 않음 ${count(inbox?.unread)}`, `${count(inbox?.unread)} unread`)}</small></span></button>
-      <span class="server-pair">${serverText(a.kind === 'pop3' ? 'POP3' : 'IMAP', a.incoming)}${serverText('SMTP', a.outgoing)}</span>
-      <span class="server-state ${cls}" title="${escapeHtml(words)}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${escapeHtml(words)}</span>${a.status?.error ? small('server-remedy', 'question', L('해결 방법…', 'What to do…'), a.id) : ''}</span>
-      <span class="server-acts">${small('server-settings', 'gear', L('이 계정의 메일 서버 설정…', 'Mail server settings of this account…'), a.id)}${small('server-test', 'hyperlink', L('연결 시험', 'Test connection'), a.id)}${small('server-sync', 'sync', L('지금 보내고 받기', 'Send and receive now'), a.id)}</span></div>`;
+/** Every target with its latest result, and what can be done with it. */
+function targetsBody(state) {
+  const small = (start, glyph, name, id, disabled = false) => `<button type="button" class="icon-button" data-start="${start}" data-value="${id}" title="${escapeHtml(name)}" aria-label="${escapeHtml(name)}" ${disabled ? 'disabled' : ''}>${icon(glyph)}</button>`;
+  const rows = state.targets.map((x) => {
+    const last = scansOf(x.id).find((s) => s.state === 'done');
+    const busy = runningFor(x.id);
+    return `<div class="target-line" data-target-row="${x.id}" role="listitem"><button type="button" class="target-main" data-start="open-target" data-value="${x.id}" title="${escapeHtml(L('마지막 결과 열기', 'Open the last result'))}">${icon(KIND_ICONS[x.kind])}<span class="two-lines"><b>${escapeHtml(x.name)}</b><small>${escapeHtml(targetAddress(x))}</small></span></button>
+      <span class="target-counts">${busy ? `${icon('sync', 'icon spin')}<span>${L('검사 중', 'Running')}</span>` : last ? countsHtml(last.counts) || `<span class="muted">${L('발견 없음', 'Nothing found')}</span>` : `<span class="muted">${L('아직 검사 안 함', 'Not checked yet')}</span>`}</span><span class="muted target-when">${last ? escapeHtml(listDate(last.started)) : ''}</span>${last ? scoreHtml(last.score) : '<span class="score"></span>'}
+      <span class="server-acts">${small('scan-target', 'scan', L('지금 검사', 'Check now'), x.id, Boolean(busy))}${small('edit-target', 'gear', L('대상 설정…', 'Target settings…'), x.id)}</span></div>`;
   }).join('');
   const button = (start, glyph, name, tip) => `<button type="button" class="start-btn" data-start="${start}" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`;
-  return `${rows ? `<div class="server-list" role="list">${rows}</div>` : `<p class="muted start-none">${L('설정한 메일 서버가 없습니다. 계정을 추가하면 받는 서버와 보내는 서버가 여기에 나옵니다.', 'No mail server is set up. Add an account, and its incoming and outgoing servers appear here.')}</p>`}
-    <div class="start-controls">${button('add-account', 'accountAdd', L('계정 추가…', 'Add an account…'), L('Gmail, 네이버, Daum, iCloud, 회사 메일…', 'Gmail, iCloud, work mail and more'))}${rows ? button('server-settings', 'server', L('메일 서버 설정…', 'Mail server settings…'), L('받는 서버와 보내는 서버, 확인 간격', 'Incoming and outgoing servers, how often to check')) + button('accounts', 'account', L('계정 관리…', 'Manage accounts…'), L('이름, 서명, 받기 설정, 계정 삭제', 'Names, signatures, receiving, removing')) : button('demo', 'demo', L('예제로 둘러보기', 'Look around with examples'), L('계정 없이 예제 메일과 일정을 넣어 봅니다', 'Fills in sample mail and events, no account needed'))}</div>`;
+  return `${rows ? `<div class="target-lines" role="list">${rows}</div>` : `<p class="muted start-none">${L('검사할 대상을 추가하면 여기에 나옵니다. 이 컴퓨터부터 검사해 볼 수 있습니다.', 'Targets you add appear here. You can start with this computer.')}</p>`}
+    <div class="start-controls">${button('new-target', 'targetAdd', L('대상 추가…', 'Add a target…'), L('컴퓨터, 네트워크, 웹 사이트, 소스 폴더', 'A computer, a network, a web site or a source folder'))}${rows ? button('scan-all', 'sync', L('모두 검사', 'Check all'), L('모든 대상을 지금 검사합니다', 'Checks every target now')) : button('scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정을 읽기만 합니다', 'Only reads settings'))}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -111,7 +96,7 @@ export function transitionBody(settings) {
   const chips = TRANSITIONS.map((kind) => `<button type="button" class="anim-chip ${settings.transition === kind ? 'active' : ''}" data-start="transition" data-value="${kind}" role="radio" aria-checked="${settings.transition === kind}" title="${escapeHtml(t(`transition.${kind}Tip`))}">${icon(TRANSITION_ICONS[kind])}<span>${escapeHtml(t(`transition.${kind}`))}</span></button>`).join('');
   const options = (list, prefix, value) => list.map((v) => `<option value="${v}" ${v === value ? 'selected' : ''}>${escapeHtml(t(`${prefix}.${v}`))}</option>`).join('');
   return `<div class="transition-card">
-      <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: L('메일', 'Mail') })}
+      <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: L('검사 결과', 'Results') })}
         <button type="button" class="start-btn" data-start="transition-preview" title="${escapeHtml(t('transition.previewTip'))}">${icon('play')}<span>${escapeHtml(t('transition.preview'))}</span></button></div>
       <div class="transition-main"><div class="transition-chips" role="radiogroup" aria-label="${escapeHtml(t('settings.transition'))}">${chips}</div>
         <div class="transition-controls">
@@ -124,12 +109,12 @@ export function transitionBody(settings) {
     </div>`;
 }
 
-/** app: { state: { accounts, folders }, settings(), version(), today } */
+/** app: { state (the engine's), settings(), version() } */
 export function startPageHtml(app) {
   const lang = getLanguage();
   const settings = app.settings();
   const version = app.version();
-  const some = app.state.accounts.some((a) => a.kind !== 'local') || app.state.folders.some((f) => f.total);
+  const some = app.state.scans.some((s) => s.state === 'done');
   const hero = `
     <img src="${appIcon}" alt="" class="start-icon" />
     <div class="start-hero-text">
@@ -141,12 +126,12 @@ export function startPageHtml(app) {
         <button class="button big doc-button" data-start="guide" title="${escapeHtml(t('action.userGuide'))}">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></button>
         <button class="button big doc-button" data-start="tutorial" title="${L('따라 하기', 'Tutorial')}">${icon('play')}<span>${L('따라 하기', 'Tutorial')}</span></button>
       </div>
-      ${some ? `<button class="button big" data-start="new-mail">${icon('mailNew')}<span>${L('새 메일', 'New message')}</span></button><button class="button primary big" data-start="mail">${icon('inbox')}<span>${L('메일 열기', 'Open mail')}</span></button>` : `<button class="button primary big" data-start="add-account">${icon('accountAdd')}<span>${L('계정 추가', 'Add an account')}</span></button>`}
+      <button class="button big ${some ? '' : 'primary'}" data-start="new-target">${icon('targetAdd')}<span>${L('대상 추가', 'Add a target')}</span></button>${some ? `<button class="button primary big" data-start="dashboard">${icon('gauge')}<span>${L('검사 결과', 'Results')}</span></button>` : ''}
     </div>`;
   const cards = [
     card('actions', 'launcher', t('start.actions'), actionsBody(lang)),
-    settings.startShowToday === false ? '' : card('today', 'sun', L('오늘', 'Today'), todayBody(app.today)),
-    card('accounts', 'server', L('메일 서버', 'Mail servers'), serversBody(app)),
+    settings.startShowState === false ? '' : card('state', 'gauge', L('보안 상태', 'Security state'), stateBody(app.state)),
+    card('targets', 'target', L('검사 대상', 'Targets'), targetsBody(app.state)),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', L('움직이는 배경', 'Moving background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
   ];

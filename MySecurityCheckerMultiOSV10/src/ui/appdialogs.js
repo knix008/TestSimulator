@@ -13,8 +13,6 @@ import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_
 import { appInfo, desktop } from '../platform/native.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
-import { MAIL_FONTS } from './richtext.js';
-import { REMINDERS, reminderText, weekdayName, dateText } from '../format.js';
 import { openDialogKind } from '../dialogs/open.js';
 
 // The app icon, served next to index.html (assets/).
@@ -22,7 +20,7 @@ const appIcon = 'assets/icon-256.png';
 const VERSION = () => globalThis.__MYSECCHECK_BUILD__?.version ?? '1.0.0';
 
 const TABS = () => [
-  ['general', 'gear', L('일반', 'General')], ['servers', 'server', L('메일 서버', 'Mail servers')], ['mail', 'mail', L('메일 보기', 'Reading')], ['write', 'mailNew', L('메일 쓰기', 'Writing')], ['calendar', 'today', L('일정', 'Calendar')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
+  ['general', 'gear', L('일반', 'General')], ['checks', 'scan', L('검사', 'Checks')], ['ai', 'ai', L('AI 연계', 'AI')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
 ];
 
 // The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
@@ -45,52 +43,20 @@ function pane(tab, s) {
     case 'general': return [
       row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어', '', 'ko'], ['en', 'English', '', 'en']])),
       row('statusBar', L('상태 표시줄', 'Status bar'), toggle('showStatusBar', s.showStatusBar)),
-      ...(desktop ? [row('minus', L('닫으면 알림 영역에서 계속 실행', 'Keep running in the tray when closed'), toggle('closeToTray', s.closeToTray), L('새 메일과 일정 알림을 계속 받습니다', 'New mail and reminders keep coming'))] : []),
-      row('bell', L('새 메일 알림', 'Notify about new mail'), coreToggle('notify', core.notify !== false)),
-      row('eye', L('알림에 제목과 내용 보이기', 'Show subject and text in notices'), coreToggle('notifyPreview', core.notifyPreview !== false)),
-      row('inbox', L('"중요" 메일만 알리기', 'Only for focused mail'), coreToggle('notifyFocusedOnly', core.notifyFocusedOnly === true)),
-      row('trash', L('삭제할 때 묻기', 'Ask before deleting'), toggle('confirmDelete', s.confirmDelete)),
-      row('cleanUp', L('휴지통 자동 비우기', 'Empty the trash'), coreSelect('emptyAfterDays', core.emptyAfterDays ?? 0, [[0, L('안 함', 'Never')], [7, L('7일 지난 메일', 'After 7 days')], [30, L('30일 지난 메일', 'After 30 days')], [90, L('90일 지난 메일', 'After 90 days')]])),
-      row('junk', L('정크 메일과 보낸 사람', 'Junk mail and senders'), `<button type="button" class="small-button" data-open-dialog="senders">${icon('shield')}<span>${L('열기…', 'Open…')}</span></button>`),
-      ...(globalThis.__MYSECCHECK_WEB__?.login ? [row('key', L('웹 로그인 암호', 'Web sign-in password'), `<button type="button" class="small-button" data-open-dialog="webpassword">${icon('key')}<span>${L('바꾸기…', 'Change…')}</span></button>`)] : []),
+      row('density', L('촘촘한 목록', 'Compact lists'), select('density', s.density, [['normal', L('보통', 'Normal')], ['compact', L('촘촘하게', 'Compact')]])),
+      ...(desktop ? [row('minus', L('닫으면 알림 영역에서 계속 실행', 'Keep running in the tray when closed'), toggle('closeToTray', s.closeToTray), L('예약한 자동 검사가 계속됩니다', 'Scheduled checks go on'))] : []),
+      row('bell', L('검사가 끝나면 알리기', 'Tell me when a check ends'), coreToggle('notify', core.notify !== false)),
+      row('trash', L('대상을 지울 때 묻기', 'Ask before deleting a target'), toggle('confirmDelete', s.confirmDelete)),
+      ...(globalThis.__MYSECCHECK_WEB__?.login ? [row('lock', L('웹 로그인 암호', 'Web sign-in password'), `<button type="button" class="small-button" data-open-dialog="webpassword">${icon('edit')}<span>${L('바꾸기…', 'Change…')}</span></button>`)] : []),
     ].join('');
-    case 'mail': return [
-      row('readRight', L('읽기 창', 'Reading pane'), select('readingPane', s.readingPane, [['right', L('오른쪽', 'Right'), 'readRight'], ['bottom', L('아래', 'Below'), 'readBottom'], ['off', L('끄기', 'Off'), 'readOff']])),
-      row('density', L('목록 간격', 'List spacing'), select('density', s.density, [['wide', L('넓게 (미리 보기 포함)', 'Roomy, with preview')], ['normal', L('보통', 'Normal')], ['compact', L('촘촘하게', 'Compact')]])),
-      row('conversation', L('대화로 묶어 보기', 'Group into conversations'), toggle('conversations', s.conversations)),
-      row('inbox', L('"중요"와 "기타" 탭', 'Focused and Other tabs'), toggle('focusedTab', s.focusedTab)),
-      row('mailOpen', L('읽음으로 표시', 'Mark as read'), select('markRead', s.markRead, [['now', L('고르면 바로', 'At once')], ['delay', L('잠시 뒤에', 'After a moment')], ['leave', L('다른 메일로 옮길 때', 'When I leave it')], ['never', L('직접 할 때만', 'Only by hand')]])),
-      row('clock', L('"잠시 뒤"의 시간', 'That moment'), number('markReadSeconds', s.markReadSeconds, 1, 60, 1, L('초', 's'))),
-      row('chevronDown', L('지우거나 옮긴 뒤', 'After deleting or moving'), select('afterDelete', s.afterDelete, [['next', L('다음 메일', 'Open the next')], ['previous', L('이전 메일', 'Open the previous')], ['none', L('아무것도 열지 않기', 'Open nothing')]])),
-      row('picture', L('인터넷 그림', 'Pictures from the web'), coreSelect('images', core.images ?? 'ask', [['ask', L('막기 (추적 방지)', 'Block (prevents tracking)')], ['always', L('항상 보이기', 'Always show')]])),
-      row('moon', L('어두운 테마에서 메일도 어둡게', 'Dark mail in dark themes'), toggle('darkMail', s.darkMail)),
-      row('zoomIn', L('읽기 창 배율', 'Reading zoom'), number('readerZoom', s.readerZoom, 50, 250, 10, '%')),
+    case 'checks': return [
+      row('online', L('공개 취약점 조회', 'Public vulnerabilities'), coreSelect('lookup', core.lookup ?? 'online', [['online', L('온라인 (OSV·NVD)', 'Online (OSV, NVD)'), 'online'], ['offline', L('내려받은 자료만', 'Downloaded data only'), 'database'], ['off', L('조회 안 함', 'Off'), 'offline']]), L('온라인에서는 라이브러리와 제품의 이름과 버전만 보냅니다', 'Online, only names and versions of libraries and products are sent')),
+      row('key', L('NVD API 키 (선택)', 'NVD API key (optional)'), `<input type="password" data-nvd autocomplete="new-password" placeholder="${escapeHtml(ctx.state.nvdKey ? L('저장되어 있습니다 (바꾸려면 입력)', 'Stored (type to change it)') : L('없어도 됩니다', 'Not required'))}"/>${ctx.state.nvdKey ? `<button type="button" class="small-button" data-nvd-remove>${icon('trash')}<span>${L('지우기', 'Remove')}</span></button>` : ''}`),
+      row('speed', L('동시에 확인할 수', 'Checks at the same time'), number('threads', core.threads ?? 64, 1, 256, 1).replace('data-setting=', 'data-core='), L('네트워크 장비에 부담이 되면 줄이세요', 'Lower it when it is too much for the network')),
+      row('history', L('대상마다 남길 결과 수', 'Results kept for each target'), number('keepScans', core.keepScans ?? 200, 5, 5000, 5).replace('data-setting=', 'data-core=')),
+      `<p class="settings-note">${icon('shield')}<span>${L('검사는 읽기만 하며 아무것도 바꾸지 않습니다. 시험 입력을 보내는 능동 시험은 대상 설정에서 "점검 허락을 받았음"을 확인한 대상에만 할 수 있습니다.', 'Checks only read and change nothing. Active tests, which send test input, run only on targets you confirmed you may test.')}</span></p>`,
     ].join('');
-    case 'write': return [
-      row('font', L('글꼴', 'Font'), `<select data-setting="mailFont" data-icon="font">${MAIL_FONTS.map((f) => `<option value="${escapeHtml(f)}" ${f ? `data-font="${escapeHtml(f)}"` : ''} ${f === s.mailFont ? 'selected' : ''}>${escapeHtml(f || L('기본 글꼴', 'Default font'))}</option>`).join('')}</select>`),
-      row('fontUp', L('글자 크기', 'Font size'), number('mailFontSize', s.mailFontSize, 8, 24, 1, 'pt')),
-      row('undo', L('보내기 취소할 수 있는 시간', 'Time to take back a sent message'), select('undoSeconds', s.undoSeconds, [[0, L('없음 (바로 보내기)', 'None (send at once)')], ...[5, 10, 20, 30].map((n) => [n, L(`${n}초`, `${n} seconds`)])])),
-      row('attach', L('첨부를 잊었는지 묻기', 'Ask about a forgotten attachment'), toggle('attachmentReminder', s.attachmentReminder)),
-      row('spellcheck', L('맞춤법 검사', 'Check spelling'), toggle('spellcheck', s.spellcheck)),
-      row('quoteText', L('답장을 원래 메일 위에 쓰기', 'Write answers above the quoted text'), toggle('quoteTop', s.quoteTop)),
-      row('signature', L('서명', 'Signatures'), `<button type="button" class="small-button" data-open-dialog="signatures">${icon('edit')}<span>${L('관리…', 'Manage…')}</span></button>`),
-      row('template', L('서식 파일', 'Templates'), `<button type="button" class="small-button" data-open-dialog="templates">${icon('edit')}<span>${L('관리…', 'Manage…')}</span></button>`),
-      row('away', L('자동 회신', 'Automatic replies'), `<button type="button" class="small-button" data-open-dialog="away">${icon('edit')}<span>${L('설정…', 'Set up…')}</span></button>`),
-    ].join('');
-    case 'calendar': return [
-      row('calWeek', L('주의 시작 요일', 'First day of the week'), select('weekStart', s.weekStart, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, weekdayName(n, 'long')]))),
-      row('sun', L('하루의 시작', 'Day starts'), select('dayStart', s.dayStart, Array.from({ length: 13 }, (x, i) => [i, dateText(new Date(2023, 0, 1, i), { hour: 'numeric' })]))),
-      row('hourglass', L('하루의 끝', 'Day ends'), select('dayEnd', s.dayEnd, Array.from({ length: 12 }, (x, i) => [i + 13, i === 11 ? L('자정', 'Midnight') : dateText(new Date(2023, 0, 1, i + 13), { hour: 'numeric' })]))),
-      row('clock', L('시간 칸', 'Time slots'), select('slotMinutes', s.slotMinutes, [15, 30, 60].map((n) => [n, L(`${n}분`, `${n} minutes`)]))),
-      row('bell', L('새 일정의 미리 알림', 'Reminder for new events'), select('defaultReminder', s.defaultReminder, REMINDERS.map((n) => [n, reminderText(n)]))),
-      row('listNumber', L('주 번호 보이기', 'Show week numbers'), toggle('weekNumbers', s.weekNumbers)),
-      row('moon', L('음력 보이기', 'Show lunar dates'), toggle('showLunar', s.showLunar)),
-      row('animSnow', L('24절기 보이기', 'Show the 24 solar terms'), toggle('showTerms', s.showTerms)),
-      row('star', L('명절·복날 보이기', 'Show traditional days'), toggle('showFeasts', s.showFeasts), L('설날, 대보름, 단오, 추석, 한식, 초복·중복·말복…', 'Lunar New Year, Dano, Chuseok, Hansik and others')),
-      row('place', L('장소를 지도에서 찾기', 'Find places on the map'), toggle('placeMap', s.placeMap), 'OpenStreetMap'),
-      row('server', L('서버 캘린더 (CalDAV·구독)', 'Server calendars (CalDAV, subscriptions)'), `<button type="button" class="small-button" data-open-dialog="collection">${icon('plus')}<span>${L('추가…', 'Add…')}</span></button>`),
-    ].join('');
-    case 'appearance': {
+        case 'appearance': {
       // Small theme buttons: the system setting and the custom theme, then 20 dark and 20 light.
       const chip = (theme) => `<span class="mini-chip" style="background:${theme.swatch[0]};border-color:${theme.swatch[2]}"><i style="background:${theme.swatch[1]}"></i><i style="background:${theme.swatch[2]}"></i></span>`;
       const tile = (id, lead, name) => `<button type="button" class="mini-theme ${s.theme === id ? 'on' : ''}" data-pick-theme="${id}" role="radio" aria-checked="${s.theme === id}" title="${escapeHtml(name)}">${lead}<span>${escapeHtml(name)}</span></button>`;
@@ -126,7 +92,7 @@ function pane(tab, s) {
         `<div class="custom-preview" style="background:${custom.bg};color:${custom.text};border-color:${custom.border}">
           <div class="cp-bar" style="background:${custom.toolbar};border-color:${custom.border}"><b>${escapeHtml(t('settings.customPreview'))}</b><span class="cp-accent" style="background:${custom.accent};color:${custom.accentText}">${escapeHtml(t('action.save'))}</span></div>
           <div class="cp-body" style="background:${custom.chart}"><span>${escapeHtml(t('settings.customSampleText'))}</span> <span style="color:${custom.muted}">${escapeHtml(t('settings.customSampleMuted'))}</span></div>
-          <div class="cp-status" style="background:${custom.status};color:${custom.muted};border-color:${custom.border}">${escapeHtml(L('메일 128개', '128 messages'))}</div>
+          <div class="cp-status" style="background:${custom.status};color:${custom.muted};border-color:${custom.border}">${escapeHtml(L('발견 128개', '128 findings'))}</div>
         </div>`,
       ].join('');
     }
@@ -135,7 +101,7 @@ function pane(tab, s) {
       const chips = TRANSITIONS.map((kind) => `<button type="button" class="anim-chip ${s.transition === kind ? 'active' : ''}" data-pick-transition="${kind}" role="radio" aria-checked="${s.transition === kind}" title="${escapeHtml(t(`transition.${kind}Tip`))}">${icon(TRANSITION_ICONS[kind])}<span>${escapeHtml(t(`transition.${kind}`))}</span></button>`).join('');
       return [
         `<div class="settings-transition"><div class="transition-chips" role="radiogroup" aria-label="${escapeHtml(t('settings.transition'))}">${chips}</div>
-          <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: L('메일', 'Mail') })}
+          <div class="transition-side">${previewHtml({ start: t('transition.faceStart'), editor: L('검사 결과', 'Results') })}
           <button type="button" class="button" data-transition-preview title="${escapeHtml(t('transition.previewTip'))}">${icon('play')}<span>${escapeHtml(t('transition.preview'))}</span></button></div></div>`,
         row('speed', t('settings.transitionSpeed'), speedButtonsHtml(s.transitionMs, 'data-pick-speed', t, escapeHtml), t('settings.transitionSpeedTip')),
         row('clock', t('settings.transitionMs'), number('transitionMs', s.transitionMs, 200, 2000, 50, 'ms')),
@@ -147,7 +113,7 @@ function pane(tab, s) {
     }
     case 'start': return [
       row('home', t('settings.showStartPage'), toggle('showStartPage', s.showStartPage)),
-      row('today', L('오늘 카드', 'Today card'), toggle('startShowToday', s.startShowToday)),
+      row('gauge', L('보안 상태 카드', 'Security state card'), toggle('startShowState', s.startShowState)),
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['still', t('settings.bgStatic')]])),
       row('imageBg', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
@@ -160,19 +126,18 @@ function pane(tab, s) {
   }
 }
 
-const NUMERIC = new Set(['fontSize', 'mailFontSize', 'transitionMs', 'animationSpeed', 'startCardOpacity', 'animationInterval', 'markReadSeconds', 'readerZoom', 'undoSeconds', 'weekStart', 'dayStart', 'dayEnd', 'slotMinutes', 'defaultReminder', 'emptyAfterDays']);
+const NUMERIC = new Set(['fontSize', 'transitionMs', 'animationSpeed', 'startCardOpacity', 'animationInterval', 'threads', 'keepScans']);
 
 /** The Settings window always has the same size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
-export async function settingsDialog({ tab: first = 'general', account = 0 }, size) {
-  const { serversPane, forgetServers } = await import('../dialogs/accounts.js');
-  forgetServers();
+export async function settingsDialog({ tab: first = 'general' }, size) {
+  const { aiPane } = await import('../dialogs/ai.js');
   const app = { settings: () => ctx.settings(), updateSettings: (...a) => ctx.updateSettings(...a), notify: (...a) => ctx.notify(...a) };
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
-    box.querySelector('.settings-pane').innerHTML = tab === 'servers' ? '<div class="servers-host"></div>' : paneFor(tab);
-    if (tab === 'servers') serversPane(box.querySelector('.servers-host'), account);
+    box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : paneFor(tab);
+    if (tab === 'ai') aiPane(box.querySelector('.ai-host'));
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
   const setCustom = (box, patch) => {
@@ -181,6 +146,7 @@ export async function settingsDialog({ tab: first = 'general', account = 0 }, si
     app.updateSettings({ theme: 'custom', customTheme: { ...base, ...patch } }, { quiet: true });
     draw(box);
   };
+  const setNvd = attempt(async (box, value) => { await api('setKey', { name: 'nvd', value }); ctx.state.nvdKey = Boolean(value); draw(box); await ctx.reload(); });
   /** The Screen change tab's preview plays what is chosen now. */
   const preview = (box) => {
     const s = app.settings();
@@ -198,6 +164,7 @@ export async function settingsDialog({ tab: first = 'general', account = 0 }, si
         if (button) { tab = button.dataset.settingsTab; draw(box); return; }
         const other = event.target.closest('[data-open-dialog]');
         if (other) { openDialogKind(other.dataset.openDialog); return; }
+        if (event.target.closest('[data-nvd-remove]')) { setNvd(box, ''); return; }
         const pick = event.target.closest('[data-pick-theme]');
         if (pick) {
           const id = pick.dataset.pickTheme;
@@ -229,11 +196,12 @@ export async function settingsDialog({ tab: first = 'general', account = 0 }, si
           if (event.type === 'change') setCustom(box, { [el.dataset.custom]: value });
           return;
         }
+        if ('nvd' in el.dataset) { if (event.type === 'change' && el.value.trim()) setNvd(box, el.value.trim()); return; }
         if (el.dataset.core && event.type === 'change') {
           const name = el.dataset.core;
           const v = el.type === 'checkbox' ? el.checked : NUMERIC.has(name) ? Number(el.value) : el.value;
           (ctx.state.settings ??= {})[name] = v;
-          attempt(() => api('setSettings', { settings: { [name]: v } }))();
+          attempt(() => api('saveSettings', { settings: { [name]: v } }))();
           return;
         }
         const key = el.dataset.setting;
@@ -301,7 +269,7 @@ export async function aboutDialog(p, size) {
       <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
       <button type="button" class="small-button about-licenses" data-open-licenses>${icon('source')}<span>${L('라이선스 전문과 사용한 라이브러리…', 'License text and libraries…')}</span></button>
       <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
-      <p class="about-description muted">Rust · rustls · rusqlite (SQLite) · mail-parser · ammonia · quick-xml · chrono-tz · Tauri 2 · WebView2 / WebKit</p></div>`,
+      <p class="about-description muted">Rust · rustls · rusqlite (SQLite) · regex · Tauri 2 · WebView2 / WebKit</p></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
     onMount: (box) => box.querySelector('[data-open-licenses]').addEventListener('click', () => openDialogKind('licenses')),
   });

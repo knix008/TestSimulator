@@ -1,4 +1,4 @@
-// Files, the mail engine and the window, on the desktop (Tauri commands in src-tauri/src/lib.rs) and in a
+// Files, the engine and the window, on the desktop (Tauri commands in src-tauri/src/lib.rs) and in a
 // browser (the web server's /api, a file input and a download). The rest of the app only sees these
 // functions.
 import { tauriApi } from './tauriapi.js';
@@ -19,7 +19,7 @@ const invoke = async (command, args) => (await api()).core.invoke(command, args)
 /** A Tauri command by name (the print window's printer commands). */
 export const invokeCommand = (command, args) => invoke(command, args);
 
-// ───────────────────────── the mail engine (crates/seccore)
+// ───────────────────────── the engine (crates/seccore)
 
 /** One call into the engine; the answer, or an Error whose message is "code|detail". */
 export async function core(method, args = {}) {
@@ -76,58 +76,6 @@ export async function saveFile(name, base64, mime = 'application/octet-stream') 
   return path;
 }
 
-/** Saves several files into one folder the user picks (desktop), or downloads each. */
-export async function saveFiles(files) {
-  if (!desktop) { for (const f of files) download(f.name, fromBase64(f.data), f.mime); return files.length; }
-  const { dialog } = await api();
-  const folder = globalThis.__MYSECCHECK_SAVE_TO__ ?? await dialog.open({ directory: true });
-  if (!folder) return 0;
-  const used = new Set();
-  for (const f of files) {
-    let name = f.name;
-    for (let n = 2; used.has(name.toLowerCase()); n += 1) name = f.name.replace(/(\.[^.]*)?$/, (ext) => ` (${n})${ext}`);
-    used.add(name.toLowerCase());
-    await invoke('write_base64_file', { path: `${folder}/${name}`, data: f.data });
-  }
-  return files.length;
-}
-
-/** A chosen or dropped File as { name, mime, data (base64), size }. */
-export async function readFile(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  return { name: file.name || 'file', mime: file.type || '', data: toBase64(bytes), size: bytes.length };
-}
-
-/** Files chosen in the system's dialog. accept: '.ics,.vcf' … */
-export const pickFiles = (accept = '', multiple = true) => new Promise((resolve) => {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.multiple = multiple;
-  input.accept = accept;
-  input.hidden = true;
-  document.body.append(input);
-  const done = (list) => { input.remove(); resolve(list); };
-  input.addEventListener('change', () => done([...input.files]));
-  input.addEventListener('cancel', () => done([]));
-  input.click();
-});
-
-/** Opens an attachment with its own program (desktop) or in a new tab / as a download (browser). */
-export async function openAttachment(id, index) {
-  if (desktop) return invoke('open_attachment', { id, index });
-  const a = await core('attachment', { id, index });
-  // Only kinds a browser shows without running anything open in a tab.
-  if (/^(image\/(png|jpeg|gif|webp|bmp)|application\/pdf|text\/plain)$/.test(a.mime)) {
-    const url = URL.createObjectURL(new Blob([fromBase64(a.data)], { type: a.mime }));
-    globalThis.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } else download(a.name, fromBase64(a.data), a.mime);
-  return null;
-}
-
-/** A file on this computer named to the program (desktop: double-clicked .eml): { name, data }. */
-export const readPath = async (path) => ({ name: baseName(path), data: await invoke('read_base64_file', { path }) });
-
 /** Saves bytes or text as a download (the web build's "Save" without file access). */
 export function download(name, data, type = 'application/octet-stream') {
   const blob = new Blob([data], { type });
@@ -150,6 +98,13 @@ export async function chooseSavePath(suggested, filters) {
   return path && ext && ext !== '*' && !/\.[^\\/.]+$/.test(path) ? `${path}.${ext}` : path;
 }
 
+/** A folder chosen in the system's window (desktop only; null when cancelled). */
+export async function chooseFolder(from = '') {
+  if (!desktop) return null;
+  const { dialog } = await api();
+  return dialog.open({ directory: true, ...(from ? { defaultPath: from } : {}) });
+}
+
 /** Where a "print to PDF" goes (the print window's file printers). */
 export const chooseSavePdf = (suggested, label = 'PDF') => chooseSavePath(suggested, [{ name: label, extensions: ['pdf'] }]);
 
@@ -159,7 +114,7 @@ export const setBackendLanguage = (language) => (desktop ? invoke('set_language'
 export const openExternal = (target) => (desktop ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
 export const systemFonts = () => (desktop ? invoke('system_fonts').catch(() => []) : Promise.resolve([]));
 
-/** Addresses (mailto:) and files handed to the running program: handler([text]). */
+/** Folders handed to the running program: handler([text]). */
 export async function onOpenArgs(handler) {
   if (!desktop) return;
   const { event } = await api();
@@ -205,8 +160,6 @@ export function openGuideWindow(kind, title) {
   win?.focus?.();
   return Promise.resolve(Boolean(win));
 }
-/** A message or a letter being written in a window of its own (desktop). */
-export const openViewWindow = (label, title, width, height, init) => invoke('open_view_window', { label, title, width, height, init: JSON.stringify(init) });
 export const quitApp = () => (desktop ? invoke('quit_app') : Promise.resolve(globalThis.close()));
 
 /** handler() → true when the window may close (asked before every close of the main window). */

@@ -122,7 +122,7 @@ export function createResultsView(host) {
     event.preventDefault(); event.stopPropagation();
     const id = Number(row.dataset.finding);
     if (!picked.includes(id)) pick(id);
-    showMenu(act.findingItems(chosen()), { x: event.clientX, y: event.clientY });
+    showMenu(act.findingItems(chosen()), { left: event.clientX, top: event.clientY });
   });
 
   const view = {

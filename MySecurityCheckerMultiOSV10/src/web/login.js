@@ -7,7 +7,7 @@ const form = document.querySelector('form');
 const wrong = document.querySelector('.wrong');
 const button = form.querySelector('button');
 const { setup } = await (await fetch('login-state')).json();
-form.querySelector('.lead').textContent = setup ? L('처음입니다. 서버 창에 나온 코드를 넣고 암호를 정하세요.', 'First visit: type the code shown by the server and choose a password.') : L('메일을 보려면 로그인하세요', 'Sign in to read your mail');
+form.querySelector('.lead').textContent = setup ? L('처음입니다. 서버 창에 나온 코드를 넣고 암호를 정하세요.', 'First visit: type the code shown by the server and choose a password.') : L('검사 결과를 보려면 로그인하세요', 'Sign in to see your results');
 const names = [L('설정 코드', 'Setup code'), setup ? L('새 암호 (8자 이상)', 'New password (8 or more characters)') : L('암호', 'Password'), L('새 암호 다시', 'New password again')];
 form.querySelectorAll('label span').forEach((el, i) => { el.textContent = names[i]; });
 form.querySelectorAll('[data-setup]').forEach((el) => { el.hidden = !setup; });

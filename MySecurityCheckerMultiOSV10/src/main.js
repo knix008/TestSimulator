@@ -1,5 +1,5 @@
-// One page for every window: the main window (start page, mail, calendar …), a dialog, a menu, a letter
-// or message in its own window, or the user's guide. Which one is set by Rust before the page loads (window.__MYSECCHECK_VIEW__) or, in a browser,
+// One page for every window: the main window (start page and results), a dialog, a menu, or the
+// user's guide. Which one is set by Rust before the page loads (window.__MYSECCHECK_VIEW__) or, in a browser,
 // by ?view=. The style sheets are linked in index.html.
 import { loadSettings, resetForNewInstall, applyInstallLanguage } from './domain/settings.js';
 import { setLanguage } from './i18n.js';
@@ -37,9 +37,6 @@ if (view === 'guide') {
 } else if (view === 'dialog') {
   // A dialog (settings, about, a question, printing) in a window of its own.
   import('./dialogwindow.js');
-} else if (view === 'window') {
-  // A letter being written, or one message, in a window of its own.
-  import('./viewwindow.js');
 } else if (view === 'print') {
   // The print window of the web version.
   import('./printpage.js');

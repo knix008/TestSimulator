@@ -82,6 +82,8 @@ export async function compareScans(newer, older = earlier(newer)) {
 
 export async function judge(list, status, note = null) {
   if (!list.length) return;
+  // A finding in a window of its own: the main window does it, so that Undo knows of it.
+  if (ctx.judgeThere) { await ctx.judgeThere(list.map(({ id, title }) => ({ id, title })), status, note); return; }
   const ids = list.map((f) => f.id);
   const go = () => api('judge', { ids, status, ...(note === null ? { keepNote: true } : { note }) });
   const { before } = await go();

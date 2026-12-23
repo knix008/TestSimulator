@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sample-shop
+spec:
+  hostNetwork: true
+  containers:
+    - name: shop
+      image: sample-shop:latest
+      securityContext:
+        privileged: true
+        runAsUser: 0
