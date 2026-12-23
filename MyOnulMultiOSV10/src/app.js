@@ -39,6 +39,8 @@ const TOAST_MS = 2600;
 const TICK_MS = 60_000;
 /** A card that could not be read is tried again this much later. */
 const RETRY_MS = 3 * 60_000;
+/** Settings: how long after the last change the cards are read with it. */
+const PREVIEW_READ_MS = 400;
 /** Cards this far outside the window are drawn already, so scrolling meets no empty ones. */
 const NEAR = "500px";
 /** Room a scrollbar takes from the cards, at most. */
@@ -65,6 +67,8 @@ class TodayApp {
     /** What each card shows, and the choices it was read with. */
     this.entries = {};
     this.signatures = {};
+    /** While Settings is open: what was read for each choice, so going back needs no reading. */
+    this.known = null;
     /** Cards being read now, with the number of the reading that owns them. */
     this.loading = new Map();
     this.readings = 0;
@@ -217,6 +221,7 @@ class TodayApp {
     clearInterval(this.tickTimer);
     clearTimeout(this.toastTimer);
     clearTimeout(this.dragTimer);
+    clearTimeout(this.previewTimer);
     this.endResize?.();
     this.cardDrag = null;
     this.endCardDrag?.();
@@ -482,6 +487,35 @@ class TodayApp {
     return this.load(this.wantedAreas().filter((area) => this.signatures[area] !== this.signature(area)), { force: true });
   }
 
+  /**
+   * The choices changed: each card shows at once what already fits them. Headlines of a site
+   * switched off go, and another city's weather goes, until the new reading is there.
+   */
+  fitEntries() {
+    for (const area of AREA_IDS) {
+      const signature = this.signature(area);
+      if (this.signatures[area] === signature) continue;
+      const known = this.known?.get(signature);
+      if (known) {
+        this.entries[area] = known;
+        this.signatures[area] = signature;
+        continue;
+      }
+      const entry = this.entries[area];
+      if (!entry) continue;
+      // What is left was not read with these choices, nor any longer with the old ones.
+      this.signatures[area] = "";
+      if (area === "weather") delete this.entries[area];
+      if (entry.kind !== "news") continue;
+      const chosen = boardSites(this.board, area);
+      const items = (entry.items || []).filter((item) => chosen.includes(item.site));
+      if (items.length || !entry.items?.length) this.entries[area] = { ...entry, items, sites: (entry.sites || []).filter((site) => chosen.includes(site.id)) };
+      else delete this.entries[area];
+    }
+    // A site picked on a card that is no longer read would leave the card empty.
+    for (const [area, site] of Object.entries(this.filters)) if (site && !boardSites(this.board, area).includes(site)) delete this.filters[area];
+  }
+
   async load(areas, { force = false, freshFor = TICK_MS } = {}) {
     const now = this.now().getTime();
     const list = areas.filter((area) => {
@@ -502,17 +536,21 @@ class TodayApp {
         const signature = this.signature(area);
         const entry = await this.reader.load(this.cardFor(area), (part) => {
           // Only a card with nothing to show yet fills up as the sites answer; others change once.
-          if (this.destroyed || this.loading.get(area)?.reading !== reading || this.signatures[area] === signature || !part.items.length) return;
+          if (this.destroyed || this.loading.get(area)?.reading !== reading || this.signatures[area] === signature || this.signature(area) !== signature || !part.items.length) return;
           this.entries[area] = part;
           this.updateArea(area);
         });
         if (this.destroyed) return;
+        if (!entry.error) this.known?.set(signature, entry);
         // A newer reading with other choices has taken this card over.
         if (this.loading.get(area)?.reading === reading) {
           this.loading.delete(area);
-          const same = this.signatures[area] === signature;
-          this.entries[area] = same ? keepOld(this.entries[area], entry) : entry;
-          this.signatures[area] = signature;
+          // The choices may have been taken back meanwhile: then this is not what the card shows.
+          if (this.signature(area) === signature) {
+            const same = this.signatures[area] === signature;
+            this.entries[area] = same ? keepOld(this.entries[area], entry) : entry;
+            this.signatures[area] = signature;
+          }
           this.updateArea(area);
         }
         this.progress.done += 1;
@@ -573,8 +611,12 @@ class TodayApp {
 
   /** Tells the program what this window shows, for when it is hidden and for the next start. */
   keepCards() {
+    // Choices tried out in Settings are not kept before OK.
+    if (this.settingsSession) return;
     const cards = this.wantedAreas().map((area) => this.cardFor(area));
-    void this.platform.keepAreas?.({ cards, minutes: this.settings.refreshMinutes, entries: this.entries });
+    // Only what was read with the choices it is kept under.
+    const entries = Object.fromEntries(cards.filter((card) => this.signatures[card.area] === card.key).map((card) => [card.area, this.entries[card.area]]));
+    void this.platform.keepAreas?.({ cards, minutes: this.settings.refreshMinutes, entries });
   }
 
   // -------------------------------------------------------------------------------------
@@ -612,8 +654,11 @@ class TodayApp {
       this.cardDrag.pending = true;
       return;
     }
+    this.fitEntries();
     const areas = this.areas();
-    if (this.focus && !areas.includes(this.focus)) this.focus = "";
+    // Other areas were chosen: show them, not the one area that was alone in the window.
+    if (this.drawnAreas != null && this.drawnAreas !== areas.join()) this.focus = "";
+    this.drawnAreas = areas.join();
     const kept = this.keepScroll();
     const layout = this.focus ? null : this.shownLayout();
     this.content.innerHTML = renderBoard({ areas, entries: this.entries, layout, extent: layout ? layoutExtent(layout) : null, focus: this.focus }, { ...this.view(), shown: this.shown, isFar: (area) => this.isFar(area) });
@@ -780,6 +825,7 @@ class TodayApp {
     this.applyWallpaper();
     this.applyI18n();
     this.renderBoard();
+    this.updatePanels();
   }
 
   applyI18n() {
@@ -1106,6 +1152,14 @@ class TodayApp {
     if (id) void this.platform.updatePopup?.(id, patch);
   }
 
+  /** The settings changed: every area open in its own window is drawn again with them. */
+  updatePanels() {
+    const view = this.view();
+    for (const area of AREA_IDS) {
+      if (this.panelIsOpen(area)) this.updatePanel(area, { title: areaName(area, view.t), markup: renderAreaBody(area, this.entries[area], view), note: areaNote(area, this.entries[area], view) });
+    }
+  }
+
   async showPanel(area) {
     if (!findArea(area)) return null;
     const view = this.view();
@@ -1370,10 +1424,14 @@ class TodayApp {
    * board and rectangle, and does not write it back - the other window did.
    */
   takeSharedSettings(shared) {
-    if (!shared || typeof shared !== "object" || this.destroyed || this.settingsSession) return;
-    const own = {};
-    for (const field of WINDOW_FIELDS) own[field] = this.settings[field];
-    this.settings = sanitizeSettings({ ...shared, ...own });
+    if (!shared || typeof shared !== "object" || this.destroyed) return;
+    const take = (settings) => sanitizeSettings({ ...shared, ...Object.fromEntries(WINDOW_FIELDS.map((field) => [field, settings[field]])) });
+    if (this.settingsSession) {
+      // This window shows what its own Settings has; Cancel goes back to the shared change.
+      this.settingsSession.settings = take(this.settingsSession.settings);
+      return;
+    }
+    this.settings = take(this.settings);
     this.applyAll();
     void this.loadStale();
   }
@@ -1434,20 +1492,24 @@ class TodayApp {
     if (this.settingsSession) return this.openPopup(spec, handlers);
     const session = { settings: structuredClone(this.settings), undo: [...this.history.undoStack], redo: [...this.history.redoStack] };
     this.settingsSession = session;
+    this.known = new Map(AREA_IDS.filter((area) => this.entries[area] && this.signatures[area]).map((area) => [this.signatures[area], this.entries[area]]));
     let answer = null;
     try {
       answer = await this.openPopup(spec, handlers);
     } finally {
       this.settingsSession = null;
+      clearTimeout(this.previewTimer);
     }
+    if (this.destroyed) return answer;
     this.wallpaperOpacityPreview = null;
     this.wallpaperImagePreview = null;
-    // OK keeps what the window has been showing; Cancel, the close button and Escape all
-    // put the settings back as they were when the window opened.
+    // OK and the close button keep what the window has been showing; Cancel and Escape put
+    // the settings back as they were when the window opened.
     this.history.undoStack = session.undo;
     this.history.redoStack = session.redo;
-    if (answer?.action === "ok") {
-      const after = this.settingsFromForm(answer.values);
+    if (["ok", "close"].includes(answer?.action)) {
+      // Closed by the system, the form sends nothing: what is shown already has its changes.
+      const after = this.settingsFromForm(answer.values || {});
       // The system keeps this one, not the settings file, so tell it as well.
       await this.platform.setAutoStart?.(after.startAtLogin);
       this.pushUndo({ undo: () => this.replaceSettings(session.settings), redo: () => this.replaceSettings(after) });
@@ -1455,6 +1517,7 @@ class TodayApp {
     } else {
       this.replaceSettings(session.settings);
     }
+    this.known = null;
     return answer;
   }
 
@@ -1528,6 +1591,9 @@ class TodayApp {
         if (!this.settingsSession) return;
         this.settings = this.settingsFromForm(msg.values || {});
         this.applyAll();
+        // Several boxes ticked one after another are read once.
+        clearTimeout(this.previewTimer);
+        this.previewTimer = setTimeout(() => void this.loadStale(), PREVIEW_READ_MS);
       },
       "theme-preview": () => this.applyTheme({ theme: msg.theme, customTheme: msg.customTheme, transparency: msg.transparency }),
       "wallpaper-preview": () => {

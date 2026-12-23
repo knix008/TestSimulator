@@ -291,6 +291,159 @@ export function registerGui(h) {
     }
   });
 
+  /** Opens Settings and returns its form, and a way to change one of its fields as a reader would. */
+  const openSettings = async (app, tab) => {
+    const closed = app.showSettings(tab);
+    await settle();
+    const form = popup("settings");
+    const set = (field, value) => {
+      const el = $(`[data-field="${field}"]`, form);
+      if (typeof value === "boolean") el.checked = value;
+      else el.value = value;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const taken = async () => {
+      // First the change itself, then the pause before it is read.
+      await settle(80);
+      await settle(450);
+      while (app.progress) await settle();
+    };
+    return { form, closed, set, taken };
+  };
+
+  test("an area switched on is read while Settings is still open", async ({ app, reader }) => {
+    const { form, closed, set, taken } = await openSettings(app, "areas");
+    assert.equal(card("economy"), null);
+    set("area-economy", true);
+    await taken();
+    assert.ok(reader.calls.some((call) => call.area === "economy"));
+    assert.ok(titles(card("economy")).length > 0);
+    press("cancel", form);
+    await closed;
+    assert.equal(card("economy"), null);
+  }, () => ({ settings: { defaultBoard: { hidden: ["economy"], off: {}, layout: null } } }));
+
+  test("sites, city and number of headlines are read while Settings is open; Cancel needs no reading", async ({ app, reader, platform }) => {
+    const before = titles(card("top"));
+    const { form, closed, set, taken } = await openSettings(app, "sites");
+    reader.calls.length = 0;
+    set("site-top-bbc", false);
+    await settle(80);
+    assert.ok(titles(card("top")).length > 0 && titles(card("top")).every((title) => !title.includes("bbc")), "gone before anything is read");
+    set("city", "busan");
+    set("perSite", "5");
+    await settle(80);
+    assert.equal($(".weather-now", card("weather")), null, "another city's weather is not shown under the new name");
+    await taken();
+    const calls = (area) => reader.calls.filter((call) => call.area === area);
+    assert.equal(calls("top").length, 1, "quick changes are read once");
+    assert.ok(!calls("top")[0].sites.includes("bbc"));
+    assert.equal(calls("weather")[0].city, "busan");
+    assert.equal(calls("tech")[0].perSite, 5);
+    assert.match(card("weather").textContent, /부산/);
+    reader.calls.length = 0;
+    press("cancel", form);
+    await closed;
+    await taken();
+    assert.deepEqual(titles(card("top")), before);
+    assert.deepEqual(reader.calls, []);
+    assert.equal(platform.stored.city, "seoul");
+  });
+
+  test("a reading that ends after its choices were taken back does not replace the card", async ({ app, reader }) => {
+    const before = titles(card("tech"));
+    const load = reader.load;
+    let release = null;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    reader.load = async (wanted, onPart) => {
+      const entry = await load(wanted);
+      await gate;
+      onPart(entry);
+      return entry;
+    };
+    const { form, closed, set } = await openSettings(app, "sites");
+    set(`site-tech-${sitesFor("tech")[0].id}`, false);
+    await settle(80);
+    await settle(450);
+    assert.ok(app.loading.has("tech"));
+    press("cancel", form);
+    await closed;
+    release();
+    while (app.progress) await settle();
+    assert.deepEqual(titles(card("tech")), before);
+    assert.equal(app.signatures.tech, app.signature("tech"));
+    assert.ok(!card("tech").classList.contains("is-loading"));
+  });
+
+  test("a site picked on a card and then switched off does not leave the card empty", async ({ app }) => {
+    click($('[data-site="daum"]', card("economy")));
+    const { form, closed, set, taken } = await openSettings(app, "sites");
+    set("site-economy-daum", false);
+    await taken();
+    assert.ok(titles(card("economy")).length > 0);
+    press("ok", form);
+    await closed;
+  });
+
+  test("the close button of Settings keeps the changes, one Undo takes them back; Escape does not keep them", async ({ app, platform }) => {
+    const first = await openSettings(app, "areas");
+    first.set("area-books", false);
+    // Closed at once, before the change was even shown.
+    press("close", first.form);
+    await first.closed;
+    assert.equal(card("books"), null);
+    assert.deepEqual(platform.stored.defaultBoard.hidden, ["books"]);
+    app.undo();
+    await settle();
+    assert.ok(card("books"));
+    assert.deepEqual(platform.stored.defaultBoard.hidden, []);
+    const second = await openSettings(app, "areas");
+    second.set("area-books", false);
+    await settle(80);
+    second.form.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await second.closed;
+    assert.ok(card("books"));
+    assert.deepEqual(platform.stored.defaultBoard.hidden, []);
+  });
+
+  test("changing the areas ends the view of one area alone", async ({ app }) => {
+    await app.run("focus:world");
+    const { form, closed, set } = await openSettings(app, "areas");
+    set("area-books", false);
+    await settle(80);
+    assert.equal($$("[data-gui='card']").length, AREAS.length - 1);
+    press("ok", form);
+    await closed;
+  });
+
+  test("an area's own window follows the settings too", async ({ app }) => {
+    void app.run("popout:weather");
+    await settle();
+    const panel = $('[data-popup="panel"]');
+    const { form, closed } = await openSettings(app);
+    click($('[data-choice="language"][data-value="en"]', form));
+    await settle(80);
+    assert.equal($(".popup-title", panel).textContent, app.t("area.weather"));
+    assert.match($(".popup-title", panel).textContent, /Weather/);
+    press("ok", form);
+    await closed;
+  });
+
+  test("pictures switched off go from an area's own window at once", async ({ app }) => {
+    void app.run("popout:culture");
+    await settle();
+    const panel = $('[data-popup="panel"]');
+    assert.ok($(".news-thumb", panel));
+    const { form, closed, set } = await openSettings(app);
+    set("thumbnails", false);
+    await settle(80);
+    assert.equal($(".news-thumb", panel), null);
+    press("ok", form);
+    await closed;
+  });
+
   h.category("Own windows, print and save");
 
   test("an area opens in a window of its own and follows new readings", async ({ app }) => {

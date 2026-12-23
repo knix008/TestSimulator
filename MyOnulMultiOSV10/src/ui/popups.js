@@ -573,8 +573,8 @@ export function wirePopup(el, spec, handlers = {}) {
     handlers.localTheme?.(draft);
     void handlers.immediate?.({ type: "theme-preview", ...draft, popupId: spec.popupId });
   };
-  // Settings take effect as they are changed; the window itself decides on
-  // OK or Cancel whether they stay.
+  // Settings take effect as they are changed; how the window is closed decides
+  // whether they stay.
   let settingsPreviewTimer = null;
   const previewSettings = () => {
     if (spec.type !== "settings") return;
@@ -607,9 +607,12 @@ export function wirePopup(el, spec, handlers = {}) {
       previewSettings();
     });
     el.addEventListener("input", previewSettings);
-    el.addEventListener("click", (event) => {
-      if (event.target.closest?.("[data-choice], .swatch, [data-step], [data-toggle-line], [data-action='reset']")) setTimeout(previewSettings, 0);
-    });
+    // The buttons act on pointerup, and a click does not always follow one.
+    for (const type of ["pointerup", "click"]) {
+      el.addEventListener(type, (event) => {
+        if (event.target.closest?.("[data-choice], .swatch, [data-step], [data-toggle-line], [data-action='reset']")) setTimeout(previewSettings, 0);
+      });
+    }
   }
   const setSteppedNumber = (input, value) => {
     const min = input.min === "" ? -Infinity : Number(input.min);
@@ -735,8 +738,9 @@ export function wirePopup(el, spec, handlers = {}) {
       });
       return;
     }
-    if (action === "ok") {
-      finish({ action: "ok", values: collectValues(el) });
+    // The close button of Settings keeps the changes, as OK does.
+    if (action === "ok" || (action === "close" && spec.type === "settings")) {
+      finish({ action, values: collectValues(el) });
       return;
     }
     finish({ action });
@@ -788,7 +792,7 @@ export function wirePopup(el, spec, handlers = {}) {
   el.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.stopPropagation();
-      finish({ action: "close" });
+      finish({ action: spec.type === "settings" ? "cancel" : "close" });
       return;
     }
   });
@@ -1491,6 +1495,10 @@ function applyPatch(el, patch, spec) {
       const rows = panel.querySelector("[data-gui='rows']");
       if (rows && !patch.toTop) rows.scrollTop = top;
     }
+  }
+  if (patch.title != null) {
+    const title = el.querySelector(".popup-title");
+    if (title) title.textContent = patch.title;
   }
   if (patch.note != null) {
     const note = el.querySelector("[data-gui='card-note']");

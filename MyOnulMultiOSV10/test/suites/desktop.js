@@ -184,16 +184,32 @@ export function registerDesktop(h) {
     assert.deepEqual([entry.items, entry.sites], [[], []]);
   });
 
-  h.test("Settings: every page fits, a change shows behind it, OK keeps it", async () => {
+  h.test("Settings: every page fits, a change shows behind it, the close button keeps it", async () => {
     const page = await dialog(run, main, "showSettings('areas')");
     const pages = await page.eval(`[...document.querySelectorAll('.popup-tab')].map((tab) => { tab.click(); const body = document.querySelector('.popup-body').getBoundingClientRect(); const last = [...document.querySelectorAll('.popup-panel')].find((p) => !p.hidden).lastElementChild.getBoundingClientRect(); return [tab.dataset.tab, last.bottom <= body.bottom + 0.5 && last.right <= innerWidth, innerHeight]; })`);
     assert.equal(pages.length, 5);
     assert.ok(pages.every(([, fits, height]) => fits && height === pages[0][2]), JSON.stringify(pages));
     await page.eval("document.querySelector('[data-field=area-books]').click()");
     await waitFor(() => main.eval("!document.querySelector('[data-section=books]')"), { what: "the card to go" });
-    await press(page, "ok");
+    await press(page, "close");
     await waitFor(() => main.eval(`!${app}.settingsSession`), { what: "Settings to close" });
     await waitFor(async () => (await main.invoke("read_settings"))?.defaultBoard?.hidden?.join() === "books", { what: "the choice to be saved" });
+  });
+
+  h.test("Settings: areas, sites and city are read and shown before OK, and Cancel puts them back", async () => {
+    const page = await dialog(run, main, "showSettings('areas')");
+    const click = (field) => page.eval(`document.querySelector('[data-field="${field}"]').click()`);
+    // The books were switched off by the test before this one.
+    await click("area-books");
+    await waitFor(() => main.eval(`Boolean(document.querySelector('[data-section=books]')) && ${app}.signatures.books === ${app}.signature('books')`), { timeout: 30000, what: "the books to be read" });
+    await click("site-economy-daum");
+    await page.eval("(() => { const city = document.querySelector('[data-field=city]'); city.value = 'busan'; city.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await waitFor(() => main.eval(`${app}.settings.city === 'busan' && !${app}.progress && ['economy', 'weather'].every((area) => ${app}.signatures[area] === ${app}.signature(area))`), { timeout: 30000, what: "the new choices to be read" });
+    assert.equal(await main.eval(`${app}.entries.economy.items.some((item) => item.site === 'daum')`), false);
+    assert.equal(await main.eval(`Boolean(${app}.settingsSession)`), true, "Settings is still open");
+    await press(page, "cancel");
+    await waitFor(() => main.eval(`!${app}.settingsSession && !document.querySelector('[data-section=books]')`), { what: "everything to be put back" });
+    assert.deepEqual(await main.eval(`[${app}.settings.city, ${app}.board.hidden, ${app}.progress, ['economy', 'weather'].every((area) => ${app}.signatures[area] === ${app}.signature(area))]`), ["seoul", ["books"], null, true]);
   });
 
   h.test("an area's own window draws, scrolls and closes", async () => {
