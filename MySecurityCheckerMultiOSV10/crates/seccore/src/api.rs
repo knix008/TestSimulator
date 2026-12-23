@@ -9,6 +9,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn number(a: &Value, k: &str) -> Result<i64> {
     a[k].as_i64().ok_or_else(|| Error::new("data", k))
 }
@@ -134,9 +136,22 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "compliance" => {
             let en = english(e, a);
             let id = number(a, "scan")?;
-            let (row, list, looked) = { let s = e.store(); (s.scan(id)?, s.findings(id)?, s.looked(id)?) };
+            let (row, list, looked, said) = { let s = e.store(); let row = s.scan(id)?; let said = s.answers(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""))?; (row, s.findings(id)?, s.looked(id)?, said) };
             let one = text(a, "standard");
-            json!(standards::all().iter().filter(|s| if one.is_empty() { s.kinds.iter().any(|k| row["kind"] == k.as_str()) } else { s.id == one }).map(|s| standards::judge(s, &list, &looked, en)).collect::<Vec<_>>())
+            json!(standards::all().iter().filter(|s| if one.is_empty() { s.kinds.iter().any(|k| row["kind"] == k.as_str()) } else { s.id == one }).map(|s| standards::judge(s, &list, &looked, &said, en)).collect::<Vec<_>>())
+        }
+
+        // A person's answer to a requirement; returns the earlier one, for Undo.
+        "answer" => {
+            let id = text(a, "standard");
+            let known = standards::find(id).is_some_and(|s| s.controls.iter().any(|c| c.code == text(a, "code")));
+            if !known { return err("data", id) }
+            let s = e.store();
+            let row = s.scan(number(a, "scan")?)?;
+            let was = s.answer(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""), id, text(a, "code"), text(a, "state"), text(a, "note"))?;
+            drop(s);
+            changed(e, "answers");
+            json!({ "before": was })
         }
 
         "saveSettings" => {

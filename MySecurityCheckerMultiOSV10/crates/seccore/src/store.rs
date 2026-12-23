@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS findings_scan ON findings(scan_id, severity);
 CREATE TABLE IF NOT EXISTS assets(id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS assets_scan ON assets(scan_id);
 CREATE TABLE IF NOT EXISTS triage(target TEXT NOT NULL, fingerprint TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target, fingerprint));
+CREATE TABLE IF NOT EXISTS answers(target TEXT NOT NULL, standard TEXT NOT NULL, code TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target, standard, code));
 CREATE TABLE IF NOT EXISTS ai_notes(fingerprint TEXT NOT NULL, kind TEXT NOT NULL, language TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(fingerprint, kind, language));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets(key TEXT PRIMARY KEY, value BLOB NOT NULL);
@@ -28,6 +29,15 @@ CREATE TABLE IF NOT EXISTS osv_sets(ecosystem TEXT PRIMARY KEY, at INTEGER NOT N
 CREATE TABLE IF NOT EXISTS kev(cve TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS epss(cve TEXT PRIMARY KEY, score REAL NOT NULL, at INTEGER NOT NULL);
 ";
+
+/// A person's word on a requirement: pass, fail or na (does not apply).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Answer {
+    pub state: String,
+    pub note: String,
+    pub at: i64,
+}
+pub type Answers = std::collections::HashMap<String, std::collections::HashMap<String, Answer>>;
 
 /// Findings are judged per target, so "accepted" on one computer says nothing about another.
 fn triage_key(kind: &str, address: &str) -> String {
@@ -190,6 +200,27 @@ impl Store {
         self.db.execute("INSERT OR REPLACE INTO cache(key, value, at) VALUES(?1,?2,?3)", params![key, value, now()])?;
         Ok(())
     }
+    /// What a person found out about requirements no program can check: standard → code → answer.
+    pub fn answers(&self, kind: &str, address: &str) -> Result<Answers> {
+        let mut q = self.db.prepare("SELECT standard, code, state, note, at FROM answers WHERE target=?1")?;
+        let rows: Vec<(String, String, Answer)> = q.query_map([triage_key(kind, address)], |r| Ok((r.get(0)?, r.get(1)?, Answer { state: r.get(2)?, note: r.get(3)?, at: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
+        let mut out = Answers::new();
+        for (standard, code, a) in rows { out.entry(standard).or_default().insert(code, a); }
+        Ok(out)
+    }
+    /// An empty state takes the answer back. Returns what it was.
+    pub fn answer(&self, kind: &str, address: &str, standard: &str, code: &str, state: &str, note: &str) -> Result<Option<Answer>> {
+        if !["", "pass", "fail", "na"].contains(&state) { return Err(Error::new("data", state)) }
+        let was = self.answers(kind, address)?.remove(standard).and_then(|mut m| m.remove(code));
+        let key = triage_key(kind, address);
+        if state.is_empty() {
+            self.db.execute("DELETE FROM answers WHERE target=?1 AND standard=?2 AND code=?3", params![key, standard, code])?;
+        } else {
+            self.db.execute("INSERT OR REPLACE INTO answers VALUES(?1,?2,?3,?4,?5,?6)", params![key, standard, code, state, note, now()])?;
+        }
+        Ok(was)
+    }
+
     pub fn ai_notes(&self, fingerprint: &str, language: &str) -> Result<Value> {
         let mut q = self.db.prepare("SELECT kind, model, text, at FROM ai_notes WHERE fingerprint=?1 AND language=?2")?;
         let rows: Vec<(String, Value)> = q.query_map([fingerprint, language], |r| Ok((r.get(0)?, json!({ "model": r.get::<_, String>(1)?, "text": r.get::<_, String>(2)?, "at": r.get::<_, i64>(3)? }))))?.collect::<rusqlite::Result<_>>()?;

@@ -1,5 +1,14 @@
-// The icons of the mail screens (24×24, stroke = currentColor), added to the generic set in icons.js.
+// The icons of this program's screens (24×24, stroke = currentColor), added to the generic set in icons.js.
 export const MORE_ICONS = {
+  scan: '<path d="M12 12L19 7"/><path d="M20.5 12A8.5 8.5 0 1 1 17 5.1"/><path d="M16.5 12A4.5 4.5 0 1 1 14.6 8.3"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  targetAdd: '<path d="M20 11.5A8.5 8.5 0 1 0 11.5 20.5"/><path d="M16 11.7A4.5 4.5 0 1 0 11.5 16.4"/><path d="M18 15v6M15 18h6"/>',
+  gauge: '<path d="M4 18a9 9 0 1 1 16 0z"/><path d="M12 14l4-5"/><path d="M7 14h.01M9 9.5h.01M17.5 14h.01"/>',
+  ai: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v1.5M14.5 12.5v1.5M9.5 16.5h5M2.5 12v3M21.5 12v3"/>',
+  aiOff: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v1.5M14.5 12.5v1.5"/><path d="M3 21L21 5"/>',
+  compare: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5" stroke-dasharray="2.5 2"/><path d="M5.5 8.5h2M5.5 12h2M16.5 8.5h2M16.5 15.5h2"/>',
+  standard: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12l1.3 1.3L13 10.7M9 17l1.3 1.3L13 15.7M15 12.5h1.5M15 17.5h1.5"/>',
+  package: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   outline: '<path d="M4 5h3M10 5h10M6 10h3M12 10h8M6 15h3M12 15h8M4 20h3M10 20h10"/>',
   alignJustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   listBullet: '<circle cx="5" cy="6.5" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="5" cy="17.5" r="1.3"/><path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20"/>',

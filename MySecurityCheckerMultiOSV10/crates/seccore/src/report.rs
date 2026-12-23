@@ -64,8 +64,17 @@ impl Data {
             "fail" => self.t("취약", "Fail"),
             "pass" => self.t("발견 없음", "Nothing found"),
             "manual" => self.t("직접 확인", "Check by hand"),
+            "na" => self.t("해당 없음", "Not applicable"),
             _ => self.t("점검 안 함", "Not checked"),
         }
+    }
+    /// The result of a requirement; a person's answer says that it is one, with its note.
+    fn word(&self, c: &Value) -> String {
+        let st = c["state"].as_str().unwrap_or("");
+        if c["answer"].is_null() || c["own"] == c["state"] { return self.verdict(st).into() }
+        let v = if st == "pass" { self.t("적합", "Met") } else { self.verdict(st) };
+        let note = c["answer"]["note"].as_str().unwrap_or("");
+        format!("{v} ({}){}", self.t("사람이 확인", "by a person"), if note.is_empty() { String::new() } else { format!("<br>{}", escape(note)) })
     }
     fn count(&self, s: Severity) -> usize {
         self.findings.iter().filter(|f| f.severity == s && standards::counts(f)).count()
@@ -74,11 +83,13 @@ impl Data {
 
 /// The report's text and the usual ending of its file name.
 pub fn make(engine: &Engine, scan: i64, format: &str, o: &Options) -> Result<(String, &'static str)> {
-    let (scan_row, all, assets, looked) = {
+    let (scan_row, all, assets, looked, said) = {
         let s = engine.store();
-        (s.scan(scan)?, s.findings(scan)?, s.assets(scan)?, s.looked(scan)?)
+        let row = s.scan(scan)?;
+        let said = s.answers(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""))?;
+        (row, s.findings(scan)?, s.assets(scan)?, s.looked(scan)?, said)
     };
-    let judged = o.standards.iter().filter_map(|id| standards::find(id)).map(|s| standards::judge(s, &all, &looked, o.english)).collect();
+    let judged = o.standards.iter().filter_map(|id| standards::find(id)).map(|s| standards::judge(s, &all, &looked, &said, o.english)).collect();
     let findings = all.into_iter().filter(|f| f.severity >= o.from && (o.closed || standards::counts(f))).collect();
     let d = Data { scan: scan_row, findings, assets: if o.assets { assets } else { vec![] }, standards: judged, english: o.english };
     Ok(match format {
@@ -211,7 +222,7 @@ fn html(d: &Data) -> String {
         o.push_str(&format!("<h2>{} ({})</h2><table><tr><th>{}</th><th>{}</th><th>{}</th></tr>", escape(s["name"].as_str().unwrap_or("")), escape(s["edition"].as_str().unwrap_or("")), d.t("항목", "Item"), d.t("내용", "Requirement"), d.t("결과", "Result")));
         for c in s["controls"].as_array().into_iter().flatten() {
             let st = c["state"].as_str().unwrap_or("");
-            o.push_str(&format!("<tr><td>{}</td><td>{}</td><td style=\"white-space:nowrap;{}\">{}</td></tr>", escape(c["code"].as_str().unwrap_or("")), escape(c["name"].as_str().unwrap_or("")), match st { "fail" => "color:#a1123a;font-weight:700", "pass" => "color:#0a7a4b", _ => "color:#56607a" }, d.verdict(st)));
+            o.push_str(&format!("<tr><td>{}</td><td>{}</td><td style=\"white-space:nowrap;{}\">{}</td></tr>", escape(c["code"].as_str().unwrap_or("")), escape(c["name"].as_str().unwrap_or("")), match st { "fail" => "color:#a1123a;font-weight:700", "pass" => "color:#0a7a4b", _ => "color:#56607a" }, d.word(c)));
         }
         o.push_str("</table>");
     }

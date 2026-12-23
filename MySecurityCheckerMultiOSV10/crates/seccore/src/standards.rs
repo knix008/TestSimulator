@@ -3,6 +3,7 @@
 //! never prove that an organization complies; requirements about people and paper stay manual.
 use crate::catalog;
 use crate::model::{Finding, Severity};
+use crate::store::Answers;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
@@ -99,17 +100,21 @@ pub fn counts(f: &Finding) -> bool {
 
 /// A standard against one scan. States: fail (something found), pass (looked at, nothing found),
 /// none (this scan did not look), manual (no program can tell).
-pub fn judge(s: &Standard, findings: &[Finding], looked: &[String], english: bool) -> Value {
+pub fn judge(s: &Standard, findings: &[Finding], looked: &[String], answers: &Answers, english: bool) -> Value {
     let i = usize::from(english);
     let looked: Vec<(&str, &str)> = looked.iter().map(|r| (r.as_str(), catalog::rule(r).map(|r| r.cwe.as_str()).unwrap_or(""))).collect();
-    let mut sums: BTreeMap<&str, usize> = ["fail", "pass", "none", "manual"].map(|k| (k, 0)).into();
+    let mut sums: BTreeMap<&str, usize> = ["fail", "pass", "none", "manual", "na"].map(|k| (k, 0)).into();
     let rows: Vec<Value> = s.controls.iter().map(|c| {
         let hits: Vec<&Finding> = findings.iter().filter(|f| counts(f) && c.covers(f)).collect();
         // Being informed of something is not a violation.
         let broken = hits.iter().any(|f| f.severity > Severity::Info);
         let state = if c.manual() { "manual" } else if broken { "fail" } else if c.checks.iter().any(|k| looked.iter().any(|(r, w)| k.covers_rule(r, w))) { "pass" } else { "none" };
+        // Where the program has nothing to say, a person's answer counts.
+        let answer = answers.get(&s.id).and_then(|m| m.get(&c.code)).filter(|_| matches!(state, "manual" | "none"));
+        let own = state;
+        let state = match answer.map(|a| a.state.as_str()) { Some("pass") => "pass", Some("fail") => "fail", Some("na") => "na", _ => state };
         *sums.get_mut(state).unwrap() += 1;
-        json!({ "code": c.code, "name": c.name[i], "state": state, "worst": hits.iter().map(|f| f.severity).max().map(|s| s.name()), "findings": hits.iter().map(|f| f.id).collect::<Vec<_>>() })
+        json!({ "code": c.code, "name": c.name[i], "state": state, "own": own, "answer": answer, "worst": hits.iter().map(|f| f.severity).max().map(|s| s.name()), "findings": hits.iter().map(|f| f.id).collect::<Vec<_>>() })
     }).collect();
     let judged = sums["fail"] + sums["pass"];
     json!({ "id": s.id, "group": s.group, "name": s.name[i], "edition": s.edition, "url": s.url, "sums": sums, "rate": if judged == 0 { Value::Null } else { json!((sums["pass"] * 100) as f64 / judged as f64) }, "controls": rows })
@@ -133,6 +138,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_person_answers_what_no_program_can_check() {
+        let s = find("iso-27001").unwrap();
+        let code = &s.controls.iter().find(|c| c.manual()).unwrap().code;
+        let answer = |state: &str| Answers::from([(s.id.clone(), [(code.clone(), crate::store::Answer { state: state.into(), note: "x".into(), at: 1 })].into())]);
+        let state = |a: &Answers| judge(s, &[], &[], a, true)["controls"].as_array().unwrap().iter().find(|c| c["code"] == code.as_str()).unwrap()["state"].clone();
+        assert_eq!(state(&Answers::new()), "manual");
+        for x in ["pass", "fail", "na"] { assert_eq!(state(&answer(x)), x) }
+    }
+
+    #[test]
     fn standards_are_complete_and_name_real_checks() {
         assert_eq!(unknown(), Vec::<String>::new());
         let size = |id: &str| find(id).unwrap().controls.len();
@@ -150,10 +165,10 @@ mod tests {
         f.id = 7;
         let looked = vec!["host.file-mode".to_string(), "host.uid0".into()];
         let state = |v: &Value, code: &str| v["controls"].as_array().unwrap().iter().find(|c| c["code"] == code).unwrap()["state"].as_str().unwrap().to_string();
-        let v = judge(find("kisa-unix").unwrap(), &[f.clone()], &looked, false);
+        let v = judge(find("kisa-unix").unwrap(), &[f.clone()], &looked, &Answers::new(), false);
         assert_eq!([state(&v, "U-18"), state(&v, "U-16"), state(&v, "U-05"), state(&v, "U-02"), state(&v, "U-07")], ["fail", "pass", "pass", "none", "manual"]);
         f.status = "accepted".into();
-        assert_eq!(state(&judge(find("kisa-unix").unwrap(), &[f], &looked, false), "U-18"), "pass");
+        assert_eq!(state(&judge(find("kisa-unix").unwrap(), &[f], &looked, &Answers::new(), false), "U-18"), "pass");
         let sql = of(&Finding::of("web.sqli-error", "x"));
         assert!(sql["owasp-2025"] == ["A05:2025"] && sql["kisa-web"] == ["CI-02"] && sql["pci-dss"].contains(&"6.2.4".into()) && sql["sw-weakness"] == ["1-1"]);
     }

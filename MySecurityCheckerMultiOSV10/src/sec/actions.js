@@ -1,0 +1,158 @@
+// What can be done with targets, scans and findings, from whichever screen, panel or menu it is asked.
+import { api, errorCode } from '../core.js';
+import { ctx, attempt, loadState, targetOf, scansOf, runningFor, aiInUse } from '../context.js';
+import { L, getLanguage } from '../i18n.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { openDialogKind } from '../dialogs/open.js';
+import { clipboardWrite, saveFile, toBase64 } from '../platform/native.js';
+import { KIND_ICONS, KINDS, kindName, listDate, STATUSES, STATUS_ICONS, statusName } from '../format.js';
+
+// ───────────────────────── targets and scans
+
+/** Checks a target now. One the user has not vouched for is asked about first. */
+export async function startScan(t) {
+  if (!t) return;
+  if (runningFor(t.id)) { ctx.notify('info', L('이미 검사하고 있습니다', 'It is already being checked')); return; }
+  try {
+    const { scanId } = await api('start', { id: t.id });
+    await loadState();
+    ctx.updateSettings({ bottomTab: 'progress', bottomOpen: true }, { quiet: true });
+    await ctx.openScan(scanId);
+  } catch (error) {
+    if (errorCode(error) !== 'not-authorized') throw error;
+    if (await editTarget(t, { ask: true })) await startScan(targetOf(t.id));
+  }
+}
+/** This computer needs no settings: made when it is not there yet, and checked. */
+export async function scanHost() {
+  let t = ctx.state.targets.find((x) => x.kind === 'host');
+  if (!t) { t = await api('saveTarget', { target: { kind: 'host', name: L('이 컴퓨터', 'This computer'), address: '', authorized: true, options: {} } }); await loadState(); }
+  await startScan(t);
+}
+export async function stopScan(scanId) { await api('cancel', scanId ? { scanId } : {}); }
+
+export async function newTarget(kind = '', preset = {}) {
+  const r = await openDialogKind('target', { target: { id: 0, name: '', kind: kind || 'host', address: '', authorized: false, options: {}, everyHours: 0, ...preset }, pick: !kind });
+  if (!r) return null;
+  const t = r.target;
+  await loadState();
+  ctx.done({ label: L(`대상 추가: ${t.name}`, `Target added: ${t.name}`), undo: () => api('deleteTarget', { id: t.id }).then(ctx.reload), redo: () => putBack(t).then(ctx.reload) });
+  ctx.chooseTarget(t.id);
+  if (r.start) await startScan(targetOf(t.id));
+  return t;
+}
+export async function editTarget(t, { ask = false } = {}) {
+  const before = structuredClone(t);
+  const r = await openDialogKind('target', { target: before, ask });
+  if (!r) return null;
+  await loadState();
+  ctx.done({ label: L(`대상 변경: ${r.target.name}`, `Target changed: ${r.target.name}`), undo: () => api('saveTarget', { target: before }).then(ctx.reload), redo: () => api('saveTarget', { target: r.target }).then(ctx.reload) });
+  if (r.start && !ask) await startScan(targetOf(t.id));
+  return r.target;
+}
+// The sign-in headers were erased with the target; it comes back without them.
+const putBack = (t) => api('saveTarget', { target: { ...t, options: { ...t.options, headers: '' } } });
+export async function deleteTarget(t) {
+  if (runningFor(t.id)) { ctx.notify('warning', L('검사 중인 대상은 지울 수 없습니다. 먼저 중지하세요.', 'It is being checked. Stop the check first.')); return; }
+  if (ctx.settings().confirmDelete && await confirmDialog({ title: L('대상 삭제', 'Delete the target'), message: L(`"${t.name}"을(를) 대상에서 뺄까요?`, `Remove “${t.name}” from the targets?`), detail: t.options?.ownHeaders ? L('저장한 로그인 헤더도 지워지며, 실행 취소로 돌아오지 않습니다. 지난 검사 결과는 남습니다.', 'Its stored sign-in headers are erased for good. Earlier results stay.') : L('지난 검사 결과는 남습니다.', 'Earlier results stay.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
+  await api('deleteTarget', { id: t.id });
+  await ctx.reload();
+  ctx.done({ label: L(`대상 삭제: ${t.name}`, `Target deleted: ${t.name}`), undo: () => putBack(t).then(ctx.reload), redo: () => api('deleteTarget', { id: t.id }).then(ctx.reload) });
+}
+export async function duplicateTarget(t) { await newTarget(t.kind, { ...structuredClone(t), id: 0, authorized: false, name: L(`${t.name} 사본`, `Copy of ${t.name}`), options: { ...t.options, ownHeaders: false } }); }
+
+export async function deleteScans(list) {
+  const ids = list.filter((s) => s.state !== 'running').map((s) => s.id);
+  if (!ids.length) return;
+  if (await confirmDialog({ title: L('검사 결과 삭제', 'Delete results'), message: ids.length === 1 ? L(`${listDate(list[0].started)} 검사 결과를 삭제할까요?`, `Delete the result of ${listDate(list[0].started)}?`) : L(`검사 결과 ${ids.length}개를 삭제할까요?`, `Delete ${ids.length} results?`), detail: L('되돌릴 수 없습니다. 오탐·수용 같은 판단은 남아서 다음 검사에 적용됩니다.', 'This cannot be undone. Your judgements stay and apply to the next check.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
+  await api('deleteScans', { ids });
+  await loadState();
+  if (ids.includes(ctx.data?.scan.id)) await ctx.openScan(0); else await ctx.reload();
+  ctx.notify('success', L('검사 결과를 삭제했습니다', 'Deleted'));
+}
+/** The scan of the same target before this one. */
+export const earlier = (scan) => scansOf(scan.targetId).find((s) => s.id !== scan.id && s.started < scan.started && s.state === 'done') ?? null;
+export async function compareScans(newer, older = earlier(newer)) {
+  if (!older) { ctx.notify('info', L('비교할 이전 검사가 없습니다', 'There is no earlier result to compare with')); return; }
+  const r = await openDialogKind('compare', { old: older.id, new: newer.id });
+  if (r?.finding) { await ctx.openScan(newer.id); await ctx.openFinding(r.finding); }
+}
+
+// ───────────────────────── findings
+
+export async function judge(list, status, note = null) {
+  if (!list.length) return;
+  const ids = list.map((f) => f.id);
+  const go = () => api('judge', { ids, status, ...(note === null ? { keepNote: true } : { note }) });
+  const { before } = await go();
+  await ctx.refreshScan();
+  ctx.done({ label: ids.length === 1 ? `${statusName(status)}: ${list[0].title}` : L(`${ids.length}개를 "${statusName(status)}"(으)로`, `${ids.length} set to “${statusName(status)}”`), undo: async () => { await api('judge', { list: before }); await ctx.refreshScan(); }, redo: async () => { await go(); await ctx.refreshScan(); } });
+}
+export async function editNote(list, status = '') {
+  const r = await openDialogKind('judge', { count: list.length, title: list[0].title, status: status || list[0].status, note: list[0].note });
+  if (r) await judge(list, r.status, r.note);
+}
+
+// ───────────────────────── reports
+
+const ENDINGS = { html: 'text/html', md: 'text/markdown', csv: 'text/csv', json: 'application/json', sarif: 'application/json' };
+export async function saveReport(scan) {
+  const o = await openDialogKind('report', { scan: scan.id, kind: scan.kind });
+  if (!o) return;
+  const { text, ending } = await api('export', { scan: scan.id, language: getLanguage(), ...o });
+  const name = `${scan.name.replace(/[^\p{L}\p{N}._-]+/gu, '-')}-${new Date(scan.started).toISOString().slice(0, 10)}.${ending}`;
+  // Spreadsheets take UTF-8 only with its mark.
+  const path = await saveFile(name, toBase64(new TextEncoder().encode(ending === 'csv' && !text.startsWith('\uFEFF') ? `\uFEFF${text}` : text)), ENDINGS[ending] ?? 'text/plain');
+  if (path) ctx.notify('success', L(`보고서를 저장했습니다: ${path}`, `Report saved: ${path}`));
+}
+export const summarize = async (scan) => { await api('aiSummary', { scan: scan.id }); await ctx.refreshScan(); };
+
+// ───────────────────────── menus
+
+const run = (work) => attempt(work);
+export function targetItems(t) {
+  const busy = runningFor(t.id);
+  const last = scansOf(t.id)[0];
+  return [
+    busy ? { label: L('검사 중지', 'Stop the check'), icon: 'stop', run: run(() => stopScan(busy.id)) } : { label: L('지금 검사', 'Check now'), icon: 'scan', run: run(() => startScan(t)) },
+    { label: L('마지막 결과 열기', 'Open the last result'), icon: 'folderOpen', disabled: !last, run: run(() => ctx.openScan(last.id)) },
+    'sep',
+    { label: L('대상 설정…', 'Target settings…'), icon: 'gear', run: run(() => editTarget(t)) },
+    { label: L('복제…', 'Duplicate…'), icon: 'duplicate', run: run(() => duplicateTarget(t)) },
+    { label: L('주소 복사', 'Copy the address'), icon: 'copy', disabled: t.kind === 'host', run: () => clipboardWrite(t.address) },
+    'sep',
+    { label: L('삭제', 'Delete'), icon: 'trash', danger: true, disabled: Boolean(busy), run: run(() => deleteTarget(t)) },
+  ];
+}
+export const newTargetItems = () => KINDS.map((k) => ({ label: `${kindName(k)}…`, icon: KIND_ICONS[k], run: run(() => newTarget(k)) }));
+export function scanItems(s) {
+  const running = s.state === 'running';
+  const older = scansOf(s.targetId).filter((x) => x.id !== s.id && x.state !== 'running' && x.started < s.started).slice(0, 12);
+  return [
+    { label: L('열기', 'Open'), icon: 'folderOpen', checked: ctx.data?.scan.id === s.id, run: run(() => ctx.openScan(s.id)) },
+    ...(running ? [{ label: L('검사 중지', 'Stop the check'), icon: 'stop', run: run(() => stopScan(s.id)) }] : []),
+    { label: L('비교…', 'Compare with…'), icon: 'compare', disabled: !older.length, ...(older.length ? { items: older.map((o) => ({ label: listDate(o.started), icon: 'clock', run: run(() => compareScans(s, o)) })) } : {}) },
+    'sep',
+    { label: L('보고서 저장…', 'Save a report…'), icon: 'exportReport', disabled: running, run: run(() => saveReport(s)) },
+    { label: L('인쇄…', 'Print…'), icon: 'print', disabled: running, run: run(async () => { const { printReport } = await import('../print.js'); await printReport(s); }) },
+    ...(aiInUse() ? [{ label: L('AI 요약 쓰기', 'Write an AI summary'), icon: 'ai', disabled: running, run: run(async () => { await ctx.openScan(s.id); await ctx.run('aiSummary'); }) }] : []),
+    'sep',
+    { label: L('삭제', 'Delete'), icon: 'trash', danger: true, disabled: running, run: run(() => deleteScans([s])) },
+  ];
+}
+export const statusItems = (list) => STATUSES.map((s) => ({ label: statusName(s), icon: STATUS_ICONS[s], checked: list.every((f) => f.status === s), run: run(() => judge(list, s)) }));
+export function findingItems(list) {
+  const one = list.length === 1 ? list[0] : null;
+  return [
+    { label: L('자세히 보기', 'Details'), icon: 'eye', disabled: !one, run: run(() => openDialogKind('finding', { id: one.id, scan: ctx.data.scan.id })) },
+    'sep',
+    ...statusItems(list),
+    { label: L('상태와 메모…', 'Status and note…'), icon: 'edit', run: run(() => editNote(list)) },
+    'sep',
+    ...(aiInUse() ? [{ label: L('AI에게 설명 듣기', 'Explain with AI'), icon: 'ai', disabled: !one, run: run(() => ctx.askAi('explain', one)) }, { label: L('AI에게 오탐인지 묻기', 'Ask AI whether it is real'), icon: 'question', disabled: !one, run: run(() => ctx.askAi('weigh', one)) }, 'sep'] : []),
+    { label: L('위치 복사', 'Copy the location'), icon: 'copy', run: () => clipboardWrite(list.map((f) => f.location).join('\n')) },
+    { label: L('내용 복사', 'Copy the text'), icon: 'paste', run: () => clipboardWrite(list.map(plain).join('\n\n')) },
+  ];
+}
+export const plain = (f) => [`[${f.severity}] ${f.title}`, f.location, [f.cwe, ...(f.ids ?? [])].filter(Boolean).join(', '), f.detail, f.fix].filter(Boolean).join('\n');
+export const scanTitle = (s) => `${s.name} · ${listDate(s.started)}`;
