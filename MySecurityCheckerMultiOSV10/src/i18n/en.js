@@ -77,7 +77,7 @@ export default {
   'settings.transitionEase': 'Speed curve', 'settings.transitionEaseTip': 'How the movement speeds up and slows down', 'settings.transitionDepth': 'Depth',
   'settings.transitionDepthTip': 'How near you stand to the turning screens (near: stronger 3D)', 'settings.transitionBack': 'Also when going back',
   'settings.transitionBackTip': 'Play the change the other way when Home returns to the start page',
-  'settings.startShowTransition': 'Screen change card on the start page',
+  'settings.startShowTransition': 'Card on the start page',
   'settings.startShowTransitionTip': 'Choose and preview the screen change on the start page itself', 'settings.transitionSpeed': 'Speed',
   'settings.transitionSpeedTip': 'How fast the 3D screen change plays (the exact time can be set next to it)',
   'speed.verySlow': 'Very slow', 'speed.slow': 'Slow', 'speed.normal': 'Normal', 'speed.fast': 'Fast', 'speed.veryFast': 'Very fast',

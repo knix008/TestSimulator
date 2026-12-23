@@ -1,5 +1,5 @@
-//! The GUI checks in a headless Edge / Chrome: the web version (its page from the sources, a mailbox
-//! of its own with the sample mail), then test/checks.js one check at a time.
+//! The GUI checks in a headless Edge / Chrome: the web version (its page from the sources, its data
+//! in a throw-away folder), then test/checks.js one check at a time.
 use super::{run_page_checks, Options, Report, CHECKS_FILE};
 use crate::cdp::Browser;
 use crate::report::TestResult;
@@ -28,6 +28,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             return Ok(());
         }
     }
+    page.eval(&format!("{} return true;", crate::webserver::given()?))?;
     page.eval(&format!("globalThis.__checks = await import(new URL('/{CHECKS_FILE}', location.origin).href); return true;"))?;
     run_page_checks(&mut page, options.filter.as_deref(), report, "GUI")?;
     // The guide and the tutorial open in views of their own, from the same sources.

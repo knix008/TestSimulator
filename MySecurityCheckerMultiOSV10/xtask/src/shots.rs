@@ -23,11 +23,13 @@ pub fn shots() -> Result<()> {
 fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
     let server = WebServer::start()?;
     let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
+    let given = crate::webserver::given()?;
     for language in ["ko", "en"] {
         let out = out_root.join(language);
         std::fs::create_dir_all(&out)?;
         page.goto_app(&server.url)?;
         // The same look every time: the light theme, no transition, the chosen language.
+        page.eval(&format!("{given} return true;"))?;
         page.eval(&format!(
             "__mysecuritychecker.updateSettings({{ language: {}, theme: 'light', transition: 'none' }}); globalThis.__shots = await import(new URL('/{scenes}', location.origin).href); return true;",
             cdp::lit(language)

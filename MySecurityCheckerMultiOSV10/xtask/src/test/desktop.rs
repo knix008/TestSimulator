@@ -1,6 +1,6 @@
 //! The desktop checks (Windows): the built app (src-tauri, `cargo tauri build --no-bundle`, or the exe
 //! MYSECCHECK_E2E_EXE names) started with a throw-away WebView2 profile and a DevTools port, so the user's
-//! own MySecurityChecker — its mail, its settings, a running copy — is never touched. The page checks of
+//! own MySecurityChecker — its results, its settings, a running copy — is never touched. The page checks of
 //! test/checks.js run inside it (injected: the app has no test/ folder), then its separate windows.
 use super::{run_page_checks, Options, Report, CHECKS_FILE};
 use crate::cdp::{self, lit, Page};
@@ -107,7 +107,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     let port = util::free_port(9700 + (std::process::id() % 150) as u16)?;
     let profile = util::temp_dir("mysecuritychecker-desktop")?;
     let child = util::command(&exe.to_string_lossy())
-        .env("MYSECCHECK_DATA", profile.join("mail"))
+        .env("MYSECCHECK_DATA", profile.join("data"))
         .env("WEBVIEW2_USER_DATA_FOLDER", profile.join("webview"))
         .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port}"))
         .stdout(Stdio::null())
@@ -126,6 +126,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         }
     };
     // The checks, run as plain code: the app's content policy allows no modules from elsewhere.
+    main.eval(&format!("{} return true;", crate::webserver::given()?))?;
     let source = std::fs::read_to_string(root().join(CHECKS_FILE))?.replace("\nexport ", "\n");
     main.eval(&format!("{source}\nglobalThis.__checks = {{ names, run }}; return true;"))?;
     run_page_checks(&mut main, options.filter.as_deref(), report, "Desktop")?;
@@ -135,11 +136,9 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__mysecuritychecker.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 9", 8_000)?;
-        dialog.eval("document.querySelector('[data-settings-tab=\"servers\"]').click(); return true;")?;
-        dialog.wait_for("document.querySelector('.servers-all [data-servers=\"edit\"]')", 5_000)?;
-        dialog.eval("document.querySelector('.servers-all [data-servers=\"edit\"]').click(); return true;")?;
-        dialog.wait_for("document.querySelector('.servers-pane [data-f=\"outgoing.host\"]')", 5_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 7", 8_000)?;
+        dialog.eval("document.querySelector('[data-settings-tab=\"ai\"]').click(); return true;")?;
+        dialog.wait_for("document.querySelector('.ai-manager [data-act=\"add\"]')", 5_000)?;
         let overflow = dialog.eval(
             "const out = []; for (const b of document.querySelectorAll('[data-settings-tab]')) { b.click(); await new Promise((r) => setTimeout(r, 80)); const p = document.querySelector('.settings-pane'); if (p.scrollHeight > p.clientHeight + 1) out.push(b.dataset.settingsTab); } return out;",
         )?;
@@ -161,15 +160,34 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         dialog.eval("document.querySelector('[data-dialog-button=\"ok\"]').click(); return true;")?;
         Ok(())
     });
-    check(report, "windows", "a reply opens in a window of its own", || {
-        main.eval("await globalThis.__mysecuritychecker.showModule('mail'); const v = globalThis.__mysecuritychecker.views.mail; await new Promise((r) => setTimeout(r, 400)); const m = (await globalThis.__mysecuritychecker.api('messages', { view: 'inbox', limit: 1 })).messages[0]; await v.open(m); globalThis.__mysecuritychecker.run('reply'); return true;")?;
-        let mut page = window_with(port, "window", ".compose-bar .send-button", 12_000)?;
-        page.wait_for("document.querySelector('.rich-page')?.textContent.length > 20 && document.querySelector('.chip')", 8_000)?;
-        page.eval("setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 50); return true;")?;
+    check(report, "windows", "a target's settings open in a window of their own, and nothing scrolls", || {
+        main.eval("globalThis.__mysecuritychecker.run('newTarget'); return true;")?;
+        let mut page = window_with(port, "dialog", ".target-dialog .kind-tile", 12_000)?;
+        for kind in ["host", "network", "web", "source"] {
+            page.eval(&format!("document.querySelector('[data-kind=\"{kind}\"]').click(); return true;"))?;
+            page.wait_for(&format!("document.querySelector('.kind-tile.on')?.dataset.kind === '{kind}'"), 4_000)?;
+            let over = page.eval("const p = document.querySelector('.popup-body'); return p.scrollHeight - p.clientHeight;")?;
+            if over.as_i64().unwrap_or(0) > 1 {
+                bail!("{kind}: {over} px too long");
+            }
+        }
+        page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;
+        Ok(())
+    });
+    check(report, "windows", "a finding judged in its own window is judged in the main one", || {
+        main.eval("await globalThis.__mysecuritychecker.showModule('results'); document.querySelector('.finding-row').dispatchEvent(new MouseEvent('click', { bubbles: true })); globalThis.__mysecuritychecker.run('details'); return true;")?;
+        let mut page = window_with(port, "dialog", ".finding-dialog .d-status", 12_000)?;
+        page.eval("document.querySelector('.finding-dialog [data-status=\"confirmed\"]').click(); return true;")?;
+        main.wait_for("globalThis.__mysecuritychecker.ctx.data.findings.some((f) => f.status === 'confirmed')", 8_000)?;
+        page.wait_for("document.querySelector('[data-status=\"confirmed\"].on')", 8_000)?;
+        page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"ok\"]').click(), 50); return true;")?;
+        main.eval("await globalThis.__mysecuritychecker.run('undo'); return true;")?;
         Ok(())
     });
     check(report, "windows", "the print window: printers, minimize button, preview", || {
         main.eval("globalThis.__mysecuritychecker.run('print'); return true;")?;
+        let mut what = window_with(port, "dialog", ".report-dialog", 12_000)?;
+        what.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"ok\"]').click(), 50); return true;")?;
         let mut page = window_with(port, "dialog", ".print-dialog", 12_000)?;
         page.wait_for("document.querySelector('.pw-sheet') && document.querySelector('[data-dialog-minimize]') && document.querySelectorAll('.print-dialog select')[0].options.length > 0", 15_000)?;
         page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;

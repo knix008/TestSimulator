@@ -41,6 +41,14 @@ pub fn kind(path: &Path) -> &'static str {
     }
 }
 
+/// The name people know a kind by.
+fn language(kind: &str) -> &str {
+    match kind {
+        "py" => "Python", "js" => "JavaScript · TypeScript", "java" => "Java", "kt" => "Kotlin", "php" => "PHP", "rb" => "Ruby", "go" => "Go", "cs" => "C#", "c" => "C · C++", "rs" => "Rust",
+        "sh" => "Shell · PowerShell", "docker" => "Dockerfile", "yaml" => "YAML", "tf" => "Terraform", "json" => "JSON", "xml" => "XML", "conf" => "Server configuration", other => other,
+    }
+}
+
 pub fn scan(job: &Job) -> Result<()> {
     let root = PathBuf::from(&job.target.address);
     job.step("files", 0, 0);
@@ -93,7 +101,7 @@ pub fn scan(job: &Job) -> Result<()> {
     if code { catalog::all().patterns.iter().filter(|p| p.kinds.iter().any(|k| kinds.contains_key(k.as_str()))).for_each(|p| job.looked(&p.id)) }
     if secrets { catalog::all().secrets.iter().for_each(|p| job.looked(&p.id)) }
     for (k, n) in kinds {
-        job.asset("language", k, "", n.to_string(), "");
+        job.asset("language", language(k), "", n.to_string(), "");
     }
     // A manifest beside a lock file says nothing more.
     let list: Vec<Package> = packages.into_inner().unwrap_or_default().into_iter().collect();

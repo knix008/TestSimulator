@@ -30,8 +30,8 @@ export function detailsHtml(f) {
     <h3>${e(f.title)}</h3><div class="d-place">${icon('place')}<code>${e(f.location)}</code>${iconButton('copy-place', 'copy', L('위치 복사', 'Copy the location'))}</div>
     <div class="d-status" role="radiogroup" aria-label="${L('상태', 'Status')}">${STATUSES.map((s) => `<button type="button" class="status-${s} ${f.status === s ? 'on' : ''}" data-status="${s}" role="radio" aria-checked="${f.status === s}" title="${e(statusName(s))}">${icon(STATUS_ICONS[s])}<span>${e(statusName(s))}</span></button>`).join('')}</div>
     ${f.note ? `<p class="answer-note">${e(f.note)}</p>` : ''}${textButton('note', 'notes', f.note ? L('메모 고치기…', 'Edit the note…') : L('메모 쓰기…', 'Write a note…'))}
-    ${part('info', L('무슨 문제인가', 'What it means'), lines(f.detail))}
-    ${part('check', L('어떻게 고치나', 'What to do'), lines(f.fix))}
+    ${part('info', L('무슨 문제인가', 'What it means'), richHtml(f.detail))}
+    ${part('check', L('어떻게 고치나', 'What to do'), richHtml(f.fix))}
     ${part('search', L('근거', 'Evidence'), f.evidence ? `<pre tabindex="0">${e(f.evidence)}</pre>` : '', iconButton('copy-evidence', 'copy', L('근거 복사', 'Copy the evidence')))}
     ${part('hyperlink', L('번호와 참고 자료', 'Identifiers and references'), [f.cwe ? link(cweLink(f.cwe), f.cwe) : '', ...(f.ids ?? []).map((id) => link(idLink(id), id)), ...safe.map((u) => link(u, u.replace(/^https?:\/\//, '').slice(0, 60)))].filter(Boolean).join(''))}
     ${part('standard', L('관련 규정·표준', 'Standards'), (f.standards ?? []).length ? `<div class="codes">${f.standards.map(([id, codes]) => `<span><b>${e(names[id] ?? id)}</b> ${e(codes.join(', '))}</span>`).join('')}</div>` : '')}

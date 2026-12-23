@@ -5,8 +5,8 @@
 //!   cargo xtask test --skip desktop          everything except those
 //!   cargo xtask test --filter print          only the GUI / desktop checks whose name has "print"
 //!
-//! Categories: rust (cargo test: crates/seccore — the engine, with the in-memory IMAP / SMTP / POP3 /
-//! CalDAV server of crates/mailtest — crates/secserver, src-tauri and xtask) · gui (the web version
+//! Categories: rust (cargo test: crates/seccore — the engine, against sites
+//! and services it starts itself — crates/seccli, crates/secserver, src-tauri and xtask) · gui (the web version
 //! in a headless Edge / Chrome: test/checks.js, the same checks the desktop runs) · desktop (Windows:
 //! the built app with its WebView2 — the checks, then what only separate windows have).
 //! test-results/results.json and report.txt keep the run.
@@ -37,9 +37,9 @@ struct Category {
 
 fn categories() -> Vec<Category> {
     vec![
-        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — seccore (protocols, store, sync, rules, calendar, contacts; a test mail server), secserver, src-tauri, xtask", tint: c::magenta, run: run_rust },
-        Category { id: "gui", title: "GUI · web", subtitle: "the web version in a headless Edge / Chrome: start page, mail, writing, search, calendar, people, tasks, notes, printing, settings", tint: c::blue, run: gui::run },
-        Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, and its windows of their own (writing, printing, guide, settings)", tint: c::orange, run: desktop::run },
+        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — seccore (rules, versions, lookup, standards, AI, reports; test sites and services), seccli, secserver, src-tauri, xtask", tint: c::magenta, run: run_rust },
+        Category { id: "gui", title: "GUI · web", subtitle: "the web version in a headless Edge / Chrome: start page, findings, standards, assets, rules, targets, AI, reports, printing, settings", tint: c::blue, run: gui::run },
+        Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, and its windows of their own (targets, findings, printing, guide, settings)", tint: c::orange, run: desktop::run },
     ]
 }
 
@@ -145,6 +145,7 @@ fn cargo_test(args: &[&str], prefix: &str, report: Report) -> Result<()> {
 
 fn run_rust(report: Report, _: &Options) -> Result<()> {
     cargo_test(&["-p", "seccore"], "core", report)?;
+    cargo_test(&["-p", "seccli"], "cli", report)?;
     cargo_test(&["-p", "secserver"], "server", report)?;
     cargo_test(&["-p", "mysecuritychecker"], "desktop", report)?;
     cargo_test(&["--manifest-path", "xtask/Cargo.toml"], "xtask", report)?;

@@ -1,5 +1,5 @@
 //! The web version started for the tests and the guide's pictures: `mysecuritychecker-web --no-login` with
-//! its page from the sources and a mailbox of its own in a throw-away folder.
+//! its page from the sources and its data in a throw-away folder; and a stand-in for an AI service.
 use crate::util::{self, root};
 use anyhow::{bail, Result};
 use std::path::PathBuf;
@@ -37,6 +37,46 @@ impl WebServer {
         }
         Ok(server)
     }
+}
+
+/// A stand-in for an AI service on this computer (the way Ollama speaks): it gives one written answer,
+/// and a verdict where a form is asked for. Lives until the tool ends. Answers its address.
+pub fn fake_ai() -> Result<String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}", listener.local_addr()?);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let mut length = 0;
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap_or(0);
+                }
+                line.clear();
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let asked: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let korean = asked["messages"][0]["content"].as_str().is_some_and(|s| s.contains("Korean"));
+            let text = match (asked["format"].is_object(), korean) {
+                (true, true) => r#"{"verdict":"false","reason":"시험용 자료에 적힌 값으로 보입니다."}"#,
+                (true, false) => r#"{"verdict":"false","reason":"It looks like a value in test data."}"#,
+                (false, true) => "**왜 위험한가**\n\n- 바깥에서 온 값이 그대로 쓰입니다\n- 공격자가 뜻을 바꿀 수 있습니다\n\n**고치는 순서**\n\n1. 값을 따로 넘기는 방식으로 바꿉니다\n2. 고친 뒤 다시 검사합니다\n\n`<img src=x>` 같은 글자는 글자로만 보입니다.",
+                _ => "**Why it matters**\n\n- A value from outside is used as it is\n- An attacker can change its meaning\n\n**What to do**\n\n1. Pass the value separately\n2. Check again afterwards\n\nText such as `<img src=x>` stays text.",
+            };
+            let answer = serde_json::json!({ "message": { "content": text }, "done_reason": "stop", "models": [{ "name": "one" }, { "name": "two" }] }).to_string();
+            let _ = write!(reader.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len());
+        }
+    });
+    Ok(url)
+}
+
+/// What test/checks.js and test/guide-shots.js are told: the sample project's folder and the AI stand-in.
+pub fn given() -> Result<String> {
+    let sample = root().join("test").join("sample-app").to_string_lossy().replace('\\', "/");
+    Ok(format!("globalThis.__sampleApp = {}; globalThis.__fakeAi = {};", crate::cdp::lit(&sample), crate::cdp::lit(&fake_ai()?)))
 }
 
 impl Drop for WebServer {

@@ -59,6 +59,20 @@ impl Data {
             _ => self.t("미조치", "Open"),
         }
     }
+    fn asset_kind(&self, k: &str) -> &'static str {
+        match k {
+            "system" => self.t("시스템", "System"),
+            "software" => self.t("서버 소프트웨어", "Server software"),
+            "program" => self.t("프로그램", "Program"),
+            "package" => self.t("패키지", "Package"),
+            "library" => self.t("라이브러리", "Library"),
+            "language" => self.t("언어", "Language"),
+            "host" => self.t("장비", "Device"),
+            "port" => self.t("포트", "Port"),
+            "site" => self.t("사이트", "Site"),
+            _ => self.t("페이지", "Page"),
+        }
+    }
     fn verdict(&self, s: &str) -> &'static str {
         match s {
             "fail" => self.t("취약", "Fail"),
@@ -229,7 +243,7 @@ fn html(d: &Data) -> String {
     let shown: Vec<&Asset> = d.assets.iter().filter(|a| a.kind != "page").take(1000).collect();
     if !shown.is_empty() {
         o.push_str(&format!("<h2>{} ({})</h2><table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>", d.t("자산", "Assets"), d.assets.len(), d.t("종류", "Kind"), d.t("이름", "Name"), d.t("버전", "Version"), d.t("위치", "Location")));
-        for a in shown { o.push_str(&format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", escape(&a.kind), escape(&a.name), escape(&a.version), escape(&a.location))) }
+        for a in shown { o.push_str(&format!("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", d.asset_kind(&a.kind), escape(&a.name), escape(&a.version), if a.kind == "language" { format!("{} {}", d.t("파일", "Files:"), escape(&a.location)) } else { escape(&a.location) })) }
         o.push_str("</table>");
     }
     o.push_str(&format!("<p class=\"m\">MySecurityChecker {} · {}</p></body></html>", env!("CARGO_PKG_VERSION"), d.t("자동 점검은 모든 취약점을 찾지 못합니다.", "No automatic check finds every vulnerability.")));

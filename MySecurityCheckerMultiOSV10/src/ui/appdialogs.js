@@ -43,7 +43,7 @@ function pane(tab, s) {
     case 'general': return [
       row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어', '', 'ko'], ['en', 'English', '', 'en']])),
       row('statusBar', L('상태 표시줄', 'Status bar'), toggle('showStatusBar', s.showStatusBar)),
-      row('density', L('촘촘한 목록', 'Compact lists'), select('density', s.density, [['normal', L('보통', 'Normal')], ['compact', L('촘촘하게', 'Compact')]])),
+      row('density', L('목록 간격', 'List spacing'), select('density', s.density, [['normal', L('보통', 'Normal')], ['compact', L('촘촘하게', 'Compact')]])),
       ...(desktop ? [row('minus', L('닫으면 알림 영역에서 계속 실행', 'Keep running in the tray when closed'), toggle('closeToTray', s.closeToTray), L('예약한 자동 검사가 계속됩니다', 'Scheduled checks go on'))] : []),
       row('bell', L('검사가 끝나면 알리기', 'Tell me when a check ends'), coreToggle('notify', core.notify !== false)),
       row('trash', L('대상을 지울 때 묻기', 'Ask before deleting a target'), toggle('confirmDelete', s.confirmDelete)),

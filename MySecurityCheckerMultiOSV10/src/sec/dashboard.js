@@ -5,7 +5,7 @@ import { ctx, scansOf } from '../context.js';
 import { L, getLanguage } from '../i18n.js';
 import { icon } from '../icons.js';
 import { escapeHtml as e } from '../ui/dom.js';
-import { KIND_ICONS, SEVERITIES, closed, count, duration, fullTime, kindName, listDate, scanState, severityName, severityRank, targetAddress } from '../format.js';
+import { KIND_ICONS, SEVERITIES, closed, count, duration, kindName, listDate, scanState, severityName, severityRank, targetAddress } from '../format.js';
 import { countsHtml, ringHtml, scoreHtml, severityMark, sumsBar, none, command } from './parts.js';
 import { richHtml } from './richtext.js';
 
@@ -32,15 +32,18 @@ export function createDashboardView(host) {
     }
     const scan = d.scan;
     const open = d.findings.filter((f) => !closed(f));
-    const worst = [...open].sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || Number(b.kev) - Number(a.kev) || (b.score ?? 0) - (a.score ?? 0)).filter((f) => f.severity !== 'info').slice(0, 7);
-    const facts = [[L('대상', 'Target'), targetAddress(scan)], [L('시작', 'Started'), fullTime(scan.started)], [L('걸린 시간', 'Took'), scan.ended ? duration(scan.ended - scan.started) : scanState(scan.state)], [L('통과한 점검', 'Checks passed'), count(d.passed.length)], [L('자산', 'Assets'), count(d.assets.length)], [L('실제 악용 중', 'Exploited in the wild'), count(open.filter((f) => f.kev).length)]];
+    // One line for each library or kind of problem, not one for each of its many vulnerabilities.
+    const groups = new Map();
+    for (const f of [...open].sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || Number(b.kev) - Number(a.kev) || (b.score ?? 0) - (a.score ?? 0)).filter((f) => f.severity !== 'info')) { const k = `${f.rule} ${f.params?.name ?? ''}`; if (groups.has(k)) groups.get(k)[1]++; else groups.set(k, [f, 0]); }
+    const worst = [...groups.values()].slice(0, 7);
+    const facts = [[L('시작', 'Started'), listDate(scan.started)], [L('걸린 시간', 'Took'), scan.ended ? duration(scan.ended - scan.started) : scanState(scan.state)], [L('통과한 점검', 'Checks passed'), count(d.passed.length)], [L('자산', 'Assets'), count(d.assets.length)], [L('실제 악용 중', 'Exploited in the wild'), count(open.filter((f) => f.kev).length)]];
     const ready = of === scan.id && standards;
     host.innerHTML = `<div class="dash-scroll"><div class="dash">
-      ${box('score-box', 'gauge', scan.name, `<div class="score-line">${ringHtml(scan.score)}<dl>${facts.map(([k, v]) => `<dt>${e(k)}</dt><dd class="ellipsis" title="${e(v)}">${e(v)}</dd>`).join('')}</dl></div>`)}
+      ${box('score-box', 'gauge', scan.name, `<p class="score-place ellipsis muted" title="${e(targetAddress(scan))}">${e(targetAddress(scan))}</p><div class="score-line">${ringHtml(scan.score)}<dl>${facts.map(([k, v]) => `<dt>${e(k)}</dt><dd>${e(v)}</dd>`).join('')}</dl></div>`)}
       ${box('counts-box', 'warning', L('남은 문제', 'Open findings'), `<div class="tiles">${SEVERITIES.map((k) => `<button type="button" class="sev-tile sev-${k}" data-severity-go="${k}"><b>${count(scan.counts[k])}</b><span>${e(severityName(k))}</span></button>`).join('')}</div>`, go('results', L('모두 보기', 'See all')))}
-      ${box('worst-box', 'flag', L('먼저 고칠 것', 'Fix these first'), worst.length ? worst.map((f) => `<button type="button" class="pick-row" data-finding="${f.id}" title="${e(f.location)}">${severityMark(f.severity)}<span class="grow ellipsis">${e(f.title)}</span>${f.kev ? icon('flag') : ''}<small class="ellipsis">${e(f.location)}</small></button>`).join('') : `<p class="muted">${L('급한 문제가 없습니다.', 'Nothing urgent.')}</p>`)}
-      ${box('trend-box', 'history', L('검사할 때마다 달라진 수', 'Findings over time'), trendHtml(scansOf(scan.targetId), scan.id))}
-      ${box('standards-box', 'standard', L('규정·표준', 'Standards'), !ready ? `<p class="muted">${L('계산하는 중…', 'Working it out…')}</p>` : standards.length ? standards.slice(0, 9).map((x) => `<button type="button" class="pick-row" data-standard="${x.id}"><span class="grow ellipsis">${e(x.name)}</span>${sumsBar(x.sums)}<small class="num ${x.sums.fail ? 'danger-text' : ''}">${x.sums.fail ? L(`취약 ${x.sums.fail}`, `${x.sums.fail} failed`) : '0'}</small></button>`).join('') : `<p class="muted">${L('이 대상에 맞는 표준이 없습니다.', 'No standard fits this target.')}</p>`, go('compliance', L('모두 보기', 'See all')))}
+      ${box('worst-box wide', 'flag', L('먼저 고칠 것', 'Fix these first'), worst.length ? worst.map(([f, more]) => `<button type="button" class="pick-row" data-finding="${f.id}" title="${e(`${f.title}\n${f.location}`)}">${severityMark(f.severity)}<span class="grow ellipsis">${e(f.title)}</span>${f.kev ? icon('flag') : ''}${more ? `<small class="num">${L(`외 ${more}개`, `+${more}`)}</small>` : ''}<small class="ellipsis">${e(f.location)}</small></button>`).join('') : `<p class="muted">${L('급한 문제가 없습니다.', 'Nothing urgent.')}</p>`)}
+      ${box('trend-box wide', 'history', L('검사할 때마다 달라진 수', 'Findings over time'), trendHtml(scansOf(scan.targetId), scan.id))}
+      ${box('standards-box wide', 'standard', L('규정·표준', 'Standards'), !ready ? `<p class="muted">${L('계산하는 중…', 'Working it out…')}</p>` : standards.length ? standards.slice(0, 9).map((x) => `<button type="button" class="pick-row" data-standard="${x.id}"><span class="grow ellipsis">${e(x.name)}</span>${sumsBar(x.sums)}<small class="num ${x.sums.fail ? 'danger-text' : ''}">${x.sums.fail ? L(`취약 ${x.sums.fail}`, `${x.sums.fail} failed`) : '0'}</small></button>`).join('') : `<p class="muted">${L('이 대상에 맞는 표준이 없습니다.', 'No standard fits this target.')}</p>`, go('compliance', L('모두 보기', 'See all')))}
       ${scan.summary ? box('wide', 'ai', L('AI가 쓴 요약 (확인 필요)', 'Summary written by AI (verify it)'), richHtml(scan.summary)) : ''}
       ${box('wide', 'target', L('모든 대상', 'All targets'), table)}</div></div>`;
   }
