@@ -2,7 +2,7 @@
    every pane fits it: nothing scrolls. */
 .settings-dialog .popup-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .settings-dialog .tabs { display: flex; flex-wrap: wrap; gap: 4px 4px; padding: 8px 12px 0; overflow: visible; }
-.settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; white-space: nowrap; }
+.settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; white-space: nowrap; }
 .settings-dialog .tabs .tab .icon { width: 15px; height: 15px; flex: none; }
 .settings-pane { flex: 1; min-height: 0; overflow: hidden !important; padding: 8px 18px 12px; --label-col: 240px; }
 .settings-pane .row { min-height: 32px; }
@@ -111,7 +111,7 @@ html.is-dialog-window #app { display: none; }
 .settings-pane .row-control > select,
 .settings-pane .row-control > .stepper,
 .settings-pane .row-control > .range-stepper,
-.settings-pane .row-control > input[type="text"] { flex: 0 0 var(--control-w) !important; width: var(--control-w) !important; max-width: var(--control-w) !important; min-width: 0; }
+.settings-pane .row-control > input:is([type="text"], [type="password"]) { flex: 0 0 var(--control-w) !important; width: var(--control-w) !important; max-width: var(--control-w) !important; min-width: 0; }
 .settings-pane .row-control > .stepper { display: inline-flex; }
 .settings-pane .row-control > .stepper .stepper-value { flex: 1 1 auto; width: auto !important; }
 .settings-pane .row-control > .icon-select { justify-content: flex-start; }

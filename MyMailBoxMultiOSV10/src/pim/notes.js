@@ -42,7 +42,8 @@ export function createNotesView(host) {
       { label: x.pinned ? L('고정 해제', 'Unpin') : L('맨 앞에 고정', 'Pin to the front'), icon: 'pin', run: () => api('putItem', { kind: 'note', item: { ...x, pinned: !x.pinned } }).then(load) },
       { label: L('메일로 보내기', 'Send as mail'), icon: 'mailNew', run: () => ctx.compose({ kind: 'new', text: x.text, subject: x.text.split('\n')[0].slice(0, 80) }) },
       { label: L('할 일로 만들기', 'Make a task'), icon: 'taskNew', run: () => { const [first, ...rest] = x.text.split('\n'); api('putItem', { kind: 'task', item: { parent: 'tasks', title: first || L('메모', 'Note'), notes: rest.join('\n').trim(), steps: [] } }).then(() => ctx.notify('success', L('할 일에 추가했습니다', 'Added to your tasks'))); } },
-      { label: L('인쇄…', 'Print…'), icon: 'print', run: () => import('../print.js').then((p) => p.printNotes([x])) }], b);
+      { label: L('인쇄…', 'Print…'), icon: 'print', run: () => import('../print.js').then((p) => p.printNotes([x])) },
+      'sep', { label: L('삭제', 'Delete'), icon: 'trash', danger: true, run: () => remove(x) }], b);
   });
   return { el: host, commands: { newNote: () => create(), delete: () => { const x = all.find((y) => y.id === current); if (x) remove(x); }, print: () => import('../print.js').then((p) => p.printNotes(all)), refresh: load }, load, show: load, settingsChanged() {}, news(what) { if (what.has('notes')) load(); }, setSearch(text) { search = text.trim(); draw(); }, status: () => L(`메모 ${all.length}개`, `${all.length} notes`), hasSelection: () => Boolean(current) };
 }

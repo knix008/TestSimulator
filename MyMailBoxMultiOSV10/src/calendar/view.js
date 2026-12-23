@@ -45,7 +45,7 @@ export function createCalendarView(host) {
   let chosen = null;
   let scrolled = false;
   let search = '';
-  host.innerHTML = `<div class="cal-grid"><aside class="folder-pane cal-side"><div class="pane-title">${icon('today')}<span class="grow">${L('캘린더', 'Calendars')}</span>${iconButton('add-calendar', 'plus', L('캘린더 추가…', 'Add a calendar…'))}${iconButton('fold', 'panelLeft', L('왼쪽 창 접기', 'Hide the left pane'), { cls: 'panel-fold' })}</div><div class="mini-month"></div><div class="cal-list"></div></aside><div class="split"></div>
+  host.innerHTML = `<div class="cal-grid"><aside class="folder-pane cal-side"><div class="pane-title">${icon('today')}<span class="grow">${L('캘린더', 'Calendars')}</span>${iconButton('add-calendar', 'plus', L('캘린더 추가…', 'Add a calendar…'))}</div><div class="mini-month"></div><div class="cal-list"></div></aside><div class="split"></div>
     <section class="cal-main"><div class="pane-title cal-title"></div><div class="cal-body" tabindex="0"></div></section></div>`;
   const grid = host.querySelector('.cal-grid');
   const body = host.querySelector('.cal-body');
@@ -106,7 +106,7 @@ export function createCalendarView(host) {
 
   function draw() {
     const v = s().calendarView;
-    host.querySelector('.cal-title').innerHTML = `${s().leftOpen ? '' : iconButton('unfold', 'panelLeft', L('왼쪽 창 펴기', 'Show the left pane'), { cls: 'panel-fold' })}${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<b class="grow cal-heading">${e(heading())}</b><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
+    host.querySelector('.cal-title').innerHTML = `${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<b class="grow cal-heading">${e(heading())}</b><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
     body.dataset.view = search ? 'agenda' : v;
     if (search) drawAgenda(); else if (v === 'month') drawMonth(); else if (v === 'agenda') drawAgenda(); else drawDays();
   }
@@ -353,8 +353,6 @@ export function createCalendarView(host) {
     if (act === 'prev') step(-1);
     if (act === 'next') step(1);
     if (act === 'today') commands.today();
-    if (act === 'fold') ctx.updateSettings({ leftOpen: false });
-    if (act === 'unfold') ctx.updateSettings({ leftOpen: true });
     if (act === 'mini-prev' || act === 'mini-next') { mini = new Date(mini.getFullYear(), mini.getMonth() + (act === 'mini-next' ? 1 : -1), 1); drawMini(); }
     if (act === 'add-calendar') { if (await openDialogKind('collection')) await load(); }
     if (act === 'calendar-menu') calendarMenu(calOf(event.target.closest('[data-calendar]').dataset.calendar), event.target.closest('button'));

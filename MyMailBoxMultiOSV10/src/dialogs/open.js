@@ -34,9 +34,10 @@ const KINDS = {
   addressbook: [people, 'addressBookDialog', () => L('주소록', 'Address book'), 680, 560, true],
   event: [calendar, 'eventDialog', () => L('일정', 'Event'), 820, 660, true],
   collection: [calendar, 'collectionDialog', () => L('캘린더와 주소록 추가', 'Add a calendar or address book'), 560, 460, true],
-  settings: [app, 'settingsDialog', () => L('설정', 'Settings'), 900, 600, true],
+  settings: [app, 'settingsDialog', () => L('설정', 'Settings'), 1000, 600, true],
   webpassword: [app, 'webPasswordDialog', () => L('웹 로그인 암호', 'Web sign-in password'), 480, 300, false],
-  about: [app, 'aboutDialog', () => L('MyMailBox 정보', 'About MyMailBox'), 600, 520, false],
+  about: [app, 'aboutDialog', () => L('MyMailBox 정보', 'About MyMailBox'), 600, 580, false],
+  licenses: [app, 'licensesDialog', () => L('라이선스', 'Licenses'), 1060, 620, true],
   shortcuts: [app, 'shortcutsDialog', () => L('바로 가기 키', 'Keyboard shortcuts'), 1000, 690, true],
 };
 export const dialogKinds = () => Object.keys(KINDS);

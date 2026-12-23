@@ -69,6 +69,12 @@ check('start › the sample mailbox fills mail, calendar, people, tasks and note
   for (const kind of ['contact', 'task', 'note']) yes((await api('items', { kind })).length, `no ${kind}`);
 });
 check('start › the Today card lists events and unread mail', async () => { await app.showStartPage(); await until(() => $$('#start-page [data-card="today"] [data-start="open-message"]').length > 0, 'unread mail on the card'); });
+check('start › the mail servers card lists each account with its servers, and opens their settings', async () => {
+  await sample(); await app.showStartPage(); const a = ctx.state.accounts.find((x) => x.email === 'me@example.com'); const was = structuredClone(a); delete was.status;
+  await api('saveAccount', { account: { ...structuredClone(was), incoming: { ...was.incoming, host: 'pop.check.example', port: 995, security: 'tls' }, outgoing: { ...was.outgoing, host: 'smtp.check.example', port: 587, security: 'starttls' } }, secrets: {} }); await ctx.reload();
+  const row = () => $(`#start-page [data-server-row="${a.id}"]`); await until(() => row()?.textContent.includes('pop.check.example:995') && row().textContent.includes('smtp.check.example:587') && row().textContent.includes('STARTTLS'), 'both servers'); same($$('.server-acts [data-start]', row()).length, 3, 'its buttons');
+  yes($('#start-page [data-card="accounts"] .start-controls [data-start="server-settings"]'), 'the settings button'); await api('saveAccount', { account: was, secrets: {} }); await ctx.reload();
+});
 check('start › Home goes to the main view and back', async () => {
   app.updateSettings({ transition: 'none' });
   await app.showMain(); same($('#main-view').hidden, false, 'main view hidden'); await until(() => $('#start-page').hidden, 'the start page goes');
@@ -80,16 +86,30 @@ check('shell › every menu command has a name, a picture and a deed', async () 
 });
 check('shell › no key is given to two commands', async () => { const keys = Object.values(app.commands).map((c) => c.key).filter(Boolean); same(keys.filter((k, i) => keys.indexOf(k) !== i), [], 'keys used twice'); });
 check('shell › the five screens open from the rail', async () => { for (const id of ['calendar', 'people', 'tasks', 'notes', 'mail']) { await app.showModule(id); yes($(`.module[data-module="${id}"]`).offsetWidth > 300 && $(`#rail [data-command="${id}"].active`), id); } });
+check('shell › the button at the top of the rail folds the left pane', async () => {
+  yes($('#rail').firstElementChild.dataset.command === 'leftPanel' && $('#rail').offsetWidth <= 36, 'the top of a narrow rail');
+  for (const [id, pane] of [['mail', '.folder-pane'], ['calendar', '.cal-side'], ['people', '.folder-pane'], ['tasks', '.folder-pane']]) {
+    await app.showModule(id); const width = () => $(`.module[data-module="${id}"] ${pane}`).getBoundingClientRect().width;
+    yes(width() > 150, `${id}: open`); $('#rail [data-command="leftPanel"]').click(); await until(() => width() < 2, `${id}: folded`); $('#rail [data-command="leftPanel"]').click(); await until(() => width() > 150, `${id}: open again`);
+  }
+});
+check('shell › the panel buttons are in the title bar, before minimize', async () => {
+  await app.showModule('mail'); const box = yes($('#menubar .panel-toggles'), 'the buttons'); same([...box.children].map((b) => b.dataset.command), ['leftPanel', 'bottomPanel', 'rightPanel'], 'order');
+  const next = $('.window-controls'); if (next) yes(box.nextElementSibling === next && next.firstElementChild.dataset.window === 'minimize', 'beside minimize'); yes(box.getBoundingClientRect().right <= innerWidth + 1, 'inside the window');
+  for (const id of ['leftPanel', 'bottomPanel', 'rightPanel']) { const b = () => $(`.panel-toggles [data-command="${id}"]`); const was = b().getAttribute('aria-pressed'); b().click(); await until(() => b().getAttribute('aria-pressed') !== was, `${id} switches`); b().click(); await until(() => b().getAttribute('aria-pressed') === was, `${id} switches back`); }
+});
+check('shell › print stands right of send and receive', async () => { await app.showModule('mail'); same($('#toolbar [data-command="sync"]').nextElementSibling.dataset.command, 'print', 'next button'); });
 check('shell › toolbars fit the smallest window', async () => {
   await until(() => app.state.minWidth > 0, 'the smallest width');
   for (const id of ['mail', 'calendar', 'people', 'tasks', 'notes']) { await app.showModule(id); const bar = $('#toolbar'); yes(bar.scrollWidth <= bar.clientWidth + 1, `${id} toolbar is cut`); }
-  yes(app.state.minWidth <= 1140, `too wide: ${app.state.minWidth}`);
+  yes(app.state.minWidth <= 1100, `too wide: ${app.state.minWidth}`);
 });
 check('shell › the page does not scroll', async () => { yes(document.documentElement.scrollWidth <= innerWidth + 1 && document.documentElement.scrollHeight <= innerHeight + 1, `${document.documentElement.scrollWidth}×${document.documentElement.scrollHeight}`); });
 check('shell › themes and the two languages', async () => {
   app.updateSettings({ theme: 'dark' }); same(document.documentElement.dataset.mode, 'dark', 'mode');
   app.updateSettings({ theme: 'light', language: 'en' }); yes($('[data-menu="file"]').textContent.includes('File'), 'English menu');
-  app.updateSettings({ language: 'ko' }); yes($('[data-menu="file"]').textContent.includes('파일'), 'Korean menu');
+  await app.showModule('mail'); const bar = () => $$('#toolbar .tool-button').length; yes(bar() > 10, 'the toolbar is gone in English');
+  $('#toolbar [data-command="language"]').click(); await until(() => $('[data-menu="file"]').textContent.includes('파일'), 'Korean menu'); yes(bar() > 10 && $('#toolbar').offsetHeight > 20, 'the toolbar is gone in Korean');
 });
 check('shell › both languages have the same texts', async () => {
   const from = document.querySelector('script[type="module"]').src;
@@ -97,14 +117,38 @@ check('shell › both languages have the same texts', async () => {
   same(ko.filter((k) => !en.includes(k)).concat(en.filter((k) => !ko.includes(k))), [], 'keys in one language only');
 });
 // ───────── panels
-const openPanels = async () => { app.updateSettings({ rightOpen: true, bottomOpen: true }); await sleep(80); if ($('#side-pane').hidden) await command('rightPanel'); await until(() => !$('#side-pane').hidden && !$('#bottom-pane').hidden, 'both panels'); };
+const folded = (name) => $(`#${name}-pane`).classList.contains('folded');
+const openPanels = async () => { app.updateSettings({ rightOpen: true, bottomOpen: true }); await sleep(80); if (folded('side')) await command('rightPanel'); await until(() => !folded('side') && !folded('bottom'), 'both panels'); };
 check('panels › the right and bottom panels open, fold and keep their places', async () => {
   await mailbox(); await openPanels();
   const side = $('#side-pane').getBoundingClientRect(); const bottom = $('#bottom-pane').getBoundingClientRect(); const work = $('.main-work').getBoundingClientRect();
-  yes(side.right <= innerWidth + 1 && side.width >= 230 && bottom.top >= work.bottom - 1 && work.height >= 200, 'places');
+  const left = $('.mail-grid .folder-pane').getBoundingClientRect(); const list = $('.mail-grid .list-pane').getBoundingClientRect();
+  yes(side.right <= innerWidth + 1 && side.width >= 250 && list.bottom <= bottom.top + 1 && list.height >= 200, 'places');
+  yes(Math.abs(bottom.left - left.right) <= 1 && (bottom.right <= side.left + 1 || $('#side-pane').classList.contains('over')) && Math.abs(left.bottom - work.bottom) <= 1 && Math.abs(side.bottom - work.bottom) <= 1, 'the bottom panel is between the left and the right');
   for (const b of $$('.pane-tab')) yes(b.scrollWidth <= b.clientWidth + 1 && b.offsetWidth > 40, `the tab “${b.textContent}” is cut`);
-  $('[data-act="fold-side"]').click(); $('[data-act="fold-bottom"]').click(); await until(() => $('#side-pane').hidden && $('#bottom-pane').hidden, 'folded'); await openPanels();
+  $('[data-act="fold-side"]').click(); $('[data-act="fold-bottom"]').click(); await until(() => folded('side') && folded('bottom'), 'folded');
+  same($('#side-pane').offsetWidth, 36, 'folded width'); yes($('.side-rail').firstElementChild.dataset.act === 'fold-side' && $$('#side-pane .rail-button[data-tab]').length === 2, 'the button and the icons');
+  yes($('#bottom-pane').offsetHeight <= 34 && $$('#bottom-pane .pane-tab').every((x) => x.offsetWidth > 40) && $('#bottom-pane [data-act="fold-bottom"]').offsetWidth > 0, 'the tabs and the button');
+  $('#side-pane [data-tab="person"]').click(); $('#bottom-pane [data-tab="log"]').click(); await until(() => !folded('side') && !folded('bottom') && $('#side-pane .rail-button.active')?.dataset.tab === 'person' && $('#bottom-pane .pane-tab.on')?.dataset.tab === 'log', 'a tab opens its panel');
+  app.updateSettings({ rightTab: 'today', bottomTab: 'accounts' });
 });
+check('panels › the rails keep their buttons in place, level with the title rows', async () => {
+  await mailbox(); await openPanels(); const at = (sel) => { const r = $(sel).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }; const middle = (sel) => { const r = $(sel).getBoundingClientRect(); return r.top + r.height / 2; };
+  const spots = () => ['#rail .panel-fold', '#rail [data-command="mail"]', '.side-rail .panel-fold', '.side-rail [data-tab="today"]'].map(at); const open = spots();
+  yes(Math.abs(middle('#rail .panel-fold') - middle('.mail-grid .folder-pane .pane-title')) <= 1 && Math.abs(middle('.side-rail .panel-fold') - middle('#side-pane .panel-head')) <= 1, 'level with the title rows');
+  same(open[0][1], open[2][1], 'both buttons'); same(open[1][1], open[3][1], 'both first pictures');
+  await command('leftPanel'); await command('rightPanel'); await until(() => folded('side'), 'folded'); same(spots(), open, 'places when folded'); await command('leftPanel'); await openPanels();
+});
+check('menus › every place answers the right button', async () => {
+  const menuAt = async (target, what) => { yes(target, `no place: ${what}`); const r = target.getBoundingClientRect(); target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); const layer = await until(() => $$('.menu-layer .menu-item').length > 0 && $('.menu-layer'), `a menu: ${what}`); const text = layer.textContent; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until(() => !$('.menu-layer .menu-item'), `closed: ${what}`); return text; };
+  await mailbox(); await openPanels();
+  yes((await menuAt($('.folder-list'), 'folders')).includes('새 폴더'), 'folders'); await menuAt($('.folder-row[data-folder]'), 'a folder'); await menuAt($('.folder-row[data-place]'), 'a view'); await menuAt($('.list-title'), 'the list'); await menuAt($('.mail-row[data-id]'), 'a message'); await menuAt($('.mail-grid .reader-pane'), 'the empty reading pane');
+  await menuAt($('#rail [data-command="calendar"]'), 'the left rail'); yes((await menuAt($('.side-rail'), 'the right rail')).includes('사람'), 'right rail'); await menuAt(await until(() => $('.side-event'), 'an event'), 'an event'); yes((await menuAt($('.side-task-name'), 'a task')).includes('완료'), 'task');
+  $('#bottom-pane [data-tab="accounts"]').click(); yes((await menuAt(await until(() => $('#bottom-pane tr[data-row-id] td'), 'the account'), 'an account')).includes('메일 서버 설정'), 'account'); await menuAt($('#bottom-pane .panel-head'), 'the bottom panel'); $('#bottom-pane [data-tab="log"]').click(); app.notify('info', 'x'); yes((await menuAt(await until(() => $('.log-line'), 'a line'), 'a line')).includes('복사'), 'log'); $('#bottom-pane [data-tab="accounts"]').click();
+  await pick('점심'); $('#side-pane [data-tab="person"]').click(); await until(() => $('.side-person'), 'the person'); yes((await menuAt($('.side-person'), 'the person')).includes('주소 복사'), 'person'); await menuAt($('#side-pane [data-message]'), 'their mail'); $('#side-pane [data-tab="today"]').click();
+  for (const [id, places] of [['calendar', ['.mini-grid [data-day]', '.cal-side', '.cal-title', '.cal-body']], ['people', ['.folder-row[data-place]', '.list-title', '.person-row', '.reader-pane']], ['tasks', ['.folder-row[data-place]', '.list-title', '.task-row[data-id]']], ['notes', ['.note header', '.notes-board']]]) { await app.showModule(id); for (const place of places) await menuAt(await until(() => $(`.module[data-module="${id}"] ${place}`), place), `${id} ${place}`); }
+  await menuAt($('#toolbar'), 'the toolbar'); await app.showStartPage(); for (const place of ['.start-hero', '[data-card="actions"]', '[data-card="today"]', '[data-start="open-message"]', '[data-start="open-account"]', '[data-start="animation"]', '[data-card="transition"]']) await menuAt(await until(() => $(`#start-page ${place}`), place), `start ${place}`); await app.showMain();
+}, { web: true });
 check('panels › today: events, a task added, done and undone', async () => {
   await mailbox(); await openPanels(); $('#side-pane [data-tab="today"]').click(); await until(() => $$('#side-pane .side-event').length > 0, 'events');
   type($('.side-add input'), '패널 할 일'); $('.side-add').requestSubmit();
@@ -131,6 +175,10 @@ check('mail › the text is shown in a closed frame without scripts', async () =
 check('mail › pictures from the internet are blocked until asked for', async () => { await pick('기술 소식'); const text = await until(() => $('.read-banner button[data-act]') && $('.read-notes').textContent, 'the banner'); yes(/그림/.test(text), text); });
 check('mail › attachments are listed with their size', async () => { await pick('계획 회의'); yes($('.attachment b')?.textContent === 'plan.csv', 'plan.csv'); });
 check('mail › mark as unread and read', async () => { const m = await pick('점심'); await command('markUnread'); await until(async () => !(await again(m)).seen, 'unread'); await command('markRead'); await until(async () => (await again(m)).seen, 'read'); });
+check('mail › a message opened while the list is read again is still chosen', async () => {
+  const m = await pick('점심');
+  for (const wait of [0, 1, 3, 6]) { const opened = views.mail.open(m); await sleep(wait); views.mail.load(true); await opened; same(views.mail.selectedCount(), 1, `chosen (${wait} ms)`); }
+});
 check('mail › flag, with Undo', async () => { const m = await pick('점심'); await command('flag'); await until(async () => (await again(m)).flag === 1, 'flagged'); await command('undo'); await until(async () => (await again(m)).flag === 0, 'the flag gone'); });
 check('mail › delete, Undo and Redo', async () => {
   const m = await pick('점심'); app.updateSettings({ confirmDelete: false });
@@ -210,9 +258,22 @@ check('rules › a rule moves mail already received', async () => {
 const DIALOGS = { folder: { title: 'x' }, senders: {}, sweep: { from: 'hana@example.com', name: 'x' }, search: {}, away: {}, schedule: {}, rules: {}, categories: {}, templates: {}, signatures: {}, quicksteps: {}, searchfolders: {}, accounts: {}, addaccount: {}, contact: { item: {} }, group: { item: {} }, addressbook: {}, event: { event: { start: `${iso(1)}T10:00`, end: `${iso(1)}T11:00` } }, collection: {}, settings: { tab: 'general' }, about: {} };
 for (const [kind, params] of Object.entries(DIALOGS)) check(`dialogs › ${kind} opens and fits`, () => sample().then(() => dialog(kind, params, async (box) => { const b = $('.popup-body', box); yes(b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1, `scrolls: ${b.scrollWidth}×${b.scrollHeight} in ${b.clientWidth}×${b.clientHeight}`); })), { web: true });
 check('settings › every tab fits, no picture twice', () => dialog('settings', { tab: 'general' }, async (box) => {
-  const tabs = $$('[data-settings-tab]', box); same(tabs.length, 8, 'tabs');
+  const tabs = $$('[data-settings-tab]', box); same(tabs.length, 9, 'tabs');
   for (const { dataset } of tabs) { $(`[data-settings-tab="${dataset.settingsTab}"]`, box).click(); await sleep(50); const p = $('.settings-pane', box); yes(p.scrollHeight <= p.clientHeight + 1, `${dataset.settingsTab} scrolls`); const pics = $$('.row-label .icon', p).map((i) => i.dataset.icon); same(pics.filter((x, i) => pics.indexOf(x) !== i), [], `${dataset.settingsTab}: pictures used twice`); }
 }), { web: true });
+check('settings › the mail servers tab: change, save, and a port that follows', async () => {
+  await sample(); const a = ctx.state.accounts.find((x) => x.email === 'me@example.com'); const was = structuredClone(a); delete was.status;
+  await dialog('settings', { tab: 'servers', account: a.id }, async (box) => {
+    const f = (id) => $(`[data-f="${id}"]`, box); yes(f('incoming.host') && f('outgoing.host') && Number(f('account').value) === a.id, 'both servers'); const p = $('.settings-pane', box); yes(p.scrollHeight <= p.clientHeight + 1, 'fits');
+    type(f('incoming.host'), 'imap.check.example'); f('outgoing.security').value = 'starttls'; f('outgoing.security').dispatchEvent(new Event('change', { bubbles: true })); same(Number(f('outgoing.port').value), 587, 'port');
+    $('[data-servers="save"]', box).click(); await until(() => $('.test-line.good', box), 'saved');
+  });
+  await ctx.reload(); const now = ctx.state.accounts.find((x) => x.id === a.id); same([now.incoming.host, now.outgoing.security, now.outgoing.port], ['imap.check.example', 'starttls', 587], 'servers'); await api('saveAccount', { account: was, secrets: {} }); await ctx.reload();
+}, { web: true });
+check('settings › About names the license, and lists the libraries', async () => {
+  await dialog('about', {}, async (box) => { yes(box.textContent.includes('Apache License 2.0'), 'the license'); });
+  await dialog('licenses', {}, async (box) => { yes($('pre', box).textContent.includes('TERMS AND CONDITIONS') && $$('tbody tr', box).length > 100, 'text and list'); });
+}, { web: true });
 check('settings › a new account: presets fill the servers', async () => { const p = await api('presets', {}); yes(p.length >= 12, 'twelve services'); const g = await api('lookup', { email: 'someone@gmail.com', online: false }); yes(JSON.stringify(g).includes('imap.gmail.com'), JSON.stringify(g).slice(0, 80)); });
 // ───────── printing
 check('print › the print window shows printers, page setup and a preview', () => pick('계획 회의').then(async () => {

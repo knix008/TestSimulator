@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 
-/// dist/: index.html, src/, doc/, assets/ pictures, public/ and buildinfo.js.
+/// dist/: index.html, src/, doc/, assets/ (pictures, licenses), public/ and buildinfo.js.
 pub fn build() -> Result<()> {
     let root = root();
     let dist = root.join("dist");
@@ -25,9 +25,9 @@ pub fn build() -> Result<()> {
         }
     }
     std::fs::create_dir_all(dist.join("assets"))?;
-    for picture in ["icon-256.png", "icon.svg"] {
-        if root.join("assets").join(picture).is_file() {
-            std::fs::copy(root.join("assets").join(picture), dist.join("assets").join(picture))?;
+    for file in ["icon-256.png", "icon.svg", "LICENSE.txt", "licenses.json"] {
+        if root.join("assets").join(file).is_file() {
+            std::fs::copy(root.join("assets").join(file), dist.join("assets").join(file))?;
             n += 1;
         }
     }

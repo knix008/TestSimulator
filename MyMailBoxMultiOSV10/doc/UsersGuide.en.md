@@ -10,7 +10,7 @@ New here? Start with **Help → Tutorial** (`Shift+F1`). It teaches the basics i
 
 - **Quick actions**: goes straight to mail, a new message, the calendar, settings and more.
 - **Today**: today's events, tasks that are due and unread mail. Click one to open it.
-- **Mail accounts**: unread mail per account. An account with a problem shows it here.
+- **Mail servers**: every account with its incoming and outgoing server, its state and unread mail. The buttons in a row open that account's server settings, test the connection, and send and receive. Below the list you can add an account.
 - **Moving background** and **screen change**: choose a look and its speed.
 
 Drag a card by its title to move it, and by its bottom right corner to resize it. **Auto arrange** brings back the first layout. **Home** in the menu bar switches between the start page and your work.
@@ -21,20 +21,24 @@ Drag a card by its title to move it, and by its bottom right corner to resize it
 
 - **Top**: the menus and the icon toolbar. Point at an icon to see its name and shortcut.
 - **Search box**: searches the current screen (mail, calendar, people, tasks or notes).
-- **Left rail**: switches between mail, calendar, people, tasks and notes, like `Ctrl+1` to `Ctrl+5`.
+- **Left rail**: switches between mail, calendar, people, tasks and notes, like `Ctrl+1` to `Ctrl+5`. Point at an icon to see its name.
 - **Bottom**: counts, unread mail and the connection. Drag the dots at the right to resize the window.
 
-The red pane button (or `Ctrl+B`) folds the left pane. Drag the lines between panes to change their width.
+The red button at the top of the left rail (or the left pane button in the title bar, or `Ctrl+B`) folds and unfolds the left pane. Drag the lines between panes to change their width.
 
 ### The right and bottom panels
 
-Switch them with the two buttons at the right of the toolbar, in the **View** menu, or with `Ctrl+Alt+B` (right) and `Ctrl+Alt+D` (bottom). The red button in a panel folds it. When the program window is narrow the right panel stays folded, and opens over the content.
+Switch them with the buttons at the right of the title bar (left of minimize), in the **View** menu, or with `Ctrl+Alt+B` (right) and `Ctrl+Alt+D` (bottom). The red button in a panel folds and unfolds it. Folded, the right panel stays as a column of icons and the bottom panel as its row of tabs; click an icon or a tab to open it. When the program window is narrow the right panel stays folded, and opens over the content.
 
 - **Right – Today**: events of today and tomorrow, and tasks due within a week. Click a circle to finish a task; type in the box to add one for today.
 - **Right – Person**: the contact behind the chosen message and the mail from them. Shown on the mail screen only.
 - **Bottom – Connections**: each account's connection, when it was last checked, and its messages.
 - **Bottom – Outbox**: scheduled letters and letters that could not be sent. Send them now or edit them again.
 - **Bottom – Activity**: new mail, sent mail, changes and problems. It is cleared when the program ends.
+
+### The right mouse button
+
+The right button opens a menu that fits what is under the pointer: messages, folders, events, contacts, tasks and notes, and also the tasks and the person in the right panel, the accounts and waiting letters in the bottom panel, and the cards of the start page. On an empty place it offers the commands used most on that screen.
 
 ## Mail accounts
 
@@ -67,7 +71,7 @@ The window shows instructions for the chosen service and a button that opens its
 
 ![Accounts](images/en/accounts.png)
 
-Open it from the **Tools** menu or **Accounts** at the lower left.
+Open it from the **Tools** menu or the account icon (@) at the lower left.
 
 - **General**: name, colour, password and reply address
 - **Servers**: the incoming and outgoing server
@@ -229,9 +233,13 @@ Use **File → Import files…** or drop files on the window.
 
 ![Settings](images/en/settings.png)
 
-Open with `Ctrl+,`. Changes apply at once. There are 20 dark and 20 light themes, and you can set the colours yourself.
+Open with `Ctrl+,`. Changes apply at once, except on the **Mail servers** tab. There are 20 dark and 20 light themes, and you can set the colours yourself.
+
+On the **Mail servers** tab, choose an account and set its incoming and outgoing server and how often to check, all on one page. Try them with **Test connection**; they take effect with **Save the servers**.
 
 With **Keep running in the tray when closed** on, new mail and reminders still arrive after you close the window. To end the program, use **File → Exit**.
+
+The version and the license are in **Help → About MyMailBox**. **License text and libraries…** shows the full text and the license of each library.
 
 ## The web version
 

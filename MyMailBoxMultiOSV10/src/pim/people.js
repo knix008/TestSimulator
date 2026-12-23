@@ -32,7 +32,7 @@ export function nameHas(name, text) {
 export function createPeopleView(host) {
   const s = () => ctx.settings();
   let books = []; let all = []; let place = 'all'; let current = null; let search = '';
-  host.innerHTML = `<div class="people-grid"><aside class="folder-pane"><div class="pane-title">${icon('people')}<span class="grow">${L('연락처', 'People')}</span>${iconButton('add-book', 'plus', L('주소록 추가…', 'Add an address book…'))}${iconButton('fold', 'panelLeft', L('왼쪽 창 접기', 'Hide the left pane'), { cls: 'panel-fold' })}</div><div class="folder-list"></div></aside><div class="split" data-split="folders"></div>
+  host.innerHTML = `<div class="people-grid"><aside class="folder-pane"><div class="pane-title">${icon('people')}<span class="grow">${L('연락처', 'People')}</span>${iconButton('add-book', 'plus', L('주소록 추가…', 'Add an address book…'))}</div><div class="folder-list"></div></aside><div class="split" data-split="folders"></div>
     <section class="list-pane"><div class="pane-title list-title"></div><div class="people-list" tabindex="0" role="listbox"></div></section><div class="split" data-split="list"></div><section class="reader-pane person-card"></section></div>`;
   const grid = host.querySelector('.people-grid');
   const side = host.querySelector('.folder-list');
@@ -52,7 +52,7 @@ export function createPeopleView(host) {
   }
   function drawList() {
     const list = shown();
-    host.querySelector('.list-title').innerHTML = `${s().leftOpen ? '' : iconButton('unfold', 'panelLeft', L('왼쪽 창 펴기', 'Show the left pane'), { cls: 'panel-fold' })}<span class="grow list-name"><b>${e(search ? L('검색 결과', 'Search results') : place === 'all' ? L('모든 연락처', 'All contacts') : place === 'favorite' ? L('즐겨찾기', 'Favorites') : all.find((c) => `group:${c.id}` === place)?.name ?? collectionName({ ...books.find((b) => b.id === place), kind: 'book' }))}</b> <small>${count(list.length)}</small></span>${iconButton('sort', 'sort', L('정렬', 'Sort'))}`;
+    host.querySelector('.list-title').innerHTML = `<span class="grow list-name"><b>${e(search ? L('검색 결과', 'Search results') : place === 'all' ? L('모든 연락처', 'All contacts') : place === 'favorite' ? L('즐겨찾기', 'Favorites') : all.find((c) => `group:${c.id}` === place)?.name ?? collectionName({ ...books.find((b) => b.id === place), kind: 'book' }))}</b> <small>${count(list.length)}</small></span>${iconButton('sort', 'sort', L('정렬', 'Sort'))}`;
     let letter = '';
     listEl.innerHTML = list.map((c) => { const l = s().peopleSort === 'company' ? c.company || L('회사 없음', 'No company') : letterOf(sortName(c)); const head = l === letter ? '' : `<h4>${e(l)}</h4>`; letter = l; return `${head}<div class="person-row ${c.id === current?.id ? 'on' : ''}" role="option" aria-selected="${c.id === current?.id}" data-id="${e(c.id)}">${avatarHtml(c)}<span class="grow two-lines"><b>${e(c.name)}</b><small class="muted">${e(c.group ? L(`구성원 ${c.members?.length ?? 0}명`, `${c.members?.length ?? 0} members`) : [c.job, c.company].filter(Boolean).join(' · ') || c.emails?.[0]?.value || c.phones?.[0]?.value || '')}</small></span>${c.favorite ? icon('star', 'icon tiny gold') : ''}</div>`; }).join('') || emptyHtml('people', search ? L('찾은 사람이 없습니다', 'Nobody found') : L('연락처가 없습니다', 'No contacts'), '', `<span class="empty-actions">${textButton('new', 'personAdd', L('새 연락처', 'New contact'))}${textButton('import', 'importFile', L('파일에서 가져오기', 'Import from a file'))}</span>`);
   }
@@ -98,8 +98,7 @@ export function createPeopleView(host) {
   host.addEventListener('click', (event) => {
     const b = event.target.closest('[data-act]');
     const id = b?.dataset.act;
-    if (id === 'fold' || id === 'unfold') ctx.updateSettings({ leftOpen: id === 'unfold' });
-    else if (id === 'sort') showMenu([['name', L('이름', 'Name'), 'user'], ['last', L('성', 'Last name'), 'people'], ['company', L('회사', 'Company'), 'work']].map(([v, name, g]) => ({ label: name, icon: g, checked: s().peopleSort === v, run: () => { ctx.updateSettings({ peopleSort: v }, { quiet: true }); drawList(); } })), b);
+    if (id === 'sort') showMenu([['name', L('이름', 'Name'), 'user'], ['last', L('성', 'Last name'), 'people'], ['company', L('회사', 'Company'), 'work']].map(([v, name, g]) => ({ label: name, icon: g, checked: s().peopleSort === v, run: () => { ctx.updateSettings({ peopleSort: v }, { quiet: true }); drawList(); } })), b);
     else if (id === 'add-book') openDialogKind('collection', { contacts: true }).then((x) => x && load());
     else if (id) act(id, b);
     const address = event.target.closest('[data-mail]')?.dataset.mail;
@@ -112,6 +111,9 @@ export function createPeopleView(host) {
     const r = event.target.closest('[data-place]');
     event.preventDefault();
     const b = books.find((x) => x.id === r?.dataset.place);
+    const g = all.find((x) => `group:${x.id}` === r?.dataset.place);
+    if (g) { event.stopPropagation(); showMenu([{ label: L('그룹에 메일 쓰기', 'Write to the group'), icon: 'mailNew', run: () => mail(g) }, { label: L('편집…', 'Edit…'), icon: 'edit', run: () => edit(g) }, 'sep', { label: L('삭제', 'Delete'), icon: 'trash', danger: true, run: () => remove(g) }], { left: event.clientX, top: event.clientY }); return; }
+    if (b) event.stopPropagation();
     if (b) showMenu([
       { label: L('이름 바꾸기…', 'Rename…'), icon: 'edit', run: () => openDialogKind('collection', { contacts: true, item: b }).then((x) => x && load()) },
       { label: L('vCard로 내보내기…', 'Export as vCard…'), icon: 'exportFile', run: attempt(() => exportItems('vcf', { parent: b.id })) }, { label: L('CSV로 내보내기…', 'Export as CSV…'), icon: 'sheetFile', run: attempt(() => exportItems('csv', { parent: b.id })) },

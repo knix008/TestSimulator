@@ -173,6 +173,59 @@ export async function addAccountDialog(p, size) {
   return answer === 'next' ? id : null;
 }
 
+/** The Settings window's servers tab: one account's incoming and outgoing server side by side, with a test. */
+const serverDrafts = new Map(); // what was typed and not saved yet, by account
+export const forgetServers = () => serverDrafts.clear();
+export function serversPane(host, wanted = 0) {
+  const accounts = () => ctx.state.accounts.filter((a) => a.kind !== 'local');
+  let current = accounts().find((a) => a.id === Number(wanted)) ?? accounts()[0];
+  if (!current) { host.innerHTML = emptyHtml('server', L('메일 계정이 없습니다', 'There is no mail account'), L('계정을 추가하면 받는 서버와 보내는 서버를 여기서 정합니다', 'Add an account to set its incoming and outgoing servers here'), `<button type="button" class="small-button primary-ish" data-servers="add">${icon('accountAdd')}<span>${L('계정 추가…', 'Add an account…')}</span></button>`); }
+  const say = (html) => { const el = host.querySelector('.add-result'); if (el) el.innerHTML = html; };
+  const draftOf = () => { if (!serverDrafts.has(current.id)) { const account = structuredClone(current); delete account.status; serverDrafts.set(current.id, { account, secrets: {} }); } return serverDrafts.get(current.id); };
+  // Each column has pictures of its own, so that the two servers are not mixed up.
+  const pictures = { 'outgoing.host': 'globe', 'outgoing.security': 'shield', 'outgoing.port': 'tag', 'outgoing.anyCertificate': 'warning' };
+  const servers = (a, part, kind) => serverFields(a, part, kind).map((f) => ({ ...f, icon: pictures[f.id] ?? f.icon }));
+  const draw = () => {
+    const { account: a, secrets } = draftOf();
+    const oauth = a.auth === 'oauth';
+    const hidden = L('바꿀 때만 넣으세요', 'Only to change it');
+    host.innerHTML = `<div class="servers-pane"><div class="form-rows">${formHtml([{ id: 'account', label: L('계정', 'Account'), icon: 'mail', type: 'select', value: current.id, options: accounts().map((x) => [x.id, accountName(x) === x.email ? x.email : `${accountName(x)} — ${x.email}`]) }, { id: 'syncMinutes', label: L('확인 간격', 'Check every'), icon: 'clock', type: 'select', value: a.syncMinutes, options: [1, 3, 5, 10, 15, 30, 60, 0].map((m) => [m, m ? L(`${m}분마다`, `${m} min`) : L('직접 할 때만', 'Only when I ask')]) }])}</div>
+      <div class="server-columns"><section><h4 class="form-title">${icon('download')}<span>${a.kind === 'pop3' ? L('받는 메일 서버 (POP3)', 'Incoming server (POP3)') : L('받는 메일 서버 (IMAP)', 'Incoming server (IMAP)')}</span></h4><div class="form-rows">${formHtml([...servers(a, 'incoming', a.kind), { id: 'user', label: L('사용자 이름', 'User name'), icon: 'user', value: a.user, placeholder: a.email }, oauth ? null : { id: 'password', label: L('암호', 'Password'), icon: 'key', type: 'password', value: secrets.password ?? '', placeholder: hidden }])}</div></section>
+      <section><h4 class="form-title">${icon('upload')}<span>${L('보내는 메일 서버 (SMTP)', 'Outgoing server (SMTP)')}</span></h4><div class="form-rows">${formHtml([...servers(a, 'outgoing', 'smtp'), { id: 'smtpAuth', label: L('보낼 때 로그인', 'Sign in to send'), icon: 'check', type: 'switch', value: a.smtpAuth !== false }, { id: 'smtpUser', label: L('사용자 이름', 'User name'), icon: 'account', value: a.smtpUser, placeholder: L('받는 서버와 다를 때만', 'Only when different') }, oauth ? null : { id: 'smtpPassword', label: L('암호', 'Password'), icon: 'edit', type: 'password', value: secrets.smtpPassword ?? '', placeholder: L('받는 서버와 다를 때만', 'Only when different') }])}</div></section></div>
+      <div class="servers-foot"><button type="button" class="small-button" data-servers="test">${icon('hyperlink')}<span>${L('연결 시험', 'Test connection')}</span></button><button type="button" class="small-button primary-ish" data-servers="save">${icon('save')}<span>${L('서버 설정 저장', 'Save the servers')}</span></button><button type="button" class="small-button" data-servers="accounts">${icon('account')}<span>${L('계정 관리…', 'Manage accounts…')}</span></button><div class="add-result" aria-live="polite">${current.status?.error ? `<p class="test-line bad">${icon('error')}<span>${e(errorText(current.status.error))}</span></p>` : ''}</div></div></div>`;
+  };
+  const take = () => {
+    if (!current || !host.querySelector('.servers-pane')) return;
+    const d = draftOf();
+    const { account: _, password, smtpPassword, syncMinutes, ...v } = readForm(host);
+    if (password !== undefined) d.secrets.password = password;
+    if (smtpPassword !== undefined) d.secrets.smtpPassword = smtpPassword;
+    d.account = takeServers(v, d.account);
+    Object.assign(d.account, { user: v.user, smtpUser: v.smtpUser, smtpAuth: v.smtpAuth, syncMinutes: Number(syncMinutes) });
+  };
+  followPorts(host, () => current?.kind ?? 'imap');
+  host.addEventListener('change', (event) => {
+    if (event.target.dataset.f === 'account') { const next = accounts().find((a) => a.id === Number(event.target.value)); event.target.value = current.id; take(); current = next; draw(); } else take();
+  });
+  host.addEventListener('input', take);
+  host.addEventListener('click', attempt(async (event) => {
+    const what = event.target.closest('[data-servers]')?.dataset.servers;
+    if (what === 'add') { const id = await openDialogKind('addaccount'); if (id) { await loadState(); current = accounts().find((a) => a.id === id); draw(); } return; }
+    if (what === 'accounts') { take(); await openDialogKind('accounts', { id: current.id, tab: 'servers' }); await loadState(); serverDrafts.delete(current.id); current = accounts().find((a) => a.id === current.id) ?? accounts()[0]; if (current) draw(); return; }
+    if (!['test', 'save'].includes(what)) return;
+    take();
+    const { account, secrets } = draftOf();
+    const buttons = host.querySelectorAll('[data-servers]');
+    buttons.forEach((b) => { b.disabled = true; });
+    say(`<p class="test-line">${icon('sync', 'icon spin')}<span>${L('잠시만요…', 'One moment…')}</span></p>`);
+    try {
+      if (what === 'test') say(testHtml(await api('testAccount', { account, secrets })));
+      else { await api('saveAccount', { account, secrets }); await loadState(); serverDrafts.delete(current.id); current = accounts().find((a) => a.id === current.id); draw(); say(`<p class="test-line good">${icon('check')}<span>${L('저장했습니다', 'Saved')}</span></p>`); }
+    } catch (error) { say(`<p class="test-line bad">${icon('error')}<span>${e(errorText(error))}</span></p>`); } finally { buttons.forEach((b) => { b.disabled = false; }); }
+  }));
+  if (current) draw();
+}
+
 const TABS = () => [['basic', 'account', L('기본', 'General')], ['servers', 'server', L('서버', 'Servers')], ['sync', 'sync', L('받기', 'Receiving')], ['write', 'signature', L('서명·주소', 'Signature')]];
 export async function accountsDialog(p, size) {
   let current = null;

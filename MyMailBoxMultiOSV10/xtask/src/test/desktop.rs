@@ -114,7 +114,9 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__mymailbox.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 8", 8_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 9", 8_000)?;
+        dialog.eval("document.querySelector('[data-settings-tab=\"servers\"]').click(); return true;")?;
+        dialog.wait_for("document.querySelector('.servers-pane [data-f=\"outgoing.host\"]')", 5_000)?;
         let overflow = dialog.eval(
             "const out = []; for (const b of document.querySelectorAll('[data-settings-tab]')) { b.click(); await new Promise((r) => setTimeout(r, 80)); const p = document.querySelector('.settings-pane'); if (p.scrollHeight > p.clientHeight + 1) out.push(b.dataset.settingsTab); } return out;",
         )?;
@@ -124,10 +126,15 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
         Ok(())
     });
-    check(report, "dialog", "About shows the version", || {
+    check(report, "dialog", "About shows the version, and opens the licenses", || {
         main.eval("globalThis.__mymailbox.run('about'); return true;")?;
         let mut dialog = window_with(port, "dialog", ".about-version", 10_000)?;
         dialog.wait_for("document.querySelector('.about-version')?.textContent.startsWith('v')", 8_000)?;
+        // The license text and the libraries' list are files of the build: they must be in it.
+        dialog.eval("document.querySelector('[data-open-licenses]').click(); return true;")?;
+        let mut licenses = window_with(port, "dialog", ".licenses pre", 10_000)?;
+        licenses.wait_for("document.querySelector('.licenses pre').textContent.includes('TERMS AND CONDITIONS') && document.querySelectorAll('.licenses tbody tr').length > 100", 8_000)?;
+        licenses.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"ok\"]').click(), 50); return true;")?;
         dialog.eval("document.querySelector('[data-dialog-button=\"ok\"]').click(); return true;")?;
         Ok(())
     });

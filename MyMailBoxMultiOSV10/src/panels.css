@@ -190,7 +190,7 @@ body.splitting-v iframe { pointer-events: none; }
 .guide-toc-item:hover { background: var(--hover); }
 .guide-toc-item.active { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .guide-flags { display: inline-flex; align-items: center; gap: 4px; }
-.guide-flag { display: inline-grid; place-items: center; width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; opacity: 0.55; }
+.guide-flag { display: inline-grid; place-items: center; width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; opacity: 1; }
 .guide-flag .flag { width: 24px; height: 16px; display: block; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); }
 .guide-flag:hover { opacity: 0.9; border-color: var(--accent); }
 .guide-flag.active { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }

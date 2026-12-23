@@ -12,7 +12,7 @@ import { alertDialog, confirmDialog, dialogOpen } from './ui/dialog.js';
 import { escapeHtml as e, keyLabel } from './ui/dom.js';
 import { showMenu, menuKey, menuOpen } from './ui/menu.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
-import { startPageHtml } from './ui/startpage.js';
+import { serversBody, startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
@@ -26,6 +26,7 @@ import { createTasksView } from './pim/tasks.js';
 import { createNotesView } from './pim/notes.js';
 import { count, dayText, startOfDay, addDays, timeText, listDate, dateText, viewName } from './format.js';
 import { mountPanels, panelHtml, refreshPanels, rightShown, selectionChanged as panelSelection, statusChanged, toggleRight, note as logNote, layout as layoutPanels } from './sidepanels.js';
+import { installContextMenus, openServers } from './contextmenus.js';
 import * as native from './platform/native.js';
 
 const VERSION = globalThis.__MYMAILBOX_BUILD__?.version ?? '1.0.0';
@@ -193,7 +194,7 @@ const commands = {
   people: cmd('people', () => L('연락처', 'People'), go('people'), { key: 'Ctrl+3', checked: () => !state.showStart && s().module === 'people' }),
   tasks: cmd('taskNew', () => L('할 일', 'Tasks'), go('tasks'), { key: 'Ctrl+4', checked: () => !state.showStart && s().module === 'tasks' }),
   notes: cmd('notes', () => L('메모', 'Notes'), go('notes'), { key: 'Ctrl+5', checked: () => !state.showStart && s().module === 'notes' }),
-  leftPanel: cmd('panelLeft', () => L('왼쪽 창', 'Left pane'), () => updateSettings({ leftOpen: !s().leftOpen }), { key: 'Ctrl+B', checked: () => s().leftOpen }),
+  leftPanel: cmd('panelLeft', () => L('왼쪽 창', 'Left pane'), () => updateSettings({ leftOpen: !s().leftOpen }), { key: 'Ctrl+B', checked: () => s().leftOpen, enabled: () => s().module !== 'notes' }),
   rightPanel: cmd('panelRight', () => L('오른쪽 창', 'Right panel'), toggleRight, { key: 'Ctrl+Alt+B', checked: rightShown }),
   bottomPanel: cmd('panelDown', () => L('아래 창', 'Bottom panel'), () => updateSettings({ bottomOpen: !s().bottomOpen }), { key: 'Ctrl+Alt+D', checked: () => s().bottomOpen }),
   statusBar: cmd('statusBar', () => L('상태 표시줄', 'Status bar'), () => updateSettings({ showStatusBar: !s().showStatusBar }), { checked: () => s().showStatusBar }),
@@ -213,6 +214,7 @@ const commands = {
   refreshCollections: cmd('sync', () => L('서버 일정·연락처 새로 고침', 'Refresh server calendars and contacts'), async () => { await api('refreshCollections'); notify('success', L('새로 고쳤습니다', 'Refreshed')); }),
   contactMail: cmd('mailNew', () => L('이 사람에게 메일', 'Mail this person'), () => views.people.commands.mailTo(), { enabled: () => !state.showStart && s().module === 'people' && views.people.hasSelection() }),
   accounts: cmd('account', () => L('메일 계정…', 'Mail accounts…'), () => openDialogKind('accounts')),
+  mailServers: cmd('server', () => L('메일 서버 설정…', 'Mail server settings…'), () => openServers()),
   addAccount: cmd('accountAdd', () => L('계정 추가…', 'Add an account…'), addAccount),
   rules: cmd('rules', () => L('규칙…', 'Rules…'), () => openDialogKind('rules')),
   categories: cmd('categories', () => L('범주 관리…', 'Manage categories…'), () => openDialogKind('categories')),
@@ -249,9 +251,9 @@ const enabled = (id) => commands[id].enabled?.() !== false;
 const run = (id, ...args) => { if (commands[id] && enabled(id)) return commands[id].run(...args); return undefined; };
 
 const MENUS = () => ({
-  file: ['file', L('파일', 'File'), ['newMail', 'newEvent', 'newContact', 'newGroup', 'newTask', 'newNote', null, 'openMessage', 'saveMessage', 'import', 'exportFolder', 'print', null, 'addAccount', 'accounts', null, ...(desktop ? ['exit'] : ['signOut'])]],
+  file: ['file', L('파일', 'File'), ['newMail', 'newEvent', 'newContact', 'newGroup', 'newTask', 'newNote', null, 'openMessage', 'saveMessage', 'import', 'exportFolder', 'print', null, 'addAccount', 'accounts', 'mailServers', null, ...(desktop ? ['exit'] : ['signOut'])]],
   edit: ['edit', L('편집', 'Edit'), ['undo', 'redo', null, 'selectAll', 'delete', null, 'search', 'advancedSearch']],
-  view: ['eye', L('보기', 'View'), ['home', 'mail', 'calendar', 'people', 'tasks', 'notes', null, 'readRight', 'readBottom', 'readOff', null, 'conversations', 'focusedTab', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', null, 'zoomIn', 'zoomOut', 'zoom100']],
+  view: ['eye', L('보기', 'View'), ['mail', 'calendar', 'people', 'tasks', 'notes', null, 'readRight', 'readBottom', 'readOff', null, 'conversations', 'focusedTab', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', null, 'zoomIn', 'zoomOut', 'zoom100']],
   message: ['mail', L('메일', 'Message'), ['sync', null, 'reply', 'replyAll', 'forward', null, 'markRead', 'markUnread', 'readAll', 'flag', 'flagMenu', 'category', 'pin', 'snooze', null, 'move', 'archive', 'junk', 'deleteForever', null, 'newFolder', 'quickSteps', 'source']],
   calendar: ['today', L('일정', 'Calendar'), ['newEvent', 'calToday', 'calPrevious', 'calNext', null, 'cal-day', 'cal-work', 'cal-week', 'cal-month', 'cal-agenda', null, 'addCalendar', 'refreshCollections', 'reminders']],
   tools: ['gear', L('도구', 'Tools'), ['rules', 'manageSteps', 'searchFolders', 'categories', 'signatures', 'templates', null, 'senders', 'away', 'addressBook', null, 'offline', 'theme', 'language', 'settings']],
@@ -260,6 +262,7 @@ const MENUS = () => ({
 const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: commands[id].icon, ...(id === 'language' ? { flag: switchFlag(getLanguage()) } : {}), key: commands[id].key ? keyLabel(commands[id].key) : '', checked: commands[id].checked?.(), disabled: !enabled(id), run: () => run(id) } : 'sep'));
 const shortcutGroups = () => {
   const groups = Object.values(MENUS()).map(([glyph, name, ids]) => ({ name, icon: glyph, rows: ids.filter((id) => id && commands[id].key).map((id) => [commands[id].icon, label(id).replace(/…$/, ''), commands[id].key]) })).filter((g) => g.rows.length);
+  groups.find((g) => g.icon === 'eye')?.rows.unshift([commands.home.icon, label('home'), commands.home.key]);
   groups.push({ name: L('메일 목록', 'Message list'), icon: 'list', rows: [['chevronDown', L('다음 / 이전 메일', 'Next / previous message'), '↑ ↓'], ['windowNew', L('새 창에서 열기', 'Open in a window'), 'Enter'], ['mailOpen', L('읽기 창 내려가기', 'Scroll the message'), 'Space'], ['selectAll', L('여러 개 고르기', 'Choose several'), 'Shift+↑ ↓']] });
   groups.push({ name: L('메일 쓰기', 'Writing'), icon: 'mailNew', rows: [['sentBox', L('보내기', 'Send'), 'Ctrl+Enter'], ['save', L('임시 저장', 'Save the draft'), 'Ctrl+S'], ['link', L('링크', 'Link'), 'Ctrl+K'], ['close', L('닫기', 'Close'), 'Esc']] });
   return groups;
@@ -269,20 +272,21 @@ const shortcutGroups = () => {
 
 const GRIP_DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 const TOOLBAR = {
-  mail: [['new', 'sync'], ['undo', 'redo'], ['reply', 'replyAll', 'forward'], ['delete', 'archive', 'junk', 'move'], ['read', 'flag', 'category', 'pin', 'snooze'], ['quickSteps', 'rules', 'print']],
-  calendar: [['new', 'refreshCollections'], ['undo', 'redo'], ['calPrevious', 'calToday', 'calNext'], ['delete', 'addCalendar', 'reminders', 'print']],
-  people: [['new', 'newGroup'], ['undo', 'redo'], ['contactMail', 'delete'], ['import', 'print']],
-  tasks: [['new'], ['undo', 'redo'], ['delete', 'reminders', 'print']],
-  notes: [['new'], ['undo', 'redo'], ['delete', 'print']],
+  mail: [['new', 'sync', 'print'], ['undo', 'redo'], ['reply', 'replyAll', 'forward'], ['delete', 'archive', 'junk', 'move'], ['read', 'flag', 'category', 'pin', 'snooze'], ['quickSteps', 'rules']],
+  calendar: [['new', 'refreshCollections', 'print'], ['undo', 'redo'], ['calPrevious', 'calToday', 'calNext'], ['delete', 'addCalendar', 'reminders']],
+  people: [['new', 'newGroup', 'print'], ['undo', 'redo'], ['contactMail', 'delete'], ['import']],
+  tasks: [['new', 'print'], ['undo', 'redo'], ['delete', 'reminders']],
+  notes: [['new', 'print'], ['undo', 'redo'], ['delete']],
 };
-const TOOLBAR_RIGHT = ['bottomPanel', 'rightPanel', 'themeSplit', 'language', 'settings', 'about'];
+const PANELS = ['leftPanel', 'bottomPanel', 'rightPanel'];
+const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 const toolButton = (id, extra = '') => `<button class="tool-button ${extra}" data-command="${id}" title="${e(tipOf(id))}" aria-label="${e(label(id))}">${id === 'language' ? switchFlag(getLanguage()) : icon(id === 'new' ? commands[NEW[s().module]].icon : commands[id].icon)}</button>`;
 
 function renderShell() {
   closeThemePicker();
   const panels = panelHtml();
   root.innerHTML = `<nav id="menubar" role="menubar"></nav><div id="toolbar" role="toolbar" aria-label="${L('도구 모음', 'Toolbar')}"></div>
-    <main id="workspace"><div id="main-view" hidden><div class="main-row"><nav id="rail" aria-label="${L('화면', 'Screens')}"></nav><div class="main-col"><div class="main-work">${MODULES.map((m) => `<section class="module" data-module="${m}" hidden></section>`).join('')}${panels.side}</div>${panels.bottom}</div></div><footer id="statusbar" role="contentinfo"></footer></div><div id="start-page" hidden></div></main>
+    <main id="workspace"><div id="main-view" hidden><div class="main-row"><nav id="rail" aria-label="${L('화면', 'Screens')}"></nav><div class="main-work"><div class="main-mid">${MODULES.map((m) => `<section class="module" data-module="${m}" hidden></section>`).join('')}${panels.bottom}</div>${panels.side}</div></div><footer id="statusbar" role="contentinfo"></footer></div><div id="start-page" hidden></div></main>
     <div class="resize-grip ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${e(t('tip.resize'))}">${GRIP_DOTS}</div>`;
   mountPanels(root.querySelector('#main-view'), { views, showModule });
 }
@@ -291,6 +295,7 @@ function rebuild() {
   state.minWidth = 0;
   const start = state.showStart;
   renderShell();
+  renderToolbar();
   if (start) { root.querySelector('#start-page').hidden = false; renderChrome(); renderStartPage(); } else { root.querySelector('#main-view').hidden = false; ensureView(s().module); renderChrome(); view().show(); }
 }
 function ensureView(name) {
@@ -329,7 +334,7 @@ function renderMenubar() {
   bar.innerHTML = `<div class="app-brand" data-window-drag title="MyMailBox v${e(VERSION)}"><img class="app-brand-icon" src="${appIconUrl}" alt="" data-window-drag/><span class="app-brand-name" data-window-drag>MyMailBox</span><span class="app-brand-version" data-window-drag>v${e(VERSION)}</span></div>
     <button class="menubar-item menubar-home ${state.showStart ? 'current' : ''}" data-command="home" title="${e(tipOf('home'))}" aria-pressed="${state.showStart}">${icon('home')}<span>${L('홈', 'Home')}</span></button>
     ${Object.entries(MENUS()).map(([id, [glyph, name]]) => `<button class="menubar-item ${open === id ? 'open' : ''}" data-menu="${id}" role="menuitem" aria-haspopup="true" title="${e(name)}">${icon(glyph)}<span>${e(name)}</span></button>`).join('')}
-    <div class="menubar-drag" data-window-drag></div>${desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', t('window.minimize'))}${state.maximized ? button('maximize', 'winRestore', L('이전 크기로', 'Restore')) : button('maximize', 'winMaximize', t('window.maximize'))}${button('close', 'winClose', t('window.close'))}</div>` : ''}`;
+    <div class="menubar-drag" data-window-drag></div>${state.showStart ? '' : `<div class="panel-toggles" role="group" aria-label="${L('창 접기와 펴기', 'Panels')}">${PANELS.map((id) => toolButton(id)).join('')}</div>`}${desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', t('window.minimize'))}${state.maximized ? button('maximize', 'winRestore', L('이전 크기로', 'Restore')) : button('maximize', 'winMaximize', t('window.maximize'))}${button('close', 'winClose', t('window.close'))}</div>` : ''}`;
 }
 function openMenubarMenu(name) {
   const button = root.querySelector(`[data-menu="${name}"]`);
@@ -345,7 +350,7 @@ const toolbarHtml = (module) => `<div class="toolbar-inner"><div class="toolbar-
   <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map((id) => (id === 'themeSplit' ? `<span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${e(tipOf('themeMenu'))}" aria-label="${e(label('themeMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>` : toolButton(id))).join('')}</div></div>`;
 function renderToolbar() { root.querySelector('#toolbar').innerHTML = toolbarHtml(s().module); updateMinimumWidth(); }
 function renderToolbarState() {
-  for (const el of root.querySelectorAll('#toolbar [data-command]')) {
+  for (const el of root.querySelectorAll('#toolbar [data-command], .panel-toggles [data-command]')) {
     const id = el.dataset.command;
     el.disabled = !enabled(id);
     const on = commands[id].checked?.();
@@ -364,7 +369,7 @@ function updateMinimumWidth() {
     root.append(probe);
     const bars = Math.max(...[...probe.children].map((d) => d.querySelector('.toolbar-left').scrollWidth + d.querySelector('.toolbar-right').scrollWidth + 210));
     probe.remove();
-    const menus = [...root.querySelectorAll('.app-brand, #menubar > .menubar-item, .window-controls')].reduce((sum, el) => sum + el.offsetWidth + 2, 30);
+    const menus = [...root.querySelectorAll('.app-brand, #menubar > .menubar-item, .window-controls')].reduce((sum, el) => sum + el.offsetWidth + 2, 140);
     state.minWidth = Math.ceil(Math.max(bars + 24, menus, 780));
     document.documentElement.style.setProperty('--min-width', `${state.minWidth}px`);
     native.setMinimumSize(state.minWidth, 600);
@@ -373,7 +378,8 @@ function updateMinimumWidth() {
 function renderRail() {
   const rail = root.querySelector('#rail');
   const badge = { mail: unread() };
-  rail.innerHTML = MODULES.map((id) => `<button type="button" class="rail-button ${s().module === id ? 'active' : ''}" data-command="${id}" title="${e(tipOf(id))}" aria-pressed="${s().module === id}">${icon(commands[id].icon)}<span>${e(label(id))}</span>${badge[id] ? `<b>${badge[id] > 999 ? '999+' : badge[id]}</b>` : ''}</button>`).join('') + `<span class="grow"></span><button type="button" class="rail-button" data-command="accounts" title="${e(tipOf('accounts'))}">${icon('account')}<span>${L('계정', 'Accounts')}</span></button>`;
+  const fold = s().leftOpen ? L('왼쪽 창 접기', 'Hide the left pane') : L('왼쪽 창 펴기', 'Show the left pane');
+  rail.innerHTML = `<button type="button" class="rail-button panel-fold" data-command="leftPanel" title="${e(fold)} (${keyLabel('Ctrl+B')})" aria-label="${e(fold)}" aria-expanded="${s().leftOpen}" ${enabled('leftPanel') ? '' : 'disabled'}>${icon('panelLeft')}</button><span class="rail-line"></span>` + MODULES.map((id) => `<button type="button" class="rail-button ${s().module === id ? 'active' : ''}" data-command="${id}" title="${e(tipOf(id))}" aria-label="${e(label(id))}" aria-pressed="${s().module === id}">${icon(commands[id].icon)}${badge[id] ? `<b>${badge[id] > 999 ? '999+' : badge[id]}</b>` : ''}</button>`).join('') + `<span class="grow"></span><button type="button" class="rail-button" data-command="accounts" title="${e(tipOf('accounts'))}" aria-label="${e(label('accounts'))}">${icon('account')}</button>`;
 }
 function renderStatus() {
   const bar = root.querySelector('#statusbar');
@@ -445,6 +451,9 @@ const onStartAction = attempt(async (el) => {
   const id = el.dataset.start;
   if (map[id]) { await run(map[id]); return; }
   if (MODULES.includes(id)) { await showModule(id); return; }
+  if (id === 'server-settings') { await openServers(Number(value) || 0); return; }
+  if (id === 'server-sync') { await api('syncNow', { accountId: Number(value) }); return; }
+  if (id === 'server-test') { await testServers(ctx.state.accounts.find((x) => String(x.id) === value), el); return; }
   if (id === 'open-day') { await showModule('calendar'); await views.calendar.go(Number(value)); } else if (id === 'open-message') { const m = state.today.mail.find((x) => String(x.id) === value); await showModule('mail'); await views.mail.open(m); } else if (id === 'open-account') {
     const a = ctx.state.accounts.find((x) => String(x.id) === value);
     if (a.status?.error) { await openDialogKind('accounts', { id: a.id }); return; }
@@ -455,6 +464,20 @@ const onStartAction = attempt(async (el) => {
   else if (id === 'shuffle') { const others = ANIMATIONS.filter((k) => k !== s().animation); updateSettings({ animation: others[Math.floor(Math.random() * others.length)], backgroundKind: 'animated' }, { quiet: true }); } else if (id === 'still') updateSettings({ backgroundKind: s().backgroundKind === 'animated' ? 'still' : 'animated' });
   else if (id === 'transition') { updateSettings({ transition: value }, { quiet: true }); preview(); } else if (id === 'transition-preview') preview();
 });
+/** Tries both servers of an account as they are saved, and says what came of it. */
+async function testServers(a, el) {
+  el.disabled = true;
+  try {
+    const account = structuredClone(a);
+    delete account.status;
+    const r = await api('testAccount', { account, secrets: {} });
+    const bad = [[L('받는 메일', 'Incoming'), r.incoming], [L('보내는 메일', 'Outgoing'), r.outgoing]].filter(([, x]) => x && !x.ok);
+    if (bad.length) notify('error', `${accountName(a)} — ${bad.map(([name, x]) => `${name}: ${errorText(x.error).split('\n')[0]}`).join(' / ')}`);
+    else notify('success', L(`${accountName(a)}: 두 서버에 모두 연결됩니다`, `${accountName(a)}: both servers answer`));
+  } finally { el.disabled = false; }
+}
+/** The servers card follows the accounts' state without drawing the whole page again. */
+function drawServers() { const body = root.querySelector('#start-page [data-card="accounts"] .card-body'); if (body && !state.transitioning) body.innerHTML = serversBody(appApi); }
 const preview = () => playPreview(root.querySelector('#start-page .transition-preview'), transitionOptions());
 
 // ───────────────────────── the engine's news
@@ -483,7 +506,7 @@ function statusNote(a, was) {
 function onEngineNews(news) {
   for (const n of news) {
     if (n.type === 'changed') waiting.add(n.what);
-    else if (n.type === 'status') { const a = ctx.state.accounts.find((x) => x.id === n.accountId); if (a) { const was = a.status?.error; a.status = { ...a.status, state: n.state, error: n.error, last: n.last }; statusNote(a, was); if (!state.showStart) { renderStatus(); statusChanged(); views.mail?.news(new Set(['accounts'])); } } } else if (n.type === 'warning') notify('warning', errorText(n.text));
+    else if (n.type === 'status') { const a = ctx.state.accounts.find((x) => x.id === n.accountId); if (a) { const was = a.status?.error; a.status = { ...a.status, state: n.state, error: n.error, last: n.last }; statusNote(a, was); if (!state.showStart) { renderStatus(); statusChanged(); views.mail?.news(new Set(['accounts'])); } else drawServers(); } } else if (n.type === 'warning') notify('warning', errorText(n.text));
     else if (n.type === 'sent') notify('success', L('메일을 보냈습니다', 'Message sent'));
     else if (n.type === 'sendFailed') notify('error', `${L('메일을 보내지 못했습니다', 'The message was not sent')}: ${errorText(n.error).split('\n')[0]}`, { label: L('보낼 편지함', 'Outbox'), icon: 'outbox', run: attempt(async () => { await showModule('mail'); const box = ctx.state.folders.find((f) => f.role === 'outbox' && f.total); if (box) await views.mail.go({ folderId: box.id }); }) }, 15);
     else if (n.type === 'reminder') showReminders().catch(fail);
@@ -587,11 +610,12 @@ function wireEvents() {
   });
   document.addEventListener('keydown', onKey);
   document.addEventListener('contextmenu', (event) => { if (!event.target.closest('input, textarea, [contenteditable="true"], .read-frame')) event.preventDefault(); });
+  installContextMenus({ items: menuItems, module: () => s().module, showStart: () => state.showStart, settings: s, views, today: () => state.today, start: onStartAction });
   // Files dropped where nothing takes them: mail, calendar and contact files are imported.
   document.addEventListener('dragover', (event) => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', attempt(async (event) => { if (event.defaultPrevented || !event.dataTransfer.files.length) return; event.preventDefault(); const files = [...event.dataTransfer.files].filter((f) => /\.(eml|mbox|ics|vcf|csv)$/i.test(f.name)); if (files.length) await importFiles({ files: await Promise.all(files.map(native.readFile)), folderId: views.mail?.place()?.folderId ?? 0 }); }));
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => { if (s().theme === 'system') { applyTheme(resolveTheme('system', prefersDark())); renderChrome(); } });
-  globalThis.addEventListener('resize', () => { if (!desktop) return; clearTimeout(wireEvents.timer); wireEvents.timer = setTimeout(async () => { const m = await native.isMaximized(); if (m !== state.maximized) { state.maximized = m; renderMenubar(); } }, 120); });
+  globalThis.addEventListener('resize', () => { if (!desktop) return; clearTimeout(wireEvents.timer); wireEvents.timer = setTimeout(async () => { const m = await native.isMaximized(); if (m !== state.maximized) { state.maximized = m; renderMenubar(); renderToolbarState(); } }, 120); });
 }
 
 /** What the program was started with: mailto: links, and mail, calendar or contact files. */
@@ -603,7 +627,7 @@ const openArgs = attempt(async (args) => {
 });
 
 async function boot() {
-  Object.assign(ctx, { settings: () => state.settings, updateSettings, notify, fail, compose: attempt(compose), openMessage: attempt(openMessage), done, run, newEvent: attempt(newEvent), sending, reload, selectionChanged: () => { renderToolbarState(); renderStatus(); panelSelection(); } });
+  Object.assign(ctx, { openFolder: attempt(async (id) => { await showModule('mail'); await views.mail.go({ folderId: id }); }), settings: () => state.settings, updateSettings, notify, fail, compose: attempt(compose), openMessage: attempt(openMessage), done, run, newEvent: attempt(newEvent), sending, reload, selectionChanged: () => { renderToolbarState(); renderStatus(); panelSelection(); } });
   setLanguage(s().language);
   native.setBackendLanguage(s().language);
   await loadState().catch((error) => { console.warn(error); state.bootError = error; });

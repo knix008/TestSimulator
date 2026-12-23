@@ -1,6 +1,6 @@
 // The user's guide: contents on the left (a list of the sections, indented by level, the one being
 // read marked), the guide with its pictures on the right, and a bar with the text size (− 100 % +),
-// the language as two flags and Print (the print window: printer, page setup, preview).
+// the language (a flag that switches) and Print (the print window: printer, page setup, preview).
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -61,7 +61,8 @@ export function showGuide(host, hooks) {
     const markdown = hooks.text(language);
     const page = await guideHtml(markdown, { dark: hooks.dark(), size: s.guideSize });
     headings = outlineOf(page);
-    const flag = (lang) => `<button type="button" class="guide-flag ${language === lang ? 'active' : ''}" data-guide-lang="${lang}" aria-pressed="${language === lang}" title="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}" aria-label="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}">${flagOf(lang)}</button>`;
+    // One button that switches: it shows the flag of the other language.
+    const flag = (lang) => `<button type="button" class="guide-flag" data-guide-lang="${lang}" title="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}" aria-label="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}">${flagOf(lang)}</button>`;
     host.innerHTML = `<div class="viewer-bar guide-bar">
         ${icon(hooks.icon ?? 'userGuide')}<b class="viewer-title">${escapeHtml(hooks.title())}</b><span class="grow"></span>
         <span class="guide-label">${icon('font')}<span>${escapeHtml(t('guide.textSize'))}</span></span>
@@ -69,7 +70,7 @@ export function showGuide(host, hooks) {
         <button class="small-button" data-guide="reset" title="${escapeHtml(t('guide.reset'))}">${icon('zoomReset')}<span>100%</span></button>
         <span class="tool-sep"></span>
         <span class="guide-label">${icon('globe')}<span>${escapeHtml(t('guide.language'))}</span></span>
-        <span class="guide-flags" role="group" aria-label="${escapeHtml(t('guide.language'))}">${flag('ko')}${flag('en')}</span>
+        <span class="guide-flags" role="group" aria-label="${escapeHtml(t('guide.language'))}">${flag(language === 'ko' ? 'en' : 'ko')}</span>
         <span class="tool-sep"></span>
         <button class="small-button guide-print" data-guide="print" title="${escapeHtml(t('guide.print'))}">${icon('print')}<span>${escapeHtml(t('guide.print'))}</span></button>
       </div>

@@ -1,6 +1,6 @@
 // Start page: shown when the app starts (if enabled) and from the Home button. A moving background
 // behind a board of translucent cards that can be moved and resized: what to do (launcher tiles),
-// today at a glance, the mail accounts, the moving background and the screen change. The program card
+// today at a glance, the mail servers, the moving background and the screen change. The program card
 // on top stays put. Choosing a tile turns the window over to the mail screen (ui/transition.js).
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
@@ -11,6 +11,7 @@ import { TRANSITION_ICONS, previewHtml, speedButtonsHtml } from './transition.js
 import { switchFlag } from '../flags.js';
 import { L } from '../i18n.js';
 import { accountName } from '../context.js';
+import { stateOf } from '../sidepanels.js';
 import { colorOf, count, dateText, initials, inkOn, listDate, timeText } from '../format.js';
 
 // The app icon, served next to index.html (assets/).
@@ -65,11 +66,31 @@ function todayBody(today) {
   return part('today', dateText(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }), [...events, ...tasks], L('오늘 일정과 할 일이 없습니다', 'No events or tasks today')) + part('mailUnread', L(`읽지 않은 메일 ${count(today.unread)}`, `${count(today.unread)} unread`), mail, L('모두 읽었습니다', 'All read'));
 }
 
-function accountsBody(app) {
+/** One server in words: "imap.example.com:993 · SSL/TLS"; nothing set yet is said, too. */
+const SECURITY = { tls: 'SSL/TLS', starttls: 'STARTTLS' };
+function serverText(kind, server) {
+  if (!server?.host) return `<span class="server-text none"><b>${kind}</b><span>${L('서버를 정하지 않음', 'No server set')}</span></span>`;
+  const words = `${server.host}:${server.port}`;
+  return `<span class="server-text" title="${escapeHtml(words)}"><b>${kind}</b><span>${escapeHtml(words)}</span><small>${SECURITY[server.security] ?? L('암호화 안 함', 'Not encrypted')}</small></span>`;
+}
+
+/** The mail servers card: every account with its two servers and its state, and what can be done with them. */
+export function serversBody(app) {
   const list = app.state.accounts.filter((a) => a.kind !== 'local');
-  const add = `<button type="button" class="account-tile add" data-start="add-account">${icon('accountAdd')}<span class="two-lines"><b>${L('계정 추가', 'Add an account')}</b><small>${L('Gmail, 네이버, Daum, iCloud, 회사 메일…', 'Gmail, iCloud, work mail and more')}</small></span></button>`;
-  const demo = list.length ? '' : `<button type="button" class="account-tile add" data-start="demo">${icon('demo')}<span class="two-lines"><b>${L('예제로 둘러보기', 'Look around with examples')}</b><small>${L('계정 없이 예제 메일과 일정을 넣어 봅니다', 'Fills in sample mail and events, no account needed')}</small></span></button>`;
-  return `<div class="account-tiles">${list.map((a) => { const inbox = app.state.folders.find((f) => f.accountId === a.id && f.role === 'inbox'); const color = a.color || colorOf(a.email); return `<button type="button" class="account-tile" data-start="open-account" data-value="${a.id}" title="${escapeHtml(a.email)}"><span class="avatar" style="background:${color};color:${inkOn(color)}">${escapeHtml(initials(a.displayName || a.email))}</span><span class="two-lines"><b>${escapeHtml(accountName(a))}</b><small class="${a.status?.error ? 'danger-text' : ''}">${a.status?.error ? L('연결 문제 — 눌러서 확인', 'Connection problem') : L(`읽지 않음 ${count(inbox?.unread)}`, `${count(inbox?.unread)} unread`)}</small></span></button>`; }).join('')}${add}${demo}</div>`;
+  const small = (start, glyph, name, id) => `<button type="button" class="icon-button" data-start="${start}" data-value="${id}" title="${escapeHtml(name)}" aria-label="${escapeHtml(name)}">${icon(glyph)}</button>`;
+  const rows = list.map((a) => {
+    const inbox = app.state.folders.find((f) => f.accountId === a.id && f.role === 'inbox');
+    const color = a.color || colorOf(a.email);
+    const [glyph, cls, words] = stateOf(a);
+    return `<div class="server-row" data-server-row="${a.id}" role="listitem">
+      <button type="button" class="server-account" data-start="open-account" data-value="${a.id}" title="${escapeHtml(L(`${a.email} — 받은 편지함 열기`, `${a.email} — open the inbox`))}"><span class="avatar" style="background:${color};color:${inkOn(color)}">${escapeHtml(initials(a.displayName || a.email))}</span><span class="two-lines"><b>${escapeHtml(accountName(a))}</b><small>${escapeHtml(a.email)} · ${L(`읽지 않음 ${count(inbox?.unread)}`, `${count(inbox?.unread)} unread`)}</small></span></button>
+      <span class="server-pair">${serverText(a.kind === 'pop3' ? 'POP3' : 'IMAP', a.incoming)}${serverText('SMTP', a.outgoing)}</span>
+      <span class="server-state ${cls}" title="${escapeHtml(words)}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${escapeHtml(words)}</span></span>
+      <span class="server-acts">${small('server-settings', 'gear', L('이 계정의 메일 서버 설정…', 'Mail server settings of this account…'), a.id)}${small('server-test', 'hyperlink', L('연결 시험', 'Test connection'), a.id)}${small('server-sync', 'sync', L('지금 보내고 받기', 'Send and receive now'), a.id)}</span></div>`;
+  }).join('');
+  const button = (start, glyph, name, tip) => `<button type="button" class="start-btn" data-start="${start}" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`;
+  return `${rows ? `<div class="server-list" role="list">${rows}</div>` : `<p class="muted start-none">${L('설정한 메일 서버가 없습니다. 계정을 추가하면 받는 서버와 보내는 서버가 여기에 나옵니다.', 'No mail server is set up. Add an account, and its incoming and outgoing servers appear here.')}</p>`}
+    <div class="start-controls">${button('add-account', 'accountAdd', L('계정 추가…', 'Add an account…'), L('Gmail, 네이버, Daum, iCloud, 회사 메일…', 'Gmail, iCloud, work mail and more'))}${rows ? button('server-settings', 'server', L('메일 서버 설정…', 'Mail server settings…'), L('받는 서버와 보내는 서버, 확인 간격', 'Incoming and outgoing servers, how often to check')) + button('accounts', 'account', L('계정 관리…', 'Manage accounts…'), L('이름, 서명, 받기 설정, 계정 삭제', 'Names, signatures, receiving, removing')) : button('demo', 'demo', L('예제로 둘러보기', 'Look around with examples'), L('계정 없이 예제 메일과 일정을 넣어 봅니다', 'Fills in sample mail and events, no account needed'))}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -124,7 +145,7 @@ export function startPageHtml(app) {
   const cards = [
     card('actions', 'launcher', t('start.actions'), actionsBody(lang)),
     settings.startShowToday === false ? '' : card('today', 'sun', L('오늘', 'Today'), todayBody(app.today)),
-    card('accounts', 'account', L('메일 계정', 'Mail accounts'), accountsBody(app)),
+    card('accounts', 'server', L('메일 서버', 'Mail servers'), serversBody(app)),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', L('움직이는 배경', 'Moving background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
   ];

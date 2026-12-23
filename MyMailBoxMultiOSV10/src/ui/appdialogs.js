@@ -22,7 +22,7 @@ const appIcon = 'assets/icon-256.png';
 const VERSION = () => globalThis.__MYMAILBOX_BUILD__?.version ?? '1.0.0';
 
 const TABS = () => [
-  ['general', 'gear', L('일반', 'General')], ['mail', 'mail', L('메일 보기', 'Reading')], ['write', 'mailNew', L('메일 쓰기', 'Writing')], ['calendar', 'today', L('일정', 'Calendar')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
+  ['general', 'gear', L('일반', 'General')], ['servers', 'server', L('메일 서버', 'Mail servers')], ['mail', 'mail', L('메일 보기', 'Reading')], ['write', 'mailNew', L('메일 쓰기', 'Writing')], ['calendar', 'today', L('일정', 'Calendar')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
 ];
 
 // The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
@@ -159,13 +159,16 @@ function pane(tab, s) {
 const NUMERIC = new Set(['fontSize', 'mailFontSize', 'transitionMs', 'animationSpeed', 'startCardOpacity', 'animationInterval', 'markReadSeconds', 'readerZoom', 'undoSeconds', 'weekStart', 'dayStart', 'dayEnd', 'slotMinutes', 'defaultReminder', 'emptyAfterDays']);
 
 /** The Settings window always has the same size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
-export async function settingsDialog({ tab: first = 'general' }, size) {
+export async function settingsDialog({ tab: first = 'general', account = 0 }, size) {
+  const { serversPane, forgetServers } = await import('../dialogs/accounts.js');
+  forgetServers();
   const app = { settings: () => ctx.settings(), updateSettings: (...a) => ctx.updateSettings(...a), notify: (...a) => ctx.notify(...a) };
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
-    box.querySelector('.settings-pane').innerHTML = paneFor(tab);
+    box.querySelector('.settings-pane').innerHTML = tab === 'servers' ? '<div class="servers-host"></div>' : paneFor(tab);
+    if (tab === 'servers') serversPane(box.querySelector('.servers-host'), account);
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
   const setCustom = (box, patch) => {
@@ -282,6 +285,7 @@ export async function aboutDialog(p, size) {
     ['server', t('about.platform'), info ? `${info.os} · ${info.arch}` : `${L('웹', 'Web')} · ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/)?.[0] ?? ''}`],
     ['layers', t('about.runtime'), info ? `Tauri ${info.tauri} · ${info.profile}` : 'Web'],
     ['user', t('about.author'), 'SHKWON (knix008@naver.com)'],
+    ['key', L('라이선스', 'License'), 'Apache License 2.0'],
   ];
   await openDialog({
     id: 'about', icon: 'info', ...size,
@@ -291,8 +295,21 @@ export async function aboutDialog(p, size) {
         <p class="about-description">${escapeHtml(t('about.description'))}</p></div></div>
       <div class="about-section">${icon('info')}<span>${escapeHtml(t('about.build'))}</span></div>
       <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${escapeHtml(label)}</span></dt><dd title="${escapeHtml(value)}">${escapeHtml(value)}</dd>`).join('')}</dl>
+      <button type="button" class="small-button about-licenses" data-open-licenses>${icon('source')}<span>${L('라이선스 전문과 사용한 라이브러리…', 'License text and libraries…')}</span></button>
       <div class="about-section">${icon('star')}<span>${escapeHtml(t('about.libraries'))}</span></div>
       <p class="about-description muted">Rust · rustls · rusqlite (SQLite) · mail-parser · ammonia · quick-xml · chrono-tz · Tauri 2 · WebView2 / WebKit</p></div>`,
+    buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
+    onMount: (box) => box.querySelector('[data-open-licenses]').addEventListener('click', () => openDialogKind('licenses')),
+  });
+}
+
+/** The program's own license in full, and the license of each library built into it (assets/licenses.json). */
+export async function licensesDialog(p, size) {
+  const [text, list] = await Promise.all([fetch('assets/LICENSE.txt').then((r) => r.text()), fetch('assets/licenses.json').then((r) => r.json())]);
+  await openDialog({
+    id: 'licenses', icon: 'key', ...size, className: 'licenses-dialog',
+    body: `<div class="licenses"><section><h4 class="form-title">${icon('key')}<span>MyMailBox — Apache License 2.0</span></h4><pre tabindex="0">${escapeHtml(text)}</pre></section>
+      <section><h4 class="form-title">${icon('layers')}<span>${L(`사용한 라이브러리 ${list.length}개`, `${list.length} libraries used`)}</span></h4><div class="licenses-list" tabindex="0"><table class="pane-table"><thead><tr><th>${L('이름', 'Name')}</th><th>${L('버전', 'Version')}</th><th>${L('라이선스', 'License')}</th></tr></thead><tbody>${list.map(([n, v, l]) => `<tr><td>${escapeHtml(n)}</td><td>${escapeHtml(v)}</td><td title="${escapeHtml(l)}">${escapeHtml(l)}</td></tr>`).join('')}</tbody></table></div></section></div>`,
     buttons: [{ id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
   });
 }

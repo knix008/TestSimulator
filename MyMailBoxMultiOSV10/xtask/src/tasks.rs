@@ -86,12 +86,12 @@ fn host() -> &'static str {
     }
 }
 
-/// Is a copy of the app started from this project folder running? (Its exe would be locked.)
+/// Is the built program itself (target/release) running? Its exe would be locked; a debug copy (`run`) is no hindrance.
 fn running_here() -> bool {
     if !cfg!(windows) {
         return false;
     }
-    let script = format!("@(Get-Process -Name '{NAME}' -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -and $_.Path.StartsWith('{}', 'OrdinalIgnoreCase') }}).Count", root().to_string_lossy().replace('\'', "''"));
+    let script = format!("@(Get-Process -Name '{NAME}' -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -and $_.Path.StartsWith('{}', 'OrdinalIgnoreCase') }}).Count", std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| root().join("target")).join("release").to_string_lossy().replace('\'', "''"));
     util::command("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).is_some_and(|n| n != "0" && !n.is_empty())
 }
 
@@ -131,9 +131,16 @@ pub fn build(target: &str) -> Result<()> {
             "mac" => "app,dmg",
             _ => "deb,rpm,appimage",
         };
+        // The page is made here, not by Tauri's beforeBuildCommand: that would be `cargo xtask web`, which
+        // cannot replace this very program while another copy of it runs (`cargo xtask start`).
+        crate::web::build()?;
+        let config = root().join("target").join("build-config.json");
+        std::fs::create_dir_all(root().join("target"))?;
+        std::fs::write(&config, r#"{"build":{"beforeBuildCommand":null}}"#)?;
+        let config = config.to_string_lossy().into_owned();
         println!("> cargo tauri build --bundles {bundles}");
         let started = std::time::SystemTime::now();
-        if let Err(error) = util::run("cargo", &["tauri", "build", "--bundles", bundles], &root()) {
+        if let Err(error) = util::run("cargo", &["tauri", "build", "--config", &config, "--bundles", bundles], &root()) {
             // The app compiled but bundling failed: on Windows that is nearly always the virus scanner
             // holding the fresh exe or installer open for a moment (os error 1224 / 32). Try once more.
             if !compiled_since(started) {
@@ -143,7 +150,7 @@ pub fn build(target: &str) -> Result<()> {
 Bundling failed after the app was built (a file was still open, often by the virus scanner): trying again…
 ");
             std::thread::sleep(std::time::Duration::from_secs(4));
-            util::run("cargo", &["tauri", "build", "--bundles", bundles], &root())?;
+            util::run("cargo", &["tauri", "build", "--config", &config, "--bundles", bundles], &root())?;
         }
         collect(&version, &release)?;
     }

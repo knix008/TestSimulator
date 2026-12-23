@@ -22,7 +22,7 @@ const COLLAPSED = 'mymailbox.collapsed';
 export function createMailView(host) {
   const s = () => ctx.settings();
   host.innerHTML = `<div class="mail-grid">
-    <aside class="folder-pane" aria-label="${L('폴더', 'Folders')}"><div class="pane-title">${icon('mail')}<span class="grow">${L('폴더', 'Folders')}</span>${iconButton('new-folder', 'folderAdd', L('새 폴더', 'New folder'))}${iconButton('fold', 'panelLeft', L('폴더 창 접기', 'Hide the folder pane'), { cls: 'panel-fold' })}</div><div class="folder-list" role="tree" tabindex="0"></div></aside>
+    <aside class="folder-pane" aria-label="${L('폴더', 'Folders')}"><div class="pane-title">${icon('mail')}<span class="grow">${L('폴더', 'Folders')}</span>${iconButton('new-folder', 'folderAdd', L('새 폴더', 'New folder'))}</div><div class="folder-list" role="tree" tabindex="0"></div></aside>
     <div class="split" data-split="folders" role="separator" title="${L('끌어서 폭 조절', 'Drag to resize')}"></div>
     <section class="list-pane"><div class="pane-title list-title"></div><div class="list-tabs"></div><div class="list-scroll" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="${L('메일 목록', 'Messages')}"><div class="list-space"></div><div class="list-rows"></div></div><div class="list-group" hidden></div></section>
     <div class="split" data-split="list" role="separator" title="${L('끌어서 폭 조절', 'Drag to resize')}"></div>
@@ -156,9 +156,10 @@ export function createMailView(host) {
     if (row?.dataset.searchFolder) { showMenu([{ label: L('검색 폴더 관리…', 'Manage search folders…'), icon: 'searchFolder', run: () => openDialogKind('searchfolders') }, { label: L('삭제', 'Delete'), icon: 'trash', danger: true, run: attempt(() => api('deleteItem', { id: row.dataset.searchFolder })) }], at); return; }
     const section = event.target.closest('.folder-section')?.dataset.section;
     const a = section?.startsWith('a') ? accountOf(Number(section.slice(1))) : null;
+    if (a) event.stopPropagation();
     if (a) showMenu([
       { label: L('새 폴더…', 'New folder…'), icon: 'folderAdd', run: () => newFolder(a.id) },
-      ...(a.kind === 'local' ? [] : [{ label: L('지금 받기', 'Get mail now'), icon: 'sync', run: attempt(() => api('syncNow', { accountId: a.id })) }, { label: L('계정 설정…', 'Account settings…'), icon: 'account', run: () => openDialogKind('accounts', { id: a.id }) }]),
+      ...(a.kind === 'local' ? [] : [{ label: L('지금 받기', 'Get mail now'), icon: 'sync', run: attempt(() => api('syncNow', { accountId: a.id })) }, { label: L('계정 설정…', 'Account settings…'), icon: 'account', run: () => openDialogKind('accounts', { id: a.id }) }, { label: L('메일 서버 설정…', 'Mail server settings…'), icon: 'server', run: () => openDialogKind('settings', { tab: 'servers', account: a.id }) }]),
     ], at);
   });
   folderList.addEventListener('keydown', (event) => {
@@ -222,7 +223,10 @@ export function createMailView(host) {
     return work;
   }
   /** Reads the list again. `keep`: the same place after a change (scroll and selection stay). */
-  async function load(keep = false) {
+  let latest = null;
+  /** A reading overtaken by a newer one ends with that one, so whoever waits finds the rows in place. */
+  function load(keep = false) { latest = read(keep); return latest; }
+  async function read(keep) {
     if (!place) return;
     version += 1;
     pages = new Map();
@@ -233,7 +237,7 @@ export function createMailView(host) {
     const mine = version;
     if (keep) rows = old.slice();
     await fetchPage(first);
-    if (mine !== version) return;
+    if (mine !== version) return latest;
     if (keep) {
       // Rows of other pages may have shifted: they are asked again when they come into sight.
       rows = rows.map((r, i) => (Math.floor(i / PAGE) === first ? r : undefined));
@@ -258,7 +262,7 @@ export function createMailView(host) {
   const SORTS = () => [['date', L('날짜', 'Date'), 'clock'], ['from', L('보낸 사람', 'From'), 'user'], ['subject', L('제목', 'Subject'), 'font'], ['size', L('크기', 'Size'), 'database'], ['importance', L('중요도', 'Importance'), 'importanceHigh'], ['flag', L('플래그', 'Flag'), 'flag'], ['attachments', L('첨부 파일', 'Attachments'), 'attach']];
   function drawTitle() {
     const f = FILTERS().find((x) => x[0] === filter);
-    title.innerHTML = `${s().leftOpen ? '' : iconButton('unfold', 'panelLeft', L('폴더 창 펴기', 'Show the folder pane'), { cls: 'panel-fold' })}${icon(place?.folderId ? folderIcon(folderOf(place.folderId) ?? {}) : place?.query ? 'searchFolder' : viewIcon(place?.view))}<span class="grow list-name"><b>${e(search ? L('검색 결과', 'Search results') : placeName())}</b> <small>${count(total)}</small></span>
+    title.innerHTML = `${icon(place?.folderId ? folderIcon(folderOf(place.folderId) ?? {}) : place?.query ? 'searchFolder' : viewIcon(place?.view))}<span class="grow list-name"><b>${e(search ? L('검색 결과', 'Search results') : placeName())}</b> <small>${count(total)}</small></span>
       ${filter ? textButton('clear-filter', 'filterClear', f[1], { cls: 'primary-ish', tip: L('필터 지우기', 'Clear the filter') }) : ''}${iconButton('filter', 'filter', L('필터', 'Filter'), { on: Boolean(filter) })}${iconButton('sort', 'sort', L('정렬과 보기', 'Sort and view'))}`;
     const showTabs = s().focusedTab && inboxHere() && !search;
     tabs.innerHTML = search ? [['here', placeName()], ['account', L('이 계정', 'This account')], ['all', L('모든 메일', 'All mail')]].filter(([id]) => id !== 'account' || place?.folderId).map(([id, name]) => `<button type="button" class="list-tab ${scope === id ? 'on' : ''}" data-scope="${id}">${e(name)}</button>`).join('')
@@ -456,7 +460,6 @@ export function createMailView(host) {
   title.addEventListener('click', (event) => {
     const b = event.target.closest('[data-act]');
     if (!b) return;
-    if (b.dataset.act === 'unfold') ctx.updateSettings({ leftOpen: true });
     if (b.dataset.act === 'clear-filter') setFilter('');
     if (b.dataset.act === 'filter') showMenu(FILTERS().map(([id, label, glyph]) => ({ label, icon: glyph, checked: filter === id, run: () => setFilter(id) })), b);
     if (b.dataset.act === 'sort') showMenu([
@@ -476,7 +479,6 @@ export function createMailView(host) {
   });
   host.querySelector('.folder-pane > .pane-title').addEventListener('click', (event) => {
     const b = event.target.closest('[data-act]')?.dataset.act;
-    if (b === 'fold') ctx.updateSettings({ leftOpen: false });
     if (b === 'new-folder') newFolder(folderOf(place?.folderId)?.accountId ?? mailAccounts()[0]?.id ?? 1);
   });
   host.querySelector('.reader-pane').addEventListener('reader-act', async (event) => { const c = { 'sel-read': 'read', 'sel-archive': 'archive', 'sel-move': 'move', 'sel-delete': 'delete' }[event.detail]; if (c) commands[c](); });
@@ -485,9 +487,11 @@ export function createMailView(host) {
   splitter(host.querySelector('[data-split="list"]'), {
     vertical: () => s().readingPane === 'bottom', inverse: () => s().readingPane === 'bottom',
     get: () => (s().readingPane === 'bottom' ? s().readerHeight : s().listWidth), set: (v) => { grid.style.setProperty(s().readingPane === 'bottom' ? '--reader' : '--list', `${v}px`); },
-    done: (v) => ctx.updateSettings(s().readingPane === 'bottom' ? { readerHeight: v } : { listWidth: v }, { quiet: true }), min: () => (s().readingPane === 'bottom' ? 140 : 260), max: () => (s().readingPane === 'bottom' ? grid.clientHeight - 160 : grid.clientWidth - (s().leftOpen ? s().leftWidth : 0) - 330),
+    done: (v) => ctx.updateSettings(s().readingPane === 'bottom' ? { readerHeight: v } : { listWidth: v }, { quiet: true }), min: () => (s().readingPane === 'bottom' ? 140 : 260), max: () => (s().readingPane === 'bottom' ? grid.clientHeight - below() - 160 : grid.clientWidth - (s().leftOpen ? s().leftWidth : 0) - 330),
   });
 
+  /** The height the bottom panel takes. */
+  function below() { return document.querySelector('#bottom-pane')?.offsetHeight ?? 0; }
   function layout() {
     grid.dataset.reading = s().readingPane;
     grid.classList.toggle('no-folders', !s().leftOpen);
@@ -495,7 +499,7 @@ export function createMailView(host) {
     // The list gives way before the reading pane becomes too narrow to read.
     const room = grid.clientWidth - (s().leftOpen ? s().leftWidth : 0) - 330;
     grid.style.setProperty('--list', `${Math.max(260, Math.min(s().listWidth, room > 0 ? room : s().listWidth))}px`);
-    grid.style.setProperty('--reader', `${s().readerHeight}px`);
+    grid.style.setProperty('--reader', `${Math.max(140, Math.min(s().readerHeight, grid.clientHeight - below() - 160))}px`);
   }
   new ResizeObserver(layout).observe(grid);
 

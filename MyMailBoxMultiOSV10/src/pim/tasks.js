@@ -23,7 +23,7 @@ export function readTask(text, now = new Date()) {
 export function createTasksView(host) {
   const s = () => ctx.settings();
   let lists = []; let all = []; let mails = []; let place = 'today'; let current = null; let search = '';
-  host.innerHTML = `<div class="people-grid tasks-grid"><aside class="folder-pane"><div class="pane-title">${icon('taskNew')}<span class="grow">${L('할 일', 'Tasks')}</span>${iconButton('add-list', 'plus', L('새 목록…', 'New list…'))}${iconButton('fold', 'panelLeft', L('왼쪽 창 접기', 'Hide the left pane'), { cls: 'panel-fold' })}</div><div class="folder-list"></div></aside><div class="split" data-split="folders"></div>
+  host.innerHTML = `<div class="people-grid tasks-grid"><aside class="folder-pane"><div class="pane-title">${icon('taskNew')}<span class="grow">${L('할 일', 'Tasks')}</span>${iconButton('add-list', 'plus', L('새 목록…', 'New list…'))}</div><div class="folder-list"></div></aside><div class="split" data-split="folders"></div>
     <section class="list-pane"><div class="pane-title list-title"></div><form class="add-line task-add">${icon('plus')}<input type="text" placeholder="${L('할 일 추가 — 예: 보고서 내일', 'Add a task — e.g. report tomorrow')}" autocomplete="off"/></form><div class="task-list" tabindex="0"></div></section><section class="reader-pane task-card" hidden></section></div>`;
   const grid = host.querySelector('.tasks-grid');
   const side = host.querySelector('.folder-list');
@@ -48,7 +48,7 @@ export function createTasksView(host) {
   function drawList() {
     const flagged = place === 'flagged';
     host.querySelector('.task-add').hidden = flagged;
-    host.querySelector('.list-title').innerHTML = `${s().leftOpen ? '' : iconButton('unfold', 'panelLeft', L('왼쪽 창 펴기', 'Show the left pane'), { cls: 'panel-fold' })}<span class="grow list-name"><b>${e(nameOf())}</b> <small>${place === 'today' ? e(dateText(new Date(), { month: 'long', day: 'numeric', weekday: 'long' })) : ''}</small></span>${flagged ? '' : iconButton('show-done', 'eye', L('완료한 일 보이기', 'Show finished tasks'), { on: s().tasksDone })}`;
+    host.querySelector('.list-title').innerHTML = `<span class="grow list-name"><b>${e(nameOf())}</b> <small>${place === 'today' ? e(dateText(new Date(), { month: 'long', day: 'numeric', weekday: 'long' })) : ''}</small></span>${flagged ? '' : iconButton('show-done', 'eye', L('완료한 일 보이기', 'Show finished tasks'), { on: s().tasksDone })}`;
     if (flagged) { listEl.innerHTML = mails.map((m) => `<div class="task-row" data-mail="${m.id}"><button type="button" class="task-check" data-check title="${L('완료', 'Done')}">${icon('dot', 'icon tiny')}</button><span class="grow two-lines"><b>${e(m.subject || L('(제목 없음)', '(no subject)'))}</b><small class="muted"><span>${e(m.fromName || m.fromEmail)}</span>${m.flagDue ? dueHtml({ due: dayText(m.flagDue) }) : ''}</small></span></div>`).join('') || emptyHtml('flag', L('플래그한 메일이 없습니다', 'No flagged mail')); return; }
     const list = shown();
     const rank = (x) => (place === 'planned' || place === 'today' ? x.due : String(x.position ?? 0).padStart(9, '0'));
@@ -147,11 +147,11 @@ export function createTasksView(host) {
   side.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     const l = lists.find((x) => x.id === event.target.closest('[data-place]')?.dataset.place);
+    if (l) event.stopPropagation();
     if (l) showMenu([{ label: L('이름 바꾸기…', 'Rename…'), icon: 'edit', run: () => listForm(l) }, { label: L('색', 'Colour'), icon: 'palette', items: PALETTE.map((c) => ({ label: c, flag: `<span class="menu-swatch" style="background:${c}"></span>`, checked: l.color === c, run: () => api('putItem', { kind: 'tasklist', item: { ...l, color: c } }).then(load) })) }, 'sep', { label: L('목록 삭제', 'Delete the list'), icon: 'trash', danger: true, disabled: l.id === 'tasks', run: attempt(async () => { if (await confirmDialog({ title: L('목록 삭제', 'Delete list'), message: L(`"${l.name}" 목록과 그 안의 할 일을 지울까요?`, `Delete “${l.name}” and its tasks?`), detail: L('되돌릴 수 없습니다.', 'This cannot be undone.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) === 'yes') { await api('deleteItem', { id: l.id }); place = 'all'; await load(); } }) }], { left: event.clientX, top: event.clientY });
   });
   host.addEventListener('click', (event) => {
     const act = event.target.closest('[data-act]')?.dataset.act;
-    if (act === 'fold' || act === 'unfold') ctx.updateSettings({ leftOpen: act === 'unfold' });
     if (act === 'add-list') listForm(null);
     if (act === 'show-done') { ctx.updateSettings({ tasksDone: !s().tasksDone }, { quiet: true }); drawList(); }
     const r = event.target.closest('.folder-row');
