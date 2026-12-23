@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="icon.png" />
+    <title>MyMailBox</title>
+    <link rel="stylesheet" href="src/web/login.css" />
+  </head>
+  <body>
+    <main>
+      <form autocomplete="on">
+        <img src="assets/icon-256.png" alt="" width="84" height="84" />
+        <h1>MyMailBox</h1>
+        <p class="lead"></p>
+        <input type="text" name="username" value="MyMailBox" autocomplete="username" hidden />
+        <label data-setup hidden><span></span><input type="text" name="code" autocomplete="one-time-code" spellcheck="false" /></label>
+        <label><span></span><input type="password" name="password" autocomplete="current-password" autofocus /></label>
+        <label data-setup hidden><span></span><input type="password" name="again" autocomplete="new-password" /></label>
+        <p class="wrong" role="alert"></p>
+        <button type="submit"></button>
+      </form>
+    </main>
+    <script type="module" src="src/web/login.js"></script>
+  </body>
+</html>

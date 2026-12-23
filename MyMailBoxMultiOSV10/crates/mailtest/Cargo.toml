@@ -1,0 +1,9 @@
+[package]
+name = "mailtest"
+description = "A small IMAP, POP3 and SMTP server in memory, for MyMailBox's tests"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.22"

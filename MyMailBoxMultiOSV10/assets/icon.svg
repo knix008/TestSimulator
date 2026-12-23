@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- the tile: a raised slab lit from the top left -->
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4fd1e8"/><stop offset="0.5" stop-color="#1683d8"/><stop offset="1" stop-color="#113f9e"/></linearGradient>
+    <radialGradient id="light" cx="0.28" cy="0.2" r="0.8"><stop offset="0" stop-color="#fff" stop-opacity="0.42"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f3a86"/><stop offset="1" stop-color="#071c4d"/></linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.12"/><stop offset="1" stop-color="#03123a" stop-opacity="0.55"/></linearGradient>
+    <!-- the letter and the envelope -->
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9cbe6"/><stop offset="1" stop-color="#8aa3cb"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e9f0fb"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="0.4"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfdcf0"/></linearGradient>
+    <linearGradient id="right" x1="1" y1="0" x2="0" y2="0.4"><stop offset="0" stop-color="#d3dff2"/><stop offset="1" stop-color="#aebfde"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfeff"/><stop offset="1" stop-color="#c3d2ea"/></linearGradient>
+    <!-- the new-mail bead -->
+    <radialGradient id="bead" cx="0.34" cy="0.28" r="0.85"><stop offset="0" stop-color="#ffb199"/><stop offset="0.4" stop-color="#f4512c"/><stop offset="1" stop-color="#9a1d08"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="tight" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+  <rect x="86" y="124" width="852" height="852" rx="196" fill="url(#side)"/>
+  <rect x="86" y="72" width="852" height="852" rx="196" fill="url(#face)"/>
+  <rect x="86" y="72" width="852" height="852" rx="196" fill="url(#light)"/>
+  <rect x="95" y="81" width="834" height="834" rx="188" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+  <!-- shadow under the envelope -->
+  <rect x="216" y="420" width="600" height="392" rx="44" fill="#04173f" opacity="0.5" filter="url(#soft)"/>
+  <!-- the open back flap -->
+  <path d="M212 436 L486 232 Q512 214 538 232 L812 436 Z" fill="url(#back)" stroke="#6f8bb9" stroke-width="6" stroke-linejoin="round"/>
+  <!-- the letter -->
+  <path d="M292 300 Q292 268 324 268 H700 Q732 268 732 300 V640 H292 Z" fill="#0a2453" opacity="0.28" filter="url(#tight)"/>
+  <path d="M292 288 Q292 256 324 256 H700 Q732 256 732 288 V640 H292 Z" fill="url(#paper)"/>
+  <rect x="348" y="322" width="200" height="30" rx="15" fill="#1683d8"/>
+  <rect x="348" y="384" width="328" height="24" rx="12" fill="#a9bcdb"/>
+  <rect x="348" y="438" width="328" height="24" rx="12" fill="#bccbe4"/>
+  <!-- the envelope: two sides, then the front fold over them -->
+  <path d="M212 436 L470 632 L236 806 Q212 806 212 770 Z" fill="url(#left)"/>
+  <path d="M812 436 L554 632 L788 806 Q812 806 812 770 Z" fill="url(#right)"/>
+  <path d="M222 798 L478 600 Q512 574 546 600 L802 798 Q792 812 766 812 H258 Q232 812 222 798 Z" fill="#0a2453" opacity="0.35" filter="url(#tight)"/>
+  <path d="M222 796 L478 606 Q512 582 546 606 L802 796 Q792 812 766 812 H258 Q232 812 222 796 Z" fill="url(#front)"/>
+  <path d="M212 436 L470 632 M812 436 L554 632" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+  <!-- the bead -->
+  <circle cx="778" cy="318" r="112" fill="#04173f" opacity="0.45" filter="url(#tight)"/>
+  <circle cx="772" cy="302" r="108" fill="url(#bead)" stroke="#fff" stroke-width="14"/>
+  <ellipse cx="740" cy="256" rx="46" ry="26" fill="#fff" opacity="0.55" transform="rotate(-28 740 256)"/>
+</svg>

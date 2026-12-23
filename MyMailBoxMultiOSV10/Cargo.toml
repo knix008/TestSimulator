@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/mailcore", "crates/mailtest", "crates/mailserver", "src-tauri"]
+exclude = ["xtask"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+# Installed app: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# Tests: no debug info for the dependencies, so the test programs link quickly.
+[profile.dev.package."*"]
+debug = false
