@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories=Network;Email;Office;
+Comment={{comment}}
+Exec={{exec}} %U
+Icon={{icon}}
+Name={{name}}
+Terminal=false
+Type=Application
+MimeType=x-scheme-handler/mailto;message/rfc822;text/calendar;text/vcard;

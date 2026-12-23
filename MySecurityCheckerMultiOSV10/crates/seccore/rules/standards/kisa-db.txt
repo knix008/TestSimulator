@@ -1,0 +1,27 @@
+kisa-db|kr|host,network|주요정보통신기반시설 점검 항목 — DBMS|Critical infrastructure checks (KISA) - database|2026|https://www.kisa.or.kr/2060204
+D-01|기본 계정의 비밀번호, 정책 등을 변경하여 사용|Default accounts changed|net.*-open
+D-02|데이터베이스의 불필요 계정을 제거하거나 잠금 설정 후 사용|Needless accounts removed or locked|
+D-03|비밀번호의 사용기간 및 복잡도 설정|Password age and complexity|
+D-04|데이터베이스 관리자 권한을 꼭 필요한 계정에만 허용|Few database administrators|
+D-05|비밀번호 재사용에 대한 제약 설정|Password reuse limited|
+D-06|DB 사용자 계정을 개별적으로 부여하여 사용|An account per user|
+D-07|root 권한으로 서비스 구동 제한|Service does not run as root|
+D-08|안전한 암호화 알고리즘 사용|Strong encryption|
+D-09|일정 횟수의 로그인 실패 시 잠금 정책 설정|Lockout after failed logins|
+D-10|원격에서 DB 서버로의 접속 제한|Remote access restricted|net.db-exposed,net.*-open,host.listen-risky
+D-11|인가되지 않은 사용자의 시스템 테이블 접근 제한|System tables protected|
+D-12|안전한 리스너 비밀번호 설정 및 사용|Listener password|
+D-13|불필요한 ODBC/OLE-DB 데이터 소스와 드라이브 제거|Needless ODBC/OLE-DB sources removed|
+D-14|주요 설정 파일, 비밀번호 파일의 접근 권한 설정|Mode of settings and password files|
+D-15|리스너 로그 및 trace 파일 변경 제한|Listener logs protected|
+D-16|Windows 인증 모드 사용|Windows authentication|
+D-17|Audit Table 접근 제한|Audit table protected|
+D-18|응용프로그램 또는 DBA 계정의 Role이 Public으로 설정되지 않도록 조정|No public roles for applications|
+D-19|OS_ROLES, REMOTE_OS_AUTHENTICATION, REMOTE_OS_ROLES를 FALSE로 설정|OS role settings off|
+D-20|인가되지 않은 Object Owner의 제한|Object owners restricted|
+D-21|인가되지 않은 GRANT OPTION 사용 제한|GRANT OPTION restricted|
+D-22|데이터베이스의 자원 제한 기능을 TRUE로 설정|Resource limits on|
+D-23|xp_cmdshell 사용 제한|xp_cmdshell off|
+D-24|Registry Procedure 권한 제한|Registry procedures restricted|
+D-25|주기적 보안 패치 및 벤더 권고 사항 적용|Security patches|vuln.service
+D-26|데이터베이스의 접근, 변경, 삭제 등의 감사 기록 설정|Audit log|

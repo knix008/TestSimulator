@@ -1,0 +1,10 @@
+finance|kr|host,network,web,source|전자금융감독규정 (정보처리시스템 보호 조항)|Electronic finance supervision (Korea FSC), system protection articles|2025|https://www.law.go.kr/행정규칙/전자금융감독규정
+제13조|전산자료 보호대책|Protection of data|host.share-everyone,host.file-mode,web.exposed-*,secret.*,conf.tf-public-bucket
+제14조|정보처리시스템 보호대책|Protection of systems|host.updates-*,host.os-eol,host.auto-update-off,vuln.*
+제15조|해킹 등 방지대책|Protection against intrusion|host.firewall-off,net.*,host.listen-risky,conf.tf-open
+제16조|악성코드 감염 방지대책|Protection against malware|host.av-*,vuln.malicious
+제17조|홈페이지 등 공개용 웹서버 관리대책|Public web servers|web.*,CWE-79,CWE-89,CWE-22
+제18조|IP주소 관리대책|Address management|
+제31조|암호프로그램 및 키 관리 통제|Encryption and key management|tls.*,CWE-327,CWE-326,secret.private-key
+제32조|내부사용자 비밀번호 관리|Passwords of staff|host.password-short,host.no-lockout,host.user-no-password,host.hash-weak
+제33조|이용자 비밀번호 관리|Passwords of customers|web.password-*,CWE-328

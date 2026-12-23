@@ -1,0 +1,11 @@
+owasp-2021|web|web,source|OWASP Top 10:2021|OWASP Top 10:2021|2021|https://owasp.org/Top10/2021/
+A01:2021|취약한 접근 통제|Broken Access Control|A01:2021
+A02:2021|암호화 실패|Cryptographic Failures|A02:2021
+A03:2021|인젝션|Injection|A03:2021
+A04:2021|안전하지 않은 설계|Insecure Design|A04:2021
+A05:2021|보안 설정 오류|Security Misconfiguration|A05:2021
+A06:2021|취약하고 오래된 구성 요소|Vulnerable and Outdated Components|A06:2021
+A07:2021|식별 및 인증 실패|Identification and Authentication Failures|A07:2021
+A08:2021|소프트웨어 및 데이터 무결성 실패|Software and Data Integrity Failures|A08:2021
+A09:2021|보안 로깅 및 모니터링 실패|Security Logging and Monitoring Failures|A09:2021
+A10:2021|서버 측 요청 위조|Server-Side Request Forgery|A10:2021

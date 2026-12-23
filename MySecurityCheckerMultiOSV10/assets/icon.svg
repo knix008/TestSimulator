@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- MySecurityChecker: a steel-rimmed green shield with a check mark, looked at through a magnifying glass, on a raised navy tile. Lit from the top left. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a6fe0"/><stop offset="0.5" stop-color="#25409c"/><stop offset="1" stop-color="#121f58"/></linearGradient>
+    <radialGradient id="light" cx="0.28" cy="0.18" r="0.8"><stop offset="0" stop-color="#fff" stop-opacity="0.4"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14235e"/><stop offset="1" stop-color="#070d2b"/></linearGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.12"/><stop offset="1" stop-color="#03091f" stop-opacity="0.6"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#d3deef"/><stop offset="0.6" stop-color="#8fa1c2"/><stop offset="1" stop-color="#e3ebf8"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7486ab"/><stop offset="1" stop-color="#2c3a5e"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#6ff2ae"/><stop offset="0.5" stop-color="#1fc77d"/><stop offset="1" stop-color="#079256"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#22c480"/><stop offset="0.5" stop-color="#0a9a5f"/><stop offset="1" stop-color="#035f3b"/></linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5f5e5"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b5"/><stop offset="0.35" stop-color="#ffc83c"/><stop offset="0.7" stop-color="#d98a08"/><stop offset="1" stop-color="#ffd76a"/></linearGradient>
+    <linearGradient id="handle" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffb35c"/><stop offset="0.35" stop-color="#f27a1a"/><stop offset="1" stop-color="#8f3a04"/></linearGradient>
+    <radialGradient id="glass" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/><stop offset="0.5" stop-color="#bfe6ff" stop-opacity="0.38"/><stop offset="1" stop-color="#5aa9e8" stop-opacity="0.5"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
+    <clipPath id="inner"><path d="M484 236 C566 296 654 320 750 322 V494 C750 646 648 752 484 818 C320 752 218 646 218 494 V322 C314 320 402 296 484 236 Z"/></clipPath>
+  </defs>
+  <!-- the tile -->
+  <rect x="64" y="92" width="896" height="892" rx="204" fill="url(#side)"/>
+  <rect x="64" y="48" width="896" height="892" rx="204" fill="url(#face)"/>
+  <rect x="64" y="48" width="896" height="892" rx="204" fill="url(#light)"/>
+  <rect x="72" y="56" width="880" height="876" rx="196" fill="none" stroke="url(#bevel)" stroke-width="16"/>
+  <!-- the shield: its shadow, its thickness, the rim, the two halves -->
+  <path d="M510 200 C606 268 712 296 826 298 V520 C826 704 702 830 510 906 C318 830 194 704 194 520 V298 C308 296 414 268 510 200 Z" fill="#040a24" opacity="0.55" filter="url(#soft)"/>
+  <path d="M500 178 C598 248 700 272 812 274 V510 C812 690 692 812 500 890 C308 812 176 690 176 510 V274 C288 272 402 248 500 178 Z" fill="url(#edge)"/>
+  <path d="M484 158 C582 228 684 254 796 256 V494 C796 674 676 794 484 870 C292 794 172 674 172 494 V256 C284 254 386 228 484 158 Z" fill="url(#rim)"/>
+  <g clip-path="url(#inner)">
+    <rect x="200" y="220" width="284" height="620" fill="url(#left)"/>
+    <rect x="484" y="220" width="284" height="620" fill="url(#right)"/>
+    <path d="M200 220 H768 V400 C620 470 380 470 200 560 Z" fill="url(#gloss)" opacity="0.55"/>
+  </g>
+  <path d="M484 236 C566 296 654 320 750 322 V494 C750 646 648 752 484 818 C320 752 218 646 218 494 V322 C314 320 402 296 484 236 Z" fill="none" stroke="#03512f" stroke-opacity="0.55" stroke-width="10"/>
+  <!-- the check mark -->
+  <path d="M336 508 L446 618 L640 408" transform="translate(8 14)" fill="none" stroke="#02412a" stroke-opacity="0.55" stroke-width="84" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M336 508 L446 618 L640 408" fill="none" stroke="url(#check)" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the magnifying glass -->
+  <g transform="translate(16 26)" opacity="0.5" filter="url(#soft)"><circle cx="676" cy="668" r="140" fill="none" stroke="#02071c" stroke-width="52"/><path d="M784 776 L880 872" stroke="#02071c" stroke-width="84" stroke-linecap="round"/></g>
+  <g transform="translate(676 668) rotate(-45)">
+    <rect x="-26" y="140" width="52" height="60" fill="#c9d3e6"/>
+    <rect x="-44" y="180" width="88" height="152" rx="40" fill="url(#handle)"/>
+  </g>
+  <circle cx="676" cy="668" r="132" fill="url(#glass)"/>
+  <circle cx="676" cy="668" r="140" fill="none" stroke="#7a4a02" stroke-width="52"/>
+  <circle cx="674" cy="665" r="140" fill="none" stroke="url(#brass)" stroke-width="42"/>
+  <path d="M590 640 A92 92 0 0 1 664 580" fill="none" stroke="#fff" stroke-opacity="0.9" stroke-width="20" stroke-linecap="round"/>
+</svg>

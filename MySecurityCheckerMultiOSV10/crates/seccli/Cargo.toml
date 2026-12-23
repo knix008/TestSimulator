@@ -1,0 +1,17 @@
+[package]
+name = "seccli"
+description = "MySecurityChecker on the command line, for scripts and build servers"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "seccheck"
+path = "src/main.rs"
+
+[dependencies]
+seccore = { path = "../seccore" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

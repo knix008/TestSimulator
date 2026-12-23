@@ -1,0 +1,50 @@
+sw-weakness|kr|source|소프트웨어 보안약점 (행정안전부, 구현단계 49개)|Software security weaknesses (Korea MOIS, 49 items)|2021|https://www.kisa.or.kr/2060204/form?postSeq=5
+1-1|SQL 삽입|SQL injection|CWE-89
+1-2|코드 삽입|Code injection|CWE-94,CWE-95,CWE-1336
+1-3|경로 조작 및 자원 삽입|Path traversal and resource injection|CWE-22,CWE-98
+1-4|크로스사이트 스크립트|Cross-site scripting|CWE-79
+1-5|운영체제 명령어 삽입|OS command injection|CWE-78
+1-6|위험한 형식 파일 업로드|Upload of dangerous files|CWE-434
+1-7|신뢰되지 않는 URL 주소로 자동접속 연결|Open redirect|CWE-601
+1-8|부적절한 XML 외부 개체 참조|XML external entities|CWE-611
+1-9|XML 삽입|XML injection|CWE-643
+1-10|LDAP 삽입|LDAP injection|CWE-90
+1-11|크로스사이트 요청 위조|Cross-site request forgery|CWE-352
+1-12|서버사이드 요청 위조|Server-side request forgery|CWE-918
+1-13|HTTP 응답분할|HTTP response splitting|CWE-113
+1-14|정수형 오버플로우|Integer overflow|CWE-190
+1-15|보안기능 결정에 사용되는 부적절한 입력값|Security decision on untrusted input|CWE-807
+1-16|메모리 버퍼 오버플로우|Memory buffer overflow|CWE-119,CWE-120,CWE-242
+1-17|포맷 스트링 삽입|Format string|CWE-134
+2-1|적절한 인증 없는 중요 기능 허용|Important function without authentication|CWE-306
+2-2|부적절한 인가|Improper authorization|CWE-285,conf.k8s-wildcard,conf.iam-wildcard
+2-3|중요한 자원에 대한 잘못된 권한 설정|Wrong permissions on important resources|CWE-732
+2-4|취약한 암호화 알고리즘 사용|Weak encryption|CWE-327
+2-5|암호화되지 않은 중요정보|Important data not encrypted|CWE-311,CWE-312,CWE-319
+2-6|하드코드된 중요정보|Hard-coded secrets|CWE-798,CWE-538
+2-7|충분하지 않은 키 길이 사용|Key too short|CWE-326
+2-8|적절하지 않은 난수 값 사용|Weak random numbers|CWE-330,CWE-338
+2-9|취약한 비밀번호 허용|Weak passwords allowed|CWE-521
+2-10|부적절한 전자서명 확인|Signature not verified|CWE-347
+2-11|부적절한 인증서 유효성 검증|Certificate not verified|CWE-295
+2-12|사용자 하드디스크에 저장되는 쿠키를 통한 정보 노출|Data exposed in stored cookies|CWE-539
+2-13|주석문 안에 포함된 시스템 주요정보|Secrets in comments|CWE-615,secret.password
+2-14|솔트 없이 일방향 해쉬함수 사용|Hash without salt|CWE-759,CWE-328
+2-15|무결성 검사 없는 코드 다운로드|Code downloaded without an integrity check|CWE-494
+2-16|반복된 인증시도 제한 기능 부재|No limit on login attempts|CWE-307
+3-1|경쟁조건: 검사 시점과 사용 시점(TOCTOU)|Race condition (TOCTOU)|CWE-367,CWE-377
+3-2|종료되지 않는 반복문 또는 재귀 함수|Endless loop or recursion|CWE-835
+4-1|오류 메시지 정보노출|Information in error messages|CWE-209,CWE-489
+4-2|오류상황 대응 부재|Errors ignored|CWE-390
+4-3|부적절한 예외 처리|Improper exception handling|CWE-754
+5-1|Null Pointer 역참조|Null pointer dereference|CWE-476
+5-2|부적절한 자원 해제|Resources not released|CWE-404
+5-3|해제된 자원 사용|Use after free|CWE-416
+5-4|초기화되지 않은 변수 사용|Uninitialized variable|CWE-457
+5-5|신뢰할 수 없는 데이터의 역직렬화|Untrusted deserialization|CWE-502
+6-1|잘못된 세션에 의한 데이터 정보노출|Data exposed to the wrong session|CWE-488
+6-2|제거되지 않고 남은 디버그 코드|Debug code left in|CWE-489
+6-3|Public 메소드부터 반환된 Private 배열|Private array returned|CWE-495
+6-4|Private 배열에 Public 데이터 할당|Public data in a private array|CWE-496
+7-1|DNS lookup에 의존한 보안결정|Security decision on DNS|CWE-350
+7-2|취약한 API 사용|Dangerous API|CWE-676,CWE-242

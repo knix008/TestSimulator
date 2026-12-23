@@ -1,0 +1,38 @@
+# Build output
+target/
+dist/
+src-tauri/target/
+src-tauri/gen/
+crates/*/target/
+xtask/target/
+
+# Installers (cargo xtask build win / mac / linux / web / all, build-*.cmd / build-*.sh).
+# They are collected in release/ and copied to this folder.
+release/
+/MySecurityChecker-*.exe
+/MySecurityChecker-*.msi
+/MySecurityChecker-*.dmg
+/MySecurityChecker-*.deb
+/MySecurityChecker-*.rpm
+/MySecurityChecker-*.AppImage
+/MySecurityChecker-*.app/
+/MySecurityChecker-*.tar.gz
+/MySecurityChecker-*.sig
+/MySecurityChecker-Web-*
+# Mobile icon sets `cargo tauri icon` writes (the desktop app does not use them)
+src-tauri/icons/android/
+src-tauri/icons/ios/
+
+# Test runs (cargo xtask test)
+test-results/
+*.log
+*.tmp
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

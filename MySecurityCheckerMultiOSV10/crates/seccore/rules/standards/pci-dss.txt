@@ -1,0 +1,38 @@
+pci-dss|world|host,network,web,source|PCI DSS (카드 데이터 보안, 기술 요구 사항)|PCI DSS (payment card data, technical requirements)|4.0.1|https://www.pcisecuritystandards.org/
+1.2.5|허용한 서비스·프로토콜·포트만 사용|Only approved services, protocols and ports|net.db-exposed,net.*-open,host.listen-risky
+1.4.1|신뢰하는 망과 그렇지 않은 망 사이의 통제|Controls between trusted and untrusted networks|host.firewall-off,conf.tf-open
+1.4.4|카드 데이터 저장소를 외부에서 바로 접근할 수 없게|Stored card data not directly reachable|net.db-exposed,conf.tf-public-bucket
+2.2.2|제조사 기본 계정 관리|Vendor default accounts managed|host.admin-name,host.guest-on,CWE-1392
+2.2.4|필요한 서비스와 기능만 사용|Only necessary services and functions|host.service-risky,web.trace,host.remote-assist
+2.2.5|안전하지 않은 서비스에 추가 보호|Insecure services secured|net.telnet,net.rsh,net.ftp-plain,host.smb1,net.smb1
+2.2.6|시스템 보안 설정|System security parameters|host.sysctl,host.lsa-unprotected,host.llmnr,host.smb-signing,CWE-489
+2.2.7|콘솔이 아닌 관리 접근의 암호화|Remote administration encrypted|net.telnet,net.vnc,net.ssh-weak,host.rdp-no-nla,net.rdp-no-nla
+3.5.1|저장된 카드 번호를 읽을 수 없게|Stored card numbers unreadable|CWE-311
+3.6.1|암호화 키 보호|Encryption keys protected|secret.private-key,secret.aws*
+4.2.1|공개망 전송에 강한 암호화|Strong encryption on open networks|tls.*,web.no-https,web.hsts,web.password-http,CWE-295,CWE-319,conf.nginx-tls
+5.2.1|악성코드 방지 솔루션 설치|Anti-malware installed|host.av-off
+5.3.1|악성코드 방지 솔루션 최신 유지|Anti-malware kept current|host.av-old
+5.3.3|이동식 매체의 악성코드 검사|Removable media covered|host.autorun
+6.2.4|흔한 소프트웨어 공격 방지|Common software attacks prevented|CWE-79,CWE-89,CWE-78,CWE-94,CWE-95,CWE-22,CWE-352,CWE-502,CWE-611,CWE-918,CWE-98,CWE-1336,CWE-120
+6.3.1|취약점 식별과 위험 등급|Vulnerabilities identified and ranked|vuln.*
+6.3.2|소프트웨어 구성 요소 목록|Inventory of software components|vuln.package
+6.3.3|중요 보안 패치 적용|Critical patches installed|vuln.*,host.updates-*,host.os-eol
+6.4.1|공개 웹 앱을 공격에서 보호|Public web applications protected|web.xss,web.sqli-*,web.traversal,web.ssti,web.redirect,web.crlf
+6.4.3|결제 페이지 스크립트 관리|Payment page scripts managed|web.sri,web.csp,web.csp-weak
+7.2.1|접근 통제 모델|Access control model|CWE-269,host.admins-many,host.share-everyone
+8.2.8|15분 넘게 쓰지 않으면 다시 인증|Re-authentication after 15 idle minutes|host.screen-lock,host.no-timeout
+8.3.1|모든 접근에 인증|Every access authenticated|host.user-no-password,host.blank-remote,host.ssh-empty,net.*-open,net.vnc-noauth
+8.3.2|인증 정보를 강하게 암호화|Authentication factors strongly encrypted|host.hash-weak,host.wdigest,host.autologon-password,CWE-328,web.password-http
+8.3.4|로그인 실패 10회 이내 잠금|Lockout after at most 10 attempts|host.no-lockout
+8.3.6|암호 길이와 복잡도|Password length and complexity|host.password-short
+8.6.2|코드와 설정에 암호를 넣지 않음|No passwords in code or settings|secret.*,web.exposed-env
+10.2.1|감사 로그 기록|Audit logs on|host.no-logging
+10.5.1|감사 로그 보관|Audit logs kept|host.log-small
+10.6.1|시각 동기화|Clocks synchronized|host.time-sync
+11.3.1|내부 취약점 점검|Internal vulnerability scans|net.*,vuln.service
+11.3.2|외부 취약점 점검(ASV)|External vulnerability scans (ASV)|
+11.4.1|침투 테스트|Penetration testing|
+11.6.1|결제 페이지 변경 탐지|Change detection on payment pages|
+12.1.1|정보보호 정책|Security policy|
+12.6.1|보안 인식 교육|Security awareness|
+12.10.1|사고 대응 계획|Incident response plan|

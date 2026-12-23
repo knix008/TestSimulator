@@ -1,0 +1,13 @@
+soc2|world|host,network,web,source|SOC 2 (신뢰 서비스 기준, 공통 기준의 기술 항목)|SOC 2 (trust services criteria, technical common criteria)|2017 (2022)|https://www.aicpa-cima.com/
+CC6.1|논리적 접근 보안|Logical access security|CWE-284,CWE-287,CWE-306,CWE-521,CWE-732,CWE-311,secret.*
+CC6.2|사용자 등록과 인가|User registration and authorization|host.guest-on
+CC6.3|역할에 따른 접근|Role-based access|CWE-250,CWE-269
+CC6.6|외부 위협에 대한 경계 보호|Protection at the boundary|host.firewall-off,net.*,conf.tf-open,host.listen-risky
+CC6.7|전송·이동하는 정보 보호|Information in transit|tls.*,CWE-319,CWE-295,web.no-https
+CC6.8|허가받지 않은 소프트웨어 방지|Unauthorized software prevented|host.av-*,host.smartscreen-off,vuln.malicious
+CC7.1|설정 변경과 취약점 탐지|Changes and vulnerabilities detected|vuln.*,CWE-1188,CWE-489
+CC7.2|이상 징후 모니터링|Monitoring for anomalies|host.no-logging,host.log-small
+CC7.3|보안 사건 평가|Security events evaluated|
+CC7.4|사고 대응|Incident response|
+CC7.5|사고 복구|Recovery from incidents|
+CC8.1|변경 관리|Change management|CWE-1357,CWE-494

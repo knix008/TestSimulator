@@ -1,0 +1,611 @@
+# Dangerous code by pattern, line by line. in: file kinds; re: what is looked for; not: what makes the
+# line harmless. A pattern cannot follow data, so most have low or medium confidence.
+
+# ── running commands ──
+[[code]]
+id = "code.py-shell"
+in = ["py"]
+sev = "high"
+cwe = "CWE-78"
+conf = "medium"
+re = '''\b(?:os\.system|os\.popen|commands\.getoutput)\s*\((?!\s*["'][^"'{%]*["']\s*\))|subprocess\.\w+\([^)]*shell\s*=\s*True'''
+ko = "셸을 거쳐 명령을 실행함"
+en = "Command run through a shell"
+fko = "명령과 인자를 목록으로 넘기고 shell=True를 쓰지 마세요: subprocess.run([\"ls\", path])"
+fen = "Pass the command and arguments as a list, without shell=True: subprocess.run([\"ls\", path])"
+
+[[code]]
+id = "code.js-exec"
+in = ["js"]
+sev = "high"
+cwe = "CWE-78"
+conf = "medium"
+re = '''\b(?:child_process\.)?(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{|["'][^"']*["']\s*\+|\w+\s*\+)'''
+ko = "값을 이어 붙인 명령을 실행함"
+en = "Command built by joining strings"
+fko = "execFile이나 spawn에 인자를 배열로 넘기세요."
+fen = "Use execFile or spawn with an array of arguments."
+
+[[code]]
+id = "code.php-exec"
+in = ["php"]
+sev = "high"
+cwe = "CWE-78"
+conf = "medium"
+re = '''\b(?:exec|shell_exec|system|passthru|popen|proc_open)\s*\([^)]*\$'''
+not = 'escapeshell(?:arg|cmd)|->\s*exec|curl_exec|PDO'
+ko = "변수가 든 명령을 실행함"
+en = "Command containing a variable"
+fko = "escapeshellarg를 쓰거나 셸을 거치지 않는 방법으로 바꾸세요."
+fen = "Use escapeshellarg, or avoid the shell altogether."
+
+[[code]]
+id = "code.java-exec"
+in = ["java"]
+sev = "medium"
+cwe = "CWE-78"
+conf = "medium"
+re = '''Runtime\.getRuntime\(\)\.exec\s*\([^)]*(?:\+|\w+\s*\))'''
+ko = "변수가 든 명령을 실행함"
+en = "Command containing a variable"
+fko = "ProcessBuilder에 인자를 따로 넘기고 허용할 값만 받으세요."
+fen = "Pass separate arguments to ProcessBuilder and allow only known values."
+
+[[code]]
+id = "code.go-shell"
+in = ["go"]
+sev = "high"
+cwe = "CWE-78"
+conf = "medium"
+re = '''exec\.Command(?:Context)?\([^)]*"(?:/bin/)?(?:sh|bash|cmd|powershell)"\s*,\s*"[-/][cC]"\s*,\s*[^")]*\w'''
+ko = "셸을 거쳐 명령을 실행함"
+en = "Command run through a shell"
+fko = "셸 없이 프로그램과 인자를 직접 넘기세요."
+fen = "Call the program directly with its arguments, without a shell."
+
+[[code]]
+id = "code.rb-shell"
+in = ["rb"]
+sev = "high"
+cwe = "CWE-78"
+conf = "medium"
+re = '''\b(?:system|exec|spawn)\s*\(?\s*"[^"]*#\{|`[^`]*#\{'''
+ko = "값을 끼워 넣은 명령을 실행함"
+en = "Command with an interpolated value"
+fko = "system(\"ls\", path)처럼 인자를 나누어 넘기세요."
+fen = "Pass arguments separately: system(\"ls\", path)."
+
+[[code]]
+id = "code.c-system"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-78"
+conf = "medium"
+re = '''\b(?:system|popen)\s*\(\s*[^")\s]'''
+ko = "변수로 만든 명령을 실행함"
+en = "Command built from a variable"
+fko = "execve 계열이나 CreateProcess에 인자를 직접 넘기세요."
+fen = "Pass arguments directly with execve or CreateProcess."
+
+[[code]]
+id = "code.cs-process"
+in = ["cs"]
+sev = "medium"
+cwe = "CWE-78"
+conf = "low"
+re = '''Process\.Start\s*\([^)]*(?:\+|\$")'''
+ko = "값을 이어 붙인 명령을 실행함"
+en = "Command built by joining strings"
+fko = "ProcessStartInfo.ArgumentList에 인자를 하나씩 넣으세요."
+fen = "Add arguments one by one to ProcessStartInfo.ArgumentList."
+
+# ── running code ──
+[[code]]
+id = "code.eval"
+in = ["py", "js", "php", "rb"]
+sev = "high"
+cwe = "CWE-95"
+conf = "medium"
+re = '''(?:^|[^.\w$>])(?:eval|exec)\s*\(\s*(?:\$?[a-zA-Z_][\w.$\[\]]*\s*[),+]|request|req\.|params|input\()'''
+not = '''literal_eval|\bdef\s+(?:eval|exec)\b|function\s+(?:eval|exec)\b|\$this|RegExp'''
+ko = "값을 코드로 실행함"
+en = "A value is run as code"
+fko = "eval을 없애고, 자료라면 JSON 같은 안전한 형식으로 읽으세요."
+fen = "Remove eval; read data in a safe format such as JSON."
+
+[[code]]
+id = "code.js-function"
+in = ["js"]
+sev = "medium"
+cwe = "CWE-95"
+conf = "medium"
+re = '''new\s+Function\s*\(|set(?:Timeout|Interval)\s*\(\s*["'`]'''
+ko = "문자열을 코드로 실행함"
+en = "A string is run as code"
+fko = "문자열 대신 함수를 넘기세요."
+fen = "Pass a function instead of a string."
+
+# ── SQL ──
+[[code]]
+id = "code.sql-join"
+in = ["py", "js", "java", "cs", "go", "rb", "php", "kt"]
+sev = "high"
+cwe = "CWE-89"
+conf = "medium"
+re = '''(?i)(["'`])\s*(?:select\s.{1,200}\sfrom|insert\s+into|update\s.{1,80}\sset|delete\s+from)\s(?:(?!\1).)*(?:\1\s*(?:\+|\.)\s*\$?[a-z_]|\$\{|#\{|\1\s*%\s*[(a-z_]|\1\.format\()'''
+ko = "값을 이어 붙여 SQL을 만듦"
+en = "SQL built by joining strings"
+fko = "매개변수화된 쿼리(prepared statement)로 값을 따로 넘기세요."
+fen = "Pass values separately with parameterized queries (prepared statements)."
+
+[[code]]
+id = "code.sql-fstring"
+in = ["py"]
+sev = "high"
+cwe = "CWE-89"
+conf = "medium"
+re = '''(?i)\bf["']{1,3}\s*(?:select\s.{1,200}\sfrom|insert\s+into|update\s.{1,80}\sset|delete\s+from)\s[^"']*\{'''
+ko = "f-문자열로 SQL을 만듦"
+en = "SQL built with an f-string"
+fko = "cursor.execute(sql, (value,))처럼 값을 따로 넘기세요."
+fen = "Pass values separately: cursor.execute(sql, (value,))."
+
+[[code]]
+id = "code.php-sql-input"
+in = ["php"]
+sev = "critical"
+cwe = "CWE-89"
+conf = "high"
+re = '''(?i)(?:mysqli?_query|->query|->exec)\s*\(.*\$_(?:GET|POST|REQUEST|COOKIE)'''
+ko = "요청 값이 SQL에 바로 들어감"
+en = "Request data goes straight into SQL"
+fko = "PDO::prepare와 bindValue를 쓰세요."
+fen = "Use PDO::prepare with bindValue."
+
+# ── web output ──
+[[code]]
+id = "code.js-html"
+in = ["js"]
+sev = "medium"
+cwe = "CWE-79"
+conf = "low"
+re = '''\.(?:innerHTML|outerHTML)\s*\+?=\s*(?:[a-zA-Z_$][\w.$]*\s*(?:;|$)|[^;]*(?:location|\.value\b|\.search|\.hash))|document\.write\s*\(\s*[a-zA-Z_$]|insertAdjacentHTML\s*\([^,]+,\s*[a-zA-Z_$][\w.$]*\s*\)'''
+ko = "값을 HTML로 넣음"
+en = "A value is inserted as HTML"
+fko = "글이라면 textContent를 쓰고, HTML이 필요하면 DOMPurify 같은 도구로 거르세요."
+fen = "Use textContent for text; if HTML is needed, clean it with a tool such as DOMPurify."
+
+[[code]]
+id = "code.react-html"
+in = ["js"]
+sev = "medium"
+cwe = "CWE-79"
+conf = "medium"
+re = '''dangerouslySetInnerHTML'''
+not = '(?i)sanitize|purify'
+ko = "React에서 HTML을 거르지 않고 넣음"
+en = "React inserts HTML without cleaning"
+fko = "HTML을 거른 뒤에 넣거나 일반 자식 요소로 바꾸세요."
+fen = "Clean the HTML first, or use ordinary children."
+
+[[code]]
+id = "code.php-echo"
+in = ["php"]
+sev = "high"
+cwe = "CWE-79"
+conf = "high"
+re = '''(?:echo|print|<\?=)\s*[^;]*\$_(?:GET|POST|REQUEST|COOKIE)'''
+not = 'htmlspecialchars|htmlentities|intval|\(int\)|json_encode|filter_input'
+ko = "요청 값을 그대로 출력함"
+en = "Request data is printed as it is"
+fko = "htmlspecialchars($value, ENT_QUOTES)로 감싸세요."
+fen = "Wrap it in htmlspecialchars($value, ENT_QUOTES)."
+
+[[code]]
+id = "code.py-template"
+in = ["py"]
+sev = "high"
+cwe = "CWE-1336"
+conf = "medium"
+re = '''render_template_string\s*\(\s*(?:f["']|[a-zA-Z_]\w*\s*[+)%]|["'][^"']*["']\s*[+%])|autoescape\s*=\s*False'''
+ko = "입력이 템플릿으로 실행되거나 이스케이프가 꺼져 있음"
+en = "Input used as a template, or escaping turned off"
+fko = "템플릿은 고정하고 값은 변수로만 넘기며 autoescape를 켜세요."
+fen = "Keep the template fixed, pass values as variables and turn autoescape on."
+
+[[code]]
+id = "code.php-include"
+in = ["php"]
+sev = "critical"
+cwe = "CWE-98"
+conf = "high"
+re = '''\b(?:include|require)(?:_once)?\s*\(?\s*[^;]*\$_(?:GET|POST|REQUEST|COOKIE)'''
+ko = "요청 값으로 고른 파일을 실행함"
+en = "Runs a file chosen by the request"
+fko = "허용할 파일 목록에서만 고르세요."
+fen = "Choose only from a list of allowed files."
+
+# ── reading objects ──
+[[code]]
+id = "code.py-pickle"
+in = ["py"]
+sev = "medium"
+cwe = "CWE-502"
+conf = "medium"
+re = '''\b(?:pickle|cPickle|dill|shelve|marshal)\.(?:loads?|open|Unpickler)\s*\(|\bjoblib\.load\s*\('''
+ko = "믿을 수 없는 자료로 코드가 실행될 수 있는 읽기 방식"
+en = "Reading that can run code from untrusted data"
+fko = "밖에서 온 자료는 JSON처럼 자료만 담는 형식으로 읽으세요."
+fen = "Read data from outside in a data-only format such as JSON."
+
+[[code]]
+id = "code.py-yaml"
+in = ["py"]
+sev = "high"
+cwe = "CWE-502"
+conf = "medium"
+re = '''yaml\.(?:load|load_all)\s*\('''
+not = 'SafeLoader|CSafeLoader|safe_load|BaseLoader'
+ko = "안전하지 않은 YAML 읽기"
+en = "Unsafe YAML loading"
+fko = "yaml.safe_load를 쓰세요."
+fen = "Use yaml.safe_load."
+
+[[code]]
+id = "code.java-deserialize"
+in = ["java", "kt"]
+sev = "medium"
+cwe = "CWE-502"
+conf = "low"
+re = '''new\s+ObjectInputStream\s*\(|\.readObject\s*\(\s*\)|XMLDecoder\s*\('''
+ko = "Java 객체를 그대로 되살림"
+en = "Java object deserialization"
+fko = "JSON을 쓰거나 ObjectInputFilter로 허용할 클래스를 제한하세요."
+fen = "Use JSON, or limit the classes with an ObjectInputFilter."
+
+[[code]]
+id = "code.php-unserialize"
+in = ["php"]
+sev = "high"
+cwe = "CWE-502"
+conf = "medium"
+re = '''\bunserialize\s*\([^)]*\$'''
+not = 'allowed_classes'
+ko = "PHP 객체를 그대로 되살림"
+en = "PHP object deserialization"
+fko = "json_decode를 쓰거나 ['allowed_classes' => false]를 넘기세요."
+fen = "Use json_decode, or pass ['allowed_classes' => false]."
+
+[[code]]
+id = "code.cs-binaryformatter"
+in = ["cs"]
+sev = "high"
+cwe = "CWE-502"
+conf = "high"
+re = '''new\s+(?:BinaryFormatter|SoapFormatter|LosFormatter|NetDataContractSerializer)\s*\(|TypeNameHandling\.(?:All|Auto|Objects)'''
+ko = "코드가 실행될 수 있는 객체 읽기 방식"
+en = "Deserializer that can run code"
+fko = "System.Text.Json으로 바꾸고 형식 이름을 자료에서 받지 마세요."
+fen = "Move to System.Text.Json and never take type names from the data."
+
+[[code]]
+id = "code.rb-marshal"
+in = ["rb"]
+sev = "high"
+cwe = "CWE-502"
+conf = "medium"
+re = '''Marshal\.load\s*\(?|YAML\.(?:load|unsafe_load)\s*\('''
+not = 'safe_load'
+ko = "안전하지 않은 객체 읽기"
+en = "Unsafe object loading"
+fko = "JSON.parse나 YAML.safe_load를 쓰세요."
+fen = "Use JSON.parse or YAML.safe_load."
+
+[[code]]
+id = "code.xxe"
+in = ["java", "kt"]
+sev = "medium"
+cwe = "CWE-611"
+conf = "low"
+re = '''(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory|TransformerFactory)\.new(?:Default)?(?:Instance|Factory)\s*\('''
+ko = "XML 외부 개체를 막았는지 확인 필요"
+en = "Check that XML external entities are disabled"
+fko = "disallow-doctype-decl 기능을 켜거나 ACCESS_EXTERNAL_DTD를 빈 값으로 두세요."
+fen = "Enable disallow-doctype-decl, or set ACCESS_EXTERNAL_DTD to empty."
+
+[[code]]
+id = "code.cs-xxe"
+in = ["cs"]
+sev = "medium"
+cwe = "CWE-611"
+conf = "medium"
+re = '''DtdProcessing\.Parse|XmlResolver\s*=\s*new\s+XmlUrlResolver'''
+ko = "XML 외부 개체를 허용함"
+en = "XML external entities allowed"
+fko = "DtdProcessing.Prohibit으로 바꾸세요."
+fen = "Use DtdProcessing.Prohibit."
+
+# ── encryption ──
+[[code]]
+id = "code.weak-hash"
+in = ["py", "js", "java", "cs", "go", "rb", "php", "kt", "rs"]
+sev = "low"
+cwe = "CWE-328"
+conf = "low"
+re = '''(?i)\b(?:hashlib\.(?:md5|sha1)\s*\(|createHash\s*\(\s*["'](?:md5|sha1)["']|MessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-?1)"|(?:MD5|SHA1)\.Create\s*\(|(?:md5|sha1)\.(?:New|Sum)\s*\(|Digest::(?:MD5|SHA1)|Md5::(?:new|digest)|Sha1::(?:new|digest))|(?-i:\b(?:md5|sha1)\s*\(\s*\$)'''
+not = '(?i)usedforsecurity\s*=\s*False|etag|checksum'
+ko = "약한 해시(MD5·SHA-1)를 씀"
+en = "Weak hash (MD5 or SHA-1)"
+fko = "서명이나 무결성에는 SHA-256, 암호 저장에는 Argon2나 bcrypt를 쓰세요."
+fen = "Use SHA-256 for integrity and signatures, Argon2 or bcrypt for passwords."
+
+[[code]]
+id = "code.weak-cipher"
+in = ["py", "js", "java", "cs", "go", "rb", "php", "kt", "c"]
+sev = "medium"
+cwe = "CWE-327"
+conf = "medium"
+re = '''(?i)\b(?:MODE_ECB|Cipher\.getInstance\s*\(\s*"(?:DES|DESede|RC4|RC2|Blowfish|AES)(?:/ECB[^"]*)?"|createCipher(?:iv)?\s*\(\s*["'](?:des|rc4|aes-\d+-ecb)|CipherMode\.ECB|(?:DES|TripleDES|RC2)(?:CryptoServiceProvider)?\.Create|(?:des|rc4)\.NewCipher|EVP_(?:des|rc4|aes_\d+_ecb))'''
+ko = "약한 암호 방식(DES·RC4·ECB)을 씀"
+en = "Weak cipher (DES, RC4 or ECB mode)"
+fko = "AES-GCM이나 ChaCha20-Poly1305를 쓰세요."
+fen = "Use AES-GCM or ChaCha20-Poly1305."
+
+[[code]]
+id = "code.weak-random"
+in = ["py", "js", "java", "php", "cs", "go", "rb"]
+sev = "medium"
+cwe = "CWE-338"
+conf = "medium"
+re = '''(?i)\b\w*(?:token|secret|password|passwd|session_?id|nonce|otp|salt|csrf)\w*\s*(?::=|=|:)\s*[^;=]*(?:Math\.random|random\.(?:random|randint|choice|randrange)|mt_rand|\brand\(|new\s+Random\(|rand\.(?:Int|Intn)\()'''
+not = '(?i)SystemRandom|SecureRandom|secrets\.'
+ko = "비밀 값을 예측할 수 있는 난수로 만듦"
+en = "Secret made with predictable random numbers"
+fko = "secrets(Python), crypto.randomBytes(Node), SecureRandom(Java)처럼 보안용 난수를 쓰세요."
+fen = "Use secure random numbers: secrets (Python), crypto.randomBytes (Node), SecureRandom (Java)."
+
+[[code]]
+id = "code.tls-off"
+in = ["py", "js", "java", "cs", "go", "rb", "php", "kt", "rs", "sh"]
+sev = "high"
+cwe = "CWE-295"
+conf = "high"
+re = '''verify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*["']?\]?\s*=\s*["']?0|InsecureSkipVerify\s*:\s*true|_create_unverified_context|CERT_NONE|VERIFY_NONE|CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:0|false)|ServerCertificateCustomValidationCallback\s*=.*true|DangerousAcceptAnyServerCertificateValidator|danger_accept_invalid_certs\s*\(\s*true|ALLOW_ALL_HOSTNAME_VERIFIER|NoopHostnameVerifier|\bcurl\s[^|;#]*(?:\s-[a-zA-Z]*k[a-zA-Z]*\s|--insecure)|wget\s[^|;#]*--no-check-certificate'''
+ko = "인증서를 확인하지 않음"
+en = "Certificate checks are turned off"
+fko = "확인을 켜고, 회사 인증서를 쓴다면 그 인증 기관을 신뢰 목록에 넣으세요."
+fen = "Turn the check on; for a company certificate, add its authority to the trust list."
+
+[[code]]
+id = "code.jwt-none"
+in = ["py", "js", "java", "go", "php", "rb"]
+sev = "high"
+cwe = "CWE-347"
+conf = "medium"
+re = '''(?i)algorithms?["']?\s*[:=]\s*\[?\s*["']none["']|verify_signature["']?\s*:\s*False|jwt\.decode\([^)]*verify\s*=\s*False'''
+ko = "토큰의 서명을 확인하지 않음"
+en = "Token signature is not checked"
+fko = "허용할 알고리즘을 하나로 정하고 서명을 항상 확인하세요."
+fen = "Fix the allowed algorithm and always verify the signature."
+
+# ── files and addresses ──
+[[code]]
+id = "code.path-input"
+in = ["py", "js", "php", "java"]
+sev = "high"
+cwe = "CWE-22"
+conf = "medium"
+re = '''(?:open|send_file|readFile(?:Sync)?|createReadStream|sendFile|file_get_contents|readfile|fopen|new\s+File)\s*\([^)]*(?:request\.(?:args|form|GET|POST|values|getParameter)|req\.(?:query|params|body)|\$_(?:GET|POST|REQUEST))'''
+not = 'basename|secure_filename'
+ko = "요청 값으로 파일을 엶"
+en = "Opens a file named by the request"
+fko = "이름만 뽑아 쓰고, 정규화한 경로가 허용한 폴더 안인지 확인하세요."
+fen = "Take only the base name and check that the normalized path stays in the allowed folder."
+
+[[code]]
+id = "code.ssrf"
+in = ["py", "js", "php", "java"]
+sev = "high"
+cwe = "CWE-918"
+conf = "medium"
+re = '''(?:requests\.(?:get|post|put|request)|urlopen|fetch|axios(?:\.\w+)?|curl_init|new\s+URL)\s*\(\s*[^)]*(?:request\.(?:args|form|GET|POST|values|getParameter)|req\.(?:query|params|body)|\$_(?:GET|POST|REQUEST))'''
+ko = "요청 값으로 받은 주소에 접속함 (SSRF)"
+en = "Connects to an address given by the request (SSRF)"
+fko = "허용할 호스트 목록을 두고 내부 주소를 막으세요."
+fen = "Keep a list of allowed hosts and block internal addresses."
+
+[[code]]
+id = "code.redirect-input"
+in = ["py", "js", "php", "java"]
+sev = "medium"
+cwe = "CWE-601"
+conf = "medium"
+re = '''(?:\bredirect|sendRedirect)\s*\(\s*(?:request\.(?:args|GET|getParameter)|req\.(?:query|params|body))|header\s*\(\s*["']Location:[^)]*\$_(?:GET|REQUEST)'''
+ko = "요청 값으로 받은 주소로 넘김"
+en = "Redirects to an address given by the request"
+fko = "사이트 안의 경로인지 확인한 다음 넘기세요."
+fen = "Check that it is a path inside the site first."
+
+[[code]]
+id = "code.tempfile"
+in = ["py", "c", "php"]
+sev = "low"
+cwe = "CWE-377"
+conf = "high"
+re = '''\b(?:tempfile\.mktemp|tmpnam|tempnam_r|mktemp)\s*\('''
+not = 'mkstemp'
+ko = "안전하지 않은 임시 파일 이름"
+en = "Unsafe temporary file name"
+fko = "mkstemp나 NamedTemporaryFile을 쓰세요."
+fen = "Use mkstemp or NamedTemporaryFile."
+
+[[code]]
+id = "code.chmod-777"
+in = ["py", "js", "php", "sh", "go", "rb", "c", "docker"]
+sev = "medium"
+cwe = "CWE-732"
+conf = "high"
+re = '''\bchmod\b[^\n#]*\b0?o?777\b'''
+ko = "누구나 쓸 수 있는 권한을 줌 (777)"
+en = "Gives everyone write access (777)"
+fko = "필요한 사용자에게만 권한을 주세요(예: 750, 640)."
+fen = "Give rights only to those who need them (750 or 640, for example)."
+
+# ── settings of frameworks ──
+[[code]]
+id = "code.debug-on"
+in = ["py"]
+sev = "medium"
+cwe = "CWE-489"
+conf = "medium"
+re = '''^\s*DEBUG\s*=\s*True\b|\.run\([^)]*debug\s*=\s*True'''
+ko = "디버그 상태가 켜져 있음"
+en = "Debug mode is on"
+fko = "운영 환경에서는 끄세요. Flask의 디버그 화면은 코드 실행을 허용합니다."
+fen = "Turn it off in production. Flask's debugger lets visitors run code."
+
+[[code]]
+id = "code.cors-any"
+in = ["py", "js", "java", "php", "go", "cs"]
+sev = "low"
+cwe = "CWE-942"
+conf = "medium"
+re = '''Access-Control-Allow-Origin["']?\s*[,:=]\s*["']\*|CORS_(?:ORIGIN_ALLOW_ALL|ALLOW_ALL_ORIGINS)\s*=\s*True|AllowAnyOrigin\s*\(\)|@CrossOrigin\s*(?:\(\s*(?:origins\s*=\s*)?"\*"|$)'''
+ko = "모든 사이트의 요청을 허용함 (CORS)"
+en = "Requests from every site allowed (CORS)"
+fko = "허용할 사이트를 정하세요. 공개 API라면 그대로 두어도 됩니다."
+fen = "Name the allowed sites. For a public API this can stay."
+
+[[code]]
+id = "code.csrf-off"
+in = ["py", "java", "php", "rb", "kt"]
+sev = "medium"
+cwe = "CWE-352"
+conf = "medium"
+re = '''@csrf_exempt|csrf\(\)\.disable\(\)|csrf\s*\{\s*(?:it\.)?disable\(\)|skip_before_action\s+:verify_authenticity_token|WTF_CSRF_ENABLED\s*=\s*False'''
+ko = "요청 위조 방지(CSRF)를 끔"
+en = "CSRF protection turned off"
+fko = "쿠키로 로그인하는 화면이라면 다시 켜세요."
+fen = "Turn it on again if sign-in uses cookies."
+
+[[code]]
+id = "code.bind-all"
+in = ["py", "js", "go"]
+sev = "low"
+cwe = "CWE-668"
+conf = "low"
+re = '''(?:host\s*=\s*|listen\([^)]*|\.run\([^)]*)["']0\.0\.0\.0["']'''
+ko = "모든 네트워크에서 연결을 받음"
+en = "Listens on every network"
+fko = "이 컴퓨터에서만 쓴다면 127.0.0.1로 바꾸세요."
+fen = "Use 127.0.0.1 if it is for this computer only."
+
+[[code]]
+id = "code.log-secret"
+in = ["py", "js", "java", "cs", "go", "kt"]
+sev = "medium"
+cwe = "CWE-532"
+conf = "low"
+re = '''(?i)(?:\blog(?:ger|ging)?\.\w+|console\.(?:log|info|debug)|\bprint(?:ln)?|System\.out\.print(?:ln)?|Console\.WriteLine)\s*\([^)]*[,+{ ]\s*[\w.]*(?:password|passwd|secret|api_?key|access_?token)\b\s*[,)}+]'''
+ko = "비밀 값을 기록에 남김"
+en = "A secret is written to the log"
+fko = "기록에서 빼거나 가려서 남기세요."
+fen = "Leave it out of the log, or mask it."
+
+# ── memory (C, C++, Rust) ──
+[[code]]
+id = "code.c-gets"
+in = ["c"]
+sev = "critical"
+cwe = "CWE-242"
+conf = "high"
+re = '''\bgets\s*\('''
+ko = "길이를 확인할 수 없는 gets를 씀"
+en = "Uses gets, which cannot check the length"
+fko = "fgets를 쓰세요."
+fen = "Use fgets."
+
+[[code]]
+id = "code.c-strcpy"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-120"
+conf = "low"
+re = '''\b(?:strcpy|strcat|sprintf|vsprintf|wcscpy|wcscat|lstrcpy[AW]?|_tcscpy)\s*\('''
+ko = "길이를 확인하지 않는 문자열 함수"
+en = "String function without a length check"
+fko = "snprintf, strlcpy, strcpy_s처럼 크기를 받는 함수를 쓰세요."
+fen = "Use functions that take a size: snprintf, strlcpy, strcpy_s."
+
+[[code]]
+id = "code.c-format"
+in = ["c"]
+sev = "high"
+cwe = "CWE-134"
+conf = "medium"
+re = '''\b(?:printf|syslog\s*\(\s*\w+\s*,|fprintf\s*\(\s*\w+\s*,|vprintf)\s*\(?\s*[a-zA-Z_][\w.>-]*\s*\)'''
+ko = "변수를 형식 문자열로 씀"
+en = "A variable is used as the format string"
+fko = "printf(\"%s\", value)처럼 형식을 고정하세요."
+fen = "Fix the format: printf(\"%s\", value)."
+
+[[code]]
+id = "code.c-scanf"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-120"
+conf = "high"
+re = '''\bf?s?scanf\s*\([^;]*"[^"]*%s'''
+ko = "길이 제한 없이 문자열을 읽음"
+en = "Reads a string without a length limit"
+fko = "%63s처럼 버퍼보다 작은 길이를 쓰세요."
+fen = "Give a width smaller than the buffer, such as %63s."
+
+[[code]]
+id = "code.rs-transmute"
+in = ["rs"]
+sev = "low"
+cwe = "CWE-704"
+conf = "low"
+re = '''\bmem::transmute\b|\bfrom_utf8_unchecked\b|\bget_unchecked(?:_mut)?\b'''
+ko = "검사하지 않는 메모리 연산 (unsafe)"
+en = "Unchecked memory operation (unsafe)"
+fko = "안전한 대안을 쓰거나 전제 조건을 SAFETY 주석과 시험으로 보이세요."
+fen = "Use a safe alternative, or show the preconditions with a SAFETY comment and tests."
+
+# ── shell scripts ──
+[[code]]
+id = "code.sh-pipe"
+in = ["sh", "docker", "yaml"]
+sev = "medium"
+cwe = "CWE-494"
+conf = "high"
+re = '''\b(?:curl|wget)\b[^|\n#]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\biex\b[^\n]*(?:DownloadString|irm|iwr)|(?:irm|iwr)\b[^|\n]*\|\s*iex'''
+ko = "내려받은 스크립트를 확인 없이 실행함"
+en = "Runs a downloaded script without checking it"
+fko = "파일로 받아 해시를 확인한 다음 실행하세요."
+fen = "Save it, check its hash, then run it."
+
+[[code]]
+id = "code.sh-eval"
+in = ["sh"]
+sev = "medium"
+cwe = "CWE-78"
+conf = "low"
+re = '''\beval\s+["']?[^"'\n]*\$(?:\{?[1-9@*]|\{?[A-Za-z_])'''
+ko = "변수를 명령으로 실행함"
+en = "A variable is run as a command"
+fko = "eval 대신 배열이나 case 문을 쓰세요."
+fen = "Use an array or a case statement instead of eval."
+
+[[code]]
+id = "code.plain-http"
+in = ["py", "js", "java", "cs", "go", "rb", "php", "kt", "rs", "sh"]
+sev = "low"
+cwe = "CWE-319"
+conf = "low"
+re = '''(?i)(?:requests\.\w+|fetch|axios(?:\.\w+)?|urlopen|curl|wget|http\.Get|HttpGet|GetAsync)\s*\(?\s*["']?http://(?!localhost|127\.|\[?::1|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|[\w.-]*\.(?:local|internal|test|example)\b|example\.)[a-z0-9]'''
+ko = "암호화하지 않은 주소에 접속함"
+en = "Connects to an unencrypted address"
+fko = "https://를 쓰세요."
+fen = "Use https://."

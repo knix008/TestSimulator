@@ -1,0 +1,8 @@
+iec-62443|world|host,network|IEC 62443-3-3 (제어 시스템, 기초 요구 사항)|IEC 62443-3-3 (control systems, foundational requirements)|2013|https://webstore.iec.ch/en/publication/7033
+FR 1|식별과 인증 통제|Identification and authentication control|CWE-287,CWE-306,CWE-521,CWE-307,CWE-1392,CWE-258
+FR 2|사용 통제|Use control|CWE-250,CWE-269,CWE-284,host.screen-lock
+FR 3|시스템 무결성|System integrity|host.av-*,host.secureboot-off,host.smb-signing,vuln.*
+FR 4|데이터 기밀성|Data confidentiality|CWE-311,CWE-319,CWE-327,tls.*
+FR 5|제한된 데이터 흐름|Restricted data flow|host.firewall-off,net.db-exposed,host.listen-risky
+FR 6|사건에 대한 적시 대응|Timely response to events|host.no-logging,host.log-small,host.time-sync
+FR 7|자원 가용성|Resource availability|host.updates-*,host.service-risky

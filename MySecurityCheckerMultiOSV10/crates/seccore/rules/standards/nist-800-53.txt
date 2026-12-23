@@ -1,0 +1,38 @@
+nist-800-53|world|host,network,web,source|NIST SP 800-53 (기술 통제)|NIST SP 800-53 (technical controls)|Rev. 5|https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final
+AC-2|계정 관리|Account management|host.guest-on,host.admin-name,host.uid-twice
+AC-3|접근 집행|Access enforcement|CWE-284,CWE-285,CWE-732,CWE-22,host.share-everyone
+AC-4|정보 흐름 통제|Information flow enforcement|CWE-942,CWE-918,conf.tf-open
+AC-6|최소 권한|Least privilege|CWE-250,CWE-269,host.admins-many
+AC-7|로그인 실패 제한|Unsuccessful logon attempts|host.no-lockout
+AC-8|시스템 사용 알림|System use notification|host.no-notice
+AC-11|장치 잠금|Device lock|host.screen-lock
+AC-12|세션 종료|Session termination|host.no-timeout
+AC-17|원격 접근|Remote access|host.rdp-*,host.ssh-*,net.rdp*,net.telnet,net.vnc*,host.remote-assist
+AU-2|사건 기록|Event logging|host.no-logging
+AU-4|감사 로그 저장 용량|Audit log storage capacity|host.log-small
+AU-8|시각 표시|Time stamps|host.time-sync
+CA-8|침투 테스트|Penetration testing|
+CM-6|설정값|Configuration settings|host.sysctl,CWE-489,CWE-1188,web.csp,web.frame,web.nosniff
+CM-7|최소 기능|Least functionality|host.service-risky,host.smb1,host.llmnr,host.autorun,web.trace,net.*-open
+CM-8|시스템 구성 요소 목록|System component inventory|
+CM-14|서명된 구성 요소|Signed components|CWE-494,host.smartscreen-off,host.gatekeeper-off
+IA-2|사용자 식별과 인증|User identification and authentication|CWE-287,CWE-306,host.user-no-password,host.blank-remote
+IA-5|인증 수단 관리|Authenticator management|secret.*,CWE-521,CWE-256,CWE-258,CWE-1392,host.hash-weak,web.password-*
+RA-5|취약점 모니터링과 점검|Vulnerability monitoring and scanning|vuln.*
+SA-11|개발자 시험과 평가|Developer testing and evaluation|code.*
+SA-22|지원이 끝난 구성 요소|Unsupported components|host.os-eol
+SC-5|서비스 거부 보호|Denial-of-service protection|
+SC-7|경계 보호|Boundary protection|host.firewall-off,net.db-exposed,host.listen-risky,conf.tf-open
+SC-8|전송 기밀성과 무결성|Transmission confidentiality and integrity|tls.*,CWE-319,CWE-295,web.no-https,host.smb-signing,host.secure-channel
+SC-12|암호 키 관리|Cryptographic key management|secret.private-key,tls.weak-key
+SC-13|암호 보호|Cryptographic protection|CWE-327,CWE-328,CWE-326,CWE-338
+SC-18|모바일 코드|Mobile code|web.sri,CWE-829
+SC-23|세션 진위|Session authenticity|web.cookie-*,CWE-352
+SC-28|저장 정보 보호|Protection of information at rest|CWE-311,host.disk-unencrypted
+SI-2|결함 수정|Flaw remediation|vuln.*,host.updates-*,host.auto-update-off
+SI-3|악성코드 보호|Malicious code protection|host.av-*,vuln.malicious
+SI-7|소프트웨어·펌웨어 무결성|Software and firmware integrity|host.secureboot-off,host.sip-off,CWE-494,CWE-353
+SI-10|입력 정보 검증|Information input validation|CWE-79,CWE-89,CWE-78,CWE-94,CWE-95,CWE-98,CWE-1336,CWE-113,CWE-502,CWE-611
+SI-11|오류 처리|Error handling|CWE-209
+SI-16|메모리 보호|Memory protection|CWE-120,CWE-242,CWE-134
+SR-3|공급망 통제|Supply chain controls|CWE-1357,vuln.package

@@ -1,0 +1,11 @@
+hipaa|world|host,network,web,source|HIPAA 보안 규칙 (기술적 보호 조치)|HIPAA Security Rule (technical safeguards)|45 CFR 164|https://www.hhs.gov/hipaa/for-professionals/security/index.html
+164.308(a)(1)(ii)(A)|위험 분석|Risk analysis|vuln.*
+164.308(a)(5)(ii)(B)|악성 소프트웨어 방지|Protection from malicious software|host.av-*
+164.308(a)(5)(ii)(D)|암호 관리|Password management|host.password-short,host.no-lockout,secret.*
+164.312(a)(1)|접근 통제|Access control|CWE-284,CWE-306,CWE-732,net.*-open
+164.312(a)(2)(iii)|자동 로그오프|Automatic logoff|host.screen-lock,host.no-timeout
+164.312(a)(2)(iv)|저장 데이터 암호화|Encryption at rest|CWE-311
+164.312(b)|감사 통제|Audit controls|host.no-logging,host.log-small,host.time-sync
+164.312(c)(1)|무결성|Integrity|host.smb-signing,CWE-353,CWE-494
+164.312(d)|개인·개체 인증|Person or entity authentication|CWE-287,CWE-521,CWE-258,host.user-no-password
+164.312(e)(1)|전송 보안|Transmission security|tls.*,CWE-319,CWE-295,web.no-https,web.password-http

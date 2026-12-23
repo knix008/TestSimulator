@@ -1,0 +1,246 @@
+# Settings files: containers, Kubernetes, Terraform, CI, web servers. in: file kinds. The same form as
+# code.toml; `file` rules fire once when the whole file lacks the pattern (absent = true).
+
+[[code]]
+id = "conf.docker-root"
+in = ["docker"]
+sev = "medium"
+cwe = "CWE-250"
+conf = "medium"
+absent = true
+re = '''(?im)^\s*USER\s+(?!root\b|0\b)\S+'''
+ko = "컨테이너가 root로 실행됨"
+en = "The container runs as root"
+fko = "Dockerfile 끝에 USER로 일반 사용자를 정하세요."
+fen = "Name an ordinary user with USER near the end of the Dockerfile."
+
+[[code]]
+id = "conf.docker-latest"
+in = ["docker"]
+sev = "low"
+cwe = "CWE-1357"
+conf = "high"
+re = '''(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[^\s:@$]+(?::latest)?(?:\s+AS\s+\S+)?\s*$'''
+not = '(?i)FROM\s+scratch'
+ko = "이미지 버전을 정하지 않음"
+en = "Image version is not fixed"
+fko = "태그나 sha256 다이제스트로 버전을 고정하세요."
+fen = "Pin the version with a tag or a sha256 digest."
+
+[[code]]
+id = "conf.docker-secret"
+in = ["docker"]
+sev = "high"
+cwe = "CWE-538"
+conf = "medium"
+re = '''(?i)^\s*(?:ENV|ARG)\s+\w*(?:password|passwd|secret|token|api_?key)\w*[= ]\s*[^\s$]+'''
+ko = "이미지에 비밀 값이 남음"
+en = "A secret stays in the image"
+fko = "BuildKit의 --secret이나 실행할 때 넘기는 환경 변수를 쓰세요."
+fen = "Use BuildKit's --secret, or pass it at run time."
+
+[[code]]
+id = "conf.docker-add"
+in = ["docker"]
+sev = "low"
+cwe = "CWE-494"
+conf = "high"
+re = '''(?i)^\s*ADD\s+https?://'''
+ko = "ADD로 인터넷 파일을 확인 없이 받음"
+en = "ADD downloads a file without checking it"
+fko = "ADD --checksum을 쓰거나 받은 다음 해시를 확인하세요."
+fen = "Use ADD --checksum, or check the hash after downloading."
+
+[[code]]
+id = "conf.privileged"
+in = ["yaml"]
+sev = "high"
+cwe = "CWE-250"
+conf = "high"
+re = '''^\s*-?\s*privileged:\s*true\b'''
+ko = "컨테이너에 호스트의 모든 권한을 줌"
+en = "The container has every right on the host"
+fko = "privileged를 지우고 필요한 capability만 더하세요."
+fen = "Remove privileged and add only the capabilities needed."
+
+[[code]]
+id = "conf.docker-socket"
+in = ["yaml"]
+sev = "high"
+cwe = "CWE-250"
+conf = "high"
+re = '''/var/run/docker\.sock'''
+ko = "컨테이너가 Docker를 조종할 수 있음"
+en = "The container can control Docker"
+fko = "docker.sock을 연결하지 말고, 꼭 필요하면 제한된 프록시를 쓰세요."
+fen = "Do not mount docker.sock; if it is unavoidable, use a restricting proxy."
+
+[[code]]
+id = "conf.host-namespace"
+in = ["yaml"]
+sev = "medium"
+cwe = "CWE-653"
+conf = "high"
+re = '''^\s*(?:hostNetwork|hostPID|hostIPC):\s*true\b|^\s*network_mode:\s*["']?host\b'''
+ko = "컨테이너가 호스트와 분리되지 않음"
+en = "The container is not separated from the host"
+fko = "호스트의 네트워크나 프로세스를 함께 쓰는 설정을 지우세요."
+fen = "Remove the shared host network or process space."
+
+[[code]]
+id = "conf.k8s-escalate"
+in = ["yaml"]
+sev = "medium"
+cwe = "CWE-250"
+conf = "high"
+re = '''^\s*allowPrivilegeEscalation:\s*true\b|^\s*runAsUser:\s*0\s*$|^\s*runAsNonRoot:\s*false\b'''
+ko = "파드가 더 높은 권한을 얻을 수 있음"
+en = "The pod can gain higher rights"
+fko = "allowPrivilegeEscalation: false, runAsNonRoot: true로 바꾸세요."
+fen = "Set allowPrivilegeEscalation: false and runAsNonRoot: true."
+
+[[code]]
+id = "conf.k8s-wildcard"
+in = ["yaml"]
+sev = "high"
+cwe = "CWE-269"
+conf = "medium"
+re = '''^\s*-?\s*(?:verbs|resources):\s*\[\s*["']\*["']\s*\]'''
+ko = "Kubernetes 역할이 모든 일을 할 수 있음"
+en = "The Kubernetes role may do everything"
+fko = "필요한 verbs와 resources만 적으세요."
+fen = "List only the verbs and resources needed."
+
+[[code]]
+id = "conf.gh-injection"
+in = ["yaml"]
+sev = "high"
+cwe = "CWE-94"
+conf = "medium"
+re = '''\$\{\{\s*github\.(?:event\.(?:issue|pull_request|comment|review|discussion|head_commit)\.[\w.]*(?:title|body|message|ref|label|name|email)|head_ref)\s*\}\}'''
+not = '^\s*(?:if|name|[A-Z_]+):'
+ko = "다른 사람이 쓴 글이 CI 명령에 들어감"
+en = "Text written by others reaches a CI command"
+fko = "값을 env로 넘긴 다음 \"$변수\"로 쓰세요."
+fen = "Pass it through env and use it as \"$VARIABLE\"."
+
+[[code]]
+id = "conf.gh-target"
+in = ["yaml"]
+sev = "medium"
+cwe = "CWE-829"
+conf = "low"
+re = '''^\s*-?\s*pull_request_target\b'''
+ko = "외부 기여가 비밀 값에 닿을 수 있는 CI 방아쇠"
+en = "CI trigger that can expose secrets to outside contributions"
+fko = "pull_request를 쓰거나, 받은 코드를 내려받아 실행하지 않는지 확인하세요."
+fen = "Use pull_request, or make sure the contributed code is never checked out and run."
+
+[[code]]
+id = "conf.gh-unpinned"
+in = ["yaml"]
+sev = "info"
+cwe = "CWE-1357"
+conf = "high"
+re = '''^\s*-?\s*uses:\s*(?!actions/|github/|\./|docker://)[\w.-]+/[\w./-]+@(?![0-9a-f]{40}\b)\S+'''
+ko = "외부 액션의 버전이 고정되지 않음"
+en = "Third-party action is not pinned"
+fko = "커밋 해시로 고정하세요."
+fen = "Pin it to a commit hash."
+
+[[code]]
+id = "conf.tf-open"
+in = ["tf"]
+sev = "high"
+cwe = "CWE-668"
+conf = "medium"
+re = '''(?:cidr_blocks|source_ranges|source_address_prefix|cidr_ipv4)\s*=\s*\[?\s*["'](?:0\.0\.0\.0/0|\*)["']'''
+ko = "인터넷 전체에 열린 방화벽 규칙"
+en = "Firewall rule open to the whole internet"
+fko = "나가는 규칙이나 공개 웹 포트가 아니라면 주소를 제한하세요."
+fen = "Unless it is outgoing traffic or a public web port, limit the addresses."
+
+[[code]]
+id = "conf.tf-public-bucket"
+in = ["tf"]
+sev = "high"
+cwe = "CWE-732"
+conf = "high"
+re = '''\bacl\s*=\s*["']public-read(?:-write)?["']|\b(?:block_public_acls|block_public_policy|restrict_public_buckets|ignore_public_acls)\s*=\s*false|["']allUsers["']'''
+ko = "저장소가 누구에게나 공개됨"
+en = "Storage is open to everyone"
+fko = "공개를 막고, 공개가 필요하면 CDN을 거치세요."
+fen = "Block public access; if it must be public, use a CDN."
+
+[[code]]
+id = "conf.tf-unencrypted"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-311"
+conf = "high"
+re = '''\b(?:encrypted|storage_encrypted|encrypt_at_rest|enable_https_traffic_only|https_traffic_only_enabled)\s*=\s*false'''
+ko = "저장하거나 보낼 때 암호화하지 않음"
+en = "Not encrypted at rest or in transit"
+fko = "암호화를 켜세요."
+fen = "Turn encryption on."
+
+[[code]]
+id = "conf.iam-wildcard"
+in = ["tf", "json"]
+sev = "high"
+cwe = "CWE-269"
+conf = "medium"
+re = '''["']?(?:Action|actions)["']?\s*[:=]\s*\[?\s*["']\*["']'''
+ko = "클라우드 권한이 모든 일을 허용함"
+en = "Cloud policy allows everything"
+fko = "필요한 작업과 자원만 허용하세요."
+fen = "Allow only the actions and resources needed."
+
+[[code]]
+id = "conf.nginx-tls"
+in = ["conf"]
+sev = "medium"
+cwe = "CWE-327"
+conf = "high"
+re = '''^\s*(?:ssl_protocols|SSLProtocol)\s+[^;#]*(?:SSLv[23]|TLSv1(?:\.1)?(?:[\s;]|$))'''
+not = '^\s*SSLProtocol\s+[^#]*-TLSv1\b'
+ko = "오래된 TLS 버전을 켬"
+en = "Old TLS versions enabled"
+fko = "ssl_protocols TLSv1.2 TLSv1.3;만 두세요."
+fen = "Keep only ssl_protocols TLSv1.2 TLSv1.3;."
+
+[[code]]
+id = "conf.nginx-autoindex"
+in = ["conf"]
+sev = "medium"
+cwe = "CWE-548"
+conf = "high"
+re = '''^\s*autoindex\s+on|^\s*Options\s+[^#\n]*(?:^|\s)\+?Indexes'''
+ko = "폴더 목록 보기를 켬"
+en = "Directory listing enabled"
+fko = "autoindex off, Options -Indexes로 바꾸세요."
+fen = "Use autoindex off or Options -Indexes."
+
+[[code]]
+id = "conf.android-debug"
+in = ["xml"]
+sev = "medium"
+cwe = "CWE-489"
+conf = "high"
+re = '''android:debuggable\s*=\s*"true"|android:usesCleartextTraffic\s*=\s*"true"|android:allowBackup\s*=\s*"true"'''
+ko = "Android 앱의 보호 설정이 꺼져 있음"
+en = "Android app protection turned off"
+fko = "배포판에서는 debuggable, usesCleartextTraffic, allowBackup을 false로 두세요."
+fen = "Set debuggable, usesCleartextTraffic and allowBackup to false for release."
+
+[[code]]
+id = "conf.aspnet-debug"
+in = ["xml"]
+sev = "medium"
+cwe = "CWE-489"
+conf = "high"
+re = '''(?i)<compilation[^>]*debug\s*=\s*"true"|<customErrors[^>]*mode\s*=\s*"Off"|validateRequest\s*=\s*"false"'''
+ko = "ASP.NET의 디버그나 자세한 오류가 켜져 있음"
+en = "ASP.NET debugging or detailed errors enabled"
+fko = "운영 환경의 web.config에서 끄세요."
+fen = "Turn them off in the production web.config."

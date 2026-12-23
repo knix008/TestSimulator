@@ -1,0 +1,23 @@
+nist-csf|world|host,network,web,source|NIST 사이버보안 프레임워크|NIST Cybersecurity Framework|2.0|https://www.nist.gov/cyberframework
+GV.OC|조직 상황|Organizational context|
+GV.RM|위험 관리 전략|Risk management strategy|
+GV.RR|역할, 책임, 권한|Roles, responsibilities and authorities|
+GV.PO|정책|Policy|
+GV.OV|감독|Oversight|
+GV.SC|공급망 위험 관리|Supply chain risk management|vuln.package,vuln.malicious,CWE-1357,CWE-829
+ID.AM|자산 관리|Asset management|
+ID.RA|위험 평가|Risk assessment|vuln.*
+ID.IM|개선|Improvement|
+PR.AA|신원 관리, 인증, 접근 통제|Identity management, authentication and access control|CWE-287,CWE-306,CWE-307,CWE-521,CWE-258,CWE-284,CWE-269,CWE-250,CWE-798,CWE-1392,CWE-732
+PR.AT|인식과 교육|Awareness and training|
+PR.DS|데이터 보안|Data security|tls.*,CWE-311,CWE-319,CWE-327,CWE-328,CWE-326,CWE-295,CWE-256
+PR.PS|플랫폼 보안|Platform security|host.updates-*,host.os-eol,host.auto-update-off,host.secureboot-off,host.service-risky,host.no-logging,CWE-489,CWE-79,CWE-89,CWE-78,CWE-22,CWE-502
+PR.IR|기술 인프라 복원력|Technology infrastructure resilience|host.firewall-off,net.*,conf.tf-open,host.listen-risky
+DE.CM|지속적 모니터링|Continuous monitoring|host.av-*
+DE.AE|이상 사건 분석|Adverse event analysis|host.log-small,host.time-sync
+RS.MA|사고 관리|Incident management|
+RS.AN|사고 분석|Incident analysis|
+RS.CO|사고 대응 보고와 소통|Incident reporting and communication|
+RS.MI|사고 완화|Incident mitigation|
+RC.RP|사고 복구 계획 실행|Recovery plan execution|
+RC.CO|사고 복구 소통|Recovery communication|

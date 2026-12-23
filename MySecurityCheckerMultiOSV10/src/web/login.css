@@ -1,0 +1,20 @@
+/* The web version's sign-in page. */
+:root { color-scheme: light dark; --bg: #e9eefb; --card: #fff; --text: #1d2433; --muted: #667085; --line: #d5dbe8; --accent: #3a6cf0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14171f; --card: #1e232e; --text: #e8ecf5; --muted: #9aa4b8; --line: #363d4c; --accent: #6f98ff; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; color: var(--text); background: radial-gradient(circle at 25% 15%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 55%), radial-gradient(circle at 80% 85%, color-mix(in srgb, #8b5cf6 30%, transparent), transparent 55%), var(--bg); }
+main { min-height: 100%; display: grid; place-items: center; padding: 20px; }
+form { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 30px 30px 28px; border-radius: 18px; background: color-mix(in srgb, var(--card) 92%, transparent); box-shadow: 0 24px 60px -20px rgba(20, 30, 70, .45); }
+img { align-self: center; }
+h1 { margin: 0; font-size: 22px; text-align: center; }
+.lead { margin: 0 0 4px; color: var(--muted); text-align: center; }
+label { display: flex; flex-direction: column; gap: 4px; }
+label[hidden] { display: none; }
+label span { color: var(--muted); font-size: 13px; }
+input { height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--text); font: inherit; }
+input[hidden] { display: none; }
+input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent); border-color: var(--accent); }
+.wrong { margin: 0; min-height: 21px; color: #e5484d; }
+button { height: 40px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }

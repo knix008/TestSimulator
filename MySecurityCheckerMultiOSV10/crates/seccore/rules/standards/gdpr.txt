@@ -1,0 +1,9 @@
+gdpr|world|host,network,web,source|GDPR (기술적 조치 관련 조항)|GDPR (articles on technical measures)|2016/679|https://eur-lex.europa.eu/eli/reg/2016/679/oj
+Art. 5(1)(f)|무결성과 기밀성|Integrity and confidentiality|web.exposed-*,net.db-exposed,net.*-open,secret.*
+Art. 25|설계와 기본 설정에 의한 보호|Data protection by design and by default|CWE-1188,web.referrer,web.cookie-*
+Art. 32(1)(a)|가명 처리와 암호화|Pseudonymisation and encryption|tls.*,CWE-311,CWE-319,CWE-327,CWE-328,web.no-https
+Art. 32(1)(b)|지속적인 기밀성·무결성·가용성|Ongoing confidentiality, integrity and availability|host.firewall-off,host.av-*,host.updates-*,vuln.*
+Art. 32(1)(c)|사고 뒤 복구|Restoring after an incident|
+Art. 32(1)(d)|정기적인 시험과 평가|Regular testing and evaluation|
+Art. 33|감독 기관에 침해 통지|Breach notification to the authority|
+Art. 35|영향 평가|Impact assessment|
