@@ -6,7 +6,7 @@ import { PRINT_CSS } from "../core/print-style.js";
 import { CUSTOM_THEME_ID, DARK_THEMES, LIGHT_THEMES, applyThemeVars, sanitizeCustomTheme, themeColors, themeVars } from "../core/themes.js";
 import { DEFAULT_SETTINGS, ORDERS, PER_SITE, REFRESH_MINUTES } from "../core/settings.js";
 import { CITIES } from "../today/info.js";
-import { AREAS, NEWS_AREAS, SITES } from "../today/sites.js";
+import { AREAS, NEWS_GROUPS, SITES } from "../today/sites.js";
 import { esc } from "./html.js";
 import { icon } from "./icons.js";
 import { keepsOneWindow, placeBeside, popupKey } from "./menu-layout.js";
@@ -232,7 +232,7 @@ export function buildPrintSpec(t, draft, model) {
     labels: { prev: t("print.pagePrev"), next: t("print.pageNext") },
     rows: [
       { kind: "static", id: "whatHead", label: t("print.what"), value: "" },
-      { kind: "check-grid", id: "sections", columns: 2, options: draft.areas.map((area) => ({ id: `section-${area}`, label: t(`area.${area}`), checked: draft.sections.includes(area) })) },
+      { kind: "check-grid", id: "sections", columns: 4, small: true, options: draft.areas.map((area) => ({ id: `section-${area}`, label: t(`area.${area}`), checked: draft.sections.includes(area) })) },
       { kind: "select", id: "count", setup: true, label: t("print.count"), value: String(draft.count), options: PRINT_COUNTS.map((value) => ({ value: String(value), label: value ? t("field.perSiteValue", { n: value }) : t("print.countAll") })) },
       { kind: "static", id: "paperHead", label: t("print.paperHead"), value: "" },
       { kind: "select", id: "paper", setup: true, label: t("print.paper"), value: setup.paper, options: PAPERS.map((value) => ({ value, label: value })) },
@@ -641,6 +641,14 @@ export function wirePopup(el, spec, handlers = {}) {
       void handlers.immediate?.({ type: "filter", area: chip.dataset.area, site: chip.dataset.site, popupId: spec.popupId });
       return;
     }
+    const group = event.target.closest("[data-show-group]");
+    if (group) {
+      el.querySelectorAll("[data-show-group]").forEach((button) => button.setAttribute("aria-pressed", String(button === group)));
+      el.querySelectorAll("[data-site-group]").forEach((table) => {
+        table.hidden = table.dataset.siteGroup !== group.dataset.showGroup;
+      });
+      return;
+    }
     const line = event.target.closest("[data-toggle-line]");
     if (line) {
       toggleLine(el, line.dataset.toggleLine);
@@ -965,20 +973,21 @@ function areaRows(model) {
   const hidden = model.values.board.hidden || [];
   return [
     { kind: "hint", id: "areasHint", text: t("field.areasHint"), on: "areas:on", off: "areas:off", onLabel: t("btn.allOn"), offLabel: t("btn.allOff") },
-    { kind: "check-grid", id: "areas", columns: 4, tall: true, options: AREAS.map((area) => ({ id: `area-${area.id}`, icon: area.icon, label: t(`area.${area.id}`), checked: !hidden.includes(area.id) })) },
+    { kind: "check-grid", id: "areas", columns: 5, tall: true, options: AREAS.map((area) => ({ id: `area-${area.id}`, icon: area.icon, label: t(`area.${area.id}`), checked: !hidden.includes(area.id) })) },
   ];
 }
 
-/** Sites down the side, areas across the top: one box for each pair a site covers. */
+/** For each group of areas a table: sites down the side, areas across the top, a box for each pair. */
 function siteRows(model) {
   const t = model.t;
   return [
     { kind: "hint", id: "sitesHint", text: t("field.sitesHint"), on: "sites:on", off: "sites:off", onLabel: t("btn.allOn"), offLabel: t("btn.allOff") },
+    { kind: "group-tabs", id: "siteGroup", options: NEWS_GROUPS.map(([group]) => ({ value: group, label: t(`group.${group}`) })) },
     {
-      kind: "site-table",
+      kind: "site-tables",
       id: "sites",
       off: model.values.board.off || {},
-      areas: NEWS_AREAS.map((area) => ({ id: area, label: t(`short.${area}`), title: `${t(`area.${area}`)} — ${t("tip.areaColumn")}` })),
+      groups: NEWS_GROUPS.map(([group, areas]) => ({ id: group, areas: areas.map((area) => ({ id: area, label: t(`area.${area}`), title: `${t(`area.${area}`)} — ${t("tip.areaColumn")}` })) })),
       sites: SITES.map((site) => ({ id: site.id, name: site.name[model.language === "en" ? "en" : "ko"], color: site.color, covers: Object.keys(site.areas) })),
       rowTip: t("tip.siteRow"),
     },
@@ -988,7 +997,7 @@ function siteRows(model) {
 /** A line's boxes are all switched on, or all off when every one was already on. */
 function toggleLine(el, line) {
   const [scope, id] = line.split(":");
-  const boxes = [...el.querySelectorAll({ areas: '[data-field^="area-"]', sites: '[data-field^="site-"]', site: `[data-site-row="${id}"] input`, area: `input[data-area-column="${id}"]` }[scope])];
+  const boxes = [...el.querySelectorAll({ areas: '[data-field^="area-"]', sites: '[data-field^="site-"]', site: `[data-site-group]:not([hidden]) [data-site-row="${id}"] input`, area: `input[data-area-column="${id}"]` }[scope])];
   const on = id === "on" ? true : id === "off" ? false : !boxes.every((box) => box.checked);
   for (const box of boxes) box.checked = on;
 }
@@ -1317,24 +1326,34 @@ function renderRow(row) {
     return `<div class="hint-row" data-row="${esc(row.id)}" data-fit-height="${HINT_HEIGHT}" style="height:${HINT_HEIGHT}px"><p>${esc(row.text)}</p>${all(row.on, row.onLabel)}${all(row.off, row.offLabel)}</div>`;
   }
   if (row.kind === "check-grid") {
-    const line = row.tall ? 44 : 26;
-    const height = Math.ceil(row.options.length / row.columns) * (line + 6) - 6;
+    const line = row.tall ? 44 : 24;
+    const gap = row.small ? 2 : 6;
+    const height = Math.ceil(row.options.length / row.columns) * (line + gap) - gap;
     const boxes = row.options.map((option) => `<label class="check-cell" title="${esc(option.label)}"><input type="checkbox" data-field="${esc(option.id)}"${option.checked ? " checked" : ""}>${option.icon ? icon(option.icon, { colorful: true }) : ""}<span>${esc(option.label)}</span></label>`);
-    return `<div class="check-grid${row.tall ? " is-tall" : ""}" data-row="${esc(row.id)}" data-fit-height="${height}" style="grid-template-columns:repeat(${row.columns},minmax(0,1fr));grid-auto-rows:${line}px;height:${height}px">${boxes.join("")}</div>`;
+    return `<div class="check-grid${row.tall ? " is-tall" : ""}${row.small ? " is-small" : ""}" data-row="${esc(row.id)}" data-fit-height="${height}" style="grid-template-columns:repeat(${row.columns},minmax(0,1fr));grid-auto-rows:${line}px;height:${height}px">${boxes.join("")}</div>`;
   }
-  if (row.kind === "site-table") {
-    const height = SITE_HEAD + row.sites.length * SITE_LINE;
-    const columns = `grid-template-columns:150px repeat(${row.areas.length},minmax(0,1fr))`;
-    const head = row.areas.map((area) => `<button type="button" class="site-column" data-toggle-line="area:${area.id}" data-gui="popup-button" title="${esc(area.title)}">${esc(area.label)}</button>`).join("");
-    const lines = row.sites.map((site) => {
-      const cells = row.areas.map((area) =>
-        site.covers.includes(area.id)
-          ? `<label class="site-cell" title="${esc(`${site.name} · ${area.label}`)}"><input type="checkbox" data-field="site-${area.id}-${site.id}" data-area-column="${area.id}"${row.off[area.id]?.includes(site.id) ? "" : " checked"}></label>`
-          : `<span class="site-cell"></span>`,
-      );
-      return `<div class="site-line" data-site-row="${site.id}" style="${columns}"><button type="button" class="site-name" data-toggle-line="site:${site.id}" data-gui="popup-button" title="${esc(`${site.name} — ${row.rowTip}`)}"><i style="background:${esc(site.color)}"></i><span>${esc(site.name)}</span></button>${cells.join("")}</div>`;
-    });
-    return `<div class="site-table" data-row="${esc(row.id)}" data-gui="site-table" data-fit-height="${height}" style="height:${height}px"><div class="site-line site-head" style="${columns}"><span></span>${head}</div>${lines.join("")}</div>`;
+  if (row.kind === "group-tabs") {
+    const buttons = row.options.map((option, index) => `<button type="button" class="seg-btn" data-show-group="${esc(option.value)}" data-gui="popup-button" title="${esc(option.label)}" aria-pressed="${index === 0}"><span>${esc(option.label)}</span></button>`).join("");
+    return `<div class="segmented group-tabs" data-row="${esc(row.id)}" data-fit-height="32" role="group">${buttons}</div>`;
+  }
+  if (row.kind === "site-tables") {
+    // One height for every group, so switching between them moves nothing.
+    const sitesOf = (group) => row.sites.filter((site) => group.areas.some((area) => site.covers.includes(area.id)));
+    const height = SITE_HEAD + Math.max(...row.groups.map((group) => sitesOf(group).length)) * SITE_LINE;
+    const table = (group, index) => {
+      const columns = `grid-template-columns:150px repeat(${group.areas.length},minmax(0,1fr))`;
+      const head = group.areas.map((area) => `<button type="button" class="site-column" data-toggle-line="area:${area.id}" data-gui="popup-button" title="${esc(area.title)}">${esc(area.label)}</button>`).join("");
+      const lines = sitesOf(group).map((site) => {
+        const cells = group.areas.map((area) =>
+          site.covers.includes(area.id)
+            ? `<label class="site-cell" title="${esc(`${site.name} · ${area.label}`)}"><input type="checkbox" data-field="site-${area.id}-${site.id}" data-area-column="${area.id}"${row.off[area.id]?.includes(site.id) ? "" : " checked"}></label>`
+            : `<span class="site-cell"></span>`,
+        );
+        return `<div class="site-line" data-site-row="${site.id}" style="${columns}"><button type="button" class="site-name" data-toggle-line="site:${site.id}" data-gui="popup-button" title="${esc(`${site.name} — ${row.rowTip}`)}"><i style="background:${esc(site.color)}"></i><span>${esc(site.name)}</span></button>${cells.join("")}</div>`;
+      });
+      return `<div data-site-group="${esc(group.id)}"${index ? " hidden" : ""}><div class="site-line site-head" style="${columns}"><span></span>${head}</div>${lines.join("")}</div>`;
+    };
+    return `<div class="site-table" data-row="${esc(row.id)}" data-gui="site-table" data-fit-height="${height}" style="height:${height}px">${row.groups.map(table).join("")}</div>`;
   }
   if (row.kind === "font-pair") {
     const options = (list, value) =>

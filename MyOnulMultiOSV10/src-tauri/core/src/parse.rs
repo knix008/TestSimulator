@@ -104,8 +104,8 @@ pub fn parse_time(raw: &str, now: i64) -> Option<i64> {
   if text.starts_with("방금") || text.to_ascii_lowercase().starts_with("just now") {
     return Some(now);
   }
-  // Naver's own answers carry Korean time without saying so.
-  let local = if pattern!(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$").is_match(&text) { format!("{text}+09:00") } else { text.clone() };
+  // Naver's own answers and some Korean feeds carry Korean time without saying so.
+  let local = if pattern!(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}$").is_match(&text) { format!("{}+09:00", text.replace(' ', "T")) } else { text.clone() };
   if let Ok(time) = DateTime::parse_from_rfc3339(&local) {
     return Some(time.timestamp_millis());
   }
@@ -467,6 +467,7 @@ mod tests {
   fn times() {
     assert_eq!(parse_time("3 hours ago", now()), Some(now() - 3 * 3_600_000));
     assert_eq!(parse_time("방금 전", now()), Some(now()));
+    assert_eq!(parse_time("2026-12-23 07:00:00", now()), Some(utc(2026, 12, 22, 22, 0)));
     assert_eq!(parse_time("nonsense", now()), None);
     assert_eq!(parse_time("", now()), None);
     assert_eq!(parse_time("Wed, 23 Dec 2026 08:22:00 +09:00", now()), Some(utc(2026, 12, 22, 23, 22)));

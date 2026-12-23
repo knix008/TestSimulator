@@ -6,7 +6,7 @@ import { DICT, dictionaryKeys } from "../../src/core/i18n.js";
 import { buildPrintModel } from "../../src/core/print-model.js";
 import { DEFAULT_SETTINGS, boardSites, sanitizeBoard, sanitizeSettings, shownAreas, windowLabel } from "../../src/core/settings.js";
 import { comingDays, dateFacts, dustGrade, lunarDate } from "../../src/today/info.js";
-import { AREAS, AREA_IDS, NEWS_AREAS, SITES, SITE_IDS, sitesFor } from "../../src/today/sites.js";
+import { AREAS, AREA_IDS, NEWS_AREAS, NEWS_GROUPS, SITES, SITE_IDS, sitesFor } from "../../src/today/sites.js";
 import { loadThroughServer } from "../../src/platform/web.js";
 import { knownIcons, icon } from "../../src/ui/icons.js";
 import { buildMenuItems } from "../../src/ui/menus.js";
@@ -24,6 +24,8 @@ export function registerLogic(h) {
     for (const area of NEWS_AREAS) assert.ok(sitesFor(area).length >= 2, area);
     for (const site of SITES) for (const area of Object.keys(site.areas)) assert.ok(NEWS_AREAS.includes(area), `${site.id} ${area}`);
     assert.equal(new Set(AREA_IDS).size, AREAS.length);
+    assert.deepEqual(NEWS_GROUPS.flatMap(([, areas]) => areas).sort(), [...NEWS_AREAS].sort(), "every news area is in one group");
+    for (const area of ["tech", "ai", "world", "america", "asia", "europe", "mideast"]) assert.ok(NEWS_AREAS.includes(area), area);
     assert.equal(new Set(SITE_IDS).size, SITES.length);
   });
 
@@ -62,7 +64,7 @@ export function registerLogic(h) {
   });
 
   h.test("no row of the grid is partly empty, at any width", () => {
-    for (let count = 1; count <= 16; count += 1) {
+    for (let count = 1; count <= AREAS.length; count += 1) {
       for (const width of [280, 700, 1100, 1900, 3400]) {
         const { columns, spans } = gridSpans(count, width);
         assert.equal(spans.length, count);
@@ -119,7 +121,7 @@ export function registerLogic(h) {
     const files = fs.readdirSync(new URL("../../src", import.meta.url), { recursive: true }).filter((file) => file.endsWith(".js") && !file.endsWith("i18n.js"));
     const source = files.map((file) => read(`src/${file.replace(/\\/g, "/")}`)).join("\n");
     for (const [, key] of source.matchAll(/\bt\(\s*"([a-z]\w*\.[\w.]+)"/g)) assert.ok(keys.includes(key), `missing text ${key}`);
-    const built = ["area.", "short.", "weather.", "dust.", "refresh.", "order.", "font.", "theme.", "print.at", "cmd."];
+    const built = ["area.", "group.", "weather.", "dust.", "refresh.", "order.", "font.", "theme.", "print.at", "cmd."];
     for (const key of keys) assert.ok(source.includes(`"${key}"`) || built.some((prefix) => key.startsWith(prefix)), `unused text ${key}`);
   });
 
@@ -136,7 +138,7 @@ export function registerLogic(h) {
   });
 
   h.test("a window is named by its first areas", () => {
-    assert.equal(windowLabel({ hidden: ["date", "weather"] }, "ko", 0, (id) => id), "1. top, rank 외 12");
+    assert.equal(windowLabel({ hidden: ["date", "weather"] }, "ko", 0, (id) => id), `1. top, rank 외 ${AREA_IDS.length - 4}`);
     assert.equal(windowLabel({ hidden: AREA_IDS.slice(1) }, "en", 1, (id) => id), "2. date");
   });
 

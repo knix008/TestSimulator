@@ -39,6 +39,8 @@ const TOAST_MS = 2600;
 const TICK_MS = 60_000;
 /** A card that could not be read is tried again this much later. */
 const RETRY_MS = 3 * 60_000;
+/** Cards this far outside the window are drawn already, so scrolling meets no empty ones. */
+const NEAR = "500px";
 /** Room a scrollbar takes from the cards, at most. */
 const SCROLLBAR = 18;
 /** "5 min ago" is brought up to date this often between readings. */
@@ -72,6 +74,9 @@ class TodayApp {
     this.filters = {};
     /** How many headlines each card has drawn; more are drawn as it is scrolled. */
     this.shown = {};
+    /** The cards on screen or close to it. The others are empty frames until they come near. */
+    this.near = new Set();
+    this.listTop = {};
     /** One area alone in this window. */
     this.focus = "";
     /** Links opened lately: their headlines are dimmed. */
@@ -148,6 +153,9 @@ class TodayApp {
       });
       this.sizeObserver.observe(this.content);
     }
+    if (typeof IntersectionObserver === "function") {
+      this.nearObserver = new IntersectionObserver((changes) => changes.forEach((change) => this.setNear(change.target.dataset.section, change.isIntersecting)), { root: this.content, rootMargin: NEAR });
+    }
     this.applyAll();
     this.platform.onMenuCommand?.((id) => this.run(id));
     this.platform.onRequestClose?.(() => this.requestClose());
@@ -215,6 +223,7 @@ class TodayApp {
     this.detachDrag?.();
     this.popups?.closeAll();
     this.sizeObserver?.disconnect();
+    this.nearObserver?.disconnect();
     this.closeMenu();
     this.unbind?.();
     if (this.onWindowError) window.removeEventListener("error", this.onWindowError);
@@ -607,8 +616,10 @@ class TodayApp {
     if (this.focus && !areas.includes(this.focus)) this.focus = "";
     const kept = this.keepScroll();
     const layout = this.focus ? null : this.shownLayout();
-    this.content.innerHTML = renderBoard({ areas, entries: this.entries, layout, extent: layout ? layoutExtent(layout) : null, focus: this.focus }, { ...this.view(), shown: this.shown });
+    this.content.innerHTML = renderBoard({ areas, entries: this.entries, layout, extent: layout ? layoutExtent(layout) : null, focus: this.focus }, { ...this.view(), shown: this.shown, isFar: (area) => this.isFar(area) });
     this.content.dataset.view = this.focus ? "focus" : layout ? "free" : "grid";
+    this.nearObserver?.disconnect();
+    for (const card of this.content.querySelectorAll("[data-gui='card']")) this.nearObserver?.observe(card);
     this.gridWidth = 0;
     this.spreadGrid();
     this.applyCardFonts();
@@ -674,22 +685,46 @@ class TodayApp {
     return this.content.querySelector(`[data-gui='card'][data-section="${area}"]`);
   }
 
+  isFar(area) {
+    return Boolean(this.nearObserver) && !this.focus && !this.near.has(area);
+  }
+
+  /** A card came near the window and is drawn, or left it and gives its rows and pictures back. */
+  setNear(area, near) {
+    if (this.destroyed || near === this.near.has(area)) return;
+    if (near) {
+      this.near.add(area);
+      this.drawBody(area, this.listTop[area] || 0);
+      return;
+    }
+    const body = this.cardOf(area)?.querySelector("[data-gui='panel']");
+    // A card alone in the window, or one being dragged, is on screen whatever the notice says.
+    if (!body || this.focus || this.cardDrag?.section === area) return;
+    this.near.delete(area);
+    this.listTop[area] = body.querySelector("[data-gui='rows']")?.scrollTop || 0;
+    body.innerHTML = "";
+  }
+
+  /** Fills a card, with its list scrolled to `top`. */
+  drawBody(area, top) {
+    const body = this.cardOf(area)?.querySelector("[data-gui='panel']");
+    if (!body || this.isFar(area)) return;
+    const left = body.querySelector("[data-gui='chips']")?.scrollLeft || 0;
+    body.innerHTML = renderAreaBody(area, this.entries[area], { ...this.view(), shown: this.shown });
+    this.markOpened(body);
+    const [rows, chips] = [body.querySelector("[data-gui='rows']"), body.querySelector("[data-gui='chips']")];
+    if (rows) rows.scrollTop = top;
+    if (chips) chips.scrollLeft = left;
+    if (this.entries[area]?.kind === "news") this.fillRows(area);
+  }
+
   /** New content for one area: its card here, and its own window if one is open. */
   updateArea(area, { toTop = false } = {}) {
     if (this.destroyed) return;
     const view = this.view();
     if (toTop) delete this.shown[area];
-    const body = this.cardOf(area)?.querySelector("[data-gui='panel']");
-    if (body) {
-      const top = toTop ? 0 : body.querySelector("[data-gui='rows']")?.scrollTop || 0;
-      const left = body.querySelector("[data-gui='chips']")?.scrollLeft || 0;
-      body.innerHTML = renderAreaBody(area, this.entries[area], { ...view, shown: this.shown });
-      this.markOpened(body);
-      const [rows, chips] = [body.querySelector("[data-gui='rows']"), body.querySelector("[data-gui='chips']")];
-      if (rows) rows.scrollTop = top;
-      if (chips) chips.scrollLeft = left;
-      if (this.entries[area]?.kind === "news") this.fillRows(area);
-    }
+    if (toTop) this.listTop[area] = 0;
+    this.drawBody(area, toTop ? 0 : this.cardOf(area)?.querySelector("[data-gui='rows']")?.scrollTop || 0);
     this.updateNote(area);
     if (this.panelIsOpen(area)) this.updatePanel(area, { markup: renderAreaBody(area, this.entries[area], view), note: areaNote(area, this.entries[area], view), toTop });
   }

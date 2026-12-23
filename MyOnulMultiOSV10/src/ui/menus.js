@@ -101,6 +101,7 @@ export function buildTrayColumn(entries) {
   menu.style.alignItems = "stretch";
   menu.style.textAlign = "left";
   menu.setAttribute("role", "menu");
+  if ((entries || []).length > 16) menu.classList.add("is-wide");
   for (const entry of entries || []) {
     if (entry.type === "separator") {
       const line = document.createElement("div");

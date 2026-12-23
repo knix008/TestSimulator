@@ -35,6 +35,8 @@ pub struct City {
 #[derive(Debug, Deserialize)]
 pub struct Market {
   pub symbol: String,
+  /// The card it is on: "markets" or "rates".
+  pub group: String,
   #[serde(default = "one")]
   pub times: f64,
 }
@@ -67,11 +69,23 @@ impl Catalog {
 }
 
 impl Coverage {
-  /// The addresses in the edition of the reader's language.
+  /// The addresses in the edition of the reader's language, with its words to look for.
   pub fn addresses(&self, language: &str) -> Vec<String> {
     let edition = if language == "en" { "hl=en-US&gl=US&ceid=US:en" } else { "hl=ko&gl=KR&ceid=KR:ko" };
-    self.urls.iter().map(|url| url.replace("{edition}", edition)).collect()
+    let words = |url: &str| match url.split_once('{').and_then(|(head, rest)| Some((head, rest.split_once('}')?))) {
+      Some((head, (words, tail))) => {
+        let (korean, english) = words.split_once('|').unwrap_or((words, words));
+        format!("{head}{}{tail}", encode(if language == "en" { english } else { korean }))
+      }
+      None => url.to_string(),
+    };
+    self.urls.iter().map(|url| words(&url.replace("{edition}", edition))).collect()
   }
+}
+
+/// Text as it stands in an address.
+pub fn encode(text: &str) -> String {
+  url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>().replace('+', "%20")
 }
 
 pub fn catalog() -> &'static Catalog {
@@ -98,6 +112,13 @@ mod tests {
   }
 
   #[test]
+  fn searches_use_the_words_of_the_language() {
+    let ai = &catalog().site("google").unwrap().areas["ai"];
+    assert_eq!(ai.addresses("en"), ["https://news.google.com/rss/search?q=artificial%20intelligence%20when%3A1d&hl=en-US&gl=US&ceid=US:en"]);
+    assert!(ai.addresses("ko")[0].contains("q=%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5%20OR%20") && !ai.addresses("ko")[0].contains('{'));
+  }
+
+  #[test]
   fn every_address_is_on_a_known_site_and_every_known_site_is_used() {
     let mut hosts = Vec::new();
     for site in &catalog().sites {
@@ -111,7 +132,7 @@ mod tests {
         }
       }
     }
-    for area in ["weather", "trends", "markets", "books", "history"] {
+    for area in ["weather", "trends", "rates", "markets", "books", "history", "trivia"] {
       for language in ["ko", "en"] {
         for url in crate::info::addresses(area, language, "seoul", 0) {
           assert!(is_known_site(&url), "{url}");

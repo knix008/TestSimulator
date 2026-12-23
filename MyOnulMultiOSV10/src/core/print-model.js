@@ -78,7 +78,7 @@ function infoLines(area, entry, ctx) {
     ];
   }
   const rows = data.rows || [];
-  if (area === "markets") {
+  if (area === "markets" || area === "rates") {
     return rows.map((row) => {
       const market = MARKETS.find((item) => item.symbol === row.symbol);
       const price = row.price.toLocaleString(locale, { minimumFractionDigits: market.digits, maximumFractionDigits: market.digits });
@@ -89,13 +89,14 @@ function infoLines(area, entry, ctx) {
   if (area === "trends") return rows.map((row, index) => line(`${index + 1}.`, row.story ? `${row.word} — ${row.story}` : row.word, row.source, row.url));
   if (area === "books") return rows.map((row, index) => line(`${row.rank || index + 1}.`, row.title, [row.author, row.publisher].filter(Boolean).join(" · "), row.url));
   if (area === "history") return rows.map((row) => line(row.year < 0 ? t("history.bc", { n: -row.year }) : t("history.year", { n: row.year }), row.text));
+  if (area === "trivia") return rows.map((row, index) => line(`${index + 1}.`, row.text, "", row.url));
   return [];
 }
 
 function areaLines(area, entry, ctx, count) {
   if (entry?.kind !== "news") {
     const lines = infoLines(area, entry, ctx);
-    return count && ["trends", "books", "history"].includes(area) ? lines.slice(0, count) : lines;
+    return count && ["trends", "books", "history", "trivia"].includes(area) ? lines.slice(0, count) : lines;
   }
   const items = count ? entry.items.slice(0, count) : entry.items;
   return items.map((item, index) => line(`${index + 1}.`, item.title, [item.source || siteName(item.site, ctx.language), agoText(item.time, ctx)].filter(Boolean).join(" · "), item.url));

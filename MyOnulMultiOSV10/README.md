@@ -1,6 +1,6 @@
 # MyOnul 1.0.0
 
-MyOnul ("my today") puts today on one screen: headlines from Naver, Daum and 15 other sites, sorted into areas, with the date, weather, trending searches, markets, bestselling books and this day in history. Each area is a card.
+MyOnul ("my today") puts today on one screen: headlines from Naver, Daum and 21 other sites, sorted into areas, with the date, weather, trending searches, markets, bestselling books and this day in history. Each area is a card.
 
 It runs in four places:
 
@@ -11,21 +11,22 @@ Author: SHKWON (<knix008@naver.com>)
 
 ## Areas and sites
 
-News areas: top stories, most read, politics, economy, society, world, life & culture, tech & science, sports, entertainment.
+| Group | News areas |
+| --- | --- |
+| Main | top stories, most read |
+| Politics & society | politics, North Korea, society, regions, education, opinion |
+| Economy | economy, stocks, real estate |
+| World | world, Americas, Asia, Europe, Middle East & Africa |
+| Technology | IT, AI, science, games, cars |
+| Life | life & culture, health, travel & food, climate, sports, entertainment |
 
-Information areas: today (lunar date, days ahead), weather and fine dust, trending searches, markets, bestselling books, on this day.
+Information areas: today (lunar date, days ahead), weather and fine dust, exchange rates, markets, bestselling books, trending searches, on this day, did you know.
 
 Every area and every site is on to begin with. Settings turns areas on and off for a window, and sites on and off for each area.
 
-| Site | Areas | Read from |
-| --- | --- | --- |
-| Naver | all ten | news pages, sports and entertainment answers |
-| Daum | all but most read and sports | news pages |
-| Google News | seven | RSS |
-| Nate | most read, sports, entertainment | ranking pages |
-| Yonhap, SBS, JTBC, Chosun, Dong-A, Hankyoreh, Kyunghyang, Maeil Business, Korea Economic, ETNews, ZDNet Korea, BBC, New York Times | where the site has the section | RSS |
+The sites are Naver, Daum, Google News, Nate, Yonhap, SBS, JTBC, Chosun, Dong-A, Hankyoreh, Kyunghyang, Maeil Business, Korea Economic, ETNews, ZDNet Korea, AI Times, AI News Korea, Inven, GameMeca, Health Chosun, BBC, New York Times and TechCrunch. Which of them cover which area is in `src/today/catalog.js`. Naver, Daum and Nate are read from their pages, the others from their feeds.
 
-Weather comes from Open-Meteo, trends from Google Trends, markets from Yahoo Finance, books from YES24, and history from Wikipedia.
+Weather comes from Open-Meteo, trends from Google Trends, markets and exchange rates from Yahoo Finance, books from YES24, and history and the daily facts from Wikipedia.
 
 Daum's sports pages are drawn by script and offer no list that can be read, so Daum is missing from the sports area.
 

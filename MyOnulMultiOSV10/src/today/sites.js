@@ -5,6 +5,9 @@ export const AREAS = catalog.areas;
 export const AREA_IDS = AREAS.map((area) => area.id);
 export const NEWS_AREAS = AREAS.filter((area) => area.kind === "news").map((area) => area.id);
 
+/** The news areas by the group they are shown under in Settings: [[group, [area, …]], …]. */
+export const NEWS_GROUPS = [...new Set(AREAS.map((area) => area.group).filter(Boolean))].map((group) => [group, AREAS.filter((area) => area.group === group).map((area) => area.id)]);
+
 export const SITES = catalog.sites;
 export const SITE_IDS = SITES.map((site) => site.id);
 

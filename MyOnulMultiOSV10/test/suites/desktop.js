@@ -139,7 +139,7 @@ export function registerDesktop(h) {
   });
 
   h.test("a card draws a few headlines, and the rest as it is scrolled", async () => {
-    const area = await main.eval(`Object.keys(${app}.entries).find((id) => (${app}.entries[id].items || []).length > 30 && document.querySelector('[data-section=' + id + ']')) || ''`);
+    const area = await main.eval(`(${app}.entries.top?.items || []).length > 30 ? 'top' : ''`);
     // Without a network there is nothing to scroll.
     if (!area) return;
     const count = () => main.eval(`document.querySelectorAll('[data-section=${area}] .news-row').length`);
@@ -149,6 +149,18 @@ export function registerDesktop(h) {
       await main.eval(`(() => { const rows = document.querySelector('[data-section=${area}] .news-rows'); rows.scrollTop = rows.scrollHeight; })()`);
       return (await count()) === total;
     }, { what: "every headline" });
+  });
+
+  h.test("only the cards near the window are drawn, and the others when they come near", async () => {
+    const drawn = () => main.eval("[...document.querySelectorAll('[data-gui=card]')].filter((el) => el.querySelector('[data-gui=panel]').childElementCount).map((el) => el.dataset.section)");
+    const first = await drawn();
+    assert.ok(first.includes("top") && !first.includes("trivia") && first.length < AREA_IDS.length, first.join());
+    await main.eval("document.querySelector('#content').scrollTop = 1e6");
+    await waitFor(async () => (await drawn()).includes("trivia"), { what: "the last card" });
+    assert.ok(!(await drawn()).includes("top"), "the first ones gave their room back");
+    await main.eval("document.querySelector('#content').scrollTop = 0");
+    await waitFor(async () => (await drawn()).includes("top"), { what: "the first cards again" });
+    assert.ok((await main.eval("document.querySelectorAll('[data-section=top] .news-row').length")) > 0);
   });
 
   h.test("reading again does not pile up memory", async () => {

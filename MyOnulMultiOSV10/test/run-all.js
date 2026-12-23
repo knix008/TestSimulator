@@ -2,6 +2,11 @@ import fs from "node:fs";
 import { JSDOM } from "jsdom";
 import { createReporter } from "./reporter.js";
 
+// Node makes its WebSocket when it is first asked for, from the Event it finds then. The
+// desktop tests need one made from Node's own, so it is asked for before jsdom's goes in.
+void globalThis.WebSocket;
+void globalThis.MessageEvent;
+
 const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
   url: "http://127.0.0.1/",
   pretendToBeVisual: true,

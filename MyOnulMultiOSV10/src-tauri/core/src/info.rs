@@ -2,20 +2,23 @@
 //! the pages it reads (`addresses`) and what it makes of them (`read`). The date card needs
 //! no network; the page works it out by itself.
 
-use crate::catalog::catalog;
+use crate::catalog::{catalog, encode, Market};
 use crate::parse::{blocks, image_url, parse_time, plain_text, tag, web_url};
-use chrono::{Datelike, Local, TimeZone};
+use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use scraper::{ElementRef, Html, Selector};
 use serde_json::{json, Value};
 
-fn encode(text: &str) -> String {
-  url::form_urlencoded::byte_serialize(text.as_bytes()).collect::<String>().replace('+', "%20")
+/// The day where the reader is.
+fn local_day(now: i64) -> NaiveDate {
+  Local.timestamp_millis_opt(now).single().map_or(NaiveDate::MIN, |time| time.date_naive())
 }
 
-/// The month and day where the reader is.
-fn local_day(now: i64) -> (u32, u32) {
-  Local.timestamp_millis_opt(now).single().map_or((1, 1), |day| (day.month(), day.day()))
+fn markets(area: &str) -> impl Iterator<Item = &'static Market> + '_ {
+  catalog().markets.iter().filter(move |market| market.group == area)
 }
+
+/// The Korean Wikipedia keeps its "Did you know" lines by year.
+const TRIVIA_YEARS: std::ops::RangeInclusive<i32> = 2005..=2025;
 
 pub fn addresses(area: &str, language: &str, city: &str, now: i64) -> Vec<String> {
   match area {
@@ -28,14 +31,24 @@ pub fn addresses(area: &str, language: &str, city: &str, now: i64) -> Vec<String
       ]
     }
     "trends" => vec![format!("https://trends.google.com/trending/rss?geo={}", if language == "en" { "US" } else { "KR" })],
-    "markets" => catalog().markets.iter().map(|market| format!("https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5d&interval=1d", encode(&market.symbol))).collect(),
+    "markets" | "rates" => markets(area).map(|market| format!("https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5d&interval=1d", encode(&market.symbol))).collect(),
     "books" => vec!["https://www.yes24.com/Product/Category/BestSeller?categoryNumber=001".into()],
     "history" => {
-      let (month, day) = local_day(now);
+      let today = local_day(now);
+      let (month, day) = (today.month(), today.day());
       vec![if language == "en" {
         format!("https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/{month:02}/{day:02}")
       } else {
         format!("https://ko.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&redirects=1&titles={}", encode(&format!("{month}월 {day}일")))
+      }]
+    }
+    "trivia" => {
+      let today = local_day(now);
+      vec![if language == "en" {
+        format!("https://en.wikipedia.org/api/rest_v1/feed/featured/{}", today.format("%Y/%m/%d"))
+      } else {
+        let pages: Vec<String> = TRIVIA_YEARS.map(|year| format!("위키백과:알고 계십니까/역사/{year}")).collect();
+        format!("https://ko.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&titles={}", encode(&pages.join("|")))
       }]
     }
     _ => Vec::new(),
@@ -44,7 +57,7 @@ pub fn addresses(area: &str, language: &str, city: &str, now: i64) -> Vec<String
 
 /// The card can do without this page: the dust beside the weather, one quote among many.
 pub fn is_optional(area: &str, index: usize) -> bool {
-  area == "markets" || (area == "weather" && index == 1)
+  matches!(area, "markets" | "rates") || (area == "weather" && index == 1)
 }
 
 /// What the card shows, from the text of its pages (empty for an optional one that failed).
@@ -53,13 +66,15 @@ pub fn read(area: &str, texts: &[String], language: &str, now: i64) -> Option<Va
   match area {
     "weather" => weather(first, texts.get(1).map(String::as_str).unwrap_or_default()),
     "trends" => Some(trends(first, now)),
-    "markets" => {
-      let quotes = texts.iter().zip(&catalog().markets).filter_map(|(text, market)| quote(text, &market.symbol, market.times));
+    "markets" | "rates" => {
+      let quotes = texts.iter().zip(markets(area)).filter_map(|(text, market)| quote(text, &market.symbol, market.times));
       Some(json!({ "rows": quotes.collect::<Vec<_>>() }))
     }
     "books" => Some(books(first)),
     "history" if language == "en" => english_history(first),
     "history" => korean_history(first),
+    "trivia" if language == "en" => english_trivia(first),
+    "trivia" => korean_trivia(first, local_day(now).num_days_from_ce() as usize),
     _ => None,
   }
 }
@@ -217,6 +232,53 @@ fn english_history(text: &str) -> Option<Value> {
   newest_first(rows.collect())
 }
 
+/// Lines of the "trivia" card for one day.
+const TRIVIA_ROWS: usize = 12;
+
+/// "* 2011년 1월 14일: [[스위스 연방|스위스]]는 ..." as plain text, with the page it is about.
+fn trivia_line(line: &str) -> Option<Value> {
+  let dated = line.strip_prefix('*')?.trim();
+  let text = regex_lite::Regex::new(r"^(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일\s*[:：]\s*").ok()?.replace(dated, "");
+  let link = regex_lite::Regex::new(r"\[\[([^\]|#]*)[^\]|]*(?:\|([^\]]*))?\]\]").ok()?;
+  let page = link.captures_iter(&text).map(|found| found[1].trim().to_string()).find(|page| !page.is_empty() && !page.contains(':'))?;
+  let bare = link.replace_all(&text, |found: &regex_lite::Captures| found.get(2).filter(|shown| !shown.as_str().is_empty()).or(found.get(1)).map_or("", |shown| shown.as_str()).to_string());
+  let bare = regex_lite::Regex::new(r"(?s)\{\{[^{}]*\}\}|<ref.*?(?:</ref>|/>)|'{2,}").ok()?.replace_all(&bare, "");
+  let text = plain_text(&bare);
+  // A line cut short by markup this does not know is worse than none, and a long one is an essay.
+  let whole = (15..=140).contains(&text.chars().count()) && !text.contains(['[', ']', '{', '}', '|']);
+  whole.then(|| json!({ "text": text, "url": format!("https://ko.wikipedia.org/wiki/{}", encode(&page.replace(' ', "_"))) }))
+}
+
+/// Twelve of the lines collected over the years, others every day until all have been shown.
+fn korean_trivia(text: &str, day: usize) -> Option<Value> {
+  let answer: Value = serde_json::from_str(text).ok()?;
+  let mut pages: Vec<(&str, &str)> = answer.pointer("/query/pages")?.as_object()?.values().filter_map(|page| Some((page.get("title")?.as_str()?, page.pointer("/revisions/0/slots/main/*")?.as_str()?))).collect();
+  pages.sort();
+  let lines: Vec<Value> = pages.iter().flat_map(|(_, text)| text.lines()).filter_map(trivia_line).collect();
+  // Steps of a prime number mix the years without showing one line twice.
+  let step = if lines.len() % 241 == 0 { 239 } else { 241 };
+  let picked: Vec<Value> = (0..TRIVIA_ROWS.min(lines.len())).map(|n| lines[(day * TRIVIA_ROWS + n) * step % lines.len()].clone()).collect();
+  (!picked.is_empty()).then(|| json!({ "rows": picked }))
+}
+
+/// Today's "Did you know ..." of the English Wikipedia.
+fn english_trivia(text: &str) -> Option<Value> {
+  let answer: Value = serde_json::from_str(text).ok()?;
+  let href = regex_lite::Regex::new(r#"<b[^>]*>\s*<a[^>]*href="([^"]+)""#).ok()?;
+  let rows: Vec<Value> = answer
+    .get("dyk")?
+    .as_array()?
+    .iter()
+    .filter_map(|fact| {
+      let html = fact.get("html").and_then(Value::as_str).unwrap_or_default();
+      let link = href.captures(html).map(|found| web_url(&found[1], "https://en.wikipedia.org/wiki/")).unwrap_or_else(|| "https://en.wikipedia.org/".into());
+      let text = plain_text(fact.get("text")?.as_str()?);
+      Some(json!({ "text": text.trim_start_matches(['.', '…', ' ']), "url": link }))
+    })
+    .collect();
+  (!rows.is_empty()).then(|| json!({ "rows": rows }))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -232,6 +294,23 @@ mod tests {
     assert!(data["pm10"].is_null());
     assert!(weather("<html>", "").is_none());
     assert_eq!([0, 2, 45, 63, 75, 96].map(|code| weather_kind(&json!(code))), ["clear", "partly", "fog", "rain", "snow", "storm"]);
+  }
+
+  #[test]
+  fn trivia_is_plain_and_different_every_day() {
+    let line = trivia_line("* 2011년 1월 14일: '''[[스위스 연방|스위스]]'''는 [[1971년]]까지 여성에게 투표 권리를 주지 않았습니다.{{출처}}").unwrap();
+    assert_eq!((line["text"].as_str(), line["url"].as_str()), (Some("스위스는 1971년까지 여성에게 투표 권리를 주지 않았습니다."), Some("https://ko.wikipedia.org/wiki/%EC%8A%A4%EC%9C%84%EC%8A%A4_%EC%97%B0%EB%B0%A9")));
+    assert!(trivia_line("== 2011년 ==").is_none() && trivia_line("* 짧은 [[글]]").is_none() && trivia_line("* 1월 2일: 고리가 하나도 없는 문장은 어디로도 이어지지 않습니다.").is_none());
+    let text: String = (0..50).map(|n| format!("* 1월 {}일: [[문서{n}]]에 대한 충분히 긴 상식 문장입니다.\n", n % 28 + 1)).collect();
+    let page = json!({ "query": { "pages": { "1": { "title": "a", "revisions": [{ "slots": { "main": { "*": text } } }] } } } }).to_string();
+    let day = |day: usize| korean_trivia(&page, day).unwrap()["rows"].as_array().unwrap().iter().map(|row| row["url"].to_string()).collect::<Vec<_>>();
+    let mut four: Vec<String> = (0..4).flat_map(day).collect();
+    assert_eq!(day(7), day(7));
+    four.sort();
+    four.dedup();
+    assert_eq!(four.len(), 48, "four days, nothing twice");
+    let english = english_trivia(r#"{"dyk":[{"html":"... that <b><a href=\"https://en.wikipedia.org/wiki/X\">X</a></b> is?","text":"... that X is?"}]}"#).unwrap();
+    assert_eq!(english["rows"][0], json!({ "text": "that X is?", "url": "https://en.wikipedia.org/wiki/X" }));
   }
 
   #[test]

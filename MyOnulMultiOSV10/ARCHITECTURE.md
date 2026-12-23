@@ -37,6 +37,7 @@ The window shell (Rust windows, tray, dialogs as windows, themes) comes from MyS
 Nearly all of the memory is WebView2; the Rust program itself takes about 20 MB.
 
 - Pages are read and taken apart in Rust, at most 8 at a time, and are gone right after. The web view gets only finished cards.
+- Only the cards on screen or within 500 pixels of it are drawn (`setNear`). A card that is scrolled away gives its rows and pictures back and keeps its place in the list.
 - A card draws only the headlines it has room for (`FIRST_ROWS`, `fillRows`) and more as it is scrolled.
 - A hidden or minimized window puts its web view on WebView2's low memory target.
 - A window hidden for 20 seconds (`REST_AFTER`) gives its web view back (`rest_window`). With the last one gone, the WebView2 processes end. The keeper goes on reading what those windows showed, at the chosen interval. Showing the window builds it again (`wake_window`) and fills it from the keeper; nothing is read again unless it is due. Undo steps and an area shown alone do not outlive the rest.
@@ -54,7 +55,7 @@ Headlines and links come from other people's pages.
 
 A window's board is `{ hidden, off, layout, width }`. It lists what is left out, so an area or a site added in a later version shows up by itself. `layout` is null while the cards follow the folding grid. The first move or resize gives every card a place; a hidden area keeps its place. `width` is the room the cards had then: at any other width `reflowCards` arranges them in the same order to fill the window, live while it is being resized, and the saved places are not changed. Back at the old width they stand where the reader put them.
 
-`gridSpans` shares the cards over the rows so that no row is partly empty: 16 cards three across become rows of 3, 3, 3, 3, 2 and 2.
+`gridSpans` shares the cards over the rows so that no row is partly empty: 16 cards three across would stand in rows of 3, 3, 3, 3, 2 and 2.
 
 Settings live in `settings.json` and `window.json` in `%APPDATA%\MyOnul`, `~/.config/MyOnul` or `~/Library/Application Support/MyOnul`. `MYONUL_CONFIG_DIR` moves them. Each window has its own board, place and fonts; the rest is shared (`WINDOW_FIELDS`, the same list in `store.rs`).
 

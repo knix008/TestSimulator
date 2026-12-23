@@ -219,7 +219,12 @@ function historyBody(data, ctx) {
   return `<div class="rows" data-gui="rows">${rows.join("")}</div>`;
 }
 
-const INFO_BODY = { weather: weatherBody, trends: trendsBody, markets: marketsBody, books: booksBody, history: historyBody };
+function triviaBody(data) {
+  const rows = data.rows.map((row) => link(row.url, "news-row trivia-row", `<span class="news-copy"><span class="trivia-text" data-font-role="name">${esc(row.text)}</span></span>`, row.text));
+  return `<div class="rows" data-gui="rows">${rows.join("")}</div>`;
+}
+
+const INFO_BODY = { weather: weatherBody, trends: trendsBody, rates: marketsBody, markets: marketsBody, books: booksBody, history: historyBody, trivia: triviaBody };
 
 /** What is inside a card, below its title. */
 export function renderAreaBody(area, entry, ctx) {
@@ -250,7 +255,7 @@ export function renderCard(area, entry, ctx, { rect = null, movable = true } = {
   const kind = findArea(area).kind;
   return `<section class="ov-card" data-gui="card" data-section="${area}" data-kind="${kind}" aria-label="${esc(name)}"${place}>
     <header class="ov-head"${movable ? ' data-card-move="1" data-no-drag="1"' : ""}>${movable ? `<span class="ov-move" data-gui="overview-move" title="${esc(t("tip.moveCard"))}">${icon("drag")}</span>` : ""}<span class="ov-icon">${icon(findArea(area).icon, { colorful: true })}</span><span class="ov-title">${esc(name)}</span><span class="card-note" data-gui="card-note">${esc(areaNote(area, entry, ctx))}</span>${area === "date" ? "" : button("refresh", t("tip.refreshCard"), "refresh")}${button("popout", t("tip.popout"), "popout")}</header>
-    <div class="ov-body" data-gui="panel" data-panel-kind="${area}">${renderAreaBody(area, entry, ctx)}</div>
+    <div class="ov-body" data-gui="panel" data-panel-kind="${area}">${ctx.isFar?.(area) ? "" : renderAreaBody(area, entry, ctx)}</div>
     ${edges}${movable ? `<span class="ov-resize" data-gui="overview-resize" title="${esc(t("tip.resizeCard"))}">${gripIcon()}</span>` : ""}
   </section>`;
 }

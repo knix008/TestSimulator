@@ -317,6 +317,9 @@ button, input, select, textarea, a, .resize-grip, .menu-item {
 .rank-row .news-meta, .rank-row .news-title { min-width: 0; }
 .rank-row .news-meta { display: block; }
 .rank-no { flex: 0 0 22px; text-align: center; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.trivia-row { min-height: 34px; }
+.trivia-text { line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.trivia-row + .trivia-row { border-top: 1px solid var(--line); border-radius: 0; }
 .history-row { align-items: baseline; min-height: 34px; }
 .history-year { flex: 0 0 58px; color: var(--accent); font-variant-numeric: tabular-nums; }
 
@@ -361,13 +364,14 @@ button, input, select, textarea, a, .resize-grip, .menu-item {
 .day-bar { position: relative; flex: 1 1 auto; height: 5px; border-radius: 3px; background: var(--surface-strong); min-width: 20px; }
 .day-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #54a9ff, #ffb347); }
 .market-row { width: 100%; border: 0; background: rgba(0, 0, 0, 0.01); color: inherit; text-align: left; }
-.market-row .info-value { min-width: 84px; text-align: right; }
-.market-move { flex: 0 0 66px; text-align: right; font-variant-numeric: tabular-nums; }
+.info-row.market-row { gap: 7px; }
+.market-row .info-value { min-width: 62px; text-align: right; }
+.market-move { flex: 0 0 60px; text-align: right; font-variant-numeric: tabular-nums; }
 /* Korean markets: red is up, blue is down. */
 .market-row[data-tone="up"] { --move: #e5484d; }
 .market-row[data-tone="down"] { --move: #3d86f5; }
 .market-row .market-move { color: var(--move, var(--muted)); font-weight: 600; }
-.spark { flex: 0 0 48px; height: 20px; }
+.spark { flex: 0 0 34px; height: 16px; }
 .spark polyline { fill: none; stroke: var(--move, var(--muted)); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 
 /* The pieces of a card use the font chosen for them. */
@@ -384,10 +388,14 @@ button, input, select, textarea, a, .resize-grip, .menu-item {
 .check-cell:hover { background: var(--surface); }
 .check-cell > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .check-cell input, .site-cell input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
-.check-grid.is-tall { gap: 6px; }
-.check-grid.is-tall .check-cell { border: 1px solid var(--line); background: var(--surface); padding: 0 12px; }
+.check-grid.is-small { gap: 2px; }
+.check-grid.is-small .check-cell { gap: 5px; padding: 0 3px; font-size: 12px; }
+.check-grid.is-small input { width: 14px; height: 14px; }
+.group-tabs { flex: 0 0 32px; height: 32px; }
+.site-table > [hidden] { display: none; }
+.check-grid.is-tall .check-cell { border: 1px solid var(--line); background: var(--surface); padding: 0 7px; gap: 6px; }
 .check-grid.is-tall .check-cell:has(input:not(:checked)) { opacity: 0.6; background: transparent; }
-.check-grid.is-tall .ico { width: 22px; height: 22px; stroke: none; }
+.check-grid.is-tall .ico { width: 20px; height: 20px; stroke: none; }
 .site-table { flex: 0 0 auto; }
 .site-line { display: grid; align-items: center; height: 25px; border-radius: 6px; }
 .site-line:nth-child(even) { background: color-mix(in srgb, var(--surface) 60%, transparent); }
@@ -434,6 +442,8 @@ label.site-cell:hover { background: var(--surface-strong); }
 .menu-icon .ico { stroke: none; fill: none; }
 .menu-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-key { color: var(--muted); margin-left: 18px; font-size: 12px; }
+/* A long submenu of the tray stands in columns, so it never runs off the screen. */
+.menu-popup.is-wide { display: grid !important; grid-auto-flow: column; grid-template-rows: repeat(12, 32px); min-width: 0; }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--line); flex: none; }
 
 /* Popups: fixed size, no scrollbars. */
@@ -630,7 +640,7 @@ label.site-cell:hover { background: var(--surface-strong); }
 .custom-theme code { color: var(--muted); font-size: 12px; }
 
 .preview-panel { min-height: 0; }
-.preview-setup { flex: 0 0 320px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+.preview-setup { flex: 0 0 420px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 .preview-setup .popup-row > label, .preview-setup .popup-row > span:first-child { width: 120px; flex: 0 0 120px; }
 .preview-setup [data-row="whatHead"] > span:first-child, .preview-setup [data-row="paperHead"] > span:first-child { width: auto; flex: 1 1 auto; color: var(--fg); font-weight: 700; }
 .preview-setup [data-row="paperHead"] { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }

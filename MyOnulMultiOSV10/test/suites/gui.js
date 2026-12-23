@@ -37,6 +37,8 @@ export function registerGui(h) {
     assert.match($("[data-gui='status-text']").textContent, /09:00 갱신/);
     assert.match($("[data-gui='title-date']").textContent, /12월 23일/);
     assert.match(card("markets").textContent, /5,173\.41/);
+    assert.match(card("rates").textContent, /미국 달러.*1,337\.20/);
+    assert.match(card("trivia").textContent, /A fact/);
     assert.equal(app.progress, null);
   });
 
@@ -223,7 +225,11 @@ export function registerGui(h) {
     const open = app.showSettings("sites");
     await settle();
     const form = popup("settings");
+    // The table on show is the main group's; the site's name switches it there only.
     click($('[data-toggle-line="site:nate"]', form));
+    click($('[data-show-group="life"]', form));
+    assert.deepEqual($$("[data-site-group]", form).filter((table) => !table.hidden).map((table) => table.dataset.siteGroup), ["life"]);
+    click($('[data-site-group="life"] [data-toggle-line="site:nate"]', form));
     $('[data-field="site-top-bbc"]', form).checked = false;
     reader.calls.length = 0;
     press("ok", form);
