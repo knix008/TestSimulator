@@ -18,8 +18,26 @@ fn walk(dir: &Path, name: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
+/// The icon of the program file and of shortcuts to it.
+#[cfg(windows)]
+fn program_icon(root: &Path) {
+    let icon = root.join("assets").join("icon.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    // The resource compiler does not take the long form of a path (\\?\C:\…).
+    let path = icon.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/");
+    let mut resource = tauri_winres::WindowsResource::new();
+    resource.set_icon(&path).set("ProductName", "MyMailBox").set("FileDescription", "MyMailBox Web");
+    resource.compile().expect("the program's icon");
+}
+#[cfg(not(windows))]
+fn program_icon(_: &Path) {}
+
 fn main() {
     let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..").canonicalize().unwrap();
+    program_icon(&root);
     let mut files = Vec::new();
     walk(&root.join("src"), "src", &mut files);
     walk(&root.join("doc"), "doc", &mut files);

@@ -2,15 +2,18 @@
 // page, hidden, and keeps its value, its events and its handlers; a button next to it shows the
 // chosen option (with its icon) and opens the app's own menu (ui/menu.js) with every option.
 //   <option data-icon="name">          the option's icon (else the list's data-icon)
+//   <option data-flag="ko">            a language's flag in place of an icon
 //   <option data-font="Family">        the option is drawn in that font (font lists)
 //   <select data-native>               left alone
 import { showMenu } from './menu.js';
 import { icon } from '../icons.js';
+import { flagOf } from '../flags.js';
 import { escapeHtml } from './dom.js';
 
 const enhanced = new WeakMap();
 
 function optionGlyph(select, option) {
+  if (option?.dataset.flag) return flagOf(option.dataset.flag);
   const name = option?.dataset.icon ?? select.dataset.icon;
   return name ? icon(name) : '';
 }
@@ -28,6 +31,7 @@ function open(select, button) {
   const items = [...select.options].map((option) => (option.dataset.sep !== undefined ? 'sep' : {
     label: option.textContent,
     icon: option.dataset.icon ?? select.dataset.icon,
+    flag: option.dataset.flag ? flagOf(option.dataset.flag) : undefined,
     checked: option.selected,
     disabled: option.disabled,
     run: () => {

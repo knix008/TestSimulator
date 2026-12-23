@@ -55,6 +55,7 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .icon-select:hover:not(:disabled) { border-color: var(--accent); }
 .icon-select:disabled { opacity: 0.5; cursor: default; }
 .icon-select > .icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.icon-select > .flag { flex: none; width: 21px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
 .icon-select > .icon-select-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon-select > .icon-select-arrow { width: 11px; height: 11px; flex: none; color: var(--muted); }
 .menu-swatch { display: inline-block; width: 16px; height: 16px; border-radius: 4px; box-shadow: 0 0 0 1px var(--border); }

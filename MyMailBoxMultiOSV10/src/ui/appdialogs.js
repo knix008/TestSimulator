@@ -30,7 +30,7 @@ let copiedTheme = '';
 
 const row = (glyph, label, control, tip = '') => `<div class="row" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
 const toggle = (key, value) => `<label class="switch-wrap"><input type="checkbox" data-setting="${key}" ${value ? 'checked' : ''}/><span class="switch"></span></label>`;
-const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label, glyph]) => `<option value="${escapeHtml(v)}" ${glyph ? `data-icon="${glyph}"` : ''} ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
+const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label, glyph, flag]) => `<option value="${escapeHtml(v)}" ${glyph ? `data-icon="${glyph}"` : ''} ${flag ? `data-flag="${flag}"` : ''} ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
 const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" ${unit ? `data-unit="${escapeHtml(unit)}"` : ''}/>`;
 const range = (key, value, min, max, step, unit) => `<input type="range" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${value}${unit}</output>`;
 
@@ -43,7 +43,7 @@ function pane(tab, s) {
   const core = ctx.state.settings ?? {};
   switch (tab) {
     case 'general': return [
-      row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어'], ['en', 'English']])),
+      row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어', '', 'ko'], ['en', 'English', '', 'en']])),
       row('statusBar', L('상태 표시줄', 'Status bar'), toggle('showStatusBar', s.showStatusBar)),
       ...(desktop ? [row('minus', L('닫으면 알림 영역에서 계속 실행', 'Keep running in the tray when closed'), toggle('closeToTray', s.closeToTray), L('새 메일과 일정 알림을 계속 받습니다', 'New mail and reminders keep coming'))] : []),
       row('bell', L('새 메일 알림', 'Notify about new mail'), coreToggle('notify', core.notify !== false)),

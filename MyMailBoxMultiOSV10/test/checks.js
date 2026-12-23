@@ -272,6 +272,12 @@ check('settings › the colours of an account: the ring of the chosen one is not
     const label = $('.row-label', on.closest('.row')).getBoundingClientRect(); yes(Math.abs(label.top + label.bottom - r.top - r.bottom) < 4, 'level with its name');
   });
 }, { web: true });
+check('settings › the languages are shown with their flags', async () => {
+  await dialog('settings', { tab: 'general' }, async (box) => {
+    const button = await until(() => $('[data-setting="language"]', box)?.nextElementSibling, 'the list'); yes($('.flag', button), 'the chosen one'); button.click(); const items = await until(() => { const l = $$('.menu-item'); return l.length === 2 && l; }, 'both languages'); same(items.map((x) => Boolean($('.flag', x))), [true, true], 'flags'); yes(items[0].innerHTML !== items[1].innerHTML && $('.flag', items[0]).outerHTML !== $('.flag', items[1]).outerHTML, 'two flags');
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await until(() => !$('.menu-item'), 'closed');
+  });
+}, { web: true });
 check('settings › the first day of the week changes the open calendar at once', async () => {
   await command('cal-month'); const first = () => $('.month-head span')?.textContent; const was = ctx.settings().weekStart;
   if (!desktop) await dialog('settings', { tab: 'calendar' }, async (box) => { const el = $('[data-setting="weekStart"]', box); same(el.options.length, 7, 'days'); el.value = '3'; el.dispatchEvent(new Event('change', { bubbles: true })); await until(() => first() === '수', 'Wednesday'); });

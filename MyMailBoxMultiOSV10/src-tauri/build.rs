@@ -19,5 +19,10 @@ fn main() {
     println!("cargo:rustc-env=BUILD_UNIX_TIME={now}");
     println!("cargo:rustc-env=BUILD_TARGET={}", std::env::var("TARGET").unwrap_or_default());
     println!("cargo:rustc-env=BUILD_PROFILE={}", std::env::var("PROFILE").unwrap_or_default());
+    // The icons are put into the program here (taskbar, shortcuts, tray): new pictures, a new program.
+    println!("cargo:rerun-if-changed=icons");
+    for name in ["icon.ico", "icon.icns", "32x32.png", "128x128.png", "128x128@2x.png"] {
+        println!("cargo:rerun-if-changed=icons/{name}");
+    }
     tauri_build::build()
 }

@@ -48,6 +48,16 @@ fn window(port: u16, view: &str, timeout_ms: u64) -> Result<Page> {
     window_with(port, view, "body", timeout_ms)
 }
 
+/// The pictures of every size in an .ico file, as they are stored (a program file holds the same bytes).
+fn pictures(ico: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let word = |at: usize| u32::from_le_bytes([ico[at], ico[at + 1], ico[at + 2], ico[at + 3]]) as usize;
+    (0..usize::from(ico[4])).map(move |i| &ico[word(6 + i * 16 + 12)..][..word(6 + i * 16 + 8)])
+}
+
+fn memmem(bytes: &[u8], part: &[u8]) -> bool {
+    bytes.windows(part.len()).any(|w| w[0] == part[0] && w == part)
+}
+
 fn check(report: Report, group: &str, name: &str, f: impl FnOnce() -> Result<()>) {
     spin(&format!("Desktop: {name}…"));
     let start = Instant::now();
@@ -82,6 +92,17 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         report(TestResult::fail("build", "the desktop app exists", 0.0, &format!("no desktop build at {}", exe.display())));
         return Ok(());
     }
+    check(report, "build", "the program files carry the icon of assets/icon.ico (taskbar, shortcuts)", || {
+        let icon = std::fs::read(root().join("assets").join("icon.ico"))?;
+        let web = root().join("target").join("release").join("mymailbox-web.exe");
+        for file in [Some(exe.clone()), web.is_file().then_some(web)].into_iter().flatten() {
+            let bytes = std::fs::read(&file)?;
+            if !pictures(&icon).all(|p| memmem(&bytes, p)) {
+                bail!("{} has another icon: build it again", file.display());
+            }
+        }
+        Ok(())
+    });
     spin("Desktop: starting the app…");
     let port = util::free_port(9700 + (std::process::id() % 150) as u16)?;
     let profile = util::temp_dir("mymailbox-desktop")?;
