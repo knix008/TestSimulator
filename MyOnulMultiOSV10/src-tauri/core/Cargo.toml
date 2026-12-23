@@ -1,0 +1,20 @@
+[package]
+name = "onul-core"
+version = "1.0.0"
+description = "MyOnul's reader: reads the news and information sites and makes the content of each card."
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+[lib]
+name = "onul_core"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+encoding_rs = "0.8"
+html-escape = "0.2"
+regex-lite = "0.1"
+scraper = { version = "0.23", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = "2"
+url = "2"

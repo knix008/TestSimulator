@@ -1,0 +1,13 @@
+{
+  "name": "myonul-tests",
+  "version": "1.0.0",
+  "description": "Tests of MyOnul's pages and of the running program. Only these need Node.js; building and installing do not.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run-all.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

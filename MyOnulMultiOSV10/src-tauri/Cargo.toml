@@ -1,0 +1,43 @@
+[package]
+name = "myonul"
+version = "1.0.0"
+description = "Today at a glance: news from many sites, weather, trends, markets."
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+[lib]
+name = "myonul_lib"
+crate-type = ["rlib"]
+
+[workspace]
+members = [".", "core", "web"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+arboard = { version = "3", default-features = false }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+open = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+onul-core = { path = "core" }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["sync"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+winreg = "0.55"
+
+# Small files first: this program stays open all day.
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = true

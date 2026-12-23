@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyOnul",
+  "version": "1.0.0",
+  "identifier": "com.shkwon.myonul",
+  "build": {
+    "frontendDist": "../web-dist",
+    "beforeDevCommand": { "script": "cargo xtask stage", "cwd": ".." },
+    "beforeBuildCommand": { "script": "cargo xtask stage", "cwd": ".." }
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg",
+      "appimage",
+      "deb"
+    ],
+    "publisher": "SHKWON",
+    "copyright": "SHKWON <knix008@naver.com>",
+    "category": "News",
+    "shortDescription": "MyOnul",
+    "longDescription": "Today at a glance: headlines from Naver, Daum and other sites by area, with weather, trends, markets and books.",
+    "icon": [
+      "../assets/icon.ico",
+      "../assets/icon.png",
+      "../assets/icon.icns"
+    ],
+    "resources": {
+      "../assets/icon.ico": "icon.ico"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "displayLanguageSelector": true,
+        "languages": [
+          "English",
+          "Korean"
+        ],
+        "installMode": "currentUser",
+        "installerIcon": "../assets/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

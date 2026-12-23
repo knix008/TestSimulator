@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "MyOnul's project tool (cargo xtask): start, installers, the web server, icons and clean-up. No Node.js and no Python."
+
+# A tool of its own, not part of the program's workspace.
+[workspace]
+
+[dependencies]
+# Draws the icon.
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+png = "0.17"
+
+[profile.release]
+opt-level = 2
+debug = false

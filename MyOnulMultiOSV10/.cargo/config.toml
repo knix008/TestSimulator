@@ -1,0 +1,4 @@
+# `cargo xtask <command>` runs the project's own tool (xtask/, Rust): the desktop program from
+# the sources, installers, the web server, icons and clean-up. Run it from this folder.
+[alias]
+xtask = "run --quiet --release --manifest-path xtask/Cargo.toml --"

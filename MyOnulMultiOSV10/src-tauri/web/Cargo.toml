@@ -1,0 +1,15 @@
+[package]
+name = "onul-web"
+version = "1.0.0"
+description = "MyOnul in a browser: one small program that serves the pages and reads the sites for them."
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+build = "build.rs"
+
+[[bin]]
+name = "myonul-web"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+onul-core = { path = "../core" }
