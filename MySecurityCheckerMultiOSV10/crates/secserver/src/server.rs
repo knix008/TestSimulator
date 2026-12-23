@@ -77,7 +77,7 @@ pub fn start(o: Options) -> Result<Running, String> {
     if !o.login && !local {
         return Err("--no-login works on 127.0.0.1 only".into());
     }
-    let engine = Engine::open(&o.data.join("mail"), false, true).map_err(|e| format!("{}: {e}", o.data.display()))?;
+    let engine = Engine::open(&o.data.join("data"), false, true).map_err(|e| format!("{}: {e}", o.data.display()))?;
     let mut server = Server::http((o.host.as_str(), o.port));
     let mut port = o.port;
     while server.is_err() && !o.exact_port && port < o.port + 50 {

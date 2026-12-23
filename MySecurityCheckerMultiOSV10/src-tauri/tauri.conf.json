@@ -24,26 +24,15 @@
     "targets": "all",
     "publisher": "SHKWON",
     "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
-    "category": "Productivity",
-    "shortDescription": "Mail, calendar, contacts and tasks",
-    "longDescription": "A mail program for every IMAP, POP3 and SMTP server: several accounts, conversations, rules, junk filter, categories, search, signatures, templates, scheduled and undoable sending, automatic replies, a calendar with invitations and reminders, contacts, tasks and notes, CalDAV and CardDAV, printing.",
+    "category": "Utility",
+    "shortDescription": "Security checks and vulnerability scanner",
+    "longDescription": "Finds weaknesses in this computer, the network, web sites, source code and libraries. Public vulnerability databases (also offline), security standards and regulations with a compliance view, reports and printing, and optional AI help with the provider of your choice.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ],
-    "fileAssociations": [
-      {
-        "ext": [
-          "eml"
-        ],
-        "name": "MySecurityChecker.Message",
-        "description": "Mail message",
-        "mimeType": "message/rfc822",
-        "role": "Viewer"
-      }
     ],
     "windows": {
       "nsis": {

@@ -1,11 +1,11 @@
 // MSVC link.exe prints "Creating library ….dll.lib" (localized) for the cdylib; that note is not a problem.
 #![allow(linker_messages)]
-//! MySecurityChecker's desktop program: the mail engine (crates/seccore) runs in this process and the page
+//! MySecurityChecker's desktop program: the checking engine (crates/seccore) runs in this process and the page
 //! (src/) draws it. The web server (crates/secserver) runs the same engine and the same page.
 pub mod files;
 pub mod fonts;
+pub mod host;
 pub mod i18n;
-pub mod mail;
 pub mod printing;
 pub mod window_state;
 
@@ -21,7 +21,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 #[derive(Default)]
 struct Shared {
-    /// What the program was started with (mailto: addresses, .eml .ics .vcf files), handed to the page once.
+    /// What the program was started with (folders to check), handed to the page once.
     startup: Vec<String>,
 }
 
@@ -85,7 +85,7 @@ async fn read_base64_file(path: PathBuf) -> Result<String, String> {
     blocking(move || Ok(base64::engine::general_purpose::STANDARD.encode(files::read(&path)?))).await
 }
 
-/// Writes bytes given as base64 (a saved attachment, an export).
+/// Writes bytes given as base64 (a report, an export).
 #[tauri::command]
 async fn write_base64_file(path: PathBuf, data: String) -> Result<(), String> {
     use base64::Engine;
@@ -96,11 +96,11 @@ async fn write_base64_file(path: PathBuf, data: String) -> Result<(), String> {
     .await
 }
 
-/// Opens a web address with the system browser. Only addresses: a link in a message must not start a file.
+/// Opens a web address with the system browser. Only addresses: a link in a result must not start a file.
 #[tauri::command]
 async fn open_external(target: String) -> Result<(), String> {
     let lower = target.to_lowercase();
-    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
         return Err(tr!("열 수 없는 주소입니다: {target}", "This address cannot be opened: {target}"));
     }
     blocking(move || files::open_with_system(std::path::Path::new(&target))).await
@@ -260,7 +260,7 @@ async fn open_guide_window(app: AppHandle, kind: String, title: String) -> Resul
         .map_err(|error| error.to_string())
 }
 
-/// A window that stands on its own beside the main one: a message being read or written. `init`
+/// A window that stands on its own beside the main one: the details of a finding. `init`
 /// (JSON) tells the page what to show; it appears once drawn (window_ready).
 #[tauri::command]
 async fn open_view_window(app: AppHandle, label: String, title: String, width: f64, height: f64, init: String) -> Result<(), String> {
@@ -282,7 +282,7 @@ async fn open_view_window(app: AppHandle, label: String, title: String, width: f
         .min_inner_size(560.0, 420.0)
         .position(x + n * 26.0, y + n * 26.0)
         .visible(false)
-        // Dropped files go to the page (attachments), as in a browser.
+        // Dropped files go to the page, as in a browser.
         .disable_drag_drop_handler()
         .initialization_script(script)
         .build()
@@ -460,14 +460,14 @@ fn focus_window(app: AppHandle, label: String) {
 }
 
 pub fn run() {
-    // Tests: a mailbox of their own, which may run beside the user's.
+    // Tests: data of their own, which may run beside the user's.
     let own_data = std::env::var_os("MYSECCHECK_DATA").map(PathBuf::from);
     let mut builder = tauri::Builder::default();
     if own_data.is_none() {
-        // A second start (a mailto: link, a double-clicked message) goes to the running program.
+        // A second start (with a folder to check) goes to the running program.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            mail::show_main(app);
-            let list = mail::startup_args(args.into_iter().skip(1));
+            host::show_main(app);
+            let list = host::startup_args(args.into_iter().skip(1));
             if !list.is_empty() {
                 let _ = app.emit_to("main", "open-args", list);
             }
@@ -476,23 +476,23 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .manage(Mutex::new(Shared { startup: mail::startup_args(std::env::args().skip(1)) }))
+        .manage(Mutex::new(Shared { startup: host::startup_args(std::env::args().skip(1)) }))
         .setup(move |app| {
             let dir = match &own_data {
                 Some(d) => d.clone(),
-                None => app.path().app_data_dir()?.join("mail"),
+                None => app.path().app_data_dir()?.join("data"),
             };
             let engine = Engine::open(&dir, own_data.is_none(), true).map_err(|e| {
                 use tauri_plugin_dialog::DialogExt;
-                let text = format!("메일 저장소를 열 수 없습니다. / The mail store cannot be opened.\n{}\n\n{e}", dir.display());
+                let text = format!("결과 저장소를 열 수 없습니다. / The results cannot be opened.\n{}\n\n{e}", dir.display());
                 app.dialog().message(&text).title("MySecurityChecker").kind(tauri_plugin_dialog::MessageDialogKind::Error).blocking_show();
                 text
             })?;
             i18n::set_english(engine.settings()["language"] == "en");
-            mail::listen(app.handle(), &engine);
+            host::listen(app.handle(), &engine);
             app.manage(engine);
             // Without a tray (some Linux desktops) the program works all the same.
-            let _ = mail::tray(app.handle());
+            let _ = host::tray(app.handle());
             let state_path = window_state::state_file(app.handle());
             // First start after the installer: forget the window place, have the page reset its preferences,
             // and open in the language chosen in the installer.
@@ -507,7 +507,7 @@ pub fn run() {
                 .decorations(false)
                 .shadow(true)
                 .min_inner_size(900.0, 560.0)
-                // Messages dragged to folders are the page's own; dropped files reach it as in a browser.
+                // Dropped files reach the page as in a browser.
                 .disable_drag_drop_handler()
                 .visible(false);
             let builder = match install_reset {
@@ -541,7 +541,7 @@ pub fn run() {
             let handle = app.handle().clone();
             main.on_window_event(move |event| {
                 if let tauri::WindowEvent::Destroyed = event {
-                    mail::quit_app(handle.clone());
+                    host::quit_app(handle.clone());
                 }
             });
             Ok(())
@@ -550,9 +550,8 @@ pub fn run() {
             app_info,
             set_language,
             startup_files,
-            mail::core_call,
-            mail::open_attachment,
-            mail::hide_main,
+            host::core_call,
+            host::hide_main,
             read_base64_file,
             write_base64_file,
             open_external,
@@ -576,23 +575,23 @@ pub fn run() {
             show_menu_window,
             hide_menu_window,
             focus_window,
-            mail::quit_app
+            host::quit_app
         ])
         .build(tauri::generate_context!())
         .expect("error while starting MySecurityChecker");
     app.run(|handle, event| {
         match &event {
-            // macOS hands double-clicked files and mailto: links to the running app as an event.
+            // macOS hands opened folders to the running app as an event.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
-                let list: Vec<String> = urls.iter().filter_map(|u| if u.scheme() == "mailto" { Some(u.to_string()) } else { u.to_file_path().ok().map(|p| p.to_string_lossy().into_owned()) }).collect();
+                let list: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok().map(|p| p.to_string_lossy().into_owned())).collect();
                 if let Some(state) = handle.try_state::<AppState>() {
                     lock(&state).startup.extend(list.clone());
                 }
                 let _ = handle.emit_to("main", "open-args", list);
             }
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => mail::show_main(handle),
+            tauri::RunEvent::Reopen { .. } => host::show_main(handle),
             _ => {
                 let _ = handle;
             }

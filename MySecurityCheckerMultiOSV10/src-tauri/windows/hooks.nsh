@@ -42,7 +42,6 @@
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
 ; After installing:
-;  4. The program is offered as a mail program for mailto: addresses.
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the
 ;     next installation find a folder the user renamed.
@@ -101,8 +100,8 @@ LangString MumShortcutDesktop 1042 "바탕 화면에 바로가기 만들기"
 LangString MumShortcutDesktop 1033 "Create a shortcut on the desktop"
 LangString MumShortcutStartMenu 1042 "시작 메뉴에 바로가기 만들기"
 LangString MumShortcutStartMenu 1033 "Create a shortcut in the Start menu"
-LangString MumAskData 1042 "이전에 사용하던 사용자 데이터를 삭제할까요?$\n$\n이 컴퓨터에 저장된 메일, 계정과 암호, 일정, 연락처, 할 일, 메모, 설정이 모두 지워지며 되돌릴 수 없습니다. (메일 서버에 있는 것은 그대로입니다.)$\n$\n예: 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 그대로 둡니다. 다음 실행 때 화면 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
-LangString MumAskData 1033 "Delete the user data from earlier use?$\n$\nAll mail kept on this computer, the accounts and passwords, calendars, contacts, tasks, notes and settings are erased. This cannot be undone. (What is on the mail servers stays.)$\n$\nYes: erase everything and start as a fresh installation.$\nNo: keep it. Only the screen settings go back to their defaults at the next start.$\nCancel: stop the installation."
+LangString MumAskData 1042 "이전에 사용하던 사용자 데이터를 삭제할까요?$\n$\n이 컴퓨터에 저장된 검사 대상, 검사 결과, AI 연결과 키, 취약점 자료, 설정이 모두 지워지며 되돌릴 수 없습니다.$\n$\n예: 모두 지우고 처음 설치한 상태로 시작합니다.$\n아니오: 그대로 둡니다. 다음 실행 때 화면 설정만 기본값으로 돌아갑니다.$\n취소: 설치를 그만둡니다."
+LangString MumAskData 1033 "Delete the user data from earlier use?$\n$\nThe targets, the results, the AI connections and their keys, the vulnerability data and the settings kept on this computer are erased. This cannot be undone.$\n$\nYes: erase everything and start as a fresh installation.$\nNo: keep it. Only the screen settings go back to their defaults at the next start.$\nCancel: stop the installation."
 LangString MumRunning 1042 "MySecurityChecker 가 실행 중입니다 (창 $R9개). 설치하려면 모두 닫아야 합니다.$\n저장하지 않은 변경 내용은 사라집니다.$\n$\n확인: MySecurityChecker 를 닫고 계속합니다.$\n취소: 설치를 그만둡니다."
 LangString MumRunning 1033 "MySecurityChecker is running ($R9 window(s)). All of them must be closed to install.$\nUnsaved changes are lost.$\n$\nOK: close MySecurityChecker and continue.$\nCancel: stop the installation."
 
@@ -529,18 +528,6 @@ FunctionEnd
   ${AndIf} $PassiveMode <> 1
     Call MumWriteLanguage
   ${EndIf}
-  ; 4. Offered as the mail program (Windows Settings > Default apps; the user chooses there).
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker" "" "MySecurityChecker"
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe"'
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker\Capabilities" "ApplicationName" "MySecurityChecker"
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker\Capabilities" "ApplicationDescription" "MySecurityChecker - mail, calendar, contacts and tasks"
-  WriteRegStr SHCTX "Software\Clients\Mail\MySecurityChecker\Capabilities\URLAssociations" "mailto" "MySecurityChecker.mailto"
-  WriteRegStr SHCTX "Software\RegisteredApplications" "MySecurityChecker" "Software\Clients\Mail\MySecurityChecker\Capabilities"
-  WriteRegStr SHCTX "Software\Classes\MySecurityChecker.mailto" "" "MySecurityChecker mail address"
-  WriteRegStr SHCTX "Software\Classes\MySecurityChecker.mailto" "URL Protocol" ""
-  WriteRegStr SHCTX "Software\Classes\MySecurityChecker.mailto\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
-  WriteRegStr SHCTX "Software\Classes\MySecurityChecker.mailto\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   ; Desktop shortcut chosen on the shortcuts page (silent and passive installs: the template makes it).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
@@ -574,10 +561,6 @@ FunctionEnd
   ; An update (/UPDATE) keeps the shortcuts, like the template does.
   ${If} $UpdateMode <> 1
     Delete "$SMPROGRAMS\$MumSmFolder\${PRODUCTNAME} User's Guide.lnk"
-    ; No longer offered as a mail program (what NSIS_HOOK_POSTINSTALL registered).
-    DeleteRegKey SHCTX "Software\Clients\Mail\MySecurityChecker"
-    DeleteRegValue SHCTX "Software\RegisteredApplications" "MySecurityChecker"
-    DeleteRegKey SHCTX "Software\Classes\MySecurityChecker.mailto"
     !insertmacro IsShortcutTarget "$SMPROGRAMS\$MumSmFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0
     ${If} $0 = 1

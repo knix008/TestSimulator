@@ -3,7 +3,7 @@ name = "secserver"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-description = "MySecurityChecker in the browser: the mail engine behind a small web server for one person"
+description = "MySecurityChecker in the browser: the checking engine behind a small web server for one person"
 
 [[bin]]
 name = "mysecuritychecker-web"

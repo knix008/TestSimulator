@@ -14,7 +14,7 @@ mysecuritychecker-web — MySecurityChecker in the browser (one user)
   --port <n>          port (default 8420; the next free one when it is taken)
   --host <address>    address to listen on (default 127.0.0.1: this computer only;
                       0.0.0.0 for the network — put an HTTPS proxy in front of it)
-  --data <folder>     where mail and settings are kept
+  --data <folder>     where results and settings are kept
   --set-password      asks for a new password and ends
   --no-login          no password; only on 127.0.0.1
   --no-open           does not open the browser

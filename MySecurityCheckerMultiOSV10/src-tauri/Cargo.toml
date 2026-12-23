@@ -1,7 +1,7 @@
 [package]
 name = "mysecuritychecker"
 version = "1.0.0"
-description = "Mail, calendar, contacts and tasks"
+description = "Security checks and vulnerability scanner"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
 
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# The mail engine: accounts, folders, sending, calendar, contacts (the web server uses the same one).
+# The checking engine: scans, rules, standards, AI (the web server and the command line use the same one).
 seccore = { path = "../crates/seccore" }
 base64 = "0.22"
 arboard = { version = "3.6", default-features = false }
