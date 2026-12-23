@@ -8,11 +8,12 @@ import { escapeHtml as e } from './ui/dom.js';
 import { iconButton, textButton } from './ui/formkit.js';
 import { clipboardWrite } from './platform/native.js';
 import { accountItems } from './contextmenus.js';
+import { serviceOf, servicePicture } from './serviceicons.js';
 import { splitter } from './ui/splitter.js';
 import { avatarHtml } from './dialogs/people.js';
 import { readTask } from './pim/tasks.js';
 import * as act from './mail/actions.js';
-import { addDays, count, dateText, dayText, fromDay, fullTime, listDate, people, startOfDay, timeText } from './format.js';
+import { addDays, colorOf, count, dateText, dayText, fromDay, fullTime, listDate, people, startOfDay, timeText } from './format.js';
 
 /** What the module area needs beside the right panel; with less room the panel lies over it. */
 const WORK = 780;
@@ -161,7 +162,7 @@ function drawBottom() {
   const t = s().bottomTab;
   if (t === 'accounts') {
     const inbox = (a) => ctx.state.folders.filter((f) => f.accountId === a.id).reduce((x, f) => ({ unread: x.unread + (f.role === 'inbox' ? f.unread : 0), total: x.total + f.total }), { unread: 0, total: 0 });
-    const rows = mailAccounts().map((a) => { const [glyph, cls, words] = stateOf(a); const n = inbox(a); return `<tr data-row-id="${a.id}"><td>${icon('account')}<b>${e(accountName(a))}</b></td><td class="muted">${e(a.email)}</td><td class="${cls}" title="${e(a.status?.error ? errorText(a.status.error) : '')}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${e(words)}</span></td><td>${a.status?.last ? e(listDate(a.status.last)) : '–'}</td><td class="num">${count(n.unread)}</td><td class="num">${count(n.total)}</td><td class="acts">${iconButton(`sync:${a.id}`, 'sync', L('이 계정만 보내고 받기', 'Send and receive this account'))}${iconButton(`account:${a.id}`, 'gear', L('계정 설정…', 'Account settings…'))}</td></tr>`; }).join('');
+    const rows = mailAccounts().map((a) => { const [glyph, cls, words] = stateOf(a); const n = inbox(a); return `<tr data-row-id="${a.id}"><td>${servicePicture(serviceOf(a), a.color || colorOf(a.email))}<b>${e(accountName(a))}</b></td><td class="muted">${e(a.email)}</td><td class="${cls}" title="${e(a.status?.error ? errorText(a.status.error) : '')}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${e(words)}</span></td><td>${a.status?.last ? e(listDate(a.status.last)) : '–'}</td><td class="num">${count(n.unread)}</td><td class="num">${count(n.total)}</td><td class="acts">${iconButton(`sync:${a.id}`, 'sync', L('이 계정만 보내고 받기', 'Send and receive this account'))}${iconButton(`account:${a.id}`, 'gear', L('계정 설정…', 'Account settings…'))}</td></tr>`; }).join('');
     body.innerHTML = rows ? `<table class="pane-table"><thead><tr><th>${L('계정', 'Account')}</th><th>${L('주소', 'Address')}</th><th>${L('상태', 'State')}</th><th>${L('마지막 확인', 'Last checked')}</th><th class="num">${L('읽지 않음', 'Unread')}</th><th class="num">${L('전체', 'Messages')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="panel-none">${quiet(L('메일 계정이 없습니다.', 'There is no mail account.'))}${textButton('add-account', 'accountAdd', L('계정 추가…', 'Add an account…'))}</div>`;
   } else if (t === 'outbox') {
     const rows = outbox.map((m) => `<tr data-row-id="${m.id}"><td>${icon(m.error ? 'warning' : m.sendAt > Date.now() ? 'sendLater' : 'outbox')}<b>${e(m.subject || L('(제목 없음)', '(no subject)'))}</b></td><td>${e(people(m.headers?.to))}</td><td class="${m.error ? 'danger-text' : ''}">${e(m.error ? errorText(m.error).split('\n')[0] : m.sendAt > Date.now() ? L(`${fullTime(m.sendAt)}에 보냄`, `Goes ${fullTime(m.sendAt)}`) : L('보내는 중…', 'Sending…'))}</td><td class="acts">${iconButton(`send:${m.id}`, 'sentBox', L('지금 보내기', 'Send now'))}${iconButton(`edit:${m.id}`, 'edit', L('취소하고 다시 편집…', 'Take back and edit…'))}</td></tr>`).join('');
@@ -187,7 +188,8 @@ function placeBottom() {
   if (!mid) return;
   const left = mid.querySelector('.module:not([hidden]) .folder-pane');
   if (left && !lefts.has(left)) { lefts.add(left); leftSize.observe(left); }
-  mid.style.setProperty('--left', `${left?.offsetWidth ?? 0}px`);
+  // 4: the bar right of the left pane (--bar in mail.css)
+  mid.style.setProperty('--left', `${left?.offsetWidth ? left.offsetWidth + 4 : 0}px`);
   mid.style.setProperty('--low', `${$('#bottom-pane').offsetHeight}px`);
 }
 export function layout() {

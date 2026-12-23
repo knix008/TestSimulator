@@ -12,7 +12,8 @@ import { switchFlag } from '../flags.js';
 import { L } from '../i18n.js';
 import { accountName } from '../context.js';
 import { stateOf } from '../sidepanels.js';
-import { colorOf, count, dateText, initials, inkOn, listDate, timeText } from '../format.js';
+import { serviceOf, servicePicture } from '../serviceicons.js';
+import { colorOf, count, dateText, listDate, timeText } from '../format.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
@@ -83,9 +84,9 @@ export function serversBody(app) {
     const color = a.color || colorOf(a.email);
     const [glyph, cls, words] = stateOf(a);
     return `<div class="server-row" data-server-row="${a.id}" role="listitem">
-      <button type="button" class="server-account" data-start="open-account" data-value="${a.id}" title="${escapeHtml(L(`${a.email} — 받은 편지함 열기`, `${a.email} — open the inbox`))}"><span class="avatar" style="background:${color};color:${inkOn(color)}">${escapeHtml(initials(a.displayName || a.email))}</span><span class="two-lines"><b>${escapeHtml(accountName(a))}</b><small>${escapeHtml(a.email)} · ${L(`읽지 않음 ${count(inbox?.unread)}`, `${count(inbox?.unread)} unread`)}</small></span></button>
+      <button type="button" class="server-account" data-start="open-account" data-value="${a.id}" title="${escapeHtml(L(`${a.email} — 받은 편지함 열기`, `${a.email} — open the inbox`))}">${servicePicture(serviceOf(a), color)}<span class="two-lines"><b>${escapeHtml(accountName(a))}</b><small>${escapeHtml(a.email)} · ${L(`읽지 않음 ${count(inbox?.unread)}`, `${count(inbox?.unread)} unread`)}</small></span></button>
       <span class="server-pair">${serverText(a.kind === 'pop3' ? 'POP3' : 'IMAP', a.incoming)}${serverText('SMTP', a.outgoing)}</span>
-      <span class="server-state ${cls}" title="${escapeHtml(words)}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${escapeHtml(words)}</span></span>
+      <span class="server-state ${cls}" title="${escapeHtml(words)}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${escapeHtml(words)}</span>${a.status?.error ? small('server-remedy', 'question', L('해결 방법…', 'What to do…'), a.id) : ''}</span>
       <span class="server-acts">${small('server-settings', 'gear', L('이 계정의 메일 서버 설정…', 'Mail server settings of this account…'), a.id)}${small('server-test', 'hyperlink', L('연결 시험', 'Test connection'), a.id)}${small('server-sync', 'sync', L('지금 보내고 받기', 'Send and receive now'), a.id)}</span></div>`;
   }).join('');
   const button = (start, glyph, name, tip) => `<button type="button" class="start-btn" data-start="${start}" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`;

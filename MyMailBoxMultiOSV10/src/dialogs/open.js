@@ -37,6 +37,7 @@ const KINDS = {
   settings: [app, 'settingsDialog', () => L('설정', 'Settings'), 1000, 600, true],
   webpassword: [app, 'webPasswordDialog', () => L('웹 로그인 암호', 'Web sign-in password'), 480, 300, false],
   about: [app, 'aboutDialog', () => L('MyMailBox 정보', 'About MyMailBox'), 600, 580, false],
+  remedy: [() => import('./remedy.js'), 'remedyDialog', () => L('문제 해결', 'Solving the problem'), 640, 560, true],
   licenses: [app, 'licensesDialog', () => L('라이선스', 'Licenses'), 1060, 620, true],
   shortcuts: [app, 'shortcutsDialog', () => L('바로 가기 키', 'Keyboard shortcuts'), 1000, 690, true],
 };

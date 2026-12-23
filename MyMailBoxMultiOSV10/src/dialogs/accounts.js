@@ -7,9 +7,11 @@ import { icon } from '../icons.js';
 import { openDialog, confirmDialog } from '../ui/dialog.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { formHtml, readForm, iconButton, textButton, note, emptyHtml } from '../ui/formkit.js';
-import { colorOf, initials, inkOn, validEmail, parsePeople, personFull, PALETTE } from '../format.js';
+import { colorOf, validEmail, parsePeople, personFull, PALETTE } from '../format.js';
 import { openExternal } from '../platform/native.js';
 import { openDialogKind } from './open.js';
+import { failures, remedyFor, showRemedy } from './remedy.js';
+import { serviceOf, servicePicture } from '../serviceicons.js';
 
 const security = () => [['tls', 'SSL/TLS'], ['starttls', 'STARTTLS'], ['none', L('암호화 없음', 'None')]];
 const PORTS = { imap: { tls: 993, starttls: 143, none: 143 }, pop3: { tls: 995, starttls: 110, none: 110 }, smtp: { tls: 465, starttls: 587, none: 25 } };
@@ -55,8 +57,15 @@ function followPorts(box, kindOf) {
     if (port) port.value = PORTS[m[1] === 'outgoing' ? 'smtp' : kindOf()][event.target.value];
   });
 }
-const testLine = (name, r) => `<p class="test-line ${r.ok ? 'good' : 'bad'}">${icon(r.ok ? 'check' : 'error')}<span><b>${e(name)}</b> ${r.ok ? L('연결됐습니다', 'Connected') : e(errorText(r.error))}</span></p>`;
-const testHtml = (r) => testLine(L('받는 메일', 'Incoming'), r.incoming) + testLine(L('보내는 메일', 'Outgoing'), r.outgoing);
+const testLine = (name, r, a, part) => `<p class="test-line ${r.ok ? 'good' : 'bad'}">${icon(r.ok ? 'check' : 'error')}<span><b>${e(name)}</b> ${r.ok ? L('연결됐습니다', 'Connected') : e((a && remedyFor(r.error, a, part)?.title) || errorText(r.error).split('\n')[0])}</span></p>`;
+/** What came of a test; a failure also opens the window that says what to do about it. */
+function tested(r, account, say) {
+  const bad = failures(r);
+  const known = bad.some((x) => remedyFor(x.error, account, x.part));
+  say(testHtml(r, account) + (known ? `<button type="button" class="small-button remedy-button" data-remedy>${icon('question')}<span>${L('해결 방법…', 'What to do…')}</span></button>` : ''), known ? () => showRemedy(account, bad) : null);
+  if (known) showRemedy(account, bad);
+}
+const testHtml = (r, a) => testLine(L('받는 메일', 'Incoming'), r.incoming, a, 'incoming') + testLine(L('보내는 메일', 'Outgoing'), r.outgoing, a, 'outgoing');
 
 /** The sign-in at the provider's own page; → the id of the finished sign-in, or null. */
 async function signIn(provider, email, status) {
@@ -97,14 +106,14 @@ export async function addAccountDialog(p, size) {
     buttons: [{ id: 'back', label: L('뒤로', 'Back'), icon: 'chevronLeft' }, { id: 'manual', label: L('서버 직접 설정', 'Set up servers'), icon: 'server' }, { id: 'next', label: L('계속', 'Continue'), icon: 'check', primary: true }],
     onMount: (box) => {
       const body = box.querySelector('.add-body');
-      box.say = (html) => { box.querySelector('.add-result').innerHTML = html; };
+      box.say = (html, help) => { const el = box.querySelector('.add-result'); el.innerHTML = html; el.querySelector('[data-remedy]')?.addEventListener('click', help); };
       box.draw = () => {
         box.querySelector('[data-dialog-button="back"]').hidden = step === 1;
         box.querySelector('[data-dialog-button="manual"]').hidden = step === 2;
         box.querySelector('[data-dialog-button="next"] span').textContent = step === 1 ? L('계속', 'Continue') : L('연결하고 추가', 'Connect and add');
         if (step === 1) {
           const help = preset && helpOf(preset);
-          body.innerHTML = `<div class="service-tiles">${presets.slice(0, 12).map((x) => `<button type="button" class="service-tile ${preset?.id === x.id ? 'on' : ''}" data-preset="${x.id}" title="${e(x.domains.join(', '))}"><span class="avatar" style="background:${colorOf(x.id)};color:${inkOn(colorOf(x.id))}">${e(initials(x.name))}</span><span>${e(x.name)}</span></button>`).join('')}</div>
+          body.innerHTML = `<div class="service-tiles">${presets.slice(0, 12).map((x) => `<button type="button" class="service-tile ${preset?.id === x.id ? 'on' : ''}" data-preset="${x.id}" title="${e(x.domains.join(', '))}">${servicePicture(x.id, colorOf(x.id))}<span>${e(x.name)}</span></button>`).join('')}</div>
             <div class="form-rows">${formHtml([{ id: 'displayName', label: L('이름', 'Your name'), icon: 'user', value: account.displayName, placeholder: L('받는 사람에게 보일 이름', 'Shown to the people you write to'), autofocus: true }, { id: 'email', label: L('이메일 주소', 'E-mail address'), icon: 'mail', type: 'text', value: account.email, placeholder: preset ? `name@${preset.domains[0]}` : 'name@example.com' }, { id: 'password', label: L('암호', 'Password'), icon: 'lock', type: 'password', value: password }])}</div>
             <div class="service-help">${help ? `${note(help[0])}<p>${help[1] ? textButton('open-help', 'globe', L('서비스 설정 열기', 'Open the service’s settings')) : ''}${providerOf(preset) ? textButton('sign-in', 'key', signedIn ? L('로그인됨', 'Signed in') : L('암호 대신 로그인하기…', 'Sign in instead of a password…'), { cls: signedIn ? 'on' : '' }) : ''}</p>` : note(L('알려진 서비스가 아니어도 됩니다. 서버를 자동으로 찾고, 못 찾으면 직접 적을 수 있습니다.', 'Any service will do: its servers are looked up, and can be typed in when they are not found.'))}</div>`;
         } else {
@@ -160,7 +169,7 @@ export async function addAccountDialog(p, size) {
         wait(L('연결해 보는 중…', 'Connecting…'));
         const secrets = { password, signIn: signedIn };
         const r = await api('testAccount', { account, secrets });
-        if (!r.incoming.ok || !r.outgoing.ok) { box.say(testHtml(r)); return false; }
+        if (!r.incoming.ok || !r.outgoing.ok) { tested(r, account, box.say); return false; }
         account.color = PALETTE[ctx.state.accounts.length % PALETTE.length];
         id = await api('saveAccount', { account, secrets });
         return true;
@@ -180,7 +189,7 @@ export function serversPane(host, wanted = 0) {
   const accounts = () => ctx.state.accounts.filter((a) => a.kind !== 'local');
   let current = accounts().find((a) => a.id === Number(wanted)) ?? accounts()[0];
   if (!current) { host.innerHTML = emptyHtml('server', L('메일 계정이 없습니다', 'There is no mail account'), L('계정을 추가하면 받는 서버와 보내는 서버를 여기서 정합니다', 'Add an account to set its incoming and outgoing servers here'), `<button type="button" class="small-button primary-ish" data-servers="add">${icon('accountAdd')}<span>${L('계정 추가…', 'Add an account…')}</span></button>`); }
-  const say = (html) => { const el = host.querySelector('.add-result'); if (el) el.innerHTML = html; };
+  const say = (html, help) => { const el = host.querySelector('.add-result'); if (el) { el.innerHTML = html; el.querySelector('[data-remedy]')?.addEventListener('click', help); } };
   const draftOf = () => { if (!serverDrafts.has(current.id)) { const account = structuredClone(current); delete account.status; serverDrafts.set(current.id, { account, secrets: {} }); } return serverDrafts.get(current.id); };
   // Each column has pictures of its own, so that the two servers are not mixed up.
   const pictures = { 'outgoing.host': 'globe', 'outgoing.security': 'shield', 'outgoing.port': 'tag', 'outgoing.anyCertificate': 'warning' };
@@ -219,7 +228,7 @@ export function serversPane(host, wanted = 0) {
     buttons.forEach((b) => { b.disabled = true; });
     say(`<p class="test-line">${icon('sync', 'icon spin')}<span>${L('잠시만요…', 'One moment…')}</span></p>`);
     try {
-      if (what === 'test') say(testHtml(await api('testAccount', { account, secrets })));
+      if (what === 'test') tested(await api('testAccount', { account, secrets }), account, say);
       else { await api('saveAccount', { account, secrets }); await loadState(); serverDrafts.delete(current.id); current = accounts().find((a) => a.id === current.id); draw(); say(`<p class="test-line good">${icon('check')}<span>${L('저장했습니다', 'Saved')}</span></p>`); }
     } catch (error) { say(`<p class="test-line bad">${icon('error')}<span>${e(errorText(error))}</span></p>`); } finally { buttons.forEach((b) => { b.disabled = false; }); }
   }));
@@ -242,7 +251,7 @@ export async function accountsDialog(p, size) {
       const form = box.querySelector('.manager-form');
       const list = () => ctx.state.accounts.filter((a) => a.kind !== 'local');
       const drawList = () => {
-        side.innerHTML = list().map((a) => `<div class="manager-row tall ${a.id === current?.id ? 'on' : ''}" data-id="${a.id}"><span class="avatar" style="background:${a.color || colorOf(a.email)};color:${inkOn(a.color || colorOf(a.email))}">${e(initials(a.displayName || a.email))}</span><span class="grow two-lines"><b>${e(accountName(a))}</b><small class="${a.status?.error ? 'danger-text' : 'muted'}">${e(a.status?.error ? L('문제 있음', 'Problem') : a.enabled === false ? L('꺼짐', 'Off') : a.kind.toUpperCase())}</small></span></div>`).join('') || `<p class="muted manager-none">${L('계정이 없습니다', 'No accounts')}</p>`;
+        side.innerHTML = list().map((a) => `<div class="manager-row tall ${a.id === current?.id ? 'on' : ''}" data-id="${a.id}">${servicePicture(serviceOf(a), a.color || colorOf(a.email))}<span class="grow two-lines"><b>${e(accountName(a))}</b><small class="${a.status?.error ? 'danger-text' : 'muted'}">${e(a.status?.error ? L('문제 있음', 'Problem') : a.enabled === false ? L('꺼짐', 'Off') : a.kind.toUpperCase())}</small></span></div>`).join('') || `<p class="muted manager-none">${L('계정이 없습니다', 'No accounts')}</p>`;
         box.querySelector('[data-act="remove"]').disabled = !current;
         for (const b of ['test', 'save']) box.querySelector(`[data-dialog-button="${b}"]`).disabled = !current;
       };
@@ -274,7 +283,7 @@ export async function accountsDialog(p, size) {
         for (const key of Object.keys(v)) if (!key.includes('.')) draft[key] = v[key];
       };
       const pick = (id) => { current = list().find((a) => a.id === id) ?? list()[0] ?? null; draft = current && structuredClone(current); if (draft) delete draft.status; secrets = {}; draw(); };
-      box.say = (html) => { const el = form.querySelector('.add-result'); if (el) el.innerHTML = html; };
+      box.say = (html, help) => { const el = form.querySelector('.add-result'); if (el) { el.innerHTML = html; el.querySelector('[data-remedy]')?.addEventListener('click', help); } };
       box.current = () => { take(); return { account: draft, secrets }; };
       box.reload = async (id) => { await loadState(); pick(id ?? current?.id); };
       followPorts(form, () => draft.kind);
@@ -306,7 +315,7 @@ export async function accountsDialog(p, size) {
       box.say(`<p class="test-line">${icon('sync', 'icon spin')}<span>${L('잠시만요…', 'One moment…')}</span></p>`);
       try {
         if (!validEmail(account.email)) throw new Error('address|');
-        if (b === 'test') box.say(testHtml(await api('testAccount', { account, secrets: s })));
+        if (b === 'test') tested(await api('testAccount', { account, secrets: s }), account, box.say);
         else { await api('saveAccount', { account, secrets: s }); await box.reload(account.id); box.say(`<p class="test-line good">${icon('check')}<span>${L('저장했습니다', 'Saved')}</span></p>`); }
       } catch (error) { box.say(`<p class="test-line bad">${icon('error')}<span>${e(errorText(error))}</span></p>`); }
       return false;

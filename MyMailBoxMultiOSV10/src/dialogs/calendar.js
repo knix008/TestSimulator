@@ -79,7 +79,7 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
           ${row('calDay', L('종일', 'All day'), switchHtml('data-f="allDay"', ev.allDay))}
           ${row('repeat', L('반복', 'Repeat'), `<select data-r="freq">${optionsHtml([['', L('안 함', 'Never')], ['DAILY', L('매일', 'Daily')], ['WEEKLY', L('매주', 'Weekly')], ['MONTHLY', L('매월', 'Monthly')], ['YEARLY', L('매년', 'Yearly')]], rule.freq)}</select>`)}${repeatHtml()}
           ${formHtml([{ id: 'location', label: L('장소', 'Location'), icon: 'place', value: ev.location }, { id: 'reminder', label: L('미리 알림', 'Reminder'), icon: 'bell', type: 'select', value: ev.reminder, options: [...new Set([...REMINDERS, ev.reminder])].sort((a, b) => a - b).map((m) => [m, reminderText(m)]) }, { id: 'showAs', label: L('표시', 'Show as'), icon: 'calWork', type: 'select', value: ev.showAs || 'busy', options: SHOW_AS() }, { id: 'calendarId', label: L('캘린더', 'Calendar'), icon: 'today', type: 'select', value: ev.calendarId, options: cal }, { id: 'private', label: L('비공개', 'Private'), icon: 'privateMark', type: 'switch', value: ev.private }, { id: 'important', label: L('중요', 'Important'), icon: 'importanceHigh', type: 'switch', value: ev.importance === 2 }])}
-          </section><section class="event-people"><h4 class="form-title">${icon('people')}<span class="grow">${L('참석자', 'People')}</span>${guest ? '' : iconButton('book', 'contactCard', L('주소록에서', 'From the address book'))}</h4>${guest ? `<p class="muted">${L('주최자', 'Organizer')}: ${e(ev.organizerName || ev.organizer)}</p>` : `<input type="text" class="attendee-input" placeholder="${L('이름이나 이메일 주소', 'A name or an e-mail address')}" list="attendee-list" autocomplete="off" spellcheck="false"/><datalist id="attendee-list"></datalist>`}${ev.attendees.length ? `<div class="pick-list attendees" aria-label="${L('초대한 사람', 'People invited')}">${peopleHtml()}</div>` : ''}<p class="busy-note"></p><div class="map-place"></div></section></div>
+          </section><section class="event-people"><h4 class="form-title">${icon('people')}<span class="grow">${L('참석자', 'People')}</span>${guest ? '' : iconButton('book', 'contactCard', L('주소록에서', 'From the address book'))}</h4>${guest ? `<p class="muted">${L('주최자', 'Organizer')}: ${e(ev.organizerName || ev.organizer)}</p>` : `<input type="text" class="attendee-input" data-own-enter placeholder="${L('이메일 주소를 적고 Enter', 'An e-mail address, then Enter')}" list="attendee-list" autocomplete="off" spellcheck="false"/><datalist id="attendee-list"></datalist>`}${ev.attendees.length ? `<div class="pick-list attendees" aria-label="${L('초대한 사람', 'People invited')}">${peopleHtml()}</div>` : ''}<p class="busy-note people-note"></p><p class="busy-note same-time"></p><div class="map-place"></div></section></div>
           <div class="event-low"><div>${catsHtml(ev.categories)}</div><textarea data-f="description" rows="5" placeholder="${L('메모', 'Notes')}">${e(ev.description)}</textarea></div>`;
         if (readOnly) form.querySelectorAll('input,select,textarea,button').forEach((x) => { x.disabled = true; });
         const ok = box.querySelector('[data-dialog-button="ok"] span');
@@ -101,7 +101,7 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         const to = new Date(ev.allDay ? `${ev.end}T00:00` : ev.end).getTime();
         if (!(to > from) || to - from > 40 * 86400000) return;
         busy = (await api('events', { from, to })).filter((o) => o.id !== ev.id && o.startMs < to && o.endMs > from && !o.cancelled && o.showAs !== 'free' && !o.allDay);
-        const el = form.querySelector('.busy-note');
+        const el = form.querySelector('.same-time');
         if (el) el.innerHTML = busy.length ? `${icon('warning', 'icon tiny')}<span>${e(L(`같은 시간에: ${busy.slice(0, 3).map((o) => o.title).join(', ')}`, `At the same time: ${busy.slice(0, 3).map((o) => o.title).join(', ')}`))}</span>` : '';
       });
       const seek = (typing) => { if (ctx.settings().placeMap) map.look(ev.location, ev.geo, typing); };
@@ -132,6 +132,8 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         if (act === 'book') { box.take(); const r = await openDialogKind('addressbook', { fields: ['required', 'optional'] }); if (r) { await add(r.required, false); await add(r.optional, true); } }
       }));
       const add = async (list, optional = false) => {
+        // Words without an address stay in the field, with a word about what is missing.
+        if (!list.some((x) => x.email.startsWith('group:') || validEmail(x.email))) { const el = form.querySelector('.people-note'); if (el && list.length) el.innerHTML = `${icon('warning', 'icon tiny')} <span>${L('이메일 주소를 적으세요. 이름은 아래 목록이나 주소록에서 고릅니다.', 'Enter an e-mail address; choose names from the list or the address book.')}</span>`; return false; }
         for (const x of list) {
           // A group stands for its members.
           const people = x.email.startsWith('group:') ? (await api('item', { id: x.email.slice(6) }))?.members ?? [] : [x];
@@ -139,8 +141,10 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         }
         draw();
         form.querySelector('.attendee-input')?.focus();
+        return true;
       };
-      form.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.classList.contains('attendee-input') && event.target.value.trim()) { event.preventDefault(); event.stopPropagation(); box.take(); add(parsePeople(event.target.value)); } }, true);
+      box.addLeft = async () => { const x = form.querySelector('.attendee-input')?.value.trim(); return !x || add(parsePeople(x)); };
+      form.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing && event.target.classList.contains('attendee-input') && event.target.value.trim()) { event.preventDefault(); event.stopPropagation(); box.take(); add(parsePeople(event.target.value)); } }, true);
       form.addEventListener('input', attempt(async (event) => {
         if (event.target.dataset?.f === 'location') { box.take(); ev.geo = ''; seek(true); return; }
         if (!event.target.classList.contains('attendee-input')) return;
@@ -162,6 +166,8 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         const a = await confirmDialog({ title, icon: 'repeat', message: L('반복되는 일정입니다. 어디까지 적용할까요?', 'This is a repeating event. Change how much of it?'), yes, no: L('이 일정만', 'This one only'), extra: { label: L('이 날부터', 'This and later'), icon: 'repeat' } });
         return { yes: 'all', no: 'this', extra: 'following' }[a] ?? null;
       };
+      // An address still in the field is meant to be invited, too.
+      if (b === 'ok' && !(await box.addLeft())) return false;
       try {
         if (b === 'delete') {
           const scope = await scopes(L('일정 삭제', 'Delete event'), L('모두', 'All of them'));

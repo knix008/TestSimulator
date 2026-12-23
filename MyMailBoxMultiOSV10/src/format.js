@@ -88,11 +88,12 @@ const hash = (text) => { let h = 5; for (const c of String(text)) h = (h * 33 + 
 export const colorOf = (text) => PALETTE[hash(String(text).toLowerCase()) % PALETTE.length];
 /** The letters in a round badge: a Korean name's given name, else initials. */
 export function initials(name) {
-  const text = String(name || '?').replace(/["'<>()[\]]/g, '').trim();
+  // Pictures and signs before a name are left out; a letter is taken whole, however it is stored.
+  const text = String(name || '?').replace(/["'<>()[\]]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
   if (/^[가-힣]{3,4}$/.test(text)) return text.slice(-2);
   if (/^[가-힣]/.test(text)) return text.slice(0, 2);
   const words = text.split(/[\s._-]+/).filter(Boolean);
-  return ((words[0]?.[0] ?? '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  return (([...(words[0] ?? '')][0] ?? '?') + (words.length > 1 ? [...words[words.length - 1]][0] : '')).toUpperCase();
 }
 /** Black or white, whichever reads better on `color`. */
 export function inkOn(color) {

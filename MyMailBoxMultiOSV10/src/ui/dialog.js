@@ -57,6 +57,8 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
     const onKey = (event) => {
       if (modeless ? !box.contains(event.target) : [...open].pop() !== overlay) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('cancel'); }
+      // A field that collects entries (people of a meeting, of a group) takes Enter itself.
+      if (event.key === 'Enter' && event.target.closest?.('[data-own-enter]') && event.target.value.trim()) return;
       if (event.key === 'Enter' && !event.isComposing && !(event.target instanceof HTMLTextAreaElement) && !event.target.closest?.('.cm-editor')) {
         const primary = buttons.find((b) => b.primary);
         if (primary && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); press(primary.id); }

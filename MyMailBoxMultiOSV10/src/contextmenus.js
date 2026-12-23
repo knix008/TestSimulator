@@ -10,6 +10,7 @@ import { openDialogKind } from './dialogs/open.js';
 import * as act from './mail/actions.js';
 import { addDays, dayText, fromDay } from './format.js';
 import { panelMenu } from './sidepanels.js';
+import { showRemedy } from './dialogs/remedy.js';
 
 /** Places whose own menu opens (or where the browser's text menu is wanted). */
 const OWN = ['input', 'textarea', '[contenteditable="true"]', '.dialog', '.menu-layer', '.compose-layer', '.snackbar', '.event-card', '.mail-row[data-row]', '.folder-row[data-folder]', '.folder-row[data-search-folder]',
@@ -20,6 +21,7 @@ export const openServers = (account = 0) => openDialogKind('settings', { tab: 's
 export function accountItems(a) {
   const inbox = roleFolder(a.id, 'inbox');
   return [
+    ...(a.status?.error ? [{ label: L('문제 해결 방법…', 'How to solve the problem…'), icon: 'question', run: () => showRemedy(a, [{ part: 'incoming', error: a.status.error }], { settings: true }) }, 'sep'] : []),
     { label: L('받은 편지함 열기', 'Open the inbox'), icon: 'inbox', disabled: !inbox, run: () => ctx.openFolder(inbox.id) },
     { label: L('지금 보내고 받기', 'Send and receive now'), icon: 'sync', run: attempt(() => api('syncNow', { accountId: a.id })) },
     { label: L('이 계정으로 메일 쓰기', 'Write from this account'), icon: 'mailNew', run: () => ctx.compose({ kind: 'new', accountId: a.id }) },

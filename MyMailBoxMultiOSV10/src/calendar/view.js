@@ -10,6 +10,7 @@ import { showMenu } from '../ui/menu.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openDialogKind } from '../dialogs/open.js';
 import { splitter } from '../ui/splitter.js';
+import { monthPicker } from '../ui/monthpicker.js';
 import { DAY, startOfDay, addDays, sameDay, dayText, wallText, fromDay, dateText, timeText, longDate, whenText, weekdayName, collectionName, colorOf, inkOn, zone, repeatText, categoryName, personFull } from '../format.js';
 import { exportItems, importFiles } from '../mail/files.js';
 
@@ -65,6 +66,8 @@ export function createCalendarView(host) {
     return [first, addDays(weekStart(last), 7)];
   }
   const step = (n) => { const v = s().calendarView; day = v === 'day' ? addDays(day, n) : v === 'month' ? new Date(day.getFullYear(), day.getMonth() + n, 1) : v === 'agenda' ? addDays(day, 30 * n) : addDays(day, 7 * n); mini = day; load(); };
+  /** The same day in another month (its last day when the month is shorter). */
+  const goToMonth = (year, month) => { day = new Date(year, month, Math.min(day.getDate(), new Date(year, month + 1, 0).getDate())); mini = day; load(); };
   const heading = () => {
     if (search) return L('검색 결과 (앞뒤 1년)', 'Search results (a year either way)');
     const [a, b] = period(); const last = addDays(b, -1); const v = s().calendarView;
@@ -93,7 +96,7 @@ export function createCalendarView(host) {
     const busy = new Set();
     for (const o of await api('events', { from: first.getTime(), to: addDays(first, 42).getTime() })) for (let d = startOfDay(o.allDay ? fromDay(o.start) : o.startMs); o.allDay ? d < fromDay(o.end) : d.getTime() < Math.max(o.endMs, o.startMs + 1); d = addDays(d, 1)) busy.add(dayText(d));
     const [a, b] = period();
-    host.querySelector('.mini-month').innerHTML = `<header>${iconButton('mini-prev', 'chevronLeft', L('이전 달', 'Previous month'))}<b class="grow">${e(dateText(mini, { year: 'numeric', month: 'long' }))}</b>${iconButton('mini-next', 'chevronRight', L('다음 달', 'Next month'))}</header><div class="mini-grid ${s().weekNumbers ? 'numbered' : ''}">${s().weekNumbers ? '<span></span>' : ''}${Array.from({ length: 7 }, (x, i) => `<span class="mini-head">${e(weekdayName((i + s().weekStart) % 7, 'narrow'))}</span>`).join('')}${Array.from({ length: 42 }, (x, i) => { const d = addDays(first, i); return `${s().weekNumbers && i % 7 === 0 ? `<span class="week-number">${weekNumber(d)}</span>` : ''}<button type="button" data-day="${dayText(d)}" class="${d.getMonth() === mini.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d >= a && d < b ? 'in' : ''} ${busy.has(dayText(d)) ? 'busy' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}">${d.getDate()}</button>`; }).join('')}</div>`;
+    host.querySelector('.mini-month').innerHTML = `<header>${iconButton('mini-prev', 'chevronLeft', L('이전 달', 'Previous month'))}<span class="grow"><button type="button" class="month-button" data-act="mini-pick" title="${L('연도와 월 고르기', 'Choose a year and month')}"><b>${e(dateText(mini, { year: 'numeric', month: 'long' }))}</b>${icon('chevronDown')}</button></span>${iconButton('mini-next', 'chevronRight', L('다음 달', 'Next month'))}</header><div class="mini-grid ${s().weekNumbers ? 'numbered' : ''}">${s().weekNumbers ? '<span></span>' : ''}${Array.from({ length: 7 }, (x, i) => `<span class="mini-head">${e(weekdayName((i + s().weekStart) % 7, 'narrow'))}</span>`).join('')}${Array.from({ length: 42 }, (x, i) => { const d = addDays(first, i); return `${s().weekNumbers && i % 7 === 0 ? `<span class="week-number">${weekNumber(d)}</span>` : ''}<button type="button" data-day="${dayText(d)}" class="${d.getMonth() === mini.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d >= a && d < b ? 'in' : ''} ${busy.has(dayText(d)) ? 'busy' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}">${d.getDate()}</button>`; }).join('')}</div>`;
     host.querySelector('.cal-list').innerHTML = calendars.map((c) => `<div class="cal-row" data-calendar="${e(c.id)}"><label class="grow"><input type="checkbox" ${c.visible !== false ? 'checked' : ''} style="--c:${c.color || colorOf(c.id)}"/><span>${e(collectionName({ ...c, kind: 'calendar' }))}</span></label>${c.source?.kind === 'ics' ? icon('hyperlink', 'icon tiny') : c.source?.kind === 'caldav' ? icon('server', 'icon tiny') : ''}${iconButton('calendar-menu', 'more', L('캘린더 메뉴', 'Calendar menu'))}</div>`).join('');
   });
   const weekNumber = (d) => { const x = addDays(startOfDay(d), 3 - ((d.getDay() + 6) % 7)); const first = new Date(x.getFullYear(), 0, 4); return 1 + Math.round((x - addDays(first, -((first.getDay() + 6) % 7)) - 3 * DAY) / (7 * DAY)); };
@@ -106,7 +109,7 @@ export function createCalendarView(host) {
 
   function draw() {
     const v = s().calendarView;
-    host.querySelector('.cal-title').innerHTML = `${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<b class="grow cal-heading">${e(heading())}</b><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
+    host.querySelector('.cal-title').innerHTML = `${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<span class="grow cal-heading"><button type="button" class="month-button" data-act="pick-month" ${search ? 'disabled' : ''} title="${L('연도와 월 고르기', 'Choose a year and month')}"><b>${e(heading())}</b>${search ? '' : icon('chevronDown')}</button></span><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
     body.dataset.view = search ? 'agenda' : v;
     if (search) drawAgenda(); else if (v === 'month') drawMonth(); else if (v === 'agenda') drawAgenda(); else drawDays();
   }
@@ -354,6 +357,7 @@ export function createCalendarView(host) {
     if (act === 'next') step(1);
     if (act === 'today') commands.today();
     if (act === 'mini-prev' || act === 'mini-next') { mini = new Date(mini.getFullYear(), mini.getMonth() + (act === 'mini-next' ? 1 : -1), 1); drawMini(); }
+    if (act === 'mini-pick' || act === 'pick-month') monthPicker(event.target.closest('[data-act]'), act === 'mini-pick' ? mini : day, goToMonth);
     if (act === 'add-calendar') { if (await openDialogKind('collection')) await load(); }
     if (act === 'calendar-menu') calendarMenu(calOf(event.target.closest('[data-calendar]').dataset.calendar), event.target.closest('button'));
   }));

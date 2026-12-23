@@ -104,7 +104,7 @@ export async function groupDialog({ item = {} }, size) {
   let deleted = false;
   const answer = await openDialog({
     id: 'group', icon: 'people', ...size, title: g.id ? L('그룹 편집', 'Edit group') : L('새 연락처 그룹', 'New contact group'),
-    body: `<div class="form-rows">${formHtml([{ id: 'name', label: L('그룹 이름', 'Group name'), icon: 'people', value: g.name, autofocus: true }])}</div><form class="add-line"><input type="text" list="group-people" placeholder="${L('이름이나 이메일 주소', 'A name or an e-mail address')}" autocomplete="off" spellcheck="false"/><datalist id="group-people">${all.map((x) => `<option value="${e(x.name)} &lt;${e(x.email)}&gt;"></option>`).join('')}</datalist>${textButton('add', 'personAdd', L('추가', 'Add'))}</form><div class="pick-list members"></div>`,
+    body: `<div class="form-rows">${formHtml([{ id: 'name', label: L('그룹 이름', 'Group name'), icon: 'people', value: g.name, autofocus: true }])}</div><form class="add-line"><input type="text" data-own-enter list="group-people" placeholder="${L('이름이나 이메일 주소', 'A name or an e-mail address')}" autocomplete="off" spellcheck="false"/><datalist id="group-people">${all.map((x) => `<option value="${e(x.name)} &lt;${e(x.email)}&gt;"></option>`).join('')}</datalist>${textButton('add', 'personAdd', L('추가', 'Add'))}</form><div class="pick-list members"></div>`,
     buttons: [...(g.id ? [{ id: 'delete', label: L('삭제', 'Delete'), icon: 'trash', danger: true }] : []), { id: 'cancel', label: L('취소', 'Cancel'), icon: 'close' }, { id: 'ok', label: L('저장', 'Save'), icon: 'check', primary: true }],
     onMount: (box) => {
       const list = box.querySelector('.members');
@@ -112,7 +112,7 @@ export async function groupDialog({ item = {} }, size) {
       const draw = () => { list.innerHTML = g.members.map((m, i) => `<div class="pick-row flat">${avatarHtml({ name: m.name || m.email })}<span class="grow"><b>${e(m.name || m.email)}</b> <small class="muted">${m.name ? e(m.email) : ''}</small></span>${iconButton(String(i), 'close', L('빼기', 'Remove'))}</div>`).join('') || `<p class="muted">${L('구성원을 추가하세요', 'Add members')}</p>`; };
       const add = () => { for (const x of parsePeople(input.value)) if (validEmail(x.email) && !g.members.some((m) => m.email.toLowerCase() === x.email.toLowerCase())) g.members.push({ name: x.name || all.find((y) => y.email.toLowerCase() === x.email.toLowerCase())?.name || '', email: x.email }); input.value = ''; draw(); };
       box.querySelector('.add-line').addEventListener('click', (event) => { if (event.target.closest('[data-act]')) add(); });
-      input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && input.value.trim()) { event.preventDefault(); event.stopPropagation(); add(); } }, true);
+      input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing && input.value.trim()) { event.preventDefault(); event.stopPropagation(); add(); } }, true);
       list.addEventListener('click', (event) => { const b = event.target.closest('[data-act]'); if (b) { g.members.splice(Number(b.dataset.act), 1); draw(); } });
       draw();
     },

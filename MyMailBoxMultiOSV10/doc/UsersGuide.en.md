@@ -78,7 +78,7 @@ Open it from the **Tools** menu or the account icon (@) at the lower left.
 - **Receiving**: how often to check, how much to keep, saving sent mail
 - **Signature**: signatures for new mail and replies, and other sender addresses (aliases)
 
-**Test connection** tries both servers as they are set now. Passwords are stored encrypted, and the key to them is kept apart, in the operating system's credential store.
+**Test connection** tries both servers as they are set now. When it fails, a window gives the steps for that problem at that service, with buttons to the pages you need. Passwords are stored encrypted, and the key to them is kept apart, in the operating system's credential store.
 
 ## Reading mail
 
@@ -161,6 +161,7 @@ Set the time and the text in **Tools → Automatic replies…** Each person gets
 
 Views: day, work week, week, month and agenda.
 
+- **Change the year and month**: click the title at the top, or the month in the small calendar at the left, and choose a month. Click the year for a list of years. The wheel, `PageUp` and `PageDown` turn the year.
 - **New event**: double-click an empty place, or drag over the time. `Ctrl+Shift+A` works too.
 - **Move**: drag an event. Drag its lower edge to change its length.
 - **Open**: one click shows a summary, a double-click opens the editor.
@@ -171,7 +172,9 @@ Views: day, work week, week, month and agenda.
 
 ![Event](images/en/event.png)
 
-Set repeats, a place, a reminder, categories and notes. Add **people** to make it a meeting: when you save, you are asked whether to send invitations. Their answers are filled in from the mail you receive.
+Set repeats, a place, a reminder, categories and notes. Type an e-mail address under **People** and press Enter to invite somebody; that makes it a meeting: when you save, you are asked whether to send invitations. Their answers are filled in from the mail you receive.
+
+Write a **location** and its map is looked up and shown on the right. With several results choose one from the list; **Use** puts its name and address into the location. Drag the map to move it, turn the wheel to zoom, and open a large map with the globe button. The location is sent to OpenStreetMap's search services (Photon, Nominatim). To prevent that, turn off **Settings → Calendar → Find places on the map**.
 
 An invitation shows the time, the place and any clash above the message. **Accept**, **Tentative** or **Decline** adds it to the calendar and sends the answer.
 

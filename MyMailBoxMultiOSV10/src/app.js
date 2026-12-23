@@ -27,6 +27,7 @@ import { createNotesView } from './pim/notes.js';
 import { count, dayText, startOfDay, addDays, timeText, listDate, dateText, viewName } from './format.js';
 import { mountPanels, panelHtml, refreshPanels, rightShown, selectionChanged as panelSelection, statusChanged, toggleRight, note as logNote, layout as layoutPanels } from './sidepanels.js';
 import { installContextMenus, openServers } from './contextmenus.js';
+import { failures, showRemedy } from './dialogs/remedy.js';
 import * as native from './platform/native.js';
 
 const VERSION = globalThis.__MYMAILBOX_BUILD__?.version ?? '1.0.0';
@@ -452,6 +453,7 @@ const onStartAction = attempt(async (el) => {
   if (map[id]) { await run(map[id]); return; }
   if (MODULES.includes(id)) { await showModule(id); return; }
   if (id === 'server-settings') { await openServers(Number(value) || 0); return; }
+  if (id === 'server-remedy') { const a = ctx.state.accounts.find((x) => String(x.id) === value); await showRemedy(a, [{ part: 'incoming', error: a.status.error }], { settings: true }); return; }
   if (id === 'server-sync') { await api('syncNow', { accountId: Number(value) }); return; }
   if (id === 'server-test') { await testServers(ctx.state.accounts.find((x) => String(x.id) === value), el); return; }
   if (id === 'open-day') { await showModule('calendar'); await views.calendar.go(Number(value)); } else if (id === 'open-message') { const m = state.today.mail.find((x) => String(x.id) === value); await showModule('mail'); await views.mail.open(m); } else if (id === 'open-account') {
@@ -471,9 +473,8 @@ async function testServers(a, el) {
     const account = structuredClone(a);
     delete account.status;
     const r = await api('testAccount', { account, secrets: {} });
-    const bad = [[L('받는 메일', 'Incoming'), r.incoming], [L('보내는 메일', 'Outgoing'), r.outgoing]].filter(([, x]) => x && !x.ok);
-    if (bad.length) notify('error', `${accountName(a)} — ${bad.map(([name, x]) => `${name}: ${errorText(x.error).split('\n')[0]}`).join(' / ')}`);
-    else notify('success', L(`${accountName(a)}: 두 서버에 모두 연결됩니다`, `${accountName(a)}: both servers answer`));
+    const bad = failures(r);
+    if (bad.length) { logNote('error', `${accountName(a)}: ${errorText(bad[0].error).split('\n')[0]}`); await showRemedy(a, bad, { settings: true }); } else notify('success', L(`${accountName(a)}: 두 서버에 모두 연결됩니다`, `${accountName(a)}: both servers answer`));
   } finally { el.disabled = false; }
 }
 /** The servers card follows the accounts' state without drawing the whole page again. */

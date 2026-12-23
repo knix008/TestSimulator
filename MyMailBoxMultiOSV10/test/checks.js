@@ -124,7 +124,7 @@ check('panels › the right and bottom panels open, fold and keep their places',
   const side = $('#side-pane').getBoundingClientRect(); const bottom = $('#bottom-pane').getBoundingClientRect(); const work = $('.main-work').getBoundingClientRect();
   const left = $('.mail-grid .folder-pane').getBoundingClientRect(); const list = $('.mail-grid .list-pane').getBoundingClientRect();
   yes(side.right <= innerWidth + 1 && side.width >= 250 && list.bottom <= bottom.top + 1 && list.height >= 200, 'places');
-  yes(Math.abs(bottom.left - left.right) <= 1 && (bottom.right <= side.left + 1 || $('#side-pane').classList.contains('over')) && Math.abs(left.bottom - work.bottom) <= 1 && Math.abs(side.bottom - work.bottom) <= 1, 'the bottom panel is between the left and the right');
+  yes(bottom.left - left.right >= 0 && bottom.left - left.right <= 5 && (bottom.right <= side.left + 1 || $('#side-pane').classList.contains('over')) && Math.abs(left.bottom - work.bottom) <= 1 && Math.abs(side.bottom - work.bottom) <= 1, 'the bottom panel is between the left and the right');
   for (const b of $$('.pane-tab')) yes(b.scrollWidth <= b.clientWidth + 1 && b.offsetWidth > 40, `the tab “${b.textContent}” is cut`);
   $('[data-act="fold-side"]').click(); $('[data-act="fold-bottom"]').click(); await until(() => folded('side') && folded('bottom'), 'folded');
   same($('#side-pane').offsetWidth, 36, 'folded width'); yes($('.side-rail').firstElementChild.dataset.act === 'fold-side' && $$('#side-pane .rail-button[data-tab]').length === 2, 'the button and the icons');
@@ -234,6 +234,16 @@ check('calendar › a weekly event repeats; one of them can go', async () => {
 check('calendar › the event window: title, repeat, people', () => dialog('event', { event: { start: `${iso(2)}T14:00`, end: `${iso(2)}T15:00` } }, async (box, answer) => {
   type($('[data-f="title"]', box), '창 점검'); $('[data-dialog-button="save"], [data-dialog-button="ok"]', box).click(); await answer; const made = (await events(iso(2), iso(2))).find((o) => o.title === '창 점검'); yes(made, 'the event is stored'); await api('deleteEvent', { id: made.id, scope: 'all' });
 }), { web: true });
+check('calendar › the title and the small month open a choice of year and month', async () => {
+  await command('cal-month'); const now = new Date(); const shown = () => $('.cal-heading b').textContent;
+  for (const place of ['.cal-heading [data-act="pick-month"]', '.mini-month [data-act="mini-pick"]']) {
+    await command('calToday'); await until(() => shown().includes(String(now.getFullYear())), 'today'); $(place).click(); const box = await until(() => $('.month-picker'), 'the picker'); const r = box.getBoundingClientRect(); yes(r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, 'inside the window'); same($$('[data-value]', box).length, 12, 'months');
+    $('[data-pick="years"]', box).click(); const y = $$('[data-value]', box).map((b) => Number(b.dataset.value)).find((v) => v !== now.getFullYear()); $(`[data-value="${y}"]`, box).click(); $('[data-pick="on"]', box).click(); $('[data-value="1"]', box).click();
+    await until(() => shown().includes(String(y + 1)) && shown().includes('2월'), 'February of that year'); yes(!$('.month-picker'), 'closed'); yes($('.mini-month b').textContent.includes(String(y + 1)), 'the small month too');
+  }
+  $('.cal-heading button').click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); yes(!$('.month-picker'), 'Escape'); await command('calToday');
+});
+check('people › a picture before a name does not break its letters', async () => { const { initials } = await import('../src/format.js'); same(['📎 UNIFIED GOV', 'Hannah Kim', '김하나', '🎉'].map(initials), ['UG', 'HK', '하나', '?'], 'letters'); }, { web: true });
 check('calendar › the month at the left goes to a day', async () => { await command('cal-day'); const b = $$('.mini-grid [data-day]')[10]; b.click(); await until(() => $('.day-column')?.dataset.date === b.dataset.day, b.dataset.day); await command('calToday'); });
 check('calendar › import and export .ics', async () => {
   const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:check-1\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:20270105T010000Z\r\nDTEND:20270105T020000Z\r\nSUMMARY:Imported event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
@@ -273,6 +283,44 @@ check('settings › the mail servers tab: change, save, and a port that follows'
 check('settings › About names the license, and lists the libraries', async () => {
   await dialog('about', {}, async (box) => { yes(box.textContent.includes('Apache License 2.0'), 'the license'); });
   await dialog('licenses', {}, async (box) => { yes($('pre', box).textContent.includes('TERMS AND CONDITIONS') && $$('tbody tr', box).length > 100, 'text and list'); });
+}, { web: true });
+/** Answers some of the page's questions here, so that nothing goes out to the internet. */
+async function answering(answers, work) {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, o) => { const q = url === 'api' ? JSON.parse(o.body) : {}; if (!answers[q.method]) return real(url, o); asked.push(q.args); return new Response(JSON.stringify(((value) => ({ ok: value }))(answers[q.method](q.args))), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  try { return await work(asked); } finally { globalThis.fetch = real; }
+}
+const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+check('calendar › a location is looked up and shown on a map; the place can be taken', async () => {
+  const place = { name: '코엑스', address: '서울특별시 강남구 영동대로 513', lat: 37.5118, lon: 127.0592, country: 'KR' };
+  await answering({ places: () => ({ places: [place, { ...place, name: '코엑스몰', lat: 37.512 }], near: false }), mapTile: () => DOT }, async (asked) => dialog('event', { event: { title: '지도 점검', start: `${iso(1)}T09:00`, end: `${iso(1)}T10:00` } }, async (box) => {
+    yes(!$('.attendees', box), 'no empty box without people'); yes(!$('.map-view', box), 'no map without a location');
+    type($('[data-f="location"]', box), '코엑스'); await until(() => $$('.map-view img', box).filter((x) => !x.hidden).length >= 2, 'the map'); same(asked[0].text, '코엑스', 'what was asked'); same($$('.place-pick option', box).length, 2, 'places');
+    const pin = () => parseFloat($('.map-pin', box).style.left); const v = $('.map-view', box); yes(Math.abs(pin() - v.clientWidth / 2) < 2, 'the pin in the middle'); $('[data-map="in"]', box).click(); yes(Math.abs(pin() - v.clientWidth / 2) < 2, 'still there after zooming');
+    $('[data-map="take"]', box).click(); same($('[data-f="location"]', box).value, '코엑스, 서울특별시 강남구 영동대로 513', 'the location'); $('[data-dialog-button="ok"]', box).click(); await until(() => !$('.dialog'), 'saved');
+  }));
+  const o = (await events(iso(1), iso(1))).find((x) => x.title === '지도 점검'); same(o.geo, '37.5118;127.0592', 'the point'); await api('deleteEvent', { id: o.id });
+}, { web: true });
+check('calendar › Enter in the people field invites, and does not save the event', async () => {
+  await dialog('event', { event: { title: '초대 점검', start: `${iso(1)}T09:00`, end: `${iso(1)}T10:00` } }, async (box) => {
+    const enter = (text) => { const i = $('.attendee-input', box); i.focus(); i.value = text; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); };
+    enter('kim@example.com'); await until(() => $('.attendees', box)?.textContent.includes('kim@example.com'), 'invited'); yes(box.isConnected, 'the window stays'); enter('이름만'); await sleep(60); yes(box.isConnected && $('.people-note', box).textContent.includes('이메일'), 'told what is missing'); same($$('.attendees .pick-row', box).length, 1, 'people');
+  });
+  yes(!(await events(iso(1), iso(1))).some((x) => x.title === '초대 점검'), 'nothing saved');
+}, { web: true });
+check('settings › a refused sign-in tells what to do, at that service', async () => {
+  const refused = 'login|NO [ALERT] Application-specific password required: https://support.google.com/accounts/answer/185833 (Failure)'; await sample(); const a = ctx.state.accounts.find((x) => x.email === 'me@example.com');
+  await answering({ testAccount: () => ({ incoming: { ok: false, error: refused }, outgoing: { ok: false, error: refused } }) }, async () => dialog('settings', { tab: 'servers', account: a.id }, async (box) => {
+    type($('[data-f="incoming.host"]', box), 'imap.gmail.com'); $('[data-servers="test"]', box).click(); const help = await until(() => $('.remedy-dialog'), 'the help'); yes(help.textContent.includes('앱 비밀번호') && $$('ol > li', help).length >= 4 && $$('section', help).length === 1, 'steps, once'); yes($('[data-remedy-link]', help).title.includes('apppasswords'), 'the page'); $('[data-dialog-button="ok"]', help).click(); await until(() => !$('.remedy-dialog'), 'closed'); yes($('[data-remedy]', box), 'can be opened again');
+  }));
+  await dialog('remedy', { account: { email: 'a@b.c', kind: 'imap', incoming: { host: 'mail.b.c', port: 1 }, outgoing: { host: 'smtp.b.c', port: 465 } }, problems: [{ part: 'incoming', error: 'dns|mail.b.c' }, { part: 'outgoing', error: 'certificate|x' }] }, async (box) => same($$('ol', box).length, 2, 'two problems'));
+}, { web: true });
+check('settings › every mail service has a picture of its own', async () => {
+  const { serviceOf, servicePicture } = await import('../src/serviceicons.js'); const list = await api('presets'); const drawn = list.map((x) => servicePicture(x.id)); same(new Set(drawn).size, list.length, 'different pictures'); yes(!drawn.some((x) => x.includes('data-service="other"')), 'none missing');
+  same(list.map((x) => serviceOf({ incoming: x.imap, outgoing: x.smtp })), list.map((x) => x.id), 'known by their servers'); same(serviceOf({ incoming: { host: 'mail.company.example' } }), '', 'a company');
+  await sample(); const a = ctx.state.accounts.find((x) => x.email === 'me@example.com'); const was = structuredClone(a); delete was.status; await api('saveAccount', { account: { ...was, color: '' }, secrets: {} }); await ctx.reload(); await openPanels(); $('#bottom-pane [data-tab="accounts"]').click(); await until(() => $('#bottom-pane tr[data-row-id] .service-icon'), 'an account without a colour'); await api('saveAccount', { account: was, secrets: {} }); await ctx.reload();
+  await dialog('addaccount', {}, async (box) => same($$('.service-tile .service-icon', box).length, $$('.service-tile', box).length, 'tiles'));
 }, { web: true });
 check('settings › a new account: presets fill the servers', async () => { const p = await api('presets', {}); yes(p.length >= 12, 'twelve services'); const g = await api('lookup', { email: 'someone@gmail.com', online: false }); yes(JSON.stringify(g).includes('imap.gmail.com'), JSON.stringify(g).slice(0, 80)); });
 // ───────── printing
