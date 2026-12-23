@@ -43,6 +43,8 @@ const view = () => views[s().module];
 
 // ───────────────────────── settings, notices, undo
 
+/** What the open screen shows differently: it follows also when the Settings window changes it. */
+const SHOWN = ['density', 'conversations', 'focusedTab', 'readingPane', 'darkMail', 'weekStart', 'dayStart', 'dayEnd', 'slotMinutes', 'weekNumbers', 'showLunar', 'showTerms', 'showFeasts', 'peopleSort'];
 function updateSettings(patch, { quiet = false } = {}) {
   const before = state.settings;
   state.settings = loadSettings({ getItem: () => JSON.stringify({ ...before, ...patch }) });
@@ -57,7 +59,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if (state.showStart) {
     const cards = changed('startShowTransition', 'startShowBackground', 'startShowToday', 'animation', 'backgroundKind', 'theme', 'customTheme', 'animationInterval', 'fontSize', 'fontFamily') || (!quiet && changed('startLayout'));
     if (cards) renderStartPage(); else syncTransitionCard();
-  } else if (!quiet) view()?.settingsChanged(patch);
+  } else if (!quiet || changed(...SHOWN)) view()?.settingsChanged(patch);
 }
 /** The start page's screen change card shows the settings (they may have been changed in Settings). */
 function syncTransitionCard() {

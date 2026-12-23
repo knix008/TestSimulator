@@ -1,43 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- MyMailBox: an open red mailbox with a letter in it and its flag up, on a raised blue tile. Lit from the top left. -->
   <defs>
-    <!-- the tile: a raised slab lit from the top left -->
+    <!-- the tile -->
     <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4fd1e8"/><stop offset="0.5" stop-color="#1683d8"/><stop offset="1" stop-color="#113f9e"/></linearGradient>
     <radialGradient id="light" cx="0.28" cy="0.2" r="0.8"><stop offset="0" stop-color="#fff" stop-opacity="0.42"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/></radialGradient>
     <linearGradient id="side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f3a86"/><stop offset="1" stop-color="#071c4d"/></linearGradient>
     <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.12"/><stop offset="1" stop-color="#03123a" stop-opacity="0.55"/></linearGradient>
-    <!-- the letter and the envelope -->
-    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9cbe6"/><stop offset="1" stop-color="#8aa3cb"/></linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e9f0fb"/></linearGradient>
-    <linearGradient id="left" x1="0" y1="0" x2="1" y2="0.4"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfdcf0"/></linearGradient>
-    <linearGradient id="right" x1="1" y1="0" x2="0" y2="0.4"><stop offset="0" stop-color="#d3dff2"/><stop offset="1" stop-color="#aebfde"/></linearGradient>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfeff"/><stop offset="1" stop-color="#c3d2ea"/></linearGradient>
-    <!-- the new-mail bead -->
-    <radialGradient id="bead" cx="0.34" cy="0.28" r="0.85"><stop offset="0" stop-color="#ffb199"/><stop offset="0.4" stop-color="#f4512c"/><stop offset="1" stop-color="#9a1d08"/></radialGradient>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="20"/></filter>
-    <filter id="tight" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="8"/></filter>
+    <!-- the body is a vault: bright along its top, dark towards the bottom -->
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a78"/><stop offset="0.13" stop-color="#ff7f98"/><stop offset="0.3" stop-color="#f2244f"/><stop offset="0.68" stop-color="#cf0d3a"/><stop offset="1" stop-color="#8f0427"/></linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="1" y2="0"><stop offset="0.7" stop-color="#5e0019" stop-opacity="0"/><stop offset="1" stop-color="#5e0019" stop-opacity="0.55"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc2ce"/><stop offset="0.35" stop-color="#ff6d8b"/><stop offset="1" stop-color="#c90d3c"/></linearGradient>
+    <linearGradient id="inside" x1="0" y1="0" x2="1" y2="0.5"><stop offset="0" stop-color="#2e000c"/><stop offset="0.55" stop-color="#6b041e"/><stop offset="1" stop-color="#a50a33"/></linearGradient>
+    <linearGradient id="lid" x1="0.9" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="#c70e3b"/><stop offset="0.45" stop-color="#f4416a"/><stop offset="1" stop-color="#ff8fa6"/></linearGradient>
+    <linearGradient id="post" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a430f"/><stop offset="0.28" stop-color="#e39a50"/><stop offset="0.6" stop-color="#b05a1a"/><stop offset="1" stop-color="#5f2a06"/></linearGradient>
+    <linearGradient id="under" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1000" stop-opacity="0.75"/><stop offset="1" stop-color="#2b1000" stop-opacity="0"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#fff0d8"/><stop offset="1" stop-color="#e9c794"/></linearGradient>
+    <linearGradient id="flap" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff6e6"/><stop offset="1" stop-color="#e6bd84"/></linearGradient>
+    <linearGradient id="stem" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4c4440"/><stop offset="0.35" stop-color="#b9aea8"/><stop offset="1" stop-color="#2a2320"/></linearGradient>
+    <linearGradient id="flag" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0" stop-color="#ff7a1f"/><stop offset="0.35" stop-color="#ffc070"/><stop offset="0.7" stop-color="#ff8b32"/><stop offset="1" stop-color="#e65f0c"/></linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#eef0f6"/><stop offset="1" stop-color="#8d93a8"/></radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+    <clipPath id="onbody"><path d="M470 178h338a192 192 0 0 1 192 192v344a30 30 0 0 1-30 30H470z"/></clipPath>
+    <clipPath id="onfront"><path d="M276 744V370a192 192 0 0 1 384 0v374z"/></clipPath>
+    <clipPath id="onpaper"><rect x="28" y="312" width="510" height="336" rx="32"/></clipPath>
   </defs>
   <rect x="86" y="124" width="852" height="852" rx="196" fill="url(#side)"/>
   <rect x="86" y="72" width="852" height="852" rx="196" fill="url(#face)"/>
   <rect x="86" y="72" width="852" height="852" rx="196" fill="url(#light)"/>
   <rect x="95" y="81" width="834" height="834" rx="188" fill="none" stroke="url(#bevel)" stroke-width="16"/>
-  <!-- shadow under the envelope -->
-  <rect x="216" y="420" width="600" height="392" rx="44" fill="#04173f" opacity="0.5" filter="url(#soft)"/>
-  <!-- the open back flap -->
-  <path d="M212 436 L486 232 Q512 214 538 232 L812 436 Z" fill="url(#back)" stroke="#6f8bb9" stroke-width="6" stroke-linejoin="round"/>
-  <!-- the letter -->
-  <path d="M292 300 Q292 268 324 268 H700 Q732 268 732 300 V640 H292 Z" fill="#0a2453" opacity="0.28" filter="url(#tight)"/>
-  <path d="M292 288 Q292 256 324 256 H700 Q732 256 732 288 V640 H292 Z" fill="url(#paper)"/>
-  <rect x="348" y="322" width="200" height="30" rx="15" fill="#1683d8"/>
-  <rect x="348" y="384" width="328" height="24" rx="12" fill="#a9bcdb"/>
-  <rect x="348" y="438" width="328" height="24" rx="12" fill="#bccbe4"/>
-  <!-- the envelope: two sides, then the front fold over them -->
-  <path d="M212 436 L470 632 L236 806 Q212 806 212 770 Z" fill="url(#left)"/>
-  <path d="M812 436 L554 632 L788 806 Q812 806 812 770 Z" fill="url(#right)"/>
-  <path d="M222 798 L478 600 Q512 574 546 600 L802 798 Q792 812 766 812 H258 Q232 812 222 798 Z" fill="#0a2453" opacity="0.35" filter="url(#tight)"/>
-  <path d="M222 796 L478 606 Q512 582 546 606 L802 796 Q792 812 766 812 H258 Q232 812 222 796 Z" fill="url(#front)"/>
-  <path d="M212 436 L470 632 M812 436 L554 632" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
-  <!-- the bead -->
-  <circle cx="778" cy="318" r="112" fill="#04173f" opacity="0.45" filter="url(#tight)"/>
-  <circle cx="772" cy="302" r="108" fill="url(#bead)" stroke="#fff" stroke-width="14"/>
-  <ellipse cx="740" cy="256" rx="46" ry="26" fill="#fff" opacity="0.55" transform="rotate(-28 740 256)"/>
+  <g transform="translate(150 134) scale(0.71)">
+    <!-- the shadow on the tile -->
+    <g transform="translate(26 34)" fill="#04173f" opacity="0.5" filter="url(#soft)">
+      <path d="M276 744V370a192 192 0 0 1 192-192h340a192 192 0 0 1 192 192v344a30 30 0 0 1-30 30H726v232a28 28 0 0 1-28 28h-80a28 28 0 0 1-28-28V830c-80 36-190 62-322 66h-92c-96 0-114-70-50-106z"/>
+      <rect x="28" y="312" width="510" height="336" rx="32" transform="rotate(-8 280 478)"/>
+      <path d="M780 20h212a16 16 0 0 1 13 26l-54 74 54 74a16 16 0 0 1-13 26H780z"/>
+    </g>
+    <!-- the post, in the shadow of the box at its top -->
+    <path d="M590 700h136v276a28 28 0 0 1-28 28h-80a28 28 0 0 1-28-28z" fill="url(#post)"/>
+    <rect x="590" y="740" width="136" height="110" fill="url(#under)"/>
+    <!-- the body -->
+    <path d="M470 178h338a192 192 0 0 1 192 192v344a30 30 0 0 1-30 30H470z" fill="url(#body)"/>
+    <g clip-path="url(#onbody)">
+      <rect x="600" y="178" width="400" height="566" fill="url(#far)"/>
+      <path d="M296 760V384a192 192 0 0 1 384 0v376z" fill="#4a0014" opacity="0.6" filter="url(#soft)"/>
+      <ellipse cx="838" cy="516" rx="66" ry="60" fill="#4a0014" opacity="0.6" filter="url(#soft2)"/>
+      <path d="M812 200h40v270h-40z" fill="#4a0014" opacity="0.4" filter="url(#soft2)"/>
+    </g>
+    <!-- the open lid: its thickness, its face -->
+    <path d="M276 748h384c-66 100-196 164-392 168h-92c-96 0-114-70-50-106z" fill="#7c0322"/>
+    <path d="M276 726h384c-66 96-196 158-392 162h-92c-96 0-114-66-50-102z" fill="url(#lid)"/>
+    <!-- the front and the opening -->
+    <path d="M276 744V370a192 192 0 0 1 384 0v374z" fill="url(#rim)"/>
+    <path d="M322 702V370a146 146 0 0 1 292 0v332z" fill="url(#inside)"/>
+    <!-- the letter: its shadow, its thickness, its face and flap -->
+    <g clip-path="url(#onfront)"><rect x="60" y="350" width="510" height="336" rx="32" transform="rotate(-8 280 478)" fill="#24000a" opacity="0.6" filter="url(#soft)"/></g>
+    <g transform="rotate(-8 280 478)">
+      <rect x="34" y="326" width="510" height="336" rx="32" fill="#b88a52"/>
+      <rect x="28" y="312" width="510" height="336" rx="32" fill="url(#paper)"/>
+      <g clip-path="url(#onpaper)"><path d="M28 372L252 546a52 52 0 0 0 62 0L538 372z" fill="#8a5a20" opacity="0.55" filter="url(#soft2)"/></g>
+      <path d="M60 312h446a32 32 0 0 1 24 52L314 524a52 52 0 0 1-62 0L36 364a32 32 0 0 1 24-52z" fill="url(#flap)"/>
+    </g>
+    <!-- the flag -->
+    <path d="M780 60h48v420h-48z" fill="url(#stem)"/>
+    <path d="M780 34h212a16 16 0 0 1 13 26l-54 74 54 74a16 16 0 0 1-13 26H780z" fill="#a8430a"/>
+    <path d="M780 20h212a16 16 0 0 1 13 26l-54 74 54 74a16 16 0 0 1-13 26H780z" fill="url(#flag)"/>
+    <circle cx="804" cy="486" r="58" fill="url(#ball)"/>
+  </g>
 </svg>

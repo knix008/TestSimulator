@@ -310,6 +310,18 @@ export function createMailView(host) {
     if (top) groupEl.textContent = top.pinned && place?.folderId ? L('고정됨', 'Pinned') : dateGroup(top.date);
     groupEl.style.top = `${scroll.offsetTop}px`;
   }
+  // Read or unread: the colour changes with the click; the list read again afterwards says the same.
+  document.addEventListener('mymailbox:read', ({ detail: { list, seen } }) => {
+    let any = false;
+    for (const m of list) {
+      const r = rows.find((x) => x && (x.id === m.id || (x.count > 1 && x.thread === m.thread)));
+      if (!r) continue;
+      if (r.id === m.id) r.seen = seen;
+      if (r.count > 1) r.unread = Math.max(0, r.unread + (seen ? -1 : 1));
+      any = true;
+    }
+    if (any) drawRows();
+  });
   let scrollQueued = false;
   scroll.addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(() => { scrollQueued = false; drawRows(); }); } });
   new ResizeObserver(() => drawRows()).observe(scroll);
@@ -345,6 +357,7 @@ export function createMailView(host) {
       drawRows();
     };
   }
+  const unreadOnly = () => filter === 'unread' || place?.view === 'unread' || /\bunread\b/i.test(`${place?.query ?? ''} ${search}`);
   const readerOpen = () => s().readingPane !== 'off';
   let showTimer = 0;
   function showChosen(delay = 0) {
@@ -353,7 +366,7 @@ export function createMailView(host) {
     if (!readerOpen()) return;
     if (selected.size !== 1) { reader.showEmpty(selected.size); return; }
     const m = rows.find((r) => r && selected.has(r.id));
-    if (m) showTimer = setTimeout(() => reader.show(m, { search: search || place?.query || '' }), delay);
+    if (m) showTimer = setTimeout(() => reader.show(m, { search: search || place?.query || '', stays: unreadOnly() }), delay);
   }
   function select(i, { extend = false, toggle = false, delay = 0 } = {}) {
     if (i < 0 || i >= total || !rows[i]) return;

@@ -69,7 +69,7 @@ function todayBody(today) {
 
 /** One server in words: "imap.example.com:993 · SSL/TLS"; nothing set yet is said, too. */
 const SECURITY = { tls: 'SSL/TLS', starttls: 'STARTTLS' };
-function serverText(kind, server) {
+export function serverText(kind, server) {
   if (!server?.host) return `<span class="server-text none"><b>${kind}</b><span>${L('서버를 정하지 않음', 'No server set')}</span></span>`;
   const words = `${server.host}:${server.port}`;
   return `<span class="server-text" title="${escapeHtml(words)}"><b>${kind}</b><span>${escapeHtml(words)}</span><small>${SECURITY[server.security] ?? L('암호화 안 함', 'Not encrypted')}</small></span>`;

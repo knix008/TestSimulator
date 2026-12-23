@@ -48,7 +48,7 @@ export const DEFAULTS = Object.freeze({
   focusedTab: false,
   sort: 'date',
   ascending: false,
-  markRead: 'delay',
+  markRead: 'now',
   markReadSeconds: 2,
   afterDelete: 'next',
   confirmDelete: true,
@@ -64,6 +64,9 @@ export const DEFAULTS = Object.freeze({
   // calendar
   calendarView: 'work',
   weekStart: 0,
+  showLunar: true,
+  showTerms: true,
+  showFeasts: true,
   dayStart: 8,
   dayEnd: 19,
   slotMinutes: 30,
@@ -93,6 +96,7 @@ export const DEFAULTS = Object.freeze({
   // the user's guide window
   guideLanguage: '',
   guideSize: 100,
+  revision: 1,
 });
 
 const number = (value, fallback, min, max) => {
@@ -133,7 +137,8 @@ export function normalizeSettings(raw) {
     focusedTab: bool(r.focusedTab, d.focusedTab),
     sort: oneOf(r.sort, ['date', 'from', 'subject', 'size', 'importance', 'flag', 'attachments'], d.sort),
     ascending: bool(r.ascending, d.ascending),
-    markRead: oneOf(r.markRead, ['now', 'delay', 'leave', 'never'], d.markRead),
+    // Before revision 1 the default was "after 2 seconds": whoever never changed that gets the new one.
+    markRead: !r.revision && r.markRead === 'delay' && r.markReadSeconds === 2 ? d.markRead : oneOf(r.markRead, ['now', 'delay', 'leave', 'never'], d.markRead),
     markReadSeconds: number(r.markReadSeconds, d.markReadSeconds, 1, 60),
     afterDelete: oneOf(r.afterDelete, ['next', 'previous', 'none'], d.afterDelete),
     confirmDelete: bool(r.confirmDelete, d.confirmDelete),
@@ -146,7 +151,10 @@ export function normalizeSettings(raw) {
     spellcheck: bool(r.spellcheck, d.spellcheck),
     quoteTop: bool(r.quoteTop, d.quoteTop),
     calendarView: oneOf(r.calendarView, CALENDAR_VIEWS, d.calendarView),
-    weekStart: oneOf(Number(r.weekStart), [0, 1, 6], d.weekStart),
+    weekStart: oneOf(Number(r.weekStart), [0, 1, 2, 3, 4, 5, 6], d.weekStart),
+    showLunar: bool(r.showLunar, d.showLunar),
+    showTerms: bool(r.showTerms, d.showTerms),
+    showFeasts: bool(r.showFeasts, d.showFeasts),
     dayStart: number(r.dayStart, d.dayStart, 0, 12),
     dayEnd: number(r.dayEnd, d.dayEnd, 13, 24),
     slotMinutes: oneOf(Number(r.slotMinutes), [15, 30, 60], d.slotMinutes),
@@ -173,6 +181,7 @@ export function normalizeSettings(raw) {
     animationInterval: oneOf(Number(r.animationInterval), ANIMATION_INTERVALS, d.animationInterval),
     guideLanguage: oneOf(r.guideLanguage, ['', 'ko', 'en'], d.guideLanguage),
     guideSize: number(r.guideSize, d.guideSize, 50, 250),
+    revision: d.revision,
   };
 }
 

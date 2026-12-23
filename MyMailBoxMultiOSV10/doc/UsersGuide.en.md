@@ -82,7 +82,7 @@ Open it from the **Tools** menu or the account icon (@) at the lower left.
 
 ## Reading mail
 
-Click a message to read it in the reading pane. `Enter` or a double-click opens it in its own window.
+Click a message to read it in the reading pane; it is marked as read at once. In a list of unread messages only, it is marked when you go on to another one. **Settings → Reading** sets when messages become read. `Enter` or a double-click opens it in its own window.
 
 - **Conversations** put mail on one subject in one row. The lines above the text switch between its messages.
 - **Focused / Other**: turn on **View → Focused and Other** to collect newsletters and notices under Other.
@@ -161,7 +161,9 @@ Set the time and the text in **Tools → Automatic replies…** Each person gets
 
 Views: day, work week, week, month and agenda.
 
-- **Change the year and month**: click the title at the top, or the month in the small calendar at the left, and choose a month. Click the year for a list of years. The wheel, `PageUp` and `PageDown` turn the year.
+- **Change the year and month**: the year and the month are two buttons, in the title at the top and in the small calendar at the left. Each opens a list below it. The years start at 1971; type digits in the open list to find one. Double-click a button to type the number.
+- **Lunar dates and solar terms**: the views with your events (month, week, day, agenda) show the Korean lunar date, the 24 solar terms and traditional days beside each day. Turn each on or off under **Also show** at the left, or in **Settings → Calendar**. Lunar dates go up to 2100.
+- **First day of the week**: choose it in **Settings → Calendar**.
 - **New event**: double-click an empty place, or drag over the time. `Ctrl+Shift+A` works too.
 - **Move**: drag an event. Drag its lower edge to change its length.
 - **Open**: one click shows a summary, a double-click opens the editor.
@@ -238,7 +240,7 @@ Use **File → Import files…** or drop files on the window.
 
 Open with `Ctrl+,`. Changes apply at once, except on the **Mail servers** tab. There are 20 dark and 20 light themes, and you can set the colours yourself.
 
-On the **Mail servers** tab, choose an account and set its incoming and outgoing server and how often to check, all on one page. Try them with **Test connection**; they take effect with **Save the servers**.
+The **Mail servers** tab lists the servers that are set up. The buttons in a row change them, test the connection, or remove the account. Click an account to set its incoming and outgoing server and how often to check, all on one page. Try them with **Test connection**; **Save the servers** puts them into effect and goes back to the list.
 
 With **Keep running in the tray when closed** on, new mail and reminders still arrive after you close the window. To end the program, use **File → Exit**.
 

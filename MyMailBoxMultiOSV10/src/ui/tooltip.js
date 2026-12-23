@@ -55,6 +55,9 @@ export function installTooltips(doc = document) {
   };
   const onOver = (event) => {
     if (event.pointerType === 'touch') return;
+    // A text that may be cut short ("…") tells itself in full, but only while it is cut.
+    const cut = event.target?.closest?.('[data-tip-cut]');
+    if (cut && cut !== current) { if (cut.scrollWidth > cut.clientWidth) cut.title = cut.textContent; else cut.removeAttribute('title'); }
     const element = event.target?.closest?.('[title], [data-tip]') ?? null;
     if (element === current) return;
     release();

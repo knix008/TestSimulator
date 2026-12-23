@@ -49,6 +49,9 @@ export function createReader(host, { inWindow = false, onGone = () => {}, onShow
   let thread = [];
   let shown = 0;
   let readTimer = 0;
+  let onLeaving = false; // marked read when another message is shown
+  let loading = 0;
+  let changedMeanwhile = false;
   let asked = 0;
 
   const showEmpty = (selected = 0) => {
@@ -111,7 +114,7 @@ export function createReader(host, { inWindow = false, onGone = () => {}, onShow
     const list = (label, values) => (values?.length ? `<div class="read-people"><span>${label}</span><span class="people-line">${values.map((p) => `<button type="button" class="person" data-person="${e(p.email)}" data-name="${e(p.name ?? '')}" title="${e(personFull(p))}">${e(person(p))}</button>`).join('')}</span></div>` : '');
     const draft = ['drafts', 'outbox'].includes(folderOf(m.folderId)?.role);
     return `<header class="read-head">
-      <div class="read-subject"><h1>${e(m.subject || L('(제목 없음)', '(no subject)'))}</h1>${act.categoryDots(m.categories)}
+      <div class="read-subject"><h1 data-tip-cut>${e(m.subject || L('(제목 없음)', '(no subject)'))}</h1>${act.categoryDots(m.categories)}
         <div class="read-tools">${draft ? '' : `${iconButton('reply', 'reply', L('답장 (Ctrl+R)', 'Reply (Ctrl+R)'))}${iconButton('replyAll', 'replyAll', L('전체 답장 (Ctrl+Shift+R)', 'Reply all (Ctrl+Shift+R)'))}${iconButton('forward', 'forward', L('전달 (Ctrl+F)', 'Forward (Ctrl+F)'))}`}${iconButton('more', 'menu', L('더 보기', 'More'))}</div></div>
       <div class="read-from">${avatar(from.name, from.email, '')}
         <div class="read-who"><div><button type="button" class="person from" data-person="${e(from.email)}" data-name="${e(from.name ?? '')}"><b>${e(from.name || from.email)}</b>${from.name ? ` <span class="muted">&lt;${e(from.email)}&gt;</span>` : ''}</button>${full.auth === 'pass' ? `<span class="verified" title="${L('보낸 서버가 확인되었습니다', 'The sending server was verified')}">${icon('shield', 'icon tiny')}</span>` : ''}</div>
@@ -203,25 +206,32 @@ export function createReader(host, { inWindow = false, onGone = () => {}, onShow
     openLink(a.href);
   }
 
+  const noReading = (m) => ['drafts', 'outbox'].includes(folderOf(m.folderId)?.role);
   function scheduleRead() {
     clearTimeout(readTimer);
     const s = ctx.settings();
     const m = current;
-    if (!m || m.seen || ['drafts', 'outbox'].includes(folderOf(m.folderId)?.role)) return;
+    if (!m || m.seen || onLeaving || noReading(m)) return;
     if (inWindow || s.markRead === 'now') act.setRead([m], true, true);
     else if (s.markRead === 'delay') readTimer = setTimeout(() => { if (current?.id === m.id) act.setRead([m], true, true); }, s.markReadSeconds * 1000);
   }
 
-  /** Shows a message (a list row). `search`: words to mark in it. */
-  async function show(row, { images = false, search = '', keepThread = false } = {}) {
+  /** Shows a message (a list row). `search`: words to mark in it. `stays`: a list of unread messages only,
+      where one read at once would vanish under the pointer: it becomes read when it is left. */
+  async function show(row, { images = false, search = '', keepThread = false, stays = false } = {}) {
     // Leaving a message marks it read, when set so.
-    if (current && current.id !== row?.id && !current.seen && ctx.settings().markRead === 'leave') act.setRead([current], true, true);
+    if (current && current.id !== row?.id && !current.seen && !noReading(current) && (onLeaving || ctx.settings().markRead === 'leave')) act.setRead([current], true, true);
+    if (current?.id !== row?.id) onLeaving = !inWindow && stays && ctx.settings().markRead === 'now';
     if (!row) { shown += 1; showEmpty(); return; }
     const mine = ++shown;
     const same = current?.id === row.id;
     current = row;
     highlight = search;
     if (!same) { delete host.dataset.ready; asked = 0; }
+    loading = mine;
+    // Read at once: said before the text has come (from the server that can take a while).
+    const early = !same && !row.seen && !onLeaving && !noReading(row) && (inWindow || ctx.settings().markRead === 'now');
+    if (early) act.setRead([row], true, true);
     const waiting = setTimeout(() => { if (mine === shown) host.innerHTML = emptyHtml('hourglass', L('메일을 받는 중입니다…', 'Getting the message…')); }, 250);
     try {
       const [answer, list] = await Promise.all([
@@ -236,14 +246,19 @@ export function createReader(host, { inWindow = false, onGone = () => {}, onShow
       scheduleRead();
       onShown(current);
     } catch (error) {
+      if (early && errorCode(error) !== 'not-found') act.setRead([{ ...row, seen: true }], false, true);
       if (mine !== shown) return;
       full = null;
       if (errorCode(error) === 'not-found') { showEmpty(); onGone(); return; }
       host.innerHTML = emptyHtml('error', L('메일을 열 수 없습니다', 'The message cannot be opened'), errorText(error), `<div class="empty-actions">${textButton('again', 'refresh', L('다시 시도', 'Try again'))}</div>`);
-    } finally { clearTimeout(waiting); }
+    } finally {
+      clearTimeout(waiting);
+      if (loading === mine) { loading = 0; if (changedMeanwhile) { changedMeanwhile = false; refresh(); } }
+    }
   }
   /** The message changed (flag, category …): its head is drawn again; the text stays where it was. */
   async function refresh() {
+    if (loading) { changedMeanwhile = true; return; }
     if (!current || !full) return;
     const mine = shown;
     try {

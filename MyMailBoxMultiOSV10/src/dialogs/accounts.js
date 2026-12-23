@@ -12,6 +12,15 @@ import { openExternal } from '../platform/native.js';
 import { openDialogKind } from './open.js';
 import { failures, remedyFor, showRemedy } from './remedy.js';
 import { serviceOf, servicePicture } from '../serviceicons.js';
+import { stateOf } from '../sidepanels.js';
+import { serverText } from '../ui/startpage.js';
+
+/** Asks, and takes an account out of the program. True when it is gone. */
+async function removeAccount(a) {
+  if (await confirmDialog({ title: L('계정 삭제', 'Remove the account'), message: L(`"${accountName(a)}" 계정을 이 프로그램에서 뺄까요?`, `Remove “${accountName(a)}” from this program?`), detail: a.kind === 'pop3' ? L('이 컴퓨터에 받은 메일도 지워집니다. 되돌릴 수 없습니다.', 'Its mail on this computer is deleted too. This cannot be undone.') : L('서버의 메일은 그대로 남습니다.', 'Mail on the server stays as it is.'), yes: L('삭제', 'Remove'), danger: true, icon: 'trash' }) !== 'yes') return false;
+  await api('deleteAccount', { id: a.id });
+  return true;
+}
 
 const security = () => [['tls', 'SSL/TLS'], ['starttls', 'STARTTLS'], ['none', L('암호화 없음', 'None')]];
 const PORTS = { imap: { tls: 993, starttls: 143, none: 143 }, pop3: { tls: 995, starttls: 110, none: 110 }, smtp: { tls: 465, starttls: 587, none: 25 } };
@@ -182,13 +191,46 @@ export async function addAccountDialog(p, size) {
   return answer === 'next' ? id : null;
 }
 
-/** The Settings window's servers tab: one account's incoming and outgoing server side by side, with a test. */
+/** The Settings window's servers tab: the list of the accounts that are set up (test, change, remove), and
+    one account's incoming and outgoing server side by side. Saving goes back to the list. */
 const serverDrafts = new Map(); // what was typed and not saved yet, by account
 export const forgetServers = () => serverDrafts.clear();
 export function serversPane(host, wanted = 0) {
   const accounts = () => ctx.state.accounts.filter((a) => a.kind !== 'local');
-  let current = accounts().find((a) => a.id === Number(wanted)) ?? accounts()[0];
-  if (!current) { host.innerHTML = emptyHtml('server', L('메일 계정이 없습니다', 'There is no mail account'), L('계정을 추가하면 받는 서버와 보내는 서버를 여기서 정합니다', 'Add an account to set its incoming and outgoing servers here'), `<button type="button" class="small-button primary-ish" data-servers="add">${icon('accountAdd')}<span>${L('계정 추가…', 'Add an account…')}</span></button>`); }
+  let current = accounts().find((a) => a.id === Number(wanted)) ?? null; // none: the list is shown
+  let marked = 0; // the row just saved or added
+  const nothing = () => { host.innerHTML = emptyHtml('server', L('메일 계정이 없습니다', 'There is no mail account'), L('계정을 추가하면 받는 서버와 보내는 서버를 여기서 정합니다', 'Add an account to set its incoming and outgoing servers here'), `<button type="button" class="small-button primary-ish" data-servers="add">${icon('accountAdd')}<span>${L('계정 추가…', 'Add an account…')}</span></button>`); };
+  const button = (what, glyph, name, id, cls = '') => `<button type="button" class="icon-button ${cls}" data-servers="${what}" data-id="${id}" title="${e(name)}" aria-label="${e(name)}">${icon(glyph)}</button>`;
+  const rowsHtml = () => accounts().map((a) => {
+    const unsaved = serverDrafts.get(a.id)?.touched;
+    const [glyph, cls, words] = unsaved ? ['edit', 'danger-text', L('저장하지 않은 변경', 'Changes not saved')] : a.enabled === false ? ['pause', '', L('꺼짐', 'Off')] : stateOf(a);
+    return `<div class="server-row ${a.id === marked ? 'marked' : ''}" data-server-row="${a.id}" role="listitem">
+      <button type="button" class="server-account" data-servers="edit" data-id="${a.id}" title="${e(L(`${a.email} — 서버 설정 바꾸기`, `${a.email} — change the servers`))}">${servicePicture(serviceOf(a), a.color || colorOf(a.email))}<span class="two-lines"><b>${e(accountName(a))}</b><small>${e(a.email)}</small></span></button>
+      <span class="server-pair">${serverText(a.kind === 'pop3' ? 'POP3' : 'IMAP', a.incoming)}${serverText('SMTP', a.outgoing)}</span>
+      <span class="server-state ${cls}" title="${e(words)}">${icon(glyph, glyph === 'sync' ? 'icon spin' : 'icon')}<span>${e(words)}</span></span>
+      <span class="server-acts">${button('edit', 'gear', L('서버 설정 바꾸기', 'Change the servers'), a.id)}${button('check', 'hyperlink', L('연결 시험', 'Test connection'), a.id)}${button('remove', 'trash', L('삭제…', 'Remove…'), a.id, 'danger')}</span></div>`;
+  }).join('');
+  let shownRows = '';
+  const drawList = (message = '') => {
+    current = null;
+    if (!accounts().length) { nothing(); return; }
+    shownRows = rowsHtml();
+    host.innerHTML = `<div class="servers-pane servers-all"><h4 class="form-title">${icon('server')}<span>${L(`설정한 메일 서버 ${accounts().length}개`, `Mail servers set up: ${accounts().length}`)}</span></h4><div class="server-list" role="list">${shownRows}</div>
+      <div class="servers-foot"><button type="button" class="small-button primary-ish" data-servers="add">${icon('accountAdd')}<span>${L('계정 추가…', 'Add an account…')}</span></button><button type="button" class="small-button" data-servers="accounts">${icon('account')}<span>${L('계정 관리…', 'Manage accounts…')}</span></button><div class="add-result" aria-live="polite">${message}</div></div></div>`;
+  };
+  // The states in the list follow what the engine does, as long as the list is seen.
+  let away = 0;
+  const watch = setInterval(async () => {
+    if (!host.isConnected) { away += 1; if (away > 1) clearInterval(watch); return; }
+    if (current || !host.querySelector('.servers-all')) return;
+    try { await loadState(); } catch { return; }
+    const list = host.querySelector('.servers-all .server-list');
+    if (current || !list) return;
+    if (!accounts().length) { nothing(); return; }
+    const now = rowsHtml();
+    if (now !== shownRows) { shownRows = now; list.innerHTML = now; }
+  }, 2000);
+  const good = (text) => `<p class="test-line good">${icon('check')}<span>${e(text)}</span></p>`;
   const say = (html, help) => { const el = host.querySelector('.add-result'); if (el) { el.innerHTML = html; el.querySelector('[data-remedy]')?.addEventListener('click', help); } };
   const draftOf = () => { if (!serverDrafts.has(current.id)) { const account = structuredClone(current); delete account.status; serverDrafts.set(current.id, { account, secrets: {} }); } return serverDrafts.get(current.id); };
   // Each column has pictures of its own, so that the two servers are not mixed up.
@@ -201,7 +243,7 @@ export function serversPane(host, wanted = 0) {
     host.innerHTML = `<div class="servers-pane"><div class="form-rows">${formHtml([{ id: 'account', label: L('계정', 'Account'), icon: 'mail', type: 'select', value: current.id, options: accounts().map((x) => [x.id, accountName(x) === x.email ? x.email : `${accountName(x)} — ${x.email}`]) }, { id: 'syncMinutes', label: L('확인 간격', 'Check every'), icon: 'clock', type: 'select', value: a.syncMinutes, options: [1, 3, 5, 10, 15, 30, 60, 0].map((m) => [m, m ? L(`${m}분마다`, `${m} min`) : L('직접 할 때만', 'Only when I ask')]) }])}</div>
       <div class="server-columns"><section><h4 class="form-title">${icon('download')}<span>${a.kind === 'pop3' ? L('받는 메일 서버 (POP3)', 'Incoming server (POP3)') : L('받는 메일 서버 (IMAP)', 'Incoming server (IMAP)')}</span></h4><div class="form-rows">${formHtml([...servers(a, 'incoming', a.kind), { id: 'user', label: L('사용자 이름', 'User name'), icon: 'user', value: a.user, placeholder: a.email }, oauth ? null : { id: 'password', label: L('암호', 'Password'), icon: 'key', type: 'password', value: secrets.password ?? '', placeholder: hidden }])}</div></section>
       <section><h4 class="form-title">${icon('upload')}<span>${L('보내는 메일 서버 (SMTP)', 'Outgoing server (SMTP)')}</span></h4><div class="form-rows">${formHtml([...servers(a, 'outgoing', 'smtp'), { id: 'smtpAuth', label: L('보낼 때 로그인', 'Sign in to send'), icon: 'check', type: 'switch', value: a.smtpAuth !== false }, { id: 'smtpUser', label: L('사용자 이름', 'User name'), icon: 'account', value: a.smtpUser, placeholder: L('받는 서버와 다를 때만', 'Only when different') }, oauth ? null : { id: 'smtpPassword', label: L('암호', 'Password'), icon: 'edit', type: 'password', value: secrets.smtpPassword ?? '', placeholder: L('받는 서버와 다를 때만', 'Only when different') }])}</div></section></div>
-      <div class="servers-foot"><button type="button" class="small-button" data-servers="test">${icon('hyperlink')}<span>${L('연결 시험', 'Test connection')}</span></button><button type="button" class="small-button primary-ish" data-servers="save">${icon('save')}<span>${L('서버 설정 저장', 'Save the servers')}</span></button><button type="button" class="small-button" data-servers="accounts">${icon('account')}<span>${L('계정 관리…', 'Manage accounts…')}</span></button><div class="add-result" aria-live="polite">${current.status?.error ? `<p class="test-line bad">${icon('error')}<span>${e(errorText(current.status.error))}</span></p>` : ''}</div></div></div>`;
+      <div class="servers-foot"><button type="button" class="small-button" data-servers="list">${icon('chevronLeft')}<span>${L('목록으로', 'Back to the list')}</span></button><button type="button" class="small-button" data-servers="test">${icon('hyperlink')}<span>${L('연결 시험', 'Test connection')}</span></button><button type="button" class="small-button primary-ish" data-servers="save">${icon('save')}<span>${L('서버 설정 저장', 'Save the servers')}</span></button><div class="add-result" aria-live="polite">${current.status?.error ? `<p class="test-line bad">${icon('error')}<span>${e(errorText(current.status.error))}</span></p>` : ''}</div></div></div>`;
   };
   const take = () => {
     if (!current || !host.querySelector('.servers-pane')) return;
@@ -214,13 +256,31 @@ export function serversPane(host, wanted = 0) {
   };
   followPorts(host, () => current?.kind ?? 'imap');
   host.addEventListener('change', (event) => {
-    if (event.target.dataset.f === 'account') { const next = accounts().find((a) => a.id === Number(event.target.value)); event.target.value = current.id; take(); current = next; draw(); } else take();
+    if (event.target.dataset.f === 'account') { const next = accounts().find((a) => a.id === Number(event.target.value)); event.target.value = current.id; take(); current = next; draw(); } else { take(); if (current) draftOf().touched = true; }
   });
-  host.addEventListener('input', take);
+  host.addEventListener('input', () => { take(); if (current) draftOf().touched = true; });
   host.addEventListener('click', attempt(async (event) => {
-    const what = event.target.closest('[data-servers]')?.dataset.servers;
-    if (what === 'add') { const id = await openDialogKind('addaccount'); if (id) { await loadState(); current = accounts().find((a) => a.id === id); draw(); } return; }
-    if (what === 'accounts') { take(); await openDialogKind('accounts', { id: current.id, tab: 'servers' }); await loadState(); serverDrafts.delete(current.id); current = accounts().find((a) => a.id === current.id) ?? accounts()[0]; if (current) draw(); return; }
+    const { servers: what, id } = event.target.closest('[data-servers]')?.dataset ?? {};
+    const one = accounts().find((a) => a.id === Number(id));
+    if (what === 'add') { const added = await openDialogKind('addaccount'); if (added) { await loadState(); marked = added; drawList(good(L('계정을 추가했습니다', 'The account was added'))); } return; }
+    if (what === 'accounts') { await openDialogKind('accounts', {}); await loadState(); drawList(); return; }
+    if (what === 'list') { take(); marked = current.id; drawList(); return; }
+    if (what === 'edit' && one) { current = one; draw(); return; }
+    if (what === 'remove' && one) {
+      if (!await removeAccount(one)) return;
+      serverDrafts.delete(one.id);
+      await loadState();
+      drawList(good(L(`"${accountName(one)}" 계정을 삭제했습니다`, `“${accountName(one)}” was removed`)));
+      return;
+    }
+    if (what === 'check' && one) {
+      const account = structuredClone(one); delete account.status;
+      const b = event.target.closest('button');
+      b.disabled = true;
+      say(`<p class="test-line">${icon('sync', 'icon spin')}<span>${e(accountName(one))} — ${L('연결해 보는 중…', 'Connecting…')}</span></p>`);
+      try { tested(await api('testAccount', { account, secrets: {} }), account, say); } catch (error) { say(`<p class="test-line bad">${icon('error')}<span>${e(errorText(error))}</span></p>`); } finally { b.disabled = false; }
+      return;
+    }
     if (!['test', 'save'].includes(what)) return;
     take();
     const { account, secrets } = draftOf();
@@ -229,10 +289,10 @@ export function serversPane(host, wanted = 0) {
     say(`<p class="test-line">${icon('sync', 'icon spin')}<span>${L('잠시만요…', 'One moment…')}</span></p>`);
     try {
       if (what === 'test') tested(await api('testAccount', { account, secrets }), account, say);
-      else { await api('saveAccount', { account, secrets }); await loadState(); serverDrafts.delete(current.id); current = accounts().find((a) => a.id === current.id); draw(); say(`<p class="test-line good">${icon('check')}<span>${L('저장했습니다', 'Saved')}</span></p>`); }
+      else { await api('saveAccount', { account, secrets }); await loadState(); serverDrafts.delete(current.id); marked = current.id; const saved = accounts().find((a) => a.id === marked); drawList(good(L(`"${accountName(saved ?? account)}" 서버 설정을 저장했습니다`, `The servers of “${accountName(saved ?? account)}” were saved`))); }
     } catch (error) { say(`<p class="test-line bad">${icon('error')}<span>${e(errorText(error))}</span></p>`); } finally { buttons.forEach((b) => { b.disabled = false; }); }
   }));
-  if (current) draw();
+  if (current) draw(); else drawList();
 }
 
 const TABS = () => [['basic', 'account', L('기본', 'General')], ['servers', 'server', L('서버', 'Servers')], ['sync', 'sync', L('받기', 'Receiving')], ['write', 'signature', L('서명·주소', 'Signature')]];
@@ -301,8 +361,7 @@ export async function accountsDialog(p, size) {
         const act = event.target.closest('[data-act]')?.dataset.act;
         if (act === 'add') await add();
         if (act === 'remove' && current) {
-          if (await confirmDialog({ title: L('계정 삭제', 'Remove the account'), message: L(`"${accountName(current)}" 계정을 이 프로그램에서 뺄까요?`, `Remove “${accountName(current)}” from this program?`), detail: current.kind === 'pop3' ? L('이 컴퓨터에 받은 메일도 지워집니다. 되돌릴 수 없습니다.', 'Its mail on this computer is deleted too. This cannot be undone.') : L('서버의 메일은 그대로 남습니다.', 'Mail on the server stays as it is.'), yes: L('삭제', 'Remove'), danger: true, icon: 'trash' }) !== 'yes') return;
-          await api('deleteAccount', { id: current.id });
+          if (!await removeAccount(current)) return;
           current = null; await box.reload();
         }
         if (act === 'up' || act === 'down') { const ids = list().map((a) => a.id); const i = ids.indexOf(current?.id); const k = i + (act === 'up' ? -1 : 1); if (i >= 0 && ids[k]) { [ids[i], ids[k]] = [ids[k], ids[i]]; await api('orderAccounts', { ids }); await box.reload(); } }

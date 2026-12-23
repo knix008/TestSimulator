@@ -1,77 +1,104 @@
-// Choosing a year and a month at once: opens under the month's name in the calendar. Twelve months with
-// the year above them; the year opens a page of years. Arrow keys move, Page Up / Page Down and the
-// wheel turn the year (or the page of years), Escape closes.
+// The year and the month in the calendar's headings: two buttons, each with a list of its own below it
+// (no arrows: the words are the buttons). Arrow keys, Page Up / Page Down, Home and End move in the list,
+// digits find a year, Enter chooses, Escape closes. A double click on a button lets its number be typed.
 import { dateText } from '../format.js';
-import { L } from '../i18n.js';
-import { icon } from '../icons.js';
+import { L, getLanguage } from '../i18n.js';
 import { escapeHtml as e } from './dom.js';
 
-const YEARS = 12; // on one page
-const FIRST = 1900;
-const LAST = 2199;
+export const FIRST_YEAR = 1971;
+export const LAST_YEAR = 2100;
 let shut = null;
-export const closeMonthPicker = () => shut?.();
 
-/** anchor: the button it belongs to (pressed again it closes); date: what is shown now; pick(year, month 0–11). */
-export function monthPicker(anchor, date, pick) {
+const yearName = (y) => dateText(new Date(y, 0, 1), { year: 'numeric' });
+const monthName = (m) => dateText(new Date(2024, m, 1), { month: 'long' });
+
+/** The two buttons for `date`, in the order the language says them. prefix: what their data-act starts with. */
+export function yearMonthHtml(date, prefix = 'pick') {
+  const button = (part, name, tip) => `<button type="button" class="date-part" data-act="${prefix}-${part}" aria-haspopup="listbox" title="${e(tip)}"><b>${e(name)}</b></button>`;
+  const year = button('year', yearName(date.getFullYear()), L('연도 고르기 — 더블클릭하면 직접 입력', 'Choose a year — double-click to type it'));
+  const month = button('month', monthName(date.getMonth()), L('월 고르기 — 더블클릭하면 직접 입력', 'Choose a month — double-click to type it'));
+  return `<span class="date-parts">${getLanguage() === 'ko' ? year + month : month + year}</span>`;
+}
+
+/** The button becomes a field for the number: Enter or leaving it takes it over, Escape does not. */
+export function typeDatePart(anchor, part, date, pick) {
+  shut?.();
+  const years = part === 'year';
+  const [low, high] = years ? [FIRST_YEAR, LAST_YEAR] : [1, 12];
+  const input = document.createElement('input');
+  Object.assign(input, { type: 'text', inputMode: 'numeric', maxLength: years ? 4 : 2, className: 'date-part-input', value: String(years ? date.getFullYear() : date.getMonth() + 1), title: `${low} – ${high}`, spellcheck: false, autocomplete: 'off' });
+  input.setAttribute('aria-label', years ? L('연도', 'Year') : L('월', 'Month'));
+  input.style.width = `${anchor.offsetWidth}px`;
+  let done = false;
+  const end = (take) => {
+    if (done) return;
+    const n = Number(input.value);
+    const good = /^\d+$/.test(input.value) && n >= low && n <= high;
+    if (take === 'enter' && !good) { input.setAttribute('aria-invalid', 'true'); input.select(); return; }
+    done = true;
+    anchor.hidden = false;
+    input.remove();
+    if (take && good) { if (years) pick(n, date.getMonth()); else pick(date.getFullYear(), n - 1); } else if (!take) anchor.focus();
+  };
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); input.removeAttribute('aria-invalid'); });
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault(); event.stopPropagation();
+    end(event.key === 'Enter' ? 'enter' : '');
+  });
+  input.addEventListener('blur', () => end('left'));
+  anchor.after(input);
+  anchor.hidden = true;
+  input.focus();
+  input.select();
+}
+
+/** Opens the list of years or months. anchor: its button (pressed again it closes); pick(year, month 0–11). */
+export function pickDatePart(anchor, part, date, pick) {
   const again = shut?.anchor === anchor.dataset.act;
-  closeMonthPicker();
+  shut?.();
   if (again) return;
-  let year = date.getFullYear();
-  let years = false;
   const now = new Date();
+  const years = part === 'year';
+  const current = years ? date.getFullYear() : date.getMonth();
+  const today = years ? now.getFullYear() : date.getFullYear() === now.getFullYear() ? now.getMonth() : -1;
+  const values = years ? Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (x, i) => FIRST_YEAR + i) : Array.from({ length: 12 }, (x, i) => i);
   const box = document.createElement('div');
-  box.className = 'month-picker';
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', L('연도와 월 고르기', 'Choose a year and month'));
-  const page = () => year - (((year - FIRST) % YEARS) + YEARS) % YEARS;
-  const yearName = (y) => dateText(new Date(y, 0, 1), { year: 'numeric' });
-
-  function draw(focus = true) {
-    const button = (act, glyph, name) => `<button type="button" class="tool-button" data-pick="${act}" title="${e(name)}" aria-label="${e(name)}">${icon(glyph)}</button>`;
-    const cells = years
-      ? Array.from({ length: YEARS }, (x, i) => page() + i).map((y) => [y, String(y), y === date.getFullYear(), y === now.getFullYear()])
-      : Array.from({ length: 12 }, (x, i) => [i, dateText(new Date(year, i, 1), { month: 'short' }), year === date.getFullYear() && i === date.getMonth(), year === now.getFullYear() && i === now.getMonth()]);
-    box.innerHTML = `<header>${button('back', 'chevronLeft', years ? L('이전 연도들', 'Earlier years') : L('이전 해', 'Previous year'))}
-      <button type="button" class="month-picker-year" data-pick="years" aria-expanded="${years}" title="${years ? L('월 고르기로', 'Back to the months') : L('연도 고르기', 'Choose a year')}"><b>${e(years ? `${page()} – ${page() + YEARS - 1}` : yearName(year))}</b>${icon('chevronDown')}</button>
-      ${button('on', 'chevronRight', years ? L('다음 연도들', 'Later years') : L('다음 해', 'Next year'))}</header>
-      <div class="month-picker-grid">${cells.map(([v, name, on, today]) => `<button type="button" data-value="${v}" class="${on ? 'on' : ''} ${today ? 'now' : ''}" ${on ? 'aria-current="true"' : ''}>${e(name)}</button>`).join('')}</div>
-      <footer><button type="button" class="small-button" data-pick="now">${icon('today')}<span>${L('이번 달', 'This month')}</span></button></footer>`;
-    if (focus) (box.querySelector('.month-picker-grid .on') ?? box.querySelector('.month-picker-grid button')).focus();
-  }
-  const turn = (n, focus) => { year = Math.min(LAST, Math.max(FIRST, year + n * (years ? YEARS : 1))); draw(focus); };
-  const choose = (y, m) => { close(); pick(y, m); };
+  box.className = 'date-part-list';
+  box.setAttribute('role', 'listbox');
+  box.setAttribute('aria-label', years ? L('연도', 'Year') : L('월', 'Month'));
+  box.innerHTML = values.map((v) => `<button type="button" role="option" data-value="${v}" class="${v === current ? 'on' : ''} ${v === today ? 'now' : ''}" aria-selected="${v === current}">${e(years ? yearName(v) : monthName(v))}</button>`).join('');
+  const items = [...box.children];
 
   box.addEventListener('click', (event) => {
-    const act = event.target.closest('[data-pick]')?.dataset.pick;
     const value = event.target.closest('[data-value]')?.dataset.value;
-    if (act === 'back') turn(-1, false);
-    if (act === 'on') turn(1, false);
-    if (act === 'years') { years = !years; draw(); }
-    if (act === 'now') choose(now.getFullYear(), now.getMonth());
     if (value === undefined) return;
-    if (years) { year = Number(value); years = false; draw(); } else choose(year, Number(value));
+    close();
+    if (years) pick(Number(value), date.getMonth()); else pick(date.getFullYear(), Number(value));
   });
-  box.addEventListener('wheel', (event) => { event.preventDefault(); turn(event.deltaY > 0 ? 1 : -1, false); }, { passive: false });
+  let typed = '';
+  let typedAt = 0;
   const onKey = (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-    if (event.ctrlKey || event.altKey) { close(); return; } // a shortcut, often to another screen
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); anchor.focus(); return; }
+    if (event.ctrlKey || event.altKey || event.key === 'Tab') { close(); return; } // a shortcut, often to another screen
     if (!box.contains(event.target)) return;
-    if (event.key === 'PageUp' || event.key === 'PageDown') { event.preventDefault(); event.stopPropagation(); turn(event.key === 'PageDown' ? 1 : -1, true); return; }
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
-    const cells = [...box.querySelectorAll('.month-picker-grid button')];
-    const at = cells.indexOf(event.target);
-    if (!step || at < 0) return;
+    const at = items.indexOf(document.activeElement);
+    let to = { ArrowUp: at - 1, ArrowDown: at + 1, PageUp: at - 10, PageDown: at + 10, Home: 0, End: items.length - 1 }[event.key];
+    if (to === undefined && /^\d$/.test(event.key)) {
+      typed = event.timeStamp - typedAt > 1200 ? event.key : typed + event.key;
+      typedAt = event.timeStamp;
+      to = values.findIndex((v) => String(years ? v : v + 1).startsWith(typed));
+      if (to < 0) to = at;
+    }
+    if (to === undefined) return;
     event.preventDefault(); event.stopPropagation();
-    if (cells[at + step]) { cells[at + step].focus(); return; }
-    // Past the edge: into the next or the previous year.
-    turn(Math.sign(step), false);
-    box.querySelectorAll('.month-picker-grid button')[(at + step + 12) % 12].focus();
+    items[Math.max(0, Math.min(items.length - 1, to))].focus();
   };
   const away = (event) => { if (!box.contains(event.target) && !event.target.closest?.(`[data-act="${anchor.dataset.act}"]`)) close(); };
   function close() {
     if (shut !== close) return;
     shut = null;
+    anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('keydown', onKey, true);
     removeEventListener('pointerdown', away, true);
     removeEventListener('resize', close);
@@ -79,11 +106,17 @@ export function monthPicker(anchor, date, pick) {
   }
   close.anchor = anchor.dataset.act;
   shut = close;
+  anchor.setAttribute('aria-expanded', 'true');
   document.body.append(box);
-  draw();
   const r = anchor.getBoundingClientRect();
-  box.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - box.offsetWidth / 2, innerWidth - box.offsetWidth - 8))}px`;
-  box.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - box.offsetHeight - 8))}px`;
+  box.style.minWidth = `${Math.max(84, r.width)}px`;
+  box.style.maxHeight = `${Math.min(372, innerHeight - r.bottom - 12)}px`;
+  box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8))}px`;
+  box.style.top = `${r.bottom + 3}px`;
+  // The year or month shown now stands in the middle of the list.
+  const chosen = items[Math.max(0, values.indexOf(current))];
+  box.scrollTop = chosen.offsetTop - (box.clientHeight - chosen.offsetHeight) / 2;
+  chosen.focus({ preventScroll: true });
   document.addEventListener('keydown', onKey, true);
   addEventListener('pointerdown', away, true);
   addEventListener('resize', close);

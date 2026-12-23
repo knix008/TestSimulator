@@ -116,6 +116,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
         dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 9", 8_000)?;
         dialog.eval("document.querySelector('[data-settings-tab=\"servers\"]').click(); return true;")?;
+        dialog.wait_for("document.querySelector('.servers-all [data-servers=\"edit\"]')", 5_000)?;
+        dialog.eval("document.querySelector('.servers-all [data-servers=\"edit\"]').click(); return true;")?;
         dialog.wait_for("document.querySelector('.servers-pane [data-f=\"outgoing.host\"]')", 5_000)?;
         let overflow = dialog.eval(
             "const out = []; for (const b of document.querySelectorAll('[data-settings-tab]')) { b.click(); await new Promise((r) => setTimeout(r, 80)); const p = document.querySelector('.settings-pane'); if (p.scrollHeight > p.clientHeight + 1) out.push(b.dataset.settingsTab); } return out;",

@@ -174,6 +174,19 @@ check('mail › a message opens and becomes read', async () => { const m = await
 check('mail › the text is shown in a closed frame without scripts', async () => { await pick('계획 회의'); const f = $('.read-frame'); yes(!f.sandbox.contains('allow-scripts'), 'scripts are allowed'); await until(() => f.contentDocument?.body?.textContent.includes('일정표'), 'the text'); });
 check('mail › pictures from the internet are blocked until asked for', async () => { await pick('기술 소식'); const text = await until(() => $('.read-banner button[data-act]') && $('.read-notes').textContent, 'the banner'); yes(/그림/.test(text), text); });
 check('mail › attachments are listed with their size', async () => { await pick('계획 회의'); yes($('.attachment b')?.textContent === 'plan.csv', 'plan.csv'); });
+check('mail › a chosen message loses its unread colour with the click', async () => {
+  await pick('점심'); app.updateSettings({ markRead: 'now' }); const m = (await inFolder('inbox')).find((x) => x.subject.includes('디자인 시안')); await api('update', { ids: [m.id], changes: { seen: false } });
+  await until(() => row('디자인 시안')?.classList.contains('unread'), 'shown as unread'); row('디자인 시안').click(); const start = performance.now(); await until(() => !row('디자인 시안').classList.contains('unread'), 'shown as read', 400); yes(performance.now() - start < 400, 'at once'); await until(async () => (await again(m)).seen, 'read');
+});
+check('mail › in a list of unread messages, one stays until another is chosen', async () => {
+  const list = (await inFolder('inbox')).slice(0, 2); await api('update', { ids: list.map((m) => m.id), changes: { seen: false } }); await views.mail.go({ view: 'unread' });
+  const at = (m) => $(`.mail-row[data-id="${m.id}"]`); await until(() => at(list[0]) && at(list[1]), 'both listed'); at(list[0]).click(); await until(() => $('.read-subject h1')?.textContent === list[0].subject, 'shown'); await sleep(400); yes(at(list[0]) && !(await again(list[0])).seen, 'stays');
+  at(list[1]).click(); await until(async () => (await again(list[0])).seen && !at(list[0]), 'read when left'); await mailbox();
+});
+check('mail › an empty list says so in its middle', async () => {
+  await mailbox(); app.setSearchText('zzznothingzzz'); const box = await until(() => $('.list-rows > .empty-state'), 'the words'); const pane = $('.list-pane'); const middle = (r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; const range = document.createRange(); range.selectNodeContents(box);
+  const [a, b] = [middle(range.getBoundingClientRect()), middle(pane.getBoundingClientRect())]; yes(Math.abs(a[0] - b[0]) < 3 && Math.abs(a[1] - b[1]) < 3, `in the middle: ${a} / ${b}`); const f = $('.list-title [data-act="filter"]').getBoundingClientRect(); yes(document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2)?.closest('[data-act="filter"]'), 'the title can be used'); await mailbox();
+});
 check('mail › mark as unread and read', async () => { const m = await pick('점심'); await command('markUnread'); await until(async () => !(await again(m)).seen, 'unread'); await command('markRead'); await until(async () => (await again(m)).seen, 'read'); });
 check('mail › a message opened while the list is read again is still chosen', async () => {
   const m = await pick('점심');
@@ -234,14 +247,52 @@ check('calendar › a weekly event repeats; one of them can go', async () => {
 check('calendar › the event window: title, repeat, people', () => dialog('event', { event: { start: `${iso(2)}T14:00`, end: `${iso(2)}T15:00` } }, async (box, answer) => {
   type($('[data-f="title"]', box), '창 점검'); $('[data-dialog-button="save"], [data-dialog-button="ok"]', box).click(); await answer; const made = (await events(iso(2), iso(2))).find((o) => o.title === '창 점검'); yes(made, 'the event is stored'); await api('deleteEvent', { id: made.id, scope: 'all' });
 }), { web: true });
-check('calendar › the title and the small month open a choice of year and month', async () => {
-  await command('cal-month'); const now = new Date(); const shown = () => $('.cal-heading b').textContent;
-  for (const place of ['.cal-heading [data-act="pick-month"]', '.mini-month [data-act="mini-pick"]']) {
-    await command('calToday'); await until(() => shown().includes(String(now.getFullYear())), 'today'); $(place).click(); const box = await until(() => $('.month-picker'), 'the picker'); const r = box.getBoundingClientRect(); yes(r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, 'inside the window'); same($$('[data-value]', box).length, 12, 'months');
-    $('[data-pick="years"]', box).click(); const y = $$('[data-value]', box).map((b) => Number(b.dataset.value)).find((v) => v !== now.getFullYear()); $(`[data-value="${y}"]`, box).click(); $('[data-pick="on"]', box).click(); $('[data-value="1"]', box).click();
-    await until(() => shown().includes(String(y + 1)) && shown().includes('2월'), 'February of that year'); yes(!$('.month-picker'), 'closed'); yes($('.mini-month b').textContent.includes(String(y + 1)), 'the small month too');
+check('mail › a long subject stays on one line, and its tooltip tells it in full', async () => {
+  await pick('점심'); const h = $('.read-subject h1'); const line = h.getBoundingClientRect().height; const over = (el) => el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); const tip = () => $('.app-tooltip')?.textContent;
+  over(h); await sleep(250); same(tip(), undefined, 'no tooltip for a short subject'); over(document.body);
+  const text = '아주 긴 제목 '.repeat(40).trim(); h.textContent = text; yes(Math.abs(h.getBoundingClientRect().height - line) < 2 && h.scrollWidth > h.clientWidth, 'one line'); const tools = $('.read-tools').getBoundingClientRect(); yes(tools.right <= $('.mail-grid .reader-pane').getBoundingClientRect().right + 1, 'the buttons stay inside');
+  over(h); await until(() => tip() === text, 'the whole subject'); over(document.body); await until(() => !tip(), 'gone');
+});
+check('calendar › a double click lets the year or the month be typed', async () => {
+  await command('cal-month'); await command('calToday'); const now = new Date(); const part = (where, what) => $(`${where} [data-act$="pick-${what}"]`); const field = () => $('.date-part-input'); const twice = (b) => { b.click(); b.click(); b.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); };
+  await until(() => part('.cal-heading', 'year')?.textContent === `${now.getFullYear()}년`, 'this year'); twice(part('.cal-heading', 'year')); yes(field() && !$('.date-part-list'), 'a field, no list'); same(field().value, String(now.getFullYear()), 'the year');
+  type(field(), '1850'); key(field(), 'Enter'); same(field()?.getAttribute('aria-invalid'), 'true', 'before 1971'); type(field(), '1988'); key(field(), 'Enter'); await until(() => part('.cal-heading', 'year')?.textContent === '1988년' && !field(), '1988');
+  twice(part('.mini-month', 'month')); type(field(), '9'); field().blur(); field()?.dispatchEvent(new FocusEvent('blur')); await until(() => part('.cal-heading', 'month').textContent === '9월', 'September'); twice(part('.cal-heading', 'month')); type(field(), '3'); key(field(), 'Escape'); yes(!field() && part('.cal-heading', 'month').textContent === '9월', 'Escape keeps it'); await command('calToday');
+});
+check('calendar › lunar dates, solar terms and feasts beside the days of the plan', async () => {
+  app.updateSettings({ showLunar: true, showTerms: true, showFeasts: true }); await command('cal-month'); const go = async (y, m) => { for (const [what, v] of [['year', y], ['month', m - 1]]) { $(`.cal-heading [data-act="pick-${what}"]`).click(); $(`.date-part-list [data-value="${v}"]`).click(); await until(() => Number.parseInt($(`.cal-heading [data-act="pick-${what}"]`).textContent, 10) === (what === 'year' ? y : m), 'that month'); } };
+  const note = (d) => $(`.month-day[data-date="${d}"] .day-notes`)?.textContent ?? ''; await go(2026, 2); await until(() => note('2026-02-17') === '설날음 1.1', 'Lunar New Year'); same([note('2026-02-04'), note('2026-02-16')], ['입춘음 12.17', '섣달그믐음 12.29'], 'February'); yes(!$('.mini-month .day-notes'), 'not in the small month');
+  await go(2025, 7); await until(() => note('2025-07-25') === '음 윤6.1', 'the leap month'); same([note('2025-07-20'), note('2025-07-30')], ['초복음 6.26', '중복음 윤6.6'], 'dog days');
+  $('[data-show="showLunar"]').click(); await until(() => note('2025-07-20') === '초복', 'without the lunar date'); app.updateSettings({ showTerms: false, showFeasts: false }, { quiet: true }); await until(() => !$('.month-day .day-notes'), 'nothing'); app.updateSettings({ showLunar: true, showTerms: true, showFeasts: true });
+  for (const v of ['cal-day', 'cal-week']) { await command(v); await until(() => $('.day-head .day-notes'), v); } await command('calToday');
+});
+check('settings › the colours of an account: the ring of the chosen one is not cut', async () => {
+  await sample(); await dialog('accounts', {}, async (box) => {
+    const dots = await until(() => $('.color-dots', box), 'the colours'); $$('.color-dot', dots)[0].click(); const on = await until(() => $('.color-dot.on', box), 'chosen'); const r = on.getBoundingClientRect(); const line = on.closest('.row').getBoundingClientRect(); yes(r.top - 4 >= line.top + 3 && r.bottom + 4 <= line.bottom - 3 && r.left - 4 >= on.closest('.row-control').getBoundingClientRect().left, 'room for the ring');
+    const label = $('.row-label', on.closest('.row')).getBoundingClientRect(); yes(Math.abs(label.top + label.bottom - r.top - r.bottom) < 4, 'level with its name');
+  });
+}, { web: true });
+check('settings › the first day of the week changes the open calendar at once', async () => {
+  await command('cal-month'); const first = () => $('.month-head span')?.textContent; const was = ctx.settings().weekStart;
+  if (!desktop) await dialog('settings', { tab: 'calendar' }, async (box) => { const el = $('[data-setting="weekStart"]', box); same(el.options.length, 7, 'days'); el.value = '3'; el.dispatchEvent(new Event('change', { bubbles: true })); await until(() => first() === '수', 'Wednesday'); });
+  else { app.updateSettings({ weekStart: 3 }, { quiet: true }); await until(() => first() === '수', 'Wednesday'); }
+  app.updateSettings({ weekStart: was }, { quiet: true }); await until(() => first() !== '수', 'back');
+});
+check('calendar › the year and month buttons and their list take the colours of the theme', async () => {
+  await command('cal-month'); await command('calToday'); const was = ctx.settings().theme; const seen = new Set(); const ids = (await import('../src/themes.js').catch(() => null))?.DARK_THEMES?.slice(0, 3).map((x) => x.id) ?? ['light', 'dark'];
+  for (const theme of ids) { app.updateSettings({ theme }); const b = () => $('.cal-heading [data-act="pick-year"]'); await sleep(250); const shut = getComputedStyle(await until(b, 'the button')).backgroundColor; await until(() => { if (!$('.date-part-list')) b()?.click(); return $('.date-part-list .on'); }, 'the list'); const on = getComputedStyle($('.date-part-list .on')); const probe = document.createElement('i'); probe.style.color = 'var(--accent)'; document.body.append(probe); same(on.backgroundColor, getComputedStyle(probe).color, `${theme}: the chosen one`); probe.remove(); seen.add(`${shut} ${getComputedStyle($('.date-part-list')).backgroundColor}`); b().click(); }
+  app.updateSettings({ theme: was }); same(seen.size, ids.length, 'different colours in each theme');
+}, { web: true });
+check('calendar › the year and the month are buttons, each with its own list', async () => {
+  await command('cal-month'); const now = new Date(); const part = (where, what) => $(`${where} [data-act$="pick-${what}"]`); const list = () => $('.date-part-list');
+  for (const where of ['.cal-heading', '.mini-month']) {
+    await command('calToday'); await until(() => part(where, 'year')?.textContent === `${now.getFullYear()}년` && part(where, 'month').textContent === `${now.getMonth() + 1}월`, 'this month'); same($$('.icon', part(where, 'year').parentElement).length, 0, 'no arrows');
+    part(where, 'year').click(); const r = list().getBoundingClientRect(); yes(r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, 'inside the window'); const on = $('.on', list()).getBoundingClientRect(); yes(on.top >= r.top && on.bottom <= r.bottom, 'this year is in sight'); same([list().firstChild.textContent, list().lastChild.textContent], ['1971년', '2100년'], 'years');
+    $('[data-value="1971"]', list()).click(); await until(() => part('.cal-heading', 'year').textContent === '1971년' && part('.mini-month', 'year').textContent === '1971년', '1971 in both'); yes(!list() && part(where, 'month').textContent === `${now.getMonth() + 1}월`, 'the month stays');
+    part(where, 'month').click(); same($$('[data-value]', list()).length, 12, 'months'); $('[data-value="1"]', list()).click(); await until(() => part('.cal-heading', 'month').textContent === '2월' && part('.mini-month', 'month').textContent === '2월', 'February'); same(part(where, 'year').textContent, '1971년', 'the year stays');
   }
-  $('.cal-heading button').click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); yes(!$('.month-picker'), 'Escape'); await command('calToday');
+  part('.cal-heading', 'year').click(); for (const k of '2030') document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); same(document.activeElement.textContent, '2030년', 'typed'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); yes(!list(), 'Escape');
+  await command('cal-work'); await until(() => $('.cal-days'), 'the days beside them'); await command('calToday');
 });
 check('people › a picture before a name does not break its letters', async () => { const { initials } = await import('../src/format.js'); same(['📎 UNIFIED GOV', 'Hannah Kim', '김하나', '🎉'].map(initials), ['UG', 'HK', '하나', '?'], 'letters'); }, { web: true });
 check('calendar › the month at the left goes to a day', async () => { await command('cal-day'); const b = $$('.mini-grid [data-day]')[10]; b.click(); await until(() => $('.day-column')?.dataset.date === b.dataset.day, b.dataset.day); await command('calToday'); });
@@ -276,9 +327,19 @@ check('settings › the mail servers tab: change, save, and a port that follows'
   await dialog('settings', { tab: 'servers', account: a.id }, async (box) => {
     const f = (id) => $(`[data-f="${id}"]`, box); yes(f('incoming.host') && f('outgoing.host') && Number(f('account').value) === a.id, 'both servers'); const p = $('.settings-pane', box); yes(p.scrollHeight <= p.clientHeight + 1, 'fits');
     type(f('incoming.host'), 'imap.check.example'); f('outgoing.security').value = 'starttls'; f('outgoing.security').dispatchEvent(new Event('change', { bubbles: true })); same(Number(f('outgoing.port').value), 587, 'port');
-    $('[data-servers="save"]', box).click(); await until(() => $('.test-line.good', box), 'saved');
+    $('[data-servers="save"]', box).click(); await until(() => $('.test-line.good', box) && $('.servers-all', box), 'saved, and the list is shown');
+    const line = $(`.servers-all [data-server-row="${a.id}"]`, box); yes(line.textContent.includes('imap.check.example:') && line.classList.contains('marked'), 'the new server in the list'); same($$('.server-row', box).length, ctx.state.accounts.filter((x) => x.kind !== 'local').length, 'every account'); yes(p.scrollHeight <= p.clientHeight + 1, 'the list fits');
   });
   await ctx.reload(); const now = ctx.state.accounts.find((x) => x.id === a.id); same([now.incoming.host, now.outgoing.security, now.outgoing.port], ['imap.check.example', 'starttls', 587], 'servers'); await api('saveAccount', { account: was, secrets: {} }); await ctx.reload();
+}, { web: true });
+check('settings › the list of mail servers: change, back, and remove', async () => {
+  await sample(); const like = structuredClone(ctx.state.accounts.find((x) => x.email === 'me@example.com')); delete like.status; delete like.id; const id = await api('saveAccount', { account: { ...like, name: 'Remove me', email: 'gone@example.com', enabled: false }, secrets: {} }); await ctx.reload();
+  await dialog('settings', { tab: 'servers' }, async (box) => {
+    const line = () => $(`.servers-all [data-server-row="${id}"]`, box); await until(line, 'the list first'); $('.server-account', line()).click(); type(await until(() => $('[data-f="incoming.host"]', box), 'its servers'), 'imap.half.example'); $('[data-servers="list"]', box).click(); yes(line().textContent.includes('저장하지 않은 변경'), 'says that it is not saved');
+    const ask = async (yesNo) => { $('[data-servers="remove"]', line()).click(); const q = await until(() => $$('.dialog').find((d) => d !== box && d.textContent.includes('Remove me')), 'the question'); $$('[data-dialog-button]', q).find((b) => (b.dataset.dialogButton === 'yes') === yesNo).click(); };
+    await ask(false); await sleep(150); yes(line(), 'kept'); await ask(true); await until(() => !line(), 'gone from the list'); yes(!ctx.state.accounts.some((x) => x.id === id), 'gone');
+  });
+  await ctx.reload();
 }, { web: true });
 check('settings › About names the license, and lists the libraries', async () => {
   await dialog('about', {}, async (box) => { yes(box.textContent.includes('Apache License 2.0'), 'the license'); });
@@ -330,7 +391,7 @@ check('print › the print window shows printers, page setup and a preview', () 
 }), { web: true });
 // ───────── at the end
 check('shell › every picture asked for exists', async () => { same([...app.missingIcons], [], 'missing pictures'); });
-check('shell › the page is left as it was', async () => { app.updateSettings({ transition: 'flip', markRead: 'delay', confirmDelete: true, undoSeconds: 10, calendarView: 'work' }); await app.showModule('mail'); yes(!$('.dialog'), 'a dialog is still open'); });
+check('shell › the page is left as it was', async () => { app.updateSettings({ transition: 'flip', markRead: 'now', confirmDelete: true, undoSeconds: 10, calendarView: 'work' }); await app.showModule('mail'); yes(!$('.dialog'), 'a dialog is still open'); });
 
 export const names = () => checks.map(([name]) => name);
 export async function run(i) {

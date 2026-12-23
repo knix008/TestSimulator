@@ -10,7 +10,8 @@ import { showMenu } from '../ui/menu.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openDialogKind } from '../dialogs/open.js';
 import { splitter } from '../ui/splitter.js';
-import { monthPicker } from '../ui/monthpicker.js';
+import { pickDatePart, typeDatePart, yearMonthHtml } from '../ui/monthpicker.js';
+import { dayNotes } from '../lunar.js';
 import { DAY, startOfDay, addDays, sameDay, dayText, wallText, fromDay, dateText, timeText, longDate, whenText, weekdayName, collectionName, colorOf, inkOn, zone, repeatText, categoryName, personFull } from '../format.js';
 import { exportItems, importFiles } from '../mail/files.js';
 
@@ -68,12 +69,15 @@ export function createCalendarView(host) {
   const step = (n) => { const v = s().calendarView; day = v === 'day' ? addDays(day, n) : v === 'month' ? new Date(day.getFullYear(), day.getMonth() + n, 1) : v === 'agenda' ? addDays(day, 30 * n) : addDays(day, 7 * n); mini = day; load(); };
   /** The same day in another month (its last day when the month is shorter). */
   const goToMonth = (year, month) => { day = new Date(year, month, Math.min(day.getDate(), new Date(year, month + 1, 0).getDate())); mini = day; load(); };
+  /** The day whose year and month the title names: the first one shown (a month's own first day). */
+  const headDay = () => (s().calendarView === 'month' ? day : period()[0]);
+  /** The title, as HTML. */
   const heading = () => {
-    if (search) return L('검색 결과 (앞뒤 1년)', 'Search results (a year either way)');
+    if (search) return `<b>${L('검색 결과 (앞뒤 1년)', 'Search results (a year either way)')}</b>`;
     const [a, b] = period(); const last = addDays(b, -1); const v = s().calendarView;
-    if (v === 'day') return longDate(day);
-    if (v === 'month') return dateText(day, { year: 'numeric', month: 'long' });
-    return `${dateText(a, { year: 'numeric', month: 'long', day: 'numeric' })} – ${dateText(last, a.getMonth() === last.getMonth() ? { day: 'numeric' } : { month: 'long', day: 'numeric' })}`;
+    const days = v === 'month' ? '' : v === 'day' ? dateText(day, { day: 'numeric', weekday: 'long' })
+      : `${dateText(a, { day: 'numeric' })} – ${dateText(last, a.getMonth() === last.getMonth() ? { day: 'numeric' } : { month: 'long', day: 'numeric' })}`;
+    return `${yearMonthHtml(headDay())}${days ? `<b class="cal-days">${e(days)}</b>` : ''}`;
   };
 
   let wanted = 0;
@@ -88,6 +92,12 @@ export function createCalendarView(host) {
     drawMini();
     ctx.selectionChanged?.();
   });
+  /** The lunar date, solar term and traditional day beside a day of the plan (not in the small month). */
+  const notesHtml = (d) => {
+    const n = dayNotes(d, s());
+    if (!n.lunar && !n.names.length) return '';
+    return `<span class="day-notes" title="${e([...n.names.map((x) => x.name), n.full].filter(Boolean).join(' · '))}">${n.names.map((x) => `<em class="${x.kind}">${e(x.name)}</em>`).join('')}${n.lunar ? `<small>${L('음', 'L')} ${e(n.lunar)}</small>` : ''}</span>`;
+  };
   const onDay = (o, d) => (o.allDay ? fromDay(o.start) <= d && fromDay(o.end) > d : o.startMs < addDays(d, 1).getTime() && Math.max(o.endMs, o.startMs + 1) > d.getTime());
   const long = (o) => o.allDay || o.endMs - o.startMs >= DAY;
 
@@ -96,8 +106,9 @@ export function createCalendarView(host) {
     const busy = new Set();
     for (const o of await api('events', { from: first.getTime(), to: addDays(first, 42).getTime() })) for (let d = startOfDay(o.allDay ? fromDay(o.start) : o.startMs); o.allDay ? d < fromDay(o.end) : d.getTime() < Math.max(o.endMs, o.startMs + 1); d = addDays(d, 1)) busy.add(dayText(d));
     const [a, b] = period();
-    host.querySelector('.mini-month').innerHTML = `<header>${iconButton('mini-prev', 'chevronLeft', L('이전 달', 'Previous month'))}<span class="grow"><button type="button" class="month-button" data-act="mini-pick" title="${L('연도와 월 고르기', 'Choose a year and month')}"><b>${e(dateText(mini, { year: 'numeric', month: 'long' }))}</b>${icon('chevronDown')}</button></span>${iconButton('mini-next', 'chevronRight', L('다음 달', 'Next month'))}</header><div class="mini-grid ${s().weekNumbers ? 'numbered' : ''}">${s().weekNumbers ? '<span></span>' : ''}${Array.from({ length: 7 }, (x, i) => `<span class="mini-head">${e(weekdayName((i + s().weekStart) % 7, 'narrow'))}</span>`).join('')}${Array.from({ length: 42 }, (x, i) => { const d = addDays(first, i); return `${s().weekNumbers && i % 7 === 0 ? `<span class="week-number">${weekNumber(d)}</span>` : ''}<button type="button" data-day="${dayText(d)}" class="${d.getMonth() === mini.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d >= a && d < b ? 'in' : ''} ${busy.has(dayText(d)) ? 'busy' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}">${d.getDate()}</button>`; }).join('')}</div>`;
-    host.querySelector('.cal-list').innerHTML = calendars.map((c) => `<div class="cal-row" data-calendar="${e(c.id)}"><label class="grow"><input type="checkbox" ${c.visible !== false ? 'checked' : ''} style="--c:${c.color || colorOf(c.id)}"/><span>${e(collectionName({ ...c, kind: 'calendar' }))}</span></label>${c.source?.kind === 'ics' ? icon('hyperlink', 'icon tiny') : c.source?.kind === 'caldav' ? icon('server', 'icon tiny') : ''}${iconButton('calendar-menu', 'more', L('캘린더 메뉴', 'Calendar menu'))}</div>`).join('');
+    if (!host.querySelector('.mini-month .date-part-input')) host.querySelector('.mini-month').innerHTML = `<header>${iconButton('mini-prev', 'chevronLeft', L('이전 달', 'Previous month'))}<span class="grow">${yearMonthHtml(mini, 'mini-pick')}</span>${iconButton('mini-next', 'chevronRight', L('다음 달', 'Next month'))}</header><div class="mini-grid ${s().weekNumbers ? 'numbered' : ''}">${s().weekNumbers ? '<span></span>' : ''}${Array.from({ length: 7 }, (x, i) => `<span class="mini-head">${e(weekdayName((i + s().weekStart) % 7, 'narrow'))}</span>`).join('')}${Array.from({ length: 42 }, (x, i) => { const d = addDays(first, i); return `${s().weekNumbers && i % 7 === 0 ? `<span class="week-number">${weekNumber(d)}</span>` : ''}<button type="button" data-day="${dayText(d)}" class="${d.getMonth() === mini.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d >= a && d < b ? 'in' : ''} ${busy.has(dayText(d)) ? 'busy' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}">${d.getDate()}</button>`; }).join('')}</div>`;
+    host.querySelector('.cal-list').innerHTML = calendars.map((c) => `<div class="cal-row" data-calendar="${e(c.id)}"><label class="grow"><input type="checkbox" ${c.visible !== false ? 'checked' : ''} style="--c:${c.color || colorOf(c.id)}"/><span>${e(collectionName({ ...c, kind: 'calendar' }))}</span></label>${c.source?.kind === 'ics' ? icon('hyperlink', 'icon tiny') : c.source?.kind === 'caldav' ? icon('server', 'icon tiny') : ''}${iconButton('calendar-menu', 'more', L('캘린더 메뉴', 'Calendar menu'))}</div>`).join('')
+      + `<h4 class="cal-shows">${L('함께 표시', 'Also show')}</h4>${[['showLunar', L('음력', 'Lunar dates')], ['showTerms', L('24절기', 'Solar terms')], ['showFeasts', L('명절·복날', 'Traditional days')]].map(([id, name]) => `<div class="cal-row"><label class="grow"><input type="checkbox" data-show="${id}" ${s()[id] ? 'checked' : ''} style="--c:var(--accent)"/><span>${name}</span></label></div>`).join('')}`;
   });
   const weekNumber = (d) => { const x = addDays(startOfDay(d), 3 - ((d.getDay() + 6) % 7)); const first = new Date(x.getFullYear(), 0, 4); return 1 + Math.round((x - addDays(first, -((first.getDay() + 6) % 7)) - 3 * DAY) / (7 * DAY)); };
 
@@ -109,14 +120,14 @@ export function createCalendarView(host) {
 
   function draw() {
     const v = s().calendarView;
-    host.querySelector('.cal-title').innerHTML = `${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<span class="grow cal-heading"><button type="button" class="month-button" data-act="pick-month" ${search ? 'disabled' : ''} title="${L('연도와 월 고르기', 'Choose a year and month')}"><b>${e(heading())}</b>${search ? '' : icon('chevronDown')}</button></span><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
+    if (!host.querySelector('.cal-title .date-part-input')) host.querySelector('.cal-title').innerHTML = `${iconButton('prev', 'chevronLeft', L('이전', 'Previous'))}<button type="button" class="small-button" data-act="today" title="${L('오늘로', 'Go to today')}">${icon('today')}<span>${L('오늘', 'Today')}</span></button>${iconButton('next', 'chevronRight', L('다음', 'Next'))}<span class="grow cal-heading">${heading()}</span><span class="view-tabs">${Object.entries(TITLES()).map(([id, name]) => `<button type="button" class="list-tab ${v === id ? 'on' : ''}" data-view="${id}">${name}</button>`).join('')}</span>`;
     body.dataset.view = search ? 'agenda' : v;
     if (search) drawAgenda(); else if (v === 'month') drawMonth(); else if (v === 'agenda') drawAgenda(); else drawDays();
   }
   function drawAgenda() {
     const days = [];
     for (let d = range[0]; d < range[1]; d = addDays(d, 1)) { const l = events.filter((o) => onDay(o, d)); if (l.length) days.push([d, l]); }
-    body.innerHTML = days.length ? `<div class="agenda">${days.map(([d, l]) => `<section><h3 class="${sameDay(d, new Date()) ? 'today' : ''}"><b>${d.getDate()}</b><span>${e(dateText(d, { month: 'long', weekday: 'long' }))}</span></h3><div>${l.map((o) => `<button type="button" class="${cls(o)} agenda-event" data-event="${e(keyOf(o))}" style="--c:${o.color}"><span class="agenda-time">${o.allDay ? L('하루 종일', 'All day') : `${e(timeText(o.startMs))} – ${e(timeText(o.endMs))}`}</span><b>${label(o)}</b><span class="muted grow">${e(o.location)}</span>${marks(o)}</button>`).join('')}</div></section>`).join('')}</div>` : emptyHtml('calAgenda', search ? L('찾은 일정이 없습니다', 'Nothing found') : L('앞으로 30일 동안 일정이 없습니다', 'Nothing in the next 30 days'), '', `<button type="button" class="small-button" data-act="new">${icon('eventNew')}<span>${L('새 일정', 'New event')}</span></button>`);
+    body.innerHTML = days.length ? `<div class="agenda">${days.map(([d, l]) => `<section><h3 class="${sameDay(d, new Date()) ? 'today' : ''}"><b>${d.getDate()}</b><span>${e(dateText(d, { month: 'long', weekday: 'long' }))}</span>${notesHtml(d)}</h3><div>${l.map((o) => `<button type="button" class="${cls(o)} agenda-event" data-event="${e(keyOf(o))}" style="--c:${o.color}"><span class="agenda-time">${o.allDay ? L('하루 종일', 'All day') : `${e(timeText(o.startMs))} – ${e(timeText(o.endMs))}`}</span><b>${label(o)}</b><span class="muted grow">${e(o.location)}</span>${marks(o)}</button>`).join('')}</div></section>`).join('')}</div>` : emptyHtml('calAgenda', search ? L('찾은 일정이 없습니다', 'Nothing found') : L('앞으로 30일 동안 일정이 없습니다', 'Nothing in the next 30 days'), '', `<button type="button" class="small-button" data-act="new">${icon('eventNew')}<span>${L('새 일정', 'New event')}</span></button>`);
   }
   function drawMonth() {
     const weeks = Math.round((range[1] - range[0]) / (7 * DAY));
@@ -134,7 +145,7 @@ export function createCalendarView(host) {
         const cells = lines.map((l) => l[i]);
         const shown = cells.length > room ? cells.slice(0, room - 1) : cells;
         const hidden = cells.slice(shown.length).filter(Boolean).length;
-        return `<div class="month-day ${d.getMonth() === day.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}" data-date="${dayText(d)}"><button type="button" class="month-number" data-open-day="${dayText(d)}">${d.getDate() === 1 ? e(dateText(d, { month: 'short', day: 'numeric' })) : d.getDate()}</button>${shown.map((c) => (!c ? '<span class="month-gap"></span>' : c.first ? (long(c.o) ? `<span class="month-span" style="--span:${c.span}">${chip({ ...c.o, allDay: true, start: c.o.allDay ? c.o.start : dayText(c.o.startMs), end: c.o.allDay ? c.o.end : dayText(addDays(c.o.endMs, 1)) })}</span>` : chip(c.o)) : '<span class="month-gap"></span>')).join('')}${hidden ? `<button type="button" class="more" data-open-day="${dayText(d)}">+${hidden}${L('개 더', ' more')}</button>` : ''}</div>`;
+        return `<div class="month-day ${d.getMonth() === day.getMonth() ? '' : 'out'} ${sameDay(d, new Date()) ? 'today' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}" data-date="${dayText(d)}"><div class="month-top"><button type="button" class="month-number" data-open-day="${dayText(d)}">${d.getDate() === 1 ? e(dateText(d, { month: 'short', day: 'numeric' })) : d.getDate()}</button>${notesHtml(d)}</div>${shown.map((c) => (!c ? '<span class="month-gap"></span>' : c.first ? (long(c.o) ? `<span class="month-span" style="--span:${c.span}">${chip({ ...c.o, allDay: true, start: c.o.allDay ? c.o.start : dayText(c.o.startMs), end: c.o.allDay ? c.o.end : dayText(addDays(c.o.endMs, 1)) })}</span>` : chip(c.o)) : '<span class="month-gap"></span>')).join('')}${hidden ? `<button type="button" class="more" data-open-day="${dayText(d)}">+${hidden}${L('개 더', ' more')}</button>` : ''}</div>`;
       }).join('')}</div>`;
     }).join('')}</div>`;
   }
@@ -144,7 +155,7 @@ export function createCalendarView(host) {
     const h = hourHeight();
     const top = body.querySelector('.days-scroll')?.scrollTop;
     const slot = s().slotMinutes;
-    body.innerHTML = `<div class="days" style="--n:${days.length};--hour:${h}px;--slot:${(h * slot) / 60}px"><div class="days-head"><span class="zone-name">${e(dateText(new Date(), { timeZoneName: 'short', hour: 'numeric' }).replace(/.*(GMT\S*|[A-Z]{3,4})\s*$/, '$1').slice(0, 8))}</span>${days.map((d) => `<button type="button" class="day-head ${sameDay(d, new Date()) ? 'today' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}" data-open-day="${dayText(d)}"><b>${d.getDate()}</b><span>${e(weekdayName(d.getDay(), days.length > 1 ? 'short' : 'long'))}</span></button>`).join('')}</div>
+    body.innerHTML = `<div class="days" style="--n:${days.length};--hour:${h}px;--slot:${(h * slot) / 60}px"><div class="days-head ${s().showLunar || s().showTerms || s().showFeasts ? 'noted' : ''}"><span class="zone-name">${e(dateText(new Date(), { timeZoneName: 'short', hour: 'numeric' }).replace(/.*(GMT\S*|[A-Z]{3,4})\s*$/, '$1').slice(0, 8))}</span>${days.map((d) => `<button type="button" class="day-head ${sameDay(d, new Date()) ? 'today' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}" data-open-day="${dayText(d)}"><b>${d.getDate()}</b><span>${e(weekdayName(d.getDay(), days.length > 1 ? 'short' : 'long'))}</span>${notesHtml(d)}</button>`).join('')}</div>
       <div class="days-all"><span class="zone-name">${L('종일', 'All day')}</span>${days.map((d) => `<div class="all-cell" data-date="${dayText(d)}">${events.filter((o) => long(o) && onDay(o, d)).map((o) => chip(o)).join('')}</div>`).join('')}</div>
       <div class="days-scroll"><div class="days-body"><div class="hours">${Array.from({ length: 24 }, (x, i) => `<span style="top:${i * h}px">${i ? e(dateText(new Date(2023, 0, 1, i), { hour: 'numeric' })) : ''}</span>`).join('')}</div>${days.map((d) => {
         const parts = events.filter((o) => !long(o) && onDay(o, d)).map((o) => ({ o, from: Math.max(0, (o.startMs - d) / MIN), to: Math.min(1440, Math.max((o.endMs - d) / MIN, (o.startMs - d) / MIN + 24)) }));
@@ -357,11 +368,17 @@ export function createCalendarView(host) {
     if (act === 'next') step(1);
     if (act === 'today') commands.today();
     if (act === 'mini-prev' || act === 'mini-next') { mini = new Date(mini.getFullYear(), mini.getMonth() + (act === 'mini-next' ? 1 : -1), 1); drawMini(); }
-    if (act === 'mini-pick' || act === 'pick-month') monthPicker(event.target.closest('[data-act]'), act === 'mini-pick' ? mini : day, goToMonth);
+    const part = /^(mini-)?pick-(year|month)$/.exec(act ?? '');
+    if (part) pickDatePart(event.target.closest('[data-act]'), part[2], part[1] ? mini : headDay(), goToMonth);
     if (act === 'add-calendar') { if (await openDialogKind('collection')) await load(); }
     if (act === 'calendar-menu') calendarMenu(calOf(event.target.closest('[data-calendar]').dataset.calendar), event.target.closest('button'));
   }));
-  host.querySelector('.cal-list').addEventListener('change', attempt(async (event) => { const c = calOf(event.target.closest('[data-calendar]')?.dataset.calendar); if (c) { c.visible = event.target.checked; await api('putItem', { kind: 'calendar', item: c }); await load(); } }));
+  host.addEventListener('dblclick', (event) => {
+    const button = event.target.closest('.date-part');
+    const part = /^(mini-)?pick-(year|month)$/.exec(button?.dataset.act ?? '');
+    if (part) typeDatePart(button, part[2], part[1] ? mini : headDay(), goToMonth);
+  });
+  host.querySelector('.cal-list').addEventListener('change', attempt(async (event) => { const { show } = event.target.dataset; if (show) { ctx.updateSettings({ [show]: event.target.checked }); return; } const c = calOf(event.target.closest('[data-calendar]')?.dataset.calendar); if (c) { c.visible = event.target.checked; await api('putItem', { kind: 'calendar', item: c }); await load(); } }));
   host.querySelector('.cal-list').addEventListener('contextmenu', (event) => { const r = event.target.closest('[data-calendar]'); if (r) { event.preventDefault(); calendarMenu(calOf(r.dataset.calendar), { left: event.clientX, top: event.clientY }); } });
   const calendarMenu = (c, at) => showMenu([
     { label: L('이름과 색…', 'Name and colour…'), icon: 'edit', run: attempt(async () => { if (await openDialogKind('collection', { item: c })) await load(); }) },

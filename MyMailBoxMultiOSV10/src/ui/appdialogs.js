@@ -78,13 +78,16 @@ function pane(tab, s) {
       row('away', L('자동 회신', 'Automatic replies'), `<button type="button" class="small-button" data-open-dialog="away">${icon('edit')}<span>${L('설정…', 'Set up…')}</span></button>`),
     ].join('');
     case 'calendar': return [
-      row('calWeek', L('한 주의 시작', 'First day of the week'), select('weekStart', s.weekStart, [0, 1, 6].map((n) => [n, weekdayName(n, 'long')]))),
+      row('calWeek', L('주의 시작 요일', 'First day of the week'), select('weekStart', s.weekStart, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, weekdayName(n, 'long')]))),
       row('sun', L('하루의 시작', 'Day starts'), select('dayStart', s.dayStart, Array.from({ length: 13 }, (x, i) => [i, dateText(new Date(2023, 0, 1, i), { hour: 'numeric' })]))),
-      row('moon', L('하루의 끝', 'Day ends'), select('dayEnd', s.dayEnd, Array.from({ length: 12 }, (x, i) => [i + 13, i === 11 ? L('자정', 'Midnight') : dateText(new Date(2023, 0, 1, i + 13), { hour: 'numeric' })]))),
+      row('hourglass', L('하루의 끝', 'Day ends'), select('dayEnd', s.dayEnd, Array.from({ length: 12 }, (x, i) => [i + 13, i === 11 ? L('자정', 'Midnight') : dateText(new Date(2023, 0, 1, i + 13), { hour: 'numeric' })]))),
       row('clock', L('시간 칸', 'Time slots'), select('slotMinutes', s.slotMinutes, [15, 30, 60].map((n) => [n, L(`${n}분`, `${n} minutes`)]))),
       row('bell', L('새 일정의 미리 알림', 'Reminder for new events'), select('defaultReminder', s.defaultReminder, REMINDERS.map((n) => [n, reminderText(n)]))),
       row('listNumber', L('주 번호 보이기', 'Show week numbers'), toggle('weekNumbers', s.weekNumbers)),
-      row('place', L('장소를 지도에서 찾기 (OpenStreetMap)', 'Find places on the map (OpenStreetMap)'), toggle('placeMap', s.placeMap)),
+      row('moon', L('음력 보이기', 'Show lunar dates'), toggle('showLunar', s.showLunar)),
+      row('animSnow', L('24절기 보이기', 'Show the 24 solar terms'), toggle('showTerms', s.showTerms)),
+      row('star', L('명절·복날 보이기', 'Show traditional days'), toggle('showFeasts', s.showFeasts), L('설날, 대보름, 단오, 추석, 한식, 초복·중복·말복…', 'Lunar New Year, Dano, Chuseok, Hansik and others')),
+      row('place', L('장소를 지도에서 찾기', 'Find places on the map'), toggle('placeMap', s.placeMap), 'OpenStreetMap'),
       row('server', L('서버 캘린더 (CalDAV·구독)', 'Server calendars (CalDAV, subscriptions)'), `<button type="button" class="small-button" data-open-dialog="collection">${icon('plus')}<span>${L('추가…', 'Add…')}</span></button>`),
     ].join('');
     case 'appearance': {

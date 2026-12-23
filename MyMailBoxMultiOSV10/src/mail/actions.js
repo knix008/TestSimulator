@@ -18,6 +18,9 @@ function moved(label, was, redo) {
   ctx.done({ label, undo: () => api('moveBack', { was: last }), redo: async () => { last = await redo(); } });
 }
 
+/** The list shows read and unread at once, before the engine has answered (view.js listens). */
+const paintRead = (list, seen) => { if (list.length) document.dispatchEvent(new CustomEvent('mymailbox:read', { detail: { list, seen } })); };
+
 /** Changes a property of messages; Undo gives each its old value back. */
 async function change(label, list, changes, { quiet = false } = {}) {
   if (!list.length) return;
@@ -31,7 +34,9 @@ async function change(label, list, changes, { quiet = false } = {}) {
     const id = JSON.stringify(old);
     before.set(id, [...(before.get(id) ?? []), m.id]);
   }
-  await api('update', { ids: idsOf(list), changes });
+  const turned = 'seen' in changes ? list.filter((m) => Boolean(m.seen) !== changes.seen).map(({ id, thread }) => ({ id, thread })) : [];
+  paintRead(turned, changes.seen);
+  try { await api('update', { ids: idsOf(list), changes }); } catch (error) { paintRead(turned, !changes.seen); throw error; }
   if (!quiet) ctx.done({ label, undo: async () => { for (const [old, ids] of before) await api('update', { ids, changes: JSON.parse(old) }); }, redo: () => api('update', { ids: idsOf(list), changes }) });
 }
 

@@ -113,7 +113,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .cat-pick { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: .92em; cursor: pointer; white-space: nowrap; }
 .cat-pick:hover { border-color: var(--cat); }
 .cat-pick.on { background: color-mix(in srgb, var(--cat) 24%, var(--surface)); border-color: var(--cat); font-weight: 600; }
-.color-dots { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* Room all round for the ring of the chosen one, and as far from the rows above and below as they are. */
+.color-dots { display: inline-flex; flex-wrap: wrap; gap: 8px; padding: 6px 5px; }
+.form-rows .row.wide-row:has(.color-dots) { align-items: center; padding-block: 4px; }
+.row-control:has(> .color-dots) { overflow: visible; }
 .color-dot { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
 .color-dot:hover { transform: scale(1.12); }
 .color-dot.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
@@ -180,6 +183,10 @@ mark.found { background: #ffe066; color: #222; border-radius: 2px; }
 .servers-pane > .form-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
 .servers-foot { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
 .servers-foot > .add-result { flex: 1; min-width: 0; max-height: 128px; overflow: hidden; }
+.servers-all > .server-list { flex: 1; min-height: 0; align-content: start; overflow-y: auto; }
+.servers-all .server-row { min-height: 52px; }
+.servers-all .server-row.marked { border-color: var(--accent); }
+.servers-all .icon-button.danger { color: var(--danger, #d93025); }
 .about-licenses { align-self: flex-start; margin: 8px 0 2px; }
 .licenses { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; height: 100%; min-height: 0; }
 .licenses > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -329,8 +336,13 @@ span.section-head { cursor: default; }
 .list-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; outline: 0; overflow-anchor: none; }
 .list-space { width: 1px; }
 .list-rows { position: absolute; inset: 0 0 auto 0; }
-.list-rows > .empty-state { height: auto; min-height: 260px; }
-.list-wait { display: grid; place-items: center; height: 120px; color: var(--muted); }
+/* No messages, or not here yet: said in the middle of the whole pane, title included, so that it stands
+   level with the reading pane's words beside it. The title below it stays usable. */
+.list-scroll:has(> .list-rows > .empty-state, > .list-rows > .list-wait) { position: static; }
+.list-rows:has(> .empty-state, > .list-wait) { bottom: 0; pointer-events: none; }
+.list-rows > .empty-state > .empty-actions, .list-rows > .empty-state button { pointer-events: auto; }
+.list-rows > .empty-state { min-height: 0; }
+.list-wait { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .list-group { position: absolute; right: 14px; bottom: 10px; padding: 3px 10px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 88%, #000); color: var(--accent-text); font-size: .88em; pointer-events: none; }
 .list-group[hidden] { display: none; }
 .mail-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--hairline); cursor: pointer; user-select: none; overflow: hidden; }
@@ -370,7 +382,7 @@ span.section-head { cursor: default; }
 .read { display: flex; flex-direction: column; min-height: 100%; }
 .read-head { flex: none; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--hairline); }
 .read-subject { display: flex; align-items: flex-start; gap: 8px; }
-.read-subject h1 { flex: 1; min-width: 0; margin: 3px 0 0; font-size: 1.36em; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; user-select: text; }
+.read-subject h1 { flex: 1; min-width: 0; margin: 3px 0 0; font-size: 1.36em; font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .read-tools { flex: none; display: inline-flex; }
 .read-from { display: flex; gap: 11px; margin-top: 10px; }
 .read-from > .avatar { width: 38px; height: 38px; font-size: 14px; }
@@ -494,25 +506,24 @@ html.is-view-window, html.is-view-window body { height: 100%; overflow: hidden; 
 .cal-grid.no-folders { grid-template-columns: 0 0 minmax(0, 1fr); }
 .cal-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .cal-title { gap: 4px; padding-left: 8px; }
-.cal-heading { padding-left: 2px; font-size: 1.12em; }
-.month-button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
-.month-button > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.month-button > .icon { flex: none; width: 13px; height: 13px; }
-.month-button:hover:not(:disabled) { background: var(--soft-accent); }
-.month-button:disabled { cursor: default; opacity: 1; }
-.month-picker { position: fixed; z-index: 40; box-sizing: border-box; width: 252px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--elev-2); }
-.month-picker header { display: flex; align-items: center; justify-content: space-between; }
-.month-picker-year { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 1.1em; cursor: pointer; }
-.month-picker-year:hover { background: var(--soft-accent); }
-.month-picker-year .icon { width: 13px; height: 13px; }
-.month-picker-year[aria-expanded="true"] .icon { transform: rotate(180deg); }
-.month-picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0; }
-.month-picker-grid button { height: 38px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font: inherit; cursor: pointer; }
-.month-picker-grid button:hover { background: var(--soft-accent); }
-.month-picker-grid button.now { border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.month-picker-grid button.on { background: var(--accent); color: var(--accent-text); font-weight: 700; }
-.month-picker-grid button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.month-picker footer { display: flex; justify-content: center; }
+.cal-heading { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 4px; font-size: 1.12em; }
+.cal-heading > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date-parts { display: inline-flex; flex: none; gap: 5px; }
+.date-part { height: 27px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--surface)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: color-mix(in srgb, var(--accent) 72%, var(--text)); font: inherit; white-space: nowrap; cursor: pointer; }
+.date-part:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
+.date-part[aria-expanded="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.date-part:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.date-part[hidden] { display: none; }
+.date-part-input { box-sizing: border-box; height: 27px; padding: 0 4px; border: 1px solid var(--accent); border-radius: 8px; outline: 0; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; text-align: center; }
+.date-part-input[aria-invalid="true"] { border-color: var(--danger, #d93025); color: var(--danger, #d93025); }
+.mini-month .date-part { height: 25px; padding: 0 8px; }
+.mini-month .date-part-input { height: 25px; }
+.date-part-list { position: fixed; z-index: 40; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 55%, var(--surface)) transparent; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--surface)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); color: var(--text); box-shadow: var(--elev-2); }
+.date-part-list button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: center; white-space: nowrap; cursor: pointer; }
+.date-part-list button:hover, .date-part-list button:focus { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); outline: 0; }
+.date-part-list button.now { color: var(--accent); font-weight: 700; }
+.date-part-list button.on, .date-part-list button.on:hover, .date-part-list button.on:focus { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+.date-part-list button.on:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-text); }
 .view-tabs { align-self: stretch; display: inline-flex; }
 .view-tabs .list-tab { height: 100%; }
 .cal-body { flex: 1; min-height: 0; overflow: hidden; outline: 0; }
@@ -537,6 +548,7 @@ html.is-view-window, html.is-view-window body { height: 100%; overflow: hidden; 
 .cal-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; overflow: hidden; }
 .cal-row label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-row input { accent-color: var(--c); }
+.cal-shows { margin: 10px 8px 3px; padding-top: 9px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: .88em; font-weight: 600; }
 .cal-row .tool-button { width: 25px; height: 25px; opacity: 0; }
 .cal-row:hover .tool-button, .cal-row .tool-button:focus-visible { opacity: 1; }
 .event { font: inherit; text-align: left; cursor: pointer; }
@@ -573,6 +585,15 @@ html.is-view-window, html.is-view-window body { height: 100%; overflow: hidden; 
 .month-day.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .month-day.drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .month-number { align-self: flex-start; min-width: 22px; height: 22px; padding: 0 5px; border: 0; border-radius: 11px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.month-top { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.month-top .month-number { flex: none; }
+/* The lunar date, solar terms and traditional days beside the days of the plan. */
+.day-notes { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 5px; flex: 1; min-width: 0; font-size: .84em; line-height: 1.3; white-space: nowrap; }
+.day-notes em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-weight: 600; }
+.day-notes em.term { color: #0f9d6b; }
+.day-notes em.feast { color: #d9480f; }
+.day-notes small { flex: none; color: var(--muted); font-size: .96em; font-weight: 400; }
+.month-day.out .day-notes { opacity: .55; }
 .month-number:hover { background: var(--soft-accent); }
 .month-day.today .month-number { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .month-gap { flex: none; height: 20px; }
@@ -584,6 +605,9 @@ html.is-view-window, html.is-view-window body { height: 100%; overflow: hidden; 
 .days-head, .days-all { display: grid; grid-template-columns: 62px repeat(var(--n), minmax(0, 1fr)); padding-right: var(--bar, 0); border-bottom: 1px solid var(--hairline); }
 .zone-name { align-self: end; padding: 0 6px 4px; color: var(--muted); font-size: .84em; text-align: right; }
 .day-head { display: flex; align-items: baseline; gap: 7px; height: 40px; padding: 0 10px; border: 0; border-left: 1px solid var(--hairline); background: none; color: var(--text); font: inherit; line-height: 40px; cursor: pointer; }
+.days-head.noted .day-head { flex-wrap: wrap; align-content: center; height: 54px; row-gap: 0; line-height: 1.25; overflow: hidden; }
+.day-head .day-notes { flex: 1 0 100%; justify-content: flex-start; }
+.agenda h3 .day-notes { flex: 0 0 100%; justify-content: flex-start; padding-left: 39px; box-sizing: border-box; }
 .day-head b { font-size: 1.5em; font-weight: 600; }
 .day-head span { color: var(--muted); }
 .day-head.today { box-shadow: inset 0 3px 0 var(--accent); }
@@ -604,7 +628,7 @@ html.is-view-window, html.is-view-window body { height: 100%; overflow: hidden; 
 .new-mark { position: absolute; left: 2px; right: 6px; z-index: 6; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 35%, var(--surface)); border: 1px solid var(--accent); font-size: .9em; pointer-events: none; }
 .agenda { height: 100%; overflow: auto; padding: 8px 22px 24px; }
 .agenda section { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
-.agenda h3 { display: flex; align-items: baseline; gap: 9px; margin: 0; font-weight: 400; font-size: 1em; color: var(--muted); }
+.agenda h3 { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 0 9px; white-space: nowrap; margin: 0; font-weight: 400; font-size: 1em; color: var(--muted); }
 .agenda h3 b { min-width: 30px; font-size: 1.7em; font-weight: 600; color: var(--text); }
 .agenda h3.today b, .agenda h3.today span { color: var(--accent); }
 .agenda-event { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-left: 4px solid var(--c); border-radius: 6px; margin-bottom: 3px; background: color-mix(in srgb, var(--c) 9%, transparent); color: var(--text); white-space: nowrap; }
