@@ -25,6 +25,8 @@ pub struct Event {
     pub uid: String,
     pub title: String,
     pub location: String,
+    /// The chosen point on the map, as calendar files write it: "37.5118;127.0592"; or empty.
+    pub geo: String,
     pub description: String,
     /// "2026-12-23T10:00" in `tz`; "2026-12-23" for all-day events.
     pub start: String,
@@ -469,6 +471,7 @@ pub fn parse(text: &str) -> Result<Calendar> {
             "UID" => e.uid = l.value.clone(),
             "SUMMARY" => e.title = unescape(&l.value),
             "LOCATION" => e.location = unescape(&l.value),
+            "GEO" => if l.value.split(';').filter(|x| x.trim().parse::<f64>().is_ok()).count() == 2 { e.geo = l.value.replace(' ', ""); },
             "DESCRIPTION" => e.description = unescape(&l.value),
             "URL" => e.url = l.value.clone(),
             "DTSTART" => if let Some((t, all_day, tz)) = time(&l) {
@@ -576,6 +579,7 @@ fn write_event(e: &Event, key: Option<(&str, &Event)>, out: &mut String) {
     for (name, value) in [("LOCATION", &e.location), ("DESCRIPTION", &e.description)] {
         if !value.is_empty() { put(fold(&format!("{name}:{}", esc(value)))); }
     }
+    if !e.geo.is_empty() { put(format!("GEO:{}\r\n", e.geo)); }
     if !e.rrule.is_empty() { put(fold(&format!("RRULE:{}", e.rrule.trim_start_matches("RRULE:")))); }
     for x in &e.exdates { put(time_line("EXDATE", x, e)); }
     put(format!("SEQUENCE:{}\r\n", e.sequence));
@@ -650,7 +654,7 @@ mod tests {
     #[test]
     fn calendar_files_round_trip() {
         let mut e = Event {
-            uid: "u1".into(), title: "주간 회의; 1, 2".into(), location: "3층".into(), description: "줄1\n줄2".into(), start: "2026-12-21T10:00".into(), end: "2026-12-21T11:30".into(),
+            uid: "u1".into(), title: "주간 회의; 1, 2".into(), location: "3층".into(), geo: "37.5118;127.0592".into(), description: "줄1\n줄2".into(), start: "2026-12-21T10:00".into(), end: "2026-12-21T11:30".into(),
             tz: "Asia/Seoul".into(), rrule: "FREQ=WEEKLY;COUNT=5".into(), exdates: vec!["2026-12-28T10:00".into()], reminder: 15, show_as: "oof".into(), importance: 2, private: true,
             organizer: "a@b.c".into(), organizer_name: "김".into(), categories: vec!["업무".into()],
             attendees: vec![Attendee { name: "이, 둘".into(), email: "l@b.c".into(), status: "ACCEPTED".into(), optional: true }], ..Default::default()

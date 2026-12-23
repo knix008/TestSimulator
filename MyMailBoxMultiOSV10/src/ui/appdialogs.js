@@ -84,6 +84,7 @@ function pane(tab, s) {
       row('clock', L('시간 칸', 'Time slots'), select('slotMinutes', s.slotMinutes, [15, 30, 60].map((n) => [n, L(`${n}분`, `${n} minutes`)]))),
       row('bell', L('새 일정의 미리 알림', 'Reminder for new events'), select('defaultReminder', s.defaultReminder, REMINDERS.map((n) => [n, reminderText(n)]))),
       row('listNumber', L('주 번호 보이기', 'Show week numbers'), toggle('weekNumbers', s.weekNumbers)),
+      row('place', L('장소를 지도에서 찾기 (OpenStreetMap)', 'Find places on the map (OpenStreetMap)'), toggle('placeMap', s.placeMap)),
       row('server', L('서버 캘린더 (CalDAV·구독)', 'Server calendars (CalDAV, subscriptions)'), `<button type="button" class="small-button" data-open-dialog="collection">${icon('plus')}<span>${L('추가…', 'Add…')}</span></button>`),
     ].join('');
     case 'appearance': {

@@ -49,6 +49,15 @@ pub fn request(method: &str, url: &str, auth: Option<&str>, headers: &[(&str, &s
     Ok(Answer { status: a.status().as_u16(), body: String::from_utf8_lossy(&bytes).into_owned(), etag, url: final_url })
 }
 
+/// A picture or another file that is not text.
+pub fn download(url: &str) -> Result<Vec<u8>> {
+    let mut a = agent().get(url).call().map_err(|e| Error::new("connect", format!("{url}: {e}")))?;
+    if a.status().as_u16() != 200 {
+        return err("server", format!("{url}: {}", a.status().as_u16()));
+    }
+    a.body_mut().with_config().limit(8 << 20).read_to_vec().map_err(|e| Error::new("closed", e))
+}
+
 pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }

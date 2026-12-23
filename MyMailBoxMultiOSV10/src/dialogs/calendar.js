@@ -2,7 +2,7 @@
 // server or a file, and the reminders that are due.
 import { api, errorText } from '../core.js';
 import { attempt, ctx, mailAccounts } from '../context.js';
-import { L } from '../i18n.js';
+import { L, getLanguage } from '../i18n.js';
 import { icon } from '../icons.js';
 import { openDialog, confirmDialog } from '../ui/dialog.js';
 import { escapeHtml as e } from '../ui/dom.js';
@@ -11,6 +11,7 @@ import { REMINDERS, SHOW_AS, reminderText, collectionName, PALETTE, DAYS, weekda
 import { catsHtml, toggleCat, avatarHtml } from './people.js';
 import { openDialogKind } from './open.js';
 import { importFiles } from '../mail/files.js';
+import { placeMap } from '../ui/map.js';
 
 const STATUS = () => ({ ACCEPTED: ['check', L('수락', 'Accepted')], TENTATIVE: ['question', L('미정', 'Tentative')], DECLINED: ['close', L('거절', 'Declined')], 'NEEDS-ACTION': ['hourglass', L('답장 없음', 'No answer')] });
 
@@ -42,7 +43,7 @@ function ruleText(p, start, allDay) {
 export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, event: given = null }, size) {
   const calendars = (await api('items', { kind: 'calendar' })).filter((c) => c.source?.kind !== 'ics');
   const stored = id ? await api('event', { id }) : null;
-  const base = stored ?? { calendarId: calendars[0]?.id ?? 'calendar', title: '', location: '', description: '', allDay: false, tz: zone(), rrule: '', reminder: ctx.settings().defaultReminder, showAs: 'busy', categories: [], private: false, importance: 1, attendees: [], ...given };
+  const base = stored ?? { calendarId: calendars[0]?.id ?? 'calendar', title: '', location: '', geo: '', description: '', allDay: false, tz: zone(), rrule: '', reminder: ctx.settings().defaultReminder, showAs: 'busy', categories: [], private: false, importance: 1, attendees: [], ...given };
   const repeats = Boolean(stored?.rrule);
   // One day of a repeating event: its own times and changes are shown.
   const ev = structuredClone(repeats && key ? { ...base, ...(base.overrides?.[key] ?? {}), rrule: base.rrule } : base);
@@ -68,6 +69,7 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         ${rule.freq === 'MONTHLY' ? `<select data-r="monthly">${optionsHtml([['date', L(`매월 ${new Date(ev.start).getDate()}일`, `Day ${new Date(ev.start).getDate()}`)], ['day', (() => { const d = new Date(ev.start); const n = Math.ceil(d.getDate() / 7); return n > 4 ? L(`마지막 ${weekdayName(d.getDay(), 'long')}`, `Last ${weekdayName(d.getDay(), 'long')}`) : L(`${['첫', '둘', '셋', '넷'][n - 1]}째 ${weekdayName(d.getDay(), 'long')}`, `${['First', 'Second', 'Third', 'Fourth'][n - 1]} ${weekdayName(d.getDay(), 'long')}`); })()]], rule.monthly)}</select>` : ''}
         <select data-r="end">${optionsHtml([['never', L('계속', 'Forever')], ['until', L('이 날까지', 'Until')], ['count', L('횟수만큼', 'A number of times')]], rule.end)}</select>${rule.end === 'until' ? `<input type="date" data-r="until" value="${rule.until}"/>` : rule.end === 'count' ? `<input type="number" data-r="count" min="1" max="999" value="${rule.count}" data-unit="${L('번', 'times')}"/>` : ''}</span>` : '');
       const peopleHtml = () => ev.attendees.map((a, i) => { const s = STATUS()[a.status] ?? STATUS()['NEEDS-ACTION']; return `<div class="pick-row flat">${avatarHtml({ name: a.name || a.email })}<span class="grow two-lines"><b>${e(a.name || a.email)}</b><small class="muted">${icon(s[0], 'icon tiny')} ${s[1]}${busy.length ? '' : ''}</small></span>${guest ? '' : `<button type="button" class="small-button ${a.optional ? '' : 'on'}" data-optional="${i}">${a.optional ? L('선택', 'Optional') : L('필수', 'Required')}</button>${iconButton(`drop:${i}`, 'close', L('빼기', 'Remove'))}`}</div>`; }).join('');
+      const map = placeMap({ language: () => getLanguage(), choose: readOnly ? null : (p) => { box.take(); ev.location = p.text; ev.geo = p.geo; const el = form.querySelector('[data-f="location"]'); if (el) el.value = p.text; } });
       const draw = () => {
         const cal = calendars.map((c) => [c.id, collectionName({ ...c, kind: 'calendar' }), 'today']);
         form.innerHTML = `<input type="text" class="event-title" data-f="title" value="${e(ev.title)}" placeholder="${L('제목', 'Title')}" ${stored ? '' : 'autofocus'}/>
@@ -77,10 +79,11 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
           ${row('calDay', L('종일', 'All day'), switchHtml('data-f="allDay"', ev.allDay))}
           ${row('repeat', L('반복', 'Repeat'), `<select data-r="freq">${optionsHtml([['', L('안 함', 'Never')], ['DAILY', L('매일', 'Daily')], ['WEEKLY', L('매주', 'Weekly')], ['MONTHLY', L('매월', 'Monthly')], ['YEARLY', L('매년', 'Yearly')]], rule.freq)}</select>`)}${repeatHtml()}
           ${formHtml([{ id: 'location', label: L('장소', 'Location'), icon: 'place', value: ev.location }, { id: 'reminder', label: L('미리 알림', 'Reminder'), icon: 'bell', type: 'select', value: ev.reminder, options: [...new Set([...REMINDERS, ev.reminder])].sort((a, b) => a - b).map((m) => [m, reminderText(m)]) }, { id: 'showAs', label: L('표시', 'Show as'), icon: 'calWork', type: 'select', value: ev.showAs || 'busy', options: SHOW_AS() }, { id: 'calendarId', label: L('캘린더', 'Calendar'), icon: 'today', type: 'select', value: ev.calendarId, options: cal }, { id: 'private', label: L('비공개', 'Private'), icon: 'privateMark', type: 'switch', value: ev.private }, { id: 'important', label: L('중요', 'Important'), icon: 'importanceHigh', type: 'switch', value: ev.importance === 2 }])}
-          </section><section class="event-people"><h4 class="form-title">${icon('people')}<span class="grow">${L('참석자', 'People')}</span>${guest ? '' : iconButton('book', 'contactCard', L('주소록에서', 'From the address book'))}</h4>${guest ? `<p class="muted">${L('주최자', 'Organizer')}: ${e(ev.organizerName || ev.organizer)}</p>` : `<input type="text" class="attendee-input" placeholder="${L('이름이나 이메일 주소', 'A name or an e-mail address')}" list="attendee-list" autocomplete="off" spellcheck="false"/><datalist id="attendee-list"></datalist>`}<div class="pick-list attendees">${peopleHtml()}</div><p class="busy-note"></p></section></div>
+          </section><section class="event-people"><h4 class="form-title">${icon('people')}<span class="grow">${L('참석자', 'People')}</span>${guest ? '' : iconButton('book', 'contactCard', L('주소록에서', 'From the address book'))}</h4>${guest ? `<p class="muted">${L('주최자', 'Organizer')}: ${e(ev.organizerName || ev.organizer)}</p>` : `<input type="text" class="attendee-input" placeholder="${L('이름이나 이메일 주소', 'A name or an e-mail address')}" list="attendee-list" autocomplete="off" spellcheck="false"/><datalist id="attendee-list"></datalist>`}${ev.attendees.length ? `<div class="pick-list attendees" aria-label="${L('초대한 사람', 'People invited')}">${peopleHtml()}</div>` : ''}<p class="busy-note"></p><div class="map-place"></div></section></div>
           <div class="event-low"><div>${catsHtml(ev.categories)}</div><textarea data-f="description" rows="5" placeholder="${L('메모', 'Notes')}">${e(ev.description)}</textarea></div>`;
         if (readOnly) form.querySelectorAll('input,select,textarea,button').forEach((x) => { x.disabled = true; });
         const ok = box.querySelector('[data-dialog-button="ok"] span');
+        form.querySelector('.map-place').append(map.element);
         if (ok) ok.textContent = ev.attendees.length && !guest ? L('저장하고 보내기', 'Save and send') : L('저장', 'Save');
         checkBusy();
       };
@@ -101,8 +104,10 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         const el = form.querySelector('.busy-note');
         if (el) el.innerHTML = busy.length ? `${icon('warning', 'icon tiny')}<span>${e(L(`같은 시간에: ${busy.slice(0, 3).map((o) => o.title).join(', ')}`, `At the same time: ${busy.slice(0, 3).map((o) => o.title).join(', ')}`))}</span>` : '';
       });
+      const seek = (typing) => { if (ctx.settings().placeMap) map.look(ev.location, ev.geo, typing); };
       form.addEventListener('change', (event) => {
         const f = event.target.dataset?.f;
+        if (f === 'location') { box.take(); seek(false); }
         const r = event.target.dataset?.r;
         const before = { start: ev.start, end: ev.end, length: span(), allDay: ev.allDay };
         if (f === 'start' || f === 'end') {
@@ -137,6 +142,7 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
       };
       form.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.classList.contains('attendee-input') && event.target.value.trim()) { event.preventDefault(); event.stopPropagation(); box.take(); add(parsePeople(event.target.value)); } }, true);
       form.addEventListener('input', attempt(async (event) => {
+        if (event.target.dataset?.f === 'location') { box.take(); ev.geo = ''; seek(true); return; }
         if (!event.target.classList.contains('attendee-input')) return;
         const q = event.target.value;
         if (event.inputType === 'insertReplacementText' || !event.inputType) { if (validEmail(parsePeople(q)[0]?.email ?? '')) { box.take(); await add(parsePeople(q)); } return; }
@@ -145,6 +151,7 @@ export async function eventDialog({ id = '', key = '', startMs = 0, endMs = 0, e
         if (dl) dl.innerHTML = found.map((x) => `<option value="${e(x.name ? `${x.name} <${x.email}>` : x.email)}"></option>`).join('');
       }));
       draw();
+      seek(false);
     },
     onButton: async (b, box) => {
       box.take();

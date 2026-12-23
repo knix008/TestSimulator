@@ -14,6 +14,7 @@ pub mod net;
 pub mod oauth;
 pub mod outbox;
 pub mod pim;
+pub mod places;
 pub mod pop3;
 pub mod rules;
 pub mod secrets;

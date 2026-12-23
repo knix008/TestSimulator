@@ -5,7 +5,7 @@ use crate::error::{err, Error, Result};
 use crate::mime::{Outgoing, Person};
 use crate::store::Query;
 use crate::util::now;
-use crate::{actions, discover, ical, mime, oauth, outbox, pim, rules, sync, vcard};
+use crate::{actions, discover, ical, mime, oauth, outbox, pim, places, rules, sync, vcard};
 use base64::Engine as _;
 use rusqlite::params;
 use serde::de::DeserializeOwned;
@@ -243,6 +243,8 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "deleteEvent" => { pim::delete_event(e, &text(a, "id"), &text(a, "scope"), &text(a, "key"), a["tell"] == true, a["accountId"].as_i64().unwrap_or(0))?; Value::Null }
         "respond" => { let id = a["id"].as_i64().unwrap_or(0); let m = e.store().message(id)?; let p = mime::parse(&sync::body(e, id)?); pim::respond(e, &p, &text(a, "status"), &text(a, "comment"), a["send"] != false, m.account_id)?; Value::Null }
         "connectDav" => { let l = if a["chosen"].is_array() { Some(take(&a["chosen"])?) } else { None }; pim::connect_dav(e, &text(a, "url"), &text(a, "user"), &text(a, "password"), a["contacts"] == true, l)? }
+        "places" => places::search(e, &text(a, "text"), a["language"] != "en", a["typing"] == true)?,
+        "mapTile" => { let n = |k: &str| a[k].as_u64().unwrap_or(u64::MAX); json!(places::tile(e, n("z"), n("x"), n("y"))?) }
         "refreshCollections" => { pim::sync_all(e, true)?; Value::Null }
         "finishTask" => { pim::finish_task(e, &text(a, "id"), a["done"] != false)?; Value::Null }
         "reminders" => json!(pim::reminders(e)?),

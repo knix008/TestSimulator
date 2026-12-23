@@ -69,6 +69,7 @@ export const DEFAULTS = Object.freeze({
   slotMinutes: 30,
   defaultReminder: 15,
   weekNumbers: false,
+  placeMap: true,
   // people, tasks
   peopleSort: 'name',
   tasksDone: true,
@@ -151,6 +152,7 @@ export function normalizeSettings(raw) {
     slotMinutes: oneOf(Number(r.slotMinutes), [15, 30, 60], d.slotMinutes),
     defaultReminder: number(r.defaultReminder, d.defaultReminder, -1, 40320),
     weekNumbers: bool(r.weekNumbers, d.weekNumbers),
+    placeMap: bool(r.placeMap, d.placeMap),
     peopleSort: oneOf(r.peopleSort, ['name', 'last', 'company'], d.peopleSort),
     tasksDone: bool(r.tasksDone, d.tasksDone),
     showStartPage: bool(r.showStartPage, d.showStartPage),

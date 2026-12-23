@@ -706,7 +706,21 @@ div.pick-row.flat { cursor: default; min-height: 38px; }
 .photo-button:hover { box-shadow: 0 0 0 2px var(--accent); }
 .event-title { width: 100%; box-sizing: border-box; height: 36px; margin-bottom: 10px; font-size: 1.2em !important; font-weight: 600; }
 .event-people { display: flex; flex-direction: column; min-width: 0; }
-.event-people .pick-list { flex: 1; min-height: 110px; max-height: 250px; margin-top: 6px; }
+.event-people .pick-list { flex: 0 1 auto; min-height: 44px; max-height: 128px; margin-top: 6px; }
+.map-place { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-top: 8px; }
+.place-map { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.place-map .form-title, .place-map .place-note { margin: 0; }
+.place-pick { display: flex; align-items: center; gap: 6px; }
+.place-pick > .icon-select, .place-pick > select { flex: 1; min-width: 0; }
+.map-view { position: relative; flex: 1; min-height: 150px; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: #e8e6e0; cursor: grab; touch-action: none; user-select: none; }
+.map-view.moving { cursor: grabbing; }
+.map-view img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.map-pin { position: absolute; width: 30px; height: 30px; margin: -29px 0 0 -15px; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .4)); }
+.map-pin path { fill: #e5484d; stroke: #fff; stroke-width: 1.5; } .map-pin circle { fill: #fff; }
+.map-zoom { position: absolute; top: 7px; right: 7px; display: grid; gap: 3px; }
+.map-zoom button { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); cursor: pointer; }
+.map-zoom .icon { width: 15px; height: 15px; }
+.map-credit { position: absolute; right: 0; bottom: 0; padding: 1px 6px; border: 0; border-radius: 6px 0 0 0; background: rgba(255, 255, 255, .82); color: #333; font-size: 10.5px; cursor: pointer; }
 .attendee-input { width: 100%; box-sizing: border-box; }
 .event-low { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .event-low textarea { width: 100%; box-sizing: border-box; resize: none; }
