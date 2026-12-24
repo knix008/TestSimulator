@@ -105,6 +105,13 @@ export async function chooseFolder(from = '') {
   return dialog.open({ directory: true, ...(from ? { defaultPath: from } : {}) });
 }
 
+/** A file chosen in the system's window (desktop only; null when cancelled). */
+export async function chooseFile(filters) {
+  if (!desktop) return null;
+  const { dialog } = await api();
+  return dialog.open({ filters });
+}
+
 /** Where a "print to PDF" goes (the print window's file printers). */
 export const chooseSavePdf = (suggested, label = 'PDF') => chooseSavePath(suggested, [{ name: label, extensions: ['pdf'] }]);
 

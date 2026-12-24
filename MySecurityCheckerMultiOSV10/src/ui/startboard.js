@@ -3,7 +3,7 @@
 // resizes it, a double click on the corner fits it again. The arrangement goes to the settings.
 import { autoArrange, cardsOf, COLS, GAP, layoutValue, compact, place, ROW, rowsFor } from './startlayout.js';
 
-export const START_CARD_SPAN = { actions: 2, state: 1, targets: 3, background: 3, transition: 3 };
+export const START_CARD_SPAN = { project: 3, actions: 2, state: 1, samples: 3, targets: 3, background: 3, transition: 3 };
 
 /** Starts the board in `host` (a .start-board). onSave(saved layout). Returns { arrange, destroy }. */
 export function startBoard(host, { saved, onSave, reduced = false }) {
@@ -192,7 +192,7 @@ export function startBoard(host, { saved, onSave, reduced = false }) {
   };
   host.addEventListener('pointerdown', onPointerDown);
   host.addEventListener('dblclick', onDoubleClick);
-  const observer = globalThis.ResizeObserver ? new ResizeObserver(() => measure()) : null;
+  const observer = globalThis.ResizeObserver ? new ResizeObserver(() => requestAnimationFrame(() => { if (host.isConnected) measure(); })) : null;
   if (observer) { for (const id of ids) observer.observe(cardEl(id)); observer.observe(host); }
 
   paint();

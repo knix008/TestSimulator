@@ -4,7 +4,7 @@ export default {
   'action.about': 'MySecurityChecker 정보', 'action.ok': '확인', 'action.cancel': '취소', 'action.close': '닫기', 'action.shuffleBackground': '배경 바꾸기',
   'window.minimize': '최소화', 'window.maximize': '최대화', 'window.close': '닫기',
   'tip.resize': '끌어서 창 크기 조절', 'tip.userGuide': '사용 설명서를 새 창으로 엽니다',
-  'start.tagline': '내 컴퓨터 · 네트워크 · 웹 사이트 · 소스의 취약점을 찾습니다', 'start.actions': '바로 가기', 'start.recentCard': '최근 항목', 'start.recent': '최근 파일', 'start.settings': '시작 화면 설정',
+  'start.tagline': '컴퓨터 · 네트워크 · 웹 사이트 · 소스 · 데이터베이스 · 클라우드의 약점을 찾습니다', 'start.actions': '바로 가기', 'start.recentCard': '최근 항목', 'start.recent': '최근 파일', 'start.settings': '시작 화면 설정',
   'start.arrange': '자동 정렬', 'start.arrangeTip': '카드를 처음 배치로 되돌립니다', 'start.moveCard': '끌어서 카드 옮기기', 'start.resizeCard': '끌어서 크기 조절 (두 번 누르면 내용에 맞춤)',
   'start.tipShortcuts': '모든 바로 가기 키 보기', 'start.tipLanguage': '화면 언어 전환', 'start.tipSettings': '검사, AI 연계, 모양 설정', 'start.tipStartSettings': '시작 화면에 보일 카드와 배경',
   'start.tipAbout': '버전과 빌드 정보', 'start.tipExit': '프로그램 끝내기', 'start.never': '안 함', 'start.everySeconds': '{n}초마다', 'start.everyMinutes': '{n}분마다',

@@ -1,0 +1,110 @@
+# engine :: rule :: question. Every row that comes back is somebody or something at fault.
+# mysql: both MySQL and MariaDB; mysql8 and mariadb: only that one.
+
+postgres :: db.no-password :: select concat_ws(' ', type, array_to_string(database, ','), array_to_string(user_name, ','), address) from pg_hba_file_rules where auth_method = 'trust'
+postgres :: db.no-password :: select rolname || ' = ' || rolname from pg_authid where rolcanlogin and rolpassword = 'md5' || md5(rolname || rolname)
+postgres :: db.default-admin :: select usename from pg_stat_activity where usename = 'postgres' and client_addr is not null and client_addr <> '127.0.0.1' and client_addr <> '::1' and pid <> pg_backend_pid() limit 1
+postgres :: db.account-needless :: select rolname from pg_roles where rolcanlogin and rolname in ('test', 'guest', 'demo', 'sample', 'scott')
+postgres :: db.password-policy :: select 'passwordcheck' where current_setting('shared_preload_libraries') !~ 'passwordcheck|credcheck' and current_setting('local_preload_libraries') !~ 'passwordcheck|credcheck'
+postgres :: db.password-age :: select rolname from pg_roles where rolcanlogin and rolvaliduntil is null
+postgres :: db.no-lockout :: select 'auth_delay' where current_setting('shared_preload_libraries') !~ 'auth_delay|credcheck'
+postgres :: db.many-admins :: select rolname from pg_roles where rolcanlogin and oid <> 10 and (rolsuper or rolcreaterole or rolbypassrls)
+postgres :: db.shared-account :: select usename || ' (' || count(distinct client_addr) || ')' from pg_stat_activity where client_addr is not null group by usename having count(distinct client_addr) > 3
+postgres :: db.weak-hash :: select rolname from pg_authid where rolpassword like 'md5%'
+postgres :: db.weak-hash :: select 'password_encryption = md5' where current_setting('password_encryption') = 'md5'
+postgres :: db.remote-any :: select concat_ws(' ', type, array_to_string(database, ','), array_to_string(user_name, ','), address) from pg_hba_file_rules where auth_method <> 'reject' and (address = 'all' or netmask in ('0.0.0.0', '::'))
+postgres :: db.system-tables :: select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'pg_catalog' and c.relname in ('pg_authid', 'pg_shadow', 'pg_user_mapping', 'pg_largeobject', 'pg_statistic') and has_table_privilege('public', c.oid, 'SELECT')
+postgres :: db.public-role :: select 'CREATE: ' || nspname from pg_namespace where nspname !~ '^pg_' and has_schema_privilege('public', oid, 'CREATE')
+postgres :: db.public-role :: select distinct table_schema || '.' || table_name from information_schema.role_table_grants where grantee = 'PUBLIC' and table_schema not in ('pg_catalog', 'information_schema') limit 50
+postgres :: db.owner :: select n.nspname || '.' || p.proname || '()' from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_roles r on r.oid = p.proowner where p.prosecdef and r.rolsuper and n.nspname not in ('pg_catalog', 'information_schema') and has_function_privilege('public', p.oid, 'EXECUTE') limit 50
+postgres :: db.grant-option :: select distinct grantee || ': ' || table_schema || '.' || table_name from information_schema.role_table_grants where is_grantable = 'YES' and grantee <> grantor and table_schema not in ('pg_catalog', 'information_schema') limit 50
+postgres :: db.resource-limit :: select rolname from pg_roles where rolcanlogin and not rolsuper and rolconnlimit = -1
+postgres :: db.shell :: select u.rolname || ': ' || r.rolname from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles u on u.oid = m.member where r.rolname = 'pg_execute_server_program' and u.rolname <> 'pg_monitor'
+postgres :: db.shell :: select lanname from pg_language where not lanpltrusted and lanname not in ('internal', 'c')
+postgres :: db.file-access :: select u.rolname || ': ' || r.rolname from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles u on u.oid = m.member where r.rolname in ('pg_read_server_files', 'pg_write_server_files')
+postgres :: db.no-audit :: select 'pgaudit, log_statement = none' where current_setting('shared_preload_libraries') !~ 'pgaudit' and current_setting('log_statement') = 'none'
+postgres :: db.no-audit :: select 'log_connections = ' || current_setting('log_connections') where current_setting('log_connections') in ('off', '')
+postgres :: db.no-tls :: select 'ssl = off' where current_setting('ssl') = 'off'
+postgres :: db.no-tls :: select concat_ws(' ', type, array_to_string(database, ','), address) from pg_hba_file_rules where type in ('host', 'hostnossl') and auth_method <> 'reject' and coalesce(address, '') not in ('127.0.0.1', '::1', 'localhost', 'samehost')
+postgres :: db.personal-columns :: select table_schema || '.' || table_name || '.' || column_name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') and data_type in ('text', 'character varying', 'character', 'bigint', 'numeric') and column_name ~* '(jumin|resident_?(no|num|reg)|^rrn|^ssn|card_?(no|num)|passport|주민|카드번호|여권)' limit 50
+
+mysql8 :: db.no-password :: select concat(user, '@', host) from mysql.user where authentication_string = '' and account_locked = 'N' and plugin in ('mysql_native_password', 'caching_sha2_password', 'sha256_password', '')
+mariadb :: db.no-password :: select concat(user, '@', host) from mysql.global_priv where coalesce(json_value(priv, '$.authentication_string'), '') = '' and coalesce(json_value(priv, '$.account_locked'), '0') in ('0', 'false') and coalesce(json_value(priv, '$.plugin'), 'mysql_native_password') in ('mysql_native_password', '') and coalesce(json_value(priv, '$.is_role'), '0') in ('0', 'false')
+mysql :: db.no-password :: select concat(user, '@', host, ' = ', user) from mysql.user where plugin = 'mysql_native_password' and user <> '' and authentication_string = concat('*', upper(sha1(unhex(sha1(user)))))
+mysql :: db.admin-remote :: select concat(user, '@', host) from mysql.user where user = 'root' and host not in ('localhost', '127.0.0.1', '::1')
+mysql :: db.default-admin :: select concat(user, '@', host) from mysql.user where user = 'root' and super_priv = 'Y' and host in ('localhost', '%') limit 1
+mysql :: db.account-needless :: select concat(user, '@', host) from mysql.user where user in ('', 'test', 'guest', 'demo') and host <> ''
+mysql :: db.account-needless :: select schema_name from information_schema.schemata where schema_name in ('test', 'sakila', 'world', 'employees')
+mysql8 :: db.password-policy :: select 'validate_password' from dual where not exists (select 1 from performance_schema.global_variables where variable_name like 'validate_password%')
+mysql8 :: db.password-policy :: select concat(variable_name, ' = ', variable_value) from performance_schema.global_variables where variable_name in ('validate_password.length', 'validate_password_length') and variable_value + 0 < 8
+mariadb :: db.password-policy :: select 'simple_password_check, cracklib_password_check' from dual where not exists (select 1 from information_schema.plugins where plugin_name in ('simple_password_check', 'cracklib_password_check') and plugin_status = 'ACTIVE')
+mysql :: db.password-age :: select concat('default_password_lifetime = ', @@global.default_password_lifetime) from dual where @@global.default_password_lifetime = 0
+mysql8 :: db.password-reuse :: select 'password_history = 0' from dual where @@global.password_history = 0 and @@global.password_reuse_interval = 0
+mariadb :: db.password-reuse :: select 'password_reuse_check' from dual where not exists (select 1 from information_schema.plugins where plugin_name = 'password_reuse_check' and plugin_status = 'ACTIVE')
+mysql8 :: db.no-lockout :: select concat(user, '@', host) from mysql.user where account_locked = 'N' and json_extract(user_attributes, '$.Password_locking.failed_login_attempts') is null and not exists (select 1 from information_schema.plugins where plugin_name = 'CONNECTION_CONTROL' and plugin_status = 'ACTIVE')
+mariadb :: db.no-lockout :: select concat('max_password_errors = ', @@global.max_password_errors) from dual where @@global.max_password_errors > 10
+mysql :: db.many-admins :: select concat(user, '@', host) from mysql.user where super_priv = 'Y' and user not in ('root', 'mysql.session', 'mysql.sys', 'mysql.infoschema', 'mariadb.sys')
+mysql :: db.shared-account :: select concat(user, ' (', count(distinct substring_index(host, ':', 1)), ')') from information_schema.processlist where host <> '' group by user having count(distinct substring_index(host, ':', 1)) > 3
+mysql :: db.weak-hash :: select concat(user, '@', host, ' (', plugin, ')') from mysql.user where plugin in ('mysql_native_password', 'mysql_old_password') and user not in ('mysql.session', 'mysql.sys', 'mysql.infoschema', 'mariadb.sys') and user <> ''
+mysql :: db.remote-any :: select concat(user, '@', host) from mysql.user where host = '%' and user not in ('root', '')
+mysql :: db.system-tables :: select concat(user, '@', host, ': ', db) from mysql.db where db in ('mysql', '%') and select_priv = 'Y'
+mysql :: db.system-tables :: select concat(user, '@', host) from mysql.user where select_priv = 'Y' and super_priv = 'N' and user not in ('mysql.session', 'mysql.sys', 'mysql.infoschema', 'mariadb.sys')
+mysql :: db.owner :: select concat(routine_schema, '.', routine_name, ' (', definer, ')') from information_schema.routines where security_type = 'DEFINER' and definer like 'root@%' and routine_schema not in ('mysql', 'sys') limit 50
+mysql :: db.grant-option :: select concat(user, '@', host) from mysql.user where grant_priv = 'Y' and user not in ('root', 'mysql.session', 'mysql.sys', 'mysql.infoschema', 'mariadb.sys')
+mysql :: db.grant-option :: select concat(user, '@', host, ': ', db) from mysql.db where grant_priv = 'Y'
+mysql :: db.resource-limit :: select 'max_user_connections = 0' from dual where @@global.max_user_connections = 0
+mysql :: db.shell :: select name from mysql.func where name like 'sys\_%' or name like '%udf\_sys%'
+mysql :: db.file-access :: select concat(user, '@', host, ': FILE') from mysql.user where file_priv = 'Y' and user not in ('root', 'mysql.session', 'mysql.sys', 'mysql.infoschema', 'mariadb.sys')
+mysql :: db.file-access :: select 'local_infile = ON' from dual where @@global.local_infile = 1
+mysql :: db.file-access :: select 'secure_file_priv = ""' from dual where @@global.secure_file_priv = ''
+mysql :: db.no-audit :: select 'audit plugin, general_log = OFF' from dual where @@global.general_log = 0 and not exists (select 1 from information_schema.plugins where plugin_name like '%audit%' and plugin_status = 'ACTIVE')
+mysql :: db.no-tls :: select 'require_secure_transport = OFF' from dual where @@global.require_secure_transport = 0
+mysql8 :: db.unencrypted :: select 'default_table_encryption = OFF' from dual where @@global.default_table_encryption = 0
+mariadb :: db.unencrypted :: select 'innodb_encrypt_tables = OFF' from dual where @@global.innodb_encrypt_tables = 'OFF'
+mysql :: db.personal-columns :: select concat(table_schema, '.', table_name, '.', column_name) from information_schema.columns where table_schema not in ('mysql', 'sys', 'information_schema', 'performance_schema') and column_name regexp 'jumin|resident_?(no|num|reg)|^rrn|^ssn|card_?(no|num)|passport|주민|카드번호|여권' limit 50
+
+mssql :: db.no-password :: select name from sys.sql_logins where is_disabled = 0 and (pwdcompare('', password_hash) = 1 or pwdcompare(name, password_hash) = 1)
+mssql :: db.default-admin :: select name from sys.sql_logins where sid = 0x01 and is_disabled = 0
+mssql :: db.account-needless :: select 'guest' from sys.database_permissions where grantee_principal_id = 2 and permission_name = 'CONNECT' and state in ('G', 'W') and db_id() > 4
+mssql :: db.account-needless :: select name from sys.databases where name in ('AdventureWorks', 'Northwind', 'pubs', 'WideWorldImporters')
+mssql :: db.password-policy :: select name from sys.sql_logins where is_policy_checked = 0 and is_disabled = 0
+mssql :: db.no-lockout :: select name from sys.sql_logins where is_policy_checked = 0 and is_disabled = 0
+mssql :: db.password-age :: select name from sys.sql_logins where is_expiration_checked = 0 and is_disabled = 0 and name not like '##%'
+mssql :: db.password-reuse :: select name from sys.sql_logins where is_policy_checked = 0 and is_disabled = 0
+mssql :: db.many-admins :: select p.name from sys.server_role_members m join sys.server_principals r on r.principal_id = m.role_principal_id join sys.server_principals p on p.principal_id = m.member_principal_id where r.name = 'sysadmin' and p.is_disabled = 0 and p.sid <> 0x01 and p.name not like 'NT SERVICE\%'
+mssql :: db.shared-account :: select login_name + ' (' + cast(count(distinct host_name) as varchar(9)) + ')' from sys.dm_exec_sessions where is_user_process = 1 group by login_name having count(distinct host_name) > 3
+mssql :: db.weak-hash :: select name from sys.sql_logins where convert(varbinary(2), password_hash) = 0x0100
+mssql :: db.remote-any :: select name from sys.configurations where name = 'remote admin connections' and cast(value_in_use as int) = 1
+mssql :: db.system-tables :: select permission_name collate database_default from sys.server_permissions where grantee_principal_id = 2 and state in ('G', 'W') and permission_name in ('VIEW ANY DEFINITION', 'VIEW SERVER STATE', 'CONTROL SERVER', 'ALTER ANY LOGIN')
+mssql :: db.public-role :: select object_name(major_id) + ': ' + permission_name collate database_default from sys.database_permissions where grantee_principal_id = 0 and class = 1 and major_id > 0 and objectproperty(major_id, 'IsMSShipped') = 0
+mssql :: db.owner :: select s.name + ': ' + p.name from sys.schemas s join sys.database_principals p on p.principal_id = s.principal_id where p.type = 'S' and p.principal_id between 5 and 16383
+mssql :: db.trustworthy :: select name from sys.databases where is_trustworthy_on = 1 and name <> 'msdb'
+mssql :: db.grant-option :: select user_name(grantee_principal_id) + ': ' + permission_name collate database_default from sys.database_permissions where state = 'W'
+mssql :: db.shell :: select name from sys.configurations where name in ('xp_cmdshell', 'Ole Automation Procedures', 'clr enabled', 'Ad Hoc Distributed Queries', 'external scripts enabled') and cast(value_in_use as int) = 1
+mssql :: db.registry-proc :: select o.name from master.sys.all_objects o join master.sys.database_permissions p on p.major_id = o.object_id where o.name like 'xp[_]%reg%' and p.grantee_principal_id = 0 and p.state in ('G', 'W')
+mssql :: db.no-audit :: select 'server audit' where not exists (select 1 from sys.server_audits where is_state_enabled = 1)
+mssql :: db.no-tls :: select 'encrypt_option = FALSE' from sys.dm_exec_connections where encrypt_option = 'FALSE' and net_transport = 'TCP' and client_net_address not in ('127.0.0.1', '::1', '<local machine>')
+mssql :: db.mixed-mode :: select 'IsIntegratedSecurityOnly = 0' where serverproperty('IsIntegratedSecurityOnly') = 0
+mssql :: db.unencrypted :: select name from sys.databases where database_id > 4 and is_encrypted = 0
+mssql :: db.personal-columns :: select top 50 table_schema + '.' + table_name + '.' + column_name from information_schema.columns where lower(column_name) like '%jumin%' or lower(column_name) like 'rrn%' or lower(column_name) like 'ssn%' or lower(column_name) like '%card%n%o%' and lower(column_name) not like '%discard%' or lower(column_name) like '%passport%' or column_name like N'%주민%' or column_name like N'%카드번호%'
+
+oracle :: db.no-password :: select u.username from dba_users u join dba_users_with_defpwd d on d.username = u.username where u.account_status = 'OPEN'
+oracle :: db.account-needless :: select username from dba_users where account_status = 'OPEN' and username in ('SCOTT', 'HR', 'OE', 'SH', 'PM', 'IX', 'BI', 'ADAMS', 'BLAKE', 'CLARK', 'JONES', 'DEMO', 'TEST', 'DIP', 'OUTLN')
+oracle :: db.password-policy :: select profile from dba_profiles where resource_name = 'PASSWORD_VERIFY_FUNCTION' and limit = 'NULL' and profile in (select profile from dba_users where account_status = 'OPEN')
+oracle :: db.password-age :: select profile from dba_profiles where resource_name = 'PASSWORD_LIFE_TIME' and limit = 'UNLIMITED' and profile in (select profile from dba_users where account_status = 'OPEN')
+oracle :: db.password-reuse :: select profile from dba_profiles where resource_name = 'PASSWORD_REUSE_MAX' and limit = 'UNLIMITED' and profile in (select profile from dba_users where account_status = 'OPEN')
+oracle :: db.no-lockout :: select profile from dba_profiles where resource_name = 'FAILED_LOGIN_ATTEMPTS' and limit = 'UNLIMITED' and profile in (select profile from dba_users where account_status = 'OPEN')
+oracle :: db.many-admins :: select grantee from dba_role_privs where granted_role = 'DBA' and grantee not in ('SYS', 'SYSTEM')
+oracle :: db.shared-account :: select username || ' (' || count(distinct machine) || ')' from v$session where username is not null group by username having count(distinct machine) > 3
+oracle :: db.weak-hash :: select username from dba_users where account_status = 'OPEN' and password_versions like '%10G %'
+oracle :: db.system-tables :: select grantee || ': ' || privilege from dba_sys_privs where privilege in ('SELECT ANY DICTIONARY', 'SELECT ANY TABLE') and grantee in (select username from dba_users where oracle_maintained = 'N')
+oracle :: db.system-tables :: select name || ' = ' || value from v$parameter where lower(name) = 'o7_dictionary_accessibility' and value = 'TRUE'
+oracle :: db.audit-table :: select grantee || ': ' || privilege from dba_tab_privs where table_name in ('AUD$', 'FGA_LOG$', 'UNIFIED_AUDIT_TRAIL') and grantee not in ('DELETE_CATALOG_ROLE', 'AUDIT_ADMIN', 'AUDIT_VIEWER', 'SYSTEM') and grantee in (select username from dba_users where oracle_maintained = 'N' union select 'PUBLIC' from dual)
+oracle :: db.public-role :: select granted_role from dba_role_privs where grantee = 'PUBLIC'
+oracle :: db.os-roles :: select name || ' = ' || value from v$parameter where name in ('os_roles', 'remote_os_authent', 'remote_os_roles') and value = 'TRUE'
+oracle :: db.owner :: select distinct o.owner from dba_objects o join dba_role_privs r on r.grantee = o.owner where r.granted_role = 'DBA' and o.owner not in ('SYS', 'SYSTEM')
+oracle :: db.grant-option :: select distinct grantee || ': ' || owner || '.' || table_name from dba_tab_privs where grantable = 'YES' and grantee in (select username from dba_users where oracle_maintained = 'N') and rownum <= 50
+oracle :: db.resource-limit :: select 'resource_limit = FALSE' from v$parameter where name = 'resource_limit' and value = 'FALSE'
+oracle :: db.file-access :: select table_name from dba_tab_privs where grantee = 'PUBLIC' and privilege = 'EXECUTE' and table_name in ('UTL_FILE', 'UTL_HTTP', 'UTL_TCP', 'UTL_SMTP', 'DBMS_ADVISOR', 'DBMS_JAVA', 'DBMS_BACKUP_RESTORE')
+oracle :: db.no-audit :: select 'audit_trail = NONE' from v$parameter where name = 'audit_trail' and value = 'NONE' and not exists (select 1 from audit_unified_enabled_policies)
+oracle :: db.personal-columns :: select owner || '.' || table_name || '.' || column_name from dba_tab_columns where regexp_like(column_name, 'JUMIN|RESIDENT_?(NO|NUM|REG)|^RRN|^SSN|CARD_?(NO|NUM)|PASSPORT', 'i') and owner in (select username from dba_users where oracle_maintained = 'N') and rownum <= 50

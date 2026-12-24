@@ -1,5 +1,5 @@
 //! A project folder: vulnerable libraries (lock files), secrets left behind, dangerous code and settings.
-use super::Job;
+use super::{privacy, usage, Job};
 use crate::catalog::{self, Pattern};
 use crate::error::Result;
 use crate::model::Finding;
@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-const LARGEST: u64 = 2 << 20;
+pub const LARGEST: u64 = 2 << 20;
 /// Folders with other people's code or build output.
 const SKIP: &[&str] = &["node_modules", "bower_components", "vendor", "target", "dist", "build", "out", "bin", "obj", ".git", ".svn", ".hg", ".venv", "venv", "__pycache__", ".tox", ".gradle", ".next", ".nuxt", "Pods", "third_party", "site-packages", ".terraform", "coverage", ".idea", ".vs"];
 
@@ -35,7 +35,7 @@ pub fn kind(path: &Path) -> &'static str {
         "yml" | "yaml" => "yaml",
         "tf" | "tfvars" => "tf",
         "json" => "json",
-        "xml" | "config" => "xml",
+        "xml" | "config" | "plist" => "xml",
         "conf" => "conf",
         _ => "",
     }
@@ -49,10 +49,20 @@ fn language(kind: &str) -> &str {
     }
 }
 
+/// A path below the folder, with forward slashes.
+pub fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+}
+/// Whether the user left this path out: a folder or file, or "*.ending".
+pub fn left_out(own: &[String], rel: &str) -> bool {
+    !rel.is_empty() && own.iter().any(|x| rel == *x || rel.starts_with(&format!("{}/", x.trim_end_matches('/'))) || (x.starts_with("*.") && rel.ends_with(&x[1..])))
+}
+
 pub fn scan(job: &Job) -> Result<()> {
     let root = PathBuf::from(&job.target.address);
     job.step("files", 0, 0);
     let own: Vec<String> = job.target.text("exclude").split([',', '\n']).map(|s| s.trim().replace('\\', "/")).filter(|s| !s.is_empty()).collect();
+    let given = own.clone();
     let mut walk = ignore::WalkBuilder::new(&root);
     let deep = job.target.flag("ignored", false);
     walk.hidden(false).git_ignore(!deep).git_global(false).git_exclude(!deep).parents(false).require_git(false).follow_links(false);
@@ -60,15 +70,15 @@ pub fn scan(job: &Job) -> Result<()> {
     walk.filter_entry(move |e| {
         let name = e.file_name().to_string_lossy();
         if e.depth() > 0 && e.file_type().is_some_and(|t| t.is_dir()) && SKIP.contains(&name.as_ref()) { return false }
-        let rel = e.path().strip_prefix(&base).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-        rel.is_empty() || !own.iter().any(|x| rel == *x || rel.starts_with(&format!("{}/", x.trim_end_matches('/'))) || (x.starts_with("*.") && rel.ends_with(&x[1..])))
+        !left_out(&own, &relative(&base, e.path()))
     });
-    let mut files = Vec::new();
+    let (mut files, mut captures) = (Vec::new(), Vec::new());
     let read_by_ai: Mutex<Vec<(String, String)>> = Mutex::default();
     let ai = job.target.flag("aiReview", false);
     for e in walk.build().flatten() {
         job.check()?;
         if e.file_type().is_some_and(|t| t.is_file()) {
+            if super::capture::is_capture(&e.file_name().to_string_lossy()) { captures.push((relative(&root, e.path()), e.into_path())); continue }
             if e.metadata().is_ok_and(|m| m.len() > LARGEST) && !lock_file(e.path()) { continue }
             files.push(e.into_path());
         }
@@ -76,7 +86,11 @@ pub fn scan(job: &Job) -> Result<()> {
     let total = files.len();
     let (libraries, secrets, code) = (job.target.flag("libraries", true), job.target.flag("secrets", true), job.target.flag("code", true));
     let packages = Mutex::new(BTreeSet::new());
+    let licences = Mutex::new(super::policy::Licences::new());
     let kinds: Mutex<HashMap<&str, usize>> = Mutex::default();
+    let known: Mutex<BTreeSet<String>> = Mutex::default();
+    let personal = job.target.flag("personal", true);
+    let uses: Mutex<usage::Uses> = Mutex::default();
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(16);
     job.pool(cores, files, |n, path| {
         if n % 50 == 0 { job.step("files", n, total) }
@@ -88,30 +102,53 @@ pub fn scan(job: &Job) -> Result<()> {
         if libraries && lock_file(&path) {
             let l = libraries_of(&path, &rel, &text);
             packages.lock().unwrap_or_else(|p| p.into_inner()).extend(l);
+            licences.lock().unwrap_or_else(|p| p.into_inner()).extend(super::policy::licences(&path.file_name().unwrap_or_default().to_string_lossy(), &text));
         }
         let k = kind(&path);
         if !k.is_empty() { *kinds.lock().unwrap_or_else(|p| p.into_inner()).entry(k).or_default() += 1 }
-        if secrets && !lock_file(&path) { job.add_all(secrets_in(&rel, &text)) }
+        if libraries && !k.is_empty() {
+            let mut mine = usage::Uses::new();
+            usage::read(k, &rel, &text, &mut mine);
+            let mut all = uses.lock().unwrap_or_else(|p| p.into_inner());
+            // The first place by name, whichever thread came first.
+            for (n, at) in mine { let old = all.entry(n).or_insert_with(|| at.clone()); if at < *old { *old = at } }
+        }
+        if secrets && !lock_file(&path) {
+            let l = secrets_in(&rel, &text);
+            known.lock().unwrap_or_else(|p| p.into_inner()).extend(l.iter().filter_map(|f| f.params.get("key").cloned()));
+            job.add_all(l);
+        }
+        if personal && !lock_file(&path) { job.add_all(privacy::personal_in(&rel, &text)) }
         if ai && matches!(k, "py" | "js" | "java" | "kt" | "php" | "rb" | "go" | "cs" | "c" | "rs") && text.len() < 60_000 { read_by_ai.lock().unwrap_or_else(|p| p.into_inner()).push((rel.clone(), text.to_string())) }
         if code && !k.is_empty() { job.add_all(code_in(&rel, k, &text)) }
+        if code { server_settings(job, &path, &rel, &text) }
         Some(())
     });
     job.check()?;
     let kinds = kinds.into_inner().unwrap_or_default();
     if code { catalog::all().patterns.iter().filter(|p| p.kinds.iter().any(|k| kinds.contains_key(k.as_str()))).for_each(|p| job.looked(&p.id)) }
     if secrets { catalog::all().secrets.iter().for_each(|p| job.looked(&p.id)) }
+    if personal { ["pii.resident", "pii.card", "pii.contacts"].iter().for_each(|r| job.looked(r)) }
+    if secrets && job.target.flag("history", true) { privacy::history(job, &root, &known.into_inner().unwrap_or_default())? }
     for (k, n) in kinds {
         job.asset("language", language(k), "", n.to_string(), "");
     }
     // A manifest beside a lock file says nothing more.
+    let licences = licences.into_inner().unwrap_or_default();
     let list: Vec<Package> = packages.into_inner().unwrap_or_default().into_iter().collect();
     for p in &list {
-        job.asset("library", &p.name, &p.version, &p.file, &p.ecosystem);
+        let licence = licences.get(&(p.ecosystem.clone(), p.name.clone(), p.version.clone()));
+        job.asset("library", &p.name, &p.version, &p.file, licence.map(|l| format!("{} · {l}", p.ecosystem)).unwrap_or_else(|| p.ecosystem.clone()));
     }
     if libraries {
         if list.is_empty() { job.note("no-libraries", "") }
+        super::policy::judge(job, &list, &licences);
         job.look_up_packages(&list, "vuln.package")?;
+        let uses = uses.into_inner().unwrap_or_default();
+        job.reconsider(|l| usage::weigh(l, &uses));
     }
+    let bad = super::watch::scan(job, &root, &given)?;
+    if job.target.flag("capture", true) { super::capture::scan(job, &captures, &bad)? }
     if ai {
         let mut files = read_by_ai.into_inner().unwrap_or_default();
         // The files where input comes in or rights are decided first.
@@ -125,11 +162,37 @@ pub fn scan(job: &Job) -> Result<()> {
     Ok(())
 }
 
+/// Settings of web servers and databases kept with the project. What the line rules already see is left to them.
+fn server_settings(job: &Job, path: &Path, rel: &str, text: &str) {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut c = super::host::Checks::default();
+    if let Some(k) = super::webserver::kind(&name, text) {
+        let whole = match k { "apache" => text.contains("ServerRoot"), "nginx" => text.lines().any(|l| l.trim_start().starts_with("http") && l.contains('{')), _ => false };
+        super::webserver::judge(k, rel, text, whole, &mut c);
+        if matches!(k, "apache" | "nginx") {
+            c.looked.remove("conf.web-tls");
+            c.looked.remove("conf.web-listing");
+        }
+    }
+    if let Some(k) = super::dbconf::kind(&name) { super::dbconf::judge(k, rel, text, false, &mut c) }
+    if let Some(k) = super::netconf::kind(&name, text) {
+        super::netconf::judge(k, rel, text, &mut c);
+        if let Some((n, v)) = super::netconf::system(k, text) { job.asset("system", n, &v, rel, "") }
+    }
+    c.looked.iter().for_each(|r| job.looked(r));
+    job.add_all(c.found.into_iter().filter(|f| f.rule.starts_with("host.") || c.looked.contains(f.rule.as_str())).map(|f| f.param("file", rel)).collect());
+}
+
 // ── libraries ──
 
 fn lock_file(path: &Path) -> bool {
     let n = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    matches!(n.as_str(), "Cargo.lock" | "package-lock.json" | "npm-shrinkwrap.json" | "yarn.lock" | "pnpm-lock.yaml" | "poetry.lock" | "uv.lock" | "Pipfile.lock" | "go.mod" | "Gemfile.lock" | "composer.lock" | "pom.xml" | "gradle.lockfile" | "packages.lock.json" | "packages.config") || (n.starts_with("requirements") && n.ends_with(".txt")) || n.ends_with(".csproj")
+    matches!(n.as_str(), "Cargo.lock" | "package-lock.json" | "npm-shrinkwrap.json" | "yarn.lock" | "pnpm-lock.yaml" | "poetry.lock" | "uv.lock" | "Pipfile.lock" | "go.mod" | "Gemfile.lock" | "composer.lock" | "pom.xml" | "gradle.lockfile" | "packages.lock.json" | "packages.config" | "Directory.Packages.props" | "mix.lock" | "pubspec.lock" | "Package.resolved" | "bun.lock" | "deno.lock" | "conan.lock" | "renv.lock" | "pdm.lock" | "pyproject.toml" | "libs.versions.toml" | "build.gradle" | "build.gradle.kts" | "bom.json") || n.ends_with(".cdx.json") || n.ends_with(".spdx.json") || is_workflow(path) || (n.starts_with("requirements") && n.ends_with(".txt")) || n.ends_with(".csproj")
+}
+
+/// A GitHub workflow names actions of others.
+fn is_workflow(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "yml" || e == "yaml") && path.parent().is_some_and(|p| p.ends_with(".github/workflows"))
 }
 
 fn re(cell: &'static OnceLock<Regex>, text: &str) -> &'static Regex {
@@ -145,7 +208,8 @@ pub fn libraries_of(path: &Path, rel: &str, text: &str) -> Vec<Package> {
     };
     let json = || serde_json::from_str::<Value>(text).unwrap_or_default();
     match name.as_str() {
-        "Cargo.lock" | "poetry.lock" | "uv.lock" => {
+        _ if is_workflow(path) || matches!(name.as_str(), "mix.lock" | "pubspec.lock" | "Package.resolved" | "bun.lock" | "deno.lock" | "conan.lock" | "renv.lock" | "pyproject.toml" | "libs.versions.toml" | "build.gradle" | "build.gradle.kts" | "bom.json") || name.ends_with(".cdx.json") || name.ends_with(".spdx.json") => super::ecosystems::read(if is_workflow(path) { "workflow" } else { &name }, text, &mut add),
+        "Cargo.lock" | "poetry.lock" | "uv.lock" | "pdm.lock" => {
             let t: toml::Value = toml::from_str(text).unwrap_or(toml::Value::Boolean(false));
             for p in t.get("package").and_then(|p| p.as_array()).into_iter().flatten() {
                 let s = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("");
@@ -252,12 +316,12 @@ pub fn libraries_of(path: &Path, rel: &str, text: &str) -> Vec<Package> {
                 if !group.is_empty() && !group.contains('$') && !v.contains(['$', '[', '(']) { add("Maven", &format!("{group}:{}", child(d, "artifactId")), &v) }
             }
         }
-        n if n.ends_with(".csproj") || n == "packages.config" => {
+        n if n.ends_with(".csproj") || n == "packages.config" || n == "Directory.Packages.props" => {
             let Ok(doc) = roxmltree::Document::parse(text.trim_start_matches('\u{feff}')) else { return out };
             for d in doc.descendants() {
                 let a = |k: &str| d.attribute(k).unwrap_or("");
                 match d.tag_name().name() {
-                    "PackageReference" => {
+                    "PackageReference" | "PackageVersion" => {
                         let v = if a("Version").is_empty() { d.children().find(|c| c.tag_name().name() == "Version").and_then(|c| c.text()).unwrap_or("") } else { a("Version") };
                         if !v.contains(['$', '*', '[', '(']) { add("NuGet", a("Include"), v) }
                     }
@@ -369,6 +433,17 @@ pub fn code_in(rel: &str, kind: &str, text: &str) -> Vec<Finding> {
         if !text.trim().is_empty() && !p.find.is_match(text).unwrap_or(true) { out.push(make(p, 1, text.lines().next().unwrap_or(""))) }
     }
     let lines: Vec<&str> = text.lines().collect();
+    for p in patterns.iter().filter(|p| p.whole && !p.absent) {
+        // A pattern that gives up on a strange file has found nothing.
+        for m in p.find.find_iter(text).take(20).map_while(|m| m.ok()) {
+            if p.unless.as_ref().is_some_and(|u| u.is_match(m.as_str()).unwrap_or(false)) { continue }
+            // What was matched at its end is the point: a look at the whole file starts at line 1.
+            let line = line_of(text, if m.as_str().len() > 200 { m.end() } else { m.start() });
+            let shown = lines.get(line - 1).copied().unwrap_or("");
+            if shown.contains("nosec") || shown.contains("seccheck-ignore") || shown.trim_start().starts_with("//") { continue }
+            out.push(make(p, line, shown));
+        }
+    }
     let mut block = false;
     for (i, line) in lines.iter().enumerate() {
         let t = line.trim_start();
@@ -388,7 +463,7 @@ pub fn code_in(rel: &str, kind: &str, text: &str) -> Vec<Finding> {
         if (slash && t.starts_with("//")) || (matches!(kind, "py" | "rb" | "sh" | "yaml" | "tf" | "docker" | "conf") && t.starts_with('#')) { continue }
         // "nosec" and our own mark: somebody has looked at it.
         if t.contains("nosec") || t.contains("seccheck-ignore") || (i > 0 && lines[i - 1].contains("seccheck-ignore-next")) { continue }
-        for p in patterns.iter().filter(|p| !p.absent) {
+        for p in patterns.iter().filter(|p| !p.absent && !p.whole) {
             if p.find.is_match(line).unwrap_or(false) && !p.unless.as_ref().is_some_and(|u| u.is_match(line).unwrap_or(false)) {
                 out.push(make(p, i + 1, line));
                 if out.len() >= 300 { return out }
@@ -436,6 +511,58 @@ mod tests {
             ("yaml", "conf.gh-unpinned", "  - uses: some/action@v2", "  - uses: actions/checkout@v4"),
             ("tf", "conf.tf-open", "cidr_blocks = [\"0.0.0.0/0\"]", "cidr_blocks = [\"10.0.0.0/8\"]"),
             ("conf", "conf.nginx-tls", "ssl_protocols TLSv1 TLSv1.2;", "ssl_protocols TLSv1.2 TLSv1.3;"),
+            ("php", "code.upload-name", "move_uploaded_file($t, 'up/' . $_FILES['f']['name']);", "move_uploaded_file($t, 'up/' . $id . '.png');"),
+            ("java", "code.ldap-join", "String f = \"(uid=\" + name + \")\";", "String f = \"(uid=admin)\";"),
+            ("java", "code.xpath-join", "xp.evaluate(\"//u[name='\" + n + \"']\", doc);", "xp.evaluate(\"//u[name=$n]\", doc);"),
+            ("java", "code.header-input", "res.addHeader(\"X-A\", req.getParameter(\"a\"));", "res.addHeader(\"X-A\", \"1\");"),
+            ("php", "code.trust-cookie", "if ($_COOKIE['role'] == 'admin') {", "if ($_COOKIE['theme'] == 'dark') {"),
+            ("js", "code.role-input", "const r = req.body.role;", "const r = req.user.role;"),
+            ("java", "code.no-authz", ".requestMatchers(\"/admin/**\").permitAll()", ".requestMatchers(\"/admin/**\").hasRole(\"ADMIN\")"),
+            ("py", "code.no-auth-route", "@app.route('/admin/users')\ndef users():\n    pass", "@app.route('/admin/users')\n@login_required\ndef users():\n    pass"),
+            ("js", "code.idor", "const o = await Order.findById(req.params.id);", "const o = await Order.findOne({ id: req.params.id, userId: me });"),
+            ("js", "code.mass-assign", "User.create(req.body)", "User.create({ name: req.body.name })"),
+            ("js", "code.proto-merge", "_.merge(config, req.body)", "_.merge(config, defaults)"),
+            ("py", "code.command-input", "subprocess.run(['ping', request.args['h']])", "subprocess.run(['ping', host])"),
+            ("java", "code.input-index", "a[Integer.parseInt(req.getParameter(\"i\"))]", "a[i]"),
+            ("js", "code.nosql-input", "users.findOne({ name: req.body.name })", "users.findOne({ name: String(req.body.name) })"),
+            ("js", "code.regex-dos", "/^(a+)+$/.test(t)", "/^(ab)+$/.test(t)"),
+            ("py", "code.fast-password-hash", "hashlib.sha256(password.encode()).hexdigest()", "bcrypt.hashpw(password.encode(), bcrypt.gensalt())"),
+            ("java", "code.short-key", "g.initialize(1024);", "g.initialize(3072);"),
+            ("js", "code.weak-password-rule", "if (password.length < 6) return;", "if (password.length < 12) return;"),
+            ("js", "code.login-no-limit", "app.post('/login', go)", "app.post('/login', rateLimit(o), go)"),
+            ("java", "code.cookie-long", "c.setMaxAge(60 * 60 * 24 * 365);", "c.setMaxAge(3600);"),
+            ("js", "code.cookie-flags", "cookie: { httpOnly: false }", "cookie: { httpOnly: true }"),
+            ("js", "code.jwt-decode-only", "const u = jwt.decode(token)", "const u = jwt.verify(token, key)"),
+            ("js", "code.oauth-state", "'https://a.kr/authorize?client_id=1&response_type=code'", "'https://a.kr/authorize?client_id=1&state=' + s"),
+            ("js", "code.error-to-user", "res.send(err.stack)", "res.send('failed')"),
+            ("js", "code.empty-catch", "try { a() } catch (e) {\n}", "try { a() } catch (e) {\n log(e) }"),
+            ("py", "code.py-except-pass", "try:\n    a()\nexcept ValueError:\n    pass", "try:\n    a()\nexcept ValueError:\n    log()"),
+            ("py", "code.broad-catch", "except:", "except ValueError:"),
+            ("py", "code.resource-leak", "t = open(p).read()", "with open(p) as f:"),
+            ("js", "code.endless", "while (true) {\n x += 1;\n}", "while (true) {\n if (x) break;\n}"),
+            ("py", "code.race-file", "if os.path.exists(p):\n    os.remove(p)", "if os.path.exists(p):\n    print(p)"),
+            ("java", "code.servlet-field", "class A extends HttpServlet {\n  private String name;", "class A extends HttpServlet {\n  private static final String NAME = \"a\";"),
+            ("java", "code.private-array-out", "private int[] a;\npublic int[] getA() { return a; }", "private int[] a;\npublic int[] getA() { return a.clone(); }"),
+            ("java", "code.private-array-in", "private int[] a;\npublic void setA(int[] b) { this.a = b; }", "private int[] a;\npublic void setA(int[] b) { this.a = b.clone(); }"),
+            ("c", "code.c-malloc-mul", "p = malloc(n * m);", "p = calloc(n, m);"),
+            ("c", "code.c-copy-strlen", "memcpy(d, s, strlen(s));", "memcpy(d, s, sizeof d);"),
+            ("c", "code.c-off-by-one", "for (i = 0; i <= BUF_SIZE; i++)", "for (i = 0; i < BUF_SIZE; i++)"),
+            ("c", "code.c-sprintf", "sprintf(b, \"a %s\", s);", "snprintf(b, sizeof b, \"a %s\", s);"),
+            ("c", "code.c-malloc-strlen", "p = malloc(strlen(s));", "p = malloc(strlen(s) + 1);"),
+            ("c", "code.c-use-after-free", "free(p);\nx = p->next;", "free(p);\np = NULL;"),
+            ("c", "code.c-null", "p = malloc(9);\np[0] = 1;", "p = malloc(9);\nif (!p) return;"),
+            ("c", "code.c-uninitialized", "int x;\nreturn x;", "int x;\nx = 1;\nreturn x;"),
+            ("tf", "conf.tf-public-ip", "publicly_accessible = true", "publicly_accessible = false"),
+            ("tf", "conf.tf-db-log", "resource \"aws_db_instance\" \"a\" {\n  engine = \"mysql\"\n}", "resource \"aws_db_instance\" \"a\" {\n  enabled_cloudwatch_logs_exports = [\"audit\"]\n}"),
+            ("tf", "conf.tf-bucket-log", "resource \"aws_s3_bucket\" \"a\" {\n}", "resource \"aws_s3_bucket\" \"a\" {\n}\nresource \"aws_s3_bucket_logging\" \"a\" {\n}"),
+            ("tf", "conf.tf-log-retention", "retention_in_days = 7", "retention_in_days = 365"),
+            ("tf", "conf.tf-backup", "backup_retention_period = 0", "backup_retention_period = 14"),
+            ("tf", "conf.tf-imds", "http_tokens = \"optional\"", "http_tokens = \"required\""),
+            ("yaml", "conf.cfn-open", "  CidrIp: 0.0.0.0/0", "  CidrIp: 10.0.0.0/8"),
+            ("yaml", "conf.k8s-capability", "capabilities:\n  add:\n    - SYS_ADMIN", "capabilities:\n  add: [NET_BIND_SERVICE]"),
+            ("yaml", "conf.k8s-latest", "  - image: nginx", "  - image: nginx:1.27.1"),
+            ("yaml", "conf.compose-db-port", "      - \"5432:5432\"", "      - \"127.0.0.1:5432:5432\""),
+            ("xml", "conf.ios-plain", "<key>NSAllowsArbitraryLoads</key>\n<true/>", "<key>NSAllowsArbitraryLoads</key>\n<false/>"),
         ] {
             if !ids(kind, bad).iter().any(|r| r == rule) { wrong.push(format!("missed {rule}: {bad}")) }
             if ids(kind, good).iter().any(|r| r == rule) { wrong.push(format!("false {rule}: {good}")) }

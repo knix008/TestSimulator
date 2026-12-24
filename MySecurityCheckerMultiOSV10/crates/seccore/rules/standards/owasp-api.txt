@@ -1,10 +1,10 @@
 owasp-api|web|web,source|OWASP API 보안 Top 10|OWASP API Security Top 10|2023|https://owasp.org/API-Security/editions/2023/en/0x11-t10/
 API1:2023|객체 수준 인가 취약|Broken object level authorization|CWE-639
-API2:2023|인증 취약|Broken authentication|CWE-287,CWE-307,CWE-798,CWE-347
-API3:2023|객체 속성 수준 인가 취약|Broken object property level authorization|CWE-915
-API4:2023|제한 없는 자원 소비|Unrestricted resource consumption|CWE-770
-API5:2023|기능 수준 인가 취약|Broken function level authorization|CWE-285
-API6:2023|민감한 업무 흐름에 대한 제한 없는 접근|Unrestricted access to sensitive business flows|
+API2:2023|인증 취약|Broken authentication|CWE-287,CWE-307,CWE-798,CWE-347,CWE-306,web.login-unlimited
+API3:2023|객체 속성 수준 인가 취약|Broken object property level authorization|CWE-915,CWE-200
+API4:2023|제한 없는 자원 소비|Unrestricted resource consumption|CWE-770,web.graphql,web.login-unlimited
+API5:2023|기능 수준 인가 취약|Broken function level authorization|CWE-285,CWE-862,CWE-863
+API6:2023|민감한 업무 흐름에 대한 제한 없는 접근|Unrestricted access to sensitive business flows|web.login-unlimited,web.hidden-price
 API7:2023|서버 측 요청 위조|Server-side request forgery|CWE-918
 API8:2023|보안 설정 오류|Security misconfiguration|CWE-942,CWE-611,CWE-489,web.error-shown,web.trace,tls.*
 API9:2023|부적절한 목록 관리|Improper inventory management|web.api-docs,web.exposed-actuator

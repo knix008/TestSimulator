@@ -1,68 +1,72 @@
-kisa-unix|kr|host|주요정보통신기반시설 점검 항목 — Unix/Linux 서버|Critical infrastructure checks (KISA) - Unix/Linux server|2026|https://www.kisa.or.kr/2060204
-U-01|root 계정 원격 접속 제한|No remote login as root|host.ssh-root
-U-02|비밀번호 관리 정책 설정|Password policy|host.password-short
-U-03|계정 잠금 임계값 설정|Account lockout threshold|host.no-lockout
-U-04|비밀번호 파일 보호|Password file protection|host.hash-weak
-U-05|root 이외의 UID가 '0' 금지|No UID 0 besides root|host.uid0
-U-06|사용자 계정 su 기능 제한|Restrict the use of su|host.su-open
-U-07|불필요한 계정 제거|Remove needless accounts|
-U-08|관리자 그룹에 최소한의 계정 포함|Few accounts in the administrator group|host.sudo-nopasswd
-U-09|계정이 존재하지 않는 GID 금지|No GID without an account|host.gid-missing
-U-10|동일한 UID 금지|No shared UID|host.uid-twice
-U-11|사용자 Shell 점검|Login shells of accounts|host.system-shell
-U-12|세션 종료 시간 설정|Session timeout|host.no-timeout
-U-13|안전한 비밀번호 암호화 알고리즘 사용|Strong password hashing|host.hash-weak
-U-14|root 홈, 패스 디렉터리 권한 및 패스 설정|Root's home and PATH|host.path-dot
-U-15|파일 및 디렉터리 소유자 설정|Files and folders have an owner|host.no-owner
-U-16|/etc/passwd 파일 소유자 및 권한 설정|Owner and mode of /etc/passwd|host.file-mode@/etc/passwd
-U-17|시스템 시작 스크립트 권한 설정|Mode of start-up scripts|host.file-mode@/etc/systemd,host.file-mode@/etc/init.d
-U-18|/etc/shadow 파일 소유자 및 권한 설정|Owner and mode of /etc/shadow|host.file-mode@/etc/shadow
-U-19|/etc/hosts 파일 소유자 및 권한 설정|Owner and mode of /etc/hosts|host.file-mode@/etc/hosts
-U-20|/etc/(x)inetd.conf 파일 소유자 및 권한 설정|Owner and mode of (x)inetd.conf|host.file-mode@/etc/inetd,host.file-mode@/etc/xinetd
-U-21|/etc/(r)syslog.conf 파일 소유자 및 권한 설정|Owner and mode of (r)syslog.conf|host.file-mode@/etc/rsyslog,host.file-mode@/etc/syslog
-U-22|/etc/services 파일 소유자 및 권한 설정|Owner and mode of /etc/services|host.file-mode@/etc/services
-U-23|SUID, SGID, Sticky bit 설정 파일 점검|SUID, SGID and sticky files|host.suid-unusual
-U-24|사용자, 시스템 환경변수 파일 소유자 및 권한 설정|Owner and mode of environment files|host.file-mode@/etc/profile
-U-25|world writable 파일 점검|World-writable files|host.world-writable
-U-26|/dev에 존재하지 않는 device 파일 점검|Stray files in /dev|
-U-27|/.rhosts, hosts.equiv 사용 금지|No .rhosts or hosts.equiv|host.rhosts
-U-28|접속 IP 및 포트 제한|Restrict addresses and ports|host.firewall-off
-U-29|hosts.lpd 파일 소유자 및 권한 설정|Owner and mode of hosts.lpd|host.file-mode@/etc/hosts.lpd
-U-30|UMASK 설정 관리|UMASK|host.umask
-U-31|홈디렉터리 소유자 및 권한 설정|Owner and mode of home folders|host.file-mode@/home
-U-32|홈디렉터리로 지정한 디렉터리의 존재 관리|Home folders exist|
-U-33|숨겨진 파일 및 디렉터리 검색 및 제거|Hidden files and folders|
-U-34|Finger 서비스 비활성화|Finger off|host.service-risky@finger
-U-35|공유 서비스에 대한 익명 접근 제한 설정|No anonymous access to shares|host.nfs-open,net.ftp-anonymous
-U-36|r계열 서비스 비활성화|r services off|host.service-risky@rsh,host.service-risky@rlogin,host.service-risky@rexec,net.rsh
-U-37|crontab 설정 파일 권한 설정 미흡|Mode of crontab files|host.file-mode@/etc/cron
-U-38|DoS 공격에 취약한 서비스 비활성화|Services prone to denial of service off|
-U-39|불필요한 NFS 서비스 비활성화|Needless NFS off|host.service-risky@nfs
-U-40|NFS 접근 통제|NFS access control|host.nfs-open
-U-41|불필요한 automountd 제거|Needless automountd off|host.service-risky@autofs
-U-42|불필요한 RPC 서비스 비활성화|Needless RPC off|host.service-risky@rpcbind
-U-43|NIS, NIS+ 점검|NIS and NIS+|host.service-risky@ypserv
-U-44|tftp, talk 서비스 비활성화|tftp and talk off|host.service-risky@tftp,host.service-risky@talk
-U-45|메일 서비스 버전 점검|Mail service version|vuln.system-package
-U-46|일반 사용자의 메일 서비스 실행 방지|Ordinary users cannot run the mail service|
-U-47|스팸 메일 릴레이 제한|No open mail relay|
-U-48|expn, vrfy 명령어 제한|EXPN and VRFY restricted|
-U-49|DNS 보안 버전 패치|DNS patched|vuln.system-package
-U-50|DNS Zone Transfer 설정|DNS zone transfer|
-U-51|DNS 서비스의 취약한 동적 업데이트 설정 금지|No insecure DNS dynamic update|
-U-52|Telnet 서비스 비활성화|Telnet off|host.service-risky@telnet,net.telnet
-U-53|FTP 서비스 정보 노출 제한|FTP does not tell its version|
-U-54|암호화되지 않는 FTP 서비스 비활성화|Unencrypted FTP off|host.service-risky@vsftpd,host.service-risky@proftpd,net.ftp-plain
-U-55|FTP 계정 Shell 제한|No shell for the FTP account|host.system-shell
-U-56|FTP 서비스 접근 제어 설정|FTP access control|
-U-57|Ftpusers 파일 설정|ftpusers file|
-U-58|불필요한 SNMP 서비스 구동 점검|Needless SNMP|host.service-risky@snmpd
-U-59|안전한 SNMP 버전 사용|Secure SNMP version|net.snmp-public
-U-60|SNMP Community String 복잡성 설정|SNMP community string|host.snmp-public,net.snmp-public
-U-61|SNMP Access Control 설정|SNMP access control|
-U-62|로그인 시 경고 메시지 설정|Warning at login|host.no-notice
-U-63|sudo 명령어 접근 관리|Access to sudo|host.sudo-nopasswd,host.file-mode@/etc/sudoers
-U-64|주기적 보안 패치 및 벤더 권고 사항 적용|Security patches|vuln.system-package,host.os-eol,host.updates-*
-U-65|NTP 및 시각 동기화 설정|Clock synchronization|host.time-sync
-U-66|정책에 따른 시스템 로깅 설정|System logging|host.no-logging
-U-67|로그 디렉터리 소유자 및 권한 설정|Owner and mode of the log folder|host.file-mode@/var/log
+kisa-unix|kr|host|주요정보통신기반시설 점검 항목 — Unix/Linux 서버|Critical infrastructure checks (KISA) - Unix/Linux server|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+U-01|root 계정 원격 접속 제한|No remote login as root|host.ssh-root,host.ssh-settings|high
+U-02|비밀번호 관리정책 설정|Password policy|host.password-short,host.password-complex,host.password-age,host.password-history|high
+U-03|계정 잠금 임계값 설정|Account lockout threshold|host.no-lockout|high
+U-04|비밀번호 파일 보호|Password file protection|host.hash-weak|high
+U-05|root 이외의 UID가 '0' 금지|No UID 0 besides root|host.uid0|high
+U-06|사용자 계정 su 기능 제한|Restrict the use of su|host.su-open|high
+U-07|불필요한 계정 제거|Remove needless accounts|host.account-needless|low
+U-08|관리자 그룹에 최소한의 계정 포함|Few accounts in the administrator group|host.admin-group|medium
+U-09|계정이 존재하지 않는 GID 금지|No GID without an account|host.gid-missing|low
+U-10|동일한 UID 금지|No shared UID|host.uid-twice|medium
+U-11|사용자 shell 점검|Login shells of accounts|host.system-shell|low
+U-12|세션 종료 시간 설정|Session timeout|host.no-timeout|low
+U-13|안전한 비밀번호 암호화 알고리즘 사용|Strong password hashing|host.hash-weak|medium
+#파일 및 디렉토리|Files and folders
+U-14|root 홈, 패스 디렉터리 권한 및 패스 설정|Root's home and PATH|host.path-dot,host.path-writable|high
+U-15|파일 및 디렉터리 소유자 설정|Files and folders have an owner|host.no-owner|high
+U-16|/etc/passwd 파일 소유자 및 권한 설정|Owner and mode of /etc/passwd|host.file-mode@/etc/passwd|high
+U-17|시스템 시작 스크립트 권한 설정|Mode of start-up scripts|host.file-mode@/etc/systemd,host.file-mode@/etc/init.d|high
+U-18|/etc/shadow 파일 소유자 및 권한 설정|Owner and mode of /etc/shadow|host.file-mode@/etc/shadow|high
+U-19|/etc/hosts 파일 소유자 및 권한 설정|Owner and mode of /etc/hosts|host.file-mode@/etc/hosts|high
+U-20|/etc/(x)inetd.conf 파일 소유자 및 권한 설정|Owner and mode of (x)inetd.conf|host.file-mode@/etc/inetd,host.file-mode@/etc/xinetd|high
+U-21|/etc/(r)syslog.conf 파일 소유자 및 권한 설정|Owner and mode of (r)syslog.conf|host.file-mode@/etc/rsyslog,host.file-mode@/etc/syslog|high
+U-22|/etc/services 파일 소유자 및 권한 설정|Owner and mode of /etc/services|host.file-mode@/etc/services|high
+U-23|SUID, SGID, Sticky bit 설정 파일 점검|SUID, SGID and sticky files|host.suid-unusual|high
+U-24|사용자, 시스템 환경변수 파일 소유자 및 권한 설정|Owner and mode of environment files|host.env-file,host.file-mode@/etc/profile|high
+U-25|world writable 파일 점검|World-writable files|host.world-writable|high
+U-26|/dev에 존재하지 않는 device 파일 점검|Stray files in /dev|host.dev-file|high
+U-27|$HOME/.rhosts, hosts.equiv 사용 금지|No .rhosts or hosts.equiv|host.rhosts|high
+U-28|접속 IP 및 포트 제한|Restrict addresses and ports|host.firewall-off|high
+U-29|hosts.lpd 파일 소유자 및 권한 설정|Owner and mode of hosts.lpd|host.file-mode@/etc/hosts.lpd|low
+U-30|UMASK 설정 관리|UMASK|host.umask|medium
+U-31|홈디렉토리 소유자 및 권한 설정|Owner and mode of home folders|host.home-access|medium
+U-32|홈디렉토리로 지정한 디렉토리의 존재 관리|Home folders exist|host.home-missing|medium
+U-33|숨겨진 파일 및 디렉토리 검색 및 제거|Hidden files and folders|host.hidden-odd|low
+#서비스 관리|Services
+U-34|Finger 서비스 비활성화|Finger off|host.service-risky@finger|high
+U-35|공유 서비스에 대한 익명 접근 제한 설정|No anonymous access to shares|host.nfs-open,host.samba-guest,host.ftp-anonymous,net.ftp-anonymous|high
+U-36|r 계열 서비스 비활성화|r services off|host.service-risky@rsh,host.service-risky@rlogin,host.service-risky@rexec,net.rsh|high
+U-37|crontab 설정파일 권한 설정 미흡|Mode of crontab files|host.cron-access,host.file-mode@/etc/cron,host.cron-odd|high
+U-38|DoS 공격에 취약한 서비스 비활성화|Services prone to denial of service off|host.dos-service|high
+U-39|불필요한 NFS 서비스 비활성화|Needless NFS off|host.service-risky@nfs|high
+U-40|NFS 접근 통제|NFS access control|host.nfs-open,host.file-mode@/etc/exports|high
+U-41|불필요한 automountd 제거|Needless automountd off|host.service-risky@autofs|high
+U-42|불필요한 RPC 서비스 비활성화|Needless RPC off|host.service-risky@rpcbind|high
+U-43|NIS, NIS+ 점검|NIS and NIS+|host.service-risky@ypserv|high
+U-44|tftp, talk 서비스 비활성화|tftp and talk off|host.service-risky@tftp,host.service-risky@talk|high
+U-45|메일 서비스 버전 점검|Mail service version|vuln.system-package|high
+U-46|일반 사용자의 메일 서비스 실행 방지|Ordinary users cannot run the mail service|host.mail-users|high
+U-47|스팸 메일 릴레이 제한|No open mail relay|host.mail-relay,net.mail-relay|high
+U-48|expn, vrfy 명령어 제한|EXPN and VRFY restricted|host.mail-vrfy,net.mail-vrfy|medium
+U-49|DNS 보안 버전 패치|DNS patched|vuln.system-package|high
+U-50|DNS ZoneTransfer 설정|DNS zone transfer|host.dns-transfer,net.dns-transfer|high
+U-51|DNS 서비스의 취약한 동적 업데이트 설정 금지|No insecure DNS dynamic update|host.dns-update|medium
+U-52|Telnet 서비스 비활성화|Telnet off|host.service-risky@telnet,net.telnet|medium
+U-53|FTP 서비스 정보 노출 제한|FTP does not tell its version|host.ftp-banner|low
+U-54|암호화 되지 않는 FTP 서비스 비활성화|Unencrypted FTP off|host.service-risky@vsftpd,host.service-risky@proftpd,net.ftp-plain|medium
+U-55|ftp 계정 shell 제한|No shell for the FTP account|host.system-shell|medium
+U-56|FTP 서비스 접근 제어 설정|FTP access control|host.ftp-access|low
+U-57|Ftpusers 파일 설정|ftpusers file|host.ftp-root|medium
+U-58|불필요한 SNMP 서비스 구동 점검|Needless SNMP|host.service-risky@snmpd|medium
+U-59|안전한 SNMP 버전 사용|Secure SNMP version|host.snmp-old,net.snmp-public|high
+U-60|SNMP Community String 복잡성 설정|SNMP community string|host.snmp-public,host.snmp-weak,net.snmp-public|medium
+U-61|SNMP Access Control 설정|SNMP access control|host.snmp-access|high
+U-62|로그인 시 경고 메시지 설정|Warning at login|host.no-notice|low
+U-63|sudo 명령어 접근 관리|Access to sudo|host.file-mode@/etc/sudoers,host.sudo-nopasswd|medium
+U-64|주기적 보안 패치 및 벤더 권고사항 적용|Security patches|vuln.system-package,host.os-eol,host.updates-*|high
+#로그 관리|Logs
+U-65|NTP 및 시각 동기화 설정|Clock synchronization|host.time-sync|medium
+U-66|정책에 따른 시스템 로깅 설정|System logging|host.no-logging,host.no-audit|medium
+U-67|로그 디렉터리 소유자 및 권한 설정|Owner and mode of the log folder|host.log-files,host.file-mode@/var/log|medium

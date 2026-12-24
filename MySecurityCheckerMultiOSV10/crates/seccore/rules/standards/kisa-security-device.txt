@@ -1,0 +1,29 @@
+kisa-security-device|kr|source|주요정보통신기반시설 점검 항목 — 보안장비|Critical infrastructure checks (KISA) - Security devices|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+S-01|보안장비 Default 계정 변경|Default account changed|conf.dev-default-account|high
+S-02|비밀번호 관리정책 설정|Password policy|conf.dev-password-rules,conf.dev-password-plain|high
+S-03|보안장비 계정별 권한 설정|Rights by account|conf.dev-privilege|high
+S-04|보안장비 계정 관리|Account management||high
+S-05|계정 잠금 임계값 설정|Account lockout threshold|conf.dev-no-lockout|high
+#접근 관리|Access
+S-06|보안장비 원격 관리 접근 통제|Remote management restricted|conf.dev-vty-open|high
+S-07|보안장비 보안 접속|Encrypted access to the device|conf.dev-telnet,conf.dev-http|high
+S-08|세션 종료 시간 설정|Session timeout|conf.dev-timeout|high
+#패치 관리|Patches
+S-09|주기적 보안 패치 및 벤더 권고사항 적용|Security patches||high
+#로그 관리|Logs
+S-10|보안장비 로그 설정|Log settings|conf.dev-log-level|medium
+S-11|보안장비 로그 보관|Log retention||medium
+S-12|보안장비 정책 백업 설정|Policy backup||medium
+S-13|원격 로그 서버 사용|Remote log server|conf.dev-no-syslog|medium
+S-14|NTP 및 시각 동기화 설정|NTP and clock synchronization|conf.dev-no-ntp|medium
+#기능 관리|Functions
+S-15|정책 관리|Policy management||high
+S-16|NAT 설정|NAT||high
+S-17|DMZ 설정|DMZ||high
+S-18|최소한의 서비스만 제공|Only the services needed|conf.dev-any-any|high
+S-19|이상징후 탐지 모니터링 수행|Monitoring for signs of trouble||high
+S-20|장비 사용량 검토|Device load reviewed||high
+S-21|SNMP 서비스 확인|Needless SNMP|conf.dev-snmp|high
+S-22|SNMP Community String 복잡성 설정|SNMP community string complexity|conf.dev-snmp-community|high
+S-23|유해 트래픽 탐지/차단 정책 설정|Detection and blocking of harmful traffic|conf.dev-no-threat|medium

@@ -6,10 +6,13 @@
 //!   cargo xtask web                        the page of the desktop app → dist/
 //!   cargo xtask build <win|mac|linux|web|all>  installers (release/ and the project folder)
 //!   cargo xtask icons                      assets/icon.svg → every icon and installer picture
-//!   cargo xtask shots                      the user's guide pictures → doc/images/<ko|en>/*.png
+//!   cargo xtask licenses                   the libraries and their licenses → assets/licenses.json
+//!   cargo xtask shots [scene …]            the user's guide pictures → doc/images/<ko|en>/*.png
+//!   cargo xtask video [--lang ko|en] [--preview <folder>]  the tutorial video → the project folder (needs ffmpeg)
 //!   cargo xtask clean [--all]              what builds and tests leave behind
 //!   cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]  every test, with a summary
 mod cdp;
+mod licenses;
 mod pictures;
 mod report;
 mod serve;
@@ -18,10 +21,11 @@ mod spinner;
 mod tasks;
 mod test;
 mod util;
+mod video;
 mod web;
 mod webserver;
 
-const USAGE: &str = "usage: cargo xtask <start | serve | web | build <win|mac|linux|web|all> | icons | shots | clean [--all] | test [--only …] [--skip …] [--filter …]>";
+const USAGE: &str = "usage: cargo xtask <start | serve | web | build <win|mac|linux|web|all> | icons | licenses | shots [scene …] | video | clean [--all] | test [--only …] [--skip …] [--filter …]>";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -33,7 +37,9 @@ fn main() {
         Some("web") => web::build(),
         Some("build") => tasks::build(rest.first().map(String::as_str).unwrap_or("all")),
         Some("icons") => pictures::icons(),
-        Some("shots") => shots::shots(),
+        Some("licenses") => licenses::write(),
+        Some("shots") => shots::shots(rest),
+        Some("video") => video::video(rest),
         Some("clean") => tasks::clean(flag("--all")),
         Some("test") => test::main(rest),
         _ => {

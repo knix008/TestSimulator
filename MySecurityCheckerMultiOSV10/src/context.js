@@ -6,7 +6,7 @@ import { getLanguage } from './i18n.js';
 
 export const ctx = {
   /** The engine's "state": { targets, scans, running, sets, ecosystems, ai: { chosen, list }, settings, nvdKey }. */
-  state: { targets: [], scans: [], running: [], sets: [], ecosystems: [], ai: { chosen: '', list: [] }, settings: {}, nvdKey: false },
+  state: { samples: [], targets: [], scans: [], running: [], sets: [], ecosystems: [], ai: { chosen: '', list: [] }, settings: {}, nvdKey: false },
   /** The scan on the screens: { scan, findings, assets, passed }, or null. */
   data: null,
   settings: () => ({}),

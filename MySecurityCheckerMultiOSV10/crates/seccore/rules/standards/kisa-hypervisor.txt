@@ -1,0 +1,30 @@
+kisa-hypervisor|kr|source,web|주요정보통신기반시설 점검 항목 — 가상화 장비|Critical infrastructure checks (KISA) - Virtualization hosts|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+HV-01|계정 로그오프/세션 관리|Session timeout and log-off|conf.hv-timeout|high
+HV-02|가상화 장비 외부접속 차단|Outside access to the virtualization host blocked|conf.hv-open|high
+HV-03|가상화 장비 루트계정 관리|Root account||high
+HV-04|가상화 장비 계정 권한 관리|Account rights||high
+HV-05|가상화 장비 사용자 인증 강화|User authentication||high
+HV-06|비밀번호 관리정책 설정|Password policy|conf.hv-password|high
+HV-07|계정 잠금 임계값 설정|Account lockout threshold|conf.hv-no-lockout|high
+#시스템 서비스 관리|System services
+HV-08|시스템 사용 주의사항 출력 설정|Notice about the use of the system|conf.hv-notice|medium
+HV-09|NTP 및 시각 동기화 설정|NTP and clock synchronization|conf.hv-no-ntp|medium
+HV-10|SNMP Community String 복잡성 적용|SNMP community string complexity|conf.hv-snmp-community|medium
+HV-11|MOB(Managed Object Browser) 서비스 비활성화|Managed Object Browser off|conf.hv-mob,web.vm-mob|high
+HV-12|ESXi Shell 비활성화|ESXi Shell off|conf.hv-shell|high
+HV-13|ESXi Shell 세션 종료 시간 설정|ESXi Shell session timeout|conf.hv-shell-timeout|high
+HV-14|원격 로그 서버 이용|Remote log server|conf.hv-no-syslog|medium
+HV-15|시스템 주요 이벤트 로그 설정|Log of important system events|conf.hv-log-level|high
+HV-16|비휘발성 경로 내 로그 파일 저장|Logs kept on persistent storage|conf.hv-log-volatile|high
+#가상머신 관리|Virtual machines
+HV-17|코어덤프 수집 기능 활성화|Core dump collection on|conf.hv-coredump|high
+HV-18|가상머신의 장치 변경 제한 설정|Virtual machine device changes restricted|conf.vm-device|high
+HV-19|가상머신의 불필요한 장치 제거|Needless devices of virtual machines removed|conf.vm-needless|high
+HV-20|가상머신 콘솔 클립보드 복사&붙여넣기 기능 비활성화|Console copy and paste off|conf.vm-clipboard|high
+HV-21|가상머신 콘솔 드래그 앤 드롭 기능 비활성화|Console drag and drop off|conf.vm-dragdrop|high
+#가상 네트워크 관리|Virtual network
+HV-22|가상스위치 MAC 주소 변경 정책 비활성화|Virtual switch: MAC address changes rejected|conf.hv-mac-change|high
+HV-23|가상스위치 무차별(Promiscuous) 모드 정책 비활성화|Virtual switch: promiscuous mode rejected|conf.hv-promiscuous|high
+HV-24|가상스위치 위조전송(Forged Transmits) 모드 정책 비활성화|Virtual switch: forged transmits rejected|conf.hv-forged|high
+HV-25|주기적 보안 패치 및 벤더 권고사항 적용|Security patches|conf.hv-old|high

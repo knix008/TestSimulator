@@ -4,7 +4,8 @@ import { ctx, attempt, loadState, targetOf, scansOf, runningFor, aiInUse } from 
 import { L, getLanguage } from '../i18n.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openDialogKind } from '../dialogs/open.js';
-import { clipboardWrite, saveFile, toBase64 } from '../platform/native.js';
+import { chooseFile, clipboardWrite, desktop, saveFile, toBase64 } from '../platform/native.js';
+import { setRules } from './project.js';
 import { KIND_ICONS, KINDS, kindName, listDate, STATUSES, STATUS_ICONS, statusName } from '../format.js';
 
 // ───────────────────────── targets and scans
@@ -50,16 +51,16 @@ export async function editTarget(t, { ask = false } = {}) {
   if (r.start && !ask) await startScan(targetOf(t.id));
   return r.target;
 }
-// The sign-in headers were erased with the target; it comes back without them.
-const putBack = (t) => api('saveTarget', { target: { ...t, options: { ...t.options, headers: '' } } });
+// The sign-in headers or the password were erased with the target; it comes back without them.
+const putBack = (t) => api('saveTarget', { target: { ...t, options: { ...t.options, [t.kind === 'database' ? 'password' : 'headers']: '' } } });
 export async function deleteTarget(t) {
   if (runningFor(t.id)) { ctx.notify('warning', L('검사 중인 대상은 지울 수 없습니다. 먼저 중지하세요.', 'It is being checked. Stop the check first.')); return; }
-  if (ctx.settings().confirmDelete && await confirmDialog({ title: L('대상 삭제', 'Delete the target'), message: L(`"${t.name}"을(를) 대상에서 뺄까요?`, `Remove “${t.name}” from the targets?`), detail: t.options?.ownHeaders ? L('저장한 로그인 헤더도 지워지며, 실행 취소로 돌아오지 않습니다. 지난 검사 결과는 남습니다.', 'Its stored sign-in headers are erased for good. Earlier results stay.') : L('지난 검사 결과는 남습니다.', 'Earlier results stay.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
+  if (ctx.settings().confirmDelete && await confirmDialog({ title: L('대상 삭제', 'Delete the target'), message: L(`"${t.name}"을(를) 대상에서 뺄까요?`, `Remove “${t.name}” from the targets?`), detail: t.options?.ownHeaders || t.options?.ownPassword ? L('저장한 비밀번호나 로그인 헤더도 지워지며, 실행 취소로 돌아오지 않습니다. 지난 검사 결과는 남습니다.', 'Its stored password or sign-in headers are erased for good. Earlier results stay.') : L('지난 검사 결과는 남습니다.', 'Earlier results stay.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
   await api('deleteTarget', { id: t.id });
   await ctx.reload();
   ctx.done({ label: L(`대상 삭제: ${t.name}`, `Target deleted: ${t.name}`), undo: () => putBack(t).then(ctx.reload), redo: () => api('deleteTarget', { id: t.id }).then(ctx.reload) });
 }
-export async function duplicateTarget(t) { await newTarget(t.kind, { ...structuredClone(t), id: 0, authorized: false, name: L(`${t.name} 사본`, `Copy of ${t.name}`), options: { ...t.options, ownHeaders: false } }); }
+export async function duplicateTarget(t) { await newTarget(t.kind, { ...structuredClone(t), id: 0, authorized: false, name: L(`${t.name} 사본`, `Copy of ${t.name}`), options: { ...t.options, ownHeaders: false, ownPassword: false } }); }
 
 export async function deleteScans(list) {
   const ids = list.filter((s) => s.state !== 'running').map((s) => s.id);
@@ -97,7 +98,7 @@ export async function editNote(list, status = '') {
 
 // ───────────────────────── reports
 
-const ENDINGS = { html: 'text/html', md: 'text/markdown', csv: 'text/csv', json: 'application/json', sarif: 'application/json' };
+const ENDINGS = { html: 'text/html', md: 'text/markdown', csv: 'text/csv', json: 'application/json', sarif: 'application/json', 'cdx.json': 'application/json' };
 export async function saveReport(scan) {
   const o = await openDialogKind('report', { scan: scan.id, kind: scan.kind });
   if (!o) return;
@@ -108,6 +109,63 @@ export async function saveReport(scan) {
   if (path) ctx.notify('success', L(`보고서를 저장했습니다: ${path}`, `Report saved: ${path}`));
 }
 export const summarize = async (scan) => { await api('aiSummary', { scan: scan.id }); await ctx.refreshScan(); };
+
+/** The files as the last check saw them are right: later checks compare with them. */
+export async function acceptFiles(t) {
+  const yes = await confirmDialog({ title: L('파일 감시', 'File watch'), icon: 'shield', message: L(`마지막 검사 때의 "${t.name}" 파일 상태를 새 기준으로 삼을까요?`, `Take the files of “${t.name}” as the last check saw them as the known state?`), detail: L('바뀐 파일을 모두 확인한 뒤에 하세요. 다음 검사부터는 이 상태와 달라진 것만 알립니다.', 'Do this after looking at what changed. From the next check on, only differences from this state are told.') });
+  if (yes !== 'yes') return;
+  await api('watchAccept', { id: t.id });
+  ctx.notify('success', L('새 기준으로 삼았습니다', 'This is the known state now'));
+}
+/** Browses a web target through the program; then, if the user wants, checks it with that sign-in. */
+export async function browseTarget(t) {
+  let site = t ?? ctx.state.targets.find((x) => x.kind === 'web');
+  if (site?.kind !== 'web') site = ctx.state.targets.find((x) => x.kind === 'web') ?? null;
+  if (!site) { ctx.notify('info', L('먼저 둘러볼 웹 사이트를 대상으로 추가하세요', 'Add the web site as a target first')); return newTarget('web'); }
+  // The user's word is needed, as for an active test.
+  if (!site.authorized && (!await editTarget(site, { ask: true }) || !targetOf(site.id)?.authorized)) return null;
+  const opened = await api('relayStart', { id: site.id });
+  let r;
+  try { r = await openDialogKind('relay', { target: targetOf(site.id), opened }); } finally { await api('relayStop').catch(() => {}); }
+  if (!r) return null;
+  await loadState();
+  ctx.notify('success', r.signedIn ? L(`로그인 상태와 주소 ${r.pages}개를 대상에 저장했습니다`, `The sign-in and ${r.pages} page(s) are kept with the target`) : L(`주소 ${r.pages}개를 대상에 저장했습니다`, `${r.pages} page(s) are kept with the target`));
+  await startScan(targetOf(r.check));
+  return site;
+}
+export async function recordTraffic() {
+  const r = await openDialogKind('record');
+  if (r?.scan) { await loadState(); await ctx.openScan(r.scan); }
+}
+/** The files of a watched folder that are not as known. */
+export async function showChanged(id) {
+  if ((await openDialogKind('changed', { target: id }))?.scan) await startScan(targetOf(id));
+}
+/** A file from this computer, in the browser: { name, text }, or null. */
+const pickText = (accept) => new Promise((resolve) => {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept });
+  input.addEventListener('cancel', () => resolve(null));
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) { resolve(null); return; }
+    const bytes = await file.arrayBuffer();
+    // Spreadsheet programs may save a Korean table in the system's old encoding.
+    try { resolve({ name: file.name, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }); } catch { resolve({ name: file.name, text: new TextDecoder('euc-kr').decode(bytes) }); }
+  });
+  input.click();
+});
+/** Findings of another tool or of a penetration test (SARIF or CSV), as a result of a target. */
+export async function importResult(t) {
+  if (!t) { ctx.notify('info', L('결과를 넣을 대상을 먼저 추가하세요', 'Add the target the findings belong to first')); await newTarget(); return; }
+  const what = desktop ? await chooseFile([{ name: L('검사 결과 (SARIF, CSV)', 'Findings (SARIF, CSV)'), extensions: ['sarif', 'json', 'csv'] }]) : await pickText('.sarif,.json,.csv');
+  if (!what) return;
+  const { scanId } = await api('import', { id: t.id, ...(desktop ? { file: what } : what) });
+  await loadState();
+  await ctx.openScan(scanId);
+  ctx.notify('success', L(`"${t.name}"에 결과를 가져왔습니다`, `Findings imported into “${t.name}”`));
+}
+/** What a finding names that public services may know: a hash, a domain or an address. */
+const threat = (f) => (f && ['file.known-bad', 'file.bad-address', 'traffic.bad-address'].includes(f.rule) ? (f.rule === 'traffic.bad-address' ? f.params?.name : f.params?.key) ?? '' : '');
 
 // ───────────────────────── menus
 
@@ -120,6 +178,10 @@ export function targetItems(t) {
     { label: L('마지막 결과 열기', 'Open the last result'), icon: 'folderOpen', disabled: !last, run: run(() => ctx.openScan(last.id)) },
     'sep',
     { label: L('대상 설정…', 'Target settings…'), icon: 'gear', run: run(() => editTarget(t)) },
+    ...(t.kind === 'web' ? [{ label: L('브라우저로 둘러보기…', 'Browse the site…'), icon: 'relay', run: run(() => browseTarget(t)) }] : []),
+    ...(ctx.state.live?.some((x) => x.targetId === t.id) ? [{ label: L('바뀐 파일 보기…', 'Changed files…'), icon: 'liveWatch', run: run(() => showChanged(t.id)) }] : []),
+    { label: L('검사 결과 가져오기…', 'Import findings…'), icon: 'importFile', disabled: Boolean(busy), run: run(() => importResult(t)) },
+    ...(t.kind === 'source' && t.options?.watch && !t.options?.sums ? [{ label: L('지금 상태를 기준으로', 'Take the present state as known'), icon: 'shield', disabled: !last || Boolean(busy), run: run(() => acceptFiles(t)) }] : []),
     { label: L('복제…', 'Duplicate…'), icon: 'duplicate', run: run(() => duplicateTarget(t)) },
     { label: L('주소 복사', 'Copy the address'), icon: 'copy', disabled: t.kind === 'host', run: () => clipboardWrite(t.address) },
     'sep',
@@ -152,6 +214,8 @@ export function findingItems(list) {
     { label: L('상태와 메모…', 'Status and note…'), icon: 'edit', run: run(() => editNote(list)) },
     'sep',
     ...(aiInUse() ? [{ label: L('AI에게 설명 듣기', 'Explain with AI'), icon: 'ai', disabled: !one, run: run(() => ctx.askAi('explain', one)) }, { label: L('AI에게 오탐인지 묻기', 'Ask AI whether it is real'), icon: 'question', disabled: !one, run: run(() => ctx.askAi('weigh', one)) }, 'sep'] : []),
+    { label: L('이 규칙을 앞으로 검사하지 않기', 'Do not check this rule any more'), icon: 'close', disabled: !one || (ctx.state.project?.rulesOff ?? []).includes(one.rule), run: run(() => setRules([one.rule], false, ctx.ruleTitle(one.rule))) },
+    ...(threat(one) ? [{ label: L('위협 정보 조회…', 'Threat lookup…'), icon: 'search', run: run(() => openDialogKind('intel', { value: threat(one) })) }] : []),
     { label: L('위치 복사', 'Copy the location'), icon: 'copy', run: () => clipboardWrite(list.map((f) => f.location).join('\n')) },
     { label: L('내용 복사', 'Copy the text'), icon: 'paste', run: () => clipboardWrite(list.map(plain).join('\n\n')) },
   ];

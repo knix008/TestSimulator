@@ -97,7 +97,7 @@ fn cargo_test(args: &[&str], prefix: &str, report: Report) -> Result<()> {
                 let short = name.rsplit("::").next().unwrap_or(name).replace('_', " ");
                 match outcome.trim() {
                     "ok" => report(TestResult::pass(&group_of(&binary, name), &short, ms)),
-                    "ignored" => report(TestResult { skipped: Some("ignored".into()), ..TestResult::pass(&group_of(&binary, name), &short, ms) }),
+                    s if s.starts_with("ignored") => report(TestResult { skipped: Some(s.trim_start_matches("ignored").trim_start_matches(", ").into()), ..TestResult::pass(&group_of(&binary, name), &short, ms) }),
                     _ => failed.push((group_of(&binary, name), name.to_string(), ms)),
                 }
                 continue;

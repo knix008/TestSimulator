@@ -129,6 +129,8 @@ fn body(p: &Provider, system: &str, talk: &[(String, String)], schema: Option<&V
             let mut m = vec![json!({ "role": "system", "content": told })];
             m.extend(turns("assistant"));
             let mut b = json!({ "model": p.model, "messages": m, "stream": false });
+            // Its own default is short: a long list would be cut without a word, and a thinking model run out of room.
+            if p.kind == "ollama" { b["options"] = json!({ "num_ctx": 16384 }) }
             if p.kind == "ollama" && schema.is_some() { b["format"] = schema.cloned().unwrap_or_default() }
             if p.kind == "openai" && !p.effort.is_empty() { b["reasoning_effort"] = json!(p.effort) }
             b
@@ -164,8 +166,15 @@ pub fn ask(engine: &Engine, p: &Provider, system: &str, talk: &[(String, String)
         "ollama" => format!("{}/api/chat", base(p)),
         _ => format!("{}/chat/completions", base(p)),
     };
-    let v = service_json(&url, &refs(&h), Some(&body(p, system, talk, schema)), 600)?;
-    text_of(p, &v)
+    let mut b = body(p, system, talk, schema);
+    match text_of(p, &service_json(&url, &refs(&h), Some(&b), 600)?) {
+        // All the room went to thinking: once more without it.
+        Err(e) if e.code == "ai-long" && p.kind == "ollama" => {
+            b["think"] = json!(false);
+            text_of(p, &service_json(&url, &refs(&h), Some(&b), 600)?)
+        }
+        r => r,
+    }
 }
 /// The first JSON object in an answer: some models wrap it in words or a code fence.
 fn object(text: &str) -> Result<Value> {
@@ -340,6 +349,16 @@ mod tests {
             assert!(s[0].2["temperature"].is_null() && s[0].2["thinking"].is_null());
             assert_eq!(s[0].2["fallbacks"] == "default", kind == "anthropic");
         }
+    }
+
+    #[test]
+    fn a_local_model_that_only_thinks_is_asked_again_without_it() {
+        let (url, seen) = fake(vec![json!({ "message": { "content": "", "thinking": "hm" }, "done_reason": "length" }), json!({ "message": { "content": "OK" }, "done_reason": "stop" })]);
+        let (_d, e) = engine("ollama", &url, "l");
+        assert_eq!(test(&e, &chosen(&e).unwrap()).unwrap(), "OK");
+        let s = seen.lock().unwrap();
+        assert!(s[0].2["think"].is_null() && s[0].2["options"]["num_ctx"].as_u64() > Some(8000));
+        assert_eq!((s.len(), &s[1].2["think"]), (2, &json!(false)));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 // behind a board of translucent cards that can be moved and resized: what to do (launcher tiles),
 // how safe things are, the targets, the moving background and the screen change. The program card on
 // top stays put. Choosing a tile turns the window over to the results (ui/transition.js).
+import { projectName } from '../sec/project.js';
 import { escapeHtml } from './dom.js';
 import { animationIcon, icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
@@ -36,12 +37,27 @@ const tile = (start, glyph, label, tip, { value = '', flag = '', cls = 'start-ti
 
 function actionsBody(lang) {
   const items = [
+    ['new-project', 'fileNew', L('새 프로젝트', 'New project'), L('이름, 규칙, 규정 고르기', 'Name, rules, standards')],
+    ['open-project', 'folderOpen', L('프로젝트 열기', 'Open a project'), L('저장한 .msec 파일', 'A saved .msec file')],
+    ['save-project', 'save', L('프로젝트 저장', 'Save the project'), L('대상과 결과를 파일로', 'Targets and results in a file')],
+    ['project-settings', 'docProps', L('프로젝트 설정', 'Project settings'), L('적용할 규칙과 규정', 'Rules and standards to apply')],
     ['scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정과 프로그램 점검', 'Settings and programs')],
     ['new-kind', 'tplNetwork', L('네트워크 검사', 'Check a network'), L('장비와 열린 포트', 'Devices and open ports'), { value: 'network' }],
     ['new-kind', 'globe', L('웹 사이트 검사', 'Check a web site'), L('헤더, 암호화, 노출된 파일', 'Headers, encryption, exposed files'), { value: 'web' }],
     ['new-kind', 'source', L('소스 검사', 'Check source code'), L('코드, 비밀 정보, 라이브러리', 'Code, secrets, libraries'), { value: 'source' }],
+    ['new-kind', 'database', L('데이터베이스 검사', 'Check a database'), L('계정, 권한, 암호화, 기록', 'Accounts, rights, encryption, logs'), { value: 'database' }],
+    ['new-kind', 'online', L('클라우드 검사', 'Check a cloud account'), L('권한, 저장소, 공개된 자원', 'Rights, storage, public resources'), { value: 'cloud' }],
+    ['new-kind', 'layers', L('이미지 검사', 'Check an image'), L('컨테이너 이미지의 층마다', 'Every layer of a container image'), { value: 'image' }],
+    ['relay', 'relay', L('브라우저로 둘러보기', 'Browse a site'), L('로그인한 화면까지 검사', 'Checks behind the sign-in')],
+    ['record', 'recordTraffic', L('네트워크 기록', 'Record traffic'), L('이 컴퓨터가 주고받는 것', 'What this computer sends and gets')],
+    ['import', 'importFile', L('결과 가져오기', 'Import findings'), L('모의해킹·다른 도구의 결과', 'Of tests or other tools')],
+    ['intel', 'search', L('위협 정보 조회', 'Threat lookup'), L('해시, 도메인, IP 주소', 'Hash, domain, IP address')],
+    ['scan-all', 'sync', L('모두 검사', 'Check all'), L('모든 대상을 지금 검사', 'Every target, now')],
+    ['dashboard', 'gauge', L('검사 결과', 'Results'), L('점수와 가장 급한 일', 'The score and what is urgent')],
     ['results', 'warning', L('발견 항목', 'Findings'), L('최근 검사의 문제', 'Problems of the latest check')],
     ['compliance', 'standard', L('규정·표준', 'Standards'), L('항목별 점검 결과', 'Results by requirement')],
+    ['assets', 'package', L('자산', 'Assets'), L('찾은 프로그램과 장비', 'Programs and devices found')],
+    ['report', 'exportReport', L('보고서', 'Report'), L('마지막 결과를 파일로', 'The latest result as a file')],
     ['rules', 'rules', L('점검 규칙', 'Rules'), L('무엇을 어떻게 보는지', 'What is checked, and how')],
     ['data', 'database', L('취약점 자료', 'Vulnerability data'), L('온라인·오프라인 조회', 'Online and offline lookup')],
     ['ai', 'ai', L('AI 연계', 'AI'), L('연결할 모델 (선택)', 'Models to connect (optional)')],
@@ -49,11 +65,30 @@ function actionsBody(lang) {
     ['tutorial', 'play', L('따라 하기', 'Tutorial'), L('처음부터 차근차근', 'Step by step from the start')],
     ['shortcuts', 'keyboard', t('action.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', lang === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(lang) }],
+    ['new-target', 'targetAdd', L('대상 추가', 'Add a target'), L('종류를 골라 추가', 'Of any kind')],
     ['settings', 'gear', t('action.settings').replace('…', ''), t('start.tipSettings')],
-    ['about', 'info', t('action.about'), t('start.tipAbout')],
+    ['about', 'info', L('정보', 'About'), t('start.tipAbout')],
     ['exit', 'exit', L('끝내기', 'Exit'), t('start.tipExit')],
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip, options]) => tile(start, glyph, label, tip, options)).join('')}</div>`;
+}
+
+/** Examples to try: each opens as a project of its own and is checked at once. */
+function samplesBody(state, lang) {
+  const n = lang === 'en' ? 1 : 0;
+  return `<p class="muted start-lead">${L('누르면 예제 프로젝트를 열고 바로 검사합니다. 예제 파일은 프로그램의 자료 폴더에만 만들며, 이 컴퓨터 밖으로 나가지 않습니다.', 'Opens an example as a project and checks it at once. Its files are made only in the program’s own data folder and never leave this computer.')}</p>
+    <div class="start-samples">${(state.samples ?? []).map((x) => tile('open-sample', x.icon, x.name[n], x.about[n], { value: x.id })).join('')}</div>`;
+}
+
+/** The open project, and the ones used lately. */
+function projectBody(state) {
+  const p = state.project ?? {};
+  const button = (start, glyph, name, tip, cls = '') => `<button type="button" class="start-btn ${cls}" data-start="${start}" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`;
+  const recent = (state.recent ?? []).slice(0, 6).map((r) => `<div class="start-row"><button type="button" class="start-link" data-start="recent-project" data-value="${escapeHtml(r.file)}" ${r.there ? '' : 'disabled'} title="${escapeHtml(r.file)}">${icon('project')}<span class="name">${escapeHtml(r.name || r.file.split(/[\\/]/).pop())}</span><span class="path">${escapeHtml(r.there ? r.file : `${r.file} · ${L('파일 없음', 'not there')}`)}</span></button><button type="button" class="icon-button" data-start="forget-project" data-value="${escapeHtml(r.file)}" title="${L('목록에서 빼기', 'Remove from the list')}" aria-label="${L('목록에서 빼기', 'Remove from the list')}">${icon('close')}</button></div>`).join('');
+  return `<div class="project-card"><div class="project-now"><div class="project-head">${icon('project')}<span class="two-lines"><b>${escapeHtml(projectName(p))}</b><small class="muted ellipsis" title="${escapeHtml(p.file ?? '')}">${escapeHtml(p.file || L('아직 파일로 저장하지 않았습니다', 'Not saved to a file yet'))}</small></span></div>
+      <p class="muted">${L(`대상 ${count(state.targets.length)}개 · 검사 결과 ${count(state.scans.length)}개`, `Targets: ${count(state.targets.length)} · results: ${count(state.scans.length)}`)}${p.dirty ? ` · ${L('저장하지 않은 변경 있음', 'unsaved changes')}` : ''}</p>
+      <div class="start-controls">${button('continue-project', 'folderOpen', L('계속하기', 'Continue'), L('이 프로젝트의 결과 화면으로', 'To the results of this project'))}${button('save-project', 'save', L('저장', 'Save'), L('프로젝트를 .msec 파일로 저장', 'Save the project as a .msec file'))}${button('versions', 'history', L('이전 버전', 'Earlier versions'), L('저장하기 전의 파일로 되돌리기', 'Go back to a file as it was'))}</div></div>
+    <div class="project-recent"><h3 class="start-sub">${icon('recent')}<span>${L('최근 프로젝트', 'Recent projects')}</span></h3><div class="start-list">${recent || `<p class="muted start-none">${L('저장하거나 연 프로젝트가 여기에 나옵니다', 'Projects you save or open appear here')}</p>`}</div></div></div>`;
 }
 
 /** All targets together: what is open in their latest results, and the latest checks. */
@@ -76,7 +111,7 @@ function targetsBody(state) {
   }).join('');
   const button = (start, glyph, name, tip) => `<button type="button" class="start-btn" data-start="${start}" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`;
   return `${rows ? `<div class="target-lines" role="list">${rows}</div>` : `<p class="muted start-none">${L('검사할 대상을 추가하면 여기에 나옵니다. 이 컴퓨터부터 검사해 볼 수 있습니다.', 'Targets you add appear here. You can start with this computer.')}</p>`}
-    <div class="start-controls">${button('new-target', 'targetAdd', L('대상 추가…', 'Add a target…'), L('컴퓨터, 네트워크, 웹 사이트, 소스 폴더', 'A computer, a network, a web site or a source folder'))}${rows ? button('scan-all', 'sync', L('모두 검사', 'Check all'), L('모든 대상을 지금 검사합니다', 'Checks every target now')) : button('scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정을 읽기만 합니다', 'Only reads settings'))}</div>`;
+    <div class="start-controls">${button('new-target', 'targetAdd', L('대상 추가…', 'Add a target…'), L('컴퓨터, 네트워크, 웹 사이트, 소스, 데이터베이스, 클라우드, 이미지', 'A computer, network, web site, source folder, database, cloud account or image'))}${rows ? button('scan-all', 'sync', L('모두 검사', 'Check all'), L('모든 대상을 지금 검사합니다', 'Checks every target now')) : button('scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정을 읽기만 합니다', 'Only reads settings'))}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -126,11 +161,15 @@ export function startPageHtml(app) {
         <button class="button big doc-button" data-start="guide" title="${escapeHtml(t('action.userGuide'))}">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></button>
         <button class="button big doc-button" data-start="tutorial" title="${L('따라 하기', 'Tutorial')}">${icon('play')}<span>${L('따라 하기', 'Tutorial')}</span></button>
       </div>
-      <button class="button big ${some ? '' : 'primary'}" data-start="new-target">${icon('targetAdd')}<span>${L('대상 추가', 'Add a target')}</span></button>${some ? `<button class="button primary big" data-start="dashboard">${icon('gauge')}<span>${L('검사 결과', 'Results')}</span></button>` : ''}
+      <button class="button big" data-start="new-project">${icon('fileNew')}<span>${L('새 프로젝트', 'New project')}</span></button>
+      <button class="button big" data-start="open-project">${icon('folderOpen')}<span>${L('열기', 'Open')}</span></button>
+      ${some ? `<button class="button primary big" data-start="dashboard">${icon('gauge')}<span>${L('검사 결과', 'Results')}</span></button>` : `<button class="button primary big" data-start="new-target">${icon('targetAdd')}<span>${L('대상 추가', 'Add a target')}</span></button>`}
     </div>`;
   const cards = [
+    card('project', 'project', L('프로젝트', 'Project'), projectBody(app.state)),
     card('actions', 'launcher', t('start.actions'), actionsBody(lang)),
     settings.startShowState === false ? '' : card('state', 'gauge', L('보안 상태', 'Security state'), stateBody(app.state)),
+    card('samples', 'tutorial', L(`예제 ${app.state.samples?.length ?? 0}개`, `${app.state.samples?.length ?? 0} examples`), samplesBody(app.state, lang)),
     card('targets', 'target', L('검사 대상', 'Targets'), targetsBody(app.state)),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', L('움직이는 배경', 'Moving background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),

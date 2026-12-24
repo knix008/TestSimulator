@@ -11,19 +11,20 @@ const SCENES: &str = "test/guide-shots.js";
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 900;
 
-pub fn shots() -> Result<()> {
+/// `only`: these scenes; empty: all.
+pub fn shots(only: &[String]) -> Result<()> {
     // SHOTS_SCENES (another scenes file under test/) and SHOTS_OUT (a folder) photograph other scenes
     // somewhere else, e.g. every template while checking them; the guide uses the defaults.
     let scenes = std::env::var("SHOTS_SCENES").unwrap_or_else(|_| SCENES.to_string());
     let out_root = std::env::var("SHOTS_OUT").map(std::path::PathBuf::from).unwrap_or_else(|_| root().join("doc").join("images"));
-    capture(&scenes, &out_root)
+    capture(&scenes, &out_root, only)
 }
 
 /// Runs every scene of `scenes` in each language and photographs it into `out_root`/<language>/.
-fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
+fn capture(scenes: &str, out_root: &std::path::Path, only: &[String]) -> Result<()> {
     let server = WebServer::start()?;
     let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
-    let given = crate::webserver::given()?;
+    let given = crate::webserver::given(&server.data)?;
     for language in ["ko", "en"] {
         let out = out_root.join(language);
         std::fs::create_dir_all(&out)?;
@@ -39,6 +40,7 @@ fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
         let names = names.as_array().context("no scenes")?.clone();
         for (i, scene) in names.iter().enumerate() {
             let name = scene[0].as_str().unwrap_or("scene");
+            if !only.is_empty() && !only.iter().any(|o| o == name) { continue }
             let clip = page.eval(&format!("return await __shots.run({i});")).with_context(|| format!("scene {name}"))?;
             let mut params = json!({ "format": "png", "captureBeyondViewport": false });
             if clip.is_object() {
@@ -64,7 +66,7 @@ fn describe(clip: &Value) -> String {
 }
 
 /// Standard base64 (the DevTools protocol's binary data) to bytes.
-fn base64(text: &str) -> Result<Vec<u8>> {
+pub fn base64(text: &str) -> Result<Vec<u8>> {
     let value = |c: u8| -> Option<u32> {
         Some(match c {
             b'A'..=b'Z' => c - b'A',

@@ -9,26 +9,43 @@ authors.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
 chrono = "0.4"
+encoding_rs = "0.8"
 fancy-regex = "0.16"
+flate2 = "1"
 getrandom = "0.3"
 ignore = "0.4"
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+md-5 = "0.10"
+notify = "8"
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls-ring"] }
+postgres = "0.19"
 regex = "1"
 roxmltree = "0.21"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "serialize"] }
+ruzstd = "0.9"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = "0.10"
 sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "winauth"] }
+tiny_http = "0.12"
+tokio = { version = "1", features = ["net", "rt", "time"] }
+tokio-postgres-rustls = { version = "0.14", features = ["ring"] }
+tokio-util = { version = "0.7", features = ["compat"] }
 toml = "1"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
 x509-parser = "0.18"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 winreg = "0.56"
+
+[build-dependencies]
+flate2 = "1"
 
 [dev-dependencies]
 tempfile = "3"
-tiny_http = "0.12"

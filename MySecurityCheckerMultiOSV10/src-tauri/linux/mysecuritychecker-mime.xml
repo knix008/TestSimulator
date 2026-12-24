@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-msec">
+    <comment>MySecurityChecker project</comment>
+    <comment xml:lang="ko">MySecurityChecker 프로젝트</comment>
+    <sub-class-of type="application/vnd.sqlite3"/>
+    <glob pattern="*.msec"/>
+    <icon name="application-x-msec"/>
+  </mime-type>
+</mime-info>

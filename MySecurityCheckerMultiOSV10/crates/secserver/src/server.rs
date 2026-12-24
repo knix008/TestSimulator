@@ -21,7 +21,7 @@ include!(concat!(env!("OUT_DIR"), "/files.rs"));
 
 const COOKIE: &str = "mysecuritychecker";
 const SESSION: Duration = Duration::from_secs(30 * 86_400);
-/// A message with its attachments, as JSON.
+/// The largest request: a call into the engine, as JSON.
 const LARGEST: u64 = 120 << 20;
 const THREADS: usize = 64;
 
@@ -324,7 +324,7 @@ mod tests {
         let (status, _, cookie) = post(&s.url, "login", json!({ "code": code, "password": "long enough" }), &[me]);
         assert_eq!(status, 200);
         let signed = [me, ("Cookie", cookie.as_str())];
-        assert_eq!(post(&s.url, "api", ask.clone(), &signed).1["ok"], seccore::api::VERSION);
+        assert_eq!(post(&s.url, "api", ask.clone(), &signed).1["ok"]["version"], seccore::api::VERSION);
         // Another site can make the browser send the cookie, but not the header.
         assert_eq!(post(&s.url, "api", ask.clone(), &signed[1..]).0, 401);
         // The code is used up; now only the password works.

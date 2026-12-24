@@ -4,6 +4,7 @@ use super::Job;
 use crate::error::Result;
 use crate::model::Finding;
 use crate::vulndb::Package;
+#[cfg(any(windows, target_os = "macos"))]
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -17,7 +18,7 @@ pub struct Checks {
     pub skipped: Vec<(&'static str, String)>,
 }
 impl Checks {
-    fn is(&mut self, rule: &'static str, bad: bool, place: &str, more: impl FnOnce(Finding) -> Finding) {
+    pub fn is(&mut self, rule: &'static str, bad: bool, place: &str, more: impl FnOnce(Finding) -> Finding) {
         self.looked.insert(rule);
         if bad { self.found.push(more(Finding::of(rule, place))) }
     }
@@ -47,6 +48,13 @@ pub fn scan(job: &Job) -> Result<()> {
     Ok(())
 }
 
+/// The settings of web servers and databases installed here.
+fn server_files(job: &Job, c: &mut Checks) {
+    job.step("servers", 0, 4);
+    super::webserver::installed(c);
+    super::dbconf::installed(c);
+}
+
 /// Security updates ended (year, month, day).
 pub fn ended(day: &str) -> bool {
     day < chrono::Local::now().format("%Y-%m-%d").to_string().as_str()
@@ -59,12 +67,18 @@ pub fn windows_end(build: u32, server: bool) -> Option<&'static str> {
         _ => return None,
     })
 }
-#[cfg(any(target_os = "linux", test))]
 pub fn linux_end(id: &str, version: &str) -> Option<&'static str> {
     let major = version.split('.').next().unwrap_or("");
-    Some(match (id, if id == "ubuntu" || id == "alpine" { version } else { major }) {
+    if id == "alpine" {
+        let minor: u32 = version.split('.').nth(1)?.parse().ok()?;
+        if major != "3" { return (major < "3").then_some("2020-05-01") }
+        return Some(match minor { ..=14 => "2023-05-01", 15 => "2023-11-01", 16 => "2024-05-23", 17 => "2024-11-22", 18 => "2025-05-09", 19 => "2025-11-01", 20 => "2026-04-01", 21 => "2026-11-01", 22 => "2027-05-01", 23 => "2027-11-01", _ => return None });
+    }
+    Some(match (id, if id == "ubuntu" { version } else { major }) {
         ("ubuntu", "14.04") => "2019-04-25", ("ubuntu", "16.04") => "2021-04-30", ("ubuntu", "18.04") => "2023-05-31", ("ubuntu", "20.04") => "2025-05-31", ("ubuntu", "22.04") => "2027-06-01", ("ubuntu", "24.04") => "2029-05-31", ("ubuntu", "24.10") => "2025-07-10", ("ubuntu", "25.04") => "2026-01-15",
         ("debian", "8") => "2020-06-30", ("debian", "9") => "2022-06-30", ("debian", "10") => "2024-06-30", ("debian", "11") => "2026-08-31", ("debian", "12") => "2028-06-30", ("debian", "13") => "2030-06-30",
+        ("fedora", "38") => "2024-05-21", ("fedora", "39") => "2024-11-26", ("fedora", "40") => "2025-05-13", ("fedora", "41") => "2025-12-15", ("fedora", "42") => "2026-05-13",
+        ("amzn", "2018") => "2023-12-31", ("amzn", "2") => "2026-06-30", ("amzn", "2023") => "2029-06-30", ("ol", "7") => "2024-12-31", ("ol", "8") => "2029-07-31", ("ol", "9") => "2032-06-30",
         ("centos", "6") => "2020-11-30", ("centos", "7") => "2024-06-30", ("centos", "8") => "2021-12-31",
         ("rhel", "7") => "2024-06-30", ("rhel" | "rocky" | "almalinux", "8") => "2029-05-31", ("rhel" | "rocky" | "almalinux", "9") => "2032-05-31",
         _ => return None,
@@ -77,36 +91,37 @@ fn risky(port: u16) -> Option<&'static str> {
 }
 
 #[cfg(windows)]
-mod windows {
+pub mod windows {
     use super::*;
+    use super::super::windows_more;
     use crate::util::run;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
     use winreg::RegKey;
 
-    fn key(path: &str) -> Option<RegKey> {
+    pub fn key(path: &str) -> Option<RegKey> {
         let (root, p) = match path.strip_prefix("HKCU\\") { Some(p) => (HKEY_CURRENT_USER, p), None => (HKEY_LOCAL_MACHINE, path) };
         RegKey::predef(root).open_subkey_with_flags(p, KEY_READ | KEY_WOW64_64KEY).ok()
     }
-    fn number(path: &str, name: &str) -> Option<u32> {
+    pub fn number(path: &str, name: &str) -> Option<u32> {
         key(path)?.get_value(name).ok()
     }
-    fn text(path: &str, name: &str) -> String {
+    pub fn text(path: &str, name: &str) -> String {
         key(path).and_then(|k| k.get_value(name).ok()).unwrap_or_default()
     }
     /// A read-only question to PowerShell, answered as JSON.
-    fn ask(script: &str, seconds: u64) -> Option<Value> {
+    pub fn ask(script: &str, seconds: u64) -> Option<Value> {
         let whole = format!("$ErrorActionPreference='SilentlyContinue';$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;& {{ {script} }} | ConvertTo-Json -Compress -Depth 4");
         let shell = format!("{}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
         serde_json::from_str(run(&shell, &["-NoProfile", "-NonInteractive", "-Command", &whole], seconds)?.trim().trim_start_matches('\u{feff}')).ok()
     }
     /// ConvertTo-Json writes a list of one as that one.
-    fn list(v: &Value) -> Vec<Value> {
+    pub fn list(v: &Value) -> Vec<Value> {
         match v { Value::Array(a) => a.clone(), Value::Null => vec![], o => vec![o.clone()] }
     }
 
-    const CONTROL: &str = "SYSTEM\\CurrentControlSet\\Control";
-    const SERVICES: &str = "SYSTEM\\CurrentControlSet\\Services";
-    const POLICY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies";
+    pub const CONTROL: &str = "SYSTEM\\CurrentControlSet\\Control";
+    pub const SERVICES: &str = "SYSTEM\\CurrentControlSet\\Services";
+    pub const POLICY: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies";
 
     pub fn look(job: &Job, c: &mut Checks) -> Result<()> {
         let nt = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
@@ -122,9 +137,15 @@ mod windows {
         registry(c, build, server);
         services(c);
         programs(c);
+        windows_more::registry(c);
+        server_files(job, c);
         job.check()?;
         job.step("accounts", 1, 4);
-        questions(c);
+        std::thread::scope(|s| {
+            let more = s.spawn(windows_more::questions);
+            questions(c);
+            windows_more::judge(more.join().unwrap_or_default(), c);
+        });
         job.check()?;
         if job.target.flag("updates", true) {
             job.step("updates", 2, 4);
@@ -145,11 +166,15 @@ mod windows {
         c.is("host.uac-off", uac == Some(0), "UAC", |f| f.evidence("EnableLUA = 0"));
         c.is("host.uac-silent", uac != Some(0) && number(&sys, "ConsentPromptBehaviorAdmin") == Some(0), "UAC", |f| f.evidence("ConsentPromptBehaviorAdmin = 0"));
         let logon = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon";
-        c.is("host.autologon-password", !text(logon, "DefaultPassword").is_empty(), "Winlogon", |f| f.evidence("DefaultPassword = ****"));
+        let kept = !text(logon, "DefaultPassword").is_empty();
+        c.is("host.autologon-password", kept || text(logon, "AutoAdminLogon") == "1", "Winlogon", |f| f.evidence(if kept { "DefaultPassword = ****" } else { "AutoAdminLogon = 1" }));
         let ts = format!("{CONTROL}\\Terminal Server");
         let rdp = number(&ts, "fDenyTSConnections") == Some(0);
         c.is("host.rdp-on", rdp, "RDP", |f| f.evidence("fDenyTSConnections = 0"));
         c.is("host.rdp-no-nla", rdp && number(&format!("{ts}\\WinStations\\RDP-Tcp"), "UserAuthentication") == Some(0), "RDP", |f| f.evidence("UserAuthentication = 0"));
+        // The least the server accepts: 1 low, 2 what the client can do, 3 high.
+        let sealed = number("SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services", "MinEncryptionLevel").or(number(&format!("{ts}\\WinStations\\RDP-Tcp"), "MinEncryptionLevel"));
+        c.is("host.rdp-encryption", rdp && sealed.is_some_and(|l| l < 2), "RDP", |f| f.evidence(format!("MinEncryptionLevel = {}", shown(sealed))));
         c.is("host.remote-assist", number(&format!("{CONTROL}\\Remote Assistance"), "fAllowToGetHelp") == Some(1), "Remote Assistance", |f| f.evidence("fAllowToGetHelp = 1"));
         let lan = format!("{SERVICES}\\LanmanServer\\Parameters");
         let smb1 = number(&lan, "SMB1") == Some(1) || number(&format!("{SERVICES}\\mrxsmb10"), "Start").is_some_and(|s| s != 4);
@@ -161,10 +186,12 @@ mod windows {
         c.is("host.wdigest", number(&format!("{CONTROL}\\SecurityProviders\\WDigest"), "UseLogonCredential") == Some(1), "WDigest", |f| f.evidence("UseLogonCredential = 1"));
         let ppl = number(&lsa, "RunAsPPL");
         c.is("host.lsa-unprotected", ppl.unwrap_or(0) == 0 && (build < 22621 || ppl == Some(0)), "LSA", |f| f.evidence(format!("RunAsPPL = {}", shown(ppl))));
-        let anonymous = number(&lsa, "RestrictAnonymousSAM") == Some(0) || number(&lsa, "EveryoneIncludesAnonymous") == Some(1);
-        c.is("host.anonymous-list", anonymous, "LSA", |f| f.evidence(format!("RestrictAnonymousSAM = {}, EveryoneIncludesAnonymous = {}", shown(number(&lsa, "RestrictAnonymousSAM")), shown(number(&lsa, "EveryoneIncludesAnonymous")))));
+        c.is("host.anonymous-list", number(&lsa, "RestrictAnonymousSAM") == Some(0), "LSA", |f| f.evidence("RestrictAnonymousSAM = 0"));
+        c.is("host.anonymous-enum", number(&lsa, "RestrictAnonymous").unwrap_or(0) == 0, "LSA", |f| f.evidence(format!("RestrictAnonymous = {}", shown(number(&lsa, "RestrictAnonymous")))));
+        c.is("host.everyone-anonymous", number(&lsa, "EveryoneIncludesAnonymous") == Some(1), "LSA", |f| f.evidence("EveryoneIncludesAnonymous = 1"));
         c.is("host.blank-remote", number(&lsa, "LimitBlankPasswordUse") == Some(0), "LSA", |f| f.evidence("LimitBlankPasswordUse = 0"));
-        c.is("host.secure-channel", number(&format!("{SERVICES}\\Netlogon\\Parameters"), "RequireSignOrSeal") == Some(0), "Netlogon", |f| f.evidence("RequireSignOrSeal = 0"));
+        let open: Vec<String> = ["RequireSignOrSeal", "SealSecureChannel", "SignSecureChannel"].iter().filter(|n| number(&format!("{SERVICES}\\Netlogon\\Parameters"), n) == Some(0)).map(|n| format!("{n} = 0")).collect();
+        c.is("host.secure-channel", !open.is_empty(), "Netlogon", |f| f.evidence(open.join("\n")));
         let msi = "SOFTWARE\\Policies\\Microsoft\\Windows\\Installer";
         c.is("host.always-elevated", number(msi, "AlwaysInstallElevated") == Some(1) && number(&format!("HKCU\\{msi}"), "AlwaysInstallElevated") == Some(1), "Windows Installer", |f| f.evidence("AlwaysInstallElevated = 1"));
         let run_all = number(&format!("{POLICY}\\Explorer"), "NoDriveTypeAutoRun").or(number(&format!("HKCU\\{POLICY}\\Explorer"), "NoDriveTypeAutoRun"));
@@ -180,14 +207,17 @@ mod windows {
         let desk = "HKCU\\Control Panel\\Desktop";
         let pol = "HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop";
         let either = |n: &str| { let p = text(pol, n); if p.is_empty() { text(desk, n) } else { p } };
-        let locks = (either("ScreenSaveActive") == "1" && either("ScreenSaverIsSecure") == "1" && either("ScreenSaveTimeOut").parse::<u32>().is_ok_and(|s| s > 0 && s <= 900)) || number(&sys, "InactivityTimeoutSecs").is_some_and(|s| s > 0 && s <= 900);
+        let locks = (either("ScreenSaveActive") == "1" && either("ScreenSaverIsSecure") == "1" && either("ScreenSaveTimeOut").parse::<u32>().is_ok_and(|s| s > 0 && s <= 600)) || number(&sys, "InactivityTimeoutSecs").is_some_and(|s| s > 0 && s <= 600);
         c.is("host.screen-lock", !locks, "Desktop", |f| f.evidence(format!("ScreenSaveActive = {}, ScreenSaverIsSecure = {}, ScreenSaveTimeOut = {}", either("ScreenSaveActive"), either("ScreenSaverIsSecure"), either("ScreenSaveTimeOut"))));
-        c.is("host.no-notice", text(&sys, "legalnoticetext").trim().is_empty(), "Winlogon", |f| f);
+        c.is("host.no-notice", ["legalnoticetext", "legalnoticecaption"].iter().any(|n| text(&sys, n).trim().is_empty()), "Winlogon", |f| f.evidence("legalnoticecaption, legalnoticetext"));
         c.is("host.last-user", number(&sys, "dontdisplaylastusername") != Some(1), "Winlogon", |f| f);
         if server { c.is("host.shutdown-nologon", number(&sys, "shutdownwithoutlogon") == Some(1), "Winlogon", |f| f) }
-        let small: Vec<String> = ["Application", "Security", "System"].iter().filter_map(|l| number(&format!("{SERVICES}\\EventLog\\{l}"), "MaxSize").filter(|m| *m < 10_485_760).map(|m| format!("{l}: {} KB", m / 1024))).collect();
+        let mut small: Vec<String> = ["Application", "Security", "System"].iter().filter_map(|l| number(&format!("{SERVICES}\\EventLog\\{l}"), "MaxSize").filter(|m| *m < 10_485_760).map(|m| format!("{l}: {} KB", m / 1024))).collect();
+        // Neither overwritten nor put away: nothing is written any more once the log is full.
+        small.extend(["Application", "Security", "System"].iter().filter(|l| { let at = format!("{SERVICES}\\EventLog\\{l}"); number(&at, "Retention") == Some(u32::MAX) && number(&at, "AutoBackupLogFiles") != Some(1) }).map(|l| format!("{l}: Retention = -1")));
         c.is("host.log-small", !small.is_empty(), "Event Log", |f| f.param("list", small.join(", ")).evidence(small.join("\n")));
-        c.is("host.time-sync", number(&format!("{SERVICES}\\W32Time"), "Start") == Some(4), "W32Time", |f| f);
+        let clock = text(&format!("{SERVICES}\\W32Time\\Parameters"), "Type");
+        c.is("host.time-sync", number(&format!("{SERVICES}\\W32Time"), "Start") == Some(4) || clock.eq_ignore_ascii_case("NoSync"), "W32Time", |f| f.evidence(format!("W32Time Type = {clock}")));
         let hidden = if server { "AutoShareServer" } else { "AutoShareWks" };
         c.is("host.admin-shares", number(&lan, hidden) != Some(0), "SMB", |f| f.evidence(format!("{hidden} = {}", shown(number(&lan, hidden)))));
     }
@@ -205,7 +235,7 @@ mod windows {
             if kind & 0x30 == 0 || start == 4 { continue }
             let path: String = k.get_value("ImagePath").unwrap_or_default();
             if unquoted(&path) { c.found.push(Finding::of("host.unquoted-service", &s).param("name", &s).evidence(&path)) }
-            if let Some(what) = match s.to_lowercase().as_str() { "tlntsvr" => Some("Telnet"), "ftpsvc" => Some("FTP"), "snmp" => Some("SNMP"), "simptcp" => Some("Simple TCP/IP"), "remoteregistry" if start == 2 => Some("Remote Registry"), "nfssvc" => Some("NFS"), "sshd" | "w3svc" => None, _ => None } {
+            if let Some(what) = match s.to_lowercase().as_str() { "tlntsvr" => Some("Telnet"), "ftpsvc" => Some("FTP"), "snmp" => Some("SNMP"), "simptcp" => Some("Simple TCP/IP"), "nfssvc" => Some("NFS"), "sshd" | "w3svc" => None, _ => None } {
                 c.found.push(Finding::of("host.service-risky", &s).param("name", what).evidence(format!("{s}: Start = {start}")));
             }
         }
@@ -236,8 +266,10 @@ mod windows {
 $o.av=@(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { @{name=$_.displayName;state=[int]$_.productState} })
 $d=Get-MpComputerStatus; if($d){$o.defender=@{on=[bool]$d.RealTimeProtectionEnabled;age=[int]$d.AntivirusSignatureAge}}
 $o.users=@(Get-LocalUser | Where-Object Enabled | ForEach-Object { @{name=$_.Name;sid=$_.SID.Value;need=[bool]$_.PasswordRequired;set=($_.PasswordLastSet -ne $null)} })
-$o.admins=@(Get-LocalGroupMember -SID S-1-5-32-544 | ForEach-Object { $_.Name })
+$o.admins=@(Get-LocalGroupMember -SID S-1-5-32-544 | Where-Object { $_.ObjectClass -ne 'User' -or $_.PrincipalSource -ne 'Local' -or (Get-LocalUser -SID $_.SID).Enabled } | ForEach-Object { $_.Name })
 $a=[ADSI]"WinNT://$env:COMPUTERNAME,computer"; $o.min=[int]$a.MinPasswordLength.Value; $o.tries=[int]$a.MaxBadPasswordsAllowed.Value
+$o.running=@(Get-Service | Where-Object Status -eq Running | ForEach-Object { $_.Name })
+$o.printer=[bool](Get-CimInstance Win32_Printer | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' })
 $o.disk=(New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive).Self.ExtendedProperty('System.Volume.BitLockerProtection')
 $o.fs=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.FileSystem -like 'FAT*' } | ForEach-Object DeviceID)
 $n=@{}; Get-Process | ForEach-Object { $n[[int]$_.Id]=$_.ProcessName }
@@ -275,12 +307,18 @@ $o"#;
             c.is("host.admin-name", admin.is_some_and(|a| word(&a["name"]).eq_ignore_ascii_case("administrator")), "Accounts", |f| f);
         }
         let admins: Vec<String> = list(&o["admins"]).iter().map(word).collect();
-        if !admins.is_empty() { c.is("host.admins-many", admins.len() > 3, "Administrators", |f| f.param("count", admins.len()).evidence(admins.join("\n"))) }
+        if !admins.is_empty() { c.is("host.admins-many", admins.len() > 1, "Administrators", |mut f| { if admins.len() <= 3 { f.severity = crate::model::Severity::Low } f.param("count", admins.len()).evidence(admins.join("\n")) }) }
         if let Some(m) = o["min"].as_i64() { c.is("host.password-short", m < 8, "Password policy", |f| f.param("value", m)) }
-        if let Some(t) = o["tries"].as_i64() { c.is("host.no-lockout", t == 0 || t > 10, "Password policy", |f| f.evidence(format!("MaxBadPasswordsAllowed = {t}"))) }
+        if let Some(t) = o["tries"].as_i64() { c.is("host.no-lockout", t == 0 || t > 5, "Password policy", |f| f.param("value", 5).evidence(format!("MaxBadPasswordsAllowed = {t}"))) }
         match o["disk"].as_i64() {
             Some(d) => c.is("host.disk-unencrypted", d == 2 || d == 0, "System drive", |f| f.evidence(format!("BitLockerProtection = {d}"))),
             None => c.skipped.push(("not-readable", "BitLocker".into())),
+        }
+        let running: Vec<String> = list(&o["running"]).iter().map(word).collect();
+        if !running.is_empty() {
+            if running.iter().any(|n| n.eq_ignore_ascii_case("RemoteRegistry")) { c.found.push(Finding::of("host.service-risky", "RemoteRegistry").param("name", "Remote Registry").evidence("RemoteRegistry: Running")) }
+            let idle = needless(&running, o["printer"] == true);
+            c.is("host.service-needless", !idle.is_empty(), "Services", |f| f.param("list", idle.join(", ")).evidence(idle.join("\n")));
         }
         let fat: Vec<String> = list(&o["fs"]).iter().map(word).collect();
         c.is("host.fs-fat", !fat.is_empty(), "Drives", |f| f.param("name", fat.join(", ")));
@@ -295,6 +333,12 @@ $o"#;
             if !everyone.is_empty() && word(&s["who"]) == everyone { c.found.push(Finding::of("host.share-everyone", word(&s["name"])).param("name", word(&s["name"])).evidence(format!("{everyone}: {}", word(&s["right"])))) }
         }
         old_updates(c, &word(&o["patch"]), "Windows Update");
+    }
+    /// The services the Korean guide calls needless as a rule. What it lists with a condition that holds on every
+    /// ordinary computer (cryptographic services, DHCP and DNS client, automatic updates) is left out.
+    pub fn needless(running: &[String], printer: bool) -> Vec<&'static str> {
+        [("Alerter", "Alerter"), ("ClipSrv", "Clipbook"), ("Browser", "Computer Browser"), ("TrkWks", "Distributed Link Tracking Client"), ("TrkSvr", "Distributed Link Tracking Server"), ("ERSvc", "Error Reporting"), ("WerSvc", "Windows Error Reporting"), ("HidServ", "Human Interface Device Access"), ("ImapiService", "IMAPI CD-Burning COM"), ("Irmon", "Infrared Monitor"), ("Messenger", "Messenger"), ("mnmsrvc", "NetMeeting Remote Desktop Sharing"), ("WmdmPmSN", "Portable Media Serial Number"), ("Spooler", "Print Spooler"), ("simptcp", "Simple TCP/IP Services"), ("upnphost", "UPnP Device Host"), ("WZCSVC", "Wireless Zero Configuration")]
+            .into_iter().filter(|(id, _)| running.iter().any(|r| r.eq_ignore_ascii_case(id)) && !(*id == "Spooler" && printer)).map(|x| x.1).collect()
     }
     fn updates(c: &mut Checks) {
         // Asks Windows Update as Windows itself does; it may take a minute.
@@ -316,6 +360,8 @@ $o"#;
         #[test]
         fn service_paths() {
             assert!(unquoted("C:\\Program Files\\A B\\x.exe -k"));
+            assert_eq!(needless(&["spooler".into(), "TrkWks".into(), "Dhcp".into()], true), ["Distributed Link Tracking Client"]);
+            assert_eq!(needless(&["Spooler".into()], false), ["Print Spooler"]);
             for ok in ["\"C:\\Program Files\\x.exe\" -k", "C:\\Tools\\x.exe a b", "%SystemRoot%\\system32\\svchost.exe -k a", "\\??\\C:\\a b\\x.sys", "C:\\WINDOWS\\system32\\svchost.exe -k x"] { assert!(!unquoted(ok), "{ok}") }
         }
     }
@@ -369,9 +415,12 @@ mod files {
             for l in lines(&shadow) {
                 let mut p = l.split(':');
                 let (n, h) = (p.next().unwrap_or(""), p.next().unwrap_or(""));
-                if h.is_empty() { c.found.push(Finding::of("host.user-no-password", "/etc/shadow").param("name", n)) } else if h.starts_with("$1$") || (!h.starts_with(['$', '!', '*']) && h.len() == 13) { c.found.push(Finding::of("host.hash-weak", "/etc/shadow").param("name", n).evidence(if h.starts_with("$1$") { "MD5" } else { "DES" })) }
+                if h.is_empty() { c.found.push(Finding::of("host.user-no-password", "/etc/shadow").param("name", n)) } else if ["$1$", "$2", "$md5"].iter().any(|m| h.starts_with(m)) || (!h.starts_with(['$', '!', '*']) && h.len() == 13) { c.found.push(Finding::of("host.hash-weak", "/etc/shadow").param("name", n).evidence(if h.starts_with("$2") { "Blowfish" } else if h.starts_with('$') { "MD5" } else { "DES" })) }
             }
             if !shadow.is_empty() { c.looked.insert("host.user-no-password"); }
+            // What a new password will be kept as.
+            let defs = read(root, "/etc/login.defs");
+            if let Some(m) = lines(&defs).find_map(|l| l.strip_prefix("ENCRYPT_METHOD")).map(str::trim).filter(|m| ["DES", "MD5"].contains(&m.to_uppercase().as_str())) { c.found.push(Finding::of("host.hash-weak", "/etc/login.defs").param("name", m).evidence(format!("ENCRYPT_METHOD {m}"))) };
         }
         ssh(root, c);
         let sudo = with_parts(root, "/etc/sudoers", "/etc/sudoers.d");
@@ -381,21 +430,35 @@ mod files {
         }
         let pam: String = ["common-auth", "common-password", "system-auth", "password-auth", "su"].iter().map(|p| read(root, &format!("/etc/pam.d/{p}")) + "\n").collect();
         if !pam.trim().is_empty() {
-            c.is("host.no-lockout", !lines(&pam).any(|l| l.contains("pam_faillock") || l.contains("pam_tally")), "/etc/pam.d", |f| f);
+            // The number is with the module, or in its own file; without either it is 3.
+            let conf = read(root, "/etc/security/faillock.conf");
+            let deny = |t: &str| t.split("deny").nth(1).and_then(|r| r.trim_start_matches([' ', '=', '\t']).split(|c: char| !c.is_ascii_digit()).next()?.parse::<i64>().ok());
+            let locks = lines(&pam).any(|l| l.contains("pam_faillock") || l.contains("pam_tally"));
+            let tries = lines(&pam).filter(|l| l.contains("pam_faillock") || l.contains("pam_tally")).find_map(deny).or_else(|| lines(&conf).find(|l| l.starts_with("deny")).and_then(deny)).unwrap_or(if locks { 3 } else { 0 });
+            c.is("host.no-lockout", !locks || tries == 0 || tries > 10, "/etc/pam.d", |f| f.param("value", 10).evidence(format!("deny = {}", if locks { tries.to_string() } else { "-".into() })));
             c.is("host.su-open", !lines(&read(root, "/etc/pam.d/su")).any(|l| l.contains("pam_wheel")), "/etc/pam.d/su", |f| f);
             let quality = with_parts(root, "/etc/security/pwquality.conf", "/etc/security/pwquality.conf.d");
             let min = |t: &str| t.split("minlen").nth(1).and_then(|r| r.trim_start_matches([' ', '=', '\t']).split(|c: char| !c.is_ascii_digit()).next()?.parse::<i64>().ok());
             let asked = lines(&pam).find(|l| l.contains("pwquality") || l.contains("cracklib"));
             let n = asked.and_then(min).or_else(|| lines(&quality).find(|l| l.starts_with("minlen")).and_then(min)).unwrap_or(if asked.is_some() { 8 } else { 0 });
             c.is("host.password-short", n < 8, "/etc/security/pwquality.conf", |f| f.param("value", n));
+            // Letters, digits and signs each asked for (a credit below 0), or at least three kinds together.
+            let all = format!("{}\n{quality}", asked.unwrap_or(""));
+            let value = |k: &str| all.split(k).nth(1).and_then(|r| { let r = r.trim_start_matches([' ', '=', '\t']); r.split(|c: char| !(c.is_ascii_digit() || c == '-')).next()?.parse::<i64>().ok() });
+            let all = lines(&all).collect::<Vec<_>>().join("\n");
+            let missing: Vec<&str> = [("dcredit", &["dcredit"][..]), ("ocredit", &["ocredit"]), ("lcredit, ucredit", &["lcredit", "ucredit"])].iter().filter(|(_, k)| !k.iter().any(|k| all.contains(k) && value(k).is_some_and(|v| v < 0))).map(|x| x.0).collect();
+            let kinds = all.contains("minclass") && value("minclass").is_some_and(|v| v >= 3);
+            c.is("host.password-complex", asked.is_none() || !kinds && !missing.is_empty(), "/etc/security/pwquality.conf", |f| f.param("list", missing.join(", ")).evidence(format!("minclass, {}: -", missing.join(", "))));
         }
         let profile = with_parts(root, "/etc/profile", "/etc/profile.d") + &read(root, "/etc/bash.bashrc") + &read(root, "/etc/bashrc");
         if !profile.is_empty() {
-            c.is("host.no-timeout", !lines(&profile).any(|l| l.contains("TMOUT=") && !l.contains("TMOUT=0")), "/etc/profile", |f| f);
+            let idle = lines(&profile).filter_map(|l| l.split("TMOUT=").nth(1)?.trim_start_matches(['"', '\'']).split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok()).last();
+            c.is("host.no-timeout", !idle.is_some_and(|s| s > 0 && s <= 600), "/etc/profile", |f| f.evidence(format!("TMOUT = {}", idle.map_or("-".into(), |s| s.to_string()))));
             let defs = read(root, "/etc/login.defs");
             let mask = lines(&defs).filter(|l| l.starts_with("UMASK")).chain(lines(&profile).filter(|l| l.starts_with("umask"))).filter_map(|l| l.split_whitespace().nth(1)).last();
             c.is("host.umask", mask.and_then(|m| u32::from_str_radix(m, 8).ok()).is_some_and(|m| m & 0o022 != 0o022), "/etc/login.defs", |f| f.param("value", mask.unwrap_or("")));
-            let dot = lines(&profile).find(|l| l.contains("PATH=") && (l.contains("=.:") || l.contains(":.:") || l.contains("::") || l.ends_with(":.") || l.ends_with(":.\"")));
+            let own: String = [".profile", ".bash_profile", ".bashrc", ".cshrc"].iter().map(|f| read(root, &format!("/root/{f}")) + "\n").collect();
+            let dot = lines(&profile).chain(lines(&own)).find(|l| l.contains("PATH=") && (l.contains("=.:") || l.contains(":.:") || l.contains("::") || l.ends_with(":.") || l.ends_with(":.\"")));
             c.is("host.path-dot", dot.is_some(), "/etc/profile", |f| f.evidence(dot.unwrap_or("")));
         }
         c.looked.insert("host.rhosts");
@@ -437,6 +500,9 @@ mod linux {
         let end = linux_end(&id, &version);
         c.is("host.os-eol", end.is_some_and(ended), &name, |f| f.param("name", &name).param("date", end.unwrap_or("")));
         files::look(Path::new("/"), c);
+        super::super::unix::look(Path::new("/"), c);
+        super::super::unix::processes(&run("ps", &["-eo", "user=,args="], 10).unwrap_or_default(), c);
+        server_files(job, c);
         modes(c);
         if std::fs::read("/etc/shadow").is_err() { c.skipped.push(("needs-admin", "/etc/shadow, /etc/sudoers".into())) }
         for (n, want, fine) in [("kernel.randomize_va_space", "2", &["2"][..]), ("net.ipv4.tcp_syncookies", "1", &["1"]), ("net.ipv4.conf.all.accept_redirects", "0", &["0"]), ("net.ipv4.conf.all.accept_source_route", "0", &["0"]), ("kernel.kptr_restrict", "1", &["1", "2"]), ("kernel.dmesg_restrict", "1", &["1"]), ("fs.protected_symlinks", "1", &["1"]), ("fs.suid_dumpable", "0", &["0", "2"]), ("kernel.yama.ptrace_scope", "1", &["1", "2", "3"])] {
@@ -453,6 +519,7 @@ mod linux {
         let mac = Path::new("/sys/fs/selinux/enforce").exists() && std::fs::read_to_string("/sys/fs/selinux/enforce").is_ok_and(|t| t.trim() == "1") || std::fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|t| t.trim() == "Y");
         c.is("host.mac-off", !mac, "Linux", |f| f);
         c.is("host.time-sync", !["systemd-timesyncd", "chronyd", "chrony", "ntpd", "ntp"].iter().any(|u| active(u)), "Linux", |f| f);
+        c.is("host.no-audit", !active("auditd"), "Linux", |f| f);
         c.is("host.no-logging", !["rsyslog", "syslog-ng", "systemd-journald"].iter().any(|u| active(u)), "Linux", |f| f);
         let running = run("systemctl", &["list-units", "--type=service,socket", "--state=running,listening", "--no-legend", "--plain"], 10).unwrap_or_default();
         c.looked.insert("host.service-risky");
@@ -475,19 +542,18 @@ mod linux {
     /// Files, the most they may allow, and links followed.
     fn modes(c: &mut Checks) {
         c.looked.insert("host.file-mode");
-        let mut one = |p: &str, most: u32, root: bool| {
+        let mut one = |p: &str, most: u32| {
             let Ok(m) = std::fs::metadata(p) else { return };
             let mode = m.mode() & 0o7777;
-            if mode & !most != 0 || (root && m.uid() != 0) { c.found.push(Finding::of("host.file-mode", p).param("name", p).param("mode", format!("{mode:04o}")).param("want", format!("{most:04o}")).evidence(format!("mode {mode:04o}, uid {}", m.uid()))) }
+            if mode & !most != 0 || m.uid() != 0 { c.found.push(Finding::of("host.file-mode", p).param("name", p).param("mode", format!("{mode:04o}")).param("want", format!("{most:04o}")).evidence(format!("mode {mode:04o}, uid {}", m.uid()))) }
         };
-        for (p, most) in [("/etc/passwd", 0o644), ("/etc/shadow", 0o640), ("/etc/gshadow", 0o640), ("/etc/group", 0o644), ("/etc/hosts", 0o644), ("/etc/services", 0o644), ("/etc/inetd.conf", 0o600), ("/etc/xinetd.conf", 0o600), ("/etc/rsyslog.conf", 0o640 | 0o004), ("/etc/syslog.conf", 0o644), ("/etc/hosts.lpd", 0o600), ("/etc/crontab", 0o644), ("/etc/cron.allow", 0o640), ("/etc/cron.deny", 0o640), ("/etc/ssh/sshd_config", 0o644), ("/etc/sudoers", 0o440), ("/etc/ftpusers", 0o640 | 0o004), ("/root", 0o750), ("/etc/profile", 0o755), ("/var/log", 0o775)] { one(p, most, true) }
-        for d in ["/etc/ssh", "/etc/systemd/system", "/etc/init.d", "/etc/cron.d", "/etc/profile.d"] {
+        for (p, most) in [("/etc/passwd", 0o644), ("/etc/shadow", 0o400), ("/etc/gshadow", 0o640), ("/etc/group", 0o644), ("/etc/hosts", 0o644), ("/etc/services", 0o644), ("/etc/inetd.conf", 0o600), ("/etc/xinetd.conf", 0o600), ("/etc/rsyslog.conf", 0o640), ("/etc/syslog.conf", 0o640), ("/etc/exports", 0o644), ("/etc/hosts.lpd", 0o600), ("/etc/crontab", 0o640), ("/etc/at.allow", 0o640), ("/etc/at.deny", 0o640), ("/etc/cron.allow", 0o640), ("/etc/cron.deny", 0o640), ("/etc/ssh/sshd_config", 0o644), ("/etc/sudoers", 0o640), ("/etc/ftpusers", 0o640), ("/root", 0o750), ("/etc/profile", 0o755), ("/var/log", 0o775)] { one(p, most) }
+        for d in ["/etc/ssh", "/etc/systemd/system", "/etc/init.d", "/etc/profile.d"] {
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
                 let p = e.path().to_string_lossy().into_owned();
-                if e.path().is_file() { one(&p, if p.ends_with("_key") { 0o640 } else { 0o755 }, true) }
+                if e.path().is_file() { one(&p, if p.ends_with("_key") { 0o640 } else { 0o755 }) }
             }
         }
-        for e in std::fs::read_dir("/home").into_iter().flatten().flatten() { one(&e.path().to_string_lossy(), 0o755, false) }
         c.looked.extend(["host.suid-unusual", "host.world-writable", "host.no-owner"]);
         let known = ["su", "sudo", "sudoedit", "passwd", "chsh", "chfn", "chage", "gpasswd", "newgrp", "mount", "umount", "ping", "ping6", "pkexec", "fusermount", "fusermount3", "crontab", "at", "ssh-keysign", "dbus-daemon-launch-helper", "polkit-agent-helper-1", "unix_chkpwd", "pam_timestamp_check", "snap-confine", "pppd", "Xorg.wrap", "vmware-user-suid-wrapper", "expiry", "wall", "write", "bsd-write", "ssh-agent", "locate", "plocate", "utempter", "pam_extrausers_chkpwd", "mount.nfs", "mount.cifs", "ntfs-3g", "chrome-sandbox", "newuidmap", "newgidmap", "userhelper", "usernetctl", "cockpit-session", "VBoxNetAdpCtl", "lockdev", "postdrop", "postqueue", "doas"];
         let find = |more: &[&str]| run("find", &[&["/usr", "/etc", "/opt", "/bin", "/sbin", "/var/lib", "/srv", "-xdev"], more].concat(), 60).unwrap_or_default();
@@ -496,31 +562,24 @@ mod linux {
         for p in find(&["(", "-nouser", "-o", "-nogroup", ")"]).lines().take(20) { c.found.push(Finding::of("host.no-owner", p).param("name", p)) }
     }
     fn packages(c: &mut Checks, id: &str, version: &str) {
-        let major = version.split('.').next().unwrap_or("");
-        let mut add = |eco: String, name: &str, v: &str| c.packages.push(Package { ecosystem: eco, name: name.into(), version: v.into(), file: id.into() });
+        use super::super::image::{apk, ecosystem};
+        let Some(eco) = ecosystem(id, version) else { c.skipped.push(("no-package-data", id.into())); return };
+        let mut add = |name: &str, v: &str| c.packages.push(Package { ecosystem: eco.clone(), name: name.into(), version: v.into(), file: id.into() });
         match id {
             "ubuntu" | "debian" => {
-                let eco = if id == "debian" { format!("Debian:{major}") } else if version.ends_with(".04") && major.parse::<u32>().is_ok_and(|m| m % 2 == 0) { format!("Ubuntu:{version}:LTS") } else { format!("Ubuntu:{version}") };
                 for l in run("dpkg-query", &["-W", "-f=${db:Status-Status}\t${source:Package}\t${source:Version}\n"], 30).unwrap_or_default().lines() {
-                    if let [ "installed", n, v] = l.split('\t').collect::<Vec<_>>()[..] { add(eco.clone(), n, v) }
+                    if let [ "installed", n, v] = l.split('\t').collect::<Vec<_>>()[..] { add(n, v) }
                 }
             }
-            "alpine" => {
-                let eco = format!("Alpine:v{}", version.split('.').take(2).collect::<Vec<_>>().join("."));
-                let text = std::fs::read_to_string("/lib/apk/db/installed").unwrap_or_default();
-                for block in text.split("\n\n") {
-                    let get = |k: &str| block.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("");
-                    let origin = if get("o:").is_empty() { get("P:") } else { get("o:") };
-                    if !origin.is_empty() { add(eco.clone(), origin, get("V:")) }
-                }
+            "alpine" | "wolfi" | "chainguard" => {
+                let text = std::fs::read_to_string("/lib/apk/db/installed").or_else(|_| std::fs::read_to_string("/usr/lib/apk/db/installed")).unwrap_or_default();
+                for (n, v) in apk(&text) { add(&n, &v) }
             }
-            "rocky" | "almalinux" => {
-                let eco = if id == "rocky" { format!("Rocky Linux:{major}") } else { format!("AlmaLinux:{major}") };
+            _ => {
                 for l in run("rpm", &["-qa", "--qf", "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n"], 30).unwrap_or_default().lines() {
-                    if let Some((n, v)) = l.split_once('\t') { add(eco.clone(), n, v.trim_start_matches("0:")) }
+                    if let Some((n, v)) = l.split_once('\t') { add(n, v.trim_start_matches("0:")) }
                 }
             }
-            _ => c.skipped.push(("no-package-data", id.into())),
         }
         c.packages.sort();
         c.packages.dedup();
@@ -549,6 +608,9 @@ mod mac {
         c.is("host.guest-on", read("/Library/Preferences/com.apple.loginwindow", "GuestEnabled") == "1", "macOS", |f| f);
         job.step("accounts", 1, 4);
         files::look(std::path::Path::new("/"), c);
+        super::super::unix::look(std::path::Path::new("/"), c);
+        super::super::unix::processes(&run("ps", &["-axo", "user=,args="], 10).unwrap_or_default(), c);
+        server_files(job, c);
         c.looked.insert("host.listen-risky");
         for l in run("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"], 15).unwrap_or_default().lines() {
             let Some(at) = l.split_whitespace().nth(8) else { continue };
@@ -588,7 +650,7 @@ mod tests {
         let mut c = Checks::default();
         files::look(d.path(), &mut c);
         let got: BTreeSet<&str> = c.found.iter().map(|f| f.rule.as_str()).collect();
-        for r in ["host.uid0", "host.uid-twice", "host.gid-missing", "host.hash-weak", "host.system-shell", "host.user-no-password", "host.ssh-root", "host.ssh-empty", "host.ssh-password", "host.sudo-nopasswd", "host.no-lockout", "host.su-open", "host.password-short", "host.no-timeout", "host.umask", "host.path-dot", "host.rhosts", "host.nfs-open", "host.no-notice"] { assert!(got.contains(r), "{r}") }
+        for r in ["host.uid0", "host.uid-twice", "host.gid-missing", "host.hash-weak", "host.system-shell", "host.user-no-password", "host.ssh-root", "host.ssh-empty", "host.ssh-password", "host.sudo-nopasswd", "host.no-lockout", "host.su-open", "host.password-short", "host.password-complex", "host.no-timeout", "host.umask", "host.path-dot", "host.rhosts", "host.nfs-open", "host.no-notice"] { assert!(got.contains(r), "{r}") }
 
         let d = tempfile::tempdir().unwrap();
         let put = |p: &str, t: &str| {
@@ -601,8 +663,8 @@ mod tests {
         put("etc/shadow", "root:$6$abc:1\ndaemon:*:1\n");
         put("etc/ssh/sshd_config.d/a.conf", "PasswordAuthentication no\n");
         put("etc/ssh/sshd_config", "PermitRootLogin no\nPasswordAuthentication yes\n");
-        put("etc/pam.d/common-auth", "auth required pam_faillock.so\n");
-        put("etc/pam.d/common-password", "password requisite pam_pwquality.so minlen=10\n");
+        put("etc/pam.d/common-auth", "auth required pam_faillock.so deny=5\n");
+        put("etc/pam.d/common-password", "password requisite pam_pwquality.so minlen=10 minclass=3\n");
         put("etc/pam.d/su", "auth required pam_wheel.so\n");
         put("etc/profile", "umask 027\nTMOUT=600\nPATH=/bin:/usr/bin\n");
         put("etc/issue.net", "Authorized use only.\n");

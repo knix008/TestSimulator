@@ -1,27 +1,31 @@
-kisa-webserver|kr|web,source|주요정보통신기반시설 점검 항목 — 웹 서비스|Critical infrastructure checks (KISA) - web server|2026|https://www.kisa.or.kr/2060204
-WEB-01|Default 관리자 계정명 변경|Default administrator name changed|
-WEB-02|취약한 비밀번호 사용 제한|No weak passwords|
-WEB-03|비밀번호 파일 권한 관리|Mode of password files|web.exposed-env
-WEB-04|웹 서비스 디렉터리 리스팅 방지 설정|No directory listing|CWE-548
-WEB-05|지정하지 않은 CGI/ISAPI 실행 제한|Only chosen CGI/ISAPI|
-WEB-06|웹 서비스 상위 디렉터리 접근 제한 설정|No access to parent folders|web.traversal
-WEB-07|웹 서비스 경로 내 불필요한 파일 제거|Needless files removed|web.exposed-*
-WEB-08|웹 서비스 파일 업로드 및 다운로드 용량 제한|Upload and download limits|
-WEB-09|웹 서비스 프로세스 권한 제한|Least privilege for the process|conf.docker-root
-WEB-10|불필요한 프록시 설정 제한|No needless proxy|
-WEB-11|웹 서비스 경로 설정|Document root|
-WEB-12|웹 서비스 링크 사용 금지|No symbolic links|
-WEB-13|웹 서비스 설정 파일 노출 제한|Settings files not exposed|web.exposed-env,web.exposed-repo
-WEB-14|웹 서비스 경로 내 파일의 접근 통제|File permissions|
-WEB-15|웹 서비스의 불필요한 스크립트 매핑 제거|Needless script mappings removed|
-WEB-16|웹 서비스 헤더 정보 노출 제한|Server header hidden|web.version-shown
-WEB-17|웹 서비스 가상 디렉터리 삭제|Virtual folders removed|
-WEB-18|웹 서비스 WebDAV 비활성화|WebDAV off|
-WEB-19|웹 서비스 SSI(Server Side Includes) 사용 제한|SSI restricted|
-WEB-20|SSL/TLS 활성화|SSL/TLS on|web.no-https,tls.*,conf.nginx-tls
-WEB-21|HTTP 리디렉션|HTTP redirected to HTTPS|web.no-redirect
-WEB-22|에러 페이지 관리|Error pages|web.error-shown
-WEB-23|LDAP 알고리즘 적절하게 구성|LDAP algorithm|
-WEB-24|별도의 업로드 경로 사용 및 권한 설정|Separate upload folder|
-WEB-25|주기적 보안 패치 및 벤더 권고 사항 적용|Security patches|vuln.service,vuln.package
-WEB-26|로그 디렉터리 및 파일 권한 설정|Mode of log files|
+kisa-webserver|kr|host,web,source|주요정보통신기반시설 점검 항목 — 웹 서버|Critical infrastructure checks (KISA) - Web server|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+WEB-01|Default 관리자 계정명 변경|Default administrator name changed|conf.web-admin-name|high
+WEB-02|취약한 비밀번호 사용 제한|No weak passwords|conf.web-admin-password|high
+WEB-03|비밀번호 파일 권한 관리|Mode of password files|host.web-password-file,web.exposed-env,host.key-readable|high
+#서비스 관리|Services
+WEB-04|웹 서비스 디렉터리 리스팅 방지 설정|No directory listing|CWE-548,conf.web-listing|high
+WEB-05|지정하지 않은 CGI/ISAPI 실행 제한|Only chosen CGI/ISAPI|conf.web-cgi|high
+WEB-06|웹 서비스 상위 디렉터리 접근 제한 설정|No access to parent folders|web.traversal|high
+WEB-07|웹 서비스 경로 내 불필요한 파일 제거|Needless files removed|conf.web-virtual,web.exposed-*|medium
+WEB-08|웹 서비스 파일 업로드 및 다운로드 용량 제한|Upload and download limits|conf.web-body-limit|low
+WEB-09|웹 서비스 프로세스 권한 제한|Least privilege for the process|conf.docker-root,host.web-as-admin,conf.web-user|high
+WEB-10|불필요한 프록시 설정 제한|No needless proxy|conf.web-proxy,net.proxy-open|high
+WEB-11|웹 서비스 경로 설정|Document root|conf.web-root|medium
+WEB-12|웹 서비스 링크 사용 금지|No symbolic links|conf.web-links|medium
+WEB-13|웹 서비스 설정 파일 노출 제한|Settings files not exposed|web.exposed-env,web.exposed-repo,web.source-map|high
+WEB-14|웹 서비스 경로 내 파일의 접근 통제|File permissions|host.world-writable,host.no-owner,conf.web-upload|high
+WEB-15|웹 서비스의 불필요한 스크립트 매핑 제거|Needless script mappings removed|conf.web-mapping|high
+WEB-16|웹 서비스 헤더 정보 노출 제한|Server header hidden|web.version-shown,conf.web-version|medium
+WEB-17|웹 서비스 가상 디렉토리 삭제|Virtual folders removed|conf.web-virtual|medium
+WEB-18|웹 서비스 WebDAV 비활성화|WebDAV off|conf.web-dav,web.methods|high
+#보안 설정|Security settings
+WEB-19|웹 서비스 SSI(Server Side Includes) 사용 제한|SSI restricted|conf.web-ssi,web.ssi-injection|medium
+WEB-20|SSL/TLS 활성화|SSL/TLS on|web.no-https,tls.*,conf.nginx-tls,conf.web-tls|high
+WEB-21|HTTP 리디렉션|HTTP redirected to HTTPS|web.no-redirect|medium
+WEB-22|에러 페이지 관리|Error pages|web.error-shown,conf.web-debug|low
+WEB-23|LDAP 알고리즘 적절하게 구성|LDAP algorithm|conf.web-ldap|medium
+#패치 및 로그 관리|Patches and logs
+WEB-24|별도의 업로드 경로 사용 및 권한 설정|Separate upload folder|conf.web-upload,web.upload-form|medium
+WEB-25|주기적 보안 패치 및 벤더 권고사항 적용|Security patches|vuln.service,vuln.package,vuln.software|high
+WEB-26|로그 디렉터리 및 파일 권한 설정|Mode of log files|host.file-mode@/var/log/|medium

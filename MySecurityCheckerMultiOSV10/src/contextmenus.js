@@ -28,6 +28,7 @@ export function installContextMenus(app) {
     if (row) return act.targetItems(targetOf(Number(row.dataset.targetRow)));
     const choice = id === 'animation' || id === 'transition' ? [{ label: L('이것으로 쓰기', 'Use this one'), icon: 'check', checked: s[id] === value, run: () => app.start(el) }, 'sep'] : [];
     const own = {
+      project: items(['newProject', 'openProject', 'recentProjects', null, 'saveProject', 'saveProjectAs', 'versions', null, 'projectSettings']),
       state: items(['scanAll', 'results', 'compliance']),
       targets: [...act.newTargetItems(), 'sep', ...items(['scanHost', 'scanAll'])],
       background: [{ label: L('다른 배경으로', 'Another background'), icon: 'dice', run: press('shuffle') }, { label: s.backgroundKind === 'animated' ? L('배경 멈추기', 'Stop the background') : L('배경 움직이기', 'Move the background'), icon: s.backgroundKind === 'animated' ? 'pause' : 'play', run: press('still') }],
@@ -59,7 +60,7 @@ export function installContextMenus(app) {
     let list;
     if (target.closest('#start-page')) list = startMenu(target);
     else if (app.showStart()) list = items(['newTarget', 'scanHost', null, 'settings', 'about']);
-    else if (target.closest('#left-pane')) list = [...leftMenu(target), 'sep', ...items(['leftPanel'])];
+    else if (target.closest('#left-pane')) list = target.closest('.project-line') ? items(['projectSettings', null, 'saveProject', 'saveProjectAs', 'versions', 'revertProject']) : [...leftMenu(target), 'sep', ...items(['leftPanel'])];
     else if (target.closest('#side-pane, #bottom-pane')) list = panelMenu(target, items);
     else if (target.closest('#rail')) list = [...items(['dashboard', 'results', 'compliance', 'assets', 'rules', 'data']), 'sep', ...panels()];
     else if (target.closest('.module')) list = middleMenu(target);

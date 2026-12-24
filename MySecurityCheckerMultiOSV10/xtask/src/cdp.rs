@@ -161,6 +161,7 @@ impl Page {
     pub fn goto_app(&mut self, url: &str) -> Result<()> {
         self.send("Page.navigate", json!({ "url": url }))?;
         self.wait_for("document.readyState === 'complete' && window.__mysecuritychecker && window.__mysecuritycheckerBooted && document.querySelector('#menubar .menubar-item')", 15000)
+            .map_err(|e| { let at = self.eval("return `${location.href} ${document.readyState} booted: ${Boolean(window.__mysecuritycheckerBooted)} ${document.body?.innerText.slice(0, 300)}`;"); anyhow!("{e:#} — at {at:?}") })
     }
 }
 
@@ -173,6 +174,9 @@ pub struct Browser {
 impl Browser {
     pub fn launch(width: u32, height: u32) -> Result<(Browser, Page)> {
         let exe = BROWSERS.iter().find(|p| Path::new(p).exists()).ok_or_else(|| anyhow!("Edge or Chrome is needed"))?;
+        // One at a time: two must not find the same port free.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let port = util::free_port(9500 + (std::process::id() % 300) as u16)?;
         let profile = util::temp_dir("mysecuritychecker-browser")?;
         let child = util::command(exe)

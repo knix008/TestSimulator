@@ -23,7 +23,7 @@ pub fn usual(port: u16) -> &'static str {
         21 => "ftp", 22 => "ssh", 23 => "telnet", 25 | 465 | 587 => "smtp", 53 => "dns", 80 | 8000 | 8008 | 8080 | 8888 => "http", 110 | 995 => "pop3", 111 => "rpcbind",
         135 => "msrpc", 139 => "netbios", 143 | 993 => "imap", 161 => "snmp", 389 | 636 => "ldap", 443 | 8443 => "https", 445 => "smb", 512..=514 => "rsh", 548 => "afp", 554 => "rtsp", 631 => "ipp", 873 => "rsync",
         1433 => "mssql", 1521 => "oracle", 1883 | 8883 => "mqtt", 2049 => "nfs", 2375 | 2376 => "docker", 2379 | 2380 => "etcd", 3306 => "mysql", 3389 => "rdp", 5432 => "postgresql", 5601 => "kibana", 5672 => "amqp",
-        5900..=5903 => "vnc", 5984 => "couchdb", 5985 | 5986 => "winrm", 6379 => "redis", 6443 => "kubernetes", 9042 => "cassandra", 9200 => "elasticsearch", 9092 => "kafka", 10250 | 10255 => "kubelet", 11211 => "memcached", 27017 => "mongodb", 50000 => "db2",
+        5900..=5903 => "vnc", 5984 => "couchdb", 5985 | 5986 => "winrm", 6379 => "redis", 6443 => "kubernetes", 9042 => "cassandra", 9200 => "elasticsearch", 9092 => "kafka", 10250 | 10255 => "kubelet", 102 => "s7", 502 => "modbus", 1080 => "socks", 2181 => "zookeeper", 5005 => "jdwp", 5555 => "adb", 6000 => "x11", 8009 => "ajp", 44818 => "enip", 11211 => "memcached", 27017 => "mongodb", 50000 => "db2",
         _ => "",
     }
 }
@@ -42,11 +42,11 @@ pub fn products(text: &str) -> Vec<(String, String)> {
     p.captures_iter(text).map(|c| (c[1].to_lowercase(), c[2].to_string())).collect()
 }
 
-fn clean(b: &[u8]) -> String {
+pub fn clean(b: &[u8]) -> String {
     crate::util::clip(&String::from_utf8_lossy(b).chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect::<String>().replace('\u{fffd}', "").trim().to_string(), 300)
 }
 /// Sends (nothing: only listens) and reads until quiet.
-fn ask(to: SocketAddr, text: &[u8], wait: Duration, most: usize) -> Vec<u8> {
+pub fn ask(to: SocketAddr, text: &[u8], wait: Duration, most: usize) -> Vec<u8> {
     let Some(mut s) = dial(to, wait) else { return vec![] };
     if !text.is_empty() && s.write_all(text).is_err() { return vec![] }
     let mut b = vec![0u8; most];
@@ -56,7 +56,7 @@ fn ask(to: SocketAddr, text: &[u8], wait: Duration, most: usize) -> Vec<u8> {
     b
 }
 /// A conversation line by line.
-fn talk(to: SocketAddr, lines: &[&str], wait: Duration) -> Vec<String> {
+pub fn talk(to: SocketAddr, lines: &[&str], wait: Duration) -> Vec<String> {
     let mut out = Vec::new();
     let Some(mut s) = dial(to, wait) else { return out };
     let read = |s: &mut std::net::TcpStream| {
@@ -105,7 +105,10 @@ pub fn identify(to: SocketAddr, host: &str, wait: Duration) -> Service {
         s.banner = t;
         return s;
     }
-    if !(web || secure) { return s }
+    if !(web || secure) {
+        s.products.extend(super::probes_more::version(to, &s.name, wait));
+        return s;
+    }
     let request = format!("GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {}\r\nAccept: */*\r\nConnection: close\r\n\r\n", crate::http::AGENT);
     let mut answer = if secure { vec![] } else { ask(to, request.as_bytes(), wait, 65536) };
     let refused_plain = String::from_utf8_lossy(&answer).to_lowercase();
@@ -211,6 +214,7 @@ pub fn check(to: SocketAddr, host: &str, place: &str, s: &Service, active: bool,
         }
         _ => {}
     }
+    out.extend(super::probes_more::check(to, host, place, s, active, wait, &get));
     out
 }
 fn line_with(text: &str, what: &str) -> String {
@@ -323,7 +327,7 @@ pub fn snmp_public(to: SocketAddr, wait: Duration) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::net::TcpListener;
 
@@ -341,6 +345,7 @@ mod tests {
                         if (i > 0 || !first) && c.read(&mut b).unwrap_or(0) == 0 { return }
                         if c.write_all(a).is_err() { return }
                     }
+                    let _ = c.shutdown(std::net::Shutdown::Write);
                     let _ = c.read(&mut b);
                 });
             }
@@ -384,6 +389,17 @@ mod tests {
         assert_eq!(run(false, rdp(vec![2, 0, 8, 0, 0, 0, 0, 0]), "rdp", false), ["net.rdp", "net.rdp-no-nla"]);
         assert_eq!(run(false, rdp(vec![3, 0, 8, 0, 5, 0, 0, 0]), "rdp", false), ["net.rdp"]);
         assert_eq!(run(false, vec![vec![0x20, 2, 0, 0]], "mqtt", true).len(), 0, "only at its own port");
+        let ok = |b: &str| vec![format!("HTTP/1.1 200 OK\r\n\r\n{b}").into_bytes()];
+        assert_eq!(run(false, ok("{\"kind\":\"PodList\"}"), "kubelet", false), ["net.kubelet-open"]);
+        assert_eq!(run(false, ok("{\"header\":{\"cluster_id\":\"1\"}}"), "etcd", false), ["net.etcd-open"]);
+        assert_eq!(run(false, ok("[\"_users\",\"shop\"]"), "couchdb", false), ["net.couchdb-open"]);
+        assert_eq!(run(false, vec![b"....databases\x00....".to_vec()], "mongodb", true), ["net.mongodb-open"]);
+        assert!(run(false, vec![b"..databases\x00..errmsg\x00".to_vec()], "mongodb", true).is_empty());
+        assert!(run(false, vec![b"....databases\x00....".to_vec()], "mongodb", false).is_empty(), "active tests only");
+        assert_eq!(run(true, vec![b"@RSYNCD: 31.0\n".to_vec(), b"backup  All of it\n@RSYNCD: EXIT\n".to_vec()], "rsync", false), ["net.rsync-open"]);
+        assert_eq!((run(true, vec![vec![0xff, 0xfd, 1]], "telnet", false), run(false, vec![], "rsh", false)), (vec!["net.telnet".to_string()], vec!["net.rsh".to_string()]));
+        let s = identify(fake(false, ok("{\"cluster_name\":\"c\",\"version\":{\"number\":\"7.1.0\",\"lucene_version\":\"8\"}}")), "localhost", W);
+        assert_eq!((s.name.as_str(), s.products.last().cloned()), ("elasticsearch", Some(("elasticsearch".into(), "7.1.0".into()))));
         let mut smb = vec![0, 0, 0, 60, 0xff, b'S', b'M', b'B', 0x72, 0, 0, 0, 0];
         smb.resize(36, 0);
         smb.extend([17, 0, 0, 0, 0]);

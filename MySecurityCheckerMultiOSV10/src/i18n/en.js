@@ -5,7 +5,7 @@ export default {
   'action.shuffleBackground': 'Shuffle background',
   'window.minimize': 'Minimize', 'window.maximize': 'Maximize', 'window.close': 'Close',
   'tip.resize': 'Drag to resize the window', 'tip.userGuide': "Opens the user's guide in a new window",
-  'start.tagline': 'Finds weaknesses in computers, networks, web sites and source code', 'start.actions': 'Quick actions', 'start.recentCard': 'Recent',
+  'start.tagline': 'Finds weaknesses in computers, networks, web sites, source code, databases and clouds', 'start.actions': 'Quick actions', 'start.recentCard': 'Recent',
   'start.recent': 'Recent files', 'start.settings': 'Start page settings', 'start.arrange': 'Auto arrange', 'start.arrangeTip': 'Puts the cards back where they started',
   'start.moveCard': 'Drag to move the card', 'start.resizeCard': 'Drag to resize (double-click fits the content)', 'start.tipShortcuts': 'Every keyboard shortcut',
   'start.tipLanguage': 'Switch the display language', 'start.tipSettings': 'Checks, AI and appearance',

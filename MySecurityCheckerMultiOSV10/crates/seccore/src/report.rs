@@ -1,4 +1,4 @@
-//! Reports of a scan: HTML (also what is printed), Markdown, CSV, JSON and SARIF.
+//! Reports of a scan: HTML (also what is printed), Markdown, CSV, JSON, SARIF and CycloneDX.
 use crate::catalog::{self, words};
 use crate::engine::Engine;
 use crate::error::{err, Result};
@@ -45,7 +45,7 @@ impl Data {
         match s {
             Severity::Critical => self.t("심각", "Critical"),
             Severity::High => self.t("높음", "High"),
-            Severity::Medium => self.t("중간", "Medium"),
+            Severity::Medium => self.t("보통", "Medium"),
             Severity::Low => self.t("낮음", "Low"),
             Severity::Info => self.t("정보", "Info"),
         }
@@ -53,10 +53,10 @@ impl Data {
     fn state(&self, s: &str) -> &'static str {
         match s {
             "confirmed" => self.t("확인됨", "Confirmed"),
-            "false" => self.t("오탐", "False positive"),
-            "accepted" => self.t("위험 수용", "Accepted risk"),
+            "false" => self.t("오탐", "False alarm"),
+            "accepted" => self.t("위험 수용", "Accepted"),
             "fixed" => self.t("조치 완료", "Fixed"),
-            _ => self.t("미조치", "Open"),
+            _ => self.t("미확인", "Open"),
         }
     }
     fn asset_kind(&self, k: &str) -> &'static str {
@@ -70,6 +70,8 @@ impl Data {
             "host" => self.t("장비", "Device"),
             "port" => self.t("포트", "Port"),
             "site" => self.t("사이트", "Site"),
+            "database" => self.t("데이터베이스", "Database"),
+            "cloud" => self.t("클라우드 자원", "Cloud resource"),
             _ => self.t("페이지", "Page"),
         }
     }
@@ -77,18 +79,13 @@ impl Data {
         match s {
             "fail" => self.t("취약", "Fail"),
             "pass" => self.t("발견 없음", "Nothing found"),
-            "manual" => self.t("직접 확인", "Check by hand"),
-            "na" => self.t("해당 없음", "Not applicable"),
+            "manual" => self.t("사람이 확인", "For people"),
             _ => self.t("점검 안 함", "Not checked"),
         }
     }
-    /// The result of a requirement; a person's answer says that it is one, with its note.
-    fn word(&self, c: &Value) -> String {
-        let st = c["state"].as_str().unwrap_or("");
-        if c["answer"].is_null() || c["own"] == c["state"] { return self.verdict(st).into() }
-        let v = if st == "pass" { self.t("적합", "Met") } else { self.verdict(st) };
-        let note = c["answer"]["note"].as_str().unwrap_or("");
-        format!("{v} ({}){}", self.t("사람이 확인", "by a person"), if note.is_empty() { String::new() } else { format!("<br>{}", escape(note)) })
+    /// The importance the guide gives a requirement.
+    fn grade(&self, c: &Value) -> &'static str {
+        match c["grade"].as_str() { Some("high") => self.t("상", "High"), Some("medium") => self.t("중", "Medium"), Some("low") => self.t("하", "Low"), _ => "" }
     }
     fn count(&self, s: Severity) -> usize {
         self.findings.iter().filter(|f| f.severity == s && standards::counts(f)).count()
@@ -97,13 +94,13 @@ impl Data {
 
 /// The report's text and the usual ending of its file name.
 pub fn make(engine: &Engine, scan: i64, format: &str, o: &Options) -> Result<(String, &'static str)> {
-    let (scan_row, all, assets, looked, said) = {
-        let s = engine.store();
-        let row = s.scan(scan)?;
-        let said = s.answers(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""))?;
-        (row, s.findings(scan)?, s.assets(scan)?, s.looked(scan)?, said)
-    };
-    let judged = o.standards.iter().filter_map(|id| standards::find(id)).map(|s| standards::judge(s, &all, &looked, &said, o.english)).collect();
+    let (scan_row, all, assets, looked) = { let s = engine.store(); (s.scan(scan)?, s.findings(scan)?, s.assets(scan)?, s.looked(scan)?) };
+    let judged = o.standards.iter().filter_map(|id| standards::find(id)).map(|s| standards::judge(s, &all, &looked, o.english)).collect();
+    if format == "cdx" {
+        // A list of parts without its parts is none: whatever the other choices are.
+        let l: Vec<Finding> = all.into_iter().filter(|f| f.severity >= o.from && (o.closed || standards::counts(f))).collect();
+        return Ok((serde_json::to_string_pretty(&crate::sbom::make(&scan_row, &assets, &l))?, "cdx.json"));
+    }
     let findings = all.into_iter().filter(|f| f.severity >= o.from && (o.closed || standards::counts(f))).collect();
     let d = Data { scan: scan_row, findings, assets: if o.assets { assets } else { vec![] }, standards: judged, english: o.english };
     Ok(match format {
@@ -182,8 +179,12 @@ fn markdown(d: &Data) -> String {
         }
     }
     for s in &d.standards {
-        o.push_str(&format!("## {} ({})\n\n| {} | {} | {} |\n|---|---|---|\n", s["name"].as_str().unwrap_or(""), s["edition"].as_str().unwrap_or(""), d.t("항목", "Item"), d.t("내용", "Requirement"), d.t("결과", "Result")));
-        for c in s["controls"].as_array().into_iter().flatten() { o.push_str(&format!("| {} | {} | {} |\n", c["code"].as_str().unwrap_or(""), c["name"].as_str().unwrap_or(""), d.verdict(c["state"].as_str().unwrap_or("")))) }
+        let all: Vec<&Value> = s["controls"].as_array().into_iter().flatten().collect();
+        let w = |c: &Value, k: &str| safe(c[k].as_str().unwrap_or(""));
+        o.push_str(&format!("## {} ({})\n\n| {} | {} | {} | {} |\n|---|---|---|---|\n", s["name"].as_str().unwrap_or(""), s["edition"].as_str().unwrap_or(""), d.t("항목", "Item"), d.t("내용", "Requirement"), d.t("중요도", "Importance"), d.t("결과", "Result")));
+        for c in all.iter().filter(|c| c["state"] != "manual") { o.push_str(&format!("| {} | {} | {} | {} |\n", w(c, "code"), w(c, "name"), d.grade(c), d.verdict(c["state"].as_str().unwrap_or("")))) }
+        if all.iter().any(|c| c["state"] == "manual") { o.push_str(&format!("\n{}\n\n", d.t("사람이 확인할 항목:", "For people to check:"))) }
+        for c in all.iter().filter(|c| c["state"] == "manual") { o.push_str(&format!("- {} {}\n", w(c, "code"), w(c, "name"))) }
         o.push('\n');
     }
     o
@@ -192,7 +193,7 @@ fn markdown(d: &Data) -> String {
 pub fn escape(t: &str) -> String {
     t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
-const STYLE: &str = "body{font:10.5pt/1.55 'Segoe UI','Malgun Gothic',system-ui,sans-serif;color:#1d2433;margin:24px auto;max-width:900px;padding:0 20px;background:#fff}h1{font-size:20pt;margin:0 0 4px}h2{font-size:14pt;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #25409c;break-after:avoid}h3{font-size:11.5pt;margin:0 0 4px;break-after:avoid}table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:9.5pt}th,td{border:1px solid #cfd6e4;padding:4px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eef2fb}tr{break-inside:avoid}.f{border:1px solid #cfd6e4;border-left:6px solid var(--c);border-radius:4px;padding:9px 12px;margin:0 0 10px;break-inside:avoid-page}.m{color:#56607a;font-size:9pt;overflow-wrap:anywhere}pre{background:#f4f6fb;border:1px solid #dde3ef;border-radius:3px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;font:8.8pt/1.45 Consolas,'D2Coding',monospace;margin:6px 0}.b{display:inline-block;border-radius:3px;background:var(--c);color:#fff;padding:0 7px;font-size:9pt;font-weight:600}.n{display:flex;gap:10px;margin:12px 0}.n div{flex:1;text-align:center;border-top:5px solid var(--c);background:#f6f8fc;padding:8px 4px}.n b{display:block;font-size:18pt;line-height:1.2}p{margin:4px 0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}@media print{body{margin:0;max-width:none;padding:0}}";
+const STYLE: &str = "body{font:10.5pt/1.55 'Segoe UI','Malgun Gothic',system-ui,sans-serif;color:#1d2433;margin:24px auto;max-width:900px;padding:0 20px;background:#fff}h1{font-size:20pt;margin:0 0 4px}h2{font-size:14pt;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #25409c;break-after:avoid}h3{font-size:11.5pt;margin:0 0 4px;break-after:avoid}table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:9.5pt}th,td{border:1px solid #cfd6e4;padding:4px 7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eef2fb;overflow-wrap:normal;word-break:keep-all}tr{break-inside:avoid}.f{border:1px solid #cfd6e4;border-left:6px solid var(--c);border-radius:4px;padding:9px 12px;margin:0 0 10px;break-inside:avoid-page}.m{color:#56607a;font-size:9pt;overflow-wrap:anywhere}pre{background:#f4f6fb;border:1px solid #dde3ef;border-radius:3px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;font:8.8pt/1.45 Consolas,'D2Coding',monospace;margin:6px 0}.b{display:inline-block;border-radius:3px;background:var(--c);color:#fff;padding:0 7px;font-size:9pt;font-weight:600}.n{display:flex;gap:10px;margin:12px 0}.n div{flex:1;text-align:center;border-top:5px solid var(--c);background:#f6f8fc;padding:8px 4px}.n b{display:block;font-size:18pt;line-height:1.2}p{margin:4px 0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}@media print{body{margin:0;max-width:none;padding:0}}";
 fn colour(s: Severity) -> &'static str {
     ["#5b6b8c", "#2b7bbb", "#b26a00", "#d2410f", "#a1123a"][s as usize]
 }
@@ -204,7 +205,7 @@ fn html(d: &Data) -> String {
     let e = |k: &str| escape(d.text(k));
     let title = format!("{} — {}", d.t("보안 검사 보고서", "Security report"), e("name"));
     let mut o = format!("<!DOCTYPE html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>{title}</title><style>{STYLE}</style></head><body>", d.t("ko", "en"));
-    o.push_str(&format!("<h1>{title}</h1><table><tr><th>{}</th><td>{}</td><th>{}</th><td>{}</td></tr><tr><th>{}</th><td>{} ~ {}</td><th>{}</th><td><b>{}</b> / 100</td></tr></table>", d.t("대상", "Target"), if d.text("address").is_empty() { d.t("이 컴퓨터", "This computer").into() } else { e("address") }, d.t("종류", "Kind"), match d.text("kind") { "host" => d.t("PC·서버", "Computer"), "network" => d.t("네트워크", "Network"), "web" => d.t("웹 사이트", "Web site"), _ => d.t("소스·라이브러리", "Source and libraries") }, d.t("검사 시각", "Scanned"), d.time("started"), d.time("ended"), d.t("점수", "Score"), d.scan["score"]));
+    o.push_str(&format!("<h1>{title}</h1><table><tr><th>{}</th><td>{}</td><th>{}</th><td>{}</td></tr><tr><th>{}</th><td>{} ~ {}</td><th>{}</th><td><b>{}</b> / 100</td></tr></table>", d.t("대상", "Target"), if d.text("address").is_empty() { d.t("이 컴퓨터", "This computer").into() } else { e("address") }, d.t("종류", "Kind"), match d.text("kind") { "host" => d.t("PC·서버", "Computer"), "network" => d.t("네트워크", "Network"), "web" => d.t("웹 사이트", "Web site"), "database" => d.t("데이터베이스", "Database"), "cloud" => d.t("클라우드", "Cloud account"), "image" => d.t("컨테이너 이미지", "Container image"), _ => d.t("소스·라이브러리", "Source and libraries") }, d.t("검사 시각", "Scanned"), d.time("started"), d.time("ended"), d.t("점수", "Score"), d.scan["score"]));
     if d.text("state") != "done" { o.push_str(&format!("<p><b>{}</b></p>", d.t("검사가 끝까지 진행되지 않았습니다. 아래 결과는 일부입니다.", "The scan did not run to the end. These results are partial."))) }
     o.push_str("<div class=\"n\">");
     for s in Severity::ALL { o.push_str(&format!("<div style=\"--c:{}\"><b>{}</b>{}</div>", colour(s), d.count(s), d.severity(s))) }
@@ -233,12 +234,24 @@ fn html(d: &Data) -> String {
         o.push_str("</div>");
     }
     for s in &d.standards {
-        o.push_str(&format!("<h2>{} ({})</h2><table><tr><th>{}</th><th>{}</th><th>{}</th></tr>", escape(s["name"].as_str().unwrap_or("")), escape(s["edition"].as_str().unwrap_or("")), d.t("항목", "Item"), d.t("내용", "Requirement"), d.t("결과", "Result")));
-        for c in s["controls"].as_array().into_iter().flatten() {
-            let st = c["state"].as_str().unwrap_or("");
-            o.push_str(&format!("<tr><td>{}</td><td>{}</td><td style=\"white-space:nowrap;{}\">{}</td></tr>", escape(c["code"].as_str().unwrap_or("")), escape(c["name"].as_str().unwrap_or("")), match st { "fail" => "color:#a1123a;font-weight:700", "pass" => "color:#0a7a4b", _ => "color:#56607a" }, d.word(c)));
+        let all: Vec<&Value> = s["controls"].as_array().into_iter().flatten().collect();
+        let w = |c: &Value, k: &str| escape(c[k].as_str().unwrap_or(""));
+        o.push_str(&format!("<h2>{} ({})</h2>", w(s, "name"), w(s, "edition")));
+        // First what was judged, under the guide's own headings; what is left to people is only listed.
+        for people in [false, true] {
+            let rows: Vec<&&Value> = all.iter().filter(|c| (c["state"] == "manual") == people).collect();
+            if rows.is_empty() { continue }
+            if people { o.push_str(&format!("<h3>{}</h3>", d.t("사람이 확인할 항목", "For people to check"))) }
+            o.push_str(&format!("<table><tr><th>{}</th><th>{}</th><th>{}</th>{}</tr>", d.t("항목", "Item"), d.t("내용", "Requirement"), d.t("중요도", "Importance"), if people { String::new() } else { format!("<th>{}</th>", d.t("결과", "Result")) }));
+            let mut part = String::new();
+            for c in rows {
+                if w(c, "part") != part { part = w(c, "part"); if !part.is_empty() { o.push_str(&format!("<tr><th colspan=\"{}\">{part}</th></tr>", if people { 3 } else { 4 })) } }
+                let st = c["state"].as_str().unwrap_or("");
+                let result = if people { String::new() } else { format!("<td style=\"white-space:nowrap;{}\">{}</td>", match st { "fail" => "color:#a1123a;font-weight:700", "pass" => "color:#0a7a4b", _ => "color:#56607a" }, d.verdict(st)) };
+                o.push_str(&format!("<tr><td>{}</td><td>{}</td><td style=\"white-space:nowrap\">{}</td>{result}</tr>", w(c, "code"), w(c, "name"), d.grade(c)));
+            }
+            o.push_str("</table>");
         }
-        o.push_str("</table>");
     }
     let shown: Vec<&Asset> = d.assets.iter().filter(|a| a.kind != "page").take(1000).collect();
     if !shown.is_empty() {

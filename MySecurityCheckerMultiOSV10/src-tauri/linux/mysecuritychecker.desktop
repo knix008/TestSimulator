@@ -3,6 +3,7 @@ Categories=System;Security;
 Comment={{comment}}
 Exec={{exec}} %F
 Icon={{icon}}
+MimeType=application/x-msec;
 Name={{name}}
 Terminal=false
 Type=Application

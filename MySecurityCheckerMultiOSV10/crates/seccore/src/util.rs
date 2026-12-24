@@ -31,28 +31,49 @@ pub fn mask(secret: &str) -> String {
     format!("{head}{}", "*".repeat((n - show).min(12)))
 }
 
+/// "a%40b" → "a@b".
+pub fn unescape(text: &str) -> String {
+    let b = text.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        match b.get(i + 1..i + 3).filter(|_| b[i] == b'%').and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(c) => { out.push(c); i += 3 }
+            None => { out.push(b[i]); i += 1 }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// A program run without a window, its output as text; None when it is missing, fails or takes too long.
 pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<String> {
-    use std::io::Read;
+    talk(program, args, "", &[], seconds).map(|r| r.1)
+}
+/// The same with something to say to it: whether it went well, its output and its complaints.
+pub fn talk(program: &str, args: &[&str], input: &str, env: &[(&str, &str)], seconds: u64) -> Option<(bool, String, String)> {
+    use std::io::{Read, Write};
     use std::process::{Command, Stdio};
     let mut c = Command::new(program);
-    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.args(args).envs(env.iter().copied()).stdin(if input.is_empty() { Stdio::null() } else { Stdio::piped() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         c.creation_flags(0x0800_0000);
     }
     let mut child = c.spawn().ok()?;
-    let mut out = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
+    if let Some(mut i) = child.stdin.take() {
+        let text = input.to_string();
+        std::thread::spawn(move || { let _ = i.write_all(text.as_bytes()); });
+    }
+    let all = |mut r: Box<dyn Read + Send>| std::thread::spawn(move || {
         let mut b = Vec::new();
-        let _ = out.read_to_end(&mut b);
+        let _ = r.read_to_end(&mut b);
         b
     });
+    let (out, said) = (all(Box::new(child.stdout.take()?)), all(Box::new(child.stderr.take()?)));
     let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
-    loop {
+    let fine = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(s)) => break s.success(),
             Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(40)),
             _ => {
                 let _ = child.kill();
@@ -60,6 +81,7 @@ pub fn run(program: &str, args: &[&str], seconds: u64) -> Option<String> {
                 return None;
             }
         }
-    }
-    Some(String::from_utf8_lossy(&reader.join().ok()?).into_owned())
+    };
+    let text = |t: std::thread::JoinHandle<Vec<u8>>| t.join().ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+    Some((fine, text(out)?, text(said)?))
 }

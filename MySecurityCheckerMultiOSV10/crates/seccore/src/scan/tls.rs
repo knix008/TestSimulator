@@ -12,7 +12,7 @@ use x509_parser::prelude::*;
 
 /// Takes any certificate and remembers it, with what the system says about it.
 #[derive(Debug, Default)]
-struct Look {
+pub struct Look {
     chain: Mutex<Vec<Vec<u8>>>,
 }
 impl ServerCertVerifier for Look {
@@ -82,6 +82,9 @@ pub fn check(to: SocketAddr, name: &str, place: &str, wait: Duration) -> Vec<Fin
     let mut out = Vec::new();
     if let Some(s) = open(to, name, wait) {
         out.extend(certificate(&s.chain, name, place));
+    } else if let Some((_, suite)) = hello(to, name, 0x0303, STATIC, wait) {
+        // It speaks TLS 1.2, but not with any key exchange that is made anew.
+        out.push(Finding::of("tls.no-forward-secrecy", place).evidence(format!("ServerHello: 0x{suite:04X} (RSA key exchange)")));
     }
     let old: Vec<&str> = [(0x0300u16, "SSL 3.0"), (0x0301, "TLS 1.0"), (0x0302, "TLS 1.1")].into_iter().filter(|v| hello(to, name, v.0, OLD, wait).is_some_and(|(got, _)| got == v.0)).map(|v| v.1).collect();
     if !old.is_empty() {
@@ -133,6 +136,8 @@ pub fn certificate(chain: &[Vec<u8>], name: &str, place: &str) -> Vec<Finding> {
         add(Finding::of("tls.self-signed", place));
     } else if untrusted(chain, names.first().map(String::as_str).unwrap_or(name)) {
         add(Finding::of("tls.untrusted", place));
+    } else if (to - from) / 86400 > 398 {
+        add(Finding::of("tls.long-life", place).param("days", (to - from) / 86400));
     }
     if let Ok(x509_parser::public_key::PublicKey::RSA(k)) = cert.public_key().parsed() {
         if k.key_size() < 2048 { add(Finding::of("tls.weak-key", place).param("bits", k.key_size())) }
@@ -159,6 +164,8 @@ fn untrusted(chain: &[Vec<u8>], name: &str) -> bool {
 
 /// What servers of the SSL 3.0 to TLS 1.1 time would choose from.
 const OLD: &[u16] = &[0xC014, 0xC013, 0xC00A, 0xC009, 0x0035, 0x002F, 0x0039, 0x0033, 0xC012, 0x000A, 0x0005, 0x0004, 0x0016, 0x0009];
+/// AES with the server's own RSA key for every session.
+const STATIC: &[u16] = &[0x009D, 0x009C, 0x003D, 0x003C, 0x0035, 0x002F];
 /// RC4, DES, 3DES, export, no encryption, no authentication.
 const WEAK: &[u16] = &[0x0005, 0x0004, 0xC011, 0xC007, 0x000A, 0xC012, 0xC008, 0x0016, 0x0013, 0x0009, 0x0015, 0x0003, 0x0006, 0x0008, 0x0014, 0x0001, 0x0002, 0x003B, 0x0018, 0x001B, 0x0034, 0x003A, 0xC018, 0xC019];
 fn weak_name(suite: u16) -> &'static str {

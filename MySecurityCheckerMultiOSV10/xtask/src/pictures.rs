@@ -131,6 +131,18 @@ pub fn icons() -> Result<()> {
     std::fs::copy(icons.join("icon.icns"), assets.join("icon.icns"))?;
     std::fs::copy(icons.join("128x128@2x.png"), assets.join("icon-256.png"))?;
 
-    println!("assets/: icon.png·ico·icns·256; src-tauri/icons/*, public/icon.png and the installer BMPs are written");
+    // The icon of .msec files: a page with the program's shield.
+    let page = std::fs::read_to_string(assets.join("project.svg")).context("assets/project.svg")?;
+    let page_png = assets.join("project.png");
+    std::fs::write(&page_png, encode_png(&render(&page, 1024, 1024, &opt)?)?)?;
+    let made = root.join("src-tauri").join("target").join("project-icon");
+    let _ = std::fs::remove_dir_all(&made);
+    util::run("cargo", &["tauri", "icon", &page_png.to_string_lossy(), "-o", &made.to_string_lossy()], &root).context("cargo tauri icon")?;
+    std::fs::copy(made.join("icon.ico"), assets.join("project.ico"))?;
+    std::fs::copy(made.join("icon.icns"), assets.join("project.icns"))?;
+    std::fs::copy(made.join("128x128@2x.png"), &page_png)?;
+    std::fs::remove_dir_all(&made)?;
+
+    println!("assets/: icon.png·ico·icns·256, project.png·ico·icns; src-tauri/icons/*, public/icon.png and the installer BMPs are written");
     Ok(())
 }

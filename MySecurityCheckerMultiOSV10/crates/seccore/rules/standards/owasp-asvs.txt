@@ -1,18 +1,18 @@
 owasp-asvs|web|web,source|OWASP ASVS (장별)|OWASP ASVS (by chapter)|5.0|https://owasp.org/www-project-application-security-verification-standard/
 V1|인코딩과 무해화|Encoding and sanitization|CWE-79,CWE-89,CWE-78,CWE-94,CWE-95,CWE-98,CWE-1336,CWE-113,CWE-134,CWE-611,CWE-502,CWE-120,CWE-242
-V2|검증과 업무 논리|Validation and business logic|CWE-20,CWE-307
+V2|검증과 업무 논리|Validation and business logic|CWE-20,CWE-307,CWE-472
 V3|웹 프런트엔드 보안|Web frontend security|CWE-352,CWE-1021,CWE-942,CWE-693,CWE-1275,CWE-1004,CWE-614,CWE-353,CWE-601,CWE-430
-V4|API와 웹 서비스|API and web service|web.no-redirect,web.trace
+V4|API와 웹 서비스|API and web service|web.no-redirect,web.trace,web.methods,web.graphql,web.host-header
 V5|파일 처리|File handling|CWE-22,CWE-434
 V6|인증|Authentication|CWE-287,CWE-306,CWE-521,CWE-258,CWE-1392,web.password-*
-V7|세션 관리|Session management|CWE-613,CWE-384
+V7|세션 관리|Session management|CWE-613,CWE-384,web.session-url,web.cookie-long
 V8|인가|Authorization|CWE-284,CWE-285,CWE-639,CWE-862,CWE-863
 V9|자체 포함 토큰|Self-contained tokens|CWE-347
-V10|OAuth와 OIDC|OAuth and OIDC|
+V10|OAuth와 OIDC|OAuth and OIDC|code.oauth-state
 V11|암호화|Cryptography|CWE-327,CWE-328,CWE-326,CWE-338
 V12|안전한 통신|Secure communication|tls.*,CWE-319,CWE-295,conf.nginx-tls
 V13|설정|Configuration|CWE-798,CWE-538,CWE-489,CWE-548,web.version-shown,CWE-250,CWE-269
-V14|데이터 보호|Data protection|CWE-598,CWE-311,CWE-200
+V14|데이터 보호|Data protection|CWE-598,CWE-311,CWE-200,pii.*,CWE-525
 V15|안전한 코딩과 구조|Secure coding and architecture|vuln.*,CWE-1357,CWE-918,CWE-377
-V16|보안 로깅과 오류 처리|Security logging and error handling|CWE-532,CWE-209
-V17|WebRTC|WebRTC|
+V16|보안 로깅과 오류 처리|Security logging and error handling|CWE-532,CWE-209,CWE-778,CWE-390
+V17|WebRTC|WebRTC|code.webrtc-secret

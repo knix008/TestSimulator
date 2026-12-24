@@ -3,7 +3,7 @@ use crate::engine::Engine;
 use crate::error::{err, Error, Result};
 use crate::model::{Finding, Target};
 use crate::report::{self, Options};
-use crate::{ai, catalog, scan, standards, vulndb};
+use crate::{ai, catalog, import, live, project, record, relay, scan, standards, vulndb};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -25,6 +25,8 @@ fn english(e: &Engine, a: &Value) -> bool {
 }
 
 pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
+    // The way to a site belongs to the project it was opened in.
+    if ["projectNew", "projectOpen", "projectRestore", "projectRevert", "sampleOpen", "deleteTarget"].contains(&method) { relay::stop(e) }
     Ok(match method {
         "version" => json!({ "version": env!("CARGO_PKG_VERSION"), "rules": catalog::all().rules.len(), "standards": standards::all().len(), "vault": e.vault.in_system, "os": std::env::consts::OS }),
         "news" => {
@@ -33,10 +35,21 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             json!({ "last": last, "news": news })
         }
         "state" => {
-            let (targets, scans, sets) = { let s = e.store(); (s.targets()?, s.scans()?, vulndb::sets(&s)?) };
+            let (targets, scans, sets, open, recent) = { let s = e.store(); (s.targets()?, s.scans()?, vulndb::sets(&s)?, s.project(), project::recent(&s)?) };
             let running: Vec<Value> = e.jobs().values().map(|j| j.progress()).collect();
-            json!({ "targets": targets, "scans": scans, "running": running, "sets": sets, "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
+            json!({ "project": open, "recent": recent, "targets": targets, "scans": scans, "running": running, "sets": sets, "samples": crate::samples::list(), "live": live::state(e), "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
         }
+
+        "projectPlace" => json!(project::propose(e, text(a, "name"))?),
+        "projectNew" => project::create(e, a)?,
+        "projectOpen" => project::open(e, text(a, "file"), a["discard"] == true)?,
+        "projectSave" => project::save(e, a["file"].as_str())?,
+        "projectEdit" => project::edit(e, a)?,
+        "projectVersions" => project::versions(e)?,
+        "projectRestore" => project::restore(e, number(a, "at")?)?,
+        "projectRevert" => project::revert(e)?,
+        "projectTrust" => project::trust(e)?,
+        "projectForget" => { project::forget(e, text(a, "file"))?; json!(true) }
 
         "saveTarget" => {
             let mut t: Target = serde_json::from_value(a["target"].clone())?;
@@ -44,24 +57,30 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             t.address = t.address.trim().into();
             if t.name.is_empty() { t.name = if t.address.is_empty() { std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "localhost".into()) } else { t.address.clone() } }
             if !t.options.is_object() { t.options = json!({}) }
-            // Headers with a session in them are a secret: the vault keeps them.
-            let headers = t.options.as_object_mut().and_then(|o| o.remove("headers"));
+            // Headers with a session in them and a database's password are secrets: the vault keeps them.
+            let (option, own) = if t.kind == "database" { ("password", "ownPassword") } else { ("headers", "ownHeaders") };
+            let secret = t.options.as_object_mut().and_then(|o| { let mine = o.remove(option); o.remove("headers"); o.remove("password"); mine });
             scan::valid(&t)?;
-            if let Some(h) = &headers { t.options["ownHeaders"] = json!(h.as_str().is_some_and(|h| !h.trim().is_empty())) }
+            if let Some(h) = &secret { t.options[own] = json!(h.as_str().is_some_and(|h| !h.trim().is_empty())) }
             let s = e.store();
+            // Kept with the target when only its address changes.
+            let kept = s.target(t.id).ok().and_then(|old| project::secret(e, &s, &old));
             t.id = s.save_target(&t)?;
-            if let Some(h) = headers { e.vault.set(&s, &format!("target-{}", t.id), h.as_str().unwrap_or("").trim())? }
+            match secret { Some(h) => { let h = h.as_str().unwrap_or(""); project::set_secret(e, &s, &t, if option == "headers" { h.trim() } else { h })? } None => if let Some(h) = kept { project::set_secret(e, &s, &t, &h)? } }
             let t = s.target(t.id)?;
             drop(s);
             changed(e, "targets");
             json!(t)
         }
+        // The shop to practise a web check on.
+        "practice" => json!({ "address": crate::practice::start(false, e.settings()["language"] != "en")? }),
         "deleteTarget" => {
             let id = number(a, "id")?;
             let s = e.store();
             let old = s.target(id)?;
             s.delete_target(id)?;
-            e.vault.set(&s, &format!("target-{id}"), "")?;
+            project::set_secret(e, &s, &old, "")?;
+            scan::watch::forget(&s, id)?;
             drop(s);
             changed(e, "targets");
             json!(old)
@@ -69,6 +88,38 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "start" => {
             let t = if a["target"].is_object() { serde_json::from_value(a["target"].clone())? } else { e.store().target(number(a, "id")?)? };
             json!({ "scanId": scan::start(e, t)? })
+        }
+        // The files as the last check saw them become what later checks compare with.
+        "watchAccept" => {
+            let id = number(a, "id")?;
+            if !scan::watch::accept(&e.store(), id)? { return err("no-state", id) }
+            changed(e, "targets");
+            json!(true)
+        }
+        // Browsing the user's own site through this program.
+        "relayStart" => relay::start(e, number(a, "id")?)?,
+        "relayState" => relay::state(e, a["since"].as_u64().unwrap_or(0))?,
+        "relayGet" => relay::get(e, number(a, "n")? as u64)?,
+        "relaySend" => { let n = relay::again(e, a)?; relay::get(e, n)? }
+        "relayClear" => { relay::clear(e)?; json!(true) }
+        "relayKeep" => { let r = relay::keep(e)?; changed(e, "targets"); r }
+        "relayStop" => { relay::stop(e); json!(true) }
+        // Recording this computer's own traffic; the system asks for the rights.
+        "recordState" => record::state(e),
+        "recordStart" => record::start(e, a)?,
+        "recordEnd" => { record::end(e, a["discard"] == true)?; json!(true) }
+        // What another tool or a person found, as a result of a target.
+        "import" => json!({ "scanId": import::add(e, number(a, "id")?, a)? }),
+        // Examples to try the checks on: a project with one target, whose files are ours.
+        "sampleOpen" => crate::samples::open(e, text(a, "id"), english(e, a), a["discard"] == true)?,
+        // What public services know about one hash, name or address. Only when the user asks.
+        "intelServices" => json!(crate::intel::SERVICES.iter().map(|s| json!({ "id": s.id, "name": s.name, "kinds": s.kinds, "free": s.free, "takesKey": !s.key.is_empty(), "hasKey": crate::intel::key_name(s.id).is_some_and(|k| has(e, &k)) })).collect::<Vec<_>>()),
+        "intelHash" => json!(crate::intel::hash(text(a, "file"))?),
+        "intel" => {
+            crate::intel::read(text(a, "value"))?;
+            if e.settings()["lookup"] != "online" { return err("intel-off", "") }
+            let wanted: Vec<String> = a["services"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect();
+            crate::intel::look_up(text(a, "value"), &wanted, |id| crate::intel::key_name(id).and_then(|k| e.vault.get(&e.store(), &k).ok().flatten()).unwrap_or_default())?
         }
         "cancel" => {
             let id = a["scanId"].as_i64();
@@ -125,33 +176,20 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             let c = catalog::all();
             json!(c.order.iter().filter_map(|id| c.rules.get(id)).map(|r| {
                 let sample = Finding::of(&r.id, "");
-                json!({ "id": r.id, "severity": r.severity, "cwe": r.cwe, "title": bare(&r.title[i]), "detail": bare(&r.detail[i]), "fix": bare(&r.fix[i]), "standards": standards::of(&sample) })
+                json!({ "id": r.id, "severity": r.severity, "cwe": r.cwe, "title": bare(&r.title[i]).trim_end_matches(['…', ' ', ':']), "detail": bare(&r.detail[i]), "fix": bare(&r.fix[i]), "standards": standards::of(&sample) })
             }).collect::<Vec<_>>())
         }
         "standards" => {
             let i = usize::from(english(e, a));
-            json!(standards::all().iter().map(|s| json!({ "id": s.id, "group": s.group, "kinds": s.kinds, "name": s.name[i], "edition": s.edition, "url": s.url, "size": s.controls.len() })).collect::<Vec<_>>())
+            json!(standards::all().iter().map(|s| json!({ "id": s.id, "group": s.group, "kinds": s.kinds, "name": s.name[i], "edition": s.edition[i], "url": s.url, "size": s.controls.len() })).collect::<Vec<_>>())
         }
         // One scan against every standard that fits it, or against one.
         "compliance" => {
             let en = english(e, a);
             let id = number(a, "scan")?;
-            let (row, list, looked, said) = { let s = e.store(); let row = s.scan(id)?; let said = s.answers(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""))?; (row, s.findings(id)?, s.looked(id)?, said) };
+            let (row, list, looked, chosen) = { let s = e.store(); (s.scan(id)?, s.findings(id)?, s.looked(id)?, s.standards()) };
             let one = text(a, "standard");
-            json!(standards::all().iter().filter(|s| if one.is_empty() { s.kinds.iter().any(|k| row["kind"] == k.as_str()) } else { s.id == one }).map(|s| standards::judge(s, &list, &looked, &said, en)).collect::<Vec<_>>())
-        }
-
-        // A person's answer to a requirement; returns the earlier one, for Undo.
-        "answer" => {
-            let id = text(a, "standard");
-            let known = standards::find(id).is_some_and(|s| s.controls.iter().any(|c| c.code == text(a, "code")));
-            if !known { return err("data", id) }
-            let s = e.store();
-            let row = s.scan(number(a, "scan")?)?;
-            let was = s.answer(row["kind"].as_str().unwrap_or(""), row["address"].as_str().unwrap_or(""), id, text(a, "code"), text(a, "state"), text(a, "note"))?;
-            drop(s);
-            changed(e, "answers");
-            json!({ "before": was })
+            json!(standards::all().iter().filter(|s| if one.is_empty() { s.kinds.iter().any(|k| row["kind"] == k.as_str()) && (chosen.is_empty() || chosen.contains(&s.id)) } else { s.id == one }).map(|s| standards::judge(s, &list, &looked, en)).collect::<Vec<_>>())
         }
 
         "saveSettings" => {
@@ -161,8 +199,8 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             e.change_settings(&p)?
         }
         "setKey" => {
-            if text(a, "name") != "nvd" { return err("data", text(a, "name")) }
-            e.vault.set(&e.store(), "nvd", text(a, "value").trim())?;
+            let name = match text(a, "name") { "nvd" => "nvd".to_string(), other => crate::intel::key_name(other).ok_or_else(|| Error::new("data", other))? };
+            e.vault.set(&e.store(), &name, text(a, "value").trim())?;
             json!(true)
         }
 
@@ -242,7 +280,11 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             let p = std::path::Path::new(at);
             let mut l: Vec<String> = std::fs::read_dir(p)?.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())).map(|d| d.path().to_string_lossy().into_owned()).collect();
             l.sort_by_key(|n| n.to_lowercase());
-            json!({ "path": at, "up": p.parent().map(|u| u.to_string_lossy().into_owned()).unwrap_or_default(), "folders": l })
+            // Files too, when a file is what is chosen: only those with the ending asked for.
+            let ending = text(a, "ending");
+            let mut files: Vec<String> = if ending.is_empty() { vec![] } else { std::fs::read_dir(p)?.flatten().map(|d| d.path()).filter(|f| f.is_file() && f.extension().is_some_and(|x| x.eq_ignore_ascii_case(ending))).map(|f| f.to_string_lossy().into_owned()).collect() };
+            files.sort_by_key(|n| n.to_lowercase());
+            json!({ "path": at, "up": p.parent().map(|u| u.to_string_lossy().into_owned()).unwrap_or_default(), "folders": l, "files": files })
         }
         other => return err("method", other),
     })

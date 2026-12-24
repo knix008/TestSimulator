@@ -1,6 +1,7 @@
 //! A web site: its headers, cookies, pages and forgotten files. With the owner's permission also
 //! harmless test input that shows whether the site treats what visitors send as data.
-use super::{network, probes, tls, Job};
+use super::apidoc::{self, Operation};
+use super::{network, probes, tls, web_more, Job};
 use crate::error::{err, Error, Result};
 use crate::http::{fetch, tester, Page};
 use crate::model::{Confidence, Finding, Severity};
@@ -70,7 +71,7 @@ impl Url {
         u.path = format!("/{}", parts.join("/"));
         Some(u)
     }
-    fn same_site(&self, o: &Url) -> bool {
+    pub fn same_site(&self, o: &Url) -> bool {
         self.host == o.host && self.port == o.port && self.secure == o.secure
     }
 }
@@ -92,10 +93,17 @@ pub struct Form {
     pub post: bool,
     pub fields: Vec<(String, String)>,
     pub password: bool,
+    pub passwords: usize,
+    /// One of them is for a new password, and the least length any of them asks for.
+    pub new_password: bool,
+    pub least_password: u32,
+    /// Takes files without naming the kinds it wants.
+    pub upload: bool,
+    pub hidden: Vec<String>,
     /// Has a hidden field that looks like a token against forged requests.
     pub token: bool,
 }
-fn attribute(tag: &str, name: &str) -> Option<String> {
+pub fn attribute(tag: &str, name: &str) -> Option<String> {
     let r = re!(r#"(?is)([a-z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#);
     r.captures_iter(tag).find(|c| c[1].eq_ignore_ascii_case(name)).map(|c| c.get(2).or(c.get(3)).or(c.get(4)).map(|m| m.as_str()).unwrap_or("").to_string())
 }
@@ -103,11 +111,18 @@ pub fn forms(at: &Url, body: &str) -> Vec<Form> {
     re!(r"(?is)<form\b([^>]*)>(.*?)(?:</form>|$)").captures_iter(body).filter_map(|c| {
         let to = at.join(&attribute(&c[1], "action").unwrap_or_default())?;
         let post = attribute(&c[1], "method").is_some_and(|m| m.eq_ignore_ascii_case("post"));
-        let mut f = Form { to, post, fields: vec![], password: false, token: false };
+        let mut f = Form { to, post, fields: vec![], password: false, passwords: 0, new_password: false, least_password: 0, upload: false, hidden: vec![], token: false };
         for i in re!(r"(?is)<(input|textarea|select|button)\b([^>]*)>").captures_iter(&c[2]) {
             let kind = attribute(&i[2], "type").unwrap_or_default().to_lowercase();
-            f.password |= kind == "password";
+            if kind == "password" {
+                f.password = true;
+                f.passwords += 1;
+                f.new_password |= attribute(&i[2], "autocomplete").is_some_and(|a| a.contains("new-password"));
+                f.least_password = f.least_password.max(attribute(&i[2], "minlength").and_then(|n| n.parse().ok()).unwrap_or(0));
+            }
+            f.upload |= kind == "file" && attribute(&i[2], "accept").is_none_or(|a| a.trim().is_empty() || a.contains("*/*"));
             let Some(name) = attribute(&i[2], "name") else { continue };
+            if kind == "hidden" { f.hidden.push(name.clone()) }
             f.token |= re!(r"(?i)csrf|xsrf|token|nonce|authenticity|__requestverification").is_match(&name);
             if !matches!(kind.as_str(), "file" | "submit" | "button" | "image" | "reset") { f.fields.push((name, attribute(&i[2], "value").unwrap_or_default())) }
         }
@@ -118,17 +133,17 @@ pub fn links(at: &Url, body: &str) -> Vec<Url> {
     re!(r#"(?is)<(?:a|area|iframe|frame)\b([^>]*)>"#).captures_iter(body).filter_map(|c| attribute(&c[1], "href").or_else(|| attribute(&c[1], "src"))).filter_map(|l| at.join(&l)).collect()
 }
 
-struct Site<'a> {
-    job: &'a Job,
-    agent: ureq::Agent,
-    headers: Vec<(String, String)>,
+pub struct Site<'a> {
+    pub job: &'a Job,
+    pub agent: ureq::Agent,
+    pub headers: Vec<(String, String)>,
     pause: Duration,
 }
 impl Site<'_> {
-    fn get(&self, u: &Url) -> Option<Page> {
+    pub fn get(&self, u: &Url) -> Option<Page> {
         self.send("GET", u, "", &[])
     }
-    fn send(&self, method: &str, u: &Url, body: &str, more: &[(&str, &str)]) -> Option<Page> {
+    pub fn send(&self, method: &str, u: &Url, body: &str, more: &[(&str, &str)]) -> Option<Page> {
         if self.job.stopped() { return None }
         if !self.pause.is_zero() { std::thread::sleep(self.pause) }
         let mut h: Vec<(&str, &str)> = self.headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -139,9 +154,7 @@ impl Site<'_> {
 
 /// The user's own headers for this site (a session cookie): from the vault, or given for this one scan.
 fn own_headers(job: &Job) -> Vec<(String, String)> {
-    let kept = job.engine.vault.get(&job.engine.store(), &format!("target-{}", job.target.id)).ok().flatten().unwrap_or_default();
-    let text = if job.target.text("headers").is_empty() { kept } else { job.target.text("headers").to_string() };
-    text.lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, _)| !k.is_empty()).collect()
+    job.secret("headers").unwrap_or_default().lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 pub fn scan(job: &Job) -> Result<()> {
@@ -182,11 +195,12 @@ pub fn scan(job: &Job) -> Result<()> {
 
     let tested = ["web.xss", "web.sqli-error", "web.sqli-boolean", "web.traversal", "web.redirect", "web.ssti", "web.crlf"];
     for r in crate::catalog::all().order.iter().filter(|r| r.starts_with("web.")) {
-        if job.target.active() || !tested.contains(&r.as_str()) { job.looked(r) }
+        if job.target.active() || !tested.contains(&r.as_str()) && !web_more::ACTIVE.contains(&r.as_str()) { job.looked(r) }
     }
     transport(&site, &start);
     let mut software: Vec<(String, String, String)> = Vec::new();
     for f in header_findings(&place, &start, &first) { job.add(f) }
+    job.announced(&place, first.header("server").unwrap_or(""));
     let shown: String = ["server", "x-powered-by", "x-aspnet-version", "x-generator"].iter().filter_map(|h| first.header(h).map(|v| format!("{h}: {v}\n"))).collect();
     let generator = re!(r#"(?is)<meta\b[^>]*name=["']?generator["']?[^>]*>"#).find(&first.body).and_then(|m| attribute(m.as_str(), "content")).unwrap_or_default();
     for (n, v) in probes::products(&format!("{shown}{generator}")) {
@@ -197,14 +211,20 @@ pub fn scan(job: &Job) -> Result<()> {
         job.add(Finding::of("web.version-shown", &place).param("name", shown.trim().replace('\n', ", ")).param("key", "server").evidence(&shown));
     }
 
-    let pages = crawl(&site, &start, &first)?;
+    let api = described(&site, &start);
+    let pages = crawl(&site, &start, &first, &api)?;
     for (u, p) in &pages {
         job.asset("page", &u.path, "", u.text(), format!("HTTP {}", p.status));
-        for f in page_findings(u, p) { job.add(f) }
+        for f in page_findings(u, p).into_iter().chain(web_more::page(u, p)) { job.add(f) }
     }
+    unlocked(&site, &api, &pages);
     libraries(job, &start, &pages);
     exposed(&site, &start, &pages)?;
-    if job.target.active() { active(&site, &pages)? } else { job.note("passive-only", "") }
+    web_more::site(&site, &start, &pages)?;
+    if job.target.active() {
+        web_more::active(&site, &start, &pages)?;
+        active(&site, &pages)?;
+    } else { job.note("passive-only", "") }
     job.look_up_software(&software, "vuln.service")
 }
 
@@ -318,7 +338,36 @@ pub fn page_findings(u: &Url, p: &Page) -> Vec<Finding> {
     out
 }
 
-fn crawl(site: &Site, start: &Url, first: &Page) -> Result<Vec<(Url, Page)>> {
+/// Where descriptions of an API usually lie.
+const DESCRIPTIONS: &[&str] = &["/openapi.json", "/v3/api-docs", "/swagger.json", "/swagger/v1/swagger.json", "/api/openapi.json"];
+/// The addresses of the site's API: from the description the user named (a file, or an address on
+/// this site), else from one of the usual places.
+fn described(site: &Site, start: &Url) -> Vec<Operation> {
+    let given = site.job.target.text("apiDoc").trim();
+    let get = |u: &Url| site.get(u).filter(|p| p.status == 200).and_then(|p| apidoc::read(&p.body, start));
+    let found = if given.is_empty() {
+        if !site.job.target.flag("api", true) { return vec![] }
+        DESCRIPTIONS.iter().filter_map(|p| start.join(p)).find_map(|u| get(&u))
+    } else if std::path::Path::new(given).is_file() {
+        std::fs::read_to_string(given).ok().and_then(|t| apidoc::read(&t, start))
+    } else {
+        start.join(given).filter(|u| u.same_site(start)).and_then(|u| get(&u))
+    };
+    let Some((list, others)) = found else { if !given.is_empty() { site.job.note("no-api", given) } return vec![] };
+    if others > 0 { site.job.note("api-not-sent", others) }
+    list
+}
+/// What the description locks must not open without a key.
+fn unlocked(site: &Site, api: &[Operation], pages: &[(Url, Page)]) {
+    if !site.headers.is_empty() || !api.iter().any(|o| o.locked) { return }
+    site.job.looked("web.api-open");
+    for o in api.iter().filter(|o| o.locked) {
+        let Some((_, p)) = pages.iter().find(|(u, _)| *u == o.at) else { continue };
+        if p.status == 200 && !p.is_html() && !p.body.trim().is_empty() { site.job.add(Finding::of("web.api-open", o.at.text()).param("name", format!("GET {}", o.at.path)).param("key", &o.at.path).confidence(Confidence::High).evidence(super::source::hide(&clip(&p.body, 200)))) }
+    }
+}
+
+fn crawl(site: &Site, start: &Url, first: &Page, api: &[Operation]) -> Result<Vec<(Url, Page)>> {
     let most = site.job.target.number("pages", 60, 1, 2000) as usize;
     let skip = re!(r"(?i)logout|log-out|signout|sign-out|logoff|delete|remove|unsubscribe|\.(?:png|jpe?g|gif|svg|webp|ico|css|js|woff2?|ttf|pdf|zip|gz|exe|msi|dmg|mp[34]|webm|docx?|xlsx?|pptx?)$");
     let mut seen: HashSet<(String, String)> = HashSet::new();
@@ -338,6 +387,12 @@ fn crawl(site: &Site, start: &Url, first: &Page) -> Result<Vec<(Url, Page)>> {
         let list: String = re!(r"<loc>\s*([^<\s]+)\s*</loc>").captures_iter(&p.body).map(|c| format!("<a href=\"{}\">", &c[1])).collect();
         follow(start, &Page { body: list, ..Default::default() }, &mut queue);
     }
+    // Links as a page would write them, so that the same rules apply to them.
+    let list: String = api.iter().map(|o| format!("<a href=\"{}\">", o.at.text())).collect();
+    follow(start, &Page { body: list, ..Default::default() }, &mut queue);
+    // Pages the user saw while browsing through this program.
+    let list: String = site.job.target.text("seeds").lines().filter(|l| l.starts_with('/') && !l.starts_with("//")).map(|l| format!("<a href=\"{}\">", l.replace('"', "%22"))).collect();
+    follow(start, &Page { body: list, ..Default::default() }, &mut queue);
     while !queue.is_empty() && out.len() < most {
         site.job.check()?;
         let n = queue.len().min(most - out.len()).min(24);
@@ -376,6 +431,7 @@ fn libraries(job: &Job, start: &Url, pages: &[(Url, Page)]) {
 /// Files that should not be there: path, rule, what the content must look like.
 const FILES: &[(&str, &str, &str)] = &[
     ("/.git/HEAD", "web.exposed-repo", r"^(?:ref: refs/|[0-9a-f]{40})"),
+    ("/.git/config", "web.exposed-repo", r"(?m)^\[core\]"),
     ("/.svn/wc.db", "web.exposed-repo", r"^SQLite format 3"),
     ("/.hg/requires", "web.exposed-repo", r"(?m)^(?:revlogv1|store|dotencode)$"),
     ("/.env", "web.exposed-env", r"(?m)^[A-Z][A-Z0-9_]{2,}\s*=\s*\S"),
@@ -385,6 +441,12 @@ const FILES: &[(&str, &str, &str)] = &[
     ("/config.json", "web.exposed-env", r#"(?i)"[\w-]*(?:password|secret|private_?key)[\w-]*"\s*:\s*"[^"]{4,}"#),
     ("/wp-config.php.bak", "web.exposed-env", r"DB_PASSWORD"),
     ("/wp-config.php~", "web.exposed-env", r"DB_PASSWORD"),
+    ("/wp-config.php.old", "web.exposed-env", r"DB_PASSWORD"),
+    ("/wp-config.php.save", "web.exposed-env", r"DB_PASSWORD"),
+    ("/docker-compose.yml", "web.exposed-env", r"(?m)^services:\s*$"),
+    ("/.npmrc", "web.exposed-env", r"_authToken\s*="),
+    ("/.vscode/sftp.json", "web.exposed-env", r#""(?:password|privateKeyPath)"\s*:"#),
+    ("/appsettings.json", "web.exposed-env", r#""ConnectionStrings"\s*:"#),
     ("/web.config", "web.exposed-env", r"(?i)<configuration"),
     ("/.htpasswd", "web.exposed-env", r"(?m)^[^:\s<]+:(?:\$apr1\$|\$2[aby]\$|\{SHA\})"),
     ("/id_rsa", "web.exposed-env", r"PRIVATE KEY-----"),
@@ -397,12 +459,24 @@ const FILES: &[(&str, &str, &str)] = &[
     ("/info.php", "web.exposed-info", r"(?i)<title>(?:PHP \d|phpinfo\(\))"),
     ("/server-status", "web.exposed-info", r"(?i)Apache Server Status"),
     ("/nginx_status", "web.exposed-info", r"(?i)Active connections:"),
+    ("/storage/logs/laravel.log", "web.exposed-info", r"(?m)^\[\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d[^\]]*\] \w+\.(?:ERROR|INFO|DEBUG|WARNING)"),
+    ("/wp-content/debug.log", "web.exposed-info", r"PHP (?:Notice|Warning|Deprecated|Fatal error)"),
+    ("/_profiler/", "web.exposed-info", r"(?i)<title>Symfony Profiler"),
+    ("/telescope/requests", "web.exposed-info", r"(?i)<title>[^<]*Telescope"),
+    ("/metrics", "web.exposed-info", r"(?m)^# HELP \w+"),
+    ("/trace.axd", "web.exposed-info", r"(?i)Application Trace"),
+    ("/composer.lock", "web.exposed-info", r#""packages"\s*:\s*\["#),
+    ("/package-lock.json", "web.exposed-info", r#""lockfileVersion"\s*:"#),
     ("/.DS_Store", "web.exposed-info", r"^\x00\x00\x00\x01Bud1"),
     ("/debug/pprof/", "web.exposed-info", r"(?i)/debug/pprof/"),
     ("/elmah.axd", "web.exposed-info", r"(?i)Error Log for"),
     ("/actuator/env", "web.exposed-actuator", r#""propertySources""#),
     ("/actuator/heapdump", "web.exposed-actuator", r"^JAVA PROFILE"),
+    ("/actuator/configprops", "web.exposed-actuator", r#""contexts"\s*:"#),
+    ("/actuator/mappings", "web.exposed-actuator", r#""dispatcherServlets"\s*:"#),
+    ("/jolokia/list", "web.exposed-actuator", r#""java\.lang"\s*:"#),
     ("/actuator/health", "web.exposed-info", r#""components"\s*:"#),
+    ("/mob", "web.vm-mob", r"(?i)Managed Object (?:Browser|Type)"),
     ("/swagger-ui.html", "web.api-docs", r"(?i)swagger"),
     ("/swagger/index.html", "web.api-docs", r"(?i)swagger"),
     ("/openapi.json", "web.api-docs", r#""openapi"\s*:"#),
@@ -417,6 +491,7 @@ fn exposed(site: &Site, start: &Url, pages: &[(Url, Page)]) -> Result<()> {
     for f in folders.iter().map(String::as_str).chain(["/uploads/", "/images/", "/backup/", "/files/", "/static/"]) {
         if let Some(u) = start.join(f) { tries.push((u, "web.dir-list", listing)) }
     }
+    tries.retain(|t| site.job.on(t.1));
     let total = tries.len();
     site.job.pool(6, tries, |n, (u, rule, sign)| {
         site.job.step("files-exposed", n, total);
@@ -435,17 +510,17 @@ fn exposed(site: &Site, start: &Url, pages: &[(Url, Page)]) -> Result<()> {
 
 /// A place that takes input: an address with one parameter to fill in.
 #[derive(Clone, Hash, PartialEq, Eq, Debug)]
-struct Spot {
-    to: Url,
-    post: bool,
+pub struct Spot {
+    pub to: Url,
+    pub post: bool,
     fields: Vec<(String, String)>,
     which: usize,
 }
 impl Spot {
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         &self.fields[self.which].0
     }
-    fn value(&self) -> &str {
+    pub fn value(&self) -> &str {
         &self.fields[self.which].1
     }
 }
@@ -481,7 +556,7 @@ fn spots(pages: &[(Url, Page)], post: bool) -> Vec<Spot> {
     }
     out
 }
-fn try_value(site: &Site, s: &Spot, value: &str) -> Option<Page> {
+pub fn try_value(site: &Site, s: &Spot, value: &str) -> Option<Page> {
     let q = s.fields.iter().enumerate().map(|(i, (k, v))| format!("{}={}", encode(k), encode(if i == s.which { value } else if v.is_empty() { "1" } else { v }))).collect::<Vec<_>>().join("&");
     if s.post { site.send("POST", &s.to, &q, &[("content-type", "application/x-www-form-urlencoded")]) } else { site.get(&Url { query: q, ..s.to.clone() }) }
 }
@@ -497,11 +572,17 @@ const DATABASES: &[(&str, &str)] = &[
 fn gist(p: &Page) -> HashSet<String> {
     p.body.split(|c: char| !c.is_alphabetic()).filter(|w| w.len() > 1 && w.len() < 24).map(String::from).collect()
 }
-fn alike(a: &Page, b: &Page) -> f64 {
+pub fn alike(a: &Page, b: &Page) -> f64 {
     if a.status != b.status { return 0.0 }
     let (x, y) = (gist(a), gist(b));
     let all = x.union(&y).count();
     if all == 0 { 1.0 } else { x.intersection(&y).count() as f64 / all as f64 }
+}
+
+/// The text around a place in it.
+pub fn clip_at(text: &str, at: usize) -> String {
+    let from = (0..=at.saturating_sub(40)).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0);
+    clip(&text[from..], 160)
 }
 
 fn active(site: &Site, pages: &[(Url, Page)]) -> Result<()> {
@@ -511,35 +592,44 @@ fn active(site: &Site, pages: &[(Url, Page)]) -> Result<()> {
     let threads = site.job.target.number("activeThreads", 4, 1, 16) as usize;
     site.job.pool(threads, list, |n, s| {
         site.job.step("active", n, total);
-        site.job.add_all(probe(site, &s));
+        site.job.add_all(probe(site, &s, &pages[0]));
         Some(())
     });
     site.job.check()
 }
-fn probe(site: &Site, s: &Spot) -> Vec<Finding> {
+fn probe(site: &Site, s: &Spot, home: &(Url, Page)) -> Vec<Finding> {
     let mut out = Vec::new();
     let Some(base) = try_value(site, s, if s.value().is_empty() { "1" } else { s.value() }) else { return out };
     let at = format!("{}{}", s.to.origin(), s.to.path);
+    let ask = |rule: &str, value: &str| site.job.on(rule).then(|| try_value(site, s, value)).flatten();
     let hit = |rule: &str, value: &str, seen: &str| Finding::of(rule, &at).param("name", s.name()).param("key", s.name()).evidence(format!("{} {}\n{} = {value}\n→ {}", if s.post { "POST" } else { "GET" }, s.to.path, s.name(), clip(seen, 300)));
-    let near = |text: &str, what: &str| text.find(what).map(|i| { let from = (0..=i.saturating_sub(40)).rev().find(|n| text.is_char_boundary(*n)).unwrap_or(0); clip(&text[from..], 160) }).unwrap_or_default();
+    // Seen only once it may have been chance.
+    let sure = |twice: bool| if twice { Confidence::High } else { Confidence::Low };
+    let near = |text: &str, what: &str| text.find(what).map(|i| clip_at(text, i)).unwrap_or_default();
 
     let mark = format!("zq{}", &crate::util::random_id()[..6]);
     let html = format!("{mark}'\"<{mark}>");
-    if let Some(p) = try_value(site, s, &html) {
-        if p.is_html() && p.body.contains(&format!("<{mark}>")) { out.push(hit("web.xss", &html, &near(&p.body, &format!("<{mark}>")))) }
+    if let Some(p) = ask("web.xss", &html) {
+        if p.is_html() && p.body.contains(&format!("<{mark}>")) {
+            let other = format!("zq{}", &crate::util::random_id()[..6]);
+            let twice = ask("web.xss", &format!("{other}'\"<{other}>")).is_some_and(|p| p.is_html() && p.body.contains(&format!("<{other}>")));
+            out.push(hit("web.xss", &html, &near(&p.body, &format!("<{mark}>"))).confidence(sure(twice)));
+        }
     }
     let mut sql = false;
-    if let Some(p) = try_value(site, s, &format!("{}'\"", s.value())) {
+    if let Some(p) = ask("web.sqli-error", &format!("{}'\"", s.value())) {
         for (db, sign) in DATABASES {
             let r = Regex::new(sign).unwrap();
             if let Some(m) = r.find(&p.body).filter(|_| !r.is_match(&base.body)) {
-                out.push(hit("web.sqli-error", &format!("{}'\"", s.value()), &near(&p.body, m.as_str())).param("db", db));
+                // Again with the quotation mark, and again without: only the first must fail.
+                let twice = ask("web.sqli-error", &format!("{}'", s.value())).is_some_and(|p| r.is_match(&p.body)) && try_value(site, s, if s.value().is_empty() { "1" } else { s.value() }).is_some_and(|p| !r.is_match(&p.body));
+                out.push(hit("web.sqli-error", &format!("{}'\"", s.value()), &near(&p.body, m.as_str())).param("db", db).confidence(sure(twice)));
                 sql = true;
                 break;
             }
         }
     }
-    if !sql && base.status < 400 {
+    if !sql && base.status < 400 && site.job.on("web.sqli-boolean") {
         let v = if s.value().is_empty() { "1" } else { s.value() };
         let numeric = v.chars().all(|c| c.is_ascii_digit());
         let pairs = [Some((format!("{v}' AND '1'='1"), format!("{v}' AND '1'='2"))), numeric.then(|| (format!("{v} AND 1=1"), format!("{v} AND 1=2")))];
@@ -549,12 +639,14 @@ fn probe(site: &Site, s: &Spot) -> Vec<Finding> {
             let round = || matches!((same(&yes), same(&no)), (Some(a), Some(b)) if a > 0.95 && b < 0.85);
             if round() && round() && same(v).is_some_and(|a| a > 0.95) {
                 out.push(hit("web.sqli-boolean", &yes, &format!("{yes} ≈ {v}, {no} ≠ {v}")).confidence(Confidence::Medium));
+                sql = true;
                 break;
             }
         }
     }
+    out.extend(web_more::probe(site, s, &base, sql, home));
     for (value, sign) in [("../../../../../../../../etc/passwd", r"root:[^:\n]*:0:0:"), ("..\\..\\..\\..\\..\\..\\..\\windows\\win.ini", r"(?i)\[fonts\]|for 16-bit app support"), ("/etc/passwd", r"root:[^:\n]*:0:0:")] {
-        if let Some(p) = try_value(site, s, value) {
+        if let Some(p) = ask("web.traversal", value) {
             if let Some(m) = Regex::new(sign).unwrap().find(&p.body) {
                 out.push(hit("web.traversal", value, m.as_str()));
                 break;
@@ -562,11 +654,15 @@ fn probe(site: &Site, s: &Spot) -> Vec<Finding> {
         }
     }
     let away = "https://redirect-check.invalid/";
-    if let Some(p) = try_value(site, s, away) {
-        if let Some(l) = p.header("location").filter(|l| (300..400).contains(&p.status) && l.starts_with(away)) { out.push(hit("web.redirect", away, &format!("Location: {l}"))) }
+    if let Some(p) = ask("web.redirect", away) {
+        if let Some(l) = p.header("location").filter(|l| (300..400).contains(&p.status) && l.starts_with(away)) {
+            let other = "https://second-check.invalid/";
+            let twice = ask("web.redirect", other).is_some_and(|p| p.header("location").is_some_and(|l| l.starts_with(other)));
+            out.push(hit("web.redirect", away, &format!("Location: {l}")).confidence(sure(twice)));
+        }
     }
     for value in ["zq{{913*731}}", "zq${913*731}", "zq<%= 913*731 %>", "zq#{913*731}"] {
-        if let Some(p) = try_value(site, s, value) {
+        if let Some(p) = ask("web.ssti", value) {
             if p.body.contains("zq667403") {
                 out.push(hit("web.ssti", value, &near(&p.body, "zq667403")));
                 break;
@@ -574,7 +670,7 @@ fn probe(site: &Site, s: &Spot) -> Vec<Finding> {
         }
     }
     let split = "zq\r\nx-seccheck: 1";
-    if let Some(p) = try_value(site, s, split) {
+    if let Some(p) = ask("web.crlf", split) {
         if p.header("x-seccheck").is_some() { out.push(hit("web.crlf", "zq%0d%0ax-seccheck: 1", "x-seccheck: 1")) }
     }
     out

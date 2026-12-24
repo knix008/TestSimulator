@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 pub struct WebServer {
     child: Child,
-    data: PathBuf,
+    pub data: PathBuf,
     pub url: String,
 }
 
@@ -18,6 +18,9 @@ impl WebServer {
         if !out.status.success() {
             bail!("the web server does not build: {}", String::from_utf8_lossy(&out.stderr).lines().find(|l| l.starts_with("error")).unwrap_or("cargo build failed"));
         }
+        // One at a time until it listens: two that start together would choose the same port and share one server.
+        static STARTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = STARTING.lock().unwrap_or_else(|e| e.into_inner());
         let port = util::free_port(8620 + (std::process::id() % 200) as u16)?;
         let data = util::temp_dir("mysecuritychecker-web")?;
         let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("target"));
@@ -27,13 +30,18 @@ impl WebServer {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let server = WebServer { child, data, url: format!("http://127.0.0.1:{port}/") };
+        let mut server = WebServer { child, data, url: format!("http://127.0.0.1:{port}/") };
         let end = Instant::now() + Duration::from_secs(20);
         while std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300)).is_err() {
-            if Instant::now() > end {
+            if Instant::now() > end || server.child.try_wait()?.is_some() {
                 bail!("the web server did not start");
             }
             std::thread::sleep(Duration::from_millis(100));
+        }
+        // Another program may have taken the port in the meantime.
+        std::thread::sleep(Duration::from_millis(150));
+        if server.child.try_wait()?.is_some() {
+            bail!("the web server did not start: port {port} is taken");
         }
         Ok(server)
     }
@@ -73,10 +81,14 @@ pub fn fake_ai() -> Result<String> {
     Ok(url)
 }
 
-/// What test/checks.js and test/guide-shots.js are told: the sample project's folder and the AI stand-in.
-pub fn given() -> Result<String> {
+/// What test/checks.js and test/guide-shots.js are told: the sample project's folder, a throw-away folder
+/// for project files (in `data`, removed with it) and the AI stand-in.
+pub fn given(data: &std::path::Path) -> Result<String> {
+    let work = data.join("work");
+    std::fs::create_dir_all(&work)?;
+    let work = work.to_string_lossy().replace('\\', "/");
     let sample = root().join("test").join("sample-app").to_string_lossy().replace('\\', "/");
-    Ok(format!("globalThis.__sampleApp = {}; globalThis.__fakeAi = {};", crate::cdp::lit(&sample), crate::cdp::lit(&fake_ai()?)))
+    Ok(format!("globalThis.__sampleApp = {}; globalThis.__work = {}; globalThis.__fakeAi = {};", crate::cdp::lit(&sample), crate::cdp::lit(&work), crate::cdp::lit(&fake_ai()?)))
 }
 
 impl Drop for WebServer {

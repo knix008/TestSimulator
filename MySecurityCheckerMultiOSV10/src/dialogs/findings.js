@@ -52,8 +52,11 @@ export async function judgeDialog({ count: n = 1, title = '', status, note }, si
 export async function reportDialog({ kind, print = false }, size) {
   const list = (await api('standards', { language: getLanguage() })).filter((s) => s.kinds.includes(kind));
   const s = ctx.settings();
+  // A project with standards of its own proposes those; the last choice is kept for the others.
+  const own = ctx.state.project?.standards ?? [];
+  const first = own.length ? own : s.reportStandards;
   let out = null;
-  const formats = [['html', L('HTML 문서', 'HTML document'), 'reportHtml'], ['md', 'Markdown', 'reportMarkdown'], ['csv', L('CSV (표 계산)', 'CSV (spreadsheet)'), 'csvFile'], ['json', L('JSON (자료)', 'JSON (data)'), 'exportData'], ['sarif', L('SARIF (개발 도구)', 'SARIF (developer tools)'), 'source']];
+  const formats = [['html', L('HTML 문서', 'HTML document'), 'reportHtml'], ['md', 'Markdown', 'reportMarkdown'], ['csv', L('CSV (표 계산)', 'CSV (spreadsheet)'), 'csvFile'], ['json', L('JSON (자료)', 'JSON (data)'), 'exportData'], ['sarif', L('SARIF (개발 도구)', 'SARIF (developer tools)'), 'source'], ['cdx', L('SBOM (CycloneDX 부품 목록)', 'SBOM (CycloneDX list of parts)'), 'package']];
   const groups = ['kr', 'web', 'world'].map((g) => [g, list.filter((x) => x.group === g)]).filter(([, l]) => l.length);
   const answer = await openDialog({
     id: 'report', icon: print ? 'print' : 'exportReport', ...size, className: 'report-dialog',
@@ -61,7 +64,7 @@ export async function reportDialog({ kind, print = false }, size) {
       ${row('warning', L('위험도', 'Severity'), `<select data-f="from">${optionsHtml([...SEVERITIES].reverse().map((x) => [x, x === 'info' ? L('모두', 'All') : L(`${severityName(x)} 이상`, `${severityName(x)} and above`)]), 'info')}</select>`)}
       ${row('check', L('오탐·수용·조치한 항목도 넣기', 'Include closed findings'), switchHtml('data-f="closed"', false))}${row('package', L('자산 목록 넣기', 'Include the assets'), switchHtml('data-f="assets"', !print))}</div>
       <h4 class="form-title">${icon('standard')}<span class="grow">${L('함께 넣을 규정·표준 점검표', 'Checklists of standards to include')}</span><button type="button" class="link-button" data-all>${L('모두', 'All')}</button><button type="button" class="link-button" data-none>${L('없음', 'None')}</button></h4>
-      <div class="standard-checks" tabindex="0">${groups.map(([g, l]) => `<h5>${e(groupName(g))}</h5>${l.map((x) => `<label><input type="checkbox" data-standard="${x.id}" ${s.reportStandards.includes(x.id) ? 'checked' : ''}/><span>${e(x.name)} <small class="muted">${e(x.edition)}</small></span></label>`).join('')}`).join('')}</div>`,
+      <div class="standard-checks" tabindex="0">${groups.map(([g, l]) => `<h5>${e(groupName(g))}</h5>${l.map((x) => `<label><input type="checkbox" data-standard="${x.id}" ${first.includes(x.id) ? 'checked' : ''}/><span>${e(x.name)} <small class="muted">${e(x.edition)}</small></span></label>`).join('')}`).join('')}</div>`,
     buttons: [{ id: 'cancel', label: L('취소', 'Cancel'), icon: 'close' }, { id: 'ok', label: print ? L('인쇄 미리 보기…', 'Print preview…') : L('저장…', 'Save…'), icon: print ? 'print' : 'save', primary: true }],
     onMount: (box) => box.addEventListener('click', (event) => { const all = event.target.closest('[data-all]'); if (all || event.target.closest('[data-none]')) for (const c of box.querySelectorAll('[data-standard]')) c.checked = Boolean(all); }),
     onButton: (id, box) => {
@@ -69,7 +72,7 @@ export async function reportDialog({ kind, print = false }, size) {
       const shown = [...box.querySelectorAll('[data-standard]')];
       out = { ...(print ? {} : { format: v.format }), from: v.from, closed: v.closed, assets: v.assets, standards: shown.filter((c) => c.checked).map((c) => c.dataset.standard) };
       // Choices for other kinds of targets are kept.
-      ctx.updateSettings({ ...(print ? {} : { reportFormat: v.format }), reportStandards: [...s.reportStandards.filter((x) => !shown.some((c) => c.dataset.standard === x)), ...out.standards] }, { quiet: true });
+      ctx.updateSettings({ ...(print ? {} : { reportFormat: v.format }), ...(own.length ? {} : { reportStandards: [...s.reportStandards.filter((x) => !shown.some((c) => c.dataset.standard === x)), ...out.standards] }) }, { quiet: true });
       return true;
     },
   });

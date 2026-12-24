@@ -54,5 +54,4 @@ export function installColorDots(doc = document) {
 export const emptyHtml = (glyph, title, detail = '', action = '') => `<div class="empty-state">${icon(glyph, 'icon')}<b>${e(title)}</b>${detail ? `<span>${e(detail)}</span>` : ''}${action}</div>`;
 export const iconButton = (id, glyph, label, { cls = '', on = false, disabled = false, attr = 'data-act' } = {}) => `<button type="button" class="tool-button ${cls} ${on ? 'active' : ''}" ${attr}="${id}" ${disabled ? 'disabled' : ''} title="${e(label)}" aria-label="${e(label)}">${icon(glyph)}</button>`;
 export const textButton = (id, glyph, label, { cls = '', tip = label, attr = 'data-act' } = {}) => `<button type="button" class="small-button ${cls}" ${attr}="${id}" title="${e(tip)}">${icon(glyph)}<span>${e(label)}</span></button>`;
-export const badge = (name, email, photo = '') => (photo ? `<img class="avatar" src="${e(photo)}" alt=""/>` : '');
 export const deleteWords = () => ({ yes: L('삭제', 'Delete'), danger: true, icon: 'trash' });

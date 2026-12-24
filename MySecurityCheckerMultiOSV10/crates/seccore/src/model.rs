@@ -145,7 +145,7 @@ pub struct Asset {
 pub struct Target {
     pub id: i64,
     pub name: String,
-    /// host, network, web or source.
+    /// host, network, web, source, database, cloud or image.
     pub kind: String,
     /// Addresses, a URL or a folder; empty for this computer.
     pub address: String,

@@ -113,7 +113,7 @@ export function normalizeSettings(raw) {
     density: oneOf(r.density, ['normal', 'compact'], d.density),
     standardsWidth: number(r.standardsWidth, d.standardsWidth, 220, 520),
     confirmDelete: bool(r.confirmDelete, d.confirmDelete),
-    reportFormat: oneOf(r.reportFormat, ['html', 'md', 'csv', 'json', 'sarif'], d.reportFormat),
+    reportFormat: oneOf(r.reportFormat, ['html', 'md', 'csv', 'json', 'sarif', 'cdx'], d.reportFormat),
     reportStandards: Array.isArray(r.reportStandards) ? r.reportStandards.filter((x) => typeof x === 'string') : [],
     showStartPage: bool(r.showStartPage, d.showStartPage),
     startShowState: bool(r.startShowState, d.startShowState),

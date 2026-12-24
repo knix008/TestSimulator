@@ -78,13 +78,6 @@ fn startup_files(state: tauri::State<'_, AppState>) -> Vec<String> {
     std::mem::take(&mut lock(&state).startup)
 }
 
-/// A file the user picked, as base64.
-#[tauri::command]
-async fn read_base64_file(path: PathBuf) -> Result<String, String> {
-    use base64::Engine;
-    blocking(move || Ok(base64::engine::general_purpose::STANDARD.encode(files::read(&path)?))).await
-}
-
 /// Writes bytes given as base64 (a report, an export).
 #[tauri::command]
 async fn write_base64_file(path: PathBuf, data: String) -> Result<(), String> {
@@ -255,36 +248,6 @@ async fn open_guide_window(app: AppHandle, kind: String, title: String) -> Resul
         .center()
         // The page reads this to show the guide instead of the editor.
         .initialization_script(format!("window.__MYSECCHECK_VIEW__ = 'guide'; window.__MYSECCHECK_GUIDE__ = '{kind}';"))
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-/// A window that stands on its own beside the main one: the details of a finding. `init`
-/// (JSON) tells the page what to show; it appears once drawn (window_ready).
-#[tauri::command]
-async fn open_view_window(app: AppHandle, label: String, title: String, width: f64, height: f64, init: String) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-        return Ok(());
-    }
-    let script = format!("window.__MYSECCHECK_VIEW__ = 'window'; window.__MYSECCHECK_WINDOW__ = JSON.parse({});", serde_json::to_string(&init).map_err(|e| e.to_string())?);
-    // Each new one a little lower and further right, so they do not cover each other.
-    let n = app.webview_windows().keys().filter(|l| l.starts_with("win-")).count() as f64 % 6.0;
-    let (x, y) = app.get_webview_window("main").map(|m| centred_on(&m, width, height)).unwrap_or((120.0, 120.0));
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::default())
-        .additional_browser_args(BROWSER_ARGS)
-        .title(title)
-        .decorations(false)
-        .shadow(true)
-        .inner_size(width, height)
-        .min_inner_size(560.0, 420.0)
-        .position(x + n * 26.0, y + n * 26.0)
-        .visible(false)
-        // Dropped files go to the page, as in a browser.
-        .disable_drag_drop_handler()
-        .initialization_script(script)
         .build()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -552,7 +515,6 @@ pub fn run() {
             startup_files,
             host::core_call,
             host::hide_main,
-            read_base64_file,
             write_base64_file,
             open_external,
             clipboard_write,
@@ -566,7 +528,6 @@ pub fn run() {
             set_min_size,
             window_ready,
             open_guide_window,
-            open_view_window,
             open_dialog_window,
             fit_dialog_window,
             open_menu_window,

@@ -1,0 +1,1 @@
+Practice only: this harmless text stands in for a program known to be malicious.

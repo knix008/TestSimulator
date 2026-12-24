@@ -1,27 +1,27 @@
-iso-27001|world|host,network,web,source|ISO/IEC 27001 부속서 A|ISO/IEC 27001 Annex A|2022|https://www.iso.org/standard/27001
+iso-27001|world|host,network,web,source,database,cloud,image|ISO/IEC 27001 부속서 A|ISO/IEC 27001 Annex A|2022|https://www.iso.org/standard/27001
 A.5.1|정보보호 정책|Policies for information security|
 A.5.2|정보보호 역할과 책임|Information security roles and responsibilities|
 A.5.3|직무 분리|Segregation of duties|
 A.5.4|경영진 책임|Management responsibilities|
 A.5.5|관련 기관과의 연락|Contact with authorities|
 A.5.6|전문가 그룹과의 연락|Contact with special interest groups|
-A.5.7|위협 인텔리전스|Threat intelligence|
+A.5.7|위협 인텔리전스|Threat intelligence|file.known-bad,file.bad-address,traffic.bad-address
 A.5.8|프로젝트 관리의 정보보호|Information security in project management|
 A.5.9|정보와 관련 자산 목록|Inventory of information and other associated assets|
 A.5.10|정보와 자산의 허용된 사용|Acceptable use of information and assets|
 A.5.11|자산 반환|Return of assets|
 A.5.12|정보 분류|Classification of information|
 A.5.13|정보 표시|Labelling of information|
-A.5.14|정보 전송|Information transfer|web.no-https,web.password-http,net.ftp-plain
-A.5.15|접근 통제|Access control|CWE-284,host.share-everyone
-A.5.16|신원 관리|Identity management|host.uid-twice,host.guest-on
-A.5.17|인증 정보|Authentication information|secret.*,CWE-521,CWE-256,CWE-258,CWE-1392
-A.5.18|접근 권한|Access rights|CWE-732
+A.5.14|정보 전송|Information transfer|web.no-https,web.password-http,net.ftp-plain,traffic.http,traffic.password,traffic.session
+A.5.15|접근 통제|Access control|CWE-284,host.share-everyone,db.remote-any,cloud.open-*
+A.5.16|신원 관리|Identity management|host.uid-twice,host.guest-on,host.account-needless,db.account-needless,cloud.unused-account
+A.5.17|인증 정보|Authentication information|secret.*,CWE-521,CWE-256,CWE-258,CWE-1392,host.password-*,db.password-*,cloud.password-policy
+A.5.18|접근 권한|Access rights|CWE-732,db.many-admins,cloud.admin
 A.5.19|공급자 관계의 정보보호|Information security in supplier relationships|
 A.5.20|공급자 계약의 정보보호|Information security within supplier agreements|
-A.5.21|ICT 공급망의 정보보호|Information security in the ICT supply chain|vuln.package,vuln.malicious,CWE-1357
+A.5.21|ICT 공급망의 정보보호|Information security in the ICT supply chain|vuln.package,vuln.malicious,CWE-1357,lib.*
 A.5.22|공급자 서비스의 감시와 변경 관리|Monitoring and change management of supplier services|
-A.5.23|클라우드 서비스 사용의 정보보호|Information security for use of cloud services|conf.tf-*,conf.iam-wildcard
+A.5.23|클라우드 서비스 사용의 정보보호|Information security for use of cloud services|conf.tf-*,conf.iam-wildcard,cloud.*
 A.5.24|사고 관리 계획과 준비|Incident management planning and preparation|
 A.5.25|보안 사건 평가와 결정|Assessment and decision on security events|
 A.5.26|사고 대응|Response to incidents|
@@ -31,8 +31,8 @@ A.5.29|중단 상황의 정보보호|Information security during disruption|
 A.5.30|업무 연속성을 위한 ICT 준비|ICT readiness for business continuity|
 A.5.31|법·계약 요구 사항|Legal, regulatory and contractual requirements|
 A.5.32|지적 재산권|Intellectual property rights|
-A.5.33|기록 보호|Protection of records|
-A.5.34|개인정보 보호|Privacy and protection of PII|
+A.5.33|기록 보호|Protection of records|host.log-access,db.audit-table
+A.5.34|개인정보 보호|Privacy and protection of PII|pii.*,web.personal-data,db.personal-columns
 A.5.35|독립적인 검토|Independent review of information security|
 A.5.36|정책과 표준 준수|Compliance with policies and standards|
 A.5.37|문서화된 운영 절차|Documented operating procedures|
@@ -60,35 +60,35 @@ A.7.13|장비 유지 보수|Equipment maintenance|
 A.7.14|장비의 안전한 폐기와 재사용|Secure disposal or re-use of equipment|
 A.8.1|사용자 단말|User endpoint devices|host.disk-unencrypted,host.secureboot-off,host.screen-lock
 A.8.2|특수 접근 권한|Privileged access rights|CWE-250,CWE-269,host.admins-many
-A.8.3|정보 접근 제한|Information access restriction|web.exposed-*,CWE-284
-A.8.4|소스 코드 접근|Access to source code|web.exposed-repo
-A.8.5|안전한 인증|Secure authentication|CWE-287,CWE-306,CWE-307,host.no-notice
-A.8.6|용량 관리|Capacity management|
-A.8.7|악성코드 보호|Protection against malware|host.av-*,vuln.malicious
+A.8.3|정보 접근 제한|Information access restriction|web.exposed-*,CWE-284,db.public-role,db.system-tables
+A.8.4|소스 코드 접근|Access to source code|web.exposed-repo,secret.in-history
+A.8.5|안전한 인증|Secure authentication|CWE-287,CWE-306,CWE-307,host.no-notice,CWE-308
+A.8.6|용량 관리|Capacity management|CWE-770
+A.8.7|악성코드 보호|Protection against malware|host.av-*,vuln.malicious,file.known-bad,file.bad-address,traffic.bad-address
 A.8.8|기술적 취약점 관리|Management of technical vulnerabilities|vuln.*,host.updates-*,host.os-eol
 A.8.9|설정 관리|Configuration management|CWE-1188,CWE-489,host.sysctl
 A.8.10|정보 삭제|Information deletion|
-A.8.11|데이터 마스킹|Data masking|CWE-532
-A.8.12|데이터 유출 방지|Data leakage prevention|CWE-200,CWE-538,CWE-530
-A.8.13|정보 백업|Information backup|
+A.8.11|데이터 마스킹|Data masking|CWE-532,db.personal-columns,pii.*
+A.8.12|데이터 유출 방지|Data leakage prevention|CWE-200,CWE-538,CWE-530,cloud.public-*
+A.8.13|정보 백업|Information backup|cloud.no-backup,cloud.bucket-version,conf.tf-backup
 A.8.14|정보 처리 시설 이중화|Redundancy of information processing facilities|
-A.8.15|로깅|Logging|host.no-logging,host.log-small
-A.8.16|감시 활동|Monitoring activities|
+A.8.15|로깅|Logging|host.no-logging,host.log-small,CWE-778
+A.8.16|감시 활동|Monitoring activities|cloud.no-alarm,cloud.no-detector,cloud.flow-log
 A.8.17|시각 동기화|Clock synchronization|host.time-sync
 A.8.18|특권 유틸리티 사용|Use of privileged utility programs|host.suid-unusual,host.su-open
 A.8.19|운영 시스템의 소프트웨어 설치|Installation of software on operational systems|host.always-elevated,host.smartscreen-off,host.gatekeeper-off
-A.8.20|네트워크 보안|Networks security|host.firewall-off,net.*
+A.8.20|네트워크 보안|Networks security|host.firewall-off,net.*,cloud.open-*
 A.8.21|네트워크 서비스 보안|Security of network services|net.*,host.listen-risky,host.service-risky
 A.8.22|네트워크 분리|Segregation of networks|net.db-exposed,conf.tf-open
 A.8.23|웹 필터링|Web filtering|
-A.8.24|암호화 사용|Use of cryptography|tls.*,CWE-311,CWE-319,CWE-326,CWE-327,CWE-328
+A.8.24|암호화 사용|Use of cryptography|tls.*,CWE-311,CWE-319,CWE-326,CWE-327,CWE-328,cloud.key-rotation
 A.8.25|안전한 개발 수명 주기|Secure development life cycle|
 A.8.26|응용 프로그램 보안 요구 사항|Application security requirements|web.*
 A.8.27|안전한 시스템 구조와 원칙|Secure system architecture and engineering principles|
 A.8.28|안전한 코딩|Secure coding|code.*
-A.8.29|개발과 인수의 보안 시험|Security testing in development and acceptance|
+A.8.29|개발과 인수의 보안 시험|Security testing in development and acceptance|web.xss,web.sqli-*,web.command,web.traversal
 A.8.30|외주 개발|Outsourced development|
 A.8.31|개발·시험·운영 환경 분리|Separation of development, test and production environments|
 A.8.32|변경 관리|Change management|
-A.8.33|시험 정보|Test information|
+A.8.33|시험 정보|Test information|pii.*
 A.8.34|감사 시험 중 시스템 보호|Protection of systems during audit testing|

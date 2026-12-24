@@ -1,0 +1,20 @@
+kisa-physical|kr|host,network,web,source,database,cloud|주요정보통신기반시설 점검 항목 — 물리적 분야|Critical infrastructure checks (KISA) - Physical|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=23
+#물리보안|Physical security
+P-1|보호구역의 출입에 관한 정책과 절차를 수립하고 이에 따라 출입통제 수행|Policy and procedure for entering protected areas; entry controlled accordingly||high
+P-2|물리적 중요도에 따라 제한구역, 통제구역 등으로 분류하는 다단계 보호 대책 수행|Layers of protection by importance, such as restricted and controlled areas||high
+P-3|주요 시스템에 대한 별도의 출입통제를 실시하거나 이중의 보호장치 설치|Separate entry control or double protection for main systems||high
+P-4|민감한 시설에 대해 물리적으로 접근하는 사람들의 출입기록 및 허가의 타당성을 주기적으로 검토|Entry records and permissions of sensitive facilities reviewed regularly||high
+P-5|제한구역 내 작업에 대한 추가적인 통제 수단 및 안내 지침 마련|Extra controls and guidance for work in restricted areas||high
+P-6|주요시설에 대한 출입기록은 출입일로부터 일정기간 이상 보관|Entry records of main facilities kept for a set time||high
+P-7|외부인에 대해서 출입증을 발급하고, 출입권한은 출입목적이 필요한 구역내로 한정|Passes for visitors, valid only for the areas they need||high
+P-8|전산 장비실에 외부협력업체 출입 시 내부 임직원이 상시 동행하는 등 통제방안 마련|Staff always accompany outside companies in the computer room||high
+P-9|시각적으로 구분이 가능한 신분증 패용|Badges worn that can be told apart at a glance||high
+P-10|주요장비, 대체시스템 및 자료들을 화재, 습도 등의 환경재해로부터 보호되는 적절한 곳에 배치하여 보호|Main equipment, substitutes and data placed safe from fire, humidity and the like||high
+P-11|전원 공급 이상이나 기타 전기 관련 사고로부터 장비 보호(UPS, 비상발전기, 이중전원선 등의 설비)|Equipment protected from power failures (UPS, generator, dual power lines)||high
+P-12|전원 공급 이상이나 기타 전기 관련 사고로부터 장비를 보호하기 위해 설비 상태에 대해 정기적으로 검토|State of the power protection reviewed regularly||high
+P-13|전원선 및 통신선은 도청이나 손상으로부터 보호|Power and communication lines protected from tapping and damage||high
+P-14|누전이 발생하였을 때 이를 차단할 수 있도록 누전차단기 또는 누전경보기의 설치|Residual current breakers or alarms installed||high
+P-15|전산실에 24시간 항온, 항습을 유지하기 위하여 온습도 측정이 가능하도록 항온항습기 등을 설치 및 운영|Constant temperature and humidity in the computer room around the clock||high
+P-16|주요시설(중앙감시실, 전산실, 전력관련시설, 통신장비실, 방재센터 등)에는 기존 조명설비의 작동이 멈추는 경우에도 작업이 가능하도록 비상조명을 설치|Emergency lighting in main facilities||high
+P-17|주요시설의 출입구와 전산실 및 통신장비실 내부에 CCTV를 설치|CCTV at the entrances of main facilities and inside computer and telecom rooms||high
+P-18|CCTV 운용 시 중계·관제서버, 관리용 PC, 정보통신망 등에 대해 보안대책을 수립|Safeguards for CCTV relay and control servers, computers and networks||high

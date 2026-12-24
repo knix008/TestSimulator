@@ -8,7 +8,7 @@ import { iconButton, textButton } from './ui/formkit.js';
 import { clipboardWrite } from './platform/native.js';
 import { splitter } from './ui/splitter.js';
 import * as act from './sec/actions.js';
-import { countsHtml, scoreHtml } from './sec/parts.js';
+import { countsGrid, scoreHtml } from './sec/parts.js';
 import { aiHtml, ask, detailsHtml, loadNotes, onAiChange, scanHtml, severalHtml, standardNames, summary, talkTo, wireDetails } from './sec/details.js';
 import { KIND_ICONS, SCAN_ICONS, count, dateText, duration, fullTime, kindName, listDate, scanState, stepName } from './format.js';
 
@@ -111,10 +111,10 @@ function drawBottom() {
     const now = running();
     body.innerHTML = now.length ? now.map(progressHtml).join('') : `<div class="panel-none"><p class="panel-quiet">${L('지금 하고 있는 검사가 없습니다.', 'Nothing is being checked.')}</p>${textButton('scan', 'scan', L('고른 대상 검사', 'Check the chosen target'))}</div>`;
   } else if (t === 'history') {
-    const rows = ctx.state.scans.slice(0, 300).map((x) => `<tr data-row-id="${x.id}" class="${ctx.data?.scan.id === x.id ? 'on' : ''}"><td>${icon(KIND_ICONS[x.kind])}<b>${e(x.name)}</b></td><td class="muted">${e(kindName(x.kind))}</td><td>${e(listDate(x.started))}</td><td title="${e(x.error ? ctx.errorText(x.error) : '')}">${icon(SCAN_ICONS[x.state] ?? 'dot', x.state === 'running' ? 'icon spin' : 'icon')}${e(scanState(x.state))}</td><td class="muted">${x.ended ? e(duration(x.ended - x.started)) : ''}</td><td>${x.state === 'running' ? '' : scoreHtml(x.score)}</td><td>${countsHtml(x.counts)}</td><td class="acts">${iconButton(`report:${x.id}`, 'exportReport', L('보고서 저장…', 'Save a report…'), { disabled: x.state === 'running' })}${iconButton(`delete:${x.id}`, 'trash', L('삭제', 'Delete'), { disabled: x.state === 'running' })}</td></tr>`).join('');
-    body.innerHTML = rows ? `<table class="pane-table"><thead><tr><th>${L('대상', 'Target')}</th><th>${L('종류', 'Kind')}</th><th>${L('시작', 'Started')}</th><th>${L('상태', 'State')}</th><th>${L('걸린 시간', 'Took')}</th><th>${L('점수', 'Score')}</th><th>${L('발견', 'Found')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="panel-quiet">${L('아직 검사한 적이 없습니다.', 'Nothing has been checked yet.')}</p>`;
+    const rows = ctx.state.scans.slice(0, 300).map((x) => `<tr data-row-id="${x.id}" class="${ctx.data?.scan.id === x.id ? 'on' : ''}"><td>${icon(KIND_ICONS[x.kind])}<b>${e(x.name)}</b></td><td class="muted h-more">${e(kindName(x.kind))}</td><td>${e(listDate(x.started))}</td><td title="${e(x.error ? ctx.errorText(x.error) : '')}">${icon(SCAN_ICONS[x.state] ?? 'dot', x.state === 'running' ? 'icon spin' : 'icon')}${e(scanState(x.state))}</td><td class="muted h-more">${x.ended ? e(duration(x.ended - x.started)) : ''}</td><td>${x.state === 'running' ? '' : scoreHtml(x.score)}</td><td>${countsGrid(x.counts)}</td><td class="acts">${iconButton(`report:${x.id}`, 'exportReport', L('보고서 저장…', 'Save a report…'), { disabled: x.state === 'running' })}${iconButton(`delete:${x.id}`, 'trash', L('삭제', 'Delete'), { disabled: x.state === 'running' })}</td></tr>`).join('');
+    body.innerHTML = rows ? `<table class="pane-table history-table"><thead><tr><th>${L('대상', 'Target')}</th><th class="h-kind h-more">${L('종류', 'Kind')}</th><th class="h-start">${L('시작', 'Started')}</th><th class="h-state">${L('상태', 'State')}</th><th class="h-took h-more">${L('걸린 시간', 'Took')}</th><th class="h-score">${L('점수', 'Score')}</th><th class="h-found">${L('발견', 'Found')}</th><th class="h-acts"></th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="panel-quiet">${L('아직 검사한 적이 없습니다.', 'Nothing has been checked yet.')}</p>`;
   } else {
-    body.innerHTML = log.length ? log.map((x, i) => `<div class="log-line ${x.kind}" data-line="${i}"><time>${e(dateText(x.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</time>${icon(KINDS[x.kind] ?? 'info')}<span>${e(x.text)}</span></div>`).join('') : `<p class="panel-quiet">${L('아직 기록이 없습니다. 검사의 시작과 끝, 바꾼 것과 문제가 시간순으로 쌓입니다.', 'Nothing yet. Checks, changes and problems are listed here.')}</p>`;
+    body.innerHTML = log.length ? log.map((x, i) => `<div class="log-line ${x.kind}" data-line="${i}">${icon(KINDS[x.kind] ?? 'info')}<time>${e(dateText(x.at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</time><span>${e(x.text)}</span></div>`).join('') : `<p class="panel-quiet">${L('아직 기록이 없습니다. 검사의 시작과 끝, 바꾼 것과 문제가 시간순으로 쌓입니다.', 'Nothing yet. Checks, changes and problems are listed here.')}</p>`;
   }
   body.scrollTop = top;
 }
@@ -224,7 +224,7 @@ export function mountPanels(main, owner) {
   splitter($('.left-split'), { get: () => s().leftWidth, set: (v) => { $('#left-pane').style.width = `${v}px`; }, done: (v) => ctx.updateSettings({ leftWidth: v }, { quiet: true }), min: 200, max: 480 });
   splitter(side.querySelector('.split'), { get: () => s().rightWidth, set: (v) => { side.style.width = `${v}px`; }, done: (v) => ctx.updateSettings({ rightWidth: v }, { quiet: true }), min: 300, max: 640, inverse: true });
   splitter(bottom.querySelector('.split'), { get: () => bottom.offsetHeight, set: (v) => { bottom.style.height = `${v}px`; }, done: (v) => ctx.updateSettings({ bottomHeight: v }, { quiet: true }), min: 100, max: () => $('.main-mid').clientHeight - 220, vertical: true, inverse: true });
-  new ResizeObserver(() => { const was = !side.classList.contains('folded'); layout(); if (rightShown() && !was) refreshRight(); }).observe($('.main-work'));
+  new ResizeObserver(() => requestAnimationFrame(() => { if (!side.isConnected) return; const was = !side.classList.contains('folded'); layout(); if (rightShown() && !was) refreshRight(); })).observe($('.main-work'));
   drawRightHead();
   drawBottom();
   clearInterval(clock);

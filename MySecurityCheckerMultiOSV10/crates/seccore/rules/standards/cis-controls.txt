@@ -1,17 +1,17 @@
-cis-controls|world|host,network,web,source|CIS Controls|CIS Controls|8.1|https://www.cisecurity.org/controls
+cis-controls|world|host,network,web,source,database,cloud,image|CIS Controls|CIS Controls|8.1|https://www.cisecurity.org/controls
 1|기업 자산의 목록과 통제|Inventory and control of enterprise assets|
-2|소프트웨어 자산의 목록과 통제|Inventory and control of software assets|host.os-eol
-3|데이터 보호|Data protection|CWE-311,CWE-319,CWE-732,tls.*,web.exposed-*
-4|자산과 소프트웨어의 안전한 설정|Secure configuration of assets and software|host.firewall-off,host.screen-lock,host.service-risky,host.sysctl,host.admin-name,CWE-489,CWE-1188
-5|계정 관리|Account management|host.guest-on,host.user-no-password,host.password-short,host.uid*
+2|소프트웨어 자산의 목록과 통제|Inventory and control of software assets|host.os-eol,image.os-eol,vuln.package
+3|데이터 보호|Data protection|CWE-311,CWE-319,CWE-732,tls.*,web.exposed-*,pii.*,db.unencrypted,cloud.unencrypted
+4|자산과 소프트웨어의 안전한 설정|Secure configuration of assets and software|host.firewall-off,host.screen-lock,host.service-risky,host.sysctl,host.admin-name,CWE-489,CWE-1188,cloud.default-network,image.root
+5|계정 관리|Account management|host.guest-on,host.user-no-password,host.password-short,host.uid*,host.account-needless,host.password-age,db.account-needless,cloud.unused-account,cloud.password-policy
 6|접근 통제 관리|Access control management|CWE-250,CWE-269,CWE-284,CWE-306,CWE-287
 7|지속적 취약점 관리|Continuous vulnerability management|vuln.*,host.updates-*,host.auto-update-off
-8|감사 로그 관리|Audit log management|host.no-logging,host.log-small,host.time-sync
-9|이메일과 웹 브라우저 보호|Email and web browser protections|host.smartscreen-off
-10|악성코드 방어|Malware defenses|host.av-*,host.autorun
-11|데이터 복구|Data recovery|
-12|네트워크 인프라 관리|Network infrastructure management|net.telnet,net.snmp-public,net.ssh-weak
-13|네트워크 모니터링과 방어|Network monitoring and defense|
+8|감사 로그 관리|Audit log management|host.no-logging,host.log-small,host.time-sync,host.no-audit,host.audit-policy,CWE-778
+9|이메일과 웹 브라우저 보호|Email and web browser protections|host.smartscreen-off,host.browser-cache,host.macros-on
+10|악성코드 방어|Malware defenses|host.av-*,host.autorun,host.av-exclusions,file.known-bad
+11|데이터 복구|Data recovery|cloud.no-backup,conf.tf-backup
+12|네트워크 인프라 관리|Network infrastructure management|net.telnet,net.snmp-public,net.ssh-weak,net.*,cloud.open-port
+13|네트워크 모니터링과 방어|Network monitoring and defense|cloud.flow-log,cloud.no-detector,cloud.no-alarm,traffic.*
 14|보안 인식과 기술 교육|Security awareness and skills training|
 15|서비스 제공자 관리|Service provider management|
 16|응용 소프트웨어 보안|Application software security|code.*,web.*,secret.*,vuln.package

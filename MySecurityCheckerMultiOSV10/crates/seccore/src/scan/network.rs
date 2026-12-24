@@ -1,5 +1,5 @@
 //! Computers on a network: which are there, which ports are open, what answers and how safe that is.
-use super::{probes, tls, Job};
+use super::{probes, probes_more, tls, Job};
 use crate::catalog;
 use crate::error::{err, Error, Result};
 use crate::model::{Confidence, Finding};
@@ -9,8 +9,8 @@ use std::time::Duration;
 pub const MOST: usize = 4096;
 /// The ports looked at normally: what computers, servers, devices and developers leave open.
 pub const COMMON: &[u16] = &[
-    21, 22, 23, 25, 53, 80, 81, 88, 110, 111, 113, 135, 139, 143, 161, 179, 199, 389, 443, 444, 445, 465, 500, 512, 513, 514, 515, 548, 554, 587, 593, 631, 636, 873, 902, 989, 990, 993, 995, 1025, 1080, 1099, 1194, 1433, 1434, 1521, 1723, 1883, 2049, 2082, 2083, 2181, 2222, 2375, 2376, 2379, 2380, 3000, 3128,
-    3268, 3306, 3389, 3690, 4000, 4200, 4369, 4443, 4444, 4848, 5000, 5001, 5060, 5173, 5432, 5555, 5601, 5672, 5900, 5901, 5902, 5903, 5984, 5985, 5986, 6000, 6379, 6443, 7001, 7077, 7474, 8000, 8001, 8008, 8009, 8080, 8081, 8086, 8088, 8089, 8161, 8443, 8500, 8883, 8888, 9000, 9001, 9042, 9090, 9092, 9100, 9200, 9300, 9418, 9443, 10000, 10250, 10255, 11211, 15672, 25565, 27017, 27018, 32400, 50000, 50070, 61616,
+    21, 22, 23, 25, 53, 80, 81, 88, 102, 110, 111, 113, 135, 139, 143, 161, 179, 199, 389, 443, 444, 445, 465, 500, 502, 512, 513, 514, 515, 548, 554, 587, 593, 631, 636, 873, 902, 989, 990, 993, 995, 1025, 1080, 1099, 1194, 1433, 1434, 1521, 1723, 1883, 2049, 2082, 2083, 2181, 2222, 2375, 2376, 2379, 2380, 3000, 3128,
+    3268, 3306, 3389, 3690, 4000, 4200, 4369, 4443, 4444, 4848, 5000, 5001, 5005, 5060, 5173, 5432, 5555, 5601, 5672, 5900, 5901, 5902, 5903, 5984, 5985, 5986, 6000, 6379, 6443, 7001, 7077, 7474, 8000, 8001, 8008, 8009, 8080, 8081, 8086, 8088, 8089, 8161, 8443, 8500, 8883, 8888, 8983, 9000, 9001, 9042, 9090, 9092, 9100, 9200, 9229, 9300, 9418, 9443, 10000, 10250, 10255, 11211, 11434, 15672, 25565, 27017, 27018, 32400, 44818, 50000, 50070, 61616,
 ];
 
 /// "192.168.0.0/24, 10.0.0.5-20, server.local" → one entry per computer.
@@ -136,17 +136,25 @@ pub fn scan(job: &Job) -> Result<()> {
         if !mine.is_empty() || places.len() <= 8 { job.asset("host", h, "", ip.to_string(), mine.join(", ")) }
     }
     for r in catalog::all().order.iter().filter(|r| r.starts_with("net.")) {
-        if job.target.active() || !matches!(r.as_str(), "net.snmp-public" | "net.mqtt-open" | "net.mongodb-open" | "net.ftp-anonymous") { job.looked(r) }
+        if job.target.active() || !probes_more::ACTIVE.contains(&r.as_str()) { job.looked(r) }
     }
     if open.is_empty() { job.note("nothing-open", &job.target.address) }
     let slow = Duration::from_millis(3000).max(wait);
     let total = open.len();
-    let software = job.pool(16.min(job.threads), open, |n, ((host, ip), port)| {
+    let mut software = job.pool(16.min(job.threads), open, |n, ((host, ip), port)| {
         job.step("services", n, total);
         Some(service(job, &host, ip, port, slow))
     });
     job.check()?;
-    if job.target.active() {
+    job.step("datagrams", 0, places.len());
+    software.extend(job.pool(16.min(job.threads), places.clone(), |n, (host, ip)| {
+        job.step("datagrams", n, places.len());
+        let (found, products) = probes_more::datagrams(&host, ip, job.target.active() && job.on("net.ntp-monlist"), wait);
+        job.add_all(found);
+        Some(products)
+    }));
+    job.check()?;
+    if job.target.active() && job.on("net.snmp-public") {
         for (host, ip) in &places {
             job.check()?;
             if let Some(about) = probes::snmp_public(SocketAddr::new(*ip, 161), wait) {
@@ -165,9 +173,12 @@ pub fn service(job: &Job, host: &str, ip: IpAddr, port: u16, wait: Duration) -> 
     let to = SocketAddr::new(ip, port);
     let place = at(host, port);
     let s = probes::identify(to, host, wait);
+    job.announced(&place, &s.banner);
     let first = s.products.first().cloned().unwrap_or_default();
     job.asset("port", if s.name.is_empty() { "?" } else { &s.name }, format!("{} {}", first.0, first.1).trim(), &place, s.banner.lines().next().unwrap_or(""));
-    let mut found = probes::check(to, host, &place, &s, job.target.active(), wait);
+    // The one test that goes beyond asking, by service.
+    let rule = match s.name.as_str() { "ftp" => "net.ftp-anonymous", "smtp" => "net.mail-relay", "postgresql" => "net.postgres-open", "mysql" => "net.mysql-open", "mongodb" => "net.mongodb-open", "mqtt" => "net.mqtt-open", "modbus" | "s7" | "enip" => "net.industrial", _ => "net.proxy-open" };
+    let mut found = probes::check(to, host, &place, &s, job.target.active() && job.on(rule), wait);
     if let Some(name) = probes::database(&s.name) {
         if !ip.is_loopback() && !found.iter().any(|f| f.rule.ends_with("-open")) {
             found.push(Finding::of("net.db-exposed", &place).param("name", name).param("key", name).evidence(&s.banner));

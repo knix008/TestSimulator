@@ -1,0 +1,14 @@
+name: build
+on:
+  pull_request_target:
+    types: [opened]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: someone/deploy-action@main
+      - run: echo "Building ${{ github.event.pull_request.title }}"
+      - run: curl https://get.example/tool.sh | bash

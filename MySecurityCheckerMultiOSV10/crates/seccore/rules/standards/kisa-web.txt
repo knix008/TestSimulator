@@ -1,22 +1,22 @@
-kisa-web|kr|web,source|주요정보통신기반시설 점검 항목 — 웹 애플리케이션|Critical infrastructure checks (KISA) - web application|2026|https://www.kisa.or.kr/2060204
-CI-01|코드 인젝션|Code injection|CWE-78,CWE-94,CWE-95,CWE-98,CWE-1336,CWE-611,CWE-502
-CI-02|SQL 인젝션|SQL injection|CWE-89
-CI-03|디렉터리 인덱싱|Directory indexing|CWE-548
-CI-04|에러 페이지 적용 미흡|Inadequate error handling|web.error-shown,CWE-489
-CI-05|정보 누출|Information disclosure|web.exposed-*,web.version-shown,secret.*,code.log-secret
-CI-06|크로스사이트 스크립트(XSS)|Cross-site scripting|CWE-79,web.csp
-CI-07|크로스사이트 요청 위조(CSRF)|Cross-site request forgery|CWE-352
-CI-08|서버사이드 요청 위조(SSRF)|Server-side request forgery|CWE-918
-CI-09|약한 비밀번호 정책|Weak password policy|
-CI-10|불충분한 인증 절차|Insufficient authentication|code.jwt-none
-CI-11|불충분한 권한 검증|Insufficient authorization|
-CI-12|취약한 비밀번호 복구 절차|Weak password recovery|
-CI-13|프로세스 검증 누락|Missing process validation|
-CI-14|악성 파일 업로드|Malicious file upload|
-CI-15|파일 다운로드|File download|CWE-22
-CI-16|불충분한 세션 관리|Insufficient session management|web.cookie-*,code.weak-random
-CI-17|데이터 평문 전송|Cleartext transmission|web.no-https,web.password-http,web.no-redirect,web.hsts,web.mixed,code.plain-http,tls.*
-CI-18|쿠키 변조|Cookie manipulation|web.cookie-httponly,web.cookie-secure
-CI-19|관리자 페이지 노출|Exposed administration page|web.exposed-actuator
-CI-20|자동화 공격|Automated attacks|
-CI-21|불필요한 Method 악용|Unnecessary HTTP methods|web.trace
+kisa-web|kr|web,source|주요정보통신기반시설 점검 항목 — 웹 서비스|Critical infrastructure checks (KISA) - Web application|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+CI|코드 인젝션|Code injection|CWE-78,CWE-94,CWE-95,CWE-98,CWE-1336,CWE-611,CWE-502,web.command,web.ssi-injection,web.xxe,web.ldap-injection,web.xpath-injection|high
+SI|SQL 인젝션|SQL injection|CWE-89,web.sqli-*,web.nosql-error|high
+DI|디렉토리 인덱싱|Directory indexing|CWE-548,conf.web-listing|high
+EP|에러페이지 적용 미흡|Inadequate error handling|web.error-shown,CWE-489|high
+IL|정보 누출|Information disclosure|web.exposed-*,web.version-shown,secret.*,code.log-secret,web.private-ip,web.comment-secret,web.js-secret,web.source-map,web.personal-data,pii.*|high
+XS|크로스사이트스크립트|Cross-site scripting|CWE-79,web.csp|high
+CF|크로스사이트 요청 위조(CSRF)|Cross-site request forgery|CWE-352|high
+SF|서버사이드 요청 위조(SSRF)|Server-side request forgery|CWE-918,web.ssrf|high
+BF|약한 비밀번호 정책|Weak password policy|web.password-rules,code.weak-password-rule|high
+IA|불충분한 인증 절차|Insufficient authentication|code.jwt-none,web.no-login-needed,code.no-auth-route,code.jwt-decode-only,web.basic-http|high
+IN|불충분한 권한 검증|Insufficient authorization|web.no-login-needed,CWE-862,CWE-863,CWE-639,CWE-285|high
+PR|취약한 비밀번호 복구 절차|Weak password recovery|web.recovery-question|high
+PV|프로세스 검증 누락|Missing process validation|web.hidden-price,code.trust-cookie,code.role-input|high
+FU|악성 파일 업로드|Malicious file upload|web.upload-form,CWE-434,conf.web-upload|high
+FD|파일 다운로드|File download|CWE-22|high
+IS|불충분한 세션 관리|Insufficient session management|web.cookie-*,code.weak-random,web.session-url,web.cache-login,web.cookie-long,code.cookie-long|high
+SN|데이터 평문 전송|Cleartext transmission|web.no-https,web.password-http,web.no-redirect,web.hsts,web.mixed,code.plain-http,tls.*|high
+CC|쿠키 변조|Cookie manipulation|web.cookie-httponly,web.cookie-secure,web.cookie-tamper,code.cookie-flags|high
+AE|관리자 페이지 노출|Exposed administration page|web.exposed-actuator,web.admin-page|high
+AU|자동화 공격|Automated attacks|web.login-unlimited,code.login-no-limit|high
+WM|불필요한 Method 사용|Unnecessary HTTP methods|web.trace,web.methods,conf.web-dav|high

@@ -22,9 +22,10 @@ import { fetching, createAssetsView, createDataView, createRulesView } from './s
 import { createDashboardView } from './sec/dashboard.js';
 import { createResultsView } from './sec/results.js';
 import { createComplianceView } from './sec/compliance.js';
-import { chooseTarget, chosenTarget, draw as drawLeft, drawProgress as drawLeftProgress, leftHtml, mountLeft } from './sec/left.js';
+import { chooseTarget, chosenTarget, forgetTargets, draw as drawLeft, drawProgress as drawLeftProgress, leftHtml, mountLeft } from './sec/left.js';
 import { ask } from './sec/details.js';
 import * as act from './sec/actions.js';
+import * as proj from './sec/project.js';
 import { drawProgress, mountPanels, panelHtml, refreshPanels, rightShown, selectionChanged as panelSelection, showRight, toggleRight, note as logNote, layout as layoutPanels } from './sidepanels.js';
 import { installContextMenus } from './contextmenus.js';
 import * as native from './platform/native.js';
@@ -177,13 +178,22 @@ const target = () => chosenTarget() ?? ctx.state.targets[0] ?? null;
 
 const commands = {
   home: cmd('home', () => L('시작 화면', 'Start page'), () => (!state.showStart ? showStartPage() : ctx.data ? showMain() : openLast(s().module)), { key: 'Alt+Home' }),
-  newTarget: cmd('targetAdd', () => L('대상 추가…', 'Add a target…'), () => act.newTarget(), { key: 'Ctrl+N' }),
+  newProject: cmd('fileNew', () => L('새 프로젝트…', 'New project…'), () => proj.newProject(), { key: 'Ctrl+N' }),
+  openProject: cmd('folderOpen', () => L('프로젝트 열기…', 'Open a project…'), (file) => proj.openProject(typeof file === 'string' ? file : ''), { key: 'Ctrl+O' }),
+  recentProjects: cmd('recent', () => L('최근 프로젝트', 'Recent projects'), () => {}, { items: () => proj.recentItems((file) => run('openProject', file)) }),
+  saveProject: cmd('save', () => L('프로젝트 저장', 'Save the project'), () => proj.saveProject(), { key: 'Ctrl+S' }),
+  saveProjectAs: cmd('saveAs', () => L('다른 이름으로 저장…', 'Save as…'), () => proj.saveProjectAs(), { key: 'Ctrl+Shift+S' }),
+  versions: cmd('history', () => L('이전 버전…', 'Earlier versions…'), () => proj.showVersions(), { enabled: () => Boolean(proj.project().file) }),
+  revertProject: cmd('revert', () => L('저장한 상태로 되돌리기…', 'Go back to the saved state…'), () => proj.revertProject(), { enabled: () => Boolean(proj.project().file) && proj.unsaved() }),
+  projectSettings: cmd('docProps', () => L('프로젝트 설정…', 'Project settings…'), () => proj.editProject(), { key: 'Alt+Enter' }),
+  projectRules: cmd('listCheck', () => L('쓸 규칙 고르기…', 'Choose the rules…'), () => proj.editProject('rules')),
+  newTarget: cmd('targetAdd', () => L('대상 추가…', 'Add a target…'), () => act.newTarget(), { key: 'Insert' }),
   targetSettings: cmd('target', () => L('대상 설정…', 'Target settings…'), () => act.editTarget(target()), { enabled: () => Boolean(target()) }),
   scan: cmd('scan', () => L('고른 대상 검사', 'Check the chosen target'), () => (target() ? act.startScan(target()) : act.newTarget()), { key: 'F5' }),
   scanHost: cmd('desktop', () => L('이 컴퓨터 검사', 'Check this computer'), () => act.scanHost()),
   scanAll: cmd('sync', () => L('모든 대상 검사', 'Check every target'), scanAll),
   stop: cmd('stop', () => L('검사 중지', 'Stop the check'), () => act.stopScan(ctx.data?.scan.state === 'running' ? ctx.data.scan.id : 0), { key: 'Shift+F5', enabled: () => ctx.state.scans.some((x) => x.state === 'running') }),
-  report: cmd('exportReport', () => L('보고서 저장…', 'Save a report…'), () => act.saveReport(ctx.data.scan), { key: 'Ctrl+S', enabled: ended }),
+  report: cmd('exportReport', () => L('보고서 저장…', 'Save a report…'), () => act.saveReport(ctx.data.scan), { key: 'Ctrl+E', enabled: ended }),
   print: cmd('print', () => L('인쇄…', 'Print…'), async () => { const own = view().commands?.print; if (own && (ctx.data || s().module === 'rules')) await own(); else { const { printReport } = await import('./print.js'); await printReport(ctx.data.scan); } }, { key: 'Ctrl+P', enabled: () => ended() || (main() && s().module === 'rules') }),
   compare: cmd('compare', () => L('이전 검사와 비교…', 'Compare with the earlier check…'), () => act.compareScans(ctx.data.scan), { key: 'Ctrl+D', enabled: () => ended() && Boolean(act.earlier(ctx.data.scan)) }),
   deleteScan: cmd('trash', () => L('이 결과 삭제…', 'Delete this result…'), () => act.deleteScans([ctx.data.scan]), { enabled: ended }),
@@ -192,7 +202,7 @@ const commands = {
   redo: cmd('redo', () => L('다시 실행', 'Redo'), step('redo', 'undo', 'redo'), { key: 'Ctrl+Y', enabled: () => state.redo.length > 0 }),
   selectAll: cmd('selectAll', () => L('모두 선택', 'Select all'), () => views.results.selectAll(), { key: 'Ctrl+A', enabled: inResults }),
   search: cmd('search', () => L('찾기', 'Search'), async () => { if (state.showStart) await showMain(); const box = root.querySelector('#search-input'); box.focus(); box.select(); }, { key: 'Ctrl+F' }),
-  details: cmd('eye', () => L('새 창에서 자세히…', 'Details in a window…'), () => openDialogKind('finding', { id: picked()[0].id, scan: ctx.data.scan.id }), { key: 'Ctrl+O', enabled: one }),
+  details: cmd('eye', () => L('새 창에서 자세히…', 'Details in a window…'), () => openDialogKind('finding', { id: picked()[0].id, scan: ctx.data.scan.id }), { key: 'Ctrl+I', enabled: one }),
   markOpen: mark('open', 'dot', () => L('미확인으로', 'Mark as open'), 'Alt+1'),
   markConfirmed: mark('confirmed', 'flag', () => L('확인됨으로', 'Mark as confirmed'), 'Alt+2'),
   markFalse: mark('false', 'shieldBad', () => L('오탐으로', 'Mark as a false alarm'), 'Alt+3'),
@@ -210,6 +220,11 @@ const commands = {
   assets: screen('assets', 'package', () => L('자산', 'Assets'), 'Ctrl+4'),
   rules: screen('rules', 'rules', () => L('점검 규칙', 'Rules'), 'Ctrl+5'),
   data: screen('data', 'database', () => L('취약점 자료', 'Vulnerability data'), 'Ctrl+6'),
+  relay: cmd('relay', () => L('브라우저로 둘러보기…', 'Browse a site…'), () => act.browseTarget(target())),
+  record: cmd('recordTraffic', () => L('네트워크 기록…', 'Record traffic…'), () => act.recordTraffic()),
+  importResult: cmd('importFile', () => L('검사 결과 가져오기…', 'Import findings…'), () => act.importResult(target())),
+  intel: cmd('search', () => L('위협 정보 조회…', 'Threat lookup…'), () => openDialogKind('intel', {})),
+  samples: cmd('tutorial', () => L('예제', 'Examples'), async () => { await showStartPage(); root.querySelector('#start-page [data-card="samples"]')?.scrollIntoView({ block: 'start' }); }),
   nvdKey: cmd('key', () => L('NVD API 키…', 'NVD API key…'), askNvdKey),
   leftPanel: cmd('panelLeft', () => L('왼쪽 창', 'Left pane'), () => updateSettings({ leftOpen: !s().leftOpen }), { key: 'Ctrl+B', checked: () => s().leftOpen }),
   rightPanel: cmd('panelRight', () => L('오른쪽 창', 'Right panel'), toggleRight, { key: 'Ctrl+Alt+B', checked: rightShown }),
@@ -231,15 +246,15 @@ const enabled = (id) => commands[id].enabled?.() !== false;
 const run = (id, ...args) => { if (commands[id] && enabled(id)) return commands[id].run(...args); return undefined; };
 
 const MENUS = () => ({
-  file: ['file', L('파일', 'File'), ['newTarget', 'targetSettings', null, 'report', 'print', null, 'deleteScan', null, ...(desktop ? ['exit'] : ['signOut'])]],
+  file: ['file', L('파일', 'File'), ['newProject', 'openProject', 'recentProjects', null, 'saveProject', 'saveProjectAs', 'versions', 'revertProject', null, 'projectSettings', null, 'report', 'print', null, ...(desktop ? ['exit'] : ['signOut'])]],
   edit: ['edit', L('편집', 'Edit'), ['undo', 'redo', null, 'selectAll', 'search', null, 'markOpen', 'markConfirmed', 'markFalse', 'markAccepted', 'markFixed', 'note']],
   view: ['eye', L('보기', 'View'), [...MODULES, null, 'details', null, 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']],
-  scan: ['scan', L('검사', 'Check'), ['scan', 'scanHost', 'scanAll', 'stop', null, 'compare']],
+  scan: ['scan', L('검사', 'Check'), ['newTarget', 'targetSettings', 'projectRules', null, 'scan', 'scanHost', 'scanAll', 'stop', null, 'compare', 'deleteScan']],
   ai: ['ai', 'AI', ['aiMenu', null, 'aiExplain', 'aiWeigh', 'aiSummary', null, 'aiSettings']],
-  tools: ['gear', L('도구', 'Tools'), ['nvdKey', null, 'theme', 'language', 'settings']],
-  help: ['userGuide', L('도움말', 'Help'), ['userGuide', 'tutorial', 'shortcuts', null, 'about']],
+  tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'nvdKey', null, 'theme', 'language', 'settings']],
+  help: ['userGuide', L('도움말', 'Help'), ['userGuide', 'tutorial', 'samples', 'shortcuts', null, 'about']],
 });
-const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: commands[id].icon, ...(id === 'language' ? { flag: switchFlag(getLanguage()) } : {}), key: commands[id].key ? keyLabel(commands[id].key) : '', checked: commands[id].checked?.(), disabled: !enabled(id), run: () => run(id) } : 'sep'));
+const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: commands[id].icon, ...(id === 'language' ? { flag: switchFlag(getLanguage()) } : {}), key: commands[id].key ? keyLabel(commands[id].key) : '', checked: commands[id].checked?.(), disabled: !enabled(id), ...(commands[id].items ? { items: commands[id].items() } : {}), run: () => run(id) } : 'sep'));
 const shortcutGroups = () => {
   const groups = Object.values(MENUS()).map(([glyph, name, ids]) => ({ name, icon: glyph, rows: ids.filter((id) => id && commands[id].key).map((id) => [commands[id].icon, label(id).replace(/…$/, ''), commands[id].key]) })).filter((g) => g.rows.length);
   groups.find((g) => g.icon === 'eye')?.rows.unshift([commands.home.icon, label('home'), commands.home.key]);
@@ -250,7 +265,7 @@ const shortcutGroups = () => {
 // ───────────────────────── the shell
 
 const GRIP_DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
-const TOOLBAR = [['newTarget', 'scan', 'stop'], ['report', 'print', 'compare'], ['undo', 'redo'], ['markConfirmed', 'markFalse', 'markAccepted', 'markFixed', 'note']];
+const TOOLBAR = [['newProject', 'openProject', 'saveProject'], ['newTarget', 'scan', 'stop'], ['report', 'print', 'compare'], ['undo', 'redo'], ['markConfirmed', 'markFalse', 'markAccepted', 'markFixed', 'note']];
 const PANELS = ['leftPanel', 'bottomPanel', 'rightPanel'];
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 const toolButton = (id, extra = '') => `<button class="tool-button ${extra}" data-command="${id}" title="${e(tipOf(id))}" aria-label="${e(label(id))}">${id === 'language' ? switchFlag(getLanguage()) : icon(commands[id].icon)}</button>`;
@@ -271,12 +286,13 @@ function renderShell() {
   mountPanels(root.querySelector('#main-view'), { views });
 }
 async function rebuild() {
-  for (const m of MODULES) delete views[m];
   state.minWidth = 0;
-  const start = state.showStart;
   // The engine words the findings: they are fetched in the new language.
   if (ctx.data) await loadScan(ctx.data.scan.id).catch(fail);
   loadRuleNames().catch(() => {});
+  // Only now: a screen opened while the findings were on their way would stand in the old page.
+  const start = state.showStart;
+  for (const m of MODULES) delete views[m];
   renderShell();
   renderToolbar();
   if (start) { root.querySelector('#start-page').hidden = false; renderChrome(); renderStartPage(); } else { root.querySelector('#main-view').hidden = false; ensureView(s().module); renderChrome(); view().show(); }
@@ -304,7 +320,7 @@ function renderChrome() {
   layoutPanels();
   renderMenubar(); renderRail(); renderToolbarState(); renderStatus();
   if (!state.showStart) refreshPanels();
-  native.setWindowTitle(state.showStart ? `MySecurityChecker v${VERSION}` : `${ctx.data ? `${ctx.data.scan.name} · ` : ''}${label(s().module)} — MySecurityChecker`);
+  native.setWindowTitle(`${proj.unsaved() ? '● ' : ''}${proj.projectName()}${state.showStart ? '' : ` · ${ctx.data ? ctx.data.scan.name : label(s().module)}`} — MySecurityChecker`);
 }
 function renderMenubar() {
   const bar = root.querySelector('#menubar');
@@ -370,7 +386,8 @@ function renderStatus() {
   const lookup = ctx.state.settings?.lookup ?? 'online';
   const words = { online: L('온라인 조회', 'Online lookup'), offline: L('오프라인 자료', 'Offline data'), off: L('취약점 조회 안 함', 'No lookup') }[lookup];
   const p = aiInUse();
-  bar.innerHTML = `<span class="status-item">${icon(commands[s().module].icon)}<span>${e(view()?.status() ?? '')}</span></span><span class="grow"></span>
+  const open = proj.project();
+  bar.innerHTML = `<button class="status-item status-project ${open.dirty ? 'modified' : ''}" data-command="projectSettings" title="${e(open.file || L('아직 파일로 저장하지 않았습니다', 'Not saved to a file yet'))}">${icon('project')}<span class="ellipsis">${e(proj.projectName())}${open.dirty ? ` · ${L('저장 안 됨', 'unsaved')}` : ''}</span></button><span class="status-item">${icon(commands[s().module].icon)}<span>${e(view()?.status() ?? '')}</span></span><span class="grow"></span>
     ${running ? `<span class="status-item modified">${icon('sync', 'icon spin')}<span>${L(`검사 ${running}개 진행 중`, `${running} check(s) running`)}</span></span>` : ''}
     <button class="status-item" data-command="data" title="${e(tipOf('data'))}">${icon({ online: 'online', offline: 'database', off: 'offline' }[lookup])}<span>${e(words)}</span></button>
     <button class="status-item" data-command="aiSettings" title="${e(tipOf('aiSettings'))}">${icon(p ? 'ai' : 'aiOff')}<span>${e(p ? p.model : L('AI 사용 안 함', 'No AI'))}</span></button><span class="status-grip-space"></span>`;
@@ -421,13 +438,18 @@ async function showStartPage() {
 }
 const onStartAction = attempt(async (el) => {
   const { value } = el.dataset;
-  const map = { 'new-target': 'newTarget', 'scan-host': 'scanHost', 'scan-all': 'scanAll', guide: 'userGuide', tutorial: 'tutorial', shortcuts: 'shortcuts', language: 'language', settings: 'settings', about: 'about', exit: 'exit', ai: 'aiSettings' };
+  const map = { 'new-project': 'newProject', 'open-project': 'openProject', 'save-project': 'saveProject', 'project-settings': 'projectSettings', versions: 'versions', 'new-target': 'newTarget', 'scan-host': 'scanHost', 'scan-all': 'scanAll', guide: 'userGuide', tutorial: 'tutorial', shortcuts: 'shortcuts', language: 'language', settings: 'settings', about: 'about', exit: 'exit', ai: 'aiSettings', relay: 'relay', record: 'record', import: 'importResult', intel: 'intel' };
   const id = el.dataset.start;
   if (map[id]) { await run(map[id]); return; }
   if (MODULES.includes(id)) { if (!ctx.data && !['rules', 'data'].includes(id)) await openLast(id); else await showModule(id); return; }
-  if (id === 'new-kind') await act.newTarget(value);
+  if (id === 'recent-project') await proj.openProject(value);
+  else if (id === 'forget-project') { await api('projectForget', { file: value }); await reload(); }
+  else if (id === 'continue-project') await (ctx.data ? showMain() : openLast(s().module));
+  else if (id === 'new-kind') await act.newTarget(value);
+  else if (id === 'report') { if (!ctx.data) await openLast('results'); if (ctx.data) await run('report'); else notify('info', L('아직 검사 결과가 없습니다', 'There is no result yet')); }
   else if (id === 'open-scan') await openScan(Number(value));
   else if (id === 'open-target') { const last = scansOf(Number(value))[0]; chooseTarget(Number(value)); await openScan(last?.id ?? 0); } else if (id === 'scan-target') await act.startScan(targetOf(Number(value)));
+  else if (id === 'open-sample') await proj.openSample(value);
   else if (id === 'edit-target') await act.editTarget(targetOf(Number(value)));
   else if (id === 'arrange') startCards?.arrange();
   else if (id === 'start-settings') await openDialogKind('settings', { tab: 'start' });
@@ -444,6 +466,16 @@ const preview = () => playPreview(root.querySelector('#start-page .transition-pr
 
 // ───────────────────────── the engine's news
 
+let openProject = 0; // when the project on the screens was made: tells one from another
+/** Another project, or another state of it, is open. */
+async function projectSwitched() {
+  openProject = proj.project().created;
+  state.undo = []; state.redo = []; ctx.data = null;
+  if (!state.showStart) await loadScan(ctx.state.scans.find((x) => x.state === 'done')?.id ?? 0);
+  forgetTargets(ctx.data?.scan.targetId ?? 0);
+  // The numbers of scans begin again in every project: no screen may keep what it had.
+  await rebuild();
+}
 const redrawStart = () => { if (state.showStart && !state.transitioning && !root.querySelector('#start-page .dragging')) renderStartPage(); };
 async function reload() { await loadState(); drawLeft(); renderChrome(); if (!state.showStart && s().module === 'data') view()?.draw(); redrawStart(); }
 let waiting = new Set(); let newsTimer = 0;
@@ -451,9 +483,11 @@ const takeChanges = attempt(async () => {
   const what = waiting;
   waiting = new Set();
   await loadState();
+  // Another window of the same program (the web version) opened another project.
+  if (what.has('project') && proj.project().created !== openProject) { await projectSwitched(); return; }
   if (what.has('scans') && ctx.data) { if (scanOf(ctx.data.scan.id)) await loadScan(ctx.data.scan.id); else ctx.data = null; }
   drawLeft();
-  if (!state.showStart && (what.has('scans') || what.has('answers') || s().module === 'data' || (what.has('targets') && s().module === 'dashboard'))) view()?.draw();
+  if (!state.showStart && (what.has('scans') || s().module === 'data' || (what.has('targets') && s().module === 'dashboard') || (what.has('project') && s().module === 'rules'))) view()?.draw();
   renderChrome();
   redrawStart();
 });
@@ -470,7 +504,10 @@ function onEngineNews(news) {
   for (const n of news) {
     if (n.type === 'changed') waiting.add(n.what);
     else if (n.type === 'progress') { const r = ctx.state.running.findIndex((x) => x.scanId === n.scanId); if (r >= 0) ctx.state.running[r] = n; else ctx.state.running.push(n); drawLeftProgress(n); drawProgress(n); } else if (n.type === 'started') { waiting.add('started'); logNote('info', L(`${n.name} 검사 시작`, `${n.name}: check started`)); } else if (n.type === 'finished') scanEnded(n).catch(fail);
-    else if (n.type === 'warning') notify('warning', errorText(n.text));
+    else if (n.type === 'files') {
+      if (n.error) notify('error', L(`"${n.name}"을(를) 감시할 수 없습니다: ${n.error}`, `“${n.name}” cannot be watched: ${n.error}`), null, 15);
+      else { const what = n.list.map((f) => f.file).slice(0, 2).join(', '); notify('warning', L(`${n.name}: 파일 ${n.count}개가 바뀌었습니다 (${what}${n.count > 2 ? ' …' : ''})`, `${n.name}: ${n.count} file(s) changed (${what}${n.count > 2 ? ' …' : ''})`), { label: L('보기', 'Show'), icon: 'liveWatch', run: attempt(() => act.showChanged(n.targetId)) }, 15); }
+    } else if (n.type === 'warning') notify('warning', errorText(n.text));
     else if (n.type === 'set') { fetching.delete(n.ecosystem); if (n.error) notify('error', `${n.ecosystem}: ${errorText(n.error).split('\n')[0]}`); else notify('success', L(`${n.ecosystem} 취약점 ${count(n.entries)}개를 받았습니다`, `${n.ecosystem}: ${count(n.entries)} entries downloaded`)); waiting.add('sets'); }
   }
   if (waiting.size) { clearTimeout(newsTimer); newsTimer = setTimeout(takeChanges, 90); }
@@ -502,7 +539,7 @@ function onKey(event) {
     if (event.key === 'Escape') { event.preventDefault(); setSearchText(''); event.target.blur(); view()?.el.querySelector('[tabindex="0"]')?.focus(); return; }
     if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault(); clearTimeout(searchTimer); setSearch(event.target.value); view()?.el.querySelector('.list-scroll')?.focus(); return; }
   }
-  if (typing && !/^(F\d+|Shift\+F|Ctrl\+Alt\+|Ctrl\+[1-6]$)/.test(key) && !['Ctrl+F', 'Ctrl+N', 'Ctrl+P', 'Ctrl+S', 'Ctrl+,'].includes(key)) return;
+  if (typing && !/^(F\d+|Shift\+F|Ctrl\+Alt\+|Ctrl\+[1-6]$)/.test(key) && !['Ctrl+F', 'Ctrl+N', 'Ctrl+O', 'Ctrl+P', 'Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+,'].includes(key)) return;
   const alias = { 'Ctrl+Shift+Z': 'Ctrl+Y', F3: 'Ctrl+F' }[key] ?? key;
   const hit = Object.entries(commands).find(([, c]) => c.key === alias);
   if (!hit || hit[0] === 'exit') return;
@@ -514,6 +551,11 @@ async function requestExit(all = false) {
   if (!all && desktop && s().closeToTray) { await native.hideMain(); return; }
   const n = ctx.state.scans.filter((x) => x.state === 'running').length;
   if (desktop && n && await confirmDialog({ title: L('끝내기', 'Exit'), message: L(`검사 ${n}개가 진행 중입니다. 끝낼까요?`, `${n} check(s) are still running. Exit anyway?`), detail: L('진행 중인 검사는 중단됩니다.', 'They are stopped.'), yes: L('끝내기', 'Exit'), danger: true, icon: 'exit' }) !== 'yes') return;
+  // Nothing is lost by leaving: the work is there again at the next start.
+  if (desktop && proj.unsaved()) {
+    const a = await confirmDialog({ title: L('끝내기', 'Exit'), icon: 'save', message: L(`"${proj.projectName()}"을(를) 저장하고 끝낼까요?`, `Save “${proj.projectName()}” before you leave?`), detail: L('저장하지 않아도 다음에 켤 때 지금 상태로 이어집니다. 프로젝트 파일에만 반영되지 않습니다.', 'Without saving, the program opens in this state again next time; only the project file stays as it was.'), yes: L('저장하고 끝내기', 'Save and exit'), extra: { label: L('그냥 끝내기', 'Exit without saving'), icon: 'exit' } });
+    if (a === 'yes') { try { if (!await proj.saveProject()) return; } catch (error) { await fail(error); return; } } else if (a !== 'extra') return;
+  }
   await native.quitApp();
 }
 
@@ -567,11 +609,12 @@ function wireEvents() {
   globalThis.addEventListener('resize', () => { if (!desktop) return; clearTimeout(wireEvents.timer); wireEvents.timer = setTimeout(async () => { const m = await native.isMaximized(); if (m !== state.maximized) { state.maximized = m; renderMenubar(); renderToolbarState(); } }, 120); });
 }
 
-/** Folders the program was started with: each becomes a target of the source check. */
-const openArgs = attempt(async (args) => { for (const x of args ?? []) await act.newTarget('source', { address: x }); });
+/** What the program was started with: a project is opened, a folder becomes a target of the source check. */
+const openArgs = attempt(async (args) => { for (const x of args ?? []) if (/\.msec$/i.test(x)) await proj.openProject(x); else await act.newTarget('source', { address: x }); });
 
 async function boot() {
   Object.assign(ctx, {
+    projectSwitched,
     settings: () => state.settings, updateSettings, notify, fail, done, run, reload, openScan, openFinding, openStandard, showFindings, searchFindings, refreshScan, chooseTarget, askAi,
     ruleTitle: (id) => ruleNames[id] ?? id,
     selectionChanged: () => { renderToolbarState(); renderStatus(); panelSelection(); },
@@ -580,6 +623,7 @@ async function boot() {
   setLanguage(s().language);
   native.setBackendLanguage(s().language);
   await loadState().catch((error) => { console.warn(error); state.bootError = error; });
+  openProject = proj.project().created;
   if (ctx.state.settings?.language !== s().language) api('saveSettings', { settings: { language: s().language } }).catch(() => {});
   loadRuleNames().catch(() => {});
   if (!s().showStartPage) await loadScan(ctx.state.scans.find((x) => x.state === 'done')?.id ?? 0).catch(() => {});
@@ -600,6 +644,7 @@ async function boot() {
   if (native.menuWindows) setTimeout(() => native.windowOrigin().then((o) => native.prepareMenuWindow(o.label)).catch(() => {}), 1200);
   await openArgs(args);
   if (state.bootError) fail(state.bootError);
+  else if (proj.project().recovered && !args.length) notify('info', L(`"${proj.projectName()}"을(를) 저장하지 않은 상태 그대로 이어서 열었습니다`, `“${proj.projectName()}” is open as you left it, not saved yet`), { label: L('저장', 'Save'), icon: 'save', run: () => run('saveProject') }, 12);
   globalThis.__mysecuritycheckerBooted = true;
 }
 

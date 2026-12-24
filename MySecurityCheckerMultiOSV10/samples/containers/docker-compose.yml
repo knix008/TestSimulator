@@ -1,0 +1,10 @@
+services:
+  web:
+    image: shop/web:latest
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+  db:
+    image: postgres:16
+    ports:
+      - "5432:5432"

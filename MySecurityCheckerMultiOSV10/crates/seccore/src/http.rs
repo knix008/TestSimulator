@@ -105,6 +105,27 @@ pub fn tester(seconds: u64) -> ureq::Agent {
         .into()
 }
 
+/// An answer as it came, byte for byte.
+pub struct Raw {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+pub fn send(agent: &ureq::Agent, method: &str, url: &str, headers: &[(&str, &str)], body: &[u8], most: u64) -> Result<Raw> {
+    let mut b = ureq::http::Request::builder().method(method).uri(url);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    let r = b.body(body).map_err(|e| Error::new("address", e))?;
+    let mut a = agent.run(r).map_err(|e| failed(url, e))?;
+    let headers = a.headers().iter().map(|(k, v)| (k.as_str().to_ascii_lowercase(), String::from_utf8_lossy(v.as_bytes()).into_owned())).collect();
+    let status = a.status().as_u16();
+    let mut out = Vec::new();
+    a.body_mut().as_reader().take(most + 1).read_to_end(&mut out).map_err(|e| Error::new("closed", format!("{url}: {e}")))?;
+    if out.len() as u64 > most { return Err(Error::new("too-big", url)) }
+    Ok(Raw { status, headers, body: out })
+}
+
 pub fn fetch(agent: &ureq::Agent, method: &str, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Page> {
     let mut b = ureq::http::Request::builder().method(method).uri(url);
     for (k, v) in headers {

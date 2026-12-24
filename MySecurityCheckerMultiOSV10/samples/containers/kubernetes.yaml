@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  template:
+    spec:
+      hostNetwork: true
+      containers:
+        - name: shop
+          image: shop/web:latest
+          securityContext:
+            allowPrivilegeEscalation: true
+            capabilities:
+              add: ["SYS_ADMIN"]
+      volumes:
+        - name: root
+          hostPath:
+            path: /
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shop
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]

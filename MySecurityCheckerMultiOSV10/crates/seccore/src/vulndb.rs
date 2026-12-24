@@ -14,7 +14,16 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 
-pub const SETS: &[&str] = &["npm", "PyPI", "crates.io", "Go", "Maven", "NuGet", "Packagist", "RubyGems"];
+/// What can be downloaded: the libraries of languages, the packages of systems, and programs (NVD).
+pub const SETS: &[&str] = &["npm", "PyPI", "crates.io", "Go", "Maven", "NuGet", "Packagist", "RubyGems", "Hex", "Pub", "SwiftURL", "CRAN", "GitHub Actions", "Debian:11", "Debian:12", "Debian:13", "Ubuntu:22.04:LTS", "Ubuntu:24.04:LTS", "Alpine", "Rocky Linux", "AlmaLinux", NVD];
+pub const NVD: &str = "NVD";
+/// The set that has the entries of an ecosystem: some systems come with all versions together.
+fn set_of(ecosystem: &str) -> &str {
+    if SETS.contains(&ecosystem) { ecosystem } else { ecosystem.split(':').next().unwrap_or(ecosystem) }
+}
+fn part_of(ecosystem: &Value, set: &str) -> bool {
+    ecosystem.as_str().is_some_and(|e| e == set || e.strip_prefix(set).is_some_and(|r| r.starts_with(':')))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Package {
@@ -77,7 +86,7 @@ pub fn packages(job: &Job, list: &[Package], rule: &str) -> Result<Vec<Finding>>
     if mode == "offline" {
         let store = job.engine.store();
         let have: Vec<String> = sets(&store)?.into_iter().filter_map(|s| s["ecosystem"].as_str().map(String::from)).collect();
-        let mut missing: Vec<&str> = unique.keys().map(|k| k.0.as_str()).filter(|e| !have.iter().any(|h| h == e)).collect();
+        let mut missing: Vec<&str> = unique.keys().map(|k| set_of(&k.0)).filter(|e| !have.iter().any(|h| h == e)).collect();
         missing.dedup();
         for m in missing {
             job.note("no-set", m);
@@ -182,7 +191,7 @@ fn collapse(list: Vec<Finding>) -> Vec<Finding> {
 
 fn offline(store: &Store, ecosystem: &str, name: &str, version: &str) -> Result<Vec<Value>> {
     let mut q = store.db.prepare_cached("SELECT data FROM osv WHERE ecosystem=?1 AND package=?2")?;
-    let rows = q.query_map(params![ecosystem, plain(ecosystem, name)], |r| r.get::<_, String>(0))?;
+    let rows = q.query_map(params![set_of(ecosystem), plain(ecosystem, name)], |r| r.get::<_, String>(0))?;
     let mut out = Vec::new();
     for t in rows {
         let entry: Value = serde_json::from_str(&t?)?;
@@ -207,7 +216,8 @@ pub fn download(engine: &crate::engine::Engine, ecosystem: &str) -> Result<i64> 
     if !SETS.contains(&ecosystem) {
         return Err(Error::new("data", ecosystem));
     }
-    let url = format!("https://osv-vulnerabilities.storage.googleapis.com/{ecosystem}/all.zip");
+    if ecosystem == NVD { return download_nvd(engine) }
+    let url = format!("https://osv-vulnerabilities.storage.googleapis.com/{}/all.zip", ecosystem.replace(' ', "%20"));
     let (status, bytes) = service(&url, &[], None, 900, 2 << 30)?;
     if status != 200 {
         return Err(Error::new("server", format!("{url}: {status}")));
@@ -230,7 +240,7 @@ pub fn load_set(engine: &crate::engine::Engine, ecosystem: &str, bytes: Vec<u8>)
         if !v["withdrawn"].is_null() {
             continue;
         }
-        let mut names: Vec<String> = v["affected"].as_array().into_iter().flatten().filter(|a| a["package"]["ecosystem"] == ecosystem).filter_map(|a| Some(plain(ecosystem, a["package"]["name"].as_str()?))).collect();
+        let mut names: Vec<String> = v["affected"].as_array().into_iter().flatten().filter(|a| part_of(&a["package"]["ecosystem"], ecosystem)).filter_map(|a| Some(plain(ecosystem, a["package"]["name"].as_str()?))).collect();
         names.sort();
         names.dedup();
         if let Some(d) = v["details"].as_str() {
@@ -246,6 +256,109 @@ pub fn load_set(engine: &crate::engine::Engine, ecosystem: &str, bytes: Vec<u8>)
     t.execute("INSERT OR REPLACE INTO osv_sets VALUES(?1,?2,?3)", params![ecosystem, now(), n])?;
     t.commit()?;
     Ok(n)
+}
+/// Every record of the NVD about a product this program knows, year by year, with the list of what is
+/// exploited and the EPSS estimates: enough to look programs up without a network.
+fn download_nvd(engine: &crate::engine::Engine) -> Result<i64> {
+    use std::sync::{atomic::{AtomicI32, Ordering::SeqCst}, Mutex};
+    let last: i32 = chrono::Utc::now().format("%Y").to_string().parse().unwrap_or(2026);
+    // The feeds begin with 2002 and hold what came before as well.
+    let (next, out, failed) = (AtomicI32::new(2002), Mutex::new(Vec::new()), Mutex::new(None));
+    std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| loop {
+                let y = next.fetch_add(1, SeqCst);
+                if y > last || failed.lock().unwrap().is_some() || engine.closing() { return }
+                let url = format!("https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{y}.json.gz");
+                let work = || -> Result<Vec<(String, String, String)>> {
+                    let (status, b) = service(&url, &[], None, 900, 1 << 30)?;
+                    if status != 200 { return Err(Error::new("server", format!("{url}: {status}"))) }
+                    nvd_feed(flate2::read::GzDecoder::new(&b[..]))
+                };
+                match work() { Ok(l) => out.lock().unwrap().extend(l), Err(e) => *failed.lock().unwrap() = Some(e) }
+            });
+        }
+    });
+    if let Some(e) = failed.into_inner().unwrap_or_default() { return Err(e) }
+    if engine.closing() { return Err(Error::new("stopped", "")) }
+    let n = keep_nvd(engine, &out.into_inner().unwrap_or_default())?;
+    refresh_kev(engine)?;
+    let (status, b) = service("https://epss.empiricalsecurity.com/epss_scores-current.csv.gz", &[], None, 300, 64 << 20)?;
+    if status == 200 { keep_epss(engine, flate2::read::GzDecoder::new(&b[..]))? }
+    Ok(n)
+}
+fn keep_nvd(engine: &crate::engine::Engine, rows: &[(String, String, String)]) -> Result<i64> {
+    let mut store = engine.store();
+    let t = store.db.transaction()?;
+    t.execute("DELETE FROM osv WHERE ecosystem=?1", [NVD])?;
+    let mut ids = std::collections::HashSet::new();
+    for (id, product, data) in rows {
+        t.execute("INSERT OR REPLACE INTO osv(id, ecosystem, package, data) VALUES(?1,?2,?3,?4)", params![id, NVD, product, data])?;
+        ids.insert(id);
+    }
+    t.execute("INSERT OR REPLACE INTO osv_sets VALUES(?1,?2,?3)", params![NVD, now(), ids.len() as i64])?;
+    t.commit()?;
+    Ok(ids.len() as i64)
+}
+fn keep_epss(engine: &crate::engine::Engine, text: impl Read) -> Result<()> {
+    use std::io::BufRead;
+    let mut store = engine.store();
+    let t = store.db.transaction()?;
+    for l in std::io::BufReader::new(text).lines() {
+        let l = l?;
+        let mut p = l.split(',');
+        if let (Some(c), Some(Ok(n))) = (p.next().filter(|c| c.starts_with("CVE-")), p.next().map(str::parse::<f64>)) { t.execute("INSERT OR REPLACE INTO epss VALUES(?1,?2,?3)", params![c, n, now()])?; }
+    }
+    t.commit()?;
+    Ok(())
+}
+/// (id, vendor:product, record) of one yearly feed. A year unpacked is close to a gigabyte, so the
+/// records are taken one at a time.
+fn nvd_feed(feed: impl Read) -> Result<Vec<(String, String, String)>> {
+    use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+    struct Records<'a>(&'a mut dyn FnMut(Value));
+    impl<'de> DeserializeSeed<'de> for Records<'_> {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> std::result::Result<(), D::Error> { d.deserialize_seq(self) }
+    }
+    impl<'de> Visitor<'de> for Records<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("a list of records") }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut l: A) -> std::result::Result<(), A::Error> {
+            while let Some(v) = l.next_element::<Value>()? { (self.0)(v) }
+            Ok(())
+        }
+    }
+    struct Feed<'a>(&'a mut dyn FnMut(Value));
+    impl<'de> Visitor<'de> for Feed<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("a feed of the NVD") }
+        fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> std::result::Result<(), A::Error> {
+            while let Some(k) = m.next_key::<String>()? {
+                if k == "vulnerabilities" { m.next_value_seed(Records(&mut *self.0))? } else { m.next_value::<IgnoredAny>()?; }
+            }
+            Ok(())
+        }
+    }
+    let known: std::collections::HashSet<&str> = PRODUCTS.iter().map(|p| p.1).filter(|p| !p.is_empty()).collect();
+    let mut out = Vec::new();
+    let mut take = |v: Value| {
+        let c = &v["cve"];
+        if c["vulnStatus"] == "Rejected" { return }
+        let mut products: Vec<String> = c["configurations"].as_array().into_iter().flatten().flat_map(|s| s["nodes"].as_array().into_iter().flatten()).flat_map(|n| n["cpeMatch"].as_array().into_iter().flatten()).filter(|m| m["vulnerable"] == true).filter_map(|m| { let f = fields(m["criteria"].as_str()?); Some(format!("{}:{}", f.get(3)?, f.get(4)?)) }).filter(|p| known.contains(p.as_str())).collect();
+        products.sort();
+        products.dedup();
+        if products.is_empty() { return }
+        let id = c["id"].as_str().unwrap_or("").to_string();
+        let mut kept = brief(c, true);
+        kept["published"] = c["published"].clone();
+        kept["configurations"] = c["configurations"].clone();
+        let text = kept.to_string();
+        out.extend(products.into_iter().map(|p| (id.clone(), p, text.clone())));
+    };
+    let mut d = serde_json::Deserializer::from_reader(std::io::BufReader::with_capacity(1 << 16, feed));
+    d.deserialize_map(Feed(&mut take)).map_err(|e| Error::new("data", e))?;
+    Ok(out)
 }
 pub fn remove_set(store: &Store, ecosystem: &str) -> Result<()> {
     store.db.execute("DELETE FROM osv WHERE ecosystem=?1", [ecosystem])?;
@@ -271,24 +384,116 @@ const PRODUCTS: &[(&str, &str)] = &[
     ("adobe acrobat", "adobe:acrobat_dc"), ("foxit pdf reader", "foxit:pdf_reader"), ("irfanview", "irfanview:irfanview"), ("signal", "signal:signal-desktop"), ("tortoisegit", "tortoisegit:tortoisegit"), ("ghostscript", "artifex:ghostscript"), ("imagemagick", "imagemagick:imagemagick"),
     ("openssh", "openbsd:openssh"), ("dropbear", "dropbear_ssh_project:dropbear_ssh"), ("nginx", "f5:nginx"), ("apache tomcat", "apache:tomcat"), ("apache-coyote", ""), ("apache", "apache:http_server"), ("lighttpd", "lighttpd:lighttpd"), ("vsftpd", "vsftpd_project:vsftpd"), ("proftpd", "proftpd:proftpd"),
     ("exim", "exim:exim"), ("mysql", "oracle:mysql"), ("elasticsearch", "elastic:elasticsearch"), ("php", "php:php"), ("jetty", "eclipse:jetty"), ("haproxy", "haproxy:haproxy"), ("wordpress", "wordpress:wordpress"), ("drupal", "drupal:drupal"), ("joomla", "joomla:joomla\\!"), ("grafana", "grafana:grafana"), ("jenkins", "jenkins:jenkins"),
+    // Databases and servers.
+    ("microsoft sql server 2025", "microsoft:sql_server_2025"), ("microsoft sql server 2022", "microsoft:sql_server_2022"), ("microsoft sql server 2019", "microsoft:sql_server_2019"), ("microsoft sql server 2017", "microsoft:sql_server_2017"), ("microsoft sql server 2016", "microsoft:sql_server_2016"),
+    ("oracle database", "oracle:database_server"), ("valkey", "lfprojects:valkey"), ("memcached", "memcached:memcached"), ("couchdb", "apache:couchdb"), ("cassandra", "apache:cassandra"), ("influxdb", "influxdata:influxdb"), ("clickhouse", "clickhouse:clickhouse"), ("neo4j", "neo4j:neo4j"), ("minio", "minio:minio"), ("etcd", "etcd:etcd"),
+    ("isc bind", "isc:bind"), ("bind", "isc:bind"), ("samba", "samba:samba"), ("dovecot", "dovecot:dovecot"), ("postfix", "postfix:postfix"), ("sendmail", "sendmail:sendmail"), ("squid", "squid-cache:squid"), ("varnish", "varnish-software:varnish_cache"), ("openresty", "openresty:openresty"), ("traefik", "traefik:traefik"), ("caddy", "caddyserver:caddy"), ("envoy", "envoyproxy:envoy"),
+    ("zookeeper", "apache:zookeeper"), ("kafka", "apache:kafka"), ("apache kafka", "apache:kafka"), ("activemq", "apache:activemq"), ("apache activemq", "apache:activemq"), ("rabbitmq", "vmware:rabbitmq"), ("mosquitto", "eclipse:mosquitto"), ("nats", "linuxfoundation:nats-server"), ("solr", "apache:solr"), ("apache solr", "apache:solr"), ("kibana", "elastic:kibana"), ("logstash", "elastic:logstash"),
+    ("consul", "hashicorp:consul"), ("vault", "hashicorp:vault"), ("keycloak", "redhat:keycloak"), ("gitlab", "gitlab:gitlab"), ("gitea", "gitea:gitea"), ("sonarqube", "sonarsource:sonarqube"), ("nexus repository", "sonatype:nexus_repository_manager"), ("prometheus", "prometheus:prometheus"), ("zabbix", "zabbix:zabbix"), ("splunk", "splunk:splunk"),
+    ("weblogic", "oracle:weblogic_server"), ("websphere", "ibm:websphere_application_server"), ("wildfly", "redhat:wildfly"), ("undertow", "redhat:undertow"), ("glassfish", "oracle:glassfish_server"), ("payara", "payara:payara"), ("resin", "caucho:resin"), ("litespeed", "litespeedtech:litespeed_web_server"), ("microsoft-iis", "microsoft:internet_information_services"),
+    ("openldap", "openldap:openldap"), ("pure-ftpd", "pureftpd:pure-ftpd"), ("wing ftp server", "wftpserver:wing_ftp_server"), ("crushftp", "crushftp:crushftp"), ("serv-u", "solarwinds:serv-u"), ("cups", "openprinting:cups"), ("dnsmasq", "thekelleys:dnsmasq"), ("unbound", "nlnetlabs:unbound"), ("powerdns", "powerdns:powerdns"), ("ntp", "ntp:ntp"), ("asterisk", "digium:asterisk"), ("phpmyadmin", "phpmyadmin:phpmyadmin"), ("pgadmin 4", "pgadmin:pgadmin_4"), ("mediawiki", "mediawiki:mediawiki"), ("moodle", "moodle:moodle"), ("nextcloud", "nextcloud:nextcloud"), ("owncloud", "owncloud:owncloud"), ("jupyterlab", "jupyter:jupyterlab"), ("libssh", "libssh:libssh"),
+    // Languages and tools of developers.
+    ("go programming language", "golang:go"), ("ruby", "ruby-lang:ruby"), ("deno", "deno:deno"), ("perl", "perl:perl"), ("strawberry perl", "perl:perl"), ("erlang", "erlang:erlang\\/otp"), ("powershell 7", "microsoft:powershell"), ("vim", "vim:vim"), ("neovim", "neovim:neovim"), ("emacs", "gnu:emacs"), ("gnu emacs", "gnu:emacs"), ("ollama", "ollama:ollama"), ("nmap", "nmap:nmap"), ("vagrant", "hashicorp:vagrant"), ("terraform", "hashicorp:terraform"), ("helm", "helm:helm"),
+    ("intellij idea", "jetbrains:intellij_idea"), ("pycharm", "jetbrains:pycharm"), ("webstorm", "jetbrains:webstorm"), ("goland", "jetbrains:goland"), ("clion", "jetbrains:clion"), ("jetbrains rider", "jetbrains:rider"), ("phpstorm", "jetbrains:phpstorm"), ("postman", "postman:postman"), ("dbeaver", "dbeaver:dbeaver"), ("mobaxterm", "mobatek:mobaxterm"), ("xshell", "netsarang:xshell"), ("securecrt", "van_dyke_technologies:securecrt"),
+    // Remote access and networks.
+    ("vmware workstation", "vmware:workstation"), ("vmware player", "vmware:workstation_player"), ("ultravnc", "uvnc:ultravnc"), ("tightvnc", "tightvnc:tightvnc"), ("tigervnc", "tigervnc:tigervnc"), ("rustdesk", "rustdesk:rustdesk"), ("forticlient", "fortinet:forticlient"), ("cisco anyconnect", "cisco:anyconnect_secure_mobility_client"), ("globalprotect", "paloaltonetworks:globalprotect"), ("citrix workspace", "citrix:workspace"), ("wireguard", "wireguard:wireguard"),
+    // Everyday programs.
+    ("opera", "opera:opera_browser"), ("brave", "brave:brave"), ("telegram desktop", "telegram:telegram_desktop"), ("whatsapp", "whatsapp:whatsapp"), ("dropbox", "dropbox:dropbox"), ("evernote", "evernote:evernote"), ("microsoft teams", "microsoft:teams"), ("itunes", "apple:itunes"), ("icloud", "apple:icloud"), ("qbittorrent", "qbittorrent:qbittorrent"), ("jellyfin", "jellyfin:jellyfin"), ("syncthing", "syncthing:syncthing"), ("1password", "1password:1password"), ("bitwarden", "bitwarden:bitwarden"),
+    ("adobe photoshop", "adobe:photoshop"), ("adobe illustrator", "adobe:illustrator"), ("adobe premiere pro", "adobe:premiere_pro"), ("adobe after effects", "adobe:after_effects"), ("blender", "blender:blender"), ("openoffice", "apache:openoffice"), ("calibre", "calibre-ebook:calibre"), ("sumatrapdf", "sumatrapdfreader:sumatrapdf"), ("pdf-xchange editor", "pdf-xchange:pdf-xchange_editor"), ("nitro pro", "gonitro:nitro_pro"), ("xnview", "xnview:xnview"), ("ffmpeg", "ffmpeg:ffmpeg"), ("graphicsmagick", "graphicsmagick:graphicsmagick"),
+    ("winzip", "winzip:winzip"), ("peazip", "giorgio_tani:peazip"), ("bandizip", "bandisoft:bandizip"), ("honeyview", "bandisoft:honeyview"), ("alzip", "estsoft:alzip"), ("알집", "estsoft:alzip"), ("gom player", "gomlab:gom_player"), ("곰플레이어", "gomlab:gom_player"), ("potplayer", "daum:potplayer"), ("ccleaner", "piriform:ccleaner"), ("everything", "voidtools:everything"), ("rufus", "akeo:rufus"), ("malwarebytes", "malwarebytes:malwarebytes"),
 ];
 pub fn product(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
     PRODUCTS.iter().find(|p| n == p.0 || n.strip_prefix(p.0).is_some_and(|r| !r.starts_with(|c: char| c.is_alphabetic()) || p.0.ends_with(char::is_numeric))).map(|p| p.1).filter(|p| !p.is_empty())
 }
 
+/// The version a program really has. Some installers write another number than the program's own
+/// ("Python 3.12.6 (64-bit)" as 3.12.6150.0); then the one in the name counts.
+pub fn number(name: &str, version: &str) -> String {
+    let version: String = version.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    let named = name.split([' ', '(', ')', ',']).find(|w| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || c == '.'));
+    let start = |v: &str| v.split('.').take(2).map(String::from).collect::<Vec<_>>();
+    match named {
+        Some(n) if start(n) == start(&version) && (n.split('.').count() > 2 || version::general(n, &version).is_eq()) => n.into(),
+        _ => version,
+    }
+}
+
+/// What a program is, for reading the "affected" part of a record.
+struct Installed<'a> {
+    /// vendor:product
+    cpe: &'a str,
+    number: &'a str,
+    update: &'a str,
+    /// windows, macos, linux; empty: a service somewhere else, whose system is not known.
+    system: &'a str,
+    /// The long-term edition; None: the name does not tell.
+    esr: Option<bool>,
+}
+impl Installed<'_> {
+    fn runs_on(&self, system: &str) -> bool {
+        let (windows, mac) = (system.starts_with("windows"), system.starts_with("mac"));
+        if ["iphone_os", "ipados", "android"].contains(&system) { return false }
+        match self.system { "windows" => windows, "macos" => mac, "linux" => !windows && !mac, _ => true }
+    }
+    /// Whether one line of a record means this program; Some(false): it means every version there
+    /// ever was, which old records say and nobody has looked at since.
+    fn is_meant(&self, line: &Value) -> Option<bool> {
+        let c = fields(line["criteria"].as_str()?);
+        if c.len() < 13 || line["vulnerable"] == false || format!("{}:{}", c[3], c[4]) != self.cpe { return None }
+        if (c[9] == "esr" && self.esr == Some(false)) || (c[9] == "-" && self.esr == Some(true)) { return None }
+        let made_for = c[10].as_str();
+        if (["linux", "iphone_os", "ipados", "android"].contains(&made_for) || made_for.starts_with("windows") || made_for.starts_with("mac")) && !self.runs_on(made_for) { return None }
+        let against = |k: &str| line[k].as_str().map(|v| version::general(self.number, v));
+        let limits = [against("versionStartIncluding").map(|o| o.is_ge()), against("versionStartExcluding").map(|o| o.is_gt()), against("versionEndIncluding").map(|o| o.is_le()), against("versionEndExcluding").map(|o| o.is_lt())];
+        match c[5].as_str() {
+            "*" if limits.iter().all(Option::is_none) => Some(false),
+            "*" => limits.iter().all(|l| *l != Some(false)).then_some(true),
+            "-" => None,
+            v => (version::general(self.number, v).is_eq() && (["*", "-"].contains(&c[6].as_str()) || c[6] == self.update)).then_some(true),
+        }
+    }
+    /// The whole record: somewhere this program is meant, and what has to be there with it can be.
+    fn is_affected(&self, record: &Value) -> Option<bool> {
+        let lines = |node: &Value| node["cpeMatch"].as_array().cloned().unwrap_or_default();
+        record["configurations"].as_array().into_iter().flatten().filter_map(|set| {
+            let nodes = set["nodes"].as_array()?;
+            let (at, sure) = nodes.iter().enumerate().filter_map(|(n, node)| Some((n, lines(node).iter().filter_map(|l| self.is_meant(l)).max()?))).max_by_key(|x| x.1)?;
+            let possible = |node: &Value| lines(node).iter().any(|l| { let c = fields(l["criteria"].as_str().unwrap_or("")); c.len() > 4 && (c[2] != "o" || self.runs_on(&c[4])) });
+            (set["operator"] != "AND" || nodes.iter().enumerate().all(|(n, node)| n == at || possible(node))).then_some(sure)
+        }).max()
+    }
+}
+/// The parts of a CPE name; a colon may be escaped.
+fn fields(cpe: &str) -> Vec<String> {
+    let (mut out, mut escaped) = (vec![String::new()], false);
+    for c in cpe.chars() {
+        if c == ':' && !escaped { out.push(String::new()) } else { out.last_mut().expect("never empty").push(c) }
+        escaped = c == '\\' && !escaped;
+    }
+    out
+}
+
 /// Vulnerabilities of a program or service by its version.
 pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str) -> Result<Vec<Finding>> {
-    let version: String = version.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    let version = number(name, version);
     let Some(cpe) = product(name).filter(|_| version.starts_with(|c: char| c.is_ascii_digit()) && version.contains('.')) else { return Ok(vec![]) };
     if job.lookup == "off" {
         return Ok(vec![]);
     }
     // OpenSSH's "9.6p1" is version 9.6 with update p1 there.
     let (number, update) = match version.split_once('p') { Some((v, p)) if cpe.ends_with("openssh") => (v.to_string(), format!("p{p}")), _ => (version.clone(), "*".into()) };
-    let key = format!("nvd/{cpe}:{number}:{update}");
+    let system = if job.target.kind == "host" { std::env::consts::OS } else { "" };
+    let esr = if name.to_lowercase().split(' ').any(|w| w == "esr") { Some(true) } else { (cpe == "mozilla:firefox").then_some(false) };
+    let key = format!("nvd/2/{cpe}:{number}:{update}:{system}:{}", esr == Some(true));
     let cached = job.engine.store().cached(&key, if job.lookup == "offline" { 3650 } else { 3 });
+    // Old records mean "every version" and were never closed: only recent ones are news.
+    let recent = (chrono::Utc::now() - chrono::Duration::days(730)).format("%Y-%m-%d").to_string();
+    let installed = Installed { cpe, number: &number, update: &update, system, esr };
+    let judge = |c: &Value| installed.is_affected(c).filter(|sure| *sure || c["published"].as_str().is_some_and(|p| p >= recent.as_str()));
+    let kept = if job.lookup == "offline" { nvd_kept(&job.engine.store(), cpe)? } else { None };
     let list: Vec<Value> = match cached {
+        _ if kept.is_some() => kept.into_iter().flatten().filter_map(|mut c| { c["sure"] = json!(judge(&c)?); Some(c) }).collect(),
         Some(t) => serde_json::from_str(&t)?,
         None if job.lookup == "offline" => {
             job.note("not-offline", name);
@@ -296,19 +501,30 @@ pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str
         }
         None => {
             let key_text = job.engine.vault.get(&job.engine.store(), "nvd").ok().flatten().unwrap_or_default();
-            job.nvd_turn(!key_text.is_empty())?;
-            let url = format!("https://services.nvd.nist.gov/rest/json/cves/2.0?noRejected&resultsPerPage=500&virtualMatchString={}", encode(&format!("cpe:2.3:a:{cpe}:{number}:{update}")));
             let headers: Vec<(&str, &str)> = if key_text.is_empty() { vec![] } else { vec![("apiKey", key_text.as_str())] };
-            let a = service_json(&url, &headers, None, 60)?;
-            let list: Vec<Value> = a["vulnerabilities"].as_array().into_iter().flatten().map(|v| brief(&v["cve"])).collect();
+            let mut list: Vec<Value> = Vec::new();
+            let mut from = 0;
+            loop {
+                job.nvd_turn(!key_text.is_empty())?;
+                let url = format!("https://services.nvd.nist.gov/rest/json/cves/2.0?noRejected&isVulnerable&resultsPerPage=2000&startIndex={from}&cpeName={}", encode(&format!("cpe:2.3:a:{cpe}:{number}:{update}:*:*:*:*:*:*")));
+                let a = service_json(&url, &headers, None, 90)?;
+                let page = a["vulnerabilities"].as_array().map(Vec::as_slice).unwrap_or_default();
+                list.extend(page.iter().map(|v| &v["cve"]).filter_map(|c| Some(brief(c, judge(c)?))));
+                from += page.len() as u64;
+                if page.is_empty() || from >= a["totalResults"].as_u64().unwrap_or(0) { break }
+            }
             job.engine.store().cache(&key, &Value::from(list.clone()).to_string())?;
             list
         }
     };
+    // "7-Zip 26.00 (x64)" is shown with its version once.
+    let shown = name.split(&version).next().unwrap_or(name).trim().trim_end_matches(" release").trim_end_matches(" version").trim_end_matches([' ', '(', '-']);
+    let shown = if shown.is_empty() { name } else { shown };
     Ok(list.iter().map(|c| {
         let id = c["id"].as_str().unwrap_or("?");
         let score = c["score"].as_f64();
-        let mut f = Finding::new(rule, score.map(Severity::from_score).unwrap_or(Severity::Medium), location).confidence(Confidence::Medium).param("name", name).param("version", &version).param("id", id).param("key", id);
+        let mut f = Finding::new(rule, score.map(Severity::from_score).unwrap_or(Severity::Medium), location).confidence(if c["sure"] == false { Confidence::Low } else { Confidence::Medium }).param("name", shown).param("version", &version).param("id", id).param("key", id);
+        f.title = id.into();
         f.score = score;
         f.detail = c["text"].as_str().unwrap_or("").into();
         f.cwe = c["cwe"].as_str().filter(|c| c.starts_with("CWE-")).unwrap_or("CWE-1395").into();
@@ -318,11 +534,18 @@ pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str
         f
     }).collect())
 }
+/// The downloaded records about one product; None: nothing was downloaded.
+fn nvd_kept(store: &Store, cpe: &str) -> Result<Option<Vec<Value>>> {
+    if store.db.query_row("SELECT 1 FROM osv_sets WHERE ecosystem=?1", [NVD], |_| Ok(())).optional()?.is_none() { return Ok(None) }
+    let mut q = store.db.prepare_cached("SELECT data FROM osv WHERE ecosystem=?1 AND package=?2")?;
+    let l = q.query_map(params![NVD, cpe], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(l.iter().filter_map(|t| serde_json::from_str(t).ok()).collect()))
+}
 /// What is kept of an NVD record.
-fn brief(c: &Value) -> Value {
+fn brief(c: &Value, sure: bool) -> Value {
     let score = ["cvssMetricV31", "cvssMetricV30", "cvssMetricV40", "cvssMetricV2"].iter().find_map(|k| c["metrics"][k][0]["cvssData"]["baseScore"].as_f64());
     let text = c["descriptions"].as_array().into_iter().flatten().find(|d| d["lang"] == "en").and_then(|d| d["value"].as_str()).unwrap_or("");
-    json!({ "id": c["id"], "score": score, "text": clip(text, 1500), "cwe": c["weaknesses"][0]["description"][0]["value"], "refs": c["references"].as_array().into_iter().flatten().filter_map(|r| r["url"].as_str()).take(6).collect::<Vec<_>>() })
+    json!({ "id": c["id"], "sure": sure, "score": score, "text": clip(text, 1500), "cwe": c["weaknesses"][0]["description"][0]["value"], "refs": c["references"].as_array().into_iter().flatten().filter_map(|r| r["url"].as_str()).take(6).collect::<Vec<_>>() })
 }
 pub fn encode(text: &str) -> String {
     text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
@@ -397,6 +620,66 @@ mod tests {
         for (n, want) in [("Mozilla Firefox (x64 ko)", Some("mozilla:firefox")), ("7-Zip 24.09 (x64)", Some("7-zip:7-zip")), ("Python 3.12.1 (64-bit)", Some("python:python")), ("OpenSSH", Some("openbsd:openssh")), ("Apache Tomcat", Some("apache:tomcat")), ("Apache", Some("apache:http_server")), ("Microsoft Edge WebView2 Runtime", None), ("Signalling Tool", None), ("My Program", None)] {
             assert_eq!(product(n), want, "{n}");
         }
+    }
+
+    #[test]
+    fn the_real_version_is_found() {
+        for (n, v, want) in [("Python 3.12.6 (64-bit)", "3.12.6150.0", "3.12.6"), ("PuTTY release 0.82 (64-bit)", "0.82.0.0", "0.82"), ("MariaDB 10.6 (x64)", "10.6.12.0", "10.6.12.0"), ("7-Zip 26.00 (x64)", "26.00", "26.00"), ("Mozilla Firefox (x64 ko)", "146.0.1", "146.0.1"), ("OpenSSH", "9.6p1", "9.6p1"), ("Program 1.2.3", "7.8.9", "7.8.9")] {
+            assert_eq!(number(n, v), want, "{n}");
+        }
+    }
+
+    #[test]
+    fn only_records_that_mean_this_version_count() {
+        let line = |criteria: &str, more: Value| { let mut l = json!({ "vulnerable": true, "criteria": criteria }); for (k, v) in more.as_object().into_iter().flatten() { l[k] = v.clone() } l };
+        let record = |lines: Vec<Value>| json!({ "configurations": [{ "nodes": [{ "operator": "OR", "cpeMatch": lines }] }] });
+        let zip = Installed { cpe: "7-zip:7-zip", number: "26.00", update: "*", system: "windows", esr: None };
+        let all = "cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*";
+        for (l, want) in [
+            (line(all, json!({ "versionStartIncluding": "9.34", "versionEndExcluding": "26.01" })), Some(true)),
+            (line(all, json!({ "versionEndExcluding": "26.00" })), None),
+            (line(all, json!({ "versionEndIncluding": "4.42" })), None),
+            (line(all, json!({})), Some(false)),
+            (line("cpe:2.3:a:7-zip:7-zip:-:*:*:*:*:*:*:*", json!({})), None),
+            (line("cpe:2.3:a:7-zip:7-zip:26.0:*:*:*:*:*:*:*", json!({})), Some(true)),
+            (line("cpe:2.3:a:7-zip:7-zip:26.00:beta:*:*:*:*:*:*", json!({})), None),
+            (line("cpe:2.3:a:7-zip:7-zip:22.01:*:*:*:*:*:*:*", json!({})), None),
+            (line("cpe:2.3:a:7-zip:7-zip:26.00:*:*:*:*:linux:*:*", json!({})), None),
+            (line("cpe:2.3:a:7-zip:p7zip:26.00:*:*:*:*:*:*:*", json!({})), None),
+        ] {
+            assert_eq!(zip.is_affected(&record(vec![l.clone()])), want, "{l}");
+        }
+        let fox = |esr| Installed { cpe: "mozilla:firefox", number: "140.0.4", update: "*", system: "windows", esr: Some(esr) };
+        let r = record(vec![line("cpe:2.3:a:mozilla:firefox:*:*:*:*:esr:*:*:*", json!({ "versionEndExcluding": "140.1.0" }))]);
+        assert_eq!((fox(false).is_affected(&r), fox(true).is_affected(&r)), (None, Some(true)));
+        // Only together with a system that is not this one.
+        let with = |system: &str| json!({ "configurations": [{ "operator": "AND", "nodes": [{ "cpeMatch": [line("cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*", json!({ "versionEndExcluding": "141.0" }))] }, { "cpeMatch": [{ "vulnerable": false, "criteria": format!("cpe:2.3:o:{system}:-:*:*:*:*:*:*:*") }] }] }] });
+        assert_eq!((fox(false).is_affected(&with("google:android")), fox(false).is_affected(&with("microsoft:windows"))), (None, Some(true)));
+        assert_eq!(fields(r"cpe:2.3:a:a\:b:notepad\+\+:1")[3..], [r"a\:b".to_string(), r"notepad\+\+".into(), "1".into()]);
+    }
+
+    #[test]
+    fn a_yearly_feed_is_kept_for_known_products_only() {
+        let cve = |id: &str, cpe: &str, status: &str| json!({ "cve": { "id": id, "published": "2024-01-01", "vulnStatus": status, "descriptions": [{ "lang": "en", "value": "x" }], "metrics": { "cvssMetricV31": [{ "cvssData": { "baseScore": 8.1 } }] }, "configurations": [{ "nodes": [{ "cpeMatch": [{ "vulnerable": true, "criteria": format!("cpe:2.3:a:{cpe}:*:*:*:*:*:*:*:*"), "versionEndExcluding": "7.2.6" }] }] }] } });
+        let feed = json!({ "format": "NVD_CVE", "vulnerabilities": [cve("CVE-1", "redis:redis", "Analyzed"), cve("CVE-2", "nobody:nothing", "Analyzed"), cve("CVE-3", "redis:redis", "Rejected")], "version": "2.0" }).to_string();
+        let l = nvd_feed(feed.as_bytes()).unwrap();
+        assert_eq!(l.iter().map(|r| (r.0.as_str(), r.1.as_str())).collect::<Vec<_>>(), [("CVE-1", "redis:redis")]);
+        let kept: Value = serde_json::from_str(&l[0].2).unwrap();
+        let at = |number| Installed { cpe: "redis:redis", number, update: "*", system: "", esr: None }.is_affected(&kept);
+        assert_eq!((at("7.2.5"), at("7.2.6"), kept["score"].as_f64()), (Some(true), None, Some(8.1)));
+        assert!(nvd_feed(&b"{\"vulnerabilities\": 3}"[..]).is_err());
+        assert_eq!((set_of("Alpine:v3.20"), set_of("Debian:12"), set_of("npm")), ("Alpine", "Debian:12", "npm"));
+        assert!(part_of(&json!("Alpine:v3.20"), "Alpine") && !part_of(&json!("Alpine2"), "Alpine"));
+    }
+    #[test]
+    #[ignore = "needs the yearly feeds: SECCHECK_NVD=folder"]
+    fn every_product_is_known_to_the_nvd() {
+        let mut have = std::collections::HashSet::new();
+        for f in std::fs::read_dir(std::env::var("SECCHECK_NVD").unwrap()).unwrap().flatten() {
+            have.extend(nvd_feed(flate2::read::GzDecoder::new(std::fs::File::open(f.path()).unwrap())).unwrap().into_iter().map(|r| r.1));
+        }
+        let missing: Vec<_> = PRODUCTS.iter().filter(|p| !p.1.is_empty() && !have.contains(p.1)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]

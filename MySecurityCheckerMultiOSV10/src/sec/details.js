@@ -7,7 +7,7 @@ import { icon } from '../icons.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { iconButton, textButton } from '../ui/formkit.js';
 import { clipboardWrite, openExternal } from '../platform/native.js';
-import { STATUSES, STATUS_ICONS, confidenceName, fullTime, statusName } from '../format.js';
+import { STATUSES, STATUS_ICONS, confidenceName, fullTime, standardsOf, statusName } from '../format.js';
 import { severityMark, scoreHtml } from './parts.js';
 import { richHtml } from './richtext.js';
 import * as act from './actions.js';
@@ -33,8 +33,10 @@ export function detailsHtml(f) {
     ${part('info', L('무슨 문제인가', 'What it means'), richHtml(f.detail))}
     ${part('check', L('어떻게 고치나', 'What to do'), richHtml(f.fix))}
     ${part('search', L('근거', 'Evidence'), f.evidence ? `<pre tabindex="0">${e(f.evidence)}</pre>` : '', iconButton('copy-evidence', 'copy', L('근거 복사', 'Copy the evidence')))}
+    ${part('source', L('코드에서 쓰는 곳', 'Where the code uses it'), f.params?.use ? (f.params.use === '-' ? lines(L('이 라이브러리를 불러 쓰는 코드를 찾지 못했습니다. 다른 라이브러리를 거쳐 쓰일 수 있으므로 업데이트는 하되, 급한 정도는 낮게 볼 수 있습니다.', 'No code that loads this library was found. It may still be used through another library: update it, but it is less urgent.')) : `<p><code>${e(f.params.use)}</code></p>`) : '')}
+    ${part('question', L('버전만으로 판단했습니다', 'Judged by the version alone'), f.params?.backport ? lines(L(`이 서비스는 ${f.params.backport}에서 설치한 것이고, 서비스가 알려 준 버전만 보고 찾았습니다. 배포판은 버전 번호를 바꾸지 않고 고치기도 하므로, 설치된 패키지가 최신인지 확인하세요.`, `The service comes from ${f.params.backport}, and only the version it announces was compared. Distributions often repair a fault without changing that number: check that the installed package is up to date.`)) : '')}
     ${part('hyperlink', L('번호와 참고 자료', 'Identifiers and references'), [f.cwe ? link(cweLink(f.cwe), f.cwe) : '', ...(f.ids ?? []).map((id) => link(idLink(id), id)), ...safe.map((u) => link(u, u.replace(/^https?:\/\//, '').slice(0, 60)))].filter(Boolean).join(''))}
-    ${part('standard', L('관련 규정·표준', 'Standards'), (f.standards ?? []).length ? `<div class="codes">${f.standards.map(([id, codes]) => `<span><b>${e(names[id] ?? id)}</b> ${e(codes.join(', '))}</span>`).join('')}</div>` : '')}
+    ${part('standard', L('관련 규정·표준', 'Standards'), standardsOf(f).length ? `<div class="codes">${standardsOf(f).map(([id, codes]) => `<b>${e(names[id] ?? id)}</b><span>${e(codes.join(', '))}</span>`).join('')}</div>` : '')}
     <p class="muted d-rule">${e(f.rule)}</p></article>`;
 }
 /** Several chosen: how many, and one status for all. */

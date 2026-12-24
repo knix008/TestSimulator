@@ -126,7 +126,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         }
     };
     // The checks, run as plain code: the app's content policy allows no modules from elsewhere.
-    main.eval(&format!("{} return true;", crate::webserver::given()?))?;
+    main.eval(&format!("{} return true;", crate::webserver::given(&profile)?))?;
     let source = std::fs::read_to_string(root().join(CHECKS_FILE))?.replace("\nexport ", "\n");
     main.eval(&format!("{source}\nglobalThis.__checks = {{ names, run }}; return true;"))?;
     run_page_checks(&mut main, options.filter.as_deref(), report, "Desktop")?;
@@ -136,7 +136,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__mysecuritychecker.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 7", 8_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 8", 8_000)?;
         dialog.eval("document.querySelector('[data-settings-tab=\"ai\"]').click(); return true;")?;
         dialog.wait_for("document.querySelector('.ai-manager [data-act=\"add\"]')", 5_000)?;
         let overflow = dialog.eval(
@@ -184,6 +184,25 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         main.eval("await globalThis.__mysecuritychecker.run('undo'); return true;")?;
         Ok(())
     });
+    check(report, "windows", "browsing a site: its window shows a request sent, and closing it ends the way", || {
+        main.eval("const { api, ctx, run } = globalThis.__mysecuritychecker; const { address } = await api('practice', {}); const { id } = await api('saveTarget', { target: { name: 'Practice shop', kind: 'web', address, authorized: true, options: { practice: address } } }); await ctx.reload(); ctx.chooseTarget(id); run('relay'); return true;")?;
+        let mut page = window_with(port, "dialog", ".relay-dialog [data-act=\"send\"]", 12_000)?;
+        page.eval("const p = document.querySelector('[data-what=\"path\"]'); p.value = '/search?q=helmet'; document.querySelector('[data-act=\"send\"]').click(); return true;")?;
+        page.wait_for("document.querySelectorAll('.relay-row').length === 1 && document.querySelector('.relay-answer').textContent.includes('helmet')", 8_000)?;
+        let over = page.eval("const p = document.querySelector('.popup-body'); return Math.max(p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth);")?;
+        if over.as_i64().unwrap_or(0) > 1 { bail!("{over} px too long") }
+        page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;
+        main.wait_for("(await globalThis.__mysecuritychecker.api('relayState', { since: 0 })).on === false", 8_000)
+    });
+    check(report, "windows", "the window for recording the traffic opens, and nothing starts by itself", || {
+        main.eval("globalThis.__mysecuritychecker.run('record'); return true;")?;
+        let mut page = window_with(port, "dialog", ".record-dialog [data-f=\"seconds\"]", 12_000)?;
+        page.wait_for("!document.querySelector('[data-dialog-button=\"start\"]').disabled", 4_000)?;
+        let step = page.eval("const p = document.querySelector('.popup-body'); if (p.scrollHeight > p.clientHeight + 1) throw new Error('it scrolls'); setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;
+        let state = main.eval("return (await globalThis.__mysecuritychecker.api('recordState')).step;")?;
+        if step != true || state != "" { bail!("it is {state}") }
+        Ok(())
+    });
     check(report, "windows", "the print window: printers, minimize button, preview", || {
         main.eval("globalThis.__mysecuritychecker.run('print'); return true;")?;
         let mut what = window_with(port, "dialog", ".report-dialog", 12_000)?;
@@ -192,6 +211,35 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         page.wait_for("document.querySelector('.pw-sheet') && document.querySelector('[data-dialog-minimize]') && document.querySelectorAll('.print-dialog select')[0].options.length > 0", 15_000)?;
         page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;
         Ok(())
+    });
+    check(report, "files", "the menu of a watched target takes the state of the files as known", || {
+        main.eval("const { api, ctx } = globalThis.__mysecuritychecker; await api('projectNew', { name: 'Watch', discard: true }); const { id } = await api('saveTarget', { target: { name: 'Watched files', kind: 'source', address: globalThis.__sampleApp, options: { watch: true, history: false } } }); const { scanId } = await api('start', { id }); while ((await api('scan', { id: scanId })).scan.state === 'running') await new Promise((r) => setTimeout(r, 100)); await ctx.reload(); await globalThis.__mysecuritychecker.showModule('results'); return true;")?;
+        main.wait_for("[...document.querySelectorAll('#left-pane *')].some((x) => !x.children.length && x.textContent === 'Watched files')", 8_000)?;
+        main.eval("const x = [...document.querySelectorAll('#left-pane *')].find((x) => !x.children.length && x.textContent === 'Watched files'); const r = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return true;")?;
+        let mut menu = window_with(port, "menu", ".menu-item", 10_000)?;
+        let entry = "[...document.querySelectorAll('.menu-item:not(:disabled)')].find((x) => /지금 상태를 기준으로|present state as known/.test(x.textContent))";
+        menu.wait_for(entry, 5_000)?;
+        menu.eval(&format!("const x = {entry}; setTimeout(() => x.click(), 50); return true;"))?;
+        let mut ask = window_with(port, "dialog", "[data-dialog-button=\"yes\"]", 10_000)?;
+        ask.wait_for("document.body.textContent.includes('Watched files')", 4_000)?;
+        ask.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"yes\"]').click(), 50); return true;")?;
+        main.wait_for("/새 기준으로 삼았습니다|This is the known state now/.test(document.body.textContent)", 8_000)
+    });
+    check(report, "projects", "a new project is made in a window of its own, and its file is there", || {
+        main.eval("await globalThis.__mysecuritychecker.api('projectNew', { name: 'Empty', discard: true }); globalThis.__mysecuritychecker.run('newProject'); return true;")?;
+        let mut page = window_with(port, "dialog", ".project-dialog .rp-group", 12_000)?;
+        let file = profile.join("work").join("window.msec");
+        page.eval(&format!("const set = (id, v) => {{ const x = document.querySelector(`[data-f=\"${{id}}\"]`); x.value = v; x.dispatchEvent(new Event('input', {{ bubbles: true }})); }}; set('name', 'Window'); set('file', {}); const over = []; for (const t of document.querySelectorAll('[data-tab]')) {{ t.click(); const b = document.querySelector('.popup-body'); if (b.scrollHeight > b.clientHeight + 1) over.push(t.dataset.tab); }} if (over.length) throw new Error('does not fit: ' + over); setTimeout(() => document.querySelector('[data-dialog-button=\"ok\"]').click(), 50); return true;", lit(&file.to_string_lossy())))?;
+        main.wait_for("globalThis.__mysecuritychecker.ctx.state.project.name === 'Window' && document.querySelector('.status-project').textContent.includes('Window')", 8_000)?;
+        if !file.is_file() {
+            bail!("no file at {}", file.display());
+        }
+        Ok(())
+    });
+    check(report, "projects", "a project file handed to the running program is opened", || {
+        let file = profile.join("work").join("Seventh.msec");
+        main.eval(&format!("await globalThis.__mysecuritychecker.native.emitTo('main', 'open-args', [{}]); return true;", lit(&file.to_string_lossy())))?;
+        main.wait_for("globalThis.__mysecuritychecker.ctx.state.project.name === 'Seventh' && globalThis.__mysecuritychecker.ctx.state.targets.length === 1", 8_000)
     });
     for kind in ["userGuide", "tutorial"] {
         check(report, "windows", &format!("{kind} opens in a window of its own with its pictures, and prints"), || {

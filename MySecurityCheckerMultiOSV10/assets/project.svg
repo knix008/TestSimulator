@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A MySecurityChecker project (.msec): a white page with a folded corner and a navy band, the program's green shield on it. -->
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7486ab"/><stop offset="1" stop-color="#2c3a5e"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#d3deef"/><stop offset="0.6" stop-color="#8fa1c2"/><stop offset="1" stop-color="#e3ebf8"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#6ff2ae"/><stop offset="0.5" stop-color="#1fc77d"/><stop offset="1" stop-color="#079256"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#22c480"/><stop offset="0.5" stop-color="#0a9a5f"/><stop offset="1" stop-color="#035f3b"/></linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5f5e5"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
+    <clipPath id="inner"><path d="M484 236 C566 296 654 320 750 322 V494 C750 646 648 752 484 818 C320 752 218 646 218 494 V322 C314 320 402 296 484 236 Z"/></clipPath>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#eef3fc"/><stop offset="1" stop-color="#cfdcf3"/></linearGradient>
+    <linearGradient id="under" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fa3cc"/><stop offset="1" stop-color="#4b5f8f"/></linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f7faff"/><stop offset="0.5" stop-color="#b9c9e8"/><stop offset="1" stop-color="#8ea4d0"/></linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a6fe0"/><stop offset="0.5" stop-color="#25409c"/><stop offset="1" stop-color="#121f58"/></linearGradient>
+    <clipPath id="sheet"><path d="M212 24 H640 L872 256 V912 A64 64 0 0 1 808 976 H212 A64 64 0 0 1 148 912 V88 A64 64 0 0 1 212 24 Z"/></clipPath>
+  </defs>
+  <path d="M212 48 H640 L872 280 V936 A64 64 0 0 1 808 1000 H212 A64 64 0 0 1 148 936 V112 A64 64 0 0 1 212 48 Z" fill="url(#under)"/>
+  <g clip-path="url(#sheet)">
+    <rect x="148" y="24" width="724" height="952" fill="url(#page)"/>
+    <rect x="148" y="24" width="724" height="204" fill="url(#band)"/>
+    <path d="M148 24 H872 V120 C620 150 380 130 148 190 Z" fill="#fff" opacity="0.14"/>
+  </g>
+  <path d="M640 24 L872 256 H704 A64 64 0 0 1 640 192 Z" fill="#0a1238" opacity="0.4" transform="translate(-8 14)"/>
+  <path d="M640 24 L872 256 H704 A64 64 0 0 1 640 192 Z" fill="url(#fold)"/>
+  <path d="M212 24 H640 L872 256 V912 A64 64 0 0 1 808 976 H212 A64 64 0 0 1 148 912 V88 A64 64 0 0 1 212 24 Z" fill="none" stroke="#5a6f9f" stroke-opacity="0.6" stroke-width="10"/>
+  <g fill="#ffffff"><rect x="216" y="92" width="250" height="28" rx="14"/><rect x="216" y="146" width="160" height="28" rx="14" opacity="0.7"/></g>
+  <g transform="translate(180 254) scale(0.72)">
+  <!-- the shield: its shadow, its thickness, the rim, the two halves -->
+  <path d="M510 200 C606 268 712 296 826 298 V520 C826 704 702 830 510 906 C318 830 194 704 194 520 V298 C308 296 414 268 510 200 Z" fill="#040a24" opacity="0.55" filter="url(#soft)"/>
+  <path d="M500 178 C598 248 700 272 812 274 V510 C812 690 692 812 500 890 C308 812 176 690 176 510 V274 C288 272 402 248 500 178 Z" fill="url(#edge)"/>
+  <path d="M484 158 C582 228 684 254 796 256 V494 C796 674 676 794 484 870 C292 794 172 674 172 494 V256 C284 254 386 228 484 158 Z" fill="url(#rim)"/>
+  <g clip-path="url(#inner)">
+    <rect x="200" y="220" width="284" height="620" fill="url(#left)"/>
+    <rect x="484" y="220" width="284" height="620" fill="url(#right)"/>
+    <path d="M200 220 H768 V400 C620 470 380 470 200 560 Z" fill="url(#gloss)" opacity="0.55"/>
+  </g>
+  <path d="M484 236 C566 296 654 320 750 322 V494 C750 646 648 752 484 818 C320 752 218 646 218 494 V322 C314 320 402 296 484 236 Z" fill="none" stroke="#03512f" stroke-opacity="0.55" stroke-width="10"/>
+  <!-- the check mark -->
+  <path d="M336 508 L446 618 L640 408" transform="translate(8 14)" fill="none" stroke="#02412a" stroke-opacity="0.55" stroke-width="84" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M336 508 L446 618 L640 408" fill="none" stroke="url(#check)" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

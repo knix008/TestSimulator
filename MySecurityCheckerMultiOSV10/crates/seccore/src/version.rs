@@ -102,7 +102,7 @@ fn tokens(v: &str) -> Vec<Token> {
 
 pub fn compare_in(ecosystem: &str, a: &str, b: &str) -> Ordering {
     let e = ecosystem.split(':').next().unwrap_or("");
-    if ["Debian", "Ubuntu", "Alpine", "Rocky Linux", "AlmaLinux", "Red Hat", "openSUSE", "SUSE"].contains(&e) { debian(a, b) } else { general(a, b) }
+    if ["Debian", "Ubuntu", "Alpine", "Rocky Linux", "AlmaLinux", "Red Hat", "openSUSE", "SUSE", "Wolfi", "Chainguard"].contains(&e) { debian(a, b) } else { general(a, b) }
 }
 
 /// Whether an OSV entry's `affected` item covers this version.

@@ -1,19 +1,23 @@
-kisa-pc|kr|host|주요정보통신기반시설 점검 항목 — PC|Critical infrastructure checks (KISA) - PC|2026|https://www.kisa.or.kr/2060204
-PC-01|비밀번호의 주기적 변경|Passwords changed regularly|
-PC-02|비밀번호 관리 정책 설정|Password policy|host.password-short,host.user-no-password
-PC-03|복구 콘솔에서 자동 로그온을 금지하도록 설정|No automatic logon in the recovery console|
-PC-04|공유 폴더 제거|Shared folders removed|host.share-everyone,host.admin-shares
-PC-05|불필요한 서비스 제거|Needless services off|host.service-risky,host.listen-risky
-PC-06|비인가 상용 메신저 사용 금지|No unapproved messengers|
-PC-07|파일 시스템이 NTFS 포맷으로 설정|NTFS file system|host.fs-fat
-PC-08|다른 OS로 멀티 부팅이 가능하지 않도록 설정|No multi-boot|
-PC-09|브라우저 종료 시 임시 인터넷 파일 폴더의 내용을 삭제하도록 설정|Browser cache cleared on exit|
-PC-10|주기적 보안 패치 및 벤더 권고 사항 적용|Security patches|host.updates-*,vuln.software,host.auto-update-off
-PC-11|지원이 종료되지 않은 Windows OS Build 적용|Supported Windows build|host.os-eol
-PC-12|Windows 자동 로그인 점검|Automatic logon|host.autologon-password
-PC-13|바이러스 백신 프로그램 설치 및 주기적 업데이트|Antivirus installed and up to date|host.av-*
-PC-14|바이러스 백신 프로그램에서 제공하는 실시간 감시 기능 활성화|Real-time protection|host.av-off
-PC-15|OS에서 제공하는 침입 차단 기능 활성화|Firewall of the system|host.firewall-off
-PC-16|화면보호기 대기 시간 설정 및 재시작 시 암호 보호 설정|Screen saver with password|host.screen-lock
-PC-17|이동식 미디어의 자동 실행 방지 등 보안 대책 수립|No AutoRun from removable media|host.autorun
-PC-18|원격 지원을 금지하도록 정책을 설정|Remote Assistance off|host.remote-assist
+kisa-pc|kr|host|주요정보통신기반시설 점검 항목 — PC|Critical infrastructure checks (KISA) - PC|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+PC-01|비밀번호의 주기적 변경|Passwords changed regularly|host.password-age|high
+PC-02|비밀번호 관리정책 설정|Password policy|host.password-short,host.password-complex,host.user-no-password,host.password-history|high
+PC-03|복구 콘솔에서 자동 로그온을 금지하도록 설정|No automatic logon in the recovery console|host.recovery-logon|medium
+#서비스 관리|Services
+PC-04|공유 폴더 제거|Shared folders removed|host.share-everyone,host.admin-shares|high
+PC-05|항목의 불필요한 서비스 제거|Needless services off|host.service-needless,host.service-risky,host.listen-risky|high
+PC-06|비인가 상용 메신저 사용 금지|No unapproved messengers|host.messenger|high
+PC-07|파일 시스템이 NTFS 포맷으로 설정|NTFS file system|host.fs-fat|medium
+PC-08|대상 시스템이 Windows 서버를 제외한 다른 OS로 멀티 부팅이 가능하지 않도록 설정|No multi-boot|host.multi-boot|medium
+PC-09|브라우저 종료 시 임시 인터넷 파일 폴더의 내용을 삭제하도록 설정|Browser cache cleared on exit|host.browser-cache|low
+#패치 관리|Patches
+PC-10|주기적 보안 패치 및 벤더 권고사항 적용|Security patches|host.updates-*,vuln.software,host.auto-update-off|high
+PC-11|지원이 종료되지 않은 Windows OS Build 적용|Supported Windows build|host.os-eol|high
+#보안 관리|Security management
+PC-12|Windows 자동 로그인 점검|Automatic logon|host.autologon-password|medium
+PC-13|바이러스 백신 프로그램 설치 및 주기적 업데이트|Antivirus installed and up to date|host.av-*|high
+PC-14|바이러스 백신 프로그램에서 제공하는 실시간 감시 기능 활성화|Real-time protection|host.av-off|high
+PC-15|OS에서 제공하는 침입차단 기능 활성화|Firewall of the system|host.firewall-off|high
+PC-16|화면보호기 대기 시간 설정 및 재시작 시 암호 보호 설정|Screen saver with password|host.screen-lock|high
+PC-17|CD, DVD, USB 메모리 등과 같은 미디어의 자동실행 방지 등 이동식 미디어에 대한 보안대책 수립|No AutoRun from removable media|host.autorun|high
+PC-18|원격 지원을 금지하도록 정책을 설정|Remote Assistance off|host.remote-assist|medium

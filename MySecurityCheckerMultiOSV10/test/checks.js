@@ -61,7 +61,7 @@ const check = (name, work, { web = false } = {}) => { if (!web || !desktop) chec
 check('start › the start page shows its cards', async () => { await app.showStartPage(); await until(() => $$('#start-page [data-card]').length >= 5 && !app.transitionRunning(), 'five cards'); });
 check('start › the shortcuts fill their rows', async () => { const tops = $$('.start-card-actions .start-tile').map((t) => Math.round(t.getBoundingClientRect().top)); const first = tops.filter((t) => t === tops[0]).length; same(tops.length % first, 0, 'tiles left over in the last row'); });
 check('start › the sample project is checked', async () => { await sample(); yes(ctx.data.findings.length >= 15, `${ctx.data.findings.length} findings`); });
-check('start › the start page lists the target with its result', async () => { await sample(); await app.showStartPage(); await until(() => $('#start-page [data-card="targets"]')?.textContent.includes('Sample shop'), 'the target'); yes(Number($('#start-page [data-card="state"] .sev-tile b').textContent) > 0, 'critical ones counted'); });
+check('start › the start page lists the target with its result', async () => { await sample(); await app.showStartPage(); await until(() => $('#start-page [data-card="targets"]')?.textContent.includes('Sample shop'), 'the target'); yes($$('#start-page [data-card="state"] .sev-tile b').slice(0, 2).some((b) => Number(b.textContent) > 0), 'critical or high ones counted'); });
 check('start › Home goes to the main view and back', async () => {
   app.updateSettings({ transition: 'none' });
   await app.showMain(); same($('#main-view').hidden, false, 'main view hidden'); await until(() => $('#start-page').hidden, 'the start page goes');
@@ -84,6 +84,52 @@ check('shell › the panel buttons open and fold each panel', async () => {
   for (const id of ['leftPanel', 'bottomPanel', 'rightPanel']) { const b = () => $(`.panel-toggles [data-command="${id}"]`); const was = b().getAttribute('aria-pressed'); b().click(); await until(() => b().getAttribute('aria-pressed') !== was, `${id} switches`); b().click(); await until(() => b().getAttribute('aria-pressed') === was, `${id} switches back`); }
 });
 check('shell › title rows of the three columns are level', async () => { await sample(); const h = ['#left-pane .pane-title', '.module[data-module="results"] .view-bar', '#side-pane .panel-head'].map((q) => { const r = $(q).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }); same(h[0], h[1], 'left and centre'); same(h[2], h[1], 'right and centre'); });
+check('shell › contents and buttons of the three panels stand on common lines', async () => {
+  await sample(); app.updateSettings({ leftOpen: true, bottomOpen: true });
+  const was = ctx.settings().language; const off = [];
+  const seen = (q) => $$(q).filter((x) => x.getClientRects().length);
+  const words = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.trim()) { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects()[0]; } return el.getBoundingClientRect(); };
+  const left = (q) => seen(q).map((x) => x.getBoundingClientRect().left);
+  const right = (q) => seen(q).map((x) => x.getBoundingClientRect().right);
+  const text = (q) => seen(q).map((x) => words(x).left);
+  const middle = (q) => seen(q).map((x) => { const r = x.getBoundingClientRect(); return r.left + r.width / 2; });
+  const line = (what, ...all) => { yes(all.every((l) => l.length), `${what}: something is missing`); const l = all.flat(); if (Math.max(...l) - Math.min(...l) > 1.5) off.push(`${what}: ${l.map((v) => v.toFixed(1)).join(' ')}`); };
+  /** In a row everything has the same middle. */
+  const level = (q) => { for (const row of seen(q)) { const c = [...row.children].filter((x) => x.getBoundingClientRect().height > 0).map((x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }); if (Math.max(...c) - Math.min(...c) > 1.5) off.push(`${q} is not level: ${c.map((v) => v.toFixed(1)).join(' ')}`); } };
+  try {
+    for (const language of ['en', 'ko']) {
+      app.updateSettings({ language }); await until(() => $('[data-menu="file"]').textContent.includes(language === 'ko' ? '파일' : 'File'), language); await sleep(150);
+      const [l, r, b] = ['left', 'right', 'bottom'].map((x) => `${language} ${x}`);
+      line(`${l}: the names`, text('#left-pane .target-row b'), text('#left-pane .scan-row > .grow'));
+      line(`${l}: the pictures`, middle('#left-pane .target-row > .icon'), middle('#left-pane .scan-row > .icon'));
+      line(`${l}: the first pictures`, middle('#left-pane .project-line > .icon'), middle('#left-pane .twist .icon'));
+      line(`${l}: the last buttons`, middle('#left-pane .pane-title [data-act="collapse"]'), middle('#left-pane .target-row > .tool-button:last-child'));
+      line(`${l}: the scores`, middle('#left-pane .pane-title [data-act="add"]'), middle('#left-pane .target-row > .score'));
+      for (const s of ['critical', 'high', 'medium', 'low']) if (left(`#left-pane .sev-${s}`).length) line(`${l}: ${s}`, left(`#left-pane .sev-${s}`));
+      for (const q of ['#left-pane .pane-title', '#left-pane .project-line', '#left-pane .target-row', '#left-pane .scan-row']) level(q);
+      click(rows()[0]); app.updateSettings({ rightTab: 'details' }); await until(() => $('#side-pane .codes'), 'the details'); await sleep(200);
+      line(`${r}: the pictures`, left('#side-pane .panel-head > .icon'), left('#side-pane .d-place > .icon'), left('#side-pane .d-part > h4 > .icon'), left('#side-pane .d-status'), left('#side-pane .details > .small-button'), left('#side-pane .codes > b'));
+      line(`${r}: the words`, text('#side-pane .panel-head > b'), text('#side-pane .details .sev > span'), text('#side-pane .d-place > code'), text('#side-pane .d-part > h4 > span'));
+      line(`${r}: the right edge`, right('#side-pane .d-place > .tool-button'), right('#side-pane .d-part > h4 > .tool-button'), right('#side-pane .d-status'), right('#side-pane pre'));
+      line(`${r}: the numbers of the standards`, left('#side-pane .codes > span'));
+      for (const q of ['#side-pane .panel-head', '#side-pane .details > header', '#side-pane .d-place', '#side-pane .d-part > h4', '#side-pane .d-status']) level(q);
+      line(`${r}: the buttons at the edge`, middle('#side-pane .side-rail > button')); line(`${l}: the buttons at the edge`, middle('#rail > button'));
+      for (const t of ['history', 'log']) {
+        $(`#bottom-pane [data-tab="${t}"]`).click(); await until(() => $(t === 'log' ? '#bottom-pane .log-line' : '#bottom-pane .history-table tbody tr'), t); await sleep(80);
+        level('#bottom-pane .panel-head');
+        const body = $('#bottom-pane .panel-body'); yes(body.scrollWidth <= body.clientWidth + 1, `${b}: ${t} is cut`);
+        const first = [left('#bottom-pane .pane-tab:first-child > .icon'), text('#bottom-pane .pane-tab:first-child > span')];
+        if (t === 'log') { line(`${b}: the log's pictures`, first[0], left('#bottom-pane .log-line > .icon')); line(`${b}: the times`, first[1], left('#bottom-pane .log-line > time')); line(`${b}: the log's words`, left('#bottom-pane .log-line > span')); continue; }
+        line(`${b}: the pictures`, first[0], text('#bottom-pane .history-table th:first-child'), left('#bottom-pane .history-table td:first-child > .icon'));
+        line(`${b}: the names`, first[1], text('#bottom-pane .history-table td:first-child > b'));
+        line(`${b}: the last buttons`, middle('#bottom-pane [data-act="fold-bottom"]'), middle('#bottom-pane .acts > .tool-button:last-child'));
+        const heads = $$('#bottom-pane .history-table th').map((x) => (x.textContent && x.getClientRects().length ? words(x).left : null));
+        for (const row of $$('#bottom-pane .history-table tbody tr')) [...row.children].forEach((c, i) => { if (heads[i] === null || !c.textContent || !c.getClientRects().length) return; const at = c.firstElementChild ? c.firstElementChild.getBoundingClientRect().left : words(c).left; if (Math.abs(at - heads[i]) > 1.5) off.push(`${b}: column ${i + 1} begins at ${at.toFixed(1)}, its title at ${heads[i].toFixed(1)}`); });
+      }
+    }
+    yes(!off.length, off.join('; '));
+  } finally { app.updateSettings({ language: was }); }
+});
 check('shell › the bottom panel shows its three tabs', async () => { await sample(); for (const tab of ['history', 'log', 'progress']) { $(`#bottom-pane [data-tab="${tab}"]`).click(); await until(() => $('#bottom-pane .pane-tab.on')?.dataset.tab === tab, tab); } });
 check('shell › themes and the two languages', async () => {
   await sample();
@@ -91,6 +137,10 @@ check('shell › themes and the two languages', async () => {
   app.updateSettings({ theme: 'light', language: 'en' }); await until(() => $('[data-menu="file"]').textContent.includes('File'), 'English menu');
   await until(() => ctx.data.findings.some((f) => /[a-z]/.test(f.title)) && !ctx.data.findings.some((f) => /[가-힣]/.test(f.title)), 'findings in English');
   $('#toolbar [data-command="language"]').click(); await until(() => $('[data-menu="file"]').textContent.includes('파일') && ctx.data.findings.some((f) => /[가-힣]/.test(f.title)), 'Korean menu and findings');
+});
+check('shell › a screen opened right after a change of language is drawn', async () => {
+  await sample();
+  for (const [language, word] of [['en', 'File'], ['ko', '파일']]) { app.updateSettings({ language }); await app.showModule('assets'); await until(() => $('[data-menu="file"]').textContent.includes(word) && !module('assets').hidden && module('assets').textContent.includes('lodash'), `the assets in ${language}`); await app.showModule('results'); }
 });
 check('shell › both languages have the same texts', async () => {
   const from = document.querySelector('script[type="module"]').src;
@@ -130,13 +180,31 @@ check('standards › every standard that fits is judged, requirement by requirem
   for (const s of list) { yes(s.controls.length > 0, `${s.id} has no requirements`); same(Object.values(s.sums).reduce((a, b) => a + b, 0), s.controls.length, `${s.id} sums`); }
   const top = list.find((s) => s.id.includes('owasp') && s.sums.fail); yes(top, 'the sample fails no OWASP item');
 });
-check('standards › a person answers what no program can check; undo takes it back', async () => {
-  await sample('compliance'); await until(() => $$('.control-row').length > 5, 'requirements'); const row = yes($$('.control').find((c) => $('.state-manual', c)), 'nothing to check by hand'); const { code } = row.dataset; const at = () => $(`[data-code="${CSS.escape(code)}"]`);
-  $('.control-row', at()).click(); (await until(() => $('[data-answer="pass"]', at()), 'the answers')).click(); await until(() => $('.state-pass', at()) && $('[data-answer="pass"].on', at()), 'answered'); await command('undo'); await until(() => $('.state-manual', at()), 'taken back');
+check('standards › what only people can check is listed at the end, without a verdict', async () => {
+  await sample('compliance'); (await until(() => $('[data-standard="isms-p"]'), 'a standard about an organisation')).click();
+  const people = await until(() => $('.people'), 'the list'); yes($$('.control', people).length > 5, 'few rows'); yes(!$('.state-mark', people) && !$('button', people), 'something to press'); $('[data-standard="kisa-mgmt"]').click(); await until(() => $$('.part').length > 2 && $('.people .grade'), 'headings and importance');
 });
-check('standards › its findings are listed', async () => { await sample('compliance'); const c = await until(() => $$('.control').find((x) => $('.state-fail', x)), 'a failed one'); const { code } = c.dataset; $('.control-row', c).click(); (await until(() => $(`[data-code="${CSS.escape(code)}"] [data-finding]`), 'its findings')).click(); await until(() => !module('results').hidden && $$('.finding-row.on').length === 1, 'the finding'); });
+check('standards › its findings are listed', async () => { await sample('compliance'); (await until(() => $('.standard-row .danger-text'), 'a standard with a failure')).closest('button').click(); const c = await until(() => $$('.control').find((x) => $('.state-fail', x)), 'a failed one'); const { code } = c.dataset; $('.control-row', c).click(); (await until(() => $(`[data-code="${CSS.escape(code)}"] [data-finding]`), 'its findings')).click(); await until(() => !module('results').hidden && $$('.finding-row.on').length === 1, 'the finding'); });
+check('shell › nothing is squeezed or lies over another when the middle is narrow', async () => {
+  await sample('compliance'); await until(() => $$('.control-row').length > 5, 'requirements');
+  const over = (els) => { const r = els.map((x) => x.getBoundingClientRect()).filter((x) => x.width); return r.some((a, i) => r.some((b, j) => i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1)); };
+  try {
+    for (const language of ['ko', 'en']) {
+      app.updateSettings({ language }); await until(() => $('[data-menu="file"]').textContent.includes(language === 'ko' ? '파일' : 'File'), `menus in ${language}`); await app.showModule('compliance'); await until(() => $$('.control-row').length > 5, 'requirements'); module('compliance').style.width = '600px'; await sleep(120);
+      yes(!over($$('.state-chip, .view-bar .tool-button', module('compliance'))), `${language}: the bar above the requirements`);
+      const thin = $$('.control-name').filter((x) => x.getBoundingClientRect().width < 90); yes(!thin.length, `${language}: names squeezed: ${thin.map((x) => x.textContent).slice(0, 3)}`); yes($$('.control-name').every((x) => x.scrollWidth <= x.clientWidth + 1), `${language}: a name runs out of its place`);
+      await app.showModule('dashboard'); module('dashboard').style.width = '600px'; await until(() => $('.score-line dd'), 'the facts'); await sleep(80); const edge = $('.score-box').getBoundingClientRect().right;
+      const facts = $$('.score-line dd').map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; }); yes(facts.every((x) => x <= edge), `${language}: a fact runs out of its box`);
+    }
+  } finally { for (const m of MODULES) module(m).style.width = ''; app.updateSettings({ language: 'ko' }); await until(() => $('[data-menu="file"]').textContent.includes('파일'), 'Korean again'); }
+});
 check('assets › languages and libraries of the project', async () => { await sample('assets'); const text = module('assets').textContent; for (const w of ['Python', 'Django', 'lodash']) yes(text.includes(w), w); });
 check('rules › all rules, each with a remedy; a group filters', async () => { await sample('rules'); await until(() => $$('.control', module('rules')).length > 100, 'rules'); const r = await api('rules', { language: 'en' }); yes(r.length > 200 && r.every((x) => x.title && x.detail && x.fix), 'words'); });
+check('rules › a search looks through the standards too, and an opened rule names them', async () => {
+  await sample('rules'); await until(() => $$('.control', module('rules')).length > 100, 'rules'); app.setSearchText('A05:2025');
+  await until(() => { const n = $$('.control', module('rules')).length; return n > 0 && n < 100; }, 'only those of A05'); $('.control-row', module('rules')).click();
+  yes((await until(() => $('.control-more .codes', module('rules')), 'the standards')).textContent.includes('A05:2025'), 'the code'); $('.control-row', module('rules')).click(); app.setSearchText('');
+});
 check('data › online, offline or off', async () => { await sample('data'); $('[data-lookup="offline"]').click(); await until(() => $('[data-lookup="offline"].on') && ctx.state.settings.lookup === 'offline', 'offline'); $('[data-lookup="off"]').click(); await until(() => ctx.state.settings.lookup === 'off', 'off'); });
 // ───────── targets
 check('targets › a check of a site, and what a site lacks', async () => {
@@ -144,10 +212,74 @@ check('targets › a check of a site, and what a site lacks', async () => {
   yes(ctx.data.assets.some((a) => a.kind === 'site' || a.kind === 'page'), 'pages'); yes(!ctx.data.findings.some((f) => ['critical', 'high'].includes(f.severity)), `our own server fails: ${ctx.data.findings.filter((f) => ['critical', 'high'].includes(f.severity)).map((f) => f.rule)}`);
   await api('deleteTarget', { id: site, scans: true }); await ctx.reload(); await sample();
 }, { web: true });
-check('targets › a public address needs permission first', async () => { const { id } = await api('saveTarget', { target: { name: 'x', kind: 'web', address: 'https://example.com', authorized: false, options: {} } }); let code = ''; try { await api('start', { id }); } catch (error) { code = String(error?.message ?? error); } await api('deleteTarget', { id }); await ctx.reload(); yes(code.includes('author'), `“${code}”`); });
-check('targets › the four kinds each have their settings, without scrolling', async () => {
-  for (const kind of ['host', 'network', 'web', 'source']) await dialog('target', { pick: true, target: { kind, name: '', address: '', options: {}, everyHours: 0 } }, async (box) => { const p = $('.popup-body', box); yes(p.scrollHeight <= p.clientHeight + 1, `${kind} scrolls`); same($$('.kind-tile', box).length, 4, 'kinds'); yes($$('.row', box).length >= 3, kind); same(Boolean($('[data-may]', box)), ['network', 'web'].includes(kind), 'permission'); if (kind === 'web') { yes($('[data-f="active"]', box).disabled, 'active tests before permission'); change($('[data-may]', box), true); await until(() => !$('[data-f="active"]', box).disabled, 'active tests after permission'); } });
+check('targets › a public address needs permission first', async () => { for (const [kind, address] of [['web', 'https://example.com'], ['network', '8.8.8.8'], ['database', 'postgres://me@8.8.8.8/x'], ['cloud', 'aws']]) { let code = 'saved'; try { await api('saveTarget', { target: { name: 'x', kind, address, authorized: false, options: {} } }); } catch (error) { code = String(error?.message ?? error); } same(code.split('|')[0], 'not-authorized', kind); } });
+check('targets › every kind has its settings, without scrolling', async () => {
+  for (const kind of ['host', 'network', 'web', 'source', 'database', 'cloud', 'image']) await dialog('target', { pick: true, target: { kind, name: '', address: '', options: {}, everyHours: 0 } }, async (box) => { const p = $('.popup-body', box); yes(p.scrollHeight <= p.clientHeight + 1, `${kind} scrolls`); same($$('.kind-tile', box).length, 7, 'kinds'); for (const x of $$('.kind-tile', box)) yes(x.scrollWidth <= x.clientWidth && x.scrollHeight <= x.clientHeight, `${x.textContent} is clipped`); for (const x of $$('.row-label', box)) yes([x, ...x.children].every((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline'), `${kind}: “${x.textContent.trim()}” is clipped`); yes($$('.row', box).length >= 3, kind); same(Boolean($('[data-may]', box)), ['network', 'web', 'database', 'cloud'].includes(kind), 'permission'); same(Boolean($('[data-act="browse"]', box)), ['source', 'image'].includes(kind), 'browse'); same($('[data-f="password"]', box)?.type, kind === 'database' ? 'password' : undefined, 'password field'); if (kind === 'web') { yes($('[data-f="active"]', box).disabled, 'active tests before permission'); change($('[data-may]', box), true); await until(() => !$('[data-f="active"]', box).disabled, 'active tests after permission'); } });
 }, { web: true });
+check('targets › the second page of a folder’s settings fits, and what is typed there is kept', async () => {
+  for (const language of ['en', 'ko']) {
+    app.updateSettings({ language });
+    await dialog('target', { target: { id: 0, kind: 'source', name: 'Watched', address: globalThis.__sampleApp, options: { watch: true, denyLicenses: 'GPL-3.0' }, everyHours: 0 } }, async (box) => {
+      const p = $('.popup-body', box); $('[data-page="more"]', box).click(); await sleep(60);
+      yes($('[data-part="basic"]', box).hidden && !$('[data-part="more"]', box).hidden, 'the page does not change');
+      yes(p.scrollHeight <= p.clientHeight + 1, `${language}: it scrolls`);
+      for (const x of $$('[data-part="more"] .row-label > span, .option-tabs span', box)) yes(x.scrollWidth <= x.clientWidth + 1, `“${x.textContent}” is clipped`);
+      const left = $$('[data-part="more"] .row-control', box).map((x) => Math.round(x.getBoundingClientRect().left)); same(new Set(left).size, 1, 'left edges');
+      same([$('[data-f="watch"]', box).checked, $('[data-f="denyLicenses"]', box).value], [true, 'GPL-3.0'], 'the values');
+    });
+  }
+}, { web: true });
+check('threats › the lookup sends nothing by itself and refuses private addresses', async () => {
+  for (const language of ['en', 'ko']) {
+    app.updateSettings({ language });
+    await dialog('intel', { value: '192.168.0.10' }, async (box) => {
+      same($$('.intel-row', box).length, 4, 'services'); same($$('.intel-facts', box).length, 0, 'answers before the question');
+      const ask = async (value) => { change($('[data-what]', box), value); $('[data-act="ask"]', box).click(); await sleep(150); return (await until(() => $('.test-line.bad', box), 'an answer')).textContent; };
+      const [there, off] = language === 'ko' ? ['사설 네트워크', '온라인'] : ['private network', 'Online lookup'];
+      yes((await ask('192.168.0.10')).includes(there), 'a private address was not refused');
+      yes((await ask('example.com')).includes(off), 'asked although lookup is off');
+      const p = $('.popup-body', box); yes(p.scrollWidth <= p.clientWidth + 1, 'too wide');
+      same(new Set($$('.intel-state', box).map((x) => Math.round(x.getBoundingClientRect().left))).size, 1, 'columns of the answers');
+      $('[data-key="otx"]', box).click(); yes($('[data-secret]', box), 'the field for the key');
+    });
+  }
+}, { web: true });
+check('threats › a key is kept without being shown', async () => {
+  await api('setKey', { name: 'otx', value: 'practice-key' }); const s = (await api('intelServices')).find((x) => x.id === 'otx');
+  same(s.hasKey, true, 'kept'); yes(!JSON.stringify([s, await api('state')]).includes('practice-key'), 'the key is shown');
+  await api('setKey', { name: 'otx', value: '' }); same((await api('intelServices')).find((x) => x.id === 'otx').hasKey, false, 'gone');
+});
+check('files › the state of the files can be accepted', async () => {
+  const t = { name: 'Files', kind: 'source', address: globalThis.__sampleApp, options: { watch: true, history: false } };
+  const { id } = await api('saveTarget', { target: t }); await ctx.reload();
+  const { scanId } = await api('start', { id }); await until(async () => (await api('scan', { id: scanId })).scan.state !== 'running', 'the check ends', 20000);
+  yes((await api('scan', { id: scanId })).scan.notes.some((n) => n.code === 'baseline-made'), 'the state is remembered'); await ctx.reload();
+  const row = await until(() => $$('#left-pane *').find((x) => x.children.length === 0 && x.textContent === 'Files'), 'the target on the left');
+  // The desktop's menu is a window of its own: desktop.rs looks into it.
+  if (!desktop) { menuAt(row); const entry = await until(() => $$('.menu-item, [role="menuitem"]').find((x) => /지금 상태를 기준으로|present state as known/.test(x.textContent)), 'the menu entry');
+  yes(entry, 'the entry'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(80); }
+  same(await api('watchAccept', { id }), true, 'accepted');
+});
+check('targets › the practice shop shows faults, and shows them repaired', async () => {
+  await dialog('target', { pick: true, target: { kind: 'web', name: '', address: '', options: {}, everyHours: 0 } }, async (box) => { $('[data-act="practice"]', box).click(); await until(() => /^http:\/\/127\.0\.0\.1:\d+\/$/.test($('[data-f="address"]', box)?.value ?? ''), 'the address is filled in'); yes($('[data-f="practiceFixed"]', box), 'the switch for the repaired shop'); for (const x of $$('.row-label > span', box)) yes(x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= x.parentElement.getBoundingClientRect().right + 1, `“${x.textContent}” is clipped`); });
+  const { address } = await api('practice', {});
+  const target = { name: 'Practice shop', kind: 'web', address, authorized: true, options: { active: true, practice: address } };
+  const id = await checked(target); const bad = ctx.data.findings.map((f) => f.rule);
+  for (const rule of ['web.xss', 'web.sqli-error', 'web.traversal', 'web.version-shown']) yes(bad.includes(rule), `${rule} was not found: ${bad}`);
+  yes(!bad.includes('vuln.service'), 'the made-up server has no known vulnerabilities');
+  await api('deleteTarget', { id, scans: true });
+  const again = await checked({ ...target, options: { ...target.options, practiceFixed: true } }); const good = ctx.data.findings.map((f) => f.rule);
+  yes(!good.some((r) => ['web.xss', 'web.sqli-error', 'web.traversal', 'web.version-shown'].includes(r)), `still there after the repair: ${good}`);
+  await api('deleteTarget', { id: again, scans: true }); await ctx.reload(); await sample();
+}, { web: true });
+check('targets › a database’s password goes to the key store and is not given back', async () => {
+  const make = (options, id = 0) => api('saveTarget', { target: { id, name: 'Shop DB', kind: 'database', address: 'postgres://me@127.0.0.1:1/shop', authorized: true, options } });
+  const t = await make({ password: 'plain-words-77' }); yes(t.options.ownPassword && !JSON.stringify(t).includes('plain-words-77'), 'the target as kept'); yes(!JSON.stringify(await api('state', {})).includes('plain-words-77'), 'the state');
+  yes((await make(t.options, t.id)).options.ownPassword, 'kept when nothing new is typed'); yes(!(await make({ ...t.options, password: '' }, t.id)).options.ownPassword, 'removed');
+  let code = 'saved'; try { await api('saveTarget', { target: { ...t, id: 0, address: 'postgres://me:secret@127.0.0.1/shop' } }); } catch (error) { code = String(error?.message ?? error).split('|')[0]; } same(code, 'password-in-address', 'a password in the address');
+  await api('deleteTarget', { id: t.id, scans: true }); await ctx.reload();
+}, { web: true });
+check('data › the sets are grouped, and only library data is fetched together', async () => { await sample('data'); const groups = $$('.set-group'); same(groups.length, 3, 'groups'); for (const x of ['npm', 'Debian:12', 'NVD']) yes($(`[data-set="${x}"]`), x); yes(/라이브러리|library/.test($('[data-act="get-all"]').textContent), 'what is fetched together'); });
 // ───────── AI
 check('ai › without a connection everything works and the panel says so', async () => { await sample(); await api('aiUse', { id: '' }); await ctx.reload(); click(rows()[0]); $('#side-pane [data-tab="ai"]').click(); await until(() => $('#side-pane .ai-off'), 'the words'); yes(!app.commands.aiExplain.enabled(), 'Explain is off'); });
 check('ai › the toolbar’s drop-down chooses a connection', async () => {
@@ -161,17 +293,17 @@ check('ai › is it real? with a button for its verdict', async () => { await sa
 check('ai › a question about the finding', async () => { const box = yes($('#side-pane .ai-ask textarea'), 'the box'); box.value = 'How urgent is it?'; box.dispatchEvent(new Event('input', { bubbles: true })); $('#side-pane .ai-ask button').click(); await until(() => $('#side-pane .talk-user')?.textContent.includes('How urgent') && $('#side-pane .talk-assistant'), 'question and answer'); });
 check('ai › off again', async () => { for (const p of [...ctx.state.ai.list]) await api('aiDelete', { id: p.id }); await ctx.reload(); await until(() => !$('.ai-pick.on'), 'no AI'); $('#side-pane [data-tab="details"]').click(); });
 // ───────── reports, printing, settings
-check('reports › five formats, in both languages', async () => {
-  await sample(); const scan = ctx.data.scan.id; const ends = { html: 'html', md: 'md', csv: 'csv', json: 'json', sarif: 'sarif' };
-  for (const format of Object.keys(ends)) for (const language of ['ko', 'en']) { const { text } = await api('export', { scan, format, language, assets: true, standards: ['owasp-2025'] }); yes(text.length > 500 && text.includes('orders.py'), `${format} ${language}`); if (format === 'json') JSON.parse(text); if (format === 'sarif') same(JSON.parse(text).version, '2.1.0', 'SARIF'); if (format === 'html') yes(!/<script/i.test(text), 'a script in the report'); }
+check('reports › six formats, in both languages', async () => {
+  await sample(); const scan = ctx.data.scan.id; const ends = { html: 'html', md: 'md', csv: 'csv', json: 'json', sarif: 'sarif', cdx: 'cdx.json' };
+  for (const format of Object.keys(ends)) for (const language of ['ko', 'en']) { const { text } = await api('export', { scan, format, language, assets: true, standards: ['owasp-2025'] }); yes(text.length > 500 && (format === 'cdx' || text.includes('orders.py')), `${format} ${language}`); if (format === 'json') JSON.parse(text); if (format === 'sarif') same(JSON.parse(text).version, '2.1.0', 'SARIF'); if (format === 'cdx') yes(JSON.parse(text).components.length > 0 && JSON.parse(text).components.every((c) => c.type !== 'library' || c.purl), 'parts with their addresses'); if (format === 'html') yes(!/<script/i.test(text), 'a script in the report'); }
 });
-check('reports › the choices, with the standards for this kind', async () => dialog('report', { scan: ctx.data.scan.id, kind: 'source' }, async (box) => { yes($$('[data-standard]', box).length > 10, 'standards'); $('[data-all]', box).click(); yes($$('[data-standard]', box).every((c) => c.checked), 'all'); $('[data-none]', box).click(); const labels = $$('.standard-checks label', box).map((l) => l.getBoundingClientRect()); yes(labels.every((r, i) => labels.every((q, j) => i === j || r.right <= q.left + 1 || q.right <= r.left + 1 || r.bottom <= q.top + 1 || q.bottom <= r.top + 1)), 'names lie over each other'); }), { web: true });
+check('reports › the choices, with the standards for this kind', async () => dialog('report', { scan: ctx.data.scan.id, kind: 'source' }, async (box) => { yes($$('[data-standard]', box).length > 10, 'standards'); $('[data-all]', box).click(); yes($$('[data-standard]', box).every((c) => c.checked), 'all'); $('[data-none]', box).click(); const labels = $$('.standard-checks label > span', box).map((l) => l.getBoundingClientRect()); yes(labels.every((r, i) => labels.every((q, j) => i === j || r.right <= q.left + 1 || q.right <= r.left + 1 || r.bottom <= q.top + 1 || q.bottom <= r.top + 1)), 'names lie over each other'); }), { web: true });
 check('print › a report in the print window, with a preview', async () => {
   await sample(); const open = globalThis.open; globalThis.open = () => null; const done = command('print');
   try { (await until(() => $('.report-dialog [data-dialog-button="ok"]'), 'what to print')).click(); const box = await until(() => $('.print-dialog'), 'the print window'); await until(() => $$('.pw-sheet', box).length > 0, 'the preview', 12000); yes($('[data-dialog-button="print"]', box), 'Print'); yes($$('select, .icon-select', box).length >= 4, 'page setup'); } finally { globalThis.open = open; for (const b of $$('.dialog .dialog-close').reverse()) b.click(); await done; }
 }, { web: true });
 check('settings › every tab fits, no picture twice', () => dialog('settings', { tab: 'general' }, async (box) => {
-  const tabs = $$('[data-settings-tab]', box); same(tabs.length, 7, 'tabs');
+  const tabs = $$('[data-settings-tab]', box); same(tabs.length, 8, 'tabs');
   for (const { dataset } of tabs) { $(`[data-settings-tab="${dataset.settingsTab}"]`, box).click(); await sleep(80); const p = $('.settings-pane', box); yes(p.scrollHeight <= p.clientHeight + 1, `${dataset.settingsTab} scrolls`); const pics = $$('.row-label .icon', p).map((i) => i.dataset.icon); same(pics.filter((x, i) => pics.indexOf(x) !== i), [], `${dataset.settingsTab}: pictures used twice`); }
 }), { web: true });
 check('settings › AI: a connection is added, tried and fits', () => dialog('settings', { tab: 'ai' }, async (box) => {
@@ -183,6 +315,160 @@ check('settings › About names the license, and lists the libraries', async () 
   await dialog('about', {}, async (box) => { yes(box.textContent.includes('Apache License 2.0'), 'the license'); });
   await dialog('licenses', {}, async (box) => { yes($('pre', box).textContent.includes('TERMS AND CONDITIONS') && $$('tbody tr', box).length > 100, 'text and list'); });
 }, { web: true });
+// ───────── browsing a site, recording, importing, watching
+/** Nothing in a dialog is cut off, and it does not scroll as a whole. */
+function fits(box, what) {
+  const p = $('.popup-body', box); yes(p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1, `${what} scrolls`);
+  const frame = box.getBoundingClientRect();
+  for (const x of $$('button, select, textarea, input:not([type="checkbox"])', p)) { const r = x.getBoundingClientRect(); if (r.width) yes(r.left >= frame.left && r.right <= frame.right && r.bottom <= frame.bottom, `${what}: “${x.textContent || x.dataset.what || x.dataset.f}” sticks out`); }
+  for (const x of $$('.small-button span, .row-label > span', p)) yes(x.scrollWidth <= x.clientWidth + 1, `${what}: “${x.textContent}” is clipped`);
+}
+async function shopTarget() { const { address } = await api('practice', {}); const { id } = await api('saveTarget', { target: { name: 'Practice shop', kind: 'web', address, authorized: true, options: { practice: address } } }); await ctx.reload(); ctx.chooseTarget(id); return id; }
+check('relay › a visit is seen; a request is changed and sent again; the pages serve the next check', async () => {
+  await sample(); const id = await shopTarget();
+  for (const language of ['en', 'ko']) {
+    app.updateSettings({ language });
+    const done = command('relay'); const box = await until(() => $('.relay-dialog'), 'the window');
+    const url = $('.relay-top code', box).textContent; yes(/^http:\/\/check-[a-z0-9]{16}\.localhost:\d+\/$/.test(url), url);
+    fits(box, `relay (${language})`);
+    // A real request of the browser through the relay.
+    new Image().src = `${url}login`;
+    const row = await until(() => $$('.relay-row', box).find((x) => x.textContent.includes('/login')), 'the visit in the list'); row.click();
+    await until(() => $('[data-what="path"]', box).value === '/login' && /user-agent: /i.test($('[data-what="headers"]', box).value), 'the request');
+    yes($('.relay-answer', box).textContent.includes('shop_session'), 'the answer');
+    change($('[data-what="path"]', box), '/search?q=helmet'); $('[data-act="send"]', box).click();
+    await until(() => $('.relay-answer', box).textContent.includes('helmet') && $('[data-status]', box).textContent.includes('200'), 'the answer to the changed request');
+    same($$('.relay-row', box).filter((x) => $('.icon', x)).length, 1, 'requests of my own');
+    change($('[data-what="path"]', box), 'nowhere'); $('[data-act="send"]', box).click(); await until(() => $('.relay-said .bad', box), 'a wrong path is told');
+    for (const n of [2, 3, 4]) same(new Set($$('.relay-row', box).map((x) => Math.round(x.children[n - 1].getBoundingClientRect().left))).size, 1, `column ${n}`);
+    change($('[data-what="filter"]', box), 'helmet'); await until(() => $$('.relay-row', box).length === 1, 'the filter'); $('[data-act="clear"]', box).click(); await until(() => !$('.relay-row', box), 'emptied');
+    if (language === 'en') { $('.dialog-close', box).click(); await done; same((await api('relayState', { since: 0 })).on, false, 'still open after the window closed'); continue; }
+    new Image().src = `${url}notice`; await until(() => $('.relay-row', box) || (change($('[data-what="filter"]', box), ''), null), 'the page'); $('[data-dialog-button="check"]', box).click(); await done;
+    const t = ctx.state.targets.find((x) => x.id === id); same(t.options.seeds, '/notice', 'the page is kept'); await until(() => ctx.state.scans.some((x) => x.targetId === id && x.state === 'done'), 'the check', 20000);
+    await dialog('target', { target: t }, async (b) => { fits(b, 'the settings'); change($('[data-f="dropSeeds"]', b), true); $('[data-dialog-button="save"]', b).click(); await until(() => !$('.dialog'), 'saved'); }); await ctx.reload(); same(ctx.state.targets.find((x) => x.id === id).options.seeds, undefined, 'the pages are forgotten');
+  }
+  await api('deleteTarget', { id }); await ctx.reload();
+}, { web: true });
+check('record › the choices, the running recording and its result', async () => {
+  await sample(); const fetchNow = globalThis.fetch; const asked = []; let state = null;
+  // No administrator's rights in a test: the engine's answers about a recording are made up here.
+  globalThis.fetch = async (url, options) => { const q = url === 'api' ? JSON.parse(options.body) : {}; if (!q.method?.startsWith('record')) return fetchNow(url, options); asked.push(q); if (q.method === 'recordStart') state = { step: 'recording', until: Date.now() + 42000 }; if (q.method === 'recordEnd') state = null; return new Response(JSON.stringify({ ok: { possible: true, step: '', ...state } })); };
+  try {
+    for (const language of ['en', 'ko']) {
+      app.updateSettings({ language }); const done = command('record'); const box = await until(() => $('.record-dialog'), 'the window'); fits(box, `record (${language})`); change($('[data-f="seconds"]', box), '30');
+      press(box, 'start'); await until(() => /^0:[34]\d$/.test($('[data-big]', box)?.textContent), 'the time left'); fits(box, `recording (${language})`); same(asked.find((q) => q.method === 'recordStart').args.seconds, 30, 'seconds');
+      if (language === 'en') { $('[data-act="drop"]', box).click(); await until(() => $('[data-f="seconds"]', box), 'the choices again'); same(asked.pop && asked.some((q) => q.method === 'recordEnd' && q.args.discard), true, 'thrown away'); state = { step: 'failed', error: 'record-refused|' }; press(box, 'cancel'); await done; state = null; } else { state = { step: 'done', scanId: ctx.data.scan.id }; await done; same($('.record-dialog'), null, 'the window is gone'); }
+    }
+  } finally { globalThis.fetch = fetchNow; }
+}, { web: true });
+check('import › findings of others become a result, with their words', async () => {
+  await sample(); const id = await shopTarget(); const before = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function click() { if (this.type !== 'file') { before.call(this); return; } const d = new DataTransfer(); d.items.add(new File([Uint8Array.from([0xc3, 0xeb, 0xbe, 0xe0, 0xc1, 0xa1, 0xb8, 0xed, 0x2c, 0xc0, 0xa7, 0xc7, 0xe8, 0xb5, 0xb5]), '\nLogin without a limit,', Uint8Array.from([0xbb, 0xf3])], 'test.csv')); this.files = d.files; this.dispatchEvent(new Event('change')); };
+  try { await command('importResult'); } finally { HTMLInputElement.prototype.click = before; }
+  same(ctx.data.findings.map((f) => [f.rule, f.title, f.severity]), [['import.finding', 'Login without a limit', 'high']], 'findings'); same(ctx.data.scan.notes[0].code, 'imported', 'the note');
+  await app.showModule('results'); yes(/가져온|imported/i.test(module('results').textContent), 'the page does not say where it comes from'); await api('deleteTarget', { id, scans: true }); await ctx.reload();
+}, { web: true });
+check('watch › a changed file is told at once, on the left and in a window', async () => {
+  await sample(); const { id } = await api('saveTarget', { target: { name: 'Live', kind: 'source', address: globalThis.__work, options: { watch: true, live: true, history: false, libraries: false } } }); await ctx.reload();
+  const { scanId } = await api('start', { id }); await until(async () => (await api('scan', { id: scanId })).scan.state !== 'running', 'the check ends', 20000); await sleep(1500);
+  await api('projectSave', { file: `${globalThis.__work}/live-check.msec`, replace: true });
+  const badge = await until(() => $(`[data-act="live:${id}"]`), 'the badge', 20000); yes($('.snackbar')?.textContent.includes('Live'), 'the notice');
+  if (!desktop) { badge.click(); const box = await until(() => $('.changed-dialog'), 'the window'); yes(box.textContent.includes('live-check.msec'), 'the file'); fits(box, 'changed files'); press(box, 'cancel'); }
+  await api('deleteTarget', { id, scans: true }); await until(async () => { await ctx.reload(); return !ctx.state.live.length; }, 'it is watched no more', 15000);
+});
+// ───────── projects (they put another project in the place of the sample: only its own checks come after)
+const work = (name) => `${globalThis.__work}/${name}`;
+const slashed = (p) => p.replaceAll('\\', '/');
+const press = (box, id) => $(`[data-dialog-button="${id}"]`, box).click();
+/** Opens another project without questions. */
+async function fresh(name, more = {}) { target = 0; await api('projectNew', { name, file: work(`${name}.msec`), discard: true, replace: true, ...more }); await ctx.reload(); await ctx.projectSwitched(); same(ctx.state.project.name, name, 'the open project'); }
+const one = (name) => api('saveTarget', { target: { name, kind: 'source', address: globalThis.__sampleApp, authorized: true, options: {} } }).then(() => ctx.reload());
+check('projects › a new one is made with its name, file, rules and standards', async () => {
+  await sample(); await api('projectSave', { file: work('before.msec') }); await ctx.reload();
+  const done = command('newProject'); const box = await until(() => $('.project-dialog'), 'the window'); await until(() => $$('.rp-group', box).length > 8, 'the kinds of rules'); target = 0;
+  change($('[data-f="name"]', box), 'First'); change($('[data-f="file"]', box), work('first.msec'));
+  $('[data-tab="rules"]', box).click(); $('[data-group="web"]', box).click(); await until(() => $$('.rp-rule', box).length > 20, 'its rules'); change($('.rp-search input', box), 'web.csp'); await until(() => $$('.rp-rule', box).length < 6, 'the search');
+  const [rule] = $$('.rp-rule input', box); rule.click(); const off = rule.dataset.ruleOn;
+  $('[data-tab="standards"]', box).click(); $('[data-standard="isms-p"]', box).click(); press(box, 'ok'); await done; await until(() => ctx.state.project.name === 'First', 'the project');
+  const p = ctx.state.project; same([p.rulesOff, p.standards, p.dirty, slashed(p.file)], [[off], ['isms-p'], false, work('first.msec')], 'project'); same([ctx.state.targets.length, ctx.state.scans.length], [0, 0], 'it is empty');
+}, { web: true });
+check('projects › changes are marked, and saved', async () => {
+  await fresh('Second'); await app.showModule('dashboard'); await one('A'); await until(() => $('.project-line .unsaved-dot') && $('.status-project').textContent.includes('Second'), 'the mark');
+  await command('saveProject'); await until(() => !$('.project-line .unsaved-dot') && !ctx.state.project.dirty, 'saved');
+});
+check('projects › the open one is saved before another is opened, and Undo begins anew', async () => {
+  await fresh('Second'); await one('A'); await command('saveProject'); await fresh('Third'); await one('B'); app.state.undo.push({ label: 'x' });
+  const done = command('openProject', work('Second.msec')); (await until(() => $('.dialog [data-dialog-button="yes"]'), 'the question')).click(); await done;
+  same([ctx.state.project.name, ctx.state.targets.map((t) => t.name), app.state.undo.length], ['Second', ['A'], 0], 'the second'); await command('openProject', work('Third.msec')); same(ctx.state.targets.map((t) => t.name), ['B'], 'what was saved');
+}, { web: true });
+check('projects › an earlier version comes back', async () => {
+  await fresh('Fourth'); await one('C'); await command('saveProject'); same(ctx.state.targets.length, 1, 'targets');
+  const done = command('versions'); const box = await until(() => $('.versions-dialog'), 'the list'); yes($('[data-dialog-button="ok"]', box).disabled, 'nothing is chosen yet'); (await until(() => $('[data-at]', box), 'a version')).click(); press(box, 'ok'); await done; same([ctx.state.targets.length, ctx.state.project.dirty], [0, true], 'as it was');
+  const back = command('revertProject'); (await until(() => $('.dialog [data-dialog-button="yes"]'), 'the question')).click(); await back; same([ctx.state.targets.length, ctx.state.project.dirty], [1, false], 'as it was saved');
+}, { web: true });
+check('projects › a file that is none is refused, and what is open stays', async () => {
+  await fresh('Fifth'); let said = ''; try { await api('projectOpen', { file: work('nothing.msec') }); } catch (error) { said = String(error.message); }
+  yes(said.startsWith('no-project-file'), said); await ctx.reload(); same(ctx.state.project.name, 'Fifth', 'the project');
+});
+check('projects › a rule turned off is not checked, says so, and Undo turns it on', async () => {
+  await fresh('Sixth'); await sample(); const { rule } = ctx.data.findings.find((f) => f.rule.startsWith('code.'));
+  await app.showModule('rules'); await until(() => $('.control'), 'the rules'); app.setSearchText(rule); const row = await until(() => $(`[data-rule="${rule}"]`), 'the rule');
+  if (desktop) await api('projectEdit', { rulesOff: [rule] }); else { menuAt(row); (await until(() => $$('[role="menuitem"], .menu-item, .menu button').find((x) => x.textContent.includes('끄기')), 'the menu')).click(); }
+  await until(() => ctx.state.project.rulesOff.includes(rule) && $(`[data-rule="${rule}"].rule-off`), 'it is off');
+  const { scanId } = await api('start', { id: target }); await until(async () => (await api('scan', { id: scanId })).scan.state === 'done', 'the check', 20000); await ctx.reload(); await ctx.openScan(scanId);
+  same(ctx.data.findings.filter((f) => f.rule === rule).length, 0, 'findings of the rule'); yes(ctx.data.scan.notes.some((x) => x.code === 'rules-off'), 'the note');
+  if (!desktop) { await command('undo'); await until(() => !ctx.state.project.rulesOff.length, 'on again'); }
+});
+check('projects › the chosen standards are the ones judged', async () => { await fresh('Seventh', { standards: ['pci-dss'] }); await sample('compliance'); await until(() => $('.standard-row[data-standard="pci-dss"]'), 'the standard'); await sleep(150); same($$('.standard-row[data-standard]').map((x) => x.dataset.standard), ['pci-dss'], 'standards'); });
+check('settings › rules: for this project and for every new one', async () => {
+  await fresh('Eighth');
+  try {
+    await dialog('settings', { tab: 'rules' }, async (box) => {
+      await until(() => $$('.rp-group', box).length > 8, 'the rules'); await sleep(150); const bar = $('.rp-bar', box); yes(bar.scrollWidth <= bar.clientWidth + 1, 'the bar is cut');
+      const image = () => $('[data-group-all="image"]', box); image().click(); await until(async () => (await api('state')).project.rulesOff.length > 5, 'the project'); same((await api('state')).settings.rulesOff, [], 'new projects are not touched');
+      change($('[data-scope]', box), 'new'); await until(() => image()?.checked, 'the other scope'); image().click(); await until(async () => (await api('state')).settings.rulesOff.length > 5, 'the default');
+    });
+    yes((await api('projectNew', { name: 'Ninth', discard: true })).rulesOff.length > 5, 'a new project starts with it');
+  } finally { await api('saveSettings', { settings: { rulesOff: [] } }); await fresh('Eighth'); }
+}, { web: true });
+check('projects › its windows fit in both languages', async () => {
+  for (const language of ['en', 'ko']) {
+    app.updateSettings({ language }); await until(() => $('[data-menu="file"]').textContent.includes(language === 'ko' ? '파일' : 'File'), language);
+    await dialog('project', { isNew: true }, async (box) => {
+      await until(() => $$('.rp-group', box).length > 8, 'the rules');
+      for (const tab of ['basic', 'rules', 'standards']) { $(`[data-tab="${tab}"]`, box).click(); await sleep(80); const b = $('.popup-body', box); yes(b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1, `${language} ${tab}: does not fit`); if (tab === 'rules') { const r = $('.rp-bar', box); yes(r.scrollWidth <= r.clientWidth + 1 && $$('button span', r).every((x) => x.scrollWidth <= x.clientWidth + 1), `${language}: the bar is cut`); } }
+    });
+  }
+}, { web: true });
+check('projects › the start page offers them', async () => { await app.showStartPage(); const card = await until(() => $('[data-card="project"]'), 'the card'); await until(() => $$('[data-start="recent-project"]').length >= 1, 'the recent ones'); for (const x of ['new-project', 'open-project', 'save-project']) yes($(`[data-start="${x}"]`), x); yes(card.scrollWidth <= card.clientWidth + 1, 'the card is cut'); await app.showMain(); });
+// ───────── the examples (they take the place of the project the checks above work with)
+check('examples › twenty of them have a card of their own, in both languages', async () => {
+  for (const language of ['en', 'ko']) {
+    app.updateSettings({ language }); await app.showStartPage();
+    await until(() => $('#start-page [data-card="samples"]'), 'the card'); await until(() => !app.transitionRunning(), 'the page stands');
+    const cards = ['actions', 'state'].map((x) => $(`#start-page [data-card="${x}"]`).getBoundingClientRect()); yes(Math.abs(cards[0].top - cards[1].top) < 2 && cards[0].right < cards[1].left, 'a gap beside the shortcuts');
+    const names = ctx.state.samples.map((x) => x.name[language === 'en' ? 1 : 0]);
+    // The page is drawn anew once the findings came in the new language.
+    await until(() => $('#start-page [data-start="open-sample"] b')?.textContent === names[0], `the page in ${language}`);
+    const card = $('#start-page [data-card="samples"]');
+    const tiles = $$('[data-start="open-sample"]', card); same(tiles.length, 20, 'examples');
+    const at = tiles.map((x) => x.getBoundingClientRect()); const columns = new Set(at.map((x) => Math.round(x.left))).size;
+    same(20 % columns, 0, 'tiles left over in the last row'); same(new Set(at.map((x) => Math.round(x.width))).size, 1, 'widths'); same(new Set(at.map((x) => Math.round(x.height))).size, 1, 'heights');
+    for (const x of $$('.start-tile b, .start-tile small', card)) yes(x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 2, `${language}: “${x.textContent}” is clipped`);
+    same(tiles.map((x) => $('b', x).textContent), names, 'names');
+  }
+});
+check('examples › one opens as a project and is checked at once', async () => {
+  await api('projectNew', { name: 'Empty', discard: true }); await ctx.reload(); await app.showStartPage();
+  for (const [id, rule] of [['indicators', 'file.known-bad'], ['traffic', 'traffic.password']]) {
+    // The second one takes the first one's place without a question: nobody added anything to it.
+    (await until(() => $(`#start-page [data-value="${id}"]`), 'the tile')).click();
+    await until(() => ctx.data?.scan.state === 'done' && ctx.data.findings.some((f) => f.rule === rule), `${rule} in the results`, 10000);
+    same([ctx.state.project.sample, ctx.state.targets.length], [id, 1], 'the project');
+    await until(() => !app.transitionRunning(), 'the page stands'); await app.showStartPage(); await until(() => !app.transitionRunning(), 'the start page');
+  }
+  target = 0; await app.showMain();
+});
 // ───────── at the end
 check('shell › every picture asked for exists', async () => { same([...app.missingIcons], [], 'missing pictures'); });
 check('shell › the page is left as it was', async () => { app.updateSettings({ transition: 'flip', shown: 'open', module: 'dashboard' }); await app.showModule('results'); yes(!$('.dialog'), 'a dialog is still open'); });

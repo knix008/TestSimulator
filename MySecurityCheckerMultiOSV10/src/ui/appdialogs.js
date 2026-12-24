@@ -20,7 +20,7 @@ const appIcon = 'assets/icon-256.png';
 const VERSION = () => globalThis.__MYSECCHECK_BUILD__?.version ?? '1.0.0';
 
 const TABS = () => [
-  ['general', 'gear', L('일반', 'General')], ['checks', 'scan', L('검사', 'Checks')], ['ai', 'ai', L('AI 연계', 'AI')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
+  ['general', 'gear', L('일반', 'General')], ['checks', 'scan', L('검사', 'Checks')], ['rules', 'rules', L('검사 규칙', 'Rules')], ['ai', 'ai', L('AI 연계', 'AI')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
 ];
 
 // The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
@@ -54,6 +54,7 @@ function pane(tab, s) {
       row('key', L('NVD API 키 (선택)', 'NVD API key (optional)'), `<input type="password" data-nvd autocomplete="new-password" placeholder="${escapeHtml(ctx.state.nvdKey ? L('저장되어 있습니다 (바꾸려면 입력)', 'Stored (type to change it)') : L('없어도 됩니다', 'Not required'))}"/>${ctx.state.nvdKey ? `<button type="button" class="small-button" data-nvd-remove>${icon('trash')}<span>${L('지우기', 'Remove')}</span></button>` : ''}`),
       row('speed', L('동시에 확인할 수', 'Checks at the same time'), number('threads', core.threads ?? 64, 1, 256, 1).replace('data-setting=', 'data-core='), L('네트워크 장비에 부담이 되면 줄이세요', 'Lower it when it is too much for the network')),
       row('history', L('대상마다 남길 결과 수', 'Results kept for each target'), number('keepScans', core.keepScans ?? 200, 5, 5000, 5).replace('data-setting=', 'data-core=')),
+      row('save', L('검사가 끝나면 프로젝트 저장', 'Save the project after a check'), coreToggle('autoSave', core.autoSave !== false), L('파일로 저장한 적이 있는 프로젝트만 저장합니다', 'Only a project that has a file')),
       `<p class="settings-note">${icon('shield')}<span>${L('검사는 읽기만 하며 아무것도 바꾸지 않습니다. 시험 입력을 보내는 능동 시험은 대상 설정에서 "점검 허락을 받았음"을 확인한 대상에만 할 수 있습니다.', 'Checks only read and change nothing. Active tests, which send test input, run only on targets you confirmed you may test.')}</span></p>`,
     ].join('');
         case 'appearance': {
@@ -131,12 +132,14 @@ const NUMERIC = new Set(['fontSize', 'transitionMs', 'animationSpeed', 'startCar
 /** The Settings window always has the same size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
 export async function settingsDialog({ tab: first = 'general' }, size) {
   const { aiPane } = await import('../dialogs/ai.js');
+  const { rulesPane } = await import('../dialogs/rulespane.js');
   const app = { settings: () => ctx.settings(), updateSettings: (...a) => ctx.updateSettings(...a), notify: (...a) => ctx.notify(...a) };
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
-    box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : paneFor(tab);
+    box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : tab === 'rules' ? '<div class="rules-pane"></div>' : paneFor(tab);
+    if (tab === 'rules') rulesPane(box.querySelector('.rules-pane'));
     if (tab === 'ai') aiPane(box.querySelector('.ai-host'));
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */

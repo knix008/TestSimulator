@@ -68,6 +68,17 @@ den = "An AI model suggested this after reading the code. A person has to verify
 fko = "코드를 확인한 뒤 고치거나 오탐으로 표시하세요."
 fen = "Check the code, then fix it or mark it as a false positive."
 
+[[rule]]
+id = "import.finding"
+sev = "medium"
+cwe = ""
+ko = "가져온 점검 결과"
+en = "Imported finding"
+dko = "{tool}에서 가져온 결과입니다. 이 프로그램이 직접 확인한 것은 아닙니다."
+den = "This result comes from {tool}. This program did not check it itself."
+fko = "원래 보고서의 조치 방법을 따르세요."
+fen = "Follow the remedy in the original report."
+
 # ── this computer: Windows, macOS, Linux ──────────────────────────────
 [[rule]]
 id = "host.os-eol"
@@ -385,8 +396,8 @@ ko = "로그인에 거듭 실패해도 잠기지 않음"
 en = "No lockout after failed sign-ins"
 dko = "암호를 계속 바꿔 가며 추측하는 것을 막지 못합니다."
 den = "Nothing stops repeated password guessing."
-fko = "계정 잠금 임계값을 10회 이하로 정하세요."
-fen = "Set the account lockout threshold to 10 or fewer."
+fko = "계정 잠금 임계값을 {value}회 이하로 정하세요."
+fen = "Set the account lockout threshold to {value} or fewer."
 
 [[rule]]
 id = "host.listen-risky"
@@ -1269,8 +1280,8 @@ ko = "로그온하지 않고 계정과 공유 목록을 볼 수 있음"
 en = "Accounts and shares can be listed without logging on"
 dko = "네트워크의 누구나 계정 이름을 알아내 암호 추측에 쓸 수 있습니다."
 den = "Anyone on the network can learn account names and use them to guess passwords."
-fko = "로컬 보안 정책에서 SAM 계정의 익명 열거를 막고 Everyone 권한을 익명 사용자에게 주지 마세요."
-fen = "In the local security policy forbid anonymous enumeration of SAM accounts, and do not let Everyone permissions apply to anonymous users."
+fko = "로컬 보안 정책에서 'SAM 계정의 익명 열거 허용 안 함'을 사용으로 바꾸세요."
+fen = "In the local security policy turn on 'Do not allow anonymous enumeration of SAM accounts'."
 
 [[rule]]
 id = "host.blank-remote"

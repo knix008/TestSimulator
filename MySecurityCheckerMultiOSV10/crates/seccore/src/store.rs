@@ -1,5 +1,5 @@
-//! Everything kept: targets, scans with their findings and assets, how findings were judged, settings,
-//! and what the vulnerability databases said.
+//! Everything kept: the open project (targets, scans with their findings and assets, how findings were
+//! judged; see project.rs), and the program's own: settings, passwords, what the vulnerability databases said.
 use crate::error::{Error, Result};
 use crate::model::{Asset, Finding, Severity, Target};
 use crate::util::now;
@@ -11,16 +11,8 @@ pub struct Store {
     pub db: Connection,
 }
 
-const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS targets(id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, address TEXT NOT NULL, authorized INTEGER NOT NULL, options TEXT NOT NULL, every_hours INTEGER NOT NULL DEFAULT 0, last_scan INTEGER);
-CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, target_id INTEGER, name TEXT NOT NULL, kind TEXT NOT NULL, address TEXT NOT NULL, options TEXT NOT NULL, state TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER, error TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', summary TEXT NOT NULL DEFAULT '', looked TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE, severity INTEGER NOT NULL, fingerprint TEXT NOT NULL, data TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS findings_scan ON findings(scan_id, severity);
-CREATE TABLE IF NOT EXISTS assets(id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE, data TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS assets_scan ON assets(scan_id);
-CREATE TABLE IF NOT EXISTS triage(target TEXT NOT NULL, fingerprint TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target, fingerprint));
-CREATE TABLE IF NOT EXISTS answers(target TEXT NOT NULL, standard TEXT NOT NULL, code TEXT NOT NULL, state TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target, standard, code));
-CREATE TABLE IF NOT EXISTS ai_notes(fingerprint TEXT NOT NULL, kind TEXT NOT NULL, language TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(fingerprint, kind, language));
+/// The program's own: kept on this computer, whichever project is open.
+const OWN: &str = "
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS secrets(key TEXT PRIMARY KEY, value BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, value TEXT NOT NULL, at INTEGER NOT NULL);
@@ -28,16 +20,18 @@ CREATE TABLE IF NOT EXISTS osv(id TEXT NOT NULL, ecosystem TEXT NOT NULL, packag
 CREATE TABLE IF NOT EXISTS osv_sets(ecosystem TEXT PRIMARY KEY, at INTEGER NOT NULL, entries INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS kev(cve TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS epss(cve TEXT PRIMARY KEY, score REAL NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS recent(file TEXT PRIMARY KEY, id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
 ";
-
-/// A person's word on a requirement: pass, fail or na (does not apply).
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct Answer {
-    pub state: String,
-    pub note: String,
-    pub at: i64,
-}
-pub type Answers = std::collections::HashMap<String, std::collections::HashMap<String, Answer>>;
+/// The tables of a project, the same in the working file and in a .msec file: name, definition, columns.
+pub const TABLES: &[(&str, &str, &str)] = &[
+    ("meta", "key TEXT PRIMARY KEY, value TEXT NOT NULL", "key, value"),
+    ("targets", "id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, address TEXT NOT NULL, authorized INTEGER NOT NULL, options TEXT NOT NULL, every_hours INTEGER NOT NULL DEFAULT 0, last_scan INTEGER", "id, name, kind, address, authorized, options, every_hours, last_scan"),
+    ("scans", "id INTEGER PRIMARY KEY, target_id INTEGER, name TEXT NOT NULL, kind TEXT NOT NULL, address TEXT NOT NULL, options TEXT NOT NULL, state TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER, error TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', summary TEXT NOT NULL DEFAULT '', looked TEXT NOT NULL DEFAULT '[]'", "id, target_id, name, kind, address, options, state, started, ended, error, notes, summary, looked"),
+    ("findings", "id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE, severity INTEGER NOT NULL, fingerprint TEXT NOT NULL, data TEXT NOT NULL", "id, scan_id, severity, fingerprint, data"),
+    ("assets", "id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE, data TEXT NOT NULL", "id, scan_id, data"),
+    ("triage", "target TEXT NOT NULL, fingerprint TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(target, fingerprint)", "target, fingerprint, status, note, at"),
+    ("ai_notes", "fingerprint TEXT NOT NULL, kind TEXT NOT NULL, language TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(fingerprint, kind, language)", "fingerprint, kind, language, model, text, at"),
+];
 
 /// Findings are judged per target, so "accepted" on one computer says nothing about another.
 fn triage_key(kind: &str, address: &str) -> String {
@@ -50,16 +44,30 @@ fn target_row(r: &Row) -> rusqlite::Result<Target> {
 const TARGET: &str = "SELECT id, name, kind, address, authorized, options, every_hours, last_scan FROM targets";
 
 impl Store {
+    /// The program's database, with the project that is open attached to it as `p`.
     pub fn open(file: &Path) -> Result<Store> {
-        let db = Connection::open(file)?;
+        let mut db = Connection::open(file)?;
+        let work = if file == Path::new(":memory:") { ":memory:".into() } else { file.with_file_name("work.db").to_string_lossy().into_owned() };
         db.busy_timeout(std::time::Duration::from_secs(10))?;
-        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
-        db.execute_batch(SCHEMA)?;
+        db.execute("ATTACH ?1 AS p", [work])?;
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA trusted_schema=OFF;")?;
+        db.execute_batch(OWN)?;
+        for (t, definition, _) in TABLES { db.execute_batch(&format!("CREATE TABLE IF NOT EXISTS p.{t}({definition})"))? }
+        db.execute_batch("CREATE INDEX IF NOT EXISTS p.findings_scan ON findings(scan_id, severity); CREATE INDEX IF NOT EXISTS p.assets_scan ON assets(scan_id);")?;
+        // Before there were projects everything was in the one database.
+        if db.query_row("SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='targets')", [], |r| r.get(0))? {
+            let t = db.transaction()?;
+            for (n, _, columns) in TABLES.iter().filter(|x| x.0 != "meta") { t.execute(&format!("INSERT OR IGNORE INTO p.{n}({columns}) SELECT {columns} FROM main.{n}"), [])?; }
+            t.commit()?;
+            let t = db.transaction()?;
+            for (n, ..) in TABLES.iter().rev().filter(|x| x.0 != "meta") { t.execute(&format!("DROP TABLE main.{n}"), [])?; }
+            t.commit()?;
+        }
         Ok(Store { db })
     }
     /// Scans that were running when the program ended.
     pub fn close_unfinished(&self) -> Result<()> {
-        self.db.execute("UPDATE scans SET state='stopped', ended=?1 WHERE state='running'", [now()])?;
+        if self.db.execute("UPDATE scans SET state='stopped', ended=?1 WHERE state='running'", [now()])? > 0 { self.touch() }
         Ok(())
     }
 
@@ -81,6 +89,7 @@ impl Store {
         self.db.query_row(&format!("{TARGET} WHERE id=?1"), [id], target_row).optional()?.ok_or_else(|| Error::new("no-target", id))
     }
     pub fn save_target(&self, t: &Target) -> Result<i64> {
+        self.touch();
         if t.id > 0 {
             // An id given back by Undo comes again under the same number.
             self.db.execute("INSERT INTO targets(id, name, kind, address, authorized, options, every_hours, last_scan) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET name=?2, kind=?3, address=?4, authorized=?5, options=?6, every_hours=?7", params![t.id, t.name, t.kind, t.address, t.authorized, t.options.to_string(), t.every_hours, t.last_scan])?;
@@ -91,16 +100,19 @@ impl Store {
     }
     pub fn delete_target(&self, id: i64) -> Result<()> {
         self.db.execute("DELETE FROM targets WHERE id=?1", [id])?;
+        self.touch();
         Ok(())
     }
 
     pub fn begin_scan(&self, t: &Target) -> Result<i64> {
+        self.touch();
         self.db.execute("INSERT INTO scans(target_id, name, kind, address, options, state, started) VALUES(?1,?2,?3,?4,?5,'running',?6)", params![(t.id > 0).then_some(t.id), t.name, t.kind, t.address, t.options.to_string(), now()])?;
         let id = self.db.last_insert_rowid();
         self.db.execute("UPDATE targets SET last_scan=?2 WHERE id=?1", params![t.id, now()])?;
         Ok(id)
     }
     pub fn end_scan(&self, id: i64, state: &str, error: &str, notes: &[Value], looked: &[String]) -> Result<()> {
+        self.touch();
         self.db.execute("UPDATE scans SET state=?2, error=?3, notes=?4, ended=?5, looked=?6 WHERE id=?1", params![id, state, error, Value::from(notes.to_vec()).to_string(), now(), serde_json::to_string(looked)?])?;
         Ok(())
     }
@@ -111,10 +123,12 @@ impl Store {
     }
     pub fn delete_scan(&self, id: i64) -> Result<()> {
         self.db.execute("DELETE FROM scans WHERE id=?1", [id])?;
+        self.touch();
         Ok(())
     }
     pub fn set_summary(&self, id: i64, text: &str) -> Result<()> {
         self.db.execute("UPDATE scans SET summary=?2 WHERE id=?1", params![id, text])?;
+        self.touch();
         Ok(())
     }
 
@@ -160,6 +174,7 @@ impl Store {
         if !["open", "confirmed", "false", "accepted", "fixed"].contains(&status) {
             return Err(Error::new("data", status));
         }
+        self.touch();
         self.db.execute("INSERT OR REPLACE INTO triage(target, fingerprint, status, note, at) SELECT s.kind || '|' || s.address, f.fingerprint, ?2, ?3, ?4 FROM findings f JOIN scans s ON s.id=f.scan_id WHERE f.id=?1", params![id, status, note, now()])?;
         Ok(())
     }
@@ -167,6 +182,11 @@ impl Store {
     /// A scan as the page shows it: with the number of findings that still count, by severity.
     pub fn scan(&self, id: i64) -> Result<Value> {
         self.scan_rows("WHERE s.id=?1", params![id])?.pop().ok_or_else(|| Error::new("no-scan", id))
+    }
+    pub fn scan_ids(&self) -> Result<Vec<i64>> {
+        let mut q = self.db.prepare("SELECT id FROM scans")?;
+        let rows = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
     }
     pub fn scans(&self) -> Result<Vec<Value>> {
         self.scan_rows("ORDER BY s.started DESC, s.id DESC LIMIT 500", params![])
@@ -200,33 +220,13 @@ impl Store {
         self.db.execute("INSERT OR REPLACE INTO cache(key, value, at) VALUES(?1,?2,?3)", params![key, value, now()])?;
         Ok(())
     }
-    /// What a person found out about requirements no program can check: standard → code → answer.
-    pub fn answers(&self, kind: &str, address: &str) -> Result<Answers> {
-        let mut q = self.db.prepare("SELECT standard, code, state, note, at FROM answers WHERE target=?1")?;
-        let rows: Vec<(String, String, Answer)> = q.query_map([triage_key(kind, address)], |r| Ok((r.get(0)?, r.get(1)?, Answer { state: r.get(2)?, note: r.get(3)?, at: r.get(4)? })))?.collect::<rusqlite::Result<_>>()?;
-        let mut out = Answers::new();
-        for (standard, code, a) in rows { out.entry(standard).or_default().insert(code, a); }
-        Ok(out)
-    }
-    /// An empty state takes the answer back. Returns what it was.
-    pub fn answer(&self, kind: &str, address: &str, standard: &str, code: &str, state: &str, note: &str) -> Result<Option<Answer>> {
-        if !["", "pass", "fail", "na"].contains(&state) { return Err(Error::new("data", state)) }
-        let was = self.answers(kind, address)?.remove(standard).and_then(|mut m| m.remove(code));
-        let key = triage_key(kind, address);
-        if state.is_empty() {
-            self.db.execute("DELETE FROM answers WHERE target=?1 AND standard=?2 AND code=?3", params![key, standard, code])?;
-        } else {
-            self.db.execute("INSERT OR REPLACE INTO answers VALUES(?1,?2,?3,?4,?5,?6)", params![key, standard, code, state, note, now()])?;
-        }
-        Ok(was)
-    }
-
     pub fn ai_notes(&self, fingerprint: &str, language: &str) -> Result<Value> {
         let mut q = self.db.prepare("SELECT kind, model, text, at FROM ai_notes WHERE fingerprint=?1 AND language=?2")?;
         let rows: Vec<(String, Value)> = q.query_map([fingerprint, language], |r| Ok((r.get(0)?, json!({ "model": r.get::<_, String>(1)?, "text": r.get::<_, String>(2)?, "at": r.get::<_, i64>(3)? }))))?.collect::<rusqlite::Result<_>>()?;
         Ok(rows.into_iter().collect::<serde_json::Map<_, _>>().into())
     }
     pub fn save_ai_note(&self, fingerprint: &str, kind: &str, language: &str, model: &str, text: &str) -> Result<()> {
+        self.touch();
         self.db.execute("INSERT OR REPLACE INTO ai_notes VALUES(?1,?2,?3,?4,?5,?6)", params![fingerprint, kind, language, model, text, now()])?;
         Ok(())
     }

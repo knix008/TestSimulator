@@ -7,6 +7,8 @@ import { count, SEVERITIES, severityName, scoreTone, scoreWords, STATUS_ICONS, s
 export const severityMark = (s, short = false) => `<span class="sev sev-${s}" title="${e(severityName(s))}"><i></i>${short ? '' : `<span>${e(severityName(s))}</span>`}</span>`;
 /** The numbers of a scan, one coloured box for each severity that has any. */
 export const countsHtml = (counts = {}, { all = false } = {}) => SEVERITIES.filter((s) => (all || counts[s] > 0) && (all || s !== 'info')).map((s) => `<span class="sev-count sev-${s} ${counts[s] ? '' : 'zero'}" title="${e(severityName(s))}">${count(counts[s])}</span>`).join('');
+/** The same in fixed columns, so that they stand below each other in a list. */
+export const countsGrid = (counts) => { const boxes = countsHtml(counts); return boxes && `<span class="counts">${boxes}</span>`; };
 export const scoreHtml = (n) => (n === null || n === undefined ? '' : `<span class="score score-${scoreTone(n)}" title="${e(L(`점수 ${n} / 100 — ${scoreWords(n)}`, `Score ${n} / 100 — ${scoreWords(n)}`))}">${n}</span>`);
 /** A ring that is full at 100. */
 export function ringHtml(n) {
@@ -15,9 +17,9 @@ export function ringHtml(n) {
 }
 export const statusMark = (s) => `<span class="status-mark status-${s}">${icon(STATUS_ICONS[s] ?? 'dot')}<span>${e(statusName(s))}</span></span>`;
 
-export const STATES = ['fail', 'pass', 'none', 'manual', 'na'];
-export const STATE_ICONS = { fail: 'error', pass: 'check', none: 'minus', manual: 'hand', na: 'close' };
-export const stateWords = (s) => ({ fail: L('취약', 'Fail'), pass: L('발견 없음', 'Nothing found'), none: L('점검 안 함', 'Not checked'), manual: L('직접 확인', 'Check by hand'), na: L('해당 없음', 'Not applicable') })[s] ?? s;
+export const STATES = ['fail', 'pass', 'none', 'manual'];
+export const STATE_ICONS = { fail: 'error', pass: 'check', none: 'minus', manual: 'hand' };
+export const stateWords = (s) => ({ fail: L('취약', 'Fail'), pass: L('발견 없음', 'Nothing found'), none: L('점검 안 함', 'Not checked'), manual: L('사람이 확인', 'For people') })[s] ?? s;
 /** How a standard stands: failed, passed and the rest as one bar. */
 export function sumsBar(sums) {
   const total = STATES.reduce((n, s) => n + (sums[s] ?? 0), 0) || 1;

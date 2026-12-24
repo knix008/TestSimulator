@@ -1,0 +1,211 @@
+# The examples of the start page. Each opens as a project with one target and is checked at once.
+# expect: what the check must find; `cargo test` holds every example to it.
+# options: the settings of the target. icon: a name of src/icons.js.
+
+[[sample]]
+id = "web-shop"
+kind = "web"
+icon = "globe"
+ko = "연습 쇼핑몰"
+en = "Practice shop"
+dko = "이 컴퓨터에서만 열리는 약한 쇼핑몰을 능동 시험까지 해서 점검합니다."
+den = "A weak shop that only this computer can reach, checked with active tests."
+options = { active = true, pages = 40 }
+expect = ["web.sqli-error", "web.xss", "web.exposed-env", "web.csp", "web.api-docs", "web.api-open"]
+
+[[sample]]
+id = "web-shop-repaired"
+kind = "web"
+icon = "check"
+ko = "고친 쇼핑몰"
+en = "The repaired shop"
+dko = "같은 쇼핑몰의 약점을 고친 모습입니다. 앞의 결과와 견주어 보세요."
+den = "The same shop with its faults repaired. Compare it with the one before."
+options = { active = true, pages = 40, practiceFixed = true }
+expect = []
+absent = ["web.sqli-error", "web.xss", "web.exposed-env", "web.csp", "web.api-docs", "web.api-open"]
+
+[[sample]]
+id = "python-shop"
+kind = "source"
+icon = "source"
+ko = "Python 주문 서비스"
+en = "Python order service"
+dko = "SQL 삽입, 명령 실행, 안전하지 않은 역직렬화를 코드에서 찾습니다."
+den = "Finds SQL injection, command execution and unsafe deserialization in code."
+expect = ["code.sql-join", "code.py-shell", "code.py-pickle", "code.py-yaml", "code.tls-off", "code.weak-hash", "code.debug-on"]
+
+[[sample]]
+id = "js-service"
+kind = "source"
+icon = "source"
+ko = "JavaScript 고객 서비스"
+en = "JavaScript customer service"
+dko = "브라우저와 서버 코드의 스크립트 삽입, 명령 실행, 약한 난수를 찾습니다."
+den = "Finds script injection, command execution and weak randomness in page and server code."
+expect = ["code.js-exec", "code.eval", "code.js-html", "code.weak-hash"]
+
+[[sample]]
+id = "java-board"
+kind = "source"
+icon = "source"
+ko = "Java 게시판"
+en = "Java notice board"
+dko = "서블릿의 SQL 삽입, 역직렬화, XML 외부 개체를 찾습니다."
+den = "Finds SQL injection, deserialization and XML external entities in a servlet."
+expect = ["code.sql-join", "code.java-exec", "code.java-deserialize", "code.xxe", "code.weak-hash"]
+
+[[sample]]
+id = "php-board"
+kind = "source"
+icon = "source"
+ko = "PHP 방명록"
+en = "PHP guest book"
+dko = "입력을 그대로 쓰는 질의, 화면 출력, 파일 포함과 업로드를 찾습니다."
+den = "Finds input used as it is in queries, pages, includes and uploads."
+expect = ["code.php-echo", "code.php-include", "code.php-unserialize", "code.weak-hash"]
+
+[[sample]]
+id = "c-device"
+kind = "source"
+icon = "desktop"
+ko = "C 장비 프로그램"
+en = "C device program"
+dko = "길이를 재지 않는 복사와 입력, 형식 문자열, 명령 실행을 찾습니다."
+den = "Finds copies and input without a limit, format strings and command execution."
+expect = ["code.c-gets", "code.c-strcpy", "code.c-format", "code.c-system", "code.c-scanf"]
+
+[[sample]]
+id = "secrets"
+kind = "source"
+icon = "key"
+ko = "남겨진 비밀 정보"
+en = "Secrets left behind"
+dko = "설정 파일과 코드에 남은 암호, 개인 키, API 키를 가려서 보여 줍니다."
+den = "Shows passwords, a private key and an API key left in files, masked."
+expect = ["secret.private-key", "secret.*"]
+
+[[sample]]
+id = "personal-data"
+kind = "source"
+icon = "user"
+ko = "폴더에 남은 개인정보"
+en = "Personal data in a folder"
+dko = "주민등록번호, 카드 번호, 연락처 목록이 든 파일을 찾습니다. 모두 지어낸 값입니다."
+den = "Finds files with resident numbers, card numbers and contact lists. All are made up."
+expect = ["pii.resident", "pii.card", "pii.contacts"]
+
+[[sample]]
+id = "containers"
+kind = "source"
+icon = "layers"
+ko = "컨테이너와 Kubernetes"
+en = "Containers and Kubernetes"
+dko = "Dockerfile, Compose, Kubernetes 설정의 지나친 권한과 비밀 값을 찾습니다."
+den = "Finds excessive rights and secrets in Dockerfile, Compose and Kubernetes settings."
+expect = ["conf.docker-root", "conf.docker-latest", "conf.docker-secret", "conf.privileged", "conf.docker-socket", "conf.k8s-hostpath", "conf.k8s-wildcard"]
+
+[[sample]]
+id = "terraform"
+kind = "source"
+icon = "online"
+ko = "Terraform 클라우드"
+en = "Terraform cloud"
+dko = "만들기 전에 공개 저장소, 열린 포트, 암호화하지 않은 데이터베이스를 찾습니다."
+den = "Finds public storage, open ports and an unencrypted database before they are made."
+expect = ["conf.tf-open", "conf.tf-public-bucket", "conf.tf-unencrypted", "conf.iam-wildcard"]
+
+[[sample]]
+id = "ci-pipeline"
+kind = "source"
+icon = "sync"
+ko = "자동 빌드 설정"
+en = "Build pipeline"
+dko = "GitHub 작업 흐름에서 남이 명령을 끼워 넣을 수 있는 곳을 찾습니다."
+den = "Finds where others could slip commands into a GitHub workflow."
+expect = ["conf.gh-injection", "conf.gh-target", "conf.gh-unpinned"]
+
+[[sample]]
+id = "web-servers"
+kind = "source"
+icon = "server"
+ko = "웹 서버 설정"
+en = "Web server settings"
+dko = "nginx, Apache, Tomcat 설정 파일을 읽어 약한 항목을 찾습니다."
+den = "Reads nginx, Apache and Tomcat settings and finds the weak ones."
+expect = ["conf.nginx-tls", "conf.nginx-autoindex", "conf.web-user", "conf.web-admin-password"]
+
+[[sample]]
+id = "databases"
+kind = "source"
+icon = "database"
+ko = "데이터베이스 설정"
+en = "Database settings"
+dko = "MySQL, PostgreSQL, Redis 설정에서 인증 없는 접속과 평문 통신을 찾습니다."
+den = "Finds access without a password and clear-text traffic in MySQL, PostgreSQL and Redis settings."
+expect = ["conf.db-no-auth", "conf.db-no-tls", "conf.db-remote"]
+
+[[sample]]
+id = "network-devices"
+kind = "source"
+icon = "tplNetwork"
+ko = "라우터 설정"
+en = "Router settings"
+dko = "네트워크 장비에서 내보낸 설정으로 텔넷, 평문 암호, SNMP를 점검합니다."
+den = "Checks Telnet, clear passwords and SNMP in the settings a network device printed."
+expect = ["conf.dev-*"]
+
+[[sample]]
+id = "old-libraries"
+kind = "source"
+icon = "package"
+ko = "오래된 라이브러리"
+en = "Old libraries"
+dko = "Python, Java, npm 목록을 공개 취약점과 견줍니다. 온라인 조회가 켜져 있어야 합니다."
+den = "Compares Python, Java and npm lists with public vulnerabilities. Needs online lookup."
+options = { denyPackages = "event-stream" }
+expect = ["lib.package-denied"]
+
+[[sample]]
+id = "licences"
+kind = "source"
+icon = "standard"
+ko = "라이선스 정책"
+en = "Licence policy"
+dko = "받은 부품 목록(SBOM)에서 쓰지 않기로 한 라이선스와 라이브러리를 찾습니다."
+den = "Finds unwanted licences and libraries in a list of parts (SBOM) somebody sent."
+options = { denyLicenses = "AGPL-3.0, GPL-3.0", denyPackages = "old-crypto" }
+expect = ["lib.license-denied", "lib.package-denied"]
+
+[[sample]]
+id = "integrity"
+kind = "source"
+icon = "shield"
+ko = "파일 변조 감시"
+en = "File integrity"
+dko = "체크섬 목록과 견주어 바뀐 파일, 새 파일, 없어진 파일을 찾습니다."
+den = "Finds changed, new and missing files by comparing with a list of checksums."
+options = { watch = true, sums = "SHA256SUMS" }
+expect = ["file.changed", "file.added", "file.removed"]
+
+[[sample]]
+id = "indicators"
+kind = "source"
+icon = "warning"
+ko = "침해 지표 대조"
+en = "Indicators of compromise"
+dko = "악성으로 알려진 해시, 도메인, IP 목록을 폴더의 파일과 견줍니다."
+den = "Compares the files of a folder with a list of malicious hashes, domains and IP addresses."
+options = { iocs = "iocs.csv" }
+expect = ["file.known-bad", "file.bad-address"]
+
+[[sample]]
+id = "traffic"
+kind = "source"
+icon = "gauge"
+ko = "네트워크 기록 분석"
+en = "Recorded traffic"
+dko = "캡처 파일에서 평문 암호, 텔넷, 오래된 TLS, 위험한 곳과의 통신을 찾습니다."
+den = "Finds clear-text passwords, Telnet, old TLS and dangerous places in a capture file."
+options = { iocs = "iocs.txt" }
+expect = ["traffic.password", "traffic.session", "traffic.http", "traffic.telnet", "traffic.snmp", "traffic.old-tls", "traffic.weak-cipher", "traffic.arp-conflict", "traffic.bad-address"]

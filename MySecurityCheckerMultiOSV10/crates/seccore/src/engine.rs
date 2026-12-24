@@ -53,6 +53,11 @@ pub struct Engine {
     pub vault: Vault,
     pub bus: Bus,
     pub jobs: Mutex<HashMap<i64, Arc<Job>>>,
+    /// The way to a web site that the user browses through this program.
+    pub relay: Mutex<Option<Arc<crate::relay::Relay>>>,
+    pub record: Mutex<Option<crate::record::State>>,
+    /// Files of watched folders that are not as the known state has them.
+    pub live: Mutex<crate::live::Differences>,
     closing: AtomicBool,
 }
 
@@ -68,6 +73,11 @@ pub fn defaults() -> Value {
         "aiProviders": [],
         "aiMaskSource": true,
         "notify": true,
+        // Rules left out and standards judged by in a new project (none named: every standard).
+        "rulesOff": [],
+        "standards": [],
+        // Save the project's file by itself after each scan.
+        "autoSave": true,
     })
 }
 
@@ -78,8 +88,19 @@ impl Engine {
         let store = Store::open(&dir.join("security.db"))?;
         store.close_unfinished()?;
         let vault = Vault::open(dir, system)?;
-        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), closing: AtomicBool::new(false) });
+        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), relay: Mutex::default(), record: Mutex::default(), live: Mutex::default(), closing: AtomicBool::new(false) });
+        crate::project::ready(&e)?;
         if clock {
+            // On its own: comparing a large folder must not hold up the clock.
+            let watched = Arc::downgrade(&e);
+            std::thread::spawn(move || {
+                let mut live = crate::live::Live::default();
+                while let Some(e) = watched.upgrade().filter(|e| !e.closing()) {
+                    live.look(&e);
+                    drop(e);
+                    std::thread::sleep(Duration::from_millis(700));
+                }
+            });
             let weak = Arc::downgrade(&e);
             std::thread::spawn(move || {
                 let mut next = Instant::now() + Duration::from_secs(20);
@@ -134,11 +155,15 @@ impl Engine {
     }
     pub fn close(&self) {
         self.closing.store(true, SeqCst);
+        crate::relay::stop(self);
+        let _ = crate::record::end(self, true);
         for j in self.jobs().values() {
             j.cancel();
         }
     }
     fn start_due(self: &Arc<Self>) {
+        // A project from elsewhere starts nothing by itself until the user trusts it.
+        if self.store().foreign() { return }
         let busy: Vec<i64> = self.jobs().values().map(|j| j.target.id).collect();
         let due: Vec<Target> = self.store().targets().unwrap_or_default().into_iter().filter(|t| t.every_hours > 0 && !busy.contains(&t.id) && t.last_scan.is_none_or(|l| l + t.every_hours * 3_600_000 <= now())).collect();
         for t in due {

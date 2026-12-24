@@ -1,4 +1,4 @@
-//! The words and patterns of every check (rules/*.toml), read once.
+//! The words and patterns of every check (rules/*.toml and the plain tables rules/*.txt), read once.
 use crate::model::{Confidence, Finding, Severity};
 use fancy_regex::Regex;
 use serde::Deserialize;
@@ -24,6 +24,8 @@ pub struct Pattern {
     pub unless: Option<Regex>,
     /// Fires once when the whole file does not have the pattern.
     pub absent: bool,
+    /// Sees the whole file instead of one line.
+    pub whole: bool,
 }
 pub struct SecretPattern {
     pub id: String,
@@ -50,6 +52,7 @@ struct Row {
     not: Option<String>,
     r#in: Vec<String>,
     absent: bool,
+    whole: bool,
     entropy: f64,
 }
 #[derive(Deserialize, Default)]
@@ -69,7 +72,7 @@ pub struct Catalog {
 
 fn load() -> Catalog {
     let mut c = Catalog { rules: HashMap::new(), order: vec![], patterns: vec![], secrets: vec![] };
-    for text in [include_str!("../rules/catalog.toml"), include_str!("../rules/code.toml"), include_str!("../rules/config.toml"), include_str!("../rules/secrets.toml")] {
+    for text in [include_str!("../rules/catalog.toml"), include_str!("../rules/code.toml"), include_str!("../rules/code-more.toml"), include_str!("../rules/config.toml"), include_str!("../rules/secrets.toml")] {
         let f: File = toml::from_str(text).expect("the rule files are part of the program");
         for r in f.rule {
             c.add(&r, [r.ko.clone(), r.en.clone()], [r.dko.clone(), r.den.clone()], [r.fko.clone(), r.fen.clone()]);
@@ -79,16 +82,24 @@ fn load() -> Catalog {
             let detail = if r.conf == "high" { more("표시된 줄에서 바로 확인됩니다.", "It is visible in the marked line.") } else { more("글자 모양으로 찾은 결과이므로, 밖에서 온 값이 실제로 여기까지 닿는지 확인하세요.", "Found by its form: check whether a value from outside really gets here.") };
             c.add(&r, [r.ko.clone(), r.en.clone()], detail, [r.fko.clone(), r.fen.clone()]);
             let re = |t: &str| Regex::new(t).unwrap_or_else(|e| panic!("{}: {e}", r.id));
-            c.patterns.push(Pattern { id: r.id.clone(), kinds: r.r#in.clone(), confidence: match r.conf.as_str() { "high" => Confidence::High, "low" => Confidence::Low, _ => Confidence::Medium }, find: re(&r.re), unless: r.not.as_deref().map(re), absent: r.absent });
+            c.patterns.push(Pattern { id: r.id.clone(), kinds: r.r#in.clone(), confidence: match r.conf.as_str() { "high" => Confidence::High, "low" => Confidence::Low, _ => Confidence::Medium }, find: re(&r.re), unless: r.not.as_deref().map(re), absent: r.absent, whole: r.whole });
         }
         for r in f.secret {
             c.add(
                 &Row { cwe: "CWE-798".into(), id: r.id.clone(), sev: r.sev.clone(), ..Default::default() },
-                [format!("파일에 남은 비밀 값: {}", r.name), format!("Secret left in a file: {}", r.name)],
+                [format!("파일에 남은 비밀 값: {}", if r.ko.is_empty() { &r.name } else { &r.ko }), format!("Secret left in a file: {}", r.name)],
                 ["이 파일을 볼 수 있는 사람은 누구나 이 값을 쓸 수 있습니다. 버전 관리에 올렸다면 지워도 기록에 남습니다.".into(), "Whoever can read this file can use it. If it was committed, it stays in the history even after deleting it.".into()],
                 ["먼저 발급한 곳에서 이 값을 폐기하고 새로 만드세요. 새 값은 환경 변수나 비밀 저장소에 두세요.".into(), "First revoke it where it was issued and make a new one. Keep the new one in an environment variable or a secret store.".into()],
             );
             c.secrets.push(SecretPattern { find: regex::Regex::new(&r.re).unwrap_or_else(|e| panic!("{}: {e}", r.id)), id: r.id, name: r.name, entropy: r.entropy });
+        }
+    }
+    // One rule a line: id|severity|CWE|title ko|title en|meaning ko|meaning en|remedy ko|remedy en.
+    for text in [include_str!("../rules/host.txt"), include_str!("../rules/server.txt"), include_str!("../rules/device.txt"), include_str!("../rules/net.txt"), include_str!("../rules/web.txt"), include_str!("../rules/privacy.txt"), include_str!("../rules/db.txt"), include_str!("../rules/cloud.txt"), include_str!("../rules/image.txt"), include_str!("../rules/watch.txt")] {
+        for l in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            let [id, sev, cwe, ko, en, dko, den, fko, fen] = l.split('|').collect::<Vec<_>>()[..] else { panic!("not nine parts: {l}") };
+            let two = |a: &str, b: &str| [a.to_string(), b.to_string()];
+            c.add(&Row { id: id.into(), sev: sev.into(), cwe: cwe.into(), ..Default::default() }, two(ko, en), two(dko, den), two(fko, fen));
         }
     }
     c
@@ -149,14 +160,14 @@ pub fn words(f: &Finding, english: bool) -> Words {
 pub fn owasp(cwe: &str) -> &'static str {
     let n: u32 = cwe.trim_start_matches("CWE-").parse().unwrap_or(0);
     match n {
-        22 | 200 | 284 | 613 | 352 | 377 | 530 | 538 | 548 | 601 | 668 | 732 | 1275 | 269 | 250 | 653 => "A01:2021",
-        256 | 295..=298 | 311 | 316 | 319 | 326..=328 | 338 | 345 | 347 | 523 => "A02:2021",
-        78 | 79 | 89 | 94 | 95 | 98 | 113 | 120 | 134 | 242 | 1336 => "A03:2021",
-        209 | 522 | 598 | 1021 => "A04:2021",
-        489 | 611 | 614 | 693 | 942 | 1004 | 1188 | 1392 | 430 | 1326 => "A05:2021",
+        22 | 200 | 284 | 613 | 352 | 377 | 530 | 538 | 548 | 601 | 668 | 732 | 285 | 359 | 540 | 639 | 862 | 863 | 1275 | 269 | 250 | 653 | 59 | 706 => "A01:2021",
+        256 | 295..=298 | 311 | 316 | 319 | 324 | 326..=328 | 759 | 916 | 338 | 345 | 347 | 523 => "A02:2021",
+        78 | 79 | 89 | 90 | 20 | 77 | 94 | 95 | 97 | 98 | 113 | 120 | 134 | 242 | 610 | 643 | 644 | 917 | 943 | 1336 | 1321 => "A03:2021",
+        209 | 257 | 539 | 807 | 312 | 434 | 441 | 444 | 522 | 525 | 472 | 598 | 650 | 1021 => "A04:2021",
+        489 | 611 | 614 | 693 | 615 | 942 | 1004 | 1188 | 1392 | 430 | 1326 => "A05:2021",
         1104 | 1357 | 1395 => "A06:2021",
-        258 | 287 | 306 | 307 | 521 | 798 => "A07:2021",
-        353 | 426 | 428 | 494 | 502 | 506 | 829 => "A08:2021",
+        258 | 262 | 263 | 287 | 290 | 294 | 306 | 307 | 308 | 521 | 640 | 798 | 804 => "A07:2021",
+        353 | 426..=428 | 494 | 502 | 506 | 565 | 915 | 829 => "A08:2021",
         532 | 778 => "A09:2021",
         918 => "A10:2021",
         _ => "",
@@ -175,7 +186,7 @@ mod tests {
                 assert!(!r.title[i].is_empty() && !r.detail[i].is_empty() && !r.fix[i].is_empty(), "{}", r.id);
             }
             assert!(r.title[1].is_ascii() && r.detail[1].is_ascii() && r.fix[1].is_ascii(), "{}", r.id);
-            assert!(r.cwe.is_empty() || !owasp(&r.cwe).is_empty() || matches!(r.cwe.as_str(), "CWE-350" | "CWE-704"), "{} {}", r.id, r.cwe);
+            assert!(r.cwe.is_empty() || !owasp(&r.cwe).is_empty() || matches!(r.cwe.as_str(), "CWE-350" | "CWE-704" | "CWE-400" | "CWE-770" | "CWE-406" | "CWE-1333" | "CWE-121" | "CWE-122" | "CWE-125" | "CWE-190" | "CWE-367" | "CWE-390" | "CWE-404" | "CWE-416" | "CWE-457" | "CWE-476" | "CWE-488" | "CWE-495" | "CWE-496" | "CWE-754" | "CWE-787" | "CWE-835"), "{} {}", r.id, r.cwe);
         }
     }
 }

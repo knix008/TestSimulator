@@ -1,13 +1,9 @@
-//! Files of the desktop program: attachments saved and read, exports. Writes are atomic: the data
+//! Files of the desktop program: reports and exports. Writes are atomic: the data
 //! goes to a temporary file next to the target, which then replaces it.
 use crate::tr;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-pub fn read(path: &Path) -> Result<Vec<u8>, String> {
-    fs::read(path).map_err(|error| tr!("파일을 읽을 수 없습니다 ({}): {error}", "The file could not be read ({}): {error}", path.display()))
-}
 
 fn temporary_path(path: &Path) -> PathBuf {
     let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
@@ -55,11 +51,10 @@ mod tests {
     #[test]
     fn a_file_written_is_read_back_and_nothing_else_is_left() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("new").join("첨부.bin");
+        let path = dir.path().join("new").join("보고서.html");
         write(&path, b"one").unwrap();
         write(&path, b"two").unwrap();
-        assert_eq!(read(&path).unwrap(), b"two");
+        assert_eq!(fs::read(&path).unwrap(), b"two");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-        assert!(read(&dir.path().join("missing")).is_err());
     }
 }

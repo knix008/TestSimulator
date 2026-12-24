@@ -45,6 +45,7 @@
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the
 ;     next installation find a folder the user renamed.
+;  6. Project files (.msec) get their own icon (project.ico); Tauri's template registers the type.
 ;
 ; Tauri's hooks cannot add pages, so the questions are asked from MUI's GUI init
 ; (MUI_CUSTOMFUNCTION_GUIINIT), which runs before the first page and not with /S;
@@ -528,6 +529,8 @@ FunctionEnd
   ${AndIf} $PassiveMode <> 1
     Call MumWriteLanguage
   ${EndIf}
+  ; 6. Project files (.msec) show an icon of their own, not the program's.
+  WriteRegStr SHCTX "Software\Classes\MySecurityChecker.Project\DefaultIcon" "" "$INSTDIR\project.ico,0"
   ; Desktop shortcut chosen on the shortcuts page (silent and passive installs: the template makes it).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1

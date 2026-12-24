@@ -6,7 +6,7 @@
   "identifier": "com.shkwon.mysecuritychecker",
   "build": {
     "devUrl": "http://127.0.0.1:1540",
-    "beforeBuildCommand": "cargo xtask web",
+    "beforeBuildCommand": { "script": "cargo xtask web", "cwd": ".." },
     "frontendDist": "../dist"
   },
   "app": {
@@ -34,6 +34,19 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../assets/project.ico": "project.ico",
+      "../assets/project.icns": "project.icns"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["msec"],
+        "name": "MySecurityChecker.Project",
+        "description": "MySecurityChecker Project",
+        "mimeType": "application/x-msec",
+        "role": "Editor"
+      }
+    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
@@ -59,14 +72,22 @@
           "libgtk-3-0",
           "libayatana-appindicator3-1"
         ],
-        "desktopTemplate": "linux/mysecuritychecker.desktop"
+        "desktopTemplate": "linux/mysecuritychecker.desktop",
+        "files": {
+          "/usr/share/mime/packages/mysecuritychecker.xml": "linux/mysecuritychecker-mime.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-msec.png": "../assets/project.png"
+        }
       },
       "rpm": {
         "depends": [
           "webkit2gtk4.1",
           "gtk3"
         ],
-        "desktopTemplate": "linux/mysecuritychecker.desktop"
+        "desktopTemplate": "linux/mysecuritychecker.desktop",
+        "files": {
+          "/usr/share/mime/packages/mysecuritychecker.xml": "linux/mysecuritychecker-mime.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-msec.png": "../assets/project.png"
+        }
       }
     }
   }

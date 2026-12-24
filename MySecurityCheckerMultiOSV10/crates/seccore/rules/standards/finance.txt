@@ -1,10 +1,43 @@
-finance|kr|host,network,web,source|전자금융감독규정 (정보처리시스템 보호 조항)|Electronic finance supervision (Korea FSC), system protection articles|2025|https://www.law.go.kr/행정규칙/전자금융감독규정
-제13조|전산자료 보호대책|Protection of data|host.share-everyone,host.file-mode,web.exposed-*,secret.*,conf.tf-public-bucket
+finance|kr|host,network,web,source,database,cloud,image|전자금융감독규정 (안전성 확보 조항)|Electronic finance supervision (Korea FSC), security articles|제2026-56호 (2026-12-17 시행);No. 2026-56 (in force 2026-12-17)|https://www.law.go.kr/행정규칙/전자금융감독규정
+#인력·조직|People and organization
+제8조|인력, 조직, 교육 및 예산|People, organization, training and budget|
+제8조의2|정보보호위원회 운영|Security committee|
+제8조의3|직무의 분리|Separation of duties|
+#시설|Facilities
+제9조|건물에 관한 사항|Buildings|
+제10조|전원, 공조 등 설비에 관한 사항|Power, air conditioning and other equipment|
+제11조|전산실 등에 관한 사항|Computer rooms|
+#정보기술 부문|Information technology
+제12조|단말기 보호대책|Protection of terminals|host.screen-lock,host.av-*,host.autorun,host.user-no-password
+제13조|전산자료 보호대책|Protection of data|host.share-everyone,host.file-mode,web.exposed-*,secret.*,conf.tf-public-bucket,pii.*,db.personal-columns,cloud.public-bucket,cloud.public-snapshot,host.log-access
 제14조|정보처리시스템 보호대책|Protection of systems|host.updates-*,host.os-eol,host.auto-update-off,vuln.*
-제15조|해킹 등 방지대책|Protection against intrusion|host.firewall-off,net.*,host.listen-risky,conf.tf-open
+제14조의2|클라우드컴퓨팅서비스 이용절차 등|Use of cloud computing services|
+제15조|해킹 등 방지대책|Protection against intrusion|host.firewall-off,net.*,host.listen-risky,conf.tf-open,cloud.open-*,db.remote-any,db.admin-remote
 제16조|악성코드 감염 방지대책|Protection against malware|host.av-*,vuln.malicious
 제17조|홈페이지 등 공개용 웹서버 관리대책|Public web servers|web.*,CWE-79,CWE-89,CWE-22
-제18조|IP주소 관리대책|Address management|
-제31조|암호프로그램 및 키 관리 통제|Encryption and key management|tls.*,CWE-327,CWE-326,secret.private-key
-제32조|내부사용자 비밀번호 관리|Passwords of staff|host.password-short,host.no-lockout,host.user-no-password,host.hash-weak
-제33조|이용자 비밀번호 관리|Passwords of customers|web.password-*,CWE-328
+제18조|IP주소 관리대책|Address management|web.private-ip
+제19조|암호프로그램 및 키 관리 통제|Encryption and key management|tls.*,CWE-327,CWE-326,secret.private-key,CWE-311,db.unencrypted,cloud.key-rotation,host.key-protection
+제19조의2|사용자 인증수단 관리|Users' means of authentication|host.password-short,host.no-lockout,host.user-no-password,host.hash-weak,host.password-age,host.password-history,db.password-*,db.no-password,cloud.no-mfa
+#사업·업무지속성|Projects and continuity
+제20조|정보처리시스템 구축 및 전자금융거래 관련 사업 추진|Projects for systems and electronic finance|
+제21조|정보처리시스템 구축 및 전자금융거래 관련 계약|Contracts for systems and electronic finance|
+제22조|정보처리시스템 감리|Audit of information systems|
+제23조|비상대책 등의 수립·운용|Emergency measures|
+제24조|비상대응훈련 실시|Emergency exercises|
+제25조|정보처리시스템의 성능관리|Performance management|
+제27조|전산원장 통제|Control of the electronic ledger|
+제28조|거래통제 등|Control of transactions|
+제29조|프로그램 통제|Control of programs|
+제30조|일괄작업에 대한 통제|Control of batch jobs|
+#전자금융거래|Electronic financial transactions
+제34조|전자금융거래 시 준수사항|Rules for electronic transactions|
+제34조의2|인증방법 사용기준|Use of authentication methods|
+제34조의3|이용자 비밀번호 관리|Passwords of customers|web.password-*,CWE-328,web.login-unlimited,web.recovery-question,db.weak-hash,code.fast-password-hash
+제35조|이용자 유의사항 공지|Notices to customers|
+#점검·보고·위탁|Reviews, reports and outsourcing
+제36조|자체 보안성심의|Own security review|
+제36조의2|정보기술부문 계획서 제출 절차 등|Submitting the information technology plan|
+제37조의2|전자금융기반시설의 취약점 분석·평가 주기, 내용 등|Vulnerability assessment of the infrastructure|
+제37조의4|침해사고 통지의 방법|Notification of intrusions|
+제37조의5|정보기술부문 및 전자금융 사고보고|Reporting accidents|
+제60조|외부주문등에 대한 기준|Standards for outsourcing|

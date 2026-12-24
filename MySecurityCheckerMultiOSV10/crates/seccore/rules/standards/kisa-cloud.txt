@@ -1,20 +1,24 @@
-kisa-cloud|kr|source|주요정보통신기반시설 점검 항목 — 클라우드|Critical infrastructure checks (KISA) - cloud|2026|https://www.kisa.or.kr/2060204
-CA-01|사용자 계정 관리|User accounts|secret.aws*
-CA-02|사용자 정책 관리|User policies|conf.iam-wildcard,conf.k8s-wildcard
-CA-03|MFA 설정|Multi-factor authentication|
-CA-04|클라우드 계정 비밀번호 정책 관리|Account password policy|
-CA-05|인스턴스 서비스 정책 관리|Instance policies|conf.iam-wildcard
-CA-06|네트워크 서비스 정책 관리|Network policies|conf.tf-open
-CA-07|VPC 네트워크 서브넷 관리|VPC subnets|
-CA-08|가상 네트워크 리소스 관리|Virtual network resources|
-CA-09|접근 제어 설정 관리|Access control|conf.tf-open
-CA-10|스토리지 리소스 퍼블릭 접근 관리|No public storage|conf.tf-public-bucket
-CA-11|관계형 데이터베이스 암호화 설정|Database encrypted|conf.tf-unencrypted
-CA-12|통신 구간 암호화 설정|Traffic encrypted|code.plain-http,conf.nginx-tls
-CA-13|클라우드 서비스 사용자 계정 로깅 설정|Account activity log|
-CA-14|인스턴스 로깅 설정|Instance log|
-CA-15|관계형 데이터베이스 로깅 설정|Database log|
-CA-16|오브젝트 스토리지 버킷 로깅 설정|Bucket log|
-CA-17|로그 보관 기간 설정|Log retention|
-CA-18|백업 사용 여부|Backups|
-CA-19|가상 리소스 이상 징후 알림 설정|Alerts|
+kisa-cloud|kr|cloud,source|주요정보통신기반시설 점검 항목 — 클라우드|Critical infrastructure checks (KISA) - Cloud|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#계정 관리|Accounts
+CA-01|사용자 계정 관리|User accounts|secret.aws*,cloud.root-key,cloud.root-use,cloud.unused-account,cloud.old-key,cloud.outside-member|high
+CA-02|사용자 정책 관리|User policies|conf.iam-wildcard,conf.k8s-wildcard,cloud.wildcard-policy,cloud.admin,cloud.open-role,cloud.direct-policy|medium
+CA-03|MFA(Multi-Factor Authentication) 설정|Multi-factor authentication|cloud.no-mfa|high
+CA-04|클라우드 계정 비밀번호 정책 관리|Account password policy|cloud.password-policy,conf.tf-password-policy|medium
+#권한 관리|Rights
+CA-05|인스턴스 서비스 정책 관리|Instance policies|conf.iam-wildcard,cloud.wide-server-role,cloud.metadata-v1,conf.tf-imds|high
+CA-06|네트워크 서비스 정책 관리|Network policies|conf.tf-open,cloud.open-port,cloud.open-all,conf.cfn-open|high
+#가상 리소스 관리|Virtual resources
+CA-07|VPC 네트워크 서브넷 관리|VPC subnets|cloud.default-network,cloud.public-subnet|high
+CA-08|가상 네트워크 리소스 관리|Virtual network resources|cloud.public-server,cloud.db-public,cloud.cluster-public,conf.tf-public-ip|medium
+CA-09|접근 제어 설정 관리|Access control|conf.tf-open,cloud.open-port,cloud.open-all,cloud.no-subnet-filter,conf.cfn-open|high
+CA-10|스토리지 리소스 퍼블릭 접근 관리|No public storage|conf.tf-public-bucket,cloud.public-bucket,cloud.bucket-open-able,cloud.public-snapshot|medium
+#운영 관리|Operation
+CA-11|관계형 데이터베이스 암호화 설정|Database encrypted|conf.tf-unencrypted,cloud.unencrypted,conf.cfn-unencrypted|medium
+CA-12|통신구간 암호화 설정|Traffic encrypted|code.plain-http,conf.nginx-tls,cloud.bucket-http,cloud.db-tls,cloud.plain-listener,cloud.old-tls|medium
+CA-13|클라우드 서비스 사용자 계정 로깅 설정|Account activity log|cloud.no-trail,cloud.trail-check,conf.tf-trail|high
+CA-14|인스턴스 로깅 설정|Instance log|cloud.server-log,cloud.flow-log,conf.tf-instance-log|medium
+CA-15|관계형 데이터베이스로깅 설정|Database log|cloud.db-log,conf.tf-db-log|medium
+CA-16|오브젝트 스토리지 버킷 로깅 설정|Bucket log|cloud.bucket-log,conf.tf-bucket-log|medium
+CA-17|로그 보관 기간 설정|Log retention|cloud.log-retention,conf.tf-log-retention|medium
+CA-18|백업 사용 여부|Backups|cloud.no-backup,cloud.bucket-version,conf.tf-backup|medium
+CA-19|가상 리소스 이상징후 알림 설정|Alerts|cloud.no-alarm,cloud.no-detector|medium

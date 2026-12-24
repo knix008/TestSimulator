@@ -1,0 +1,6 @@
+kisa-mobile|kr|host,network,source|주요정보통신기반시설 점검 항목 — 이동통신|Critical infrastructure checks (KISA) - Mobile networks|고시 제2025-62호 (2026 가이드);Notice 2025-62 (2026 guide)|https://www.kisa.or.kr/2060204/form?postSeq=22
+#운영 관리|Operation
+M-1|이동통신망 엣지 네트워크 운영 시 인터넷 연결 등을 고려한 보안기술을 적용|Security technology for edge networks that takes the Internet connection into account||high
+M-2|이동통신망에서 가상화 기술 적용 시 계정관리, 이상징후 탐지 등 보안 설정 또는 기술 적용|Security settings for virtualization in the mobile network (accounts, signs of trouble)||high
+M-3|이동통신망 장비 및 SW 제조사 등과 보안정책을 마련하여 운영|Security policy agreed with makers of mobile network equipment and software||high
+M-4|이동통신망 장비 구축과 네트워크 설계 시 보안 내재화를 수행|Security built in when equipment is set up and the network is designed||high

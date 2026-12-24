@@ -81,6 +81,10 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = seccore::record::helper(&args) {
+        std::process::exit(code);
+    }
     if let Err(e) = run() {
         eprintln!("{e}");
         std::process::exit(1);

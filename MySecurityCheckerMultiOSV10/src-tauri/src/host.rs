@@ -50,10 +50,17 @@ fn notice(app: &AppHandle, e: &Engine, n: &Value) {
 
 /// The title and text of the system's notice for a piece of news, if it deserves one.
 fn notice_text(e: &Engine, n: &Value) -> Option<(String, String)> {
-    if e.settings()["notify"] == false || n["type"] != "finished" {
+    if e.settings()["notify"] == false || !(n["type"] == "finished" || n["type"] == "files" && n["error"].is_null()) {
         return None;
     }
     let name = n["name"].as_str().unwrap_or("").to_string();
+    if n["type"] == "files" {
+        let files: Vec<&str> = n["list"].as_array()?.iter().filter_map(|f| f["file"].as_str()).collect();
+        let more = n["count"].as_u64().unwrap_or(0).saturating_sub(files.len() as u64);
+        let files = files.join("\n");
+        let end = if more > 0 { tr!("\n외 {more}개", "\nand {more} more") } else { String::new() };
+        return Some((tr!("파일이 바뀌었습니다: {name}", "Files changed: {name}"), format!("{files}{end}")));
+    }
     match n["state"].as_str()? {
         "done" => {
             let of = |k: &str| n["counts"][k].as_i64().unwrap_or(0);
@@ -68,9 +75,9 @@ fn notice_text(e: &Engine, n: &Value) -> Option<(String, String)> {
     }
 }
 
-/// The arguments the page can do something with: folders to check.
+/// The arguments the page can do something with: projects to open and folders to check.
 pub fn startup_args(args: impl Iterator<Item = String>) -> Vec<String> {
-    args.filter(|a| Path::new(a).is_dir()).collect()
+    args.filter(|a| Path::new(a).is_dir() || (Path::new(a).is_file() && a.to_lowercase().ends_with(".msec"))).collect()
 }
 
 pub fn show_main(app: &AppHandle) {
@@ -128,11 +135,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_folders_are_taken_from_the_command_line() {
+    fn only_projects_and_folders_are_taken_from_the_command_line() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().to_string_lossy().into_owned();
-        let args = ["--flag".to_string(), "no-such-folder".to_string(), folder.clone()];
-        assert_eq!(startup_args(args.into_iter()), [folder]);
+        let file = |n: &str| { let p = dir.path().join(n); std::fs::write(&p, b"").unwrap(); p.to_string_lossy().into_owned() };
+        let (project, other) = (file("a.MSEC"), file("b.txt"));
+        let args = ["--flag".to_string(), "no-such-folder".to_string(), "gone.msec".to_string(), other, project.clone(), folder.clone()];
+        assert_eq!(startup_args(args.into_iter()), [project, folder]);
     }
 
     #[test]
@@ -144,7 +153,10 @@ mod tests {
         assert_eq!(notice_text(&e, &news), Some(("Check finished: PC".into(), "Critical 1 · High 2 · Medium 0 · Low 0".into())));
         assert_eq!(notice_text(&e, &json!({ "type": "finished", "name": "PC", "state": "stopped" })), None);
         assert_eq!(notice_text(&e, &json!({ "type": "progress" })), None);
+        let files = json!({ "type": "files", "name": "Site", "count": 3, "list": [{ "file": "a.php", "how": "changed" }, { "file": "b.php", "how": "added" }] });
+        assert_eq!(notice_text(&e, &files), Some(("Files changed: Site".into(), "a.php\nb.php\nand 1 more".into())));
+        assert_eq!(notice_text(&e, &json!({ "type": "files", "name": "Site", "error": "gone" })), None);
         seccore::api::call(&e, "saveSettings", &json!({ "settings": { "notify": false } })).unwrap();
-        assert_eq!(notice_text(&e, &news), None);
+        assert_eq!((notice_text(&e, &news), notice_text(&e, &files)), (None, None));
     }
 }

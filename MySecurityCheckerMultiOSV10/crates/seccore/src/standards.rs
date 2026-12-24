@@ -1,9 +1,8 @@
 //! Regulations and standards: each requirement linked to the checks that say something about it.
 //! A scan can show that a requirement is broken, or that nothing was found where we looked. It can
-//! never prove that an organization complies; requirements about people and paper stay manual.
+//! never prove that an organization complies; requirements about people and paper are only listed.
 use crate::catalog;
 use crate::model::{Finding, Severity};
-use crate::store::Answers;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
@@ -11,6 +10,10 @@ use std::sync::OnceLock;
 pub struct Control {
     pub code: String,
     pub name: [String; 2],
+    /// The heading it stands under.
+    pub part: [String; 2],
+    /// How much it weighs, where the standard says so: high, medium, low.
+    pub grade: String,
     checks: Vec<Check>,
 }
 enum Check {
@@ -25,7 +28,7 @@ pub struct Standard {
     pub group: String,
     pub kinds: Vec<String>,
     pub name: [String; 2],
-    pub edition: String,
+    pub edition: [String; 2],
     pub url: String,
     pub controls: Vec<Control>,
 }
@@ -40,18 +43,26 @@ fn check(t: &str) -> Check {
 fn read(text: &str) -> Standard {
     let mut lines = text.lines();
     let head: Vec<&str> = lines.next().unwrap_or("").split('|').collect();
-    let controls = lines.map(|l| {
+    let mut part = [String::new(), String::new()];
+    let mut controls = vec![];
+    // A line with # is a heading; the others: code|name ko|name en|checks, and a grade where there is one.
+    for l in lines {
+        if let Some((ko, en)) = l.strip_prefix('#').and_then(|h| h.split_once('|')) {
+            part = [ko.into(), en.into()];
+            continue;
+        }
         let p: Vec<&str> = l.split('|').collect();
-        assert_eq!(p.len(), 4, "{l}");
-        Control { code: p[0].into(), name: [p[1].into(), p[2].into()], checks: p[3].split(',').filter(|c| !c.is_empty()).map(check).collect() }
-    }).collect();
-    Standard { id: head[0].into(), group: head[1].into(), kinds: head[2].split(',').map(String::from).collect(), name: [head[3].into(), head[4].into()], edition: head[5].into(), url: head[6].into(), controls }
+        assert!(p.len() == 4 || p.len() == 5 && ["high", "medium", "low"].contains(&p[4]), "{l}");
+        controls.push(Control { code: p[0].into(), name: [p[1].into(), p[2].into()], part: part.clone(), grade: p.get(4).unwrap_or(&"").to_string(), checks: p[3].split(',').filter(|c| !c.is_empty()).map(check).collect() });
+    }
+    let (ko, en) = head[5].split_once(';').unwrap_or((head[5], head[5]));
+    Standard { id: head[0].into(), group: head[1].into(), kinds: head[2].split(',').map(String::from).collect(), name: [head[3].into(), head[4].into()], edition: [ko.into(), en.into()], url: head[6].into(), controls }
 }
 pub fn all() -> &'static [Standard] {
     static S: OnceLock<Vec<Standard>> = OnceLock::new();
     S.get_or_init(|| {
         macro_rules! files { ($($n:literal)*) => { vec![$(read(include_str!(concat!("../rules/standards/", $n, ".txt")))),*] } }
-        files!["kisa-unix" "kisa-windows" "kisa-pc" "kisa-web" "kisa-webserver" "kisa-db" "kisa-cloud" "sw-weakness" "isms-p" "privacy" "finance" "owasp-2025" "owasp-2021" "owasp-api" "owasp-asvs" "cwe-top25" "iso-27001" "nist-csf" "nist-800-53" "cis-controls" "pci-dss" "soc2" "hipaa" "gdpr" "iec-62443"]
+        files!["kisa-unix" "kisa-windows" "kisa-pc" "kisa-web" "kisa-webserver" "kisa-db" "kisa-cloud" "kisa-security-device" "kisa-network-device" "kisa-hypervisor" "kisa-control" "kisa-mobile" "kisa-mgmt" "kisa-physical" "sw-weakness" "isms-p" "privacy" "finance" "owasp-2025" "owasp-2021" "owasp-api" "owasp-asvs" "cwe-top25" "iso-27001" "nist-csf" "nist-800-53" "cis-controls" "pci-dss" "soc2" "hipaa" "gdpr" "iec-62443"]
     })
 }
 pub fn find(id: &str) -> Option<&'static Standard> {
@@ -99,25 +110,21 @@ pub fn counts(f: &Finding) -> bool {
 }
 
 /// A standard against one scan. States: fail (something found), pass (looked at, nothing found),
-/// none (this scan did not look), manual (no program can tell).
-pub fn judge(s: &Standard, findings: &[Finding], looked: &[String], answers: &Answers, english: bool) -> Value {
+/// none (this scan did not look), manual (for people: only listed).
+pub fn judge(s: &Standard, findings: &[Finding], looked: &[String], english: bool) -> Value {
     let i = usize::from(english);
     let looked: Vec<(&str, &str)> = looked.iter().map(|r| (r.as_str(), catalog::rule(r).map(|r| r.cwe.as_str()).unwrap_or(""))).collect();
-    let mut sums: BTreeMap<&str, usize> = ["fail", "pass", "none", "manual", "na"].map(|k| (k, 0)).into();
+    let mut sums: BTreeMap<&str, usize> = ["fail", "pass", "none", "manual"].map(|k| (k, 0)).into();
     let rows: Vec<Value> = s.controls.iter().map(|c| {
         let hits: Vec<&Finding> = findings.iter().filter(|f| counts(f) && c.covers(f)).collect();
         // Being informed of something is not a violation.
         let broken = hits.iter().any(|f| f.severity > Severity::Info);
         let state = if c.manual() { "manual" } else if broken { "fail" } else if c.checks.iter().any(|k| looked.iter().any(|(r, w)| k.covers_rule(r, w))) { "pass" } else { "none" };
-        // Where the program has nothing to say, a person's answer counts.
-        let answer = answers.get(&s.id).and_then(|m| m.get(&c.code)).filter(|_| matches!(state, "manual" | "none"));
-        let own = state;
-        let state = match answer.map(|a| a.state.as_str()) { Some("pass") => "pass", Some("fail") => "fail", Some("na") => "na", _ => state };
         *sums.get_mut(state).unwrap() += 1;
-        json!({ "code": c.code, "name": c.name[i], "state": state, "own": own, "answer": answer, "worst": hits.iter().map(|f| f.severity).max().map(|s| s.name()), "findings": hits.iter().map(|f| f.id).collect::<Vec<_>>() })
+        json!({ "code": c.code, "name": c.name[i], "part": c.part[i], "grade": c.grade, "state": state, "worst": hits.iter().map(|f| f.severity).max().map(|s| s.name()), "findings": hits.iter().map(|f| f.id).collect::<Vec<_>>() })
     }).collect();
     let judged = sums["fail"] + sums["pass"];
-    json!({ "id": s.id, "group": s.group, "name": s.name[i], "edition": s.edition, "url": s.url, "sums": sums, "rate": if judged == 0 { Value::Null } else { json!((sums["pass"] * 100) as f64 / judged as f64) }, "controls": rows })
+    json!({ "id": s.id, "group": s.group, "name": s.name[i], "edition": s.edition[i], "url": s.url, "sums": sums, "rate": if judged == 0 { Value::Null } else { json!((sums["pass"] * 100) as f64 / judged as f64) }, "controls": rows })
 }
 /// The standards that say something about a kind of target.
 pub fn fitting(kind: &str) -> impl Iterator<Item = &'static Standard> + '_ {
@@ -138,25 +145,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_person_answers_what_no_program_can_check() {
-        let s = find("iso-27001").unwrap();
-        let code = &s.controls.iter().find(|c| c.manual()).unwrap().code;
-        let answer = |state: &str| Answers::from([(s.id.clone(), [(code.clone(), crate::store::Answer { state: state.into(), note: "x".into(), at: 1 })].into())]);
-        let state = |a: &Answers| judge(s, &[], &[], a, true)["controls"].as_array().unwrap().iter().find(|c| c["code"] == code.as_str()).unwrap()["state"].clone();
-        assert_eq!(state(&Answers::new()), "manual");
-        for x in ["pass", "fail", "na"] { assert_eq!(state(&answer(x)), x) }
-    }
-
-    #[test]
     fn standards_are_complete_and_name_real_checks() {
         assert_eq!(unknown(), Vec::<String>::new());
         let size = |id: &str| find(id).unwrap().controls.len();
         assert_eq!([size("kisa-unix"), size("kisa-windows"), size("kisa-pc"), size("kisa-web"), size("kisa-webserver"), size("kisa-db"), size("kisa-cloud")], [67, 64, 18, 21, 26, 26, 19]);
-        assert_eq!([size("sw-weakness"), size("isms-p"), size("iso-27001"), size("cwe-top25"), size("cis-controls"), size("nist-csf")], [49, 101, 93, 25, 18, 22]);
+        assert_eq!([size("kisa-security-device"), size("kisa-network-device"), size("kisa-hypervisor"), size("kisa-control"), size("kisa-mobile"), size("kisa-mgmt"), size("kisa-physical")], [23, 38, 25, 51, 4, 118, 18]);
+        assert_eq!([size("sw-weakness"), size("isms-p"), size("iso-27001"), size("cwe-top25"), size("cis-controls"), size("nist-csf")], [69, 101, 93, 25, 18, 22]);
+        // What is left to people, and nothing else of the technical lists.
+        let people = |id: &str| find(id).unwrap().controls.iter().filter(|c| c.manual()).map(|c| c.code.as_str()).collect::<Vec<_>>();
+        for id in ["kisa-unix", "kisa-windows", "kisa-pc", "kisa-web", "kisa-webserver", "kisa-db", "kisa-cloud", "kisa-network-device"] { assert_eq!(people(id), [""; 0], "{id}") }
+        assert_eq!(people("kisa-security-device"), ["S-04", "S-09", "S-11", "S-12", "S-15", "S-16", "S-17", "S-19", "S-20"]);
+        assert_eq!(people("kisa-hypervisor"), ["HV-03", "HV-04", "HV-05"]);
+        assert!(people("sw-weakness").iter().all(|c| c.starts_with('D')) && people("sw-weakness").len() == 20);
+        for s in all().iter().filter(|s| s.id.starts_with("kisa-")) { assert!(s.controls.iter().all(|c| !c.grade.is_empty() && !c.part[0].is_empty() || s.id == "kisa-web"), "{}", s.id) }
         for s in all() {
             let codes: HashSet<&str> = s.controls.iter().map(|c| c.code.as_str()).collect();
             assert_eq!(codes.len(), s.controls.len(), "{}: a code twice", s.id);
-            assert!(s.controls.iter().all(|c| c.name[1].is_ascii()), "{}", s.id);
+            assert!(s.edition[1].is_ascii() && s.controls.iter().all(|c| c.name[1].is_ascii() && c.part[1].is_ascii()), "{}", s.id);
         }
     }
     #[test]
@@ -165,11 +170,11 @@ mod tests {
         f.id = 7;
         let looked = vec!["host.file-mode".to_string(), "host.uid0".into()];
         let state = |v: &Value, code: &str| v["controls"].as_array().unwrap().iter().find(|c| c["code"] == code).unwrap()["state"].as_str().unwrap().to_string();
-        let v = judge(find("kisa-unix").unwrap(), &[f.clone()], &looked, &Answers::new(), false);
-        assert_eq!([state(&v, "U-18"), state(&v, "U-16"), state(&v, "U-05"), state(&v, "U-02"), state(&v, "U-07")], ["fail", "pass", "pass", "none", "manual"]);
+        let v = judge(find("kisa-unix").unwrap(), &[f.clone()], &looked, false);
+        assert_eq!([state(&v, "U-18"), state(&v, "U-16"), state(&v, "U-05"), state(&v, "U-02"), state(&v, "U-07")], ["fail", "pass", "pass", "none", "none"]);
         f.status = "accepted".into();
-        assert_eq!(state(&judge(find("kisa-unix").unwrap(), &[f], &looked, &Answers::new(), false), "U-18"), "pass");
+        assert_eq!(state(&judge(find("kisa-unix").unwrap(), &[f], &looked, false), "U-18"), "pass");
         let sql = of(&Finding::of("web.sqli-error", "x"));
-        assert!(sql["owasp-2025"] == ["A05:2025"] && sql["kisa-web"] == ["CI-02"] && sql["pci-dss"].contains(&"6.2.4".into()) && sql["sw-weakness"] == ["1-1"]);
+        assert!(sql["owasp-2025"] == ["A05:2025"] && sql["kisa-web"] == ["SI"] && sql["pci-dss"].contains(&"6.2.4".into()) && sql["sw-weakness"] == ["1-1"]);
     }
 }

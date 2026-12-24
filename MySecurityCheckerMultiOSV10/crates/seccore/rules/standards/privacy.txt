@@ -1,11 +1,18 @@
-privacy|kr|host,network,web,source|개인정보의 안전성 확보조치 기준|Personal data safeguards (Korea PIPC)|2023|https://www.law.go.kr/행정규칙/개인정보의안전성확보조치기준
+privacy|kr|host,network,web,source,database,cloud,image|개인정보의 안전성 확보조치 기준|Personal data safeguards (Korea PIPC)|제2026-9호 (2026-07-01 시행);No. 2026-9 (in force 2026-07-01)|https://www.law.go.kr/행정규칙/개인정보의안전성확보조치기준
 제4조|내부 관리계획의 수립·시행 및 점검|Internal management plan|
-제5조|접근 권한의 관리|Management of access rights|host.user-no-password,host.password-short,host.no-lockout,host.guest-on,host.admins-many,secret.*
-제6조|접근통제|Access control|host.firewall-off,host.screen-lock,host.rdp-*,net.*,host.listen-risky,host.share-everyone,conf.tf-open,web.exposed-*
-제7조|개인정보의 암호화|Encryption of personal data|host.disk-unencrypted,host.hash-weak,CWE-311,CWE-319,CWE-327,CWE-328,CWE-326,tls.*,web.password-http
-제8조|접속기록의 보관 및 점검|Access logs|host.no-logging,host.log-small,host.time-sync
+제5조|접근 권한의 관리|Management of access rights|host.user-no-password,host.password-short,host.no-lockout,host.guest-on,host.admins-many,secret.*,host.account-needless,host.password-age,db.account-needless,db.password-*,db.no-password,db.no-lockout,db.shared-account,db.many-admins,cloud.unused-account,cloud.password-policy
+제6조|접근통제|Access control|host.firewall-off,host.screen-lock,host.rdp-*,net.*,host.listen-risky,host.share-everyone,conf.tf-open,web.exposed-*,web.login-unlimited,web.session-url,db.remote-any,db.admin-remote,cloud.open-*,cloud.public-*,cloud.db-public,cloud.no-mfa
+제6조의2|인터넷망의 차단 조치 등|Internet blocked for certain staff|
+제7조|개인정보의 암호화|Encryption of personal data|host.disk-unencrypted,host.hash-weak,CWE-311,CWE-319,CWE-327,CWE-328,CWE-326,tls.*,web.password-http,pii.*,db.unencrypted,db.weak-hash,db.no-tls,db.personal-columns,cloud.unencrypted
+제8조|접속기록의 보관 및 점검|Access logs|host.no-logging,host.log-small,host.time-sync,db.no-audit,db.audit-table,host.no-audit,host.audit-policy,host.log-access,conf.db-no-log,cloud.no-trail,cloud.db-log,cloud.log-retention
 제9조|악성프로그램 등 방지|Protection against malware|host.av-*,host.updates-*,host.auto-update-off,vuln.*
 제10조|물리적 안전조치|Physical safeguards|
-제11조|재해·재난 대비 안전조치|Disaster preparation|
+제11조|재해·재난 대비 안전조치|Disaster preparation|cloud.no-backup,conf.tf-backup
 제12조|출력·복사시 안전조치|Printing and copying|
 제13조|개인정보의 파기|Destruction of personal data|
+#공공시스템운영기관|Operators of public systems
+제14조|공공시스템운영기관의 안전조치 기준 적용|Safeguards of public system operators|
+제15조|공공시스템운영기관의 내부 관리계획의 수립·시행|Their internal management plan|
+제16조|공공시스템운영기관의 접근 권한의 관리|Their management of access rights|
+제17조|공공시스템운영기관의 접속기록의 보관 및 점검|Their access logs|
+제18조|공공시스템운영기관의 취약점 점검 및 조치|Their vulnerability checks and remedies|

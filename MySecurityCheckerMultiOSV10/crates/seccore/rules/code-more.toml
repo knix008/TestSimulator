@@ -1,0 +1,766 @@
+# More dangerous code and settings by pattern. whole: the pattern sees the whole file, not a line.
+
+# ── input that decides ──
+[[code]]
+id = "code.upload-name"
+in = ["py", "js", "java", "php", "cs", "rb"]
+sev = "high"
+cwe = "CWE-434"
+conf = "medium"
+re = '''move_uploaded_file\s*\([^;]*\$_FILES\[[^\]]+\]\[["']name["']\]|\bnew\s+File\s*\([^;]*getOriginalFilename\s*\(|\.save\s*\([^;]*\.filename\b|\b(?:writeFile|rename|copyFile)(?:Sync)?\s*\([^;]*\.originalname\b|SaveAs\s*\([^;]*\.FileName\b|File\.open\s*\([^;]*original_filename'''
+not = '''secure_filename|basename|GetRandomFileName|uuid'''
+ko = "올린 파일을 보낸 사람이 정한 이름으로 저장함"
+en = "Uploaded file saved under the sender's name"
+fko = "이름을 새로 짓고, 허용한 확장자와 내용만 받아 웹 폴더 밖에 저장하세요."
+fen = "Make a new name, take only allowed extensions and content, and save outside the web folder."
+
+[[code]]
+id = "code.ldap-join"
+in = ["py", "js", "java", "php", "cs"]
+sev = "high"
+cwe = "CWE-90"
+conf = "medium"
+re = '''["'`]\s*\(\s*(?:&|\|)?\s*\(?\s*(?:uid|cn|sAMAccountName|mail|userPrincipalName|memberOf)\s*=\s*(?:["']\s*[+.]|\$\{|%s|\{|["']?\s*\.\s*\$)'''
+not = '''escape'''
+ko = "값을 이어 붙인 LDAP 검색식"
+en = "LDAP search built by joining strings"
+fko = "특수 문자를 바꾸는 함수(ldap_escape 등)를 거치세요."
+fen = "Pass values through an escaping function such as ldap_escape."
+
+[[code]]
+id = "code.xpath-join"
+in = ["py", "js", "java", "php", "cs"]
+sev = "high"
+cwe = "CWE-643"
+conf = "medium"
+re = '''\b(?:xpath|evaluate|compile|SelectNodes|SelectSingleNode|selectNodes)\s*\(\s*(?:f?["'`][^,;]*\[[^,;]*(?:["']\s*[+.]\s*\$?\w|\$\{|=\s*["']?\{\w+\})|\$?\w+\s*\+)'''
+not = '''re\.compile|Pattern'''
+ko = "값을 이어 붙인 XPath 검색식"
+en = "XPath search built by joining strings"
+fko = "XPath 변수로 값을 넘기세요."
+fen = "Pass values as XPath variables."
+
+[[code]]
+id = "code.header-input"
+in = ["py", "js", "java", "php", "cs"]
+sev = "medium"
+cwe = "CWE-113"
+conf = "medium"
+re = '''\b(?:addHeader|setHeader|header|add_header|AppendHeader|AddHeader)\s*\([^;]*(?:\$_(?:GET|POST|REQUEST|COOKIE)|getParameter\s*\(|req\.(?:query|body|params)|request\.(?:GET|POST|args|form|QueryString))'''
+not = '''encode|escape|filter_var'''
+ko = "입력값을 그대로 응답 헤더에 넣음"
+en = "Input put into a response header as it is"
+fko = "줄바꿈 문자를 지우거나 허용한 값만 쓰세요."
+fen = "Remove line breaks, or use only allowed values."
+
+[[code]]
+id = "code.trust-cookie"
+in = ["py", "js", "java", "php", "cs", "rb"]
+sev = "high"
+cwe = "CWE-807"
+conf = "medium"
+re = '''(?i)(?:\$_COOKIE\[["']|req\.cookies(?:\.|\[["'])|request\.cookies(?:\.get\(["']|\[["'])|Request\.Cookies\[["']|cookies\[:)(?:is_?)?(?:admin|role|level|grade|user_?(?:id|level|role|type)|permission|auth)\b'''
+ko = "쿠키 값으로 사용자나 권한을 판단함"
+en = "User or rights decided by a cookie"
+fko = "서버의 세션에 두고 쿠키에는 세션 번호만 담으세요."
+fen = "Keep them in the session on the server; the cookie holds only its number."
+
+[[code]]
+id = "code.role-input"
+in = ["py", "js", "java", "php", "cs", "rb"]
+sev = "high"
+cwe = "CWE-863"
+conf = "medium"
+re = '''(?i)(?:\$_(?:GET|POST|REQUEST)\[["']|getParameter\(\s*["']|req\.(?:body|query|params)\.|request\.(?:GET|POST|args|form|json)(?:\.get\(["']|\[["'])|params\[:)(?:is_?admin|role|user_?role|user_?level|permission|privilege)\b'''
+ko = "요청에 담긴 값으로 권한을 정함"
+en = "Rights taken from the request"
+fko = "로그인한 사용자의 권한을 서버에서 다시 찾으세요."
+fen = "Look up the signed-in user's rights on the server."
+
+[[code]]
+id = "code.no-authz"
+in = ["py", "js", "java", "php", "kt"]
+sev = "medium"
+cwe = "CWE-862"
+conf = "low"
+re = '''anyRequest\(\)\s*\.permitAll\(\)|(?:antMatchers|requestMatchers|mvcMatchers)\(\s*["'][^"']*(?:admin|manage|internal)[^"']*["']\s*\)\s*\.permitAll|@PreAuthorize\(\s*["']permitAll|permission_classes\s*=\s*[\[(]\s*(?:permissions\.)?AllowAny|\b(?:app|router)\.(?:get|post|put|delete|all)\(\s*["'`][^"'`]*/admin[^"'`]*["'`]\s*,\s*(?:async\s*)?(?:\(|function)'''
+ko = "로그인이나 권한을 확인하지 않는 기능"
+en = "A function that checks neither sign-in nor rights"
+fko = "중요한 기능마다 로그인과 권한을 확인하세요."
+fen = "Check sign-in and rights for every important function."
+
+[[code]]
+id = "code.no-auth-route"
+in = ["py"]
+sev = "medium"
+cwe = "CWE-306"
+conf = "low"
+whole = true
+re = '''(?m)^@\w+\.(?:route|get|post|put|delete)\(\s*["'][^"'\n]*(?:admin|manage|internal|delete)[^"'\n]*["'][^\n]*\)[ \t]*\r?\n(?:async\s+)?def\s+\w+\([^)\n]*\)'''
+not = '''Depends|Security\(|current_user'''
+ko = "인증 표시가 없는 중요 기능"
+en = "An important function without authentication"
+fko = "login_required 같은 데코레이터나 의존성을 붙이세요."
+fen = "Add a decorator such as login_required, or a dependency."
+
+[[code]]
+id = "code.idor"
+in = ["py", "js", "java", "php", "rb"]
+sev = "medium"
+cwe = "CWE-639"
+conf = "low"
+re = '''(?i)\b(?:findById|findByPk|findOne|find_by_id|find_by|getOne|find|findUnique|get_object_or_404|objects\.get)\s*\(\s*(?:\w+\s*,\s*)?(?:\{\s*(?:where\s*:\s*\{\s*)?_?id\s*:\s*|(?:pk|id)\s*=\s*)?(?:req\.(?:params|query|body)|request\.(?:GET|POST|args|form)|\$_(?:GET|POST)|params\[|\$request->(?:id|input))'''
+not = '''(?i)user_?id\s*[:=]|owner|current_user'''
+ko = "요청의 번호만으로 자료를 꺼냄"
+en = "Data fetched by a number in the request alone"
+fko = "그 자료가 로그인한 사용자의 것인지 함께 확인하세요."
+fen = "Check as well that it belongs to the signed-in user."
+
+[[code]]
+id = "code.permit-all-method"
+in = ["java", "kt", "py"]
+sev = "medium"
+cwe = "CWE-285"
+conf = "low"
+re = '''web\.ignoring\(\)\s*\.(?:antMatchers|requestMatchers)\(\s*["']/(?:api|admin|\*\*)|@CrossOrigin\s*$|@AnonymousAllowed|authorizeHttpRequests\([^)]*permitAll'''
+ko = "보안 검사를 건너뛰는 경로"
+en = "A path that skips the security checks"
+fko = "꼭 공개할 경로만 예외로 두세요."
+fen = "Except only paths that really are public."
+
+[[code]]
+id = "code.mass-assign"
+in = ["py", "js", "php", "rb", "java"]
+sev = "medium"
+cwe = "CWE-915"
+conf = "medium"
+re = '''\b\w+\.(?:create|update|findByIdAndUpdate|updateOne|insertOne|build|fill)\s*\(\s*(?:[^,()]+,\s*)?(?:req\.body|request\.(?:json|POST|form)|\$request->all\(\))|Object\.assign\s*\(\s*\w+\s*,\s*req\.body|params\.permit!|\$guarded\s*=\s*\[\s*\]|\*\*request\.(?:json|POST|form)'''
+ko = "요청의 모든 값을 그대로 저장함"
+en = "Everything in the request is stored as it is"
+fko = "받을 항목의 이름을 하나하나 정하세요."
+fen = "Name each field that may be set."
+
+[[code]]
+id = "code.proto-merge"
+in = ["js"]
+sev = "medium"
+cwe = "CWE-1321"
+conf = "medium"
+re = '''\b(?:_|lodash|\$|jQuery)\.(?:merge|mergeWith|defaultsDeep|extend|set|setWith)\s*\([^;]*(?:req\.(?:body|query|params)|JSON\.parse)'''
+ko = "요청 값을 객체에 깊이 합침(프로토타입 오염)"
+en = "Request merged deeply into an object (prototype pollution)"
+fko = "__proto__와 constructor 키를 거르거나 정해진 항목만 옮기세요."
+fen = "Drop the keys __proto__ and constructor, or copy only known fields."
+
+[[code]]
+id = "code.command-input"
+in = ["py", "js", "java", "php", "go", "cs", "rb"]
+sev = "critical"
+cwe = "CWE-77"
+conf = "high"
+re = '''\b(?:exec|execSync|system|popen|shell_exec|passthru|Command|Popen|run|call|check_output|spawn|Start)\s*\([^;]*(?:req\.(?:query|body|params)|request\.(?:args|form|GET|POST|QueryString)|\$_(?:GET|POST|REQUEST)|getParameter\s*\(|\.FormValue\s*\(|\.URL\.Query\(\)|params\[)'''
+not = '''escapeshellarg|shlex\.quote|curl_exec|\.exec\(\s*req'''
+ko = "요청의 값으로 명령을 실행함"
+en = "A command run with a value from the request"
+fko = "허용한 값 가운데서 고르게 하고, 명령 문자열을 만들지 마세요."
+fen = "Let it choose among allowed values, and never build a command string."
+
+[[code]]
+id = "code.input-index"
+in = ["java", "cs", "js", "php", "c"]
+sev = "medium"
+cwe = "CWE-20"
+conf = "medium"
+re = '''\[\s*(?:Integer\.parseInt|int\.Parse|Convert\.ToInt32|parseInt|atoi)\s*\([^\]]*(?:getParameter|req\.|\$_|Request|argv|getenv)[^\]]*\]'''
+ko = "입력값을 확인하지 않고 배열 번호로 씀"
+en = "Input used as an array index unchecked"
+fko = "범위를 먼저 확인하세요."
+fen = "Check the range first."
+
+[[code]]
+id = "code.nosql-input"
+in = ["js", "py", "php"]
+sev = "high"
+cwe = "CWE-943"
+conf = "medium"
+re = '''\$where\s*["']?\s*:|\.(?:find|findOne|deleteOne|updateOne|count|aggregate)\s*\(\s*(?:req\.(?:body|query)\s*[,)]|\{[^}]*:\s*req\.(?:body|query)(?:\.\w+|\[[^\]]+\])\s*[,}])'''
+not = '''String\(|sanitize'''
+ko = "요청의 값을 문서 데이터베이스 질의에 그대로 넣음"
+en = "Request put into a document database query as it is"
+fko = "String()으로 바꾸거나 형식을 검사해 {$ne: …} 같은 객체를 막으세요."
+fen = "Turn it into a string or check its type, so that objects such as {$ne: ...} are refused."
+
+[[code]]
+id = "code.regex-dos"
+in = ["js", "py", "java", "rb", "php", "cs"]
+sev = "low"
+cwe = "CWE-1333"
+conf = "low"
+re = '''(?:/|["'`])[^"'`/\n]*\((?:\?:)?(?:\\?[\w.]|\[[^\]\n]+\])[+*]\)[+*](?!\?)[^"'`/\n]*(?:/|["'`])'''
+not = '''(?i)https?://|\*/|import |/\*'''
+ko = "오래 걸릴 수 있는 정규식"
+en = "A regular expression that may take forever"
+fko = "겹친 반복 (a+)+ 을 풀거나 길이를 먼저 제한하세요."
+fen = "Remove nested repetition such as (a+)+, or limit the length first."
+
+
+# ── passwords, sessions, keys ──
+[[code]]
+id = "code.fast-password-hash"
+in = ["py", "js", "java", "php", "cs", "go", "rb", "kt"]
+sev = "high"
+cwe = "CWE-916"
+conf = "medium"
+re = '''(?i)(?:sha(?:1|224|256|384|512)|md5)\w*\s*\(\s*[^;)]*\b(?:password|passwd|pwd|user_?pass)\b|createHash\([^)]*\)\s*\.update\(\s*\w*(?:password|passwd|pwd)|\.(?:digest|update|ComputeHash)\s*\([^;)]*\b(?:password|passwd|pwd)\b'''
+not = '''(?i)salt|pbkdf2|hmac'''
+ko = "암호를 빠른 해시로 저장함"
+en = "Password stored with a fast hash"
+fko = "Argon2, bcrypt, scrypt를 쓰세요."
+fen = "Use Argon2, bcrypt or scrypt."
+
+[[code]]
+id = "code.unsalted-hash"
+in = ["py", "js", "java", "php", "cs"]
+sev = "medium"
+cwe = "CWE-759"
+conf = "low"
+re = '''(?i)(?:hash|digest)\w*\s*=\s*[^;]*\b(?:hashlib\.\w+|hash|sha1|md5|crypt)\s*\(\s*(?:["']\w+["']\s*,\s*)?\$?(?:password|passwd|pwd)\b[^,+.]*\)'''
+not = '''(?i)salt|password_hash|bcrypt|argon'''
+ko = "솔트 없이 암호를 해시함"
+en = "Password hashed without a salt"
+fko = "사용자마다 다른 솔트를 넣어 주는 암호 전용 함수를 쓰세요."
+fen = "Use a password function that adds a different salt for every user."
+
+[[code]]
+id = "code.short-key"
+in = ["py", "js", "java", "go", "cs", "c", "php", "rb"]
+sev = "medium"
+cwe = "CWE-326"
+conf = "high"
+re = '''(?i)(?:RSA\.generate|RSA_generate_key|generate_private_key|GenerateKey|initialize|RSACryptoServiceProvider|RSA\.Create|OpenSSL::PKey::RSA\.new)\s*\([^;)]*\b(?:512|768|1024)\b|modulusLength\s*:\s*(?:512|768|1024)\b|private_key_bits["']\s*=>\s*(?:512|768|1024)\b'''
+ko = "너무 짧은 암호 키"
+en = "Encryption key too short"
+fko = "RSA는 2048비트 이상, 새로 만들면 3072비트나 타원 곡선을 쓰세요."
+fen = "Use RSA of 2048 bits or more; for new keys 3072 bits or elliptic curves."
+
+[[code]]
+id = "code.weak-password-rule"
+in = ["py", "js", "java", "php", "cs", "rb", "kt"]
+sev = "low"
+cwe = "CWE-521"
+conf = "medium"
+re = '''(?i)(?:password|passwd|pwd)\w*(?:\.length(?:\(\))?|\))?\s*(?:<|<=|>=)\s*[1-7]\b|(?:strlen|len)\(\s*\$?\w*(?:password|passwd|pwd)\w*\s*\)\s*(?:<|>=)\s*[1-7]\b|MinimumLength\s*=\s*[1-7]\b|RequiredLength\s*=\s*[1-7]\b'''
+not = '''(?i)==\s*0|length\s*>\s*0|<\s*1\b|>=\s*1\b'''
+ko = "너무 짧은 암호를 받아들임"
+en = "Short passwords are accepted"
+fko = "8자 이상을 요구하고 흔한 암호는 거절하세요."
+fen = "Ask for at least 8 characters and refuse common passwords."
+
+[[code]]
+id = "code.login-no-limit"
+in = ["js"]
+sev = "low"
+cwe = "CWE-307"
+conf = "low"
+whole = true
+re = '''\A(?![\s\S]*(?:rate-?limit|rateLimit|limiter|throttle|slow-?down|brute))[\s\S]*?\.post\(\s*["'`][^"'`\n]*(?:login|signin|sign-in|auth)["'`]'''
+ko = "로그인 시도를 제한하지 않는 것으로 보임"
+en = "Sign-in attempts do not seem to be limited"
+fko = "IP와 계정마다 시도 횟수를 제한하세요."
+fen = "Limit the attempts for each address and account."
+
+[[code]]
+id = "code.cookie-long"
+in = ["py", "js", "java", "php", "cs"]
+sev = "low"
+cwe = "CWE-539"
+conf = "medium"
+re = '''(?i)setMaxAge\s*\(\s*(?:\d{7,}|60\s*\*\s*60\s*\*\s*24\s*\*\s*(?:[4-9]\d|\d{3,}))|\bmax_?age\s*[:=]\s*(?:\d{7,}(?!\d{4})\b|(?:1000\s*\*\s*)?60\s*\*\s*60\s*\*\s*24\s*\*\s*(?:[4-9]\d|\d{3,}))|setcookie\s*\([^;]*time\(\)\s*\+\s*(?:\d{8,}|60\s*\*\s*60\s*\*\s*24\s*\*\s*(?:[4-9]\d|\d{3,}))'''
+not = '''(?i)cache|hsts|transport'''
+ko = "오래 남는 쿠키"
+en = "A cookie that stays for long"
+fko = "중요한 정보를 담은 쿠키는 브라우저를 닫으면 끝나게 하세요."
+fen = "Let cookies with important data end with the browser."
+
+[[code]]
+id = "code.cookie-flags"
+in = ["js", "py", "java", "php"]
+sev = "medium"
+cwe = "CWE-614"
+conf = "medium"
+re = '''(?i)\b(?:secure|httpOnly)\s*[:=]\s*false\b|setSecure\(\s*false\s*\)|setHttpOnly\(\s*false\s*\)|SESSION_COOKIE_(?:SECURE|HTTPONLY)\s*=\s*False'''
+ko = "쿠키의 보호 표시를 끔"
+en = "Protection of a cookie turned off"
+fko = "Secure와 HttpOnly를 켜세요."
+fen = "Turn Secure and HttpOnly on."
+
+[[code]]
+id = "code.jwt-decode-only"
+in = ["js", "py"]
+sev = "medium"
+cwe = "CWE-345"
+conf = "low"
+re = '''\bjwt(?:_decode|Decode)\s*\(|\bjwt\.decode\s*\(\s*[^,()]+\)|verify_signature["']?\s*:\s*False'''
+ko = "토큰을 확인하지 않고 읽기만 함"
+en = "A token is read but not verified"
+fko = "서버에서는 jwt.verify로 서명을 확인하세요."
+fen = "On the server check the signature with jwt.verify."
+
+[[code]]
+id = "code.oauth-state"
+in = ["js", "py", "java", "php", "cs", "rb", "go"]
+sev = "medium"
+cwe = "CWE-352"
+conf = "medium"
+re = '''(?i)response_type=token\b|/(?:authorize|oauth2/v2/auth)\?(?![^"'`]*\bstate=)[^"'`]*client_id='''
+ko = "OAuth 요청에 state가 없거나 암시적 방식을 씀"
+en = "OAuth request without state, or the implicit flow"
+fko = "state와 PKCE를 넣고 response_type=code를 쓰세요."
+fen = "Add state and PKCE, and use response_type=code."
+
+[[code]]
+id = "code.webrtc-secret"
+in = ["js"]
+sev = "medium"
+cwe = "CWE-798"
+conf = "medium"
+re = '''\bcredential\s*:\s*["'][^"'$]{4,}["']'''
+not = '''(?i)example|your'''
+ko = "TURN 서버 암호가 스크립트에 있음"
+en = "TURN server password in a script"
+fko = "짧게 쓰는 계정을 서버에서 그때그때 만들어 주세요."
+fen = "Let the server make short-lived credentials on request."
+
+
+# ── errors and state ──
+[[code]]
+id = "code.error-to-user"
+in = ["py", "js", "java", "php", "cs"]
+sev = "low"
+cwe = "CWE-209"
+conf = "medium"
+re = '''\bprintStackTrace\s*\(\s*(?:response|res|out)|\.(?:send|json|end|write|render)\s*\([^;]*\b(?:err|error|e|ex|exception)\.(?:stack|StackTrace|toString\(\))|return\s+[^#\n]*traceback\.format_exc\(\)|echo\s+\$\w+->(?:getMessage|getTraceAsString)\(\)'''
+ko = "자세한 오류를 사용자에게 보냄"
+en = "Detailed error sent to the user"
+fko = "기록에만 남기고 사용자에게는 짧은 안내만 보여 주세요."
+fen = "Keep it in the log and show the user only a short message."
+
+[[code]]
+id = "code.empty-catch"
+in = ["js", "java", "kt", "cs", "php", "c"]
+sev = "low"
+cwe = "CWE-390"
+conf = "high"
+whole = true
+re = '''\bcatch\s*(?:\([^)]*\)\s*)?\{\s*\}'''
+ko = "오류를 잡고 아무것도 하지 않음"
+en = "An error is caught and ignored"
+fko = "적어도 기록하고, 이어 가도 되는지 판단하세요."
+fen = "At least log it, and decide whether to go on."
+
+[[code]]
+id = "code.py-except-pass"
+in = ["py"]
+sev = "low"
+cwe = "CWE-390"
+conf = "high"
+whole = true
+re = '''(?m)^[ \t]*except\b[^\n:]*:[ \t]*(?:\r?\n[ \t]*)?pass[ \t]*$'''
+ko = "오류를 잡고 아무것도 하지 않음"
+en = "An error is caught and ignored"
+fko = "적어도 기록하고, 이어 가도 되는지 판단하세요."
+fen = "At least log it, and decide whether to go on."
+
+[[code]]
+id = "code.broad-catch"
+in = ["py", "java", "cs", "kt"]
+sev = "low"
+cwe = "CWE-754"
+conf = "medium"
+re = '''^\s*except\s*:\s*|\bcatch\s*\(\s*(?:final\s+)?(?:Throwable|System\.Exception)\b'''
+ko = "모든 오류를 한꺼번에 잡음"
+en = "Every error is caught at once"
+fko = "예상하는 오류만 잡으세요."
+fen = "Catch only the errors you expect."
+
+[[code]]
+id = "code.resource-leak"
+in = ["py", "java"]
+sev = "low"
+cwe = "CWE-404"
+conf = "low"
+re = '''\bopen\([^()]*(?:\([^()]*\))?[^()]*\)\.(?:read|write|readlines)\(|=\s*new\s+(?:FileInputStream|FileOutputStream|FileReader|FileWriter|Socket|RandomAccessFile)\s*\('''
+not = '''\btry\s*\(|\bwith\b'''
+ko = "닫지 않을 수 있는 파일이나 연결"
+en = "A file or connection that may not be closed"
+fko = "with나 try-with-resources를 쓰세요."
+fen = "Use with, or try-with-resources."
+
+[[code]]
+id = "code.endless"
+in = ["js", "java", "c", "cs", "php", "kt"]
+sev = "low"
+cwe = "CWE-835"
+conf = "low"
+whole = true
+re = '''\bwhile\s*\(\s*(?:true|1)\s*\)\s*\{(?:(?!\b(?:break|return|throw|exit|goto|await|yield|sleep|recv|read|accept|take|wait)\b)[^{}])*\}'''
+ko = "끝나지 않는 반복"
+en = "A loop that never ends"
+fko = "끝나는 조건을 넣으세요."
+fen = "Give it a condition that ends it."
+
+[[code]]
+id = "code.race-file"
+in = ["py", "c"]
+sev = "low"
+cwe = "CWE-367"
+conf = "low"
+whole = true
+re = '''\bif\s+(?:not\s+)?os\.path\.(?:exists|isfile)\(\s*([\w.]+)\s*\)\s*:\s*\r?\n\s+(?:os\.(?:remove|unlink|rename|chmod)\(\s*\1|(?:with\s+)?(?:\w+\s*=\s*)?open\(\s*\1)|\baccess\s*\(\s*([\w.>-]+)\s*,[^)]*\)[^;{]*[;{]\s*(?:[^;{}]*[;{]\s*){0,2}?[^;{}]*\b(?:fopen|open|unlink|chmod)\s*\(\s*\2'''
+ko = "확인한 뒤 쓰기까지 사이에 파일이 바뀔 수 있음"
+en = "The file may change between check and use"
+fko = "먼저 열어 보고 오류를 처리하세요."
+fen = "Open it first and handle the error."
+
+[[code]]
+id = "code.servlet-field"
+in = ["java"]
+sev = "medium"
+cwe = "CWE-488"
+conf = "low"
+whole = true
+re = '''(?m)(?:extends\s+HttpServlet|@(?:Rest)?Controller\b)[\s\S]{0,800}?^[ \t]*private\s+(?!static|final)(?:String|int|long|User\w*|(?:Hash)?Map<[^>]*>|(?:Array)?List<[^>]*>)\s+\w+\s*(?:;|=)'''
+not = '''@Value|@Autowired\s+private\s+\w+[<\w>, ]*\s+\w+;\s*$'''
+ko = "여러 사용자가 함께 쓰는 필드에 값을 저장함"
+en = "A field shared by all users holds a value"
+fko = "요청마다 다른 값은 지역 변수나 세션에 두세요."
+fen = "Keep what differs by request in local variables or the session."
+
+[[code]]
+id = "code.private-array-out"
+in = ["java", "cs"]
+sev = "low"
+cwe = "CWE-495"
+conf = "medium"
+whole = true
+re = '''\bprivate\s+\w+\[\]\s+(\w+)\b[\s\S]*?\bpublic\s+\w+\[\]\s+\w+\(\s*\)\s*\{\s*return\s+(?:this\.)?\1\s*;'''
+ko = "내부 배열을 그대로 돌려줌"
+en = "A private array is returned as it is"
+fko = "복사본을 돌려주세요: return a.clone();"
+fen = "Return a copy: return a.clone();"
+
+[[code]]
+id = "code.private-array-in"
+in = ["java", "cs"]
+sev = "low"
+cwe = "CWE-496"
+conf = "medium"
+whole = true
+re = '''\bprivate\s+\w+\[\]\s+(\w+)\b[\s\S]*?\bpublic\s+\w+\s+\w+\(\s*\w+\[\]\s+(\w+)\s*\)\s*\{\s*(?:this\.)?\1\s*=\s*\2\s*;'''
+ko = "받은 배열을 내부 배열로 그대로 씀"
+en = "An array from outside becomes the private one"
+fko = "복사해서 넣으세요: this.a = a.clone();"
+fen = "Store a copy: this.a = a.clone();"
+
+
+# ── memory (C and C++) ──
+[[code]]
+id = "code.c-malloc-mul"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-190"
+conf = "medium"
+re = '''\b(?:malloc|alloca|realloc)\s*\((?:[^;,]*,)?\s*[\w.>-]+\s*\*\s*[\w.>-]+(?!\s*\()'''
+not = '''sizeof'''
+ko = "크기를 곱할 때 정수가 넘칠 수 있음"
+en = "The size may overflow when multiplied"
+fko = "calloc을 쓰거나 곱하기 전에 확인하세요."
+fen = "Use calloc, or check before multiplying."
+
+[[code]]
+id = "code.c-copy-strlen"
+in = ["c"]
+sev = "high"
+cwe = "CWE-787"
+conf = "medium"
+re = '''\bmemcpy\s*\([^;]*,\s*strlen\s*\(|\brecv(?:from)?\s*\([^,]+,[^,]+,\s*(?:[2-9]\d{4,}|1\d{5,})\b|\bstrncpy\s*\([^,]+,\s*([\w.>-]+)\s*,\s*strlen\s*\(\s*\1'''
+ko = "받는 곳의 크기가 아니라 원본의 길이로 복사함"
+en = "Copied by the length of the source, not the room there is"
+fko = "받는 버퍼의 크기로 길이를 제한하세요."
+fen = "Limit the length by the size of the target."
+
+[[code]]
+id = "code.c-off-by-one"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-125"
+conf = "low"
+re = '''\bfor\s*\([^;]*=\s*0\s*;\s*\w+\s*<=\s*(?:sizeof\b|ARRAY_SIZE|strlen|[A-Z][A-Z0-9_]*(?:SIZE|LEN|COUNT|MAX)\b)'''
+ko = "배열 끝을 하나 넘어 읽을 수 있음"
+en = "May read one past the end of an array"
+fko = "<= 대신 <를 쓰세요."
+fen = "Use < instead of <=."
+
+[[code]]
+id = "code.c-sprintf"
+in = ["c"]
+sev = "high"
+cwe = "CWE-121"
+conf = "medium"
+re = '''\b(?:sprintf|vsprintf)\s*\(\s*\w+\s*,\s*"[^"]*%s'''
+ko = "길이를 확인하지 않고 버퍼에 글자를 씀"
+en = "Text written to a buffer without checking its length"
+fko = "snprintf와 버퍼의 크기를 쓰세요."
+fen = "Use snprintf with the size of the buffer."
+
+[[code]]
+id = "code.c-malloc-strlen"
+in = ["c"]
+sev = "high"
+cwe = "CWE-122"
+conf = "medium"
+re = '''\bmalloc\s*\(\s*strlen\s*\([^()]*\)\s*\)'''
+ko = "끝 표시가 들어갈 자리를 빼고 메모리를 잡음"
+en = "Memory without room for the end mark"
+fko = "strlen(s) + 1을 쓰세요."
+fen = "Use strlen(s) + 1."
+
+[[code]]
+id = "code.c-use-after-free"
+in = ["c"]
+sev = "high"
+cwe = "CWE-416"
+conf = "low"
+whole = true
+re = '''\bfree\s*\(\s*(\w+)\s*\)\s*;(?:(?!\b\1\s*=[^=]|\breturn\b|\bfree\s*\(|\bbreak\b|\bexit\b|[}])[\s\S]){0,160}?\b\1\s*(?:->|\[)'''
+ko = "해제한 메모리를 다시 씀"
+en = "Memory is used after it was freed"
+fko = "해제한 뒤 NULL을 넣고 다시 쓰지 마세요."
+fen = "Set the pointer to NULL after freeing, and do not use it."
+
+[[code]]
+id = "code.c-null"
+in = ["c"]
+sev = "low"
+cwe = "CWE-476"
+conf = "low"
+whole = true
+re = '''\b(\w+)\s*=\s*(?:\([^()]*\)\s*)?(?:malloc|calloc|realloc|fopen|getenv)\s*\([^;]*\)\s*;\s*(?:\1\s*(?:\[|->)|\*\s*\1\s*=|(?:strcpy|memcpy|memset|fread|fgets|strcat|fprintf|strlen)\s*\([^;]*\b\1\b)'''
+ko = "실패했는지 확인하지 않고 포인터를 씀"
+en = "A pointer is used without checking for failure"
+fko = "NULL인지 먼저 확인하세요."
+fen = "Check for NULL first."
+
+[[code]]
+id = "code.c-uninitialized"
+in = ["c"]
+sev = "medium"
+cwe = "CWE-457"
+conf = "low"
+whole = true
+re = '''(?m)^\s*(?:int|long|char|float|double|size_t|(?:struct\s+)?\w+\s*\*)\s*(\w+)\s*;\s*(?:return\s+\1\s*;|\*\s*\1\s*=|if\s*\(\s*\1\b|\w+\s*\+?=\s*\1\s*[;+*-])'''
+ko = "값을 넣기 전에 변수를 읽음"
+en = "A variable is read before it has a value"
+fko = "선언할 때 값을 넣으세요."
+fen = "Give it a value where it is declared."
+
+
+# ── settings ──
+[[code]]
+id = "conf.tf-public-ip"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-668"
+conf = "medium"
+re = '''\b(?:associate_public_ip_address|map_public_ip_on_launch|public_network_access_enabled|publicly_accessible|enable_public_ip)\s*=\s*true'''
+ko = "클라우드 자원이 인터넷에 바로 연결됨"
+en = "A cloud resource is connected to the internet directly"
+fko = "사설 서브넷에 두고 로드 밸런서나 VPN을 거치게 하세요."
+fen = "Put it in a private subnet behind a load balancer or VPN."
+
+[[code]]
+id = "conf.tf-trail"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-778"
+conf = "high"
+re = '''\b(?:enable_logging|is_multi_region_trail|enable_log_file_validation|include_global_service_events)\s*=\s*false'''
+ko = "계정 활동 기록을 끔"
+en = "The account activity log is turned off"
+fko = "모든 지역의 기록과 파일 확인을 켜세요."
+fen = "Turn on logging for all regions, and file validation."
+
+[[code]]
+id = "conf.tf-instance-log"
+in = ["tf"]
+sev = "low"
+cwe = "CWE-778"
+conf = "medium"
+re = '''\b(?:monitoring|enable_flow_logs?|enable_monitoring|boot_diagnostics_enabled)\s*=\s*false'''
+ko = "서버나 네트워크의 기록을 끔"
+en = "Server or network logs are turned off"
+fko = "상세 모니터링과 흐름 기록을 켜세요."
+fen = "Turn on detailed monitoring and flow logs."
+
+[[code]]
+id = "conf.tf-db-log"
+in = ["tf"]
+sev = "low"
+cwe = "CWE-778"
+conf = "medium"
+whole = true
+re = '''(?m)^resource\s+"aws_(?:db_instance|rds_cluster)"[^{\n]*\{(?:(?!\n\}|enabled_cloudwatch_logs_exports)[\s\S])*\n\}'''
+ko = "데이터베이스 기록을 보내지 않음"
+en = "Database logs are not exported"
+fko = "enabled_cloudwatch_logs_exports에 감사와 오류 기록을 넣으세요."
+fen = "Put audit and error logs in enabled_cloudwatch_logs_exports."
+
+[[code]]
+id = "conf.tf-bucket-log"
+in = ["tf"]
+sev = "low"
+cwe = "CWE-778"
+conf = "low"
+whole = true
+re = '''\A(?![\s\S]*(?:aws_s3_bucket_logging|\blogging\s*\{))[\s\S]*?\bresource\s+"aws_s3_bucket"\s+"[^"]+"'''
+ko = "버킷 접근 기록이 없음"
+en = "No access log for a bucket"
+fko = "aws_s3_bucket_logging을 추가하세요."
+fen = "Add aws_s3_bucket_logging."
+
+[[code]]
+id = "conf.tf-log-retention"
+in = ["tf"]
+sev = "low"
+cwe = "CWE-778"
+conf = "medium"
+whole = true
+re = '''(?m)^resource\s+"aws_cloudwatch_log_group"[^{\n]*\{(?:(?!\n\}|retention_in_days)[\s\S])*\n\}|\bretention_in_days\s*=\s*(?:[1-9]|[1-8]\d)\b'''
+ko = "로그 보관 기간이 없거나 짧음"
+en = "Logs are kept for too short, or no time is set"
+fko = "기준에 맞게 정하세요(개인정보 접속 기록은 1년 이상)."
+fen = "Set it as your rules ask (access to personal data: a year or more)."
+
+[[code]]
+id = "conf.tf-backup"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-693"
+conf = "medium"
+re = '''\bbackup_retention_period\s*=\s*0\b|\bskip_final_snapshot\s*=\s*true|\bpoint_in_time_recovery_enabled\s*=\s*false'''
+ko = "데이터베이스 백업을 끔"
+en = "Database backups are turned off"
+fko = "7일 이상 보관하도록 켜세요."
+fen = "Turn them on and keep at least 7 days."
+
+[[code]]
+id = "conf.tf-password-policy"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-521"
+conf = "high"
+re = '''\bminimum_password_length\s*=\s*[1-7]\b|\brequire_(?:numbers|symbols|uppercase_characters|lowercase_characters)\s*=\s*false'''
+ko = "클라우드 계정의 암호 규칙이 약함"
+en = "Weak password rules for cloud accounts"
+fko = "14자 이상을 요구하고 다중 인증을 켜세요."
+fen = "Ask for 14 characters or more, and turn on multi-factor authentication."
+
+[[code]]
+id = "conf.tf-imds"
+in = ["tf"]
+sev = "medium"
+cwe = "CWE-918"
+conf = "high"
+re = '''\bhttp_tokens\s*=\s*"optional"'''
+ko = "서버 정보 서비스(IMDSv1)를 허용함"
+en = "The old instance metadata service (IMDSv1) is allowed"
+fko = "http_tokens = \"required\"로 바꾸세요."
+fen = "Set http_tokens = \"required\"."
+
+[[code]]
+id = "conf.cfn-open"
+in = ["yaml", "json"]
+sev = "high"
+cwe = "CWE-284"
+conf = "high"
+re = '''["']?(?:CidrIp|SourceAddressPrefix)["']?\s*:\s*["']?(?:0\.0\.0\.0/0|\*)|["']?PubliclyAccessible["']?\s*:\s*["']?true|["']?AccessControl["']?\s*:\s*["']?PublicRead'''
+ko = "클라우드 자원을 모두에게 공개함"
+en = "A cloud resource is open to everyone"
+fko = "필요한 주소에만 여세요."
+fen = "Open it only to the addresses that need it."
+
+[[code]]
+id = "conf.cfn-unencrypted"
+in = ["yaml", "json"]
+sev = "medium"
+cwe = "CWE-311"
+conf = "high"
+re = '''["']?(?:StorageEncrypted|Encrypted|KmsKeyRotation|EnableKeyRotation)["']?\s*:\s*["']?false'''
+ko = "클라우드 저장소를 암호화하지 않음"
+en = "Cloud storage is not encrypted"
+fko = "암호화를 켜세요."
+fen = "Turn encryption on."
+
+[[code]]
+id = "conf.k8s-capability"
+in = ["yaml"]
+sev = "high"
+cwe = "CWE-250"
+conf = "medium"
+whole = true
+re = '''\badd:\s*(?:\[\s*["']?|\r?\n\s*-\s*["']?)(?:ALL|SYS_ADMIN|NET_ADMIN|SYS_PTRACE|SYS_MODULE|DAC_READ_SEARCH)\b'''
+ko = "컨테이너에 강한 권한을 더함"
+en = "Strong capabilities are added to a container"
+fko = "drop: [ALL]로 두고 꼭 필요한 것만 더하세요."
+fen = "Use drop: [ALL] and add only what is needed."
+
+[[code]]
+id = "conf.k8s-hostpath"
+in = ["yaml"]
+sev = "medium"
+cwe = "CWE-668"
+conf = "medium"
+re = '''^\s*-?\s*hostPath:\s*(?:$|\{)'''
+ko = "컨테이너가 서버의 폴더를 직접 씀"
+en = "A container uses a folder of the server directly"
+fko = "PersistentVolume으로 바꾸거나 읽기 전용으로 붙이세요."
+fen = "Use a PersistentVolume, or mount it read-only."
+
+[[code]]
+id = "conf.k8s-latest"
+in = ["yaml"]
+sev = "low"
+cwe = "CWE-1357"
+conf = "medium"
+re = '''^\s*-?\s*image:\s*["']?[\w./-]+(?::latest)?["']?\s*$'''
+not = '''\$|\{\{'''
+ko = "이미지 버전을 정하지 않음"
+en = "The version of an image is not fixed"
+fko = "버전이나 다이제스트를 적으세요."
+fen = "Write a version or a digest."
+
+[[code]]
+id = "conf.compose-db-port"
+in = ["yaml"]
+sev = "medium"
+cwe = "CWE-668"
+conf = "medium"
+re = '''^\s*-\s*["']?(?:0\.0\.0\.0:)?(?:\d+:)(?:3306|5432|6379|27017|1433|1521|9200|11211)["']?\s*$'''
+ko = "데이터베이스 포트를 모든 주소에 엶"
+en = "A database port is opened on every address"
+fko = "\"127.0.0.1:5432:5432\"처럼 적거나 ports를 지우세요."
+fen = "Write \"127.0.0.1:5432:5432\", or remove ports."
+
+[[code]]
+id = "conf.ios-plain"
+in = ["xml"]
+sev = "medium"
+cwe = "CWE-319"
+conf = "high"
+whole = true
+re = '''<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>'''
+ko = "iOS 앱이 암호화되지 않은 연결을 허용함"
+en = "An iOS app allows unencrypted connections"
+fko = "예외를 지우거나 필요한 도메인에만 두세요."
+fen = "Remove the exception, or limit it to the domains that need it."
+

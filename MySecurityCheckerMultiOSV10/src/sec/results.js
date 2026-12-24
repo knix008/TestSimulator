@@ -6,7 +6,7 @@ import { escapeHtml as e } from '../ui/dom.js';
 import { showMenu } from '../ui/menu.js';
 import { iconButton, optionsHtml } from '../ui/formkit.js';
 import { openDialogKind } from '../dialogs/open.js';
-import { SEVERITIES, closed, count, noteText, severityName, severityRank, scanState } from '../format.js';
+import { SEVERITIES, closed, count, noteText, severityName, severityRank, scanState, standardsOf } from '../format.js';
 import { severityMark, statusMark, none, command } from './parts.js';
 import * as act from './actions.js';
 
@@ -32,7 +32,7 @@ export function createResultsView(host) {
     if (only && !only.ids.includes(f.id)) return false;
     if (s().shown !== 'all' && !only && closed(f) !== (s().shown === 'closed')) return false;
     if (!search) return true;
-    const text = [f.title, f.location, f.rule, f.cwe, f.detail, f.evidence, f.note, ...(f.ids ?? []), ...(f.standards ?? []).flatMap(([id, codes]) => [id, ...codes])].join(' ').toLowerCase();
+    const text = [f.title, f.location, f.rule, f.cwe, f.detail, f.evidence, f.note, ...(f.ids ?? []), ...standardsOf(f).flatMap(([id, codes]) => [id, ...codes])].join(' ').toLowerCase();
     return search.toLowerCase().split(/\s+/).every((w) => text.includes(w));
   };
   const value = { severity: (f) => severityRank(f.severity) * 100 + (f.kev ? 50 : 0) + (f.score ?? 0), title: (f) => f.title, location: (f) => f.location, score: (f) => f.score ?? -1, cwe: (f) => Number(/\d+/.exec(f.cwe)?.[0] ?? 0), status: (f) => f.status };

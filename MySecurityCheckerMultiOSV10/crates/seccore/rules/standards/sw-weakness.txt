@@ -1,4 +1,5 @@
-sw-weakness|kr|source|소프트웨어 보안약점 (행정안전부, 구현단계 49개)|Software security weaknesses (Korea MOIS, 49 items)|2021|https://www.kisa.or.kr/2060204/form?postSeq=5
+sw-weakness|kr|source|소프트웨어 보안약점 (행정안전부, 구현 49개·설계 20개)|Software security weaknesses (Korea MOIS, 49 implementation and 20 design items)|고시 제2025-1호 별표 3;Notice 2025-1, annex 3|https://www.law.go.kr/행정규칙/행정기관및공공기관정보시스템구축ㆍ운영지침
+#구현단계: 입력데이터 검증 및 표현|Implementation: input data
 1-1|SQL 삽입|SQL injection|CWE-89
 1-2|코드 삽입|Code injection|CWE-94,CWE-95,CWE-1336
 1-3|경로 조작 및 자원 삽입|Path traversal and resource injection|CWE-22,CWE-98
@@ -16,6 +17,7 @@ sw-weakness|kr|source|소프트웨어 보안약점 (행정안전부, 구현단�
 1-15|보안기능 결정에 사용되는 부적절한 입력값|Security decision on untrusted input|CWE-807
 1-16|메모리 버퍼 오버플로우|Memory buffer overflow|CWE-119,CWE-120,CWE-242
 1-17|포맷 스트링 삽입|Format string|CWE-134
+#구현단계: 보안기능|Implementation: security functions
 2-1|적절한 인증 없는 중요 기능 허용|Important function without authentication|CWE-306
 2-2|부적절한 인가|Improper authorization|CWE-285,conf.k8s-wildcard,conf.iam-wildcard
 2-3|중요한 자원에 대한 잘못된 권한 설정|Wrong permissions on important resources|CWE-732
@@ -32,19 +34,48 @@ sw-weakness|kr|source|소프트웨어 보안약점 (행정안전부, 구현단�
 2-14|솔트 없이 일방향 해쉬함수 사용|Hash without salt|CWE-759,CWE-328
 2-15|무결성 검사 없는 코드 다운로드|Code downloaded without an integrity check|CWE-494
 2-16|반복된 인증시도 제한 기능 부재|No limit on login attempts|CWE-307
+#구현단계: 시간 및 상태|Implementation: time and state
 3-1|경쟁조건: 검사 시점과 사용 시점(TOCTOU)|Race condition (TOCTOU)|CWE-367,CWE-377
 3-2|종료되지 않는 반복문 또는 재귀 함수|Endless loop or recursion|CWE-835
+#구현단계: 에러처리|Implementation: error handling
 4-1|오류 메시지 정보노출|Information in error messages|CWE-209,CWE-489
 4-2|오류상황 대응 부재|Errors ignored|CWE-390
 4-3|부적절한 예외 처리|Improper exception handling|CWE-754
+#구현단계: 코드오류|Implementation: code errors
 5-1|Null Pointer 역참조|Null pointer dereference|CWE-476
 5-2|부적절한 자원 해제|Resources not released|CWE-404
 5-3|해제된 자원 사용|Use after free|CWE-416
 5-4|초기화되지 않은 변수 사용|Uninitialized variable|CWE-457
 5-5|신뢰할 수 없는 데이터의 역직렬화|Untrusted deserialization|CWE-502
+#구현단계: 캡슐화|Implementation: encapsulation
 6-1|잘못된 세션에 의한 데이터 정보노출|Data exposed to the wrong session|CWE-488
 6-2|제거되지 않고 남은 디버그 코드|Debug code left in|CWE-489
 6-3|Public 메소드부터 반환된 Private 배열|Private array returned|CWE-495
 6-4|Private 배열에 Public 데이터 할당|Public data in a private array|CWE-496
+#구현단계: API 오용|Implementation: API abuse
 7-1|DNS lookup에 의존한 보안결정|Security decision on DNS|CWE-350
 7-2|취약한 API 사용|Dangerous API|CWE-676,CWE-242
+#설계단계: 입력데이터 검증 및 표현|Design stage: input data
+D1-1|DBMS 조회 및 결과 검증|Database queries and results validated|
+D1-2|XML 조회 및 결과 검증|XML queries and results validated|
+D1-3|디렉토리 서비스 조회 및 결과 검증|Directory queries and results validated|
+D1-4|시스템 자원 접근 및 명령어 수행 입력값 검증|Input for system resources and commands validated|
+D1-5|웹 서비스 요청 및 결과 검증|Web requests and responses validated|
+D1-6|웹 기반 중요 기능 수행 요청 유효성 검증|Requests for important web functions validated|
+D1-7|HTTP 프로토콜 유효성 검증|HTTP protocol validated|
+D1-8|허용된 범위내 메모리 접근|Memory accessed only within its limits|
+D1-9|보안기능 입력값 검증|Input of security functions validated|
+D1-10|업로드·다운로드 파일 검증|Uploaded and downloaded files validated|
+#설계단계: 보안기능|Design stage: security functions
+D2-1|인증 대상 및 방식|What is authenticated and how|
+D2-2|인증 수행 제한|Limits on authentication attempts|
+D2-3|비밀번호 관리|Password management|
+D2-4|중요자원 접근통제|Access control of important resources|
+D2-5|암호키 관리|Management of encryption keys|
+D2-6|암호연산|Cryptographic operations|
+D2-7|중요정보 저장|Storage of important information|
+D2-8|중요정보 전송|Transfer of important information|
+#설계단계: 에러처리|Design stage: error handling
+D3-1|예외처리|Exception handling|
+#설계단계: 세션통제|Design stage: session control
+D4-1|세션통제|Session control|
