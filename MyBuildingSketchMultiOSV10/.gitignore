@@ -1,0 +1,17 @@
+target/
+dist/
+public/engine.wasm
+release/
+test-results/
+src-tauri/gen/
+/MyBuildingSketch-*.exe
+/MyBuildingSketch-*.msi
+/MyBuildingSketch-*.dmg
+/MyBuildingSketch-*.deb
+/MyBuildingSketch-*.rpm
+/MyBuildingSketch-*.AppImage
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+/MyBuildingSketch-Web-*

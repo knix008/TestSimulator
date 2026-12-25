@@ -1,0 +1,92 @@
+# What the program has to do, in our own words. id | area | Korean | English | state | test
+# state: done (needs the names of tests: an engine test or a check in test/pages, ';' between), partial, missing. tests/features.rs checks this file.
+wall.layers|model|층 구성 벽|Layered walls|done|walls_are_solid_with_corners_and_holes
+wall.joins|model|벽 모서리 접합|Wall corner joins|done|walls_are_solid_with_corners_and_holes
+wall.profile|model|박공·경사 벽|Gable and sloped walls|done|gables_and_roofs
+wall.curved|model|곡선 벽|Curved walls|done|curved_walls_take_openings;curved and stacked walls
+wall.stacked|model|적층 벽과 몰딩|Stacked walls, sweeps and reveals|done|stacked_walls_with_mouldings_and_grooves;curved and stacked walls
+curtain.grid|model|커튼월 그리드|Curtain wall grids|done|every_category_has_a_solid
+curtain.panels|model|커튼월 패널 개별 교체|Replacing single curtain panels|done|curtain_panels_change_one_by_one;curtain wall panels are painted
+opening.hosted|model|문·창·개구부|Doors, windows, openings|done|walls_are_solid_with_corners_and_holes
+floor.slab|model|바닥과 구멍|Floors with holes|done|solids_are_closed_and_face_outwards
+floor.slope|model|경사 바닥|Sloped floors|done|floors_can_slope
+ceiling|model|천장|Ceilings|done|every_category_has_a_solid
+roof.shapes|model|평·외쪽·박공·모임 지붕|Flat, shed, gable, hip roofs|done|gables_and_roofs
+roof.extrusion|model|돌출 지붕·처마·홈통|Extruded roofs, fascias, gutters|done|roofs_from_a_profile_with_fascia_and_gutter;roofs change their shape
+stair|model|직선·꺾인 계단|Straight and returning stairs|done|stairs_follow_the_rules
+stair.spiral|model|나선 계단|Spiral stairs|done|spiral_and_turning_stairs_arrive;spiral stairs and sliding doors
+ramp|model|경사로|Ramps|done|every_category_has_a_solid
+railing|model|난간|Railings|done|every_category_has_a_solid
+mass|model|매스 모델링|Massing|done|every_category_has_a_solid
+mass.toBuilding|model|매스에서 층·외피 만들기|Floors and skin from a mass|done|a_mass_becomes_a_building;a mass becomes storeys
+family.editor|model|매개변수 부품 편집기|Parametric component editor|done|components_follow_their_parameters;a component is made and placed
+group|model|그룹·배열·대칭|Groups, arrays, mirroring|done|groups_change_together;groups and arrays
+site.terrain|site|지형면·정지|Terrain and grading|done|terrain_is_graded;terrain with points and level pads
+site.areas|site|대지 영역·포장|Site areas and paving|done|every_category_has_a_solid
+struct.frame|structure|기둥·보·가새·기초|Columns, beams, braces, foundations|done|every_category_has_a_solid
+struct.rebar|structure|철근 배근|Reinforcement|done|reinforcement_in_every_host;structure with connections and bars
+struct.connections|structure|철골 접합|Steel connections|done|steel_connections;structure with connections and bars
+struct.analytical|structure|해석 모델·하중|Analytical model and loads|done|floors_load_the_frame;the frame is analysed and coloured
+mep.lines|mep|덕트·배관·트레이|Ducts, pipes, trays|done|every_category_has_a_solid
+mep.fittings|mep|이음쇠와 자동 경로|Fittings and automatic routing|done|services_find_their_way;ducts route themselves and get their size
+mep.sizing|mep|계통·관경 계산|Systems and sizing|done|sizes_come_from_the_flow;ducts route themselves and get their size
+mep.circuits|mep|전기 회로·분전반|Circuits and panel schedules|done|circuits_are_filled_and_listed;circuits from a panel
+room.auto|room|실 자동 인식·면적|Rooms found from walls, areas|done|rooms_are_found
+room.colours|room|실 색채 평면|Room colour plans|done|rooms in colours with a legend
+view.plan|document|평면도|Floor plans|done|plan_section_elevation
+view.section|document|단면도|Sections|done|plan_section_elevation
+view.elevation|document|입면도|Elevations|done|plan_section_elevation
+view.detail|document|상세·드래프팅 뷰|Detail and drafting views|done|tags_texts_and_details;sections callouts and drafting views
+view.templates|document|뷰 템플릿·필터|View templates and filters|done|templates_and_filters_dress_a_view;view rules hide and colour
+annotate|document|치수·태그·문자|Dimensions, tags, text|done|dimensions_follow_the_walls;dimensions tags texts and details
+sheets|document|도면 시트·개정|Sheets and revisions|done|sheets_carry_views_and_revisions;a sheet is laid out by hand
+schedule|document|일람표|Schedules|done|schedules_count
+material.takeoff|document|재료 물량|Material take-off|done|schedules_count
+phases|collaborate|공정 단계|Phases|done|phases_show_their_time;phases options and worksets
+options|collaborate|설계 옵션|Design options|done|options_and_worksets;phases options and worksets
+worksharing|collaborate|작업 세트·병합|Worksets and merging|done|two_people_work_on_one_building;two versions come together
+links|collaborate|모델 연결|Linked models|done|linked_buildings_show;another building is linked
+clash|collaborate|간섭 검토|Clash detection|done|checks_find_problems
+warnings|collaborate|모델 검토|Model warnings|done|checks_find_problems
+energy|analyse|에너지·일조 해석|Energy and sun studies|done|energy_and_sun_on_windows;the energy of a year;sun shadows and hours on windows
+render|visualise|렌더링·보행 시선|Rendering and walkthroughs|done|a rendering with soft light;walking through
+ifc.export|exchange|IFC 내보내기|IFC export|done|files_for_other_programs
+ifc.import|exchange|IFC 가져오기|IFC import|done|foreign_ifc_becomes_elements;files of other programs come in
+dxf|exchange|DXF 가져오기·내보내기|DXF import and export|done|drawings_come_in;files of other programs come in
+mesh.export|exchange|glTF·OBJ·STL 내보내기|glTF, OBJ, STL export|done|files_for_other_programs
+script|automate|시각적 스크립트|Visual scripting|done|scripts_build_and_change;a script builds a pavilion
+ai.generate|automate|AI 자동 생성|Generation with AI|done|the_ai_changes_a_building;the building changes in words;AI models are set up and chosen in the toolbar
+undo|edit|실행 취소·다시 실행|Undo and redo|done|edits_undo
+worksharing.live|collaborate|서버로 함께 작업|Working together through a server|done|two people work on one building
+print|document|도면 인쇄|Printing drawings|done|printing hands the pages to their own window
+opening.shaft|model|여러 층 샤프트 개구부|Shafts through several storeys|done|a shaft cuts every storey
+mass.forms|model|회전·블렌드·로프트 형상과 깎기|Revolved, blended and lofted forms, voids|done|blended lofted and turned forms
+curtain.system|model|기울거나 굽은 면의 커튼 시스템|Curtain systems on sloping and bent faces|done|a curtain system over sloping faces
+floor.edge|model|바닥 단부와 점 편집|Slab edges and point editing|done|slab edges and points
+parts|model|부품 분할과 조립품|Parts and assemblies|done|parts and assemblies
+constraints|model|치수 구속·정렬·전역 매개변수|Locked dimensions, alignment, global parameters|done|a dimension holds its distance;named values drive heights and levels
+edit.tools|edit|정렬·오프셋·자르기·연장·분할|Align, offset, trim, extend, split|done|walls are aligned and offset by mouse;trim extend split and round
+edit.match|edit|유형 맞추기·유사 선택|Match type, select similar|done|types are matched and alike are chosen
+params.project|manage|프로젝트 매개변수|Project parameters|done|fields of ones own stand in the properties
+materials.edit|manage|재료 편집기|Material editor|done|a material is made and used
+purge|manage|미사용 정리|Purge unused|done|what nothing uses is cleared
+struct.system|structure|보 시스템과 트러스|Beam systems and trusses|done|joists trusses loads and combinations
+struct.loads|structure|점·선·면 하중과 하중 조합|Point, line and area loads, combinations|done|joists trusses loads and combinations
+mep.spaces|mep|공간별 냉난방 부하|Heating and cooling loads per room|done|room loads outlets and connections
+mep.equipment|mep|기구 연결|Connecting fixtures and terminals|done|room loads outlets and connections
+area.plan|room|면적 계획·용적률|Area plans and ratios|done|areas ratios and room lines
+room.separate|room|실 구분선|Room separation lines|done|areas ratios and room lines
+travel|room|피난 거리|Path of travel|done|the way out is measured
+annotate.more|document|각도·반지름·높이·경사 치수|Angle, radius, height and slope dimensions|done|angles radii heights and slopes
+keynotes|document|키노트와 범례|Keynotes and legends|done|keynotes in the plan and in a legend
+schedule.custom|document|일람표 열·필터·계산식·값 고치기|Schedule columns, filters, formulas, editing|done|a schedule of ones own is edited in place
+view.3d|document|단면 상자·카메라 뷰·분해 뷰|Section box, camera and exploded views|done|section box camera and explode
+view.underlay|document|밑그림(다른 층·이미지)|Underlays: other levels, images|done|levels and pictures under the plan
+monitor|collaborate|연결 모델 복사·감시|Copy and monitor linked models|done|a linked building is copied and watched
+compare|collaborate|두 버전 비교|Comparing two versions|done|two versions are compared
+pointcloud|exchange|점구름 가져오기|Point cloud import|done|scanned points in the plan and in 3D
+bcf|exchange|BCF 이슈 주고받기|BCF issues|done|an issue with its view goes out and comes back
+table.exchange|exchange|표 내보내기·다시 들여오기|Tables out and back in|done|tables go out and come back
+generative|automate|설계 대안 자동 탐색|Searching design alternatives|done|alternatives are searched and built
+cli|automate|명령줄 실행|Command line|done|the_whole_way_from_a_wish_to_files
+desktop|platform|데스크톱 앱과 설치 파일|Desktop app and installer|done|a building is saved and opened again

@@ -1,0 +1,195 @@
+# The 40 examples. A line that starts with * is a building: id | group | Korean | English | storey (mm).
+# The lines below it are its wings: use x y w d rot from floors facade roof wall (metres, degrees).
+*01|주거|언덕 위의 세 채 별채 주택|Three-pavilion hillside house|3300
+house 0 0 18 11 0 0 2 tall gable wood
+house 21 4 14 10 0 0 1 window shed white
+lobby 18 4 3 4 0 0 1 glass flat white
+gallery -11 1 9 8 0 0 1 tall shed wood
+*02|주거|안마당을 두른 3대 가족 주택|Three-generation courtyard house|3300
+house 0 0 26 10 0 0 2 tall hip brick
+house 0 22 26 10 0 0 1 window gable brick
+lobby 0 10.4 4 11 0 0 1 glass flat brick
+library 21 10.4 5 11 0 0 1 tall flat brick
+*03|주거|테라스가 물러나는 경사지 집합주택|Stepped terrace housing|3200
+apartment 0 0 48 14 0 0 2 tall green white
+apartment 0 15 48 14 0 0 4 tall green white
+apartment 0 30 48 14 0 0 6 tall green white
+parking 0 -14 48 13 0 -1 1 blank green stone
+*04|주거|20층 쌍둥이 주거 타워|Twin 20-storey residential towers|3100
+apartment 0 0 27 18 0 0 20 tall flat stone
+apartment 44 10 27 18 15 0 20 tall flat stone
+shop 0 -18 38 14 0 0 2 glass green stone
+parking 0 -18 38 14 0 -2 2 blank none stone
+*05|주거|가로를 따라 휘는 공유 주거|Curving co-living street block|3200
+apartment 0 0 30 13 0 0 5 window green brick
+apartment 34 1 30 13 14 0 6 window green brick
+apartment 67 9 30 13 28 0 7 window green brick
+lobby 10 -9 16 8 0 0 1 glass green brick
+*06|주거|시니어 케어 정원 마을|Senior care garden village|3500
+hospital 0 0 42 16 0 0 2 tall gable wood
+apartment 0 34 42 14 0 0 3 tall gable wood
+lobby 14 16.5 14 17 0 0 1 glass green wood
+gym 48 8 20 15 0 0 1 tall gable wood
+*07|주거|학생 기숙사와 공동 식당|Student residence with dining hall|3200
+hotel 0 0 56 14 0 0 7 window flat brick
+hotel 0 14.6 14 34 0 0 5 window green brick
+hall 18 19 26 18 0 0 1 glass shed brick
+*08|업무|비스듬히 쌓인 본사 사옥|Headquarters of shifted blocks|4000
+office 0 0 54 20 0 0 4 glass green stone
+office 8 4 54 20 0 4 4 fin green stone
+office -4 0 48 20 0 8 5 glass flat stone
+parking 0 0 54 20 0 -2 2 blank none stone
+*09|업무|30층 도심 업무 타워|Thirty-storey city office tower|4000
+office 0 0 45 30 0 0 30 fin flat stone
+shop -8 -20 61 19 0 0 3 glass green stone
+parking 0 0 45 30 0 -4 4 blank none stone
+*10|업무|스타트업 캠퍼스 다섯 동|Five-building start-up campus|3800
+office 0 0 32 16 0 0 4 tall green brick
+office 40 -6 32 16 20 0 3 glass green brick
+lab 0 26 32 16 0 0 3 window shed brick
+library 42 28 20 16 0 0 2 tall gable brick
+lobby 14 16.5 8 9 0 0 1 glass flat brick
+*11|업무|방송 제작 센터|Broadcast production centre|4500
+hall 0 0 34 26 0 0 2 blank flat stone
+hall 36 0 22 26 0 0 2 blank flat stone
+office 0 28 58 17 0 0 7 fin flat stone
+plant 60 0 14 16 0 0 1 blank flat stone
+*12|업무|데이터 센터와 운영동|Data centre with operations wing|5000
+factory 0 0 60 34 0 0 3 blank flat stone
+plant 0 36 60 12 0 0 1 blank flat stone
+office 62 6 20 30 0 0 4 fin green stone
+*13|업무|은행 지점과 임대 사무실|Bank branch with rented offices|3900
+shop 0 0 36 18 0 0 1 glass none stone
+office 0 0 36 18 0 1 8 fin flat stone
+parking 0 0 36 18 0 -3 3 blank none stone
+*14|교육|숲속 초등학교|Primary school in the woods|3700
+school 0 0 60 18 0 0 3 tall gable brick
+school 0 44 48 18 0 0 2 tall gable brick
+library 14 18.8 18 24 0 0 1 glass green wood
+gym 64 22 34 24 0 0 1 tall gable wood
+*15|교육|중정이 둘인 고등학교|High school with two courtyards|3800
+school 0 0 78 18 0 0 4 window flat brick
+school 0 60 78 18 0 0 4 window green brick
+lab 0 19 18 40 0 0 3 window green brick
+library 32 19 14 40 0 0 2 glass green brick
+gym 60 19 18 40 0 0 1 tall shed brick
+*16|교육|공과대학 연구동|Engineering faculty laboratories|4200
+lab 0 0 66 21 0 0 6 fin flat stone
+lab 70 -10 30 19 0 0 4 glass green stone
+hall 10 -26 28 22 0 0 1 blank green stone
+lobby 40 -14 14 13 0 0 1 glass flat stone
+*17|교육|유치원과 어린이집|Nursery and kindergarten|3400
+school 0 0 36 16 0 0 2 tall gable wood
+school 43.5 6 28 15 25 0 1 tall gable wood
+gym 6 20 18 14 0 0 1 tall shed wood
+*18|교육|대학 중앙 도서관|Central university library|4500
+library 0 0 54 30 0 0 5 fin green stone
+office 56 0 24 18 0 0 5 window flat stone
+library 0 0 54 30 0 -2 2 blank none stone
+gallery -16 6 14 18 0 0 1 glass flat stone
+*19|교육|예술 고등학교|Arts high school|4000
+school 0 0 54 18 0 0 4 tall flat white
+hall 0 -30 30 26 0 0 2 blank flat white
+gallery 34 -22 20 18 0 0 1 glass shed white
+gym 60 -8 26 22 12 0 1 tall shed white
+*20|의료|800병상 종합 병원|General hospital with ward towers|4200
+hospital 0 0 96 40 0 0 4 window green white
+hospital 6 4 40 19 0 4 9 tall flat white
+hospital 52 14 40 19 0 4 7 tall flat white
+plant 100 0 20 30 0 0 1 blank flat white
+parking 0 0 96 40 0 -2 2 blank none white
+*21|의료|어린이 재활 병원|Children's rehabilitation hospital|3900
+hospital 0 0 50 18 0 0 5 tall green brick
+hospital 59.5 4 40 17 30 0 3 tall green brick
+gym 10 -24 26 20 0 0 1 glass shed wood
+*22|의료|지역 보건소|Community health centre|3600
+hospital 0 0 38 17 0 0 3 window green white
+lobby 38.6 4 10 9 0 0 1 glass flat white
+hall 49 0 18 17 0 0 1 tall shed white
+*23|의료|바이오 연구 병원|Biomedical research hospital|4300
+hospital 0 0 60 20 0 0 7 fin flat stone
+lab 0 34 60 20 0 0 6 glass flat stone
+lobby 22 20.6 16 13 0 0 3 glass flat stone
+plant 64 10 16 30 0 0 1 blank green stone
+*24|상업|시장 골목형 상가|Market lane shopping block|4000
+shop 0 0 48 18 0 0 2 tall gable brick
+shop 0 24 48 18 0 0 2 tall gable brick
+shop 52 0 20 42 0 0 3 glass green brick
+parking 0 0 72 42 0 -1 1 blank none stone
+*25|상업|복합 쇼핑몰과 영화관|Shopping centre with cinemas|5000
+shop 0 0 96 42 0 0 4 glass green stone
+hall 6 6 26 30 0 4 1 blank flat stone
+hall 36 6 26 30 0 4 1 blank flat stone
+hall 66 6 26 30 0 4 1 blank flat stone
+parking 0 0 96 42 0 -3 3 blank none stone
+*26|상업|해안 리조트 호텔|Seaside resort hotel|3400
+hotel 0 0 60 16 0 0 8 tall flat white
+hotel 62 3 52 16 -20 0 6 tall green white
+lobby 14 -17 30 16 0 0 1 glass green white
+gym 48 -20 18 14 0 0 1 glass flat white
+*27|상업|한적한 산장 호텔|Mountain lodge hotel|3300
+hotel 0 0 40 14 0 0 3 window gable wood
+hotel 46 5 26 14 22 0 2 window gable wood
+hall 8 -18 22 15 0 0 1 tall gable wood
+*28|상업|자동차 전시장과 정비소|Car showroom and workshop|5000
+gallery 0 0 36 22 0 0 1 glass flat white
+factory 38 0 32 22 0 0 1 window shed white
+office 0 23 36 14 0 0 3 fin flat white
+*29|상업|기차역과 역세권 상가|Railway station with shops|5000
+lobby 0 0 70 26 0 0 1 glass shed stone
+shop -34 0 32 26 0 0 3 glass green stone
+office 72 2 24 22 0 0 9 fin flat stone
+parking -34 0 32 26 0 -2 2 blank none stone
+*30|문화|세 개의 홀을 가진 공연장|Concert house with three halls|5500
+hall 0 0 40 34 0 0 3 blank flat stone
+hall 43 0 26 26 0 0 2 blank flat stone
+hall 71 0 18 20 0 0 1 blank green stone
+lobby 0 -15 89 14 0 0 2 glass flat stone
+office 0 36 60 16 0 0 4 window flat stone
+*31|문화|빛이 드는 현대 미술관|Daylit museum of modern art|5000
+gallery 0 0 34 22 0 0 2 blank shed white
+gallery 40.5 -6 26 26 12 0 3 blank shed white
+gallery -26.5 6 22 20 -10 0 1 blank shed white
+lobby 4 -14 26 13 0 0 1 glass flat white
+plant 0 0 34 22 0 -1 1 blank none white
+*32|문화|마을 도서관과 문화센터|Town library and culture centre|4000
+library 0 0 32 22 0 0 3 tall gable brick
+school 34 0 40 17 0 0 3 window green brick
+hall 34 18 22 20 0 0 1 blank green brick
+*33|문화|과학관과 천체 관람관|Science museum with a planetarium hall|5000
+gallery 0 0 60 26 0 0 3 fin green stone
+hall 77 2 22 22 45 0 2 blank flat stone
+lab 0 28 44 17 0 0 3 window flat stone
+*34|문화|예배당과 교육관|Chapel and parish building|4500
+hall 0 0 16 34 0 0 1 tall gable stone
+hall 18 0 13 18 0 0 1 tall gable stone
+school 18 20 38 17 0 0 3 window gable stone
+library 34 0 12 16 0 0 1 tall gable stone
+*35|체육|수영장이 있는 시민 체육관|Civic sports centre with a pool|5500
+gym 0 0 48 34 0 0 1 tall gable wood
+gym 50 0 36 30 0 0 1 glass shed wood
+office 0 36 66 14 0 0 3 window green wood
+plant 0 0 48 34 0 -1 1 blank none stone
+*36|체육|훈련 센터와 선수 숙소|Training centre with athletes' lodging|4200
+gym 0 0 56 40 0 0 2 fin flat stone
+hospital 58 0 30 17 0 0 2 glass green stone
+hotel 58 19 44 15 0 0 6 tall flat stone
+*37|산업|목재 가공 공장과 사무동|Timber works with offices|5500
+factory 0 0 72 30 0 0 1 window gable wood
+factory 0 32 48 20 0 0 1 window shed wood
+office 74 0 20 30 0 0 3 tall green wood
+*38|산업|자동화 물류 센터|Automated logistics centre|6000
+factory 0 0 110 54 0 0 2 blank flat stone
+office 0 -17 40 16 0 0 4 fin green stone
+parking 44 -17 60 16 0 0 1 tall green stone
+*39|공공|시청사와 시민 광장|City hall with a civic hall|4200
+office 0 0 72 20 0 0 9 fin green stone
+hall 10 -34 32 28 0 0 1 blank green stone
+library 46 -28 24 22 0 0 2 glass green stone
+shop 0 21 72 18 0 0 2 tall green stone
+parking 0 0 72 39 0 -3 3 blank none stone
+*40|공공|소방서와 재난 훈련 시설|Fire station and training facility|4600
+parking 0 0 34 18 0 0 1 tall none brick
+office 0 0 34 18 0 1 3 window flat brick
+gym 36 0 20 18 0 0 1 tall shed brick
+plant 58 0 8 8 0 0 6 window flat brick

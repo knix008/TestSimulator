@@ -1,0 +1,10 @@
+[package]
+name = "bimcore"
+description = "MyBuildingSketch engine: building model, geometry, drawings, schedules, checks, exchange and generation"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }

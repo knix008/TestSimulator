@@ -1,0 +1,12 @@
+[package]
+name = "bimwasm"
+description = "The MyBuildingSketch engine as WebAssembly"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bimcore = { path = "../bimcore" }

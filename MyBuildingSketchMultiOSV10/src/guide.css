@@ -1,0 +1,16 @@
+/* The user's guide and the tutorial: contents on the left, the text on the right. */
+body { display: grid; grid-template-columns: 270px minmax(0, 1fr); height: 100vh; }
+#contents { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+#contents .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px 12px 8px; } #contents .pair .btn { width: 100%; }
+#contents nav { flex: 1; overflow: auto; padding: 4px 8px 14px; }
+#contents a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--text); text-decoration: none; line-height: 1.4; }
+#contents a.sub { padding-left: 24px; color: var(--muted); font-size: 12.5px; }
+#contents a:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); } #contents a.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); font-weight: 600; }
+#text { overflow: auto; padding: 26px 34px 60px; background: var(--bg); scroll-behavior: smooth; } #text > * { max-width: 860px; margin-inline: auto; }
+#text h1 { font-size: 26px; margin-block: 0 14px; } #text h2 { font-size: 20px; margin-block: 34px 10px; padding-top: 16px; border-top: 1px solid var(--border); } #text h3 { font-size: 16px; margin-block: 22px 8px; }
+#text p, #text li { line-height: 1.75; font-size: 14.5px; } #text p { margin-block: 9px; } #text ul, #text ol { padding-left: 26px; margin-block: 8px; } #text ul { list-style: disc; } #text ol { list-style: decimal; }
+#text img { display: block; width: 100%; border: 1px solid var(--border); border-radius: 10px; margin-block: 14px; }
+#text code { padding: 1px 5px; border-radius: 4px; background: var(--panel); border: 1px solid var(--border); font: 13px ui-monospace, Consolas, monospace; } #text pre { padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: auto; } #text pre code { padding: 0; border: 0; background: none; }
+#text table { width: 100%; border-collapse: collapse; margin-block: 12px; } #text th, #text td { padding: 7px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; line-height: 1.55; } #text th { background: var(--panel); }
+#text a { color: var(--accent); }
+@media print { html, body { height: auto; } body { display: block; } #contents { display: none; } #text { overflow: visible; padding: 0; background: #fff; color: #000; } }

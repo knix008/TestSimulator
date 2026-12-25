@@ -1,0 +1,18 @@
+[package]
+name = "bimserver"
+description = "MyBuildingSketch on the web: serves the page and lets several people work on one building"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+bimcore = { path = "../bimcore" }
+serde_json = "1"
+
+[features]
+# The page inside the program (needs dist/, see build.rs).
+page = []
+
+[[bin]]
+name = "mybuildingsketch-web"
+path = "src/main.rs"

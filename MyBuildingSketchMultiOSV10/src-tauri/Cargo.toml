@@ -1,0 +1,30 @@
+[package]
+name = "mybuildingsketch"
+description = "Building information modelling"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+name = "mybuildingsketch_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+bimserver = { path = "../crates/bimserver" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# AI services are asked from here: many of them do not let a page ask.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+
+# Printing straight to a printer (the same versions as Tauri's own WebView2).
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security"] }
+
+[dev-dependencies]
+tempfile = "3"

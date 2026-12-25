@@ -1,0 +1,17 @@
+/* The print window: settings on the left, the sheets as they will come out on the right. */
+body { display: grid; grid-template-columns: 290px minmax(0, 1fr); height: 100vh; }
+#setup { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+#setup h1 { display: flex; align-items: center; gap: 8px; padding: 14px 14px 8px; font-size: 16px; }
+#setup .field { padding: 3px 14px; grid-template-columns: 96px minmax(0, 1fr); } #setup input[type=number] { text-align: center; }
+#setup h3 { padding: 12px 14px 4px; font-size: 13px; }
+#list { flex: 1; min-height: 60px; overflow: auto; padding: 0 14px; } #list label { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+#note { padding: 8px 14px; color: var(--muted); font-size: 12px; }
+#setup footer { display: grid; gap: 6px; padding: 10px 14px 14px; border-top: 1px solid var(--border); } #setup footer .btn { width: 100%; }
+#pages { overflow: auto; scrollbar-gutter: stable; padding: 20px; background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.page { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 3px 14px var(--shadow); display: grid; place-items: center; }
+.page svg { display: block; flex: none; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; } body { display: block; }
+  #setup { display: none; } #pages { display: block; padding: 0; overflow: visible; background: none; }
+  .page { box-shadow: none; break-after: page; break-inside: avoid; } .page:last-child { break-after: auto; }
+}

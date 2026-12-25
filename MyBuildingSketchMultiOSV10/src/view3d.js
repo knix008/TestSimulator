@@ -1,0 +1,432 @@
+// The 3D view: solids by material, furniture as instances, edges as lines, picking and section boxes.
+import * as THREE from './vendor/three/three.module.js';
+import { OrbitControls } from './vendor/three/addons/OrbitControls.js';
+import { scene as fetchScene } from './engine.js';
+
+export class View3D {
+  constructor(host, { materials, onPick, onMenu }) {
+    this.host = host;
+    this.materials = Object.fromEntries(materials.map((m) => [m.id, m]));
+    this.cache = new Map();
+    this.style = 'shaded';
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    r.shadowMap.enabled = true;
+    r.localClippingEnabled = true;
+    host.append(r.domElement);
+    this.scene = new THREE.Scene();
+    // Millimetres in the engine, metres here; z stays up.
+    this.root = new THREE.Group();
+    this.root.scale.setScalar(0.001);
+    this.scene.add(this.root);
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(30, -35, 25);
+    this.controls = new OrbitControls(this.camera, r.domElement);
+    this.controls.maxPolarAngle = Math.PI * 0.52;
+    this.controls.addEventListener('change', () => this.draw());
+    this.sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sky = new THREE.HemisphereLight(0xdfeeff, 0x9a9486, 1.7);
+    this.scene.add(this.sun, this.sun.target, this.sky);
+    // The building throws its shadow on the ground around it.
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    this.floor.receiveShadow = true;
+    this.floor.visible = false;
+    this.scene.add(this.floor);
+    this.picked = new THREE.Group();
+    // Scanned points stay while the building is loaded anew.
+    this.scans = new THREE.Group();
+    this.root.add(this.picked, this.scans);
+    let down = null;
+    r.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+    r.domElement.addEventListener('pointerup', (e) => {
+      if (this.walking) return;
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+      const id = this.pick(e);
+      if (e.button === 2) onMenu(id, e); else if (e.button === 0) onPick(id, e.shiftKey || e.ctrlKey);
+    });
+    r.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    new ResizeObserver(() => this.resize()).observe(host);
+  }
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.host;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    // A view nobody has turned yet is fitted anew to its new shape.
+    if (this.fitted && !this.walking && this.camera.position.equals(this.fitted.at)) this.look(this.fitted.from);
+    this.draw();
+  }
+
+  draw() {
+    if (this.waiting || !this.host.clientWidth) return;
+    this.waiting = true;
+    requestAnimationFrame(() => { this.waiting = false; if (!this.busy && !this.walking) this.renderer.render(this.scene, this.camera); });
+  }
+
+  background(color, dark) {
+    Object.assign(this, { page: color, dark });
+    this.air();
+    this.edgeColor = dark ? 0x10151c : 0x2c3440;
+    for (const m of this.cache.values()) if (m.isLineBasicMaterial) m.color.set(this.edgeColor);
+    this.draw();
+  }
+
+  /** A sky over the page colour; line drawings and see-through models stand on the plain colour. */
+  air() {
+    this.scene.background?.dispose?.();
+    if (['line', 'xray', 'white'].includes(this.style)) { this.scene.background = new THREE.Color(this.page); return; }
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 256;
+    const g = c.getContext('2d');
+    const s = g.createLinearGradient(0, 0, 0, 256);
+    const mix = (to, k) => `#${new THREE.Color(this.page).lerp(new THREE.Color(to), k).getHexString()}`;
+    s.addColorStop(0, mix(this.dark ? 0x1c3f78 : 0x7db2ea, this.dark ? 0.5 : 0.6));
+    s.addColorStop(0.5, mix(this.dark ? 0x3a4a6e : 0xd6e8f8, this.dark ? 0.3 : 0.65));
+    s.addColorStop(0.62, mix(this.dark ? 0x2c313a : 0xefeadf, 0.6));
+    s.addColorStop(1, mix(this.dark ? 0x1d2127 : 0xd9d3c5, 0.6));
+    g.fillStyle = s;
+    g.fillRect(0, 0, 4, 256);
+    this.scene.background = new THREE.CanvasTexture(c);
+    this.scene.background.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  /** The project changed its materials: everything gets them anew. */
+  setMaterials(list) {
+    this.materials = Object.fromEntries(list.map((m) => [m.id, m]));
+    for (const [k, m] of this.cache) if (k !== 'edges') { m.dispose(); this.cache.delete(k); }
+    this.restyle(this.style);
+  }
+
+  /** Point clouds: [{id, bytes}], sixteen bytes a point (x y z in mm, colour). */
+  setScans(list) {
+    for (const o of [...this.scans.children]) { o.geometry.dispose(); o.material.dispose(); this.scans.remove(o); }
+    for (const { bytes } of list) {
+      const b = new THREE.InterleavedBuffer(new Float32Array(bytes.slice().buffer), 4);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0));
+      const c = new Uint8Array((bytes.length / 16) * 3);
+      for (let i = 0, k = 12; k < bytes.length; k += 16) { c[i++] = bytes[k]; c[i++] = bytes[k + 1]; c[i++] = bytes[k + 2]; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3, true));
+      this.scans.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true })));
+    }
+    this.draw();
+  }
+
+  /** Where the camera stands and looks, in millimetres. */
+  eye() { const mm = (v) => v.toArray().map((x) => Math.round(x * 1000)); return { eye: mm(this.camera.position), look: mm(this.controls.target), fov: this.camera.fov }; }
+  goTo({ eye, look, fov }) {
+    this.camera.position.set(...eye.map((v) => v / 1000));
+    this.controls.target.set(...look.map((v) => v / 1000));
+    if (fov > 5 && fov < 120) this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.draw();
+  }
+
+  material(id) {
+    const key = `${this.style}:${id}`;
+    if (!this.cache.has(key)) {
+      // A colour may stand in the place of a material: filters, results.
+      const m = this.materials[id] ?? (id[0] === '#' ? { color: id, rough: 0.8, metal: 0, opacity: 1 } : this.materials.concrete);
+      const see = this.style === 'xray' ? 0.25 : m.opacity;
+      const base = { color: this.style === 'white' ? 0xf4f3ef : m.color, transparent: see < 1, opacity: see, depthWrite: see >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+      this.cache.set(key, this.style === 'line' ? new THREE.MeshBasicMaterial({ ...base, color: 0xffffff }) : new THREE.MeshStandardMaterial({ ...base, roughness: m.rough, metalness: m.metal * 0.5, emissive: id === 'lamp' ? 0xffe6a0 : 0, emissiveIntensity: 0.5 }));
+    }
+    return this.cache.get(key);
+  }
+
+  lines() {
+    if (!this.cache.has('edges')) this.cache.set('edges', new THREE.LineBasicMaterial({ color: this.edgeColor ?? 0x2c3440, transparent: true, opacity: 0.55 }));
+    return this.cache.get('edges');
+  }
+
+  clear() {
+    for (const o of [...this.root.children]) {
+      if (o === this.picked || o === this.scans) continue;
+      o.geometry?.dispose();
+      this.root.remove(o);
+    }
+  }
+
+  load(args = {}) {
+    const s = fetchScene(args);
+    this.clear();
+    const { main, pieces } = s.head;
+    const solid = (p) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(s.floats(p.at, p.n * 9), 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    for (const p of main.parts) {
+      const o = new THREE.Mesh(solid(p), this.material(p.mat));
+      o.userData = { mat: p.mat, ids: s.ints(p.at + p.n * 36, p.n) };
+      o.castShadow = o.receiveShadow = (this.materials[p.mat]?.opacity ?? 1) === 1;
+      this.root.add(o);
+    }
+    if (main.edges.n) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(s.floats(main.edges.at, main.edges.n * 6), 3));
+      const l = new THREE.LineSegments(g, this.lines());
+      l.userData.edges = true;
+      this.root.add(l);
+    }
+    const m = new THREE.Matrix4();
+    for (const piece of pieces) {
+      const { at, n } = piece.places;
+      const f = s.floats(at, n * 5);
+      const u = s.ints(at, n * 5);
+      const ids = Array.from({ length: n }, (_, i) => u[i * 5 + 4]);
+      for (const p of piece.parts) {
+        const o = new THREE.InstancedMesh(solid(p), this.material(p.mat), n);
+        for (let i = 0; i < n; i++) o.setMatrixAt(i, m.makeRotationZ(f[i * 5 + 3]).setPosition(f[i * 5], f[i * 5 + 1], f[i * 5 + 2]));
+        o.userData = { mat: p.mat, places: ids };
+        o.receiveShadow = true;
+        this.root.add(o);
+      }
+    }
+    // Metres before the first picture too: the box is measured in world units.
+    this.root.updateMatrixWorld(true);
+    this.box = new THREE.Box3();
+    this.core = new THREE.Box3(); // the building without its ground, trees and furniture
+    if (!main.parts.length && !pieces.length && this.scans.children.length) this.box.expandByObject(this.scans);
+    for (const o of this.root.children) if (o.userData.mat && !['grass', 'asphalt', 'paving'].includes(o.userData.mat)) { this.box.expandByObject(o); if (!o.isInstancedMesh) this.core.expandByObject(o); }
+    this.light();
+    this.restyle(this.style);
+  }
+
+  light() {
+    if (this.box.isEmpty()) return;
+    const c = this.box.getCenter(new THREE.Vector3());
+    const r = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 5);
+    this.sun.position.copy(c).add(new THREE.Vector3(...(this.way ?? [-0.36, -0.6, 0.72])).multiplyScalar(r * 2.6));
+    this.sun.target.position.copy(c);
+    this.reach = r;
+    let low = this.box.min.z;
+    for (const o of this.root.children) if (o.userData.mat && !o.isInstancedMesh) { o.geometry.boundingBox ?? o.geometry.computeBoundingBox(); low = Math.min(low, o.geometry.boundingBox.min.z * 0.001); }
+    this.floor.position.set(c.x, c.y, low - 0.02);
+    this.floor.scale.set(r * 8, r * 8, 1);
+    Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.shadow.normalBias = r / 700;
+  }
+
+  restyle(style) {
+    this.style = style;
+    for (const o of this.root.children) {
+      if (o.userData.mat) o.material = this.material(o.userData.mat);
+      if (o.userData.edges) o.visible = style !== 'plain';
+    }
+    this.floor.visible = style === 'shaded' || style === 'plain';
+    if (this.page) this.air();
+    this.sun.castShadow = style === 'shaded' || style === 'plain' || style === 'white';
+    this.draw();
+  }
+
+  /** Looks at the whole model from a side: iso, top, south, north, east, west. */
+  look(from = 'iso') {
+    if (!this.box || this.box.isEmpty()) return;
+    const box = this.core.isEmpty() ? this.box : this.core;
+    const c = box.getCenter(new THREE.Vector3());
+    const r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2);
+    const d = { iso: [-0.75, -1, 0.65], top: [0, -0.001, 1], south: [0, -1, 0.05], north: [0, 1, 0.05], east: [1, 0, 0.05], west: [-1, 0, 0.05] }[from];
+    this.camera.fov = 45;
+    this.camera.near = Math.max(0.1, r / 500);
+    this.camera.far = r * 40 + 500;
+    this.camera.updateProjectionMatrix();
+    // As near as all eight corners stay in the picture with some air around them.
+    const way = new THREE.Vector3(...d).normalize();
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
+    for (let k = 0, far = r * 1.1; k < 120; k++, far *= 1.04) {
+      this.camera.position.copy(c).addScaledVector(way, far);
+      this.camera.lookAt(c);
+      this.camera.updateMatrixWorld(true);
+      if (corners.every((p) => { const q = p.clone().project(this.camera); return Math.abs(q.x) < 0.8 && Math.abs(q.y) < 0.78 && q.z < 1; })) break;
+    }
+    this.controls.target.copy(c);
+    this.controls.update();
+    this.fitted = { from, at: this.camera.position.clone() };
+    this.draw();
+  }
+
+  pick(e) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    const h = ray.intersectObjects(this.root.children.filter((o) => o.userData.mat), false)[0];
+    if (!h) return 0;
+    return h.object.userData.ids ? h.object.userData.ids[h.faceIndex] : h.object.userData.places[h.instanceId];
+  }
+
+  /** Boxes around the chosen elements ([[lo, hi], …] in mm). */
+  mark(boxes, color) {
+    for (const o of [...this.picked.children]) { o.geometry.dispose(); this.picked.remove(o); }
+    for (const b of boxes) {
+      const [lo, hi] = b.map((p) => new THREE.Vector3(...p));
+      const g = new THREE.BoxGeometry(...hi.clone().sub(lo).addScalar(60).toArray());
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthTest: false }));
+      const l = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color, depthTest: false }));
+      for (const o of [m, l]) { o.position.copy(lo.clone().add(hi).multiplyScalar(0.5)); o.renderOrder = 9; this.picked.add(o); }
+    }
+    this.draw();
+  }
+
+  /** The sun from a direction [x, y, z] of the model, or back to the usual light with null. */
+  shine(way) {
+    this.way = way;
+    this.sun.visible = !way || way[2] > 0;
+    this.sky.intensity = way ? 0.5 + 1.2 * Math.max(0, Math.min(1, way[2] * 2)) : 1.7;
+    if (this.box) this.light();
+    this.draw();
+  }
+
+  // ───────────── walking through
+
+  walk(on, floor = 0) {
+    if (on === Boolean(this.walking)) return;
+    const el = this.renderer.domElement;
+    if (!on) {
+      const w = this.walking;
+      this.walking = null;
+      cancelAnimationFrame(w.frame);
+      for (const [t, f, target] of w.events) target.removeEventListener(t, f, true);
+      this.controls.enabled = true;
+      this.camera.fov = 45;
+      this.look();
+      return;
+    }
+    const c = this.box?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3();
+    const s = this.box?.getSize(new THREE.Vector3()) ?? new THREE.Vector3(10, 10, 3);
+    // From before the south side, looking at the building.
+    const w = this.walking = { at: new THREE.Vector3(c.x, c.y - s.y / 2 - 9, floor + 1.6), yaw: Math.PI / 2, pitch: 0, keys: new Set(), path: [], last: performance.now(), events: [] };
+    this.controls.enabled = false;
+    const on2 = (t, f, target) => { target.addEventListener(t, f, true); w.events.push([t, f, target]); };
+    let drag = null;
+    on2('pointerdown', (e) => { drag = [e.clientX, e.clientY]; el.setPointerCapture?.(e.pointerId); }, el);
+    on2('pointermove', (e) => { if (!drag) return; w.yaw += (e.clientX - drag[0]) * 0.004; w.pitch = Math.max(-1.3, Math.min(1.3, w.pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; }, el);
+    on2('pointerup', () => { drag = null; }, el);
+    const known = /^(Key[WASDQE]|Arrow\w+|Shift\w+)$/;
+    on2('keydown', (e) => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || !known.test(e.code)) return; e.preventDefault(); e.stopPropagation(); w.keys.add(e.code); }, window);
+    on2('keyup', (e) => w.keys.delete(e.code), window);
+    on2('blur', () => w.keys.clear(), window);
+    const step = (now) => {
+      const dt = Math.min(0.1, (now - w.last) / 1000);
+      w.last = now;
+      const k = (...n) => n.some((x) => w.keys.has(x));
+      const v = (k('ShiftLeft', 'ShiftRight') ? 6 : 2.2) * dt;
+      if (k('ArrowLeft')) w.yaw += 1.6 * dt;
+      if (k('ArrowRight')) w.yaw -= 1.6 * dt;
+      const [f, r] = [(k('KeyW', 'ArrowUp') ? v : 0) - (k('KeyS', 'ArrowDown') ? v : 0), (k('KeyD') ? v : 0) - (k('KeyA') ? v : 0)];
+      w.at.x += Math.cos(w.yaw) * f + Math.sin(w.yaw) * r;
+      w.at.y += Math.sin(w.yaw) * f - Math.cos(w.yaw) * r;
+      w.at.z += (k('KeyE') ? v : 0) - (k('KeyQ') ? v : 0);
+      if (w.play) this.follow((now - w.play.from) / 1000);
+      this.camera.position.copy(w.at);
+      this.camera.lookAt(w.at.x + Math.cos(w.yaw) * Math.cos(w.pitch), w.at.y + Math.sin(w.yaw) * Math.cos(w.pitch), w.at.z + Math.sin(w.pitch));
+      this.renderer.render(this.scene, this.camera);
+      w.frame = requestAnimationFrame(step);
+    };
+    this.camera.fov = 65; this.camera.near = 0.05; this.camera.updateProjectionMatrix();
+    w.frame = requestAnimationFrame(step);
+  }
+
+  /** Remembers where the walker stands; the kept places make a path. */
+  keepPlace() { const w = this.walking; w.path.push([w.at.x, w.at.y, w.at.z, w.yaw, w.pitch]); return w.path.length; }
+  /** Moves along the kept places, 3 s from one to the next. Resolves at the end. */
+  playPath() {
+    const w = this.walking;
+    return new Promise((done) => { w.play = { from: performance.now(), done }; });
+  }
+  follow(t) {
+    const w = this.walking;
+    const p = w.path;
+    const n = p.length - 1;
+    const at = Math.min(t / 3, n);
+    const i = Math.min(Math.floor(at), n - 1);
+    const u = at - i;
+    const g = (k) => p[Math.max(0, Math.min(n, k))];
+    const v = [0, 1, 2, 3, 4].map((k) => { const [a, b, c, d] = [g(i - 1)[k], g(i)[k], g(i + 1)[k], g(i + 2)[k]]; return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3); });
+    w.at.set(v[0], v[1], v[2]); w.yaw = v[3]; w.pitch = v[4];
+    if (at >= n) { const { done } = w.play; w.play = null; done(); }
+  }
+
+  // ───────────── a picture in soft light
+
+  /** Adds up many pictures, each lit from another spot of the sky or the sun. onStep(done 0…1) may answer false to stop. */
+  async render(canvas, { width = 1600, height = 900, passes = 96, onStep = () => true } = {}) {
+    const r = this.renderer;
+    const keep = { bg: this.scene.background, aspect: this.camera.aspect, sky: this.sky.intensity, sun: this.sun.intensity, color: this.sun.color.clone(), at: this.sun.position.clone(), way: this.way, visible: this.sun.visible, style: this.style, ratio: r.getPixelRatio() };
+    if (this.style === 'line' || this.style === 'xray') this.restyle('plain');
+    const lines = this.root.children.filter((o) => o.userData.edges);
+    lines.forEach((o) => { o.visible = false; });
+    this.picked.visible = false;
+    this.busy = true;
+    const target = new THREE.WebGLRenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    canvas.width = width; canvas.height = height;
+    const g = canvas.getContext('2d');
+    const px = new Uint8Array(width * height * 4);
+    const sum = new Float32Array(width * height * 3);
+    const linear = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+    const back = Uint8ClampedArray.from({ length: 4097 }, (_, i) => { const v = i / 4096; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+    const image = new ImageData(width, height);
+    const c = this.sun.target.position;
+    const way = new THREE.Vector3(...(keep.way ?? [-0.36, -0.6, 0.72])).normalize();
+    this.camera.aspect = width / height;
+    this.scene.background = new THREE.Color(0xcfe2f2);
+    this.sky.intensity = 0.35;
+    this.sun.visible = true;
+    let n = 0;
+    const show = () => {
+      for (let i = 0, j = 0, y = height - 1; y >= 0; y--) for (let x = 0, k = y * width * 3; x < width; x++, i += 4, k += 3, j++) { for (let q = 0; q < 3; q++) image.data[i + q] = back[Math.min(4096, Math.round((sum[k + q] / n) * 4096))]; image.data[i + 3] = 255; }
+      g.putImageData(image, 0, 0);
+    };
+    try {
+      for (; n < passes;) {
+        // A quarter of the passes is the sun with a soft edge, the others are places of the sky.
+        const direct = n % 4 === 0;
+        const d = direct ? way.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(0.025)) : (() => { const a = n * 2.399963; const z = Math.sqrt(1 - ((n + 0.5) % passes) / passes); const q = Math.sqrt(1 - z * z); return new THREE.Vector3(Math.cos(a) * q, Math.sin(a) * q, Math.max(z, 0.06)); })();
+        this.sun.position.copy(c).add(d.normalize().multiplyScalar(this.reach * 2.6));
+        this.sun.color.set(direct ? 0xfff0d6 : 0xdbe9ff);
+        this.sun.intensity = direct ? (way.z > 0 ? 9 : 0) : 2.6;
+        this.camera.setViewOffset(width, height, (n * 0.618) % 1 - 0.5, (n * 0.382) % 1 - 0.5, width, height);
+        r.setRenderTarget(target);
+        r.render(this.scene, this.camera);
+        r.readRenderTargetPixels(target, 0, 0, width, height, px);
+        r.setRenderTarget(null);
+        for (let i = 0, k = 0; i < px.length; i += 4, k += 3) { sum[k] += linear[px[i]]; sum[k + 1] += linear[px[i + 1]]; sum[k + 2] += linear[px[i + 2]]; }
+        n++;
+        if (n % 8 === 0 || n === passes) show();
+        await new Promise((f) => setTimeout(f));
+        if (onStep(n / passes) === false) break;
+      }
+      if (n) show();
+    } finally {
+      target.dispose();
+      r.setRenderTarget(null);
+      this.camera.clearViewOffset();
+      this.camera.aspect = keep.aspect;
+      this.camera.updateProjectionMatrix();
+      this.scene.background = keep.bg;
+      this.sky.intensity = keep.sky; this.sun.intensity = keep.sun; this.sun.color.copy(keep.color); this.sun.position.copy(keep.at); this.sun.visible = keep.visible;
+      this.picked.visible = true;
+      this.busy = false;
+      this.restyle(keep.style);
+    }
+  }
+
+  /** The view as a PNG address, at most `most` pixels wide. */
+  picture(most = 0) {
+    this.renderer.render(this.scene, this.camera);
+    const from = this.renderer.domElement;
+    if (!most || from.width <= most) return from.toDataURL('image/png');
+    const c = document.createElement('canvas');
+    c.width = most; c.height = Math.round((from.height * most) / from.width);
+    c.getContext('2d').drawImage(from, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }
+}
