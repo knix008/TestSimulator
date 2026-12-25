@@ -8,13 +8,13 @@ import { TOOLS, TABS, toolsOf, toolName, keyOf } from './tools.js';
 import { SIZES } from './panels.js';
 import * as ai from './ai.js';
 import { STYLES } from './modes.js';
-import { CARDS } from './home.js';
+import { CARDS, SITES, LIGHTS, PLACES } from './home.js';
 
 const KEY = 'mybuildingsketch.settings';
 export const FIRST = {
   language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, sure: false, keepEvery: 2, recents: 8, notice: 3,
   theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
-  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homeAi: true, homeLearn: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], cardAlpha: 92, siteSpeed: 100, siteLight: 'theme', siteView: 'far',
+  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homeAi: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], cardClear: 12, siteKind: 'tower', siteRate: 50, siteClear: 0, siteRandom: false, siteAuto: false, siteEvery: 30, siteLight: 'theme', siteView: 'far',
   snapStep: 100, snapReach: 11, snapEnds: true, straight: true, grid: true, rulers: true, scaleBar: true, scaleAt: null, lengths: true, wheelSpeed: 100, wheelTurn: false, lineWeight: 100, textSize: 100,
   style: 'shaded', shadows: 'fine', sky: true, sharp: 2, fov: 45, turnSpeed: 100, zoomSpeed: 100, glide: false,
   author: '', client: '', place: 'seoul', storeys: 1, storey: 3300, units: 'mm', view: 'plan',
@@ -53,8 +53,18 @@ const tabs = (app) => [
     ['homeTips', 'info', '팁 줄 보이기', 'Show tips', 'yes'],
     ...CARDS.map(([k, g, ko, en]) => [k, g, `‘${ko}’ 카드`, `Card: ${en}`, 'yes']),
     ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [1, 8, 1, '']],
-    ['moving', 'factory', '공사장 움직이기', 'The site moves', 'yes'],
-    ['cardAlpha', 'shade', '카드의 진하기', 'Cards cover', 'number', [40, 100, 5, '%']],
+  ]],
+  ['backdrop', 'crane', '움직이는 배경', 'Moving background', [
+    ['moving', 'play', '배경 보이기', 'Show the moving background', 'yes'],
+    ['siteKind', 'factory', '배경 종류', 'Background', 'pick', SITES.map(([id, , ko, en]) => [id, ko, en])],
+    ['siteRate', 'wave', '움직이는 속도 (0은 멈춤)', 'Speed (0: stands still)', 'number', [0, 100, 5, '%']],
+    ['siteClear', 'shade', '배경 투명도', 'Transparency of the background', 'number', [0, 100, 5, '%']],
+    ['cardClear', 'layers', '카드 투명도', 'Transparency of the cards', 'number', [0, 100, 5, '%']],
+    ['siteRandom', 'swap', '시작할 때마다 랜덤 선택', 'A random one at every start', 'yes'],
+    ['siteAuto', 'sync', '자동 변경', 'Change by itself', 'yes'],
+    ['siteEvery', 'clock', '자동 변경 주기', 'Change every', 'number', [5, 600, 5, L('초', 's')]],
+    ['siteLight', 'sun', '빛', 'Light', 'pick', LIGHTS.map(([id, , ko, en]) => [id, ko, en])],
+    ['siteView', 'eye', '보는 곳', 'Seen from', 'pick', PLACES.map(([id, , ko, en]) => [id, ko, en])],
   ]],
   ['look', 'palette', '모양', 'Appearance', [
     ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
@@ -147,6 +157,7 @@ export async function settings(app, first = 'general') {
       const rows = all.find((t) => t[0] === tab)[4];
       for (const k of rows ? rows.map((x) => x[0].split('.')[0]) : tab === 'keys' ? ['keys'] : ['models', 'model']) patch[k] = structuredClone(FIRST[k]);
       at = 0;
+      box.edited = true;
       box.redraw();
       return false;
     },
@@ -178,6 +189,7 @@ export async function settings(app, first = 'general') {
         if (!t) return;
         const d = t.dataset;
         if (d.tab) { tab = d.tab; draw(); }
+        if (d.lang || d.del || 'more' in d) box.edited = true;
         if (d.lang) { patch.language = d.lang; draw(); }
         if (d.at) { at = Number(d.at); draw(); }
         if ('more' in d) { const x = ai.SERVICES[patch.models.length % ai.SERVICES.length]; patch.models.push({ id: `m${Date.now().toString(36)}`, kind: x.id, name: x.id === 'compatible' ? L('내 서버', 'My server') : x.name, url: x.url, key: '', model: x.model }); at = patch.models.length - 1; draw(); }

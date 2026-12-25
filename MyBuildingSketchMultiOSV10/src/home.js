@@ -6,7 +6,6 @@ import { icon } from './icons.js';
 import { esc, $, button, showMenu, say } from './ui.js';
 import { ready } from './settings.js';
 import { board } from './board.js';
-import { lessons } from './tutorial.js';
 import * as keepsake from './keepsake.js';
 import * as desk from './desktop.js';
 
@@ -41,11 +40,11 @@ const TIPS = () => [
 /** Cards that can be left out: setting, icon, words. */
 export const CARDS = [
   ['homeQuick', 'spot', '바로 가기', 'Shortcuts'], ['homeRecent', 'recent', '최근 항목', 'Recent'], ['homeMake', 'file', '새 건물', 'New building'],
-  ['homeAi', 'ai', 'AI로 설계', 'Design with AI'], ['homeLearn', 'learn', '따라 하며 배우기', 'Learn step by step'], ['homeExamples', 'sample', '예제 건물', 'Example buildings'], ['homeSite', 'crane', '움직이는 배경', 'Moving background'],
+  ['homeAi', 'ai', 'AI로 설계', 'Design with AI'], ['homeExamples', 'sample', '예제 건물', 'Example buildings'], ['homeSite', 'crane', '움직이는 배경', 'Moving background'],
 ];
 
 const GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2v2h-2V2zM14 7v2h-2V7zM14 12v2h-2v-2zM9 7v2H7V7zM9 12v2H7v-2zM4 12v2H2v-2z"/></svg>';
-const MOVE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>';
+const MOVE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16M4 9.8h16M4 14.2h16M4 18.5h16"/></svg>';
 const card = (id, span, g, title, body, extra = '') => `<section class="card" data-card="${id}" data-span="${span}"><div class="inner"><h2><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button>${icon(g)}<span>${title}</span>${extra}</h2>${body}</div><span class="grip-size" data-size title="${L('끌어서 크기 바꾸기, 두 번 누르면 내용에 맞춤', 'Drag to resize, double-click to fit')}">${GRIP}</span></section>`;
 const tile = (act, g, title, words, off = false) => `<button type="button" class="tile" data-act="${act}" title="${esc(`${title} · ${words}`)}" ${off ? 'disabled' : ''}>${icon(g)}<b>${esc(title)}</b><small>${esc(words)}</small></button>`;
 const day = (t) => new Date(t).toLocaleDateString(lang() === 'ko' ? 'ko-KR' : 'en-GB');
@@ -75,8 +74,6 @@ function wish(app) {
   const m = app.model;
   return `<textarea data-home-wish rows="3" placeholder="${L('예: 바다를 보는 8층 리조트 호텔, 지하 주차장', 'For example: an 8-storey resort hotel by the sea, parking below')}" aria-label="${L('원하는 건물', 'The building you want')}"></textarea><div class="wishes">${WISHES().map((w) => `<button type="button" data-home-say title="${esc(w)}">${icon('spot')}<span>${esc(w)}</span></button>`).join('')}</div><div class="foot"><small>${icon(m ? 'brain' : 'home')}<span>${m ? esc(`${m.name} · ${m.model}`) : L('내장 규칙으로 만듭니다', 'Made by built-in rules')}</span></small>${button('wish', 'ai', L('만들기', 'Create'), { cls: 'primary' })}</div>`;
 }
-const learn = (app) => `<div class="lessons">${lessons().map((t, i) => `<button type="button" class="lesson ${app.s.lessons.includes(i) ? 'done' : ''}" data-act="lesson-${i}" title="${esc(t)}"><img src="./doc/images/${lang()}/lesson${i + 1}.webp" alt="" loading="lazy" draggable="false"><b><i>${i + 1}</i><span>${esc(t)}</span>${app.s.lessons.includes(i) ? icon('check') : ''}</b></button>`).join('')}</div>`;
-
 function examples(app) {
   const all = app.lib.samples;
   // Rows of nearly the same length: 7 become 4 and 3, not 5 and 2.
@@ -86,13 +83,19 @@ function examples(app) {
   return `<div class="filters">${chip('', 'sample', L('전체', 'All'), all.length)}${kinds.map((k) => chip(k, KINDS[k][0], L(k, KINDS[k][1]), all.filter((s) => s.group === k).length)).join('')}<label class="finder">${icon('search')}<input type="search" data-home-find placeholder="${L('예제 찾기', 'Find an example')}" aria-label="${L('예제 찾기', 'Find an example')}" spellcheck="false"></label></div>${kinds.map((k) => { const own = all.filter((s) => s.group === k); return `<div class="kind" data-kind="${k}"><h3>${icon(KINDS[k][0])}<span>${L(k, KINDS[k][1])}</span><small>${own.length}</small></h3><div class="samples" style="--per:${per(own.length)}">${own.map((s) => `<button type="button" class="sample" data-sample="${s.id}" title="${esc(nameOf(s))}">${app.picturesOf(s)}<b>${esc(nameOf(s))}</b><small>${L(`${s.floors}층 · ${s.wings}개 동`, `${s.floors} ${s.floors > 1 ? 'storeys' : 'storey'} · ${s.wings} parts`)}</small></button>`).join('')}</div></div>`; }).join('')}<p class="none" hidden>${L('맞는 예제가 없습니다.', 'No example fits.')}</p>`;
 }
 
-const LIGHTS = [['theme', 'palette', '테마 따라', 'As the theme'], ['day', 'sun', '낮', 'Day'], ['dusk', 'roof', '저녁', 'Dusk'], ['night', 'moon', '밤', 'Night']];
-const PLACES = [['far', 'site', '멀리', 'Far'], ['near', 'crane', '가까이', 'Near'], ['above', 'floor', '위에서', 'Above'], ['street', 'walk', '길에서', 'Street']];
-function behind({ s }) {
-  const seg = (key, list) => `<span class="seg">${list.map(([id, g, ko, en]) => `<button type="button" class="btn ${s[key] === id ? 'on' : ''}" data-home-set="${key}" data-to="${id}" aria-pressed="${s[key] === id}">${icon(g)}<span>${L(ko, en)}</span></button>`).join('')}</span>`;
-  const row = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
-  const num = (key, a, b, step, ko, en) => `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="%" aria-label="${L(ko, en)}">`;
-  return `<div class="behind">${row('play', '공사장 움직이기', 'The site moves', `<input type="checkbox" class="switch" data-home-check="moving" ${s.moving ? 'checked' : ''} aria-label="${L('공사장 움직이기', 'The site moves')}">`)}${row('clock', '움직이는 빠르기', 'Speed', num('siteSpeed', 20, 400, 20, '움직이는 빠르기', 'Speed'))}${row('shade', '카드의 진하기', 'Cards cover', num('cardAlpha', 40, 100, 5, '카드의 진하기', 'Cards cover'))}${row('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${row('camera', '보는 곳', 'Seen from', seg('siteView', PLACES))}${row('swap', '다른 장면', 'Another scene', button('scene', 'reset', L('바꾸기', 'Change')))}</div>`;
+/** The two moving backgrounds, their light and the place they are seen from: id, icon, names. */
+export const SITES = [['tower', 'crane', '타워 공사장', 'Tower site'], ['village', 'home', '목조 주택 마을', 'Timber village']];
+export const LIGHTS = [['theme', 'palette', '테마 따라', 'As the theme'], ['day', 'sun', '낮', 'Day'], ['dusk', 'roof', '저녁', 'Dusk'], ['night', 'moon', '밤', 'Night']];
+export const PLACES = [['far', 'site', '멀리', 'Far'], ['near', 'search', '가까이', 'Near'], ['above', 'floor', '위에서', 'Above'], ['street', 'walk', '길에서', 'Street']];
+function behind(app) {
+  const { s } = app;
+  const seg = (key, list, now = s[key]) => `<span class="seg" style="--n:${list.length}">${list.map(([id, g, ko, en]) => `<button type="button" class="btn ${now === id ? 'on' : ''}" data-home-set="${key}" data-to="${id}" aria-pressed="${now === id}">${icon(g)}<span>${L(ko, en)}</span></button>`).join('')}</span>`;
+  const line = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
+  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
+  const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
+  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}
+    ${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}${line('camera', '다른 장면', 'Another scene', button('scene', 'reset', L('바꾸기', 'Change')))}
+    ${line('factory', '배경 종류', 'Background', seg('siteKind', SITES, app.siteNow ?? s.siteKind))}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
 }
 
 const row = (act, off, g, b, words, when, tip) => `<div class="was"><button type="button" data-act="${act}" title="${esc(tip)}">${icon(g)}<b>${esc(b)}</b><small>${esc(words)}</small><small>${when}</small></button><button type="button" class="btn bare" data-act="${off}" title="${L('목록에서 빼기', 'Take off the list')}" aria-label="${L('목록에서 빼기', 'Take off the list')}">${icon('close')}</button></div>`;
@@ -116,18 +119,17 @@ export function draw(app) {
   app.kindShown ??= '';
   app.tip ??= Math.floor(Math.random() * TIPS().length);
   const [tg, tip] = TIPS()[app.tip % TIPS().length];
-  const hero = `<section class="card hero" data-card="hero" data-span="3"><div class="inner"><div class="glass"><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button><img src="./assets/icon.svg" alt=""><div><h1>MyBuildingSketch <small>v${app.version}</small></h1><p>${L('건물을 그리면, 도면과 물량이 따라옵니다.', 'Draw the building. Drawings and quantities follow.')}</p></div><div class="row">${button('new', 'file', L('새 건물', 'New building'), { cls: 'primary' })}${button('tutorial', 'learn', L('튜토리얼 시작', 'Start the tutorial'))}${button('guide', 'guide', L('사용 설명서', 'User’s guide'))}${button('lessons', 'lesson', L('튜토리얼 문서', 'Tutorial document'))}</div></div></div></section>`;
+  const hero = `<section class="card hero" data-card="hero" data-span="3"><div class="inner"><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button><img src="./assets/icon.svg" alt=""><div class="who"><h1>MyBuildingSketch <small>v${app.version}</small></h1><p>${L('건물을 그리면, 도면과 물량이 따라옵니다.', 'Draw the building. Drawings and quantities follow.')}</p></div><div class="row">${button('new', 'file', L('새 건물', 'New building'), { cls: 'primary' })}${button('tutorial', 'learn', L('튜토리얼 시작', 'Start the tutorial'))}${button('guide', 'guide', L('사용 설명서', 'User’s guide'))}${button('lessons', 'lesson', L('튜토리얼 문서', 'Tutorial document'))}</div></div></section>`;
   const parts = {
     homeQuick: () => card('quick', 2, 'spot', L('바로 가기', 'Shortcuts'), quick(app)),
     homeRecent: () => card('recent', 1, 'recent', L('최근 항목', 'Recent'), '<div class="lately" data-lately></div>'),
     homeMake: () => card('make', 2, 'file', L('새 건물', 'New building'), make(), `<small>${TEMPLATES.length}</small>`),
     homeAi: () => card('ai', 1, 'ai', L('AI로 설계', 'Design with AI'), wish(app)),
-    homeLearn: () => card('learn', 3, 'learn', L('따라 하며 배우기', 'Learn step by step'), learn(app), `<small>${s.lessons.length} / ${lessons().length}</small>`),
     homeExamples: () => card('examples', 3, 'sample', L('예제 건물', 'Example buildings'), examples(app), `<small>${app.lib.samples.length}</small>`),
     homeSite: () => card('site', 3, 'crane', L('움직이는 배경', 'Moving background'), behind(app)),
   };
   const lost = app.lost;
-  host.style.setProperty('--card', `${s.cardAlpha}%`);
+  host.style.setProperty('--card', `${100 - s.cardClear}%`);
   host.innerHTML = `<div class="top"><label class="btn check"><input type="checkbox" data-home-start ${s.start === 'home' ? 'checked' : ''}><span>${L('시작할 때 이 화면 보기', 'Show this page at the start')}</span></label><span class="grow"></span>${button('settings-home', 'gear', L('시작 화면 설정', 'Start page settings'))}${button('tidy', 'grid', L('자동 정렬', 'Tidy the cards'))}</div>
     ${lost ? `<section class="notice1 lost">${icon('autosave')}<span><b>${L('저장하지 않은 작업이 남아 있습니다', 'There is work that was not saved')}</b> ${esc(lost.name || L('이름 없음', 'Untitled'))} · ${new Date(lost.time).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')}</span>${button('recover', 'recent', L('이어서 하기', 'Go on with it'), { cls: 'primary' })}${button('forget', 'trash', L('버리기', 'Throw it away'))}</section>` : ''}
     ${!s.homeTips ? '' : s.tutorialDone ? `<section class="notice1">${icon(tg)}<span>${esc(tip)}</span>${button('nexttip', 'swap', L('다음 팁', 'Next tip'))}</section>` : `<section class="notice1">${icon('learn')}<span>${L('처음이세요? 작은 집을 열 단계로 지으며 배웁니다. 막히면 프로그램이 대신 해 줍니다.', 'New here? Build a small house in ten steps. If you get stuck the program does the step for you.')}</span>${button('tutorial', 'play', L('시작하기', 'Begin'))}</section>`}
@@ -157,8 +159,25 @@ function sift(app) {
   $('#start .none').hidden = n > 0;
 }
 
-/** The site as the settings have it. */
-export const dressSite = (app) => app.site?.set({ speed: app.s.siteSpeed / 100, view: app.s.siteView, light: app.s.siteLight });
+let turning = 0;
+const others = (list, now) => { const l = list.map((x) => x[0]).filter((x) => x !== now); return l[Math.floor(Math.random() * l.length)]; };
+/** Shows one of the two backgrounds and marks its button. */
+function showKind(app, kind) {
+  app.siteNow = kind;
+  app.site?.change(kind, app.site.on);
+  for (const b of document.querySelectorAll('[data-home-set=siteKind]')) { const on = b.dataset.to === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+}
+/** The background as the settings have it. Which one: a random one at the start if so wished, then what
+ *  was chosen last; with `siteAuto` the other one takes its place every so many seconds. */
+export function dressSite(app) {
+  const { s } = app;
+  $('#start')?.style.setProperty('--card', `${100 - s.cardClear}%`);
+  if (!app.site) return;
+  app.site.set({ speed: s.siteRate / 50, clear: s.siteClear / 100, view: s.siteView, light: s.siteLight });
+  if (app.siteAsked !== s.siteKind) { const first = app.siteAsked === undefined; app.siteAsked = s.siteKind; showKind(app, first && s.siteRandom ? SITES[Math.floor(Math.random() * SITES.length)][0] : s.siteKind); }
+  clearInterval(turning);
+  if (s.siteAuto && s.moving) turning = setInterval(() => { if (app.view === 'start' && !document.hidden) showKind(app, others(SITES, app.siteNow)); }, s.siteEvery * 1000);
+}
 
 export function wire(app) {
   const root = $('#app');
@@ -168,15 +187,15 @@ export function wire(app) {
     if (!d) return;
     if ('homeKind' in d) { app.kindShown = d.homeKind; sift(app); }
     else if ('homeSay' in d) { const t = $('[data-home-wish]'); t.value = e.target.closest('button').title; t.focus(); }
-    else { app.keep({ [d.homeSet]: d.to }); dressSite(app); again('site', behind(app)); }
+    else { app.keep({ [d.homeSet]: d.to }); if (d.homeSet === 'siteKind') { app.siteAsked = d.to; showKind(app, d.to); } dressSite(app); again('site', behind(app)); }
   });
   root.addEventListener('input', (e) => { if ('homeFind' in e.target.dataset) sift(app); });
   root.addEventListener('change', (e) => {
     const t = e.target;
     const d = t.dataset;
     if ('homeStart' in d) app.keep({ start: t.checked ? 'home' : 'last' });
-    else if (d.homeCheck) { app.keep({ [d.homeCheck]: t.checked }); app.showSite(); }
-    else if (d.homeNumber) { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))); t.value = v; app.keep({ [d.homeNumber]: v }); $('#start').style.setProperty('--card', `${app.s.cardAlpha}%`); dressSite(app); }
+    else if (d.homeCheck) { app.keep({ [d.homeCheck]: t.checked }); app.showSite(); dressSite(app); }
+    else if (d.homeNumber) { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))); t.value = v; app.keep({ [d.homeNumber]: v }); dressSite(app); }
   });
   root.addEventListener('keydown', (e) => { if ('homeWish' in e.target.dataset && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); app.run('wish'); } });
 }
@@ -194,8 +213,7 @@ export const COMMANDS = {
   nexttip(app) { app.tip++; draw(app); },
   wish(app) { const w = $('[data-home-wish]').value.trim(); app.design(w); },
   scene(app) {
-    const other = (list, now) => { const l = list.map((x) => x[0]).filter((x) => x !== now); return l[Math.floor(Math.random() * l.length)]; };
-    app.keep({ siteLight: other(LIGHTS, app.s.siteLight), siteView: other(PLACES, app.s.siteView) });
+    app.keep({ siteLight: others(LIGHTS, app.s.siteLight), siteView: others(PLACES, app.s.siteView) });
     dressSite(app);
     $('[data-card=site] .behind').outerHTML = behind(app);
   },
@@ -211,5 +229,4 @@ export const COMMANDS = {
     if (app.s.sizing) app.review.strengthen(true);
     say(app.state.name);
   },
-  lesson(app, i) { app.teach(Number(i)); },
 };

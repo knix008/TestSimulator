@@ -42,20 +42,29 @@ export function dialog({ id, icon: glyph, title, body, buttons = [['ok', 'check'
     const box = back.firstChild;
     const before = document.activeElement;
     const close = (r = '') => { if (!back.isConnected) return; back.remove(); before?.focus?.(); done(r); };
+    const main = buttons.find((b) => b[3]);
+    // The x and Esc would lose what was entered: a window with something to save asks first.
+    const leave = async () => {
+      if (!box.edited || main?.[0] !== 'ok' || buttons.length < 2) { close(); return; }
+      const r = await keepIt(L('바꾼 내용을 저장할까요?', 'Save the changes?'), L(`‘${title}’ 창에서 바꾼 내용이 아직 저장되지 않았습니다.`, `What you changed under ${title} is not saved yet.`));
+      if (r === 'save') hit('ok'); else if (r === 'drop') close();
+    };
     const hit = async (b) => { if ((await press?.(b, box, close)) !== false) close(b); };
-    back.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (e.target.closest('[data-x]')) close(); else if (b) hit(b.dataset.b); });
+    back.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (e.target.closest('[data-x]')) leave(); else if (b) hit(b.dataset.b); else if (e.target.closest('[data-plus], .tail .btn')) box.edited = true; });
+    for (const kind of ['input', 'change']) box.addEventListener(kind, (e) => { if (e.target.type !== 'search') box.edited = true; });
     back.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Escape') close();
-      const main = buttons.find((b) => b[3]);
+      if (e.key === 'Escape') leave();
       if (e.key === 'Enter' && main && !/TEXTAREA|BUTTON|SELECT/.test(e.target.tagName) && !e.isComposing) { e.preventDefault(); hit(main[0]); }
     });
     mount?.(box, close);
-    ($('[autofocus]', box) ?? $('.body input, .body select, .body textarea', box) ?? $('footer .primary', box) ?? box).focus();
+    ($('[autofocus]', box) ?? $('.body input:not([type=checkbox]), .body select, .body textarea', box) ?? $('footer .primary', box) ?? box).focus();
   });
 }
 export const dialogOpen = () => Boolean($('.shade'));
 export const confirm = (title, text, yes) => dialog({ id: 'confirm', icon: 'info', title, width: 430, body: `<p>${esc(text)}</p>`, buttons: [['no', 'close', L('취소', 'Cancel')], ['yes', 'check', yes, true]] }).then((r) => r === 'yes');
+/** Something is not saved: 'save', 'drop' or '' to go back to it. */
+export const keepIt = (title, text) => dialog({ id: 'unsaved', icon: 'save', title, width: 470, body: `<p>${esc(text)}</p>`, buttons: [['', 'back', L('취소', 'Cancel')], ['drop', 'trash', L('저장 안 함', 'Don’t save')], ['save', 'save', L('저장', 'Save'), true]] });
 
 let timer = 0;
 let stay = 3;

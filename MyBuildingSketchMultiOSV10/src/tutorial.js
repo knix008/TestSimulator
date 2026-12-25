@@ -37,16 +37,19 @@ const STEPS = () => [
   { act: 'schedule', title: L('일람표와 문제', 'Schedules and problems'), text: L('아래 패널의 ‘일람표’에서 문, 창, 재료 물량을 봅니다. 모델에서 바로 세므로 언제나 맞습니다. ‘문제’는 잘못된 곳을 찾아 줍니다.', 'Schedules in the lower panel count doors, windows and materials straight from the model. Problems lists what is wrong.'), done: (app) => app.s.bottom && app.bottom === 'schedule', make: (app) => app.run('schedule') },
 ];
 
-export const lessons = () => STEPS().map((s) => s.title);
+export const lessons = () => STEPS().map(({ title, text }) => ({ title, text }));
 
 export class Tutorial {
   constructor(app) { this.app = app; this.at = -1; this.box = null; }
   get running() { return this.at >= 0; }
   /** Begins at a step; what the earlier ones would have made is there already. */
-  start(from = 0) {
-    STEPS().slice(0, from).forEach((s) => { if (!s.act?.startsWith('view') && s.act !== 'schedule') s.make(this.app); });
-    if (from) this.app.changed();
-    this.at = from;
+  start(from = 0) { this.go(from); }
+  /** Shows another step. What the steps before it would have made is made, if it is missing. */
+  go(to) {
+    const missing = STEPS().slice(0, to).filter((s) => !s.act?.startsWith('view') && s.act !== 'schedule' && !s.done(this.app));
+    for (const s of missing) s.make(this.app);
+    this.at = to;
+    if (missing.length) this.app.changed();
     this.show();
   }
   stop() { this.at = -1; this.box?.remove(); this.box = null; document.querySelectorAll('.hint').forEach((e) => e.classList.remove('hint')); }
@@ -59,9 +62,9 @@ export class Tutorial {
     this.box?.remove();
     this.box = document.createElement('aside');
     this.box.id = 'tutorial';
-    this.box.innerHTML = `<header>${icon('learn')}<b>${this.at + 1} / ${all.length} · ${esc(s.title)}</b><button type="button" class="btn bare" data-t="stop" aria-label="${L('튜토리얼 끝내기', 'End tutorial')}">${icon('close')}</button></header><p>${esc(s.text)}</p><progress max="${all.length}" value="${this.at + 1}"></progress><footer><button type="button" class="btn" data-t="make">${icon('ai')}<span>${L('대신 해 주기', 'Do it for me')}</span></button><button type="button" class="btn primary" data-t="next">${icon('next')}<span>${this.at + 1 === all.length ? L('마치기', 'Finish') : L('다음', 'Next')}</span></button></footer>`;
+    this.box.innerHTML = `<header>${icon('learn')}<b>${this.at + 1} / ${all.length} · ${esc(s.title)}</b><button type="button" class="btn bare" data-t="stop" aria-label="${L('튜토리얼 끝내기', 'End tutorial')}">${icon('close')}</button></header><p>${esc(s.text)}</p><nav class="steps">${all.map((x, i) => `<button type="button" class="${i === this.at ? 'on' : ''} ${this.app.s.lessons.includes(i) ? 'done' : ''}" data-step="${i}" title="${i + 1}. ${esc(x.title)}">${i + 1}</button>`).join('')}</nav><footer><button type="button" class="btn" data-t="make">${icon('ai')}<span>${L('대신 해 주기', 'Do it for me')}</span></button><button type="button" class="btn primary" data-t="next">${icon('next')}<span>${this.at + 1 === all.length ? L('마치기', 'Finish') : L('다음', 'Next')}</span></button></footer>`;
     document.body.append(this.box);
-    this.box.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) this[b.dataset.t](); };
+    this.box.onclick = (e) => { const [b, s] = [e.target.closest('[data-t]'), e.target.closest('[data-step]')]; if (b) this[b.dataset.t](); else if (s) this.go(Number(s.dataset.step)); };
     document.querySelectorAll('.hint').forEach((e) => e.classList.remove('hint'));
     const target = s.tool ? `[data-act="tool-${s.tool}"]` : s.act ? `[data-act="${s.act}"]` : '[data-act="tab-library"]';
     document.querySelector(target)?.classList.add('hint');

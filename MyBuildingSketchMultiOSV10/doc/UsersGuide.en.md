@@ -79,11 +79,14 @@ The start page is a board of cards. The first one leads to a new building, the t
 | Recent | the latest files and their folders. In a browser the buildings themselves are kept |
 | New building | an empty one, and eleven to start from: houses, an office, a school, a hotel, a factory and more |
 | Design with AI | write what you want and press `Create` |
-| Learn step by step | the ten steps of the tutorial. Begin with any of them; finished ones are marked |
 | Example buildings | 65 examples. Narrow them by kind or find one by name |
-| Moving background | the light on the building site (day, dusk, night), where it is seen from, its speed, how solid the cards are |
+| Moving background | two backgrounds (a tower site, a timber village), speed and transparency, a random or changing one, the light, where it is seen from |
 
-Drag the arrows at the top left of a card to move it, and its lower right corner to resize it. A double click on the corner fits the card to what it holds, and **Tidy the cards** puts all of them back. **Start page settings** decides which cards are shown.
+Drag the four lines at the top left of a card to move it, and its lower right corner to resize it. A double click on the corner fits the card to what it holds, and **Tidy the cards** puts all of them back. **Start page settings** decides which cards are shown.
+
+![Moving background](images/en/backdrop.webp)
+
+Speed and transparency go from 0 to 100. At speed 0 the picture stands still, and at transparency 100 the background is gone. With **Random at start** the program begins with either background, and with **Change by itself** they take turns after the number of seconds you set.
 
 **Home** beside the program's name brings you back here at any time, and your work stays. An example can be changed freely; the original stays as it is. The same buildings lie as `.mbs` files in the `samples` folder.
 
@@ -371,7 +374,8 @@ RVT and RFA are closed formats and cannot be opened. Export an IFC file from the
 | Tab | Holds |
 |---|---|
 | General | language, asking before deleting, how often to keep a copy for recovery |
-| Start page | what to do at the start, which cards to show, how many recent files, the moving background |
+| Start page | what to do at the start, which cards to show, how many recent files |
+| Moving background | which one, speed and transparency, a random one at every start, changing by itself and how often, the light, where it is seen from |
 | Appearance | theme, font and its size, status bar, panel sizes |
 | Drawing | grid step, snapping, rulers, grid and scale, wheel speed and direction, line weight, text size in drawings |
 | 3D view | way to show it, shadows, sky, sharpness, angle of view, turning speed |
@@ -416,4 +420,4 @@ mbs generate "a five-storey brick school" school.mbs
 - No rooms are found: walls whose ends do not meet leave the space open. Join them with **Trim** or draw a **Room line**.
 - A large building is slow: choose a 3D style without lines under `View`, or show **This level only** in the project panel.
 - The program stopped suddenly: the start page shows the work that was not saved. Go on with it or throw it away.
-- Closing with unsaved work: the program asks first.
+- Closing with unsaved work: the program asks first. Choose **Save**, **Don’t save** or **Cancel**. Windows in which you change values, such as the settings, ask the same when they are closed.

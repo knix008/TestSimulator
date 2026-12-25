@@ -53,6 +53,11 @@ const checks = {
     const r = await fetch(`${list.at(-1)}/live/r1/open`, { method: 'POST', body: JSON.stringify({ key: 'secret', id: 'a', name: 'a', text: JSON.stringify(await disk()) }) }); must((await r.json()).rev === 1, 'no room');
     must((await invoke('host_rooms')).at(-1) === list.at(-1), 'a second server');
   },
+  'closing with changes asks whether to save': async () => {
+    const { ask } = await import('/src/engine.js'); app.do(() => ask('info', { name: '닫기 시험' })); must(!app.saved, 'not seen as changed');
+    await app.run('win-close'); await until(() => q('[data-dialog=unsaved]'), 'does not ask'); must(q('[data-dialog=unsaved]').querySelectorAll('footer .btn').length === 3, 'not three answers'); q('[data-dialog=unsaved] [data-b=""]').click(); await wait(300); must(await own.isVisible() && !app.saved, 'closed all the same');
+    await own.close(); await until(() => q('[data-dialog=unsaved]'), 'does not ask again'); q('[data-dialog=unsaved] [data-x]').click(); await wait(100); app.saved = true;
+  },
   'about tells the build': async () => {
     await app.run('about'); await until(() => q('[data-dialog=about]'), 'no window'); must(/Tauri 2/.test(q('[data-dialog=about]').textContent), 'no build'); q('[data-dialog=about] [data-x]').click();
   },

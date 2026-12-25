@@ -2,7 +2,7 @@
 import { start, ask, bytes } from './engine.js';
 import { L, setLanguage, lang, nameOf, column, problem } from './i18n.js';
 import { icon } from './icons.js';
-import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, say, form, notice } from './ui.js';
+import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, keepIt, say, form, notice } from './ui.js';
 import { THEMES, CUSTOM, applyTheme, applyFont, resolveTheme, themeName, nextThemeId } from './themes.js';
 import { switchFlag } from './flags.js';
 import { TOOLS, COMMANDS, TABS, NOTES, KIND, toolsOf, toolName, keyOf } from './tools.js';
@@ -14,7 +14,7 @@ import { Keepsake, last, drop, remember } from './keepsake.js';
 import * as extra from './extra.js';
 import { View3D } from './view3d.js';
 import { Drawing, bulge } from './plan.js';
-import { Tutorial, useSave } from './tutorial.js';
+import { Tutorial, useSave, lessons } from './tutorial.js';
 import * as ai from './ai.js';
 import * as forms from './forms.js';
 import * as docs from './documents.js';
@@ -87,6 +87,7 @@ class App {
   /** Settings that were just saved take effect. */
   applied(tongue) {
     this.theme();
+    home.dressSite(this);
     this.options();
     notice(this.s.notice);
     this.review.shown = new Set(this.s.shown);
@@ -593,7 +594,11 @@ class App {
       if (!(await confirm(L('함께 작업', 'Working together'), L('방에서 나갑니다. 건물은 서버에 남아 있습니다. 계속할까요?', 'This leaves the room. The building stays on the server. Continue?'), L('나가기', 'Leave')))) return false;
       live.stop(this);
     }
-    return this.saved || confirm(L('저장하지 않은 변경', 'Unsaved changes'), L('저장하지 않은 내용이 사라집니다. 계속할까요?', 'What was not saved will be lost. Continue?'), L('계속', 'Continue'));
+    if (this.saved) return true;
+    const name = this.state.name || L('이름 없음', 'Untitled');
+    const r = await keepIt(L('변경 내용을 저장할까요?', 'Save the changes?'), L(`‘${name}’에 저장하지 않은 변경이 있습니다. 저장하지 않으면 사라집니다.`, `${name} has changes that are not saved. They are lost if you do not save them.`));
+    if (r === 'save') { await this.keepFile(); return this.saved; }
+    return r === 'drop';
   }
   async sample(id) {
     if (!(await this.leave())) return;
@@ -662,7 +667,7 @@ class App {
     const need = () => { if (!ids.length) say(L('먼저 부재를 고르세요.', 'Choose an element first.'), true); return ids.length > 0; };
     switch (a) {
       case 'home': this.home(); break;
-      case 'recent': case 'unrecent': case 'folder': case 'continue': case 'tidy': case 'nexttip': case 'wish': case 'scene': case 'template': case 'lesson': home.COMMANDS[a](this, rest); break;
+      case 'recent': case 'unrecent': case 'folder': case 'continue': case 'tidy': case 'nexttip': case 'wish': case 'scene': case 'template': home.COMMANDS[a](this, rest); break;
       case 'menu': this.menu(rest); break;
       case 'new': if (await this.leave()) { const n = this.s; const info = Object.fromEntries([['author', n.author], ['client', n.client], ['place', n.place], ['units', n.units]].filter(([k, v]) => v && v !== { place: 'seoul', units: 'mm' }[k])); ask('new', { name: L('새 건물', 'New building'), storeys: n.storeys, storey: n.storey, info }); this.opened(n.view); } break;
       case 'open': this.open(); break;
@@ -890,9 +895,21 @@ class App {
   /** An example as it stands and, under the pointer, while it is being built (made by `cargo xtask samples`). */
   picturesOf(s) { return `<span class="shots"><img src="./samples/pictures/${s.id}.webp" alt="" loading="lazy" width="560" height="250"><img src="./samples/pictures/${s.id}-frame.webp" alt="" loading="lazy" width="560" height="250"></span>`; }
 
+  /** Offers the tutorial: its ten steps to look through, to begin with any of them. */
   async welcome() {
-    const r = await dialog({ id: 'welcome', icon: 'learn', title: L('처음이신가요?', 'New here?'), width: 520, body: `<p>${L('작은 집을 열 단계로 지으며 벽, 문, 실, 가구, 지붕, 3D, 일람표를 배웁니다. 막히면 프로그램이 대신 해 줍니다.', 'Build a small house in ten steps and learn walls, doors, rooms, furniture, roofs, 3D and schedules. If you get stuck the program does the step for you.')}</p><label class="check"><input type="checkbox" data-again checked><span>${L('시작할 때 다시 보기', 'Show this at the start')}</span></label>`, buttons: [['later', 'close', L('나중에', 'Later')], ['go', 'learn', L('튜토리얼 시작', 'Start the tutorial'), true]], press: (b, box) => { this.keep({ tutorial: $('[data-again]', box).checked }); } });
-    if (r === 'go') this.teach();
+    const steps = lessons();
+    const done = this.s.lessons;
+    let at = Math.max(0, steps.findIndex((_, i) => !done.includes(i)));
+    const shown = () => `<img src="./doc/images/${lang()}/lesson${at + 1}.webp" alt=""><b><i>${at + 1}</i><span>${esc(steps[at].title)}</span></b><p>${esc(steps[at].text)}</p>`;
+    const r = await dialog({
+      id: 'welcome', icon: 'learn', title: L('튜토리얼', 'Tutorial'), width: 780,
+      body: `<div class="offer"><div class="offer-head"><img src="./assets/icon.svg" alt=""><div><h3>${L('튜토리얼을 시작할까요?', 'Start the tutorial?')}</h3><p>${L('작은 집을 열 단계로 직접 지으며 배웁니다. 막히면 프로그램이 대신 해 줍니다. 도움말에서 언제든 다시 시작할 수 있습니다.', 'Build a small house yourself in ten steps. If you get stuck, the program does the step for you. You can start it again from Help at any time.')}</p></div></div><div class="offer-look" data-look>${shown()}</div><div class="offer-steps">${steps.map((s, i) => `<button type="button" class="${i === at ? 'on' : ''} ${done.includes(i) ? 'done' : ''}" data-step="${i}"><i>${i + 1}</i><span>${esc(s.title)}</span>${done.includes(i) ? icon('check') : ''}</button>`).join('')}</div><label class="check"><input type="checkbox" data-again ${this.s.tutorial ? '' : 'checked'}><span>${L('다시 보지 않기', 'Don’t show this again')}</span></label></div>`,
+      buttons: [['later', 'clock', L('나중에', 'Not now')], ['look', 'sample', L('예제 둘러보기', 'See the examples')], ['go', 'play', L('튜토리얼 시작', 'Start the tutorial'), true]],
+      mount: (box) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (!b) return; at = Number(b.dataset.step); for (const o of box.querySelectorAll('[data-step]')) o.classList.toggle('on', o === b); $('[data-look]', box).innerHTML = shown(); }),
+      press: (b, box) => { this.keep({ tutorial: !$('[data-again]', box).checked }); },
+    });
+    if (r === 'go') this.teach(at);
+    if (r === 'look') $('[data-card=examples]')?.scrollIntoView({ behavior: 'smooth' });
   }
   /** From the first step, or from another one with the house as it stands by then. */
   async teach(from = 0) {

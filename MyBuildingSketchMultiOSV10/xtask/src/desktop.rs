@@ -121,23 +121,26 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
     })());
     // Unsaved work is asked about; then the program ends.
     let start = Instant::now();
-    add("closing asks about unsaved work and ends the program", start, (|| {
-        p.eval("window.__app.saved = false; window.__app.run('win-close'); return 1;")?;
-        p.wait_for("document.querySelector('[data-dialog=confirm]')", 5000)?;
-        p.eval("document.querySelector('[data-dialog=confirm] [data-b=no]').click();")?;
+    add("closing asks, saves and ends the program", start, (|| {
+        p.eval("const { ask } = await import('/src/engine.js'); window.__app.do(() => ask('info', { name: 'kept at the end' })); window.__app.run('win-close'); return 1;")?;
+        p.wait_for("document.querySelector('[data-dialog=unsaved]')", 5000)?;
+        p.eval("document.querySelector('[data-dialog=unsaved] [data-x]').click();")?;
         cdp::sleep(400);
         if app.0.try_wait()?.is_some() {
-            bail!("it closed although the answer was no");
+            bail!("it closed although nothing was chosen");
         }
         p.eval("window.__app.run('win-close'); return 1;")?;
-        p.wait_for("document.querySelector('[data-dialog=confirm]')", 5000)?;
-        let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog=confirm] [data-b=yes]').click(), 50);");
+        p.wait_for("document.querySelector('[data-dialog=unsaved]')", 5000)?;
+        let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog=unsaved] [data-b=save]').click(), 50);");
         let end = Instant::now() + Duration::from_secs(10);
         while app.0.try_wait()?.is_none() {
             if Instant::now() > end {
                 bail!("it is still running");
             }
             cdp::sleep(100);
+        }
+        if !std::fs::read_to_string(&file)?.contains("kept at the end") {
+            bail!("it ended without saving");
         }
         Ok(())
     })());

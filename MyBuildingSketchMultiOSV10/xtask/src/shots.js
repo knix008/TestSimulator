@@ -16,7 +16,7 @@ const four = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const lesson = async (n) => {
   await blank(); app.run('tutorial'); await wait(150);
   for (let i = 0; i < n; i++) { press('[data-t=make]'); await wait(60); if (i < n - 1) press('[data-t=next]'); await wait(60); }
-  app.plan.origin = [4500, 3200]; app.plan.scale = 0.052; app.plan.draw(); await wait(app.view === 'plan' ? 150 : 1200);
+  app.plan.origin = [4500, 2080]; app.plan.scale = 0.052; app.plan.draw(); await wait(app.view === 'plan' ? 150 : 1200);
 };
 const house = async () => { // the small house of the tutorial, finished
   await blank(); app.run('tutorial'); await wait(100);
@@ -28,7 +28,8 @@ const scenes = {
   examples: async () => { app.saved = true; app.home(); q('[data-card=examples]').scrollIntoView(); await wait(900); },
   window: async () => { await three('02', 'split'); app.keep({ bottom: true }); app.run('schedule'); await checked(); app.v3.look(); app.plan.fit(); await wait(700); },
   modes: async () => { await sample('02'); app.show('split'); await app.run('style-shaded'); await wait(800); press('[data-act=modes]'); await wait(300); },
-  welcome: async () => { app.saved = true; app.home(); app.run('tutorial'); await wait(200); },
+  backdrop: async () => { app.saved = true; app.home(); app.keep({ siteKind: 'village', cardClear: 25 }); app.applied(false); q('[data-card=site]').scrollIntoView({ block: 'end' }); await wait(2500); app.keep({ siteKind: 'tower', cardClear: 12 }); },
+  welcome: async () => { app.saved = true; app.keep({ tutorial: true, lessons: [] }); app.home(); app.welcome(); await wait(900); },
   lesson1: () => lesson(1), lesson2: () => lesson(2), lesson3: () => lesson(3), lesson4: () => lesson(4), lesson5: () => lesson(5),
   lesson6: () => lesson(6), lesson7: () => lesson(7), lesson8: () => lesson(8), lesson9: () => lesson(9), lesson10: () => lesson(10),
   properties: async () => { await house(); choose(first('window').id); app.show('split'); await wait(900); },

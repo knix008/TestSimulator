@@ -26,7 +26,7 @@ const tidy = (where) => {
   }
 };
 /** Says yes when unsaved work is in the way. */
-const answer = async () => { await wait(40); q('[data-dialog=confirm] [data-b=yes]')?.click(); await wait(40); };
+const answer = async () => { await wait(40); q('[data-dialog=confirm] [data-b=yes], [data-dialog=unsaved] [data-b=drop]')?.click(); await wait(40); };
 const blank = async () => { app.saved = true; app.view = 'plan'; await app.run('new'); app.plan.origin = [5000, 3500]; app.plan.scale = 0.05; app.plan.draw(); };
 const sample = async (id) => { app.saved = true; app.home(); press(`[data-sample="${id}"]`); for (let i = 0; i < 100 && app.view === 'start'; i++) await wait(50); await wait(150); };
 const tab = (id) => { if (app.tab !== id) press(`[data-act=tools-${id}]`); };

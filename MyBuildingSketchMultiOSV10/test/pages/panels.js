@@ -99,7 +99,7 @@ const checks = {
     const seen = {};
     for (const w of ['types', 'component', 'sheet', 'materials', 'globals', 'keynotes', 'combos', 'tablespec', 'scan', 'search', 'units', 'cutheight', 'splitplan', 'letters', 'array', 'settings']) {
       if (w === 'array') choose(first('wall').id); if (w === 'letters') { tab('site'); press('[data-act=tool-letters]'); click([2000, 2000]); } else app.run(w);
-      await wait(100); if (!q('.dialog')) continue; for (const t of w === 'settings' ? ['general', 'look', 'drawing', 'space', 'building'] : ['']) { if (t) press(`[data-tab=${t}]`); await wait(20); seen[w + t] = numbers(w + t); } press('.dialog [data-x]'); await wait(20);
+      await wait(100); if (!q('.dialog')) continue; for (const t of w === 'settings' ? ['general', 'backdrop', 'look', 'drawing', 'space', 'building'] : ['']) { if (t) press(`[data-tab=${t}]`); await wait(20); seen[w + t] = numbers(w + t); } press('.dialog [data-x]'); await wait(20);
     }
     key('Escape'); key('Escape'); must(Object.values(seen).filter(Boolean).length > 9, JSON.stringify(seen));
     app.run('energy'); await wait(200); must(numbers('energy') > 6, 'no fields of energy'); app.run('analysis'); await wait(100); numbers('analysis'); tab('note'); press('[data-act=tool-dim]'); await wait(20); must(numbers('options') > 0, 'no distance of the dimension'); key('Escape');

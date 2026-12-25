@@ -2,7 +2,7 @@
 
 This is for a first visit. The first part builds a house of 9 m by 7 m in ten steps. The second part gives it ground and dimensions and prints it as drawings. The last part makes a building from words.
 
-The program can lead you through the same ten steps. Press **Tutorial** on the start page or `Help → Tutorial`: a box says what to do and checks that it was done. If you are stuck, press **Do it for me**.
+The program can lead you through the same ten steps. Press **Tutorial** on the start page or `Help → Tutorial`: a box says what to do and checks that it was done. If you are stuck, press **Do it for me**. The numbers in the box take you straight to a step; the program fills in what the steps before it would have made.
 
 ![The offer of the tutorial](images/en/welcome.webp)
 
