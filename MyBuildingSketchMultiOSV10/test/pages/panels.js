@@ -37,6 +37,48 @@ const checks = {
     }
     const v = app.view; app.saved = true; app.home(); await wait(40); must(!q('#sides').offsetWidth, 'nothing to fold on the start page'); app.show(v); await wait(60); must(q('#sides').offsetWidth, 'they do not come back');
   },
+  'the tabs stand left of the Plan button and the tools above the panels': async () => {
+    await box(); app.keep({ left: true, right: true, bottom: true }); app.arrange(); await wait(30); const r = (s) => q(s).getBoundingClientRect(); const under = r('#tools').bottom; must(near(r('#tools').top, r('#bar').bottom) && near(r('#tools').width, innerWidth), 'the tools do not reach across the window');
+    must(near(r('#left').top, under) && near(r('#right').top, under) && near(r('#views').top, under), `${under}: ${r('#left').top} ${r('#right').top} ${r('#views').top}`);
+    for (const w of [2400, 1920, 1440, 1280, 1100, 920]) {
+      q('#bar').style.width = `${w}px`; app.fitBar(); const plan = r('[data-act=view-plan]'); const l = [...document.querySelectorAll('#tabs button')].map((b) => b.getBoundingClientRect());
+      must(l.length === 12 && l.every((x) => x.right <= plan.left && Math.abs(x.top - plan.top) < 4), `${w}: the tabs are not left of Plan`); for (const b of document.querySelectorAll('#bar button')) { const x = b.getBoundingClientRect(); must(x.right <= w + 1, `${w}: ${b.title || b.textContent} runs out`); }
+      if (w >= 1920) must([...document.querySelectorAll('#tabs span')].every((x) => x.offsetWidth), `${w}: a tab without its words`);
+    } q('#bar').style.width = ''; app.fitBar();
+    for (const wide of [250, 420]) { app.keep({ leftWide: wide, rightWide: 270 + wide - 250 }); app.arrange(); await wait(40); for (const t of ['arch', 'struct', 'sheet', 'edit']) { tab(t); await wait(20); tidy(`${wide} ${t}`); for (const s of ['#tools', '#tabs']) for (const c of [r(s)]) for (const b of document.querySelectorAll(`${s} button`)) { const x = b.getBoundingClientRect(); must(x.right <= c.right + 1 && x.bottom <= c.bottom + 1, `${wide} ${t}: ${b.textContent} runs out`); } } }
+    app.keep({ leftWide: 300, rightWide: 316 }); app.arrange(); tab('arch');
+  },
+  'rulers and the 5 by 5 grid are switched in the toolbar': async () => {
+    await box(); app.keep({ rulers: true, grid: true }); app.options(); app.bar(); app.show('plan'); await wait(60); const p = app.plan; const d = devicePixelRatio;
+    for (const scale of [0.0005, 0.003, 0.02, 0.05, 0.11, 0.6, 2]) { p.scale = scale; const px = p.step() * scale; must(px >= 50 && px < 260, `a square of ${px} pixels at ${scale}`); } p.scale = 0.05; p.draw();
+    const red = (x, y, w, h) => { const v = p.canvas.getContext('2d').getImageData(x * d, y * d, w * d, h * d).data; for (let i = 0; i < v.length; i += 4) if (v[i] > 190 && v[i + 1] < 90 && v[i + 2] < 90) return true; return false; };
+    const all = () => { const c = p.canvas; return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.reduce((a, b) => a + b, 0); };
+    const b = p.canvas.getBoundingClientRect(); send('pointermove', { clientX: b.left + 300, clientY: b.top + 200 }); await wait(60);
+    must(red(296, 2, 8, 19) && red(2, 196, 19, 8), 'the mouse is not marked'); must(!red(340, 2, 60, 19) && !red(2, 240, 19, 60), 'red elsewhere');
+    p.canvas.dispatchEvent(new PointerEvent('pointerleave')); await wait(60); must(!red(23, 0, 500, 20), 'the mark stays');
+    const full = all(); press('[data-act=switch-grid]'); await wait(60); const less = all(); must(!app.s.grid && less !== full && !q('[data-act=switch-grid]').classList.contains('on'), 'the grid stays');
+    press('[data-act=switch-rulers]'); await wait(60); must(!app.s.rulers && all() !== less, 'the rulers stay'); press('[data-act=switch-grid]'); press('[data-act=switch-rulers]'); await wait(60); must(app.s.grid && app.s.rulers && all() === full, 'they do not come back');
+  },
+  'kinds of the library stand in columns': async () => {
+    app.keep({ left: true, leftWide: 300 }); app.arrange(); press('[data-act=tab-library]'); await wait(40); if (!q('.kinds button')) { press('[data-shelf]'); await wait(60); }
+    const b = [...document.querySelectorAll('.kinds button')].map((x) => x.getBoundingClientRect()); must(b.length > 3, 'no kinds'); must(new Set(b.map((x) => Math.round(x.width))).size === 1 && new Set(b.map((x) => Math.round(x.height))).size === 1, 'different sizes');
+    const p = [...document.querySelectorAll('.pieces .piece')].map((x) => Math.round(x.getBoundingClientRect().left)); must([...new Set(b.map((x) => Math.round(x.left)))].join() === [...new Set(p)].join(), 'not in the columns of the pieces'); for (const wide of [250, 300, 430]) {
+      app.keep({ leftWide: wide }); app.arrange(); const ids = [...document.querySelectorAll('[data-shelf]')].map((x) => x.dataset.shelf); must(ids.length > 30, `${ids.length} groups`);
+      for (const id of ids) {
+        const s = `[data-shelf="${id}"]`; if (q(s).getAttribute('aria-expanded') !== 'true') { press(s); await wait(5); }
+        const k = q(s).nextElementSibling; const g = k?.matches('.kinds') ? k.nextElementSibling : k; const at = (box, sel) => [...(box?.querySelectorAll(sel) ?? [])].map((x) => x.getBoundingClientRect()); const [bs, ps] = [k?.matches('.kinds') ? at(k, 'button') : [], at(g, '.piece')];
+        for (const [name, l] of [['kinds', bs], ['pieces', ps]]) { if (!l.length) continue; const n = new Set(l.map((x) => Math.round(x.left))).size; must(l.every((x, i) => near(x.width, l[0].width) && near(x.height, l[0].height) && near(x.left, l[i % n].left) && near(x.top, l[i - (i % n)].top)), `${wide} ${id}: ${name} out of line`); }
+        if (q(s).getAttribute('aria-expanded') === 'true') { press(s); await wait(5); }
+      }
+    }
+    app.keep({ leftWide: 300 }); app.arrange(); press('[data-act=tab-browser]');
+  },
+  'version and home button stand beside the name': async () => {
+    await box(); app.saved = true; const [name, home, menu] = ['.logo', '.home-button', '#menus'].map((s) => q(s).getBoundingClientRect());
+    must(/v\d+\.\d+\.\d+$/.test(q('.logo').textContent), q('.logo').textContent); must(name.right <= home.left && home.right <= menu.left, 'not beside the name'); must(!q('.home-button').classList.contains('on'), 'on while drawing');
+    const n = count('wall'); press('.home-button'); await wait(40); must(app.view === 'start' && q('#start').offsetHeight && q('.home-button').classList.contains('on'), 'not on the start page'); tidy('home');
+    app.show('plan'); await wait(60); must(count('wall') === n, 'the work is gone');
+  },
   'panels are stretched by their splitters': async () => {
     const w = (s) => q(s).getBoundingClientRect(); const [l, r, b] = [w('#left').width, w('#right').width, w('#lower').height];
     await drag('[data-split=left]', [40, 0]); must(near(w('#left').width, l + 40), `left ${w('#left').width} not ${l + 40}`);
@@ -83,8 +125,8 @@ const checks = {
     must(getComputedStyle(document.body).fontSize === '15px', getComputedStyle(document.body).fontSize); must(app.plan.o.step === 250, 'the grid step'); tidy('larger letters');
     press('[data-act=settings]'); await wait(40); for (const t of ['look', 'drawing']) { press(`[data-tab=${t}]`); press('[data-dialog=settings] [data-b=reset]'); await wait(30); } await ok('settings'); must(app.plan.o.step === 100 && getComputedStyle(document.body).fontSize === '13px', 'defaults do not come back');
   },
-  'without a model the toolbar leads to the settings': async () => {
-    app.keep({ models: [], model: '' }); app.bar(); must(!q('#bar [data-act=models]') && q('#bar [data-act=settings-ai]'), 'something to choose'); press('#bar [data-act=settings-ai]'); await wait(40); must(q('[data-dialog=settings] [data-tab=ai].on'), 'not at the AI page'); press('.dialog [data-x]');
+  'without a model the toolbar says so': async () => {
+    app.keep({ models: [], model: '' }); app.bar(); must(!q('#bar [data-act=settings-ai]') && /설정 없음|None set up/.test(q('#bar [data-act=models]').textContent), 'something to choose'); press('#bar [data-act=models]'); await wait(20); must(document.querySelectorAll('.menu button').length === 1 && q('.menu button').disabled, 'an empty list'); key('Escape'); document.querySelector('.menu')?.remove();
   },
   'unsaved work comes back after a crash': async () => {
     const { last, drop } = await import('/src/keepsake.js'); app.saved = false; await app.keepsake.now(false); const w = await last(); must(w?.text && !w.saved, 'nothing kept'); const n = count('wall'); must(n > 0, 'no walls'); app.do(() => ask0('new', { name: 'x' })); must(count('wall') === 0, 'not empty'); app.recover(w); must(count('wall') === n, 'not the same building'); await drop();

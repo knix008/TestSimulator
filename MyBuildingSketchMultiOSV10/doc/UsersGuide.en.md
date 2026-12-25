@@ -8,13 +8,17 @@ If this is your first visit, start with the [tutorial](Tutorial.en.md). This gui
 
 ![The program](images/en/window.webp)
 
-- **Top row**: new, open, save, undo, the choice of view (plan, 3D, both), Design with AI, the AI model in use, theme, language, settings, about
-- **Tool tabs**: twelve groups by kind of work. The type and the values of the chosen tool, and how to use it, stand in the row below.
-- **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds more than 2,500 pieces: furniture, equipment, planting and more.
+- **Top row**: new, open, save, undo, the choice of view (plan, 3D, both), the ways to show the model, the rulers, the 5 × 5 grid, the scale, Design with AI, the AI model in use, theme, language, settings, about
+- **Tool tabs**: twelve tabs by kind of work, from Architecture to Manage, stand between Redo and `Plan` in the top row. In a narrow window only the open tab keeps its name. Its tools lie below in named groups. Choose a tool, and its types, values and a word on how to use it appear.
+- **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds more than 3,700 pieces: furniture, equipment, planting and more.
 - **Right panel**: the properties of what you have chosen, and what can be done with it. With nothing chosen it shows the project information.
 - **Lower panel**: problems, schedules, structure, energy, room loads, areas, issues, versions
 
 The red button at the end of each title bar folds its panel away and back. The three blue buttons at the right end of the window's title bar, beside Minimize, do the same for the left, lower and right panel; a button is filled while its panel is open. Drag the bars between the panels to change their sizes.
+
+The **Rulers** and **5 × 5 grid** buttons switch the rulers and the grid of plans, elevations and sections on and off. The rulers mark the place of the mouse in red. Every large square of the grid holds 5 × 5 small ones, and zooming draws it again at a fitting step. The numbers of the rulers keep their distance from one another and are in the unit of the project.
+
+The **Scale** button, right of the grid button, shows or hides the scale bar on the plan. It gives the present ratio (1:n) and a real length. Drag it wherever you like.
 
 Number fields are the same everywhere. `−` at the left and `+` at the right make the number smaller and larger, and go on while you hold them. The unit stands next to `+`.
 
@@ -22,18 +26,32 @@ Number fields are the same everywhere. `−` at the left and `+` at the right ma
 
 ![The library](images/en/library.webp)
 
-Click a category to unfold it, and use the small buttons inside to narrow it to one kind, such as sofas or tables. A word in the field at the top searches every category. Drag a piece into the plan, or click it and then click where it goes. `R` turns it before you place it.
+Each of the 34 categories holds more than a hundred pieces. Click a category to unfold it, and use the small buttons inside to narrow it to one kind, such as sofas or tables. A word in the field at the top searches every category. Drag a piece into the plan, or click it and then click where it goes. `R` turns it before you place it.
 
 ### Looking around
 
 | To | Plan | 3D |
 |---|---|---|
 | move | drag empty space | drag with the right button |
-| turn | – | drag empty space with the left button |
+| turn | – | drag empty space with the left button, all the way round, sideways and over the top |
 | zoom | wheel | wheel |
 | see everything | `Home` | `Home` |
 
 Dragging an element moves the element. Hold `Shift` to choose several. A click with the right button shows only the commands that fit the element.
+
+### Ways to show the model
+
+![Ways to show it](images/en/modes.webp)
+
+**Ways to show it** in the top row offers 25 looks for the 3D view, each with a picture.
+
+- **Models**: shaded with lines, shaded, realistic, even colours, white model, clay model
+- **Lines and what is inside**: hidden line, wireframe, see-through, bones (X-ray), X-ray picture
+- **As if by hand**: pencil sketch, coloured pencil, pen and ink, watercolour, cartoon, blueprint
+- **Time and weather**: clear day, sunset, night, overcast, under snow
+- **Reading the model**: colour by storey, colour by direction, distance
+
+At night the lamps inside the building are on. Bones leaves only columns, beams, footings and reinforcement clear.
 
 ### Shortcuts
 
@@ -53,7 +71,21 @@ Dragging an element moves the element. Hold `Shift` to choose several. A click w
 
 ![The start page](images/en/start.webp)
 
-The start page holds 40 example buildings in groups such as housing, offices, education and health. Click a card to open one. The original stays as it is, so change whatever you like. The same buildings lie as `.mbs` files in the `samples` folder.
+The start page is a board of cards. The first one leads to a new building, the tutorial and this guide. Below it stand these.
+
+| Card | Holds |
+|---|---|
+| Shortcuts | going on with the last work, opening files, importing IFC and DXF, settings, AI models |
+| Recent | the latest files and their folders. In a browser the buildings themselves are kept |
+| New building | an empty one, and eleven to start from: houses, an office, a school, a hotel, a factory and more |
+| Design with AI | write what you want and press `Create` |
+| Learn step by step | the ten steps of the tutorial. Begin with any of them; finished ones are marked |
+| Example buildings | 65 examples. Narrow them by kind or find one by name |
+| Moving background | the light on the building site (day, dusk, night), where it is seen from, its speed, how solid the cards are |
+
+Drag the arrows at the top left of a card to move it, and its lower right corner to resize it. A double click on the corner fits the card to what it holds, and **Tidy the cards** puts all of them back. **Start page settings** decides which cards are shown.
+
+**Home** beside the program's name brings you back here at any time, and your work stays. An example can be changed freely; the original stays as it is. The same buildings lie as `.mbs` files in the `samples` folder.
 
 ![Examples](images/en/examples.webp)
 
@@ -276,7 +308,7 @@ Give the use, the floor area and the site. The program makes different shapes an
 1. Open **Settings** and the AI tab, and press **Add a model**.
 2. Choose the service: Ollama, Anthropic, OpenAI, Google Gemini or an OpenAI-compatible server.
 3. Enter the key if it needs one and press **Test**. The models you can use are listed.
-4. The drop-down at the top shows only models that are set up. Choose the one to use there.
+4. The drop-down at the top shows only models that are set up. Choose the one to use there. Without any it says **None set up**.
 
 Ollama runs on your own computer, so nothing about the building leaves it. With another service, your sentence and the parts of the model it needs are sent there. Keys are kept on this computer without encryption. Mind that on a shared computer.
 
@@ -338,10 +370,11 @@ RVT and RFA are closed formats and cannot be opened. Export an IFC file from the
 
 | Tab | Holds |
 |---|---|
-| General | language, what to do at the start, asking before deleting, how often to keep a copy for recovery |
-| Look | theme, font and its size, names of tool groups, panel sizes |
-| Drawing | grid step, snapping, wheel speed and direction, line weight, text size in drawings |
-| 3D view | style, shadows, sky, sharpness, angle of view, turning speed |
+| General | language, asking before deleting, how often to keep a copy for recovery |
+| Start page | what to do at the start, which cards to show, how many recent files, the moving background |
+| Appearance | theme, font and its size, status bar, panel sizes |
+| Drawing | grid step, snapping, rulers, grid and scale, wheel speed and direction, line weight, text size in drawings |
+| 3D view | way to show it, shadows, sky, sharpness, angle of view, turning speed |
 | New building | author, place, storeys and their height, unit of dimensions, first view |
 | Checks | whether to check by itself, which problems to show |
 | Shortcuts | the letter of each tool |

@@ -1,0 +1,1828 @@
+// The families of the library, read by furnish.rs, which also says how to write them.
+@table b $a 0 0 .95 1 1 .05;l $b 0 0 0 .94 .9 .95
+@ttable b $a 0 0 .95 1 1 .05;b $b 0 0 .03 .05 .1 .92 *2,.7;b $b 0 0 0 .05 .8 .04 *2,.7;b $b 0 0 .5 .7 .04 .05
+@round c $a 0 0 .95 1 1 .05;c $b 0 0 .03 .1 .1 .92;c $b 0 0 0 .6 .6 .03
+@chair b $a 0 -.02 .5 .95 .9 .06;b $a 0 .42 .62 .9 .06 .37 /5;b $b 0 .43 .5 .05 .05 .3 *2,.8;l $b 0 0 0 .92 .9 .5
+@easy b $a 0 -.05 .18 .8 .86 .27;b $a 0 .36 .3 .82 .2 .66 /6;b $a 0 -.05 .12 .12 .88 .5 *2,.88;l $b 0 0 0 .92 .86 .14
+@sofa b $a 0 -.06 .15 .94 .84 .28;b $a 0 .38 .3 .96 .18 .66;b $a 0 -.05 .12 .06 .9 .5 *2,.94;b $a 0 -.1 .42 .28 .72 .1 *3,.58;l $b 0 0 0 .94 .84 .15
+@shelf b $a 0 0 0 .03 1 1 *2,.97;b $a 0 .47 0 .94 .04 1;b $a 0 0 .02 .94 .94 .025 %$n,.95
+@cabinet b $a 0 .02 .06 1 .96 .94;b dark 0 .04 0 .94 .84 .06;b $b 0 -.48 .08 .47 .03 .9 *2,.49;b chrome 0 -.505 .45 .015 .03 .14 *2,.08
+@drawers b $a 0 .02 0 1 .96 1;b $b 0 -.47 .03 .94 .04 .21 %4,.735;b chrome 0 -.5 .15 .24 .03 .015 %4,.735
+@glasscase b $a 0 0 0 1 1 .35;b glass 0 0 .35 .98 .98 .6;b $b 0 0 .95 1 1 .05;b glass 0 0 .64 .94 .9 .01
+@trolley b $a 0 0 .14 .92 .94 .04 %$n,.7;c $b 0 0 .08 .035 .05 .88 *2,.9 ^2,.88;x dark 0 0 0 .05 .13 .09 *2,.84 ^2,.78;x $b 0 .47 .95 .9 .04 .04
+@board b $b 0 0 0 1 1 1;b $a 0 -.4 .05 .96 .3 .9
+@bin c $a 0 0 0 .92 .92 .92;c $b 0 0 .92 1 1 .08
+@machine b $a 0 .02 0 1 .96 1;b $b 0 -.48 .72 .9 .03 .2;b screen -.25 -.5 .77 .3 .02 .1;c $c .3 -.49 .78 .05 .03 .06
+
+# dining
+= f-dtable;무늬목 식탁;veneered dining table;0;@ttable
+1600 900 740;ash,blackmetal;;물푸레;Ash
+2200 1000 740;walnut,blackmetal;;호두나무 8인용;Walnut, for eight,
+= f-dchair;쌓는 식당 의자;stacking dining chair;0;@chair
+480 520 820;plastic-white,chrome;;흰색;White
+480 520 820;plastic-green,oak;;초록;Green
+= f-diningcart;음식 운반 카트;food trolley;0;@trolley
+900 500 950;steel,chrome;3;3단;Three-tier
+700 450 950;oak,brass;2;2단 원목;Two-tier wooden
+
+# kitchen
+= f-ktable;업소용 작업대;stainless work table;0;b steel 0 0 .94 1 1 .06;l steel 0 0 0 .96 .94 .94;b steel 0 0 .25 .92 .9 .02
+900 600 850;steel
+1200 600 850;steel
+1800 750 850;steel
+= f-ksink;업소용 싱크대;stainless sink;0;b steel 0 0 .75 1 1 .04;b steel 0 0 .55 .3 .7 .2 *$n,.55;l steel 0 0 0 .96 .92 .75;b steel 0 .47 .79 1 .04 .1;c chrome 0 .38 .79 .03 .05 .21;y chrome 0 .2 .95 .03 .4 .04
+900 700 1100;steel;1;1조;One-bowl
+1500 700 1100;steel;2;2조;Two-bowl
+1900 700 1100;steel;3;3조;Three-bowl
+= f-krange;업소용 가스레인지;commercial gas range;0;b steel 0 0 .1 1 1 .82;b dark 0 0 .92 .96 .92 .03;o blackmetal 0 0 .95 .24 .4 .05 *$n,.62 ^2,.44;b dark 0 -.5 .15 .9 .02 .45;x chrome 0 -.52 .62 .8 .03 .03;l dark 0 0 0 .96 .92 .1
+800 750 900;steel;2;4구;Four-burner
+1200 750 900;steel;3;6구;Six-burner
+= f-kfridge;업소용 냉장고;commercial refrigerator;0;b steel 0 .02 .06 1 .96 .94;b whitemetal 0 -.48 .1 .47 .03 .4 *$n,.49 %2,.44;b dark 0 -.5 .28 .02 .02 .12 *$n,.49 %2,.44;l dark 0 0 0 .9 .9 .06
+650 800 1900;steel;1;2문;Two-door
+1260 800 1900;steel;2;4문;Four-door
+= f-kice;제빙기;ice maker;0;b steel 0 0 .08 1 1 .92;b dark 0 -.5 .62 .9 .02 .28;b whitemetal 0 -.5 .2 .9 .02 .36 /4;l dark 0 0 0 .9 .9 .08
+500 600 850;steel;;소형;Small
+760 800 1500;steel;;대형;Large
+
+# kids
+= f-kidshelf;낮은 그림책 선반;low picture-book shelf;0;b $a 0 0 0 .04 1 1 *2,.96;b $a 0 .1 .05 .92 .05 .3 /18 ^3,.55 %3,.55;b $a 0 .47 0 .92 .04 1
+900 350 800;ash
+1200 350 800;whitewood
+600 350 1000;pine
+
+# storage
+= f-rack;경량 앵글 선반;light steel shelving;0;b $a 0 0 .06 .98 .96 .02 %$n,.9;b $b 0 0 0 .03 .06 1 *2,.97 ^2,.94
+900 450 1800;whitemetal,greymetal;4
+1200 450 1800;whitemetal,greymetal;5
+1500 600 2100;galvanized,steel;5
+1800 600 2400;galvanized,pipe-blue;6
+= f-mobilerack;모빌랙;mobile shelving;0;b $a 0 0 .05 .98 .1 .93 ^$n,.88;b $b .5 0 .05 .03 .12 .95 ^$n,.88;r dark .52 0 .5 .02 .02 .1;b steel 0 .4 0 1 .02 .03;b steel 0 -.4 0 1 .02 .03
+1000 2400 2200;whitemetal,pipe-blue;4;4연;Four-bay
+1000 3600 2200;whitemetal,pipe-blue;6;6연;Six-bay
+1000 4800 2400;whitemetal,greymetal;8;8연;Eight-bay
+= f-filing;서류 보관함;filing cabinet;0;@drawers
+460 620 1320;whitemetal,plastic-grey;;4단;Four-drawer
+460 620 1320;blackmetal,greymetal;;검정 4단;Black four-drawer
+900 450 1320;whitemetal,oak;;넓은 4단;Wide four-drawer
+= f-tooldrawer;공구 서랍장;tool drawer cabinet;0;@drawers
+700 600 1000;pipe-blue,greymetal;;파랑;Blue
+700 600 1000;pipe-red,blackmetal;;빨강;Red
+1000 650 1000;greymetal,plastic-orange;;대형;Large
+= f-locker;사물함;locker;0;b $a 0 .02 .04 1 .96 .96;b $b 0 -.48 .06 .3 .03 .3 *3,.66 %$n,.62;b dark 0 -.5 .2 .03 .02 .04 *3,.66 %$n,.62;b dark 0 0 0 .96 .9 .04
+900 500 1800;whitemetal,pipe-blue;3;파란 9칸;Blue nine-door
+900 500 1800;whitemetal,oak;3;참나무 9칸;Oak nine-door
+900 500 900;greymetal,plastic-yellow;1;낮은 3칸;Low three-door
+= f-parcel;무인 택배함;parcel locker;0;b $a 0 .02 0 1 .96 1;b $b 0 -.48 .04 .17 .03 .21 *5,.78 %4,.73;b screen 0 -.505 .55 .15 .02 .16
+1800 550 2000;pipe-blue,white;;표준;Standard
+2700 550 2000;greymetal,plastic-orange;;넓은;Wide
+= f-cubeshelf;큐브 선반;cube shelf;0;b $a 0 0 0 .03 1 1 *$n,.97;b $a 0 0 .01 1 1 .03 %$n,.95;b $a 0 .47 0 .98 .04 1;b $b -.24 -.02 .06 .2 .9 .22;b $b .24 -.02 .52 .2 .9 .22
+800 390 800;whitewood,rattan;3;3×3;Three-by-three
+1500 390 1500;oak,fabric-grey;5;4×4;Four-by-four
+1200 390 1200;walnut,fabric-beige;4;호두나무;Walnut
+= f-wine;와인 저장고;wine store;0;b $a 0 0 0 .03 1 1 *2,.97;b $a 0 0 0 1 1 .02 %2,.98;y $b 0 0 .06 .07 .8 .04 *7,.8 %8,.85;b glass 0 -.48 .02 .94 .02 .96
+900 600 2000;blackmetal,darkwood;;검은 틀;Black-framed
+1500 600 2200;oak,darkwood;;원목;Wooden
+= f-shoelocker;신발 사물함;shoe locker;0;b $a 0 .02 0 1 .96 1;b $b 0 -.48 .03 .22 .03 .14 *4,.73 %6,.8;b dark 0 -.5 .08 .03 .02 .02 *4,.73 %6,.8
+1200 380 1200;whitemetal,oak
+1600 380 1500;whitewood,plastic-green
+= f-coatrail;겹행거;garment rail;0;c $a 0 0 .06 .02 .05 .92 *2,.94;b $a 0 0 .03 .03 1 .04 *2,.94;x $a 0 0 .95 .96 .06 .025;b $b 0 0 .35 .04 .8 .56 *9,.8;x dark 0 0 0 .02 .1 .035 *2,.94 ^2,.85
+1200 550 1650;chrome,fabric-navy
+1600 550 1650;blackmetal,fabric-beige
+= f-crate;접는 수납 상자;folding crate;0;b $a 0 0 0 1 1 .06;b $a 0 0 .06 .04 1 .94 *2,.96;b $a 0 0 .06 .94 .05 .94 ^2,.95;b $b 0 0 .75 1.005 .3 .1
+600 400 320;plastic-blue,white;;파란;Blue
+600 400 320;plastic-green,white;;초록;Green
+400 300 220;plastic-yellow,white;;작은 노랑;Small yellow
+= f-overhead;천장 매달림 선반;ceiling rack;2000;b $a 0 0 0 1 .06 .06 ^6,.92;b $a 0 0 0 .04 1 .06 *2,.96;b $b 0 0 .06 .03 .04 .94 *2,.94 ^2,.9;b plastic-grey 0 0 .08 .28 .6 .55 *3,.62
+1200 800 600;whitemetal,steel
+2000 1000 600;whitemetal,steel
+= f-key;열쇠 보관장;key cabinet;1200;b $a 0 .05 0 1 .9 1;b $b 0 -.45 .03 .94 .06 .94;c chrome .38 -.5 .45 .06 .06 .08
+300 80 400;greymetal,whitemetal;;30개용;For 30 keys:
+450 100 600;blackmetal,glass;;100개용;For 100 keys:
+= f-safe;금고;safe;0;b $a 0 .03 0 1 .94 1;b $b 0 -.46 .06 .88 .05 .88;y chrome -.2 -.48 .45 .16 .06 .16;b dark .15 -.49 .5 .2 .02 .1
+450 450 550;greymetal,blackmetal;;가정용;Home
+700 650 1200;blackmetal,greymetal;;사무용;Office
+1000 800 1800;greymetal,steel;;대형;Large
+
+# decor
+= f-mirror;벽거울;wall mirror;900;b $a 0 .1 0 1 .8 1;b chrome 0 -.35 .04 .92 .2 .92
+500 40 1200;oak;;참나무 긴;Tall oak
+800 40 800;blackmetal;;검은 정사각;Square black
+1200 40 800;brass;;황동 가로;Wide brass
+= f-roundmirror;둥근 거울;round mirror;1100;y $a 0 .1 0 1 .7 1;y chrome 0 -.35 .04 .92 .2 .92
+600 40 600;brass;;황동;Brass
+800 40 800;blackmetal;;검은;Black
+1000 40 1000;walnut;;호두나무;Walnut
+= f-picture;벽 액자;framed picture;1300;b $a 0 .1 0 1 .7 1;b paper 0 -.3 .05 .92 .1 .9;b $b 0 -.4 .2 .6 .1 .55;b $c .1 -.46 .3 .3 .06 .3
+400 30 500;blackmetal,fabric-navy,flower-yellow;;작은 추상;Small abstract
+600 30 800;oak,leaf-dark,leaf-light;;식물;Botanical
+1200 30 800;walnut,water,fabric-mustard;;풍경;Landscape
+900 30 900;whitewood,fabric-rose,terracotta;;정사각;Square
+= f-floorvase;큰 바닥 화병;tall floor vase;0;v $a 0 0 0 .8 .8 .6;t $a 0 0 .6 .8 .8 .3;c $a 0 0 .9 .5 .5 .1
+300 300 700;ceramic;;흰;White
+350 350 900;blackmarble;;검은;Black
+400 400 800;terracotta;;테라코타;Terracotta
+= f-sculpture;추상 조각상;abstract sculpture;0;b $b 0 0 0 .8 .8 .15;r $a 0 0 .15 .9 .25 .6;s $a 0 0 .7 .4 .4 .3
+400 400 900;brass,blackmarble;;황동;Brass
+600 600 1600;corten,granite;;내후성강;Corten
+= f-curtainrod;커튼 봉과 커튼;curtain on a rod;0;x $a 0 0 .97 1 .2 .015;b $b 0 0 .01 .05 .5 .95 *4,.16;b $b -.36 0 .01 .04 .7 .95 *4,.18;b $b .36 0 .01 .04 .7 .95 *4,.18
+2000 150 2400;brass,fabric-beige;;베이지;Beige
+2600 150 2400;blackmetal,fabric-green;;초록;Green
+3200 150 2600;chrome,fabric-navy;;남색;Navy
+= f-screen;가림 병풍;folding screen;0;b $a 0 0 .03 .3 .2 .97 *3,.66;b $b 0 -.12 .1 .26 .06 .8 *3,.66;l $a 0 0 0 .98 .5 .03
+1500 60 1800;oak,paper;;한지;Paper
+1800 60 1800;darkwood,fabric-rose;;직물;Fabric
+
+# plants
+= f-boxhedge;화분 산울타리;planter with hedge;0;b $a 0 0 0 1 1 .4;b soil 0 0 .38 .94 .88 .03;b leaf-dark 0 0 .4 .95 .9 .6
+1000 350 1000;corten
+1500 400 1200;concrete
+2000 400 1500;whitewood
+= f-tallpot;키 큰 화분;tall pot plant;0;v $a 0 0 0 .5 .5 .28;c soil 0 0 .27 .46 .46 .015;c darkwood 0 0 .27 .05 .05 .35;s $b 0 0 .5 .9 .9 .5;s $b .15 .1 .4 .6 .6 .3
+700 700 1600;ceramic,leaf;;흰 화분;White-potted
+800 800 1900;blackmetal,leaf-dark;;검은 화분;Black-potted
+600 600 1300;terracotta,leaf-light;;토분;Terracotta-potted
+= f-greenwall;벽면 녹화 판;green wall panel;600;b $a 0 .3 0 1 .4 1;s leaf 0 -.1 0 .3 .7 .22 *5,.75 %5,.78;s leaf-light .05 -.2 .1 .2 .6 .15 *4,.7 %4,.7
+1000 200 1800;blackmetal
+2000 200 1800;blackmetal
+3000 250 2400;greymetal
+= f-bowlplanter;사발 화분;bowl planter;0;v $a 0 0 0 1 1 .45;c soil 0 0 .43 .94 .94 .03;s leaf 0 0 .4 .5 .5 .6;s $b .25 .1 .42 .35 .35 .35;s $b -.24 .1 .42 .35 .35 .35;s $b 0 -.26 .42 .35 .35 .35
+600 600 500;concrete,flower-red;;빨간 꽃;Red-flowering
+800 800 600;travertine,flower-purple;;보라 꽃;Purple-flowering
+1000 1000 700;corten,flower-white;;흰 꽃;White-flowering
+= f-cypress;편백 화분;potted cypress;0;q $a 0 0 0 .8 .8 .25;c darkwood 0 0 .24 .1 .1 .1;k leaf-dark 0 0 .3 .8 .8 .7
+450 450 1500;terracotta
+550 550 2000;concrete
+650 650 2500;blackmetal
+= f-hangpot;매달린 화분;hanging basket;1700;d leaf 0 0 .3 .9 .9 .35;v $a 0 0 .1 .7 .7 .22;c steel 0 0 .6 .02 .02 .4;s $b 0 -.3 .0 .3 .3 .35;s $b .3 .1 .05 .3 .3 .3;s $b -.3 .1 .05 .3 .3 .3
+400 400 700;rattan,leaf-light;;라탄;Rattan
+500 500 800;ceramic,flower-pink;;분홍 꽃;Pink-flowering
+= f-bamboo;대나무 화단;bamboo planter;0;b $a 0 0 0 1 1 .18;b soil 0 0 .175 .95 .88 .01;c leaf-light 0 0 .18 .02 .06 .75 *7,.84 ^2,.4;s leaf 0 0 .5 .25 .9 .45 *4,.7
+1200 400 2200;concrete
+1800 450 2600;darkwood
+2400 500 3000;corten
+
+# school
+= f-desk1;1인용 책상;single pupil's desk;0;b $a 0 0 .95 1 1 .05;b $b 0 0 .03 .05 .08 .92 *2,.86;b $b 0 0 0 .05 .95 .04 *2,.86;b $b 0 .1 .78 .8 .7 .02;b $b 0 .4 .4 .82 .03 .2
+600 450 640;oak,pipe-blue;;초등;Primary
+650 450 700;oak,greymetal;;중등;Middle-school
+700 500 760;ash,blackmetal;;고등;High-school
+= f-desk2;2인용 책상;double pupils' desk;0;@ttable
+1200 500 640;oak,plastic-green;;초등;Primary
+1200 500 700;ash,greymetal;;중등;Middle-school
+1300 550 760;whitewood,blackmetal;;고등;High-school
+= f-pupilchair;학생 의자;pupil's chair;0;b $a 0 -.02 .5 .95 .85 .04;b $a 0 .42 .68 .95 .05 .3 /8;b $b 0 0 .02 .05 .9 .03 *2,.85;b $b 0 0 .02 .05 .07 .5 *2,.85;b $b 0 .42 .5 .05 .05 .4 *2,.7
+380 400 650;plastic-blue,chrome;;파란 초등;Blue primary
+400 430 740;plastic-green,chrome;;초록 중등;Green middle-school
+430 460 820;oak,blackmetal;;고등;High-school
+420 450 800;plastic-orange,chrome;;주황;Orange
+= f-tabletchair;책상 달린 의자;chair with writing board;0;@chair;b $c .3 -.35 .72 .5 .5 .03;c $b .44 -.1 .5 .05 .05 .22
+600 750 830;plastic-grey,chrome,oak;;회색;Grey
+600 750 830;fabric-navy,blackmetal,ash;;남색;Navy
+650 780 850;plastic-red,chrome,white;;빨간;Red
+= f-lecturedesk;강의실 붙박이 책상;fixed lecture-hall bench;0;b $a 0 -.3 .84 1 .38 .04;b $a 0 -.42 .3 1 .04 .5;b $b 0 .2 .48 .2 .36 .06 *$n,.78;b $b 0 .42 .56 .2 .05 .42 *$n,.78 /6;b blackmetal 0 -.3 0 .02 .3 .84 *3,.9;b blackmetal 0 .25 0 .02 .2 .48 *3,.9
+2000 900 900;oak,oak;3;3인;Three-seat
+2600 900 900;ash,fabric-navy;4;4인;Four-seat
+3200 900 900;walnut,fabric-grey;5;5인;Five-seat
+= f-whiteboard;화이트보드;whiteboard;900;b $a 0 .2 0 1 .4 1;b whitemetal 0 -.05 .03 .97 .2 .94;b $a 0 -.3 0 .9 .4 .02
+1800 80 1200;aluminium
+2400 80 1200;aluminium
+3600 80 1200;aluminium
+4800 80 1200;aluminium;
+= f-greenboard;분필 칠판;chalkboard;900;b $a 0 .2 0 1 .4 1;b $b 0 -.05 .04 .96 .2 .92;b $a 0 -.3 0 .92 .4 .03
+2400 90 1200;oak,leaf-dark
+3600 90 1200;oak,leaf-dark
+4800 90 1200;aluminium,leaf-dark
+= f-smartboard;전자 칠판;interactive display;800;b dark 0 .2 0 1 .5 1;b screen 0 -.1 .04 .96 .1 .92;b chrome 0 -.2 0 .3 .1 .02
+1500 100 900;dark;;65형;65-inch
+1900 100 1100;dark;;85형;85-inch
+2400 100 1350;dark;;105형;105-inch
+= f-teacherdesk;교사용 책상;teacher's desk with drawers;0;b $a 0 0 .95 1 1 .05;b $b .33 .02 .05 .3 .9 .9;b $a .33 -.45 .1 .27 .03 .25 %3,.56;b $b -.46 0 0 .04 .9 .95;b $b -.05 .42 .3 .8 .03 .6
+1400 700 740;oak,whitemetal
+1600 700 740;walnut,blackmetal
+= f-podium;강연대;lectern;0;b $a 0 0 0 .9 .9 .05;b $a 0 .05 .05 .7 .6 .82;b $b 0 0 .86 1 .95 .04 /-12;b $b 0 -.27 .4 .4 .02 .25
+600 500 1150;oak,walnut;;원목;Wooden
+700 550 1200;blackmetal,oak;;검은;Black
+650 500 1180;glass,chrome;;유리;Glass
+= f-labbench;실험대;laboratory bench;0;b $b 0 0 .95 1 1 .05;b $a 0 0 .1 .96 .86 .85;b dark 0 0 0 .92 .8 .1;b $c 0 -.44 .14 .22 .03 .76 *4,.72;b $c 0 .44 .14 .22 .03 .76 *4,.72;c chrome .42 0 1 .02 .04 .3;b steel .4 0 .955 .12 .5 .05
+2400 1200 850;white,blackmarble,whitemetal
+3000 1500 850;pipe-blue,granite,white
+3600 1500 900;oak,blackmarble,ash
+= f-labstool;실험실 걸상;laboratory stool;0;c $a 0 0 .93 .9 .9 .07;c $b 0 0 .1 .1 .1 .83;o $b 0 0 .35 .9 .9 .03;b $b 0 0 .03 .95 .08 .05;b $b 0 0 .03 .08 .95 .05
+400 400 550;oak,chrome;;낮은;Low
+420 420 700;plastic-black,chrome;;높은;High
+= f-readingtable;열람 책상;reading table;0;b $a 0 0 .55 1 1 .04;b $a 0 0 .59 1 .02 .41;b $b 0 0 0 .04 .9 .55 *$n,.94;x lamp 0 -.05 .96 .9 .04 .02
+1800 1200 1250;oak,oak;2;4인;Four-seat
+2700 1200 1250;walnut,blackmetal;3;6인;Six-seat
+3600 1200 1250;ash,whitemetal;4;8인;Eight-seat
+= f-carrel;칸막이 열람석;study carrel;0;b $a 0 0 .53 1 1 .04;b $b 0 0 0 .03 1 1 *2,.97;b $b 0 .48 0 .95 .03 1;b $a 0 .3 .82 .94 .35 .02;b lamp 0 .25 .8 .6 .06 .02
+900 650 1350;oak,fabric-grey;;회색;Grey
+1000 700 1500;walnut,fabric-green;;초록;Green
+= f-bookcase;양면 서가;double-sided bookcase;0;b $a 0 0 0 .02 1 1 *$n,.98;b $a 0 0 .02 .97 .96 .02 %6,.95;b $a 0 0 0 .97 .03 1;b fabric-navy -.2 -.26 .06 .3 .38 .11 %5,.76;b terracotta .22 -.26 .06 .28 .38 .11 %5,.76;b fabric-green 0 .26 .06 .6 .38 .11 %5,.76
+1000 600 2100;oak;2;1연;One-bay
+2000 600 2100;oak;3;2연;Two-bay
+3000 600 2100;whitemetal;4;3연;Three-bay
+4000 600 2100;walnut;5;4연;Four-bay
+= f-bookcart;도서 운반 수레;book trolley;0;@trolley;b fabric-navy -.15 0 .18 .5 .8 .2;b terracotta .1 0 .53 .6 .8 .2
+800 450 1050;whitemetal,greymetal;3;철제;Steel
+900 500 1100;oak,oak;3;원목;Wooden
+= f-magazine;잡지 진열대;magazine rack;0;b $a 0 0 0 .04 1 1 *2,.96;b $a 0 .1 .12 .92 .06 .18 /20 %4,.68;b paper 0 .02 .16 .2 .04 .16 /20 *4,.66 %4,.66
+900 400 1500;oak
+1200 400 1500;whitemetal
+= f-artsink;미술실 개수대;art-room sink;0;b steel 0 0 .7 1 1 .15;b steel 0 .46 .85 1 .06 .15;c chrome 0 .4 .85 .02 .06 .13 *$n,.75;y chrome 0 .22 .95 .02 .4 .03 *$n,.75;b $a 0 0 0 .94 .8 .7
+1500 600 1100;white;3
+2400 600 1100;white;5
+= f-easel;이젤;easel;0;b $a 0 0 0 .05 .05 1 ~8 *2,.75;b $a 0 .4 0 .05 .05 .95 /-20;b $a 0 -.1 .4 .9 .12 .03;b paper 0 -.1 .43 .7 .04 .4 /6
+600 650 1600;pine;;학생용;Student's
+700 700 1900;oak;;화실용;Studio
+= f-kiln;도예 가마;pottery kiln;0;c $a 0 0 .15 1 1 .7;c $b 0 0 .85 1.02 1.02 .1;l steel 0 0 0 .7 .7 .15;b dark .45 -.3 .3 .2 .2 .4;o steel 0 0 .3 1.02 1.02 .03 %3,.4
+700 700 900;steel,whitemetal;;둥근;Round
+1000 1000 1200;steel,greymetal;;큰;Large
+= f-gymhorse;체육관 매트;gym mat;0;b $a 0 0 0 1 1 1;b $b 0 0 .02 .04 1.01 .96 *2,.6
+2000 1000 60;pipe-blue,white
+2400 1200 100;plastic-green,white
+3000 2000 300;plastic-red,white;;착지용;Landing
+= f-climbbars;늑목;wall bars;0;b $a 0 .1 0 .04 .6 1 *$n,.96;x $a 0 -.2 .05 .96 .25 .014 %14,.88
+1000 200 2500;pine;2;1연;One-bay
+2000 200 2500;pine;3;2연;Two-bay
+3000 200 2500;oak;4;3연;Three-bay
+= f-lunchbench;급식실 의자 붙은 식탁;canteen table with seats;0;b $a 0 0 .95 1 .45 .05;c $b 0 0 .55 .15 .18 .05 *$n,.78 ^2,.8;b blackmetal 0 0 .02 .04 .9 .04 *2,.7;b blackmetal 0 0 0 .04 .06 .95 *2,.7;b blackmetal 0 0 .52 .9 .04 .04 ^2,.8
+1500 1450 740;white,plastic-blue;3;6인;Six-seat
+2000 1450 740;ash,plastic-orange;4;8인;Eight-seat
+2800 1450 740;ash,plastic-green;6;12인;Twelve-seat
+= f-shoerack;신발장;shoe rack;0;b $a 0 0 0 .02 1 1 *7,.98;b $a 0 0 .01 1 1 .02 %6,.96;b $a 0 .48 0 1 .03 1;b dark 0 -.1 .04 .08 .6 .06 *6,.82 %3,.58
+1500 350 1200;whitewood
+2100 350 1500;oak
+= f-globe;대형 지구의;floor globe;0;s water 0 0 .3 .9 .9 .68;s leaf .02 -.03 .45 .8 .86 .4;r $a 0 0 .28 1 .06 .72;c $a 0 0 .05 .08 .08 .25;c $a 0 0 0 .7 .7 .05
+500 500 1100;brass;;황동;Brass
+700 700 1350;walnut;;원목;Wooden
+= f-notice;게시판;notice board;1000;b $b 0 .1 0 1 .8 1;b $a 0 -.35 .04 .97 .2 .92;b paper 0 -.46 .2 .12 .06 .4 *$n,.76;b fabric-mustard .06 -.47 .12 .1 .04 .2 *2,.5
+1200 40 900;fabric-green,oak;3
+1800 40 1200;fabric-navy,aluminium;4
+2400 40 1200;fabric-beige,aluminium;5
+= f-lunchtray;배식대;serving counter;0;b $a 0 .05 0 .98 .9 .85;b steel 0 0 .85 1 1 .05;b dark 0 .05 .9 .2 .5 .02 *$n,.7;x steel 0 -.52 .72 1 .06 .03 ;b glass 0 .1 1.2 1 .02 .01
+1500 700 900;steel;3
+2400 700 900;steel;5
+
+# medical
+= f-ward;병실 침대;ward bed;0;b $b 0 0 .3 .9 .96 .08;b linen 0 0 .38 .88 .92 .14;b $a 0 .48 .15 .96 .03 .8;b $a 0 -.48 .15 .96 .03 .55;b chrome 0 .1 .55 .02 .5 .22 *2,.94;b white 0 .33 .52 .6 .2 .08;x dark 0 0 0 .06 .06 .13 *2,.8 ^2,.75;l $b 0 0 .1 .8 .8 .22
+950 2100 950;oak,whitemetal;;일반;General
+1050 2200 1000;whitemetal,greymetal;;중환자;Intensive-care
+1200 2250 1000;ash,whitemetal;;고도 비만;Bariatric
+850 1700 900;plastic-yellow,whitemetal;;소아;Children's
+= f-exam;진찰 침대;examination couch;0;b $a 0 -.1 .85 1 .78 .15;b $a 0 .36 .92 1 .28 .12 /-20;b $b 0 0 .1 .8 .85 .75;b dark 0 -.3 0 .7 .2 .1 *1;b $c 0 -.44 .15 .7 .02 .3 %2,.35
+650 1850 720;leather-black,whitemetal,white
+700 1900 750;fabric-green,oak,ash
+600 1400 700;fabric-rose,white,plastic-yellow;;소아;Children's
+= f-gyn;검진대;gynaecology chair;0;b $a 0 .1 .5 .9 .5 .12;b $a 0 .38 .55 .9 .14 .45 /15;b $b 0 .05 .08 .4 .5 .42;b $b 0 0 0 .7 .8 .08;b $a -.38 -.35 .7 .2 .3 .06;b $a .38 -.35 .7 .2 .3 .06
+750 1500 1200;fabric-green,whitemetal
+= f-orlight;무영등;operating light;1900;c chrome 0 0 .4 .06 .06 .6;x chrome 0 0 .38 .7 .06 .05;c whitemetal -.3 0 .1 .4 .4 .2;c lamp -.3 0 .06 .34 .34 .05;c whitemetal .32 0 .15 .34 .34 .18;c lamp .32 0 .11 .28 .28 .05
+1600 700 900;chrome;;쌍둥이;Twin
+1000 600 700;chrome;;작은 쌍둥이;Small twin
+= f-ct;CT 촬영기;CT scanner;0;y $a 0 .1 0 1 .4 1;y dark 0 -.11 .25 .42 .03 .5;b $b 0 -.25 .38 .28 .5 .06;b $a 0 -.3 0 .22 .35 .38;b screen .3 -.11 .7 .14 .02 .08
+2100 2600 1900;whitemetal,fabric-navy;;64채널;64-slice
+2300 2900 2000;whitemetal,plastic-blue;;256채널;256-slice
+= f-mri;MRI 촬영기;MRI scanner;0;b $a 0 .15 .05 1 .65 .9;y dark 0 -.18 .28 .34 .03 .42;r $b 0 -.19 .22 .46 .04 .54;b $b 0 -.33 .32 .24 .34 .05;b $a 0 -.33 0 .2 .3 .32
+2200 3400 2200;white,pipe-blue;;1.5T;1.5-tesla
+2300 3700 2350;white,plastic-green;;3T;3-tesla
+= f-xray;엑스선 촬영대;X-ray table;0;b $a 0 0 .42 1 .7 .05;b whitemetal 0 0 0 .5 .5 .42;c $b -.35 .42 0 .06 .12 1;b $b -.2 .1 .82 .36 .1 .06;b $a 0 0 .7 .16 .3 .18
+2200 1000 2100;greymetal,whitemetal;;고정식;Fixed
+2000 900 1900;blackmetal,chrome;;디지털;Digital
+= f-mobilex;이동식 엑스선 장치;mobile X-ray unit;0;b $a 0 .1 .12 .8 .6 .35;c $b 0 .1 .47 .1 .06 .5;b $b 0 -.2 .9 .08 .6 .05;b $a 0 -.42 .75 .3 .15 .18;x dark 0 .2 0 .9 .25 .2;x dark 0 -.3 0 .6 .12 .1
+700 1300 1900;whitemetal,greymetal
+= f-carm;C형 투시 장치;C-arm;0;r $a .1 0 .1 .8 .12 .85;b $b .1 0 .8 .22 .5 .15;c $a .1 0 .08 .2 .4 .14;b whitemetal -.35 0 .06 .28 .7 .55;x dark -.35 0 0 .2 .3 .07
+1900 800 1900;chrome,whitemetal
+= f-dental;치과 진료대;dental unit;0;b $a 0 -.1 .32 .4 .6 .1;b $a 0 .3 .38 .38 .3 .12 /-30;b $b 0 0 0 .35 .35 .3;c $b -.4 .2 0 .06 .05 .9;x $b -.2 .1 .88 .4 .03 .03;c lamp 0 0 .82 .14 .12 .06;b $b .38 -.1 .5 .22 .25 .04;c $b .4 .1 0 .06 .06 .5;c ceramic .4 .25 .4 .14 .1 .06
+1700 2000 1800;leather-black,whitemetal;;검은;Black
+1700 2000 1800;fabric-green,white;;초록;Green
+1700 2000 1800;leather-white,whitemetal;;크림색;Cream
+= f-iv;수액 거치대;infusion stand;0;c $a 0 0 .05 .06 .06 .92;b $a 0 0 .04 .95 .06 .03;b $a 0 0 .04 .06 .95 .03;x $a 0 0 .95 .6 .04 .015;b $b -.2 0 .78 .16 .1 .14;s dark 0 0 0 .08 .08 .035 *2,.88;s dark 0 0 0 .08 .08 .035 ^2,.88
+600 600 1900;chrome,glass;;바퀴형;Wheeled
+600 600 2100;whitemetal,water;;펌프용;Pump
+= f-monitor2;환자 감시기 수레;monitor on a cart;0;b $a 0 0 .06 .9 .9 .04;c $a 0 .1 .08 .12 .12 .6;b $b 0 .05 .66 .9 .3 .32;b screen 0 -.11 .69 .8 .02 .26;b $a 0 0 .35 .8 .6 .03;s dark 0 0 0 .1 .1 .06 *2,.8 ^2,.8
+450 450 1300;whitemetal,plastic-grey;;활력 징후;Vital-signs
+550 550 1500;greymetal,whitemetal;;대형 화면;Large-screen
+= f-vent;인공호흡기;ventilator;0;b $a 0 .05 .1 .8 .7 .5;b $b 0 0 .62 .95 .5 .35;b screen 0 -.26 .66 .85 .02 .27;b dark 0 0 .05 .9 .9 .05;s dark 0 0 0 .1 .1 .05 *2,.8 ^2,.8;c glass .42 -.2 .2 .06 .06 .5
+500 550 1400;whitemetal,plastic-blue;;중환자용;Intensive-care
+380 420 1200;white,plastic-green;;이송용;Transport
+= f-dialysis;혈액 투석기;dialysis machine;0;b $a 0 .05 .06 .9 .8 .7;b $b 0 .05 .76 1 .7 .22;b screen 0 -.31 .79 .8 .02 .16;c glass -.4 -.4 .3 .1 .1 .35;c water .1 -.38 .4 .2 .06 .2;s dark 0 0 0 .1 .1 .06 *2,.8 ^2,.8
+500 600 1500;whitemetal,plastic-grey
+= f-defib;제세동기 수레;crash cart;0;b $a 0 0 .1 .9 .85 .75;b $b 0 -.43 .14 .84 .03 .12 %5,.58;b whitemetal 0 0 .85 .95 .9 .03;b plastic-grey 0 .1 .88 .5 .5 .12;s dark 0 0 0 .1 .1 .1 *2,.75 ^2,.7
+700 550 1050;pipe-red,plastic-red;;빨간;Red
+800 550 1100;whitemetal,plastic-blue;;파란;Blue
+= f-medcart;투약 카트;medication cart;0;b $a 0 0 .1 .95 .9 .8;b $b 0 -.46 .14 .42 .03 .16 *2,.46 %4,.56;b $a 0 0 .9 1 .95 .03;b screen .2 .2 .93 .3 .05 .07;s dark 0 0 0 .1 .1 .1 *2,.75 ^2,.7
+800 500 1050;whitemetal,plastic-blue
+1000 500 1050;whitemetal,plastic-green
+= f-dressing;처치 카트;dressing trolley;0;@trolley
+600 450 900;steel,chrome;2;2단;Two-tier
+900 450 900;steel,chrome;3;3단;Three-tier
+= f-medfridge;의약품 냉장고;medicine refrigerator;0;b $a 0 .02 0 1 .96 1;b glass 0 -.47 .1 .9 .03 .8;b whitemetal 0 0 .15 .88 .86 .01 %5,.7;b screen 0 -.49 .93 .3 .02 .04
+600 600 1200;whitemetal;;소형;Small
+700 700 1950;whitemetal;;대형;Large
+= f-freezer;초저온 냉동고;ultra-low freezer;0;b $a 0 .03 .05 1 .94 .95;b $b 0 -.47 .1 .94 .04 .8;b screen 0 -.49 .92 .4 .02 .05;b chrome .38 -.52 .4 .04 .04 .25;b dark 0 0 0 .9 .9 .05
+900 900 2000;whitemetal,white
+1200 900 2000;greymetal,whitemetal
+= f-centrifuge;원심 분리기;centrifuge;0;b $a 0 0 0 1 1 .8;c $b 0 0 .8 .9 .9 .1;d $a 0 0 .9 .8 .8 .1;b screen 0 -.5 .55 .5 .02 .15
+500 600 400;whitemetal,plastic-grey;;탁상형;Bench-top
+800 850 1000;whitemetal,greymetal;;바닥형;Floor
+= f-autoclave;고압 멸균기;autoclave;0;b $a 0 .03 0 1 .94 1;y steel 0 -.46 .35 .75 .06 .42;r chrome 0 -.48 .42 .4 .03 .27;b screen 0 -.46 .85 .5 .02 .08
+700 800 1500;steel;;중형;Medium
+1000 1200 1900;steel;;대형;Large
+= f-biosafety;생물 안전 작업대;biosafety cabinet;0;b $a 0 .05 .35 1 .9 .65;b dark 0 -.36 .42 .9 .1 .28;b glass 0 -.43 .5 .9 .02 .22 /10;b steel 0 -.1 .38 .92 .7 .02;b lamp 0 -.2 .7 .8 .06 .01;l $b 0 0 0 .96 .86 .35
+1200 800 2100;whitemetal,steel
+1800 800 2100;whitemetal,steel
+= f-nurse;간호사실 안내대;nurses' station;0;b $a 0 -.4 0 1 .1 1;b $b 0 -.38 .97 1 .24 .04;b $b 0 0 .62 .98 .75 .03;b $a 0 0 0 .03 .8 .97 *2,.97;b screen 0 .05 .68 .13 .03 .25 *$n,.6
+2400 900 1100;ash,white;2
+3600 900 1100;oak,whitewood;3
+4800 900 1100;whitewood,oak;4
+= f-waiting;대기실 의자;waiting-room seats;0;b $a 0 -.1 .48 .2 .7 .07 *$n,.76;b $a 0 .32 .55 .2 .08 .42 *$n,.76 /8;b $b 0 0 .4 .96 .08 .05;b $b 0 0 0 .03 .8 .42 *2,.75
+1650 600 800;fabric-green,chrome;3;초록 3인;Green three-seat
+2200 600 800;plastic-blue,chrome;4;파란 4인;Blue four-seat
+1650 600 800;leather-black,chrome;3;검은 3인;Black three-seat
+= f-scale;신장 체중계;height and weight scale;0;b $a 0 -.1 0 1 .8 .05;b dark 0 -.15 .05 .85 .6 .01;c $b 0 .38 0 .1 .08 1;b $b 0 .1 .8 .3 .5 .02;b screen 0 .3 .5 .35 .06 .08
+400 550 2000;whitemetal,chrome;;자동;Automatic
+420 500 1500;whitemetal,greymetal;;기계식;Mechanical
+= f-privacy;이동식 가림막;privacy screen on wheels;0;b $b 0 0 .08 .02 .3 .92 *$n,.97;b $a 0 0 .12 .95 .1 .84;b $b 0 0 .03 .02 1 .04 *$n,.97;s dark 0 0 0 .02 .12 .04 *$n,.97 ^2,.85
+1500 450 1800;fabric-green,chrome;3;초록 3폭;Green three-panel
+2000 450 1800;fabric-navy,chrome;4;파란 4폭;Blue four-panel
+= f-birth;분만 침대;delivery bed;0;b $a 0 .15 .4 .85 .65 .14;b $a 0 .4 .5 .85 .16 .4 /20;b $a 0 -.35 .35 .8 .28 .1;b $b 0 0 .08 .6 .7 .32;b chrome 0 .1 .6 .03 .35 .18 *2,.92;s dark 0 0 0 .1 .05 .08 *2,.7 ^2,.7
+950 2200 1050;fabric-rose,whitemetal
+= f-stretcher;응급 환자 운반차;emergency stretcher;0;b $a 0 0 .6 .85 .95 .1;b $a 0 .32 .68 .8 .3 .08 /-15;b $b 0 0 .2 .5 .7 .4;b chrome 0 0 .72 .02 .6 .25 *2,.94;x dark 0 0 0 .1 .09 .18 *2,.7 ^2,.75
+750 2050 950;leather-black,greymetal;;표준;Standard
+650 1950 850;plastic-orange,chrome;;구급차용;Ambulance
+= f-rehab;재활 평행봉;parallel bars for walking;0;y $a 0 0 .95 .06 1 .05 *2,.8;c $a 0 0 0 .06 .02 .95 *2,.8 ^3,.9;b $b 0 0 0 1 .98 .03
+900 3000 1000;oak,plastic-blue
+900 4000 1000;chrome,plastic-green
+= f-treatlamp;진찰등;examination lamp;0;c $a 0 0 .03 .06 .06 .85;x dark 0 0 0 .9 .9 .03;y $a 0 -.2 .85 .05 .45 .03;t $b 0 -.4 .74 .5 .35 .12;c lamp 0 -.4 .73 .45 .3 .02
+400 700 1700;chrome,whitemetal
+
+# shop
+= f-gondola;양면 곤돌라 진열대;double-sided gondola;0;b $a 0 0 0 1 1 .1;b $a 0 0 .1 1 .04 .9;b $b 0 0 .28 .98 .85 .02 %$n,.6;b fabric-navy -.25 -.25 .12 .4 .35 .12;b plastic-red .22 -.25 .3 .45 .3 .12;b plastic-yellow -.2 .25 .3 .5 .3 .12;b plastic-green .2 .25 .12 .5 .35 .12
+900 900 1400;whitemetal,whitemetal;3
+1200 900 1600;whitemetal,oak;4
+1800 900 1800;greymetal,whitemetal;4
+2400 900 1800;blackmetal,oak;4
+= f-wallshelf;벽면 진열장;wall display unit;0;b $a 0 .46 0 1 .06 1;b $a 0 0 0 .02 1 1 *2,.98;b $b 0 0 .04 .96 .9 .02 %$n,.75;x lamp 0 -.3 .97 .9 .05 .015;b fabric-rose -.25 0 .08 .35 .5 .12;b plastic-blue .2 0 .28 .4 .5 .1
+900 450 2200;whitewood,oak;5
+1200 450 2200;blackmetal,walnut;5
+2400 450 2400;whitemetal,ash;6
+= f-island;섬 진열 탁자;island display table;0;b $a 0 0 .94 1 1 .06;b $a 0 0 .4 .8 .8 .04;l $b 0 0 0 .94 .92 .94;b fabric-beige 0 -.15 1 .16 .3 .08 *4,.7;b fabric-navy 0 .22 1 .16 .3 .12 *4,.7
+1200 800 750;oak,blackmetal
+1600 900 800;walnut,brass
+2000 1000 800;whitewood,chrome
+= f-clothes;의류 진열 봉;clothes rail;0;c $a 0 0 0 .025 .06 .97 *2,.95;b $a 0 0 0 .03 1 .02 *2,.95;x $a 0 0 .95 .98 .06 .025;b $b 0 0 .3 .03 .8 .63 *$n,.82
+900 500 1500;blackmetal,fabric-navy;8;검은;Black
+1200 500 1500;brass,fabric-rose;10;황동;Brass
+1500 500 1500;chrome,fabric-beige;12;크롬;Chrome
+= f-roundrail;둥근 의류 행거;round clothes rail;0;o $a 0 0 .96 1 1 .025;c $a 0 0 .02 .04 .04 .95;b $a 0 0 .94 .95 .03 .02;b $a 0 0 0 .8 .05 .03;b $a 0 0 0 .05 .8 .03;b $b 0 0 .3 .05 .3 .62 *5,.6 ^2,.6
+900 900 1400;chrome,fabric-green
+1200 1200 1400;blackmetal,fabric-mustard
+= f-mannequin;마네킹;mannequin;0;c $b 0 0 0 .7 .7 .015;c $a -.12 0 .015 .16 .3 .48;c $a .12 0 .015 .16 .3 .48;v $a 0 0 .48 .62 .7 .36;c $a 0 0 .84 .16 .28 .05;s $a 0 0 .87 .3 .5 .13;c $a -.38 0 .45 .12 .22 .36 ~-5;c $a .38 0 .45 .12 .22 .36 ~5
+500 320 1850;white,chrome;;흰 전신;White full-body
+500 320 1850;blackmetal,blackmetal;;검은 전신;Black full-body
+380 250 1200;plastic-orange,chrome;;어린이;Child
+= f-torso;상반신 마네킹;tailor's dummy;0;c $b 0 0 0 .8 .9 .02;c $b 0 0 .02 .08 .1 .5;v $a 0 0 .5 .9 .9 .42;c $a 0 0 .92 .25 .4 .08
+420 280 1550;fabric-beige,oak;;원목 받침;Wooden-footed
+420 280 1550;fabric-charcoal,chrome;;금속 받침;Metal-footed
+= f-checkout;계산대;checkout;0;b $a 0 0 0 1 1 .85;b dark -.15 -.05 .85 .6 .6 .03;b $b .35 0 .85 .25 .9 .05;b dark .38 .2 .9 .16 .2 .3;b screen .38 .09 1 .15 .02 .15 ;b steel -.48 0 .86 .02 .9 .05
+1800 1000 900;whitemetal,oak;;짧은 벨트;Short-belt
+2800 1100 900;greymetal,whitemetal;;긴 벨트;Long-belt
+= f-selfpay;셀프 계산대;self-checkout;0;b $a 0 0 0 1 1 .55;b $b .2 .2 .55 .5 .4 .4;b screen .2 -.01 .62 .42 .02 .25;b steel -.3 0 .55 .35 .8 .03;c lamp .2 .2 .95 .06 .06 .05
+900 600 1700;whitemetal,plastic-blue;;파란;Blue
+900 600 1700;blackmetal,plastic-orange;;주황;Orange
+1300 650 1700;whitemetal,greymetal;;넓은;Wide
+= f-showcase;유리 진열장;glass display case;0;@glasscase
+900 500 950;oak,oak
+1200 500 950;whitemetal,chrome
+1800 600 950;walnut,brass
+= f-towercase;탑형 유리장;tower showcase;0;b $a 0 0 0 1 1 .12;b glass 0 0 .12 .97 .97 .82;b $a 0 0 .94 1 1 .06;b glass 0 0 .3 .92 .92 .008 %4,.48;b lamp 0 0 .93 .5 .5 .01
+450 450 1900;blackmetal;;정사각;Square
+900 450 1900;oak;;넓은;Wide
+= f-openfridge;개방형 냉장 진열대;open chilled cabinet;0;b $a 0 .05 0 1 .9 .22;b $a 0 .45 .2 1 .1 .8;b $a 0 .1 .92 1 .8 .08;b steel 0 .12 .36 .97 .6 .02 %4,.45;b $a 0 0 0 .02 1 1 *2,.98;b plastic-green -.2 .1 .39 .5 .4 .1;b plastic-red .2 .1 .54 .5 .4 .1;b plastic-orange 0 .1 .24 .9 .5 .08;b lamp 0 -.25 .91 .9 .04 .01
+1250 900 2000;whitemetal
+1875 900 2000;whitemetal
+2500 900 2000;greymetal
+3750 900 2000;blackmetal
+= f-glassfridge;유리문 음료 냉장고;glass-door drinks cooler;0;b $a 0 .04 0 1 .92 1;b glass 0 -.44 .12 .44 .04 .76 *$n,.47;b lamp 0 -.45 .92 .9 .03 .05;b dark 0 -.44 .02 .9 .04 .08;b chrome 0 -.48 .4 .02 .04 .25 *$n,.2
+620 650 1950;whitemetal;1;1문;One-door
+1200 700 1950;blackmetal;2;2문;Two-door
+= f-chest;평형 냉동고;chest freezer;0;b $a 0 0 .05 1 1 .85;b glass 0 0 .9 .94 .9 .03;b $b 0 0 .9 1 .04 .1 ^2,.96;b $b 0 0 .9 .03 1 .1 *2,.97;b dark 0 0 0 .94 .9 .05
+1200 700 850;whitemetal,plastic-blue
+1800 850 900;whitemetal,greymetal
+2400 950 900;whitemetal,plastic-red
+= f-fishcase;수산물 얼음 진열대;fish on ice counter;0;b $a 0 .05 0 1 .9 .75;b steel 0 0 .75 1 1 .08;b white 0 -.05 .83 .95 .8 .05 /-4;b glass 0 -.47 .83 1 .02 .17
+1800 1000 1100;steel
+2500 1000 1100;pipe-blue
+= f-veg;채소 진열대;greengrocer's stand;0;b $a 0 .1 .35 .24 .75 .1 *4,.75 /-18;b leaf -.375 0 .48 .2 .5 .12;b plastic-orange -.125 0 .48 .2 .5 .12;b plastic-red .125 0 .48 .2 .5 .12;b plastic-yellow .375 0 .48 .2 .5 .12;l $b 0 0 0 .96 .9 .4;b $a 0 .47 .3 1 .04 .7
+1600 900 1200;pine,darkwood
+2400 1000 1300;oak,blackmetal
+= f-bakery;빵 진열장;bakery case;0;b $a 0 .05 0 1 .9 .4;b glass 0 -.2 .4 .98 .55 .55;b $b 0 .1 .95 1 .75 .05;b oak 0 0 .55 .94 .7 .02 %2,.2;b terracotta 0 -.05 .57 .12 .4 .06 *5,.75 %2,.2
+1200 750 1300;whitewood,oak
+1800 750 1300;walnut,brass
+= f-basket;장바구니 더미;stack of baskets;0;q $a 0 0 0 1 1 .16 %$n,.7;x chrome 0 0 .9 .8 .05 .03
+450 320 600;plastic-red;6;빨간;Red
+450 320 600;plastic-green;6;초록;Green
+= f-trolleybay;카트 보관대;trolley bay;0;y $a 0 0 .6 .03 1 .06 *2,.94;c $a 0 0 0 .04 .01 .65 *2,.94 ^4,.95;b $b 0 .48 .65 1 .02 .3;b steel 0 0 .35 .6 .18 .4 ^4,.7;b dark 0 0 .1 .55 .18 .05 ^4,.7
+1000 3000 1400;steel,pipe-blue;;한 줄;Single
+1000 4500 1400;steel,plastic-green;;긴;Long
+= f-atm;현금 자동 입출금기;cash machine;0;b $a 0 .05 0 1 .9 1;b $b 0 -.42 .75 .9 .06 .2;b screen 0 -.41 .52 .6 .04 .2;b steel 0 -.5 .45 .7 .16 .04;b dark 0 -.41 .2 .6 .04 .15
+600 700 1500;whitemetal,pipe-blue;;실내;Indoor
+800 900 2100;greymetal,plastic-green;;부스형;Kiosk
+= f-vending;음료 자동판매기;vending machine;0;b $a 0 .03 .04 1 .94 .96;b glass -.12 -.46 .35 .7 .03 .58;b $b -.12 -.45 .4 .1 .02 .1 *5,.55 %4,.4;b dark 0 -.46 .1 .7 .03 .15;b screen .38 -.46 .6 .16 .03 .12;l dark 0 0 0 .9 .9 .04
+1000 800 1830;pipe-red,plastic-blue;;빨간;Red
+1200 850 1900;whitemetal,plastic-green;;넓은;Wide
+800 750 1830;pipe-blue,plastic-orange;;좁은;Slim
+= f-pricepole;입간판;pavement sign;0;b $a 0 -.22 0 1 .06 1 /18;b $a 0 .22 0 1 .06 1 /-18;b $b 0 -.18 .2 .85 .04 .65 /18
+600 650 1000;oak,dark;;칠판;Chalkboard
+700 700 1200;aluminium,paper;;포스터;Poster
+= f-lightbox;돌출 간판;projecting sign;2500;b $a 0 0 0 1 .9 1;b $b 0 -.46 .06 .9 .03 .88;b $b 0 .46 .06 .9 .03 .88;b $c 0 -.49 .4 .6 .02 .2;b steel .55 0 .1 .1 .3 .05 %2,.7
+800 200 800;blackmetal,lamp,plastic-red;;네모;Square
+600 200 1800;greymetal,lamp,plastic-blue;;세로;Tall
+= f-shopsign;상점 앞 간판;shop fascia sign;2600;b $a 0 .2 0 1 .6 1;b $b 0 -.2 .25 .07 .3 .5 *7,.6
+3000 200 600;blackmetal,lamp
+5000 200 800;darkwood,brass
+= f-fitting;피팅룸;changing cubicle;0;b $a 0 0 0 .03 1 1 *2,.97;b $a 0 .48 0 .95 .03 1;x $b 0 -.47 .95 .95 .02 .015;b $c -.3 -.47 .05 .08 .04 .9 *3,.25;b chrome .2 .45 .2 .4 .02 .65;b $a -.3 .3 .2 .3 .3 .03
+1000 1100 2100;whitewood,brass,fabric-green;;초록 커튼;Green-curtained
+1200 1300 2200;oak,blackmetal,fabric-navy;;남색 커튼;Navy-curtained
+= f-shoebench;신발 매장 의자;shoe-shop bench;0;b $a 0 0 .7 1 .95 .3;l $b 0 0 0 .92 .85 .7;b $a 0 0 .3 .9 .8 .04
+1200 500 450;leather-brown,oak
+1800 600 450;fabric-grey,blackmetal
+
+# equip
+= f-ahu;층형 공조기;air handling unit;0;b $a 0 0 .06 1 1 .94;b $b 0 -.5 .1 .02 .02 .86 *$n,.8;c dark .33 -.51 .3 .02 .02 .1;y steel -.35 0 .55 .16 1.04 .3;b dark 0 0 0 .98 .9 .06;b $b 0 -.505 .3 .2 .01 .4
+2400 1200 1400;galvanized,greymetal;3
+3600 1500 1700;galvanized,greymetal;4
+5000 1800 2000;whitemetal,greymetal;5
+7000 2200 2400;whitemetal,greymetal;6
+= f-outdoor;옥상 실외기;rooftop condenser;0;b $a 0 0 .05 1 1 .85;c dark 0 0 .9 .4 .7 .06 *$n,.48;o steel 0 0 .95 .42 .74 .03 *$n,.48;b $b 0 -.5 .15 .94 .01 .6;l dark 0 0 0 .94 .9 .05
+950 760 1700;whitemetal,greymetal;1;1팬;One-fan
+1300 760 1700;whitemetal,greymetal;2;2팬;Two-fan
+2600 800 1750;greymetal,dark;3;3팬;Three-fan
+= f-splitac;벽걸이 에어컨;wall-mounted air conditioner;2100;b $a 0 .05 .1 1 .9 .9;b $b 0 -.4 0 .9 .2 .12;b screen .38 -.41 .5 .12 .02 .1
+800 220 290;plastic-white,plastic-grey;;소형;Small
+1100 250 320;plastic-white,plastic-grey;;대형;Large
+= f-cassette;천장 카세트 에어컨;ceiling cassette;2400;b $a 0 0 .1 .95 .95 .9;b $b 0 0 0 1 1 .1;b dark 0 0 -.01 .5 .5 .02;b dark 0 0 -.01 .7 .05 .02 ^2,.8;b dark 0 0 -.01 .05 .7 .02 *2,.8
+600 600 300;galvanized,white;;소형;Small
+950 950 320;galvanized,white;;4방향;Four-way
+= f-fancoil;바닥 팬코일;floor fan coil;0;b $a 0 0 .1 1 1 .9;b dark 0 0 1 .8 .06 .005 ^5,.6;b dark 0 -.5 .02 .9 .02 .06;b $b 0 -.5 .3 .9 .01 .4
+900 230 650;whitemetal,plastic-grey
+1400 230 650;whitemetal,plastic-grey
+= f-radiator;라디에이터;radiator;120;b $a 0 0 .05 .06 1 .9 *$n,.93;x $a 0 0 .02 1 .4 .06;x $a 0 0 .92 1 .4 .06
+600 110 600;whitemetal;10
+1000 110 600;whitemetal;16
+1400 110 450;blackmetal;22
+= f-towelrad;수건 걸이 난방기;towel radiator;600;x $a 0 0 .03 .96 .5 .02 %$n,.92;c $a 0 0 0 .06 .8 1 *2,.94
+500 80 1200;chrome;14
+600 80 1700;blackmetal;18
+= f-chiller;수랭식 냉동기;water-cooled chiller;0;x $a 0 -.22 .15 .96 .45 .38;x $b 0 .25 .12 .92 .42 .34;x $a -.1 .05 .55 .45 .4 .32;b greymetal .4 -.2 .5 .18 .3 .45;b dark 0 0 0 .08 .95 .14 *2,.8
+3200 1500 1900;pipe-blue,steel
+4600 1900 2300;plastic-green,steel
+= f-boiler2;증기 보일러;steam boiler;0;x $a 0 0 .15 .92 .9 .72;x $b -.46 0 .3 .06 .5 .4;c steel .3 0 .85 .14 .22 .15;b greymetal 0 0 0 .1 .9 .18 *2,.7;b $b -.1 -.45 .4 .15 .1 .3
+3000 1600 1900;pipe-red,steel
+4500 2200 2500;whitemetal,pipe-red
+= f-wallboiler;벽걸이 보일러;wall boiler;1200;b $a 0 0 .12 1 1 .88;b screen 0 -.505 .3 .5 .01 .08;c copper 0 .1 0 .04 .06 .13 *5,.7;c steel 0 .1 .98 .25 .4 .1
+450 330 800;plastic-white;;가정용;Domestic
+600 450 950;whitemetal;;대용량;High-output
+= f-inlinepump;입형 펌프;vertical pump;0;c $a 0 0 .4 .5 .8 .6;c steel 0 0 .25 .35 .5 .15;x $b 0 0 .08 1 .4 .2;y steel 0 0 .06 .05 .55 .25 *2,.95;b greymetal 0 0 0 .4 .6 .08
+500 350 900;pipe-blue,greymetal
+700 450 1200;plastic-green,greymetal
+= f-endpump;횡형 펌프;end-suction pump;0;b greymetal 0 0 0 1 .8 .12;x $a -.2 0 .25 .5 .7 .5;b $b -.2 0 .7 .2 .3 .12;x steel .1 0 .42 .15 .15 .12;x $b .32 0 .15 .22 .9 .7;c steel .32 0 .8 .12 .25 .2
+1200 450 600;pipe-blue,pipe-red
+1800 600 850;plastic-green,pipe-grey
+= f-booster;부스터 펌프;booster pump set;0;b greymetal 0 0 0 1 .9 .08;c $a 0 .1 .1 .14 .25 .75 *$n,.66;x steel 0 -.3 .12 1 .12 .08;x steel 0 .4 .12 1 .12 .08;b $b .42 .1 .4 .14 .4 .55
+1400 900 1400;steel,whitemetal;3;3대식;Three-pump
+2000 1000 1500;steel,whitemetal;4;4대식;Four-pump
+= f-tank;원통 저장 탱크;vertical storage tank;0;c $a 0 0 .1 .95 .95 .78;d $a 0 0 .88 .95 .95 .12;l greymetal 0 0 0 .75 .75 .12;x steel .45 0 .2 .12 .06 .04;c steel 0 0 .98 .1 .1 .03
+900 900 2000;whitemetal;;1톤;1 m³
+1400 1400 2600;steel;;3톤;3 m³
+2000 2000 3400;pipe-blue;;8톤;8 m³
+= f-smctank;조립식 물탱크;panel water tank;0;b $a 0 0 .12 1 1 .88;b $b 0 0 .12 .01 1.01 .88 *$n,.96;b $b 0 0 .55 1.01 1.01 .01;b greymetal 0 0 0 .08 1 .12 *$n,.9;c $b .3 .3 1 .2 .2 .03
+2000 2000 2300;ceramic,greymetal;3
+4000 3000 2800;ceramic,greymetal;5
+6000 4000 3300;pipe-blue,white;7
+= f-expansion;팽창 탱크;expansion vessel;0;c $a 0 0 .3 1 1 .4;d $a 0 0 .7 1 1 .25;c $a 0 0 .1 .7 .7 .2;l steel 0 0 0 .8 .8 .2;c steel 0 0 .94 .12 .12 .06
+500 500 900;pipe-red;;빨간;Red
+800 800 1700;pipe-blue;;파란;Blue
+= f-heatx;셸앤튜브 열교환기;shell-and-tube heat exchanger;0;x $a 0 0 .3 .9 .7 .6;y $b 0 0 .28 .03 .85 .68 *2,.84;c $b 0 0 .85 .08 .25 .15 *2,.6;b greymetal 0 0 0 .08 .7 .35 *2,.5
+2000 600 800;steel,pipe-blue
+3200 800 1100;pipe-grey,pipe-red
+= f-panel;분전함;distribution board;1200;b $a 0 .05 0 1 .9 1;b $b 0 -.45 .03 .94 .05 .94;b dark .38 -.5 .45 .05 .04 .1;b plastic-yellow 0 -.49 .75 .15 .02 .12
+400 150 600;whitemetal,whitemetal;;가정용;Domestic
+600 200 1000;whitemetal,greymetal;;층별;Floor
+800 250 1400;greymetal,whitemetal;;대형;Large
+= f-switchgear;저압 배전반;low-voltage switchboard;0;b $a 0 .02 0 1 .96 1;b $b 0 -.49 .06 .18 .02 .9 *$n,.78;b screen 0 -.505 .72 .08 .01 .07 *$n,.78;b pipe-red 0 -.505 .5 .03 .01 .04 *$n,.78
+2400 900 2300;whitemetal,greymetal;4;4면;Four-panel
+4000 1000 2300;whitemetal,greymetal;5;5면;Five-panel
+= f-transf;몰드 변압기;cast-resin transformer;0;c $a 0 0 .18 .27 .7 .55 *3,.6;b $b 0 0 .75 1 .3 .14;b $b 0 0 .06 1 .3 .12;c copper 0 -.2 .88 .03 .06 .12 *3,.6;b greymetal 0 0 0 .1 1 .06 *2,.7
+1500 800 1500;pipe-red,steel;;500 kVA;500 kVA
+2000 1100 1900;terracotta,steel;;1500 kVA;1500 kVA
+= f-genset;방음형 발전기;silenced generator;0;b $a 0 0 .12 1 1 .88;b dark -.5 0 .3 .01 .8 .5;b dark 0 -.5 .25 .2 .01 .5 *3,.7;b greymetal 0 0 0 1.02 1.02 .12;c steel .35 0 1 .06 .15 .08
+2800 1100 1600;plastic-yellow;;100 kW;100 kW
+4500 1500 2200;plastic-green;;500 kW;500 kW
+6000 2200 2800;whitemetal;;1000 kW;1000 kW
+= f-inverter;태양광 인버터;solar inverter;1100;b $a 0 0 .1 1 1 .9;b $b 0 -.5 .3 .8 .02 .5;b screen 0 -.52 .6 .3 .02 .12;c dark 0 0 0 .06 .15 .1 *5,.7
+500 220 650;whitemetal,plastic-orange;;10 kW;10 kW
+800 330 900;whitemetal,plastic-red;;50 kW;50 kW
+= f-pv;태양광 판;solar panel on a frame;0;b screen 0 0 .5 1 1 .02 /-25;b $a 0 0 .52 .005 1 .006 /-25 *$n,.98;b $a 0 -.38 0 .03 .03 .28 *2,.8;b $a 0 .38 0 .03 .03 .85 *2,.8
+1100 1700 900;aluminium;2;1장;Single
+3400 1700 900;aluminium;4;3장;Triple
+6700 1700 900;aluminium;7;6장;Six-panel
+= f-battery;축전지 함;battery cabinet;0;b $a 0 .02 0 1 .96 1;b $b 0 -.48 .08 .9 .02 .13 %5,.72;b lamp .38 -.5 .13 .04 .02 .02 %5,.72
+600 800 2000;blackmetal,greymetal;;UPS;UPS
+1200 900 2200;whitemetal,plastic-green;;에너지 저장;Energy-storage
+= f-hydrant;소화전함;fire hose cabinet;0;b $a 0 .05 0 1 .9 1;b $b 0 -.45 .04 .92 .04 .92;c lamp -.3 -.48 .85 .08 .12 .06;b dark .4 -.5 .45 .04 .05 .1
+650 180 1200;pipe-red,whitemetal;;단독형;Single
+1000 200 1800;whitemetal,pipe-red;;연결 송수구 겸용;Combined
+= f-exting;소화기 받침;extinguisher stand;0;b $b 0 0 0 1 1 .08;b $b 0 .4 .08 .8 .1 .9;c $a 0 0 .1 .5 .5 .5;t $a 0 0 .6 .5 .5 .1;c dark 0 0 .7 .15 .15 .08
+300 300 900;pipe-red,whitemetal;;분말;Powder
+350 350 1000;steel,blackmetal;;포말;Foam
+= f-exhfan;지붕 배기 팬;roof exhaust fan;0;b $a 0 0 0 .8 .8 .35;c dark 0 0 .35 .7 .7 .2;v $a 0 0 .55 1 1 .2;d $a 0 0 .75 1 1 .25
+700 700 600;galvanized
+1100 1100 900;aluminium
+1500 1500 1200;galvanized
+= f-ductfan;관류 송풍기;in-line duct fan;2300;x $a 0 0 .1 1 .9 .8;b greymetal 0 0 .85 .4 .5 .15;x $b 0 0 .08 .03 1 .85 *2,.95
+700 450 500;galvanized,greymetal
+1000 700 750;galvanized,pipe-blue
+= f-airpurifier;공기 청정기;air purifier;0;c $a 0 0 0 1 1 .92;c $b 0 0 .15 1.01 1.01 .4;c dark 0 0 .92 .8 .8 .03;o $a 0 0 .93 1 1 .06
+350 350 700;plastic-white,plastic-grey;;원통형;Cylindrical
+500 500 1100;whitemetal,fabric-grey;;대형 원통형;Large cylindrical
+= f-dehum;제습기;dehumidifier;0;b $a 0 0 .06 1 1 .94;b dark 0 -.5 .5 .8 .01 .3;b glass 0 -.5 .12 .6 .01 .25;x dark 0 0 0 .1 .2 .08 *2,.8
+400 280 650;plastic-white;;가정용;Domestic
+700 600 1200;pipe-blue;;산업용;Industrial
+= f-cooltower;각형 냉각탑;rectangular cooling tower;0;b $a 0 0 .1 1 1 .7;b dark 0 -.505 .15 .94 .01 .5;b dark 0 .505 .15 .94 .01 .5;t $b 0 0 .8 .55 .9 .2 *$n,.5;l steel 0 0 0 .96 .96 .1
+2500 2500 3200;whitemetal,greymetal;1;1팬;One-fan
+5000 2500 3400;whitemetal,greymetal;2;2팬;Two-fan
+= f-firepanel;방재 감시반;fire command console;0;b $a 0 .1 0 1 .8 .45;b $b 0 0 .45 1 1 .05;b $a 0 .3 .5 1 .4 .5;b screen 0 .09 .58 .24 .02 .32 *3,.7
+2400 1000 1500;whitemetal,greymetal
+3600 1100 1600;greymetal,whitemetal
+
+# sport
+= f-ellip;일립티컬;elliptical trainer;0;x $a .0 .35 .1 .4 .3 .35;y $b 0 0 0 .08 1 .06 *2,.6;y $a 0 -.1 .2 .15 .55 .04 *2,.5;c $b 0 .25 .3 .06 .03 .7 *2,.6;b screen 0 .28 .85 .4 .05 .12;x $b 0 0 0 .9 .05 .05 ^2,.94
+650 1900 1700;greymetal,blackmetal
+750 2100 1800;whitemetal,plastic-red
+= f-rower;로잉 머신;rowing machine;0;y $b 0 -.1 .3 .12 .8 .12;b $a 0 -.15 .42 .6 .12 .1;y $a -0 .35 .1 .5 .02 .9;x $a 0 .38 .1 .4 .2 .85;b dark 0 .15 .3 .8 .06 .2;x $b 0 -.48 0 1 .03 .3
+600 2400 1000;blackmetal,steel;;공기 저항;Air
+550 2100 550;walnut,oak;;원목 물 저항;Wooden water
+= f-spin;스피닝 바이크;spin bike;0;y $a 0 -.28 .05 .1 .45 .5;b $b 0 .1 .3 .08 .5 .06;c $b 0 .2 .35 .06 .05 .45;b dark 0 .25 .8 .45 .22 .06;c $b 0 -.25 .5 .06 .05 .42;x dark 0 -.32 .92 .9 .05 .04;x $b 0 0 0 1 .06 .06 ^2,.85
+500 1150 1200;pipe-red,blackmetal
+520 1200 1250;chrome,greymetal
+= f-legpress;레그 프레스;leg press;0;b $a 0 -.35 .2 .6 .25 .1;b $a 0 -.45 .3 .6 .08 .4 /-30;b $b 0 .3 .5 .7 .05 .4 /-20;y $b 0 0 .05 .06 1 .05 *2,.8;b $b 0 .1 .1 .05 .7 .06 *2,.5 /0;y dark 0 .3 .35 .15 .1 .25 *2,.85
+1500 2300 1500;leather-black,blackmetal
+= f-cable;케이블 머신;cable machine;0;b $b 0 0 .95 1 .1 .05;b $b 0 0 0 .06 .3 1 *2,.92;b dark 0 0 .1 .1 .25 .45 *2,.92;b $b 0 0 0 .14 1 .03 *2,.86;c chrome 0 0 .1 .01 .02 .85 *2,.8;x $a 0 -.1 .8 .12 .04 .02 *2,.7
+3500 1000 2300;pipe-red,blackmetal;;크로스오버;Crossover
+1400 1200 2200;plastic-yellow,greymetal;;단일;Single
+= f-latpull;랫 풀다운;lat pulldown;0;b $a 0 -.1 .22 .3 .3 .05;b $b 0 .4 0 .3 .06 1;b $b 0 0 .95 .06 .85 .05;b dark 0 .35 .1 .3 .12 .4;x $b 0 -.25 .82 1 .02 .015;b $b 0 0 0 .1 1 .03;b $b 0 -.1 0 .06 .05 .25;x $a 0 -.28 .32 .4 .08 .07
+1200 1500 2300;leather-black,blackmetal
+1200 1600 2350;pipe-red,whitemetal
+= f-smith;스미스 머신;Smith machine;0;b $b 0 0 0 .05 .06 1 *2,.9 ^2,.85;b $b 0 0 .96 1 .06 .04 ^2,.85;b $b 0 0 .96 .05 .9 .04 *2,.9;x chrome 0 0 .5 1.05 .02 .015;x dark 0 0 .38 .03 .32 .24 *2,.98
+2000 1400 2250;leather-black,blackmetal
+= f-powerrack;파워 랙;power rack;0;b $b 0 0 0 .06 .06 1 *2,.92 ^2,.92;b $b 0 0 .96 1 .05 .04 ^2,.92;b $b 0 0 .96 .05 1 .04 *2,.92;x chrome 0 -.45 .55 1.2 .025 .015;x $a 0 -.45 .4 .04 .32 .2 *2,1.1;b $b 0 0 .3 .04 1 .03 *2,.92
+1300 1400 2300;pipe-red,blackmetal
+1300 1800 2500;plastic-yellow,greymetal
+= f-weightbench;운동 의자;weight bench;0;b $a 0 -.12 .75 .9 .7 .2;b $a 0 .38 .82 .9 .3 .18 /-35;b $b 0 0 .1 .12 .9 .65;b $b 0 0 0 1 .06 .12 ^2,.85
+500 1300 480;leather-black,blackmetal;;평평한;Flat
+600 1400 520;leather-brown,chrome;;각도 조절;Adjustable
+= f-kettle;케틀벨 거치대;kettlebell rack;0;b $b 0 0 0 .05 1 1 *2,.95;b $b 0 0 .2 .95 .9 .04 %2,.5;s $a 0 0 .24 .15 .6 .2 *5,.75 %2,.5;r blackmetal 0 0 .38 .12 .08 .15 *5,.75 %2,.5
+1200 450 900;blackmetal,greymetal
+1800 500 1000;plastic-red,blackmetal
+= f-plates;원판 거치대;plate rack;0;b $b 0 0 0 .1 .3 1;b $b 0 0 0 1 1 .05;x $a 0 0 .12 .6 .75 .32 %3,.55;x chrome 0 0 .27 1 .06 .03 %3,.55
+600 500 1200;blackmetal,greymetal;;검은;Black
+600 500 1200;plastic-blue,blackmetal;;파란;Blue
+= f-hoop;농구 골대;basketball stand;0;b $b 0 .4 0 .7 .2 .12;b $b 0 .35 .1 .1 .06 .7;b $b 0 .05 .74 .08 .65 .04;b $a 0 -.28 .72 1 .03 .27;b plastic-red 0 -.3 .77 .33 .01 .01 %2,.12;o plastic-orange 0 -.42 .765 .25 .15 .006;t white 0 -.42 .67 .25 .15 .09
+1800 3000 3950;white,pipe-blue;;경기용;Match
+1200 1500 3000;glass,blackmetal;;이동식;Portable
+1000 1200 2300;white,plastic-red;;어린이;Children's
+= f-goal;골대;goal;0;c $a 0 -.4 0 .02 .06 .97 *2,.97;x $a 0 -.4 .95 1 .06 .04;y $a 0 0 0 .02 .85 .03 *2,.97;x $a 0 .42 0 1 .04 .03;b glass 0 .4 .02 .96 .01 .8 /-18
+7320 2000 2500;white;;성인 축구;Full-size football
+5000 1500 2100;white;;유소년 축구;Youth football
+3000 1100 2100;plastic-red;;핸드볼·풋살;Handball and futsal
+3660 1200 2200;plastic-blue;;하키;Hockey
+= f-net;경기 네트;court net;0;c $a 0 0 0 .012 1 1 *2,.99;b $b 0 0 .45 .97 .05 .5;b white 0 0 .93 .97 .08 .06
+9500 120 2430;blackmetal,glass;;배구;Volleyball
+12800 120 1070;plastic-green,dark;;테니스;Tennis
+6100 80 1550;blackmetal,dark;;배드민턴;Badminton
+10000 120 1550;pipe-blue,dark;;족구;Foot volleyball
+= f-tt;탁구대;table-tennis table;0;b $a 0 0 .82 1 1 .03;b white 0 0 .85 1 .01 .002;b white 0 0 .82 .01 1.005 .2;b $b 0 0 .1 .05 .7 .72 *2,.6;x dark 0 0 0 .1 .1 .12 *2,.6 ^2,.7
+2740 1525 910;pipe-blue,greymetal;;실내용;Indoor
+2740 1525 910;leaf-dark,concrete;;야외용;Outdoor
+= f-billiard;당구대;billiard table;0;b $b 0 0 .75 1 1 .22;b $a 0 0 .97 .9 .82 .012;q $b 0 0 0 .12 .2 .75 *2,.8 ^2,.7;c dark 0 0 .975 .05 .09 .01 *3,.94 ^2,.88;s $c 0 0 .982 .025 .045 .06 *4,.4
+2540 1270 820;leaf-dark,walnut,plastic-red;;포켓;Pool
+2840 1420 820;pipe-blue,oak,plastic-yellow;;3구;Carom
+3560 1780 860;leaf-dark,darkwood,plastic-red;;스누커;Snooker
+= f-airhockey;에어 하키대;air-hockey table;0;b $a 0 0 .7 1 1 .25;b white 0 0 .95 .92 .86 .01;b $b 0 0 .1 .12 .8 .6 *2,.7;y $b 0 0 .95 .02 .5 .05 *2,.97;c plastic-red 0 0 .96 .05 .09 .04 *2,.7
+2200 1200 800;pipe-red,blackmetal
+= f-foosball;테이블 축구;table football;0;b $a 0 0 .6 1 .86 .28;b leaf-dark 0 0 .88 .9 .72 .01;y chrome 0 0 .94 .012 1 .02 *8,.8;b pipe-red 0 -.0 .9 .02 .04 .09 *4,.7 ^3,.5;l $a 0 0 0 .95 .8 .6
+1400 1100 900;oak
+1400 1100 900;blackmetal;;검은;Black
+= f-bleacher;접이식 관람석;retractable seating;0;b $a 0 -.4 0 1 .2 .2;b $a 0 -.2 0 1 .2 .4;b $a 0 0 0 1 .2 .6;b $a 0 .2 0 1 .2 .8;b $a 0 .4 0 1 .2 1;b $b 0 -.36 .2 .97 .1 .06;b $b 0 -.16 .4 .97 .1 .06;b $b 0 .04 .6 .97 .1 .06;b $b 0 .24 .8 .97 .1 .06
+4000 4000 1800;oak,plastic-blue
+6000 4000 1800;ash,plastic-red
+8000 4500 2200;concrete,plastic-green
+= f-bag;스탠드 샌드백;free-standing punch bag;0;c $b 0 0 0 1 1 .15;c $b 0 0 .15 .2 .2 .12;c $a 0 0 .27 .6 .6 .7;d $a 0 0 .95 .6 .6 .05
+600 600 1750;leather-black,dark;;검은;Black
+600 600 1750;pipe-red,dark;;빨간;Red
+= f-yogaball;짐볼 거치대;gym-ball rack;0;b $b 0 0 0 .02 1 1 *2,.97;x $b 0 0 .1 .95 .04 .02 ^2,.7 %3,.6;s $a 0 0 .1 .3 1 .3 *3,.63 %3,.6
+2000 650 2000;plastic-blue,chrome
+= f-stepper;스텝박스;aerobic step;0;b $a 0 0 .7 1 1 .3;b $b 0 0 0 .25 .95 .7 *2,.7
+1100 400 150;plastic-green,dark;;낮은;Low
+1100 400 250;plastic-orange,dark;;높은;High
+= f-balance;평균대;balance beam;0;b $a 0 0 .85 1 .3 .15;b $b 0 0 .05 .02 .3 .8 *2,.8;b $b 0 0 0 .03 1 .06 *2,.8
+5000 700 1250;fabric-beige,pipe-blue;;경기용;Competition
+3000 400 400;oak,oak;;낮은;Low
+= f-pommel;안마;pommel horse;0;b $a 0 0 .72 1 1 .28;r oak 0 0 .92 .03 .5 .22 *2,.3;b $b 0 0 0 .06 .9 .72 *2,.5
+1600 400 1250;leather-brown,steel
+= f-bars;평행봉;parallel bars;0;x $a 0 0 .97 1 .08 .025 ^2,.8;c $b 0 0 .03 .015 .04 .94 *2,.7 ^2,.8;b $b 0 0 0 .04 1 .04 *2,.7
+3500 650 1950;pine,steel
+3000 1700 2400;pine,pipe-blue;;이단;Uneven
+= f-swimlane;수영장 레인 로프;pool lane rope;0;x $a 0 0 0 .02 1 1 *25,.96;x $b 0 0 0 .02 1 1 *24,.92
+25000 120 120;plastic-red,white;;빨간 25 m;Red 25 m
+25000 120 120;plastic-blue,white;;파란 25 m;Blue 25 m
+= f-diving;다이빙대;diving board;0;b $a 0 -.1 .75 .3 .9 .03;b $b 0 .15 0 .5 .3 .75;c chrome 0 .2 .75 .03 .02 .25 *2,.6 ^2,.4;y chrome 0 .2 .98 .03 .42 .02 *2,.6;b $b 0 .4 .1 .4 .1 .02 %6,.55
+900 4800 1900;pipe-blue,white;;1 m;1 m
+1200 5500 4000;plastic-green,concrete;;3 m;3 m
+= f-gymlocker;운동장 벤치;team bench;0;b $a 0 -.1 .4 1 .7 .06;b $a 0 .4 .6 1 .06 .3;b $b 0 0 0 .02 .9 .42 *$n,.9
+2000 450 850;oak,blackmetal;3
+3000 450 850;plastic-blue,greymetal;4
+= f-stopwatch;전광판;electronic scoreboard;2500;b $a 0 .1 0 1 .8 1;b $b 0 -.35 .45 .2 .1 .4 *2,.6;b lamp 0 -.35 .5 .14 .1 .25;b $b 0 -.35 .12 .08 .1 .18 *5,.7
+2400 120 1200;blackmetal,plastic-red
+4000 150 2000;greymetal,plastic-green
+= f-archery;양궁 과녁;archery target;0;b $a 0 .3 0 .06 .06 1 ~10 *2,.7;y white 0 -.05 .28 1 .2 .72;y pipe-blue 0 -.16 .42 .6 .02 .43;y pipe-red 0 -.18 .49 .4 .02 .29;y plastic-yellow 0 -.2 .57 .18 .02 .13
+1250 800 1700;oak
+
+# cafe
+= f-cafetable;카페 탁자;cafe table;0;@round
+600 600 740;marble,blackmetal;;대리석;Marble
+700 700 740;oak,brass;;원목;Oak
+800 800 720;terracotta,blackmetal;;테라초;Terracotta
+600 600 1050;walnut,blackmetal;;높은;High
+= f-cafesq;사각 카페 탁자;square cafe table;0;b $a 0 0 .95 1 1 .05;b $b 0 0 .04 .1 .1 .91;b $b 0 0 0 .8 .12 .04;b $b 0 0 0 .12 .8 .04
+700 700 740;oak,blackmetal
+750 750 740;blackmarble,brass
+1200 700 740;ash,whitemetal
+= f-cafechair;카페 의자;cafe chair;0;@chair
+450 500 820;rattan,oak;;라탄;Rattan
+450 500 820;leather-brown,blackmetal;;가죽;Leather
+430 480 800;whitewood,whitewood;;흰;White
+450 500 820;fabric-green,brass;;초록;Green
+= f-barstool2;카페 높은 의자;cafe high stool;0;c $a 0 0 .93 1 1 .07;c $b 0 0 .04 .1 .1 .89;c $b 0 0 0 1 1 .04;o $b 0 0 .35 .85 .85 .025
+380 380 750;leather-black,chrome;;가죽;Leather
+380 380 750;oak,blackmetal;;원목;Oak
+400 400 650;fabric-mustard,brass;;노란;Yellow
+= f-cafesofa;카페 소파;cafe sofa;0;@sofa
+1400 750 780;leather-brown,walnut;;갈색 2인;Brown two-seat
+1900 800 780;fabric-green,oak;;초록 3인;Green three-seat
+1900 800 780;leather-black,chrome;;검은 3인;Black three-seat
+= f-banquette;붙박이 소파 좌석;banquette;0;b $b 0 0 0 1 1 .35;b $a 0 -.06 .35 .98 .85 .1;b $a 0 .4 .45 .98 .18 .55;b $b 0 .4 .45 .005 .19 .55 *$n,.75
+1500 600 1100;leather-brown,walnut;4
+2400 600 1100;fabric-navy,oak;5
+3600 600 1200;fabric-rose,darkwood;7
+= f-booth;칸막이 소파 좌석;booth with table;0;b $a 0 .38 0 1 .2 .4;b $a 0 -.38 0 1 .2 .4;b $a 0 .47 .4 1 .06 .6;b $a 0 -.47 .4 1 .06 .6;b $b 0 0 .6 .95 .38 .04;b blackmetal 0 0 0 .08 .08 .6
+1200 1800 1200;leather-brown,oak;;갈색 4인;Brown four-seat
+1200 1800 1200;leather-black,marble;;검은 4인;Black four-seat
+1800 1800 1300;fabric-green,walnut;;초록 6인;Green six-seat
+= f-counter;음료 제조대;bar counter;0;b $a 0 .05 0 1 .9 .93;b $b 0 0 .93 1.02 1 .05;b $a 0 -.4 .93 1 .1 .2;b $b 0 -.38 1.12 1 .24 .03;b $c 0 -.42 .1 .02 .02 .75 *$n,.95
+2000 750 1000;walnut,marble,brass;8
+3000 750 1000;oak,concrete,darkwood;12
+4500 800 1000;blackwood,oak,brass;18
+= f-backbar;뒷벽 선반장;back bar;0;b $a 0 0 0 1 1 .4;b $b 0 0 .4 1.01 1 .02;b $a 0 .45 .4 1 .08 .6;b $b 0 .2 .55 .95 .5 .015 %$n,.35;c glass -.05 .2 .565 .025 .15 .1 *10,.8 %$n,.35;x lamp 0 .1 .97 .9 .03 .01
+2000 500 2300;walnut,oak,;3
+3000 500 2300;blackmetal,marble;3
+= f-espresso2;반자동 커피 기계;semi-automatic coffee machine;900;b $a 0 .1 .15 1 .75 .7;b $b 0 -.1 0 .95 .9 .15;c chrome 0 -.35 .4 .08 .12 .12 *$n,.5;y dark 0 -.48 .42 .04 .2 .05 *$n,.5;b $a 0 .1 .85 .96 .7 .03;c white 0 .1 .88 .1 .14 .12 *6,.8
+550 550 500;chrome,blackmetal;1;1구;One-group
+780 560 520;pipe-red,chrome;2;2구;Two-group
+1050 580 540;white,oak;3;3구;Three-group
+= f-roaster;커피 볶는 기계;coffee roaster;0;x $a .05 0 .45 .55 .55 .3;k $b .2 0 .75 .4 .4 .01;q $b .15 0 .74 .3 .35 .26;c $a -.2 -.25 .3 .5 .5 .08;b blackmetal .1 .1 0 .5 .6 .46;c steel -.1 .3 .7 .08 .08 .3;b blackmetal -.2 -.25 0 .1 .1 .3
+1200 900 1600;blackmetal,brass;;5 kg;5 kg
+1900 1400 2300;pipe-red,chrome;;15 kg;15 kg
+= f-dessert;디저트 진열장;dessert case;0;b $a 0 .05 0 1 .9 .35;b glass 0 0 .35 .97 .95 .6;b $b 0 0 .95 1 1 .05;b glass 0 0 .55 .92 .85 .01 %2,.2;c $c 0 0 .36 .1 .28 .1 *5,.75 %3,.4;b lamp 0 -.4 .94 .9 .03 .01
+900 700 1250;blackmetal,blackmetal,flower-pink
+1200 700 1250;whitemetal,brass,plastic-orange
+1800 750 1300;walnut,brass,ceramic
+= f-softice;아이스크림 기계;soft-serve machine;0;b $a 0 .05 .06 1 .9 .94;b $b 0 -.42 .3 .9 .06 .6;c chrome 0 -.46 .5 .1 .12 .12 *3,.5;b steel 0 -.45 .33 .8 .14 .02;b screen 0 -.46 .8 .4 .02 .06;l dark 0 0 0 .9 .8 .06
+550 800 1500;steel,plastic-blue;;파란;Blue
+550 800 1500;steel,plastic-red;;빨간;Red
+= f-pizza;화덕;pizza oven;0;c $b 0 0 0 .9 .9 .4;d $a 0 0 .4 1 1 .45;h dark 0 -.44 .42 .4 .12 .16;c blackmetal 0 -.2 .75 .15 .15 .25
+1400 1400 2000;terracotta,brick;;벽돌;Brick
+1700 1700 2300;ceramic,stone;;흰;White
+= f-grill;숯불 구이대;charcoal grill;0;b $a 0 0 .1 1 1 .6;b dark 0 0 .7 .92 .85 .05;y steel 0 0 .76 .015 .9 .015 *14,.88;b $a 0 .46 .7 1 .06 .3;l $a 0 0 0 .95 .92 .1
+1000 800 1000;steel
+1600 900 1000;blackmetal
+= f-ktgrill;고깃집 식탁;barbecue table;0;b $a 0 0 .92 1 1 .08;c dark 0 0 .96 .24 .36 .05;b $b 0 0 0 .5 .6 .92;c steel 0 0 1 .06 .09 .9
+1200 800 750;granite,greymetal;;4인;Four-seat
+1800 800 750;steel,oak;;6인;Six-seat
+= f-hotpot;인덕션 식탁;table with induction hob;0;@ttable;b screen 0 0 1 .25 .4 .004 *$n,.4
+1200 750 740;oak,blackmetal;1;1구;One-hob
+2000 800 740;walnut,blackmetal;2;2구;Two-hob
+= f-sushi;회전 초밥대;conveyor-belt counter;0;b $a 0 0 0 .9 .55 .85;b $b 0 0 .82 1 1 .05;b steel 0 0 .87 .96 .4 .05;c ceramic 0 -.1 .92 .06 .12 .03 *10,.86;c plastic-orange 0 -.1 .95 .035 .08 .03 *10,.86
+3000 1500 1100;oak,whitewood
+5000 1500 1100;walnut,blackmarble
+= f-saladbar;샐러드 바;salad bar;0;b $a 0 0 0 1 1 .6;b steel 0 0 .6 .92 .8 .02;b leaf 0 -.2 .6 .16 .35 .04 *5,.75;b plastic-red 0 .2 .6 .16 .35 .04 *5,.75;b glass 0 0 .85 1 .7 .015;c chrome 0 0 .6 .02 .03 .26 *2,.95;x lamp 0 0 .84 .8 .03 .01
+1500 900 1400;oak
+2400 1000 1400;whitewood
+= f-tray;쟁반 반납대;tray return;0;b $a 0 0 0 .04 1 1 *2,.96;b $a 0 .47 0 .96 .04 1;b $a 0 0 .97 1 1 .03;b steel 0 0 .15 .92 .9 .01 %8,.7;b $b 0 0 0 .92 .96 .1
+700 600 1300;oak,dark;;한 칸;Single
+1400 600 1300;walnut,dark;;넓은;Wide
+= f-condiment;셀프 물품대;self-service station;0;b $a 0 .02 0 1 .96 .92;b $b 0 0 .92 1.02 1.02 .04;c dark 0 -.5 .55 .15 .02 .1 *2,.5;c glass -.2 0 .96 .12 .2 .25;b steel .2 .1 .96 .4 .4 .1
+900 550 1000;oak,marble
+1500 600 1000;blackmetal,oak
+= f-parasol;야외 파라솔 탁자;table with parasol;0;c oak 0 0 .28 .4 .4 .02;c $b 0 0 0 .02 .02 .95;k $a 0 0 .8 1 1 .2;c $b 0 0 0 .22 .22 .03;c $b 0 0 .16 .14 .14 .02 *2,.52;c $b 0 0 .16 .14 .14 .02 ^2,.52
+2400 2400 2500;fabric-green,whitemetal;;초록;Green
+2700 2700 2600;fabric-white,oak;;흰;White
+3000 3000 2700;pipe-red,aluminium;;빨간;Red
+= f-menustand;세움 메뉴판;menu stand;0;b $b 0 0 0 1 1 .03;c $b 0 .2 .03 .06 .06 .65;b $a 0 0 .62 .9 .1 .35 /30;b paper 0 -.12 .66 .8 .04 .28 /30
+400 400 1200;walnut,brass
+500 450 1300;blackmetal,blackmetal
+= f-heater;야외 난로;patio heater;0;c $a 0 0 0 .6 .6 .35;c $a 0 0 .35 .08 .08 .5;c lamp 0 0 .82 .25 .25 .1;k $a 0 0 .92 1 1 .08
+800 800 2200;steel;;기둥형;Column
+700 700 1800;blackmetal;;낮은;Low
+= f-waiter;서빙 로봇;serving robot;0;c dark 0 0 0 .9 .95 .1;b $a 0 .3 .1 .8 .12 .9;b $b 0 0 .15 .9 .9 .03 %$n,.55;b screen 0 .2 .88 .6 .05 .12
+500 550 1250;white,oak;3;3단;Three-tray
+550 600 1350;blackmetal,greymetal;4;4단;Four-tray
+
+# storage
+= f-basketrack;바구니 선반;basket rack;0;b $b 0 0 0 .03 .04 1 *2,.97 ^2,.95;q $a -.24 0 .1 .44 .9 .18 %4,.68;q $a .24 0 .1 .44 .9 .18 %4,.68
+800 400 1500;rattan,oak
+1200 400 1500;rattan,whitewood
+900 450 1800;plastic-grey,chrome
+= f-bikehook;벽걸이 자전거 고리;bicycle wall hook;1400;b $a 0 .4 0 .6 .2 1;y $a 0 0 .4 .15 .9 .15 *2,.5;y dark 0 -.4 .5 .2 .1 .25 *2,.5
+300 350 250;blackmetal
+400 400 300;oak
+
+# plants
+= f-raisedbed;텃밭 상자;raised vegetable bed;0;b $a 0 0 0 1 1 .6;b soil 0 0 .58 .95 .92 .03;s leaf 0 -.22 .55 .13 .3 .35 *6,.8;s leaf-light 0 .22 .55 .13 .3 .45 *6,.8
+1200 800 600;pine
+1800 900 600;oak
+2400 1000 700;corten
+
+# school
+= f-stackstool;쌓는 걸상;stacking stool;0;b $a 0 0 .92 1 1 .08;l $b 0 0 0 .95 .95 .92;b $b 0 0 .3 .85 .05 .05
+350 350 420;oak,pipe-red;;빨간;Red
+350 350 420;oak,plastic-green;;초록;Green
+350 350 420;ash,pipe-blue;;파란;Blue
+= f-trapdesk;사다리꼴 모둠 책상;trapezoid group desk;0;h $a 0 0 .95 1 1 .05;l $b 0 -.1 0 .8 .7 .95
+1200 600 720;plastic-yellow,chrome;;노란;Yellow
+1200 600 720;plastic-blue,chrome;;파란;Blue
+1400 700 740;oak,blackmetal;;원목;Oak
+= f-pianoup;음악실 업라이트 피아노;upright piano for the music room;0;b $a 0 .15 0 1 .65 1;b $a 0 -.25 .5 1 .5 .08;b white 0 -.3 .58 .9 .3 .015;b dark 0 -.22 .59 .85 .14 .012;b $a 0 -.42 0 .06 .1 .5 *2,.92
+1500 620 1200;blackwood;;검은;Black
+1500 620 1200;walnut;;호두나무;Walnut
+= f-scispace;과학 실험 수레;science demonstration trolley;0;@trolley;c glass 0 0 .86 .08 .14 .14 *4,.6
+900 500 1000;whitemetal,chrome;2
+1200 600 1000;pipe-blue,chrome;2
+= f-flagpole;국기 게양대;flagpole;0;c $a 0 0 0 .12 .3 1;s brass 0 0 .985 .16 .4 .015;b white .3 0 .82 .5 .02 .1;c concrete 0 0 0 .4 1 .04
+1500 600 8000;aluminium
+1800 700 12000;steel
+= f-stagebox;조립 단상;choir riser;0;b $a 0 -.33 0 1 .33 .33;b $a 0 0 0 1 .33 .66;b $a 0 .33 0 1 .33 1
+2000 1200 600;fabric-charcoal
+3000 1500 900;oak
+
+# medical
+= f-stool3;진료 의자;doctor's stool;0;c $a 0 0 .85 .75 .75 .15;c $b 0 0 .15 .1 .1 .7;b $b 0 0 .08 .95 .08 .06;b $b 0 0 .08 .08 .95 .06;s dark 0 0 0 .12 .12 .1 *2,.85;s dark 0 0 0 .12 .12 .1 ^2,.85
+500 500 520;leather-black,chrome;;검은;Black
+500 500 520;fabric-green,chrome;;초록;Green
+500 500 520;plastic-blue,whitemetal;;파란;Blue
+= f-recliner;수액 치료 의자;infusion recliner;0;b $a 0 -.05 .25 .75 .5 .2;b $a 0 .33 .35 .75 .16 .65 /22;b $a 0 -.4 .25 .7 .2 .15;b $a 0 0 .3 .12 .5 .35 *2,.88;b $b 0 0 0 .7 .6 .25
+850 1500 1150;leather-brown,greymetal;;갈색;Brown
+850 1500 1150;fabric-navy,whitemetal;;남색;Navy
+900 1600 1200;leather-white,chrome;;크림색;Cream
+= f-overbed;침상 식탁;overbed table;0;b $a 0 0 .95 1 1 .05;c $b -.42 0 .05 .05 .1 .9;b $b -.05 0 0 .85 .1 .05 ;b $b -.42 0 0 .06 1 .05
+800 400 850;oak,chrome
+900 450 900;whitewood,whitemetal
+= f-bedsidecab;병상 옆 탁자장;bedside locker;0;b $a 0 .02 .08 1 .96 .9;b $b 0 -.48 .72 .9 .03 .2;b $b 0 -.48 .12 .9 .03 .56;b chrome 0 -.5 .8 .3 .03 .03;s dark 0 0 0 .1 .1 .08 *2,.8 ^2,.8
+480 480 850;whitewood,oak
+500 500 900;ash,plastic-green
+= f-crutch;목발 거치대;crutch stand;0;b $a 0 0 0 1 1 .05;b $a 0 .4 0 .05 .06 .6 *2,.9;b $a 0 .4 .55 .95 .08 .05;b $b 0 .1 .05 .03 .06 .92 *4,.7 /6;b dark 0 .22 .94 .12 .1 .04 *4,.7
+900 450 1350;whitemetal,oak
+= f-instrument;수술 기구대;instrument table;0;b steel 0 0 .93 1 1 .03;b $a 0 0 .1 .04 .06 .83 *2,.9 ^2,.9;b steel 0 0 .3 .9 .9 .02;b $b 0 -.1 .96 .5 .3 .04;x dark 0 0 0 .06 .12 .1 *2,.85 ^2,.8
+900 500 900;chrome,fabric-green
+1500 600 900;steel,fabric-navy
+= f-mayo;메이요 받침대;Mayo stand;0;b steel 0 0 .95 1 1 .03;c $a -.4 0 .04 .05 .08 .92;b $a -.05 0 0 .85 .08 .04;b $a -.4 0 0 .06 .9 .04
+600 450 1000;chrome
+= f-glovebox;장갑 상자 걸이;glove dispenser;1200;b $a 0 .3 0 1 .4 1;b $b 0 -.1 .04 .9 .7 .28 %3,.64;b dark 0 -.46 .12 .3 .02 .1 %3,.64
+260 120 450;whitemetal,plastic-blue
+= f-sanitizer;손 소독기;hand sanitiser stand;0;b $b 0 0 0 1 1 .03;b $b 0 .2 .03 .25 .1 .85;b $a 0 .1 .7 .6 .4 .25;b dark 0 -.08 .72 .3 .1 .05
+350 350 1200;whitemetal,greymetal;;흰;White
+350 350 1200;plastic-blue,chrome;;파란;Blue
+= f-medwaste;의료 폐기물 통;medical waste bin;0;@bin
+400 400 600;plastic-yellow,plastic-red;;소형;Small
+550 550 900;plastic-orange,dark;;대형;Large
+
+# shop
+= f-cosmetic;화장품 진열대;cosmetics counter;0;b $a 0 .1 0 1 .8 .6;b $b 0 0 .6 1 1 .03;b $a 0 .4 .63 1 .15 .37;b chrome 0 .32 .68 .3 .02 .28 *2,.6;c $c 0 -.1 .63 .04 .08 .07 *10,.85;b lamp 0 .3 .97 .9 .04 .01
+1200 600 1500;white,marble,flower-pink
+1800 600 1500;blackmetal,blackmarble,brass
+= f-perfume;향수 진열탑;perfume tower;0;b $a 0 0 0 .9 .9 .3;b $b 0 0 .3 .85 .85 .02 %4,.6;c $b 0 0 .3 .06 .06 .62;c glass 0 .28 .32 .1 .1 .08 *4,.6 %4,.6;c brass 0 -.28 .32 .1 .1 .1 *4,.6 %4,.6
+600 600 1700;whitewood,glass
+700 700 1800;blackwood,brass
+= f-eyewear;안경 진열벽;eyewear wall;0;b $a 0 .3 0 1 .4 1;b lamp 0 -.05 .29 .9 .3 .008 %8,.62;b $b 0 -.15 .31 .1 .3 .02 *6,.8 %8,.62;b $a 0 -.1 0 1 .8 .25
+1200 350 2200;whitewood,dark
+2400 350 2200;walnut,brass
+= f-bookdisplay;서점 평대;bookshop table;0;b $a 0 0 .9 1 1 .1;b $a 0 0 0 .85 .8 .9;b fabric-navy -.36 -.2 1 .14 .32 .08;b plastic-red -.12 -.2 1 .14 .32 .12;b fabric-mustard .12 -.2 1 .14 .32 .06;b leaf-dark .36 -.2 1 .14 .32 .1;b terracotta -.24 .22 1 .14 .32 .1;b paper .0 .22 1 .14 .32 .08;b fabric-rose .24 .22 1 .14 .32 .12
+1500 900 700;oak
+1800 1000 750;walnut
+1500 900 700;whitewood;;흰;White
+= f-record;음반 진열함;record browser;0;b $a 0 0 .6 1 1 .06;b $a 0 0 .66 1 .03 .34 ^2,.97;b $a 0 0 .66 .02 1 .34 *5,.98;b $b 0 -.1 .68 .2 .03 .3 *4,.74 ^5,.6 /15;l $a 0 0 0 .95 .9 .6
+1400 700 950;oak,fabric-navy
+2000 700 950;blackmetal,plastic-orange
+= f-tvwall;전시용 화면 벽;video wall;0;b $a 0 .1 0 1 .8 1;b screen 0 -.35 .2 .32 .1 .24 *3,.65 %3,.5
+3000 300 2400;blackmetal
+4200 300 2800;whitemetal
+= f-phone;휴대 전화 체험대;phone demonstration table;0;b $a 0 0 .93 1 1 .07;b $a 0 0 0 .06 .85 .93 *2,.85;b $b 0 -.25 1 .06 .06 .04 *6,.8;b screen 0 -.25 1.04 .05 .11 .008 *6,.8;b screen 0 .25 1.04 .05 .11 .008 *6,.8;b $b 0 .25 1 .06 .06 .04 *6,.8
+2400 1000 900;oak,whitemetal
+3600 1200 900;ash,blackmetal
+= f-pegwall;고리 진열벽;pegboard display;0;b $a 0 .3 0 1 .2 1;b $b 0 0 .2 .12 .5 .12 *6,.8 %4,.65;b $a 0 0 0 1 1 .08
+1200 400 2100;pine,plastic-blue
+2400 400 2100;whitemetal,plastic-orange
+
+# equip
+= f-humid;가습기;steam humidifier;0;b $a 0 0 .06 1 1 .84;c steel 0 .1 .9 .15 .25 .1 *2,.4;b screen 0 -.505 .7 .4 .01 .08;b $b 0 -.505 .2 .9 .01 .4;l dark 0 0 0 .9 .9 .06
+500 350 900;whitemetal,greymetal
+700 450 1200;whitemetal,pipe-blue
+
+# sport
+= f-battlemat;운동 매트 말이;rolled exercise mats;0;x $a 0 -.3 0 1 .36 .5;x $b 0 .05 0 1 .36 .5;x $c 0 -.12 .42 1 .36 .5
+1200 700 450;plastic-blue,plastic-green,plastic-red
+1800 700 450;fabric-grey,plastic-orange,plastic-blue
+= f-dumbbell;아령 받침대;dumbbell rack;0;b $b 0 0 0 .04 1 1 *2,.92;b $b 0 0 .2 .92 .4 .04 %$n,.6 /-12;y $a 0 -.1 .27 .05 .45 .09 *8,.8 %$n,.6
+1500 550 900;dark,greymetal;2;2단;Two-tier
+2200 600 1200;dark,greymetal;3;3단;Three-tier
+2200 600 1200;chrome,blackmetal;3;크롬 3단;Chrome three-tier
+= f-hipbench;레그 컬;leg curl machine;0;b $a 0 -.05 .4 .5 .7 .1;x $a 0 .42 .5 .6 .08 .12;b $b 0 0 0 .1 1 .06;b $b 0 0 .05 .08 .1 .36 ^2,.7;b $b .45 0 0 .06 .3 1;b dark .4 0 .1 .12 .2 .4;x $a 0 -.45 .35 .6 .08 .12
+1300 1700 1400;leather-black,blackmetal
+1300 1700 1400;plastic-red,whitemetal;;빨간;Red
+= f-chestpress;체스트 프레스;chest press machine;0;b $a 0 0 .28 .4 .3 .06;b $a 0 .2 .35 .35 .07 .45 /8;b $b 0 .35 0 .08 .3 .95;b $b 0 0 0 .8 .06 .05 ^2,.85;x $b 0 -.1 .55 .3 .04 .03 *2,.6;y $b 0 .1 .56 .05 .45 .04 *2,.8;b dark 0 .4 .1 .3 .15 .5
+1300 1500 1800;leather-black,blackmetal
+1300 1500 1800;plastic-yellow,greymetal;;노란;Yellow
+= f-vibration;진동 운동기;vibration plate;0;b $a 0 -.1 0 1 .8 .12;c $b 0 .3 .1 .12 .12 .82;b screen 0 .22 .85 .4 .1 .12;x $b 0 .05 .88 1 .04 .02;y $b 0 .15 .88 .04 .3 .02 *2,.95
+700 850 1400;whitemetal,chrome
+= f-treadlow;접이식 보행기;walking pad;0;b $a 0 0 0 1 1 .7;b dark 0 0 .7 .85 .9 .3
+550 1450 130;whitemetal
+600 1600 150;blackmetal
+= f-gate;허들;hurdle;0;b $a 0 -.42 .9 1 .06 .1;c $b 0 -.4 .03 .03 .05 .9 *2,.92;b $b 0 0 0 .03 1 .03 *2,.92
+1200 650 760;pipe-red,whitemetal;;낮은;Low
+1200 700 1067;white,pipe-blue;;높은;High
+= f-highjump;높이뛰기 매트;high-jump landing mat;0;b $a 0 .1 0 .8 .8 .35;c $b 0 -.38 0 .02 .03 1 *2,.96;x plastic-orange 0 -.38 .85 .96 .012 .012
+5000 4000 2000;pipe-blue,whitemetal
+= f-corner;코너 깃대;corner flag;0;c $a 0 0 0 .1 .15 1;b $b .25 0 .8 .5 .04 .2;c dark 0 0 0 .5 .9 .02
+400 200 1500;white,plastic-red;;빨간;Red
+400 200 1500;white,plastic-yellow;;노란;Yellow
+= f-tennischair;심판 의자;umpire's chair;0;b $b 0 0 0 .05 .05 .75 *2,.9 ^2,.9;b $b 0 -.45 .15 .9 .05 .02 %4,.5;b $a 0 0 .72 .9 .7 .04;b $a 0 .36 .74 .9 .05 .26;b $b 0 0 .86 .05 .6 .02 *2,.9
+700 1000 2000;plastic-green,whitemetal;;테니스;Tennis
+650 900 1700;oak,greymetal;;배구;Volleyball
+
+# cafe
+= f-bench2;카페 긴 의자;cafe bench;0;b $a 0 0 .9 1 1 .1;b $b 0 0 0 .06 .9 .9 *2,.86;b $b 0 0 .3 .82 .06 .08
+1200 350 450;oak,blackmetal
+1600 350 450;walnut,walnut
+2000 380 450;ash,whitemetal
+= f-windowbar;창가 바 탁자;window bar;0;b $a 0 0 .96 1 1 .04;b $b 0 .3 0 .03 .06 .96 *3,.92;b $b 0 .3 .25 .92 .06 .03
+1800 400 1050;oak,blackmetal
+2700 400 1050;walnut,brass
+3600 450 1050;ash,whitemetal
+= f-beanjar;원두 진열장;coffee bean display;0;b $a 0 0 0 1 1 .45;b $a 0 .45 .45 1 .1 .55;b $b 0 .2 .7 .96 .5 .02;c glass 0 0 .45 .13 .35 .2 *6,.82;c darkwood 0 0 .455 .115 .32 .13 *6,.82;c brass 0 .2 .72 .1 .3 .18 *6,.8
+1200 450 1700;oak,oak
+1800 450 1800;blackwood,brass
+= f-kettlebar;드립 커피 받침대;pour-over station;900;b $a 0 0 0 1 1 .06;c $b 0 .4 .06 .03 .1 .9 *2,.94;b $b 0 0 .6 .96 .9 .04;k $c 0 0 .62 .16 .6 .01 *4,.72;v ceramic 0 0 .64 .16 .6 .3 *4,.72;c glass 0 0 .06 .15 .55 .35 *4,.72
+700 180 380;walnut,brass,white
+900 200 400;oak,blackmetal,white
+= f-keg;생맥주 꼭지대;beer tap tower;900;b $a 0 .1 0 .2 .4 .7;x $a 0 .1 .6 1 .5 .22;y chrome 0 -.3 .68 .03 .4 .06 *$n,.75;b dark 0 -.45 .75 .03 .08 .25 *$n,.75;b steel 0 -.15 0 1 .7 .04
+500 300 480;chrome;3;3구;Three-tap
+900 300 480;brass;6;6구;Six-tap
+= f-winechill;와인 냉장고;wine cooler;0;b $a 0 .03 0 1 .94 1;b glass 0 -.46 .08 .92 .04 .86;y darkwood 0 -.1 .12 .1 .6 .05 *5,.75 %7,.72;b screen 0 -.47 .95 .3 .02 .03
+600 600 850;blackmetal;;낮은;Low
+600 650 1800;blackmetal;;높은;Tall
+900 700 1900;steel;;넓은;Wide
+= f-juice;주스 디스펜서;juice dispenser;900;b $a 0 .1 0 1 .8 .3;b glass 0 .05 .3 .28 .7 .6 *$n,.64;b $b -.32 .05 .31 .25 .65 .4;b $c .32 .05 .31 .25 .65 .45;b $a 0 .05 .9 1 .75 .1;b dark 0 -.4 .2 .08 .15 .1 *$n,.64
+450 450 650;steel,plastic-orange,plastic-red;2;2구;Two-tank
+650 450 650;steel,plastic-yellow,plastic-green;3;3구;Three-tank
+= f-donation;포장 물품 선반;takeaway shelf;0;b $a 0 0 0 .03 1 1 *2,.97;b $a 0 0 .1 .95 .95 .02 %5,.88;b $b 0 -.05 .12 .16 .5 .12 *4,.72 %4,.66
+900 400 1800;oak,paper
+1200 400 1800;blackmetal,oak
+= f-gueridon;원형 옆 탁자;gueridon table;0;c $a 0 0 .96 1 1 .04;c $b 0 0 .05 .08 .08 .91;t $b 0 0 0 .7 .7 .08
+450 450 550;brass,brass;;황동;Brass
+500 500 550;blackmarble,chrome;;대리석;Marble
+
+# hotel
+= f-hbed;호텔 침대;hotel bed;0;b $b 0 0 .05 .98 .95 .2;b linen 0 -.02 .25 1 .94 .2;b $a 0 .48 0 1.02 .04 1;b white 0 .33 .45 .38 .2 .13 *2,.5;b $a 0 -.32 .45 1.01 .22 .02;l dark 0 0 0 .9 .9 .06
+1200 2050 1150;fabric-grey,walnut;;싱글;Single
+1500 2050 1200;fabric-beige,oak;;퀸;Queen
+1800 2050 1300;fabric-navy,walnut;;킹;King
+2000 2100 1400;leather-brown,darkwood;;슈퍼 킹;Super-king
+= f-twin;트윈 침대;pair of twin beds;0;b $b 0 0 .05 .4 .95 .2 *2,.58;b linen 0 -.02 .25 .41 .94 .2 *2,.58;b white 0 .34 .45 .28 .18 .13 *2,.58;b $a 0 .48 0 1 .04 1;b $a 0 -.32 .45 .415 .2 .02 *2,.58;b $b 0 .38 0 .12 .18 .5
+2800 2050 1150;fabric-green,oak
+3000 2100 1250;fabric-rose,walnut
+= f-hnight;객실 협탁;guest-room night table;0;b $a 0 0 .3 1 1 .7;b $b 0 -.5 .36 .9 .02 .28 %2,.32;l $c 0 0 0 .9 .9 .3
+450 400 550;walnut,walnut,brass
+500 450 550;oak,whitewood,blackmetal
+550 450 600;blackwood,leather-brown,brass
+= f-hdesk;객실 책상;guest-room desk;0;b $a 0 0 .95 1 1 .05;b $b 0 0 0 .04 .9 .95 *2,.94;b $a .3 -.05 .78 .34 .85 .16;b leather-black -.15 -.1 1 .4 .5 .006
+1200 550 750;walnut,brass
+1400 600 750;oak,blackmetal
+1800 600 750;darkwood,darkwood
+= f-hmini;미니바 장;minibar cabinet;0;b $a 0 .02 0 1 .96 .96;b $b 0 0 .96 1.02 1 .04;b $a -.25 -.49 .05 .46 .02 .85;b glass .25 -.48 .05 .46 .02 .5;b dark .25 -.2 .58 .44 .5 .34;c brass -.1 0 1 .08 .15 .12;c glass .05 0 1 .05 .1 .1 *2,.2
+900 500 1000;walnut,marble
+1200 550 1000;oak,blackmarble
+1500 550 1000;blackwood,brass
+= f-hward;객실 옷장;guest-room wardrobe;0;b $a 0 .02 0 1 .96 1;b $b 0 -.48 .02 .3 .03 .96 *3,.64;b brass 0 -.5 .42 .01 .03 .2 *3,.6
+1500 600 2300;walnut,oak
+1800 600 2400;whitewood,whitewood
+2100 650 2400;darkwood,leather-brown
+= f-hopen;개방형 옷걸이장;open wardrobe;0;b $b 0 0 0 .02 .8 1 *2,.98;x $b 0 0 .92 .96 .06 .02;b $a 0 0 .1 1 1 .04;b $a 0 0 .3 1 1 .03;b linen -.2 0 .5 .04 .6 .4 *3,.2;b $a 0 .46 0 1 .03 1
+1000 500 1900;oak,blackmetal
+1300 550 2000;walnut,brass
+= f-hsofa;로비 소파;lobby sofa;0;@sofa
+1800 850 800;leather-brown,brass;;갈색 가죽;Brown leather
+2200 900 780;fabric-green,walnut;;초록;Green
+2400 950 750;fabric-beige,oak;;베이지;Beige
+2600 950 780;fabric-navy,brass;;남색;Navy
+= f-hchair;로비 안락의자;lobby armchair;0;@easy
+800 800 850;leather-brown,walnut;;갈색 가죽;Brown leather
+800 850 900;fabric-mustard,brass;;노란;Yellow
+850 850 950;fabric-rose,oak;;분홍;Rose
+780 780 800;fabric-charcoal,blackmetal;;검회색;Charcoal
+= f-hottoman;둥근 로비 의자;round lobby ottoman;0;c $a 0 0 .12 1 1 .4;c $a 0 0 .52 .35 .35 .48;c $b 0 0 0 .9 .9 .12
+1200 1200 900;fabric-green,walnut
+1800 1800 1000;leather-brown,brass
+2400 2400 1100;fabric-navy,darkwood
+= f-hcoffee;로비 탁자;lobby coffee table;0;@table
+1200 700 420;marble,brass
+1400 800 400;walnut,blackmetal
+900 900 420;glass,chrome
+= f-reception;접수 데스크;reception desk;0;b $a 0 -.4 0 1 .1 .95;b $b 0 -.38 .95 1.01 .24 .05;b $a 0 0 0 .03 .8 .95 *2,.97;b $a 0 .1 .64 .95 .7 .03;b $c 0 -.46 .08 .97 .01 .06 %3,.7;b screen 0 .1 .68 .1 .03 .28 *$n,.6;b lamp 0 -.45 .92 .97 .02 .015
+2400 900 1100;walnut,marble,brass;2
+3600 950 1100;oak,blackmarble,chrome;3
+4800 1000 1100;marble,brass,brass;4
+= f-concierge;컨시어지 책상;concierge desk;0;b $a 0 0 .95 1 1 .05;b $a 0 -.4 .1 .96 .03 .85;b $b 0 0 0 .05 .9 .95 *2,.92;b leather-brown 0 -.05 1 .4 .5 .006;t $b .4 .2 1 .1 .2 .25;b screen -.3 .1 1 .25 .05 .3
+1400 750 750;walnut,brass
+1600 800 750;darkwood,blackmetal
+= f-luggage;벨보이 수레;bellman's cart;0;b $b 0 0 .1 1 1 .05;c $a 0 0 .15 .03 .05 .7 *2,.9 ^2,.85;x $a 0 0 .95 .9 .05 .03;y $a 0 0 .83 .03 .85 .03 *2,.9;c $a 0 0 .85 .03 .05 .12 *2,.9;s dark 0 0 0 .1 .16 .1 *2,.8 ^2,.75;b leather-brown -.2 0 .15 .35 .6 .3;b fabric-navy .2 0 .15 .3 .6 .22
+1100 600 1800;brass,fabric-rose
+1100 600 1800;chrome,fabric-charcoal;;크롬;Chrome
+= f-lrack;접이식 가방대;folding luggage rack;0;b $a 0 0 0 .04 .06 1.1 *2,.9 /22;b $a 0 0 0 .04 .06 1.1 *2,.9 /-22;b $b 0 0 1 .06 .95 .02 *4,.7
+650 450 500;walnut,leather-brown
+700 480 520;chrome,dark
+= f-hsafe;객실 금고함;room safe with shelf;0;b $a 0 .02 0 1 .96 1;b $b 0 -.4 .3 .7 .1 .4;b screen .15 -.46 .5 .25 .02 .1;c chrome -.2 -.48 .45 .1 .04 .08
+450 420 600;walnut,blackmetal
+500 450 900;whitewood,greymetal
+= f-keycard;열쇠 발급기;self check-in kiosk;0;b $b 0 0 0 1 1 .03;b $a 0 .1 .03 .8 .5 .75;b screen 0 -.18 .6 .75 .06 .35 /12;b $b 0 -.18 .4 .5 .1 .05
+500 450 1500;whitemetal,brass
+600 500 1600;blackmetal,chrome
+= f-hcart;객실 청소 수레;housekeeping cart;0;b $a 0 0 .1 .55 .95 .04 %3,.6;b $a 0 0 .1 .02 .95 .85 *2,.55;b $b -.4 0 .2 .2 .85 .7;b $b .4 0 .2 .2 .85 .7;b linen 0 0 .14 .45 .8 .2;b white 0 0 .44 .45 .8 .16;x dark 0 0 0 .05 .15 .1 *2,.5 ^2,.75
+1300 550 1100;whitemetal,fabric-navy
+1500 550 1200;oak,fabric-green
+= f-rollaway;접이식 보조 침대;rollaway bed;0;b linen 0 0 .55 .95 .97 .35;b $a 0 0 .42 1 1 .1;b $a 0 .49 .1 1 .02 .9;x $a 0 0 0 .06 .05 .42 *2,.85 ^2,.8
+800 1950 550;chrome
+900 2000 600;blackmetal
+= f-crib;호텔 아기 침대;travel cot;0;b $b 0 0 .2 .95 .95 .12;b $a 0 0 0 .05 .05 1 *2,.95 ^2,.95;b glass 0 0 .2 .9 .02 .75 ^2,.95;b glass 0 0 .2 .03 .9 .75 *2,.95;b $a 0 0 .95 1 .04 .05 ^2,.95;b $a 0 0 .95 .06 1 .05 *2,.95
+700 1200 850;blackmetal,fabric-grey
+650 1100 850;oak,linen
+= f-doorman;차양 달린 안내대;doorman's stand;0;b $a 0 0 0 .8 .8 .5;b $b 0 0 .5 .9 .9 .03;c $b 0 .35 .5 .05 .05 .45 *2,.75;k $c 0 0 .88 1 1 .12
+1000 1000 2500;walnut,brass,fabric-green
+1200 1200 2600;blackmetal,brass,fabric-rose
+= f-rope;로비 차단봉;rope barrier;0;c $a 0 0 0 .15 1 .05 *$n,.85;c $a 0 0 .05 .025 .16 .9 *$n,.85;s $a 0 0 .93 .04 .28 .07 *$n,.85;x $b 0 0 .68 .85 .12 .05
+1500 300 1000;brass,pipe-red;2;빨간 줄;Red
+3000 300 1000;chrome,fabric-navy;3;남색 줄;Navy
+4500 300 1000;blackmetal,fabric-charcoal;4;검은 줄;Black
+= f-newsrack;신문 걸이;newspaper rack;0;b $a 0 0 0 .04 1 1 *2,.96;x $a 0 0 .3 .94 .05 .03 %3,.6;b paper 0 -.03 .12 .7 .04 .2 %3,.6
+600 350 1100;walnut
+700 400 1200;brass
+= f-lobbylamp;로비 스탠드 조명;lobby floor lamp;0;c $a 0 0 0 .7 .7 .02;c $a 0 0 .02 .06 .06 .78;t $b 0 0 .78 1 1 .2;c lamp 0 0 .8 .5 .5 .02
+450 450 1700;brass,fabric-white
+550 550 1900;blackmetal,fabric-beige
+600 600 2100;walnut,linen
+= f-chand;로비 샹들리에;lobby chandelier;2200;c $a 0 0 .5 .02 .02 .5;o $a 0 0 .35 1 1 .03;o $a 0 0 .5 .6 .6 .03;s lamp 0 0 .37 .08 .08 .12 *2,.9;s lamp 0 0 .37 .08 .08 .12 ^2,.9;s lamp 0 0 .37 .08 .08 .12 *2,.64 ^2,.64;k glass 0 0 0 .4 .4 .01;t glass 0 0 .1 .5 .5 .25
+1200 1200 1400;brass
+1800 1800 1800;chrome
+2600 2600 2400;brass
+= f-pillar;호텔 화분 받침;pedestal with flowers;0;p $a 0 0 0 1 1 .05;c $a 0 0 .05 .6 .6 .5;q $a 0 0 .55 .9 .9 .05;v $b 0 0 .6 .5 .5 .15;s $c 0 0 .7 .9 .9 .3
+500 500 1500;marble,ceramic,flower-white;;흰 꽃;White-flowered
+500 500 1500;travertine,brass,flower-pink;;분홍 꽃;Pink-flowered
+550 550 1600;blackmarble,ceramic,flower-red;;빨간 꽃;Red-flowered
+= f-banquet;연회 원탁;banquet table;0;t linen 0 0 0 1 1 .97;c white 0 0 .97 .85 .85 .03;c $a 0 0 1 .12 .12 .25;s $b 0 0 1.12 .2 .2 .14
+1500 1500 740;brass,flower-pink;;8인;Eight-seat
+1800 1800 740;chrome,flower-white;;10인;Ten-seat
+= f-chiavari;연회 의자;banquet chair;0;@chair
+430 500 920;fabric-rose,brass;;분홍;Rose
+430 500 920;fabric-navy,chrome;;남색;Navy
+430 500 920;linen,whitewood;;흰;White
+= f-buffet;조식 진열대;breakfast buffet;0;b $a 0 0 0 1 .95 .65;b $b 0 0 .65 1.01 1 .03;c chrome 0 0 .68 .13 .4 .08 *5,.8;d chrome 0 0 .76 .13 .4 .1 *5,.8;b glass 0 -.2 .95 1 .4 .01;c chrome 0 .3 .68 .015 .03 .28 *3,.96
+2000 800 1300;walnut,marble
+3000 900 1350;oak,granite
+= f-spa;마사지 침대;massage table;0;b $a 0 0 .85 1 .9 .12;b $a 0 .48 .85 .4 .1 .1;b white 0 .3 .97 .5 .2 .06;b $b 0 0 0 .1 .8 .85 *2,.7;b $b 0 0 .2 .7 .75 .04
+700 1900 720;leather-brown,walnut
+800 2000 750;linen,oak
+= f-sauna;사우나실;sauna cabin;0;b $a 0 .48 0 1 .04 1;b $a 0 0 0 .04 1 1 *2,.96;b $a 0 0 .97 1 1 .03;b glass 0 -.48 .02 .92 .02 .94;b $a 0 .25 .25 .92 .4 .03;b $a 0 .37 .5 .92 .2 .03;b dark .35 -.25 0 .2 .25 .35
+1800 1500 2100;pine
+2400 2000 2100;ash
+= f-jacuzzi;거품 욕조;whirlpool bath;0;b $a 0 0 0 1 1 .95;b $b 0 0 .95 1.02 1.02 .05;c water 0 0 1 .82 .82 .01;c chrome .44 .44 1 .03 .03 .1
+1800 1800 850;walnut,white
+2200 2200 900;whitewood,ceramic
+= f-poolbed;수영장 선베드;sun lounger;0;b $a 0 -.15 .5 1 .7 .12;b $a 0 .3 .62 1 .36 .1 /-35;l $b 0 0 0 .9 .85 .5
+650 1950 700;fabric-white,oak
+700 2000 750;plastic-blue,aluminium
+800 2000 700;rattan,rattan
+= f-cabana;수영장 그늘막 침대;poolside cabana;0;c $a 0 0 0 .04 .04 .95 *2,.94 ^2,.94;b $b 0 0 .95 1 1 .03;b $a 0 0 .1 .9 .9 .05;b white 0 0 .15 .86 .86 .08;b $b 0 .47 .1 .9 .01 .85;b fabric-beige 0 .3 .23 .35 .15 .12 *2,.45
+2000 2000 2200;oak,linen
+2400 2400 2400;whitemetal,fabric-white
+
+# worship
+= f-pew2;장의자;church pew;0;b $a 0 -.05 .45 1 .7 .05;b $a 0 .38 .4 1 .06 .55 /8;b $b 0 0 0 .03 .95 .75 *2,.97;b $b 0 .05 0 .02 .6 .45;b $a 0 .47 .75 1 .12 .03
+1800 700 950;oak,oak
+2400 700 950;walnut,walnut
+3000 700 950;pine,darkwood
+3600 750 950;darkwood,oak
+= f-chapelchair;예배당 의자;chapel chair;0;@chair;b $b 0 .5 .25 .7 .1 .15
+480 540 850;fabric-rose,oak;;분홍;Rose
+480 540 850;fabric-navy,oak;;남색;Navy
+500 550 860;leather-brown,walnut;;갈색 가죽;Brown leather
+= f-altar2;제대;altar table;0;b $a 0 0 .92 1 1 .08;b $a 0 0 0 .1 .7 .92 *2,.8;b $b 0 0 .05 .7 .5 .85;b $c 0 -.37 .3 .03 .02 .4;b $c 0 -.37 .5 .16 .02 .04
+1500 700 950;marble,marble,brass
+2000 800 1000;oak,walnut,brass
+2600 900 1000;granite,travertine,blackmetal
+= f-ambo;말씀 봉독대;ambo;0;b $a 0 0 0 1 1 .08;b $a 0 .05 .08 .75 .5 .75;b $b 0 0 .82 1 .8 .05 /-14;b $c 0 -.22 .3 .04 .02 .4;b $c 0 -.22 .52 .25 .02 .04
+700 600 1250;oak,walnut,brass
+800 650 1300;marble,marble,brass
+750 600 1250;blackwood,oak,chrome
+= f-font;세례대;baptismal font;0;c $a 0 0 0 .8 .8 .08;c $a 0 0 .08 .4 .4 .5;v $a 0 0 .58 1 1 .38;c water 0 0 .955 .82 .82 .01;o $b 0 0 .94 1 1 .05
+700 700 1000;marble,brass
+900 900 1050;granite,copper
+1200 1200 1000;travertine,blackmetal
+= f-crossw;벽 십자가;wall cross;1800;b $a 0 0 0 .14 1 1;b $a 0 0 .62 1 1 .1;b lamp 0 .4 .02 .2 .15 .96 *1
+900 80 1500;oak
+1400 100 2400;brass
+2000 120 3500;blackmetal
+= f-crossout;철제 십자가 탑;free-standing cross;0;b concrete 0 0 0 .6 1 .05;b $a 0 0 .05 .1 .3 .95;b $a 0 0 .7 1 .3 .06
+1500 500 3500;corten
+2500 800 6000;whitemetal
+= f-candle;촛대 받침;votive candle stand;0;b $a 0 0 .55 1 .7 .03;b $a 0 .25 .7 1 .3 .03;b $a 0 0 0 .04 .7 .55 *2,.9;c $b 0 -.15 .58 .06 .1 .07 *8,.85;c $b 0 .25 .73 .06 .1 .07 *8,.85;s lamp 0 -.15 .65 .03 .05 .04 *8,.85;s lamp 0 .25 .8 .03 .05 .04 *8,.85
+800 500 1000;blackmetal,pipe-red
+1200 500 1000;brass,white
+= f-paschal;큰 초와 촛대;great candle on a stand;0;c $a 0 0 0 1 1 .04;c $a 0 0 .04 .2 .2 .5;c $a 0 0 .54 .6 .6 .03;c white 0 0 .57 .3 .3 .4;s lamp 0 0 .97 .15 .15 .03
+300 300 1500;brass
+350 350 1800;oak
+= f-censer;향로;incense burner;0;l $a 0 0 0 .8 .8 .3;v $a 0 0 .25 1 1 .35;c soil 0 0 .59 .85 .85 .02;r $a 0 0 .55 .2 .1 .15 *2,1;c lamp 0 0 .6 .02 .02 .3 *3,.2
+500 450 550;brass;;놋;Brass
+900 800 1100;granite;;마당;Courtyard
+1200 1100 1500;blackmetal;;큰;Large
+= f-buddha;좌불;seated Buddha;0;c $b 0 0 0 1 .95 .1;c $a 0 0 .1 .9 .85 .12;h $a 0 -.05 .22 .9 .8 .14;t $a 0 .05 .32 .55 .5 .36;c $a 0 .03 .66 .16 .2 .06;s $a 0 .03 .7 .28 .32 .24;d $a 0 .03 .9 .14 .16 .08
+700 550 1000;brass,oak;;금동;Gilt
+1500 1200 2200;brass,granite;;큰 금동;Large gilt
+1200 1000 1800;granite,granite;;돌;Stone
+= f-dharma;법당 불단;Buddhist altar;0;b $a 0 .1 0 1 .8 .45;b $a 0 .3 .45 1 .4 .2;b $b 0 -.31 .05 .17 .01 .32 *5,.8;b $b 0 .09 .48 .17 .01 .14 *5,.8;c brass 0 -.15 .45 .05 .1 .16 *4,.8;s flower-pink 0 -.15 .6 .08 .16 .1 *4,.8
+2400 1000 1400;darkwood,pipe-red
+4000 1400 1700;walnut,leaf-dark
+= f-lantern;석등;stone lantern;0;c $a 0 0 0 1 1 .08;v $a 0 0 .08 .7 .7 .07;c $a 0 0 .15 .3 .3 .33;v $a 0 0 .48 .8 .8 .08;b $a 0 0 .56 .5 .5 .2;b lamp 0 0 .6 .52 .25 .12;b lamp 0 0 .6 .25 .52 .12;k $a 0 0 .76 1 1 .16;s $a 0 0 .9 .2 .2 .1
+700 700 1800;granite
+1000 1000 2600;stone
+= f-pagoda;석탑;stone pagoda;0;b $a 0 0 0 1 1 .08;b $a 0 0 .08 .8 .8 .1;b $a 0 0 .18 .55 .55 .16;p $a 0 0 .34 .85 .85 .06;b $a 0 0 .4 .42 .42 .1;p $a 0 0 .5 .7 .7 .06;b $a 0 0 .56 .32 .32 .08;p $a 0 0 .64 .55 .55 .06;c $a 0 0 .7 .06 .06 .3;s $a 0 0 .74 .14 .14 .06 %3,.16
+1500 1500 3200;granite
+2800 2800 6000;stone
+= f-bell2;범종각 종;temple bell on a frame;0;b $b 0 0 0 .06 .08 .95 *2,.94 ^2,.8;b $b 0 0 .92 1 .1 .08;t $a 0 0 .28 .55 .7 .55;d $a 0 0 .82 .34 .44 .08;x $b 0 0 .2 1 .06 .04 ^2,.8
+1600 1200 1900;brass,darkwood
+2600 2000 2900;copper,pipe-red
+= f-drum;법고;temple drum on a stand;0;x $b 0 0 .35 .7 .7 .6;x fabric-beige 0 0 .4 .74 .6 .5;b $a 0 0 0 .08 .9 .4 *2,.6;b $a 0 0 0 .7 .08 .06 ^2,.8
+1000 900 1400;darkwood,pipe-red
+1500 1300 2000;walnut,leaf-dark
+= f-moktak;목탁과 받침;wooden fish on a cushion;0;c $b 0 0 0 1 1 .3;s $a 0 0 .25 .8 .75 .7;b dark 0 -.36 .5 .5 .05 .08
+250 250 220;walnut,fabric-rose
+500 500 450;darkwood,brass
+= f-cushion;방석;floor cushion;0;b $a 0 0 0 1 1 1;b $b 0 0 .1 .9 1.01 .3
+600 600 80;fabric-grey,fabric-grey;;회색;Grey
+600 600 80;fabric-mustard,fabric-mustard;;노란;Yellow
+700 700 120;fabric-navy,fabric-navy;;남색;Navy
+= f-lowdesk;경전 탁자;low sutra desk;0;b $a 0 0 .85 1 1 .12;b $b 0 0 0 .05 .85 .85 *2,.86;b paper 0 -.05 .97 .45 .6 .03
+600 350 300;walnut,walnut
+900 400 330;darkwood,brass
+= f-prayerrug;기도 깔개;prayer rug;0;b $a 0 0 0 1 1 .7;b $b 0 0 .2 .8 .85 .8;g $a 0 0 .3 .1 .1 .1
+700 1200 12;fabric-rose,fabric-mustard;;붉은;Red
+700 1200 12;fabric-green,fabric-white;;초록;Green
+700 1200 12;fabric-navy,fabric-beige;;남색;Navy
+= f-minbar;설교 계단;minbar;0;b $a 0 -.4 0 .9 .2 .12;b $a 0 -.2 0 .9 .2 .24;b $a 0 0 0 .9 .2 .36;b $a 0 .2 0 .9 .2 .48;b $a 0 .4 0 .9 .2 .56;b $b 0 -.05 .1 .05 .9 .06 *2,.95 /0;b $b 0 .4 .56 .06 .06 .3 *2,.9 ^2,.0;k $b 0 .4 .84 .9 .22 .16
+1000 3000 3200;walnut,brass
+1200 4000 4000;oak,leaf-dark
+= f-mihrab;기도 방향 벽감;mihrab niche;0;b $a 0 .3 0 1 .4 1;b $b 0 0 0 .12 .4 .7 *2,.75;y $b 0 0 .55 .85 .3 .36;y $c 0 -.12 .57 .62 .1 .3;b $c 0 -.12 0 .62 .1 .72
+1800 400 2800;travertine,marble,pipe-blue
+2400 500 3400;marble,brass,leaf-dark
+= f-ablution;씻는 자리;ablution station;0;b $a 0 .3 0 1 .4 .8;c $b 0 -.15 0 .16 .35 .35 *$n,.72;y chrome 0 .02 .6 .02 .2 .03 *$n,.72;b steel 0 -.05 0 1 .25 .03
+1800 900 1300;tile,oak;3
+3000 900 1300;tile,granite;5
+= f-ark;성궤;Torah ark;0;b $a 0 .1 0 1 .8 .85;b $b 0 -.32 .15 .42 .03 .65 *2,.45;g $a 0 .1 .85 1.05 .8 .15;c $c 0 -.36 0 .08 .15 .85 *2,.94;b $a 0 0 0 1.05 1 .1
+1600 700 2600;walnut,fabric-navy,brass
+2200 900 3200;marble,oak,marble
+= f-menorah;일곱 갈래 촛대;seven-branched candlestick;0;c $a 0 0 0 .5 1 .05;c $a 0 0 .05 .05 .2 .85;r $a 0 0 .3 1 .15 1;b $a 0 0 .85 1 .12 .02;c $a 0 0 .82 .04 .3 .08 *7,.9;s lamp 0 0 .92 .03 .2 .06 *7,.9
+600 150 600;brass
+1200 250 1400;brass
+= f-confess;고해소;confessional;0;b $a 0 .48 0 1 .04 .95;b $a 0 0 0 .03 1 .95 *4,.97;b $a 0 0 .92 1 1 .05;b $b -.0 -.45 .02 .28 .03 .85 *2,.66;b $a 0 -.45 .02 .28 .03 .4;g $a 0 0 .95 1 1 .05
+2000 1000 2400;walnut,fabric-rose
+2600 1200 2500;oak,fabric-green
+= f-organ;파이프 오르간;pipe organ with console;0;b $a 0 .2 0 1 .6 .35;c $b -.36 .1 .35 .035 .1 .6 *6,.22;c $b 0 .1 .35 .045 .13 .45 *7,.38;c $b .36 .1 .35 .035 .1 .6 *6,.22;b $a 0 .3 .35 1 .1 .3;b $a 0 -.3 0 .35 .3 .25;b white 0 -.35 .25 .3 .12 .01
+3000 1500 4000;oak,chrome
+4500 2000 5500;walnut,brass
+= f-hymn;찬송 번호판;hymn board;1500;b $a 0 .1 0 1 .7 .9;g $a 0 .1 .9 1 .7 .1;b $b 0 -.3 .1 .16 .1 .15 *3,.55 %3,.55
+450 40 750;oak,white
+600 50 900;walnut,paper
+= f-offering;헌금함;offering box;0;b $a 0 0 0 .8 .8 .05;b $a 0 0 .05 .4 .4 .5;b $b 0 0 .55 1 1 .4;b $a 0 0 .95 1.02 1.02 .05;b dark 0 0 1 .4 .05 .005
+350 300 1050;oak,oak;;원목;Oak
+350 300 1050;brass,glass;;유리;Glass
+500 400 1100;walnut,brass;;큰;Large
+= f-statue;성상;statue on a pedestal;0;b $b 0 0 0 1 1 .3;t $a 0 0 .3 .75 .7 .5;s $a 0 0 .76 .3 .35 .17;c $a 0 -.25 .55 .5 .15 .08;o brass 0 0 .93 .4 .45 .015
+500 450 1600;white,marble
+800 700 2600;marble,granite
+= f-stained;빛나는 색유리;stained-glass panel;900;b $a 0 .1 0 1 .7 1;b pipe-blue 0 -.3 .04 .28 .2 .28 *3,.62 %1;b plastic-red 0 -.3 .35 .28 .2 .28 *3,.62;b plastic-yellow 0 -.3 .66 .28 .2 .28 *3,.62
+900 60 2000;blackmetal
+1200 60 3000;blackmetal
+= f-choir;성가대석;choir stall;0;b $a 0 0 .4 1 .5 .04;b $a 0 .3 .1 1 .05 .9;b $a 0 0 0 .02 .7 .65 *$n,.98;b $a 0 -.45 0 1 .04 .7;b $b 0 -.4 .7 1 .2 .03 /-10
+2000 1000 1100;walnut,oak;4
+3000 1000 1100;oak,oak;6
+= f-screenw;성가대 앞 칸막이;chancel screen;0;b $a 0 0 0 1 1 .35;b $a 0 0 .9 1 1 .1;b $a 0 0 .35 .015 .6 .55 *$n,.97
+2000 100 1500;oak;12
+4000 120 2500;walnut;20
+= f-kneeler2;기도 의자;prie-dieu;0;b $b 0 -.25 .15 .9 .4 .08;b $a 0 .3 0 1 .08 .9;b $a 0 .2 .88 1 .45 .05 /-12;b $a 0 -.2 0 .06 .5 .15 *2,.9;b $b 0 .15 .95 .8 .25 .03
+600 600 900;walnut,fabric-rose
+600 600 900;oak,fabric-navy;;남색;Navy
+= f-banner;행사 깃발;processional banner;0;c $a 0 0 0 .4 .8 .03;c $a 0 0 .03 .05 .12 .97;x $a 0 0 .93 1 .1 .012;b $b 0 0 .4 .9 .04 .53;b $c 0 -.05 .55 .2 .04 .25
+700 300 2400;brass,fabric-rose,brass;;붉은;Red
+700 300 2400;oak,fabric-navy,white;;남색;Navy
+700 300 2400;brass,fabric-green,brass;;초록;Green
+
+# stage
+= f-piano2;콘서트 피아노;concert piano;0;b $a 0 -.32 .55 1 .3 .25;c $a -.05 .1 .55 .88 .7 .22;b white 0 -.42 .68 .85 .1 .02;b dark 0 -.4 .7 .8 .06 .012;c $a 0 -.3 0 .06 .05 .55 *2,.75;c $a -.05 .3 0 .06 .05 .55;b $a -.15 .1 .85 .65 .6 .03 ~-35
+1500 1700 1100;blackwood;;소형;Baby grand
+1550 2300 1150;blackwood;;중형;Medium grand
+1580 2750 1200;whitewood;;흰;White
+= f-pianostool;피아노 의자;piano bench;0;b $a 0 0 .85 1 1 .15;l $b 0 0 0 .9 .85 .85
+550 350 500;leather-black,blackwood
+900 380 500;leather-brown,walnut
+= f-timpani;팀파니;timpani;0;v $a 0 0 .3 1 1 .55;c $b 0 0 .85 1.02 1.02 .05;c white 0 0 .9 .95 .95 .01;l steel 0 0 0 .7 .7 .35;s dark 0 0 0 .1 .1 .08 *2,.7
+650 650 850;copper,steel
+800 800 850;copper,brass
+= f-xylo;마림바;marimba;0;b $a 0 0 .92 .025 .5 .03 *24,.95;b $b 0 0 .85 1 .04 .06 ^2,.4;c brass 0 0 .35 .02 .06 .5 *24,.95;b $b 0 0 0 .04 .8 .85 *2,.95
+1700 700 900;walnut,blackmetal
+2500 900 950;darkwood,greymetal
+= f-harp;하프;harp;0;b $a -.4 0 0 .12 .5 .95;b $a 0 0 0 .8 .8 .08;b $a .1 0 .08 .14 .7 .85 ~-20;b $a -.05 0 .88 .75 .3 .08;c brass 0 0 .15 .006 .01 .72 *8,.5
+900 450 1800;walnut
+1000 500 1850;brass
+= f-contrabass;콘트라베이스와 받침;double bass on a stand;0;s $a 0 0 .08 1 .5 .36;s $a 0 0 .34 .8 .45 .28;b dark 0 -.15 .5 .08 .1 .42;s $a 0 -.1 .92 .15 .2 .08;b blackmetal 0 .2 0 1 .4 .04
+650 500 1850;walnut
+= f-amp;악기 앰프;instrument amplifier;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .05 .9 .02 .68;b greymetal 0 -.5 .76 .95 .02 .16;c chrome 0 -.52 .82 .05 .04 .05 *6,.7
+500 280 480;dark,fabric-charcoal;;소형;Small
+700 300 800;dark,fabric-beige;;대형;Large
+= f-linearray;선형 배열 스피커;line array;3000;b $a 0 0 0 1 .9 .19 %$n,.8;b $b 0 -.46 .02 .9 .02 .15 %$n,.8;b steel 0 0 .99 .8 .1 .02
+900 550 1600;blackmetal,greymetal;5;5단;Five-box
+1100 650 3000;blackmetal,greymetal;5;대형 5단;Large five-box
+= f-subwoofer;저음 스피커;subwoofer;0;b $a 0 0 0 1 1 1;y $b 0 -.5 .15 .7 .02 .7;b chrome 0 0 .6 1.02 .3 .1
+600 700 600;blackmetal,greymetal;;단일;Single
+1200 750 600;blackmetal,greymetal;;넓은;Wide
+= f-monitorsp;무대 모니터 스피커;stage monitor;0;w $a 0 0 0 1 1 1;b $b 0 -.05 .32 .8 .6 .03 /-45
+550 500 380;blackmetal,greymetal
+700 600 450;blackmetal,greymetal
+= f-micstand;마이크 스탠드;microphone stand;0;c $a 0 0 0 1 1 .02;c $a 0 0 .02 .1 .1 .85;c $b 0 0 .87 .14 .14 .06;s $b 0 0 .92 .25 .25 .08
+280 280 1600;blackmetal,chrome;;곧은;Straight
+280 280 1100;chrome,dark;;낮은;Low
+= f-podstage;연설 단상;speaker's podium;0;b $a 0 0 0 1 1 .06;b $a 0 .1 .06 .8 .55 .78;b $b 0 0 .84 1 .85 .04 /-12;b $c 0 -.19 .3 .5 .02 .3;c chrome 0 .2 .88 .02 .02 .16 *2,.3
+800 600 1250;walnut,walnut,brass
+900 700 1300;glass,chrome,plastic-blue
+= f-spot;무대 스포트라이트;theatre spotlight;3500;y $a 0 0 .1 .8 .9 .6;y lamp 0 -.46 .15 .65 .02 .5;b $a 0 0 .2 .06 .1 .7 *2,.95;b $a 0 0 .85 1 .1 .06;c steel 0 0 .9 .1 .1 .1
+350 500 550;blackmetal
+450 700 650;greymetal
+= f-movinghead;움직이는 조명;moving head light;0;b $a 0 0 0 1 1 .2;b $a 0 0 .2 .12 .5 .55 *2,.85;y $a 0 0 .45 .68 .9 .5;y lamp 0 -.46 .52 .5 .02 .36
+400 350 600;blackmetal
+500 450 750;whitemetal
+= f-lighttree;조명 스탠드;lighting stand;0;c $a 0 0 0 .05 .1 .95;b $a 0 0 0 .6 .08 .03;b $a 0 0 0 .05 1 .03;x $a 0 0 .93 1 .08 .02;y $a 0 -.1 .8 .16 .6 .12 *$n,.8;y lamp 0 -.41 .82 .12 .02 .08 *$n,.8
+1200 700 2600;blackmetal;4;4등;Four-lamp
+1800 800 3000;blackmetal;6;6등;Six-lamp
+= f-truss;조명 트러스 문;truss gate;0;b $a 0 0 0 .012 .1 .93 *2,.985 ^2,.9;b $a .4 0 0 .012 .1 .93 ^2,.9;b $a -.4 0 0 .012 .1 .93 ^2,.9;b $a 0 0 .9 1 .1 .015 ^2,.9;b $a 0 0 .99 1 .1 .012 ^2,.9;b $a 0 0 .9 .01 .9 .1 *20,.98;b $a 0 0 .05 1 .02 .001 *1;y blackmetal 0 -.2 .8 .05 1 .08 *5,.6
+4000 350 3500;aluminium
+6000 400 4500;aluminium
+8000 400 5500;blackmetal
+= f-riser;무대 덧마루;stage riser;0;b $a 0 0 .8 1 1 .2;b $b 0 0 0 .04 .04 .8 *3,.94 ^2,.9;b $b 0 0 .4 .95 .03 .08 ^2,.9
+2000 1000 200;oak,aluminium;;낮은;Low
+2000 1000 400;fabric-charcoal,aluminium;;중간;Medium
+2000 1000 800;blackwood,aluminium;;높은;High
+= f-stagestep;무대 계단;stage steps;0;b $a 0 -.375 0 1 .25 .25;b $a 0 -.125 0 1 .25 .5;b $a 0 .125 0 1 .25 .75;b $a 0 .375 0 1 .25 1
+900 1000 720;blackwood
+1200 1100 800;oak
+= f-curtain2;무대 앞막;stage curtain;0;c $a -.36 0 0 .05 .8 .96 *6,.24;c $a .36 0 0 .05 .8 .96 *6,.24;b $a 0 0 .84 1 .9 .16;b $b 0 -.47 .84 1 .04 .02
+6000 400 4500;pipe-red,brass;;붉은;Red
+8000 500 5500;fabric-navy,brass;;남색;Navy
+5000 400 4000;fabric-charcoal,fabric-charcoal;;검은;Black
+= f-theatre;극장 의자;theatre seats;0;b $a 0 -.05 .4 .19 .6 .12 *$n,.75;b $a 0 .32 .45 .19 .12 .52 *$n,.75 /8;b $b 0 0 .5 .03 .7 .08 *2,.97;b $b 0 0 0 .03 .5 .5 *2,.97
+2200 700 1000;pipe-red,walnut;4;붉은 4인;Red four-seat
+2200 700 1000;fabric-navy,oak;4;남색 4인;Navy four-seat
+2200 750 1050;leather-brown,blackmetal;4;갈색 4인;Brown four-seat
+= f-recseat;영화관 리클라이너;cinema recliner;0;@easy;b $a 0 -.44 .2 .7 .16 .22;c dark .43 -.3 .67 .1 .1 .06
+900 1050 1100;leather-black,dark;;검은;Black
+900 1050 1100;leather-brown,darkwood;;갈색;Brown
+= f-exhcase;박물관 진열장;museum showcase;0;b $a 0 0 0 1 1 .4;b glass 0 0 .4 .98 .98 .52;b $a 0 0 .92 1 1 .08;b linen 0 0 .4 .5 .5 .06;v $b 0 0 .46 .22 .28 .22;b lamp 0 0 .915 .6 .6 .005
+600 600 1900;blackmetal,terracotta
+1200 600 1900;whitemetal,ceramic
+1800 700 2100;walnut,brass
+= f-tablecase;눕힌 진열장;table showcase;0;b $a 0 0 .7 1 1 .12;b glass 0 0 .82 .98 .96 .16;b $b 0 0 .82 .16 .4 .03 *4,.75;l $a 0 0 0 .92 .88 .7
+1200 600 950;oak,paper
+1800 700 950;blackmetal,brass
+= f-plinth;전시 좌대;exhibition plinth;0;b $a 0 0 0 1 1 1
+300 300 1200;white;;높은;Tall
+500 500 900;white;;중간;Medium
+900 900 450;white;;낮은;Low
+1200 600 300;blackmetal;;검은;Black
+= f-frameart;전시 대형 그림;gallery painting;900;b $a 0 .1 0 1 .7 1;b $b 0 -.3 .02 .97 .1 .96;b $c -.12 -.4 .25 .45 .08 .5;y white .25 -.45 .5 .2 .06 .25
+1600 50 1200;oak,fabric-navy,fabric-mustard
+2400 50 1600;blackmetal,paper,pipe-red
+3600 60 2000;whitewood,leaf-dark,terracotta
+= f-mobile;매달린 조형물;hanging mobile;2500;b $a 0 0 .8 1 .02 .01;c $a 0 0 .8 .005 .005 .2;b $a -.3 0 .5 .4 .02 .01;c $a -.3 0 .5 .004 .004 .3;s $b .45 0 .45 .16 .16 .12;c $a .45 0 .55 .004 .004 .25;s $c -.48 0 .2 .14 .14 .1;c $a -.48 0 .3 .004 .004 .2;s $b -.12 0 .3 .12 .12 .1
+1500 1500 1500;blackmetal,pipe-red,plastic-yellow
+2500 2500 2200;brass,brass,chrome
+= f-dino;공룡 뼈대;dinosaur skeleton;0;y $a 0 0 .55 .2 .95 .06;r $a 0 .08 .35 .5 .02 .32 ^6,.3;c $a 0 .15 0 .08 .02 .5 *2,.45;c $a 0 -.1 0 .06 .015 .45 *2,.4;b $a 0 -.42 .72 .35 .14 .16;b $a 0 -.28 .6 .12 .2 .06 /0;b $b 0 0 0 1 1 .02
+1500 4500 2200;linen,granite
+2500 9000 4000;linen,walnut
+= f-projector;극장 영사기;cinema projector;0;b $b 0 0 0 .8 .7 .5;b $a 0 .05 .5 1 .85 .4;y chrome 0 -.43 .6 .3 .14 .2;b dark .505 0 .6 .01 .5 .2;c steel 0 .3 .9 .3 .15 .1
+700 1300 1600;greymetal,blackmetal
+= f-mixer;대형 음향 조정대;large mixing desk;0;b $a 0 0 .7 1 1 .16;b greymetal 0 -.05 .86 .97 .85 .02 /-8;b white 0 -.2 .88 .012 .06 .02 *32,.92 /-8;c plastic-blue 0 .1 .9 .012 .02 .02 *32,.92 ^3,.3;b screen 0 .4 .9 .25 .04 .12 *3,.6;l $b 0 0 0 .92 .85 .7
+1600 800 1000;walnut,blackmetal
+2600 1000 1050;blackmetal,greymetal
+= f-crowdbar;관객 안전 울타리;crowd barrier;0;x $a 0 -.4 .95 1 .06 .04;b $a 0 -.4 0 .03 .06 .95 *2,.97;b $a 0 -.4 .1 .008 .03 .85 *16,.92;b $a 0 0 0 1 1 .02;b $a 0 .1 0 .03 .05 1 *2,.9 /-38
+1000 1200 1200;aluminium;;무대 앞;Front-of-stage
+2300 500 1100;steel;;보행;Pedestrian
+= f-ticket;매표대;ticket booth;0;b $a 0 0 0 1 1 .42;b $a 0 0 .42 .05 .05 .45 *2,.95 ^2,.95;b glass 0 -.47 .45 .9 .02 .4;b $b 0 0 .87 1.15 1.15 .05;b $b 0 -.5 .92 .8 .04 .1;b $a 0 -.5 .42 1 .2 .02
+1200 1200 2500;pipe-red,whitemetal
+2000 1500 2600;oak,blackmetal
+
+# factory
+= f-prack;중량 파렛트 선반;heavy pallet racking;0;b $a 0 0 0 .025 .08 1 *$n,.97 ^2,.9;b $b 0 0 .3 .97 .06 .025 ^2,.9 %3,.6;b pine 0 0 .325 .28 .85 .03 *3,.64 %3,.6;b $c 0 0 .355 .26 .8 .16 *3,.64 %3,.6
+2700 1100 5000;pipe-blue,plastic-orange,paper;2;1연;One-bay
+5400 1100 6500;pipe-blue,plastic-orange,paper;3;2연;Two-bay
+8100 1100 8000;galvanized,plastic-orange,paper;4;3연;Three-bay
+= f-cantrack;장척물 선반;cantilever rack;0;b $a 0 .4 0 .04 .12 1 *$n,.9;b $a 0 -.05 .2 .03 .85 .03 *$n,.9 %4,.72;b $a 0 0 0 .04 1 .05 *$n,.9;x $b 0 -.2 .23 1 .1 .04 ^2,.35 %4,.72
+3000 1200 3000;pipe-blue,steel;3
+6000 1200 4000;plastic-orange,copper;5
+= f-fork;지게차;forklift;0;b $a 0 .15 .12 .85 .6 .3;b $b 0 .32 .4 .8 .25 .16;b dark 0 .05 .42 .45 .18 .06;c blackmetal 0 .1 .4 .04 .02 .55 *2,.7 ^2,.3;b blackmetal 0 .1 .95 .85 .42 .03;b blackmetal 0 -.18 .03 .06 .05 .95 *2,.5;b steel 0 -.36 .03 .1 .36 .02 *2,.35;x dark 0 -.08 0 1 .16 .22;x dark 0 .32 0 .9 .13 .18
+1200 3000 2100;plastic-yellow,dark;;2.5톤;2.5-tonne
+1400 3800 2300;plastic-orange,greymetal;;5톤;5-tonne
+= f-reach;입식 지게차;reach truck;0;b $a 0 .2 .06 1 .5 .5;b blackmetal 0 .2 .93 .9 .5 .03;b blackmetal 0 .4 .5 .05 .05 .45 *2,.8;b blackmetal 0 -.1 .03 .07 .07 .97 *2,.6;b steel 0 -.33 .03 .1 .4 .02 *2,.4;x dark 0 -.3 0 .95 .12 .1;x dark 0 .3 0 .6 .16 .14
+1300 2400 2400;plastic-red,dark
+= f-palletjack;전동 파렛트 운반기;powered pallet truck;0;b $a 0 .35 .08 .8 .25 .5;b $a 0 -.12 .08 .28 .75 .06 *2,.6;c dark 0 .44 .5 .06 .04 .45;x dark 0 .46 .92 .5 .05 .05;x dark 0 .4 0 .3 .12 .14;x dark 0 -.4 0 .2 .06 .08 *2,.6
+700 1800 1300;plastic-yellow
+= f-agv;무인 운반차;automated guided vehicle;0;b $a 0 0 .15 1 1 .6;b dark 0 0 .05 .94 .96 .12;b $b 0 0 .75 .85 .85 .1;b lamp 0 -.5 .4 .9 .01 .06;c dark 0 0 0 .1 .08 .16 *2,.9;b plastic-red .4 -.4 .75 .08 .06 .2
+800 1200 350;whitemetal,greymetal;;낮은;Low
+1200 1800 400;plastic-orange,dark;;대형;Large
+= f-pallet;파렛트;pallet;0;b $a 0 0 .82 1 .1 .16 ^7,.9;b $a 0 0 .15 .1 1 .65 *3,.9;b $a 0 0 0 1 .1 .15 ^3,.9
+1100 1100 144;pine
+1200 1000 144;pine
+1200 800 144;plastic-blue
+= f-load;쌓은 화물;stacked load;0;b pine 0 0 0 1 1 .1;b $a 0 0 .1 .31 .31 .28 *3,.64 ^3,.64 %3,.6;b $b 0 0 .15 1.005 1.005 .02 %2,.6
+1100 1100 1200;paper,plastic-blue;;상자;Cartons
+1100 1100 1600;plastic-green,white;;플라스틱 상자;Plastic crates
+= f-sacks;쌓은 자루;stacked sacks;0;b pine 0 0 0 1 1 .13;b $a 0 0 .13 .48 .31 .13 *2,.5 ^3,.66 %6,.72
+1200 1000 1100;paper;;시멘트;Cement
+1200 1000 1100;fabric-white;;곡물;Grain
+= f-belt;벨트 컨베이어;belt conveyor;0;b dark 0 0 .9 1 .75 .03;b $a 0 0 .82 1 .06 .14 ^2,.9;x steel 0 0 .8 .97 .02 .02 ;b $b 0 0 0 .02 .06 .82 *$n,.9 ^2,.9;y steel 0 0 .8 .05 .85 .12 *2,.95
+3000 600 850;pipe-blue,greymetal;3
+6000 800 850;plastic-yellow,greymetal;5
+10000 1000 900;whitemetal,greymetal;8
+= f-roller;롤러 컨베이어;roller conveyor;0;y steel 0 0 .88 .02 .85 .08 *$n,.95;b $a 0 0 .82 1 .05 .16 ^2,.93;b $b 0 0 0 .02 .05 .82 *4,.92 ^2,.93
+2000 600 750;pipe-blue,greymetal;18
+4000 700 750;plastic-green,greymetal;30
+= f-spiral;나선 컨베이어;spiral conveyor;0;c $a 0 0 0 .2 .2 1;o $b 0 0 .1 1 1 .05 %7,.8;c greymetal 0 0 0 .04 .04 .95 *2,.95;c greymetal 0 0 0 .04 .04 .95 ^2,.95
+2000 2000 4000;whitemetal,pipe-blue
+2600 2600 6500;whitemetal,plastic-orange
+= f-robot;조립 로봇;assembly robot;0;c $b 0 0 0 .8 .8 .1;c $a 0 0 .1 .5 .5 .2;b $a 0 .05 .28 .2 .2 .4 /-12;x $a 0 -.02 .62 .4 .2 .12;b $a 0 -.3 .64 .14 .6 .09;c dark 0 -.55 .5 .1 .1 .16
+900 1100 1600;plastic-orange,greymetal;;소형;Small
+1400 1800 2600;plastic-yellow,blackmetal;;대형;Large
+700 900 1200;whitemetal,pipe-blue;;협동;Collaborative
+= f-robotcell;로봇 작업 칸;robot cell;0;b $a 0 0 0 .02 .02 1 *4,.98 ^2,.98;b glass 0 .49 .05 .96 .008 .9;b glass 0 0 .05 .008 .96 .9 *2,.98;b $a 0 0 .95 1 .02 .05 ^2,.98;c $b 0 0 0 .2 .2 .12;b $b 0 0 .12 .08 .08 .4 /-10;b $b 0 -.15 .5 .06 .35 .08;b greymetal .25 -.25 0 .25 .2 .35
+3000 2500 2200;plastic-yellow,plastic-orange
+4500 3500 2400;whitemetal,plastic-orange
+= f-cnc;수치 제어 가공기;CNC machining centre;0;b $a 0 .05 0 1 .9 .92;b glass -.1 -.41 .35 .45 .02 .4;b dark -.1 -.4 .33 .5 .01 .44;b $b .4 -.42 .4 .16 .1 .35;b screen .4 -.48 .55 .12 .01 .15;b $b 0 .1 .92 .4 .4 .08;b $b 0 -.47 0 .8 .1 .12
+2300 2200 2400;whitemetal,greymetal;;소형;Small
+4000 3000 2900;whitemetal,pipe-blue;;대형;Large
+= f-lathe2;수치 제어 선반;CNC lathe;0;b $a 0 .05 0 1 .9 .8;b glass 0 -.42 .35 .35 .02 .32;w $a 0 -.2 .8 .9 .4 .15;b $b .38 -.44 .3 .18 .06 .4;b screen .38 -.48 .5 .13 .01 .14
+2600 1700 1800;whitemetal,greymetal
+3800 2000 2000;whitemetal,pipe-red
+= f-press;프레스;press;0;b $a 0 .1 0 1 .8 .3;b $a 0 .1 .3 .18 .7 .5 *2,.82;b $a 0 .1 .75 1 .8 .25;b $b 0 0 .5 .55 .5 .25;b steel 0 0 .3 .6 .6 .04;b plastic-yellow 0 -.32 .77 1 .02 .04
+1200 1300 2500;plastic-green,greymetal;;80톤;80-tonne
+2500 2000 4200;pipe-blue,plastic-yellow;;400톤;400-tonne
+= f-injection;사출 성형기;injection moulding machine;0;b $a 0 0 0 1 .8 .4;x steel .22 0 .5 .45 .2 .2;b $a -.3 0 .4 .4 .9 .45;b glass -.3 -.46 .45 .3 .01 .35;k greymetal .2 0 .7 .1 .3 .01;q greymetal .2 0 .7 .12 .35 .28;b screen -.05 -.45 .5 .08 .03 .2
+4500 1400 2000;whitemetal
+7500 2000 2500;plastic-green
+= f-drill;탁상 드릴;pillar drill;0;b $b 0 0 0 .9 .9 .04;c steel 0 .2 .04 .14 .1 .8;b $a 0 -.05 .72 .55 .9 .25;c steel 0 -.3 .55 .08 .06 .18;b $b 0 -.2 .4 .8 .5 .03;c dark .3 -.05 .8 .3 .05 .04
+500 800 1700;plastic-green,greymetal
+700 1100 2100;pipe-blue,greymetal
+= f-weld;용접기;welding machine;0;b $a 0 0 .15 .9 .8 .6;c $c 0 .42 .1 .35 .22 .85;x dark 0 .3 0 1 .25 .22;b $b 0 -.41 .55 .7 .01 .15;x chrome 0 -.35 .8 .8 .04 .04
+500 950 1100;pipe-red,dark,pipe-blue
+600 1100 1300;plastic-yellow,dark,steel
+= f-weldtable;용접 탁자;welding table;0;b $a 0 0 .9 1 1 .1;l $b 0 0 0 .96 .94 .9;b steel .35 .4 1 .1 .06 .15;b $b 0 0 .2 .9 .9 .03
+1200 800 850;steel,blackmetal
+2000 1000 850;steel,pipe-red
+= f-bench3;공장 작업대;workshop bench;0;b $a 0 0 .55 1 1 .04;l $b 0 0 0 .97 .95 .55;b $b 0 .47 .59 1 .03 .41;b plastic-red 0 .44 .7 .02 .03 .15 *10,.8;b $b .3 -.05 .3 .35 .85 .24;b plastic-blue 0 .42 .62 .08 .08 .06 *8,.85
+1500 750 1500;oak,pipe-blue
+2000 750 1500;steel,greymetal
+2500 800 1600;oak,plastic-green
+= f-compr;공기 압축기;air compressor;0;x $a 0 0 .12 1 .7 .4;b $b -.15 0 .52 .35 .5 .3;c $b -.15 0 .8 .14 .2 .18;c greymetal .25 0 .52 .02 .7 .02;y greymetal .2 0 .52 .16 .5 .3;x dark 0 0 0 .1 1 .16 *1
+1200 550 1000;pipe-red,dark;;이동식;Portable
+1900 800 1500;pipe-blue,greymetal;;고정식;Stationary
+= f-screwcomp;스크루 압축기;screw compressor;0;b $a 0 0 .05 1 1 .95;b dark 0 -.5 .15 .4 .01 .3 *2,.45;b screen .3 -.505 .7 .2 .01 .1;b greymetal 0 0 0 .95 .95 .05;b dark 0 0 1 .5 .5 .02
+1200 900 1400;plastic-yellow
+2200 1300 1800;whitemetal
+= f-dustcoll;집진기;dust collector;0;b $a 0 0 .4 1 1 .5;p $a 0 0 .9 1 1 .1;q $a 0 0 .2 1 1 .2;l steel 0 0 0 .96 .96 .4;c $b 0 0 0 .4 .4 .2;y steel 0 -.5 .7 .25 .2 .1
+1200 1200 3000;whitemetal,pipe-blue
+2400 1500 4500;plastic-green,greymetal
+= f-silo;곡물 저장탑;silo;0;c $a 0 0 .3 1 1 .58;k $a 0 0 .88 1 1 .12;v $a 0 0 .12 1 1 .18;l steel 0 0 0 .8 .8 .32;b steel 0 -.5 .15 .12 .03 .75;o steel 0 0 .86 1.03 1.03 .02
+2000 2000 6000;galvanized
+3500 3500 10000;whitemetal
+5000 5000 14000;galvanized
+= f-mixtank;교반 탱크;mixing vessel;0;c $a 0 0 .2 1 1 .5;d $a 0 0 .7 1 1 .12;l steel 0 0 0 .8 .8 .25;b $b 0 0 .82 .2 .2 .18;b screen 0 -.52 .45 .2 .02 .1;x steel .5 0 .6 .15 .1 .05
+1200 1200 2400;steel,pipe-blue
+2000 2000 3500;steel,plastic-green
+= f-ibc;액체 운반 용기;bulk liquid container;0;b pine 0 0 0 1 1 .12;b $a 0 0 .13 .94 .94 .82;b $b 0 0 .15 1 1 .015 %6,.8;b $b 0 0 .13 .015 1.005 .83 *7,.98;c dark 0 0 .95 .2 .2 .05;y pipe-red 0 -.5 .14 .08 .05 .06
+1200 1000 1160;plastic-white,galvanized
+= f-drums;드럼통 묶음;drums on a pallet;0;b $b 0 0 0 1 1 .13;c $a 0 0 .13 .48 .48 .85 *2,.5 ^2,.5;c greymetal 0 0 .4 .49 .49 .02 *2,.5 ^2,.5
+1200 1200 1050;pipe-blue,pine;;파란;Blue
+1200 1200 1050;pipe-red,plastic-yellow;;빨간;Red
+1200 1200 1050;plastic-green,pine;;초록;Green
+= f-gascyl;가스통 거치대;gas cylinder rack;0;b $b 0 0 0 1 1 .04;b $b 0 .45 .04 1 .06 .65;c $a 0 0 .04 .22 .6 .8 *$n,.7;d $a 0 0 .84 .22 .6 .1 *$n,.7;c brass 0 0 .93 .06 .15 .07 *$n,.7
+700 400 1600;pipe-blue,greymetal;3;파란 3통;Three blue
+1200 400 1600;plastic-green,plastic-yellow;4;초록 4통;Four green
+= f-gantry;문형 크레인;gantry crane;0;b $a 0 0 .9 1 .12 .08;b $a 0 -.15 0 .03 .04 .92 *2,.95 /9;b $a 0 .15 0 .03 .04 .92 *2,.95 /-9;b $a 0 0 0 .04 1 .05 *2,.95;b $b .1 0 .8 .1 .15 .1;c steel .1 0 .4 .006 .01 .42;b $b .1 0 .36 .04 .04 .05
+4000 2000 3500;plastic-yellow,pipe-red
+8000 3000 5500;pipe-blue,plastic-yellow
+= f-jib;기둥형 지브 크레인;jib crane;0;c $a -.45 0 0 .08 .7 1;b $a 0 0 .86 .95 .2 .08;b $b .2 0 .78 .08 .4 .08;c steel .2 0 .4 .006 .02 .4;c $a -.45 0 0 .1 1 .03
+3000 400 3200;plastic-yellow,pipe-red
+5000 500 4000;pipe-blue,plastic-yellow
+= f-lifttable;유압 승강대;lift table;0;b $a 0 0 .9 1 1 .1;b $a 0 0 0 1 1 .08;b $b 0 -.4 .08 .04 .04 .82 *1 ~40;b $b 0 0 .45 .6 .9 .06;b $b .25 0 .1 .05 .9 .8 ~-35;b $b -.25 0 .1 .05 .9 .8 ~35
+1300 800 1000;plastic-yellow,greymetal
+2000 1200 1200;pipe-blue,greymetal
+= f-ladder;이동식 계단 사다리;rolling warehouse ladder;0;b $a 0 -.35 .2 .8 .15 .02;b $a 0 -.2 .36 .8 .15 .02;b $a 0 -.05 .52 .8 .15 .02;b $a 0 .1 .68 .8 .15 .02;b $a 0 .3 .72 .8 .3 .02;b $a 0 .4 0 .04 .04 1 *2,.9;b $a 0 -.42 0 .04 .04 .65 *2,.9;b $a 0 0 .55 .03 .95 .03 *2,.9 /0;x dark 0 0 0 .06 .06 .06 *2,.9 ^2,.85
+800 1700 2500;pipe-blue
+900 2400 3500;plastic-yellow
+= f-sorter;분류 상자 선반;picking bin rack;0;b $b 0 0 0 .03 .5 1 *2,.97;b $a 0 -.05 .1 .2 .8 .13 *4,.7 %5,.75 /8;b $b 0 .2 .08 .95 .04 .02 %5,.75
+1200 450 1800;plastic-blue,greymetal
+1200 450 1800;plastic-yellow,whitemetal;;노란;Yellow
+= f-wrap;포장기;stretch wrapper;0;c greymetal 0 -.1 0 .75 .6 .05;b $a 0 .42 0 .2 .14 1;b $b 0 .3 .3 .16 .12 .22;b paper 0 -.1 .05 .5 .4 .55;b screen 0 .34 .8 .12 .02 .08
+1600 2500 2300;pipe-blue,dark
+1800 2800 2600;plastic-orange,dark
+= f-floorscale;바닥 저울;floor scale;0;b $a 0 -.1 0 1 .8 .08;c $b .4 .4 0 .05 .05 .9;b $b .4 .37 .85 .3 .08 .15;b screen .4 .32 .88 .22 .01 .08
+1200 1500 1100;steel,greymetal
+1500 1900 1200;pipe-blue,greymetal
+= f-ctrldesk;생산 관제대;production control desk;0;b $a 0 -.1 .6 1 .8 .05;b $a 0 0 0 .04 .9 .6 *$n,.94;b $b 0 .3 .65 1 .15 .35;b screen 0 .2 .7 .26 .03 .26 *3,.66
+2400 1000 1200;greymetal,blackmetal;3
+3600 1000 1300;whitemetal,greymetal;4
+= f-toolboard;공구 걸이 벽;tool wall;900;b $a 0 .3 0 1 .4 1;b $b 0 -.1 .55 .03 .3 .32 *7,.8;b steel 0 -.1 .1 .05 .3 .25 *7,.8;b $b 0 -.2 .02 .9 .5 .03
+1200 120 900;whitemetal,plastic-red
+2000 120 1000;greymetal,plastic-yellow
+= f-eyewash;비상 샤워와 세안기;emergency shower and eyewash;0;c $a 0 .3 0 .08 .06 1;y $a 0 0 .95 .05 .6 .03;v $a 0 -.25 .88 .35 .3 .06;v $b 0 0 .4 .5 .4 .08;c $a 0 .3 0 .7 .4 .02
+700 800 2300;plastic-green,plastic-yellow
+800 900 2400;steel,plastic-green
+= f-guardrail;기계 보호 난간;machine guard rail;0;c $a 0 0 0 .06 .8 1 *$n,.94;x $a 0 0 .85 1 .6 .1;x $a 0 0 .45 1 .6 .1;b $b 0 0 0 1 .2 .15
+1500 120 1000;plastic-yellow,blackmetal;2
+3000 120 1000;plastic-yellow,blackmetal;3
+
+# stage
+= f-guitarstand;전기 기타와 받침;electric guitar on a stand;0;b $a 0 0 .12 .95 .3 .3;b $a .1 0 .35 .7 .3 .12;b $b 0 -.05 .42 .16 .2 .48;b $a 0 -.05 .9 .25 .2 .1;b blackmetal 0 .2 0 .8 1 .04;b blackmetal 0 .3 0 .06 .06 .6
+350 300 1050;pipe-red,oak;;빨간;Red
+350 300 1050;blackwood,darkwood;;검은;Black
+350 300 1050;pipe-blue,oak;;파란;Blue
+= f-keyboard;건반 악기와 받침;keyboard on a stand;0;b $a 0 0 .9 1 1 .1;b white 0 -.15 1 .92 .5 .01;b dark 0 .05 1.01 .88 .25 .008;b $b 0 0 0 .04 .7 .06 *2,.6;b $b 0 0 .02 .04 .08 1.05 ~32;b $b 0 0 .02 .04 .08 1.05 ~-32
+1000 320 850;blackmetal,blackmetal
+1350 350 900;whitemetal,chrome
+= f-djdesk;디제이 탁자;DJ booth;0;b $a 0 -.35 0 1 .3 1;b $a 0 .1 .85 .95 .7 .05;b $a 0 .1 0 .04 .7 .85 *2,.9;c greymetal 0 .1 .9 .18 .4 .03 *2,.6;b dark 0 .1 .9 .2 .5 .05;b $b 0 -.51 .3 .7 .02 .12
+1800 800 1100;blackmetal,plastic-blue
+2400 900 1200;whitemetal,plastic-red
+= f-conduct;지휘대;conductor's podium;0;b $a 0 0 0 1 1 .15;b $b 0 .47 .15 1 .03 .02 %3,.8;c $b 0 .47 .15 .03 .03 .85 *2,.94;c $b 0 -.35 .15 .03 .03 .5;b $a 0 -.38 .62 .45 .3 .02 /-30
+1000 1000 1100;walnut,brass
+1200 1200 1200;blackwood,chrome
+= f-orchchair;연주자 의자;musician's chair;0;@chair
+470 520 860;fabric-charcoal,blackmetal;;검은;Black
+470 520 860;fabric-rose,oak;;붉은;Red
+= f-infoscreen;전시 안내 화면;exhibition touch table;0;b $a 0 .1 0 .5 .5 .7;b $a 0 0 .7 1 1 .06 /-20;b screen 0 0 .77 .9 .85 .01 /-20
+900 600 1100;whitemetal
+1200 700 1150;blackmetal
+= f-gbench;전시실 긴 의자;gallery bench;0;b $a 0 0 .7 1 1 .3;b $b 0 0 0 .1 .8 .7 *2,.7
+1500 500 430;leather-black,oak
+2000 600 430;oak,oak
+2400 900 430;fabric-grey,blackmetal
+= f-labelstand;작품 설명대;label stand;0;c $a 0 0 0 .7 .8 .02;c $a 0 .1 .02 .08 .1 .85;b $a 0 -.05 .85 1 1 .02 /-30;b paper 0 -.05 .873 .85 .85 .005 /-30
+300 260 1000;blackmetal
+420 300 1050;chrome
+
+# worship
+= f-prayerwheel;기도 바퀴;prayer wheels;0;b $a 0 0 0 .06 .6 1 *2,.94;b $a 0 0 .92 1 1 .08;b $a 0 0 .1 1 .5 .06;c $b 0 0 .2 .16 .6 .6 *$n,.66;o $c 0 0 .45 .17 .65 .05 *$n,.66
+1500 400 1600;darkwood,brass,pipe-red;4
+2400 400 1700;walnut,copper,pipe-blue;6
+= f-shrineaw;조상 모시는 상;ancestral altar;0;b $a 0 0 .9 1 1 .1;b $a 0 0 0 .05 .1 .9 *2,.9 ^2,.8;b $a 0 -.42 .75 .9 .05 .15;c brass 0 0 1 .08 .15 .2 *3,.6
+1200 600 900;darkwood
+1500 700 1000;blackwood
+1800 750 1000;walnut
+
+# hotel
+= f-bathcart;수건 선반;towel shelf;0;b $a 0 0 0 .03 1 1 *2,.97;b $a 0 0 .05 .96 .95 .02 %4,.75;b linen 0 0 .07 .26 .8 .12 *3,.62 %4,.75
+800 400 1600;oak
+1000 450 1700;whitemetal
+= f-tray2;객실 서비스 수레;room-service table;0;t linen 0 0 .1 .9 .9 .82;c white 0 0 .92 1 1 .03;d chrome 0 0 .95 .4 .4 .2;c glass .3 .2 .95 .08 .08 .15;s dark 0 0 0 .08 .08 .1 *2,.5 ^2,.5
+900 900 950;linen
+1100 1100 950;linen
+
+# shop
+= f-counter2;포장대;wrapping counter;0;b $a 0 0 0 1 .9 .93;b $b 0 0 .93 1.02 1 .05;x paper 0 .3 .98 .4 .12 .08;b $b 0 -.46 .1 .96 .02 .8
+1200 700 950;whitewood,oak
+1800 700 950;blackmetal,walnut
+
+# sport
+= f-bikerack;스피드볼 받침대;boxing speed bag platform;1500;c $a 0 0 .85 1 1 .08;b $a 0 .45 .3 .1 .1 .65 *2,.6;s $b 0 0 .3 .3 .3 .45;c steel 0 0 .72 .06 .06 .14
+700 700 650;oak,leather-brown
+
+# medical
+= f-eyechart;시력 검사표;eye chart;1100;b $a 0 .1 0 1 .7 1;b lamp 0 -.3 .04 .9 .1 .92;b dark 0 -.4 .1 .5 .06 .03 %8,.75
+350 60 900;whitemetal
+500 80 1200;blackmetal
+
+# traffic
+= f-sedan;승용차;car;0;b $a 0 0 .18 1 .98 .4;p $b 0 .06 .56 .92 .58 .4;b $a 0 .06 .92 .56 .34 .03;x dark 0 -.31 0 1.01 .15 .44;x dark 0 .31 0 1.01 .15 .44;b lamp 0 -.49 .4 .18 .02 .08 *2,.7;b pipe-red 0 .49 .4 .18 .02 .08 *2,.7
+1800 4500 1450;pipe-blue,screen;;파란 세단형;Blue saloon
+1850 4900 1480;blackmetal,screen;;검은 세단형;Black saloon
+1600 3600 1500;plastic-red,screen;;빨간 소형;Small red
+1800 4400 1450;whitemetal,screen;;흰 세단형;White saloon
+= f-suv;스포츠 다목적 차;sport utility vehicle;0;b $a 0 0 .2 1 1 .42;p $b 0 .12 .6 .94 .74 .38;b $a 0 .12 .95 .6 .5 .04;x dark 0 -.31 0 1.01 .16 .42;x dark 0 .31 0 1.01 .16 .42;b lamp 0 -.5 .44 .18 .02 .08 *2,.7;b pipe-red 0 .5 .44 .14 .02 .12 *2,.8
+1900 4700 1700;greymetal,screen;;회색;Grey
+1950 5000 1800;leaf-dark,screen;;초록;Green
+1850 4400 1650;plastic-orange,screen;;주황;Orange
+= f-van;승합차;van;0;b $a 0 .06 .13 1 .88 .83;w $b 0 -.4 .5 .96 .2 .42;b $a 0 -.44 .13 1 .12 .38;b $b 0 .1 .55 1.005 .55 .25;x dark 0 -.3 0 1.01 .14 .33;x dark 0 .3 0 1.01 .14 .33
+1950 5200 2000;whitemetal,screen;;흰;White
+2050 5900 2700;plastic-yellow,screen;;노란 통학;Yellow school
+= f-taxi;택시;taxi;0;b $a 0 0 .16 1 .98 .37;p screen 0 .06 .51 .92 .58 .36;b $a 0 .06 .85 .56 .34 .03;b $b 0 .0 .88 .3 .06 .1;x dark 0 -.31 0 1.01 .15 .4;x dark 0 .31 0 1.01 .15 .4
+1850 4900 1650;plastic-orange,lamp;;주황;Orange
+1850 4900 1650;plastic-yellow,lamp;;노란;Yellow
+= f-truck2;배송 트럭;delivery truck;0;b $b 0 .15 .28 1 .7 .72;b $a 0 -.38 .16 .95 .22 .55;b screen 0 -.495 .42 .85 .01 .22;b dark 0 .1 .16 .4 .75 .1;x dark 0 -.35 0 .98 .13 .28;x dark 0 .3 0 .98 .13 .28
+2000 5300 2800;pipe-blue,whitemetal;;1톤;One-tonne
+2400 8500 3500;pipe-red,whitemetal;;5톤;Five-tonne
+2500 12000 3900;plastic-green,aluminium;;11톤;Eleven-tonne
+= f-bus2;대형 버스;coach;0;b $a 0 0 .12 1 1 .85;b screen 0 0 .45 1.004 .92 .3;b screen 0 -.5 .4 .92 .004 .42;b $b 0 0 .2 1.006 1 .08;b whitemetal 0 .1 .97 .8 .4 .04;x dark 0 -.3 0 1.01 .085 .3;x dark 0 .27 0 1.01 .085 .3
+2500 11000 3300;plastic-green,white;;초록;Green
+2500 12000 3500;pipe-blue,white;;파란;Blue
+2300 7200 2900;plastic-yellow,dark;;마을;Local
+= f-motor;오토바이;motorcycle;0;y dark 0 0 0 .16 .3 .55 ^2,.7;y chrome 0 0 .12 .18 .16 .3 ^2,.7;b $a 0 -.05 .5 .35 .3 .22;b dark 0 .2 .62 .35 .35 .08;b greymetal 0 0 .22 .35 .3 .28;x dark 0 -.22 .85 1 .02 .04;b steel 0 -.28 .3 .06 .04 .58 /15
+750 2100 1100;pipe-red;;빨간;Red
+800 2300 1150;blackmetal;;검은 대형;Large black
+650 1850 1100;fabric-green;;초록 스쿠터형;Green scooter
+= f-bike;자전거;bicycle;0;y dark 0 -.31 0 .06 .37 .66;y dark 0 .31 0 .06 .37 .66;y white 0 -.31 .05 .07 .32 .56;y white 0 .31 .05 .07 .32 .56;y $a 0 0 .62 .06 .5 .04;b $a 0 .1 .28 .06 .03 .55 /10;b $a 0 -.22 .3 .06 .03 .65 /12;x dark 0 -.18 .95 1 .03 .03;b dark 0 .16 .88 .25 .14 .04
+550 1750 1050;pipe-blue;;파란;Blue
+550 1750 1050;pipe-red;;빨간;Red
+500 1400 850;plastic-yellow;;어린이;Child's
+= f-scooter;공유 킥보드;kick scooter;0;b $a 0 .1 .08 .3 .7 .05;c $a 0 -.4 .1 .08 .04 .85;x dark 0 -.4 .95 1 .04 .04;y dark 0 -.4 0 .1 .18 .17;y dark 0 .42 0 .1 .16 .15
+450 1150 1150;plastic-green;;초록;Green
+450 1150 1150;plastic-yellow;;노란;Yellow
+= f-evfast;급속 충전기;fast charger;0;b $a 0 0 0 1 1 1;b screen 0 -.5 .65 .6 .02 .15;b $b 0 -.505 .85 1 .02 .08;b dark 0 -.55 .35 .12 .1 .15 *2,.6;c dark 0 -.5 .1 .05 .08 .28 *2,.6
+700 700 1900;whitemetal,plastic-green;;100 kW;100 kW
+900 900 2200;blackmetal,plastic-blue;;350 kW;350 kW
+= f-evslow;완속 충전기;slow charger;0;b $a 0 0 .6 1 .8 .4;c greymetal 0 0 0 .4 .5 .6;b lamp 0 -.41 .9 .7 .02 .03;b dark 0 -.45 .7 .3 .15 .1
+300 250 1400;whitemetal;;흰;White
+300 250 1400;blackmetal;;검은;Black
+= f-barrier2;주차 차단봉;parking barrier;0;b $a -.46 0 0 .08 1 1;b white .04 0 .82 .92 .25 .08;b $b 0 0 .819 .1 .26 .083 *4,.7
+3300 350 1050;plastic-yellow,pipe-red
+4500 350 1050;pipe-red,pipe-red
+6000 400 1100;greymetal,plastic-orange
+= f-paystation;주차 요금 정산기;parking pay station;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .4 .85 .02 .5;b screen 0 -.52 .7 .6 .02 .15;b dark 0 -.52 .5 .4 .02 .05;b lamp 0 -.5 .93 .9 .02 .04
+600 500 1700;pipe-blue,whitemetal
+700 550 1850;greymetal,plastic-yellow
+= f-bollard;볼라드;bollard;0;c $a 0 0 0 1 1 .95;d $a 0 0 .95 1 1 .05;c $b 0 0 .7 1.02 1.02 .1
+150 150 900;steel,plastic-yellow;;강철;Steel
+200 200 800;plastic-orange,white;;탄력;Flexible
+350 350 750;granite,granite;;석재;Stone
+= f-cone;교통 원뿔;traffic cone;0;b dark 0 0 0 1 1 .06;k $a 0 0 .06 .75 .75 .94;c white 0 0 .45 .42 .42 .15
+300 300 450;plastic-orange;;낮은;Low
+370 370 750;plastic-orange;;높은;High
+= f-drum2;공사 안내 드럼;traffic drum;0;t $a 0 0 .06 1 1 .94;b dark 0 0 0 1.1 1.1 .06;c white 0 0 .3 .95 .95 .1 %2,.25
+550 550 1000;plastic-orange
+= f-jersey;방호벽;road barrier;0;p $a 0 0 0 1 1 .5;b $a 0 0 .45 .96 .5 .55;b $b 0 0 .75 .97 .52 .08
+2000 600 810;concrete,concrete;;콘크리트;Concrete
+1500 450 800;plastic-red,white;;빨간 물통형;Red water-filled
+1500 450 800;plastic-white,plastic-orange;;흰 물통형;White water-filled
+= f-guard;가드레일;guard rail;0;c steel 0 .2 0 .03 .5 .95 *$n,.9;b $a 0 -.2 .5 1 .3 .18;b $a 0 -.2 .75 1 .3 .18
+4000 250 800;galvanized;3
+8000 250 800;galvanized;5
+= f-signal;차량 신호등;traffic light;0;c $a -.45 0 0 .05 .5 1;x $a 0 0 .94 .92 .3 .02;b dark .3 0 .84 .28 .8 .08;y pipe-red .2 -.4 .855 .06 .1 .045;y plastic-yellow .3 -.4 .855 .06 .1 .045;y plastic-green .4 -.4 .855 .06 .1 .045
+4000 400 5500;greymetal
+6000 400 6000;whitemetal
+= f-roadsign;도로 표지판;road sign;0;c steel 0 .2 0 .1 .5 1;y $a 0 -.1 .72 1 .3 .28;y white 0 -.28 .745 .8 .06 .225;b $b 0 -.33 .83 .5 .06 .05
+600 100 2500;pipe-red,dark;;규제;Prohibition
+= f-sqsign;네모 표지판;square road sign;0;c steel 0 .2 0 .1 .5 1;b $a 0 -.1 .7 1 .3 .3;b $b 0 -.28 .76 .3 .06 .2
+600 100 2500;pipe-blue,white;;주차;Parking
+600 100 2500;plastic-green,white;;비상구;Exit
+700 100 2600;plastic-yellow,dark;;주의;Warning
+= f-guidesign;대형 안내 표지;overhead direction sign;0;c steel 0 .2 0 .05 .5 1 *2,.8;b $a 0 -.1 .55 1 .3 .45;b white 0 -.28 .62 .8 .06 .06 %3,.22
+3000 250 5000;plastic-green;;초록;Green
+2400 250 4500;pipe-blue;;파란;Blue
+= f-streetlight;가로등;street lamp;0;c $a 0 .4 0 .3 .1 .95;y $a 0 0 .95 .2 .85 .015;b $a 0 -.4 .94 1 .25 .02;b lamp 0 -.4 .936 .8 .2 .005
+400 2000 7000;greymetal;;7 m;7 m
+450 2500 10000;aluminium;;10 m;10 m
+= f-busstop;버스 정류장;bus shelter;0;b $a 0 0 .94 1 1 .06;b $a 0 .42 0 .02 .04 .94 *$n,.94;b glass 0 .45 .1 .94 .01 .75;b glass .48 .1 .1 .008 .65 .75;b $b -.1 .2 .17 .6 .28 .02;b $b -.1 .2 0 .02 .2 .17 *2,.5;b lamp -.48 .1 .15 .02 .6 .65
+3000 1500 2500;greymetal,oak;3
+4500 1600 2600;blackmetal,oak;4
+= f-busdisplay;버스 도착 안내기;bus arrival display;0;c $a 0 0 0 .15 .4 .7;b $a 0 0 .65 1 1 .35;b screen 0 -.51 .69 .9 .02 .27
+700 200 2600;blackmetal
+1200 250 2800;greymetal
+= f-stationbench;승강장 의자;platform bench;0;b $a 0 -.1 .45 .2 .7 .05 *$n,.76;b $a 0 .3 .55 .2 .06 .4 *$n,.76 /6;x $b 0 0 .38 1 .1 .07;b $b 0 0 0 .03 .7 .4 *2,.7
+1800 600 850;oak,greymetal;3
+2400 600 850;steel,steel;4
+3000 600 850;plastic-blue,greymetal;5
+= f-fastgate;넓은 개찰구;wide ticket gate;0;b $a 0 0 0 .14 1 1 *2,.86;b $b 0 0 1 .15 1 .03 *2,.86;b glass 0 0 .25 .34 .03 .65 *2,.37;b screen 0 -.505 .8 .08 .01 .1 *2,.86
+1300 1500 1050;steel,dark;;휠체어용;Wheelchair
+950 1500 1050;whitemetal,pipe-blue;;일반;Standard
+= f-ticketm;승차권 자동 발매기;ticket machine;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .85 1 .02 .15;b screen 0 -.51 .5 .7 .03 .28;b dark 0 -.51 .3 .5 .03 .08;b steel 0 -.52 .15 .6 .04 .06
+800 700 1850;whitemetal,pipe-blue;;파란;Blue
+800 700 1850;greymetal,plastic-green;;초록;Green
+= f-board2;출발 도착 안내판;departure board;2600;b $a 0 0 0 1 1 1;b screen 0 -.5 .05 .96 .02 .9;b $b 0 -.52 .1 .85 .02 .05 %$n,.72
+3000 250 1500;blackmetal,lamp;6
+5000 300 2200;blackmetal,plastic-orange;9
+= f-belt2;수하물 접수대;baggage check-in desk;0;b $a -.2 0 0 .55 .8 1;b $a -.2 -.05 1 .58 .9 .03;b dark .3 0 .1 .35 1 .1;b steel .3 0 .2 .32 1 .02;b screen -.2 .1 1.03 .2 .05 .25;b $b -.2 -.41 .3 .4 .01 .3
+2000 1500 1100;whitemetal,pipe-blue
+2000 1500 1100;oak,plastic-orange;;원목;Wooden
+= f-arch;문형 금속 탐지기;metal detector gate;0;b $a 0 0 0 .14 1 1 *2,.86;b $a 0 0 .9 1 1 .1;b screen 0 -.51 .93 .4 .02 .04;b lamp 0 -.51 .1 .02 .02 .75 *2,.86
+900 600 2200;greymetal
+1100 700 2300;whitemetal
+= f-trainseat;지하철 긴 의자;metro bench seat;0;b $a 0 -.05 .4 .13 .8 .08 *7,.85;b $a 0 .4 .45 .13 .15 .5 *7,.85;b $b 0 .2 .3 1 .4 .1;c chrome 0 -.4 0 .015 .05 1 *2,.99
+3200 500 900;fabric-green,steel;;초록;Green
+3200 500 900;pipe-red,steel;;빨간;Red
+= f-bikebox;자전거 보관함;bicycle locker;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .04 .46 .02 .9 *2,.49;b dark 0 -.52 .5 .04 .02 .08 *2,.49
+1600 2000 1300;whitemetal,plastic-green
+= f-bikeshelter;자전거 지붕;bicycle shelter;0;b $a 0 .42 0 .03 .05 .9 *$n,.94;h glass 0 0 .85 1 1 .15;b steel 0 -.05 0 .02 .5 .3 *8,.85;b $a 0 .42 .8 1 .04 .05
+3000 2200 2300;greymetal;3
+5000 2200 2400;plastic-green;4
+= f-kerbstop;차 막이;wheel stop;0;p $a 0 0 0 1 1 1;b $b 0 0 .2 .15 1.02 .6 *2,.6
+600 150 110;concrete,plastic-yellow;;콘크리트;Concrete
+1800 150 110;dark,plastic-yellow;;고무;Rubber
+= f-hump;과속 방지턱;speed hump;0;h $a 0 0 0 1 1 1;h $b 0 0 .02 .12 1.01 1 *$n,.75
+3000 400 60;dark,plastic-yellow;4
+6000 900 90;asphalt,white;6
+= f-parklift;기계식 주차대;two-level car lift;0;c $a 0 0 0 .04 .04 1 *2,.96 ^2,.7;b $b 0 0 .55 .9 1 .05;b $b 0 0 .0 .9 1 .03;b dark 0 -.3 .6 .06 .1 .04 *2,.6
+2600 5000 3400;plastic-yellow,galvanized;;2단;Two-level
+2600 5200 5600;pipe-blue,galvanized;;높은 2단;Tall two-level
+= f-boat;보트;boat;0;q $a 0 .05 0 1 .9 .45;k $a 0 -.42 .15 .8 .16 .3;b oak 0 .05 .45 .85 .8 .03;b white 0 .05 .48 .5 .3 .3;b glass 0 -.1 .78 .5 .03 .2 /10
+2200 6000 2000;white
+2800 9000 3000;pipe-blue
+
+# laundry
+= f-washer;드럼 세탁기;front-loading washer;0;b $a 0 .03 0 1 .94 1;y $b 0 -.46 .22 .66 .05 .46;y glass 0 -.49 .3 .46 .03 .32;b screen .15 -.45 .86 .5 .02 .08;c $b -.35 -.46 .86 .1 .04 .06
+600 620 850;plastic-white,chrome;;9 kg;9 kg
+600 650 850;blackmetal,chrome;;검은 12 kg;Black 12 kg
+686 800 990;whitemetal,chrome;;21 kg;21 kg
+= f-dryer;건조기;tumble dryer;0;b $a 0 .03 0 1 .94 1;y $b 0 -.46 .2 .7 .05 .5;y dark 0 -.48 .27 .5 .03 .36;b screen 0 -.45 .87 .6 .02 .07
+600 620 850;plastic-white,plastic-grey;;9 kg;9 kg
+686 800 990;blackmetal,greymetal;;검은 16 kg;Black 16 kg
+= f-tower;세탁 건조 탑;washer and dryer tower;0;b $a 0 .03 0 1 .94 1;y chrome 0 -.46 .12 .66 .05 .23 %2,.45;y glass 0 -.49 .16 .46 .03 .15 %2,.45;b screen 0 -.46 .47 .5 .02 .04
+600 650 1750;plastic-white;;흰;White
+700 830 1890;blackmetal;;검은 대형;Large black
+650 800 1850;fabric-beige;;베이지;Beige
+= f-toploader;통돌이 세탁기;top-loading washer;0;b $a 0 0 0 1 1 .9;b $b 0 -.05 .9 .8 .75 .03;b $a 0 .4 .9 1 .2 .1;b screen 0 .3 .93 .5 .02 .05
+540 560 950;plastic-white,glass;;8 kg;8 kg
+630 660 1050;greymetal,glass;;16 kg;16 kg
+= f-indwash;산업용 세탁기;industrial washer-extractor;0;b $a 0 .05 0 1 .9 1;y $b 0 -.4 .2 .78 .06 .5;y glass 0 -.44 .3 .5 .05 .3;b screen .2 -.41 .8 .4 .02 .12;b dark 0 -.41 .05 .8 .02 .1;b plastic-red .35 -.42 .75 .08 .03 .04
+900 1000 1500;steel,chrome;;30 kg;30 kg
+1300 1500 1900;steel,chrome;;60 kg;60 kg
+1800 2000 2300;whitemetal,chrome;;120 kg;120 kg
+= f-inddry;산업용 건조기;industrial dryer;0;b $a 0 .03 0 1 .94 1;y $b 0 -.45 .3 .78 .06 .42;y dark 0 -.48 .36 .58 .04 .3;b screen 0 -.45 .85 .7 .02 .06;b dark 0 -.45 .08 .85 .02 .12;c steel 0 .3 1 .25 .2 .06
+800 1100 1900;steel,chrome;;30 kg;30 kg
+1200 1500 2300;steel,chrome;;60 kg;60 kg
+= f-flatiron;평판 다림 기계;flatwork ironer;0;x $a 0 0 .55 .88 .6 .4;b $b 0 0 0 .08 1 1 *2,.92;b $a 0 -.35 .5 .84 .3 .03;b $b 0 0 .1 .84 .5 .3;b screen -.46 -.505 .7 .05 .01 .1
+2500 900 1300;steel,whitemetal
+3800 1300 1500;steel,pipe-blue
+= f-press2;옷 다림 프레스;garment press;0;b $a 0 .1 0 .6 .6 .55;b $b 0 0 .55 1 .5 .08;b $b 0 .1 .75 1 .5 .08 /-25;c steel .35 .35 .5 .05 .05 .4;b dark 0 -.4 .02 .4 .15 .05
+1200 1100 1400;pipe-blue,steel
+1400 1200 1500;whitemetal,steel
+= f-ironboard;다림판;ironing board;0;b $a 0 0 .93 1 1 .07;b $b 0 0 0 .03 .1 1.02 ~38;b $b 0 0 0 .03 .1 1.02 ~-38;b $b 0 0 0 .03 .9 .02 *2,.64;b steel .4 0 1 .15 .5 .1
+1200 380 880;fabric-navy,whitemetal;;남색;Navy
+1300 400 900;fabric-rose,chrome;;분홍;Rose
+1400 450 900;fabric-grey,blackmetal;;회색 대형;Large grey
+= f-steamer;스팀 다리미;garment steamer;0;b $a 0 0 0 1 .8 .18;c $b .2 .1 .18 .06 .06 .8;b $b .2 .1 .95 .8 .06 .03;c dark -.2 .1 .18 .05 .05 .55;b $a -.2 .05 .7 .3 .15 .08;b fabric-white .2 .0 .45 .7 .06 .5
+400 350 1700;plastic-blue,chrome
+400 350 1700;plastic-white,brass;;흰;White
+= f-foldtable;빨래 접는 작업대;laundry folding table;0;b $a 0 0 .94 1 1 .06;b $b 0 0 0 .03 .95 .94 *$n,.96;b $b 0 0 .4 .95 .9 .03;b linen 0 0 1 .16 .4 .15 *3,.6
+1500 700 900;whitewood,whitewood;2
+2100 800 900;oak,whitemetal;3
+3000 900 900;marble,oak;4
+= f-basket2;빨래 바구니;laundry basket;0;q $a 0 0 0 1 1 .85;b $b 0 0 .8 .8 .8 .2;r $a 0 0 .7 .3 .06 .2
+400 400 600;rattan,linen;;라탄;Rattan
+600 420 400;plastic-white,fabric-navy;;흰;White
+450 350 550;fabric-grey,linen;;천;Fabric
+= f-sorterb;세탁물 분류함;laundry sorter;0;b $a 0 0 .08 .03 .9 .92 *$n,.96;x $a 0 0 .96 1 .04 .03 ^2,.85;b $b 0 0 .15 .28 .8 .75 *3,.63;s dark 0 0 0 .06 .12 .08 *2,.9 ^2,.75
+900 450 850;chrome,fabric-beige;4
+1100 550 950;blackmetal,fabric-grey;4
+= f-linencart;린넨 운반 수레;linen trolley;0;b $a 0 0 .1 1 1 .03;b $a 0 0 .13 .03 1 .85 *2,.97;b $a 0 .48 .13 .95 .03 .85;b $a 0 0 .4 .95 .95 .02 %2,.27;b linen 0 0 .13 .85 .85 .2;b white 0 0 .42 .85 .85 .18;b linen 0 0 .69 .7 .8 .15;s dark 0 0 0 .1 .12 .1 *2,.8 ^2,.75
+900 600 1600;aluminium
+1400 700 1750;galvanized
+= f-bagcart;자루 달린 세탁 수레;canvas laundry truck;0;q $a 0 0 .2 .95 .95 .7;b $b 0 0 .88 1 1 .05;b $b 0 0 .15 .8 .8 .04;s dark 0 0 0 .1 .15 .15 *2,.65 ^2,.65;b linen 0 0 .8 .75 .75 .15
+700 500 800;fabric-navy,steel
+1000 700 900;fabric-green,steel
+1300 800 900;fabric-white,steel
+= f-dryrack;빨래 건조대;drying rack;0;b $a 0 0 0 .03 .03 1 *2,.94 /18;b $a 0 0 0 .03 .03 1 *2,.94 /-18;x $a 0 0 .95 .95 .015 .012 ^7,.85;b $b -.2 0 .5 .3 .01 .45 ^3,.6
+1200 550 1000;whitemetal,fabric-rose
+1600 600 1100;steel,fabric-navy
+= f-ceilingdry;천장 빨래 건조대;ceiling clothes airer;1900;b $a 0 0 .85 .5 .3 .15;x $a 0 0 0 1 .02 .025 ^4,.85;b $a 0 0 0 .02 .95 .03 *2,.6;c steel 0 0 .03 .005 .008 .82 *2,.4;b lamp 0 0 .84 .3 .15 .01
+1300 500 700;whitemetal
+1600 600 800;aluminium
+= f-utilsink;손빨래 개수대;utility sink;0;b $a 0 0 .55 1 1 .4;b dark 0 -.05 .94 .8 .7 .015;b $b 0 0 0 .8 .7 .55;c chrome 0 .42 .95 .05 .06 .25;y chrome 0 .2 1.17 .05 .45 .03
+500 450 900;ceramic,whitewood
+700 550 900;steel,whitemetal
+1000 600 900;stone,oak
+= f-laundrycab;세탁실 장;laundry room cabinet;0;@cabinet
+800 600 2100;whitewood,oak
+1200 600 2200;whitewood,whitewood
+1600 650 2300;ash,fabric-grey
+= f-wallcab;세제 상부장;detergent wall cabinet;1500;b $a 0 .05 0 1 .9 1;b $b 0 -.45 .03 .47 .06 .94 *2,.49;b chrome 0 -.5 .08 .015 .05 .15 *2,.08
+800 350 700;whitewood,whitewood
+1200 350 700;oak,ash
+= f-detergent;세제 판매기;detergent dispenser;900;b $a 0 .05 0 1 .9 1;b $b 0 -.42 .3 .22 .05 .45 *3,.62;b screen 0 -.43 .82 .4 .03 .1;b dark 0 -.44 .08 .8 .05 .12
+700 250 900;whitemetal,plastic-blue
+900 300 1000;greymetal,plastic-green
+= f-change;동전 교환기;change machine;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .7 .8 .02 .2;b screen 0 -.51 .75 .4 .02 .08;b dark 0 -.51 .45 .4 .03 .08
+450 450 1500;whitemetal,plastic-orange
+= f-pay;빨래방 결제기;launderette payment kiosk;0;b $a 0 0 0 1 1 1;b screen 0 -.505 .5 .75 .03 .32;b $b 0 -.505 .87 1 .02 .1;b dark 0 -.51 .3 .3 .03 .06
+550 450 1700;whitemetal,plastic-blue
+= f-wetvac;청소기;vacuum cleaner;0;c $a 0 .1 .1 .8 .7 .5;d $b 0 .1 .6 .8 .7 .2;b dark 0 -.35 0 .9 .25 .06;c steel .2 -.3 .06 .08 .08 .94 /14;s dark 0 0 0 .15 .15 .1 *2,.6 ^2,.5
+400 600 900;pipe-red,dark;;빨간;Red
+500 700 1000;steel,plastic-yellow;;업소용;Commercial
+= f-sticks;무선 청소기 거치대;cordless vacuum on a dock;0;b $b 0 .1 0 1 .8 .04;b $b 0 .35 .04 .15 .1 .95;c $a 0 -.05 .12 .15 .16 .65;b $a 0 -.1 .02 .9 .4 .06;c $b 0 -.08 .7 .4 .4 .22
+260 260 1150;plastic-red,whitemetal
+260 260 1150;plastic-blue,blackmetal;;파란;Blue
+= f-robotvac;로봇 청소기와 충전대;robot vacuum with its dock;0;b $a 0 .3 0 1 .4 1;c $b 0 -.2 0 .85 .6 .22;c dark 0 -.2 .22 .25 .18 .03
+400 600 450;plastic-white,plastic-white;;흰;White
+400 600 450;blackmetal,dark;;검은;Black
+= f-scrubber;탑승식 바닥 청소차;ride-on floor scrubber;0;b $a 0 0 .12 .8 .85 .42;b dark 0 .1 .54 .5 .3 .1;b $a 0 .35 .5 .7 .3 .4;c dark 0 -.3 .5 .08 .06 .3 /-20;c dark 0 -.45 .02 .45 .25 .1 *2,.5;x dark 0 .3 0 .85 .2 .22
+900 1600 1350;plastic-blue
+1200 2100 1450;plastic-orange
+= f-mopcart;대걸레 수레;mop trolley;0;b $a 0 0 .15 1 .5 .05;q $b 0 -.2 .2 .55 .45 .35;q $c 0 .25 .2 .55 .4 .3;c steel .35 .2 .15 .04 .03 .85;b white .35 .2 .9 .15 .15 .1;s dark 0 0 0 .12 .08 .15 *2,.8 ^2,.7;b $b 0 -.2 .55 .4 .3 .2
+500 800 1200;greymetal,plastic-yellow,plastic-blue
+600 1000 1250;greymetal,plastic-red,plastic-green
+= f-broomrack;청소 도구 걸이;broom rack;0;b $a 0 .4 .8 1 .2 .06;c $b 0 0 .1 .03 .12 .88 *4,.7;b dark 0 0 0 .2 .8 .12 *2,.7;b plastic-green 0 0 .0 .2 .6 .15 *2,.24
+800 200 1500;oak,steel
+1000 200 1600;steel,pipe-blue
+= f-cleancab;청소 용품장;janitor's cupboard;0;b $a 0 0 0 .03 1 1 *2,.97;b $a 0 .47 0 .94 .04 1;b $a 0 0 .97 1 1 .03;b $a .25 0 .2 .46 .92 .02 %4,.6;b $a 0 0 0 .03 .95 .97;c $b -.3 .1 .1 .03 .05 .8 *2,.15;q plastic-blue -.25 -.2 .02 .35 .5 .2;b plastic-yellow .25 0 .22 .3 .6 .12 %3,.4
+900 550 1900;whitemetal,oak
+1200 600 2000;greymetal,oak
+= f-recycle;재활용 분리함;recycling station;0;b $a 0 0 0 .24 1 .85 *$n,.75;b $b 0 0 .85 1 1.02 .05;c dark 0 0 .9 .1 .35 .01 *$n,.75;b $a 0 .45 .9 1 .06 .1
+1200 450 1000;whitemetal,plastic-green;4
+1500 500 1100;oak,blackmetal;4
+= f-wheelie;바퀴 달린 쓰레기통;wheeled bin;0;q $a 0 -.05 .06 .9 .85 .84;b $a 0 -.03 .9 1 .97 .08;x dark 0 .35 0 .95 .22 .2;x dark 0 .47 .85 .8 .04 .03
+480 550 940;plastic-green;;120 L 초록;Green 120-litre
+580 740 1080;plastic-blue;;240 L 파란;Blue 240-litre
+1370 1070 1300;greymetal;;1100 L;1100-litre
+= f-foodwaste;음식물 쓰레기 처리기;food waste collector;0;b $a 0 0 0 1 1 1;b $b 0 -.3 .97 .7 .35 .05;b screen 0 -.505 .7 .4 .01 .15;b $b 0 -.505 .1 .7 .01 .45
+700 800 1300;plastic-orange,steel
+= f-dryclean;드라이클리닝 기계;dry-cleaning machine;0;b $a 0 0 0 1 1 1;y $b -.2 -.49 .4 .42 .05 .36;y glass -.2 -.52 .46 .3 .03 .24;b screen .28 -.505 .6 .25 .02 .15;b dark .28 -.505 .1 .3 .02 .35;c steel .3 .2 1 .15 .1 .05
+1800 1500 2200;whitemetal,chrome
+2400 1800 2400;pipe-blue,chrome
+= f-convey;옷 회전 보관대;garment conveyor;0;o $a 0 0 .95 1 1 .03;b $a 0 0 0 .02 .05 .96 *3,.7;b linen 0 -.42 .35 .015 .14 .55 *14,.75;b fabric-navy 0 .42 .35 .015 .14 .55 *14,.75
+3000 1200 2100;steel
+4500 1400 2200;whitemetal
+= f-soak;담금 통;soaking tub;0;v $a 0 0 0 1 1 1;c water 0 0 .85 .92 .92 .01;b $b .45 0 .6 .12 .2 .05 *1
+600 600 400;plastic-blue,plastic-blue;;파란;Blue
+800 800 500;steel,steel;;스테인리스;Stainless
+= f-mirrorfold;옷 정리 거울대;dressing mirror with rail;0;b $a -.3 .2 0 .4 .1 1;b chrome -.3 .13 .03 .36 .03 .94;c $a .45 .2 0 .04 .05 1;x $a .1 .2 .93 .7 .04 .02;b $a 0 0 0 1 1 .03;b fabric-green .2 .2 .4 .05 .5 .5 *4,.3
+1100 450 1750;oak
+= f-boilerst;스팀 발생기;steam generator;0;b $a 0 0 .1 1 1 .7;c steel 0 0 .8 .15 .15 .2;b screen 0 -.505 .5 .4 .01 .15;y brass .3 -.5 .85 .15 .1 .1;l dark 0 0 0 .9 .9 .1
+500 600 1000;whitemetal
+700 900 1300;plastic-green
+= f-spot2;얼룩 제거대;spotting table;0;b $a 0 0 .85 .9 1 .05;b $b .1 0 0 .15 .5 .85;c steel -.4 .35 .85 .03 .04 .15 *2,.1;b $b .1 0 0 .7 .8 .04
+1000 450 1100;whitemetal,pipe-blue
+1200 500 1100;steel,greymetal
+
+# barrierfree
+= f-grabl;L자 손잡이;L-shaped grab rail;700;x $a 0 -.3 0 1 .35 .05;c $a -.46 -.3 0 .05 .35 1;b $a -.46 .2 .9 .08 .6 .08;b $a .4 .2 0 .08 .6 .06
+600 100 600;steel;;스테인리스;Stainless
+700 100 700;plastic-white;;흰;White
+700 100 700;plastic-yellow;;노란;Yellow
+= f-grabi;일자 손잡이;straight grab rail;850;x $a 0 -.3 .2 1 .35 .6;y $a 0 .1 .1 .1 .8 .8 *2,.9
+450 90 50;steel
+600 90 50;plastic-white
+900 90 50;steel
+1200 90 50;oak
+= f-handrail;복도 안전 손잡이;corridor handrail;800;b $a 0 -.2 .3 1 .5 .7;b $b 0 .25 0 .06 .5 .8 *$n,.9;b $b 0 -.2 .2 1 .4 .1
+2000 90 140;oak,steel;3
+3000 90 140;plastic-green,plastic-white;4
+4000 90 140;walnut,brass;5
+= f-tworail;2단 경사로 난간;two-height ramp rail;0;c $a 0 0 0 .02 .6 .95 *$n,.95;x $a 0 0 .95 1 .7 .05;x $a 0 0 .7 1 .7 .05;b $a 0 0 .05 .97 .2 .03
+1800 60 900;steel;3
+3600 60 900;steel;4
+6000 60 900;whitemetal;6
+= f-wramp;이동식 경사로;portable ramp;0;w $a 0 0 0 1 1 1
+800 700 100;aluminium,steel
+800 1200 150;aluminium,steel
+900 2000 200;aluminium,steel
+= f-fixramp;난간 있는 경사로;ramp with rails;0;w $a 0 0 0 1 1 .3;c steel 0 .45 .3 .03 .012 .68 *2,.95;c steel 0 0 .15 .03 .012 .68 *2,.95;c steel 0 -.45 .02 .03 .012 .68 *2,.95
+1200 3600 1200;concrete
+1500 6000 1400;granite
+= f-wcseat;장애인용 변기;accessible toilet;0;b $a 0 .35 0 .5 .3 .5;v $a 0 0 0 .5 .6 .5;c $a 0 -.05 .5 .52 .65 .04;b $a 0 .42 .5 .5 .16 .35;x $b 0 .25 .85 .5 .05 .04 *1;y steel 0 0 .7 .05 .85 .04 *2,.92;c steel 0 -.4 0 .05 .04 .72 *2,.92
+800 750 900;ceramic,steel
+900 800 950;ceramic,plastic-white
+= f-wcset;장애인 화장실 묶음;accessible toilet set;0;b $a -.3 .47 0 .4 .06 .6;v ceramic -.3 .25 0 .2 .35 .22;c ceramic -.3 .22 .22 .2 .4 .02;x steel -.3 .4 .38 .34 .03 .02;y steel -.3 .25 .33 .02 .4 .02 *2,.36;b ceramic .3 .35 .38 .3 .3 .06;b chrome .3 .48 .55 .3 .02 .4;x steel .3 .3 .4 .4 .02 .02;b $b 0 .49 0 1 .02 .05
+2000 1500 2000;tile,steel
+2400 1600 2100;marble,steel
+= f-childwc;어린이 변기;children's toilet;0;b $a 0 .35 0 .8 .3 .9;v $a 0 -.1 0 .8 .75 .7;c $b 0 -.1 .7 .85 .8 .05
+350 550 450;ceramic,plastic-yellow;;노란;Yellow
+350 550 450;ceramic,plastic-blue;;파란;Blue
+= f-lowbasin;높낮이 세면대;height-adjustable basin;0;b $a 0 0 .8 1 .95 .12;b dark 0 -.05 .915 .65 .55 .01;b $b 0 .45 0 .35 .1 .95;c chrome 0 .35 .92 .05 .06 .08;y chrome 0 .2 .98 .04 .3 .02;x $b 0 -.5 .8 .9 .04 .04
+650 600 1000;ceramic,whitemetal
+900 650 1000;ceramic,greymetal
+= f-tiltmirror;기울인 거울;tilted mirror;900;b $a 0 .1 0 1 .4 1 /-6;b chrome 0 -.2 .03 .93 .1 .93 /-6
+500 150 900;steel
+700 180 1000;oak
+= f-showerseat;접이식 샤워 의자;folding shower seat;0;b $a 0 -.1 .85 1 .8 .08;b $a 0 .45 .6 .9 .06 .4;b $b 0 -.4 0 .05 .05 .85 *2,.85;b $b 0 .4 .4 .08 .1 .2 *2,.7
+400 400 480;plastic-white,steel;;흰;White
+450 450 500;oak,steel;;원목;Wooden
+= f-rollshower;턱 없는 샤워 칸;level-access shower;0;b tile 0 0 0 1 1 .015;b $a 0 .48 0 1 .04 1;b $a -.48 0 0 .04 1 1;b glass .48 .1 .02 .01 .75 .9;c chrome -.2 .44 .4 .02 .02 .55;c chrome -.2 .38 .92 .14 .14 .01;b white .15 .3 .22 .35 .3 .02;x steel .1 .42 .38 .6 .03 .015
+1200 1200 2100;tile
+1500 1500 2200;marble
+= f-hoist;환자 이동 기중기;patient hoist;0;b $a 0 0 .03 .06 1 .04 *2,.85;b $a 0 .4 .05 .1 .08 .8;b $a 0 .05 .85 .08 .75 .05 /10;x $b 0 -.28 .72 .6 .04 .03;b $c 0 -.28 .35 .5 .3 .03;b $c 0 -.15 .37 .5 .03 .3;c steel 0 -.28 .72 .02 .02 .22;s dark 0 0 0 .1 .06 .05 *2,.85 ^2,.9
+700 1300 1800;whitemetal,greymetal,fabric-navy
+800 1500 2000;plastic-blue,steel,fabric-green
+= f-ceilhoist;천장 이동 기중기;ceiling hoist;1000;x $a 0 0 .95 1 .15 .05;b $b 0 0 .8 .12 .3 .14;c steel 0 0 .4 .006 .02 .4;x $b 0 0 .38 .22 .08 .03;b $c 0 0 0 .2 .8 .03;b $c 0 .38 .03 .2 .04 .3
+3000 600 1600;aluminium,whitemetal,fabric-navy
+4500 600 1600;aluminium,plastic-blue,fabric-green
+= f-pwheel;전동 휠체어;powered wheelchair;0;b $b 0 .05 .08 .7 .7 .3;b $a 0 0 .42 .75 .6 .1;b $a 0 .35 .5 .7 .12 .5 /8;b $a 0 0 .62 .12 .5 .04 *2,.85;x dark 0 .1 0 1 .32 .32;x dark 0 -.35 0 .8 .16 .15;b $b 0 -.45 .08 .6 .12 .03;c dark .42 -.2 .66 .06 .06 .08
+650 1100 1150;leather-black,pipe-red;;빨간;Red
+650 1100 1150;leather-black,pipe-blue;;파란;Blue
+= f-mobility;전동 스쿠터;mobility scooter;0;b $a 0 0 .12 .8 .95 .12;b leather-black 0 .15 .5 .75 .3 .08;b leather-black 0 .3 .55 .7 .08 .4 /8;b $a 0 .15 .24 .3 .25 .26;b $a 0 -.38 .2 .5 .1 .55 /10;x dark 0 -.3 .85 1 .04 .04;x dark 0 .32 0 1 .24 .26;x dark 0 -.36 0 .7 .22 .24
+650 1300 1150;pipe-red;;빨간;Red
+650 1300 1150;pipe-blue;;파란;Blue
+= f-rollator;보행 보조차;rollator;0;b $a 0 .1 .1 .05 .05 .9 *2,.9 /10;b $a 0 -.1 .1 .05 .05 .7 *2,.9 /-15;b $b 0 0 .58 .85 .35 .05;x $a 0 .2 .75 .9 .04 .03;y dark 0 .28 .95 .06 .2 .04 *2,.9;y dark 0 0 0 .08 .24 .2 *2,.9 ^2,.7
+600 700 950;pipe-red,dark;;빨간;Red
+600 700 950;chrome,fabric-navy;;은색;Silver
+= f-vlift;수직형 휠체어 승강기;vertical platform lift;0;b $a 0 .45 0 .5 .1 1;b $b 0 -.05 .02 1 .9 .03;b $a 0 0 .05 .03 .9 .35 *2,.97;b glass 0 -.47 .05 .92 .02 .35;b dark -.4 .3 .45 .08 .08 .06
+1200 1600 2200;whitemetal,greymetal
+1400 1700 3500;greymetal,steel
+= f-evacchair;피난 의자;evacuation chair;0;b $a 0 0 .35 .85 .7 .04;b $a 0 .3 .38 .85 .06 .55;b $b 0 .35 .0 .05 .06 .98 *2,.9;b $b 0 -.3 0 .05 .05 .35 *2,.9;x $b 0 .38 .95 .9 .05 .03;x dark 0 .35 0 1 .22 .12
+520 800 1300;plastic-yellow,aluminium
+= f-bellb;비상 호출 단추;emergency call button;900;b $a 0 .1 0 1 .8 1;y $b 0 -.4 .3 .5 .3 .4;b lamp 0 -.32 .82 .4 .05 .1
+120 50 180;whitemetal,pipe-red;;빨간;Red
+120 50 180;whitemetal,plastic-orange;;주황;Orange
+= f-intercom;도움 요청 기둥;help point;0;b $a 0 0 0 1 1 1;b $b 0 -.5 .8 .9 .02 .15;y pipe-red 0 -.51 .6 .3 .06 .06;b dark 0 -.505 .68 .5 .02 .08;b lamp 0 0 .97 1.02 1.02 .02
+300 250 1700;pipe-blue,white;;파란;Blue
+300 250 1700;plastic-yellow,dark;;노란;Yellow
+= f-tactmap;점자 안내판;tactile map;0;b $a 0 .1 0 .12 .3 .75;b $a 0 0 .75 1 1 .05 /-20;b $b 0 0 .8 .9 .9 .02 /-20;b $c -.15 0 .83 .3 .4 .01 /-20;b $c .25 .1 .83 .2 .3 .01 /-20
+700 500 1100;steel,pipe-blue,white
+1000 600 1150;blackmetal,plastic-yellow,dark
+= f-tactdot;점형 블록 묶음;warning paving;0;b $a 0 0 0 1 1 .7;d $a 0 0 .7 .08 .5 .3 *10,.9 ^2,.5
+900 150 25;plastic-yellow
+1500 150 25;plastic-yellow
+1200 150 25;granite
+= f-tactline;선형 블록 줄;guiding paving;0;b $a 0 0 0 1 1 .75;b $a 0 0 .75 .97 .1 .25 ^4,.75
+1500 300 25;plastic-yellow
+3000 300 25;plastic-yellow
+3000 300 25;steel;;강철;Steel
+= f-pictowc;화장실 안내 표지;toilet sign;1500;b $a 0 .2 0 1 .6 1;y $b -.22 -.3 .7 .14 .3 .14;b $b -.22 -.3 .2 .16 .3 .48;y $b .22 -.3 .7 .14 .3 .14;p $b .22 -.3 .2 .3 .3 .48
+300 20 300;pipe-blue,white;;파란;Blue
+300 20 300;blackmetal,brass;;검은;Black
+= f-pictowheel;휠체어 표지;accessible sign;1500;b $a 0 .2 0 1 .6 1;r $b .02 -.3 .15 .5 .2 .5;b $b -.05 -.3 .4 .08 .3 .35;y $b -.05 -.3 .78 .12 .3 .12;b $b .12 -.3 .4 .3 .3 .07;b $b .3 -.3 .18 .07 .3 .25
+300 20 300;pipe-blue,white
+600 20 600;pipe-blue,white
+= f-proj;돌출 안내 표지;projecting sign;2200;b $a 0 0 0 .8 1 1;b $b .06 -.5 .2 .3 .04 .6;b $b .06 .5 .2 .3 .04 .6;b steel -.45 0 .4 .1 .6 .2
+350 30 300;pipe-blue,white;;화장실;Toilet
+350 30 300;plastic-green,white;;비상구;Exit
+350 30 300;pipe-red,white;;소화기;Fire extinguisher
+= f-exitfloor;바닥 유도등;floor exit light;0;b $a 0 0 0 1 1 1;b $b 0 0 .9 .85 .75 .15;g lamp .2 0 1 .2 .4 .05
+300 150 40;steel,plastic-green
+400 200 50;brass,plastic-green
+= f-hangsign;매달린 방향 표지;hanging direction sign;2300;b $a 0 0 0 1 1 .7;b $b 0 -.5 .15 .6 .04 .1 %2,.22;b $c -.4 -.5 .15 .12 .04 .4;c steel 0 0 .7 .01 .2 .3 *2,.8
+1500 80 500;blackmetal,white,plastic-yellow
+2400 100 600;pipe-blue,white,white
+= f-kiosk2;낮은 안내 단말기;low-level information kiosk;0;b $a 0 .15 0 .7 .4 .7;b $a 0 -.05 .65 1 .8 .08 /-30;b screen 0 -.08 .74 .9 .7 .01 /-30
+600 550 1050;whitemetal
+800 650 1100;blackmetal
+= f-lowcounter;휠체어용 안내대;low service counter;0;b $a -.3 0 0 .4 .9 .95;b $b -.3 0 .95 .42 1 .05;b $b .2 0 .66 .6 1 .04;b $a .48 0 0 .04 .9 .66
+1800 700 1050;oak,marble
+2400 800 1050;whitewood,oak
+= f-hearing;청각 보조 안내기;hearing loop station;0;b $a 0 0 0 1 1 .04;c $a 0 .1 .04 .12 .14 .75;b $b 0 0 .75 .9 .6 .22;b white 0 -.32 .82 .4 .04 .1;c dark .2 -.32 .8 .1 .1 .03
+400 350 1250;greymetal,pipe-blue
+= f-autodoorpad;자동문 단추 기둥;door button post;0;b $a 0 0 0 1 1 1;y $b 0 -.5 .75 .8 .08 .12;b white 0 -.55 .79 .3 .03 .04
+150 100 1000;steel,pipe-blue;;파란;Blue
+150 100 1000;blackmetal,plastic-green;;초록;Green
+= f-stairtact;계단 앞 점자판;stair warning strip;0;b $a 0 0 0 1 1 .8;b $b 0 0 .8 .98 .06 .2 ^6,.85
+1200 300 12;steel,plastic-yellow
+1800 300 12;dark,plastic-yellow
+2400 300 12;brass,brass
+= f-reachtable;휠체어용 탁자;wheelchair-accessible table;0;b $a 0 0 .95 1 1 .05;b $b 0 0 .04 .08 .5 .91 *2,.84;b $b 0 0 0 .1 .9 .04 *2,.84
+1200 800 780;oak,whitemetal
+1600 900 780;whitewood,greymetal
+= f-lowphone;낮은 공중전화;low public telephone;0;b $a 0 .3 0 1 .3 1;b $b 0 0 .55 .5 .3 .35;b dark -.18 -.18 .58 .12 .1 .28;b screen .08 -.17 .75 .2 .04 .08;b $a 0 -.1 .5 1 .7 .03
+700 500 1400;whitemetal,pipe-blue
+= f-strobe;점멸 경보등;visual alarm;2100;b $a 0 .2 0 1 .6 1;d $b 0 -.05 .2 .6 .6 .5;b lamp 0 -.3 .1 .5 .1 .1
+120 90 160;pipe-red,lamp;;빨간;Red
+120 90 160;whitemetal,plastic-orange;;주황;Orange
+= f-refuge;피난 대기 표지;refuge area sign;1500;b $a 0 .2 0 1 .6 1;b $b -.25 -.3 .2 .3 .2 .6;b lamp .2 -.3 .2 .45 .2 .12 %3,.45
+600 30 300;plastic-green,white
+900 30 400;pipe-blue,white
+= f-transferb;옮겨 앉는 판;transfer bench;0;b $a 0 0 .85 1 1 .1;l $b 0 0 0 .92 .9 .85;b $a 0 .42 1 .6 .08 .7
+700 450 480;plastic-white,aluminium
+1000 480 480;oak,steel
+
+# laundry
+= f-hamper;붙박이 빨래통;pull-out laundry hamper;0;b $a 0 .05 0 1 .9 1;b $b 0 -.42 .04 .46 .06 .92 *$n,.49;b chrome 0 -.46 .85 .2 .04 .02 *$n,.49
+600 550 850;whitewood,oak;2
+1000 550 850;ash,whitewood;2
+= f-sockrail;양말 건조 걸이;sock drying hanger;1600;c steel 0 0 .6 .02 .02 .4;o $a 0 0 .55 1 1 .05;b $a 0 0 .56 .95 .03 .03;b $b 0 0 0 .1 .06 .5 *5,.75;b $b 0 0 0 .06 .1 .5 ^2,.75
+400 400 500;plastic-blue,fabric-white;;파란;Blue
+400 400 500;steel,fabric-grey;;철제;Steel
+= f-airer;벽 접이식 건조대;wall-mounted folding airer;1400;b $a 0 .46 0 1 .08 .3;x $a 0 0 .85 1 .03 .05 ^6,.8;b $a 0 0 .82 .02 .95 .05 *2,.96;b $a 0 .1 .1 .02 .04 .8 *2,.96 /-35
+800 500 300;whitemetal
+1000 600 350;oak
+= f-hangrail2;세탁소 옷 걸이 봉;dry cleaner's rail;0;c $a 0 0 0 .02 .06 .97 *3,.94;b $a 0 0 0 .02 1 .02 *3,.94;x $a 0 0 .95 1 .06 .03;b $b 0 0 .25 .015 .8 .66 *$n,.86
+1800 550 1800;chrome,glass;14
+2700 550 1900;blackmetal,linen;20

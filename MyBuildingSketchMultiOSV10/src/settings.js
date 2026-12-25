@@ -7,13 +7,15 @@ import { flagOf } from './flags.js';
 import { TOOLS, TABS, toolsOf, toolName, keyOf } from './tools.js';
 import { SIZES } from './panels.js';
 import * as ai from './ai.js';
+import { STYLES } from './modes.js';
+import { CARDS } from './home.js';
 
 const KEY = 'mybuildingsketch.settings';
-export const STYLES = [['shaded', '음영과 선', 'Shaded with lines'], ['plain', '음영', 'Shaded'], ['white', '흰 모형', 'White model'], ['line', '선', 'Lines'], ['xray', '투시', 'See-through']];
 export const FIRST = {
   language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, sure: false, keepEvery: 2, recents: 8, notice: 3,
-  theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', captions: true, statusBar: true, moving: true,
-  snapStep: 100, snapReach: 11, snapEnds: true, straight: true, grid: true, lengths: true, wheelSpeed: 100, wheelTurn: false, lineWeight: 100, textSize: 100,
+  theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
+  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homeAi: true, homeLearn: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], cardAlpha: 92, siteSpeed: 100, siteLight: 'theme', siteView: 'far',
+  snapStep: 100, snapReach: 11, snapEnds: true, straight: true, grid: true, rulers: true, scaleBar: true, scaleAt: null, lengths: true, wheelSpeed: 100, wheelTurn: false, lineWeight: 100, textSize: 100,
   style: 'shaded', shadows: 'fine', sky: true, sharp: 2, fov: 45, turnSpeed: 100, zoomSpeed: 100, glide: false,
   author: '', client: '', place: 'seoul', storeys: 1, storey: 3300, units: 'mm', view: 'plan',
   review: true, sizing: true, shown: ['error', 'warning', 'hint'], lowerTab: 'check',
@@ -41,12 +43,18 @@ const FONTS = ['Malgun Gothic', 'Noto Sans KR', 'Nanum Gothic', 'Pretendard', 'S
 const tabs = (app) => [
   ['general', 'gear', '일반', 'General', [
     ['language', 'webaddress', '언어', 'Language', 'language'],
-    ['start', 'home', '시작할 때', 'At the start', 'pick', [['home', '시작 화면', 'Start page'], ['blank', '빈 건물', 'Empty building'], ['last', '마지막 작업', 'Last work']]],
-    ['tutorial', 'learn', '처음에 튜토리얼 권하기', 'Offer the tutorial', 'yes'],
     ['sure', 'trash', '지우기 전에 묻기', 'Ask before deleting', 'yes'],
     ['keepEvery', 'autosave', '복구용 저장 간격 (0은 끔)', 'Recovery copy every (0: off)', 'number', [0, 60, 1, L('분', 'min')]],
-    ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [0, 20, 1, '']],
     ['notice', 'clock', '알림이 머무는 시간', 'Notices stay for', 'number', [1, 15, 1, L('초', 's')]],
+  ]],
+  ['home', 'home', '시작 화면', 'Start page', [
+    ['start', 'play', '시작할 때', 'At the start', 'pick', [['home', '시작 화면', 'Start page'], ['blank', '빈 건물', 'Empty building'], ['last', '마지막 작업', 'Last work']]],
+    ['tutorial', 'learn', '처음에 튜토리얼 권하기', 'Offer the tutorial', 'yes'],
+    ['homeTips', 'info', '팁 줄 보이기', 'Show tips', 'yes'],
+    ...CARDS.map(([k, g, ko, en]) => [k, g, `‘${ko}’ 카드`, `Card: ${en}`, 'yes']),
+    ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [1, 8, 1, '']],
+    ['moving', 'factory', '공사장 움직이기', 'The site moves', 'yes'],
+    ['cardAlpha', 'shade', '카드의 진하기', 'Cards cover', 'number', [40, 100, 5, '%']],
   ]],
   ['look', 'palette', '모양', 'Appearance', [
     ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
@@ -54,9 +62,7 @@ const tabs = (app) => [
     ['fontSize', 'text', '글자 크기', 'Text size', 'number', [11, 17, 1, 'px']],
     ['fontWeight', 'weight', '글자 굵기', 'Weight', 'pick', [[400, '보통', 'Regular'], [500, '조금 굵게', 'Medium'], [600, '굵게', 'Semi-bold']]],
     ['fontStyle', 'tilt', '글자 모양', 'Style', 'pick', [['normal', '곧게', 'Upright'], ['italic', '기울임', 'Italic']]],
-    ['captions', 'group', '도구 묶음 이름 보이기', 'Names under groups of tools', 'yes'],
     ['statusBar', 'bottom', '상태 표시줄 보이기', 'Status bar', 'yes'],
-    ['moving', 'play', '시작 화면의 움직이는 공사장', 'Moving site on the start page', 'yes'],
     ['leftWide', 'left', '왼쪽 패널 너비', 'Width of the left panel', 'number', [SIZES.left.least, 600, 10, 'px']],
     ['rightWide', 'right', '오른쪽 패널 너비', 'Width of the right panel', 'number', [SIZES.right.least, 600, 10, 'px']],
     ['tall', 'bottom', '아래 패널 높이', 'Height of the lower panel', 'number', [SIZES.bottom.least, 700, 10, 'px']],
@@ -66,7 +72,9 @@ const tabs = (app) => [
     ['snapReach', 'snap', '달라붙는 거리', 'Snaps within', 'number', [2, 40, 1, 'px']],
     ['snapEnds', 'spot', '벽 끝과 그리드에 달라붙기', 'Snap to ends and grid lines', 'yes'],
     ['straight', 'equal', '거의 곧으면 수평·수직으로', 'Straighten nearly level lines', 'yes'],
-    ['grid', 'template', '배경 눈금 보이기', 'Show the background grid', 'yes'],
+    ['grid', 'fivegrid', '5×5 격자 보이기', 'Show the 5 × 5 grid', 'yes'],
+    ['rulers', 'ruler', '눈금자 보이기', 'Show the rulers', 'yes'],
+    ['scaleBar', 'scalebar', '축척 보이기', 'Show the scale', 'yes'],
     ['lengths', 'measure', '그리는 동안 길이 보이기', 'Lengths while drawing', 'yes'],
     ['wheelSpeed', 'wheelzoom', '휠 확대 빠르기', 'Speed of the wheel', 'number', [20, 400, 10, '%']],
     ['wheelTurn', 'swap', '휠 방향 뒤집기', 'Turn the wheel around', 'yes'],

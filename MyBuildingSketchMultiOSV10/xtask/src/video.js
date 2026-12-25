@@ -36,7 +36,7 @@ const turn = async (by, steps = 70) => {
   }
 };
 const acts = {
-  house: async () => { app.keep({ bottom: false }); app.lower(); app.arrange(); await frames(); near(4500, 3400, 0.065); },
+  house: async () => { app.keep({ bottom: false }); app.lower(); app.arrange(); await frames(); near(4500, 3700, 0.056); },
   turn: () => turn(1.1), back: () => turn(-0.9), far: () => turn(1.6, 90),
   thin: async () => { app.types.wall = 'w-part'; app.tools(); },
   hip: async () => { app.types.roof = 'r-hip'; app.tools(); },
@@ -52,6 +52,7 @@ const acts = {
   sheet: async () => { const v = app.state.views.filter((x) => x.kind === 'sheet'); app.run(`saved-${v[0].id}`); await pause(300); },
   shut: async () => { $1('.dialog [data-x]')?.click(); await pause(100); },
   plan: async () => { app.selected.clear(); app.show('plan'); near(4500, 3400, 0.055); app.rightPanel(); },
+  sketched: () => app.run('style-sketch'), boned: () => app.run('style-frame'), shadedAgain: () => app.run('style-shaded'),
   home: async () => { app.saved = true; app.home(); await pause(400); },
   fresh: async () => { app.saved = true; },
   models: async () => { const M = (id, kind, name, url, model) => ({ id, kind, name, url, key: '', model }); app.keep({ models: [M('a', 'ollama', 'Ollama', 'http://127.0.0.1:11434', 'llama3.3'), M('b', 'anthropic', 'Anthropic', 'https://api.anthropic.com', 'claude-opus-5-6')], model: 'a' }); app.bar(); },
@@ -82,7 +83,8 @@ const steps = () => [
   [AI, T('이제 말로 지어 봅시다. ‘AI로 설계’를 누르고 원하는 건물을 적습니다.', 'Now a building from words. Press Design with AI and describe it.'), [['run', 'folded'], ['run', 'fresh'], ['click', '[data-act=ai]'], ['type', '[data-wish]', T('지상 6층 지하 1층 유리 커튼월 업무 시설, 옥상 정원', 'A six-storey office with a glass curtain wall, one basement and a roof garden')]]],
   [AI, T('구조, 방, 가구, 설비까지 갖춘 건물이 생깁니다. 어디든 고칠 수 있습니다.', 'It comes with structure, rooms, furniture and services, and every part can be changed.'), [['click', '[data-dialog=design] [data-b=go]'], ['gone', '[data-dialog=design]'], ['click', '[data-act=view-3d]'], ['hold', 600], ['run', 'turn']]],
   [AI, T('설정에 AI 모델을 여러 개 등록하고 위쪽 드롭다운에서 골라 씁니다. 연결하지 않아도 내장 규칙이 짓습니다.', 'Set up any number of AI models in Settings and choose one at the top. Without any, built-in rules do the work.'), [['run', 'models'], ['click', '[data-act=settings]'], ['click', '[data-dialog=settings] [data-tab=ai]'], ['hold', 1800], ['run', 'shut'], ['click', '#bar [data-act=models]'], ['hold', 1300], ['key', 'Escape']]],
-  [MORE, T('시작 화면에는 예제 건물 40개가 있습니다. 종합 병원을 열어 봅니다.', 'The start page holds 40 example buildings. This one is a general hospital.'), [['run', 'home'], ['hold', 900], ['run', 'tour'], ['run', 'far']]],
+  [MORE, T('시작 화면에는 예제 건물 65개가 있습니다. 종합 병원을 열어 봅니다.', 'The start page holds 65 example buildings. This one is a general hospital.'), [['run', 'home'], ['hold', 900], ['run', 'tour'], ['run', 'far']]],
+  [MORE, T('보기 모드를 바꾸면 같은 건물이 밤 풍경, 스케치, 뼈대로 보입니다. 위아래로도 한 바퀴 돌릴 수 있습니다.', 'Other ways to show it turn the same building into a night scene, a sketch or its bones. It turns all the way over the top, too.'), [['click', '[data-act=modes]'], ['hold', 1100], ['click', '#modes [data-mode=night]'], ['hold', 2000], ['run', 'sketched'], ['hold', 1700], ['run', 'boned'], ['hold', 1500], ['run', 'shadedAgain']]],
   [MORE, T('바닷가 호텔입니다. ‘해와 그림자’에서 하루의 그림자를 따라가 봅니다.', 'A hotel by the sea. Sun study follows its shadows through a day.'), [['run', 'tower'], ['click', '[data-act=tools-study]'], ['click', '#tools [data-act=sun]'], ['run', 'day'], ['click', '#sun [data-off]']]],
   [MORE, T('‘걸어 보기’로 사람 눈높이에서 건물에 다가갑니다.', 'Walk takes you to the building at eye level.'), [['click', '#tools [data-act=walk]'], ['hold', 500], ['run', 'walk'], ['click', '#walk [data-off]']]],
   [END, T('도움말의 튜토리얼이 같은 순서를 따라 하도록 안내합니다. 이제 첫 건물을 그려 보세요.', 'The tutorial under Help leads you through the same steps. Now draw your first building.'), [['run', 'home'], ['hold', 4500]]],

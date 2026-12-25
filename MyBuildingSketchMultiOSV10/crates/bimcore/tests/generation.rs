@@ -4,8 +4,12 @@ use std::collections::BTreeSet;
 #[test]
 fn examples_are_whole_buildings() {
     let all = samples::list();
-    assert_eq!(all.len(), 40);
-    assert_eq!(all.iter().map(|s| &s.id).collect::<BTreeSet<_>>().len(), 40);
+    assert_eq!(all.len(), 65);
+    assert_eq!(all.iter().map(|s| &s.id).collect::<BTreeSet<_>>().len(), 65);
+    // The start page shows them five to a row: no group leaves a gap.
+    for g in all.iter().map(|s| &s.group).collect::<BTreeSet<_>>() {
+        assert_eq!(all.iter().filter(|s| &s.group == g).count() % 5, 0, "{g}");
+    }
     // Each building is made and judged on its own; the slow ones do not hold up the rest.
     let next = std::sync::atomic::AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8));
@@ -165,4 +169,16 @@ fn generated_buildings_pass_their_review() {
         jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
     });
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+#[test]
+fn towers_may_be_set_back() {
+    // The core of the building above ends earlier than the one it stands on; there is one core, not two in one place.
+    let s = serde_json::from_value(serde_json::json!({ "name": "set back", "storey": 4200, "wings": [
+        { "x": 0, "y": 0, "w": 70000, "d": 44000, "from": 0, "floors": 3, "usage": "shop", "facade": "fin", "roof": "green", "wall": "stone" },
+        { "x": 8000, "y": 6000, "w": 54000, "d": 32000, "from": 3, "floors": 3, "usage": "shop", "facade": "glass", "roof": "flat", "wall": "white" }
+    ] }));
+    let d = gen::build(&s.unwrap()).unwrap();
+    let bad: Vec<_> = check::model(&d).into_iter().filter(|i| i.rule.starts_with("openings") || i.rule.starts_with("double")).map(|i| (i.rule, i.ids)).collect();
+    assert!(bad.is_empty(), "{bad:?}");
 }

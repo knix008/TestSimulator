@@ -1,7 +1,7 @@
 // The way from the start page to a first building.
 const checks = {
   'the tutorial is offered at the start': async () => { must(q('[data-dialog=welcome]'), 'no welcome'); press('[data-dialog=welcome] [data-b=later]'); await wait(50); must(!q('.shade'), 'still open'); },
-  'the start page shows 40 examples': async () => { must(document.querySelectorAll('.sample').length === 40, 'not 40'); tidy('start'); },
+  'the start page shows 65 examples': async () => { must(document.querySelectorAll('.sample').length === 65, 'not 65'); tidy('start'); },
   'drawing walls doors and rooms by mouse': async () => {
     press('#start [data-act=new]'); await wait(100);
     app.plan.origin = [5000, 3500]; app.plan.scale = 0.05;
@@ -59,6 +59,6 @@ const checks = {
     for (let i = 0; i < 10; i++) { press('[data-t=make]'); await wait(80); const b = q('[data-t=next]'); must(!b.disabled, `step ${i + 1} is not done: ${q('#tutorial b').textContent}`); if (i < 9) b.click(); }
     await wait(500);
   },
-  'the tutorial ends and English fits': async () => { press('[data-t=next]'); must(app.s.tutorialDone, 'not remembered'); press('[data-act=language]'); await wait(500); tidy('English'); must(!/[가-힣]/.test((q('#bar').textContent + q('#tools').textContent + q('#left').textContent + q('#lower').textContent).replace(/실 \d/g, '')), 'Korean left in the English page'); },
+  'the tutorial ends and English fits': async () => { press('[data-t=next]'); must(app.s.tutorialDone, 'not remembered'); press('[data-act=language]'); await wait(500); tidy('English'); must(!/[가-힣]/.test((q('#bar').textContent + q('#tools').textContent + q('#tabs').textContent + q('#left').textContent + q('#lower').textContent).replace(/실 \d/g, '')), 'Korean left in the English page'); },
   'dark theme': async () => { app.keep({ theme: 'midnight' }); app.theme(); await wait(300); must(document.documentElement.dataset.mode === 'dark', 'not dark'); },
 };

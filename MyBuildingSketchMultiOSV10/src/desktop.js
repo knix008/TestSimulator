@@ -23,14 +23,14 @@ export async function write(name, data, path) {
   const b = typeof data === 'string' ? new TextEncoder().encode(data) : data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
   return T.core.invoke('save_file', b, { headers: { [path ? 'path' : 'name']: encodeURIComponent(path ?? name) } });
 }
-export const pick = () => invoke('pick_file', { label: L('건물과 도면', 'Buildings and drawings'), kinds: ['mbs', 'ifc', 'dxf', 'json'] });
+export const pick = (folder = null) => invoke('pick_file', { folder, label: L('건물과 도면', 'Buildings and drawings'), kinds: ['mbs', 'ifc', 'dxf', 'json'] });
 export const read = async (path) => new TextDecoder().decode(await invoke('read_file', { path }));
 export const base = (path) => path.split(/[\\/]/).pop();
 
-/** The width the title and the tool tabs need, whatever the window has. */
+/** The width the title needs, whatever the window has. The toolbar fits itself (App.fitBar). */
 function needed() {
   const wide = (el) => { const c = el.cloneNode(true); c.removeAttribute('id'); c.style.cssText = 'position:absolute;visibility:hidden;width:max-content;left:0;top:0'; for (const d of c.querySelectorAll('#doc')) d.remove(); el.parentNode.append(c); const w = c.offsetWidth; c.remove(); return w; };
-  return Math.max(920, ...[$('#title'), $('#bar'), $('#tools .tabs')].filter(Boolean).map((e) => { const id = e.id; const w = wide(e); return id === 'title' || id === 'bar' ? w + 24 : w; }));
+  return Math.max(1010, ...[$('#title')].filter(Boolean).map((e) => { const id = e.id; const w = wide(e); return id === 'title' || id === 'bar' ? w + 24 : w; }));
 }
 export function fitWindow() {
   if (!desktop) return;

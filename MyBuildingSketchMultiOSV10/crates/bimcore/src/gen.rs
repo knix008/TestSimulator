@@ -430,7 +430,8 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
     }
     let foot = if corridor > 0. { foot_of(s, w, p2(core.0 + 1500., c1 + 1500.)) } else { plan.corner.map_or(w.from, |b| foot_of(s, w, p2(b[0] + 1500., b[1] + 1500.))) };
     // A corridor of another width moves the front of a core, not the core.
-    let same = |a: &[f64; 4], b: &[f64; 4]| (0..4).all(|i| (a[i] - b[i]).abs() < if i == 1 { 1300. } else { 100. });
+    // Nor does a building above that is set back from ours: its core ends earlier, the stair and the lift are where ours are.
+    let same = |a: &[f64; 4], b: &[f64; 4]| (0..4).all(|i| (a[i] - b[i]).abs() < if i == 1 { 1300. } else { 100. } || i == 3 && fits && a[3] > b[3] && (a[1] - b[1]).abs() < 1300.);
     let own_boxes = Guest { w, l: lay(s, w), o: p2(0., 0.), foot, top: i32::MAX }.boxes();
     // The flights lie above each other, wherever the corridor ends.
     if let Some((g, b)) = guests.iter().filter(|g| g.l.fits && fits).find_map(|g| Some((g, g.boxes().into_iter().find(|b| own_boxes.first().is_some_and(|o| same(o, b)))?))) {

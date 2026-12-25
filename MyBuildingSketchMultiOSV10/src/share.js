@@ -90,6 +90,8 @@ export async function imported(app, format, text) {
     try { ask('import', { format, text }); app.opened(); app.saved = false; app.arrange(); say(L('IFC를 열었습니다.', 'The IFC file is open.')); } catch (e) { say(problem(e), true); }
     return;
   }
+  // A drawing needs a plan to lie in.
+  if (app.view === 'start') app.show('plan');
   const layers = [...new Set([...text.matchAll(/\r?\n\s*8\r?\n([^\r\n]+)/g)].map((m) => m[1].trim()))].slice(0, 200);
   const v = await form({ id: 'dxf', icon: 'import', title: L('DXF 가져오기', 'Import DXF'), note: L('지금 층의 평면에 상세선으로 놓입니다. 벽으로 만들 레이어를 고를 수 있습니다.', 'It is laid into the plan of this level as detail lines. One layer can become walls.'), fields: [{ k: 'unit', label: L('한 단위의 길이', 'One unit is'), type: 'select', options: [['0', L('파일이 말하는 대로', 'As the file says')], ['1', '1 mm'], ['10', '1 cm'], ['1000', '1 m'], ['25.4', '1 in'], ['304.8', '1 ft']] }, { k: 'walls', label: L('벽으로 만들 레이어', 'Layer to turn into walls'), type: 'select', options: [['', L('없음', 'None')], ...layers.map((x) => [x, x])] }] });
   if (!v) return;

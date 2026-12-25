@@ -24,7 +24,7 @@ fn pack() -> &'static Pack {
             .filter_map(|l| {
                 let f: Vec<&'static str> = l.split('\t').collect();
                 let v = |i: usize| f.get(i)?.parse::<f64>().ok();
-                Some(Asset { id: f[0], group: f[1], ko: f[2], en: f[3], size: [v(4)?, v(5)?, v(6)?], lift: v(7)?, tags: f.get(9)?, recipe: "", at: v(8)? as usize })
+                Some(Asset { id: f[0], group: f[1], ko: f[2], en: f[3], size: [v(4)?, v(5)?, v(6)?], lift: v(7)?, tags: f.get(9)?, recipe: "", at: v(8)? as usize, rich: false })
             })
             .collect();
         Pack { materials, solids: &DATA[4 + n..], pieces }

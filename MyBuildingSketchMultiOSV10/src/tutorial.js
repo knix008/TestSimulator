@@ -37,15 +37,23 @@ const STEPS = () => [
   { act: 'schedule', title: L('일람표와 문제', 'Schedules and problems'), text: L('아래 패널의 ‘일람표’에서 문, 창, 재료 물량을 봅니다. 모델에서 바로 세므로 언제나 맞습니다. ‘문제’는 잘못된 곳을 찾아 줍니다.', 'Schedules in the lower panel count doors, windows and materials straight from the model. Problems lists what is wrong.'), done: (app) => app.s.bottom && app.bottom === 'schedule', make: (app) => app.run('schedule') },
 ];
 
+export const lessons = () => STEPS().map((s) => s.title);
+
 export class Tutorial {
   constructor(app) { this.app = app; this.at = -1; this.box = null; }
   get running() { return this.at >= 0; }
-  start() { this.at = 0; this.show(); }
+  /** Begins at a step; what the earlier ones would have made is there already. */
+  start(from = 0) {
+    STEPS().slice(0, from).forEach((s) => { if (!s.act?.startsWith('view') && s.act !== 'schedule') s.make(this.app); });
+    if (from) this.app.changed();
+    this.at = from;
+    this.show();
+  }
   stop() { this.at = -1; this.box?.remove(); this.box = null; document.querySelectorAll('.hint').forEach((e) => e.classList.remove('hint')); }
   /** Called after every change: a finished step lights up. */
   changed() { if (this.running) { const ok = STEPS()[this.at].done(this.app); this.box?.classList.toggle('ok', ok); const b = this.box && $('[data-t=next]', this.box); if (b) b.disabled = !ok; } }
   make() { const s = STEPS()[this.at]; if (!s.done(this.app)) { s.make(this.app); this.app.changed(); } this.changed(); }
-  next() { if (this.at + 1 >= STEPS().length) { this.stop(); this.app.finished(); } else { this.at++; this.show(); } }
+  next() { this.app.keep({ lessons: [...new Set([...this.app.s.lessons, this.at])] }); if (this.at + 1 >= STEPS().length) { this.stop(); this.app.finished(); } else { this.at++; this.show(); } }
   show() {
     const all = STEPS(); const s = all[this.at];
     this.box?.remove();

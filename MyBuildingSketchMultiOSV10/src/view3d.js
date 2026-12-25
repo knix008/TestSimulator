@@ -1,11 +1,13 @@
 // The 3D view: solids by material, furniture as instances, edges as lines, picking and section boxes.
 import * as THREE from './vendor/three/three.module.js';
-import { OrbitControls } from './vendor/three/addons/OrbitControls.js';
+import { Orbit } from './orbit.js';
 import { ask, scene as fetchScene } from './engine.js';
+import { MODES, materialOf, lightOf, reach, wild, backdrop } from './modes.js';
 
 export class View3D {
-  constructor(host, { materials, onPick, onMenu }) {
+  constructor(host, { materials, onPick, onMenu, facts = () => ({ bones: [], levels: [0] }) }) {
     this.host = host;
+    this.facts = facts;
     this.materials = Object.fromEntries(materials.map((m) => [m.id, m]));
     this.cache = new Map();
     this.style = 'shaded';
@@ -24,8 +26,7 @@ export class View3D {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(30, -35, 25);
-    this.controls = new OrbitControls(this.camera, r.domElement);
-    this.controls.maxPolarAngle = Math.PI * 0.52;
+    this.controls = new Orbit(this.camera, r.domElement);
     this.controls.addEventListener('change', () => this.draw());
     this.sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
     this.sun.castShadow = true;
@@ -40,7 +41,10 @@ export class View3D {
     this.picked = new THREE.Group();
     // Scanned points stay while the building is loaded anew.
     this.scans = new THREE.Group();
-    this.root.add(this.picked, this.scans);
+    // By night the lamps nearest to each other's gaps give light; the bones are the parts that carry.
+    this.lamps = new THREE.Group();
+    this.bones = new THREE.Group();
+    this.root.add(this.picked, this.scans, this.lamps, this.bones);
     let down = null;
     r.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
     r.domElement.addEventListener('pointerup', (e) => {
@@ -67,14 +71,16 @@ export class View3D {
   draw() {
     if (this.waiting || !this.host.clientWidth) return;
     this.waiting = true;
-    requestAnimationFrame(() => { this.waiting = false; if (!this.busy && !this.walking) this.renderer.render(this.scene, this.camera); });
+    requestAnimationFrame(() => { this.waiting = false; if (!this.busy && !this.walking) { this.span(); this.renderer.render(this.scene, this.camera); } });
   }
+  /** How far the building reaches from the eye. */
+  span() { if (!this.reach) return; const d = this.camera.position.distanceTo(this.sun.target.position); reach(Math.max(0, d - this.reach), d + this.reach); }
 
   background(color, dark) {
     Object.assign(this, { page: color, dark });
     this.air();
     this.edgeColor = dark ? 0x10151c : 0x2c3440;
-    for (const m of this.cache.values()) if (m.isLineBasicMaterial) m.color.set(this.edgeColor);
+    this.lines();
     this.draw();
   }
 
@@ -94,10 +100,12 @@ export class View3D {
     this.restyle(style);
   }
 
-  /** A sky over the page colour; line drawings and see-through models stand on the plain colour. */
+  /** A sky over the page colour; line drawings and see-through models stand on the plain colour, others on their own. */
   air() {
     this.scene.background?.dispose?.();
-    if (!this.o.sky || ['line', 'xray', 'white'].includes(this.style)) { this.scene.background = new THREE.Color(this.page); return; }
+    const mode = MODES[this.style];
+    if (mode.back) { this.scene.background = backdrop(mode.back, mode.stars); return; }
+    if (!this.o.sky || !mode.sky) { this.scene.background = new THREE.Color(this.page); return; }
     const c = document.createElement('canvas');
     c.width = 4; c.height = 256;
     const g = c.getContext('2d');
@@ -116,7 +124,8 @@ export class View3D {
   /** The project changed its materials: everything gets them anew. */
   setMaterials(list) {
     this.materials = Object.fromEntries(list.map((m) => [m.id, m]));
-    for (const [k, m] of this.cache) if (k !== 'edges') { m.dispose(); this.cache.delete(k); }
+    for (const m of this.cache.values()) m.dispose();
+    this.cache.clear();
     this.restyle(this.style);
   }
 
@@ -138,6 +147,7 @@ export class View3D {
   /** Where the camera stands and looks, in millimetres. */
   eye() { const mm = (v) => v.toArray().map((x) => Math.round(x * 1000)); return { eye: mm(this.camera.position), look: mm(this.controls.target), fov: this.camera.fov }; }
   goTo({ eye, look, fov }) {
+    this.controls.upright();
     this.camera.position.set(...eye.map((v) => v / 1000));
     this.controls.target.set(...look.map((v) => v / 1000));
     if (fov > 5 && fov < 120) this.camera.fov = fov;
@@ -148,24 +158,119 @@ export class View3D {
 
   material(id) {
     const key = `${this.style}:${id}`;
-    if (!this.cache.has(key)) {
-      // A colour may stand in the place of a material: filters, results.
-      const m = this.materials[id] ?? (id[0] === '#' ? { color: id, rough: 0.8, metal: 0, opacity: 1 } : this.materials.concrete);
-      const see = this.style === 'xray' ? 0.25 : m.opacity;
-      const base = { color: this.style === 'white' ? 0xf4f3ef : m.color, transparent: see < 1, opacity: see, depthWrite: see >= 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-      this.cache.set(key, this.style === 'line' ? new THREE.MeshBasicMaterial({ ...base, color: 0xffffff }) : new THREE.MeshStandardMaterial({ ...base, roughness: m.rough, metalness: m.metal * 0.5, emissive: id === 'lamp' ? 0xffe6a0 : 0, emissiveIntensity: 0.5 }));
-    }
+    // A colour may stand in the place of a material: filters, results.
+    const m = () => this.materials[id] ?? (id[0] === '#' ? { color: id, rough: 0.8, metal: 0, opacity: 1 } : this.materials.concrete);
+    if (!this.cache.has(key)) this.cache.set(key, materialOf(this.style, id, m(), this.levels ?? [0]));
     return this.cache.get(key);
   }
 
+  /** The one material of all lines, as the mode wants them. */
   lines() {
-    if (!this.cache.has('edges')) this.cache.set('edges', new THREE.LineBasicMaterial({ color: this.edgeColor ?? 0x2c3440, transparent: true, opacity: 0.55 }));
-    return this.cache.get('edges');
+    const l = this.line ??= new THREE.LineBasicMaterial({ transparent: true });
+    const [color, opacity] = MODES[this.style].lines ?? ['own', 0];
+    l.color.set(color === 'own' ? this.edgeColor ?? 0x2c3440 : color === 'bright' ? (this.dark ? 0xd5e2f2 : 0x24405f) : color);
+    l.opacity = opacity;
+    return l;
+  }
+
+  /** Takes away what only one mode shows. */
+  bare() {
+    for (const o of this.root.children.filter((x) => x.userData.fine)) { o.geometry.dispose(); this.root.remove(o); }
+    for (const g of [this.lamps, this.bones]) { for (const o of g.children) o.geometry?.dispose(); g.clear(); }
+  }
+
+  /** What only this mode shows: lines of the furniture, lines by hand, the bones, the light of the lamps. */
+  dress() {
+    const mode = MODES[this.style];
+    const add = (o) => { o.userData.fine = true; o.raycast = () => {}; this.root.add(o); return o; };
+    if (mode.wild && this.edges) add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(wild(this.edges, mode.wild), 3)), this.lines()));
+    if (mode.fine) {
+      for (const o of this.root.children.filter((x) => x.isInstancedMesh && x.count)) {
+        if (o.geometry.attributes.position.count > 45000) continue;
+        const g = new THREE.EdgesGeometry(o.geometry, 28);
+        if (mode.wild) g.setAttribute('position', new THREE.BufferAttribute(wild(g.attributes.position.array, 1), 3));
+        // The renderer draws anything many times that says so.
+        const l = add(new THREE.LineSegments(g, this.lines()));
+        Object.assign(l, { isInstancedMesh: true, count: o.count, instanceMatrix: o.instanceMatrix, instanceColor: null, morphTexture: null, frustumCulled: false });
+      }
+    }
+    if (mode.bones) {
+      const ids = new Set(this.facts().bones);
+      const steel = this.cache.get('bones') ?? new THREE.MeshStandardMaterial({ color: mode.bones, roughness: 0.6, emissive: mode.bones, emissiveIntensity: 0.22 });
+      this.cache.set('bones', steel);
+      for (const o of this.root.children) {
+        const own = o.userData.ids;
+        if (!own) continue;
+        const at = [];
+        for (let i = 0; i < own.length; i++) if (ids.has(own[i])) at.push(i);
+        if (!at.length) continue;
+        const from = o.geometry.attributes.position.array;
+        const p = new Float32Array(at.length * 9);
+        at.forEach((i, k) => p.set(from.subarray(i * 9, i * 9 + 9), k * 9));
+        const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
+        g.computeVertexNormals();
+        const b = new THREE.Mesh(g, steel);
+        b.userData = { ids: at.map((i) => own[i]) };
+        this.bones.add(b);
+      }
+    }
+    if (mode.lamps) this.glow();
+  }
+
+  /** Eight lamps far from each other shine; where the model has none, light stands in the middle of its storeys. */
+  glow() {
+    const all = [];
+    const m = new THREE.Matrix4();
+    for (const o of this.root.children) {
+      if (o.userData.mat !== 'lamp') continue;
+      o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+      const c = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+      if (!o.isInstancedMesh) all.push(c);
+      else for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); all.push(c.clone().applyMatrix4(m)); }
+    }
+    if (!all.length && this.core && !this.core.isEmpty()) {
+      const [lo, hi] = [this.core.min, this.core.max];
+      for (let z = lo.z + 2; z < hi.z && all.length < 8; z += Math.max(3.3, (hi.z - lo.z) / 4)) for (const u of [0.3, 0.7]) all.push(new THREE.Vector3(lo.x + (hi.x - lo.x) * u, (lo.y + hi.y) / 2, z).multiplyScalar(1000));
+    }
+    const chosen = all.splice(0, 1);
+    while (chosen.length < 8 && all.length) {
+      const far = all.map((p) => Math.min(...chosen.map((c) => c.distanceToSquared(p))));
+      chosen.push(all.splice(far.indexOf(Math.max(...far)), 1)[0]);
+    }
+    for (const p of chosen) { const l = new THREE.PointLight(0xffc777, 26, 14, 1.8); l.position.copy(p).add(new THREE.Vector3(0, 0, -150)); this.lamps.add(l); }
+  }
+
+  /** Sun and sky as the mode wants them, and as low as a studied sun stands. */
+  mood() {
+    const { sun, sky } = lightOf(MODES[this.style]);
+    this.sun.color.set(sun[0]); this.sun.intensity = sun[1];
+    this.sky.color.set(sky[0]); this.sky.groundColor.set(sky[1]);
+    this.sky.intensity = sky[2] * (this.way ? 0.3 + 0.7 * Math.max(0, Math.min(1, this.way[2] * 2)) : 1);
+  }
+
+  /** What shiny things mirror in the realistic mode: a plain sky over a plain ground. */
+  around(on) {
+    if (on && !this.mirror) {
+      const s = new THREE.Scene();
+      const g = new THREE.SphereGeometry(10, 24, 16);
+      const c = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < c.length / 3; i++) { const z = g.attributes.position.getZ(i) / 10; new THREE.Color(0xe9eff5).lerp(new THREE.Color(z > 0 ? 0x4c8fdc : 0x8a8377), Math.min(1, Math.abs(z) * 1.6)).toArray(c, i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      s.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+      const p = new THREE.PMREMGenerator(this.renderer);
+      this.mirror = p.fromScene(s, 0.02).texture;
+      p.dispose();
+    }
+    this.scene.environment = on ? this.mirror : null;
+    this.scene.environmentIntensity = 0.75;
+    this.renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
   }
 
   clear() {
+    this.bare();
     for (const o of [...this.root.children]) {
-      if (o === this.picked || o === this.scans) continue;
+      if ([this.picked, this.scans, this.lamps, this.bones].includes(o)) continue;
       o.geometry?.dispose();
       if (o.userData.decal) o.material.dispose();
       this.root.remove(o);
@@ -188,6 +293,7 @@ export class View3D {
       o.castShadow = o.receiveShadow = (this.materials[p.mat]?.opacity ?? 1) === 1;
       this.root.add(o);
     }
+    this.edges = main.edges.n ? s.floats(main.edges.at, main.edges.n * 6).slice() : null;
     if (main.edges.n) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(s.floats(main.edges.at, main.edges.n * 6), 3));
@@ -215,6 +321,8 @@ export class View3D {
     this.box = new THREE.Box3();
     this.core = new THREE.Box3(); // the building without its ground, trees and furniture
     if (!main.parts.length && !pieces.length && this.scans.children.length) this.box.expandByObject(this.scans);
+    this.levels = this.facts().levels;
+    for (const [k, m] of this.cache) if (k.startsWith('levels:')) { m.dispose(); this.cache.delete(k); }
     for (const o of this.root.children) if (o.userData.mat && !['grass', 'asphalt', 'paving'].includes(o.userData.mat)) { this.box.expandByObject(o); if (!o.isInstancedMesh) this.core.expandByObject(o); }
     this.light();
     this.restyle(this.style);
@@ -242,7 +350,7 @@ export class View3D {
     if (this.box.isEmpty()) return;
     const c = this.box.getCenter(new THREE.Vector3());
     const r = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 5);
-    this.sun.position.copy(c).add(new THREE.Vector3(...(this.way ?? [-0.36, -0.6, 0.72])).multiplyScalar(r * 2.6));
+    this.sun.position.copy(c).add(new THREE.Vector3(...(this.way ?? MODES[this.style].way ?? [-0.36, -0.6, 0.72])).normalize().multiplyScalar(r * 2.6));
     this.sun.target.position.copy(c);
     this.reach = r;
     let low = this.box.min.z;
@@ -255,20 +363,32 @@ export class View3D {
   }
 
   restyle(style) {
-    this.style = style;
+    this.style = MODES[style] ? style : 'shaded';
+    const mode = MODES[this.style];
+    this.bare();
     for (const o of this.root.children) {
       if (o.userData.mat) o.material = this.material(o.userData.mat);
-      if (o.userData.edges) o.visible = style !== 'plain';
+      // Among the bones neither furniture nor ground is in the way.
+      if (o.userData.mat) o.visible = !(mode.bones && (o.isInstancedMesh || ['grass', 'asphalt', 'paving', 'leaf', 'soil'].includes(o.userData.mat)));
+      if (o.userData.edges) o.visible = Boolean(mode.lines) && !mode.wild;
+      if (o.userData.decal) o.visible = !mode.bones && !mode.add && !mode.none;
     }
-    this.floor.visible = this.o.shadows !== 'off' && (style === 'shaded' || style === 'plain');
+    this.dress();
+    this.lines();
+    this.around(Boolean(mode.real));
+    this.mood();
+    const shadow = this.o.shadows !== 'off';
+    this.floor.visible = shadow && Boolean(mode.shadow);
+    this.sun.castShadow = shadow && Boolean(mode.shadow || mode.cast);
+    if (this.box) this.light();
     if (this.page) this.air();
-    this.sun.castShadow = this.o.shadows !== 'off' && (style === 'shaded' || style === 'plain' || style === 'white');
     this.draw();
   }
 
   /** Looks at the whole model from a side: iso, top, south, north, east, west. */
   look(from = 'iso') {
     if (!this.box || this.box.isEmpty()) return;
+    this.controls.upright();
     const box = this.core.isEmpty() ? this.box : this.core;
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2);
@@ -296,7 +416,9 @@ export class View3D {
     const r = this.renderer.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const h = ray.intersectObjects(this.root.children.filter((o) => o.userData.mat || o.userData.decal), false)[0];
+    const seen = this.root.children.filter((o) => o.visible && !o.userData.fine && (o.userData.mat || o.userData.decal));
+    // The bones lie behind the see-through faces, yet they are what one points at.
+    const h = ray.intersectObjects(this.bones.children, false)[0] ?? ray.intersectObjects(seen, false)[0];
     if (!h) return 0;
     if (h.object.userData.decal) return h.object.userData.decal;
     return h.object.userData.ids ? h.object.userData.ids[h.faceIndex] : h.object.userData.places[h.instanceId];
@@ -319,7 +441,7 @@ export class View3D {
   shine(way) {
     this.way = way;
     this.sun.visible = !way || way[2] > 0;
-    this.sky.intensity = way ? 0.5 + 1.2 * Math.max(0, Math.min(1, way[2] * 2)) : 1.7;
+    this.mood();
     if (this.box) this.light();
     this.draw();
   }
@@ -344,6 +466,7 @@ export class View3D {
     // From before the south side, looking at the building.
     const w = this.walking = { at: new THREE.Vector3(c.x, c.y - s.y / 2 - 9, floor + 1.6), yaw: Math.PI / 2, pitch: 0, keys: new Set(), path: [], last: performance.now(), events: [] };
     this.controls.enabled = false;
+    this.controls.upright();
     const on2 = (t, f, target) => { target.addEventListener(t, f, true); w.events.push([t, f, target]); };
     let drag = null;
     on2('pointerdown', (e) => { drag = [e.clientX, e.clientY]; el.setPointerCapture?.(e.pointerId); }, el);
@@ -400,7 +523,7 @@ export class View3D {
   async render(canvas, { width = 1600, height = 900, passes = 96, onStep = () => true } = {}) {
     const r = this.renderer;
     const keep = { bg: this.scene.background, aspect: this.camera.aspect, sky: this.sky.intensity, sun: this.sun.intensity, color: this.sun.color.clone(), at: this.sun.position.clone(), way: this.way, visible: this.sun.visible, style: this.style, ratio: r.getPixelRatio() };
-    if (this.style === 'line' || this.style === 'xray') this.restyle('plain');
+    if (!['shaded', 'plain', 'white', 'clay'].includes(this.style)) this.restyle('plain');
     const lines = this.root.children.filter((o) => o.userData.edges);
     lines.forEach((o) => { o.visible = false; });
     this.picked.visible = false;
@@ -460,6 +583,7 @@ export class View3D {
 
   /** The view as a PNG address, at most `most` pixels wide. */
   picture(most = 0) {
+    this.span();
     this.renderer.render(this.scene, this.camera);
     const from = this.renderer.domElement;
     if (!most || from.width <= most) return from.toDataURL('image/png');

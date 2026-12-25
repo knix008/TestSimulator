@@ -276,8 +276,19 @@ export class Site {
     return c < GO ? (c / GO) * (FLOORS + 3.8) : c < GO + STAY ? FLOORS + 3.8 : (1 - ease((c - GO - STAY) / BACK)) * (FLOORS + 3.8);
   }
 
-  /** Colours of the theme: the horizon melts into the page. */
-  theme({ bg, accent }, dark) {
+  /** How fast it goes, from where it is seen, in what light ('theme': by day, or by night in dark colours). */
+  set({ speed = 1, view = 'far', light = 'theme' }) {
+    Object.assign(this, { speed, view, light });
+    if (this.last) this.theme(...this.last);
+  }
+
+  /** Colours of the theme: the horizon melts into the page. A light of its own brings its own sky. */
+  theme(colors, asked) {
+    this.last = [colors, asked];
+    const own = { day: '#e9f0f7', dusk: '#f3c7a0', night: '#101a2c' }[this.light];
+    const [bg, accent] = [own ?? colors.bg, colors.accent];
+    const dusk = this.light === 'dusk';
+    const dark = own ? this.light === 'night' : asked;
     this.dark = dark;
     const c = document.createElement('canvas');
     c.width = 4; c.height = 256;
@@ -285,8 +296,8 @@ export class Site {
     const s = g.createLinearGradient(0, 0, 0, 256);
     const low = new THREE.Color(bg);
     const hex = (k) => `#${k.getHexString()}`;
-    s.addColorStop(0, hex(low.clone().lerp(new THREE.Color(dark ? 0x0a1730 : 0x7fb2e6), dark ? 0.7 : 0.62)));
-    s.addColorStop(0.42, hex(low.clone().lerp(new THREE.Color(dark ? 0x3a3560 : 0xffe3c2), dark ? 0.35 : 0.5)));
+    s.addColorStop(0, hex(low.clone().lerp(new THREE.Color(dark ? 0x0a1730 : dusk ? 0x5b6fa8 : 0x7fb2e6), dark ? 0.7 : 0.62)));
+    s.addColorStop(0.42, hex(low.clone().lerp(new THREE.Color(dark ? 0x3a3560 : dusk ? 0xff9a62 : 0xffe3c2), dark ? 0.35 : 0.5)));
     s.addColorStop(0.62, bg);
     g.fillStyle = s;
     g.fillRect(0, 0, 4, 256);
@@ -295,10 +306,11 @@ export class Site {
     this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.scene.fog = new THREE.Fog(low, 135, 320);
     this.print.material.color.set(accent);
-    this.sun.color.set(dark ? 0x9db8ff : 0xffe2b8);
-    this.sun.intensity = dark ? 1.5 : 3.4;
-    this.sky.intensity = dark ? 0.55 : 1.5;
-    this.mats.glass.emissiveIntensity = dark ? 0.75 : 0;
+    this.sun.color.set(dark ? 0x9db8ff : dusk ? 0xff9b5c : 0xffe2b8);
+    this.sun.position.set(-70, dusk ? 34 : 78, 62);
+    this.sun.intensity = dark ? 1.5 : dusk ? 2.8 : 3.4;
+    this.sky.intensity = dark ? 0.55 : dusk ? 0.9 : 1.5;
+    this.mats.glass.emissiveIntensity = dark ? 0.75 : dusk ? 0.4 : 0;
     this.mats.ground.color.set(low).lerp(new THREE.Color(0x8fa97c), dark ? 0.25 : 0.55);
     this.draw();
   }
@@ -321,9 +333,9 @@ export class Site {
     if (w !== this.size?.[0] || h !== this.size[1]) { this.resize(); return; }
     this.near = this.near.map((v, i) => v + (this.mouse[i] - v) * 0.06);
     const a = 0.62 + Math.sin(this.time * 0.05) * 0.16 + this.near[0] * 0.25;
-    const far = 150;
-    this.camera.position.set(Math.sin(a) * far, 46 + this.near[1] * 14, Math.cos(a) * far);
-    this.camera.lookAt(0, 21, 0);
+    const [far, up, to] = { far: [150, 46, 21], near: [92, 34, 24], above: [104, 118, 10], street: [112, 7, 24] }[this.view ?? 'far'];
+    this.camera.position.set(Math.sin(a) * far, up + this.near[1] * up * 0.3, Math.cos(a) * far);
+    this.camera.lookAt(0, to, 0);
     this.place(this.storeys(this.time), this.time);
     this.renderer.render(this.scene, this.camera);
   }
@@ -343,7 +355,7 @@ export class Site {
       // Several long frames in a row: it is too much for this computer.
       this.slow = dt > 110 ? this.slow + 1 : Math.max(0, this.slow - 0.5);
       if (this.slow > 12) { this.still = true; return; }
-      this.time += Math.min(dt, 100) / 1000;
+      this.time += (Math.min(dt, 100) / 1000) * (this.speed ?? 1);
       this.draw();
     };
     requestAnimationFrame(step);

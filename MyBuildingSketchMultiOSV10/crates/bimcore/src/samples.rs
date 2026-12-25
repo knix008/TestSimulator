@@ -1,4 +1,4 @@
-//! The examples: 40 buildings written as schemes in samples/schemes.txt. `cargo xtask samples` builds
+//! The examples: 65 buildings written as schemes in samples/schemes.txt. `cargo xtask samples` builds
 //! them into the files of samples/, which the start page opens.
 use crate::gen::{self, Scheme, Wing};
 use crate::model::Doc;

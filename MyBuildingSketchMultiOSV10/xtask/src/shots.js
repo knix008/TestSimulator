@@ -25,8 +25,9 @@ const house = async () => { // the small house of the tutorial, finished
 };
 const scenes = {
   start: async () => { app.saved = true; app.home(); await wait(5200); },
-  examples: async () => { app.saved = true; app.home(); q('#start').scrollTop = 560; await wait(500); },
+  examples: async () => { app.saved = true; app.home(); q('[data-card=examples]').scrollIntoView(); await wait(900); },
   window: async () => { await three('02', 'split'); app.keep({ bottom: true }); app.run('schedule'); await checked(); app.v3.look(); app.plan.fit(); await wait(700); },
+  modes: async () => { await sample('02'); app.show('split'); await app.run('style-shaded'); await wait(800); press('[data-act=modes]'); await wait(300); },
   welcome: async () => { app.saved = true; app.home(); app.run('tutorial'); await wait(200); },
   lesson1: () => lesson(1), lesson2: () => lesson(2), lesson3: () => lesson(3), lesson4: () => lesson(4), lesson5: () => lesson(5),
   lesson6: () => lesson(6), lesson7: () => lesson(7), lesson8: () => lesson(8), lesson9: () => lesson(9), lesson10: () => lesson(10),

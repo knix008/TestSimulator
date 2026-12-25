@@ -76,11 +76,15 @@ fn startup_files(start: State<'_, Startup>) -> Vec<PathBuf> {
     std::mem::take(&mut *start.0.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Lets the user choose a file to open; none: they changed their mind.
+/// Lets the user choose a file to open, beginning in `folder`; none: they changed their mind.
 #[tauri::command]
-async fn pick_file(app: AppHandle, window: WebviewWindow, label: String, kinds: Vec<String>) -> R<Option<PathBuf>> {
+async fn pick_file(app: AppHandle, window: WebviewWindow, label: String, kinds: Vec<String>, folder: Option<PathBuf>) -> R<Option<PathBuf>> {
     let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
-    let Some(p) = app.dialog().file().set_parent(&window).add_filter(label, &kinds).blocking_pick_file() else { return Ok(None) };
+    let mut ask = app.dialog().file().set_parent(&window).add_filter(label, &kinds);
+    if let Some(f) = folder.filter(|f| f.is_dir()) {
+        ask = ask.set_directory(f);
+    }
+    let Some(p) = ask.blocking_pick_file() else { return Ok(None) };
     let p = p.into_path().map_err(say)?;
     app.state::<Files>().allow(&p);
     Ok(Some(p))

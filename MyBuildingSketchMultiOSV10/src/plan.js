@@ -1,5 +1,6 @@
 // Drawings on a canvas: plans that can be edited, sections and elevations to look at.
 import { bytes } from './engine.js';
+import { L } from './i18n.js';
 
 const HATCH = { concrete: '#8f949c', brick: '#b8705a', wood: '#c39a68', stone: '#a59f92', white: '#a3a7ad', board: '#b9bdc4', block: '#9b9ea3', glass: '#8fc4d8', steel: '#6f7780' };
 /** How far a third point stands beside the line a–b, to the left. */
@@ -17,6 +18,10 @@ export function arc(a, b, h, n = 24) {
 }
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+/** How wide the rulers are, and the lengths of a foot and a metre. */
+const RULER = 22;
+const UNITS = { mm: 1, m: 1000, ft: 304.8 };
+
 export class Drawing {
   /** hooks: click(p, event, id), move(p), pick(id, add), menu(id, event), drag(ids, by), done(), selected() → Set, tool() */
   constructor(host, hooks) {
@@ -32,8 +37,10 @@ export class Drawing {
     this.notes = [];
     this.tones = null;
     // How it is drawn and how points are met: set by the settings.
-    this.o = { step: 100, reach: 11, ends: true, straight: true, grid: true, lengths: true, wheel: 1, weight: 1, text: 1 };
+    this.o = { step: 100, reach: 11, ends: true, straight: true, grid: true, rulers: true, scaleBar: true, scaleAt: null, unit: 'mm', lengths: true, wheel: 1, weight: 1, text: 1 };
     this.pointer = null;
+    /** Where the mouse is on the canvas, shown in red on the rulers. */
+    this.mouse = null;
     this.wire();
     new ResizeObserver(() => { this.draw(); if (this.unfitted || (this.fitted && this.fitted[0] === this.scale && this.fitted[1] === this.origin)) this.fit(); }).observe(host);
   }
@@ -134,13 +141,27 @@ export class Drawing {
     }, { passive: false });
     c.addEventListener('pointerdown', (e) => {
       c.focus();
+      if (this.o.rulers && (e.offsetX < RULER || e.offsetY < RULER) && e.isTrusted) return;
       c.setPointerCapture(e.pointerId);
+      const bar = e.button === 0 && this.onBar(e);
+      if (bar) { press = { bar: [e.clientX - bar[0], e.clientY - bar[1]] }; return; }
       const p = this.toWorld(e);
       const hit = this.at(p);
       press = { x: e.clientX, y: e.clientY, p, hit, button: e.button, origin: [...this.origin], moving: (this.editable || (this.sketch && hit?.cat === 'note')) && e.button === 0 && !this.hooks.tool() && hit && this.hooks.selected().has(hit.id) };
     });
     c.addEventListener('pointermove', (e) => {
       const p = this.toWorld(e);
+      if (press?.bar) {
+        const [w, h] = [c.clientWidth, c.clientHeight];
+        const [bw, bh] = this.bar.slice(2);
+        const least = this.o.rulers ? RULER : 0;
+        // Kept as a share of what is free, so that it stays in the picture when the window changes.
+        const share = (v, from, room) => Math.min(1, Math.max(0, (v - from) / Math.max(1, room)));
+        this.o.scaleAt = [share(e.clientX - press.bar[0], least, w - bw - least), share(e.clientY - press.bar[1], least, h - bh - least)];
+        this.draw();
+        return;
+      }
+      c.style.cursor = this.onBar(e) ? 'move' : '';
       if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) press.dragged = true;
       if (press?.dragged && press.moving) {
         const q = this.snap(p, e); const from = this.snap(press.p, {});
@@ -148,6 +169,8 @@ export class Drawing {
       } else if (press?.dragged && (press.button !== 0 || !this.hooks.tool())) {
         this.origin = [press.origin[0] - (e.clientX - press.x) / this.scale, press.origin[1] + (e.clientY - press.y) / this.scale];
       }
+      const r = c.getBoundingClientRect();
+      this.mouse = [e.clientX - r.left, e.clientY - r.top];
       this.pointer = this.snap(p, e);
       this.hooks.move(this.pointer);
       this.draw();
@@ -156,6 +179,7 @@ export class Drawing {
       const was = press;
       press = null;
       if (!was) return;
+      if (was.bar) { this.hooks.scaled?.(this.o.scaleAt); return; }
       if (this.ghost) {
         const by = this.ghost;
         this.ghost = null;
@@ -171,13 +195,100 @@ export class Drawing {
     });
     c.addEventListener('dblclick', () => this.hooks.done());
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('pointerleave', () => { this.pointer = null; this.draw(); });
+    c.addEventListener('pointerleave', () => { this.pointer = this.mouse = null; this.draw(); });
   }
 
   draw() {
     if (this.waiting) return;
     this.waiting = true;
     requestAnimationFrame(() => { this.waiting = false; this.paint(); });
+  }
+
+  /** The large square of the grid and the numbered step of the rulers: 5 or 10, 50, 100 … of the unit. */
+  step() {
+    const unit = UNITS[this.o.unit] ?? 1;
+    for (let n = -3; ; n++) for (const s of [5, 10]) { const step = s * 10 ** n * unit; if (step * this.scale >= 50) return step; }
+  }
+
+  /** Rulers at the top and at the left, with the place of the mouse in red. */
+  rulers(g, w, h, ink) {
+    const unit = UNITS[this.o.unit] ?? 1;
+    const step = this.step();
+    const small = step / 5;
+    // A number every so many large squares, so that there is air between them.
+    const every = 5 * [1, 2, 4, 5, 10].find((n) => n * step * this.scale >= 130 || n === 10);
+    const word = (v) => String(Math.round((v / unit) * 1000) / 1000);
+    const band = (length, zero, turn) => {
+      g.save();
+      // The left ruler is the upper one turned upright: its numbers read from the right.
+      if (turn) { g.translate(0, length); g.rotate(-Math.PI / 2); }
+      g.fillStyle = ink.band; g.fillRect(0, 0, length, RULER);
+      g.beginPath(); g.moveTo(0, RULER - 0.5); g.lineTo(length, RULER - 0.5);
+      const first = Math.ceil((-zero / this.scale) / small);
+      g.fillStyle = ink.soft; g.font = `10px ${ink.font}`; g.textAlign = 'left'; g.textBaseline = 'top';
+      for (let i = first; ; i++) {
+        const x = zero + i * small * this.scale;
+        if (x > length) break;
+        const large = i % 5 === 0;
+        const named = i % every === 0;
+        g.moveTo(Math.round(x) + 0.5, named ? 4 : large ? RULER - 9 : RULER - 5); g.lineTo(Math.round(x) + 0.5, RULER);
+        if (named) g.fillText(word(i * small), Math.round(x) + 4, 3);
+      }
+      g.globalAlpha = 0.6; g.strokeStyle = ink.soft; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+      const at = this.mouse && (turn ? length - this.mouse[1] : this.mouse[0]);
+      if (at !== null && at >= 0) {
+        g.strokeStyle = g.fillStyle = '#e0261b'; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(at, 0); g.lineTo(at, RULER); g.stroke();
+        g.beginPath(); g.moveTo(at - 5, RULER - 7); g.lineTo(at + 5, RULER - 7); g.lineTo(at, RULER); g.closePath(); g.fill();
+      }
+      g.restore();
+    };
+    g.setLineDash([]);
+    const [x0, y0] = this.toScreen([0, 0]);
+    band(w, x0, false);
+    band(h, h - y0, true);
+    g.fillStyle = ink.band; g.fillRect(0, 0, RULER, RULER);
+    g.fillStyle = ink.soft; g.font = `9px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.o.unit, RULER / 2, RULER / 2);
+  }
+
+  /** The corner of the scale bar if the pointer is on it. With a tool in hand one draws through it. */
+  onBar(e) {
+    if (!this.o.scaleBar || !this.bar || this.hooks.tool()) return null;
+    const r = this.canvas.getBoundingClientRect();
+    const [x, y, w, h] = this.bar;
+    const [a, b] = [e.clientX - r.left, e.clientY - r.top];
+    return a >= x && a <= x + w && b >= y && b <= y + h ? [x, y] : null;
+  }
+
+  /** The scale: how much smaller than life the drawing is on the screen, and a bar of a round length. */
+  scaleBar(g, w, h, ink) {
+    const foot = this.o.unit === 'ft' || this.o.unit === 'in';
+    const long = foot ? UNITS.ft : 1000;
+    let size = 0;
+    for (let n = -3; !size; n++) for (const s of [1, 2, 5]) if (!size && s * 10 ** n * long * this.scale >= 90) size = s * 10 ** n;
+    const px = size * long * this.scale;
+    const word = (v) => { const u = foot ? 'ft' : size < 1 ? 'mm' : 'm'; return `${Math.round((u === 'mm' ? v * 1000 : v) * 1000) / 1000}${v === size ? ` ${u}` : ''}`; };
+    const [bw, bh] = [px + 52, 46];
+    const least = this.o.rulers ? RULER : 0;
+    const [u, v] = this.o.scaleAt ?? [0.02, 0.98];
+    const [x, y] = [Math.round(least + (w - bw - least) * u), Math.round(least + (h - bh - least) * v)];
+    this.bar = [x, y, bw, bh];
+    // A pixel of a page is 1/96 inch.
+    const ratio = 96 / 25.4 / this.scale;
+    const round = 10 ** Math.max(0, Math.floor(Math.log10(ratio)) - 1);
+    g.save();
+    g.setLineDash([]);
+    g.globalAlpha = 0.9; g.fillStyle = ink.band; g.strokeStyle = ink.line; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(x + 0.5, y + 0.5, bw - 1, bh - 1, 6); g.fill(); g.stroke();
+    g.globalAlpha = 1; g.fillStyle = ink.text; g.strokeStyle = ink.text;
+    g.font = `600 11px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText(`${ink.name} 1:${(Math.round(ratio / round) * round).toLocaleString('en')}`, x + bw / 2, y + 5);
+    const [bx, by] = [x + 18, y + 20];
+    for (let i = 0; i < 4; i++) { if (i % 2 === 0) g.fillRect(bx + (px / 4) * i, by, px / 4, 6); }
+    g.strokeRect(bx, by, px, 6);
+    g.font = `10px ${ink.font}`;
+    for (const k of [0, 0.5, 1]) g.fillText(word(size * k), bx + px * k, y + 30);
+    g.restore();
   }
 
   paint() {
@@ -190,6 +301,8 @@ export class Drawing {
     const color = (n) => css.getPropertyValue(n).trim();
     g.setTransform(r, 0, 0, r, 0, 0);
     this.render(g, w, h, { paper: color('--chart'), line: color('--text'), soft: color('--muted'), grid: color('--grid-alt'), accent: color('--accent'), font: getComputedStyle(document.body).fontFamily }, true);
+    if (this.o.scaleBar) this.scaleBar(g, w, h, { text: color('--text'), line: color('--border'), band: color('--panel'), font: getComputedStyle(document.body).fontFamily, name: L('축척', 'Scale') });
+    if (this.o.rulers) this.rulers(g, w, h, { soft: color('--text'), band: color('--panel'), font: getComputedStyle(document.body).fontFamily });
   }
 
   render(g, w, h, ink, live) {
@@ -197,14 +310,22 @@ export class Drawing {
     g.fillRect(0, 0, w, h);
     const k = this.scale;
     const [W, T] = [this.o.weight, this.o.text];
-    if (live && this.editable && this.o.grid) {
-      const step = [100, 500, 1000, 5000, 10000, 50000].find((s) => s * k > 14) ?? 100000;
-      g.strokeStyle = ink.grid;
+    if (live && this.o.grid) {
+      // Every large square holds 5 × 5 small ones; a small one is never under 10 pixels.
+      const small = this.step() / 5;
       g.lineWidth = 1;
+      const lines = (step, large) => {
       g.beginPath();
-      for (let x = Math.ceil((this.origin[0] - w / 2 / k) / step) * step; x < this.origin[0] + w / 2 / k; x += step) { const s = Math.round(this.toScreen([x, 0])[0]) + 0.5; g.moveTo(s, 0); g.lineTo(s, h); }
-      for (let y = Math.ceil((this.origin[1] - h / 2 / k) / step) * step; y < this.origin[1] + h / 2 / k; y += step) { const s = Math.round(this.toScreen([0, y])[1]) + 0.5; g.moveTo(0, s); g.lineTo(w, s); }
+      for (let x = Math.ceil((this.origin[0] - w / 2 / k) / step) * step; x < this.origin[0] + w / 2 / k; x += step) { if (!large && Math.round(x / step) % 5 === 0) continue; const s = Math.round(this.toScreen([x, 0])[0]) + 0.5; g.moveTo(s, 0); g.lineTo(s, h); }
+      for (let y = Math.ceil((this.origin[1] - h / 2 / k) / step) * step; y < this.origin[1] + h / 2 / k; y += step) { if (!large && Math.round(y / step) % 5 === 0) continue; const s = Math.round(this.toScreen([0, y])[1]) + 0.5; g.moveTo(0, s); g.lineTo(w, s); }
       g.stroke();
+      };
+      g.strokeStyle = ink.grid;
+      lines(small, false);
+      g.globalAlpha = 0.34;
+      g.strokeStyle = ink.soft;
+      lines(small * 5, true);
+      g.globalAlpha = 1;
     }
     const chosen = live ? this.hooks.selected() : new Set();
     const trace = (pts, closed) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = this.toScreen(p); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (closed) g.closePath(); };

@@ -6,10 +6,11 @@ import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, say, 
 import { THEMES, CUSTOM, applyTheme, applyFont, resolveTheme, themeName, nextThemeId } from './themes.js';
 import { switchFlag } from './flags.js';
 import { TOOLS, COMMANDS, TABS, NOTES, KIND, toolsOf, toolName, keyOf } from './tools.js';
-import { load, save, ready, settings, STYLES } from './settings.js';
+import { load, save, ready, settings } from './settings.js';
+import { MODES, gallery } from './modes.js';
 import * as panels from './panels.js';
 import { watchNumbers } from './numbers.js';
-import { Keepsake, last, drop } from './keepsake.js';
+import { Keepsake, last, drop, remember } from './keepsake.js';
 import * as extra from './extra.js';
 import { View3D } from './view3d.js';
 import { Drawing, bulge } from './plan.js';
@@ -28,6 +29,7 @@ import * as exchange from './exchange.js';
 import * as live from './live.js';
 import { search } from './search.js';
 import { Site } from './site.js';
+import * as home from './home.js';
 import * as desk from './desktop.js';
 
 const VERSION = '1.0.0';
@@ -36,6 +38,7 @@ const root = $('#app');
 class App {
   constructor() {
     this.s = load();
+    this.version = VERSION;
     this.view = 'start';
     this.tab = 'arch';
     this.left = 'browser';
@@ -96,7 +99,7 @@ class App {
   /** The drawing and the 3D view follow the settings. */
   options() {
     const s = this.s;
-    Object.assign(this.plan.o, { step: s.snapStep, reach: s.snapReach, ends: s.snapEnds, straight: s.straight, grid: s.grid, lengths: s.lengths, wheel: (s.wheelSpeed / 100) * (s.wheelTurn ? -1 : 1), weight: s.lineWeight / 100, text: s.textSize / 100 });
+    Object.assign(this.plan.o, { step: s.snapStep, reach: s.snapReach, ends: s.snapEnds, straight: s.straight, grid: s.grid, rulers: s.rulers, scaleBar: s.scaleBar, scaleAt: s.scaleAt, unit: this.state.info.units ?? 'mm', lengths: s.lengths, wheel: (s.wheelSpeed / 100) * (s.wheelTurn ? -1 : 1), weight: s.lineWeight / 100, text: s.textSize / 100 });
     this.plan.draw();
     this.v3?.set({ style: s.style, shadows: s.shadows, sky: s.sky, sharp: s.sharp, fov: s.fov, turn: s.turnSpeed / 100, zoom: s.zoomSpeed / 100, glide: s.glide });
   }
@@ -114,6 +117,7 @@ class App {
     this.frame();
     this.wire();
     panels.wire(this);
+    home.wire(this);
     watchNumbers();
     this.options();
     window.__app = this;
@@ -129,9 +133,10 @@ class App {
   async begin() {
     const w = await last();
     this.lost = w && !w.saved ? w : null;
+    this.final = w ?? null;
     if (this.s.start === 'blank') await this.run('new');
     else if (this.s.start === 'last' && w) this.recover(w);
-    else if (this.lost) this.home();
+    else if (w) this.home();
   }
   recover(w) {
     if (!this.openText(w.text)) return;
@@ -148,16 +153,21 @@ class App {
     document.title = 'MyBuildingSketch';
     // Both drawing surfaces live on when the page is drawn again in another language.
     const [three, plan, site] = [$('#three'), $('#plan'), $('#site')];
-    root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyBuildingSketch</b></button><nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'select', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span><span class="sides" id="sides"></span>${desk.windowButtons()}</header>
+    root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyBuildingSketch</b><small>v${VERSION}</small></button>${button('home', 'home', L('홈', 'Home'), { cls: 'home-button', tip: L('시작 화면으로', 'To the start page') })}<nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'select', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span><span class="sides" id="sides"></span>${desk.windowButtons()}</header>
     <div id="bar"></div><div id="tools"></div>
     <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="plan"></div><div id="three"></div></div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
     if (site) $('#site').replaceWith(site);
-    $('#start').addEventListener('scroll', (e) => this.site?.cover(e.target.scrollTop > 420), { passive: true });
+    // Small windows over the drawing stand below the tools, however many rows these take.
+    const below = new ResizeObserver(() => document.documentElement.style.setProperty('--views', `${Math.round($('#views')?.getBoundingClientRect().top ?? 0)}px`));
+    for (const id of ['#tools', '#bar']) below.observe($(id));
+    let wide = 0;
+    new ResizeObserver(() => { const w = $('#bar')?.clientWidth; if (w && w !== wide) { wide = w; this.fitBar(); } }).observe($('#bar'));
+    $('#start').addEventListener('scroll', (e) => this.site?.cover(e.target.scrollTop > 900), { passive: true });
     if (plan) { $('#plan').replaceWith(plan); $('#three').replaceWith(three); this.parts(); return; }
     this.plan = new Drawing($('#plan'), {
       tool: () => (this.tool ? this.tool : ''), selected: () => this.selected,
       click: (p, e, hit, raw) => this.click(p, hit, raw), move: (p) => { $('#at').textContent = `X ${Math.round(p[0])}  Y ${Math.round(p[1])}`; },
-      pick: (id, add) => this.pick(id, add), menu: (id, e) => this.objectMenu(id, e), drag: (ids, by) => this.do(() => ask('move', { ids, by })), done: () => this.finishDraft(),
+      pick: (id, add) => this.pick(id, add), menu: (id, e) => this.objectMenu(id, e), drag: (ids, by) => this.do(() => ask('move', { ids, by })), done: () => this.finishDraft(), scaled: (at) => this.keep({ scaleAt: at }),
     });
     this.plan.word = (t) => this.word(t);
     this.parts();
@@ -174,12 +184,20 @@ class App {
 
   threeD() {
     if (!this.v3) {
-      this.v3 = new View3D($('#three'), { materials: this.lib.materials, onPick: (id, add) => this.pick(id, add), onMenu: (id, e) => this.objectMenu(id, e) });
+      this.v3 = new View3D($('#three'), { materials: this.lib.materials, onPick: (id, add) => this.pick(id, add), onMenu: (id, e) => this.objectMenu(id, e), facts: () => this.facts() });
       this.scanned = '';
       this.options();
       this.theme();
     }
     return this.v3;
+  }
+
+  /** What the ways of showing the model ask about it: the parts that carry it, and the heights of its storeys in metres. */
+  facts() {
+    const carry = ['column', 'beam', 'brace', 'truss', 'joists', 'joint', 'foundation', 'strip', 'mat', 'rebar', 'fabric'].flatMap((c) => this.all(c));
+    // A house without columns stands on its walls.
+    const walls = carry.some((e) => e.cat === 'column') ? [] : this.all('wall').filter((e) => e.p?.structural !== false);
+    return { bones: [...carry, ...walls].map((e) => e.id), levels: this.state.levels.map((l) => l.z / 1000).sort((a, b) => a - b) };
   }
 
   /** Draws every part of the page again. */
@@ -189,6 +207,7 @@ class App {
     const home = this.view === 'start';
     root.dataset.view = this.view;
     $('#start').hidden = !home; $('#site').hidden = !home; $('#work').hidden = home;
+    $('.home-button').classList.toggle('on', home);
     if (home) this.showSite(); else this.site?.run(false); $('#tools').hidden = home;
     panels.arrange(this);
     $('#status').hidden = !this.s.statusBar;
@@ -204,47 +223,59 @@ class App {
     if (!this.s.moving) { this.site?.run(false); $('#site').classList.add('still'); return; }
     $('#site').classList.remove('still');
     if (this.site === undefined) {
-      try { this.site = new Site($('#site')); this.site.theme(this.colours.colors, this.colours.dark); } catch { this.site = null; }
+      try { this.site = new Site($('#site')); home.dressSite(this); this.site.theme(this.colours.colors, this.colours.dark); } catch { this.site = null; }
     }
-    this.site?.cover($('#start').scrollTop > 420);
+    this.site?.cover($('#start').scrollTop > 900);
     this.site?.run(true);
   }
 
   bar() {
     const m = this.model;
+    this.plan.o.unit = this.state.info.units ?? 'mm';
     const views = [['view-plan', 'plan', '평면', 'Plan', 'plan'], ['view-3d', 'cube', '3D', '3D', '3d'], ['view-split', 'split', '나란히', 'Both', 'split']];
+    const mode = MODES[this.s.style] ?? MODES.shaded;
     const small = (act, g, ko, en, key = '', more = {}) => button(act, g, L(ko, en), { text: false, tip: `${L(ko, en)}${key ? ` (${key})` : ''}`, ...more });
     const theme = THEMES.find((t) => t.id === this.s.theme) ?? THEMES[0];
     const swatch = `<i class="swatch" style="background:linear-gradient(135deg,${theme.swatch[1]} 50%,${theme.swatch[2]} 50%)"></i>`;
     const pick = (act, tip, inside, words) => `<button type="button" class="btn pick" data-act="${act}" title="${esc(tip)}" aria-haspopup="menu">${inside}<span>${esc(words)}</span>${icon('down')}</button>`;
-    // Only what is set up can be chosen here. Without any model the button leads to where it is done.
+    // Only what is set up in Settings can be chosen here.
     const some = this.s.models.some(ready);
-    const models = !some ? button('settings-ai', 'brain', L('AI 설정…', 'Set up AI…'), { tip: L('설정 창에서 AI 모델을 연결합니다', 'Connect an AI model in Settings') }) : pick('models', L('사용할 AI 모델', 'AI model in use'), icon(m ? 'brain' : 'home'), m ? `${m.name} · ${m.model}` : L('내장 규칙', 'Built-in rules'));
-    $('#bar').innerHTML = `<span class="group">${small('new', 'file', '새로 만들기', 'New', 'Ctrl+N')}${small('open', 'open', '열기', 'Open', 'Ctrl+O')}${small('save', 'save', '저장', 'Save', 'Ctrl+S')}</span><i class="line"></i><span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !this.state.undo })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !this.state.redo })}</span><i class="line"></i><span class="segment" role="group" aria-label="${L('보기', 'View')}">${views.map(([a, g, k, e, v], i) => button(a, g, L(k, e), { on: this.view === v, tip: `${L(k, e)} (${i + 1})` })).join('')}</span><span class="grow"></span><span class="group">${button('ai', 'ai', L('AI로 설계', 'Design with AI'), { cls: 'primary' })}${models}</span><i class="line"></i><span class="group">${pick('theme', L('테마 고르기', 'Choose a theme'), swatch, themeName(theme.id, lang()))}${small('nexttheme', 'palette', '다음 테마로', 'Next theme')}</span><i class="line"></i><span class="group"><button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${small('settings', 'gear', '설정', 'Settings')}${small('about', 'info', '정보', 'About')}</span>`;
+    const models = pick('models', L('사용할 AI 모델', 'AI model in use'), icon('brain'), m ? `${m.name} · ${m.model}` : some ? L('내장 규칙', 'Built-in rules') : L('설정 없음', 'None set up'));
+    $('#bar').innerHTML = `<span class="group">${small('new', 'file', '새로 만들기', 'New', 'Ctrl+N')}${small('open', 'open', '열기', 'Open', 'Ctrl+O')}${small('save', 'save', '저장', 'Save', 'Ctrl+S')}</span><i class="line"></i><span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !this.state.undo })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !this.state.redo })}</span><i class="line"></i>${this.view === 'start' ? '' : `<span class="tabs" id="tabs" role="tablist">${this.tabList()}</span><i class="line"></i>`}<span class="segment" role="group" aria-label="${L('보기', 'View')}">${views.map(([a, g, k, e, v], i) => button(a, g, L(k, e), { text: false, on: this.view === v, tip: `${L(k, e)} (${i + 1})` })).join('')}</span>${pick('modes', L('3D 보기 모드', 'How the 3D view looks'), icon('modes'), L(mode.ko, mode.en))}<span class="group">${small('switch-rulers', 'ruler', '눈금자', 'Rulers', '', { on: this.s.rulers })}${small('switch-grid', 'fivegrid', '5×5 격자', '5 × 5 grid', '', { on: this.s.grid })}${small('switch-scaleBar', 'scalebar', '축척', 'Scale', '', { on: this.s.scaleBar })}</span><span class="grow"></span><span class="group">${button('ai', 'ai', L('AI로 설계', 'Design with AI'), { cls: 'primary' })}${models}</span><i class="line"></i><span class="group">${pick('theme', L('테마 고르기', 'Choose a theme'), swatch, themeName(theme.id, lang()))}${small('nexttheme', 'palette', '다음 테마로', 'Next theme')}</span><i class="line"></i><span class="group"><button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${small('settings', 'gear', '설정', 'Settings')}${small('about', 'info', '정보', 'About')}</span>`;
+    this.fitBar();
   }
 
+  tabList() { return `${TABS.map(([id, g, k, e]) => `<button type="button" role="tab" aria-selected="${id === this.tab}" class="${id === this.tab ? 'on' : ''}" data-act="tools-${id}" title="${L(k, e)}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}`; }
+  /** The toolbar takes one row: words go first from what stands right of the views, then from all tabs but the open one. */
+  fitBar() {
+    const bar = $('#bar');
+    const rows = () => new Set([...bar.children].filter((x) => x.offsetWidth && !x.matches('.grow')).map((x) => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 12); })).size;
+    for (const fit of [0, 1, 2, 3, 4]) { bar.dataset.fit = fit; if (rows() <= 1) break; }
+  }
   tools() {
     const groups = TABS.find((t) => t[0] === this.tab)[4];
     const one = (id) => {
       const own = id[0] === '!';
       const [act, g, words, key] = own ? [id.slice(1), COMMANDS[id.slice(1)][0], L(...COMMANDS[id.slice(1)].slice(1)), ''] : [`tool-${id}`, TOOLS[id][0], toolName(id), keyOf(this.s, id)];
-      return button(act, g, words, { cls: 'tall', on: own ? id === '!colours' && Boolean(this.coloured) : this.tool === id, tip: `${words}${key ? ` (${key})` : ''}` });
+      return button(act, g, words, { cls: 'tool', on: own ? id === '!colours' && Boolean(this.coloured) : this.tool === id, tip: `${words}${key ? ` (${key})` : ''}` });
     };
-    $('#tools').innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, g, k, e]) => `<button type="button" role="tab" aria-selected="${id === this.tab}" class="${id === this.tab ? 'on' : ''}" data-act="tools-${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</div><div class="row ${this.s.captions ? '' : 'bare'}"><div class="pack"><div>${button('tool-', 'select', L('선택', 'Select'), { cls: 'tall', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}</div><small>${L('고르기', 'Choose')}</small></div>${groups.map(([ko, en, list]) => `<div class="pack"><div>${list.map(one).join('')}</div><small>${L(ko, en)}</small></div>`).join('')}</div><div class="options" id="options"></div>`;
+    if ($('#tabs')) { $('#tabs').innerHTML = this.tabList(); this.fitBar(); }
+    $('#tools').innerHTML = `<div class="row"><div class="pack"><small>${L('고르기', 'Choose')}</small><div>${button('tool-', 'select', L('선택', 'Select'), { cls: 'tool', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}</div></div>${groups.map(([ko, en, list]) => `<div class="pack" role="group" aria-label="${L(ko, en)}"><small>${L(ko, en)}</small><div>${list.map(one).join('')}</div></div>`).join('')}<div class="options" id="options"></div></div>`;
     this.optionsRow();
   }
-  /** Under the tools: what the tool in hand can be told, or what the pointer does. */
+  /** Beside the tools: what the tool in hand can be told, and how it is used. */
   optionsRow() {
     const box = $('#options');
     if (!box) return;
+    box.hidden = !this.tool;
+    if (!this.tool) { box.innerHTML = ''; return; }
     const t = TOOLS[this.tool];
     const piece = this.tool === 'asset';
     const types = t && this.typesOf(t[3]);
-    const name = piece ? this.typesOf('asset').find((x) => x.id === this.typeOf('asset'))?.name ?? '' : t ? toolName(this.tool) : L('선택', 'Select');
-    box.innerHTML = `<b>${icon(piece ? 'asset' : t ? t[0] : 'select')}<span>${esc(name)}</span></b>${types?.length ? `<label class="field"><span>${L('유형', 'Type')}</span><select data-type>${types.map((x) => `<option value="${esc(x.id)}" ${x.id === this.typeOf(t[3]) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}${t ? edit.fields(this) : ''}<span class="help">${esc(this.help())}</span>`;
+    const name = piece ? this.typesOf('asset').find((x) => x.id === this.typeOf('asset'))?.name ?? '' : toolName(this.tool);
+    box.innerHTML = `<b>${icon(piece ? 'asset' : t[0])}<span>${esc(name)}</span></b>${types?.length ? `<label class="field"><span>${L('유형', 'Type')}</span><select data-type>${types.map((x) => `<option value="${esc(x.id)}" ${x.id === this.typeOf(t[3]) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}${edit.fields(this)}<span class="help" title="${esc(this.help())}">${esc(this.help())}</span>`;
   }
   help() {
-    if (!this.tool) return L('누르면 선택, 끌면 이동합니다. 휠로 확대합니다.', 'Click to choose, drag to move. The wheel zooms.');
     if (this.tool === 'asset') return L('놓을 자리를 누르세요. R 로 돌립니다.', 'Click where it goes. R turns it.');
     const place = L('바닥 위의 점을 누르세요.', 'Click a point on the floor.');
     return {
@@ -599,7 +630,7 @@ class App {
         desk.invoke('remember_file', { path: p, keep: true });
         say(L(`저장했습니다: ${p}`, `Saved: ${p}`));
       } catch (e) { this.fail(e); return; }
-    } else this.save(this.file('mbs'), data, 'application/json');
+    } else { this.save(this.file('mbs'), data, 'application/json'); remember(this.state.name, text); }
     this.base = text; this.saved = text === share.text(); this.arrange(); this.keepsake.now(true);
   }
   async open() {
@@ -616,7 +647,9 @@ class App {
     if (kind === 'dxf') { if (this.view === 'start') this.show('plan'); await share.imported(this, 'dxf', text); return true; }
     if (!(await this.leave())) return false;
     if (kind === 'ifc') { await share.imported(this, 'ifc', text); return true; }
-    return this.openText(text);
+    const ok = this.openText(text);
+    if (ok && !desk.desktop) remember(this.state.name, text);
+    return ok;
   }
   openText(text) { try { ask('open', { text }); this.opened(); return true; } catch (e) { this.fail(e); return false; } }
 
@@ -629,7 +662,7 @@ class App {
     const need = () => { if (!ids.length) say(L('먼저 부재를 고르세요.', 'Choose an element first.'), true); return ids.length > 0; };
     switch (a) {
       case 'home': this.home(); break;
-      case 'recent': desk.openPath(this, this.recents[rest].path); break;
+      case 'recent': case 'unrecent': case 'folder': case 'continue': case 'tidy': case 'nexttip': case 'wish': case 'scene': case 'template': case 'lesson': home.COMMANDS[a](this, rest); break;
       case 'menu': this.menu(rest); break;
       case 'new': if (await this.leave()) { const n = this.s; const info = Object.fromEntries([['author', n.author], ['client', n.client], ['place', n.place], ['units', n.units]].filter(([k, v]) => v && v !== { place: 'seoul', units: 'mm' }[k])); ask('new', { name: L('새 건물', 'New building'), storeys: n.storeys, storey: n.storey, info }); this.opened(n.view); } break;
       case 'open': this.open(); break;
@@ -643,15 +676,17 @@ class App {
       case 'undo': case 'redo': if (ask(a)) this.changed(); break;
       case 'view': this.show(rest); break;
       case 'look': this.show(this.view === 'plan' ? '3d' : this.view); this.v3.look(rest); break;
-      case 'style': this.keep({ style: rest }); this.show(this.view === 'plan' ? 'split' : this.view); this.v3.restyle(rest); break;
+      case 'style': this.keep({ style: rest }); this.show(this.view === 'plan' ? 'split' : this.view); this.v3.restyle(rest); this.bar(); break;
+      case 'modes': gallery(this, $('[data-act=modes]')); break;
       case 'fit': this.plan.fit(); if (this.view !== 'plan') this.v3.look(); break;
       case 'panel': case 'side': this.keep({ [rest]: !this.s[rest] }); this.arrange(); break;
+      case 'switch': this.keep({ [rest]: !this.s[rest] }); this.options(); this.bar(); break;
       case 'tools': this.tab = rest; this.tools(); break;
       case 'tool': if (rest) this.setTool(rest); else { this.tool = this.tool || 'wall'; this.setTool(this.tool); } break;
       case 'tab': this.left = rest; if (!this.s.left) { this.keep({ left: true }); this.arrange(); } this.leftPanel(); break;
       case 'ceilings': this.ceiling(Number(rest) || this.level); break;
       case 'recover': this.recover(this.lost); break;
-      case 'forget': this.lost = null; drop(); this.home(); break;
+      case 'forget': this.lost = null; this.final = null; drop(); this.home(); break;
       case 'level': if (rest === 'add') { this.do(() => ask('level', {})); break; } this.level = Number(rest); this.drawing = { kind: 'plan' }; if (this.view === '3d') this.view = 'split'; this.redraw(); this.leftPanel(); this.bar(); this.arrange(); $('#ways')?.renew(); live.moved(this); break;
       case 'saved': {
         const v = this.state.views.find((x) => x.id === rest);
@@ -782,7 +817,7 @@ class App {
     const items = {
       file: [m('new', 'file', '새로 만들기', 'New', 'Ctrl+N'), m('open', 'open', '열기…', 'Open…', 'Ctrl+O'), m('home', 'home', '시작 화면', 'Start page'), ...only([null, m('save', 'save', '저장', 'Save', 'Ctrl+S'), ...(desk.desktop ? [m('saveas', 'saveas', '다른 이름으로 저장…', 'Save as…', 'Ctrl+Shift+S')] : []), m('import-ifc', 'import', 'IFC 열기…', 'Open IFC…'), m('import-dxf', 'pen', 'DXF 가져오기…', 'Import DXF…'), m('links', 'link', '건물 연결…', 'Link buildings…'), m('scan', 'scan', '점구름…', 'Point clouds…'), m('compare', 'compare', '다른 버전과 비교…', 'Compare with a version…'), m('merge', 'merge', '병합…', 'Merge…'), m('live', 'live', '함께 작업…', 'Work together…'), null, m('print', 'print', '지금 도면 인쇄…', 'Print this drawing…', 'Ctrl+P'), m('printsheets', 'sheet', '시트 모두 인쇄…', 'Print all sheets…'), null, m('export-ifc', 'cube', 'IFC 내보내기', 'Export IFC'), m('export-gbxml', 'gbxml', 'gbXML 내보내기 (에너지)', 'Export gbXML (energy)'), m('export-dxf', 'plan', '평면을 DXF로 내보내기', 'Export the plan as DXF'), m('dxfview', 'elevation', '지금 도면을 DXF로 내보내기', 'Export this drawing as DXF'), m('export-glb', 'export', 'glTF(GLB) 내보내기', 'Export glTF (GLB)'), m('export-obj', 'mass', 'OBJ 내보내기', 'Export OBJ'), m('export-stl', 'floor', 'STL 내보내기', 'Export STL'), m('picture', 'eye', '3D 그림 저장', 'Save the 3D picture')])],
       edit: only([m('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { disabled: !this.state.undo }), m('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { disabled: !this.state.redo }), null, m('all', 'select', '이 층 모두 선택', 'Choose all on this level', 'Ctrl+A'), m('copy', 'copy', '복사', 'Copy', 'Ctrl+D'), m('up', 'up', '위층으로 복사', 'Copy to the level above'), m('rotate', 'rotate', '90° 돌리기', 'Turn 90°'), m('mirror', 'mirror', '좌우 대칭 복사', 'Mirrored copy'), m('array', 'array', '배열…', 'Array…'), m('group', 'group', '그룹으로 묶기', 'Group', 'Ctrl+G'), m('similar', 'similar', '같은 유형 모두 선택', 'Select all alike'), m('delete', 'trash', '지우기', 'Delete', 'Del'), null, m('materials', 'materials', '재료…', 'Materials…'), m('globals', 'globals', '전역 매개변수…', 'Global parameters…'), m('keyed', 'keyed', '키 일람표…', 'Key schedules…'), m('units', 'units', '단위·기준점·북쪽…', 'Units, base point, north…'), m('transfer', 'transfer', '다른 건물의 기준 가져오기…', 'Standards of another building…'), m('types', 'types', '유형…', 'Types…'), m('component', 'component', '부품 만들기…', 'Make a component…'), m('script', 'script', '시각적 스크립트…', 'Visual script…'), m('aiedit', 'wand', '말로 고치기…', 'Change in words…')]),
-      view: [...only([m('view-plan', 'plan', '평면', 'Plan', '1', { checked: this.view === 'plan' }), m('view-3d', 'cube', '3D', '3D', '2', { checked: this.view === '3d' }), m('view-split', 'split', '나란히', 'Both', '3', { checked: this.view === 'split' }), m('fit', 'fit', '화면에 맞추기', 'Fit to the window', 'Home'), null, m('look-iso', 'mass', '비스듬히 보기', 'From a corner'), m('look-top', 'floor', '위에서 보기', 'From above'), m('look-south', 'elevation', '남쪽에서 보기', 'From the south'), null, ...STYLES.map(([sid, k, e], i) => m(`style-${sid}`, ['shade', 'layers', 'column', 'grid', 'xray'][i], k, e, '', { checked: this.s.style === sid })), null, m('underlay', 'underlay', '아래층 비치기…', 'Underlay…'), m('cutheight', 'cutheight', '평면 자르는 높이…', 'Cut height of the plan…'), m('cutbox', 'cutbox', '단면 상자·분해', 'Section box and explode'), m('looks', 'template', '보기 규칙과 템플릿…', 'View rules and templates…'), m('sun', 'sun', '해와 그림자', 'Sun and shadow'), m('walk', 'walk', '걸어 보기', 'Walk through'), m('render', 'render', '렌더링…', 'Render…'), null]), m('nexttheme', 'palette', '다음 테마로', 'Next theme'), { flag: switchFlag(lang()), label: L('English', '한국어'), run: () => this.run('language') }],
+      view: [...only([m('view-plan', 'plan', '평면', 'Plan', '1', { checked: this.view === 'plan' }), m('view-3d', 'cube', '3D', '3D', '2', { checked: this.view === '3d' }), m('view-split', 'split', '나란히', 'Both', '3', { checked: this.view === 'split' }), m('fit', 'fit', '화면에 맞추기', 'Fit to the window', 'Home'), null, m('look-iso', 'mass', '비스듬히 보기', 'From a corner'), m('look-top', 'floor', '위에서 보기', 'From above'), m('look-south', 'elevation', '남쪽에서 보기', 'From the south'), null, m('modes', 'modes', '보기 모드: 야간, 스케치, 뼈대…', 'Ways to show it: night, sketch, bones…'), m('style-night', 'moon', '야간', 'Night', '', { checked: this.s.style === 'night' }), m('style-sketch', 'sketchy', '스케치', 'Sketch', '', { checked: this.s.style === 'sketch' }), m('style-frame', 'bones', '뼈대 (엑스레이)', 'Bones (X-ray)', '', { checked: this.s.style === 'frame' }), m('style-shaded', 'shade', '음영과 선', 'Shaded with lines', '', { checked: this.s.style === 'shaded' }), null, m('underlay', 'underlay', '아래층 비치기…', 'Underlay…'), m('cutheight', 'cutheight', '평면 자르는 높이…', 'Cut height of the plan…'), m('cutbox', 'cutbox', '단면 상자·분해', 'Section box and explode'), m('looks', 'template', '보기 규칙과 템플릿…', 'View rules and templates…'), m('sun', 'sun', '해와 그림자', 'Sun and shadow'), m('walk', 'walk', '걸어 보기', 'Walk through'), m('render', 'render', '렌더링…', 'Render…'), null]), m('nexttheme', 'palette', '다음 테마로', 'Next theme'), { flag: switchFlag(lang()), label: L('English', '한국어'), run: () => this.run('language') }],
       help: [m('tutorial', 'learn', '튜토리얼 시작', 'Start the tutorial'), m('lessons', 'lesson', '튜토리얼 문서', 'Tutorial document'), m('guide', 'guide', '사용 설명서', 'User’s guide'), m('keys', 'shortcuts', '단축키', 'Shortcuts', 'F1'), m('about', 'info', '프로그램 정보', 'About')],
     }[id];
     showMenu(items.length ? items : [m('new', 'file', '새로 만들기', 'New')], at);
@@ -796,11 +831,15 @@ class App {
   }
 
   /** Only the models that are set up can be chosen here. */
-  modelMenu() { showMenu(this.s.models.filter(ready).map((m) => ({ icon: 'brain', label: `${m.name} · ${m.model}`, checked: this.model?.id === m.id, run: () => { this.keep({ model: m.id }); this.bar(); } })), $('[data-act=models]')); }
+  modelMenu() {
+    const list = this.s.models.filter(ready);
+    showMenu(!list.length ? [{ icon: 'brain', label: L('설정 없음 (설정 창의 ‘AI 모델’에서 추가)', 'None set up (add one in Settings, AI models)'), disabled: true }] : list.map((m) => ({ icon: 'brain', label: `${m.name} · ${m.model}`, checked: this.model?.id === m.id, run: () => { this.keep({ model: m.id }); this.bar(); } })), $('[data-act=models]'));
+  }
 
   // ───────────── dialogs
 
-  async design() {
+  /** `wish`: words that were typed already; the building is made from them at once. */
+  async design(wish = '') {
     const m = this.model;
     const scheme = this.state.info.scheme;
     const wishes = L(['지상 7층 지하 2층 유리 커튼월 업무 시설, 옥상 정원', '벽돌로 된 3층 초등학교와 체육관', '전면창이 있는 목조 2층 주택', '바다를 보는 8층 리조트 호텔, 지하 주차장'], ['A 7-storey glass office with 2 basement floors and a roof garden', 'A 3-storey brick school with a gym', 'A 2-storey timber house with panorama windows', 'An 8-storey resort hotel with parking']);
@@ -809,18 +848,18 @@ class App {
       id: 'design', icon: 'ai', title: L('AI로 설계', 'Design with AI'), width: 640,
       body: `<p class="note">${icon(m ? 'link' : 'home')}<span>${m ? esc(L(`${m.name} · ${m.model} 이(가) 설계안을 만듭니다.`, `${m.name} · ${m.model} makes the scheme.`)) : L('내장 규칙이 용도, 층수, 면적, 재료 낱말을 읽어 만듭니다. 더 자유로운 요청은 설정에서 AI 모델을 연결하세요.', 'Built-in rules read the use, storeys, area and materials. Connect an AI model in Settings for freer wishes.')}</span></p><label class="wide"><span>${L('어떤 건물을 원하세요?', 'What building would you like?')}</span><textarea rows="4" data-wish autofocus></textarea></label><div class="chips">${wishes.map((w) => `<button type="button" class="btn" data-w>${esc(w)}</button>`).join('')}</div>${m && scheme ? `<label class="check"><input type="checkbox" data-refine><span>${L('지금 건물의 설계안을 고치기', 'Change the scheme of the present building')}</span></label>` : ''}<p class="note">${icon('info')}<span>${L('지금 모델을 새 건물로 바꿉니다. 실행 취소로 되돌릴 수 있습니다.', 'This replaces the present model. Undo brings it back.')}</span></p><p class="error" data-error hidden></p>`,
       buttons: [['cancel', 'close', L('취소', 'Cancel')], ['go', 'ai', L('만들기', 'Create'), true]],
-      mount: (box) => box.addEventListener('click', (e) => { const w = e.target.closest('[data-w]'); if (w) { $('[data-wish]', box).value = w.textContent; $('[data-wish]', box).focus(); } }),
+      mount: (box) => box.addEventListener('click', (e) => { const w = e.target.closest('[data-w]'); if (w) { $('[data-wish]', box).value = w.textContent; $('[data-wish]', box).focus(); } }) ?? (wish && setTimeout(() => { $('[data-wish]', box).value = wish; $('[data-b=go]', box).click(); })),
       press: async (b, box) => {
         if (b !== 'go') { stop?.abort(); return true; }
         if (stop) return false;
         const fail = (t) => { const p = $('[data-error]', box); p.textContent = t; p.hidden = false; };
-        const wish = $('[data-wish]', box).value.trim();
-        if (!wish) { fail(L('원하는 건물을 적어 주세요.', 'Describe the building first.')); return false; }
+        const words = $('[data-wish]', box).value.trim();
+        if (!words) { fail(L('원하는 건물을 적어 주세요.', 'Describe the building first.')); return false; }
         const go = $('[data-b=go]', box);
         stop = new AbortController();
         go.disabled = true; $('span', go).textContent = L('만드는 중…', 'Working…');
         try {
-          const s = await ai.design(m, wish, $('[data-refine]', box)?.checked ? scheme : null, stop.signal);
+          const s = await ai.design(m, words, $('[data-refine]', box)?.checked ? scheme : null, stop.signal);
           if (!box.isConnected) return true;
           ask('generate', { scheme: s, names: lang() });
           this.opened();
@@ -844,24 +883,9 @@ class App {
   home() {
     this.view = 'start';
     this.tool = '';
-    // Rows of nearly the same length: 7 become 4 and 3, not 5 and 2.
-    const per = (n) => Math.ceil(n / Math.ceil(n / 5));
-    const groups = [...new Set(this.lib.samples.map((s) => s.group))];
-    const EN = { 주거: 'Homes', 업무: 'Offices', 교육: 'Education', 의료: 'Health', 상업: 'Shops and hotels', 문화: 'Culture', 체육: 'Sports', 산업: 'Industry', 공공: 'Public' };
-    const glyph = { 주거: 'home', 업무: 'curtain', 교육: 'learn', 의료: 'plus', 상업: 'door', 문화: 'column', 체육: 'walk', 산업: 'beam', 공공: 'elevation' };
-    $('#start').innerHTML = `<section class="hero"><div><h1>${L('건물을 그리면, 도면과 물량이 따라옵니다', 'Draw the building. Drawings and quantities follow.')}</h1><p>${L('벽 하나를 옮기면 평면, 단면, 일람표가 함께 바뀝니다.', 'Move one wall and the plans, sections and schedules change with it.')}</p><div class="row">${button('new', 'file', L('새 건물', 'New building'), { cls: 'primary' })}${button('ai', 'ai', L('AI로 설계', 'Design with AI'))}${button('open', 'open', L('파일 열기', 'Open a file'))}${button('tutorial', 'learn', L('튜토리얼', 'Tutorial'))}</div></div></section>${this.saved && !Object.keys(this.state.count).length ? '' : `<section class="card"><h2>${icon('back')}${esc(this.state.name)}</h2>${button('view-split', 'split', L('작업으로 돌아가기', 'Back to work'))}</section>`}${this.lost ? `<section class="card lost"><h2>${icon('autosave')}${L('저장하지 않은 작업이 남아 있습니다', 'There is work that was not saved')}</h2><p>${esc(this.lost.name || L('이름 없음', 'Untitled'))} · ${new Date(this.lost.time).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')}</p><div class="row">${button('recover', 'recent', L('이어서 하기', 'Go on with it'), { cls: 'primary' })}${button('forget', 'trash', L('버리기', 'Throw it away'))}</div></section>` : ''}<h2 class="head">${icon('sample')}${L('예제 건물', 'Example buildings')} <small>${this.lib.samples.length}</small></h2>${groups.map((g) => `<section class="card"><h2>${icon(glyph[g])}${L(g, EN[g])}</h2><div class="samples" style="--per:${per(this.lib.samples.filter((s) => s.group === g).length)}">${this.lib.samples.filter((s) => s.group === g).map((s) => `<button type="button" class="sample" data-sample="${s.id}">${this.picturesOf(s)}<b>${esc(nameOf(s))}</b><small>${L(`${s.floors}층 · ${s.wings}개 동`, `${s.floors} ${s.floors > 1 ? 'storeys' : 'storey'} · ${s.wings} parts`)}</small></button>`).join('')}</div></section>`).join('')}`;
+    // First the frame of the page, then its cards: they are measured as they stand.
     this.bar(); this.status(); this.arrange();
-    this.recent();
-  }
-  /** The latest files, in the desktop program. */
-  async recent() {
-    if (!desk.desktop || this.view !== 'start') return;
-    const list = (await desk.invoke('recent_files')).slice(0, this.s.recents);
-    $('#recent')?.remove();
-    if (!list.length || this.view !== 'start') return;
-    this.recents = list;
-    const day = (t) => new Date(t * 1000).toLocaleDateString(lang() === 'ko' ? 'ko-KR' : 'en-GB');
-    $('#start .hero').insertAdjacentHTML('afterend', `<section class="card" id="recent"><h2>${icon('recent')}${L('최근 파일', 'Recent files')}</h2><div class="files">${list.map((f, i) => `<button type="button" data-act="recent-${i}" title="${esc(f.path)}">${icon('file')}<b>${esc(f.name)}</b><small>${esc(f.folder)}</small><small>${day(f.time)}</small></button>`).join('')}</div></section>`);
+    home.draw(this);
   }
   /** An example as it stands and, under the pointer, while it is being built (made by `cargo xtask samples`). */
   picturesOf(s) { return `<span class="shots"><img src="./samples/pictures/${s.id}.webp" alt="" loading="lazy" width="560" height="250"><img src="./samples/pictures/${s.id}-frame.webp" alt="" loading="lazy" width="560" height="250"></span>`; }
@@ -870,14 +894,15 @@ class App {
     const r = await dialog({ id: 'welcome', icon: 'learn', title: L('처음이신가요?', 'New here?'), width: 520, body: `<p>${L('작은 집을 열 단계로 지으며 벽, 문, 실, 가구, 지붕, 3D, 일람표를 배웁니다. 막히면 프로그램이 대신 해 줍니다.', 'Build a small house in ten steps and learn walls, doors, rooms, furniture, roofs, 3D and schedules. If you get stuck the program does the step for you.')}</p><label class="check"><input type="checkbox" data-again checked><span>${L('시작할 때 다시 보기', 'Show this at the start')}</span></label>`, buttons: [['later', 'close', L('나중에', 'Later')], ['go', 'learn', L('튜토리얼 시작', 'Start the tutorial'), true]], press: (b, box) => { this.keep({ tutorial: $('[data-again]', box).checked }); } });
     if (r === 'go') this.teach();
   }
-  async teach() {
+  /** From the first step, or from another one with the house as it stands by then. */
+  async teach(from = 0) {
     if (!(await this.leave())) return;
     ask('new', { name: L('튜토리얼 집', 'Tutorial house') });
     this.opened('plan');
     this.plan.origin = [4500, 3500]; this.plan.scale = Math.min(this.plan.canvas.clientWidth / 16000, this.plan.canvas.clientHeight / 12000);
     this.keep({ left: true, right: true });
     this.arrange();
-    this.tutorial.start();
+    this.tutorial.start(from);
   }
   finished() { this.keep({ tutorialDone: true }); say(L('집이 완성되었습니다. 이제 예제를 열거나 직접 그려 보세요.', 'The house is done. Open an example or draw your own.')); }
 

@@ -107,3 +107,8 @@ panels|platform|접고 늘이는 패널|Panels that fold and stretch|done|panels
 numbers|platform|같은 모양의 숫자 입력|One kind of number field|done|every number is typed in the same kind of field;less and more change a number
 settings|platform|프로그램 설정|Program settings|done|settings take effect and come back
 recovery|platform|저장하지 않은 작업 복구|Recovery of unsaved work|done|unsaved work comes back after a crash
+viewmodes|visualise|보기 모드 25가지|25 ways to show the model|done|every way to show it draws a picture of its own;ways to show it are chosen from pictures
+orbit|visualise|위아래로도 360° 회전|Turning all the way over the top|done|the building turns all the way over the top and round
+scalebar|visualise|평면의 축척|Scale on the plan|done|the scale stands on the plan, is dragged and switched
+startpage|platform|카드로 된 시작 화면|Start page of cards|done|a card is moved, resized and put back;every ready-made building stands without a problem;examples are all of one size and no row has a gap
+recent|platform|최근 파일|Recent files|done|a browser remembers the latest buildings

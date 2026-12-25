@@ -16,7 +16,7 @@ MyBuildingSketch models buildings. You draw a building once, and its plans, sect
 - **Studies:** energy of a year, hour by hour and room by room, sun and shadow, section boxes, walking through, soft-light rendering, a search for alternative shapes.
 - **Design with AI:** describe a building and it is built; describe a change and it is made. Any number of models can be set up (Ollama on your own computer, Anthropic, OpenAI, Google Gemini, OpenAI-compatible servers) in the settings; the toolbar offers the ones that are ready. Built-in rules work without any AI.
 - **Teamwork:** live rooms, worksets, phases, design options, linked buildings, comparing and merging versions, issues as BCF, point clouds.
-- **40 example buildings** on the start page and in `samples/`, and a library of 2,504 pieces in 34 categories plus your own parametric components.
+- **65 example buildings** on the start page and in `samples/`, and a library of 3,718 pieces in 34 categories plus your own parametric components.
 - **Files:** `.mbs` projects; IFC and DXF in and out; glTF, OBJ, STL and gbXML out.
 - **A window you can arrange:** panels that fold and stretch, themes, fonts, shortcuts and drawing habits in the settings, and recovery of work that was not saved.
 - **A tutorial inside the program**, two tutorial videos in this folder, and documents in Korean and English.
@@ -79,7 +79,7 @@ builds and runs `mbs`, which converts, counts, checks, compares, merges and gene
 | `crates/bimserver` | the web server and the live rooms |
 | `src`, `index.html`, `print.html`, `guide.html` | the page |
 | `src-tauri` | the desktop program |
-| `samples` | the 40 examples and their pictures |
+| `samples` | the 65 examples and their pictures |
 | `doc` | tutorial and user's guide with pictures |
 | `test` | page and desktop tests |
 | `xtask` | the project tool |

@@ -121,5 +121,5 @@ This works without an AI model too: built-in rules read the use, the storeys and
 
 ## What next
 
-- Open one of the 40 example buildings on the start page: a hospital, a station, a library, a tower.
+- Open one of the 65 example buildings on the start page: a hospital, a station, a library, a tower.
 - The [user's guide](UsersGuide.en.md) explains every tool.

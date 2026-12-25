@@ -22,6 +22,7 @@ pub mod fem;
 pub mod framing;
 pub mod export;
 pub mod gen;
+pub mod furnish;
 pub mod gbxml;
 pub mod library;
 pub mod geom;

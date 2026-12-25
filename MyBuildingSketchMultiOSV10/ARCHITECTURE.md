@@ -29,6 +29,7 @@ One Rust engine does all the work. The page draws what the engine answers. The s
 | `build` | turns elements into solids, with wall joins and holes |
 | `forms`, `component`, `assets`, `framing`, `parts`, `terrain` | free shapes, user components, the interior library, trusses, parts, ground |
 | `library` | reads `library.bin`, the packed shapes of the larger library; `tools/library.mjs` makes that file |
+| `furnish` | reads `furnish.txt`: families of pieces written as parts, each in several sizes and colours; every category of the library holds at least a hundred |
 | `roofs`, `runs`, `parking` | roof planes from the slope of every edge, skylights, dormers; flexible lines, insulation, valves, dampers; stalls |
 | `views`, `notes`, `drafting`, `sheet`, `seen` | drawings, annotations, detail items and units, sheets, what a view shows |
 | `rooms`, `spaces`, `travel` | rooms, their loads, the way out |
@@ -62,7 +63,9 @@ The page is plain JavaScript modules without a bundler. `app.js` holds the state
 
 `review.js` fills the Problems tab. When the building has changed and the hands rest, it sends a copy of the document to workers (`worker.js`), each with an engine of its own, so that drawing never waits for an analysis. `rules.js` holds the words and the advice for each rule in `review::RULES`.
 
-`print.html` and `guide.html` are windows of their own. `site.js` is the building site behind the start page.
+`print.html` and `guide.html` are windows of their own. `site.js` is the building site behind the start page, `home.js` the cards on it and `board.js` their arrangement: three columns, moved and resized with the mouse.
+
+`modes.js` holds the ways to show the 3D model (materials, light, lines) and the window that offers them. `orbit.js` lets the camera go over the poles.
 
 ## The desktop program
 
@@ -78,7 +81,7 @@ These environment variables keep tests away from real settings: `MYBUILDINGSKETC
 
 | Group | Where | What |
 |---|---|---|
-| engine | `crates/bimcore` | geometry, exchange, all 40 examples, the feature list |
+| engine | `crates/bimcore` | geometry, exchange, all 65 examples, the feature list |
 | cli, server | `crates/bimcli`, `crates/bimserver` | commands on real files, rooms over HTTP |
 | page | `test/pages` | the real page in a headless browser, with pointer and key events |
 | desktop | `test/desktop` | the real program: files, window, printing into a PDF, closing |

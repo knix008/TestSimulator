@@ -16,7 +16,7 @@ const checks = {
     app.do(() => ask('info', { name: '바꾼 이름' })); must(!app.saved, 'not seen as changed');
     dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
     await until(() => app.saved, 'not saved'); must((await disk()).name === '바꾼 이름', 'the file is as before');
-    app.home(); await until(() => q('#recent'), 'no recent files'); must(q('#recent b').textContent === '집 1', q('#recent b').textContent);
+    app.home(); await until(() => q('#recent b'), 'no recent files'); must(q('#recent b').textContent === '집 1', q('#recent b').textContent);
     q('[data-act=recent-0]').click(); await until(() => app.view !== 'start', 'does not open'); must(app.state.name === '바꾼 이름' && app.path === FILE, 'another building');
   },
   'only chosen files are read and written': async () => {
@@ -32,7 +32,7 @@ const checks = {
       if (app.s.language !== l) await app.run('language'); await wait(200);
       await own.setSize(new LogicalSize(500, 400)); await wait(400);
       must(innerWidth > 850, `the window gets ${innerWidth} wide`);
-      for (const x of document.querySelectorAll('#title button, #bar .btn, #tools .tabs button, #tools .row .btn')) { const r = x.getBoundingClientRect(); must(r.right <= innerWidth + 1, `${l}: ${x.title || x.textContent} is outside`); }
+      for (const x of document.querySelectorAll('#title button, #bar .btn, #tabs button, #tools .row .btn')) { const r = x.getBoundingClientRect(); must(r.right <= innerWidth + 1, `${l}: ${x.title || x.textContent} is outside`); }
     }
     await app.run('language'); await own.setSize(was); await wait(300);
   },

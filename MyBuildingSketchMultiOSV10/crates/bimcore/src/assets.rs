@@ -16,6 +16,8 @@ pub struct Asset {
     pub(crate) recipe: &'static str,
     /// Where the solids of a packed piece begin (library.rs).
     pub(crate) at: usize,
+    /// Its recipe is one of furnish.rs, which knows more shapes.
+    pub(crate) rich: bool,
 }
 
 /// Groups: id, Korean, English.
@@ -57,7 +59,7 @@ pub const GROUPS: &[(&str, &str, &str)] = &[
 ];
 
 const fn a(group: &'static str, id: &'static str, ko: &'static str, en: &'static str, size: [f64; 3], lift: f64, recipe: &'static str) -> Asset {
-    Asset { id, group, ko, en, size, lift, recipe, tags: "", at: 0 }
+    Asset { id, group, ko, en, size, lift, recipe, tags: "", at: 0, rich: false }
 }
 
 // A recipe is a list of parts: shape material x y z w d h, in fractions of the size. b = box,
@@ -387,13 +389,16 @@ pub fn find(id: &str) -> Option<&'static Asset> {
 
 /// The pieces made here and the packed ones.
 pub fn all() -> impl Iterator<Item = &'static Asset> {
-    ASSETS.iter().chain(crate::library::pieces())
+    ASSETS.iter().chain(crate::library::pieces()).chain(crate::furnish::pieces())
 }
 
 /// The piece standing on z = 0 around the origin.
 pub fn mesh(asset: &Asset, size: [f64; 3]) -> Mesh {
     if asset.recipe.is_empty() {
         return crate::library::mesh(asset, size);
+    }
+    if asset.rich {
+        return crate::furnish::mesh(asset.recipe, size);
     }
     let mut m = Mesh::default();
     let [w, d, h] = size;
@@ -447,7 +452,7 @@ mod tests {
             let m = mesh(a, a.size);
             let (lo, hi) = m.bounds().unwrap();
             assert!(m.count() > 0 && (!a.tags.is_empty() || m.volume() > 0.), "{}", a.id);
-            for k in m.tris.keys() { assert!(crate::export::MATERIALS.iter().any(|x| x.0 == *k), "{} of {}", k, a.id); }
+            for k in m.tris.keys() { if !crate::export::MATERIALS.iter().any(|x| x.0 == *k) { wrong.push(format!("{k} of {}", a.id)); } }
             // Handles and taps may stand out a little.
             for k in 0..3 {
                 let (over, low) = if k == 2 { (hi[2] / a.size[2], lo[2]) } else { ((hi[k] - lo[k]) / a.size[k], 0.) };

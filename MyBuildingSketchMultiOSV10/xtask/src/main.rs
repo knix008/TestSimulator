@@ -3,7 +3,7 @@
 //!   cargo xtask start [file]   the desktop program with its page from the sources
 //!   cargo xtask web            the web version as files → dist/
 //!   cargo xtask build <win|mac|linux|web|all>   what users get → the project folder and release/
-//!   cargo xtask samples [ids]  the 40 example buildings and their pictures → samples/
+//!   cargo xtask samples [ids]  the 65 example buildings and their pictures → samples/
 //!   cargo xtask shots [scenes] the pictures of the guide and the tutorial → doc/images/{ko,en}/
 //!   cargo xtask video [--lang ko|en] [--preview folder]   the tutorial videos → the project folder
 //!   cargo xtask test [--only engine,cli,server,page,desktop] [--shots]   every test
