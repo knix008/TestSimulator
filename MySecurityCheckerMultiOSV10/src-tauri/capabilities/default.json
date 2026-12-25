@@ -7,6 +7,7 @@
     "menu",
     "guide",
     "tutorial",
+    "code-*",
     "dlg-*"
   ],
   "permissions": [

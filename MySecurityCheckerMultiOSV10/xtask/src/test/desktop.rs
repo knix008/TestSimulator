@@ -212,6 +212,44 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         page.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 50); return true;")?;
         Ok(())
     });
+    check(report, "windows", "a finding pressed twice opens its code in a window, at the line; saving and closing work", || {
+        let folder = profile.join("work").join("edited");
+        std::fs::create_dir_all(&folder)?;
+        let file = folder.join("app.js");
+        std::fs::write(&file, "const { exec } = require('child_process');\napp.get('/ping', (req, res) => {\n  exec('ping ' + req.query.host);\n});\n")?;
+        main.eval(&format!("const {{ api, ctx, showModule }} = globalThis.__mysecuritychecker; const {{ id }} = await api('saveTarget', {{ target: {{ name: 'Edited', kind: 'source', address: {}, authorized: true, options: {{}} }} }}); const {{ scanId }} = await api('start', {{ id }}); while ((await api('scan', {{ id: scanId }})).scan.state === 'running') await new Promise((r) => setTimeout(r, 100)); await ctx.reload(); await ctx.openScan(scanId); await showModule('results'); return true;", lit(&folder.to_string_lossy())))?;
+        let row = "[...document.querySelectorAll('.finding-row')].find((r) => r.textContent.includes('app.js:3'))";
+        main.wait_for(row, 8_000)?;
+        main.eval(&format!("{row}.dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }})); return true;"))?;
+        let mut page = window_with(port, "code", ".code-line.pointed", 15_000)?;
+        let shown = page.eval("return `${__code.editor.place} ${document.querySelector('.code-line.pointed').textContent.trim()} ${document.querySelectorAll('.window-controls button').length}`;")?;
+        if shown != "3 exec('ping ' + req.query.host); 3" { bail!("shown: {shown}") }
+        // Asked for again: the same window, not a second one.
+        main.eval(&format!("{row}.dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }})); return true;"))?;
+        cdp::sleep(1200);
+        let open = cdp::targets(port).into_iter().filter(|(_, ws)| Page::connect(ws, "code").and_then(|mut p| p.eval("return window.__MYSECCHECK_VIEW__ === 'code';")).is_ok_and(|v| v == true)).count();
+        if open != 1 { bail!("{open} code windows") }
+        page.eval("const b = document.querySelector('.code-view > textarea'); b.focus(); b.setSelectionRange(0, 0); document.execCommand('insertText', false, '// seen\\n'); await __code.act('save'); if (__code.dirty()) throw new Error('not saved'); return true;")?;
+        if !std::fs::read_to_string(&file)?.starts_with("// seen\nconst") { bail!("the file was not written") }
+        // Not saved: the window asks before it closes.
+        page.eval("document.execCommand('insertText', false, 'x'); setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 50); return true;")?;
+        let mut ask = window_with(port, "dialog", "[data-dialog-button=\"extra\"]", 10_000)?;
+        ask.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"extra\"]').click(), 50); return true;")?;
+        let end = Instant::now() + std::time::Duration::from_secs(8);
+        while window_with(port, "code", "body", 300).is_ok() {
+            if Instant::now() > end { bail!("the window stays open") }
+        }
+        if std::fs::read_to_string(&file)?.contains('x') && std::fs::read_to_string(&file)?.starts_with('x') { bail!("saved although it was not wanted") }
+        Ok(())
+    });
+    check(report, "windows", "the start page has a menu under the right button", || {
+        main.eval("const app = globalThis.__mysecuritychecker; await app.showStartPage(); await new Promise((r) => setTimeout(r, 900)); const x = document.querySelector('#start-page [data-start=\"open-sample\"]'); x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return true;")?;
+        let mut menu = window_with(port, "menu", ".menu-item", 10_000)?;
+        menu.wait_for("/예제 열기|Open this example/.test(document.body.textContent)", 5_000)?;
+        menu.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;")?;
+        main.eval("await globalThis.__mysecuritychecker.showMain(); return true;")?;
+        Ok(())
+    });
     check(report, "files", "the menu of a watched target takes the state of the files as known", || {
         main.eval("const { api, ctx } = globalThis.__mysecuritychecker; await api('projectNew', { name: 'Watch', discard: true }); const { id } = await api('saveTarget', { target: { name: 'Watched files', kind: 'source', address: globalThis.__sampleApp, options: { watch: true, history: false } } }); const { scanId } = await api('start', { id }); while ((await api('scan', { id: scanId })).scan.state === 'running') await new Promise((r) => setTimeout(r, 100)); await ctx.reload(); await globalThis.__mysecuritychecker.showModule('results'); return true;")?;
         main.wait_for("[...document.querySelectorAll('#left-pane *')].some((x) => !x.children.length && x.textContent === 'Watched files')", 8_000)?;

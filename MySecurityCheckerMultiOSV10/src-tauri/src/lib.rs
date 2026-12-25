@@ -253,6 +253,39 @@ async fn open_guide_window(app: AppHandle, kind: String, title: String) -> Resul
         .map_err(|error| error.to_string())
 }
 
+/// The code of a finding in a window of its own (`label`: one for each file). A window that is already
+/// there keeps what was typed in it: it comes to the front and is told where to go.
+#[tauri::command]
+async fn open_code_window(app: AppHandle, label: String, title: String, init: String) -> Result<(), String> {
+    if !label.starts_with("code-") {
+        return Err("label".into());
+    }
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return app.emit_to(tauri::EventTarget::webview_window(&label), "code-goto", init).map_err(|error| error.to_string());
+    }
+    let script = format!("window.__MYSECCHECK_VIEW__ = 'code'; window.__MYSECCHECK_CODE__ = JSON.parse({});", serde_json::to_string(&init).map_err(|error| error.to_string())?);
+    let main = app.get_webview_window("main").ok_or("no main window")?;
+    // Beside the windows that are already open, not exactly over them.
+    let step = 28.0 * (app.webview_windows().keys().filter(|l| l.starts_with("code-")).count() % 6) as f64;
+    let (x, y) = centred_on(&main, 1120.0, 760.0);
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::default())
+        .additional_browser_args(BROWSER_ARGS)
+        .title(title)
+        .decorations(false)
+        .shadow(true)
+        .inner_size(1120.0, 760.0)
+        .min_inner_size(760.0, 420.0)
+        .position(x + step, y + step)
+        .visible(false)
+        .initialization_script(&script)
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// A dialog (settings, about, page setup, a question, printing …) as a window of its own, owned by the
 /// window that asked for it: it stays above its owner but can be moved anywhere on the screen. It starts
 /// hidden; the page measures itself and calls fit_dialog_window, which sizes, centres and shows it.
@@ -514,6 +547,7 @@ pub fn run() {
             set_language,
             startup_files,
             host::core_call,
+            open_code_window,
             host::hide_main,
             write_base64_file,
             open_external,

@@ -88,6 +88,9 @@ Plain ES modules, loaded as they are.
 | `sec/` | The screens: overview, findings, standards, lists (assets, rules, data), details, targets |
 | `dialogs/`, `dialogwindow.js` | Dialogs: inside the page in a browser, windows of their own on the desktop |
 | `print.js`, `printpage.js`, `ui/printwindow.js` | Print jobs and the print window |
+| `codewindow.js`, `ui/codeeditor.js`, `ui/highlight.js` | The code of a finding in a window of its own, one for each file: a text field over coloured lines. The engine (`code.rs`) reads and writes the file, inside the checked folder only |
+| `ui/columns.js` | The heads of every list: sorting, widths, fitting, their menu. Kept in the settings under `lists` |
+| `ui/textfind.js`, `ui/textmenu.js`, `contextmenus.js` | Finding words in a panel, the menu of text fields, and the menu of every other place |
 | `ui/` | Dialogs, menus, start page, movements, themes |
 | `platform/` | Files and windows: Tauri or the browser |
 

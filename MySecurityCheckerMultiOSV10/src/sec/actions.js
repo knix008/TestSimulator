@@ -4,7 +4,7 @@ import { ctx, attempt, loadState, targetOf, scansOf, runningFor, aiInUse } from 
 import { L, getLanguage } from '../i18n.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { openDialogKind } from '../dialogs/open.js';
-import { chooseFile, clipboardWrite, desktop, saveFile, toBase64 } from '../platform/native.js';
+import { chooseFile, clipboardWrite, desktop, openCodeWindow, saveFile, toBase64 } from '../platform/native.js';
 import { setRules } from './project.js';
 import { KIND_ICONS, KINDS, kindName, listDate, STATUSES, STATUS_ICONS, statusName } from '../format.js';
 
@@ -167,6 +167,29 @@ export async function importResult(t) {
 /** What a finding names that public services may know: a hash, a domain or an address. */
 const threat = (f) => (f && ['file.known-bad', 'file.bad-address', 'traffic.bad-address'].includes(f.rule) ? (f.rule === 'traffic.bad-address' ? f.params?.name : f.params?.key) ?? '' : '');
 
+// ───────────────────────── code
+
+/** Does the finding name a file of a folder with source code? (History and traffic are not code.) */
+export const hasCode = (f) => Boolean(f) && ctx.data?.scan.kind === 'source' && !/^git:/.test(f.params?.file ?? f.location) && !/\.(pcap|pcapng|cap)(:|$)/i.test(f.params?.file ?? f.location) && Boolean(f.location);
+const short = (t) => { let h = 0x811c9dc5; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0; return `${h.toString(16)}-${t.length}`; };
+/** The file in a window of its own, at the place. what: { finding } or { file, name, version }. */
+export async function openCode(what) {
+  const scan = ctx.data.scan.id;
+  const d = await api('codeRead', { scan, ...what, language: getLanguage() });
+  const win = await openCodeWindow(`code-${short(d.path)}`, d.file.split('/').pop(), { scan, ...what });
+  if (!desktop && !win) ctx.notify('warning', L('브라우저가 새 창을 막았습니다. 이 사이트의 팝업을 허용하세요', 'The browser blocked the window. Allow pop-ups for this site'));
+}
+/** A finding was double-clicked: the code it is about, or all about it where there is no code. */
+export async function openFound(f) {
+  const details = () => openDialogKind('finding', { id: f.id, scan: ctx.data.scan.id });
+  if (!hasCode(f)) { await details(); return; }
+  try { await openCode({ finding: f.id }); } catch (error) {
+    if (!['code-none', 'code-binary', 'code-large', 'no-file'].includes(errorCode(error))) throw error;
+    ctx.notify('info', ctx.errorText(error).split('\n')[0]);
+    await details();
+  }
+}
+
 // ───────────────────────── menus
 
 const run = (work) => attempt(work);
@@ -208,6 +231,7 @@ export const statusItems = (list) => STATUSES.map((s) => ({ label: statusName(s)
 export function findingItems(list) {
   const one = list.length === 1 ? list[0] : null;
   return [
+    ...(ctx.data?.scan.kind === 'source' ? [{ label: L('코드 열기', 'Open the code'), icon: 'source', disabled: !hasCode(one), run: run(() => openCode({ finding: one.id })) }] : []),
     { label: L('자세히 보기', 'Details'), icon: 'eye', disabled: !one, run: run(() => openDialogKind('finding', { id: one.id, scan: ctx.data.scan.id })) },
     'sep',
     ...statusItems(list),

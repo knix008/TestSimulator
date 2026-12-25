@@ -196,6 +196,15 @@ db.execute("SELECT * FROM orders WHERE name = '" + name + "'")
 db.execute("SELECT * FROM orders WHERE name = ?", (name,))
 ```
 
+You can repair it inside the program.
+
+1. On the **Findings** screen, double-click a finding in code. The file opens in a new window with the line pointed out.
+2. Read the explanation on the right, change the line and save with Ctrl+S.
+3. Press F8 to go to the next finding in the same file.
+4. Press **Check this target again** in the tool row, and see that the finding is gone from the list.
+
+![The code window](images/en/code.png)
+
 ### Trying the examples one by one
 
 A click in the **examples** card of the start page opens an example as a new project and checks it at once. Here we try the file watch.

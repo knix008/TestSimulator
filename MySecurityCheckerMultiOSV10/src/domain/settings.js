@@ -21,6 +21,10 @@ export const BOTTOM_TABS = ['progress', 'history', 'log'];
 export const GROUPINGS = ['none', 'severity', 'rule', 'place'];
 export const SHOWN = ['open', 'all', 'closed'];
 
+/** Both side panels: the smallest width of what they show, without the bar and the buttons at the edge. The program starts with it. */
+export const PANEL_MIN = 200;
+export const PANEL_MAX = 600;
+
 export const DEFAULTS = Object.freeze({
   language: 'ko',
   theme: 'light',
@@ -34,9 +38,9 @@ export const DEFAULTS = Object.freeze({
   module: 'dashboard',
   showStatusBar: true,
   leftOpen: true,
-  leftWidth: 260,
+  leftWidth: PANEL_MIN,
   rightOpen: true,
-  rightWidth: 380,
+  rightWidth: PANEL_MIN,
   rightTab: 'details',
   bottomOpen: true,
   bottomHeight: 170,
@@ -49,6 +53,9 @@ export const DEFAULTS = Object.freeze({
   ascending: false,
   density: 'normal',
   standardsWidth: 300,
+  // each list's column widths and order, once the user changed them; where the heads stand
+  lists: {},
+  headAlign: 'center',
   confirmDelete: true,
   // reports: the last choices
   reportFormat: 'html',
@@ -84,6 +91,21 @@ const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallbac
 const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
 const text = (value, fallback) => (typeof value === 'string' ? value : fallback);
 
+export const LISTS = ['findings', 'assets', 'rules', 'history', 'targets', 'standards', 'data'];
+export const COLUMN_MIN = 36;
+const COLUMN_MAX = 1600;
+const word = (x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x);
+function normalizeLists(raw) {
+  const out = {};
+  for (const id of LISTS) {
+    const r = raw?.[id];
+    if (!r || typeof r !== 'object') continue;
+    const widths = Object.fromEntries(Object.entries(r.widths ?? {}).filter(([k, v]) => word(k) && Number.isFinite(v)).slice(0, 20).map(([k, v]) => [k, number(v, COLUMN_MIN, COLUMN_MIN, COLUMN_MAX)]));
+    out[id] = { widths, ...(word(r.sort) ? { sort: r.sort, down: r.down === true } : {}) };
+  }
+  return out;
+}
+
 export function normalizeSettings(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const d = DEFAULTS;
@@ -98,9 +120,9 @@ export function normalizeSettings(raw) {
     module: oneOf(r.module, MODULES, d.module),
     showStatusBar: bool(r.showStatusBar, d.showStatusBar),
     leftOpen: bool(r.leftOpen, d.leftOpen),
-    leftWidth: number(r.leftWidth, d.leftWidth, 200, 480),
+    leftWidth: number(r.leftWidth, d.leftWidth, PANEL_MIN, PANEL_MAX),
     rightOpen: bool(r.rightOpen, d.rightOpen),
-    rightWidth: number(r.rightWidth, d.rightWidth, 300, 640),
+    rightWidth: number(r.rightWidth, d.rightWidth, PANEL_MIN, PANEL_MAX),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomHeight: number(r.bottomHeight, d.bottomHeight, 100, 900),
@@ -112,6 +134,8 @@ export function normalizeSettings(raw) {
     ascending: bool(r.ascending, d.ascending),
     density: oneOf(r.density, ['normal', 'compact'], d.density),
     standardsWidth: number(r.standardsWidth, d.standardsWidth, 220, 520),
+    lists: normalizeLists(r.lists),
+    headAlign: oneOf(r.headAlign, ['left', 'center', 'right'], d.headAlign),
     confirmDelete: bool(r.confirmDelete, d.confirmDelete),
     reportFormat: oneOf(r.reportFormat, ['html', 'md', 'csv', 'json', 'sarif', 'cdx'], d.reportFormat),
     reportStandards: Array.isArray(r.reportStandards) ? r.reportStandards.filter((x) => typeof x === 'string') : [],

@@ -32,6 +32,8 @@ pub struct Options {
     pub data: PathBuf,
     pub source: Option<PathBuf>,
     pub login: bool,
+    /// Files may be edited from other computers, too.
+    pub edit: bool,
 }
 
 pub struct Running {
@@ -46,6 +48,8 @@ struct Site {
     data: PathBuf,
     source: Option<PathBuf>,
     login: bool,
+    /// Whether the page may write into the checked folders.
+    edit: bool,
     setup_code: Option<String>,
     sessions: Mutex<HashMap<[u8; 32], Instant>>,
     /// Wrong passwords in a row, and when the next try is allowed.
@@ -88,7 +92,7 @@ pub fn start(o: Options) -> Result<Running, String> {
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(port);
     // The first visitor chooses the password: whoever sees this console, not whoever comes first.
     let setup_code = (o.login && saved_hash(&o.data).is_none()).then(|| seccore::util::random_id().chars().take(8).collect::<String>());
-    let site = Arc::new(Site { engine: engine.clone(), data: o.data, source: o.source, login: o.login, setup_code: setup_code.clone(), sessions: Default::default(), failures: Mutex::new((0, Instant::now())), busy: AtomicUsize::new(0) });
+    let site = Arc::new(Site { engine: engine.clone(), data: o.data, source: o.source, login: o.login, edit: local || o.edit, setup_code: setup_code.clone(), sessions: Default::default(), failures: Mutex::new((0, Instant::now())), busy: AtomicUsize::new(0) });
     std::thread::spawn(move || {
         for request in server.incoming_requests() {
             if site.busy.fetch_add(1, SeqCst) >= THREADS {
@@ -206,7 +210,11 @@ impl Site {
                     Ok(v) => v,
                     Err(e) => return json_reply(r, if e == "too-big" { 413 } else { 400 }, json!({ "error": format!("{e}|") }), vec![]),
                 };
-                let out = seccore::api::call(&self.engine, v["method"].as_str().unwrap_or(""), &v["args"]);
+                let method = v["method"].as_str().unwrap_or("");
+                if method == "codeSave" && !self.edit {
+                    return json_reply(r, 200, json!({ "error": "code-remote|--edit-files" }), vec![]);
+                }
+                let out = seccore::api::call(&self.engine, method, &v["args"]);
                 json_reply(r, 200, match out { Ok(v) => json!({ "ok": v }), Err(e) => json!({ "error": e.to_string() }) }, vec![])
             }
             (Method::Post, "login") if ours => self.sign_in(r),
@@ -306,7 +314,7 @@ mod tests {
         (a.status().as_u16(), serde_json::from_str(&a.body_mut().read_to_string().unwrap()).unwrap_or_default(), cookie)
     }
     fn options(dir: &Path, login: bool) -> Options {
-        Options { host: "127.0.0.1".into(), port: 0, exact_port: true, data: dir.into(), source: None, login }
+        Options { host: "127.0.0.1".into(), port: 0, exact_port: true, data: dir.into(), source: None, login, edit: false }
     }
 
     #[test]
@@ -356,6 +364,24 @@ mod tests {
         assert_eq!(post(&s.url, "api", ask.clone(), &[("X-MySecurityChecker", "1")]).0, 200);
         assert_eq!(post(&s.url, "api", ask, &[("X-MySecurityChecker", "1"), ("Host", "evil.example")]).0, 401);
         s.engine.close();
+    }
+
+    #[test]
+    fn files_are_not_changed_from_other_computers() {
+        let ask = json!({ "method": "codeSave", "args": {} });
+        let me = ("X-MySecurityChecker", "1");
+        // "localhost." is this computer, written so that it is not known as such: nothing opens to the network here.
+        for (host, edit, refused) in [("localhost.", false, true), ("localhost.", true, false), ("127.0.0.1", false, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            set_password(dir.path(), "correct horse").unwrap();
+            let s = start(Options { host: host.into(), edit, ..options(dir.path(), true) }).unwrap();
+            let url = s.url.replace("localhost.", "localhost");
+            let (status, _, cookie) = post(&url, "login", json!({ "password": "correct horse" }), &[me]);
+            assert_eq!(status, 200);
+            let (_, body, _) = post(&url, "api", ask.clone(), &[me, ("Cookie", cookie.as_str())]);
+            assert_eq!(body.to_string().contains("code-remote"), refused, "{host} {edit}: {body}");
+            s.engine.close();
+        }
     }
 
     #[test]

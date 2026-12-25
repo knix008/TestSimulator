@@ -41,6 +41,26 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Err(e) => TestResult::fail("relay", name, ms, &format!("{e:#}")),
         });
     }
+    if options.filter.as_deref().is_none_or(|f| "shell side panels".contains(f)) {
+        let start = std::time::Instant::now();
+        let name = "both side panels start at one smallest width, their bars equally thick at every scale";
+        let done = side_panels(&mut page, &server.url);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        report(match done {
+            Ok(()) => TestResult::pass("shell", name, ms),
+            Err(e) => TestResult::fail("shell", name, ms, &format!("{e:#}")),
+        });
+    }
+    if options.filter.as_deref().is_none_or(|f| "code window".contains(f)) {
+        let start = std::time::Instant::now();
+        let name = "the code of a finding: its line is shown, edited, saved and asked about when the file has changed";
+        let done = code_window(&mut page, &server);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        report(match done {
+            Ok(()) => TestResult::pass("code", name, ms),
+            Err(e) => TestResult::fail("code", name, ms, &format!("{e:#}")),
+        });
+    }
     // The guide and the tutorial open in views of their own, from the same sources.
     for (kind, name) in [("guide", "the user's guide shows its contents and text"), ("tutorial", "the tutorial shows its contents and text")] {
         let start = std::time::Instant::now();
@@ -51,6 +71,79 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Err(e) => TestResult::fail("guide", name, ms, &format!("{e:#}")),
         });
     }
+    Ok(())
+}
+
+/// A copy of the sample is edited, never the sample itself.
+fn code_window(page: &mut crate::cdp::Page, server: &WebServer) -> Result<()> {
+    let folder = server.data.join("edited");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join("app.js");
+    let before = "const { exec } = require('child_process');\r\nconst app = require('express')();\n\r\napp.get('/ping', (req, res) => {\r\n  exec('ping ' + req.query.host);\r\n});\r\n// 끝\r\n";
+    std::fs::write(&file, before)?;
+    let call = "const call = async (method, args) => { const r = await (await fetch('api', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MySecurityChecker': '1' }, body: JSON.stringify({ method, args }) })).json(); if (r.error) throw new Error(r.error); return r.ok; };";
+    page.goto_app(&server.url)?;
+    let at = page.eval(&format!("{call} const {{ id }} = await call('saveTarget', {{ target: {{ name: 'Edited', kind: 'source', address: {}, authorized: true, options: {{}} }} }}); const {{ scanId }} = await call('start', {{ id }}); let v; do {{ await new Promise((r) => setTimeout(r, 150)); v = await call('scan', {{ id: scanId, language: 'en' }}); }} while (v.scan.state === 'running'); const f = v.findings.find((x) => x.location === 'app.js:5'); if (!f) throw new Error('found: ' + v.findings.map((x) => x.location)); return {{ scan: scanId, finding: f.id }};", crate::cdp::lit(&folder.to_string_lossy())))?;
+    page.send("Page.navigate", serde_json::json!({ "url": format!("{}?view=code&scan={}&finding={}", server.url, at["scan"], at["finding"]) }))?;
+    page.wait_for("globalThis.__code?.editor && document.querySelector('.code-line.pointed')", 10_000)?;
+    let shown = page.eval("const p = document.querySelector('.code-line.pointed').getBoundingClientRect(); const v = document.querySelector('.code-view').getBoundingClientRect(); return { line: __code.editor.place, seen: p.top >= v.top && p.bottom <= v.bottom, text: document.querySelector('.code-line.pointed').textContent, marks: document.querySelectorAll('.code-marks [data-id]').length, about: document.querySelector('.code-about h3')?.textContent.length ?? 0, dirty: __code.dirty(), told: document.querySelector('.dialog')?.textContent ?? '' };")?;
+    anyhow::ensure!(shown["line"] == 5 && shown["seen"] == true && shown["text"] == "  exec('ping ' + req.query.host);" && shown["marks"].as_i64() > Some(0) && shown["about"].as_i64() > Some(5) && shown["dirty"] == false && shown["told"] == "", "shown: {shown}");
+    // The coloured letters lie exactly under the ones that are typed, wherever the text is scrolled.
+    page.eval("const b = document.querySelector('.code-view > textarea'); const c = document.querySelector('.code-line'); const [x, y] = [getComputedStyle(b), getComputedStyle(c)]; for (const k of ['fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'tabSize', 'fontWeight', 'paddingLeft']) if (x[k] !== y[k]) throw new Error(`${k}: ${x[k]} and ${y[k]}`); return true;")?;
+    // Two lines typed above: the mark goes along. Undo takes them back, redo brings them again.
+    page.eval("const b = document.querySelector('.code-view > textarea'); b.focus(); b.setSelectionRange(0, 0); document.execCommand('insertText', false, '// new\\n// lines\\n'); if (__code.editor.place !== 7 || !__code.dirty()) throw new Error(`the mark is at ${__code.editor.place}`); await __code.act('undo'); if (__code.dirty() || __code.editor.place !== 5) throw new Error(`undo: ${__code.editor.place}`); await __code.act('redo'); if (!__code.dirty() || document.querySelector('[data-act=save]').disabled) throw new Error('redo'); return true;")?;
+    page.eval("await __code.act('save'); if (__code.dirty()) throw new Error('not saved'); return true;")?;
+    let now = std::fs::read_to_string(&file)?;
+    anyhow::ensure!(now == format!("// new\r\n// lines\r\n{before}"), "the file: {now:?}");
+    // Somebody else changes it: nothing is overwritten before the question is answered.
+    std::fs::write(&file, "// other\n")?;
+    page.eval("const b = document.querySelector('.code-view > textarea'); b.focus(); b.setSelectionRange(0, 0); document.execCommand('insertText', false, 'x'); __code.act('save'); return true;")?;
+    page.wait_for("document.querySelector('.dialog [data-dialog-button=yes]')", 6_000)?;
+    page.eval("document.querySelector('.dialog .dialog-close').click(); return true;")?;
+    page.wait_for("!document.querySelector('.dialog')", 4_000)?;
+    anyhow::ensure!(std::fs::read_to_string(&file)? == "// other\n", "overwritten without an answer");
+    page.eval("__code.act('reload'); return true;")?;
+    page.wait_for("document.querySelector('.dialog [data-dialog-button=yes]')", 4_000)?;
+    page.eval("document.querySelector('.dialog [data-dialog-button=yes]').click(); return true;")?;
+    page.wait_for("__code.editor.text === '// other\\n' && !__code.dirty()", 6_000)?;
+    // Searching, and nothing cut off in the smallest window.
+    page.eval("__code.act('find'); const f = document.querySelector('.code-find input'); f.value = 'other'; f.dispatchEvent(new Event('input', { bubbles: true })); if (!/1 \\/ 1/.test(document.querySelector('.code-found').textContent)) throw new Error('find'); return true;")?;
+    page.send("Emulation.setDeviceMetricsOverride", serde_json::json!({ "width": 760, "height": 420, "deviceScaleFactor": 1, "mobile": false }))?;
+    crate::cdp::sleep(200);
+    let over = page.eval("return ['.code-tools', '.code-find', '.guide-statusbar', '.code-body', '.code-side > .panel-head'].filter((q) => { const x = document.querySelector(q); return x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().right > innerWidth + 1; }).map((q) => `${q} ${document.querySelector(q).scrollWidth}/${document.querySelector(q).clientWidth}/${innerWidth}`).join(' ') + (document.documentElement.scrollHeight > innerHeight ? ' page' : '');")?;
+    page.send("Emulation.setDeviceMetricsOverride", serde_json::json!({ "width": 1500, "height": 950, "deviceScaleFactor": 1, "mobile": false }))?;
+    anyhow::ensure!(over == "", "cut off: {over}");
+    Ok(())
+}
+
+/// Widths dragged in the last run are not kept, and the bars are measured in the picture itself.
+fn side_panels(page: &mut crate::cdp::Page, home: &str) -> Result<()> {
+    page.eval("__mysecuritychecker.updateSettings({ showStartPage: false, leftOpen: true, rightOpen: true, leftWidth: 333, rightWidth: 444 }); return true;")?;
+    // Whole pixels at every scale, as a real window has them.
+    for scale in [1.0, 1.25, 1.5, 1.75] {
+        page.send("Emulation.setDeviceMetricsOverride", serde_json::json!({ "width": 1500, "height": 960, "deviceScaleFactor": scale, "mobile": false }))?;
+        page.goto_app(home)?;
+        page.wait_for("document.querySelector('#side-pane').offsetWidth && !document.querySelector('#side-pane.folded')", 8_000)?;
+        crate::cdp::sleep(500);
+        let at = page.eval("const r = (q) => document.querySelector(q).getBoundingClientRect(); const [a, b] = [r('.left-split'), r('#side-pane .split')]; return { panels: [r('#left-pane').width, r('#side-pane .side-main').width], rails: [r('#rail').width, r('#side-pane .side-rail').width], bars: [a.left + a.width / 2, b.left + b.width / 2] };")?;
+        for (what, wanted) in [("panels", 200.0), ("rails", 36.0)] {
+            let n = |i: usize| at[what][i].as_f64().unwrap_or(-1.0);
+            anyhow::ensure!((n(0) - wanted).abs() < 0.1 && (n(1) - wanted).abs() < 0.1, "scale {scale}: {what} {}", at[what]);
+        }
+        let shot = page.send("Page.captureScreenshot", serde_json::json!({ "format": "png" }))?;
+        let picture = resvg::tiny_skia::Pixmap::decode_png(&crate::shots::base64(shot["data"].as_str().unwrap_or(""))?)?;
+        let y = (picture.height() as f64 * 0.55) as u32;
+        let thick = |x: f64| {
+            let x = (x * scale) as u32;
+            let color = picture.pixel(x, y);
+            let like = |x: &u32| picture.pixel(*x, y) == color;
+            (x..picture.width()).take_while(like).count() + (0..x).rev().take_while(like).count()
+        };
+        let (a, b) = (thick(at["bars"][0].as_f64().unwrap_or(0.0)), thick(at["bars"][1].as_f64().unwrap_or(0.0)));
+        anyhow::ensure!(a == b && a as f64 == (4.0 * scale).round(), "scale {scale}: the bars are {a} and {b} pixels thick");
+    }
+    page.send("Emulation.setDeviceMetricsOverride", serde_json::json!({ "width": 1500, "height": 950, "deviceScaleFactor": 1, "mobile": false }))?;
+    page.eval("__mysecuritychecker.updateSettings({ showStartPage: true }); return true;")?;
     Ok(())
 }
 

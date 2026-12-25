@@ -4,6 +4,7 @@
 // page. The head moves the dialog (the window); Esc and × cancel; Enter presses the default button.
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
+import { menuOpen } from './menu.js';
 import { t } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
 
@@ -56,6 +57,8 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
     };
     const onKey = (event) => {
       if (modeless ? !box.contains(event.target) : [...open].pop() !== overlay) return;
+      // A menu that is open over the dialog takes its own keys.
+      if (menuOpen()) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('cancel'); }
       // A field that collects entries (people of a meeting, of a group) takes Enter itself.
       if (event.key === 'Enter' && event.target.closest?.('[data-own-enter]') && event.target.value.trim()) return;

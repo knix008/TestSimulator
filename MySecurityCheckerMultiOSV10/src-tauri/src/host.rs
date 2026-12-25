@@ -118,6 +118,11 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
                 show_main(app);
                 let _ = app.emit_to("main", "app-call", json!({ "method": "run", "args": ["scanHost"] }));
             }
+            // Code that is being edited must not vanish: the page asks first.
+            "quit" if app.webview_windows().keys().any(|l| l.starts_with("code-")) => {
+                show_main(app);
+                let _ = app.emit_to("main", "app-call", json!({ "method": "run", "args": ["exit"] }));
+            }
             "quit" => quit_app(app.clone()),
             _ => {}
         })

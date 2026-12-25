@@ -17,6 +17,7 @@ mysecuritychecker-web — MySecurityChecker in the browser (one user)
   --data <folder>     where results and settings are kept
   --set-password      asks for a new password and ends
   --no-login          no password; only on 127.0.0.1
+  --edit-files        with --host: files of the checked folders may be edited from other computers
   --no-open           does not open the browser
   --source <folder>   development: serves the page from the project folder
   --help
@@ -44,7 +45,7 @@ fn run() -> Result<(), String> {
     let known = ["--port", "--host", "--data", "--source"];
     let mut skip = false;
     for a in &args {
-        if !skip && !known.contains(&a.as_str()) && !["--set-password", "--no-login", "--no-open"].contains(&a.as_str()) {
+        if !skip && !known.contains(&a.as_str()) && !["--set-password", "--no-login", "--no-open", "--edit-files"].contains(&a.as_str()) {
             return Err(format!("unknown option {a}\n\n{HELP}"));
         }
         skip = !skip && known.contains(&a.as_str());
@@ -56,6 +57,7 @@ fn run() -> Result<(), String> {
         data: value("--data").map(PathBuf::from).unwrap_or_else(data_dir),
         source: value("--source").map(PathBuf::from),
         login: !flag("--no-login"),
+        edit: flag("--edit-files"),
     };
     if flag("--set-password") {
         println!("New password (at least 8 characters):");

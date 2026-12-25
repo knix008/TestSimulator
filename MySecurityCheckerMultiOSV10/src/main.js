@@ -8,6 +8,7 @@ import { installTooltips } from './ui/tooltip.js';
 import { installNumericControls } from './ui/numeric.js';
 import { installIconSelects } from './ui/selects.js';
 import { installColorDots } from './ui/formkit.js';
+import { installTextMenus } from './ui/textmenu.js';
 
 const store = globalThis.localStorage;
 const view = window.__MYSECCHECK_VIEW__ ?? new URLSearchParams(location.search).get('view');
@@ -27,10 +28,16 @@ installTooltips(document);
 installNumericControls(document);
 installIconSelects(document);
 installColorDots(document);
+// Cut, copy and paste under the right button of every text field (the code window has a menu of its own).
+if (view !== 'menu' && view !== 'code') installTextMenus();
 
 if (view === 'guide') {
   document.documentElement.classList.add('is-guide');
   import('./guidewindow.js');
+} else if (view === 'code') {
+  // The code of a finding, to read and edit.
+  document.documentElement.classList.add('is-guide');
+  import('./codewindow.js');
 } else if (view === 'menu') {
   // Menus in a transparent window of their own (Windows desktop), so they can reach past the app's window.
   import('./menuwindow.js');

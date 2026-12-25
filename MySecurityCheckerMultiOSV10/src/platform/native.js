@@ -167,6 +167,18 @@ export function openGuideWindow(kind, title) {
   win?.focus?.();
   return Promise.resolve(Boolean(win));
 }
+/** The code of a finding in a window of its own, one for each file. */
+const codeWindows = new Map();
+export function openCodeWindow(label, title, params) {
+  if (desktop) return invoke('open_code_window', { label, title, init: JSON.stringify(params) });
+  // A window that is open keeps what was typed in it.
+  const there = codeWindows.get(label);
+  if (there && !there.closed && there.__code) { there.focus(); there.__code.go(params); return Promise.resolve(there); }
+  const query = new URLSearchParams({ view: 'code', ...Object.fromEntries(Object.entries(params).filter(([, v]) => v)) });
+  const win = globalThis.open(`${location.pathname}?${query}`, label, 'popup,width=1120,height=760');
+  if (win) codeWindows.set(label, win);
+  return Promise.resolve(win);
+}
 export const quitApp = () => (desktop ? invoke('quit_app') : Promise.resolve(globalThis.close()));
 
 /** handler() → true when the window may close (asked before every close of the main window). */
@@ -184,6 +196,7 @@ export async function onCloseRequested(handler) {
   }
 }
 
+export const clipboardRead = () => (desktop ? invoke('clipboard_read') : navigator.clipboard.readText());
 export async function clipboardWrite(text, html) {
   if (html && globalThis.ClipboardItem && navigator.clipboard?.write) {
     try {

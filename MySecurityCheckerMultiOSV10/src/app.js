@@ -7,7 +7,7 @@ import { setLanguage, getLanguage, t, L } from './i18n.js';
 import { icon, missingIcons } from './icons.js';
 import { switchFlag } from './flags.js';
 import { applyFont, applyTheme, resolveTheme, nextThemeId } from './themes.js';
-import { loadSettings, storeSettings, ANIMATIONS, MODULES } from './domain/settings.js';
+import { loadSettings, storeSettings, ANIMATIONS, MODULES, PANEL_MIN } from './domain/settings.js';
 import { alertDialog, confirmDialog, dialogOpen, formDialog } from './ui/dialog.js';
 import { escapeHtml as e, keyLabel } from './ui/dom.js';
 import { showMenu, menuKey, menuOpen } from './ui/menu.js';
@@ -26,8 +26,9 @@ import { chooseTarget, chosenTarget, forgetTargets, draw as drawLeft, drawProgre
 import { ask } from './sec/details.js';
 import * as act from './sec/actions.js';
 import * as proj from './sec/project.js';
-import { drawProgress, mountPanels, panelHtml, refreshPanels, rightShown, selectionChanged as panelSelection, showRight, toggleRight, note as logNote, layout as layoutPanels } from './sidepanels.js';
+import { drawProgress, mountPanels, panelHtml, refreshPanels, rightShown, selectionChanged as panelSelection, showRight, toggleRight, note as logNote, layout as layoutPanels, searchPanel } from './sidepanels.js';
 import { installContextMenus } from './contextmenus.js';
+import { showHeads } from './ui/columns.js';
 import * as native from './platform/native.js';
 
 const VERSION = globalThis.__MYSECCHECK_BUILD__?.version ?? '1.0.0';
@@ -36,7 +37,8 @@ const root = document.querySelector('#app');
 const store = globalThis.localStorage;
 const { desktop } = native;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-const state = { settings: loadSettings(store), showStart: true, transitioning: false, maximized: false, notice: null, undo: [], redo: [], minWidth: 0 };
+// Every start shows the side panels at their smallest width; a width dragged later is good until the end.
+const state = { settings: { ...loadSettings(store), leftWidth: PANEL_MIN, rightWidth: PANEL_MIN }, showStart: true, transitioning: false, maximized: false, notice: null, undo: [], redo: [], minWidth: 0 };
 const views = {};
 const s = () => state.settings;
 const view = () => views[s().module];
@@ -52,6 +54,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   storeSettings(store, state.settings);
   const changed = (...keys) => keys.some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(before[k]));
   if (changed('language')) { setLanguage(s().language); native.setBackendLanguage(s().language); api('saveSettings', { settings: { language: s().language } }).catch(() => {}); }
+  if (changed('headAlign')) showHeads();
   if (changed('theme', 'customTheme')) applyTheme(resolveTheme(s().theme, prefersDark(), s().customTheme));
   if (changed('fontFamily', 'fontSize', 'fontWeight', 'fontStyle')) applyFont(s());
   if (changed('language')) { rebuild(); return; }
@@ -201,8 +204,9 @@ const commands = {
   undo: cmd('undo', () => L('실행 취소', 'Undo'), step('undo', 'redo', 'undo'), { key: 'Ctrl+Z', enabled: () => state.undo.length > 0 }),
   redo: cmd('redo', () => L('다시 실행', 'Redo'), step('redo', 'undo', 'redo'), { key: 'Ctrl+Y', enabled: () => state.redo.length > 0 }),
   selectAll: cmd('selectAll', () => L('모두 선택', 'Select all'), () => views.results.selectAll(), { key: 'Ctrl+A', enabled: inResults }),
-  search: cmd('search', () => L('찾기', 'Search'), async () => { if (state.showStart) await showMain(); const box = root.querySelector('#search-input'); box.focus(); box.select(); }, { key: 'Ctrl+F' }),
+  search: cmd('search', () => L('찾기', 'Search'), async () => { if (searchPanel()) return; if (state.showStart) await showMain(); const box = root.querySelector('#search-input'); box.focus(); box.select(); }, { key: 'Ctrl+F' }),
   details: cmd('eye', () => L('새 창에서 자세히…', 'Details in a window…'), () => openDialogKind('finding', { id: picked()[0].id, scan: ctx.data.scan.id }), { key: 'Ctrl+I', enabled: one }),
+  openCode: cmd('source', () => L('코드 열기', 'Open the code'), () => act.openCode({ finding: picked()[0].id }), { key: 'Ctrl+Shift+O', enabled: () => one() && act.hasCode(picked()[0]) }),
   markOpen: mark('open', 'dot', () => L('미확인으로', 'Mark as open'), 'Alt+1'),
   markConfirmed: mark('confirmed', 'flag', () => L('확인됨으로', 'Mark as confirmed'), 'Alt+2'),
   markFalse: mark('false', 'shieldBad', () => L('오탐으로', 'Mark as a false alarm'), 'Alt+3'),
@@ -248,7 +252,7 @@ const run = (id, ...args) => { if (commands[id] && enabled(id)) return commands[
 const MENUS = () => ({
   file: ['file', L('파일', 'File'), ['newProject', 'openProject', 'recentProjects', null, 'saveProject', 'saveProjectAs', 'versions', 'revertProject', null, 'projectSettings', null, 'report', 'print', null, ...(desktop ? ['exit'] : ['signOut'])]],
   edit: ['edit', L('편집', 'Edit'), ['undo', 'redo', null, 'selectAll', 'search', null, 'markOpen', 'markConfirmed', 'markFalse', 'markAccepted', 'markFixed', 'note']],
-  view: ['eye', L('보기', 'View'), [...MODULES, null, 'details', null, 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']],
+  view: ['eye', L('보기', 'View'), [...MODULES, null, 'openCode', 'details', null, 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']],
   scan: ['scan', L('검사', 'Check'), ['newTarget', 'targetSettings', 'projectRules', null, 'scan', 'scanHost', 'scanAll', 'stop', null, 'compare', 'deleteScan']],
   ai: ['ai', 'AI', ['aiMenu', null, 'aiExplain', 'aiWeigh', 'aiSummary', null, 'aiSettings']],
   tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'nvdKey', null, 'theme', 'language', 'settings']],
@@ -258,7 +262,7 @@ const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: comma
 const shortcutGroups = () => {
   const groups = Object.values(MENUS()).map(([glyph, name, ids]) => ({ name, icon: glyph, rows: ids.filter((id) => id && commands[id].key).map((id) => [commands[id].icon, label(id).replace(/…$/, ''), commands[id].key]) })).filter((g) => g.rows.length);
   groups.find((g) => g.icon === 'eye')?.rows.unshift([commands.home.icon, label('home'), commands.home.key]);
-  groups.push({ name: L('발견 항목 목록', 'List of findings'), icon: 'list', rows: [['chevronDown', L('다음 / 이전', 'Next / previous'), '↑ ↓'], ['eye', L('자세히 보기', 'Details'), 'Enter'], ['selectAll', L('여러 개 고르기', 'Choose several'), 'Shift+↑ ↓']] });
+  groups.push({ name: L('발견 항목 목록', 'List of findings'), icon: 'list', rows: [['chevronDown', L('다음 / 이전', 'Next / previous'), '↑ ↓'], ['source', L('코드 열기 (코드가 없으면 자세히)', 'Open the code, or the details'), 'Enter'], ['selectAll', L('여러 개 고르기', 'Choose several'), 'Shift+↑ ↓']] });
   return groups;
 };
 
@@ -340,7 +344,7 @@ function openMenubarMenu(name) {
   root.querySelectorAll('.menubar-item.open').forEach((el) => el.classList.remove('open'));
   button.classList.add('open');
 }
-const PLACEHOLDERS = () => ({ dashboard: L('발견 항목 찾기', 'Search findings'), results: L('발견 항목 찾기', 'Search findings'), compliance: L('항목 찾기', 'Search requirements'), assets: L('자산 찾기', 'Search assets'), rules: L('규칙 찾기', 'Search rules'), data: L('발견 항목 찾기', 'Search findings') });
+const PLACEHOLDERS = () => ({ dashboard: L('발견 항목 찾기', 'Search findings'), results: L('발견 항목 찾기', 'Search findings'), compliance: L('항목 찾기', 'Search requirements'), assets: L('자산 찾기', 'Search assets'), rules: L('규칙 찾기', 'Search rules'), data: L('자료 찾기', 'Search data sets') });
 const toolbarHtml = (module) => `<div class="toolbar-inner"><div class="toolbar-left">${TOOLBAR.map((group) => `<div class="tool-group">${group.map((id) => toolButton(id)).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
   <div class="toolbar-search">${icon('search')}<input type="search" id="search-input" placeholder="${PLACEHOLDERS()[module]}" aria-label="${L('찾기', 'Search')} (${keyLabel('Ctrl+F')})" spellcheck="false" autocomplete="off"/></div>
   <div class="toolbar-right tool-group">${aiPickHtml()}<span class="tool-sep" aria-hidden="true"></span>${TOOLBAR_RIGHT.map((id) => (id === 'themeSplit' ? `<span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${e(tipOf('themeMenu'))}" aria-label="${e(label('themeMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>` : toolButton(id))).join('')}</div></div>`;
@@ -547,8 +551,12 @@ function onKey(event) {
   event.preventDefault();
   run(hit[0]);
 }
+/** The code windows that are open: label → { name, dirty }. */
+const codeWindows = new Map();
 async function requestExit(all = false) {
   if (!all && desktop && s().closeToTray) { await native.hideMain(); return; }
+  const edited = [...codeWindows].filter(([, w]) => w.dirty);
+  if (edited.length && await confirmDialog({ title: L('끝내기', 'Exit'), icon: 'exit', message: L('코드 창에 저장하지 않은 수정이 있습니다. 버리고 끝낼까요?', 'A code window has changes that are not saved. Throw them away and exit?'), detail: edited.map(([, w]) => w.name).join('\n'), yes: L('버리고 끝내기', 'Throw away and exit'), danger: true }) !== 'yes') { await native.openCodeWindow(edited[0][0], '', {}); return; }
   const n = ctx.state.scans.filter((x) => x.state === 'running').length;
   if (desktop && n && await confirmDialog({ title: L('끝내기', 'Exit'), message: L(`검사 ${n}개가 진행 중입니다. 끝낼까요?`, `${n} check(s) are still running. Exit anyway?`), detail: L('진행 중인 검사는 중단됩니다.', 'They are stopped.'), yes: L('끝내기', 'Exit'), danger: true, icon: 'exit' }) !== 'yes') return;
   // Nothing is lost by leaving: the work is there again at the next start.
@@ -620,6 +628,7 @@ async function boot() {
     selectionChanged: () => { renderToolbarState(); renderStatus(); panelSelection(); },
     clearSearch: () => { const box = root.querySelector('#search-input'); if (box) box.value = ''; },
   });
+  showHeads();
   setLanguage(s().language);
   native.setBackendLanguage(s().language);
   await loadState().catch((error) => { console.warn(error); state.bootError = error; });
@@ -633,7 +642,8 @@ async function boot() {
   if (desktop) {
     state.maximized = await native.isMaximized();
     native.onCloseRequested(() => requestExit().then(() => false));
-    const allowed = { updateSettings, notify, run, reload, judge: attempt(act.judge) };
+    const codeState = ({ label, name, dirty }) => { if (name) codeWindows.set(label, { name, dirty }); else codeWindows.delete(label); };
+    const allowed = { updateSettings, notify, run, reload, judge: attempt(act.judge), codeState, scanTarget };
     native.listenHere('app-call', ({ method, args } = {}) => allowed[method]?.(...(args ?? [])));
     native.onOpenArgs(openArgs);
   } else if (globalThis.Notification?.permission === 'default') document.addEventListener('click', () => { if (ctx.state.scans.length) Notification.requestPermission().catch(() => {}); }, { once: true });
@@ -648,8 +658,11 @@ async function boot() {
   globalThis.__mysecuritycheckerBooted = true;
 }
 
+/** Asked by a code window: check the target of its file again. */
+const scanTarget = attempt(async (id) => { if (state.showStart) await showMain(); await act.startScan(targetOf(id)); });
+
 // Tests drive the app through this.
-globalThis.__mysecuritychecker = { state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
+globalThis.__mysecuritychecker = { scanTarget, state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
 
 boot().catch((error) => {
   console.error(error);

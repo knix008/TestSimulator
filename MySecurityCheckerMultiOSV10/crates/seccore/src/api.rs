@@ -137,6 +137,9 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             let passed: Vec<Value> = looked.iter().filter(|r| !bad.contains(r.as_str())).filter_map(|r| catalog::rule(r)).map(|r| json!({ "rule": r.id, "title": bare(&r.title[usize::from(en)]), "cwe": r.cwe })).collect();
             json!({ "scan": row, "findings": list.iter().map(|f| report::full(f, en)).collect::<Vec<_>>(), "assets": assets, "passed": passed })
         }
+        // The file a finding is about, and that file written back after an edit.
+        "codeRead" => crate::code::read(e, a, english(e, a))?,
+        "codeSave" => crate::code::save(e, a)?,
         "deleteScans" => {
             for id in numbers(a, "ids") {
                 if e.jobs().contains_key(&id) { return err("already-running", id) }

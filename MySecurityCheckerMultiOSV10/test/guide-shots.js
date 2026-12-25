@@ -86,7 +86,7 @@ async function dialog(kind, params, prepare = async () => {}) {
   document.activeElement?.blur();
   return around($$('.dialog').pop());
 }
-function closeAll() { for (const b of $$('.dialog .dialog-close').reverse()) b.click(); }
+function closeAll() { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); for (const b of $$('.dialog .dialog-close').reverse()) b.click(); }
 const fill = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const tab = (id) => async (box) => { $(`[data-settings-tab="${id}"]`, box).click(); await sleep(500); };
 const choose = async (word) => {
@@ -99,6 +99,7 @@ const choose = async (word) => {
 
 const scenes = [
   ['start', async () => { await sample('dashboard'); await app.showStartPage(); await until(() => $$('#start-page [data-card]').length >= 5 && !app.transitionRunning(), 'the cards'); await sleep(600); return null; }],
+  ['start-menu', async () => { const x = $('#start-page [data-start="open-sample"]'); x.scrollIntoView({ block: 'center' }); await sleep(200); const r = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 30 })); await until(() => $('.popup-menu'), 'the menu'); await sleep(200); return null; }],
   ['project-new', async () => { await sample('dashboard'); return dialog('project', { isNew: true }, async (box) => { fill($('[data-f="name"]', box), projectName()); fill($('[data-f="description"]', box), L('온라인 쇼핑몰의 소스와 웹 사이트를 분기마다 점검합니다.', 'The shop’s code and web site, checked every quarter.')); await sleep(500); $('[data-f="file"]', box).value = `${globalThis.__work}/${projectName()}.msec`; }); }],
   ['project-rules', () => dialog('project', { isNew: true, tab: 'rules' }, async (box) => { (await until(() => $('[data-group="web"]', box), 'the rules')).click(); await sleep(200); for (const c of $$('[data-rule-on]', box).slice(3, 5)) c.click(); })],
   ['project-versions', () => dialog('versions', {}, async (box) => { (await until(() => $('[data-at]', box), 'a version')).click(); })],
@@ -169,13 +170,24 @@ const scenes = [
     await sample('dashboard'); const { scanId } = await api('import', { id: made.id, name: L('모의해킹-결과.csv', 'penetration-test.csv'), text: L('취약점명,위험도,위치,설명,대응 방안,CWE\n관리자 화면에 추가 인증이 없음,상,https://shop.example.com/admin,"비밀번호만으로 관리자 화면에 들어갈 수 있었습니다.","일회용 번호 같은 추가 인증을 쓰세요.",CWE-308\n주문 번호를 바꾸면 다른 사람의 주문이 보임,심각,https://shop.example.com/orders/7,"주문 번호를 하나 올리자 다른 손님의 이름과 주소가 보였습니다.","주문의 주인이 맞는지 서버에서 확인하세요.",CWE-639\n', 'title,severity,location,description,remediation,cwe\nNo second factor on the admin page,high,https://shop.example.com/admin,"The password alone opens the admin page.","Ask for a one-time code as well.",CWE-308\nAnother customer’s order opens by its number,critical,https://shop.example.com/orders/7,"The next order number showed the name and address of another customer.","Check on the server that the order belongs to the user.",CWE-639\n') });
     await ctx.reload(); await ctx.openScan(scanId); await app.showModule('results'); await choose('import'); return null;
   }],
-  ['samples', async () => { await api('deleteScans', { ids: ctx.state.scans.filter((x) => x.targetId === made?.id && ![made.old, made.now].includes(x.id)).map((x) => x.id) }); await ctx.openScan(made.now); await app.showStartPage(); const card = await until(() => $('#start-page [data-card="samples"]'), 'the card'); await until(() => !app.transitionRunning(), 'the page stands'); card.scrollIntoView({ block: 'center' }); await sleep(400); return around(card, 8); }],
+  ['samples', async () => { await api('deleteScans', { ids: ctx.state.scans.filter((x) => x.targetId === made?.id && ![made.old, made.now].includes(x.id)).map((x) => x.id) }); await ctx.openScan(made.now); await app.showStartPage(); const card = () => $('#start-page [data-card="samples"]'); await until(() => card()?.getClientRects().length && !app.transitionRunning(), 'the page stands'); await sleep(600); card().scrollIntoView({ block: 'center' }); await sleep(400); return around(card(), 8); }],
   ['dark', async () => { app.updateSettings({ theme: 'dark' }); await sample('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); return null; }],
   ['traffic', async () => {
     const t = await api('sampleOpen', { id: 'traffic', language: ctx.settings().language, discard: true });
     const { scanId } = await api('start', { id: t.id });
     await until(async () => (await api('scan', { id: scanId, language: ctx.settings().language })).scan.state !== 'running', 'the check ends');
     await ctx.reload(); await ctx.projectSwitched?.(); await ctx.openScan(scanId); await app.showModule('results'); await choose('traffic.password'); return null;
+  }],
+  // The last one: the code window is a page of its own, opened in place of this one (shots.rs `page`).
+  ['code', async () => {
+    const t = await api('saveTarget', { target: { name: 'Sample', kind: 'source', address: globalThis.__sampleApp, authorized: true, options: { history: false } } });
+    const scan = await check(t.id);
+    const { findings } = await api('scan', { id: scan, language: ctx.settings().language });
+    return {
+      page: `?view=code&scan=${scan}&finding=${findings.find((x) => /server\.js:/.test(x.location)).id}`,
+      ready: "globalThis.__code?.editor && document.querySelector('.code-line.pointed')",
+      then: "document.querySelector('.code-path').textContent = 'C:\\\\Projects\\\\my-shop\\\\src\\\\server.js'; await new Promise((r) => setTimeout(r, 300)); if (document.querySelector('.dialog')) throw new Error(document.querySelector('.dialog').textContent); return true;",
+    };
   }],
 ];
 

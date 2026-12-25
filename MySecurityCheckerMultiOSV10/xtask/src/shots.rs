@@ -41,9 +41,18 @@ fn capture(scenes: &str, out_root: &std::path::Path, only: &[String]) -> Result<
         for (i, scene) in names.iter().enumerate() {
             let name = scene[0].as_str().unwrap_or("scene");
             if !only.is_empty() && !only.iter().any(|o| o == name) { continue }
-            let clip = page.eval(&format!("return await __shots.run({i});")).with_context(|| format!("scene {name}"))?;
+            let mut clip = page.eval(&format!("return await __shots.run({i});")).with_context(|| format!("scene {name}"))?;
+            // A window of its own, opened in place of the program: nothing can follow it in this language.
+            if let Some(address) = clip["page"].as_str() {
+                page.send("Page.navigate", json!({ "url": format!("{}{address}", server.url) }))?;
+                page.wait_for(clip["ready"].as_str().context("no `ready`")?, 10_000)?;
+                page.eval(clip["then"].as_str().unwrap_or("return true;")).with_context(|| format!("scene {name}"))?;
+                clip = Value::Null;
+            }
             let mut params = json!({ "format": "png", "captureBeyondViewport": false });
             if clip.is_object() {
+                // What was measured had left the page: no picture is better than a wrong one.
+                if clip["width"].as_f64().unwrap_or(0.0) < 100.0 || clip["height"].as_f64().unwrap_or(0.0) < 100.0 { bail!("scene {name}: only {} to photograph", describe(&clip)) }
                 params["clip"] = json!({ "x": clip["x"], "y": clip["y"], "width": clip["width"], "height": clip["height"], "scale": clip.get("scale").cloned().unwrap_or(json!(1)) });
             }
             let shot = page.send("Page.captureScreenshot", params)?;

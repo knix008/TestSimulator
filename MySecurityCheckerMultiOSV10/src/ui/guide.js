@@ -3,7 +3,9 @@
 // the language (a flag that switches) and Print (the print window: printer, page setup, preview).
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { L, t } from '../i18n.js';
+import { closeMenu, showMenu } from './menu.js';
+import { clipboardWrite } from '../platform/native.js';
 import { markdownToHtml } from './markdown.js';
 import { flagOf } from '../flags.js';
 import { withGuideImages } from '../help.js';
@@ -95,6 +97,20 @@ export function showGuide(host, hooks) {
         if (href.startsWith('#')) doc.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
         else hooks.openLink(href);
       });
+      doc.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        const text = String(doc.getSelection() ?? '');
+        const at = frame.getBoundingClientRect();
+        showMenu([
+          { label: L('복사', 'Copy'), icon: 'copy', disabled: !text, run: () => clipboardWrite(text) },
+          { label: L('모두 선택', 'Select all'), icon: 'selectAll', run: () => { frame.contentWindow.focus(); doc.getSelection().selectAllChildren(doc.body); } },
+          { label: L('맨 위로', 'To the top'), icon: 'chevronUp', run: () => frame.contentWindow.scrollTo(0, 0) },
+          'sep',
+          { label: L('인쇄…', 'Print…'), icon: 'print', run: () => host.querySelector('[data-guide="print"]').click() },
+        ], { left: at.left + event.clientX, top: at.top + event.clientY });
+      });
+      // The menu is in the page around the frame, which does not hear of a press in here.
+      doc.addEventListener('pointerdown', closeMenu);
       doc.addEventListener('scroll', markCurrent, { passive: true });
       markCurrent();
     };

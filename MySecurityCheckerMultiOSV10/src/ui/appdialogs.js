@@ -14,6 +14,7 @@ import { appInfo, desktop } from '../platform/native.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
 import { openDialogKind } from '../dialogs/open.js';
+import { createFinder } from './textfind.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
@@ -44,6 +45,7 @@ function pane(tab, s) {
       row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어', '', 'ko'], ['en', 'English', '', 'en']])),
       row('statusBar', L('상태 표시줄', 'Status bar'), toggle('showStatusBar', s.showStatusBar)),
       row('density', L('목록 간격', 'List spacing'), select('density', s.density, [['normal', L('보통', 'Normal')], ['compact', L('촘촘하게', 'Compact')]])),
+      row('textAlignCenter', L('목록 머리글 맞춤', 'Heads of the lists'), select('headAlign', s.headAlign, [['left', L('왼쪽', 'Left'), 'textAlignLeft'], ['center', L('가운데', 'Middle'), 'textAlignCenter'], ['right', L('오른쪽', 'Right'), 'textAlignRight']])),
       ...(desktop ? [row('minus', L('닫으면 알림 영역에서 계속 실행', 'Keep running in the tray when closed'), toggle('closeToTray', s.closeToTray), L('예약한 자동 검사가 계속됩니다', 'Scheduled checks go on'))] : []),
       row('bell', L('검사가 끝나면 알리기', 'Tell me when a check ends'), coreToggle('notify', core.notify !== false)),
       row('trash', L('대상을 지울 때 묻기', 'Ask before deleting a target'), toggle('confirmDelete', s.confirmDelete)),
@@ -136,11 +138,22 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
   const app = { settings: () => ctx.settings(), updateSettings: (...a) => ctx.updateSettings(...a), notify: (...a) => ctx.notify(...a) };
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
+  let wanted = ''; let finder = null;
+  /** The words of a tab, also of those that draw themselves when they are opened. */
+  const wordsOf = (id, name) => {
+    const own = { ai: L('AI 연결 제공자 주소 API 키 모델 추가 로컬', 'AI connection provider address API key model add local'), rules: L('검사 규칙 켜기 끄기 종류', 'check rules on off kinds') }[id];
+    const box = document.createElement('template');
+    if (!own) box.innerHTML = paneFor(id);
+    return `${name} ${own ?? `${box.content.textContent} ${[...box.content.querySelectorAll('[title]')].map((x) => x.title).join(' ')}`}`.toLowerCase();
+  };
+  const hits = () => new Set(TABS().filter(([id, , name]) => !wanted || wordsOf(id, name).includes(wanted)).map(([id]) => id));
+  const markTabs = (box) => { const h = hits(); for (const b of box.querySelectorAll('[data-settings-tab]')) { b.classList.toggle('found', Boolean(wanted) && h.has(b.dataset.settingsTab)); b.classList.toggle('missed', !h.has(b.dataset.settingsTab)); } finder?.find(wanted, { keep: true }); };
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
     box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : tab === 'rules' ? '<div class="rules-pane"></div>' : paneFor(tab);
     if (tab === 'rules') rulesPane(box.querySelector('.rules-pane'));
     if (tab === 'ai') aiPane(box.querySelector('.ai-host'));
+    if (wanted) setTimeout(() => markTabs(box));
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
   const setCustom = (box, patch) => {
@@ -161,6 +174,23 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
     buttons: [{ id: 'reset', label: t('settings.reset'), icon: 'refresh', danger: true }, { id: 'close', label: t('action.close'), icon: 'check', primary: true }],
     onMount: (box) => {
       draw(box);
+      box.querySelector('.popup-foot').insertAdjacentHTML('afterbegin', `<label class="search-field settings-search">${icon('search')}<input type="search" placeholder="${L('설정 찾기', 'Find a setting')}" aria-label="${L('설정 찾기', 'Find a setting')}" spellcheck="false" autocomplete="off"/></label>`);
+      const field = box.querySelector('.settings-search input');
+      finder = createFinder(box.querySelector('.settings-pane'));
+      field.addEventListener('input', (event) => {
+        event.stopPropagation();
+        wanted = field.value.trim().toLowerCase();
+        const h = hits();
+        // The first tab that has it comes up by itself.
+        if (wanted && h.size && !h.has(tab)) { tab = [...h][0]; draw(box); }
+        markTabs(box);
+      });
+      field.addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape' && field.value) { event.preventDefault(); event.stopPropagation(); field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const list = [...hits()]; if (wanted && list.length) { tab = list[(list.indexOf(tab) + 1) % list.length]; draw(box); } }
+      });
+      box.addEventListener('keydown', (event) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); field.focus(); field.select(); } });
 
       box.addEventListener('click', (event) => {
         const button = event.target.closest('[data-settings-tab]');

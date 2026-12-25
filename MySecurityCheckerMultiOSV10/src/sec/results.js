@@ -5,8 +5,8 @@ import { icon } from '../icons.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { showMenu } from '../ui/menu.js';
 import { iconButton, optionsHtml } from '../ui/formkit.js';
-import { openDialogKind } from '../dialogs/open.js';
-import { SEVERITIES, closed, count, noteText, severityName, severityRank, scanState, standardsOf } from '../format.js';
+import { headHtml, wireColumns } from '../ui/columns.js';
+import { STATUSES, SEVERITIES, closed, count, noteText, severityName, severityRank, scanState, standardsOf } from '../format.js';
 import { severityMark, statusMark, none, command } from './parts.js';
 import * as act from './actions.js';
 
@@ -35,7 +35,10 @@ export function createResultsView(host) {
     const text = [f.title, f.location, f.rule, f.cwe, f.detail, f.evidence, f.note, ...(f.ids ?? []), ...standardsOf(f).flatMap(([id, codes]) => [id, ...codes])].join(' ').toLowerCase();
     return search.toLowerCase().split(/\s+/).every((w) => text.includes(w));
   };
-  const value = { severity: (f) => severityRank(f.severity) * 100 + (f.kev ? 50 : 0) + (f.score ?? 0), title: (f) => f.title, location: (f) => f.location, score: (f) => f.score ?? -1, cwe: (f) => Number(/\d+/.exec(f.cwe)?.[0] ?? 0), status: (f) => f.status };
+  const value = { severity: (f) => severityRank(f.severity) * 100 + (f.kev ? 50 : 0) + (f.score ?? 0), title: (f) => f.title, location: (f) => f.location, score: (f) => f.score ?? -1, cwe: (f) => Number(/\d+/.exec(f.cwe)?.[0] ?? 0), status: (f) => STATUSES.indexOf(f.status) };
+  // The worst first; words from A on.
+  const down = () => ['severity', 'score'].includes(s().sort) !== s().ascending;
+  const columns = wireColumns(body, { list: 'findings', rows: '.finding-row', first: { severity: 74, title: 260, location: 180, score: 58, cwe: 78, status: 96 }, onSort: (id) => { ctx.updateSettings(id === s().sort ? { ascending: !s().ascending } : { sort: id, ascending: false }, { quiet: true }); draw(); } });
   const chosen = () => rows.filter((f) => picked.includes(f.id));
 
   function drawBar() {
@@ -51,9 +54,7 @@ export function createResultsView(host) {
     const d = ctx.data;
     const list = (d?.findings ?? []).filter((f) => matches(f) && !off.has(f.severity));
     const of = value[s().sort] ?? value.severity;
-    // The worst first; words from A on.
-    const down = ['severity', 'score'].includes(s().sort) !== s().ascending;
-    list.sort((a, b) => { const x = of(a); const y = of(b); const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y)); return (down ? -c : c) || value.severity(b) - value.severity(a) || a.id - b.id; });
+    list.sort((a, b) => { const x = of(a); const y = of(b); const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y)); return (down() ? -c : c) || value.severity(b) - value.severity(a) || a.id - b.id; });
     rows = list;
     picked = picked.filter((id) => rows.some((f) => f.id === id));
     drawBar();
@@ -67,7 +68,7 @@ export function createResultsView(host) {
           : none('shield', d.scan.state === 'done' ? L('발견된 문제가 없습니다', 'No problems were found') : scanState(d.scan.state), L(`점검 규칙 ${count(d.passed.length)}개를 통과했습니다`, `${count(d.passed.length)} checks passed`));
       return;
     }
-    const head = `<div class="finding-head" role="presentation">${COLUMNS().map(([id, name]) => `<button type="button" data-sort="${id}" class="${s().sort === id ? 'on' : ''}">${e(name)}${s().sort === id ? icon(s().ascending ? 'chevronUp' : 'chevronDown', 'icon tiny') : ''}</button>`).join('')}</div>`;
+    const head = `<div class="finding-head" role="presentation">${COLUMNS().map(([id, name]) => headHtml(id, name, { sort: s().sort, down: down() }, { tag: 'div' })).join('')}</div>`;
     const cut = rows.slice(0, limit);
     let inner;
     if (s().grouping === 'none') inner = cut.map(line).join('');
@@ -77,10 +78,11 @@ export function createResultsView(host) {
       for (const f of cut) { const k = key(f); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
       inner = [...groups].map(([k, l]) => `<div class="finding-group" role="presentation">${severityMark(l.reduce((a, f) => (severityRank(f.severity) > severityRank(a) ? f.severity : a), 'info'), true)}<b class="ellipsis">${e(s().grouping === 'severity' ? severityName(k) : s().grouping === 'rule' ? (ctx.ruleTitle?.(k) ?? k) : k)}</b><small class="muted">${count(l.length)}</small></div>${l.map(line).join('')}`).join('');
     }
-    const top = body.scrollTop;
+    const [top, left] = [body.scrollTop, body.scrollLeft];
     body.innerHTML = `${head}${inner}${rows.length > cut.length ? `<button type="button" class="small-button more-rows" data-more>${icon('plus')}<span>${L(`${count(rows.length - cut.length)}개 더 보기`, `${count(rows.length - cut.length)} more`)}</span></button>` : ''}`;
     body.classList.toggle('compact', s().density === 'compact');
-    body.scrollTop = top;
+    columns.apply();
+    body.scrollTop = top; body.scrollLeft = left;
   }
   function mark(show = false) {
     for (const el of body.querySelectorAll('[data-finding]')) { const on = picked.includes(Number(el.dataset.finding)); el.classList.toggle('on', on); el.setAttribute('aria-selected', String(on)); }
@@ -97,8 +99,6 @@ export function createResultsView(host) {
     const t = event.target;
     const k = t.closest('[data-severity]')?.dataset.severity;
     if (k) { if (event.ctrlKey || event.metaKey) { off.clear(); for (const x of SEVERITIES) if (x !== k) off.add(x); } else if (off.has(k)) off.delete(k); else off.add(k); draw(); mark(); return; }
-    const sort = t.closest('[data-sort]')?.dataset.sort;
-    if (sort) { ctx.updateSettings(sort === s().sort ? { ascending: !s().ascending } : { sort, ascending: false }, { quiet: true }); draw(); return; }
     if (t.closest('[data-only-off]')) { only = null; draw(); mark(); return; }
     if (t.closest('[data-all]')) { view.clear(); return; }
     if (t.closest('[data-more]')) { limit += PAGE; draw(); return; }
@@ -108,13 +108,13 @@ export function createResultsView(host) {
     if (row) pick(Number(row.dataset.finding), { add: event.ctrlKey || event.metaKey, range: event.shiftKey });
   });
   bar.addEventListener('change', (event) => { const p = event.target.dataset.pick; if (p) { ctx.updateSettings({ [p]: event.target.value }, { quiet: true }); limit = PAGE; draw(); mark(); } });
-  body.addEventListener('dblclick', (event) => { const row = event.target.closest('[data-finding]'); if (row) openDialogKind('finding', { id: Number(row.dataset.finding), scan: ctx.data.scan.id }).catch(ctx.fail); });
+  body.addEventListener('dblclick', (event) => { const row = event.target.closest('[data-finding]'); if (row) act.openFound(rows.find((f) => f.id === Number(row.dataset.finding))).catch(ctx.fail); });
   body.addEventListener('keydown', (event) => {
     const shown = [...body.querySelectorAll('[data-finding]')].map((el) => Number(el.dataset.finding));
     const at = shown.indexOf(picked.at(-1));
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 12, PageUp: -12, Home: -1e6, End: 1e6 }[event.key];
     if (step && shown.length) { event.preventDefault(); pick(shown[Math.max(0, Math.min(shown.length - 1, at + step))], { range: event.shiftKey }); }
-    if (event.key === 'Enter' && picked.length) { event.preventDefault(); openDialogKind('finding', { id: picked.at(-1), scan: ctx.data.scan.id }).catch(ctx.fail); }
+    if (event.key === 'Enter' && picked.length) { event.preventDefault(); act.openFound(rows.find((f) => f.id === picked.at(-1))).catch(ctx.fail); }
   });
   host.addEventListener('contextmenu', (event) => {
     const row = event.target.closest('[data-finding]');

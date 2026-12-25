@@ -8,6 +8,7 @@ MySecurityChecker finds security problems in a computer, a network, a web site, 
 
 - **Projects:** one `.msec` file for the targets, their results, judgements, notes and the chosen rules and standards. Earlier versions are kept, and unsaved work survives a sudden end.
 - **Seven kinds of target:** this computer, a network, a web site, a folder with source code and its libraries, a database, a cloud account, and a container image.
+- **The code of a finding** opens in a window of its own at the right line, with an explanation, and can be repaired and saved there.
 - **A practice shop** with weaknesses put in on purpose. It opens on this computer only, for learning how to check a web site.
 - **618 rules**, each with an explanation, a remedy and the standards it touches, in Korean and English. Each project chooses which ones it uses; the settings say what new projects start with.
 - **20 examples** on the start page (and in `samples/`), one click each: every one says what must be found, and the tests hold it to that.

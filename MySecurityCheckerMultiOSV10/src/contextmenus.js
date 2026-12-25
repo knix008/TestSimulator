@@ -3,13 +3,15 @@
 // requirements, assets, rules and data sets bring their own menus (src/sec/*).
 import { ctx, attempt, targetOf, scanOf } from './context.js';
 import { L } from './i18n.js';
+import { clipboardWrite } from './platform/native.js';
+import { closed, severityName } from './format.js';
 import { showMenu } from './ui/menu.js';
 import { leftMenu } from './sec/left.js';
 import { panelMenu } from './sidepanels.js';
 import * as act from './sec/actions.js';
 
 /** Places where the browser's text menu is wanted, or whose own menu opens. */
-const OWN = 'input, textarea, [contenteditable="true"], .dialog, .menu-layer, .snackbar';
+const OWN = 'input:not([type="checkbox"]):not([type="range"]), textarea, [contenteditable="true"], .dialog, .menu-layer, .snackbar';
 
 /** app: { items(ids) → menu items of commands, module(), showStart(), settings(), start(element) } */
 export function installContextMenus(app) {
@@ -26,11 +28,19 @@ export function installContextMenus(app) {
     const scan = id === 'open-scan' && scanOf(Number(value));
     if (scan) return act.scanItems(scan);
     if (row) return act.targetItems(targetOf(Number(row.dataset.targetRow)));
+    if (id === 'recent-project' || target.closest('.start-row')?.querySelector('[data-start="recent-project"]')) {
+      const link = target.closest('.start-row').querySelector('[data-start="recent-project"]');
+      const file = link.dataset.value;
+      return [{ label: L('이 프로젝트 열기', 'Open this project'), icon: 'folderOpen', disabled: link.disabled, run: () => app.start(link) }, { label: L('파일 경로 복사', 'Copy the path of the file'), icon: 'copy', run: () => clipboardWrite(file) }, 'sep', { label: L('목록에서 지우기', 'Remove from the list'), icon: 'close', run: () => app.start({ dataset: { start: 'forget-project', value: file } }) }, 'sep', ...items(['newProject', 'openProject'])];
+    }
+    if (id === 'open-sample') return [{ label: L('이 예제 열기', 'Open this example'), icon: 'folderOpen', run: () => app.start(el) }, { label: L('이름과 설명 복사', 'Copy the name and description'), icon: 'copy', run: () => clipboardWrite(el.innerText.trim()) }, 'sep', ...items(['tutorial', 'userGuide'])];
     const choice = id === 'animation' || id === 'transition' ? [{ label: L('이것으로 쓰기', 'Use this one'), icon: 'check', checked: s[id] === value, run: () => app.start(el) }, 'sep'] : [];
     const own = {
       project: items(['newProject', 'openProject', 'recentProjects', null, 'saveProject', 'saveProjectAs', 'versions', null, 'projectSettings']),
+      actions: items(['newProject', 'openProject', null, 'userGuide', 'tutorial', 'shortcuts']),
+      samples: items(['samples', 'tutorial', 'userGuide']),
       state: items(['scanAll', 'results', 'compliance']),
-      targets: [...act.newTargetItems(), 'sep', ...items(['scanHost', 'scanAll'])],
+      targets: [...act.newTargetItems(), 'sep', ...items(['scanAll'])],
       background: [{ label: L('다른 배경으로', 'Another background'), icon: 'dice', run: press('shuffle') }, { label: s.backgroundKind === 'animated' ? L('배경 멈추기', 'Stop the background') : L('배경 움직이기', 'Move the background'), icon: s.backgroundKind === 'animated' ? 'pause' : 'play', run: press('still') }],
       transition: [{ label: L('미리 보기', 'Preview'), icon: 'play', run: press('transition-preview') }],
     }[card] ?? items(['newTarget', 'scanHost', null, 'dashboard', 'results', 'compliance']);
@@ -48,6 +58,13 @@ export function installContextMenus(app) {
     if (id) return act.scanItems(scanOf(Number(id)));
     const t = target.closest('[data-target]')?.dataset.target;
     if (t) return act.targetItems(targetOf(Number(t)));
+    const f = ctx.data?.findings.find((x) => x.id === Number(target.closest('[data-finding]')?.dataset.finding));
+    if (f) return [{ label: L('목록에서 보기', 'Show it in the list'), icon: 'list', run: () => ctx.openFinding(f.id) }, ...act.findingItems([f])];
+    const standard = target.closest('[data-standard]')?.dataset.standard;
+    if (standard) return [{ label: L('이 표준의 결과 보기', 'Show the results of this standard'), icon: 'standard', run: () => ctx.openStandard(standard) }, 'sep', ...items(['report', 'print'])];
+    const sev = target.closest('[data-severity-go], [data-severity]')?.dataset;
+    const level = sev?.severityGo ?? sev?.severity;
+    if (level && ctx.data) return [{ label: L(`${severityName(level)} 항목만 보기`, `Show only “${severityName(level)}”`), icon: 'filter', run: () => ctx.showFindings(severityName(level), ctx.data.findings.filter((x) => x.severity === level && !closed(x)).map((x) => x.id)) }, 'sep', ...items(['results', 'report'])];
     const s = app.settings();
     const list = app.module() === 'results' ? [...items(['selectAll']), { label: L('촘촘하게', 'Compact rows'), icon: 'density', checked: s.density === 'compact', run: () => ctx.updateSettings({ density: s.density === 'compact' ? 'normal' : 'compact' }) }, 'sep'] : [];
     return [...items(['scan', 'newTarget', null]), ...list, ...items(['report', 'print', 'compare', 'aiSummary'])];

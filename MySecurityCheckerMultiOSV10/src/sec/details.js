@@ -27,7 +27,7 @@ const lines = (text) => `<p>${e(text).replace(/\n/g, '<br>')}</p>`;
 export function detailsHtml(f) {
   const safe = (f.refs ?? []).filter((u) => /^https?:\/\//.test(u)).slice(0, 12);
   return `<article class="details" data-finding-id="${f.id}"><header>${severityMark(f.severity)}${f.score ? `<span class="badge" title="CVSS">CVSS ${f.score.toFixed(1)}</span>` : ''}<span class="badge" title="${L('얼마나 확실한지', 'How certain')}">${e(confidenceName(f.confidence))}</span>${f.kev ? `<span class="badge kev">${icon('flag')}${L('실제 악용 중', 'Exploited in the wild')}</span>` : ''}${f.epss ? `<span class="badge" title="${L('30일 안에 악용될 확률 (EPSS)', 'Chance of exploitation within 30 days (EPSS)')}">EPSS ${(f.epss * 100).toFixed(1)}%</span>` : ''}${f.source === 'ai' ? `<span class="badge">${icon('ai')}${L('AI가 찾음 — 확인 필요', 'Found by AI — verify')}</span>` : ''}</header>
-    <h3>${e(f.title)}</h3><div class="d-place">${icon('place')}<code>${e(f.location)}</code>${iconButton('copy-place', 'copy', L('위치 복사', 'Copy the location'))}</div>
+    <h3>${e(f.title)}</h3><div class="d-place">${icon('place')}<code>${e(f.location)}</code>${act.hasCode(f) ? iconButton('open-code', 'source', L('코드 열기', 'Open the code')) : ''}${iconButton('copy-place', 'copy', L('위치 복사', 'Copy the location'))}</div>
     <div class="d-status" role="radiogroup" aria-label="${L('상태', 'Status')}">${STATUSES.map((s) => `<button type="button" class="status-${s} ${f.status === s ? 'on' : ''}" data-status="${s}" role="radio" aria-checked="${f.status === s}" title="${e(statusName(s))}">${icon(STATUS_ICONS[s])}<span>${e(statusName(s))}</span></button>`).join('')}</div>
     ${f.note ? `<p class="answer-note">${e(f.note)}</p>` : ''}${textButton('note', 'notes', f.note ? L('메모 고치기…', 'Edit the note…') : L('메모 쓰기…', 'Write a note…'))}
     ${part('info', L('무슨 문제인가', 'What it means'), richHtml(f.detail))}
@@ -55,6 +55,7 @@ export function wireDetails(box, list) {
     if (status) { await act.judge(l, status); return; }
     const a = event.target.closest('[data-act]')?.dataset.act;
     if (a === 'note') await act.editNote(l);
+    if (a === 'open-code') await act.openCode({ finding: l[0].id });
     if (a === 'copy-place') { await clipboardWrite(l[0].location); ctx.notify('success', L('복사했습니다', 'Copied'), null, 2); }
     if (a === 'copy-evidence') { await clipboardWrite(l[0].evidence); ctx.notify('success', L('복사했습니다', 'Copied'), null, 2); }
   }));

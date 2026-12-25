@@ -100,7 +100,30 @@ The files of the examples are made only in the program's data folder. Every valu
 | Rules | Ctrl+5 | Every rule the program checks |
 | Vulnerability data | Ctrl+6 | How public vulnerabilities are looked up, and the downloaded data |
 
-The panel buttons in the toolbar fold and unfold the left, bottom and right panels. Drag the line between two panels to change their width.
+The panel buttons in the toolbar fold and unfold the left, bottom and right panels. Drag the line between two panels to change their width. The left and right panels have the same smallest width, and the program always starts with it.
+
+### Working with lists
+
+The table of targets on the Overview, Findings, Standards, Assets, Rules, Vulnerability data and the history in the bottom panel all work the same way.
+
+- **Sorting**: click the name of a column. Click again to turn the order around. An arrow marks the sorted column.
+- **Width of a column**: drag the line at the right of its name. Double-click the line to fit the column to its content. The widths are kept for the next start.
+- **Menu of a column's name** (right mouse button): fit every column, or go back to the default widths. The names can stand at the left, in the middle or at the right. They start in the middle.
+
+### Searching
+
+- **The field in the toolbar** (Ctrl+F) searches the list of the present screen.
+- **The bottom panel** has a field for each of its tabs: Progress, History and Activity. Each tab remembers its own words.
+- **The right panel** shows a field when you press the magnifying glass. The places are coloured; Enter and Shift+Enter go to the next and the previous one.
+- **Settings** has a field at the lower left. It opens the tab with that setting and marks it. When several tabs have it, Enter goes to the next.
+
+Click in the bottom or right panel and press Ctrl+F to go to the field of that panel.
+
+### The menu of the right button
+
+Press the right mouse button anywhere to see the commands that fit the place. On the start page, the empty part, the cards, the examples, recent projects and targets each have their own. In a text field you get cut, copy, paste and select all.
+
+![A menu on the start page](images/en/start-menu.png)
 
 ## Adding a target and checking it
 
@@ -279,11 +302,11 @@ A change counts from the next check on. Results you already have stay as they ar
 ![The Findings screen](images/en/findings.png)
 
 - The severity buttons on top show or hide critical, high, medium, low and info.
-- Click a column's name to sort. Group by severity, kind or location.
+- Click a column's name to sort ([Working with lists](#working-with-lists)). Group by severity, kind or location.
 - Search (Ctrl+F) also finds locations, CWE and CVE numbers, and the numbers of requirements (`A05:2025`).
 - When you see a line about things this check did not cover, open it. It says what was left out because of missing rights or a failed connection.
 
-Choose a finding to see it in full in the right panel. Double-click it to open it in a window of its own.
+Choose a finding to see it in full in the right panel. Double-click a finding in source code to open the [code window](#reading-and-repairing-the-code). A finding without code (a web site, a computer, a database and so on) opens in full in a window of its own. Ctrl+I does that for findings in code too.
 
 ![A finding in full](images/en/finding-details.png)
 
@@ -300,6 +323,19 @@ For a vulnerable version, two more things decide how certain it is:
 
 - **Where the code uses it**: the program looks for the place in your JavaScript, Python or other source that loads the library, and shows it. When there is none, the finding is only **Possible**. The library may still be used through another one, so update it anyway.
 - **Judged by the version alone**: when a service was installed from a distribution such as Ubuntu or Debian, the finding is only **Possible**. Distributions often repair a fault without changing the version number.
+
+### Reading and repairing the code
+
+![The code window](images/en/code.png)
+
+Double-click a finding in source code, press Enter in the list, or choose **Open the code** (Ctrl+Shift+O). The file opens in a window of its own with the line pointed out. For a vulnerable library it is the line that names the version (in `requirements.txt`, `package-lock.json` and so on). A double click on a library on the Assets screen opens the same line.
+
+- **Marks**: a line with a problem has the colour of its severity. Press the dot beside its number, or choose it in the list on the right, to read what is wrong and how to repair it. F8 and Shift+F8 go to the next and the previous one.
+- **Editing**: change the text and save it with Ctrl+S. Undo (Ctrl+Z), find (Ctrl+F) and go to a line (Ctrl+G) work as usual. The marks move along when lines are added or removed.
+- **Saving**: only the lines you changed are written anew. The others keep their line endings and encoding (UTF-8 or EUC-KR). If another program has changed the file since you opened it, you are asked before it is overwritten. You are also asked when you close the window or leave the program without saving.
+- **Checking again**: press **Check this target again** in the tool row to see whether the problem is gone.
+
+Only text files of up to 8 MB inside the checked folder open. Findings in the old versions of a repository and in network recordings have no file to open and are shown in full instead. If the file has changed since the check, the window looks for the line shown as evidence, and otherwise goes to the original line number.
 
 ### Status and note
 
@@ -348,7 +384,7 @@ Requirements about documents, organization or access to buildings are only liste
 
 ![The Assets screen](images/en/assets.png)
 
-**Assets** lists what was found on the way: languages and library versions for a source folder, devices and open services for a network. The menu under the right mouse button leads to the findings about each one.
+**Assets** lists what was found on the way: languages and library versions for a source folder, devices and open services for a network. Double-click a library of a source folder to open the line that names it in the code window. The menu under the right mouse button leads to the findings about each one.
 
 ![The Rules screen](images/en/rules.png)
 
@@ -463,7 +499,7 @@ Open Tools › **Settings** (Ctrl+,). Changes apply at once.
 
 ![Settings for checks](images/en/settings-checks.png)
 
-- **General**: language, status bar, list spacing, notifications
+- **General**: language, status bar, list spacing, where the names of columns stand, notifications
 - **Checks**: how vulnerabilities are looked up, checks at the same time, results to keep, saving the project after a check
 - **Rules**: the rules and standards of this project and of new projects
 - **AI**: AI connections
@@ -478,6 +514,8 @@ Open Tools › **Settings** (Ctrl+,). Changes apply at once.
 
 - By default it can be reached from this computer only (`http://127.0.0.1:8420`).
 - To use it from other computers, start it with `--host 0.0.0.0` and put an HTTPS proxy in front of it.
+- When other computers can reach it, the code window only shows files. Start it with `--edit-files` to allow changes.
+- The code window opens as a new browser window. If it does not, allow pop-ups for this address.
 - A check of **This computer** looks at the computer the web version runs on, not the one with the browser.
 - If you forget the password, stop the web version and set a new one with `--set-password`.
 
@@ -563,5 +601,7 @@ Help › **Keyboard shortcuts** shows the whole list. These are the most useful:
 | Ctrl+M | Status and note |
 | Ctrl+D | Compare with the earlier check |
 | Ctrl+I | Details in a window |
+| Enter / Ctrl+Shift+O | Open the code of the chosen finding |
+| F8 / Shift+F8 | Next / previous finding in the code window |
 | Ctrl+E / Ctrl+P | Save a report / print |
 | F1 | User's guide |

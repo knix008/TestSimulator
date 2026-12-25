@@ -106,13 +106,15 @@ check('shell › contents and buttons of the three panels stand on common lines'
       line(`${l}: the last buttons`, middle('#left-pane .pane-title [data-act="collapse"]'), middle('#left-pane .target-row > .tool-button:last-child'));
       line(`${l}: the scores`, middle('#left-pane .pane-title [data-act="add"]'), middle('#left-pane .target-row > .score'));
       for (const s of ['critical', 'high', 'medium', 'low']) if (left(`#left-pane .sev-${s}`).length) line(`${l}: ${s}`, left(`#left-pane .sev-${s}`));
-      for (const q of ['#left-pane .pane-title', '#left-pane .project-line', '#left-pane .target-row', '#left-pane .scan-row']) level(q);
+      for (const q of ['#left-pane .pane-title', '#left-pane .project-line', '#left-pane .target-row']) level(q);
+      line(`${l}: the results below their dates`, text('#left-pane .scan-row > .grow'), left('#left-pane .scan-row .sev-critical'));
       click(rows()[0]); app.updateSettings({ rightTab: 'details' }); await until(() => $('#side-pane .codes'), 'the details'); await sleep(200);
       line(`${r}: the pictures`, left('#side-pane .panel-head > .icon'), left('#side-pane .d-place > .icon'), left('#side-pane .d-part > h4 > .icon'), left('#side-pane .d-status'), left('#side-pane .details > .small-button'), left('#side-pane .codes > b'));
       line(`${r}: the words`, text('#side-pane .panel-head > b'), text('#side-pane .details .sev > span'), text('#side-pane .d-place > code'), text('#side-pane .d-part > h4 > span'));
-      line(`${r}: the right edge`, right('#side-pane .d-place > .tool-button'), right('#side-pane .d-part > h4 > .tool-button'), right('#side-pane .d-status'), right('#side-pane pre'));
+      line(`${r}: the words of the states`, text("#side-pane .d-status span"));
+      line(`${r}: the right edge`, right('#side-pane .d-place > .tool-button:last-child'), right('#side-pane .d-part > h4 > .tool-button'), right('#side-pane .d-status'), right('#side-pane pre'));
       line(`${r}: the numbers of the standards`, left('#side-pane .codes > span'));
-      for (const q of ['#side-pane .panel-head', '#side-pane .details > header', '#side-pane .d-place', '#side-pane .d-part > h4', '#side-pane .d-status']) level(q);
+      for (const q of ['#side-pane .panel-head', '#side-pane .details > header', '#side-pane .d-place', '#side-pane .d-part > h4']) level(q);
       line(`${r}: the buttons at the edge`, middle('#side-pane .side-rail > button')); line(`${l}: the buttons at the edge`, middle('#rail > button'));
       for (const t of ['history', 'log']) {
         $(`#bottom-pane [data-tab="${t}"]`).click(); await until(() => $(t === 'log' ? '#bottom-pane .log-line' : '#bottom-pane .history-table tbody tr'), t); await sleep(80);
@@ -120,14 +122,29 @@ check('shell › contents and buttons of the three panels stand on common lines'
         const body = $('#bottom-pane .panel-body'); yes(body.scrollWidth <= body.clientWidth + 1, `${b}: ${t} is cut`);
         const first = [left('#bottom-pane .pane-tab:first-child > .icon'), text('#bottom-pane .pane-tab:first-child > span')];
         if (t === 'log') { line(`${b}: the log's pictures`, first[0], left('#bottom-pane .log-line > .icon')); line(`${b}: the times`, first[1], left('#bottom-pane .log-line > time')); line(`${b}: the log's words`, left('#bottom-pane .log-line > span')); continue; }
-        line(`${b}: the pictures`, first[0], text('#bottom-pane .history-table th:first-child'), left('#bottom-pane .history-table td:first-child > .icon'));
+        line(`${b}: the pictures`, first[0], left('#bottom-pane .history-table td:first-child > .icon'));
         line(`${b}: the names`, first[1], text('#bottom-pane .history-table td:first-child > b'));
         line(`${b}: the last buttons`, middle('#bottom-pane [data-act="fold-bottom"]'), middle('#bottom-pane .acts > .tool-button:last-child'));
-        const heads = $$('#bottom-pane .history-table th').map((x) => (x.textContent && x.getClientRects().length ? words(x).left : null));
-        for (const row of $$('#bottom-pane .history-table tbody tr')) [...row.children].forEach((c, i) => { if (heads[i] === null || !c.textContent || !c.getClientRects().length) return; const at = c.firstElementChild ? c.firstElementChild.getBoundingClientRect().left : words(c).left; if (Math.abs(at - heads[i]) > 1.5) off.push(`${b}: column ${i + 1} begins at ${at.toFixed(1)}, its title at ${heads[i].toFixed(1)}`); });
+        // The cells of a column begin below each other, inside their column.
+        const starts = $$('#bottom-pane .history-table th').map((x) => (x.textContent && x.getClientRects().length ? x.getBoundingClientRect() : null)); const first1 = [];
+        for (const row of $$('#bottom-pane .history-table tbody tr')) [...row.children].forEach((c, i) => { if (!starts[i] || !c.textContent || !c.getClientRects().length) return; const at = c.firstElementChild ? c.firstElementChild.getBoundingClientRect().left : words(c).left; first1[i] ??= at; if (Math.abs(at - first1[i]) > 1.5 || at < starts[i].left || at > starts[i].right) off.push(`${b}: column ${i + 1} begins at ${at.toFixed(1)}, another at ${first1[i].toFixed(1)}`); });
       }
     }
     yes(!off.length, off.join('; '));
+  } finally { app.updateSettings({ language: was }); }
+});
+check('shell › both side panels are dragged to the same smallest width, and nothing is cut there', async () => {
+  await sample(); app.updateSettings({ leftOpen: true, rightOpen: true, rightTab: 'details' }); const was = ctx.settings().language;
+  const drag = (el, by) => { const r = el.getBoundingClientRect(); const x = r.left + 2; const at = (type, to, on) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: to, clientY: r.top + 90 })); at('pointerdown', x, el); at('pointermove', x + by, window); at('pointerup', x + by, window); };
+  const wide = () => [$('#left-pane'), $('#side-pane .side-main')].map((x) => Math.round(x.getBoundingClientRect().width));
+  drag($('.left-split'), 60); drag($('#side-pane .split'), -60); await until(() => { const [l, r] = wide(); return l === r && l > 200; }, 'wider');
+  drag($('.left-split'), -900); drag($('#side-pane .split'), 900); await until(() => wide().every((w) => w === 200), 'the smallest width');
+  try {
+    for (const language of ['en', 'ko']) {
+      app.updateSettings({ language }); await sleep(250); click(rows()[0]); await until(() => $('#side-pane .d-status'), 'the details'); await sleep(150);
+      const cut = $$('#left-pane .counts > *, #left-pane .scan-row > .grow, #side-pane .d-status span, #side-pane .d-part > h4 > *, #side-pane .panel-head > *').filter((x) => { const r = x.getBoundingClientRect(); const box = x.closest('.scan-row, .d-status, .d-part, .panel-head').getBoundingClientRect(); return r.width && (r.right > box.right + 1 || (x instanceof HTMLElement && x.scrollWidth > x.clientWidth + 1)); });
+      same(cut.map((x) => x.textContent || x.outerHTML.slice(0, 60)), [], `${language}: cut`);
+    }
   } finally { app.updateSettings({ language: was }); }
 });
 check('shell › the bottom panel shows its three tabs', async () => { await sample(); for (const tab of ['history', 'log', 'progress']) { $(`#bottom-pane [data-tab="${tab}"]`).click(); await until(() => $('#bottom-pane .pane-tab.on')?.dataset.tab === tab, tab); } });
@@ -173,6 +190,126 @@ check('findings › a judgement carries over to the next check, and the two are 
 });
 check('findings › the menu under the right button', async () => { await sample(); menuAt(rows()[1]); await until(() => $$('.finding-row.on').length === 1 && (desktop || $('.menu, .context-menu, [role="menu"]')), 'the menu'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(80); }, { web: true });
 check('findings › a secret in the evidence is masked', async () => { await sample(); const s = ctx.data.findings.filter((f) => f.rule.startsWith('secret.')); yes(s.length, 'no secrets found'); yes(s.every((f) => f.evidence.includes('*') || f.evidence.includes('…') || f.evidence.includes('•')), s.map((f) => f.evidence).join(' | ').slice(0, 120)); });
+// ───────── lists
+/** Every list with heads: its screen, where it is drawn, its rows and what each head sorts by. */
+const LISTS = {
+  findings: ['results', '.list-scroll', '.finding-row'], assets: ['assets', '.list-scroll', 'tbody tr'], rules: ['rules', '.list-scroll', '.rule-row'], standards: ['compliance', '.list-scroll', '.standard-line'],
+  targets: ['dashboard', '', '.dash-targets tbody tr'], data: ['data', '', 'tr[data-set]'], history: ['results', '#bottom-pane .panel-body', '.history-table tbody tr'],
+};
+async function list(name) {
+  const [screen, box, row] = LISTS[name];
+  await sample(screen); app.updateSettings({ lists: {}, sort: 'severity', ascending: false, bottomOpen: true, bottomTab: 'history' });
+  const at = () => (box.startsWith('#') ? $(box) : box ? $(box, module(screen)) : module(screen));
+  await until(() => $('[data-col]', at()) && $(row, at()), `the ${name} list`); await sleep(120);
+  return { box: at, rows: () => $$(row, at()), head: (id) => $(`[data-col="${id}"]`, at()), heads: () => $$('[data-col]', at()) };
+}
+for (const name of Object.keys(LISTS)) {
+  check(`lists › ${name}: every head sorts, up and down`, async () => {
+    const l = await list(name); const ids = $$('[data-sort]', l.box()).map((b) => b.dataset.sort); yes(ids.length >= 4, `${ids.length} heads`);
+    for (const id of ids) {
+      const i = l.heads().findIndex((h) => h.dataset.col === id); const texts = () => l.rows().map((r) => r.children[i].textContent.trim());
+      const seen = [];
+      for (let n = 0; n < 2; n += 1) { $(`[data-sort="${id}"]`, l.box()).click(); const h = await until(() => $(`[data-sort="${id}"].on`, l.box()), `${id} is marked`); seen.push([h.parentElement.getAttribute('aria-sort'), texts()]); }
+      same([...new Set(seen.map((x) => x[0]))].sort(), ['ascending', 'descending'], `${id}: directions`);
+      same($$('[data-sort].on', l.box()).length, 1, 'marked heads'); same([...seen[0][1]].sort(), [...seen[1][1]].sort(), `${id}: the same rows`);
+      if (new Set(seen[0][1]).size > 1 && name !== 'data') yes(JSON.stringify(seen[0][1]) !== JSON.stringify(seen[1][1]), `${id}: the order did not change`);
+      if (['name', 'title', 'location', 'target', 'id'].includes(id) && name !== 'data') { const up = seen.find((x) => x[0] === 'ascending')[1]; const w = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }); const bad = up.findIndex((t, k) => k && (name === 'findings' ? up[k - 1].localeCompare(t) : w.compare(up[k - 1], t)) > 0); yes(bad < 0, `${id}: "${up[bad - 1]}" stands before "${up[bad]}"`); }
+    }
+    app.updateSettings({ lists: {}, sort: 'severity', ascending: false });
+  });
+}
+check('lists › a column is dragged wider, fitted to what is in it and put back, and the width is kept', async () => {
+  for (const name of Object.keys(LISTS)) {
+    const l = await list(name); const id = l.heads()[1].dataset.col; const wide = () => l.head(id).getBoundingClientRect().width;
+    const before = wide(); const grip = $('.col-grip', l.head(id)); const r = grip.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+    const send = (el, type, at) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: at, clientY: y }));
+    send(grip, 'pointerdown', x); send(document, 'pointermove', x + 40); send(document, 'pointermove', x + 90); send(document, 'pointerup', x + 90);
+    yes(Math.abs(wide() - before - 90) < 2, `${name}: ${before} became ${wide()}`); same(ctx.settings().lists[name].widths[id], Math.round(before) + 90, `${name}: kept`);
+    const i = l.heads().findIndex((h) => h.dataset.col === id); const cell = l.rows()[0].children[i].getBoundingClientRect(); const head = l.head(id).getBoundingClientRect(); yes(cell.left - head.left < 14 && cell.left - head.left > -1.5, `${name}: the cells do not stand under the head (${cell.left} / ${head.left})`);
+    // Drawn again it stays; a head sorts as before.
+    $('[data-sort]', l.box()).click(); await sleep(60); yes(Math.abs(wide() - before - 90) < 2, `${name}: lost when drawn again`);
+    $('.col-grip', l.head(id)).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await sleep(60);
+    const cut = l.rows().slice(0, 60).map((row) => row.children[i]).find((c) => [c, ...c.querySelectorAll('.ellipsis')].some((el) => el.scrollWidth > el.clientWidth + 1)); yes(!cut || wide() >= 899, `${name}: fitted to ${wide()}, yet cut off: ${cut?.textContent}`);
+    app.updateSettings({ lists: {} });
+  }
+});
+check('lists › heads stand in the middle, and left or right when asked', async () => {
+  const off = [];
+  for (const name of Object.keys(LISTS)) {
+    const l = await list(name);
+    for (const [align, at] of [['left', 0], ['right', 1], ['center', .5]]) {
+      app.updateSettings({ headAlign: align }); await sleep(40);
+      for (const h of l.heads()) { const s = $('button > span', h); if (!s || !h.getClientRects().length) continue; const a = s.getBoundingClientRect(); const b = h.getBoundingClientRect(); const d = (a.left + a.width * at) - (b.left + b.width * at); if (Math.abs(d) > (at === .5 ? 1.5 : 8)) off.push(`${name}.${h.dataset.col} ${align}: ${d.toFixed(1)}`); if (s.scrollWidth > s.clientWidth + 1) off.push(`${name}.${h.dataset.col}: cut off`); }
+    }
+  }
+  same(off, [], 'heads out of place'); same(ctx.settings().headAlign, 'center', 'the first setting');
+});
+check('lists › every second row has another colour, in light and dark', async () => {
+  for (const theme of ['light', 'dark']) {
+    app.updateSettings({ theme });
+    for (const name of Object.keys(LISTS)) {
+      const l = await list(name); const color = (el) => getComputedStyle(el.closest('.control') ?? el).backgroundColor;
+      const plain = l.rows().filter((r) => !r.classList.contains('on')); if (plain.length < 4) continue;
+      const colors = plain.slice(0, 12).map(color); yes(new Set(colors).size === 2, `${theme} ${name}: ${[...new Set(colors)]}`);
+    }
+  }
+  app.updateSettings({ theme: 'light' });
+});
+// ───────── searching in a tab
+check('search › the history and the activity are searched in their own tabs', async () => {
+  await sample(); app.updateSettings({ bottomOpen: true, bottomTab: 'history' }); const pane = () => $('#bottom-pane .panel-body'); const box = $('#bottom-pane .tab-search input');
+  await until(() => $('.history-table tbody tr', pane()), 'the history'); const all = $$('tbody tr', pane()).length;
+  change(box, 'no such thing'); yes(!$('tbody tr', pane()) && pane().textContent.trim().length > 3, 'nothing, and it says so');
+  change(box, 'Sample shop'); const some = $$('tbody tr', pane()); yes(some.length && some.length <= all && some.every((r) => r.textContent.includes('Sample shop')), 'only the sample');
+  $('#bottom-pane [data-tab="log"]').click(); same(box.value, '', 'the other tab begins empty'); await until(() => $('.log-line', pane()), 'the activity'); const n = $$('.log-line', pane()).length; change(box, 'Sample shop'); yes($$('.log-line', pane()).length <= n && $$('.log-line', pane()).every((x) => x.textContent.includes('Sample shop')), 'only its lines');
+  $('#bottom-pane [data-tab="history"]').click(); same(box.value, 'Sample shop', 'remembered'); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); same($$('tbody tr', pane()).length, all, 'all again');
+  $('#bottom-pane [data-tab="log"]').click(); change(box, '');
+});
+check('search › words in the right panel are found, counted and stepped through', async () => {
+  await sample(); app.updateSettings({ rightOpen: true, rightTab: 'details' }); app.views.results.choose(ctx.data.findings.find((f) => f.location.includes('server.js')).id); await until(() => $('#side-pane .details[data-finding-id]'), 'the details'); await sleep(150);
+  $('#side-pane .panel-body').focus(); await command('search'); same(document.activeElement.closest('.panel-find') !== null, true, 'Ctrl+F goes to the panel’s own field'); change($('.panel-find input'), 'cwe');
+  const shown = () => $('.find-count').textContent; yes(/^1\/[1-9]/.test(shown()), shown()); const of = Number(shown().split('/')[1]); if (CSS.highlights) same(CSS.highlights.get('found').size, of, 'marked places');
+  if (of > 1) { $('[data-act="find-next"]').click(); same(shown(), `2/${of}`, 'the next'); $('[data-act="find-back"]').click(); same(shown(), `1/${of}`, 'and back'); }
+  $('.panel-find input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); yes($('.panel-find').hidden && !CSS.highlights?.has('found'), 'closed');
+});
+check('search › each screen’s list follows the field in the toolbar', async () => {
+  for (const [name, word, row] of [['results', 'md5', '.finding-row'], ['assets', 'django', 'tbody tr'], ['rules', 'sql', '.rule-row'], ['data', 'python', 'tr[data-set]'], ['compliance', 'a', '.control']]) {
+    await sample(name); await until(() => $(row, module(name)), name); const all = $$(row, module(name)).length; app.setSearchText(word); await sleep(80); const n = $$(row, module(name)).length; yes(n > 0 && (n < all || name === 'compliance'), `${name}: ${n} of ${all}`); app.setSearchText('');
+  }
+});
+check('search › a setting is found on whichever tab it is', async () => {
+  await dialog('settings', { tab: 'general' }, async (box) => {
+    const field = $('.settings-search input', box); change(field, 'NVD'); await until(() => $('[data-settings-tab="checks"].active', box), 'the tab with it'); yes($('[data-settings-tab="general"].missed', box) && $('[data-settings-tab="checks"].found', box), 'tabs marked'); await until(() => !CSS.highlights || CSS.highlights.get('found')?.size > 0, 'marked in the pane');
+    change(field, ''); yes(!$('.tab.missed', box) && !$('.tab.found', box), 'nothing marked');
+    const foot = $('.popup-foot', box); yes(foot.scrollWidth <= foot.clientWidth, 'the foot fits');
+  });
+}, { web: true });
+// ───────── menus of the right button
+const entries = () => $$('.popup-menu .menu-item').map((x) => $('.menu-label', x).textContent);
+async function menuOn(el, what) { el.scrollIntoView({ block: 'center' }); menuAt(el); await until(() => $('.popup-menu .menu-item'), `a menu on ${what}`); const items = entries(); const bare = $$('.popup-menu .menu-item').filter((x) => !$('.menu-icon', x).innerHTML.trim()); const glyphs = $$('.popup-menu .menu-item .menu-icon').map((x) => x.innerHTML); (document.activeElement ?? document).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(30); yes(!bare.length, `${what}: without a picture: ${bare.map((x) => x.textContent)}`); same(glyphs.length - new Set(glyphs).size, 0, `${what}: pictures used twice in ${items}`); yes(items.length >= 2, `${what}: ${items}`); return items; }
+check('menus › the start page has one everywhere: the empty part, each card, each kind of row', async () => {
+  await sample(); await app.showStartPage(); await until(() => $$('#start-page [data-card]').length >= 5 && !app.transitionRunning(), 'the cards');
+  await menuOn($('#start-page .start-scroll'), 'the empty part');
+  for (const c of $$('#start-page [data-card]')) await menuOn($('h2, h3, h1', c) ?? c, `the card ${c.dataset.card}`);
+  yes((await menuOn($('[data-start="open-sample"]'), 'an example')).some((x) => /예제 열기|Open this example/.test(x)), 'the example is opened'); yes((await menuOn($('[data-target-row]'), 'a target')).some((x) => /지금 검사|Check now/.test(x)), 'the target is checked'); await menuOn($('[data-start="open-scan"]'), 'a check');
+  await app.showMain(); await until(() => !app.transitionRunning(), 'back');
+}, { web: true });
+check('menus › every screen, panel and bar has one', async () => {
+  for (const name of MODULES) { await sample(name); await sleep(150); await menuOn($('.dash-scroll, .list-scroll', module(name)), name); await menuOn($(`#rail [data-module="${name}"], #rail button`), 'the rail'); }
+  await sample('dashboard'); await until(() => $('.worst-box .pick-row') && $('.standards-box .pick-row'), 'the overview'); await menuOn($('.worst-box .pick-row'), 'a finding of the overview'); await menuOn($('.standards-box .pick-row'), 'a standard'); await menuOn($('.sev-tile', module('dashboard')), 'a severity');
+  await sample('assets'); yes((await menuOn($('tbody tr', module('assets')), 'an asset')).some((x) => /코드 열기|Open the code/.test(x)), 'its code'); await sample('results'); yes((await menuOn(rows()[0], 'a finding')).some((x) => /코드 열기|Open the code/.test(x)), 'its code'); await menuOn($('.finding-head [data-col="title"]'), 'a head');
+  for (const t of ['progress', 'history', 'log']) { $(`#bottom-pane [data-tab="${t}"]`).click(); await sleep(60); await menuOn($('#bottom-pane .panel-body'), t); } await menuOn($('#side-pane .panel-body'), 'the right panel'); await menuOn($('#left-pane'), 'the left pane'); await menuOn($('#toolbar'), 'the toolbar'); await menuOn($('#statusbar'), 'the status bar');
+}, { web: true });
+check('menus › a field offers cut, copy, paste and select all, and cutting works', async () => {
+  await sample(); const box = $('#search-input'); box.value = 'one two'; box.focus(); box.setSelectionRange(0, 4); const items = await menuOn(box, 'a field'); same(items.length, 4, 'entries');
+  menuAt(box); await until(() => $('.popup-menu .menu-item'), 'the menu'); $$('.popup-menu .menu-item')[3].click(); await until(() => box.selectionEnd === 7 && box.selectionStart === 0, 'all chosen');
+  await dialog('settings', { tab: 'general' }, async (d) => { await menuOn($('.popup-body', d), 'a dialog'); await menuOn($('.settings-search input', d), 'its field'); }); app.setSearchText('');
+}, { web: true });
+check('code › only findings in files of a source folder offer their code', async () => {
+  await sample(); const f = ctx.data.findings.find((x) => x.location.includes('server.js:')); app.views.results.choose(f.id); await until(() => $('#side-pane [data-act="open-code"]'), 'the button in the details'); yes(app.commands.openCode.enabled(), 'the command');
+  const d = await api('codeRead', { scan: ctx.data.scan.id, finding: f.id, language: 'en' }); same(`${d.file}:${d.line}`, f.location, 'the place'); yes(d.text.split('\n')[d.line - 1].includes(f.evidence.split('\n')[0].trim().slice(0, 12)), 'the line'); yes(d.marks.some((m) => m.id === f.id), 'its mark');
+  for (const bad of ['../checks.js', 'C:/Windows/win.ini', '/etc/passwd']) { let error = ''; try { await api('codeRead', { scan: ctx.data.scan.id, file: bad }); } catch (x) { error = String(x.message ?? x); } yes(/^(code-none|no-file)/.test(error), `${bad}: ${error || 'was read'}`); }
+});
 // ───────── the other screens
 check('overview › score, counts, the worst and the standards', async () => { await sample('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); yes($('.ring b') && $$('.sev-tile', module('dashboard')).length === 5 && $$('.worst-box .pick-row').length > 2, 'boxes'); yes($('.trend .trend-col'), 'two checks make a history'); });
 check('standards › every standard that fits is judged, requirement by requirement', async () => {
@@ -192,7 +329,7 @@ check('shell › nothing is squeezed or lies over another when the middle is nar
     for (const language of ['ko', 'en']) {
       app.updateSettings({ language }); await until(() => $('[data-menu="file"]').textContent.includes(language === 'ko' ? '파일' : 'File'), `menus in ${language}`); await app.showModule('compliance'); await until(() => $$('.control-row').length > 5, 'requirements'); module('compliance').style.width = '600px'; await sleep(120);
       yes(!over($$('.state-chip, .view-bar .tool-button', module('compliance'))), `${language}: the bar above the requirements`);
-      const thin = $$('.control-name').filter((x) => x.getBoundingClientRect().width < 90); yes(!thin.length, `${language}: names squeezed: ${thin.map((x) => x.textContent).slice(0, 3)}`); yes($$('.control-name').every((x) => x.scrollWidth <= x.clientWidth + 1), `${language}: a name runs out of its place`);
+      const thin = $$('.control-name', module('compliance')).filter((x) => x.getBoundingClientRect().width < 90); yes(!thin.length, `${language}: names squeezed: ${thin.map((x) => x.textContent).slice(0, 3)}`); yes($$('.control-name', module('compliance')).every((x) => x.scrollWidth <= x.clientWidth + 1), `${language}: a name runs out of its place`);
       await app.showModule('dashboard'); module('dashboard').style.width = '600px'; await until(() => $('.score-line dd'), 'the facts'); await sleep(80); const edge = $('.score-box').getBoundingClientRect().right;
       const facts = $$('.score-line dd').map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right; }); yes(facts.every((x) => x <= edge), `${language}: a fact runs out of its box`);
     }

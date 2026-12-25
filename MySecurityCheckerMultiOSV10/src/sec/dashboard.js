@@ -6,6 +6,7 @@ import { L, getLanguage } from '../i18n.js';
 import { icon } from '../icons.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { KIND_ICONS, SEVERITIES, closed, count, duration, kindName, listDate, scanState, severityName, severityRank, targetAddress } from '../format.js';
+import { headHtml, orderOf, restCell, restHead, sortBy, sorted, wireColumns } from '../ui/columns.js';
 import { countsHtml, ringHtml, scoreHtml, severityMark, sumsBar, none, command } from './parts.js';
 import { richHtml } from './richtext.js';
 
@@ -22,10 +23,19 @@ export function createDashboardView(host) {
   let standards = null; let of = 0;
   const box = (cls, glyph, title, body, more = '') => `<section class="dash-box ${cls}"><h3>${icon(glyph)}<span class="grow">${e(title)}</span>${more}</h3>${body}</section>`;
   const go = (id, words) => `<button type="button" class="link-button" data-command="${id}">${e(words)}</button>`;
+  const value = { target: (x) => x.t.name, kind: (x) => kindName(x.t.kind), last: (x) => x.last?.started ?? 0, score: (x) => x.last?.score ?? -1, found: (x) => (x.last ? SEVERITIES.reduce((n, k, i) => n + (k === 'info' ? 0 : (x.last.counts[k] ?? 0) * 1e3 ** (4 - i)), 0) : -1) };
+  const columns = wireColumns(host, { list: 'targets', rows: '.dash-targets tbody tr', first: { target: 200, kind: 110, last: 140, score: 78, found: 150 }, onSort: (id) => { sortBy('targets', id, undefined, ['last', 'found']); draw(); } });
   function draw() {
     const d = ctx.data;
-    const targets = ctx.state.targets.map((t) => ({ t, last: scansOf(t.id).find((s) => s.state === 'done') }));
-    const table = targets.length ? `<table class="pane-table dash-targets"><thead><tr><th>${L('대상', 'Target')}</th><th>${L('종류', 'Kind')}</th><th>${L('마지막 검사', 'Last check')}</th><th>${L('점수', 'Score')}</th><th>${L('남은 문제', 'Open findings')}</th></tr></thead><tbody>${targets.map(({ t, last }) => `<tr data-target="${t.id}" class="${d?.scan.targetId === t.id ? 'on' : ''}"><td>${icon(KIND_ICONS[t.kind])}<b>${e(t.name)}</b></td><td class="muted">${e(kindName(t.kind))}</td><td>${last ? e(listDate(last.started)) : L('아직 안 함', 'Never')}</td><td>${last ? scoreHtml(last.score) : ''}</td><td>${last ? countsHtml(last.counts) || L('없음', 'None') : ''}</td></tr>`).join('')}</tbody></table>` : '';
+    const order = orderOf('targets');
+    const [top, left] = [host.firstElementChild?.scrollTop ?? 0, host.firstElementChild?.scrollLeft ?? 0];
+    drawAll(d, order);
+    columns.apply();
+    if (host.firstElementChild) { host.firstElementChild.scrollTop = top; host.firstElementChild.scrollLeft = left; }
+  }
+  function drawAll(d, order) {
+    const targets = sorted(ctx.state.targets.map((t) => ({ t, last: scansOf(t.id).find((s) => s.state === 'done') })), value, order);
+    const table = targets.length ? `<div class="table-scroll"><table class="pane-table dash-targets"><thead><tr>${[['target', L('대상', 'Target')], ['kind', L('종류', 'Kind')], ['last', L('마지막 검사', 'Last check')], ['score', L('점수', 'Score')], ['found', L('남은 문제', 'Open findings')]].map(([id, name]) => headHtml(id, name, order)).join('')}${restHead}</tr></thead><tbody>${targets.map(({ t, last }) => `<tr data-target="${t.id}" class="${d?.scan.targetId === t.id ? 'on' : ''}"><td>${icon(KIND_ICONS[t.kind])}<b>${e(t.name)}</b></td><td class="muted">${e(kindName(t.kind))}</td><td>${last ? e(listDate(last.started)) : L('아직 안 함', 'Never')}</td><td>${last ? scoreHtml(last.score) : ''}</td><td>${last ? countsHtml(last.counts) || L('없음', 'None') : ''}</td>${restCell}</tr>`).join('')}</tbody></table></div>` : '';
     if (!d) {
       host.innerHTML = `<div class="dash-scroll">${none('shield', L('무엇을 검사할까요?', 'What shall be checked?'), L('대상을 추가하거나 이 컴퓨터부터 검사해 보세요', 'Add a target, or start with this computer'), command('scanHost', 'desktop', L('이 컴퓨터 검사', 'Check this computer')) + command('newTarget', 'targetAdd', L('대상 추가…', 'Add a target…')))}${table ? box('wide', 'target', L('모든 대상', 'All targets'), table) : ''}</div>`;
       return;

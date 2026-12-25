@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod api;
 pub mod catalog;
+pub mod code;
 pub mod cvss;
 pub mod engine;
 pub mod error;
