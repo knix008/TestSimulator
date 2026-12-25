@@ -81,5 +81,5 @@ const scenes = {
     const f = document.createElement('iframe'); f.dataset.dialog = 'print'; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;border:0'; f.src = 'print.html'; document.body.append(f); await new Promise((r) => { f.onload = r; }); await wait(700);
   },
   dark: async () => { app.keep({ theme: 'midnight' }); app.theme(); await three('29', 'split'); await wait(500); },
-  tower: async () => { await three('09'); app.keep({ left: false, right: false }); app.arrange(); app.after(); app.v3.look(); await wait(900); },
+  tower: async () => { await three('09'); app.keep({ left: false, right: false }); app.arrange(); app.v3.look(); await wait(900); },
 };

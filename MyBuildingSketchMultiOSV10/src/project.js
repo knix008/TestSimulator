@@ -139,10 +139,10 @@ export async function combos(app) {
   const i = app.state.info;
   const was = JSON.stringify(rows);
   const r = await dialog({
-    id: 'combos', icon: 'combos', title: L('하중 조합', 'Load combinations'), width: 700,
+    id: 'combos', icon: 'combos', title: L('하중 조합', 'Load combinations'), width: 860,
     body: `${note(L('해석은 모든 조합을 여러 방향으로 풀고 부재마다 가장 불리한 값을 보여 줍니다. 바람은 지역의 기본 풍속으로, 지진은 지반 가속도와 건물의 진동 모드로 구합니다. 아래 값을 0보다 크게 넣으면 그 값을 대신 씁니다.', 'The analysis solves every combination in several directions and shows the worst for each element. Wind follows from the basic wind speed of the place, earthquakes from the ground acceleration and the modes of the building. Values over 0 below are used instead.'))}<div class="grid2"><label><span>${L('정한 풍하중 (kN/m²)', 'Wind load instead (kN/m²)')}</span><input type="number" step="0.1" min="0" data-i="windLoad" value="${i.windLoad ?? 0}"></label><label><span>${L('정한 지진 계수 (고정 하중의 몫)', 'Seismic share of dead load instead')}</span><input type="number" step="0.01" min="0" data-i="seismic" value="${i.seismic ?? 0}"></label></div><h3>${L('조합과 계수', 'Combinations and factors')}</h3><div data-a></div>`,
     buttons: [['reset', 'reset', L('기본 조합', 'Usual ones')], ...CLOSE()],
-    mount: (box) => grid($('[data-a]', box), [{ k: 'name', label: L('이름', 'Name') }, ...[['dead', '고정', 'Dead'], ['live', '적재', 'Live'], ['snow', '적설', 'Snow'], ['wind', '풍', 'Wind'], ['seismic', '지진', 'Seismic']].map(([k, a, b]) => ({ k, label: L(a, b), type: 'number', width: 74 }))], rows, { blank: (x) => ({ name: L(`조합 ${x.length + 1}`, `Combination ${x.length + 1}`), dead: 1, live: 1, snow: 0, wind: 0, seismic: 0 }) }),
+    mount: (box) => grid($('[data-a]', box), [{ k: 'name', label: L('이름', 'Name') }, ...[['dead', '고정', 'Dead'], ['live', '적재', 'Live'], ['snow', '적설', 'Snow'], ['wind', '풍', 'Wind'], ['seismic', '지진', 'Seismic']].map(([k, a, b]) => ({ k, label: L(a, b), type: 'number', width: 100 }))], rows, { blank: (x) => ({ name: L(`조합 ${x.length + 1}`, `Combination ${x.length + 1}`), dead: 1, live: 1, snow: 0, wind: 0, seismic: 0 }) }),
     press: (b, box) => { app.lastCombo = Object.fromEntries([...box.querySelectorAll('[data-i]')].map((t) => [t.dataset.i, Number(t.value) || 0])); },
   });
   if (r === 'reset') app.do(() => ask('info', { info: { combos: null } }));

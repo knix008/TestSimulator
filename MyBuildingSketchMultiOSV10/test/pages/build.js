@@ -27,7 +27,7 @@ const checks = {
   'spiral stairs and sliding doors': async () => {
     press('[data-act=tool-stair]'); click([3000, 2500]); click([6000, 2500]); key('Escape'); key('Escape');
     choose(first('stair').id); type('#right [data-key=shape]', 'spiral'); must(first('stair').p.shape === 'spiral', 'no spiral');
-    press('[data-act=tool-door]'); click([4500, 0]); key('Escape'); choose(first('door').id); type('#right [data-key=slide]', true); must(first('door').p.slide === true, 'not sliding');
+    press('[data-act=tool-door]'); click([4500, 0]); key('Escape'); choose(first('door').id); type('#right [data-key=op]', 'slide'); must(first('door').p.op === 'slide', 'not sliding'); type('#right [data-key=op]', ''); must(first('door').p.op === undefined, 'its own way stays');
   },
   'terrain with points and level pads': async () => {
     tab('site'); press('[data-act=tool-terrain]'); for (const p of [[-4000, -4000], [24000, -4000], [24000, 15000], [-4000, 15000]]) click(p); key('Enter'); must(count('terrain') === 1, 'no terrain');

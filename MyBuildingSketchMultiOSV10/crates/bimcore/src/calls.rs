@@ -27,6 +27,39 @@ pub fn call(s: &mut Session, name: &str, q: &Value) -> Result<Answer, String> {
         // ── lines meet, move and split
         "align" => { let (o, p) = (id("to")?, at("at")?); json!(s.change(|d| tools::align(d, o, p, &list, yes("lock")))?) }
         "offset" => json!(s.change(|d| tools::offset_by(d, &list, num("by", 0.0), yes("copy")))?),
+        // ── services: dampers where ducts pass fire walls, wires of a level drawn from board to outlet
+        "dampers" => json!(s.change(|d| Ok(crate::runs::dampers(d)))?),
+        "wires" => json!(s.change(|d| Ok(crate::runs::wires(d, level)))?),
+        // ── walls up to the roof above them, or their own height again
+        "attach" => {
+            let on = !yes("off");
+            json!(s.change(|d| {
+                let mut n = 0;
+                for i in &list {
+                    let Some(e) = d.elems.get_mut(i).filter(|e| matches!(e.cat.as_str(), "wall" | "curtain")) else { continue };
+                    if on {
+                        // Its own height counts again where no roof is, and when it is let go.
+                        let own = e.p.get("height").cloned().unwrap_or_else(|| fallback(&e.cat, "height").into());
+                        e.p.entry("free").or_insert(own);
+                        e.p.insert("attach".into(), q["to"].as_u64().map_or(true.into(), Value::from));
+                    } else { e.p.remove("attach"); e.p.remove("tops"); if let Some(h) = e.p.remove("free") { e.p.insert("height".into(), h); } }
+                    n += 1;
+                }
+                if n == 0 { Err("choose walls".into()) } else { Ok(n) }
+            })?)
+        }
+        // ── drawing
+        "details" => crate::drafting::details(),
+        "eaves" => { let e = s.doc.elems.get(&(q["id"].as_u64().unwrap_or(0) as u32)).filter(|e| e.cat == "roof").ok_or("it needs a roof")?; json!(crate::roofs::eaves(&s.doc, e)) }
+        "decals" => json!(crate::drafting::decals(&s.doc)),
+        "splitPlan" => json!(s.change(|d| crate::drafting::split(d, level, num("cols", 2.0) as usize, num("rows", 1.0) as usize))?),
+        "survey" => { let p = at("at")?; let (e, n) = crate::drafting::survey(&s.doc, p); json!([e, n, crate::drafting::datum(&s.doc)]) }
+        // ── standards of another project
+        "transfer" => {
+            let from = Doc::parse(text("text"))?;
+            let w = words("what");
+            json!(s.change(|d| Ok(crate::standards::transfer(d, &from, &w, yes("over"))))?)
+        }
         "corner" => { let (a, b, pa, pb) = (id("a")?, id("b")?, at("pa")?, at("pb")?); s.change(|d| tools::corner(d, a, pa, b, pb))?; Value::Null }
         "extend" => { let (o, e, p) = (id("to")?, id("id")?, at("at")?); s.change(|d| tools::extend(d, o, e, p))?; Value::Null }
         "split" => { let (e, p) = (id("id")?, at("at")?); json!(s.change(|d| tools::split(d, e, p, num("gap", 0.0)))?) }

@@ -1,7 +1,7 @@
 // The 3D view: solids by material, furniture as instances, edges as lines, picking and section boxes.
 import * as THREE from './vendor/three/three.module.js';
 import { OrbitControls } from './vendor/three/addons/OrbitControls.js';
-import { scene as fetchScene } from './engine.js';
+import { ask, scene as fetchScene } from './engine.js';
 
 export class View3D {
   constructor(host, { materials, onPick, onMenu }) {
@@ -9,6 +9,8 @@ export class View3D {
     this.materials = Object.fromEntries(materials.map((m) => [m.id, m]));
     this.cache = new Map();
     this.style = 'shaded';
+    this.o = { shadows: 'fine', sky: true, sharp: 2, fov: 45 };
+    this.decals = new Map();
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.shadowMap.enabled = true;
@@ -76,10 +78,26 @@ export class View3D {
     this.draw();
   }
 
+  /** How it looks and turns: from the settings. */
+  set({ style, shadows, sky, sharp, fov, turn, zoom, glide }) {
+    const o = this.o;
+    Object.assign(o, { shadows, sky, sharp, fov });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, sharp));
+    this.renderer.shadowMap.type = shadows === 'plain' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    const size = shadows === 'plain' ? 1024 : 2048;
+    if (this.sun.shadow.mapSize.x !== size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    Object.assign(this.controls, { rotateSpeed: turn, zoomSpeed: zoom, enableDamping: glide });
+    clearInterval(this.gliding);
+    if (glide) this.gliding = setInterval(() => { if (!document.hidden && this.host.clientWidth && !this.walking) this.controls.update(); }, 16);
+    if (!this.walking && this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); if (this.fitted && this.camera.position.equals(this.fitted.at)) this.look(this.fitted.from); }
+    for (const m of this.cache.values()) m.needsUpdate = true;
+    this.restyle(style);
+  }
+
   /** A sky over the page colour; line drawings and see-through models stand on the plain colour. */
   air() {
     this.scene.background?.dispose?.();
-    if (['line', 'xray', 'white'].includes(this.style)) { this.scene.background = new THREE.Color(this.page); return; }
+    if (!this.o.sky || ['line', 'xray', 'white'].includes(this.style)) { this.scene.background = new THREE.Color(this.page); return; }
     const c = document.createElement('canvas');
     c.width = 4; c.height = 256;
     const g = c.getContext('2d');
@@ -149,6 +167,7 @@ export class View3D {
     for (const o of [...this.root.children]) {
       if (o === this.picked || o === this.scans) continue;
       o.geometry?.dispose();
+      if (o.userData.decal) o.material.dispose();
       this.root.remove(o);
     }
   }
@@ -190,6 +209,7 @@ export class View3D {
         this.root.add(o);
       }
     }
+    this.pictures(args);
     // Metres before the first picture too: the box is measured in world units.
     this.root.updateMatrixWorld(true);
     this.box = new THREE.Box3();
@@ -198,6 +218,24 @@ export class View3D {
     for (const o of this.root.children) if (o.userData.mat && !['grass', 'asphalt', 'paving'].includes(o.userData.mat)) { this.box.expandByObject(o); if (!o.isInstancedMesh) this.core.expandByObject(o); }
     this.light();
     this.restyle(this.style);
+  }
+
+  /** Pictures on walls: a flat piece each, with its picture as the texture. */
+  pictures({ hide = [], only, box } = {}) {
+    if (hide.includes('decal')) return;
+    for (const d of ask('decals')) {
+      if (!d.image || (only !== undefined && only !== d.level) || (box && d.quad.every((p) => p.some((v, i) => v < box[0][i] || v > box[1][i])))) continue;
+      let t = this.decals.get(d.image);
+      if (!t) { t = new THREE.TextureLoader().load(d.image, () => this.draw()); t.colorSpace = THREE.SRGBColorSpace; this.decals.set(d.image, t); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.quad.flat()), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.computeVertexNormals();
+      const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }));
+      o.userData = { decal: d.id };
+      this.root.add(o);
+    }
   }
 
   light() {
@@ -222,9 +260,9 @@ export class View3D {
       if (o.userData.mat) o.material = this.material(o.userData.mat);
       if (o.userData.edges) o.visible = style !== 'plain';
     }
-    this.floor.visible = style === 'shaded' || style === 'plain';
+    this.floor.visible = this.o.shadows !== 'off' && (style === 'shaded' || style === 'plain');
     if (this.page) this.air();
-    this.sun.castShadow = style === 'shaded' || style === 'plain' || style === 'white';
+    this.sun.castShadow = this.o.shadows !== 'off' && (style === 'shaded' || style === 'plain' || style === 'white');
     this.draw();
   }
 
@@ -235,7 +273,7 @@ export class View3D {
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2);
     const d = { iso: [-0.75, -1, 0.65], top: [0, -0.001, 1], south: [0, -1, 0.05], north: [0, 1, 0.05], east: [1, 0, 0.05], west: [-1, 0, 0.05] }[from];
-    this.camera.fov = 45;
+    this.camera.fov = this.o.fov;
     this.camera.near = Math.max(0.1, r / 500);
     this.camera.far = r * 40 + 500;
     this.camera.updateProjectionMatrix();
@@ -258,8 +296,9 @@ export class View3D {
     const r = this.renderer.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
-    const h = ray.intersectObjects(this.root.children.filter((o) => o.userData.mat), false)[0];
+    const h = ray.intersectObjects(this.root.children.filter((o) => o.userData.mat || o.userData.decal), false)[0];
     if (!h) return 0;
+    if (h.object.userData.decal) return h.object.userData.decal;
     return h.object.userData.ids ? h.object.userData.ids[h.faceIndex] : h.object.userData.places[h.instanceId];
   }
 
@@ -296,7 +335,7 @@ export class View3D {
       cancelAnimationFrame(w.frame);
       for (const [t, f, target] of w.events) target.removeEventListener(t, f, true);
       this.controls.enabled = true;
-      this.camera.fov = 45;
+      this.camera.fov = this.o.fov;
       this.look();
       return;
     }

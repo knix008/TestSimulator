@@ -137,17 +137,17 @@ impl Basis {
 
 /// Live load by what a room is used for, kN/m² (KDS 41 12 00), movable partitions of offices included.
 pub fn live_of(name: &str) -> Option<f64> {
-    let name = name.to_lowercase();
+    let name = crate::gen::both(name);
     let has = |l: &[&str]| l.iter().any(|w| name.contains(w));
     Some(if has(&["서가", "stack", "문서", "archive"]) { 7.5 }
         else if has(&["무대", "stage"]) { 7. }
-        else if has(&["창고", "stor", "보관"]) { 6. }
+        else if has(&["창고", "stor", "보관", "작업", "workshop"]) { 6. }
         else if has(&["기계", "plant", "전기", "electr", "서버", "server", "설비"]) { 5. }
-        else if has(&["계단", "stair", "로비", "lobby", "강당", "audi", "객석", "홀", "hall", "체육", "gym", "공연", "전시", "exhib"]) { 5. }
+        else if has(&["계단", "stair", "로비", "lobby", "강당", "audi", "객석", "홀", "hall", "체육", "gym", "경기장", "sport", "공연", "전시", "exhib", "galler", "라운지", "lounge", "안내", "reception"]) { 5. }
         else if has(&["매장", "상점", "shop", "식당", "dining", "카페", "cafe", "restaurant"]) { 4. }
-        else if has(&["회의", "meeting", "복도", "corridor", "교실", "class", "강의", "lecture", "실험", "lab", "열람", "reading", "주차", "park", "수술", "operat"]) { 3. }
-        else if has(&["사무", "office", "연구", "운영"]) { 3.5 }
-        else if has(&["침실", "bed", "거실", "living", "주방", "kitchen", "서재", "study", "욕실", "bath", "화장", "wc", "toilet", "병실", "ward", "객실", "guest", "진료", "clinic"]) { 2. }
+        else if has(&["회의", "meeting", "복도", "corridor", "교실", "class", "강의", "lecture", "실험", "lab", "열람", "reading", "주차", "park", "수술", "operat", "영상", "imaging"]) { 3. }
+        else if has(&["사무", "office", "연구", "운영", "교무", "staff"]) { 3.5 }
+        else if has(&["침실", "bed", "거실", "living", "주방", "kitchen", "서재", "study", "욕실", "bath", "화장", "wc", "toilet", "병실", "ward", "객실", "guest", "진료", "진찰", "consult", "clinic", "간호", "nurs"]) { 2. }
         else { return None })
 }
 
@@ -642,8 +642,9 @@ fn carry(d: &Doc, basis: &Basis, f: &mut Frame, hung: &[&Elem], snap: &impl Fn(f
     }
     for s in d.elems.values().filter(|e| e.cat == "stair" && e.path.len() > 1) {
         // Half a flight rests on each of its floors.
-        let all: f64 = crate::build::treads(d, s).iter().map(|t| area(&t.0)).sum();
-        for z in [d.base(s), d.base(s) + d.num(s, "height")] {
+        let n = crate::build::storeys(d, s);
+        let all: f64 = crate::build::treads(d, s).iter().map(|t| area(&t.0)).sum::<f64>() / n as f64;
+        for z in (0..n).flat_map(|i| [i, i + 1]).map(|i| d.base(s) + d.num(s, "height") * i as f64) {
             let mut c = only(DEAD, all / 2. * 5.5e-3);
             c[LIVE] = all / 2. * 5e-3;
             put(&mut plans, &mut loose, s.path[0], snap(z), c);

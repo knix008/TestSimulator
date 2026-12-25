@@ -34,6 +34,7 @@ impl Session {
                         self.doc = before;
                         return Err(e);
                     }
+                    crate::standards::settle(&mut self.doc);
                     crate::roofs::settle(&mut self.doc);
                     self.undo.push(Step { to: before, from: self.shared.then(|| self.doc.clone()) });
                     if self.undo.len() > KEEP {

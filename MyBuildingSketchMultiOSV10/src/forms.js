@@ -4,20 +4,26 @@ import { ask, scene } from './engine.js';
 import { L, nameOf, param, problem } from './i18n.js';
 import { icon } from './icons.js';
 import { esc, $, dialog, form, grid, say, confirm, pickFile } from './ui.js';
-import { FORMS, loadCases, areaUses } from './edit.js';
+import { FORMS, loadCases, areaUses, chosen } from './edit.js';
 import { paramsFor } from './project.js';
 
 const SHAPES = {
   column: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round'], ['h', 'H형', 'H section']], beam: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round'], ['h', 'H형', 'H section']], brace: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round'], ['h', 'H형', 'H section']],
-  duct: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round']], stair: [['', '직선·자동 꺾임', 'Straight, turning if long'], ['l', 'ㄱ자', 'L-shaped'], ['u', 'ㄷ자', 'U-shaped'], ['spiral', '나선', 'Spiral']],
+  duct: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round']], stair: [['', '직선·자동 꺾임', 'Straight, turning if long'], ['l', 'ㄱ자', 'L-shaped'], ['u', 'ㄷ자', 'U-shaped'], ['winder', 'ㄱ자 돌음', 'L with winders'], ['spiral', '나선', 'Spiral']],
   roof: [['flat', '평지붕', 'Flat'], ['shed', '외쪽', 'Shed'], ['gable', '박공', 'Gable'], ['hip', '모임', 'Hip'], ['profile', '단면으로 만들기', 'From a profile']], joint: [['end', '엔드 플레이트', 'End plate'], ['fin', '전단 탭', 'Fin plate'], ['base', '베이스 플레이트', 'Base plate']],
-  truss: [['pratt', '프랫', 'Pratt'], ['howe', '하우', 'Howe'], ['warren', '워런', 'Warren'], ['vierendeel', '비렌딜', 'Vierendeel']], joists: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round'], ['h', 'H형', 'H section']],
+  truss: [['pratt', '프랫', 'Pratt'], ['howe', '하우', 'Howe'], ['warren', '워런', 'Warren'], ['vierendeel', '비렌딜', 'Vierendeel']], dormer: [['gable', '박공', 'Gable'], ['shed', '외쪽', 'Shed']], joists: [['rect', '네모', 'Rectangle'], ['round', '원', 'Round'], ['h', 'H형', 'H section']],
 };
-const FLAGS = { wall: [['flip', '안팎 뒤집기', 'Swap sides'], ['exterior', '외벽', 'Outside wall']], door: [['flip', '안팎 뒤집기', 'Swap sides'], ['mirror', '여는 쪽 바꾸기', 'Swap hinge'], ['slide', '미닫이', 'Sliding']], window: [['flip', '안팎 뒤집기', 'Swap sides']], stair: [['open', '챌판 없음', 'Open risers'], ['mirror', '반대로 돌기', 'Turn the other way']], railing: [['glass', '유리판', 'Glass panel']], roof: [['turn', '용마루 돌리기', 'Turn the ridge']] };
+const FLAGS = { wall: [['flip', '안팎 뒤집기', 'Swap sides'], ['exterior', '외벽', 'Outside wall']], door: [['flip', '안팎 뒤집기', 'Swap sides'], ['mirror', '여는 쪽 바꾸기', 'Swap hinge']], window: [['flip', '안팎 뒤집기', 'Swap sides']], decal: [['flip', '안쪽 면에', 'On the inner face']], stair: [['open', '챌판 없음', 'Open risers'], ['mirror', '반대로 돌기', 'Turn the other way'], ['railGlass', '유리 난간', 'Glass railing']], duct: [['flex', '플렉시블', 'Flexible']], pipe: [['flex', '플렉시블', 'Flexible']], letters: [['flat', '바닥에 눕히기', 'Lying on the floor']], railing: [['glass', '유리판', 'Glass panel']], roof: [['turn', '용마루 돌리기', 'Turn the ridge']] };
+/** Further choices: category → [key, ko, en, options]. */
+const CHOICES = {
+  door: [['op', '여는 방식', 'Opens by', [['', '유형대로', 'As the type'], ['swing', '여닫이', 'Swinging'], ['slide', '미닫이', 'Sliding'], ['pocket', '포켓', 'Pocket'], ['fold', '접이', 'Folding'], ['revolve', '회전', 'Revolving'], ['overhead', '오버헤드', 'Overhead']]]],
+  stair: [['rail', '난간', 'Railing', [['', '없음', 'None'], ['in', '안쪽', 'Inner side'], ['out', '바깥쪽', 'Outer side'], ['both', '양쪽', 'Both sides']]]],
+  fabric: [['face', '까는 자리', 'Lies at', [['', '아래', 'Bottom'], ['top', '위', 'Top'], ['both', '위와 아래', 'Both']]]],
+};
 /** Numbers that are asked for although they have no value yet: [key, what stands there now]. */
-const MORE = { floor: [['edge', 0]], truss: [['peak', 0]], joists: [['count', 0], ['dir', 0]], load: [['fx', 0], ['fy', 0], ['fz', 0]], image: [['rot', 0]], shaft: [['height', 12000]] };
+const MORE = { wall: [['lean', 0]], window: [['cols', 0], ['rows', 1]], stair: [['storeys', 1], ['railHeight', 1100]], roof: [['cut', 0]], ceiling: [['module', 0]], duct: [['insul', 0], ['lining', 0]], pipe: [['insul', 0]], inline: [['loss', 0]], parking: [['accessible', 0], ['first', 1]], letters: [['rot', 0]], floor: [['edge', 0]], truss: [['peak', 0]], joists: [['count', 0], ['dir', 0]], load: [['fx', 0], ['fy', 0], ['fz', 0]], image: [['rot', 0]], shaft: [['height', 12000]] };
 const OF_FORM = { '': [], blend: [['scale', 0.6], ['turn', 0], ['dx', 0], ['dy', 0], ['steps', 1]], loft: [], revolve: [['arc', 360]], sweep: [['width', 300], ['depth', 300]] };
-const WITH_MATERIAL = ['column', 'beam', 'brace', 'foundation', 'strip', 'mat', 'stair', 'ramp', 'railing', 'mass', 'site', 'terrain', 'door', 'duct', 'pipe', 'tray', 'solid', 'form', 'skin', 'joists', 'truss'];
+const WITH_MATERIAL = ['column', 'beam', 'brace', 'foundation', 'strip', 'mat', 'stair', 'ramp', 'railing', 'mass', 'site', 'terrain', 'door', 'duct', 'pipe', 'tray', 'solid', 'form', 'skin', 'joists', 'truss', 'skylight', 'dormer', 'conduit', 'inline', 'letters'];
 
 export const materials = (app) => app.lib.materials.map((m) => [m.id, nameOf(m)]);
 const picks = (list) => list.map(([v, k, e]) => [v, L(k, e)]);
@@ -33,6 +39,11 @@ export function extras(app, got, same) {
   if (same) {
     if (SHAPES[e.cat]) html += sel('shape', L('모양', 'Shape'), picks(SHAPES[e.cat]));
     if (WITH_MATERIAL.includes(e.cat)) html += sel('material', L('재료', 'Material'), [['', L('유형대로', 'As the type')], ...materials(app)], e.p.material);
+    for (const [k, a, b, o] of CHOICES[e.cat] ?? []) html += sel(k, L(a, b), picks(o), k === 'op' ? e.p.op ?? (e.p.slide ? 'slide' : '') : undefined);
+    const rows = Object.keys(app.state.info.keyed?.[e.cat] ?? {});
+    if (rows.length) html += sel('style', L('키 일람표', 'Key schedule'), [['', L('없음', 'None')], ...rows.map((r) => [r, r])], e.p.style ?? '');
+    if (e.cat === 'letters') html += `<label class="field"><span>${L('글', 'Text')}</span><input data-key="text" value="${esc(e.p.text ?? '')}"></label>`;
+    if (e.cat === 'note') for (const [k, label, kind, o] of chosen(app, e.p.kind)) html += kind === 'select' ? sel(k, label, o, e.p[k] ?? '') : kind === 'check' ? `<label class="check"><input type="checkbox" data-key="${k}" ${e.p[k] ? 'checked' : ''}><span>${label}</span></label>` : `<label class="field"><span>${label}</span><input data-key="${k}" value="${esc(e.p[k] ?? '')}"></label>`;
     for (const [k, a, b] of FLAGS[e.cat] ?? []) html += `<label class="check"><input type="checkbox" data-key="${k}" ${val(app, e, k) ? 'checked' : ''}><span>${L(a, b)}</span></label>`;
     if (got[0].component) for (const [k, v] of Object.entries(got[0].component)) html += `<label class="field"><span>${esc(k)}</span><input type="number" step="any" data-key="${esc(k)}" value="${+v.toFixed(2)}"></label>`;
     if (['form', 'mass'].includes(e.cat)) html += e.p.form === 'sweep' ? sel('shape', L('단면', 'Section'), [['', L('네모', 'Rectangle')], ['round', L('원', 'Round')]]) : sel('form', L('만드는 방법', 'Made by'), picks(FORMS));
@@ -41,7 +52,7 @@ export function extras(app, got, same) {
     for (const [k, plain] of [...(MORE[e.cat] ?? []), ...(['form', 'mass'].includes(e.cat) ? OF_FORM[e.p.form ?? ''] ?? [] : [])]) if (!(k in got[0].values)) html += `<label class="field"><span>${esc(param(k))}</span><input type="number" step="any" data-key="${k}" value="${e.p[k] ?? ''}" placeholder="${plain}"></label>`;
     if (e.cat !== 'note' && e.cat !== 'image') html += `<label class="field"><span>${L('키노트', 'Keynote')}</span><input data-key="keynote" data-free list="keynote-list" value="${got.every((g) => g.elem.p.keynote === e.p.keynote) ? esc(e.p.keynote ?? '') : ''}"></label><datalist id="keynote-list">${(app.state.info.keynotes ?? []).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}</datalist>`;
     for (const p of e.cat === 'note' ? [] : paramsFor(app, e.cat)) html += p.type === 'check' ? `<label class="check"><input type="checkbox" data-key="${esc(p.key)}" ${e.p[p.key] ? 'checked' : ''}><span>${esc(p.name)}</span></label>` : `<label class="field"><span>${esc(p.name)}</span><input ${p.type === 'number' ? 'type="number" step="any"' : 'data-free'} data-key="${esc(p.key)}" value="${got.every((g) => g.elem.p[p.key] === e.p[p.key]) ? esc(e.p[p.key] ?? '') : ''}"></label>`;
-    if (e.cat === 'note' && ['text', 'cloud', 'keynote'].includes(e.p.kind)) html += `<label class="field"><span>${L('글', 'Text')}</span><input data-key="text" value="${esc(e.p.text ?? '')}"></label>`;
+    if (e.cat === 'note' && ['text', 'cloud', 'keynote', 'match'].includes(e.p.kind)) html += `<label class="field"><span>${L('글', 'Text')}</span><input data-key="text" value="${esc(e.p.text ?? '')}"></label>`;
     if (e.cat === 'note') html += `<label class="field"><span>${L('색', 'Colour')}</span><input type="color" data-key="color" value="${esc(e.p.color ?? '#1f2937')}"></label>`;
   }
   if (e.cat !== 'note') html += `<label class="field"><span>${L('표시(마크)', 'Mark')}</span><input data-key="mark" value="${got.every((g) => g.elem.p.mark === e.p.mark) ? esc(e.p.mark ?? '') : ''}"></label>`;
@@ -69,7 +80,7 @@ export function fitting(app, got) {
     ...(got.every((g) => solid.includes(g.elem.cat)) ? [got.some((g) => g.elem.p.parts) ? ['undivide', 'reset', '부품 합치기', 'Undo the parts'] : ['divide', 'parts', '부품으로 나누기…', 'Divide into parts…']] : []),
     ...(one && one !== 'note' && Object.keys(got[0].values).length ? [['formula', 'formula', '수식…', 'Formulas…']] : []),
     ...(got.length === 1 && one !== 'note' ? [['similar', 'similar', '같은 유형 모두 선택', 'Select all alike']] : []),
-    ...({ curtain: [['panels', 'panels', '패널 바꾸기…', 'Change panels…']], wall: [['stack', 'layers', '적층과 몰딩…', 'Stacking and mouldings…']], roof: [['profile', 'profile', '지붕 단면…', 'Roof profile…']], mass: [['frommass', 'mass', '층과 외피 만들기…', 'Floors and skin…']], duct: [['size', 'size', '계통 크기 계산', 'Size the system']], pipe: [['size', 'size', '계통 관경 계산', 'Size the system']], terrain: [['levelground', 'terrain', '높이점·정지면 지우기', 'Clear points and pads']] }[one] ?? []),
+    ...({ curtain: [['panels', 'panels', '패널 바꾸기…', 'Change panels…']], decal: [['newpicture', 'image', '그림 바꾸기…', 'Change the picture…']], wall: [['stack', 'layers', '적층과 몰딩…', 'Stacking and mouldings…'], got.some((g) => g.elem.p.attach) ? ['detach', 'detach', '지붕에서 떼기', 'Detach'] : ['attach', 'attach', '지붕에 붙이기', 'Attach to roof']], roof: [['eaves', 'eaves', '변마다 기울기…', 'Slope by edge…'], ['profile', 'profile', '지붕 단면…', 'Roof profile…']], mass: [['frommass', 'mass', '층과 외피 만들기…', 'Floors and skin…']], duct: [['size', 'size', '계통 크기 계산', 'Size the system']], pipe: [['size', 'size', '계통 관경 계산', 'Size the system']], terrain: [['levelground', 'terrain', '높이점·정지면 지우기', 'Clear points and pads']] }[one] ?? []),
     ...(one === 'asset' && got[0].component ? [['component', 'component', '부품 고치기…', 'Edit the component…']] : []),
     ...(e.p.group ? [['sync', 'sync', '같은 그룹 모두 고치기', 'Renew the other copies'], ['ungroup', 'ungroup', '그룹 풀기', 'Ungroup']] : got.length > 1 ? [['group', 'group', '그룹으로 묶기', 'Group']] : []),
   ];
@@ -112,8 +123,8 @@ export async function stack(app) {
     body: `<h3>${L('쌓는 벽 (아래부터, 마지막이 나머지를 채웁니다)', 'Walls on top of each other (from below, the last fills the rest)')}</h3><div data-a></div><h3>${L('몰딩과 줄눈 (내밀기가 음수면 홈)', 'Mouldings and grooves (a negative depth cuts a groove)')}</h3><div data-b></div>`,
     buttons: [['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('적용', 'Apply'), true]],
     mount: (box) => {
-      grid($('[data-a]', box), [{ k: 'ty', label: L('벽 유형', 'Wall type'), type: 'select', options: walls }, { k: 'h', label: L('높이', 'Height'), type: 'number', width: 110 }], parts, { blank: () => ({ ty: walls[0][0], h: 1000 }) });
-      grid($('[data-b]', box), [{ k: 'z', label: L('밑에서', 'From below'), type: 'number', width: 100 }, { k: 'h', label: L('높이', 'Height'), type: 'number', width: 90 }, { k: 'depth', label: L('내밀기', 'Depth'), type: 'number', width: 90 }, { k: 'material', label: L('재료', 'Material'), type: 'select', options: materials(app) }, { k: 'side', label: L('쪽', 'Side'), type: 'select', options: [['out', L('바깥', 'Outside')], ['in', L('안', 'Inside')]], width: 90 }], sweeps, { blank: () => ({ z: 900, h: 80, depth: 40, material: 'stone', side: 'out' }) });
+      grid($('[data-a]', box), [{ k: 'ty', label: L('벽 유형', 'Wall type'), type: 'select', options: walls }, { k: 'h', label: L('높이', 'Height'), type: 'number', width: 116 }], parts, { blank: () => ({ ty: walls[0][0], h: 1000 }) });
+      grid($('[data-b]', box), [{ k: 'z', label: L('밑에서', 'From below'), type: 'number', width: 116 }, { k: 'h', label: L('높이', 'Height'), type: 'number', width: 116 }, { k: 'depth', label: L('내밀기', 'Depth'), type: 'number', width: 116 }, { k: 'material', label: L('재료', 'Material'), type: 'select', options: materials(app) }, { k: 'side', label: L('쪽', 'Side'), type: 'select', options: [['out', L('바깥', 'Outside')], ['in', L('안', 'Inside')]], width: 90 }], sweeps, { blank: () => ({ z: 900, h: 80, depth: 40, material: 'stone', side: 'out' }) });
     },
   });
   if (r !== 'ok') return;
@@ -243,7 +254,7 @@ export async function lay(app, url) {
 
 // ───────────── types
 
-const NUMBERS = { wall: ['height'], curtain: ['panel', 'row', 'mullion', 'fin'], door: ['width', 'height', 'leaves'], window: ['width', 'height', 'sill', 'sashes'], column: ['width', 'depth'], beam: ['width', 'depth'], brace: ['width', 'depth'], foundation: ['width', 'depth', 'height'], strip: ['width', 'height'], mat: ['height'], stair: ['width', 'tread', 'riser'], ramp: ['width', 'thick'], railing: ['height', 'gap'], duct: ['width', 'depth'], pipe: ['width', 'fall'], tray: ['width', 'depth'], roof: ['slope', 'peak', 'overhang', 'fascia', 'gutter'], joint: ['thick', 'bolt', 'rows'], skin: ['panel', 'row', 'mullion', 'flat'], joists: ['gap', 'width', 'depth'], truss: ['panel', 'depth', 'width'] };
+const NUMBERS = { wall: ['height'], curtain: ['panel', 'row', 'mullion', 'fin'], door: ['width', 'height', 'leaves'], window: ['width', 'height', 'sill', 'sashes', 'cols', 'rows'], column: ['width', 'depth'], beam: ['width', 'depth'], brace: ['width', 'depth'], foundation: ['width', 'depth', 'height'], strip: ['width', 'height'], mat: ['height'], stair: ['width', 'tread', 'riser'], ramp: ['width', 'thick'], railing: ['height', 'gap'], duct: ['width', 'depth', 'insul', 'lining'], pipe: ['width', 'fall', 'insul'], tray: ['width', 'depth'], roof: ['slope', 'peak', 'overhang', 'fascia', 'gutter'], joint: ['thick', 'bolt', 'rows'], skin: ['panel', 'row', 'mullion', 'flat'], skylight: ['width', 'height', 'curb'], dormer: ['width', 'height', 'slope', 'overhang'], fabric: ['bar', 'gap', 'cover', 'lap', 'sheetWidth', 'sheetLength'], conduit: ['width'], inline: ['loss'], parking: ['width', 'depth', 'angle'], letters: ['height', 'depth'], joists: ['gap', 'width', 'depth'], truss: ['panel', 'depth', 'width'] };
 const LAYERED = ['wall', 'floor', 'ceiling', 'roof'];
 const ROLES = () => [['finish', L('마감', 'Finish')], ['structure', L('구조', 'Structure')], ['insulation', L('단열', 'Insulation')], ['screed', L('바탕', 'Screed')], ['air', L('공기층', 'Air')]];
 
@@ -262,7 +273,7 @@ export async function types(app) {
       const pane = () => {
         $('[data-pane]', box).innerHTML = `<label class="field"><span>${L('이름', 'Name')}</span><input data-name value="${esc(app.typeName(t))}"></label>${(NUMBERS[t.cat] ?? []).map((k) => `<label class="field"><span>${esc(param(k))}</span><input type="number" step="any" data-num="${k}" value="${t.p[k] ?? ''}" placeholder="${L('기본값', 'Usual')}"></label>`).join('')}${WITH_MATERIAL.includes(t.cat) ? `<label class="field"><span>${L('재료', 'Material')}</span><select data-mat>${materials(app).map(([v, n]) => `<option value="${v}" ${v === t.p.material ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}${LAYERED.includes(t.cat) ? `<h3>${L('층 (바깥·위부터)', 'Layers (from outside or above)')}<small data-sum></small></h3><div data-layers></div>` : ''}`;
         const sum = () => { const s = $('[data-sum]', box); if (s) s.textContent = `${t.layers.reduce((a, l) => a + (l.t || 0), 0)} mm`; };
-        if (LAYERED.includes(t.cat)) { grid($('[data-layers]', box), [{ k: 'material', label: L('재료', 'Material'), type: 'select', options: materials(app) }, { k: 't', label: L('두께', 'Thickness'), type: 'number', width: 90 }, { k: 'role', label: L('역할', 'Role'), type: 'select', options: ROLES(), width: 110 }], t.layers, { blank: () => ({ material: 'board', t: 12.5, role: 'finish' }), change: sum }); sum(); }
+        if (LAYERED.includes(t.cat)) { grid($('[data-layers]', box), [{ k: 'material', label: L('재료', 'Material'), type: 'select', options: materials(app) }, { k: 't', label: L('두께', 'Thickness'), type: 'number', width: 116 }, { k: 'role', label: L('역할', 'Role'), type: 'select', options: ROLES(), width: 110 }], t.layers, { blank: () => ({ material: 'board', t: 12.5, role: 'finish' }), change: sum }); sum(); }
       };
       box.redraw = () => { list(); pane(); };
       box.redraw();
@@ -363,5 +374,5 @@ export async function component(app, id) {
     press: (b, box) => { if (b !== 'ok') return true; try { ask('component', { component: pack() }); app.changed(); return true; } catch (e) { $('[data-error]', box).textContent = problem(e); return false; } },
   });
   if (r === 'drop' && (await confirm(L('부품 지우기', 'Delete the component'), c.name, L('지우기', 'Delete')))) app.do(() => ask('dropComponent', { id: c.id }));
-  if (r === 'ok') { app.left = 'library'; app.keep({ left: true }); app.leftPanel(); app.arrange(); app.after(); }
+  if (r === 'ok') { app.left = 'library'; app.keep({ left: true }); app.leftPanel(); app.arrange(); }
 }

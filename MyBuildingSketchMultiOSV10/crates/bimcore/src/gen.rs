@@ -109,7 +109,7 @@ const ROOMS: &[(&str, &str, &str, &str)] = &[
 ];
 
 /// The names of rooms in English, for a building that an English reader opens.
-const ENGLISH: &[(&str, &str)] = &[
+pub(crate) const ENGLISH: &[(&str, &str)] = &[
     ("거실", "Living room"), ("주방", "Kitchen"), ("식당", "Dining room"), ("서재", "Study"), ("욕실", "Bathroom"), ("안방", "Main bedroom"), ("침실", "Bedroom"),
     ("객실", "Guest room"), ("라운지", "Lounge"), ("카페", "Cafe"), ("안내", "Reception"), ("회의실", "Meeting room"), ("사무실", "Office"), ("임원실", "Manager's office"),
     ("교실", "Classroom"), ("교무실", "Staff room"), ("실험실", "Laboratory"), ("진찰실", "Consulting room"), ("영상의학실", "Imaging room"), ("병실", "Ward"),
@@ -117,6 +117,15 @@ const ENGLISH: &[(&str, &str)] = &[
     ("작업장", "Workshop"), ("주차장", "Parking"), ("기계실", "Plant room"), ("계단실", "Stairs"), ("복도", "Corridor"), ("승강로", "Lift shaft"),
     ("샤프트", "Duct shaft"), ("로비", "Lobby"), ("창고", "Store"), ("화장실", "Toilets"), ("실", "Room"),
 ];
+/// The name of a room for finding out its use, in small letters. One of our own names comes in both
+/// languages, so a building behaves the same whichever of them it is opened in.
+pub fn both(name: &str) -> String {
+    let word = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim().to_lowercase();
+    match ENGLISH.iter().find(|r| r.0 == word || r.1.to_lowercase() == word) {
+        Some((ko, en)) => format!("{ko} / {}", en.to_lowercase()),
+        None => name.to_lowercase(),
+    }
+}
 /// Rooms with one of our own Korean names (a number may follow) get the English one.
 pub fn in_english(d: &mut Doc) {
     for e in d.elems.values_mut().filter(|e| e.cat == "room") {
@@ -1115,6 +1124,8 @@ pub fn settle(d: &mut Doc) {
             }
         }
     }
+    // Fire stays on its side of a wall, in the ducts too.
+    crate::runs::dampers(d);
 }
 /// A column as an obstacle: its middle, half its sides, how it is turned, from where to where it stands.
 struct Post {

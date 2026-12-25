@@ -22,7 +22,23 @@ pub const MATERIALS: &[(&str, &str, &str, u32, f64, f64, f64)] = &[
     ("water", "물", "Water", 0x4f94b8, 0.1, 0., 0.7), ("mass", "매스", "Mass", 0xcfd9e6, 0.9, 0., 0.8), ("pipe-blue", "청색 배관", "Blue pipe", 0x2f6fbf, 0.5, 0., 1.),
     ("void", "빈 형상", "Void", 0xe0503c, 0.8, 0., 0.25), ("load", "하중 표시", "Load arrows", 0xd2463c, 0.8, 0., 1.),
     ("pipe-red", "적색 배관", "Red pipe", 0xc0392f, 0.5, 0., 1.), ("pipe-grey", "회색 배관", "Grey pipe", 0x7d848a, 0.6, 0., 1.),
+    // Finishes, most of them for furniture. The first PLAIN ones above are what files are read into.
+    ("oak", "참나무", "Oak", 0xb88a5a, 0.6, 0., 1.), ("walnut", "호두나무", "Walnut", 0x6b4630, 0.6, 0., 1.), ("pine", "소나무", "Pine", 0xd9b07a, 0.7, 0., 1.), ("darkwood", "짙은 목재", "Dark wood", 0x3e2a1e, 0.6, 0., 1.),
+    ("ash", "물푸레나무", "Ash", 0xd8c3a0, 0.6, 0., 1.), ("rattan", "라탄", "Rattan", 0xc79a5b, 0.9, 0., 1.), ("whitewood", "백색 목재", "White wood", 0xf1eee8, 0.6, 0., 1.), ("blackwood", "흑색 목재", "Black wood", 0x1d1c1b, 0.6, 0., 1.),
+    ("chrome", "크롬", "Chrome", 0xe0e3e6, 0.12, 1., 1.), ("brass", "황동", "Brass", 0xc9a24a, 0.3, 0.9, 1.), ("copper", "구리", "Copper", 0xc27a4b, 0.3, 0.9, 1.), ("blackmetal", "흑색 금속", "Black metal", 0x232325, 0.5, 0.5, 1.),
+    ("whitemetal", "백색 금속", "White metal", 0xecebe8, 0.5, 0.2, 1.), ("greymetal", "회색 금속", "Grey metal", 0x4a4e53, 0.5, 0.5, 1.), ("corten", "내후성 강판", "Weathering steel", 0x8a4a2b, 0.9, 0.3, 1.),
+    ("marble", "백색 대리석", "White marble", 0xeceae6, 0.2, 0., 1.), ("blackmarble", "흑색 대리석", "Black marble", 0x232326, 0.2, 0., 1.), ("granite", "화강석", "Granite", 0x77777a, 0.5, 0., 1.), ("travertine", "트래버틴", "Travertine", 0xd8c9ad, 0.6, 0., 1.), ("terracotta", "테라코타", "Terracotta", 0xb0603d, 0.9, 0., 1.),
+    ("ceramic", "도기", "Ceramic", 0xfafaf8, 0.15, 0., 1.), ("leather-black", "검정 가죽", "Black leather", 0x1b1a19, 0.5, 0., 1.), ("leather-brown", "갈색 가죽", "Brown leather", 0x8a5230, 0.5, 0., 1.), ("leather-white", "흰 가죽", "White leather", 0xe8e3da, 0.5, 0., 1.),
+    ("fabric-beige", "베이지 직물", "Beige fabric", 0xcbb89d, 1., 0., 1.), ("fabric-grey", "회색 직물", "Grey fabric", 0x8d8a86, 1., 0., 1.), ("fabric-charcoal", "먹색 직물", "Charcoal fabric", 0x3d3e41, 1., 0., 1.), ("fabric-green", "녹색 직물", "Green fabric", 0x2f5a45, 1., 0., 1.),
+    ("fabric-navy", "남색 직물", "Navy fabric", 0x2c3f6b, 1., 0., 1.), ("fabric-rose", "분홍 직물", "Rose fabric", 0xb7787a, 1., 0., 1.), ("fabric-mustard", "겨자색 직물", "Mustard fabric", 0xc9962e, 1., 0., 1.), ("fabric-white", "흰 직물", "White fabric", 0xece8df, 1., 0., 1.),
+    ("plastic-white", "흰 수지", "White plastic", 0xf0f0ee, 0.4, 0., 1.), ("plastic-grey", "회색 수지", "Grey plastic", 0x8c8e91, 0.5, 0., 1.), ("plastic-black", "흑색 수지", "Black plastic", 0x1c1c1e, 0.5, 0., 1.), ("plastic-red", "빨강 수지", "Red plastic", 0xc22a26, 0.4, 0., 1.),
+    ("plastic-yellow", "노랑 수지", "Yellow plastic", 0xf0c419, 0.4, 0., 1.), ("plastic-green", "초록 수지", "Green plastic", 0x2e8b4e, 0.4, 0., 1.), ("plastic-blue", "파랑 수지", "Blue plastic", 0x1f5bb4, 0.4, 0., 1.), ("plastic-orange", "주황 수지", "Orange plastic", 0xe8721f, 0.4, 0., 1.),
+    ("paper", "종이", "Paper", 0xf2ecdc, 0.95, 0., 1.), ("screen", "화면", "Screen", 0x16202c, 0.2, 0., 1.), ("soil", "흙", "Soil", 0x3a2a1e, 1., 0., 1.), ("leaf-light", "연한 잎", "Light leaves", 0x86ad55, 1., 0., 1.), ("leaf-dark", "짙은 잎", "Dark leaves", 0x3a5f33, 1., 0., 1.),
+    ("flower-pink", "분홍 꽃", "Pink flowers", 0xe48aa0, 1., 0., 1.), ("flower-red", "빨간 꽃", "Red flowers", 0xb8152e, 1., 0., 1.), ("flower-yellow", "노란 꽃", "Yellow flowers", 0xf3cf2a, 1., 0., 1.), ("flower-purple", "보라 꽃", "Purple flowers", 0x8a74b4, 1., 0., 1.), ("flower-white", "흰 꽃", "White flowers", 0xf5f2ea, 1., 0., 1.),
 ];
+
+/// How many of the materials are plain building materials.
+pub const PLAIN: usize = 37;
 
 /// Colour, roughness, metal and opacity, as the project has them.
 pub fn look(d: &Doc, id: &str) -> (u32, f64, f64, f64) {
@@ -238,12 +254,22 @@ pub fn ifc(d: &Doc) -> String {
     let refs = |v: &[u32]| v.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",");
     let o = put("IFCCARTESIANPOINT((0.,0.,0.))".into());
     let axes = put(format!("IFCAXIS2PLACEMENT3D(#{o},$,$)"));
-    let ctx = put(format!("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#{axes},$)"));
+    let turn = d.info.get("north").and_then(|v| v.as_f64()).unwrap_or(0.0).to_radians();
+    let up = p2(0., 1.).rotated(-turn);
+    let north = put(format!("IFCDIRECTION(({:.9},{:.9}))", up.x, up.y));
+    let ctx = put(format!("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#{axes},#{north})"));
     let u1 = put("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)".into());
     let u2 = put("IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)".into());
     let u3 = put("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)".into());
     let u4 = put("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)".into());
     let units = put(format!("IFCUNITASSIGNMENT((#{u1},#{u2},#{u3},#{u4}))"));
+    if d.info.get("base").is_some_and(|b| b.is_object()) {
+        // Where the zero of the model lies in the survey.
+        let metre = put("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)".into());
+        let crs = put(format!("IFCPROJECTEDCRS({},$,$,$,$,$,#{metre})", step_text(d.info["base"]["crs"].as_str().filter(|c| !c.is_empty()).unwrap_or("LOCAL"))));
+        let (e, n) = crate::drafting::survey(d, P2::default());
+        put(format!("IFCMAPCONVERSION(#{ctx},#{crs},{e:.4},{n:.4},{:.4},{:.9},{:.9},0.001)", crate::drafting::datum(d), turn.cos(), turn.sin()));
+    }
     let name = step_text(if d.name.is_empty() { "Building" } else { &d.name });
     let project = put(format!("IFCPROJECT('{}',$,{name},$,$,$,$,(#{ctx}),#{units})", guid(1)));
     let place = put(format!("IFCLOCALPLACEMENT($,#{axes})"));

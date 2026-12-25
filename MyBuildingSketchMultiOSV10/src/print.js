@@ -4,6 +4,7 @@ import { applyTheme, resolveTheme } from './themes.js';
 import { esc, $, button } from './ui.js';
 import { icon } from './icons.js';
 import { desktop, invoke } from './desktop.js';
+import { watchNumbers } from './numbers.js';
 
 const PAPER = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189], Letter: [215.9, 279.4], Tabloid: [279.4, 431.8] };
 const job = JSON.parse(localStorage.getItem('mybuildingsketch.print') ?? '{"title":"","pages":[]}');
@@ -21,12 +22,12 @@ applyTheme(resolveTheme(job.theme, matchMedia('(prefers-color-scheme: dark)').ma
 document.title = `${L('인쇄', 'Print')} — ${job.title}`;
 const pick = (k, label, list) => `<label class="field"><span>${label}</span><select data-k="${k}">${list.map(([v, n]) => `<option value="${esc(v)}" ${s[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
 $('#setup').innerHTML = `<h1>${icon('print')}${L('인쇄', 'Print')}</h1>
-${direct ? pick('printer', L('프린터', 'Printer'), printers.printers.map((p) => [p, esc(p)])) + `<label class="field"><span>${L('부수', 'Copies')}</span><input type="number" data-k="copies" min="1" max="999" value="${s.copies}"></label>` + pick('color', L('색', 'Colour'), [['', L('프린터 설정대로', 'As the printer is set')], ['color', L('컬러', 'Colour')], ['gray', L('흑백', 'Greyscale')]]) + pick('duplex', L('양면', 'Two-sided'), [['', L('프린터 설정대로', 'As the printer is set')], ['one', L('한 면', 'One side')], ['long', L('양면, 긴 쪽 넘김', 'Both, long edge')], ['short', L('양면, 짧은 쪽 넘김', 'Both, short edge')]]) : ''}
+${direct ? pick('printer', L('프린터', 'Printer'), printers.printers.map((p) => [p, esc(p)])) + `<label class="field"><span>${L('부수', 'Copies')}</span><input type="number" data-unit="${L('부', '')}" data-k="copies" min="1" max="999" value="${s.copies}"></label>` + pick('color', L('색', 'Colour'), [['', L('프린터 설정대로', 'As the printer is set')], ['color', L('컬러', 'Colour')], ['gray', L('흑백', 'Greyscale')]]) + pick('duplex', L('양면', 'Two-sided'), [['', L('프린터 설정대로', 'As the printer is set')], ['one', L('한 면', 'One side')], ['long', L('양면, 긴 쪽 넘김', 'Both, long edge')], ['short', L('양면, 짧은 쪽 넘김', 'Both, short edge')]]) : ''}
 ${pick('paper', L('용지', 'Paper'), Object.keys(PAPER).map((p) => [p, p]))}
 ${pick('turn', L('방향', 'Orientation'), [['auto', L('자동', 'Automatic')], ['long', L('가로', 'Landscape')], ['tall', L('세로', 'Portrait')]])}
 ${pick('way', L('크기', 'Size'), [['fit', L('용지에 맞춤', 'Fit the paper')], ['true', L('축척 그대로', 'True to scale')], ['percent', L('비율로', 'By percent')]])}
-<label class="field" data-percent><span>${L('비율', 'Percent')}</span><input type="number" data-k="percent" min="5" max="400" value="${s.percent}"></label>
-<label class="field"><span>${L('여백 (mm)', 'Margin (mm)')}</span><input type="number" data-k="margin" min="0" max="40" value="${s.margin}"></label>
+<label class="field" data-percent><span>${L('비율', 'Percent')}</span><input type="number" data-unit="%" data-k="percent" min="5" max="400" value="${s.percent}"></label>
+<label class="field"><span>${L('여백', 'Margin')}</span><input type="number" data-unit="mm" data-k="margin" min="0" max="40" value="${s.margin}"></label>
 <h3>${L('인쇄할 장', 'Sheets to print')}</h3><div id="list">${job.pages.map((p, i) => `<label><input type="checkbox" data-page="${i}" checked><span>${esc(p.name)}</span></label>`).join('')}</div>
 <p id="note"></p><footer>${button('print', 'print', L('인쇄', 'Print'), { cls: 'primary' })}${desktop && navigator.userAgent.includes('Windows') ? button('pdf', 'export', L('PDF로 저장…', 'Save as PDF…')) : ''}${button('close', 'close', L('닫기', 'Close'))}</footer>`;
 
@@ -72,4 +73,5 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'print') go(); if (a === 'pdf') pdf(); if (a === 'close') close(); });
 document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'p') { e.preventDefault(); go(); } if (e.key === 'Escape') close(); });
 addEventListener('resize', draw);
+watchNumbers();
 draw();

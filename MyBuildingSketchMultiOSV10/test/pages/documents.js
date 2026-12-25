@@ -4,16 +4,16 @@ const checks = {
     press('[data-dialog=welcome] [data-b=later]'); await wait(40); await box(); press('[data-act=tool-door]'); click([4500, 0]); key('Escape'); tab('note');
     press('[data-act=tool-dim]'); click([0, 0]); click([9000, 0]); key('Enter'); must(count('note') === 1, 'no dimension');
     press('[data-act=tool-text]'); click([4500, 3500]); await wait(40); type('[data-dialog=text] [data-k=text]', '확인'); await ok('text');
-    press('[data-act=tool-tag]'); click([4500, 0]); press('[data-act=tool-pen]'); click([1000, 1000]); click([2000, 2000]); key('Enter');
+    press('[data-act=tool-tag]'); click([4500, 0]); tab('detail'); press('[data-act=tool-pen]'); click([1000, 1000]); click([2000, 2000]); key('Enter');
     press('[data-act=tool-region]'); for (const p of [[6000, 1000], [8000, 1000], [8000, 3000]]) click(p); key('Enter');
     press('[data-act=tool-cloud]'); for (const p of [[1000, 4000], [3000, 4000], [3000, 6000], [1000, 6000]]) click(p); key('Enter'); key('Escape');
-    must(count('note') === 6, `${count('note')} notes`); const n = count('note'); press('[data-act=autodim]'); must(count('note') > n, 'no dimensions by itself');
+    tab('note'); must(count('note') === 6, `${count('note')} notes`); const n = count('note'); press('[data-act=autodim]'); must(count('note') > n, 'no dimensions by itself');
     press('[data-act=tagall]'); const list = [...document.querySelectorAll('.menu button')]; must(list.length >= 2, 'what to tag'); list.at(-1).click(); must(count('note') > n + 1, 'no tags');
   },
   'sections callouts and drafting views': async () => {
     tab('sheet'); press('[data-act=tool-section]'); click([-1000, 3500]); click([10000, 3500]); await wait(80); must(app.drawing.kind === 'section' && app.plan.shapes.length > 5, 'empty section');
     press('[data-act=tool-callout]'); must(app.drawing.kind === 'plan', 'not in a plan'); app.plan.origin = [5000, 3500]; app.plan.scale = 0.05; click([3000, -1000]); click([6000, 2000]); await wait(60); must(app.drawing.kind === 'callout', 'no callout');
-    press('[data-act=draft]'); await wait(60); must(app.drawing.kind === 'draft', 'no drafting view'); tab('note'); press('[data-act=tool-pen]'); app.plan.origin = [0, 0]; click([0, 0]); click([3000, 1000]); key('Enter'); key('Escape');
+    press('[data-act=draft]'); await wait(60); must(app.drawing.kind === 'draft', 'no drafting view'); tab('detail'); press('[data-act=tool-pen]'); app.plan.origin = [0, 0]; click([0, 0]); click([3000, 1000]); key('Enter'); key('Escape');
     must(app.all('note').at(-1).p.view === app.drawing.id, 'the line is not in the drafting view'); must(app.plan.shapes.length >= 1, 'nothing drawn'); app.run(`level-${app.level}`);
   },
   'view rules hide and colour': async () => {

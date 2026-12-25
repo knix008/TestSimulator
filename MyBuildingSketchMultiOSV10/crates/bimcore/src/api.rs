@@ -52,7 +52,7 @@ impl App {
                 "categories": CATEGORIES.iter().map(|c| json!({"id": c.0, "ko": c.1, "en": c.2, "kind": c.3})).collect::<Vec<_>>(),
                 "materials": export::MATERIALS.iter().map(|m| json!({"id": m.0, "ko": m.1, "en": m.2, "color": m.3, "rough": m.4, "metal": m.5, "opacity": m.6})).collect::<Vec<_>>(),
                 "groups": assets::GROUPS.iter().map(|g| json!({"id": g.0, "ko": g.1, "en": g.2})).collect::<Vec<_>>(),
-                "assets": assets::ASSETS.iter().map(|a| json!({"id": a.id, "group": a.group, "ko": a.ko, "en": a.en, "size": a.size, "lift": a.lift})).collect::<Vec<_>>(),
+                "assets": assets::all().map(|a| json!({"id": a.id, "group": a.group, "ko": a.ko, "en": a.en, "size": a.size, "lift": a.lift, "tags": a.tags})).collect::<Vec<_>>(),
                 "samples": samples::list().iter().map(|s| json!({"id": s.id, "file": s.file, "group": s.group, "ko": s.ko, "en": s.en, "wings": s.scheme.wings.len(), "storey": s.scheme.storey, "scheme": s.scheme.wings, "floors": s.scheme.wings.iter().map(|w| w.from + w.floors as i32).max()})).collect::<Vec<_>>(),
                 "rules": crate::review::RULES,
                 "places": energy::places(),
@@ -62,7 +62,17 @@ impl App {
             }),
             // ── the document
             "new" => {
-                self.s = Session::open(Doc { name: text("name").into(), ..Default::default() });
+                let mut d = Doc { name: text("name").into(), ..Default::default() };
+                if let Some(n) = q["storeys"].as_u64() {
+                    // So many storeys and the level of the roof above them.
+                    let h = q["storey"].as_f64().filter(|h| (1000.0..50_000.0).contains(h)).unwrap_or(3300.0);
+                    d.levels = (0..=n.clamp(1, 200)).map(|i| Level { id: i as Id + 1, name: format!("{}F", i + 1), z: h * i as f64 }).collect();
+                    d.next = d.levels.len() as Id + 10;
+                }
+                if let Some(i) = q["info"].as_object() {
+                    d.info.extend(i.clone());
+                }
+                self.s = Session::open(d);
                 self.state()
             }
             "open" => {
@@ -498,7 +508,7 @@ impl App {
     /// An element with everything the properties panel shows.
     fn describe(&self, e: &Elem) -> Value {
         let d = &self.s.doc;
-        const KEYS: &[&str] = &["width", "depth", "height", "sill", "at", "offset", "slope", "overhang", "peak", "tread", "riser", "rot", "panel", "row", "fin", "fall", "rise", "thick", "gap", "sashes", "leaves", "bulge", "dir", "fascia", "gutter", "bar", "tie", "cover", "count", "bolt", "rows", "end", "step", "base", "batter", "load", "flow", "phase", "gone", "off", "height2", "offset2", "scale", "turn", "dx", "dy", "top", "steps", "arc", "mullion", "flat", "edgeWidth", "fx", "fy", "fz", "ratio", "maxCoverage", "maxRatio", "lean", "cut", "curb", "cols", "lap", "sheetWidth", "sheetLength", "insul", "lining", "length", "angle", "accessible", "first", "storeys", "loss", "module"];
+        const KEYS: &[&str] = &["width", "depth", "height", "sill", "at", "offset", "slope", "overhang", "peak", "tread", "riser", "rot", "panel", "row", "fin", "fall", "rise", "thick", "gap", "sashes", "leaves", "bulge", "dir", "fascia", "gutter", "bar", "tie", "cover", "count", "bolt", "rows", "end", "step", "base", "batter", "load", "flow", "phase", "gone", "off", "height2", "offset2", "scale", "turn", "dx", "dy", "top", "steps", "arc", "mullion", "flat", "edgeWidth", "fx", "fy", "fz", "ratio", "maxCoverage", "maxRatio", "lean", "cut", "curb", "cols", "lap", "sheetWidth", "sheetLength", "insul", "lining", "length", "angle", "accessible", "first", "storeys", "loss", "module", "railHeight", "size"];
         let mut p: BTreeMap<&str, f64> = KEYS.iter().filter(|k| d.val(e, k).is_some() || fallback(&e.cat, k) != 0.0).map(|k| (*k, d.num(e, k))).collect();
         if let (true, Some(a)) = (e.cat == "asset", assets::find(&e.ty)) {
             let s = build::asset_size(d, e, a);

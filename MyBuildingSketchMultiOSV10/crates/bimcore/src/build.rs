@@ -888,6 +888,76 @@ fn flight(d: &Doc, e: &Elem) -> Vec<(Vec<P2>, f64, f64)> {
     out
 }
 
+/// The railings of a stair (`rail`: in, out or both sides): line, height above the level, rise.
+/// They run along the noses of the steps, and level around the landings.
+pub fn rails(d: &Doc, e: &Elem) -> Vec<(Vec<P2>, f64, f64)> {
+    let side = d.text(e, "rail");
+    if !matches!(side, "in" | "out" | "both") || e.path.len() < 2 {
+        return vec![];
+    }
+    let (n, riser, tread) = steps(d, e);
+    let (w, shape) = (d.num(e, "width").max(300.0), d.text(e, "shape"));
+    let (o, u, off) = (e.path[0], (e.path[1] - e.path[0]).unit(), d.base(e) - d.level_z(e.level));
+    let edge = w / 2.0 - 40.0;
+    let mirror = d.flag(e, "mirror");
+    let mut out: Vec<(bool, Vec<P2>, f64, f64)> = vec![];
+    // `inner`: which hand lies towards the turn; +1 left, −1 right.
+    let mut flight = |o: P2, dir: P2, from: usize, to: usize, inner: f64| {
+        if to <= from {
+            return;
+        }
+        for k in [1.0, -1.0] {
+            let s = o + dir.left() * (edge * k);
+            let last = tread * (to - from - 1) as f64;
+            if to - from > 1 {
+                out.push((k == inner, vec![s, s + dir * last], riser * (from + 1) as f64, riser * (to - from - 1) as f64));
+            }
+            out.push((k == inner, vec![s + dir * last, s + dir * (last + tread)], riser * to as f64, 0.0));
+        }
+    };
+    match shape {
+        "spiral" => {
+            let r = o.dist(e.path[1]).max(w / 2.0 + 60.0);
+            let turn = tread / r * if mirror { -1.0 } else { 1.0 };
+            let arc = |r: f64| (0..n).map(|i| o + u.rotated(turn * i as f64) * r).collect::<Vec<_>>();
+            out.push((false, arc(r + edge), riser, riser * (n - 1) as f64));
+        }
+        "u" => {
+            let (first, side) = (n / 2, u.left() * -1.0);
+            let land = o + u * (tread * first as f64);
+            let z = riser * first as f64;
+            let across = w + 150.0;
+            flight(o, u, 0, first, -1.0);
+            flight(land + side * across, u * -1.0, first, n, -1.0);
+            let (a, b) = (land - side * edge, land + side * (across + edge));
+            out.push((false, vec![a, a + u * (w - 40.0), b + u * (w - 40.0), b], z, 0.0));
+            out.push((true, vec![land + side * edge, land + side * (across - edge)], z, 0.0));
+        }
+        "l" | "winder" => {
+            let wind = shape == "winder";
+            // The turn goes right unless it is mirrored.
+            let inner = if mirror { 1.0 } else { -1.0 };
+            let side = u.left() * inner;
+            let first = if wind { n.saturating_sub(3) / 2 } else { n / 2 };
+            let next = if wind { first + 3 } else { first };
+            let land = o + u * (tread * first as f64);
+            flight(o, u, 0, first, inner);
+            flight(land + u * (w / 2.0) + side * (w / 2.0), side, next, n, inner);
+            let a = land - side * edge;
+            let c = a + u * (w / 2.0 + edge);
+            out.push((false, vec![a, c, c + side * (w / 2.0 + edge)], riser * if wind { first + 1 } else { first } as f64, if wind { riser * 2.0 } else { 0.0 }));
+        }
+        _ => flight(o, u, 0, n, -1.0),
+    }
+    let h = d.num(e, "height").max(1.0);
+    (0..storeys(d, e)).flat_map(|i| out.iter().filter(|r| side == "both" || r.0 == (side == "in")).map(move |r| (r.1.clone(), off + r.2 + h * i as f64, r.3))).collect()
+}
+
+#[cfg(test)]
+fn riser_of(d: &Doc, e: &Elem) -> f64 {
+    steps(d, e).1
+}
+
 fn stair(d: &Doc, e: &Elem) -> Mesh {
     let mut m = Mesh::default();
     let mat = if d.text(e, "material").is_empty() { "concrete" } else { d.text(e, "material") };
@@ -896,6 +966,10 @@ fn stair(d: &Doc, e: &Elem) -> Mesh {
     }
     if d.text(e, "shape") == "spiral" && !e.path.is_empty() {
         m.prism("steel", &circle(e.path[0], 60., 16), d.base(e), d.base(e) + d.num(e, "height") * storeys(d, e) as f64 + 1000.0);
+    }
+    for (path, z, rise) in rails(d, e) {
+        let r = Elem { cat: "railing".into(), level: e.level, path, p: serde_json::json!({"offset": z, "rise": rise, "height": Some(d.num(e, "railHeight")).filter(|h| *h > 100.0).unwrap_or(1100.0), "glass": d.flag(e, "railGlass"), "gap": 120}).as_object().cloned().unwrap_or_default(), ..Default::default() };
+        m.add(railing(d, &r));
     }
     m
 }
@@ -1410,6 +1484,26 @@ mod tests {
     }
     fn vol(d: &Doc, id: Id) -> f64 {
         element(d, &d.elems[&id], &Joins::new(d)).volume()
+    }
+
+    #[test]
+    fn railings_follow_the_steps() {
+        for (shape, sides) in [("", 1), ("u", 1), ("l", 1), ("winder", 1), ("spiral", 0)] {
+            let mut d = Doc::default();
+            let id = d.add(el("stair", "s-conc", &[(0., 0.), (1100., 0.)], json!({"height": 3300, "shape": shape, "rail": "both"})));
+            let e = d.elems[&id].clone();
+            let t = treads(&d, &e);
+            for (path, z, rise) in rails(&d, &e) {
+                // Both ends of every piece stand on a step at their height.
+                for (p, z) in [(path[0], z), (*path.last().unwrap(), z + rise)] {
+                    assert!(t.iter().any(|t| (t.1 - z).abs() < riser_of(&d, &e) * 1.01 && offset(&ccw(&t.0), 5.0).len() > 2 && (contains(&t.0, p) || (0..t.0.len()).any(|i| project(t.0[i], t.0[(i + 1) % t.0.len()], p).0.dist(p) < 45.0))), "{shape} {p:?} {z}");
+                }
+            }
+            let mut only = e.clone();
+            only.p.insert("rail".into(), json!("in"));
+            assert_eq!(!rails(&d, &only).is_empty(), sides == 1, "{shape}");
+            assert!(element(&d, &e, &Joins::new(&d)).count() > 500);
+        }
     }
 
     #[test]

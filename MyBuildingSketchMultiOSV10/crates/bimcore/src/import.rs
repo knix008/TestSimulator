@@ -375,7 +375,7 @@ fn material(rgb: [f64; 3], clear: f64) -> &'static str {
     if clear > 0.3 {
         return "glass";
     }
-    crate::export::MATERIALS
+    crate::export::MATERIALS[..crate::export::PLAIN]
         .iter()
         .filter(|m| m.6 == 1.0)
         .min_by(|a, b| {

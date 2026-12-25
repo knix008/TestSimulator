@@ -6,18 +6,19 @@ MyBuildingSketch models buildings. You draw a building once, and its plans, sect
 
 ## What it does
 
-- **Architecture:** layered, curved, stacked and gable walls, curtain walls with single panels, doors, windows, floors, ceilings, roofs, stairs, ramps, railings, shafts.
-- **Structure:** columns, beams, braces, footings, trusses, beam systems, reinforcement, steel connections. A 3D finite element analysis with P-delta, earthquake modes, wind and code combinations checks every member, slab and footing, and can choose their sizes.
-- **Services:** ducts, pipes and trays with automatic routes and fittings, peak loads of each room, pressure loss of each run, sizes from the flow, electric circuits, clash detection.
+- **Architecture:** layered, curved, stacked and gable walls, curtain walls with single panels, doors that open in six ways, windows, skylights, dormers, floors, ceilings, roofs with a slope for every edge, stairs with railings, ramps, shafts, model text, parking.
+- **Structure:** columns, beams, braces, footings, trusses, beam systems, reinforcement, welded fabric, bar bending schedules, steel connections. A 3D finite element analysis with P-delta, earthquake modes, wind and code combinations checks every member, slab and footing, and can choose their sizes.
+- **Services:** ducts, pipes, conduits and trays with automatic routes, fittings, valves and fire dampers, peak loads of each room, pressure loss of each run, sizes from the flow, electric circuits, clash detection.
 - **Rooms and site:** rooms found from the walls, colour plans, area ratios, distances to the exits, masses turned into storeys, terrain with cut and fill.
-- **Drawings:** plans, sections, elevations, callouts, details, dimensions, tags, keynotes, view templates, sheets with revisions, and a print window of its own.
+- **Drawings:** plans, sections, elevations, ceiling plans, callouts, detail items and symbols, dimensions, tags, keynotes, view templates, split plans, sheets with revisions, and a print window of its own.
 - **Schedules:** built-in and self-made tables with formulas and filters. Edited cells change the model. CSV goes out and comes back.
-- **Problems in one list:** the lower panel gathers what every check and analysis finds, keeps it up to date while you draw, leads to the element, and can fix weak members and thin insulation.
+- **Problems in one list:** the lower panel gathers what every check and analysis finds, keeps it up to date while you draw, leads to the element, and can fix weak members, thin insulation and missing fire dampers.
 - **Studies:** energy of a year, hour by hour and room by room, sun and shadow, section boxes, walking through, soft-light rendering, a search for alternative shapes.
-- **Design with AI:** describe a building and it is built; describe a change and it is made. Any number of models can be set up (Ollama on your own computer, Anthropic, OpenAI, Google Gemini, OpenAI-compatible servers) and chosen in the toolbar. Built-in rules work without any AI.
+- **Design with AI:** describe a building and it is built; describe a change and it is made. Any number of models can be set up (Ollama on your own computer, Anthropic, OpenAI, Google Gemini, OpenAI-compatible servers) in the settings; the toolbar offers the ones that are ready. Built-in rules work without any AI.
 - **Teamwork:** live rooms, worksets, phases, design options, linked buildings, comparing and merging versions, issues as BCF, point clouds.
-- **40 example buildings** on the start page and in `samples/`, and an interior library of 107 pieces plus your own parametric components.
-- **Files:** `.mbs` projects; IFC and DXF in and out; glTF, OBJ and STL out.
+- **40 example buildings** on the start page and in `samples/`, and a library of 2,504 pieces in 34 categories plus your own parametric components.
+- **Files:** `.mbs` projects; IFC and DXF in and out; glTF, OBJ, STL and gbXML out.
+- **A window you can arrange:** panels that fold and stretch, themes, fonts, shortcuts and drawing habits in the settings, and recovery of work that was not saved.
 - **A tutorial inside the program**, two tutorial videos in this folder, and documents in Korean and English.
 
 Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md), and [how it is built](ARCHITECTURE.md).

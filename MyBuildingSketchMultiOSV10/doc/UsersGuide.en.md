@@ -9,12 +9,20 @@ If this is your first visit, start with the [tutorial](Tutorial.en.md). This gui
 ![The program](images/en/window.webp)
 
 - **Top row**: new, open, save, undo, the choice of view (plan, 3D, both), Design with AI, the AI model in use, theme, language, settings, about
-- **Tool tabs**: eleven groups by kind of work. The type and the values of the chosen tool stand at the end of its row.
-- **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds furniture and equipment.
+- **Tool tabs**: twelve groups by kind of work. The type and the values of the chosen tool, and how to use it, stand in the row below.
+- **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds more than 2,500 pieces: furniture, equipment, planting and more.
 - **Right panel**: the properties of what you have chosen, and what can be done with it. With nothing chosen it shows the project information.
 - **Lower panel**: problems, schedules, structure, energy, room loads, areas, issues, versions
 
-Three buttons at the top right fold the panels away. Drag the upper edge of the lower panel to change its height.
+The red button at the end of each title bar folds its panel away and back. The three blue buttons at the right end of the window's title bar, beside Minimize, do the same for the left, lower and right panel; a button is filled while its panel is open. Drag the bars between the panels to change their sizes.
+
+Number fields are the same everywhere. `−` at the left and `+` at the right make the number smaller and larger, and go on while you hold them. The unit stands next to `+`.
+
+### The library
+
+![The library](images/en/library.webp)
+
+Click a category to unfold it, and use the small buttons inside to narrow it to one kind, such as sofas or tables. A word in the field at the top searches every category. Drag a piece into the plan, or click it and then click where it goes. `R` turns it before you place it.
 
 ### Looking around
 
@@ -57,6 +65,8 @@ The start page holds 40 example buildings in groups such as housing, offices, ed
 - A wall has layers with a material and a thickness each. At corners, layers of the same material run into each other.
 - `Gable height` in the properties makes sloping walls. **Stacking and mouldings** makes walls that differ above and below, with mouldings and grooves.
 
+**Attach to roof** takes a wall up to the underside of the roof above it, and the wall follows when the roof changes. **Leaning** in the properties tilts a wall.
+
 ![A curved wall and a spiral stair](images/en/curved.webp)
 
 ### Curtain walls
@@ -67,19 +77,19 @@ Draw a **Curtain wall** and set its grid in the properties. **Change panels** fi
 
 ### Doors, windows, openings
 
-Click a wall and they are placed. Size, sill height and the side they open to are in the properties. Curved walls take them too.
+Click a wall and they are placed. Size, sill height and the side they open to are in the properties. Curved walls take them too. Doors swing, slide, slide into a pocket, fold, revolve or roll overhead. Windows can be divided into lights.
 
 ### Floors, ceilings, roofs
 
-Click the corners of the outline and press `Enter`. A floor can slope or have thicker edges, and **Floor point** makes falls to a drain. Roofs come flat, shed, gable, hip, or with a profile you draw, and take fascias and gutters.
+Click the corners of the outline and press `Enter`. A floor can slope or have thicker edges, and **Floor point** makes falls to a drain. Roofs come flat, shed, gable, hip, or with a profile you draw, and take fascias and gutters. **Slope by edge** sets the slope of every edge; an edge with no slope becomes a gable. **Skylight** and **Dormer** are placed by clicking on a roof.
 
 ### Stairs, ramps, railings, shafts
 
-Draw a stair from its start to its end. The number of steps follows from the height and the largest riser allowed. Stairs are straight, turning or spiral. A **Shaft** cuts the floors of several storeys at once.
+Draw a stair from its start to its end. The number of steps follows from the height and the largest riser allowed. Stairs are straight, turning, with winders, or spiral. In the properties a stair gets railings on one or both sides and can repeat through several storeys. A **Shaft** cuts the floors of several storeys at once.
 
 ## Structure
 
-Place **Column**, **Beam**, **Brace**, **Footing**, **Beam system** and **Truss**, and add **Rebar** and **Connection** to them.
+Place **Column**, **Beam**, **Brace**, **Footing**, **Beam system** and **Truss**, and add **Rebar**, **Fabric** and **Connection** to them. The schedule **Bar bending** lists the bends and cut lengths.
 
 **Analyse structure** solves the whole building in 3D with finite elements. Columns, beams and braces are frames, and walls that carry are shells. Floors are solved as plates and hand their load to beams, walls and columns. The extra forces of a leaning building (P-delta) are included.
 
@@ -94,10 +104,12 @@ Place **Column**, **Beam**, **Brace**, **Footing**, **Beam system** and **Truss*
 ## Services
 
 - Draw a **Duct**, **Pipe** or **Tray** yourself, or let **Route a duct** and **Route a pipe** find the way between two points. Fittings appear by themselves.
+- **Valve, damper** is placed by clicking on a pipe or a duct, and counts in the pressure loss. Insulation, lining and flexible runs are set in the properties. **Conduit** is drawn like a duct.
+- **Fire dampers** puts a damper wherever a duct passes a fire wall.
 - **Room loads** works out heating, cooling, fresh air and supply air for each room. **Air outlets** places outlets to match.
 - **Connect** joins basins, toilets, air outlets and sprinklers to the nearest line.
 - **Size system** sets the sizes from the flow and the pressure loss of the connected runs.
-- **Make circuits** divides lights and sockets into circuits of a panel and lists them.
+- **Make circuits** divides lights and sockets into circuits of a panel and lists them. **Draw the wires** draws them in the plan. A circuit that loses too much voltage is listed as a problem.
 - **Clashes** finds services that run into beams, columns and floors and shows them under **Problems**.
 
 ![Loads of each room](images/en/services.webp)
@@ -105,6 +117,7 @@ Place **Column**, **Beam**, **Brace**, **Footing**, **Beam system** and **Truss*
 ## Rooms and areas
 
 - **Find rooms** finds spaces closed by walls. Draw a **Room line** to divide a space without a wall.
+- The name of a room tells its use. Names such as Office, Classroom or Store set the live load of the floor and the people, lights, machines and fresh air of the room. With an unknown name the live load of the Structure tab and the values of a home are used, so give rooms names that say what they are for.
 - **Room colours** paints the plan by name, area or room and adds a legend.
 - With a **Property line** and areas **From floors**, **Ratios** gives the site coverage and the floor area ratio.
 - **All ways out** measures the walk from the farthest corner of each room to a stair or an outside door, and marks rooms beyond the limit in red.
@@ -122,6 +135,8 @@ Draw a **Mass** and press **Mass to building**: levels, floors and a skin appear
 A **Free form** is extruded, blended, lofted or revolved, and can cut other forms away. A **Curtain system** covers sloping and bent faces with glass. **Terrain**, **Height point** and **Level pad** shape the ground and give the earth to cut and to fill.
 
 ![Terrain](images/en/terrain.webp)
+
+**Parking** places stalls and numbers along a line, with as many accessible stalls as you set. **Model text** makes a sign with thickness from your words, **Decal** puts a picture file on a wall, and **Model line** draws lines that 3D shows too.
 
 ## Modify
 
@@ -145,7 +160,9 @@ Choose a dimension and press **Lock the dimension**: the distance stays. A new v
 
 ## Annotate
 
-There are dimensions, angles, radii, heights, slopes, texts, tags, keynotes, detail lines, hatched areas and revision clouds. **Dimension all** and **Tag all** do a whole level at once. Dimensions and tags follow their elements.
+The `Annotate` tab has dimensions, angles, radii, heights, slopes, coordinates, texts, tags and keynotes. Dimensions run as a chain, from one line, or as ordinates, and take words before and after the number. **Dimension all** and **Tag all** do a whole level at once. Dimensions and tags follow their elements.
+
+The `Detail` tab draws what belongs to the drawing only: detail lines, hatched and masking areas, revision clouds, insulation, break lines, **Detail items** such as steel sections and bolts, north arrows, scale bars, match lines and view references. `R` turns a detail item before you place it.
 
 ![Annotation](images/en/notes.webp)
 
@@ -156,6 +173,8 @@ There are dimensions, angles, radii, heights, slopes, texts, tags, keynotes, det
 - **Section**: draw a line in the plan. The four elevations are always in the project panel.
 - **Callout**: a part of a plan, larger.
 - **Drafting view**: a detail drawn from lines and texts, apart from the model.
+- **Ceiling plan**: the ceiling with its lights and air outlets, seen from below.
+- **Cut height**: how high above the floor a plan is cut, level by level.
 - **Camera view**: keeps the present 3D view under a name.
 - **Legend**: materials, keynotes or types as a drawing.
 
@@ -171,7 +190,7 @@ There are dimensions, angles, radii, heights, slopes, texts, tags, keynotes, det
 
 ### Sheets and printing
 
-**Make a sheet set** lays out the plan of every level, four elevations and schedules. In a sheet you drag views, set scales and write revisions.
+**Make a sheet set** lays out the plan of every level, four elevations and schedules. In a sheet you drag views, set scales and write revisions. A plan too large for one sheet is divided by **Split the plan** into several views with match lines.
 
 ![A sheet](images/en/sheet.webp)
 
@@ -199,7 +218,7 @@ Choose a kind in the lower panel. **Make a schedule** sets the columns, formulas
 
 - Click a line to open it, then an element to go to it in the plan and in 3D.
 - **Errors**, **Warnings**, **Hints** and **Of** narrow the list.
-- Problems the program can fix carry a button: **Size the members** or **Fit the insulation**.
+- Problems the program can fix carry a button: **Size the members**, **Fit the insulation** or **Fire dampers**.
 
 An empty list is not a building permit. Have the building checked against your code.
 
@@ -257,7 +276,7 @@ Give the use, the floor area and the site. The program makes different shapes an
 1. Open **Settings** and the AI tab, and press **Add a model**.
 2. Choose the service: Ollama, Anthropic, OpenAI, Google Gemini or an OpenAI-compatible server.
 3. Enter the key if it needs one and press **Test**. The models you can use are listed.
-4. The drop-down at the top chooses among the models you have saved.
+4. The drop-down at the top shows only models that are set up. Choose the one to use there.
 
 Ollama runs on your own computer, so nothing about the building leaves it. With another service, your sentence and the parts of the model it needs are sent there. Keys are kept on this computer without encryption. Mind that on a shared computer.
 
@@ -279,6 +298,9 @@ Ollama runs on your own computer, so nothing about the building leaves it. With 
 - **Types**: the layers of walls and floors, the sizes of doors and windows. A change reaches every element of the type.
 - **Materials**: colour, surface, conductivity, density and price, used for energy and quantities.
 - **Parameters**: fields of your own, such as a contractor or an asset number.
+- **Key schedules**: write values into named rows. An element that names a row in its properties gets all of them, and changes with the row.
+- **Units, base**: the unit of dimensions (mm, m, feet and inches), north, and the point that meets the survey.
+- **Standards**: brings types, materials, view templates, schedules and other standards from another `.mbs`, as you choose.
 - **Purge**: removes types and materials nothing uses.
 
 ![Materials](images/en/materials.webp)
@@ -303,6 +325,7 @@ Join nodes with lines to do repetitive work: put points on a circle and a column
 | IFC | yes | yes | Walls, doors, windows, floors and other elements. Unknown shapes come as shapes only. |
 | DXF | yes | yes | Two-dimensional drawings. Layers can become walls. |
 | glTF (GLB), OBJ, STL | – | yes | The shape in 3D |
+| gbXML | – | yes | Rooms and their envelope for energy programs. It takes rooms. |
 | CSV | yes | yes | Schedules |
 | BCF | yes | yes | Issues |
 | XYZ, PTS, PLY, LAS | yes | – | Point clouds |
@@ -313,7 +336,18 @@ RVT and RFA are closed formats and cannot be opened. Export an IFC file from the
 
 ![Settings](images/en/settings.webp)
 
-Choose the language (Korean, English), the theme and the 3D style. **Restore defaults** resets the open tab only. The palette and the flag at the top change theme and language as well.
+| Tab | Holds |
+|---|---|
+| General | language, what to do at the start, asking before deleting, how often to keep a copy for recovery |
+| Look | theme, font and its size, names of tool groups, panel sizes |
+| Drawing | grid step, snapping, wheel speed and direction, line weight, text size in drawings |
+| 3D view | style, shadows, sky, sharpness, angle of view, turning speed |
+| New building | author, place, storeys and their height, unit of dimensions, first view |
+| Checks | whether to check by itself, which problems to show |
+| Shortcuts | the letter of each tool |
+| AI models | the services to connect and the model to use |
+
+**Restore this tab** resets the open tab only. The drop-down at the top shows the present theme, and the palette beside it goes to the next theme with every click.
 
 ![A dark theme](images/en/dark.webp)
 
@@ -348,4 +382,5 @@ mbs generate "a five-storey brick school" school.mbs
 - The AI does not connect: **Test** in the settings says why. Ollama has to be running and needs at least one model.
 - No rooms are found: walls whose ends do not meet leave the space open. Join them with **Trim** or draw a **Room line**.
 - A large building is slow: choose a 3D style without lines under `View`, or show **This level only** in the project panel.
+- The program stopped suddenly: the start page shows the work that was not saved. Go on with it or throw it away.
 - Closing with unsaved work: the program asks first.

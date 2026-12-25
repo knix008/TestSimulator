@@ -41,23 +41,26 @@ const USES: [Use; 8] = [Office, Class, Hall, Shop, Home, Ward, Common, Store];
 
 /// (use, people for each m², machines W/m² besides the lights, fresh air for each person l/s)
 pub fn usage(name: &str) -> (Use, f64, f64, f64) {
-    let name = name.to_lowercase();
+    let name = crate::gen::both(name);
     let has = |l: &[&str]| l.iter().any(|w| name.contains(w));
-    if has(&["주차", "park", "창고", "stor", "기계", "plant", "전기실", "shaft", "샤프트", "eps", "ps", "계단", "stair"]) && !has(&["store room for", "운동"]) {
+    let word = |l: &[&str]| name.split(|c: char| !c.is_alphanumeric()).any(|w| l.contains(&w));
+    if has(&["주차", "park", "창고", "stor", "기계", "plant", "전기실", "shaft", "샤프트", "승강", "elevator", "계단", "stair", "wardrobe", "closet", "드레스룸"]) || word(&["eps", "ps", "ds", "lift"]) {
         (Store, 0.0, 1.0, 0.0)
     } else if has(&["복도", "corridor", "화장", "욕실", "bath", "wc", "toilet", "홀웨이", "로비", "lobby", "탈의"]) {
         (Common, 0.0, 1.0, 0.0)
     } else if has(&["강당", "audi", "객석", "공연", "영화", "예배", "cinema"]) {
         (Hall, 0.5, 4.0, 8.0)
+    } else if has(&["경기장", "sport", "체육", "gym", "운동"]) {
+        (Hall, 0.1, 2.0, 10.0)
     } else if has(&["회의", "meeting"]) {
         (Office, 0.5, 8.0, 8.0)
     } else if has(&["강의", "교실", "class", "세미나"]) {
         (Class, 0.5, 8.0, 8.0)
-    } else if has(&["사무", "office", "연구", "lab", "실험"]) {
+    } else if has(&["사무", "office", "연구", "lab", "실험", "교무", "staff", "작업", "workshop", "안내", "reception", "진찰", "진료", "consult", "clinic", "영상", "imaging"]) {
         (Office, 0.1, 15.0, 10.0)
-    } else if has(&["상점", "매장", "shop", "카페", "cafe", "식당", "dining", "전시", "열람"]) {
+    } else if has(&["상점", "매장", "shop", "카페", "cafe", "식당", "dining", "restaurant", "전시", "galler", "exhib", "열람", "reading", "library", "라운지", "lounge"]) {
         (Shop, 0.25, 12.0, 9.0)
-    } else if has(&["병실", "ward", "요양", "수술", "진료", "응급"]) {
+    } else if has(&["병실", "ward", "요양", "수술", "operat", "응급", "emergency", "간호", "nurs"]) {
         (Ward, 0.1, 10.0, 12.0)
     } else {
         (Home, 0.05, 4.0, 8.0)
@@ -1017,6 +1020,19 @@ mod tests {
             put("wall", "w-ext", vec![c[i], c[(i + 1) % 4]], json!({"flip": true, "height": 3000}));
         }
         d
+    }
+
+    /// A room keeps its use, and so its loads, when the building is opened in the other language.
+    #[test]
+    fn a_name_means_the_same_in_both_languages() {
+        for (ko, en) in crate::gen::ENGLISH {
+            assert_eq!(usage(ko), usage(en), "{ko} / {en}");
+            assert_eq!(usage(&format!("{ko} 2")), usage(&format!("{en} 12")), "{ko} / {en}");
+            assert_eq!(crate::structure::live_of(ko), crate::structure::live_of(en), "{ko} / {en}");
+        }
+        for (name, u) in [("승강로", Store), ("Lift shaft", Store), ("Workshop", Office), ("Shops", Shop), ("매장 3", Shop), ("임원실", Office), ("Wardrobe", Store), ("Ward 4", Ward), ("Sports hall", Hall), ("안방", Home), ("PS", Store)] {
+            assert_eq!(usage(name).0, u, "{name}");
+        }
     }
 
     #[test]

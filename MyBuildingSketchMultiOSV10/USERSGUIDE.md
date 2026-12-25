@@ -40,6 +40,8 @@ Or press **Design with AI** and write what you want: `A six-storey office with a
 | zoom | turn the wheel |
 | see everything | press `Home` |
 | see what can be done with an element | click it with the right button |
+| fold a panel, or open it again | press the red button in its title, or a blue button at the right end of the window's title bar |
+| change the size of a panel | drag the bar beside it |
 
 ## Keys
 
@@ -59,7 +61,7 @@ Or press **Design with AI** and write what you want: `A six-storey office with a
 1. Open **Settings** and the AI tab.
 2. Press **Add a model**, choose the service and enter its key if it needs one.
 3. Press **Test** and choose a model from the list.
-4. Choose the model in the drop-down at the top.
+4. Press **Save**, then choose the model in the drop-down beside **Design with AI**. It lists only models that are set up.
 
 Ollama runs on your own computer and nothing leaves it. With any other service your words, and the parts of the model needed to answer them, are sent to that service. Keys are stored on this computer without encryption.
 

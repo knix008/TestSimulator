@@ -2,7 +2,7 @@
 body { display: grid; grid-template-columns: 290px minmax(0, 1fr); height: 100vh; }
 #setup { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
 #setup h1 { display: flex; align-items: center; gap: 8px; padding: 14px 14px 8px; font-size: 16px; }
-#setup .field { padding: 3px 14px; grid-template-columns: 96px minmax(0, 1fr); } #setup input[type=number] { text-align: center; }
+#setup .field { padding: 3px 14px; grid-template-columns: 96px minmax(0, 1fr); }
 #setup h3 { padding: 12px 14px 4px; font-size: 13px; }
 #list { flex: 1; min-height: 60px; overflow: auto; padding: 0 14px; } #list label { display: flex; align-items: center; gap: 7px; min-height: 26px; }
 #note { padding: 8px 14px; color: var(--muted); font-size: 12px; }

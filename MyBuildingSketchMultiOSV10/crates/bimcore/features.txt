@@ -90,3 +90,20 @@ table.exchange|exchange|표 내보내기·다시 들여오기|Tables out and bac
 generative|automate|설계 대안 자동 탐색|Searching design alternatives|done|alternatives are searched and built
 cli|automate|명령줄 실행|Command line|done|the_whole_way_from_a_wish_to_files
 desktop|platform|데스크톱 앱과 설치 파일|Desktop app and installer|done|a building is saved and opened again
+roof.lights|model|천창과 지붕창|Skylights and dormers|done|skylights and dormers sit on a roof
+roof.edges|model|변마다 다른 지붕 기울기|Roof slopes edge by edge|done|every edge of a roof has its slope
+wall.attach|model|벽을 지붕까지 올리기|Walls attached to the roof|done|walls reach up to the roof and let go
+door.ways|model|문의 여섯 가지 여는 방식과 창살|Six ways a door opens, lights of a window|done|doors open in six ways and windows have lights
+stair.rails|model|계단 난간과 여러 층 계단|Stair railings, stairs through several storeys|done|stairs with railings through several storeys;railings_follow_the_steps
+struct.fabric|structure|용접 철망과 철근 가공표|Welded fabric, bar bending schedule|done|fabric in a floor and a bending table
+mep.accessories|mep|밸브·댐퍼·보온·전선관|Valves, dampers, insulation, conduits|done|pipes with valves insulation and conduits
+signs|model|입체 글자·모델 선·벽 그림·주차 구획|Model text, model lines, decals, parking|done|signs letters lines and parking
+detail.items|document|상세 부품·기호·세 가지 치수|Detail items, symbols, three kinds of dimensions|done|details symbols and dimensions of three kinds
+units.base|manage|단위·측량 기준점·평면 자르는 높이|Units, survey base point, cut height|done|units base point and cut height
+schedule.keys|manage|키 일람표|Key schedules|done|a key schedule gives its values
+sheet.split|document|평면 나누기와 뷰·시트 목록|Split plans, lists of views and sheets|done|a large plan is split and listed
+standards|manage|다른 건물의 기준 가져오기|Standards from another building|done|standards come from another building
+panels|platform|접고 늘이는 패널|Panels that fold and stretch|done|panels fold and unfold by their red button;panels are stretched by their splitters
+numbers|platform|같은 모양의 숫자 입력|One kind of number field|done|every number is typed in the same kind of field;less and more change a number
+settings|platform|프로그램 설정|Program settings|done|settings take effect and come back
+recovery|platform|저장하지 않은 작업 복구|Recovery of unsaved work|done|unsaved work comes back after a crash

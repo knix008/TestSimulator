@@ -5,7 +5,7 @@ const straight = (where, row) => { const b = [...document.querySelectorAll(row)]
 const column = (where, col) => { const b = [...document.querySelectorAll(col)].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect()); must(b.every((r) => near(r.left, b[0].left) && near(r.width, b[0].width)), `${where}: buttons of a column differ`); };
 const windows = ['types', 'component', 'looks', 'sheet', 'phases', 'options', 'worksets', 'links', 'merge', 'script', 'materials', 'globals', 'params', 'keynotes', 'combos', 'tablespec', 'monitor', 'scan', 'live', 'search'];
 const walk = async (word) => {
-  for (const t of ['arch', 'struct', 'mep', 'room', 'site', 'edit', 'note', 'sheet', 'study', 'work', 'manage']) { tab(t); await wait(20); tidy(`${word} ${t}`); straight(`${word} ${t}`, '#tools .row .btn'); const r = q('#tools .row'); must(r.scrollWidth <= r.clientWidth + 1, `${word} ${t}: tools run out`); }
+  for (const t of ['arch', 'struct', 'mep', 'room', 'site', 'edit', 'note', 'detail', 'sheet', 'study', 'work', 'manage']) { tab(t); await wait(20); tidy(`${word} ${t}`); straight(`${word} ${t}`, '#tools .row .btn'); const r = q('#tools .row'); must(r.scrollWidth <= r.clientWidth + 1, `${word} ${t}: tools run out`); }
   for (const w of windows) {
     app.run(w); await wait(120); const d = q('.dialog'); must(d, `${w} does not open`); const r = d.getBoundingClientRect(); must(r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, `${word} ${w}: window outside`);
     tidy(`${word} ${w}`); straight(`${word} ${w}`, '.dialog > footer .btn'); for (const h of d.querySelectorAll('.field > span, th')) must(h.scrollWidth <= h.clientWidth + 1, `${word} ${w}: “${h.textContent}” is cut off`);
@@ -18,8 +18,8 @@ const checks = {
   'every tab window and menu in Korean': async () => { press('[data-dialog=welcome] [data-b=later]'); await wait(40); await box(); await walk('Korean'); },
   'every tab window and menu in English': async () => { app.keep({ language: 'ko' }); press('[data-act=language]'); await wait(200); await walk('English'); must(!/[가-힣]/.test(document.body.textContent.replace(/새 건물|한국어/g, '')), `Korean left: ${document.body.textContent.replace(/새 건물|한국어/g, '').match(/.{0,20}[가-힣]+.{0,20}/)?.[0]}`); },
   'settings fit without a scroll bar': async () => {
-    for (const t of ['general', 'ai']) { press('[data-act=settings]'); await wait(40); press(`[data-dialog=settings] [data-tab=${t}]`); const b = q('.dialog .body'); must(b.scrollHeight <= b.clientHeight + 1, `${t} scrolls`); straight(t, '.dialog > footer .btn'); press('.dialog [data-x]'); await wait(20); }
-    press('[data-act=settings]'); await wait(40); type('[data-set=style]', 'xray'); await ok('settings', 'reset'); must(q('[data-set=style]').value !== 'xray', 'defaults do not come back'); press('.dialog [data-x]');
+    for (const t of ['general', 'look', 'drawing', 'space', 'building', 'checks', 'keys', 'ai']) { press('[data-act=settings]'); await wait(40); press(`[data-dialog=settings] [data-tab=${t}]`); const b = q('.dialog .body'); must(b.scrollHeight <= b.clientHeight + 1, `${t} scrolls`); straight(t, '.dialog > footer .btn'); press('.dialog [data-x]'); await wait(20); }
+    press('[data-act=settings]'); await wait(40); press('[data-dialog=settings] [data-tab=space]'); type('[data-set=style]', 'xray'); await ok('settings', 'reset'); must(q('[data-set=style]').value !== 'xray', 'defaults do not come back'); press('.dialog [data-x]');
   },
   '3D stays when the language changes': async () => { press('[data-act=view-split]'); await wait(200); must(app.v3.pick(middle('#three')) > 0, 'nothing before'); press('[data-act=language]'); await wait(200); must(q('#three canvas') && app.v3.pick(middle('#three')) > 0, 'nothing after'); },
 };

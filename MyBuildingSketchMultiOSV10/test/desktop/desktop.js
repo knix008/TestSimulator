@@ -24,7 +24,8 @@ const checks = {
   },
   'window buttons stand at the end and nothing is cut off': async () => {
     const b = [...document.querySelectorAll('#title button')].map((x) => x.dataset.act).slice(-6);
-    must(b.join() === 'panel-left,panel-bottom,panel-right,win-min,win-max,win-close', b.join());
+    must(b.join() === 'side-left,side-bottom,side-right,win-min,win-max,win-close', b.join());
+    must(['#left', '#right', '#lower'].every((p) => q(`${p} .fold-button`)), 'a panel without its fold button');
     const was = await own.innerSize();
     const { LogicalSize } = window.__TAURI__.window;
     for (const l of ['ko', 'en']) {

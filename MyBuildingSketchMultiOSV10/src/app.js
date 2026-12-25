@@ -1,10 +1,16 @@
 // The program: title and menus, tools, views, panels, start page, settings.
-import { start, ask, bytes, scene } from './engine.js';
-import { L, setLanguage, lang, nameOf, param, column, problem } from './i18n.js';
+import { start, ask, bytes } from './engine.js';
+import { L, setLanguage, lang, nameOf, column, problem } from './i18n.js';
 import { icon } from './icons.js';
-import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, say, form } from './ui.js';
-import { THEMES, applyTheme, resolveTheme, themeName } from './themes.js';
-import { switchFlag, flagOf } from './flags.js';
+import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, say, form, notice } from './ui.js';
+import { THEMES, CUSTOM, applyTheme, applyFont, resolveTheme, themeName, nextThemeId } from './themes.js';
+import { switchFlag } from './flags.js';
+import { TOOLS, COMMANDS, TABS, NOTES, KIND, toolsOf, toolName, keyOf } from './tools.js';
+import { load, save, ready, settings, STYLES } from './settings.js';
+import * as panels from './panels.js';
+import { watchNumbers } from './numbers.js';
+import { Keepsake, last, drop } from './keepsake.js';
+import * as extra from './extra.js';
 import { View3D } from './view3d.js';
 import { Drawing, bulge } from './plan.js';
 import { Tutorial, useSave } from './tutorial.js';
@@ -24,68 +30,8 @@ import { search } from './search.js';
 import { Site } from './site.js';
 import * as desk from './desktop.js';
 
-const KEY = 'mybuildingsketch.settings';
 const VERSION = '1.0.0';
 const root = $('#app');
-const FIRST = { language: navigator.language?.startsWith('ko') ? 'ko' : 'en', theme: 'light', left: true, right: true, bottom: true, models: [{ id: 'local', kind: 'ollama', name: 'Ollama', url: 'http://127.0.0.1:11434', key: '', model: '' }], model: '', style: 'shaded', tutorial: true, tutorialDone: false };
-const load = () => {
-  let s = { ...FIRST };
-  try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* the usual ones */ }
-  // After an installation the looks start afresh, in the language chosen there; connections stay.
-  const now = window.__INSTALLED__;
-  if (now && now.reset !== s.installed) {
-    s = { ...FIRST, models: s.models, model: s.model, live: s.live, tutorialDone: s.tutorialDone, installed: now.reset };
-    if (now.language) s.language = now.language;
-    localStorage.setItem(KEY, JSON.stringify(s));
-  }
-  return s;
-};
-
-/** Tools: id → icon, words, category, how it is drawn (line, chain, box, area, point, hosted). */
-const TOOLS = {
-  wall: ['wall', '벽', 'Wall', 'wall', 'chain', 'W'], arcwall: ['arc', '곡선 벽', 'Curved wall', 'wall', 'arc'], rectwall: ['rectwall', '네모 벽', 'Box walls', 'wall', 'box', 'B'], curtain: ['curtain', '커튼월', 'Curtain wall', 'curtain', 'chain', 'C'],
-  door: ['door', '문', 'Door', 'door', 'hosted', 'D'], window: ['window', '창', 'Window', 'window', 'hosted', 'N'], opening: ['opening', '개구부', 'Opening', 'opening', 'hosted'],
-  floor: ['floor', '바닥', 'Floor', 'floor', 'area', 'F'], ceiling: ['ceiling', '천장', 'Ceiling', 'ceiling', 'area'], roof: ['roof', '지붕', 'Roof', 'roof', 'area', 'R'],
-  stair: ['stair', '계단', 'Stair', 'stair', 'line', 'S'], ramp: ['ramp', '경사로', 'Ramp', 'ramp', 'line'], railing: ['railing', '난간', 'Railing', 'railing', 'open'], room: ['room', '실', 'Room', 'room', 'area'],
-  column: ['column', '기둥', 'Column', 'column', 'point', 'K'], beam: ['beam', '보', 'Beam', 'beam', 'chain'], brace: ['brace', '가새', 'Brace', 'brace', 'line'], foundation: ['foundation', '독립기초', 'Footing', 'foundation', 'point'], strip: ['strip', '줄기초', 'Wall footing', 'strip', 'chain'], mat: ['mat', '온통기초', 'Foundation slab', 'mat', 'area'], rebar: ['rebar', '철근', 'Rebar', 'rebar', 'host'], joint: ['joint', '철골 접합', 'Connection', 'joint', 'host'],
-  duct: ['duct', '덕트', 'Duct', 'duct', 'open'], pipe: ['pipe', '배관', 'Pipe', 'pipe', 'open'], tray: ['tray', '트레이', 'Tray', 'tray', 'open'], routeduct: ['route', '덕트 자동 경로', 'Route a duct', 'duct', 'line'], routepipe: ['circuit', '배관 자동 경로', 'Route a pipe', 'pipe', 'line'],
-  mass: ['mass', '매스', 'Mass', 'mass', 'area'], site: ['site', '대지', 'Site', 'site', 'area'], grid: ['grid', '그리드', 'Grid', '', 'line', 'G'], section: ['section', '단면', 'Section', '', 'line'],
-  terrain: ['terrain', '지형', 'Terrain', 'terrain', 'area'], spot: ['spot', '높이점', 'Height point', '', 'spot'], pad: ['pad', '정지면', 'Level pad', '', 'area'], callout: ['callout', '확대 뷰', 'Callout', '', 'box'],
-  dim: ['measure', '치수', 'Dimension', 'note', 'open', 'M'], text: ['text', '문자', 'Text', 'note', 'text', 'T'], tag: ['tag', '태그', 'Tag', 'note', 'tag'], pen: ['pen', '상세선', 'Detail line', 'note', 'open'], region: ['region', '해치 영역', 'Hatched area', 'note', 'area'], cloud: ['cloud', '개정 구름', 'Revision cloud', 'note', 'area'],
-  shaft: ['shaft', '샤프트', 'Shaft', 'shaft', 'area'], floorspot: ['floorspot', '바닥 높이점', 'Floor point', '', 'place'], joists: ['joists', '보 시스템', 'Beam system', 'joists', 'area'], truss: ['truss', '트러스', 'Truss', 'truss', 'line'], load: ['load', '하중', 'Load', 'load', 'any'],
-  divider: ['divider', '실 구분선', 'Room line', 'divider', 'chain'], area: ['area', '면적', 'Area', 'area', 'area'], lot: ['lot', '대지 경계', 'Property line', 'lot', 'area'], way: ['way', '피난 경로', 'Way out', 'note', 'place'],
-  form: ['form', '자유 형상', 'Free form', 'form', 'area'], sweep: ['sweep', '스윕', 'Sweep', 'form', 'open'], skin: ['skin', '커튼 시스템', 'Curtain system', 'skin', 'on'],
-  align: ['align', '정렬', 'Align', '', 'edit', 'A'], offset: ['offset', '오프셋', 'Offset', '', 'edit', 'O'], trim: ['trim', '모서리로 자르기', 'Trim', '', 'edit', 'X'], extend: ['extend', '연장', 'Extend', '', 'edit', 'E'], split: ['cutline', '분할', 'Split', '', 'edit', 'L'], round: ['round', '모깎기', 'Round off', '', 'edit'], match: ['match', '유형 맞추기', 'Match', '', 'edit', 'H'],
-  angle: ['angle', '각도', 'Angle', 'note', 'three'], radius: ['radius', '반지름·호 길이', 'Radius, arc', 'note', 'curve'], height: ['height', '높이 표시', 'Height mark', 'note', 'pair'], slope: ['slope', '경사 표시', 'Slope mark', 'note', 'place'], keynote: ['keynote', '키노트', 'Keynote', 'note', 'pair'],
-};
-/** Commands beside the tools: id → icon and words. They run through App.run like everything else. */
-const COMMANDS = {
-  rooms: ['search', '실 자동 인식', 'Find rooms'], types: ['types', '유형', 'Types'], solve: ['analysis', '구조 해석', 'Analyse structure'], strengthen: ['autosize', '부재 크기 정하기', 'Size the members'], insulate: ['layers', '단열 맞추기', 'Fit the insulation'], frommass: ['mass', '매스 → 건물', 'Mass to building'], size: ['size', '관경 계산', 'Size system'], circuits: ['energy', '회로 구성', 'Make circuits'], clash: ['clash', '간섭 검토', 'Clashes'],
-  autodim: ['autodim', '자동 치수', 'Dimension all'], tagall: ['tagall', '모두 태그', 'Tag all'], draft: ['draft', '드래프팅 뷰', 'Drafting view'], looks: ['template', '보기 규칙', 'View rules'], colours: ['colours', '실 색채', 'Room colours'], sheet: ['sheet', '새 시트', 'New sheet'], sheetset: ['array', '시트 자동 구성', 'Make a sheet set'], print: ['print', '인쇄', 'Print'],
-  phases: ['phases', '공정 단계', 'Phases'], options: ['options', '설계 옵션', 'Options'], worksets: ['worksets', '작업 세트', 'Worksets'], links: ['link', '건물 연결', 'Links'], merge: ['merge', '병합', 'Merge'], energy: ['energy', '에너지', 'Energy'], sun: ['sun', '해와 그림자', 'Sun study'], walk: ['walk', '걸어 보기', 'Walk'], render: ['render', '렌더링', 'Render'],
-  script: ['script', '시각적 스크립트', 'Script'], component: ['component', '부품 만들기', 'Component'], aiedit: ['wand', '말로 고치기', 'Change in words'], array: ['array', '배열', 'Array'], check: ['problems', '문제 찾기', 'Find problems'],
-  combos: ['combos', '하중 조합', 'Combinations'], connect: ['connect', '기구 연결', 'Connect'], outlets: ['outlets', '급기구 놓기', 'Air outlets'], spaces: ['spaces', '냉난방 부하', 'Room loads'], areas: ['areas', '바닥에서 면적', 'From floors'], ratios: ['ratios', '건폐율·용적률', 'Ratios'], ways: ['ways', '모든 실의 거리', 'All ways out'],
-  join: ['join', '잇기', 'Join'], similar: ['similar', '같은 유형 선택', 'Select alike'], divide: ['parts', '부품 분할', 'Divide'], assembly: ['assembly', '조립품', 'Assembly'], keynotes: ['keynotes', '키노트 목록', 'Keynote list'], camera: ['camera', '카메라 뷰', 'Camera view'], legend: ['legend', '범례', 'Legend'], image: ['image', '그림 깔기', 'Picture'], underlay: ['underlay', '아래층 비치기', 'Underlay'],
-  cutbox: ['cutbox', '단면 상자·분해', 'Section box'], search: ['alternatives', '대안 찾기', 'Alternatives'], monitor: ['monitor', '복사·감시', 'Monitor'], versions: ['compare', '버전 비교', 'Compare'], issues: ['issues', '이슈', 'Issues'], scan: ['scan', '점구름', 'Point cloud'], live: ['live', '함께 작업', 'Live'],
-  materials: ['materials', '재료', 'Materials'], globals: ['globals', '전역 매개변수', 'Globals'], params: ['params', '항목 추가', 'Parameters'], tablespec: ['tablespec', '일람표 만들기', 'Schedule'], purge: ['purge', '미사용 정리', 'Purge'],
-};
-const NOTES = ['dim', 'text', 'pen', 'region', 'cloud', 'angle', 'height', 'keynote'];
-const EDITS = ['align', 'offset', 'trim', 'extend', 'split', 'round', 'match'];
-const TABS = [
-  ['arch', 'home', '건축', 'Architecture', ['wall', 'arcwall', 'rectwall', 'curtain', 'door', 'window', 'opening', 'floor', 'floorspot', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'shaft', 'room', '!rooms']],
-  ['struct', 'column', '구조', 'Structure', ['column', 'beam', 'brace', 'foundation', 'strip', 'mat', 'joists', 'truss', 'rebar', 'joint', 'grid', 'load', '!combos', '!solve', '!strengthen']],
-  ['mep', 'duct', '설비', 'Services', ['duct', 'pipe', 'tray', 'routeduct', 'routepipe', '!connect', '!outlets', '!spaces', '!size', '!circuits', '!clash']],
-  ['room', 'room', '실·면적', 'Rooms', ['room', 'divider', '!rooms', '!colours', 'area', '!areas', 'lot', '!ratios', 'way', '!ways']],
-  ['site', 'site', '매스·대지', 'Mass, site', ['mass', '!frommass', 'form', 'sweep', 'skin', 'terrain', 'spot', 'pad', 'site']],
-  ['edit', 'align', '편집', 'Modify', ['align', 'offset', 'trim', 'extend', 'split', 'round', 'match', '!join', '!similar', '!array', '!divide', '!assembly']],
-  ['note', 'measure', '주석', 'Annotate', ['dim', 'angle', 'radius', 'height', 'slope', '!autodim', 'text', 'tag', '!tagall', 'keynote', '!keynotes', 'pen', 'region', 'cloud']],
-  ['sheet', 'sheet', '도면', 'Drawings', ['section', 'callout', '!camera', '!draft', '!legend', '!image', '!underlay', '!looks', '!sheet', '!sheetset', '!print']],
-  ['study', 'sun', '해석·표현', 'Studies', ['!energy', '!insulate', '!sun', '!walk', '!cutbox', '!render', '!search']],
-  ['work', 'worksets', '협업', 'Collaborate', ['!live', '!worksets', '!phases', '!options', '!links', '!monitor', '!versions', '!merge', '!issues', '!scan']],
-  ['manage', 'types', '관리', 'Manage', ['!types', '!materials', '!component', '!globals', '!params', '!tablespec', '!script', '!aiedit', '!check', '!purge']],
-];
-const toolName = (t) => L(TOOLS[t][1], TOOLS[t][2]);
-const STYLES = [['shaded', '음영과 선', 'Shaded with lines'], ['plain', '음영', 'Shaded'], ['white', '흰 모형', 'White model'], ['line', '선', 'Lines'], ['xray', '투시', 'See-through']];
 
 class App {
   constructor() {
@@ -93,7 +39,7 @@ class App {
     this.view = 'start';
     this.tab = 'arch';
     this.left = 'browser';
-    this.bottom = 'check';
+    this.bottom = this.s.lowerTab;
     this.scheduleOf = 'room';
     this.tool = '';
     this.types = {};
@@ -103,6 +49,8 @@ class App {
     this.onlyLevel = false;
     this.saved = true;
     this.search = '';
+    // The library: groups that are open, those shut while searching, the kind shown, how many.
+    Object.assign(this, { shelves: new Set(['living']), shut: new Set(), kindOf: new Map(), more: new Map() });
     this.look = this.plain();
     this.coloured = '';
     this.tint = null;
@@ -120,16 +68,38 @@ class App {
   all(cat) { return this.state.count[cat] ? ask('of', { cat }) : []; }
   fail(e) { say(problem(e), true); }
   me() { return this.s.live?.name || this.state.info.author || L('나', 'Me'); }
-  keep(patch) { Object.assign(this.s, patch); localStorage.setItem(KEY, JSON.stringify(this.s)); }
+  keep(patch) { Object.assign(this.s, patch); save(this.s); }
   theme() {
     const t = resolveTheme(this.s.theme, matchMedia('(prefers-color-scheme: dark)').matches, null);
     applyTheme(t);
+    applyFont(this.s);
     this.v3?.background(t.colors.chart, t.dark);
     this.site?.theme(t.colors, t.dark);
     this.colours = t;
     this.plan?.draw();
   }
-  get model() { return this.s.models.find((m) => m.id === this.s.model) ?? null; }
+  /** The AI model in use: only one that is set up. */
+  get model() { return this.s.models.find((m) => m.id === this.s.model && ready(m)) ?? null; }
+  textOf() { return new TextDecoder().decode(bytes('save')); }
+  /** Settings that were just saved take effect. */
+  applied(tongue) {
+    this.theme();
+    this.options();
+    notice(this.s.notice);
+    this.review.shown = new Set(this.s.shown);
+    if (tongue) { setLanguage(this.s.language); this.relabel(); return; }
+    if (this.view === 'start') { this.home(); return; }
+    this.parts();
+    desk.fitWindow();
+    if (this.s.review) this.review.touch(); else this.review.draw();
+  }
+  /** The drawing and the 3D view follow the settings. */
+  options() {
+    const s = this.s;
+    Object.assign(this.plan.o, { step: s.snapStep, reach: s.snapReach, ends: s.snapEnds, straight: s.straight, grid: s.grid, lengths: s.lengths, wheel: (s.wheelSpeed / 100) * (s.wheelTurn ? -1 : 1), weight: s.lineWeight / 100, text: s.textSize / 100 });
+    this.plan.draw();
+    this.v3?.set({ style: s.style, shadows: s.shadows, sky: s.sky, sharp: s.sharp, fov: s.fov, turn: s.turnSpeed / 100, zoom: s.zoomSpeed / 100, glide: s.glide });
+  }
 
   async boot() {
     setLanguage(this.s.language);
@@ -139,12 +109,37 @@ class App {
     this.builtIn = this.lib.materials.map((m) => m.id);
     this.state = ask('new', { name: L('새 건물', 'New building') });
     this.level = this.state.levels[0].id;
+    this.review.shown = new Set(this.s.shown);
+    notice(this.s.notice);
     this.frame();
     this.wire();
+    panels.wire(this);
+    watchNumbers();
+    this.options();
     window.__app = this;
     this.home();
+    this.keepsake = new Keepsake(this);
     await desk.start(this);
+    if (this.view === 'start') await this.begin();
     if (this.view === 'start' && this.s.tutorial && !this.s.tutorialDone) this.welcome();
+    this.ready = true;
+  }
+
+  /** What stands there at the start, and work that was never saved. */
+  async begin() {
+    const w = await last();
+    this.lost = w && !w.saved ? w : null;
+    if (this.s.start === 'blank') await this.run('new');
+    else if (this.s.start === 'last' && w) this.recover(w);
+    else if (this.lost) this.home();
+  }
+  recover(w) {
+    if (!this.openText(w.text)) return;
+    this.path = w.path ?? null;
+    this.lost = null;
+    this.saved = w.saved;
+    this.arrange();
+    say(L(`${w.name || '마지막 작업'}을(를) 이어서 합니다.`, `Going on with ${w.name || 'the last work'}.`));
   }
 
   // ───────────── the frame
@@ -153,9 +148,9 @@ class App {
     document.title = 'MyBuildingSketch';
     // Both drawing surfaces live on when the page is drawn again in another language.
     const [three, plan, site] = [$('#three'), $('#plan'), $('#site')];
-    root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyBuildingSketch</b></button><nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'select', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span>${button('panel-left', 'left', L('왼쪽 패널', 'Left panel'), { text: false, cls: 'bare' })}${button('panel-bottom', 'bottom', L('아래 패널', 'Lower panel'), { text: false, cls: 'bare' })}${button('panel-right', 'right', L('오른쪽 패널', 'Right panel'), { text: false, cls: 'bare' })}${desk.windowButtons()}</header>
+    root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyBuildingSketch</b></button><nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'select', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span><span class="sides" id="sides"></span>${desk.windowButtons()}</header>
     <div id="bar"></div><div id="tools"></div>
-    <main id="work"><aside id="left"></aside><section id="center"><div id="views"><div id="plan"></div><div id="three"></div></div><div id="lower"></div></section><aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
+    <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="plan"></div><div id="three"></div></div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
     if (site) $('#site').replaceWith(site);
     $('#start').addEventListener('scroll', (e) => this.site?.cover(e.target.scrollTop > 420), { passive: true });
     if (plan) { $('#plan').replaceWith(plan); $('#three').replaceWith(three); this.parts(); return; }
@@ -181,7 +176,7 @@ class App {
     if (!this.v3) {
       this.v3 = new View3D($('#three'), { materials: this.lib.materials, onPick: (id, add) => this.pick(id, add), onMenu: (id, e) => this.objectMenu(id, e) });
       this.scanned = '';
-      this.v3.style = this.s.style;
+      this.options();
       this.theme();
     }
     return this.v3;
@@ -195,8 +190,8 @@ class App {
     root.dataset.view = this.view;
     $('#start').hidden = !home; $('#site').hidden = !home; $('#work').hidden = home;
     if (home) this.showSite(); else this.site?.run(false); $('#tools').hidden = home;
-    $('#left').hidden = !this.s.left; $('#right').hidden = !this.s.right; $('#lower').hidden = !this.s.bottom;
-    for (const p of ['left', 'right', 'bottom']) { const b = $(`[data-act="panel-${p}"]`); b.classList.toggle('on', this.s[p]); b.hidden = home; }
+    panels.arrange(this);
+    $('#status').hidden = !this.s.statusBar;
     $('#plan').hidden = this.view === '3d'; $('#three').hidden = this.view === 'plan' || home;
     $('#doc').title = this.path ?? '';
     $('#doc').textContent = home ? '' : `${this.state.name || L('이름 없음', 'Untitled')}${this.saved ? '' : ' •'}`;
@@ -206,6 +201,8 @@ class App {
 
   /** The building site behind the start page. Without 3D the page has its plain colour. */
   showSite() {
+    if (!this.s.moving) { this.site?.run(false); $('#site').classList.add('still'); return; }
+    $('#site').classList.remove('still');
     if (this.site === undefined) {
       try { this.site = new Site($('#site')); this.site.theme(this.colours.colors, this.colours.dark); } catch { this.site = null; }
     }
@@ -216,17 +213,56 @@ class App {
   bar() {
     const m = this.model;
     const views = [['view-plan', 'plan', '평면', 'Plan', 'plan'], ['view-3d', 'cube', '3D', '3D', '3d'], ['view-split', 'split', '나란히', 'Both', 'split']];
-    $('#bar').innerHTML = `<span class="group">${button('new', 'file', L('새로 만들기', 'New'))}${button('open', 'open', L('열기', 'Open'))}${button('save', 'save', L('저장', 'Save'))}</span><span class="group">${button('undo', 'undo', L('실행 취소', 'Undo'), { text: false, off: !this.state.undo, tip: `${L('실행 취소', 'Undo')} (Ctrl+Z)` })}${button('redo', 'redo', L('다시 실행', 'Redo'), { text: false, off: !this.state.redo, tip: `${L('다시 실행', 'Redo')} (Ctrl+Y)` })}</span><span class="group">${views.map(([a, g, k, e, v]) => button(a, g, L(k, e), { on: this.view === v })).join('')}</span><span class="grow"></span><span class="group">${button('ai', 'ai', L('AI로 설계', 'Design with AI'), { cls: 'primary' })}<button type="button" class="btn pick" data-act="models" title="${L('사용할 AI 모델', 'AI model in use')}">${icon(m ? 'link' : 'home')}<span>${esc(m ? `${m.name}${m.model ? ` · ${m.model}` : ''}` : L('AI 없이 (내장 규칙)', 'No AI (built-in rules)'))}</span>${icon('down')}</button></span><span class="group">${button('theme', 'palette', L('테마', 'Theme'), { text: false })}<button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${button('settings', 'gear', L('설정', 'Settings'), { text: false })}${button('about', 'info', L('정보', 'About'), { text: false })}</span>`;
+    const small = (act, g, ko, en, key = '', more = {}) => button(act, g, L(ko, en), { text: false, tip: `${L(ko, en)}${key ? ` (${key})` : ''}`, ...more });
+    const theme = THEMES.find((t) => t.id === this.s.theme) ?? THEMES[0];
+    const swatch = `<i class="swatch" style="background:linear-gradient(135deg,${theme.swatch[1]} 50%,${theme.swatch[2]} 50%)"></i>`;
+    const pick = (act, tip, inside, words) => `<button type="button" class="btn pick" data-act="${act}" title="${esc(tip)}" aria-haspopup="menu">${inside}<span>${esc(words)}</span>${icon('down')}</button>`;
+    // Only what is set up can be chosen here. Without any model the button leads to where it is done.
+    const some = this.s.models.some(ready);
+    const models = !some ? button('settings-ai', 'brain', L('AI 설정…', 'Set up AI…'), { tip: L('설정 창에서 AI 모델을 연결합니다', 'Connect an AI model in Settings') }) : pick('models', L('사용할 AI 모델', 'AI model in use'), icon(m ? 'brain' : 'home'), m ? `${m.name} · ${m.model}` : L('내장 규칙', 'Built-in rules'));
+    $('#bar').innerHTML = `<span class="group">${small('new', 'file', '새로 만들기', 'New', 'Ctrl+N')}${small('open', 'open', '열기', 'Open', 'Ctrl+O')}${small('save', 'save', '저장', 'Save', 'Ctrl+S')}</span><i class="line"></i><span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !this.state.undo })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !this.state.redo })}</span><i class="line"></i><span class="segment" role="group" aria-label="${L('보기', 'View')}">${views.map(([a, g, k, e, v], i) => button(a, g, L(k, e), { on: this.view === v, tip: `${L(k, e)} (${i + 1})` })).join('')}</span><span class="grow"></span><span class="group">${button('ai', 'ai', L('AI로 설계', 'Design with AI'), { cls: 'primary' })}${models}</span><i class="line"></i><span class="group">${pick('theme', L('테마 고르기', 'Choose a theme'), swatch, themeName(theme.id, lang()))}${small('nexttheme', 'palette', '다음 테마로', 'Next theme')}</span><i class="line"></i><span class="group"><button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${small('settings', 'gear', '설정', 'Settings')}${small('about', 'info', '정보', 'About')}</span>`;
   }
 
   tools() {
-    const [, , , , list] = TABS.find((t) => t[0] === this.tab);
+    const groups = TABS.find((t) => t[0] === this.tab)[4];
+    const one = (id) => {
+      const own = id[0] === '!';
+      const [act, g, words, key] = own ? [id.slice(1), COMMANDS[id.slice(1)][0], L(...COMMANDS[id.slice(1)].slice(1)), ''] : [`tool-${id}`, TOOLS[id][0], toolName(id), keyOf(this.s, id)];
+      return button(act, g, words, { cls: 'tall', on: own ? id === '!colours' && Boolean(this.coloured) : this.tool === id, tip: `${words}${key ? ` (${key})` : ''}` });
+    };
+    $('#tools').innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, g, k, e]) => `<button type="button" role="tab" aria-selected="${id === this.tab}" class="${id === this.tab ? 'on' : ''}" data-act="tools-${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</div><div class="row ${this.s.captions ? '' : 'bare'}"><div class="pack"><div>${button('tool-', 'select', L('선택', 'Select'), { cls: 'tall', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}</div><small>${L('고르기', 'Choose')}</small></div>${groups.map(([ko, en, list]) => `<div class="pack"><div>${list.map(one).join('')}</div><small>${L(ko, en)}</small></div>`).join('')}</div><div class="options" id="options"></div>`;
+    this.optionsRow();
+  }
+  /** Under the tools: what the tool in hand can be told, or what the pointer does. */
+  optionsRow() {
+    const box = $('#options');
+    if (!box) return;
     const t = TOOLS[this.tool];
+    const piece = this.tool === 'asset';
     const types = t && this.typesOf(t[3]);
-    $('#tools').innerHTML = `<div class="tabs" role="tablist">${TABS.map(([id, g, k, e]) => `<button type="button" role="tab" aria-selected="${id === this.tab}" class="${id === this.tab ? 'on' : ''}" data-act="tools-${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</div><div class="row">${button('tool-', 'select', L('선택', 'Select'), { cls: 'tall', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}<i class="line"></i>${list.map((id) => (id[0] === '!' ? button(id.slice(1), COMMANDS[id.slice(1)][0], L(...COMMANDS[id.slice(1)].slice(1)), { cls: 'tall', on: id === '!colours' && Boolean(this.coloured) }) : button(`tool-${id}`, TOOLS[id][0], toolName(id), { cls: 'tall', on: this.tool === id, tip: `${toolName(id)}${TOOLS[id][5] ? ` (${TOOLS[id][5]})` : ''}` }))).join('')}<i class="line"></i>${types?.length ? `<label class="field"><span>${L('유형', 'Type')}</span><select data-type>${types.map((x) => `<option value="${x.id}" ${x.id === this.typeOf(t[3]) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}${t ? edit.fields(this) : ''}</div>`;
+    const name = piece ? this.typesOf('asset').find((x) => x.id === this.typeOf('asset'))?.name ?? '' : t ? toolName(this.tool) : L('선택', 'Select');
+    box.innerHTML = `<b>${icon(piece ? 'asset' : t ? t[0] : 'select')}<span>${esc(name)}</span></b>${types?.length ? `<label class="field"><span>${L('유형', 'Type')}</span><select data-type>${types.map((x) => `<option value="${esc(x.id)}" ${x.id === this.typeOf(t[3]) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}${t ? edit.fields(this) : ''}<span class="help">${esc(this.help())}</span>`;
+  }
+  help() {
+    if (!this.tool) return L('누르면 선택, 끌면 이동합니다. 휠로 확대합니다.', 'Click to choose, drag to move. The wheel zooms.');
+    if (this.tool === 'asset') return L('놓을 자리를 누르세요. R 로 돌립니다.', 'Click where it goes. R turns it.');
+    const place = L('바닥 위의 점을 누르세요.', 'Click a point on the floor.');
+    return {
+      chain: L('점을 차례로 누르세요. Esc 로 끝냅니다. Shift 는 수평·수직.', 'Click points in turn, Esc ends. Shift keeps it straight.'), box: L('마주 보는 두 모서리를 누르세요.', 'Click two opposite corners.'), area: L('외곽을 차례로 누르고 Enter 로 닫으세요.', 'Click the outline in turn, Enter closes it.'), open: L('점을 차례로 누르고 Enter 로 끝내세요.', 'Click points in turn, Enter ends.'),
+      line: L('시작점과 끝점을 누르세요.', 'Click the start and the end.'), two: L('시작점과 끝점을 누르세요.', 'Click the start and the end.'), hosted: L('벽 위를 누르세요.', 'Click on a wall.'), decal: L('벽 위를 누르고 그림 파일을 고르세요.', 'Click on a wall, then choose a picture file.'),
+      host: { joint: L('보의 끝이나 기둥을 누르세요.', 'Click the end of a beam, or a column.'), fabric: L('바닥, 온통기초, 벽을 누르세요.', 'Click a floor, a foundation slab or a wall.') }[this.tool] ?? L('기둥, 보, 기초, 벽, 바닥을 누르세요.', 'Click a column, beam, footing, wall or floor.'),
+      arc: L('시작점, 끝점, 휜 정도를 차례로 누르세요.', 'Click the start, the end, and how far it bows.'), spot: L('지형 위의 점을 누르세요.', 'Click a point on the terrain.'), text: L('글을 놓을 자리를 누르세요.', 'Click where the text goes.'), words: L('글자의 왼쪽 아래가 될 자리를 누르세요. R 로 돌립니다.', 'Click where the words begin. R turns them.'), mark: L('놓을 자리를 누르세요. R 로 돌립니다.', 'Click where it goes. R turns it.'),
+      tag: L('태그를 달 부재를 누르세요.', 'Click the element to tag.'), any: L('점 하나, 선의 두 점, 또는 면의 외곽을 누르고 Enter 로 끝내세요.', 'Click a point, the ends of a line, or an outline, then Enter.'), on: L('매스, 자유 형상, 지붕을 누르세요.', 'Click a mass, a free form or a roof.'), three: L('꼭짓점, 그리고 두 방향의 점을 누르세요.', 'Click the corner, then a point on each side.'),
+      curve: L('곡선 벽을 누르세요.', 'Click a curved wall.'), pair: L('가리킬 점과 글을 놓을 자리를 누르세요.', 'Click the point, then where the text goes.'), edit: L(...(edit.HELP[this.tool] ?? ['', ''])), place: { way: L('어디서 나가는지 누르세요. 가장 가까운 계단이나 바깥문까지 잽니다.', 'Click where the way starts. It leads to the nearest stair or outside door.'), slope: L('바닥, 지붕, 경사로 위를 누르세요.', 'Click on a floor, roof or ramp.') }[this.tool] ?? place,
+      point: { skylight: L('지붕 위의 자리를 누르세요.', 'Click a place on a roof.'), dormer: L('기울어진 지붕 위의 자리를 누르세요.', 'Click a place on a sloping roof.'), inline: L('덕트나 배관 위를 누르세요.', 'Click on a duct or a pipe.') }[this.tool],
+    }[TOOLS[this.tool][4]] ?? place;
   }
 
-  typesOf(cat) { return cat === 'asset' ? [...this.state.components.map((c) => ({ id: c.id, name: c.name })), ...this.lib.assets.map((a) => ({ id: a.id, name: nameOf(a) }))] : this.state.types.filter((t) => t.cat === cat).map((t) => ({ id: t.id, name: this.typeName(t) })); }
+  /** The types of a category. Of the many pieces of the library: those of the same group as `like`. */
+  typesOf(cat, like) {
+    if (cat === 'asset') { const g = like && this.lib.assets.find((a) => a.id === like)?.group; return [...this.state.components.map((c) => ({ id: c.id, name: c.name })), ...this.lib.assets.filter((a) => !g || a.group === g).map((a) => ({ id: a.id, name: nameOf(a) }))]; }
+    return this.state.types.filter((t) => t.cat === cat).map((t) => ({ id: t.id, name: this.typeName(t) }));
+  }
   typeOf(cat) { return this.types[cat] ?? this.typesOf(cat)[0]?.id ?? ''; }
   /** Built-in types are named in Korean; in English their material and size say as much. */
   typeName(t) {
@@ -237,70 +273,17 @@ class App {
     return /[가-힣]/.test(t.name) ? `${c}: ${what}` : t.name;
   }
 
-  leftPanel() {
-    const tabs = [['browser', 'table', '탐색기', 'Project'], ['library', 'asset', '라이브러리', 'Library']];
-    const head = `<div class="tabs">${tabs.map(([id, g, k, e]) => `<button type="button" class="${id === this.left ? 'on' : ''}" data-act="tab-${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</div>`;
-    if (this.left === 'library') {
-      const q = this.search.toLowerCase();
-      const groups = this.lib.groups.map((g) => [g, this.lib.assets.filter((a) => a.group === g.id && (!q || `${a.ko} ${a.en}`.toLowerCase().includes(q)))]).filter((g) => g[1].length);
-      $('#left').innerHTML = `${head}<label class="search">${icon('search')}<input type="search" data-search placeholder="${L('가구·비품 찾기', 'Find a piece')}" value="${esc(this.search)}"></label><div class="scroll"><h3>${L('내 부품', 'My components')}${button('component', 'plus', L('부품 만들기', 'Make a component'), { text: false, cls: 'bare' })}</h3><div class="pieces">${this.state.components.filter((c) => !q || c.name.toLowerCase().includes(q)).map((c) => `<button type="button" draggable="true" class="piece ${this.tool === 'asset' && this.typeOf('asset') === c.id ? 'on' : ''}" data-piece="${esc(c.id)}" title="${esc(c.name)}"><canvas data-component="${esc(c.id)}" width="96" height="72"></canvas><span>${esc(c.name)}</span></button>`).join('')}</div>${groups.map(([g, list]) => `<h3>${esc(nameOf(g))} <small>${list.length}</small></h3><div class="pieces">${list.map((a) => `<button type="button" draggable="true" class="piece ${this.tool === 'asset' && this.typeOf('asset') === a.id ? 'on' : ''}" data-piece="${a.id}" title="${esc(nameOf(a))} ${a.size.join(' × ')} mm">${this.sketch(a)}<span>${esc(nameOf(a))}</span></button>`).join('')}</div>`).join('') || `<p class="empty">${L('찾는 것이 없습니다.', 'Nothing found.')}</p>`}</div>`;
-      return;
-    }
-    const levels = [...this.state.levels].reverse();
-    const item = (act, g, label, on, extra = '') => `<div class="item ${on ? 'on' : ''}"><button type="button" data-act="${esc(act)}">${icon(g)}<span>${esc(label)}</span></button>${extra}</div>`;
-    const d = this.drawing;
-    $('#left').innerHTML = `${head}<div class="scroll"><h3>${L('평면도', 'Floor plans')}${button('level-add', 'plus', L('레벨 추가', 'Add a level'), { text: false, cls: 'bare' })}</h3>${levels.map((l) => item(`level-${l.id}`, 'plan', l.name, d.kind === 'plan' && l.id === this.level, `<input type="number" step="100" data-level="${l.id}" value="${l.z}" aria-label="${L('높이', 'Height')} ${esc(l.name)}">`)).join('')}<h3>${L('입면도', 'Elevations')}</h3>${[['south', '남측', 'South'], ['north', '북측', 'North'], ['east', '동측', 'East'], ['west', '서측', 'West']].map(([id, k, e]) => item(`elevation-${id}`, 'elevation', L(k, e), d.kind === 'elevation' && d.side === id)).join('')}<h3>${L('단면도', 'Sections')}${button('tool-section', 'plus', L('단면 추가', 'Add a section'), { text: false, cls: 'bare' })}</h3>${this.state.views.filter((v) => v.kind === 'section').map((v) => item(`section-${v.id}`, 'section', v.name, d.id === v.id, button(`drop-${v.id}`, 'trash', L('지우기', 'Delete'), { text: false, cls: 'bare' }))).join('') || `<p class="empty">${L('‘단면’ 도구로 평면에 선을 그으세요.', 'Draw a line in the plan with the Section tool.')}</p>`}${this.group([['camera', 'camera']], L('카메라 뷰', 'Camera views'), 'camera', item)}${this.group([['callout', 'callout'], ['draft', 'draft'], ['legend', 'legend']], L('확대·상세·범례', 'Callouts, details, legends'), 'draft', item)}${this.group([['sheet', 'sheet']], L('시트', 'Sheets'), 'sheet', item)}${this.group([['script', 'script']], L('스크립트', 'Scripts'), 'script', item)}<h3>${L('보이는 부재', 'Shown in 3D')}</h3>${item('only', 'eye', L('이 층만 보기', 'This level only'), this.onlyLevel)}${this.lib.categories.filter((c) => this.state.count[c.id]).map((c) => `<label class="check"><input type="checkbox" data-cat="${c.id}" ${this.hidden.has(c.id) ? '' : 'checked'}><span>${esc(nameOf(c))}</span><small>${this.state.count[c.id]}</small></label>`).join('')}</div>`;
-  }
-
-  /** Kept views of some kinds in the project panel. */
-  group(kinds, title, add, item) {
-    const list = this.state.views.filter((v) => kinds.some((k) => k[0] === v.kind));
-    return `<h3>${title}${button(add, 'plus', L('추가', 'Add'), { text: false, cls: 'bare' })}</h3>${list.map((v) => item(`saved-${v.id}`, kinds.find((k) => k[0] === v.kind)[1], v.kind === 'sheet' ? `${v.number} ${v.name}` : v.name, this.drawing.id === v.id, button(`drop-${v.id}`, 'trash', L('지우기', 'Delete'), { text: false, cls: 'bare' }))).join('')}`;
-  }
-
-  /** A little front picture of a piece, drawn from its solids. */
-  sketch(a) {
-    this.sketches ??= new Map();
-    if (!this.sketches.has(a.id)) this.sketches.set(a.id, null);
-    return `<canvas data-sketch="${a.id}" width="96" height="72"></canvas>`;
-  }
-  paintSketches() {
-    for (const c of document.querySelectorAll('canvas[data-sketch]')) {
-      const id = c.dataset.sketch;
-      if (!this.sketches.get(id)) this.sketches.set(id, forms.sketchTris(this, scene({ id }, 'asset')));
-      forms.paintTris(c, this.sketches.get(id));
-    }
-    for (const c of document.querySelectorAll('canvas[data-component]')) forms.paintTris(c, forms.sketchTris(this, scene({ component: this.state.components.find((x) => x.id === c.dataset.component) }, 'previewComponent')));
-  }
-
-  rightPanel() {
-    const box = $('#right');
-    const ids = [...this.selected];
-    const got = ids.length ? ask('get', { ids: ids.slice(0, 200) }) : [];
-    if (!got.length) {
-      const i = this.state.info;
-      box.innerHTML = `<div class="tabs"><b>${icon('info')}<span>${L('프로젝트', 'Project')}</span></b></div><div class="scroll"><label class="field"><span>${L('이름', 'Name')}</span><input data-info="name" value="${esc(this.state.name)}"></label>${[['client', '건축주', 'Client'], ['address', '주소', 'Address'], ['author', '작성자', 'Author'], ['number', '도면 번호', 'Number']].map(([k, a, b]) => `<label class="field"><span>${L(a, b)}</span><input data-info="${k}" value="${esc(i[k] ?? '')}"></label>`).join('')}<p class="empty">${L('부재를 누르면 속성이 여기에 나옵니다.', 'Click an element to see its properties here.')}</p></div>`;
-      return;
-    }
-    const e = got[0];
-    const cat = this.lib.categories.find((c) => c.id === e.elem.cat);
-    const same = got.every((g) => g.elem.cat === e.elem.cat);
-    const values = same ? Object.keys(e.values).filter((k) => got.every((g) => k in g.values)) : [];
-    const val = (k) => (got.every((g) => g.values[k] === e.values[k]) ? +e.values[k].toFixed(2) : '');
-    const types = same ? this.typesOf(e.elem.cat) : [];
-    const fact = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    box.innerHTML = `<div class="tabs"><b>${icon(TOOLS[e.elem.cat]?.[0] ?? 'asset')}<span>${same ? esc(nameOf(cat)) : L('여러 종류', 'Several kinds')}${got.length > 1 ? ` (${ids.length})` : ` #${e.elem.id}`}</span></b></div><div class="scroll">${types.length ? `<label class="field"><span>${L('유형', 'Type')}</span><select data-key="ty">${types.map((t) => `<option value="${t.id}" ${got.every((g) => g.elem.ty === t.id) ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}${e.elem.cat === 'room' ? ['name', 'number'].map((k) => `<label class="field"><span>${column(k)}</span><input data-key="${k}" value="${esc(e.elem.p[k] ?? '')}"></label>`).join('') : ''}${values.map((k) => { const f = e.elem.p['=']?.[k]; return `<label class="field ${f ? 'tied' : ''}" ${f ? `title="${esc(f)}"` : ''}><span>${f ? '<i>ƒ</i> ' : ''}${esc(param(k))}</span><input type="number" step="any" data-key="${k}" value="${val(k)}" ${f ? 'readonly' : ''}></label>`; }).join('')}${forms.extras(this, got, same)}<dl>${e.length > 1 ? fact(L('길이', 'Length'), `${(got.reduce((a, g) => a + g.length, 0) / 1000).toFixed(2)} m`) : ''}${e.area > 1 ? fact(L('면적', 'Area'), `${(got.reduce((a, g) => a + g.area, 0) / 1e6).toFixed(2)} m²`) : ''}${e.volume > 1 ? fact(L('체적', 'Volume'), `${(got.reduce((a, g) => a + g.volume, 0) / 1e9).toFixed(3)} m³`) : ''}${e.elem.cat === 'terrain' ? ((w) => fact(L('절토', 'Cut'), `${w[0].toFixed(1)} m³`) + fact(L('성토', 'Fill'), `${w[1].toFixed(1)} m³`))(ask('earthwork', { ids })) : ''}</dl><div class="stack">${forms.fitting(this, got).map(([a, g, k, x]) => button(a, g, L(k, x))).join('')}${button('copy', 'copy', L('복사', 'Copy'))}${button('up', 'up', L('위층으로 복사', 'Copy to the level above'))}${button('array', 'array', L('배열…', 'Array…'))}${button('rotate', 'rotate', L('90° 돌리기', 'Turn 90°'))}${button('mirror', 'mirror', L('좌우 대칭 복사', 'Mirrored copy'))}${button('delete', 'trash', L('지우기', 'Delete'))}</div></div>`;
-  }
+  leftPanel() { panels.left(this); }
+  rightPanel() { panels.right(this); }
 
   lower() {
     const box = $('#lower');
-    box.style.height = `${this.s.tall ?? 230}px`;
-    if (!this.s.bottom) { box.innerHTML = ''; return; }
     const tabs = [['check', 'problems', '문제', 'Problems'], ['schedule', 'table', '일람표', 'Schedules'], ['analysis', 'analysis', '구조', 'Structure'], ['energy', 'energy', '에너지', 'Energy'], ['spaces', 'spaces', '실 부하', 'Room loads'], ['ratios', 'ratios', '면적', 'Areas'], ['issues', 'issues', '이슈', 'Issues'], ['versions', 'compare', '버전 비교', 'Versions']];
-    const head = `<div class="tabs">${tabs.map(([id, g, k, e]) => `<button type="button" class="${id === this.bottom ? 'on' : ''}" data-act="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}`;
+    const head = `<header class="tabs">${tabs.map(([id, g, k, e]) => `<button type="button" class="${id === this.bottom && this.s.bottom ? 'on' : ''}" data-act="${id}" title="${L(k, e)}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}<span class="grow"></span>${panels.fold(this, 'bottom')}</header>`;
+    if (!this.s.bottom) { box.innerHTML = head; return; }
     const panel = { check: () => this.review.panel(), schedule: tables.panel, analysis: studies.analysisPanel, energy: studies.energyPanel, spaces: studies.spacesPanel, ratios: studies.ratiosPanel, issues: exchange.issuesPanel, versions: exchange.versionsPanel }[this.bottom] ?? tables.panel;
     const at = this.drawn === this.bottom ? $('.scroll', box)?.scrollTop ?? 0 : 0;
-    box.innerHTML = `${head}</div><div class="scroll">${panel(this)}</div>`;
+    box.innerHTML = `${head}<div class="scroll">${panel(this)}</div>`;
     this.drawn = this.bottom;
     $('.scroll', box).scrollTop = at;
   }
@@ -309,15 +292,13 @@ class App {
     const t = ask('schedule', { cat: this.scheduleOf });
     const material = (id) => nameOf(this.lib.materials.find((m) => m.id === id)) || id;
     const rows = t.rows.map((r) => r.map((v, i) => (t.columns[i] === 'material' ? material(v) : t.columns[i] === 'type' ? this.englishType(v) : t.columns[i] === 'host' ? nameOf(this.lib.categories.find((c) => c.id === v)) : t.columns[i] === 'use' ? tables.USES[v] ? L(...tables.USES[v]) : v : t.columns[i] === 'fitting' ? { elbow: L('엘보', 'Elbow'), tee: L('티', 'Tee') }[v] ?? v : v)));
-    return { head: t.columns.map(column), rows, numeric: t.columns.map((c) => !['type', 'level', 'name', 'number', 'material', 'host', 'bar', 'fitting', 'size', 'circuit', 'use', 'mark', 'keynote', 'text', 'assembly'].includes(c)) };
+    return { head: t.columns.map(column), rows, numeric: t.columns.map((c) => !['type', 'level', 'name', 'number', 'material', 'host', 'bar', 'fitting', 'size', 'circuit', 'use', 'mark', 'keynote', 'text', 'assembly', 'bend', 'sides', 'kind', 'sheet', 'revision', 'views'].includes(c)) };
   }
   englishType(name) { if (lang() === 'ko') return name; const t = this.state.types.find((x) => x.name === name); return t ? this.typeName(t) : nameOf(this.lib.assets.find((a) => a.ko === name)) || name; }
 
   status() {
     const n = Object.values(this.state.count).reduce((a, b) => a + b, 0);
-    const t = this.tool && this.tool !== 'asset' ? TOOLS[this.tool] : null;
-    const help = !this.tool ? L('누르면 선택, 끌면 이동합니다. 휠로 확대합니다.', 'Click to choose, drag to move. The wheel zooms.') : { chain: L('점을 차례로 누르세요. Esc 로 끝냅니다. Shift 는 수평·수직.', 'Click points in turn, Esc ends. Shift keeps it straight.'), box: L('마주 보는 두 모서리를 누르세요.', 'Click two opposite corners.'), area: L('외곽을 차례로 누르고 Enter 로 닫으세요.', 'Click the outline in turn, Enter closes it.'), open: L('점을 차례로 누르고 Enter 로 끝내세요.', 'Click points in turn, Enter ends.'), line: L('시작점과 끝점을 누르세요.', 'Click the start and the end.'), hosted: L('벽 위를 누르세요.', 'Click on a wall.'), host: this.tool === 'joint' ? L('보의 끝이나 기둥을 누르세요.', 'Click the end of a beam, or a column.') : L('기둥, 보, 기초, 벽, 바닥을 누르세요.', 'Click a column, beam, footing, wall or floor.'), arc: L('시작점, 끝점, 휜 정도를 차례로 누르세요.', 'Click the start, the end, and how far it bows.'), spot: L('지형 위의 점을 누르세요.', 'Click a point on the terrain.'), text: L('글을 놓을 자리를 누르세요.', 'Click where the text goes.'), tag: L('태그를 달 부재를 누르세요.', 'Click the element to tag.'), any: L('점 하나, 선의 두 점, 또는 면의 외곽을 누르고 Enter 로 끝내세요.', 'Click a point, the ends of a line, or an outline, then Enter.'), on: L('매스, 자유 형상, 지붕을 누르세요.', 'Click a mass, a free form or a roof.'), three: L('꼭짓점, 그리고 두 방향의 점을 누르세요.', 'Click the corner, then a point on each side.'), curve: L('곡선 벽을 누르세요.', 'Click a curved wall.'), pair: L('가리킬 점과 글을 놓을 자리를 누르세요.', 'Click the point, then where the text goes.'), edit: L(...(edit.HELP[this.tool] ?? ['', ''])), place: { way: L('어디서 나가는지 누르세요. 가장 가까운 계단이나 바깥문까지 잽니다.', 'Click where the way starts. It leads to the nearest stair or outside door.'), slope: L('바닥, 지붕, 경사로 위를 누르세요.', 'Click on a floor, roof or ramp.') }[this.tool] ?? L('바닥 위의 점을 누르세요.', 'Click a point on the floor.') }[t?.[4]] ?? L('놓을 자리를 누르세요. R 로 돌립니다.', 'Click where it goes. R turns it.');
-    $('#status').innerHTML = this.view === 'start' ? `<span>${L('예제', 'Examples')} ${this.lib.samples.length}</span><span class="grow"></span><span>V${VERSION}</span>` : `<span>${esc(help)}</span><span class="grow"></span>${live.badge()}${this.review.badge()}<span id="at"></span><span>${this.selected.size ? L(`${this.selected.size}개 선택`, `${this.selected.size} chosen`) : ''}</span><span>${L(`부재 ${n.toLocaleString()}개`, `${n.toLocaleString()} elements`)}</span><span>V${VERSION}</span>`;
+    $('#status').innerHTML = this.view === 'start' ? `<span>${L('예제', 'Examples')} ${this.lib.samples.length}</span><span class="grow"></span><span>V${VERSION}</span>` : `${live.badge()}${this.review.badge()}<span class="grow"></span><span id="at"></span><span>${this.selected.size ? L(`${this.selected.size}개 선택`, `${this.selected.size} chosen`) : ''}</span><span>${L(`부재 ${n.toLocaleString()}개`, `${n.toLocaleString()} elements`)}</span><span>V${VERSION}</span>`;
     if (!$('#at')) $('#status').insertAdjacentHTML('beforeend', '<span id="at" hidden></span>');
   }
 
@@ -337,7 +318,7 @@ class App {
     if (ids.length) { const there = new Set(ask('get', { ids }).map((g) => g.elem.id)); this.selected = new Set(ids.filter((i) => there.has(i))); }
     if (!this.state.levels.some((l) => l.id === this.level)) this.level = (this.state.levels.find((l) => l.z >= 0) ?? this.state.levels[0]).id;
     this.redraw(fit);
-    this.bar(); this.leftPanel(); this.after(); this.rightPanel(); this.lower(); this.status(); this.arrange();
+    this.bar(); this.leftPanel(); this.rightPanel(); this.lower(); this.status(); this.arrange();
     $('#ways')?.renew();
     if (live.live()) live.show(this);
     this.tutorial.changed();
@@ -351,7 +332,6 @@ class App {
     this.v3?.setMaterials(this.lib.materials);
     this.sketches?.clear();
   }
-  after() { if (this.left === 'library' && this.s.left) this.paintSketches(); }
   redraw(fit = false) {
     if (this.drawing.id && !this.state.views.some((x) => x.id === this.drawing.id)) this.drawing = { kind: 'plan' };
     const shapes = ask('drawing', { view: this.viewSpec(), look: this.look });
@@ -369,10 +349,10 @@ class App {
     else this.stale = true;
   }
   /** A view of a level, where the building itself can be drawn. */
-  get flat() { return this.drawing.kind === 'plan' || this.drawing.kind === 'callout'; }
+  get flat() { return ['plan', 'callout', 'ceiling'].includes(this.drawing.kind); }
   viewSpec() {
     const d = this.drawing;
-    return d.kind === 'plan' ? { kind: 'plan', level: this.level, ...(this.under ? { under: this.under } : {}) } : d.kind === 'elevation' ? { kind: 'elevation', side: d.side, id: `e-${d.side}` } : this.state.views.find((x) => x.id === d.id);
+    return d.kind === 'plan' ? { kind: 'plan', level: this.level, ...(this.under ? { under: this.under } : {}) } : d.kind === 'ceiling' ? { kind: 'ceiling', level: this.level, id: `c-${this.level}` } : d.kind === 'elevation' ? { kind: 'elevation', side: d.side, id: `e-${d.side}` } : this.state.views.find((x) => x.id === d.id);
   }
   corners() { return this.state.grids.flatMap((g) => [g.a, g.b]).concat(ask('ends', { level: this.level })); }
   model3d(fit = false) {
@@ -422,25 +402,36 @@ class App {
       if (!this.flat && !NOTES.includes(t)) { this.drawing = { kind: 'plan' }; this.redraw(true); }
       if (this.view === '3d') this.show('plan');
     }
-    if (this.tool && this.tool !== 'asset' && !TABS.find((x) => x[0] === this.tab)[4].includes(t)) this.tab = TABS.find((x) => x[4].includes(t))[0];
-    this.tools(); this.leftPanel(); this.after(); this.rightPanel(); this.status(); this.mark();
+    if (this.tool && this.tool !== 'asset' && !toolsOf(this.tab).includes(t)) this.tab = TABS.find((x) => toolsOf(x[0]).includes(t))[0];
+    this.held();
+    this.tools(); this.leftPanel(); this.rightPanel(); this.status(); this.mark();
   }
+  /** The symbol in hand goes with the pointer. */
+  held() { this.plan.ghosts = extra.ghost(this); this.plan.draw(); }
 
   note(kind, path, p = {}, host) {
     const view = this.drawing.kind === 'plan' ? '' : this.viewSpec().id;
     return this.do(() => ask('add', { elem: { cat: 'note', ty: '', level: this.level, path, host, p: { kind, ...(view ? { view } : {}), ...p } } }));
   }
   add(cat, path, extra = {}) { return this.do(() => ask('add', { elem: { cat, ty: this.typeOf(cat), level: this.level, path, ...extra } })); }
+  /** A flat roof that becomes a pitched one needs a slope. */
+  pitched(set) {
+    const g = ask('get', { ids: [...this.selected] });
+    if (g.every((x) => x.elem.cat === 'roof' && !(x.values.slope > 0))) set('slope', 25);
+  }
   /** What a new element needs to know beyond its shape. */
   defaults(cat) {
     const i = this.state.levels.findIndex((l) => l.id === this.level);
     const h = this.state.levels[i + 1] ? this.state.levels[i + 1].z - this.state.levels[i].z : 3000;
-    return { p: { wall: { height: h - 200 }, curtain: { height: h - 200 }, column: { height: h }, stair: { height: h }, brace: { height: h }, roof: { offset: h - 200 }, room: { name: L('실', 'Room'), number: String((this.state.count.room ?? 0) + 1) }, beam: { offset: h }, joists: { offset: h }, truss: { offset: h }, shaft: { height: Math.max(0, this.state.levels.at(-1).z - (this.state.levels[i]?.z ?? 0)) + 3000 }, lot: { maxCoverage: 60, maxRatio: 200 }, area: { use: edit.value(this, 'use'), name: L('면적', 'Area') }, load: { fx: 0, fy: 0, fz: -Math.abs(edit.value(this, 'fz') || 0), case: edit.value(this, 'case') }, form: this.tool === 'sweep' ? { form: 'sweep' } : { height: 3000, ...(edit.value(this, 'form') ? { form: edit.value(this, 'form') } : {}) } }[cat] ?? {} };
+    return { p: { wall: { height: h - 200 }, curtain: { height: h - 200 }, column: { height: h }, stair: { height: h }, brace: { height: h }, roof: { offset: h - 200 }, room: { name: L('실', 'Room'), number: String((this.state.count.room ?? 0) + 1) }, beam: { offset: h }, joists: { offset: h }, truss: { offset: h }, shaft: { height: Math.max(0, this.state.levels.at(-1).z - (this.state.levels[i]?.z ?? 0)) + 3000 }, lot: { maxCoverage: 60, maxRatio: 200 }, parking: { accessible: edit.value(this, 'accessible') || 0 }, area: { use: edit.value(this, 'use'), name: L('면적', 'Area') }, load: { fx: 0, fy: 0, fz: -Math.abs(edit.value(this, 'fz') || 0), case: edit.value(this, 'case') }, form: this.tool === 'sweep' ? { form: 'sweep' } : { height: 3000, ...(edit.value(this, 'form') ? { form: edit.value(this, 'form') } : {}) } }[cat] ?? {} };
   }
 
   click(p, hit, raw = p) {
     if (this.tool === 'asset') { this.add('asset', [p], { p: { rot: this.turn ?? 0 } }); return; }
     const [, , , cat, how] = TOOLS[this.tool];
+    if (how === 'mark') { extra.mark(this, p); return; }
+    if (how === 'words') { extra.letters(this, p); return; }
+    if (how === 'decal') { const w = this.wallAt(p); if (w) extra.decal(this, w, p); else say(L('벽 위를 누르세요.', 'Click on a wall.'), true); return; }
     const d = this.plan.draft;
     if (how === 'edit') { edit.press(this, raw, this.plan.at(raw, edit.THROUGH)); return; }
     if (how === 'on') { if (['mass', 'form', 'roof'].includes(hit?.cat)) { this.add(cat, [], { host: hit.id, level: ask('get', { ids: [hit.id] })[0].elem.level }); } else say(L('매스, 자유 형상, 지붕을 누르세요.', 'Click a mass, a free form or a roof.'), true); return; }
@@ -448,7 +439,8 @@ class App {
     if (how === 'place') { this.place(p); return; }
     if (how === 'hosted') { const w = this.wallAt(p); if (w) this.add(cat, [p], { host: w }); else say(L('벽 위를 누르세요.', 'Click on a wall.'), true); return; }
     if (how === 'host') {
-      if (!(cat === 'joint' ? ['beam', 'column'] : ['column', 'beam', 'foundation', 'wall', 'floor']).includes(hit?.cat)) { say(cat === 'joint' ? L('보의 끝이나 기둥을 누르세요.', 'Click the end of a beam, or a column.') : L('기둥, 보, 기초, 벽, 바닥을 누르세요.', 'Click a column, beam, footing, wall or floor.'), true); return; }
+      if (cat === 'fabric' && !['floor', 'mat', 'wall'].includes(hit?.cat)) { say(L('바닥, 온통기초, 벽을 누르세요.', 'Click a floor, a foundation slab or a wall.'), true); return; }
+      if (!(cat === 'fabric' ? ['floor', 'mat', 'wall'] : cat === 'joint' ? ['beam', 'column'] : ['column', 'beam', 'foundation', 'wall', 'floor']).includes(hit?.cat)) { say(cat === 'joint' ? L('보의 끝이나 기둥을 누르세요.', 'Click the end of a beam, or a column.') : L('기둥, 보, 기초, 벽, 바닥을 누르세요.', 'Click a column, beam, footing, wall or floor.'), true); return; }
       const o = ask('get', { ids: [hit.id] })[0].elem;
       const far = hit.cat === 'beam' && Math.hypot(o.path[1][0] - p[0], o.path[1][1] - p[1]) < Math.hypot(o.path[0][0] - p[0], o.path[0][1] - p[1]);
       this.add(cat, [], { host: hit.id, level: o.level, ...(cat === 'joint' ? { ty: hit.cat === 'column' ? 'j-base' : this.typeOf(cat) === 'j-base' ? 'j-end' : this.typeOf(cat), p: { end: far ? 1 : 0 } } : {}) });
@@ -464,7 +456,9 @@ class App {
     if (d.length === 2 && how === 'pair') {
       const [host, key] = [this.from?.id, this.tool === 'keynote' ? edit.value(this, 'key') : ''];
       if (this.tool === 'keynote' && !key && !host) { d.splice(0); say(L('부재를 가리키거나, 도구 줄에서 번호를 고르세요.', 'Point at an element, or choose a key in the tool row.'), true); this.plan.draw(); return; }
-      this.note(this.tool, d.splice(0), key ? { text: key } : {}, this.tool === 'keynote' ? host : undefined);
+      this.note(KIND[this.tool] ?? this.tool, d.splice(0), key ? { text: key } : {}, this.tool === 'keynote' ? host : undefined);
+    } else if (d.length === 2 && how === 'two') {
+      this.note(KIND[this.tool] ?? this.tool, d.splice(0), this.tool === 'matchline' ? { text: L('도면 이음선', 'MATCH LINE') } : {});
     } else if (d.length === 3 && how === 'three') this.note('angle', d.splice(0));
     else if (d.length === 2 && how === 'box') {
       const [a, b] = d.splice(0);
@@ -489,6 +483,8 @@ class App {
     } else if (how === 'area' && d.length > 3 && Math.hypot(d[0][0] - p[0], d[0][1] - p[1]) < 1) { d.pop(); this.finishDraft(); }
     this.plan.draw();
   }
+  /** Opens the ceiling plan of the level. */
+  ceiling(level) { this.level = level; this.drawing = { kind: 'ceiling' }; if (this.view === '3d') this.view = 'plan'; this.tool = ''; this.redraw(true); this.tools(); this.leftPanel(); this.bar(); this.status(); this.arrange(); live.moved(this); }
   /** Tools that need one place. */
   place(p) {
     if (this.tool === 'floorspot') { forms.floorPoint(this, p); return; }
@@ -516,7 +512,7 @@ class App {
   finishDraft() {
     const [how, cat] = [TOOLS[this.tool]?.[4], TOOLS[this.tool]?.[3]];
     const d = this.plan.draft.splice(0);
-    if (this.tool === 'pad') { if (d.length > 2) forms.ground(this, 'pad', d); } else if (cat === 'note') { if (d.length > (how === 'area' ? 2 : 1)) this.note(this.tool === 'pen' ? 'line' : this.tool, d, this.tool === 'dim' ? { off: 800 } : {}); } else if (how === 'area' && d.length > 2) this.add(cat, d, this.defaults(cat));
+    if (this.tool === 'pad') { if (d.length > 2) forms.ground(this, 'pad', d); } else if (cat === 'note') { if (d.length > (how === 'area' ? 2 : 1)) this.note(KIND[this.tool] ?? this.tool, d, this.tool === 'dim' ? extra.dimension(this) : this.tool === 'batting' ? { width: edit.value(this, 'width') } : {}); } else if (how === 'area' && d.length > 2) this.add(cat, d, this.defaults(cat));
     else if (how === 'any' && d.length) {
       // A load drawn on a beam acts where the beam is, not on the floor of the storey.
       const under = this.plan.at(d[0], [...edit.THROUGH, 'column', 'floor', 'load']);
@@ -549,7 +545,7 @@ class App {
     this.onlyLevel = false;
     this.drawing = { kind: 'plan' };
     this.look = this.plain();
-    Object.assign(this, { tint: null, tinted: false, analysis: null, energy: null, coloured: '' });
+    Object.assign(this, { shownLeft: '', shownRight: '', tint: null, tinted: false, analysis: null, energy: null, coloured: '' });
     this.review.reset();
     for (const id of ['sun', 'walk', 'ways', 'cut']) $(`#${id} [data-off]`)?.click();
     this.base = share.text();
@@ -604,7 +600,7 @@ class App {
         say(L(`저장했습니다: ${p}`, `Saved: ${p}`));
       } catch (e) { this.fail(e); return; }
     } else this.save(this.file('mbs'), data, 'application/json');
-    this.base = text; this.saved = text === share.text(); this.arrange();
+    this.base = text; this.saved = text === share.text(); this.arrange(); this.keepsake.now(true);
   }
   async open() {
     if (desk.desktop) { const p = await desk.pick().catch((e) => this.fail(e)); if (p) desk.openPath(this, p); return; }
@@ -635,13 +631,13 @@ class App {
       case 'home': this.home(); break;
       case 'recent': desk.openPath(this, this.recents[rest].path); break;
       case 'menu': this.menu(rest); break;
-      case 'new': if (await this.leave()) { ask('new', { name: L('새 건물', 'New building') }); this.opened('plan'); } break;
+      case 'new': if (await this.leave()) { const n = this.s; const info = Object.fromEntries([['author', n.author], ['client', n.client], ['place', n.place], ['units', n.units]].filter(([k, v]) => v && v !== { place: 'seoul', units: 'mm' }[k])); ask('new', { name: L('새 건물', 'New building'), storeys: n.storeys, storey: n.storey, info }); this.opened(n.view); } break;
       case 'open': this.open(); break;
       case 'save': await this.keepFile(); break;
       case 'saveas': await this.keepFile(true); break;
       case 'win': desk.windowDo(rest); break;
       case 'guide': case 'lessons': docs.guide(this, a === 'guide' ? 'guide' : 'tutorial'); break;
-      case 'export': this.save(this.file(rest), bytes('export', { format: rest, level: this.level, look: this.look }), 'application/octet-stream'); break;
+      case 'export': if (rest === 'gbxml' && !this.state.count.room) { say(L('실이 있어야 합니다. ‘실 자동 인식’으로 만드세요.', 'It takes rooms. Make them with Find rooms.'), true); break; } this.save(this.file(rest === 'gbxml' ? 'xml' : rest), bytes('export', { format: rest, level: this.level, look: this.look }), 'application/octet-stream'); break;
       case 'picture': this.show(this.view === 'plan' ? 'split' : this.view); this.save(this.file('png'), await (await fetch(this.v3.picture())).blob(), 'image/png'); break;
       case 'csv': { const own = tables.csv(this); if (own) { this.save(this.file('csv'), own, 'text/csv'); break; } const t = this.table(); const q = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : /^[=+\-@]/.test(v) && Number.isNaN(Number(v)) ? `'${v}` : v); this.save(this.file(`${this.scheduleOf}.csv`), `\ufeff${[t.head, ...t.rows].map((r) => r.map(q).join(',')).join('\r\n')}`, 'text/csv'); break; }
       case 'undo': case 'redo': if (ask(a)) this.changed(); break;
@@ -649,10 +645,13 @@ class App {
       case 'look': this.show(this.view === 'plan' ? '3d' : this.view); this.v3.look(rest); break;
       case 'style': this.keep({ style: rest }); this.show(this.view === 'plan' ? 'split' : this.view); this.v3.restyle(rest); break;
       case 'fit': this.plan.fit(); if (this.view !== 'plan') this.v3.look(); break;
-      case 'panel': this.keep({ [rest]: !this.s[rest] }); this.lower(); this.arrange(); this.after(); break;
+      case 'panel': case 'side': this.keep({ [rest]: !this.s[rest] }); this.arrange(); break;
       case 'tools': this.tab = rest; this.tools(); break;
       case 'tool': if (rest) this.setTool(rest); else { this.tool = this.tool || 'wall'; this.setTool(this.tool); } break;
-      case 'tab': this.left = rest; this.leftPanel(); this.after(); break;
+      case 'tab': this.left = rest; if (!this.s.left) { this.keep({ left: true }); this.arrange(); } this.leftPanel(); break;
+      case 'ceilings': this.ceiling(Number(rest) || this.level); break;
+      case 'recover': this.recover(this.lost); break;
+      case 'forget': this.lost = null; drop(); this.home(); break;
       case 'level': if (rest === 'add') { this.do(() => ask('level', {})); break; } this.level = Number(rest); this.drawing = { kind: 'plan' }; if (this.view === '3d') this.view = 'split'; this.redraw(); this.leftPanel(); this.bar(); this.arrange(); $('#ways')?.renew(); live.moved(this); break;
       case 'saved': {
         const v = this.state.views.find((x) => x.id === rest);
@@ -674,7 +673,8 @@ class App {
       case 'epw': studies.weather(this); break;
       case 'climate': this.do(() => ask('weatherIn', { text: '' })); break;
       case 'schedule': case 'check': case 'analysis': case 'energy': case 'spaces': case 'ratios': case 'issues': case 'versions': this.bottom = a; this.keep({ bottom: true }); this.lower(); this.arrange(); this.tutorial.changed(); break;
-      case 'delete': if (need()) this.do(() => ask('remove', { ids })); break;
+      case 'delete': if (need() && (!this.s.sure || await confirm(L('지우기', 'Delete'), L(`고른 부재 ${ids.length}개를 지울까요?`, `Delete the ${ids.length} chosen elements?`), L('지우기', 'Delete')))) this.do(() => ask('remove', { ids })); break;
+      case 'attach': case 'detach': case 'eaves': case 'dampers': case 'wires': case 'splitplan': case 'cutheight': case 'keyed': case 'units': case 'transfer': case 'newpicture': case 'dxfview': extra.COMMANDS[a](this, ids); break;
       case 'copy': if (need()) { const r = this.do(() => ask('copy', { ids, by: [1000, -1000] })); if (r) { this.selected = new Set(r); this.rightPanel(); this.mark(); } } break;
       case 'up': { if (!need()) break; const i = this.state.levels.findIndex((l) => l.id === this.level); const to = this.state.levels[i + 1]; if (to) this.do(() => ask('copy', { ids, by: [0, 0], level: to.id })); else say(L('위에 레벨이 없습니다. 탐색기에서 추가하세요.', 'There is no level above. Add one in Project.'), true); break; }
       case 'rotate': case 'mirror': {
@@ -752,22 +752,25 @@ class App {
       case 'all': this.selected = new Set(ask('ids', { level: this.level })); this.rightPanel(); this.status(); this.mark(); break;
       case 'ai': this.design(); break;
       case 'models': this.modelMenu(); break;
-      case 'theme': showMenu(THEMES.map((t) => ({ swatch: t.swatch, label: themeName(t.id, lang()), checked: t.id === this.s.theme, run: () => { this.keep({ theme: t.id }); this.theme(); } })), $('[data-act=theme]'), 'two'); break;
+      case 'theme': showMenu(THEMES.map((t) => ({ swatch: t.swatch, label: themeName(t.id, lang()), checked: t.id === this.s.theme, run: () => this.dress(t.id) })), $('[data-act=theme]'), 'two'); break;
+      case 'nexttheme': { const t = nextThemeId(this.s.theme); this.dress(t === CUSTOM ? THEMES[0].id : t); break; }
       case 'language': this.keep({ language: lang() === 'ko' ? 'en' : 'ko' }); setLanguage(this.s.language); this.relabel(); break;
-      case 'settings': this.settings(rest || 'general'); break;
+      case 'settings': settings(this, rest || 'general'); break;
       case 'about': this.about(); break;
       case 'tutorial': this.teach(); break;
       case 'keys': this.keys(); break;
+      case 'shortcuts': settings(this, 'keys'); break;
       default: console.error(`unknown command ${act}`);
     }
   }
+  dress(id) { this.keep({ theme: id }); this.theme(); this.bar(); }
   model3dIfShown() { if (this.view === 'plan') this.stale = true; else this.model3d(); }
   relabel() {
     const was = this.view;
     this.frame();
     desk.fitWindow();
     this.theme();
-    if (was === 'start') this.home(); else { this.redraw(); this.after(); }
+    if (was === 'start') this.home(); else { this.redraw(); }
     if (this.tutorial.running) this.tutorial.show();
   }
 
@@ -777,10 +780,10 @@ class App {
     const work = this.view !== 'start';
     const only = (list) => (work ? list : []);
     const items = {
-      file: [m('new', 'file', '새로 만들기', 'New', 'Ctrl+N'), m('open', 'open', '열기…', 'Open…', 'Ctrl+O'), m('home', 'home', '시작 화면', 'Start page'), ...only([null, m('save', 'save', '저장', 'Save', 'Ctrl+S'), ...(desk.desktop ? [m('saveas', 'saveas', '다른 이름으로 저장…', 'Save as…', 'Ctrl+Shift+S')] : []), m('import-ifc', 'import', 'IFC 열기…', 'Open IFC…'), m('import-dxf', 'pen', 'DXF 가져오기…', 'Import DXF…'), m('links', 'link', '건물 연결…', 'Link buildings…'), m('scan', 'scan', '점구름…', 'Point clouds…'), m('compare', 'compare', '다른 버전과 비교…', 'Compare with a version…'), m('merge', 'merge', '병합…', 'Merge…'), m('live', 'live', '함께 작업…', 'Work together…'), null, m('print', 'print', '지금 도면 인쇄…', 'Print this drawing…', 'Ctrl+P'), m('printsheets', 'sheet', '시트 모두 인쇄…', 'Print all sheets…'), null, m('export-ifc', 'cube', 'IFC 내보내기', 'Export IFC'), m('export-dxf', 'plan', '평면을 DXF로 내보내기', 'Export the plan as DXF'), m('export-glb', 'export', 'glTF(GLB) 내보내기', 'Export glTF (GLB)'), m('export-obj', 'mass', 'OBJ 내보내기', 'Export OBJ'), m('export-stl', 'floor', 'STL 내보내기', 'Export STL'), m('picture', 'eye', '3D 그림 저장', 'Save the 3D picture')])],
-      edit: only([m('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { disabled: !this.state.undo }), m('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { disabled: !this.state.redo }), null, m('all', 'select', '이 층 모두 선택', 'Choose all on this level', 'Ctrl+A'), m('copy', 'copy', '복사', 'Copy', 'Ctrl+D'), m('up', 'up', '위층으로 복사', 'Copy to the level above'), m('rotate', 'rotate', '90° 돌리기', 'Turn 90°'), m('mirror', 'mirror', '좌우 대칭 복사', 'Mirrored copy'), m('array', 'array', '배열…', 'Array…'), m('group', 'group', '그룹으로 묶기', 'Group', 'Ctrl+G'), m('similar', 'similar', '같은 유형 모두 선택', 'Select all alike'), m('delete', 'trash', '지우기', 'Delete', 'Del'), null, m('materials', 'materials', '재료…', 'Materials…'), m('globals', 'globals', '전역 매개변수…', 'Global parameters…'), m('types', 'types', '유형…', 'Types…'), m('component', 'component', '부품 만들기…', 'Make a component…'), m('script', 'script', '시각적 스크립트…', 'Visual script…'), m('aiedit', 'wand', '말로 고치기…', 'Change in words…')]),
-      view: [...only([m('view-plan', 'plan', '평면', 'Plan', '1', { checked: this.view === 'plan' }), m('view-3d', 'cube', '3D', '3D', '2', { checked: this.view === '3d' }), m('view-split', 'split', '나란히', 'Both', '3', { checked: this.view === 'split' }), m('fit', 'fit', '화면에 맞추기', 'Fit to the window', 'Home'), null, m('look-iso', 'mass', '비스듬히 보기', 'From a corner'), m('look-top', 'floor', '위에서 보기', 'From above'), m('look-south', 'elevation', '남쪽에서 보기', 'From the south'), null, ...STYLES.map(([sid, k, e], i) => m(`style-${sid}`, ['shade', 'layers', 'column', 'grid', 'xray'][i], k, e, '', { checked: this.s.style === sid })), null, m('underlay', 'underlay', '아래층 비치기…', 'Underlay…'), m('cutbox', 'cutbox', '단면 상자·분해', 'Section box and explode'), m('looks', 'template', '보기 규칙과 템플릿…', 'View rules and templates…'), m('sun', 'sun', '해와 그림자', 'Sun and shadow'), m('walk', 'walk', '걸어 보기', 'Walk through'), m('render', 'render', '렌더링…', 'Render…'), null]), m('theme', 'palette', '테마…', 'Theme…'), { flag: switchFlag(lang()), label: L('English', '한국어'), run: () => this.run('language') }],
-      help: [m('tutorial', 'learn', '튜토리얼 시작', 'Start the tutorial'), m('lessons', 'lesson', '튜토리얼 문서', 'Tutorial document'), m('guide', 'guide', '사용 설명서', 'User’s guide'), m('keys', 'table', '단축키', 'Shortcuts', 'F1'), m('about', 'info', '프로그램 정보', 'About')],
+      file: [m('new', 'file', '새로 만들기', 'New', 'Ctrl+N'), m('open', 'open', '열기…', 'Open…', 'Ctrl+O'), m('home', 'home', '시작 화면', 'Start page'), ...only([null, m('save', 'save', '저장', 'Save', 'Ctrl+S'), ...(desk.desktop ? [m('saveas', 'saveas', '다른 이름으로 저장…', 'Save as…', 'Ctrl+Shift+S')] : []), m('import-ifc', 'import', 'IFC 열기…', 'Open IFC…'), m('import-dxf', 'pen', 'DXF 가져오기…', 'Import DXF…'), m('links', 'link', '건물 연결…', 'Link buildings…'), m('scan', 'scan', '점구름…', 'Point clouds…'), m('compare', 'compare', '다른 버전과 비교…', 'Compare with a version…'), m('merge', 'merge', '병합…', 'Merge…'), m('live', 'live', '함께 작업…', 'Work together…'), null, m('print', 'print', '지금 도면 인쇄…', 'Print this drawing…', 'Ctrl+P'), m('printsheets', 'sheet', '시트 모두 인쇄…', 'Print all sheets…'), null, m('export-ifc', 'cube', 'IFC 내보내기', 'Export IFC'), m('export-gbxml', 'gbxml', 'gbXML 내보내기 (에너지)', 'Export gbXML (energy)'), m('export-dxf', 'plan', '평면을 DXF로 내보내기', 'Export the plan as DXF'), m('dxfview', 'elevation', '지금 도면을 DXF로 내보내기', 'Export this drawing as DXF'), m('export-glb', 'export', 'glTF(GLB) 내보내기', 'Export glTF (GLB)'), m('export-obj', 'mass', 'OBJ 내보내기', 'Export OBJ'), m('export-stl', 'floor', 'STL 내보내기', 'Export STL'), m('picture', 'eye', '3D 그림 저장', 'Save the 3D picture')])],
+      edit: only([m('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { disabled: !this.state.undo }), m('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { disabled: !this.state.redo }), null, m('all', 'select', '이 층 모두 선택', 'Choose all on this level', 'Ctrl+A'), m('copy', 'copy', '복사', 'Copy', 'Ctrl+D'), m('up', 'up', '위층으로 복사', 'Copy to the level above'), m('rotate', 'rotate', '90° 돌리기', 'Turn 90°'), m('mirror', 'mirror', '좌우 대칭 복사', 'Mirrored copy'), m('array', 'array', '배열…', 'Array…'), m('group', 'group', '그룹으로 묶기', 'Group', 'Ctrl+G'), m('similar', 'similar', '같은 유형 모두 선택', 'Select all alike'), m('delete', 'trash', '지우기', 'Delete', 'Del'), null, m('materials', 'materials', '재료…', 'Materials…'), m('globals', 'globals', '전역 매개변수…', 'Global parameters…'), m('keyed', 'keyed', '키 일람표…', 'Key schedules…'), m('units', 'units', '단위·기준점·북쪽…', 'Units, base point, north…'), m('transfer', 'transfer', '다른 건물의 기준 가져오기…', 'Standards of another building…'), m('types', 'types', '유형…', 'Types…'), m('component', 'component', '부품 만들기…', 'Make a component…'), m('script', 'script', '시각적 스크립트…', 'Visual script…'), m('aiedit', 'wand', '말로 고치기…', 'Change in words…')]),
+      view: [...only([m('view-plan', 'plan', '평면', 'Plan', '1', { checked: this.view === 'plan' }), m('view-3d', 'cube', '3D', '3D', '2', { checked: this.view === '3d' }), m('view-split', 'split', '나란히', 'Both', '3', { checked: this.view === 'split' }), m('fit', 'fit', '화면에 맞추기', 'Fit to the window', 'Home'), null, m('look-iso', 'mass', '비스듬히 보기', 'From a corner'), m('look-top', 'floor', '위에서 보기', 'From above'), m('look-south', 'elevation', '남쪽에서 보기', 'From the south'), null, ...STYLES.map(([sid, k, e], i) => m(`style-${sid}`, ['shade', 'layers', 'column', 'grid', 'xray'][i], k, e, '', { checked: this.s.style === sid })), null, m('underlay', 'underlay', '아래층 비치기…', 'Underlay…'), m('cutheight', 'cutheight', '평면 자르는 높이…', 'Cut height of the plan…'), m('cutbox', 'cutbox', '단면 상자·분해', 'Section box and explode'), m('looks', 'template', '보기 규칙과 템플릿…', 'View rules and templates…'), m('sun', 'sun', '해와 그림자', 'Sun and shadow'), m('walk', 'walk', '걸어 보기', 'Walk through'), m('render', 'render', '렌더링…', 'Render…'), null]), m('nexttheme', 'palette', '다음 테마로', 'Next theme'), { flag: switchFlag(lang()), label: L('English', '한국어'), run: () => this.run('language') }],
+      help: [m('tutorial', 'learn', '튜토리얼 시작', 'Start the tutorial'), m('lessons', 'lesson', '튜토리얼 문서', 'Tutorial document'), m('guide', 'guide', '사용 설명서', 'User’s guide'), m('keys', 'shortcuts', '단축키', 'Shortcuts', 'F1'), m('about', 'info', '프로그램 정보', 'About')],
     }[id];
     showMenu(items.length ? items : [m('new', 'file', '새로 만들기', 'New')], at);
   }
@@ -792,9 +795,8 @@ class App {
     showMenu(id ? [...fit.map(([a, g, k, x]) => m(a, g, k, x)), ...(fit.length ? [null] : []), m('copy', 'copy', '복사', 'Copy', 'Ctrl+D'), m('up', 'up', '위층으로 복사', 'Copy to the level above'), m('rotate', 'rotate', '90° 돌리기', 'Turn 90°'), m('mirror', 'mirror', '좌우 대칭 복사', 'Mirrored copy'), null, m('delete', 'trash', '지우기', 'Delete', 'Del')] : [m('fit', 'fit', '화면에 맞추기', 'Fit to the window', 'Home'), m('all', 'select', '이 층 모두 선택', 'Choose all on this level', 'Ctrl+A'), m('rooms', 'room', '실 자동 인식', 'Find rooms')], { x: e.clientX, y: e.clientY });
   }
 
-  modelMenu() {
-    showMenu([{ icon: 'home', label: L('AI 없이 (내장 규칙)', 'No AI (built-in rules)'), checked: !this.model, run: () => { this.keep({ model: '' }); this.bar(); } }, ...this.s.models.map((m) => ({ icon: 'link', label: `${m.name}${m.model ? ` · ${m.model}` : ` — ${L('모델을 고르세요', 'choose a model')}`}`, checked: this.model?.id === m.id, run: () => { if (!m.model) { this.settings('ai'); return; } this.keep({ model: m.id }); this.bar(); } })), null, { icon: 'gear', label: L('AI 모델 설정…', 'AI model settings…'), run: () => this.settings('ai') }], $('[data-act=models]'));
-  }
+  /** Only the models that are set up can be chosen here. */
+  modelMenu() { showMenu(this.s.models.filter(ready).map((m) => ({ icon: 'brain', label: `${m.name} · ${m.model}`, checked: this.model?.id === m.id, run: () => { this.keep({ model: m.id }); this.bar(); } })), $('[data-act=models]')); }
 
   // ───────────── dialogs
 
@@ -823,7 +825,7 @@ class App {
           ask('generate', { scheme: s, names: lang() });
           this.opened();
           this.saved = false; this.arrange();
-          this.review.strengthen(true);
+          if (this.s.sizing) this.review.strengthen(true);
           return true;
         } catch (e) {
           if (e.name !== 'AbortError') fail(problem(e));
@@ -834,65 +836,8 @@ class App {
     stop?.abort();
   }
 
-  async settings(first) {
-    let tab = first;
-    const patch = {};
-    const now = (k) => patch[k] ?? this.s[k];
-    const models = structuredClone(this.s.models);
-    const found = {};
-    const tabs = [['general', 'gear', '일반', 'General'], ['ai', 'ai', 'AI 모델', 'AI models']];
-    const body = () => `<div class="tabs">${tabs.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</div>${tab === 'general' ? `<label class="field"><span>${L('언어', 'Language')}</span><span class="pair">${['ko', 'en'].map((l) => `<button type="button" class="btn ${now('language') === l ? 'on' : ''}" data-lang="${l}">${flagOf(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</span></label><label class="field"><span>${L('테마', 'Theme')}</span><select data-set="theme">${THEMES.map((t) => `<option value="${t.id}" ${t.id === now('theme') ? 'selected' : ''}>${esc(themeName(t.id, lang()))}</option>`).join('')}</select></label><label class="field"><span>${L('3D 표시', '3D display')}</span><select data-set="style">${STYLES.map(([id, k, e]) => `<option value="${id}" ${id === now('style') ? 'selected' : ''}>${L(k, e)}</option>`).join('')}</select></label><label class="check"><input type="checkbox" data-set="tutorial" ${now('tutorial') ? 'checked' : ''}><span>${L('시작할 때 튜토리얼 안내 보이기', 'Offer the tutorial at the start')}</span></label>` : `<p class="note">${icon('info')}<span>${L('여기에 등록한 모델을 도구 모음의 드롭다운에서 골라 씁니다. 키는 이 컴퓨터의 브라우저 저장소에 암호화하지 않고 보관합니다.', 'Models set up here appear in the toolbar drop-down. Keys are kept in this browser’s storage on this computer, not encrypted.')}</span></p>${models.map((m, i) => `<fieldset data-m="${i}"><legend>${esc(m.name || ai.service(m.kind).name)}</legend><div class="grid2"><label><span>${L('서비스', 'Service')}</span><select data-f="kind">${ai.SERVICES.map((x) => `<option value="${x.id}" ${x.id === m.kind ? 'selected' : ''}>${esc(x.id === 'compatible' ? L('OpenAI 호환 서버', 'OpenAI-compatible server') : x.name)}</option>`).join('')}</select></label><label><span>${L('표시 이름', 'Shown name')}</span><input data-f="name" value="${esc(m.name)}"></label><label><span>${L('주소', 'Address')}</span><input data-f="url" value="${esc(m.url)}" spellcheck="false"></label><label><span>${L('키', 'Key')}</span><input type="password" data-f="key" value="${esc(m.key)}" autocomplete="off"></label><label><span>${L('모델', 'Model')}</span><input data-f="model" list="models-${i}" value="${esc(m.model)}" spellcheck="false"><datalist id="models-${i}">${(found[m.id] ?? []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label><span class="pair end"><button type="button" class="btn" data-test="${i}">${icon('link')}<span>${L('연결 확인', 'Test')}</span></button><button type="button" class="btn" data-del="${i}">${icon('trash')}<span>${L('지우기', 'Delete')}</span></button></span></div><p class="result" data-r></p></fieldset>`).join('')}<button type="button" class="btn" data-more>${icon('plus')}<span>${L('모델 추가', 'Add a model')}</span></button>`}`;
-    const r = await dialog({
-      id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 680, body: `<div data-pane>${body()}</div>`, buttons: [['reset', 'reset', L('기본값 복원', 'Restore defaults')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
-      press: (b, box) => {
-        if (b !== 'reset') return true;
-        // Only what the open tab shows goes back.
-        if (tab === 'ai') models.splice(0, models.length, ...structuredClone(FIRST.models)); else Object.assign(patch, { language: FIRST.language, theme: FIRST.theme, style: FIRST.style, tutorial: FIRST.tutorial });
-        box.redraw();
-        return false;
-      },
-      mount: (box) => {
-        const pane = $('[data-pane]', box);
-        const draw = () => { pane.innerHTML = body(); };
-        box.redraw = draw;
-        pane.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f) models[e.target.closest('[data-m]').dataset.m][f] = e.target.value; });
-        pane.addEventListener('change', (e) => {
-          const t = e.target;
-          if (t.dataset.set) patch[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value;
-          if (t.dataset.f === 'kind') { const x = ai.service(t.value); Object.assign(models[t.closest('[data-m]').dataset.m], { name: t.value === 'compatible' ? L('내 서버', 'My server') : x.name, url: x.url, model: x.model, key: '' }); draw(); }
-        });
-        pane.addEventListener('click', async (e) => {
-          const t = e.target.closest('button');
-          if (!t) return;
-          if (t.dataset.tab) { tab = t.dataset.tab; draw(); }
-          if (t.dataset.lang) { patch.language = t.dataset.lang; pane.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('on', b === t)); }
-          if ('more' in t.dataset) { const x = ai.SERVICES[models.length % ai.SERVICES.length]; models.push({ id: `m${Date.now().toString(36)}`, kind: x.id, name: x.id === 'compatible' ? L('내 서버', 'My server') : x.name, url: x.url, key: '', model: x.model }); draw(); }
-          if (t.dataset.del) { models.splice(Number(t.dataset.del), 1); draw(); }
-          if (t.dataset.test) {
-            const m = models[t.dataset.test];
-            t.disabled = true;
-            let text; let ok = false;
-            try { found[m.id] = await ai.models(m, AbortSignal.timeout(15000)); ok = true; if (!m.model && found[m.id].length) [m.model] = found[m.id]; text = L(`연결되었습니다. 모델 ${found[m.id].length}개를 찾았습니다.`, `Connected. ${found[m.id].length} models found.`); } catch (x) { text = x.name === 'AbortError' ? L('제때 답이 없습니다.', 'No answer in time.') : x.message; }
-            if (!pane.isConnected || tab !== 'ai') return;
-            const i = models.indexOf(m);
-            draw();
-            const p = $(`[data-m="${i}"] [data-r]`, pane);
-            if (p) { p.textContent = text; p.className = `result ${ok ? 'good' : 'bad'}`; }
-          }
-        });
-      },
-    });
-    if (r !== 'ok') return;
-    // A model that was just set up is the one the user wants, if none was in use.
-    const inUse = models.some((m) => m.id === this.s.model && m.model) ? this.s.model : models.find((m) => m.model)?.id ?? '';
-    this.keep({ ...patch, models, model: inUse });
-    this.theme();
-    if (patch.style) this.v3?.restyle(patch.style);
-    if (patch.language && patch.language !== lang()) { setLanguage(patch.language); this.relabel(); } else this.bar();
-  }
-
   async about() { const build = desk.desktop ? await desk.invoke('app_info') : null; dialog({ id: 'about', icon: 'info', title: L('프로그램 정보', 'About'), width: 480, body: `<div class="about"><img src="./assets/icon.svg" alt=""><div><h3>MyBuildingSketch V${VERSION}</h3><p>${L('건물 정보 모델링: 평면, 3D, 도면, 일람표를 하나의 모델에서.', 'Building information modelling: plans, 3D, drawings and schedules from one model.')}</p></div></div><dl><dt>${L('만든이', 'Author')}</dt><dd>SHKWON(knix008@naver.com)</dd><dt>${L('엔진', 'Engine')}</dt><dd>Rust · WebAssembly</dd><dt>3D</dt><dd>three.js (MIT)</dd>${build ? `<dt>${L('빌드', 'Build')}</dt><dd>${esc(`${new Date(build.buildTime * 1000).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')} · ${build.commit}`)}</dd><dt>${L('대상', 'Target')}</dt><dd>${esc(`${build.target} · Tauri ${build.tauri}`)}</dd>` : ''}</dl>` }); }
-  keys() { dialog({ id: 'keys', icon: 'table', title: L('단축키', 'Shortcuts'), width: 560, body: `<dl class="keys">${Object.keys(TOOLS).filter((t) => TOOLS[t][5]).map((t) => `<dt><kbd>${TOOLS[t][5]}</kbd></dt><dd>${esc(toolName(t))}</dd>`).join('')}${[['1 2 3', L('평면, 3D, 나란히', 'Plan, 3D, both')], ['Home', L('화면에 맞추기', 'Fit')], ['Enter', L('외곽선 닫기', 'Close an outline')], ['Esc', L('그리기 끝내기', 'Stop drawing')], ['Del', L('지우기', 'Delete')], ['Ctrl+Z / Y', L('실행 취소 / 다시 실행', 'Undo / redo')], ['Ctrl+D', L('복사', 'Copy')], ['Ctrl+G', L('그룹으로 묶기', 'Group')], ['Ctrl+P', L('인쇄', 'Print')], ['Ctrl+S', L('저장', 'Save')]].map(([k, v]) => `<dt><kbd>${k}</kbd></dt><dd>${v}</dd>`).join('')}</dl>` }); }
+  keys() { dialog({ id: 'keys', icon: 'table', title: L('단축키', 'Shortcuts'), width: 560, body: `<dl class="keys">${Object.keys(TOOLS).filter((t) => keyOf(this.s, t)).map((t) => `<dt><kbd>${esc(keyOf(this.s, t))}</kbd></dt><dd>${esc(toolName(t))}</dd>`).join('')}${[['1 2 3', L('평면, 3D, 나란히', 'Plan, 3D, both')], ['Home', L('화면에 맞추기', 'Fit')], ['Enter', L('외곽선 닫기', 'Close an outline')], ['Esc', L('그리기 끝내기', 'Stop drawing')], ['Del', L('지우기', 'Delete')], ['Ctrl+Z / Y', L('실행 취소 / 다시 실행', 'Undo / redo')], ['Ctrl+D', L('복사', 'Copy')], ['Ctrl+G', L('그룹으로 묶기', 'Group')], ['Ctrl+P', L('인쇄', 'Print')], ['Ctrl+S', L('저장', 'Save')]].map(([k, v]) => `<dt><kbd>${k}</kbd></dt><dd>${v}</dd>`).join('')}</dl>`, buttons: [['change', 'shortcuts', L('단축키 바꾸기…', 'Change the keys…')], ['ok', 'check', L('확인', 'OK'), true]] }).then((r) => { if (r === 'change') settings(this, 'keys'); }); }
 
   // ───────────── start page and tutorial
 
@@ -904,14 +849,14 @@ class App {
     const groups = [...new Set(this.lib.samples.map((s) => s.group))];
     const EN = { 주거: 'Homes', 업무: 'Offices', 교육: 'Education', 의료: 'Health', 상업: 'Shops and hotels', 문화: 'Culture', 체육: 'Sports', 산업: 'Industry', 공공: 'Public' };
     const glyph = { 주거: 'home', 업무: 'curtain', 교육: 'learn', 의료: 'plus', 상업: 'door', 문화: 'column', 체육: 'walk', 산업: 'beam', 공공: 'elevation' };
-    $('#start').innerHTML = `<section class="hero"><div><h1>${L('건물을 그리면, 도면과 물량이 따라옵니다', 'Draw the building. Drawings and quantities follow.')}</h1><p>${L('벽 하나를 옮기면 평면, 단면, 일람표가 함께 바뀝니다.', 'Move one wall and the plans, sections and schedules change with it.')}</p><div class="row">${button('new', 'file', L('새 건물', 'New building'), { cls: 'primary' })}${button('ai', 'ai', L('AI로 설계', 'Design with AI'))}${button('open', 'open', L('파일 열기', 'Open a file'))}${button('tutorial', 'learn', L('튜토리얼', 'Tutorial'))}</div></div></section>${this.saved && !Object.keys(this.state.count).length ? '' : `<section class="card"><h2>${icon('back')}${esc(this.state.name)}</h2>${button('view-split', 'split', L('작업으로 돌아가기', 'Back to work'))}</section>`}<h2 class="head">${icon('sample')}${L('예제 건물', 'Example buildings')} <small>${this.lib.samples.length}</small></h2>${groups.map((g) => `<section class="card"><h2>${icon(glyph[g])}${L(g, EN[g])}</h2><div class="samples" style="--per:${per(this.lib.samples.filter((s) => s.group === g).length)}">${this.lib.samples.filter((s) => s.group === g).map((s) => `<button type="button" class="sample" data-sample="${s.id}">${this.picturesOf(s)}<b>${esc(nameOf(s))}</b><small>${L(`${s.floors}층 · ${s.wings}개 동`, `${s.floors} ${s.floors > 1 ? 'storeys' : 'storey'} · ${s.wings} parts`)}</small></button>`).join('')}</div></section>`).join('')}`;
+    $('#start').innerHTML = `<section class="hero"><div><h1>${L('건물을 그리면, 도면과 물량이 따라옵니다', 'Draw the building. Drawings and quantities follow.')}</h1><p>${L('벽 하나를 옮기면 평면, 단면, 일람표가 함께 바뀝니다.', 'Move one wall and the plans, sections and schedules change with it.')}</p><div class="row">${button('new', 'file', L('새 건물', 'New building'), { cls: 'primary' })}${button('ai', 'ai', L('AI로 설계', 'Design with AI'))}${button('open', 'open', L('파일 열기', 'Open a file'))}${button('tutorial', 'learn', L('튜토리얼', 'Tutorial'))}</div></div></section>${this.saved && !Object.keys(this.state.count).length ? '' : `<section class="card"><h2>${icon('back')}${esc(this.state.name)}</h2>${button('view-split', 'split', L('작업으로 돌아가기', 'Back to work'))}</section>`}${this.lost ? `<section class="card lost"><h2>${icon('autosave')}${L('저장하지 않은 작업이 남아 있습니다', 'There is work that was not saved')}</h2><p>${esc(this.lost.name || L('이름 없음', 'Untitled'))} · ${new Date(this.lost.time).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')}</p><div class="row">${button('recover', 'recent', L('이어서 하기', 'Go on with it'), { cls: 'primary' })}${button('forget', 'trash', L('버리기', 'Throw it away'))}</div></section>` : ''}<h2 class="head">${icon('sample')}${L('예제 건물', 'Example buildings')} <small>${this.lib.samples.length}</small></h2>${groups.map((g) => `<section class="card"><h2>${icon(glyph[g])}${L(g, EN[g])}</h2><div class="samples" style="--per:${per(this.lib.samples.filter((s) => s.group === g).length)}">${this.lib.samples.filter((s) => s.group === g).map((s) => `<button type="button" class="sample" data-sample="${s.id}">${this.picturesOf(s)}<b>${esc(nameOf(s))}</b><small>${L(`${s.floors}층 · ${s.wings}개 동`, `${s.floors} ${s.floors > 1 ? 'storeys' : 'storey'} · ${s.wings} parts`)}</small></button>`).join('')}</div></section>`).join('')}`;
     this.bar(); this.status(); this.arrange();
     this.recent();
   }
   /** The latest files, in the desktop program. */
   async recent() {
     if (!desk.desktop || this.view !== 'start') return;
-    const list = await desk.invoke('recent_files');
+    const list = (await desk.invoke('recent_files')).slice(0, this.s.recents);
     $('#recent')?.remove();
     if (!list.length || this.view !== 'start') return;
     this.recents = list;
@@ -939,20 +884,11 @@ class App {
   // ───────────── input
 
   wire() {
-    // The lower panel is as high as its upper edge is dragged.
-    document.addEventListener('pointerdown', (e) => {
-      if (e.target.id !== 'lower') return;
-      const box = e.target;
-      const [y, h] = [e.clientY, box.offsetHeight];
-      if (y - box.getBoundingClientRect().top > 6) return;
-      box.setPointerCapture(e.pointerId);
-      box.onpointermove = (m) => { this.s.tall = Math.round(Math.max(110, Math.min(innerHeight * 0.7, h + y - m.clientY))); box.style.height = `${this.s.tall}px`; };
-      box.onpointerup = () => { box.onpointermove = box.onpointerup = null; this.keep({}); };
-    });
     document.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act], [data-sample], [data-trouble], [data-group], [data-piece], [data-find], [data-topic]');
+      const b = e.target.closest('[data-act], [data-sample], [data-trouble], [data-group], [data-piece], [data-find], [data-topic], [data-shelf], [data-kind-of], [data-more-of]');
       if (!b || b.disabled || !root.contains(b)) return;
       if (b.dataset.act !== undefined) this.run(b.dataset.act);
+      else if (b.dataset.shelf || b.dataset.kindOf || b.dataset.moreOf) panels.shelf(this, b);
       else if (b.dataset.sample) this.sample(b.dataset.sample);
       else if (b.dataset.topic) exchange.topic(this, b.dataset.topic);
       else if (b.dataset.piece) { const same = this.tool === 'asset' && this.types.asset === b.dataset.piece; this.types.asset = b.dataset.piece; this.tool = same ? 'asset' : ''; this.setTool('asset'); }
@@ -973,9 +909,10 @@ class App {
       else if (d.level) this.do(() => ask('level', { level: Number(d.level), z: Number(t.value) }));
       else if (d.cat) { if (t.checked) this.hidden.delete(d.cat); else this.hidden.add(d.cat); this.model3dIfShown(); }
       else if (d.info) this.do(() => ask('info', d.info === 'name' ? { name: t.value } : { info: { [d.info]: t.value } }));
-      else if (d.key) { const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : ['phase', 'gone'].includes(d.key) ? (t.value === '' ? null : Number(t.value)) : t.value === '' && ('free' in d || ['option', 'workset', 'mark', 'material'].includes(d.key)) ? null : t.value; this.do(() => ask('set', { ids: [...this.selected], key: d.key, value: v })); }
+      else if (d.key === 'text' && this.selected.size && ask('get', { ids: [[...this.selected][0]] })[0].elem.cat === 'letters') extra.reword(this, [...this.selected], t.value);
+      else if (d.key) { const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : ['phase', 'gone'].includes(d.key) ? (t.value === '' ? null : Number(t.value)) : t.value === '' && !['shape', 'form', 'text', 'name', 'use'].includes(d.key) ? null : t.value; this.do(() => { const set = (key, value) => ask('set', { ids: [...this.selected], key, value }); if (d.key === 'shape' && ['shed', 'gable', 'hip'].includes(v)) this.pitched(set); return set(d.key, v); }); }
     });
-    document.addEventListener('input', (e) => { if ('search' in e.target.dataset) { this.search = e.target.value; const at = e.target.selectionStart; this.leftPanel(); this.after(); const i = $('[data-search]'); i.focus(); i.setSelectionRange(at, at); } });
+    document.addEventListener('input', (e) => { if ('search' in e.target.dataset) { this.search = e.target.value; const at = e.target.selectionStart; this.leftPanel(); const i = $('[data-search]'); i.focus(); i.setSelectionRange(at, at); } });
     document.addEventListener('dragstart', (e) => { const p = e.target.closest?.('[data-piece]'); if (p) e.dataTransfer.setData('text/x-piece', p.dataset.piece); });
     $('#app').addEventListener('dragover', (e) => { if (e.target.closest('#plan') || e.dataTransfer.types.includes('Files')) e.preventDefault(); });
     $('#app').addEventListener('drop', (e) => {
@@ -998,10 +935,10 @@ class App {
       if (e.key === 'Enter' && this.plan.draft.length) { e.preventDefault(); this.finishDraft(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { go('delete'); return; }
       if (e.key === 'Home') { go('fit'); return; }
-      if (k === 'r' && this.tool === 'asset') { this.turn = ((this.turn ?? 0) + 90) % 360; say(L(`${this.turn}° 로 놓습니다.`, `Placed at ${this.turn}°.`)); return; }
+      if (k === 'r' && (this.tool === 'asset' || ['mark', 'words'].includes(TOOLS[this.tool]?.[4]))) { this.turn = ((this.turn ?? 0) + 90) % 360; this.held(); say(L(`${this.turn}° 로 놓습니다.`, `Placed at ${this.turn}°.`)); return; }
       const view = { 1: 'plan', 2: '3d', 3: 'split' }[k];
       if (view) { go(`view-${view}`); return; }
-      const tool = Object.keys(TOOLS).find((t) => TOOLS[t][5]?.toLowerCase() === k);
+      const tool = Object.keys(TOOLS).find((t) => keyOf(this.s, t).toLowerCase() === k);
       if (tool) go(`tool-${tool}`);
     });
     addEventListener('beforeunload', (e) => { if (!this.saved && !desk.desktop) e.preventDefault(); });

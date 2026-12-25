@@ -89,7 +89,7 @@ export async function sheet(app, which) {
     mount: (box) => {
       const paper = $('[data-paper]', box);
       const show = () => { try { paper.innerHTML = sheetSvg(app, s); } catch (e) { paper.innerHTML = `<p class="error">${esc(e.message)}</p>`; } };
-      const draw = grid($('[data-a]', box), [{ k: 'key', label: L('뷰', 'View'), type: 'select', options: places(app) }, { k: 'x', label: 'X', type: 'number', width: 62 }, { k: 'y', label: 'Y', type: 'number', width: 62 }, { k: 'scale', label: '1 :', type: 'number', width: 66 }], s.places, { blank: () => ({ key: places(app)[0][0], x: 300, y: 300, scale: 100 }), change: show });
+      const draw = grid($('[data-a]', box), [{ k: 'key', label: L('뷰', 'View'), type: 'select', options: places(app) }, { k: 'x', label: 'X', type: 'number', width: 108 }, { k: 'y', label: 'Y', type: 'number', width: 108 }, { k: 'scale', label: '1 :', type: 'number', width: 92 }], s.places, { blank: () => ({ key: places(app)[0][0], x: 300, y: 300, scale: 100 }), change: show });
       grid($('[data-b]', box), [{ k: 'no', label: L('번호', 'No.'), width: 52 }, { k: 'date', label: L('날짜', 'Date'), type: 'date', width: 124 }, { k: 'text', label: L('내용', 'What') }], s.revisions, { blank: (x) => ({ no: String(x.length + 1), date: new Date().toISOString().slice(0, 10), text: '' }), change: show });
       box.addEventListener('input', (e) => { const k = e.target.dataset.s; if (k) { s[k] = e.target.value; show(); } });
       let drag = null;

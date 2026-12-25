@@ -46,7 +46,7 @@ export async function links(app) {
     body: `<p class="note">${icon('info')}<span>${L('다른 건물 파일을 제자리에 겹쳐 봅니다. 3D, 평면, 간섭 검토에 함께 나오지만 여기서 고치지는 않습니다.', 'Shows other building files in place. They appear in 3D and plans but are not changed here.')}</span></p><div data-g></div>`,
     buttons: [['add', 'open', L('파일 연결…', 'Link a file…')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('적용', 'Apply'), true]],
     mount: (box) => {
-      const f = (k, label) => ({ k, label, type: 'number', width: 100 });
+      const f = (k, label) => ({ k, label, type: 'number', width: 116 });
       const draw = () => { grid($('[data-g]', box), [{ k: 'name', label: L('건물', 'Building') }, f('x', 'X'), f('y', 'Y'), f('z', 'Z'), f('rot', L('회전(°)', 'Turn (°)'))], rows); $('[data-plus]', box)?.remove(); };
       box.draw = draw; draw();
     },

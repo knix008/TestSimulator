@@ -71,8 +71,16 @@ pub fn shapes(d: &Doc, view: &str, level: Id) -> Vec<Shape> {
             continue;
         }
         let pts = points(d, e);
+        if let Some(list) = crate::drafting::symbol(d, e, &pts) {
+            out.extend(list.into_iter().map(|(kind, pts, closed, text, mat)| Shape { id: e.id, cat: "note".into(), kind, pts, closed, text, fill: mat.into(), color: d.text(e, "color").into() }));
+            continue;
+        }
         let mut put = |kind: &'static str, pts: Vec<P2>, closed: bool, text: String| out.push(Shape { id: e.id, cat: "note".into(), kind, pts, closed, text, fill: d.text(e, "material").into(), color: d.text(e, "color").into() });
         match d.text(e, "kind") {
+            "dim" if pts.len() > 1 && matches!(d.text(e, "mode"), "base" | "ord") => {
+                let u = match d.text(e, "along") { "x" => p2(1., 0.), "y" => p2(0., 1.), _ => (pts[1] - pts[0]).unit() };
+                crate::drafting::from_origin(d, e, &pts, u).into_iter().for_each(|(k, p, t)| put(k, p, false, t));
+            }
             "dim" if pts.len() > 1 => {
                 // `off`: how far the line lies beside the points, `along`: x or y for straight chains.
                 let off = d.num(e, "off");
@@ -84,7 +92,7 @@ pub fn shapes(d: &Doc, view: &str, level: Id) -> Vec<Shape> {
                     let (a, b) = (foot(w[0]), foot(w[1]));
                     if a.dist(b) > 1.0 {
                         // Equal pieces say so; a locked one carries a dot.
-                        let t = if d.flag(e, "eq") { "EQ".into() } else { format!("{:.0}{}", a.dist(b), if e.p.contains_key("lock") { " •" } else { "" }) };
+                        let t = if d.flag(e, "eq") { "EQ".into() } else { format!("{}{}{}{}", d.text(e, "prefix"), crate::drafting::length(d, a.dist(b)), d.text(e, "suffix"), if e.p.contains_key("lock") { " •" } else { "" }) };
                         put("dim", vec![a, b], false, t);
                     }
                 }
@@ -152,11 +160,13 @@ pub fn shapes(d: &Doc, view: &str, level: Id) -> Vec<Shape> {
                 let (p, u) = t.at(pts.first().map_or(t.len() / 2.0, |p| t.nearest(*p).1));
                 let to = pts.first().copied().filter(|q| q.dist(p) > 50.0).unwrap_or(p + u.left() * 800.0);
                 put("leader", vec![to, p], false, String::new());
-                put("text", vec![to], false, if d.text(e, "kind") == "radius" { format!("R{r:.0}") } else { format!("⌒{:.0}", t.len()) });
+                put("text", vec![to], false, if d.text(e, "kind") == "radius" { format!("R{}", crate::drafting::length(d, r)) } else { format!("⌒{}", crate::drafting::length(d, t.len())) });
             }
             // The height of what is there: in plan the floor or ground, in a section the point itself.
             "height" if !pts.is_empty() => {
                 let z = if view.is_empty() || d.views.iter().any(|v| v["id"] == view && v["kind"] == "callout") { surface(d, level, pts[0]) } else { pts[0].y };
+                // Over the sea, where the note asks for it.
+                let z = z + if d.text(e, "datum") == "sea" { crate::drafting::datum(d) * 1000.0 } else { 0.0 };
                 let to = pts.get(1).copied().unwrap_or(pts[0] + p2(600., 600.));
                 put("leader", vec![to, pts[0]], false, String::new());
                 put("text", vec![to], false, format!("{}{:.3}", if z >= -0.4 { "+" } else { "−" }, z.abs() / 1000.0));
@@ -179,6 +189,8 @@ pub fn shapes(d: &Doc, view: &str, level: Id) -> Vec<Shape> {
             _ => {}
         }
     }
+    // What hides the model lies under everything else.
+    out.sort_by_key(|s| s.kind != "mask" || d.elems.get(&s.id).is_some_and(|e| d.text(e, "kind") != "mask"));
     out
 }
 

@@ -28,9 +28,12 @@ One Rust engine does all the work. The page draws what the engine answers. The s
 | `geom`, `mesh`, `csg` | polygons, solids, cutting |
 | `build` | turns elements into solids, with wall joins and holes |
 | `forms`, `component`, `assets`, `framing`, `parts`, `terrain` | free shapes, user components, the interior library, trusses, parts, ground |
-| `views`, `notes`, `sheet`, `seen` | drawings, annotations, sheets, what a view shows |
+| `library` | reads `library.bin`, the packed shapes of the larger library; `tools/library.mjs` makes that file |
+| `roofs`, `runs`, `parking` | roof planes from the slope of every edge, skylights, dormers; flexible lines, insulation, valves, dampers; stalls |
+| `views`, `notes`, `drafting`, `sheet`, `seen` | drawings, annotations, detail items and units, sheets, what a view shows |
 | `rooms`, `spaces`, `travel` | rooms, their loads, the way out |
-| `schedule`, `tables` | built-in and self-made schedules |
+| `schedule`, `tables`, `bending` | built-in and self-made schedules, bar bending |
+| `standards` | key schedules; standards from another project |
 | `fem`, `structure`, `analysis` | the finite element solver; the building as frames, shells and plates with its loads; the results |
 | `design`, `ground`, `size` | strength of members, slabs and footings; soil; sizes that hold |
 | `weather`, `shade`, `thermal`, `energy` | hours of a year, shadows, heat in each room, the energy report and insulation |
@@ -38,7 +41,7 @@ One Rust engine does all the work. The page draws what the engine answers. The s
 | `check`, `review` | mistakes and clashes; every problem from every module in one list |
 | `tools`, `rules` | drawing tools; formulas and locked dimensions |
 | `gen`, `ai`, `search`, `samples`, `script` | buildings from a scheme, from words, by search; examples; visual scripts |
-| `import`, `export`, `bcf`, `cloud` | IFC, DXF, glTF, OBJ, STL; issues; scans |
+| `import`, `export`, `gbxml`, `bcf`, `cloud` | IFC, DXF, glTF, OBJ, STL; energy exchange; issues; scans |
 | `merge`, `compare` | two versions into one; what differs |
 
 The examples in `samples/` are built, sized by the analysis and marked. A test compares the marks, and fails when the generator has changed and the files have not.
@@ -53,7 +56,9 @@ An AI never writes geometry or code. It fills in a scheme: a few wings with a us
 
 ## The page
 
-The page is plain JavaScript modules without a bundler. `app.js` holds the tools, panels and commands; every button and menu row runs through `App.run`. `plan.js` draws on a canvas, `view3d.js` with three.js. `i18n.js` keeps both languages where the words are used: `L('벽', 'Wall')`. The content security policy forbids foreign scripts.
+The page is plain JavaScript modules without a bundler. `app.js` holds the state and the commands; every button and menu row runs through `App.run`. `tools.js` lists the ribbon, `panels.js` draws the side panels, their folding and the library, `settings.js` the settings, `extra.js` the smaller tools. `plan.js` draws on a canvas, `view3d.js` with three.js. `i18n.js` keeps both languages where the words are used: `L('벽', 'Wall')`. The content security policy forbids foreign scripts.
+
+`numbers.js` watches the page and turns every `input[type=number]` into the same field with −, + and a unit, so no window has to build one. `keepsake.js` keeps a copy of unsaved work in the browser's database, which the start page offers after a crash.
 
 `review.js` fills the Problems tab. When the building has changed and the hands rest, it sends a copy of the document to workers (`worker.js`), each with an engine of its own, so that drawing never waits for an analysis. `rules.js` holds the words and the advice for each rule in `review::RULES`.
 

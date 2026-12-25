@@ -208,7 +208,7 @@ pub fn write(d: &mut Doc, ids: &[Id], key: &str, text: &str) -> Result<(), Strin
         }
         "type" => {
             let cat = ids.first().and_then(|i| d.elems.get(i)).map_or(String::new(), |e| e.cat.clone());
-            let ty = d.types.iter().find(|t| t.cat == cat && (t.name == text || t.id == text)).map(|t| t.id.clone()).or_else(|| crate::assets::ASSETS.iter().find(|a| cat == "asset" && (a.ko == text || a.en == text || a.id == text)).map(|a| a.id.to_string())).ok_or_else(|| format!("no type {text}"))?;
+            let ty = d.types.iter().find(|t| t.cat == cat && (t.name == text || t.id == text)).map(|t| t.id.clone()).or_else(|| crate::assets::all().find(|a| cat == "asset" && (a.ko == text || a.en == text || a.id == text)).map(|a| a.id.to_string())).ok_or_else(|| format!("no type {text}"))?;
             edit::set(d, ids, "ty", &ty.into())
         }
         _ => {

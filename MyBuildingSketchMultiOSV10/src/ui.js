@@ -58,13 +58,16 @@ export const dialogOpen = () => Boolean($('.shade'));
 export const confirm = (title, text, yes) => dialog({ id: 'confirm', icon: 'info', title, width: 430, body: `<p>${esc(text)}</p>`, buttons: [['no', 'close', L('취소', 'Cancel')], ['yes', 'check', yes, true]] }).then((r) => r === 'yes');
 
 let timer = 0;
+let stay = 3;
+/** How long a notice stays, in seconds. */
+export const notice = (s) => { stay = s; };
 export function say(text, bad = false) {
   let box = $('#notice');
   if (!box) { box = document.createElement('div'); box.id = 'notice'; box.setAttribute('role', 'status'); document.body.append(box); }
   box.textContent = text;
   box.className = bad ? 'bad show' : 'show';
   clearTimeout(timer);
-  timer = setTimeout(() => { box.className = ''; }, bad ? 6000 : 3000);
+  timer = setTimeout(() => { box.className = ''; }, (bad ? stay * 2 : stay) * 1000);
 }
 
 /** One input. type: number, text, select (options [[value, label]]), check, color, area. */
@@ -73,7 +76,7 @@ const field = (f, value) => {
   if (f.type === 'select') return `<select ${a}>${f.options.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   if (f.type === 'check') return `<input type="checkbox" ${a} ${value ? 'checked' : ''}>`;
   if (f.type === 'area') return `<textarea rows="3" ${a}>${esc(value ?? '')}</textarea>`;
-  return `<input type="${f.type ?? 'text'}" ${f.step ? `step="${f.step}"` : ''} ${f.type === 'number' ? 'step="any"' : ''} ${f.place ? `placeholder="${esc(f.place)}"` : ''} ${a} value="${esc(value ?? '')}" spellcheck="false">`;
+  return `<input type="${f.type ?? 'text'}" ${f.step ? `step="${f.step}"` : ''} ${f.type === 'number' ? 'step="any"' : ''} ${f.unit !== undefined ? `data-unit="${esc(f.unit)}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.place ? `placeholder="${esc(f.place)}"` : ''} ${a} value="${esc(value ?? '')}" spellcheck="false">`;
 };
 const read = (t) => (t.type === 'checkbox' ? t.checked : t.type === 'number' ? (t.value === '' ? null : Number(t.value)) : t.value);
 

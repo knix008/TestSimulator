@@ -27,7 +27,7 @@ const checks = {
   },
   'furniture from the library': async () => {
     press('[data-act=tab-library]'); await wait(100);
-    must(document.querySelectorAll('.piece').length === app.lib.assets.length, 'pieces missing');
+    must(app.lib.assets.length > 2000 && document.querySelectorAll('[data-shelf]').length === app.lib.groups.length, 'shelves missing'); must(document.querySelectorAll('.piece').length === Math.min(48, app.lib.assets.filter((a) => a.group === 'living').length), 'pieces missing'); await wait(300);
     const c = q('canvas[data-sketch=sofa3]'); must(c.getContext('2d').getImageData(48, 40, 1, 1).data[3] > 0, 'no picture');
     const d = new DataTransfer(); d.setData('text/x-piece', 'sofa3');
     app.plan.canvas.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d, ...at([2500, 5500]) }));
@@ -46,10 +46,10 @@ const checks = {
     try {
       press('[data-act=settings]'); press('[data-tab=ai]'); press('[data-test="0"]'); await wait(80);
       must(q('.result.good'), 'not connected'); tidy('AI settings');
-      press('[data-more]'); must(document.querySelectorAll('fieldset').length === 2, 'no second model'); press('[data-del="1"]');
+      press('[data-more]'); must(document.querySelectorAll('.ai-list [data-at]').length === 2, 'no second model'); press('[data-del="1"]');
       press('[data-dialog=settings] [data-b=ok]'); await wait(50);
       must(q('[data-act=models]').textContent.includes('first'), 'not in the toolbar');
-      press('[data-act=models]'); must(document.querySelectorAll('.menu button').length === 3, 'drop-down'); key('Escape'); document.querySelector('.menu')?.remove();
+      press('[data-act=models]'); { const words = [...document.querySelectorAll('.menu button')].map((b) => b.textContent); must(words.some((w) => w.includes('first')) && !words.some((w) => w.includes('second')), `drop-down: ${words}`); } key('Escape'); document.querySelector('.menu')?.remove();
       press('[data-act=ai]'); await wait(50); q('[data-wish]').value = 'a library'; press('[data-b=go]'); await wait(1200);
       must(asked.at(-1)[0].endsWith('/api/chat') && JSON.parse(asked.at(-1)[1].body).model === 'first', 'wrong question'); must(app.state.name === 'AI', 'not built');
     } finally { window.fetch = real; }

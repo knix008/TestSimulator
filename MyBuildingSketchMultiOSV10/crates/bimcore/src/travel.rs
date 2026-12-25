@@ -81,9 +81,10 @@ impl Field {
             // Stairs that lead down from here, or up out of a basement.
             for s in d.elems.values().filter(|e| e.cat == "stair" && e.path.len() > 1) {
                 let (z, h, l) = (d.base(s), d.num(s, "height"), d.level_z(level));
-                if (z - l).abs() < 200.0 && l < -500.0 || (z + h - l).abs() < 200.0 && l > 500.0 {
-                    let (n, t) = (build::steps(d, s).2, build::treads(d, s));
-                    let _ = n;
+                let n = build::storeys(d, s);
+                let at = |i: usize| (z + h * i as f64 - l).abs() < 200.0;
+                if l < -500.0 && (0..n).any(at) || l > 500.0 && (1..=n).any(at) {
+                    let t = build::treads(d, s);
                     // The step at this level is where the flight is entered.
                     if let Some(x) = t.iter().min_by(|a, b| (a.1 - l).abs().total_cmp(&(b.1 - l).abs())) {
                         let c = centroid(&x.0);

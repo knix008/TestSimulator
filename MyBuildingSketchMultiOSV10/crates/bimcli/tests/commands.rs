@@ -57,8 +57,14 @@ fn drawings_tables_and_checks() {
     assert!(String::from_utf8_lossy(&f.read("doors.csv")).lines().count() > 2);
     // The whole review, or the parts of it that are asked for.
     let all = f.ok(&["check", "a.mbs"]);
-    assert!(all.contains(" errors, ") && all.contains("structure") && !all.contains("not worked out"), "{all}");
-    assert!(!f.ok(&["check", "a.mbs", "--only", "model,clash"]).contains("structure"));
+    assert!(all.contains(" errors, ") && !all.contains("not worked out"), "{all}");
+    // Without its footings the analysis has something to say.
+    let strips: Vec<serde_json::Value> = serde_json::from_str(&f.ok(&["call", "a.mbs", r#"{"do": "of", "cat": "strip"}"#])).unwrap();
+    let ids: Vec<&serde_json::Value> = strips.iter().map(|e| &e["id"]).collect();
+    f.ok(&["call", "a.mbs", &serde_json::json!({"do": "remove", "ids": ids}).to_string(), "bare.mbs"]);
+    let bare = f.ok(&["check", "bare.mbs"]);
+    assert!(bare.contains("structure") && bare.contains("no-footing"), "{bare}");
+    assert!(!f.ok(&["check", "bare.mbs", "--only", "model,clash"]).contains("structure"));
     f.ok(&["call", "a.mbs", r#"{"do": "info", "name": "Other"}"#, "b.mbs"]);
     assert!(f.ok(&["info", "b.mbs"]).starts_with("Other"));
     f.ok(&["merge", "a.mbs", "a.mbs", "b.mbs", "m.mbs"]);

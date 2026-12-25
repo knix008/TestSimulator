@@ -51,7 +51,7 @@ export function compared(app, text, name) {
 }
 export function versionsPanel(app) {
   const v = app.versions;
-  if (!v) return `<p class="empty">${L('다른 버전의 파일을 고르면 새로 생긴 것, 없어진 것, 옮겨진 것, 바뀐 것을 보여 줍니다.', 'Choose a file with another version to see what was added, removed, moved and changed.')}</p><div class="study">${button('compare', 'open', L('파일 고르기…', 'Choose a file…'), { cls: 'primary' })}</div>`;
+  if (!v) return `<div class="study">${button('compare', 'open', L('파일 고르기…', 'Choose a file…'), { cls: 'primary' })}</div><p class="empty">${L('다른 버전의 파일을 고르면 새로 생긴 것, 없어진 것, 옮겨진 것, 바뀐 것을 보여 줍니다.', 'Choose a file with another version to see what was added, removed, moved and changed.')}</p>`;
   const n = (k) => v.list.filter((c) => c.kind === k).length;
   return `<div class="study">${button('compare', 'open', L('다른 파일…', 'Another file…'))}${button('tintversions', 'colours', L('3D에 색으로', 'Colour in 3D'), { on: Boolean(app.tint) })}<span class="legend">${Object.entries(KINDS).map(([k, x]) => `<span><i style="background:${x[2]}"></i>${L(x[0], x[1])} ${n(k)}</span>`).join('')}</span><span class="count">${esc(v.name)}</span></div>${v.list.slice(0, 1000).map((c) => row(app, c)).join('') || `<p class="empty good">${icon('check')} ${L('두 버전이 같습니다.', 'Both versions are the same.')}</p>`}`;
 }
@@ -72,7 +72,7 @@ export async function scans(app) {
     body: `<p class="note">${icon('info')}<span>${L('3차원 스캔(XYZ, PTS, PLY, LAS)을 3D와 평면에 겹쳐 봅니다. 평면에는 바닥에서 0.9–1.5 m 높이의 점이 나와 벽을 따라 그리기 좋습니다.', 'Shows a 3D scan (XYZ, PTS, PLY, LAS) in 3D and plans. Plans show the points 0.9 to 1.5 m above the floor, good for tracing walls.')}</span></p><label class="field"><span>${L('파일의 단위', 'Unit of the file')}</span><select data-unit><option value="0">${L('알아서', 'Find out')}</option><option value="1">1 mm</option><option value="1000">1 m</option><option value="304.8">1 ft</option></select></label><div data-g></div><p class="error" data-error></p>`,
     buttons: [['add', 'open', L('스캔 불러오기…', 'Load a scan…')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('적용', 'Apply'), true]],
     mount: (box) => {
-      const f = (k, label) => ({ k, label, type: 'number', width: 90 });
+      const f = (k, label) => ({ k, label, type: 'number', width: 116 });
       box.draw = () => { grid($('[data-g]', box), [{ k: 'name', label: L('이름', 'Name') }, f('x', 'X'), f('y', 'Y'), f('z', 'Z'), f('rot', L('회전(°)', 'Turn (°)')), { k: 'points', label: L('점', 'Points'), width: 90 }], rows); $('[data-plus]', box)?.remove(); };
       box.draw();
     },
@@ -100,7 +100,7 @@ const store = (app, list) => app.do(() => ask('setIssues', { issues: list }));
 export function issuesPanel(app) {
   const list = all();
   const open = list.filter((i) => i.status !== 'closed').length;
-  return `<div class="study">${button('issue', 'plus', L('이슈 쓰기…', 'Write an issue…'), { cls: 'primary' })}${button('bcfin', 'import', L('BCF 들이기…', 'Bring in BCF…'))}${button('bcfout', 'export', L('BCF로 저장', 'Save as BCF'), { off: !list.length })}<span class="count">${L(`열린 것 ${open} · 닫힌 것 ${list.length - open}`, `${open} open · ${list.length - open} closed`)}</span></div>${list.map((i) => `<button type="button" class="issue" data-topic="${esc(i.guid)}">${icon(i.status === 'closed' ? 'check' : 'issues')}<b>${esc(i.title)}</b><span>${esc(i.text.split('\n')[0].slice(0, 90))}</span><small>${esc([i.author, i.to && `→ ${i.to}`, i.date.slice(0, 10), i.priority, i.comments.length && L(`댓글 ${i.comments.length}`, `${i.comments.length} comments`)].filter(Boolean).join(' · '))}</small></button>`).join('') || `<p class="empty">${L('이슈는 보는 자리, 그림, 고른 부재와 함께 남습니다. BCF 파일로 다른 프로그램과 주고받습니다.', 'An issue keeps the view, a picture and the chosen elements. BCF files carry them to and from other programs.')}</p>`}`;
+  return `<div class="study">${button('issue', 'plus', L('이슈 쓰기…', 'Write an issue…'), { cls: 'primary' })}${button('bcfin', 'import', L('BCF 들이기…', 'Bring in BCF…'))}${button('bcfout', 'export', L('BCF로 저장', 'Save as BCF'), { off: !list.length })}<span class="count">${L(`열린 것 ${open} · 닫힌 것 ${list.length - open}`, `${open} open · ${list.length - open} closed`)}</span></div>${list.map((i) => `<button type="button" class="issue topic" data-topic="${esc(i.guid)}">${icon(i.status === 'closed' ? 'check' : 'issues')}<b>${esc(i.title)}</b><span>${esc(i.text.split('\n')[0].slice(0, 90))}</span><small>${esc(i.author)}${i.to ? ` → ${esc(i.to)}` : ''}</small><small>${esc(i.priority || '–')}</small><small>${esc(i.date.slice(0, 10))}</small><small>${L(`댓글 ${i.comments.length}`, `${i.comments.length} comments`)}</small></button>`).join('') || `<p class="empty">${L('이슈는 보는 자리, 그림, 고른 부재와 함께 남습니다. BCF 파일로 다른 프로그램과 주고받습니다.', 'An issue keeps the view, a picture and the chosen elements. BCF files carry them to and from other programs.')}</p>`}`;
 }
 /** Writes a new issue about the chosen elements and the present 3D view. */
 export async function issue(app) {

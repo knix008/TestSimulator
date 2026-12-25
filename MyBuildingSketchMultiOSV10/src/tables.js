@@ -11,6 +11,7 @@ import { paramsFor } from './project.js';
 export const EXTRA = [
   { id: 'materials', ko: '재료 물량', en: 'Materials' }, { id: 'fitting', ko: '이음쇠', en: 'Fittings' }, { id: 'circuit', ko: '분전반 회로', en: 'Circuits' }, { id: 'space', ko: '실 부하', en: 'Room loads' }, { id: 'arearatio', ko: '면적과 비율', en: 'Areas and ratios' },
   { id: 'part', ko: '부품', en: 'Parts' }, { id: 'assembly', ko: '조립품', en: 'Assemblies' }, { id: 'keynote', ko: '키노트', en: 'Keynotes' },
+  { id: 'bending', ko: '철근 가공표', en: 'Bar bending' }, { id: 'sheetlist', ko: '시트 목록', en: 'Sheet list' }, { id: 'viewlist', ko: '뷰 목록', en: 'View list' },
 ];
 export const own = (app) => app.state.views.filter((v) => v.kind === 'table');
 export const USES = { gross: ['바닥면적', 'Gross'], net: ['전용', 'Net'], common: ['공용', 'Common'], parking: ['주차', 'Parking'], none: ['제외', 'Not counted'], site: ['대지면적', 'Site'], footprint: ['건축면적', 'Footprint'], counted: ['용적률 산정 면적', 'Counted'], coverage: ['건폐율(%)', 'Coverage (%)'], ratio: ['용적률(%)', 'Floor area ratio (%)'] };

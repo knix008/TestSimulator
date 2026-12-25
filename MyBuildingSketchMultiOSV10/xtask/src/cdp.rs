@@ -160,7 +160,7 @@ impl Page {
     /// Navigates and waits until the app has started.
     pub fn goto_app(&mut self, url: &str) -> Result<()> {
         self.send("Page.navigate", json!({ "url": url }))?;
-        self.wait_for("document.readyState === 'complete' && window.__app", 20000).map_err(|e| anyhow!("{e:#}: {}", self.errors.join(" | ")))
+        self.wait_for("document.readyState === 'complete' && window.__app?.ready", 20000).map_err(|e| anyhow!("{e:#}: {}", self.errors.join(" | ")))
     }
 
     /// A real click with the mouse in the middle of an element.

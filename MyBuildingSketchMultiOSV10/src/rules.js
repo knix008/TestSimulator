@@ -55,10 +55,13 @@ const RULES = {
   'bars-short': ['그려진 철근이 필요한 양보다 적음', 'Fewer bars drawn than it needs', '철근을 늘리세요.', 'Add bars.'],
   'no-footing': ['기초가 없는 기둥·벽', 'Column or wall without a footing', '‘부재 크기 정하기’가 기초도 놓습니다.', 'Size the members puts footings too.'],
   'load-lost': ['받침에 닿지 못한 하중', 'Load that reaches no support', '아래를 받치세요.', 'Support what is over nothing.'],
+  'off-roof': ['지붕을 벗어난 천창·지붕창', 'Skylight or dormer beyond its roof', '지붕 안으로 옮기거나 작게 하세요.', 'Move it onto the roof or make it smaller.'],
+  'no-damper': ['방화 댐퍼 없이 내화 벽을 지나는 덕트', 'Duct through a fire wall without a damper', '‘방화 댐퍼 놓기’로 놓으세요.', 'Place them with Fire dampers.'],
+  'voltage-drop': ['전압 강하가 큰 회로', 'Circuit that loses too much voltage', '전선을 굵게 하거나 분전반을 가까이 두세요.', 'Use thicker wire or bring the panel nearer.'],
   'not-checked': ['강도를 검토하지 않은 바닥·지붕', 'Decks whose strength is not checked', '콘크리트·목재·강판이 아닌 바닥은 무게만 셈했습니다.', 'Decks that are neither concrete, wood nor steel count by their weight only.'],
 };
 const UNITS = {
-  coverage: (v) => `${n(v, 1)}%`, 'floor-ratio': (v) => `${n(v, 1)}%`, 'far-exit': (v) => `${n(v, 1)} m`, 'fast-air': (v) => `${n(v, 1)} m/s`, 'fast-water': (v) => `${n(v, 1)} m/s`,
+  'voltage-drop': (v) => `${n(v, 1)}%`,  coverage: (v) => `${n(v, 1)}%`, 'floor-ratio': (v) => `${n(v, 1)}%`, 'far-exit': (v) => `${n(v, 1)} m`, 'fast-air': (v) => `${n(v, 1)} m/s`, 'fast-water': (v) => `${n(v, 1)} m/s`,
   'small-drain': (v) => L(`용량의 ${n(v)}%`, `${n(v)}% of what it can carry`), 'too-hot': (v) => L(`한 해 ${n(v)}시간`, `${n(v)} h a year`), 'too-cold': (v) => L(`한 해 ${n(v)}시간`, `${n(v)} h a year`), 'wet-glass': (v) => L(`한 해 ${n(v)}시간`, `${n(v)} h a year`),
   'much-sun': (v) => `${n(v)} W/m²`, 'thin-insulation': (v) => `U ${n(v, 2)} W/m²K`, 'window-u': (v) => `U ${n(v, 2)} W/m²K`, 'few-modes': (v) => `${n(v)}%`, drift: (v) => `${n(v, 2)}%`, 'wind-drift': (v) => `H/${n(v)}`,
   'too-weak': (v) => L(`강도의 ${n(v)}%`, `${n(v)}% of its strength`), punches: (v) => L(`강도의 ${n(v)}%`, `${n(v)}% of its strength`), 'ground-weak': (v) => L(`허용의 ${n(v)}%`, `${n(v)}% of what is allowed`),
@@ -66,7 +69,7 @@ const UNITS = {
   'steep-riser': (v) => `${n(v)} mm`, 'narrow-tread': (v) => `${n(v)} mm`, 'narrow-stair': (v) => `${n(v)} mm`, 'narrow-door': (v) => `${n(v)} mm`, 'low-railing': (v) => `${n(v)} mm`,
 };
 /** What the page can put right by itself: rule → command. */
-export const REMEDY = { 'too-weak': 'strengthen', sags: 'strengthen', punches: 'strengthen', 'ground-weak': 'strengthen', lifts: 'strengthen', 'no-footing': 'strengthen', drift: 'strengthen', 'wind-drift': 'strengthen', 'thin-insulation': 'insulate', 'window-u': 'insulate' };
+export const REMEDY = { 'too-weak': 'strengthen', sags: 'strengthen', punches: 'strengthen', 'ground-weak': 'strengthen', lifts: 'strengthen', 'no-footing': 'strengthen', drift: 'strengthen', 'wind-drift': 'strengthen', 'thin-insulation': 'insulate', 'window-u': 'insulate', 'no-damper': 'dampers' };
 export const rule = (k) => (RULES[k] ? L(RULES[k][0], RULES[k][1]) : k);
 export const advice = (k) => (RULES[k] ? L(RULES[k][2], RULES[k][3]) : '');
 export const amount = (k, v) => (v && UNITS[k] ? UNITS[k](v) : '');

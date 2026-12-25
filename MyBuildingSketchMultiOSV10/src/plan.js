@@ -31,6 +31,8 @@ export class Drawing {
     this.draft = [];
     this.notes = [];
     this.tones = null;
+    // How it is drawn and how points are met: set by the settings.
+    this.o = { step: 100, reach: 11, ends: true, straight: true, grid: true, lengths: true, wheel: 1, weight: 1, text: 1 };
     this.pointer = null;
     this.wire();
     new ResizeObserver(() => { this.draw(); if (this.unfitted || (this.fitted && this.fitted[0] === this.scale && this.fitted[1] === this.origin)) this.fit(); }).observe(host);
@@ -69,15 +71,15 @@ export class Drawing {
   /** The point meant by the pointer: a corner, a straight line from the last point, or the 100 mm grid. */
   snap(p, e) {
     if (e?.altKey) return p;
-    const reach = 11 / this.scale;
+    const reach = this.o.reach / this.scale;
     let best = null;
-    for (const c of [...this.draft, ...(this.ends ?? [])]) if (near(c, p) < reach && (!best || near(c, p) < near(best, p))) best = c;
+    for (const c of [...this.draft, ...((this.o.ends && this.ends) || [])]) if (near(c, p) < reach && (!best || near(c, p) < near(best, p))) best = c;
     if (best) return [...best];
-    const q = p.map((v) => Math.round(v / 100) * 100);
+    const q = p.map((v) => Math.round(v / this.o.step) * this.o.step);
     const from = this.draft.at(-1);
     if (from) {
       const d = [p[0] - from[0], p[1] - from[1]];
-      if (e?.shiftKey || Math.abs(d[0]) < Math.abs(d[1]) * 0.06 || Math.abs(d[1]) < Math.abs(d[0]) * 0.06) q[Math.abs(d[0]) < Math.abs(d[1]) ? 0 : 1] = from[Math.abs(d[0]) < Math.abs(d[1]) ? 0 : 1];
+      if (e?.shiftKey || (this.o.straight && (Math.abs(d[0]) < Math.abs(d[1]) * 0.06 || Math.abs(d[1]) < Math.abs(d[0]) * 0.06))) q[Math.abs(d[0]) < Math.abs(d[1]) ? 0 : 1] = from[Math.abs(d[0]) < Math.abs(d[1]) ? 0 : 1];
     }
     return q;
   }
@@ -125,7 +127,7 @@ export class Drawing {
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const p = this.toWorld(e);
-      const k = Math.min(Math.max(this.scale * Math.exp(-e.deltaY * 0.0015), 0.0005), 2) / this.scale;
+      const k = Math.min(Math.max(this.scale * Math.exp(-e.deltaY * 0.0015 * this.o.wheel), 0.0005), 2) / this.scale;
       this.scale *= k;
       this.origin = [p[0] - (p[0] - this.origin[0]) / k, p[1] - (p[1] - this.origin[1]) / k];
       this.draw();
@@ -194,7 +196,8 @@ export class Drawing {
     g.fillStyle = ink.paper;
     g.fillRect(0, 0, w, h);
     const k = this.scale;
-    if (live && this.editable) {
+    const [W, T] = [this.o.weight, this.o.text];
+    if (live && this.editable && this.o.grid) {
       const step = [100, 500, 1000, 5000, 10000, 50000].find((s) => s * k > 14) ?? 100000;
       g.strokeStyle = ink.grid;
       g.lineWidth = 1;
@@ -213,7 +216,7 @@ export class Drawing {
       if (s.kind === 'image') { this.picture(g, s); if (chosen.has(s.id)) { trace(s.pts, true); g.setLineDash([]); g.strokeStyle = ink.accent; g.lineWidth = 2; g.stroke(); } continue; }
       if (s.kind === 'points') { g.fillStyle = s.color; for (const q of s.pts) { const [x, y] = this.toScreen(q); if (x > 0 && y > 0 && x < w && y < h) g.fillRect(x, y, 1.4, 1.4); } continue; }
       if (joined(s)) {
-        g.setLineDash([]); g.strokeStyle = ink.line; g.lineWidth = 3; g.lineJoin = 'round';
+        g.setLineDash([]); g.strokeStyle = ink.line; g.lineWidth = 1.2 + 1.8 * W; g.lineJoin = 'round';
         for (const w of walls) { trace(w.pts, true); g.stroke(); }
         for (const w of walls) { trace(w.pts, true); g.fillStyle = g.strokeStyle = HATCH[w.fill] ?? '#9aa0a8'; g.lineWidth = 0.6; g.fill(); g.stroke(); }
         walls = [];
@@ -223,9 +226,11 @@ export class Drawing {
       const on = chosen.has(s.id);
       const pts = on && this.ghost ? s.pts.map((p) => [p[0] + this.ghost[0], p[1] + this.ghost[1]]) : s.pts;
       if (pts.length > 1) trace(pts, s.closed); else g.beginPath();
-      g.setLineDash(s.kind === 'hidden' ? [6, 4] : s.kind === 'axis' ? [14, 4, 3, 4] : s.kind === 'lot' ? [16, 4, 3, 4, 3, 4] : []);
-      g.strokeStyle = on ? ink.accent : s.kind === 'cut' ? s.color || ink.line : s.color ? s.color : s.kind === 'axis' ? '#c0603a' : s.kind === 'cloud' ? '#c03030' : ['dim', 'ext', 'leader'].includes(s.kind) ? '#3a78b8' : ink.soft;
-      g.lineWidth = on ? 2.2 : s.kind === 'cut' ? 1.6 : s.kind === 'lot' || s.kind === 'area' ? 1.8 : s.kind === 'under' ? 0.7 : s.kind === 'cloud' ? 1.8 : s.kind === 'layer' ? 0.5 : 0.8;
+      g.setLineDash(s.kind === 'hidden' ? [6, 4] : s.kind === 'axis' ? [14, 4, 3, 4] : s.kind === 'match' ? [22, 5, 5, 5] : s.kind === 'lot' ? [16, 4, 3, 4, 3, 4] : []);
+      g.strokeStyle = on ? ink.accent : s.kind === 'cut' ? s.color || ink.line : s.color ? s.color : s.kind === 'axis' ? '#c0603a' : s.kind === 'match' ? ink.line : s.kind === 'cloud' ? '#c03030' : ['dim', 'ext', 'leader'].includes(s.kind) ? '#3a78b8' : ink.soft;
+      g.lineWidth = W * (on ? 2.2 : s.kind === 'mask' ? 0 : s.kind === 'match' ? 2.4 : s.kind === 'cut' ? 1.6 : s.kind === 'lot' || s.kind === 'area' ? 1.8 : s.kind === 'under' ? 0.7 : s.kind === 'cloud' ? 1.8 : s.kind === 'layer' ? 0.5 : 0.8);
+      if (s.kind === 'mask') { g.fillStyle = ink.paper; g.fill(); if (on) g.stroke(); continue; }
+      if (s.kind === 'ink') { g.fillStyle = on ? ink.accent : s.color || ink.line; g.fill(); }
       if (s.kind === 'cut' && s.closed) { g.globalAlpha = s.color ? 0.45 : 1; g.fillStyle = s.color || (HATCH[s.fill] ?? '#9aa0a8'); g.fill(); g.globalAlpha = 1; }
       if (s.kind === 'swatch') { g.fillStyle = s.color; g.fill(); }
       if (s.kind === 'area') { g.globalAlpha = 0.08; g.fillStyle = s.color || ink.accent; g.fill(); g.globalAlpha = 1; }
@@ -244,10 +249,10 @@ export class Drawing {
         const [x, y] = this.toScreen(s.pts[0]);
         g.fillStyle = ink.paper; g.strokeStyle = '#c0603a'; g.lineWidth = 1.2;
         g.beginPath(); g.arc(x, y + 12, 12, 0, 7); g.fill(); g.stroke();
-        g.fillStyle = '#c0603a'; g.font = `600 10px ${ink.font}`; g.fillText(s.text, x, y + 12.5);
+        g.fillStyle = '#c0603a'; g.font = `600 ${10 * T}px ${ink.font}`; g.fillText(s.text, x, y + 12.5);
         continue;
       }
-      if (s.cat === 'level') { const [x, y] = this.toScreen(s.pts[0]); if (heights.some((h) => Math.abs(h - y) < 12)) continue; heights.push(y); g.fillStyle = '#c0603a'; g.font = `600 11px ${ink.font}`; g.textAlign = 'right'; g.fillText(`${s.text}  ${s.pts[0][1] >= 0 ? '+' : ''}${(s.pts[0][1] / 1000).toFixed(2)}`, x - 6, y); g.textAlign = 'center'; continue; }
+      if (s.cat === 'level') { const [x, y] = this.toScreen(s.pts[0]); if (heights.some((h) => Math.abs(h - y) < 12)) continue; heights.push(y); g.fillStyle = '#c0603a'; g.font = `600 ${11 * T}px ${ink.font}`; g.textAlign = 'right'; g.fillText(`${s.text}  ${s.pts[0][1] >= 0 ? '+' : ''}${(s.pts[0][1] / 1000).toFixed(2)}`, x - 6, y); g.textAlign = 'center'; continue; }
       if (s.kind === 'dim') {
         const [a, b] = [this.toScreen(s.pts[0]), this.toScreen(s.pts[1])];
         if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 16) continue;
@@ -255,26 +260,26 @@ export class Drawing {
         if (turn > Math.PI / 2 + 0.01 || turn <= -Math.PI / 2 + 0.01) turn += Math.PI;
         g.strokeStyle = g.fillStyle = chosen.has(s.id) ? ink.accent : '#3a78b8'; g.lineWidth = 1.4;
         for (const [x, y] of [a, b]) { g.beginPath(); g.moveTo(x - 4, y + 4); g.lineTo(x + 4, y - 4); g.stroke(); }
-        g.save(); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.rotate(turn); g.font = `500 11px ${ink.font}`; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeStyle = ink.paper; g.strokeText(s.text, 0, -2); g.fillText(s.text, 0, -2); g.restore();
+        g.save(); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.rotate(turn); g.font = `500 ${11 * T}px ${ink.font}`; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeStyle = ink.paper; g.strokeText(s.text, 0, -2); g.fillText(s.text, 0, -2); g.restore();
         continue;
       }
-      if (s.kind === 'words') { const [x, y] = this.toScreen(s.pts[0]); g.font = `500 ${Math.max(8, Math.min(14, 300 * k))}px ${ink.font}`; g.textAlign = 'left'; g.fillStyle = ink.line; g.fillText(this.word?.(s.text) ?? s.text, x, y); g.textAlign = 'center'; continue; }
+      if (s.kind === 'words') { const [x, y] = this.toScreen(s.pts[0]); g.font = `500 ${Math.max(8, Math.min(14, 300 * k)) * T}px ${ink.font}`; g.textAlign = 'left'; g.fillStyle = ink.line; g.fillText(this.word?.(s.text) ?? s.text, x, y); g.textAlign = 'center'; continue; }
       if (s.kind === 'tag' || s.kind === 'text') {
         const [x, y] = this.toScreen(s.pts[0]);
         const rows = (s.cat === 'load' ? this.word?.(s.text) ?? s.text : s.text).split('\n').filter(Boolean);
-        g.font = `500 11px ${ink.font}`;
+        g.font = `500 ${11 * T}px ${ink.font}`;
         const wide = Math.max(...rows.map((t) => g.measureText(t).width), 8);
         const color = chosen.has(s.id) ? ink.accent : s.color || ink.line;
-        if (s.kind === 'tag') { g.fillStyle = ink.paper; g.strokeStyle = color; g.lineWidth = 1; g.beginPath(); g.roundRect(x - wide / 2 - 6, y - rows.length * 7 - 2, wide + 12, rows.length * 14 + 4, 5); g.fill(); g.stroke(); } else { g.lineWidth = 3; g.strokeStyle = ink.paper; rows.forEach((t, i) => g.strokeText(t, x, y + (i - (rows.length - 1) / 2) * 14)); }
+        if (s.kind === 'tag') { g.fillStyle = ink.paper; g.strokeStyle = color; g.lineWidth = 1; g.beginPath(); g.roundRect(x - wide / 2 - 6, y - rows.length * 7 * T - 2, wide + 12, rows.length * 14 * T + 4, 5); g.fill(); g.stroke(); } else { g.lineWidth = 3; g.strokeStyle = ink.paper; rows.forEach((t, i) => g.strokeText(t, x, y + (i - (rows.length - 1) / 2) * 14 * T)); }
         g.fillStyle = color;
-        rows.forEach((t, i) => g.fillText(t, x, y + (i - (rows.length - 1) / 2) * 14));
+        rows.forEach((t, i) => g.fillText(t, x, y + (i - (rows.length - 1) / 2) * 14 * T));
         continue;
       }
       const xs = s.pts.map((p) => p[0]); const ys = s.pts.map((p) => p[1]);
       const room = (Math.max(...xs) - Math.min(...xs)) * k;
       if (room < 46) continue;
       const [x, y] = this.toScreen([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]);
-      const size = Math.min(12, Math.max(8, room / 9));
+      const size = Math.min(12, Math.max(8, room / 9)) * T;
       const rows = s.text.split('\n');
       rows.forEach((t, i) => { g.font = `${i ? 400 : 600} ${size}px ${ink.font}`; g.lineWidth = 3; g.strokeStyle = ink.paper; g.fillStyle = ink.line; const at = y + (i - (rows.length - 1) / 2) * (size + 3); g.strokeText(t, x, at); g.fillText(t, x, at); });
     }
@@ -296,6 +301,7 @@ export class Drawing {
       else if (this.rect && this.draft.length && this.pointer) { const [a, b] = [this.draft[0], this.pointer]; trace([a, [b[0], a[1]], b, [a[0], b[1]]], true); g.stroke(); this.measure(g, a, [b[0], a[1]], ink); this.measure(g, [b[0], a[1]], b, ink); }
       else if (pts.length > 1) { trace(pts, false); g.stroke(); this.measure(g, pts.at(-2), pts.at(-1), ink); }
       for (const p of pts) { const [x, y] = this.toScreen(p); g.fillRect(x - 3, y - 3, 6, 6); }
+      if (this.pointer) for (const h of this.ghosts ?? []) { trace(h.pts.map((q) => [q[0] + this.pointer[0], q[1] + this.pointer[1]]), h.closed); g.lineWidth = 1.2; g.stroke(); }
     }
   }
 
@@ -327,7 +333,7 @@ export class Drawing {
 
   measure(g, a, b, ink) {
     const l = near(a, b);
-    if (l < 1) return;
+    if (l < 1 || !this.o.lengths) return;
     const [p, q] = [this.toScreen(a), this.toScreen(b)];
     const text = Math.round(l).toLocaleString('en');
     g.strokeStyle = g.fillStyle = ink.accent; g.lineWidth = 1;

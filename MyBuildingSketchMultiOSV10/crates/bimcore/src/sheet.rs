@@ -9,7 +9,7 @@ use std::fmt::Write;
 
 pub const SIZES: &[(&str, f64, f64)] = &[("A0", 1189., 841.), ("A1", 841., 594.), ("A2", 594., 420.), ("A3", 420., 297.), ("A4", 297., 210.)];
 
-/// The lines of a view: {kind: plan|elevation|section|draft|callout, …}, with its notes.
+/// The lines of a view: {kind: plan|ceiling|elevation|section|draft|callout, …}, with its notes.
 pub fn drawing(d: &Doc, v: &Value, over: &Look) -> Vec<Shape> {
     let text = |k: &str| v[k].as_str().unwrap_or("");
     let level = v["level"].as_u64().unwrap_or(0) as Id;
@@ -28,9 +28,11 @@ pub fn drawing(d: &Doc, v: &Value, over: &Look) -> Vec<Shape> {
             let limits = serde_json::from_value::<Option<([f64; 3], [f64; 3])>>(v["box"].clone()).ok().flatten();
             views::camera(&see, v3("eye").unwrap_or([-40_000., -40_000., 40_000.]), v3("look").unwrap_or_default(), v["fov"].as_f64().unwrap_or(0.0), limits)
         }
-        _ => views::plan_with(&see, level, look.fine),
+        "ceiling" => views::ceiling(&see, level),
+        // Cut where the view, or the project for this level, wants it.
+        _ => views::plan_at(&see, level, look.fine, v["cutAt"].as_f64().or_else(|| d.info.get("cutAt").and_then(|c| c[level.to_string()].as_f64())).filter(|z| (50.0..20_000.0).contains(z)).unwrap_or(views::CUT)),
     };
-    let plan = !matches!(text("kind"), "elevation" | "section" | "draft" | "legend" | "camera");
+    let plan = !matches!(text("kind"), "ceiling" | "elevation" | "section" | "draft" | "legend" | "camera");
     // Another level drawn faintly below.
     if let (true, Some(l)) = (plan, v["under"].as_u64()) {
         let mut below: Vec<Shape> = views::plan_with(&see, l as Id, false).into_iter().filter(|s| matches!(s.kind, "cut" | "see") && s.cat != "asset").map(|s| Shape { kind: "under", fill: String::new(), text: String::new(), color: "#a9b4c2".into(), ..s }).collect();
@@ -143,10 +145,10 @@ fn draw(s: &mut String, shapes: &[Shape], (cx, cy): (f64, f64), scale: f64) {
         }
         let path = trace(h);
         let cut = h.kind == "cut" && h.closed;
-        let (width, dash) = match h.kind { "cut" => (0.35, ""), "hidden" => (0.15, "1.5 1"), "axis" => (0.15, "4 1 1 1"), "cloud" => (0.4, ""), "room" => continue, "lot" => (0.4, "5 1.2 .8 1.2 .8 1.2"), "area" => (0.35, ""), "under" => (0.13, ""), _ => (0.13, "") };
+        let (width, dash) = match h.kind { "cut" => (0.35, ""), "hidden" => (0.15, "1.5 1"), "axis" => (0.15, "4 1 1 1"), "cloud" => (0.4, ""), "room" => continue, "lot" => (0.4, "5 1.2 .8 1.2 .8 1.2"), "match" => (0.7, "8 1.5 1.5 1.5"), "area" => (0.35, ""), "under" => (0.13, ""), _ => (0.13, "") };
         let ink = Some(colour(&h.color)).filter(|c| !c.is_empty()).unwrap_or_else(|| if h.kind == "cloud" { "#c03030".into() } else { "#111".into() });
-        let fill = if cut { "#c9ccd1" } else if h.kind == "swatch" { &colour(&h.color) } else if h.kind == "region" { "#dfe2e6" } else { "none" };
-        let _ = write!(s, "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{ink}\" stroke-width=\"{width}\"{}/>", if dash.is_empty() { String::new() } else { format!(" stroke-dasharray=\"{dash}\"") });
+        let fill = if cut { "#c9ccd1" } else if h.kind == "swatch" { &colour(&h.color) } else if h.kind == "region" { "#dfe2e6" } else if h.kind == "mask" { "#fff" } else if h.kind == "ink" { &ink } else { "none" };
+        let _ = write!(s, "<path d=\"{path}\" fill=\"{fill}\" stroke=\"{}\" stroke-width=\"{width}\"{}/>", if h.kind == "mask" { "none" } else { &ink }, if dash.is_empty() { String::new() } else { format!(" stroke-dasharray=\"{dash}\"") });
     }
     for h in shapes.iter().filter(|h| !h.text.is_empty() && h.kind != "image") {
         let (x, y) = to(&if h.closed { centroid(&h.pts) } else if h.kind == "dim" { h.pts[0].lerp(h.pts[1], 0.5) } else { h.pts[0] });
