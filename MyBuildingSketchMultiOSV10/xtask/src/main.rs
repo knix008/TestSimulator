@@ -4,6 +4,7 @@
 //!   cargo xtask web            the web version as files → dist/
 //!   cargo xtask build <win|mac|linux|web|all>   what users get → the project folder and release/
 //!   cargo xtask samples [ids]  the 65 example buildings and their pictures → samples/
+//!   cargo xtask backdrops      the small pictures of the moving backgrounds → assets/backdrops/
 //!   cargo xtask shots [scenes] the pictures of the guide and the tutorial → doc/images/{ko,en}/
 //!   cargo xtask video [--lang ko|en] [--preview folder]   the tutorial videos → the project folder
 //!   cargo xtask test [--only engine,cli,server,page,desktop] [--shots]   every test
@@ -66,11 +67,12 @@ fn main() {
             }
         }),
         Some("samples") => samples::run(&args[1..]),
+        Some("backdrops") => pictures::backdrops(&args[1..]),
         Some("shots") => shots::run(&args[1..]),
         Some("video") => video::video(&args[1..]),
         Some("test") => test::run(&args[1..]),
         _ => {
-            eprintln!("usage: cargo xtask <serve [port] | start [file] | web | build <win|mac|linux|web|all> | samples [ids] | shots [scenes] | video [--lang ko|en] [--preview folder] | test [--only engine,cli,server,page,desktop] [--shots]>");
+            eprintln!("usage: cargo xtask <serve [port] | start [file] | web | build <win|mac|linux|web|all> | samples [ids] | backdrops [ids] | shots [scenes] | video [--lang ko|en] [--preview folder] | test [--only engine,cli,server,page,desktop] [--shots]>");
             std::process::exit(2);
         }
     };

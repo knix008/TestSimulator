@@ -18,6 +18,23 @@ const lesson = async (n) => {
   for (let i = 0; i < n; i++) { press('[data-t=make]'); await wait(60); if (i < n - 1) press('[data-t=next]'); await wait(60); }
   app.plan.origin = [4500, 2080]; app.plan.scale = 0.052; app.plan.draw(); await wait(app.view === 'plan' ? 150 : 1200);
 };
+/** The same for the window that offers the tutorial: only the drawing, 640 × 384 like its frame there. */
+const step = async (n) => {
+  await lesson(n); app.tutorial.stop(); app.keep({ rulers: false, scaleBar: false }); app.applied(false);
+  // The roof does not show in the plan; the step after it turns the house round.
+  if (n === 8) app.show('3d');
+  if (n === 10) low(Math.round(q('#center').getBoundingClientRect().height - 176));
+  await wait(200);
+  const flat = app.view === 'plan';
+  if (flat) { app.plan.origin = [4500, 3500]; app.plan.scale = 0.044; app.plan.draw(); } else app.v3.look();
+  if (n === 5) choose(first('floor').id);
+  if (n === 9) { const [c, m] = [app.v3.camera, app.v3.controls.target]; const [x, y] = [c.position.x - m.x, c.position.y - m.y]; c.position.x = m.x - y; c.position.y = m.y + x; c.lookAt(m); app.v3.controls.update?.(); }
+  await wait(900);
+  const v = q(flat ? '#plan' : '#three').getBoundingClientRect();
+  const [w, h] = [620, 364];
+  const o = document.createElement('div'); o.id = 'cut'; o.style.cssText = `position:fixed;pointer-events:none;left:${v.left + (v.width - w) / 2}px;top:${n === 10 ? v.top + 10 : v.top + (v.height - h) / 2 + (flat ? 0 : 34)}px;width:${w}px;height:${h}px`; document.body.append(o);
+  return '#cut';
+};
 const house = async () => { // the small house of the tutorial, finished
   await blank(); app.run('tutorial'); await wait(100);
   for (let i = 0; i < 8; i++) { press('[data-t=make]'); await wait(40); press('[data-t=next]'); await wait(40); }
@@ -28,8 +45,11 @@ const scenes = {
   examples: async () => { app.saved = true; app.home(); q('[data-card=examples]').scrollIntoView(); await wait(900); },
   window: async () => { await three('02', 'split'); app.keep({ bottom: true }); app.run('schedule'); await checked(); app.v3.look(); app.plan.fit(); await wait(700); },
   modes: async () => { await sample('02'); app.show('split'); await app.run('style-shaded'); await wait(800); press('[data-act=modes]'); await wait(300); },
-  backdrop: async () => { app.saved = true; app.home(); app.keep({ siteKind: 'village', cardClear: 25 }); app.applied(false); q('[data-card=site]').scrollIntoView({ block: 'end' }); await wait(2500); app.keep({ siteKind: 'tower', cardClear: 12 }); },
+  backdrop: async () => { app.saved = true; app.home(); app.keep({ siteKind: 'castle', cardClear: 25 }); app.applied(false); q('[data-card=site]').scrollIntoView({ block: 'end' }); await wait(2500); app.keep({ siteKind: 'tower', cardClear: 12 }); },
+  startsettings: async () => { app.saved = true; app.home(); app.run('settings-home'); await wait(150); document.activeElement.blur(); return '[data-dialog=settings]'; },
   welcome: async () => { app.saved = true; app.keep({ tutorial: true, lessons: [] }); app.home(); app.welcome(); await wait(900); },
+  step1: () => step(1), step2: () => step(2), step3: () => step(3), step4: () => step(4), step5: () => step(5),
+  step6: () => step(6), step7: () => step(7), step8: () => step(8), step9: () => step(9), step10: () => step(10),
   lesson1: () => lesson(1), lesson2: () => lesson(2), lesson3: () => lesson(3), lesson4: () => lesson(4), lesson5: () => lesson(5),
   lesson6: () => lesson(6), lesson7: () => lesson(7), lesson8: () => lesson(8), lesson9: () => lesson(9), lesson10: () => lesson(10),
   properties: async () => { await house(); choose(first('window').id); app.show('split'); await wait(900); },

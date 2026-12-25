@@ -900,7 +900,7 @@ class App {
     const steps = lessons();
     const done = this.s.lessons;
     let at = Math.max(0, steps.findIndex((_, i) => !done.includes(i)));
-    const shown = () => `<img src="./doc/images/${lang()}/lesson${at + 1}.webp" alt=""><b><i>${at + 1}</i><span>${esc(steps[at].title)}</span></b><p>${esc(steps[at].text)}</p>`;
+    const shown = () => `<img src="./doc/images/${lang()}/step${at + 1}.webp" alt=""><b><i>${at + 1}</i><span>${esc(steps[at].title)}</span></b><p>${esc(steps[at].text)}</p>`;
     const r = await dialog({
       id: 'welcome', icon: 'learn', title: L('튜토리얼', 'Tutorial'), width: 780,
       body: `<div class="offer"><div class="offer-head"><img src="./assets/icon.svg" alt=""><div><h3>${L('튜토리얼을 시작할까요?', 'Start the tutorial?')}</h3><p>${L('작은 집을 열 단계로 직접 지으며 배웁니다. 막히면 프로그램이 대신 해 줍니다. 도움말에서 언제든 다시 시작할 수 있습니다.', 'Build a small house yourself in ten steps. If you get stuck, the program does the step for you. You can start it again from Help at any time.')}</p></div></div><div class="offer-look" data-look>${shown()}</div><div class="offer-steps">${steps.map((s, i) => `<button type="button" class="${i === at ? 'on' : ''} ${done.includes(i) ? 'done' : ''}" data-step="${i}"><i>${i + 1}</i><span>${esc(s.title)}</span>${done.includes(i) ? icon('check') : ''}</button>`).join('')}</div><label class="check"><input type="checkbox" data-again ${this.s.tutorial ? '' : 'checked'}><span>${L('다시 보지 않기', 'Don’t show this again')}</span></label></div>`,

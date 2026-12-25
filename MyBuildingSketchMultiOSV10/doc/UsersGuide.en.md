@@ -80,11 +80,15 @@ The start page is a board of cards. The first one leads to a new building, the t
 | New building | an empty one, and eleven to start from: houses, an office, a school, a hotel, a factory and more |
 | Design with AI | write what you want and press `Create` |
 | Example buildings | 65 examples. Narrow them by kind or find one by name |
-| Moving background | two backgrounds (a tower site, a timber village), speed and transparency, a random or changing one, the light, where it is seen from |
+| Moving background | twenty backgrounds, speed and transparency, a random or changing one, the light, where it is seen from |
 
-Drag the four lines at the top left of a card to move it, and its lower right corner to resize it. A double click on the corner fits the card to what it holds, and **Tidy the cards** puts all of them back. **Start page settings** decides which cards are shown.
+Drag the four lines at the top left of a card to move it, and its lower right corner to resize it. A double click on the corner fits the card to what it holds, and **Tidy the cards** puts all of them back. **Start page settings** decides which cards are shown, and holds everything about the background too.
+
+There are twenty moving backgrounds: tower site, timber village, bridge, harbour, stadium, city, wind farm, hanok, viaduct, airport, lighthouse, factory, garden dome, twisted tower, castle, modules, blueprint, moon base, dam, snow village. Something is built in each of them, and once it is finished the work begins again. **Random at start** shows another place every time the program opens, **Change by itself** goes on to another one after so many seconds. The blueprint and the moon base keep their own sky in any light.
 
 ![Moving background](images/en/backdrop.webp)
+
+![Start page settings](images/en/startsettings.webp)
 
 Speed and transparency go from 0 to 100. At speed 0 the picture stands still, and at transparency 100 the background is gone. With **Random at start** the program begins with either background, and with **Change by itself** they take turns after the number of seconds you set.
 
@@ -374,8 +378,7 @@ RVT and RFA are closed formats and cannot be opened. Export an IFC file from the
 | Tab | Holds |
 |---|---|
 | General | language, asking before deleting, how often to keep a copy for recovery |
-| Start page | what to do at the start, which cards to show, how many recent files |
-| Moving background | which one, speed and transparency, a random one at every start, changing by itself and how often, the light, where it is seen from |
+| Start page | what to do at the start, which cards to show, how many recent files; the moving background: which one, speed and transparency, random at every start, changing by itself and how often, the light, where it is seen from |
 | Appearance | theme, font and its size, status bar, panel sizes |
 | Drawing | grid step, snapping, rulers, grid and scale, wheel speed and direction, line weight, text size in drawings |
 | 3D view | way to show it, shadows, sky, sharpness, angle of view, turning speed |

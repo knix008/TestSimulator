@@ -63,7 +63,7 @@ The page is plain JavaScript modules without a bundler. `app.js` holds the state
 
 `review.js` fills the Problems tab. When the building has changed and the hands rest, it sends a copy of the document to workers (`worker.js`), each with an engine of its own, so that drawing never waits for an analysis. `rules.js` holds the words and the advice for each rule in `review::RULES`.
 
-`print.html` and `guide.html` are windows of their own. `site.js` draws the moving background of the start page: the tower site, and `village.js` the timber village, which is made when it is first shown. `home.js` holds the cards on it, chooses between the two backgrounds, and `board.js` arranges the cards: three columns, moved and resized with the mouse.
+`print.html` and `guide.html` are windows of their own. `site.js` draws the twenty moving backgrounds of the start page: sky, light, camera and the tower site; `village.js` is the timber village and `scenes.js` the other eighteen, put together from the pieces of `kit.js`. A place is made when it is first shown and given back when another takes over; `cargo xtask backdrops` takes their small pictures (`assets/backdrops/`). `home.js` holds the cards on it, chooses the background, and `board.js` arranges the cards: three columns, moved and resized with the mouse.
 
 `modes.js` holds the ways to show the 3D model (materials, light, lines) and the window that offers them. `orbit.js` lets the camera go over the poles.
 

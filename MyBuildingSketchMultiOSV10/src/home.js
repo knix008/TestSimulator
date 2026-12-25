@@ -61,7 +61,7 @@ function quick(app) {
     tile('import-dxf', 'pen', L('DXF 가져오기', 'Import DXF'), L('도면을 깔고 벽으로', 'A drawing to trace')),
     tile('settings', 'gear', L('설정', 'Settings'), L('모양, 그리기, 단축키', 'Looks, drawing, keys')),
     tile('settings-ai', 'brain', L('AI 모델 연결', 'Connect AI models'), app.model ? `${app.model.name} · ${app.model.model}` : L('설정된 모델 없음', 'None set up')),
-    tile('settings-home', 'home', L('시작 화면 설정', 'Start page settings'), L('보일 카드 고르기', 'Choose the cards')),
+    tile('settings-home', 'home', L('시작 화면 설정', 'Start page settings'), L('카드와 움직이는 배경', 'Cards and background')),
     tile('keys', 'shortcuts', L('단축키', 'Shortcuts'), L('F1 로도 봅니다', 'F1 shows them too')),
     tile('language', 'webaddress', L('English', '한국어'), L('화면 언어 바꾸기', 'Change the language')),
     tile('nexttheme', 'palette', L('다음 테마', 'Next theme'), L('색을 바꿔 봅니다', 'Try other colours')),
@@ -83,8 +83,15 @@ function examples(app) {
   return `<div class="filters">${chip('', 'sample', L('전체', 'All'), all.length)}${kinds.map((k) => chip(k, KINDS[k][0], L(k, KINDS[k][1]), all.filter((s) => s.group === k).length)).join('')}<label class="finder">${icon('search')}<input type="search" data-home-find placeholder="${L('예제 찾기', 'Find an example')}" aria-label="${L('예제 찾기', 'Find an example')}" spellcheck="false"></label></div>${kinds.map((k) => { const own = all.filter((s) => s.group === k); return `<div class="kind" data-kind="${k}"><h3>${icon(KINDS[k][0])}<span>${L(k, KINDS[k][1])}</span><small>${own.length}</small></h3><div class="samples" style="--per:${per(own.length)}">${own.map((s) => `<button type="button" class="sample" data-sample="${s.id}" title="${esc(nameOf(s))}">${app.picturesOf(s)}<b>${esc(nameOf(s))}</b><small>${L(`${s.floors}층 · ${s.wings}개 동`, `${s.floors} ${s.floors > 1 ? 'storeys' : 'storey'} · ${s.wings} parts`)}</small></button>`).join('')}</div></div>`; }).join('')}<p class="none" hidden>${L('맞는 예제가 없습니다.', 'No example fits.')}</p>`;
 }
 
-/** The two moving backgrounds, their light and the place they are seen from: id, icon, names. */
-export const SITES = [['tower', 'crane', '타워 공사장', 'Tower site'], ['village', 'home', '목조 주택 마을', 'Timber village']];
+/** The twenty moving backgrounds: id, names. Their pictures are in assets/backdrops (cargo xtask backdrops). */
+export const SITES = [
+  ['tower', '타워 공사장', 'Tower site'], ['village', '목조 마을', 'Timber village'], ['bridge', '사장교', 'Bridge'], ['harbour', '항만', 'Harbour'],
+  ['stadium', '경기장', 'Stadium'], ['skyline', '도심', 'City'], ['wind', '풍력 단지', 'Wind farm'], ['hanok', '한옥', 'Hanok'],
+  ['train', '철도 고가교', 'Viaduct'], ['airport', '공항', 'Airport'], ['lighthouse', '등대 섬', 'Lighthouse'], ['factory', '공장', 'Factory'],
+  ['dome', '온실 돔', 'Garden dome'], ['twist', '비틀린 타워', 'Twisted tower'], ['castle', '성', 'Castle'], ['modules', '모듈러 주택', 'Modules'],
+  ['blueprint', '청사진', 'Blueprint'], ['moon', '달 기지', 'Moon base'], ['dam', '댐', 'Dam'], ['winter', '눈 마을', 'Snow village'],
+];
+/** Their light and the place they are seen from: id, icon, names. */
 export const LIGHTS = [['theme', 'palette', '테마 따라', 'As the theme'], ['day', 'sun', '낮', 'Day'], ['dusk', 'roof', '저녁', 'Dusk'], ['night', 'moon', '밤', 'Night']];
 export const PLACES = [['far', 'site', '멀리', 'Far'], ['near', 'search', '가까이', 'Near'], ['above', 'floor', '위에서', 'Above'], ['street', 'walk', '길에서', 'Street']];
 function behind(app) {
@@ -93,9 +100,11 @@ function behind(app) {
   const line = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
   const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
   const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
+  const at = app.siteNow ?? s.siteKind;
+  const kinds = `<span class="places">${SITES.map(([id, ko, en]) => `<button type="button" class="place ${at === id ? 'on' : ''}" data-home-set="siteKind" data-to="${id}" aria-pressed="${at === id}" title="${L(ko, en)}"><img src="./assets/backdrops/${id}.webp" alt="" width="240" height="135" loading="lazy"><span>${L(ko, en)}</span></button>`).join('')}</span>`;
   return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}
     ${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}${line('camera', '다른 장면', 'Another scene', button('scene', 'reset', L('바꾸기', 'Change')))}
-    ${line('factory', '배경 종류', 'Background', seg('siteKind', SITES, app.siteNow ?? s.siteKind))}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
+    ${line('factory', '배경 종류', 'Background', kinds)}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
 }
 
 const row = (act, off, g, b, words, when, tip) => `<div class="was"><button type="button" data-act="${act}" title="${esc(tip)}">${icon(g)}<b>${esc(b)}</b><small>${esc(words)}</small><small>${when}</small></button><button type="button" class="btn bare" data-act="${off}" title="${L('목록에서 빼기', 'Take off the list')}" aria-label="${L('목록에서 빼기', 'Take off the list')}">${icon('close')}</button></div>`;
@@ -161,14 +170,14 @@ function sift(app) {
 
 let turning = 0;
 const others = (list, now) => { const l = list.map((x) => x[0]).filter((x) => x !== now); return l[Math.floor(Math.random() * l.length)]; };
-/** Shows one of the two backgrounds and marks its button. */
+/** Shows one of the backgrounds and marks its button. */
 function showKind(app, kind) {
   app.siteNow = kind;
   app.site?.change(kind, app.site.on);
   for (const b of document.querySelectorAll('[data-home-set=siteKind]')) { const on = b.dataset.to === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 /** The background as the settings have it. Which one: a random one at the start if so wished, then what
- *  was chosen last; with `siteAuto` the other one takes its place every so many seconds. */
+ *  was chosen last; with `siteAuto` another one takes its place every so many seconds. */
 export function dressSite(app) {
   const { s } = app;
   $('#start')?.style.setProperty('--card', `${100 - s.cardClear}%`);

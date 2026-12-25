@@ -1,18 +1,20 @@
-// The moving background of the start page. There are two: a tower that goes up storey by storey inside
-// its own blueprint while a crane turns, and a village of timber houses (village.js). Metres, y up.
+// The moving backgrounds of the start page: twenty places where something is built. Here is what they
+// share (sky, sun, ground, camera) and the first, a tower that goes up inside its own blueprint while a
+// crane turns; the timber village is in village.js, the others in scenes.js. Metres, y up.
 import * as THREE from './vendor/three/three.module.js';
 import { Village } from './village.js';
+import { scene } from './scenes.js';
 
 const [BX, BZ, BAY, H, FLOORS] = [6, 4, 4.2, 3.5, 10];
 const [W, D] = [BX * BAY, BZ * BAY];
 const GO = 46;
 const STAY = 9;
 const BACK = 4;
-/** From where each is seen: distance, height, the height looked at. */
-const EYES = {
-  tower: { far: [150, 46, 21], near: [92, 34, 24], above: [104, 118, 10], street: [112, 7, 24] },
-  village: { far: [112, 40, 5], near: [70, 25, 5], above: [82, 96, 0], street: [66, 8, 8] },
-};
+/** From where the first two are seen: distance, height, the height looked at; and what lies around them. */
+const TOWER = { side: true, eyes: { far: [150, 46, 21], near: [92, 34, 24], above: [104, 118, 10], street: [112, 7, 24] }, back: { ground: 0x8fa97c, much: 0.55, fog: [135, 320] } };
+const VILLAGE = { eyes: { far: [112, 40, 5], near: [70, 25, 5], above: [82, 96, 0], street: [66, 8, 8] }, back: { ground: 0x86ab62, much: 0.9, fog: [150, 420] } };
+/** The others are described by the far view alone. */
+const eyes = ([d, h, to]) => ({ far: [d, h, to], near: [d * 0.64, h * 0.68, to * 1.05], above: [d * 0.72, h + d * 0.62, to * 0.4], street: [d * 0.74, 7, to + 3] });
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
 /** The same numbers every time, so the town does not jump about. */
@@ -34,6 +36,8 @@ export class Site {
     this.slow = 0;
     this.mats = {};
     this.kind = 'tower';
+    /** How far the picture is pushed up, in heights of the window: the cards cover its foot. */
+    this.pushed = 0.13;
     this.speed = 1;
     this.clear = 0;
     this.build();
@@ -80,7 +84,7 @@ export class Site {
     this.sun.shadow.normalBias = 0.12;
     this.sky = new THREE.HemisphereLight(0xcfe4ff, 0x8f8672, 1.5);
     this.root = new THREE.Group();
-    this.worlds = { tower: { group: this.root, place: (t) => this.place(this.storeys(t), t) } };
+    this.worlds = { tower: { ...TOWER, group: this.root, place: (t) => this.place(this.storeys(t), t) } };
     s.add(this.sun, this.sky, this.root);
     // The ground, the dug-up site, a road.
     const flat = (m, w, d, x, y, z) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, y, z); o.receiveShadow = true; this.root.add(o); return o; };
@@ -111,7 +115,7 @@ export class Site {
     this.places = [];
     for (let i = 0; i < BX; i++) for (const z of [1, -1]) this.places.push([(i + 0.5) * BAY - W / 2, (z * D) / 2 + z * 0.55, 0]);
     for (let i = 0; i < BZ; i++) for (const a of [1, -1]) this.places.push([(a * W) / 2 + a * 0.55, (i + 0.5) * BAY - D / 2, Math.PI / 2]);
-    this.panels = this.many(new THREE.BoxGeometry(BAY - 0.16, H - 0.55, 0.1), this.mat('glass', 0x9ed3e6, { roughness: 0.2, metalness: 0.12, emissive: 0xffc874, emissiveIntensity: 0 }), this.places.length * FLOORS, t);
+    this.panels = this.many(new THREE.BoxGeometry(BAY - 0.16, H - 0.55, 0.1), this.mat('glass', 0x9ed3e6, { roughness: 0.2, metalness: 0.12, emissive: 0xffc874, emissiveIntensity: 0, side: THREE.DoubleSide }), this.places.length * FLOORS, t);
     this.sills = this.many(new THREE.BoxGeometry(BAY + 0.02, 0.5, 0.34), this.mat('sill', 0xf0ece2, { roughness: 0.5 }), this.places.length * FLOORS, t);
     this.fins = this.many(new THREE.BoxGeometry(0.14, H, 0.42), this.mat('fin', 0xd9793f, { roughness: 0.5 }), this.places.length * FLOORS, t);
     // The blueprint it grows into.
@@ -298,16 +302,31 @@ export class Site {
     this.wake();
   }
 
-  /** Shows the other background; `soft` fades from one into the other. */
+  /** Makes a place when it is first wanted. */
+  open(kind) {
+    if (this.worlds[kind]) return;
+    const w = kind === 'village' ? Object.assign(new Village(this), VILLAGE) : scene(kind, this);
+    w.eyes ??= { ...eyes(w.eye), ...(w.street && { street: w.street }) };
+    this.worlds[kind] = w;
+    this.scene.add(w.group);
+  }
+  /** Shows another background; `soft` fades from one into the other. Only what is on show is kept,
+   *  besides the first two. */
   change(kind, soft = false) {
     clearTimeout(this.swapping);
     this.swapping = 0;
     const look = this.renderer.domElement.style;
     const swap = () => {
       this.swapping = 0;
+      const other = kind !== this.kind;
+      this.open(kind);
       this.kind = kind;
-      if (kind === 'village' && !this.worlds.village) { this.worlds.village = new Village(this); this.scene.add(this.worlds.village.group); }
-      for (const [k, w] of Object.entries(this.worlds)) w.group.visible = k === kind;
+      for (const [k, w] of Object.entries(this.worlds)) {
+        w.group.visible = k === kind;
+        if (k !== kind && w.dispose) { this.scene.remove(w.group); w.dispose(); delete this.worlds[k]; }
+      }
+      // One arrives while the work is well under way, not at an empty ground.
+      if (other) this.time = (this.worlds[kind].round ?? GO) * 0.5;
       if (this.last) this.theme(...this.last);
       this.resize();
       look.opacity = 1 - this.clear;
@@ -317,11 +336,17 @@ export class Site {
     this.swapping = setTimeout(swap, 600);
   }
 
+  /** Where the horizon runs, from 0 at the top of the window to 1 at its foot. */
+  horizon() {
+    const [d, h, to] = this.worlds[this.kind].eyes[this.view ?? 'far'];
+    return Math.min(0.62, Math.max(0.06, 0.5 - (h - to) / d / Math.tan((this.camera.fov * Math.PI) / 360) / 2 - this.pushed));
+  }
   /** Colours of the theme: the horizon melts into the page. A light of its own brings its own sky. */
   theme(colors, asked) {
     this.last = [colors, asked];
+    const { back } = this.worlds[this.kind];
     const own = { day: '#e9f0f7', dusk: '#f3c7a0', night: '#101a2c' }[this.light];
-    const [bg, accent] = [own ?? colors.bg, colors.accent];
+    const [bg, accent] = [back.sky ?? own ?? colors.bg, colors.accent];
     const dusk = this.light === 'dusk';
     const dark = own ? this.light === 'night' : asked;
     this.dark = dark;
@@ -331,16 +356,18 @@ export class Site {
     const s = g.createLinearGradient(0, 0, 0, 256);
     const low = new THREE.Color(bg);
     const hex = (k) => `#${k.getHexString()}`;
-    s.addColorStop(0, hex(low.clone().lerp(new THREE.Color(dark ? 0x0a1730 : dusk ? 0x5b6fa8 : 0x7fb2e6), dark ? 0.7 : 0.62)));
-    s.addColorStop(0.42, hex(low.clone().lerp(new THREE.Color(dark ? 0x3a3560 : dusk ? 0xff9a62 : 0xffe3c2), dark ? 0.35 : 0.5)));
-    s.addColorStop(0.62, bg);
+    const edge = this.horizon();
+    if (back.sky) { s.addColorStop(0, hex(low.clone().multiplyScalar(0.6))); s.addColorStop(edge, bg); } else {
+      s.addColorStop(0, hex(low.clone().lerp(new THREE.Color(dark ? 0x0a1730 : dusk ? 0x5b6fa8 : 0x7fb2e6), dark ? 0.7 : 0.62)));
+      s.addColorStop(edge * 0.7, hex(low.clone().lerp(new THREE.Color(dark ? 0x3a3560 : dusk ? 0xff9a62 : 0xffe3c2), dark ? 0.35 : 0.5)));
+      s.addColorStop(edge, bg);
+    }
     g.fillStyle = s;
     g.fillRect(0, 0, 4, 256);
     this.scene.background?.dispose?.();
     this.scene.background = new THREE.CanvasTexture(c);
     this.scene.background.colorSpace = THREE.SRGBColorSpace;
-    const village = this.kind === 'village';
-    this.scene.fog = new THREE.Fog(low, village ? 150 : 135, village ? 420 : 320);
+    this.scene.fog = new THREE.Fog(low, ...back.fog);
     this.print.material.color.set(accent);
     this.sun.color.set(dark ? 0x9db8ff : dusk ? 0xff9b5c : 0xffe2b8);
     this.sun.position.set(-70, dusk ? 34 : 78, 62);
@@ -348,7 +375,8 @@ export class Site {
     this.sky.intensity = dark ? 0.55 : dusk ? 0.9 : 1.5;
     this.mats.glass.emissiveIntensity = dark ? 0.75 : dusk ? 0.4 : 0;
     this.mats.hill?.color.set(low).lerp(new THREE.Color(0x6f9a5c), dark ? 0.3 : 0.8);
-    this.mats.ground.color.set(low).lerp(new THREE.Color(village ? 0x86ab62 : 0x8fa97c), (dark ? 0.25 : 0.55) + (village ? 0.35 : 0));
+    this.mats.ground.color.set(low).lerp(new THREE.Color(back.ground), back.much - (dark && !back.sky ? 0.3 : 0));
+    this.ground.position.y = back.level ?? 0;
     this.draw();
   }
 
@@ -360,7 +388,7 @@ export class Site {
     this.camera.aspect = w / h;
     // The tower stands where a wide window leaves room beside the cards; the village lies all across.
     const free = Math.max(0, w - 1240) / 4;
-    this.camera.setViewOffset(w, h, this.kind === 'tower' ? -Math.max(w * 0.2, free > 80 ? w / 2 - free : 0) : 0, h * 0.13, w, h);
+    this.camera.setViewOffset(w, h, this.worlds[this.kind].side ? -Math.max(w * 0.2, free > 80 ? w / 2 - free : 0) : 0, h * this.pushed, w, h);
     this.draw();
   }
 
@@ -371,7 +399,7 @@ export class Site {
     if (w !== this.size?.[0] || h !== this.size[1]) { this.resize(); return; }
     this.near = this.near.map((v, i) => v + (this.mouse[i] - v) * 0.06);
     const a = 0.62 + Math.sin(this.time * 0.05) * 0.16 + this.near[0] * 0.25;
-    const [far, up, to] = EYES[this.kind][this.view ?? 'far'];
+    const [far, up, to] = this.worlds[this.kind].eyes[this.view ?? 'far'];
     this.camera.position.set(Math.sin(a) * far, up + this.near[1] * up * 0.3, Math.cos(a) * far);
     this.camera.lookAt(0, to, 0);
     this.worlds[this.kind].place(this.time);

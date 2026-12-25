@@ -58,6 +58,7 @@ They call `cargo xtask`, which also has:
 | Command | Does |
 |---|---|
 | `cargo xtask samples [ids]` | builds the example files and their pictures |
+| `cargo xtask backdrops [ids]` | takes the small pictures of the moving backgrounds |
 | `cargo xtask shots [scenes]` | takes the pictures of the documents |
 | `cargo xtask video [--lang ko\|en]` | records the tutorial videos |
 

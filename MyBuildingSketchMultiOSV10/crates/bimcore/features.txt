@@ -111,6 +111,6 @@ viewmodes|visualise|보기 모드 25가지|25 ways to show the model|done|every 
 orbit|visualise|위아래로도 360° 회전|Turning all the way over the top|done|the building turns all the way over the top and round
 scalebar|visualise|평면의 축척|Scale on the plan|done|the scale stands on the plan, is dragged and switched
 startpage|platform|카드로 된 시작 화면|Start page of cards|done|a card is moved, resized and put back;every ready-made building stands without a problem;examples are all of one size and no row has a gap
-backdrop|platform|움직이는 배경 두 가지|Two moving backgrounds|done|there are two moving backgrounds;speed and transparency go from 0 to 100;the background changes by itself and may begin with either
+backdrop|platform|움직이는 배경 스무 가지|Twenty moving backgrounds|done|there are twenty moving backgrounds;something is built in every background;the start page settings hold everything about the background;speed and transparency go from 0 to 100;the background changes by itself and may begin with any
 asksave|platform|닫을 때 저장 확인|Asking to save when closing|done|leaving unsaved work asks whether to save it;closing a window with changes asks whether to save them
 recent|platform|최근 파일|Recent files|done|a browser remembers the latest buildings

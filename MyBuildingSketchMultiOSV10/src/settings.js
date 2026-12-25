@@ -39,7 +39,8 @@ export function load() {
 export const ready = (m) => Boolean(m?.model && m.url && (!ai.service(m.kind).key || m.key));
 
 const FONTS = ['Malgun Gothic', 'Noto Sans KR', 'Nanum Gothic', 'Pretendard', 'Segoe UI', 'Arial', 'Verdana', 'Helvetica Neue'];
-/** The tabs: id, icon, words, rows. A row: key, icon, words, kind, options or [least, most, step, unit]. */
+/** The tabs: id, icon, words, rows, and for a tab of two columns their headings: icon, words, how many
+ *  rows. A row: key, icon, words, kind, options or [least, most, step, unit]. */
 const tabs = (app) => [
   ['general', 'gear', '일반', 'General', [
     ['language', 'webaddress', '언어', 'Language', 'language'],
@@ -53,19 +54,17 @@ const tabs = (app) => [
     ['homeTips', 'info', '팁 줄 보이기', 'Show tips', 'yes'],
     ...CARDS.map(([k, g, ko, en]) => [k, g, `‘${ko}’ 카드`, `Card: ${en}`, 'yes']),
     ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [1, 8, 1, '']],
-  ]],
-  ['backdrop', 'crane', '움직이는 배경', 'Moving background', [
-    ['moving', 'play', '배경 보이기', 'Show the moving background', 'yes'],
-    ['siteKind', 'factory', '배경 종류', 'Background', 'pick', SITES.map(([id, , ko, en]) => [id, ko, en])],
-    ['siteRate', 'wave', '움직이는 속도 (0은 멈춤)', 'Speed (0: stands still)', 'number', [0, 100, 5, '%']],
-    ['siteClear', 'shade', '배경 투명도', 'Transparency of the background', 'number', [0, 100, 5, '%']],
-    ['cardClear', 'layers', '카드 투명도', 'Transparency of the cards', 'number', [0, 100, 5, '%']],
-    ['siteRandom', 'swap', '시작할 때마다 랜덤 선택', 'A random one at every start', 'yes'],
+    ['moving', 'play', '배경 보이기', 'Show it', 'yes'],
+    ['siteKind', 'factory', '배경 종류', 'Background', 'pick', SITES],
+    ['siteRate', 'wave', '움직이는 속도 (0은 멈춤)', 'Speed (0: still)', 'number', [0, 100, 5, '%']],
+    ['siteClear', 'shade', '배경 투명도', 'Background transparency', 'number', [0, 100, 5, '%']],
+    ['cardClear', 'layers', '카드 투명도', 'Card transparency', 'number', [0, 100, 5, '%']],
+    ['siteRandom', 'swap', '시작할 때마다 랜덤 선택', 'Random at every start', 'yes'],
     ['siteAuto', 'sync', '자동 변경', 'Change by itself', 'yes'],
     ['siteEvery', 'clock', '자동 변경 주기', 'Change every', 'number', [5, 600, 5, L('초', 's')]],
     ['siteLight', 'sun', '빛', 'Light', 'pick', LIGHTS.map(([id, , ko, en]) => [id, ko, en])],
     ['siteView', 'eye', '보는 곳', 'Seen from', 'pick', PLACES.map(([id, , ko, en]) => [id, ko, en])],
-  ]],
+  ], [['home', '화면과 카드', 'Page and cards', 10], ['crane', '움직이는 배경', 'Moving background', 10]]],
   ['look', 'palette', '모양', 'Appearance', [
     ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
     ['fontFamily', 'font', '글꼴', 'Font', 'pick', [['', '기본 글꼴', 'Usual font'], ...FONTS.map((f) => [f, f, f])]],
@@ -147,9 +146,10 @@ export async function settings(app, first = 'general') {
     const f = (k, g, ko, en, more) => `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${more}</label>`;
     return `<label class="set">${icon('brain')}<span>${L('쓸 모델', 'Model in use')}</span><select data-set="model"><option value="">${L('AI 없이 내장 규칙만', 'Built-in rules, no AI')}</option>${patch.models.filter(ready).map((x) => `<option value="${esc(x.id)}" ${x.id === patch.model ? 'selected' : ''}>${esc(`${x.name} · ${x.model}`)}</option>`).join('')}</select></label><div class="ai-pane"><div class="ai-list">${patch.models.map((x, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-at="${i}"><i class="dot ${ready(x) ? 'set' : ''}"></i><span><b>${esc(x.name || ai.service(x.kind).name)}</b><small>${esc(ready(x) ? x.model : L('아직 설정하지 않음', 'not set up yet'))}</small></span></button>`).join('')}<button type="button" class="btn" data-more>${icon('plus')}<span>${L('모델 추가', 'Add a model')}</span></button></div>${m ? `<div class="ai-one" data-m="${at}">${f('kind', 'server', '서비스', 'Service', `<select data-f="kind">${ai.SERVICES.map((x) => `<option value="${x.id}" ${x.id === m.kind ? 'selected' : ''}>${esc(x.id === 'compatible' ? L('OpenAI 호환 서버', 'OpenAI-compatible server') : x.name)}</option>`).join('')}</select>`)}${f('name', 'name', '표시 이름', 'Shown name', `<input data-f="name" value="${esc(m.name)}">`)}${f('url', 'webaddress', '주소', 'Address', `<input data-f="url" value="${esc(m.url)}" spellcheck="false">`)}${f('key', 'key', '키', 'Key', `<input type="password" data-f="key" value="${esc(m.key)}" autocomplete="off" placeholder="${s.key ? '' : L('없어도 됩니다', 'not needed')}">`)}${f('model', 'ai', '모델', 'Model', `<input data-f="model" list="found-models" value="${esc(m.model)}" spellcheck="false" placeholder="${L('연결 확인 뒤 고르세요', 'test, then choose')}"><datalist id="found-models">${(found[m.id] ?? []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}<div class="pair even"><button type="button" class="btn" data-test="${at}">${icon('link')}<span>${L('연결 확인', 'Test')}</span></button><button type="button" class="btn" data-del="${at}">${icon('trash')}<span>${L('지우기', 'Delete')}</span></button></div><p class="result" data-r></p></div>` : ''}</div><p class="note">${icon('info')}<span>${L('설정을 마친 모델만 도구 모음에 나옵니다. 키는 이 컴퓨터에 암호화하지 않고 보관합니다.', 'Only models that are set up appear in the toolbar. Keys are kept on this computer, not encrypted.')}</span></p>`;
   };
-  const body = () => { const rows = all.find((t) => t[0] === tab)[4]; return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${rows ? rows.map(row).join('') : tab === 'keys' ? keys() : models()}</div>`; };
+  const columns = (rows, heads) => { let n = 0; return `<div class="halves">${heads.map(([g, ko, en, many]) => `<section><h3>${icon(g)}<span>${L(ko, en)}</span></h3>${rows.slice(n, n += many).map(row).join('')}</section>`).join('')}</div>`; };
+  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${heads ? columns(rows, heads) : rows ? rows.map(row).join('') : tab === 'keys' ? keys() : models()}</div>`; };
   const r = await dialog({
-    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 820, body: `<div class="settings" data-pane>${body()}</div>`,
+    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 980, body: `<div class="settings" data-pane>${body()}</div>`,
     buttons: [['reset', 'reset', L('이 탭을 기본값으로', 'Restore this tab')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
     press: (b, box) => {
       if (b !== 'reset') return true;
