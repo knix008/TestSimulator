@@ -14,6 +14,11 @@ pub fn random_id() -> String {
     random_bytes::<12>().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The name of this computer.
+pub fn computer() -> String {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).ok().filter(|n| !n.is_empty()).or_else(|| std::fs::read_to_string("/etc/hostname").ok()).or_else(|| run("hostname", &[], 5)).map(|n| clip(n.trim(), 100)).filter(|n| !n.is_empty()).unwrap_or_else(|| "localhost".into())).clone()
+}
 
 /// At most `max` characters, with a mark when something was left out.
 pub fn clip(text: &str, max: usize) -> String {

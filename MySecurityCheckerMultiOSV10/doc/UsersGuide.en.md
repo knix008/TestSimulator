@@ -82,6 +82,25 @@ The **examples** card of the start page holds 20 examples. A click opens one as 
 
 The files of the examples are made only in the program's data folder. Every value in them is made up, and the shop opens on this computer only. To look at the files, right-click the target in the left pane and copy its address. The same examples are in the `samples` folder of the sources.
 
+## Learning inside the program
+
+![The tutorial window](images/en/welcome.png)
+
+When the program starts, the **tutorial window** opens over the start page. Without a start page it does not open.
+
+- **Start the tutorial**: checks a practice shop for real and shows each feature in turn.
+- **Choose an example**: goes to the examples on the start page.
+- **Later**: closes the window.
+- **Show at the next start**: switch it off and the window no longer opens. Tools › **Settings** › **Start page** has the same switch.
+
+Help › **Tutorial window** opens it again, and F11 starts the tutorial at once.
+
+![A step of the tutorial](images/en/tour.png)
+
+The tutorial has 31 steps in 9 chapters. Move with the buttons of the card or the → and ← keys, or press play and it moves by itself. The list at the top of the card leads straight to a chapter. If the card is in the way, drag it. Esc ends the tutorial.
+
+Your open project is put aside meanwhile. At the end it comes back as it was, and so do your settings.
+
 ## The window
 
 ![The Overview screen](images/en/overview.png)
@@ -504,7 +523,9 @@ Open Tools › **Settings** (Ctrl+,). Changes apply at once.
 - **Rules**: the rules and standards of this project and of new projects
 - **AI**: AI connections
 - **Themes**, **Custom theme**: colours and font
-- **Start page**, **Screen change**: the cards of the start page and the movement
+- **Start page**, **Screen change**: the cards of the start page and the movement, and whether the tutorial window opens at the next start
+
+![Settings for the start page](images/en/settings-start.png)
 
 ![Themes](images/en/settings-themes.png)
 
@@ -605,3 +626,5 @@ Help › **Keyboard shortcuts** shows the whole list. These are the most useful:
 | F8 / Shift+F8 | Next / previous finding in the code window |
 | Ctrl+E / Ctrl+P | Save a report / print |
 | F1 | User's guide |
+| Shift+F1 | Step by step |
+| F11 | Start the tutorial |

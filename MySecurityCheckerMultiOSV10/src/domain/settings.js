@@ -15,7 +15,7 @@ export const ANIMATIONS = [
 export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
-export const MODULES = ['dashboard', 'results', 'compliance', 'assets', 'rules', 'data'];
+export const MODULES = ['dashboard', 'results', 'compliance', 'assets', 'rules', 'data', 'trend'];
 export const RIGHT_TABS = ['details', 'ai'];
 export const BOTTOM_TABS = ['progress', 'history', 'log'];
 export const GROUPINGS = ['none', 'severity', 'rule', 'place'];
@@ -62,6 +62,8 @@ export const DEFAULTS = Object.freeze({
   reportStandards: [],
   // start page
   showStartPage: true,
+  // the window over the start page that offers the tutorial, at every start
+  showTutorial: true,
   startShowState: true,
   startShowBackground: true,
   startCardOpacity: 82,
@@ -91,7 +93,7 @@ const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallbac
 const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
 const text = (value, fallback) => (typeof value === 'string' ? value : fallback);
 
-export const LISTS = ['findings', 'assets', 'rules', 'history', 'targets', 'standards', 'data'];
+export const LISTS = ['findings', 'assets', 'rules', 'history', 'targets', 'standards', 'data', 'defects', 'stored', 'points', 'followed'];
 export const COLUMN_MIN = 36;
 const COLUMN_MAX = 1600;
 const word = (x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x);
@@ -140,6 +142,7 @@ export function normalizeSettings(raw) {
     reportFormat: oneOf(r.reportFormat, ['html', 'md', 'csv', 'json', 'sarif', 'cdx'], d.reportFormat),
     reportStandards: Array.isArray(r.reportStandards) ? r.reportStandards.filter((x) => typeof x === 'string') : [],
     showStartPage: bool(r.showStartPage, d.showStartPage),
+    showTutorial: bool(r.showTutorial, d.showTutorial),
     startShowState: bool(r.startShowState, d.startShowState),
     startShowBackground: bool(r.startShowBackground, d.startShowBackground),
     startCardOpacity: number(r.startCardOpacity, d.startCardOpacity, 20, 100),

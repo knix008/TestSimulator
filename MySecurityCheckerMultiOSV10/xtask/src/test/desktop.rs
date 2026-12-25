@@ -125,6 +125,32 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             return Ok(());
         }
     };
+    // It lies over the main window, so it is dealt with before anything else is looked at.
+    check(report, "start", "the tutorial window opens over the start page, and can be told not to come again", || {
+        let mut welcome = window_with(port, "dialog", ".welcome-dialog", 15_000)?;
+        welcome.wait_for("document.activeElement?.dataset.dialogButton === 'tour' && document.querySelector('[data-again]').checked", 5_000)?;
+        let over = welcome.eval("const p = document.querySelector('.popup-body'); return p.scrollHeight - p.clientHeight;")?;
+        if over.as_i64().unwrap_or(0) > 1 {
+            bail!("{over} px too long");
+        }
+        welcome.eval("document.querySelector('[data-again]').click(); return true;")?;
+        main.wait_for("globalThis.__mysecuritychecker.ctx.settings().showTutorial === false", 5_000)?;
+        // Leaving the start page takes it away, and Help brings it back.
+        main.eval("globalThis.__mysecuritychecker.showMain(); return true;")?;
+        main.wait_for("!globalThis.__mysecuritychecker.state.showStart", 5_000)?;
+        let end = Instant::now() + std::time::Duration::from_secs(5);
+        while window_with(port, "dialog", ".welcome-dialog", 300).is_ok() {
+            if Instant::now() > end {
+                bail!("it stays open without the start page");
+            }
+        }
+        cdp::sleep(1500);
+        main.eval("globalThis.__mysecuritychecker.run('welcome'); return true;")?;
+        let mut welcome = window_with(port, "dialog", ".welcome-dialog", 10_000)?;
+        main.wait_for("globalThis.__mysecuritychecker.state.showStart", 5_000)?;
+        welcome.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"later\"]').click(), 50); return true;")?;
+        Ok(())
+    });
     // The checks, run as plain code: the app's content policy allows no modules from elsewhere.
     main.eval(&format!("{} return true;", crate::webserver::given(&profile)?))?;
     let source = std::fs::read_to_string(root().join(CHECKS_FILE))?.replace("\nexport ", "\n");
@@ -136,7 +162,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__mysecuritychecker.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 8", 8_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 9", 8_000)?;
         dialog.eval("document.querySelector('[data-settings-tab=\"ai\"]').click(); return true;")?;
         dialog.wait_for("document.querySelector('.ai-manager [data-act=\"add\"]')", 5_000)?;
         let overflow = dialog.eval(
@@ -145,6 +171,9 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         if overflow.as_array().is_some_and(|a| !a.is_empty()) {
             bail!("tabs that scroll: {overflow}");
         }
+        // What was unticked in the tutorial window stands here, too.
+        dialog.eval("document.querySelector('[data-settings-tab=\"start\"]').click(); return true;")?;
+        dialog.wait_for("document.querySelector('[data-key=\"showTutorial\"], [data-setting=\"showTutorial\"]')?.checked === false", 3_000)?;
         dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
         Ok(())
     });

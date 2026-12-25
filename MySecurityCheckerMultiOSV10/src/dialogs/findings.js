@@ -7,8 +7,9 @@ import { icon } from '../icons.js';
 import { openDialog } from '../ui/dialog.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { formHtml, optionsHtml, readForm, row, switchHtml } from '../ui/formkit.js';
-import { SEVERITIES, STATUSES, STATUS_ICONS, count, listDate, severityName, severityRank, statusName } from '../format.js';
+import { SEVERITIES, STATUSES, STATUS_ICONS, count, fullTime, listDate, severityName, severityRank, statusName } from '../format.js';
 import { severityMark } from '../sec/parts.js';
+import { stateHtml } from '../sec/trend.js';
 import { aiHtml, ask, detailsHtml, loadNotes, onAiChange, standardNames, wireDetails } from '../sec/details.js';
 import { groupName } from '../sec/compliance.js';
 
@@ -36,6 +37,22 @@ export async function findingDialog({ id, scan }, size) {
   clearInterval(watch);
   onAiChange(before);
   ctx.selectionChanged?.();
+}
+
+/** A defect of the results database: what is known of it, and its course. */
+export async function storedDialog({ defect: d }, size) {
+  const [f] = await Promise.all([api('resultsDbFinding', { uid: d.uid, num: d.num, language: getLanguage() }), standardNames()]);
+  const page = document.createElement('template');
+  page.innerHTML = detailsHtml(f);
+  // It is judged in the list; its code may be on another computer.
+  for (const el of page.content.querySelectorAll('.d-status, .answer-note, [data-act="note"], [data-act="open-code"]')) el.remove();
+  const facts = [[L('상태', 'State'), stateHtml(d.state)], [L('대상', 'Target'), e(d.targetName)], [L('처음 발견', 'First seen'), e(fullTime(d.first))], [L('마지막 발견', 'Last seen'), e(fullTime(d.last))], ...(d.state === 'gone' ? [[L('없어진 때', 'Gone since'), e(fullTime(d.ended))]] : []), [L('발견 횟수', 'Times seen'), `${count(d.times)}${d.again ? L(` (없어졌다가 ${d.again}번 다시 생김)`, ` (came back ${d.again} time(s))`) : ''}`], [L('담당자', 'Owner'), e(d.owner || '–')], [L('기한', 'Due'), e(d.due || '–')], ...(d.todo ? [[L('조치 계획', 'What to do'), e(d.todo)]] : []), ...(d.note ? [[L('메모', 'Note'), e(d.note)]] : [])];
+  await openDialog({
+    id: 'stored', icon: 'trend', ...size, className: 'finding-dialog stored-dialog',
+    body: `<div class="finding-columns one"><div class="finding-main" tabindex="0"><dl class="tv-facts">${facts.map(([k, v]) => `<dt>${e(k)}</dt><dd>${v}</dd>`).join('')}</dl></div></div>`,
+    buttons: [{ id: 'ok', label: L('닫기', 'Close'), icon: 'check', primary: true }],
+    onMount: (box) => { box.querySelector('.finding-main').append(page.content); wireDetails(box, () => [f]); },
+  });
 }
 
 export async function judgeDialog({ count: n = 1, title = '', status, note }, size) {

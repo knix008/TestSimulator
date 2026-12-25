@@ -302,6 +302,7 @@ fn run(job: &Arc<Job>) {
     job.engine.jobs().remove(&job.id);
     let summary = job.engine.store().scan(job.id).unwrap_or_default();
     job.engine.bus.send(json!({ "type": "finished", "scanId": job.id, "name": job.target.name, "state": state, "error": error, "counts": summary["counts"], "score": summary["score"] }));
+    crate::resultdb::keep(&job.engine, job.id);
     let most = job.engine.settings()["keepScans"].as_i64().unwrap_or(200).max(1);
     let _ = job.engine.store().db.execute("DELETE FROM scans WHERE state!='running' AND id NOT IN (SELECT id FROM scans ORDER BY started DESC, id DESC LIMIT ?1)", [most]);
     let own_file = { let s = job.engine.store(); s.meta("~file").is_some() && !s.foreign() };

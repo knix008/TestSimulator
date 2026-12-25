@@ -4,7 +4,7 @@ You will make a project, check a web site, read what was found, repair it, check
 
 So that nobody else's site is touched, you will use the **practice shop** built into the program. It is a small site that opens on this computer only, with weaknesses put in on purpose. Once you know the way, step 10 shows how to check your own site. Source code, databases and other targets are under "Checking other targets" at the end.
 
-> The same steps are also a video: open `MySecurityChecker-Tutorial.en.mp4`, which came with the program.
+> The same steps are also a video: open `MySecurityChecker-Tutorial.en.mp4`, which came with the program. To be led through the program itself, press F11 (Help › **Start the tutorial**).
 
 ## Step 1: Make a project
 

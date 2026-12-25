@@ -81,14 +81,32 @@ pub fn fake_ai() -> Result<String> {
     Ok(url)
 }
 
+/// Results databases with nine months of made-up checks: `folder`/history-ko.db and -en.db.
+fn histories(folder: &std::path::Path) -> Result<()> {
+    let out = util::command("cargo").args(["build", "--quiet", "-p", "seccore", "--example", "history"]).current_dir(root()).output()?;
+    if !out.status.success() { bail!("the example `history` does not build: {}", String::from_utf8_lossy(&out.stderr)) }
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("target"));
+    let exe = target.join("debug").join("examples").join(format!("history{}", std::env::consts::EXE_SUFFIX));
+    for language in ["ko", "en"] {
+        let out = util::command(&exe.to_string_lossy()).arg(folder.join(format!("history-{language}.db"))).arg(root().join("test").join("sample-app")).arg(language).output()?;
+        if !out.status.success() { bail!("no history: {}", String::from_utf8_lossy(&out.stderr)) }
+    }
+    Ok(())
+}
+
 /// What test/checks.js and test/guide-shots.js are told: the sample project's folder, a throw-away folder
-/// for project files (in `data`, removed with it) and the AI stand-in.
+/// for project files and results databases (in `data`, removed with it) and the AI stand-in.
 pub fn given(data: &std::path::Path) -> Result<String> {
     let work = data.join("work");
     std::fs::create_dir_all(&work)?;
+    // Not in `work`: a test watches that folder for changes.
+    let stored = data.join("stored");
+    std::fs::create_dir_all(&stored)?;
+    histories(&stored)?;
+    let stored = stored.to_string_lossy().replace('\\', "/");
     let work = work.to_string_lossy().replace('\\', "/");
     let sample = root().join("test").join("sample-app").to_string_lossy().replace('\\', "/");
-    Ok(format!("globalThis.__sampleApp = {}; globalThis.__work = {}; globalThis.__fakeAi = {};", crate::cdp::lit(&sample), crate::cdp::lit(&work), crate::cdp::lit(&fake_ai()?)))
+    Ok(format!("globalThis.__sampleApp = {}; globalThis.__work = {}; globalThis.__stored = {}; globalThis.__fakeAi = {};", crate::cdp::lit(&sample), crate::cdp::lit(&work), crate::cdp::lit(&stored), crate::cdp::lit(&fake_ai()?)))
 }
 
 impl Drop for WebServer {

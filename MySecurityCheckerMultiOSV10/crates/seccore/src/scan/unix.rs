@@ -480,6 +480,9 @@ mod tests {
         put(d, "etc/login.defs", "PASS_MAX_DAYS 90\n");
         put(d, "etc/pam.d/common-password", "password required pam_pwhistory.so remember=5\n");
         put(d, "etc/crontab", "17 * * * * root cd / && run-parts --report /etc/cron.hourly\n");
+        // Others may not read it (the KISA guide asks for 0640 or less).
+        #[cfg(unix)]
+        std::fs::set_permissions(d.join("etc/crontab"), std::os::unix::fs::PermissionsExt::from_mode(0o640)).unwrap();
         put(d, "etc/ssh/sshd_config", "X11Forwarding no\nMaxAuthTries 4\n");
         let mut c = Checks::default();
         look(d, &mut c);

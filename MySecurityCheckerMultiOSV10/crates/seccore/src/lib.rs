@@ -17,6 +17,7 @@ pub mod project;
 pub mod record;
 pub mod relay;
 pub mod report;
+pub mod resultdb;
 pub mod samples;
 pub mod sbom;
 pub mod scan;

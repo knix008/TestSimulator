@@ -3,6 +3,7 @@
 use seccore::engine::Engine;
 use seccore::model::{Severity, Target};
 use seccore::report::{self, Options};
+use seccore::resultdb::Place;
 use seccore::{scan, standards};
 use serde_json::{json, Value};
 use std::io::{IsTerminal, Write};
@@ -46,6 +47,11 @@ options:
   --i-am-authorized                      I own the target or have permission to test it
   --active                               also send harmless test input (needs --i-am-authorized)
   --data <folder>                        keep the database here instead of a temporary folder
+  --save-db <database>                   also keep the results in a database, to follow them over time:
+                                         sqlite:<file>, mysql://user@host/db, mariadb://, postgres://,
+                                         mssql:// (password: the variable SECCHECK_DB_PASSWORD)
+  --db-project <name>                    the project they belong to there (default: the target)
+  --db-ca <file>, --db-any-certificate   how that server's certificate is judged
   --quiet                                no progress";
 
 fn main() {
@@ -86,9 +92,14 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
     let mut options = json!({});
     let mut wanted: Vec<String> = Vec::new();
     let (mut without, mut only, mut save): (Vec<String>, Vec<String>, bool) = (vec![], vec![], false);
+    let (mut place, mut called, mut ca, mut any): (Option<Place>, Option<String>, String, bool) = (None, None, String::new(), false);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or_else(|| wrong(format!("{a} needs a value")));
         match a.as_str() {
+            "--save-db" => { let v = value()?; place = Some(Place::read(&v).map_err(|_| wrong(format!("no such database: {v}")))?) }
+            "--db-project" if kind != "project" => called = Some(value()?),
+            "--db-ca" => ca = value()?,
+            "--db-any-certificate" => any = true,
             "--format" => format = value()?,
             "--output" | "-o" => output = Some(PathBuf::from(value()?)),
             "--language" => language = value()?,
@@ -120,6 +131,8 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
     if !["text", "html", "md", "csv", "json", "sarif", "cdx"].contains(&format.as_str()) { return Err(wrong(format!("unknown format: {format}"))) }
     if options["active"] == true && !authorized && kind != "sample" { return Err(wrong("--active needs --i-am-authorized")) }
 
+    if let Some(p) = &mut place { (p.ca_file, p.any_certificate) = (ca, any) }
+
     let failed = |e: seccore::error::Error| (3, format!("{}: {}", e.code, e.detail));
     let temporary = data.is_none();
     let dir = data.unwrap_or_else(|| std::env::temp_dir().join(format!("seccheck-{}", seccore::util::random_id())));
@@ -127,7 +140,7 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
     if let Some(l) = &lookup { engine.change_settings(&json!({ "lookup": l })).map_err(failed)?; }
     if !quiet && std::io::stderr().is_terminal() { watch(engine.clone()) }
     if kind == "project" {
-        let result = project(&engine, &Given { file: address, format, output, language, wanted, without, only, save, fail, quiet });
+        let result = project(&engine, &Given { file: address, format, output, language, wanted, without, only, save, fail, quiet, place });
         engine.close();
         drop(engine);
         if temporary { let _ = std::fs::remove_dir_all(&dir); }
@@ -135,6 +148,12 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
     }
     if !without.is_empty() { seccore::api::call(&engine, "projectEdit", &json!({ "rulesOff": without })).map_err(failed)?; }
     let name = if address.is_empty() { "this computer".into() } else { address.clone() };
+    if place.is_some() {
+        // The same name is the same project each time, so that its course can be followed.
+        let called = called.clone().unwrap_or_else(|| format!("{kind} {name}"));
+        let s = engine.store();
+        s.set_meta("id", &seccore::resultdb::project_id(&called)).and_then(|_| s.set_meta("name", &called)).map_err(failed)?;
+    }
     let work = || -> Result<i32, Failed> {
         let target = if kind == "sample" {
             let mut t = seccore::samples::find(&address).and_then(|s| s.target(&dir.join("samples"), language == "en")).map_err(failed)?;
@@ -156,6 +175,7 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
             None => { let _ = std::io::stdout().write_all(text.as_bytes()); }
         }
         if row["state"] != "done" { return Err((3, format!("the scan did not finish: {}", row["error"].as_str().unwrap_or("")))) }
+        if let Some(p) = &place { store(&engine, p, &[id])? }
         Ok(i32::from(fail.is_some_and(|f| list.iter().any(|x| x.severity >= f))))
     };
     let result = work();
@@ -165,11 +185,16 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
     result
 }
 
+/// Keeps results in the database of --save-db.
+fn store(engine: &Engine, p: &Place, scans: &[i64]) -> Result<(), Failed> {
+    let password = std::env::var("SECCHECK_DB_PASSWORD").unwrap_or_default();
+    seccore::resultdb::store_in(engine, p, &password, scans).map(|_| ()).map_err(|e| (3, format!("the results were not kept in the database: {}: {}", e.code, e.detail)))
+}
 /// The rules a name or a beginning (net.*) stands for.
 fn rules(name: &str) -> Vec<String> {
     seccore::catalog::all().rules.keys().filter(|r| match name.strip_suffix('*') { Some(p) => !p.is_empty() && r.starts_with(p), None => *r == name }).cloned().collect()
 }
-struct Given { file: String, format: String, output: Option<PathBuf>, language: String, wanted: Vec<String>, without: Vec<String>, only: Vec<String>, save: bool, fail: Option<Severity>, quiet: bool }
+struct Given { file: String, format: String, output: Option<PathBuf>, language: String, wanted: Vec<String>, without: Vec<String>, only: Vec<String>, save: bool, fail: Option<Severity>, quiet: bool, place: Option<Place> }
 /// Every target of a project file. Reports go into a folder (--output), one for each target.
 fn project(engine: &std::sync::Arc<Engine>, g: &Given) -> Result<i32, Failed> {
     let failed = |e: seccore::error::Error| (3, format!("{}: {}", e.code, e.detail));
@@ -188,6 +213,7 @@ fn project(engine: &std::sync::Arc<Engine>, g: &Given) -> Result<i32, Failed> {
     if let Some(d) = &g.output { std::fs::create_dir_all(d).map_err(|e| (3, format!("{}: {e}", d.display())))? }
     let standards = if g.wanted.is_empty() { p["standards"].clone() } else { json!(g.wanted) };
     let mut code = 0;
+    let mut done = vec![];
     for (n, t) in list.into_iter().enumerate() {
         let name = t.name.clone();
         // One target that cannot be reached does not hold up the others.
@@ -200,9 +226,11 @@ fn project(engine: &std::sync::Arc<Engine>, g: &Given) -> Result<i32, Failed> {
             Some(d) => { let f = d.join(format!("{}-{}.{ending}", n + 1, name.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).take(60).collect::<String>())); std::fs::write(&f, text).map_err(|e| (3, format!("{}: {e}", f.display())))? }
             None => { let _ = std::io::stdout().write_all(format!("== {name} ==\n{text}\n").as_bytes()); }
         }
+        done.push(id);
         if row["state"] != "done" { eprintln!("{name}: the scan did not finish: {}", row["error"].as_str().unwrap_or("")); code = 3 }
         if code == 0 && g.fail.is_some_and(|f| found.iter().any(|x| x.severity >= f)) { code = 1 }
     }
+    if let Some(p) = &g.place { store(engine, p, &done)? }
     if g.save {
         seccore::api::call(engine, "projectEdit", &json!({ "rulesOff": own })).map_err(failed)?;
         seccore::project::save(engine, None).map_err(failed)?;
@@ -293,6 +321,23 @@ mod tests {
         assert_eq!(go(&base).unwrap(), 0);
         assert!(std::fs::read_to_string(&out).unwrap().contains("code.py-shell"));
         assert_eq!(go(&[&base[..], &["--fail-on", "low"]].concat()).unwrap(), 1);
+    }
+    #[test]
+    fn results_are_kept_in_a_database_under_the_same_project() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.py"), "import os\nos.system('rm ' + name)\n").unwrap();
+        let db = format!("sqlite:{}", d.path().join("r.db").display());
+        let base = ["source", d.path().to_str().unwrap(), "--lookup", "off", "--quiet", "--format", "json", "--output", "-", "--save-db", &db, "--db-project", "Shop"];
+        let out = d.path().join("o.json");
+        let base: Vec<&str> = base.iter().map(|a| if *a == "-" { out.to_str().unwrap() } else { a }).collect();
+        for _ in 0..2 { assert_eq!(go(&base).unwrap(), 0) }
+        let e = Engine::open(&d.path().join("data"), false, false).unwrap();
+        let ask = |m: &str, a: Value| seccore::api::call(&e, m, &a).unwrap();
+        ask("resultsDbSave", json!({ "config": { "on": true, "kind": "sqlite", "file": d.path().join("r.db") } }));
+        let p = ask("resultsDbProjects", json!({}))["projects"].clone();
+        assert!(p.as_array().unwrap().len() == 1 && p[0]["name"] == "Shop" && p[0]["results"] == 2, "{p}");
+        assert_eq!(go(&["source", ".", "--save-db", "ftp://x"]).unwrap_err().0, 2);
+        e.close();
     }
     #[test]
     fn an_example_is_checked_and_its_parts_listed() {

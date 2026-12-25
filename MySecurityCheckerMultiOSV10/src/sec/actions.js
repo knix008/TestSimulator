@@ -65,11 +65,18 @@ export async function duplicateTarget(t) { await newTarget(t.kind, { ...structur
 export async function deleteScans(list) {
   const ids = list.filter((s) => s.state !== 'running').map((s) => s.id);
   if (!ids.length) return;
-  if (await confirmDialog({ title: L('검사 결과 삭제', 'Delete results'), message: ids.length === 1 ? L(`${listDate(list[0].started)} 검사 결과를 삭제할까요?`, `Delete the result of ${listDate(list[0].started)}?`) : L(`검사 결과 ${ids.length}개를 삭제할까요?`, `Delete ${ids.length} results?`), detail: L('되돌릴 수 없습니다. 오탐·수용 같은 판단은 남아서 다음 검사에 적용됩니다.', 'This cannot be undone. Your judgements stay and apply to the next check.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
+  if (await confirmDialog({ title: L('검사 결과 삭제', 'Delete results'), message: ids.length === 1 ? L(`${listDate(list[0].started)} 검사 결과를 삭제할까요?`, `Delete the result of ${listDate(list[0].started)}?`) : L(`검사 결과 ${ids.length}개를 삭제할까요?`, `Delete ${ids.length} results?`), detail: L('되돌릴 수 없습니다. 결과 DB에 저장한 사본은 남습니다. 오탐·수용 같은 판단은 남아서 다음 검사에 적용됩니다.', 'This cannot be undone. Your judgements stay and apply to the next check.'), yes: L('삭제', 'Delete'), danger: true, icon: 'trash' }) !== 'yes') return;
   await api('deleteScans', { ids });
   await loadState();
   if (ids.includes(ctx.data?.scan.id)) await ctx.openScan(0); else await ctx.reload();
   ctx.notify('success', L('검사 결과를 삭제했습니다', 'Deleted'));
+}
+/** Sends a result to the results database once more; new ones go there by themselves. */
+export async function storeScan(s) {
+  if (!(await api('resultsDb')).on) { await openDialogKind('settings', { tab: 'resultsdb' }); return; }
+  await api('resultsDbSend', { scans: [s.id] });
+  const now = await api('resultsDbRetry').catch(async (error) => { throw error; });
+  ctx.notify('success', L(`결과 DB에 저장했습니다: ${now.place}`, `Stored in the results database: ${now.place}`));
 }
 /** The scan of the same target before this one. */
 export const earlier = (scan) => scansOf(scan.targetId).find((s) => s.id !== scan.id && s.started < scan.started && s.state === 'done') ?? null;
@@ -220,6 +227,7 @@ export function scanItems(s) {
     ...(running ? [{ label: L('검사 중지', 'Stop the check'), icon: 'stop', run: run(() => stopScan(s.id)) }] : []),
     { label: L('비교…', 'Compare with…'), icon: 'compare', disabled: !older.length, ...(older.length ? { items: older.map((o) => ({ label: listDate(o.started), icon: 'clock', run: run(() => compareScans(s, o)) })) } : {}) },
     'sep',
+    { label: L('결과 DB에 저장', 'Store in the database'), icon: 'dbSave', disabled: running || s.state !== 'done', run: run(() => storeScan(s)) },
     { label: L('보고서 저장…', 'Save a report…'), icon: 'exportReport', disabled: running, run: run(() => saveReport(s)) },
     { label: L('인쇄…', 'Print…'), icon: 'print', disabled: running, run: run(async () => { const { printReport } = await import('../print.js'); await printReport(s); }) },
     ...(aiInUse() ? [{ label: L('AI 요약 쓰기', 'Write an AI summary'), icon: 'ai', disabled: running, run: run(async () => { await ctx.openScan(s.id); await ctx.run('aiSummary'); }) }] : []),

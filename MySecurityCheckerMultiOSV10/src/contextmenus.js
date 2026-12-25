@@ -33,12 +33,12 @@ export function installContextMenus(app) {
       const file = link.dataset.value;
       return [{ label: L('이 프로젝트 열기', 'Open this project'), icon: 'folderOpen', disabled: link.disabled, run: () => app.start(link) }, { label: L('파일 경로 복사', 'Copy the path of the file'), icon: 'copy', run: () => clipboardWrite(file) }, 'sep', { label: L('목록에서 지우기', 'Remove from the list'), icon: 'close', run: () => app.start({ dataset: { start: 'forget-project', value: file } }) }, 'sep', ...items(['newProject', 'openProject'])];
     }
-    if (id === 'open-sample') return [{ label: L('이 예제 열기', 'Open this example'), icon: 'folderOpen', run: () => app.start(el) }, { label: L('이름과 설명 복사', 'Copy the name and description'), icon: 'copy', run: () => clipboardWrite(el.innerText.trim()) }, 'sep', ...items(['tutorial', 'userGuide'])];
+    if (id === 'open-sample') return [{ label: L('이 예제 열기', 'Open this example'), icon: 'folderOpen', run: () => app.start(el) }, { label: L('이름과 설명 복사', 'Copy the name and description'), icon: 'copy', run: () => clipboardWrite(el.innerText.trim()) }, 'sep', ...items(['tour', 'userGuide'])];
     const choice = id === 'animation' || id === 'transition' ? [{ label: L('이것으로 쓰기', 'Use this one'), icon: 'check', checked: s[id] === value, run: () => app.start(el) }, 'sep'] : [];
     const own = {
       project: items(['newProject', 'openProject', 'recentProjects', null, 'saveProject', 'saveProjectAs', 'versions', null, 'projectSettings']),
-      actions: items(['newProject', 'openProject', null, 'userGuide', 'tutorial', 'shortcuts']),
-      samples: items(['samples', 'tutorial', 'userGuide']),
+      actions: items(['newProject', 'openProject', null, 'tour', 'welcome', null, 'userGuide', 'tutorial', 'shortcuts']),
+      samples: items(['samples', 'tour', 'userGuide']),
       state: items(['scanAll', 'results', 'compliance']),
       targets: [...act.newTargetItems(), 'sep', ...items(['scanAll'])],
       background: [{ label: L('다른 배경으로', 'Another background'), icon: 'dice', run: press('shuffle') }, { label: s.backgroundKind === 'animated' ? L('배경 멈추기', 'Stop the background') : L('배경 움직이기', 'Move the background'), icon: s.backgroundKind === 'animated' ? 'pause' : 'play', run: press('still') }],
@@ -79,7 +79,7 @@ export function installContextMenus(app) {
     else if (app.showStart()) list = items(['newTarget', 'scanHost', null, 'settings', 'about']);
     else if (target.closest('#left-pane')) list = target.closest('.project-line') ? items(['projectSettings', null, 'saveProject', 'saveProjectAs', 'versions', 'revertProject']) : [...leftMenu(target), 'sep', ...items(['leftPanel'])];
     else if (target.closest('#side-pane, #bottom-pane')) list = panelMenu(target, items);
-    else if (target.closest('#rail')) list = [...items(['dashboard', 'results', 'compliance', 'assets', 'rules', 'data']), 'sep', ...panels()];
+    else if (target.closest('#rail')) list = [...items(['dashboard', 'results', 'compliance', 'assets', 'rules', 'data', 'trend']), 'sep', ...panels()];
     else if (target.closest('.module')) list = middleMenu(target);
     else list = [...panels(), 'sep', ...items(['aiSettings', 'settings'])];
     if (list?.length) showMenu(list, at);

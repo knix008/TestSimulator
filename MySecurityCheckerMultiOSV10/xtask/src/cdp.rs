@@ -208,6 +208,8 @@ impl Browser {
         };
         let mut page = Page::connect(&ws, "")?;
         page.send("Page.enable", json!({}))?;
+        // The window that offers the tutorial would lie over everything; its own test takes this back.
+        page.send("Page.addScriptToEvaluateOnNewDocument", json!({ "source": "globalThis.__MYSECCHECK_NO_WELCOME__ = true;" }))?;
         page.send("Emulation.setDeviceMetricsOverride", json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }))?;
         page.send("Emulation.setFocusEmulationEnabled", json!({ "enabled": true }))?;
         Ok((browser, page))

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS osv_sets(ecosystem TEXT PRIMARY KEY, at INTEGER NOT N
 CREATE TABLE IF NOT EXISTS kev(cve TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS epss(cve TEXT PRIMARY KEY, score REAL NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recent(file TEXT PRIMARY KEY, id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, hash TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS outbox(n INTEGER PRIMARY KEY AUTOINCREMENT, op TEXT NOT NULL, data TEXT NOT NULL);
 ";
 /// The tables of a project, the same in the working file and in a .msec file: name, definition, columns.
 pub const TABLES: &[(&str, &str, &str)] = &[
@@ -152,7 +153,7 @@ impl Store {
 
     pub fn findings(&self, scan: i64) -> Result<Vec<Finding>> {
         let (kind, address): (String, String) = self.db.query_row("SELECT kind, address FROM scans WHERE id=?1", [scan], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.ok_or_else(|| Error::new("no-scan", scan))?;
-        let mut q = self.db.prepare("SELECT f.id, f.data, t.status, t.note FROM findings f LEFT JOIN triage t ON t.fingerprint=f.fingerprint AND t.target=?2 WHERE f.scan_id=?1 ORDER BY f.severity DESC, f.id")?;
+        let mut q = self.db.prepare("SELECT f.id, f.data, CASE WHEN t.status='fixed' AND t.at<s.started THEN 'open' ELSE t.status END, t.note FROM findings f JOIN scans s ON s.id=f.scan_id LEFT JOIN triage t ON t.fingerprint=f.fingerprint AND t.target=?2 WHERE f.scan_id=?1 ORDER BY f.severity DESC, f.id")?;
         let rows = q.query_map(params![scan, triage_key(&kind, &address)], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?)))?;
         let mut out = Vec::new();
         for row in rows {
@@ -199,7 +200,8 @@ impl Store {
                 Ok(json!({ "id": r.get::<_, i64>(0)?, "targetId": r.get::<_, Option<i64>>(1)?, "name": r.get::<_, String>(2)?, "kind": r.get::<_, String>(3)?, "address": r.get::<_, String>(4)?, "options": parse(r.get(5)?), "state": r.get::<_, String>(6)?, "started": r.get::<_, i64>(7)?, "ended": r.get::<_, Option<i64>>(8)?, "error": r.get::<_, String>(9)?, "notes": parse(r.get(10)?), "summary": r.get::<_, String>(11)? }))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let mut count = self.db.prepare("SELECT f.severity, COUNT(*) FROM findings f LEFT JOIN triage t ON t.fingerprint=f.fingerprint AND t.target=?2 WHERE f.scan_id=?1 AND COALESCE(t.status,'open') NOT IN ('false','accepted','fixed') GROUP BY f.severity")?;
+        // "Fixed" holds until a later check finds it again.
+        let mut count = self.db.prepare("SELECT f.severity, COUNT(*) FROM findings f JOIN scans s ON s.id=f.scan_id LEFT JOIN triage t ON t.fingerprint=f.fingerprint AND t.target=?2 WHERE f.scan_id=?1 AND COALESCE(t.status,'open') NOT IN ('false','accepted') AND NOT (COALESCE(t.status,'open')='fixed' AND t.at>=s.started) GROUP BY f.severity")?;
         for s in &mut rows {
             let key = triage_key(s["kind"].as_str().unwrap_or(""), s["address"].as_str().unwrap_or(""));
             let mut counts = [0i64; 5];
@@ -273,5 +275,12 @@ mod tests {
         assert_eq!(s.scan(same).unwrap()["counts"]["high"], 0);
         assert_eq!(s.findings(other).unwrap()[0].status, "open");
         assert!(s.judge(id, "nonsense", "").is_err());
+        // Said to be fixed, and yet found by a later check: it is open again there.
+        s.judge(id, "fixed", "patched").unwrap();
+        assert_eq!((s.findings(same).unwrap()[0].status.as_str(), s.scan(same).unwrap()["counts"]["high"].as_i64()), ("fixed", Some(0)));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let later = add("/p", &f);
+        let l = s.findings(later).unwrap();
+        assert_eq!((l[0].status.as_str(), l[0].note.as_str(), s.scan(later).unwrap()["counts"]["high"].as_i64()), ("open", "patched", Some(1)));
     }
 }

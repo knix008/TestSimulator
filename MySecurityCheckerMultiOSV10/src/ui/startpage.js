@@ -41,6 +41,7 @@ function actionsBody(lang) {
     ['open-project', 'folderOpen', L('프로젝트 열기', 'Open a project'), L('저장한 .msec 파일', 'A saved .msec file')],
     ['save-project', 'save', L('프로젝트 저장', 'Save the project'), L('대상과 결과를 파일로', 'Targets and results in a file')],
     ['project-settings', 'docProps', L('프로젝트 설정', 'Project settings'), L('적용할 규칙과 규정', 'Rules and standards to apply')],
+    ['project-rules', 'listCheck', L('쓸 규칙 고르기', 'Choose the rules'), L('이 프로젝트에 적용할 것', 'What this project applies')],
     ['scan-host', 'desktop', L('이 컴퓨터 검사', 'Check this computer'), L('설정과 프로그램 점검', 'Settings and programs')],
     ['new-kind', 'tplNetwork', L('네트워크 검사', 'Check a network'), L('장비와 열린 포트', 'Devices and open ports'), { value: 'network' }],
     ['new-kind', 'globe', L('웹 사이트 검사', 'Check a web site'), L('헤더, 암호화, 노출된 파일', 'Headers, encryption, exposed files'), { value: 'web' }],
@@ -48,6 +49,7 @@ function actionsBody(lang) {
     ['new-kind', 'database', L('데이터베이스 검사', 'Check a database'), L('계정, 권한, 암호화, 기록', 'Accounts, rights, encryption, logs'), { value: 'database' }],
     ['new-kind', 'online', L('클라우드 검사', 'Check a cloud account'), L('권한, 저장소, 공개된 자원', 'Rights, storage, public resources'), { value: 'cloud' }],
     ['new-kind', 'layers', L('이미지 검사', 'Check an image'), L('컨테이너 이미지의 층마다', 'Every layer of a container image'), { value: 'image' }],
+    ['versions', 'history', L('이전 버전', 'Earlier versions'), L('저장한 프로젝트의 지난 모습', 'The project as saved before')],
     ['relay', 'relay', L('브라우저로 둘러보기', 'Browse a site'), L('로그인한 화면까지 검사', 'Checks behind the sign-in')],
     ['record', 'recordTraffic', L('네트워크 기록', 'Record traffic'), L('이 컴퓨터가 주고받는 것', 'What this computer sends and gets')],
     ['import', 'importFile', L('결과 가져오기', 'Import findings'), L('모의해킹·다른 도구의 결과', 'Of tests or other tools')],
@@ -60,9 +62,11 @@ function actionsBody(lang) {
     ['report', 'exportReport', L('보고서', 'Report'), L('마지막 결과를 파일로', 'The latest result as a file')],
     ['rules', 'rules', L('점검 규칙', 'Rules'), L('무엇을 어떻게 보는지', 'What is checked, and how')],
     ['data', 'database', L('취약점 자료', 'Vulnerability data'), L('온라인·오프라인 조회', 'Online and offline lookup')],
+    ['trend', 'trend', L('결함 추이', 'Trend'), L('날짜별 비교와 차트', 'Dates compared, with charts')],
+    ['results-db', 'dbSave', L('결과 DB', 'Results database'), L('결과를 저장할 곳', 'Where results are kept')],
     ['ai', 'ai', L('AI 연계', 'AI'), L('연결할 모델 (선택)', 'Models to connect (optional)')],
     ['guide', 'userGuide', t('action.userGuide'), L('기능별 설명을 새 창에서', 'Every feature, in its own window')],
-    ['tutorial', 'play', L('따라 하기', 'Tutorial'), L('처음부터 차근차근', 'Step by step from the start')],
+    ['tutorial', 'tutorialDoc', L('따라 하기', 'Step by step'), L('그림이 있는 자세한 글', 'The tutorial as a text')],
     ['shortcuts', 'keyboard', t('action.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', lang === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(lang) }],
     ['new-target', 'targetAdd', L('대상 추가', 'Add a target'), L('종류를 골라 추가', 'Of any kind')],
@@ -159,7 +163,7 @@ export function startPageHtml(app) {
     <div class="start-hero-actions">
       <div class="start-docs" role="group" aria-label="${L('도움말', 'Help')}">
         <button class="button big doc-button" data-start="guide" title="${escapeHtml(t('action.userGuide'))}">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></button>
-        <button class="button big doc-button" data-start="tutorial" title="${L('따라 하기', 'Tutorial')}">${icon('play')}<span>${L('따라 하기', 'Tutorial')}</span></button>
+        <button class="button big doc-button" data-start="tour" title="${L('튜토리얼 시작', 'Start the tutorial')} (F11)">${icon('play')}<span>${L('튜토리얼 시작', 'Start the tutorial')}</span></button>
       </div>
       <button class="button big" data-start="new-project">${icon('fileNew')}<span>${L('새 프로젝트', 'New project')}</span></button>
       <button class="button big" data-start="open-project">${icon('folderOpen')}<span>${L('열기', 'Open')}</span></button>

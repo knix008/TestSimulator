@@ -13,6 +13,8 @@ import { escapeHtml as e, keyLabel } from './ui/dom.js';
 import { showMenu, menuKey, menuOpen } from './ui/menu.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { startPageHtml } from './ui/startpage.js';
+import { createTutorial } from './ui/tutorial.js';
+import { closeWindows, useWindows } from './ui/winbridge.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
@@ -22,6 +24,7 @@ import { fetching, createAssetsView, createDataView, createRulesView } from './s
 import { createDashboardView } from './sec/dashboard.js';
 import { createResultsView } from './sec/results.js';
 import { createComplianceView } from './sec/compliance.js';
+import { createTrendView } from './sec/trend.js';
 import { chooseTarget, chosenTarget, forgetTargets, draw as drawLeft, drawProgress as drawLeftProgress, leftHtml, mountLeft } from './sec/left.js';
 import { ask } from './sec/details.js';
 import * as act from './sec/actions.js';
@@ -122,7 +125,7 @@ async function fail(error) {
 async function openScan(id) {
   if (ctx.data?.scan.id !== id || ctx.data?.scan.state === 'running') await loadScan(id);
   if (ctx.data) chooseTarget(ctx.data.scan.targetId); else drawLeft();
-  if (id && ['rules', 'data'].includes(s().module)) { state.settings = { ...s(), module: 'dashboard' }; storeSettings(store, s()); }
+  if (id && ['rules', 'data', 'trend'].includes(s().module)) { state.settings = { ...s(), module: 'dashboard' }; storeSettings(store, s()); }
   if (state.showStart) { await showMain(); return; }
   ensureView(s().module);
   view().show();
@@ -197,7 +200,7 @@ const commands = {
   scanAll: cmd('sync', () => L('모든 대상 검사', 'Check every target'), scanAll),
   stop: cmd('stop', () => L('검사 중지', 'Stop the check'), () => act.stopScan(ctx.data?.scan.state === 'running' ? ctx.data.scan.id : 0), { key: 'Shift+F5', enabled: () => ctx.state.scans.some((x) => x.state === 'running') }),
   report: cmd('exportReport', () => L('보고서 저장…', 'Save a report…'), () => act.saveReport(ctx.data.scan), { key: 'Ctrl+E', enabled: ended }),
-  print: cmd('print', () => L('인쇄…', 'Print…'), async () => { const own = view().commands?.print; if (own && (ctx.data || s().module === 'rules')) await own(); else { const { printReport } = await import('./print.js'); await printReport(ctx.data.scan); } }, { key: 'Ctrl+P', enabled: () => ended() || (main() && s().module === 'rules') }),
+  print: cmd('print', () => L('인쇄…', 'Print…'), async () => { const own = view().commands?.print; if (own && (ctx.data || ['rules', 'trend'].includes(s().module))) await own(); else { const { printReport } = await import('./print.js'); await printReport(ctx.data.scan); } }, { key: 'Ctrl+P', enabled: () => (main() && s().module === 'trend' ? Boolean(views.trend?.canPrint()) : ended() || (main() && s().module === 'rules')) }),
   compare: cmd('compare', () => L('이전 검사와 비교…', 'Compare with the earlier check…'), () => act.compareScans(ctx.data.scan), { key: 'Ctrl+D', enabled: () => ended() && Boolean(act.earlier(ctx.data.scan)) }),
   deleteScan: cmd('trash', () => L('이 결과 삭제…', 'Delete this result…'), () => act.deleteScans([ctx.data.scan]), { enabled: ended }),
   exit: cmd('exit', () => L('끝내기', 'Exit'), () => requestExit(true), { key: 'Alt+F4' }),
@@ -224,6 +227,8 @@ const commands = {
   assets: screen('assets', 'package', () => L('자산', 'Assets'), 'Ctrl+4'),
   rules: screen('rules', 'rules', () => L('점검 규칙', 'Rules'), 'Ctrl+5'),
   data: screen('data', 'database', () => L('취약점 자료', 'Vulnerability data'), 'Ctrl+6'),
+  trend: screen('trend', 'trend', () => L('결함 추이', 'Trend'), 'Ctrl+7'),
+  resultsDb: cmd('dbSave', () => L('결과 DB 설정…', 'Results database…'), () => openDialogKind('settings', { tab: 'resultsdb' })),
   relay: cmd('relay', () => L('브라우저로 둘러보기…', 'Browse a site…'), () => act.browseTarget(target())),
   record: cmd('recordTraffic', () => L('네트워크 기록…', 'Record traffic…'), () => act.recordTraffic()),
   importResult: cmd('importFile', () => L('검사 결과 가져오기…', 'Import findings…'), () => act.importResult(target())),
@@ -239,7 +244,9 @@ const commands = {
   themeMenu: cmd('chevronDown', () => t('action.themeChoose'), () => showThemePicker(root.querySelector('#toolbar [data-command="themeMenu"]'), { theme: () => s().theme, pick: (id) => updateSettings({ theme: id }), editCustom: () => openDialogKind('settings', { tab: 'custom' }) })),
   language: cmd('globe', () => (getLanguage() === 'ko' ? 'English' : '한국어'), () => updateSettings({ language: getLanguage() === 'ko' ? 'en' : 'ko' })),
   userGuide: cmd('userGuide', () => L('사용 설명서', 'User’s guide'), () => native.openGuideWindow('guide', t('action.userGuide')), { key: 'F1' }),
-  tutorial: cmd('play', () => L('따라 하기', 'Tutorial'), () => native.openGuideWindow('tutorial', L('따라 하기', 'Tutorial')), { key: 'Shift+F1' }),
+  tour: cmd('play', () => L('튜토리얼 시작', 'Start the tutorial'), () => tutorial.start(), { key: 'F11' }),
+  welcome: cmd('bulb', () => L('튜토리얼 시작 창…', 'Tutorial window…'), async () => { await showStartPage(); await offerTutorial(); }),
+  tutorial: cmd('tutorialDoc', () => L('따라 하기', 'Step by step'), () => native.openGuideWindow('tutorial', L('따라 하기', 'Step by step')), { key: 'Shift+F1' }),
   shortcuts: cmd('keyboard', () => L('바로 가기 키…', 'Keyboard shortcuts…'), () => openDialogKind('shortcuts', { groups: shortcutGroups() })),
   about: cmd('info', () => L('MySecurityChecker 정보…', 'About MySecurityChecker…'), () => openDialogKind('about')),
   signOut: cmd('logout', () => L('웹에서 로그아웃', 'Sign out of the web'), async () => { await fetch('logout', { method: 'POST', headers: { 'X-MySecurityChecker': '1' } }); location.reload(); }, { enabled: () => Boolean(globalThis.__MYSECCHECK_WEB__?.login) }),
@@ -255,8 +262,8 @@ const MENUS = () => ({
   view: ['eye', L('보기', 'View'), [...MODULES, null, 'openCode', 'details', null, 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']],
   scan: ['scan', L('검사', 'Check'), ['newTarget', 'targetSettings', 'projectRules', null, 'scan', 'scanHost', 'scanAll', 'stop', null, 'compare', 'deleteScan']],
   ai: ['ai', 'AI', ['aiMenu', null, 'aiExplain', 'aiWeigh', 'aiSummary', null, 'aiSettings']],
-  tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'nvdKey', null, 'theme', 'language', 'settings']],
-  help: ['userGuide', L('도움말', 'Help'), ['userGuide', 'tutorial', 'samples', 'shortcuts', null, 'about']],
+  tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'nvdKey', 'resultsDb', null, 'theme', 'language', 'settings']],
+  help: ['userGuide', L('도움말', 'Help'), ['tour', 'welcome', null, 'userGuide', 'tutorial', 'samples', 'shortcuts', null, 'about']],
 });
 const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: commands[id].icon, ...(id === 'language' ? { flag: switchFlag(getLanguage()) } : {}), key: commands[id].key ? keyLabel(commands[id].key) : '', checked: commands[id].checked?.(), disabled: !enabled(id), ...(commands[id].items ? { items: commands[id].items() } : {}), run: () => run(id) } : 'sep'));
 const shortcutGroups = () => {
@@ -302,7 +309,7 @@ async function rebuild() {
   if (start) { root.querySelector('#start-page').hidden = false; renderChrome(); renderStartPage(); } else { root.querySelector('#main-view').hidden = false; ensureView(s().module); renderChrome(); view().show(); }
 }
 function ensureView(name) {
-  if (!views[name]) views[name] = { dashboard: createDashboardView, results: createResultsView, compliance: createComplianceView, assets: createAssetsView, rules: createRulesView, data: createDataView }[name](root.querySelector(`.module[data-module="${name}"]`));
+  if (!views[name]) views[name] = { dashboard: createDashboardView, results: createResultsView, compliance: createComplianceView, assets: createAssetsView, rules: createRulesView, data: createDataView, trend: createTrendView }[name](root.querySelector(`.module[data-module="${name}"]`));
   for (const m of MODULES) root.querySelector(`.module[data-module="${m}"]`).hidden = m !== name;
   return views[name];
 }
@@ -344,7 +351,7 @@ function openMenubarMenu(name) {
   root.querySelectorAll('.menubar-item.open').forEach((el) => el.classList.remove('open'));
   button.classList.add('open');
 }
-const PLACEHOLDERS = () => ({ dashboard: L('발견 항목 찾기', 'Search findings'), results: L('발견 항목 찾기', 'Search findings'), compliance: L('항목 찾기', 'Search requirements'), assets: L('자산 찾기', 'Search assets'), rules: L('규칙 찾기', 'Search rules'), data: L('자료 찾기', 'Search data sets') });
+const PLACEHOLDERS = () => ({ dashboard: L('발견 항목 찾기', 'Search findings'), results: L('발견 항목 찾기', 'Search findings'), compliance: L('항목 찾기', 'Search requirements'), assets: L('자산 찾기', 'Search assets'), rules: L('규칙 찾기', 'Search rules'), data: L('자료 찾기', 'Search data sets'), trend: L('결함 찾기', 'Search defects') });
 const toolbarHtml = (module) => `<div class="toolbar-inner"><div class="toolbar-left">${TOOLBAR.map((group) => `<div class="tool-group">${group.map((id) => toolButton(id)).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
   <div class="toolbar-search">${icon('search')}<input type="search" id="search-input" placeholder="${PLACEHOLDERS()[module]}" aria-label="${L('찾기', 'Search')} (${keyLabel('Ctrl+F')})" spellcheck="false" autocomplete="off"/></div>
   <div class="toolbar-right tool-group">${aiPickHtml()}<span class="tool-sep" aria-hidden="true"></span>${TOOLBAR_RIGHT.map((id) => (id === 'themeSplit' ? `<span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${e(tipOf('themeMenu'))}" aria-label="${e(label('themeMenu'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>` : toolButton(id))).join('')}</div></div>`;
@@ -423,6 +430,7 @@ async function showMain() {
   if (!state.showStart || state.transitioning) return;
   const start = root.querySelector('#start-page'); const main = root.querySelector('#main-view');
   state.showStart = false; state.transitioning = true;
+  withdrawOffer();
   main.hidden = false;
   ensureView(s().module);
   renderToolbar(); renderChrome();
@@ -442,10 +450,10 @@ async function showStartPage() {
 }
 const onStartAction = attempt(async (el) => {
   const { value } = el.dataset;
-  const map = { 'new-project': 'newProject', 'open-project': 'openProject', 'save-project': 'saveProject', 'project-settings': 'projectSettings', versions: 'versions', 'new-target': 'newTarget', 'scan-host': 'scanHost', 'scan-all': 'scanAll', guide: 'userGuide', tutorial: 'tutorial', shortcuts: 'shortcuts', language: 'language', settings: 'settings', about: 'about', exit: 'exit', ai: 'aiSettings', relay: 'relay', record: 'record', import: 'importResult', intel: 'intel' };
+  const map = { 'new-project': 'newProject', 'open-project': 'openProject', 'save-project': 'saveProject', 'project-settings': 'projectSettings', versions: 'versions', 'new-target': 'newTarget', 'scan-host': 'scanHost', 'scan-all': 'scanAll', guide: 'userGuide', tutorial: 'tutorial', tour: 'tour', shortcuts: 'shortcuts', language: 'language', settings: 'settings', about: 'about', exit: 'exit', ai: 'aiSettings', relay: 'relay', record: 'record', import: 'importResult', intel: 'intel', 'results-db': 'resultsDb', 'project-rules': 'projectRules' };
   const id = el.dataset.start;
   if (map[id]) { await run(map[id]); return; }
-  if (MODULES.includes(id)) { if (!ctx.data && !['rules', 'data'].includes(id)) await openLast(id); else await showModule(id); return; }
+  if (MODULES.includes(id)) { if (!ctx.data && !['rules', 'data', 'trend'].includes(id)) await openLast(id); else await showModule(id); return; }
   if (id === 'recent-project') await proj.openProject(value);
   else if (id === 'forget-project') { await api('projectForget', { file: value }); await reload(); }
   else if (id === 'continue-project') await (ctx.data ? showMain() : openLast(s().module));
@@ -461,6 +469,24 @@ const onStartAction = attempt(async (el) => {
   else if (id === 'shuffle') { const others = ANIMATIONS.filter((k) => k !== s().animation); updateSettings({ animation: others[Math.floor(Math.random() * others.length)], backgroundKind: 'animated' }, { quiet: true }); } else if (id === 'still') updateSettings({ backgroundKind: s().backgroundKind === 'animated' ? 'still' : 'animated' });
   else if (id === 'transition') { updateSettings({ transition: value }, { quiet: true }); preview(); } else if (id === 'transition-preview') preview();
 });
+// ───────────────────────── the tutorial
+
+const tutorial = createTutorial({ state, showStartPage, showMain, showModule, openScan, projectSwitched, updateSettings, notify, openDialogKind, startScan: act.startScan, run: (id) => run(id) });
+let offered = false; // its window is open
+/** The window that offers it stands over the start page only: whoever leaves that page closes it. */
+async function offerTutorial() {
+  if (offered || !state.showStart || state.transitioning || dialogOpen() || tutorial.state().active) return;
+  offered = true;
+  let answer;
+  try { answer = await openDialogKind('welcome'); } finally { offered = false; }
+  if (!state.showStart) return;
+  if (answer === 'tour') await run('tour'); else if (answer === 'samples') await run('samples');
+}
+function withdrawOffer() {
+  if (!offered) return;
+  if (useWindows()) closeWindows('welcome').catch((error) => console.warn(error)); else document.querySelector('.welcome-dialog .dialog-close')?.click();
+}
+
 /** A screen of results with nothing open yet shows the latest result. */
 async function openLast(module) {
   state.settings = { ...s(), module }; storeSettings(store, s());
@@ -491,7 +517,7 @@ const takeChanges = attempt(async () => {
   if (what.has('project') && proj.project().created !== openProject) { await projectSwitched(); return; }
   if (what.has('scans') && ctx.data) { if (scanOf(ctx.data.scan.id)) await loadScan(ctx.data.scan.id); else ctx.data = null; }
   drawLeft();
-  if (!state.showStart && (what.has('scans') || s().module === 'data' || (what.has('targets') && s().module === 'dashboard') || (what.has('project') && s().module === 'rules'))) view()?.draw();
+  if (!state.showStart && (what.has('scans') || s().module === 'data' || (what.has('targets') && s().module === 'dashboard') || (what.has('project') && s().module === 'rules') || (what.has('resultsDb') && s().module === 'trend'))) view()?.draw();
   renderChrome();
   redrawStart();
 });
@@ -543,7 +569,7 @@ function onKey(event) {
     if (event.key === 'Escape') { event.preventDefault(); setSearchText(''); event.target.blur(); view()?.el.querySelector('[tabindex="0"]')?.focus(); return; }
     if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault(); clearTimeout(searchTimer); setSearch(event.target.value); view()?.el.querySelector('.list-scroll')?.focus(); return; }
   }
-  if (typing && !/^(F\d+|Shift\+F|Ctrl\+Alt\+|Ctrl\+[1-6]$)/.test(key) && !['Ctrl+F', 'Ctrl+N', 'Ctrl+O', 'Ctrl+P', 'Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+,'].includes(key)) return;
+  if (typing && !/^(F\d+|Shift\+F|Ctrl\+Alt\+|Ctrl\+[1-7]$)/.test(key) && !['Ctrl+F', 'Ctrl+N', 'Ctrl+O', 'Ctrl+P', 'Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+,'].includes(key)) return;
   const alias = { 'Ctrl+Shift+Z': 'Ctrl+Y', F3: 'Ctrl+F' }[key] ?? key;
   const hit = Object.entries(commands).find(([, c]) => c.key === alias);
   if (!hit || hit[0] === 'exit') return;
@@ -554,6 +580,7 @@ function onKey(event) {
 /** The code windows that are open: label → { name, dirty }. */
 const codeWindows = new Map();
 async function requestExit(all = false) {
+  await tutorial.stop();
   if (!all && desktop && s().closeToTray) { await native.hideMain(); return; }
   const edited = [...codeWindows].filter(([, w]) => w.dirty);
   if (edited.length && await confirmDialog({ title: L('끝내기', 'Exit'), icon: 'exit', message: L('코드 창에 저장하지 않은 수정이 있습니다. 버리고 끝낼까요?', 'A code window has changes that are not saved. Throw them away and exit?'), detail: edited.map(([, w]) => w.name).join('\n'), yes: L('버리고 끝내기', 'Throw away and exit'), danger: true }) !== 'yes') { await native.openCodeWindow(edited[0][0], '', {}); return; }
@@ -618,7 +645,7 @@ function wireEvents() {
 }
 
 /** What the program was started with: a project is opened, a folder becomes a target of the source check. */
-const openArgs = attempt(async (args) => { for (const x of args ?? []) if (/\.msec$/i.test(x)) await proj.openProject(x); else await act.newTarget('source', { address: x }); });
+const openArgs = attempt(async (args) => { if (args?.length) { withdrawOffer(); await tutorial.stop(); } for (const x of args ?? []) if (/\.msec$/i.test(x)) await proj.openProject(x); else await act.newTarget('source', { address: x }); });
 
 async function boot() {
   Object.assign(ctx, {
@@ -632,6 +659,8 @@ async function boot() {
   setLanguage(s().language);
   native.setBackendLanguage(s().language);
   await loadState().catch((error) => { console.warn(error); state.bootError = error; });
+  // The page was loaded anew in the middle of the tutorial.
+  if (ctx.state.aside) await bringBack().then(loadState).catch((error) => { state.bootError ??= error; });
   openProject = proj.project().created;
   if (ctx.state.settings?.language !== s().language) api('saveSettings', { settings: { language: s().language } }).catch(() => {});
   loadRuleNames().catch(() => {});
@@ -655,14 +684,24 @@ async function boot() {
   await openArgs(args);
   if (state.bootError) fail(state.bootError);
   else if (proj.project().recovered && !args.length) notify('info', L(`"${proj.projectName()}"을(를) 저장하지 않은 상태 그대로 이어서 열었습니다`, `“${proj.projectName()}” is open as you left it, not saved yet`), { label: L('저장', 'Save'), icon: 'save', run: () => run('saveProject') }, 12);
+  if (s().showTutorial && state.showStart && !args.length && !state.bootError && !globalThis.__MYSECCHECK_NO_WELCOME__) setTimeout(attempt(offerTutorial), 600);
   globalThis.__mysecuritycheckerBooted = true;
+}
+
+/** The page was left in the middle of the tutorial: its check has to stop before the project can come back. */
+async function bringBack() {
+  for (const end = performance.now() + 30000; ;) {
+    await api('cancel', {});
+    try { return await api('projectBack', {}); } catch (error) { if (performance.now() > end) throw error; }
+    await new Promise((r) => { setTimeout(r, 150); });
+  }
 }
 
 /** Asked by a code window: check the target of its file again. */
 const scanTarget = attempt(async (id) => { if (state.showStart) await showMain(); await act.startScan(targetOf(id)); });
 
 // Tests drive the app through this.
-globalThis.__mysecuritychecker = { scanTarget, state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
+globalThis.__mysecuritychecker = { scanTarget, tutorial, offerTutorial, state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
 
 boot().catch((error) => {
   console.error(error);

@@ -157,6 +157,7 @@ pub fn add(e: &Engine, target: i64, a: &Value) -> Result<i64> {
     // Nothing was looked at by us: no requirement passes because of it.
     s.end_scan(id, "done", "", &[json!({ "code": "imported", "detail": name })], &[])?;
     drop(s);
+    crate::resultdb::keep(e, id);
     for what in ["targets", "scans"] { e.bus.send(json!({ "type": "changed", "what": what })) }
     Ok(id)
 }

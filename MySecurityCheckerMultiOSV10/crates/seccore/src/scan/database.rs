@@ -64,10 +64,10 @@ impl Address {
 }
 
 /// How the certificate of the server is judged.
-struct Trust {
-    any: bool,
+pub struct Trust {
+    pub any: bool,
     /// The certificate authority of a company, as a PEM file.
-    own: String,
+    pub own: String,
 }
 
 type Ask<'a> = Box<dyn FnMut(&str) -> std::result::Result<Vec<String>, String> + 'a>;
@@ -135,7 +135,8 @@ fn refused(at: &Address, e: impl std::fmt::Display) -> Error {
     let text = e.to_string();
     let l = text.to_lowercase();
     let has = |w: &[&str]| w.iter().any(|w| l.contains(w));
-    let code = if has(&["certificate", "unknownissuer", "notvalidforname"]) { "certificate" }
+    let code = if has(&["unknown database", "cannot open database"]) || (l.contains("database \"") && l.contains("does not exist")) { "db-unknown" }
+        else if has(&["certificate", "unknownissuer", "notvalidforname"]) { "certificate" }
         else if has(&["password", "access denied", "login failed", "authentication", "ora-01017", "ora-28000", "wrongpass", "noauth", "no pg_hba"]) { "refused" }
         else if has(&["timed out", "timeout"]) { "timeout" }
         else { "connect" };
@@ -162,14 +163,18 @@ fn tls(trust: &Trust) -> Result<rustls::ClientConfig> {
     Ok(b.dangerous().with_custom_certificate_verifier(Arc::new(v)).with_no_client_auth())
 }
 
-fn postgres<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result<Open<'a>> {
+pub(crate) fn postgres_said(e: ::postgres::Error) -> String {
+    e.as_db_error().map(|d| d.message().to_string()).unwrap_or_else(|| std::error::Error::source(&e).map(|s| format!("{e}: {s}")).unwrap_or_else(|| e.to_string()))
+}
+/// A session, and whether it is encrypted. `options` are settings of the session.
+pub(crate) fn postgres_client(at: &Address, password: &str, trust: &Trust, plain: bool, options: &str) -> Result<(::postgres::Client, bool)> {
     use ::postgres::config::SslMode;
     let mut c = ::postgres::Config::new();
     c.host(&at.host).port(at.port).user(if at.user.is_empty() { "postgres" } else { &at.user }).dbname(if at.database.is_empty() { "postgres" } else { &at.database });
-    c.password(password).connect_timeout(WAIT).application_name("MySecurityChecker").options("-c default_transaction_read_only=on -c statement_timeout=20000 -c lock_timeout=3000").ssl_mode(SslMode::Require);
-    let said = |e: ::postgres::Error| e.as_db_error().map(|d| d.message().to_string()).unwrap_or_else(|| std::error::Error::source(&e).map(|s| format!("{e}: {s}")).unwrap_or_else(|| e.to_string()));
+    c.password(password).connect_timeout(WAIT).application_name("MySecurityChecker").options(options).ssl_mode(SslMode::Require);
+    let said = postgres_said;
     let mut encrypted = true;
-    let mut client = match c.connect(tokio_postgres_rustls::MakeRustlsConnect::new(tls(trust)?)) {
+    let client = match c.connect(tokio_postgres_rustls::MakeRustlsConnect::new(tls(trust)?)) {
         Ok(c) => c,
         Err(e) => {
             let e = said(e);
@@ -179,8 +184,12 @@ fn postgres<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Res
             c.ssl_mode(SslMode::Disable).connect(::postgres::NoTls).map_err(|e| refused(at, said(e)))?
         }
     };
+    Ok((client, encrypted))
+}
+fn postgres<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result<Open<'a>> {
+    let (mut client, encrypted) = postgres_client(at, password, trust, plain, "-c default_transaction_read_only=on -c statement_timeout=20000 -c lock_timeout=3000")?;
     let mut ask = move |q: &str| -> std::result::Result<Vec<String>, String> {
-        Ok(client.simple_query(q).map_err(said)?.into_iter().filter_map(|m| match m { ::postgres::SimpleQueryMessage::Row(r) => Some(r.get(0).unwrap_or("").to_string()), _ => None }).collect())
+        Ok(client.simple_query(q).map_err(postgres_said)?.into_iter().filter_map(|m| match m { ::postgres::SimpleQueryMessage::Row(r) => Some(r.get(0).unwrap_or("").to_string()), _ => None }).collect())
     };
     let version = ask("show server_version").unwrap_or_default().pop().unwrap_or_default();
     Ok(Open { ask: Box::new(ask), dialect: "", program: ("PostgreSQL", numbers(&version)), encrypted })
@@ -191,15 +200,14 @@ fn numbers(text: &str) -> String {
     text.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().trim_matches('.').into()
 }
 
-fn mysql<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result<Open<'a>> {
-    use ::mysql::prelude::Queryable;
-    use ::mysql::{Conn, OptsBuilder, SslOpts, Value};
+pub(crate) fn mysql_conn(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result<(::mysql::Conn, bool)> {
+    use ::mysql::{Conn, OptsBuilder, SslOpts};
     let base = OptsBuilder::new().ip_or_hostname(Some(&at.host)).tcp_port(at.port).user(Some(if at.user.is_empty() { "root" } else { &at.user })).pass(Some(password)).prefer_socket(false).tcp_connect_timeout(Some(WAIT)).read_timeout(Some(Duration::from_secs(30))).write_timeout(Some(WAIT));
     let base = if at.database.is_empty() { base } else { base.db_name(Some(&at.database)) };
     let mut ssl = SslOpts::default().with_danger_accept_invalid_certs(trust.any).with_danger_skip_domain_validation(trust.any);
     if !trust.own.is_empty() { ssl = ssl.with_root_cert_path(Some(std::path::PathBuf::from(&trust.own))) }
     let mut encrypted = true;
-    let mut conn = match Conn::new(base.clone().ssl_opts(ssl)) {
+    let conn = match Conn::new(base.clone().ssl_opts(ssl)) {
         Ok(c) => c,
         Err(::mysql::Error::DriverError(::mysql::DriverError::TlsNotSupported)) if plain => {
             encrypted = false;
@@ -208,6 +216,12 @@ fn mysql<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result
         Err(::mysql::Error::DriverError(::mysql::DriverError::TlsNotSupported)) => return err("needs-tls", at.place()),
         Err(e) => return Err(refused(at, e)),
     };
+    Ok((conn, encrypted))
+}
+fn mysql<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result<Open<'a>> {
+    use ::mysql::prelude::Queryable;
+    use ::mysql::Value;
+    let (mut conn, encrypted) = mysql_conn(at, password, trust, plain)?;
     let mut ask = move |q: &str| -> std::result::Result<Vec<String>, String> {
         let l: Vec<::mysql::Row> = conn.query(q).map_err(|e| e.to_string())?;
         Ok(l.into_iter().map(|r| match r.as_ref(0) { Some(Value::Bytes(b)) => String::from_utf8_lossy(b).into_owned(), Some(Value::NULL) | None => String::new(), Some(v) => v.as_sql(true).trim_matches('\'').to_string() }).collect())
@@ -221,10 +235,11 @@ fn mysql<'a>(at: &Address, password: &str, trust: &Trust, plain: bool) -> Result
     Ok(Open { ask: Box::new(ask), dialect: if maria { "mariadb" } else { "mysql8" }, program: (if maria { "MariaDB" } else { "MySQL" }, version), encrypted })
 }
 
-trait Stream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+pub(crate) trait Stream: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Stream for T {}
 
-fn mssql<'a>(at: &Address, password: &str, trust: &Trust) -> Result<Open<'a>> {
+pub(crate) type Mssql = tiberius::Client<tokio_util::compat::Compat<Box<dyn Stream>>>;
+pub(crate) fn mssql_client(at: &Address, password: &str, trust: &Trust, readonly: bool) -> Result<(tokio::runtime::Runtime, Mssql)> {
     use tiberius::{AuthMethod, Client, Config, EncryptionLevel};
     use tokio_util::compat::TokioAsyncWriteCompatExt;
     let mut c = Config::new();
@@ -233,7 +248,7 @@ fn mssql<'a>(at: &Address, password: &str, trust: &Trust) -> Result<Open<'a>> {
     c.database(if at.database.is_empty() || at.database.starts_with("LOCALDB#") { "master" } else { &at.database });
     c.application_name("MySecurityChecker");
     c.encryption(EncryptionLevel::Required);
-    c.readonly(true);
+    c.readonly(readonly);
     if trust.any { c.trust_cert() } else if !trust.own.is_empty() { c.trust_cert_ca(&trust.own) }
     #[cfg(windows)]
     if at.user.is_empty() { c.authentication(AuthMethod::Integrated) }
@@ -245,7 +260,7 @@ fn mssql<'a>(at: &Address, password: &str, trust: &Trust) -> Result<Open<'a>> {
     if at.database.starts_with("LOCALDB#") { c.encryption(EncryptionLevel::NotSupported) }
     #[cfg(all(windows, test))]
     let pipe = at.database.strip_prefix("LOCALDB#").map(|n| format!(r"\\.\pipe\LOCALDB#{n}\tsql\query"));
-    let mut client = rt.block_on(async {
+    let client = rt.block_on(async {
         tokio::time::timeout(WAIT * 2, async {
             #[cfg(all(windows, test))]
             if let Some(pipe) = pipe {
@@ -257,6 +272,10 @@ fn mssql<'a>(at: &Address, password: &str, trust: &Trust) -> Result<Open<'a>> {
             Client::connect(c, (Box::new(tcp) as Box<dyn Stream>).compat_write()).await.map_err(|e| e.to_string())
         }).await
     }).map_err(|_| Error::new("timeout", at.place()))?.map_err(|e| refused(at, e))?;
+    Ok((rt, client))
+}
+fn mssql<'a>(at: &Address, password: &str, trust: &Trust) -> Result<Open<'a>> {
+    let (rt, mut client) = mssql_client(at, password, trust, true)?;
     let mut ask = move |q: &str| -> std::result::Result<Vec<String>, String> {
         rt.block_on(async {
             tokio::time::timeout(Duration::from_secs(20), async {

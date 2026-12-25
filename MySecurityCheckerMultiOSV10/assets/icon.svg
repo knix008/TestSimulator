@@ -22,7 +22,7 @@
   <rect x="64" y="48" width="896" height="892" rx="204" fill="url(#face)"/>
   <rect x="64" y="48" width="896" height="892" rx="204" fill="url(#light)"/>
   <rect x="72" y="56" width="880" height="876" rx="196" fill="none" stroke="url(#bevel)" stroke-width="16"/>
-  <g transform="translate(20 -30)">
+  <g transform="translate(504 484) scale(0.9) translate(-484 -514)">
   <!-- the shield: its shadow, its thickness, the rim, the two halves -->
   <path d="M510 200 C606 268 712 296 826 298 V520 C826 704 702 830 510 906 C318 830 194 704 194 520 V298 C308 296 414 268 510 200 Z" fill="#040a24" opacity="0.55" filter="url(#soft)"/>
   <path d="M500 178 C598 248 700 272 812 274 V510 C812 690 692 812 500 890 C308 812 176 690 176 510 V274 C288 272 402 248 500 178 Z" fill="url(#edge)"/>

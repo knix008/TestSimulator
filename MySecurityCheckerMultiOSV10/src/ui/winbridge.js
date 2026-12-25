@@ -5,7 +5,10 @@
 import * as native from '../platform/native.js';
 import { tauriApi } from '../platform/tauriapi.js';
 
-export const useWindows = () => native.desktop;
+// While the tutorial runs, the dialogs it shows stay in the page, below its card.
+let kept = false;
+export const inPage = (on) => { kept = on; };
+export const useWindows = () => native.desktop && !kept;
 
 const pending = new Map();
 let listening = null;
@@ -41,6 +44,12 @@ function dim(label, on) {
     });
     document.body.appendChild(layer);
   }
+}
+
+/** Closes the windows of this kind of dialog, as their × does. */
+export async function closeWindows(kind) {
+  const { WebviewWindow } = await tauriApi('webviewWindow');
+  for (const label of waiting.filter((l) => l.startsWith(`dlg-${kind}-`))) await (await WebviewWindow.getByLabel(label))?.close();
 }
 
 /**

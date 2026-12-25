@@ -87,7 +87,7 @@ const STEPS = [
   ['real', '실제 사이트는 이 순서로 시작하세요. 먼저 능동 시험을 끈 채로 검사합니다.', 'On a real site, begin like this: first a check without active tests.', ['home'], ['run', 'company'], ['wait', '.target-dialog'], ['show', row('active')], ['move', row('active')]],
   ['real', '다음으로 시험용 서버에서 능동 시험을 켭니다. 운영 서버라면 한가한 시간에 하고 담당자에게 미리 알리세요.', 'Then turn them on against a test server. For a live server, choose a quiet hour and tell its operators.', ['click', flip('active')], ['hold', 800]],
   ['real', '"자동 검사"를 매주로 정해 두면 프로그램이 켜져 있을 때 알아서 다시 검사합니다.', 'Set “Automatic check” to every week, and the program repeats it by itself while it is open.', ['scroll', row('everyHours')], ['show', row('everyHours')], ['run', 'weekly'], ['move', row('everyHours')]],
-  ['real', '자세한 설명은 시작 화면의 "따라 하기"와 "사용 설명서"에 있습니다. 시청해 주셔서 감사합니다.', 'The Tutorial and the User’s guide on the start page have the details. Thank you for watching.', ['click', '.target-dialog [data-dialog-button="cancel"]'], ['gone', '.target-dialog'], ['run', 'startPage'], ['show', '.start-docs'], ['hold', 2500]],
+  ['real', '프로그램 안에서 직접 배우려면 시작 화면의 "튜토리얼 시작"을 누르세요. 자세한 설명은 "사용 설명서"에 있습니다. 시청해 주셔서 감사합니다.', 'To learn inside the program, choose “Start the tutorial” on the start page. The User’s guide has the details. Thank you for watching.', ['click', '.target-dialog [data-dialog-button="cancel"]'], ['gone', '.target-dialog'], ['run', 'startPage'], ['show', '.start-docs'], ['hold', 2500]],
 ];
 
 const pick = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };

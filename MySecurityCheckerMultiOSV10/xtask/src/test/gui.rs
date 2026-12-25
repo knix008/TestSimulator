@@ -31,7 +31,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     page.eval(&format!("{} return true;", crate::webserver::given(&server.data)?))?;
     page.eval(&format!("globalThis.__checks = await import(new URL('/{CHECKS_FILE}', location.origin).href); return true;"))?;
     run_page_checks(&mut page, options.filter.as_deref(), report, "GUI")?;
-    if options.filter.as_deref().is_none_or(|f| "relay sign-in".contains(f)) {
+    if super::first_part() && options.filter.as_deref().is_none_or(|f| "relay sign-in".contains(f)) {
         let start = std::time::Instant::now();
         let name = "somebody signs in with a browser, and the check gets behind the sign-in";
         let done = signed_in(&mut page, &server.url);
@@ -41,7 +41,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Err(e) => TestResult::fail("relay", name, ms, &format!("{e:#}")),
         });
     }
-    if options.filter.as_deref().is_none_or(|f| "shell side panels".contains(f)) {
+    if super::first_part() && options.filter.as_deref().is_none_or(|f| "shell side panels".contains(f)) {
         let start = std::time::Instant::now();
         let name = "both side panels start at one smallest width, their bars equally thick at every scale";
         let done = side_panels(&mut page, &server.url);
@@ -51,7 +51,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Err(e) => TestResult::fail("shell", name, ms, &format!("{e:#}")),
         });
     }
-    if options.filter.as_deref().is_none_or(|f| "code window".contains(f)) {
+    if super::first_part() && options.filter.as_deref().is_none_or(|f| "code window".contains(f)) {
         let start = std::time::Instant::now();
         let name = "the code of a finding: its line is shown, edited, saved and asked about when the file has changed";
         let done = code_window(&mut page, &server);
@@ -59,6 +59,16 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         report(match done {
             Ok(()) => TestResult::pass("code", name, ms),
             Err(e) => TestResult::fail("code", name, ms, &format!("{e:#}")),
+        });
+    }
+    if super::first_part() && options.filter.as_deref().is_none_or(|f| "tutorial window".contains(f)) {
+        let start = std::time::Instant::now();
+        let name = "the window that offers it opens at the start, over the start page only, until it is told not to";
+        let done = tutorial_window(&mut page, &server.url);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        report(match done {
+            Ok(()) => TestResult::pass("tutorial", name, ms),
+            Err(e) => TestResult::fail("tutorial", name, ms, &format!("{e:#}")),
         });
     }
     // The guide and the tutorial open in views of their own, from the same sources.
@@ -75,6 +85,53 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
 }
 
 /// A copy of the sample is edited, never the sample itself.
+fn tutorial_window(page: &mut crate::cdp::Page, home: &str) -> Result<()> {
+    const WINDOW: &str = "document.querySelector('.welcome-dialog')";
+    page.goto_app(home)?;
+    page.eval("__mysecuritychecker.updateSettings({ showStartPage: true, showTutorial: true }); return true;")?;
+    let script = page.send("Page.addScriptToEvaluateOnNewDocument", serde_json::json!({ "source": "delete globalThis.__MYSECCHECK_NO_WELCOME__;" }))?;
+    let done = (|| -> Result<()> {
+        // It opens; whoever leaves the start page closes it.
+        page.goto_app(home)?;
+        page.wait_for(WINDOW, 5_000)?;
+        page.wait_for("document.activeElement?.dataset.dialogButton", 2_000)?;
+        let seen = page.eval("const b = document.querySelector('.welcome-dialog'); return { box: b.querySelector('[data-again]').checked, buttons: b.querySelectorAll('.popup-foot .button').length, focus: document.activeElement?.dataset.dialogButton ?? '', line: b.querySelector('.welcome-again').offsetWidth === b.querySelector('.welcome').clientWidth, cut: [...b.querySelectorAll('span, p, h2')].some((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline'), start: __mysecuritychecker.state.showStart };")?;
+        anyhow::ensure!(seen == serde_json::json!({ "box": true, "buttons": 3, "focus": "tour", "line": true, "cut": false, "start": true }), "the window: {seen}");
+        page.eval("__mysecuritychecker.showMain(); return true;")?;
+        page.wait_for("!document.querySelector('.welcome-dialog') && !__mysecuritychecker.state.showStart", 5_000)?;
+        // Help brings it back, over the start page.
+        page.eval("await new Promise((r) => setTimeout(r, 1500)); __mysecuritychecker.run('welcome'); return true;")?;
+        page.wait_for("document.querySelector('.welcome-dialog') && __mysecuritychecker.state.showStart", 8_000)?;
+        page.eval("document.querySelector('.welcome-dialog [data-again]').click(); document.querySelector('.welcome-dialog [data-dialog-button=later]').click(); return true;")?;
+        let quiet = |page: &mut crate::cdp::Page, why: &str| -> Result<()> {
+            page.goto_app(home)?;
+            let there = page.eval("await new Promise((r) => setTimeout(r, 1300)); return Boolean(document.querySelector('.welcome-dialog'));")?;
+            anyhow::ensure!(there == false, "it opened although {why}");
+            Ok(())
+        };
+        quiet(page, "it was told not to")?;
+        page.eval("__mysecuritychecker.updateSettings({ showStartPage: false, showTutorial: true }); return true;")?;
+        quiet(page, "there is no start page")?;
+        page.eval("__mysecuritychecker.updateSettings({ showStartPage: true }); return true;")?;
+        // Its button starts the tutorial. A page loaded anew in the middle of it brings the project back.
+        page.goto_app(home)?;
+        page.wait_for(WINDOW, 5_000)?;
+        let mine = page.eval("return JSON.stringify([__mysecuritychecker.ctx.state.project, __mysecuritychecker.ctx.state.targets]);")?;
+        page.eval("document.querySelector('.welcome-dialog [data-dialog-button=tour]').click(); return true;")?;
+        page.wait_for("__mysecuritychecker.tutorial.state().active && !__mysecuritychecker.tutorial.state().busy && document.querySelector('.tour-outline')", 10_000)?;
+        page.eval("__mysecuritychecker.tutorial.go(__mysecuritychecker.tutorial.steps().indexOf('score')); return true;")?;
+        // Left while its check is under way, as a reload does.
+        page.wait_for("__mysecuritychecker.ctx.state.project.sample === 'web-shop' && __mysecuritychecker.ctx.state.scans.some((s) => s.state === 'running')", 20_000)?;
+        page.eval("__mysecuritychecker.updateSettings({ showTutorial: false }); return true;")?;
+        page.goto_app(home)?;
+        let back = page.eval("return JSON.stringify([__mysecuritychecker.ctx.state.project, __mysecuritychecker.ctx.state.targets]);")?;
+        anyhow::ensure!(back == mine, "the project after a reload: {back}, before: {mine}");
+        Ok(())
+    })();
+    page.send("Page.removeScriptToEvaluateOnNewDocument", script)?;
+    done
+}
+
 fn code_window(page: &mut crate::cdp::Page, server: &WebServer) -> Result<()> {
     let folder = server.data.join("edited");
     std::fs::create_dir_all(&folder)?;

@@ -87,8 +87,54 @@ fn copy_secrets(e: &Engine, s: &Store, from: &str, to: &str) -> Result<()> {
     Ok(())
 }
 
+/// Where the open project waits while the tutorial shows an example in its place.
+fn waiting(e: &Engine) -> PathBuf {
+    e.dir.join("aside.db")
+}
+pub fn is_aside(e: &Engine) -> bool {
+    waiting(e).is_file()
+}
+/// Puts the open project aside as it is, saved or not. One that waits already stays the one to come back.
+pub fn aside(e: &Engine) -> Result<Value> {
+    idle(e)?;
+    let to = waiting(e);
+    if !to.is_file() {
+        let part = to.with_extension("part");
+        let _ = std::fs::remove_file(&part);
+        e.store().db.execute("VACUUM p INTO ?1", [part.to_string_lossy()])?;
+        std::fs::rename(&part, &to)?;
+    }
+    Ok(json!(true))
+}
+/// The project that was put aside is open again, exactly as it was.
+pub fn back(e: &Engine) -> Result<Value> {
+    idle(e)?;
+    let from = waiting(e);
+    let s = e.store();
+    if from.is_file() {
+        s.db.execute("ATTACH ?1 AS src", [from.to_string_lossy()])?;
+        let done = (|| -> Result<()> {
+            s.db.execute_batch("BEGIN")?;
+            s.empty()?;
+            for (t, _, columns) in TABLES { s.db.execute(&format!("INSERT INTO p.{t}({columns}) SELECT {columns} FROM src.{t}"), [])?; }
+            Ok(())
+        })();
+        let end = s.db.execute_batch(if done.is_ok() { "COMMIT" } else { "ROLLBACK" });
+        s.db.execute_batch("DETACH src")?;
+        done?;
+        end?;
+        std::fs::remove_file(&from)?;
+    }
+    let v = s.project();
+    drop(s);
+    tell(e);
+    Ok(v)
+}
+
 /// Called once when the engine starts: there is always a project, perhaps one without a name.
 pub fn ready(e: &Engine) -> Result<()> {
+    // The program ended in the middle of the tutorial.
+    if is_aside(e) && back(e).is_err() { let _ = std::fs::rename(waiting(e), e.dir.join(format!("aside-{}.damaged", now()))); }
     let s = e.store();
     if s.meta("id").is_none() {
         let id = random_id();
@@ -470,6 +516,38 @@ mod tests {
         let e = Engine::open(&dir, false, false).unwrap();
         let p = e.store().project();
         assert!(p["dirty"] == true && p["recovered"] == true && e.store().targets().unwrap().len() == 1);
+        e.close();
+    }
+    #[test]
+    fn a_project_put_aside_comes_back_as_it_was_even_after_a_restart() {
+        let b = bench();
+        let f = b.file("mine.msec");
+        b.ask("projectNew", json!({ "name": "Mine", "file": f })).unwrap();
+        let id = b.target("https://a.test/", 0);
+        let was = b.project();
+        assert!(was["dirty"] == true);
+        for restart in [false, true] {
+            b.ask("projectAside", json!({})).unwrap();
+            assert_eq!(b.ask("state", json!({})).unwrap()["aside"], true);
+            b.ask("sampleOpen", json!({ "id": "python-shop", "discard": true })).unwrap();
+            // Asked twice, the first one is still the one to come back.
+            b.ask("projectAside", json!({})).unwrap();
+            assert!(b.project()["sample"] == "python-shop" && b.project()["file"] == "");
+            if restart { break }
+            b.ask("projectBack", json!({})).unwrap();
+            assert_eq!(b.project(), was);
+            assert_eq!(b.ask("state", json!({})).unwrap()["aside"], false);
+            let t = b.e.store().target(id).unwrap();
+            assert_eq!(secret(&b.e, &b.e.store(), &t).as_deref(), Some("Cookie: a=1"));
+        }
+        let dir = b.dir.path().join("data");
+        b.e.close();
+        drop(b.e);
+        let e = Engine::open(&dir, false, false).unwrap();
+        let p = e.store().project();
+        assert!(p["name"] == "Mine" && p["dirty"] == true && p["file"] == f.as_str() && !is_aside(&e), "{p}");
+        // The file was never touched.
+        assert_eq!(look(Path::new(&f)).unwrap().query_row("SELECT COUNT(*) FROM targets", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         e.close();
     }
     #[test]

@@ -64,6 +64,18 @@ async function practice(name, which = 'old') {
   await app.showModule(name);
   await sleep(300);
 }
+/** The trend screen with nine months of made-up checks (crates/seccore/examples/history.rs). */
+async function history(tab, patch = {}) {
+  await sample('dashboard');
+  await api('resultsDbSave', { config: { on: true, kind: 'sqlite', file: `${globalThis.__stored}/history-${L('ko', 'en')}.db` } });
+  app.updateSettings({ bottomOpen: false, leftOpen: true });
+  await app.showModule('trend');
+  app.views.trend.go({ tab, project: '', target: '', period: 'all', unit: 'auto', filter: 'left', pair: null, old: 0, now: 0, ...patch });
+  await until(() => $(tab === 'course' ? '.tv [data-chart="score"] svg' : '.tv table', module('trend')), 'the trend');
+  await sleep(400); document.activeElement?.blur();
+}
+/** Back to the program's own file; the panels as before. */
+const own = async () => { await api('resultsDbSave', { config: { on: true, kind: 'sqlite', file: '' } }); app.updateSettings({ bottomOpen: true }); };
 async function ai() {
   if (!ctx.state.ai.list.length) {
     await api('aiSave', { provider: { id: '', kind: 'ollama', name: L('내 컴퓨터의 AI', 'AI on my computer'), url: globalThis.__fakeAi, model: 'one', effort: '' } });
@@ -100,6 +112,12 @@ const choose = async (word) => {
 const scenes = [
   ['start', async () => { await sample('dashboard'); await app.showStartPage(); await until(() => $$('#start-page [data-card]').length >= 5 && !app.transitionRunning(), 'the cards'); await sleep(600); return null; }],
   ['start-menu', async () => { const x = $('#start-page [data-start="open-sample"]'); x.scrollIntoView({ block: 'center' }); await sleep(200); const r = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 30 })); await until(() => $('.popup-menu'), 'the menu'); await sleep(200); return null; }],
+  ['welcome', async () => { await sample('dashboard'); app.run('welcome'); const box = await until(() => $('.welcome-dialog'), 'the window'); await sleep(500); return around(box); }],
+  ['tour', async () => {
+    await sample('dashboard'); app.run('tour'); await until(() => app.tutorial.state().active && !app.tutorial.state().busy, 'the first step');
+    app.tutorial.go(app.tutorial.steps().indexOf('fix')); await until(() => $('.tour-outline') && !app.tutorial.state().busy && app.tutorial.state().index === app.tutorial.steps().indexOf('fix'), 'the step', 60000); await sleep(600); return null;
+  }],
+  ['settings-start', () => dialog('settings', { tab: 'start' }, tab('start'))],
   ['project-new', async () => { await sample('dashboard'); return dialog('project', { isNew: true }, async (box) => { fill($('[data-f="name"]', box), projectName()); fill($('[data-f="description"]', box), L('온라인 쇼핑몰의 소스와 웹 사이트를 분기마다 점검합니다.', 'The shop’s code and web site, checked every quarter.')); await sleep(500); $('[data-f="file"]', box).value = `${globalThis.__work}/${projectName()}.msec`; }); }],
   ['project-rules', () => dialog('project', { isNew: true, tab: 'rules' }, async (box) => { (await until(() => $('[data-group="web"]', box), 'the rules')).click(); await sleep(200); for (const c of $$('[data-rule-on]', box).slice(3, 5)) c.click(); })],
   ['project-versions', () => dialog('versions', {}, async (box) => { (await until(() => $('[data-at]', box), 'a version')).click(); })],
@@ -172,6 +190,24 @@ const scenes = [
   }],
   ['samples', async () => { await api('deleteScans', { ids: ctx.state.scans.filter((x) => x.targetId === made?.id && ![made.old, made.now].includes(x.id)).map((x) => x.id) }); await ctx.openScan(made.now); await app.showStartPage(); const card = () => $('#start-page [data-card="samples"]'); await until(() => card()?.getClientRects().length && !app.transitionRunning(), 'the page stands'); await sleep(600); card().scrollIntoView({ block: 'center' }); await sleep(400); return around(card(), 8); }],
   ['dark', async () => { app.updateSettings({ theme: 'dark' }); await sample('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); return null; }],
+  ['trend', async () => { await history('course'); return null; }],
+  ['trend-tip', async () => { await history('course'); const p = $('[data-chart="left"] .c-plot'); p.focus(); for (let i = 0; i < 4; i += 1) p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return around($('[data-chart="left"]').closest('.dash-box'), 6); }],
+  ['trend-dates', async () => {
+    await history('dates'); const old = $('[data-at="old"]'); old.value = old.options[5].value; old.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => $('.tv [data-chart="two"] svg'), 'the dates'); await sleep(900); return null;
+  }],
+  ['trend-defects', async () => { await history('defects'); click($$('.tv tr[data-key]')[2].children[1]); return null; }],
+  ['trend-stored', async () => { await history('stored'); return null; }],
+  ['trend-dark', async () => { app.updateSettings({ theme: 'dark' }); await history('course'); return null; }],
+  ['settings-db', async () => {
+    await own();
+    return dialog('settings', { tab: 'resultsdb' }, async (box) => {
+      const f = (id) => $(`[data-f="${id}"]`, box); await until(() => f('kind'), 'the form');
+      f('kind').value = 'mysql'; f('kind').dispatchEvent(new Event('change', { bubbles: true })); await until(() => f('host'), 'the server');
+      for (const [k, v] of [['host', 'db.example.com'], ['database', 'security_results'], ['user', 'security'], ['password', 'example-password']]) fill(f(k), v);
+      await sleep(200);
+    });
+  }],
   ['traffic', async () => {
     const t = await api('sampleOpen', { id: 'traffic', language: ctx.settings().language, discard: true });
     const { scanId } = await api('start', { id: t.id });
@@ -193,6 +229,7 @@ const scenes = [
 
 export const names = () => scenes.map(([name]) => [name]);
 export async function run(i) {
+  await app.tutorial.stop();
   closeAll();
   app.updateSettings({ theme: 'light' });
   await sleep(120);

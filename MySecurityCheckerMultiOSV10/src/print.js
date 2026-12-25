@@ -15,6 +15,9 @@ h1{font-size:16pt;margin:0 0 4pt} h2{font-size:12pt;margin:14pt 0 4pt} .muted{co
 const print = (title, body) => openPrint({ kind: 'document', title, html: `<!doctype html><html><head><meta charset="utf-8"><title>${e(title)}</title><style>${CSS}</style></head><body>${body}</body></html>` });
 const about = (scan) => `<p class="muted">${e(scan.name)} · ${e(targetAddress(scan))} · ${e(fullTime(scan.started))}</p>`;
 
+/** The screen of the trend: its charts, in the colours of paper, and its table. */
+export const printTrend = (title, when, charts, head, rows) => print(title, `<style>:root{--chart-critical:#a50d3c;--chart-high:#e2540f;--chart-medium:#e5a800;--chart-low:#2f7fd6;--chart-new:#ee6a1f;--chart-solved:#257de0;--chart-old:#8a94a3} *{print-color-adjust:exact} svg{display:block;max-width:100%;height:auto;break-inside:avoid} .c-grid{stroke:#d9dce1;fill:none} .c-base{stroke:#59636e} text{font:8pt 'Segoe UI','Malgun Gothic',sans-serif;fill:#59636e} .c-value{font-weight:700;fill:#1b1f24} .c-line{fill:none;stroke-width:2;stroke-linejoin:round} .c-dot{stroke:#fff;stroke-width:2} .c-goal{stroke:#1b1f24;stroke-width:1.5;stroke-dasharray:6 4;fill:none} .c-legend span{margin-right:12pt} .c-legend i{display:inline-block;width:8pt;height:8pt;margin-right:4pt;border-radius:2pt} .c-legend .c-dash{height:0;border-top:1.5pt dashed #1b1f24;vertical-align:middle} table{margin-top:12pt;font-size:8.5pt}</style><h1>${e(title)}</h1><p class="muted">${e(when)}</p>${charts}<table><thead><tr>${head.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${e(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+
 /** The whole report, after asking what goes into it. */
 export async function printReport(scan) {
   const options = await openDialogKind('report', { scan: scan.id, kind: scan.kind, print: true });

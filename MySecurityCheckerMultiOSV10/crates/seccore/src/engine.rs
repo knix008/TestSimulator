@@ -58,6 +58,10 @@ pub struct Engine {
     pub record: Mutex<Option<crate::record::State>>,
     /// Files of watched folders that are not as the known state has them.
     pub live: Mutex<crate::live::Differences>,
+    /// The database results are also kept in.
+    pub results: crate::resultdb::Keeper,
+    /// The program runs on: things are done by themselves.
+    pub clocked: bool,
     closing: AtomicBool,
 }
 
@@ -78,6 +82,8 @@ pub fn defaults() -> Value {
         "standards": [],
         // Save the project's file by itself after each scan.
         "autoSave": true,
+        // The database every finished check is also written to.
+        "resultsDb": crate::resultdb::Place::default(),
     })
 }
 
@@ -88,7 +94,7 @@ impl Engine {
         let store = Store::open(&dir.join("security.db"))?;
         store.close_unfinished()?;
         let vault = Vault::open(dir, system)?;
-        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), relay: Mutex::default(), record: Mutex::default(), live: Mutex::default(), closing: AtomicBool::new(false) });
+        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), relay: Mutex::default(), record: Mutex::default(), live: Mutex::default(), results: Default::default(), clocked: clock, closing: AtomicBool::new(false) });
         crate::project::ready(&e)?;
         if clock {
             // On its own: comparing a large folder must not hold up the clock.
@@ -99,6 +105,16 @@ impl Engine {
                     live.look(&e);
                     drop(e);
                     std::thread::sleep(Duration::from_millis(700));
+                }
+            });
+            // A database server that does not answer must not hold up the clock either.
+            let keeper = Arc::downgrade(&e);
+            std::thread::spawn(move || {
+                let (mut next, mut pause) = (Instant::now() + Duration::from_secs(5), 30);
+                while let Some(e) = keeper.upgrade().filter(|e| !e.closing()) {
+                    crate::resultdb::work(&e, &mut next, &mut pause);
+                    drop(e);
+                    std::thread::sleep(Duration::from_millis(500));
                 }
             });
             let weak = Arc::downgrade(&e);

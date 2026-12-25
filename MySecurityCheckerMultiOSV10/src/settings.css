@@ -5,6 +5,7 @@
 .settings-dialog .tabs .tab { flex: 1 1 auto; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; white-space: nowrap; }
 .settings-dialog .tabs .tab .icon { width: 15px; height: 15px; flex: none; }
 .settings-pane { flex: 1; min-height: 0; overflow: hidden !important; padding: 8px 18px 12px; --label-col: 240px; }
+.settings-pane[data-pane="start"] { --label-col: 310px; }
 .settings-pane .row { min-height: 32px; }
 .settings-pane .row-control output { min-width: 46px; text-align: right; color: var(--accent); font-weight: 600; }
 .settings-pane .row-control input[type="range"] { flex: 1; }

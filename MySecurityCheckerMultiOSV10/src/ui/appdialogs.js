@@ -21,7 +21,7 @@ const appIcon = 'assets/icon-256.png';
 const VERSION = () => globalThis.__MYSECCHECK_BUILD__?.version ?? '1.0.0';
 
 const TABS = () => [
-  ['general', 'gear', L('일반', 'General')], ['checks', 'scan', L('검사', 'Checks')], ['rules', 'rules', L('검사 규칙', 'Rules')], ['ai', 'ai', L('AI 연계', 'AI')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
+  ['general', 'gear', L('일반', 'General')], ['checks', 'scan', L('검사', 'Checks')], ['rules', 'rules', L('검사 규칙', 'Rules')], ['ai', 'ai', L('AI 연계', 'AI')], ['resultsdb', 'dbSave', L('결과 DB', 'Results DB')], ['appearance', 'palette', L('테마', 'Themes')], ['custom', 'diagramThemes', L('사용자 테마', 'Custom theme')], ['start', 'home', L('시작 화면', 'Start page')], ['transition', 'layers', L('화면 전환', 'Screen change')],
 ];
 
 // The theme whose colours were last copied into the custom theme (marked in the custom tab's list).
@@ -116,6 +116,7 @@ function pane(tab, s) {
     }
     case 'start': return [
       row('home', t('settings.showStartPage'), toggle('showStartPage', s.showStartPage)),
+      row('tutorial', L('튜토리얼 시작 창: 다시 시작 시 보여주기', 'Tutorial window: show at the next start'), toggle('showTutorial', s.showTutorial), L('시작 화면이 나올 때만 그 위에 열립니다', 'It opens over the start page only')),
       row('gauge', L('보안 상태 카드', 'Security state card'), toggle('startShowState', s.startShowState)),
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['still', t('settings.bgStatic')]])),
@@ -135,13 +136,14 @@ const NUMERIC = new Set(['fontSize', 'transitionMs', 'animationSpeed', 'startCar
 export async function settingsDialog({ tab: first = 'general' }, size) {
   const { aiPane } = await import('../dialogs/ai.js');
   const { rulesPane } = await import('../dialogs/rulespane.js');
+  const { resultsDbPane } = await import('../dialogs/resultsdb.js');
   const app = { settings: () => ctx.settings(), updateSettings: (...a) => ctx.updateSettings(...a), notify: (...a) => ctx.notify(...a) };
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
   let wanted = ''; let finder = null;
   /** The words of a tab, also of those that draw themselves when they are opened. */
   const wordsOf = (id, name) => {
-    const own = { ai: L('AI 연결 제공자 주소 API 키 모델 추가 로컬', 'AI connection provider address API key model add local'), rules: L('검사 규칙 켜기 끄기 종류', 'check rules on off kinds') }[id];
+    const own = { ai: L('AI 연결 제공자 주소 API 키 모델 추가 로컬', 'AI connection provider address API key model add local'), rules: L('검사 규칙 켜기 끄기 종류', 'check rules on off kinds'), resultsdb: L('검사 결과 저장 데이터베이스 서버 주소 포트 계정 비밀번호 인증서 추이 SQLite MySQL MariaDB PostgreSQL SQL Server MS-SQL', 'store results database server port account password certificate trend SQLite MySQL MariaDB PostgreSQL SQL Server MS-SQL') }[id];
     const box = document.createElement('template');
     if (!own) box.innerHTML = paneFor(id);
     return `${name} ${own ?? `${box.content.textContent} ${[...box.content.querySelectorAll('[title]')].map((x) => x.title).join(' ')}`}`.toLowerCase();
@@ -150,8 +152,10 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
   const markTabs = (box) => { const h = hits(); for (const b of box.querySelectorAll('[data-settings-tab]')) { b.classList.toggle('found', Boolean(wanted) && h.has(b.dataset.settingsTab)); b.classList.toggle('missed', !h.has(b.dataset.settingsTab)); } finder?.find(wanted, { keep: true }); };
   const draw = (box) => {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
-    box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : tab === 'rules' ? '<div class="rules-pane"></div>' : paneFor(tab);
+    box.querySelector('.settings-pane').dataset.pane = tab;
+    box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : tab === 'rules' ? '<div class="rules-pane"></div>' : tab === 'resultsdb' ? '<div class="rdb-host form-rows"></div>' : paneFor(tab);
     if (tab === 'rules') rulesPane(box.querySelector('.rules-pane'));
+    if (tab === 'resultsdb') resultsDbPane(box.querySelector('.rdb-host')).catch(ctx.fail);
     if (tab === 'ai') aiPane(box.querySelector('.ai-host'));
     if (wanted) setTimeout(() => markTabs(box));
   };
@@ -277,6 +281,27 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
   });
 }
 
+/** Over the start page when the program starts: the tutorial, an example, or later. */
+export async function welcomeDialog(p, size) {
+  const rows = [
+    ['play', L('튜토리얼: 연습 쇼핑몰을 검사하며 기능을 차례로 봅니다. 도움말 › 튜토리얼 시작 (F11)', 'Tutorial: check a practice shop and see each feature. Help › Start the tutorial (F11)')],
+    ['samples', L('예제 20개: 시작 화면의 예제 카드에서 골라 바로 검사합니다.', 'Twenty examples: choose one on the start page, and it is checked at once.')],
+    ['userGuide', L('사용 설명서: 도움말 › 사용 설명서 (F1)', 'User’s guide: Help › User’s guide (F1)')],
+  ];
+  return openDialog({
+    id: 'welcome', icon: 'tutorial', ...size, className: 'welcome-dialog',
+    body: `<div class="welcome"><div class="about-top"><img class="about-icon small" src="${appIcon}" alt=""/><div class="about-text">
+        <div class="about-name">MySecurityChecker <span class="about-version">v${escapeHtml(VERSION())}</span></div>
+        <p class="about-description">${L('보안 검사가 처음이라면 튜토리얼부터 시작해 보세요. 대상 추가, 검사, 결과 읽기, 다시 검사, 보고서까지 화면에서 직접 보여 드립니다. 열려 있는 프로젝트는 바뀌지 않습니다.', 'New here? Begin with the tutorial. It shows on the screen how to add a target, check it, read the result, check again and make a report. Your open project is not changed.')}</p></div></div>
+      <ul class="welcome-list">${rows.map(([glyph, text]) => `<li>${icon(glyph)}<span>${escapeHtml(text)}</span></li>`).join('')}</ul>
+      <label class="welcome-again" title="${L('설정 › 시작 화면에서도 켜고 끌 수 있습니다', 'Also in Settings › Start page')}"><input type="checkbox" data-again ${ctx.settings().showTutorial ? 'checked' : ''}/><span>${L('다시 시작 시 보여주기', 'Show at the next start')}</span></label></div>`,
+    buttons: [{ id: 'later', label: L('나중에', 'Later'), icon: 'close' }, { id: 'samples', label: L('예제 고르기', 'Choose an example'), icon: 'samples' }, { id: 'tour', label: L('튜토리얼 시작', 'Start the tutorial'), icon: 'play', primary: true }],
+    onMount: (box) => {
+      box.querySelector('[data-again]').addEventListener('change', (event) => ctx.updateSettings({ showTutorial: event.target.checked }, { quiet: true }));
+      box.querySelector('.button.primary').setAttribute('autofocus', ''); // openDialog looks for it
+    },
+  });
+}
 export async function aboutDialog(p, size) {
   const info = await appInfo().catch(() => null);
   const lang = getLanguage();

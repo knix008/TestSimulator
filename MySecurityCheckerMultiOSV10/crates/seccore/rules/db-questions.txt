@@ -31,7 +31,7 @@ postgres :: db.personal-columns :: select table_schema || '.' || table_name || '
 mysql8 :: db.no-password :: select concat(user, '@', host) from mysql.user where authentication_string = '' and account_locked = 'N' and plugin in ('mysql_native_password', 'caching_sha2_password', 'sha256_password', '')
 mariadb :: db.no-password :: select concat(user, '@', host) from mysql.global_priv where coalesce(json_value(priv, '$.authentication_string'), '') = '' and coalesce(json_value(priv, '$.account_locked'), '0') in ('0', 'false') and coalesce(json_value(priv, '$.plugin'), 'mysql_native_password') in ('mysql_native_password', '') and coalesce(json_value(priv, '$.is_role'), '0') in ('0', 'false')
 mysql :: db.no-password :: select concat(user, '@', host, ' = ', user) from mysql.user where plugin = 'mysql_native_password' and user <> '' and authentication_string = concat('*', upper(sha1(unhex(sha1(user)))))
-mysql :: db.admin-remote :: select concat(user, '@', host) from mysql.user where user = 'root' and host not in ('localhost', '127.0.0.1', '::1')
+mysql :: db.admin-remote :: select concat(user, '@', host) from mysql.user where user = 'root' and host not in ('localhost', '127.0.0.1', '::1') and lower(host) <> lower(@@hostname)
 mysql :: db.default-admin :: select concat(user, '@', host) from mysql.user where user = 'root' and super_priv = 'Y' and host in ('localhost', '%') limit 1
 mysql :: db.account-needless :: select concat(user, '@', host) from mysql.user where user in ('', 'test', 'guest', 'demo') and host <> ''
 mysql :: db.account-needless :: select schema_name from information_schema.schemata where schema_name in ('test', 'sakila', 'world', 'employees')

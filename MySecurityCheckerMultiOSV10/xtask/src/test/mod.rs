@@ -3,6 +3,7 @@
 //!   cargo xtask test                         rust · gui · desktop (Windows)
 //!   cargo xtask test --only rust,gui         just those (comma separated)
 //!   cargo xtask test --skip desktop          everything except those
+//!   cargo xtask test --only gui --part 1/2  half of the page's checks (whole groups), to run beside the other half
 //!   cargo xtask test --filter print          only the GUI / desktop checks whose name has "print"
 //!
 //! Categories: rust (cargo test: crates/seccore — the engine, against sites
@@ -157,9 +158,21 @@ pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 
 /// Runs the checks of test/checks.js in `page` (already loaded as `globalThis.__checks`), each
 /// reported as it finishes; the page's console errors are a check of their own at the end.
+/// Which part of the page's checks runs here: `--part 1/2`.
+static PART: std::sync::OnceLock<(usize, usize)> = std::sync::OnceLock::new();
+fn part() -> (usize, usize) { *PART.get().unwrap_or(&(1, 1)) }
+/// What stands outside the page's own checks runs once, in the first part.
+pub(crate) fn first_part() -> bool { part().0 == 1 }
+
 pub(crate) fn run_page_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str) -> Result<()> {
     let names: Vec<String> = serde_json::from_value(page.eval("return globalThis.__checks.names();")?)?;
+    let mut groups: Vec<&str> = vec![];
     for (i, name) in names.iter().enumerate() {
+        let group = name.split_once(" › ").map_or("general", |x| x.0);
+        let place = groups.iter().position(|g| *g == group).unwrap_or_else(|| { groups.push(group); groups.len() - 1 });
+        if place % part().1 + 1 != part().0 {
+            continue;
+        }
         if filter.is_some_and(|f| !name.contains(f)) {
             continue;
         }
@@ -198,6 +211,10 @@ pub fn main(args: &[String]) -> Result<()> {
     }
     if let Some(skip) = list("skip") {
         selected.retain(|id| !skip.iter().any(|s| s == id));
+    }
+    if let Some(v) = list("part").and_then(|v| v.into_iter().next()) {
+        let (n, of) = v.split_once('/').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).filter(|(n, of): &(usize, usize)| (1..=*of).contains(n)).ok_or_else(|| anyhow::anyhow!("--part needs a number of a number, such as 1/2"))?;
+        let _ = PART.set((n, of));
     }
     let options = Options { filter: list("filter").and_then(|v| v.into_iter().next()) };
     std::fs::create_dir_all(root().join("test-results"))?;

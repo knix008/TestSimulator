@@ -26,7 +26,7 @@ fn english(e: &Engine, a: &Value) -> bool {
 
 pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
     // The way to a site belongs to the project it was opened in.
-    if ["projectNew", "projectOpen", "projectRestore", "projectRevert", "sampleOpen", "deleteTarget"].contains(&method) { relay::stop(e) }
+    if ["projectNew", "projectOpen", "projectRestore", "projectRevert", "projectBack", "sampleOpen", "deleteTarget"].contains(&method) { relay::stop(e) }
     Ok(match method {
         "version" => json!({ "version": env!("CARGO_PKG_VERSION"), "rules": catalog::all().rules.len(), "standards": standards::all().len(), "vault": e.vault.in_system, "os": std::env::consts::OS }),
         "news" => {
@@ -37,7 +37,7 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "state" => {
             let (targets, scans, sets, open, recent) = { let s = e.store(); (s.targets()?, s.scans()?, vulndb::sets(&s)?, s.project(), project::recent(&s)?) };
             let running: Vec<Value> = e.jobs().values().map(|j| j.progress()).collect();
-            json!({ "project": open, "recent": recent, "targets": targets, "scans": scans, "running": running, "sets": sets, "samples": crate::samples::list(), "live": live::state(e), "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
+            json!({ "project": open, "aside": project::is_aside(e), "recent": recent, "targets": targets, "scans": scans, "running": running, "sets": sets, "samples": crate::samples::list(), "live": live::state(e), "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
         }
 
         "projectPlace" => json!(project::propose(e, text(a, "name"))?),
@@ -49,6 +49,9 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "projectRestore" => project::restore(e, number(a, "at")?)?,
         "projectRevert" => project::revert(e)?,
         "projectTrust" => project::trust(e)?,
+        // The tutorial shows an example in place of the open project.
+        "projectAside" => project::aside(e)?,
+        "projectBack" => project::back(e)?,
         "projectForget" => { project::forget(e, text(a, "file"))?; json!(true) }
 
         "saveTarget" => {
@@ -162,6 +165,7 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
                 s.judge(id, &status, if a["keepNote"] == true { &f.note } else { &note })?;
             }
             drop(s);
+            crate::resultdb::judged(e, &before.iter().filter_map(|b| b["id"].as_i64()).collect::<Vec<_>>());
             changed(e, "scans");
             json!({ "before": before })
         }
@@ -196,9 +200,9 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         }
 
         "saveSettings" => {
-            // Connections have their own method: a changed address must not take the old key along.
+            // Connections and the results database have their own methods: a changed address must not take the old key along.
             let mut p = a["settings"].clone();
-            if let Some(o) = p.as_object_mut() { o.remove("aiProviders"); }
+            if let Some(o) = p.as_object_mut() { o.remove("aiProviders"); o.remove("resultsDb"); }
             e.change_settings(&p)?
         }
         "setKey" => {
@@ -244,6 +248,7 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "aiWeigh" => ai::weigh(e, number(a, "id")?)?,
         "aiSummary" => {
             let t = ai::summary(e, number(a, "scan")?)?;
+            crate::resultdb::keep(e, number(a, "scan")?);
             changed(e, "scans");
             json!(t)
         }
@@ -289,6 +294,7 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             files.sort_by_key(|n| n.to_lowercase());
             json!({ "path": at, "up": p.parent().map(|u| u.to_string_lossy().into_owned()).unwrap_or_default(), "folders": l, "files": files })
         }
+        m if m.starts_with("resultsDb") => crate::resultdb::call(e, m, a)?,
         other => return err("method", other),
     })
 }

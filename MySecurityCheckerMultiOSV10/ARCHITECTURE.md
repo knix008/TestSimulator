@@ -22,7 +22,7 @@ The page asks for everything by name through one call. `crates/seccore/src/api.r
 |---|---|
 | `engine.rs` | The running engine: store, vault, news for the page, scans under way, the clock for automatic checks |
 | `api.rs` | Every call of the page, by name |
-| `project.rs` | Projects: new, open, save, earlier versions, going back; what may be read from a file made elsewhere |
+| `project.rs` | Projects: new, open, save, earlier versions, going back; putting the open one aside during the tutorial and bringing it back, also after a sudden end; what may be read from a file made elsewhere |
 | `scan/mod.rs` | One job per scan: progress, stopping, notes on what was not covered; checks a target before it is saved |
 | `scan/host.rs`, `unix.rs`, `windows_more.rs`, `webserver.rs`, `dbconf.rs` | This computer (Windows, macOS, Linux), and the settings of its web servers and databases. Read only |
 | `scan/network.rs`, `probes.rs`, `probes_more.rs`, `tls.rs` | Devices, open ports, what answers, and its encryption. No probe changes anything or guesses a password |
@@ -90,6 +90,7 @@ Plain ES modules, loaded as they are.
 | `print.js`, `printpage.js`, `ui/printwindow.js` | Print jobs and the print window |
 | `codewindow.js`, `ui/codeeditor.js`, `ui/highlight.js` | The code of a finding in a window of its own, one for each file: a text field over coloured lines. The engine (`code.rs`) reads and writes the file, inside the checked folder only |
 | `ui/columns.js` | The heads of every list: sorting, widths, fitting, their menu. Kept in the settings under `lists` |
+| `ui/tutorial.js` | The tutorial inside the program: its steps, the card and the frame. It works on an example while the open project is put aside; dialogs open in the page meanwhile (`inPage` in `ui/winbridge.js`) |
 | `ui/textfind.js`, `ui/textmenu.js`, `contextmenus.js` | Finding words in a panel, the menu of text fields, and the menu of every other place |
 | `ui/` | Dialogs, menus, start page, movements, themes |
 | `platform/` | Files and windows: Tauri or the browser |

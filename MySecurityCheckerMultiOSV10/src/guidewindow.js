@@ -20,8 +20,8 @@ const appIconUrl = 'assets/icon-256.png';
 
 /** Which text: the user's guide or the tutorial (each has a window of its own). */
 const kind = (window.__MYSECCHECK_GUIDE__ ?? new URLSearchParams(location.search).get('guide')) === 'tutorial' ? 'tutorial' : 'guide';
-const glyph = kind === 'tutorial' ? 'play' : 'userGuide';
-const titleText = () => (kind === 'tutorial' ? L('따라 하기', 'Tutorial') : t('action.userGuide'));
+const glyph = kind === 'tutorial' ? 'tutorialDoc' : 'userGuide';
+const titleText = () => (kind === 'tutorial' ? L('따라 하기', 'Step by step') : t('action.userGuide'));
 
 const root = document.querySelector('#app');
 const desktop = native.desktop;
