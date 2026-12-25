@@ -71,4 +71,10 @@ Ollama runs on your own computer and nothing leaves it. With any other service y
 
 ## Before you rely on a number
 
-Structure, energy, loads and exit distances are simplified calculations for early design. Have an engineer check anything that will be built.
+The **Problems** tab in the lower panel lists everything the checks and analyses find. An empty list means that nothing was found, not that a building is approved.
+
+- **Structure** is a 3D finite element analysis after the Korean standards KDS 41 and KDS 14. Floors are rigid in their plane and materials stay elastic, with reduced stiffness for cracked concrete. Enter the soil from your site report; until then it is assumed.
+- Timber members and steel decks are not checked for strength. They are listed as not checked.
+- **Energy** follows every room through 8,760 hours. Load an EPW file of your place for measured weather; without one the hours are made from its climate.
+
+Have a licensed engineer confirm anything that will be built.

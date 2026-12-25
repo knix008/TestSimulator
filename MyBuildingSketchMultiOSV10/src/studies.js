@@ -3,7 +3,7 @@ import { ask } from './engine.js';
 import { L, nameOf, problem } from './i18n.js';
 import { areaUses } from './edit.js';
 import { icon } from './icons.js';
-import { esc, $, button, dialog, say } from './ui.js';
+import { esc, $, button, dialog, pickFile, say } from './ui.js';
 
 const n = (v, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
 const MONTHS = () => Array.from({ length: 12 }, (_, i) => L(`${i + 1}월`, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i]));
@@ -11,37 +11,64 @@ const MONTHS = () => Array.from({ length: 12 }, (_, i) => L(`${i + 1}월`, ['Jan
 /** One hue from light to dark for a share of 0…1, the warning colour above it. */
 const heat = (r) => (r > 1 ? '#d2463c' : ['#cfe3fa', '#a6cbf3', '#78afeb', '#4a90df', '#2a72c4'][Math.min(4, Math.floor(r * 5))]);
 
+/** A field that writes to the project. What the place gives stands in it, pale, until something is typed. */
+const field = (app, k, label, plain, { step = 0.1, options } = {}) => {
+  const v = app.state.info[k];
+  return `<label class="field"><span>${label}</span>${options ? `<select data-energy="${k}">${options.map(([o, t]) => `<option value="${o}" ${String(v ?? plain) === String(o) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : `<input type="number" step="${step}" data-energy="${k}" value="${v ?? ''}" placeholder="${plain}">`}</label>`;
+};
+const places = (app) => `<label class="field"><span>${L('위치', 'Place')}</span><select data-energy="place">${app.lib.places.map((p) => `<option value="${p.id}" ${p.id === (app.state.info.place ?? 'seoul') ? 'selected' : ''}>${esc(nameOf(p))}</option>`).join('')}</select></label>`;
+const facts = (head, rows) => `<div class="facts"><table><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr${r.find ? ` data-find="${r.find}"` : ''}>${r.map((c, i) => `<td class="${i ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+/** What to say where a result is not there yet, or no longer true. */
+function state(app, part, none) {
+  const p = app.review.parts[part];
+  if (app.review.now.has(part)) return L('해석하고 있습니다…', 'Solving…');
+  if (p?.error ?? p?.why) return problem(p.error ?? p.why);
+  if (p?.old) return L('건물이 바뀌어 다시 해석해야 합니다.', 'The building has changed: solve it again.');
+  return p || none === undefined ? '' : none;
+}
+const BY = { bend: ['휨', 'bending'], shear: ['전단', 'shear'], axial: ['축력', 'axial'], combined: ['축력과 휨', 'axial and bending'], buckle: ['좌굴', 'buckling'], punch: ['뚫림', 'punching'], ground: ['지반', 'ground'], lifts: ['들림', 'uplift'] };
+
 export function analysisPanel(app) {
   const r = app.analysis;
-  const head = `<div class="study"><label class="field"><span>${L('적재 하중(kN/m²)', 'Live load (kN/m²)')}</span><input type="number" step="0.5" min="0" data-live value="${app.live ?? 2.5}"></label><button type="button" class="btn primary" data-act="solve">${icon('analysis')}<span>${L('해석하기', 'Solve')}</span></button>${button('combos', 'combos', L('하중 조합…', 'Load combinations…'))}`;
-  if (!r) return `${head}</div><p class="empty">${L('기둥, 보, 가새를 선재로 바꾸고 바닥 하중을 가까운 보에 실어 풉니다. 초기 검토용이며 구조 계산서를 대신하지 않습니다.', 'Columns, beams and braces become lines, floors load the nearest beams. For early checks; it does not replace a structural engineer’s calculation.')}</p>`;
-  const worst = [...r.forces].sort((a, b) => b.ratio - a.ratio);
-  const over = worst.filter((f) => f.ratio > 1).length;
-  const els = new Map(ask('get', { ids: worst.slice(0, 200).map((f) => f.id) }).map((g) => [g.elem.id, g.elem]));
-  const lost = r.lost > r.load * 0.02 ? ` · ${L(`보에 실리지 못한 하중 ${n(r.lost)} kN`, `${n(r.lost)} kN found no beam`)}` : '';
-  return `${head}<button type="button" class="btn ${app.tint ? 'on' : ''}" data-act="tint">${icon('colours')}<span>${L('3D에 색으로', 'Colour in 3D')}</span></button><span class="legend">${[0.1, 0.3, 0.5, 0.7, 0.9, 1.1].map((v, i) => `<span><i style="background:${heat(v)}"></i>${['< 0.2', '0.4', '0.6', '0.8', '≤ 1', L('초과', 'over')][i]}</span>`).join('')}</span></div><p class="sum"><b>${n(r.load)} kN</b> ${L('하중', 'load')} · <b>${n(r.reaction)} kN</b> ${L('반력', 'reactions')} · ${L('받침', 'supports')} ${r.supports} · ${L('수평 변위', 'sway')} ${n(r.sway, 1)} mm${lost}${r.combos?.length ? ` · ${r.combos.map(([c, v]) => `${esc(c)} <b>${n(v, 2)}</b>`).join(' · ')}` : ''} · <span class="${over ? 'bad' : 'good'}">${over ? L(`허용 응력을 넘는 부재 ${over}개`, `${over} over the allowed stress`) : L('모든 부재가 허용 응력 안입니다', 'All within the allowed stress')}</span></p><table><thead><tr>${[L('부재', 'Element'), L('축력(kN)', 'Axial (kN)'), L('전단(kN)', 'Shear (kN)'), L('모멘트(kNm)', 'Moment (kNm)'), L('응력(N/mm²)', 'Stress (N/mm²)'), L('비율', 'Ratio'), L('처짐(mm)', 'Sag (mm)'), L('불리한 조합', 'Governing')].map((t, i) => `<th class="${i && i < 7 ? 'n' : ''}">${t}</th>`).join('')}</tr></thead><tbody>${worst.slice(0, 200).map((f) => `<tr data-find="${f.id}"><td><i class="dot" style="background:${heat(f.ratio)}"></i>${esc(nameOf(app.lib.categories.find((c) => c.id === els.get(f.id)?.cat)))} #${f.id}</td><td class="n">${n(f.axial, 1)}</td><td class="n">${n(f.shear, 1)}</td><td class="n">${n(f.moment, 1)}</td><td class="n">${n(f.stress, 1)}</td><td class="n">${n(f.ratio, 2)}</td><td class="n">${n(f.sag, 1)}</td><td>${esc(f.combo ?? '')}</td></tr>`).join('')}</tbody></table>`;
+  const b = ask('basis');
+  const ground = [L('S1 암반', 'S1 rock'), L('S2 얕고 단단', 'S2 shallow, stiff'), L('S3 얕고 연약', 'S3 shallow, soft'), L('S4 깊고 단단', 'S4 deep, stiff'), L('S5 깊고 연약', 'S5 deep, soft')].map((t, i) => [i + 1, t]);
+  const left = `<div class="inputs">${places(app)}${field(app, 'live', L('적재 하중(kN/m²)', 'Live load (kN/m²)'), b.live, { step: 0.5 })}${field(app, 'fc', L('콘크리트 fck', 'Concrete fck'), b.fc, { step: 3 })}${field(app, 'fy', L('철근 fy', 'Bars fy'), b.fy, { step: 100 })}${field(app, 'fs', L('강재 Fy', 'Steel Fy'), b.fs, { step: 10 })}${field(app, 'soil', L('지내력(kN/m²)', 'Ground bears (kN/m²)'), b.soil, { step: 50 })}${field(app, 'windSpeed', L('기본 풍속(m/s)', 'Wind speed (m/s)'), b.wind, { step: 1 })}${field(app, 'windOpen', L('주변', 'Around'), false, { options: [['false', L('시가지', 'Town')], ['true', L('트인 곳', 'Open country')]] })}${field(app, 'quakeS', L('지반 가속도(g)', 'Ground motion (g)'), b.quake, { step: 0.01 })}${field(app, 'quakeGround', L('지반 종류', 'Ground class'), 4, { options: ground })}${field(app, 'quakeR', L('반응 수정 계수', 'Response factor'), r ? n(r.r, 1) : 0, { step: 0.5 })}${field(app, 'importance', L('중요도 계수', 'Importance'), b.importance)}${field(app, 'snow', L('지상 적설(kN/m²)', 'Snow (kN/m²)'), b.snow)}</div>`;
+  const over = r ? r.forces.filter((f) => f.ratio > 1.005).length : 0;
+  const now = state(app, 'structure', L('기둥, 보, 가새, 트러스, 벽, 바닥, 기초를 하나의 입체 유한요소 모델로 풉니다. 고정·적재·적설·바람과 지진(응답 스펙트럼)을 모두 조합해 부재마다 강도와 처짐을 검토합니다.', 'Columns, beams, braces, trusses, walls, slabs and footings are solved as one finite element model in space. Dead, live, snow, wind and earthquake (response spectrum) are combined, and every member is checked for strength and sag.'));
+  const head = `<div class="study"><button type="button" class="btn primary" data-act="solve">${icon('analysis')}<span>${L('해석하기', 'Solve')}</span></button>${button('combos', 'combos', L('하중 조합…', 'Load combinations…'))}${button('strengthen', 'autosize', L('부재 크기 정하기', 'Size the members'), { off: Boolean(app.review.sizing) })}${r ? `<button type="button" class="btn ${app.tint ? 'on' : ''}" data-act="tint">${icon('colours')}<span>${L('3D에 색으로', 'Colour in 3D')}</span></button><span class="legend">${[0.1, 0.3, 0.5, 0.7, 0.9, 1.1].map((v, i) => `<span><i style="background:${heat(v)}"></i>${['< 0.2', '0.4', '0.6', '0.8', '≤ 1', L('초과', 'over')][i]}</span>`).join('')}</span>` : ''}<span class="count" role="status">${esc(r || app.review.now.has('structure') ? state(app, 'structure') : '')}</span></div>`;
+  if (!r) return `${head}<div class="energy">${left}<p class="empty">${esc(now)}</p></div>`;
+  const worst = [...r.forces].sort((x, y) => y.ratio - x.ratio);
+  const els = new Map(ask('get', { ids: worst.slice(0, 300).map((f) => f.id) }).map((g) => [g.elem.id, g.elem]));
+  const level = new Map(app.state.levels.map((l) => [l.id, l.name]));
+  const sum = `<p class="sum">${L('고정', 'Dead')} <b>${n(r.dead)} kN</b> · ${L('적재', 'Live')} <b>${n(r.live)} kN</b> · ${L('반력', 'Reactions')} <b>${n(r.reaction)} kN</b> · ${L('바람 밑면 전단', 'Wind at the foot')} <b>${n(r.wind[0])} / ${n(r.wind[1])} kN</b> · ${L('지진 밑면 전단', 'Earthquake at the foot')} <b>${n(r.quake[0])} / ${n(r.quake[1])} kN</b> (S<sub>DS</sub> ${n(r.sds, 2)}, S<sub>D1</sub> ${n(r.sd1, 2)}, R ${n(r.r, 1)}) · ${L('바람에 옆으로', 'Sway in wind')} ${n(r.sway, 1)} mm · <span class="${over ? 'bad' : 'good'}">${over ? L(`강도가 모자란 부재 ${over}개`, `${over} members are too weak`) : L('모든 부재가 견딥니다', 'Every member holds')}</span></p><p class="sum">${L(`막대 ${n(r.bars)}개, 벽 요소 ${n(r.panels)}개, 절점 ${n(r.nodes)}개, 미지수 ${n(r.unknowns)}개를 풀었습니다.`, `Solved ${n(r.bars)} bars, ${n(r.panels)} wall elements, ${n(r.nodes)} nodes, ${n(r.unknowns)} unknowns.`)}</p>`;
+  const storeys = facts([L('층', 'Storey'), L('바람 변위', 'Wind drift'), L('지진 변위', 'Quake drift'), L('지진 전단(kN)', 'Quake shear (kN)')], [...r.storeys].reverse().map((s) => [esc(s.name), s.wind > 0 ? `H/${n(1 / s.wind)}` : '–', `${n(s.quake * 100, 2)}%`, n(s.shear)]));
+  const modes = facts([L('진동 모드', 'Mode'), L('주기(초)', 'Period (s)'), L('질량 X', 'Mass X'), L('질량 Y', 'Mass Y')], r.modes.slice(0, 12).map((m, i) => [i + 1, n(m.period, 2), `${n(m.x * 100)}%`, `${n(m.y * 100)}%`]));
+  const combos = facts([L('하중 조합', 'Combination'), L('가장 높은 비율', 'Highest use')], r.combos.map(([c, v]) => [esc(c), n(v, 2)]));
+  const rows = worst.slice(0, 300).filter((f) => els.has(f.id)).map((f) => { const e = els.get(f.id); return `<tr data-find="${f.id}"><td><i class="dot" style="background:${heat(f.ratio)}"></i>${esc(nameOf(app.lib.categories.find((c) => c.id === e.cat)))} #${f.id}</td><td>${esc(level.get(e.level) ?? '')}</td><td class="n">${n(f.axial, 1)}</td><td class="n">${n(f.shear, 1)}</td><td class="n">${n(f.moment, 1)}</td><td class="n">${n(f.ratio, 2)}</td><td>${esc(BY[f.by] ? L(...BY[f.by]) : f.by)}</td><td>${esc(f.combo)}</td><td class="n">${f.limit ? `${n(f.sag, 1)} / ${n(f.limit, 1)}` : '–'}</td><td>${esc(f.bars)}</td></tr>`; }).join('');
+  return `${head}${sum}<div class="energy">${left}${storeys}${modes}${combos}</div><table class="forces"><thead><tr>${[[L('부재', 'Element')], [L('레벨', 'Level')], [L('축력(kN)', 'Axial (kN)'), 1], [L('전단(kN)', 'Shear (kN)'), 1], [L('모멘트(kNm)', 'Moment (kNm)'), 1], [L('비율', 'Ratio'), 1], [L('지배', 'Ruled by')], [L('불리한 조합', 'Governing')], [L('처짐/한도(mm)', 'Sag / limit (mm)'), 1], [L('필요한 철근', 'Bars needed')]].map(([t, num]) => `<th class="${num ? 'n' : ''}">${t}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${worst.length > 300 ? `<p class="empty">${L(`비율이 높은 300개를 보였습니다. 모두 ${n(worst.length)}개입니다.`, `The 300 with the highest use of ${n(worst.length)}.`)}</p>` : ''}<p class="empty">${L('KDS 41 의 하중과 강도 기준으로 셈합니다. 바닥은 옆 방향으로 단단하다고 보고, 지반은 조사하지 않은 값입니다. 실제 설계와 허가에는 구조기술사의 확인이 필요합니다.', 'Loads and strengths follow KDS 41. Floors are taken as stiff in their plane, and the ground as it is assumed here. A real design needs the check of a licensed structural engineer.')}</p>`;
 }
-export function solve(app) {
-  app.live = Number($('[data-live]')?.value ?? 2.5);
-  say(L('해석하고 있습니다…', 'Solving…'));
-  setTimeout(() => {
-    try { app.analysis = ask('envelope', { live: app.live }); say(L('해석을 마쳤습니다.', 'Solved.')); } catch (e) { app.analysis = null; app.fail(e); }
-    app.lower();
-  }, 30);
-}
+export function solve(app) { app.review.run(['structure']); }
+const colours = (app) => Object.fromEntries(app.analysis.forces.map((f) => [f.id, heat(f.ratio)]));
 export function tint(app) {
-  app.tint = app.tint ? null : Object.fromEntries(app.analysis.forces.map((f) => [f.id, heat(f.ratio)]));
+  app.tinted = !app.tint;
+  app.tint = app.tinted ? colours(app) : null;
   app.lower();
   app.show(app.view === 'plan' ? 'split' : app.view);
   app.model3dIfShown();
 }
+/** New results while the colours are on. */
+export function recolour(app) { app.tint = colours(app); app.model3dIfShown(); }
 
+export async function weather(app) {
+  const f = await pickFile('.epw');
+  if (f && app.do(() => { ask('weatherIn', { text: f.text }); return true; })) say(L(`${f.name}의 날씨로 다시 셈합니다.`, `Worked out again with the weather of ${f.name}.`));
+}
 export function energyPanel(app) {
-  const i = app.state.info;
-  const input = (k, label, plain, step = 0.1) => `<label class="field"><span>${label}</span><input type="number" step="${step}" data-energy="${k}" value="${i[k] ?? plain}"></label>`;
-  const left = `<div class="inputs"><label class="field"><span>${L('위치', 'Place')}</span><select data-energy="place">${app.lib.places.map((p) => `<option value="${p.id}" ${p.id === (i.place ?? 'seoul') ? 'selected' : ''}>${esc(nameOf(p))}</option>`).join('')}</select></label>${input('north', L('북쪽 회전(°)', 'North turned (°)'), 0, 5)}${input('windowU', L('창 열관류율', 'Window U-value'), 1.4)}${input('windowG', L('창 일사 투과', 'Window g-value'), 0.45, 0.05)}${input('airChange', L('환기(회/h)', 'Air changes per h'), 0.5)}${input('heatTo', L('난방 온도', 'Heated to (°C)'), 20, 1)}${input('coolTo', L('냉방 온도', 'Cooled to (°C)'), 26, 1)}</div>`;
-  let r;
-  try { r = ask('energy'); } catch { return `<div class="energy">${left}<p class="empty">${L('바닥이 있어야 계산할 수 있습니다.', 'It takes a floor to work this out.')}</p></div>`; }
+  const r = app.energy;
+  const left = `<div class="inputs">${places(app)}${field(app, 'north', L('북쪽 회전(°)', 'North turned (°)'), 0, { step: 5 })}${field(app, 'windowU', L('창 열관류율', 'Window U-value'), 1.4)}${field(app, 'windowG', L('창 일사 투과', 'Window g-value'), 0.45, { step: 0.05 })}${field(app, 'blind', L('블라인드 투과', 'Through blinds'), 0.6, { step: 0.05 })}${field(app, 'airChange', L('틈새 바람(회/h)', 'Leakage (1/h)'), 0.3)}${field(app, 'recover', L('환기 열 회수(%)', 'Heat recovery (%)'), 75, { step: 5 })}${field(app, 'lightPower', L('조명(W/m²)', 'Lighting (W/m²)'), 6, { step: 0.5 })}${field(app, 'heatTo', L('난방 온도', 'Heated to (°C)'), 20, { step: 1 })}${field(app, 'coolTo', L('냉방 온도', 'Cooled to (°C)'), 26, { step: 1 })}</div>`;
+  const w = r?.weather;
+  const head = `<div class="study">${button('epw', 'open', L('날씨 파일(EPW)…', 'Weather file (EPW)…'))}${w?.measured ? button('climate', 'reset', L('지역 기후로', 'Climate of the place')) : ''}${button('insulate', 'layers', L('단열 맞추기', 'Fit the insulation'))}${w ? `<span class="count">${esc(L(w.ko, w.en))} · ${w.measured ? L('측정한 날씨', 'measured weather') : L('기후 평균에서 만든 8,760시간', '8,760 hours made from climate means')} · ${L('평균', 'mean')} ${n(w.mean, 1)}°C (${n(w.low, 1)} … ${n(w.high, 1)}) · ${L('일사', 'sun')} ${n(w.sun)} kWh/m²</span>` : ''}<span class="count" role="status">${esc(r || app.review.now.has('energy') ? state(app, 'energy') : '')}</span></div>`;
+  if (!r) return `${head}<div class="energy">${left}<p class="empty">${esc(state(app, 'energy') || L('바닥이 있어야 계산할 수 있습니다.', 'It takes a floor to work this out.'))}</p></div>`;
   const max = Math.max(...r.heating, ...r.cooling, 1);
   const step = [1, 2, 5].flatMap((s) => [0, 1, 2, 3, 4, 5, 6].map((e) => s * 10 ** e)).sort((a, b) => a - b).find((s) => max / s <= 4) ?? max;
   const top = Math.ceil(max / step) * step;
@@ -54,7 +81,14 @@ export function energyPanel(app) {
   const m = MONTHS();
   const chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${L('달마다의 냉난방 에너지', 'Energy for heating and cooling by month')}">${Array.from({ length: Math.round(top / step) + 1 }, (_, k) => `<path class="gridline" d="M${X} ${y(k * step)}H${W - 6}"/><text x="${X - 6}" y="${y(k * step) + 4}" text-anchor="end">${n(k * step)}</text>`).join('')}${m.map((t, k) => { const x = X + slot * k + (slot - 2 * bw - 2) / 2; return `${bar(x, r.heating[k], 'heat', `${t} ${L('난방', 'heating')} ${n(r.heating[k])} kWh`)}${bar(x + bw + 2, r.cooling[k], 'cool', `${t} ${L('냉방', 'cooling')} ${n(r.cooling[k])} kWh`)}<text x="${X + slot * (k + 0.5)}" y="${Y + 16}" text-anchor="middle">${t}</text>`; }).join('')}</svg>`;
   const total = (a) => a.reduce((p, v) => p + v, 0);
-  return `<div class="energy">${left}<div class="figure"><div class="figure-head"><b>${n(r.each)} kWh/m²·${L('년', 'year')}</b><span class="legend"><span><i class="heat"></i>${L('난방', 'Heating')} ${n(total(r.heating))} kWh</span><span><i class="cool"></i>${L('냉방', 'Cooling')} ${n(total(r.cooling))} kWh</span><span>${L('조명', 'Lighting')} ${n(r.light)} kWh</span></span></div>${chart}</div><div class="facts"><table><thead><tr><th>${L('열이 빠지는 곳', 'Where heat goes')}</th><th class="n">W/K</th></tr></thead><tbody>${[['벽', 'Walls'], ['창·문', 'Windows and doors'], ['지붕', 'Roof'], ['지면', 'Ground'], ['환기', 'Air']].map((t, k) => `<tr><td>${L(...t)}</td><td class="n">${n(r.losses[k])}</td></tr>`).join('')}</tbody></table></div><div class="facts"><table><thead><tr><th>${L('달 (kWh)', 'Month (kWh)')}</th><th class="n">${L('난방', 'Heating')}</th><th class="n">${L('냉방', 'Cooling')}</th></tr></thead><tbody>${m.map((t, k) => `<tr><td>${t}</td><td class="n">${n(r.heating[k])}</td><td class="n">${n(r.cooling[k])}</td></tr>`).join('')}</tbody></table></div></div><p class="empty">${L('오래된 평균 기후를 어림한 값으로 셈합니다. 설계안을 견주는 데 쓰고, 인증에는 전문 도구를 쓰세요.', 'Reckoned with rounded long-term climate means. Good for comparing designs; use a certified tool for permits.')}</p>`;
+  const f = r.flow;
+  const flow = facts([L('한 해 실에 드나든 열', 'Heat into the rooms in a year'), 'kWh'], [['sun', '햇빛', 'Sun'], ['people', '사람', 'People'], ['lights', '조명', 'Lights'], ['gear', '기기', 'Machines'], ['heating', '난방', 'Heating'], ['cooling', '냉방', 'Cooling'], ['walls', '벽', 'Walls'], ['windows', '창·문', 'Windows and doors'], ['roof', '지붕', 'Roof'], ['ground', '지면', 'Ground'], ['air', '환기·틈새', 'Fresh air and leaks']].map(([k, a, b]) => [L(a, b), n(f[k])]));
+  const months = facts([L('달 (kWh)', 'Month (kWh)'), L('난방', 'Heating'), L('냉방', 'Cooling')], m.map((t, k) => [t, n(r.heating[k]), n(r.cooling[k])]));
+  const losses = facts([L('열이 빠지는 곳', 'Where heat goes'), 'W/K'], [['벽', 'Walls'], ['창·문', 'Windows and doors'], ['지붕', 'Roof'], ['지면', 'Ground'], ['환기', 'Air']].map((t, k) => [L(...t), n(r.losses[k])]));
+  const level = new Map(app.state.levels.map((l) => [l.id, l.name]));
+  const zones = [...r.zones].sort((a, b) => b.heat + b.cool - a.heat - a.cool).slice(0, 300);
+  const rooms = `<table class="forces"><thead><tr>${[L('실', 'Room'), L('레벨', 'Level'), L('면적(m²)', 'Area (m²)'), L('난방(kWh)', 'Heating (kWh)'), L('냉방(kWh)', 'Cooling (kWh)'), L('최대 난방(W)', 'Peak heating (W)'), L('최대 냉방(W)', 'Peak cooling (W)'), L('실온(°C)', 'Room at (°C)'), L('더운 시간', 'Hours too warm'), L('추운 시간', 'Hours too cold')].map((t, i) => `<th class="${i > 1 ? 'n' : ''}">${t}</th>`).join('')}</tr></thead><tbody>${zones.map((z) => `<tr ${z.id ? `data-find="${z.id}"` : ''}><td>${esc(z.name || L('실이 없는 곳', 'Outside of rooms'))}</td><td>${esc(level.get(z.level) ?? '')}</td><td class="n">${n(z.area, 1)}</td><td class="n">${n(z.heat)}</td><td class="n">${n(z.cool)}</td><td class="n">${n(z.heat_peak)}</td><td class="n">${n(z.cool_peak)}</td><td class="n">${n(z.low, 1)} … ${n(z.high, 1)}</td><td class="n">${n(z.hot)}</td><td class="n">${n(z.cold)}</td></tr>`).join('')}</tbody></table>`;
+  return `${head}<div class="energy">${left}<div class="figure"><div class="figure-head"><b>${n(r.each)} kWh/m²·${L('년', 'year')}</b><span class="legend"><span><i class="heat"></i>${L('난방', 'Heating')} ${n(total(r.heating))} kWh</span><span><i class="cool"></i>${L('냉방', 'Cooling')} ${n(total(r.cooling))} kWh</span><span>${L('조명', 'Lighting')} ${n(r.light)} kWh</span></span></div>${chart}</div>${flow}${losses}${months}</div>${rooms}<p class="empty">${L('방마다 한 해 8,760시간의 열을 30분 간격으로 풉니다. 벽과 바닥에 쌓이는 열, 그늘, 사람과 기기, 환기와 습기를 셈에 넣었습니다. 냉난방 기기의 효율은 넣지 않은, 실이 필요로 하는 열입니다.', 'The heat of every room is solved for the 8,760 hours of a year in half-hour steps, with what walls and floors store, shadows, people and machines, fresh air and moisture. It is the heat that the rooms need, before the efficiency of any plant.')}</p>`;
 }
 
 // ───────────── floating panels

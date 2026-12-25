@@ -36,7 +36,7 @@ const turn = async (by, steps = 70) => {
   }
 };
 const acts = {
-  house: async () => { near(4500, 3400, 0.065); },
+  house: async () => { app.keep({ bottom: false }); app.lower(); app.arrange(); await frames(); near(4500, 3400, 0.065); },
   turn: () => turn(1.1), back: () => turn(-0.9), far: () => turn(1.6, 90),
   thin: async () => { app.types.wall = 'w-part'; app.tools(); },
   hip: async () => { app.types.roof = 'r-hip'; app.tools(); },
@@ -47,6 +47,8 @@ const acts = {
   tower: async () => { app.saved = true; await app.sample('26'); app.show('3d'); app.v3.look(); await pause(300); },
   day: async () => { for (let h = 8; h <= 17; h += 0.25) { value('[data-hour]', h); await frames(); await pause(40); } },
   walk: async () => { const press = (type) => document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW', key: 'w', bubbles: true })); press('keydown'); await pause(3500); press('keyup'); },
+  checked: async () => { for (let i = 0; i < 400 && (app.review.busy || !app.review.parts.structure); i++) await pause(100); },
+  studied: async () => { for (let i = 0; i < 400 && !app.energy; i++) await pause(100); },
   sheet: async () => { const v = app.state.views.filter((x) => x.kind === 'sheet'); app.run(`saved-${v[0].id}`); await pause(300); },
   shut: async () => { $1('.dialog [data-x]')?.click(); await pause(100); },
   plan: async () => { app.selected.clear(); app.show('plan'); near(4500, 3400, 0.055); app.rightPanel(); },
@@ -73,8 +75,9 @@ const steps = () => [
   [CHANGE, T('너비를 바꾸면 평면과 3D가 함께 바뀝니다.', 'Change the width, and the plan and 3D change together.'), [['type', '#right [data-key=width]', '2600'], ['key', 'Enter'], ['hold', 900]]],
   [PAPER, T('‘자동 치수’와 ‘모두 태그’가 도면에 치수와 이름표를 붙입니다.', 'Dimension all and Tag all write the dimensions and tags.'), [['run', 'plan'], ['click', '[data-act=tools-note]'], ['click', '[data-act=autodim]'], ['click', '[data-act=tagall]'], ['click', T('menu:문', 'menu:Doors')]]],
   [PAPER, T('‘시트 자동 구성’은 평면, 입면, 일람표를 도면 틀에 놓습니다.', 'Make a sheet set lays plans, elevations and schedules out on sheets.'), [['click', '[data-act=tools-sheet]'], ['click', '[data-act=sheetset]'], ['hold', 700], ['run', 'sheet'], ['hold', 1800], ['run', 'shut']]],
-  [PAPER, T('일람표는 모델에서 바로 셉니다. 벽을 옮기면 숫자도 바뀝니다.', 'Schedules are counted from the model. Move a wall and the numbers follow.'), [['click', '[data-act=panel-bottom]'], ['show', '#lower']]],
-  [STUDY, T('구조, 설비, 에너지도 같은 모델로 검토합니다. 달마다 드는 에너지가 바로 나옵니다.', 'Structure, services and energy use the same model. Here is the energy of each month.'), [['click', '#lower [data-act=energy]'], ['show', '#lower']]],
+  [PAPER, T('일람표는 모델에서 바로 셉니다. 벽을 옮기면 숫자도 바뀝니다.', 'Schedules are counted from the model. Move a wall and the numbers follow.'), [['click', '[data-act=panel-bottom]'], ['click', '#lower [data-act=schedule]'], ['show', '#lower']]],
+  [STUDY, T('‘문제’는 모델, 구조, 에너지, 설비, 피난에서 찾은 문제를 모두 모읍니다. 줄을 펼쳐 누르면 그 부재로 갑니다.', 'Problems gathers what is wrong with the model, the structure, the energy, the services and the ways out. Open a line and click to go there.'), [['click', '#lower [data-act=check]'], ['run', 'checked'], ['click', '#lower [data-group]'], ['show', '#lower']]],
+  [STUDY, T('에너지는 한 해 8,760시간을 실마다 풉니다. 달마다 난방과 냉방에 드는 에너지입니다.', 'Energy is worked out for every room and each of the 8,760 hours of a year. This is heating and cooling by month.'), [['click', '#lower [data-act=energy]'], ['run', 'studied'], ['show', '#lower']]],
   [AI, T('이제 말로 지어 봅시다. ‘AI로 설계’를 누르고 원하는 건물을 적습니다.', 'Now a building from words. Press Design with AI and describe it.'), [['run', 'folded'], ['run', 'fresh'], ['click', '[data-act=ai]'], ['type', '[data-wish]', T('지상 6층 지하 1층 유리 커튼월 업무 시설, 옥상 정원', 'A six-storey office with a glass curtain wall, one basement and a roof garden')]]],
   [AI, T('구조, 방, 가구, 설비까지 갖춘 건물이 생깁니다. 어디든 고칠 수 있습니다.', 'It comes with structure, rooms, furniture and services, and every part can be changed.'), [['click', '[data-dialog=design] [data-b=go]'], ['gone', '[data-dialog=design]'], ['click', '[data-act=view-3d]'], ['hold', 600], ['run', 'turn']]],
   [AI, T('설정에 AI 모델을 여러 개 등록하고 위쪽 드롭다운에서 골라 씁니다. 연결하지 않아도 내장 규칙이 짓습니다.', 'Set up any number of AI models in Settings and choose one at the top. Without any, built-in rules do the work.'), [['run', 'models'], ['click', '[data-act=settings]'], ['click', '[data-dialog=settings] [data-tab=ai]'], ['hold', 1800], ['run', 'shut']]],

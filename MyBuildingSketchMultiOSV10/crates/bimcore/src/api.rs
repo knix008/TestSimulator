@@ -54,6 +54,7 @@ impl App {
                 "groups": assets::GROUPS.iter().map(|g| json!({"id": g.0, "ko": g.1, "en": g.2})).collect::<Vec<_>>(),
                 "assets": assets::ASSETS.iter().map(|a| json!({"id": a.id, "group": a.group, "ko": a.ko, "en": a.en, "size": a.size, "lift": a.lift})).collect::<Vec<_>>(),
                 "samples": samples::list().iter().map(|s| json!({"id": s.id, "file": s.file, "group": s.group, "ko": s.ko, "en": s.en, "wings": s.scheme.wings.len(), "storey": s.scheme.storey, "scheme": s.scheme.wings, "floors": s.scheme.wings.iter().map(|w| w.from + w.floors as i32).max()})).collect::<Vec<_>>(),
+                "rules": crate::review::RULES,
                 "places": energy::places(),
                 "sheets": sheet::SIZES,
                 "nodes": script::KINDS.iter().map(|k| json!({"id": k.0, "ko": k.1, "en": k.2, "inputs": k.3})).collect::<Vec<_>>(),
@@ -105,6 +106,25 @@ impl App {
             "of" => to(&self.s.doc.elems.values().filter(|e| e.cat == text("cat")).collect::<Vec<_>>())?,
             "add" => {
                 let mut e: Elem = serde_json::from_value(q["elem"].clone()).map_err(|e| e.to_string())?;
+                // What sits on a roof, a duct or a pipe finds it by its place.
+                if let (None, Some(p)) = (e.host, e.path.first().copied()) {
+                    let d = &self.s.doc;
+                    match category(&e.cat).map_or("", |c| c.3) {
+                        "roof" => {
+                            let r = crate::roofs::under(d, p).ok_or("it needs a roof")?;
+                            (e.host, e.level) = (Some(r), d.elems[&r].level);
+                        }
+                        "run" => {
+                            let on = d.text(&e, "on").to_string();
+                            let near = d.elems.values().filter(|r| r.cat == on && r.level == e.level && r.path.len() > 1).map(|r| (r, crate::runs::along(d, r, p))).min_by(|a, b| a.1 .1.total_cmp(&b.1 .1)).filter(|r| r.1 .1 < d.num(r.0, "width") / 2.0 + 400.0);
+                            let (r, (s, _)) = near.ok_or("it needs a duct or a pipe")?;
+                            e.host = Some(r.id);
+                            e.p.insert("at".into(), s.round().into());
+                            e.path.clear();
+                        }
+                        _ => {}
+                    }
+                }
                 self.fits(&e)?;
                 notes::anchor(&self.s.doc, &mut e);
                 if let Some(w) = e.host.filter(|_| e.cat != "note").and_then(|h| self.s.doc.elems.get(&h)).filter(|w| w.path.len() > 1 && matches!(w.cat.as_str(), "wall" | "curtain")) {
@@ -262,11 +282,14 @@ impl App {
                 f => return Err(format!("unknown format {f}")),
             },
             // ── working things out
-            "analysis" => {
-                let f = analysis::frame(&self.s.doc, q["live"].as_f64().unwrap_or(2.5).clamp(0.0, 100.0));
-                to(&analysis::solve(&f)?)?
-            }
+            "analysis" => to(&analysis::run(&self.s.doc, q["live"].as_f64().or_else(|| self.s.doc.info.get("live").and_then(Value::as_f64)).unwrap_or(2.5).clamp(0.0, 100.0))?)?,
             "energy" => to(&energy::year(&self.s.doc)?)?,
+            "weather" => crate::weather::about(&self.s.doc),
+            "weatherIn" => {
+                let f = match text("text") { "" => None, t => Some(std::sync::Arc::new(crate::weather::epw(t)?)) };
+                self.s.change(|d| { d.weather = f; Ok(()) })?;
+                Value::Null
+            }
             "sun" => {
                 let (up, az, way) = energy::towards(&self.s.doc, q["day"].as_f64().unwrap_or(172.0), q["hour"].as_f64().unwrap_or(12.0));
                 json!({ "up": up, "az": az, "way": way })
@@ -421,7 +444,9 @@ impl App {
                     "stl" => export::stl(d),
                     "obj" => export::obj(d).0.into_bytes(),
                     "mtl" => export::obj(d).1.into_bytes(),
-                    "dxf" => export::dxf(&sheet::drawing(d, &json!({"kind": "plan", "level": level}), &look(q))).into_bytes(),
+                    // The view on the screen, or a plan.
+                    "dxf" => export::dxf(&sheet::drawing(d, &if q["view"].is_object() { q["view"].clone() } else { json!({"kind": "plan", "level": level}) }, &look(q))).into_bytes(),
+                    "gbxml" => crate::gbxml::write(d)?.into_bytes(),
                     f => return Err(format!("unknown format {f}")),
                 }));
             }
@@ -458,6 +483,8 @@ impl App {
             return Err(format!("unknown type {}", e.ty));
         }
         match kind {
+            "roof" if !e.host.and_then(|h| d.elems.get(&h)).is_some_and(|r| r.cat == "roof") || e.path.is_empty() => Err("it needs a roof".into()),
+            "run" if !e.host.and_then(|h| d.elems.get(&h)).is_some_and(|r| crate::runs::is_run(&r.cat)) => Err("it needs a duct or a pipe".into()),
             "hosted" | "host" if !e.host.is_some_and(|h| d.elems.contains_key(&h)) => Err("it needs a wall".into()),
             "area" if e.cat == "form" && d.text(e, "form") == "sweep" && e.path.len() > 1 => Ok(()),
             "line" if e.path.len() < 2 || e.path[0].dist(e.path[1]) < 10.0 => Err("the line is too short".into()),
@@ -471,7 +498,7 @@ impl App {
     /// An element with everything the properties panel shows.
     fn describe(&self, e: &Elem) -> Value {
         let d = &self.s.doc;
-        const KEYS: &[&str] = &["width", "depth", "height", "sill", "at", "offset", "slope", "overhang", "peak", "tread", "riser", "rot", "panel", "row", "fin", "fall", "rise", "thick", "gap", "sashes", "leaves", "bulge", "dir", "fascia", "gutter", "bar", "tie", "cover", "count", "bolt", "rows", "end", "step", "base", "batter", "load", "flow", "phase", "gone", "off", "height2", "offset2", "scale", "turn", "dx", "dy", "top", "steps", "arc", "mullion", "flat", "edgeWidth", "fx", "fy", "fz", "ratio", "maxCoverage", "maxRatio"];
+        const KEYS: &[&str] = &["width", "depth", "height", "sill", "at", "offset", "slope", "overhang", "peak", "tread", "riser", "rot", "panel", "row", "fin", "fall", "rise", "thick", "gap", "sashes", "leaves", "bulge", "dir", "fascia", "gutter", "bar", "tie", "cover", "count", "bolt", "rows", "end", "step", "base", "batter", "load", "flow", "phase", "gone", "off", "height2", "offset2", "scale", "turn", "dx", "dy", "top", "steps", "arc", "mullion", "flat", "edgeWidth", "fx", "fy", "fz", "ratio", "maxCoverage", "maxRatio", "lean", "cut", "curb", "cols", "lap", "sheetWidth", "sheetLength", "insul", "lining", "length", "angle", "accessible", "first", "storeys", "loss", "module"];
         let mut p: BTreeMap<&str, f64> = KEYS.iter().filter(|k| d.val(e, k).is_some() || fallback(&e.cat, k) != 0.0).map(|k| (*k, d.num(e, k))).collect();
         if let (true, Some(a)) = (e.cat == "asset", assets::find(&e.ty)) {
             let s = build::asset_size(d, e, a);

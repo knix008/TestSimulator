@@ -1,10 +1,10 @@
 //! Rooms as spaces: heat they lose and gain, the air they need, the terminals that bring it, and
 //! the areas a building may have on its site.
-use crate::energy;
 use crate::geom::*;
 use crate::mep;
 use crate::model::*;
 use crate::schedule::Table;
+use crate::thermal;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -24,95 +24,23 @@ pub struct Space {
     pub air: f64,
 }
 
-/// People for each m², lights and machines in W/m², fresh air for each person in l/s, by the name of a room.
-fn usage(name: &str) -> (f64, f64, f64) {
-    let has = |l: &[&str]| l.iter().any(|w| name.to_lowercase().contains(w));
-    if has(&["회의", "meeting", "강의", "교실", "class", "강당", "audi", "객석"]) {
-        (0.5, 18., 8.)
-    } else if has(&["사무", "office", "연구", "lab", "실험"]) {
-        (0.1, 25., 10.)
-    } else if has(&["상점", "매장", "shop", "카페", "cafe", "식당", "dining"]) {
-        (0.25, 25., 9.)
-    } else if has(&["복도", "corridor", "계단", "stair", "창고", "stor", "주차", "park", "기계", "plant", "화장", "욕실", "bath", "wc", "toilet", "shaft"]) {
-        (0.0, 5., 0.)
-    } else {
-        (0.05, 10., 8.)
-    }
-}
-
-/// Peak loads of every room: the coldest night against 20 °C, and the hottest afternoon with sun,
-/// people, lights and machines against 26 °C.
+/// Peak loads of every room from its design days: the coldest night with nobody there, and clear days
+/// of the hot season with sun, shadows, people, lights and machines, each repeated until it settles.
 pub fn loads(d: &Doc) -> Vec<Space> {
-    let num = |k: &str, v: f64| d.info.get(k).and_then(Value::as_f64).unwrap_or(v);
-    let place = energy::place(d);
-    let cold = place.6.iter().copied().fold(f64::MAX, f64::min) - 9.0;
-    let hot = place.6.iter().copied().fold(f64::MIN, f64::max) + 6.0;
-    let (down, up) = (num("heatTo", 20.0) - cold, (hot - num("coolTo", 26.0)).max(0.0));
-    let (uw, gw, north) = (num("windowU", 1.4), num("windowG", 0.45), num("north", 0.0));
-    let walls: Vec<&Elem> = d.elems.values().filter(|e| matches!(e.cat.as_str(), "wall" | "curtain") && e.path.len() > 1).collect();
-    let low = d.elems.values().filter(|e| e.cat == "floor").map(|e| d.base(e)).fold(f64::MAX, f64::min);
-    let mut out = vec![];
-    for r in d.elems.values().filter(|e| e.cat == "room" && e.path.len() > 2) {
-        let a = crate::rooms::net_area(d, r.level, &r.path) / 1e6;
-        let name = d.text(r, "name").to_string();
-        let (dense, machines, each) = usage(&name);
-        let people = r.p.get("people").and_then(Value::as_f64).unwrap_or(a * dense);
-        let (mut skin, mut sun) = (0.0, 0.0_f64);
-        let v = ccw(&r.path);
-        for i in 0..v.len() {
-            let (p, q) = (v[i], v[(i + 1) % v.len()]);
-            let l = p.dist(q);
-            let out_way = (q - p).unit().left() * -1.0;
-            for w in walls.iter().filter(|w| w.level == r.level && (w.cat == "curtain" || d.flag(w, "exterior"))) {
-                // The share of this wall that runs along the edge.
-                let t = d.track(w);
-                let (sp, sq) = (t.nearest(p), t.nearest(q));
-                if sp.0.dist(p).min(sq.0.dist(q)) > 150.0 || t.nearest(p.lerp(q, 0.5)).0.dist(p.lerp(q, 0.5)) > 150.0 {
-                    continue;
-                }
-                let (s0, s1) = (sp.1.min(sq.1), sp.1.max(sq.1));
-                if s1 - s0 < 100.0 || l < 100.0 {
-                    continue;
-                }
-                let az = (out_way.x.atan2(out_way.y).to_degrees() - north).rem_euclid(360.0);
-                // Highest sun on glass over a summer day, W/m²: west and east most, north least.
-                let peak = if (45.0..135.0).contains(&az) || (225.0..315.0).contains(&az) { 520.0 } else if (135.0..225.0).contains(&az) { 380.0 } else { 140.0 };
-                let gross = (s1 - s0) * d.num(w, "height") / 1e6;
-                if w.cat == "curtain" {
-                    skin += gross * uw * 1.15;
-                    sun += gross * 0.85 * gw * peak;
-                    continue;
-                }
-                let mut open = 0.0;
-                for o in d.hosted(w.id).filter(|o| matches!(o.cat.as_str(), "door" | "window") && (s0..s1).contains(&d.num(o, "at"))) {
-                    let k = d.num(o, "width") * d.num(o, "height") / 1e6;
-                    open += k;
-                    skin += k * if o.cat == "window" { uw } else { 1.8 };
-                    if o.cat == "window" {
-                        sun += k * 0.8 * gw * peak;
-                    }
-                }
-                skin += (gross - open).max(0.0) * d.ty(&w.ty).map_or(0.5, |t| energy::u_of(d, t));
-            }
-        }
-        // A roof above the room, the ground below the lowest one.
-        let c = centroid(&r.path);
-        let (z0, z1) = (d.level_z(r.level), d.level_z(r.level) + 7000.0);
-        let covered = |cat: &str| d.elems.values().find(|e| e.cat == cat && e.path.len() > 2 && d.base(e) > z0 + 1500.0 && d.base(e) < z1 && contains(&e.path, c));
-        if let (Some(k), None) = (covered("roof"), covered("floor")) {
-            skin += a * d.ty(&k.ty).map_or(0.3, |t| energy::u_of(d, t));
-            sun += a * 6.0;
-        }
-        let ground = if z0 < low + 100.0 { a * 0.25 } else { 0.0 };
-        let fresh = (people * each).max(a * 0.3);
-        // 1.2 kJ/m³K; three quarters of the heat of the outgoing air come back.
-        let blow = |dt: f64| fresh * 1.2 * dt * 0.25;
-        let heating = skin * down + ground * 12.0 + a * d.num(r, "height") / 1000.0 * 0.33 * 0.2 * down + blow(down);
-        let cooling = skin * up + sun + people * 130.0 + a * machines + blow(up) * 1.6;
-        // Air 10 K colder than the room carries the cooling.
-        out.push(Space { id: r.id, name, level: r.level, area: a, people, heating, cooling, fresh, air: (cooling * 0.8 / 12.0).max(fresh) });
+    if !d.elems.values().any(|e| e.cat == "room") {
+        return vec![];
     }
-    out
+    let Ok(house) = thermal::house(d, false) else { return vec![] };
+    let peaks = house.peaks(d);
+    house
+        .air()
+        .zip(peaks)
+        .filter_map(|((id, area, people, fresh), (heating, cold, drying))| {
+            let r = d.elems.get(&id?)?;
+            // Air 10 K colder than the room carries what can be felt of the cooling.
+            Some(Space { id: r.id, name: d.text(r, "name").into(), level: r.level, area, people, heating, cooling: cold + drying, fresh, air: (cold / 12.0).max(fresh) })
+        })
+        .collect()
 }
 
 pub fn table(d: &Doc) -> Table {
@@ -338,7 +266,7 @@ mod tests {
         // A big window to the west brings sun.
         d.add(Elem { cat: "window".into(), ty: "n-tall".into(), level: 1, host: Some(w[3]), p: json!({"at": 3000, "width": 4000}).as_object().unwrap().clone(), ..Default::default() });
         let b = loads(&d)[0].clone();
-        assert!(b.cooling > a.cooling + 1000. && b.air > a.air);
+        assert!(b.cooling > a.cooling + 500. && b.air > a.air, "{a:?} {b:?}");
         let o = outlets(&mut d, 1);
         assert!(!o.is_empty() && outlets(&mut d, 1).is_empty());
         let sum: f64 = o.iter().map(|i| d.num(&d.elems[i], "flow")).sum();

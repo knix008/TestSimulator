@@ -12,7 +12,7 @@ If this is your first visit, start with the [tutorial](Tutorial.en.md). This gui
 - **Tool tabs**: eleven groups by kind of work. The type and the values of the chosen tool stand at the end of its row.
 - **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds furniture and equipment.
 - **Right panel**: the properties of what you have chosen, and what can be done with it. With nothing chosen it shows the project information.
-- **Lower panel**: schedules, check, clashes, structure, energy, room loads, areas, issues, versions
+- **Lower panel**: problems, schedules, structure, energy, room loads, areas, issues, versions
 
 Three buttons at the top right fold the panels away. Drag the upper edge of the lower panel to change its height.
 
@@ -81,20 +81,24 @@ Draw a stair from its start to its end. The number of steps follows from the hei
 
 Place **Column**, **Beam**, **Brace**, **Footing**, **Beam system** and **Truss**, and add **Rebar** and **Connection** to them.
 
-**Analyse frame** turns columns, beams and braces into bars, puts the load of the floors on the nearest beams and solves the frame. **Load** adds point, line and area loads. **Combinations** holds the factors and the wind. **Colour in 3D** paints the members by how much of their strength is used.
+**Analyse structure** solves the whole building in 3D with finite elements. Columns, beams and braces are frames, and walls that carry are shells. Floors are solved as plates and hand their load to beams, walls and columns. The extra forces of a leaning building (P-delta) are included.
+
+- **Loads:** own weight, the live load of each use, the wind and snow of the place, and earthquake as a response spectrum over the modes, in the combinations of the Korean standard KDS 41. **Load** adds point, line and area loads. **Combinations** holds the factors, the conditions of the place and the soil.
+- **Results:** forces and used strength of each member, sagging, drift between storeys, buckling, bending and punching of slabs, and the soil under footings. **Colour in 3D** paints the members by how much of their strength is used.
+- **Size the members** gives weak members a size that holds and adds missing footings. One undo takes it back.
 
 ![Structural analysis](images/en/frame.webp)
 
-> The analysis is for early design. It does not replace a structural calculation or an engineer.
+> Materials stay elastic, floors are rigid in their own plane, and concrete has its cracked stiffness. The soil is assumed until you enter it. Timber and steel decks are not checked for strength and are listed as not checked. The analysis does not replace a structural engineer.
 
 ## Services
 
 - Draw a **Duct**, **Pipe** or **Tray** yourself, or let **Route a duct** and **Route a pipe** find the way between two points. Fittings appear by themselves.
 - **Room loads** works out heating, cooling, fresh air and supply air for each room. **Air outlets** places outlets to match.
 - **Connect** joins basins, toilets, air outlets and sprinklers to the nearest line.
-- **Size system** sets the sizes from the flow through the connected runs.
+- **Size system** sets the sizes from the flow and the pressure loss of the connected runs.
 - **Make circuits** divides lights and sockets into circuits of a panel and lists them.
-- **Clashes** finds services that run into beams, columns and floors.
+- **Clashes** finds services that run into beams, columns and floors and shows them under **Problems**.
 
 ![Loads of each room](images/en/services.webp)
 
@@ -181,17 +185,34 @@ Choose a kind in the lower panel. **Make a schedule** sets the columns, formulas
 
 ![A schedule of your own](images/en/tablespec.webp)
 
-## Check
+## Problems
 
-**Check** finds doubled walls, windows beyond their wall, overlapping openings, steep stairs and ramps, low railings and more. Click a line to go to the element. The limits are common values and do not replace a check against your building code.
+**Problems** in the lower panel gathers what every check and analysis finds in one list. After a change it checks again by itself once you pause, and you can go on drawing meanwhile. The numbers also stand in the bottom line of the window.
 
-![Check](images/en/check.webp)
+| Of | Finds |
+|---|---|
+| Model | doubled walls, windows beyond their wall, overlapping openings, steep stairs, low railings |
+| Structure | weak members, sagging and sway, slabs that punch through, weak soil, columns without support |
+| Energy | rooms too hot or too cold, thin insulation, wet glass |
+| Services | fixtures without a line, air and water that run too fast, small drains |
+| Clashes, exits, site | services in the way, exits too far or missing, site coverage and floor area over the limit |
+
+- Click a line to open it, then an element to go to it in the plan and in 3D.
+- **Errors**, **Warnings**, **Hints** and **Of** narrow the list.
+- Problems the program can fix carry a button: **Size the members** or **Fit the insulation**.
+
+An empty list is not a building permit. Have the building checked against your code.
+
+![The list of problems](images/en/check.webp)
 
 ## Studies
 
 ### Energy
 
-Set the place, the windows, the ventilation and the indoor temperatures to see the energy for heating and cooling month by month. It is an estimate from monthly climate averages, meant for comparing designs.
+Set the place, the windows, the ventilation and the indoor temperatures. Every room is then followed through the 8,760 hours of a year, with the heat stored in walls and floors, the shade of neighbours and eaves, the heat of people, lights and machines, and the loss to the ground. You get heating and cooling by month, the peak load of each room, and where heat comes and goes.
+
+- **Weather file (EPW)…** loads measured weather. Without one, the hours are made from the climate of the place.
+- **Fit the insulation** gives outside walls, roofs and windows the insulation that the region asks for.
 
 ![Energy](images/en/energy.webp)
 
@@ -225,7 +246,7 @@ Give the use, the floor area and the site. The program makes different shapes an
 
 ### Designing in words
 
-**Design with AI** turns a description into a new building. The AI only decides the scheme. The program checks that the sizes make sense and builds the walls, rooms, furniture and services itself. After the first building you can go on asking for changes to the same scheme.
+**Design with AI** turns a description into a new building. The AI only decides the scheme. The program checks that the sizes make sense and builds the walls, rooms, furniture and services itself. Once the building appears, the structural analysis works out the sizes of its members and footings in the background and then puts them into the model. After the first building you can go on asking for changes to the same scheme.
 
 `Manage → Change in words` changes the present building or the chosen elements by a sentence. One undo takes it back.
 
@@ -316,6 +337,7 @@ mbs info house.mbs
 mbs convert house.mbs house.ifc
 mbs schedule house.mbs door doors.csv
 mbs check house.mbs --strict
+mbs check house.mbs --only model,structure
 mbs generate "a five-storey brick school" school.mbs
 ```
 

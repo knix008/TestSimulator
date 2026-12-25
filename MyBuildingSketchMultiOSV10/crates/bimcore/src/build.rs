@@ -24,6 +24,8 @@ pub struct Joins {
     /// Voids: the solid, and what it cuts beside masses and free forms.
     voids: Vec<(Id, Mesh, Vec<Id>)>,
     shafts: Vec<Id>,
+    /// Skylights and dormers with the roof they open.
+    lights: Vec<(Id, Id)>,
 }
 
 impl Joins {
@@ -44,7 +46,8 @@ impl Joins {
         }
         let voids = d.elems.values().filter(|e| is_void(d, e)).map(|e| (e.id, crate::forms::body(d, e), e.p.get("cuts").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default())).collect();
         let shafts = d.elems.values().filter(|e| e.cat == "shaft" && e.path.len() > 2).map(|e| e.id).collect();
-        Joins { ends, near, voids, shafts }
+        let lights = d.elems.values().filter(|e| matches!(e.cat.as_str(), "skylight" | "dormer")).filter_map(|e| Some((e.host?, e.id))).collect();
+        Joins { ends, near, voids, shafts, lights }
     }
 
     /// The wall into whose side a wall ends, and the direction of that wall there.
@@ -110,6 +113,36 @@ impl Joins {
         [sl, sr, er, el]
     }
 
+    /// How a leaning wall moves the points of a solid that stands in it: sideways by their height, at
+    /// a corner along both walls. Nothing for an upright one.
+    pub fn lean(&self, d: &Doc, w: &Elem) -> Option<impl Fn(V3) -> V3> {
+        let out = |w: &Elem| d.num(w, "lean").clamp(-60.0, 60.0).to_radians().tan() * if d.flag(w, "flip") { -1.0 } else { 1.0 };
+        let k = out(w);
+        let t = d.track(w);
+        let corner = |start: bool| -> P2 {
+            let (p, u) = t.at(if start { 0.0 } else { t.len() });
+            let n = u.left();
+            let others: Vec<_> = self.ends.get(&key(w.level, p)).map(|v| v.iter().filter(|(id, _)| *id != w.id).collect()).unwrap_or_default();
+            let [(id, at_start)] = others[..] else { return n * k };
+            let Some(o) = d.elems.get(id) else { return n * k };
+            let ot = d.track(o);
+            let (m, j) = (ot.at(if *at_start { 0.0 } else { ot.len() }).1.left(), out(o));
+            // Moves by k across this wall and by j across the other.
+            let c = n.cross(m);
+            if c.abs() < 0.17 { n * k } else { p2(k * m.y - j * n.y, j * n.x - k * m.x) * (1.0 / c) }
+        };
+        let (a, b) = (corner(true), corner(false));
+        if k == 0.0 && a.len() + b.len() < 1e-9 {
+            return None;
+        }
+        let (foot, base) = (self.foot(d, w), d.base(w));
+        Some(move |v: V3| {
+            let q = p2(v[0], v[1]);
+            let by = if q.dist(foot[0]) < 1.0 || q.dist(foot[1]) < 1.0 { a } else if q.dist(foot[2]) < 1.0 || q.dist(foot[3]) < 1.0 { b } else { t.at(t.nearest(q).1).1.left() * k };
+            at(q + by * (v[2] - base), v[2])
+        })
+    }
+
     /// The outline in plan between two distances along the wall, following an arc.
     pub fn strip(&self, d: &Doc, w: &Elem, from: f64, to: f64) -> Vec<P2> {
         let (t, h, f) = (d.track(w), d.thickness(w) / 2.0, self.foot(d, w));
@@ -161,8 +194,18 @@ pub fn holes(d: &Doc, e: &Elem) -> Vec<Vec<P2>> {
 
 /// Cuts shafts that no hole could stand for, and voids, out of a solid.
 fn carve(d: &Doc, e: &Elem, joins: &Joins, mut m: Mesh) -> Mesh {
-    if joins.shafts.is_empty() && joins.voids.is_empty() || m.count() == 0 {
+    if joins.shafts.is_empty() && joins.voids.is_empty() && joins.lights.is_empty() || m.count() == 0 {
         return m;
+    }
+    if e.cat == "roof" {
+        let (lo, hi) = m.bounds().unwrap_or_default();
+        for (_, id) in joins.lights.iter().filter(|l| l.0 == e.id) {
+            if let Some(hole) = d.elems.get(id).and_then(|s| crate::roofs::cut(d, s)) {
+                let mut k = Mesh::default();
+                k.prism("x", &hole, lo[2] - 500.0, hi[2] + 500.0);
+                m = crate::csg::subtract(&m, &k, None);
+            }
+        }
     }
     if matches!(e.cat.as_str(), "floor" | "ceiling" | "roof") && e.path.len() > 2 {
         let done = holes(d, e);
@@ -291,6 +334,9 @@ fn wall(d: &Doc, w: &Elem, joins: &Joins) -> Mesh {
             m.prism(s["material"].as_str().unwrap_or("white"), &poly, base + z, base + z + h);
         }
     }
+    if let Some(f) = joins.lean(d, w) {
+        m.map(f);
+    }
     m
 }
 
@@ -301,20 +347,35 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
     let base = floor + b.z0;
     // `peak`: a gable, higher in the middle by so much. `height2`: another height at the end.
     let (peak, end) = (d.num(w, "peak").max(0.0), d.val(w, "height2").and_then(|v| v.as_f64()).unwrap_or(height));
-    let top = |s: f64| {
+    // `tops`: what a wall that follows a roof reaches along its length, [[distance, height], …].
+    let tops: Vec<[f64; 2]> = if highest && w.p.contains_key("attach") { d.val(w, "tops").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default() } else { vec![] };
+    // `way`: seen from the piece before (-1) or after (1) where the height jumps.
+    let top_from = |s: f64, way: f64| {
         if !highest {
             return floor + b.z1;
+        }
+        if tops.len() > 1 {
+            let q = (s + way * 0.6).clamp(0.0, len);
+            let k = tops.windows(2).filter(|k| k[1][0] - k[0][0] > 0.5).min_by(|x, y| (q - q.clamp(x[0][0], x[1][0])).abs().total_cmp(&(q - q.clamp(y[0][0], y[1][0])).abs()));
+            if let Some(k) = k {
+                return (floor + k[0][1] + (k[1][1] - k[0][1]) * (s - k[0][0]) / (k[1][0] - k[0][0])).max(base + 1.0);
+            }
         }
         let t = (s / len).clamp(0.0, 1.0);
         floor + height + (end - height) * t + peak * (1.0 - (2.0 * t - 1.0).abs())
     };
+    let top = |s: f64| top_from(s, if s > len / 2.0 { -1.0 } else { 1.0 });
+    let highest_at = tops.iter().map(|t| floor + t[1]).fold(f64::MIN, f64::max);
     let mut cuts = track.stations();
     if peak > 0.0 {
         cuts.push(len / 2.0);
     }
+    cuts.extend(tops.iter().map(|t| t[0].clamp(0.0, len)));
     cuts.extend(holes.iter().flat_map(|h| [h[0], h[1]]));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|x, y| (*x - *y).abs() < 0.5);
+    // Where the height jumps, the higher piece shows its side.
+    let jumps: Vec<(f64, f64, f64)> = if tops.is_empty() { vec![] } else { cuts[1..cuts.len() - 1].iter().map(|s| (*s, top_from(*s, -1.0), top_from(*s, 1.0))).filter(|j| (j.1 - j.2).abs() > 0.5).collect() };
     let (lm, rm, core) = (b.lm.as_str(), b.rm.as_str(), b.core.as_str());
     let n_cuts = cuts.len();
     let face = |s: f64, off: f64| {
@@ -329,7 +390,8 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
         let mid = (s0 + s1) / 2.0;
         let (l0, l1, r0, r1) = (left(i), left(i + 1), right(i), right(i + 1));
         // The solid parts of this strip, from the bottom up: (z at s0, z at s1) pairs.
-        let mut open: Vec<(f64, f64)> = holes.iter().filter(|h| h[0] < mid && h[1] > mid).map(|h| (h[2].max(base), h[3].min(top(s0)).min(top(s1)))).filter(|h| h.1 > h.0).collect();
+        let (t0, t1) = (top_from(s0, 1.0), top_from(s1, -1.0));
+        let mut open: Vec<(f64, f64)> = holes.iter().filter(|h| h[0] < mid && h[1] > mid).map(|h| (h[2].max(base), h[3].min(t0).min(t1))).filter(|h| h.1 > h.0).collect();
         open.sort_by(|x, y| x.0.total_cmp(&y.0));
         let mut z = base;
         let mut parts = vec![];
@@ -339,8 +401,8 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
             }
             z = z.max(o1);
         }
-        if top(s0).max(top(s1)) > z + 0.5 {
-            parts.push(([z, z], [top(s0), top(s1)]));
+        if t0.max(t1) > z + 0.5 {
+            parts.push(([z, z], [t0, t1]));
         }
         for (lo, hi) in parts {
             m.quad(lm, at(l1, lo[1]), at(l0, lo[0]), at(l0, hi[0]), at(l1, hi[1]));
@@ -348,7 +410,7 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
             m.quad(core, at(l0, hi[0]), at(r0, hi[0]), at(r1, hi[1]), at(l1, hi[1]));
             m.quad(core, at(r0, lo[0]), at(l0, lo[0]), at(l1, lo[1]), at(r1, lo[1]));
             for (p, q) in [(l0, l1), (r0, r1)] {
-                if (hi[0] - top(s0)).abs() < 0.5 {
+                if (hi[0] - t0).abs() < 0.5 {
                     m.edge(at(p, hi[0]), at(q, hi[1]));
                 }
                 if lowest && (lo[0] - base).abs() < 0.5 {
@@ -363,11 +425,21 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
     for (p, t) in [(foot[0], 0.0), (foot[1], 0.0), (foot[2], len), (foot[3], len)] {
         m.edge(at(p, base), at(p, top(t)));
     }
+    for (s, before, after) in jumps {
+        let (l, r, lo, hi) = (face(s, b.hl), face(s, -b.hr), before.min(after), before.max(after));
+        if after > before {
+            m.quad(core, at(l, lo), at(r, lo), at(r, hi), at(l, hi));
+        } else {
+            m.quad(core, at(r, lo), at(l, lo), at(l, hi), at(r, hi));
+        }
+        m.edge(at(l, lo), at(l, hi));
+        m.edge(at(r, lo), at(r, hi));
+    }
     for (k, h) in holes.iter().enumerate() {
         let covered = |s: f64| holes.iter().enumerate().any(|(j, o)| j != k && o[0] < s && o[1] > s && o[2] < h[3] && o[3] > h[2]);
         let z0 = h[2].max(base);
         for (s, out) in [(h[0], true), (h[1], false)] {
-            let z1 = h[3].min(top(s));
+            let z1 = h[3].min(top_from(s, if out { -1.0 } else { 1.0 }));
             if z1 < z0 + 0.5 {
                 continue;
             }
@@ -385,7 +457,7 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
         }
         let along: Vec<f64> = cuts.iter().copied().filter(|s| *s >= h[0] - 0.5 && *s <= h[1] + 0.5).collect();
         for (off, z) in [b.hl, -b.hr].into_iter().flat_map(|o| [(o, h[2]), (o, h[3])]) {
-            if z >= base && z <= floor + b.z1 {
+            if z >= base && z <= (floor + b.z1).max(highest_at) {
                 for c in along.windows(2) {
                     m.edge(at(face(c[0], off), z), at(face(c[1], off), z));
                 }
@@ -395,7 +467,7 @@ fn band(d: &Doc, w: &Elem, joins: &Joins, track: &Track, b: &Band, (lowest, high
 }
 
 /// Doors and windows are made along x and then put into their wall.
-fn in_wall(d: &Doc, e: &Elem) -> Option<Mesh> {
+fn in_wall(d: &Doc, e: &Elem, joins: &Joins) -> Option<Mesh> {
     let w = d.elems.get(&e.host?)?;
     if w.path.len() < 2 {
         return None;
@@ -404,6 +476,20 @@ fn in_wall(d: &Doc, e: &Elem) -> Option<Mesh> {
     let base = d.base(w) + d.num(e, "sill");
     let (wd, ht, t) = (d.num(e, "width"), d.num(e, "height"), d.thickness(w));
     let mut m = Mesh::default();
+    let ang = u.y.atan2(u.x);
+    let put = |mut m: Mesh| {
+        m.map(|p| at(o + p2(p[0], p[1]).rotated(ang), base + p[2]));
+        if let Some(f) = joins.lean(d, w) {
+            m.map(f);
+        }
+        Some(m)
+    };
+    if e.cat == "decal" {
+        // A thin board on one face; the page puts the picture on it.
+        let y = (t / 2.0 + 3.0) * if d.flag(e, "flip") != d.flag(w, "flip") { -1.0 } else { 1.0 };
+        m.prism("white", &rect(p2(0.0, y), wd, 6.0, 0.0), 0.0, ht);
+        return put(m);
+    }
     let (f, fd) = (50.0_f64.min(wd / 6.0), (t * 0.6).clamp(60.0, 160.0));
     let frame = if d.text(e, "frame").is_empty() { "white" } else { d.text(e, "frame") };
     let mut bar = |mat: &str, x: f64, z: f64, w: f64, h: f64, dy: f64, depth: f64| m.prism(mat, &rect(p2(x, dy), w, depth, 0.0), z, z + h);
@@ -412,7 +498,12 @@ fn in_wall(d: &Doc, e: &Elem) -> Option<Mesh> {
     bar(frame, 0.0, ht - f, wd - 2.0 * f, f, 0.0, fd);
     if e.cat == "window" {
         bar(frame, 0.0, 0.0, wd - 2.0 * f, f, 0.0, fd);
-        let n = d.num(e, "sashes").max(1.0).min(12.0) as usize;
+        // `cols` and `rows`: a grid of fixed panes, as in a shop front; otherwise sashes side by side.
+        let (cols, rows) = (d.num(e, "cols").clamp(0.0, 40.0) as usize, d.num(e, "rows").clamp(1.0, 20.0) as usize);
+        let n = if cols > 0 { cols } else { d.num(e, "sashes").max(1.0).min(12.0) as usize };
+        for k in 1..rows {
+            bar(frame, 0.0, f + (ht - 2.0 * f) * k as f64 / rows as f64 - 20.0, wd - 2.0 * f, 40.0, 0.0, fd * 0.7);
+        }
         let sw = (wd - 2.0 * f) / n as f64;
         for i in 0..n {
             let x = -wd / 2.0 + f + sw * (i as f64 + 0.5);
@@ -426,16 +517,76 @@ fn in_wall(d: &Doc, e: &Elem) -> Option<Mesh> {
         let leaf = if d.text(e, "material").is_empty() { "wood" } else { d.text(e, "material") };
         let n = d.num(e, "leaves").max(1.0).min(6.0) as usize;
         let lw = (wd - 2.0 * f) / n as f64;
-        for i in 0..n {
+        let op = operation(d, e);
+        for i in 0..if matches!(op, "swing" | "pocket") { n } else { 0 } {
             let x = -wd / 2.0 + f + lw * (i as f64 + 0.5);
             bar(leaf, x, 5.0, lw - 6.0, ht - f - 8.0, 0.0, 45.0);
             let hx = if (i % 2 == 0) != d.flag(e, "mirror") { x + lw / 2.0 - 90.0 } else { x - lw / 2.0 + 90.0 };
             bar("steel", hx, 980.0_f64.min(ht / 2.0), 24.0, 180.0, 0.0, 130.0);
         }
+        let clear = wd - 2.0 * f;
+        match op {
+            // Leaves that pass each other.
+            "slide" => {
+                let n = n.max(2);
+                let lw = clear / n as f64;
+                for i in 0..n {
+                    let y = if i % 2 == 0 { 26.0 } else { -26.0 };
+                    bar(leaf, -clear / 2.0 + lw * (i as f64 + 0.5), 5.0, lw + 40.0_f64.min(lw / 4.0), ht - f - 8.0, y, 40.0);
+                    bar("steel", -clear / 2.0 + lw * (i as f64 + if i % 2 == 0 { 0.15 } else { 0.85 }), 950.0_f64.min(ht / 2.0), 20.0, 260.0, y, 60.0);
+                }
+            }
+            // Leaves in pairs, drawn a little folded.
+            "fold" => {
+                let n = n.max(2);
+                let lw = clear / n as f64;
+                for i in 0..n {
+                    let a: f64 = if i % 2 == 0 { 0.22 } else { -0.22 };
+                    m.prism(leaf, &rect(p2(-clear / 2.0 + lw * (i as f64 + 0.5), lw / 2.0 * a.abs().tan()), lw / a.cos() - 4.0, 36.0, a), 5.0, ht - f - 3.0);
+                }
+            }
+            // A drum with four wings.
+            "revolve" => {
+                let r = clear / 2.0;
+                for side in [0.0, std::f64::consts::PI] {
+                    for i in 0..8 {
+                        let a = side + 0.79 + 1.5708 * (i as f64 + 0.5) / 8.0;
+                        m.prism("glass", &rect(p2(r, 0.0).rotated(a), 20.0, r * 0.2, a), 0.0, ht - 150.0);
+                    }
+                }
+                m.prism("steel", &circle(p2(0., 0.), r, 32), ht - 150.0, ht - f);
+                m.prism("steel", &circle(p2(0., 0.), 40.0, 12), 0.0, ht - 150.0);
+                for i in 0..4 {
+                    let a = 0.4 + std::f64::consts::FRAC_PI_2 * i as f64;
+                    m.prism(leaf, &rect(p2(r / 2.0, 0.0).rotated(a), r - 60.0, 40.0, a), 10.0, ht - 160.0);
+                }
+            }
+            // Sections that rise under the ceiling, with their rails.
+            "overhead" => {
+                let k = ((ht - f) / 500.0).round().max(1.0);
+                let h = (ht - f) / k;
+                for i in 0..k as usize {
+                    m.prism(leaf, &rect(p2(0.0, 0.0), clear, 45.0, 0.0), h * i as f64 + 3.0, h * (i + 1) as f64 - 5.0);
+                }
+                let y = if d.flag(e, "flip") { 1.0 } else { -1.0 };
+                for x in [-clear / 2.0 - 30.0, clear / 2.0 + 30.0] {
+                    m.prism("steel", &rect(p2(x, y * (t / 2.0 + 30.0)), 50.0, 50.0, 0.0), 0.0, ht);
+                    m.prism("steel", &rect(p2(x, y * (t / 2.0 + ht / 2.0)), 50.0, ht, 0.0), ht, ht + 50.0);
+                }
+            }
+            _ => {}
+        }
     }
-    let ang = u.y.atan2(u.x);
-    m.map(|p| at(o + p2(p[0], p[1]).rotated(ang), base + p[2]));
-    Some(m)
+    put(m)
+}
+
+/// How a door opens: swing, slide, pocket, fold, revolve or overhead.
+pub fn operation<'a>(d: &'a Doc, e: &'a Elem) -> &'a str {
+    match d.text(e, "op") {
+        "" if d.flag(e, "slide") => "slide",
+        "" => "swing",
+        o => o,
+    }
 }
 
 /// How many panels a curtain wall has along its length and height.
@@ -505,14 +656,19 @@ fn curtain(d: &Doc, e: &Elem) -> Mesh {
 /// The planes of a roof: an outline, the slope as a vector (mm per mm) and the height at the origin.
 pub type Plane = (Vec<P2>, P2, f64);
 
-/// Works for convex outlines; others get the shape over their bounding box, cut to the outline.
 pub fn roof_planes(d: &Doc, e: &Elem) -> Vec<Plane> {
     let base = d.base(e);
     let out = offset(&e.path, d.num(e, "overhang"));
     let shape = d.text(e, "shape");
     let slope = d.num(e, "slope").clamp(0.0, 75.0).to_radians().tan();
+    if e.path.len() > 2 && d.val(e, "eaves").is_some_and(|v| v.is_array()) {
+        return crate::roofs::footprint(d, e);
+    }
     if e.path.len() < 3 || shape.is_empty() || shape == "flat" || (slope < 1e-3 && shape != "profile") {
         return vec![(out, p2(0., 0.), base)];
+    }
+    if shape != "profile" && shape != "shed" && (d.val(e, "eaves").is_some_and(|v| v.is_array()) || d.num(e, "cut") > 1.0 || crate::roofs::concave(&e.path)) {
+        return crate::roofs::footprint(d, e);
     }
     // Axes along the first edge of the outline, or turned a quarter with `turn`.
     let mut ax = (e.path[1] - e.path[0]).unit();
@@ -640,8 +796,19 @@ pub fn steps(d: &Doc, e: &Elem) -> (usize, f64, f64) {
 
 /// Every tread and landing of a stair: outline, top, underside. It starts at path[0] and runs
 /// towards path[1]. `shape`: straight, u (turns back at a landing), l (turns right at a landing),
-/// spiral (around path[0], starting at path[1]).
+/// winder (turns right over wedge-shaped steps), spiral (around path[0], starting at path[1]).
+/// `storeys`: the same flight again above itself, so many in all.
 pub fn treads(d: &Doc, e: &Elem) -> Vec<(Vec<P2>, f64, f64)> {
+    let one = flight(d, e);
+    let h = d.num(e, "height").max(1.0);
+    (0..storeys(d, e)).flat_map(|i| one.iter().map(move |(p, z, low)| (p.clone(), z + h * i as f64, low + h * i as f64))).collect()
+}
+
+pub fn storeys(d: &Doc, e: &Elem) -> usize {
+    d.num(e, "storeys").clamp(1.0, 60.0) as usize
+}
+
+fn flight(d: &Doc, e: &Elem) -> Vec<(Vec<P2>, f64, f64)> {
     if e.path.len() < 2 {
         return vec![];
     }
@@ -661,6 +828,37 @@ pub fn treads(d: &Doc, e: &Elem) -> Vec<(Vec<P2>, f64, f64)> {
             let (ri, ro) = (r - w / 2.0, r + w / 2.0);
             let z = base + riser * (i + 1) as f64;
             out.push((ccw(&[o + a * ri, o + a * ro, o + m * ro, o + b * ro, o + b * ri]), z, z - 60.0));
+        }
+        return out;
+    }
+    if shape == "winder" {
+        // Three wedges turn the corner around the inner post.
+        const WEDGES: usize = 3;
+        let a = (n.saturating_sub(WEDGES)) / 2;
+        let turn = if d.flag(e, "mirror") { 1.0 } else { -1.0 };
+        let side = u.left() * turn;
+        let step = |i: usize| base + riser * (i + 1) as f64;
+        let mut straight = |o: P2, dir: P2, side: P2, from: usize, to: usize| {
+            for i in from..to {
+                let (p, q) = (o + dir * (tread * (i - from) as f64), o + dir * (tread * (i - from + 1) as f64));
+                out.push((ccw(&[p - side * (w / 2.0), q - side * (w / 2.0), q + side * (w / 2.0), p + side * (w / 2.0)]), step(i), low(step(i))));
+            }
+        };
+        straight(o, u, side, 0, a);
+        let land = o + u * (tread * a as f64);
+        let post = land + side * (w / 2.0);
+        straight(land + u * (w / 2.0) + side * (w / 2.0), side, u * -1.0, a + WEDGES, n);
+        // Around the post, from the edge of the first flight to that of the second.
+        let far = [post - side * w, post - side * w + u * w, post + u * w];
+        let rim = |k: f64| if k < 0.5 { far[0].lerp(far[1], k * 2.0) } else { far[1].lerp(far[2], k * 2.0 - 1.0) };
+        for i in 0..WEDGES.min(n - a) {
+            let (k0, k1) = (i as f64 / WEDGES as f64, (i + 1) as f64 / WEDGES as f64);
+            let mut poly = vec![post, rim(k0)];
+            if k0 < 0.5 && k1 > 0.5 {
+                poly.push(far[1]);
+            }
+            poly.push(rim(k1));
+            out.push((ccw(&poly), step(a + i), low(step(a + i))));
         }
         return out;
     }
@@ -697,7 +895,7 @@ fn stair(d: &Doc, e: &Elem) -> Mesh {
         m.prism(mat, &poly, low, z);
     }
     if d.text(e, "shape") == "spiral" && !e.path.is_empty() {
-        m.prism("steel", &circle(e.path[0], 60., 16), d.base(e), d.base(e) + d.num(e, "height") + 1000.0);
+        m.prism("steel", &circle(e.path[0], 60., 16), d.base(e), d.base(e) + d.num(e, "height") * storeys(d, e) as f64 + 1000.0);
     }
     m
 }
@@ -757,7 +955,9 @@ pub fn bars(d: &Doc, e: &Elem) -> Vec<(V3, V3, f64)> {
         "wall" => {
             let (t, z, ht) = (d.track(h), d.base(h), d.num(h, "height"));
             let half = d.thickness(h) / 2.0 - c;
-            for k in [-half, half] {
+            // A net stands in the middle unless it is told to lie at both faces.
+            let at_faces = if e.cat == "fabric" && d.text(e, "face") != "both" { vec![0.0] } else { vec![-half, half] };
+            for k in at_faces {
                 let p = |s: f64, z: f64| {
                     let (q, u) = t.at(s);
                     at(q + u.left() * k, z)
@@ -774,9 +974,10 @@ pub fn bars(d: &Doc, e: &Elem) -> Vec<(V3, V3, f64)> {
                 }
             }
         }
-        "floor" => {
-            // Both ways, near the underside, cut to the outline and the holes.
-            let (top, t) = (d.base(h), d.thickness(h));
+        "floor" | "mat" if h.path.len() > 2 => {
+            // Both ways, near the underside or the top, cut to the outline and the holes.
+            let (top, t) = (d.base(h), if h.cat == "mat" { d.num(h, "height") } else { d.thickness(h) });
+            let sides: &[bool] = match d.text(e, "face") { "top" => &[true], "both" => &[false, true], _ => &[false] };
             let u = (h.path[1] - h.path[0]).unit();
             let ang = u.y.atan2(u.x);
             for (turn, up) in [(ang, 0.0), (ang + std::f64::consts::FRAC_PI_2, dia)] {
@@ -787,9 +988,11 @@ pub fn bars(d: &Doc, e: &Elem) -> Vec<(V3, V3, f64)> {
                     let mut xs: Vec<f64> = rings.iter().flat_map(|r| (0..r.len()).filter_map(|i| { let (a, b) = (r[i], r[(i + 1) % r.len()]); ((a.y > y) != (b.y > y)).then(|| a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) }).collect::<Vec<_>>()).collect();
                     xs.sort_by(f64::total_cmp);
                     for w in xs.chunks_exact(2).filter(|w| w[1] - w[0] > 2.5 * c) {
-                        let z = |p: P2| top - t + c + up + floor_rise(d, h, p);
+                        for upper in sides {
+                        let z = |p: P2| if *upper { top - c - up } else { top - t + c + up } + floor_rise(d, h, p);
                         let (a, b) = (p2(w[0] + c, y).rotated(turn), p2(w[1] - c, y).rotated(turn));
                         out.push((at(a, z(a)), at(b, z(b)), dia));
+                        }
                     }
                 }
             }
@@ -1007,13 +1210,33 @@ fn whole(d: &Doc, e: &Elem, joins: &Joins) -> Mesh {
         "shaft" | "divider" | "area" | "image" => return m,
         "wall" => return wall(d, e, joins),
         "curtain" => return curtain(d, e),
-        "door" | "window" => return in_wall(d, e).unwrap_or_default(),
+        "door" | "window" | "decal" => return in_wall(d, e, joins).unwrap_or_default(),
+        "skylight" | "dormer" => return crate::roofs::solid(d, e),
+        "inline" => return crate::runs::accessory(d, e),
+        "wire" => {
+            // On the ceiling: seen as a line.
+            for s in e.path.windows(2) {
+                m.edge(at(s[0], base), at(s[1], base));
+            }
+        }
+        "mline" => {
+            // `rise`: how much higher the end lies than the start.
+            let (total, rise) = (e.path.windows(2).map(|s| s[0].dist(s[1])).sum::<f64>().max(1.0), d.num(e, "rise"));
+            let mut run = 0.0;
+            for s in e.path.windows(2) {
+                let l = s[0].dist(s[1]);
+                m.edge(at(s[0], base + rise * run / total), at(s[1], base + rise * (run + l) / total));
+                run += l;
+            }
+        }
+        "letters" => return crate::parking::letters(d, e),
+        "parking" => return crate::parking::solid(d, e),
         "roof" => return roof(d, e),
         "stair" => return stair(d, e),
         "railing" => return railing(d, e),
         "terrain" => return crate::terrain::solid(d, e),
         "joint" => return joint(d, e),
-        "rebar" => bars(d, e).into_iter().for_each(|(a, b, dia)| m.sweep("rebar", &circle(p2(0., 0.), dia / 2.0, if dia > 12.0 { 6 } else { 4 }), a, b)),
+        "rebar" | "fabric" => bars(d, e).into_iter().for_each(|(a, b, dia)| m.sweep("rebar", &circle(p2(0., 0.), dia / 2.0, if dia > 12.0 { 6 } else { 4 }), a, b)),
         "solid" => {
             // Triangles from another program, around path[0].
             let o = e.path.first().copied().unwrap_or_default();
@@ -1082,6 +1305,12 @@ fn whole(d: &Doc, e: &Elem, joins: &Joins) -> Mesh {
             let z0 = if e.cat == "foundation" { base - h } else { base };
             m.prism(&mat, &poly, z0, z0 + h);
         }
+        // Under a wall, and under a whole building: their top is their level.
+        "strip" if line => {
+            let h = d.num(e, "height");
+            e.path.windows(2).for_each(|s| m.sweep(&mat, &rect(p2(0., 0.), d.num(e, "width"), h, 0.), at(s[0], base - h / 2.0), at(s[1], base - h / 2.0)));
+        }
+        "mat" if e.path.len() > 2 => m.slab(&mat, &e.path, &e.holes, |_| base - d.num(e, "height"), |_| base),
         "beam" if line => {
             // The top of a beam is its level; `offset2` moves the far end.
             let dp = d.num(e, "depth");
@@ -1099,23 +1328,28 @@ fn whole(d: &Doc, e: &Elem, joins: &Joins) -> Mesh {
             let o = e.path[0];
             m.slab(&mat, &poly, &[], |p| base + h * (p - o).dot(u) / l - t, |p| base + h * (p - o).dot(u) / l);
         }
-        "duct" | "pipe" | "tray" if line => {
+        "duct" | "pipe" if line && d.flag(e, "flex") => return crate::runs::flexible(d, e, &mat),
+        "duct" | "pipe" | "tray" | "conduit" if line => {
             let (w, dp) = (d.num(e, "width"), d.num(e, "depth"));
             let prof = match e.cat.as_str() {
-                "pipe" => circle(p2(0., 0.), w / 2.0, 12),
+                "pipe" | "conduit" => circle(p2(0., 0.), w / 2.0, 12),
                 "tray" => [(-0.5, 0.), (0.5, 0.), (0.5, 1.), (0.48, 1.), (0.48, 0.1), (-0.48, 0.1), (-0.48, 1.), (-0.5, 1.)].map(|(x, y)| p2(x * w, y * dp)).to_vec(),
                 _ if d.text(e, "shape") == "round" => circle(p2(0., 0.), w / 2.0, 20),
                 _ => rect(p2(0., 0.), w, dp, 0.),
             };
+            let sleeve = crate::runs::sleeve(d, e);
             // `fall`: mm per metre. `rise`: an upright piece at the start.
             let (fall, mut run) = (d.num(e, "fall") / 1000.0, 0.0);
             for s in e.path.windows(2) {
                 let l = s[0].dist(s[1]);
                 m.sweep(&mat, &prof, at(s[0], base - run * fall), at(s[1], base - (run + l) * fall));
+                if let Some(sleeve) = &sleeve {
+                    m.sweep("insulation", sleeve, at(s[0], base - run * fall), at(s[1], base - (run + l) * fall));
+                }
                 run += l;
             }
             // Collars at the turns.
-            let (cw, cd) = (w * 1.12 + 10.0, if e.cat == "pipe" { w } else { dp } * 1.12 + 10.0);
+            let (cw, cd) = (w * 1.12 + 10.0, if matches!(e.cat.as_str(), "pipe" | "conduit") { w } else { dp } * 1.12 + 10.0);
             for i in 1..e.path.len() - 1 {
                 let z = base - fall * e.path[..=i].windows(2).map(|s| s[0].dist(s[1])).sum::<f64>();
                 let up = if e.cat == "tray" { 0.0 } else { cd / 2.0 };
@@ -1347,14 +1581,14 @@ mod tests {
         let l = [(0., 0.), (5000., 0.)];
         let o = [(0., 0.), (5000., 0.), (5000., 4000.), (0., 4000.)];
         for (cat, _, _, kind) in CATEGORIES {
-            if matches!(*kind, "hosted" | "host") || matches!(*cat, "room" | "note" | "solid") {
+            if matches!(*kind, "hosted" | "host" | "roof" | "run") || matches!(*cat, "room" | "note" | "solid") {
                 continue;
             }
             let t = if *cat == "asset" { "sofa3".to_string() } else { d.types.iter().find(|t| t.cat == *cat).map(|t| t.id.clone()).unwrap_or_default() };
             let path = match *kind { "line" => &l[..], "area" => &o[..], _ => &l[..1] };
             let id = d.add(el(cat, &t, path, json!({"height": 1500})));
             // These are drawn or worked with, not built.
-            let made = !matches!(*cat, "shaft" | "divider" | "area" | "lot" | "load" | "image");
+            let made = !matches!(*cat, "shaft" | "divider" | "area" | "lot" | "load" | "image" | "wire" | "mline");
             assert!(!made || vol(&d, id) > 0., "{cat}: {}", vol(&d, id));
         }
         let back = Doc::parse(&d.to_json()).unwrap();

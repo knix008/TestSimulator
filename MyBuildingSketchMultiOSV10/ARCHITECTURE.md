@@ -31,11 +31,17 @@ One Rust engine does all the work. The page draws what the engine answers. The s
 | `views`, `notes`, `sheet`, `seen` | drawings, annotations, sheets, what a view shows |
 | `rooms`, `spaces`, `travel` | rooms, their loads, the way out |
 | `schedule`, `tables` | built-in and self-made schedules |
-| `check`, `analysis`, `mep`, `energy` | mistakes and clashes, structure, services, energy and sun |
+| `fem`, `structure`, `analysis` | the finite element solver; the building as frames, shells and plates with its loads; the results |
+| `design`, `ground`, `size` | strength of members, slabs and footings; soil; sizes that hold |
+| `weather`, `shade`, `thermal`, `energy` | hours of a year, shadows, heat in each room, the energy report and insulation |
+| `mep` | flow, pressure loss and sizes of services |
+| `check`, `review` | mistakes and clashes; every problem from every module in one list |
 | `tools`, `rules` | drawing tools; formulas and locked dimensions |
 | `gen`, `ai`, `search`, `samples`, `script` | buildings from a scheme, from words, by search; examples; visual scripts |
 | `import`, `export`, `bcf`, `cloud` | IFC, DXF, glTF, OBJ, STL; issues; scans |
 | `merge`, `compare` | two versions into one; what differs |
+
+The examples in `samples/` are built, sized by the analysis and marked. A test compares the marks, and fails when the generator has changed and the files have not.
 
 `features.txt` lists what the program has to do and names the tests that prove it. `tests/features.rs` fails when a named test does not exist.
 
@@ -48,6 +54,8 @@ An AI never writes geometry or code. It fills in a scheme: a few wings with a us
 ## The page
 
 The page is plain JavaScript modules without a bundler. `app.js` holds the tools, panels and commands; every button and menu row runs through `App.run`. `plan.js` draws on a canvas, `view3d.js` with three.js. `i18n.js` keeps both languages where the words are used: `L('벽', 'Wall')`. The content security policy forbids foreign scripts.
+
+`review.js` fills the Problems tab. When the building has changed and the hands rest, it sends a copy of the document to workers (`worker.js`), each with an engine of its own, so that drawing never waits for an analysis. `rules.js` holds the words and the advice for each rule in `review::RULES`.
 
 `print.html` and `guide.html` are windows of their own. `site.js` is the building site behind the start page.
 

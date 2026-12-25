@@ -26,7 +26,7 @@ site.areas|site|대지 영역·포장|Site areas and paving|done|every_category_
 struct.frame|structure|기둥·보·가새·기초|Columns, beams, braces, foundations|done|every_category_has_a_solid
 struct.rebar|structure|철근 배근|Reinforcement|done|reinforcement_in_every_host;structure with connections and bars
 struct.connections|structure|철골 접합|Steel connections|done|steel_connections;structure with connections and bars
-struct.analytical|structure|해석 모델·하중|Analytical model and loads|done|floors_load_the_frame;the frame is analysed and coloured
+struct.analytical|structure|해석 모델·하중|Analytical model and loads|done|weight_flows_into_the_ground;an_earthquake_shakes_a_table;the frame is analysed and coloured;an analysis with its storeys, modes and bars
 mep.lines|mep|덕트·배관·트레이|Ducts, pipes, trays|done|every_category_has_a_solid
 mep.fittings|mep|이음쇠와 자동 경로|Fittings and automatic routing|done|services_find_their_way;ducts route themselves and get their size
 mep.sizing|mep|계통·관경 계산|Systems and sizing|done|sizes_come_from_the_flow;ducts route themselves and get their size
@@ -47,7 +47,7 @@ options|collaborate|설계 옵션|Design options|done|options_and_worksets;phase
 worksharing|collaborate|작업 세트·병합|Worksets and merging|done|two_people_work_on_one_building;two versions come together
 links|collaborate|모델 연결|Linked models|done|linked_buildings_show;another building is linked
 clash|collaborate|간섭 검토|Clash detection|done|checks_find_problems
-warnings|collaborate|모델 검토|Model warnings|done|checks_find_problems
+warnings|collaborate|모델 검토|Model warnings|done|checks_find_problems;the_review_finds_and_mends;problems stand in the lower panel by themselves
 energy|analyse|에너지·일조 해석|Energy and sun studies|done|energy_and_sun_on_windows;the energy of a year;sun shadows and hours on windows
 render|visualise|렌더링·보행 시선|Rendering and walkthroughs|done|a rendering with soft light;walking through
 ifc.export|exchange|IFC 내보내기|IFC export|done|files_for_other_programs

@@ -117,7 +117,7 @@ pub fn run(q: &Wish) -> Result<Vec<Found>, String> {
         let (x, y) = ((q.width - w) / 2., (q.depth - d) / 2.);
         let scheme = Scheme { name: String::new(), storey: 3600., garden: false, services: false, wings: list.iter().map(|r| Wing { usage: q.usage.clone(), x: x + r.0, y: y + r.1, w: r.2, d: r.3, rot: 0., from: 0, floors, facade: facade.into(), roof: roof.into(), wall: wall.into() }).collect() };
         let Ok(doc) = gen::build(&scheme) else { continue };
-        let Ok(e) = energy::year(&doc) else { continue };
+        let Ok(e) = energy::rough(&doc) else { continue };
         let skin = skin(&doc);
         // Rough prices: each m² of floor 1, of wall 0.9, of glass wall 1.6; higher costs more.
         let price = (e.area * (1. + floors as f64 * 0.006) + skin.0 * 0.45 + skin.1 * 0.9 + ground * 0.8) / e.area;

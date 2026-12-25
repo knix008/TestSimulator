@@ -192,15 +192,28 @@ fn sizes_come_from_the_flow() {
     let kids: Vec<Id> = (1..=3).map(|i| d.add(el("duct", "du-supply", &[(i as f64 * 3000., 0.), (i as f64 * 3000., 4000.)], json!({"depth": 200, "flow": 300})))).collect();
     let other = d.add(el("duct", "du-return", &[(6000., 0.), (6000., -4000.)], json!({"flow": 900})));
     let r = mep::size(&mut d, main).unwrap();
-    assert_eq!(r.len(), 4);
-    assert_eq!(r[0], (main, 900.));
-    // 0.9 m³/s at 5 m/s: 0.18 m² → 600 × 300. A branch: 0.06 m² → 300 × 200.
-    assert_eq!((d.num(&d.elems[&main], "width"), d.num(&d.elems[&kids[0]], "width")), (600., 300.));
+    assert_eq!(r.runs.len(), 4);
+    assert_eq!(r.runs[0], (main, 900.));
+    // 0.9 m³/s with 1 Pa lost in each metre: a duct of 550 × 300 and branches of 350 × 200, as the usual slide rules say.
+    assert_eq!((d.num(&d.elems[&main], "width"), d.num(&d.elems[&kids[0]], "width")), (550., 350.));
+    // A round duct of 315 mm with 0.3 m³/s loses about 0.55 Pa/m; copper of 20 mm with
+    // 0.3 l/s of water at 10 °C (Re 14 600, f 0.028) about 640 Pa/m.
+    assert!((mep::friction(0.3, 0.315, 0.0, true, 0.09e-3).1 - 0.55).abs() < 0.05);
+    assert!((mep::friction(0.0003, 0.02, 0.0, false, 0.0015e-3).1 - 640.).abs() < 25.);
+    assert!(r.way == vec![main, kids[2]] || r.way.len() == 2);
+    assert!(r.drop > 35. && r.drop < 90. && r.speed < 7.5, "{r:?}");
     assert!(!d.elems[&other].p.contains_key("width"));
     assert_eq!(build::fittings(&d, &d.elems[&main]).iter().filter(|f| f.1 == "tee").count(), 3);
     let p = d.add(el("pipe", "pi-cold", &[(0., 9000.), (5000., 9000.)], json!({"flow": 3})));
     mep::size(&mut d, p).unwrap();
-    assert_eq!(d.num(&d.elems[&p], "width"), 65.);
+    // Taps of 3 l/s together are never all open: about 1 l/s flows (DIN 1988-300), less than 400 Pa/m in 40 mm.
+    assert_eq!(d.num(&d.elems[&p], "width"), 40.);
+    let t = d.add(el("pipe", "pi-drain", &[(0., 12000.), (5000., 12000.)], json!({"flow": 40})));
+    mep::size(&mut d, t).unwrap();
+    assert!(mep::drains(d.num(&d.elems[&t], "width") / 1000., 10.) >= 0.00316);
+    assert!(mep::check(&d).is_empty());
+    d.elems.get_mut(&t).unwrap().p.insert("width".into(), 50.into());
+    assert_eq!(mep::check(&d)[0].rule, "small-drain");
 }
 
 #[test]

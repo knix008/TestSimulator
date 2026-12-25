@@ -1,8 +1,8 @@
 // Energy, sun, walking through and rendering.
 const checks = {
   'the energy of a year': async () => {
-    press('[data-dialog=welcome] [data-b=later]'); await wait(40); await sample('01'); tab('study'); press('[data-act=energy]'); await wait(200);
-    must(document.querySelectorAll('.chart path.heat').length >= 5, 'no chart'); const t = () => q('.figure-head b').textContent; const was = t(); type('[data-energy=windowU]', 3.5); await wait(60); must(t() !== was, 'the window does not matter'); tidy('energy');
+    press('[data-dialog=welcome] [data-b=later]'); await wait(40); await sample('01'); tab('study'); press('[data-act=energy]'); await until(() => q('.chart'), 'no year');
+    must(document.querySelectorAll('.chart path.heat').length >= 5, 'no chart'); const t = () => q('.figure-head b').textContent; const was = t(); type('[data-energy=windowU]', 3.5); await until(() => t() !== was, 'the window does not matter'); tidy('energy');
   },
   'sun shadows and hours on windows': async () => {
     press('#tools [data-act=sun]'); await wait(300); must(q('#sun'), 'no panel'); type('[data-hour]', 9); must(/°/.test(q('[data-way]').textContent), 'no sun'); press('[data-hours]'); await wait(300); must(app.tint && Object.keys(app.tint).length > 3, 'no hours'); tidy('sun');

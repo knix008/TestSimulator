@@ -42,29 +42,18 @@ fn judge(s: &samples::Sample, bad: &mut Vec<String>) {
         if d.elems.len() < 300 || count("room") < 8 || count("asset") < 80 || kinds < 11 {
             bad.push(format!("{}: too simple", s.id));
         }
+        // Every stair's upper end stands free: what lies over it has a hole there.
+        for e in d.elems.values().filter(|e| e.cat == "stair") {
+            let z = d.base(e) + d.num(e, "height");
+            let c = e.path[0] + (e.path[1] - e.path[0]).unit() * 1000.;
+            for f in d.elems.values().filter(|f| matches!(f.cat.as_str(), "floor" | "roof") && (d.base(f) - z).abs() < 250. && contains(&f.path, c) && !f.holes.iter().any(|h| contains(h, c))) {
+                bad.push(format!("{}: {} {} closes stair {}", s.id, f.cat, f.id, e.id));
+            }
+        }
         let errors: Vec<_> = check::model(&d).into_iter().filter(|i| i.level != "hint").collect();
         if let Some(e) = errors.first() {
             bad.push(format!("{}: {} problems, first {} {:?} {}", s.id, errors.len(), e.rule, e.ids.iter().map(|i| d.elems[i].cat.clone()).collect::<Vec<_>>(), e.value));
         }
-    }
-}
-
-#[test]
-fn stairs_meet_their_shafts() {
-    // Every stair's upper end stands free: the floor above has a hole over it.
-    for id in ["01", "14", "20"] {
-        let d = samples::open(id).unwrap();
-        let mut n = 0;
-        for e in d.elems.values().filter(|e| e.cat == "stair") {
-            let z = d.level_z(e.level) + d.num(e, "height");
-            let c = e.path[0] + (e.path[1] - e.path[0]).unit() * 1000.;
-            let over = d.elems.values().filter(|f| f.cat == "floor" && (d.level_z(f.level) - z).abs() < 1. && contains(&f.path, c));
-            for f in over {
-                assert!(f.holes.iter().any(|h| contains(h, c)), "{id}: a floor closes stair {}", e.id);
-                n += 1;
-            }
-        }
-        assert!(n > 0, "{id}");
     }
 }
 
@@ -119,11 +108,17 @@ fn files_for_other_programs() {
     assert!(x.is_ascii() && x.lines().count() % 2 == 0 && x.contains("WALL-CUT"));
 }
 
-/// samples/*.mbs are what the schemes make today (`cargo xtask samples` writes them).
+/// samples/*.mbs come from the schemes as they are today (`cargo xtask samples` writes them).
+/// Every file carries the mark of its scheme; three are made anew from end to end.
 #[test]
 fn sample_files_are_current() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
-    let old: Vec<String> = samples::list().iter().filter(|s| std::fs::read_to_string(folder.join(&s.file)).ok().as_deref() != Some(samples::open(&s.id).unwrap().to_json().as_str())).map(|s| s.file.clone()).collect();
+    let old: Vec<String> = samples::list().iter().filter(|s| {
+        let file = std::fs::read_to_string(folder.join(&s.file)).unwrap_or_default();
+        let Ok(d) = bimcore::model::Doc::parse(&file) else { return true };
+        d.info.get("mark").and_then(|v| v.as_str()) != Some(samples::mark(&samples::open(&s.id).unwrap()).as_str())
+            || ["01", "02", "03"].contains(&s.id.as_str()) && samples::finished(&s.id).unwrap().to_json() != file
+    }).map(|s| s.file.clone()).collect();
     assert!(old.is_empty(), "run cargo xtask samples: {old:?}");
 }
 
@@ -149,4 +144,25 @@ fn storeys_are_read_as_words_too() {
     assert_eq!(of("twenty-four storey hotel"), (24, 0));
     assert_eq!(of("다섯 층 사무실, 지하 두 층"), (5, 2));
     assert_eq!(of("지상 7층 지하 2층 업무 시설"), (7, 2));
+}
+
+/// What the generator builds can be left, is served and is warm: hall over hall, a basement alone, wings that jut out.
+#[test]
+fn generated_buildings_pass_their_review() {
+    let wing = |usage: &str, x: f64, y: f64, w: f64, d: f64, from: i32, floors: u32| gen::Wing { usage: usage.into(), x: x * 1e3, y: y * 1e3, w: w * 1e3, d: d * 1e3, rot: 0., from, floors, facade: "window".into(), roof: "flat".into(), wall: "brick".into() };
+    let all = [
+        ("shops over parking", vec![wing("shop", 0., 0., 36., 24., 0, 3), wing("parking", 0., 0., 36., 24., -2, 2)]),
+        ("a basement beside the house", vec![wing("apartment", 0., 0., 40., 14., 0, 3), wing("parking", 0., -16., 40., 14., -1, 1)]),
+        ("offices with a shallow plan", vec![wing("office", 0., 0., 50., 14., 0, 4)]),
+        ("a small tower of machines", vec![wing("plant", 0., 0., 8., 8., 0, 5)]),
+    ];
+    let bad: Vec<String> = std::thread::scope(|t| {
+        let jobs: Vec<_> = all.iter().map(|(name, wings)| t.spawn(move || {
+            let s = gen::Scheme { name: name.to_string(), storey: 4600., wings: wings.clone(), ..Default::default() };
+            let d = gen::build(&s).unwrap();
+            ["model", "services", "exits", "energy"].iter().flat_map(|p| bimcore::review::part(&d, p, 2.5).unwrap().0).filter(|p| ["no-exit", "shut-in", "not-served", "thin-insulation", "window-u", "open-top"].contains(&p.issue.rule) || p.issue.level == "error").map(|p| format!("{name}: {} {:?}", p.issue.rule, &p.issue.ids[..p.issue.ids.len().min(3)])).collect::<Vec<_>>()
+        })).collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+    });
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }

@@ -114,7 +114,7 @@ pub fn materials(d: &Doc) -> Vec<Value> {
 }
 
 /// kg/m³, usual values.
-fn density(m: &str) -> f64 {
+pub fn density(m: &str) -> f64 {
     match m {
         "concrete" => 2400., "brick" => 1900., "stone" => 2600., "wood" => 550., "white" | "plaster" => 1300., "board" => 800., "block" => 1400., "insulation" => 30., "air" => 1.2, "tile" => 2200., "screed" => 2000.,
         "carpet" => 300., "acoustic" => 400., "membrane" => 1100., "rooftile" => 2000., "zinc" => 7100., "glass" => 2500., "aluminium" => 2700., "steel" | "galvanized" | "rebar" => 7850., "water" => 1000., "grass" => 1500., "asphalt" => 2300., _ => 1000.,

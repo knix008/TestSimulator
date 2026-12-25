@@ -12,7 +12,7 @@ pub fn run(ids: &[String]) -> Result<()> {
     std::thread::scope(|s| {
         let work: Vec<_> = (0..4).map(|_| s.spawn(|| -> Result<()> {
             while let Some(one) = all.get(next.fetch_add(1, Ordering::SeqCst)) {
-                let d = bimcore::samples::open(&one.id).map_err(|e| anyhow!(e))?;
+                let d = bimcore::samples::finished(&one.id).map_err(|e| anyhow!("{}: {e}", one.id))?;
                 std::fs::write(folder.join(&one.file), d.to_json())?;
             }
             Ok(())

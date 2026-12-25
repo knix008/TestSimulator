@@ -26,16 +26,8 @@ const COLUMNS = {
 };
 export const column = (k) => (COLUMNS[k] ? L(...COLUMNS[k]) : param(k));
 
-const RULES = {
-  'no-level': ['레벨이 없는 부재', 'Element without a level'], 'too-short': ['길이가 너무 짧음', 'Too short'], 'no-area': ['면적이 없는 외곽선', 'Outline without an area'],
-  'crossing-outline': ['외곽선이 서로 교차함', 'Outline crosses itself'], 'no-host': ['벽에 속하지 않은 문·창', 'Door or window without a wall'], 'outside-wall': ['벽 밖으로 벗어남', 'Reaches outside its wall'],
-  'steep-riser': ['계단 단이 너무 높음', 'Stair riser too high'], 'narrow-tread': ['디딤판이 좁음', 'Stair tread too narrow'], 'narrow-stair': ['계단 폭이 1.2 m 미만', 'Stair narrower than 1.2 m'],
-  'steep-ramp': ['경사로가 1/12보다 가파름', 'Ramp steeper than 1 in 12'], 'narrow-door': ['문 폭이 800 mm 미만', 'Door narrower than 800 mm'], 'low-railing': ['난간이 1.1 m보다 낮음', 'Railing lower than 1.1 m'],
-  'openings-overlap': ['개구부가 서로 겹침', 'Openings overlap'], doubled: ['같은 자리에 두 번 그림', 'Drawn twice in one place'], clash: ['부재 간섭', 'Clash'],
-};
-export const rule = (k) => (RULES[k] ? L(...RULES[k]) : k);
-
 const ERRORS = {
+  'the frame is too big': ['건물이 너무 커서 한 번에 풀 수 없습니다.', 'The building is too big to be solved at once.'], 'there are no floors': ['바닥이 있어야 계산할 수 있습니다.', 'It takes a floor to work this out.'], 'there are no closed rooms': ['실이 있어야 계산할 수 있습니다. ‘실 자동 인식’으로 만드세요.', 'It takes rooms to work this out. Make them with Find rooms.'], 'not an EPW': ['EPW 날씨 파일이 아닙니다.', 'This is not an EPW weather file.'], 'the weather file has': ['날씨 파일에 한 해 8,760시간이 다 들어 있지 않습니다.', 'The weather file does not hold all 8,760 hours of a year.'],
   'this file was not chosen': ['이 파일은 열기 창에서 다시 골라 주세요.', 'Choose this file again with Open.'], 'cannot be reached': ['서버에 연결할 수 없습니다. 주소와 인터넷 연결을 확인하세요.', 'The server cannot be reached. Check the address and the connection.'], 'no free port': ['서버를 열 포트가 없습니다.', 'There is no free port for the server.'],
   'The printer is not available': ['프린터를 사용할 수 없습니다. 전원과 연결을 확인하세요.', 'The printer is not available. Check that it is on and connected.'], 'Printing failed': ['인쇄하지 못했습니다.', 'Printing failed.'], 'The printer did not answer': ['프린터가 응답하지 않습니다.', 'The printer did not answer.'], 'PDF failed': ['PDF를 만들지 못했습니다. 그 파일이 열려 있는지 확인하세요.', 'The PDF could not be written. Check that the file is not open.'],
   'it needs a wall': ['벽 위를 누르세요.', 'Click on a wall.'], 'the wall is too short': ['벽이 짧아 들어가지 않습니다.', 'The wall is too short for it.'],

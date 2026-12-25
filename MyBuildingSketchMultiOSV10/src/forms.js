@@ -17,7 +17,7 @@ const FLAGS = { wall: [['flip', '안팎 뒤집기', 'Swap sides'], ['exterior', 
 /** Numbers that are asked for although they have no value yet: [key, what stands there now]. */
 const MORE = { floor: [['edge', 0]], truss: [['peak', 0]], joists: [['count', 0], ['dir', 0]], load: [['fx', 0], ['fy', 0], ['fz', 0]], image: [['rot', 0]], shaft: [['height', 12000]] };
 const OF_FORM = { '': [], blend: [['scale', 0.6], ['turn', 0], ['dx', 0], ['dy', 0], ['steps', 1]], loft: [], revolve: [['arc', 360]], sweep: [['width', 300], ['depth', 300]] };
-const WITH_MATERIAL = ['column', 'beam', 'brace', 'foundation', 'stair', 'ramp', 'railing', 'mass', 'site', 'terrain', 'door', 'duct', 'pipe', 'tray', 'solid', 'form', 'skin', 'joists', 'truss'];
+const WITH_MATERIAL = ['column', 'beam', 'brace', 'foundation', 'strip', 'mat', 'stair', 'ramp', 'railing', 'mass', 'site', 'terrain', 'door', 'duct', 'pipe', 'tray', 'solid', 'form', 'skin', 'joists', 'truss'];
 
 export const materials = (app) => app.lib.materials.map((m) => [m.id, nameOf(m)]);
 const picks = (list) => list.map(([v, k, e]) => [v, L(k, e)]);
@@ -243,7 +243,7 @@ export async function lay(app, url) {
 
 // ───────────── types
 
-const NUMBERS = { wall: ['height'], curtain: ['panel', 'row', 'mullion', 'fin'], door: ['width', 'height', 'leaves'], window: ['width', 'height', 'sill', 'sashes'], column: ['width', 'depth'], beam: ['width', 'depth'], brace: ['width', 'depth'], foundation: ['width', 'depth', 'height'], stair: ['width', 'tread', 'riser'], ramp: ['width', 'thick'], railing: ['height', 'gap'], duct: ['width', 'depth'], pipe: ['width', 'fall'], tray: ['width', 'depth'], roof: ['slope', 'peak', 'overhang', 'fascia', 'gutter'], joint: ['thick', 'bolt', 'rows'], skin: ['panel', 'row', 'mullion', 'flat'], joists: ['gap', 'width', 'depth'], truss: ['panel', 'depth', 'width'] };
+const NUMBERS = { wall: ['height'], curtain: ['panel', 'row', 'mullion', 'fin'], door: ['width', 'height', 'leaves'], window: ['width', 'height', 'sill', 'sashes'], column: ['width', 'depth'], beam: ['width', 'depth'], brace: ['width', 'depth'], foundation: ['width', 'depth', 'height'], strip: ['width', 'height'], mat: ['height'], stair: ['width', 'tread', 'riser'], ramp: ['width', 'thick'], railing: ['height', 'gap'], duct: ['width', 'depth'], pipe: ['width', 'fall'], tray: ['width', 'depth'], roof: ['slope', 'peak', 'overhang', 'fascia', 'gutter'], joint: ['thick', 'bolt', 'rows'], skin: ['panel', 'row', 'mullion', 'flat'], joists: ['gap', 'width', 'depth'], truss: ['panel', 'depth', 'width'] };
 const LAYERED = ['wall', 'floor', 'ceiling', 'roof'];
 const ROLES = () => [['finish', L('마감', 'Finish')], ['structure', L('구조', 'Structure')], ['insulation', L('단열', 'Insulation')], ['screed', L('바탕', 'Screed')], ['air', L('공기층', 'Air')]];
 

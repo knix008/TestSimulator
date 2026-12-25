@@ -36,3 +36,19 @@ pub fn open(id: &str) -> Result<Doc, String> {
     let s = list().into_iter().find(|s| s.id == id).ok_or("no such example")?;
     gen::build(&s.scheme)
 }
+
+/// A sample as its file has it: sized by its own analysis, so that what is opened stands, and with
+/// its ducts and pipes under the beams it then has.
+pub fn finished(id: &str) -> Result<Doc, String> {
+    let mut d = open(id)?;
+    let mark = mark(&d);
+    crate::size::size(&mut d, 2.5, 14)?;
+    gen::settle(&mut d);
+    d.info.insert("mark".into(), mark.into());
+    Ok(d)
+}
+
+/// Tells one scheme from another: files keep the mark of the building that they were made from.
+pub fn mark(d: &Doc) -> String {
+    format!("{:016x}", d.to_json().bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)))
+}

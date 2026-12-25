@@ -52,7 +52,7 @@ const checks = {
   'the frame is analysed and coloured': async () => {
     tab('arch'); press('[data-act=tool-floor]'); for (const p of [[0, 0], [6000, 0], [6000, 5000], [0, 5000]]) click(p); key('Enter'); key('Escape');
     const f = first('floor'); app.do(() => ask0('set', { ids: [f.id], key: 'offset', value: 3000 }));
-    tab('struct'); press('[data-act=solve]'); await wait(200);
+    tab('struct'); press('[data-act=solve]'); await until(() => app.analysis, 'not solved');
     must(app.analysis?.forces.length >= 8, 'not solved'); must(Math.abs(app.analysis.load - app.analysis.reaction) < app.analysis.load * 0.01, 'loads and reactions differ');
     press('#lower [data-act=tint]'); await wait(300); must(app.tint && app.v3.root.children.some((o) => String(o.userData.mat)[0] === '#'), 'not coloured');
     press('#lower tr[data-find]'); must(app.selected.size === 1, 'a row does not choose its element'); tidy('analysis'); press('[data-act=view-plan]');

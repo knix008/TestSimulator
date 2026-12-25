@@ -62,9 +62,9 @@ Press **3D** at the top. Drag empty space with the left button to turn, use the 
 
 ![The house in 3D](images/en/lesson9.webp)
 
-### Step 10. Schedules and checks
+### Step 10. Schedules and problems
 
-**Schedules** in the lower panel lists doors, windows, rooms and quantities. They are counted from the model, so moving a wall changes the numbers. **Check** finds problems such as walls on top of each other, windows and doors that overlap, or stairs that are too steep.
+**Schedules** in the lower panel lists doors, windows, rooms and quantities. They are counted from the model, so moving a wall changes the numbers. **Problems** beside it finds what is wrong, from walls on top of each other and steep stairs to weak columns and thin insulation. Open a line and click an element to go there.
 
 ![Schedules](images/en/lesson10.webp)
 

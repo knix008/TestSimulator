@@ -131,10 +131,10 @@ fn materials_and_leftovers() {
 fn loads_and_combinations_answer() {
     let mut a = App::default();
     ok(&mut a, json!({"do": "sample", "id": "02"}));
-    let r = ok(&mut a, json!({"do": "envelope", "live": 2.5}));
-    assert_eq!(r["combos"][0][0], "D+L");
-    ok(&mut a, json!({"do": "info", "info": {"windLoad": 1.2}}));
-    assert_eq!(ok(&mut a, json!({"do": "envelope", "live": 2.5}))["combos"].as_array().unwrap().len(), 3);
+    let r = ok(&mut a, json!({"do": "analysis", "live": 2.5}));
+    assert_eq!(r["combos"].as_array().unwrap().len(), 7);
+    ok(&mut a, json!({"do": "info", "info": {"combos": [{"name": "D+L", "f": {"dead": 1, "live": 1}}]}}));
+    assert_eq!(ok(&mut a, json!({"do": "analysis", "live": 2.5}))["combos"][0][0], "D+L");
 }
 
 #[test]

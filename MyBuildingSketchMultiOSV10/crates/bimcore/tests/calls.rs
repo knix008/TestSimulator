@@ -108,3 +108,56 @@ fn the_wider_calls_answer() {
     assert!(ok(json!({"do": "state"}))["count"]["solid"].as_u64().unwrap() > 20);
     assert!(ask(&mut a, json!({"do": "link", "text": "{}"})).is_err());
 }
+
+/// Four walls with a floor on them, made the way the page makes them.
+fn hut(a: &mut App) {
+    let l = [[0, 0], [9000, 0], [9000, 7000], [0, 7000]];
+    for i in 0..4 {
+        ask(a, json!({"do": "add", "elem": {"cat": "wall", "ty": "w-ext", "level": 1, "path": [l[i], l[(i + 1) % 4]]}})).unwrap();
+    }
+    ask(a, json!({"do": "add", "elem": {"cat": "floor", "ty": "f-conc", "level": 1, "path": l}})).unwrap();
+}
+fn found(a: &mut App, of: &str) -> Vec<String> {
+    ask(a, json!({"do": "review", "of": of})).unwrap()["problems"].as_array().unwrap().iter().map(|p| p["rule"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn the_review_finds_and_mends() {
+    let mut a = App::default();
+    // Nothing built, nothing wrong; only the parts there are can be asked for.
+    for of in bimcore::review::PARTS {
+        assert!(found(&mut a, of).is_empty(), "{of}");
+    }
+    assert!(ask(&mut a, json!({"do": "review", "of": "luck"})).is_err());
+    hut(&mut a);
+    // Without rooms the walls are judged all the same.
+    assert_eq!(found(&mut a, "energy"), ["thin-insulation"]);
+    ask(&mut a, json!({"do": "rooms", "level": 1})).unwrap();
+    assert_eq!(found(&mut a, "exits"), ["no-exit"]);
+    assert_eq!(found(&mut a, "energy"), ["open-top", "thin-insulation"]);
+    assert_eq!(ask(&mut a, json!({"do": "insulate"})).unwrap(), 1);
+    assert_eq!(found(&mut a, "energy"), ["open-top"]);
+    assert_eq!(ask(&mut a, json!({"do": "insulate"})).unwrap(), 0);
+    assert_eq!(found(&mut a, "structure"), ["no-footing"]);
+    // The members are sized on a copy, which then takes the place of the building in one step.
+    let mut b = App::default();
+    ask(&mut b, json!({"do": "open", "text": a.s.doc.to_json()})).unwrap();
+    assert_eq!(ask(&mut b, json!({"do": "strengthen"})).unwrap()["added"], 4);
+    ask(&mut a, json!({"do": "adopt", "text": b.s.doc.to_json()})).unwrap();
+    assert!(found(&mut a, "structure").is_empty());
+    assert_eq!(a.s.doc.elems.values().filter(|e| e.cat == "strip").count(), 4);
+    ask(&mut a, json!({"do": "undo"})).unwrap();
+    assert_eq!(found(&mut a, "structure"), ["no-footing"]);
+    assert!(ask(&mut a, json!({"do": "adopt", "text": "{}"})).is_err());
+}
+
+#[test]
+fn what_it_is_designed_for_follows_the_place() {
+    let mut a = App::default();
+    let seoul = ask(&mut a, json!({"do": "basis"})).unwrap();
+    ask(&mut a, json!({"do": "info", "info": {"place": "jeju", "live": 4}})).unwrap();
+    let jeju = ask(&mut a, json!({"do": "basis"})).unwrap();
+    assert!(jeju["wind"].as_f64() > seoul["wind"].as_f64() && jeju["live"] == 4.0 && seoul["live"] == 2.5);
+    ask(&mut a, json!({"do": "info", "info": {"windSpeed": 50}})).unwrap();
+    assert_eq!(ask(&mut a, json!({"do": "basis"})).unwrap()["wind"], 50.0);
+}

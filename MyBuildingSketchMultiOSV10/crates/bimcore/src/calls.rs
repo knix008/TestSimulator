@@ -19,6 +19,8 @@ pub fn call(s: &mut Session, name: &str, q: &Value) -> Result<Answer, String> {
     let level = q["level"].as_u64().unwrap_or(0) as Id;
     let yes = |k: &str| q[k] == true;
     let words = |k: &str| q[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
+    // The live load of rooms whose use says nothing: asked for, or that of the project.
+    let live = |d: &Doc| q["live"].as_f64().or_else(|| d.info.get("live").and_then(Value::as_f64)).filter(|v| v.is_finite()).unwrap_or(2.5).clamp(0.0, 100.0);
     let spec = || serde_json::from_value::<tables::Spec>(q["spec"].clone()).map_err(|e| e.to_string());
     let bytes = |k: &str| cloud::unbase64(q[k].as_str().unwrap_or("")).filter(|b| !b.is_empty()).ok_or_else(|| "the file is empty".to_string());
     Ok(Answer::Json(match name {
@@ -33,6 +35,22 @@ pub fn call(s: &mut Session, name: &str, q: &Value) -> Result<Answer, String> {
         "match" => { let f = id("from")?; json!(s.change(|d| tools::match_type(d, f, &list, yes("all")))?) }
         "similar" => json!(tools::similar(&s.doc, id("id")?, yes("here"))),
         "faces" => json!(s.doc.elems.get(&id("id")?).map(|e| crate::forms::coverable(&s.doc, e)).ok_or("no such element")?),
+        // ── one part of the review: {problems, report}
+        "review" => { let (l, r) = crate::review::part(&s.doc, text("of"), live(&s.doc))?; json!({ "problems": l, "report": r }) }
+        // ── the structure sized by its analysis; a copy of the building that was worked on elsewhere
+        // `settle`: a building that was just generated, whose ducts and pipes then go under the beams it has.
+        "strengthen" => to(&s.change(|d| {
+            let r = crate::size::size(d, live(d), 14)?;
+            if q["settle"].as_bool().unwrap_or(false) {
+                crate::gen::settle(d);
+            }
+            Ok(r)
+        })?)?,
+        // What the structure is designed for, with what the place gives where nothing is set.
+        "basis" => to(&crate::structure::Basis::of(&s.doc, live(&s.doc)))?,
+        // Walls and roofs as warm as they have to be where the project stands: how many types changed.
+        "insulate" => json!(s.change(|d| Ok(crate::energy::insulate(d)))?),
+        "adopt" => { let new = Doc::parse(text("text"))?; s.change(|d| { *d = new; Ok(()) })?; Value::Null }
         // ── rules of the project
         "materials" => json!(rules::materials(&s.doc)),
         "globals" => to(&rules::globals(&s.doc)?)?,
@@ -59,7 +77,6 @@ pub fn call(s: &mut Session, name: &str, q: &Value) -> Result<Answer, String> {
             json!(parts::of(&s.doc, e, &joins).iter().map(|p| json!({"name": p.name, "material": p.material, "volume": p.mesh.volume().abs() / 1e9})).collect::<Vec<_>>())
         }
         // ── structure
-        "envelope" => to(&analysis::envelope(&s.doc, num("live", 2.5).clamp(0.0, 100.0))?)?,
         "combos" => to(&analysis::combos(&s.doc))?,
         // ── rooms
         "spaces" => to(&spaces::loads(&s.doc))?,

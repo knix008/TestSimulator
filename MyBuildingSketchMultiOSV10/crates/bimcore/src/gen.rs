@@ -115,7 +115,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("교실", "Classroom"), ("교무실", "Staff room"), ("실험실", "Laboratory"), ("진찰실", "Consulting room"), ("영상의학실", "Imaging room"), ("병실", "Ward"),
     ("간호 스테이션", "Nurse station"), ("매장", "Shop"), ("열람실", "Reading room"), ("객석", "Auditorium"), ("경기장", "Sports hall"), ("전시실", "Gallery"),
     ("작업장", "Workshop"), ("주차장", "Parking"), ("기계실", "Plant room"), ("계단실", "Stairs"), ("복도", "Corridor"), ("승강로", "Lift shaft"),
-    ("샤프트", "Duct shaft"), ("화장실", "Toilets"), ("실", "Room"),
+    ("샤프트", "Duct shaft"), ("로비", "Lobby"), ("창고", "Store"), ("화장실", "Toilets"), ("실", "Room"),
 ];
 /// Rooms with one of our own Korean names (a number may follow) get the English one.
 pub fn in_english(d: &mut Doc) {
@@ -166,6 +166,10 @@ struct Maker {
 }
 
 impl Maker {
+    /// A point of the building, seen from the corner of this wing.
+    fn local(&self, p: P2) -> P2 {
+        (p - self.o).rotated(-self.rot.to_radians())
+    }
     fn at(&self, x: f64, y: f64) -> P2 {
         self.o + p2(x, y).rotated(self.rot.to_radians())
     }
@@ -269,56 +273,192 @@ pub fn build(scheme: &Scheme) -> Result<Doc, String> {
     if s.garden {
         garden(&mut m, &s);
     }
+    clear_away(&mut m.d);
+    crate::size::join(&mut m.d);
+    crate::energy::insulate(&mut m.d);
+    settle(&mut m.d);
+    let soil = basis_soil(&s);
+    if soil > 300. {
+        // High buildings go down to rock.
+        m.d.info.insert("soil".into(), soil.into());
+        m.d.info.insert("quakeGround".into(), 2.into());
+    }
     m.d.info.insert("scheme".into(), serde_json::to_value(&s).unwrap_or_default());
     Ok(m.d)
 }
 
-fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -> Id) {
+/// Where the corridor, the core and the frame of a wing lie, from its corner.
+struct Lay {
+    corridor: f64,
+    c0: f64,
+    c1: f64,
+    house: bool,
+    /// Its left side and width
+    core: (f64, f64),
+    second: bool,
+    stair_len: f64,
+    /// Free floor in front of the first step
+    land: f64,
+    fits: bool,
+    /// The stair of a hall: in its far corner
+    corner: Option<[f64; 4]>,
+    xs: Vec<f64>,
+    ys: Vec<f64>,
+    /// Halls without columns inside
+    wide: bool,
+    steel: bool,
+}
+fn lay(s: &Scheme, w: &Wing) -> Lay {
     let u = USES.iter().find(|u| u.0 == w.usage).expect("tidied");
-    let (h, slab, corridor) = (s.storey, 200., u.2);
-    (m.o, m.rot) = (p2(w.x, w.y), w.rot);
-    let (lx, ly) = (w.w, w.d);
+    let (lx, ly, corridor) = (w.w, w.d, u.2);
     // The corridor lies in the middle, the core on the north side of it.
-    let (c0, c1) = ((ly - corridor) / 2., (ly + corridor) / 2.);
     let house = u.0 == "house";
     let core_w = if corridor == 0. { 0. } else if house { 3000. } else { 9000_f64.min(lx - 3000.) };
-    let core = (((lx - core_w) / 2. / 100.).round() * 100., core_w);
-    let second = corridor > 0. && lx > 42000.;
-    let stair_len = {
-        let n = (h / 175.).ceil().max(2.);
-        (n / 2.).ceil() * 280. + 1200.
-    };
-    let fits = corridor > 0. && ly - c1 > stair_len + 300.;
-    // Bays of the frame.
-    let nx = (lx / 7800.).ceil().max(1.) as usize;
-    let xs: Vec<f64> = (0..=nx).map(|i| lx * i as f64 / nx as f64).collect();
-    let ys: Vec<f64> = if corridor > 0. { vec![0., c0, c1, ly] } else if ly > 26000. && w.usage == "parking" { vec![0., ly / 3., ly * 2. / 3., ly] } else { vec![0., ly] };
+    let n = (s.storey / 175.).ceil().max(2.);
+    let stair_len = (n / 2.).ceil() * 280. + 1200.;
+    // It moves to the south where the stairs would not fit beside it.
+    let c1 = (ly + corridor) / 2.;
+    let c1 = if corridor > 0. && ly - c1 <= stair_len + 300. { let to = ly - stair_len - 350.; if to - corridor > 3000. { to } else { c1 } } else { c1 };
+    let c0 = c1 - corridor;
+    let wide = matches!(w.usage.as_str(), "hall" | "gym" | "factory") || corridor == 0. && ly < 9500.;
+    // Thick columns of high buildings stand in the rooms, not in the corridor.
+    let inset = if w.floors > 8 { ((8.0 * 14.0 * 6000.0 * w.floors as f64 / 9.0).sqrt() * 0.75 / 2.0 - 150.0).clamp(0.0, 400.0).round() } else { 0. };
+    // No span over nine metres where columns may stand.
+    let part = |a: f64, b: f64, most: f64| { let n = ((b - a) / most).ceil().max(1.) as usize; (0..n).map(move |i| a + (b - a) * i as f64 / n as f64).collect::<Vec<_>>() };
+    let mut ys = if corridor > 0. { [part(0., c0 - inset, 9000.), vec![c0 - inset], part(c1, ly, 9000.)].concat() } else if wide { part(0., ly, if w.usage == "factory" && w.floors > 1 { 11_000. } else { 31_000. }) } else { part(0., ly, 8500.) };
+    ys.push(ly);
+    let mut xs = part(0., lx, 7800.);
+    xs.push(lx);
+    // A second stair needs something under it.
+    let second = corridor > 0. && lx > 42000. && (w.from <= 0 || s.wings.iter().any(|o| o.from < w.from && o.from + o.floors as i32 >= w.from && o.rot == w.rot && { let p = (p2(w.x, w.y) - p2(o.x, o.y)).rotated(-w.rot.to_radians()) + p2(lx - 1500., c1 + 1500.); p.x > 0. && p.x < o.w && p.y > 0. && p.y < o.d }));
+    // A hall of several storeys, or one above the ground or below it.
+    let corner = (corridor == 0. && (w.floors > 1 || w.from != 0) && lx > 7000. && ly > stair_len + 1450.).then(|| [lx - 3000., ly - stair_len - 1450., lx, ly]);
+    // A basement that the cores of the buildings above come down into needs no stair of its own.
+    let corner = corner.filter(|_| w.from + w.floors as i32 != 0 || !s.wings.iter().filter(|g| g.from >= 0 && g.rot == w.rot).any(|g| {
+        let l = lay(s, g);
+        let from = (p2(g.x, g.y) - p2(w.x, w.y)).rotated(-w.rot.to_radians());
+        let foot = foot_of(s, g, l.corner.map_or(p2(l.core.0 + 1500., l.c1 + 1500.), |b| p2(b[0] + 1500., b[1] + 1500.)));
+        foot <= w.from && Guest { w: g, l, o: from, foot, top: i32::MAX }.boxes().iter().any(|b| b[0] > -10. && b[2] < lx + 10. && b[1] > -10. && b[3] < ly + 10.)
+    }));
+    Lay { corridor, c0, c1, house, core: (((lx - core_w) / 2. / 100.).round() * 100., core_w), second, stair_len, land: if corridor > 0. { (ly - c1 - stair_len - 150.).clamp(150., 1300.) } else { 1300. }, fits: corridor > 0. && ly - c1 > stair_len + 300., corner, xs, ys, wide, steel: matches!(w.usage.as_str(), "factory" | "gym" | "lobby" | "hall") }
+}
+
+/// A wing further up whose core and frame come down through this one.
+struct Guest<'a> {
+    w: &'a Wing,
+    l: Lay,
+    /// Its corner seen from this wing's
+    o: P2,
+    /// Its lowest storey, where it stands on the ground
+    foot: i32,
+    /// The last storey its shafts reach; for a stair that comes up out of a basement
+    top: i32,
+}
+impl Guest<'_> {
+    /// Its cores: the first, and the one with the second stair.
+    fn boxes(&self) -> Vec<[f64; 4]> {
+        let l = &self.l;
+        let mut out = vec![];
+        out.extend(l.corner);
+        if l.core.1 >= 2900. && !l.house {
+            out.push([l.core.0, l.c1, l.core.0 + l.core.1, self.w.d]);
+            if l.second && l.fits {
+                out.push([self.w.w - 3000., l.c1, self.w.w, self.w.d]);
+            }
+        }
+        out.iter().map(|b| [b[0] + self.o.x, b[1] + self.o.y, b[2] + self.o.x, b[3] + self.o.y]).collect()
+    }
+}
+/// The lowest storey below a place of a wing that other wings reach without a gap.
+fn foot_of(s: &Scheme, w: &Wing, at: P2) -> i32 {
+    let p = p2(w.x, w.y) + at.rotated(w.rot.to_radians());
+    let mut k = w.from;
+    while let Some(o) = s.wings.iter().find(|o| o.from < k && o.from + o.floors as i32 >= k && { let q = (p - p2(o.x, o.y)).rotated(-o.rot.to_radians()); q.x > -10. && q.x < o.w + 10. && q.y > -10. && q.y < o.d + 10. }) {
+        k = o.from;
+    }
+    k
+}
+
+/// Holes in the floors: stairs and the lift.
+fn shafts(l: &Lay, lx: f64, c1: f64) -> Vec<[f64; 4]> {
+    let mut out = vec![];
+    if let Some(b) = l.corner {
+        out.push([b[0] + 150., b[1] + l.land, b[2] - 150., b[1] + l.land + l.stair_len]);
+    }
+    if l.fits {
+        out.push([l.core.0 + 150., c1 + l.land, l.core.0 + 2850., c1 + l.land + l.stair_len]);
+        if !l.house {
+            out.push([l.core.0 + 3200., c1 + 200., l.core.0 + 5200., c1 + 2200.]);
+        }
+        if l.second {
+            out.push([lx - 2850., c1 + l.land, lx - 150., c1 + l.land + l.stair_len]);
+        }
+    }
+    out
+}
+
+fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -> Id) {
+    let u = USES.iter().find(|u| u.0 == w.usage).expect("tidied");
+    let (h, slab) = (s.storey, 200.);
+    (m.o, m.rot) = (p2(w.x, w.y), w.rot);
+    let (lx, ly) = (w.w, w.d);
+    let mut plan = lay(s, w);
+    let Lay { corridor, c0, c1, house, core, second, fits, .. } = plan;
+    let core_w = core.1;
+    let (xs, ys) = (plan.xs.clone(), plan.ys.clone());
+    // Wings that stand on this one, straight above.
+    let mut guests: Vec<Guest> = s.wings.iter().filter(|o| o.from >= w.from + w.floors as i32 && o.rot == w.rot).filter_map(|o| {
+        let l = lay(s, o);
+        let from = (p2(o.x, o.y) - p2(w.x, w.y)).rotated(-w.rot.to_radians());
+        let foot = foot_of(s, o, l.corner.map_or(p2(l.core.0 + 1500., l.c1 + 1500.), |b| p2(b[0] + 1500., b[1] + 1500.)));
+        Some(Guest { w: o, l, o: from, foot, top: i32::MAX })
+    }).collect();
+    // The core of the highest counts where two would come down in one place.
+    guests.sort_by_key(|g| -g.w.from);
+    // Stairs out of the basements below end here.
+    if w.from == 0 {
+        guests.extend(s.wings.iter().filter(|o| o.from + o.floors as i32 == 0 && o.rot == w.rot).map(|o| (o, lay(s, o))).filter(|(_, l)| l.corner.is_some()).map(|(o, l)| Guest { w: o, l, o: (p2(o.x, o.y) - p2(w.x, w.y)).rotated(-w.rot.to_radians()), foot: o.from, top: 0 }));
+    }
+    let foot = if corridor > 0. { foot_of(s, w, p2(core.0 + 1500., c1 + 1500.)) } else { plan.corner.map_or(w.from, |b| foot_of(s, w, p2(b[0] + 1500., b[1] + 1500.))) };
+    // A corridor of another width moves the front of a core, not the core.
+    let same = |a: &[f64; 4], b: &[f64; 4]| (0..4).all(|i| (a[i] - b[i]).abs() < if i == 1 { 1300. } else { 100. });
+    let own_boxes = Guest { w, l: lay(s, w), o: p2(0., 0.), foot, top: i32::MAX }.boxes();
+    // The flights lie above each other, wherever the corridor ends.
+    if let Some((g, b)) = guests.iter().filter(|g| g.l.fits && fits).find_map(|g| Some((g, g.boxes().into_iter().find(|b| own_boxes.first().is_some_and(|o| same(o, b)))?))) {
+        plan.land = (b[1] + g.l.land - c1).max(150.);
+    }
+    // Only cores that lie inside, stand on this storey and are not here already.
+    let through: Vec<(usize, usize, [f64; 4])> = guests.iter().enumerate().flat_map(|(i, g)| g.boxes().into_iter().enumerate().map(move |(n, b)| (i, n, b))).filter(|(i, _, b)| guests[*i].foot <= w.from && b[0] > -10. && b[2] < lx + 10. && b[1] > if corridor > 0. { c1 } else { 0. } - 10. && b[3] < ly + 10. && !own_boxes.iter().any(|o| same(o, b))).fold(vec![], |mut v: Vec<(usize, usize, [f64; 4])>, x| { if !v.iter().any(|y| y.2[0] < x.2[2] && x.2[0] < y.2[2] && y.2[1] < x.2[3] && x.2[1] < y.2[3]) { v.push(x) } v });
+    // Does one of our stairs go on into a wing that stands on this one?
+    let goes_on = |n: usize| own_boxes.get(n).is_some_and(|o| guests.iter().any(|g| g.top > 0 && g.boxes().iter().any(|b| same(o, b))));
+    let storeys: u32 = w.floors + guests.iter().filter(|g| g.top > 0 && g.w.usage != "hall").map(|g| g.w.floors).max().unwrap_or(0);
+    // The higher, the thicker the core.
+    let core_ty = |m: &mut Maker, n: u32| crate::size::thick(&mut m.d, "w-core", (200. + n as f64 * 8.).div_euclid(50.) * 50.).unwrap_or("w-core".into());
     for (i, x) in xs.iter().enumerate() {
         let (a, b) = (m.at(*x, -2500.), m.at(*x, ly + 2500.));
         let id = m.d.fresh();
         m.d.grids.push(Grid { id, name: format!("{}{}", (b'A' + index as u8) as char, i + 1), a, b });
     }
-    let ext = match w.wall.as_str() { "brick" => "w-ext", "stone" => "w-ext-stone", "wood" => "w-ext-wood", _ => "w-ext-white" };
+    let ext = ext_of(&w.wall, u.2);
     let clear = h - slab;
     let ceiling = if corridor > 0. { (clear - 750.).clamp(2300., 3000.) } else { clear - 900. };
     let floors = w.floors as i32;
     for k in w.from..w.from + floors {
         m.level = level(k);
+        let through: Vec<_> = through.iter().filter(|t| guests[t.0].top >= k).copied().collect();
         let below = k < 0;
         let ground = k == 0;
         let first = k == w.from;
-        // Shafts through the floors: the stairs and the lift.
-        let mut shafts = vec![];
-        if fits && !first {
-            shafts.push([core.0 + 150., c1 + 150., core.0 + 2850., c1 + 150. + stair_len]);
-            if !house {
-                shafts.push([core.0 + 3200., c1 + 200., core.0 + 5200., c1 + 2200.]);
-            }
-            if second {
-                shafts.push([lx - 2850., c1 + 150., lx - 150., c1 + 150. + stair_len]);
-            }
+        // The first storey of all those above each other: here the stairs begin.
+        let bottom = k == foot;
+        let wall_ty = core_ty(m, (w.from + w.floors as i32 - k) as u32 + storeys - w.floors);
+        // Shafts through the floors: the stairs and the lift, also of what stands above.
+        let mut holes = if bottom { vec![] } else { shafts(&plan, lx, c1) };
+        for (g, _, b) in through.iter().filter(|t| guests[t.0].foot < k) {
+            let g = &guests[*g];
+            holes.extend(shafts(&g.l, g.w.w, g.l.c1).iter().map(|h| [h[0] + g.o.x, h[1] + g.o.y, h[2] + g.o.x, h[3] + g.o.y]).filter(|h| h[0] >= b[0] && h[2] <= b[2]));
         }
-        m.area("floor", "f-conc", [0., 0., lx, ly], &shafts, json!({}));
+        m.area("floor", "f-conc", [0., 0., lx, ly], &holes, json!({}));
 
         // Outside.
         let sides = [((0., 0.), (lx, 0.)), ((lx, 0.), (lx, ly)), ((lx, ly), (0., ly)), ((0., ly), (0., 0.))];
@@ -326,10 +466,20 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
         for (n, (a, b)) in sides.iter().enumerate() {
             let glazed = !below && matches!(w.facade.as_str(), "glass" | "fin") && n % 2 == 0;
             // The outside of a wall is on its right when the building is drawn counter-clockwise.
-            let id = if glazed {
-                m.put("curtain", if w.facade == "fin" { "cw-fin" } else { "cw-glass" }, &[*a, *b], json!({ "height": clear }))
+            let glass = if w.facade == "fin" { "cw-fin" } else { "cw-glass" };
+            // A hall has no core: its outer walls keep it from swaying, on the glazed sides the end bays.
+            let stiff = corridor == 0. && k >= 0 && w.from <= 0;
+            let id = if glazed && stiff && xs.len() > 3 {
+                let (p, q) = (xs[1], xs[xs.len() - 2]);
+                let y = a.1;
+                for (x0, x1) in if n == 0 { [(0., p), (q, lx)] } else { [(lx, q), (p, 0.)] } {
+                    m.put("wall", ext, &[(x0, y), (x1, y)], json!({ "height": clear, "flip": true, "structural": true }));
+                }
+                m.put("curtain", glass, &if n == 0 { [(p, y), (q, y)] } else { [(q, y), (p, y)] }, json!({ "height": clear }))
+            } else if glazed {
+                m.put("curtain", glass, &[*a, *b], json!({ "height": clear }))
             } else {
-                m.put("wall", if below { "w-core" } else { ext }, &[*a, *b], json!({ "height": clear, "flip": true }))
+                m.put("wall", if below { wall_ty.as_str() } else { ext }, &[*a, *b], if stiff { json!({ "height": clear, "flip": true, "structural": true }) } else if corridor == 0. && w.from > 0 { json!({ "height": clear, "flip": true, "structural": false }) } else { json!({ "height": clear, "flip": true }) })
             };
             out.push((id, glazed));
         }
@@ -349,48 +499,120 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
                 cells.push(([a, 0., b, c0], false, next()));
             }
             let end = if second && fits { lx - 3000. } else { lx };
-            for (a, b) in split(0., core.0, u.3).into_iter().chain(split(core.0 + core_w, end, u.3)) {
-                cells.push(([a, c1, b, ly], true, next()));
+            // What the cores leave free on the north side.
+            let mut taken: Vec<(f64, f64)> = through.iter().map(|t| (t.2[0], t.2[2])).chain([(core.0, core.0 + core_w), (end, lx + 1.)]).collect();
+            taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut from = 0.;
+            let mut ends = vec![];
+            for (a, b) in taken {
+                let parts = split(from, a, u.3);
+                ends.extend(parts.last().map(|p| p.1));
+                parts.into_iter().for_each(|(a, b)| cells.push(([a, c1, b, ly], true, next())));
+                from = b.max(from);
             }
-            let low = m.put("wall", "w-part", &[(0., c0), (lx, c0)], json!({ "height": clear }));
-            let high = m.put("wall", "w-part", &[(0., c1), (lx, c1)], json!({ "height": clear }));
+            let inner = if house { "w-bear" } else { "w-part" };
+            let low = m.put("wall", inner, &[(0., c0), (lx, c0)], json!({ "height": clear }));
+            // In front of the core the wall is part of it.
+            let cored = core_w >= 2900. && !house;
+            let high = m.put("wall", inner, &[(0., c1), (if cored { core.0 } else { lx }, c1)], json!({ "height": clear }));
+            let (more, front) = if cored { (m.put("wall", inner, &[(core.0 + core_w, c1), (lx, c1)], json!({ "height": clear })), m.put("wall", &wall_ty, &[(core.0, c1), (core.0 + core_w, c1)], json!({ "height": clear }))) } else { (high, high) };
+            // The wall a place on the north side of the corridor belongs to, and where on it.
+            let north = |x: f64| if !cored || x < core.0 { (high, x) } else if x > core.0 + core_w { (more, x - core.0 - core_w) } else { (front, x - core.0) };
             for (r, up, kind) in &cells {
                 // The wall towards the next room.
-                if r[2] < lx - 10. && !(*up && (r[2] - core.0).abs() < 10.) && !(*up && second && fits && (r[2] - end).abs() < 10.) {
+                if r[2] < lx - 10. && !(*up && ends.iter().any(|e| (r[2] - e).abs() < 10.)) {
                     m.put("wall", if *kind == "bath" { "w-tile" } else { "w-part" }, &[(r[2], r[1]), (r[2], r[3])], json!({ "height": clear }));
                 }
                 let wide = r[2] - r[0] > 5000. && matches!(*kind, "ward" | "class" | "shop" | "reception" | "cafe" | "office" | "lab");
                 let ty = if wide { "d-double" } else { "d-single" };
-                m.hosted(if *up { high } else { low }, "door", ty, r[0] + if wide { 1500. } else { 900. }, if wide { json!({"width": 1500}) } else { json!({}) });
+                let at = r[0] + if wide { 1500. } else { 900. };
+                let (wall, at) = if *up { north(at) } else { (low, at) };
+                m.hosted(wall, "door", ty, at, if wide { json!({"width": 1500}) } else { json!({}) });
             }
-            core_rooms(m, core, [c1, ly], high, clear, (fits, house, k + 1 < w.from + floors, first), h, stair_len);
+            core_rooms(m, core, [c1, ly], (front, if cored { core.0 } else { 0. }), clear, (fits, house, k + 1 < w.from + floors || goes_on(0), bottom), (h, plan.land), &wall_ty);
             if second && fits {
-                m.put("wall", "w-core", &[(lx - 3000., c1), (lx - 3000., ly)], json!({ "height": clear }));
-                m.hosted(high, "door", "d-fire", lx - 1500., json!({}));
-                room(m, [lx - 3000., c1, lx, ly], "계단실 2", clear);
-                if k + 1 < w.from + floors {
-                    m.put("stair", "s-conc", &[(lx - 750., c1 + 150.), (lx - 750., ly)], json!({ "height": h, "shape": "u", "width": 1150 }));
-                }
+                let (wall, at) = north(lx - 1500.);
+                second_stair(m, lx - 3000., [c1, ly], (wall, at), clear, k + 1 < w.from + floors || goes_on(1), (h, plan.land), &wall_ty);
             }
             room(m, [0., c0, lx, c1], "복도", ceiling);
             m.area("ceiling", "c-tile", [60., c0 + 60., lx - 60., c1 - 60.], &[], json!({ "offset": ceiling }));
-            m.furnish("linear*3600,9000 0;sprinkler*3600,9000 0", [0., c0, lx, c1], true, ceiling);
-            if s.services {
-                let z = clear - 700. + 125.;
-                m.put("duct", "du-supply", &[(600., c0 + corridor * 0.3), (lx - 600., c0 + corridor * 0.3)], json!({ "offset": z.max(ceiling + 160.), "width": 450.min((corridor * 0.4) as i64) }));
-                m.put("tray", "tr-power", &[(600., c1 - 260.), (lx - 600., c1 - 260.)], json!({ "offset": ceiling + 60., "width": 200 }));
-                m.put("pipe", "pi-fire", &[(600., c0 + corridor * 0.62), (lx - 600., c0 + corridor * 0.62)], json!({ "offset": ceiling + 120. }));
+            m.furnish(if s.services { "linear*3600,9000 0;sprinkler*3600,9000 0" } else { "linear*3600,9000 0" }, [0., c0, lx, c1], true, ceiling);
+        }
+        for (g, n, b) in &through {
+            let (g, home) = (&guests[*g], m.o);
+            let corner = g.o;
+            if corridor > 0. {
+                // Between the corridor and that core a lobby, behind it a store.
+                for x in [b[0], b[2]] {
+                    for (y0, y1) in [(c1, b[1]), (b[3], ly)].iter().filter(|y| y.1 - y.0 > 500.) {
+                        m.put("wall", "w-part", &[(x, *y0), (x, *y1)], json!({ "height": clear }));
+                    }
+                }
+                let mid = (b[0] + b[2]) / 2.;
+                let host = m.d.elems.values().filter(|e| e.level == m.level && e.cat == "wall" && e.path.len() == 2).find(|e| { let (p, t) = project(e.path[0], e.path[1], m.at(mid, c1)); p.dist(m.at(mid, c1)) < 10. && t > 0.01 && t < 0.99 }).map(|e| (e.id, e.path[0].dist(m.at(mid, c1))));
+                if let Some((host, at)) = host {
+                    m.hosted(host, "door", "d-double", at, json!({"width": 1500}));
+                }
+                if b[1] - c1 > 500. {
+                    room(m, [b[0], c1, b[2], b[1]], "로비", ceiling);
+                }
+                if ly - b[3] > 1500. {
+                    room(m, [b[0], b[3], b[2], ly], "창고", ceiling);
+                }
             }
+            m.o = m.at(corner.x, corner.y);
+            let c = [g.l.c1, g.w.d];
+            let ty = core_ty(m, (w.from + w.floors as i32 - k) as u32 + g.w.floors);
+            if let Some(b) = g.l.corner {
+                corner_stair(m, b, clear, k < g.top, (h, g.l.land), &ty);
+                m.o = home;
+                continue;
+            }
+            if *n == 0 {
+                let front = m.put("wall", &ty, &[(g.l.core.0, c[0]), (g.l.core.0 + g.l.core.1, c[0])], json!({ "height": clear }));
+                core_rooms(m, g.l.core, c, (front, g.l.core.0), clear, (g.l.fits, false, true, k == g.foot), (h, g.l.land), &ty);
+            } else {
+                let x = g.w.w - 3000.;
+                let front = m.put("wall", &ty, &[(x, c[0]), (g.w.w, c[0])], json!({ "height": clear }));
+                second_stair(m, x, c, (front, 1500.), clear, true, (h, g.l.land), &ty);
+                m.put("wall", &ty, &[(g.w.w, c[0]), (g.w.w, c[1])], json!({ "height": clear }));
+            }
+            if g.o.y + g.w.d < ly - 300. {
+                let (a, e) = (b[0] - g.o.x, b[2] - g.o.x);
+                m.put("wall", &ty, &[(a, c[1]), (e, c[1])], json!({ "height": clear }));
+            }
+            m.o = home;
+        }
+        if let Some(b) = plan.corner {
+            corner_stair(m, b, clear, k + 1 < w.from + floors || goes_on(0) || k == -1, (h, plan.land), &wall_ty);
         }
         for (r, up, kind) in &cells {
             let (_, ko, fl, kit) = ROOMS.iter().find(|x| x.0 == *kind).expect("known room");
             let id = room(m, *r, ko, ceiling);
+            if corridor == 0. {
+                let cut: Vec<Vec<P2>> = through.iter().map(|t| t.2).chain(plan.corner).map(|b| { [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|q| m.at(q.0.clamp(20., lx - 20.), q.1.clamp(20., ly - 20.))).to_vec() }).collect();
+                m.d.elems.get_mut(&id).unwrap().holes = cut;
+            }
             m.d.elems.get_mut(&id).unwrap().p.insert("kind".into(), (*kind).into());
             m.d.elems.get_mut(&id).unwrap().p.insert("finish".into(), (*fl).into());
             if corridor > 0. {
                 m.area("ceiling", if matches!(*kind, "office" | "ward" | "class" | "lab") { "c-tile" } else { "c-board" }, [r[0] + 200., r[1] + 200., r[2] - 200., r[3] - 200.], &[], json!({ "offset": ceiling }));
             }
-            m.furnish(kit, *r, *up, ceiling);
+            let before = m.d.next;
+            let kit = if s.services { kit.to_string() } else { kit.split(';').filter(|p| !p.starts_with("sprinkler") && !p.starts_with("diffuser")).collect::<Vec<_>>().join(";") };
+            m.furnish(&kit, *r, *up, ceiling);
+            if corridor > 0. {
+                serve_room(m, before, (*up, c0, corridor), (clear, ceiling));
+            } else {
+                // Nothing stands in the stairs.
+                let boxes: Vec<[f64; 4]> = through.iter().map(|t| t.2).chain(plan.corner).collect();
+                let gone: Vec<Id> = m.d.elems.range(before..).filter(|(_, e)| e.cat == "asset").filter(|(_, e)| { let q = m.local(e.path[0]); boxes.iter().any(|b| q.x > b[0] - 700. && q.x < b[2] + 700. && q.y > b[1] - 900. && q.y < b[3] + 300.) }).map(|e| *e.0).collect();
+                m.d.remove(&gone);
+                serve_hall(m, before, ceiling, &boxes);
+            }
+        }
+        if corridor > 0. {
+            mains(m, (c0, corridor, lx), if core_w >= 8000. { Some(core.0 + 3600.) } else { None }, s.services, (clear, ceiling));
         }
 
         // Windows, one group to a room; ends of the corridor get one too.
@@ -420,7 +642,7 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
         }
         if ground {
             // Doors to the outside: at both ends of the corridor, and into a hall from the south.
-            let (e, at) = if corridor > 0. { ([3, 1], [ly / 2., ly / 2.]) } else { ([3, 1], [ly / 2., ly / 2.]) };
+            let (e, at) = if corridor > 0. { ([3, 1], [ly - (c0 + c1) / 2., (c0 + c1) / 2.]) } else { ([3, 1], [ly / 2., ly / 2.]) };
             for i in 0..2 {
                 m.hosted(out[e[i]].0, "door", if house { "d-single" } else { "d-glass" }, at[i], if house { json!({}) } else { json!({"width": 1500_f64.min(corridor.max(2000.) - 300.), "height": 2300}) });
             }
@@ -431,26 +653,121 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
             }
         }
 
-        // Frame.
-        if !house {
-            let long = corridor == 0.;
-            let steel = matches!(w.usage.as_str(), "factory" | "gym" | "lobby");
-            let size = (350. + 25. * (w.from + floors - k) as f64).min(900.);
-            for x in &xs {
-                for y in &ys {
-                    m.put("column", if steel { "k-steel" } else { "k-rc" }, &[(*x, *y)], if steel { json!({ "height": clear, "rot": w.rot }) } else { json!({ "height": clear, "width": size, "depth": size, "rot": w.rot }) });
+        // Strips under the walls that carry.
+        let grounded = first && w.from <= 0;
+        if grounded {
+            let lines: Vec<Vec<P2>> = m.d.elems.values().filter(|e| e.level == m.level && e.cat == "wall" && m.d.flag(e, "structural") | (house && m.d.flag(e, "exterior"))).filter(|e| { let q = (e.path[0].lerp(e.path[1], 0.5) - m.o).rotated(-m.rot.to_radians()); q.x > -10. && q.x < lx + 10. && q.y > -10. && q.y < ly + 10. }).map(|e| e.path.clone()).collect();
+            // A core turns less on a slab.
+            let cores: Vec<[f64; 4]> = own_boxes.iter().copied().chain(through.iter().map(|t| t.2)).collect();
+            for c in &cores {
+                let out = 1000. + 100. * storeys as f64;
+                m.area("mat", "fd-mat", [c[0] - out, c[1] - out, c[2] + out, c[3] + out], &[], json!({ "offset": -slab, "height": (500. + 50. * storeys as f64).min(2000.) }));
+            }
+            for path in lines {
+                let q = (path[0].lerp(path[1], 0.5) - m.o).rotated(-m.rot.to_radians());
+                if cores.iter().any(|c| q.x > c[0] - 100. && q.x < c[2] + 100. && q.y > c[1] - 100. && q.y < c[3] + 100.) {
+                    continue;
+                }
+                let id = m.put("strip", "fd-strip", &[(0., 0.), (1., 0.)], json!({ "offset": -slab, "width": 800, "height": 400 }));
+                m.d.elems.get_mut(&id).unwrap().path = path;
+            }
+        }
+
+        // A glazed side of a house stands on slender posts.
+        if house && matches!(w.facade.as_str(), "glass" | "fin") && !below {
+            let n = (lx / 5200.).ceil();
+            for y in [150., ly - 150.] {
+                for i in 0..=n as usize {
+                    let x = (lx * i as f64 / n).clamp(150., lx - 150.);
+                    m.put("column", "k-steel", &[(x, y)], json!({ "height": clear, "width": 200, "depth": 200, "rot": w.rot }));
                     if first {
-                        m.put("foundation", "fd-pad", &[(*x, *y)], json!({ "offset": -slab, "width": size * 4., "depth": size * 4., "height": 600, "rot": w.rot }));
+                        m.put("foundation", "fd-pad", &[(x, y)], json!({ "offset": -slab, "width": 1200, "depth": 1200, "height": 400, "rot": w.rot }));
+                    }
+                    if i > 0 {
+                        m.put("beam", "b-steel", &[((lx * (i as f64 - 1.) / n).max(150.), y), (x, y)], json!({ "offset": clear, "width": 150, "depth": 300 }));
                     }
                 }
-                for y in ys.windows(2) {
-                    let deep = ((y[1] - y[0]) / if long { 22. } else { 16. }).clamp(300., 1200.);
-                    m.put("beam", if steel { "b-steel" } else { "b-rc" }, &[(*x, y[0]), (*x, y[1])], json!({ "offset": clear, "depth": deep }));
+            }
+        }
+
+        // Frame.
+        if !house {
+            // Storeys on top of this one, those of other wings above it too.
+            // Those that stand on us, without the basements whose stairs end here.
+            let standing = &guests[..guests.iter().filter(|g| g.top > 0).count()];
+            let above = |p: P2, own: i32| own + standing.iter().filter(|g| { let q = p - g.o; q.x > -10. && q.x < g.w.w + 10. && q.y > -10. && q.y < g.w.d + 10. }).map(|g| g.w.floors as i32).sum::<i32>();
+            // Where a wing above brings its own columns down, ours give way.
+            let given = |p: P2| standing.iter().any(|g| !g.l.wide && !g.l.house && { let q = p - g.o; q.x > -600. && q.x < g.w.w + 600. && q.y > -600. && q.y < g.w.d + 600. });
+            let grid = |xs: &[f64], ys: &[f64], o: P2| -> Vec<Vec<P2>> { ys.iter().map(|y| xs.iter().map(|x| p2(*x, *y) + o).collect()).collect() };
+            let mut frames = vec![(grid(&xs, &ys, p2(0., 0.)), plan.steel, true)];
+            for g in standing {
+                frames.push((grid(&g.l.xs, &g.l.ys, g.o), false, g.l.wide));
+            }
+            for (i, (net, steel, plain)) in frames.iter().enumerate() {
+                let own = i == 0;
+                let inside = |p: P2| own || (p.x > -10. && p.x < lx + 10. && p.y > -10. && p.y < ly + 10.);
+                // Our column, if it is not given up; that of a guest, if it stands on us.
+                let there = |p: P2| if own { !given(p) } else { inside(p) && !standing.iter().any(|g| g.w.from > standing[i - 1].w.from && !g.l.wide && { let q = p - g.o; q.x > -600. && q.x < g.w.w + 600. && q.y > -600. && q.y < g.w.d + 600. }) };
+                let near = |v: &[f64], x: f64| { let i = v.iter().position(|a| (a - x).abs() < 1.).unwrap_or(0); (v[(i + 1).min(v.len() - 1)] - v[i.max(1) - 1]) / 2. };
+                for (row, line) in net.iter().enumerate() {
+                    for (c, p) in line.iter().enumerate().filter(|p| there(*p.1)) {
+                        let ys: Vec<f64> = net.iter().map(|l| l[0].y).collect();
+                        let xs: Vec<f64> = line.iter().map(|q| q.x).collect();
+                        let area = near(&xs, p.x) * near(&ys, p.y) / 1e6;
+                        let floors = above(*p, w.from + floors - k);
+                        // 14 kN on each m², and half of what the section takes.
+                        let load = area * 14. * floors as f64;
+                        let side = ((load * 1e3 / 9.) .sqrt() / 50.).ceil().mul_add(50., 0.).clamp(400., 1400.);
+                        let q = (p.x, p.y);
+                        if m.d.elems.values().any(|e| e.cat == "column" && e.level == m.level && e.path[0].dist(m.at(q.0, q.1)) < 100.) {
+                            continue;
+                        }
+                        m.put("column", if *steel { "k-steel" } else { "k-rc" }, &[q], if *steel { json!({ "height": clear, "rot": w.rot }) } else { json!({ "height": clear, "width": side, "depth": side, "rot": w.rot }) });
+                        if first && w.from <= 0 {
+                            let wide = ((load / basis_soil(s)).sqrt() * 10.).ceil().max(12.) * 100.;
+                            m.put("foundation", "fd-pad", &[q], json!({ "offset": -slab, "width": wide, "depth": wide, "height": ((wide / 5. / 50.).ceil() * 50.).max(500.), "rot": w.rot }));
+                        }
+                        // Beams to the next column to the right and up.
+                        if !own && *plain {
+                            continue;
+                        }
+                        for o in [line.get(c + 1), net.get(row + 1).map(|l| &l[c])].into_iter().flatten().filter(|o| there(**o)) {
+                            let span = p.dist(*o);
+                            let deep = if span < 3200. { 400. } else { ((span / if *steel { 20. } else { 13. } / 50.).ceil() * 50.).clamp(450., 1400.) };
+                            m.put("beam", if *steel { "b-steel" } else { "b-rc" }, &[q, (o.x, o.y)], if *steel { json!({ "offset": clear, "depth": deep, "width": (deep * 0.4 / 50.).ceil() * 50. }) } else { json!({ "offset": clear, "depth": deep, "width": 350 }) });
+                        }
+                    }
                 }
             }
-            for y in &ys {
-                for x in xs.windows(2) {
-                    m.put("beam", if steel { "b-steel" } else { "b-rc" }, &[(x[0], *y), (x[1], *y)], json!({ "offset": clear, "depth": 450 }));
+        }
+    }
+    // Columns of an overhang go down to the ground outside, with beams under its floor.
+    if !house && w.from > 0 {
+        let out = |p: P2| { let q = m.at(p.x, p.y); !s.wings.iter().any(|o| o.from < w.from && o.from + o.floors as i32 >= w.from && { let q = (q - p2(o.x, o.y)).rotated(-o.rot.to_radians()); q.x > -10. && q.x < o.w + 10. && q.y > -10. && q.y < o.d + 10. }) };
+        let mut beams = vec![];
+        for (j, y) in ys.iter().enumerate() {
+            for (i, x) in xs.iter().enumerate() {
+                let p = p2(*x, *y);
+                for o in [xs.get(i + 1).map(|x| p2(*x, *y)), ys.get(j + 1).map(|y| p2(*x, *y))].into_iter().flatten().filter(|o| out(p) || out(*o)) {
+                    beams.push((p, o));
+                }
+            }
+        }
+        m.level = level(w.from - 1);
+        for (p, o) in beams {
+            m.put("beam", "b-rc", &[(p.x, p.y), (o.x, o.y)], json!({ "offset": h - slab, "depth": if p.dist(o) < 3200. { 400. } else { 700. }, "width": 350 }));
+        }
+        for p in ys.iter().flat_map(|y| xs.iter().map(move |x| p2(*x, *y))) {
+            let world = m.at(p.x, p.y);
+            for k in (0..w.from).rev() {
+                let covered = s.wings.iter().any(|o| o.from <= k && o.from + o.floors as i32 > k && { let q = (world - p2(o.x, o.y)).rotated(-o.rot.to_radians()); q.x > -10. && q.x < o.w + 10. && q.y > -10. && q.y < o.d + 10. });
+                if covered {
+                    break;
+                }
+                m.level = level(k);
+                m.put("column", "k-rc", &[(p.x, p.y)], json!({ "height": h - slab, "width": 700, "depth": 700, "rot": w.rot }));
+                if k == 0 {
+                    m.put("foundation", "fd-pad", &[(p.x, p.y)], json!({ "offset": -slab, "width": 3000, "depth": 3000, "height": 700, "rot": w.rot }));
                 }
             }
         }
@@ -459,21 +776,64 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
     // Top: the roof, a parapet or railing round a flat one, machines on it.
     m.level = level(w.from + floors);
     let ty = match w.roof.as_str() { "gable" => "r-gable", "hip" => "r-hip", "shed" => "r-shed", "green" => "r-green", _ => "r-flat" };
+    let level_up = w.from + floors;
+    // Is a wing standing on this place?
+    let under = |x: f64, y: f64| { let q = p2(w.x, w.y) + p2(x, y).rotated(w.rot.to_radians()); s.wings.iter().any(|o| o.from <= level_up && o.from + o.floors as i32 > level_up && { let q = (q - p2(o.x, o.y)).rotated(-o.rot.to_radians()); q.x > -10. && q.x < o.w + 10. && q.y > -10. && q.y < o.d + 10. }) };
+    // Stairs and lifts go through it, those of the wings above and our own.
+    let mut holes: Vec<[f64; 4]> = vec![];
+    for g in guests.iter().filter(|g| g.top >= level_up && g.foot <= w.from) {
+        for h in shafts(&g.l, g.w.w, g.l.c1).iter().map(|h| [h[0] + g.o.x, h[1] + g.o.y, h[2] + g.o.x, h[3] + g.o.y]) {
+            if h[0] > 0. && h[1] > 0. && h[2] < lx && h[3] < ly && !holes.iter().any(|o| o[0] < h[2] && h[0] < o[2] && o[1] < h[3] && h[1] < o[3]) {
+                holes.push(h);
+            }
+        }
+    }
+    if let Some(b) = plan.corner.filter(|_| level_up == 0) {
+        // Out of the basement into the open.
+        holes.extend(shafts(&plan, lx, c1));
+        if !under((b[0] + b[2]) / 2., (b[1] + b[3]) / 2.) {
+            // A small house over it.
+            let high = 2700.;
+            let ring = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])];
+            for i in 0..4 {
+                let wall = m.put("wall", ext_of(&w.wall, u.2), &[ring[i], ring[(i + 1) % 4]], json!({ "height": high }));
+                if i == 0 {
+                    m.hosted(wall, "door", "d-fire", 1500., json!({}));
+                }
+            }
+            room(m, b, "계단실", high);
+            m.area("roof", "r-flat", b, &[], json!({ "offset": high }));
+        }
+    }
     if w.roof == "none" {
         // A wing that stands on exactly this one brings its own floor.
-        let top = w.from + floors;
-        if s.wings.iter().any(|o| o.from <= top && o.from + o.floors as i32 > top && (o.x, o.y, o.w, o.d, o.rot) == (w.x, w.y, w.w, w.d, w.rot)) {
+        if s.wings.iter().any(|o| o.from <= level_up && o.from + o.floors as i32 > level_up && (o.x, o.y, o.w, o.d, o.rot) == (w.x, w.y, w.w, w.d, w.rot)) {
             return;
         }
-        m.area("floor", "f-conc", [0., 0., lx, ly], &[], json!({}));
+        m.area("floor", "f-conc", [0., 0., lx, ly], &holes, json!({}));
         return;
     }
     let flat = matches!(ty, "r-flat" | "r-green");
+    if [(0., 0.), (lx, 0.), (lx, ly), (0., ly), (lx / 2., ly / 2.)].iter().all(|q| under(q.0, q.1)) {
+        // Its floor is our roof.
+        return;
+    }
     let slope: f64 = if ty == "r-shed" { 8. } else if ly > 16000. { 18. } else { 28. };
-    m.area("roof", ty, [0., 0., lx, ly], &[], if flat { json!({ "offset": -slab }) } else { json!({ "offset": -slab, "slope": slope, "overhang": 600, "turn": ly > lx }) });
+    m.area("roof", ty, [0., 0., lx, ly], &holes, if flat { json!({ "offset": -slab }) } else { json!({ "offset": -slab, "slope": slope, "overhang": 600, "turn": ly > lx }) });
     if flat {
         for (a, b) in [((0., 0.), (lx, 0.)), ((lx, 0.), (lx, ly)), ((lx, ly), (0., ly)), ((0., ly), (0., 0.))] {
-            m.put("wall", ext, &[a, b], json!({ "height": 900, "flip": true, "offset": 0 }));
+            // Only where nothing stands on the roof.
+            let n = (((b.0 - a.0).abs() + (b.1 - a.1).abs()) / 500.).ceil().max(1.) as usize;
+            let at = |i: usize| (a.0 + (b.0 - a.0) * i as f64 / n as f64, a.1 + (b.1 - a.1) * i as f64 / n as f64);
+            let mut from = None;
+            for i in 0..=n {
+                let free = i < n && { let (p, q) = (at(i), at(i + 1)); !under((p.0 + q.0) / 2., (p.1 + q.1) / 2.) };
+                match (free, from) {
+                    (true, None) => from = Some(i),
+                    (false, Some(k)) => { if i > k + 1 { m.put("wall", ext, &[at(k), at(i)], json!({ "height": 900, "flip": true, "offset": 0 })); } from = None; }
+                    _ => {}
+                }
+            }
         }
         if ty == "r-green" {
             for i in 0..(lx / 4000.) as usize {
@@ -493,6 +853,32 @@ fn wing(m: &mut Maker, s: &Scheme, w: &Wing, index: usize, level: impl Fn(i32) -
     }
 }
 
+/// What the ground under it has to bear, kN/m²: rock under high buildings.
+fn basis_soil(s: &Scheme) -> f64 {
+    let top = s.wings.iter().map(|w| w.from + w.floors as i32).max().unwrap_or(1);
+    if top > 14 { 1500. } else if top > 6 { 600. } else { 300. }
+}
+
+/// Furniture and lights where a column or the wall of a core stands now are taken away.
+fn clear_away(d: &mut Doc) {
+    let mut by: std::collections::BTreeMap<Id, Vec<(P2, f64)>> = Default::default();
+    for e in d.elems.values() {
+        match e.cat.as_str() {
+            "column" => by.entry(e.level).or_default().push((e.path[0], d.num(e, "width") / 2.)),
+            "wall" if e.ty.starts_with("w-core") && e.path.len() == 2 => {
+                let n = (e.path[0].dist(e.path[1]) / 300.).ceil().max(1.) as usize;
+                by.entry(e.level).or_default().extend((0..=n).map(|i| (e.path[0].lerp(e.path[1], i as f64 / n as f64), d.thickness(e) / 2.)));
+            }
+            _ => {}
+        }
+    }
+    let gone: Vec<Id> = d.elems.values().filter(|e| e.cat == "asset" && !matches!(e.ty.as_str(), "lift" | "eps" | "toilet" | "basin")).filter(|e| {
+        let Some(a) = crate::assets::find(&e.ty) else { return false };
+        by.get(&e.level).is_some_and(|l| l.iter().any(|(p, r)| { let q = (*p - e.path[0]).rotated(-d.num(e, "rot").to_radians()); q.x.abs() < a.size[0] / 2. + r && q.y.abs() < a.size[1] / 2. + r }))
+    }).map(|e| e.id).collect();
+    d.remove(&gone);
+}
+
 /// Where the main entrance goes on the south side.
 fn index_entrance(corridor: f64, lx: f64, want: f64) -> Option<f64> {
     if corridor == 0. {
@@ -508,44 +894,377 @@ fn room(m: &mut Maker, r: [f64; 4], name: &str, height: f64) -> Id {
     m.area("room", "", r, &[], json!({ "name": name, "number": format!("{floor}{n:02}"), "height": height }))
 }
 
+/// The stair at the end of a long corridor.
 #[allow(clippy::too_many_arguments)]
-fn core_rooms(m: &mut Maker, core: (f64, f64), y: [f64; 2], corridor_wall: Id, clear: f64, (fits, house, goes_up, first): (bool, bool, bool, bool), h: f64, _len: f64) {
+fn second_stair(m: &mut Maker, x: f64, y: [f64; 2], door: (Id, f64), clear: f64, goes_up: bool, tall: (f64, f64), ty: &str) {
+    m.put("wall", ty, &[(x, y[0]), (x, y[1])], json!({ "height": clear }));
+    m.hosted(door.0, "door", "d-fire", door.1, json!({}));
+    room(m, [x, y[0], x + 3000., y[1]], "계단실 2", clear);
+    if goes_up {
+        flights(m, "s-conc", x, y, tall, ty);
+    }
+}
+
+/// The outside wall of a kind; halls without a corridor need one that carries.
+fn ext_of(wall: &str, corridor: f64) -> &'static str {
+    match wall { "brick" => "w-ext", "stone" => "w-ext-stone", "wood" if corridor == 0. => "w-ext-clad", "wood" => "w-ext-wood", _ => "w-ext-white" }
+}
+
+/// Two flights side by side in a stairwell 3 m wide: they turn to the right at the landing.
+/// `tall`: the height of the storey and the free floor in front.
+fn flights(m: &mut Maker, stair: &str, x: f64, y: [f64; 2], tall: (f64, f64), wall: &str) {
+    let t = m.d.ty(wall).map_or(200., |t| t.thickness());
+    let w = (((2850. - t) / 2. / 10.).floor() * 10.).min(1200.);
+    let at = x + (3000. - 2. * w - 150.) / 2. + w / 2.;
+    m.put("stair", stair, &[(at, y[0] + tall.1), (at, y[1])], json!({ "height": tall.0, "shape": "u", "width": w }));
+}
+
+/// The stair of a hall, with its own walls in a corner. Outside walls close the other two sides.
+fn corner_stair(m: &mut Maker, b: [f64; 4], clear: f64, goes_up: bool, tall: (f64, f64), ty: &str) {
+    let front = m.put("wall", ty, &[(b[0], b[1]), (b[2], b[1])], json!({ "height": clear }));
+    m.put("wall", ty, &[(b[0], b[1]), (b[0], b[3])], json!({ "height": clear }));
+    m.hosted(front, "door", "d-fire", 1500., json!({}));
+    room(m, b, "계단실", clear);
+    if goes_up {
+        flights(m, "s-conc", b[0], [b[1], b[3]], tall, ty);
+    }
+}
+
+/// Pipes and ducts from the lines in the corridor to what hangs and stands in a room, one for each row.
+/// `side`: the room lies on the north side; where the corridor begins and how wide it is.
+fn serve_room(m: &mut Maker, before: Id, (up, c0, corridor): (bool, f64, f64), (clear, ceiling): (f64, f64)) {
+    let new: Vec<(String, P2)> = m.d.elems.range(before..).filter(|(_, e)| e.cat == "asset").map(|(_, e)| (e.ty.clone(), m.local(e.path[0]))).collect();
+    for (what, cat, ty) in [("sprinkler", "pipe", "pi-fire"), ("diffuser", "duct", "du-supply")] {
+        // Rows that run away from the corridor.
+        let mut rows: std::collections::BTreeMap<i64, Vec<P2>> = Default::default();
+        new.iter().filter(|a| a.0 == what).for_each(|a| rows.entry(a.1.x.round() as i64).or_default().push(a.1));
+        for l in rows.values() {
+            let from = lane(c0, corridor, ty);
+            let far = l.iter().map(|p| p.y).fold(from, |a, b| if (b - from).abs() > (a - from).abs() { b } else { a });
+            let p = if cat == "pipe" { json!({ "offset": over(ty, clear, ceiling), "width": 32, "flow": 1.33 * l.len() as f64 }) } else { json!({ "offset": over(ty, clear, ceiling), "width": 200, "depth": 200, "flow": 60. * l.len() as f64 }) };
+            m.put(cat, ty, &[(l[0].x, from), (l[0].x, far)], p);
+        }
+    }
+    for (ty, _) in WATER {
+        let mut wet: Vec<P2> = new.iter().filter(|a| crate::spaces::needs(&a.0).iter().any(|n| n.1 == *ty)).map(|a| a.1).collect();
+        if wet.is_empty() {
+            continue;
+        }
+        wet.sort_by(|a, b| a.x.total_cmp(&b.x));
+        // Hot, cold and drain lie side by side, along the row and back to the corridor.
+        let off = match *ty { "pi-hot" => 120., "pi-drain" => 260., _ => 0. };
+        let y = if up { wet.iter().map(|p| p.y).fold(f64::MIN, f64::max) - off } else { wet.iter().map(|p| p.y).fold(f64::MAX, f64::min) + off };
+        let x = wet[0].x + off;
+        let mut path = vec![(x, lane(c0, corridor, ty)), (x, y)];
+        if wet[wet.len() - 1].x > x + 100. {
+            path.push((wet[wet.len() - 1].x, y));
+        }
+        let flow = wet.len() as f64 * if *ty == "pi-drain" { 0.8 } else { 0.2 };
+        m.put("pipe", ty, &path, json!({ "offset": over(ty, clear, ceiling), "width": if *ty == "pi-drain" { 100 } else { 25 }, "flow": flow }));
+        // Fixtures away from the row get their own piece.
+        for p in wet.iter().filter(|p| (p.y - y).abs() > 600.) {
+            m.put("pipe", ty, &[(p.x + off, y), (p.x + off, p.y)], json!({ "offset": over(ty, clear, ceiling), "width": if *ty == "pi-drain" { 100 } else { 20 }, "flow": if *ty == "pi-drain" { 0.8 } else { 0.2 } }));
+        }
+    }
+}
+const WATER: &[(&str, f64)] = &[("pi-cold", 0.), ("pi-hot", 0.), ("pi-drain", 0.)];
+
+/// Where the lines lie across a corridor: air to the south, then water, power to the north.
+fn lane(c0: f64, corridor: f64, ty: &str) -> f64 {
+    c0 + corridor * match ty { "du-supply" => 0.36, "pi-fire" => 0.58, "pi-cold" => 0.62, "pi-hot" => 0.66, "pi-drain" => 0.52, _ => 0.76 }
+}
+/// How high they lie over the floor: above the ceiling, drains under the floor.
+fn over(ty: &str, clear: f64, ceiling: f64) -> f64 {
+    let top = (clear - 600.).max(ceiling + 40.);
+    match ty { "du-supply" => top.max(ceiling + 140.), "pi-fire" => top + 60., "pi-cold" => top + 120., "pi-hot" => top + 180., "pi-drain" => -330., _ => top }
+}
+
+/// The lines along a corridor that the rooms hang on, from the shaft of the core outwards, with their sizes.
+fn mains(m: &mut Maker, (c0, corridor, lx): (f64, f64, f64), shaft: Option<f64>, all: bool, (clear, ceiling): (f64, f64)) {
+    let mut first = vec![];
+    for ty in ["du-supply", "pi-fire", "pi-cold", "pi-hot", "pi-drain", "tr-power"] {
+        let y = lane(c0, corridor, ty);
+        // Ends of branches that start on this line.
+        let used: Vec<f64> = m.d.elems.values().filter(|e| e.level == m.level && e.ty == ty && e.path.len() > 1).map(|e| m.local(e.path[0])).filter(|p| (p.y - y).abs() < 5. && p.x > -10. && p.x < lx + 10.).map(|p| p.x).collect();
+        if ty == "tr-power" {
+            if all {
+                m.put("tray", ty, &[(600., y), (lx - 600., y)], json!({ "offset": over(ty, clear, ceiling), "width": 200 }));
+            }
+            continue;
+        }
+        // Low storeys have no room for a duct.
+        if used.is_empty() && !(all && (ty == "pi-fire" || ty == "du-supply" && clear > 3150.)) {
+            continue;
+        }
+        let from = shaft.unwrap_or(600.);
+        let (lo, hi) = if used.is_empty() || ty == "pi-fire" { (600., lx - 600.) } else { (used.iter().copied().fold(f64::MAX, f64::min), used.iter().copied().fold(f64::MIN, f64::max)) };
+        for end in [lo - 100., hi + 100.] {
+            if (end - from).abs() < 300. || shaft.is_none() && end < from + 300. {
+                continue;
+            }
+            // Branches right at the start hang on the first of the two.
+            let from = if first.last().is_some_and(|f: &Id| m.d.elems[f].ty == ty) { from } else { from + if end < from { 80. } else { -80. } };
+            let p = if ty == "du-supply" { json!({ "offset": over(ty, clear, ceiling), "width": 450, "depth": 250 }) } else { json!({ "offset": over(ty, clear, ceiling), "width": 80 }) };
+            first.push(m.put(if ty == "du-supply" { "duct" } else { "pipe" }, ty, &[(from, y), (end, y)], p));
+        }
+    }
+    for id in first {
+        let _ = crate::mep::size(&mut m.d, id);
+    }
+}
+
+/// Sprinklers of a hall: a line through each row, and one across that feeds them.
+fn serve_hall(m: &mut Maker, before: Id, ceiling: f64, boxes: &[[f64; 4]]) {
+    let mut rows: std::collections::BTreeMap<i64, Vec<P2>> = Default::default();
+    m.d.elems.range(before..).filter(|(_, e)| e.ty == "sprinkler").map(|(_, e)| m.local(e.path[0])).for_each(|p| rows.entry(p.y.round() as i64).or_default().push(p));
+    if rows.is_empty() {
+        return;
+    }
+    let x = rows.values().flatten().map(|p| p.x).fold(f64::MAX, f64::min);
+    let ys: Vec<f64> = rows.keys().map(|y| *y as f64).collect();
+    let z = ceiling + 90.;
+    let main = m.put("pipe", "pi-fire", &[(x, ys[0] - 100.), (x, ys[ys.len() - 1] + 100.)], json!({ "offset": z, "width": 100 }));
+    for l in rows.values() {
+        let far = l.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+        if far > x + 100. {
+            let y = l[0].y;
+            let mut path = vec![(x, y)];
+            // Around the stairs and lifts that stand in the row.
+            let mut on: Vec<&[f64; 4]> = boxes.iter().filter(|b| b[1] < y + 200. && b[3] > y - 200. && b[0] > x && b[0] < far).collect();
+            on.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            for b in on {
+                let side = if b[1] > 900. { b[1] - 500. } else { b[3] + 500. };
+                path.extend([(b[0] - 500., y), (b[0] - 500., side)]);
+                if b[2] + 500. < far {
+                    path.extend([(b[2] + 500., side), (b[2] + 500., y)]);
+                }
+            }
+            if path[path.len() - 1].1 == y {
+                path.push((far, y));
+            }
+            m.put("pipe", "pi-fire", &path, json!({ "offset": z, "width": 50, "flow": 1.33 * l.len() as f64 }));
+        }
+    }
+    let _ = crate::mep::size(&mut m.d, main);
+}
+
+/// Once the beams have their sizes: ducts, pipes and trays that would run through one go under it, and
+/// ceilings with all that hangs from them make room.
+pub fn settle(d: &mut Doc) {
+    // Drains hang clear of the floor over them, however thick it has become.
+    let mut thick: std::collections::BTreeMap<Id, f64> = Default::default();
+    for e in d.elems.values().filter(|e| e.cat == "floor") {
+        let v = thick.entry(e.level).or_default();
+        *v = v.max(d.thickness(e));
+    }
+    for e in d.elems.values_mut().filter(|e| e.ty == "pi-drain") {
+        let n = |k: &str| e.p.get(k).and_then(|v| v.as_f64()).unwrap_or(0.);
+        let to = -(thick.get(&e.level).copied().unwrap_or(0.) + n("width") / 2. + 20.);
+        if n("offset") < 0. && n("offset") > to {
+            e.p.insert("offset".into(), to.into());
+        }
+    }
+    aside(d);
+    free_doors(d);
+    let beams: Vec<(P2, P2, f64, f64, f64)> = d.elems.values().filter(|e| e.cat == "beam" && e.path.len() > 1).map(|e| { let top = d.base(e); (e.path[0], e.path[e.path.len() - 1], top - d.num(e, "depth"), top, d.num(e, "width") / 2.) }).collect();
+    let mut moved: Vec<(Id, f64)> = vec![];
+    // What a ceiling at a height of a level has to come down to.
+    let mut low: std::collections::BTreeMap<(Id, i64), f64> = Default::default();
+    let ceilings: Vec<(Id, i64, Vec<P2>)> = d.elems.values().filter(|e| e.cat == "ceiling").map(|e| (e.level, d.num(e, "offset").round() as i64, e.path.clone())).collect();
+    for e in d.elems.values().filter(|e| matches!(e.cat.as_str(), "duct" | "pipe" | "tray") && e.path.len() > 1) {
+        let (w, half) = (d.num(e, "width") / 2., match e.cat.as_str() { "pipe" => d.num(e, "width") / 2., "duct" => d.num(e, "depth") / 2., _ => 100. });
+        let z = d.base(e);
+        let mut under = z;
+        for (a, b, lo, hi, bw) in &beams {
+            if under + half > lo - 5. && under - half < *hi && e.path.windows(2).any(|s| near(*a, *b, s[0], s[1]) < bw + w) {
+                let to = under.min(lo - half - 20.);
+                // Lower than a door nothing goes; there it has to go through the beam.
+                if d.num(e, "offset") < 0. || d.num(e, "offset") - (z - to) - half > 2240. {
+                    under = to;
+                }
+            }
+        }
+        let room = d.num(e, "offset") - (z - under);
+        if under < z - 0.5 {
+            moved.push((e.id, room.floor()));
+            let mid = e.path[0].lerp(e.path[1], 0.5);
+            for (l, c, _) in ceilings.iter().filter(|c| c.0 == e.level && (contains(&c.2, mid) || contains(&c.2, e.path[1]) || contains(&c.2, e.path[0]))) {
+                let v = low.entry((*l, *c)).or_insert(f64::MAX);
+                *v = v.min((room - half - 30.).floor());
+            }
+        }
+    }
+    for (id, z) in moved {
+        d.elems.get_mut(&id).unwrap().p.insert("offset".into(), z.into());
+    }
+    let ids: Vec<Id> = d.elems.values().filter(|e| matches!(e.cat.as_str(), "ceiling" | "asset" | "room")).map(|e| e.id).collect();
+    for ((level, was), to) in low {
+        if to >= was as f64 {
+            continue;
+        }
+        let by = to - was as f64;
+        for id in &ids {
+            let e = &d.elems[id];
+            if e.level != level {
+                continue;
+            }
+            let (key, v) = if e.cat == "room" { ("height", d.num(e, "height")) } else { ("offset", d.num(e, "offset")) };
+            let top = if e.cat == "asset" { v + crate::assets::find(&e.ty).map_or(0., |a| a.size[2]) } else { v };
+            if v > 1500. && (top - was as f64).abs() < 3. {
+                d.elems.get_mut(id).unwrap().p.insert(key.into(), (v + by).round().into());
+            }
+        }
+    }
+}
+/// A column as an obstacle: its middle, half its sides, how it is turned, from where to where it stands.
+struct Post {
+    at: P2,
+    half: P2,
+    turn: f64,
+    from: f64,
+    to: f64,
+}
+impl Post {
+    fn reach(&self) -> f64 {
+        self.half.x.max(self.half.y)
+    }
+    /// Does a line that keeps `clear` to its sides run into it?
+    fn stops(&self, a: P2, b: P2, clear: f64) -> bool {
+        let [a, b] = [a, b].map(|p| (p - self.at).rotated(-self.turn));
+        let (mut lo, mut hi) = (0_f64, 1_f64);
+        for (p, q, h) in [(a.x, b.x, self.half.x + clear), (a.y, b.y, self.half.y + clear)] {
+            let d = q - p;
+            if d.abs() < 1e-9 {
+                if p.abs() >= h {
+                    return false;
+                }
+                continue;
+            }
+            let (s, t) = ((-h - p) / d, (h - p) / d);
+            (lo, hi) = (lo.max(s.min(t)), hi.min(s.max(t)));
+        }
+        lo < hi
+    }
+}
+fn posts(d: &Doc) -> Vec<Post> {
+    d.elems.values().filter(|e| e.cat == "column").map(|e| { let z = d.base(e); Post { at: e.path[0], half: p2(d.num(e, "width") / 2., d.num(e, "depth") / 2.), turn: d.num(e, "rot").to_radians(), from: z, to: z + d.num(e, "height") } }).collect()
+}
+
+/// Pieces of runs that would go through a column step to its side; what hangs on them follows.
+fn aside(d: &mut Doc) {
+    let posts = posts(d);
+    let runs: Vec<(Id, usize)> = d.elems.values().filter(|e| matches!(e.cat.as_str(), "duct" | "pipe" | "tray")).flat_map(|e| (1..e.path.len()).map(|i| (e.id, i))).collect();
+    for (id, i) in runs {
+        let e = &d.elems[&id];
+        let (a, b, w, z) = (e.path[i - 1], e.path[i], d.num(e, "width") / 2., d.base(e));
+        // Drains hang under the floor, between the columns of the storey below.
+        let list: Vec<&Post> = posts.iter().filter(|p| z > p.from - 150. && z < p.to + 150.).collect();
+        let side = (b - a).unit().left();
+        let free = |by: f64| { let v = side * by; list.iter().all(|p| !p.stops(a + v, b + v, w + 15.)) };
+        // What hangs on air and fire lines is served from less than a metre away.
+        let steps = if matches!(e.ty.as_str(), "pi-fire" | "du-supply") { 30 } else { 40 };
+        let Some(by) = (0..=steps).flat_map(|k| [k as f64 * 25., k as f64 * -25.]).find(|v| free(*v)) else { continue };
+        if by == 0. {
+            continue;
+        }
+        let v = side * by;
+        let (ty, level) = (e.ty.clone(), e.level);
+        for o in d.elems.values_mut().filter(|o| o.level == level && o.ty == ty && o.id != id && o.path.len() > 1) {
+            for p in [0, o.path.len() - 1] {
+                let q = o.path[p];
+                if project(a, b, q).0.dist(q) < 60. {
+                    o.path[p] = q + v;
+                }
+            }
+        }
+        let e = d.elems.get_mut(&id).unwrap();
+        e.path[i - 1] = a + v;
+        e.path[i] = b + v;
+    }
+}
+
+/// Doors that a column blocks move along their wall.
+fn free_doors(d: &mut Doc) {
+    let posts = posts(d);
+    let mut moves = vec![];
+    for e in d.elems.values().filter(|e| e.cat == "door") {
+        let Some(w) = e.host.and_then(|h| d.elems.get(&h)).filter(|w| w.path.len() == 2) else { continue };
+        let z = d.base(w);
+        let list: Vec<(P2, f64)> = posts.iter().filter(|p| z > p.from - 150. && z < p.to - 150.).map(|p| (p.at, p.reach())).collect();
+        let (a, u, l) = (w.path[0], (w.path[1] - w.path[0]).unit(), w.path[0].dist(w.path[1]));
+        let (at, half) = (d.num(e, "at"), d.num(e, "width") / 2.);
+        let free = |s: f64| s > half + 100. && s < l - half - 100. && list.iter().all(|(p, h)| { let q = *p - a; (q.dot(u) - s).abs() > half + h + 60. || q.dot(u.left()).abs() > h + 700. });
+        if free(at) {
+            continue;
+        }
+        // Walls that end on this one, and what is in it already.
+        let ends: Vec<f64> = d.elems.values().filter(|o| o.level == w.level && o.id != w.id && matches!(o.cat.as_str(), "wall" | "curtain")).flat_map(|o| o.path.clone()).filter(|p| project(w.path[0], w.path[1], *p).0.dist(*p) < 150.).map(|p| (p - a).dot(u)).collect();
+        let others: Vec<(f64, f64)> = d.hosted(w.id).filter(|o| o.id != e.id).map(|o| (d.num(o, "at"), d.num(o, "width") / 2.)).collect();
+        let fits = |s: f64| free(s) && ends.iter().all(|x| (x - s).abs() > half + 120. && (x - s).signum() == (x - at).signum()) && others.iter().all(|(o, h)| (o - s).abs() > h + half + 100.);
+        if let Some(s) = (1..40).flat_map(|k| [at + k as f64 * 100., at - k as f64 * 100.]).find(|s| fits(*s)) {
+            moves.push((e.id, s));
+        }
+    }
+    for (id, s) in moves {
+        d.elems.get_mut(&id).unwrap().p.insert("at".into(), s.round().into());
+    }
+}
+/// How near two lines come to each other.
+fn near(a: P2, b: P2, c: P2, d: P2) -> f64 {
+    if line_hit(a, b - a, c, d - c).is_some_and(|(t, s)| (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&s)) {
+        return 0.0;
+    }
+    [project(a, b, c).0.dist(c), project(a, b, d).0.dist(d), project(c, d, a).0.dist(a), project(c, d, b).0.dist(b)].into_iter().fold(f64::MAX, f64::min)
+}
+
+/// `door_wall`: the wall towards the corridor and where it begins; `ty`: the walls of the core.
+#[allow(clippy::too_many_arguments)]
+fn core_rooms(m: &mut Maker, core: (f64, f64), y: [f64; 2], door_wall: (Id, f64), clear: f64, (fits, house, goes_up, first): (bool, bool, bool, bool), tall: (f64, f64), ty: &str) {
     let (x, w) = core;
+    let (corridor_wall, from) = door_wall;
     if w < 2900. {
         return;
     }
-    let wall = |m: &mut Maker, x: f64| m.put("wall", "w-core", &[(x, y[0]), (x, y[1])], json!({ "height": clear }));
+    let wall = |m: &mut Maker, x: f64| m.put("wall", ty, &[(x, y[0]), (x, y[1])], json!({ "height": clear }));
     wall(m, x);
     wall(m, x + w);
-    m.hosted(corridor_wall, "door", if house { "d-single" } else { "d-fire" }, x + 1500., json!({}));
+    m.hosted(corridor_wall, "door", if house { "d-single" } else { "d-fire" }, x - from + 1500., json!({}));
     room(m, [x, y[0], x + if house { w } else { 3000. }, y[1]], "계단실", clear);
     if fits && goes_up {
-        m.put("stair", if house { "s-wood" } else { "s-conc" }, &[(x + 2250., y[0] + 150.), (x + 2250., y[1])], json!({ "height": h, "shape": "u", "width": 1150 }));
+        flights(m, if house { "s-wood" } else { "s-conc" }, x, y, tall, ty);
     }
     if house || w < 8000. {
         return;
     }
     wall(m, x + 3000.);
     let lift = y[0] + 2400.;
-    m.put("wall", "w-core", &[(x + 5400., y[0]), (x + 5400., y[1])], json!({ "height": clear }));
-    m.put("wall", "w-core", &[(x + 3000., lift), (x + 5400., lift)], json!({ "height": clear }));
-    m.hosted(corridor_wall, "door", "d-slide", x + 4200., json!({ "width": 1100, "material": "steel" }));
+    m.put("wall", ty, &[(x + 5400., y[0]), (x + 5400., y[1])], json!({ "height": clear }));
+    m.put("wall", ty, &[(x + 3000., lift), (x + 5400., lift)], json!({ "height": clear }));
+    m.hosted(corridor_wall, "door", "d-slide", x - from + 4200., json!({ "width": 1100, "material": "steel" }));
     room(m, [x + 3000., y[0], x + 5400., lift], "승강로", clear);
     room(m, [x + 3000., lift, x + 5400., y[1]], "샤프트", clear);
     if first {
         m.asset("lift", x + 4200., y[0] + 1200., 0., json!({}));
     }
+    m.put("pipe", "pi-hot", &[(x + 3600., lift + 500.), (x + 3600., lift + 900.)], json!({ "offset": 300, "rise": clear - 300. }));
     m.put("pipe", "pi-cold", &[(x + 3400., lift + 500.), (x + 3400., lift + 900.)], json!({ "offset": 300, "rise": clear - 300. }));
     m.put("pipe", "pi-drain", &[(x + 3800., lift + 500.), (x + 3800., lift + 900.)], json!({ "offset": 300, "rise": clear - 300. }));
     m.asset("eps", x + 5100., lift + 900., 270., json!({}));
     // Toilets: women's and men's.
     let mid = (y[0] + y[1]) / 2.;
-    m.hosted(corridor_wall, "door", "d-single", x + 5900. + (w - 5400. - 1000.) / 2., json!({}));
+    m.hosted(corridor_wall, "door", "d-single", x - from + 5900. + (w - 5400. - 1000.) / 2., json!({}));
     let r = [x + 5400., y[0], x + w, y[1]];
     room(m, r, "화장실", clear);
-    for i in 0..((w - 5400.) / 1100.) as usize {
+    let n = ((w - 5400.) / 1100.) as usize;
+    for i in 0..n {
         m.asset("toilet", r[0] + 700. + i as f64 * 1050., y[1] - 700., 0., json!({}));
         m.asset("basin", r[0] + 700. + i as f64 * 1050., mid, 0., json!({}));
+    }
+    // Water to both rows and drains from them, from the shaft on.
+    let end = r[0] + 700. + n.saturating_sub(1) as f64 * 1050. + 200.;
+    for (ty, at, high) in [("pi-cold", y[1] - 420., 1100.), ("pi-drain", y[1] - 560., -330.), ("pi-cold", mid + 260., 520.), ("pi-hot", mid + 330., 600.), ("pi-drain", mid + 120., -330.)] {
+        let drain = ty == "pi-drain";
+        m.put("pipe", ty, &[(x + 5460., at), (end, at)], json!({ "offset": high, "width": if drain { 100 } else { 32 }, "flow": n as f64 * if drain { 1.5 } else { 0.2 } }));
     }
 }
 

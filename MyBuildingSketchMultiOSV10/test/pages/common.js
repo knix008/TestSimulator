@@ -11,6 +11,10 @@ const send = (type, p, more = {}) => app.plan.canvas.dispatchEvent(new PointerEv
 app.plan.canvas.setPointerCapture = () => {};
 const click = (p) => { send('pointermove', at(p)); send('pointerdown', at(p)); send('pointerup', at(p)); };
 const key = (k, more = {}) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...more }));
+/** Waits for what comes from the engine beside the page. */
+const until = async (f, text, ms = 60000) => { const from = performance.now(); while (!f()) { must(performance.now() - from < ms, text); await wait(50); } };
+// The drawing checks want the whole window; problems.js looks at the lower panel as it is at first.
+if (!window.__below) { app.keep({ bottom: false }); }
 /** Nothing runs out of the window, no button text is cut off. */
 const tidy = (where) => {
   must(document.documentElement.scrollWidth <= innerWidth, `${where}: the page is wider than the window`);

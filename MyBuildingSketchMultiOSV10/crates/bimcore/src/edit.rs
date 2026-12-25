@@ -34,6 +34,7 @@ impl Session {
                         self.doc = before;
                         return Err(e);
                     }
+                    crate::roofs::settle(&mut self.doc);
                     self.undo.push(Step { to: before, from: self.shared.then(|| self.doc.clone()) });
                     if self.undo.len() > KEEP {
                         self.undo.remove(0);
@@ -159,6 +160,7 @@ pub fn sync(d: &mut Doc, id: Id) -> Result<usize, String> {
 
 /// Moves elements; what hangs in a wall goes along, walls that end at a moved wall's end follow it.
 pub fn shift(d: &mut Doc, ids: &[Id], by: P2) {
+    let ids = &riders(d, ids)[..];
     for g in groups_of(d, ids) {
         if let Some(g) = d.groups.get_mut(&g) {
             g.at = g.at + by;
@@ -176,6 +178,11 @@ pub fn shift(d: &mut Doc, ids: &[Id], by: P2) {
             }
         }
     }
+}
+
+/// These elements, and what sits on them with a place of its own (skylights on a roof).
+fn riders(d: &Doc, ids: &[Id]) -> Vec<Id> {
+    d.elems.values().filter(|e| ids.contains(&e.id) || !e.path.is_empty() && e.host.is_some_and(|h| ids.contains(&h))).map(|e| e.id).collect()
 }
 
 /// Copies elements with what sits in them, each point through `place`, to a level (or their own).
@@ -222,6 +229,7 @@ pub fn copy(d: &mut Doc, ids: &[Id], level: Option<Id>, turn: f64, place: impl F
         made.push(new);
         for mut k in kids {
             k.host = Some(new);
+            k.path.iter_mut().for_each(|p| *p = place(*p));
             regroup(&mut k);
             made.push(d.add(k));
         }
@@ -230,6 +238,7 @@ pub fn copy(d: &mut Doc, ids: &[Id], level: Option<Id>, turn: f64, place: impl F
 }
 
 pub fn rotate(d: &mut Doc, ids: &[Id], c: P2, degrees: f64) {
+    let ids = &riders(d, ids)[..];
     let turned = |p: P2| c + (p - c).rotated(degrees.to_radians());
     for g in groups_of(d, ids) {
         if let Some(g) = d.groups.get_mut(&g) {

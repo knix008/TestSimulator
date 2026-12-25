@@ -36,7 +36,7 @@ pub fn anchor(d: &Doc, e: &mut Elem) {
             let on_line = |o: &Elem| {
                 let n = o.path.len();
                 let straight = d.num(o, "bulge") == 0.0;
-                (0..if n > 2 && !matches!(o.cat.as_str(), "wall" | "curtain" | "beam" | "duct" | "pipe" | "tray" | "railing" | "divider" | "stair" | "ramp") { n } else { n.saturating_sub(1) }).filter(|_| straight).find_map(|k| {
+                (0..if n > 2 && !matches!(o.cat.as_str(), "wall" | "curtain" | "beam" | "strip" | "duct" | "pipe" | "tray" | "railing" | "divider" | "stair" | "ramp") { n } else { n.saturating_sub(1) }).filter(|_| straight).find_map(|k| {
                     let (a, u) = (o.path[k], o.path[(k + 1) % n] - o.path[k]);
                     let t = (*p - a).dot(u) / u.dot(u).max(1.0);
                     ((0.0..1.0).contains(&t) && (a + u * t).dist(*p) < 2.0).then(|| json!([o.id, k, (t * 1e6).round() / 1e6]))

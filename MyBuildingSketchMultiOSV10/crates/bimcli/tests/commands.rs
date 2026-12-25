@@ -55,7 +55,10 @@ fn drawings_tables_and_checks() {
     assert!(f.read("plan.svg").starts_with(b"<svg") && String::from_utf8_lossy(&f.read("south.svg")).contains("1:50"));
     f.ok(&["schedule", "a.mbs", "door", "doors.csv"]);
     assert!(String::from_utf8_lossy(&f.read("doors.csv")).lines().count() > 2);
-    assert!(f.ok(&["check", "a.mbs"]).contains("errors"));
+    // The whole review, or the parts of it that are asked for.
+    let all = f.ok(&["check", "a.mbs"]);
+    assert!(all.contains(" errors, ") && all.contains("structure") && !all.contains("not worked out"), "{all}");
+    assert!(!f.ok(&["check", "a.mbs", "--only", "model,clash"]).contains("structure"));
     f.ok(&["call", "a.mbs", r#"{"do": "info", "name": "Other"}"#, "b.mbs"]);
     assert!(f.ok(&["info", "b.mbs"]).starts_with("Other"));
     f.ok(&["merge", "a.mbs", "a.mbs", "b.mbs", "m.mbs"]);

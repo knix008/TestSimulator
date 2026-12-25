@@ -19,6 +19,10 @@ strip = true
 debug = false
 opt-level = 1
 
+# The tests solve whole buildings.
+[profile.dev.package.bimcore]
+opt-level = 2
+
 # For the page tests and `serve`: builds again in seconds. `web` and `build` use release.
 [profile.quick]
 inherits = "release"

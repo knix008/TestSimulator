@@ -116,9 +116,8 @@ fn the_ai_changes_a_building() {
 #[test]
 fn an_example_stands() {
     let d = samples::open("20").unwrap();
-    let f = analysis::frame(&d, 2.5);
-    let r = analysis::solve(&f).unwrap();
+    let r = analysis::run(&d, 2.5).unwrap();
     assert!((r.load - r.reaction).abs() < r.load * 1e-3, "{} {}", r.load, r.reaction);
-    assert!(r.lost < r.load * 0.35, "{} of {}", r.lost, r.load);
+    assert!(r.lost < r.load * 0.02, "{} of {}", r.lost, r.load);
     println!("{} nodes, {:.0} kN, lost {:.0}, worst {:.2}", r.nodes, r.load, r.lost, r.forces.iter().map(|f| f.ratio).fold(0., f64::max));
 }

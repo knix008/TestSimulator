@@ -1,6 +1,7 @@
 //! `mbs`: the engine without the page, for batch work and scripts.
 use bimcore::api::{Answer, App};
 use bimcore::cloud::base64;
+use bimcore::review::PARTS;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -12,7 +13,8 @@ MyBuildingSketch from the command line
   mbs drawing FILE OUT.svg [--plan LEVEL | --side south] [--size A3] [--scale 100]
   mbs schedule FILE KIND [OUT.csv]    door, window, room, wall ... materials
   mbs schedule FILE --in TABLE.csv OUT.mbs     takes changed values back in
-  mbs check FILE [--strict]           problems and clashes; --strict fails on errors
+  mbs check FILE [--only PARTS] [--strict]     every problem there is; --strict fails on errors
+                                      PARTS: model,site,services,clash,exits,energy,structure
   mbs compare OLD NEW                 what is new, gone and changed
   mbs merge BASE MINE THEIRS OUT.mbs  brings two versions together
   mbs generate \"WISH\" OUT.mbs         a building from words (built-in rules)
@@ -57,7 +59,7 @@ impl Cli {
             match a.strip_prefix("--") {
                 Some("json") => json = true,
                 Some("strict") => options.push(("strict".into(), String::new())),
-                Some(k) if ["level", "plan", "side", "size", "scale", "scheme", "in"].contains(&k) => options.push((k.into(), it.next().ok_or(format!("--{k} needs a value"))?)),
+                Some(k) if ["level", "plan", "side", "size", "scale", "scheme", "in", "only"].contains(&k) => options.push((k.into(), it.next().ok_or(format!("--{k} needs a value"))?)),
                 Some(k) => return Err(format!("unknown option --{k}")),
                 None => words.push(a),
             }
@@ -143,6 +145,7 @@ impl Cli {
                     }
                 };
                 self.ask(json!({ "do": "generate", "scheme": scheme }))?;
+                self.ask(json!({ "do": "strengthen", "settle": true }))?;
                 self.export(&out)?;
                 println!("{out}");
             }
@@ -285,16 +288,29 @@ impl Cli {
     fn check(&mut self) -> R<i32> {
         let f = self.word(1, "the building")?;
         self.open(&f)?;
-        let mut all = self.ask(json!({ "do": "check" }))?.as_array().cloned().unwrap_or_default();
-        all.extend(self.ask(json!({ "do": "clash", "a": ["duct", "pipe", "tray"], "b": ["beam", "column", "floor"] }))?.as_array().cloned().unwrap_or_default());
+        let parts = self.option("only").map_or_else(|| PARTS.join(","), String::from);
+        let (mut all, mut undone) = (vec![], vec![]);
+        for p in parts.split(',').map(str::trim) {
+            if !PARTS.contains(&p) {
+                return Err(format!("unknown part {p}; there are {}", PARTS.join(", ")));
+            }
+            let r = self.ask(json!({ "do": "review", "of": p }))?;
+            all.extend(r["problems"].as_array().cloned().unwrap_or_default());
+            undone.extend(r["report"]["error"].as_str().map(|e| format!("{p}: not worked out, {e}")));
+        }
+        let rank = |i: &Value| ["error", "warning", "hint"].iter().position(|l| i["level"] == *l);
+        all.sort_by_key(rank);
         let of = |l: &str| all.iter().filter(|i| i["level"] == l).count();
         let errors = of("error");
         if self.json {
             println!("{}", json!(all));
         } else {
             for i in &all {
-                println!("{:<8} {:<28} {}", i["level"].as_str().unwrap_or(""), i["rule"].as_str().unwrap_or(""), i["ids"].as_array().into_iter().flatten().map(|n| format!("#{n}")).collect::<Vec<_>>().join(" "));
+                let ids: Vec<_> = i["ids"].as_array().into_iter().flatten().map(|n| format!("#{n}")).collect();
+                let more = if ids.len() > 8 { format!(" and {} more", ids.len() - 8) } else { String::new() };
+                println!("{:<8} {:<10} {:<18} {:>9.2}  {}{more}", i["level"].as_str().unwrap_or(""), i["from"].as_str().unwrap_or(""), i["rule"].as_str().unwrap_or(""), i["value"].as_f64().unwrap_or(0.0), ids[..ids.len().min(8)].join(" "));
             }
+            undone.iter().for_each(|u| println!("{u}"));
             println!("{errors} errors, {} warnings, {} hints", of("warning"), of("hint"));
         }
         Ok(i32::from(errors > 0 && self.option("strict").is_some()))

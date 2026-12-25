@@ -7,12 +7,13 @@ MyBuildingSketch models buildings. You draw a building once, and its plans, sect
 ## What it does
 
 - **Architecture:** layered, curved, stacked and gable walls, curtain walls with single panels, doors, windows, floors, ceilings, roofs, stairs, ramps, railings, shafts.
-- **Structure:** columns, beams, braces, footings, trusses, beam systems, reinforcement, steel connections, and an elastic frame analysis with load combinations.
-- **Services:** ducts, pipes and trays with automatic routes and fittings, room loads, sizes from the flow, electric circuits, clash detection.
+- **Structure:** columns, beams, braces, footings, trusses, beam systems, reinforcement, steel connections. A 3D finite element analysis with P-delta, earthquake modes, wind and code combinations checks every member, slab and footing, and can choose their sizes.
+- **Services:** ducts, pipes and trays with automatic routes and fittings, peak loads of each room, pressure loss of each run, sizes from the flow, electric circuits, clash detection.
 - **Rooms and site:** rooms found from the walls, colour plans, area ratios, distances to the exits, masses turned into storeys, terrain with cut and fill.
 - **Drawings:** plans, sections, elevations, callouts, details, dimensions, tags, keynotes, view templates, sheets with revisions, and a print window of its own.
 - **Schedules:** built-in and self-made tables with formulas and filters. Edited cells change the model. CSV goes out and comes back.
-- **Studies:** energy of a year, sun and shadow, section boxes, walking through, soft-light rendering, a search for alternative shapes.
+- **Problems in one list:** the lower panel gathers what every check and analysis finds, keeps it up to date while you draw, leads to the element, and can fix weak members and thin insulation.
+- **Studies:** energy of a year, hour by hour and room by room, sun and shadow, section boxes, walking through, soft-light rendering, a search for alternative shapes.
 - **Design with AI:** describe a building and it is built; describe a change and it is made. Any number of models can be set up (Ollama on your own computer, Anthropic, OpenAI, Google Gemini, OpenAI-compatible servers) and chosen in the toolbar. Built-in rules work without any AI.
 - **Teamwork:** live rooms, worksets, phases, design options, linked buildings, comparing and merging versions, issues as BCF, point clouds.
 - **40 example buildings** on the start page and in `samples/`, and an interior library of 107 pieces plus your own parametric components.
@@ -24,7 +25,7 @@ Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md)
 ## Limits
 
 - **RVT and RFA files cannot be opened.** They are closed formats. Exchange goes through IFC.
-- **The analyses are for early design.** Structure, loads, energy and exit distances are simplified calculations and replace neither an engineer nor a check against the building code.
+- **The analyses do not replace an engineer.** Structure is elastic with cracked stiffness and rigid floors, follows Korean design standards, and assumes the soil unless you enter it. The strength of timber and steel decks is not checked; the list says so. Weather is made from the climate of the place unless you load an EPW file. A licensed engineer has to confirm anything that will be built.
 - **IFC keeps common elements, not everything.** Layered walls with doors and windows come back as walls. Gable walls and free shapes come back as shapes without their parameters.
 - **Installers are built on the system they are for.** Only the Windows installer has been built and only Windows has been tested so far. The code and settings for macOS and Linux are there but have not been run.
 - **The program is not signed.** Windows may warn before the first start.

@@ -28,6 +28,17 @@ pub fn model(d: &Doc) -> Vec<Issue> {
             "area" if d.text(e, "form") == "sweep" && e.path.len() > 1 => {}
             "area" if e.path.len() < 3 || area(&e.path) < 1.0 => say("error", "no-area", vec![e.id], 0.0),
             "area" if self_crossing(&e.path) => say("error", "crossing-outline", vec![e.id], 0.0),
+            "roof" => match crate::roofs::cut(d, e) {
+                None => say("error", "off-roof", vec![e.id], 0.0),
+                // It has to lie on one plane of the roof.
+                Some(hole) => {
+                    let one = e.host.and_then(|h| d.elems.get(&h)).is_some_and(|r| build::roof_planes(d, r).iter().any(|k| hole.iter().all(|p| contains(&k.0, *p))));
+                    if !one {
+                        say("warning", "off-roof", vec![e.id], 0.0);
+                    }
+                }
+            },
+            "run" if !e.host.and_then(|h| d.elems.get(&h)).is_some_and(|h| crate::runs::is_run(&h.cat) && h.path.len() > 1) => say("error", "no-host", vec![e.id], 0.0),
             "hosted" => match e.host.and_then(|h| d.elems.get(&h)).filter(|h| h.path.len() > 1) {
                 None => say("error", "no-host", vec![e.id], 0.0),
                 Some(w) => {
@@ -69,7 +80,7 @@ pub fn model(d: &Doc) -> Vec<Issue> {
     let mut places: HashMap<String, Id> = HashMap::new();
     for e in d.elems.values() {
         match e.host {
-            Some(h) if e.cat != "rebar" => walls.entry(h).or_default().push(e),
+            Some(h) if matches!(e.cat.as_str(), "door" | "window" | "opening") => walls.entry(h).or_default().push(e),
             None if !e.path.is_empty() => {
                 let at = format!("{} {} {} {:?} {:?}", e.cat, e.ty, e.level, e.p.get("offset"), e.path);
                 if let Some(first) = places.insert(at, e.id) {
@@ -118,7 +129,8 @@ pub fn clashes(d: &Doc, a: &[&str], b: &[&str]) -> Vec<Issue> {
     let mut out: Vec<Issue> = vec![];
     for (e, m, x) in solids.iter().filter(|s| a.contains(&s.0.cat.as_str())) {
         for (o, k, y) in solids.iter().filter(|s| b.contains(&s.0.cat.as_str())) {
-            if e.id == o.id || (0..3).any(|c| x.0[c] > y.1[c] - 2.0 || y.0[c] > x.1[c] - 2.0) || out.iter().any(|i| i.ids == [o.id, e.id]) {
+            // Upright pipes and ducts pass through floors in sleeves; what lies in a floor does not.
+            if e.id == o.id || o.cat == "floor" && d.num(e, "rise").abs() > 0.0 || (0..3).any(|c| x.0[c] > y.1[c] - 2.0 || y.0[c] > x.1[c] - 2.0) || out.iter().any(|i| i.ids == [o.id, e.id]) {
                 continue;
             }
             let near = |t: &&[V3; 3], b: &(V3, V3)| (0..3).all(|c| t.iter().any(|p| p[c] >= b.0[c]) && t.iter().any(|p| p[c] <= b.1[c]));

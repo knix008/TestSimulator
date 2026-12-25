@@ -34,6 +34,18 @@ pub fn of(d: &Doc, cat: &str) -> Table {
             Table { columns: vec!["level", "use", "area"], rows }
         }
         "circuit" => crate::mep::board(d),
+        "bending" => crate::bending::schedule(d),
+        "fabric" => crate::bending::fabrics(d),
+        "sheetlist" | "viewlist" => crate::views::listed(d, cat == "sheetlist"),
+        "parking" => {
+            let mut by: BTreeMap<Vec<String>, [usize; 2]> = BTreeMap::new();
+            for e in d.elems.values().filter(|e| e.cat == "parking") {
+                let s = crate::parking::stalls(d, e);
+                let k = by.entry(vec![type_name(d, e), d.level(e.level).map_or(String::new(), |l| l.name.clone())]).or_default();
+                *k = [k[0] + s.len(), k[1] + s.iter().filter(|s| s.1).count()];
+            }
+            Table { columns: vec!["type", "level", "count", "accessible"], rows: by.into_iter().map(|(k, n)| [k, n.map(|n| n.to_string()).to_vec()].concat()).collect() }
+        }
         "rebar" => {
             let mut by: BTreeMap<(String, u32), [f64; 2]> = BTreeMap::new();
             for e in d.elems.values().filter(|e| e.cat == "rebar") {
@@ -50,8 +62,8 @@ pub fn of(d: &Doc, cat: &str) -> Table {
         }
         "fitting" => {
             let mut by: BTreeMap<Vec<String>, usize> = BTreeMap::new();
-            for e in d.elems.values().filter(|e| matches!(e.cat.as_str(), "duct" | "pipe" | "tray")) {
-                let size = if e.cat == "pipe" { format!("DN{:.0}", d.num(e, "width")) } else { format!("{:.0}×{:.0}", d.num(e, "width"), d.num(e, "depth")) };
+            for e in d.elems.values().filter(|e| matches!(e.cat.as_str(), "duct" | "pipe" | "tray" | "conduit")) {
+                let size = if matches!(e.cat.as_str(), "pipe" | "conduit") { format!("DN{:.0}", d.num(e, "width")) } else { format!("{:.0}×{:.0}", d.num(e, "width"), d.num(e, "depth")) };
                 for (_, kind) in build::fittings(d, e) {
                     *by.entry(vec![d.ty(&e.ty).map_or(e.ty.clone(), |t| t.name.clone()), kind.into(), size.clone()]).or_default() += 1;
                 }
@@ -84,7 +96,7 @@ pub fn table(d: &Doc, cat: &str) -> Table {
         rows.sort();
         return Table { columns: vec!["number", "name", "level", "area", "perimeter", "volume"], rows };
     }
-    let kind = category(cat).map_or("", |c| c.3);
+    let kind = match category(cat).map_or("", |c| c.3) { "roof" => "hosted", k => k };
     let columns = match kind {
         "hosted" => vec!["type", "level", "width", "height", "count"],
         "line" => vec!["type", "level", "count", "length", "volume"],
@@ -129,7 +141,7 @@ pub fn materials(d: &Doc) -> Table {
     let mut sums: BTreeMap<String, [f64; 2]> = BTreeMap::new();
     for e in d.elems.values() {
         let layers = d.ty(&e.ty).map(|t| &t.layers).filter(|l| !l.is_empty());
-        let v = if matches!(e.cat.as_str(), "room" | "mass" | "opening" | "asset" | "load" | "lot" | "area" | "shaft" | "image") { continue } else { build::element(d, e, &joins).volume() / 1e9 };
+        let v = if matches!(e.cat.as_str(), "room" | "mass" | "opening" | "asset" | "load" | "lot" | "area" | "shaft" | "image" | "decal" | "parking" | "wire" | "mline") { continue } else { build::element(d, e, &joins).volume() / 1e9 };
         match layers {
             Some(layers) => {
                 let t: f64 = layers.iter().map(|l| l.t).sum();

@@ -27,7 +27,7 @@ export async function search(app) {
       if (b === 'cancel') return true;
       if (b === 'ok') {
         if (at < 0) return false;
-        try { ask('generate', { scheme: { ...found[at].scheme, name: L(`대안 ${at + 1}`, `Alternative ${at + 1}`) }, names: lang() }); app.opened(); app.saved = false; app.arrange(); return true; } catch (e) { $('[data-error]', box).textContent = problem(e); return false; }
+        try { ask('generate', { scheme: { ...found[at].scheme, name: L(`대안 ${at + 1}`, `Alternative ${at + 1}`) }, names: lang() }); app.opened(); app.saved = false; app.arrange(); app.review.strengthen(true); return true; } catch (e) { $('[data-error]', box).textContent = problem(e); return false; }
       }
       const go = $('[data-b=go]', box);
       go.disabled = true; $('[data-error]', box).textContent = '';

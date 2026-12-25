@@ -1,8 +1,11 @@
-//! The sun over the building, the hours it shines on the windows, and the energy a year takes.
-use crate::build;
+//! The sun over the building, the hours it shines on the windows, and the energy a year takes
+//! (`thermal` works the hours out, `weather` brings them).
+use crate::check::Issue;
 use crate::geom::*;
 use crate::mesh::*;
 use crate::model::*;
+use crate::shade::Shade;
+use crate::thermal::{self, Flow, ZoneYear};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -38,8 +41,8 @@ pub fn sun(lat: f64, lon: f64, zone: f64, day: f64, hour: f64) -> (f64, f64) {
 
 /// Towards the sun in the axes of the model. `info.north`: how far north is turned from up (degrees, clockwise).
 pub fn towards(d: &Doc, day: f64, hour: f64) -> (f64, f64, V3) {
-    let p = place(d);
-    let (up, az) = sun(p.3, p.4, p.5, day, hour);
+    let p = crate::weather::site(d);
+    let (up, az) = sun(p.lat, p.lon, p.zone, day, hour);
     let north = d.info.get("north").and_then(Value::as_f64).unwrap_or(0.0);
     let (a, u) = ((az + north).to_radians(), up.to_radians());
     (up, az, [a.sin() * u.cos(), a.cos() * u.cos(), u.sin()])
@@ -47,7 +50,7 @@ pub fn towards(d: &Doc, day: f64, hour: f64) -> (f64, f64, V3) {
 
 /// Hours of direct sun on each window on a day: (window, hours).
 pub fn sunlight(d: &Doc, day: f64) -> Vec<(Id, f64)> {
-    let solids: Vec<_> = build::all(d).into_iter().filter(|(i, _)| !matches!(d.elems[i].cat.as_str(), "window" | "door" | "room" | "note" | "asset" | "duct" | "pipe" | "tray" | "ceiling" | "rebar" | "railing")).filter_map(|(i, m)| m.bounds().map(|b| (i, m.all().copied().collect::<Vec<_>>(), b))).collect();
+    let shade = Shade::new(d);
     let sky: Vec<V3> = (0..48).map(|i| towards(d, day, i as f64 * 0.5 + 0.25)).filter(|s| s.0 > 2.0).map(|s| s.2).collect();
     let floors: Vec<&Elem> = d.elems.values().filter(|e| e.cat == "floor").collect();
     let mut out = vec![];
@@ -59,34 +62,13 @@ pub fn sunlight(d: &Doc, day: f64) -> Vec<(Id, f64)> {
         let inside = |q: P2| floors.iter().any(|f| f.level == w.level && contains(&f.path, q));
         let n = if inside(p + u.left() * (reach + 300.0)) { u.left() * -1.0 } else { u.left() };
         let from = at(p + n * reach, d.base(w) + d.num(e, "sill") + d.num(e, "height") / 2.0);
-        let mut hours = 0.0;
-        for s in sky.iter().filter(|s| s[0] * n.x + s[1] * n.y > 0.02) {
-            let hit = solids.iter().filter(|(i, ..)| *i != w.id).any(|(_, tris, (lo, hi))| {
-                // First the box, then its triangles.
-                let (mut t0, mut t1) = (0.0_f64, f64::MAX);
-                for k in 0..3 {
-                    if s[k].abs() < 1e-9 {
-                        if from[k] < lo[k] || from[k] > hi[k] { return false; }
-                        continue;
-                    }
-                    let (a, b) = ((lo[k] - from[k]) / s[k], (hi[k] - from[k]) / s[k]);
-                    (t0, t1) = (t0.max(a.min(b)), t1.min(a.max(b)));
-                }
-                t0 <= t1 && tris.iter().any(|t| {
-                    let (e1, e2) = (sub(t[1], t[0]), sub(t[2], t[0]));
-                    let q = cross(*s, e2);
-                    let det = dot(e1, q);
-                    if det.abs() < 1e-9 { return false; }
-                    let v = sub(from, t[0]);
-                    let a = dot(v, q) / det;
-                    let r = cross(v, e1);
-                    let b = dot(*s, r) / det;
-                    a >= 0.0 && b >= 0.0 && a + b <= 1.0 && dot(e2, r) / det > 1.0
-                })
-            });
-            hours += if hit { 0.0 } else { 0.5 };
-        }
+        let hours = sky.iter().filter(|s| s[0] * n.x + s[1] * n.y > 0.02 && !shade.blocked(from, **s, w.id)).count() as f64 * 0.5;
         out.push((e.id, hours));
+    }
+    for e in d.elems.values().filter(|e| matches!(e.cat.as_str(), "skylight" | "dormer")) {
+        let Some((p, up, slope, top)) = crate::roofs::seat(d, e) else { continue };
+        let (n, from) = if e.cat == "dormer" { ([-up.x, -up.y, 0.0], at(p - up * 60.0, top + d.num(e, "height") / 2.0)) } else { ([-up.x * slope, -up.y * slope, 1.0], at(p, top + d.num(e, "curb") + 120.0)) };
+        out.push((e.id, sky.iter().filter(|s| dot(**s, n) > 0.02 && !shade.blocked(from, **s, e.id)).count() as f64 * 0.5));
     }
     out
 }
@@ -116,91 +98,135 @@ pub struct Energy {
     /// kWh of each month
     pub heating: Vec<f64>,
     pub cooling: Vec<f64>,
+    /// The part of the cooling that takes water out of the air
+    pub drying: f64,
     pub light: f64,
     /// kWh/m² a year
     pub each: f64,
+    /// Where the heat of the rooms comes from and goes to in a year, kWh
+    pub flow: Flow,
+    pub zones: Vec<ZoneYear>,
+    pub issues: Vec<Issue>,
+    /// The weather it was worked out with
+    pub weather: Value,
 }
 
-/// A month by month balance in the manner of ISO 13790: heat through the skin and by air against
-/// sun and people, with the share of the gains that is of use.
+/// The year hour by hour, every room by itself, with the shadows of the building and its neighbours.
 pub fn year(d: &Doc) -> Result<Energy, String> {
-    let num = |k: &str, v: f64| d.info.get(k).and_then(Value::as_f64).unwrap_or(v);
-    let mut r = Energy::default();
-    let floors: Vec<&Elem> = d.elems.values().filter(|e| e.cat == "floor").collect();
-    let flat = |e: &Elem| (area(&e.path) - build::holes(d, e).iter().map(|h| area(h)).sum::<f64>()) / 1e6;
-    let low = floors.iter().map(|e| d.base(e)).fold(f64::MAX, f64::min);
-    for e in &floors {
-        r.area += flat(e);
-        if d.base(e) < low + 100.0 {
-            r.losses[3] += flat(e) * d.ty(&e.ty).map_or(0.5, |t| u_of(d, t)).min(1.0) * 0.5;
-        }
-    }
-    if r.area < 1.0 {
-        return Err("there are no floors".into());
-    }
-    let heights: Vec<f64> = d.elems.values().filter(|e| e.cat == "wall").map(|e| d.num(e, "height")).collect();
-    r.volume = r.area * (heights.iter().sum::<f64>() / heights.len().max(1) as f64 / 1000.0).clamp(2.4, 8.0);
-    let north = num("north", 0.0);
-    // Glass by the direction it looks: south, east or west, north.
-    let mut glass = [0.0; 3];
-    let look = |n: P2| {
-        let a = (n.x.atan2(n.y).to_degrees() - north).rem_euclid(360.0);
-        if (135.0..225.0).contains(&a) { 0 } else if !(45.0..315.0).contains(&a) { 2 } else { 1 }
-    };
-    let (uw, gw) = (num("windowU", 1.4), num("windowG", 0.45));
-    for e in d.elems.values().filter(|e| e.path.len() > 1) {
-        let t = d.track(e);
-        let whole = t.len() * d.num(e, "height") / 1e6;
-        let u = t.at(t.len() / 2.0).1;
-        let mid = t.at(t.len() / 2.0).0;
-        let inside = |q: P2| floors.iter().any(|f| f.level == e.level && contains(&f.path, q));
-        let n = if inside(mid + u.left() * 900.0) { u.left() * -1.0 } else { u.left() };
-        match e.cat.as_str() {
-            "wall" if d.flag(e, "exterior") => {
-                let mut open = 0.0;
-                for o in d.hosted(e.id) {
-                    let a = d.num(o, "width") * d.num(o, "height") / 1e6;
-                    open += a;
-                    if o.cat != "rebar" {
-                        r.losses[1] += a * if o.cat == "window" { uw } else { 1.8 };
-                    }
-                    if o.cat == "window" {
-                        glass[look(n)] += a * 0.8;
-                    }
-                }
-                r.losses[0] += (whole - open).max(0.0) * d.ty(&e.ty).map_or(0.5, |t| u_of(d, t));
-            }
-            "curtain" => {
-                r.losses[1] += whole * uw * 1.15;
-                glass[look(n)] += whole * 0.85;
-            }
-            "roof" => r.losses[2] += flat(e) * d.ty(&e.ty).map_or(0.3, |t| u_of(d, t)),
-            _ => {}
-        }
-    }
-    r.losses[4] = 0.33 * num("airChange", 0.5) * r.volume;
-    let loss: f64 = r.losses.iter().sum();
-    let (warm, cool, people) = (num("heatTo", 20.0), num("coolTo", 26.0), num("gains", 5.0));
-    let p = place(d);
-    // Hours the building keeps its heat: 165 kJ/m²K, a medium weight.
-    let keep = 165_000.0 * r.area / 3600.0 / loss.max(1.0);
-    let k = 1.0 + keep / 15.0;
-    let used = |g: f64| if (g - 1.0).abs() < 1e-6 { k / (k + 1.0) } else { (1.0 - g.powf(k)) / (1.0 - g.powf(k + 1.0)) };
-    for m in 0..12 {
-        let days = [31., 28., 31., 30., 31., 30., 31., 31., 30., 31., 30., 31.][m];
-        let season = (std::f64::consts::TAU * m as f64 / 12.0).cos() * if p.3 < 0.0 { -1.0 } else { 1.0 } * (p.3.abs() / 45.0).min(1.0);
-        // A wall sees less than the ground, a south wall more in winter.
-        let share = [0.62 + 0.3 * season, 0.52, 0.32 - 0.06 * season];
-        let sun: f64 = (0..3).map(|i| glass[i] * share[i]).sum::<f64>() * gw * 0.75 * p.7[m] * days;
-        let gain = sun + people * r.area * days * 24.0 / 1000.0;
-        let out = |to: f64| loss * (to - p.6[m]) * days * 24.0 / 1000.0;
-        let (h, c) = (out(warm), out(cool));
-        r.heating.push(if h <= 0.0 { 0.0 } else { (h - used(gain / h) * gain).max(0.0) });
-        r.cooling.push(if c <= 0.0 { gain - c } else { (gain - used(c / gain.max(1.0)) * c).max(0.0) });
-    }
-    r.light = r.area * num("lightHours", 1800.0) * num("lightPower", 6.0) / 1000.0;
-    r.each = (r.heating.iter().sum::<f64>() + r.cooling.iter().sum::<f64>() + r.light) / r.area;
+    let house = thermal::house(d, false)?;
+    let mut r = total(d, &house, true);
+    r.issues = issues(d, &house, &r);
+    r.weather = crate::weather::about(d);
     Ok(r)
+}
+
+/// The same hours with one zone for each storey and use, and without shadows: for comparing many buildings.
+pub fn rough(d: &Doc) -> Result<Energy, String> {
+    Ok(total(d, &thermal::house(d, true)?, false))
+}
+
+fn total(d: &Doc, house: &thermal::House, sized: bool) -> Energy {
+    let y = house.run(d, sized);
+    let l = house.steady;
+    let all = y.heating.iter().sum::<f64>() + y.cooling.iter().sum::<f64>() + y.lights;
+    Energy { area: house.area, volume: house.volume(), losses: [l[0], l[1], l[2], l[3], house.breathes()], heating: y.heating.to_vec(), cooling: y.cooling.to_vec(), drying: y.drying, light: y.lights, each: all / house.area, flow: y.flow, zones: y.zones, issues: vec![], weather: Value::Null }
+}
+
+/// The most heat a part may let through where the project stands, W/m²K: wall, roof, floor on the
+/// ground, window; for homes and for the rest (energy saving standard for buildings, Korea).
+fn limits(d: &Doc) -> Option<[(f64, f64); 4]> {
+    if d.weather.is_some() {
+        return None;
+    }
+    Some(match place(d).0 {
+        "seoul" => [(0.17, 0.24), (0.15, 0.15), (0.17, 0.17), (1.0, 1.5)],
+        "busan" => [(0.22, 0.32), (0.18, 0.18), (0.22, 0.22), (1.2, 1.8)],
+        "jeju" => [(0.29, 0.41), (0.25, 0.25), (0.29, 0.29), (1.6, 2.2)],
+        _ => return None,
+    })
+}
+
+/// Are most of its rooms lived in?
+fn is_home(d: &Doc) -> bool {
+    let area = |home: bool| d.elems.values().filter(|e| e.cat == "room" && (thermal::usage(d.text(e, "name")).0 == thermal::Use::Home) == home).map(|e| crate::geom::area(&e.path)).sum::<f64>();
+    area(true) > area(false)
+}
+
+/// Thicker insulation in the types of outside walls and roofs that let more heat through than they
+/// may, and better glass. Returns how many changed; there is nothing to do where no limits are known.
+pub fn insulate(d: &mut Doc) -> usize {
+    let Some(l) = limits(d) else { return 0 };
+    let home = is_home(d);
+    let used: std::collections::BTreeSet<String> = d.elems.values().filter(|e| matches!(e.cat.as_str(), "wall" | "roof")).map(|e| e.ty.clone()).collect();
+    let mut done = 0;
+    for i in 0..d.types.len() {
+        let t = &d.types[i];
+        let k = match t.cat.as_str() { "wall" if t.p.get("exterior") == Some(&json!(true)) => 0, "roof" => 1, _ => continue };
+        let Some(j) = t.layers.iter().position(|l| l.material == "insulation").filter(|_| used.contains(&t.id)) else { continue };
+        let (u, most) = (u_of(d, t), if home { l[k].0 } else { l[k].1 });
+        if u > most {
+            let own = crate::rules::of_material(d, "insulation", "conduct").unwrap_or_else(|| conduct("insulation"));
+            let thick = ((t.layers[j].t + (1.0 / most - 1.0 / u) * own * 1000.0) / 10.0).ceil() * 10.0;
+            crate::size::layer(&mut d.types[i], j, thick);
+            done += 1;
+        }
+    }
+    // Better glass, when there is any.
+    let most = if home { l[3].0 } else { l[3].1 };
+    if d.info.get("windowU").and_then(Value::as_f64).unwrap_or(1.4) > most && d.elems.values().any(|e| matches!(e.cat.as_str(), "window" | "curtain")) {
+        d.info.insert("windowU".into(), json!(most));
+        done += 1;
+    }
+    done
+}
+
+fn issues(d: &Doc, house: &thermal::House, r: &Energy) -> Vec<Issue> {
+    let mut out: Vec<Issue> = vec![];
+    let mut say = |level, rule, ids: Vec<Id>, value: f64| out.push(Issue { level, rule, ids, value });
+    house.bare.iter().for_each(|i| say("warning", "open-top", vec![*i], 0.0));
+    for z in r.zones.iter().filter(|z| z.id.is_some()) {
+        let id = vec![z.id.unwrap()];
+        if z.hot > 150.0 {
+            say("warning", "too-hot", id.clone(), z.hot);
+        }
+        if z.cold > 150.0 {
+            say("warning", "too-cold", id.clone(), z.cold);
+        }
+        if z.wet > 100.0 {
+            say("warning", "wet-glass", id.clone(), z.wet);
+        }
+        if z.cool_peak > z.area * 300.0 && z.area > 4.0 {
+            say("hint", "much-sun", id, z.cool_peak / z.area);
+        }
+    }
+    out.extend(envelope(d));
+    out
+}
+
+/// Types of outside walls and roofs, and windows, that let more heat through than they may.
+pub fn envelope(d: &Doc) -> Vec<Issue> {
+    let mut out: Vec<Issue> = vec![];
+    let mut say = |level, rule, ids: Vec<Id>, value: f64| out.push(Issue { level, rule, ids, value });
+    if let Some(l) = limits(d) {
+        let home = is_home(d);
+        let most = |p: (f64, f64)| if home { p.0 } else { p.1 };
+        for t in &d.types {
+            let k = match t.cat.as_str() { "wall" if t.p.get("exterior") == Some(&json!(true)) && !t.layers.is_empty() => 0, "roof" => 1, _ => continue };
+            let u = u_of(d, t);
+            if u > most(l[k]) * 1.02 {
+                let ids: Vec<Id> = d.elems.values().filter(|e| e.ty == t.id && (k == 1 || d.flag(e, "exterior"))).map(|e| e.id).collect();
+                if !ids.is_empty() {
+                    say("hint", "thin-insulation", ids, u);
+                }
+            }
+        }
+        let u = d.info.get("windowU").and_then(Value::as_f64).unwrap_or(1.4);
+        let glass: Vec<Id> = d.elems.values().filter(|e| matches!(e.cat.as_str(), "window" | "curtain" | "skylight")).map(|e| e.id).collect();
+        if u > most(l[3]) * 1.02 && !glass.is_empty() {
+            say("hint", "window-u", glass, u);
+        }
+    }
+    out
 }
 
 pub fn places() -> Value {
@@ -236,6 +262,9 @@ mod tests {
         assert!((cold.area - 80.).abs() < 1e-9);
         assert!(cold.heating[0] > cold.heating[3] && cold.heating[6] == 0. && cold.cooling[7] > cold.cooling[0]);
         assert!(cold.each > 20. && cold.each < 300., "{cold:?}");
+        assert!(cold.issues.iter().any(|i| i.rule == "thin-insulation"));
+        // The quick way stays near the full one.
+        assert!((rough(&d).unwrap().each / cold.each - 1.).abs() < 0.25);
         let hours = |d: &Doc| sunlight(d, 355.).into_iter().collect::<std::collections::BTreeMap<_, _>>();
         let h = hours(&d);
         assert!(h[&south] > 8. && h[&north] == 0., "{h:?}");
