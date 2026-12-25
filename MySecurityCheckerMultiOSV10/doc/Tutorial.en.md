@@ -152,6 +152,8 @@ This order is a safe one.
 3. **Turn on active tests against a test server.** If there is none, make sure there is a backup, choose a quiet hour, and set the pause between requests to about 200 ms.
 4. **Include the pages behind the sign-in**, as described below.
 5. **Set the automatic check** to every week. It runs while the program is open.
+6. **Watch for news.** The program tells you when a vulnerability became known since the last check. **Check again** checks the targets concerned with the new data.
+7. **Follow the months.** Turn on storing under Settings › Results database, then open the **Trend** screen (Ctrl+7).
 
 ### Pages behind a sign-in
 

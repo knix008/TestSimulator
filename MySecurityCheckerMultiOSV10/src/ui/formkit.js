@@ -25,6 +25,22 @@ export function control(f) {
     default: return `<input type="${f.type ?? 'text'}" ${a} value="${e(f.value ?? '')}" placeholder="${e(f.placeholder ?? '')}" autocomplete="${f.type === 'password' ? 'new-password' : 'off'}" ${f.autofocus ? 'autofocus' : ''} spellcheck="false"/>`;
   }
 }
+// ───────── how often
+/** Hours in words: "every day", "every 6 hours". */
+export const intervalText = (h) => (!h ? L('안 함', 'Never') : h === 24 ? L('매일', 'Every day') : h === 168 ? L('매주', 'Every week') : h % 24 === 0 ? L(`${h / 24}일마다`, `Every ${h / 24} days`) : h === 1 ? L('1시간마다', 'Every hour') : L(`${h}시간마다`, `Every ${h} hours`));
+const HOURS = [1, 3, 6, 12, 24, 72, 168, 720];
+/** An interval: the usual ones, or a number of one's own. `follow`: hours that are used with "as in the settings". */
+export function intervalHtml(id, hours, { label, follow = null } = {}) {
+  const own = hours > 0 && !HOURS.includes(hours);
+  const unit = hours > 0 && hours % 168 === 0 ? 168 : hours > 0 && hours % 24 === 0 ? 24 : 1;
+  const options = [...(follow === null ? [] : [[-1, L(`설정의 기본 간격 (${intervalText(follow)})`, `As in the settings (${intervalText(follow).toLowerCase()})`)]]), [0, L('안 함', 'Never')], ...HOURS.map((h) => [h, intervalText(h)]), ['own', L('직접 정하기…', 'Another interval…')]];
+  return `${control({ id, label, type: 'select', value: own ? 'own' : hours, options })}<span class="interval-own" data-own-of="${id}" ${own ? '' : 'hidden'}><input type="number" data-f="${id}N" value="${hours > 0 ? hours / unit : 1}" min="1" max="8760" step="1" aria-label="${L('간격', 'Interval')}"/><select data-f="${id}Unit" aria-label="${L('단위', 'Unit')}">${optionsHtml([[1, L('시간', 'hours')], [24, L('일', 'days')], [168, L('주', 'weeks')]], unit)}</select></span>`;
+}
+/** The hours chosen, from the values of the form. */
+export const readInterval = (v, id) => (v[id] === 'own' ? Math.min(8760, Math.max(1, Math.round((Number(v[`${id}N`]) || 1) * Number(v[`${id}Unit`])))) : Number(v[id] ?? 0));
+/** Shows the number when "another" is chosen. */
+export const followInterval = (box, id) => { const s = box.querySelector(`[data-f="${id}"]`); if (s) box.querySelector(`[data-own-of="${id}"]`).hidden = s.value !== 'own'; };
+
 export function formHtml(fields) {
   return fields.filter(Boolean).map((f) => {
     if (f.type === 'note') return note(f.label, f.icon);

@@ -45,6 +45,8 @@ The page asks for everything by name through one call. `crates/seccore/src/api.r
 | `catalog.rs`, `rules/*.toml`, `rules/*.txt` | The words, severity and patterns of every rule |
 | `standards.rs`, `rules/standards/*.txt` | Every requirement and the rules that say something about it |
 | `vulndb.rs`, `version.rs`, `cvss.rs` | Known vulnerabilities, comparing versions, scores |
+| `update.rs` | Security updates: refreshes the downloaded data, finds what became known since the last check of each target, tells it once and checks again if the settings say so. Kept in the setting `updates` |
+| `resultdb/` | The results database: `link.rs` speaks to SQLite, MySQL, MariaDB, PostgreSQL and SQL Server, `mod.rs` keeps the tables (`msc_*`), `trend.rs` works out what is new, solved or back, without a database or a clock |
 | `store.rs`, `secrets.rs` | The database; keys encrypted with a key in the system's own store |
 | `report.rs`, `sbom.rs` | HTML, Markdown, CSV, JSON, SARIF; the list of parts (CycloneDX) |
 | `intel.rs` | What public services know about one hash, name or address; only on request, never about private addresses |
@@ -83,9 +85,9 @@ Plain ES modules, loaded as they are.
 
 | File | Role |
 |---|---|
-| `app.js` | State, commands, menus, toolbar, the six screens |
+| `app.js` | State, commands, menus, toolbar, the seven screens |
 | `context.js` | What the screens share: the engine's state, the open scan, settings |
-| `sec/` | The screens: overview, findings, standards, lists (assets, rules, data), details, targets |
+| `sec/` | The screens: overview, findings, standards, lists (assets, rules, data), details, targets, the trend and its charts (`trend.js`, `charts.js`), news of the updates (`updates.js`) |
 | `dialogs/`, `dialogwindow.js` | Dialogs: inside the page in a browser, windows of their own on the desktop |
 | `print.js`, `printpage.js`, `ui/printwindow.js` | Print jobs and the print window |
 | `codewindow.js`, `ui/codeeditor.js`, `ui/highlight.js` | The code of a finding in a window of its own, one for each file: a text field over coloured lines. The engine (`code.rs`) reads and writes the file, inside the checked folder only |

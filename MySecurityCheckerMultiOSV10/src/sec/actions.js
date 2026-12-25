@@ -33,7 +33,7 @@ export async function scanHost() {
 export async function stopScan(scanId) { await api('cancel', scanId ? { scanId } : {}); }
 
 export async function newTarget(kind = '', preset = {}) {
-  const r = await openDialogKind('target', { target: { id: 0, name: '', kind: kind || 'host', address: '', authorized: false, options: {}, everyHours: 0, ...preset }, pick: !kind });
+  const r = await openDialogKind('target', { target: { id: 0, name: '', kind: kind || 'host', address: '', authorized: false, options: {}, everyHours: -1, ...preset }, pick: !kind });
   if (!r) return null;
   const t = r.target;
   await loadState();

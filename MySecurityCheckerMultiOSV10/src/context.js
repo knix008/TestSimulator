@@ -43,3 +43,5 @@ export const findingOf = (id) => ctx.data?.findings.find((f) => f.id === id) ?? 
 export const aiInUse = () => ctx.state.ai.list.find((p) => p.id === ctx.state.ai.chosen) ?? null;
 /** Runs work; a failure becomes a message instead of an unhandled error. */
 export const attempt = (work) => async (...args) => { try { return await work(...args); } catch (error) { await ctx.fail(error); return undefined; } };
+/** Hours between two checks of a target: its own, or as the settings say; 0: only by hand. */
+export const everyOf = (t) => (t.everyHours < 0 ? ctx.state.settings?.scanHours ?? 0 : t.everyHours);

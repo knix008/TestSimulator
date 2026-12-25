@@ -153,6 +153,7 @@ pub struct Target {
     pub authorized: bool,
     pub options: Value,
     /// Hours between automatic scans; 0: only by hand.
+    /// Hours between two checks; 0: never by itself, -1: as the settings say.
     pub every_hours: i64,
     pub last_scan: Option<i64>,
 }

@@ -15,6 +15,8 @@ import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
 import { openDialogKind } from '../dialogs/open.js';
 import { createFinder } from './textfind.js';
+import { followInterval, intervalHtml, readForm, readInterval } from './formkit.js';
+import { updateLine } from '../sec/updates.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
@@ -32,6 +34,11 @@ const toggle = (key, value) => `<label class="switch-wrap"><input type="checkbox
 const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label, glyph, flag]) => `<option value="${escapeHtml(v)}" ${glyph ? `data-icon="${glyph}"` : ''} ${flag ? `data-flag="${flag}"` : ''} ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
 const number = (key, value, min, max, step = 1, unit = '') => `<input type="number" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" ${unit ? `data-unit="${escapeHtml(unit)}"` : ''}/>`;
 const range = (key, value, min, max, step, unit) => `<input type="range" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}"/><output>${value}${unit}</output>`;
+
+/** A project made elsewhere is checked by itself only when the user says so. */
+async function askAutomatic() {
+  if (ctx.state.project?.foreign) await (await import('../sec/project.js')).askTrust();
+}
 
 /** The settings the engine keeps (they matter while the window is closed): data-core. */
 const coreSelect = (key, value, options) => select(key, value, options).replace('data-setting=', 'data-core=');
@@ -54,6 +61,10 @@ function pane(tab, s) {
     case 'checks': return [
       row('online', L('공개 취약점 조회', 'Public vulnerabilities'), coreSelect('lookup', core.lookup ?? 'online', [['online', L('온라인 (OSV·NVD)', 'Online (OSV, NVD)'), 'online'], ['offline', L('내려받은 자료만', 'Downloaded data only'), 'database'], ['off', L('조회 안 함', 'Off'), 'offline']]), L('온라인에서는 라이브러리와 제품의 이름과 버전만 보냅니다', 'Online, only names and versions of libraries and products are sent')),
       row('key', L('NVD API 키 (선택)', 'NVD API key (optional)'), `<input type="password" data-nvd autocomplete="new-password" placeholder="${escapeHtml(ctx.state.nvdKey ? L('저장되어 있습니다 (바꾸려면 입력)', 'Stored (type to change it)') : L('없어도 됩니다', 'Not required'))}"/>${ctx.state.nvdKey ? `<button type="button" class="small-button" data-nvd-remove>${icon('trash')}<span>${L('지우기', 'Remove')}</span></button>` : ''}`),
+      row('updates', L('보안 자료 업데이트 확인', 'Look for new security data'), intervalHtml('updateHours', core.updateHours ?? 24, { label: L('보안 자료 업데이트 확인', 'Look for new security data') }), L('내려받은 취약점 자료, 실제 악용 목록, 지난 검사에서 찾은 라이브러리와 프로그램의 새 취약점을 확인합니다', 'Downloaded data, the list of what is exploited, and new vulnerabilities of the libraries and programs found in the last checks')),
+      row('sync', L('새 소식이 있으면', 'When there is news'), coreSelect('afterUpdate', core.afterUpdate ?? 'ask', [['ask', L('알려 주고 고르게 하기', 'Tell me, I choose'), 'bell'], ['affected', L('관련된 대상만 다시 검사', 'Check the concerned targets again'), 'target'], ['all', L('모든 대상 다시 검사', 'Check every target again'), 'scan']]), L('새로 알려진 취약점이 지난 검사에서 찾은 것과 관련될 때', 'When something newly known concerns what the last checks found')),
+      row('clock', L('업데이트 상태', 'State of the updates'), `<span class="update-state ellipsis" data-update-state></span><button type="button" class="small-button" data-update-now>${icon('refresh')}<span>${L('지금 확인', 'Look now')}</span></button>`),
+      row('calendar', L('기본 검사 간격', 'Usual interval of checks'), intervalHtml('scanHours', core.scanHours ?? 0, { label: L('기본 검사 간격', 'Usual interval of checks') }), L('프로그램이 켜져 있을 때 이 간격으로 다시 검사합니다. 대상마다 다르게 정할 수도 있습니다', 'Targets are checked again at this interval while the program is open. Each target can have its own')),
       row('speed', L('동시에 확인할 수', 'Checks at the same time'), number('threads', core.threads ?? 64, 1, 256, 1).replace('data-setting=', 'data-core='), L('네트워크 장비에 부담이 되면 줄이세요', 'Lower it when it is too much for the network')),
       row('history', L('대상마다 남길 결과 수', 'Results kept for each target'), number('keepScans', core.keepScans ?? 200, 5, 5000, 5).replace('data-setting=', 'data-core=')),
       row('save', L('검사가 끝나면 프로젝트 저장', 'Save the project after a check'), coreToggle('autoSave', core.autoSave !== false), L('파일로 저장한 적이 있는 프로젝트만 저장합니다', 'Only a project that has a file')),
@@ -154,6 +165,7 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
     box.querySelector('.tabs').innerHTML = TABS().map(([id, glyph, name]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(name)}</span></button>`).join('');
     box.querySelector('.settings-pane').dataset.pane = tab;
     box.querySelector('.settings-pane').innerHTML = tab === 'ai' ? '<div class="ai-host"></div>' : tab === 'rules' ? '<div class="rules-pane"></div>' : tab === 'resultsdb' ? '<div class="rdb-host form-rows"></div>' : paneFor(tab);
+    if (tab === 'checks') showUpdates(box).catch(ctx.fail);
     if (tab === 'rules') rulesPane(box.querySelector('.rules-pane'));
     if (tab === 'resultsdb') resultsDbPane(box.querySelector('.rdb-host')).catch(ctx.fail);
     if (tab === 'ai') aiPane(box.querySelector('.ai-host'));
@@ -165,6 +177,19 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
     const base = s.customTheme ?? customFrom(resolveTheme(s.theme === 'custom' ? 'light' : s.theme));
     app.updateSettings({ theme: 'custom', customTheme: { ...base, ...patch } }, { quiet: true });
     draw(box);
+  };
+  /** The line of the updates follows them while the tab is open. */
+  const showUpdates = async (box) => {
+    const el = box.querySelector('[data-update-state]');
+    while (el?.isConnected) {
+      const u = await api('updateState', {});
+      if (!el.isConnected) return;
+      const [text] = updateLine(u, ctx.state.settings);
+      el.textContent = u.open.length && !u.busy ? `${L(`관련된 대상 ${u.open.length}개`, `${u.open.length} target(s) concerned`)} · ${text}` : text;
+      el.title = el.textContent;
+      box.querySelector('[data-update-now]').disabled = u.busy || ctx.state.settings.lookup === 'off';
+      await new Promise((r) => { setTimeout(r, 1000); });
+    }
   };
   const setNvd = attempt(async (box, value) => { await api('setKey', { name: 'nvd', value }); ctx.state.nvdKey = Boolean(value); draw(box); await ctx.reload(); });
   /** The Screen change tab's preview plays what is chosen now. */
@@ -201,6 +226,7 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
         if (button) { tab = button.dataset.settingsTab; draw(box); return; }
         const other = event.target.closest('[data-open-dialog]');
         if (other) { openDialogKind(other.dataset.openDialog); return; }
+        if (event.target.closest('[data-update-now]')) { event.target.closest('button').disabled = true; api('updateNow', {}).catch(ctx.fail); return; }
         if (event.target.closest('[data-nvd-remove]')) { setNvd(box, ''); return; }
         const pick = event.target.closest('[data-pick-theme]');
         if (pick) {
@@ -234,11 +260,20 @@ export async function settingsDialog({ tab: first = 'general' }, size) {
           return;
         }
         if ('nvd' in el.dataset) { if (event.type === 'change' && el.value.trim()) setNvd(box, el.value.trim()); return; }
+        const interval = ['updateHours', 'scanHours'].find((k) => el.dataset.f?.startsWith(k));
+        if (interval) {
+          followInterval(box, interval);
+          if (event.type !== 'change') return;
+          const v = readInterval(readForm(el.closest('.row')), interval);
+          (ctx.state.settings ??= {})[interval] = v;
+          attempt(async () => { await api('saveSettings', { settings: { [interval]: v } }); await askAutomatic(); })();
+          return;
+        }
         if (el.dataset.core && event.type === 'change') {
           const name = el.dataset.core;
           const v = el.type === 'checkbox' ? el.checked : NUMERIC.has(name) ? Number(el.value) : el.value;
           (ctx.state.settings ??= {})[name] = v;
-          attempt(() => api('saveSettings', { settings: { [name]: v } }))();
+          attempt(async () => { await api('saveSettings', { settings: { [name]: v } }); if (name === 'afterUpdate') await askAutomatic(); })();
           return;
         }
         const key = el.dataset.setting;

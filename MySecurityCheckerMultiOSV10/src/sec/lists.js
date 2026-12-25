@@ -9,7 +9,9 @@ import { showMenu } from '../ui/menu.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { iconButton, optionsHtml, textButton } from '../ui/formkit.js';
 import { headHtml, orderOf, restCell, restHead, sortBy, sorted, wireColumns } from '../ui/columns.js';
-import { openCode } from './actions.js';
+import { openCode, startScan } from './actions.js';
+import { checkAgain, updateLine, updateNow, updates, updatesHtml } from './updates.js';
+import { openDialogKind } from '../dialogs/open.js';
 import { clipboardWrite, openExternal } from '../platform/native.js';
 import { count, fullTime, severityRank, standardsOf } from '../format.js';
 import { severityMark, none, command } from './parts.js';
@@ -113,7 +115,7 @@ const SET_GROUPS = () => ({ languages: [L('라이브러리', 'Libraries'), 'pack
 const SET_LANGUAGES = { npm: 'JavaScript', PyPI: 'Python', 'crates.io': 'Rust', Go: 'Go', Maven: 'Java, Kotlin', NuGet: '.NET', Packagist: 'PHP', RubyGems: 'Ruby', Hex: 'Elixir, Erlang', Pub: 'Dart, Flutter', SwiftURL: 'Swift', CRAN: 'R', 'GitHub Actions': 'CI' };
 export const fetching = new Set(); // sets being downloaded
 export function createDataView(host) {
-  let search = '';
+  let search = ''; const wide = new Set(); // targets whose news is shown
   const have = (x) => ctx.state.sets.find((s) => s.ecosystem === x);
   const use = (x) => SET_LANGUAGES[x] ?? (x === 'NVD' ? L('설치된 프로그램, 서버, 장비', 'Installed programs, servers, devices') : 'Linux');
   const value = { name: (x) => x, use, entries: (x) => have(x)?.entries ?? -1, at: (x) => have(x)?.at ?? 0 };
@@ -127,7 +129,8 @@ export function createDataView(host) {
     const rows = Object.entries(SET_GROUPS()).filter(([id]) => ecosystems.some((x) => setGroup(x) === id && hit(x))).map(([id, [name, glyph]]) => `<tr class="set-group"><th colspan="6">${icon(glyph)}<span>${e(name)}</span>${id === 'programs' ? `<small class="muted">${L('NVD의 모든 연도, 실제 악용 목록(KEV), 악용 가능성(EPSS)', 'Every year of the NVD, known exploited (KEV), likelihood (EPSS)')}</small>` : ''}</th></tr>${sorted(ecosystems.filter((x) => setGroup(x) === id && hit(x)), value, order).map(line).join('')}`).join('');
     const [top, left] = [host.firstElementChild?.scrollTop ?? 0, host.querySelector('.table-scroll')?.scrollLeft ?? 0];
     host.innerHTML = `<div class="dash-scroll"><div class="data-page"><h3>${icon('online')}<span>${L('공개 취약점 조회', 'Looking up public vulnerabilities')}</span></h3>
-      <div class="choices" role="radiogroup">${[['online', 'online', L('온라인', 'Online'), L('검사할 때마다 OSV와 NVD에 물어봅니다. 라이브러리와 제품의 이름과 버전만 보냅니다.', 'Asks OSV and NVD at every check. Only the names and versions of libraries and products are sent.')], ['offline', 'database', L('오프라인', 'Offline'), L('아래에서 받아 둔 자료만 씁니다. 아무것도 밖으로 나가지 않습니다.', 'Uses only the data downloaded below. Nothing leaves this computer.')], ['off', 'offline', L('조회 안 함', 'Off'), L('알려진 취약점은 찾지 않고 설정과 코드만 점검합니다.', 'Known vulnerabilities are not looked for; only settings and code are checked.')]].map(([id, glyph, name, tip]) => `<button type="button" class="choice ${mode === id ? 'on' : ''}" data-lookup="${id}" role="radio" aria-checked="${mode === id}">${icon(glyph)}<span class="two-lines"><b>${e(name)}</b><small>${e(tip)}</small></span></button>`).join('')}</div>
+      <div class="choices" role="radiogroup">${[['online', 'online', L('온라인', 'Online'), L('검사할 때마다 OSV와 NVD에 물어봅니다. 라이브러리와 제품의 이름과 버전만 보냅니다.', 'Asks OSV and NVD at every check. Only the names and versions of libraries and products are sent.')], ['offline', 'database', L('오프라인', 'Offline'), L('아래에서 받아 둔 자료만 씁니다. 이 컴퓨터의 정보는 나가지 않습니다.', 'Uses only the data downloaded below. Nothing about this computer leaves it.')], ['off', 'offline', L('조회 안 함', 'Off'), L('알려진 취약점은 찾지 않고 설정과 코드만 점검합니다.', 'Known vulnerabilities are not looked for; only settings and code are checked.')]].map(([id, glyph, name, tip]) => `<button type="button" class="choice ${mode === id ? 'on' : ''}" data-lookup="${id}" role="radio" aria-checked="${mode === id}">${icon(glyph)}<span class="two-lines"><b>${e(name)}</b><small>${e(tip)}</small></span></button>`).join('')}</div>
+      ${updatesHtml(wide)}
       <h3>${icon('database')}<span class="grow">${L('오프라인 자료 (OSV, NVD)', 'Offline data (OSV, NVD)')}</span>${textButton('get-all', 'download', L('라이브러리 자료 모두 받기', 'Download all library data'))}</h3><div class="table-scroll"><table class="pane-table data-table"><thead><tr>${[['name', L('생태계', 'Ecosystem')], ['use', L('쓰임새', 'For')], ['entries', L('취약점 수', 'Entries')], ['at', L('받은 때', 'Downloaded')], ['acts', '', 'acts']].map(([id, name, cls]) => headHtml(id, name, order, { cls })).join('')}${restHead}</tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted">${L('조건에 맞는 자료가 없습니다', 'Nothing matches')}</td></tr>`}</tbody></table></div>
       <h3>${icon('key')}<span class="grow">${L('NVD API 키', 'NVD API key')}</span>${textButton('nvd', 'edit', nvdKey ? L('바꾸기…', 'Change…') : L('넣기…', 'Enter…'))}</h3><p class="muted">${nvdKey ? L('키가 저장되어 있습니다. 제품 취약점을 더 빨리 조회합니다.', 'A key is stored: products are looked up faster.') : L('없어도 됩니다. 무료 키를 넣으면 제품 취약점 조회가 빨라집니다.', 'Optional. With a free key, products are looked up faster.')} <button type="button" class="link-button" data-act="nvd-site">nvd.nist.gov</button></p></div></div>`;
     columns.apply();
@@ -142,9 +145,15 @@ export function createDataView(host) {
     if (what === 'get') await get(x);
     if (what === 'remove') await remove(x);
     if (what === 'get-all') for (const y of ctx.state.ecosystems) if (setGroup(y) === 'languages' && !fetching.has(y)) await get(y);
+    if (what === 'update-now') { await updateNow(); draw(); }
+    if (what === 'update-settings') await openDialogKind('settings', { tab: 'checks' });
+    if (what === 'news-scan-all') await checkAgain();
+    if (what === 'news-scan') { event.preventDefault(); const target = ctx.state.targets.find((y) => y.id === Number(x)); if (target) await startScan(target); }
+    if (what === 'news-hide') { event.preventDefault(); await api('updateDismiss', { target: Number(x) }); }
     if (what === 'nvd') await ctx.run('nvdKey');
     if (what === 'nvd-site') await openExternal('https://nvd.nist.gov/developers/request-an-api-key');
   }));
   host.addEventListener('contextmenu', (event) => { const x = event.target.closest('[data-set]')?.dataset.set; if (!x) return; event.preventDefault(); event.stopPropagation(); const have = ctx.state.sets.some((s) => s.ecosystem === x); showMenu([{ label: have ? L('새로 받기', 'Update') : L('내려받기', 'Download'), icon: 'download', disabled: fetching.has(x), run: () => get(x) }, { label: L('지우기', 'Remove'), icon: 'trash', danger: true, disabled: !have, run: () => remove(x) }], { left: event.clientX, top: event.clientY }); });
-  return { el: host, draw, show: draw, chosen: () => [], hasSelection: () => false, setSearch(text) { search = text.trim(); draw(); }, settingsChanged: draw, status: () => L(`오프라인 자료 ${ctx.state.sets.length}종`, `${ctx.state.sets.length} offline sets`) };
+  host.addEventListener('toggle', (event) => { const id = Number(event.target.dataset?.news); if (id) { if (event.target.open) wide.add(id); else wide.delete(id); } }, true);
+  return { el: host, draw, show: draw, chosen: () => [], hasSelection: () => false, setSearch(text) { search = text.trim(); draw(); }, settingsChanged: draw, status: () => updates().busy ? updateLine()[0] : L(`오프라인 자료 ${ctx.state.sets.length}종`, `${ctx.state.sets.length} offline sets`) };
 }

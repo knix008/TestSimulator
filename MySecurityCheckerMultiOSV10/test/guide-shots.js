@@ -127,7 +127,7 @@ const scenes = [
   ['target-cloud', () => dialog('target', { pick: true, target: { kind: 'cloud', name: L('회사 클라우드', 'Company cloud'), address: 'aws:audit', authorized: true, options: {}, everyHours: 0 } })],
   ['target-image', () => dialog('target', { pick: true, target: { kind: 'image', name: L('쇼핑몰 이미지', 'Shop image'), address: 'C:\\images\\shop.tar', options: {}, everyHours: 0 } })],
   ['target-web', () => dialog('target', { pick: true, target: { kind: 'web', name: L('회사 홈페이지', 'Company site'), address: 'https://www.example.com', authorized: true, options: {}, everyHours: 168 } })],
-  ['target-network', () => dialog('target', { pick: true, target: { kind: 'network', name: L('사무실', 'Office'), address: '192.168.0.0/24', options: {}, everyHours: 0 } })],
+  ['target-network', () => dialog('target', { pick: true, target: { kind: 'network', name: L('사무실', 'Office'), address: '192.168.0.0/24', options: {}, everyHours: 36 } })],
   ['overview', async () => { await sample('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); return null; }],
   ['web-target', async () => { await practice('dashboard'); return dialog('target', { pick: true, target: { ...shop.target, id: 0, everyHours: 0 } }); }],
   ['web-overview', async () => { await practice('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); return null; }],
@@ -190,6 +190,15 @@ const scenes = [
   }],
   ['samples', async () => { await api('deleteScans', { ids: ctx.state.scans.filter((x) => x.targetId === made?.id && ![made.old, made.now].includes(x.id)).map((x) => x.id) }); await ctx.openScan(made.now); await app.showStartPage(); const card = () => $('#start-page [data-card="samples"]'); await until(() => card()?.getClientRects().length && !app.transitionRunning(), 'the page stands'); await sleep(600); card().scrollIntoView({ block: 'center' }); await sleep(400); return around(card(), 8); }],
   ['dark', async () => { app.updateSettings({ theme: 'dark' }); await sample('dashboard'); await until(() => $('.standards-box .sums'), 'the standards'); return null; }],
+  ['updates', async () => {
+    await sample('data'); await sleep(900);
+    const now = Date.now(); const day = 86400000; const target = ctx.state.targets[0];
+    const item = (kind, id, name, version, severity, title) => ({ kind, id, name, version, severity, title });
+    ctx.state.updates = { busy: false, tried: now - 5400000, done: now - 5400000, error: '', next: now + day - 5400000,
+      open: [{ target: target.id, name: target.name, at: now - 5400000, items: [item('kev', 'CVE-2021-23337', 'lodash', '4.17.11', 'high', 'Command Injection in lodash'), item('new', 'CVE-2026-90001', 'minimist', '1.2.0', 'medium', L('예시 항목입니다', 'An example entry'))] }],
+      log: [{ at: now - 5400000, byHand: false, sets: [['npm', 135], ['PyPI', 42]], kev: 3, targets: [{ id: target.id, name: target.name, count: 2 }], error: '' }, { at: now - day - 5400000, byHand: false, sets: [['npm', 118], ['PyPI', 37]], kev: 0, targets: [], error: '' }, { at: now - 2 * day, byHand: true, sets: [], kev: 0, targets: [], error: '' }] };
+    app.views.data.draw(); app.redrawChrome(); $('.news-target', module('data')).open = true;
+  }],
   ['trend', async () => { await history('course'); return null; }],
   ['trend-tip', async () => { await history('course'); const p = $('[data-chart="left"] .c-plot'); p.focus(); for (let i = 0; i < 4; i += 1) p.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return around($('[data-chart="left"]').closest('.dash-box'), 6); }],
   ['trend-dates', async () => {

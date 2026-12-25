@@ -50,8 +50,13 @@ fn notice(app: &AppHandle, e: &Engine, n: &Value) {
 
 /// The title and text of the system's notice for a piece of news, if it deserves one.
 fn notice_text(e: &Engine, n: &Value) -> Option<(String, String)> {
-    if e.settings()["notify"] == false || !(n["type"] == "finished" || n["type"] == "files" && n["error"].is_null()) {
+    if e.settings()["notify"] == false || !(n["type"] == "finished" || n["type"] == "updated" || n["type"] == "files" && n["error"].is_null()) {
         return None;
+    }
+    if n["type"] == "updated" {
+        let l: Vec<&str> = n["targets"].as_array()?.iter().filter_map(|t| t["name"].as_str()).collect();
+        if l.is_empty() { return None }
+        return Some((tr!("새로 알려진 취약점", "Newly known vulnerabilities"), if n["started"].as_i64() > Some(0) { tr!("다시 검사합니다: ", "Checked again: ") } else { tr!("다시 검사하세요: ", "Worth another check: ") } + &l.join(", ")));
     }
     let name = n["name"].as_str().unwrap_or("").to_string();
     if n["type"] == "files" {
@@ -161,6 +166,9 @@ mod tests {
         let files = json!({ "type": "files", "name": "Site", "count": 3, "list": [{ "file": "a.php", "how": "changed" }, { "file": "b.php", "how": "added" }] });
         assert_eq!(notice_text(&e, &files), Some(("Files changed: Site".into(), "a.php\nb.php\nand 1 more".into())));
         assert_eq!(notice_text(&e, &json!({ "type": "files", "name": "Site", "error": "gone" })), None);
+        let update = |targets: Value| json!({ "type": "updated", "targets": targets, "started": 0 });
+        assert_eq!(notice_text(&e, &update(json!([{ "name": "Site" }, { "name": "PC" }]))), Some(("Newly known vulnerabilities".into(), "Worth another check: Site, PC".into())));
+        assert_eq!(notice_text(&e, &update(json!([]))), None);
         seccore::api::call(&e, "saveSettings", &json!({ "settings": { "notify": false } })).unwrap();
         assert_eq!((notice_text(&e, &news), notice_text(&e, &files)), (None, None));
     }

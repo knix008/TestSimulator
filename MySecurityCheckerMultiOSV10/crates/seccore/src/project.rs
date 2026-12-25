@@ -339,13 +339,14 @@ pub fn open(e: &Engine, file: &str, discard: bool) -> Result<Value> {
     idle(e)?;
     let p = place(file)?;
     if !p.is_file() { return err("no-project-file", p.display()) }
+    let settings = e.settings();
     let s = e.store();
     clean(&s, discard)?;
     let h = load(e, &s, &p)?;
     s.set_meta("~file", &p.to_string_lossy())?;
     // Known when these very bytes were written, opened or trusted here before.
     let known: bool = s.db.query_row("SELECT EXISTS(SELECT 1 FROM recent WHERE hash=?1)", [&h], |r| r.get(0))?;
-    if known || !s.targets()?.iter().any(|t| t.every_hours > 0) { remember(&s, &p, &h)? } else { s.set_meta("~foreign", "1")?; }
+    if known || !crate::update::by_itself(&settings, &s.targets()?) { remember(&s, &p, &h)? } else { s.set_meta("~foreign", "1")?; }
     let v = s.project();
     drop(s);
     tell(e);

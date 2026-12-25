@@ -5,11 +5,11 @@ import { L } from '../i18n.js';
 import { icon } from '../icons.js';
 import { confirmDialog, openDialog } from '../ui/dialog.js';
 import { escapeHtml as e } from '../ui/dom.js';
-import { control, formHtml, iconButton, readForm, row, textButton } from '../ui/formkit.js';
+import { control, followInterval, formHtml, iconButton, intervalHtml, readForm, readInterval, row, textButton } from '../ui/formkit.js';
 import { chooseFile, chooseFolder, desktop } from '../platform/native.js';
 import { KINDS, KIND_ICONS, kindName } from '../format.js';
 import { openDialogKind } from './open.js';
-import { aiInUse } from '../context.js';
+import { aiInUse, ctx } from '../context.js';
 
 const ABOUT = () => ({
   host: L('업데이트, 계정과 암호 정책, 방화벽, 원격 접속, 설치된 프로그램의 취약점을 봅니다. 설정을 읽기만 하고 바꾸지 않습니다.', 'Updates, accounts and passwords, firewall, remote access and vulnerabilities of installed programs. Settings are read, never changed.'),
@@ -77,27 +77,27 @@ export async function targetDialog({ target, pick = false, ask = false }, size) 
     return `${pick ? `<div class="kind-tiles" role="radiogroup">${KINDS.map((k) => `<button type="button" class="kind-tile ${t.kind === k ? 'on' : ''}" data-kind="${k}" role="radio" aria-checked="${t.kind === k}">${icon(KIND_ICONS[k])}<b>${e(kindName(k))}</b></button>`).join('')}</div>` : ''}<p class="settings-note">${icon(KIND_ICONS[t.kind])}<span>${e(ABOUT()[t.kind])}</span></p>
       <div class="form-rows">${place ? row('place', place[0], `${control({ id: 'address', label: place[0], value: t.address, placeholder: place[1], autofocus: true })}${picks() ? textButton('browse', 'folderOpen', L('찾기…', 'Browse…')) : ''}`, { cls: 'place-row' }) : ''}${t.kind === 'web' && !t.id && !t.options?.practice ? `<div class="practice-line"><span class="muted">${L('검사해도 되는 사이트가 아직 없나요?', 'No site you may check yet?')}</span>${textButton('practice', 'demo', L('연습 쇼핑몰로 해 보기', 'Try the practice shop'))}</div>` : ''}${HINTS()[t.kind] ? `<p class="row-hint muted">${e(HINTS()[t.kind])}</p>` : ''}${formHtml([{ id: 'name', label: L('이름', 'Name'), icon: 'tag', value: t.name, placeholder: L('비우면 주소를 씁니다', 'Empty: the address') }])}
       ${needs() ? `<label class="may ${ask && !t.authorized ? 'asked' : ''}"><input type="checkbox" data-may ${t.authorized ? 'checked' : ''}/><span><b>${L('이 대상은 내 것이거나, 점검해도 된다는 허락을 받았습니다', 'This target is mine, or I have permission to test it')}</b><small>${L('인터넷에 있는 대상과 능동 시험에 필요합니다. 허락 없는 점검은 법에 어긋날 수 있습니다.', 'Needed for targets on the internet and for active tests. Testing without permission may be against the law.')}</small></span></label>` : ''}
-      ${pagesHtml(optionFields(t.kind, t.options ?? {}, t.authorized), page)}${formHtml([{ id: 'everyHours', label: L('자동 검사', 'Automatic check'), icon: 'calendar', type: 'select', value: t.everyHours, options: [[0, L('안 함', 'Never')], [24, L('매일', 'Every day')], [168, L('매주', 'Every week')], [720, L('30일마다', 'Every 30 days')]], tip: L('프로그램이 켜져 있을 때 검사합니다', 'Runs while the program is open') }])}</div><div class="add-result" aria-live="polite"></div>`;
+      ${pagesHtml(optionFields(t.kind, t.options ?? {}, t.authorized), page)}${row('calendar', L('자동 검사', 'Automatic check'), intervalHtml('everyHours', t.everyHours, { label: L('자동 검사', 'Automatic check'), follow: ctx.state.settings?.scanHours ?? 0 }), { tip: L('프로그램이 켜져 있을 때 검사합니다. 기본 간격은 설정 › 검사에서 정합니다', 'Runs while the program is open. Settings › Checks has the usual interval') })}</div><div class="add-result" aria-live="polite"></div>`;
   };
   /** What is typed now, into t. */
   const take = (box) => {
     const v = readForm(box);
     const o = { ...t.options };
-    for (const [k, x] of Object.entries(v)) if (!['name', 'address', 'everyHours', 'portsKind', 'ports', 'headers', 'dropHeaders', 'dropSeeds', 'password', 'dropPassword'].includes(k)) o[k] = x;
+    for (const [k, x] of Object.entries(v)) if (!['name', 'address', 'everyHours', 'everyHoursN', 'everyHoursUnit', 'portsKind', 'ports', 'headers', 'dropHeaders', 'dropSeeds', 'password', 'dropPassword'].includes(k)) o[k] = x;
     if (t.kind === 'network') o.ports = v.portsKind === 'own' ? v.ports.trim() || 'common' : v.portsKind;
     delete o.headers; delete o.password;
     if (t.kind === 'database') { if (v.password) o.password = v.password; else if (v.dropPassword) o.password = ''; }
     if (t.kind === 'web') { if (v.headers?.trim()) o.headers = v.headers; else if (v.dropHeaders) o.headers = ''; }
     if (v.dropSeeds) delete o.seeds;
     if (o.practice && v.address !== o.practice) { delete o.practice; delete o.practiceFixed; }
-    t = { ...t, name: v.name ?? t.name, address: v.address ?? '', everyHours: Number(v.everyHours ?? 0), authorized: needs() ? box.querySelector('[data-may]').checked : true, options: o };
+    t = { ...t, name: v.name ?? t.name, address: v.address ?? '', everyHours: readInterval(v, 'everyHours'), authorized: needs() ? box.querySelector('[data-may]').checked : true, options: o };
   };
   const answer = await openDialog({
     id: 'target', icon: 'target', ...size, className: 'target-dialog', body: `<div class="target-form">${body()}</div>`,
     buttons: [{ id: 'cancel', label: L('취소', 'Cancel'), icon: 'close' }, { id: 'save', label: L('저장만', 'Save only'), icon: 'save' }, { id: 'start', label: L('저장하고 검사', 'Save and check'), icon: 'scan', primary: true }],
     onMount: (box) => {
       const host = box.querySelector('.target-form');
-      const follow = () => { const live = host.querySelector('[data-f="live"]'); if (live) { live.disabled = !host.querySelector('[data-f="watch"]').checked; if (live.disabled) live.checked = false; } const own = host.querySelector('[data-f="portsKind"]'); if (own) host.querySelector('[data-f="ports"]').closest('.row').hidden = own.value !== 'own'; };
+      const follow = () => { followInterval(host, 'everyHours'); const live = host.querySelector('[data-f="live"]'); if (live) { live.disabled = !host.querySelector('[data-f="watch"]').checked; if (live.disabled) live.checked = false; } const own = host.querySelector('[data-f="portsKind"]'); if (own) host.querySelector('[data-f="ports"]').closest('.row').hidden = own.value !== 'own'; };
       const draw = () => { host.innerHTML = body(); follow(); };
       follow();
       host.addEventListener('click', async (event) => {

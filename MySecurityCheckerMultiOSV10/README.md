@@ -25,7 +25,9 @@ MySecurityChecker finds security problems in a computer, a network, a web site, 
 - **Settings of network devices, firewalls and virtualization hosts**, read from their exported text in a source folder.
 - **Known vulnerabilities** of libraries (OSV) and of programs and services (NVD), online or from downloaded data, with CVSS, EPSS and the list of what is being exploited.
 - **32 standards:** Korean (ISMS-P, the 14 areas of the critical infrastructure checks, personal data, electronic finance, software weaknesses), web (OWASP, CWE Top 25) and international (ISO/IEC 27001, NIST, CIS, PCI DSS, SOC 2, HIPAA, GDPR, IEC 62443). What no program can judge is listed for people.
-- **Follow-up:** status and notes that carry over to the next check, comparison of two checks, automatic checks.
+- **Follow-up:** status and notes that carry over to the next check, comparison of two checks, automatic checks at an interval of your own.
+- **Security updates:** looks for new vulnerability data at a chosen interval, tells which targets are concerned by what became known since their last check, and checks them again, on request or by itself.
+- **Trend:** results can be stored in a database (SQLite, MySQL, MariaDB, PostgreSQL, SQL Server). Charts of the defects over time, any two dates compared, a goal, and an owner and a due date for each defect.
 - **Reports:** HTML, Markdown, CSV, JSON, SARIF and SBOM (CycloneDX), and printing from a print window.
 - **AI is optional.** Every check works without it. With a connection, including one on your own computer, it explains findings, weighs false alarms, summarizes and reviews code.
 
@@ -41,9 +43,10 @@ The user's guide is [USERSGUIDE.md](USERSGUIDE.md). How the parts fit together i
 - **Device settings were tried with made-up files only,** not with exports of real devices.
 - **Cloud and Oracle checks were tried with simulated answers only.** There was no account or server to try them on.
 - **Requirements about people, contracts, buildings and policies** cannot be judged by a program. They are only listed.
+- **Updates bring vulnerability data, not rules.** New rules and standards come with a new version of the program.
 - **Program vulnerabilities are judged by version.** A Linux distribution may have fixed a service without changing its version number.
 - **Only a list of well-known programs is looked up in NVD** (`PRODUCTS` in `crates/seccore/src/vulndb.rs`).
-- **macOS and Linux have not been tried yet.** The engine passes a compile check for both. Their installers have to be made on those systems.
+- **macOS has not been tried, and Linux only in part.** The engine, the command line and the web version ran on Ubuntu; the desktop app has not been built there. For macOS the engine only passes a compile check. Installers have to be made on those systems.
 
 ## Requirements
 
@@ -66,7 +69,7 @@ Run every command from this folder. `cargo xtask` is the project's own tool, wri
 | `cargo xtask licenses` | The libraries and their licenses → `assets/licenses.json` |
 | `cargo xtask shots [scene …]` | The pictures of the guides → `doc/images/` |
 | `cargo xtask video [--lang ko\|en]` | The tutorial videos → `MySecurityChecker-Tutorial*.mp4` (needs ffmpeg) |
-| `cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]` | Every test, with a summary |
+| `cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text] [--part 1/2]` | Every test, with a summary. `--part` takes a share of the browser checks, so that shares can run side by side |
 | `cargo xtask clean [--all]` | Deletes what builds and tests leave behind |
 
 The same jobs as scripts:

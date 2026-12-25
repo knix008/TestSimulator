@@ -25,6 +25,7 @@ import { createDashboardView } from './sec/dashboard.js';
 import { createResultsView } from './sec/results.js';
 import { createComplianceView } from './sec/compliance.js';
 import { createTrendView } from './sec/trend.js';
+import { tellUpdate, updateNow } from './sec/updates.js';
 import { chooseTarget, chosenTarget, forgetTargets, draw as drawLeft, drawProgress as drawLeftProgress, leftHtml, mountLeft } from './sec/left.js';
 import { ask } from './sec/details.js';
 import * as act from './sec/actions.js';
@@ -228,6 +229,7 @@ const commands = {
   rules: screen('rules', 'rules', () => L('점검 규칙', 'Rules'), 'Ctrl+5'),
   data: screen('data', 'database', () => L('취약점 자료', 'Vulnerability data'), 'Ctrl+6'),
   trend: screen('trend', 'trend', () => L('결함 추이', 'Trend'), 'Ctrl+7'),
+  updateNow: cmd('updates', () => L('보안 자료 업데이트 확인', 'Look for new security data'), async () => { await updateNow(); renderStatus(); notify('info', L('업데이트를 확인하고 있습니다', 'Looking for updates')); }, { enabled: () => !ctx.state.updates?.busy && ctx.state.settings?.lookup !== 'off' }),
   resultsDb: cmd('dbSave', () => L('결과 DB 설정…', 'Results database…'), () => openDialogKind('settings', { tab: 'resultsdb' })),
   relay: cmd('relay', () => L('브라우저로 둘러보기…', 'Browse a site…'), () => act.browseTarget(target())),
   record: cmd('recordTraffic', () => L('네트워크 기록…', 'Record traffic…'), () => act.recordTraffic()),
@@ -262,7 +264,7 @@ const MENUS = () => ({
   view: ['eye', L('보기', 'View'), [...MODULES, null, 'openCode', 'details', null, 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar']],
   scan: ['scan', L('검사', 'Check'), ['newTarget', 'targetSettings', 'projectRules', null, 'scan', 'scanHost', 'scanAll', 'stop', null, 'compare', 'deleteScan']],
   ai: ['ai', 'AI', ['aiMenu', null, 'aiExplain', 'aiWeigh', 'aiSummary', null, 'aiSettings']],
-  tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'nvdKey', 'resultsDb', null, 'theme', 'language', 'settings']],
+  tools: ['gear', L('도구', 'Tools'), ['relay', 'record', 'importResult', null, 'intel', 'updateNow', 'nvdKey', 'resultsDb', null, 'theme', 'language', 'settings']],
   help: ['userGuide', L('도움말', 'Help'), ['tour', 'welcome', null, 'userGuide', 'tutorial', 'samples', 'shortcuts', null, 'about']],
 });
 const menuItems = (ids) => ids.map((id) => (id ? { label: label(id), icon: commands[id].icon, ...(id === 'language' ? { flag: switchFlag(getLanguage()) } : {}), key: commands[id].key ? keyLabel(commands[id].key) : '', checked: commands[id].checked?.(), disabled: !enabled(id), ...(commands[id].items ? { items: commands[id].items() } : {}), run: () => run(id) } : 'sep'));
@@ -386,7 +388,7 @@ function updateMinimumWidth() {
 }
 function renderRail() {
   const rail = root.querySelector('#rail');
-  const badge = { results: openCount() };
+  const badge = { results: openCount(), data: ctx.state.updates?.open.length ?? 0 };
   const fold = s().leftOpen ? L('왼쪽 창 접기', 'Hide the left pane') : L('왼쪽 창 펴기', 'Show the left pane');
   rail.innerHTML = `<button type="button" class="rail-button panel-fold" data-command="leftPanel" title="${e(fold)} (${keyLabel('Ctrl+B')})" aria-label="${e(fold)}" aria-expanded="${s().leftOpen}">${icon('panelLeft')}</button><span class="rail-line"></span>` + MODULES.map((id) => `<button type="button" class="rail-button ${s().module === id ? 'active' : ''}" data-command="${id}" title="${e(tipOf(id))}" aria-label="${e(label(id))}" aria-pressed="${s().module === id}">${icon(commands[id].icon)}${badge[id] ? `<b>${badge[id] > 999 ? '999+' : badge[id]}</b>` : ''}</button>`).join('');
 }
@@ -400,7 +402,7 @@ function renderStatus() {
   const open = proj.project();
   bar.innerHTML = `<button class="status-item status-project ${open.dirty ? 'modified' : ''}" data-command="projectSettings" title="${e(open.file || L('아직 파일로 저장하지 않았습니다', 'Not saved to a file yet'))}">${icon('project')}<span class="ellipsis">${e(proj.projectName())}${open.dirty ? ` · ${L('저장 안 됨', 'unsaved')}` : ''}</span></button><span class="status-item">${icon(commands[s().module].icon)}<span>${e(view()?.status() ?? '')}</span></span><span class="grow"></span>
     ${running ? `<span class="status-item modified">${icon('sync', 'icon spin')}<span>${L(`검사 ${running}개 진행 중`, `${running} check(s) running`)}</span></span>` : ''}
-    <button class="status-item" data-command="data" title="${e(tipOf('data'))}">${icon({ online: 'online', offline: 'database', off: 'offline' }[lookup])}<span>${e(words)}</span></button>
+    <button class="status-item" data-command="data" title="${e(tipOf('data'))}">${icon({ online: 'online', offline: 'database', off: 'offline' }[lookup])}<span>${e(words)}${ctx.state.updates?.busy ? ` · ${L('업데이트 확인 중', 'updating')}` : ''}</span></button>
     <button class="status-item" data-command="aiSettings" title="${e(tipOf('aiSettings'))}">${icon(p ? 'ai' : 'aiOff')}<span>${e(p ? p.model : L('AI 사용 안 함', 'No AI'))}</span></button><span class="status-grip-space"></span>`;
 }
 
@@ -538,6 +540,7 @@ function onEngineNews(news) {
       if (n.error) notify('error', L(`"${n.name}"을(를) 감시할 수 없습니다: ${n.error}`, `“${n.name}” cannot be watched: ${n.error}`), null, 15);
       else { const what = n.list.map((f) => f.file).slice(0, 2).join(', '); notify('warning', L(`${n.name}: 파일 ${n.count}개가 바뀌었습니다 (${what}${n.count > 2 ? ' …' : ''})`, `${n.name}: ${n.count} file(s) changed (${what}${n.count > 2 ? ' …' : ''})`), { label: L('보기', 'Show'), icon: 'liveWatch', run: attempt(() => act.showChanged(n.targetId)) }, 15); }
     } else if (n.type === 'warning') notify('warning', errorText(n.text));
+    else if (n.type === 'updating') { if (ctx.state.updates && !ctx.state.updates.busy) { ctx.state.updates.busy = true; waiting.add('updates'); } } else if (n.type === 'updated') { waiting.add('updates'); tellUpdate(n); if (!desktop && n.targets.length && ctx.state.settings?.notify !== false && globalThis.Notification?.permission === 'granted' && document.hidden) new Notification(L('새로 알려진 취약점', 'Newly known vulnerabilities'), { body: n.targets.map((x) => x.name).join(', '), icon: appIconUrl }); }
     else if (n.type === 'set') { fetching.delete(n.ecosystem); if (n.error) notify('error', `${n.ecosystem}: ${errorText(n.error).split('\n')[0]}`); else notify('success', L(`${n.ecosystem} 취약점 ${count(n.entries)}개를 받았습니다`, `${n.ecosystem}: ${count(n.entries)} entries downloaded`)); waiting.add('sets'); }
   }
   if (waiting.size) { clearTimeout(newsTimer); newsTimer = setTimeout(takeChanges, 90); }
@@ -701,7 +704,7 @@ async function bringBack() {
 const scanTarget = attempt(async (id) => { if (state.showStart) await showMain(); await act.startScan(targetOf(id)); });
 
 // Tests drive the app through this.
-globalThis.__mysecuritychecker = { scanTarget, tutorial, offerTutorial, state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
+globalThis.__mysecuritychecker = { redrawChrome: () => { drawLeft(); renderChrome(); }, scanTarget, tutorial, offerTutorial, state, ctx, commands, run, views, showModule, showMain, showStartPage, updateSettings, openDialogKind, transitionRunning, api, notify, menus: MENUS, setSearchText, native, dialogOpen, missingIcons, openScan, reload };
 
 boot().catch((error) => {
   console.error(error);

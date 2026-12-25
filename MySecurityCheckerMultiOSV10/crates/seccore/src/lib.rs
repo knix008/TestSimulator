@@ -24,6 +24,7 @@ pub mod scan;
 pub mod standards;
 pub mod secrets;
 pub mod store;
+pub mod update;
 pub mod util;
 pub mod version;
 pub mod vulndb;

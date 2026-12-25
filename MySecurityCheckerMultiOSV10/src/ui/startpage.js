@@ -49,7 +49,7 @@ function actionsBody(lang) {
     ['new-kind', 'database', L('데이터베이스 검사', 'Check a database'), L('계정, 권한, 암호화, 기록', 'Accounts, rights, encryption, logs'), { value: 'database' }],
     ['new-kind', 'online', L('클라우드 검사', 'Check a cloud account'), L('권한, 저장소, 공개된 자원', 'Rights, storage, public resources'), { value: 'cloud' }],
     ['new-kind', 'layers', L('이미지 검사', 'Check an image'), L('컨테이너 이미지의 층마다', 'Every layer of a container image'), { value: 'image' }],
-    ['versions', 'history', L('이전 버전', 'Earlier versions'), L('저장한 프로젝트의 지난 모습', 'The project as saved before')],
+    ['versions', 'history', L('이전 버전', 'Earlier versions'), L('프로젝트의 지난 모습', 'The project as saved before')],
     ['relay', 'relay', L('브라우저로 둘러보기', 'Browse a site'), L('로그인한 화면까지 검사', 'Checks behind the sign-in')],
     ['record', 'recordTraffic', L('네트워크 기록', 'Record traffic'), L('이 컴퓨터가 주고받는 것', 'What this computer sends and gets')],
     ['import', 'importFile', L('결과 가져오기', 'Import findings'), L('모의해킹·다른 도구의 결과', 'Of tests or other tools')],

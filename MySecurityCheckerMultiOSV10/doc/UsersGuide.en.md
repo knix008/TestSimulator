@@ -49,7 +49,7 @@ A dot next to the name means there are changes you have not saved. If the progra
 
 - Passwords and sign-in headers are not in the project file. The other person has to enter them again.
 - The file holds the weaknesses that were found. Like a report, give it only to those who need it.
-- If a project made on another computer has automatic checks, the program asks before it runs them. Allow it only if you know who made the file and what the addresses are.
+- If a project made on another computer has automatic checks, or would check again after an update, the program asks before it runs them. Allow it only if you know who made the file and what the addresses are.
 
 ## Starting with an example
 
@@ -106,7 +106,7 @@ Your open project is put aside meanwhile. At the end it comes back as it was, an
 ![The Overview screen](images/en/overview.png)
 
 - **Left pane**: the name of the open project at the top, then the targets, each with its earlier results. Click a result and every screen shows it.
-- **Middle**: the buttons at the far left switch between six screens.
+- **Middle**: the buttons at the far left switch between seven screens.
 - **Right panel**: the chosen finding in full, and the answers of the AI.
 - **Bottom panel**: running checks, the history of checks, and what happened in the program.
 
@@ -117,13 +117,14 @@ Your open project is put aside meanwhile. At the end it comes back as it was, an
 | Standards | Ctrl+3 | The result, requirement by requirement |
 | Assets | Ctrl+4 | Programs, libraries, devices, services and pages that were found |
 | Rules | Ctrl+5 | Every rule the program checks |
-| Vulnerability data | Ctrl+6 | How public vulnerabilities are looked up, and the downloaded data |
+| Vulnerability data | Ctrl+6 | How public vulnerabilities are looked up, the downloaded data, and updates |
+| Trend | Ctrl+7 | How the defects changed over time, two dates compared, owners and due dates |
 
 The panel buttons in the toolbar fold and unfold the left, bottom and right panels. Drag the line between two panels to change their width. The left and right panels have the same smallest width, and the program always starts with it.
 
 ### Working with lists
 
-The table of targets on the Overview, Findings, Standards, Assets, Rules, Vulnerability data and the history in the bottom panel all work the same way.
+The table of targets on the Overview, Findings, Standards, Assets, Rules, Vulnerability data, Trend and the history in the bottom panel all work the same way.
 
 - **Sorting**: click the name of a column. Click again to turn the order around. An arrow marks the sorted column.
 - **Width of a column**: drag the line at the right of its name. Double-click the line to fit the column to its content. The widths are kept for the next start.
@@ -280,7 +281,14 @@ Looks through every layer without running the image. It finds vulnerable package
 
 ### Automatic checks
 
-In the target's settings, set **Automatic check** to every day, every week or every 30 days. It runs while the program is open. To go on after the window is closed, turn on **Keep running in the tray when closed** in Settings › General.
+Targets can be checked again by themselves at an interval you choose.
+
+- **For every target**: **Usual interval of checks** in Settings › Checks. At first it is **Never**.
+- **For one target**: **Automatic check** in the target's settings. **As in the settings** follows the value above.
+
+Choose from every hour to every 30 days, or take **Another interval** and enter a number of hours, days or weeks.
+
+Checks run while the program is open. One that came due while it was closed runs after the next start. To go on after the window is closed, turn on **Keep running in the tray when closed** in Settings › General.
 
 ## Choosing the rules
 
@@ -374,7 +382,7 @@ When the same problem turns up in the next check, it keeps its status and note. 
 
 ![Comparing results](images/en/compare.png)
 
-Check › **Compare with the earlier check** (Ctrl+D) separates what is new, what is gone and what is still there. Check again after a fix and compare, and you will know whether the problem is really gone.
+Check › **Compare with the earlier check** (Ctrl+D) separates what is new, what is gone and what is still there. Check again after a fix and compare, and you will know whether the problem is really gone. For changes over months, see [Trend](#trend).
 
 ## Standards
 
@@ -423,6 +431,93 @@ Decides where known vulnerabilities of libraries and programs are looked up.
 - **Off**: known vulnerabilities are not looked for.
 
 NVD limits how often it can be asked. With a free API key from NVD, entered under Tools › **NVD API key**, it goes faster.
+
+### Security updates
+
+![Security updates](images/en/updates.png)
+
+While it is open, the program looks for security news by itself. To look at once, choose Tools › **Look for new security data** or press **Look now** on this screen.
+
+It looks at three things:
+
+- what changed in the downloaded vulnerability data
+- CISA's list of what is being exploited, and EPSS
+- vulnerabilities that **became known since the last check** in the libraries and programs found then
+
+Targets with news are marked on this screen and in the left pane, and a notice tells you. **Check again** checks them with the new data. If you do not need that, choose **Ignore this news**: the target comes back only when there is more.
+
+Settings › Checks decides:
+
+| Setting | Choices |
+|---|---|
+| Look for new security data | The interval. At first it is every day. With **Never**, it looks only when you ask. |
+| When there is news | **Tell me, I choose** (at first), **Check the concerned targets again**, **Check every target again** |
+
+- When set to offline, only data files are downloaded, and no names of libraries or programs are sent. When the lookup is **Off**, nothing is updated.
+- This updates the vulnerability data. The rules and standards change with a new version of the program.
+
+## Trend
+
+![The Trend screen](images/en/trend.png)
+
+Every check can be stored in a database, so that you can follow how the defects of a project grew and shrank. Turn on **Store results in a database** under Tools › **Settings** › **Results database** first. Then **Send the earlier results** at the top of the screen adds the checks made before.
+
+The project, the target, the period and the severities chosen at the top hold for all four tabs.
+
+### Trend
+
+- **Defects left**, **New in this period**, **Solved in this period**, **Overdue** and the score, as numbers.
+- The charts show the defects left by severity, the new and the solved ones, and the score. Point at a chart, or select it and press ← →, to read the numbers of a day. **The numbers** shows the same as a table.
+- **Set a goal**: at most how many defects may be left, and by when. The chart shows it as a line.
+- **Every target now**: the defects left and the last check of each target, side by side.
+
+![The numbers of a day](images/en/trend-tip.png)
+
+### Compare dates
+
+![Comparing two dates](images/en/trend-dates.png)
+
+Choose an earlier and a later date to see what is **new**, what is **gone** and what is **still there**. When the later check did not look at a rule, its defects are not called gone but **not looked at**.
+
+### Defects
+
+![The defects of a project](images/en/trend-defects.png)
+
+Every defect of the project on a line of its own, with the day it was first and last seen, its age and its state.
+
+- **Owner and due date**: who repairs it, by when, and what to do. The overdue ones can be shown alone.
+- **Solved**: another check no longer found it, or somebody marked it as fixed. If a later check finds it again, it **came back**.
+- **Accepted or false**: judged to be an accepted risk or a false alarm. These do not count as left.
+
+What the first check of a target finds is the starting point and is not counted as new.
+
+### Stored results
+
+![Stored results](images/en/trend-stored.png)
+
+The checks in the database. Choose two to compare them, bring one back with **Open in this project**, or take a mistaken check out of the count with **Leave it out of the trend**.
+
+- A result deleted from a project stays in the database. Delete it on this tab to remove it there, too. That cannot be undone.
+- The menu of the right mouse button saves each table as CSV, and File › **Print** prints the charts and tables.
+
+### The database
+
+![Settings of the results database](images/en/settings-db.png)
+
+| Kind | What you need |
+|---|---|
+| SQLite (default) | Nothing. Results go to one file on this computer, and you can choose where it is. |
+| MySQL, MariaDB, PostgreSQL, SQL Server | The server's address, an account and its password. The account must be allowed to make, read and write tables. |
+
+1. Choose the kind under **Database** and fill in the fields.
+2. Press **Test the connection**. If the database does not exist yet, it can be made there.
+3. Press **Apply**. The program makes the tables it needs; their names begin with `msc_`.
+
+- When several people use one server, their checks form one trend per project. Projects that come from the same `.msec` file belong together.
+- Outside a private network, results are sent over an encrypted connection only. For a server with a certificate of your own organization, choose the **Issuer's certificate file**. Use **Accept any certificate** for test servers only.
+- If the server cannot be reached when a check ends, the result still stays in the project. Send it later with **Send earlier results that are missing**.
+
+> The database tells where the weak points of your systems are. Limit who can read it.
 
 ## Threat lookup
 
@@ -519,7 +614,8 @@ Open Tools › **Settings** (Ctrl+,). Changes apply at once.
 ![Settings for checks](images/en/settings-checks.png)
 
 - **General**: language, status bar, list spacing, where the names of columns stand, notifications
-- **Checks**: how vulnerabilities are looked up, checks at the same time, results to keep, saving the project after a check
+- **Checks**: how vulnerabilities are looked up, how often to look for updates and what to do then, the usual interval of checks, checks at the same time, results to keep, saving the project after a check
+- **Results database**: where the results are stored
 - **Rules**: the rules and standards of this project and of new projects
 - **AI**: AI connections
 - **Themes**, **Custom theme**: colours and font
@@ -554,6 +650,8 @@ seccheck image shop.tar --fail-on critical
 seccheck project shop.msec --save --format html --output shop.html
 seccheck source ./my-app --without conf.* --without pii.*
 seccheck data npm NVD --data ./secdata
+seccheck update --data ./secdata shop.msec --again
+seccheck source ./my-app --save-db postgres://auditor@db.example.com/security --db-project shop
 seccheck source ./my-app --format cdx --output parts.cdx.json
 seccheck source ./site --set watch=true --set sums=SHA256SUMS --set iocs=iocs.csv
 seccheck source ./my-app --set denyLicenses=AGPL-3.0,GPL-3.0
@@ -574,6 +672,10 @@ seccheck import pentest.csv --standard owasp-2025 --format html --output pentest
 
 Pass a database password in the environment variable `SECCHECK_PASSWORD`. `seccheck data` downloads data for places without the internet.
 
+`seccheck update` brings the data in the `--data` folder up to date and downloads only what changed. With a project file, it names the targets for which vulnerabilities became known since their last check and ends with exit code 1. `--again` checks those targets at once. Run it from the scheduler of your system, and the program need not stay open.
+
+`--save-db` also stores the result in a database for the **Trend** screen. It takes `sqlite:<file>`, `mysql://`, `mariadb://`, `postgres://` and `mssql://`; pass the password in `SECCHECK_DB_PASSWORD`. `--db-project` is the name of the project in the database, and `--db-ca` the certificate file of whoever issued the server's certificate.
+
 `seccheck sample` lists the examples and, with a name, shows the result of one. `seccheck lookup` asks public services about a hash, a domain, an IP address or the hash of a file, and ends with exit code 1 when one is known to be malicious. Keys come from the variables `SECCHECK_KEY_VIRUSTOTAL` and `SECCHECK_KEY_OTX`.
 
 `seccheck import` reads findings in SARIF or CSV and writes them as a report by the standards you choose.
@@ -584,7 +686,8 @@ Pass a database password in the environment variable `SECCHECK_PASSWORD`. `secch
 
 - Results and settings are stored only on this computer and in the project files you save. No usage data is collected or sent.
 - AI keys, the NVD key, sign-in headers and database passwords are stored encrypted. The key for that is kept in the operating system's key store or, where there is none, in a file in the data folder. None of them is in a project file.
-- The program goes to the internet only for vulnerability lookups (online), downloads of data, the AI service you chose, and the targets themselves.
+- If you chose a server for the results database, the results are stored there as well. Its password is stored encrypted, too.
+- The program goes to the internet only for vulnerability lookups (online), downloads and updates of data, threat lookups you ask for, the AI service and the results server you chose, and the targets themselves.
 
 ## When something goes wrong
 
@@ -600,6 +703,8 @@ Pass a database password in the environment variable `SECCHECK_PASSWORD`. `secch
 | A project was saved by mistake | File › Earlier versions brings back the state before it. |
 | A project you were given cannot sign in | Passwords are not in the file. Enter them again in the target's settings. |
 | The certificate of a database is not trusted | Enter the certificate of its issuer under Certificate file. |
+| Looking for updates failed | Check the internet connection. The program tries again within an hour. |
+| Results are not stored in the database | Settings › Results database tells why. Repair it and press **Store now**. |
 | Traffic cannot be recorded | Were administrator rights given? Is another program recording already? |
 | The address for browsing does not open | Is the browsing window still open? Try Chrome, Edge or Firefox. |
 | A cloud tool is missing | Install `aws`, `az` or `gcloud`, sign in, and restart the program. |
@@ -616,7 +721,7 @@ Help › **Keyboard shortcuts** shows the whole list. These are the most useful:
 | Alt+Enter | Project settings |
 | Insert | Add a target |
 | F5 / Shift+F5 | Check / stop the check |
-| Ctrl+1 – Ctrl+6 | Change the screen |
+| Ctrl+1 – Ctrl+7 | Change the screen |
 | Ctrl+F | Search |
 | Alt+1 – Alt+5 | Open, confirmed, false alarm, accepted, fixed |
 | Ctrl+M | Status and note |

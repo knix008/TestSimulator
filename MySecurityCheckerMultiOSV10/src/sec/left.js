@@ -1,13 +1,14 @@
 // The left panel: what is checked, each target with its results below it.
-import { ctx, attempt, scansOf, targetOf, scanOf, runningOf, runningFor } from '../context.js';
+import { ctx, attempt, everyOf, scansOf, targetOf, scanOf, runningOf, runningFor } from '../context.js';
 import { L } from '../i18n.js';
 import { icon } from '../icons.js';
 import { escapeHtml as e } from '../ui/dom.js';
 import { showMenu } from '../ui/menu.js';
-import { iconButton } from '../ui/formkit.js';
+import { iconButton, intervalText } from '../ui/formkit.js';
 import { KIND_ICONS, SCAN_ICONS, fullTime, scanState, shortDate, targetAddress } from '../format.js';
 import { countsGrid, scoreHtml, none } from './parts.js';
 import * as act from './actions.js';
+import { newsOf } from './updates.js';
 import { project, projectName } from './project.js';
 
 let host = null;
@@ -46,8 +47,9 @@ export function draw() {
     const wide = open.has(t.id);
     const shown = more.has(t.id) ? scans : scans.slice(0, SHOWN);
     const moved = ctx.state.live?.find((x) => x.targetId === t.id)?.count ?? 0;
+    const news = busy ? 0 : newsOf(t.id)?.items.length ?? 0;
     const live = t.kind === 'source' && t.options?.watch && t.options?.live;
-    return `<div class="tree-row target-row ${chosen === t.id ? 'on' : ''}" role="treeitem" aria-level="1" aria-expanded="${wide}" aria-selected="${chosen === t.id}" data-target="${t.id}" title="${e(targetAddress(t))}"><button type="button" class="twist" data-twist="${t.id}" tabindex="-1" aria-label="${wide ? L('접기', 'Collapse') : L('펴기', 'Expand')}" ${scans.length ? '' : 'disabled'}>${scans.length ? icon(wide ? 'caretDown' : 'caretRight') : ''}</button>${icon(KIND_ICONS[t.kind])}<span class="two-lines grow"><b>${e(t.name)}</b><small class="muted">${e(targetAddress(t))}${t.everyHours ? ` · ${L('예약', 'Scheduled')}` : ''}${live ? ` · ${L('감시 중', 'Watched')}` : ''}</small></span>${moved ? `<button type="button" class="live-badge" data-act="live:${t.id}" title="${e(L(`기억한 상태와 다른 파일 ${moved}개`, `${moved} file(s) differ from the known state`))}">${icon('liveWatch')}<b>${moved > 99 ? '99+' : moved}</b></button>` : ''}${last ? scoreHtml(last.score) : ''}${busy ? iconButton(`stop:${busy.id}`, 'stop', L('검사 중지', 'Stop the check')) : iconButton(`scan:${t.id}`, 'scan', L('지금 검사', 'Check now'))}</div>${wide ? shown.map(scanRow).join('') + (scans.length > shown.length ? `<button type="button" class="link-button more-scans" data-more="${t.id}">${L(`이전 결과 ${scans.length - shown.length}개 더`, `${scans.length - shown.length} earlier`)}</button>` : '') : ''}`;
+    return `<div class="tree-row target-row ${chosen === t.id ? 'on' : ''}" role="treeitem" aria-level="1" aria-expanded="${wide}" aria-selected="${chosen === t.id}" data-target="${t.id}" title="${e(targetAddress(t))}"><button type="button" class="twist" data-twist="${t.id}" tabindex="-1" aria-label="${wide ? L('접기', 'Collapse') : L('펴기', 'Expand')}" ${scans.length ? '' : 'disabled'}>${scans.length ? icon(wide ? 'caretDown' : 'caretRight') : ''}</button>${icon(KIND_ICONS[t.kind])}<span class="two-lines grow"><b>${e(t.name)}</b><small class="muted">${e(targetAddress(t))}${everyOf(t) ? ` · ${intervalText(everyOf(t))}` : ''}${live ? ` · ${L('감시 중', 'Watched')}` : ''}</small></span>${moved ? `<button type="button" class="live-badge" data-act="live:${t.id}" title="${e(L(`기억한 상태와 다른 파일 ${moved}개`, `${moved} file(s) differ from the known state`))}">${icon('liveWatch')}<b>${moved > 99 ? '99+' : moved}</b></button>` : ''}${news ? `<button type="button" class="live-badge news-badge" data-act="news:${t.id}" title="${e(L(`마지막 검사 뒤에 새로 알려진 것 ${news}개. 누르면 다시 검사합니다`, `${news} newly known since the last check. Press to check again`))}">${icon('updates')}</button>` : ''}${last ? scoreHtml(last.score) : ''}${busy ? iconButton(`stop:${busy.id}`, 'stop', L('검사 중지', 'Stop the check')) : iconButton(`scan:${t.id}`, 'scan', L('지금 검사', 'Check now'))}</div>${wide ? shown.map(scanRow).join('') + (scans.length > shown.length ? `<button type="button" class="link-button more-scans" data-more="${t.id}">${L(`이전 결과 ${scans.length - shown.length}개 더`, `${scans.length - shown.length} earlier`)}</button>` : '') : ''}`;
   }).join('');
   list.innerHTML = rows || lost.length ? `${rows}${lost.length ? `<h4 class="tree-title">${icon('history')}<span>${L('지운 대상의 결과', 'Results of deleted targets')}</span></h4>${lost.map((s) => scanRow(s).replace('<span class="grow">', `<span class="grow">${e(s.name)} · `)).join('')}` : ''}` : none('target', L('검사 대상이 없습니다', 'No targets yet'), L('컴퓨터, 네트워크, 웹 사이트, 소스 폴더를 넣을 수 있습니다', 'Add a computer, a network, a web site or a source folder'), `<button type="button" class="small-button" data-act="add">${icon('targetAdd')}<span>${L('대상 추가…', 'Add a target…')}</span></button>`);
   list.scrollTop = top;
@@ -67,6 +69,7 @@ const onClick = attempt(async (event) => {
   if (what === 'add') { showMenu(act.newTargetItems(), t.closest('[data-act]')); return; }
   if (what === 'collapse') { open.clear(); draw(); return; }
   if (what === 'scan') { open.add(Number(id)); await act.startScan(targetOf(Number(id))); return; }
+  if (what === 'news') { open.add(Number(id)); await act.startScan(targetOf(Number(id))); return; }
   if (what === 'live') { await act.showChanged(Number(id)); return; }
   if (what === 'stop') { await act.stopScan(Number(id)); return; }
   const m = t.closest('[data-more]')?.dataset.more;

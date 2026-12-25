@@ -2,7 +2,7 @@
 // open lives in the engine's working file, so nothing is lost without saving; the .msec file changes
 // only when the user saves.
 import { api, errorCode } from '../core.js';
-import { ctx, loadState, targetOf } from '../context.js';
+import { ctx, everyOf, loadState, targetOf } from '../context.js';
 import { L, getLanguage } from '../i18n.js';
 import { startScan } from './actions.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -24,8 +24,10 @@ async function switched() {
 }
 /** Scheduled checks of a project made elsewhere run only when the user says so. */
 export async function askTrust() {
-  const n = ctx.state.targets.filter((t) => t.everyHours > 0).length;
-  const yes = await confirmDialog({ title: L('자동 검사', 'Scheduled checks'), icon: 'calendar', message: L(`이 프로젝트에는 자동 검사가 예약된 대상이 ${n}개 있습니다. 예약대로 검사할까요?`, `This project has ${n} target(s) with a scheduled check. Run them as scheduled?`), detail: L('이 컴퓨터에서 저장한 파일이 아닙니다. 만든 사람과 대상 주소를 알고 있을 때만 허용하세요. 허용하지 않아도 직접 검사할 수 있습니다.', 'The file was not saved on this computer. Allow it only if you know who made it and what the addresses are. You can still check by hand.'), yes: L('예약대로 검사', 'Run as scheduled'), no: L('허용 안 함', 'Do not run') });
+  const n = ctx.state.targets.filter((t) => everyOf(t) > 0).length;
+  // Nothing would be checked without being asked for.
+  if (!ctx.state.targets.length || (!n && (ctx.state.settings.afterUpdate ?? 'ask') === 'ask')) return;
+  const yes = await confirmDialog({ title: L('자동 검사', 'Scheduled checks'), icon: 'calendar', message: n ? L(`이 프로젝트에는 자동 검사가 예약된 대상이 ${n}개 있습니다. 예약대로 검사할까요?`, `This project has ${n} target(s) with a scheduled check. Run them as scheduled?`) : L('새 보안 자료가 나오면 이 프로젝트의 대상도 자동으로 다시 검사할까요?', 'Should the targets of this project, too, be checked again by themselves when there is new security data?'), detail: L('이 컴퓨터에서 저장한 파일이 아닙니다. 만든 사람과 대상 주소를 알고 있을 때만 허용하세요. 허용하지 않아도 직접 검사할 수 있습니다.', 'The file was not saved on this computer. Allow it only if you know who made it and what the addresses are. You can still check by hand.'), yes: L('예약대로 검사', 'Run as scheduled'), no: L('허용 안 함', 'Do not run') });
   if (yes === 'yes') { await api('projectTrust', {}); await ctx.reload(); }
 }
 /** Before the open project makes room for another: true when that may happen. */

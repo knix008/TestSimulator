@@ -18,7 +18,7 @@ use std::io::Read;
 pub const SETS: &[&str] = &["npm", "PyPI", "crates.io", "Go", "Maven", "NuGet", "Packagist", "RubyGems", "Hex", "Pub", "SwiftURL", "CRAN", "GitHub Actions", "Debian:11", "Debian:12", "Debian:13", "Ubuntu:22.04:LTS", "Ubuntu:24.04:LTS", "Alpine", "Rocky Linux", "AlmaLinux", NVD];
 pub const NVD: &str = "NVD";
 /// The set that has the entries of an ecosystem: some systems come with all versions together.
-fn set_of(ecosystem: &str) -> &str {
+pub(crate) fn set_of(ecosystem: &str) -> &str {
     if SETS.contains(&ecosystem) { ecosystem } else { ecosystem.split(':').next().unwrap_or(ecosystem) }
 }
 fn part_of(ecosystem: &Value, set: &str) -> bool {
@@ -34,7 +34,7 @@ pub struct Package {
     pub file: String,
 }
 
-fn severity_of(entry: &Value) -> (Severity, Option<f64>) {
+pub(crate) fn severity_of(entry: &Value) -> (Severity, Option<f64>) {
     let score = entry["severity"].as_array().into_iter().flatten().filter_map(|s| { let v = s["score"].as_str()?; Some((v.starts_with("CVSS:3"), cvss::score(v)?)) }).max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))).map(|s| s.1);
     let said = entry["database_specific"]["severity"].as_str().or_else(|| entry["affected"][0]["ecosystem_specific"]["severity"].as_str()).or_else(|| entry["affected"][0]["ecosystem_specific"]["urgency"].as_str()).and_then(Severity::parse);
     match (said, score) {
@@ -99,18 +99,31 @@ pub fn packages(job: &Job, list: &[Package], rule: &str) -> Result<Vec<Finding>>
         return Ok(collapse(out));
     }
     let keys: Vec<_> = unique.keys().cloned().collect();
-    let mut hits: Vec<(String, usize)> = Vec::new();
+    let hits = ask_osv(&keys, |done| { job.check()?; job.step("lookup", done, keys.len()); Ok(()) })?;
+    let mut ids: Vec<String> = hits.iter().map(|h| h.0.clone()).collect();
+    ids.sort();
+    ids.dedup();
+    let entries = details(job, &ids)?;
+    for (id, _, i) in &hits {
+        if let Some(entry) = entries.get(id).filter(|e| e["withdrawn"].is_null()) {
+            out.extend(unique[&keys[*i]].iter().map(|p| osv_finding(entry, p, rule)));
+        }
+    }
+    Ok(collapse(out))
+}
+/// What OSV has about each (ecosystem, name, version): the entry, when it was last changed, whose it is.
+pub(crate) fn ask_osv(keys: &[(String, String, String)], mut step: impl FnMut(usize) -> Result<()>) -> Result<Vec<(String, String, usize)>> {
+    let mut hits = Vec::new();
     for (n, part) in keys.chunks(500).enumerate() {
-        job.check()?;
-        job.step("lookup", n * 500, keys.len());
+        step(n * 500)?;
         let mut ask: Vec<(usize, Option<String>)> = part.iter().enumerate().map(|(i, _)| (n * 500 + i, None)).collect();
         // Long answers come in pages.
         while !ask.is_empty() {
             let queries: Vec<Value> = ask.iter().map(|(i, token)| { let k = &keys[*i]; let mut q = json!({ "package": { "ecosystem": k.0, "name": k.1 }, "version": k.2 }); if let Some(t) = token { q["page_token"] = json!(t); } q }).collect();
-            let a = service_json("https://api.osv.dev/v1/querybatch", &[], Some(&json!({ "queries": queries })), 60)?;
+            let a = service_json(&at("https://api.osv.dev/v1/querybatch"), &[], Some(&json!({ "queries": queries })), 60)?;
             let mut more = Vec::new();
             for ((i, _), r) in ask.iter().zip(a["results"].as_array().into_iter().flatten()) {
-                hits.extend(r["vulns"].as_array().into_iter().flatten().filter_map(|v| Some((v["id"].as_str()?.to_string(), *i))));
+                hits.extend(r["vulns"].as_array().into_iter().flatten().filter_map(|v| Some((v["id"].as_str()?.to_string(), v["modified"].as_str().unwrap_or("").to_string(), *i))));
                 if let Some(t) = r["next_page_token"].as_str() {
                     more.push((*i, Some(t.to_string())));
                 }
@@ -118,16 +131,7 @@ pub fn packages(job: &Job, list: &[Package], rule: &str) -> Result<Vec<Finding>>
             ask = more;
         }
     }
-    let mut ids: Vec<String> = hits.iter().map(|h| h.0.clone()).collect();
-    ids.sort();
-    ids.dedup();
-    let entries = details(job, &ids)?;
-    for (id, i) in &hits {
-        if let Some(entry) = entries.get(id).filter(|e| e["withdrawn"].is_null()) {
-            out.extend(unique[&keys[*i]].iter().map(|p| osv_finding(entry, p, rule)));
-        }
-    }
-    Ok(collapse(out))
+    Ok(hits)
 }
 
 fn details(job: &Job, ids: &[String]) -> Result<HashMap<String, Value>> {
@@ -145,7 +149,7 @@ fn details(job: &Job, ids: &[String]) -> Result<HashMap<String, Value>> {
     let total = ask.len();
     let got = job.pool(8, ask, |n, id| {
         job.step("details", n, total);
-        service_json(&format!("https://api.osv.dev/v1/vulns/{id}"), &[], None, 30).ok().map(|v| (id, v))
+        service_json(&at(&format!("https://api.osv.dev/v1/vulns/{id}")), &[], None, 30).ok().map(|v| (id, v))
     });
     job.check()?;
     if got.len() < total {
@@ -189,7 +193,7 @@ fn collapse(list: Vec<Finding>) -> Vec<Finding> {
 
 // ── offline sets ──
 
-fn offline(store: &Store, ecosystem: &str, name: &str, version: &str) -> Result<Vec<Value>> {
+pub(crate) fn offline(store: &Store, ecosystem: &str, name: &str, version: &str) -> Result<Vec<Value>> {
     let mut q = store.db.prepare_cached("SELECT data FROM osv WHERE ecosystem=?1 AND package=?2")?;
     let rows = q.query_map(params![set_of(ecosystem), plain(ecosystem, name)], |r| r.get::<_, String>(0))?;
     let mut out = Vec::new();
@@ -211,51 +215,159 @@ pub fn plain(ecosystem: &str, name: &str) -> String {
     }
 }
 
+const OSV_FILES: &str = "https://osv-vulnerabilities.storage.googleapis.com";
+/// Where OSV keeps the files of a set. Those of a single release of Debian or Ubuntu were written for
+/// the last time in 2024: the folder with every release goes on, and the release is picked out of it.
+fn folder(set: &str) -> String {
+    match set.split(':').next() { Some(whole @ ("Debian" | "Ubuntu")) => whole.into(), _ => set.replace(' ', "%20") }
+}
+/// The address itself; a test answers in place of the services.
+#[cfg(not(test))]
+pub(crate) fn at(url: &str) -> String { url.into() }
+#[cfg(test)]
+pub(crate) fn at(url: &str) -> String {
+    match TEST_SERVICES.get() { Some(b) => format!("{b}/{}", url.split_once("://").map_or(url, |x| x.1)), None => url.into() }
+}
+#[cfg(test)]
+pub(crate) static TEST_SERVICES: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 /// Downloads everything OSV knows about one ecosystem.
 pub fn download(engine: &crate::engine::Engine, ecosystem: &str) -> Result<i64> {
     if !SETS.contains(&ecosystem) {
         return Err(Error::new("data", ecosystem));
     }
     if ecosystem == NVD { return download_nvd(engine) }
-    let url = format!("https://osv-vulnerabilities.storage.googleapis.com/{}/all.zip", ecosystem.replace(' ', "%20"));
-    let (status, bytes) = service(&url, &[], None, 900, 2 << 30)?;
-    if status != 200 {
-        return Err(Error::new("server", format!("{url}: {status}")));
-    }
-    load_set(engine, ecosystem, bytes)
+    let url = at(&format!("{OSV_FILES}/{}/all.zip", folder(ecosystem)));
+    // Up to a gigabyte: not held in memory.
+    let file = engine.dir.join(format!("download-{}.part", crate::util::random_id()));
+    let done = (|| {
+        let status = crate::http::service_file(&url, &file, 3600, 4 << 30)?;
+        if status != 200 { return Err(Error::new("server", format!("{url}: {status}"))) }
+        load_set(engine, ecosystem, std::io::BufReader::new(std::fs::File::open(&file)?))
+    })();
+    let _ = std::fs::remove_file(&file);
+    done
 }
-pub fn load_set(engine: &crate::engine::Engine, ecosystem: &str, bytes: Vec<u8>) -> Result<i64> {
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| Error::new("data", e))?;
-    let mut store = engine.store();
-    let t = store.db.transaction()?;
-    t.execute("DELETE FROM osv WHERE ecosystem=?1", [ecosystem])?;
-    let mut n = 0;
+pub fn load_set(engine: &crate::engine::Engine, ecosystem: &str, from: impl Read + std::io::Seek) -> Result<i64> {
+    let mut zip = zip::ZipArchive::new(from).map_err(|e| Error::new("data", e))?;
+    let (mut n, mut rows) = (0, Vec::new());
+    begin_set(engine, ecosystem)?;
     for i in 0..zip.len() {
+        if engine.closing() { return Err(Error::new("stopped", "")) }
         let file = zip.by_index(i).map_err(|e| Error::new("data", e))?;
         let mut text = String::new();
         if file.take(16 << 20).read_to_string(&mut text).is_err() {
             continue;
         }
-        let Ok(mut v) = serde_json::from_str::<Value>(&text) else { continue };
-        if !v["withdrawn"].is_null() {
-            continue;
-        }
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        let l = entry_rows(ecosystem, v);
+        n += i64::from(!l.is_empty());
+        rows.extend(l);
+        if rows.len() >= 500 { stage(engine, ecosystem, &std::mem::take(&mut rows))? }
+    }
+    stage(engine, ecosystem, &rows)?;
+    settle(engine, ecosystem, n)?;
+    Ok(n)
+}
+// A whole set is written beside the old one, a part at a time: meanwhile the program goes on with the
+// old one, and an interrupted download changes nothing.
+fn aside(set: &str) -> String { format!("~{set}") }
+fn begin_set(engine: &crate::engine::Engine, set: &str) -> Result<()> {
+    engine.store().db.execute("DELETE FROM osv WHERE ecosystem=?1", [aside(set)])?;
+    Ok(())
+}
+fn stage(engine: &crate::engine::Engine, set: &str, rows: &[Row]) -> Result<()> {
+    let mut store = engine.store();
+    let t = store.db.transaction()?;
+    put_rows(&t, &aside(set), rows)?;
+    t.commit()?;
+    Ok(())
+}
+fn settle(engine: &crate::engine::Engine, set: &str, n: i64) -> Result<()> {
+    let mut store = engine.store();
+    let t = store.db.transaction()?;
+    t.execute("DELETE FROM osv WHERE ecosystem=?1", [set])?;
+    t.execute("UPDATE osv SET ecosystem=?1 WHERE ecosystem=?2", params![set, aside(set)])?;
+    t.execute("INSERT OR REPLACE INTO osv_sets VALUES(?1,?2,?3)", params![set, now(), n])?;
+    t.commit()?;
+    store.cache(&format!("whole/{set}"), "1")
+}
+fn put_rows(t: &rusqlite::Connection, set: &str, rows: &[Row]) -> Result<()> {
+    let mut q = t.prepare_cached("INSERT OR REPLACE INTO osv(id, ecosystem, package, data) VALUES(?1,?2,?3,?4)")?;
+    for (id, package, data) in rows { q.execute(params![id, set, package, data])?; }
+    Ok(())
+}
+/// One entry under every package of the set it is about; nothing when it is about none.
+fn entry_rows(ecosystem: &str, mut v: Value) -> Vec<Row> {
+        if !v["withdrawn"].is_null() { return vec![] }
         let mut names: Vec<String> = v["affected"].as_array().into_iter().flatten().filter(|a| part_of(&a["package"]["ecosystem"], ecosystem)).filter_map(|a| Some(plain(ecosystem, a["package"]["name"].as_str()?))).collect();
         names.sort();
         names.dedup();
+        if names.is_empty() { return vec![] }
         if let Some(d) = v["details"].as_str() {
             v["details"] = json!(clip(d, 3000));
         }
         let id = v["id"].as_str().unwrap_or("").to_string();
         let text = v.to_string();
-        for name in names {
-            t.execute("INSERT OR REPLACE INTO osv(id, ecosystem, package, data) VALUES(?1,?2,?3,?4)", params![id, ecosystem, name, text])?;
-        }
-        n += 1;
+        names.into_iter().map(|name| (id.clone(), name, text.clone())).collect()
+}
+/// The entries of a downloaded set that OSV changed after `since`, brought up to date: how many, and
+/// when the newest was changed. With too many of them the whole set is taken again.
+pub(crate) fn refresh_set(engine: &crate::engine::Engine, set: &str, since: i64) -> Result<(i64, i64)> {
+    // Taken from the old file of that release: everything since 2024 is missing.
+    if folder(set) != set.replace(' ', "%20") && engine.store().cached(&format!("whole/{set}"), 36_500).is_none() { return Ok((download(engine, set)?, now() - 86_400_000)) }
+    const PART: usize = 256 << 10;
+    let range = format!("bytes=0-{}", PART - 1);
+    let base = format!("{OSV_FILES}/{}", folder(set));
+    let url = at(&format!("{base}/modified_id.csv"));
+    let (status, b) = service(&url, &[("Range", &range)], None, 120, 256 << 20)?;
+    if status != 200 && status != 206 { return Err(Error::new("server", format!("{url}: {status}"))) }
+    let text = String::from_utf8_lossy(&b);
+    // The last line of a part may be cut.
+    let whole = if status == 206 && b.len() >= PART { text.rfind('\n').map_or("", |n| &text[..n]) } else { &text };
+    let lines: Vec<(i64, &str)> = whole.lines().filter_map(|l| { let (t, id) = l.split_once(',')?; Some((stamp(t)?, id.trim())) }).collect();
+    let Some(newest) = lines.first().map(|l| l.0) else { return Err(Error::new("data", url)) };
+    let ids: Vec<&str> = lines.iter().take_while(|l| l.0 > since).map(|l| l.1).collect();
+    if ids.is_empty() {
+        engine.store().db.execute("UPDATE osv_sets SET at=?2 WHERE ecosystem=?1", params![set, now()])?;
+        return Ok((0, newest));
     }
-    t.execute("INSERT OR REPLACE INTO osv_sets VALUES(?1,?2,?3)", params![ecosystem, now(), n])?;
+    if ids.len() > 400 || (ids.len() == lines.len() && whole.len() < b.len()) {
+        download(engine, set)?;
+        return Ok((ids.len() as i64, newest));
+    }
+    let (next, got, failed) = (std::sync::atomic::AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()), std::sync::Mutex::new(None));
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| loop {
+                let Some(id) = ids.get(next.fetch_add(1, std::sync::atomic::Ordering::SeqCst)) else { return };
+                if failed.lock().unwrap().is_some() || engine.closing() { return }
+                match service_json(&at(&format!("{base}/{}.json", encode(id))), &[], None, 60) {
+                    Ok(v) => got.lock().unwrap().push(v),
+                    // Taken back: it is only removed here.
+                    Err(e) if e.code == "not-found" => {}
+                    Err(e) => *failed.lock().unwrap() = Some(e),
+                }
+            });
+        }
+    });
+    if let Some(e) = failed.into_inner().unwrap_or_default() { return Err(e) }
+    if engine.closing() { return Err(Error::new("stopped", "")) }
+    let mut store = engine.store();
+    let t = store.db.transaction()?;
+    let mut n = 0;
+    for id in &ids { n += (t.execute("DELETE FROM osv WHERE id=?1 AND ecosystem=?2", params![id, set])? > 0) as i64 }
+    let (gone, mut put) = (n, 0);
+    for v in got.into_inner().unwrap_or_default() { let l = entry_rows(set, v); put += i64::from(!l.is_empty()); put_rows(&t, set, &l)? }
+    t.execute("UPDATE osv_sets SET at=?2, entries=MAX(0, entries+?3) WHERE ecosystem=?1", params![set, now(), put - gone])?;
     t.commit()?;
-    Ok(n)
+    Ok((put.max(gone), newest))
+}
+/// "2026-12-25T04:30:04.415362546Z" or without a zone (UTC), in milliseconds.
+pub(crate) fn stamp(t: &str) -> Option<i64> {
+    let base = chrono::NaiveDateTime::parse_from_str(t.get(..19)?, "%Y-%m-%dT%H:%M:%S").ok()?.and_utc().timestamp_millis();
+    let part: String = t[19..].strip_prefix('.').unwrap_or("").chars().take_while(char::is_ascii_digit).chain("000".chars()).take(3).collect();
+    Some(base + part.parse::<i64>().unwrap_or(0))
 }
 /// Every record of the NVD about a product this program knows, year by year, with the list of what is
 /// exploited and the EPSS estimates: enough to look programs up without a network.
@@ -270,10 +382,10 @@ fn download_nvd(engine: &crate::engine::Engine) -> Result<i64> {
                 let y = next.fetch_add(1, SeqCst);
                 if y > last || failed.lock().unwrap().is_some() || engine.closing() { return }
                 let url = format!("https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{y}.json.gz");
-                let work = || -> Result<Vec<(String, String, String)>> {
-                    let (status, b) = service(&url, &[], None, 900, 1 << 30)?;
+                let work = || -> Result<Vec<Row>> {
+                    let (status, b) = service(&at(&url), &[], None, 900, 1 << 30)?;
                     if status != 200 { return Err(Error::new("server", format!("{url}: {status}"))) }
-                    nvd_feed(flate2::read::GzDecoder::new(&b[..]))
+                    Ok(nvd_feed(flate2::read::GzDecoder::new(&b[..]))?.0)
                 };
                 match work() { Ok(l) => out.lock().unwrap().extend(l), Err(e) => *failed.lock().unwrap() = Some(e) }
             });
@@ -283,22 +395,47 @@ fn download_nvd(engine: &crate::engine::Engine) -> Result<i64> {
     if engine.closing() { return Err(Error::new("stopped", "")) }
     let n = keep_nvd(engine, &out.into_inner().unwrap_or_default())?;
     refresh_kev(engine)?;
-    let (status, b) = service("https://epss.empiricalsecurity.com/epss_scores-current.csv.gz", &[], None, 300, 64 << 20)?;
-    if status == 200 { keep_epss(engine, flate2::read::GzDecoder::new(&b[..]))? }
+    refresh_epss(engine)?;
     Ok(n)
 }
-fn keep_nvd(engine: &crate::engine::Engine, rows: &[(String, String, String)]) -> Result<i64> {
+/// Every estimate of today.
+pub(crate) fn refresh_epss(engine: &crate::engine::Engine) -> Result<()> {
+    let (status, b) = service(&at("https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"), &[], None, 300, 64 << 20)?;
+    if status == 200 { keep_epss(engine, flate2::read::GzDecoder::new(&b[..]))? }
+    Ok(())
+}
+/// What the NVD changed in the last eight days: which records, and those about products known here.
+/// None: nothing since `mark`, which becomes the feed's own date.
+pub(crate) fn nvd_changes(mark: &mut String) -> Result<Option<(Vec<Row>, Vec<String>)>> {
+    let base = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-modified";
+    let (status, b) = service(&at(&format!("{base}.meta")), &[], None, 60, 1 << 20)?;
+    if status != 200 { return Err(Error::new("server", format!("{base}.meta: {status}"))) }
+    let day = String::from_utf8_lossy(&b).lines().find_map(|l| l.strip_prefix("lastModifiedDate:").map(|d| d.trim().to_string())).ok_or_else(|| Error::new("data", format!("{base}.meta")))?;
+    if day == *mark { return Ok(None) }
+    let (status, b) = service(&at(&format!("{base}.json.gz")), &[], None, 600, 1 << 30)?;
+    if status != 200 { return Err(Error::new("server", format!("{base}.json.gz: {status}"))) }
+    let out = nvd_feed(flate2::read::GzDecoder::new(&b[..]))?;
+    *mark = day;
+    Ok(Some(out))
+}
+/// Puts changed records into the downloaded NVD data; how many of them are about products known here.
+pub(crate) fn merge_nvd(engine: &crate::engine::Engine, rows: &[Row], ids: &[String]) -> Result<i64> {
     let mut store = engine.store();
     let t = store.db.transaction()?;
-    t.execute("DELETE FROM osv WHERE ecosystem=?1", [NVD])?;
-    let mut ids = std::collections::HashSet::new();
-    for (id, product, data) in rows {
-        t.execute("INSERT OR REPLACE INTO osv(id, ecosystem, package, data) VALUES(?1,?2,?3,?4)", params![id, NVD, product, data])?;
-        ids.insert(id);
-    }
-    t.execute("INSERT OR REPLACE INTO osv_sets VALUES(?1,?2,?3)", params![NVD, now(), ids.len() as i64])?;
+    for id in ids { t.execute("DELETE FROM osv WHERE id=?1 AND ecosystem=?2", params![id, NVD])?; }
+    put_rows(&t, NVD, rows)?;
+    t.execute("UPDATE osv_sets SET at=?2, entries=(SELECT COUNT(DISTINCT id) FROM osv WHERE ecosystem=?1) WHERE ecosystem=?1", params![NVD, now()])?;
     t.commit()?;
-    Ok(ids.len() as i64)
+    Ok(rows.iter().map(|r| &r.0).collect::<std::collections::HashSet<_>>().len() as i64)
+}
+/// (id, vendor:product, record)
+pub(crate) type Row = (String, String, String);
+fn keep_nvd(engine: &crate::engine::Engine, rows: &[Row]) -> Result<i64> {
+    let n = rows.iter().map(|r| &r.0).collect::<std::collections::HashSet<_>>().len() as i64;
+    begin_set(engine, NVD)?;
+    for part in rows.chunks(500) { stage(engine, NVD, part)? }
+    settle(engine, NVD, n)?;
+    Ok(n)
 }
 fn keep_epss(engine: &crate::engine::Engine, text: impl Read) -> Result<()> {
     use std::io::BufRead;
@@ -312,9 +449,9 @@ fn keep_epss(engine: &crate::engine::Engine, text: impl Read) -> Result<()> {
     t.commit()?;
     Ok(())
 }
-/// (id, vendor:product, record) of one yearly feed. A year unpacked is close to a gigabyte, so the
-/// records are taken one at a time.
-fn nvd_feed(feed: impl Read) -> Result<Vec<(String, String, String)>> {
+/// The records of one feed about products known here, and the number of every record in it. A year
+/// unpacked is close to a gigabyte, so the records are taken one at a time.
+fn nvd_feed(feed: impl Read) -> Result<(Vec<Row>, Vec<String>)> {
     use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
     struct Records<'a>(&'a mut dyn FnMut(Value));
     impl<'de> DeserializeSeed<'de> for Records<'_> {
@@ -341,9 +478,10 @@ fn nvd_feed(feed: impl Read) -> Result<Vec<(String, String, String)>> {
         }
     }
     let known: std::collections::HashSet<&str> = PRODUCTS.iter().map(|p| p.1).filter(|p| !p.is_empty()).collect();
-    let mut out = Vec::new();
+    let (mut out, mut all) = (Vec::new(), Vec::new());
     let mut take = |v: Value| {
         let c = &v["cve"];
+        if let Some(id) = c["id"].as_str() { all.push(id.to_string()) }
         if c["vulnStatus"] == "Rejected" { return }
         let mut products: Vec<String> = c["configurations"].as_array().into_iter().flatten().flat_map(|s| s["nodes"].as_array().into_iter().flatten()).flat_map(|n| n["cpeMatch"].as_array().into_iter().flatten()).filter(|m| m["vulnerable"] == true).filter_map(|m| { let f = fields(m["criteria"].as_str()?); Some(format!("{}:{}", f.get(3)?, f.get(4)?)) }).filter(|p| known.contains(p.as_str())).collect();
         products.sort();
@@ -352,13 +490,14 @@ fn nvd_feed(feed: impl Read) -> Result<Vec<(String, String, String)>> {
         let id = c["id"].as_str().unwrap_or("").to_string();
         let mut kept = brief(c, true);
         kept["published"] = c["published"].clone();
+        kept["modified"] = c["lastModified"].clone();
         kept["configurations"] = c["configurations"].clone();
         let text = kept.to_string();
         out.extend(products.into_iter().map(|p| (id.clone(), p, text.clone())));
     };
     let mut d = serde_json::Deserializer::from_reader(std::io::BufReader::with_capacity(1 << 16, feed));
     d.deserialize_map(Feed(&mut take)).map_err(|e| Error::new("data", e))?;
-    Ok(out)
+    Ok((out, all))
 }
 pub fn remove_set(store: &Store, ecosystem: &str) -> Result<()> {
     store.db.execute("DELETE FROM osv WHERE ecosystem=?1", [ecosystem])?;
@@ -474,23 +613,38 @@ fn fields(cpe: &str) -> Vec<String> {
     out
 }
 
+/// A program or service with its version, as the NVD would name it.
+pub(crate) struct Program { pub cpe: &'static str, version: String, number: String, update: String, system: &'static str, esr: Option<bool> }
+impl Program {
+    /// None: not a product known here, or no version to compare.
+    pub(crate) fn of(name: &str, version: &str, host: bool) -> Option<Program> {
+        let version = number(name, version);
+        let cpe = product(name).filter(|_| version.starts_with(|c: char| c.is_ascii_digit()) && version.contains('.'))?;
+        // OpenSSH's "9.6p1" is version 9.6 with update p1 there.
+        let (number, update) = match version.split_once('p') { Some((v, p)) if cpe.ends_with("openssh") => (v.to_string(), format!("p{p}")), _ => (version.clone(), "*".into()) };
+        let system = if host { std::env::consts::OS } else { "" };
+        let esr = if name.to_lowercase().split(' ').any(|w| w == "esr") { Some(true) } else { (cpe == "mozilla:firefox").then_some(false) };
+        Some(Program { cpe, version, number, update, system, esr })
+    }
+    /// Whether a record means this program: None no, Some(false) only in the words of old records.
+    pub(crate) fn judge(&self, record: &Value) -> Option<bool> {
+        // Old records mean "every version" and were never closed: only recent ones are news.
+        let recent = (chrono::Utc::now() - chrono::Duration::days(730)).format("%Y-%m-%d").to_string();
+        let i = Installed { cpe: self.cpe, number: &self.number, update: &self.update, system: self.system, esr: self.esr };
+        i.is_affected(record).filter(|sure| *sure || record["published"].as_str().is_some_and(|p| p >= recent.as_str()))
+    }
+}
+
 /// Vulnerabilities of a program or service by its version.
 pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str) -> Result<Vec<Finding>> {
-    let version = number(name, version);
-    let Some(cpe) = product(name).filter(|_| version.starts_with(|c: char| c.is_ascii_digit()) && version.contains('.')) else { return Ok(vec![]) };
+    let Some(program) = Program::of(name, version, job.target.kind == "host") else { return Ok(vec![]) };
+    let Program { cpe, version, number, update, system, esr } = &program;
     if job.lookup == "off" {
         return Ok(vec![]);
     }
-    // OpenSSH's "9.6p1" is version 9.6 with update p1 there.
-    let (number, update) = match version.split_once('p') { Some((v, p)) if cpe.ends_with("openssh") => (v.to_string(), format!("p{p}")), _ => (version.clone(), "*".into()) };
-    let system = if job.target.kind == "host" { std::env::consts::OS } else { "" };
-    let esr = if name.to_lowercase().split(' ').any(|w| w == "esr") { Some(true) } else { (cpe == "mozilla:firefox").then_some(false) };
-    let key = format!("nvd/2/{cpe}:{number}:{update}:{system}:{}", esr == Some(true));
+    let key = format!("nvd/2/{cpe}:{number}:{update}:{system}:{}", *esr == Some(true));
     let cached = job.engine.store().cached(&key, if job.lookup == "offline" { 3650 } else { 3 });
-    // Old records mean "every version" and were never closed: only recent ones are news.
-    let recent = (chrono::Utc::now() - chrono::Duration::days(730)).format("%Y-%m-%d").to_string();
-    let installed = Installed { cpe, number: &number, update: &update, system, esr };
-    let judge = |c: &Value| installed.is_affected(c).filter(|sure| *sure || c["published"].as_str().is_some_and(|p| p >= recent.as_str()));
+    let judge = |c: &Value| program.judge(c);
     let kept = if job.lookup == "offline" { nvd_kept(&job.engine.store(), cpe)? } else { None };
     let list: Vec<Value> = match cached {
         _ if kept.is_some() => kept.into_iter().flatten().filter_map(|mut c| { c["sure"] = json!(judge(&c)?); Some(c) }).collect(),
@@ -518,12 +672,12 @@ pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str
         }
     };
     // "7-Zip 26.00 (x64)" is shown with its version once.
-    let shown = name.split(&version).next().unwrap_or(name).trim().trim_end_matches(" release").trim_end_matches(" version").trim_end_matches([' ', '(', '-']);
+    let shown = name.split(version.as_str()).next().unwrap_or(name).trim().trim_end_matches(" release").trim_end_matches(" version").trim_end_matches([' ', '(', '-']);
     let shown = if shown.is_empty() { name } else { shown };
     Ok(list.iter().map(|c| {
         let id = c["id"].as_str().unwrap_or("?");
         let score = c["score"].as_f64();
-        let mut f = Finding::new(rule, score.map(Severity::from_score).unwrap_or(Severity::Medium), location).confidence(if c["sure"] == false { Confidence::Low } else { Confidence::Medium }).param("name", shown).param("version", &version).param("id", id).param("key", id);
+        let mut f = Finding::new(rule, score.map(Severity::from_score).unwrap_or(Severity::Medium), location).confidence(if c["sure"] == false { Confidence::Low } else { Confidence::Medium }).param("name", shown).param("version", version).param("id", id).param("key", id);
         f.title = id.into();
         f.score = score;
         f.detail = c["text"].as_str().unwrap_or("").into();
@@ -535,7 +689,7 @@ pub fn software(job: &Job, name: &str, version: &str, location: &str, rule: &str
     }).collect())
 }
 /// The downloaded records about one product; None: nothing was downloaded.
-fn nvd_kept(store: &Store, cpe: &str) -> Result<Option<Vec<Value>>> {
+pub(crate) fn nvd_kept(store: &Store, cpe: &str) -> Result<Option<Vec<Value>>> {
     if store.db.query_row("SELECT 1 FROM osv_sets WHERE ecosystem=?1", [NVD], |_| Ok(())).optional()?.is_none() { return Ok(None) }
     let mut q = store.db.prepare_cached("SELECT data FROM osv WHERE ecosystem=?1 AND package=?2")?;
     let l = q.query_map(params![NVD, cpe], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -572,7 +726,7 @@ pub fn enrich(job: &Job, list: &mut [Finding]) -> Result<()> {
         }
         for part in ask.chunks(80) {
             job.check()?;
-            let Ok(a) = service_json(&format!("https://api.first.org/data/v1/epss?limit=100&cve={}", part.join(",")), &[], None, 30) else { break };
+            let Ok(a) = service_json(&at(&format!("https://api.first.org/data/v1/epss?limit=100&cve={}", part.join(","))), &[], None, 30) else { break };
             let s = job.engine.store();
             for d in a["data"].as_array().into_iter().flatten() {
                 if let (Some(c), Some(n)) = (d["cve"].as_str(), d["epss"].as_str().and_then(|e| e.parse::<f64>().ok())) {
@@ -596,19 +750,24 @@ pub fn enrich(job: &Job, list: &mut [Finding]) -> Result<()> {
     Ok(())
 }
 pub fn refresh_kev(engine: &crate::engine::Engine) -> Result<()> {
-    if engine.store().cached("kev", 1).is_some() {
-        return Ok(());
-    }
-    let a = service_json("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", &[], None, 60)?;
+    if engine.store().cached("kev", 1).is_none() { kev_news(engine)?; }
+    Ok(())
+}
+/// Takes the list of what is being exploited; what was not on it before (none when there was no list).
+pub(crate) fn kev_news(engine: &crate::engine::Engine) -> Result<Vec<String>> {
+    let a = service_json(&at("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"), &[], None, 60)?;
     let mut s = engine.store();
+    let had: bool = s.db.query_row("SELECT EXISTS(SELECT 1 FROM kev)", [], |r| r.get(0))?;
+    let mut news = Vec::new();
     let t = s.db.transaction()?;
     for v in a["vulnerabilities"].as_array().into_iter().flatten() {
         if let Some(c) = v["cveID"].as_str() {
-            t.execute("INSERT OR IGNORE INTO kev VALUES(?1)", [c])?;
+            if t.execute("INSERT OR IGNORE INTO kev VALUES(?1)", [c])? > 0 && had { news.push(c.to_string()) }
         }
     }
     t.commit()?;
-    s.cache("kev", "1")
+    s.cache("kev", "1")?;
+    Ok(news)
 }
 
 #[cfg(test)]
@@ -662,7 +821,7 @@ mod tests {
     fn a_yearly_feed_is_kept_for_known_products_only() {
         let cve = |id: &str, cpe: &str, status: &str| json!({ "cve": { "id": id, "published": "2024-01-01", "vulnStatus": status, "descriptions": [{ "lang": "en", "value": "x" }], "metrics": { "cvssMetricV31": [{ "cvssData": { "baseScore": 8.1 } }] }, "configurations": [{ "nodes": [{ "cpeMatch": [{ "vulnerable": true, "criteria": format!("cpe:2.3:a:{cpe}:*:*:*:*:*:*:*:*"), "versionEndExcluding": "7.2.6" }] }] }] } });
         let feed = json!({ "format": "NVD_CVE", "vulnerabilities": [cve("CVE-1", "redis:redis", "Analyzed"), cve("CVE-2", "nobody:nothing", "Analyzed"), cve("CVE-3", "redis:redis", "Rejected")], "version": "2.0" }).to_string();
-        let l = nvd_feed(feed.as_bytes()).unwrap();
+        let l = nvd_feed(feed.as_bytes()).unwrap().0;
         assert_eq!(l.iter().map(|r| (r.0.as_str(), r.1.as_str())).collect::<Vec<_>>(), [("CVE-1", "redis:redis")]);
         let kept: Value = serde_json::from_str(&l[0].2).unwrap();
         let at = |number| Installed { cpe: "redis:redis", number, update: "*", system: "", esr: None }.is_affected(&kept);
@@ -676,7 +835,7 @@ mod tests {
     fn every_product_is_known_to_the_nvd() {
         let mut have = std::collections::HashSet::new();
         for f in std::fs::read_dir(std::env::var("SECCHECK_NVD").unwrap()).unwrap().flatten() {
-            have.extend(nvd_feed(flate2::read::GzDecoder::new(std::fs::File::open(f.path()).unwrap())).unwrap().into_iter().map(|r| r.1));
+            have.extend(nvd_feed(flate2::read::GzDecoder::new(std::fs::File::open(f.path()).unwrap())).unwrap().0.into_iter().map(|r| r.1));
         }
         let missing: Vec<_> = PRODUCTS.iter().filter(|p| !p.1.is_empty() && !have.contains(p.1)).collect();
         assert!(missing.is_empty(), "{missing:?}");

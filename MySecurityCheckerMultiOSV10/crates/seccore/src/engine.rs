@@ -60,6 +60,8 @@ pub struct Engine {
     pub live: Mutex<crate::live::Differences>,
     /// The database results are also kept in.
     pub results: crate::resultdb::Keeper,
+    /// What is known about vulnerabilities, kept up to date.
+    pub updates: crate::update::Updater,
     /// The program runs on: things are done by themselves.
     pub clocked: bool,
     closing: AtomicBool,
@@ -71,6 +73,12 @@ pub fn defaults() -> Value {
         "language": "ko",
         // Where known vulnerabilities are looked up: "online" (OSV, NVD), "offline" (only what was downloaded), "off".
         "lookup": "online",
+        // Hours between two looks for new data (0: never), and what happens then: "ask" says which targets
+        // are concerned, "affected" checks those again, "all" checks every target when anything is new.
+        "updateHours": 24,
+        "afterUpdate": "ask",
+        // Hours between the checks of targets without an interval of their own (0: never).
+        "scanHours": 0,
         "threads": 64,
         "keepScans": 200,
         "aiProvider": "",
@@ -94,7 +102,7 @@ impl Engine {
         let store = Store::open(&dir.join("security.db"))?;
         store.close_unfinished()?;
         let vault = Vault::open(dir, system)?;
-        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), relay: Mutex::default(), record: Mutex::default(), live: Mutex::default(), results: Default::default(), clocked: clock, closing: AtomicBool::new(false) });
+        let e = Arc::new(Engine { dir: dir.into(), store: Mutex::new(store), vault, bus: Bus::default(), jobs: Mutex::default(), relay: Mutex::default(), record: Mutex::default(), live: Mutex::default(), results: Default::default(), updates: Default::default(), clocked: clock, closing: AtomicBool::new(false) });
         crate::project::ready(&e)?;
         if clock {
             // On its own: comparing a large folder must not hold up the clock.
@@ -117,6 +125,7 @@ impl Engine {
                     std::thread::sleep(Duration::from_millis(500));
                 }
             });
+            crate::update::clock(&e);
             let weak = Arc::downgrade(&e);
             std::thread::spawn(move || {
                 let mut next = Instant::now() + Duration::from_secs(20);
@@ -180,8 +189,9 @@ impl Engine {
     fn start_due(self: &Arc<Self>) {
         // A project from elsewhere starts nothing by itself until the user trusts it.
         if self.store().foreign() { return }
+        let settings = self.settings();
         let busy: Vec<i64> = self.jobs().values().map(|j| j.target.id).collect();
-        let due: Vec<Target> = self.store().targets().unwrap_or_default().into_iter().filter(|t| t.every_hours > 0 && !busy.contains(&t.id) && t.last_scan.is_none_or(|l| l + t.every_hours * 3_600_000 <= now())).collect();
+        let due: Vec<Target> = self.store().targets().unwrap_or_default().into_iter().filter(|t| { let every = crate::update::every(&settings, t); every > 0 && !busy.contains(&t.id) && t.last_scan.is_none_or(|l| l + every * 3_600_000 <= now()) }).collect();
         for t in due {
             if let Err(e) = crate::scan::start(self, t) {
                 self.bus.send(json!({ "type": "warning", "text": e.to_string() }));

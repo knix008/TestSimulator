@@ -3,7 +3,7 @@ use crate::engine::Engine;
 use crate::error::{err, Error, Result};
 use crate::model::{Finding, Target};
 use crate::report::{self, Options};
-use crate::{ai, catalog, import, live, project, record, relay, scan, standards, vulndb};
+use crate::{ai, catalog, import, live, project, record, relay, scan, standards, update, vulndb};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
         "state" => {
             let (targets, scans, sets, open, recent) = { let s = e.store(); (s.targets()?, s.scans()?, vulndb::sets(&s)?, s.project(), project::recent(&s)?) };
             let running: Vec<Value> = e.jobs().values().map(|j| j.progress()).collect();
-            json!({ "project": open, "aside": project::is_aside(e), "recent": recent, "targets": targets, "scans": scans, "running": running, "sets": sets, "samples": crate::samples::list(), "live": live::state(e), "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
+            json!({ "project": open, "aside": project::is_aside(e), "recent": recent, "targets": targets, "scans": scans, "running": running, "sets": sets, "samples": crate::samples::list(), "live": live::state(e), "updates": update::state(e), "ecosystems": vulndb::SETS, "ai": connections(e), "settings": e.settings(), "nvdKey": has(e, "nvd"), "last": e.bus.last() })
         }
 
         "projectPlace" => json!(project::propose(e, text(a, "name"))?),
@@ -271,6 +271,17 @@ pub fn call(e: &Arc<Engine>, method: &str, a: &Value) -> Result<Value> {
             });
             json!(true)
         }
+        // New data about vulnerabilities, and the targets it is about.
+        "updateNow" => {
+            if e.settings()["lookup"] == "off" { return err("update-off", "") }
+            if update::state(e)["busy"] == true { return err("updating", "") }
+            let e = e.clone();
+            std::thread::spawn(move || { let _ = update::run(&e, true); });
+            json!(true)
+        }
+        "updateState" => update::state(e),
+        "updateAgain" => json!({ "started": update::again(e, a["all"] == true)? }),
+        "updateDismiss" => { update::dismiss(e, number(a, "target")?)?; json!(true) }
         "removeSet" => {
             vulndb::remove_set(&e.store(), text(a, "ecosystem"))?;
             changed(e, "sets");

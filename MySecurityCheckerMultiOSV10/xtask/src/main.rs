@@ -25,7 +25,7 @@ mod video;
 mod web;
 mod webserver;
 
-const USAGE: &str = "usage: cargo xtask <start | serve | web | build <win|mac|linux|web|all> | icons | licenses | shots [scene …] | video | clean [--all] | test [--only …] [--skip …] [--filter …]>";
+const USAGE: &str = "usage: cargo xtask <start | serve | web | build <win|mac|linux|web|all> | icons | licenses | shots [scene …] | video | clean [--all] | test [--only …] [--skip …] [--filter …] [--part n/m]>";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

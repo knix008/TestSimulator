@@ -28,6 +28,9 @@ usage: seccheck host    [options]              this computer
                                                as a report by the standards you choose
        seccheck data    <set>... --data <folder>  download vulnerability data for checks without a network
                                                (npm, PyPI, Go, Debian:12, NVD …; without a name: what there is)
+       seccheck update  --data <folder> [file.msec]  bring that data up to date (only what changed);
+                                               with a project: which targets the news is about since their
+                                               last check (exit code 1: some; --again checks those now)
        seccheck sample  [<example>] [options]  an example to try it on; without a name: what there is
        seccheck lookup  <hash, name, address or file>...
                                                what public services know about it; only the hash of a file
@@ -81,7 +84,8 @@ fn run(args: Vec<String>) -> Result<i32, Failed> {
             for s in standards::all() { println!("{:<16} {} ({})", s.id, s.name[1], s.edition[1]) }
             return Ok(0);
         }
-        "data" => return sets(args.collect()),
+        "data" => return sets(args.collect()),
+        "update" => return update(args.collect()),
         "lookup" => return lookup(args.collect()),
         "project" | "sample" => {}
         "host" | "network" | "web" | "source" | "database" | "cloud" | "image" | "import" => {}
@@ -254,6 +258,50 @@ fn sets(args: Vec<String>) -> Result<i32, Failed> {
     }
     engine.close();
     Ok(0)
+}
+
+/// Brings downloaded data up to date, and says which targets of a project the news is about.
+fn update(args: Vec<String>) -> Result<i32, Failed> {
+    let (mut data, mut file, mut again, mut args) = (None, None, false, args.into_iter());
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--data" => data = Some(PathBuf::from(args.next().ok_or_else(|| wrong("--data needs a value"))?)),
+            "--again" => again = true,
+            a if a.starts_with('-') || file.is_some() => return Err(wrong(format!("unknown option: {a}"))),
+            a => file = Some(PathBuf::from(a)),
+        }
+    }
+    let failed = |e: seccore::error::Error| (3, format!("{}: {}", e.code, e.detail));
+    let engine = Engine::open(&data.ok_or_else(|| wrong("--data says where it is kept"))?, false, false).map_err(failed)?;
+    if let Some(f) = &file { seccore::project::open(&engine, &std::path::absolute(f).map_err(|e| (3, e.to_string()))?.to_string_lossy(), true).map_err(failed)?; }
+    let r = seccore::update::run(&engine, true).map_err(failed)?;
+    for s in r["sets"].as_array().into_iter().flatten() { println!("{:<20} {}", s[0].as_str().unwrap_or(""), s[1]) }
+    if r["kev"].as_i64() > Some(0) { println!("{:<20} {}", "known exploited", r["kev"]) }
+    let mut code = 0;
+    if file.is_some() {
+        let open = seccore::update::state(&engine)["open"].clone();
+        for o in open.as_array().into_iter().flatten() {
+            code = 1;
+            println!("\n{}", o["name"].as_str().unwrap_or(""));
+            for i in o["items"].as_array().into_iter().flatten() { let t = |k: &str| i[k].as_str().unwrap_or(""); println!("  {:<9} {:<20} {} {} · {}", t("severity"), t("id"), t("name"), t("version"), if t("kind") == "kev" { "now being exploited" } else { t("title") }) }
+        }
+        if again && code == 1 {
+            engine.change_settings(&json!({ "autoSave": false })).map_err(failed)?;
+            code = 0;
+            for o in open.as_array().into_iter().flatten() {
+                let t = engine.store().target(o["target"].as_i64().unwrap_or(0)).map_err(failed)?;
+                let (name, id) = (t.name.clone(), scan::run_now(&engine, t).map_err(failed)?);
+                let row = engine.store().scan(id).map_err(failed)?;
+                if row["state"] != "done" { code = 3 }
+                println!("\n{name}: {} · {}", row["state"].as_str().unwrap_or(""), row["counts"]);
+            }
+            seccore::project::save(&engine, None).map_err(failed)?;
+        }
+    }
+    let error = r["error"].as_str().unwrap_or("");
+    if !error.is_empty() { eprintln!("{error}"); code = 3 } else if code == 0 && r["sets"].as_array().is_some_and(Vec::is_empty) { println!("up to date") }
+    engine.close();
+    Ok(code)
 }
 
 /// What public services know about hashes, names and addresses. Exit code 1: one of them is known to be bad.

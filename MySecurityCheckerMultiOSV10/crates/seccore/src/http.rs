@@ -37,6 +37,16 @@ fn failed(url: &str, e: ureq::Error) -> Error {
     Error::new(match e { ureq::Error::Timeout(_) => "timeout", ureq::Error::HostNotFound => "dns", _ => "connect" }, format!("{place}: {e}"))
 }
 
+/// A large file of a service, written to `to`: the status.
+pub fn service_file(url: &str, to: &std::path::Path, seconds: u64, most: u64) -> Result<u16> {
+    let r = ureq::http::Request::builder().uri(url).body(String::new()).map_err(|e| Error::new("address", e))?;
+    let r = services().configure_request(r).timeout_global(Some(Duration::from_secs(seconds))).build();
+    let mut a = services().run(r).map_err(|e| failed(url, e))?;
+    let mut f = std::fs::File::create(to)?;
+    let n = std::io::copy(&mut a.body_mut().as_reader().take(most + 1), &mut f).map_err(|e| Error::new("closed", format!("{url}: {e}")))?;
+    if n > most { return Err(Error::new("too-big", url)) }
+    Ok(a.status().as_u16())
+}
 /// A request to a service: status and body. `body` None: GET.
 pub fn service(url: &str, headers: &[(&str, &str)], body: Option<&Value>, seconds: u64, most: u64) -> Result<(u16, Vec<u8>)> {
     let mut b = ureq::http::Request::builder().method(if body.is_some() { "POST" } else { "GET" }).uri(url);
