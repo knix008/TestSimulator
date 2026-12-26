@@ -184,16 +184,20 @@ impl Page {
             how["clip"] = c;
         }
         let r = self.send("Page.captureScreenshot", how)?;
-        let text = r["data"].as_str().unwrap_or("");
-        let code = |c: u8| match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, _ => 63 } as u32;
-        let mut out = vec![];
-        for q in text.trim_end_matches('=').as_bytes().chunks(4) {
-            let v = q.iter().fold(0, |v, c| v << 6 | code(*c)) << (6 * (4 - q.len()));
-            out.extend(&v.to_be_bytes()[1..q.len()]);
-        }
-        std::fs::write(to, out)?;
+        std::fs::write(to, decode(r["data"].as_str().unwrap_or(""))?)?;
         Ok(())
     }
+}
+
+/// Base64, as the browser sends pictures.
+pub fn decode(text: &str) -> Result<Vec<u8>> {
+    let code = |c: u8| match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, _ => 63 } as u32;
+    let mut out = vec![];
+    for q in text.trim_end_matches('=').as_bytes().chunks(4) {
+        let v = q.iter().fold(0, |v, c| v << 6 | code(*c)) << (6 * (4 - q.len()));
+        out.extend(&v.to_be_bytes()[1..q.len()]);
+    }
+    Ok(out)
 }
 
 /// A headless Edge / Chrome with its own throw-away profile; dropped, it closes.
@@ -203,7 +207,9 @@ pub struct Browser {
 }
 
 impl Browser {
-    pub fn launch(width: u32, height: u32) -> Result<(Browser, Page)> {
+    pub fn launch(width: u32, height: u32) -> Result<(Browser, Page)> { Browser::launch_in("ko", width, height) }
+    /// `lang`: how the browser itself writes dates.
+    pub fn launch_in(lang: &str, width: u32, height: u32) -> Result<(Browser, Page)> {
         let exe = BROWSERS.iter().find(|p| Path::new(p).exists()).ok_or_else(|| anyhow!("Edge or Chrome is needed"))?;
         // One at a time: two must not find the same port free.
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -216,6 +222,8 @@ impl Browser {
                 format!("--remote-debugging-port={port}"),
                 format!("--user-data-dir={}", profile.display()),
                 format!("--window-size={width},{height}"),
+                format!("--lang={}", if lang == "en" { "en-US" } else { "ko-KR" }),
+                format!("--accept-lang={}", if lang == "en" { "en-US" } else { "ko-KR" }),
                 "--no-first-run".into(),
                 "--no-default-browser-check".into(),
                 "--disable-extensions".into(),

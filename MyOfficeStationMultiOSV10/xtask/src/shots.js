@@ -9,7 +9,8 @@ shots.empty = async () => { await setUp(false); await wait('hint', () => $('.doo
 shots.monitor = async () => {
   act('demo'); await wait('doors', () => $$('.door').length === 4); await wait('online', async () => { const [d] = await api('GET', 'devices'); sn = d.sn; return d.online && !d.waiting; });
   await api('POST', 'cameras', { name: T('로비 카메라', 'Lobby camera'), address: CAMERA, login: 'admin', password: 'camera' }); const [cam] = await api('GET', 'cameras'); const [door] = await api('GET', 'doors'); await api('PUT', `doors/${door.id}`, { ...door, camera: cam.id });
-  for (const [pin, d] of [['1001', 1], ['1003', 2], ['1005', 1], ['1006', 3], ['1002', 3], ['1004', 1], ['999999999', 1], ['1001', 3]]) { await api('POST', 'tap', { sn, pin, door: d }); await sleep(250); }
+  await api('POST', 'tap', { sn, pin: '1003', door: 2 }); await sleep(7000);
+  for (const [pin, d] of [['1001', 1], ['1005', 1], ['1006', 3], ['1002', 3], ['1004', 1], ['999999999', 1], ['1001', 3]]) { await api('POST', 'tap', { sn, pin, door: d }); await sleep(250); }
   await sleep(2600); quiet();
 };
 shots.people = async () => { await view('people'); await wait('rows', () => $$('#rows [data-row]').length === 8); };
@@ -23,9 +24,20 @@ shots.cameras = async () => { press('tap', 'ok'); await gone('tap'); await view(
 shots.camera = async () => { act('new'); await dialog('camera-edit'); };
 shots.events = async () => { await close('camera-edit'); location.hash = '#events?class=denied'; await wait('rows', () => $('#view.events [data-row]')); };
 shots.event = async () => { location.hash = '#events?picture=1'; await wait('rows', () => $('[data-f=picture]')?.checked && $('#rows [data-row]')); $('#rows [data-row]').click(); const d = await dialog('event'); await wait('picture', () => $('.faces img', d)); };
-shots.days = async () => { press('event', 'ok'); await gone('event'); location.hash = '#events?tab=days'; await wait('rows', () => $('[data-days=true].on') && $('#rows [data-row]')); };
+shots.days = async () => { press('event', 'ok'); await gone('event'); await view('attendance'); set($('[data-f=from]'), new Date(Date.now() - 14 * 864e5).toLocaleDateString('sv')); await wait('rows', () => $$('#rows [data-row]').length > 30); };
+shots.sums = async () => { $('[data-tab=sums]').click(); await wait('sums', () => $$('#rows [data-row]').length === 8); };
+shots.shift = async () => { $('[data-tab=rules]').click(); (await wait('rules', () => $('[data-act=shift-edit]'))).click(); await dialog('shift'); };
+shots.visitors = async () => { await close('shift'); await view('visitors'); const list = await api('GET', 'visitors'); await api('POST', `visitors/${list[0].id}/arrive`); const day = new Date(Date.now() + 864e5).toLocaleDateString('sv'); for (const [name, company, purpose] of [[T('문가온', 'Gale Moon'), T('새길디자인', 'Newway Design'), T('시안 회의', 'Design review')], [T('배로운', 'Rowan Bae'), T('든든보험', 'Sturdy Insurance'), T('계약 상담', 'Contract')]]) await api('POST', 'visitors', { name, company, purpose, phone: '', card: '', host: list[0].host, grp: list[0].grp, starts: `${day} 10:00`, ends: `${day} 12:00` }); await wait('rows', () => $$('#rows [data-row]').length === 3 && /방문 중|Here/.test(text('#rows'))); };
+shots.visitor = async () => { act('new'); await dialog('visitor'); };
+shots.zones = async () => { await close('visitor'); await view('zones'); act('new'); (await wait('menu', () => $$('.menu button')[3])).click(); const d = await dialog('zone'); set($('[data-k=name]', d), T('승강기', 'Lift')); set($('[data-k=door]', d), $$('[data-k=door] option', d)[3].value); press('zone', 'ok'); await gone('zone'); await wait('four', () => $$('.zone').length === 4 && $('.folk [data-pin]')); };
+shots.zone = async () => { act('edit', $$('.zone')[0]); await dialog('zone'); };
+shots.fire = async () => { press('zone', 'cancel'); await gone('zone'); act('fire'); await wait('sure', () => $('.dialog footer .primary')); $('.dialog footer .primary').click(); await wait('burning', () => $('.zone.burning [data-act=safe]')); act('safe', $('.burning')); await sleep(500); quiet(); };
+shots.happen = async () => { act('off', $('.burning')); await wait('over', () => !$('.burning')); await view('devices'); act('happen'); await dialog('happen'); };
+shots.osdp = async () => { press('happen', 'ok'); await gone('happen'); act('virtual'); let d = await dialog('virtual'); set($('[data-k=name]', d), T('OSDP 컨트롤러', 'OSDP controller')); set($('[data-k=osdp]', d), '1'); $('.primary', d).click(); await gone('virtual'); const row = await wait('it is there', () => $$('.device').find((x) => /OSDP/.test(x.textContent) && !/오프라인|Offline/.test(x.textContent))); act('tap', row); d = await dialog('tap'); await wait('encrypted', () => /암호화 연결됨|encrypted/.test(text('[data-dialog=tap] .lines'))); set($('[data-k=pin]', d), '1002'); };
+shots.recordings = async () => { press('tap', 'ok'); await gone('tap'); const [cam] = await api('GET', 'cameras'); await api('PUT', `cameras/${cam.id}/record`, { record: 'event' }); await sleep(3500); await api('POST', 'tap', { sn, pin: '1001', door: 1 }); await wait('a film', async () => (await api('GET', 'recordings')).rows[0]?.frames > 10, 40000); location.hash = '#cameras?tab=films'; await wait('the list', () => $('#rows [data-row]')); };
+shots.player = async () => { $('#rows [data-row]').click(); const d = await dialog('player'); await wait('it plays', () => Number($('input', d).value) > 4); };
 shots.chat = async () => {
-  await view('monitor'); if ($('#chat').hidden) act('chat');
+  press('player', 'ok'); await gone('player'); await api('DELETE', `devices/${encodeURIComponent((await api('GET', 'devices')).find((x) => x.sn !== sn).sn)}`); await view('monitor'); if ($('#chat').hidden) act('chat');
   const ask = async (q) => { const n = $$('.answer:not(.wait)').length; set($('#chat textarea'), q); $('#chat form button').click(); await wait(q, () => $$('.answer:not(.wait)').length > n); };
   await ask(T('최근 14일간 문별 출입 횟수', 'Entries per door in the last 14 days')); await ask(T('개발팀 직원 목록', 'People of Development'));
 };
@@ -33,6 +45,7 @@ shots.look = async () => { act('chat'); await page('look'); };
 shots.accounts = async () => { for (const [name, role] of [['manager', 'admin'], ['reception', 'operator'], ['guard', 'viewer']]) await api('POST', 'operators', { name, password: 'Example-1', role }); await page('accounts', '#rows, [data-act=add]'); await wait('accounts', () => $$('[data-act=change]').length === 4); };
 shots.account = async () => { act('add'); const d = await dialog('account'); set($('[data-k=name]', d), 'guard2'); };
 shots.database = async () => { $('[data-dialog=account] [data-x]').click(); await sleep(300); $('[data-dialog=unsaved] [data-b=drop]')?.click(); await wait('closed', () => !$('.shade')); await page('database'); };
+shots.security = async () => { await page('security', '[data-k=on]'); set($('.page [data-k=on]'), true); act('save', $('.page')); await wait('made', () => $('.page code')); $('.page code').textContent = $('.page code').title = Array(32).fill('A1').join(':'); await sleep(200); quiet(); };
 shots.genetec = async () => { await page('genetec'); };
 shots.ai = async () => { await page('ai', '[data-k=kind]'); set($('[data-k=kind]'), 'local'); };
 shots.dark = async () => { await view('monitor'); await page('look'); $('[data-theme-id=dark]').click(); await view('monitor'); await wait('doors', () => $('.door')); };

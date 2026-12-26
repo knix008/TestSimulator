@@ -12,6 +12,18 @@
     "category": "Video",
     "shortDescription": "This computer's webcam as an ONVIF camera",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico"
+      }
+    },
+    "linux": {
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] },
+      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"] }
+    },
     "macOS": { "minimumSystemVersion": "11.0", "infoPlist": "Info.plist" }
   }
 }

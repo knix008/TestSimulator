@@ -2,15 +2,19 @@
 //! nothing itself. Cameras are programs or devices of their own, reached by ONVIF.
 pub mod api;
 pub mod assistant;
+mod attendance;
 pub mod cameras;
 pub mod db;
 pub mod demo;
 pub mod genetec;
+mod recording;
 pub use ::terminal::words as push;
 pub mod secret;
 pub mod terminal;
+mod visitors;
+mod virtuals;
+mod zones;
 
-use ::terminal::device::{Device, Keep};
 use db::Db;
 use net::http;
 use std::collections::{BTreeMap, HashMap};
@@ -47,9 +51,15 @@ pub struct Station {
     version: Mutex<u64>,
     wake: Condvar,
     pub(crate) tries: Mutex<HashMap<String, (u32, i64)>>,
-    pub(crate) virtuals: Mutex<HashMap<String, Arc<Device>>>,
+    pub(crate) virtuals: Mutex<HashMap<String, Arc<virtuals::Virtual>>>,
     pub(crate) terminals: Mutex<Option<http::Listener>>,
     pub(crate) taking: AtomicUsize,
+    /// Who was just let in and whose event has not come yet (by number), and which door that opens.
+    pub(crate) pending: Mutex<HashMap<String, i64>>,
+    pub(crate) opening: Mutex<HashMap<i64, i64>>,
+    pub(crate) recording: Mutex<recording::Recorders>,
+    /// Encryption of the terminals' port and of the API's.
+    pub(crate) secure: (net::tls::Shared, net::tls::Shared),
 }
 
 impl Station {
@@ -60,7 +70,8 @@ impl Station {
         let vault = secret::Vault::open(&folder.join("station.key")).map_err(|e| e.to_string())?;
         let databases = if databases.is_empty() { api::saved_databases(folder, &vault)? } else { databases };
         let db = Db::open(folder, databases)?;
-        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0) });
+        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0), pending: Mutex::default(), opening: Mutex::default(), recording: Mutex::default(), secure: Default::default() });
+        s.certificate_open()?;
         let fresh = s.work(|c| Ok(db::number(c, "SELECT count(*) FROM operators", ())?)).map_err(|e| e.1)? == 0;
         let hash = if fresh { secret::hash_password("admin") } else { String::new() };
         s.work(|c| {
@@ -69,7 +80,7 @@ impl Station {
                 let day = r#"[["00:00","23:59"]]"#;
                 c.execute("INSERT INTO schedules (id, name, days) VALUES (?1, 'always', ?2)", params![c.next("schedules")?, format!("[{}]", [day; 7].join(","))])?;
             }
-            for (k, v) in [("eventDays", "365"), ("photoDays", "30")] {
+            for (k, v) in [("eventDays", "365"), ("photoDays", "30"), ("visitorDays", "30"), ("recordDays", "14"), ("recordGb", "20")] {
                 if db::setting(c, k)?.is_empty() { self::set(c, k, v)? }
             }
             Ok(())
@@ -77,6 +88,9 @@ impl Station {
         s.every(Duration::from_secs(3600), |s| if let Err(Fail(_, e)) = s.tidy() { eprintln!("tidying: {e}") });
         s.every(Duration::from_millis(400), |s| db::follow_all(&s.db, &|| s.changed()));
         s.every(Duration::from_millis(1500), |s| s.genetec_send());
+        s.genetec_hear();
+        s.every(Duration::from_secs(20), |s| s.visitors_end());
+        s.every(Duration::from_secs(2), |s| s.recorders());
         Ok(s)
     }
     fn every(&self, pause: Duration, work: impl Fn(&Station) + Send + 'static) {
@@ -87,28 +101,19 @@ impl Station {
     /// Lets terminals in and starts the virtual ones. Answers the port.
     pub fn listen(&self, host: &str, port: u16) -> Result<u16, String> {
         let weak = self.me.clone();
-        let l = http::start(host, port, Arc::new(move |r| match weak.upgrade() {
+        let l = http::start_secure(host, port, Arc::new(move |r| match weak.upgrade() {
             Some(s) => s.terminal(&r),
             None => http::Response::text(500, "closing"),
-        }))
+        }), self.secure.0.clone())
         .map_err(|e| format!("port {port}: {e}"))?;
         let port = l.port;
         *self.terminals.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
-        for d in self.work(|c| Ok(db::rows(c, "SELECT sn, doors FROM devices WHERE simulated = 1", ())?)).map_err(|e| e.1)? {
-            self.start_virtual(d["sn"].as_str().unwrap_or(""), d["doors"].as_u64().unwrap_or(1) as u32);
-        }
+        self.start_virtuals().map_err(|e| e.1)?;
         Ok(port)
     }
     pub fn terminal_port(&self) -> Option<u16> {
         self.terminals.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.port)
     }
-    pub(crate) fn start_virtual(&self, sn: &str, doors: u32) {
-        let Some(port) = self.terminal_port() else { return };
-        let v = Device::new(sn, "Virtual terminal", Some(&format!("http://127.0.0.1:{port}")), doors, Keep::default());
-        if let Some(old) = self.virtuals.lock().unwrap_or_else(|e| e.into_inner()).insert(sn.into(), v.clone()) { old.end() }
-        v.run();
-    }
-
     /// All of `f` or nothing, in the database.
     pub(crate) fn work<T>(&self, f: impl Fn(&Db) -> Result<T, Fail>) -> Result<T, Fail> {
         self.db.lock().unwrap_or_else(|e| e.into_inner()).work(&f)
@@ -135,11 +140,13 @@ impl Station {
     /// Old events go; so do old pictures at doors, and the photos of people whose time ended that
     /// long ago. 0 days: that kind is kept for ever.
     pub fn tidy(&self) -> Result<(), Fail> {
+        self.tidy_recordings()?;
         self.work(|c| {
             let before = |k: &str| -> Result<Option<String>, Fail> { let n = db::setting(c, k)?.parse::<i64>().unwrap_or(0); Ok((n > 0).then(|| (chrono::Local::now() - chrono::Duration::days(n)).format("%Y-%m-%d").to_string())) };
             if let Some(day) = before("eventDays")? { c.execute("DELETE FROM events WHERE at < ?1", [day])?; }
             c.execute("DELETE FROM sessions WHERE expires < ?1", [now()])?;
             c.execute("DELETE FROM commands WHERE state IN ('done', 'failed') AND created < ?1", [now() - 7 * 86_400_000])?;
+            if let Some(day) = before("visitorDays")? { c.execute("DELETE FROM visitors WHERE state <> 'in' AND ends < ?1", [day])?; }
             let Some(day) = before("photoDays")? else { return Ok(()) };
             c.execute("UPDATE events SET picture = NULL WHERE picture IS NOT NULL AND at < ?1", [day.clone()])?;
             for u in db::rows(c, "SELECT id, pin FROM people WHERE photo IS NOT NULL AND ends <> '' AND ends < ?1", [day])? {
@@ -258,7 +265,8 @@ pub(crate) fn set(c: &Db, name: &str, value: &str) -> Result<(), Fail> {
 
 /// The API for the front ends: JSON in, JSON out.
 pub fn serve(station: Arc<Station>, host: &str, port: u16) -> std::io::Result<http::Listener> {
-    http::start(host, port, Arc::new(move |r| {
+    let secure = station.secure.1.clone();
+    http::start_secure(host, port, Arc::new(move |r| {
         let Some(p) = r.path.strip_prefix("api/") else { return http::Response::text(404, "This is the server of MyOfficeStation: it answers under /api/. Open the page with myofficestation-web.") };
         let body = if r.body.is_empty() { serde_json::Value::Null } else { serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null) };
         let token = r.header("authorization").strip_prefix("Bearer ").unwrap_or("");
@@ -267,7 +275,7 @@ pub fn serve(station: Arc<Station>, host: &str, port: u16) -> std::io::Result<ht
             Err(Fail(s, e)) => (s, serde_json::json!({ "error": e })),
         };
         http::Response::new(status, "application/json", v.to_string())
-    }))
+    }), secure)
 }
 
 #[cfg(test)]

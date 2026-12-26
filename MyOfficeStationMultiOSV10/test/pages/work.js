@@ -47,5 +47,47 @@ checks['an event keeps its picture'] = async () => {
   await wait('the picture', () => $$('.faces img', d).length >= 1); eq(layout(d), [], 'window'); press('event', 'ok');
 };
 checks['working days'] = async () => {
-  await view('events'); $('[data-days=true]').click(); await wait('days', () => $$('#rows [data-row]').length > 20); ok(/\d+:\d\d/.test($('#rows [data-row]').children[5].textContent), 'time between'); const name = $('#rows [data-row]').children[2].textContent; $('#rows [data-row]').click(); await wait('that day', () => $('[data-f=person]')?.value === name && $('[data-f=from]').value);
+  await view('attendance'); const from = new Date(Date.now() - 16 * 864e5).toLocaleDateString('sv'); set($('[data-f=from]'), from); await wait('days', () => $$('#rows [data-row]').length > 60 && $('#rows .badge')); await wait('hours', () => $$('#rows td.n').some((x) => /^8:\d\d$|^9:\d\d$/.test(x.textContent)));
+  $('[data-tab=sums]').click(); await wait('sums', () => $$('#rows [data-row]').length === 8 && /주간 근무/.test(text('#rows')));
+  act('leave'); let d = await dialog('leave'); set($('[data-k=pin]', d), '1001'); $('.primary', d).click(); await gone('leave');
+  act('stamp'); d = await dialog('stamp'); $('.primary', d).click(); await wait('the reason', () => /이유/.test(text('[data-dialog=stamp] .error, #notice'))); 
+  if ($('[data-dialog=stamp]')) { $('[data-dialog=stamp] [data-b]').click(); await gone('stamp'); }
+  $('[data-tab=rules]').click(); await wait('the rules', () => /주간 근무/.test(text('.halves')) && /연차/.test(text('.halves')));
+  act('shift-new'); d = await dialog('shift'); set($('[data-k=name]', d), '야간 근무'); set($('[data-k=usual]', d), false); act('break', d); press('shift', 'ok'); await gone('shift'); await wait('both', () => $$('.halves [data-act=shift-edit]').length === 2);
+};
+checks['who is inside, and a fire'] = async () => {
+  const [door] = await api('GET', 'doors'); await api('POST', 'tap', { sn: door.sn, pin: '1002', door: 1 });
+  await view('zones'); eq($$('.zone').length, 3, 'zones'); await wait('one more inside', () => /이도윤/.test(text('.folk')));
+  act('fire'); await dialog('confirm').catch(() => {}); $('.dialog footer .primary').click(); await wait('burning', () => $('.zone.burning') && $('#status .blaze'));
+  const left = () => Number(text('.burning .count b')); const n = left(); act('safe', $('.burning')); await wait('one safe', () => left() === n - 1);
+  await view('monitor'); await wait('the notice', () => $('.fires .blaze')); act('to-zones'); await wait('back', () => $('.burning')); act('off', $('.burning')); await wait('over', () => !$('.burning') && !$('#status .blaze'));
+};
+checks['a lift with floors'] = async () => {
+  await view('zones'); act('new'); (await wait('the kinds', () => $$('.menu button')[3])).click(); let d = await dialog('zone'); set($('[data-k=name]', d), '승강기'); set($('[data-k=door]', d), $$('[data-k=door] option', d)[3].value); press('zone', 'ok'); await gone('zone'); await wait('four', () => $$('.zone').length === 4);
+  await view('access'); await wait('groups', () => $('[data-act=group-new]')); act('group-new'); d = await dialog('group'); set($('[data-k=name]', d), '2층 사람들'); $$('[data-door]', d)[3].click(); $('[data-floor="2"]', d).click(); press('group', 'ok'); await gone('group'); await wait('the floor', () => /승강기2F/.test(text('#view')));
+  const g = (await api('GET', 'groups')).find((x) => x.name === '2층 사람들'); const p = (await api('GET', 'people')).find((x) => x.pin === '1005'); await api('PUT', `people/${p.id}`, { ...p, groups: [g.id] });
+  await view('devices'); await wait('settled', () => /보낼명령0/.test(text('.device .facts').replace(/\s/g, ''))); act('tap'); d = await dialog('tap'); set($('[data-k=pin]', d), '1005'); set($('[data-k=door]', d), '4'); ok(!$('[data-k=floor]', d).closest('.field').hidden, 'no floors to choose');
+  set($('[data-k=floor]', d), '2'); press('tap', 'try'); await wait('up', () => /출입 승인/.test(text('[data-dialog=tap] .result'))); set($('[data-k=floor]', d), '1'); press('tap', 'try'); await wait('not there', () => !/승인/.test(text('[data-dialog=tap] .result'))); press('tap', 'ok'); await gone('tap');
+};
+checks['a visitor comes and goes'] = async () => {
+  await view('visitors'); await wait('the one expected', () => $$('#rows [data-row]').length === 1); act('new'); let d = await dialog('visitor'); set($('[data-k=name]', d), '손님'); set($('[data-k=phone]', d), '010-0000-0000'); set($('[data-k=grp]', d), $$('[data-k=grp] option', d).find((o) => o.textContent === '전 직원').value); press('visitor', 'ok'); await gone('visitor');
+  const row = () => $$('#rows [data-row]').find((r) => /손님/.test(r.textContent)); await wait('the row', row); ok(!/010/.test(text('#rows')), 'a phone number in the list'); act('arrive', row()); await wait('here', () => /방문 중/.test(row().textContent)); ok(!$('.dialog'), 'a button opened the row');
+  const v = (await api('GET', 'visitors')).find((x) => x.name === '손님'); const [door] = await api('GET', 'doors'); await wait('at the terminal', async () => (await api('POST', 'tap', { sn: door.sn, pin: v.pin, door: 1 })).event === 0); act('leave', row()); await wait('gone', () => !row());
+};
+checks['something happens at a door'] = async () => {
+  await view('devices'); act('happen'); const d = await dialog('happen'); set($('[data-k=what]', d), 'duress'); press('happen', 'try'); await wait('done', () => $('.badge', d)); press('happen', 'ok'); await gone('happen'); await wait('the alarm', async () => (await api('GET', 'events?class=alarm&limit=5')).rows.length);
+  await view('events'); set($('[data-f=class]'), 'alarm'); await wait('it is listed', () => /협박/.test(text('#rows')));
+};
+checks['a controller with OSDP readers'] = async () => {
+  await view('devices'); act('virtual'); let d = await dialog('virtual'); set($('[data-k=name]', d), '컨트롤러'); set($('[data-k=osdp]', d), '1'); $('.primary', d).click(); await gone('virtual');
+  const row = () => $$('.device').find((x) => /컨트롤러/.test(x.textContent)); await wait('it is there', () => row() && !/오프라인/.test(row().textContent)); act('tap', row()); d = await dialog('tap'); await wait('encrypted', () => /암호화 연결됨/.test(text('[data-dialog=tap] .lines'))); eq(layout(d), [], 'window');
+  set($('[data-k=pin]', d), '1002'); press('tap', 'try'); await wait('an answer', () => $('[data-dialog=tap] .result').textContent); press('tap', 'ok'); await gone('tap');
+};
+checks['a recording around an event'] = async () => {
+  const [cam] = await api('GET', 'cameras'); await view('cameras'); set($('[data-record]'), 'event'); await wait('kept', async () => (await api('GET', 'cameras'))[0].record === 'event'); await sleep(3500);
+  const [door] = await api('GET', 'doors'); await api('POST', 'tap', { sn: door.sn, pin: '1001', door: 1 });
+  await wait('a film', async () => (await api('GET', `recordings?camera=${cam.id}`)).rows[0]?.frames > 5, 40000); $('[data-films=true]').click(); (await wait('the list', () => $('#rows [data-row]'))).click(); const d = await dialog('player'); await wait('it plays', () => $('img', d).naturalWidth && Number($('input', d).value) > 2); act('toggle', d); eq(layout(d), [], 'window'); press('player', 'ok'); await gone('player');
+};
+checks['the connection is encrypted'] = async () => {
+  location.hash = '#settings?page=security'; await wait('the page', () => $('.page[data-of=security] [data-k=on]')); set($('.page [data-k=on]'), true); act('save', $('.page')); await wait('a certificate', () => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(text('.page code'))); eq(layout(), [], 'layout'); ok((await api('GET', 'state')), 'the page still works');
 };

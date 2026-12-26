@@ -42,14 +42,18 @@ fn choice(parts: State<'_, Parts>) -> Choice {
     parts.choice.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 #[tauri::command]
-async fn choose_server(app: AppHandle, server: String) -> R<()> {
+async fn choose_server(app: AppHandle, server: String, certificate: Option<String>) -> R<()> {
     let server = server.trim().trim_end_matches('/').to_string();
     if !server.is_empty() && !server.starts_with("http://") && !server.starts_with("https://") {
         return Err("bad-address".into());
     }
+    let certificate = certificate.unwrap_or_default().trim().to_string();
+    if !certificate.is_empty() && !certificate.starts_with("-----BEGIN CERTIFICATE-----") {
+        return Err("bad-certificate".into());
+    }
     blocking(move || {
         let parts = app.state::<Parts>();
-        parts.keep(|c| c.server = server)?;
+        parts.keep(|c| (c.server, c.certificate) = (server, certificate))?;
         parts.start_server()
     })
     .await
@@ -85,10 +89,12 @@ async fn show_camera(app: AppHandle) -> R<()> {
 
 /// Writes a file where the user says; false: they changed their mind.
 #[tauri::command]
-async fn save_file(app: AppHandle, window: WebviewWindow, name: String, text: String) -> R<bool> {
+async fn save_file(app: AppHandle, window: WebviewWindow, name: String, text: String, bytes: Option<bool>) -> R<bool> {
+    // Films come as Base64.
+    let all = if bytes == Some(true) { base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &text).map_err(say)? } else { text.into_bytes() };
     let end = name.rsplit_once('.').map_or("", |x| x.1).to_string();
     let Some(p) = app.dialog().file().set_parent(&window).set_file_name(&name).add_filter(end.to_uppercase(), &[&end]).blocking_save_file() else { return Ok(false) };
-    std::fs::write(p.into_path().map_err(say)?, text).map_err(say)?;
+    std::fs::write(p.into_path().map_err(say)?, all).map_err(say)?;
     Ok(true)
 }
 

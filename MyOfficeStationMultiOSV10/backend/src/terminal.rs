@@ -83,7 +83,19 @@ impl Station {
         }
         match (r.method.as_str(), what) {
             ("GET", "cdata") if text(&d, "kind") == "att" => Ok(ok(push::attendance_options(sn, chrono::Local::now().offset().local_minus_utc() / 3600))),
-            ("GET", "cdata") => Ok(ok(push::registry_options(text(&d, "registry"), text(&d, "session")))),
+            ("GET", "cdata") => {
+                self.remind(c, sn)?;
+                Ok(ok(push::registry_options(text(&d, "registry"), text(&d, "session")) + if self.must_ask(c)? { "AutoServerMode=1\n" } else { "" }))
+            }
+            // May they? Somebody stands at the door and waits.
+            ("POST", "cdata") if r.q("AuthType") == "device" => {
+                let Some(f) = push::records(&body).into_iter().next() else { return fail(400, "who?") };
+                let g = |k: &str| f.get(k).map_or("", String::as_str);
+                let number = g("eventaddr").parse().unwrap_or(1).max(1);
+                let event = self.judge(c, sn, number, g("pin"), g("floor").parse().unwrap_or(0))?;
+                if event == 0 { if let Some(o) = db::row(c, "SELECT id FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])? { self.promise(o["id"].as_i64().unwrap_or(0), g("pin")) } }
+                Ok(ok(push::verdict(event)))
+            }
             (_, "registry") => {
                 // It has shown itself to speak the access control kind.
                 if text(&d, "kind") != "acc" {
@@ -247,7 +259,7 @@ impl Station {
             Some(u) if text(&u, "name") != name => self.note(c, sn, "person-refused", pin),
             Some(u) => { c.execute("UPDATE people SET consent = ?2 WHERE id = ?1 AND consent IS NULL", params![u["id"].as_i64(), crate::local_time()])?; there(c) }
             None => {
-                c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active, consent) VALUES (?1, ?2, ?3, '', '', '', '', 1, ?4)", params![c.next("people")?, pin, name, crate::local_time()])?;
+                c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active, consent, since) VALUES (?1, ?2, ?3, '', '', '', '', 1, ?4, ?5)", params![c.next("people")?, pin, name, crate::local_time(), &crate::local_time()[..10]])?;
                 there(c)?;
                 self.changed();
                 self.note(c, sn, "person-from-terminal", pin)
@@ -281,7 +293,7 @@ impl Station {
         }
         let (sn, code) = (text(d, "sn"), g("event").parse::<i64>().unwrap_or(-1));
         let number = g("eventaddr").parse::<i64>().unwrap_or(1).max(1);
-        let place = db::row(c, "SELECT name, camera FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])?.unwrap_or(Value::Null);
+        let place = db::row(c, "SELECT id, name, camera FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])?.unwrap_or(Value::Null);
         let door = text(&place, "name");
         let pin: String = push::safe(g("pin")).chars().take(32).collect();
         let pin = if pin == "0" { String::new() } else { pin };
@@ -291,9 +303,11 @@ impl Station {
             return Ok(());
         }
         let (id, class) = (c.next("events")?, push::class(code));
-        c.execute("INSERT INTO events (id, at, sn, device, door, pin, name, event, class, method, direction, idx) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-            params![id, time, sn, text(d, "name"), door, pin, name, code, class, push::method(g("verifytype")).join(","), g("inoutstatus").parse::<i64>().unwrap_or(0), g("index")])?;
-        if class != "info" { if let Some(camera) = place["camera"].as_i64().filter(|i| *i > 0) { self.take_picture(id, camera) } }
+        c.execute("INSERT INTO events (id, at, sn, device, door, pin, name, event, class, method, direction, idx, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![id, time, sn, text(d, "name"), door, &pin, &name, code, class, push::method(g("verifytype")).join(","), g("inoutstatus").parse::<i64>().unwrap_or(0), g("index"), self.floor_name(c, &place, g("floor"))?])?;
+        if class != "info" { if let Some(camera) = place["camera"].as_i64().filter(|i| *i > 0) { self.take_picture(id, camera); self.record_event(camera, id) } }
+        if class == "granted" && !pin.is_empty() && place.is_object() { self.passed(c, &place, &pin, &name, time)? }
+        if code == 221 { self.input(c, sn, number)? }
         self.changed();
         Ok(())
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Linux installers -> .deb / .rpm / .AppImage (here and in release/). Run on Linux.
+# Both programs, each with an installer of its own (build-main-linux.sh and build-camera-linux.sh make one) -> .deb / .rpm / .AppImage (here and in release/). Run on Linux.
 # Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 set -e
 cd "$(dirname "$0")"

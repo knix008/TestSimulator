@@ -2,7 +2,7 @@
 //! encrypted in terminal.dat; the key is beside it in terminal.key.
 use camera::settings::Settings;
 use camera::source::Source;
-use face::reader::{of_photo, Reader};
+use face::reader::{of_photo, Care, Reader};
 use net::vault::Vault;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -38,11 +38,11 @@ impl Gate {
             })
         };
         let eyes = engine.clone();
-        let device = Device::new(&s.sn, "MyOfficeStation Face", s.join.then_some(s.server.as_str()), 1, Keep { memory, save: Some(save), read: Some(Box::new(move |j| of_photo(&eyes, j))) });
+        let device = Device::new(&s.sn, "MyOfficeStation Face", s.join.then_some(s.server.as_str()), 1, Keep { memory, save: Some(save), read: Some(Box::new(move |j| of_photo(&eyes, j))), trust: if s.certificate.is_empty() { net::client::Trust::System } else { net::client::Trust::Only(s.certificate.clone()) } });
         let source = Source::new(&s.source, s.size());
         let recent = Arc::new(Mutex::new(VecDeque::new()));
         let (eye, list) = (source.clone(), recent.clone());
-        let reader = Reader::start(engine, device.clone(), if s.strict { STRICT } else { LEVEL }, Box::new(move |n| eye.next(n)), Box::new(move |k, v| {
+        let reader = Reader::start(engine, device.clone(), Care { level: if s.strict { STRICT } else { LEVEL }, alive: s.liveness }, Box::new(move |n| eye.next(n)), Box::new(move |k, v| {
             if k == "visit" { let mut l = list.lock().unwrap_or_else(|e| e.into_inner()); l.push_front(v.clone()); l.truncate(30); }
             tell(k, v);
         }));

@@ -72,8 +72,9 @@ const lockedSide = () => `<section class="card center">${icon('face')}<h2>${L('�
 const gateSide = (s) => `${modes(s)}<section class="card"><h2>${icon('people')}${L('등록된 사람', 'People')}<span class="link"></span></h2>${button('register', 'plus', L('얼굴 등록', 'Register a face'), { cls: 'primary' })}<div class="folk"></div></section>
   <section class="card"><h2>${icon('link')}${L('서버 연결', 'Server')}</h2>${tick('join', s.join, L('MyOfficeStation 서버의 단말기로 쓰기', 'Work as a terminal of a MyOfficeStation server'))}
     ${line(L('서버 주소', 'Address'), `<input data-set="server" value="${esc(s.server)}" maxlength="200" spellcheck="false" ${s.join ? '' : 'disabled'}>`)}${line(L('일련번호', 'Serial no.'), copy('sn', s.sn))}
+    ${s.join && s.server.startsWith('https:') ? button('certificate', 'certificate', s.certificate ? L('서버 인증서 바꾸기', 'Change the server’s certificate') : L('서버 인증서 넣기', 'Enter the server’s certificate')) : ''}
     <p class="hint">${s.join ? L('서버의 단말기 화면에서 이 일련번호를 승인하세요. 그 뒤로는 서버가 준 출입 권한을 따릅니다.', 'Approve this serial number under Terminals at the server. From then on the server’s access rights count.') : L('서버 없이, 여기에 등록한 사람을 모두 들여보냅니다.', 'Without a server everybody registered here is let in.')}</p></section>
-  <section class="card"><h2>${icon('face')}${L('인식', 'Recognition')}${refresh()}</h2>${webcam(s)}${tick('strict', s.strict, L('더 엄격하게 비교', 'Compare more strictly'))}</section>
+  <section class="card"><h2>${icon('face')}${L('인식', 'Recognition')}${refresh()}</h2>${webcam(s)}${tick('strict', s.strict, L('더 엄격하게 비교', 'Compare more strictly'))}${tick('liveness', s.liveness, L('고개를 돌려 본인인지 확인 (사진 막기)', 'Ask for a turn of the head (stops photos)'))}${s.liveness ? `<p class="hint">${L('화면에 나오는 쪽으로 두 번 고개를 돌려야 문이 열립니다. 인쇄한 사진은 막지만, 본인의 동영상이나 정교한 가면까지 막지는 못합니다.', 'The door opens after two turns of the head to the side shown. It stops printed photos, but not every film of the person or a good mask.')}</p>` : ''}</section>
   <section class="card"><h2>${icon('events')}${L('최근 출입', 'Latest visits')}</h2><div class="visits"></div></section>
   <div class="foot">${button('gate-password', 'key', L('비밀번호 바꾸기', 'Change password'))}${button('lock', 'shield', L('메뉴 잠그기', 'Lock the menu'))}</div>`;
 
@@ -105,6 +106,7 @@ function chin() {
   if (!isGate()) { at.innerHTML = `<i class="lamp ${shown ? 'on' : ''}"></i><b>MyOfficeStation</b>`; return; }
   const now = new Date(); const hint = HINTS()[seen?.hint];
   const [kind, glyph, big, small] = task ? ['busy', 'face', L(`${task.name}의 얼굴을 등록하는 중`, `Registering ${task.name}`), hint ?? (seen?.faces ? L('그대로 계세요', 'Hold still') : L('화면을 보세요', 'Look at the screen'))]
+    : seen?.ask ? ['busy', 'face', { left: L('고개를 왼쪽으로 돌리세요', 'Turn your head to the left'), right: L('고개를 오른쪽으로 돌리세요', 'Turn your head to the right'), ahead: L('다시 정면을 보세요', 'Look straight ahead again') }[seen.ask], L('본인인지 확인하는 중', 'Making sure it is you')]
     : visit ? [visit.event === 0 ? 'yes' : 'no', visit.event === 0 ? 'check' : 'close', visit.event === 0 ? L(`${visit.name}님, 어서 오세요`, `Welcome, ${visit.name}`) : (visit.name ?? eventName(visit.event)), visit.name || visit.event !== 27 ? eventName(visit.event) : L('관리자에게 등록을 요청하세요', 'Ask an administrator to register you')]
       : ['', 'face', L('카메라를 봐 주세요', 'Please look at the camera'), hint ?? (state.gate && !state.gate.faces ? L('아직 등록된 얼굴이 없습니다', 'No faces are registered yet') : L('얼굴로 문을 엽니다', 'Your face opens the door'))];
   const html = `<span class="round">${icon(glyph)}</span><div><b>${esc(big)}</b><small>${esc(small)}</small></div><time>${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}</time>${task ? `<progress max="1" value="${task.step}"></progress>` : ''}`;
@@ -207,6 +209,12 @@ const ACTS = {
     press: async (b, box) => { if (b !== 'ok') return true; try { state = await invoke('unlock', { password: $('[data-k=password]', box).value }); side(); update(); return true; } catch (e) { say(trouble(e), true); return false; } },
   }),
   lock: async () => { task = null; state = await invoke('lock_menu'); side(); update(); chin(); },
+  certificate: () => dialog({
+    id: 'certificate', icon: 'certificate', title: L('서버 인증서', 'The server’s certificate'), width: 520,
+    body: `<p class="note">${icon('info')}<span>${L('서버가 스스로 만든 인증서를 쓸 때만 필요합니다. 서버의 설정 › 보안 연결에서 내보낸 파일의 내용을 붙여 넣으세요. 그 서버만 믿습니다.', 'Needed only when the server made its own certificate. Paste the file exported under Settings › Encryption at the server; then only that server is trusted.')}</span></p><textarea data-k="certificate" rows="7" spellcheck="false" aria-label="${L('인증서', 'Certificate')}" placeholder="-----BEGIN CERTIFICATE-----">${esc(state.settings.certificate)}</textarea>`,
+    buttons: [['cancel', 'close', L('취소', 'Cancel')], ['ok', 'save', L('저장', 'Save'), true]],
+    press: async (b, box) => b !== 'ok' || change({ certificate: $('[data-k=certificate]', box).value.trim() }),
+  }),
   'gate-password': () => account(),
   'win-min': () => windowDo('min'), 'win-max': () => windowDo('max'), 'win-close': () => windowDo('close'),
 };

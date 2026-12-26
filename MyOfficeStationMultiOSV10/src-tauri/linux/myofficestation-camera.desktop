@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=MyOfficeStation Camera
-Comment=This computer's webcam as an ONVIF camera
-Exec=MyOfficeStationCamera
-Icon=myofficestation-camera
-Categories=AudioVideo;Video;
-Terminal=false

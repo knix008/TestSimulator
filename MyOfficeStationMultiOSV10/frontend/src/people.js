@@ -1,14 +1,14 @@
 // People: who may come in, by which card, face or number.
 import { L, problem } from './i18n.js';
 import { icon } from './icons.js';
-import { $, button, confirm, dialog, esc, pickFile, say } from './ui.js';
+import { $, button, confirm, dialog, esc, form, pickFile, say } from './ui.js';
 import { del, get, may, post, put } from './api.js';
 import { badge, csv, empty, head, jpeg, readCsv, rowsDo, saveFile, table, today } from './kit.js';
 
-let host; let app; let all = []; let groups = []; let f = {};
+let host; let app; let all = []; let groups = []; let shifts = []; let f = {};
 export async function draw(h, a) {
   host = h; app = a; f = { ...a.filters };
-  [all, groups] = await Promise.all([get('people'), get('groups')]);
+  [all, groups, { shifts }] = await Promise.all([get('people'), get('groups'), get('shifts')]);
   if (!host.isConnected) return;
   const deps = [...new Set(all.map((p) => p.department).filter(Boolean))].sort();
   const edit = may('operator');
@@ -89,8 +89,8 @@ async function editPerson(p) {
   const t = (k, label, type = 'text', more = '') => `<label class="field"><span>${label}</span><input type="${type}" data-k="${k}" value="${esc(u[k])}" ${more}></label>`;
   const r = await dialog({
     id: 'person', icon: 'person', title: p ? u.name : L('새 사용자', 'New person'), width: 720,
-    body: `<div class="person"><div>${t('name', L('이름', 'Name'), 'text', 'maxlength="80" autofocus')}${t('pin', L('번호', 'Number'), 'text', 'inputmode="numeric" maxlength="9"')}${t('department', L('부서', 'Department'), 'text', 'maxlength="80" list="deps"')}<datalist id="deps">${[...new Set(all.map((x) => x.department))].filter(Boolean).map((d) => `<option value="${esc(d)}">`).join('')}</datalist>${t('card', L('카드 번호', 'Card number'), 'text', 'inputmode="numeric" maxlength="20"')}
-      <label class="field"><span>${L('단말기 비밀번호', 'Terminal password')}</span><input type="password" data-k="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="${p?.hasPassword ? L('그대로 두기', 'Keep as it is') : L('숫자 4~6자리', '4 to 6 digits')}"></label>${t('starts', L('시작일', 'From'), 'date')}${t('ends', L('종료일', 'Until'), 'date')}
+    body: `<div class="person"><div>${t('name', L('이름', 'Name'), 'text', 'maxlength="80" autofocus')}${t('pin', L('번호', 'Number'), 'text', 'inputmode="numeric" maxlength="9"')}${t('department', L('부서', 'Department'), 'text', 'maxlength="80" list="deps"')}<datalist id="deps">${[...new Set(all.map((x) => x.department))].filter(Boolean).map((d) => `<option value="${esc(d)}">`).join('')}</datalist>${t('card', L('카드 번호', 'Card number'), 'text', 'inputmode="numeric" maxlength="20"')}<div class="field"><span></span>${button('wiegand', 'card', L('카드에 적힌 번호로', 'From the printed numbers'))}</div>
+      <label class="field"><span>${L('단말기 비밀번호', 'Terminal password')}</span><input type="password" data-k="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="${p?.hasPassword ? L('그대로 두기', 'Keep as it is') : L('숫자 4~6자리', '4 to 6 digits')}"></label><label class="field" ${shifts.length ? '' : 'hidden'}><span>${L('근무제', 'Shift')}</span><select data-k="shift"><option value="0">${L('기본', 'The usual one')}</option>${shifts.map((x) => `<option value="${x.id}" ${x.id === u.shift ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${t('starts', L('시작일', 'From'), 'date')}${t('ends', L('종료일', 'Until'), 'date')}
       <label class="tick"><input type="checkbox" data-k="active" ${u.active ? 'checked' : ''}><span>${L('출입 허용', 'May come in')}</span></label></div>
       <div><div class="photo"></div><label class="tick"><input type="checkbox" data-k="consent" ${u.consent ? 'checked' : ''}><span>${L('본인이 얼굴 사진 사용에 동의함', 'The person consents to the use of the photo')}</span></label><div class="pair">${button('file', 'open', L('파일', 'File'))}${button('shoot', 'render', L('찍기', 'Take'))}${button('nophoto', 'trash', L('사진 지우기', 'Remove'))}</div>
       <h3>${L('출입 그룹', 'Access groups')}</h3><div class="ticks">${groups.map((g) => `<label class="tick"><input type="checkbox" data-g="${g.id}" ${u.groups.includes(g.id) ? 'checked' : ''}><span>${esc(g.name)}</span></label>`).join('') || `<small>${L('아직 없습니다. ‘출입 권한’에서 만드세요.', 'None yet: make one under Access.')}</small>`}</div></div></div><p class="error" role="alert"></p>`,
@@ -105,6 +105,10 @@ async function editPerson(p) {
           if (b === 'file') { const file = await pickFile('image/*', 'url'); if (file) { try { photo = await small(file.url); } finally { URL.revokeObjectURL(file.url); } } }
           if (b === 'shoot') photo = (await shoot()) ?? photo;
           if (b === 'nophoto') photo = '';
+          if (b === 'wiegand') {
+            const v = await form({ id: 'wiegand', icon: 'card', title: L('카드에 적힌 번호로', 'From the printed numbers'), note: L('26비트 Wiegand 카드에는 시설 번호와 카드 번호가 따로 적혀 있습니다(예: 123,45678). 리더가 읽는 번호로 바꿔 줍니다.', 'Cards of 26 bits show a facility code and a card number (123,45678, say). This makes the number that readers read.'), fields: [{ k: 'facility', label: L('시설 번호', 'Facility code'), type: 'number', min: 0, max: 255 }, { k: 'number', label: L('카드 번호', 'Card number'), type: 'number', min: 0, max: 65535 }] });
+            if (v && v.facility >= 0 && v.facility < 256 && v.number > 0 && v.number < 65536) $('[data-k=card]', box).value = v.facility * 65536 + v.number; else if (v) throw new Error('card-parts');
+          }
           if (b) { box.edited = true; face(); }
         } catch (x) { say(problem(x), true); }
       });
@@ -116,6 +120,7 @@ async function editPerson(p) {
         if (b === 'delete') { await del(`people/${p.id}`); return true; }
         const v = Object.fromEntries([...box.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.type === 'checkbox' ? i.checked : i.value]));
         if (!v.password) delete v.password;
+        v.shift = Number(v.shift);
         v.groups = [...box.querySelectorAll('[data-g]:checked')].map((i) => Number(i.dataset.g));
         if (photo !== undefined) v.photo = photo;
         if (p) await put(`people/${p.id}`, v); else await post('people', v);

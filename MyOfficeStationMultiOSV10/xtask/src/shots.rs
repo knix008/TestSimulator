@@ -47,7 +47,7 @@ fn camera_window() -> Result<()> {
 
 fn language(lang: &str, only: &[String]) -> Result<()> {
     let station = serve::Station::start()?;
-    let (_browser, mut p) = cdp::Browser::launch(1280, 800)?;
+    let (_browser, mut p) = cdp::Browser::launch_in(lang, 1280, 800)?;
     let common = std::fs::read_to_string(util::root().join("test/pages/common.js"))?;
     let code = std::fs::read_to_string(util::root().join("xtask/src/shots.js"))?;
     p.goto_app(&station.url)?;

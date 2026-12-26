@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# macOS installer -> .dmg (here and in release/). Run on a Mac.
+# Both programs, each with an installer of its own (build-main-mac.sh and build-camera-mac.sh make one) -> .dmg (here and in release/). Run on a Mac.
 # Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 set -e
 cd "$(dirname "$0")"

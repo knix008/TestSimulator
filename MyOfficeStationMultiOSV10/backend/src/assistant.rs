@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Duration;
 
-const VIEWS: [&str; 8] = ["monitor", "people", "access", "devices", "cameras", "events", "settings", "help"];
+const VIEWS: [&str; 11] = ["monitor", "people", "visitors", "access", "zones", "devices", "cameras", "events", "attendance", "settings", "help"];
 const FILTERS: [&str; 10] = ["text", "person", "department", "door", "class", "from", "to", "hourFrom", "hourTo", "picture"];
 const BY: [&str; 6] = ["none", "person", "door", "day", "hour", "class"];
 
@@ -50,6 +50,9 @@ pub fn rules(q: &str, w: &Words) -> Value {
     let by = if has(&["문별", "출입문별", "per door", "by door", "어느 문", "which door"]) { "door" } else if has(&["사람별", "누가 가장", "누가 제일", "per person", "by person", "who "]) { "person" } else if has(&["날짜별", "일별", "per day", "by day"]) { "day" } else if has(&["시간대", "시간별", "per hour", "by hour", "busiest"]) { "hour" } else if has(&["종류별", "by kind"]) { "class" } else { "none" };
     let about = by != "none" || ["class", "from", "hourFrom", "hourTo", "door", "person", "picture"].iter().any(|k| !f[*k].is_null());
     let view = if has(&["도움말", "사용법", "how do i", "help"]) { "help" }
+        else if has(&["방문", "손님", "visit", "guest"]) { "visitors" }
+        else if has(&["안에 있는", "안에 누가", "재실", "구역", "인터록", "엘리베이터", "화재", "대피", "inside", "zone", "interlock", "lift", "elevator", "fire", "evacuat"]) { "zones" }
+        else if has(&["지각", "조퇴", "결근", "근태", "근무", "연장", "휴가", "야근", "late", "overtime", "working time", "working hours", "absent", "attendance"]) { "attendance" }
         else if has(&["카메라", "영상", "camera", "video"]) && f["class"].is_null() { "cameras" }
         else if has(&["단말", "장비", "기기", "terminal", "device"]) { "devices" }
         else if has(&["그룹", "권한", "일정", "group", "schedule", "permission"]) { "access" }
@@ -104,7 +107,7 @@ impl Station {
 
     fn ask_ai(&self, ai: &Value, key: &str, q: &str, before: &Value, w: &Words) -> Result<Value, String> {
         let g = |k: &str| ai[k].as_str().unwrap_or("");
-        let system = format!("You turn questions about a building's access control system into one search plan. Today is {} ({}). Views: monitor (doors now), people, access (groups and schedules), devices (terminals), cameras, events (the history of entries), settings, help. Use view \"events\" for anything about who went where or when, with filters; use \"by\" to count events per person, door, day, hour or class. Dates are YYYY-MM-DD, times HH:MM, unused texts are empty. \"say\" is one short sentence in the language of the question that says what is being shown; never state results, you do not know them. Doors: {}. Departments: {}. If a question continues the one before, keep its filters.",
+        let system = format!("You turn questions about a building's access control system into one search plan. Today is {} ({}). Views: monitor (doors now), people, access (groups and schedules), devices (terminals), cameras, visitors, zones (areas and who is inside now, interlocks, fire alarm and muster list, lifts), attendance (working time: late, absent, overtime, leave; use from and to), events (the history of entries), settings, help. Use view \"events\" for anything about who went where or when, with filters; use \"by\" to count events per person, door, day, hour or class. Dates are YYYY-MM-DD, times HH:MM, unused texts are empty. \"say\" is one short sentence in the language of the question that says what is being shown; never state results, you do not know them. Doors: {}. Departments: {}. If a question continues the one before, keep its filters.",
             day(0), chrono::Local::now().format("%A"), w.doors.join("; "), w.departments.join("; "));
         let ask = if before.is_object() { format!("Previous plan: {before}\nQuestion: {q}") } else { q.to_string() };
         let wait = Duration::from_secs(90);
@@ -136,7 +139,7 @@ impl Station {
         if q.is_empty() { return fail(400, "question") }
         let (w, ai, key) = self.work(|c| {
             let names = |sql: &str| -> Result<Vec<String>, Fail> { Ok(db::rows(c, sql, ())?.iter().filter_map(|r| r["name"].as_str().map(String::from)).filter(|n| !n.is_empty()).collect()) };
-            Ok((Words { doors: names("SELECT name FROM doors")?, departments: names("SELECT DISTINCT department AS name FROM people")?, people: names("SELECT name FROM people")? }, self.ai_settings(c)?, self.sealed(c, "aiKey")?))
+            Ok((Words { doors: names("SELECT name FROM doors")?, departments: names("SELECT DISTINCT department AS name FROM people WHERE visitor IS NULL")?, people: names("SELECT name FROM people WHERE visitor IS NULL")? }, self.ai_settings(c)?, self.sealed(c, "aiKey")?))
         })?;
         let (mut source, mut problem) = ("rules", String::new());
         let plan = if ai["kind"] == "none" { rules(&q, &w) } else {
@@ -162,9 +165,11 @@ fn found(c: &Db, plan: &Value) -> Result<Value, Fail> {
         "people" => {
             let like = |k: &str| format!("%{}%", f.get(k).map_or("", String::as_str));
             let p = params![like("person"), like("department"), like("text")];
-            let w = "name LIKE ?1 AND department LIKE ?2 AND (name LIKE ?3 OR pin LIKE ?3 OR card LIKE ?3)";
+            let w = "visitor IS NULL AND name LIKE ?1 AND department LIKE ?2 AND (name LIKE ?3 OR pin LIKE ?3 OR card LIKE ?3)";
             Ok(json!({ "total": db::number(c, &format!("SELECT count(*) FROM people WHERE {w}"), p.clone())?, "rows": db::rows(c, &format!("SELECT id, pin, name, department, active FROM people WHERE {w} ORDER BY name LIMIT 8"), p)? }))
         }
+        "visitors" => Ok(json!({ "total": db::number(c, "SELECT count(*) FROM visitors", ())?, "here": db::number(c, "SELECT count(*) FROM visitors WHERE state = 'in'", ())? })),
+        "zones" => Ok(json!({ "total": db::number(c, "SELECT count(*) FROM zones", ())?, "inside": db::number(c, "SELECT count(DISTINCT pin) FROM presence WHERE inside = 1", ())? })),
         "devices" => Ok(json!({ "total": db::number(c, "SELECT count(*) FROM devices", ())?, "offline": db::number(c, "SELECT count(*) FROM devices WHERE seen < ?1", [crate::now() - crate::OFFLINE_AFTER])? })),
         "cameras" => Ok(json!({ "total": db::number(c, "SELECT count(*) FROM cameras", ())? })),
         _ => Ok(json!({})),
@@ -185,6 +190,7 @@ mod tests {
         assert_eq!(rules("김하늘 오늘 들어온 시간", &w())["filters"]["person"], "김하늘");
         assert_eq!(rules("denied entries at the server room today", &w())["filters"]["door"], "Server room");
         assert_eq!(rules("카메라 보여줘", &w())["view"], "cameras");
+        assert_eq!(["지금 안에 있는 사람", "이번 달 지각한 사람", "오늘 온 방문자", "who is inside now"].map(|q| rules(q, &w())["view"].as_str().unwrap().to_string()), ["zones", "attendance", "visitors", "zones"]);
     }
     #[test]
     fn plans_are_checked() {

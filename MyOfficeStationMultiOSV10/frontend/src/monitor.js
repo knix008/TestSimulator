@@ -8,12 +8,12 @@ import { badge, empty, eventColumns, head, jpeg, rowsDo, showEvent, table } from
 
 let host; let app; let fresh = new Set();
 /** The state of a door in one word and one colour. */
-export const doorState = (d) => (!d.online ? ['info', L('단말기 끊김', 'Offline')] : d.alarm ? ['alarm', L('경보', 'Alarm')] : d.sensor === 2 ? ['denied', L('열림', 'Open')] : d.sensor === 1 ? ['granted', L('닫힘', 'Closed')] : ['granted', L('정상', 'Normal')]);
+export const doorState = (d) => (!d.online ? ['info', L('단말기 끊김', 'Offline')] : d.alarm ? ['alarm', L('경보', 'Alarm')] : d.held ? ['alarm', L('비상 개방', 'Held open')] : d.sensor === 2 ? ['denied', L('열림', 'Open')] : d.sensor === 1 ? ['granted', L('닫힘', 'Closed')] : ['granted', L('정상', 'Normal')]);
 
 export function draw(h, a) {
   host = h; app = a; fresh = new Set();
   if (!S.live) { host.innerHTML = empty('sync', L('불러오는 중…', 'Loading…')); return; }
-  host.innerHTML = `${head(L('모니터', 'Monitor'))}<section class="tiles"></section><div class="monitor-body"><section class="doors"></section><section class="log card"><h2>${icon('events')}${L('실시간 기록', 'Live events')}</h2><div class="scroll"></div></section></div>`;
+  host.innerHTML = `${head(L('모니터', 'Monitor'))}<section class="fires"></section><section class="tiles"></section><div class="monitor-body"><section class="doors"></section><section class="log card"><h2>${icon('events')}${L('실시간 기록', 'Live events')}</h2><div class="scroll"></div></section></div>`;
   rowsDo($('.log', host), (id) => showEvent(S.events.find((e) => String(e.id) === id), app.go));
   host.addEventListener('click', act);
   fill();
@@ -24,11 +24,12 @@ export function live(f) {
   fill();
 }
 function fill() {
-  const { today, devices, doors, people } = S.live;
+  const { today, devices, doors, people, fires, visitors } = S.live;
+  $('.fires', host).innerHTML = fires.map((z) => `<p class="${z.state === 'fire' ? 'blaze' : 'drill'}">${icon('fire')}<b>${esc(z.name)}</b><span>${z.state === 'fire' ? L('화재 경보: 문을 열어 두고 있습니다.', 'Fire alarm: doors are kept open.') : L('대피 훈련 중', 'Drill')}</span><i class="grow"></i>${button('to-zones', 'people', L('대피 명단', 'List of people'))}</p>`).join('');
   const on = devices.filter((d) => d.approved);
   const wait = devices.filter((d) => !d.approved).length;
   const tile = (glyph, n, text, to, cls = '') => `<button type="button" class="tile ${cls}" data-to="${to}">${icon(glyph)}<b>${n}</b><span>${text}</span></button>`;
-  $('.tiles', host).innerHTML = tile('check', today.granted, L('오늘 승인', 'Granted today'), 'granted') + tile('close', today.denied, L('오늘 거부', 'Denied today'), 'denied') + tile('bell', today.alarm, L('오늘 경보', 'Alarms today'), 'alarm', today.alarm ? 'warn' : '') + tile('terminal', `${on.filter((d) => d.online).length}/${on.length}`, wait ? L(`단말기 · 승인 대기 ${wait}`, `Terminals · ${wait} waiting`) : L('연결된 단말기', 'Terminals online'), 'devices', wait ? 'warn' : '') + tile('people', people, L('사용자', 'People'), 'people');
+  $('.tiles', host).innerHTML = tile('check', today.granted, L('오늘 승인', 'Granted today'), 'granted') + tile('close', today.denied, L('오늘 거부', 'Denied today'), 'denied') + tile('bell', today.alarm, L('오늘 경보', 'Alarms today'), 'alarm', today.alarm ? 'warn' : '') + tile('terminal', `${on.filter((d) => d.online).length}/${on.length}`, wait ? L(`단말기 · 승인 대기 ${wait}`, `Terminals · ${wait} waiting`) : L('연결된 단말기', 'Terminals online'), 'devices', wait ? 'warn' : '') + tile('people', people, visitors ? L(`사용자 · 방문 중 ${visitors}`, `People · ${visitors} visiting`) : L('사용자', 'People'), 'people');
   $('.doors', host).innerHTML = doors.length ? doors.map((d) => { const [c, t] = doorState(d); return `<article class="card door ${c}" data-door="${d.id}"><header>${icon(d.sensor === 2 ? 'dooropen' : 'door')}<h3 title="${esc(d.name)}">${esc(d.name)}</h3>${badge(c, t)}</header><small>${esc(d.device)} · ${L(`문 ${d.number}`, `door ${d.number}`)}</small><footer>${may('operator') ? button('open', 'dooropen', L('열기', 'Open'), { off: !d.online }) : ''}${d.alarm && may('operator') ? button('quiet', 'mute', L('경보 끄기', 'Silence')) : ''}${d.camera ? button('look', 'camera', L('카메라 보기', 'Look'), { text: false }) : ''}${may('admin') ? button('door-edit', 'pen', L('문 설정', 'Door settings'), { text: false }) : ''}</footer></article>`; }).join('') : empty('door', L('아직 출입문이 없습니다. 단말기를 연결하거나 예제를 넣어 보세요.', 'No doors yet: connect a terminal, or add the examples.'), may('admin') ? `<div class="pair">${button('to-devices', 'terminal', L('단말기로', 'To the terminals'))}${button('demo', 'plus', L('예제 데이터 넣기', 'Add examples'))}</div>` : '');
   $('.log .scroll', host).innerHTML = S.events.length ? table(eventColumns().map((c, i) => (i ? c : { ...c, cell: (e) => esc(e.at.slice(5)) })), S.events.slice(0, 100)) : empty('events', L('아직 기록이 없습니다.', 'Nothing has happened yet.'));
   for (const r of host.querySelectorAll('.log [data-row]')) if (fresh.has(Number(r.dataset.row))) r.classList.add('new');
@@ -43,6 +44,7 @@ async function act(e) {
     if (b.dataset.act === 'quiet') await post(`doors/${d.id}/quiet`);
     if (b.dataset.act === 'look') look(d.camera, d.name);
     if (b.dataset.act === 'door-edit') await edit(d);
+    if (b.dataset.act === 'to-zones') app.go('zones');
     if (b.dataset.act === 'to-devices') app.go('devices');
     if (b.dataset.act === 'demo') await demo();
   } catch (x) { say(problem(x), true); }

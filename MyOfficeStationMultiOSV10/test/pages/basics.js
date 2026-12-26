@@ -13,7 +13,7 @@ checks['examples fill the monitor'] = async () => {
 };
 checks['all views open in both languages'] = async () => {
   for (const l of [0, 1]) {
-    for (const v of ['people', 'access', 'devices', 'cameras', 'events', 'settings', 'help', 'monitor']) { await view(v); await sleep(120); ok(!$('#view > .empty [data-act=again]'), `${v} failed: ${text('#view')}`); if (l === 1) { const k = $$('#nav button, #view h1, #view .btn').filter((e) => /[가-힣]/.test(e.textContent) && !e.dataset.lang); eq(k.map((e) => e.textContent), [], `Korean left in ${v}`); } }
+    for (const v of ['people', 'visitors', 'access', 'zones', 'devices', 'cameras', 'events', 'attendance', 'settings', 'help', 'monitor']) { await view(v); await sleep(120); ok(!$('#view > .empty [data-act=again]'), `${v} failed: ${text('#view')}`); if (l === 1) { const k = $$('#nav button, #view h1, #view .btn').filter((e) => /[가-힣]/.test(e.textContent) && !e.dataset.lang); eq(k.map((e) => e.textContent), [], `Korean left in ${v}`); } }
     act('language'); await wait('language', () => $('#view'));
   }
   korean();
@@ -23,7 +23,7 @@ checks['the address keeps the view'] = async () => {
   await wait('rows', () => $$('#rows [data-row]').length); ok($$('#rows .badge').every((b) => b.textContent === '거부'), 'others than denied');
 };
 checks['every settings page opens'] = async () => {
-  for (const p of ['look', 'accounts', 'keep', 'database', 'genetec', 'ai', 'audit', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!/실패|undefined|NaN/.test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
+  for (const p of ['look', 'accounts', 'keep', 'security', 'database', 'genetec', 'ai', 'audit', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!/실패|undefined|NaN/.test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
 };
 checks['a theme changes the colours'] = async () => {
   location.hash = '#settings?page=look'; await wait('themes', () => $('[data-theme-id=dark]')); $('[data-theme-id=dark]').click(); eq(document.documentElement.dataset.mode, 'dark', 'mode'); $('[data-theme-id=light]').click(); eq(document.documentElement.dataset.mode, 'light', 'mode');

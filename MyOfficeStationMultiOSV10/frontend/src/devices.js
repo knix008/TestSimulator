@@ -20,7 +20,7 @@ export function live() {
   at.innerHTML = S.live.devices.map((d) => `<article class="card device" data-sn="${esc(d.sn)}"><header>${icon('terminal')}<h3 title="${esc(d.name || d.sn)}">${esc(d.name || d.sn)}</h3>${state(d)}</header>
     <dl class="facts"><dt>${L('일련번호', 'Serial')}</dt><dd title="${esc(d.sn)}">${esc(d.sn)}</dd><dt>${L('모델', 'Model')}</dt><dd>${esc(d.model || '–')} ${esc(d.firmware)}</dd><dt>${L('주소', 'Address')}</dt><dd>${esc(d.ip || d.new_ip)}</dd><dt>${L('등록 인원', 'People')}</dt><dd>${d.people}</dd><dt>${L('마지막 연결', 'Last seen')}</dt><dd>${ago(d.seen)}</dd><dt>${L('보낼 명령', 'Commands')}</dt><dd>${d.waiting} ${d.failed ? badge('alarm', L(`실패 ${d.failed}`, `${d.failed} failed`)) : ''}</dd></dl>
     ${d.approved && d.new_ip ? `<p class="hint warn">${L(`다른 주소(${esc(d.new_ip)})에서 같은 일련번호가 연결하려 합니다. 단말기를 옮겼다면 다시 승인하세요.`, `The same serial number calls from ${esc(d.new_ip)}. If the terminal was moved, approve it again.`)}</p>` : ''}
-    <footer>${admin && (!d.approved || d.new_ip) ? button('approve', 'check', L('승인', 'Approve'), { cls: 'primary' }) : ''}${d.simulated && may('operator') ? button('tap', 'tap', L('출입 해 보기', 'Try to enter')) : ''}<i class="grow"></i>${admin ? button('more', 'gear', L('더 보기', 'More'), { text: false }) : ''}</footer></article>`).join('') || empty('terminal', L('아직 단말기가 없습니다. 실제 단말기에 서버 주소를 넣거나, 가상 단말기로 시험해 보세요.', 'No terminals yet: enter the server address at a real one, or try a virtual one.'));
+    <footer>${admin && (!d.approved || d.new_ip) ? button('approve', 'check', L('승인', 'Approve'), { cls: 'primary' }) : ''}${d.simulated && may('operator') ? button('tap', 'tap', L('출입 해 보기', 'Try to enter')) + button('happen', 'bell', L('상황 만들기', 'Make it happen')) : ''}<i class="grow"></i>${admin ? button('more', 'gear', L('더 보기', 'More'), { text: false }) : ''}</footer></article>`).join('') || empty('terminal', L('아직 단말기가 없습니다. 실제 단말기에 서버 주소를 넣거나, 가상 단말기로 시험해 보세요.', 'No terminals yet: enter the server address at a real one, or try a virtual one.'));
 }
 async function act(e) {
   const b = e.target.closest('.btn'); if (!b) return;
@@ -28,9 +28,10 @@ async function act(e) {
   const run = (f) => async () => { try { await f(); } catch (x) { say(problem(x), true); } };
   await run(async () => {
     if (b.dataset.act === 'how') how();
-    if (b.dataset.act === 'virtual') { const v = await form({ id: 'virtual', icon: 'terminal', title: L('가상 단말기', 'Virtual terminal'), note: L('실제 단말기와 같은 프로토콜로 이 서버에 연결하는 연습용 단말기입니다.', 'A practice terminal: it talks to this server in the same protocol as a real one.'), fields: [{ k: 'name', label: L('이름', 'Name'), value: L('가상 단말기', 'Virtual terminal') }, { k: 'doors', label: L('문 개수', 'Doors'), type: 'number', min: 1, max: 8, value: 2 }], ok: L('추가', 'Add') }); if (v) await post('devices/virtual', v); }
+    if (b.dataset.act === 'virtual') { const v = await form({ id: 'virtual', icon: 'terminal', title: L('가상 단말기', 'Virtual terminal'), note: L('실제 단말기와 같은 프로토콜로 이 서버에 연결하는 연습용 단말기입니다.', 'A practice terminal: it talks to this server in the same protocol as a real one.'), fields: [{ k: 'name', label: L('이름', 'Name'), value: L('가상 단말기', 'Virtual terminal') }, { k: 'doors', label: L('문 개수', 'Doors'), type: 'number', min: 1, max: 8, value: 2 }, { k: 'osdp', label: L('종류', 'Kind'), type: 'select', value: 0, options: [[0, L('얼굴·카드 단말기', 'Face and card terminal')], [1, L('컨트롤러 + OSDP 카드 리더', 'Controller with OSDP card readers')]] }], ok: L('추가', 'Add') }); if (v) await post('devices/virtual', { ...v, osdp: v.osdp === '1' }); }
     if (b.dataset.act === 'approve') { if (await confirm(L('단말기 승인', 'Approve terminal'), L(`일련번호 ${d.sn}, 주소 ${d.new_ip || d.ip}. 내 단말기가 맞는지 확인하세요. 승인하면 사용자 정보와 얼굴 사진을 이 단말기로 보냅니다.`, `Serial number ${d.sn}, address ${d.new_ip || d.ip}. Make sure it is yours: once approved, people and their face photos are sent to it.`), L('승인', 'Approve'))) await post(`devices/${encodeURIComponent(d.sn)}/approve`); }
     if (b.dataset.act === 'tap') await tap(d);
+    if (b.dataset.act === 'happen') await happen(d);
     if (b.dataset.act === 'more') {
       const at = `devices/${encodeURIComponent(d.sn)}`;
       showMenu([
@@ -45,21 +46,40 @@ async function act(e) {
 }
 function how() {
   const at = (info.addresses?.length ? info.addresses : ['127.0.0.1']).map((a) => `<code>${esc(a)}</code>`).join(', ');
-  dialog({ id: 'how', icon: 'link', title: L('단말기 연결 방법', 'How to connect a terminal'), width: 560, body: `<ol class="steps"><li>${L('단말기 메뉴에서 통신 설정의 “클라우드 서버(ADMS)”를 엽니다.', 'At the terminal open the communication settings, “Cloud server (ADMS)”.')}</li><li>${L('서버 주소', 'Server address')}: ${at}</li><li>${L('서버 포트', 'Server port')}: <code>${info.terminalPort}</code></li><li>${L('HTTPS와 도메인 이름 사용은 끕니다.', 'Turn HTTPS and the domain name off.')}</li><li>${L('잠시 뒤 이 화면에 “승인 대기”로 나타나면 일련번호를 확인하고 승인합니다.', 'Soon it appears here as “Waiting”: check the serial number and approve it.')}</li></ol><p class="note">${icon('info')}<span>${L('연결은 암호화되지 않으므로 단말기 전용 네트워크에서 쓰세요. 방화벽에서 위 포트를 열어야 할 수 있습니다.', 'The connection is not encrypted: keep terminals in a network of their own. The firewall may have to let the port through.')}</span></p>` });
+  dialog({ id: 'how', icon: 'link', title: L('단말기 연결 방법', 'How to connect a terminal'), width: 560, body: `<ol class="steps"><li>${L('단말기 메뉴에서 통신 설정의 “클라우드 서버(ADMS)”를 엽니다.', 'At the terminal open the communication settings, “Cloud server (ADMS)”.')}</li><li>${L('서버 주소', 'Server address')}: ${at}</li><li>${L('서버 포트', 'Server port')}: <code>${info.terminalPort}</code></li><li>${info.https ? L('HTTPS를 켤 수 있습니다(설정 › 보안 연결의 인증서). 도메인 이름 사용은 끕니다.', 'HTTPS may be turned on (certificate under Settings › Encryption); the domain name off.') : L('HTTPS와 도메인 이름 사용은 끕니다.', 'Turn HTTPS and the domain name off.')}</li><li>${L('잠시 뒤 이 화면에 “승인 대기”로 나타나면 일련번호를 확인하고 승인합니다.', 'Soon it appears here as “Waiting”: check the serial number and approve it.')}</li></ol><p class="note">${icon('info')}<span>${L('HTTPS를 쓰지 않으면 연결은 암호화되지 않으므로 단말기 전용 네트워크에서 쓰세요. 방화벽에서 위 포트를 열어야 할 수 있습니다.', 'Without HTTPS the connection is not encrypted: keep terminals in a network of their own. The firewall may have to let the port through.')}</span></p>` });
 }
 async function tap(d) {
-  const people = await get('people');
-  const doors = S.live.doors.filter((x) => x.sn === d.sn);
+  const [people, visitors, zones] = await Promise.all([get('people'), get('visitors'), get('zones')]);
+  for (const v of visitors) if (v.state === 'in') people.push({ pin: v.pin, name: L(`방문자 ${v.name}`, `Visitor ${v.name}`) });
+  const doors = S.live.doors.filter((x) => x.sn === d.sn); const osdp = d.config?.includes('"osdp":true');
+  const lift = (n) => zones.find((z) => z.kind === 'lift' && z.config.door === doors.find((x) => String(x.number) === String(n))?.id);
   await dialog({
     id: 'tap', icon: 'tap', title: d.name || d.sn, width: 460,
-    body: `<label class="field"><span>${L('사람', 'Person')}</span><select data-k="pin">${people.map((p) => `<option value="${p.pin}">${esc(p.name)} (${p.pin})</option>`).join('')}<option value="999999999">${L('모르는 사람', 'Somebody unknown')}</option></select></label><label class="field"><span>${L('문', 'Door')}</span><select data-k="door">${doors.map((x) => `<option value="${x.number}">${esc(x.name)}</option>`).join('')}</select></label><p class="result" role="status"></p>`,
+    body: `<label class="field"><span>${L('사람', 'Person')}</span><select data-k="pin">${people.map((p) => `<option value="${p.pin}">${esc(p.name)} (${p.pin})</option>`).join('')}<option value="999999999">${L('모르는 사람', 'Somebody unknown')}</option></select></label><label class="field"><span>${L('문', 'Door')}</span><select data-k="door">${doors.map((x) => `<option value="${x.number}">${esc(x.name)}</option>`).join('')}</select></label><label class="field"><span>${L('층', 'Floor')}</span><select data-k="floor"></select></label>${osdp ? `<p class="hint">${L('사람의 카드가 가상 OSDP 리더(보안 채널)와 컨트롤러를 거쳐 갑니다.', 'The person’s card travels through a virtual OSDP reader (secure channel) and the controller.')} <span class="lines"></span></p>` : ''}<p class="result" role="status"></p>`,
+    mount: async (box) => {
+      const door = $('[data-k=door]', box); const floor = $('[data-k=floor]', box);
+      const show = () => { const z = lift(door.value); floor.closest('.field').hidden = !z; floor.innerHTML = z ? z.config.floors.map((f) => `<option value="${f.number}">${esc(f.name)}</option>`).join('') : '<option value="0"></option>'; };
+      door.onchange = show; show();
+      if (osdp) { const all = await get(`devices/${encodeURIComponent(d.sn)}/readers`).catch(() => []); $('.lines', box).textContent = all.map((r) => L(`리더 ${r.door}: ${r.problem || (r.secure ? '암호화 연결됨' : '연결 중')}`, `Reader ${r.door}: ${r.problem || (r.secure ? 'connected, encrypted' : 'connecting')}`)).join(' · '); }
+    },
     buttons: [['ok', 'close', L('닫기', 'Close')], ['try', 'tap', L('인증하기', 'Try'), true]],
     press: async (b, box) => {
       if (b !== 'try') return true;
       const at = $('.result', box);
-      try { const { event } = await post('tap', { sn: d.sn, pin: $('[data-k=pin]', box).value, door: Number($('[data-k=door]', box).value) }); at.innerHTML = badge(event === 0 ? 'granted' : 'denied', eventName(event)); } catch (x) { at.textContent = problem(x); }
+      try { const { event } = await post('tap', { sn: d.sn, pin: $('[data-k=pin]', box).value, door: Number($('[data-k=door]', box).value), floor: Number($('[data-k=floor]', box).value) }); at.innerHTML = badge(event === 0 ? 'granted' : 'denied', eventName(event)); } catch (x) { at.textContent = problem(x); }
       return false;
     },
+  });
+}
+/** What may happen at a door besides somebody coming. */
+async function happen(d) {
+  const doors = S.live.doors.filter((x) => x.sn === d.sn);
+  const kinds = { forced: L('문이 강제로 열림', 'Door forced open'), held: L('문이 오래 열려 있음', 'Door held open'), closed: L('문을 닫음', 'Door closed'), tamper: L('단말기 뜯김', 'Terminal tampered with'), duress: L('협박 신호', 'Duress'), exit: L('나가기 버튼', 'Exit button'), input: L('입력 켜짐 (화재 수신기 등)', 'Input on (a fire panel, say)'), 'input-off': L('입력 꺼짐', 'Input off') };
+  await dialog({
+    id: 'happen', icon: 'bell', title: L('상황 만들기', 'Make it happen'), width: 460,
+    body: `<label class="field"><span>${L('일어날 일', 'What')}</span><select data-k="what">${Object.entries(kinds).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></label><label class="field"><span>${L('문 또는 입력', 'Door or input')}</span><select data-k="door">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}">${n}${doors.find((x) => x.number === n) ? ` · ${esc(doors.find((x) => x.number === n).name)}` : ''}</option>`).join('')}</select></label><p class="result" role="status"></p>`,
+    buttons: [['ok', 'close', L('닫기', 'Close')], ['try', 'bell', L('일으키기', 'Do it'), true]],
+    press: async (b, box) => { if (b !== 'try') return true; const what = $('[data-k=what]', box).value; const at = $('.result', box); try { await post(`devices/${encodeURIComponent(d.sn)}/happen`, { what, door: Number($('[data-k=door]', box).value) }); at.innerHTML = badge('info', kinds[what]); } catch (x) { at.textContent = problem(x); } return false; },
   });
 }
 async function commands(d) {

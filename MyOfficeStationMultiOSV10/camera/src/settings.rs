@@ -24,10 +24,14 @@ pub struct Settings {
     pub server: String,
     /// Asks for more likeness: refuses the right person sooner, a wrong one more surely.
     pub strict: bool,
+    /// The server's own certificate (PEM), where its address begins with https and no authority vouches for it.
+    pub certificate: String,
+    /// Asks for a turn of the head before it opens: a photo cannot do that.
+    pub liveness: bool,
 }
 pub const FACE: &str = "face";
 impl Default for Settings {
-    fn default() -> Settings { Settings { source: String::new(), name: String::new(), user: "admin".into(), password: "admin".into(), network: false, width: 640, mode: "camera".into(), sn: String::new(), join: false, server: "http://127.0.0.1:8718".into(), strict: false } }
+    fn default() -> Settings { Settings { source: String::new(), name: String::new(), user: "admin".into(), password: "admin".into(), network: false, width: 640, mode: "camera".into(), sn: String::new(), join: false, server: "http://127.0.0.1:8718".into(), strict: false, certificate: String::new(), liveness: false } }
 }
 
 impl Settings {
@@ -47,6 +51,7 @@ impl Settings {
         if !plain(&self.password) { return Some("camera-password") }
         let at = self.server.strip_prefix("http://").or_else(|| self.server.strip_prefix("https://")).unwrap_or("");
         if at.is_empty() || self.server.len() > 200 || !at.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]_".contains(&b)) { return Some("bad-address") }
+        if !self.certificate.is_empty() && !self.certificate.contains("-----BEGIN CERTIFICATE-----") { return Some("bad-certificate") }
         None
     }
     pub fn size(&self) -> (u32, u32) { match self.width { 1280 => (1280, 720), 1920 => (1920, 1080), _ => super::source::SIZE } }

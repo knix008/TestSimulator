@@ -13,13 +13,16 @@ import * as access from './access.js';
 import * as devices from './devices.js';
 import * as cameras from './cameras.js';
 import * as events from './events.js';
+import * as zones from './zones.js';
+import * as visitors from './visitors.js';
+import * as attendance from './attendance.js';
 import * as settings from './settings.js';
 import * as help from './help.js';
 import * as chat from './chat.js';
 
-const VIEWS = { monitor, people, access, devices, cameras, events, settings, help };
-export const viewName = (v) => ({ monitor: L('모니터', 'Monitor'), people: L('사용자', 'People'), access: L('출입 권한', 'Access'), devices: L('단말기', 'Terminals'), cameras: L('카메라', 'Cameras'), events: L('기록', 'Events'), settings: L('설정', 'Settings'), help: L('도움말', 'Help') }[v]);
-const GLYPHS = { monitor: 'monitor', people: 'people', access: 'key', devices: 'terminal', cameras: 'camera', events: 'events', settings: 'gear', help: 'guide' };
+const VIEWS = { monitor, people, visitors, access, zones, devices, cameras, events, attendance, settings, help };
+export const viewName = (v) => ({ monitor: L('모니터', 'Monitor'), people: L('사용자', 'People'), visitors: L('방문자', 'Visitors'), zones: L('구역', 'Zones'), attendance: L('근태', 'Working time'), access: L('출입 권한', 'Access'), devices: L('단말기', 'Terminals'), cameras: L('카메라', 'Cameras'), events: L('기록', 'Events'), settings: L('설정', 'Settings'), help: L('도움말', 'Help') }[v]);
+const GLYPHS = { monitor: 'monitor', people: 'people', visitors: 'visitor', zones: 'zones', attendance: 'calendar', access: 'key', devices: 'terminal', cameras: 'camera', events: 'events', settings: 'gear', help: 'guide' };
 const KEY = 'myofficestation.look';
 const look = { language: navigator.language.startsWith('ko') ? 'ko' : 'en', theme: 'system', chat: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
 const app = { view: 'monitor', filters: {}, look, ready: false, go, setLook, viewName };
@@ -62,12 +65,13 @@ function status() {
   const at = $('#status'); if (!at || !S.live) return;
   const d = S.live.database; const on = S.live.devices.filter((x) => x.approved && x.online).length; const all = S.live.devices.filter((x) => x.approved).length;
   const base = d.standby ? { ready: L('이중화 정상', 'standby ready'), lost: L('예비 연결 끊김', 'standby lost') }[d.state] ?? L('이중화 준비 중', 'standby catching up') : L('단독', 'single');
-  at.innerHTML = `<span class="${S.online ? 'good' : 'bad'}">${icon('link')}${S.online ? L('서버 연결됨', 'Connected') : L('서버에 연결할 수 없음', 'Server not reachable')}</span><span>${icon('terminal')}${L('단말기', 'Terminals')} ${on}/${all}</span><span title="${esc(d.note || d.active)}">${icon('database')}${esc(d.active.split(':')[0])} · ${base}</span><i class="grow"></i><span>${icon('person')}${esc(S.me?.name)} · ${roleName(S.me?.role)}</span>`;
+  const fire = S.live.fires.find((z) => z.state === 'fire') ?? S.live.fires[0];
+  at.innerHTML = `${fire ? `<button type="button" class="${fire.state === 'fire' ? 'blaze' : ''}" data-act="zones">${icon('fire')}${fire.state === 'fire' ? L('화재 경보', 'Fire alarm') : L('대피 훈련', 'Drill')}: ${esc(fire.name)}</button>` : ''}<span class="${S.online ? 'good' : 'bad'}">${icon('link')}${S.online ? L('서버 연결됨', 'Connected') : L('서버에 연결할 수 없음', 'Server not reachable')}</span><span>${icon('terminal')}${L('단말기', 'Terminals')} ${on}/${all}</span><span title="${esc(d.note || d.active)}">${icon('database')}${esc(d.active.split(':')[0])} · ${base}</span><i class="grow"></i><span>${icon('person')}${esc(S.me?.name)} · ${roleName(S.me?.role)}</span>`;
 }
 function heard(fresh) {
   if (!$('#view')) return;
   status();
-  for (const e of fresh) if (e.class === 'alarm') say(`${e.door}: ${eventName(e.event)}`, true);
+  for (const e of fresh) if (e.class === 'alarm') say(`${e.door || e.device || e.name}: ${eventName(e.event)}`, true);
   VIEWS[app.view].live?.(fresh);
 }
 
@@ -114,6 +118,7 @@ onSignedOut(() => { if (app.ready) begin(); });
 
 const ACTS = {
   server: async () => { if (await chooseServer()) begin(); },
+  zones: () => go('zones'),
   home: () => (S.me ? go('monitor') : null), again: draw, begin,
   theme: () => setLook({ theme: randomThemeId(look.theme) }),
   language: () => { setLook({ language: lang() === 'ko' ? 'en' : 'ko' }); if (S.me) frame(); else begin(); },

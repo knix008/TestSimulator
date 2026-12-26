@@ -1,5 +1,5 @@
 @echo off
-rem Windows installer -> MyOfficeStation-Setup-<version>.exe (here and in release\)
+rem Both programs, each with an installer of its own (build-main-win.cmd and build-camera-win.cmd make one)
 rem Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 setlocal
 cd /d "%~dp0"

@@ -1,5 +1,6 @@
 //! Finds faces and tells people apart. Two small networks run inside this program, on the
 //! processor; no picture leaves the computer. Where they come from: models/README.md.
+pub mod alive;
 pub mod reader;
 
 use image::{Rgb, RgbImage};
@@ -26,6 +27,16 @@ pub struct Face {
     pub place: [f32; 4],
     /// The eyes, the nose, the corners of the mouth; from the left of the picture.
     pub points: [(f32, f32); 5],
+}
+
+/// What the reader needs of the networks.
+pub trait Eyes: Send + Sync {
+    fn faces(&self, p: &RgbImage) -> Result<Vec<Face>, String>;
+    fn print(&self, p: &RgbImage, f: &Face) -> Result<Print, String>;
+}
+impl Eyes for Engine {
+    fn faces(&self, p: &RgbImage) -> Result<Vec<Face>, String> { Engine::faces(self, p) }
+    fn print(&self, p: &RgbImage, f: &Face) -> Result<Print, String> { Engine::print(self, p, f) }
 }
 
 impl Engine {

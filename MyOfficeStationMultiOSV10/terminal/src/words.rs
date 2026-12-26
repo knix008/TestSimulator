@@ -48,6 +48,15 @@ pub fn registry_options(code: &str, session: &str) -> String {
 pub fn push_options(session: &str) -> String {
     format!("ServerVersion=1.0.0\nServerName=MyOfficeStation\nPushProtVer=3.1.2\nErrorDelay=30\nRequestDelay=2\nTransTimes=00:00;12:00\nTransInterval=1\nTransTables=User Transaction\nRealtime=1\nSessionID={session}\nTimeoutSec=10\n")
 }
+/// Asks the terminal to let the server have the last word at each entry ("background verification").
+/// Zones, interlocks and lifts need it, as they reach across terminals. TO CONFIRM.
+pub fn ask_first(on: bool) -> String {
+    format!("SET OPTIONS AutoServerMode={}", u8::from(on))
+}
+/// The answer to such a question: a refusal names the event it becomes. TO CONFIRM.
+pub fn verdict(event: i64) -> String {
+    if event == 0 { "AUTH=SUCCESS\r\n".into() } else { format!("AUTH=FAILED\r\nevent={event}\r\n") }
+}
 pub fn attendance_options(sn: &str, hours: i32) -> String {
     format!("GET OPTION FROM: {sn}\nATTLOGStamp=None\nOPERLOGStamp=9999\nATTPHOTOStamp=9999\nErrorDelay=30\nDelay=2\nTransTimes=00:00;12:00\nTransInterval=1\nTransFlag=TransData AttLog\nTimeZone={hours}\nRealtime=1\nEncrypt=None\n")
 }
@@ -119,6 +128,10 @@ pub fn delete_user(kind: &str, pin: &str) -> Vec<String> {
 pub fn open_door(kind: &str, door: u32, seconds: u32) -> String {
     if kind == "att" { "AC_UNLOCK".into() } else { format!("CONTROL DEVICE 01{door:02X}01{:02X}", seconds.clamp(1, 254)) }
 }
+/// The door stays open until it is told otherwise. TO CONFIRM: 255 stands for ever, 0 for the end.
+pub fn hold_open(door: u32, on: bool) -> String {
+    format!("CONTROL DEVICE 01{door:02X}01{}", if on { "FF" } else { "00" })
+}
 /// TO CONFIRM.
 pub fn quiet(door: u32) -> String {
     format!("CONTROL DEVICE 02{door:02X}0000")
@@ -145,12 +158,32 @@ pub fn method(v: &str) -> Vec<&'static str> {
     }
 }
 
+/// Events that this program makes itself.
+pub mod own {
+    pub const FULL: i64 = 900;
+    /// Recognized, but did not turn their head: from our own face terminal.
+    pub const NOT_ALIVE: i64 = 901;
+    pub const FIRE: i64 = 910;
+    pub const TWICE: i64 = 911;
+    pub const OVERSTAY: i64 = 912;
+    pub const OTHER_ALARM: i64 = 915;
+    pub const FIRE_OVER: i64 = 920;
+    pub const DRILL: i64 = 921;
+    pub const DRILL_OVER: i64 = 922;
+    pub const VISITOR_IN: i64 = 930;
+    pub const VISITOR_OUT: i64 = 931;
+    pub const OTHER_SYSTEM: i64 = 950;
+}
+
 /// How an event counts. The codes are TO CONFIRM; unknown ones are shown with their number.
 pub fn class(event: i64) -> &'static str {
     match event {
         0..=5 | 14..=19 => "granted",
         20..=27 | 29..=36 | 38 | 41..=48 => "denied",
         28 | 37 | 100..=199 => "alarm",
+        // Of our own, never from a terminal's maker: see `own`.
+        900..=909 => "denied",
+        910..=919 => "alarm",
         _ => "info",
     }
 }

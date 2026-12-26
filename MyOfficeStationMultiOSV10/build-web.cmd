@@ -1,5 +1,5 @@
 @echo off
-rem Web version -> MyOfficeStation-Web-<version>-<os> (here and in release): one program, start it and open the address
+rem Web server, server and controller -> MyOfficeStation-Web-, -Server- and -Controller-<version>-<os> (here and in release)
 rem Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 setlocal
 cd /d "%~dp0"

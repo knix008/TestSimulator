@@ -14,13 +14,16 @@ checks['changes while the picture runs never block it'] = async () => { const c 
 const show = async (f) => { ok(await window.__app.change({ source: `file:${CAMERA}/${f}.jpg` }), 'not changed'); };
 const said = (what, re, ms = 20000) => wait(what, () => re.test(text('#chin')), ms);
 checks['one press makes it a face terminal'] = async () => { act('mode-face'); await wait('the terminal', () => $('#device.gate') && $('.folk .hint'), 20000); ok((await state()).open, 'the menu is closed'); ok(/^MOF[0-9A-F]{8}$/.test((await state()).settings.sn), 'serial number'); eq(layout(), [], 'layout'); };
-checks['an unknown face is refused'] = async () => { await show('a1'); await said('refused', /등록되지 않은 사람/); ok(/등록되지/.test(text('.visits')), 'not listed'); };
+checks['an unknown face is refused'] = async () => { await show('a1'); await said('refused', /등록되지 않은 사람/); await wait('the list', () => /등록되지/.test(text('.visits')), 5000); };
 checks['no registration without consent'] = async () => { act('register'); const d = await dialog('register'); set($('[data-k=name]', d), '김하늘'); eq($('[data-k=pin]', d).value, '5001', 'number'); eq(layout(), [], 'layout'); press('register', 'ok'); await wait('the refusal', () => $('#notice.bad')); ok($('[data-dialog=register]'), 'closed'); };
 checks['a face is registered and let in'] = async () => {
   $('[data-dialog=register] [data-k=consent]').click(); press('register', 'ok'); await gone('register'); await said('progress', /등록하는 중/); await wait('registered', () => $('.folk [data-pin="5001"]'), 25000); eq((await state()).gate.faces, 1, 'faces');
   await show('nobody'); await said('empty hall', /카메라를 봐/); await show('a2'); await said('welcome', /김하늘님, 어서 오세요/); eq($('#chin').dataset.kind, 'yes', 'green'); await wait('corners', () => $('#mark path'), 3000); eq(layout(), [], 'layout');
 };
 checks['somebody else stays outside'] = async () => { await show('nobody'); await said('empty hall', /카메라를 봐/); await show('b1'); await said('refused', /등록되지 않은 사람/); };
+checks['a photo does not open where a turn is asked'] = async () => {
+  await show('nobody'); await window.__app.change({ liveness: true }); await said('empty hall', /카메라를 봐/); ok($('[data-set=liveness]').checked, 'not kept'); eq(layout(), [], 'layout'); await show('a2'); await said('asked', /고개를 (왼|오른)쪽으로/); await said('refused', /본인 확인 실패/, 25000); eq($('#chin').dataset.kind, 'no', 'red'); await window.__app.change({ liveness: false });
+};
 checks['the menu needs the password'] = async () => {
   act('lock'); await wait('locked', () => $('[data-act=unlock]')); eq((await state()).settings.password, '', 'password told'); ok(!$('.folk'), 'people shown'); eq(layout(), [], 'layout');
   for (const [c, a] of [['people', {}], ['forget', { pin: '5001' }], ['register', { pin: '7', name: 'x', consent: true }], ['change', { settings: (await state()).settings }]]) eq(await window.__TAURI__.core.invoke(c, a).then(() => 'done', String), 'locked', c);

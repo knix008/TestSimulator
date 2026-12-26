@@ -34,8 +34,8 @@
     },
     "macOS": { "minimumSystemVersion": "11.0", "infoPlist": "Info.plist" },
     "linux": {
-      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"], "files": { "/usr/share/applications/myofficestation-camera.desktop": "linux/myofficestation-camera.desktop", "/usr/share/icons/hicolor/128x128/apps/myofficestation-camera.png": "../camera/app/icons/128x128.png" } },
-      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"], "files": { "/usr/share/applications/myofficestation-camera.desktop": "linux/myofficestation-camera.desktop", "/usr/share/icons/hicolor/128x128/apps/myofficestation-camera.png": "../camera/app/icons/128x128.png" } }
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] },
+      "rpm": { "depends": ["webkit2gtk4.1", "gtk3"] }
     }
   }
 }

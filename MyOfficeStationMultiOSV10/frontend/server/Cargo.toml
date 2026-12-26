@@ -19,3 +19,6 @@ net = { path = "../../net" }
 # The icon of the program file on Windows.
 [build-dependencies]
 tauri-winres = "0.3"
+
+[dev-dependencies]
+tempfile = "3"

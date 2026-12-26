@@ -47,6 +47,8 @@ const P = {
   door: ['amber', 'M6 21V3h12v18M3 21h18', 'M14 11.500h2v2h-2z'], dooropen: ['green', 'M4 21V3h9l5 3v15l-5-3M3 21h5M13 6v12', 'M14.500 12h1.500v2h-1.500z'], mute: ['red', 'M5 17a7 7 0 0 1 11-9M19 13l1 4H9M10 20h4M4 4l16 16'],
   power: ['red', 'M12 3v8M7 6a8 8 0 1 0 10 0'], database: ['teal', 'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0'], send: ['blue', 'M3 11 21 3l-7 18-3-7zM11 14l10-11'], leave: ['red', 'M10 4H4v16h6M9 12h11M16 8l4 4-4 4'],
   card: ['purple', 'M3 5h18v14H3zM3 10h18M6 15h5'], tap: ['cyan', 'M6 2h9v20H6zM10 18h.1M18 8c2 3 2 5 0 8M20.500 6c3 4 3 8 0 12'], group: ['purple', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7'], report: ['teal', 'M5 3h14v18H5zM9 17v-4M12 17V8M15 17v-6'],
+  zones: ['purple', 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', 'M9 9h6v6H9z'], interlock: ['indigo', 'M3 21V5h7v16M14 21V5h7v16M10 12h4', 'M7 12h1.500v2H7zM15.500 12H17v2h-1.500z'], fire: ['red', 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z'], lift: ['sky', 'M4 3h16v18H4zM12 3v18M7 10l1-2 1 2M15 13l1 2 1-2'],
+  visitor: ['orange', 'M9 3h6v4H9zM5 5h4M15 5h4v16H5V5M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8.500 18.500c0-4 7-4 7 0'], record: ['red', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'], play: ['green', 'M7 4l13 8-13 8z'], pause: ['orange', 'M8 5v14M16 5v14'], certificate: ['green', 'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3', 'M11 15h2v3h-2z'],
   picture: ['sky', 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15 9h.1'], list: ['slate', 'M4 6h16M4 12h16M4 18h10'], globe: ['sky', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'],
 };
 export const names = Object.keys(P);

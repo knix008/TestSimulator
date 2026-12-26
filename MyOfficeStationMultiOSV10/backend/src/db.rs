@@ -332,6 +332,21 @@ const TABLES: [(&str, &str); 18] = [
     ("audit", "id {id} NOT NULL PRIMARY KEY, at {s} NOT NULL, operator {s} NOT NULL, action {s} NOT NULL, detail {s} NOT NULL"),
     ("cameras", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, address {s} NOT NULL, login {s} NOT NULL, password {b}, snapshot {s} NOT NULL, stream {s} NOT NULL, model {s} NOT NULL"),
 ];
+/// What schema 2 added: zones, lifts, visitors, working time, recordings.
+const LATER: [(&str, &str); 10] = [
+    ("zones", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, kind {s} NOT NULL, config {t} NOT NULL, state {s} NOT NULL, since {s} NOT NULL"),
+    ("presence", "zone {id} NOT NULL, pin {s} NOT NULL, inside {id} NOT NULL, at {s} NOT NULL, door {s} NOT NULL, PRIMARY KEY (zone, pin)"),
+    ("muster", "id {id} NOT NULL PRIMARY KEY, zone {id} NOT NULL, pin {s} NOT NULL, name {s} NOT NULL, place {s} NOT NULL, safe {s} NOT NULL, marked {s} NOT NULL"),
+    ("group_floors", "grp {id} NOT NULL, lift {id} NOT NULL, floor {id} NOT NULL, schedule {id} NOT NULL, PRIMARY KEY (grp, lift, floor, schedule)"),
+    ("visitors", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, company {s} NOT NULL, phone {b}, host {id} NOT NULL, purpose {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, grp {id} NOT NULL, card {s} NOT NULL, pin {s} NOT NULL, state {s} NOT NULL, arrived {s} NOT NULL, departed {s} NOT NULL"),
+    ("shifts", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, config {t} NOT NULL"),
+    ("holidays", "day {s} NOT NULL PRIMARY KEY, name {s} NOT NULL"),
+    ("leaves", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, kind {s} NOT NULL, note {s} NOT NULL"),
+    ("stamps", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, at {s} NOT NULL, reason {s} NOT NULL, operator {s} NOT NULL"),
+    ("recordings", "id {id} NOT NULL PRIMARY KEY, camera {id} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, reason {s} NOT NULL, event {id} NOT NULL, frames {id} NOT NULL, size {id} NOT NULL, path {s} NOT NULL"),
+];
+/// Empty in rows of schema 1.
+const COLUMNS: [(&str, &str, &str); 7] = [("people", "since", "{s}"), ("events", "note", "{s}"), ("people", "shift", "{id}"), ("people", "visitor", "{id}"), ("cameras", "record", "{s}"), ("doors", "held", "{id}"), ("devices", "config", "{t}")];
 const INDEXES: [&str; 4] = ["CREATE INDEX events_at ON events (at)", "CREATE INDEX events_sn ON events (sn, at)", "CREATE INDEX commands_sn ON commands (sn, state)", "CREATE INDEX journal_seq ON journal (seq)"];
 /// Local to each database: never carried over.
 const OWN: [&str; 2] = ["dbstate", "journal"];
@@ -342,27 +357,44 @@ impl Link {
         let u = parse(address, folder).map_err(wrong)?;
         let mut l = Link { kind: u.kind, e: connect(&u)? };
         if l.run("SELECT value FROM dbstate WHERE name = 'schema'", &[]).map(|r| r.0.is_empty()).unwrap_or(true) { l.create()? }
+        if l.n("schema")? < 3 { l.upgrade()? }
         Ok(l)
     }
     fn run(&mut self, sql: &str, p: &[Val]) -> R<(Vec<Row>, u64)> {
         let (sql, p) = translate(self.kind, sql, p);
         self.e.run(&sql, p)
     }
-    fn create(&mut self) -> R<()> {
+    /// Makes a table anew; what a start that was cut short left goes.
+    fn table(&mut self, name: &str, columns: &str) -> R<()> {
+        let _ = self.e.plain(&format!("DROP TABLE {name}"));
+        let end = if self.kind == Kind::MySql { " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" } else { "" };
+        let columns = self.types(columns);
+        self.e.plain(&format!("CREATE TABLE {name} ({columns}){end}"))
+    }
+    fn types(&self, columns: &str) -> String {
         let (id, s, t, b) = match self.kind {
             Kind::Sqlite => ("INTEGER", "TEXT", "TEXT", "BLOB"),
             Kind::MySql => ("BIGINT", "VARCHAR(255)", "LONGTEXT", "LONGBLOB"),
             Kind::Postgres => ("BIGINT", "VARCHAR(255)", "TEXT", "BYTEA"),
             Kind::MsSql => ("BIGINT", "NVARCHAR(255)", "NVARCHAR(MAX)", "VARBINARY(MAX)"),
         };
-        for (name, columns) in TABLES {
-            // Left over from a start that was cut short.
-            let _ = self.e.plain(&format!("DROP TABLE {name}"));
-            let end = if self.kind == Kind::MySql { " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" } else { "" };
-            self.e.plain(&format!("CREATE TABLE {name} ({}){end}", columns.replace("{id}", id).replace("{s}", s).replace("{t}", t).replace("{b}", b)))?;
-        }
+        columns.replace("{id}", id).replace("{s}", s).replace("{t}", t).replace("{b}", b)
+    }
+    fn create(&mut self) -> R<()> {
+        for (name, columns) in TABLES { self.table(name, columns)? }
         for i in INDEXES { self.e.plain(i)? }
         self.set("schema", "1")
+    }
+    /// From schema 1 or 2 to 3: more tables and columns; nothing that is there changes. Cut short, it begins again.
+    fn upgrade(&mut self) -> R<()> {
+        if self.n("schema")? < 2 { for (name, columns) in LATER { self.table(name, columns)? } }
+        for (table, column, kind) in COLUMNS {
+            if self.run(&format!("SELECT {column} FROM {table} WHERE 1 = 0"), &[]).is_err() {
+                let kind = self.types(kind);
+                self.e.plain(&format!("ALTER TABLE {table} ADD {column} {kind}"))?;
+            }
+        }
+        self.set("schema", "3")
     }
     fn begin(&mut self) -> R<()> { self.e.plain(match self.kind { Kind::MsSql => "BEGIN TRANSACTION", Kind::Sqlite => "BEGIN IMMEDIATE", _ => "BEGIN" }) }
     fn end(&mut self, keep: bool) -> R<()> { self.e.plain(match (keep, self.kind) { (true, Kind::MsSql) => "COMMIT TRANSACTION", (false, Kind::MsSql) => "ROLLBACK TRANSACTION", (true, _) => "COMMIT", (false, _) => "ROLLBACK" }) }
@@ -540,7 +572,7 @@ impl Db {
         if theirs.is_empty() || to.n("epoch")? != epoch || mine > seq || (mine < seq && least > mine + 1) {
             // Not a continuation: everything anew.
             to.all(|to| {
-                for (t, _) in TABLES.iter().filter(|t| !OWN.contains(&t.0)) {
+                for (t, _) in TABLES.iter().chain(&LATER).filter(|t| !OWN.contains(&t.0)) {
                     to.run(&format!("DELETE FROM {t}"), &[])?;
                     for r in from.run(&format!("SELECT * FROM {t}"), &[])?.0 { to.insert(t, &r)? }
                 }
@@ -672,6 +704,34 @@ mod tests {
         db.switch().unwrap();
         assert_eq!(db.work(&count).unwrap(), 4);
     }
+    /// Databases of the first version, with people in them, one as the standby of the other.
+    fn upgrade(folder: &Path, one: &str, two: &str) {
+        let list = vec![one.to_string(), two.to_string()];
+        let count = |c: &Db| Ok((number(c, "SELECT count(*) FROM people WHERE name = 'n' AND visitor IS NULL", ())?, number(c, "SELECT count(*) FROM zones", ())?));
+        let people = {
+            let mut db = Db::open(folder, list.clone()).unwrap();
+            db.work(&|c| { c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active) VALUES (?1, '1', 'n', '', '', '', '', 1)", params![c.next("people")?])?; Ok(()) }).unwrap();
+            while db.carry().unwrap() > 0 {}
+            db.work(&count).unwrap().0
+        };
+        for a in &list {
+            let mut l = Link::open(a, folder).unwrap();
+            for (t, _) in LATER { l.e.plain(&format!("DROP TABLE {t}")).unwrap() }
+            for (t, c, _) in COLUMNS { l.e.plain(&format!("ALTER TABLE {t} DROP COLUMN {c}")).unwrap() }
+            l.set("schema", "1").unwrap();
+        }
+        let mut db = Db::open(folder, list).unwrap();
+        assert_eq!(db.work(&count).unwrap(), (people, 0));
+        db.work(&|c| { c.execute("INSERT INTO zones (id, name, kind, config, state, since) VALUES (?1, 'z', 'area', '{}', '', '')", params![c.next("zones")?])?; Ok(()) }).unwrap();
+        while db.carry().unwrap() > 0 {}
+        db.switch().unwrap();
+        assert_eq!(db.work(&count).unwrap(), (people, 1));
+    }
+    #[test]
+    fn older_databases_go_on() {
+        let d = tempfile::tempdir().unwrap();
+        upgrade(d.path(), "sqlite:a.db", "sqlite:b.db");
+    }
     #[test]
     fn standby_takes_over() {
         let d = tempfile::tempdir().unwrap();
@@ -698,6 +758,8 @@ mod tests {
             let d = tempfile::tempdir().unwrap();
             println!("{}", shown(a));
             failover(d.path(), "sqlite:a.db", a);
+            let d = tempfile::tempdir().unwrap();
+            upgrade(d.path(), a, "sqlite:c.db");
         }
     }
 }

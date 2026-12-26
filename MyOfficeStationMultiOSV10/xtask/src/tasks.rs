@@ -18,18 +18,18 @@ pub fn start(extra: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// The server and the camera, under the names Tauri wants for programs that go along.
-fn companions() -> Result<()> {
-    util::run("cargo", &["build", "--release", "-p", "station", "-p", "cameraapp", "--features", "cameraapp/page"], &root())?;
+/// The server, under the name Tauri wants for a program that goes along.
+fn companion() -> Result<()> {
+    util::run("cargo", &["build", "--release", "-p", "station"], &root())?;
     let o = util::command("rustc").arg("-vV").output()?;
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
     let triple = text.lines().find_map(|l| l.strip_prefix("host: ")).context("rustc does not say the target")?;
     let to = root().join("src-tauri/binaries");
+    // Only what goes into this installer.
+    let _ = std::fs::remove_dir_all(&to);
     std::fs::create_dir_all(&to)?;
     let end = std::env::consts::EXE_SUFFIX;
-    for n in ["myofficestation-server", "MyOfficeStationCamera"] {
-        std::fs::copy(target_dir().join(format!("release/{n}{end}")), to.join(format!("{n}-{triple}{end}")))?;
-    }
+    std::fs::copy(target_dir().join(format!("release/myofficestation-server{end}")), to.join(format!("myofficestation-server-{triple}{end}")))?;
     Ok(())
 }
 
@@ -42,49 +42,72 @@ fn target_dir() -> PathBuf {
 }
 
 pub fn build(what: &str) -> Result<()> {
-    let wanted = if what == "all" { vec![host(), "web"] } else { vec![what] };
-    for t in &wanted {
-        if !["win", "mac", "linux", "web"].contains(t) {
-            bail!("unknown target {t}: win, mac, linux, web or all");
-        }
-        if *t != "web" && *t != host() {
-            bail!("installers for {t} are built on that system");
-        }
-    }
+    let wanted: &[&str] = match what {
+        "main" => &["main"],
+        "camera" => &["camera"],
+        "web" => &["web"],
+        "all" => &["main", "camera", "web"],
+        w if w == host() => &["main", "camera"],
+        "win" | "mac" | "linux" => bail!("installers for {what} are built on that system"),
+        _ => bail!("unknown target {what}: main, camera, web, {} (main and camera) or all", host()),
+    };
     let version = util::version()?;
     let release = root().join("release");
     std::fs::create_dir_all(&release)?;
-    crate::web()?;
-    for t in wanted {
-        if t == "web" {
-            // The parts, each a program of its own, for computers without the desktop program.
-            util::run("cargo", &["build", "--release", "-p", "web", "-p", "station", "-p", "camera", "-p", "cameraapp", "--features", "web/page,cameraapp/page"], &root())?;
-            let end = std::env::consts::EXE_SUFFIX;
-            for (exe, part) in [("myofficestation-web", "Web"), ("myofficestation-server", "Server"), ("MyOfficeStationCamera", "Camera"), ("myofficestation-camera", "Camera-Headless")] {
-                keep(&target_dir().join(format!("release/{exe}{end}")), &format!("{NAME}-{part}-{version}-{}{end}", host()), &release)?;
+    for part in wanted {
+        match *part {
+            "main" => {
+                crate::main_page()?;
+                companion()?;
+                installer("src-tauri", NAME, NAME, r#"{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":["binaries/myofficestation-server"]}}"#, &version, &release)?;
             }
-            continue;
-        }
-        let bundles = match t { "win" => "nsis", "mac" => "app,dmg", _ => "deb,rpm,appimage" };
-        // The page is there already: Tauri does not make it again.
-        let config = root().join("target/build-config.json");
-        companions()?;
-        std::fs::write(&config, r#"{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":["binaries/myofficestation-server","binaries/MyOfficeStationCamera"]}}"#)?;
-        let config = config.to_string_lossy().into_owned();
-        let args = ["tauri", "build", "--config", &config, "--bundles", bundles];
-        if let Err(e) = util::run("cargo", &args, &root()) {
-            // A virus scanner may hold the fresh files for a moment: once more if the program itself was built.
-            let exe = target_dir().join("release").join(format!("{NAME}{}", std::env::consts::EXE_SUFFIX));
-            if !exe.exists() {
-                return Err(e);
+            "camera" => {
+                crate::camera_page()?;
+                installer("camera/app", "MyOfficeStation Camera", &format!("{NAME}-Camera"), "{}", &version, &release)?;
+                // The same without an installer, and one without a window.
+                programs(&["-p", "camera", "-p", "cameraapp", "--features", "cameraapp/page"], &[("MyOfficeStationCamera", "Camera"), ("myofficestation-camera", "Camera-Headless")], &version, &release)?;
             }
-            println!("Bundling failed; trying once more…");
-            std::thread::sleep(std::time::Duration::from_secs(4));
-            util::run("cargo", &args, &root())?;
+            _ => {
+                crate::main_page()?;
+                programs(&["-p", "web", "-p", "station", "-p", "terminal", "--features", "web/page"], &[("myofficestation-web", "Web"), ("myofficestation-server", "Server"), ("myofficestation-controller", "Controller")], &version, &release)?;
+            }
         }
-        collect(&version, &release)?;
     }
     Ok(())
+}
+
+/// Programs of one file each, for computers without the desktop program.
+fn programs(packages: &[&str], parts: &[(&str, &str)], version: &str, release: &Path) -> Result<()> {
+    util::run("cargo", &[&["build", "--release"], packages].concat(), &root())?;
+    let end = std::env::consts::EXE_SUFFIX;
+    for (exe, part) in parts {
+        keep(&target_dir().join(format!("release/{exe}{end}")), &format!("{NAME}-{part}-{version}-{}{end}", host()), release)?;
+    }
+    Ok(())
+}
+
+/// The installer of one of the two programs with a window. `product`: as in its tauri.conf.json; `name`: of the file.
+fn installer(folder: &str, product: &str, name: &str, config: &str, version: &str, release: &Path) -> Result<()> {
+    let bundles = if cfg!(windows) { "nsis" } else if cfg!(target_os = "macos") { "app,dmg" } else { "deb,rpm,appimage" };
+    // Nothing of an earlier build, nor of the other program, is taken for this one.
+    let _ = std::fs::remove_dir_all(target_dir().join("release/bundle"));
+    // The page is there already: Tauri does not make it again.
+    let file = root().join("target/build-config.json");
+    std::fs::create_dir_all(root().join("target"))?;
+    std::fs::write(&file, config)?;
+    let file = file.to_string_lossy().into_owned();
+    let args = ["tauri", "build", "--config", &file, "--bundles", bundles];
+    if let Err(e) = util::run("cargo", &args, &root().join(folder)) {
+        // A virus scanner may hold the fresh files for a moment: once more if the program itself was built.
+        let exe = target_dir().join("release").join(format!("{}{}", product.replace(' ', ""), std::env::consts::EXE_SUFFIX));
+        if !exe.exists() {
+            return Err(e);
+        }
+        println!("Bundling failed; trying once more…");
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        util::run("cargo", &args, &root().join(folder))?;
+    }
+    collect(name, version, release)
 }
 
 fn keep(from: &Path, name: &str, release: &Path) -> Result<()> {
@@ -96,7 +119,7 @@ fn keep(from: &Path, name: &str, release: &Path) -> Result<()> {
 }
 
 /// The fresh installers under names of their own.
-fn collect(version: &str, release: &Path) -> Result<()> {
+fn collect(product: &str, version: &str, release: &Path) -> Result<()> {
     let bundle = target_dir().join("release/bundle");
     let mut n = 0;
     for kind in std::fs::read_dir(&bundle).with_context(|| format!("no {}", bundle.display()))?.flatten().filter(|k| k.path().is_dir()) {
@@ -105,8 +128,8 @@ fn collect(version: &str, release: &Path) -> Result<()> {
             let arch = if name.contains("aarch64") || name.contains("arm64") { "arm64" } else { "x64" };
             let to = match name.rsplit_once('.').map(|x| x.1) {
                 _ if !name.contains(version) => continue,
-                Some("exe") => format!("{NAME}-Setup-{version}.exe"),
-                Some(e @ ("dmg" | "deb" | "rpm" | "AppImage")) => format!("{NAME}-{version}-{arch}.{e}"),
+                Some("exe") => format!("{product}-Setup-{version}.exe"),
+                Some(e @ ("dmg" | "deb" | "rpm" | "AppImage")) => format!("{product}-{version}-{arch}.{e}"),
                 _ => continue,
             };
             keep(&f.path(), &to, release)?;

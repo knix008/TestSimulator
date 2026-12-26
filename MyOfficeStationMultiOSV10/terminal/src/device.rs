@@ -41,6 +41,8 @@ pub struct Keep {
     pub save: Option<Save>,
     /// Makes a face's numbers from a JPEG; None: there is no face.
     pub read: Option<Read>,
+    /// Whose certificate counts where the server's address begins with https.
+    pub trust: net::client::Trust,
 }
 
 pub struct Device {
@@ -52,12 +54,22 @@ pub struct Device {
     memory: Mutex<Memory>,
     save: Option<Save>,
     read: Option<Read>,
+    trust: net::client::Trust,
     cookie: Mutex<String>,
     link: Mutex<Link>,
     sending: Mutex<()>,
     count: AtomicU64,
     stop: AtomicBool,
+    /// The server has the last word at each entry.
+    ask_first: AtomicBool,
+    doors_now: Mutex<DoorsNow>,
 }
+/// How the doors stand, as a terminal's contacts would tell.
+#[derive(Default)]
+struct DoorsNow { open: BTreeMap<u32, u64>, held: BTreeSet<u32>, alarm: BTreeMap<u32, u8>, turn: u64 }
+
+/// How somebody shows who they are, and what they want.
+pub struct Coming<'a> { pub pin: &'a str, pub door: u32, pub method: &'a str, pub card: &'a str, pub floor: u32 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
@@ -65,8 +77,8 @@ impl Device {
     /// `server`: the address of the server's terminal port; None: it works by itself.
     pub fn new(sn: &str, model: &str, server: Option<&str>, doors: u32, keep: Keep) -> Arc<Device> {
         Arc::new_cyclic(|me| Device {
-            sn: sn.into(), model: words::safe(model).replace(',', " "), server: server.map(|s| s.trim_end_matches('/').to_string()), doors, me: me.clone(), memory: Mutex::new(keep.memory), save: keep.save, read: keep.read,
-            cookie: Mutex::default(), link: Mutex::new(if server.is_some() { Link::Away } else { Link::Alone }), sending: Mutex::default(), count: AtomicU64::new(1), stop: AtomicBool::new(false),
+            sn: sn.into(), model: words::safe(model).replace(',', " "), server: server.map(|s| s.trim_end_matches('/').to_string()), doors, me: me.clone(), memory: Mutex::new(keep.memory), save: keep.save, read: keep.read, trust: keep.trust,
+            cookie: Mutex::default(), link: Mutex::new(if server.is_some() { Link::Away } else { Link::Alone }), sending: Mutex::default(), count: AtomicU64::new(1), stop: AtomicBool::new(false), ask_first: AtomicBool::new(false), doors_now: Mutex::default(),
         })
     }
     pub fn end(&self) { self.stop.store(true, Ordering::SeqCst) }
@@ -79,7 +91,7 @@ impl Device {
     fn ask(&self, method: &str, what: &str, body: &str) -> Result<(u16, String), String> {
         let server = self.server.as_deref().ok_or("no server")?;
         let cookie = format!("token={}", lock(&self.cookie));
-        let r = net::client::ask(method, &format!("{server}/iclock/{what}"), &[("Cookie", &cookie)], body.as_bytes(), Duration::from_secs(10), false)?;
+        let r = net::client::ask_trusting(method, &format!("{server}/iclock/{what}"), &[("Cookie", &cookie)], body.as_bytes(), Duration::from_secs(10), &self.trust)?;
         Ok((r.status, r.text()))
     }
 
@@ -95,6 +107,7 @@ impl Device {
         let f = hello.lines().filter_map(|l| l.split_once('=')).collect::<BTreeMap<_, _>>();
         let (Some(code), Some(session)) = (f.get("RegistryCode"), f.get("SessionID")) else { return Ok(false) };
         *lock(&self.cookie) = words::token(code, sn, session);
+        self.ask_first.store(f.get("AutoServerMode") == Some(&"1"), Ordering::SeqCst);
         Ok(true)
     }
 
@@ -119,10 +132,18 @@ impl Device {
     fn obey(&self, text: &str) -> i32 {
         if let Some(code) = text.strip_prefix("CONTROL DEVICE ") {
             let b = |i: usize| code.get(i * 2..i * 2 + 2).and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or(0);
-            if b(0) == 1 {
-                self.log("0", b(1), 8, "200");
-                let _ = self.pass(b(1));
+            let door = b(1);
+            match (b(0), b(3)) {
+                (1, 0xff) => { lock(&self.doors_now).held.insert(door); self.log("0", door, 8, "200"); let _ = self.state(); }
+                (1, 0) => if lock(&self.doors_now).held.remove(&door) { self.log("0", door, 9, "200"); let _ = self.state(); },
+                (1, _) => { self.log("0", door, 8, "200"); let _ = self.pass(door); }
+                (2, _) => { let mut d = lock(&self.doors_now); d.alarm.remove(&door); d.open.remove(&door); drop(d); let _ = self.state(); }
+                _ => {}
             }
+            return 0;
+        }
+        if let Some(v) = text.strip_prefix("SET OPTIONS AutoServerMode=") {
+            self.ask_first.store(v.trim() == "1", Ordering::SeqCst);
             return 0;
         }
         let mut parts = text.splitn(4, ' ');
@@ -157,9 +178,15 @@ impl Device {
         0
     }
 
-    fn log(&self, pin: &str, door: u32, event: u32, method: &str) {
+    fn log(&self, pin: &str, door: u32, event: u32, method: &str) { self.note(&Coming { pin, door, method, card: "", floor: 0 }, event) }
+    /// One line of what happened. `floor` only at lifts of ours.
+    fn line(&self, c: &Coming, event: u32) -> String {
         let n = self.count.fetch_add(1, Ordering::SeqCst);
-        let line = format!("time={}\tpin={pin}\tcardno=\teventaddr={door}\tevent={event}\tinoutstatus=0\tverifytype={method}\tindex={}-{n}\r\n", local_time(), chrono::Utc::now().timestamp_millis());
+        let floor = if c.floor > 0 { format!("\tfloor={}", c.floor) } else { String::new() };
+        format!("time={}\tpin={}\tcardno={}\teventaddr={}\tevent={event}\tinoutstatus=0\tverifytype={}{floor}\tindex={}-{n}\r\n", local_time(), c.pin, c.card, c.door, c.method, chrono::Utc::now().timestamp_millis())
+    }
+    fn note(&self, c: &Coming, event: u32) {
+        let line = self.line(c, event);
         {
             let mut m = self.memory();
             // Working alone: nobody waits for it.
@@ -193,22 +220,50 @@ impl Device {
         }
     }
 
-    fn state(&self, open: Option<u32>) -> Result<(), String> {
+    fn state(&self) -> Result<(), String> {
         if self.server.is_none() { return Ok(()) }
-        let mut sensor = [0u8; 8];
-        for d in 1..=self.doors.min(32) {
-            let i = (d - 1) as usize;
-            sensor[i / 4] |= (if open == Some(d) { 2 } else { 1 }) << (i % 4 * 2);
+        let (mut sensor, mut alarm) = ([0u8; 8], vec![0u8; self.doors.max(8) as usize]);
+        {
+            let now = lock(&self.doors_now);
+            for d in 1..=self.doors.min(32) {
+                let i = (d - 1) as usize;
+                sensor[i / 4] |= (if now.open.contains_key(&d) || now.held.contains(&d) { 2 } else { 1 }) << (i % 4 * 2);
+                alarm[i] = now.alarm.get(&d).copied().unwrap_or(0);
+            }
         }
-        self.ask("POST", &format!("cdata?SN={}&table=rtstate", self.sn), &format!("time={}\tsensor={}\trelay=00\talarm={}\r\n", local_time(), net::hex(&sensor), "00".repeat(self.doors.max(8) as usize))).map(|_| ())
+        self.ask("POST", &format!("cdata?SN={}&table=rtstate", self.sn), &format!("time={}\tsensor={}\trelay=00\talarm={}\r\n", local_time(), net::hex(&sensor), net::hex(&alarm))).map(|_| ())
     }
     /// The door opens and falls shut again.
     fn pass(&self, door: u32) -> Result<(), String> {
-        self.state(Some(door))?;
+        let turn = { let mut d = lock(&self.doors_now); d.turn += 1; let t = d.turn; d.open.insert(door, t); t };
         if let Some(me) = self.me.upgrade() {
-            std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(3)); let _ = me.state(None); });
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                let shut = { let mut d = lock(&me.doors_now); if d.open.get(&door) == Some(&turn) { d.open.remove(&door).is_some() } else { false } };
+                if shut { let _ = me.state(); }
+            });
         }
-        Ok(())
+        self.state()
+    }
+    /// The lock of a door is open now.
+    pub fn is_open(&self, door: u32) -> bool { let d = lock(&self.doors_now); d.open.contains_key(&door) || d.held.contains(&door) }
+    /// What may happen at a door besides somebody coming: for trying alarms and inputs. False: no such thing.
+    pub fn happen(&self, what: &str, door: u32, pin: &str) -> bool {
+        let forever = |alarm: u8| { let mut d = lock(&self.doors_now); d.turn += 1; let t = d.turn; d.open.insert(door, t); d.alarm.insert(door, alarm); };
+        let event = match what {
+            "forced" => { forever(2); 102 }
+            "held" => { forever(1); 28 }
+            "tamper" => { lock(&self.doors_now).alarm.insert(door, 4); 100 }
+            "duress" => { lock(&self.doors_now).alarm.insert(door, 8); 101 }
+            "exit" => { self.log("0", door, 202, "200"); let _ = self.pass(door); return true }
+            "closed" => { let mut d = lock(&self.doors_now); d.open.remove(&door); d.alarm.remove(&door); 201 }
+            "input" => 221,
+            "input-off" => 220,
+            _ => return false,
+        };
+        self.log(if what == "duress" { pin } else { "0" }, door, event, "200");
+        let _ = self.state();
+        true
     }
 
     /// May this person enter now? The answer is the number of the event.
@@ -227,17 +282,44 @@ impl Device {
         let now = mine.iter().any(|s| (1..=3).any(|i| m.schedules.get(*s).and_then(|f| f.get(&format!("{day}time{i}"))).and_then(|v| v.parse::<u32>().ok()).is_some_and(|r| r != 0 && (r >> 16..=r & 0xffff).contains(&time))));
         if now { 0 } else { 22 }
     }
+    /// Somebody was recognized and still not let in, for a reason of the reader's own.
+    pub fn refused(&self, pin: &str, door: u32, method: &str, event: u32) { self.note(&Coming { pin, door, method, card: "", floor: 0 }, event) }
     /// Somebody stands before the door. Answers the event it became.
     pub fn show(&self, pin: &str, door: u32) -> u32 {
         let method = if self.memory().faces.contains_key(pin) { "15" } else { "4" };
         self.seen(pin, door, method)
     }
+    /// At a lift: also which floor.
+    pub fn show_at(&self, pin: &str, door: u32, floor: u32) -> u32 {
+        let method = if self.memory().faces.contains_key(pin) { "15" } else { "4" };
+        self.come(&Coming { pin, door, method, card: "", floor })
+    }
+    /// A card without knowing whose it is; 0 as the number of nobody.
+    pub fn card(&self, card: &str, door: u32) -> u32 {
+        let pin = self.memory().users.iter().find(|(_, u)| u.get("cardno").is_some_and(|c| c == card)).map_or("0".to_string(), |(p, _)| p.clone());
+        self.come(&Coming { pin: &pin, door, method: "4", card, floor: 0 })
+    }
     /// The same, when it is known how they showed who they are.
     pub fn seen(&self, pin: &str, door: u32, method: &str) -> u32 {
-        let event = self.decide(pin, door);
-        self.log(pin, door, event, method);
-        if event == 0 { let _ = self.pass(door); }
+        self.come(&Coming { pin, door, method, card: "", floor: 0 })
+    }
+    pub fn come(&self, c: &Coming) -> u32 {
+        let mut event = self.decide(c.pin, c.door);
+        if event == 0 { event = self.agreed(c) }
+        self.note(c, event);
+        if event == 0 { let _ = self.pass(c.door); }
         event
+    }
+    /// The server's last word, where it wants one. Without an answer the terminal's own rules count:
+    /// a door must not fail because a network does. Floors are known to the server alone.
+    fn agreed(&self, c: &Coming) -> u32 {
+        if !self.memory().joined || (!self.ask_first.load(Ordering::SeqCst) && c.floor == 0) { return 0 }
+        let without = if c.floor > 0 { 23 } else { 0 };
+        match self.ask("POST", &format!("cdata?SN={}&AuthType=device", self.sn), &self.line(c, 0)) {
+            Ok((200, t)) if t.contains("AUTH=SUCCESS") => 0,
+            Ok((200, t)) if t.contains("AUTH=FAILED") => t.lines().find_map(|l| l.trim().strip_prefix("event=")?.parse().ok()).unwrap_or(23),
+            _ => without,
+        }
     }
 
     /// Somebody is registered at the terminal itself, with their consent.
@@ -273,7 +355,7 @@ impl Device {
             while !self.stop.load(Ordering::SeqCst) {
                 let link = if !on {
                     match self.connect() {
-                        Ok(true) if self.state(None).is_ok() => {
+                        Ok(true) if self.state().is_ok() => {
                             on = true;
                             if !std::mem::replace(&mut self.memory().joined, true) { self.saved() }
                             Link::On

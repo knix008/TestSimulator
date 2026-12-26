@@ -4,7 +4,9 @@ dist-camera/
 release/
 test-results/
 station-data/
+controller-data/
 src-tauri/gen/
+camera/app/gen/
 src-tauri/binaries/
 /MyOfficeStation-*.exe
 /MyOfficeStation-*.msi
@@ -15,6 +17,7 @@ src-tauri/binaries/
 /MyOfficeStation-Web-*
 /MyOfficeStation-Server-*
 /MyOfficeStation-Camera-*
+/MyOfficeStation-Controller-*
 *.log
 *.tmp
 .DS_Store

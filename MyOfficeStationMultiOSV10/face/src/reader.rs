@@ -1,6 +1,7 @@
 //! Stands at the door: looks at one picture after the other, tells who is there, and registers
 //! people. The terminal (crate `terminal`) then decides whether they may enter.
-use crate::{alike, together, Engine, Face, Print};
+use crate::alive::{Alive, Now};
+use crate::{alike, together, Engine, Eyes, Face, Print};
 use image::RgbImage;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,7 @@ const LOOKS: usize = 8;
 const GONE: Duration = Duration::from_millis(1200);
 /// How much better the best match must be than the next person.
 const LEAD: f32 = 0.05;
+pub const NOT_ALIVE: u32 = terminal::words::own::NOT_ALIVE as u32;
 
 /// What to tell somebody whose picture is not good enough, or nothing.
 pub fn wrong(p: &RgbImage, f: &Face, share: f32) -> Option<&'static str> {
@@ -89,7 +91,11 @@ struct Registering { pin: String, name: String, until: Instant, prints: Vec<Prin
 pub type Next = Box<dyn Fn(u64) -> Result<(u64, Arc<Vec<u8>>), String> + Send>;
 pub type Tell = Box<dyn Fn(&str, Value) + Send + Sync>;
 
-pub struct Reader { engine: Arc<Engine>, device: Arc<Device>, level: f32, registering: Mutex<Option<Registering>>, stop: AtomicBool, tell: Tell }
+/// What makes the reader careful: how alike a face must be, and whether it asks for a turn of the head.
+#[derive(Clone, Copy)]
+pub struct Care { pub level: f32, pub alive: bool }
+
+pub struct Reader { eyes: Arc<dyn Eyes>, device: Arc<Device>, care: Care, asking: Mutex<Option<(String, f32, Alive)>>, registering: Mutex<Option<Registering>>, stop: AtomicBool, tell: Tell }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 
@@ -112,8 +118,8 @@ fn picture(jpeg: &[u8]) -> Option<RgbImage> {
 impl Reader {
     /// `next`: the next picture after a number, as JPEG. `tell`: news for the window: "look" for
     /// every picture, "visit" for everybody who came, "registered" for the end of a registration.
-    pub fn start(engine: Arc<Engine>, device: Arc<Device>, level: f32, next: Next, tell: Tell) -> Arc<Reader> {
-        let r = Arc::new(Reader { engine, device, level, registering: Mutex::default(), stop: AtomicBool::new(false), tell });
+    pub fn start(eyes: Arc<dyn Eyes>, device: Arc<Device>, care: Care, next: Next, tell: Tell) -> Arc<Reader> {
+        let r = Arc::new(Reader { eyes, device, care, asking: Mutex::default(), registering: Mutex::default(), stop: AtomicBool::new(false), tell });
         let me = r.clone();
         std::thread::spawn(move || {
             let (mut n, mut watch) = (0, Watch::default());
@@ -132,6 +138,7 @@ impl Reader {
 
     /// Begins to register the face before the camera; the end is told as "registered".
     pub fn register(&self, pin: &str, name: &str, wait: Duration) {
+        *lock(&self.asking) = None;
         *lock(&self.registering) = Some(Registering { pin: pin.into(), name: name.into(), until: Instant::now() + wait, prints: vec![], best: None });
     }
     pub fn cancel(&self) { *lock(&self.registering) = None }
@@ -145,20 +152,22 @@ impl Reader {
     }
 
     fn look(&self, p: &RgbImage, watch: &mut Watch) {
-        let faces = self.engine.faces(p).unwrap_or_default();
+        let faces = self.eyes.faces(p).unwrap_or_default();
         let (w, h) = (p.width() as f32, p.height() as f32);
         let mut news = json!({ "faces": faces.len(), "width": p.width(), "height": p.height() });
         let Some(f) = faces.first() else {
             watch.feed(None, Instant::now());
+            self.challenge(p, None, &mut news);
             if let Some(r) = lock(&self.registering).as_ref() { news["step"] = json!(r.prints.len() as f32 / LOOKS as f32); }
             return (self.tell)("look", news);
         };
         news["place"] = json!([f.place[0] / w, f.place[1] / h, f.place[2] / w, f.place[3] / h]);
         news["points"] = json!(f.points.map(|q| [q.0 / w, q.1 / h]));
+        if self.challenge(p, Some(f), &mut news) { return (self.tell)("look", news) }
         let registering = lock(&self.registering).is_some();
         let why = if registering && faces.len() > 1 { Some("one") } else { wrong(p, f, if registering { 0.17 } else { 0.12 }) };
         news["hint"] = json!(why);
-        let print = if why.is_none() { self.engine.print(p, f).ok() } else { None };
+        let print = if why.is_none() { self.eyes.print(p, f).ok() } else { None };
         if registering {
             let end = print.and_then(|x| self.learn(p, f, x));
             news["step"] = json!(lock(&self.registering).as_ref().map_or(1.0, |r| r.prints.len() as f32 / LOOKS as f32));
@@ -166,18 +175,39 @@ impl Reader {
             if let Some(v) = end { *watch = Watch::default(); (self.tell)("registered", v) }
             return;
         }
-        let known = print.map(|x| who(&x, self.device.memory().faces.iter(), self.level));
+        let known = print.map(|x| who(&x, self.device.memory().faces.iter(), self.care.level));
         if let Some((pin, score)) = &known { news["score"] = json!(score); news["pin"] = json!(pin); }
         (self.tell)("look", news);
         if let Some(v) = watch.feed(known.as_ref().map(|k| k.0.as_deref()), Instant::now()) {
             let pin = if let Visit::Somebody(p) = &v { p.clone() } else { "0".into() };
-            // Told at once: the way to the server may take a moment.
+            let score = known.map_or(0.0, |k| k.1);
             let event = self.device.decide(&pin, 1);
-            let name = self.device.memory().users.get(&pin).and_then(|u| u.get("name")).cloned();
-            (self.tell)("visit", json!({ "event": event, "pin": pin, "name": name, "score": known.map(|k| k.1), "at": terminal::local_time() }));
-            let device = self.device.clone();
-            std::thread::spawn(move || device.seen(&pin, 1, "15"));
+            // Who may not enter anyway is told so at once.
+            if self.care.alive && event == 0 { *lock(&self.asking) = Some((pin, score, Alive::begin(Alive::sides(), f, Instant::now()))); return }
+            self.visit(&pin, score, event);
         }
+    }
+    /// Somebody came. Told at once: the way to the server may take a moment.
+    fn visit(&self, pin: &str, score: f32, event: u32) {
+        let name = self.device.memory().users.get(pin).and_then(|u| u.get("name")).cloned();
+        (self.tell)("visit", json!({ "event": event, "pin": pin, "name": name, "score": score, "at": terminal::local_time() }));
+        let (device, pin) = (self.device.clone(), pin.to_string());
+        std::thread::spawn(move || if event == NOT_ALIVE { device.refused(&pin, 1, "15", event) } else { device.seen(&pin, 1, "15"); });
+    }
+    /// While somebody is asked to turn their head, every picture goes here.
+    fn challenge(&self, p: &RgbImage, f: Option<&Face>, news: &mut Value) -> bool {
+        let mut at = lock(&self.asking);
+        let Some((pin, score, alive)) = at.as_mut() else { return false };
+        let kept = self.device.memory().faces.get(pin.as_str()).cloned().unwrap_or_default();
+        let seen = f.map(|f| (f, self.eyes.print(p, f).map_or(0.0, |x| alike(&x, &kept))));
+        let now = alive.feed(seen, Instant::now());
+        if let Now::Asks(side) = now { news["ask"] = json!(side.map_or("ahead", |s| s.name())); return true }
+        let (pin, score) = (pin.clone(), *score);
+        *at = None;
+        drop(at);
+        // The rights are asked again: they may have changed meanwhile.
+        self.visit(&pin, score, if now == Now::Alive { self.device.decide(&pin, 1) } else { NOT_ALIVE });
+        true
     }
 
     /// One more good picture; the result when it was the last one needed.
@@ -192,7 +222,7 @@ impl Reader {
         let r = at.take()?;
         drop(at);
         let print = together(&r.prints);
-        let other = { let m = self.device.memory(); let k = who(&print, m.faces.iter().filter(|x| *x.0 != r.pin), self.level).0; k.map(|k| m.users.get(&k).and_then(|u| u.get("name")).cloned().unwrap_or(k)) };
+        let other = { let m = self.device.memory(); let k = who(&print, m.faces.iter().filter(|x| *x.0 != r.pin), self.care.level).0; k.map(|k| m.users.get(&k).and_then(|u| u.get("name")).cloned().unwrap_or(k)) };
         if let Some(name) = other { return Some(json!({ "error": "face-known", "name": name, "pin": r.pin })) }
         self.device.register(&r.pin, &r.name, print, &r.best.map(|b| b.1).unwrap_or_default());
         Some(json!({ "pin": r.pin, "name": r.name }))
@@ -239,6 +269,32 @@ mod tests {
         // One picture that looks like somebody opens nothing.
         let mut w = Watch::default();
         assert!((0..10).all(|i| w.feed(Some(if i % 2 == 0 { Some("7") } else { None }), t + Duration::from_millis(i * 100)).is_none()));
+    }
+
+    /// Eyes that see what the test says: how far the head is turned, and who it is.
+    struct Play(Mutex<(f32, f32)>);
+    impl Eyes for Play {
+        fn faces(&self, _: &RgbImage) -> Result<Vec<Face>, String> { Ok(vec![crate::alive::tests::face(lock(&self.0).0, 0.0, 1.0)]) }
+        fn print(&self, _: &RgbImage, _: &Face) -> Result<Print, String> { let a = lock(&self.0).1; Ok(vec![a, (1.0 - a * a).sqrt()]) }
+    }
+    #[test]
+    fn a_turn_of_the_head_opens() {
+        let grey = { let mut o = vec![]; jpeg_encoder::Encoder::new(&mut o, 80).encode(&vec![128u8; 640 * 480 * 3], 640, 480, jpeg_encoder::ColorType::Rgb).unwrap(); Arc::new(o) };
+        let device = Device::new("T", "Face", None, 1, terminal::device::Keep::default());
+        device.register("7", "Seven", vec![1.0, 0.0], &grey);
+        let play = Arc::new(Play(Mutex::new((0.0, 1.0))));
+        let (told, asked) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(String::new())));
+        let (t, a) = (told.clone(), asked.clone());
+        let r = Reader::start(play.clone(), device.clone(), Care { level: 0.45, alive: true }, Box::new(move |n| { std::thread::sleep(Duration::from_millis(15)); Ok((n + 1, grey.clone())) }),
+            Box::new(move |k, v| if k == "visit" { lock(&t).push(v["event"].as_u64().unwrap()) } else { *lock(&a) = v["ask"].as_str().unwrap_or("").into() }));
+        let end = Instant::now() + Duration::from_secs(10);
+        // Does as it is told, like somebody who reads the screen.
+        while lock(&told).is_empty() && Instant::now() < end {
+            lock(&play.0).0 = match lock(&asked).as_str() { "left" => 0.24, "right" => -0.24, _ => 0.0 };
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*lock(&told), [0]);
+        r.stop();
     }
 
     #[test]

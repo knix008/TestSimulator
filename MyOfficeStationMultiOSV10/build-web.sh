@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Web version -> MyOfficeStation-Web-<version>-<os> (here and in release): one program, start it and open the address
+# Web server, server and controller -> MyOfficeStation-Web-, -Server- and -Controller-<version>-<os> (here and in release)
 # Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 set -e
 cd "$(dirname "$0")"

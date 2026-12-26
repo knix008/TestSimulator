@@ -1,41 +1,12 @@
 //! The whole way over real connections: API, terminal, camera, the other systems.
-use net::http::{Request, Response};
+use net::http::Response;
 use serde_json::{json, Value};
 use station::{Fail, Station};
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-struct Site { s: Arc<Station>, token: String, port: u16, _d: tempfile::TempDir }
-impl Site {
-    fn new() -> Site {
-        let d = tempfile::tempdir().unwrap();
-        let s = Station::open(d.path(), vec![]).unwrap();
-        let port = s.listen("127.0.0.1", 0).unwrap();
-        let v = s.api("POST", "login", &HashMap::new(), &json!({ "name": "Admin", "password": "admin" }), "").unwrap();
-        Site { s, token: v["token"].as_str().unwrap().into(), port, _d: d }
-    }
-    fn call(&self, m: &str, p: &str, b: Value) -> Result<Value, Fail> {
-        let (p, q) = p.split_once('?').unwrap_or((p, ""));
-        self.s.api(m, p, &net::http::query(q), &b, &self.token)
-    }
-    fn get(&self, p: &str) -> Value { self.call("GET", p, Value::Null).unwrap() }
-    fn post(&self, p: &str, b: Value) -> Value { self.call("POST", p, b).unwrap() }
-    /// A terminal's request; status and body.
-    fn terminal(&self, m: &str, what: &str, body: &str) -> (u16, String) {
-        let mut c = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-        write!(c, "{m} /iclock/{what} HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-        let mut t = String::new();
-        c.read_to_string(&mut t).unwrap();
-        let (h, b) = t.split_once("\r\n\r\n").unwrap();
-        (h.split(' ').nth(1).unwrap().parse().unwrap(), b.into())
-    }
-}
-fn until(what: &str, f: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
-    while !f() { assert!(Instant::now() < end, "waited in vain: {what}"); std::thread::sleep(Duration::from_millis(60)) }
-}
+mod site;
+use site::{other_system, until, Site};
+
 const JPEG: &str = "/9j/2wAAAAAA/9k=";
 
 #[test]
@@ -140,17 +111,6 @@ fn a_camera_sees_who_comes() {
     assert!(s.get(&format!("events/{id}/picture")).as_str().unwrap().starts_with("/9j/"));
 }
 
-type Seen = Arc<Mutex<Vec<(String, String, String)>>>;
-fn other_system(answer: impl Fn(&Request) -> Response + Send + Sync + 'static) -> (net::http::Listener, Seen) {
-    let seen: Seen = Arc::default();
-    let s = seen.clone();
-    let l = net::http::start("127.0.0.1", 0, Arc::new(move |r| {
-        s.lock().unwrap().push((format!("{} {}", r.method, r.path), r.q("q").to_string(), format!("{}|{}", r.header("authorization"), String::from_utf8_lossy(&r.body))));
-        answer(&r)
-    })).unwrap();
-    (l, seen)
-}
-
 #[test]
 fn events_reach_genetec() {
     let guid = "12345678-1234-1234-1234-123456789abc";
@@ -236,11 +196,11 @@ fn relay(pipe: String) -> u16 {
     port.recv().unwrap()
 }
 
-/// STATION_TEST_FLOW: addresses of empty databases, each followed by "|pipe" where it has one.
+/// STATION_TEST_FLOW: addresses of empty databases (without it: a file), each followed by "|pipe" where it has one.
 /// Every kind of question the program asks, on the real engines.
 #[test]
 fn the_same_on_every_engine() {
-    for a in std::env::var("STATION_TEST_FLOW").unwrap_or_default().split_whitespace() {
+    for a in std::env::var("STATION_TEST_FLOW").unwrap_or("sqlite:main.db".into()).split_whitespace() {
         let (a, pipe) = a.split_once('|').unwrap_or((a, ""));
         #[cfg(windows)]
         let a = if pipe.is_empty() { a.to_string() } else { a.replace("PORT", &relay(pipe.into()).to_string()) };
@@ -253,7 +213,7 @@ fn the_same_on_every_engine() {
         let s = Site { s, token: v["token"].as_str().unwrap().into(), port, _d: d };
         // It is this engine that is used, not the spare one.
         let used = s.get("database");
-        assert!(!used["active"].as_str().unwrap().starts_with("sqlite"), "{used}");
+        assert!(used["active"] == station::db::shown(&a), "{used}");
         s.post("demo", json!({ "ko": true }));
         until("the people at the terminal", || s.get("devices")[0]["waiting"] == 0);
         let sn = s.get("devices")[0]["sn"].clone();
@@ -272,6 +232,28 @@ fn the_same_on_every_engine() {
         let id = s.get("people")[0]["id"].clone();
         s.call("PUT", &format!("people/{id}"), json!({ "pin": "1001", "name": "김하늘", "consent": true, "photo": JPEG, "password": "1234", "groups": [] })).unwrap();
         assert_eq!(s.get(&format!("people/{id}/photo")), JPEG);
+        // Zones, visitors, working time: with their questions.
+        let d = s.get("doors");
+        for (kind, config) in [("area", json!({ "in": [d[0]["id"]], "out": [d[1]["id"]], "rule": "hard", "most": 5 })), ("interlock", json!({ "doors": [d[2]["id"], d[3]["id"]] })), ("lift", json!({ "door": d[1]["id"], "floors": [{ "name": "1" }] })), ("fire", json!({ "doors": [d[3]["id"]], "points": [d[1]["id"]] }))] { s.post("zones", json!({ "name": kind, "kind": kind, "config": config })); }
+        until("the options", || s.get("devices")[0]["waiting"] == 0);
+        let tap = |pin: &str, door: i64, floor: i64| s.post("tap", json!({ "sn": sn, "pin": pin, "door": door, "floor": floor }))["event"].as_i64().unwrap();
+        assert_eq!((tap("1003", 1, 0), tap("1003", 1, 0), tap("1003", 2, 1)), (0, 24, 23));
+        let zones = s.get("zones");
+        let fire = zones.as_array().unwrap().iter().find(|z| z["kind"] == "fire").unwrap()["id"].clone();
+        for on in [true, false] { s.post(&format!("zones/{fire}/alarm"), json!({ "on": on })); }
+        assert!(s.get("zones").to_string().contains("1003"));
+        let host = s.get("people")[1]["id"].clone();
+        let v = s.post("visitors", json!({ "name": "G", "phone": "1", "host": host, "starts": "2026-01-01 10:00", "ends": "2099-01-01 10:00" }))["id"].clone();
+        for what in ["arrive", "leave"] { s.post(&format!("visitors/{v}/{what}"), Value::Null); }
+        let state = s.get("visitors").as_array().unwrap().iter().find(|x| x["id"] == v).unwrap()["state"].clone();
+        assert_eq!((state.as_str(), s.get(&format!("visitors/{v}/phone"))), (Some("out"), json!("1")));
+        s.post("leaves", json!({ "pin": "1002", "starts": "2026-01-01", "ends": "2026-01-02", "kind": "trip" }));
+        s.call("PUT", "holidays", json!({ "holidays": [{ "day": "2026-01-01", "name": "N" }] })).unwrap();
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert!(s.get(&format!("attendance/report?from={today}&to={today}"))["people"].as_array().unwrap().len() > 6 && s.get("shifts")["leaves"].as_array().unwrap().len() == 1);
+        assert_eq!(s.get(&format!("recordings?camera=1&day={today}"))["size"], 0);
+        s.s.tidy().unwrap();
+        let total = s.get("events")["total"].as_i64().unwrap();
         until("the standby", || s.get("database")["state"] == "ready");
         s.post("database/switch", Value::Null);
         assert_eq!((s.get("events")["total"].as_i64(), s.get(&format!("people/{id}/photo"))), (Some(total), json!(JPEG)));

@@ -7,7 +7,7 @@ impl Station {
         if self.work(|c| Ok(db::number(c, "SELECT count(*) FROM people", ())?))? > 0 { return fail(409, "not-empty") }
         let l = |k: &'static str, e: &'static str| if ko { k } else { e };
         let sn = format!("VIRTUAL-{}", crate::secret::token()[..8].to_uppercase());
-        self.add_virtual(&sn, l("가상 단말기", "Virtual terminal"), 4, who)?;
+        self.add_virtual(&sn, l("가상 단말기", "Virtual terminal"), 4, false, who)?;
         let doors = [l("정문", "Main door"), l("연구소", "Laboratory"), l("서버실", "Server room"), l("창고", "Storage")];
         let door_ids = self.work(|c| {
             for (i, n) in doors.iter().enumerate() { c.execute("UPDATE doors SET name = ?3 WHERE sn = ?1 AND number = ?2", params![&sn, i + 1, *n])?; }
@@ -25,8 +25,18 @@ impl Station {
             if i < 2 { g.push(it.clone()) }
             self.person_save(0, &json!({ "pin": (1001 + i).to_string(), "name": l(p.0, p.1), "department": l(p.2, p.3), "card": (700_100 + i * 37).to_string(), "groups": g, "consent": false }), who)?;
         }
+        let area = self.zone_save(0, &json!({ "name": l("본관", "Main building"), "kind": "area", "config": { "in": [door_ids[0]], "rule": "none", "reset": 720, "most": 50 } }), who)?["id"].clone();
+        self.zone_save(0, &json!({ "name": l("청정실 앞 전실", "Airlock"), "kind": "interlock", "config": { "doors": [door_ids[1], door_ids[2]] } }), who)?;
+        self.zone_save(0, &json!({ "name": l("본관 화재 경보", "Fire alarm, main building"), "kind": "fire", "config": { "doors": [door_ids[0], door_ids[3]], "areas": [area], "inputs": [{ "sn": &sn, "number": 1 }] } }), who)?;
+        let nine = json!(["09:00", "18:00"]);
+        self.shift_save(0, &json!({ "name": l("주간 근무", "Day shift"), "config": { "days": [null, nine, nine, nine, nine, nine, null], "breaks": [["12:00", "13:00"]], "late": 5, "early": 5, "overtime": 30 } }), who)?;
+        let (now, first) = (chrono::Local::now(), self.work(|c| Ok(db::number(c, "SELECT min(id) FROM people", ())?))?);
+        let at = |h: i64| (now + chrono::Duration::hours(h)).format("%Y-%m-%d %H:%M").to_string();
+        self.visitor_save(0, &json!({ "name": l("서지안", "Jean Seo"), "company": l("한빛설비", "Hanbit Facilities"), "purpose": l("냉방기 점검", "Service of the air conditioning"), "host": first, "grp": all, "starts": at(0), "ends": at(3) }), who)?;
         let device = l("가상 단말기", "Virtual terminal");
         self.work(|c| {
+            // They have been here as long as their events.
+            c.execute("UPDATE people SET since = NULL", ())?;
             // Always the same "chance": the demo looks alike everywhere.
             let mut x: u32 = 7;
             let mut dice = |n: u32| { x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345); (x >> 16) % n };

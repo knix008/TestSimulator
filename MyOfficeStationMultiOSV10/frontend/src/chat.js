@@ -6,7 +6,7 @@ import { S, get, may, post } from './api.js';
 import { bars, classBadge, showEvent } from './kit.js';
 
 let host; let app; let before = null; let talk = []; let busy = false; let whose = '';
-const EXAMPLES = () => [L('어제 거부된 기록 보여줘', 'Denied entries yesterday'), L('최근 14일간 문별 출입 횟수', 'Entries per door in the last 14 days'), L('이번 주 18시 이후 출입한 사람별 횟수', 'Entries per person after 18 this week'), L('개발팀 직원 목록', 'People of Development'), L('단말기 상태', 'State of the terminals'), L('카메라 보여줘', 'Show the cameras')];
+const EXAMPLES = () => [L('어제 거부된 기록 보여줘', 'Denied entries yesterday'), L('최근 14일간 문별 출입 횟수', 'Entries per door in the last 14 days'), L('이번 주 18시 이후 출입한 사람별 횟수', 'Entries per person after 18 this week'), L('개발팀 직원 목록', 'People of Development'), L('지금 안에 있는 사람', 'Who is inside now'), L('이번 달 지각한 사람', 'Who was late this month')];
 
 export async function mount(h, a) {
   host = h; app = a;
@@ -35,6 +35,8 @@ function says({ plan, found }) {
   if (v === 'people') return L(`${found.total}명을 찾았습니다.`, `Found ${found.total} people.`);
   if (v === 'devices') return found.offline ? L(`단말기 ${found.total}대 중 ${found.offline}대가 끊겨 있습니다.`, `${found.offline} of ${found.total} terminals are offline.`) : L(`단말기 ${found.total}대가 모두 연결되어 있습니다.`, `All ${found.total} terminals are online.`);
   if (v === 'cameras') return L(`카메라 ${found.total}대가 있습니다.`, `There are ${found.total} cameras.`);
+  if (v === 'visitors') return L(`방문자 ${found.total}명, 지금 방문 중 ${found.here}명입니다.`, `${found.total} visitors, ${found.here} here now.`);
+  if (v === 'zones' && found.total) return L(`구역 ${found.total}개, 안에 있는 사람 ${found.inside}명입니다.`, `${found.total} zones, ${found.inside} people inside.`);
   return L(`‘${app.viewName(v)}’ 화면에서 볼 수 있습니다.`, `See the view ${app.viewName(v)}.`);
 }
 function card(m, i) {

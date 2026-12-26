@@ -1,5 +1,7 @@
 # Tutorial
 
+To watch it first, there is the video `MyOfficeStation-Tutorial.en.mp4`.
+
 Once through everything, without hardware: a virtual terminal with four doors, a new person, a walk through a door, and finding what happened.
 
 ## 1. Start
@@ -60,7 +62,7 @@ A shift past midnight needs two spans: `22:00 – 23:59` and `00:00 – 06:00`.
 
 ## 5. Add a camera
 
-In the desktop program open **Cameras** and press **Use this computer's webcam**. That starts the camera program and connects to it.
+With the camera program installed, open **Cameras** in the desktop program and press **Use this computer's webcam**. That starts the camera program and connects to it.
 
 In the web version connect by hand:
 
@@ -91,27 +93,59 @@ Now connect it to the server.
 3. Under **Access** make a group with the door of the new terminal, and under **People** give that group to the person you registered.
 4. Stand before the camera again: the entry appears on the **Monitor**.
 
+To see whether a photo opens the door, tick **Ask for a turn of the head**. Then the door opens only when the head turns as the screen says.
+
 When you are done choose **IP camera** again. The camera connected before comes back.
 
 ## 7. Find events
 
-In **Events** set the result to `Denied`. **Working days** shows the first and last entry of each day.
+In **Events** set the result to `Denied`. A click on a line shows the details.
 
-![Working days](images/en/days.webp)
+Under **Cameras** let the camera of the main door record **Around events**, and walk through the main door at the virtual terminal. About ten seconds later the event has a button **Recording**.
 
-## 8. Ask
+![The player](images/en/player.webp)
+
+## 8. Who is inside, and a fire drill
+
+Open **Zones**. The examples have an area, an interlock and a fire alarm.
+
+1. Let some people in at the `Main door` of the virtual terminal. The number of `Main building` grows.
+2. Press the pen of `Main building` and choose **Stop who enters twice**. The same person is refused the second time.
+3. At `Fire alarm, main building` press **Raise the alarm**. The main door and the storage stay open, and a list appears.
+4. Press **Safe** for each person, then **End the alarm**.
+
+![A fire alarm](images/en/fire.webp)
+
+Go through the `Laboratory` and at once to the `Server room`: they are interlocked, and the second is refused with **Another door is open**.
+
+## 9. A visitor
+
+1. Under **Visitors** one is expected. Press **Arrived**.
+2. At the virtual terminal choose the visitor under **Try to enter** and use the `Main door`.
+3. Press **Left** and look again: the visitor is not in the list any more.
+
+![Visitors](images/en/visitors.webp)
+
+## 10. Working time
+
+Under **Working time** set the first day to two weeks ago. Late arrivals and overtime are worked out. Open `Day shift` under **Rules**, let it begin at `08:30`, and see who is late now.
+
+![Working time](images/en/days.webp)
+
+## 11. Ask
 
 Press **Ask AI** and ask:
 
 - Entries per door in the last 14 days
 - People of Development
 - Denied entries yesterday
+- Who is inside now
 
 ![The chat](images/en/chat.webp)
 
 The button below an answer opens the view with the same filters. No AI service is needed.
 
-## 9. A real terminal
+## 12. A real terminal
 
 Enter the address and port shown by **How to connect** at the device. It appears as **Waiting**. Compare the serial number, then approve.
 

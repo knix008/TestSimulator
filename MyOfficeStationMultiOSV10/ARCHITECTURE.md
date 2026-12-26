@@ -22,14 +22,14 @@ Front end, back end and camera are separate programs. They share no memory and n
 | Folder | Program or crate | Task |
 |---|---|---|
 | `net` | library | HTTP server and client, digest sign-in, the words of ONVIF |
-| `terminal` | library | the words of the Push protocol, and a terminal in software: keeps people, decides, reports |
+| `terminal` | library, `myofficestation-controller` | the words of the Push protocol, a terminal in software (keeps people, decides, reports), OSDP and Wiegand; the program makes a terminal of OSDP readers |
 | `face` | library | finds, compares and registers faces; the two networks are in it |
 | `backend` | `myofficestation-server` | all rules and data: people, access, terminals, events, search |
 | `camera` | library, `myofficestation-camera` | the webcam, and an ONVIF camera made of it; the program has no window, for computers without a screen |
 | `camera/app` | `MyOfficeStationCamera` | the window (Tauri): IP camera or face terminal |
 | `frontend` | page | HTML, CSS and plain ES modules; no build step |
 | `frontend/server` | `myofficestation-web` | serves the page, passes `/api` on to the server |
-| `src-tauri` | `MyOfficeStation` | the desktop window; starts the server and camera program beside it and ends them on closing |
+| `src-tauri` | `MyOfficeStation` | the desktop window; starts the server beside it and the camera program, which has an installer of its own (`Parts::camera_program` finds it), and ends them on closing |
 | `xtask` | `cargo xtask` | run, build, test, take the pictures of the documents, draw the camera's icon and background |
 
 The page never decides anything about access: it shows what the API answers. The desktop program and the web program use the same page and the same API.
@@ -41,6 +41,7 @@ One process with a thread for each connection.
 - The first start makes the account `admin` / `admin`. `GET state` tells as long as that password is in use, and the page reminds of it. `--reset-admin` brings it back.
 - `api.rs` checks the session and the role, then answers. See [doc/API.md](doc/API.md).
 - `terminal.rs` speaks with terminals, in the words of `terminal/src/words.rs`.
+- `zones.rs`, `visitors.rs`, `attendance.rs`, `recording.rs` hold the rules of those views; `virtuals.rs` the virtual terminals and the certificate.
 - `cameras.rs`, `genetec.rs`, `assistant.rs` ask the other systems.
 - `db.rs` is the only file that knows databases.
 - A virtual terminal is a `Device` of the `terminal` crate. It connects to the terminal port over a real connection.
@@ -57,6 +58,12 @@ Terminals call the server; the server never calls them.
 4. When a person, group or schedule changes, the server queues only what each terminal has to know. Commands name a person; photo and PIN are written out at the moment of sending, so the queue never holds them.
 
 Terminals decide by themselves at the door, also when the server is away, and report later.
+
+**Asking first.** As soon as there is an area with a rule, an interlock or a lift, terminals are told to ask before they open (`AutoServerMode`). The server judges, promises the door for a moment so that two people cannot slip through two doors, and counts who went in once the entry is reported. Without an answer the terminal's own rights count, except in a lift.
+
+**Encryption.** One port takes HTTP and HTTPS; the first byte tells which. "Only encrypted" sends plain connections away, except those of this computer to the API. The certificate and its key are kept encrypted in `certificate.dat`; the key is never shown. Another program can be told to trust exactly that one certificate.
+
+**OSDP.** `osdp.rs` is both ends: the panel that asks its readers in turn, and a reader in software. The secure channel (AES-128) is made with the key given; one reader falls silent alone, the others go on. A card's bits become a number by `wiegand.rs`: for 26 bits facility × 65536 + number. Then the controller is a terminal like any other.
 
 Two kinds of firmware exist: access control (`acc`) and time attendance (`att`). What is not confirmed by published material is marked `TO CONFIRM` in `words.rs`.
 
@@ -87,7 +94,7 @@ Statements are written once and translated for SQLite, MySQL and MariaDB, Postgr
 
 Five wrong passwords in a row block a name for 30 seconds. Whoever has both the database and the key can read everything.
 
-Not encrypted: the terminal port, and the API itself, which therefore listens on this computer only unless `--host` says otherwise.
+Not encrypted until HTTPS is turned on: the terminal port and the API. The API therefore listens on this computer only unless `--host` says otherwise.
 
 ### Chat
 
@@ -95,7 +102,13 @@ A question becomes a plan: a view, filters, perhaps a count. The plan comes from
 
 ### Genetec
 
-Through the Web SDK. Each event at a matched door raises the custom event with the configured number and, with a matched camera, a bookmark. A position is kept, so events that happened while Genetec was away are sent later, in order. Nothing is read back.
+Through the Web SDK. Each event at a matched door raises the custom event with the configured number and, with a matched camera, a bookmark. A position is kept, so events that happened while Genetec was away are sent later, in order.
+
+The other way round the server subscribes to event types of the matched doors and to alarms, and keeps the stream open. What comes in becomes an event of the device `Genetec`; events that began here are not sent back. A redirect to another host is not followed.
+
+### Recording
+
+Each recorded camera has a thread that asks for about three pictures a second. For `event` it keeps five seconds in memory; an event at a door of that camera writes them and goes on until ten seconds after the last event. A file holds at most five minutes, in `recordings/`, each picture encrypted with the station's key. The rows in the database say what is where. Old ones go by age and by total size.
 
 ## The camera program
 
@@ -123,7 +136,7 @@ Registering takes several good pictures of one face, refuses a face that is know
 
 People and settings are behind the camera's password. The window only shows this lock; the commands in Rust enforce it. Five wrong passwords make it wait for 30 seconds.
 
-**There is no liveness check:** a good photo of a face may be taken for the person.
+**Liveness** (`face/src/alive.rs`, off at first). Whoever is recognised and may enter is asked for two turns of the head, to sides chosen by chance, looking ahead after each. What counts is where the nose lies along the line between the eyes: tilting a photo squeezes both sides alike, so there it stays in the middle. Every picture must look like the person recognised, at nearly the same place, without a gap of more than half a second. Otherwise the event is 901. A film that happens to turn the same way, a face made by a computer or a mask can pass.
 
 ## The page
 

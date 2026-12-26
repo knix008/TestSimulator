@@ -3,6 +3,7 @@ pub mod client;
 pub mod digest;
 pub mod http;
 pub mod onvif;
+pub mod tls;
 pub mod vault;
 
 pub fn random<const N: usize>() -> [u8; N] {

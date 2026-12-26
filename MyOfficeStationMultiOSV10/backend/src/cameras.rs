@@ -28,9 +28,10 @@ impl Station {
         if host(&d.snapshot) != host(&address) { return fail(502, "the camera names a picture on another server") }
         let name = if t("name").is_empty() { d.model.clone() } else { t("name") };
         self.work(|c| {
+            let record = db::row(c, "SELECT record FROM cameras WHERE id = ?1", [id])?.and_then(|r| r["record"].as_str().map(String::from));
             let id = if id == 0 { c.next("cameras")? } else { id };
             c.execute("DELETE FROM cameras WHERE id = ?1", [id])?;
-            c.execute("INSERT INTO cameras (id, name, address, login, password, snapshot, stream, model) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![id, name.clone(), address.clone(), login.clone(), self.vault.lock(password.as_bytes()), d.snapshot.clone(), d.stream.clone(), d.model.clone()])?;
+            c.execute("INSERT INTO cameras (id, name, address, login, password, snapshot, stream, model, record) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", params![id, name.clone(), address.clone(), login.clone(), self.vault.lock(password.as_bytes()), d.snapshot.clone(), d.stream.clone(), d.model.clone(), record])?;
             Ok(json!({ "id": id }))
         })
     }

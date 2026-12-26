@@ -41,11 +41,11 @@ pub fn event_filter(q: &Q) -> (String, Vec<db::Val>) {
     if let Some(v) = g("door") { add("e.door LIKE #", format!("%{v}%").into()) }
     if let Some(v) = g("person") { add("e.name LIKE #", format!("%{v}%").into()) }
     if let Some(v) = g("department") { add("e.pin IN (SELECT pin FROM people WHERE department LIKE #)", format!("%{v}%").into()) }
-    if let Some(v) = g("text") { add("(e.name LIKE # OR e.pin LIKE # OR e.door LIKE # OR e.device LIKE #)", format!("%{v}%").into()) }
+    if let Some(v) = g("text") { add("(e.name LIKE # OR e.pin LIKE # OR e.door LIKE # OR e.device LIKE # OR e.note LIKE #)", format!("%{v}%").into()) }
     if g("picture").is_some() { w.push("e.picture IS NOT NULL".into()) }
     (w.join(" AND "), p)
 }
-const EVENT: &str = "e.id, e.at, e.sn, e.device, e.door, e.pin, e.name, e.event, e.class, e.method, e.direction, CASE WHEN e.picture IS NULL THEN 0 ELSE 1 END AS picture";
+const EVENT: &str = "e.id, e.at, e.sn, e.device, e.door, e.pin, e.name, e.event, e.class, e.method, e.direction, CASE WHEN e.picture IS NULL THEN 0 ELSE 1 END AS picture, e.note";
 pub fn events(c: &Db, q: &Q, most: usize) -> Result<Vec<Value>, Fail> {
     let (w, p) = event_filter(q);
     Ok(db::rows(c, &format!("SELECT {EVENT} FROM events e WHERE {w} ORDER BY e.at DESC, e.id DESC LIMIT {most}"), p)?)
@@ -66,8 +66,11 @@ impl Station {
         let who = t(&me, "name").to_string();
         let level = |r: &str| match r { "admin" => 3, "operator" => 2, _ => 1 };
         let least = match (method, p[0]) {
-            ("POST", "logout" | "assistant") | ("GET", _) => match p[0] { "operators" | "audit" | "database" | "genetec" => 3, "people" if p.len() > 1 => 2, _ => 1 },
-            (_, "people" | "groups" | "schedules") => 2,
+            ("POST", "logout" | "assistant") | ("GET", _) => match p[0] { "operators" | "audit" | "database" | "genetec" | "certificate" => 3, "recordings" => 2, "people" | "visitors" if p.len() > 1 => 2, _ => 1 },
+            (_, "people" | "groups" | "schedules" | "visitors" | "leaves" | "stamps" | "muster") => 2,
+            // Running a zone is an operator's work, laying one out is not.
+            ("POST", "zones") if p.len() == 3 => 2,
+            ("POST", "devices") if p.last() == Some(&"happen") => 2,
             ("POST", "doors") | ("POST", "tap") => 2,
             ("PUT", "me") => 1,
             _ => 3,
@@ -86,7 +89,7 @@ impl Station {
             }
 
             ("GET", ["people"]) => self.work(|c| {
-                let mut all = db::rows(c, "SELECT id, pin, name, department, card, starts, ends, active, consent, CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS face, CASE WHEN password IS NULL THEN 0 ELSE 1 END AS hasPassword FROM people ORDER BY name, id", ())?;
+                let mut all = db::rows(c, "SELECT id, pin, name, department, card, starts, ends, active, consent, CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS face, CASE WHEN password IS NULL THEN 0 ELSE 1 END AS hasPassword, shift FROM people WHERE visitor IS NULL ORDER BY name, id", ())?;
                 let links = db::rows(c, "SELECT person, grp FROM person_groups", ())?;
                 // Some engines answer in small letters.
                 for u in &mut all { let id = u["id"].clone(); u["groups"] = links.iter().filter(|l| l["person"] == id).map(|l| l["grp"].clone()).collect(); if let Some(v) = u.get("haspassword").cloned() { u["hasPassword"] = v } }
@@ -101,6 +104,7 @@ impl Station {
                     let u = db::row(c, "SELECT pin FROM people WHERE id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?;
                     self.remove_everywhere(c, t(&u, "pin"))?;
                     for sql in ["DELETE FROM person_groups WHERE person = ?1", "DELETE FROM people WHERE id = ?1"] { c.execute(sql, [id])?; }
+                    self.forget_person(c, t(&u, "pin"))?;
                     self.note(c, &who, "person-deleted", t(&u, "pin"))
                 }))
             }
@@ -116,7 +120,7 @@ impl Station {
                 let id = id(1)?;
                 if id == 1 { return fail(409, "in-use") }
                 done(self.work(|c| {
-                    if db::number(c, "SELECT count(*) FROM group_doors WHERE schedule = ?1", [id])? > 0 { return fail(409, "in-use") }
+                    if db::number(c, "SELECT count(*) FROM group_doors WHERE schedule = ?1", [id])? + db::number(c, "SELECT count(*) FROM group_floors WHERE schedule = ?1", [id])? > 0 { return fail(409, "in-use") }
                     c.execute("DELETE FROM schedules WHERE id = ?1", [id])?;
                     self.note(c, &who, "schedule-deleted", &id.to_string())
                 }))
@@ -124,7 +128,8 @@ impl Station {
             ("GET", ["groups"]) => self.work(|c| {
                 let mut all = db::rows(c, "SELECT g.id, g.name, (SELECT count(*) FROM person_groups p WHERE p.grp = g.id) AS people FROM access_groups g ORDER BY g.name", ())?;
                 let doors = db::rows(c, "SELECT grp, door, schedule FROM group_doors", ())?;
-                for g in &mut all { let id = g["id"].clone(); g["doors"] = doors.iter().filter(|d| d["grp"] == id).cloned().collect() }
+                let floors = db::rows(c, "SELECT grp, lift, floor, schedule FROM group_floors ORDER BY lift, floor", ())?;
+                for g in &mut all { let id = g["id"].clone(); g["doors"] = doors.iter().filter(|d| d["grp"] == id).cloned().collect(); g["floors"] = floors.iter().filter(|d| d["grp"] == id).cloned().collect() }
                 Ok(json!(all))
             }),
             ("POST", ["groups"]) => self.group_save(0, b, &who),
@@ -133,7 +138,7 @@ impl Station {
                 let id = id(1)?;
                 done(self.work(|c| {
                     let people = db::rows(c, "SELECT person FROM person_groups WHERE grp = ?1", [id])?;
-                    for sql in ["DELETE FROM person_groups WHERE grp = ?1", "DELETE FROM group_doors WHERE grp = ?1", "DELETE FROM access_groups WHERE id = ?1"] { c.execute(sql, [id])?; }
+                    for sql in ["DELETE FROM person_groups WHERE grp = ?1", "DELETE FROM group_doors WHERE grp = ?1", "DELETE FROM group_floors WHERE grp = ?1", "DELETE FROM access_groups WHERE id = ?1"] { c.execute(sql, [id])?; }
                     for p in people { self.sync_user(c, p["person"].as_i64().unwrap_or(0))? }
                     self.note(c, &who, "group-deleted", &id.to_string())
                 }))
@@ -153,6 +158,7 @@ impl Station {
                     let d = db::row(c, "SELECT o.sn, o.number, o.name, o.seconds, d.kind, d.seen FROM doors o JOIN devices d ON d.sn = o.sn WHERE o.id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?;
                     // A door that opens an hour later, when the terminal is back, would be a danger.
                     if now() - d["seen"].as_i64().unwrap_or(0) > 15_000 { return fail(409, "device-offline") }
+                    if *what == "open" { if self.another_open(c, id)? { return fail(409, "interlock") } self.promise(id, "") }
                     let n = d["number"].as_i64().unwrap_or(1) as u32;
                     let cmd = if *what == "open" { push::open_door(t(&d, "kind"), n, d["seconds"].as_i64().unwrap_or(5) as u32) } else { push::quiet(n) };
                     self.queue(c, t(&d, "sn"), "door", &cmd)?;
@@ -164,7 +170,7 @@ impl Station {
             ("POST", ["devices", "virtual"]) => {
                 let doors = b["doors"].as_i64().unwrap_or(1).clamp(1, 8);
                 let sn = format!("VIRTUAL-{}", secret::token()[..8].to_uppercase());
-                self.add_virtual(&sn, &name_of(b).unwrap_or_else(|_| sn.clone()), doors, &who)?;
+                self.add_virtual(&sn, &name_of(b).unwrap_or_else(|_| sn.clone()), doors, b["osdp"] == true, &who)?;
                 Ok(json!({ "sn": sn }))
             }
             ("PUT", ["devices", sn]) => { let name = name_of(b)?; done(self.work(|c| { c.execute("UPDATE devices SET name = ?2 WHERE sn = ?1", params![*sn, name.clone()])?; Ok(()) })) }
@@ -190,9 +196,37 @@ impl Station {
                 }))
             }
             ("POST", ["tap"]) => {
-                let v = self.virtuals.lock().unwrap_or_else(|e| e.into_inner()).get(t(b, "sn")).cloned().ok_or(Fail(404, "missing".into()))?;
-                Ok(json!({ "event": v.show(t(b, "pin"), b["door"].as_u64().unwrap_or(1) as u32) }))
+                let door = b["door"].as_u64().unwrap_or(1) as u32;
+                Ok(json!({ "event": self.tap(t(b, "sn"), t(b, "pin"), door, b["floor"].as_u64().unwrap_or(0) as u32)? }))
             }
+            ("POST", ["devices", sn, "happen"]) => {
+                let v = self.virtual_one(sn)?;
+                if v.device.happen(t(b, "what"), b["door"].as_u64().unwrap_or(1) as u32, t(b, "pin")) { Ok(Value::Null) } else { fail(400, "missing") }
+            }
+            ("GET", ["devices", sn, "readers"]) => Ok(self.virtual_one(sn)?.readers()),
+
+            ("GET", ["zones"]) => self.work(|c| Ok(json!(self.zone_list(c)?))),
+            ("POST", ["zones"]) => self.zone_save(0, b, &who),
+            ("PUT", ["zones", _]) => self.zone_save(id(1)?, b, &who),
+            ("DELETE", ["zones", _]) => { let id = id(1)?; done(self.work(|c| self.zone_delete(c, id, &who))) }
+            ("POST", ["zones", _, "alarm"]) => {
+                let id = id(1)?;
+                let away = self.work(|c| {
+                    let z = crate::zones::zones(c, "fire")?.into_iter().find(|z| z["id"] == id).ok_or(Fail(404, "missing".into()))?;
+                    self.fire(c, &z, b["on"] == true, b["drill"] == true, &who)
+                })?;
+                self.changed();
+                Ok(json!({ "away": away }))
+            }
+            ("POST", ["zones", _, "forgive"]) => { let id = id(1)?; done(self.work(|c| self.forgive(c, id, t(b, "pin"), &who))) }
+            ("PUT", ["muster", _]) => { let id = id(1)?; done(self.work(|c| self.mark_safe(c, id, b["safe"] == true, &who))) }
+
+            ("GET", ["visitors"]) => self.work(|c| Ok(json!(self.visitors(c)?))),
+            ("GET", ["visitors", _, "phone"]) => { let id = id(1)?; self.work(|c| Ok(json!(self.visitor_phone(c, id)?))) }
+            ("POST", ["visitors"]) => self.visitor_save(0, b, &who),
+            ("PUT", ["visitors", _]) => self.visitor_save(id(1)?, b, &who),
+            ("POST", ["visitors", _, what @ ("arrive" | "leave" | "cancel")]) => { let id = id(1)?; done(self.work(|c| self.visitor_move(c, id, what, &who))) }
+            ("DELETE", ["visitors", _]) => { let id = id(1)?; done(self.work(|c| self.visitor_delete(c, id, &who))) }
 
             ("GET", ["events"]) => self.work(|c| {
                 let (w, p) = event_filter(q);
@@ -204,6 +238,15 @@ impl Station {
                 Ok(json!(b.and_then(|b| self.vault.unlock(&b)).map(|b| STANDARD.encode(b))))
             }
 
+            ("GET", ["attendance", "report"]) => self.work(|c| self.attendance(c, q)),
+            ("GET", ["shifts"]) => self.work(|c| self.shifts(c)),
+            ("POST", ["shifts"]) => self.shift_save(0, b, &who),
+            ("PUT", ["shifts", _]) => self.shift_save(id(1)?, b, &who),
+            ("DELETE", ["shifts", _]) => { let id = id(1)?; done(self.work(|c| self.shift_delete(c, id, &who))) }
+            ("PUT", ["holidays"]) => done(self.work(|c| self.holidays_save(c, b, &who))),
+            ("POST", ["leaves"]) => done(self.work(|c| self.leave_save(c, b, &who))),
+            ("DELETE", ["leaves", _]) => { let id = id(1)?; done(self.work(|c| { c.execute("DELETE FROM leaves WHERE id = ?1", [id])?; self.note(c, &who, "leave-deleted", &id.to_string()) })) }
+            ("POST", ["stamps"]) => done(self.work(|c| self.stamp_save(c, b, &who))),
             // First and last time a person was let in, for each day.
             ("GET", ["attendance"]) => self.work(|c| {
                 let mut q = q.clone();
@@ -212,11 +255,26 @@ impl Station {
                 Ok(json!(db::rows(c, &format!("SELECT substring(e.at, 1, 10) AS d, e.pin, max(e.name) AS name, min(e.at) AS first_at, max(e.at) AS last_at, count(*) AS n FROM events e WHERE {w} AND e.pin <> '' GROUP BY substring(e.at, 1, 10), e.pin ORDER BY substring(e.at, 1, 10) DESC, e.pin LIMIT 2000"), p)?))
             }),
 
-            ("GET", ["cameras"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, name, address, login, stream, model FROM cameras ORDER BY name", ())?))),
+            ("GET", ["cameras"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, name, address, login, stream, model, record FROM cameras ORDER BY name", ())?))),
             ("GET", ["cameras", "discover"]) => Ok(net::onvif::discover(Duration::from_millis(2200)).into_iter().map(|(a, n)| json!({ "address": a, "name": n })).collect()),
             ("GET", ["cameras", _, "frame"]) => Ok(json!(STANDARD.encode(self.frame(id(1)?)?))),
             ("POST", ["cameras"]) => { let r = self.camera_save(0, b)?; self.changed(); Ok(r) }
             ("PUT", ["cameras", _]) => { let r = self.camera_save(id(1)?, b)?; self.changed(); Ok(r) }
+            ("PUT", ["cameras", _, "record"]) => {
+                let (id, how) = (id(1)?, ["event", "always"].into_iter().find(|x| t(b, "record") == *x));
+                done(self.work(|c| {
+                    if c.execute("UPDATE cameras SET record = ?2 WHERE id = ?1", params![id, how])? == 0 { return fail(404, "missing") }
+                    self.note(c, &who, "camera-recording", how.unwrap_or("-"))
+                }))
+            }
+            ("GET", ["recordings"]) => self.work(|c| self.recordings(c, q)),
+            ("GET", ["recordings", _, "frames"]) => { let n = |k: &str, d: i64| q.get(k).and_then(|v| v.parse().ok()).unwrap_or(d); self.recording_frames(id(1)?, n("from", 0), n("most", 20) as usize) }
+            ("GET", ["recordings", _, "avi"]) => {
+                let (id, from) = (id(1)?, q.get("from").and_then(|v| v.parse().ok()).unwrap_or(0));
+                if from == 0 { self.work(|c| self.note(c, &who, "recording-exported", &id.to_string()))? }
+                self.recording_avi(id, from)
+            }
+            ("DELETE", ["recordings", _]) => { let r = self.recording_delete(id(1)?, &who); done(r) }
             ("DELETE", ["cameras", _]) => { let id = id(1)?; done(self.work(|c| { c.execute("UPDATE doors SET camera = 0 WHERE camera = ?1", [id])?; c.execute("DELETE FROM cameras WHERE id = ?1", [id])?; Ok(()) })) }
 
             ("GET", ["operators"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, name, role FROM operators ORDER BY name", ())?))),
@@ -253,9 +311,9 @@ impl Station {
             }
             ("GET", ["audit"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, at, operator, action, detail FROM audit ORDER BY id DESC LIMIT 300", ())?))),
 
-            ("GET", ["settings"]) => self.work(|c| Ok(json!({ "eventDays": db::setting(c, "eventDays")?, "photoDays": db::setting(c, "photoDays")?, "terminalPort": self.terminal_port(), "addresses": net::http::addresses(), "ai": self.ai_settings(c)? }))),
+            ("GET", ["settings"]) => self.work(|c| Ok(json!({ "eventDays": db::setting(c, "eventDays")?, "photoDays": db::setting(c, "photoDays")?, "visitorDays": db::setting(c, "visitorDays")?, "recordDays": db::setting(c, "recordDays")?, "recordGb": db::setting(c, "recordGb")?, "https": self.secure.0.read().unwrap_or_else(|e| e.into_inner()).config.is_some(), "terminalPort": self.terminal_port(), "addresses": net::http::addresses(), "ai": self.ai_settings(c)? }))),
             ("PUT", ["settings"]) => done(self.work(|c| {
-                for k in ["eventDays", "photoDays"] { if let Some(n) = b[k].as_i64() { crate::set(c, k, &n.clamp(0, 36500).to_string())? } }
+                for k in ["eventDays", "photoDays", "visitorDays", "recordDays", "recordGb"] { if let Some(n) = b[k].as_i64() { crate::set(c, k, &n.clamp(0, 36500).to_string())? } }
                 self.note(c, &who, "settings-changed", "")
             })),
             ("PUT", ["ai"]) => done(self.work(|c| self.ai_save(c, b))),
@@ -271,6 +329,9 @@ impl Station {
                 std::fs::write(self.folder.join("station.dat"), self.vault.lock(json!(list).to_string().as_bytes())).map_err(|e| Fail(500, e.to_string()))?;
                 done(self.work(|c| self.note(c, &who, "database-changed", &list.iter().map(|a| db::shown(a)).collect::<Vec<_>>().join(", "))))
             }
+
+            ("GET", ["certificate"]) => Ok(self.certificate()),
+            ("PUT", ["certificate"]) => { let r = self.certificate_save(b)?; self.work(|c| self.note(c, &who, "certificate-changed", ""))?; Ok(r) }
 
             ("GET", ["genetec"]) => self.genetec_settings(),
             ("PUT", ["genetec"]) => { let r = self.genetec_save(b)?; self.changed(); Ok(r) }
@@ -349,12 +410,12 @@ impl Station {
     }
 
     pub(crate) fn doors(&self, c: &Db) -> Result<Vec<Value>, Fail> {
-        let mut all = db::rows(c, "SELECT o.id, o.sn, o.number, o.name, o.seconds, o.sensor, o.alarm, o.camera, d.seen, d.simulated, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE d.approved = 1 ORDER BY o.id", ())?;
+        let mut all = db::rows(c, "SELECT o.id, o.sn, o.number, o.name, o.seconds, o.sensor, o.alarm, o.camera, o.held, d.seen, d.simulated, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE d.approved = 1 ORDER BY o.id", ())?;
         for d in &mut all { d["online"] = json!(now() - d["seen"].as_i64().unwrap_or(0) < crate::OFFLINE_AFTER) }
         Ok(all)
     }
     pub(crate) fn devices(&self, c: &Db) -> Result<Vec<Value>, Fail> {
-        let mut all = db::rows(c, "SELECT sn, name, model, firmware, kind, ip, new_ip, approved, simulated, doors, seen, (SELECT count(*) FROM device_people p WHERE p.sn = devices.sn) AS people, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state IN ('queued', 'sent')) AS waiting, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state = 'failed') AS failed FROM devices ORDER BY approved, name", ())?;
+        let mut all = db::rows(c, "SELECT sn, name, model, firmware, kind, ip, new_ip, approved, simulated, doors, seen, config, (SELECT count(*) FROM device_people p WHERE p.sn = devices.sn) AS people, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state IN ('queued', 'sent')) AS waiting, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state = 'failed') AS failed FROM devices ORDER BY approved, name", ())?;
         for d in &mut all { d["online"] = json!(now() - d["seen"].as_i64().unwrap_or(0) < crate::OFFLINE_AFTER) }
         Ok(all)
     }
@@ -365,7 +426,7 @@ impl Station {
             let today = format!("{} 00:00:00", &local_time()[..10]);
             let n = |class: &str| db::number(c, "SELECT count(*) FROM events WHERE at >= ?1 AND class = ?2", params![today.clone(), class]);
             Ok(json!({ "version": version, "events": rows, "doors": self.doors(c)?, "devices": self.devices(c)?,
-                "today": { "granted": n("granted")?, "denied": n("denied")?, "alarm": n("alarm")? }, "people": db::number(c, "SELECT count(*) FROM people WHERE active = 1", ())?, "database": c.describe() }))
+                "today": { "granted": n("granted")?, "denied": n("denied")?, "alarm": n("alarm")? }, "people": db::number(c, "SELECT count(*) FROM people WHERE active = 1 AND visitor IS NULL", ())?, "visitors": db::number(c, "SELECT count(*) FROM visitors WHERE state = 'in'", ())?, "fires": db::rows(c, "SELECT id, name, state, since FROM zones WHERE kind = 'fire' AND state <> ''", ())?, "database": c.describe() }))
         })
     }
 
@@ -396,7 +457,7 @@ impl Station {
             let dep: String = t(b, "department").chars().take(80).collect();
             let id = if id == 0 {
                 let id = c.next("people")?;
-                c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", params![id, pin, &name, dep, card, starts, ends, active])?;
+                c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active, since) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", params![id, pin, &name, dep, card, starts, ends, active, &crate::local_time()[..10]])?;
                 id
             } else {
                 let old = db::row(c, "SELECT pin FROM people WHERE id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?;
@@ -404,6 +465,7 @@ impl Station {
                 c.execute("UPDATE people SET pin = ?2, name = ?3, department = ?4, card = ?5, starts = ?6, ends = ?7, active = ?8 WHERE id = ?1", params![id, pin, &name, dep, card, starts, ends, active])?;
                 id
             };
+            if !b["shift"].is_null() { c.execute("UPDATE people SET shift = ?2 WHERE id = ?1", params![id, b["shift"].as_i64().filter(|s| *s > 0)])?; }
             if let Some(p) = password { c.execute("UPDATE people SET password = ?2 WHERE id = ?1", params![id, (!p.is_empty()).then(|| self.vault.lock(p.as_bytes()))])?; }
             if consent { c.execute("UPDATE people SET consent = ?2 WHERE id = ?1 AND consent IS NULL", params![id, local_time()])?; } else { c.execute("UPDATE people SET consent = NULL WHERE id = ?1", [id])?; }
             if clear { c.execute("UPDATE people SET photo = NULL WHERE id = ?1", [id])?; }
@@ -447,22 +509,19 @@ impl Station {
                 if db::number(c, "SELECT count(*) FROM schedules WHERE id = ?1", [schedule])? == 0 || db::number(c, "SELECT count(*) FROM doors WHERE id = ?1", [door])? == 0 { return fail(404, "missing") }
                 c.execute("INSERT INTO group_doors (grp, door, schedule) VALUES (?1, ?2, ?3)", params![id, door, schedule])?;
             }
+            if let Some(floors) = b["floors"].as_array() {
+                c.execute("DELETE FROM group_floors WHERE grp = ?1", [id])?;
+                for f in floors {
+                    let (lift, floor, schedule) = (f["lift"].as_i64().unwrap_or(0), f["floor"].as_i64().unwrap_or(0), f["schedule"].as_i64().unwrap_or(1));
+                    if db::number(c, "SELECT count(*) FROM schedules WHERE id = ?1", [schedule])? == 0 || db::number(c, "SELECT count(*) FROM zones WHERE id = ?1 AND kind = 'lift'", [lift])? == 0 { return fail(404, "missing") }
+                    c.execute("INSERT INTO group_floors (grp, lift, floor, schedule) VALUES (?1, ?2, ?3, ?4)", params![id, lift, floor, schedule])?;
+                }
+            }
             for p in db::rows(c, "SELECT person FROM person_groups WHERE grp = ?1", [id])? { self.sync_user(c, p["person"].as_i64().unwrap_or(0))? }
             self.note(c, who, "group-saved", &name)?;
             Ok(json!({ "id": id }))
         })?;
         self.changed();
         Ok(r)
-    }
-    pub(crate) fn add_virtual(&self, sn: &str, name: &str, doors: i64, who: &str) -> Result<(), Fail> {
-        self.work(|c| {
-            c.execute("INSERT INTO devices (sn, name, model, firmware, kind, ip, new_ip, approved, simulated, registry, session, doors, seen) VALUES (?1, ?2, 'Virtual terminal', '1.0', 'acc', '127.0.0.1', '', 1, 1, ?3, ?4, ?5, 0)", params![sn, name, &secret::token()[..32], &secret::token()[..32], doors])?;
-            self.make_doors(c, sn)?;
-            self.sync_device(c, sn)?;
-            self.note(c, who, "device-added", sn)
-        })?;
-        self.start_virtual(sn, doors as u32);
-        self.changed();
-        Ok(())
     }
 }
