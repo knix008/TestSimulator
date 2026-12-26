@@ -1,0 +1,76 @@
+# What the program has to do, in our own words. id | area | Korean | English | state | test
+# state: done (needs the names of tests: an engine test or a check in test/pages, ';' between), partial, missing. tests/features.rs checks this file.
+line.points|2d|선, 각도 선, 수평·수직선|Lines, at an angle, level, upright|done|lines;lines follow the clicks and close
+line.rectangle|2d|사각형 (모서리 둥글리기 포함)|Rectangles, with rounded or cut corners|done|lines
+line.parallel|2d|평행선, 점을 지나는 평행선|Parallels, also through a point|done|lines
+line.bisector|2d|이등분선|Bisectors|done|lines
+line.tangent|2d|접선 세 가지|Three kinds of tangents|done|lines;tangents_touch
+line.perpendicular|2d|수직선, 상대 각도 선|Perpendiculars, lines at a relative angle|done|lines
+line.polygon|2d|다각형 세 가지, 별|Three ways to polygons, stars|done|lines
+line.freehand|2d|자유 곡선, 중심 표시선|Freehand lines, centre marks|done|lines
+circle.points|2d|원 다섯 가지|Five ways to circles|done|circles_and_arcs
+circle.touching|2d|접하는 원|Circles touching others|done|circles_and_arcs;eight_circles_touch_three
+circle.inside|2d|다각형 안의 원, 동심원|Circles in polygons, concentric circles|done|circles_and_arcs
+arc.points|2d|호 여덟 가지|Eight ways to arcs|done|circles_and_arcs
+curve.spline|2d|스플라인, 점을 지나는 스플라인|Splines, also through points|done|curves_and_ellipses;a_curve_passes_its_points
+curve.plot|2d|함수 그래프|Plots of functions|done|curves_and_ellipses
+curve.gear|2d|기어|Gears|done|a_gear_has_its_teeth
+ellipse|2d|타원과 타원 호|Ellipses and elliptic arcs|done|curves_and_ellipses;ellipses_meet_their_conditions
+polyline.draw|2d|폴리라인 그리기와 마디 고치기|Drawing polylines, changing their nodes|done|polylines
+polyline.join|2d|이어 붙이기, 평행 폴리라인|Joining, parallel polylines|done|polylines
+text|2d|한 줄 글, 글 상자|Text, text blocks|done|writing_filling_measuring;text hatch and dimensions
+hatch|2d|해치와 채우기|Hatches and fills|done|a_click_finds_its_boundary;lines_stay_inside_and_spare_holes
+image|2d|그림 넣기|Pictures in drawings|done|pictures_need_data
+points|2d|점과 점 파일|Points, and files of points|done|units_convert_and_points_arrive
+dimension|2d|치수 열한 가지, 지시선|Eleven kinds of dimensions, leaders|done|dimensions_measure;text hatch and dimensions
+dimension.format|2d|치수 숫자 형식|Formats of dimensions|done|numbers_are_written_in_every_way
+modify.move|2d|옮기기, 돌리기, 크기, 대칭, 배열|Moving, rotating, scaling, mirroring, arrays|done|changing;tools change what is selected
+modify.trim|2d|자르기·늘이기, 모깎기, 모따기|Trimming, extending, fillets, bevels|done|trimming_keeps_the_picked_side;corners_are_rounded_and_cut
+modify.offset|2d|오프셋|Offsets|done|offsets_keep_their_distance
+modify.split|2d|나누기, 끊기, 분해|Dividing, breaking, exploding|done|pieces_come_out_and_apart;changing
+modify.stretch|2d|늘여 옮기기|Stretching|done|changing
+modify.order|2d|앞뒤 순서|Order of drawing|done|order_pens_blocks_clipboard
+modify.grips|2d|손잡이로 고치기|Changing by grips|done|a grip changes the shape
+modify.properties|2d|속성 고치기|Changing properties|done|properties are read and written;every kind shows its properties with icons
+snap|2d|달라붙기와 방향 묶기|Snapping, held directions|done|snapping;the pointer snaps to centres ends and crossings
+command.line|2d|명령줄, 좌표, 계산기, 변수|Command line, coordinates, calculator, names|done|the_command_line;formulas_are_worked_out;the command line remembers
+command.file|2d|명령 파일|Command files|done|a_command_file_becomes_a_drawing;a command file draws
+command.alias|2d|명령어 별칭 바꾸기|Own words for commands|done|own_words_start_tools;own words keys and tools
+select|2d|선택: 창, 닿는 것, 연결, 레이어|Selecting by windows, contact, connection, layer|done|selecting;a window takes what is inside or what it touches
+measure|2d|거리, 각도, 길이, 넓이 재기|Measuring distances, angles, lengths, areas|done|writing_filling_measuring
+layers|2d|레이어와 그 상태|Layers and their states|done|layers_are_kept_in_order;a layer is made used hidden and deleted
+blocks|2d|블록|Blocks|done|a_block_is_changed_in_its_own_tab;a block is made inserted edited and named
+parts|2d|부품 라이브러리|A library of parts|done|every part can be put into a drawing;a block becomes a part of mine
+view.named|2d|이름 붙인 보기, 확대 창|Named views, zoom windows|done|a view gets a name and comes back
+units|2d|단위와 격자(등각 포함)|Units and grids, isometric too|done|units_convert_and_points_arrive;every template has its paper and layers
+paper|2d|용지, 축척, 나눠 인쇄|Paper, scale, several sheets|done|the print window gets the sheet;the drawing prints into a PDF without a dialog
+file.dxf|files|DXF 읽기·쓰기|DXF in and out|done|dxf_there_and_back;broken_files_are_refused
+file.dxf.versions|files|여러 DXF 판으로 저장|Saving older and newer kinds of DXF|done|every release of the exchange formats goes out and in
+file.svg|files|SVG 내보내기|SVG out|done|svg_shows_everything
+file.picture|files|그림 파일로 내보내기|Pictures out|done|a drawing goes out and comes back
+file.dwg|files|DWG 읽기·쓰기|DWG in and out|done|every release of the exchange formats goes out and in
+file.pic|files|PIC 가져오기|Importing PIC|done|pictures_in_words_are_read
+file.cam|files|가공 경로 내보내기|Tool paths for machines|done|paths for a machine are written
+file.fonts|files|획 글꼴 파일|Files of stroke fonts|done|letters_become_lines
+ui.toolbars|ui|도구 모음과 메뉴 꾸미기|Own toolbars and menus|done|own words keys and tools
+ui.keys|ui|단축키 바꾸기|Own keys|done|own words keys and tools
+ui.tabs|ui|여러 도면|Several drawings at once|done|several drawings are open at once
+ui.recovery|ui|작업 되살리기|Recovery of work|done|work is kept for the next time
+ui.start|ui|시작 화면|Start page|done|every example has its picture and no row has a gap;a card is moved, resized and put back
+ui.tutorial|ui|튜토리얼과 설명서|Tutorial and guide|done|every step of the tutorial can be done;the_guides_name_every_tool
+ui.print|ui|인쇄 창|Print window|done|rows of the print setup stand in line
+solid.sketch|3d|구속이 있는 스케치|Constrained sketches|done|a sketch is drawn with the mouse and gets its size;every command of the tabs opens
+solid.features|3d|돌출, 회전, 스윕, 로프트, 구멍, 모깎기|Extrusions, revolutions, sweeps, lofts, holes, fillets|done|a profile is pulled up and its edge rounded;bodies are joined cut and overlapped;every example is made without a word of trouble
+solid.timeline|3d|타임라인과 매개변수|Timeline and parameters|done|a step is changed later and the rest follows;steps are left out and brought back;values with a name drive the model;the steps are shown one after another
+solid.surfaces|3d|곡면|Surfaces|partial|surfaces sheet metal frames and plastic parts
+solid.sheet|3d|판금|Sheet metal|partial|surfaces sheet metal frames and plastic parts
+solid.plastic|3d|플라스틱 부품|Plastic parts|partial|surfaces sheet metal frames and plastic parts
+solid.frames|3d|구조 프레임과 용접|Frames and welds|partial|surfaces sheet metal frames and plastic parts
+solid.assembly|3d|조립품, 조인트, 동작|Assemblies, joints, motion|done|mechanisms hold together while they move;an assembly comes apart and goes together again;the way of a point is drawn
+solid.drawings|3d|3D 모델의 도면|Drawings of models|partial|a drawing sheet is made of the model
+solid.files|3d|STEP, IGES, 3MF, STL, OBJ 등|STEP, IGES, 3MF, STL, OBJ and others|done|files are written and read again;every file kind is offered and made
+solid.inspect|3d|검사와 질량 특성|Inspection and mass properties|partial|looks change what is seen
+solid.render|3d|제품 렌더링|Rendering of products|missing|
+ai.models|ai|AI 모델 설정과 선택|Setting up and choosing AI models|done|AI models are set up in the settings;the AI in use is chosen in the toolbar;every service is asked in its own words;an AI is asked through the program, which keeps its key
+ai.drawing|ai|말로 2D 도면 설계|Drawings from a wish|done|a wish becomes a drawing;a wrong answer changes nothing and is put right;a design is one step and can be taken back;it stops when asked and leaves nothing
+ai.model|ai|말로 3D 모델과 기구 설계|Models and mechanisms from a wish|done|a wish becomes a model that moves;every command the AI is told is one the engine knows

@@ -1,0 +1,31 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "MyDraftCAD's project tool. No Node.js."
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+flate2 = "1"
+draftcore = { path = "../crates/draftcore" }
+draftserver = { path = "../crates/draftserver" }
+serde_json = "1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+
+[profile.dev]
+debug = false
+
+# The examples are built in here.
+[profile.dev.package.draftcore]
+opt-level = 2
+
+# The 3D engine is packed in here.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3

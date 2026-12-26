@@ -1,0 +1,39 @@
+# The 3D engine for the page: a workspace of its own, because the kernel needs a newer Rust than
+# the rest. cargo xtask solid → public/solid.bin.
+[package]
+name = "solidwasm"
+description = "Solid modelling for MyDraftCAD, as WebAssembly"
+version = "1.0.0"
+edition = "2024"
+authors = ["SHKWON <knix008@naver.com>"]
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kernel = { package = "solidcraft-engine", git = "https://github.com/tangency-labs/solidcraft", tag = "v0.73.0", default-features = false, features = ["solidcore", "mesh-convert", "cadir"] }
+kernel_app = { package = "solidcraft-engine-app", git = "https://github.com/tangency-labs/solidcraft", tag = "v0.73.0" }
+kernel_doc = { package = "solidcraft-doc", git = "https://github.com/tangency-labs/solidcraft", tag = "v0.73.0", default-features = false }
+serde_json = "1"
+
+[patch."https://github.com/tangency-labs/solidcraft"]
+craft-script = { path = "vendor/craft-script" }
+
+# Geometry built for speed, the rest for size: the page downloads all of it.
+[profile.release]
+opt-level = "s"
+lto = "off"
+codegen-units = 16
+strip = true
+panic = "abort"
+[profile.release.package.solidcore-kernel]
+opt-level = 2
+[profile.release.package.solidcore-tess]
+opt-level = 2
+[profile.release.package.solidcore-blend]
+opt-level = 2
+[profile.release.package.solidcore]
+opt-level = 2
