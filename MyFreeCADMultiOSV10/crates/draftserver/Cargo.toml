@@ -1,0 +1,14 @@
+[package]
+name = "draftserver"
+description = "MyDraftCAD on the web: one program that serves the page"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[features]
+# The page inside the program (needs dist/, see build.rs).
+page = []
+
+[[bin]]
+name = "mydraftcad-web"
+path = "src/main.rs"

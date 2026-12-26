@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["crates/draftcore", "crates/draftwasm", "crates/draftcli", "crates/draftserver", "src-tauri"]
+default-members = ["crates/draftcore", "crates/draftwasm", "crates/draftcli", "crates/draftserver"]
+exclude = ["xtask"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# For the page tests and `serve`: builds again in seconds.
+[profile.quick]
+inherits = "release"
+opt-level = 2
+lto = "off"
+codegen-units = 16
+incremental = true
+strip = false

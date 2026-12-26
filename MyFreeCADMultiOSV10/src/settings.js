@@ -1,0 +1,135 @@
+// What the program remembers for its user, and the window in which it is set.
+import { L, lang } from './i18n.js';
+import { icon } from './icons.js';
+import { esc, $, dialog } from './ui.js';
+import { THEMES, themeName } from './themes.js';
+import { flagOf } from './flags.js';
+import { SIZES } from './panels.js';
+import { CARDS, SCENES } from './home.js';
+
+const KEY = 'mydraftcad.settings';
+export const FIRST = {
+  language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, tutorialDone: false, lessons: [], keepEvery: 2, recents: 8, notice: 3,
+  theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
+  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homeType: true, homeExamples: true, homeScene: true, homeBoard: null, cardClear: 12, scene: 'blueprint', sceneRate: 50, sceneClear: 0, sceneRandom: false, sceneAuto: false, sceneEvery: 30,
+  snap: {}, tools: {}, group: 'line', followTool: true, toolWords: true, leftTab: 'layers',
+  left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual,
+  grid: true, rulers: true, widths: false, draft: false, paper: false, fullCross: false, snapWords: true, reach: 11, selectColour: '#e07b1f', wheelSpeed: 100, wheelTurn: false, wheelMoves: false, addClicks: false, askSnap: false, nudge: 1,
+};
+export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+export function load() {
+  let s = structuredClone(FIRST);
+  try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* the usual ones */ }
+  // After an installation the looks start afresh, in the language chosen there.
+  const now = window.__INSTALLED__;
+  if (now && now.reset !== s.installed) {
+    s = { ...structuredClone(FIRST), tutorialDone: s.tutorialDone, installed: now.reset };
+    if (now.language) s.language = now.language;
+    save(s);
+  }
+  return s;
+}
+const FONTS = ['Malgun Gothic', 'Noto Sans KR', 'Nanum Gothic', 'Pretendard', 'Segoe UI', 'Arial', 'Verdana', 'Helvetica Neue'];
+/** The tabs: id, icon, words, rows, and for a tab of two columns their headings: icon, words, how many
+ *  rows. A row: key, icon, words, kind, options or [least, most, step, unit]. */
+const tabs = () => [
+  ['general', 'gear', '일반', 'General', [
+    ['language', 'webaddress', '언어', 'Language', 'language'],
+    ['keepEvery', 'autosave', '복구용 저장 간격 (0은 끔)', 'Recovery copy every (0: off)', 'number', [0, 60, 1, L('분', 'min')]],
+    ['notice', 'clock', '알림이 머무는 시간', 'Notices stay for', 'number', [1, 15, 1, L('초', 's')]],
+    ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [1, 8, 1, '']],
+    ['tutorial', 'learn', '처음에 튜토리얼 권하기', 'Offer the tutorial at the start', 'yes'],
+  ]],
+  ['home', 'home', '시작 화면', 'Start page', [
+    ['start', 'play', '시작할 때', 'At the start', 'pick', [['home', '시작 화면', 'Start page'], ['blank', '빈 도면', 'Empty drawing'], ['last', '남은 작업', 'Unsaved work']]],
+    ['homeTips', 'info', '팁 줄 보이기', 'Show tips', 'yes'],
+    ...CARDS.map(([k, g, ko, en]) => [k, g, `‘${ko}’ 카드`, `Card: ${en}`, 'yes']),
+    ['moving', 'eye', '배경 보이기', 'Show it', 'yes'],
+    ['scene', 'image', '배경 종류', 'Background', 'pick', SCENES],
+    ['sceneRate', 'wave', '속도 (0은 멈춤)', 'Speed (0: still)', 'number', [0, 100, 5, '%']],
+    ['sceneClear', 'shade', '배경 투명도', 'Transparency', 'number', [0, 100, 5, '%']],
+    ['cardClear', 'layers', '카드 투명도', 'Card transparency', 'number', [0, 100, 5, '%']],
+    ['sceneRandom', 'swap', '시작할 때마다 랜덤', 'Random at every start', 'yes'],
+    ['sceneAuto', 'sync', '자동 변경', 'Change by itself', 'yes'],
+    ['sceneEvery', 'clock', '자동 변경 주기', 'Change every', 'number', [5, 600, 5, L('초', 's')]],
+  ], [['home', '화면과 카드', 'Page and cards', 8], ['wave', '움직이는 배경', 'Moving background', 8]]],
+  ['look', 'palette', '모양', 'Appearance', [
+    ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
+    ['fontFamily', 'font', '글꼴', 'Font', 'pick', [['', '기본 글꼴', 'Usual font'], ...FONTS.map((f) => [f, f, f])]],
+    ['fontSize', 'text', '글자 크기', 'Text size', 'number', [11, 17, 1, 'px']],
+    ['fontWeight', 'weight', '글자 굵기', 'Weight', 'pick', [[400, '보통', 'Regular'], [500, '조금 굵게', 'Medium'], [600, '굵게', 'Semi-bold']]],
+    ['fontStyle', 'tilt', '글자 모양', 'Style', 'pick', [['normal', '곧게', 'Upright'], ['italic', '기울임', 'Italic']]],
+    ['toolWords', 'letters', '도구 이름 보이기', 'Names under the tools', 'yes'],
+    ['statusBar', 'bottom', '상태 표시줄 보이기', 'Status bar', 'yes'],
+    ['leftWide', 'left', '왼쪽 패널 너비', 'Width of the left panel', 'number', [SIZES.left.least, 600, 10, 'px']],
+    ['rightWide', 'right', '오른쪽 패널 너비', 'Width of the right panel', 'number', [SIZES.right.least, 600, 10, 'px']],
+    ['tall', 'height', '아래 패널 높이', 'Height of the lower panel', 'number', [SIZES.bottom.least, 700, 10, 'px']],
+  ]],
+  ['view', 'eye', '도면 화면', 'Drawing area', [
+    ['grid', 'grid', '격자 보이기', 'Show the grid', 'yes'],
+    ['rulers', 'ruler', '눈금자 보이기', 'Show the rulers', 'yes'],
+    ['widths', 'lineweights', '선 굵기 보기', 'Show line widths', 'yes'],
+    ['draft', 'draft', '빠른 표시', 'Draft display', 'yes'],
+    ['paper', 'papersheet', '용지 보기', 'Show the paper', 'yes'],
+    ['fullCross', 'tool:cross_line', '긴 십자선', 'Long cross hairs', 'yes'],
+    ['wheelSpeed', 'zoomin', '휠 확대 빠르기', 'Speed of the wheel', 'number', [20, 400, 10, '%']],
+    ['wheelTurn', 'swap', '휠 방향 뒤집기', 'Turn the wheel around', 'yes'],
+    ['wheelMoves', 'pan', '휠로 옮기기 (Ctrl 로 확대)', 'The wheel moves (Ctrl zooms)', 'yes'],
+  ]],
+  ['snap', 'snap', '고르기와 달라붙기', 'Selecting, snapping', [
+    ['reach', 'snap', '달라붙고 고르는 거리', 'Snaps and selects within', 'number', [3, 40, 1, 'px']],
+    ['snapWords', 'text', '달라붙은 점의 이름 보이기', 'Say what was snapped to', 'yes'],
+    ['askSnap', 'snapmiddle', '중간점 개수를 켤 때 묻기', 'Ask how many middle points', 'yes'],
+    ['addClicks', 'select', '누를 때마다 선택에 더하기', 'Every click adds to the selection', 'yes'],
+    ['selectColour', 'colour', '고른 것의 색', 'Colour of the selection', 'color'],
+    ['nudge', 'tool:move', '화살표 키로 옮기는 거리', 'Arrow keys move by', 'number', [0.001, 1000, 1, '']],
+    ['followTool', 'route', '쓰는 도구의 묶음 보이기', 'Show the tab of the tool in use', 'yes'],
+  ]],
+];
+
+export async function settings(app, first = 'general') {
+  let tab = first;
+  const patch = structuredClone({ ...app.s });
+  const all = tabs();
+  const row = ([k, g, ko, en, kind, o]) => {
+    const v = patch[k];
+    const set = `data-set="${k}" aria-label="${esc(L(ko, en))}"`;
+    const c = kind === 'yes' ? `<input type="checkbox" class="switch" ${set} ${v ? 'checked' : ''}>`
+      : kind === 'pick' ? `<select ${set}>${o.map(([id, a, b]) => `<option value="${esc(id)}" ${String(id) === String(v) ? 'selected' : ''}>${esc(L(a, b))}</option>`).join('')}</select>`
+        : kind === 'number' ? `<input type="number" ${set} min="${o[0]}" max="${o[1]}" step="${o[2]}" data-unit="${o[3]}" value="${v}">`
+          : kind === 'color' ? `<input type="color" ${set} value="${v}">`
+            : `<span class="pair">${['ko', 'en'].map((l) => `<button type="button" class="btn ${v === l ? 'on' : ''}" data-lang="${l}">${flagOf(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</span>`;
+    return `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${c}</label>`;
+  };
+  const columns = (rows, heads) => { let n = 0; return `<div class="halves">${heads.map(([g, ko, en, many]) => `<section><h3>${icon(g)}<span>${L(ko, en)}</span></h3>${rows.slice(n, n += many).map(row).join('')}</section>`).join('')}</div>`; };
+  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${heads ? columns(rows, heads) : rows.map(row).join('')}</div>`; };
+  const r = await dialog({
+    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 980, body: `<div class="settings" data-pane>${body()}</div>`,
+    buttons: [['reset', 'reset', L('이 탭을 기본값으로', 'Restore this tab')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
+    press: (b, box) => {
+      if (b !== 'reset') return true;
+      // Only what the open tab shows goes back.
+      for (const [k] of all.find((t) => t[0] === tab)[4]) patch[k] = structuredClone(FIRST[k]);
+      box.edited = true;
+      $('[data-pane]', box).innerHTML = body();
+      return false;
+    },
+    mount: (box) => {
+      const pane = $('[data-pane]', box);
+      pane.addEventListener('change', (e) => {
+        const t = e.target;
+        const k = t.dataset.set;
+        if (k) patch[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))) : k === 'fontWeight' ? Number(t.value) : t.value;
+      });
+      pane.addEventListener('click', (e) => {
+        const d = e.target.closest('button')?.dataset;
+        if (d?.tab) { tab = d.tab; pane.innerHTML = body(); }
+        if (d?.lang) { box.edited = true; patch.language = d.lang; pane.innerHTML = body(); }
+      });
+    },
+  });
+  if (r !== 'ok') return;
+  const tongue = patch.language !== lang();
+  app.keep(patch);
+  app.applied(tongue);
+}

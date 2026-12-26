@@ -1,0 +1,12 @@
+[package]
+name = "draftwasm"
+description = "The MyDraftCAD engine as WebAssembly"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+draftcore = { path = "../draftcore" }

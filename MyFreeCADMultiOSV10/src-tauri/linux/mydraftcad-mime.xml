@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mdc">
+    <comment>MyDraftCAD drawing</comment>
+    <comment xml:lang="ko">MyDraftCAD 도면</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.mdc"/>
+    <icon name="application-x-mdc"/>
+  </mime-type>
+</mime-info>

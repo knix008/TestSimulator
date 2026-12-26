@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories=Graphics;Engineering;
+Comment={{comment}}
+Exec={{exec}} %F
+Icon={{icon}}
+MimeType=application/x-mdc;
+Name={{name}}
+Terminal=false
+Type=Application

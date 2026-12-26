@@ -1,0 +1,486 @@
+{
+  "parts": [
+    {
+      "en": "Electric symbols",
+      "items": [
+        {
+          "en": "Resistor",
+          "id": "resistor",
+          "ko": "저항"
+        },
+        {
+          "en": "Capacitor",
+          "id": "capacitor",
+          "ko": "콘덴서"
+        },
+        {
+          "en": "Coil",
+          "id": "coil",
+          "ko": "코일"
+        },
+        {
+          "en": "Diode",
+          "id": "diode",
+          "ko": "다이오드"
+        },
+        {
+          "en": "LED",
+          "id": "led",
+          "ko": "발광 다이오드"
+        },
+        {
+          "en": "Transistor",
+          "id": "transistor",
+          "ko": "트랜지스터"
+        },
+        {
+          "en": "Battery",
+          "id": "battery",
+          "ko": "전지"
+        },
+        {
+          "en": "Switch",
+          "id": "switch",
+          "ko": "스위치"
+        },
+        {
+          "en": "Earth",
+          "id": "ground",
+          "ko": "접지"
+        },
+        {
+          "en": "Lamp",
+          "id": "lamp",
+          "ko": "전등"
+        },
+        {
+          "en": "Motor",
+          "id": "motor",
+          "ko": "전동기"
+        },
+        {
+          "en": "Fuse",
+          "id": "fuse",
+          "ko": "퓨즈"
+        }
+      ],
+      "ko": "전기 기호"
+    },
+    {
+      "en": "Doors and windows (mm)",
+      "items": [
+        {
+          "en": "Door 900",
+          "id": "door900",
+          "ko": "여닫이문 900"
+        },
+        {
+          "en": "Double door 1800",
+          "id": "door2",
+          "ko": "양여닫이문 1800"
+        },
+        {
+          "en": "Sliding door 1800",
+          "id": "slider",
+          "ko": "미닫이문 1800"
+        },
+        {
+          "en": "Folding door 1200",
+          "id": "folding",
+          "ko": "접이문 1200"
+        },
+        {
+          "en": "Window 1500",
+          "id": "window1500",
+          "ko": "창 1500"
+        },
+        {
+          "en": "Window 900",
+          "id": "window900",
+          "ko": "창 900"
+        },
+        {
+          "en": "Bay window",
+          "id": "bay",
+          "ko": "내민창"
+        },
+        {
+          "en": "Revolving door",
+          "id": "revolving",
+          "ko": "회전문"
+        }
+      ],
+      "ko": "창호 (mm)"
+    },
+    {
+      "en": "Furniture and bathroom (mm)",
+      "items": [
+        {
+          "en": "Single bed",
+          "id": "bed1",
+          "ko": "침대 1인"
+        },
+        {
+          "en": "Double bed",
+          "id": "bed2",
+          "ko": "침대 2인"
+        },
+        {
+          "en": "Sofa",
+          "id": "sofa",
+          "ko": "소파"
+        },
+        {
+          "en": "Table for 4",
+          "id": "table4",
+          "ko": "식탁 4인"
+        },
+        {
+          "en": "Round table",
+          "id": "round",
+          "ko": "둥근 탁자"
+        },
+        {
+          "en": "Desk and chair",
+          "id": "desk",
+          "ko": "책상과 의자"
+        },
+        {
+          "en": "Wardrobe",
+          "id": "wardrobe",
+          "ko": "옷장"
+        },
+        {
+          "en": "Toilet",
+          "id": "toilet",
+          "ko": "변기"
+        },
+        {
+          "en": "Wash basin",
+          "id": "basin",
+          "ko": "세면대"
+        },
+        {
+          "en": "Bath tub",
+          "id": "bath",
+          "ko": "욕조"
+        },
+        {
+          "en": "Shower",
+          "id": "shower",
+          "ko": "샤워"
+        },
+        {
+          "en": "Kitchen sink",
+          "id": "sink",
+          "ko": "싱크대"
+        }
+      ],
+      "ko": "가구와 위생 기구 (mm)"
+    },
+    {
+      "en": "Machine elements (mm)",
+      "items": [
+        {
+          "en": "Bolt head M8",
+          "id": "m8head",
+          "ko": "볼트 머리 M8"
+        },
+        {
+          "en": "Nut M8",
+          "id": "m8nut",
+          "ko": "너트 M8"
+        },
+        {
+          "en": "Bolt M8 × 40",
+          "id": "m8side",
+          "ko": "볼트 M8 × 40"
+        },
+        {
+          "en": "Washer M8",
+          "id": "washer",
+          "ko": "와셔 M8"
+        },
+        {
+          "en": "Socket head M8",
+          "id": "socket",
+          "ko": "렌치 볼트 머리 M8"
+        },
+        {
+          "en": "Ball bearing, section",
+          "id": "bearing",
+          "ko": "볼 베어링 단면"
+        },
+        {
+          "en": "Keyway",
+          "id": "keyway",
+          "ko": "축의 키 홈"
+        },
+        {
+          "en": "Compression spring",
+          "id": "spring",
+          "ko": "압축 스프링"
+        },
+        {
+          "en": "Weld symbol V",
+          "id": "weldv",
+          "ko": "용접 기호 V"
+        },
+        {
+          "en": "Surface finish",
+          "id": "rough",
+          "ko": "표면 거칠기"
+        }
+      ],
+      "ko": "기계 요소 (mm)"
+    },
+    {
+      "en": "Signs",
+      "items": [
+        {
+          "en": "North",
+          "id": "north",
+          "ko": "북쪽"
+        },
+        {
+          "en": "Arrow",
+          "id": "arrow",
+          "ko": "화살표"
+        },
+        {
+          "en": "Section mark",
+          "id": "section",
+          "ko": "단면 표시"
+        },
+        {
+          "en": "Level mark",
+          "id": "levelmark",
+          "ko": "높이 표시"
+        },
+        {
+          "en": "Grid bubble",
+          "id": "axisbubble",
+          "ko": "축 번호"
+        },
+        {
+          "en": "Break line",
+          "id": "breakline",
+          "ko": "파단선"
+        },
+        {
+          "en": "Tree from above",
+          "id": "tree",
+          "ko": "나무 (위에서)"
+        },
+        {
+          "en": "Car from above",
+          "id": "car",
+          "ko": "승용차 (위에서)"
+        }
+      ],
+      "ko": "표시와 나침반"
+    }
+  ],
+  "samples": [
+    {
+      "count": 51,
+      "en": "Flange",
+      "group": "machine",
+      "id": "flange",
+      "ko": "플랜지",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 34,
+      "en": "Pair of gears",
+      "group": "machine",
+      "id": "gears",
+      "ko": "맞물린 기어",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 49,
+      "en": "Bracket in three views",
+      "group": "machine",
+      "id": "bracket",
+      "ko": "브래킷 삼면도",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 47,
+      "en": "Stepped shaft",
+      "group": "machine",
+      "id": "shaft",
+      "ko": "단이 있는 축",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 38,
+      "en": "Hexagon bolt and nut",
+      "group": "machine",
+      "id": "bolt",
+      "ko": "육각 볼트와 너트",
+      "scale": "2 : 1"
+    },
+    {
+      "count": 114,
+      "en": "House, floor plan",
+      "group": "building",
+      "id": "house",
+      "ko": "단독주택 평면도",
+      "scale": "1 : 50"
+    },
+    {
+      "count": 40,
+      "en": "House, front elevation",
+      "group": "building",
+      "id": "front",
+      "ko": "주택 정면도",
+      "scale": "1 : 50"
+    },
+    {
+      "count": 40,
+      "en": "Section of a stair",
+      "group": "building",
+      "id": "stairs",
+      "ko": "계단 단면도",
+      "scale": "1 : 25"
+    },
+    {
+      "count": 77,
+      "en": "Roof truss",
+      "group": "building",
+      "id": "roof",
+      "ko": "지붕 트러스",
+      "scale": "1 : 50"
+    },
+    {
+      "count": 128,
+      "en": "Site plan",
+      "group": "building",
+      "id": "site",
+      "ko": "배치도",
+      "scale": "1 : 200"
+    },
+    {
+      "count": 107,
+      "en": "Motor starter",
+      "group": "electric",
+      "id": "motor",
+      "ko": "전동기 기동 회로",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 155,
+      "en": "Wiring of a flat",
+      "group": "electric",
+      "id": "wiring",
+      "ko": "주택 배선도",
+      "scale": "1 : 50"
+    },
+    {
+      "count": 80,
+      "en": "Transistor amplifier",
+      "group": "electric",
+      "id": "amplifier",
+      "ko": "트랜지스터 증폭기",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 420,
+      "en": "Switchboard layout",
+      "group": "electric",
+      "id": "panel",
+      "ko": "배전반 배치",
+      "scale": "1 : 5"
+    },
+    {
+      "count": 72,
+      "en": "Half adder",
+      "group": "electric",
+      "id": "logic",
+      "ko": "반가산기 논리 회로",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 43,
+      "en": "Rosette",
+      "group": "pattern",
+      "id": "rosette",
+      "ko": "꽃 모양 장식",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 19,
+      "en": "Snowflake curve",
+      "group": "pattern",
+      "id": "snowflake",
+      "ko": "눈송이 곡선",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 86,
+      "en": "Star tiles",
+      "group": "pattern",
+      "id": "stars",
+      "ko": "별 타일",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 33,
+      "en": "Curves from formulas",
+      "group": "pattern",
+      "id": "curves",
+      "ko": "수식으로 그린 곡선",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 159,
+      "en": "Isometric boxes",
+      "group": "pattern",
+      "id": "cubes",
+      "ko": "등각 상자 쌓기",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 94,
+      "en": "Clock face",
+      "group": "everyday",
+      "id": "clock",
+      "ko": "벽시계 문자판",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 34,
+      "en": "Net of a carton",
+      "group": "everyday",
+      "id": "box",
+      "ko": "종이 상자 전개도",
+      "scale": "1 : 1"
+    },
+    {
+      "count": 37,
+      "en": "Basketball court",
+      "group": "everyday",
+      "id": "court",
+      "ko": "농구장",
+      "scale": "1 : 100"
+    },
+    {
+      "count": 36,
+      "en": "Wooden chair",
+      "group": "everyday",
+      "id": "chair",
+      "ko": "나무 의자",
+      "scale": "1 : 5"
+    },
+    {
+      "count": 91,
+      "en": "Game boards",
+      "group": "everyday",
+      "id": "board",
+      "ko": "장기판과 체스판",
+      "scale": "1 : 2"
+    }
+  ]
+}

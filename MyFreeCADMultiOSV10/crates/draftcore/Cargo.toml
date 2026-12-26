@@ -1,0 +1,12 @@
+[package]
+name = "draftcore"
+description = "The MyDraftCAD engine: drawings, drawing tools, exchange"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+# DWG of every release, and newer releases of DXF.
+acadrust = { version = "=0.6.9", default-features = false }
