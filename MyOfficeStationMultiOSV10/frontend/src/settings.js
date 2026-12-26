@@ -3,13 +3,13 @@ import { L, actionName, lang, problem, roleName } from './i18n.js';
 import { icon } from './icons.js';
 import { flagOf } from './flags.js';
 import { DARK_THEMES, LIGHT_THEMES, themeName } from './themes.js';
-import { $, button, confirm, esc, form, say } from './ui.js';
+import { $, button, confirm, dialog, esc, form, say } from './ui.js';
 import { S, api, get, may, post, put } from './api.js';
 import { demo } from './monitor.js';
 import { badge, empty, head, saveFile, table } from './kit.js';
 
 let host; let app;
-const PAGES = () => [['look', 'palette', L('화면', 'Appearance')], ...(may('admin') ? [['accounts', 'people', L('로그인 계정', 'Accounts')], ['keep', 'clock', L('보관 기간', 'Retention')], ['security', 'certificate', L('보안 연결', 'Encryption')], ['database', 'database', L('데이터베이스', 'Database')], ['genetec', 'link', 'Genetec'], ['ai', 'ai', L('AI 연결', 'AI service')], ['audit', 'list', L('작업 이력', 'Audit log')]] : []), ['about', 'info', L('정보', 'About')]];
+const PAGES = () => [['look', 'palette', L('화면', 'Appearance')], ...(may('admin') ? [['accounts', 'people', L('로그인 계정', 'Accounts')], ['keep', 'clock', L('보관 기간', 'Retention')], ['security', 'certificate', L('보안 연결', 'Encryption')], ['database', 'database', L('데이터베이스', 'Database')], ['directory', 'directory', L('디렉터리 (LDAP)', 'Directory (LDAP)')], ['mail', 'mail', L('메일', 'Mail')], ['genetec', 'link', 'Genetec'], ['ai', 'ai', L('AI 연결', 'AI service')], ['audit', 'list', L('작업 이력', 'Audit log')]] : []), ['about', 'info', L('정보', 'About')]];
 export async function draw(h, a) {
   host = h; app = a;
   const pages = PAGES(); const page = pages.find((p) => p[0] === a.filters.page)?.[0] ?? 'look';
@@ -40,12 +40,25 @@ export async function account() {
   if (v.password !== v.again) { say(L('두 비밀번호가 다릅니다.', 'The passwords differ.'), true); return false; }
   try { S.me.name = (await put('me', v)).name; if (v.password) S.me.defaultPassword = false; say(L('계정을 바꿨습니다.', 'Account changed.')); return true; } catch (e) { say(problem(e), true); return false; }
 }
-const ROLES = () => [['user', roleName('viewer')], ['admin', roleName('admin')]];
-/** Two roles; a user may be trusted with people and doors as well. */
+const LEVELS = () => [['viewer', L('사용자: 현황, 기록, 카메라 보기', 'User: sees doors, events, cameras')], ['operator', L('사용자 + 출입 관리: 사람과 권한, 문 열기', 'User who manages access: people, permissions, doors')], ['custom', L('사용자: 화면마다 직접 고름', 'User: chosen view by view')], ['admin', L('관리자: 모든 것', 'Administrator: everything')]];
+const AREAS = () => ({ doors: L('모니터와 문', 'Monitor and doors'), people: L('사용자', 'People'), visitors: L('방문자', 'Visitors'), access: L('출입 권한', 'Access'), zones: L('구역', 'Zones'), plans: L('도면', 'Floor plans'), devices: L('단말기', 'Terminals'), cameras: L('카메라', 'Cameras'), recordings: L('녹화', 'Recordings'), events: L('기록', 'Events'), attendance: L('근태', 'Working time') });
+/** Administrator or user; what a user may do can be chosen for every view. */
 async function accountForm(o) {
-  const mine = o?.name === S.me.name;
-  const v = await form({ id: 'account', icon: 'person', title: o ? L('계정 바꾸기', 'Change account') : L('계정 추가', 'Add account'), width: 500, note: L('관리자는 모든 것을 합니다. 사용자는 현황, 기록, 카메라를 봅니다. 출입 관리를 허용하면 출입 인원과 권한을 다루고 문을 엽니다.', 'Administrators do everything. Users see doors, events and cameras; those who may manage access also handle people and permissions and open doors.') + (o ? L(' 비밀번호를 비워 두면 그대로입니다.', ' An empty password stays as it is.') : ''), fields: [{ k: 'name', label: L('이름', 'Name'), value: o?.name ?? '' }, { k: 'password', label: o ? L('새 비밀번호', 'New password') : L('비밀번호', 'Password'), type: 'password', place: L('8자 이상', 'At least 8 characters') }, ...(mine ? [] : [{ k: 'role', label: L('권한', 'Role'), type: 'select', value: o?.role === 'admin' ? 'admin' : 'user', options: ROLES() }, { k: 'more', label: L('출입 관리 허용', 'May manage access'), type: 'check', value: o?.role === 'operator' }])], ok: o ? L('저장', 'Save') : L('추가', 'Add') });
-  return v && { name: v.name, password: v.password, role: mine || v.role === 'admin' ? 'admin' : v.more ? 'operator' : 'viewer' };
+  const mine = o?.name === S.me.name; const role = o?.role ?? 'viewer'; let out = null;
+  const f = (label, inner) => `<label class="field"><span>${label}</span>${inner}</label>`;
+  await dialog({
+    id: 'account', icon: 'person', title: o ? L('계정 바꾸기', 'Change account') : L('계정 추가', 'Add account'), width: 580,
+    body: `${f(L('이름', 'Name'), `<input data-k="name" value="${esc(o?.name)}" spellcheck="false" autocomplete="off" autofocus>`)}${f(o ? L('새 비밀번호', 'New password') : L('비밀번호', 'Password'), `<input type="password" data-k="password" autocomplete="new-password" placeholder="${o ? L('비우면 그대로', 'Empty: as it is') : L('8자 이상', 'At least 8 characters')}">`)}
+      ${mine ? '' : `${f(L('권한', 'Role'), `<select data-k="role">${LEVELS().map(([k, t]) => `<option value="${k}" ${k === role ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}<div class="rights">${Object.entries(AREAS()).map(([k, t]) => `<label><span>${t}</span><select data-area="${k}">${[L('숨김', 'Hidden'), L('보기', 'Look'), L('바꾸기', 'Change')].map((x, i) => `<option value="${i}" ${i === (o?.rights?.[k] ?? 1) ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>`}<p class="error" role="alert"></p>`,
+    buttons: [['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', o ? L('저장', 'Save') : L('추가', 'Add'), true]],
+    mount: (box) => { const r = $('[data-k=role]', box); if (!r) return; const show = () => { $('.rights', box).hidden = r.value !== 'custom'; }; r.onchange = show; show(); },
+    press: async (b, box) => {
+      if (b !== 'ok') return true;
+      const v = { ...values(box), role: $('[data-k=role]', box)?.value ?? 'admin', rights: Object.fromEntries([...box.querySelectorAll('[data-area]')].map((i) => [i.dataset.area, Number(i.value)])) };
+      try { await (o ? put(`operators/${o.id}`, v) : post('operators', v)); out = v; return true; } catch (x) { $('.error', box).textContent = problem(x); return false; }
+    },
+  });
+  return out;
 }
 
 const SHOW = {
@@ -53,20 +66,20 @@ const SHOW = {
     const themes = (all) => `<div class="swatches">${all.map((t) => `<button type="button" data-theme-id="${t.id}" class="${app.look.theme === t.id ? 'on' : ''}"><i style="background:linear-gradient(135deg,${t.colors.bg} 50%,${t.colors.accent} 50%)"></i><span>${esc(themeName(t.id, lang()))}</span></button>`).join('')}</div>`;
     at.innerHTML = `${title(L('화면', 'Appearance'))}${field(L('언어', 'Language'), `<span class="segment">${[['ko', '한국어'], ['en', 'English']].map(([k, t]) => `<button type="button" class="btn ${lang() === k ? 'on' : ''}" data-lang="${k}">${flagOf(k)}<span>${t}</span></button>`).join('')}</span>`)}${field(L('테마', 'Theme'), `<button type="button" class="btn ${app.look.theme === 'system' ? 'on' : ''}" data-theme-id="system">${icon('palette')}<span>${L('시스템 설정 따르기', 'Follow the system')}</span></button>`)}<h3>${L('밝은 테마', 'Light')}</h3>${themes(LIGHT_THEMES)}<h3>${L('어두운 테마', 'Dark')}</h3>${themes(DARK_THEMES)}`;
     at.onclick = (e) => {
-      const l = e.target.closest('[data-lang]'); if (l && l.dataset.lang !== lang()) $('#title [data-act=language]').click();
+      const l = e.target.closest('[data-lang]'); if (l && l.dataset.lang !== lang()) $('#bar [data-act=language]').click();
       const t = e.target.closest('[data-theme-id]'); if (t) { app.setLook({ theme: t.dataset.themeId }); for (const b of at.querySelectorAll('[data-theme-id]')) b.classList.toggle('on', b === t); }
     };
   },
   async accounts(at) {
     const all = await get('operators');
     const tool = (act, glyph, label, id) => `<button type="button" class="btn bare" data-act="${act}" data-id="${id}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`;
-    at.innerHTML = `${title(L('로그인 계정', 'Accounts'), L('이 프로그램에 로그인하는 사람들입니다. 문을 드나드는 사람은 ‘사용자’ 화면에서 등록합니다. 관리자는 모든 것을 하고, 사용자는 현황과 기록을 봅니다.', 'Who signs in to this program. People who pass the doors are kept under People. Administrators do everything, users see doors and events.'))}${table([{ label: L('이름', 'Name'), cell: (o) => `<b>${esc(o.name)}</b> ${o.name === S.me.name ? badge('info', L('나', 'You')) : ''}` }, { label: L('권한', 'Role'), cell: (o) => `${badge(o.role === 'admin' ? 'granted' : 'info', roleName(o.role))}${o.role === 'operator' ? ` <small>${L('+ 출입 관리', '+ manages access')}</small>` : ''}` }, { label: '', cls: 'end', cell: (o) => `<span class="tools">${tool('change', 'pen', L('바꾸기', 'Change'), o.id)}${o.name === S.me.name ? '<i></i>' : tool('drop', 'trash', L('삭제', 'Delete'), o.id)}</span>` }], all)}<div class="pair foot">${button('add', 'plus', L('계정 추가', 'Add account'), { cls: 'primary' })}</div>`;
+    at.innerHTML = `${title(L('로그인 계정', 'Accounts'), L('이 프로그램에 로그인하는 사람들입니다. 문을 드나드는 사람은 ‘사용자’ 화면에서 등록합니다. 관리자는 모든 것을 하고, 사용자는 현황과 기록을 봅니다.', 'Who signs in to this program. People who pass the doors are kept under People. Administrators do everything, users see doors and events.'))}${table([{ label: L('이름', 'Name'), cell: (o) => `<b>${esc(o.name)}</b> ${o.name === S.me.name ? badge('info', L('나', 'You')) : ''}` }, { label: L('권한', 'Role'), cell: (o) => `${badge(o.role === 'admin' ? 'granted' : 'info', roleName(o.role))}${o.role === 'operator' ? ` <small>${L('+ 출입 관리', '+ manages access')}</small>` : o.role === 'custom' ? ` <small>${L('+ 직접 고른 권한', '+ rights of its own')}</small>` : ''}` }, { label: '', cls: 'end', cell: (o) => `<span class="tools">${tool('change', 'pen', L('바꾸기', 'Change'), o.id)}${o.name === S.me.name ? '<i></i>' : tool('drop', 'trash', L('삭제', 'Delete'), o.id)}</span>` }], all)}<div class="pair foot">${button('add', 'plus', L('계정 추가', 'Add account'), { cls: 'primary' })}</div>`;
     const of = (b) => all.find((x) => String(x.id) === b.dataset.id);
     acts(at, {
-      add: async () => { const v = await accountForm(); if (v) { await post('operators', v); await SHOW.accounts(at); } },
+      add: async () => { if (await accountForm()) await SHOW.accounts(at); },
       change: async (b) => {
         const o = of(b);
-        if (o.name === S.me.name) { if (await account()) $('#title [data-act=me] span').textContent = S.me.name; } else { const v = await accountForm(o); if (v) await put(`operators/${o.id}`, v); }
+        if (o.name === S.me.name) { if (await account()) app.renamed(); } else await accountForm(o);
         await SHOW.accounts(at);
       },
       drop: async (b) => { const o = of(b); if (await confirm(L('계정 삭제', 'Delete account'), L(`‘${o.name}’ 계정을 지울까요?`, `Delete the account ${o.name}?`), L('삭제', 'Delete'))) { await api('DELETE', `operators/${o.id}`); await SHOW.accounts(at); } },
@@ -132,6 +145,30 @@ const SHOW = {
     kind.onchange = () => { [$('[data-k=url]', at).value, $('[data-k=model]', at).value] = start[kind.value]; show(); };
     show();
     acts(at, { save: async () => { await put('ai', values(at)); return saved(); } });
+  },
+  async mail(at) {
+    const m = await get('mail');
+    at.innerHTML = `${title(L('메일', 'Mail'), L('자동 동작과 QR 출입증이 이 서버로 메일을 보냅니다. 비밀번호는 암호화해 저장하고 다시 보여 주지 않습니다.', 'Automatic rules and QR passes send their mails through this server. The password is stored encrypted and never shown again.'))}
+      ${field(L('서버 (SMTP)', 'Server (SMTP)'), input('host', m.host, 'placeholder="smtp.example.com"'))}${field(L('포트', 'Port'), input('port', m.port, 'type="number" min="1" max="65535"'))}${field(L('암호화', 'Encryption'), `<select data-k="how">${[['starttls', 'STARTTLS (587)'], ['tls', 'TLS (465)'], ['none', L('없음 (사내 시험용)', 'None (for tests inside)')]].map(([k, t]) => `<option value="${k}" ${m.how === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+      ${field(L('사용자', 'User'), input('user', m.user))}${field(L('비밀번호', 'Password'), input('password', '', `type="password" autocomplete="new-password" placeholder="${m.hasPassword ? L('그대로 두기', 'Keep as it is') : ''}"`))}${field(L('보내는 주소', 'From'), input('from', m.from, 'type="email" placeholder="door@example.com"'))}
+      <div class="pair foot">${button('save', 'save', L('저장', 'Save'), { cls: 'primary' })}${button('test', 'mail', L('시험 메일 보내기', 'Send a test mail'))}</div>`;
+    acts(at, { save: async () => { await put('mail', values(at)); await SHOW.mail(at); return saved(); }, test: async () => { const v = await form({ id: 'mail-test', icon: 'mail', title: L('시험 메일', 'Test mail'), fields: [{ k: 'to', label: L('받는 주소', 'To'), type: 'email' }], note: L('저장된 설정으로 한 통을 보냅니다.', 'Sends one mail with the saved settings.'), ok: L('보내기', 'Send') }); if (!v) return ''; await post('mail/test', v); return L('보냈습니다. 받은 편지함을 확인하세요.', 'Sent: look into the mailbox.'); } });
+  },
+  async directory(at) {
+    const [d, groups] = await Promise.all([get('directory'), get('groups')]);
+    const l = d.last; const last = l?.at ? (l.problem ? `<span class="bad">${esc(l.at.slice(0, 16))} · ${esc(problem(l.problem))}</span>` : L(`${l.at.slice(0, 16)}: ${l.found}명 중 새로 ${l.added}, 바뀜 ${l.changed}, 중지 ${l.stopped}`, `${l.at.slice(0, 16)}: ${l.found} found, ${l.added} new, ${l.changed} changed, ${l.stopped} stopped`)) : L('아직 없음', 'Not yet');
+    at.innerHTML = `${title(L('디렉터리 (LDAP)', 'Directory (LDAP)'), L('회사의 Active Directory나 LDAP 서버에서 사람을 가져와 최신으로 유지합니다. 디렉터리는 읽기만 합니다. 여기서 준 카드, 얼굴, 그룹은 그대로 둡니다.', 'Brings people in from an Active Directory or another LDAP server and keeps them up to date. The directory is only read; faces and groups given here stay.'))}<dl class="facts"><dt>${L('마지막 가져오기', 'Last time')}</dt><dd>${last}</dd></dl>
+      ${field(L('주소', 'Address'), input('url', d.url, 'placeholder="ldaps://dc.example.com"'))}<label class="tick"><input type="checkbox" data-k="starttls" ${d.starttls ? 'checked' : ''}><span>${L('ldap:// 주소에서 STARTTLS로 암호화', 'Encrypt an ldap:// address with STARTTLS')}</span></label>${field(L('로그인 이름', 'User'), input('user', d.user, 'placeholder="CN=reader,OU=Service,DC=example,DC=com"'))}${field(L('비밀번호', 'Password'), input('password', '', `type="password" autocomplete="new-password" placeholder="${d.hasPassword ? L('그대로 두기', 'Keep as it is') : ''}"`))}
+      ${field(L('찾을 위치', 'Base'), input('base', d.base, 'placeholder="OU=People,DC=example,DC=com"'))}${field(L('필터', 'Filter'), input('filter', d.filter))}
+      <h3>${L('속성 이름', 'Attributes')}</h3><p class="hint">${L('번호는 숫자 1~9자리여야 합니다. 카드는 비워 둘 수 있습니다.', 'The number has 1 to 9 digits. The card may be left empty.')}</p>${field(L('번호', 'Number'), input('pin', d.pin))}${field(L('이름', 'Name'), input('name', d.name))}${field(L('부서', 'Department'), input('department', d.department))}${field(L('카드 번호', 'Card number'), input('card', d.card))}
+      <h3>${L('가져올 때', 'When they come in')}</h3>${field(L('새 사람의 그룹', 'Group of new people'), `<select data-k="group"><option value="0">${L('없음', 'None')}</option>${groups.map((g) => `<option value="${g.id}" ${g.id === d.group ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`)}<label class="tick"><input type="checkbox" data-k="off" ${d.off ? 'checked' : ''}><span>${L('디렉터리에서 사라진 사람은 출입 중지', 'Stop people who are gone from the directory')}</span></label>${field(L('몇 시간마다 (0: 안 함)', 'Every … hours (0: never)'), input('hours', d.hours, 'type="number" min="0" max="720"'))}
+      <div class="pair foot">${button('save', 'save', L('저장', 'Save'), { cls: 'primary' })}${button('test', 'search', L('찾아보기', 'Look first'))}${button('sync', 'sync', L('지금 가져오기', 'Bring them in now'))}</div>`;
+    const keep = () => { const v = values(at); return put('directory', { ...v, group: Number(v.group) }); };
+    acts(at, {
+      save: async () => { await keep(); await SHOW.directory(at); return saved(); },
+      test: async () => { await keep(); const r = await post('directory/test'); await dialog({ id: 'found', icon: 'directory', title: L(`${r.found}명을 찾았습니다`, `${r.found} people found`), width: 560, body: `${r.left ? `<p class="hint warn">${L(`번호나 이름이 맞지 않아 뺀 사람: ${r.left}명`, `Left out, without a usable number or name: ${r.left}`)}</p>` : ''}${r.first.length ? table([{ label: L('번호', 'Number'), cell: (p) => esc(p.pin) }, { label: L('이름', 'Name'), cell: (p) => esc(p.name) }, { label: L('부서', 'Department'), cell: (p) => esc(p.department || '–') }, { label: L('카드', 'Card'), cell: (p) => esc(p.card || '–') }], r.first, 'pin') : empty('people', '–')}` }); return ''; },
+      sync: async () => { await keep(); const r = await post('directory/sync'); await SHOW.directory(at); return L(`새로 ${r.added}명, 바뀜 ${r.changed}명, 중지 ${r.stopped}명${r.cards.length ? ` · 이미 쓰는 카드라 뺀 사람 ${r.cards.length}명` : ''}`, `${r.added} new, ${r.changed} changed, ${r.stopped} stopped${r.cards.length ? ` · ${r.cards.length} cards already in use` : ''}`); },
+    });
   },
   async audit(at) {
     const all = await get('audit');

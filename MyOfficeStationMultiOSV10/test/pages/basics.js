@@ -13,7 +13,7 @@ checks['examples fill the monitor'] = async () => {
 };
 checks['all views open in both languages'] = async () => {
   for (const l of [0, 1]) {
-    for (const v of ['people', 'visitors', 'access', 'zones', 'devices', 'cameras', 'events', 'attendance', 'settings', 'help', 'monitor']) { await view(v); await sleep(120); ok(!$('#view > .empty [data-act=again]'), `${v} failed: ${text('#view')}`); if (l === 1) { const k = $$('#nav button, #view h1, #view .btn').filter((e) => /[가-힣]/.test(e.textContent) && !e.dataset.lang); eq(k.map((e) => e.textContent), [], `Korean left in ${v}`); } }
+    for (const v of ['plans', 'people', 'visitors', 'access', 'zones', 'devices', 'cameras', 'events', 'attendance', 'rules', 'settings', 'help', 'monitor']) { await view(v); await sleep(120); ok(!$('#view > .empty [data-act=again]'), `${v} failed: ${text('#view')}`); if (l === 1) { const k = $$('#nav button, #view h1, #view .btn').filter((e) => /[가-힣]/.test(e.textContent) && !e.dataset.lang && !e.dataset.plan); eq(k.map((e) => e.textContent), [], `Korean left in ${v}`); } }
     act('language'); await wait('language', () => $('#view'));
   }
   korean();
@@ -23,23 +23,23 @@ checks['the address keeps the view'] = async () => {
   await wait('rows', () => $$('#rows [data-row]').length); ok($$('#rows .badge').every((b) => b.textContent === '거부'), 'others than denied');
 };
 checks['every settings page opens'] = async () => {
-  for (const p of ['look', 'accounts', 'keep', 'security', 'database', 'genetec', 'ai', 'audit', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!/실패|undefined|NaN/.test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
+  for (const p of ['look', 'accounts', 'keep', 'security', 'database', 'directory', 'mail', 'genetec', 'ai', 'audit', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!/실패|undefined|NaN/.test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
 };
 checks['a theme changes the colours'] = async () => {
   location.hash = '#settings?page=look'; await wait('themes', () => $('[data-theme-id=dark]')); $('[data-theme-id=dark]').click(); eq(document.documentElement.dataset.mode, 'dark', 'mode'); $('[data-theme-id=light]').click(); eq(document.documentElement.dataset.mode, 'light', 'mode');
 };
 checks['the own account gets another name and password'] = async () => {
   location.hash = '#settings?page=accounts'; await wait('page', () => $('.page[data-of=accounts] [data-act=change]'));
-  const change = async (name, old, pw) => { act('change', $('.page')); const d = await dialog('password'); set($('[data-k=name]', d), name); set($('[data-k=old]', d), old); set($('[data-k=password]', d), pw); set($('[data-k=again]', d), pw); press('password', 'ok'); await gone('password'); await wait(name, () => text('#title [data-act=me]') === name && new RegExp(name).test(text('.page table'))); };
+  const change = async (name, old, pw) => { act('change', $('.page')); const d = await dialog('password'); set($('[data-k=name]', d), name); set($('[data-k=old]', d), old); set($('[data-k=password]', d), pw); set($('[data-k=again]', d), pw); press('password', 'ok'); await gone('password'); await wait(name, () => text('#bar [data-act=me]') === name && new RegExp(name).test(text('.page table'))); };
   await change('boss', 'admin', 'boss password'); eq((await api('GET', 'me')).defaultPassword, false, 'still the first password'); await change('admin', 'boss password', '');
 };
 checks['accounts: a role can be changed'] = async () => {
-  act('add', $('.page')); let d = await dialog('account'); eq($$('[data-k=role] option', d).length, 2, 'roles');
+  act('add', $('.page')); let d = await dialog('account'); eq($$('[data-k=role] option', d).length, 4, 'roles');
   set($('[data-k=name]', d), 'second'); set($('[data-k=password]', d), 'second second'); press('account', 'ok'); await wait('second', () => /second/.test(text('.page')));
   const role = async () => (await api('GET', 'operators')).find((o) => o.name === 'second').role; eq(await role(), 'viewer', 'role');
   const row = () => $$('.page tbody tr').find((r) => /second/.test(r.textContent));
   $('[data-act=change]', row()).click(); d = await dialog('account'); set($('[data-k=role]', d), 'admin'); press('account', 'ok'); await wait('administrator', async () => (await role()) === 'admin');
-  await wait('the list', () => /관리자/.test(row()?.textContent)); $('[data-act=change]', row()).click(); d = await dialog('account'); set($('[data-k=role]', d), 'user'); set($('[data-k=more]', d), true); press('account', 'ok'); await wait('more rights', async () => (await role()) === 'operator'); eq(layout(), [], 'layout');
+  await wait('the list', () => /관리자/.test(row()?.textContent)); $('[data-act=change]', row()).click(); d = await dialog('account'); set($('[data-k=role]', d), 'operator'); press('account', 'ok'); await wait('more rights', async () => (await role()) === 'operator'); eq(layout(), [], 'layout');
 };
 checks['accounts: a user sees less'] = async () => {
   location.hash = '#settings?page=accounts'; await wait('page', () => $('.page[data-of=accounts] [data-act=add]')); act('add', $('.page')); const d = await dialog('account');

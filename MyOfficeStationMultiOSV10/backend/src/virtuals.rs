@@ -63,11 +63,19 @@ impl Station {
     }
     /// Somebody shows who they are at a virtual terminal; the event it became. At a card reader
     /// that is their card: its bits travel through reader, line and controller.
-    pub(crate) fn tap(&self, sn: &str, pin: &str, door: u32, floor: u32) -> Result<u32, Fail> {
-        let v = self.virtual_one(sn)?;
-        let Some((panel, readers)) = &v.rig else { return Ok(if floor > 0 { v.device.show_at(pin, door, floor) } else { v.device.show(pin, door) }) };
+    /// { sn, pin, door, floor, way, card, qr }: `way` is how; a card or a QR text goes as it is.
+    pub(crate) fn tap(&self, b: &Value) -> Result<u32, Fail> {
+        let t = |k: &str| b[k].as_str().unwrap_or("").trim();
+        let (pin, door, floor) = (t("pin"), b["door"].as_u64().unwrap_or(1) as u32, b["floor"].as_u64().unwrap_or(0) as u32);
+        let v = self.virtual_one(t("sn"))?;
+        if !t("qr").is_empty() || t("way") == "qr" { return Ok(v.device.qr(&if t("qr").is_empty() { self.pass_for(pin) } else { t("qr").into() }, door, floor).0) }
+        let Some((panel, readers)) = &v.rig else {
+            if !t("card").is_empty() { return Ok(v.device.card(t("card"), door)) }
+            let method = match t("way") { "face" => "15", "card" => "4", "password" => "3", "finger" => "1", "palm" => "25", _ => return Ok(if floor > 0 { v.device.show_at(pin, door, floor) } else { v.device.show(pin, door) }) };
+            return Ok(v.device.come(&terminal::device::Coming { pin, door, method, card: "", floor }));
+        };
         let reader = readers.get(door.max(1) as usize - 1).ok_or(Fail(404, "missing".into()))?;
-        let card = self.work(|c| Ok(db::row(c, "SELECT card FROM people WHERE pin = ?1", [pin])?))?.and_then(|p| p["card"].as_str().map(String::from)).unwrap_or_default();
+        let card = if t("card").is_empty() { self.work(|c| Ok(db::row(c, "SELECT card FROM people WHERE pin = ?1", [pin])?))?.and_then(|p| p["card"].as_str().map(String::from)).unwrap_or_default() } else { t("card").into() };
         let bits = card.parse().ok().and_then(wiegand::fitting).ok_or(Fail(409, "no-card".into()))?;
         reader.present(bits);
         panel.next(door, Duration::from_secs(8)).ok_or(Fail(502, "reader-silent".into()))

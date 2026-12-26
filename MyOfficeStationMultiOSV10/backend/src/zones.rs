@@ -8,11 +8,11 @@ use serde_json::{json, Value};
 
 /// How long a permission waits for the event that it becomes.
 const PENDING: i64 = 5000;
-const KINDS: [&str; 4] = ["area", "interlock", "fire", "lift"];
+const KINDS: [&str; 5] = ["area", "interlock", "fire", "lift", "guard"];
 
-fn t<'a>(b: &'a Value, k: &str) -> &'a str { b[k].as_str().unwrap_or("").trim() }
-fn has(v: &Value, id: i64) -> bool { v.as_array().is_some_and(|a| a.iter().any(|x| x.as_i64() == Some(id))) }
-fn list(v: &Value) -> Vec<i64> { let mut a: Vec<i64> = v.as_array().into_iter().flatten().filter_map(Value::as_i64).collect(); a.sort_unstable(); a.dedup(); a }
+pub(crate) fn t<'a>(b: &'a Value, k: &str) -> &'a str { b[k].as_str().unwrap_or("").trim() }
+pub(crate) fn has(v: &Value, id: i64) -> bool { v.as_array().is_some_and(|a| a.iter().any(|x| x.as_i64() == Some(id))) }
+pub(crate) fn list(v: &Value) -> Vec<i64> { let mut a: Vec<i64> = v.as_array().into_iter().flatten().filter_map(Value::as_i64).collect(); a.sort_unstable(); a.dedup(); a }
 
 /// All zones, or those of one kind, with their settings taken apart.
 pub(crate) fn zones(c: &Db, kind: &str) -> Result<Vec<Value>, Fail> {
@@ -36,11 +36,13 @@ impl Station {
 
     /// May this person pass here now? 0, or the number of the event that a refusal becomes. The
     /// terminal has looked at times and groups already; here is what it cannot know.
-    pub(crate) fn judge(&self, c: &Db, sn: &str, number: i64, pin: &str, floor: i64) -> Result<i64, Fail> {
-        let Some(door) = db::row(c, "SELECT id, held FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])? else { return Ok(0) };
+    pub(crate) fn judge(&self, c: &Db, sn: &str, number: i64, pin: &str, ways: &[&str], floor: i64) -> Result<i64, Fail> {
+        let Some(door) = db::row(c, "SELECT id, held, mode, terms FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])? else { return Ok(0) };
         let id = door["id"].as_i64().unwrap_or(0);
         // Whoever leaves in a fire is not stopped by anything.
         if door["held"] == 1 { return Ok(0) }
+        if t(&door, "mode") == "lock" { return Ok(own::LOCKED) }
+        if self.guarded(c, id, pin)? { return Ok(own::ARMED) }
         if self.another_open(c, id)? { return Ok(25) }
         if !pin.is_empty() {
             let busy = self.pending.lock().unwrap_or_else(|e| e.into_inner()).get(pin).is_some_and(|x| now() - x < PENDING);
@@ -60,7 +62,7 @@ impl Station {
             if may.is_empty() { return Ok(23) }
             if !may.iter().any(|s| open_now(t(s, "days"))) { return Ok(22) }
         }
-        Ok(0)
+        self.enough(c, &door, pin, ways)
     }
     /// After a yes: until the event arrives nobody else gets another one.
     pub(crate) fn promise(&self, door: i64, pin: &str) {
@@ -70,7 +72,7 @@ impl Station {
         p.insert(pin.into(), n);
         drop(p);
         let mut o = self.opening.lock().unwrap_or_else(|e| e.into_inner());
-        o.retain(|_, at| n - *at < 2500);
+        o.retain(|_, at| n - *at < 10_000);
         o.insert(door, n);
     }
     /// Another door of the same interlock is open, or about to be.
@@ -130,16 +132,7 @@ impl Station {
         c.execute("UPDATE zones SET state = ?2, since = ?3 WHERE id = ?1", params![id, state, local_time()])?;
         let mut away = vec![];
         for d in list(&z["config"]["doors"]) {
-            // Another alarm may still need this door.
-            let hold = zones(c, "fire")?.iter().any(|x| t(x, "state") == "fire" && has(&x["config"]["doors"], d));
-            let Some(o) = db::row(c, "SELECT o.sn, o.number, o.name, o.held, d.kind, d.seen FROM doors o JOIN devices d ON d.sn = o.sn WHERE o.id = ?1", [d])? else { continue };
-            if (o["held"] == 1) == hold { continue }
-            c.execute("UPDATE doors SET held = ?2 WHERE id = ?1", params![d, hold])?;
-            let n = o["number"].as_i64().unwrap_or(1);
-            let topic = format!("held:{n}");
-            c.execute("DELETE FROM commands WHERE sn = ?1 AND topic = ?2 AND state = 'queued'", params![t(&o, "sn"), &topic])?;
-            if t(&o, "kind") == "acc" { self.queue(c, t(&o, "sn"), &topic, &push::hold_open(n as u32, hold))? }
-            if hold && (t(&o, "kind") != "acc" || now() - o["seen"].as_i64().unwrap_or(0) > 15_000) { away.push(t(&o, "name").to_string()) }
+            if let Some(name) = self.stand(c, d)? { away.push(name) }
         }
         if on && was.is_empty() {
             c.execute("DELETE FROM muster WHERE zone = ?1", [id])?;
@@ -162,7 +155,7 @@ impl Station {
         for z in zones(c, "fire")?.into_iter().filter(|z| t(z, "state") != "fire" && z["config"]["inputs"].as_array().is_some_and(|a| a.iter().any(|i| i["sn"] == sn && i["number"] == number))) {
             self.fire(c, &z, true, false, sn)?;
         }
-        Ok(())
+        self.guard_input(c, sn, number)
     }
     /// At a lift's door: what the floor is called.
     pub(crate) fn floor_name(&self, c: &Db, door: &Value, floor: &str) -> Result<String, Fail> {
@@ -181,7 +174,7 @@ impl Station {
         Ok(())
     }
     /// Terminals ask the server at every entry only where something needs it.
-    pub(crate) fn must_ask(&self, c: &Db) -> Result<bool, Fail> { Ok(db::number(c, "SELECT count(*) FROM zones WHERE kind <> 'fire'", ())? > 0) }
+    pub(crate) fn must_ask(&self, c: &Db) -> Result<bool, Fail> { Ok(db::number(c, "SELECT count(*) FROM zones WHERE kind <> 'fire'", ())? + db::number(c, "SELECT count(*) FROM doors WHERE terms <> '' OR locked = 1", ())? > 0) }
 
     // ───────────── for the front ends
 
@@ -213,8 +206,12 @@ impl Station {
             }
             "interlock" => { let d = list(&g["doors"]); if d.len() < 2 { return fail(400, "zone-two-doors") } json!({ "doors": d }) }
             "fire" => {
-                let inputs: Vec<Value> = g["inputs"].as_array().into_iter().flatten().filter(|i| push::serial_ok(t(i, "sn"))).map(|i| json!({ "sn": t(i, "sn"), "number": i["number"].as_i64().unwrap_or(1).clamp(1, 64) })).collect();
-                json!({ "doors": list(&g["doors"]), "points": list(&g["points"]), "areas": list(&g["areas"]), "inputs": inputs })
+                json!({ "doors": list(&g["doors"]), "points": list(&g["points"]), "areas": list(&g["areas"]), "inputs": inputs(g) })
+            }
+            "guard" => {
+                let doors = list(&g["doors"]);
+                if doors.is_empty() { return fail(400, "guard-doors") }
+                json!({ "doors": doors, "keys": list(&g["keys"]), "auto": n("auto", i64::MAX), "delay": n("delay", 3600), "inputs": inputs(g) })
             }
             _ => {
                 let floors: Vec<Value> = g["floors"].as_array().into_iter().flatten().take(128).enumerate().map(|(i, f)| json!({ "number": f["number"].as_i64().unwrap_or(i as i64 + 1), "name": push::safe(t(f, "name")).chars().take(40).collect::<String>() })).filter(|f| f["name"] != "").collect();
@@ -244,7 +241,7 @@ impl Station {
         self.changed();
         Ok(r)
     }
-    fn tell_to_ask(&self, c: &Db) -> Result<(), Fail> {
+    pub(crate) fn tell_to_ask(&self, c: &Db) -> Result<(), Fail> {
         let on = self.must_ask(c)?;
         if (db::setting(c, "askFirst")? == "1") == on { return Ok(()) }
         crate::set(c, "askFirst", if on { "1" } else { "0" })?;
@@ -275,11 +272,17 @@ impl Station {
     }
 }
 
+/// The inputs of terminals something hangs on.
+fn inputs(g: &Value) -> Vec<Value> {
+    g["inputs"].as_array().into_iter().flatten().filter(|i| push::serial_ok(t(i, "sn"))).map(|i| json!({ "sn": t(i, "sn"), "number": i["number"].as_i64().unwrap_or(1).clamp(1, 64) })).collect()
+}
 fn before(minutes: i64) -> String { (chrono::Local::now() - chrono::Duration::minutes(minutes)).format("%Y-%m-%d %H:%M:%S").to_string() }
 /// A schedule allows this moment.
-fn open_now(days: &str) -> bool {
+pub(crate) fn open_now(days: &str) -> bool { span_now(days).is_some() }
+/// Since when it does today.
+pub(crate) fn span_now(days: &str) -> Option<String> {
     let n = chrono::Local::now();
     let days: Vec<Vec<(String, String)>> = serde_json::from_str(days).unwrap_or_default();
     let time = n.format("%H:%M").to_string();
-    days.get(chrono::Datelike::weekday(&n).num_days_from_sunday() as usize).is_some_and(|d| d.iter().any(|(a, z)| *a <= time && time <= *z))
+    days.get(chrono::Datelike::weekday(&n).num_days_from_sunday() as usize)?.iter().find(|(a, z)| *a <= time && time <= *z).map(|(a, _)| a.clone())
 }

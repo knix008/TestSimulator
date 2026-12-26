@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Web server, server and controller -> MyOfficeStation-Web-, -Server- and -Controller-<version>-<os> (here and in release)
+# Every program without an installer: web server, server, controller, camera -> release only
 # Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 set -e
 cd "$(dirname "$0")"

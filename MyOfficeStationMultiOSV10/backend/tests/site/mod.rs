@@ -47,3 +47,29 @@ pub fn other_system(answer: impl Fn(&Request) -> Response + Send + Sync + 'stati
     })).unwrap();
     (l, seen)
 }
+
+/// A terminal with some doors, a group for all of them, and people 1, 2, 3 in it.
+pub struct House { pub s: Site, pub sn: String, pub doors: Vec<i64>, pub group: i64, pub people: Vec<i64> }
+impl House {
+    pub fn new(n: usize) -> House { House::with(n, false) }
+    pub fn with(n: usize, osdp: bool) -> House {
+        let s = Site::new();
+        let sn = s.post("devices/virtual", json!({ "name": "V", "doors": n, "osdp": osdp }))["sn"].as_str().unwrap().to_string();
+        let doors: Vec<i64> = s.get("doors").as_array().unwrap().iter().map(|d| d["id"].as_i64().unwrap()).collect();
+        let group = s.post("groups", json!({ "name": "G", "doors": doors.iter().map(|d| json!({ "door": d, "schedule": 1 })).collect::<Vec<_>>() }))["id"].as_i64().unwrap();
+        let people = (1..=3).map(|i| s.post("people", json!({ "pin": i.to_string(), "name": format!("P{i}"), "card": (7_000 + i).to_string(), "groups": [group] }))["id"].as_i64().unwrap()).collect();
+        let h = House { s, sn, doors, group, people };
+        h.settled();
+        h
+    }
+    pub fn settled(&self) { until("the terminal", || self.s.get("devices").as_array().unwrap().iter().all(|d| d["waiting"] == 0 && d["online"] == true)) }
+    pub fn tap(&self, pin: i64, door: usize) -> i64 { self.at(pin, door, 0) }
+    pub fn at(&self, pin: i64, door: usize, floor: i64) -> i64 { self.s.post("tap", json!({ "sn": self.sn, "pin": pin.to_string(), "door": door, "floor": floor }))["event"].as_i64().unwrap() }
+    pub fn zone(&self, kind: &str, config: Value) -> i64 { let id = self.s.post("zones", json!({ "name": kind, "kind": kind, "config": config }))["id"].as_i64().unwrap(); self.settled(); id }
+    pub fn see(&self, id: i64) -> Value { self.s.get("zones").as_array().unwrap().iter().find(|z| z["id"] == id).unwrap().clone() }
+    pub fn happen(&self, what: &str, door: usize) { self.s.post(&format!("devices/{}/happen", self.sn), json!({ "what": what, "door": door })); }
+    pub fn last(&self) -> Value { self.s.get("events")["rows"][0].clone() }
+    /// Doors fall shut after three seconds.
+    pub fn shut(&self) { until("the doors to close", || self.s.get("doors").as_array().unwrap().iter().all(|d| d["sensor"] == 1)) }
+}
+pub fn why(r: Result<Value, Fail>) -> String { r.unwrap_err().1 }

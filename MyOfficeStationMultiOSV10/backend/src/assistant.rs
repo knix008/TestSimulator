@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Duration;
 
-const VIEWS: [&str; 11] = ["monitor", "people", "visitors", "access", "zones", "devices", "cameras", "events", "attendance", "settings", "help"];
+const VIEWS: [&str; 12] = ["monitor", "plans", "people", "visitors", "access", "zones", "devices", "cameras", "events", "attendance", "settings", "help"];
 const FILTERS: [&str; 10] = ["text", "person", "department", "door", "class", "from", "to", "hourFrom", "hourTo", "picture"];
 const BY: [&str; 6] = ["none", "person", "door", "day", "hour", "class"];
 
@@ -51,7 +51,7 @@ pub fn rules(q: &str, w: &Words) -> Value {
     let about = by != "none" || ["class", "from", "hourFrom", "hourTo", "door", "person", "picture"].iter().any(|k| !f[*k].is_null());
     let view = if has(&["도움말", "사용법", "how do i", "help"]) { "help" }
         else if has(&["방문", "손님", "visit", "guest"]) { "visitors" }
-        else if has(&["안에 있는", "안에 누가", "재실", "구역", "인터록", "엘리베이터", "화재", "대피", "inside", "zone", "interlock", "lift", "elevator", "fire", "evacuat"]) { "zones" }
+        else if has(&["안에 있는", "안에 누가", "경비", "침입", "guard", "intrusion", "재실", "구역", "인터록", "엘리베이터", "화재", "대피", "inside", "zone", "interlock", "lift", "elevator", "fire", "evacuat"]) { "zones" }
         else if has(&["지각", "조퇴", "결근", "근태", "근무", "연장", "휴가", "야근", "late", "overtime", "working time", "working hours", "absent", "attendance"]) { "attendance" }
         else if has(&["카메라", "영상", "camera", "video"]) && f["class"].is_null() { "cameras" }
         else if has(&["단말", "장비", "기기", "terminal", "device"]) { "devices" }
@@ -107,7 +107,7 @@ impl Station {
 
     fn ask_ai(&self, ai: &Value, key: &str, q: &str, before: &Value, w: &Words) -> Result<Value, String> {
         let g = |k: &str| ai[k].as_str().unwrap_or("");
-        let system = format!("You turn questions about a building's access control system into one search plan. Today is {} ({}). Views: monitor (doors now), people, access (groups and schedules), devices (terminals), cameras, visitors, zones (areas and who is inside now, interlocks, fire alarm and muster list, lifts), attendance (working time: late, absent, overtime, leave; use from and to), events (the history of entries), settings, help. Use view \"events\" for anything about who went where or when, with filters; use \"by\" to count events per person, door, day, hour or class. Dates are YYYY-MM-DD, times HH:MM, unused texts are empty. \"say\" is one short sentence in the language of the question that says what is being shown; never state results, you do not know them. Doors: {}. Departments: {}. If a question continues the one before, keep its filters.",
+        let system = format!("You turn questions about a building's access control system into one search plan. Today is {} ({}). Views: monitor (doors now), plans (floor plans), people, access (groups and schedules), devices (terminals), cameras, visitors, zones (areas and who is inside now, interlocks, fire alarm and muster list, lifts, guarded areas), attendance (working time: late, absent, overtime, leave; use from and to), events (the history of entries), settings, help. Use view \"events\" for anything about who went where or when, with filters; use \"by\" to count events per person, door, day, hour or class. Dates are YYYY-MM-DD, times HH:MM, unused texts are empty. \"say\" is one short sentence in the language of the question that says what is being shown; never state results, you do not know them. Doors: {}. Departments: {}. If a question continues the one before, keep its filters.",
             day(0), chrono::Local::now().format("%A"), w.doors.join("; "), w.departments.join("; "));
         let ask = if before.is_object() { format!("Previous plan: {before}\nQuestion: {q}") } else { q.to_string() };
         let wait = Duration::from_secs(90);

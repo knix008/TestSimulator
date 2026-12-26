@@ -28,6 +28,10 @@ impl Station {
         let area = self.zone_save(0, &json!({ "name": l("본관", "Main building"), "kind": "area", "config": { "in": [door_ids[0]], "rule": "none", "reset": 720, "most": 50 } }), who)?["id"].clone();
         self.zone_save(0, &json!({ "name": l("청정실 앞 전실", "Airlock"), "kind": "interlock", "config": { "doors": [door_ids[1], door_ids[2]] } }), who)?;
         self.zone_save(0, &json!({ "name": l("본관 화재 경보", "Fire alarm, main building"), "kind": "fire", "config": { "doors": [door_ids[0], door_ids[3]], "areas": [area], "inputs": [{ "sn": &sn, "number": 1 }] } }), who)?;
+        let guard = self.zone_save(0, &json!({ "name": l("연구동 야간 경비", "Night guard, laboratories"), "kind": "guard", "config": { "doors": [door_ids[1], door_ids[2]], "keys": [&it], "auto": 0, "delay": 0, "inputs": [{ "sn": &sn, "number": 2 }] } }), who)?["id"].clone();
+        let spot = |kind: &str, id: &serde_json::Value, x: i64, y: i64| json!({ "kind": kind, "id": id, "x": x, "y": y });
+        let d = door_ids.iter().map(|i| json!(i)).collect::<Vec<_>>();
+        self.plan_save(0, &json!({ "name": l("1층", "Ground floor"), "spots": [spot("door", &d[0], 300, 634), spot("door", &d[1], 200, 474), spot("door", &d[2], 490, 474), spot("door", &d[3], 790, 474), spot("zone", &area, 715, 760), spot("zone", &guard, 345, 230)] }), who)?;
         let nine = json!(["09:00", "18:00"]);
         self.shift_save(0, &json!({ "name": l("주간 근무", "Day shift"), "config": { "days": [null, nine, nine, nine, nine, nine, null], "breaks": [["12:00", "13:00"]], "late": 5, "early": 5, "overtime": 30 } }), who)?;
         let (now, first) = (chrono::Local::now(), self.work(|c| Ok(db::number(c, "SELECT min(id) FROM people", ())?))?);

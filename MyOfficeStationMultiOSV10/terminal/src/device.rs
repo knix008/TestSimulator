@@ -294,6 +294,26 @@ impl Device {
         let method = if self.memory().faces.contains_key(pin) { "15" } else { "4" };
         self.come(&Coming { pin, door, method, card: "", floor })
     }
+    /// The text of a QR code. Only the server knows such passes and what they are good for: away
+    /// from it none counts. Answers the event, and whose pass it was.
+    pub fn qr(&self, text: &str, door: u32, floor: u32) -> (u32, String) {
+        let mut c = Coming { pin: "0", door, method: "900", card: "", floor };
+        let text: String = words::safe(text).chars().take(200).collect();
+        let ask = format!("{}\tqr={text}\r\n", self.line(&c, 0).trim_end());
+        let (event, pin) = match self.server.as_ref().map(|_| self.ask("POST", &format!("cdata?SN={}&AuthType=device", self.sn), &ask)) {
+            Some(Ok((200, t))) => {
+                let get = |k: &str| t.lines().find_map(|l| l.trim().strip_prefix(k).map(String::from));
+                if t.contains("AUTH=SUCCESS") { (0, get("pin=").unwrap_or_default()) } else { (get("event=").and_then(|e| e.parse().ok()).unwrap_or(904), get("pin=").unwrap_or_default()) }
+            }
+            _ => (904, String::new()),
+        };
+        if words::pin_ok(&pin) { c.pin = &pin }
+        self.note(&c, event);
+        if event == 0 { let _ = self.pass(door); }
+        (event, pin)
+    }
+    /// The server wants to be asked at every entry.
+    pub fn asks(&self) -> bool { self.ask_first.load(Ordering::SeqCst) && self.memory().joined }
     /// A card without knowing whose it is; 0 as the number of nobody.
     pub fn card(&self, card: &str, door: u32) -> u32 {
         let pin = self.memory().users.iter().find(|(_, u)| u.get("cardno").is_some_and(|c| c == card)).map_or("0".to_string(), |(p, _)| p.clone());

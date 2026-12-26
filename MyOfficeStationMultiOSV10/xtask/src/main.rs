@@ -2,9 +2,9 @@
 //!   cargo xtask serve [port]   server, camera (test picture) and page from the sources
 //!   cargo xtask start          the desktop program with its page from the sources
 //!   cargo xtask web            the page as files → dist/
-//!   cargo xtask build <main|camera|web|all>   what users get → the project folder and release/
-//!     main: the installer of the main program; camera: that of the camera program, and it as a single file;
-//!     web: web server, server and controller; win, mac or linux: main and camera
+//!   cargo xtask build <main|camera|web|all>   what users get
+//!     main, camera: the installer of that program → the project folder and release/; win, mac or linux: both
+//!     web: every program without an installer → release/ only
 //!   cargo xtask shots [views]  the pictures of the guide and the tutorial → doc/images/{ko,en}/
 //!   cargo xtask video [--lang ko|en] [--preview folder]   the tutorial video (ffmpeg) → the project folder
 //!   cargo xtask art [icon|hall]   the 3D pictures of the camera program
@@ -62,7 +62,7 @@ fn main() {
         Some("art") => art::run(args.get(1).map(String::as_str)),
         Some("web") => web(),
         Some("start") => tasks::start(&args[1..]),
-        Some("build") => tasks::build(args.get(1).map_or("all", String::as_str)),
+        Some("build") => tasks::build(args.get(1).map_or(tasks::host(), String::as_str)),
         Some("serve") => serve::forever(args.get(1).and_then(|p| p.parse().ok())),
         Some("shots") => shots::run(&args[1..]),
         Some("video") => video::video(&args[1..]),

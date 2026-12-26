@@ -33,7 +33,7 @@ fn companion() -> Result<()> {
     Ok(())
 }
 
-fn host() -> &'static str {
+pub fn host() -> &'static str {
     if cfg!(windows) { "win" } else if cfg!(target_os = "macos") { "mac" } else { "linux" }
 }
 
@@ -64,24 +64,22 @@ pub fn build(what: &str) -> Result<()> {
             "camera" => {
                 crate::camera_page()?;
                 installer("camera/app", "MyOfficeStation Camera", &format!("{NAME}-Camera"), "{}", &version, &release)?;
-                // The same without an installer, and one without a window.
-                programs(&["-p", "camera", "-p", "cameraapp", "--features", "cameraapp/page"], &[("MyOfficeStationCamera", "Camera"), ("myofficestation-camera", "Camera-Headless")], &version, &release)?;
             }
             _ => {
-                crate::main_page()?;
-                programs(&["-p", "web", "-p", "station", "-p", "terminal", "--features", "web/page"], &[("myofficestation-web", "Web"), ("myofficestation-server", "Server"), ("myofficestation-controller", "Controller")], &version, &release)?;
+                crate::web()?;
+                programs(&["-p", "web", "-p", "station", "-p", "terminal", "-p", "camera", "-p", "cameraapp", "--features", "web/page,cameraapp/page"], &[("myofficestation-web", "Web"), ("myofficestation-server", "Server"), ("myofficestation-controller", "Controller"), ("MyOfficeStationCamera", "Camera"), ("myofficestation-camera", "Camera-Headless")], &version, &release)?;
             }
         }
     }
     Ok(())
 }
 
-/// Programs of one file each, for computers without the desktop program.
+/// Programs of one file each, without an installer: only in release/.
 fn programs(packages: &[&str], parts: &[(&str, &str)], version: &str, release: &Path) -> Result<()> {
     util::run("cargo", &[&["build", "--release"], packages].concat(), &root())?;
     let end = std::env::consts::EXE_SUFFIX;
     for (exe, part) in parts {
-        keep(&target_dir().join(format!("release/{exe}{end}")), &format!("{NAME}-{part}-{version}-{}{end}", host()), release)?;
+        keep(&target_dir().join(format!("release/{exe}{end}")), &format!("{NAME}-{part}-{version}-{}{end}", host()), &[release])?;
     }
     Ok(())
 }
@@ -110,8 +108,8 @@ fn installer(folder: &str, product: &str, name: &str, config: &str, version: &st
     collect(name, version, release)
 }
 
-fn keep(from: &Path, name: &str, release: &Path) -> Result<()> {
-    for to in [release.join(name), root().join(name)] {
+fn keep(from: &Path, name: &str, folders: &[&Path]) -> Result<()> {
+    for to in folders.iter().map(|f| f.join(name)) {
         std::fs::copy(from, &to).with_context(|| format!("copying to {} (is it running?)", to.display()))?;
     }
     println!("  {name}  {:.1} MB", std::fs::metadata(from)?.len() as f64 / 1e6);
@@ -132,7 +130,7 @@ fn collect(product: &str, version: &str, release: &Path) -> Result<()> {
                 Some(e @ ("dmg" | "deb" | "rpm" | "AppImage")) => format!("{product}-{version}-{arch}.{e}"),
                 _ => continue,
             };
-            keep(&f.path(), &to, release)?;
+            keep(&f.path(), &to, &[release, &root()])?;
             n += 1;
         }
     }

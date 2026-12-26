@@ -92,9 +92,11 @@ impl Station {
                 let Some(f) = push::records(&body).into_iter().next() else { return fail(400, "who?") };
                 let g = |k: &str| f.get(k).map_or("", String::as_str);
                 let number = g("eventaddr").parse().unwrap_or(1).max(1);
-                let event = self.judge(c, sn, number, g("pin"), g("floor").parse().unwrap_or(0))?;
-                if event == 0 { if let Some(o) = db::row(c, "SELECT id FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])? { self.promise(o["id"].as_i64().unwrap_or(0), g("pin")) } }
-                Ok(ok(push::verdict(event)))
+                let floor = g("floor").parse().unwrap_or(0);
+                // The text of a QR code: whose it is, only the server knows.
+                let (event, pin) = if g("qr").is_empty() { (self.judge(c, sn, number, g("pin"), &push::method(g("verifytype")), floor)?, g("pin").to_string()) } else { self.pass_shown(c, sn, number, g("qr"), floor)? };
+                if event == 0 { if let Some(o) = db::row(c, "SELECT id FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])? { self.promise(o["id"].as_i64().unwrap_or(0), &pin) } }
+                Ok(ok(if g("qr").is_empty() { push::verdict(event) } else if event == 0 { push::welcome(&pin) } else { format!("{}pin={pin}\r\n", push::verdict(event)) }))
             }
             (_, "registry") => {
                 // It has shown itself to speak the access control kind.
@@ -207,10 +209,11 @@ impl Station {
             }
             "rtstate" => {
                 for f in push::records(body) {
-                    for door in db::rows(c, "SELECT id, number, sensor, alarm FROM doors WHERE sn = ?1", [sn])? {
+                    for door in db::rows(c, "SELECT id, number, name, sensor, alarm FROM doors WHERE sn = ?1", [sn])? {
                         let (sensor, alarm) = push::door_state(&f, door["number"].as_u64().unwrap_or(1) as u32);
                         if door["sensor"] != sensor || door["alarm"] != alarm {
                             c.execute("UPDATE doors SET sensor = ?2, alarm = ?3 WHERE id = ?1", params![door["id"].as_i64(), sensor, alarm])?;
+                            if sensor == 2 && door["sensor"] != 2 { self.seen_open(c, door["id"].as_i64().unwrap_or(0), text(&door, "name"), false)? }
                             self.changed();
                         }
                     }
@@ -293,7 +296,7 @@ impl Station {
         }
         let (sn, code) = (text(d, "sn"), g("event").parse::<i64>().unwrap_or(-1));
         let number = g("eventaddr").parse::<i64>().unwrap_or(1).max(1);
-        let place = db::row(c, "SELECT id, name, camera FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])?.unwrap_or(Value::Null);
+        let place = db::row(c, "SELECT id, name, camera, terms, opened FROM doors WHERE sn = ?1 AND number = ?2", params![sn, number])?.unwrap_or(Value::Null);
         let door = text(&place, "name");
         let pin: String = push::safe(g("pin")).chars().take(32).collect();
         let pin = if pin == "0" { String::new() } else { pin };
@@ -307,7 +310,10 @@ impl Station {
             params![id, time, sn, text(d, "name"), door, &pin, &name, code, class, push::method(g("verifytype")).join(","), g("inoutstatus").parse::<i64>().unwrap_or(0), g("index"), self.floor_name(c, &place, g("floor"))?])?;
         if class != "info" { if let Some(camera) = place["camera"].as_i64().filter(|i| *i > 0) { self.take_picture(id, camera); self.record_event(camera, id) } }
         if class == "granted" && !pin.is_empty() && place.is_object() { self.passed(c, &place, &pin, &name, time)? }
+        if class == "granted" && !pin.is_empty() && place.is_object() { self.entered(c, &place, text(d, "name"), &pin, &name, time)? }
         if code == 221 { self.input(c, sn, number)? }
+        if code == 102 { self.seen_open(c, place["id"].as_i64().unwrap_or(0), door, true)? }
+        if !g("cardno").is_empty() && g("cardno") != "0" { self.lost_card(c, g("cardno"), text(d, "name"), door)? }
         self.changed();
         Ok(())
     }

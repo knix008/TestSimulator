@@ -23,7 +23,7 @@ export function play(r, title) {
   return dialog({
     id: 'player', icon: 'record', title: title ?? `${r.name ?? ''} ${r.starts}`, width: 760,
     body: `<div class="live"><img alt=""></div><div class="player">${button('toggle', 'pause', L('멈춤', 'Pause'), { text: false })}<input type="range" min="0" max="${Math.max(0, total - 1)}" value="0" aria-label="${L('위치', 'Position')}"><time></time></div>`,
-    buttons: [...(may('admin') ? [['delete', 'trash', L('삭제', 'Delete')]] : []), ['save', 'export', L('AVI로 저장', 'Save as AVI')], ['ok', 'check', L('닫기', 'Close'), true]],
+    buttons: [...(may('admin', 'recordings') ? [['delete', 'trash', L('삭제', 'Delete')]] : []), ['save', 'export', L('AVI로 저장', 'Save as AVI')], ['ok', 'check', L('닫기', 'Close'), true]],
     mount: (box) => {
       const img = $('img', box); const bar = $('input', box); const time = $('time', box); let asking = null;
       const need = async (n) => { while (asking && !frames[n]) await asking; if (frames[n]) return; let done; asking = new Promise((ok) => { done = ok; }); try { const v = await get(`recordings/${r.id}/frames?from=${n}&most=24`); total = v.total; bar.max = total - 1; v.frames.forEach((x, k) => { frames[n + k] = x; }); } finally { asking = null; done(); } };

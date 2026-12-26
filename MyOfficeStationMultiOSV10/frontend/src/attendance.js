@@ -15,7 +15,7 @@ export async function draw(h, a) {
   f = { from: a.filters.from ?? `${today().slice(0, 8)}01`, to: a.filters.to ?? today(), department: a.filters.department ?? '', person: a.filters.person ?? '' };
   const t = (v, g, n) => `<button type="button" class="btn ${tab === v ? 'on' : ''}" data-tab="${v}">${icon(g)}<span>${n}</span></button>`;
   const i = (k, label, type) => `<label><span>${label}</span><input type="${type}" data-f="${k}" value="${esc(f[k])}"></label>`;
-  const op = may('operator');
+  const op = may('operator', 'attendance');
   host.innerHTML = `${head(L('근태', 'Working time'), `<span class="segment">${t('days', 'calendar', L('일별', 'By day'))}${t('sums', 'report', L('집계', 'Sums'))}${t('rules', 'clock', L('근무 규칙', 'Rules'))}</span>${tab === 'rules' ? '' : `${op ? button('stamp', 'pen', L('출입 보정', 'Add an entry')) + button('leave', 'plus', L('휴가 등록', 'Add leave')) : ''}${button('export', 'export', L('CSV 내보내기', 'Export CSV'))}`}`)}
     ${tab === 'rules' ? '<div class="halves"></div>' : `<div class="filters labelled">${i('from', L('시작일', 'From'), 'date')}${i('to', L('종료일', 'To'), 'date')}${i('department', L('부서', 'Department'), 'text')}${i('person', L('사용자', 'Person'), 'text')}<output></output></div><section class="card scroll" id="rows"></section>`}`;
   host.addEventListener('input', (e) => { const k = e.target.dataset.f; if (!k) return; f[k] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); });
@@ -42,7 +42,7 @@ async function load() {
   } catch (e) { if (h.isConnected) { const at = $('#rows, .halves', h); at.innerHTML = empty('info', problem(e)); } }
 }
 function fillRules() {
-  const admin = may('admin'); const op = may('operator');
+  const admin = may('admin', 'attendance'); const op = may('operator', 'attendance');
   const kept = rules.leaves;
   $('.halves', host).innerHTML = `<section><header class="sub"><h2>${icon('clock')}${L('근무제', 'Shifts')}</h2><span class="grow"></span>${admin ? button('shift-new', 'plus', L('새 근무제', 'New shift'), { cls: 'primary' }) : ''}</header><p class="hint">${L('근무 시간과 쉬는 시간, 지각·조퇴·연장을 세는 기준입니다. 사용자마다 다르게 정하지 않으면 ‘기본’을 씁니다.', 'Hours, breaks, and what counts as late, early or overtime. Whoever has no shift of their own gets the usual one.')}</p>
     ${rules.shifts.map((s) => `<article class="card item" data-id="${s.id}"><header><h3>${esc(s.name)}</h3>${s.id === rules.usual ? badge('granted', L('기본', 'Usual')) : ''}<small>${L(`따로 정한 사람 ${s.people}명`, `${s.people} with it on their own`)}</small><span class="grow"></span>${admin ? button('shift-edit', 'pen', L('바꾸기', 'Change'), { text: false, cls: 'bare' }) + button('shift-del', 'trash', L('삭제', 'Delete'), { text: false, cls: 'bare' }) : ''}</header><ul>${s.config.days.map((d, i) => (d ? `<li><small>${dayNames()[i]}</small><span>${d[0]} ~ ${d[1]}${d[1] <= d[0] ? L(' (다음 날)', ' (next day)') : ''}</span></li>` : '')).join('')}<li><small>${L('쉬는 시간', 'Breaks')}</small><span>${s.config.breaks.map((b) => b.join(' ~ ')).join(', ') || '–'}</span></li></ul></article>`).join('') || empty('clock', L('아직 근무제가 없습니다. 만들기 전에는 출입 시각과 사이 시간만 보입니다.', 'No shifts yet: until then only entries and the time between them are shown.'))}</section>

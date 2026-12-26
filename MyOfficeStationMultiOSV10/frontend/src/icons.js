@@ -40,6 +40,7 @@ const P = {
   swap: ['teal', 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'],
   render: ['indigo', 'M4 7h4l2-3h4l2 3h4v13H4zM12 9.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z'],
   stylecard: ['pink', 'M4 4h12v14H4zM8 21h12V8M7 8h6M7 12h4'],
+  home: ['orange', 'M4 11 12 4l8 7M6 10v10h12V10', 'M10 14h4v6h-4z'], file: ['blue', 'M6 3h8l4 4v14H6zM14 3v4h4'], sideright: ['blue', 'M3 4h18v16H3zM15 4v16M17.5 8h1M17.5 11h1M17.5 14h1'],
   sideleft: ['blue', 'M3 4h18v16H3zM9 4v16M5.5 8h1M5.5 11h1M5.5 14h1'],
   filter: ['blue', 'M3 5h18l-7 8v6l-4 2v-8z'],
   monitor: ['blue', 'M3 4h18v12H3zM8 20h8M12 16v4M7 12v-2M12 12V8M17 12v-3'], people: ['green', 'M9 4a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM2 20c0-8 14-8 14 0M16 5a3 3 0 0 1 0 6M18 14c3 1 4 3 4 6'],
@@ -49,6 +50,8 @@ const P = {
   card: ['purple', 'M3 5h18v14H3zM3 10h18M6 15h5'], tap: ['cyan', 'M6 2h9v20H6zM10 18h.1M18 8c2 3 2 5 0 8M20.500 6c3 4 3 8 0 12'], group: ['purple', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7'], report: ['teal', 'M5 3h14v18H5zM9 17v-4M12 17V8M15 17v-6'],
   zones: ['purple', 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', 'M9 9h6v6H9z'], interlock: ['indigo', 'M3 21V5h7v16M14 21V5h7v16M10 12h4', 'M7 12h1.500v2H7zM15.500 12H17v2h-1.500z'], fire: ['red', 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z'], lift: ['sky', 'M4 3h16v18H4zM12 3v18M7 10l1-2 1 2M15 13l1 2 1-2'],
   visitor: ['orange', 'M9 3h6v4H9zM5 5h4M15 5h4v16H5V5M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8.500 18.500c0-4 7-4 7 0'], record: ['red', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'], play: ['green', 'M7 4l13 8-13 8z'], pause: ['orange', 'M8 5v14M16 5v14'], certificate: ['green', 'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3', 'M11 15h2v3h-2z'],
+  lock: ['red', 'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2.500'], unlock: ['green', 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2M12 15v2.500'], guard: ['blue', 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', 'M12 8.500a2 2 0 0 1 1 3.700V16h-2v-3.800a2 2 0 0 1 1-3.700z'], plan: ['teal', 'M3 4h18v16H3zM3 11h7M10 4v9M14 20v-6h7M10 16v4'], rule: ['amber', 'M13 3 5 13h6l-1 8 9-11h-6z'],
+  mail: ['sky', 'M3 6h18v13H3zM3 7l9 7 9-7'], qr: ['indigo', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v3M14 20h3M20 20h.1', 'M6.300 6.300h1.400v1.400H6.300zM16.300 6.300h1.400v1.400h-1.400zM6.300 16.300h1.400v1.400H6.300z'], directory: ['purple', 'M5 3h13v18H5zM5 7H3M5 12H3M5 17H3M11.500 7.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 17c0-4 7-4 7 0'], lost: ['orange', 'M3 6h18v12H3zM3 10h18M9 21 16 3'], hook: ['purple', 'M8 12a4 4 0 1 0-3 6M8 16h7a3 3 0 1 0 2-3M11 4a4 4 0 0 1 5 5l3 4M12 8l-4 7'],
   picture: ['sky', 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15 9h.1'], list: ['slate', 'M4 6h16M4 12h16M4 18h10'], globe: ['sky', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'],
 };
 export const names = Object.keys(P);

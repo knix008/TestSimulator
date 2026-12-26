@@ -11,6 +11,8 @@ The program shows the same documents under **Help**. The video `MyOfficeStation-
 
 ## Starting
 
+The programs without an installer are in the folder `release`.
+
 - **Desktop:** run the installer, for example `MyOfficeStation-Setup-1.0.0.exe`, and open MyOfficeStation. It starts its own server.
 - **OSDP readers:** `MyOfficeStation-Controller-1.0.0-win.exe` makes a terminal of them.
 - **Browser:** start `MyOfficeStation-Server-1.0.0-win.exe`, then `MyOfficeStation-Web-1.0.0-win.exe`, and open the address the second one prints.
@@ -24,7 +26,7 @@ Sign in with the name `admin` and the password `admin`, then change both in the 
 1. **Terminals:** connect one (**How to connect** shows the address and port to enter at the device) and approve it, or add a virtual one.
 2. **Access:** make a group: which doors, and when.
 3. **People:** add somebody with a card, a PIN or a face photo, and tick the group.
-4. **Monitor:** watch what happens. **Ask AI** finds the rest.
+4. **Monitor:** watch what happens. **Floor plans** show the same on a picture of the building. **Ask AI** finds the rest.
 
 ## Computers and ports
 

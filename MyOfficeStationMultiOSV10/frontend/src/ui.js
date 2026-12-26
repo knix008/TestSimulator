@@ -7,6 +7,9 @@ export const $ = (s, root = document) => root.querySelector(s);
 export const button = (act, glyph, label, { text = true, tip = label, cls = '', on = false, off = false } = {}) =>
   `<button type="button" class="btn ${cls} ${on ? 'on' : ''}" data-act="${esc(act)}" title="${esc(tip)}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}>${icon(glyph)}${text ? `<span>${esc(label)}</span>` : ''}</button>`;
 
+/** A button that opens a list. */
+export const pick = (act, glyph, label) => `<button type="button" class="btn pick" data-act="${esc(act)}" title="${esc(label)}" aria-label="${esc(label)}" aria-haspopup="menu">${icon(glyph)}<span>${esc(label)}</span>${icon('down')}</button>`;
+
 let menu = null;
 export function closeMenu() { menu?.remove(); menu = null; }
 /** items: { icon, flag, label, key, checked, disabled, run } or null for a line. */

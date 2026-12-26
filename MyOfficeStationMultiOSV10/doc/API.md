@@ -16,7 +16,7 @@ An error has a status and a reason: `400` wrong values, `401` sign in, `403` the
 
 ## Requests
 
-Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may manage access), **a** `admin` (administrator). Each includes the ones before it.
+Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may manage access), **a** `admin` (administrator). Each includes the ones before it. A `custom` account has `rights` instead: 0, 1 (look) or 2 (change) for each of `doors`, `people`, `visitors`, `access`, `zones`, `plans`, `devices`, `cameras`, `recordings`, `events`, `attendance`; what only administrators may is never among them, except laying out what an area with 2 holds.
 
 | Request | Role | |
 |---|---|---|
@@ -28,22 +28,28 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `GET people` | v | everybody, without photo and PIN |
 | `GET people/{id}/photo` | o | face photo as Base64 |
 | `POST people`, `PUT people/{id}`, `DELETE people/{id}` | o | |
+| `POST people/{id}/pass`, `POST visitors/{id}/pass` | o | a QR pass: `minutes`, and `mail`, `subject`, `body` to send it; answers `text`, `svg`, `until` |
+| `GET blocked`, `POST blocked`, `DELETE blocked/{card}` | o | lost cards: `card`, `reason` |
 | `GET groups`, `GET schedules` | v | |
 | `POST`, `PUT /{id}`, `DELETE /{id}` of `groups`, `schedules` | o | |
 | `GET doors` | v | |
-| `PUT doors/{id}` | a | `name`, `seconds`, `camera` |
+| `PUT doors/{id}` | a | `name`, `seconds`, `camera`, and `rule`: `open`, `lock` (schedules), `first`, `ways` (`face`, `card`, `password`, `finger`, `palm`, `qr`), `two`, `second` (group) |
+| `POST lockdown` | o | `on`, `doors` (none: every door) |
+| `GET plans`, `GET plans/{id}/picture` | v | |
+| `POST plans`, `PUT plans/{id}`, `DELETE plans/{id}` | a | `name`, `spots` (`kind`, `id`, `x`, `y` in thousandths), `picture` (Base64; empty removes it) |
 | `POST doors/{id}/open`, `POST doors/{id}/quiet` | o | open; silence the alarm |
 | `GET devices`, `GET devices/{sn}/commands` | v | |
 | `POST devices/virtual` | a | a virtual terminal; with `osdp` a controller with virtual readers |
 | `PUT devices/{sn}`, `DELETE devices/{sn}` | a | rename; remove |
 | `POST devices/{sn}/approve`, `…/sync`, `…/reboot` | a | |
-| `POST tap` | o | somebody stands before a virtual terminal: `sn`, `pin`, `door`, `floor` |
+| `POST tap` | o | somebody stands before a virtual terminal: `sn`, `door`, `floor`, and `pin` with `way`, or `card`, or `qr` |
 | `GET events?…` | v | the latest 500 that match, and how many there are |
 | `POST devices/{sn}/happen` | o | something happens at a virtual terminal: `what` (`forced`, `held`, `closed`, `tamper`, `duress`, `exit`, `input`, `input-off`), `door` |
 | `GET devices/{sn}/readers` | v | OSDP readers of a virtual controller |
 | `GET events/{id}/picture` | v | |
-| `GET zones` | v | areas, interlocks, fire alarms, lifts, with the people inside or listed |
-| `POST zones`, `PUT zones/{id}`, `DELETE zones/{id}` | a | `name`, `kind` (`area`, `interlock`, `fire`, `lift`), `config` |
+| `GET zones` | v | areas, interlocks, fire alarms, lifts, guards, with the people inside or listed |
+| `POST zones`, `PUT zones/{id}`, `DELETE zones/{id}` | a | `name`, `kind` (`area`, `interlock`, `fire`, `lift`, `guard`), `config` |
+| `POST zones/{id}/guard` | o | `on` |
 | `POST zones/{id}/alarm` | o | `on`, `drill`; answers `away`: doors that did not hear it |
 | `POST zones/{id}/forgive`, `PUT muster/{id}` | o | count `pin` as not inside; mark somebody as `safe` |
 | `GET visitors` | v | |
@@ -63,12 +69,20 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `GET settings` | v | |
 | `PUT settings`, `PUT ai` | a | retention; AI service |
 | `GET operators`, `DELETE operators/{id}`, `GET audit` | a | accounts; what they changed |
-| `POST operators`, `PUT operators/{id}` | a | `name`, `password` (empty keeps it on `PUT`), `role` |
+| `POST operators`, `PUT operators/{id}` | a | `name`, `password` (empty keeps it on `PUT`), `role`, `rights` |
+| `GET rules`, `POST rules`, `PUT rules/{id}`, `DELETE rules/{id}` | a | `name`, `active`, `config`: `events`, `classes`, `doors`, `schedule`, `pause`, `does` (`kind`: `mail`, `hook`, `open`, `lock`, `unlock`, `arm`, `disarm`, `fire`; `to`, `door`, `zone`) |
+| `GET outbox` | a | mails and calls, and what became of them |
+| `GET mail`, `PUT mail`, `POST mail/test` | a | the mail server: `host`, `port`, `how` (`starttls`, `tls`, `none`), `user`, `password`, `from`; a test to `to` |
+| `GET directory`, `PUT directory`, `POST directory/test`, `POST directory/sync` | a | LDAP: `url`, `starttls`, `user`, `password`, `base`, `filter`, `pin`, `name`, `department`, `card`, `group`, `off`, `hours` |
 | `GET database`, `PUT database`, `POST database/test`, `POST database/switch` | a | |
 | `GET genetec`, `PUT genetec`, `GET genetec/entities`, `POST genetec/people` | a | |
 | `POST demo` | a | examples, only while there are no people |
 
 Filters of `events` and `attendance`: `from`, `to` (`YYYY-MM-DD`), `hourFrom`, `hourTo` (`HH:MM`), `class` (`granted`, `denied`, `alarm`, `info`), `door`, `person`, `department`, `text`, `picture=1`.
+
+## What a webhook gets
+
+A rule with `hook` sends `POST` with JSON: `rule`, `id`, `at`, `event`, `name`, `class`, `door`, `device`, `pin`, `person`, `note`. Any answer from 200 to 299 is a success; otherwise it is sent again later.
 
 ## A terminal that registers people
 

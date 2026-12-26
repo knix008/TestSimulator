@@ -80,7 +80,7 @@ On the monitor open the **door settings** of `Main door` and choose this camera.
 
 ## 6. Enter with your face
 
-1. At the top right of the camera window choose **Face terminal**.
+1. In the toolbar of the camera window choose **Face terminal**.
 2. Press **Register a face**, enter a name, tick the consent and press **Start**. Look at the screen and stand still for a moment.
 3. Step out of the picture and back. A green greeting below it means that you were recognised.
 
@@ -107,7 +107,7 @@ Under **Cameras** let the camera of the main door record **Around events**, and 
 
 ## 8. Who is inside, and a fire drill
 
-Open **Zones**. The examples have an area, an interlock and a fire alarm.
+Open **Zones**. The examples have an area, an interlock, a fire alarm and a guard.
 
 1. Let some people in at the `Main door` of the virtual terminal. The number of `Main building` grows.
 2. Press the pen of `Main building` and choose **Stop who enters twice**. The same person is refused the second time.
@@ -118,7 +118,27 @@ Open **Zones**. The examples have an area, an interlock and a fire alarm.
 
 Go through the `Laboratory` and at once to the `Server room`: they are interlocked, and the second is refused with **Another door is open**.
 
-## 9. A visitor
+## 9. Locks and guards
+
+1. In **Monitor** press the lock on the card of the `Laboratory`. Whoever you try at the virtual terminal is refused. Press again to unlock.
+2. Under **Zones**, at `Night guard, laboratories`, press **Guard it**.
+3. Somebody of Development is refused at the `Laboratory` now. Somebody of IT ends the guard and gets in.
+
+![A guard](images/en/guard.webp)
+
+**Floor plans** shows the same doors and zones on a picture of the building. Click a door to open or lock it.
+
+![A floor plan](images/en/plans.webp)
+
+## 10. Let it happen by itself
+
+1. Under **Automatic** press **New rule** and give it a name.
+2. Choose **Door forced open**, and as the thing to do **Lock a door** with one of the doors. Save.
+3. Let the virtual terminal play a forced door. A few seconds later the chosen door is locked.
+
+![A rule](images/en/rule.webp)
+
+## 11. A visitor
 
 1. Under **Visitors** one is expected. Press **Arrived**.
 2. At the virtual terminal choose the visitor under **Try to enter** and use the `Main door`.
@@ -126,13 +146,15 @@ Go through the `Laboratory` and at once to the `Server room`: they are interlock
 
 ![Visitors](images/en/visitors.webp)
 
-## 10. Working time
+Open the visit before **Arrived** and press **QR pass** for a QR code. Shown to a camera that works as a face terminal, it lets the visitor in without a desk.
+
+## 12. Working time
 
 Under **Working time** set the first day to two weeks ago. Late arrivals and overtime are worked out. Open `Day shift` under **Rules**, let it begin at `08:30`, and see who is late now.
 
 ![Working time](images/en/days.webp)
 
-## 11. Ask
+## 13. Ask
 
 Press **Ask AI** and ask:
 
@@ -145,7 +167,7 @@ Press **Ask AI** and ask:
 
 The button below an answer opens the view with the same filters. No AI service is needed.
 
-## 12. A real terminal
+## 14. A real terminal
 
 Enter the address and port shown by **How to connect** at the device. It appears as **Waiting**. Compare the serial number, then approve.
 

@@ -15,6 +15,12 @@ MyOfficeStation manages who may open which door, and when. It connects face, car
 - **Terminals:** they connect to the server by the HTTP Push protocol that many face terminals speak. A new terminal has to be approved first. A virtual terminal speaks the same protocol, so everything can be tried without hardware.
 - **Cameras:** connected by ONVIF. A door with a camera keeps a picture of each event.
 - **The camera program** has a window of its own and works in one of two modes. As an **IP camera** it turns this computer's webcam into an ONVIF camera. As a **face terminal** it registers faces, recognises them and decides who may enter, by itself or connected to the server like any other terminal.
+- **Doors with rules:** open or locked by schedule, open only after the first person came, two ways of showing who one is, two people together; every door locked with one button.
+- **Floor plans:** doors, cameras and zones on a picture of the building, live, to open and lock from there.
+- **Guards:** areas watched while nobody should be there; an intrusion raises an alarm, and people with the key end the guard at the door.
+- **QR passes** for people and visitors, on the screen or by mail; a visitor's pass checks them in without a desk. Lost cards are blocked and reported when shown.
+- **Automatic rules:** when something happens, send a mail, call another system, lock or open doors, begin a guard, raise the fire alarm.
+- **Directory:** people come in from Active Directory or another LDAP server and are kept up to date.
 - **Zones:** who is inside now, anti-passback, the most people allowed; airlocks where only one door opens; a fire alarm that keeps doors open and lists who has not been seen since; lifts with floors for each group.
 - **Visitors:** announced, arrived, gone. Doors open for them only until their time is over.
 - **Working time:** shifts, breaks, holidays and leave; late, early, absent, overtime and night hours, per day and in sums.
@@ -24,7 +30,7 @@ MyOfficeStation manages who may open which door, and when. It connects face, car
 - **Databases:** SQLite by default; MySQL, MariaDB, PostgreSQL and SQL Server. A standby of any of these kinds follows and takes over when the first one is lost.
 - **Genetec Security Center:** events become custom events and camera bookmarks there; people can be sent as cardholders; its door events and alarms are shown here.
 - **Encryption:** HTTPS for terminals, the API and the web program, with a certificate made here or your own.
-- **Accounts:** administrators and users, an audit log, retention periods, 40 themes, Korean and English.
+- **Accounts:** administrators and users, with rights chosen view by view if wanted, an audit log, retention periods, 40 themes, Korean and English.
 
 ## Start
 
@@ -44,13 +50,13 @@ Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md)
 | | Windows | macOS, Linux |
 |---|---|---|
 | Main program: its installer | `build-main-win.cmd` | `./build-main-mac.sh`, `./build-main-linux.sh` |
-| Camera program: its installer, and without one | `build-camera-win.cmd` | `./build-camera-mac.sh`, `./build-camera-linux.sh` |
+| Camera program: its installer | `build-camera-win.cmd` | `./build-camera-mac.sh`, `./build-camera-linux.sh` |
 | Both, each with its own installer | `build-win.cmd` | `./build-mac.sh`, `./build-linux.sh` |
-| Web server, server and OSDP controller | `build-web.cmd` | `./build-web.sh` |
+| Without installers: web server, server, OSDP controller, camera | `build-web.cmd` | `./build-web.sh` |
 | All tests | `test.cmd` | `./test.sh` |
 | Back to the sources, both programs; your data stays | `clean.cmd` | `./clean.sh` |
 
-What was built lands in this folder and in `release/`. An installer can only be built on the system it is for.
+The two installers land in this folder and in `release/`; the programs without an installer only in `release/`. An installer can only be built on the system it is for.
 
 Needed: Rust 1.96 or later; for the desktop program the [system libraries of Tauri 2](https://tauri.app/start/prerequisites/); for installers `cargo install tauri-cli`; for page tests and pictures Edge or Chrome; for the tutorial video (`cargo xtask video`) also ffmpeg.
 
@@ -59,12 +65,13 @@ Needed: Rust 1.96 or later; for the desktop program the [system libraries of Tau
 - **The face terminal can be fooled.** It can ask for turns of the head, which stopped a still photo in tests; a film of the person or a good mask may still pass. That needs a camera that sees depth or infrared. Turning a real head was tried with simulated faces only. Without that setting a photo is enough. How well it tells people apart was measured with a handful of pictures. Use it for demonstrations, not to guard a door.
 - **The first password is known to everybody.** `admin` / `admin` opens a new station and a new camera program. Change both before other computers can reach them.
 - **No real terminal has been connected yet.** Parts of the Push protocol are known only second hand: the order of the parts of the token, the time zone and time values, the door command, event numbers and the face photo command. They are marked `TO CONFIRM` in [words.rs](terminal/src/words.rs). Check them with a real device and its maker's document. 
-- **Two protocols are missing** because their makers do not publish them: the encrypted WebSocket protocol of newer terminals, and Suprema's own device protocol. They can be added once their documents are at hand.
 - **OSDP was tried with virtual readers only**, written from the published standard. A reader on a serial line needs a converter to TCP. Wiegand readers need a controller that sends on the bits.
 - **Terminals talk without encryption unless you turn it on** under Settings › Encryption and at each terminal. Whether a given terminal accepts a certificate made here has to be tried.
 - **The standby follows a moment later.** When the first database is lost, the last changes may be missing.
-- **Zones need the server.** Terminals ask it before they open. When it cannot be reached they decide by themselves: anti-passback, the number of people and the interlock are then not enforced; lifts then take nobody to a floor.
+- **Zones need the server.** Terminals ask it before they open. When it cannot be reached they decide by themselves: anti-passback, the number of people, interlocks, locks, guards, two ways and two people are then not enforced. Whether a given real terminal asks at all has to be tried; lifts then take nobody to a floor.
 - **The fire alarm link is a convenience**, not a certified fire safety system. Doors behind a terminal that is offline do not open; the program names them.
+- **QR passes** are read by the camera program as a face terminal and by virtual terminals. They work until their time is over; a pass that was passed on opens the door for whoever holds it.
+- **Mail and directory** were tried with small stand-ins, not with a real mail server or Active Directory.
 - **Recordings are pictures**, about three a second, without sound; not H.264 and not carried over to the standby database.
 - **Working time is no payroll.** Check the rules against your law and contracts.
 - **Tested with stand-ins only:** Genetec (both directions) and the AI services. One real webcam was tried, on Windows.
@@ -74,6 +81,27 @@ Needed: Rust 1.96 or later; for the desktop program the [system libraries of Tau
 - **The programs are not signed.** Windows may warn before the first start.
 - **The web program speaks HTTP** unless it is started with `--tls <folder>` or a certificate of your own. Use one of them, or a reverse proxy with HTTPS, when other computers use it.
 - **A door must open without this program.** Emergency exits, fire release and locks that open without power are the task of the door's hardware.
+
+## Not made
+
+What other access control systems offer and this one does not. The list is from general knowledge of such systems, not from a comparison with one maker's list of functions.
+
+| Not made | Why, and what it would take |
+|---|---|
+| Enrolling fingerprints and palms | Needs an enrolment reader and its maker's SDK; the templates are closed. Events by finger or palm from a terminal are understood |
+| Phones as keys (NFC, Bluetooth) | Needs an app for phones and the makers' own specifications |
+| Updating the firmware of terminals | Needs the maker's files and specification. The version is shown |
+| The encrypted WebSocket protocol of newer terminals | The specification is not public |
+| Suprema's own device protocol | The specification or SDK of the maker, and a device |
+| Writing smart cards | Needs a card writer, and the keys and layout of the cards. Card numbers are used as they are read |
+| Designing and printing ID cards | Not begun; possible without special hardware documents |
+| Text messages (SMS) | Not begun; needs an SMS service. Mail and webhooks are there |
+| An app for phones | Not begun. The page works in the browser of a phone, but is made for larger screens |
+| Intercom and calls from the door | Not begun; needs terminals with sound to try it with |
+| A second step at sign-in (one-time codes) | Not begun |
+| Reports as Excel or PDF, reports of one's own design | Not begun. Lists are exported as CSV |
+| Parking and number plates | Not begun |
+| Video with sound, and recording as H.264 | Not begun. Recordings are pictures, about three a second |
 
 ## Parts by others
 

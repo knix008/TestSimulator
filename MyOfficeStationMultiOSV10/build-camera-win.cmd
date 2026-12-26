@@ -1,5 +1,5 @@
 @echo off
-rem The camera program alone -> MyOfficeStation-Camera-Setup-<version>.exe, and without an installer (here and in release\)
+rem The camera program alone -> MyOfficeStation-Camera-Setup-<version>.exe (here and in release\)
 rem Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 setlocal
 cd /d "%~dp0"

@@ -27,10 +27,10 @@ const layout = (root = document) => {
   for (const e of seen) {
     const r = e.getBoundingClientRect();
     if (r.right > innerWidth + 1 || r.left < -1) bad.push(`outside: ${name(e)}`);
-    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) bad.push(`cut: ${name(e)}`);
+    if (e.tagName === 'BUTTON' && !e.matches('.spot') && e.scrollWidth > e.clientWidth + 2) bad.push(`cut: ${name(e)}`);
   }
   // Buttons and fields in one row share the same middle.
-  for (const row of $$('.head, #title, .dialog footer, .pair, .filters, .door footer, .device footer', root).filter((e) => e.offsetParent)) {
+  for (const row of $$('.head, #title, #bar, .dialog footer, .pair, .filters, .door footer, .device footer', root).filter((e) => e.offsetParent)) {
     const lines = [];
     for (const c of $$('.btn, select, input:not([type=checkbox])', row).filter((e) => e.offsetParent)) { const r = c.getBoundingClientRect(); const mid = r.top + r.height / 2; const l = lines.find((x) => Math.abs(x.mid - mid) < 14); if (!l) lines.push({ mid, h: r.height, c }); else if (Math.abs(l.mid - mid) > 1) bad.push(`not in line: ${name(c)} and ${name(l.c)}`); }
   }

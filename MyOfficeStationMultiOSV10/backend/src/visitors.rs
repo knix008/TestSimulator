@@ -32,6 +32,7 @@ impl Station {
         let (host, grp) = (b["host"].as_i64().unwrap_or(0), b["grp"].as_i64().unwrap_or(0));
         let r = self.work(|c| {
             if db::number(c, "SELECT count(*) FROM people WHERE id = ?1 AND visitor IS NULL", [host])? == 0 { return fail(400, "visitor-host") }
+            if self.blocked(c, card)? { return fail(409, "card-blocked") }
             if grp != 0 && db::number(c, "SELECT count(*) FROM access_groups WHERE id = ?1", [grp])? == 0 { return fail(404, "missing") }
             let id = if id == 0 {
                 let id = c.next("visitors")?;

@@ -6,8 +6,13 @@ mod attendance;
 pub mod cameras;
 pub mod db;
 pub mod demo;
+mod directory;
+mod doors;
 pub mod genetec;
+mod passes;
+mod plans;
 mod recording;
+mod rules;
 pub use ::terminal::words as push;
 pub mod secret;
 pub mod terminal;
@@ -19,7 +24,7 @@ use db::Db;
 use net::http;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -57,6 +62,11 @@ pub struct Station {
     /// Who was just let in and whose event has not come yet (by number), and which door that opens.
     pub(crate) pending: Mutex<HashMap<String, i64>>,
     pub(crate) opening: Mutex<HashMap<i64, i64>>,
+    pub(crate) waiting: doors::Waiting,
+    /// The version the automatic rules have seen, and when each last did something at a door.
+    pub(crate) ruled: AtomicU64,
+    pub(crate) rested: Mutex<HashMap<(i64, i64), i64>>,
+    pub(crate) directory_at: Mutex<i64>,
     pub(crate) recording: Mutex<recording::Recorders>,
     /// Encryption of the terminals' port and of the API's.
     pub(crate) secure: (net::tls::Shared, net::tls::Shared),
@@ -70,7 +80,7 @@ impl Station {
         let vault = secret::Vault::open(&folder.join("station.key")).map_err(|e| e.to_string())?;
         let databases = if databases.is_empty() { api::saved_databases(folder, &vault)? } else { databases };
         let db = Db::open(folder, databases)?;
-        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0), pending: Mutex::default(), opening: Mutex::default(), recording: Mutex::default(), secure: Default::default() });
+        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0), pending: Mutex::default(), opening: Mutex::default(), waiting: Default::default(), ruled: AtomicU64::new(0), rested: Mutex::default(), directory_at: Mutex::new(0), recording: Mutex::default(), secure: Default::default() });
         s.certificate_open()?;
         let fresh = s.work(|c| Ok(db::number(c, "SELECT count(*) FROM operators", ())?)).map_err(|e| e.1)? == 0;
         let hash = if fresh { secret::hash_password("admin") } else { String::new() };
@@ -91,6 +101,10 @@ impl Station {
         s.genetec_hear();
         s.every(Duration::from_secs(20), |s| s.visitors_end());
         s.every(Duration::from_secs(2), |s| s.recorders());
+        s.every(Duration::from_secs(2), |s| s.doors_tick());
+        s.every(Duration::from_millis(300), |s| s.rules_run());
+        s.every(Duration::from_millis(1500), |s| s.outbox_send());
+        s.every(Duration::from_secs(60), |s| s.directory_tick());
         Ok(s)
     }
     fn every(&self, pause: Duration, work: impl Fn(&Station) + Send + 'static) {
@@ -146,6 +160,7 @@ impl Station {
             if let Some(day) = before("eventDays")? { c.execute("DELETE FROM events WHERE at < ?1", [day])?; }
             c.execute("DELETE FROM sessions WHERE expires < ?1", [now()])?;
             c.execute("DELETE FROM commands WHERE state IN ('done', 'failed') AND created < ?1", [now() - 7 * 86_400_000])?;
+            c.execute("DELETE FROM outbox WHERE state <> 'waiting' AND at < ?1", [(chrono::Local::now() - chrono::Duration::days(14)).format("%Y-%m-%d").to_string()])?;
             if let Some(day) = before("visitorDays")? { c.execute("DELETE FROM visitors WHERE state <> 'in' AND ends < ?1", [day])?; }
             let Some(day) = before("photoDays")? else { return Ok(()) };
             c.execute("UPDATE events SET picture = NULL WHERE picture IS NOT NULL AND at < ?1", [day.clone()])?;

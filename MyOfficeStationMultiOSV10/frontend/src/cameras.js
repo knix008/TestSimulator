@@ -2,7 +2,7 @@
 import { L, problem } from './i18n.js';
 import { icon } from './icons.js';
 import { $, button, confirm, dialog, esc, say } from './ui.js';
-import { del, desktop, get, invoke, may, post, put } from './api.js';
+import { S, del, desktop, get, invoke, may, post, put } from './api.js';
 import { empty, head, rowsDo } from './kit.js';
 import { look, watch } from './monitor.js';
 import { list, play } from './recordings.js';
@@ -14,9 +14,9 @@ const HOW = () => [['', L('녹화 안 함', 'No recording')], ['event', L('기�
 export async function draw(h, a = app) {
   host = h; app = a; all = await get('cameras');
   if (!host.isConnected) return;
-  const admin = may('admin');
+  const admin = may('admin', 'cameras');
   const tab = (v, g, t) => `<button type="button" class="btn ${(app.filters.tab === 'films') === v ? 'on' : ''}" data-films="${v}">${icon(g)}<span>${t}</span></button>`;
-  const tabs = may('operator') ? `<span class="segment">${tab(false, 'camera', L('실시간', 'Live'))}${tab(true, 'record', L('녹화', 'Recordings'))}</span>` : '';
+  const tabs = may(S.me.role === 'custom' ? 'viewer' : 'operator', 'recordings') ? `<span class="segment">${tab(false, 'camera', L('실시간', 'Live'))}${tab(true, 'record', L('녹화', 'Recordings'))}</span>` : '';
   if (app.filters.tab === 'films') { await recorded(tabs); return; }
   host.innerHTML = `${head(L('카메라', 'Cameras'), tabs + (admin ? (desktop ? button('webcam', 'render', L('이 컴퓨터의 웹캠 연결', 'Use this computer’s webcam')) : '') + button('new', 'plus', L('카메라 추가', 'Add camera'), { cls: 'primary' }) : ''))}<section class="cards wide">${all.map((c) => `<article class="card cam" data-id="${c.id}"><div class="live"></div><footer>${icon('camera')}<div><h3>${esc(c.name)}</h3><small title="${esc(c.model)}">${esc(c.model)}</small></div><i class="grow"></i>${admin ? `<select data-record aria-label="${L('녹화', 'Recording')}" title="${L('녹화', 'Recording')}">${HOW().map(([k, t]) => `<option value="${k}" ${k === (c.record ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}${button('big', 'eye', L('크게 보기', 'Larger'), { text: false })}${desktop && local(c) ? button('window', 'render', L('카메라 프로그램 열기', 'Open the camera program'), { text: false }) : ''}${admin ? `${button('edit', 'pen', L('바꾸기', 'Change'), { text: false })}${button('del', 'trash', L('삭제', 'Delete'), { text: false })}` : ''}</footer></article>`).join('') || empty('camera', L('아직 카메라가 없습니다. ONVIF 카메라를 추가하세요. 이 컴퓨터의 웹캠은 카메라 프로그램(MyOfficeStation Camera)이 ONVIF 카메라로 만들어 줍니다.', 'No cameras yet: add an ONVIF camera. The camera program (MyOfficeStation Camera) turns this computer’s webcam into one.'))}</section>`;
   for (const a of host.querySelectorAll('[data-id]')) watch($('.live', a), a.dataset.id, () => a.isConnected);

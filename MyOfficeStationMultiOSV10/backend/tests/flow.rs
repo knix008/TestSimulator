@@ -247,6 +247,25 @@ fn the_same_on_every_engine() {
         for what in ["arrive", "leave"] { s.post(&format!("visitors/{v}/{what}"), Value::Null); }
         let state = s.get("visitors").as_array().unwrap().iter().find(|x| x["id"] == v).unwrap()["state"].clone();
         assert_eq!((state.as_str(), s.get(&format!("visitors/{v}/phone"))), (Some("out"), json!("1")));
+        // Locks, guards, plans, rules, lost cards, passes, chosen rights.
+        s.post("lockdown", json!({ "on": true, "doors": [d[1]["id"]] }));
+        assert_eq!((s.get("doors")[1]["mode"].clone(), tap("1003", 2, 1)), (json!("lock"), 903));
+        s.post("lockdown", json!({ "on": false }));
+        s.call("PUT", &format!("doors/{}", d[1]["id"]), json!({ "name": d[1]["name"], "seconds": 5, "camera": 0, "rule": { "ways": ["card", "face"], "two": true } })).unwrap();
+        assert_eq!(s.get("doors")[1]["rule"]["two"], true);
+        s.call("PUT", &format!("doors/{}", d[1]["id"]), json!({ "name": d[1]["name"], "seconds": 5, "camera": 0, "rule": {} })).unwrap();
+        let guard = zones.as_array().unwrap().iter().find(|z| z["kind"] == "guard").unwrap()["id"].clone();
+        for on in [true, false] { s.post(&format!("zones/{guard}/guard"), json!({ "on": on })); }
+        let plan = s.post("plans", json!({ "name": "P", "spots": [{ "kind": "door", "id": d[0]["id"], "x": 1, "y": 2 }], "picture": JPEG }))["id"].clone();
+        assert_eq!(s.get(&format!("plans/{plan}/picture")), JPEG);
+        s.post("rules", json!({ "name": "R", "active": true, "config": { "events": [913], "pause": 0, "does": [{ "kind": "lock", "door": d[1]["id"] }, { "kind": "mail", "to": "a@example.com" }] } }));
+        s.post("blocked", json!({ "card": "700999", "reason": "lost" }));
+        assert_ne!(s.post("tap", json!({ "sn": sn, "card": "700999", "door": 1 }))["event"], 0);
+        until("the rule", || s.get("doors")[1]["mode"] == "lock" && s.get("outbox")[0]["problem"] != "");
+        let pass = s.post(&format!("people/{host}/pass"), json!({ "minutes": 10 }))["text"].clone();
+        s.post("tap", json!({ "sn": sn, "qr": pass, "door": 1 }));
+        s.post("operators", json!({ "name": "custom", "password": "custom custom", "role": "custom", "rights": { "events": 1 } }));
+        assert!(s.get("operators").as_array().unwrap().iter().any(|o| o["rights"]["events"] == 1));
         s.post("leaves", json!({ "pin": "1002", "starts": "2026-01-01", "ends": "2026-01-02", "kind": "trip" }));
         s.call("PUT", "holidays", json!({ "holidays": [{ "day": "2026-01-01", "name": "N" }] })).unwrap();
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();

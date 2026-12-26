@@ -1,5 +1,5 @@
 @echo off
-rem Web server, server and controller -> MyOfficeStation-Web-, -Server- and -Controller-<version>-<os> (here and in release)
+rem Every program without an installer: web server, server, controller, camera -> release only
 rem Needs Rust (cargo); installers also need the Tauri CLI (cargo install tauri-cli). No Node.js.
 setlocal
 cd /d "%~dp0"

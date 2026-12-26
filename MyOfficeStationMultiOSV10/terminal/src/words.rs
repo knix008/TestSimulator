@@ -53,6 +53,9 @@ pub fn push_options(session: &str) -> String {
 pub fn ask_first(on: bool) -> String {
     format!("SET OPTIONS AutoServerMode={}", u8::from(on))
 }
+/// A pass (the text of a QR code) is only known to the server: whose it was comes back with the yes.
+/// Of our own terminals; how the makers' ones send such a text is TO CONFIRM.
+pub fn welcome(pin: &str) -> String { format!("AUTH=SUCCESS\r\npin={pin}\r\n") }
 /// The answer to such a question: a refusal names the event it becomes. TO CONFIRM.
 pub fn verdict(event: i64) -> String {
     if event == 0 { "AUTH=SUCCESS\r\n".into() } else { format!("AUTH=FAILED\r\nevent={event}\r\n") }
@@ -154,6 +157,8 @@ pub fn method(v: &str) -> Vec<&'static str> {
         Ok(4) => vec!["card"],
         Ok(15) => vec!["face"],
         Ok(25) => vec!["palm"],
+        // Our own number for the text of a QR code.
+        Ok(900) => vec!["qr"],
         _ => vec![],
     }
 }
@@ -163,15 +168,27 @@ pub mod own {
     pub const FULL: i64 = 900;
     /// Recognized, but did not turn their head: from our own face terminal.
     pub const NOT_ALIVE: i64 = 901;
+    pub const LOCKED: i64 = 903;
+    pub const BAD_PASS: i64 = 904;
+    pub const ARMED: i64 = 905;
     pub const FIRE: i64 = 910;
     pub const TWICE: i64 = 911;
     pub const OVERSTAY: i64 = 912;
+    pub const LOST_CARD: i64 = 913;
+    pub const INTRUSION: i64 = 914;
     pub const OTHER_ALARM: i64 = 915;
     pub const FIRE_OVER: i64 = 920;
     pub const DRILL: i64 = 921;
     pub const DRILL_OVER: i64 = 922;
+    pub const LOCK_ON: i64 = 923;
+    pub const LOCK_OFF: i64 = 924;
+    pub const GUARD_ON: i64 = 925;
+    pub const GUARD_OFF: i64 = 926;
     pub const VISITOR_IN: i64 = 930;
     pub const VISITOR_OUT: i64 = 931;
+    /// Not refused and not let in yet: a second person, or another way of showing who one is.
+    pub const NEXT_PERSON: i64 = 940;
+    pub const NEXT_WAY: i64 = 941;
     pub const OTHER_SYSTEM: i64 = 950;
 }
 

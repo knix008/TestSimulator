@@ -19,6 +19,9 @@ const LOOKS: usize = 8;
 const GONE: Duration = Duration::from_millis(1200);
 /// How much better the best match must be than the next person.
 const LEAD: f32 = 0.05;
+/// The pictures are searched for codes this often; the same code counts again after `AGAIN`.
+const CODES: Duration = Duration::from_millis(350);
+const AGAIN: Duration = Duration::from_secs(5);
 pub const NOT_ALIVE: u32 = terminal::words::own::NOT_ALIVE as u32;
 
 /// What to tell somebody whose picture is not good enough, or nothing.
@@ -89,7 +92,7 @@ impl Watch {
 struct Registering { pin: String, name: String, until: Instant, prints: Vec<Print>, best: Option<(f32, Vec<u8>)> }
 
 pub type Next = Box<dyn Fn(u64) -> Result<(u64, Arc<Vec<u8>>), String> + Send>;
-pub type Tell = Box<dyn Fn(&str, Value) + Send + Sync>;
+pub type Tell = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 /// What makes the reader careful: how alike a face must be, and whether it asks for a turn of the head.
 #[derive(Clone, Copy)]
@@ -122,13 +125,16 @@ impl Reader {
         let r = Arc::new(Reader { eyes, device, care, asking: Mutex::default(), registering: Mutex::default(), stop: AtomicBool::new(false), tell });
         let me = r.clone();
         std::thread::spawn(move || {
-            let (mut n, mut watch) = (0, Watch::default());
+            let (mut n, mut watch, mut pass, mut searched) = (0, Watch::default(), None, Instant::now());
             while !me.stop.load(Ordering::SeqCst) {
                 let j = match next(n) {
                     Ok((m, j)) => { n = m; j }
                     Err(_) => { n = 0; me.expired(); std::thread::sleep(Duration::from_millis(700)); continue }
                 };
-                if let Some(p) = picture(&j) { me.look(&p, &mut watch) }
+                if let Some(p) = picture(&j) {
+                    if searched.elapsed() >= CODES && lock(&me.registering).is_none() { searched = Instant::now(); me.pass(&p, &mut pass) }
+                    me.look(&p, &mut watch)
+                }
                 me.expired();
             }
         });
@@ -190,9 +196,30 @@ impl Reader {
     /// Somebody came. Told at once: the way to the server may take a moment.
     fn visit(&self, pin: &str, score: f32, event: u32) {
         let name = self.device.memory().users.get(pin).and_then(|u| u.get("name")).cloned();
+        // A server with rules of its own has the last word: nobody is welcomed before it spoke.
+        if event == 0 && self.device.asks() {
+            let (device, tell, pin) = (self.device.clone(), self.tell.clone(), pin.to_string());
+            std::thread::spawn(move || {
+                let event = device.seen(&pin, 1, "15");
+                tell("visit", json!({ "event": event, "pin": pin, "name": name, "score": score, "at": terminal::local_time() }))
+            });
+            return;
+        }
         (self.tell)("visit", json!({ "event": event, "pin": pin, "name": name, "score": score, "at": terminal::local_time() }));
         let (device, pin) = (self.device.clone(), pin.to_string());
         std::thread::spawn(move || if event == NOT_ALIVE { device.refused(&pin, 1, "15", event) } else { device.seen(&pin, 1, "15"); });
+    }
+    /// A pass held before the camera. The same one counts again only after a while.
+    fn pass(&self, p: &RgbImage, last: &mut Option<(String, Instant)>) {
+        let Some(text) = code(p) else { return };
+        if last.as_ref().is_some_and(|(t, at)| *t == text && at.elapsed() < AGAIN) { return }
+        *last = Some((text.clone(), Instant::now()));
+        let (device, tell) = (self.device.clone(), self.tell.clone());
+        std::thread::spawn(move || {
+            let (event, pin) = device.qr(&text, 1, 0);
+            let name = device.memory().users.get(&pin).and_then(|u| u.get("name")).cloned();
+            tell("visit", json!({ "event": event, "pin": if pin.is_empty() { "0" } else { &pin }, "name": name, "score": 0, "way": "qr", "at": terminal::local_time() }))
+        });
     }
     /// While somebody is asked to turn their head, every picture goes here.
     fn challenge(&self, p: &RgbImage, f: Option<&Face>, news: &mut Value) -> bool {
@@ -227,6 +254,12 @@ impl Reader {
         self.device.register(&r.pin, &r.name, print, &r.best.map(|b| b.1).unwrap_or_default());
         Some(json!({ "pin": r.pin, "name": r.name }))
     }
+}
+
+/// The text of a QR code in the picture.
+pub fn code(p: &RgbImage) -> Option<String> {
+    let mut g = rqrr::PreparedImage::prepare_from_greyscale(p.width() as usize, p.height() as usize, |x, y| { let q = p.get_pixel(x as u32, y as u32).0; ((u32::from(q[0]) * 77 + u32::from(q[1]) * 150 + u32::from(q[2]) * 29) >> 8) as u8 });
+    g.detect_grids().iter().find_map(|g| g.decode().ok()).map(|d| d.1).filter(|t| !t.is_empty())
 }
 
 /// Head and shoulders, as the server and other terminals want a photo.
@@ -286,7 +319,7 @@ mod tests {
         let (told, asked) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(String::new())));
         let (t, a) = (told.clone(), asked.clone());
         let r = Reader::start(play.clone(), device.clone(), Care { level: 0.45, alive: true }, Box::new(move |n| { std::thread::sleep(Duration::from_millis(15)); Ok((n + 1, grey.clone())) }),
-            Box::new(move |k, v| if k == "visit" { lock(&t).push(v["event"].as_u64().unwrap()) } else { *lock(&a) = v["ask"].as_str().unwrap_or("").into() }));
+            Arc::new(move |k, v| if k == "visit" { lock(&t).push(v["event"].as_u64().unwrap()) } else { *lock(&a) = v["ask"].as_str().unwrap_or("").into() }));
         let end = Instant::now() + Duration::from_secs(10);
         // Does as it is told, like somebody who reads the screen.
         while lock(&told).is_empty() && Instant::now() < end {
@@ -295,6 +328,15 @@ mod tests {
         }
         assert_eq!(*lock(&told), [0]);
         r.stop();
+    }
+
+    #[test]
+    fn a_code_is_read_from_a_picture() {
+        let text = format!("MOS1.1001.1790000000.{}", "0123456789abcdef".repeat(2));
+        let q = qrcodegen::QrCode::encode_text(&text, qrcodegen::QrCodeEcc::Medium).unwrap();
+        let p = RgbImage::from_fn(640, 480, |x, y| { let on = q.get_module((x as i32 - 180) / 6, (y as i32 - 120) / 6) && x >= 180 && y >= 120; image::Rgb(if on { [20; 3] } else { [215; 3] }) });
+        assert_eq!(code(&p), Some(text));
+        assert_eq!(code(&RgbImage::from_pixel(640, 480, image::Rgb([90; 3]))), None);
     }
 
     #[test]

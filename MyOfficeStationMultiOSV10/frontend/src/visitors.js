@@ -3,24 +3,24 @@ import { L, problem } from './i18n.js';
 import { icon } from './icons.js';
 import { $, button, confirm, dialog, esc, say } from './ui.js';
 import { S, del, get, may, post, put } from './api.js';
-import { badge, csv, empty, head, rowsDo, saveFile, table, today } from './kit.js';
+import { badge, csv, empty, head, rowsDo, saveFile, showPass, table, today } from './kit.js';
 
 let host; let app; let all = []; let f = {}; let version = 0;
 const STATES = () => ({ expected: ['info', L('예정', 'Expected')], in: ['granted', L('방문 중', 'Here')], out: ['info', L('퇴장', 'Gone')], cancelled: ['info', L('취소', 'Cancelled')] });
 export async function draw(h, a) {
   host = h; app = a; f = { state: a.filters.state ?? 'open', text: a.filters.text ?? a.filters.person ?? '' };
   const tab = (v, glyph, t) => `<button type="button" class="btn ${f.state === v ? 'on' : ''}" data-state="${v}">${icon(glyph)}<span>${t}</span></button>`;
-  host.innerHTML = `${head(L('방문자', 'Visitors'), `<span class="segment">${tab('open', 'visitor', L('예정·방문 중', 'Expected and here'))}${tab('all', 'list', L('모두', 'All'))}</span>${button('export', 'export', L('CSV 내보내기', 'Export CSV'))}${may('operator') ? button('new', 'plus', L('방문 등록', 'Register a visit'), { cls: 'primary' }) : ''}`)}
+  host.innerHTML = `${head(L('방문자', 'Visitors'), `<span class="segment">${tab('open', 'visitor', L('예정·방문 중', 'Expected and here'))}${tab('all', 'list', L('모두', 'All'))}</span>${button('export', 'export', L('CSV 내보내기', 'Export CSV'))}${may('operator', 'visitors') ? button('new', 'plus', L('방문 등록', 'Register a visit'), { cls: 'primary' }) : ''}`)}
     <div class="filters"><label class="find">${icon('search')}<input type="search" data-f="text" placeholder="${L('이름, 회사, 만날 사람', 'Name, company, host')}" value="${esc(f.text)}"></label><i class="grow"></i><output></output></div><section class="card scroll" id="rows"></section>`;
   host.oninput = (e) => { if (e.target.dataset.f) { f.text = e.target.value; fill(); } };
   host.addEventListener('click', act);
-  rowsDo($('#rows', host), (id) => may('operator') && edit(all.find((v) => String(v.id) === id)));
+  rowsDo($('#rows', host), (id) => may('operator', 'visitors') && edit(all.find((v) => String(v.id) === id)));
   await load();
 }
 async function load() { const h = host; const v = await get('visitors'); if (h !== host || !h.isConnected) return; all = v; fill(); }
 export function live() { if (S.live && S.live.version !== version) { version = S.live.version; load().catch(() => {}); } }
 const shown = () => { const t = f.text.toLowerCase(); return all.filter((v) => (f.state === 'all' || ['expected', 'in'].includes(v.state)) && (!t || [v.name, v.company, v.host_name ?? ''].some((x) => x.toLowerCase().includes(t)))); };
-const move = (v) => (!may('operator') ? '' : v.state === 'expected' ? button('arrive', 'visitor', L('도착', 'Arrived')) : v.state === 'in' ? button('leave', 'leave', L('퇴장', 'Left')) : '');
+const move = (v) => (!may('operator', 'visitors') ? '' : v.state === 'expected' ? button('arrive', 'visitor', L('도착', 'Arrived')) : v.state === 'in' ? button('leave', 'leave', L('퇴장', 'Left')) : '');
 function fill() {
   const rows = shown();
   $('output', host).textContent = L(`${rows.length}명 · 지금 방문 중 ${all.filter((v) => v.state === 'in').length}명`, `${rows.length} visitors · ${all.filter((v) => v.state === 'in').length} here now`);
@@ -50,9 +50,10 @@ async function edit(v) {
     id: 'visitor', icon: 'visitor', title: v ? v.name : L('방문 등록', 'Register a visit'), width: 560,
     body: `${t('name', L('이름', 'Name'), 'text', 'maxlength="80" autofocus')}${t('company', L('회사', 'Company'), 'text', 'maxlength="80"')}${t('phone', L('연락처', 'Phone'), 'text', 'maxlength="40" autocomplete="off"')}${s('host', L('만날 사람', 'Host'), people.map((p) => [p.id, `${p.name}${p.department ? ` (${p.department})` : ''}`]))}${t('purpose', L('목적', 'Purpose'), 'text', 'maxlength="80"')}${t('starts', L('시작', 'From'), 'datetime-local')}${t('ends', L('끝', 'Until'), 'datetime-local')}${s('grp', L('출입 그룹', 'Access group'), [[0, L('없음 (문을 열 수 없음)', 'None (opens no door)')], ...groups.map((g) => [g.id, g.name])])}${t('card', L('빌려줄 카드', 'Lent card'), 'text', 'inputmode="numeric" maxlength="20"')}
       <p class="note">${icon('info')}<span>${L('도착을 누르면 단말기에 등록되고, 끝 시각이 지나거나 퇴장하면 지워집니다. 연락처는 암호화해 두고 목록에는 보이지 않습니다.', 'On arrival they are registered at the terminals; when the time is over or they leave they are removed. The phone number is kept encrypted and not shown in the list.')}</span></p><p class="error" role="alert"></p>`,
-    buttons: [...(v && v.state !== 'in' ? [['delete', 'trash', L('삭제', 'Delete')]] : []), ...(v?.state === 'expected' ? [['cancelled', 'close', L('방문 취소', 'Call off')]] : []), ...(v?.pin ? [['events', 'events', L('기록 보기', 'Events')]] : []), ...(over ? [['', 'check', L('닫기', 'Close'), true]] : [['', 'back', L('취소', 'Cancel')], ['ok', 'save', L('저장', 'Save'), true]])],
+    buttons: [...(v && v.state !== 'in' ? [['delete', 'trash', L('삭제', 'Delete')]] : []), ...(v?.state === 'expected' ? [['cancelled', 'close', L('방문 취소', 'Call off')]] : []), ...(v && !over && may('operator', 'visitors') ? [['pass', 'qr', L('QR 출입증', 'QR pass')]] : []), ...(v?.pin ? [['events', 'events', L('기록 보기', 'Events')]] : []), ...(over ? [['', 'check', L('닫기', 'Close'), true]] : [['', 'back', L('취소', 'Cancel')], ['ok', 'save', L('저장', 'Save'), true]])],
     press: async (b, box) => {
       try {
+        if (b === 'pass') { await showPass('visitors', v.id); return false; }
         if (b === 'delete') { if (!(await confirm(L('방문 삭제', 'Delete the visit'), L(`‘${v.name}’ 님의 방문을 지울까요?`, `Delete the visit of ${v.name}?`), L('삭제', 'Delete')))) return false; await del(`visitors/${v.id}`); }
         if (b === 'cancelled') await post(`visitors/${v.id}/cancel`);
         if (b === 'ok') { const n = Object.fromEntries([...box.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value])); n.host = Number(n.host); n.grp = Number(n.grp); await (v ? put(`visitors/${v.id}`, n) : post('visitors', n)); }

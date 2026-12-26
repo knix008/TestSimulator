@@ -15,17 +15,33 @@ The first name and password are `admin` / `admin`. Everybody knows them, so chan
 | View | What it is for |
 |---|---|
 | Monitor | the doors and what happens now |
+| Floor plans | doors, cameras and zones on a picture of the building |
 | People | people, cards, PINs, face photos |
 | Visitors | expected, arrived, gone |
 | Access | which doors, and when |
-| Zones | who is inside, interlocks, fire alarm, lifts |
+| Zones | who is inside, interlocks, fire alarm, guards, lifts |
 | Terminals | connecting, approving, state |
 | Cameras | ONVIF cameras and webcams, recordings |
 | Events | searching events |
 | Working time | late, early, overtime, leave |
-| Settings | appearance, accounts, retention, encryption, database, other systems |
+| Automatic | what happens by itself (administrators only) |
+| Settings | appearance, accounts, retention, encryption, database, directory, mail, other systems |
 
-At the top right the palette changes the theme and the flag the language. The bar at the bottom shows the state of server, terminals and database.
+The **toolbar** has what every view needs. It shows pictures only; the name appears under the mouse.
+
+| Button | What it does |
+|---|---|
+| Back, Forward, Refresh | go back to a view, or read it again |
+| New | person, visit, access group, schedule, zone, floor plan, automatic rule, virtual terminal, camera |
+| Open a door | opens the chosen door from here |
+| Try to enter | shows a card or face at a virtual terminal |
+| Locks and guards | lock and unlock every door, begin and end guards |
+| Fire alarm | raise it, drill, end it |
+| Ask AI | the panel Ask and find (Ctrl+K) |
+
+The line below holds the tools of the present view. The two blue buttons in the title line fold the menu at the left and the panel Ask and find. Buttons you may not use are not shown.
+
+At the right of the toolbar the palette changes the theme and the flag the language. The bar at the bottom shows the state of server, terminals and database.
 
 ## Monitor
 
@@ -35,12 +51,35 @@ A click on a number at the top leads to its view. On the card of a door:
 
 - **Open** opens the door for the time set.
 - **Look** shows its camera, when the door has one.
-- **Door settings**: name, seconds open, camera. With a camera, each event at the door keeps a picture.
+- **Lock, Unlock**: nobody comes in through a locked door. The exit button and the fire alarm work as before.
+- **Door settings**: name, seconds open, camera and [rules of the door](#rules-of-a-door). With a camera, each event at the door keeps a picture.
 - **Silence** appears while there is an alarm.
 
 A click on an event opens its details and picture.
 
 ![An event](images/en/event.webp)
+
+### Rules of a door
+
+![Door settings](images/en/door.webp)
+
+- **Stands open:** at these times everybody passes without showing anything. With **Only after the first person came in** the door stays shut on a day when nobody comes.
+- **Locked:** at these times nobody comes in, whatever their rights.
+- **Showing who one is:** everything chosen, a face and a card for example, has to be shown within 20 seconds.
+- **Two people:** the door opens when two people show up within 20 seconds. One of them can be asked to belong to a group.
+
+## Floor plans
+
+![Floor plans](images/en/plans.webp)
+
+Doors, cameras and zones show their state on a picture of the building. Click a door to open or lock it, a camera to see its picture.
+
+1. Make a **New plan** and press **Change the layout**.
+2. **Choose a picture** of the floor (JPEG, PNG, WebP, SVG). Without one a sample is shown.
+3. Choose doors and cameras under **Put on the plan** and drag them to their places. The arrow keys move them too.
+4. **Save**.
+
+![Changing the layout](images/en/layout.webp)
 
 ## People
 
@@ -61,6 +100,23 @@ Saving sends the change to the terminals that need it. One that is off gets it w
 **Import CSV** takes a file whose first line has the columns `pin` and `name`. Follow the shape of a file made by **Export CSV**. Known numbers are changed, new ones added. You are asked before anything happens.
 
 When a card shows a facility code and a number, such as `123,45678`, use **From the printed numbers**. It makes the number that readers read.
+
+### QR passes
+
+Open a person or a visit and press **QR pass**. Save the code as a picture, or send it by mail, which needs a [mail server](#mail) in the settings.
+
+![A QR pass](images/en/pass.webp)
+
+- The pass of a person is good for 10 minutes up to a day, and opens the doors that person may use.
+- The pass of a visitor is good during the visit. Shown in that time it checks the visitor in, without anybody at the desk.
+- The camera program as a face terminal and virtual terminals read passes. They have to be connected to the server.
+- Whoever has the code can use it: send it to that person only.
+
+### Lost cards
+
+![Lost cards](images/en/lost.webp)
+
+Press **Lost** in the window of the person, or enter the number under **Lost cards**. The card opens nothing any more, and an alarm is raised when somebody shows it. When it is found, free it in the list.
 
 ## Visitors
 
@@ -109,9 +165,18 @@ Rules across several doors. **New zone** asks which kind.
 
 A **Drill** makes the list without opening doors.
 
+**Guard:** watches doors while nobody should be there.
+
+![A guard](images/en/guard.webp)
+
+1. Choose the doors, and the groups that may end the guard. Terminal inputs with detectors can be added.
+2. Press **Guard it**, or choose a schedule. It begins to watch after the **time to leave**.
+3. Nobody gets in now. A door forced open or a detector raises the alarm **Intrusion**.
+4. Somebody who may end it just shows up at a door: the guard ends and the door opens. **End the guard** does it too.
+
 **Lift:** the door of the terminal in the lift, and its floors. Who may go to which floor is set in the groups under **Access**.
 
-With such rules terminals ask the server before they open. When the server is away they decide by themselves: entering twice and the interlock are not stopped then, and a lift takes nobody to a floor.
+With rules of zones or doors terminals ask the server before they open. When the server is away they decide by themselves: entering twice, interlocks, locks, guards, two ways and two people are not enforced then, and a lift takes nobody to a floor.
 
 ## Terminals
 
@@ -133,7 +198,7 @@ The gear menu renames a terminal, lists its commands, sends everything again, re
 
 ### Virtual terminals
 
-A practice terminal that talks to the server in the same protocol as a real one. **Try to enter** lets you choose a person and a door and shows what the terminal decided.
+A practice terminal that talks to the server in the same protocol as a real one. **Try to enter** lets you choose a way, a person and a door, and shows what the terminal decided. A card number or the text of a QR code can be typed as well.
 
 ![Try to enter](images/en/tap.webp)
 
@@ -184,7 +249,7 @@ These are about three pictures a second, without sound. The files are encrypted,
 
 ![The camera program](images/en/camera-window.webp)
 
-**MyOfficeStation Camera** is installed on its own (`MyOfficeStation-Camera-Setup`). It uses this computer's webcam in one of two ways. Choose at the top right.
+**MyOfficeStation Camera** is installed on its own (`MyOfficeStation-Camera-Setup`). It uses this computer's webcam in one of two ways. Choose in the toolbar.
 
 | Mode | What it does |
 |---|---|
@@ -268,6 +333,20 @@ Worked out from the entries: the first of a day is the arrival, the last the end
 
 This is no payroll. Check the rules against your law and contracts before using the sums for pay.
 
+## Automatic
+
+![Automatic rules](images/en/rules.webp)
+
+“When this happens, do that.” For administrators only.
+
+![Making a rule](images/en/rule.webp)
+
+1. Under **New rule** choose what sets it off: every alarm, say, or only an intrusion.
+2. Narrow it down by doors and a schedule. **Not again for** is the pause when the same happens again at that door.
+3. Add what to do: send a mail, tell another system (webhook), lock, unlock or open a door, begin or end a guard, raise the fire alarm.
+
+**What went out** keeps the result of mails and calls. When one fails it is tried up to six times, with growing pauses. For what happened while the server was off, mails and calls still go out, but no door moves.
+
 ## Ask and find
 
 ![The chat](images/en/chat.webp)
@@ -305,7 +384,10 @@ These sign in to the program. People who pass the doors are kept under **People*
 |---|---|
 | User | see doors, events and cameras |
 | User who may manage access | also manage people and access, and open doors |
+| User, chosen view by view | what is chosen for each view: hidden, look or change. The chat works only when every view may be seen |
 | Administrator | everything |
+
+![Rights view by view](images/en/rights.webp)
 
 ![Add an account](images/en/account.webp)
 
@@ -343,6 +425,24 @@ At first one file (SQLite) is used. MySQL, MariaDB, PostgreSQL and SQL Server wo
 2. Wait until its state is **Ready**.
 3. Press **Switch to the standby**.
 4. Enter the new one as **Primary** and save.
+
+### Directory
+
+![Directory](images/en/directory.webp)
+
+Brings people in from an Active Directory or another LDAP server. The directory is only read.
+
+1. Enter address, user, password and base. Without `ldaps://` or STARTTLS the password travels unencrypted.
+2. Give the names of the attributes with number, name, department and card. The number has 1 to 9 digits.
+3. **Look first**, then **Bring them in now**. With a number of hours it happens by itself.
+
+Somebody with the same number gets the new name and department, others are added. **Stop people who are gone** applies only to people who came from the directory.
+
+### Mail
+
+![Mail](images/en/mail.webp)
+
+The mail server (SMTP) for automatic rules and QR passes. Save, then try it with **Send a test mail**.
 
 ### Genetec
 
@@ -391,9 +491,30 @@ The server's data folder (Windows desktop: `%APPDATA%\com.shkwon.myofficestation
 ## Limits and cautions
 
 - **The way out in an emergency is the task of the door's hardware.** Fire release, opening without power and emergency buttons have to work without this program.
-- **No real terminal has been tested yet.** Parts of the protocol must be checked with the maker's document and a real device. New terminals that only speak the maker's encrypted WebSocket protocol, and Suprema's own protocol, are not supported: their makers do not publish them. OSDP was tried with virtual readers only.
+- **No real terminal has been tested yet.** Parts of the protocol must be checked with the maker's document and a real device. What is not supported at all is listed under [Not made](#not-made). OSDP was tried with virtual readers only.
 - **The fire alarm link is no certified fire safety system.** It is a convenience.
 - **Until HTTPS is on, the connection to terminals is not encrypted.** Give them a network of their own.
 - **For web use from other computers** start the web program with `--tls`, or put a reverse proxy with HTTPS in front.
 - **The face terminal can be fooled.** How well it recognises people was measured with a few pictures only.
 - **Face photos and face data are sensitive personal data.** Ask for consent, keep them no longer than needed, and follow the law.
+
+## Not made
+
+Other access control systems may have these functions; this program does not.
+
+| Not made | Why, and what it would take |
+|---|---|
+| Enrolling fingerprints and palms | Needs an enrolment reader and its maker's SDK; the templates are closed. Events by finger or palm from a terminal are understood |
+| Phones as keys (NFC, Bluetooth) | Needs an app for phones and the makers' own specifications |
+| Updating the firmware of terminals | Needs the maker's files and specification. The version is shown |
+| The encrypted WebSocket protocol of newer terminals | The specification is not public |
+| Suprema's own device protocol | The specification or SDK of the maker, and a device |
+| Writing smart cards | Needs a card writer, and the keys and layout of the cards. Card numbers are used as they are read |
+| Designing and printing ID cards | Not begun; possible without special hardware documents |
+| Text messages (SMS) | Not begun; needs an SMS service. Mail and webhooks are there |
+| An app for phones | Not begun. The page works in the browser of a phone, but is made for larger screens |
+| Intercom and calls from the door | Not begun; needs terminals with sound to try it with |
+| A second step at sign-in (one-time codes) | Not begun |
+| Reports as Excel or PDF, reports of one's own design | Not begun. Lists are exported as CSV |
+| Parking and number plates | Not begun |
+| Video with sound, and recording as H.264 | Not begun. Recordings are pictures, about three a second |

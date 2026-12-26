@@ -332,21 +332,27 @@ const TABLES: [(&str, &str); 18] = [
     ("audit", "id {id} NOT NULL PRIMARY KEY, at {s} NOT NULL, operator {s} NOT NULL, action {s} NOT NULL, detail {s} NOT NULL"),
     ("cameras", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, address {s} NOT NULL, login {s} NOT NULL, password {b}, snapshot {s} NOT NULL, stream {s} NOT NULL, model {s} NOT NULL"),
 ];
-/// What schema 2 added: zones, lifts, visitors, working time, recordings.
-const LATER: [(&str, &str); 10] = [
-    ("zones", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, kind {s} NOT NULL, config {t} NOT NULL, state {s} NOT NULL, since {s} NOT NULL"),
-    ("presence", "zone {id} NOT NULL, pin {s} NOT NULL, inside {id} NOT NULL, at {s} NOT NULL, door {s} NOT NULL, PRIMARY KEY (zone, pin)"),
-    ("muster", "id {id} NOT NULL PRIMARY KEY, zone {id} NOT NULL, pin {s} NOT NULL, name {s} NOT NULL, place {s} NOT NULL, safe {s} NOT NULL, marked {s} NOT NULL"),
-    ("group_floors", "grp {id} NOT NULL, lift {id} NOT NULL, floor {id} NOT NULL, schedule {id} NOT NULL, PRIMARY KEY (grp, lift, floor, schedule)"),
-    ("visitors", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, company {s} NOT NULL, phone {b}, host {id} NOT NULL, purpose {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, grp {id} NOT NULL, card {s} NOT NULL, pin {s} NOT NULL, state {s} NOT NULL, arrived {s} NOT NULL, departed {s} NOT NULL"),
-    ("shifts", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, config {t} NOT NULL"),
-    ("holidays", "day {s} NOT NULL PRIMARY KEY, name {s} NOT NULL"),
-    ("leaves", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, kind {s} NOT NULL, note {s} NOT NULL"),
-    ("stamps", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, at {s} NOT NULL, reason {s} NOT NULL, operator {s} NOT NULL"),
-    ("recordings", "id {id} NOT NULL PRIMARY KEY, camera {id} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, reason {s} NOT NULL, event {id} NOT NULL, frames {id} NOT NULL, size {id} NOT NULL, path {s} NOT NULL"),
+/// What later schemas added, and which: 2 zones, lifts, visitors, working time, recordings; 4 floor
+/// plans, automatic rules and what they send, lost cards.
+const LATER: [(i64, &str, &str); 14] = [
+    (2, "zones", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, kind {s} NOT NULL, config {t} NOT NULL, state {s} NOT NULL, since {s} NOT NULL"),
+    (2, "presence", "zone {id} NOT NULL, pin {s} NOT NULL, inside {id} NOT NULL, at {s} NOT NULL, door {s} NOT NULL, PRIMARY KEY (zone, pin)"),
+    (2, "muster", "id {id} NOT NULL PRIMARY KEY, zone {id} NOT NULL, pin {s} NOT NULL, name {s} NOT NULL, place {s} NOT NULL, safe {s} NOT NULL, marked {s} NOT NULL"),
+    (2, "group_floors", "grp {id} NOT NULL, lift {id} NOT NULL, floor {id} NOT NULL, schedule {id} NOT NULL, PRIMARY KEY (grp, lift, floor, schedule)"),
+    (2, "visitors", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, company {s} NOT NULL, phone {b}, host {id} NOT NULL, purpose {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, grp {id} NOT NULL, card {s} NOT NULL, pin {s} NOT NULL, state {s} NOT NULL, arrived {s} NOT NULL, departed {s} NOT NULL"),
+    (2, "shifts", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, config {t} NOT NULL"),
+    (2, "holidays", "day {s} NOT NULL PRIMARY KEY, name {s} NOT NULL"),
+    (2, "leaves", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, kind {s} NOT NULL, note {s} NOT NULL"),
+    (2, "stamps", "id {id} NOT NULL PRIMARY KEY, pin {s} NOT NULL, at {s} NOT NULL, reason {s} NOT NULL, operator {s} NOT NULL"),
+    (2, "recordings", "id {id} NOT NULL PRIMARY KEY, camera {id} NOT NULL, starts {s} NOT NULL, ends {s} NOT NULL, reason {s} NOT NULL, event {id} NOT NULL, frames {id} NOT NULL, size {id} NOT NULL, path {s} NOT NULL"),
+    (4, "plans", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, picture {b}, spots {t} NOT NULL"),
+    (4, "rules", "id {id} NOT NULL PRIMARY KEY, name {s} NOT NULL, active {id} NOT NULL, config {t} NOT NULL"),
+    (4, "outbox", "id {id} NOT NULL PRIMARY KEY, kind {s} NOT NULL, target {t} NOT NULL, body {t} NOT NULL, state {s} NOT NULL, tries {id} NOT NULL, due {id} NOT NULL, at {s} NOT NULL, problem {t} NOT NULL"),
+    (4, "blocked", "card {s} NOT NULL PRIMARY KEY, reason {s} NOT NULL, name {s} NOT NULL, at {s} NOT NULL, operator {s} NOT NULL"),
 ];
-/// Empty in rows of schema 1.
-const COLUMNS: [(&str, &str, &str); 7] = [("people", "since", "{s}"), ("events", "note", "{s}"), ("people", "shift", "{id}"), ("people", "visitor", "{id}"), ("cameras", "record", "{s}"), ("doors", "held", "{id}"), ("devices", "config", "{t}")];
+/// Empty in the rows that were there before.
+/// Not `rule`: a word of its own in SQL Server.
+const COLUMNS: [(&str, &str, &str); 13] = [("doors", "terms", "{t}"), ("doors", "locked", "{id}"), ("doors", "mode", "{s}"), ("doors", "opened", "{s}"), ("operators", "rights", "{t}"), ("people", "source", "{s}"), ("people", "since", "{s}"), ("events", "note", "{s}"), ("people", "shift", "{id}"), ("people", "visitor", "{id}"), ("cameras", "record", "{s}"), ("doors", "held", "{id}"), ("devices", "config", "{t}")];
 const INDEXES: [&str; 4] = ["CREATE INDEX events_at ON events (at)", "CREATE INDEX events_sn ON events (sn, at)", "CREATE INDEX commands_sn ON commands (sn, state)", "CREATE INDEX journal_seq ON journal (seq)"];
 /// Local to each database: never carried over.
 const OWN: [&str; 2] = ["dbstate", "journal"];
@@ -357,7 +363,7 @@ impl Link {
         let u = parse(address, folder).map_err(wrong)?;
         let mut l = Link { kind: u.kind, e: connect(&u)? };
         if l.run("SELECT value FROM dbstate WHERE name = 'schema'", &[]).map(|r| r.0.is_empty()).unwrap_or(true) { l.create()? }
-        if l.n("schema")? < 3 { l.upgrade()? }
+        if l.n("schema")? < 5 { l.upgrade()? }
         Ok(l)
     }
     fn run(&mut self, sql: &str, p: &[Val]) -> R<(Vec<Row>, u64)> {
@@ -385,16 +391,17 @@ impl Link {
         for i in INDEXES { self.e.plain(i)? }
         self.set("schema", "1")
     }
-    /// From schema 1 or 2 to 3: more tables and columns; nothing that is there changes. Cut short, it begins again.
+    /// From an earlier schema to 5: more tables and columns; nothing that is there changes. Cut short, it begins again.
     fn upgrade(&mut self) -> R<()> {
-        if self.n("schema")? < 2 { for (name, columns) in LATER { self.table(name, columns)? } }
+        let was = self.n("schema")?;
+        for (since, name, columns) in LATER { if was < since { self.table(name, columns)? } }
         for (table, column, kind) in COLUMNS {
             if self.run(&format!("SELECT {column} FROM {table} WHERE 1 = 0"), &[]).is_err() {
                 let kind = self.types(kind);
                 self.e.plain(&format!("ALTER TABLE {table} ADD {column} {kind}"))?;
             }
         }
-        self.set("schema", "3")
+        self.set("schema", "5")
     }
     fn begin(&mut self) -> R<()> { self.e.plain(match self.kind { Kind::MsSql => "BEGIN TRANSACTION", Kind::Sqlite => "BEGIN IMMEDIATE", _ => "BEGIN" }) }
     fn end(&mut self, keep: bool) -> R<()> { self.e.plain(match (keep, self.kind) { (true, Kind::MsSql) => "COMMIT TRANSACTION", (false, Kind::MsSql) => "ROLLBACK TRANSACTION", (true, _) => "COMMIT", (false, _) => "ROLLBACK" }) }
@@ -572,7 +579,7 @@ impl Db {
         if theirs.is_empty() || to.n("epoch")? != epoch || mine > seq || (mine < seq && least > mine + 1) {
             // Not a continuation: everything anew.
             to.all(|to| {
-                for (t, _) in TABLES.iter().chain(&LATER).filter(|t| !OWN.contains(&t.0)) {
+                for t in TABLES.iter().map(|t| t.0).chain(LATER.iter().map(|t| t.1)).filter(|t| !OWN.contains(t)) {
                     to.run(&format!("DELETE FROM {t}"), &[])?;
                     for r in from.run(&format!("SELECT * FROM {t}"), &[])?.0 { to.insert(t, &r)? }
                 }
@@ -716,7 +723,7 @@ mod tests {
         };
         for a in &list {
             let mut l = Link::open(a, folder).unwrap();
-            for (t, _) in LATER { l.e.plain(&format!("DROP TABLE {t}")).unwrap() }
+            for (_, t, _) in LATER { l.e.plain(&format!("DROP TABLE {t}")).unwrap() }
             for (t, c, _) in COLUMNS { l.e.plain(&format!("ALTER TABLE {t} DROP COLUMN {c}")).unwrap() }
             l.set("schema", "1").unwrap();
         }

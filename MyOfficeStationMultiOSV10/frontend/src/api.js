@@ -29,10 +29,10 @@ export const del = (p) => api('DELETE', p);
 export const query = (f) => new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '' && v != null)).toString();
 
 export const signedIn = () => Boolean(token);
-export function remember(r) { token = r.token; sessionStorage.setItem(KEY, token); S.me = { name: r.name, role: r.role, defaultPassword: r.defaultPassword }; }
+export function remember(r) { token = r.token; sessionStorage.setItem(KEY, token); S.me = { name: r.name, role: r.role, rights: r.rights, defaultPassword: r.defaultPassword }; }
 export function forget() { token = ''; sessionStorage.removeItem(KEY); S.me = null; round += 1; }
-/** Whether the role of who is signed in reaches `r`. */
-export const may = (r) => { const n = { viewer: 1, operator: 2, admin: 3 }; return (n[S.me?.role] ?? 0) >= n[r]; };
+/** Whether the role of who is signed in reaches `r`; an account with rights of its own is asked for the area. */
+export const may = (r, area) => { if (S.me?.role === 'custom') return Boolean(area) && (S.me.rights?.[area] ?? 0) >= (r === 'viewer' ? 1 : 2); const n = { viewer: 1, operator: 2, admin: 3 }; return (n[S.me?.role] ?? 0) >= n[r]; };
 
 let round = 0;
 /** Asks for what is new, again and again; `heard` after every answer. */

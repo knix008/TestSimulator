@@ -42,7 +42,7 @@ impl Gate {
         let source = Source::new(&s.source, s.size());
         let recent = Arc::new(Mutex::new(VecDeque::new()));
         let (eye, list) = (source.clone(), recent.clone());
-        let reader = Reader::start(engine, device.clone(), Care { level: if s.strict { STRICT } else { LEVEL }, alive: s.liveness }, Box::new(move |n| eye.next(n)), Box::new(move |k, v| {
+        let reader = Reader::start(engine, device.clone(), Care { level: if s.strict { STRICT } else { LEVEL }, alive: s.liveness }, Box::new(move |n| eye.next(n)), Arc::new(move |k, v| {
             if k == "visit" { let mut l = list.lock().unwrap_or_else(|e| e.into_inner()); l.push_front(v.clone()); l.truncate(30); }
             tell(k, v);
         }));

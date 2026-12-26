@@ -31,8 +31,8 @@ const trouble = (e) => {
 
 function frame() {
   $('#app').className = 'camera';
-  $('#app').innerHTML = `<div id="title" data-tauri-drag-region><span class="logo" data-tauri-drag-region><img src="./assets/camera.png" alt=""><b>MyOfficeStation Camera</b></span><i class="grow" data-tauri-drag-region></i>${button('theme', 'palette', L('테마 바꾸기', 'Another theme'), { text: false, cls: 'bare' })}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${windowButtons()}</div>
-    <main id="stage"><div id="place"><div id="device" class="${isGate() ? 'gate' : 'cam'}"><div id="screen"><span id="live"><i></i><span></span></span><img alt="${L('웹캠 화면', 'The webcam’s picture')}" hidden><svg id="mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="empty"></div></div><div id="chin" aria-live="polite"></div></div></div><div id="tools">${button('preview', preview ? 'eye' : 'eye', '', {})}${button('save', 'picture', L('사진 저장', 'Save a picture'))}${button('stop-task', 'close', L('등록 그만두기', 'Stop registering'))}<i class="grow"></i><span class="hint" id="rate"></span></div></main>
+  $('#app').innerHTML = `<div id="title" data-tauri-drag-region><span class="logo" data-tauri-drag-region><img src="./assets/camera.png" alt=""><b>MyOfficeStation Camera</b></span><i class="grow" data-tauri-drag-region></i>${windowButtons()}</div><div id="bar" role="toolbar" aria-label="${L('도구 모음', 'Toolbar')}"></div>
+    <main id="stage"><div id="place"><div id="device" class="${isGate() ? 'gate' : 'cam'}"><div id="screen"><span id="live"><i></i><span></span></span><img alt="${L('웹캠 화면', 'The webcam’s picture')}" hidden><svg id="mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="empty"></div></div><div id="chin" aria-live="polite"></div></div></div><div id="tools"><i class="grow"></i><span class="hint" id="rate"></span></div></main>
     <aside id="side"></aside><footer id="status"></footer>`;
   shown = false;
   side(); update(); chin();
@@ -46,10 +46,14 @@ const webcam = (s) => {
 };
 const refresh = () => button('refresh', 'sync', L('웹캠 다시 찾기', 'Look for webcams again'), { text: false, cls: 'bare' });
 const tick = (k, on, text) => `<label class="tick"><input type="checkbox" data-set="${k}" ${on ? 'checked' : ''}><span>${text}</span></label>`;
-const modes = (s) => `<section class="card modes"><div class="segment">${button('mode-camera', 'camera', L('IP 카메라', 'IP camera'), { on: s.mode !== 'face' })}${button('mode-face', 'face', L('얼굴 인식기', 'Face terminal'), { on: s.mode === 'face' })}</div>
-  <p class="hint">${s.mode === 'face' ? L('얼굴을 등록하고, 문 앞에 온 사람을 알아봅니다.', 'Registers faces and knows who stands at the door.') : L('다른 프로그램이 ONVIF로 이 웹캠을 봅니다.', 'Other programs watch this webcam by ONVIF.')}</p></section>`;
+/** The toolbar. The locked face terminal shows nobody how to change it. */
+function bar() {
+  const s = state.settings; const open = !isGate() || state.open;
+  $('#bar').innerHTML = `${open ? `<span class="segment" role="group" aria-label="${L('모드', 'Mode')}">${button('mode-camera', 'camera', L('IP 카메라', 'IP camera'), { on: s.mode !== 'face' })}${button('mode-face', 'face', L('얼굴 인식기', 'Face terminal'), { on: s.mode === 'face' })}</span><i class="line"></i>` : ''}<span class="group">${button('preview', 'eye', '', {})}${button('save', 'picture', L('사진 저장', 'Save a picture'))}${button('stop-task', 'close', L('등록 그만두기', 'Stop registering'))}</span><i class="grow"></i><span class="group">${button('theme', 'palette', L('테마 바꾸기', 'Another theme'), { text: false, cls: 'bare' })}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button></span>`;
+}
+const modes = (s) => `<section class="card modes"><p class="hint">${s.mode === 'face' ? L('얼굴을 등록하고, 문 앞에 온 사람을 알아봅니다.', 'Registers faces and knows who stands at the door.') : L('다른 프로그램이 ONVIF로 이 웹캠을 봅니다.', 'Other programs watch this webcam by ONVIF.')}</p></section>`;
 function side() {
-  const s = state.settings;
+  const s = state.settings; bar();
   $('#side').innerHTML = isGate() ? (state.open ? gateSide(s) : lockedSide()) : `${modes(s)}<section class="card"><h2>${icon('camera')}${L('웹캠', 'Webcam')}${refresh()}</h2>
     ${webcam(s)}
     ${line(L('크기', 'Size'), `<select data-set="width">${[[640, '640 × 480'], [1280, '1280 × 720'], [1920, '1920 × 1080']].map(([v, t]) => `<option value="${v}" ${v === s.width ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
@@ -107,7 +111,7 @@ function chin() {
   const now = new Date(); const hint = HINTS()[seen?.hint];
   const [kind, glyph, big, small] = task ? ['busy', 'face', L(`${task.name}의 얼굴을 등록하는 중`, `Registering ${task.name}`), hint ?? (seen?.faces ? L('그대로 계세요', 'Hold still') : L('화면을 보세요', 'Look at the screen'))]
     : seen?.ask ? ['busy', 'face', { left: L('고개를 왼쪽으로 돌리세요', 'Turn your head to the left'), right: L('고개를 오른쪽으로 돌리세요', 'Turn your head to the right'), ahead: L('다시 정면을 보세요', 'Look straight ahead again') }[seen.ask], L('본인인지 확인하는 중', 'Making sure it is you')]
-    : visit ? [visit.event === 0 ? 'yes' : 'no', visit.event === 0 ? 'check' : 'close', visit.event === 0 ? L(`${visit.name}님, 어서 오세요`, `Welcome, ${visit.name}`) : (visit.name ?? eventName(visit.event)), visit.name || visit.event !== 27 ? eventName(visit.event) : L('관리자에게 등록을 요청하세요', 'Ask an administrator to register you')]
+    : visit ? [visit.event === 0 ? 'yes' : visit.event >= 940 ? 'wait' : 'no', visit.event === 0 ? 'check' : visit.event >= 940 ? 'people' : 'close', visit.event === 0 ? (visit.name ? L(`${visit.name}님, 어서 오세요`, `Welcome, ${visit.name}`) : L('어서 오세요', 'Welcome')) : (visit.name ?? eventName(visit.event)), visit.name || visit.event !== 27 ? eventName(visit.event) : L('관리자에게 등록을 요청하세요', 'Ask an administrator to register you')]
       : ['', 'face', L('카메라를 봐 주세요', 'Please look at the camera'), hint ?? (state.gate && !state.gate.faces ? L('아직 등록된 얼굴이 없습니다', 'No faces are registered yet') : L('얼굴로 문을 엽니다', 'Your face opens the door'))];
   const html = `<span class="round">${icon(glyph)}</span><div><b>${esc(big)}</b><small>${esc(small)}</small></div><time>${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}</time>${task ? `<progress max="1" value="${task.step}"></progress>` : ''}`;
   if (at.dataset.kind !== kind) at.dataset.kind = kind;
@@ -119,7 +123,7 @@ function mark() {
   const p = seen?.place;
   if (!p || !shown || !isGate()) { at.innerHTML = ''; return; }
   const [w, h] = [p[2] * 100, p[3] * 100]; const [x, y] = [100 - p[0] * 100 - w, p[1] * 100]; const [a, b] = [w * 0.24, h * 0.2];
-  at.dataset.kind = visit ? (visit.event === 0 ? 'yes' : 'no') : seen.hint ? 'wait' : '';
+  at.dataset.kind = visit ? (visit.event === 0 ? 'yes' : visit.event >= 940 ? 'wait' : 'no') : seen.hint ? 'wait' : '';
   at.innerHTML = `<path d="M${x} ${y + b}V${y}h${a}M${x + w - a} ${y}h${a}v${b}M${x + w} ${y + h - b}v${b}h${-a}M${x + a} ${y + h}h${-a}v${-b}"/>`;
 }
 
@@ -135,7 +139,7 @@ function update() {
   const ago = (s) => (s < 15 ? L('보는 중', 'watching') : s < 60 ? L(`${s}초 전`, `${s} s ago`) : L(`${Math.floor(s / 60)}분 전`, `${Math.floor(s / 60)} min ago`));
   if (isGate()) {
     if ($('.link')) $('.link').innerHTML = linkBadge();
-    if ($('.visits')) $('.visits').innerHTML = (state.gate?.recent ?? []).slice(0, 8).map((v) => `<div><time>${esc(v.at.slice(11, 19))}</time><span>${esc(v.name ?? L('모르는 사람', 'Unknown'))}</span><i class="grow"></i><span class="badge ${v.event === 0 ? 'granted' : 'denied'}">${esc(eventName(v.event))}</span></div>`).join('') || `<p class="hint">${L('아직 없습니다.', 'None yet.')}</p>`;
+    if ($('.visits')) $('.visits').innerHTML = (state.gate?.recent ?? []).slice(0, 8).map((v) => `<div><time>${esc(v.at.slice(11, 19))}</time><span>${esc(v.name ?? L('모르는 사람', 'Unknown'))}</span><i class="grow"></i><span class="badge ${v.event === 0 ? 'granted' : v.event >= 940 ? 'info' : 'denied'}">${esc(eventName(v.event))}</span></div>`).join('') || `<p class="hint">${L('아직 없습니다.', 'None yet.')}</p>`;
   } else $('.lookers').innerHTML = state.lookers.slice(0, 5).map((l) => `<div>${icon('monitor')}<span>${l.who === '127.0.0.1' ? L('이 컴퓨터', 'This computer') : esc(l.who)} · ${l.how}</span><small class="${l.ago < 15 ? 'good' : ''}">${ago(l.ago)}</small></div>`).join('') || `<p class="hint">${L('아직 연결한 곳이 없습니다.', 'Nobody has connected yet.')}</p>`;
   $('#status').innerHTML = `<span class="${state.error ? 'bad' : 'good'}">${icon('link')}${state.error ? esc(trouble(state.error)) : isGate() ? L('얼굴 인식 준비됨', 'Ready for faces') : L('ONVIF 준비됨', 'ONVIF ready')}</span><span>${icon('terminal')}${isGate() ? LINKS[state.gate?.link ?? 'alone']()[1] : state.settings.network ? L('네트워크에 열림', 'Open to the network') : L('이 컴퓨터에서만', 'This computer only')}</span><i class="grow"></i><span>${esc(state.name ?? '')}</span>`;
 }

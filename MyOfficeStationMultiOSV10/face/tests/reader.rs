@@ -15,7 +15,7 @@ fn register_know_and_refuse() {
     let (shown, heard) = (now.clone(), told.clone());
     let r = Reader::start(engine.clone(), device.clone(), Care { level: 0.45, alive: false },
         Box::new(move |n| { std::thread::sleep(Duration::from_millis(20)); Ok((n + 1, Arc::new(shown.lock().unwrap().clone()))) }),
-        Box::new(move |k, v| if k != "look" { heard.lock().unwrap().push((k.to_string(), v)) }));
+        Arc::new(move |k, v| if k != "look" { heard.lock().unwrap().push((k.to_string(), v)) }));
     let next = |what: &str| { let end = Instant::now() + Duration::from_secs(30); loop { if let Some(x) = told.lock().unwrap().pop() { return x } assert!(Instant::now() < end, "waited in vain: {what}"); std::thread::sleep(Duration::from_millis(20)) } };
     let show = |f: &str| { *now.lock().unwrap() = file("nobody.jpg"); std::thread::sleep(Duration::from_millis(1700)); told.lock().unwrap().clear(); *now.lock().unwrap() = file(f) };
 
@@ -53,7 +53,7 @@ fn a_photo_does_not_open() {
     let (t, a) = (told.clone(), asked.clone());
     let photo = Arc::new(file("a1.jpg"));
     let r = Reader::start(engine, device, Care { level: 0.45, alive: true }, Box::new(move |n| { std::thread::sleep(Duration::from_millis(20)); Ok((n + 1, photo.clone())) }),
-        Box::new(move |k, v| if k == "visit" { t.lock().unwrap().push(v["event"].as_u64()) } else if v["ask"] == "left" || v["ask"] == "right" { *a.lock().unwrap() = true }));
+        Arc::new(move |k, v| if k == "visit" { t.lock().unwrap().push(v["event"].as_u64()) } else if v["ask"] == "left" || v["ask"] == "right" { *a.lock().unwrap() = true }));
     let end = Instant::now() + Duration::from_secs(40);
     while told.lock().unwrap().is_empty() && Instant::now() < end { std::thread::sleep(Duration::from_millis(50)) }
     assert_eq!((told.lock().unwrap().clone(), *asked.lock().unwrap()), (vec![Some(u64::from(NOT_ALIVE))], true));

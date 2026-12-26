@@ -57,13 +57,13 @@ checks['working days'] = async () => {
 };
 checks['who is inside, and a fire'] = async () => {
   const [door] = await api('GET', 'doors'); await api('POST', 'tap', { sn: door.sn, pin: '1002', door: 1 });
-  await view('zones'); eq($$('.zone').length, 3, 'zones'); await wait('one more inside', () => /이도윤/.test(text('.folk')));
-  act('fire'); await dialog('confirm').catch(() => {}); $('.dialog footer .primary').click(); await wait('burning', () => $('.zone.burning') && $('#status .blaze'));
+  await view('zones'); eq($$('.zone').length, 4, 'zones'); await wait('one more inside', () => /이도윤/.test(text('.folk')));
+  act('fire'); await dialog('confirm'); $('.dialog footer .primary').click(); await wait('burning', () => $('.zone.burning') && $('#status .blaze'));
   const left = () => Number(text('.burning .count b')); const n = left(); act('safe', $('.burning')); await wait('one safe', () => left() === n - 1);
   await view('monitor'); await wait('the notice', () => $('.fires .blaze')); act('to-zones'); await wait('back', () => $('.burning')); act('off', $('.burning')); await wait('over', () => !$('.burning') && !$('#status .blaze'));
 };
 checks['a lift with floors'] = async () => {
-  await view('zones'); act('new'); (await wait('the kinds', () => $$('.menu button')[3])).click(); let d = await dialog('zone'); set($('[data-k=name]', d), '승강기'); set($('[data-k=door]', d), $$('[data-k=door] option', d)[3].value); press('zone', 'ok'); await gone('zone'); await wait('four', () => $$('.zone').length === 4);
+  await view('zones'); act('new'); (await wait('the kinds', () => $$('.menu button')[3])).click(); let d = await dialog('zone'); set($('[data-k=name]', d), '승강기'); set($('[data-k=door]', d), $$('[data-k=door] option', d)[3].value); press('zone', 'ok'); await gone('zone'); await wait('five', () => $$('.zone').length === 5);
   await view('access'); await wait('groups', () => $('[data-act=group-new]')); act('group-new'); d = await dialog('group'); set($('[data-k=name]', d), '2층 사람들'); $$('[data-door]', d)[3].click(); $('[data-floor="2"]', d).click(); press('group', 'ok'); await gone('group'); await wait('the floor', () => /승강기2F/.test(text('#view')));
   const g = (await api('GET', 'groups')).find((x) => x.name === '2층 사람들'); const p = (await api('GET', 'people')).find((x) => x.pin === '1005'); await api('PUT', `people/${p.id}`, { ...p, groups: [g.id] });
   await view('devices'); await wait('settled', () => /보낼명령0/.test(text('.device .facts').replace(/\s/g, ''))); act('tap'); d = await dialog('tap'); set($('[data-k=pin]', d), '1005'); set($('[data-k=door]', d), '4'); ok(!$('[data-k=floor]', d).closest('.field').hidden, 'no floors to choose');
@@ -90,4 +90,42 @@ checks['a recording around an event'] = async () => {
 };
 checks['the connection is encrypted'] = async () => {
   location.hash = '#settings?page=security'; await wait('the page', () => $('.page[data-of=security] [data-k=on]')); set($('.page [data-k=on]'), true); act('save', $('.page')); await wait('a certificate', () => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(text('.page code'))); eq(layout(), [], 'layout'); ok((await api('GET', 'state')), 'the page still works');
+};
+checks['a door is locked, all doors, and free again'] = async () => {
+  await view('monitor'); const door = () => $$('.door')[1]; await wait('online', () => !$('[data-act=open]', door()).disabled); act('lock', door()); await wait('locked', () => /잠김/.test(text('.badge') + door().textContent)); await wait('the status bar', () => /잠긴 문 1/.test(text('#status')));
+  act('unlock', door()); await wait('free', () => !/잠김/.test(door().textContent));
+  act('bar-lock'); (await wait('the menu', () => $$('.menu button')[0])).click(); await dialog('confirm'); press('confirm', 'yes'); await wait('all of them', () => $$('.door').every((d) => /잠김/.test(d.textContent)));
+  act('bar-lock'); (await wait('the menu', () => $$('.menu button')[1])).click(); await wait('free', () => $$('.door').every((d) => !/잠김/.test(d.textContent)));
+};
+checks['a door asks for two ways'] = async () => {
+  act('door-edit', $$('.door')[0]); let d = await dialog('door'); ok($('[data-k=second]', d).closest('div').hidden, 'second group shown'); set($('[data-way=face]', d), true); set($('[data-way=card]', d), true); eq(layout(d), [], 'window'); press('door', 'ok'); await gone('door');
+  await view('devices'); await wait('settled', () => /보낼명령0/.test(text('.device .facts').replace(/\s/g, ''))); act('bar-tap'); d = await dialog('tap'); set($('[data-k=pin]', d), '1003'); set($('[data-k=way]', d), 'face'); press('tap', 'try'); await wait('one more', () => /다른 방법/.test(text('[data-dialog=tap] .result'))); set($('[data-k=way]', d), 'card'); press('tap', 'try'); await wait('in', () => /출입 승인/.test(text('[data-dialog=tap] .result')));
+  set($('[data-k=way]', d), 'text'); ok(!$('[data-k=read]', d).closest('.field').hidden, 'nothing to type'); set($('[data-k=read]', d), 'forged'); press('tap', 'try'); await wait('refused', () => /QR/.test(text('[data-dialog=tap] .result'))); eq(layout(d), [], 'window'); press('tap', 'ok'); await gone('tap');
+  await view('monitor'); act('door-edit', $$('.door')[0]); d = await dialog('door'); ok($('[data-way=face]', d).checked, 'not kept'); set($('[data-way=face]', d), false); set($('[data-way=card]', d), false); press('door', 'ok'); await gone('door');
+};
+checks['a guard begins and ends'] = async () => {
+  await view('zones'); const g = () => $$('.zone').find((z) => /야간 경비/.test(z.textContent)); act('arm', g()); await wait('it watches', () => /경비 중/.test(text('#status'))); const sn = (await api('GET', 'devices'))[0].sn;
+  await api('POST', `devices/${sn}/happen`, { what: 'input', door: 2 }); await wait('the intrusion', () => /침입 경보/.test(g().textContent) && $('#status .blaze')); await view('monitor'); await wait('the notice', () => /누군가/.test(text('.fires'))); act('to-zones'); await wait('back', () => g()); act('disarm', g()); await wait('over', () => $('[data-act=arm]', g()) && !$('#status .blaze'));
+};
+checks['a plan is laid out'] = async () => {
+  await view('plans'); await wait('the marks', () => $$('.spot').length === 6); $$('.spot')[0].click(); await wait('what to do', () => $$('.menu button').length > 3); $('.menu').remove(); act('lay'); await wait('laying', () => $('.laying')); const mark = $$('.spot')[3]; const r = mark.getBoundingClientRect(); const go1 = (t, x, y) => $(`.spot[data-spot="3"]`).dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, clientX: x, clientY: y }));
+  const host = $('#view'); host.setPointerCapture = () => {}; go1('pointerdown', r.left + 17, r.top + 17); go1('pointermove', r.left - 60, r.top - 40); go1('pointerup', 0, 0); $('.spot.on').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); act('keep'); await wait('kept', () => !$('.laying'));
+  const s = (await api('GET', 'plans'))[0].spots[3]; ok(s.x < 760 && s.y < 460, `not moved: ${JSON.stringify(s)}`); eq(layout(), [], 'layout');
+  act('new'); const d = await dialog('plan'); set($('[data-k=name]', d), '2층'); press('plan', 'ok'); await wait('two', () => $$('[data-plan]').length === 2 && $('[data-plan].on').textContent === '2층'); act('lay'); await wait('laying', () => $('.laying')); act('put'); (await wait('the list', () => $('.menu button'))).click(); await wait('it is there', () => $$('.spot').length === 1); act('off'); await wait('gone', () => !$('.spot')); act('stop'); await wait('done', () => !$('.laying'));
+  act('del'); await dialog('confirm'); press('confirm', 'yes'); await wait('one', () => !$$('[data-plan]').some((b) => b.textContent === '2층'));
+};
+checks['a rule is made and does its work'] = async () => {
+  await view('rules'); act('new'); const d = await dialog('rule'); set($('[data-k=name]', d), '모르는 사람'); set($('[data-class=alarm]', d), false); $('summary', d).click(); set($('[data-event="27"]', d), true); eq(layout(d), [], 'window'); press('rule', 'ok'); await wait('the reason', () => /메일 주소/.test(text('[data-dialog=rule] .error'))); set($('[data-part=kind]', d), 'lock'); set($('[data-part=door]', d), $$('[data-part=door] option', d)[3].value); press('rule', 'ok'); await gone('rule'); await wait('the card', () => /모르는 사람/.test(text('.cards')));
+  const [door, , third] = await api('GET', 'doors'); await api('POST', 'tap', { sn: door.sn, pin: '777', door: 1 }); await wait('it locked', async () => (await api('GET', 'doors')).find((x) => x.id === third.id).mode === 'lock'); await api('POST', 'lockdown', { on: false });
+  act('toggle'); await wait('off', () => /꺼짐/.test(text('.cards'))); act('del'); await dialog('confirm'); press('confirm', 'yes'); await wait('none', () => $('.cards .empty'));
+};
+checks['a pass, and a lost card'] = async () => {
+  await view('people'); await wait('rows', () => $$('#rows [data-row]').length > 5); $$('#rows [data-row]').find((r) => /1003/.test(r.textContent)).click(); await dialog('person'); press('person', 'pass'); let d = await dialog('pass'); await wait('the code', () => $('.pass svg path', d)); const until = text('.until'); set($('[data-k=minutes]', d), '1440'); await wait('longer', () => text('.until') !== until); eq(layout(d), [], 'window'); press('pass', 'mail'); await wait('the reason', () => /메일 주소/.test(text('[data-dialog=pass] .error'))); press('pass', 'ok'); await gone('pass');
+  act('gone', $('[data-dialog=person]')); await dialog('confirm'); press('confirm', 'yes'); await wait('blocked', async () => (await api('GET', 'blocked')).length === 1); press('person', 'cancel'); await sleep(200); $('[data-dialog=unsaved] [data-b=drop]')?.click(); await gone('person');
+  await wait('the list', () => $('[data-act=lost]')); act('lost'); d = await dialog('lost'); await wait('the card', () => $$('.lost [data-row]', d).length === 1); set($('[data-n=card]', d), 'x'); act('block', d); await wait('the reason', () => /숫자/.test(text('[data-dialog=lost] .error'))); act('free', d); await wait('none', () => !$('.lost [data-row]', d)); eq(layout(d), [], 'window'); press('lost', ''); await gone('lost');
+};
+checks['an account sees only what it was given'] = async () => {
+  location.hash = '#settings?page=accounts'; await wait('page', () => $('.page[data-of=accounts] [data-act=add]')); act('add', $('.page')); const d = await dialog('account'); set($('[data-k=name]', d), 'desk'); set($('[data-k=password]', d), 'desk desk'); ok($('.rights', d).hidden, 'rights too early'); set($('[data-k=role]', d), 'custom'); for (const s of $$('[data-area]', d)) set(s, { visitors: '2', events: '1' }[s.dataset.area] ?? '0'); eq(layout(d), [], 'window'); press('account', 'ok'); await gone('account');
+  act('me'); await wait('menu', () => $('.menu')); $$('.menu button').at(-1).click(); await wait('the door', () => $('#enter')); set($('[name=name]'), 'desk'); set($('[name=password]'), 'desk desk'); $('#enter button[type=submit]').click(); await wait('in', () => $('#nav'));
+  eq($$('#nav [data-view]').map((b) => b.dataset.view), ['visitors', 'events', 'settings', 'help'], 'views'); await view('visitors'); ok($('[data-act=new]'), 'cannot add visits'); ok(!$('[data-act=bar-door]') && !$('[data-act=bar-lock]'), 'doors in the toolbar'); await view('events'); await wait('rows', () => $$('#rows [data-row]').length); act('bar-new'); await wait('only visits', () => $$('.menu button').length === 1); $('.menu').remove(); eq(layout(), [], 'layout');
 };

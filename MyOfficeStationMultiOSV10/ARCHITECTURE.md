@@ -42,6 +42,7 @@ One process with a thread for each connection.
 - `api.rs` checks the session and the role, then answers. See [doc/API.md](doc/API.md).
 - `terminal.rs` speaks with terminals, in the words of `terminal/src/words.rs`.
 - `zones.rs`, `visitors.rs`, `attendance.rs`, `recording.rs` hold the rules of those views; `virtuals.rs` the virtual terminals and the certificate.
+- `doors.rs` says how a door stands (open, locked, guarded) and what it asks for; `passes.rs` makes and reads QR passes; `plans.rs`, `rules.rs` and `directory.rs` hold floor plans, automatic rules with their outbox and mail, and the LDAP directory.
 - `cameras.rs`, `genetec.rs`, `assistant.rs` ask the other systems.
 - `db.rs` is the only file that knows databases.
 - A virtual terminal is a `Device` of the `terminal` crate. It connects to the terminal port over a real connection.
@@ -59,7 +60,13 @@ Terminals call the server; the server never calls them.
 
 Terminals decide by themselves at the door, also when the server is away, and report later.
 
-**Asking first.** As soon as there is an area with a rule, an interlock or a lift, terminals are told to ask before they open (`AutoServerMode`). The server judges, promises the door for a moment so that two people cannot slip through two doors, and counts who went in once the entry is reported. Without an answer the terminal's own rights count, except in a lift.
+**Asking first.** As soon as there is an area with a rule, an interlock, a guard, a lift, a locked door or a door with a rule of its own, terminals are told to ask before they open (`AutoServerMode`). The server judges, promises the door for a moment so that two people cannot slip through two doors, and counts who went in once the entry is reported. Without an answer the terminal's own rights count, except in a lift.
+
+**How a door stands.** Every 2 seconds and after each change the server works out one state for each door: fire before lock, lock before open hours. For `fire` and `open` the terminal is told to hold the door open; a lock is the server's refusal when it is asked, so the exit button goes on working. Several ways and two people are remembered in memory for 20 seconds.
+
+**QR passes.** `MOS1.<who>.<until>.<signature>`: the signature is HMAC-SHA256 with a key derived from `station.key`, so nothing has to be stored. A terminal sends the text with its question (`AuthType=device`, `qr=`); the server alone decides, and without an answer the door stays shut. This is an addition of ours to the protocol.
+
+**Automatic rules.** They read events in order from the database and remember the last one, so none is missed. Mails and calls wait in the table `outbox` and are tried up to six times. Doors move only for events of the last two minutes. An opening by order never opens a door again.
 
 **Encryption.** One port takes HTTP and HTTPS; the first byte tells which. "Only encrypted" sends plain connections away, except those of this computer to the API. The certificate and its key are kept encrypted in `certificate.dat`; the key is never shown. Another program can be told to trust exactly that one certificate.
 
@@ -87,7 +94,7 @@ Statements are written once and translated for SQLite, MySQL and MariaDB, Postgr
 |---|---|
 | Passwords of accounts | Argon2 |
 | Sessions | random token, only its SHA-256 is stored, 12 hours |
-| PINs, face photos, pictures at doors, camera, Genetec and AI credentials | XChaCha20-Poly1305 with the key in `station.key` |
+| PINs, face photos, pictures at doors, camera, Genetec, AI, mail and directory credentials | XChaCha20-Poly1305 with the key in `station.key` |
 | Database addresses saved in the settings | encrypted in `station.dat` |
 | People and face numbers in the face terminal | `terminal.dat`, XChaCha20-Poly1305 with the key in `terminal.key` beside it |
 | The camera program's own password | readable in its `camera.json`: ONVIF sign-in needs the password itself |

@@ -1,5 +1,5 @@
 /* The window of the camera program: the device in its hall at the left, everything about it at the right */
-#app.camera { grid-template: "title title" 44px "stage side" minmax(0, 1fr) "status status" 28px / minmax(0, 1fr) 360px; }
+#app.camera { grid-template: "title title" 38px "bar bar" auto "stage side" minmax(0, 1fr) "status status" 28px / minmax(0, 1fr) 360px; }
 #stage, #side { background-color: var(--bg); }
 #stage { grid-area: stage; position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 18px 18px 14px; }
 /* The hall is photographed in greys; the theme gives it its colour */
