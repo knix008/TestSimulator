@@ -114,6 +114,28 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
             if !w.errors.is_empty() {
                 bail!("console: {}", w.errors.join(" | "));
             }
+            // From the tutorial the print window opens, never the dialog of the browser.
+            if act == "lessons" {
+                w.eval("document.querySelector('#top [data-act=print]').click(); return 1;")?;
+                let mut o = page(port, "print.html")?;
+                o.wait_for("window.__ready && window.__print.settled() && document.querySelectorAll('.page .text').length > 5", 20_000)?;
+                if shots {
+                    o.picture(&results.join("desktop-print-document.png"))?;
+                }
+                let sheets = o.eval("return document.querySelectorAll('.page').length;")?.as_u64().unwrap_or(0);
+                let pdf = folder.join("lessons.pdf");
+                o.eval(&format!("await window.__TAURI__.core.invoke('print_test', {{ job: window.__print.wanted(), path: {} }});", lit(&pdf.to_string_lossy())))?;
+                let b = std::fs::read(&pdf)?;
+                let t = String::from_utf8_lossy(&b);
+                let pages = t.matches("/Type /Page\n").count() + t.matches("/Type /Page\r").count();
+                if !b.starts_with(b"%PDF") || (pages > 0 && pages as u64 != sheets) || b.len() < 50_000 {
+                    bail!("{} bytes, {pages} pages for {sheets} sheets", b.len());
+                }
+                if !o.errors.is_empty() {
+                    bail!("console: {}", o.errors.join(" | "));
+                }
+                let _ = o.eval("setTimeout(() => window.__TAURI__.window.getCurrentWindow().close(), 50);");
+            }
             let _ = w.eval("setTimeout(() => window.__TAURI__.window.getCurrentWindow().close(), 50);");
             cdp::sleep(300);
         }

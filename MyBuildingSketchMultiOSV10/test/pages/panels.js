@@ -79,6 +79,14 @@ const checks = {
     const n = count('wall'); press('.home-button'); await wait(40); must(app.view === 'start' && q('#start').offsetHeight && q('.home-button').classList.contains('on'), 'not on the start page'); tidy('home');
     app.show('plan'); await wait(60); must(count('wall') === n, 'the work is gone');
   },
+  'the bar between the plan and 3D moves': async () => {
+    const w = (s) => q(s).getBoundingClientRect().width; press('[data-act=view-plan]'); await wait(50); const bar = q('[data-split=middle]'); must(bar.hidden && near(w('#plan'), w('#views')), 'a bar without 3D'); press('[data-act=view-split]'); await wait(300);
+    must(!bar.hidden && bar.getBoundingClientRect().height > 200 && near(w('#plan'), w('#three')), `${w('#plan')} and ${w('#three')}`); const [p, t] = [w('#plan'), w('#three')];
+    await drag('[data-split=middle]', [90, 0]); await wait(100); must(near(w('#plan'), p + 90) && near(w('#three'), t - 90), `plan ${w('#plan')} not ${p + 90}`); must(near(q('#three canvas').getBoundingClientRect().width, w('#three')) && Math.abs(app.v3.camera.aspect - w('#three') / q('#three').clientHeight) < 0.02, '3D is stretched');
+    const s = app.s.share; must(s > 50 && JSON.parse(localStorage.getItem('mybuildingsketch.settings')).share === s, 'not remembered'); press('[data-act=view-3d]'); await wait(50); must(bar.hidden && near(w('#three'), w('#views')), '3D does not fill'); press('[data-act=view-split]'); await wait(100); must(near(w('#plan'), p + 90), 'forgotten');
+    await drag('[data-split=middle]', [-2000, 0]); must(w('#plan') > 150, `plan ${w('#plan')}`); await drag('[data-split=middle]', [4000, 0]); must(w('#three') > 150, `3D ${w('#three')}`);
+    bar.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); must(app.s.share === 50 && near(w('#plan'), w('#three')), 'not halves again'); bar.focus(); bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); must(app.s.share === 48, `${app.s.share} by key`); app.keep({ share: 50 }); app.arrange();
+  },
   'panels are stretched by their splitters': async () => {
     const w = (s) => q(s).getBoundingClientRect(); const [l, r, b] = [w('#left').width, w('#right').width, w('#lower').height];
     await drag('[data-split=left]', [40, 0]); must(near(w('#left').width, l + 40), `left ${w('#left').width} not ${l + 40}`);

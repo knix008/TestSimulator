@@ -6,8 +6,8 @@ import { icon } from './icons.js';
 import { esc, $, button } from './ui.js';
 import * as forms from './forms.js';
 
-/** Smallest and usual sizes. */
-export const SIZES = { left: { key: 'leftWide', least: 250, usual: 300 }, right: { key: 'rightWide', least: 270, usual: 316 }, bottom: { key: 'tall', least: 120, usual: 240 } };
+/** Smallest and usual sizes in pixels; `middle` is the share of the plan beside the 3D view, in percent. */
+export const SIZES = { left: { key: 'leftWide', least: 250, usual: 300 }, right: { key: 'rightWide', least: 270, usual: 316 }, bottom: { key: 'tall', least: 120, usual: 240 }, middle: { key: 'share', least: 15, usual: 50 } };
 const FOLD = { left: ['foldleft', 'unfoldleft', '왼쪽 패널', 'left panel'], right: ['foldright', 'unfoldright', '오른쪽 패널', 'right panel'], bottom: ['folddown', 'unfoldup', '아래 패널', 'lower panel'] };
 /** The red button of a panel: folds it away or brings it back. */
 export const fold = (app, p) => {
@@ -26,6 +26,8 @@ const strip = (app, p, tabs) => `<div class="strip">${fold(app, p)}${tabs.map(([
 /** The room a panel may take. */
 function limit(app, p, v) {
   const { least } = SIZES[p];
+  // Neither the plan nor the 3D view becomes narrower than can be used.
+  if (p === 'middle') { const edge = Math.min(45, Math.max(least, 22000 / ($('#views').clientWidth || 1000))); return Math.round(Math.max(edge, Math.min(100 - edge, v)) * 10) / 10; }
   const most = p === 'bottom' ? innerHeight * 0.65 : innerWidth - 380 - (p === 'left' ? (app.s.right ? app.s.rightWide : 36) : (app.s.left ? app.s.leftWide : 36));
   return Math.round(Math.max(least, Math.min(most, v)));
 }
@@ -42,6 +44,11 @@ export function arrange(app) {
     bar.hidden = !s[p];
     bar.setAttribute('aria-valuenow', z);
   }
+  const part = limit(app, 'middle', s.share);
+  const middle = $('.splitter[data-split=middle]');
+  middle.hidden = app.view !== 'split';
+  middle.setAttribute('aria-valuenow', Math.round(part));
+  $('#plan').style.flexGrow = part; $('#three').style.flexGrow = 100 - part;
   $('#sides').hidden = app.view === 'start';
   const now = ['left', 'bottom', 'right'].map((p) => Boolean(s[p])).join();
   if ($('#sides').dataset.now !== now) { $('#sides').dataset.now = now; const had = document.activeElement?.closest?.('#sides button')?.dataset.act; $('#sides').innerHTML = sides(app); if (had) $(`#sides [data-act=${had}]`).focus(); }
@@ -56,16 +63,16 @@ export function wire(app) {
     if (!bar || e.button) return;
     e.preventDefault();
     const p = bar.dataset.split;
-    const [x, y, from] = [e.clientX, e.clientY, $(p === 'bottom' ? '#lower' : `#${p}`)[p === 'bottom' ? 'offsetHeight' : 'offsetWidth']];
+    const [x, y, from] = [e.clientX, e.clientY, $({ bottom: '#lower', middle: '#plan' }[p] ?? `#${p}`)[p === 'bottom' ? 'offsetHeight' : 'offsetWidth']];
     try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ }
     bar.classList.add('on');
-    bar.onpointermove = (m) => put(p, from + (p === 'left' ? m.clientX - x : p === 'right' ? x - m.clientX : y - m.clientY));
+    bar.onpointermove = (m) => put(p, p === 'middle' ? ((from + m.clientX - x) / ($('#views').clientWidth - bar.offsetWidth)) * 100 : from + (p === 'left' ? m.clientX - x : p === 'right' ? x - m.clientX : y - m.clientY));
     bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; bar.classList.remove('on'); end(); };
   });
   document.addEventListener('dblclick', (e) => { const bar = e.target.closest?.('.splitter'); if (bar) { put(bar.dataset.split, SIZES[bar.dataset.split].usual); end(); } });
   document.addEventListener('keydown', (e) => {
     const p = e.target.dataset?.split;
-    const by = p && { left: { ArrowLeft: -16, ArrowRight: 16 }, right: { ArrowLeft: 16, ArrowRight: -16 }, bottom: { ArrowUp: 16, ArrowDown: -16 } }[p][e.key];
+    const by = p && { left: { ArrowLeft: -16, ArrowRight: 16 }, right: { ArrowLeft: 16, ArrowRight: -16 }, bottom: { ArrowUp: 16, ArrowDown: -16 }, middle: { ArrowLeft: -2, ArrowRight: 2 } }[p][e.key];
     if (by) { e.preventDefault(); e.stopPropagation(); put(p, app.s[SIZES[p].key] + by); end(); }
   }, true);
 }

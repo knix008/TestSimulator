@@ -102,7 +102,7 @@ class App {
     const s = this.s;
     Object.assign(this.plan.o, { step: s.snapStep, reach: s.snapReach, ends: s.snapEnds, straight: s.straight, grid: s.grid, rulers: s.rulers, scaleBar: s.scaleBar, scaleAt: s.scaleAt, unit: this.state.info.units ?? 'mm', lengths: s.lengths, wheel: (s.wheelSpeed / 100) * (s.wheelTurn ? -1 : 1), weight: s.lineWeight / 100, text: s.textSize / 100 });
     this.plan.draw();
-    this.v3?.set({ style: s.style, shadows: s.shadows, sky: s.sky, sharp: s.sharp, fov: s.fov, turn: s.turnSpeed / 100, zoom: s.zoomSpeed / 100, glide: s.glide });
+    this.v3?.set({ style: s.style, shadows: s.shadows, sky: s.sky, sharp: s.sharp, fov: s.fov, turn: s.turnSpeed / 100, zoom: s.zoomSpeed / 100, glide: s.glide, grid: s.grid, rulers: s.rulers, scaleBar: s.scaleBar, scaleAt: s.scaleAt3, unit: this.state.info.units ?? 'mm' });
   }
 
   async boot() {
@@ -156,7 +156,7 @@ class App {
     const [three, plan, site] = [$('#three'), $('#plan'), $('#site')];
     root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyBuildingSketch</b><small>v${VERSION}</small></button>${button('home', 'home', L('홈', 'Home'), { cls: 'home-button', tip: L('시작 화면으로', 'To the start page') })}<nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'select', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span><span class="sides" id="sides"></span>${desk.windowButtons()}</header>
     <div id="bar"></div><div id="tools"></div>
-    <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="plan"></div><div id="three"></div></div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
+    <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="plan"></div>${panels.splitter('middle')}<div id="three"></div></div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
     if (site) $('#site').replaceWith(site);
     // Small windows over the drawing stand below the tools, however many rows these take.
     const below = new ResizeObserver(() => document.documentElement.style.setProperty('--views', `${Math.round($('#views')?.getBoundingClientRect().top ?? 0)}px`));
@@ -185,7 +185,7 @@ class App {
 
   threeD() {
     if (!this.v3) {
-      this.v3 = new View3D($('#three'), { materials: this.lib.materials, onPick: (id, add) => this.pick(id, add), onMenu: (id, e) => this.objectMenu(id, e), facts: () => this.facts() });
+      this.v3 = new View3D($('#three'), { materials: this.lib.materials, onPick: (id, add) => this.pick(id, add), onMenu: (id, e) => this.objectMenu(id, e), onScale: (at) => this.keep({ scaleAt3: at }), facts: () => this.facts() });
       this.scanned = '';
       this.options();
       this.theme();
@@ -198,7 +198,13 @@ class App {
     const carry = ['column', 'beam', 'brace', 'truss', 'joists', 'joint', 'foundation', 'strip', 'mat', 'rebar', 'fabric'].flatMap((c) => this.all(c));
     // A house without columns stands on its walls.
     const walls = carry.some((e) => e.cat === 'column') ? [] : this.all('wall').filter((e) => e.p?.structural !== false);
-    return { bones: [...carry, ...walls].map((e) => e.id), levels: this.state.levels.map((l) => l.z / 1000).sort((a, b) => a - b) };
+    return { bones: [...carry, ...walls].map((e) => e.id), levels: this.state.levels.map((l) => l.z / 1000).sort((a, b) => a - b), ground: this.ground() };
+  }
+
+  /** How high the ground stands, in metres: the top of the site, or zero. */
+  ground() {
+    const tops = this.all('site').map((e) => ((this.state.levels.find((l) => l.id === e.level)?.z ?? 0) + (e.p?.offset ?? 0)) / 1000);
+    return tops.length ? Math.max(...tops) : 0;
   }
 
   /** Draws every part of the page again. */
@@ -233,6 +239,7 @@ class App {
   bar() {
     const m = this.model;
     this.plan.o.unit = this.state.info.units ?? 'mm';
+    if (this.v3) this.v3.o.unit = this.plan.o.unit;
     const views = [['view-plan', 'plan', '평면', 'Plan', 'plan'], ['view-3d', 'cube', '3D', '3D', '3d'], ['view-split', 'split', '나란히', 'Both', 'split']];
     const mode = MODES[this.s.style] ?? MODES.shaded;
     const small = (act, g, ko, en, key = '', more = {}) => button(act, g, L(ko, en), { text: false, tip: `${L(ko, en)}${key ? ` (${key})` : ''}`, ...more });
@@ -261,7 +268,7 @@ class App {
       return button(act, g, words, { cls: 'tool', on: own ? id === '!colours' && Boolean(this.coloured) : this.tool === id, tip: `${words}${key ? ` (${key})` : ''}` });
     };
     if ($('#tabs')) { $('#tabs').innerHTML = this.tabList(); this.fitBar(); }
-    $('#tools').innerHTML = `<div class="row"><div class="pack"><small>${L('고르기', 'Choose')}</small><div>${button('tool-', 'select', L('선택', 'Select'), { cls: 'tool', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}</div></div>${groups.map(([ko, en, list]) => `<div class="pack" role="group" aria-label="${L(ko, en)}"><small>${L(ko, en)}</small><div>${list.map(one).join('')}</div></div>`).join('')}<div class="options" id="options"></div></div>`;
+    $('#tools').innerHTML = `<div class="row"><div class="pack"><div>${button('tool-', 'select', L('선택', 'Select'), { cls: 'tool', on: !this.tool, tip: `${L('선택', 'Select')} (Esc)` })}</div></div>${groups.map(([ko, en, list]) => `<div class="pack" role="group" aria-label="${L(ko, en)}"><div>${list.map(one).join('')}</div></div>`).join('')}<div class="options" id="options"></div></div>`;
     this.optionsRow();
   }
   /** Beside the tools: what the tool in hand can be told, and how it is used. */

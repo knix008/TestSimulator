@@ -15,12 +15,12 @@ export const FIRST = {
   language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, sure: false, keepEvery: 2, recents: 8, notice: 3,
   theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
   homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homeAi: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], cardClear: 12, siteKind: 'tower', siteRate: 50, siteClear: 0, siteRandom: false, siteAuto: false, siteEvery: 30, siteLight: 'theme', siteView: 'far',
-  snapStep: 100, snapReach: 11, snapEnds: true, straight: true, grid: true, rulers: true, scaleBar: true, scaleAt: null, lengths: true, wheelSpeed: 100, wheelTurn: false, lineWeight: 100, textSize: 100,
+  snapStep: 100, snapReach: 11, snapEnds: true, straight: true, grid: true, rulers: true, scaleBar: true, scaleAt: null, scaleAt3: null, lengths: true, wheelSpeed: 100, wheelTurn: false, lineWeight: 100, textSize: 100,
   style: 'shaded', shadows: 'fine', sky: true, sharp: 2, fov: 45, turnSpeed: 100, zoomSpeed: 100, glide: false,
   author: '', client: '', place: 'seoul', storeys: 1, storey: 3300, units: 'mm', view: 'plan',
   review: true, sizing: true, shown: ['error', 'warning', 'hint'], lowerTab: 'check',
   keys: {}, models: [{ id: 'local', kind: 'ollama', name: 'Ollama', url: 'http://127.0.0.1:11434', key: '', model: '' }], model: '',
-  left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual, tutorialDone: false,
+  left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual, share: SIZES.middle.usual, tutorialDone: false,
 };
 export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
 export function load() {
@@ -75,6 +75,7 @@ const tabs = (app) => [
     ['leftWide', 'left', '왼쪽 패널 너비', 'Width of the left panel', 'number', [SIZES.left.least, 600, 10, 'px']],
     ['rightWide', 'right', '오른쪽 패널 너비', 'Width of the right panel', 'number', [SIZES.right.least, 600, 10, 'px']],
     ['tall', 'bottom', '아래 패널 높이', 'Height of the lower panel', 'number', [SIZES.bottom.least, 700, 10, 'px']],
+    ['share', 'split', '나란히 볼 때 평면의 너비', 'Width of the plan beside 3D', 'number', [SIZES.middle.least, 100 - SIZES.middle.least, 5, '%']],
   ]],
   ['drawing', 'pen', '평면 그리기', 'Drawing', [
     ['snapStep', 'grid', '눈금에 맞추는 간격', 'Snap to steps of', 'number', [1, 5000, 50, 'mm']],

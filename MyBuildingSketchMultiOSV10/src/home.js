@@ -34,7 +34,7 @@ const TIPS = () => [
   ['search', L('Ctrl+K 를 누르면 명령, 부재, 실을 이름으로 찾습니다.', 'Ctrl+K finds commands, elements and rooms by name.')],
   ['asset', L('라이브러리의 가구는 평면으로 끌어다 놓습니다. R 을 누르면 90° 돕니다.', 'Drag furniture from the Library into the plan. R turns it by 90°.')],
   ['problems', L('아래 패널의 ‘문제’를 누르면 그 부재로 바로 갑니다.', 'Click a line under Problems to go straight to the element.')],
-  ['scalebar', L('평면의 축척 막대는 마우스로 끌어 옮길 수 있습니다.', 'The scale bar on the plan can be dragged anywhere.')],
+  ['scalebar', L('평면과 3D의 축척 막대는 마우스로 끌어 옮길 수 있습니다.', 'The scale bars on the plan and in 3D can be dragged anywhere.')],
   ['walk', L('‘걸어 보기’에서는 W A S D 로 건물 안을 걷습니다.', 'In Walk through, W A S D take you around inside the building.')],
 ];
 /** Cards that can be left out: setting, icon, words. */

@@ -136,7 +136,7 @@ export function printPages(app, pages) {
 /** A window beside the program: printing, the guide, the tutorial. */
 function extra(app, name, page, title) {
   if (desktop) invoke('open_window', { name, title: `${title} — MyBuildingSketch`, dark: app.colours.dark }).catch((e) => app.fail(e));
-  else if (!window.open(page, `mybuildingsketch-${name}`, 'width=1080,height=780')) say(L('팝업이 막혀 창을 열지 못했습니다.', 'The browser blocked the window.'), true);
+  else if (!window.open(page, `mybuildingsketch-${name}`, 'width=1200,height=840')) say(L('팝업이 막혀 창을 열지 못했습니다.', 'The browser blocked the window.'), true);
 }
 export const guide = (app, name) => extra(app, name, name === 'guide' ? 'guide.html' : 'guide.html#tutorial', name === 'guide' ? L('사용 설명서', 'User’s guide') : L('튜토리얼', 'Tutorial'));
 /** What is on the screen now, on one sheet. */

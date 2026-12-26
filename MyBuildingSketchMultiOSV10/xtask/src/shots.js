@@ -40,6 +40,8 @@ const house = async () => { // the small house of the tutorial, finished
   for (let i = 0; i < 8; i++) { press('[data-t=make]'); await wait(40); press('[data-t=next]'); await wait(40); }
   app.tutorial.stop(); app.show('plan'); app.keep({ bottom: false }); app.lower(); app.arrange(); await wait(60); app.plan.origin = [4500, 3400]; app.plan.scale = 0.055; app.plan.draw();
 };
+/** A window of its own, shown over the whole page. */
+const windowed = async (src) => { const f = document.createElement('iframe'); f.dataset.dialog = 'window'; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;border:0'; f.src = src; document.body.append(f); await new Promise((r) => { f.onload = r; }); for (let i = 0; i < 200 && !f.contentWindow.__ready; i++) await wait(50); await wait(300); return f; };
 const scenes = {
   start: async () => { app.saved = true; app.home(); await wait(5200); },
   examples: async () => { app.saved = true; app.home(); q('[data-card=examples]').scrollIntoView(); await wait(900); },
@@ -100,7 +102,11 @@ const scenes = {
   settings: async () => { app.saved = true; app.home(); app.run('settings'); await wait(150); return '[data-dialog=settings]'; },
   printing: async () => {
     await sample('01'); app.show('plan'); tab('sheet'); press('[data-act=sheetset]'); await wait(300); const real = window.open; window.open = () => ({}); app.run('printsheets'); await wait(200); window.open = real;
-    const f = document.createElement('iframe'); f.dataset.dialog = 'print'; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;border:0'; f.src = 'print.html'; document.body.append(f); await new Promise((r) => { f.onload = r; }); await wait(700);
+    await windowed('print.html');
+  },
+  printguide: async () => {
+    localStorage.setItem('mybuildingsketch.print', JSON.stringify({ title: '', document: 'tutorial', size: 100, language: T('ko', 'en'), theme: 'light' }));
+    const f = await windowed('print.html'); const z = f.contentDocument.querySelector('[data-act=zoom-page]'); const t = f.contentDocument.querySelector('[data-k=together]'); t.value = 2; t.dispatchEvent(new Event('input', { bubbles: true })); z.click(); await wait(900); f.contentDocument.querySelectorAll('.page')[1].scrollIntoView({ block: 'center', behavior: 'instant' }); await wait(200); localStorage.removeItem('mybuildingsketch.print.setup.text');
   },
   dark: async () => { app.keep({ theme: 'midnight' }); app.theme(); await three('29', 'split'); await wait(500); },
   tower: async () => { await three('09'); app.keep({ left: false, right: false }); app.arrange(); app.v3.look(); await wait(900); },

@@ -2,16 +2,17 @@
 import * as THREE from './vendor/three/three.module.js';
 import { Orbit } from './orbit.js';
 import { ask, scene as fetchScene } from './engine.js';
+import { inks, stepOf, rulers, scaleBar, barAt, inBar } from './measure.js';
 import { MODES, materialOf, lightOf, reach, wild, backdrop } from './modes.js';
 
 export class View3D {
-  constructor(host, { materials, onPick, onMenu, facts = () => ({ bones: [], levels: [0] }) }) {
+  constructor(host, { materials, onPick, onMenu, onScale = () => {}, facts = () => ({ bones: [], levels: [0], ground: 0 }) }) {
     this.host = host;
     this.facts = facts;
     this.materials = Object.fromEntries(materials.map((m) => [m.id, m]));
     this.cache = new Map();
     this.style = 'shaded';
-    this.o = { shadows: 'fine', sky: true, sharp: 2, fov: 45 };
+    this.o = { shadows: 'fine', sky: true, sharp: 2, fov: 45, grid: true, rulers: true, scaleBar: true, scaleAt: null, unit: 'mm' };
     this.decals = new Map();
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -45,6 +46,8 @@ export class View3D {
     this.lamps = new THREE.Group();
     this.bones = new THREE.Group();
     this.root.add(this.picked, this.scans, this.lamps, this.bones);
+    this.scene.add(this.grid = groundGrid());
+    this.measures(onScale);
     let down = null;
     r.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
     r.domElement.addEventListener('pointerup', (e) => {
@@ -71,10 +74,93 @@ export class View3D {
   draw() {
     if (this.waiting || !this.host.clientWidth) return;
     this.waiting = true;
-    requestAnimationFrame(() => { this.waiting = false; if (!this.busy && !this.walking) { this.span(); this.renderer.render(this.scene, this.camera); } });
+    requestAnimationFrame(() => { this.waiting = false; if (!this.busy && !this.walking) { this.span(); this.net(); this.renderer.render(this.scene, this.camera); this.over(); } });
   }
   /** How far the building reaches from the eye. */
   span() { if (!this.reach) return; const d = this.camera.position.distanceTo(this.sun.target.position); reach(Math.max(0, d - this.reach), d + this.reach); }
+
+  // ───────────── the grid on the ground, the rulers and the scale
+
+  /** The scale bar is dragged over the picture; the rulers follow the mouse. */
+  measures(onScale) {
+    const c = this.sheet = document.createElement('canvas');
+    c.className = 'measures';
+    this.host.append(c);
+    const h = this.host;
+    let held = null;
+    const at = (e) => { const r = h.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const free = () => this.o.scaleBar && !this.walking && !this.busy;
+    h.addEventListener('pointerdown', (e) => {
+      const [x, y] = at(e);
+      if (e.button || !free() || !inBar(this.bar, x, y)) return;
+      // Before the camera hears of it.
+      e.stopPropagation();
+      held = [x - this.bar[0], y - this.bar[1]];
+      if (e.isTrusted) h.setPointerCapture(e.pointerId);
+    }, true);
+    h.addEventListener('pointermove', (e) => {
+      const [x, y] = this.mouse = at(e);
+      if (held) { e.stopPropagation(); this.o.scaleAt = barAt(this.o, this.bar, h.clientWidth, h.clientHeight, x - held[0], y - held[1]); }
+      this.renderer.domElement.style.cursor = held || (free() && !e.buttons && inBar(this.bar, x, y)) ? 'move' : '';
+      this.overSoon();
+    }, true);
+    const end = (e) => { if (!held) return; held = null; e.stopPropagation(); onScale(this.o.scaleAt); };
+    h.addEventListener('pointerup', end, true);
+    h.addEventListener('pointercancel', end, true);
+    h.addEventListener('pointerleave', () => { this.mouse = null; this.overSoon(); });
+  }
+  /** Pixels a millimetre at the point the view turns around. Nearer things are larger, farther ones smaller. */
+  get scale() { return this.host.clientHeight / (2000 * Math.tan((this.camera.fov * Math.PI) / 360) * Math.max(0.01, this.camera.position.distanceTo(this.controls.target))); }
+  /** The grid on the ground takes the step that fits the distance. */
+  net() {
+    const u = this.grid.material.uniforms;
+    this.grid.visible = this.o.grid && !this.walking && Boolean(this.box) && this.scale > 0;
+    if (!this.grid.visible) return;
+    const step = stepOf(this.o, this.scale) / 1000;
+    const t = this.controls.target;
+    const wide = Math.max((this.reach ?? 10) * 3, step * 40);
+    // The plane follows the view in whole squares, its lines stay where they are.
+    const mid = [t.x, t.y].map((v) => Math.round(v / step) * step);
+    this.grid.position.set(...mid, (this.ground ?? 0) + 0.02);
+    this.grid.scale.set(wide, wide, 1);
+    u.every.value = step; u.wide.value = wide;
+    const mode = MODES[this.style];
+    u.ink.value.set(mode.back ? (mode.dark ? 0xbcd4f0 : 0x39444f) : this.dark ? 0xc3cfdd : 0x2f3a46);
+  }
+  overSoon() {
+    if (this.overWaits || this.waiting) return;
+    this.overWaits = true;
+    requestAnimationFrame(() => { this.overWaits = false; this.over(); });
+  }
+  /** Rulers and scale over the picture: lengths at the point the view turns around, along the screen.
+   *  Looking straight at a side the numbers are the coordinates of the building. */
+  over() {
+    const c = this.sheet;
+    const [w, h, r] = [this.host.clientWidth, this.host.clientHeight, devicePixelRatio];
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    const g = c.getContext('2d');
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.clearRect(0, 0, w, h);
+    this.bar = null;
+    if (this.walking || this.busy || !(this.o.scaleBar || this.o.rulers)) return;
+    const ink = inks();
+    const { scale } = this;
+    if (!(scale > 0)) return;
+    if (this.o.scaleBar) this.bar = scaleBar(g, w, h, ink, { o: this.o, scale, at: this.o.scaleAt });
+    if (!this.o.rulers) return;
+    this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements;
+    const t = this.controls.target;
+    const at = [t.x, t.y, t.z];
+    // Along the screen, or along the axis of the building that (nearly) runs with it: then with its own numbers.
+    const [across, up] = [0, 4].map((i) => {
+      const d = [e[i], e[i + 1], e[i + 2]];
+      const k = d.findIndex((v) => Math.abs(v) > 0.99);
+      return k < 0 ? { at: d[0] * at[0] + d[1] * at[1] + d[2] * at[2], way: 1 } : { at: at[k] * Math.sign(d[k]), way: Math.sign(d[k]) };
+    });
+    rulers(g, w, h, ink, { o: this.o, scale, zero: [w / 2 - across.at * 1000 * scale, h / 2 + up.at * 1000 * scale], mouse: this.mouse, way: [across.way, up.way] });
+  }
 
   background(color, dark) {
     Object.assign(this, { page: color, dark });
@@ -85,9 +171,9 @@ export class View3D {
   }
 
   /** How it looks and turns: from the settings. */
-  set({ style, shadows, sky, sharp, fov, turn, zoom, glide }) {
+  set({ style, shadows, sky, sharp, fov, turn, zoom, glide, ...measures }) {
     const o = this.o;
-    Object.assign(o, { shadows, sky, sharp, fov });
+    Object.assign(o, { shadows, sky, sharp, fov }, measures);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, sharp));
     this.renderer.shadowMap.type = shadows === 'plain' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     const size = shadows === 'plain' ? 1024 : 2048;
@@ -321,7 +407,7 @@ export class View3D {
     this.box = new THREE.Box3();
     this.core = new THREE.Box3(); // the building without its ground, trees and furniture
     if (!main.parts.length && !pieces.length && this.scans.children.length) this.box.expandByObject(this.scans);
-    this.levels = this.facts().levels;
+    ({ levels: this.levels, ground: this.ground } = this.facts());
     for (const [k, m] of this.cache) if (k.startsWith('levels:')) { m.dispose(); this.cache.delete(k); }
     for (const o of this.root.children) if (o.userData.mat && !['grass', 'asphalt', 'paving'].includes(o.userData.mat)) { this.box.expandByObject(o); if (!o.isInstancedMesh) this.core.expandByObject(o); }
     this.light();
@@ -467,6 +553,8 @@ export class View3D {
     const w = this.walking = { at: new THREE.Vector3(c.x, c.y - s.y / 2 - 9, floor + 1.6), yaw: Math.PI / 2, pitch: 0, keys: new Set(), path: [], last: performance.now(), events: [] };
     this.controls.enabled = false;
     this.controls.upright();
+    this.grid.visible = false;
+    this.over();
     const on2 = (t, f, target) => { target.addEventListener(t, f, true); w.events.push([t, f, target]); };
     let drag = null;
     on2('pointerdown', (e) => { drag = [e.clientX, e.clientY]; el.setPointerCapture?.(e.pointerId); }, el);
@@ -526,8 +614,9 @@ export class View3D {
     if (!['shaded', 'plain', 'white', 'clay'].includes(this.style)) this.restyle('plain');
     const lines = this.root.children.filter((o) => o.userData.edges);
     lines.forEach((o) => { o.visible = false; });
-    this.picked.visible = false;
+    this.picked.visible = this.grid.visible = false;
     this.busy = true;
+    this.over();
     const target = new THREE.WebGLRenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
     canvas.width = width; canvas.height = height;
     const g = canvas.getContext('2d');
@@ -584,7 +673,10 @@ export class View3D {
   /** The view as a PNG address, at most `most` pixels wide. */
   picture(most = 0) {
     this.span();
+    // The grid belongs to the screen, not to the picture.
+    this.grid.visible = false;
     this.renderer.render(this.scene, this.camera);
+    this.draw();
     const from = this.renderer.domElement;
     if (!most || from.width <= most) return from.toDataURL('image/png');
     const c = document.createElement('canvas');
@@ -592,4 +684,23 @@ export class View3D {
     c.getContext('2d').drawImage(from, 0, 0, c.width, c.height);
     return c.toDataURL('image/png');
   }
+}
+
+/** A grid without end on the ground: every large square holds 5 × 5 small ones. It fades away from
+ *  the building and wherever its lines would stand closer than the picture can show. */
+function groundGrid() {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    uniforms: { every: { value: 5 }, wide: { value: 100 }, ink: { value: new THREE.Color(0x2f3a46) } },
+    vertexShader: 'uniform float wide; varying vec2 P; void main() { P = position.xy * wide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float every, wide; uniform vec3 ink; varying vec2 P;
+      float lines(float s, float thick) { vec2 c = P / s; vec2 w = fwidth(c); vec2 l = 1.0 - smoothstep(vec2(0.0), w * thick, abs(fract(c - 0.5) - 0.5)); l *= 1.0 - smoothstep(vec2(0.12), vec2(0.4), w); return max(l.x, l.y); }
+      void main() { float a = max(lines(every, 1.3) * 0.46, lines(every / 5.0, 1.0) * 0.2) * (1.0 - smoothstep(0.35, 1.0, length(P) / wide)); if (a < 0.01) discard; gl_FragColor = vec4(ink, a);
+#include <colorspace_fragment>
+      }`,
+  });
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+  g.frustumCulled = false;
+  g.visible = false;
+  return g;
 }

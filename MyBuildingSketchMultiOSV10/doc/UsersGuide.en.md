@@ -9,16 +9,18 @@ If this is your first visit, start with the [tutorial](Tutorial.en.md). This gui
 ![The program](images/en/window.webp)
 
 - **Top row**: new, open, save, undo, the choice of view (plan, 3D, both), the ways to show the model, the rulers, the 5 × 5 grid, the scale, Design with AI, the AI model in use, theme, language, settings, about
-- **Tool tabs**: twelve tabs by kind of work, from Architecture to Manage, stand between Redo and `Plan` in the top row. In a narrow window only the open tab keeps its name. Its tools lie below in named groups. Choose a tool, and its types, values and a word on how to use it appear.
+- **Tool tabs**: twelve tabs by kind of work, from Architecture to Manage, stand between Redo and `Plan` in the top row. In a narrow window only the open tab keeps its name. Its tools lie below, with a line between their groups. Choose a tool, and its types, values and a word on how to use it appear.
 - **Left panel**: `Project` lists levels, elevations, sections, cameras, sheets and scripts. `Library` holds more than 3,700 pieces: furniture, equipment, planting and more.
 - **Right panel**: the properties of what you have chosen, and what can be done with it. With nothing chosen it shows the project information.
 - **Lower panel**: problems, schedules, structure, energy, room loads, areas, issues, versions
 
-The red button at the end of each title bar folds its panel away and back. The three blue buttons at the right end of the window's title bar, beside Minimize, do the same for the left, lower and right panel; a button is filled while its panel is open. Drag the bars between the panels to change their sizes.
+The red button at the end of each title bar folds its panel away and back. The three blue buttons at the right end of the window's title bar, beside Minimize, do the same for the left, lower and right panel; a button is filled while its panel is open. Drag the bars between the panels to change their sizes. With the plan and 3D side by side, the bar between them divides the width. A double click on a bar brings back the usual size.
 
-The **Rulers** and **5 × 5 grid** buttons switch the rulers and the grid of plans, elevations and sections on and off. The rulers mark the place of the mouse in red. Every large square of the grid holds 5 × 5 small ones, and zooming draws it again at a fitting step. The numbers of the rulers keep their distance from one another and are in the unit of the project.
+The **Rulers** and **5 × 5 grid** buttons switch the rulers and the grid of plans, elevations, sections and the 3D view on and off. The rulers mark the place of the mouse in red. Every large square of the grid holds 5 × 5 small ones, and zooming draws it again at a fitting step. The numbers of the rulers keep their distance from one another and are in the unit of the project.
 
-The **Scale** button, right of the grid button, shows or hides the scale bar on the plan. It gives the present ratio (1:n) and a real length. Drag it wherever you like.
+The **Scale** button, right of the grid button, shows or hides the scale bar on the plan and in 3D. It gives the present ratio (1:n) and a real length. Drag it wherever you like.
+
+In 3D the grid lies on the ground and fades with distance. Near things look larger there, so the rulers and the scale measure at the distance of the point the view turns around. Looking straight at a side or from above, the numbers of the rulers are the coordinates of the building. They do not appear while walking through or in saved pictures.
 
 Number fields are the same everywhere. `−` at the left and `+` at the right make the number smaller and larger, and go on while you hold them. The unit stands next to `+`.
 
@@ -233,9 +235,23 @@ The `Detail` tab draws what belongs to the drawing only: detail lines, hatched a
 
 ![A sheet](images/en/sheet.webp)
 
-`Ctrl+P` sends the present drawing to the print window; `File → Print all sheets` sends every sheet. In the desktop program you choose the printer, copies, colour and two-sided printing in that window, and can save a PDF.
+`Ctrl+P` sends the present drawing to the print window; `File → Print all sheets` sends every sheet. The print window is a window of its own, with the text size, the language and the Print button at the top and the sheets as they will come out on the right.
+
+- **Printer**: printer, copies, whole copies in turn, colour or greyscale, two-sided. The Windows program prints straight to the chosen printer and saves PDF files. In a browser and on other systems the printer is chosen in the system's dialog after **Print**.
+- **Page setup**: paper (or your own size), orientation, fit to the paper or true to scale, 1, 2, 4, 6 or 9 pages on a sheet, a frame around pages
+- **Margins**: none, narrow, usual, wide, or each of the four sides
+- **Header and footer**: title, page numbers, date
+- **Pages to print**: all, odd, even, or chosen ones such as `1-3, 5`
+
+The buttons below the preview turn the sheets and change its size. Your choices are kept; **Usual settings** brings back the first ones.
 
 ![The print window](images/en/printing.webp)
+
+### The guide and the tutorial
+
+This guide and the tutorial open from `Help` in windows of their own. At the top you set the size of the text from 60 to 200 % and choose Korean or English by its flag; the chapter you are reading stays. **Print** (`Ctrl+P`) opens the print window with the document in that size and language, divided into pages, with contents and page numbers. Pictures and contents can be left out.
+
+![Printing the guide](images/en/printguide.webp)
 
 ## Schedules
 

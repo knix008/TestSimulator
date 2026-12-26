@@ -225,7 +225,7 @@ fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuild
 #[tauri::command]
 async fn open_window(app: AppHandle, name: String, title: String, dark: bool) -> R<()> {
     let (page, w, h) = match name.as_str() {
-        "print" => ("print.html", 1120.0, 780.0),
+        "print" => ("print.html", 1200.0, 840.0),
         "guide" => ("guide.html", 1060.0, 800.0),
         "tutorial" => ("guide.html#tutorial", 1060.0, 800.0),
         _ => return Err("unknown window".into()),
@@ -238,7 +238,7 @@ async fn open_window(app: AppHandle, name: String, title: String, dark: bool) ->
         let _ = old.unminimize();
         return old.set_focus().map_err(say);
     }
-    window(&app, &name, page).title(title).theme(theme).inner_size(w, h).min_inner_size(720.0, 480.0).center().build().map(|_| ()).map_err(say)
+    window(&app, &name, page).title(title).theme(theme).inner_size(w, h).min_inner_size(860.0, 520.0).center().build().map(|_| ()).map_err(say)
 }
 
 /// The smallest window that still shows the whole toolbar (the page measures it).
