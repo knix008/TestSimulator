@@ -50,12 +50,12 @@ const tabs = () => [
     ...CARDS.map(([k, g, ko, en]) => [k, g, `‘${ko}’ 카드`, `Card: ${en}`, 'yes']),
     ['moving', 'eye', '배경 보이기', 'Show it', 'yes'],
     ['scene', 'image', '배경 종류', 'Background', 'pick', SCENES],
-    ['sceneRate', 'wave', '속도 (0은 멈춤)', 'Speed (0: still)', 'number', [0, 100, 5, '%']],
-    ['sceneClear', 'shade', '배경 투명도', 'Transparency', 'number', [0, 100, 5, '%']],
-    ['cardClear', 'layers', '카드 투명도', 'Card transparency', 'number', [0, 100, 5, '%']],
+    ['sceneRate', 'wave', '속도 (0은 멈춤)', 'Speed (0: still)', 'bar', [0, 100, 5, '%']],
+    ['sceneClear', 'shade', '배경 투명도', 'Transparency', 'bar', [0, 100, 5, '%']],
+    ['cardClear', 'layers', '카드 투명도', 'Card transparency', 'bar', [0, 100, 5, '%']],
     ['sceneRandom', 'swap', '시작할 때마다 랜덤', 'Random at every start', 'yes'],
     ['sceneAuto', 'sync', '자동 변경', 'Change by itself', 'yes'],
-    ['sceneEvery', 'clock', '자동 변경 주기', 'Change every', 'number', [5, 600, 5, L('초', 's')]],
+    ['sceneEvery', 'clock', '자동 변경 주기', 'Change every', 'bar', [5, 600, 5, L('초', 's')]],
   ], [['home', '화면과 카드', 'Page and cards', 8], ['wave', '움직이는 배경', 'Moving background', 8]]],
   ['look', 'palette', '모양', 'Appearance', [
     ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
@@ -117,7 +117,7 @@ export async function settings(app, first = 'general') {
     const set = `data-set="${k}" aria-label="${esc(L(ko, en))}"`;
     const c = kind === 'yes' ? `<input type="checkbox" class="switch" ${set} ${v ? 'checked' : ''}>`
       : kind === 'pick' ? `<select ${set}>${o.map(([id, a, b]) => `<option value="${esc(id)}" ${String(id) === String(v) ? 'selected' : ''}>${esc(L(a, b))}</option>`).join('')}</select>`
-        : kind === 'number' ? `<input type="number" ${set} min="${o[0]}" max="${o[1]}" step="${o[2]}" data-unit="${o[3]}" value="${v}">`
+        : kind === 'number' || kind === 'bar' ? `<input type="number" ${kind === 'bar' ? 'data-bar' : ''} ${set} min="${o[0]}" max="${o[1]}" step="${o[2]}" data-unit="${o[3]}" value="${v}">`
           : kind === 'color' ? `<input type="color" ${set} value="${v}">`
             : `<span class="pair">${['ko', 'en'].map((l) => `<button type="button" class="btn ${v === l ? 'on' : ''}" data-lang="${l}">${flagOf(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</span>`;
     return `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${c}</label>`;

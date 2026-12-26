@@ -3,7 +3,7 @@
 const COLS = 3;
 const ROW = 20;
 const GAP = 14;
-const VERSION = 2;
+const VERSION = 3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const over = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
 const across = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w;
@@ -35,15 +35,17 @@ export function settle(cards, held) {
   return out;
 }
 
-/** What was kept, as it is used now. Boards of version 1 had the examples above the new drawings
- *  and the shortcuts: there the examples go below both, the other cards keep their places. */
+/** What was kept, as it is used now. A board from before version 3 is put right once: new drawings
+ *  above the shortcuts, both above the examples. The other cards keep their places. */
 export function kept(saved) {
   if (saved?.version === VERSION) return saved.cards;
-  if (saved?.version !== 1) return null;
-  const { examples, ...rest } = saved.cards;
-  const above = [rest.make, rest.quick].filter((c) => c && examples && c.row > examples.row);
-  if (!above.length) return saved.cards;
-  return settle({ ...rest, examples: { ...examples, row: Math.max(...above.map((c) => c.row + c.h)) - 0.5 } });
+  if (saved?.version !== 1 && saved?.version !== 2) return null;
+  let cards = saved.cards;
+  const above = [cards.make, cards.quick].filter((c) => c && cards.examples && c.row > cards.examples.row);
+  if (above.length) cards = settle({ ...cards, examples: { ...cards.examples, row: Math.max(...above.map((c) => c.row + c.h)) - 0.5 } });
+  const { make, quick } = cards;
+  if (make && quick && make.row > quick.row) cards = settle({ ...cards, make: { ...make, row: quick.row - 0.5 } });
+  return cards;
 }
 
 /** `host` holds sections with data-card and data-span; `saved` is what `keep` was given last. */

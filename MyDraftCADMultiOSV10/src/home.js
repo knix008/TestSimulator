@@ -75,24 +75,25 @@ function examples(app) {
   const all = examplesOf(app);
   const chip = (id, g, words, n) => `<button type="button" class="chip ${app.kindShown === id ? 'on' : ''}" data-home-kind="${id}" aria-pressed="${app.kindShown === id}">${icon(g)}<span>${words}</span><small>${n}</small></button>`;
   const kinds = Object.keys(KINDS).filter((k) => all.some((s) => s.group === k));
-  const badge = (s) => `<i class="level" data-level="${s.level}">${L(LEVELS[s.level][1], LEVELS[s.level][2])}</i>${s.film ? `<i class="moves">${icon('play')}${L('움직임', 'Moves')}</i>` : ''}`;
-  const one = (s) => `<button type="button" class="sample" data-act="${s.act}" data-sample="${s.id}" title="${esc(`${s.name} · ${s.words}`)}"><span class="shots ${s.picture.startsWith('solid/') ? 'full' : ''}"><img src="./samples/${s.picture}" alt="" loading="lazy">${s.film ? `<span class="film" data-film="./samples/${s.film}"></span>` : ''}${badge(s)}</span><b>${esc(s.name)}</b><small>${esc(s.words)}</small></button>`;
+  const badge = (s) => `<i class="level" data-level="${s.level}">${L(LEVELS[s.level][1], LEVELS[s.level][2])}</i>${s.film ? `<i class="moves" title="${L('움직임', 'Moves')}" aria-label="${L('움직임', 'Moves')}">${icon('play')}</i>` : ''}`;
+  const one = (s) => `<button type="button" class="sample" data-act="${s.act}" data-sample="${s.id}" title="${esc(`${s.name} · ${s.words}`)}"><span class="shots ${s.picture.startsWith('solid/') ? 'full' : ''}"><img src="./samples/${s.picture}" alt="" loading="lazy">${s.film ? `<span class="film" data-film="./samples/${s.film}"></span>` : ''}</span><b>${esc(s.name)}</b><small>${esc(s.words)}</small><span class="marks">${badge(s)}</span></button>`;
   return `<div class="filters">${chip('', 'sample', L('전체', 'All'), all.length)}${kinds.map((k) => chip(k, KINDS[k][0], L(KINDS[k][1], KINDS[k][2]), all.filter((s) => s.group === k).length)).join('')}<i class="line"></i>${[1, 2, 3].map((n) => chip(`level${n}`, LEVELS[n][0], L(LEVELS[n][1], LEVELS[n][2]), all.filter((s) => s.level === n).length)).join('')}<label class="finder">${icon('search')}<input type="search" data-home-find placeholder="${L('예제 찾기', 'Find an example')}" aria-label="${L('예제 찾기', 'Find an example')}" spellcheck="false"></label></div><div class="examples">${kinds.map((k) => { const own = all.filter((s) => s.group === k); return `<div class="kind" data-kind="${k}"><h3>${icon(KINDS[k][0])}<span>${L(KINDS[k][1], KINDS[k][2])}</span><small>${own.length}</small></h3><div class="samples">${own.map(one).join('')}</div></div>`; }).join('')}</div><p class="none" hidden>${L('맞는 예제가 없습니다.', 'No example fits.')}</p>`;
 }
 
 /** The moving backgrounds: id, names. */
 export const SCENES = [
   ['blueprint', '청사진', 'Blueprint'], ['gears', '기어 열', 'Gear train'], ['linkage', '링크 장치', 'Linkages'], ['truss', '트러스 다리', 'Truss bridge'], ['curves', '굴림 곡선', 'Rolling curves'], ['solids', '다면체', 'Solids'],
-  ['orbits', '궤도', 'Orbits'], ['contours', '등고선', 'Contours'], ['waves', '파형', 'Waves'], ['tiles', '타일', 'Tiles'], ['cubes', '등각 상자', 'Isometric boxes'], ['snowflakes', '눈송이', 'Snowflakes'],
+  ['orbits', '궤도', 'Orbits'], ['contours', '등고선', 'Contours'], ['waves', '파형', 'Waves'], ['tiles', '타일', 'Tiles'], ['cubes', '등각 상자', 'Stacked boxes'], ['snowflakes', '눈송이', 'Snowflakes'],
+  ['pendulums', '진자', 'Pendulums'], ['pistons', '피스톤', 'Pistons'], ['springs', '스프링', 'Springs'], ['helix', '이중 나선', 'Double helix'], ['lissajous', '리사주 곡선', 'Lissajous'], ['globe', '지구본', 'Globe'], ['surface', '물결 곡면', 'Rippled net'], ['trees', '가지 나무', 'Trees'],
 ];
 function behind(app) {
   const { s } = app;
   const line = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
-  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
+  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-bar data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
   const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
   const at = app.sceneNow ?? s.scene;
-  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${num('wave', 'sceneRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'sceneClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}
-    ${yes('swap', 'sceneRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'sceneAuto', '자동 변경', 'Change by itself')}${num('clock', 'sceneEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}${line('reset', '다른 배경', 'Another one', button('scene', 'next', L('바꾸기', 'Change')))}
+  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${yes('swap', 'sceneRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'sceneAuto', '자동 변경', 'Change by itself')}${line('reset', '다른 배경', 'Another one', button('scene', 'next', L('바꾸기', 'Change')))}
+    ${num('wave', 'sceneRate', 0, 100, 5, '%', '속도', 'Speed')}${num('shade', 'sceneClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}${num('clock', 'sceneEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}
     <span class="places">${SCENES.map(([id, ko, en]) => `<button type="button" class="place ${at === id ? 'on' : ''}" data-home-scene="${id}" aria-pressed="${at === id}" title="${L(ko, en)}"><canvas data-scene="${id}"></canvas><span>${L(ko, en)}</span></button>`).join('')}</span></div>`;
 }
 const pictures = (app) => { for (const c of document.querySelectorAll('[data-scene]')) picture(c, c.dataset.scene, app.colours.dark); };
@@ -193,7 +194,13 @@ export function wire(app) {
   // A mechanism moves while the mouse is on it.
   const film = (e, on) => { const b = e.target.closest?.('.sample'); const i = b?.querySelector('[data-film]'); if (!i || b.contains(e.relatedTarget)) return; if (on) i.style.backgroundImage = `url("${i.dataset.film}")`; i.classList.toggle('on', on); };
   for (const [name, on] of [['mouseover', true], ['mouseout', false], ['focusin', true], ['focusout', false]]) root.addEventListener(name, (e) => film(e, on));
-  root.addEventListener('input', (e) => { if ('homeFind' in e.target.dataset) sift(app); });
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if ('homeFind' in t.dataset) sift(app);
+    // What a slider changes is seen while it moves, and kept when it is let go.
+    const k = t.dataset.homeNumber;
+    if (k && t.value !== '' && t.checkValidity()) { app.s[k] = Number(t.value); dress(app); }
+  });
   root.addEventListener('change', (e) => {
     const t = e.target;
     const d = t.dataset;

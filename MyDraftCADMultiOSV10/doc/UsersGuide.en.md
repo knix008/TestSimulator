@@ -20,7 +20,7 @@ The program opens with a page of cards.
 | Shortcuts | Continue the last work, open a file, command words, settings, keys, themes |
 | Draw by typing | A click runs the command: a good way to learn the command line |
 | Examples | 45: 25 drawings and 20 3D models, ten of which move. Choose by kind and level; those that move show it under the mouse |
-| Moving background | 12 backgrounds, their speed, transparency and change |
+| Moving background | 20 backgrounds and their change. Speed, transparency and interval each have a − button, a slider, the present value and a + button; the page follows while the slider moves |
 
 Drag the four lines at the top left of a card, or hold `Ctrl` and drag anywhere on the card, to move it. Drag the dots at its lower right to resize it. **Tidy** restores the first arrangement. **Start page settings** decides which cards are shown.
 

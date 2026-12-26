@@ -28,8 +28,8 @@ const lined = async (where) => {
 /** Less, the number in the middle, its unit, more. */
 const numbers = (where, root = document) => {
   for (const i of seen('input[type=number], input[data-num]', root)) {
-    const n = i.parentNode; must(n.matches('.num'), `${where}: ${said(i)} has no buttons`); const [less, more] = ['-1', '1'].map((w) => q(`button[data-by="${w}"]`, n)); const unit = q(':scope > i', n); const l = [less, i, ...(unit ? [unit] : []), more].map((e) => box(e));
-    for (let k = 1; k < l.length; k++) must(l[k].left >= l[k - 1].right - 1, `${where}: ${said(i)} is out of order`); must(getComputedStyle(i).textAlign === 'center', `${where}: ${said(i)} is not in the middle`); must(l[1].width >= 22, `${where}: no room for ${said(i)} (${l[1].width})`); must(near(box(less).height, box(more).height), `${where}: buttons of ${said(i)}`);
+    const n = i.parentNode; must(n.matches('.num'), `${where}: ${said(i)} has no buttons`); const [less, more] = ['-1', '1'].map((w) => q(`button[data-by="${w}"]`, n)); const unit = q(':scope > i', n); const slide = q('input[type=range]', n); const l = [less, ...(slide ? [slide] : []), i, ...(unit ? [unit] : []), more].map((e) => box(e));
+    for (let k = 1; k < l.length; k++) must(l[k].left >= l[k - 1].right - 1, `${where}: ${said(i)} is out of order`); must(getComputedStyle(i).textAlign === (slide ? 'right' : 'center'), `${where}: ${said(i)} is not in the middle`); must(l[1].width >= 22, `${where}: no room for ${said(i)} (${l[1].width})`); must(near(box(less).height, box(more).height), `${where}: buttons of ${said(i)}`);
   }
 };
 const checks = {

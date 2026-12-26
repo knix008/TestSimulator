@@ -1,4 +1,4 @@
-// The moving backgrounds of the start page: twelve things a draughtsman might draw, drawn anew in
+// The moving backgrounds of the start page: twenty things a draughtsman might draw, drawn anew in
 // every frame on one canvas. The same functions make the small pictures of the choice.
 const TAU = Math.PI * 2;
 const { sin, cos, floor, hypot, min, max, atan2, sqrt } = Math;
@@ -175,6 +175,70 @@ const SCENES = {
       g.lineWidth = 2; g.strokeStyle = ink(i * 2, 0.7); line(g, Array.from({ length: 260 }, (_, j) => [x1 + (j / 260) * w * 0.68, y - reach(t * 1.1 - j * 0.055)]));
     }
   },
+  pendulums(g, w, h, t, u, ink) {
+    // Pendulums of rising frequency on one beam: they part and find each other again.
+    const n = 19, y = h * 0.1; g.lineWidth = 3; g.strokeStyle = ink(0, 0.6); line(g, [[w * 0.05, y], [w * 0.95, y]]);
+    for (let i = 0; i < n; i++) { const x = w * (0.1 + (0.8 * i) / (n - 1)), l = h * (0.76 - i * 0.022), a = 0.34 * cos(t * (0.9 + i * 0.045)); const [px, py] = [x + sin(a) * l, y + cos(a) * l]; g.lineWidth = 1; g.strokeStyle = ink(i, 0.5); line(g, [[x, y], [px, py]]); g.lineWidth = 2; g.strokeStyle = ink(i, 0.8); ring(g, px, py, u * 0.6); g.fillStyle = ink(i, 0.25); dot(g, px, py, u * 0.6); }
+  },
+  pistons(g, w, h, t, u, ink) {
+    // Four cylinders in a row: crank, rod and piston
+    const r = u * 1.7, l = u * 5.4, b = u * 1.6, y = h * 0.5 + u * 4.2;
+    g.lineWidth = 1; g.setLineDash([u, u * 0.3, u * 0.2, u * 0.3]); g.strokeStyle = ink(2, 0.4); line(g, [[0, y], [w, y]]); g.setLineDash([]);
+    for (let i = 0; i < 4; i++) {
+      const x = w * (0.14 + i * 0.24), a = t * 1.3 + [0, Math.PI, Math.PI, 0][i] + i * 0.0001; const [cx, cy] = [x + sin(a) * r, y - cos(a) * r]; const top = cy - sqrt(l * l - (cx - x) ** 2);
+      g.lineWidth = 2; g.strokeStyle = ink(i * 2, 0.7); line(g, [[x - b * 1.12, y - r - l * 0.42], [x - b * 1.12, y - r - l - u * 1.8], [x + b * 1.12, y - r - l - u * 1.8], [x + b * 1.12, y - r - l * 0.42]]);
+      g.fillStyle = ink(i * 2, 0.12); g.fillRect(x - b, top - u, b * 2, u * 2); g.strokeRect(x - b, top - u, b * 2, u * 2); g.lineWidth = 1; for (const k of [0.6, 0.25]) line(g, [[x - b, top - u * k], [x + b, top - u * k]]);
+      g.lineWidth = 3; g.strokeStyle = ink(i * 2 + 1, 0.7); line(g, [[x, top], [cx, cy]]); g.lineWidth = 2; ring(g, x, top, u * 0.3); ring(g, cx, cy, u * 0.45); g.strokeStyle = ink(2, 0.6); line(g, [[x, y], [cx, cy]]); ring(g, x, y, u * 0.5); g.lineWidth = 1; g.strokeStyle = ink(2, 0.3); ring(g, x, y, r);
+    }
+  },
+  springs(g, w, h, t, u, ink) {
+    // Weights on coil springs, each with its own time
+    g.lineWidth = 3; g.strokeStyle = ink(0, 0.6); line(g, [[w * 0.06, h * 0.08], [w * 0.94, h * 0.08]]);
+    for (let i = 0; i < 6; i++) {
+      const x = w * (0.13 + i * 0.148), l = h * (0.46 + 0.17 * sin(t * (1.5 - i * 0.13) + i)), y = h * 0.08, r = u * 1.05, n = 9; const pts = [];
+      for (let k = 0; k <= n * 20; k++) { const a = (k / 20) * TAU; pts.push([x + sin(a) * r, y + u * 0.6 + (k / (n * 20)) * l - cos(a) * u * 0.28]); }
+      g.lineWidth = 2; g.strokeStyle = ink(i, 0.7); line(g, [[x, y], ...pts, [x, y + l + u * 1.2]]); const m = u * (0.9 + i * 0.12); g.fillStyle = ink(i, 0.15); g.fillRect(x - m, y + l + u * 1.2, m * 2, m * 1.7); g.strokeRect(x - m, y + l + u * 1.2, m * 2, m * 1.7);
+    }
+  },
+  helix(g, w, h, t, u, ink) {
+    // Two strands that wind about one axis, joined by rungs
+    const r = h * 0.27, at = (x, side) => { const a = (x / u) * 0.36 + t * 0.7 + side * Math.PI; return [x, h * 0.5 + sin(a) * r, cos(a)]; };
+    let i = 0; for (let x = -u; x < w + u; x += u * 0.9, i++) { const [a, b] = [at(x, 0), at(x, 1)]; const m = [x, h * 0.5]; g.lineWidth = 1.5; g.strokeStyle = ink(i, 0.45); line(g, [a, m]); g.strokeStyle = ink(i + 2, 0.45); line(g, [m, b]); for (const [p, k] of [[a, 0], [b, 2]]) { g.fillStyle = ink(k, 0.45 + p[2] * 0.3); dot(g, p[0], p[1], u * (0.27 + p[2] * 0.1)); } }
+    for (const side of [0, 1]) { g.lineWidth = 2; g.strokeStyle = ink(side * 2, 0.7); const pts = []; for (let x = -u; x < w + u; x += 5) pts.push(at(x, side)); line(g, pts); }
+  },
+  lissajous(g, w, h, t, u, ink) {
+    // Every pair of frequencies writes its own figure while the phase drifts.
+    const s = min(w / 5, h / 3); const [x0, y0] = [w / 2 - s * 2, h / 2 - s];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) {
+      const [x, y, r] = [x0 + i * s, y0 + j * s, s * 0.4]; const at = (a) => [x + sin(a * (i + 1) + t * 0.35) * r, y + sin(a * (j + 1)) * r];
+      g.lineWidth = 1.5; g.strokeStyle = ink(i + j * 2, 0.7); line(g, Array.from({ length: 200 }, (_, k) => at((k / 200) * TAU)), true); g.fillStyle = ink(i + j * 2, 0.9); dot(g, ...at(t * 0.6), max(2, u * 0.16));
+    }
+  },
+  globe(g, w, h, t, u, ink) {
+    // Circles of latitude and longitude; those behind are thin and dashed.
+    const r = h * 0.4, tilt = 0.41, [cx, cy] = [w * 0.5, h * 0.5];
+    const at = (la, lo) => { const [x, y, z] = [cos(la) * sin(lo + t * 0.25), sin(la), cos(la) * cos(lo + t * 0.25)]; return [cx + x * r, cy - (y * cos(tilt) - z * sin(tilt)) * r, y * sin(tilt) + z * cos(tilt)]; };
+    const both = (pts, c) => { for (const front of [false, true]) { g.lineWidth = front ? 1.8 : 1; g.strokeStyle = ink(c, front ? 0.7 : 0.25); g.beginPath(); for (let i = 1; i < pts.length; i++) if (pts[i][2] > 0 === front) { g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); } g.stroke(); } };
+    for (let i = 0; i < 12; i++) both(Array.from({ length: 61 }, (_, k) => at((k / 60 - 0.5) * Math.PI, (i / 12) * TAU)), i % 3 ? 0 : 1);
+    for (let i = -4; i <= 4; i++) both(Array.from({ length: 91 }, (_, k) => at((i / 10) * Math.PI, (k / 90) * TAU)), i ? 3 : 2);
+    g.lineWidth = 2; g.strokeStyle = ink(0, 0.8); ring(g, cx, cy, r);
+    for (const [i, k] of [1.25, 1.55].entries()) { const o = (a) => [cx + cos(a) * r * k, cy + sin(a) * r * k * 0.32 - cos(a) * r * 0.25]; g.lineWidth = 1; g.strokeStyle = ink(4 + i, 0.5); line(g, Array.from({ length: 120 }, (_, j) => o((j / 120) * TAU)), true); g.fillStyle = ink(4 + i, 0.9); dot(g, ...o(t * (0.5 - i * 0.17)), u * 0.3); }
+  },
+  surface(g, w, h, t, u, ink) {
+    // A net over z = f(x, y), seen from above at a slant
+    const n = 30, m = 18; const at = (i, j) => { const [x, y] = [i / n - 0.5, j / m - 0.5]; const d = hypot(x * 1.6, y) * 15; const k = 0.75 + (y + 0.5) * 0.5; return [w * (0.5 + x * 1.15 * k), h * (0.52 + y * 0.72) - (cos(d - t * 1.2) / (1 + d * 0.22)) * h * 0.17]; };
+    g.lineWidth = 1.3;
+    for (let j = 0; j <= m; j++) { g.strokeStyle = ink(floor(j / 4), 0.3 + (j / m) * 0.4); line(g, Array.from({ length: n + 1 }, (_, i) => at(i, j))); }
+    for (let i = 0; i <= n; i++) { g.strokeStyle = ink(floor(i / 6), 0.45); line(g, Array.from({ length: m + 1 }, (_, j) => at(i, j))); }
+  },
+  trees(g, w, h, t, u, ink) {
+    // Every branch parts in two; the wind goes through them.
+    const lines = Array.from({ length: 9 }, () => []);
+    const grow = (x, y, a, l, d, s) => { const b = a + sin(t * 0.8 + s + d * 0.5) * 0.035 * (d + 1); const [x1, y1] = [x + sin(b) * l, y - cos(b) * l]; lines[d].push(x, y, x1, y1); if (d < 8) { grow(x1, y1, b - 0.42, l * 0.76, d + 1, s); grow(x1, y1, b + 0.36, l * 0.74, d + 1, s); } };
+    for (const [i, [fx, k]] of [[0.5, 0.21], [0.17, 0.15], [0.83, 0.16]].entries()) grow(w * fx, h * 0.97, 0, h * k, 0, i * 2);
+    lines.forEach((l, d) => { g.lineWidth = max(1, (7 - d) * u * 0.05); g.strokeStyle = ink(d < 4 ? 4 : 3, d < 4 ? 0.65 : 0.5); g.beginPath(); for (let i = 0; i < l.length; i += 4) { g.moveTo(l[i], l[i + 1]); g.lineTo(l[i + 2], l[i + 3]); } g.stroke(); });
+    g.lineWidth = 1; g.strokeStyle = ink(4, 0.5); line(g, [[0, h * 0.97], [w, h * 0.97]]);
+  },
 };
 const HUES = [212, 262, 8, 158, 32, 330, 190];
 const inks = (dark) => (i, a) => `hsl(${HUES[((i % HUES.length) + HUES.length) % HUES.length]} ${dark ? 72 : 62}% ${dark ? 66 : 44}% / ${a})`;
@@ -182,11 +246,11 @@ const inks = (dark) => (i, a) => `hsl(${HUES[((i % HUES.length) + HUES.length) %
 /** A small still picture of one of them. */
 export function picture(canvas, kind, dark) {
   // Drawn as on a small page and made smaller: thin lines, and the whole of every scene.
-  const [w, h, k] = [560, 310, 0.75];
+  const [w, h, k] = kind === 'contours' || kind === 'cubes' ? [560, 310, 0.45] : [360, 200, 0.7];
   canvas.width = w * k; canvas.height = h * k;
   const g = canvas.getContext('2d');
   g.scale(k, k);
-  g.save(); SCENES[kind](g, w, h, 7.4, 17, inks(dark)); g.restore();
+  g.save(); SCENES[kind](g, w, h, 7.4, 11, inks(dark)); g.restore();
 }
 export class Scenery {
   constructor(host) {

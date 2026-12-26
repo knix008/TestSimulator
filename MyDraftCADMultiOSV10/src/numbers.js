@@ -1,5 +1,6 @@
 // Every number of the program is typed in the same kind of field: less on the left, the number in
 // the middle, its unit and more on the right. Fields are found as they appear, in every window.
+// With `data-bar` a slider stands before the number: less, slider, number and unit, more.
 // `type=number` takes a number; `data-num` takes a formula too, like width/2.
 import { L } from './i18n.js';
 
@@ -64,6 +65,16 @@ export function wrap(i) {
   // The number comes first, so that its label belongs to it; the style sheet puts it in the middle.
   box.append(i);
   box.insertAdjacentHTML('beforeend', `${unit ? `<i>${unit}</i>` : ''}${b(-1, '−', L('줄이기', 'Less'))}${b(1, '+', L('늘리기', 'More'))}`);
+  if ('bar' in i.dataset) {
+    box.classList.add('bar');
+    i.insertAdjacentHTML('afterend', `<input type="range" min="${i.min}" max="${i.max}" step="${i.step}" ${off ? 'disabled' : ''}>`);
+    const r = i.nextElementSibling;
+    r.setAttribute('aria-label', i.getAttribute('aria-label') ?? '');
+    const show = () => { r.value = i.value; };
+    show();
+    // Whoever listens to the number hears of the slider too.
+    for (const type of ['input', 'change']) { i.addEventListener(type, show); r.addEventListener(type, (e) => { e.stopPropagation(); i.value = r.value; tell(i, type); }); }
+  }
   if (had) i.focus();
 }
 const KIND = 'input[type=number], input[data-num]';
