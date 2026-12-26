@@ -84,6 +84,56 @@ fn service() -> Result<String> {
     Ok(url)
 }
 
+/// Another AI program: it starts this one with --mcp and speaks with it a line at a time.
+fn outsider(exe: &Path, folder: &Path, p: &mut cdp::Page) -> Result<()> {
+    use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Write};
+    let mut c = util::command(&exe.to_string_lossy()).arg("--mcp").env("MYDRAFTCAD_CONFIG_DIR", folder).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn()?;
+    let (mut say, mut hear) = (c.stdin.take().ok_or(anyhow!("no input"))?, BufReader::new(c.stdout.take().ok_or(anyhow!("no output"))?));
+    let _end = Running(c);
+    let mut ask = |method: &str, params: Value| -> Result<Value> {
+        writeln!(say, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))?;
+        let mut l = String::new();
+        hear.read_line(&mut l)?;
+        Ok(serde_json::from_str::<Value>(&l)?["result"].take())
+    };
+    if ask("initialize", json!({ "protocolVersion": "2025-06-18" }))?["serverInfo"]["name"] != "mydraftcad" { bail!("no greeting") }
+    let mut call = |name: &str, args: Value, good: bool| -> Result<Value> {
+        let r = ask("tools/call", json!({ "name": name, "arguments": args }))?;
+        if r["isError"] == good { bail!("{name}: {}", r["content"][0]["text"]) }
+        Ok(r["content"][0].clone())
+    };
+    // Shut until the user opens it in the settings.
+    call("look", json!({}), false)?;
+    p.eval("await window.__app.run('new'); window.__app.run('settings-link'); for (let i = 0; i < 100 && !document.querySelector('[data-set=link]'); i++) await new Promise((r) => setTimeout(r, 50));
+      document.querySelector('.link-on-cursor').click(); for (let i = 0; i < 100 && !document.querySelector('.link-off-cursor'); i++) await new Promise((r) => setTimeout(r, 50));
+      if (!document.querySelector('.link-off-cursor')) throw new Error('not registered: ' + document.querySelector('.link-pane .result').textContent); return 1;")?;
+    p.picture(&util::root().join("test-results/desktop-link.png"))?;
+    let list: Value = serde_json::from_str(&std::fs::read_to_string(folder.join("cursor.json"))?)?;
+    if list["mcpServers"]["mydraftcad"]["args"] != json!(["--mcp"]) { bail!("the list: {list}") }
+    p.eval("document.querySelector('[data-set=link]').click(); document.querySelector('.dialog [data-b=ok]').click(); return 1;")?;
+    let end = Instant::now() + Duration::from_secs(10);
+    while !folder.join("link.json").exists() {
+        if Instant::now() > end { bail!("it does not listen") }
+        cdp::sleep(50);
+    }
+    call("draw", json!({ "lines": ["rect; 0,0; 100,60", "circle; 50,30; 10"] }), true)?;
+    if p.eval("return window.__app.state.count;")? != 2 { bail!("nothing is drawn") }
+    if call("picture", json!({}), true)?["data"].as_str().is_none_or(|d| !d.starts_with("iVBOR") || d.len() < 2000) { bail!("no picture") }
+    call("save", json!({}), false)?;
+    call("undo", json!({}), true)?;
+    p.eval("const a = window.__app; a.keep({ link: false }); a.applied(false); for (let i = 0; i < 100 && a.state.count; i++) await new Promise((r) => setTimeout(r, 50)); return 1;")?;
+    let end = Instant::now() + Duration::from_secs(10);
+    while folder.join("link.json").exists() {
+        if Instant::now() > end { bail!("it goes on listening") }
+        cdp::sleep(50);
+    }
+    call("look", json!({}), false)?;
+    // The drawing that was on show before comes back.
+    p.eval("const a = window.__app; const { ask } = await import('/src/engine.js'); ask('close', { id: a.state.tab }); const t = ask('state').tabs.find((x) => a.paths.has(x.id)); await a.run(`doc-${t.id}`); return 1;")?;
+    Ok(())
+}
+
 fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
     let file = folder.join("도면 1.mdc");
     std::fs::copy(util::root().join("samples/flange.ko.mdc"), &file)?;
@@ -115,6 +165,8 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
         }
         add(n, start, r);
     }
+    let start = Instant::now();
+    add("Cursor and Claude draw through the program", start, outsider(&exe, folder, &mut p));
     // Windows beside the main one.
     let start = Instant::now();
     add("the drawing prints into a PDF without a dialog", start, (|| {

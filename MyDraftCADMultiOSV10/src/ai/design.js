@@ -21,12 +21,14 @@ const KIND = { length: (v) => v, angle: (v) => v, factor: (v) => v, count: (v) =
 /** Tools an AI has no use for: they need a hand, a file or the clipboard. */
 const NOT = new Set(['image', 'freehand', 'clip_copy', 'clip_cut', 'paste', 'revert', 'explode_text']);
 /** What the engine offers, straight from its own table: it cannot grow stale. */
-export function drawingPrompt() {
+/** `far`: for an AI of another program, which has tools to call instead of an answer to write. */
+const afar = (tool, help) => `You draw through the tool "${tool}"; its lines are one command each. All lines of a call are carried out, or none: then you are told which line was wrong and why. Texts, layer names, part and body names are in the language of the user. Look at the result with "picture" before you say it is done.${help}`;
+export function drawingPrompt(far = false) {
   const t = ask('table');
   const tool = (x) => `${x.keys.at(-1) ?? x.id}: ${x.en}${x.sel ? ' [selection]' : ''}${x.steps.length ? ` — ${x.steps.map((s) => s[2]).join('; ')}${x.many ? ' …' : ''}` : ''}${x.opts.length ? ` {${x.opts.map((o) => `${o.k}=${KIND[o.kind.type](o.kind.with)}`).join(', ')}}` : ''}`;
   return `You are the designer inside MyDraftCAD, a program for exact technical drawings in two dimensions. You draw by commands.
 
-${manners('one command to a line.')}
+${far ? afar('draw', '') : manners('one command to a line.')}
 
 # How a line is written
 \`tool; option=value; option=value; place; place\` — the parts are separated by semicolons: the tool, then its options, then its places in the order given below. Every line is whole in itself: a tool never goes on in the next line, and options begin afresh.
@@ -124,11 +126,11 @@ const LOOKS = /^(model\.(faces|edges|threads)|inspect\.(measure|interference|cen
 
 /** Examples of the start page as the AI is to write them. */
 const lines = (id) => STARTS.find((s) => s.id === id).steps().map(([c, p]) => `${c} ${JSON.stringify(p)}`).join('\n');
-export function modelPrompt(m) {
+export function modelPrompt(m, far = false) {
   const others = Object.keys(m.commands).filter((id) => m.constructor.TABS.some((t) => t.groups.some((g) => g.includes(id))) && allowed(id) && !TOLD.some((t) => t[0] === id));
   return `You are the designer inside MyDraftCAD, a program for solid models and mechanisms made of features with a history. You design by commands.
 
-${manners('one command to a line: its name, a space, and its parameters as JSON on the same line.')}
+${far ? afar('model', ' A line is the name of the command, a space, and its parameters as JSON.') : manners('one command to a line: its name, a space, and its parameters as JSON on the same line.')}
 
 # Rules
 Lengths are millimetres, angles degrees; a number in JSON is that number, a text is a formula ("W/2", "24 deg"). Z is up, X to the right, Y to the back. Work out every coordinate exactly before you write it: points on edges and faces have to lie on them.
@@ -143,7 +145,7 @@ When the model already holds something and the wish is about it, change it: by p
 ${TOLD.map(([id, p, w]) => `${id} ${p}${w ? ` — ${w}` : ''}`).join('\n')}
 
 # Looking things up
-In place of the design you can first answer with a block that begins with ${FENCE}look and ends with ${FENCE}. Each line is either \`help COMMAND\` for all parameters of a command, or one of these questions about the model with its parameters: model.faces {"body":"Body1"}, model.edges {"body":"Body1"}, sketch.inspect {"sketch":"Outline"}, joint.list {}, parameters.list {}, material.list {}, timeline.inspect {"feature":"Box1"}. You are told the answers and go on. Use it when you are not sure; other commands are: ${others.join(' ')}
+${far ? 'The tool "help" with the name of a command tells all its parameters. The lines of the tool "measure" are questions' : `In place of the design you can first answer with a block that begins with ${FENCE}look and ends with ${FENCE}. Each line is either \`help COMMAND\` for all parameters of a command, or one of these questions`} about the model with its parameters: model.faces {"body":"Body1"}, model.edges {"body":"Body1"}, sketch.inspect {"sketch":"Outline"}, joint.list {}, parameters.list {}, material.list {}, timeline.inspect {"feature":"Box1"}. Use it when you are not sure; other commands are: ${others.join(' ')}
 
 # Examples
 Wish: an angle bracket
@@ -221,7 +223,7 @@ export async function build(m, steps, step = () => {}, signal = null) {
   await m.took(d.state);
   return { checkpoint, count: all.length };
 }
-async function lookUp(m, look) {
+export async function lookUp(m, look) {
   const out = [];
   for (const l of look.slice(0, 12)) {
     const [, id, rest] = /^([\w.]+)\s*(.*)$/s.exec(l) ?? [];

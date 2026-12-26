@@ -2,13 +2,15 @@
 import { L } from './i18n.js';
 
 let wasm = null;
+/** Compiled once; the workers of product pictures use it too. */
+export let module = null;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export async function start() {
   const answer = await fetch(new URL('../engine.wasm', import.meta.url));
   if (!answer.ok) throw new Error(`engine.wasm: ${answer.status}`);
-  const module = await WebAssembly.compile(await answer.arrayBuffer());
+  module = await WebAssembly.compile(await answer.arrayBuffer());
   // A library asks for the clock in a way made for other loaders; nothing in our files depends on it.
   const wanted = {};
   for (const { module: from, name } of WebAssembly.Module.imports(module)) (wanted[from] ??= {})[name] = () => 0;

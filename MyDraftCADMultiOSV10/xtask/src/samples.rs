@@ -45,7 +45,7 @@ impl D {
     }
     fn solid(&mut self) { self.layer("visible", "#1f2937", 0.5, "continuous") }
     fn thin(&mut self) { self.layer("thin", "#5b6b80", 0.18, "continuous") }
-    fn hidden(&mut self) { self.layer("hidden", "#2f6fe0", 0.25, "dashed") }
+    fn hidden(&mut self) { self.layer("hidden", "#2f6fe0", 0.25, "dash") }
     fn axis(&mut self) { self.layer("centre", "#cf4336", 0.18, "center") }
     fn dims(&mut self) { self.layer("dimensions", "#2f8f4a", 0.18, "continuous") }
     fn filled(&mut self) { self.layer("hatch", "#96603a", 0.13, "continuous") }
@@ -517,7 +517,7 @@ fn site(d: &mut D) {
     d.layer("roads", "#5b6b80", 0.35, "continuous");
     d.line(&[(-8.0, -2.0), (74.0, -2.0)]);
     d.line(&[(-8.0, -9.0), (74.0, -9.0)]);
-    d.layer("roadaxis", "#5b6b80", 0.18, "dashed");
+    d.layer("roadaxis", "#5b6b80", 0.18, "dash");
     d.line(&[(-8.0, -5.5), (74.0, -5.5)]);
     d.layer("buildings", "#1f2937", 0.5, "continuous");
     d.rect((12.0, 14.0), (34.0, 30.0));
@@ -630,7 +630,7 @@ fn wiring(d: &mut D) {
     plan(d);
     let lamps = [(2500.0, 2100.0), (7500.0, 2100.0), (2000.0, 5900.0), (8100.0, 5900.0), (5100.0, 5900.0)];
     let switches = [(4780.0, 2600.0), (5250.0, 300.0), (2500.0, 4420.0), (8000.0, 4420.0), (4200.0, 6200.0)];
-    d.layer("cables", "#cf4336", 0.25, "dashed");
+    d.layer("cables", "#cf4336", 0.25, "dash");
     for (a, b) in lamps.iter().zip(switches) {
         let m = ((a.0 + b.0) / 2.0 + (b.1 - a.1) * 0.18, (a.1 + b.1) / 2.0 - (b.0 - a.0) * 0.18);
         d.run(&format!("arc_3p; {}; {}; {}", p(*a), p(m), p(b)));
@@ -874,7 +874,7 @@ fn carton(d: &mut D) {
     d.poly(&top.iter().map(|q| (q.0, h - q.1)).collect::<Vec<_>>(), false);
     d.poly(&[(0.0, h), (-18.0, h - 14.0), (-18.0, 14.0), (0.0, 0.0)], false);
     d.line(&[(xs[4], 0.0), (xs[4], h)]);
-    d.layer("fold", "#0000ff", 0.25, "dashed");
+    d.layer("fold", "#0000ff", 0.25, "dash");
     for x in &xs[..4] { d.line(&[(*x, 0.0), (*x, h)]) }
     for y in [0.0, h] { d.line(&[(0.0, y), (xs[4], y)]) }
     d.words();

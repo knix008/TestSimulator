@@ -325,6 +325,10 @@ impl Doc {
         if self.layer(&self.current).is_none() {
             self.current = self.layers[0].name.clone();
         }
+        // Drawings of earlier versions say "dashed", and looked as if their lines had no gaps.
+        self.layers.iter_mut().filter(|l| l.line == "dashed").for_each(|l| l.line = "dash".into());
+        let old = |e: &Rc<Entity>| e.pen.line.as_deref() == Some("dashed");
+        self.entities.iter_mut().filter(|e| old(e)).for_each(|e| Rc::make_mut(e).pen.line = Some("dash".into()));
         let ok = |s: &Shape| s.sound();
         self.entities.retain(|e| ok(&e.shape));
         self.blocks.values_mut().for_each(|b| Rc::make_mut(b).entities.retain(|e| ok(&e.shape)));

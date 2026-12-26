@@ -37,6 +37,10 @@ command.line|2d|명령줄, 좌표, 계산기, 변수|Command line, coordinates, 
 command.file|2d|명령 파일|Command files|done|a_command_file_becomes_a_drawing;a command file draws
 command.alias|2d|명령어 별칭 바꾸기|Own words for commands|done|own_words_start_tools;own words keys and tools
 select|2d|선택: 창, 닿는 것, 연결, 레이어|Selecting by windows, contact, connection, layer|done|selecting;a window takes what is inside or what it touches
+more.shapes|2d|이중선, 무한선, 홈, 구름, 도넛, 부채꼴, 포물선, 나선|Double lines, rays, slots, clouds, donuts, sectors, conics, spirals|done|construction_and_double_lines;closed_shapes;conics_and_spirals
+more.changes|2d|폴리라인 통째로 고치기, 끊기, 잇기, 경로 배열|Whole polylines, breaking, joining, along a path|done|polylines_as_a_whole;joining_breaking_and_cleaning;along_a_path_and_many_at_a_time
+more.symbols|2d|표, 품번, 공차, 거칠기, 용접, 단면 기호|Tables, balloons, tolerances, roughness, welds, sections|done|tables_texts_and_symbols;many_dimensions_at_once
+more.section|2d|단면 성질|Properties of a section|done|a_section_and_its_moments
 measure|2d|거리, 각도, 길이, 넓이 재기|Measuring distances, angles, lengths, areas|done|writing_filling_measuring
 layers|2d|레이어와 그 상태|Layers and their states|done|layers_are_kept_in_order;a layer is made used hidden and deleted
 blocks|2d|블록|Blocks|done|a_block_is_changed_in_its_own_tab;a block is made inserted edited and named
@@ -55,6 +59,7 @@ file.fonts|files|획 글꼴 파일|Files of stroke fonts|done|letters_become_lin
 ui.toolbars|ui|도구 모음과 메뉴 꾸미기|Own toolbars and menus|done|own words keys and tools
 ui.keys|ui|단축키 바꾸기|Own keys|done|own words keys and tools
 ui.tabs|ui|여러 도면|Several drawings at once|done|several drawings are open at once
+ui.scalebar|ui|축척 막대|Scale bar over the drawing|done|the scale bar tells lengths, moves with the mouse and is switched off
 ui.recovery|ui|작업 되살리기|Recovery of work|done|work is kept for the next time
 ui.start|ui|시작 화면|Start page|done|every example has its picture and no row has a gap;a card is moved, resized and put back
 ui.tutorial|ui|튜토리얼과 설명서|Tutorial and guide|done|every step of the tutorial can be done;the_guides_name_every_tool
@@ -62,15 +67,17 @@ ui.print|ui|인쇄 창|Print window|done|rows of the print setup stand in line
 solid.sketch|3d|구속이 있는 스케치|Constrained sketches|done|a sketch is drawn with the mouse and gets its size;every command of the tabs opens
 solid.features|3d|돌출, 회전, 스윕, 로프트, 구멍, 모깎기|Extrusions, revolutions, sweeps, lofts, holes, fillets|done|a profile is pulled up and its edge rounded;bodies are joined cut and overlapped;every example is made without a word of trouble
 solid.timeline|3d|타임라인과 매개변수|Timeline and parameters|done|a step is changed later and the rest follows;steps are left out and brought back;values with a name drive the model;the steps are shown one after another
-solid.surfaces|3d|곡면|Surfaces|partial|surfaces sheet metal frames and plastic parts
-solid.sheet|3d|판금|Sheet metal|partial|surfaces sheet metal frames and plastic parts
-solid.plastic|3d|플라스틱 부품|Plastic parts|partial|surfaces sheet metal frames and plastic parts
-solid.frames|3d|구조 프레임과 용접|Frames and welds|partial|surfaces sheet metal frames and plastic parts
+solid.surfaces|3d|곡면|Surfaces|done|curves become surfaces;a surface is offset, made longer and thick;a surface is cut, filled and closed;a surface is trimmed by curves and by another one;surfaces are joined with a soft one between them;bodies are taken apart into their surfaces
+solid.sheet|3d|판금|Sheet metal|done|a sheet gets flanges, hems and a flat pattern;the corner between two flanges is closed;a sheet is folded, holed and made of a solid
+solid.plastic|3d|플라스틱 부품|Plastic parts|done|plastic parts get bosses, lips, rests and snap fits
+solid.frames|3d|구조 프레임과 용접|Frames and welds|done|a frame is built, trimmed, capped and stiffened;parts are welded together
 solid.assembly|3d|조립품, 조인트, 동작|Assemblies, joints, motion|done|mechanisms hold together while they move;an assembly comes apart and goes together again;the way of a point is drawn
-solid.drawings|3d|3D 모델의 도면|Drawings of models|partial|a drawing sheet is made of the model
+solid.drawings|3d|3D 모델을 2D 도면으로|Drawings of models|done|a drawing sheet is made of the model;a model becomes a drawing of its real size
+solid.from_drawing|3d|2D 도면을 3D 모델로|Models of drawings|done|a drawing becomes a model;outlines_leave_out_what_is_no_outline
 solid.files|3d|STEP, IGES, 3MF, STL, OBJ 등|STEP, IGES, 3MF, STL, OBJ and others|done|files are written and read again;every file kind is offered and made
-solid.inspect|3d|검사와 질량 특성|Inspection and mass properties|partial|looks change what is seen
-solid.render|3d|제품 렌더링|Rendering of products|missing|
+solid.inspect|3d|검사와 질량 특성|Inspection and mass properties|done|everything to inspect tells its answer;looks change what is seen
+solid.render|3d|제품 렌더링|Rendering of products|done|a product is rendered with light and shadow;the settings of a rendering change the picture;a rendering is turned with the mouse and saved;a body gets a finish and keeps it;metal_mirrors_and_glass_lets_through
 ai.models|ai|AI 모델 설정과 선택|Setting up and choosing AI models|done|AI models are set up in the settings;the AI in use is chosen in the toolbar;every service is asked in its own words;an AI is asked through the program, which keeps its key
 ai.drawing|ai|말로 2D 도면 설계|Drawings from a wish|done|a wish becomes a drawing;a wrong answer changes nothing and is put right;a design is one step and can be taken back;it stops when asked and leaves nothing
+ai.outside|ai|Cursor와 Claude가 여기에서 그리기|Cursor and Claude drawing here|done|Cursor and Claude draw through the program;another AI draws, looks and takes back;another AI builds a model and turns it into a drawing
 ai.model|ai|말로 3D 모델과 기구 설계|Models and mechanisms from a wish|done|a wish becomes a model that moves;every command the AI is told is one the engine knows

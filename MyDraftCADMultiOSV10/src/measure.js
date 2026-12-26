@@ -1,8 +1,11 @@
 // Rulers, the scale bar and the steps of the grid: the same on the drawings and over the 3D view.
 import { L } from './i18n.js';
+import { SCROLL } from './scrollbars.js';
 
 /** How wide the rulers are, and the lengths of a foot and a metre. */
 export const RULER = 22;
+/** How tall the scale bar is (styles.css has the same). */
+const TALL = 48;
 const UNITS = { mm: 1, m: 1000, ft: 304.8 };
 
 /** The colours of the page, for what is drawn over a picture. */
@@ -61,42 +64,77 @@ export function rulers(g, w, h, ink, { o, scale, zero, mouse, way = [1, 1] }) {
   g.fillStyle = ink.text; g.font = `9px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.unit, RULER / 2, RULER / 2);
 }
 
-/** The scale: how much smaller than life the picture is on the screen, and a bar of a round length.
- *  `at` is its place as a share of what is free. Answers with the box it takes. */
-export function scaleBar(g, w, h, ink, { o, scale, at }) {
-  const foot = o.unit === 'ft' || o.unit === 'in';
-  const long = foot ? UNITS.ft : 1000;
-  let size = 0;
-  for (let n = -3; !size; n++) for (const s of [1, 2, 5]) if (!size && s * 10 ** n * long * scale >= 90) size = s * 10 ** n;
-  const px = size * long * scale;
-  const word = (v) => { const u = foot ? 'ft' : size < 1 ? 'mm' : 'm'; return `${Math.round((u === 'mm' ? v * 1000 : v) * 1000) / 1000}${v === size ? ` ${u}` : ''}`; };
-  const [bw, bh] = [px + 52, 46];
-  const least = o.rulers ? RULER : 0;
-  const [u, v] = at ?? [0.02, 0.98];
-  const [x, y] = [Math.round(least + (w - bw - least) * u), Math.round(least + (h - bh - least) * v)];
-  // A pixel of a page is 1/96 inch.
-  const ratio = 96 / 25.4 / scale;
-  const round = 10 ** Math.max(0, Math.floor(Math.log10(ratio)) - 1);
-  g.save();
-  g.setLineDash([]);
-  g.globalAlpha = 0.9; g.fillStyle = ink.band; g.strokeStyle = ink.line; g.lineWidth = 1;
-  g.beginPath(); g.roundRect(x + 0.5, y + 0.5, bw - 1, bh - 1, 6); g.fill(); g.stroke();
-  g.globalAlpha = 1; g.fillStyle = ink.text; g.strokeStyle = ink.text;
-  g.font = `600 11px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'top';
-  g.fillText(`${L('축척', 'Scale')} 1:${(Math.round(ratio / round) * round).toLocaleString('en')}`, x + bw / 2, y + 5);
-  const [bx, by] = [x + 18, y + 20];
-  for (let i = 0; i < 4; i++) { if (i % 2 === 0) g.fillRect(bx + (px / 4) * i, by, px / 4, 6); }
-  g.strokeRect(bx, by, px, 6);
-  g.font = `10px ${ink.font}`;
-  for (const k of [0, 0.5, 1]) g.fillText(word(size * k), bx + px * k, y + 30);
-  g.restore();
-  return [x, y, bw, bh];
+/** A bar of a round length for a view of `k` pixels a unit: its pixels, and the numbers at its start, middle and end. */
+export function lengthBar(unit, k) {
+  const least = 90 / k;
+  const ten = 10 ** Math.floor(Math.log10(least));
+  const size = +(ten * [1, 2, 5, 10].find((f) => f * ten >= least * 0.999999)).toPrecision(6);
+  const [by, name] = unit === 'mm' && size >= 1000 ? [1000, 'm'] : [1, unit === 'none' ? '' : unit === 'um' ? 'µm' : unit];
+  const word = (v) => { const n = +(v / by).toPrecision(6); return Math.abs(n) >= 1e6 ? n.toExponential(0) : String(n); };
+  return { px: size * k, size, words: ['0', word(size / 2), `${word(size)}${name ? ` ${name}` : ''}`] };
 }
+const ratio = (n) => (n < 1 ? `${+(1 / n).toPrecision(6)} : 1` : `1 : ${+n.toPrecision(6)}`);
 
-/** The place of a dragged bar as a share of what is free, so that it stays in the picture when the window changes. */
-export function barAt(o, [, , bw, bh], w, h, x, y) {
-  const least = o.rulers ? RULER : 0;
-  const share = (v, room) => Math.min(1, Math.max(0, (v - least) / Math.max(1, room)));
-  return [share(x, w - bw - least), share(y, h - bh - least)];
+/** The scale over a drawing: that of its paper, and a bar that shows how long things are at this
+ *  zoom. The mouse moves it; its place is kept as a share of what is free, so that it stays in the
+ *  picture when the window changes. */
+export class ScaleBar {
+  constructor(view) {
+    this.view = view;
+    this.el = document.createElement('div');
+    this.el.className = 'scalebar';
+    this.el.hidden = true;
+    view.host.append(this.el);
+    this.wire();
+  }
+  /** What is free: from, and how much. */
+  room() { const { w, h, app } = this.view; const least = app.s.rulers ? RULER : 0; const most = app.s.scrollBars ? SCROLL : 0; return [least, Math.max(0, w - this.wide - least - most), Math.max(0, h - TALL - least - most)]; }
+  show() {
+    const { view, el } = this;
+    el.hidden = !view.app.s.scaleBar;
+    if (el.hidden) return;
+    const { px, words } = lengthBar(view.app.state.unit, view.at.k);
+    this.wide = Math.round(px) + 56;
+    const title = `${L('축척', 'Scale')} ${ratio(view.scene.paper?.scale ?? 1)}`;
+    const tip = L('끌어서 옮기기', 'Drag to move');
+    const key = [title, tip, this.wide, ...words].join('|');
+    if (key !== this.key) {
+      this.key = key;
+      el.title = tip;
+      el.style.width = `${this.wide}px`;
+      el.innerHTML = `<b>${title}</b><i></i><span>${words.map((t) => `<small>${t}</small>`).join('')}</span>`;
+    }
+    this.place();
+  }
+  place() {
+    const [least, across, down] = this.room();
+    const [u, v] = this.at ?? this.view.app.s.scaleAt ?? [0.015, 0.975];
+    this.el.style.transform = `translate(${Math.round(least + across * u)}px, ${Math.round(least + down * v)}px)`;
+  }
+  wire() {
+    const { el, view } = this;
+    let from = null;
+    const pass = (e) => { e.preventDefault(); view.canvas.dispatchEvent(new e.constructor(e.type, e)); };
+    el.addEventListener('pointerdown', (e) => {
+      // The other buttons and the wheel do here what they do beside the bar.
+      if (e.button) { pass(e); return; }
+      e.preventDefault();
+      const [a, b] = [el.getBoundingClientRect(), view.host.getBoundingClientRect()];
+      from = [e.clientX - a.left + b.left, e.clientY - a.top + b.top];
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('held');
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!from) return;
+      const [least, across, down] = this.room();
+      const share = (v, room) => Math.min(1, Math.max(0, (v - least) / Math.max(1, room)));
+      this.at = [share(e.clientX - from[0], across), share(e.clientY - from[1], down)];
+      this.place();
+    });
+    const end = (keep) => { if (!from) return; from = null; el.classList.remove('held'); const { at } = this; this.at = null; if (keep && at) view.app.keep({ scaleAt: at }); this.place(); };
+    el.addEventListener('pointerup', () => end(true));
+    el.addEventListener('pointercancel', () => end(false));
+    el.addEventListener('wheel', pass, { passive: false });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
 }
-export const inBar = (bar, x, y) => Boolean(bar) && x >= bar[0] && x <= bar[0] + bar[2] && y >= bar[1] && y <= bar[1] + bar[3];

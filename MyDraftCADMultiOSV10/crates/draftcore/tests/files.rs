@@ -1,4 +1,5 @@
 //! Drawings survive the way into a file and back.
+use draftcore::geom::P;
 use draftcore::model::*;
 use draftcore::session::Session;
 use draftcore::{dxf, paint};
@@ -118,4 +119,53 @@ fn pictures_in_words_are_read() {
     let count = |k: &str| d.entities.iter().filter(|e| e.shape.name() == k).count();
     assert_eq!((count("poly"), count("leader"), count("circle"), count("arc"), count("text")), (2, 1, 1, 1, 3));
     assert_eq!((d.unit.as_str(), lost["warp"].as_u64()), ("in", Some(1)));
+}
+
+#[test]
+fn outlines_leave_out_what_is_no_outline() {
+    let mut s = Session::default();
+    s.change(|d| { d.unit = "cm".into(); let mut l = Layer::new("centre"); l.line = "center".into(); d.layers.push(l); d.layers.push(Layer::new("frame")) });
+    s.script("rec;10,10;20,16;k;ci;15,13;2;k;text;text=A;0,0;k;dh;10,10;20,10;15,5;k").unwrap();
+    s.doc.current = "centre".into();
+    s.script("li;0,13;30,13;;k").unwrap();
+    s.doc.current = "frame".into();
+    s.script("rec;-50,-50;50,50;k").unwrap();
+    let o = draftcore::convert::outline(&s.doc, &[]).unwrap();
+    let b = o.bounds();
+    assert_eq!(o.entities.len(), 2, "the rectangle and the circle");
+    assert!(b.min.dist(P(0.0, 0.0)) < 1e-9 && b.max.dist(P(100.0, 60.0)) < 1e-6, "{b:?}");
+    // What was chosen counts, also on the frame.
+    let id = s.doc.entities.last().unwrap().id;
+    assert!((draftcore::convert::outline(&s.doc, &[id]).unwrap().bounds().max.0 - 1000.0).abs() < 1e-6);
+    assert!(draftcore::convert::outline(&Doc::default(), &[]).is_none());
+}
+
+#[test]
+fn views_of_a_model_keep_their_size_and_line_up() {
+    let part = |t: &str| { let mut s = Session::default(); s.script(t).unwrap(); dxf::write(&s.doc, &|_, _| String::new()) };
+    let views = [("front", "rec;0,0;900,300;k"), ("top", "rec;0,0;900,500;k;ci;300,250;50;k"), ("right", "rec;0,0;500,300;k"), ("iso", "rec;-400,-300;400,300;k")].map(|(n, t)| (n.to_string(), part(t)));
+    for first in [false, true] {
+        let (d, places) = draftcore::convert::sheet(&views, first).unwrap();
+        let at = |n: &str| places.iter().find(|p| p.0 == n).unwrap().1;
+        let (f, t, r, i) = (at("front"), at("top"), at("right"), at("iso"));
+        assert!((f.max.0 - f.min.0 - 900.0).abs() < 1e-6 && (t.min.0 - f.min.0).abs() < 1e-6 && (r.min.1 - f.min.1).abs() < 1e-6);
+        assert_eq!((t.min.1 > f.max.1, r.min.0 > f.max.0), (!first, !first));
+        assert!(i.min.0 > f.max.0 || i.max.0 < f.min.0);
+        // All of it stands inside the frame, above the title block.
+        let (p, b) = (&d.paper, d.bounds());
+        assert!(d.dims.scale == p.scale && p.scale == 10.0, "{}", p.scale);
+        let on = |q: P| (q - p.origin) * (1.0 / p.scale);
+        assert!(on(b.min).0 > 10.0 && on(b.min).1 > 42.0 && on(b.max).0 < 410.0 && on(b.max).1 < 287.0, "{:?} {:?}", on(b.min), on(b.max));
+        let c: Vec<_> = d.entities.iter().filter(|e| e.layer == "centre").map(|e| &e.shape).collect();
+        assert_eq!(c.len(), 2, "{c:?}");
+    }
+}
+
+#[test]
+fn the_old_name_of_dashed_lines_still_has_gaps() {
+    let mut s = Session::default();
+    s.change(|d| { let mut l = Layer::new("hidden"); l.line = "dashed".into(); d.layers.push(l); d.current = "hidden".into() });
+    s.script("li;0,0;30,0;;k").unwrap();
+    s.doc.tidy();
+    assert!(!dashes(&s.doc.layer("hidden").unwrap().line).is_empty());
 }

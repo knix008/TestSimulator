@@ -2,6 +2,7 @@
 pub mod api;
 pub mod calc;
 pub mod construct;
+pub mod convert;
 pub mod design;
 pub mod dxf;
 pub mod exchange;
@@ -10,7 +11,9 @@ pub mod hatch;
 pub mod machine;
 pub mod model;
 pub mod modify;
+pub mod more;
 pub mod paint;
+pub mod render;
 pub mod session;
 pub mod strokes;
 pub mod table;

@@ -33,3 +33,27 @@ pub unsafe extern "C" fn give(ptr: *mut u8) {
     let len = u32::from_le_bytes([*ptr, *ptr.add(1), *ptr.add(2), *ptr.add(3)]) as usize + 4;
     drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)));
 }
+
+thread_local! {
+    static SCENE: RefCell<Option<draftcore::render::Render>> = const { RefCell::new(None) };
+}
+
+/// The scene of a product picture (render.rs `read`). Answers nothing, or what is wrong.
+/// # Safety
+/// `ptr` and `len` are what `take` gave.
+#[no_mangle]
+pub unsafe extern "C" fn stage(ptr: *mut u8, len: usize) -> *mut u8 {
+    let question = Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len));
+    let (scene, wrong) = match draftcore::render::read(&question) {
+        Ok(r) => (Some(r), String::new()),
+        Err(e) => (None, e),
+    };
+    SCENE.with(|s| *s.borrow_mut() = scene);
+    hand_over(wrong.into_bytes())
+}
+
+/// One look at some rows of it: four 32-bit floats for each pixel.
+#[no_mangle]
+pub extern "C" fn look(from: usize, to: usize, round: u32) -> *mut u8 {
+    hand_over(SCENE.with(|s| s.borrow().as_ref().map_or_else(Vec::new, |r| r.rows(from, to, round).iter().flat_map(|v| v.to_le_bytes()).collect())))
+}

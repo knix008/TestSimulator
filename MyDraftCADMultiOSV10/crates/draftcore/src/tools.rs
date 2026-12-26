@@ -58,9 +58,9 @@ pub fn fits(want: Want, e: &Entity, p: P) -> bool {
     }
 }
 
-const NONE: Fail = ("그런 도형은 없습니다", "There is no such shape");
-const FLAT: Fail = ("직선·원·호에만 쓸 수 있습니다", "This works with lines, circles and arcs only");
-const EMPTY: Fail = ("먼저 고르세요", "Select something first");
+pub(crate) const NONE: Fail = ("그런 도형은 없습니다", "There is no such shape");
+pub(crate) const FLAT: Fail = ("직선·원·호에만 쓸 수 있습니다", "This works with lines, circles and arcs only");
+pub(crate) const EMPTY: Fail = ("먼저 고르세요", "Select something first");
 
 impl Work<'_> {
     fn raw<'b>(&'b self, o: &'b Json<String, Value>, k: &str) -> Option<&'b Value> {
@@ -72,24 +72,24 @@ impl Work<'_> {
         let v = match self.raw(o, k) { Some(Value::Number(n)) => n.as_f64().unwrap_or(usual), Some(Value::String(s)) => calc::value(s, self.vars).unwrap_or(usual), _ => usual };
         if matches!(kind, Some(Kind::Angle(_))) { v.to_radians() } else { v }
     }
-    fn n(&self, k: &str) -> f64 {
+    pub(crate) fn n(&self, k: &str) -> f64 {
         self.number_in(self.opts, k)
     }
-    fn count(&self, k: &str) -> usize {
+    pub(crate) fn count(&self, k: &str) -> usize {
         self.n(k).round().clamp(1.0, 10_000.0) as usize
     }
     fn yes_in(&self, o: &Json<String, Value>, k: &str) -> bool {
         let usual = self.tool.opts.iter().any(|o| o.k == k && matches!(o.kind, Kind::Check(true)));
         self.raw(o, k).and_then(Value::as_bool).unwrap_or(usual)
     }
-    fn yes(&self, k: &str) -> bool {
+    pub(crate) fn yes(&self, k: &str) -> bool {
         self.yes_in(self.opts, k)
     }
     fn word_in(&self, o: &Json<String, Value>, k: &str) -> String {
         let usual = self.tool.opts.iter().find(|o| o.k == k).map_or("", |o| match o.kind { Kind::Words(w) => w, Kind::Choice(c) => c[0].0, Kind::Pattern => "lines", _ => "" });
         self.raw(o, k).and_then(Value::as_str).unwrap_or(usual).to_string()
     }
-    fn word(&self, k: &str) -> String {
+    pub(crate) fn word(&self, k: &str) -> String {
         self.word_in(self.opts, k)
     }
     fn p(&self, i: usize) -> P {
@@ -98,42 +98,42 @@ impl Work<'_> {
     fn points(&self) -> Vec<P> {
         self.picks.iter().map(|p| p.p).collect()
     }
-    fn e(&self, i: usize) -> R<&Entity> {
+    pub(crate) fn e(&self, i: usize) -> R<&Entity> {
         self.picks[i].id.and_then(|id| self.doc.get(id)).ok_or(("객체를 고르세요", "Pick an entity"))
     }
     /// The curve that was picked, of a polyline only the segment.
-    fn c(&self, i: usize) -> R<Curve> {
+    pub(crate) fn c(&self, i: usize) -> R<Curve> {
         Ok(modify::piece(&self.e(i)?.shape, self.p(i)).ok_or(FLAT)?.1)
     }
     fn touch(&self, i: usize) -> R<Touch> {
         Touch::of(&self.c(i)?).ok_or(FLAT)
     }
-    fn straight(&self, i: usize) -> R<(P, P)> {
+    pub(crate) fn straight(&self, i: usize) -> R<(P, P)> {
         match self.c(i)? { Curve::Line(a, b) => Ok((a, b)), _ => Err(("직선을 고르세요", "Pick a straight line")) }
     }
-    fn round(&self, i: usize) -> R<(P, f64, f64, f64)> {
+    pub(crate) fn round(&self, i: usize) -> R<(P, f64, f64, f64)> {
         match self.c(i)? { Curve::Arc(c, r, s, w) => Ok((c, r, s, w)), _ => Err(("원이나 호를 고르세요", "Pick a circle or an arc")) }
     }
     fn nodes(&self, i: usize) -> R<(Vec<Node>, bool)> {
         match &self.e(i)?.shape { Shape::Poly { nodes, closed } => Ok((nodes.clone(), *closed)), _ => Err(("폴리라인을 고르세요", "Pick a polyline")) }
     }
-    fn chosen(&self) -> Vec<&Entity> {
+    pub(crate) fn chosen(&self) -> Vec<&Entity> {
         self.selection.iter().filter_map(|id| self.doc.get(*id)).filter(|e| self.doc.free(e)).collect()
     }
-    fn new(&self, shape: Shape) -> Entity {
+    pub(crate) fn new(&self, shape: Shape) -> Entity {
         Entity { id: 0, layer: self.doc.current.clone(), pen: self.doc.pen.clone(), shape }
     }
-    fn draw(&self, shapes: Vec<Shape>) -> R<Change> {
+    pub(crate) fn draw(&self, shapes: Vec<Shape>) -> R<Change> {
         let add: Vec<Entity> = shapes.into_iter().filter(Shape::sound).map(|s| self.new(s)).collect();
         if add.is_empty() { Err(NONE) } else { Ok(Change { add, ..Change::default() }) }
     }
     fn one(&self, s: Option<Shape>) -> R<Change> {
         self.draw(s.into_iter().collect())
     }
-    fn like(e: &Entity, shape: Shape) -> Entity {
+    pub(crate) fn like(e: &Entity, shape: Shape) -> Entity {
         Entity { id: 0, shape, ..e.clone() }
     }
-    fn with(e: &Entity, shape: Shape) -> Entity {
+    pub(crate) fn with(e: &Entity, shape: Shape) -> Entity {
         Entity { shape, ..e.clone() }
     }
     /// A line of the set length at an angle, begun, halved or ended at p.
@@ -142,7 +142,7 @@ impl Work<'_> {
         match self.word("from").as_str() { "middle" => line(p - d * 0.5, p + d * 0.5), "end" => line(p - d, p), _ => line(p, p + d) }
     }
     /// What the selection becomes: `at(i)` is the map of copy i.
-    fn copies(&self, n: usize, at: impl Fn(usize) -> Map) -> R<Change> {
+    pub(crate) fn copies(&self, n: usize, at: impl Fn(usize) -> Map) -> R<Change> {
         let from = self.chosen();
         if from.is_empty() { return Err(EMPTY) }
         let dress = |mut e: Entity| { if self.yes("pen") { e.pen = self.doc.pen.clone() } if self.yes("layer") { e.layer.clone_from(&self.doc.current) } e };
@@ -168,7 +168,7 @@ impl Work<'_> {
         if let Some(s) = c.joint { out.add.push(Self::like(a, s)) }
         Ok(out)
     }
-    fn boundary(&self) -> R<Vec<Vec<Shape>>> {
+    pub(crate) fn boundary(&self) -> R<Vec<Vec<Shape>>> {
         let mut loops: Vec<Vec<Shape>> = vec![];
         let mut loose = vec![];
         for e in self.chosen() {
@@ -181,7 +181,7 @@ impl Work<'_> {
         for (c, closed) in chains(loose, 1e-4) { if closed { loops.push(c.iter().map(from_curve).collect()) } }
         if loops.is_empty() { Err(("닫힌 테두리가 없습니다", "The boundary is not closed")) } else { Ok(loops) }
     }
-    fn say(&self, l: f64) -> String {
+    pub(crate) fn say(&self, l: f64) -> String {
         let s = DimStyle { trim_zeros: true, decimals: self.doc.dims.decimals.max(4), ..self.doc.dims.clone() };
         write_length(l, &s)
     }
@@ -461,7 +461,7 @@ impl Work<'_> {
             "info_area" => { let c: Vec<Curve> = (0..q.len()).map(|i| Curve::Line(q[i], q[(i + 1) % q.len()])).collect(); told(self.area(&c)) }
             "info_area_sel" => { let c: Vec<Curve> = self.boundary()?.into_iter().flatten().flat_map(|s| s.curves()).collect(); let mut sum = (0.0, 0.0); for l in self.boundary()? { let k: Vec<Curve> = l.iter().flat_map(Shape::curves).collect(); sum.0 += k.iter().map(Curve::swept).sum::<f64>().abs(); } sum.1 = c.iter().map(Curve::length).sum(); told(vec![("넓이", "Area", self.say(sum.0)), ("둘레", "Circumference", self.say(sum.1))]) }
             "info_list" => { let v = self.chosen(); if v.is_empty() { return Err(EMPTY) } let mut out = vec![]; for e in v.iter().take(50) { let b = e.shape.bounds(self.doc); out.push(("객체", "Entity", format!("#{} {} · {}", e.id, e.shape.name(), e.layer))); let l: f64 = e.shape.curves().iter().map(Curve::length).sum(); if l > 0.0 { out.push(("길이", "Length", self.say(l))) } for (i, g) in e.shape.grips().iter().take(12).enumerate() { let _ = i; out.push(("점", "Point", format!("{}, {}", self.say(g.0), self.say(g.1)))) } out.push(("범위", "Extent", format!("{} × {}", self.say(b.size().0), self.say(b.size().1)))) } told(out) }
-            _ => Err(("아직 없는 도구입니다", "This tool does not exist")),
+            _ => self.more(&q),
         }
     }
     fn area(&self, c: &[Curve]) -> Vec<(&'static str, &'static str, String)> {
@@ -470,14 +470,14 @@ impl Work<'_> {
     fn measure(&self, measure: Measure, at: P) -> R<Change> {
         self.draw(vec![Shape::Dim(Dim { measure, at, text: self.word("label") })])
     }
-    fn each(&self, f: impl Fn(&Entity) -> Option<Entity>) -> R<Change> {
+    pub(crate) fn each(&self, f: impl Fn(&Entity) -> Option<Entity>) -> R<Change> {
         let from = self.chosen();
         if from.is_empty() { return Err(EMPTY) }
         let set: Vec<Entity> = from.into_iter().filter_map(f).collect();
         if set.is_empty() { Err(("바꿀 것이 없습니다", "There is nothing to change")) } else { Ok(Change { set, ..Change::default() }) }
     }
     /// The first part keeps the number of the entity, so that it stays selected and in its place.
-    fn replace(e: &Entity, v: Vec<Shape>) -> Change {
+    pub(crate) fn replace(e: &Entity, v: Vec<Shape>) -> Change {
         let mut it = v.into_iter();
         match it.next() { Some(f) => Change { set: vec![Self::with(e, f)], add: it.map(|s| Self::like(e, s)).collect(), ..Change::default() }, None => Change { remove: vec![e.id], ..Change::default() } }
     }

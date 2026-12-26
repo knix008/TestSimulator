@@ -188,6 +188,7 @@ impl Model {
             }).collect::<Vec<_>>(),
             "bodies": now.iter().flat_map(|w| &w.bodies).map(|b| json!({ "name": b.name, "feature": b.feature, "shown": s.body_visible(&b.name) })).collect::<Vec<_>>(),
             "sketches": now.iter().flat_map(|w| &w.sketches).map(|k| json!({ "id": k.feature, "name": k.name, "shown": view::sketch_shown(s, k.feature), "free": k.report.dof, "profiles": k.profiles.len() })).collect::<Vec<_>>(),
+            "welds": s.doc.welds.iter().map(|w| json!({ "id": w.id, "name": w.label.clone().unwrap_or_else(|| format!("W{}", w.number)), "problem": s.weld_problem(w.id) })).collect::<Vec<_>>(),
             "params": s.doc.params.iter().map(|p| json!({ "name": p.name, "expr": p.expr, "unit": p.unit, "model": p.model, "comment": p.comment })).collect::<Vec<_>>(),
             "drawings": s.doc.drawings.iter().map(|d| json!(d.name)).collect::<Vec<_>>(),
             "selection": s.selection,
@@ -205,12 +206,15 @@ impl Model {
             json!([from, n.len() - from])
         };
         let mut bodies = vec![];
-        for b in w.bodies.iter().filter(|b| keep(b)) {
+        // Weld beads are to be seen, but no bodies of the model.
+        let beads = if s.doc.welds.is_empty() { vec![] } else { s.weld_beads() };
+        for (b, weld) in w.bodies.iter().filter(|b| keep(b)).map(|b| (b, None)).chain(beads.iter().map(|b| (b, s.weld_of_body(&b.name)))) {
             let m = b.mesh();
             let colour = s.doc.body_color(b).unwrap_or([0.69, 0.73, 0.78]);
-            let looks: Vec<Value> = s.doc.face_colors(b).into_iter().map(|(f, l)| json!([f, l.color])).collect();
+            let looks: Vec<Value> = s.doc.face_colors(b).into_iter().map(|(f, l)| json!([f, l.color, l.pbr])).collect();
             bodies.push(json!({
-                "name": b.name, "color": colour, "opacity": s.doc.model_body_opacity(b), "looks": looks,
+                "name": b.name, "weld": weld, "color": colour, "opacity": s.doc.model_body_opacity(b), "looks": looks,
+                "finish": s.doc.model_body_look(b).and_then(|l| l.pbr),
                 "at": put(&mut m.positions.iter().flat_map(|p| [p.x, p.y, p.z])),
                 "normal": put(&mut m.normals.iter().flat_map(|p| [p.x, p.y, p.z])),
                 "corner": put(&mut m.triangles.iter().flatten().map(|i| f64::from(*i))),

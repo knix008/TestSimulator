@@ -7,17 +7,18 @@ import { flagOf } from './flags.js';
 import { SIZES } from './panels.js';
 import { CARDS, SCENES } from './home.js';
 import { setup } from './ai/setup.js';
+import { links } from './ai/remote.js';
 
 const KEY = 'mydraftcad.settings';
 export const FIRST = {
   language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, tutorialDone: false, lessons: [], keepEvery: 2, recents: 8, notice: 3,
   theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
   homeTips: true, homeQuick: true, homeRecent: true, homeAi: true, homeExamples: true, homeMake: true, homeType: true, homeScene: true, homeBoard: null, cardClear: 25, scene: 'gears', sceneRate: 50, sceneClear: 0, sceneRandom: false, sceneAuto: false, sceneEvery: 30,
-  models: [], model: '', lowerNow: 'command',
+  models: [], model: '', link: false, lowerNow: 'command',
   snap: {}, tools: {}, words: {}, hot: {}, mine: [], shut: [], followTool: true, leftNow: 'tools',
   left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual,
-  leftNow3: 'tools', edges3: true, faces3: true, clear3: false, flat3: true, grid3: true, planes3: false, rules3: true, play3: true, helper3: false, tools3: {},
-  grid: true, rulers: true, widths: false, draft: false, paper: false, fullCross: false, snapWords: true, reach: 11, selectColour: '#e07b1f', wheelSpeed: 100, wheelTurn: false, wheelMoves: false, addClicks: false, askSnap: false, nudge: 1,
+  leftNow3: 'tools', edges3: true, faces3: true, clear3: false, flat3: true, grid3: true, planes3: false, rules3: true, play3: true, helper3: false, tools3: {}, render3: {},
+  grid: true, rulers: true, scaleBar: true, scaleAt: null, scrollBars: true, widths: false, draft: false, paper: false, fullCross: false, snapWords: true, reach: 11, selectColour: '#e07b1f', wheelSpeed: 100, wheelTurn: false, wheelMoves: false, addClicks: false, askSnap: false, nudge: 1,
 };
 export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
 export function load() {
@@ -70,13 +71,15 @@ const tabs = () => [
   ['view', 'eye', '도면 화면', 'Drawing area', [
     ['grid', 'grid', '격자 보이기', 'Show the grid', 'yes'],
     ['rulers', 'ruler', '눈금자 보이기', 'Show the rulers', 'yes'],
+    ['scaleBar', 'scalebar', '축척 막대 보이기', 'Show the scale bar', 'yes'],
+    ['scrollBars', 'pan', '스크롤바 보이기', 'Show the scroll bars', 'yes'],
     ['widths', 'lineweights', '선 굵기 보기', 'Show line widths', 'yes'],
     ['draft', 'draft', '빠른 표시', 'Draft display', 'yes'],
     ['paper', 'papersheet', '용지 보기', 'Show the paper', 'yes'],
     ['fullCross', 'tool:cross_line', '긴 십자선', 'Long cross hairs', 'yes'],
     ['wheelSpeed', 'zoomin', '휠 확대 빠르기', 'Speed of the wheel', 'number', [20, 400, 10, '%']],
     ['wheelTurn', 'swap', '휠 방향 뒤집기', 'Turn the wheel around', 'yes'],
-    ['wheelMoves', 'pan', '휠로 옮기기 (Ctrl 로 확대)', 'The wheel moves (Ctrl zooms)', 'yes'],
+    ['wheelMoves', 'height', '휠로 옮기기 (Ctrl 로 확대)', 'The wheel moves (Ctrl zooms)', 'yes'],
   ]],
   ['model', 'cube', '3D 화면', '3D view', [
     ['flat3', 'parallel3', '평행하게 보기 (원근 없음)', 'Parallel view, no perspective', 'yes'],
@@ -99,6 +102,7 @@ const tabs = () => [
     ['followTool', 'route', '쓰는 도구를 패널에서 보이기', 'Show the tool in use in the panel', 'yes'],
   ]],
   ['ai', 'ai', 'AI 모델', 'AI models', null],
+  ['link', 'commandline', 'Cursor와 Claude', 'Cursor and Claude', null],
 ];
 
 export async function settings(app, first = 'general') {
@@ -106,6 +110,8 @@ export async function settings(app, first = 'general') {
   const patch = structuredClone({ ...app.s });
   const all = tabs();
   const ai = setup(patch);
+  const link = links(patch);
+  await link.load().catch((e) => console.warn(e));
   const row = ([k, g, ko, en, kind, o]) => {
     const v = patch[k];
     const set = `data-set="${k}" aria-label="${esc(L(ko, en))}"`;
@@ -117,7 +123,7 @@ export async function settings(app, first = 'general') {
     return `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${c}</label>`;
   };
   const columns = (rows, heads) => { let n = 0; return `<div class="halves">${heads.map(([g, ko, en, many]) => `<section><h3>${icon(g)}<span>${L(ko, en)}</span></h3>${rows.slice(n, n += many).map(row).join('')}</section>`).join('')}</div>`; };
-  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${!rows ? ai.html() : heads ? columns(rows, heads) : rows.map(row).join('')}</div>`; };
+  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${tab === 'link' ? link.html() : !rows ? ai.html() : heads ? columns(rows, heads) : rows.map(row).join('')}</div>`; };
   const r = await dialog({
     id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 980, body: `<div class="settings" data-pane>${body()}</div>`,
     buttons: [['reset', 'reset', L('이 탭을 기본값으로', 'Restore this tab')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
@@ -125,7 +131,7 @@ export async function settings(app, first = 'general') {
       if (b !== 'reset') return true;
       // Only what the open tab shows goes back.
       if (tab === 'ai') ai.reset();
-      for (const [k] of all.find((t) => t[0] === tab)[4] ?? [['models'], ['model']]) patch[k] = structuredClone(FIRST[k]);
+      for (const [k] of all.find((t) => t[0] === tab)[4] ?? (tab === 'link' ? [['link']] : [['models'], ['model']])) patch[k] = structuredClone(FIRST[k]);
       box.edited = true;
       $('[data-pane]', box).innerHTML = body();
       return false;
@@ -142,6 +148,7 @@ export async function settings(app, first = 'general') {
       });
       pane.addEventListener('click', async (e) => {
         const b = e.target.closest('button');
+        if (b?.closest('.link-pane')) { if (await link.click(b) && pane.isConnected && tab === 'link') draw(); return; }
         if (b?.closest('.ai-pane')) { box.edited ||= !b.matches('.ai-test, .ai-more, [data-ai-at]'); if (await ai.click(b, () => { if (pane.isConnected && tab === 'ai') draw(); })) draw(); return; }
         const d = b?.dataset;
         if (d?.tab) { tab = d.tab; pane.innerHTML = body(); }

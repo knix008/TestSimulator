@@ -1,5 +1,6 @@
 // Beside the 3D view: the steps and what they made, the parameters, the parts; what is selected;
 // menus; and the commands the page answers itself, such as cuts and stripes, which only change the look.
+import { FINISHES, finishOf, pbrOf, render } from './render.js';
 import { L, lang } from '../i18n.js';
 import { icon } from '../icons.js';
 import { esc, $, button, showMenu, form, say, pickFile, base64 } from '../ui.js';
@@ -66,7 +67,8 @@ function tree(m) {
   const here = `<div class="here3" title="${L('여기까지 계산됩니다. 단계의 오른쪽 단추 메뉴에서 옮깁니다.', 'The model is worked out up to here. Moved from the menu of a step.')}"><i></i></div>`;
   const body = (b) => `<div class="item ${picked.has(b.name) ? 'on' : ''}" data-body3="${esc(b.name)}"><button type="button" data-act="body3-${esc(b.name)}" title="${esc(m.called(b.name))}">${icon('cube')}<span>${esc(m.called(b.name))}</span></button>${eye(b.name, b.shown)}</div>`;
   const sketch = (k) => `<div class="item" data-step3="${k.id}"><button type="button" data-act="change3-${k.id}" title="${esc(m.called(k.name))}">${icon('tool:3:sketch.create')}<span>${esc(m.called(k.name))}</span></button><small>${k.free ? L(`자유 ${k.free}`, `${k.free} free`) : ''}</small>${eye(k.name, k.shown)}</div>`;
-  return `<div class="panel-bar">${small('do3-sketch.create', 'tool:3:sketch.create', L('스케치 시작', 'Start a sketch'))}${small('roll3-end', 'next', L('끝까지 계산', 'Roll to the end'), { off: s.marker === null })}${small('do3-timeline.compute_all', 'sync', L('모두 다시 계산', 'Compute everything again'))}<i class="line"></i>${small('showall3', 'eye', L('모두 보이기', 'Show everything'))}${small('sheet3', 'papersheet', L('도면 만들기', 'Make a drawing sheet'), { off: !s.bodies.length })}</div><div class="scroll">${head('recent', L('만든 순서', 'Steps'), `<small>${s.features.length}</small>`)}${s.features.map((f, i) => (i === end ? here : '') + step(f, i)).join('') || nothing(L('아직 아무것도 없습니다. 위의 ‘스케치 시작’이나 기본 도형으로 시작하세요.', 'Nothing yet. Start a sketch above, or begin with a basic shape.'))}${end >= s.features.length && s.features.length ? here : ''}${head('cube', L('바디', 'Bodies'), `<small>${s.bodies.length}</small>`)}${s.bodies.map(body).join('') || nothing(L('바디가 없습니다.', 'No bodies.'))}${s.sketches.length ? head('draft', L('스케치', 'Sketches'), `<small>${s.sketches.length}</small>`) + s.sketches.map(sketch).join('') : ''}</div>`;
+  const weld = (w) => `<div class="item ${w.problem ? 'bad' : ''} ${m.picked.some((i) => i.type === 'weld' && i.id === w.id) ? 'on' : ''}" data-weld3="${w.id}"><button type="button" data-act="weld3-${w.id}" title="${esc(w.problem ? m.words(w.problem) : w.name)}">${icon('tool:3:weld.create')}<span>${esc(w.name)}</span></button>${small(`unweld3-${w.id}`, 'trash', L('지우기', 'Delete'))}</div>`;
+  return `<div class="panel-bar">${small('do3-sketch.create', 'tool:3:sketch.create', L('스케치 시작', 'Start a sketch'))}${small('roll3-end', 'next', L('끝까지 계산', 'Roll to the end'), { off: s.marker === null })}${small('do3-timeline.compute_all', 'sync', L('모두 다시 계산', 'Compute everything again'))}<i class="line"></i>${small('showall3', 'eye', L('모두 보이기', 'Show everything'))}${small('to2', 'to2', L('2D 도면으로 변환', 'Convert to a 2D drawing'), { off: !s.bodies.length })}</div><div class="scroll">${head('recent', L('만든 순서', 'Steps'), `<small>${s.features.length}</small>`)}${s.features.map((f, i) => (i === end ? here : '') + step(f, i)).join('') || nothing(L('아직 아무것도 없습니다. 위의 ‘스케치 시작’이나 기본 도형으로 시작하세요.', 'Nothing yet. Start a sketch above, or begin with a basic shape.'))}${end >= s.features.length && s.features.length ? here : ''}${head('cube', L('바디', 'Bodies'), `<small>${s.bodies.length}</small>`)}${s.bodies.map(body).join('') || nothing(L('바디가 없습니다.', 'No bodies.'))}${s.sketches.length ? head('draft', L('스케치', 'Sketches'), `<small>${s.sketches.length}</small>`) + s.sketches.map(sketch).join('') : ''}${s.welds?.length ? head('tool:3:weld.create', L('용접', 'Welds'), `<small>${s.welds.length}</small>`) + s.welds.map(weld).join('') : ''}</div>`;
 }
 function values(m) {
   const all = m.state.params;
@@ -120,7 +122,7 @@ function whole(m) {
   const f = m.facts;
   if (!f && s.bodies.length) measure(m);
   const box = f?.bodies.length && f.bodies.reduce(([a, b], x) => [a.map((v, i) => Math.min(v, x.bbox.min[i])), b.map((v, i) => Math.max(v, x.bbox.max[i]))], [[1e99, 1e99, 1e99], [-1e99, -1e99, -1e99]]);
-  return `${looks(m)}${head('ruler', L('모두 합쳐', 'All together'))}${f?.bodies.length ? `${fact('width', L('크기', 'Size'), sub(box[1], box[0]).map((v) => n(v, 2)).join(' × '))}${fact('cube', L('부피', 'Volume'), `${n(f.total.volume_mm3 ?? 0, 1)} mm³`)}${fact('area', L('겉넓이', 'Area'), `${n(f.total.area_mm2, 1)} mm²`)}${fact('weight', L('무게', 'Mass'), `${n(f.total.mass_g ?? 0, 2)} g`)}` : nothing(s.bodies.length ? L('재는 중…', 'Measuring…') : L('바디가 생기면 크기·부피·무게가 나옵니다.', 'Size, volume and mass appear once there is a body.'))}${head('number', L('내용', 'Contents'))}${fact('recent', L('단계', 'Steps'), String(s.features.length))}${fact('cube', L('바디', 'Bodies'), String(s.bodies.length))}${fact('draft', L('스케치', 'Sketches'), String(s.sketches.length))}${fact('formula', L('매개변수', 'Parameters'), String(s.params.length))}<div class="stack">${button('sheet3', 'papersheet', L('도면 만들기', 'Make a drawing sheet'), { off: !s.bodies.length })}${button('menu-export3', 'export', L('다른 형식으로 내보내기…', 'Export to another format…'), { off: !s.bodies.length })}</div>`;
+  return `${looks(m)}${head('ruler', L('모두 합쳐', 'All together'))}${f?.bodies.length ? `${fact('width', L('크기', 'Size'), sub(box[1], box[0]).map((v) => n(v, 2)).join(' × '))}${fact('cube', L('부피', 'Volume'), `${n(f.total.volume_mm3 ?? 0, 1)} mm³`)}${fact('area', L('겉넓이', 'Area'), `${n(f.total.area_mm2, 1)} mm²`)}${fact('weight', L('무게', 'Mass'), `${n(f.total.mass_g ?? 0, 2)} g`)}` : nothing(s.bodies.length ? L('재는 중…', 'Measuring…') : L('바디가 생기면 크기·부피·무게가 나옵니다.', 'Size, volume and mass appear once there is a body.'))}${head('number', L('내용', 'Contents'))}${fact('recent', L('단계', 'Steps'), String(s.features.length))}${fact('cube', L('바디', 'Bodies'), String(s.bodies.length))}${fact('draft', L('스케치', 'Sketches'), String(s.sketches.length))}${fact('formula', L('매개변수', 'Parameters'), String(s.params.length))}<div class="stack">${button('to2', 'to2', L('2D 도면으로 변환', 'Convert to 2D'), { off: !s.bodies.length })}${button('menu-export3', 'export', L('다른 형식으로 내보내기…', 'Export to another format…'), { off: !s.bodies.length })}</div>`;
 }
 /** Sizes and weights, asked once at a time: whoever asks meanwhile waits for the same answer. */
 function measure(m) { const d = m.now; return (d.measuring ??= weigh(m).finally(() => { d.measuring = null; })); }
@@ -172,7 +174,7 @@ function owned(m, i, o) {
   const f = m.feature(o.feature);
   const stuff = m.facts?.bodies.find((b) => b.name === i.body)?.material;
   const list = [...new Set([...(stuff ? [stuff] : []), ...(m.materials ?? [])])];
-  return `${i.body ? `${head('cube', L('바디', 'Body'))}${put('name', L('이름', 'Name'), `<input data-own3="name" value="${esc(m.called(i.body))}" spellcheck="false">`)}${put('colour', L('색', 'Colour'), `<input type="color" data-own3="color" value="${esc(o.look?.color ?? '#9aa7b8')}">`)}${put('wave', L('불투명도', 'Opacity'), `<input type="number" data-own3="opacity" min="0" max="100" data-by="10" data-unit="%" value="${Math.round((o.look?.opacity ?? 1) * 100)}">`)}${put('unit', L('재질', 'Material'), `<select data-own3="material">${list.map((x) => `<option value="${esc(x)}" ${x === stuff ? 'selected' : ''}>${esc(F.stuff(x))}</option>`).join('')}</select>`)}` : ''}${f && o.inputs.length ? `${head(stepIcon(m, f), esc(m.called(f.name)), small(`change3-${f.id}`, 'pen', L('단계 고치기', 'Change the step')))}${o.inputs.map((x) => put(/angle|taper|deg/i.test(`${x.label} ${x.unit}`) ? 'angle' : /radius|diameter/i.test(x.label) ? 'radius' : 'length', m.words(x.label), amount(`data-value3="${esc(x.param)}"`, x.expression, x.unit))).join('')}` : ''}`;
+  return `${i.body ? `${head('cube', L('바디', 'Body'))}${put('name', L('이름', 'Name'), `<input data-own3="name" value="${esc(m.called(i.body))}" spellcheck="false">`)}${put('colour', L('색', 'Colour'), `<input type="color" data-own3="color" value="${esc(o.look?.color ?? '#9aa7b8')}">`)}${put('wave', L('불투명도', 'Opacity'), `<input type="number" data-own3="opacity" min="0" max="100" data-by="10" data-unit="%" value="${Math.round((o.look?.opacity ?? 1) * 100)}">`)}${put('unit', L('재질', 'Material'), `<select data-own3="material">${list.map((x) => `<option value="${esc(x)}" ${x === stuff ? 'selected' : ''}>${esc(F.stuff(x))}</option>`).join('')}</select>`)}${put('finish3', L('마감', 'Finish'), `<select data-own3="finish" title="${L('렌더링에서 표면이 빛나는 모습', 'How the surface shines when it is rendered')}"><option value="">${L('재질대로', 'As the material')}</option>${FINISHES.map(([k, , ko, en]) => `<option value="${k}" ${finishOf(o.look?.pbr) === k ? 'selected' : ''}>${L(ko, en)}</option>`).join('')}</select>`)}` : ''}${f && o.inputs.length ? `${head(stepIcon(m, f), esc(m.called(f.name)), small(`change3-${f.id}`, 'pen', L('단계 고치기', 'Change the step')))}${o.inputs.map((x) => put(/angle|taper|deg/i.test(`${x.label} ${x.unit}`) ? 'angle' : /radius|diameter/i.test(x.label) ? 'radius' : 'length', m.words(x.label), amount(`data-value3="${esc(x.param)}"`, x.expression, x.unit))).join('')}` : ''}`;
 }
 /** A property of what was picked is changed. */
 async function change3(m, what, t) {
@@ -181,7 +183,12 @@ async function change3(m, what, t) {
   const bodies = [i.body];
   m.hold(what === 'name' ? t.value.trim() || undefined : undefined);
   if (what === 'name') { const v = t.value.trim(); if (v && v !== m.called(i.body)) await m.act('body.rename', { body: i.body, name: v }, true); else { m.held = null; right(m); } }
-  if (what === 'color' || what === 'opacity') await m.act('appearance.assign', { bodies, color: $('[data-own3=color]').value, opacity: Math.min(100, Math.max(0, Number($('[data-own3=opacity]').value))) / 100 }, true);
+  if (what === 'color' || what === 'opacity' || what === 'finish') {
+    // The engine keeps a finish for what is not see-through; a chosen finish makes it solid again.
+    const opacity = what === 'finish' && t.value ? 1 : Math.min(100, Math.max(0, Number($('[data-own3=opacity]').value))) / 100;
+    const pbr = opacity === 1 ? pbrOf($('[data-own3=finish]').value) : null;
+    await m.act('appearance.assign', { bodies, color: $('[data-own3=color]').value, opacity, ...(pbr ? { pbr } : {}) }, true);
+  }
   if (what === 'material') await m.act('material.assign', { bodies, material: t.value }, true);
   if (what === 'helper') await m.act('sketch.construction', { curves: [i.id], value: t.checked }, true);
   if (what === 'at0' || what === 'at1') { const to = [...i.uv]; to[Number(what[2])] = Number(t.value); if (to.every(Number.isFinite)) await m.act('sketch.move_point', { point: i.id, to }, true); }
@@ -246,7 +253,7 @@ export const OWN = {
   async 'inspect.colored_components'(m) { m.view.look.mixed = !m.view.look.mixed; m.view.show(m.now.scene); m.view.choose(m.picked); },
   async 'assembly.bom'(m) { await bom(m); },
   async 'file.save_mesh'(m) { await m.export('stl'); },
-  async 'drawing.create'(m) { await sheet(m); },
+  async 'drawing.create'(m) { await m.app.run('to2'); },
 };
 const cross3 = (c, r) => [0, 1, 2].map((k) => [c.map((v, i) => v - (i === k ? r : 0)), c.map((v, i) => v + (i === k ? r : 0))]);
 const ask = async (m, id, params) => { try { return (await m.engine.ask('run', { id, params })).result; } catch (e) { m.fail(e); return null; } };
@@ -301,18 +308,6 @@ async function written(m, kind) {
   await m.engine.ask('forget', { path });
   return data;
 }
-/** The three views as a drawing of the 2D part, to be finished there. */
-/** The paper of the drawing is the frame that came with it. */
-function onPaper(app) {
-  const [a, b] = drawing('bounds');
-  const [w, h] = [b[0] - a[0], b[1] - a[1]];
-  const size = Object.entries({ A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] }).find(([, [x, y]]) => Math.abs(x - w) < 2 && Math.abs(y - h) < 2);
-  if (size) app.do(() => drawing('set_doc', { paper: { ...drawing('doc').paper, name: size[0], width: size[1][0], height: size[1][1] } }));
-}
-export async function sheet(m) {
-  m.wait(L('도면을 그리는 중…', 'Drawing the sheet…'));
-  try { const data = await written(m, 'dxf'); if (data) { m.app.view = 'draw'; m.app.openFile(`${m.title()}.dxf`, base64(data)); onPaper(m.app); say(L('정면·평면·측면을 도면으로 열었습니다. 치수를 넣어 마무리하세요.', 'The views are open as a drawing. Finish it with dimensions.')); } } finally { m.wait(''); }
-}
 /** The print window gets the view as it is, and the sheet. */
 export async function print(m) {
   const { app, view } = m;
@@ -340,6 +335,8 @@ export async function run(m, a, rest) {
     case 'off3': { const f = m.feature(rest); await m.act('timeline.suppress', { feature: f.id, suppressed: !f.off }, true); return true; }
     case 'earlier3': case 'later3': { const i = s.features.findIndex((f) => f.id === Number(rest)); await m.act('timeline.reorder', { feature: Number(rest), position: i + (a === 'later3' ? 1 : -1) }, true); return true; }
     case 'drop3': await m.act('timeline.delete', { features: [Number(rest)] }, true); return true;
+    case 'weld3': { const b = m.now.scene.bodies.find((x) => x.weld === Number(rest)); m.picked = [{ type: 'weld', id: Number(rest), name: b?.name ?? m.state.welds.find((w) => w.id === Number(rest))?.name }]; m.view.choose(m.picked); m.right(); left(m); return true; }
+    case 'unweld3': m.picked = []; await m.act('weld.delete', { id: Number(rest) }, true); return true;
     case 'name3': { const f = m.feature(rest); const v = await form({ id: 'rename', icon: 'name', title: L('이름 바꾸기', 'Rename'), fields: [{ k: 'name', label: L('이름', 'Name'), value: f.name }] }); if (v?.name && v.name !== f.name) await m.act('timeline.rename', { feature: f.id, name: v.name }, true); return true; }
     case 'bodyname3': { const v = await form({ id: 'rename', icon: 'name', title: L('이름 바꾸기', 'Rename'), fields: [{ k: 'name', label: L('이름', 'Name'), value: rest }] }); if (v?.name && v.name !== rest) await m.act('body.rename', { body: rest, name: v.name }, true); return true; }
     case 'remove3': await remove(m); return true;
@@ -353,15 +350,17 @@ export async function run(m, a, rest) {
     case 'gap3': { const at = m.picked.map((i) => m.sel(i)); const r = at.every(Boolean) ? await ask(m, 'inspect.measure', { items: at }) : null; if (r) { if (r.from) m.view.notes('gap', [[r.from, r.to]], [0.9, 0.3, 0.2]); tell(m, L(`거리 ${n(r.distance_mm)} mm${r.angle_deg != null ? `, 각도 ${n(r.angle_deg, 2)}°` : ''}`, `Distance ${n(r.distance_mm)} mm${r.angle_deg != null ? `, angle ${n(r.angle_deg, 2)}°` : ''}`)); } return true; }
     case 'unsection3': m.section = null; cut(m); m.right(); return true;
     case 'unlook3': m.analysis = null; m.view.look.mode = 0; m.view.draw(); m.right(); return true;
-    case 'sheet3': await sheet(m); return true;
     case 'write3': await m.export(rest); return true;
     case 'insert3': { const f = await pickFile(KINDS.map((k) => `.${k}`).join(), 'base64'); if (!f) return true; await m.engine.ask('put', { path: f.name, data: f.data }); const mesh = /\.(stl|3mf|obj|ply|glb|gltf)$/i.test(f.name); await m.act(/\.sc$/i.test(f.name) ? 'component.insert_design' : mesh ? 'file.insert_mesh' : 'file.insert_step', { path: f.name }); return true; }
+    case 'render3': await render(m); return true;
     case 'picture3': { m.view.pass(false); m.view.canvas.toBlob((b) => m.app.save(m.app.file('png', m.title()), b, 'image/png')); return true; }
     default: return false;
   }
 }
 async function remove(m) {
   if (m.sketch !== null) { const ids = m.picked.filter((i) => ['curve', 'point'].includes(i.type)).map((i) => i.id); if (ids.length) await m.act('sketch.delete', { entities: ids }, true); return; }
+  const welds = m.picked.filter((i) => i.type === 'weld').map((i) => i.id);
+  if (welds.length) { for (const id of new Set(welds)) await m.act('weld.delete', { id }, true); return; }
   const faces = m.picked.filter((i) => i.type === 'face');
   const bodies = m.picked.filter((i) => i.type === 'body').map((i) => i.body);
   if (bodies.length) await m.act('solid.remove', { bodies }); else if (faces.length) await m.act('face.delete', { faces: faces.map((i) => i.point) });
@@ -389,7 +388,7 @@ export function menuOf(m, i, e) {
   const t = T(m);
   if (i) { const r = m.view.canvas.getBoundingClientRect(); const key = JSON.stringify([i.type, i.body, i.index, i.id, i.sketch, i.name]); if (!m.picked.some((x) => JSON.stringify([x.type, x.body, x.index, x.id, x.sketch, x.name]) === key)) { m.picked = [m.touched(i, [e.clientX - r.left, e.clientY - r.top])]; m.view.choose(m.picked); m.right(); m.prompt(); left(m); } }
   const only = m.sketch !== null;
-  if (!i) { showMenu(only ? [t('sketch.line'), t('sketch.rectangle.two_point'), t('sketch.circle.center'), t('sketch.arc.three_point'), t('sketch.dimension'), t('sketch.trim'), null, a('facing3', 'eye', '스케치 바로 보기', 'Look straight at the sketch', 'N'), a('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F'), t('sketch.finish')] : [t('sketch.create'), t('solid.extrude'), t('solid.box'), t('solid.cylinder'), null, a('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F'), a('turn3-home', 'viewhome', '입체로 보기', 'Isometric view', 'Home'), a('showall3', 'eye', '모두 보이기', 'Show everything there is'), null, a('sheet3', 'papersheet', '도면 만들기', 'Make a drawing sheet', '', { disabled: !m.state.bodies.length }), a('picture3', 'picturefile', '그림으로 저장…', 'Save as a picture…')], at); return; }
+  if (!i) { showMenu(only ? [t('sketch.line'), t('sketch.rectangle.two_point'), t('sketch.circle.center'), t('sketch.arc.three_point'), t('sketch.dimension'), t('sketch.trim'), null, a('facing3', 'eye', '스케치 바로 보기', 'Look straight at the sketch', 'N'), a('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F'), t('sketch.finish')] : [t('sketch.create'), t('solid.extrude'), t('solid.box'), t('solid.cylinder'), null, a('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F'), a('turn3-home', 'viewhome', '입체로 보기', 'Isometric view', 'Home'), a('showall3', 'eye', '모두 보이기', 'Show everything there is'), null, a('to2', 'to2', '2D 도면으로 변환', 'Convert to a 2D drawing', '', { disabled: !m.state.bodies.length }), a('render3', 'render3', '제품 렌더링…', 'Product rendering…', '', { disabled: !m.state.bodies.length }), a('picture3', 'picturefile', '그림으로 저장…', 'Save as a picture…')], at); return; }
   const step = i.body && m.state.bodies.find((b) => b.name === i.body)?.feature;
   const body = i.body ? [null, ...(step ? [a(`change3-${step}`, 'pen', '이것을 만든 단계 고치기…', 'Change the step that made it…')] : []), t('appearance.assign'), t('solid.move'), a(`eye3-${i.body}`, 'minus', '바디 숨기기', 'Hide the body'), a(`only3-${i.body}`, 'eye', '이 바디만 보이기', 'Show only this body')] : [];
   const lists = {
@@ -399,6 +398,7 @@ export function menuOf(m, i, e) {
     profile: () => [t('solid.extrude'), t('solid.revolve'), t('solid.sweep'), t('solid.loft'), null, a(`change3-${i.sketch}`, 'pen', '스케치 고치기', 'Change the sketch')],
     curve: () => (only ? [t('sketch.dimension'), t('sketch.constraint.horizontal_vertical'), t('sketch.constraint.parallel'), t('sketch.constraint.equal'), t('sketch.constraint.tangent'), null, t('sketch.construction'), t('sketch.offset'), t('sketch.mirror'), t('sketch.trim'), null, a('remove3', 'trash', '지우기', 'Delete', 'Del')] : [t('solid.sweep'), t('solid.rib'), t('surface.extrude'), null, a(`change3-${i.sketch}`, 'pen', '스케치 고치기', 'Change the sketch')]),
     point: () => [t('sketch.dimension'), t('sketch.constraint.coincident'), t('sketch.constraint.midpoint'), t('sketch.constraint.fix'), t('sketch.fillet'), t('sketch.chamfer.equal_distance'), null, a('remove3', 'trash', '지우기', 'Delete', 'Del')],
+    weld: () => [t('weld.create'), null, a('remove3', 'trash', '지우기', 'Delete', 'Del')],
     plane: () => [t('sketch.create'), t('construct.plane.offset'), t('construct.plane.at_angle'), t('solid.mirror'), t('solid.split_body')],
     axis: () => [t('solid.revolve'), t('solid.pattern.circular'), t('construct.plane.at_angle')],
   };
@@ -424,7 +424,7 @@ export function menuBeside(m, e) {
   const one = d('#tools [data-act^=do3-]')?.act.slice(4);
   if (one) { showMenu([T(m)(one), null, a('commands3', 'commandline', '명령 모두 보기…', 'All commands…'), a('keys', 'shortcuts', '단축키', 'Shortcuts')], at); return true; }
   if (e.target.closest('#left')) { showMenu([T(m)('sketch.create'), a('param3', 'formula', '매개변수 추가…', 'Add a parameter…'), T(m)('component.create'), a('showall3', 'eye', '모두 보이기', 'Show everything')], at); return true; }
-  if (e.target.closest('#right')) { showMenu([a('sheet3', 'papersheet', '도면 만들기', 'Make a drawing sheet', '', { disabled: !m.state?.bodies.length }), ...WRITES.slice(0, 3).map(([k, w]) => a(`write3-${k}`, 'export', `${w} 로 내보내기…`, `Export ${w}…`, '', { disabled: !m.state?.bodies.length }))].map((x, i) => ({ ...x, icon: ['papersheet', 'cadfile', 'print', 'colour'][i] })), at); return true; }
+  if (e.target.closest('#right')) { showMenu([a('to2', 'to2', '2D 도면으로 변환', 'Convert to a 2D drawing', '', { disabled: !m.state?.bodies.length }), ...WRITES.slice(0, 3).map(([k, w]) => a(`write3-${k}`, 'export', `${w} 로 내보내기…`, `Export ${w}…`, '', { disabled: !m.state?.bodies.length }))].map((x, i) => ({ ...x, icon: ['papersheet', 'cadfile', 'print', 'colour'][i] })), at); return true; }
   if (e.target.closest('#lower, #status, #bar, #title')) return false;
   return false;
 }

@@ -67,7 +67,7 @@ const checks = {
     await model('housing'); const { WRITES } = await import('/src/solid/model.js'); for (const [kind] of WRITES) { await solid.engine.ask('run', { id: 'file.export', params: { path: `x.${kind}` } }); must((await solid.engine.bytes('get', { path: `x.${kind}` })).length > 300, kind); }
   },
   'a drawing sheet is made of the model': async () => {
-    await blank(); await model('bracket'); await app.run('sheet3'); await until(() => app.view === 'draw', 'no drawing', 60000); must(shapes().length > 20 && !shapes().some((e) => e.shape.kind === 'text'), `${shapes().length} shapes`);
+    await blank(); await model('bracket'); const { toDrawing } = await import('/src/convert.js'); await toDrawing(app, { what: 'all', hidden: false, first: '1', sizes: false, frame: false }); await until(() => app.view === 'draw', 'no drawing', 60000); must(shapes().length > 20 && !shapes().some((e) => e.shape.kind === 'text'), `${shapes().length} shapes`);
     must(ask('doc').paper.name === 'A3', ask('doc').paper.name); const [a, b] = ask('bounds').map((p) => view.toScreen(p)); must(Math.max((b[0] - a[0]) / view.w, (a[1] - b[1]) / view.h) > 0.7, `the sheet fills ${b[0] - a[0]} of ${view.w}`);
     must(all('.doc-tab').length === ask('state').tabs.length + 1, 'tabs'); await app.run(`doc3-${solid.docs[0].id}`); must(app.view === 'model' && q('#view').hidden && !q('#view3').hidden, app.view); await app.run('turn-prev'); must(app.view === 'draw', 'Ctrl+Tab does not reach the drawing'); await blank();
   },

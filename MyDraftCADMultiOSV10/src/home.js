@@ -22,10 +22,10 @@ const TIPS = () => [
   ['formula', L('길이 칸과 명령줄에는 계산식을 쓸 수 있습니다. 예: 25.4*3/2', 'Lengths on the command line can be formulas: 25.4*3/2')],
   ['script', L('자주 하는 일은 명령을 적은 파일로 만들어 한 번에 실행하세요.', 'Keep what you do often in a file of commands and run it at once.')],
 ];
-/** Cards that can be left out: setting, icon, words. */
+/** Cards that can be left out, in the order of the page: setting, icon, words. */
 export const CARDS = [
-  ['homeAi', 'ai', 'AI로 설계', 'Design with AI'], ['homeRecent', 'recent', '최근 항목', 'Recent'], ['homeExamples', 'sample', '예제', 'Examples'], ['homeQuick', 'spot', '바로 가기', 'Shortcuts'],
-  ['homeType', 'commandline', '쳐서 그리기', 'Draw by typing'], ['homeMake', 'file', '새 도면', 'New drawing'], ['homeScene', 'wave', '움직이는 배경', 'Moving background'],
+  ['homeAi', 'ai', 'AI로 설계', 'Design with AI'], ['homeRecent', 'recent', '최근 항목', 'Recent'], ['homeMake', 'file', '새 도면', 'New drawing'], ['homeQuick', 'spot', '바로 가기', 'Shortcuts'],
+  ['homeType', 'commandline', '쳐서 그리기', 'Draw by typing'], ['homeExamples', 'sample', '예제', 'Examples'], ['homeScene', 'wave', '움직이는 배경', 'Moving background'],
 ];
 const KINDS = { moves: ['tool:3:motion.study', '움직이는 기구', 'Moving mechanisms'], solid: ['cube', '3D 부품', '3D parts'], machine: ['tool:gear', '기계', 'Machines'], building: ['home', '건축', 'Buildings'], electric: ['circuitry', '전기', 'Electric'], pattern: ['tool:star', '도형과 무늬', 'Patterns'], everyday: ['drawers', '생활', 'Everyday'] };
 /** How much an example asks for: 1 first steps, 2 usual work, 3 demanding. */
@@ -39,7 +39,7 @@ export const examplesOf = (app) => [
 
 const GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2v2h-2V2zM14 7v2h-2V7zM14 12v2h-2v-2zM9 7v2H7V7zM9 12v2H7v-2zM4 12v2H2v-2z"/></svg>';
 const MOVE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16M4 9.8h16M4 14.2h16M4 18.5h16"/></svg>';
-const card = (id, span, g, title, body, extra = '') => `<section class="card" data-card="${id}" data-span="${span}"><div class="inner"><h2><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button>${icon(g)}<span>${title}</span>${extra}</h2>${body}</div><span class="grip-size" data-size title="${L('끌어서 크기 바꾸기, 두 번 누르면 내용에 맞춤', 'Drag to resize, double-click to fit')}">${GRIP}</span></section>`;
+const card = (id, span, g, title, body, extra = '') => `<section class="card" data-card="${id}" data-span="${span}"><div class="inner"><h2><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기 (카드 어디서나 Ctrl+끌기)', 'Drag to move (or Ctrl and drag anywhere on the card)')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button>${icon(g)}<span>${title}</span>${extra}</h2>${body}</div><span class="grip-size" data-size title="${L('끌어서 크기 바꾸기, 두 번 누르면 내용에 맞춤', 'Drag to resize, double-click to fit')}">${GRIP}</span></section>`;
 const tile = (act, g, title, words, off = false) => `<button type="button" class="tile" data-act="${act}" title="${esc(`${title} · ${words}`)}" ${off ? 'disabled' : ''}>${icon(g)}<b>${esc(title)}</b><small>${esc(words)}</small></button>`;
 const day = (t) => new Date(t).toLocaleDateString(lang() === 'ko' ? 'ko-KR' : 'en-GB');
 const busy = (app) => app.drawn() || app.solid.docs.length > 0;
@@ -47,7 +47,7 @@ const busy = (app) => app.drawn() || app.solid.docs.length > 0;
 function quick(app) {
   const back = busy(app);
   return `<div class="tiles">${[
-    back ? tile('back_to_work', 'back', L('작업으로 돌아가기', 'Back to work'), app.drawn() ? app.title() : app.solid.title()) : tile('recover', 'back', L('이어서 하기', 'Go on with it'), app.lost ? app.lost.list.map((w) => app.title(w)).join(', ') : L('남은 작업이 없습니다', 'No unsaved work'), !app.lost),
+    back ? tile('back_to_work', 'back', L('작업으로 돌아가기', 'Back to work'), app.workView() === 'draw' ? app.title() : app.solid.title()) : tile('recover', 'back', L('이어서 하기', 'Go on with it'), app.lost ? app.lost.list.map((w) => app.title(w)).join(', ') : L('남은 작업이 없습니다', 'No unsaved work'), !app.lost),
     tile('open', 'open', L('파일 열기', 'Open a file'), 'dxf, dwg, step, stl'),
     tile('new', 'file', L('빈 도면', 'Empty drawing'), 'Ctrl+N'),
     tile('new3', 'cube', L('빈 3D 모델', 'Empty 3D model'), 'Ctrl+Shift+N'),
@@ -118,7 +118,7 @@ export function draw(app) {
   app.kindShown ??= '';
   app.tip ??= Math.floor(Math.random() * TIPS().length);
   const [tg, tip] = TIPS()[app.tip % TIPS().length];
-  const hero = `<section class="card hero" data-card="hero" data-span="3"><div class="inner"><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button><img src="./assets/icon.svg" alt=""><div class="who"><h1>MyDraftCAD <small>v${app.version}</small></h1><p>${L('정확한 2D 도면부터 움직이는 3D 기구까지.', 'From exact drawings to mechanisms that move.')}</p></div><div class="row">${button('new', 'file', L('새 도면', 'New drawing'), { cls: 'primary' })}${button('tutorial', 'learn', L('튜토리얼 시작', 'Start the tutorial'))}${button('guide', 'guide', L('사용 설명서', 'User’s guide'))}${button('lessons', 'lesson', L('튜토리얼 문서', 'Tutorial document'))}</div></div></section>`;
+  const hero = `<section class="card hero" data-card="hero" data-span="3"><div class="inner"><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기 (카드 어디서나 Ctrl+끌기)', 'Drag to move (or Ctrl and drag anywhere on the card)')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button><img src="./assets/icon.svg" alt=""><div class="who"><h1>MyDraftCAD <small>v${app.version}</small></h1><p>${L('정확한 2D 도면부터 움직이는 3D 기구까지.', 'From exact drawings to mechanisms that move.')}</p></div><div class="row">${button('new', 'file', L('새 도면', 'New drawing'), { cls: 'primary' })}${button('tutorial', 'learn', L('튜토리얼 시작', 'Start the tutorial'))}${button('guide', 'guide', L('사용 설명서', 'User’s guide'))}${button('lessons', 'lesson', L('튜토리얼 문서', 'Tutorial document'))}</div></div></section>`;
   const parts = {
     homeQuick: () => card('quick', 2, 'spot', L('바로 가기', 'Shortcuts'), quick(app)),
     homeRecent: () => card('recent', 1, 'recent', L('최근 항목', 'Recent'), '<div class="lately" data-lately></div>'),
@@ -205,7 +205,7 @@ export function wire(app) {
 
 /** The commands of this page. */
 export const COMMANDS = {
-  back_to_work(app) { if (app.solid.now && !app.drawn()) app.solid.go(app.solid.now.id); else app.show('draw'); },
+  back_to_work(app) { app.show(app.workView()); },
   recent(app, i) { const f = app.recents[i]; if (desk.desktop) desk.openPath(app, f.path); else if (f.data) app.openFile(f.name, f.data); else app.openText(f.name, f.text); },
   async unrecent(app, i) { const f = app.recents[i]; await (desk.desktop ? desk.invoke('remember_file', { path: f.path, keep: false }) : keepsake.unremember(f.name)); recent(app); },
   async folder(app, i) { const p = await desk.pick(app.folders[i]).catch((e) => app.fail(e)); if (p) desk.openPath(app, p); },

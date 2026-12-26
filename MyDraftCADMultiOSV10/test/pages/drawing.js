@@ -9,9 +9,9 @@ const checks = {
   },
   'the pointer snaps to centres ends and crossings': async () => {
     await blank(); enter('cc; radius=20; 40,30', 'k', 'li; 0,30; 90,30', '', 'k'); app.start('line');
-    hover([40.6, 30.5]); await wait(40); must(view.mouse.why === 'center' && close(view.mouse.at[0], 40) && close(view.mouse.at[1], 30), `${view.mouse.why} ${view.mouse.at}`);
-    hover([89.5, 30.6]); await wait(40); must(view.mouse.why === 'end' && close(view.mouse.at[0], 90), view.mouse.why);
-    hover([60.6, 30.4]); await wait(40); must(view.mouse.why === 'cross' && close(view.mouse.at[0], 60), view.mouse.why);
+    hover([40.6, 30.5]); await until(() => view.mouse.why === 'center' && close(view.mouse.at[0], 40) && close(view.mouse.at[1], 30), 'no snap to the center', 4000);
+    hover([89.5, 30.6]); await until(() => view.mouse.why === 'end' && close(view.mouse.at[0], 90), 'no snap to the end', 4000);
+    hover([60.6, 30.4]); await until(() => view.mouse.why === 'cross' && close(view.mouse.at[0], 60), 'no snap to the cross', 4000);
     click([40.6, 30.5]); click([40.4, 60.2]); press('[data-act=stop]'); must(close(shapes().at(-1).shape.a[0], 40) && close(shapes().at(-1).shape.a[1], 30), `not from the centre: ${JSON.stringify(shapes().map((e) => e.shape))}`); app.start('');
   },
   'coordinates angles and formulas are typed': async () => {

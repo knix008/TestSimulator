@@ -16,13 +16,13 @@ The program opens with a page of cards.
 |---|---|
 | Design with AI | Say what you want and get a drawing or a 3D model |
 | Recent | Files opened lately. The desktop program opens them where they are, the web version opens the copy the browser kept |
-| Examples | 45: 25 drawings and 20 3D models, ten of which move. Choose by kind and level; those that move show it under the mouse |
+| New drawing | 12 sheets with paper, scale, layers and title block ready |
 | Shortcuts | Continue the last work, open a file, command words, settings, keys, themes |
 | Draw by typing | A click runs the command: a good way to learn the command line |
-| New drawing | 12 sheets with paper, scale, layers and title block ready |
+| Examples | 45: 25 drawings and 20 3D models, ten of which move. Choose by kind and level; those that move show it under the mouse |
 | Moving background | 12 backgrounds, their speed, transparency and change |
 
-Drag the four lines at the top left of a card to move it, the dots at its lower right to resize it. **Tidy** restores the first arrangement. **Start page settings** decides which cards are shown.
+Drag the four lines at the top left of a card, or hold `Ctrl` and drag anywhere on the card, to move it. Drag the dots at its lower right to resize it. **Tidy** restores the first arrangement. **Start page settings** decides which cards are shown.
 
 ![Start page settings](images/en/startsettings.webp)
 
@@ -31,7 +31,8 @@ Drag the four lines at the top left of a card to move it, the dots at its lower 
 ![The drawing window](images/en/window.webp)
 
 - **Title row**: menus, the name of the drawing, three blue buttons that show and hide the panels.
-- **Toolbar**: from new drawing to print, undo, zoom, grid and rulers, the current layer, colour, width and line type, the AI button and the AI in use.
+- **Home**: the button in the title row goes to the start page; press it again to return to the drawing or model you were in.
+- **Toolbar**: from new drawing to print, undo, zoom, grid, rulers and scale bar, the current layer, colour, width and line type, the AI button and the AI in use.
 - **Left panel**: tools, layers, blocks, parts. The **Tools** tab holds 121 tools in ten sets. Point at a button to read its name and command word, press the title of a set to fold it, or type a name or a command word into **Find a tool**.
 - **Right panel**: properties. While a tool is in use it shows the settings of the tool with **Apply** and **End**; with a selection it shows the properties of the selection, otherwise those of the drawing.
 - **Lower panel**: the tabs **Command** and **AI**. The first holds the command line and its messages. The faint words on the command line say what the tool waits for.
@@ -68,11 +69,16 @@ Every drawing has a tab. `Ctrl+Tab` goes to the next one. Closing a tab with uns
 
 - **Zoom**: the wheel, around the pointer.
 - **Move**: drag with the middle button. `Shift` with the wheel moves sideways.
+- **Scroll bars**: drag the bars under and beside the drawing, or press the arrows at their ends. The length of a bar is how much of the drawing you see. Switch them off in `Settings → Drawing area`.
 - **Show everything**: `F`, or double-click the middle button.
 - **Zoom to a window** and **Previous view**: in the toolbar.
 - **Keep this view**: in the View menu. The right panel lists the kept views.
 
 On a touch screen two fingers move and zoom.
+
+### The scale bar
+
+Over the drawing stand the scale of the paper and a bar that shows real lengths. The bar follows the zoom. Drag it with the mouse to move it; it stays where you put it. The **Scale bar** button in the toolbar shows and hides it. It is only on the screen and is not printed.
 
 ### Snapping
 
@@ -203,6 +209,13 @@ Move, Rotate, Scale and Mirror have **Keep the original** and **Copies**, so the
 - **Stretch**: moves only the ends inside the window; lines that cross it are stretched.
 - **Explode**: turns blocks, polylines, dimensions and hatches into single lines.
 
+- **Trim or extend many**: pick the limit once, then one line after another, and press `Enter`.
+- **Break between two points**: pick a line, then where the gap begins and ends.
+- **Join into one**: lines in one row, or arcs of one circle, become one. **Largest gap** tells how far apart they may be.
+- **Delete what is there twice**: keeps one of equal entities and unites lines that lie over each other. With nothing selected it cleans the whole drawing.
+- **At equal distances**: points, ticks or cuts along a line, always the same length apart.
+- **Array along a path**: sets the selection along a line or curve.
+
 ## 5. Text, hatches, dimensions
 
 ### Text
@@ -230,6 +243,22 @@ Their look is set in `Edit → Drawing settings` for all dimensions of the drawi
 ![Look of the dimensions](images/en/dimsettings.webp)
 
 Set the **overall scale** to the scale of the sheet: with 50 on a sheet at 1:50 the text is 2.5 mm high on paper. Lengths can be shown as decimal, engineering, architectural (feet and inches) or fractions; angles as degrees, degrees with minutes and seconds, radians or gradians.
+
+**Dimensions at once** finds the ends and centres of what is selected and dimensions them all. Click above or below for widths, beside for heights.
+
+### Symbols and tables
+
+| Tool | How to use it |
+|---|---|
+| Geometric tolerance | Set kind, value and datums, then click where it goes. Write datums like `A,B` |
+| Datum | Click the point on the surface, then where the letter goes |
+| Surface roughness | Click a point on the surface. On a slanted one use **Rotation** |
+| Welding symbol | Click where to weld, then the bend. Set kind, side and size |
+| Part number | Click what it points at, then where the number goes |
+| Section mark | Click both ends of the cut, then the side to look to |
+| Table | Click the upper left corner. Write contents like `Name \| Number / Bolt \| 4`: `\|` parts cells, a `/` with spaces around it parts rows |
+
+Symbols follow the text size of the dimensions in the drawing settings. They are made of lines and texts, so their values do not follow later changes.
 
 ## 6. Layers, blocks, parts
 
@@ -347,7 +376,7 @@ Holes, fillets, chamfers, shells, patterns and mirrors change bodies that exist.
 ![Changing a step](images/en/solidchange.webp)
 
 - Click a step in the **Model** tab: the values it was made with return to the right panel. A right click renames it, leaves it out, or works the model out only up to it.
-- Select a body to change its name, colour, opacity and material, and the dimensions of the step that made it.
+- Select a body to change its name, colour, opacity, material and finish, and the dimensions of the step that made it.
 
 ![Properties of a body](images/en/solidbody.webp)
 
@@ -365,6 +394,8 @@ Holes, fillets, chamfers, shells, patterns and mirrors change bodies that exist.
 
 Models that move have a play bar at the bottom. `P` plays and pauses, dragging the bar shows any moment, and the speed can be chosen. Gears, racks, cams and screws can be linked too.
 
+A **Weld** draws a bead where the two faces you pick meet, and lists it under **Welds** in the Model tab, where it is selected or deleted. Beads are no bodies: they do not count in the volume and are not in exported files.
+
 An **exploded view** takes the parts asunder and puts them together again. A **Motion Trace** draws the way of a point.
 
 ![Exploded view](images/en/solidexplode.webp)
@@ -377,11 +408,38 @@ Measure distances and angles, find the centre of mass, places where parts collid
 
 ![Zebra stripes](images/en/solidzebra.webp)
 
+### Product rendering
+
+![Product rendering](images/en/render.webp)
+
+**Product rendering** in the toolbar, or `File → Product rendering…`, works out how light bounces off the model and passes through glass, and makes a picture like a photograph. It grows clearer while you look at it.
+
+- **Turning it**: drag on the picture to turn, hold `Shift` and drag to move, use the wheel to come nearer. The view of the model itself stays as it is.
+- **Light**: choose a studio, outdoors in the sun or a room with soft light, then the direction, height and strength of the lamp.
+- **Backdrop and floor**: choose the upper and lower colour. **Transparent backdrop** leaves only the model and its shadow, ready to be laid over another document. **Mirrored in the floor** makes a polished floor.
+- **Picture**: sizes go up to 3840 × 2160; better quality takes longer and leaves fewer specks. **Blur off the focus** softens what is in front of and behind the focus in a perspective view.
+- **Save the picture…** saves what has been worked out so far as PNG.
+
+How a surface shines is set for each body. Select a body and choose its **Finish** in the right panel: glossy or matte plastic, rubber, polished or brushed metal, or cast metal. With **As the material**, steel and aluminium look like metal and resins like plastic. A lower **Opacity** makes glass. The finish is saved with the model.
+
+### From drawing to model
+
+Open a drawing and press **Convert to a 3D model** in the toolbar or in the `File` menu. With something selected, only that is converted.
+
+| How | What you get |
+|---|---|
+| Give it thickness | Closed outlines rise to the height you set. Outlines inside become holes |
+| Raise the lines as walls | Lines become walls of a thickness. Good for floor plans; lines need not be closed |
+| Turn it | Turns the drawing about its left edge. For drawings of the right half of a shaft |
+| Sketch only | Takes over the lines, for you to extrude |
+
+Frame, dimensions, text and centre lines are left out. Several views are not combined into one solid, so select a single view first.
+
 ### From model to drawing
 
 ![A drawing of a model](images/en/solidsheet.webp)
 
-**Make a drawing sheet** in the right panel puts front, top, side and pictorial views into a new two-dimensional drawing. Add dimensions and texts with the 2D tools. When the model changes later, make the drawing again.
+**Convert to a 2D drawing** in the toolbar draws front, top, side and pictorial views at their real size in a new two-dimensional drawing. Choose the views, first or third angle, hidden lines, overall dimensions and a frame; the scale of the paper is set to fit. When the model changes later, make the drawing again.
 
 ### More commands
 
@@ -446,6 +504,20 @@ It works the same way in a 3D model. For something that moves, say what moves an
 - The AI cannot open or save files.
 - Small models often get complicated 3D designs wrong. Ask for one part at a time, or choose a larger model.
 
+### Drawing from Cursor and Claude
+
+AI programs such as Cursor, Claude Desktop and Claude Code can draw in the MyDraftCAD window you have open. This works in the desktop program only.
+
+![Connecting Cursor and Claude](images/en/linksettings.webp)
+
+1. In `Settings → Cursor and Claude` press **Register** beside the program you use. For Claude Code press **Copy the command** and paste it into a terminal.
+2. Switch on **Let Cursor and Claude draw here** and press **Save**.
+3. Start that program again and ask, for example: “Draw a flange of 100 mm in MyDraftCAD.”
+
+A connected AI looks at what is open, draws, changes, takes back, and converts between 2D and 3D. The commands of one call are all carried out or none, and `Ctrl+Z` takes them back. It cannot open files, and it saves only to a file you have saved before.
+
+They connect only on this computer, and only while the switch is on and MyDraftCAD is open. What is in your drawing may be sent to the service that the AI program uses. Registering adds one entry to the settings file of that program; the file as it was stays beside it as `.bak`.
+
 ## 11. Files
 
 | Format | Opens | Saves |
@@ -499,9 +571,10 @@ mdc tools
 | General | Language, recovery copies, notices, recent files, the offer of the tutorial |
 | Start page | What to show at the start, the cards, the moving background |
 | Appearance | Theme, font, text size, status bar, panel widths |
-| Drawing area | Grid, rulers, line widths, long cross hairs, the wheel |
+| Drawing area | Grid, rulers, scale bar, scroll bars, line widths, long cross hairs, the wheel |
 | Selecting, snapping | How near the pointer must be, the colour of the selection, steps of the arrow keys |
 | AI models | The AI to use: service, address, key, model |
+| Cursor and Claude | Letting other AI programs draw here, registering |
 
 On a dark theme black lines are shown white and dark colours are lifted. The colours in the file stay as they are, and so do prints.
 
@@ -553,11 +626,20 @@ With the words for the command line. Where there are several, any of them will d
 | Line at an angle | `la`, `lineangle` | Angle `angle`, Length `length`, Placed by `from` |
 | Horizontal line | `hor`, `horizontal` | Length `length`, Placed by `from` |
 | Vertical line | `ver`, `vertical` | Length `length`, Placed by `from` |
+| Line from its middle | `linemid` |  |
+| Construction line, both ways | `xl`, `xline` |  |
+| Construction line, one way | `ray` |  |
+| Double line (wall) | `ml`, `wall` | Thickness `width`, Drawn along `from`, Closed `closed`, Closed ends `ends` |
 | Rectangle | `rec`, `rect`, `rectangle` | Rotation `angle`, Corners `corner`, Corner size `size` |
 | Rectangle by size | `rectsize` | Width `width`, Height `height`, Rotation `angle`, Placed by its middle `middle` |
+| Rectangle (centre, corner) | `rectcenter` | Rotation `angle`, Corners `corner`, Corner size `size` |
+| Rectangle (3 points) | `rect3` |  |
+| Slot | `slot` | Width `width` |
+| Curved slot | `slotarc` | Width `width` |
 | Parallel through a point | `pp`, `ptp` | Number `count` |
 | Parallel | `o`, `pa`, `offset`, `parallel` | Distance `distance`, Number `count` |
 | Bisector | `bi`, `bisect` | Length `length`, Number `count` |
+| Centre line of two lines | `centerline` | Overhang `over` |
 | Tangent from a point | `tanpc`, `tangentpc` |  |
 | Tangent of two circles | `tancc`, `tangentcc` |  |
 | Tangent at a right angle | `tanortho` | Length `length` |
@@ -570,6 +652,8 @@ With the words for the command line. Where there are several, any of them will d
 | Star | `star` | Points `sides`, Inner ratio `ratio` |
 | Freehand line | `fhl`, `free` |  |
 | Centre mark | `cl`, `cross` | Overhang `over` |
+| Break line | `breakline` | Size `size` |
+| Revision cloud | `cloud`, `revcloud` | Size of the arcs `size` |
 
 ### Circles
 
@@ -586,6 +670,9 @@ With the words for the command line. Where there are several, any of them will d
 | Touching two, with a radius | `ctr`, `ttr` | Radius `radius` |
 | Touching three | `ct3`, `tan3` |  |
 | Circle inside a polygon | `ic` |  |
+| Isometric circle | `isocircle` | Radius `radius`, On the face `face` |
+| Donut | `donut` | Inner diameter `inner`, Outer diameter `outer` |
+| Sector or segment | `sector`, `pie` | Shape `shape`, Clockwise `reverse` |
 
 ### Curves
 
@@ -603,6 +690,9 @@ With the words for the command line. Where there are several, any of them will d
 | Spline through points | `stp`, `spline2` | Closed `closed` |
 | Ellipse arc | `ea` | Clockwise `reverse` |
 | Plot of a function | `plot` | x(t) `x`, y(t) `y`, t from `first`, t to `last`, Steps `steps`, As `as` |
+| Parabola | `parabola` |  |
+| Hyperbola | `hyperbola` |  |
+| Spiral | `spiral` | Turns `turns`, Inner radius `inner`, Clockwise `reverse` |
 | Gear | `gear` | Module `module`, Teeth `teeth`, Pressure angle `pressure`, Rotation `angle`, Pitch circle `pitch` |
 
 ### Ellipses
@@ -627,14 +717,24 @@ With the words for the command line. Where there are several, any of them will d
 | Join two segments | `pst` |  |
 | Parallel polylines | `ppa` | Distance `distance`, Number `count` |
 | Polyline from pieces | `pj`, `join` | Largest gap `reach` |
+| Polyline around a place | `bo2`, `boundary` | Holes as well `holes` |
+| Round all corners | `pfi` | Radius `radius` |
+| Bevel all corners | `pch` | Length 1 `a`, Length 2 `b` |
+| Close or open | `pcl` |  |
+| Fewer nodes | `psi`, `simplify` | May differ by `reach` |
+| Into a smooth curve | `psm` |  |
 
 ### Text, hatch
 
 | Tool | Words | Settings |
 |---|---|---|
 | Point | `po`, `point` |  |
+| Grid of points | `pog` | Columns `cols`, Rows `rows` |
 | Text | `txt`, `text` | Text `text`, Height `height`, Rotation `angle`, Aligned `along`, Vertical `up`, Letter width `stretch`, Font `font` |
 | Text block | `mtxt`, `mtext` | Text `text`, Height `height`, Line width `width`, Rotation `angle`, Aligned `along`, Vertical `up`, Line spacing `spacing`, Font `font` |
+| Text along a circle | `textarc` | Text `text`, Height `height`, On the inside `inside`, Turned around (lower side) `turned` |
+| Table | `tb`, `table` | Columns `cols`, Rows `rows`, Width of a cell `width`, Height of a cell `height`, Contents (cell | cell / next row) `cells`, Height of the text `text`, Aligned `along` |
+| Find and replace text | `find`, `replace` | Find `find`, Replace by `with` |
 | Hatch (inside point) | `ha`, `hatch` | Pattern `pattern`, Scale `scale`, Rotation `angle` |
 | Hatch (selected boundary) | `hs` | Pattern `pattern`, Scale `scale`, Rotation `angle` |
 | Picture | `image` | Width `width`, Rotation `angle` |
@@ -655,7 +755,16 @@ With the words for the command line. Where there are several, any of them will d
 | Ordinate dimension | `dor` | Origin X `ox`, Origin Y `oy`, Text (<> = measured) `label` |
 | Baseline dimensions | `dbl` | Distance `distance` |
 | Continued dimensions | `dco` |  |
+| Dimensions at once | `qdim` | As `as`, The whole as well `whole` |
+| Jogged radius | `djo` | Text (<> = measured) `label` |
+| Bevel dimension | `dimchamfer` |  |
 | Leader | `ld`, `leader` | Text `text` |
+| Part number | `balloon` | Number `text`, Radius `radius` |
+| Geometric tolerance | `tol`, `tolerance` | Kind `kind`, Tolerance `value`, Diameter (⌀) `round`, Datums (A,B) `datums` |
+| Datum | `datum` | Name `text` |
+| Surface roughness | `rough`, `roughness` | Value `text`, Made by `kind`, Rotation `angle` |
+| Welding symbol | `weld` | Kind `kind`, Side `side`, Size `size`, Length `length`, All around `round` |
+| Section mark | `secmark` | Name `text` |
 
 ### Modify
 
@@ -665,21 +774,28 @@ With the words for the command line. Where there are several, any of them will d
 | Rotate | `ro`, `rotate` | Angle `angle`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
 | Rotate by pointing | `rp` | Keep the original `keep`, Use the current pen `pen`, To the current layer `layer` |
 | Scale | `sz`, `scale` | Factor X `x`, Factor Y `y`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
+| Scale by pointing | `sr` | Keep the original `keep`, Use the current pen `pen`, To the current layer `layer` |
 | Mirror | `mi`, `mirror` | Keep the original `keep`, Use the current pen `pen`, To the current layer `layer` |
 | Move and rotate | `mr` | Angle `angle`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
 | Rotate about two centres | `r2` | Angle `angle`, Spin `spin`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
 | Rectangular array | `arr`, `array` | Columns `cols`, Rows `rows`, Distance X `dx`, Distance Y `dy`, Rotation `angle` |
 | Polar array | `arp` | In all `copies`, Whole angle `angle`, Turn them `turn` |
+| Array along a path | `arpa` | In all `copies`, Turn them `turn` |
 | Align by two points | `al`, `align` | Scale as well `scale`, Keep the original `keep` |
 | Reverse the direction | `revert` |  |
 | Trim / extend | `tm`, `trim` |  |
 | Trim both | `t2`, `tm2` |  |
+| Trim or extend many | `tmm`, `extend` |  |
 | Lengthen | `le`, `lengthen` | Amount `amount`, As the whole length `total` |
 | Offset | `of` | Distance `distance`, Number `count` |
 | Bevel | `ch`, `bevel` | Length 1 `a`, Length 2 `b`, Trim the corner `cut` |
 | Fillet | `fi`, `fillet` | Radius `radius`, Trim the corner `cut` |
 | Divide at a point | `di`, `divide`, `cut` |  |
 | Divide evenly | `dive` | Pieces `count`, Make `as`, Tick size `size` |
+| At equal distances | `me`, `measure` | Distance `distance`, Make `as`, Tick size `size` |
+| Break between two points | `br`, `break` |  |
+| Join into one | `jo` | Largest gap `reach` |
+| Delete what is there twice | `overkill` |  |
 | Cut out between crossings | `bo` |  |
 | Stretch | `ss`, `stretch` |  |
 | Same properties | `sp`, `matchprop` |  |
@@ -714,6 +830,7 @@ With the words for the command line. Where there are several, any of them will d
 | Total length | `le2`, `totallength` |  |
 | Area and circumference | `ar2`, `area` |  |
 | Area of the selection | `as` |  |
+| Properties of a section | `ma`, `massprop` |  |
 | Data of entities | `ls`, `list` |  |
 
 ### 3D
@@ -1053,7 +1170,7 @@ The tools of the left panel for 3D models.
 | Insert a picture | Places a PNG or JPEG image on a plane or face as a see-through reference |
 | Edit the picture | Changes a canvas: its position, size, angle, opacity, mirroring, visibility or name |
 | Decal | Places an image on a planar face of the model, like a sticker |
-| Make a drawing sheet | Puts front, top, side and pictorial views into a new drawing |
+| Convert to a 2D drawing | Draws front, top, side and pictorial views at their real size in a new drawing |
 | Save As Mesh | Saves bodies as an STL, 3MF or OBJ mesh, with the smoothness of curved faces you choose |
 
 ## 15. Questions

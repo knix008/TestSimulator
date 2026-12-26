@@ -35,9 +35,20 @@ const dot = (i) => i.point.map((n) => (Math.abs(n) < 1e-9 ? 0 : +n.toFixed(9)));
 const chain = (l) => ({ body: l[0].body, edges: l.map(dot) });
 const spotOn = ([i]) => ({ body: i.body, point: dot(i) });
 const seams = (l) => ({ line: l.map((i) => ({ [i.type]: dot(i), body: i.body, index: i.index })) });
+/** Every curve is a way of its own. */
+const lone = (l) => l.map((i) => ({ sketch: i.sketch, curves: [i.id] }));
+/** What the engine calls the edges, for the few commands that want their names: "body|index" → name. */
+export const EDGES = new Map();
+const rim = ([i]) => EDGES.get(`${i.body}|${i.index}`) ?? '';
 /** Fields whose value is put together from several picks (make) or from words (wrap). */
 const SHAPES = {
   'surface.trim.with': { kind: 'body', many: true }, 'surface.trim.keep': { kind: 'spot', need: true },
+  'surface.trim.tool': { kind: 'body', many: false, make: ([i]) => ({ body: i.body }) }, 'surface.trim.curves': { kind: 'curve', many: true, make: (l) => ({ sketch: l[0].sketch, curves: l.map((i) => i.id) }) },
+  'surface.untrim.face': { kind: 'face', many: false, make: spotOn }, 'surface.match.order': { kind: 'choice', choices: ['g1', 'g2', 'g3'] },
+  'surface.boundary.u': { kind: 'curve', many: true, make: lone }, 'surface.boundary.v': { kind: 'curve', many: true, make: lone },
+  'surface.morph.base': { kind: 'body', many: false }, 'surface.morph.control': { kind: 'body', many: false },
+  'sheet.corner_join.covering': { kind: 'edge', many: false, make: rim }, 'sheet.corner_join.covered': { kind: 'edge', many: false, make: rim },
+  'sheet.fold.curve': { kind: 'curve', many: false }, 'sheet.fold.fixed': { kind: 'spot', many: false }, 'sheet.unfold.fixed': { kind: 'spot', many: false }, 'sheet.refold.fixed': { kind: 'spot', many: false },
   'surface.blend.from': { kind: 'edge', many: true, make: chain }, 'surface.blend.to': { kind: 'edge', many: true, make: chain },
   'surface.offset_curve.from': { kind: 'edge', many: false, make: ([i]) => ({ body: i.body, edge: dot(i) }) },
   'surface.fillet.a': { kind: 'face', many: false, make: spotOn }, 'surface.fillet.b': { kind: 'face', many: false, make: spotOn }, 'surface.chamfer.a': { kind: 'face', many: false, make: spotOn }, 'surface.chamfer.b': { kind: 'face', many: false, make: spotOn },
@@ -66,8 +77,10 @@ export function fieldsOf(command) {
   return Object.entries(s.properties ?? {}).map(([k, v]) => {
     const l = look(v, s.$defs ?? {});
     const has = (re) => l.refs.some((r) => re.test(r));
-    const f = { k, need: need.has(k), help: (v.description ?? '').split(/(?<=\.)\s/)[0], refs: l.refs, many: Boolean(l.list) };
+    const f = { k, need: need.has(k), numbered: has(/^FacePick(\[\])?$/) && Boolean(s.$defs?.FacePick?.properties?.index), help: (v.description ?? '').split(/(?<=\.)\s/)[0], refs: l.refs, many: Boolean(l.list) };
     if (has(/^InsidePlane$/) || [...GONE].some((g) => l.refs[0] === g)) return null;
+    // One place is a list of three numbers, but still one place.
+    const single = l.of?.has('number') && !l.refs.some((r) => r.endsWith('[]'));
     const as = (kind, more) => ({ ...f, kind, ...more });
     if (k === 'sketch' || k === 'path_sketch' || k === 'profile_sketch') return as('sketch');
     if (has(/Operation/) || l.choices && !l.types.has('object') && !l.types.has('number')) return as('choice', { choices: [...new Set(l.choices ?? [])].filter((x) => !/^(newbody|new_component|newcomponent|union|add|subtract|difference|intersection|new_body)$/.test(x) || !(l.choices ?? []).includes('new')) });
@@ -77,12 +90,12 @@ export function fieldsOf(command) {
     if (l.refs[0] === 'NumberExpr') return as('number');
     if (/Profiles/.test(l.refs[0] ?? '') || k === 'profiles') return as('profile', { many: true });
     if (k === 'sections') return as('section', { many: true });
-    if (EDGE.test(k)) return as('edge', { many: f.many });
+    if (EDGE.test(k)) return as('edge', { many: f.many && !single });
     if (has(/GeoRef|JointOriginArg|PlaneAxis$/) && !(has(/PlaneAxis/))) return as('thing');
     if (has(/Plane(OrFace)?$|OffsetBase|PlaneTarget/) || k === 'plane') return as('plane');
     if (has(/Axis/) && !has(/AxisDir/) || k === 'axis') return as('axis');
     if (has(/Direction[23]?$|PatternDir|AxisDir|HoleDirection|RibDirection/) && !l.choices || k === 'pull') return as('way');
-    if (FACE.test(k) || has(/^Face(Ref|Pick|Spot)s?(\[\])?$/)) return as('face');
+    if (FACE.test(k) || has(/^Face(Ref|Pick|Spot)s?(\[\])?$/)) return as('face', { many: f.many && !single });
     if (k === 'features' || k === 'feature') return as('feature', { many: k === 'features' });
     if (k === 'study') return as('study');
     if (k === 'component' || k === 'parent' || k === 'occurrence' || k === 'components' || k === 'occurrences') return as('component', { many: f.many || /s$/.test(k) });
@@ -107,7 +120,7 @@ const FIRST = {
   'solid.hole': 'position diameter depth to type cb_diameter cb_depth cs_diameter cs_angle tip_angle direction', 'solid.thread': 'faces designation length extent hand modeled', 'solid.fillet': 'edges radius tangent_chain type radius2', 'solid.chamfer': 'edges distance distance2 angle flip tangent_chain', 'solid.shell': 'faces thickness direction', 'solid.draft': 'faces neutral angle', 'solid.press_pull': 'face edges distance',
   'solid.combine': 'target tools operation keep_tools', 'solid.split_body': 'body plane tool_bodies extend', 'solid.split_face': 'faces plane direction', 'solid.move': 'bodies translate axis angle origin copy', 'solid.align': 'from_face to_face flip angle offset', 'solid.scale': 'bodies factor origin', 'solid.mirror': 'bodies features plane combine', 'solid.pattern.rectangular': 'bodies features dir1 count1 spacing1 dir2 count2 spacing2', 'solid.pattern.circular': 'bodies features axis count angle', 'solid.pattern.path': 'bodies features path path_edges count distance orientation',
   'solid.emboss': 'profiles face depth mode', 'solid.offset_face': 'faces distance', 'solid.transform_face': 'face translate angle axis', 'solid.replace_face': 'faces target target_face', 'solid.dome': 'face height shape reverse', 'solid.dogbone': 'edges diameter side style', 'solid.finger_joint': 'bodies count clearance', 'solid.bounding_solid': 'bodies shape margin', 'solid.boundary_fill': 'tools planes cells operation', 'face.delete': 'faces',
-  'surface.extrude': 'curves profiles distance direction taper', 'surface.revolve': 'curves profiles axis angle', 'surface.loft': 'sections rails', 'surface.sweep': 'curves path path_edges twist', 'surface.patch': 'profiles edges continuity', 'surface.trim': 'body plane with keep', 'surface.thicken': 'bodies thickness symmetric operation',
+  'surface.extrude': 'curves profiles distance direction taper', 'surface.revolve': 'curves profiles axis angle', 'surface.loft': 'sections rails', 'surface.sweep': 'curves path path_edges twist', 'surface.patch': 'profiles edges continuity', 'surface.trim': 'body plane tool curves keep with keep_with', 'surface.untrim': 'face outer', 'surface.boundary': 'curves u v crown', 'surface.match': 'body target edges order', 'surface.morph': 'body base control scale keep_original', 'sheet.corner_join': 'covering covered kind gap', 'sheet.unfold': 'body fixed', 'sheet.refold': 'body fixed', 'frame.rotate_member': 'face angle', 'surface.thicken': 'bodies thickness symmetric operation',
   'motion.trace': 'point occurrence study',
   'frame.member': 'profile lines angle corner gap flip', 'frame.trim': 'members to gap', 'frame.end_cap': 'faces thickness offset', 'frame.gusset': 'supports leg1 leg2 thickness placement', 'weld.create': 'weld_type picks size side both_sides process', 'joint.cam': 'a b profile follower radius flip', 'surface.blend': 'from to continuity stitch', 'surface.offset_curve': 'from distance', 'motion.study': 'name steps keys', 'joint.create': 'type a b flip offset angle', 'joint.origin': 'face circle edge point name', 'component.create': 'name grounded activate', 'assembly.constraint.create': 'type a b offset angle flip', 'joint.drive': 'joint value', 'sketch.text': 'text at height font angle bold italic', 'sketch.dimension': 'entities value driven', 'sketch.offset': 'curves distance side flip symmetric chain', 'sketch.fillet': 'point radius', 'sketch.chamfer.equal_distance': 'point distance', 'sketch.chamfer.two_distance': 'point distance distance2', 'sketch.chamfer.distance_angle': 'point distance angle',
   'sketch.pattern.rectangular': 'entities count spacing count2 spacing2', 'sketch.pattern.circular': 'entities center count angle', 'sketch.move': 'entities translate angle center copy', 'sketch.transform': 'entities translate angle factor center', 'sketch.scale': 'entities factor base', 'sketch.mirror': 'entities line', 'sketch.equation_curve': 'x y start end', 'appearance.assign': 'bodies faces color opacity', 'material.assign': 'bodies material', 'parameters.change': 'name expression comment', 'drawing.create': 'name projection standard_views', 'construct.plane.offset': 'base offset reverse',
@@ -123,7 +136,7 @@ export function order(command, fields) {
 /** What a field starts with, so that there is something to see at once. */
 const START = { distance: '10', radius: '2', thickness: '2', height: '10', diameter: '10', length: '20', width: '20', depth: '5', count: '3', count1: '3', spacing1: '20', count2: '1', spacing2: '20', major: '15', minor: '4', factor: '2', margin: '0', revolutions: '3', section_size: '2', sides: '6', major_radius: '15', operation: 'new', standard_views: true, projection: 'third', type: undefined };
 const OWN = {
-  'frame.member': { profile: 'tube 40x40x3' }, 'weld.create': { weld_type: 'fillet', size: '4' }, 'frame.gusset': { leg1: '40', leg2: '40', thickness: '5' }, 'frame.end_cap': { thickness: '3' }, 'motion.study': { steps: '100' }, 'surface.offset_curve': { distance: '5' },
+  'frame.member': { profile: 'tube 40x40x3' }, 'weld.create': { weld_type: 'fillet', size: '4' }, 'frame.gusset': { leg1: '40', leg2: '40', thickness: '5' }, 'frame.end_cap': { thickness: '3' }, 'motion.study': { steps: '100' }, 'surface.offset_curve': { distance: '5' }, 'surface.match': { order: 'g2' }, 'frame.rotate_member': { angle: '90' }, 'frame.plate': { diameter: undefined, width: '60', height: '40', thickness: '5' }, 'plastic.snap_fit': { length: '12', width: '6', thickness: '2', catch_depth: '1.5', catch_length: '3', hook: '1, 0, 0' },
   'solid.box': { length: '30', width: '20', height: '10' }, 'solid.fillet': { type: undefined }, 'solid.combine': { operation: 'join' }, 'solid.draft': { angle: '3' }, 'solid.revolve': { angle: '360' }, 'solid.pattern.circular': { count: '6', angle: '360' }, 'solid.rib': { operation: undefined, depth: undefined }, 'solid.web': { operation: undefined, depth: undefined }, 'solid.hole': { diameter: '6', depth: '10' }, 'joint.create': { type: 'revolute' }, 'assembly.constraint.create': { type: 'mate' }, 'solid.cone': { top_diameter: '0' }, 'solid.emboss': { depth: '1' }, 'solid.pipe': { diameter: '4' }, 'solid.dome': { height: '3' },
   'solid.pattern.path': { distance: undefined }, 'solid.thread': { length: undefined }, 'solid.chamfer': { distance: '2', angle: undefined }, 'solid.press_pull': { distance: '5' }, 'construct.plane.offset': { offset: '10' }, 'construct.plane.at_angle': { angle: '45' }, 'solid.offset_face': { distance: '2' }, 'solid.move': { translate: '0, 0, 10', angle: undefined }, 'solid.sweep': { path: undefined }, 'sketch.text': { text: 'ABC', height: '5', at: '0, 0', angle: undefined }, 'sketch.offset': { distance: '3' }, 'sketch.pattern.rectangular': { count: '3', spacing: '10' }, 'sketch.pattern.circular': { count: '6', center: '0, 0' }, 'sketch.create': { plane: undefined }, 'sketch.fillet': { radius: '3' }, 'component.create': { grounded: false },
   'sketch.equation_curve': { x: '10 * t', y: '10 * sin(t * 360 deg)', start: '0', end: '1' }, 'inspect.section': { plane: undefined }, 'surface.thicken': { operation: 'new' }, 'solid.coil': { pitch: undefined, height: '20', diameter: '20' }, 'solid.align': { angle: undefined }, 'solid.bounding_solid': { margin: '0' }, 'solid.transform_face': { translate: '0, 0, 2' }, 'sketch.dimension': { value: '' }, 'sketch.scale': { factor: 2 },
@@ -151,7 +164,7 @@ export function told(f, i) {
   const ref = f.refs.join(' ');
   switch (f.kind) {
     case 'edge': return /EdgeRef/.test(ref) ? { body: i.body, index: i.index } : at(i.point);
-    case 'face': return /FacePick|EndPick/.test(ref) ? { body: i.body, point: at(i.point) } : /FilletFace|ToolFace/.test(ref) ? { body: i.body, point: at(i.point) } : at(i.point);
+    case 'face': return f.numbered ? { face: at(i.point), body: i.body, index: i.index } : /FacePick|EndPick/.test(ref) ? { body: i.body, point: at(i.point) } : /FilletFace|ToolFace/.test(ref) ? { body: i.body, point: at(i.point) } : at(i.point);
     case 'body': return i.body ?? name;
     case 'plane': return i.type === 'plane' ? name : { face: at(i.point), body: i.body, ...(/^(Sketch|Canvas)?Plane|PlaneOrFace/.test(ref) ? { index: i.index } : {}) };
     case 'axis': return i.type === 'axis' ? name : i.type === 'curve' ? { sketch: i.sketch, curve: i.id } : /AxisDir/.test(ref) ? i.dir ?? i.normal : { [i.type]: at(i.point) };
@@ -180,7 +193,7 @@ export function typed(f, v) {
   return v;
 }
 /** An item in a few words. */
-const KIND = { edge: ['모서리', 'Edge'], face: ['면', 'Face'], body: ['바디', 'Body'], curve: ['곡선', 'Curve'], point: ['점', 'Point'], profile: ['윤곽', 'Profile'], plane: ['평면', 'Plane'], axis: ['축', 'Axis'], vertex: ['꼭짓점', 'Vertex'], construction_point: ['기준점', 'Datum point'] };
+const KIND = { edge: ['모서리', 'Edge'], face: ['면', 'Face'], body: ['바디', 'Body'], curve: ['곡선', 'Curve'], point: ['점', 'Point'], profile: ['윤곽', 'Profile'], plane: ['평면', 'Plane'], axis: ['축', 'Axis'], vertex: ['꼭짓점', 'Vertex'], construction_point: ['기준점', 'Datum point'], weld: ['용접', 'Weld'] };
 export const kindOf = (t) => L(...(KIND[t] ?? [t, t]));
 export function sayItem(i, called = (x) => x) {
   if (!i) return '';

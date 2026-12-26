@@ -168,6 +168,20 @@ impl App {
                 self.put(d, &or(q, "name", String::new()));
                 return ok(json!({ "lost": lost, "state": self.state() }));
             }
+            // The views of a model as a new drawing, at their real size.
+            "sheet" => {
+                let v: Vec<(String, String)> = arg(q, "views")?;
+                let (d, places) = crate::convert::sheet(&v.into_iter().map(|(n, t)| (n, t.into_bytes())).collect::<Vec<_>>(), or(q, "first", false)).map_err(|e| (format!("도면을 만들 수 없습니다: {e}"), format!("The drawing cannot be made: {e}")))?;
+                self.put(d, &or(q, "name", String::new()));
+                self.session().changed = true;
+                return ok(json!({ "state": self.state(), "places": places.iter().map(|(n, b)| json!([n, b.min, b.max])).collect::<Vec<_>>() }));
+            }
+            // What a solid can be made of, as DXF in millimetres.
+            "outline" => {
+                let s = self.session();
+                let d = crate::convert::outline(&s.doc, &if or(q, "selected", false) { s.selection.clone() } else { vec![] }).ok_or(("입체로 만들 선이 없습니다. 선, 원, 폴리라인 같은 실선 윤곽이 필요합니다".to_string(), "There are no outlines to make a solid of: solid lines, circles or polylines are needed".to_string()))?;
+                return Ok(Out::Bytes(save(&d, "dxf")?));
+            }
             "tab" => { let id: u32 = arg(q, "id")?; if let Some(i) = self.tabs.iter().position(|t| t.id == id) { let clip = self.tabs[self.at].s.clip.clone(); self.at = i; self.session().clip = clip } return ok(self.state()) }
             "close" => {
                 let id: u32 = or(q, "id", self.tabs[self.at].id);

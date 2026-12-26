@@ -103,6 +103,11 @@ impl Default for Session {
 
 const MOST_UNDO: usize = 200;
 
+/// Tools that take the whole drawing when nothing is selected.
+fn whole(t: &Tool) -> bool {
+    matches!(t.id, "clean_double" | "text_replace")
+}
+
 impl Session {
     pub fn new(mut doc: Doc, name: &str) -> Session {
         doc.tidy();
@@ -155,11 +160,11 @@ impl Session {
     pub fn start(&mut self, id: &str) -> Result<(), Fail> {
         let tool = table::tool(id).ok_or(("아직 없는 도구입니다", "This tool does not exist"))?;
         self.settle();
-        self.run = Some(Run { tool, picks: vec![], chosen: !self.selection.is_empty() });
+        self.run = Some(Run { tool, picks: vec![], chosen: !self.selection.is_empty() || whole(tool) });
         self.last = Some(tool.id);
         self.told.clear();
         // Nothing to ask: done at once.
-        if tool.steps.is_empty() && !self.selection.is_empty() {
+        if tool.steps.is_empty() && (!self.selection.is_empty() || whole(tool)) {
             let direct = tool.opts.is_empty();
             if direct { return self.finish() }
         }

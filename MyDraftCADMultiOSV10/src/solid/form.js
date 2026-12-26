@@ -75,6 +75,13 @@ export class Form {
       } else if (f.k in this.raw) out[f.k] = this.raw[f.k];
       else { const t = F.typed(f, this.values[f.k]); const v = t !== undefined && f.wrap ? f.wrap(t, this.values) : t; if (v !== undefined) out[f.k] = ['component', 'body', 'feature'].includes(f.kind) && f.many ? [v] : v; }
     }
+    // The body is known by its edge or face that was picked, or because there is no other.
+    if (this.field('body')?.need && !('body' in out)) {
+      const i = this.fields.filter((f) => f.kind === 'edge' || f.kind === 'face').flatMap((f) => this.picks[f.k] ?? []).find((x) => x.body);
+      const { bodies } = this.m.state;
+      const own = i?.body ?? (bodies.length === 1 ? bodies[0].name : undefined);
+      if (own) out.body = own;
+    }
     return out;
   }
   /** Fields that must be there and are not. */
@@ -83,7 +90,7 @@ export class Form {
     const out = this.fields.filter((f) => f.need && !(f.k in p));
     // A command that begins with something to pick needs one of its picks, whichever it is.
     const [first] = this.first;
-    return out.length || !first || !PICKS.has(first.kind) || this.fields.some((f) => PICKS.has(f.kind) && f.k in p) ? out : [first];
+    return out.length || !first || !PICKS.has(first.kind) || first.k === 'body' && !first.need && this.m.state.bodies.length > 0 || this.fields.some((f) => PICKS.has(f.kind) && f.k in p) ? out : [first];
   }
   changed() {
     const wait = this.missing();

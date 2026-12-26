@@ -9,7 +9,7 @@ const lesson = async (n) => {
 };
 /** The same for the window that offers the tutorial: only the drawing. */
 const step = async (n) => {
-  await lesson(n); app.tutorial.stop(); app.keep({ rulers: false, grid: false, left: false, right: false, bottom: false }); app.arrange(); await wait(120);
+  await lesson(n); app.tutorial.stop(); app.keep({ rulers: false, scaleBar: false, grid: false, left: false, right: false, bottom: false }); app.arrange(); await wait(120);
   view.box(...(n === 10 ? [[-72, -62], [232, 162]] : [[-16, -22], [186, 112]])); await wait(120);
   const v = q('#view').getBoundingClientRect();
   const h = Math.min(v.height - 22, ((v.width - 22) * 3) / 5);
@@ -103,7 +103,17 @@ const scenes = {
   solidexplode: async () => { await model('crank'); await app.run('do3-explode.create'); await wait(200); await solid.finish(); await until(() => solid.player.study?.view && solid.player.on, 'does not come apart'); await solid.player.to(0.45); await wait(500); },
   solidsection: async () => { await model('housing'); await app.run('do3-inspect.section'); await wait(500); },
   solidzebra: async () => { await model('vase'); await app.run('do3-inspect.zebra'); await wait(500); },
-  solidsheet: async () => { await model('bracket'); await app.run('sheet3'); await until(() => app.view === 'draw', 'no drawing'); await wait(600); },
+  render: async () => {
+    app.keep({ render3: { size: '1920x1080', rounds: 64 } }); await model('housing'); await solid.act('appearance.assign', { bodies: [solid.state.bodies[0].name], color: '#c4c9d0', opacity: 1, pbr: { metallic: 1, roughness: 0.32, dielectric_ior: 1.5 } }, true);
+    await solid.act('solid.sphere', { center: [66, 74, 12], diameter: 24, operation: 'new' }, true); await solid.act('appearance.assign', { bodies: [solid.state.bodies[1].name], color: '#d8392b', opacity: 1, pbr: { metallic: 0, roughness: 0.22, dielectric_ior: 1.5 } }, true);
+    await solid.act('solid.cylinder', { base: [104, 18, 0], diameter: 26, height: 30, axis: 'Z', operation: 'new' }, true); await solid.act('appearance.assign', { bodies: [solid.state.bodies[2].name], color: '#bfe3ee', opacity: 0.12 }, true);
+    solid.view.turn('home'); solid.view.fit(); await wait(900); app.run('render3'); await until(() => q('[data-dialog=render]')?.dataset.state === 'done', 'no picture', 90000); document.activeElement.blur(); await wait(200); return '[data-dialog=render]';
+  },
+  linksettings: async () => {
+    app.home(); await app.run('settings-link'); await wait(150); const { links } = await import('/src/ai/remote.js'); const about = { cursor: true, claude: false, code: 'claude mcp add mydraftcad -- "C:\\Program Files\\MyDraftCAD\\MyDraftCAD.exe" --mcp' };
+    q('[data-dialog=settings] .sets').innerHTML = links({ link: true }, about).html(); await wait(100); document.activeElement.blur(); return '[data-dialog=settings]';
+  },
+  solidsheet: async () => { await model('bracket'); app.run('to2'); await wait(200); press('[data-dialog=to2] [data-b=ok]'); await until(() => app.view === 'draw', 'no drawing'); await wait(600); },
   solidcommands: async () => { await model('bracket'); await app.run('commands3'); await wait(300); return '[data-dialog=commands3]'; },
   soliddark: async () => { app.keep({ theme: 'midnight' }); app.theme(); await model('flange'); await wait(400); },
 };

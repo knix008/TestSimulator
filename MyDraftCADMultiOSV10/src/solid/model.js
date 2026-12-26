@@ -68,6 +68,13 @@ export class Models {
 
   // ───────────── the documents
 
+  /** The commands and their words, also before there is a model. */
+  async ready() {
+    if (this.commands) return;
+    await loadWords.once;
+    const e = new Engine({});
+    try { this.commands = Object.fromEntries((await e.ask('commands')).map((c) => [c.id, c])); } finally { e.close(); }
+  }
   async make(name = '') {
     const doc = { id: ++this.serial, name, path: null, params: {}, state: null };
     doc.engine = new Engine({ progress: (got) => { if (doc === this.now) this.wait(L(`3D 엔진을 읽는 중… ${Math.round(got * 100)}%`, `Reading the 3D engine… ${Math.round(got * 100)}%`)); }, broken: (why) => this.broke(doc, why) });
@@ -303,6 +310,7 @@ export class Models {
     }
     if (id === 'parameters.change') { this.app.keep({ leftNow3: 'values', left: true }); this.app.arrange(); this.left(); return; }
     await this.lists();
+    if (id === 'sheet.corner_join') { F.EDGES.clear(); for (const b of this.state.bodies) for (const e of (await this.engine.ask('run', { id: 'model.edges', params: { body: b.name } })).result.edges) if (e.name) F.EDGES.set(`${b.name}|${e.index}`, e.name); }
     this.form = new Form(this, c);
     if (SOLIDS.has(id) && this.state.bodies.length) this.form.values.operation = 'join';
     if (id === 'motion.trace') { const s = this.now.studies?.find((x) => !x.view); if (s) this.form.values.study = s.id; const o = this.owners[this.form.picks.point?.[0]?.body]; if (o !== undefined) this.form.values.occurrence = o; }
@@ -559,7 +567,7 @@ export class Models {
     const { s } = this.app;
     const line = '<i class="line"></i>';
     const st = this.state;
-    return `${line}<span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !st?.undo })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !st?.redo })}</span>${line}<span class="group">${small('zoom-in', 'zoomin', '확대', 'Zoom in', '+')}${small('zoom-out', 'zoomout', '축소', 'Zoom out', '−')}${small('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F')}${this.plane ? small('facing3', 'tool:3:sketch.create', '스케치 바로 보기', 'Look straight at the sketch', 'N') : ''}${this.sketch !== null ? small('do3-sketch.finish', 'check', '스케치 끝내기', 'Finish the sketch') : ''}</span>${line}<span class="group">${VIEWS.map(([id, g, ko, en, k]) => small(`turn3-${id}`, g, ko, en, k)).join('')}</span>${line}<span class="group">${small('look3-edges3', 'edges3', '모서리', 'Edges', '', { on: s.edges3 })}${small('look3-faces3', 'faces3', '면', 'Faces', '', { on: s.faces3 })}${small('look3-clear3', 'xray', '비쳐 보기', 'See through', '', { on: s.clear3 })}${small('look3-flat3', 'parallel3', '평행하게 보기 (원근 없음)', 'Parallel view, no perspective', '', { on: s.flat3 })}${small('look3-grid3', 'grid', '격자', 'Grid', 'F7', { on: s.grid3 })}${small('look3-planes3', 'planes3', '기준면 늘 보기', 'Always show the ground planes', '', { on: s.planes3 })}${small('look3-rules3', 'tool:3:sketch.constraint.parallel', '구속 표시', 'Show constraints', '', { on: s.rules3 })}</span>`;
+    return `${line}<span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !st?.undo })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !st?.redo })}</span>${line}<span class="group">${small('to2', 'to2', '2D 도면으로 변환', 'Convert to a 2D drawing', '', { off: !st?.bodies.length && !st?.sketches.length })}${small('render3', 'render3', '제품 렌더링', 'Product rendering', '', { off: !st?.bodies.length })}</span>${line}<span class="group">${small('zoom-in', 'zoomin', '확대', 'Zoom in', '+')}${small('zoom-out', 'zoomout', '축소', 'Zoom out', '−')}${small('zoom-fit', 'fit', '전체 보기', 'Show everything', 'F')}${this.plane ? small('facing3', 'tool:3:sketch.create', '스케치 바로 보기', 'Look straight at the sketch', 'N') : ''}${this.sketch !== null ? small('do3-sketch.finish', 'check', '스케치 끝내기', 'Finish the sketch') : ''}</span>${line}<span class="group">${VIEWS.map(([id, g, ko, en, k]) => small(`turn3-${id}`, g, ko, en, k)).join('')}</span>${line}<span class="group">${small('look3-edges3', 'edges3', '모서리', 'Edges', '', { on: s.edges3 })}${small('look3-faces3', 'faces3', '면', 'Faces', '', { on: s.faces3 })}${small('look3-clear3', 'xray', '비쳐 보기', 'See through', '', { on: s.clear3 })}${small('look3-flat3', 'parallel3', '평행하게 보기 (원근 없음)', 'Parallel view, no perspective', '', { on: s.flat3 })}${small('look3-grid3', 'grid', '격자', 'Grid', 'F7', { on: s.grid3 })}${small('look3-planes3', 'planes3', '기준면 늘 보기', 'Always show the ground planes', '', { on: s.planes3 })}${small('look3-rules3', 'tool:3:sketch.constraint.parallel', '구속 표시', 'Show constraints', '', { on: s.rules3 })}</span>`;
   }
 
   // ───────────── commands of the page

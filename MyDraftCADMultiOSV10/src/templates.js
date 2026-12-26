@@ -16,17 +16,17 @@ const sheet = (paper, scale, { tall = false, unit = 'mm', mm = 1, layers = [], u
   };
 };
 /** The frame and the title block below on the right, as a command script. */
-function block(w, h, k, scale) {
-  const p = (x, y) => `${+(x * k).toFixed(6)},${+(y * k).toFixed(6)}`;
+export function block(w, h, k, scale, { title = '', origin = [0, 0] } = {}) {
+  const p = (x, y) => `${+(origin[0] + x * k).toFixed(6)},${+(origin[1] + y * k).toFixed(6)}`;
   const line = (x, y, a, b) => `line; ${p(x, y)}; ${p(a, b)}\n\nk`;
   const text = (t, x, y, high) => `text\ntext=${t}\nheight=${high * k}\nalong=left\n${p(x, y)}\nk`;
   const [r, b, wide, high] = [w - 10, 10, 120, 32];
   const x = r - wide;
-  const cells = [[L('도면 이름', 'Title'), '', x, 16, 84], [L('축척', 'Scale'), scale, x + 84, 16, 36], [L('그린이', 'Drawn by'), '', x, 0, 42], [L('날짜', 'Date'), '', x + 42, 0, 42], [L('번호', 'Number'), '1 / 1', x + 84, 0, 36]];
+  const cells = [[L('도면 이름', 'Title'), title.replace(/[;\n\r]/g, ' '), x, 16, 84], [L('축척', 'Scale'), scale, x + 84, 16, 36], [L('그린이', 'Drawn by'), '', x, 0, 42], [L('날짜', 'Date'), '', x + 42, 0, 42], [L('번호', 'Number'), '1 / 1', x + 84, 0, 36]];
   return [`rect; ${p(10, 10)}; ${p(r, h - 10)}\nk`, `rect; ${p(x, b)}; ${p(r, b + high)}\nk`, line(x, b + 16, r, b + 16), line(x + 84, b, x + 84, b + high), line(x + 42, b, x + 42, b + 16),
     ...cells.flatMap(([t, v, cx, cy]) => [text(t, cx + 2, b + cy + 12, 2), ...(v ? [text(v, cx + 2, b + cy + 4, 4)] : [])])].join('\n');
 }
-const PART = [layer('visible', '#1f2937', 0.5), layer('hidden', '#2f6fe0', 0.25, 'dashed'), layer('centre', '#cf4336', 0.18, 'center'), layer('dimensions', '#2f8f4a', 0.18), layer('hatch', '#96603a', 0.13)];
+const PART = [layer('visible', '#1f2937', 0.5), layer('hidden', '#2f6fe0', 0.25, 'dash'), layer('centre', '#cf4336', 0.18, 'center'), layer('dimensions', '#2f8f4a', 0.18), layer('hatch', '#96603a', 0.13)];
 const HOUSE = [layer('walls', '#1f2937', 0.7), layer('axes', '#cf4336', 0.13, 'center'), layer('openings', '#2f6fe0', 0.35), layer('furniture', '#96603a', 0.18), layer('text', '#8b4fd0', 0.25), layer('dimensions', '#2f8f4a', 0.18)];
 /** id, icon, names, what they are, and the sheet. */
 const list = [
@@ -40,7 +40,7 @@ const list = [
   ['site', 'site', '배치도 1 : 500', 'Site plan 1 : 500', 'A2 · 미터 · 경계와 도로', 'A2 · metres · roads', sheet('A2', 500, { unit: 'm', mm: 1000, use: 'boundary', grid: 5, layers: [layer('boundary', '#cf4336', 0.7, 'dashdot'), layer('buildings', '#1f2937', 0.5), layer('roads', '#5b6b80', 0.35), layer('trees', '#2f8f4a', 0.18), layer('dimensions', '#2f6fe0', 0.18)] })],
   ['circuit', 'circuitry', '전기 회로도', 'Circuit diagram', 'A4 · 2.5 mm 격자', 'A4 · 2.5 mm grid', sheet('A4', 1, { use: 'wires', grid: 2.5, layers: [layer('wires', '#1a8fc4', 0.25), layer('symbols', '#1f2937', 0.35), layer('text', '#8b4fd0', 0.18)] })],
   ['iso', 'cube', '등각 투상도', 'Isometric drawing', 'A4 · 30° 격자', 'A4 · 30° grid', sheet('A4', 1, { layers: PART, use: 'visible', isometric: true })],
-  ['cutter', 'tool:trim', '레이저 재단', 'Laser cutting', 'A2 · 자르기, 접기, 새기기', 'A2 · cut, fold, engrave', sheet('A2', 1, { use: 'cut', layers: [layer('cut', '#ff0000', 0.05), layer('fold', '#0000ff', 0.05, 'dashed'), layer('engrave', '#000000', 0.05)] })],
+  ['cutter', 'tool:trim', '레이저 재단', 'Laser cutting', 'A2 · 자르기, 접기, 새기기', 'A2 · cut, fold, engrave', sheet('A2', 1, { use: 'cut', layers: [layer('cut', '#ff0000', 0.05), layer('fold', '#0000ff', 0.05, 'dash'), layer('engrave', '#000000', 0.05)] })],
   ['inch', 'units', '인치 도면', 'Inch drawing', 'Letter · 1 : 1', 'Letter · 1 : 1', sheet('Letter', 1, { unit: 'in', mm: 25.4, layers: PART, use: 'visible', grid: 0.25, dims: { decimals: 3 } })],
 ];
 export const TEMPLATES = list.map(([id, icon, ko, en, about, words, s]) => ({ id, icon, ko, en, about, words, ...s }));

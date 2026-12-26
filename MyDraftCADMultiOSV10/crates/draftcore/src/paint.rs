@@ -82,7 +82,7 @@ pub fn entity(doc: &Doc, e: &Entity, look: &Look, m: &Map, from: Option<&Style>,
             if look.draft { put(&solid, Mark::Stroke(loops.iter().map(|l| ring(l)).collect())); return }
             if pattern == "solid" { put(&solid, Mark::Fill(loops)); return }
             match crate::hatch::fill(&loops, pattern, scale / doc.unit_mm(), *angle) {
-                Some(l) => { let (dots, lines): (Vec<_>, Vec<_>) = l.into_iter().partition(|(a, b)| a.dist(*b) < EPS); let r = 0.12 * scale / doc.unit_mm(); if !lines.is_empty() { put(&solid, Mark::Stroke(lines.into_iter().map(|(a, b)| vec![a, b]).collect())) } if !dots.is_empty() { put(&solid, Mark::Fill(dots.into_iter().map(|(a, _)| (0..6).map(|i| a + P::polar(r, f64::from(i) * 1.047_197_55)).collect()).collect())) } }
+                Some(l) => { let (dots, lines): (Vec<_>, Vec<_>) = l.into_iter().partition(|(a, b)| a.dist(*b) < EPS); let r = 0.12 * scale / doc.unit_mm(); if !lines.is_empty() { put(&solid, Mark::Stroke(lines.into_iter().map(|(a, b)| vec![a, b]).collect())) } if !dots.is_empty() { put(&solid, Mark::Fill(dots.into_iter().map(|(a, _)| (0..6).map(|i| a + P::polar(r, f64::from(i) * std::f64::consts::FRAC_PI_3)).collect()).collect())) } }
                 None => put(&Style { color: pale(&style.color), ..solid }, Mark::Fill(loops)),
             }
         }

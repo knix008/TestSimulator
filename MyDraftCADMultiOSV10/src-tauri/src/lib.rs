@@ -4,6 +4,7 @@
 //! files with a place of their own, printing without a dialog, windows beside the main one.
 pub mod ai;
 pub mod files;
+pub mod mcp;
 pub mod printing;
 pub mod window_state;
 
@@ -232,6 +233,9 @@ fn close_now(app: AppHandle) {
 }
 
 pub fn run() {
+    if std::env::args().skip(1).any(|a| a == "--mcp") {
+        return mcp::stdio();
+    }
     let start = files::from_arguments(std::env::args().skip(1));
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
@@ -292,12 +296,15 @@ pub fn run() {
                     let _ = handle.emit_to("main", "close-asked", ());
                 }
                 // Closing the main window ends the program: the guide and the print window go with it.
-                tauri::WindowEvent::Destroyed => handle.exit(0),
+                tauri::WindowEvent::Destroyed => {
+                    mcp::close();
+                    handle.exit(0)
+                }
                 _ => {}
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ai::ai_key, ai::ai_ask, ai::ai_stop, app_info, startup_files, pick_file, read_file, save_file, recent_files, remember_file, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, set_min_size, window_ready, close_heard, close_now])
+        .invoke_handler(tauri::generate_handler![ai::ai_key, ai::ai_ask, ai::ai_stop, mcp::link_set, mcp::link_answer, mcp::link_enter, mcp::link_about, app_info, startup_files, pick_file, read_file, save_file, recent_files, remember_file, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, set_min_size, window_ready, close_heard, close_now])
         .build(context)
         .expect("error while starting MyDraftCAD")
         .run(|_app, _event| {

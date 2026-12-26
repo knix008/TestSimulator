@@ -181,7 +181,7 @@ export class View3 {
       for (let i = 0; i < corner.length; i++) {
         const p = corner[i] * 3;
         const f = face[Math.floor(i / 3)] ?? 0;
-        if (!ids.has(f)) ids.set(f, this.number({ type: 'face', body: b.name, index: f, tri: i }));
+        if (!ids.has(f)) ids.set(f, this.number(b.weld ? { type: 'weld', id: b.weld, name: b.name } : { type: 'face', body: b.name, index: f, tri: i }));
         v.set([at[p], at[p + 1], at[p + 2], normal[p], normal[p + 1], normal[p + 2], ids.get(f), ...(looks.get(f) ?? tone)], i * 10);
       }
       parts.push(this.mesh(v, { kind: 'body', clear: b.opacity, body: b.name }));
@@ -190,6 +190,7 @@ export class View3 {
       b.edges.forEach(([place, smooth], index) => {
         const p = take(place);
         if (smooth) return;
+        if (b.weld) { line(own.edge, p, 0, this.paint.edge); return; }
         const [a, z] = [[...p.slice(0, 3)], [...p.slice(-3)]];
         line(own.edge, p, this.number({ type: 'edge', body: b.name, index, point: along(p), ...(straight(p) ? { dir: unit(sub(z, a)) } : {}) }), this.paint.edge);
         for (const q of [a, z]) { const key = q.map((v) => Math.round(v * 1e3)).join(); if (!ends.has(key)) { ends.add(key); this.spot(own.vertex, q, this.number({ type: 'vertex', body: b.name, point: q })); } }

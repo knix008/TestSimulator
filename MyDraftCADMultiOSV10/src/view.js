@@ -2,6 +2,8 @@
 // one what follows the pointer: the preview, the snapped point, the selection and its handles.
 import { ask, drawing } from './engine.js';
 import { L, SNAPS } from './i18n.js';
+import { ScaleBar } from './measure.js';
+import { ScrollBars } from './scrollbars.js';
 
 const RULE = 20;
 const FONT = '"Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif';
@@ -38,6 +40,9 @@ export class View {
     this.mode = '';
     this.pictures = new Map();
     this.fingers = new Map();
+    this.rule = RULE;
+    this.scrollBars = new ScrollBars(this);
+    this.scaleBar = new ScaleBar(this);
     new ResizeObserver(() => this.size()).observe(host);
     this.wire();
   }
@@ -87,13 +92,17 @@ export class View {
   // ───────────── the lower canvas
 
   /** The drawing changed. */
-  changed() { this.level = 0; this.draw(); }
+  changed() { this.level = 0; this.scrollBars.changed(); this.draw(); }
+  /** The corners of what is drawn, and of the paper where that is on show; null when there is nothing. */
+  extent() { return (this.app.s.paper ? this.sheets() : null) ?? ask('bounds'); }
   load() {
     // Curves get finer in steps of four, so that most zooming needs no new strokes.
     const level = 4 ** Math.floor(Math.log(this.at.k) / Math.log(4) + 0.5);
     if (this.scene && level === this.level) return;
     this.level = level;
+    const first = !this.scene;
     this.scene = drawing('paint', { tol: 0.25 / level, draft: this.app.s.draft });
+    if (first) this.app.moved();
   }
   ink(color) {
     // Black and white are the colour of the ink: they turn with the background.
@@ -120,6 +129,8 @@ export class View {
     this.items(g, this.scene);
     this.over();
     if (this.app.s.rulers) this.rulers(g);
+    this.scrollBars.show();
+    this.scaleBar.show();
   }
   grid(g) {
     const { x: gx, y: gy, isometric } = this.scene.grid;

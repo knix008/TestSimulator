@@ -1,9 +1,9 @@
 // The cards of the start page: three columns, cards snapped to rows, never one over another.
-// The handle moves a card, the corner resizes it, a double click on the corner fits it again.
+// The handle moves a card, and so does Ctrl with the mouse anywhere on it; the corner resizes it, a double click on the corner fits it again.
 const COLS = 3;
 const ROW = 20;
 const GAP = 14;
-const VERSION = 1;
+const VERSION = 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const over = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
 const across = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w;
@@ -35,12 +35,23 @@ export function settle(cards, held) {
   return out;
 }
 
+/** What was kept, as it is used now. Boards of version 1 had the examples above the new drawings
+ *  and the shortcuts: there the examples go below both, the other cards keep their places. */
+export function kept(saved) {
+  if (saved?.version === VERSION) return saved.cards;
+  if (saved?.version !== 1) return null;
+  const { examples, ...rest } = saved.cards;
+  const above = [rest.make, rest.quick].filter((c) => c && examples && c.row > examples.row);
+  if (!above.length) return saved.cards;
+  return settle({ ...rest, examples: { ...examples, row: Math.max(...above.map((c) => c.row + c.h)) - 0.5 } });
+}
+
 /** `host` holds sections with data-card and data-span; `saved` is what `keep` was given last. */
 export function board(host, saved, keep) {
   const els = Object.fromEntries([...host.querySelectorAll(':scope > [data-card]')].map((e) => [e.dataset.card, e]));
   const list = Object.entries(els).map(([id, e]) => [id, Number(e.dataset.span)]);
   const tall = {};
-  let own = saved?.version === VERSION ? saved.cards : null;
+  let own = kept(saved);
   let moving = null;
   const measure = () => { let new_ = false; for (const [id, e] of Object.entries(els)) { const h = Math.max(4, Math.ceil((e.firstElementChild.offsetHeight + 2 + GAP) / ROW)); if (tall[id] !== h) { tall[id] = h; new_ = true; } } return new_; };
   const now = () => {
@@ -69,7 +80,8 @@ export function board(host, saved, keep) {
   const store = (cards) => { own = settle(cards); moving = null; paint(); keep({ version: VERSION, cards: own }); };
 
   host.onpointerdown = (e) => {
-    const grip = e.target.closest('[data-move], [data-size]');
+    const handle = e.target.closest('[data-move], [data-size]');
+    const grip = handle ?? (e.ctrlKey || e.metaKey ? e.target.closest('[data-card]') : null);
     if (!grip || e.button) return;
     e.preventDefault();
     const size = 'size' in grip.dataset;
@@ -82,8 +94,10 @@ export function board(host, saved, keep) {
     const at = [e.clientX, e.clientY + scroller.scrollTop];
     const wide = (host.clientWidth + GAP) / COLS;
     let want = null;
-    el.classList.add(size ? 'sizing' : 'lifted');
     const move = (m) => {
+      // Ctrl and a click that shakes a little is still a click.
+      if (!handle && !want && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return;
+      el.classList.add(size ? 'sizing' : 'lifted');
       const r = scroller.getBoundingClientRect();
       if (m.clientY > r.bottom - 36) scroller.scrollTop += 14; else if (m.clientY < r.top + 36) scroller.scrollTop -= 14;
       const [dx, dy] = [m.clientX - at[0], m.clientY + scroller.scrollTop - at[1]];
@@ -98,12 +112,17 @@ export function board(host, saved, keep) {
         el.style.transform = `translate(${box.left + dx - p.left}px, ${m.clientY - (at[1] - scroller.scrollTop) + box.top + (scroller.scrollTop - (at[1] - e.clientY)) - p.top}px)`;
       }
     };
+    // Pictures and words under the mouse are neither dragged nor marked, and the button let go of is not pressed.
+    const no = (x) => { x.preventDefault(); x.stopPropagation(); };
     const up = (u) => {
+      removeEventListener('dragstart', no, true); removeEventListener('selectstart', no, true);
+      if (want && !handle) { el.addEventListener('click', no, true); setTimeout(() => el.removeEventListener('click', no, true)); }
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       el.classList.remove('sizing', 'lifted');
       el.style.transform = '';
       if (want && u.type === 'pointerup') store(moving); else { moving = null; paint(); }
     };
+    addEventListener('dragstart', no, true); addEventListener('selectstart', no, true);
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   host.ondblclick = (e) => { const c = e.target.closest('[data-size]'); if (c) { const id = c.closest('[data-card]').dataset.card; const cards = now(); store({ ...cards, [id]: { ...cards[id], fit: true, h: tall[id] } }); } };
