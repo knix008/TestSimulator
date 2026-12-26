@@ -204,6 +204,25 @@ export default function checks(h) {
   for (const [id, by] of [['dia.rotateRight', 90], ['dia.rotateLeft', 270]]) add('diagram arrange', id, 'a quarter turn', async () => { await drawing(); await pickBoxes(1); await changes(id, () => ((ed().boxes[0].angle ?? 0) + 360) % 360 === by); });
   for (const id of ['dia.flipH', 'dia.flipV']) add('diagram arrange', id, 'the shape is mirrored', async () => { await drawing(); await pickBoxes(1); await changes(id); });
   add('diagram arrange', 'dia.layout', 'its menu lays the shapes out again', async () => { await spread(); ed().select([]); const was = state(); await menuNth('dia.layout'); expect(state() !== was, 'nothing moved'); }, WEB);
+  add('diagram pages', 'dia.pageNext', 'one row of tabs only (the documents): pages are in the Pages panel and the status bar', async () => {
+    const e = await drawing(); e.addPage(); await settle();
+    const host = document.querySelector('.dg-canvas-host');
+    expect(!host.querySelector('[role="tablist"], [role="tab"]') && document.querySelectorAll('#tabs .tab-strip').length === 1, 'a second row of tabs');
+    expect(Math.abs(host.getBoundingClientRect().top - document.querySelector('#tabs').getBoundingClientRect().bottom) < 3, 'something stands between the tabs and the drawing');
+    const at = () => e.drawing.pages.indexOf(e.page()); const press = (sel) => document.querySelector(`#statusbar ${sel}`).click();
+    const was = at(); press('[data-command="dia.pageNext"]'); await settle(); expect(at() !== was, 'the arrow of the status bar does not turn the page');
+    press('[data-panel-open="left:pages"]'); await settle();
+    const cards = () => [...document.querySelectorAll('#left-panel .dg-page-card')];
+    expect(cards().length === e.drawing.pages.length, `${cards().length} cards`);
+    const [first, second] = e.drawing.pages.map((x) => x.id); const data = new DataTransfer();
+    cards()[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: data }));
+    cards()[1].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); await settle();
+    expect(e.drawing.pages[0].id === second && e.drawing.pages[1].id === first, 'dragging a card does not move the page');
+    cards()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 300 }));
+    const menu = await until(() => document.querySelector('.popup-menu'), 2000, 'the page menu');
+    expect(e.page().id === second && menu.querySelectorAll('.menu-item').length >= 6, 'the menu of the page');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  });
   add('diagram arrange', 'dia.fishbone', 'a mind map becomes a cause and effect diagram', async () => { const e = await drawing(''); app().kinds.diagram.addDrawing(e, await made('mind')); await settle(); e.select([]); await changes('dia.fishbone'); });
   add('diagram arrange', 'dia.lock', 'a locked shape does not move', async () => { await drawing('one'); await pickBoxes(1); await exec('dia.lock'); expect(ed().boxes[0].locked?.move, 'not locked'); await exec('dia.lock'); expect(!ed().boxes[0].locked?.move, 'still locked'); });
 

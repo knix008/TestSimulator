@@ -57,8 +57,6 @@ body.splitting iframe { pointer-events: none; }
 .popup-menu .menu-look .menu-combo:hover:not(:disabled), .popup-menu .menu-look .menu-combo:focus-visible, .popup-menu .menu-look .menu-combo.open, .menu-size .menu-step:hover { background: var(--hover); color: var(--text); border-color: var(--accent); }
 .popup-menu.menu-drop { box-sizing: border-box; }
 .menu-drop > .menu-item { flex: none; height: 28px; }
-.menu-caption { display: flex; justify-content: space-between; align-items: center; gap: 12px; box-sizing: border-box; height: 24px; margin: 2px 2px 0; padding: 0 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88em; white-space: nowrap; contain: inline-size; }
-.menu-caption > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 /* (The icons keep their colours: a filled button would hide those of its own hue.) */
 .menu-tools > .menu-tool:hover:not(:disabled), .menu-tools > .menu-tool:focus-visible { background: var(--hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
 .menu-tool[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }

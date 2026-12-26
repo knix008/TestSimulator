@@ -27,6 +27,10 @@ export const PAPERS = {
   a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], b4: [250, 353], letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.2, 266.7], tabloid: [279.4, 431.8],
 };
 
+/** How narrow and how wide a side panel may be. */
+export const PANEL_LEAST = 240;
+export const PANEL_MOST = 1200;
+
 export const DEFAULTS = Object.freeze({
   language: 'ko',
   theme: 'light',
@@ -92,9 +96,9 @@ export const DEFAULTS = Object.freeze({
   rightOpen: true,
   leftTab: 'outline',
   rightTab: 'format',
-  leftWidth: 300, // as wide as the right panel: the icon, the name and the tabs on one row
+  leftWidth: PANEL_LEAST, // the narrowest; the app widens it to what the tabs of the editor need
   panelLayout: 2,
-  rightWidth: 300,
+  rightWidth: PANEL_LEAST,
   // The bottom panel under the pages: history, comments, problems, statistics.
   bottomOpen: true,
   bottomTab: 'history',
@@ -182,8 +186,6 @@ export const DEFAULTS = Object.freeze({
 });
 
 /** The widest a side panel may be (the window allows less: app.js sideWidth). */
-export const PANEL_MOST = 1200;
-
 const number = (value, fallback, min, max) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -250,10 +252,9 @@ export function normalizeSettings(raw) {
     rightOpen: bool(r.rightOpen, d.rightOpen),
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
-    // (Saved before layout 2 with the old 240 px of the left panel: as wide as the right one now.)
-    leftWidth: (r.panelLayout ?? 1) < 2 && r.leftWidth === 240 ? d.leftWidth : number(r.leftWidth, d.leftWidth, 240, PANEL_MOST),
+    leftWidth: number(r.leftWidth, d.leftWidth, PANEL_LEAST, PANEL_MOST),
     panelLayout: 2,
-    rightWidth: number(r.rightWidth, d.rightWidth, 240, PANEL_MOST),
+    rightWidth: number(r.rightWidth, d.rightWidth, PANEL_LEAST, PANEL_MOST),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
     bottomHeight: number(r.bottomHeight, d.bottomHeight, 90, 520),

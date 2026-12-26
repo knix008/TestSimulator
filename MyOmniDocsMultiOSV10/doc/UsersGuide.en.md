@@ -99,7 +99,7 @@ The five editors share one frame. Only the menus, toolbar, format bar and panels
 
 ![Statistics in the bottom panel](images/en/bottom.png)
 
-Open and close the panels with the three buttons at the right of the title bar (left, bottom, right) or from the **View** menu (**Navigator** Ctrl+Shift+1, **Inspector** Ctrl+Shift+2, **Bottom panel** Ctrl+Shift+3). Drag the border between panels to resize them. The window's place and size and the panel layout are kept for next time. The window never gets narrower than its toolbar.
+Open and close the panels with the three buttons at the right of the title bar (left, bottom, right) or from the **View** menu (**Navigator** Ctrl+Shift+1, **Inspector** Ctrl+Shift+2, **Bottom panel** Ctrl+Shift+3). Drag the border between panels to resize them. The window's place and size and the open panels are kept for next time. The side panels start at their narrowest width each time. The window never gets narrower than its toolbar.
 
 A menu shows at most 18 rows. When it has more commands, related ones are put together in a named submenu, and long lists such as fonts and functions come in parts named "first – last". The same command can therefore be inside a submenu in one editor and not in another.
 
@@ -1435,7 +1435,7 @@ Write one item on each line and it becomes a drawing. Pick the kind under **Quic
 
 ### Pages, layers and data
 
-- A file can have several pages (Shift+F11 adds one). A **New Background Page** lies behind several pages.
+- A file can have several pages (Shift+F11 adds one). Turn them with the small pictures in the **Pages** tab on the left or the arrows in the status bar, and drag a picture to change the order. A **New Background Page** lies behind several pages.
 - Put shapes on layers to hide or lock them together.
 - Give each shape data, and show it with **Show Data on Shapes** and **Color by Data**.
 - **Org Chart from a Table…** draws a chart from a table of names and managers. **Link Table Data to Shapes…** puts the values of a table into the shapes with the same names.

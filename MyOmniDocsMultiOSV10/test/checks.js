@@ -278,6 +278,17 @@ const checks = [
     } finally { tour.close(); localStorage.removeItem('myomnidocs.tour.done'); if (id === 'word') { const d = a.activeDoc(); if (d) d.savedSerial = d.serial ?? 0; } else await closeOffice(id); }
     expect(!bad.length, () => bad.join(' | '));
   }, { web: true }]),
+  ['panels › the side panels start as narrow as they go, whatever width they had', async () => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;left:0;top:0;width:1500px;height:900px;opacity:0;z-index:-1';
+    const { STORAGE_KEY, PANEL_LEAST } = await mod('/src/domain/settings.js'); const kept = localStorage.getItem(STORAGE_KEY);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...JSON.parse(kept ?? '{}'), leftWidth: 420, rightWidth: 460 }));
+      frame.src = location.pathname + location.search; document.body.append(frame);
+      const inner = await until(() => frame.contentWindow?.__myomnidocs, 15000, 'the app in a frame');
+      expect(inner.state.settings.leftWidth === PANEL_LEAST && inner.state.settings.rightWidth === PANEL_LEAST, () => `${inner.state.settings.leftWidth} and ${inner.state.settings.rightWidth}`);
+    } finally { frame.remove(); if (kept === null) localStorage.removeItem(STORAGE_KEY); else localStorage.setItem(STORAGE_KEY, kept); }
+  }, { web: true }],
   ['panels › the fold button is on the line of the tab icons, as large as they are, and stays at that height folded', async () => {
     const a = app(); const bad = []; const old = { leftOpen: a.state.settings.leftOpen, rightOpen: a.state.settings.rightOpen, leftWidth: a.state.settings.leftWidth, rightWidth: a.state.settings.rightWidth };
     const middle = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; };

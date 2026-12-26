@@ -106,7 +106,6 @@ export class CanvasView {
     host.classList.add('dg-canvas-host');
     host.innerHTML = `
       <div class="dg-canvas-view">
-        <div class="dg-page-tabs" role="tablist"></div>
         <div class="dg-canvas-main">
           <div class="dg-ruler-corner" title="${escapeHtml(app.t('canvas.rulerCorner'))}">${icon('rulers', 'icon tiny')}</div>
           <canvas class="dg-ruler dg-ruler-h" title="${escapeHtml(app.t('canvas.rulerTip'))}"></canvas>
@@ -139,7 +138,6 @@ export class CanvasView {
     this.rulerH = host.querySelector('.dg-ruler-h');
     this.rulerV = host.querySelector('.dg-ruler-v');
     this.minimap = host.querySelector('.dg-minimap');
-    this.tabs = host.querySelector('.dg-page-tabs');
     this.drawFrame = frameThrottle(() => this.drawLive());
     this.bind();
     this.resizeObserver = new ResizeObserver(() => { this.drawRulers(); this.drawMinimap(); });
@@ -191,18 +189,16 @@ export class CanvasView {
     this.layoutStage();
     this.renderContent();
     this.renderOverlay();
-    this.renderTabs();
     this.drawRulers();
     this.drawMinimap();
     if (doc.view.scrollX != null) this.restoreScroll();
   }
 
-  /** The drawing changed: shapes, overlay, tabs, minimap. */
+  /** The drawing changed: shapes, overlay, minimap. */
   update() {
     this.layoutStage();
     this.renderContent();
     this.renderOverlay();
-    this.renderTabs();
     this.drawMinimap();
     this.drawRulers();
   }
@@ -654,38 +650,6 @@ export class CanvasView {
       });
     }
     this.minimap.addEventListener('pointerdown', (event) => this.onMinimapDown(event));
-    this.tabs.addEventListener('click', (event) => {
-      const tab = event.target.closest('[data-page]');
-      if (event.target.closest('[data-page-add]')) return this.app.run('pageNew');
-      if (event.target.closest('[data-page-nav]')) return this.app.run(Number(event.target.closest('[data-page-nav]').dataset.pageNav) < 0 ? 'pagePrev' : 'pageNext');
-      if (tab) return this.app.goToPage(tab.dataset.page);
-      return undefined;
-    });
-    this.tabs.addEventListener('dblclick', (event) => {
-      const tab = event.target.closest('[data-page]');
-      if (tab) this.renamePageInline(tab);
-    });
-    this.tabs.addEventListener('contextmenu', (event) => {
-      const tab = event.target.closest('[data-page]');
-      event.preventDefault();
-      event.stopPropagation();
-      if (tab) this.app.goToPage(tab.dataset.page);
-      this.app.contextMenu(event, 'pageTab', { pageId: tab?.dataset.page ?? null });
-    });
-    this.tabs.addEventListener('dragstart', (event) => {
-      const tab = event.target.closest('[data-page]');
-      if (!tab) return;
-      event.dataTransfer.setData('application/x-omnidiagram-page', tab.dataset.page);
-      event.dataTransfer.effectAllowed = 'move';
-    });
-    this.tabs.addEventListener('dragover', (event) => { if ([...event.dataTransfer.types].includes('application/x-omnidiagram-page')) event.preventDefault(); });
-    this.tabs.addEventListener('drop', (event) => {
-      const id = event.dataTransfer.getData('application/x-omnidiagram-page');
-      const tab = event.target.closest('[data-page]');
-      if (!id || !tab || tab.dataset.page === id) return;
-      event.preventDefault();
-      this.app.movePageTo(id, this.doc.doc.pages.findIndex((page) => page.id === tab.dataset.page));
-    });
     this.onKeyUp = (event) => { if (event.key === ' ') this.spaceDown = false; };
     window.addEventListener('keyup', this.onKeyUp);
   }
@@ -1482,7 +1446,6 @@ export class CanvasView {
     doc.view.zoom = Math.round(z * 1000) / 10;
     this.scrollPageTo({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, w / 2, h / 2);
     this.renderContent();
-    this.renderTabs();
     this.renderOverlay();
     this.drawRulers();
     this.drawMinimap();
@@ -1660,41 +1623,6 @@ export class CanvasView {
     const up = () => { window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); };
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', up, true);
-  }
-
-  // ───────────────────────── page tabs
-
-  renderTabs() {
-    const doc = this.doc?.doc;
-    if (!doc) return;
-    const current = this.page?.id;
-    const t = this.app.t;
-    const tab = (page) => `<button class="dg-page-tab ${page.id === current ? 'active' : ''} ${page.background ? 'background' : ''}" role="tab" aria-selected="${page.id === current}" data-page="${escapeHtml(page.id)}" draggable="true" title="${escapeHtml(`${page.name}${page.background ? ` (${t('page.backgroundPage')})` : ''} · ${formatLength(page.width, doc.units)} × ${formatLength(page.height, doc.units)}`)}">${page.background ? icon('pageBg', 'icon tiny') : ''}<span>${escapeHtml(page.name)}</span></button>`;
-    const fore = doc.pages.filter((page) => !page.background);
-    const back = doc.pages.filter((page) => page.background);
-    this.tabs.innerHTML = `
-      <span class="dg-page-nav">
-        <button class="icon-button" data-page-nav="-1" title="${escapeHtml(t('action.pagePrev'))}" aria-label="${escapeHtml(t('action.pagePrev'))}">${icon('chevronLeft')}</button>
-        <button class="icon-button" data-page-nav="1" title="${escapeHtml(t('action.pageNext'))}" aria-label="${escapeHtml(t('action.pageNext'))}">${icon('chevronRight')}</button>
-      </span>
-      <span class="dg-page-tab-list">${fore.map(tab).join('')}${back.length ? `<span class="dg-page-tab-sep" aria-hidden="true"></span>${back.map(tab).join('')}` : ''}</span>
-      <button class="icon-button dg-page-add" data-page-add title="${escapeHtml(t('action.pageNew'))}" aria-label="${escapeHtml(t('action.pageNew'))}">${icon('plus')}</button>`;
-    this.tabs.querySelector('.dg-page-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-
-  renamePageInline(tab) {
-    const page = this.doc.doc.pages.find((p) => p.id === tab.dataset.page);
-    if (!page) return;
-    const input = document.createElement('input');
-    input.className = 'dg-page-rename';
-    input.value = page.name;
-    input.setAttribute('aria-label', this.app.t('action.pageRename'));
-    tab.replaceChildren(input);
-    input.focus();
-    input.select();
-    const done = (save) => { if (save && input.value.trim() && input.value.trim() !== page.name) this.app.renamePage(page.id, input.value.trim()); else this.renderTabs(); };
-    input.addEventListener('keydown', (event) => { event.stopPropagation(); if (event.key === 'Enter') done(true); if (event.key === 'Escape') done(false); });
-    input.addEventListener('blur', () => done(true), { once: true });
   }
 }
 

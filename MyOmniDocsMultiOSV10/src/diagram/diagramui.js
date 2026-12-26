@@ -502,7 +502,6 @@ export function diagramKind(app) {
   function contextMenu(e, event, kind, payload = {}) {
     const at = { left: event.clientX, top: event.clientY };
     event.preventDefault?.();
-    if (kind === 'pageTab') { if (payload.pageId && payload.pageId !== e.page().id) e.goToPage(payload.pageId); app.contextMenu(app.menuItems(ids.pages), at); return; }
     if (payload.guide) { app.contextMenu([{ label: t('diagram.removeGuide'), icon: 'trash', run: () => e.setGuide(payload.guide, null) }], at); return; }
     let items;
     const e1 = e.shapes;
@@ -519,7 +518,8 @@ export function diagramKind(app) {
 
   function status(e) {
     const pages = e.drawing.pages;
-    const list = [`<span class="status-item" title="${escapeHtml(t('diagram.tab.pages'))}">${icon('pagesPanel')}<span>${escapeHtml(e.page().name)} · ${pages.indexOf(e.page()) + 1}/${pages.length}</span></span>`,
+    const step = (id) => `<button class="status-item" data-command="${id}" title="${escapeHtml(t(commands[id].label))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`;
+    const list = [`<span class="dg-status-pages">${pages.length > 1 ? step('dia.pagePrev') : ''}<button class="status-item" data-panel-open="left:pages" title="${escapeHtml(t('diagram.tab.pages'))}">${icon('pagesPanel')}<span>${escapeHtml(e.page().name)} · ${pages.indexOf(e.page()) + 1}/${pages.length}</span></button>${pages.length > 1 ? step('dia.pageNext') : ''}${step('dia.pageNew')}</span>`,
       `<span class="status-item">${icon('stBasic')}<span>${escapeHtml(t('diagram.status', { n: e.page().shapes.filter((s) => !D.isGroup(s)).length }))}</span></span>`];
     if (e.picked.ids.length) list.push(`<span class="status-item">${icon('pointer')}<span>${escapeHtml(t('diagram.selected', { n: e.picked.ids.length }))}</span></span>`);
     if (e.toolId !== 'pointer') list.push(`<button class="status-item modified" data-command="dia.tool.pointer" title="${escapeHtml(t('diagram.toolOff'))}">${icon(TOOLS.find(([id]) => id === e.toolId)?.[1] ?? 'pointer')}<span>${escapeHtml(t(`diagram.tool.${e.toolId}`))}</span></button>`);

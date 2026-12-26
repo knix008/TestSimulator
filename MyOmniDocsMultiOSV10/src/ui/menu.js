@@ -1,7 +1,7 @@
 // Drop-down menus inside the page: the menu bar's menus, submenus, split-button and context
 // menus. An item is { id, label, icon, key, checked, disabled, danger, items (submenu), run }
 // or 'sep', or { bar: [item …], columns }: a strip of icon buttons in rows (a context menu: the
-// commands that apply to what is selected, see strips); the name of the button under the pointer stands below. Arrow keys move, Enter runs, Esc / a click outside closes.
+// commands that apply to what is selected, see strips), each named by its tooltip. Arrow keys move, Enter runs, Esc / a click outside closes.
 import { foldMenu } from './menufold.js';
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
@@ -110,11 +110,13 @@ export function strips(items, { columns = 10, fixes = [] } = {}) {
 }
 
 function panelHtml(items) {
-  const lastBar = items.findLastIndex((item) => item.bar);
+  // No line first, last or after another line: a menu has no empty rows.
+  const below = (index) => items.slice(index + 1).some((x) => x !== 'sep');
   return items.map((item, index) => {
+    if (item === 'sep' && (index === 0 || items[index - 1] === 'sep' || !below(index))) return '';
     if (item === 'sep') return '<div class="menu-sep" role="separator"></div>';
     if (item.look) return lookHtml(item, index);
-    if (item.bar) return `${barHtml(item, index)}${index === lastBar ? '<div class="menu-caption" aria-hidden="true"><span></span><span class="menu-key"></span></div>' : ''}`;
+    if (item.bar) return barHtml(item, index);
     const check = item.checked === undefined ? '' : item.checked ? icon('check') : '';
     const glyph = item.flag ?? (item.icon ? icon(item.icon) : '');
     return `<button type="button" class="menu-item ${item.danger ? 'danger' : ''} ${item.items ? 'has-sub' : ''}" role="menuitem${item.checked !== undefined ? 'checkbox' : ''}" ${item.checked !== undefined ? `aria-checked="${Boolean(item.checked)}"` : ''} data-index="${index}" ${item.disabled ? 'disabled' : ''} ${item.items ? 'aria-haspopup="true"' : ''} title="${escapeHtml(item.tip ?? '')}">
@@ -148,19 +150,6 @@ function openPanel(items, rect, depth, side) {
   host.appendChild(panel);
   place(panel, rect, { side });
   panel.items = items;
-  // The name (and key) of the button under the pointer or with the keyboard.
-  const caption = panel.querySelector('.menu-caption');
-  if (caption) {
-    const name = (event) => {
-      const button = event.target.closest('.menu-tool');
-      const item = button && itemAt(items, button.dataset.index);
-      caption.firstElementChild.textContent = item?.label ?? '';
-      caption.lastElementChild.textContent = item?.key ? keyLabel(item.key) : '';
-    };
-    // (Both: no focus event comes while the window itself has no focus.)
-    panel.addEventListener('focusin', name);
-    panel.addEventListener('pointerover', name);
-  }
   let hoverTimer = 0;
   panel.addEventListener('pointerover', (event) => {
     const button = event.target.closest('.menu-item');

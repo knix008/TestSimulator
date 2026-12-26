@@ -75,12 +75,40 @@ export function diagramPanels(app, { ed, commands, panelState, TOOLS }) {
     return `${buttons(['dia.pageNew', 'dia.backgroundNew', 'dia.pageDuplicate', 'dia.pageDelete', 'dia.pageRename', 'dia.pageSetup', 'dia.pageLeft', 'dia.pageRight'].map((id) => [id, commands[id].icon, t(commands[id].label)]), { compact: true })}
       <div class="dg-page-list">${doc.pages.map((page) => {
     const { svg } = pageHasContent(doc, page) ? diagramSvg(doc, page, { area: 'page', transparent: false, language: lang() }) : { svg: '' };
-    return `<button type="button" class="dg-page-card ${page === e.page() ? 'active' : ''}" data-act="dgPage:${escapeHtml(page.id)}" aria-pressed="${page === e.page()}" title="${escapeHtml(page.name)}"><span class="dg-page-thumb" style="aspect-ratio:${page.width}/${page.height};background:${escapeHtml(pageColor(doc, page))}">${svg ? `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">` : ''}</span><span class="dg-page-name">${icon(page.background ? 'backgroundMenu' : 'pagesPanel')}<span>${escapeHtml(page.name)}</span></span></button>`;
+    return `<button type="button" class="dg-page-card ${page === e.page() ? 'active' : ''}" data-act="dgPage:${escapeHtml(page.id)}" data-page="${escapeHtml(page.id)}" draggable="true" aria-pressed="${page === e.page()}" title="${escapeHtml(page.name)}"><span class="dg-page-thumb" style="aspect-ratio:${page.width}/${page.height};background:${escapeHtml(pageColor(doc, page))}">${svg ? `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">` : ''}</span><span class="dg-page-name">${icon(page.background ? 'backgroundMenu' : 'pagesPanel')}<span>${escapeHtml(page.name)}</span></span></button>`;
   }).join('')}</div>`;
+  }
+
+  /** The page cards: a right click opens the page's menu, a double click renames it, dragging changes the order. */
+  function watchCards(host) {
+    if (host.dgCards) return;
+    host.dgCards = true;
+    const TYPE = 'application/x-omnidiagram-page';
+    const card = (event) => (ed() ? event.target.closest('.dg-page-card') : null);
+    const unmark = () => { for (const x of host.querySelectorAll('.dg-page-card.drop')) x.classList.remove('drop'); };
+    host.addEventListener('contextmenu', (event) => {
+      const at = card(event);
+      if (!at) return;
+      event.preventDefault(); event.stopPropagation();
+      if (at.dataset.page !== ed().page().id) ed().goToPage(at.dataset.page);
+      app.contextMenu(app.menuItems(['dia.pageNew', 'dia.pageDuplicate', 'dia.pageRename', 'dia.pageDelete', 'sep', 'dia.pageLeft', 'dia.pageRight', 'sep', 'dia.pageSetup']), { left: event.clientX, top: event.clientY });
+    });
+    host.addEventListener('click', (event) => { if (event.detail === 2 && card(event)) setTimeout(() => app.run('dia.pageRename'), 0); });
+    host.addEventListener('dragstart', (event) => { const at = card(event); if (at) { event.dataTransfer.setData(TYPE, at.dataset.page); event.dataTransfer.effectAllowed = 'move'; } });
+    host.addEventListener('dragover', (event) => { if (![...event.dataTransfer.types].includes(TYPE)) return; event.preventDefault(); unmark(); card(event)?.classList.add('drop'); });
+    host.addEventListener('dragend', unmark);
+    host.addEventListener('drop', (event) => {
+      const id = event.dataTransfer.getData(TYPE); const at = card(event);
+      unmark();
+      if (!id) return;
+      event.preventDefault(); event.stopPropagation();
+      if (at && at.dataset.page !== id) ed().movePageTo(id, ed().drawing.pages.findIndex((x) => x.id === at.dataset.page));
+    });
   }
 
   const LEFT = () => [['tools', 'iconInsert', t('panel.tools')], ['pages', 'pagesPanel', t('diagram.tab.pages')]];
   function renderLeft(host, open) {
+    watchCards(host);
     const e = ed();
     const old = host.querySelector('.insert-scroll');
     if (old) panelState.toolTop = old.scrollTop;

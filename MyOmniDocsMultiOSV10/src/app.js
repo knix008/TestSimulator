@@ -54,7 +54,7 @@ import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme, randomThemeId, customFrom, themeNow, watchSystemLook, systemContrast } from './themes.js';
 import { applyUiZoom, uiZoom, wheelZoom } from './uizoom.js';
-import { loadSettings, storeSettings, PANEL_MOST, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
+import { loadSettings, storeSettings, PANEL_LEAST, PANEL_MOST, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
 import { sheetKind, insertPictures } from './sheet/sheetui.js';
@@ -4157,7 +4157,7 @@ function wireEvents() {
     if (tab) { if (!suite.tabs.wasDragged()) activate(state.docs.find((doc) => doc.id === Number(tab.dataset.tab))); return; }
     const menu = target.closest('[data-menu]');
     if (menu && root.querySelector('#menubar').contains(menu)) { if (menuKey() === menu.dataset.menu) closeMenu(); else openMenubarMenu(menu.dataset.menu); return; }
-    if (activeKind() && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(target)) && officePanelClick(event)) return;
+    if (activeKind() && (target.closest('#statusbar [data-panel-open]') || ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(target))) && officePanelClick(event)) return;
     if (!activeKind() && root.querySelector('#left-panel')?.contains(target) && navigatorClick(appApi, event)) return;
     if (!activeKind() && root.querySelector('#right-panel')?.contains(target) && inspectorClick(appApi, event)) return;
     if (!activeKind() && root.querySelector('#bottom-panel')?.contains(target) && bottomPanelClick(appApi, event)) return;
@@ -4378,7 +4378,7 @@ const autoSave = () => suite.autoSave((doc) => isDirty(doc) || doc.typingDirty);
 
 /** A side panel's width: what was set, but never more than its share of the window, and never less than its title row needs. */
 const SIDE_SHARE = 0.42;
-const SIDE_LEAST = 240;
+const SIDE_LEAST = PANEL_LEAST;
 const sideLeast = { left: SIDE_LEAST, right: SIDE_LEAST };
 const sideWidth = (px, side) => `max(${sideLeast[side]}px, min(${px}px, ${SIDE_SHARE * 100}%))`;
 
@@ -4463,6 +4463,8 @@ async function loadFonts() {
 }
 
 async function boot() {
+  // Each start: the side panels as narrow as they go (fitSidePanel gives each editor's tabs their room).
+  Object.assign(state.settings, { leftWidth: PANEL_LEAST, rightWidth: PANEL_LEAST });
   applyTheme(themeNow(state.settings));
   applyUiZoom(state.settings.uiZoom);
   initKinds();

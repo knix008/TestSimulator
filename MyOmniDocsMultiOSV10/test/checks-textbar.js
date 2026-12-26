@@ -53,8 +53,11 @@ export default function checks(h) {
     const repeats = buttons.filter((b, i) => pics.indexOf(pics[i]) !== i || pics.lastIndexOf(pics[i]) !== i);
     expect(!repeats.length, () => `the same icon: ${repeats.map((b) => `${b.querySelector('.menu-label').textContent} (${b.querySelector('svg').dataset.icon})`).join(', ')}`);
     expect(box.getBoundingClientRect().width < 420, () => `the menu is ${box.getBoundingClientRect().width} px wide`);
-    buttons.at(-1).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
-    expect(box.querySelector('.menu-caption span').textContent === buttons.at(-1).querySelector('.menu-label').textContent, 'the name of the button is not shown');
+    expect(buttons.every((b) => b.title), 'a button without a name in its tooltip');
+    // No empty rows: every row holds something and follows the one before closely.
+    const rows = [...box.children].map((x) => ({ x, r: x.getBoundingClientRect() }));
+    const blank = rows.filter(({ x, r }, i) => (!x.matches('.menu-sep') && !x.textContent.trim() && !x.querySelector('svg, input')) || (i && r.top - rows[i - 1].r.bottom > 8) || (x.matches('.menu-sep') && (!i || i === rows.length - 1 || rows[i - 1].x.matches('.menu-sep'))));
+    expect(!blank.length, () => `empty rows: ${blank.map(({ x, r }) => `${x.className} ${Math.round(r.top)}+${Math.round(r.height)}`).join(', ')}`);
     const of = (id) => [...box.querySelectorAll('.menu-item:not(.menu-combo)')].find((b) => b.querySelector('.menu-label').textContent === translate(app().commands[id].label)) ?? null;
     of.all = (has, not) => {
       const no = has.filter((id) => !of(id)); const yes = not.filter(of);

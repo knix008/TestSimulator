@@ -9,7 +9,7 @@ html.is-web { --min-width: 0px; }
 html.is-web #app { max-width: 100vw; }
 
 /* The title row: first the icons of the menu names go, then the version and the document's name. */
-@media (max-width: 1240px) {
+@media (max-width: 1300px) {
   .app-brand-version { display: none; }
   #menubar .menubar-item { padding-inline: 7px; }
 }
