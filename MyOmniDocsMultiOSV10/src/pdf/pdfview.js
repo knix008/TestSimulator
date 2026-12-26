@@ -238,13 +238,10 @@ export function viewPart(app, { ed, has, C, docName }) {
     let stopped = false;
     let part = null;
     const mark = (page, rect) => {
-      e.el.querySelectorAll('.pdf-speaking').forEach((n) => n.remove());
-      const svg = rect && e.pagesEl.children[page]?.querySelector('.pdf-annots');
-      if (!svg) return;
-      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      r.setAttribute('class', 'pdf-speaking');
-      ['x', 'y', 'width', 'height'].forEach((k, i) => r.setAttribute(k, rect[i]));
-      svg.append(r);
+      const was = e.speaking;
+      e.speaking = rect ? { page, rect } : null; // (drawAnnots draws it, so it stays when the page is drawn again)
+      if (was && was.page !== page) e.drawAnnots(was.page);
+      if (was || rect) e.drawAnnots(page);
     };
     const end = () => { stopped = true; voice = null; mark(0, null); app.refresh(); };
     voice = { stop: () => { stopped = true; part?.stop(); end(); } };

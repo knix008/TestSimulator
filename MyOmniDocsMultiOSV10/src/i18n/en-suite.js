@@ -75,6 +75,7 @@ export default {
   'custom.place.sheet': 'Spreadsheets',
   'custom.place.slide': 'Presentations',
   'custom.place.pdf': 'PDF',
+  'custom.place.diagram': 'Diagrams',
   'convert.to': 'New format',
   'convert.note': 'This document stays as it is; the converted copy opens in a new tab. What the format has no place for may look different.',
   'convert.working': 'Converting {name}…',

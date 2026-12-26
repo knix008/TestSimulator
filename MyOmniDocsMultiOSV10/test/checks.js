@@ -333,7 +333,7 @@ const checks = [
       await a.newOffice('sheet'); await until(() => a.activeEditor('sheet'), 6000, 'the sheet'); await settle(); await look('sh.formatCells');
     } finally { await closeOffice(); }
     expect(!bad.length, () => bad.join(' | '));
-  }],
+  }, { web: true }],
   ['menus › a menu chosen from stays closed: the pointer resting on a submenu before does not bring it back', async () => {
     const { showMenu } = await mod('/src/ui/menu.js'); let ran = 0;
     showMenu([{ label: 'More', items: [{ label: 'One', run: () => { ran += 1; } }] }, { label: 'Two', run: () => { ran += 1; } }], { x: 200, y: 200 }, {});
@@ -341,7 +341,7 @@ const checks = [
     more.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); two.click();
     await sleep(300);
     expect(ran === 1 && !document.querySelector('.popup-menu'), `ran ${ran}, menus left ${document.querySelectorAll('.popup-menu').length}`);
-  }],
+  }, { web: true }],
   ['slide text › a press on a holder leaves the pointer free, so a double click reaches its text; a drag takes it', async () => {
     const a = app();
     try {
@@ -441,7 +441,7 @@ const checks = [
     expect(!long.length && names(folded).join() === fonts.map((x) => x.label).join() && folded.filter((x) => x.checked).length === 1, () => `fonts: ${folded.map((x) => x.label)} ${long}`);
     const short = [{ label: 'a' }, 'sep', { label: 'b' }];
     expect(foldMenu(short).length === 3 && !foldMenu(short)[0].items, 'a short menu was changed');
-  }],
+  }, { web: true }],
   ['start page › Home turns back, every kind of change works', async () => {
     const a = app();
     const { TRANSITION_KINDS } = await mod('/src/ui/transition.js');

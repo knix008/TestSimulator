@@ -471,7 +471,8 @@ export class PdfEditor {
       + found.map((f) => f.rects.map((r) => `<rect class="pdf-found ${this.found[this.foundIndex] === f ? 'current' : ''}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')).join('')
       + (this.changes?.changes ?? []).filter((c) => c.page === i).map((c) => (c.rects ?? []).map((r) => `<rect class="pdf-change ${escapeHtml(c.kind)}" x="${r[0] - 1}" y="${r[1] - 1}" width="${r[2] + 2}" height="${r[3] + 2}"/>`).join('')).join('')
       + (this.selectedImage?.page === i ? frameSvg(this.selectedImage.rect, this.tool === 'editImage', 'pdf-picture-sel') : '')
-      + (this.shapes?.page === i ? frameSvg(this.shapes.rect, true, 'pdf-shape-sel') : '');
+      + (this.shapes?.page === i ? frameSvg(this.shapes.rect, true, 'pdf-shape-sel') : '')
+      + (this.speaking?.page === i ? `<rect class="pdf-speaking" x="${this.speaking.rect[0]}" y="${this.speaking.rect[1]}" width="${this.speaking.rect[2]}" height="${this.speaking.rect[3]}"/>` : '');
   }
 
   scrollToPage(i, smooth = true) {

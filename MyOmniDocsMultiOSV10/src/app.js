@@ -3460,7 +3460,6 @@ function updateMinimumWidth() {
     const needed = Math.ceil(Math.max(menusWidth, rowOf('#toolbar .toolbar-left') + widthOf('#toolbar .toolbar-right') + widthOf('#toolbar .qat-group') + pad, rowOf('#formatbar .toolbar-left') + pad));
     const width = Math.min(Math.ceil(needed * uiZoom()), Math.max(640, Math.floor((globalThis.screen?.availWidth || needed) * 0.94)));
     if (Math.abs(width - state.minWidth) < 1) return;
-    if (desktop) document.documentElement.style.setProperty('--min-width', `${Math.floor(width / uiZoom())}px`);
     state.minWidth = width;
     native.setMinimumSize(width, Math.round(Math.min(600 * Math.max(1, uiZoom()), (globalThis.screen?.availHeight || 900) * 0.9))).then((applied) => { if (applied === false && state.minWidth === width) state.minWidth = 0; });
   });

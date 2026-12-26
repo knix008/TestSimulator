@@ -5,11 +5,12 @@
 #toolbar .toolbar-left, #formatbar .toolbar-left { flex: 0 1 auto; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
 #toolbar .tool-group, #formatbar .tool-group { white-space: nowrap; }
 #toolbar .tool-sep, #formatbar .tool-sep { align-self: center; }
-html.is-web { --min-width: 0px; }
-html.is-web #app { max-width: 100vw; }
+/* Never wider than the window: what does not fit goes on in a further row (also when the window is
+   made smaller than its least size: put to the side of the screen, or before the bars were measured). */
+#app { max-width: 100vw; grid-template-columns: minmax(0, 1fr); }
 
 /* The title row: first the icons of the menu names go, then the version and the document's name. */
-@media (max-width: 1300px) {
+@media (max-width: 1330px) {
   .app-brand-version { display: none; }
   #menubar .menubar-item { padding-inline: 7px; }
 }
@@ -30,8 +31,13 @@ html.is-web #app { max-width: 100vw; }
   #toolbar .toolbar-right { padding-left: 0; border-left: 0; }
 }
 
+/* On the desktop the title row holds the window's buttons as well: the icons of the menu names go sooner,
+   and what still does not fit goes on in a further row. */
+html:not(.is-web) #menubar { flex-wrap: wrap; row-gap: 1px; }
+html:not(.is-web) #menubar .menubar-drag { flex: 1 1 24px; min-width: 0; }
+@media (max-width: 1240px) { html:not(.is-web) #menubar .menubar-item:not(.menubar-home) .icon { display: none; } }
 /* On the desktop the title row holds the window's own buttons too: there the name, which the tab has as well, goes sooner. */
-@media (max-width: 1310px) { html:not(.is-web) #menubar .titlebar-doc { display: none; } }
+@media (max-width: 1440px) { html:not(.is-web) #menubar .titlebar-doc { display: none; } }
 @media (max-width: 1000px) { html:not(.is-web) .app-brand-name { display: none; } html:not(.is-web) .app-brand { padding-right: 6px; } }
 
 /* Panels over the page. */

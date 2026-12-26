@@ -222,7 +222,7 @@ export default function checks(h) {
     const menu = await until(() => document.querySelector('.popup-menu'), 2000, 'the page menu');
     expect(e.page().id === second && menu.querySelectorAll('.menu-item').length >= 6, 'the menu of the page');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
-  });
+  }, WEB);
   add('diagram arrange', 'dia.fishbone', 'a mind map becomes a cause and effect diagram', async () => { const e = await drawing(''); app().kinds.diagram.addDrawing(e, await made('mind')); await settle(); e.select([]); await changes('dia.fishbone'); });
   add('diagram arrange', 'dia.lock', 'a locked shape does not move', async () => { await drawing('one'); await pickBoxes(1); await exec('dia.lock'); expect(ed().boxes[0].locked?.move, 'not locked'); await exec('dia.lock'); expect(!ed().boxes[0].locked?.move, 'still locked'); });
 

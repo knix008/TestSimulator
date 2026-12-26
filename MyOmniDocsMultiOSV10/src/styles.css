@@ -5,7 +5,6 @@
   --font-weight: 400;
   --font-style: normal;
   --radius: 8px;
-  --min-width: 1100px;
   --left-width: 236px;
   --right-width: 320px;
   --row-height: 26px;
@@ -41,7 +40,6 @@ input, textarea, select { user-select: text; -webkit-user-select: text; }
   height: 100vh;
   display: grid;
   grid-template-rows: auto auto 1fr auto; /* menu bar, toolbar, workspace (panels | tabs + view | panels), status bar */
-  min-width: var(--min-width);
   position: relative;
 }
 html.is-popup #app { min-width: 0; display: block; }

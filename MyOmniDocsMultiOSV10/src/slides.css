@@ -48,7 +48,7 @@
 .fx-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 4px 3px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
 .fx-tile img { width: 44px; height: 28px; border-radius: 3px; }
 .fx-gallery.transition img, .fx-tile[data-act^="transition"] img { box-shadow: 0 0 0 1px var(--border); }
-.fx-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-tile span { max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.2; }
 .fx-tile:hover { background: var(--hover); }
 .fx-tile.active { border-color: var(--accent); background: var(--soft-accent, var(--hover)); color: var(--accent); }
 .menu-fx { width: 25px; height: 16px; flex: none; }

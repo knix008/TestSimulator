@@ -138,6 +138,8 @@ export default function checks(h) {
         const done = app().commands['pdf.readAloud'].run();
         await until(() => said.length && e.pagesEl.querySelector('.pdf-speaking'), 5000, 'the first paragraph read and marked');
         expect(/Alpha/.test(said[0]), () => said[0]);
+        e.drawAnnots(e.page);
+        expect(e.pagesEl.querySelector('.pdf-speaking'), 'the mark is gone when the page is drawn again');
         await exec('pdf.readAloud');
         fake.now?.onend?.();
         await Promise.race([done, new Promise((r) => { setTimeout(r, 1500); })]);

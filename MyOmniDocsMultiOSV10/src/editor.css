@@ -529,7 +529,7 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 .insp-section h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 0.86em; font-weight: 600; color: var(--muted); text-transform: none; }
 .insp-section h3 .icon { width: 15px; height: 15px; color: var(--accent); }
 .insp-row { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 30px; }
-.insp-label { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.88em; color: var(--text); }
+.insp-label { word-break: keep-all; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.88em; color: var(--text); }
 .insp-label .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
 .insp-label span { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
 /* A switch needs little room: its label gets the rest of the line. */
@@ -545,13 +545,16 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 .insp-color input[type="color"] { width: 30px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
 .insp-color code { font-size: 0.8em; color: var(--muted); }
 .insp-color .icon-button { width: 22px; height: 22px; }
-.insp-seg .segment { padding: 3px 8px; }
+.insp-seg { display: flex; max-width: 100%; box-sizing: border-box; }
+.insp-seg .segment { flex: 1 1 auto; justify-content: center; min-width: 0; padding: 3px 4px; }
 .insp-seg .segment.active { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); color: var(--accent); }
 .insp-marks, .insp-buttons.compact { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 0; }
 .insp-buttons:not(.compact) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 6px 0 2px; }
 .insp-button { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.82em; text-align: left; cursor: pointer; }
 .insp-button .icon { width: 14px; height: 14px; flex: none; color: var(--accent); }
 .insp-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* At the narrowest width of the panel a long name takes two lines; the buttons of a row stay as tall as each other. */
+.insp-buttons:not(.compact) > .insp-button > span { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.2; text-align: start; }
 .insp-button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
 .insp-button:disabled { opacity: 0.5; cursor: default; }
 .insp-buttons .icon-button, .insp-marks .icon-button { width: 28px; height: 28px; border: 1px solid transparent; border-radius: 7px; }

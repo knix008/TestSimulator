@@ -272,7 +272,7 @@
 .outline-line { font-size: 12px; color: var(--muted); padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-grid, .transition-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .layout-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; min-width: 0; }
-.layout-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-tile span { max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.2; }
 .layout-tile:hover { background: var(--hover); }
 .layout-tile.active { border-color: var(--accent); color: var(--accent); background: var(--soft-accent, var(--hover)); }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px; }

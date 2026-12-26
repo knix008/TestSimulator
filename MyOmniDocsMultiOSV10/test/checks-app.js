@@ -622,7 +622,7 @@ export default function checks(h) {
         await until(() => win.__myomnidocsBooted, 20000, 'the app in a narrow window');
         const a = win.__myomnidocs;
         const look = async (what) => {
-          for (const width of [1280, 800, 390]) {
+          for (const width of what.includes('desktop') ? [1280, 1100, 900, 768] : [1280, 800, 390]) {
             frame.style.width = `${width}px`;
             await sleep(120);
             const d = win.document;
@@ -631,9 +631,12 @@ export default function checks(h) {
           }
         };
         await look('start');
+        // (With the styles of the desktop app too: there the bars were wider than a small window.)
+        win.document.documentElement.classList.remove('is-web'); await look('start, desktop'); win.document.documentElement.classList.add('is-web');
         await a.newDocument();
         await until(() => !a.transitionRunning(), 4000, 'the editor');
         await look('document');
+        win.document.documentElement.classList.remove('is-web'); await look('document, desktop'); win.document.documentElement.classList.add('is-web');
         a.updateSettings({ leftOpen: false, rightOpen: false }, { quiet: true });
         await sleep(60);
         a.run('leftPanel'); await sleep(60);

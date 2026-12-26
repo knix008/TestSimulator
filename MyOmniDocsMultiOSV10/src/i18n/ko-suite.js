@@ -75,6 +75,7 @@ export default {
   'custom.place.sheet': '스프레드시트',
   'custom.place.slide': '프레젠테이션',
   'custom.place.pdf': 'PDF',
+  'custom.place.diagram': '다이어그램',
   'convert.to': '바꿀 형식',
   'convert.note': '지금 문서는 그대로 두고, 바꾼 사본을 새 탭에 엽니다. 형식이 담지 못하는 모양은 달라질 수 있습니다.',
   'convert.working': '{name} 변환 중…',

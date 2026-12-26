@@ -417,9 +417,9 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Ok(())
         });
     }
-    for (doc, command, label) in [("guide", "userGuide", "the user's guide"), ("tutorial", "tutorial", "the tutorial")] {
+    for (doc, command, label) in [("guide", "a.run('userGuide');", "the user's guide"), ("tutorial", "a.run('tutorial'); document.querySelector('[data-tour=\"guide\"]').click(); a.tour().close();", "the tutorial")] {
         check(report, "help", &format!("{label} opens in a window of its own; its bars line up; Print opens the print window"), || {
-            main.eval(&format!("globalThis.__myomnidocs.run({}); return true;", lit(command)))?;
+            main.eval(&format!("const a = globalThis.__myomnidocs; {command} return true;"))?;
             let selector = format!("#app[data-doc=\"{doc}\"] .guide-toc-item");
             let mut win = window_with(port, "guide", &selector, 15_000)?;
             win.wait_for("document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')", 10_000)?;
