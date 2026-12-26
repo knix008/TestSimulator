@@ -53,7 +53,7 @@ function ensureBar() {
 
 export function render() {
   if (!H.root) return;
-  const show = S.open && !H.state.showStart && ['word', 'sheet', 'slide'].includes(typeOf(H.activeDoc()));
+  const show = S.open && !H.state.showStart && ['word', 'sheet', 'slide', 'diagram'].includes(typeOf(H.activeDoc()));
   if (!show) { const bar = H.root.querySelector('#dictation-bar'); if (bar) bar.hidden = true; return; }
   const bar = ensureBar();
   bar.hidden = false;
@@ -237,6 +237,7 @@ export async function insert(text) {
   if (type === 'word') insertWord(text);
   if (type === 'sheet') await insertCell(H.activeEditorOf('sheet'), text);
   if (type === 'slide') { if (caret.notes) insertNotes(H.activeEditorOf('slide'), text); else insertSlide(H.activeEditorOf('slide'), text); }
+  if (type === 'diagram') await insertShape(H.activeEditorOf('diagram'), text);
   S.count += 1;
 }
 
@@ -329,6 +330,14 @@ function setSlideCaret(box, at) {
 }
 
 /** A text box being edited keeps its caret; a selected one is written on at its end; else a new one is made. */
+/** Into the shape that is picked (after its words), or a text box of its own. */
+async function insertShape(e, text) {
+  if (e.view.editing) { document.execCommand('insertText', false, text); return; }
+  const [id] = e.selection();
+  const shape = e.selection().length === 1 ? e.page().shapes.find((s) => s.id === id) : null;
+  if (shape) e.setShapeText(id, `${shape.text ?? ''}${joined(shape.text ?? '', text)}`); else await e.insertBlocks([{ type: 'text', runs: [{ text }] }]);
+}
+
 function insertSlide(e, text) {
   if (!e.editing && e.selection.length === 1) {
     // A redraw ended the editing (the window changed its size): on at the place of the last phrase.
@@ -363,7 +372,7 @@ function insertSlide(e, text) {
 // ───────────────────────── commands
 
 export function commands(C) {
-  const usable = () => !H.state.showStart && ['word', 'sheet', 'slide'].includes(typeOf(H.activeDoc()));
+  const usable = () => !H.state.showStart && ['word', 'sheet', 'slide', 'diagram'].includes(typeOf(H.activeDoc()));
   return {
     dictation: C('cmd.dictation', 'dictation', () => toggle(), { enabled: usable, checked: listening, key: 'Ctrl+Alt+R' }),
     'dictation.file': C('cmd.dictation.file', 'dictationFile', () => dictateFile(), { enabled: usable }),

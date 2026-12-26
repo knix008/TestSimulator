@@ -16,6 +16,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(json!(layers::read(&d.model, &d.layers)))
         }),
         "pdf.outlineLabels" => with_doc(args, |_, d| Ok(json!({ "ranges": crate::outline::label_ranges(&d.model), "labels": crate::outline::labels(&d.model) }))),
+        "pdf.annotDiagram" => with_doc(args, |_, d| Ok(json!(crate::annot::diagram(&d.model, args.get("annot").and_then(|v| v.as_str()).unwrap_or("")).map(|b| b64().encode(b))))),
         "pdf.attachments" => with_doc(args, |_, d| Ok(json!(crate::attach::read(&d.model)))),
         "pdf.attachment" => with_doc(args, |_, d| crate::attach::get(&d.model, args).map(|(n, b)| json!({ "name": n, "data": b64().encode(b) }))),
         "pdf.fieldCheck" => with_doc(args, |_, d| crate::formprops::check(&d.model, args)),

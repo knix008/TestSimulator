@@ -157,3 +157,7 @@
 .side-title > .panel-name { flex: 1 0 auto; }
 /* (A phone's screen may be narrower than the row: there the name gives way, never a tab.) */
 @media (max-width: 480px) { .side-title > .panel-name { flex: 1 1 0; } }
+
+/* Text boxes and lists of a form have one height, so a row with both lines up. */
+.dialog-overlay .row-control > select,
+.dialog-overlay .row-control > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) { box-sizing: border-box; min-height: 28px; }

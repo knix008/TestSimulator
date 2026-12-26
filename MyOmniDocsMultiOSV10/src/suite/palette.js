@@ -27,7 +27,7 @@ function bothWords(text) {
 /** Everything that can be found now: { kind, id, label, words, icon, key, enabled, run }. */
 export function entries() {
   const type = H.state.showStart ? null : H.activeDoc() ? (H.activeDoc().editor ? H.activeDoc().type : 'word') : null;
-  const own = { sheet: 'sh.', slide: 'sl.', pdf: 'pdf.' };
+  const own = { sheet: 'sh.', slide: 'sl.', pdf: 'pdf.', diagram: 'dia.' };
   const out = [];
   const seen = new Set();
   for (const [id, c] of Object.entries(H.commands)) {

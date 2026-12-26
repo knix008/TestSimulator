@@ -22,7 +22,10 @@ import { ShapeLayer } from './shapelayer.js';
 import { isHidden, macroOf, pressed } from './objectmacros.js';
 import { PaneCopies } from './panes.js';
 import { paintPhonetics } from './calcx.js';
+import { diagramIn } from '../diagram/picture.js';
+import { htmlBlocks } from '../diagram/exchange.js';
 import { turnedOver, upright } from './mirror.js';
+import { cellsHtml, looksOf, picturesOnly } from './htmlio.js';
 import { paintTableFills, paintTableLines, tableFilterHit, tableTextAt, slicerBody, slicerClick, slicerPlain } from './tables.js';
 
 const HEADER_W = 46;
@@ -2141,14 +2144,14 @@ export class SheetEditor {
       const r2 = Math.min(r.r2, r.r1 + 4999, (this.sheet.rows || 1) - 1); const c2 = Math.min(r.c2, r.c1 + 199, (this.sheet.cols || 1) - 1);
       const now = Array.from({ length: Math.max(1, r2 - r.r1 + 1) }, (_, i) => Array.from({ length: Math.max(1, c2 - r.c1 + 1) }, (_, j) => this.cell(r.r1 + i, r.c1 + j)?.d ?? '').join('\t')).join('\n');
       event.clipboardData.setData('text/plain', now);
-      event.clipboardData.setData('text/html', tableHtml(now));
+      event.clipboardData.setData('text/html', cellsHtml(this, r) ?? tableHtml(now));
     }
     const texts = await Promise.all(ranges.map((r) => this.ctx.core('sheet.text', { id: this.id, sheet: this.sheetIndex, range: r }).catch(() => '')));
     const text = texts.length === 1 || below ? texts.join('\n') : texts.map((x) => x.split('\n')).reduce((all, x) => all.map((line, i) => `${line}\t${x[i] ?? ''}`)).join('\n');
     this.clip = { sheet: this.sheetIndex, range, cut, text, ...(ranges.length > 1 ? { ranges } : {}) };
     this.draw();
     // The event's own clipboard is closed by now (the text came later): the app writes it, over what went there at once.
-    await Promise.resolve(this.ctx.writeText(text, tableHtml(text))).catch(() => {});
+    await Promise.resolve(this.ctx.writeText(text, (ranges.length === 1 && cellsHtml(this, ranges[0])) || tableHtml(text))).catch(() => {});
   }
 
   copy(cut = false) {
@@ -2165,7 +2168,7 @@ export class SheetEditor {
     const text = event.clipboardData?.getData('text/plain') ?? '';
     const html = event.clipboardData?.getData('text/html') ?? '';
     const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-    if (files.length && !text) { this.ctx.insertPictureFile(files[0]); return; }
+    if (files.length && !text && !diagramIn(html)) { this.ctx.insertPictureFile(files[0]); return; }
     await this.pasteText(text, html);
   }
 
@@ -2187,11 +2190,16 @@ export class SheetEditor {
       return;
     }
     if (!text && !html) return;
+    // Pictures and diagrams of the other editors stand over the cells.
+    const pictures = picturesOnly(html);
+    if (pictures.length) { await this.ctx.insertPictures?.(this, pictures); return; }
     const rows = await this.ctx.core('sheet.parseClipboard', { text: html && !text ? html : text, html }).catch(() => text.split(/\r?\n/).filter((l, i, a) => l || i < a.length - 1).map((l) => l.split('\t')));
     if (!rows?.length) return;
     const grid = transpose ? rows[0].map((_, c) => rows.map((row) => row[c] ?? '')) : rows;
-    const ok = await this.apply('paste', [{ op: 'setMany', sheet: this.sheetIndex, r: at.r, c: at.c, rows: grid }]);
+    const ok = await this.apply('paste', [{ op: 'setMany', sheet: this.sheetIndex, r: at.r, c: at.c, rows: grid }, ...(html && !transpose ? looksOf(html, this.sheetIndex, at) : [])]);
     if (ok) {
+      const inside = html ? htmlBlocks(html).filter((b) => b.type === 'image' && b.src.startsWith('data:')) : [];
+      if (inside.length) await this.ctx.insertPictures?.(this, inside, { r: at.r + grid.length, c: at.c });
       this.clip = null;
       this.sel.ranges = [{ r1: at.r, c1: at.c, r2: at.r + grid.length - 1, c2: at.c + Math.max(...grid.map((r) => r.length)) - 1 }];
       this.draw();

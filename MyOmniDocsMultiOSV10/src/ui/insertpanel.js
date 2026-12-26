@@ -12,10 +12,13 @@ import { LIBRARY, LIBRARY_GROUPS, CLIPART_GROUPS, clipartSvg } from '../editor/c
 
 export const INSERT_KINDS = [['tools', 'iconInsert'], ['symbols', 'symbol'], ['emoji', 'emoji'], ['icons', 'diagramThemes'], ['clipart', 'slIcHeart'], ['shapes', 'shapes']];
 
+import { EMBED_TOOLS } from '../diagram/tools.js';
+
 // The insert tools by group: [group key, command ids].
 export const TOOL_GROUPS = [
   ['objects', ['insertTable', 'drawTable', 'eraseTable', 'textToTable', 'textBox', 'equation', 'editEquation', 'equationNumber', 'wordArt', 'symbol', 'rubyText', 'encloseChars']],
   ['graphics', ['picture', 'pastePicture', 'insertChart', 'smartArt', 'qrCode', 'barcode', 'signatureLine', 'insertFilm', 'insertObject', 'textFromFile', 'hrule', 'pasteLink']],
+  ['diagrams', EMBED_TOOLS],
   ['draw', ['shapes', 'drawingCanvas', 'editGraphic', 'inkMode', 'inkPencil', 'inkLasso', 'inkActionPen', 'inkToShape', 'inkToMath', 'inkToText', 'inkRuler', 'inkReplay']],
   ['forms', ['controlText', 'controlRich', 'controlCheck', 'controlDrop', 'controlCombo', 'controlDate', 'formEdit', 'formCheckBox', 'formRadio', 'formCombo', 'formListBox', 'formButton']],
   ['quick', ['quickParts', 'quickPartNew', 'quickPartExpand', 'quickPartsExport', 'quickPartsImport', 'coverPage', 'pageBreak', 'columnBreak', 'sectionBreak', 'sectionBreakContinuous', 'sectionBreakEven', 'sectionBreakOdd']],

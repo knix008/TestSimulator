@@ -1,6 +1,6 @@
 # MyOmniDocs User's Guide
 
-MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. One window holds four editors.
+MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. One window holds five editors.
 
 | Editor | Files |
 |---|---|
@@ -8,10 +8,11 @@ MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. One
 | Spreadsheets | Tables that calculate, with formulas and charts. XLSX, XLS, ODS, CSV, TSV |
 | Presentations | Slides with themes, layouts, transitions and animations. PPTX, PPT, ODP |
 | PDF | Annotations, page editing, merging and splitting. PDF |
+| Diagrams | Flowcharts, organization charts, mind maps and other drawings. MDG, VSDX, SVG |
 
 Every file is read and written by engines written in Rust: docscore for documents, sheetcore for spreadsheets, slidecore for presentations and pdfcore for PDF. The desktop app runs them inside the app; the web version runs the same engines as WebAssembly.
 
-New to MyOmniDocs? Work through the [tutorial](Tutorial.en.md). It takes you through each of the four editors by hand. In the app, open it with **Help → Tutorial** or the **Tutorial** quick action on the start page. The user's guide (**Help → User guide**, F1) and the tutorial each open in a window of their own, and that window's **Print** button opens the print window described below.
+New to MyOmniDocs? Work through the [tutorial](Tutorial.en.md). It takes you through each of the five editors by hand. In the app, open it with **Help → Tutorial** or the **Tutorial** quick action on the start page. The user's guide (**Help → User guide**, F1) and the tutorial each open in a window of their own, and that window's **Print** button opens the print window described below.
 
 ## The start page
 
@@ -30,6 +31,8 @@ The start page appears when the program opens. The large buttons at the top are 
 | Screen change | The 3D movement between the start page and the editor (below) |
 
 ![The spreadsheet and presentation template cards](images/en/start-office.png)
+
+![The Diagram Examples card](images/en/start-diagram.png)
 
 - Clicking a template tile opens a new document, spreadsheet or presentation made from it.
 - **New PDF** starts with **empty pages** of the paper size you choose, or makes a PDF from **picture files** (PNG, JPG) with one picture on each page.
@@ -81,7 +84,7 @@ Choose a document, a spreadsheet, a presentation or a PDF: a practice document o
 
 ![The document editor](images/en/editor.png)
 
-The four editors share one frame. Only the menus, toolbar, format bar and panels change from editor to editor.
+The five editors share one frame. Only the menus, toolbar, format bar and panels change from editor to editor.
 
 | Area | What it does |
 |---|---|
@@ -302,7 +305,7 @@ Sources, citations, bibliographies, indexes and equations are saved in DOCX file
 
 #### The equation editor
 
-**Insert → Equations → Equation…** or the equation button on the toolbar opens the equation editor window. It can stay open beside the document.
+**Insert → Equations and symbols → Equation…** or the equation button on the toolbar opens the equation editor window. It can stay open beside the document.
 
 - Four ways to type, by the buttons above the input: **Visual** builds the equation up as it looks: type into its slots, move with the arrow keys and Tab, `^` and `_` add scripts, `/` makes a fraction of what stands before the caret, `\alpha` and other names put in symbols, and Backspace at the start of a slot takes its structure apart. **TeX** is the LaTeX text itself. **Linear** is the one-line form (UnicodeMath): `(a+b)/2`, `x^2`, `√(x)`, `∑_(i=1)^n`. **HWP script** is the equation script of HWP files: `a over b`, `sqrt x`. Switching shows the same equation in the other form; the window opens in the mode you used last.
 - Two rows of galleries along the top: structures (fraction, script, radical, integral, large operator, bracket, function, accent, limit and log, operator, matrix) and symbols (Greek, Greek capitals, operators, relations, arrows, logic, sets, geometry, other). A button puts its piece at the caret; with something selected, a structure takes it in. The matrix gallery also makes a matrix of any size, with or without brackets.
@@ -310,7 +313,7 @@ Sources, citations, bibliographies, indexes and equations are saved in DOCX file
 - The **Preview** draws the equation as you type; parts it cannot read are shown in red.
 - **Insert** (Ctrl+Enter) puts the equation at the caret. Double-click an equation in the document to open it in the editor, where the button becomes **Apply**.
 
-**Insert → Equations → Equations** and the right-click menu of an equation have:
+**Insert → Equations and symbols → Equation** and the right-click menu of an equation have:
 
 - **Linear form**: the equation is shown on one line (`(a+b)/2`) instead of built up; again, built up. **All equations linear** and **All equations built up** change every equation of the document. The document remembers which.
 - **Numbered equation**: the equation stands centred on its own line with its number at the right margin: (1), (2) … in the order of the document, renumbered when equations are added or numbered no more. **Insert → Links and bookmarks → Cross-reference…** to a numbered equation writes its number, and the reference follows when the numbers change. The numbering is kept in DOCX, ODT, HWPX and HWP files.
@@ -1397,6 +1400,91 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 - **Tools → Accessibility and tags → Check accessibility** checks tags, title, language, alternative text of pictures, the order of headings, heading cells of tables, descriptions of fields, the Tab order and more, and lists the result in the right panel's **Accessibility** tab.
 - **Fix accessibility…** makes tags from the look of the text (long documents show how far it is; **Cancel** leaves the document as it was) and fills in the language, title, Tab order and missing descriptions. Write the alternative text of pictures yourself: choose the tag. Heading cells of a table are recognized only when the first row is shaded or bold.
 
+## Diagrams
+
+![The diagram editor](images/en/diagram.png)
+
+Draw flowcharts, organization charts, mind maps, network pictures and more. Start with **File → New document → New Diagram**, or with **New Diagram** or **Diagram Examples** on the start page. You can also draw inside an open document, sheet, slide or PDF (see "Diagrams inside other documents" below).
+
+### Quick diagrams
+
+![An organization chart from text](images/en/diagram-quick.png)
+
+Write one item on each line and it becomes a drawing. Pick the kind under **Quick Diagrams** in the left panel. There are 12: flowchart, organization chart, mind map, fishbone, timeline, cycle, swimlanes, Gantt, sequence, network, pyramid and matrix (SWOT).
+
+- An indented line goes one level below the line above it.
+- In a flowchart, a line that ends with a question mark becomes a decision. Below it, `Yes: Pack` puts "Yes" on the connector.
+- An arrow, as in `Order -> Shipping: same day`, connects two shapes directly.
+- Rows copied from a table work too. The preview on the right follows your typing.
+- **Use Example** fills in a sample text for the kind, and **Last Time’s Text** brings back what you wrote last.
+
+### Diagram examples
+
+![Diagram examples by field](images/en/diagram-examples.png)
+
+**Insert → Diagram Examples…** holds examples sorted by field. Type a name in the search box to look through all groups at once. An example goes into the current drawing, and all of it can be changed. The **Diagram Examples** card on the start page has 16 common ones, and its button for more examples shows them all.
+
+### Shapes and connectors
+
+- **Add a shape:** in the **Shapes** tab on the left, click a shape to put it in the middle, or drag it to its place.
+- **Write in it:** double-click a shape or a connector, or press F2.
+- **Connect:** drag with the **Connector** tool from one shape to another. The connector is glued to both and follows when you move them. The arrows that appear over a shape add the next one, already connected.
+- **Connector look:** right-angle, straight or curved. You can also turn on **Line Jumps** and **Route around Shapes**.
+- **Tidy up:** **Auto Layout** puts scattered shapes in order in one go. There are also commands to align, space evenly, make the same size, group and lock.
+- **Look:** the **Format** tab on the right changes the fill, the line and the text. **Design** changes all colors and lines together.
+
+### Pages, layers and data
+
+- A file can have several pages (Shift+F11 adds one). A **New Background Page** lies behind several pages.
+- Put shapes on layers to hide or lock them together.
+- Give each shape data, and show it with **Show Data on Shapes** and **Color by Data**.
+- **Org Chart from a Table…** draws a chart from a table of names and managers. **Link Table Data to Shapes…** puts the values of a table into the shapes with the same names.
+
+### Diagrams inside other documents
+
+![A diagram in a document, with the diagram tools on the left](images/en/diagram-in-document.png)
+
+The left tool panel of documents, spreadsheets, presentations and PDFs has a **Diagrams** group. **Insert → Draw a Diagram** has the same commands.
+
+- Put a diagram in place with **Draw a New Diagram Here**, **Insert a Diagram Example…** or one of the 12 quick diagrams.
+- **Diagram from the Selection…** turns the selected text or cells into a diagram.
+- Double-click a diagram (or choose **Edit Diagram**) to change it in a tab of its own. **Update the Document and Go Back** puts the changed drawing into the document.
+- In spreadsheets and presentations, **Break Diagram into Shapes** turns it into separate shapes.
+- The diagram is saved inside DOCX, ODT, HWPX, HWP, XLSX, ODS, PPTX, ODP, PDF and other files, so you can open the file later and edit it again. Other programs show it as a picture.
+
+### Diagram files
+
+A `.mdg` file keeps everything. `.vsdx` drawings can be opened and saved too. You can also export SVG, PNG, JPG, HTML, PDF and the shape data (`.csv`). **Make a Document**, **Make a Spreadsheet**, **Make a Presentation** and **Make a PDF** carry the content into a new file of another editor.
+
+## Moving content between editors
+
+### Copy and paste
+
+Anything copied in one editor can be pasted in another. It takes a form you can edit there.
+
+| Copied | What you get |
+|---|---|
+| Cells | A table in documents and slides, a table of shapes in diagrams |
+| Text and tables of a document | Cells in a sheet, text boxes and tables on a slide, shapes in a diagram |
+| A diagram | A diagram you can edit again in documents, sheets, slides and PDFs |
+| A picture | A picture everywhere |
+
+### Insert from a file
+
+![Choosing how to insert a file](images/en/insert-file.png)
+
+**Insert → Insert from a File…** puts the content of another file into the current one. You can choose several files. It then asks **How to insert it**.
+
+| Into | Ways |
+|---|---|
+| Document | Text and tables you can edit, a picture of each page, a diagram |
+| Spreadsheet | New sheets with their look, values from the selected cell, a picture of each page, a diagram or shapes on the sheet |
+| Presentation | New slides, text and tables on this slide, a slide with a picture of each page, a diagram |
+| PDF | New pages after this one, a diagram or a picture on this page |
+| Diagram | A mind map of its headings, its text and tables as shapes, an organization chart, a picture of each page |
+
+Dropping a file onto an open document asks whether to **Insert into This Document** or **Open in a New Tab**.
+
 ## The AI assistant
 
 The assistant works with a model server you choose; nothing is sent anywhere until you set one up.
@@ -1808,6 +1896,21 @@ The keys inside the slide show are listed under "The slide show" above.
 | Ctrl+Shift+D | Add a bookmark |
 | Delete | Delete the selected annotation, picture, field or pages |
 | Arrow keys | Move the selected picture (Shift: in larger steps) |
+
+### Diagrams
+
+| Shortcut | Command |
+|---|---|
+| F2 | Edit the text of the selected shape |
+| Tab / Shift+Tab | Next shape / previous shape |
+| Ctrl+D | Duplicate |
+| Ctrl+G / Ctrl+Shift+G | Group / ungroup |
+| Ctrl+K | Link |
+| Ctrl+Shift+> / Ctrl+Shift+< | Larger text / smaller text |
+| Shift+F11 | New page |
+| Ctrl+PageUp / Ctrl+PageDown | Previous page / next page |
+| F5 | Present full screen |
+| Arrow keys | Move the selected shapes |
 
 ## Troubleshooting
 

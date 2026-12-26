@@ -14,6 +14,7 @@ pub mod eval;
 pub mod filters;
 pub mod formula;
 pub mod funcdoc;
+pub mod importing;
 pub mod io;
 pub mod hfpics;
 pub mod json;

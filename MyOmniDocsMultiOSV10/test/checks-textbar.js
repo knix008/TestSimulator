@@ -107,7 +107,7 @@ export default function checks(h) {
       const rgb = getComputedStyle(pick(v.body, 'chosen')).color.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
       expect(`#${rgb}` === color, () => `#${rgb}, not ${color}`);
     }, WEB],
-    ['format', 'fontSize', 'selected text: the context menu shows the font, size and style and sets them: lists, a typed size, − and +; the menu stays open', async () => {
+    ['format', 'fontGrow', 'selected text: the context menu shows the font, size and style and sets them: lists, a typed size, − and +; the menu stays open', async () => {
       await ready();
       const v = await setDoc('<p>One chosen word here</p>');
       const word = () => getComputedStyle(pickless(v.body, 'chosen'));

@@ -289,6 +289,9 @@ fn read_one(m: &Model, pi: usize, view: &View, a: u32) -> Option<Value> {
                 v["file"] = json!(if nm.is_empty() { str_of(m, fs, "F") } else { nm });
             }
         }
+        if d.contains(DIAGRAM) {
+            v["diagram"] = json!(true);
+        }
         if drawn(m, a) {
             v["drawn"] = json!(true);
         }
@@ -463,7 +466,34 @@ fn ellipse(x: f64, y: f64, w: f64, h: f64) -> String {
 }
 
 /// Build (or rebuild into `base`) the annotation dictionary for `v` on page `pi`.
+/// Where a picture note keeps the diagram it shows.
+const DIAGRAM: &str = "OmniDiagram";
+
+/// The diagram in a picture: the private part of the PNG that MyOmniDocs writes (compressed text).
+fn diagram_of(png: &[u8]) -> Option<&[u8]> {
+    let mut at = 8;
+    while png.starts_with(b"\x89PNG") && at + 12 <= png.len() {
+        let len = u32::from_be_bytes(png[at..at + 4].try_into().ok()?) as usize;
+        match &png[at + 4..at + 8] {
+            b"mdGm" => return png.get(at + 8..at + 8 + len),
+            b"IDAT" | b"IEND" => return None,
+            _ => at = at.checked_add(12)?.checked_add(len)?,
+        }
+    }
+    None
+}
+
+/// The compressed diagram of a picture note.
+pub fn diagram(m: &Model, id: &str) -> Option<Vec<u8>> {
+    let d = m.dict(find(m, id)?.1)?;
+    match m.resolve(d.get(DIAGRAM)?) {
+        Obj::Stream(s) => crate::filters::decode(m, s),
+        _ => None,
+    }
+}
+
 fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> Result<Dict, String> {
+    let mut drawing = None;
     let page = *m.pages.get(pi).ok_or("page out of range")?;
     let view = View::of(m, page);
     let ty = v.get("type").and_then(|t| t.as_str()).ok_or("annot.type missing")?;
@@ -761,6 +791,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                     use base64::Engine as _;
                     let s = s.find(";base64,").map(|i| &s[i + 8..]).unwrap_or(s);
                     let data = base64::engine::general_purpose::STANDARD.decode(s.trim()).map_err(|e| format!("annot.image: {e}"))?;
+                    drawing = diagram_of(&data).map(|c| m.add(flate_stream(Dict::new(), c)));
                     crate::images::image_object(m, &data, "")?.0
                 }
                 None => base
@@ -961,6 +992,14 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
         "file" => d.set("Name", name("Paperclip")),
         "image" => {
             d.set("Name", name("Picture"));
+            // The diagram the picture shows (a picture without one put in its place takes it away).
+            match drawing {
+                Some(o) => d.set(DIAGRAM, Obj::Ref(o)),
+                None if v.get("image").and_then(|i| i.as_str()).is_some_and(|s| !s.is_empty()) => {
+                    d.remove(DIAGRAM);
+                }
+                None => {}
+            }
         }
         "text" => {
             d.set("Name", name("Comment"));
@@ -1429,5 +1468,21 @@ mod style_tests {
         assert!(ds.contains("font-weight:bold") && ds.contains("text-align:right") && ds.contains("#0000ff"), "{ds}");
         assert!(rc.contains("<p>a&lt;b</p><p><br/></p><p>c</p>"), "{rc}");
         assert_eq!(style_of(&ds).iter().find(|x| x.0 == "font").map(|x| x.1.clone()), Some(json!("serif")));
+    }
+}
+
+#[cfg(test)]
+mod diagram_tests {
+    use super::*;
+
+    #[test]
+    fn the_diagram_of_a_picture() {
+        let chunk = |t: &[u8], b: &[u8]| [&(b.len() as u32).to_be_bytes()[..], t, b, &[0; 4]].concat();
+        let png = [b"\x89PNG\r\n\x1a\n".to_vec(), chunk(b"IHDR", &[0; 13]), chunk(b"mdGm", b"words"), chunk(b"IDAT", b"x")].concat();
+        assert_eq!(diagram_of(&png), Some(&b"words"[..]));
+        let plain = [b"\x89PNG\r\n\x1a\n".to_vec(), chunk(b"IHDR", &[0; 13]), chunk(b"IDAT", b"x"), chunk(b"mdGm", b"late")].concat();
+        assert_eq!(diagram_of(&plain), None);
+        assert_eq!(diagram_of(b"\x89PNG\r\n\x1a\n\xff\xff\xff\xffmdGm1234"), None, "a broken file");
+        assert_eq!(diagram_of(b"\xff\xd8"), None);
     }
 }

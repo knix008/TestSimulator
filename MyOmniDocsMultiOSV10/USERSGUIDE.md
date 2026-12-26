@@ -16,8 +16,9 @@ Inside the app, **Help → User guide** (F1) shows the guide in a window of its 
    - documents (DOCX, DOC, HWP, HWPX, OpenDocument text, RTF, HTML, Markdown, text, EPUB) in the word processor;
    - spreadsheets (XLSX, XLS, OpenDocument spreadsheets, CSV, TSV) in the spreadsheet editor;
    - presentations (PPTX, PPT, OpenDocument presentations) in the presentation editor;
-   - PDF files in the PDF editor.
-3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation** or **New PDF**. In the other editors, **File → New document** holds the same four, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
+   - PDF files in the PDF editor;
+   - diagrams and drawings (MDG, VSDX) in the diagram editor.
+3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation**, **New PDF** or **New Diagram**. In the other editors, **File → New document** holds the same five, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
 4. **Save.** Ctrl+S keeps the file's format. **File → Save as…** chooses another one, and **File → Export as** writes a copy in another format, or PDF. A file read in a format MyOmniDocs cannot write back is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
 
 The menus, the toolbar and the side panels change with the editor of the active tab. **Undo**, **Copy**, **Find**, **Print…** and zoom work the same in every editor.
@@ -54,6 +55,19 @@ The menus, the toolbar and the side panels change with the editor of the active 
 - **Pages.** The **Pages** menu inserts, duplicates, deletes, rotates, moves and crops pages, and adds a watermark or page numbers.
 - **Tools.** **Merge PDFs…**, **Split PDF…**, **Extract pages…**, **Convert to editable document**, **Export as text (.txt)…** and **Export page as picture…**.
 - **New PDF** makes a PDF from pictures.
+
+## Diagrams
+
+- **Quick diagrams.** Pick a kind under **Quick Diagrams** in the left panel and write one item on each line; indent a line to put it one level down.
+- **Examples.** **Insert → Diagram Examples…**, or **Diagram Examples** on the start page.
+- **Draw.** Drag shapes from the **Shapes** tab and connect them with the **Connector** tool. **Auto Layout** tidies them up, **Design** changes the colors.
+- **In other documents.** The **Diagrams** tools in the left panel of every editor put a diagram in place. Double-click it to edit it.
+- **Save.** `.mdg` keeps everything; `.vsdx`, SVG, PNG and PDF are there too.
+
+## Moving content between editors
+
+- **Copy and paste** works from any editor to any other: cells become tables, text becomes cells or shapes, and diagrams stay editable.
+- **Insert → Insert from a File…** puts the content of another file into the current one, and asks how. Dropping a file onto an open document offers the same.
 
 ## Changing the screen change
 

@@ -29,6 +29,7 @@ export function fileIcon(path) {
   if (['xlsx', 'xlsm', 'xlsb', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
   if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'].includes(ext)) return 'slideFile';
   if (ext === 'pdf') return 'pdfFile';
+  if (['mdg', 'mdgt', 'vsdx', 'vstx'].includes(ext)) return 'diagramFile';
   if (['md', 'markdown'].includes(ext)) return 'mdFile';
   if (['html', 'htm', 'xhtml'].includes(ext)) return 'htmlFile';
   if (ext === 'epub') return 'bookFile';
@@ -54,6 +55,7 @@ function actionsBody(L, tiles = []) {
     ['new-sheet', 'sheetFile', t('cmd.newSheet'), t('start.tipNewSheet')],
     ['new-slide', 'slideFile', t('cmd.newSlide'), t('start.tipNewSlide')],
     ['new-pdf', 'pdfFile', t('cmd.newPdf'), t('start.tipNewPdf')],
+    ['new-diagram', 'diagramFile', t('cmd.newDiagram'), t('start.tipNewDiagram')],
     ['open', 'folderOpen', t('cmd.open'), t('start.tipOpen')],
     ['paste-new', 'paste', t('cmd.pasteNew'), t('start.tipPasteNew')],
     ['guide', 'userGuide', t('cmd.userGuide'), t('tip.userGuide')],
@@ -107,6 +109,12 @@ function slideTemplatesBody(app) {
 function sheetTemplatesBody(app) {
   const list = app.state.sheetTemplates ?? [];
   return `<div class="template-grid template-all sheet-template-grid">${list.map((tpl) => tile('sheet-template', 'sheetFile', tpl.name, tpl.description ?? tpl.categoryName ?? '', { value: tpl.id, cls: 'start-tile template-tile sheet-template-tile', extra: `<span class="sheet-template-thumb" data-sheet-thumb="${escapeHtml(tpl.id)}">${icon('sheetFile')}</span>` })).join('')}</div>`;
+}
+
+/** The diagram examples: as many as there are workbooks and presentations; the rest are in their window. */
+function diagramExamplesBody(app) {
+  const list = app.state.diagramExamples ?? [];
+  return `<div class="template-grid template-all diagram-example-grid">${list.map((x) => tile('diagram-example', 'diagramFile', x.name, x.description, { value: x.id, cls: 'start-tile template-tile diagram-tile', extra: `<img class="template-thumb diagram-thumb" data-diagram-thumb="${escapeHtml(x.id)}" alt="" width="132" height="74" draggable="false" hidden />` })).join('')}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -165,6 +173,7 @@ export function startPageHtml(app) {
     card('templates', 'template', t('start.new'), templatesBody(app), { extra: `<span class="start-card-note">${app.state.templates.length}</span>` }),
     (app.state.sheetTemplates ?? []).length ? card('sheetTemplates', 'sheetFile', t('start.sheetTemplates'), sheetTemplatesBody(app), { extra: `<span class="start-card-note">${app.state.sheetTemplates.length}</span>` }) : '',
     card('slideTemplates', 'slideFile', t('start.slideTemplates'), slideTemplatesBody(app), { extra: `<span class="start-card-note">${(app.state.slideTemplates ?? []).length}</span>` }),
+    (app.state.diagramExamples ?? []).length ? card('diagramExamples', 'diagramFile', t('start.diagramExamples'), diagramExamplesBody(app), { extra: `<span class="start-card-note">${app.state.diagramExamples.length}</span><button class="small-button" data-start="diagram-gallery" title="${escapeHtml(t('start.moreExamples'))}">${icon('diaGallery')}<span>${escapeHtml(t('start.moreExamples'))}</span></button>` }) : '',
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
     // Cloud drives (extras/cloud.js): the drives and the files opened from them lately.

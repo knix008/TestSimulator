@@ -1,6 +1,6 @@
 # MyOmniDocs
 
-MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. It has four editors in one window: a word processor, a spreadsheet editor, a presentation editor and a PDF viewer and editor. Each open file is a tab, and the menus, toolbars and panels follow the editor of the active tab. The desktop app is built on Tauri 2. Four Rust cores read and write every file format: **docscore** (documents, also HWP and HWPX), **sheetcore** (spreadsheets), **slidecore** (presentations) and **pdfcore** (PDF). They run inside the desktop app and, in the browser, as one WebAssembly module. No Node.js is needed to build, run or test MyOmniDocs.
+MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. It has five editors in one window: a word processor, a spreadsheet editor, a presentation editor, a PDF viewer and editor, and a diagram editor. Each open file is a tab, and the menus, toolbars and panels follow the editor of the active tab. The desktop app is built on Tauri 2. Four Rust cores read and write every file format: **docscore** (documents, also HWP and HWPX), **sheetcore** (spreadsheets), **slidecore** (presentations) and **pdfcore** (PDF). They run inside the desktop app and, in the browser, as one WebAssembly module. No Node.js is needed to build, run or test MyOmniDocs.
 
 ## What it does
 
@@ -109,7 +109,18 @@ It edits page by page, like a desktop word processor, and starts documents from 
 - **Pages:** insert blank pages, pages from another PDF or pictures; duplicate, delete, rotate, move and crop; add a watermark, page numbers, headers and footers or Bates numbers.
 - **Tools:** text recognition (OCR) that makes scanned pages searchable, in Korean, Chinese and English (automatic or chosen), handwriting to text, comparing two PDFs (differences listed and marked on the page), reducing the file size, merge PDFs, split a PDF, extract pages, document properties. **New PDF** makes one from pictures.
 
+### Diagrams
+
+- **Opens:** `.mdg`, `.mdgt`, `.vsdx`, `.vstx`, and SVG or PNG pictures that carry a diagram.
+- **Saves as:** `.mdg`, `.mdgt`, `.vsdx`, SVG, PNG, JPG, HTML, shape data (`.csv`) and PDF. The whole drawing can also become a new document, spreadsheet or presentation.
+- **Quick diagrams:** 12 kinds drawn from an outline or a pasted table (flowchart, organization chart, mind map, fishbone, timeline, cycle, swimlanes, Gantt, sequence, network, pyramid, matrix).
+- **Drawing:** shapes sorted by field, connectors that stay attached and route themselves, automatic layout, designs, pages with backgrounds, layers, shape data, and over 200 examples.
+- **Inside every other editor:** documents, sheets, slides and PDFs have a **Diagrams** tool group. A diagram stays editable there, also after saving in DOCX, ODT, HWP, HWPX, XLSX, ODS, PPTX, ODP or PDF.
+
 ### Everywhere
+
+- **Copy and paste between editors:** text, tables, cells, pictures and diagrams paste into any other editor in a form that can be edited there.
+- **Insert from a file:** the content of any supported file goes into the open one, as text and tables, sheets, slides, pages, shapes or pictures.
 
 - **Drag and drop:** dropping a file onto the window opens it in the right editor. Dropping a picture onto a document or a slide inserts it.
 - **Start page:** new documents of every kind, templates and recent files. Choosing one moves the window in 3D to the editor. There are 13 movements, plus random and none. Each can have its own duration, speed curve and depth. You choose one with a live preview, either on the start page or in Settings.
@@ -164,7 +175,7 @@ The same jobs as double-clickable scripts:
 
 ## Tests
 
-`cargo xtask test` runs three categories and ends with one summary table. Results are also written to `test-results/results.json` and `test-results/report.txt`. `--only` and `--skip` pick categories; `--filter text` runs only the GUI and desktop checks whose name contains the text. The output is in English, in color and in columns that fit the terminal (`NO_COLOR=1` turns the color off); on Windows `test.cmd` does the same with a double click.
+`cargo xtask test` runs three categories and ends with one summary table. Results are also written to `test-results/results.json` and `test-results/report.txt`. `--only` and `--skip` pick categories; `--filter text` runs only the GUI and desktop checks whose name contains the text. `GUI_PART=2/5` runs only the second fifth of them, so five runs side by side go through all of them sooner. The output is in English, in color and in columns that fit the terminal (`NO_COLOR=1` turns the color off); on Windows `test.cmd` does the same with a double click.
 
 - **rust**: `cargo test` for each crate: docscore (every reader and writer, the editor's HTML, templates), pdfcore, sheetcore, slidecore, omnicore (the router), collab (convergence and the session server), docscore-wasm, the desktop host and the xtask tool. Each one also checks that it builds without warnings. The fixtures in `crates/docscore/tests/fixtures` are real DOCX, DOC, RTF, ODT, XLSX, XLS, ODS, PPTX, PPT and ODP files made by desktop office programs (`scripts/make-office-fixtures.ps1`).
 - **gui**: the app runs from its sources in a headless Chromium-based browser. `test/checks.js` drives it one check at a time, and loads the spreadsheet, presentation, word-processor and extras command checks from `test/checks-sheet*.js`, `test/checks-slide.js`, `test/checks-word.js` and `test/checks-share.js`. The AI and cloud checks run against a stand-in model server and a stand-in WebDAV drive that the test's own web server answers (`xtask/src/fake.rs`); nothing is sent outside this computer. Every command in the menus and toolbars of every editor has a check of its own (`cmd <group> › <id>`), and a coverage check fails if a command is added without one. Another check fails if two commands of the same office editor share an icon. The rest cover editing, reviewing, layout, files, the start page, the screen change and the window.
@@ -194,6 +205,7 @@ The same jobs as double-clickable scripts:
 | `src/sheet` | The spreadsheet editor and its commands |
 | `src/slide` | The presentation editor, slide drawing, the slide show and its commands |
 | `src/pdf` | The PDF editor and its commands |
+| `src/diagram` | The diagram editor, quick diagrams, examples, and diagrams inside other documents |
 | `src/office` | What the spreadsheet, presentation and PDF editors share: charts, panels, dialogs |
 | `src/ui` | Panels, dialogs, menus, the ruler, the start page, the 3D change |
 | `src/i18n` | The Korean and English words |

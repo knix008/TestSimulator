@@ -90,5 +90,20 @@ export default flatten({
         save: ['Save', 'The comments are standard ones, so other PDF programs show them too.', ['Press **Save** ({key:save}).', 'Choose a name.', 'Use {cmd:pdf.toWord} to go on in the word processor.']],
       },
     },
+    diagram: {
+      name: 'Draw a diagram', about: 'Quick diagrams, connectors, automatic layout, designs and diagrams inside other documents',
+      x: { first: 'Order', second: 'Check stock', third: 'Ship', words: 'Order received' },
+      steps: {
+        screen: ['Look around', 'The left panel holds the drawing tools, the quick diagrams and the shapes.', ['Click a shape to put it in the middle, or drag it to its place.', 'The **Shapes** tab has the shapes by field.', 'The right panel changes the look of the selected shape.']],
+        quick: ['A diagram from text', 'One line for each item becomes a flowchart, an organization chart or a mind map.', ['Click the flowchart under **Quick Diagrams**.', 'Write one step on each line in the box on the left.', 'Press **Create**.'], 'Indented lines go one level down. Rows copied from a table work too.'],
+        text: ['Change the text', 'Double-click a shape to edit the text in it.', ['Double-click the first shape.', 'Type `Order received`.', 'Click outside.']],
+        connect: ['Connect', 'A connector is glued to its shapes and follows them.', ['Choose the **Connector** tool.', 'Drag from one shape to another.', 'Move a shape and watch the line follow.'], 'The arrows that appear over a shape add the next one too.'],
+        layout: ['Automatic layout', 'Tidies up scattered shapes in one go.', ['Press {cmd:dia.layout}.', 'Choose the direction and the spacing.', 'Press **OK**.']],
+        design: ['Change the design', 'Changes the colours and lines all at once.', ['Press {cmd:dia.design}.', 'Pick the design you like.']],
+        gallery: ['Start from an example', 'There are examples for many fields.', ['Press {cmd:dia.gallery}.', 'Choose a group, then an example.', 'Press **Use This Example** and it comes into this drawing.'], 'They also open from **Diagram Examples** on the start page.'],
+        into: ['Into other documents', 'Copied into a document, sheet, slide or PDF, a diagram stays a diagram.', ['Select all shapes and press {key:copy}.', 'Press {key:paste} in the other document.', 'Double-click the diagram there to edit it again.'], '{cmd:dia.toWord} makes a new document of all pages.'],
+        save: ['Save', 'A `.mdg` file keeps everything as it is.', ['Press **Save** ({key:save}).', 'Choose the name and the format.', 'It can also be saved as `.vsdx`, SVG, PNG and PDF.']],
+      },
+    },
   },
 });

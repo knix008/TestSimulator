@@ -119,9 +119,25 @@ const pdf = [
   { id: 'save', target: [cmd('save')] },
 ];
 
+// ───────────────────────── diagram
+const shapesIn = (c) => c.ed().page().shapes;
+const boxes = (c) => shapesIn(c).filter((s) => s.type !== 'connector');
+const diagram = [
+  { id: 'screen', target: ['#left-panel'] },
+  { id: 'quick', target: ['[data-act="toolRun:dia.make.flow"]', '#left-panel'], open: 'dia.make.flow', done: (c) => boxes(c).length >= 3, act: (c) => c.ed().insertBlocks([{ type: 'table', rows: [[{ text: c.x('first') }], [{ text: c.x('second') }], [{ text: c.x('third') }]] }]) },
+  { id: 'text', target: ['#doc-host'], done: (c) => boxes(c).some((s) => s.text === c.x('words')), act: (c) => { const [s] = boxes(c); if (s) c.ed().setShapeText(s.id, c.x('words')); } },
+  { id: 'connect', target: [cmd('dia.tool.connector')], open: 'dia.tool.connector' },
+  { id: 'layout', target: [cmd('dia.layout')], open: 'dia.layout' },
+  { id: 'design', target: [cmd('dia.design')], open: 'dia.design' },
+  { id: 'gallery', target: [menu('insert')], open: 'dia.gallery' },
+  { id: 'into', target: [cmd('copy')] },
+  { id: 'save', target: [cmd('save')] },
+];
+
 export const COURSES = [
   { id: 'word', icon: 'wordFile', steps: word },
   { id: 'sheet', icon: 'sheetFile', steps: sheet },
   { id: 'slide', icon: 'slideFile', steps: slide },
   { id: 'pdf', icon: 'pdfFile', steps: pdf },
+  { id: 'diagram', icon: 'diagramFile', steps: diagram },
 ];

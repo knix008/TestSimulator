@@ -583,6 +583,7 @@ function presenceOf(session, doc) {
   if (type === 'sheet') { const r = e.range ?? { r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c }; return { k: 'sheet', sheet: e.sheetIndex, ...r }; }
   if (type === 'slide') return { k: 'slide', slide: e.slide?.id ?? null, ids: [...e.selection] };
   if (type === 'pdf') return { k: 'pdf', page: e.page ?? 0 };
+  if (type === 'diagram') return { k: 'pdf', page: Math.max(0, e.drawing.pages.indexOf(e.page())) };
   return {};
 }
 

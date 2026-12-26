@@ -97,14 +97,14 @@ export const startTiles = () => [
 /** A click on the start page. → true when it was the suite's */
 export async function startAction(name, value) {
   if (name === 'command') { H.run(value); return true; }
-  const type = { new: 'word', 'new-sheet': 'sheet', 'new-slide': 'slide' }[name];
+  const type = { new: 'word', 'new-sheet': 'sheet', 'new-slide': 'slide', 'new-diagram': 'diagram' }[name];
   if (type) return Boolean(await start.usual(type));
   return start.action(name, value);
 }
 
 /** New document commands start from the user's own template when there is one. */
 function wrapNew() {
-  for (const [ids, type] of [[['new', 'newWord'], 'word'], [['newSheet'], 'sheet'], [['newSlide'], 'slide']]) {
+  for (const [ids, type] of [[['new', 'newWord'], 'word'], [['newSheet'], 'sheet'], [['newSlide'], 'slide'], [['newDiagram'], 'diagram']]) {
     for (const id of ids) {
       const command = H.commands[id];
       if (!command) continue;

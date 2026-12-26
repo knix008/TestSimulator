@@ -368,6 +368,24 @@ The desktop host's `webfetch.rs` (`fetch_web_page`) reads a web page for the web
 | `pdfclip.js` | Copy, cut, paste and duplicate for drawings and notes; on the system's clipboard also as a picture and SVG |
 | `pdfui.js` | The commands (`pdf.*`), menus, toolbars, panels and dialogs: annotation tools, pages, forms (design, fill, reset, flatten), signatures (handwritten pictures, digital signatures, certificates kept in the app's storage as PKCS #12, the Signatures panel), password protection, text recognition, headers, footers and Bates numbers, comparison (the Differences panel), file size, PDF/A, merge, split, extract, conversion to documents, spreadsheets and presentations |
 
+### The diagram editor (src/diagram)
+
+A drawing is plain data in JavaScript (pages, shapes, connectors, layers); it is saved as `.mdg` (JSON). No Rust core is needed for it, except where a diagram goes into a PDF.
+
+| Module | Role |
+|---|---|
+| `core/*` | The drawing model and what works on it without a screen: geometry, routing of connectors, layouts, designs, the shape collections, SVG, `.mdg`/`.vsdx`/`.csv` reading and writing, templates and examples, undo |
+| `canvas.js` | The page on the screen: drawing, picking, dragging, connecting, editing text |
+| `diagrameditor.js` | The editor the app hosts: selection, `change(name, fn)` with undo, pages, clipboard, bytes in each format |
+| `diagramui.js`, `diagrampanels.js` | The kind (`diagramKind`): commands (`dia.*`), menus, bars and panels |
+| `makers.js`, `makerdialog.js` | Quick diagrams: `parseOutline` reads lines, indents, answers and arrows; `drawMaker` draws one of 12 kinds |
+| `gallery.js` | The examples, their pictures and the dialog |
+| `picture.js` | A page as SVG or PNG that carries its drawing, and reading it back (`readDiagram`) |
+| `embed.js`, `tools.js` | Diagrams inside the other editors: the `diagram.*` commands, insert, edit in a tab of its own, write back (`editor.link`), the right panel's section. `tools.js` is only the list for the left panels, apart from `embed.js` so that the editors can import it without a cycle |
+| `exchange.js`, `files.js` | A drawing as text, tables, slides or a document, and the other way |
+
+**A diagram in a file.** The picture put into a document carries the drawing in itself, so every format that keeps the picture keeps the diagram. In a PDF it is a stamp annotation (`pdf.annotDiagram`) with the drawing beside its look.
+
 ### Shared by the office editors (src/office)
 
 | Module | Role |
@@ -379,10 +397,10 @@ The desktop host's `webfetch.rs` (`fetch_web_page`) reads a web page for the web
 
 ### How app.js hosts the editors
 
-Every tab is a document of one type: `word`, `sheet`, `slide` or `pdf`.
+Every tab is a document of one type: `word`, `sheet`, `slide`, `pdf` or `diagram`.
 
 - **Opening.** `openFile` asks `typeOfName` (`office/common.js`) for the type. Spreadsheet, presentation and PDF files go to `openOfficeFile`, which reads the bytes and calls `sheet.open`, `slide.import` or `pdf.open` (asking for a password when one is needed). Everything else goes through docscore's `import` into the word processor. `newOffice(type)` makes a new one of each type.
-- **Kinds.** `sheetui.js`, `slideui.js` and `pdfui.js` each export a kind (`sheetKind`, `slideKind`, `pdfKind`). A kind brings its commands, menus, toolbar, format bar, left, right and bottom panels, status bar, file formats and `create(host, ctx, data)`, which makes the editor. `boot()` merges every kind's commands into the one command table.
+- **Kinds.** `sheetui.js`, `slideui.js`, `pdfui.js` and `diagramui.js` each export a kind (`sheetKind`, `slideKind`, `pdfKind`, `diagramKind`). A kind brings its commands, menus, toolbar, format bar, left, right and bottom panels, status bar, file formats and `create(host, ctx, data)`, which makes the editor. `boot()` merges every kind's commands into the one command table.
 - **Hosting.** `addOfficeDocument` makes the kind's editor in `#doc-host` and gives it a context (`officeCtx`: `core`, `notify`, `changed`, `refresh` and so on). A word processor tab has `doc.view` (a docview); the other tabs have `doc.editor`.
 - **Switching.** When the active tab changes type, `syncBars` redraws the toolbar and the format bar, and the menus come from the kind. The File and Help menus are shared; the File menu's **Export as** lists the kind's formats.
 - **Shared commands.** `routeGenericCommands` sends undo, redo, cut, copy, paste, select all, find, replace, print, PDF and zoom to the active editor, and to the word processor when its tab is active.

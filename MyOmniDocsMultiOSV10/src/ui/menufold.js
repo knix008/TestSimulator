@@ -23,7 +23,7 @@ const SETS = [
   ['refs', 'toc', ['caption', 'toc', 'tocCustom', 'tocMark', 'figureList', 'markIndex', 'insertIndex', 'updateToc', '@authorities', '@sources']],
   ['texts', 'rubyText', ['@linkBoxes', 'wordArt', 'rubyText', 'encloseChars', 'dateTime', 'textFromFile', 'signatureLine', '@quickParts']],
   ['pageParts', 'pageBreak', ['@coverPage', '@pageBreak', '@hideOnPage', 'columnBreak', 'hrule']],
-  ['equations', 'equation', ['equation', 'editEquation', '@woeqMenu']],
+  ['equations', 'equation', ['equation', 'editEquation', '@woeqMenu', 'symbol', 'sl.equation', 'sl.symbol']],
   ['inks', 'inkgapDraw', ['inkMode', 'inkToText', '@inkgapDraw']],
   ['linksAll', 'link', ['link', 'bookmark', 'crossRef']],
   ['notesAll', 'footnote', ['footnote', 'endnote', 'noteShape']],
@@ -61,6 +61,8 @@ const SETS = [
   // Presentation.
   ['slidesNew', 'sl.newSlide', ['sl.newSlide', '@slLayoutContent', 'sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides']],
   ['lines', 'sl.line', ['sl.line', 'sl.arrow', 'sl.connector', 'sl.ink', 'sl.inkToText', '@inkgapDraw']],
+  ['tablesNew', 'table', ['sl.table', 'sl.drawTable']],
+  ['textBoxes', 'sl.textBox', ['sl.textBox', 'sl.drawText']],
   ['slideParts', 'sl.headerFooter', ['sl.headerFooter', 'sl.slideNumber', 'sl.date', 'sl.dateTime']],
   ['animations', 'sl.animation', ['sl.animation', 'sl.motionPath', 'sl.drawPath', 'sl.animationPane', 'sl.animationPainter', 'sl.removeAnimations']],
   ['exportsAll', 'exportFile', ['sl.exportPictures', 'sl.exportVideo', 'sl.exportGif', 'sl.exportOutline', 'sl.package', 'sl.embedFonts']],

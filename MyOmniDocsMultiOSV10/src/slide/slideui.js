@@ -21,6 +21,7 @@ import { designPart } from './designui.js';
 import { reviewPart } from './reviewui.js';
 import { drawingPart } from './drawing.js';
 import { toolPanel } from '../office/toolpanel.js';
+import { EMBED_TOOLS } from '../diagram/tools.js';
 import { cropPicture } from './crop.js';
 import { openSymbols } from '../ui/symbolwindow.js';
 import { chartSvg } from '../office/chart.js';
@@ -209,12 +210,13 @@ export function slideKind(app) {
   Object.assign(commands, fills.commands);
   const draw = drawingPart(app, { ed, has, hasSel, C, shapeMenu: (anchor, apply) => shapeMenu(anchor, apply) });
   const toolsTab = toolPanel(app, {
-    layer: ed, command: (id) => commands[id], panelState, ensureShapes, shapeList, store: 'myomnidocs.slideToolsFolded',
+    layer: ed, command: (id) => commands[id] ?? app.command(id), panelState, ensureShapes, shapeList, store: 'myomnidocs.slideToolsFolded',
     connector: 'sl.connector', textTool: 'sl.drawText', drawAfter: 'draw',
     groups: [
       ['draw', ['sl.textBox', 'sl.drawText', 'sl.wordArt', 'sl.textEffects', 'sl.line', 'sl.arrow']],
       ['ink', ['sl.ink', 'sl.inkPencil', 'sl.inkLasso', 'sl.inkActionPen', 'sl.inkRuler', 'sl.inkReplay']],
       ['convert', ['sl.inkToShape', 'sl.inkToMath', 'sl.inkToText', 'sl.textToDiagram', 'sl.diagramToShapes', 'sl.diagramToText']],
+      ['diagrams', EMBED_TOOLS],
       ['objects', ['sl.picture', 'sl.photoAlbum', 'sl.cropPicture', 'sl.icons', 'sl.model3d', 'sl.object', 'sl.table', 'sl.drawTable', 'sl.tableEraser', 'sl.chart', 'sl.chartData', 'sl.diagram']],
       ['media', ['sl.video', 'sl.audio', 'sl.onlineVideo', 'sl.recordSound', 'sl.recordScreen', 'sl.recordShow']],
       ['links', ['sl.link', 'sl.actionButton', 'sl.zoom', 'sl.sectionZoom', 'sl.summaryZoom', 'sl.showStart']],

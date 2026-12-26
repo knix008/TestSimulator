@@ -1,0 +1,133 @@
+/* The diagram editor: the canvas with its rulers and page tabs, the stencils, the panels' own rows, the
+   quick diagrams' and the examples' windows, and the pages over the whole window. */
+.dg-canvas-host { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.dg-canvas-view { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dg-canvas-main { flex: 1; position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: 20px minmax(0, 1fr); min-height: 0; background: color-mix(in srgb, var(--chart, var(--surface)) 80%, var(--bg)); }
+.dg-no-rulers .dg-canvas-main { grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: 0 minmax(0, 1fr); }
+.dg-no-rulers .dg-ruler, .dg-no-rulers .dg-ruler-corner { display: none; }
+.dg-ruler-corner { grid-area: 1 / 1; display: grid; place-items: center; background: var(--toolbar, var(--surface)); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); color: var(--muted); }
+.dg-ruler { display: block; background: var(--toolbar, var(--surface)); }
+.dg-ruler-h { grid-area: 1 / 2; cursor: row-resize; }
+.dg-ruler-v { grid-area: 2 / 1; cursor: col-resize; }
+.dg-canvas-scroll { grid-area: 2 / 2; overflow: auto; position: relative; outline: none; scrollbar-width: thin; touch-action: none; }
+#app div.dg-canvas-scroll:focus-visible { outline: none; }
+.dg-canvas-stage { position: relative; }
+.dg-canvas-svg, .dg-canvas-overlay { position: absolute; left: 0; top: 0; }
+.dg-canvas-svg { user-select: none; }
+.dg-canvas-overlay { pointer-events: none; }
+.dg-canvas-overlay .dg-handle, .dg-canvas-overlay .dg-comment-mark { pointer-events: auto; }
+.dg-canvas-overlay .dg-comment-mark { cursor: pointer; }
+.dg-text-editor {
+  position: absolute; z-index: 5; resize: none; overflow: hidden; padding: 4px; line-height: 1.2; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--surface) 96%, transparent); color: var(--text); box-shadow: 0 6px 18px var(--shadow); outline: none;
+}
+.dg-editor.painting .dg-canvas-scroll { cursor: copy !important; }
+.dg-minimap { position: absolute; right: 14px; bottom: 14px; width: 220px; height: 150px; z-index: 4; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); box-shadow: 0 6px 18px var(--shadow); cursor: move; }
+.dg-minimap-svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+.dg-minimap-view { position: absolute; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+.dg-page-tabs { display: flex; align-items: center; gap: 4px; padding: 4px 8px 0; flex: none; background: var(--toolbar, var(--surface)); border-bottom: 1px solid var(--border); min-width: 0; }
+.dg-page-nav { display: inline-flex; gap: 1px; flex: none; }
+.dg-page-tab-list { display: flex; gap: 2px; overflow: hidden; min-width: 0; flex: 0 1 auto; align-self: flex-end; }
+.dg-page-tab { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; cursor: pointer; color: var(--muted); white-space: nowrap; max-width: 200px; margin-bottom: -1px; }
+.dg-page-tab span { overflow: hidden; text-overflow: ellipsis; }
+.dg-page-tab:hover { background: var(--hover); }
+.dg-page-tab.active { background: var(--bg); color: var(--text); border-color: var(--border); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+.dg-page-tab.background { font-style: italic; }
+.dg-page-tab-sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; flex: none; }
+.dg-page-rename { width: 120px; padding: 1px 4px; }
+
+/* ── left panel */
+.dg-tools .insert-group > span > .icon { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; }
+.dg-stencil { cursor: grab; touch-action: none; }
+.dg-stencil:active { cursor: grabbing; }
+.insert-panel .dg-stencil :is(svg, img) { width: 84%; height: 84%; object-fit: contain; pointer-events: none; }
+.dg-ghost { position: fixed; left: 0; top: 0; z-index: 9999; width: 44px; height: 44px; box-sizing: border-box; padding: 4px; border-radius: 8px; background: var(--surface); border: 1px dashed var(--border); opacity: 0.88; pointer-events: none; box-shadow: 0 4px 14px var(--shadow); }
+.dg-ghost.over { border: 1px solid var(--accent); }
+.dg-ghost :is(svg, img) { width: 100%; height: 100%; }
+.dg-page-list { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.dg-page-card { display: flex; flex-direction: column; gap: 5px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; min-width: 0; }
+.dg-page-card:hover { border-color: var(--accent); }
+.dg-page-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dg-page-thumb { display: block; width: 100%; max-height: 180px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+.dg-page-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.dg-page-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dg-page-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-page-name .icon { width: 16px; height: 16px; flex: none; }
+
+/* ── right panel */
+.menu-swatch.dg-quick { display: inline-grid; place-items: center; width: 100%; height: 100%; min-width: 14px; min-height: 14px; box-sizing: border-box; border: 1.5px solid; border-radius: 3px; box-shadow: none; font: 600 10px/1 var(--font-family, inherit); }
+.dg-quick-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.dg-quick-grid button { height: 28px; padding: 3px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.dg-quick-grid button:hover { border-color: var(--border); background: var(--hover); }
+.dg-quick-grid button.active { border-color: var(--accent); }
+.dg-designs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.dg-variants { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
+.dg-designs button, .dg-variants button { display: flex; align-items: center; justify-content: center; gap: 2px; height: 28px; padding: 0 3px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; background: var(--surface); }
+.dg-designs button:hover, .dg-variants button:hover { border-color: var(--accent); }
+.dg-designs button.active, .dg-variants button.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dg-designs i, .dg-variants i { flex: 1; max-width: 9px; height: 14px; border-radius: 2px; }
+.dg-data-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 4px; align-items: center; margin-bottom: 4px; }
+.dg-layer { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 28px); gap: 2px; align-items: center; margin-bottom: 4px; }
+.dg-data-row input, .dg-layer input { width: 100%; box-sizing: border-box; min-width: 0; }
+.dg-note { position: relative; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.dg-note .icon-button { position: absolute; right: 2px; top: 2px; }
+.dg-note p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ── bottom panel */
+.dg-list { display: flex; flex-direction: column; }
+.dg-list-row { display: grid; grid-template-columns: 20px 140px minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; align-items: center; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); text-align: left; cursor: pointer; }
+.dg-list-row:hover { background: var(--hover); }
+.dg-list-row.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.dg-list-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-list-row .icon { width: 16px; height: 16px; }
+.dg-menu-line { display: inline-block; width: 16px; background: currentColor; border-radius: 1px; align-self: center; }
+
+/* ── the quick diagrams' window */
+.dg-maker { display: grid; grid-template-columns: 206px minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px; height: 470px; max-height: 66vh; }
+.dg-maker-kinds { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 3px; min-height: 0; }
+.dg-maker-kinds button { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.dg-maker-kinds button:hover { background: var(--hover); }
+.dg-maker-kinds button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); font-weight: 600; }
+.dg-maker-kinds .icon { width: 20px; height: 20px; flex: none; }
+.dg-maker-kinds span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-maker-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.dg-maker-text textarea { flex: 1; min-height: 0; resize: none; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: 13px/1.55 var(--font-family, inherit); tab-size: 2; white-space: pre; overflow: auto; }
+.dg-maker-text .dialog-note { margin: 0; min-height: 3.6em; }
+.dg-maker-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dg-maker-buttons button { justify-content: center; min-width: 0; }
+.dg-maker-preview { border: 1px solid var(--border); border-radius: 7px; background: #fff; padding: 8px; min-width: 0; min-height: 0; overflow: hidden; }
+.dg-maker-preview svg { display: block; }
+
+/* ── the examples' window */
+.popup-body:has(> .dg-examples) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.dg-examples { flex: 1; display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px 12px; min-height: 0; }
+.dg-examples-search { grid-column: 1 / -1; }
+.dg-examples-groups { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.dg-examples-groups button { display: flex; align-items: center; gap: 8px; flex: none; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.dg-examples-groups button:hover { background: var(--hover); }
+.dg-examples-groups button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); font-weight: 600; }
+.dg-examples-groups .icon { width: 18px; height: 18px; flex: none; }
+.dg-examples-groups span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-examples-groups small { color: var(--muted); }
+.dg-examples-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start; overflow-y: auto; min-height: 0; padding: 2px; }
+.dg-examples-grid .panel-empty { grid-column: 1 / -1; }
+.dg-example { display: flex; flex-direction: column; gap: 3px; padding: 7px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.dg-example:hover { border-color: var(--accent); }
+.dg-example.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.dg-example-picture { display: block; height: 118px; border: 1px solid var(--border); border-radius: 5px; background: #fff; overflow: hidden; }
+.dg-example-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.dg-example-picture img:not([src]) { visibility: hidden; }
+.dg-example b, .dg-example-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-example-about { color: var(--muted); font-size: 0.88em; }
+
+/* ── the pages over the whole window */
+.dg-present { position: fixed; inset: 0; z-index: 10000; display: flex; outline: none; cursor: default; }
+.dg-present-stage { flex: 1; min-width: 0; min-height: 0; padding: 12px; box-sizing: border-box; }
+.dg-present-stage svg { width: 100%; height: 100%; display: block; }
+.dg-present-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); opacity: 0.35; transition: opacity 0.15s; }
+.dg-present-bar:hover, .dg-present:focus-within .dg-present-bar:hover { opacity: 1; }
+
+/* ── the examples on the start page */
+.template-thumb.diagram-thumb { width: 132px; height: 88px; margin: 18px 0; object-fit: contain; }
+.template-thumb.diagram-thumb:not([src]) { visibility: hidden; }
+.start-card-diagramExamples > h2 .small-button { margin-left: 8px; }

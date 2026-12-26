@@ -11,8 +11,8 @@ import { runInWindow, useWindows } from '../ui/winbridge.js';
 import { usableKey } from './keys.js';
 
 export const MAX_BUTTONS = 12;
-const OWN = { sh: 'sheet', sl: 'slide', pdf: 'pdf' };
-/** Where a command belongs: all, word, sheet, slide, pdf. */
+const OWN = { sh: 'sheet', sl: 'slide', pdf: 'pdf', dia: 'diagram' };
+/** Where a command belongs: all, word, sheet, slide, pdf, diagram. */
 const placeOf = (id) => OWN[id.split('.')[0]] ?? (WORD_ONLY.has(id) ? 'word' : 'all');
 const WORD_ONLY = new Set();
 const clash = (a, b) => a === 'all' || b === 'all' || a === b;
@@ -90,7 +90,7 @@ export function openBar() {
 export const renderCustomize = ({ view }) => (view === 'bar' ? renderBar() : renderKeys());
 export const inWindow = desktop;
 
-const PLACE_ICONS = { all: 'layers', word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile' };
+const PLACE_ICONS = { all: 'layers', word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile' };
 const match = (r, query) => { const q = query.toLowerCase().replace(/\s+/g, ''); return !q || `${r.label} ${r.id} ${r.key}`.toLowerCase().replace(/\s+/g, '').includes(q); };
 
 export async function renderKeys() {
@@ -214,5 +214,5 @@ export async function renderBar() {
 /** Which commands are the word processor's alone: those of its tables that need a text document. */
 export function learnPlaces() {
   const shared = new Set(['new', 'open', 'save', 'saveAs', 'saveAll', 'print', 'exportPdf', 'undo', 'redo', 'cut', 'copy', 'paste', 'pasteText', 'selectAll', 'find', 'replace', 'zoomIn', 'zoomOut', 'zoom100', 'fitWidth', 'fitPage', 'closeTab', 'closeAll', 'home', 'exit', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'theme', 'themeMenu', 'language', 'settings', 'userGuide', 'tutorial', 'shortcuts', 'about', 'newWord', 'newSheet', 'newSlide', 'newPdf', 'newMenu', 'pasteNew', 'recoverDocs', 'focusMode', 'spelling', 'spellcheck', 'findNext', 'findPrev', 'goToPage']);
-  for (const id of Object.keys(H.commands)) if (!shared.has(id) && !/^(sh|sl|pdf|app|ai|macro|collab|cloud|share|dictation)(\.|$)/.test(id)) WORD_ONLY.add(id);
+  for (const id of Object.keys(H.commands)) if (!shared.has(id) && !/^(sh|sl|pdf|dia|diagram|app|ai|macro|collab|cloud|share|dictation)(\.|$)/.test(id)) WORD_ONLY.add(id);
 }

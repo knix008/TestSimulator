@@ -9,6 +9,7 @@ import { resolveRef, themeOf } from './misc.js';
 import { macroOf, pressed } from './objectmacros.js';
 import { t } from '../i18n.js';
 import { overturned } from './mirror.js';
+import { itemsPicture, tableHtml } from '../slide/htmlio.js';
 
 const PT = 0.75; // points a pixel
 /** A picture's data URL as a file. */
@@ -86,6 +87,7 @@ export class ShapeLayer extends SlideEditor {
       systemSpelling: owner.ctx.systemSpelling,
       openLink: (href) => layer.current.openLink(href),
       writeText: (text, html) => owner.ctx.writeText(text, html),
+      writeItems: owner.ctx.writeItems,
       notify: owner.ctx.notify,
       refresh: (_, what) => owner.ctx.refresh(owner, what === 'selection' || what === 'editing' ? 'object' : what === 'slides' || what === 'slide' ? 'object' : what),
       changed: (editor) => editor.commit(),
@@ -385,6 +387,13 @@ export class ShapeLayer extends SlideEditor {
     const marker = /<!--myomnidocs-slide:([^>]*)-->/.exec(data.html ?? '');
     const items = marker ? JSON.parse(decodeURIComponent(marker[1])) : !data.text && !data.html && !data.image ? this.clipboard : null;
     if (items?.length) {
+      // A table goes into the cells; a chart comes as a picture of itself.
+      const tables = items.filter((el) => el.type === 'table');
+      for (const el of items) if (el.type === 'chart') { const p = await itemsPicture(this.pres, [el]); Object.assign(el, { type: 'image', src: p.src, x: el.x, y: el.y }); delete el.chart; }
+      if (tables.length) {
+        await this.owner.pasteText('', tables.map((el) => tableHtml(el.table)).join(''));
+        if (tables.length === items.length) return true;
+      }
       const list = items.filter((el) => !['media', 'zoom', 'table', 'chart'].includes(el.type)).map((el) => { const { placeholder: _p, anim: _a, master: _m, ...rest } = el; return rest; });
       if (!list.length) return false;
       if (!list.some((el) => this.find(el.id))) {

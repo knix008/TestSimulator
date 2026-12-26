@@ -9,7 +9,8 @@
 //! editor's HTML, templates — crates/docscore-wasm, src-tauri and xtask) · gui (the app from its
 //! sources in a headless Edge / Chrome: test/checks.js, the same checks the desktop runs) · desktop
 //! (Windows: the built app with its WebView2 — the checks, files written to and read from disk, the
-//! dialog windows). test-results/results.json and report.txt keep the run.
+//! dialog windows). GUI_PART=k/n runs one part of the page checks (for runs side by side).
+//! test-results/results.json and report.txt keep the run.
 mod desktop;
 mod gui;
 
@@ -179,7 +180,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 /// test/checks.js, as the page runs it: names() and run(i).
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 /// The parts checks.js loads (files in test/): the spreadsheet and presentation editors' command checks.
-pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-sheet-pvt.js", "checks-sheet-shp.js", "checks-sheet-more.js", "checks-sheet-nxt.js", "checks-slide.js", "checks-slide-draw.js", "checks-slide-plus.js", "checks-slide-more.js", "checks-slide-charts.js", "checks-slide-look.js", "checks-slide-tools.js", "checks-spell.js", "checks-word.js", "checks-wordplus.js", "checks-wordtable.js", "checks-tableflow.js", "checks-tabledialogs.js", "checks-wordpicture.js", "checks-hwpobj.js", "checks-wordreview.js", "checks-wordformat.js", "checks-share.js", "checks-vba.js", "checks-dictation.js", "checks-pdfsig.js", "checks-pdfview.js", "checks-pdfdoc.js", "checks-textbar.js", "checks-app.js", "checks-pdfjs.js", "checks-pdfprod.js", "checks-wordgap.js", "checks-sheetgap.js", "checks-sheetgap-dev.js", "checks-sheetgap-quick.js", "checks-sheetgap-win.js", "checks-slidegap.js", "checks-inkgap.js", "checks-dggap.js", "checks-tbgap.js", "checks-slidefile.js", "checks-sheetdata.js", "checks-wordfile.js", "checks-wordobj.js", "checks-sheetdata-chart.js", "checks-sheetdata-calc.js", "checks-flow.js", "checks-align.js", "align.js", "penstrokes.js"];
+pub(crate) const CHECK_PARTS: &[&str] = &["checks-diagram.js", "checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-sheet-pvt.js", "checks-sheet-shp.js", "checks-sheet-more.js", "checks-sheet-nxt.js", "checks-slide.js", "checks-slide-draw.js", "checks-slide-plus.js", "checks-slide-more.js", "checks-slide-charts.js", "checks-slide-look.js", "checks-slide-tools.js", "checks-spell.js", "checks-word.js", "checks-wordplus.js", "checks-wordtable.js", "checks-tableflow.js", "checks-tabledialogs.js", "checks-wordpicture.js", "checks-hwpobj.js", "checks-wordreview.js", "checks-wordformat.js", "checks-share.js", "checks-vba.js", "checks-dictation.js", "checks-pdfsig.js", "checks-pdfview.js", "checks-pdfdoc.js", "checks-textbar.js", "checks-app.js", "checks-pdfjs.js", "checks-pdfprod.js", "checks-wordgap.js", "checks-sheetgap.js", "checks-sheetgap-dev.js", "checks-sheetgap-quick.js", "checks-sheetgap-win.js", "checks-slidegap.js", "checks-inkgap.js", "checks-dggap.js", "checks-tbgap.js", "checks-slidefile.js", "checks-sheetdata.js", "checks-wordfile.js", "checks-wordobj.js", "checks-sheetdata-chart.js", "checks-sheetdata-calc.js", "checks-flow.js", "checks-align.js", "align.js", "penstrokes.js"];
 
 /// The fixture files (crates/docscore/tests/fixtures), as the JavaScript that gives them to the page.
 pub(crate) fn fixtures_js() -> Result<String> {
@@ -208,12 +209,23 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// `GUI_PART=2/5`: only the second fifth of the checks, in their usual order, so several runs side by
+/// side (each with a browser and a server of its own) go through all of them sooner.
+fn part_of(count: usize, part: Option<&str>) -> std::ops::Range<usize> {
+    let numbers = part.and_then(|p| p.split_once('/')).and_then(|(k, n)| Some((k.parse::<usize>().ok()?, n.parse::<usize>().ok()?)));
+    match numbers {
+        Some((k, n)) if k >= 1 && k <= n => count * (k - 1) / n..count * k / n,
+        _ => 0..count,
+    }
+}
+
 /// Runs the checks of test/checks.js in `page` (already loaded as `globalThis.__checks`), each
 /// reported as it finishes; the page's console errors are a check of their own at the end.
 pub(crate) fn run_page_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str) -> Result<()> {
     let names: Vec<String> = serde_json::from_value(page.eval("return globalThis.__checks.names();")?)?;
+    let part = part_of(names.len(), std::env::var("GUI_PART").ok().as_deref());
     for (i, name) in names.iter().enumerate() {
-        if filter.is_some_and(|f| !f.split('|').any(|p| name.contains(p))) {
+        if !part.contains(&i) || filter.is_some_and(|f| !f.split('|').any(|p| name.contains(p))) {
             continue;
         }
         spin(&format!("{label}: {name}…"));

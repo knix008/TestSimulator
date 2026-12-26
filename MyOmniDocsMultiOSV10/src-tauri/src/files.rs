@@ -11,9 +11,10 @@ pub const CHUNK: usize = 1 << 20;
 
 /// Extensions the app opens from the command line ("Open with", a double-click): its own .odocx
 /// documents and every format the core reads (docscore::import).
-pub const DOCUMENT_EXTENSIONS: [&str; 39] = [
+pub const DOCUMENT_EXTENSIONS: [&str; 47] = [
     "odocx", "mdoc", "docx", "dotx", "docm", "doc", "rtf", "odt", "ott", "odm", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv",
     "xlsx", "xlsm", "xlsb", "xls", "ods", "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot", "odp", "otp", "fodp", "epub", "pages", "json",
+    "pdf", "hwp", "hwpx", "xltx", "mdg", "mdgt", "vsdx", "vstx",
 ];
 
 /// Test hook: `MYOMNIDOCS_IO_DELAY_MS` slows every chunk so the progress window can be checked.
@@ -264,5 +265,8 @@ mod tests {
             dir.path().join("gone.odocx").to_string_lossy().to_string(),
         ];
         assert_eq!(document_files(args), vec![plan]);
+        for extension in ["pdf", "hwp", "hwpx", "xltx", "mdg", "mdgt", "vsdx", "vstx"] {
+            assert!(is_document_file(Path::new(&format!("a.{extension}"))), "{extension}");
+        }
     }
 }

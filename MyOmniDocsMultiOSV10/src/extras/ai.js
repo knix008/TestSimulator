@@ -11,6 +11,10 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { parseRange, cellName, rangeName } from '../sheet/refs.js';
 import { plainText } from '../slide/render.js';
+import { insertDrawing, pickedWords } from '../diagram/embed.js';
+import { drawingOf } from '../diagram/makerdialog.js';
+import { MAKERS, exampleText } from '../diagram/makers.js';
+import { shapeRows } from '../diagram/files.js';
 
 const KEY_STORE = 'myomnidocs.aiKey';
 
@@ -182,6 +186,14 @@ export function outlineSlides(answer) {
   return slides;
 }
 
+/** An answer as a diagram: "kind: org" on its first line, then the outline. */
+export function answeredDiagram(answer) {
+  const lines = answer.replace(/^```\w*\s*$/gm, '').split('\n').filter((l) => l.trim());
+  const kind = /^\s*kind\s*[:：]\s*(\w+)/i.exec(lines[0] ?? '')?.[1]?.toLowerCase();
+  if (kind) lines.shift();
+  return drawingOf(MAKERS.some((m) => m.id === kind) ? kind : 'mind', lines.map((l) => l.replace(/^(\s*)[-*•]\s+/, '$1')).join('\n'));
+}
+
 function replaceWordSelection(range, text, label) {
   if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
   return H.edit(label, () => H.fmt.insertText(text));
@@ -210,6 +222,9 @@ export const ACTIONS = {
   'ai.slidesFromDoc': { editor: 'slide', ask: (i) => [SYSTEM('slides', t('ai.slidesNote')), user(`${t('ai.p.slidesFromDoc')}\n\n${i.outline}`)], insert: 'slides' },
   'ai.rewriteSlide': { editor: 'slide', ask: (i) => [SYSTEM('rewriteSlide'), user(`${t('ai.p.rewrite')}\n\n${i.text}`)], insert: 'slideText' },
   'ai.speakerNotes': { editor: 'slide', ask: (i) => [SYSTEM('speakerNotes'), user(`${t('ai.p.notes')}\n\n${i.text}`)], insert: 'notes' },
+  // diagrams (an outline becomes one, in every editor)
+  'ai.diagramFromTopic': { editor: 'any', prompt: true, ask: (i) => [SYSTEM('diagram', `${t('ai.diagramNote')}\n\n${MAKERS.map((m) => `kind: ${m.id}\n${exampleText(m.id)}`).join('\n\n')}`), user(`${i.prompt || t('ai.p.diagram')}${i.text ? `\n\n---\n${i.text}` : ''}`)], insert: 'diagram' },
+  'ai.explainDiagram': { editor: 'diagram', ask: (i) => [SYSTEM('explainDiagram'), user(`${t('ai.p.explainDiagram')}\n\n${i.text}`)], insert: 'document' },
   // PDF
   'ai.pdfSummarize': { editor: 'pdf', ask: (i) => [SYSTEM('summarize'), user(`${t('ai.p.summarize')}\n\n${i.text}`)], insert: 'document' },
   'ai.pdfAsk': { editor: 'pdf', prompt: true, ask: (i) => [SYSTEM('pdfAsk', t('ai.citeNote')), user(`${i.prompt}\n\n${i.chunks.map((c) => `[p. ${c.page}]\n${c.text}`).join('\n\n')}`)], insert: 'document' },
@@ -251,6 +266,8 @@ async function inputFor(id, extra = {}) {
       input.outline = word ? [...word.view.body.querySelectorAll('h1, h2, h3, p')].map((el) => `${/^H/.test(el.tagName) ? '#'.repeat(Number(el.tagName[1])) + ' ' : ''}${el.textContent}`).filter((l) => l.trim()).join('\n').slice(0, 8000) : slideOutline(e);
     }
   }
+  if (id === 'ai.diagramFromTopic') input.text = pickedWords().slice(0, 6000);
+  if (id === 'ai.explainDiagram') input.text = shapeRows(H.activeEditorOf('diagram').drawing).map((r) => r.join(' | ')).join('\n').slice(0, 12000);
   if (action.editor === 'pdf') {
     const e = H.activeEditorOf('pdf');
     const pages = await pdfPages(e);
@@ -337,6 +354,10 @@ export async function insertAnswer() {
       if (c?.v === undefined || c?.v === null || c?.v === '') ops.push({ op: 'set', sheet: e.sheetIndex, r, c: input.range.c2, input: values[k++] });
     }
     if (ops.length) await e.apply('ai', ops);
+  }
+  if (kind === 'diagram') {
+    const drawing = answeredDiagram(answer);
+    if (typeOf(H.activeDoc()) === 'diagram') H.addDrawing(H.activeEditorOf('diagram'), drawing); else await insertDrawing(drawing);
   }
   if (kind === 'chart') H.run('sh.chart');
   if (kind === 'slides') {

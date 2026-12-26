@@ -1,11 +1,12 @@
 # MyOmniDocs Tutorial
 
-This tutorial is hands-on practice with each of MyOmniDocs's four editors. Following it from start to end takes about 30 minutes. Every feature is described in full in the [user's guide](UsersGuide.en.md).
+This tutorial is hands-on practice with each of MyOmniDocs's five editors. Following it from start to end takes about 40 minutes. Every feature is described in full in the [user's guide](UsersGuide.en.md).
 
 1. Documents: write a notice
 2. Spreadsheets: a budget with a formula and a chart
 3. Presentations: a deck from a template, with a transition and a slide show
 4. PDF: annotate, merge and split
+5. Diagrams: make a flowchart from text and put it into a document
 
 ## 1. Documents: write a notice
 
@@ -159,9 +160,47 @@ Try more: select the amounts (B2:D6) and choose **Format → Conditional formatt
 3. Press **OK** and pick a folder. The parts are saved as `name-1.pdf`, `name-2.pdf` and so on.
 4. To take out just a few pages, type them, such as `1, 3`, in **Tools → Merge and split → Extract pages…**.
 
+## 5. Diagrams: an order flowchart
+
+### Step 1: a flowchart from text
+
+![The flowchart appears on the right as you write](images/en/tutorial-diagram-1.png)
+
+1. Click **New Diagram** on the start page.
+2. In the left panel, click the flowchart under **Quick Diagrams**.
+3. Write this in the box on the left. Indented lines branch off the line above them.
+
+   ```
+   Take the order
+   In stock?
+     Yes: Pack
+     No: Order more
+   Ship
+   Done
+   ```
+
+4. Click **Create**.
+
+### Step 2: change it and give it a look
+
+![The design menu](images/en/tutorial-diagram-2.png)
+
+1. Double-click a shape to change its text.
+2. Drag with the **Connector** tool from one shape to another. The line follows when you move a shape.
+3. Choose the colors you like under **Design**.
+4. Press Ctrl+S to save. A `.mdg` file keeps everything.
+
+### Step 3: put it into a document
+
+![The diagram in a document](images/en/diagram-in-document.png)
+
+1. Press Ctrl+A to select everything, then Ctrl+C.
+2. Go to the document's tab and press Ctrl+V. It works the same way in sheets, slides and PDFs.
+3. Double-click the diagram to change it again. **Update the Document and Go Back** puts the changes into the document.
+
 ## What to try next
 
-- Documents: **Insert → Contents and references → Table of contents**, **Review → Track changes**, **Insert → Equations → Equation…**.
+- Documents: **Insert → Contents and references → Table of contents**, **Review → Track changes**, **Insert → Equations and symbols → Equation…**.
 - Spreadsheets: **Data → Filters → Filter** (Ctrl+Shift+L), **View → Freeze top row**, the **Loan calculator** spreadsheet template.
 - Presentations: **Design → Theme** to change the colors and fonts of every slide at once, **Speaker notes**.
 - PDF: **Pages → Watermark…**, **Page numbers…**, **Tools → Convert to editable document**.

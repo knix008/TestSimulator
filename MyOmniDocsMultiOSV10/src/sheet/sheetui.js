@@ -28,6 +28,7 @@ import { miscPart } from './misc.js';
 import { objectMacrosPart } from './objectmacros.js';
 import { shapesPart } from './shapes.js';
 import { toolPanel } from '../office/toolpanel.js';
+import { EMBED_TOOLS } from '../diagram/tools.js';
 import { shapeList, setShapes } from '../slide/render.js';
 import { rulesPart } from './rules.js';
 import { morePart } from './more.js';
@@ -297,13 +298,14 @@ export function sheetKind(app) {
   Object.assign(commands, shp.commands);
   // The left panel's Tools tab: shapes and connectors are drawn on the sheet's drawing layer.
   const toolsTab = toolPanel(app, {
-    layer: () => ed()?.shapes ?? null, command: (id) => commands[id], panelState, shapeList, store: 'myomnidocs.sheetToolsFolded',
+    layer: () => ed()?.shapes ?? null, command: (id) => commands[id] ?? app.command(id), panelState, shapeList, store: 'myomnidocs.sheetToolsFolded',
     ensureShapes: async () => { if (!shapeList().length) setShapes(await app.core('slide.shapes', {})); },
     connector: 'sh.connector', textTool: 'sh.textBox', drawAfter: 'draw',
     groups: [
       ['draw', ['sh.selectObjects', 'sh.textBox', 'sh.wordArt', 'sh.line', 'sh.arrow', 'sh.snapCells']],
       ['ink', ['sh.ink', 'sh.inkPencil', 'sh.inkLasso', 'sh.inkActionPen', 'sh.inkRuler', 'sh.inkReplay']],
       ['convert', ['sh.inkToShape', 'sh.inkToMath', 'sh.inkToText', 'sh.textToColumns', 'sh.tableConvert', 'sh.importText']],
+      ['diagrams', EMBED_TOOLS],
       ['objects', ['sh.picture', 'sh.cellPicture', 'sh.pasteLinkedPicture', 'sh.cropPicture', 'sh.pictureSwap', 'sh.icons', 'sh.diagram', 'sh.equation', 'sh.object', 'sh.openObject', 'sh.saveObject', 'sh.altText']],
       ['charts', ['sh.chart', 'sh.recommendedCharts', 'sh.chartSheet', 'sh.pivotChart', 'sh.chartApplyTemplate', 'sh.chartSaveTemplate', 'sh.chartData', 'sh.chartSwap', 'sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sh.sparkClear']],
       ['tables', ['sh.tableCreate', 'sh.pivot', 'sh.recommendedPivots', 'sh.slicer', 'sh.timeline', 'sh.newTableStyle']],
@@ -1430,6 +1432,26 @@ export function looksLikeHeader(e, range) {
     if (e.cell(range.r1 + 1, c)?.k === 'n') numbers += 1;
   }
   return text > 0 && (numbers > 0 || text === range.c2 - range.c1 + 1);
+}
+
+/** Pictures ({ src, w, h } px; a diagram keeps being one) over the cells, one below another from the active cell or `at`. */
+export async function insertPictures(e, list, at = e.sel.active) {
+  const { isDiagramPicture } = await import('../diagram/picture.js');
+  const g = e.geo;
+  const x = Math.round(g.x(at.c) / e.zoom); let y = Math.round(g.y(at.r) / e.zoom);
+  let z = Math.max(0, ...[...(e.sheet.shapes ?? []), ...(e.sheet.images ?? [])].map((o) => o.z ?? 0));
+  const ops = [];
+  for (const [i, p] of list.entries()) {
+    const size = p.w && p.h ? [p.w, p.h] : await new Promise((resolve) => { const img = new Image(); const k = isDiagramPicture(p.src) ? 3 : 1; img.onload = () => resolve([img.naturalWidth / k, img.naturalHeight / k]); img.onerror = () => resolve([320, 240]); img.src = p.src; });
+    const k = Math.min(1, 960 / size[0], 720 / size[1]);
+    const id = `i${Date.now().toString(36)}${i}`;
+    const image = { id, x, y, w: Math.round(size[0] * k), h: Math.round(size[1] * k), src: p.src, ...(p.alt ? { alt: p.alt } : {}), z: (z += 1) };
+    ops.push({ op: 'image', sheet: e.sheetIndex, id, image });
+    y += image.h + 12;
+  }
+  if (!ops.length || !(await e.apply('picture', ops))) return false;
+  e.selectObject({ kind: 'image', id: ops.at(-1).id });
+  return true;
 }
 
 /** A picture file as an image over the cells (at the active cell). */

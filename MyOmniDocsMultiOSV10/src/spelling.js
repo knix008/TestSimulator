@@ -91,6 +91,11 @@ export function createSpelling(app) {
       e.finishEditing?.();
       return { targets: slideTargets(doc), write: (fix) => { e.change('spelling', fix); } };
     }
+    if (doc.type === 'diagram') {
+      e.view.finishTextEdit();
+      const targets = e.drawing.pages.flatMap((page) => page.shapes.filter((s) => String(s.text ?? '').trim()).map((s) => ({ text: s.text, place: page.name, fix: (list) => { for (const x of list) s.text = spell.splice(s.text, x); } })));
+      return { targets, write: (fix) => { e.change('spelling', fix); } };
+    }
     // The spreadsheet: the texts typed into cells, then the shapes of every sheet.
     e.commitEdit?.();
     const cells = await e.ctx.core('sheet.texts', { id: e.id });

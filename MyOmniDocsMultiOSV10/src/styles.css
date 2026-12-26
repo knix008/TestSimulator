@@ -698,8 +698,8 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .about-table dt { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .about-table dt .icon { width: 15px; height: 15px; }
 .about-table dd { font-variant-numeric: tabular-nums; }
-.about-formats { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; font-size: 0.84em; line-height: 1.3; }
-.about-formats > span { padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); min-width: 0; overflow-wrap: anywhere; }
+.about-formats { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; font-size: 0.84em; line-height: 1.22; }
+.about-formats > span { padding: 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); min-width: 0; overflow-wrap: anywhere; }
 .about-fh { color: var(--muted); font-weight: 600; padding-top: 0 !important; }
 .about-fkind { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); }
 .about-fkind .icon { width: 15px; height: 15px; flex: none; }
@@ -1780,5 +1780,6 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .tutorial-ask-text strong { font-size: 15px; }
 .tutorial-ask-text p { margin: 0; color: var(--muted); line-height: 1.45; }
 .tutorial-ask-parts { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.tutorial-ask-parts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tutorial-ask-parts li { display: flex; align-items: center; gap: 6px; }
 .tutorial-ask-show { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }

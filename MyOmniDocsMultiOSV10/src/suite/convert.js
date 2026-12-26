@@ -10,12 +10,16 @@ import { plainText } from '../slide/render.js';
 import { formDialog, alertDialog } from '../ui/dialog.js';
 import { t, getLanguage } from '../i18n.js';
 import { unlock, LOCKABLE } from '../office/lock.js';
+import { openDiagram, pagesOf, shapeRows, toHtml, toSlides, writeDiagram } from '../diagram/files.js';
+import { diagramPicture } from '../diagram/picture.js';
+import { toCsv } from '../diagram/core/csv.js';
 
 export const TARGETS = {
   word: ['odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'md', 'txt', 'epub', 'pdf', 'xlsx', 'ods', 'csv', 'pptx', 'odp'],
   sheet: ['xlsx', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'html', 'pdf', 'docx', 'odt', 'hwpx'],
   slide: ['pptx', 'ppt', 'odp', 'potx', 'ppsx', 'pot', 'pps', 'otp', 'fodp', 'pdf', 'docx', 'odt', 'hwpx', 'md', 'txt'],
   pdf: ['docx', 'odt', 'hwpx', 'xlsx', 'ods', 'pptx', 'odp', 'txt', 'md', 'html'],
+  diagram: ['mdg', 'vsdx', 'mdgt', 'pdf', 'svg', 'png', 'jpg', 'html', 'docx', 'odt', 'hwpx', 'xlsx', 'ods', 'csv', 'pptx', 'odp'],
   picture: ['pdf', 'docx', 'pptx'],
 };
 const WORD = new Set(['odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'md', 'txt', 'epub']);
@@ -38,7 +42,7 @@ async function sheetOut(data, name, ext) {
 }
 
 /** The outline of a text document: its headings are slides, what stands below them their points. */
-function outlineOf(html) {
+export function outlineOf(html) {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const lines = [];
   let any = false;
@@ -58,7 +62,7 @@ function outlineOf(html) {
 }
 
 /** The tables of a text document for a workbook; without one, its paragraphs, a row each. */
-function tablesOf(html) {
+export function tablesOf(html) {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const tables = [...page.body.querySelectorAll('table')].filter((table) => !table.parentElement.closest('table'));
   if (tables.length) return `<html><body>${tables.map((table) => table.outerHTML).join('')}</body></html>`;
@@ -85,7 +89,14 @@ async function slidesPdf(pres, name) {
   return core('pdf.compose', { fonts: [{ faces: [], bold: false, italic: false }], images, pages, outline: [], meta: { title: stemOf(name), author: pres.meta?.author ?? '' }, lang: getLanguage() });
 }
 
-async function slidesHtml(pres) {
+/** The pages of a diagram as the pages of a PDF, each as large as what is drawn on it. */
+export async function diagramPdf(drawing) {
+  const pages = [];
+  for (const page of pagesOf(drawing)) { const p = await diagramPicture(drawing, page, { language: getLanguage() }); pages.push({ data: p.src.split(',')[1], kind: 'png', width: p.width * 0.75, height: p.height * 0.75 }); }
+  return core('pdf.fromImages', { pages });
+}
+
+export async function slidesHtml(pres) {
   const outline = await core('slide.outline', { pres });
   return outline.map((s, i) => {
     const notes = pres.slides[s.slide ?? i]?.notes;
@@ -143,6 +154,15 @@ export async function convertBytes(name, data, ext) {
       return wordOut(typeof made === 'string' ? await core('import', { name: 'a.docx', data: made }) : made.doc ?? made, ext, name);
     } finally { core('pdf.close', { id: doc.id }).catch(() => {}); }
   }
+  if (kind === 'diagram') {
+    const drawing = await openDiagram(name, data);
+    const pages = pagesOf(drawing);
+    if (['mdg', 'vsdx', 'mdgt', 'svg', 'png', 'jpg', 'html'].includes(ext)) return writeDiagram({ drawing, page: () => pages[0] }, ext);
+    if (SHEET.has(ext)) return sheetOut(textB64(toCsv(shapeRows(drawing))), `${stemOf(name)}.csv`, ext);
+    if (SLIDE.has(ext)) return core('slide.export', { pres: toSlides(drawing, await core('slide.new', { lang })), format: ext });
+    if (ext === 'pdf') return diagramPdf(drawing);
+    return wordOut(await core('fromHtml', { html: await toHtml(drawing) }), ext, name);
+  }
   // A picture: on a page of its size, in a document or on a slide.
   const url = await native.readPictureUrl({ file: new File([native.fromBase64(data)], name, { type: native.pictureMime(name) }) });
   if (ext === 'docx') return core('export', { doc: await core('fromHtml', { html: `<p><img src="${url}" alt="${esc(stemOf(name))}"></p>` }), format: 'docx' });
@@ -159,7 +179,7 @@ export async function convertDocument(ext = null, doc = H.activeDoc()) {
   if (!ext) {
     const list = TARGETS[kind].filter((x) => x !== from);
     const v = await formDialog({ title: t('cmd.app.convert'), icon: 'convertKind', note: t('convert.note'), fields: [
-      { id: 'ext', label: t('convert.to'), icon: 'exportFile', type: 'select', value: { word: 'pdf', sheet: 'docx', slide: 'docx', pdf: 'docx' }[kind], options: list.map((x) => [x, formatName(x)]) },
+      { id: 'ext', label: t('convert.to'), icon: 'exportFile', type: 'select', value: { word: 'pdf', sheet: 'docx', slide: 'docx', pdf: 'docx', diagram: 'pdf' }[kind], options: list.map((x) => [x, formatName(x)]) },
     ] });
     if (!v) return null;
     ext = v.ext;
@@ -173,7 +193,7 @@ export async function convertDocument(ext = null, doc = H.activeDoc()) {
 
 // ───────────────────────── many files
 
-const KINDS = { word: ['wordFile', 'filter.word'], sheet: ['sheetFile', 'filter.sheet'], slide: ['slideFile', 'filter.slide'], pdf: ['pdfFile', 'convert.pdfs'], picture: ['picture', 'filter.pictures'] };
+const KINDS = { word: ['wordFile', 'filter.word'], sheet: ['sheetFile', 'filter.sheet'], slide: ['slideFile', 'filter.slide'], pdf: ['pdfFile', 'convert.pdfs'], diagram: ['diagramFile', 'filter.diagram'], picture: ['picture', 'filter.pictures'] };
 
 async function chooseMany() {
   return native.chooseFiles([{ name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS }, { name: t('filter.all'), extensions: ['*'] }]);
@@ -204,7 +224,7 @@ export async function batchConvert(values = null) {
   let formats = values?.formats;
   let folder = values?.folder ?? '';
   if (!formats) {
-    const usual = { word: 'pdf', sheet: 'pdf', slide: 'pdf', pdf: 'docx', picture: 'pdf' };
+    const usual = { word: 'pdf', sheet: 'pdf', slide: 'pdf', pdf: 'docx', diagram: 'pdf', picture: 'pdf' };
     const v = await formDialog({ title: t('cmd.app.batchConvert'), icon: 'batchConvert', width: 560, labelWidth: 200, note: t(native.desktop ? 'convert.batchNote' : 'convert.batchNoteWeb'), ok: t('convert.start'), fields: [
       { id: 'n', label: t('convert.files'), icon: 'file', type: 'info', value: t('convert.count', { n: files.length }) },
       ...kinds.map((k) => ({ id: k, label: t(KINDS[k][1]), icon: KINDS[k][0], type: 'select', value: usual[k], options: TARGETS[k].map((x) => [x, formatName(x)]) })),

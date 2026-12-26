@@ -100,7 +100,7 @@ export async function loadTemplates() {
   return mine;
 }
 
-const KEEP_AS = { word: 'odocx', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' };
+const KEEP_AS = { word: 'odocx', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' };
 /** File → Save as a template: values { name, usual } for the checks. */
 export async function saveTemplate(values = null) {
   const doc = H.activeDoc();
@@ -150,7 +150,7 @@ async function removeTemplate(id) {
   set({ usualTemplates: usualOnes });
 }
 
-const GLYPH = { word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile' };
+const GLYPH = { word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile' };
 function templatesBody() {
   const usualOnes = H.settings().usualTemplates ?? {};
   return `<div class="start-list">${mine.map((m) => {

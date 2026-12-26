@@ -205,6 +205,32 @@ async function openMenu(id) {
   return until(() => document.querySelector('.menu-layer .popup-menu'), 2000);
 }
 
+const FLOW = {
+  ko: '주문 접수\n재고가 있나요?\n  예: 포장\n  아니요: 입고 요청\n배송\n완료',
+  en: 'Take the order\nIn stock?\n  Yes: Pack\n  No: Order more\nShip\nDone',
+};
+const ORG = {
+  ko: '대표\n  영업부\n    국내 영업\n    해외 영업\n  개발부\n    설계\n    시험\n  관리부',
+  en: 'Director\n  Sales\n    Home market\n    Export\n  Development\n    Design\n    Testing\n  Administration',
+};
+const MIND = {
+  ko: '새 제품 출시\n  시장 조사\n    고객 면담\n    경쟁 제품\n  개발\n    시제품\n    시험\n  홍보\n    누리집\n    행사',
+  en: 'Product launch\n  Research\n    Interviews\n    Rivals\n  Development\n    Prototype\n    Tests\n  Promotion\n    Website\n    Event',
+};
+/** A new diagram, with a quick diagram in it when a kind is given. */
+async function drawingOf(kind, outline) {
+  const a = app();
+  await closeOffice();
+  await a.run('newDiagram');
+  const e = await until(() => a.activeEditor('diagram'));
+  if (kind) {
+    const { makeDiagram } = await import('/src/diagram/makers.js');
+    a.kinds.diagram.addDrawing(e, makeDiagram(kind, outline, { language: ko() ? 'ko' : 'en' }));
+  }
+  await sleep(400);
+  return e;
+}
+
 export const scenes = [
   // ── the start page's new cards
   ['start-office', 'the start page: quick actions and the spreadsheet and presentation templates', async () => {
@@ -484,6 +510,99 @@ export const tutorial = [
     await until(dialog, 3000);
     await sleep(400);
     return rectOf(dialog(), 1);
+  }],
+  // ── diagram
+  ['start-diagram', 'the start page: the diagram examples', async () => {
+    const a = app();
+    await closeOffice();
+    if (!a.state.showStart) await a.showStartPage();
+    await sleep(800);
+    const card = document.querySelector('[data-card="diagramExamples"], [data-card-id="diagramExamples"]');
+    card?.scrollIntoView({ block: 'center' });
+    await until(() => card && [...card.querySelectorAll('img')].length > 8 && [...card.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth), 8000);
+    await sleep(600);
+    return card ? rectOf(card, 6) : null;
+  }],
+  ['diagram', 'the diagram editor: a flowchart with one shape selected', async () => {
+    const e = await drawingOf('flow', ko() ? FLOW.ko : FLOW.en);
+    panels(true, true, false);
+    tab('left', 'tools');
+    e.select(e.page().shapes.filter((x) => x.type !== 'connector').slice(1, 2).map((x) => x.id));
+    e.fitPage?.();
+    await sleep(700);
+    return null;
+  }],
+  ['diagram-quick', 'a quick diagram: an organization chart from an outline', async () => {
+    app().run('dia.make.org');
+    const box = await until(dialog, 4000);
+    const text = box?.querySelector('[data-m="source"]');
+    if (text) { text.value = ko() ? ORG.ko : ORG.en; text.dispatchEvent(new Event('input', { bubbles: true })); }
+    await sleep(900);
+    return rectOf(dialog(), 1);
+  }],
+  ['diagram-examples', 'the diagram examples by field', async () => {
+    dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    await until(() => !dialog(), 2000);
+    app().run('dia.gallery');
+    await until(() => dialog()?.querySelectorAll('.dg-example img').length > 5, 5000);
+    await until(() => [...dialog().querySelectorAll('.dg-example img')].slice(0, 9).every((i) => i.complete && i.naturalWidth), 8000);
+    await sleep(500);
+    return rectOf(dialog(), 1);
+  }],
+  ['diagram-in-document', 'a diagram inside a document, its tools in the right panel', async () => {
+    dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    await until(() => !dialog(), 2000);
+    const a = app();
+    await closeOffice();
+    await a.run('newWord');
+    await sleep(500);
+    a.view().caretToEnd?.();
+    const { insertDrawing } = await import('/src/diagram/embed.js');
+    const { makeDiagram } = await import('/src/diagram/makers.js');
+    await insertDrawing(makeDiagram('mind', ko() ? MIND.ko : MIND.en, { language: ko() ? 'ko' : 'en' }));
+    panels(true, true, false);
+    document.querySelector('#left-panel [data-nav-tab="insert"]')?.click();
+    await sleep(300);
+    document.querySelector('#left-panel [data-insert-kind="tools"]')?.click();
+    a.updateSettings({ zoom: 0.7 }, { quiet: true });
+    await sleep(900);
+    document.querySelector('#left-panel [data-insert-group="diagrams"]')?.scrollIntoView({ block: 'center' });
+    await sleep(200);
+    return null;
+  }],
+  ['insert-file', 'Insert from a File: how a spreadsheet goes into a document', async () => {
+    const { insertFromFile } = await import('/src/suite/interchange.js');
+    app().run('newSheet');
+    await until(() => app().activeEditor('sheet'));
+    await sleep(500);
+    insertFromFile({ file: { name: ko() ? '분기 보고서.pdf' : 'Quarterly report.pdf', data: reportPdf(REPORT) } });
+    await until(dialog, 4000);
+    await sleep(500);
+    return dialog() ? rectOf(dialog(), 1) : null;
+  }],
+  // ── the tutorial's diagram part
+  ['tutorial-diagram-1', 'the flowchart made from four lines of text', async () => {
+    dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    await until(() => !dialog(), 2000);
+    await drawingOf(null);
+    panels(true, false, false);
+    tab('left', 'tools');
+    app().run('dia.make.flow');
+    const box = await until(dialog, 4000);
+    const text = box?.querySelector('[data-m="source"]');
+    if (text) { text.value = ko() ? FLOW.ko : FLOW.en; text.dispatchEvent(new Event('input', { bubbles: true })); }
+    await sleep(900);
+    return rectOf(dialog(), 1);
+  }],
+  ['tutorial-diagram-2', 'the diagram with another design', async () => {
+    dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    await until(() => !dialog(), 2000);
+    await drawingOf('flow', ko() ? FLOW.ko : FLOW.en);
+    await sleep(500);
+    app().run('dia.design');
+    await until(() => document.querySelector('.popup-menu'), 2000);
+    await sleep(400);
+    return null;
   }],
 ];
 

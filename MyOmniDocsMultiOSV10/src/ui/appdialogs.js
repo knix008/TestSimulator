@@ -340,7 +340,7 @@ export async function renderAbout({ version, formats = [] }) {
 
 // ───────────────────────── asked at startup: run the tutorial?
 
-const TUTORIAL_PARTS = [['wordFile', 'tutorialAsk.doc'], ['sheetFile', 'tutorialAsk.sheet'], ['slideFile', 'tutorialAsk.slide'], ['pdfFile', 'tutorialAsk.pdf']];
+const TUTORIAL_PARTS = [['wordFile', 'tutorialAsk.doc'], ['sheetFile', 'tutorialAsk.sheet'], ['slideFile', 'tutorialAsk.slide'], ['pdfFile', 'tutorialAsk.pdf'], ['diagramFile', 'tutorialAsk.diagram']];
 const TUTORIAL_W = 620; const TUTORIAL_H = 330;
 
 /** Asks whether to run the tutorial; answers { run, ask } (ask: show this again at startup), or null when closed. */

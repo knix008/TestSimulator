@@ -192,7 +192,7 @@ const checks = [
       await setDoc('<p>Open</p>'); await home();
       let answer;
       const d = await until(box, 3000, 'the question');
-      expect(d.querySelectorAll('.tutorial-ask-parts li').length === 4 && d.querySelector('.tutorial-ask-text strong').textContent.trim(), 'not the four parts or no question');
+      expect(d.querySelectorAll('.tutorial-ask-parts li').length === 5 && d.querySelector('.tutorial-ask-text strong').textContent.trim(), 'not the five parts or no question');
       const show = d.querySelector('[data-tutorial-ask-show]');
       expect(show.checked, '“show at startup” is not on');
       const r = d.getBoundingClientRect();
@@ -227,14 +227,14 @@ const checks = [
       box()?.querySelector('[data-dialog-button="cancel"]')?.click();
     }
   }, { web: true }],
-  ...['word', 'sheet', 'slide', 'pdf'].map((id) => [`tutorial › ${id}: every step has its words, its place and its command; "Do it for me" makes what the step asks for`, async () => {
+  ...['word', 'sheet', 'slide', 'pdf', 'diagram'].map((id) => [`tutorial › ${id}: every step has its words, its place and its command; "Do it for me" makes what the step asks for`, async () => {
     const a = app(); const bad = [];
     const { COURSES } = await mod('/src/tutorial/courses.js'); const { DICTIONARIES } = await mod('/src/i18n.js');
     const course = COURSES.find((c) => c.id === id); const tour = globalThis.__myomnidocs.tour();
     const own = a.activeDoc?.(); const before = a.state.docs.length;
     try {
       tour.chooser();
-      expect(document.querySelectorAll('.tour-course').length === 4, 'the list does not have four lessons');
+      expect(document.querySelectorAll('.tour-course').length === 5, 'the list does not have five lessons');
       document.querySelector(`.tour-course[data-value="${id}"]`).click();
       await until(() => tour.state()?.course === id, 9000, 'the practice document');
       expect(a.state.docs.length >= before && a.activeDoc() !== own, 'no practice document of its own');
@@ -3076,7 +3076,7 @@ const commandChecks = [
     globalThis.open = (u) => { url = String(u); return { focus() {} }; };
     try {
       await exec('tutorial');
-      expect(document.querySelectorAll('.tour-card .tour-course').length === 4, 'not four lessons');
+      expect(document.querySelectorAll('.tour-card .tour-course').length === 5, 'not five lessons');
       document.querySelector('[data-tour="guide"]').click(); await settle();
     } finally { globalThis.open = original; globalThis.__myomnidocs.tour().close(); }
     expect(url.includes('view=guide') && url.includes('doc=tutorial'), () => `opened ${url}`);
@@ -3138,6 +3138,13 @@ async function officeExec(id, { values = null, menu = null, anchor } = {}) {
       const item = typeof menu === 'string' ? items.find((b) => b.textContent.includes(menu)) : items[typeof menu === 'number' ? menu : 0];
       expect(item, `${id}: no menu item ${menu}`);
       item.click();
+      // A long list is in parts: the item is in the submenu of the part that names it.
+      if (typeof menu === 'string' && item.matches('.has-sub')) {
+        const sub = await until(() => document.querySelector('.popup-menu[data-depth="1"]'), 2000, `${id}: the part with ${menu}`);
+        const inner = [...sub.querySelectorAll('.menu-item:not([disabled])')].find((b) => b.textContent.includes(menu));
+        expect(inner, `${id}: no menu item ${menu} in its part`);
+        inner.click();
+      }
     } else {
       if (values && typeof values === 'object') fill(box, values);
       press(box, box.querySelector('[data-dialog-button="yes"]') ? 'yes' : 'ok');
@@ -3915,7 +3922,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js', 'checks-pdfjs.js', 'checks-pdfprod.js', 'checks-wordgap.js', 'checks-sheetgap.js', 'checks-sheetgap-dev.js', 'checks-sheetgap-quick.js', 'checks-sheetgap-win.js', 'checks-slidegap.js', 'checks-inkgap.js', 'checks-dggap.js', 'checks-tbgap.js', 'checks-slidefile.js', 'checks-sheetdata.js', 'checks-sheetdata-chart.js', 'checks-sheetdata-calc.js', 'checks-wordfile.js', 'checks-wordobj.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-diagram.js', 'checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js', 'checks-pdfjs.js', 'checks-pdfprod.js', 'checks-wordgap.js', 'checks-sheetgap.js', 'checks-sheetgap-dev.js', 'checks-sheetgap-quick.js', 'checks-sheetgap-win.js', 'checks-slidegap.js', 'checks-inkgap.js', 'checks-dggap.js', 'checks-tbgap.js', 'checks-slidefile.js', 'checks-sheetdata.js', 'checks-sheetdata-chart.js', 'checks-sheetdata-calc.js', 'checks-wordfile.js', 'checks-wordobj.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 
@@ -3937,7 +3944,7 @@ const iconCheck = ['commands › no two commands of an office editor share an ic
     // The extras (macros, AI, co-editing, cloud, sharing) are in every editor's menus: their icons are
     // checked against each editor's and against each other.
     const shared = /^(macro|ai|collab|cloud|share|dictation|app)(\.|$)/.test(id);
-    const editors = shared ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf)\./)?.[1]].filter(Boolean);
+    const editors = shared ? ['sh', 'sl', 'pdf', 'dia', 'extras'] : /^diagram\./.test(id) ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf|dia)\./)?.[1]].filter(Boolean);
     if (!editors.length || !command.icon || command.sameAs) continue;
     for (const editor of editors) {
       const key = `${editor}:${command.icon}`;

@@ -148,6 +148,17 @@ export async function translateDocument(values = null) {
       pieces.forEach((p, i) => unpackRuns(r.out[i], p));
       missing = r.missing;
       made = await H.addOfficeDocument('slide', pres, { name, format: 'pptx' });
+    } else if (type === 'diagram') {
+      // The words in the shapes, the names of the pages.
+      const drawing = JSON.parse(JSON.stringify(doc.editor.drawing));
+      const pieces = [...drawing.pages.map((p) => [p, 'name']), ...drawing.pages.flatMap((p) => p.shapes.map((s) => [s, 'text']))].filter(([o, key]) => worth(o[key] ?? ''));
+      const unique = [...new Set(pieces.map(([o, key]) => o[key]))];
+      const r = await translateLines(unique, target, progress);
+      if (running.stopped) { H.notify('info', t('translate.stopped')); return null; }
+      const by = new Map(unique.map((u, i) => [u, r.out[i]]));
+      for (const [o, key] of pieces) o[key] = by.get(o[key]);
+      missing = r.missing;
+      made = await H.addOfficeDocument('diagram', drawing, { name, format: 'mdg' });
     } else {
       const book = await core('sheet.open', { name: 'copy.xlsx', data: await docBytes(doc, 'xlsx') });
       const cells = (await core('sheet.texts', { id: book.id })).filter((c) => worth(c.text));

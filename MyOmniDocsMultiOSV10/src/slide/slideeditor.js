@@ -19,6 +19,9 @@ import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../
 import { readInk, textRoom } from '../ui/inktext.js';
 import { inkHooks, replaySlideInk } from './inkdraw.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
+import { diagramIn } from '../diagram/picture.js';
+import { htmlElements, itemsOut, tableElement, tabRows } from './htmlio.js';
+import { slidePng } from './picture.js';
 
 const HISTORY_LIMIT = 200;
 /** The grid's spacing (points): half a centimetre. */
@@ -535,10 +538,24 @@ export class SlideEditor {
   copySlides(cut = false) {
     const list = pickedSlides(this);
     this.clipboard = null;
-    this.ctx.writeText?.(list.map((i) => slideTitle(this.pres.slides[i]) || ' ').join('\n'), slidesOut(this, list));
+    const titles = list.map((i) => slideTitle(this.pres.slides[i]) || ' ').join('\n');
+    this.writeOut(titles, slidesOut(this, list), async () => {
+      // For the other editors: a picture of each slide.
+      let html = '';
+      for (const i of list.slice(0, 40)) html += `<p><img src="${await slidePng(this.pres, this.pres.slides[i], i + 1, 1280)}" width="600" height="${Math.round((600 * this.pres.height) / this.pres.width)}" alt="${escapeHtml(slideTitle(this.pres.slides[i]))}"></p>`;
+      return { html, text: titles, img: null };
+    });
     if (cut) return this.deleteSlides(list);
     return true;
   }
+  /** Writes what was copied: our own data at once, then what the other editors and programs read beside it. */
+  writeOut(text, mark, make) {
+    if (!this.ctx.writeItems) { this.ctx.writeText?.(text || ' ', mark); return; }
+    const turn = this.outTurn = (this.outTurn ?? 0) + 1;
+    this.written = make().then((out) => (turn === this.outTurn ? this.ctx.writeItems({ text: out.text || text || ' ', html: mark + out.html, img: out.img }) : null))
+      .catch(() => this.ctx.writeText?.(text || ' ', mark));
+  }
+
   pasteSlides(data, keepLook = true) {
     this.deckId ??= Math.random().toString(36).slice(2);
     const copies = slidesFor(this, data, keepLook, { fresh: freshCopies, id: newId });
@@ -611,7 +628,9 @@ export class SlideEditor {
     if (cells !== null && cells !== undefined) { this.clipboard = null; this.ctx.writeText?.(cells, ''); if (cut) this.ctx.cellKey?.(this, { key: 'Delete' }); return; }
     this.clipboard = clone(items);
     const text = items.map((el) => plainText(el.text)).filter(Boolean).join('\n');
-    this.ctx.writeText?.(text || ' ', `<!--myomnidocs-slide:${encodeURIComponent(JSON.stringify(items))}-->`);
+    const mark = `<!--myomnidocs-slide:${encodeURIComponent(JSON.stringify(items))}-->`;
+    const pres = this.pres;
+    this.writeOut(text, mark, () => itemsOut(pres, clone(items)));
     if (cut) this.deleteSelected();
   }
 
@@ -631,13 +650,40 @@ export class SlideEditor {
       this.select(copies.map((c) => c.id));
       return true;
     }
+    // A diagram (it stays one: a double click edits it), tables, cells, pictures and formatted text of any editor.
+    const diagram = diagramIn(data.html);
+    if (diagram && !/<(p|h[1-6]|li|td)\b[^>]*>\s*[^<\s]/i.test(data.html)) { await this.insertDiagram(diagram); return true; }
+    const onlyLinks = /<img\b/i.test(data.html ?? '') && !/<img\b[^>]*\bsrc=["']?data:/i.test(data.html);
+    if (data.html && !(onlyLinks && data.image)) {
+      const made = await htmlElements(data.html, this.pres);
+      if (made.length) { this.insertAll(made); return true; }
+    }
     if (data.image) { await this.insertImage(data.image); return true; }
+    const cells = tabRows(data.text);
+    if (cells) { this.insertAll([tableElement(cells, this.pres.width * 0.8)]); return true; }
     if (data.text) {
       const lines = data.text.replace(/\r/g, '').split('\n');
       this.insert({ type: 'text', w: Math.min(this.pres.width * 0.7, 40 + Math.max(...lines.map((l) => l.length)) * 9), h: Math.min(this.pres.height * 0.8, 20 + lines.length * 24), text: { paragraphs: lines.map((line) => ({ runs: [{ text: line, size: 18 }] })), vAlign: 'top', wrap: true, autofit: 'resize' } }, { label: 'paste' });
       return true;
     }
     return false;
+  }
+
+  /** Elements put in together (those without a place in the middle) and picked. */
+  insertAll(list, label = 'paste') {
+    const made = list.map((el) => ({ rot: 0, ...el, id: newId() }));
+    for (const el of made) if (el.x === undefined) { el.x = (this.pres.width - el.w) / 2; el.y = (this.pres.height - el.h) / 2; }
+    this.change(label, () => { this.slide.elements.push(...made); });
+    this.select(made.map((el) => el.id));
+    return made;
+  }
+
+  /** A diagram as a picture that opens again: as large as it was drawn (pictures of diagrams are three times as fine). */
+  async insertDiagram(src, { width = 0, height = 0 } = {}) {
+    const img = await new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = src; });
+    const w = (width || (img?.naturalWidth ?? 900) / 3) * 0.75; const h = (height || (img?.naturalHeight ?? 600) / 3) * 0.75;
+    const k = Math.min(1, (this.pres.width * 0.85) / w, (this.pres.height * 0.8) / h);
+    return this.insert({ type: 'image', w: Math.round(w * k), h: Math.round(h * k), src }, { label: 'picture' });
   }
 
   async insertImage(src) {

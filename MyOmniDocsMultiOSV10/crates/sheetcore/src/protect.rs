@@ -284,7 +284,7 @@ pub fn guard(sheet: &Sheet, styles: &Styles, kind: &str, op: &Json) -> Result<()
 
 /// The ops that change the workbook's structure (refused while the structure is protected).
 pub fn is_structure_op(kind: &str) -> bool {
-    matches!(kind, "addSheet" | "deleteSheet" | "renameSheet" | "moveSheet" | "copySheet" | "hideSheet" | "sheetColor" | "scenarioSummary")
+    matches!(kind, "addSheet" | "importSheets" | "deleteSheet" | "renameSheet" | "moveSheet" | "copySheet" | "hideSheet" | "sheetColor" | "scenarioSummary")
 }
 
 #[cfg(test)]

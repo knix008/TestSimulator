@@ -61,6 +61,7 @@ fn reply_for(body: &[u8]) -> &'static str {
         "analyzeRange" => "The values rise steadily. Suggested chart: column.",
         "tableFromText" => "| Name | Value |\n|---|---|\n| alpha | 1 |\n| beta | 2 |",
         "slides" => "# Fake slide one\n- point a\n- point b\n# Fake slide two\n- point c",
+        "diagram" => "kind: org\nFake CEO\n  Fake CTO\n  Fake CFO",
         "generateDoc" => "# Fake document\n\nA generated paragraph.\n\n- item one\n- item two",
         "pdfAsk" => "The answer is on the first page [p. 1].",
         "rewriteSlide" => "Rewritten slide text",

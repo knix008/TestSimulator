@@ -221,6 +221,8 @@ function commandTable(C) {
     'ai.slidesFromDoc': aiCmd('ai.slidesFromDoc', 'aiOutline', 'slide'),
     'ai.rewriteSlide': aiCmd('ai.rewriteSlide', 'aiSlideText', 'slide'),
     'ai.speakerNotes': aiCmd('ai.speakerNotes', 'aiNotes', 'slide'),
+    'ai.diagramFromTopic': aiCmd('ai.diagramFromTopic', 'aiDiagram', 'any'),
+    'ai.explainDiagram': aiCmd('ai.explainDiagram', 'aiDiagramExplain', 'diagram'),
     'ai.pdfSummarize': aiCmd('ai.pdfSummarize', 'aiPdfSummary', 'pdf'),
     'ai.pdfAsk': aiCmd('ai.pdfAsk', 'aiAsk', 'pdf'),
     'ai.pdfTranslate': aiCmd('ai.pdfTranslate', 'aiPdfTranslate', 'pdf'),
@@ -237,10 +239,11 @@ function commandTable(C) {
 }
 
 export const AI_BY_EDITOR = {
-  word: ['ai.write', 'ai.rewrite', 'ai.shorten', 'ai.expand', 'ai.tone', 'ai.fixGrammar', 'ai.summarize', 'ai.translate', 'ai.tableFromText', 'ai.generateDoc'],
-  sheet: ['ai.explainFormula', 'ai.writeFormula', 'ai.analyzeRange', 'ai.fillByExample', 'ai.generateDoc'],
-  slide: ['ai.slidesFromTopic', 'ai.slidesFromDoc', 'ai.rewriteSlide', 'ai.speakerNotes', 'ai.generateDoc'],
-  pdf: ['ai.pdfSummarize', 'ai.pdfAsk', 'ai.pdfTranslate', 'ai.generateDoc'],
+  word: ['ai.write', 'ai.rewrite', 'ai.shorten', 'ai.expand', 'ai.tone', 'ai.fixGrammar', 'ai.summarize', 'ai.translate', 'ai.tableFromText', 'ai.diagramFromTopic', 'ai.generateDoc'],
+  sheet: ['ai.explainFormula', 'ai.writeFormula', 'ai.analyzeRange', 'ai.fillByExample', 'ai.diagramFromTopic', 'ai.generateDoc'],
+  slide: ['ai.slidesFromTopic', 'ai.slidesFromDoc', 'ai.rewriteSlide', 'ai.speakerNotes', 'ai.diagramFromTopic', 'ai.generateDoc'],
+  pdf: ['ai.pdfSummarize', 'ai.pdfAsk', 'ai.pdfTranslate', 'ai.diagramFromTopic', 'ai.generateDoc'],
+  diagram: ['ai.diagramFromTopic', 'ai.explainDiagram', 'ai.generateDoc'],
 };
 
 /** Tools menu (every editor). */

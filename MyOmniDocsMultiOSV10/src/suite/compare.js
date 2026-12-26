@@ -1,11 +1,14 @@
-// Two versions of a workbook or a presentation side by side: what was added, removed and changed, as a
+// Two versions of a workbook, a presentation or a diagram side by side: what was added, removed and changed, as a
 // report of its own. (Text documents and PDFs have their own comparison.)
 import { H, core } from '../extras/host.js';
 import * as native from '../platform/native.js';
 import { plainText } from '../slide/render.js';
 import { unlock } from '../office/lock.js';
-import { SHEET_EXT, SLIDE_EXT } from '../office/common.js';
-import { t } from '../i18n.js';
+import { DIAGRAM_EXT, SHEET_EXT, SLIDE_EXT } from '../office/common.js';
+import { openDiagram, pagesOf } from '../diagram/files.js';
+import { findShape, isConnector, isGroup } from '../diagram/core/diagram.js';
+import { masterById } from '../diagram/core/stencils.js';
+import { t, getLanguage } from '../i18n.js';
 import { cellName } from '../sheet/refs.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -111,9 +114,40 @@ export function comparePresentations(before, after) {
   return out;
 }
 
-const COLORS = { added: '#e3f4e6', rowAdded: '#e3f4e6', sheetAdded: '#e3f4e6', slideAdded: '#e3f4e6', removed: '#fbe4e4', rowRemoved: '#fbe4e4', sheetRemoved: '#fbe4e4', slideRemoved: '#fbe4e4' };
+/** What differs between two diagrams: shapes by their ids, or by their words when nothing of one is known in the other. */
+export function compareDiagrams(before, after) {
+  const language = getLanguage() === 'en' ? 'en' : 'ko';
+  const words = (s) => String(s?.text ?? '').replace(/\s*\n\s*/g, ' ').trim();
+  const nameOf = (page, end) => { const s = end?.id ? findShape(page, end.id) : null; return s ? words(s) || s.name || masterById(s.master).name[language] : ''; };
+  const say = (page, s) => (isConnector(s) ? `${nameOf(page, s.from)} → ${nameOf(page, s.to)}${words(s) ? `: ${words(s)}` : ''}` : words(s) || s.name || masterById(s.master).name[language]);
+  const list = (page) => page.shapes.filter((s) => !isGroup(s)).map((s) => ({ s, say: say(page, s) }));
+  const look = ({ s }) => JSON.stringify([s.master, s.x, s.y, s.w, s.h, s.angle, s.style, s.data, s.points]);
+  const out = [];
+  const news = pagesOf(after);
+  const used = new Set();
+  for (const page of pagesOf(before)) {
+    const now = news.find((p) => p.id === page.id && !used.has(p)) ?? news.find((p) => p.name === page.name && !used.has(p));
+    if (!now) { out.push({ kind: 'pageRemoved', slide: page.name, before: list(page).map((x) => x.say).join(' / '), after: '' }); continue; }
+    used.add(now);
+    const [a, b] = [list(page), list(now)];
+    const byId = a.some((x) => b.some((y) => y.s.id === x.s.id));
+    const left = new Set(b);
+    for (const x of a) {
+      const y = [...left].find((z) => (byId ? z.s.id === x.s.id : z.say === x.say));
+      if (!y) { out.push({ kind: 'removed', slide: now.name, before: x.say, after: '' }); continue; }
+      left.delete(y);
+      if (x.say !== y.say) out.push({ kind: 'changed', slide: now.name, before: x.say, after: y.say });
+      else if (look(x) !== look(y)) out.push({ kind: 'look', slide: now.name, before: x.say, after: y.say });
+    }
+    for (const y of left) out.push({ kind: 'added', slide: now.name, before: '', after: y.say });
+  }
+  for (const page of news) if (!used.has(page)) out.push({ kind: 'pageAdded', slide: page.name, before: '', after: list(page).map((x) => x.say).join(' / ') });
+  return out;
+}
+
+const COLORS = { pageAdded: '#e3f4e6', pageRemoved: '#fbe4e4', added: '#e3f4e6', rowAdded: '#e3f4e6', sheetAdded: '#e3f4e6', slideAdded: '#e3f4e6', removed: '#fbe4e4', rowRemoved: '#fbe4e4', sheetRemoved: '#fbe4e4', slideRemoved: '#fbe4e4' };
 function reportHtml(changes, names, type) {
-  const where = type === 'sheet' ? [t('compareTool.sheet'), t('compareTool.cell')] : [t('compareTool.slide')];
+  const where = type === 'sheet' ? [t('compareTool.sheet'), t('compareTool.cell')] : [t(type === 'diagram' ? 'diagram.col.page' : 'compareTool.slide')];
   const head = [...where, t('compareTool.what'), t('compareTool.before'), t('compareTool.after')];
   const row = (c) => `<tr>${(type === 'sheet' ? [c.sheet, c.cell] : [c.slide]).map((x) => `<td>${esc(x)}</td>`).join('')}<td style="background:${COLORS[c.kind] ?? '#fff4d6'}">${esc(t(`compareTool.${c.kind}`))}</td><td>${esc(c.before).replace(/\n/g, '<br>')}</td><td>${esc(c.after).replace(/\n/g, '<br>')}</td></tr>`;
   return `<h1>${esc(t('compareTool.title'))}</h1><p>${esc(t('compareTool.beforeFile'))}: ${esc(names[0])}<br>${esc(t('compareTool.afterFile'))}: ${esc(names[1])}<br>${esc(t('compareTool.count', { n: changes.length }))}</p><table><tbody><tr>${head.map((h) => `<th style="background:#e8edf7">${esc(h)}</th>`).join('')}</tr>${changes.slice(0, 3000).map(row).join('')}</tbody></table>`;
@@ -127,7 +161,7 @@ export async function compareFiles(values = null) {
   if (doc.type === 'pdf') { H.run('pdf.compare'); return null; }
   let other = values;
   if (!other) {
-    const [file] = await native.chooseFiles([{ name: t(doc.type === 'sheet' ? 'filter.sheet' : 'filter.slide'), extensions: doc.type === 'sheet' ? SHEET_EXT : SLIDE_EXT }], { multiple: false });
+    const [file] = await native.chooseFiles([{ name: t(`filter.${doc.type}`), extensions: { sheet: SHEET_EXT, slide: SLIDE_EXT, diagram: DIAGRAM_EXT }[doc.type] }], { multiple: false });
     if (!file) return null;
     const name = native.baseName(file.path ?? file.file?.name);
     const opened = await unlock(name, await native.readBase64(file));
@@ -139,6 +173,7 @@ export async function compareFiles(values = null) {
       const old = await core('sheet.open', { name: other.name, data: other.data });
       try { return compareBooks(old, await core('sheet.snapshot', { id: doc.editor.id })); } finally { core('sheet.close', { id: old.id }).catch(() => {}); }
     }
+    if (doc.type === 'diagram') return compareDiagrams(await openDiagram(other.name, other.data), doc.editor.drawing);
     return comparePresentations(await core('slide.import', { name: other.name, data: other.data }), doc.editor.pres);
   });
   if (!changes.length) { H.notify('success', t('compareTool.same')); return { changes, doc: null }; }

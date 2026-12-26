@@ -551,6 +551,10 @@ FunctionEnd
   !insertmacro ${DO} "htm"
   !insertmacro ${DO} "epub"
   !insertmacro ${DO} "txt"
+  !insertmacro ${DO} "mdg"
+  !insertmacro ${DO} "mdgt"
+  !insertmacro ${DO} "vsdx"
+  !insertmacro ${DO} "vstx"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

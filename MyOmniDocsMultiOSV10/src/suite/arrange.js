@@ -112,7 +112,7 @@ export function apply() {
     head.dataset.paneDoc = String(doc.id);
     head.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${HEAD}px;z-index:${z}`;
     head.title = doc.path ?? doc.name;
-    head.innerHTML = `${icon(fileIcon(doc.path ?? `${doc.name}.${{ sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' }[doc.type] ?? 'odocx'}`), 'icon tiny')}<span class="arrange-name">${escapeHtml(doc.name)}</span>`;
+    head.innerHTML = `${icon(fileIcon(doc.path ?? `${doc.name}.${{ sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' }[doc.type] ?? 'odocx'}`), 'icon tiny')}<span class="arrange-name">${escapeHtml(doc.name)}</span>`;
     host.append(head);
   });
   relayout(docs, before);
@@ -352,7 +352,7 @@ export async function unhideWindow(values = null) {
 /** The open windows as menu items: the documents, then the program's other windows. */
 export function windowItems() {
   const active = H.activeDoc();
-  const items = visibleDocs().map((d, i) => ({ label: `${i + 1}. ${d.name}`, icon: fileIcon(d.path ?? `${d.name}.${{ sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' }[d.type] ?? 'odocx'}`), checked: d === active, run: () => H.activate(d) }));
+  const items = visibleDocs().map((d, i) => ({ label: `${i + 1}. ${d.name}`, icon: fileIcon(d.path ?? `${d.name}.${{ sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' }[d.type] ?? 'odocx'}`), checked: d === active, run: () => H.activate(d) }));
   const windows = otherWindows();
   if (windows.length) items.push('sep', ...windows.map((w) => ({ label: w.title || t('win.otherWindow'), icon: 'windowNew', checked: false, run: () => invoke('focus_program_window', { id: w.id }) })));
   return items;

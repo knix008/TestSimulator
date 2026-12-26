@@ -30,7 +30,7 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
   const near = (a, b, tol = 1.5) => Math.abs(a - b) <= tol;
   const mid = (r) => (r.top + r.bottom) / 2;
   // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.
-  const frameOf = (b) => b.closest('.stepper, .segmented, .split-button, .range-stepper, .speed-presets, .pdf-page-box') ?? b;
+  const frameOf = (b) => b.closest('.stepper, .menu-size, .segmented, .split-button, .range-stepper, .speed-presets, .pdf-page-box') ?? b;
   const inner = (b) => Boolean(b.parentElement?.closest('.tab, [role="tab"], .ptab, .menu-item, .start-tile, .template-tile'));
   // A row of a list scrolled out of sight is not drawn, so it is level with nothing.
   const scrolledAway = (b) => {
@@ -48,7 +48,7 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
     const buttons = [...root.querySelectorAll(BUTTONS)].filter(shown)
       // The window's own buttons stand alone; tiles of a picture grid are drawn as pictures.
       .filter((b) => !b.classList.contains('window-button') && !b.closest('.window-controls'));
-    const fields = [...root.querySelectorAll(FIELDS)].filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper, .pdf-page-box')));
+    const fields = [...root.querySelectorAll(FIELDS)].filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper, .menu-size, .pdf-page-box')));
     for (const f of fields.filter((x) => !scrolledAway(x))) {
       const r = f.getBoundingClientRect();
       for (const b of buttons.filter((x) => !scrolledAway(x))) {
@@ -69,6 +69,8 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
         // A button inside another control (a tab's close button) is a part of it, not a peer on the row.
         if (inner(buttons[i]) || inner(buttons[j])) continue;
         if (away.has(buttons[i]) || away.has(buttons[j])) continue;
+        // A list of kinds beside its contents (data-align-column) is a column of its own: its rows are not theirs.
+        if (buttons[i].closest('[data-align-column]') !== buttons[j].closest('[data-align-column]')) continue;
         const a = rowBox.get(buttons[i]);
         const b = rowBox.get(buttons[j]);
         if (Math.abs(mid(a) - mid(b)) >= Math.min(a.height, b.height) / 2) continue;
@@ -83,6 +85,8 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
           const a = box.get(list[i]);
           const b = box.get(list[j]);
           const stacked = (a.bottom <= b.top + 1 || b.bottom <= a.top + 1) && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4;
+          // (The text strip's style list has a row to itself, as wide as the font and size above it together.)
+          if (stacked && list[i].parentElement.matches('.menu-look') && near(a.left, b.left)) continue;
           if (stacked && (!near(a.left, b.left) || !near(a.width, b.width))) out.push(`${where}: "${name(list[i])}" and "${name(list[j])}" are stacked but not lined up (${Math.round(a.left)}/${Math.round(a.width)} vs ${Math.round(b.left)}/${Math.round(b.width)})`);
         }
       }

@@ -17,6 +17,7 @@ export async function place(url, name) {
   const type = H.state.showStart ? null : typeOf(H.activeDoc());
   if (type === 'word') return H.insertPictureFile({ file, path: file.name });
   if (type === 'slide') return H.activeEditorOf('slide').insertImage(url);
+  if (type === 'diagram') return H.activeEditorOf('diagram').insertPicture(url);
   if (type === 'sheet') return insertPicture(H.activeEditorOf('sheet'), file);
   const { imagePage } = await import('../pdf/pdfui.js');
   const doc = await H.openOfficeBytes(`${name}.pdf`, await core('pdf.fromImages', { pages: [await imagePage(file)] }));

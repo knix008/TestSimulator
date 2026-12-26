@@ -9,13 +9,13 @@ export const desktop = native.desktop;
 export const core = (method, args) => native.core(method, args);
 export const invoke = (command, args) => native.invokeCommand(command, args);
 
-/** The kind of a document: word | sheet | slide | pdf. */
+/** The kind of a document: word | sheet | slide | pdf | diagram. */
 export const typeOf = (doc) => (doc ? (doc.editor ? doc.type : 'word') : null);
 
 /** The extension a document is saved with now (its format, or the kind's default). */
 export function extOf(doc) {
   if (!doc) return 'odocx';
-  if (doc.editor) return doc.format || { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' }[doc.type];
+  if (doc.editor) return doc.format || { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' }[doc.type];
   return doc.format || 'odocx';
 }
 
@@ -93,6 +93,7 @@ export async function replaceContent(doc, name, data) {
     e.replace('restore', pres);
     return;
   }
+  if (type === 'diagram') { e.replaceDrawing(await (await import('../diagram/files.js')).openDiagram(name, data), 'restore'); return; }
   if (type === 'pdf') {
     await e.inTurn(async () => {
       const pdf = await e.step('restore', () => core('pdf.replace', { id: e.doc.id, data }));

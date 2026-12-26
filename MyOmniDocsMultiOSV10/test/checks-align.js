@@ -81,7 +81,7 @@ export default function checks(h) {
     return out;
   }
 
-  const NEW = { word: 'newWord', sheet: 'newSheet', slide: 'newSlide', pdf: 'newPdf' };
+  const NEW = { word: 'newWord', sheet: 'newSheet', slide: 'newSlide', pdf: 'newPdf', diagram: 'newDiagram' };
   async function editor(language, kind) {
     await ready();
     const a = app();
@@ -92,7 +92,28 @@ export default function checks(h) {
     else await exec(NEW[kind]);
     if (kind !== 'word') await until(() => a.activeEditor(kind), 5000, `the ${kind} editor`);
     await wait();
-    const out = await panels(`${language} ${kind}`);
+    const out = [];
+    if (kind === 'diagram') {
+      // With shapes and a line picked, then with nothing picked.
+      const e = a.activeEditor('diagram');
+      const m = await h.mod('/src/diagram/makers.js');
+      a.kinds.diagram.addDrawing(e, m.makeDiagram('flow', 'one\ntwo', { language }));
+      await wait();
+      for (const ids of [e.page().shapes.filter((s) => s.type !== 'connector').slice(0, 1).map((s) => s.id), e.page().shapes.filter((s) => s.type === 'connector').slice(0, 1).map((s) => s.id)]) {
+        e.select(ids); await wait();
+        out.push(...await panels(`${language} ${kind}`));
+      }
+      e.select([]);
+      if (!h.DESKTOP) for (const id of ['dia.make.flow', 'dia.gallery', 'dia.orgData', 'dia.shapesFromList', 'dia.pageRename']) {
+        const done = a.commands[id].run();
+        const box = await until(() => document.querySelector('.dialog-overlay .popup'), 4000, id);
+        await wait();
+        out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${id}: ${p}`));
+        box.querySelector('[data-dialog-button="cancel"]').click();
+        await done;
+      }
+    }
+    out.push(...await panels(`${language} ${kind}`));
     await closeOffice();
     return out;
   }
@@ -382,7 +403,7 @@ export default function checks(h) {
 
   let keep;
   return [
-    ...['ko', 'en'].flatMap((language) => ['word', 'sheet', 'slide', 'pdf'].map((kind) => [`layout › alignment: the ${kind} editor's panels, bars and tool bars line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+    ...['ko', 'en'].flatMap((language) => ['word', 'sheet', 'slide', 'pdf', 'diagram'].map((kind) => [`layout › alignment: the ${kind} editor's panels, bars and tool bars line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
       keep ??= app().state.settings.language;
       try { report(await editor(language, kind)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }])),

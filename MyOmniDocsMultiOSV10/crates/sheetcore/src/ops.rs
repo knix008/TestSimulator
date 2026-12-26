@@ -1183,7 +1183,7 @@ fn check_protection(wb: &Workbook, kind: &str, op: &Json) -> Res<()> {
     if wb.doc.protection.as_ref().is_some_and(|p| p.structure) && protect::is_structure_op(kind) {
         return Err("protected:book".into());
     }
-    if matches!(kind, "addSheet" | "moveSheet" | "props" | "name" | "activeSheet" | "protectBook" | "unprotectBook" | "refreshPivot") && num(op, "sheet").is_none() {
+    if matches!(kind, "addSheet" | "importSheets" | "moveSheet" | "props" | "name" | "activeSheet" | "protectBook" | "unprotectBook" | "refreshPivot") && num(op, "sheet").is_none() {
         return Ok(());
     }
     let Ok(si) = sheet_of(wb, op) else { return Ok(()) };
@@ -2146,6 +2146,7 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             let si = sheet_of(wb, op)?;
             crate::view::apply_op(wb, si, k, op, fx)?;
         }
+        "importSheets" => crate::importing::import(wb, op, fx)?,
         k if crate::moreops::handles(k) => crate::moreops::apply_op(wb, k, op, fx)?,
         k if crate::anaops::handles(k) => crate::anaops::apply_op(wb, k, op, fx)?,
         k if crate::calcx::handles(k) => crate::calcx::apply_op(wb, k, op, fx)?,

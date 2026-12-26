@@ -13,6 +13,7 @@ import { SLIDE_ICONS } from './icons-slides.js';
 import { SHEET_ICONS } from './icons-sheets.js';
 import { SUITE_ICONS } from './icons-suite.js';
 import { PDF_ICONS } from './icons-pdf.js';
+import { DIAGRAM_ICONS } from './icons-diagram.js';
 import { SHEETGAP_ICONS } from './icons-sheetgap.js';
 import { SHEETDEV_ICONS } from './icons-sheetdev.js';
 import { SHEETQUICK_ICONS } from './icons-sheetquick.js';
@@ -391,7 +392,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...FORMAT_ICONS, ...DRAW_ICONS, ...TABLE_ICONS, ...SLIDE_ICONS, ...SHEET_ICONS, ...SUITE_ICONS, ...PDF_ICONS, ...SHEETGAP_ICONS, ...SHEETDEV_ICONS, ...SHEETQUICK_ICONS, ...SHEETWIN_ICONS, ...SLIDEGAP_ICONS, ...INKGAP_ICONS, ...DGGAP_ICONS, ...TBGAP_ICONS, ...SHEETCALC_ICONS, ...WOCHART_ICONS, ...WOSHAPE_ICONS, ...WOPASTE_ICONS, ...WOEQ_ICONS, ...WOFORM_ICONS, ...WOVIEW_ICONS, ...WOFILE_ICONS, ...CHARTGAP_ICONS };
+const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...FORMAT_ICONS, ...DRAW_ICONS, ...TABLE_ICONS, ...SLIDE_ICONS, ...SHEET_ICONS, ...SUITE_ICONS, ...PDF_ICONS, ...DIAGRAM_ICONS, ...SHEETGAP_ICONS, ...SHEETDEV_ICONS, ...SHEETQUICK_ICONS, ...SHEETWIN_ICONS, ...SLIDEGAP_ICONS, ...INKGAP_ICONS, ...DGGAP_ICONS, ...TBGAP_ICONS, ...SHEETCALC_ICONS, ...WOCHART_ICONS, ...WOSHAPE_ICONS, ...WOPASTE_ICONS, ...WOEQ_ICONS, ...WOFORM_ICONS, ...WOVIEW_ICONS, ...WOFILE_ICONS, ...CHARTGAP_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

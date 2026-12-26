@@ -25,6 +25,8 @@ import { prodPart } from './pdfprod.js';
 import { tagsPart } from './pdftags.js';
 import { aidsPart } from './pdfaids.js';
 import { spellPart } from './pdfspell.js';
+import { toolPanel } from '../office/toolpanel.js';
+import { EMBED_TOOLS } from '../diagram/tools.js';
 
 export const PDF_FORMATS = [
   { id: 'pdf', name: 'PDF (.pdf)', key: 'format.pdf', extensions: ['pdf'] },
@@ -471,7 +473,13 @@ export function pdfKind(app) {
     if (!list.length) return false;
     const words = /gothic|myeongjo|batang|gulim|dotum|hangul|korean|cjk|\bkr\b|sans|mincho|song|hei|kai/i;
     // Plain sans faces first: they suit added text best (and read best for text recognition).
-    const rank = (f) => (/[^\x00-\x7f]/.test(`${f.fullName}${f.family}`) ? 4 : 0) + (words.test(`${f.family} ${f.postscriptName}`) ? 2 : 0) + (/gothic|dotum|sans/i.test(f.family) ? 2 : 0) + (/^(regular|normal|book)$/i.test(f.style) ? 1 : 0);
+    // The faces known for the text's script come before all others, so they are tried however many fonts there are.
+    const known = /[\uac00-\ud7af]/.test(text) ? null
+      : /[\u3040-\u30ff]/.test(text) ? /yu ?gothic|meiryo|ms ?p?gothic|hiragino|\b(jp|japanese)\b/i
+        : /[\u4e00-\u9fff]/.test(text) ? /yahei|simsun|simhei|dengxian|songti|heiti|kaiti|fangsong|pingfang|jhenghei|mingliu|\b(sc|tc|cn)\b/i
+          : /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/.test(text) ? /^(segoe ui|arial|tahoma|times new roman|dejavu sans|geeza pro)( |$)|hebrew|arabic/i
+            : null;
+    const rank = (f) => (known?.test(f.family) ? 20 : 0) + (/[^\x00-\x7f]/.test(`${f.fullName}${f.family}`) ? 4 : 0) + (words.test(`${f.family} ${f.postscriptName}`) ? 2 : 0) + (/gothic|dotum|sans/i.test(f.family) ? 2 : 0) + (/^(regular|normal|book)$/i.test(f.style) ? 1 : 0);
     const families = new Set();
     let tries = 0;
     for (const f of list.filter((x) => rank(x) >= 2).sort((a, b) => rank(b) - rank(a))) {
@@ -897,6 +905,7 @@ export function pdfKind(app) {
   function menus(menuItems) {
     const group = (label, glyph, ids) => ({ label: t(label), icon: glyph, items: menuItems(ids) });
     return {
+      insert: menuItems(['pdf.tool.addText', 'pdf.addImage', 'pdf.tool.stamp', 'pdf.insertMedia', 'pdf.tool.link', 'pdf.attach', 'sep', 'pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages']),
       edit: [...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pdf.duplicatePicked', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'pdf.findInFiles', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.link', 'pdf.autoLinks', 'sep']),
         group('pdf.menu.pictures', 'picture', ['pdf.tool.editImage', 'pdf.addImage', 'sep', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.flipImageH', 'pdf.flipImageV', 'pdf.tool.cropPicture', 'pdf.adjustImage', 'pdf.deleteImage', 'sep', 'pdf.copyPicture', 'pdf.savePicture', 'pdf.allPictures', 'pdf.saveMedia']),
         group('pdf.menu.drawings', 'pdfPickShape', ['pdf.tool.editShape', 'sep', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.shapeToPage', 'pdf.deleteShape']),
@@ -999,7 +1008,15 @@ export function pdfKind(app) {
 
   // ───────────────────────── panels
 
-  const LEFT_TABS = () => [['thumbs', 'pagesPanel', t('pdf.panel.pages')], ['outline', 'bookmark', t('pdf.panel.outline')], ['annots', 'comment', t('pdf.panel.annots')], ['fields', 'pdfTextField', t('pdf.panel.fields')], ['sigs', 'pdfSigCheck', t('pdf.panel.sigs')], ['parts', 'layers', t('pdf.panel.parts')]];
+  /** What can be put on a page: diagrams first, then pictures, texts and media. */
+  const toolsTab = toolPanel(app, {
+    layer: () => null, command: (id) => commands[id] ?? app.command(id), panelState, shapeList: () => [null], store: 'myomnidocs.pdfToolsFolded',
+    groups: [
+      ['diagrams', EMBED_TOOLS],
+      ['objects', ['pdf.tool.addText', 'pdf.addImage', 'pdf.tool.stamp', 'pdf.insertMedia', 'pdf.tool.link', 'pdf.attach']],
+    ],
+  });
+  const LEFT_TABS = () => [['thumbs', 'pagesPanel', t('pdf.panel.pages')], ['tools', 'iconInsert', t('menu.insert')], ['outline', 'bookmark', t('pdf.panel.outline')], ['annots', 'comment', t('pdf.panel.annots')], ['fields', 'pdfTextField', t('pdf.panel.fields')], ['sigs', 'pdfSigCheck', t('pdf.panel.sigs')], ['parts', 'layers', t('pdf.panel.parts')]];
   const RIGHT_TABS = () => [['props', 'docProps', t('pdf.panel.props')], ['annot', 'pdfNote', t('pdf.panel.annot')], ['access', 'pdfAccess', t('pdf.panel.access')]];
   const thumbCache = new Map();
   const thumbWidths = new Map();
@@ -1014,6 +1031,7 @@ export function pdfKind(app) {
       const picked = panelState.picked ?? new Set();
       body = `<div class="pdf-thumbs" data-pdf-thumbs>${e.doc.pages.map((p, i) => `<div class="pdf-thumb ${i === e.page ? 'active' : ''} ${picked.has(i) ? 'picked' : ''}" data-act="page:${i}" data-thumb="${i}" draggable="true"><div class="pdf-thumb-box" style="aspect-ratio:${p.width}/${p.height}"><img alt="" data-thumb-img="${i}" ${thumbCache.has(thumbKey(e, i)) ? `src="${thumbCache.get(thumbKey(e, i))}"` : ''}/></div><span class="thumb-num">${escapeHtml(e.labelOf(i))}</span></div>`).join('')}</div>`;
     } else if (tab === 'outline') body = file.renderOutline(e);
+    else if (tab === 'tools') body = toolsTab.html();
     else if (tab === 'parts') body = file.renderParts(e);
     else if (tab === 'fields') {
       body = (e.fields.length
@@ -1237,7 +1255,7 @@ export function pdfKind(app) {
     const [kind, ...rest] = act.split(':');
     if (kind === 'page') { e.go(Number(rest[0])); return; }
     if (kind === 'clear') { onField(rest[0], ''); return; }
-    if (review.act(kind, rest) || file.act(kind, rest) || many.act(kind, rest)) return;
+    if (toolsTab.onAct(kind, rest.join(':')) || review.act(kind, rest) || file.act(kind, rest) || many.act(kind, rest)) return;
     if (kind === 'found') { e.showFound(Number(rest[0])); app.renderPanels('bottom'); return; }
     if (kind === 'annot') { const page = Number(rest[0]); const id = rest.slice(1).join(':'); e.go(page); const a = (e.annots.get(page) ?? []).find((x) => x.id === id); if (a) e.selectAnnot(a); return; }
     if (kind === 'deleteAnnot') { if (e.selectedAnnot) e.removeAnnot(e.selectedAnnot); return; }
@@ -1248,9 +1266,9 @@ export function pdfKind(app) {
     if (commands[act]) app.run(act);
   }
 
-  function onField(key, value) {
+  function onField(key, value, el) {
     const e = ed();
-    if (!e) return;
+    if (!e || toolsTab.onField(key, value, el)) return;
     const n = Number(value);
     if (['title', 'author', 'subject', 'keywords'].includes(key)) { e.edit('meta', [{ op: 'setMeta', meta: { ...(e.doc.meta ?? {}), [key]: value } }]); return; }
     if (key === 'toolColor') { e.toolColor[TOOL_COLORS[e.tool] ? e.tool : 'highlight'] = value; return; }
@@ -1285,8 +1303,8 @@ export function pdfKind(app) {
   return {
     type: 'pdf',
     commands,
-    menuIcons: { edit: 'edit', annotate: 'highlight', forms: 'pdfCheckBox', pages: 'pagesPanel', tools: 'pdfTools', view: 'eye' },
-    menuOrder: ['file', 'edit', 'annotate', 'forms', 'pages', 'tools', 'view', 'help'],
+    menuIcons: { edit: 'edit', insert: 'iconInsert', annotate: 'highlight', forms: 'pdfCheckBox', pages: 'pagesPanel', tools: 'pdfTools', view: 'eye' },
+    menuOrder: ['file', 'edit', 'insert', 'annotate', 'forms', 'pages', 'tools', 'view', 'help'],
     menus,
     toolbar,
     renderFormatbar,
