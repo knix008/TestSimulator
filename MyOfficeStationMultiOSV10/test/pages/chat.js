@@ -1,0 +1,7 @@
+const ask = async (q) => { const n = $$('.answer:not(.wait)').length; set($('#chat textarea'), q); $('#chat form button').click(); await wait(`an answer to ${q}`, () => $$('.answer:not(.wait)').length > n); return $$('.answer').at(-1); };
+checks['the panel opens with examples'] = async () => { await setUp(); korean(); if ($('#chat').hidden) act('chat'); ok($$('.example').length === 6, 'examples'); eq(layout($('#chat')), [], 'panel'); };
+checks['a count becomes bars'] = async () => { const a = await ask('최근 14일간 문별 출입 횟수'); eq($$('.bars > div', a).length, 4, 'doors'); eq(layout($('#chat')), [], 'panel'); };
+checks['an answer leads to its view'] = async () => { const a = await ask('최근 14일간 정문에서 거부된 기록'); act('chat-go', a); await wait('the view', () => $('#view.events [data-f=class]')?.value === 'denied' && $('[data-f=door]').value === '정문'); const n = Number(/(\d+)건/.exec(a.textContent)[1]); await wait('the same number', () => text('output') === `${n}건`); };
+checks['people, terminals and cameras'] = async () => { ok(/2명/.test((await ask('개발팀 직원 목록')).textContent), 'people'); ok(/단말기/.test((await ask('단말기 상태')).textContent), 'terminals'); act('chat-go', await ask('카메라 보여줘')); await wait('cameras', () => $('#view.cameras')); };
+checks['what is typed is only text'] = async () => { const a = await ask('<img src=x onerror=alert(1)>'); ok(!$('#chat .talk img'), 'markup came through'); ok(a, ''); };
+checks['a new conversation'] = async () => { act('chat-new'); eq($$('.question').length, 0, 'questions'); };

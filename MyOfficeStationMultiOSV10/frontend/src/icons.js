@@ -1,0 +1,58 @@
+// Icons on a 24 × 24 grid: [tone, path, optional filled path]. Every one has a colour of its own.
+const P = {
+  winmin: ['slate', 'M5 12h14'],
+  winmax: ['slate', 'M6 6h12v12H6z'],
+  winrestore: ['slate', 'M5 9h10v10H5zM9 9V5h10v10h-4'],
+  winclose: ['red', 'M6 6l12 12M18 6 6 18'],
+  guide: ['blue', 'M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14'],
+  learn: ['orange', 'm2 9 10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5'],
+  open: ['amber', 'M3 19V6h6l2 2h8v3M3 19l3-8h16l-3 8z'],
+  save: ['indigo', 'M4 4h13l3 3v13H4zM8 4v5h8V4M7 20v-7h10v7'],
+  trash: ['red', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],
+  plus: ['green', 'M12 5v14M5 12h14'],
+  search: ['blue', 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21'],
+  down: ['slate', 'm7 10 5 5 5-5'],
+  export: ['red', 'M12 15V3M8 7l4-4 4 4M5 13v7h14v-7'],
+  import: ['teal', 'M12 3v12M8 11l4 4 4-4M5 13v7h14v-7'],
+  check: ['green', 'M4 12.500 10 18 20 6'],
+  close: ['slate', 'M6 6l12 12M18 6 6 18'],
+  pen: ['indigo', 'm4 20 1-5L16 4l4 4L9 19zM13 7l4 4'],
+  info: ['blue', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6', 'M11 7h2v2h-2z'],
+  gear: ['slate', 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  palette: ['pink', 'M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h3c5-5-1-12-6-12z', 'M7 11h2v2H7zM10 6h2v2h-2zM15 8h2v2h-2z'],
+  ai: ['purple', '', 'M10 3.500l2.200 5.800L18 11.500l-5.800 2.200L10 19.500l-2.200-5.800L2 11.500l5.800-2.200zM18.500 2.500l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1zM18.500 15.500l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z'],
+  calendar: ['teal', 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4'],
+  clock: ['orange', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 6v6h5'],
+  face: ['teal', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 15c2 2 4 2 6 0M12 9v3', 'M8 9h1.500v2H8zM14.500 9H16v2h-1.500z'],
+  person: ['green', 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0'],
+  key: ['amber', 'M8 9a5 5 0 1 0 0 8 5 5 0 0 0 0-8zM12 13h9M18 13v4'],
+  brain: ['purple', 'M9 4a3 3 0 0 0-3 3 4 4 0 0 0-2 6 4 4 0 0 0 4 6c2 1 4 0 4-2V6a3 3 0 0 0-3-2zM12 7a3 3 0 0 1 6 0 4 4 0 0 1 2 6 4 4 0 0 1-4 6c-2 1-4 0-4-2'],
+  shield: ['green', 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4'],
+  bell: ['amber', 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M12 5V3M10 20h4'],
+  eye: ['cyan', 'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  back: ['slate', 'm15 5-7 7 7 7'],
+  next: ['green', 'm9 5 7 7-7 7'],
+  up: ['orange', 'M12 20V5M6 11l6-6 6 6'],
+  print: ['slate', 'M7 9V3h10v6M5 17H3V9h18v8h-2M7 14h10v7H7z'],
+  sync: ['cyan', 'M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5M18 3v4h-4M6 21v-4h4'],
+  copy: ['indigo', 'M8 8h12v12H8zM16 8V4H4v12h4'],
+  link: ['blue', 'M9 15l6-6M8 11l-3 3a3.500 3.500 0 0 0 5 5l3-3M16 13l3-3a3.500 3.500 0 0 0-5-5l-3 3'],
+  swap: ['teal', 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'],
+  render: ['indigo', 'M4 7h4l2-3h4l2 3h4v13H4zM12 9.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z'],
+  stylecard: ['pink', 'M4 4h12v14H4zM8 21h12V8M7 8h6M7 12h4'],
+  sideleft: ['blue', 'M3 4h18v16H3zM9 4v16M5.5 8h1M5.5 11h1M5.5 14h1'],
+  filter: ['blue', 'M3 5h18l-7 8v6l-4 2v-8z'],
+  monitor: ['blue', 'M3 4h18v12H3zM8 20h8M12 16v4M7 12v-2M12 12V8M17 12v-3'], people: ['green', 'M9 4a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM2 20c0-8 14-8 14 0M16 5a3 3 0 0 1 0 6M18 14c3 1 4 3 4 6'],
+  terminal: ['indigo', 'M6 2h12v20H6zM9 5h6v8H9zM12 17h.1'], camera: ['pink', 'M3 6h12v12H3zM15 10l6-3v10l-6-3'], events: ['orange', 'M4 5h2M4 12h2M4 19h2M10 5h10M10 12h10M10 19h10'],
+  door: ['amber', 'M6 21V3h12v18M3 21h18', 'M14 11.500h2v2h-2z'], dooropen: ['green', 'M4 21V3h9l5 3v15l-5-3M3 21h5M13 6v12', 'M14.500 12h1.500v2h-1.500z'], mute: ['red', 'M5 17a7 7 0 0 1 11-9M19 13l1 4H9M10 20h4M4 4l16 16'],
+  power: ['red', 'M12 3v8M7 6a8 8 0 1 0 10 0'], database: ['teal', 'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0'], send: ['blue', 'M3 11 21 3l-7 18-3-7zM11 14l10-11'], leave: ['red', 'M10 4H4v16h6M9 12h11M16 8l4 4-4 4'],
+  card: ['purple', 'M3 5h18v14H3zM3 10h18M6 15h5'], tap: ['cyan', 'M6 2h9v20H6zM10 18h.1M18 8c2 3 2 5 0 8M20.500 6c3 4 3 8 0 12'], group: ['purple', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7'], report: ['teal', 'M5 3h14v18H5zM9 17v-4M12 17V8M15 17v-6'],
+  picture: ['sky', 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15 9h.1'], list: ['slate', 'M4 6h16M4 12h16M4 18h10'], globe: ['sky', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'],
+};
+export const names = Object.keys(P);
+export function icon(name) {
+  const p = P[name];
+  if (!p) { console.error(`no icon: ${name}`); return ''; }
+  // A cross that closes: its button turns red under the mouse.
+  return `<svg class="icon${name === 'close' || name === 'winclose' ? ' cross' : ''}" data-tone="${p[0]}" viewBox="0 0 24 24" aria-hidden="true"><path d="${p[1]}"/>${p[2] ? `<path class="solid" d="${p[2]}"/>` : ''}</svg>`;
+}

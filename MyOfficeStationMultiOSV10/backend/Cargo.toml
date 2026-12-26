@@ -1,0 +1,42 @@
+[package]
+name = "station"
+description = "MyOfficeStation server: people, doors, terminals, cameras, events; an API and nothing to look at"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+argon2 = "0.5"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+mysql = { version = "26", default-features = false, features = ["minimal-rust", "rustls-tls-ring"] }
+native-tls = "0.2"
+net = { path = "../net" }
+postgres = "0.19"
+postgres-native-tls = "0.5"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
+sha2 = "0.10"
+terminal = { path = "../terminal" }
+tokio = { version = "1", features = ["net", "rt", "time"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+
+# SQL Server: with the system's TLS on Windows, as its self-made certificates need it.
+[target.'cfg(windows)'.dependencies]
+tiberius = { version = "0.12", default-features = false, features = ["native-tls", "tds73", "winauth"] }
+
+[target.'cfg(not(windows))'.dependencies]
+tiberius = { version = "0.12", default-features = false, features = ["rustls", "tds73"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "io-util", "macros", "rt"] }
+camera = { path = "../camera" }
+tempfile = "3"
+
+[[bin]]
+name = "myofficestation-server"
+path = "src/main.rs"
+
+# The icon of the program file on Windows.
+[build-dependencies]
+tauri-winres = "0.3"

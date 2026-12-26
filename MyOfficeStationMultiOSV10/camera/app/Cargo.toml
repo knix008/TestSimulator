@@ -1,0 +1,33 @@
+[package]
+name = "cameraapp"
+description = "MyOfficeStation Camera: this computer's webcam as an ONVIF camera"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "MyOfficeStationCamera"
+path = "src/main.rs"
+
+[features]
+# As delivered: the page is inside the program.
+page = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+camera = { path = ".." }
+face = { path = "../../face" }
+terminal = { path = "../../terminal" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+net = { path = "../../net" }
+nokhwa = { version = "0.10", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+
+[dev-dependencies]
+tempfile = "3"

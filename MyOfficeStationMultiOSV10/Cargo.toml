@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["net", "terminal", "face", "backend", "camera", "camera/app", "frontend/server", "src-tauri"]
+default-members = ["net", "terminal", "face", "backend", "camera", "camera/app", "frontend/server"]
+exclude = ["xtask"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# Looking at faces takes seconds otherwise.
+[profile.dev.package.face]
+opt-level = 2
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

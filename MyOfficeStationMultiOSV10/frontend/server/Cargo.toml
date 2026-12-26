@@ -1,0 +1,21 @@
+[package]
+name = "web"
+description = "MyOfficeStation: the page, and the way from it to the server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[features]
+# The page inside the program (made by `cargo xtask web`); without it, --page names its folder.
+page = []
+
+[[bin]]
+name = "myofficestation-web"
+path = "src/main.rs"
+
+[dependencies]
+net = { path = "../../net" }
+
+# The icon of the program file on Windows.
+[build-dependencies]
+tauri-winres = "0.3"

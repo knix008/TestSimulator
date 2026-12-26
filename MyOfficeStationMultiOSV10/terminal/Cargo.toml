@@ -1,0 +1,17 @@
+[package]
+name = "terminal"
+description = "MyOfficeStation: the Push protocol of terminals, and a terminal that speaks it"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+md-5 = "0.10"
+net = { path = "../net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

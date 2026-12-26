@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Clean the project back to its sources: everything builds and test runs leave behind.
+#   dist, release, test-results, src-tauri/gen, src-tauri/binaries, the installers and programs built into this folder,
+#   the Rust build folders (src-tauri/target, xtask/target, target).
+# Your data stays: the station-data folder is never touched.
+# The next build compiles everything again. Needs no Rust: it deletes the folders itself.
+cd "$(dirname "$0")" || exit 1
+fail=0
+for p in dist dist-camera release test-results src-tauri/gen src-tauri/binaries src-tauri/target xtask/target target \
+         MyOfficeStation-*.exe MyOfficeStation-Web-*-linux MyOfficeStation-Web-*-mac MyOfficeStation-Server-*-linux MyOfficeStation-Server-*-mac MyOfficeStation-Camera-*-linux MyOfficeStation-Camera-*-mac MyOfficeStation-*.msi MyOfficeStation-*.dmg MyOfficeStation-*.deb MyOfficeStation-*.rpm \
+         MyOfficeStation-*.AppImage MyOfficeStation-*.zip; do
+  [ -e "$p" ] || continue
+  if rm -rf "$p" 2>/dev/null && [ ! -e "$p" ]; then echo "[clean] removed $p"
+  else echo "[clean] could not remove $p" >&2; fail=1; fi
+done
+[ "$fail" = 0 ] || { echo "Failed: some items could not be removed." >&2; exit 1; }
+echo "[clean] done."

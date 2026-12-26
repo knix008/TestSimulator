@@ -1,0 +1,16 @@
+[package]
+name = "net"
+description = "What the programs share: a small HTTP server and client, Digest sign-in, ONVIF messages"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+md-5 = "0.10"
+roxmltree = "0.20"
+sha1 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }

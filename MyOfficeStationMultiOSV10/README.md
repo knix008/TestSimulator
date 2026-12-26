@@ -1,0 +1,65 @@
+# MyOfficeStation
+
+MyOfficeStation manages who may open which door, and when. It connects face, card and PIN terminals and ONVIF cameras, shows what happens at the doors as it happens, and answers questions in everyday words. It runs in a browser and as a desktop program on Windows, macOS and Linux. Server, camera program, web server and desktop program are written in Rust; there is no Node.js anywhere.
+
+![The monitor](doc/images/en/monitor.webp)
+
+**It is made for demonstration and tests.** Read [the limits](#limits) before connecting a real door.
+
+## What it does
+
+- **Doors, live:** state, entries, refusals and alarms the moment they happen; a door opens from the screen.
+- **People:** card, PIN and face photo (only with recorded consent), validity dates, CSV in and out.
+- **Access:** groups say which doors, schedules say when, with up to three spans for each day of the week.
+- **Terminals:** they connect to the server by the HTTP Push protocol that many face terminals speak. A new terminal has to be approved first. A virtual terminal speaks the same protocol, so everything can be tried without hardware.
+- **Cameras:** connected by ONVIF. A door with a camera keeps a picture of each event.
+- **The camera program** has a window of its own and works in one of two modes. As an **IP camera** it turns this computer's webcam into an ONVIF camera. As a **face terminal** it registers faces, recognises them and decides who may enter, by itself or connected to the server like any other terminal.
+- **Events:** search by time, door, person, department and result; first and last entry of each working day; CSV.
+- **Chat:** "who was denied at the main door yesterday" gives the answer and a button to the matching view. It works by built-in rules, or with an AI service: a local one, OpenAI or Anthropic.
+- **Databases:** SQLite by default; MySQL, MariaDB, PostgreSQL and SQL Server. A standby of any of these kinds follows and takes over when the first one is lost.
+- **Genetec Security Center:** events become custom events and camera bookmarks there; people can be sent as cardholders.
+- **Accounts:** administrators and users, an audit log, retention periods, 40 themes, Korean and English.
+
+## Start
+
+| | |
+|---|---|
+| Desktop | `run.cmd` or `./run.sh` |
+| Browser | `run-web.cmd` or `./run-web.sh`, then open the address it prints |
+
+Sign in with `admin` and the password `admin`; change both in the account menu at the top. Then press **Add examples** on the monitor: people, a virtual terminal with four doors and two weeks of events.
+
+Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md), [how it is built](ARCHITECTURE.md) and the [API](doc/API.md).
+
+## Building and testing
+
+| | Windows | macOS, Linux |
+|---|---|---|
+| Installer | `build-win.cmd` | `./build-mac.sh`, `./build-linux.sh` |
+| Web, server and camera programs, the camera also without a window | `build-web.cmd` | `./build-web.sh` |
+| All tests | `test.cmd` | `./test.sh` |
+| Back to the sources | `clean.cmd` | `./clean.sh` |
+
+What was built lands in this folder and in `release/`. An installer can only be built on the system it is for.
+
+Needed: Rust 1.96 or later; for the desktop program the [system libraries of Tauri 2](https://tauri.app/start/prerequisites/); for installers `cargo install tauri-cli`; for page tests and pictures Edge or Chrome.
+
+## Limits
+
+- **The face terminal has no protection against photos.** It may take a picture of a face for the person. How sure it is was measured with a handful of pictures only. Use it for demonstrations, not to guard a door.
+- **The first password is known to everybody.** `admin` / `admin` opens a new station and a new camera program. Change both before other computers can reach them.
+- **No real terminal has been connected yet.** Parts of the Push protocol are known only second hand: the order of the parts of the token, the time zone and time values, the door command, event numbers and the face photo command. They are marked `TO CONFIRM` in [words.rs](terminal/src/words.rs). Check them with a real device and its maker's document. Newer terminals that only speak the maker's encrypted WebSocket protocol are not supported.
+- **Terminals talk without encryption.** Keep them in a network of their own.
+- **The standby follows a moment later.** When the first database is lost, the last changes may be missing.
+- **Not included:** anti-passback and zones, interlocks, visitors, lifts, muster lists, fire alarm links, wage rules for working hours, controllers behind OSDP or Wiegand, recording of camera video, events coming in from Genetec.
+- **Tested with stand-ins only:** Genetec and the AI services. One real webcam was tried, on Windows.
+- **SQL Server** was tested over an unencrypted local connection. Encrypted sign-in over a network is untested. MySQL, MariaDB and PostgreSQL were tested with real servers.
+- **Only Windows has been built and tested.** The code and settings for macOS and Linux are there but have not been run.
+- **The camera program without a window** is an IP camera only.
+- **The programs are not signed.** Windows may warn before the first start.
+- **The web server has no encryption of its own.** Put a reverse proxy with HTTPS before it when other computers use it.
+- **A door must open without this program.** Emergency exits, fire release and locks that open without power are the task of the door's hardware.
+
+## Parts by others
+
+The two networks that find and compare faces come from the OpenCV model zoo: YuNet (MIT) and SFace (Apache 2.0). Their licences lie beside them in [face/models](face/models/README.md). The tests use public domain pictures of NASA, listed in [test/faces](test/faces/README.md).

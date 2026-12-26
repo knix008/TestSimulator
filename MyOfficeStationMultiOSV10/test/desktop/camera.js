@@ -1,0 +1,30 @@
+const state = () => window.__TAURI__.core.invoke('state');
+checks['the picture is shown'] = async () => { if (document.documentElement.lang !== 'ko') act('language'); await wait('a picture', () => !$('#screen img').hidden && $('#screen img').naturalWidth === 640); await wait('live', () => $('#live.on')); await wait('the rate', () => /640 × 480/.test(text('#rate'))); eq((await state()).lookers, [], 'the preview counts as somebody'); };
+checks['the webcam is the first choice'] = async () => { const o = $$('[data-set=source] option'); eq(o[0].value, '', 'first'); ok(/기본 웹캠/.test(o[0].textContent), o[0].textContent); eq(o.at(-1).value, 'test', 'last'); };
+checks['nothing is cut off, both languages'] = async () => { for (let i = 0; i < 2; i += 1) { eq(layout(), [], document.documentElement.lang); if (document.documentElement.lang === 'en') eq($$('button, h2, label, option, .hint').filter((e) => /[가-힣]/.test(e.textContent) && !e.dataset.act?.includes('language')).map((e) => e.textContent), [], 'Korean left'); act('language'); await sleep(200); } };
+checks['the picture survives another language'] = async () => { for (let i = 0; i < 24; i += 1) { act('language'); await sleep(17 + i * 7); } await wait('the picture', () => !$('#screen img').hidden && $('#screen img').naturalWidth); if (document.documentElement.lang !== 'ko') act('language'); };
+checks['the preview can be stopped'] = async () => { act('preview'); await wait('empty', () => $('#screen img').hidden && !$('#live.on')); await sleep(400); ok($('#screen img').hidden, 'came back'); act('preview'); await wait('again', () => !$('#screen img').hidden); };
+checks['name and password can be changed'] = async () => {
+  const s = (await state()).settings; eq([s.user, s.password, s.network], ['admin', 'admin', false], 'at first');
+  act('account'); let d = await dialog('camera-account'); set($('[data-k=password]', d), '비밀'); press('camera-account', 'ok'); await wait('the refusal', () => $('#notice.bad')); ok($('[data-dialog=camera-account]'), 'closed with a wrong password');
+  set($('[data-k=user]', d), 'door'); set($('[data-k=password]', d), 'Better-1'); press('camera-account', 'ok'); await gone('camera-account');
+  const n = (await state()).settings; eq([n.user, n.password], ['door', 'Better-1'], 'now'); eq([$('[data-copy=user]').value, $('[data-copy=password]').type], ['door', 'password'], 'shown'); act('show'); eq($('[data-copy=password]').type, 'text', 'eye'); ok(!$('.hint.warn'), 'still warns');
+};
+checks['changes while the picture runs never block it'] = async () => { const c = window.__TAURI__.core; let on = true; const looking = [0, 1, 2].map(async () => { while (on) await c.invoke('picture', { after: 0 }).catch(() => sleep(1)); }); const all = (async () => { for (let i = 0; i < 12; i += 1) ok(await window.__app.change({ name: `Test ${i}` }), `change ${i}`); })(); try { await Promise.race([all, sleep(20000).then(() => { throw new Error('blocked'); })]); } finally { on = false; } await Promise.all(looking); await wait('the picture', () => !$('#screen img').hidden); };
+const show = async (f) => { ok(await window.__app.change({ source: `file:${CAMERA}/${f}.jpg` }), 'not changed'); };
+const said = (what, re, ms = 20000) => wait(what, () => re.test(text('#chin')), ms);
+checks['one press makes it a face terminal'] = async () => { act('mode-face'); await wait('the terminal', () => $('#device.gate') && $('.folk .hint'), 20000); ok((await state()).open, 'the menu is closed'); ok(/^MOF[0-9A-F]{8}$/.test((await state()).settings.sn), 'serial number'); eq(layout(), [], 'layout'); };
+checks['an unknown face is refused'] = async () => { await show('a1'); await said('refused', /등록되지 않은 사람/); ok(/등록되지/.test(text('.visits')), 'not listed'); };
+checks['no registration without consent'] = async () => { act('register'); const d = await dialog('register'); set($('[data-k=name]', d), '김하늘'); eq($('[data-k=pin]', d).value, '5001', 'number'); eq(layout(), [], 'layout'); press('register', 'ok'); await wait('the refusal', () => $('#notice.bad')); ok($('[data-dialog=register]'), 'closed'); };
+checks['a face is registered and let in'] = async () => {
+  $('[data-dialog=register] [data-k=consent]').click(); press('register', 'ok'); await gone('register'); await said('progress', /등록하는 중/); await wait('registered', () => $('.folk [data-pin="5001"]'), 25000); eq((await state()).gate.faces, 1, 'faces');
+  await show('nobody'); await said('empty hall', /카메라를 봐/); await show('a2'); await said('welcome', /김하늘님, 어서 오세요/); eq($('#chin').dataset.kind, 'yes', 'green'); await wait('corners', () => $('#mark path'), 3000); eq(layout(), [], 'layout');
+};
+checks['somebody else stays outside'] = async () => { await show('nobody'); await said('empty hall', /카메라를 봐/); await show('b1'); await said('refused', /등록되지 않은 사람/); };
+checks['the menu needs the password'] = async () => {
+  act('lock'); await wait('locked', () => $('[data-act=unlock]')); eq((await state()).settings.password, '', 'password told'); ok(!$('.folk'), 'people shown'); eq(layout(), [], 'layout');
+  for (const [c, a] of [['people', {}], ['forget', { pin: '5001' }], ['register', { pin: '7', name: 'x', consent: true }], ['change', { settings: (await state()).settings }]]) eq(await window.__TAURI__.core.invoke(c, a).then(() => 'done', String), 'locked', c);
+  act('unlock'); let d = await dialog('unlock'); set($('[data-k=password]', d), 'wrong'); press('unlock', 'ok'); await wait('the refusal', () => $('#notice.bad')); set($('[data-k=password]', d), 'Better-1'); press('unlock', 'ok'); await gone('unlock'); await wait('people', () => $('.folk [data-pin="5001"]'));
+};
+checks['it is an IP camera again'] = async () => { act('language'); await sleep(300); eq(layout(), [], 'English'); act('language'); await sleep(200); act('mode-camera'); await wait('the camera', () => $('#device.cam') && $('[data-copy=onvif]')?.value, 20000); await window.__app.change({ source: 'test' }); };
+checks['another size starts at once'] = async () => { set($('[data-set=width]'), '1280'); await wait('1280', () => $('#screen img').naturalWidth === 1280, 15000); eq((await state()).error, '', 'error'); };
