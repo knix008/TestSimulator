@@ -508,13 +508,13 @@ Other access control systems may have these functions; this program does not.
 | Phones as keys (NFC, Bluetooth) | Needs an app for phones and the makers' own specifications |
 | Updating the firmware of terminals | Needs the maker's files and specification. The version is shown |
 | The encrypted WebSocket protocol of newer terminals | The specification is not public |
-| Suprema's own device protocol | The specification or SDK of the maker, and a device |
+| Device protocols that a maker keeps to itself | The specification or SDK of the maker, and a device |
 | Writing smart cards | Needs a card writer, and the keys and layout of the cards. Card numbers are used as they are read |
 | Designing and printing ID cards | Not begun; possible without special hardware documents |
 | Text messages (SMS) | Not begun; needs an SMS service. Mail and webhooks are there |
 | An app for phones | Not begun. The page works in the browser of a phone, but is made for larger screens |
 | Intercom and calls from the door | Not begun; needs terminals with sound to try it with |
 | A second step at sign-in (one-time codes) | Not begun |
-| Reports as Excel or PDF, reports of one's own design | Not begun. Lists are exported as CSV |
+| Reports as XLSX or PDF, reports of one's own design | Not begun. Lists are exported as CSV |
 | Parking and number plates | Not begun |
 | Video with sound, and recording as H.264 | Not begun. Recordings are pictures, about three a second |
