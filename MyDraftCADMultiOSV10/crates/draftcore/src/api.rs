@@ -161,6 +161,7 @@ impl App {
         // ───────────── drawings
         match what {
             "table" => return ok(json!({ "tools": table::TOOLS, "lines": LINES.iter().map(|l| json!([l.0, l.1])).collect::<Vec<_>>(), "patterns": hatch::PATTERNS.iter().map(|p| json!([p.0, p.1, p.2])).collect::<Vec<_>>(), "units": UNITS.iter().map(|u| u.0).collect::<Vec<_>>(), "colors": (1..=255).map(dxf::index_color).collect::<Vec<_>>() })),
+            "markdown" => return ok(crate::markdown::render(&arg::<String>(q, "text")?, or(q, "plain", false))),
             "state" => return ok(self.state()),
             "new" => { let mut d: Doc = if q["like"].is_object() { arg(q, "like")? } else { Doc::default() }; d.tidy(); self.put(d, &or(q, "name", String::new())); return ok(self.state()) }
             "open" => {

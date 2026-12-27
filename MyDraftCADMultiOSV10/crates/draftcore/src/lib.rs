@@ -11,6 +11,7 @@ pub mod geom;
 pub mod hatch;
 pub mod jww;
 pub mod machine;
+pub mod markdown;
 pub mod model;
 pub mod modify;
 pub mod more;

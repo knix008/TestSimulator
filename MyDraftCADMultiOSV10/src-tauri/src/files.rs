@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const MOST: usize = 12;
+/// Pictures of a text: no larger than this.
+const LARGEST: u64 = 100 << 20;
+fn is_picture(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, e)| ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"].contains(&e.to_lowercase().as_str()))
+}
 
 pub struct Files {
     allowed: Mutex<HashSet<PathBuf>>,
@@ -51,6 +56,35 @@ impl Files {
             let _ = std::fs::remove_file(&part);
             e.to_string()
         })
+    }
+    /// A picture named in a text that was opened: beside the text, or wherever the text says.
+    pub fn read_beside(&self, text: &Path, name: &str) -> Result<Vec<u8>, String> {
+        self.check(text)?;
+        // The name of another computer would have this one sign in there.
+        if !is_picture(name) || name.starts_with("\\\\") || name.starts_with("//") || name.starts_with("\\/") || name.starts_with("/\\") { return Err("not a picture of this text".into()); }
+        let p = text.parent().ok_or("no folder")?.join(name);
+        if std::fs::metadata(&p).map_err(|e| e.to_string())?.len() > LARGEST { return Err("the picture is too large".into()); }
+        std::fs::read(p).map_err(|e| e.to_string())
+    }
+    /// Puts a picture beside a text. Another picture of the same name stays: then the answer is a new name.
+    pub fn write_beside(&self, text: &Path, name: &str, b: &[u8]) -> Result<String, String> {
+        self.check(text)?;
+        let rel = Path::new(name);
+        if !is_picture(name) || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) { return Err("no place for a picture".into()); }
+        let folder = text.parent().ok_or("no folder")?;
+        let (base, end) = name.rsplit_once('.').unwrap_or((name, ""));
+        for i in 1..1000 {
+            let now = if i == 1 { name.to_string() } else { format!("{base}-{i}.{end}") };
+            let p = folder.join(&now);
+            if p.exists() {
+                if std::fs::read(&p).is_ok_and(|old| old == b) { return Ok(now); }
+                continue;
+            }
+            if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
+            self.allow(&p);
+            return self.write(&p, b).map(|_| now);
+        }
+        Err("no free name".into())
     }
     pub fn remember(&self, p: &Path) {
         let mut r = lock(&self.recent);
