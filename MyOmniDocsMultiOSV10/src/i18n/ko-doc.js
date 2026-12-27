@@ -4,7 +4,7 @@ export default {
   // 앱
   'app.name': 'MyOmniDocs',
   'action.about': 'MyOmniDocs 정보',
-  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기.',
+  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스: 쪽 단위 편집, 각주, 표, 도형, 수식, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·필터를 갖춘 스프레드시트, 화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기, 다이어그램 편집기, 미리 보기가 있는 Markdown 편집기.',
   'start.tagline': '문서, 스프레드시트, 프레젠테이션, PDF — 한곳에서 다루는 통합 오피스',
   'start.tipNew': '빈 새 문서 (Ctrl+N)',
   'start.tipOpen': '문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 파일 열기 (Ctrl+O)',

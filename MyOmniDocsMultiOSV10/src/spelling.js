@@ -96,6 +96,13 @@ export function createSpelling(app) {
       const targets = e.drawing.pages.flatMap((page) => page.shapes.filter((s) => String(s.text ?? '').trim()).map((s) => ({ text: s.text, place: page.name, fix: (list) => { for (const x of list) s.text = spell.splice(s.text, x); } })));
       return { targets, write: (fix) => { e.change('spelling', fix); } };
     }
+    if (doc.type === 'markdown') {
+      // Every line outside listings; addresses, code and marks are blanked, so that nothing moves.
+      const lines = e.text.split('\n');
+      const targets = lines.map((text, i) => ({ text: text.replace(/`[^`]*`|\]\([^)]*\)|<[^>]*>|https?:\S+|\$[^$]+\$|\[\^[^\]]+\]/g, (m) => ' '.repeat(m.length)), i })).filter(({ text, i }) => text.trim() && !e.states[i] && !/^\s*(`{3,}|~{3,})/.test(lines[i]))
+        .map(({ text, i }) => ({ text, place: `${t('markdown.line')} ${i + 1}`, fix: (list) => { lines[i] = spliced(lines[i], list); } }));
+      return { targets, write: async (fix) => { fix(); e.free(); e.swap(lines.join('\n')); await e.preview(); } };
+    }
     // The spreadsheet: the texts typed into cells, then the shapes of every sheet.
     e.commitEdit?.();
     const cells = await e.ctx.core('sheet.texts', { id: e.id });

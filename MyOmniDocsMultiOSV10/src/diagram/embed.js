@@ -147,6 +147,23 @@ const HOSTS = {
   },
 };
 
+HOSTS.markdown = {
+  picked: (doc) => { const url = doc.editor.pickedUrl(); return url && isDiagramPicture(url) ? url : ''; },
+  insert: (doc, pic) => doc.editor.insertPicture(pic.src, t('diagram.untitled')),
+  replace: (doc, old, pic) => doc.editor.replacePicture(old, pic.src),
+  words(doc) {
+    const e = doc.editor;
+    if (!e.selected.trim()) return '';
+    // Lists and headings by their depth, table rows by their cells.
+    let under = 0;
+    return e.selected.split('\n').filter((l) => l.trim() && !/^[\s|:-]+$/.test(l)).map((l) => {
+      const h = /^#{1,6}/.exec(l);
+      const words = l.replace(/^[\s>]*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?)?/, '').replace(/^\||\|$/g, '').replace(/[*_`~]+/g, '').replace(/\s+/g, ' ').trim();
+      if (h) { under = h[0].length; return '  '.repeat(under - 1) + words; }
+      return '  '.repeat(under + Math.floor(/^\s*/.exec(l)[0].length / 2)) + words;
+    }).join('\n');
+  },
+};
 const hostDoc = () => { const doc = H.state.showStart ? null : H.activeDoc(); return doc && HOSTS[typeOf(doc)] ? doc : null; };
 const hostOf = (doc) => HOSTS[typeOf(doc)];
 /** The diagram picked in the active document: how it is known there, or ''. */
@@ -303,6 +320,7 @@ export function watch(root) {
     if (type === 'slide' && !isDiagramPicture(doc.editor.hitElement(event)?.src)) return;
     if (type === 'sheet' && !isDiagramPicture(doc.editor.shapes?.hitElement(event)?.src)) return;
     if (type === 'pdf' && !doc.editor.annotAt(event)?.annot.diagram) return;
+    if (type === 'markdown' && !event.target.closest('.md-frame')) return;
     if (!pickedDiagram()) return;
     event.preventDefault();
     event.stopPropagation();

@@ -34,6 +34,7 @@ import woview from './en-woview.js';
 import wofile from './en-wofile.js';
 import chartgap from './en-chartgap.js';
 import diagram from './en-diagram.js';
+import markdown from './en-markdown.js';
 
 const base = {
   // menus
@@ -172,4 +173,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...tour, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap, ...diagram };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...tour, ...pdf, ...sheetgap, ...sheetdev, ...sheetquick, ...sheetwin, ...slidegap, ...inkgap, ...dggap, ...tbgap, ...sheetcalc, ...wochart, ...woshape, ...wopaste, ...woeq, ...woform, ...woview, ...wofile, ...chartgap, ...diagram, ...markdown };

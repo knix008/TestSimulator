@@ -1,6 +1,6 @@
 # MyOmniDocs
 
-MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. It has five editors in one window: a word processor, a spreadsheet editor, a presentation editor, a PDF viewer and editor, and a diagram editor. Each open file is a tab, and the menus, toolbars and panels follow the editor of the active tab. The desktop app is built on Tauri 2. Four Rust cores read and write every file format: **docscore** (documents, also HWP and HWPX), **sheetcore** (spreadsheets), **slidecore** (presentations) and **pdfcore** (PDF). They run inside the desktop app and, in the browser, as one WebAssembly module. No Node.js is needed to build, run or test MyOmniDocs.
+MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. It has six editors in one window: a word processor, a spreadsheet editor, a presentation editor, a PDF viewer and editor, a diagram editor, and a Markdown editor. Each open file is a tab, and the menus, toolbars and panels follow the editor of the active tab. The desktop app is built on Tauri 2. Four Rust cores read and write every file format: **docscore** (documents, also HWP and HWPX), **sheetcore** (spreadsheets), **slidecore** (presentations) and **pdfcore** (PDF). They run inside the desktop app and, in the browser, as one WebAssembly module. No Node.js is needed to build, run or test MyOmniDocs.
 
 ## What it does
 
@@ -117,6 +117,15 @@ It edits page by page, like a desktop word processor, and starts documents from 
 - **Drawing:** shapes sorted by field, connectors that stay attached and route themselves, automatic layout, designs, pages with backgrounds, layers, shape data, and over 200 examples.
 - **Inside every other editor:** documents, sheets, slides and PDFs have a **Diagrams** tool group. A diagram stays editable there, also after saving in DOCX, ODT, HWP, HWPX, XLSX, ODS, PPTX, ODP or PDF.
 
+### Markdown
+
+- **Opens and saves:** `.md`, `.markdown`, `.mdown`. What was not touched stays in the file exactly as it was. Exports HTML, ODOCX, DOCX, ODT, HWPX, RTF, EPUB, text and PDF, or makes a new document or presentation.
+- **Preview:** the text on the left, the page on the right, scrolling as one; either can be shown alone. Tasks are ticked and table cells changed in the preview.
+- **Tables:** rows and columns inserted, moved, deleted, aligned and sorted; Tab from cell to cell; tables pasted from spreadsheets and web pages.
+- **Pictures:** chosen, dropped or pasted; moved with the mouse or the keys; sized with handles or in pixels or percent; in line, left, centered or right.
+- **Saving pictures:** as links (files in an `images` folder beside the text; one ZIP in a browser) or as Base64 within the text.
+- **Examples:** 16 on the start page, in Korean and English.
+
 ### Everywhere
 
 - **Copy and paste between editors:** text, tables, cells, pictures and diagrams paste into any other editor in a form that can be edited there.
@@ -206,6 +215,7 @@ The same jobs as double-clickable scripts:
 | `src/slide` | The presentation editor, slide drawing, the slide show and its commands |
 | `src/pdf` | The PDF editor and its commands |
 | `src/diagram` | The diagram editor, quick diagrams, examples, and diagrams inside other documents |
+| `src/markdown` | The Markdown editor, its tables and pictures, its files and examples |
 | `src/office` | What the spreadsheet, presentation and PDF editors share: charts, panels, dialogs |
 | `src/ui` | Panels, dialogs, menus, the ruler, the start page, the 3D change |
 | `src/i18n` | The Korean and English words |

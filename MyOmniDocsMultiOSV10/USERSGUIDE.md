@@ -13,12 +13,13 @@ Inside the app, **Help → User guide** (F1) shows the guide in a window of its 
 
 1. **Start.** The start page offers new documents of every kind, files to open, recent files and templates (documents, spreadsheets and presentations). Choosing any of them moves the window in 3D to the editor.
 2. **Open a file.** Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file opens in a tab, in the editor that fits it:
-   - documents (DOCX, DOC, HWP, HWPX, OpenDocument text, RTF, HTML, Markdown, text, EPUB) in the word processor;
+   - documents (DOCX, DOC, HWP, HWPX, OpenDocument text, RTF, HTML, text, EPUB) in the word processor;
    - spreadsheets (XLSX, XLS, OpenDocument spreadsheets, CSV, TSV) in the spreadsheet editor;
    - presentations (PPTX, PPT, OpenDocument presentations) in the presentation editor;
    - PDF files in the PDF editor;
-   - diagrams and drawings (MDG, VSDX) in the diagram editor.
-3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation**, **New PDF** or **New Diagram**. In the other editors, **File → New document** holds the same five, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
+   - diagrams and drawings (MDG, VSDX) in the diagram editor;
+   - Markdown files (MD) in the Markdown editor.
+3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation**, **New PDF**, **New Diagram** or **New Markdown document**. In the other editors, **File → New document** holds the same six, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
 4. **Save.** Ctrl+S keeps the file's format. **File → Save as…** chooses another one, and **File → Export as** writes a copy in another format, or PDF. A file read in a format MyOmniDocs cannot write back is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
 
 The menus, the toolbar and the side panels change with the editor of the active tab. **Undo**, **Copy**, **Find**, **Print…** and zoom work the same in every editor.
@@ -63,6 +64,14 @@ The menus, the toolbar and the side panels change with the editor of the active 
 - **Draw.** Drag shapes from the **Shapes** tab and connect them with the **Connector** tool. **Auto Layout** tidies them up, **Design** changes the colors.
 - **In other documents.** The **Diagrams** tools in the left panel of every editor put a diagram in place. Double-click it to edit it.
 - **Save.** `.mdg` keeps everything; `.vsdx`, SVG, PNG and PDF are there too.
+
+## Markdown
+
+- **Write.** The text is on the left and the preview on the right. The left panel has every mark; the **View** menu shows either side alone.
+- **Tables.** Put the caret in a table and use the **Table** tools. Double-click a cell in the preview to change it there.
+- **Pictures.** Drop or paste them, or use **Insert pictures…**. In the preview, drag a picture to move it and drag a handle to size it.
+- **Save.** Choose **links** (files in an `images` folder beside the text) or **Base64** (everything in one file).
+- **Examples.** 16 of them are on the start page.
 
 ## Moving content between editors
 

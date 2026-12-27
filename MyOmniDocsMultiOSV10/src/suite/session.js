@@ -42,7 +42,7 @@ export async function keepOffice() {
       n += 1;
       if (doc.keptAt === (doc.touched ?? 0) && !doc.editor.editing) continue;
       const at = doc.touched ?? 0;
-      const ext = { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' }[doc.type];
+      const ext = { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg', markdown: 'md' }[doc.type];
       const data = await quietly(doc, () => docBytes(doc, ext));
       if (data.length > LARGEST * 2) continue;
       await office.set(key, { at: Date.now(), name: doc.name, path: doc.path ?? '', type: doc.type, ext, data });
@@ -73,7 +73,7 @@ export async function recover(values = null) {
   const items = await recoverable();
   if (!items.length) { if (!values) await alertDialog({ title: t('cmd.recoverDocs'), message: t('recover.none'), icon: 'recoverDocs' }); return []; }
   if (!values) {
-    const glyph = { word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile' };
+    const glyph = { word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile', markdown: 'mdFile' };
     const answer = await formDialog({ title: t('cmd.recoverDocs'), icon: 'recoverDocs', width: 600, labelWidth: 420, maxHeight: 380, ok: t('recover.open'), note: t('recover.note'), fields: items.map((item, i) => ({ id: `d${i}`, label: `${item.name} — ${when(item.at, getLanguage())}`, icon: glyph[item.type] ?? 'file', type: 'checkbox', value: true })) });
     if (!answer) return [];
     values = { keys: items.filter((_, i) => answer[`d${i}`]).map((item) => item.key) };

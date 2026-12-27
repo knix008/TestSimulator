@@ -20,6 +20,7 @@ export const TARGETS = {
   slide: ['pptx', 'ppt', 'odp', 'potx', 'ppsx', 'pot', 'pps', 'otp', 'fodp', 'pdf', 'docx', 'odt', 'hwpx', 'md', 'txt'],
   pdf: ['docx', 'odt', 'hwpx', 'xlsx', 'ods', 'pptx', 'odp', 'txt', 'md', 'html'],
   diagram: ['mdg', 'vsdx', 'mdgt', 'pdf', 'svg', 'png', 'jpg', 'html', 'docx', 'odt', 'hwpx', 'xlsx', 'ods', 'csv', 'pptx', 'odp'],
+  markdown: ['md', 'odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'txt', 'epub', 'pdf', 'xlsx', 'ods', 'csv', 'pptx', 'odp'],
   picture: ['pdf', 'docx', 'pptx'],
 };
 const WORD = new Set(['odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'md', 'txt', 'epub']);
@@ -117,7 +118,7 @@ export async function convertBytes(name, data, ext) {
   if (kind === 'sheet' || kind === 'slide') {
     if (LOCKABLE.includes(native.extOf(name))) { const opened = await unlock(name, data); if (!opened) throw new Error(t('convert.locked')); data = opened.data; }
   }
-  if (kind === 'word') {
+  if (kind === 'word' || kind === 'markdown') {
     let model;
     try { model = await core('import', { name, data }); } catch (error) {
       if (!String(error?.message ?? error).includes('PASSWORD')) throw error;
@@ -179,7 +180,7 @@ export async function convertDocument(ext = null, doc = H.activeDoc()) {
   if (!ext) {
     const list = TARGETS[kind].filter((x) => x !== from);
     const v = await formDialog({ title: t('cmd.app.convert'), icon: 'convertKind', note: t('convert.note'), fields: [
-      { id: 'ext', label: t('convert.to'), icon: 'exportFile', type: 'select', value: { word: 'pdf', sheet: 'docx', slide: 'docx', pdf: 'docx', diagram: 'pdf' }[kind], options: list.map((x) => [x, formatName(x)]) },
+      { id: 'ext', label: t('convert.to'), icon: 'exportFile', type: 'select', value: { word: 'pdf', sheet: 'docx', slide: 'docx', pdf: 'docx', diagram: 'pdf', markdown: 'pdf' }[kind], options: list.map((x) => [x, formatName(x)]) },
     ] });
     if (!v) return null;
     ext = v.ext;
@@ -193,7 +194,7 @@ export async function convertDocument(ext = null, doc = H.activeDoc()) {
 
 // ───────────────────────── many files
 
-const KINDS = { word: ['wordFile', 'filter.word'], sheet: ['sheetFile', 'filter.sheet'], slide: ['slideFile', 'filter.slide'], pdf: ['pdfFile', 'convert.pdfs'], diagram: ['diagramFile', 'filter.diagram'], picture: ['picture', 'filter.pictures'] };
+const KINDS = { word: ['wordFile', 'filter.word'], sheet: ['sheetFile', 'filter.sheet'], slide: ['slideFile', 'filter.slide'], pdf: ['pdfFile', 'convert.pdfs'], diagram: ['diagramFile', 'filter.diagram'], markdown: ['mdFile', 'filter.markdown'], picture: ['picture', 'filter.pictures'] };
 
 async function chooseMany() {
   return native.chooseFiles([{ name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS }, { name: t('filter.all'), extensions: ['*'] }]);

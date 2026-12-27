@@ -26,11 +26,12 @@ const b64Text = (data) => new TextDecoder().decode(native.fromBase64(data));
 
 /** The ways a file of a kind goes into an editor, the usual one first. */
 export const WAYS = {
-  word: { word: ['content'], sheet: ['table'], slide: ['pictures', 'outline'], pdf: ['content', 'pictures'], diagram: ['diagram'], picture: ['picture'] },
-  sheet: { word: ['sheets', 'cells'], sheet: ['sheets', 'cells'], slide: ['pictures', 'cells'], pdf: ['sheets', 'cells'], diagram: ['diagram', 'shapes', 'cells'], picture: ['picture'] },
-  slide: { word: ['slides', 'content'], sheet: ['table', 'slides'], slide: ['slides', 'pictures'], pdf: ['pictures', 'slides'], diagram: ['diagram', 'slides'], picture: ['picture'] },
-  pdf: { word: ['pages'], sheet: ['pages'], slide: ['pages'], pdf: ['pages'], diagram: ['diagram', 'pages'], picture: ['picture', 'pages'] },
-  diagram: { word: ['mind', 'content'], sheet: ['table', 'org'], slide: ['shapes', 'pictures'], pdf: ['pictures'], diagram: ['shapes'], picture: ['picture'] },
+  word: { word: ['content'], markdown: ['content'], sheet: ['table'], slide: ['pictures', 'outline'], pdf: ['content', 'pictures'], diagram: ['diagram'], picture: ['picture'] },
+  sheet: { word: ['sheets', 'cells'], markdown: ['sheets', 'cells'], sheet: ['sheets', 'cells'], slide: ['pictures', 'cells'], pdf: ['sheets', 'cells'], diagram: ['diagram', 'shapes', 'cells'], picture: ['picture'] },
+  slide: { word: ['slides', 'content'], markdown: ['slides', 'content'], sheet: ['table', 'slides'], slide: ['slides', 'pictures'], pdf: ['pictures', 'slides'], diagram: ['diagram', 'slides'], picture: ['picture'] },
+  pdf: { word: ['pages'], markdown: ['pages'], sheet: ['pages'], slide: ['pages'], pdf: ['pages'], diagram: ['diagram', 'pages'], picture: ['picture', 'pages'] },
+  diagram: { word: ['mind', 'content'], markdown: ['mind', 'content'], sheet: ['table', 'org'], slide: ['shapes', 'pictures'], pdf: ['pictures'], diagram: ['shapes'], picture: ['picture'] },
+  markdown: { markdown: ['content'], word: ['content'], sheet: ['table'], slide: ['outline', 'pictures'], pdf: ['content', 'pictures'], diagram: ['diagram'], picture: ['picture'] },
 };
 const WAY_ICONS = { content: 'textTool', table: 'table', pictures: 'picture', outline: 'outline', diagram: 'diagramFile', picture: 'picture', sheets: 'sheetFile', cells: 'grid', shapes: 'shapes', slides: 'slideFile', pages: 'pagesPanel', mind: 'diaMind', org: 'diaOrg' };
 
@@ -188,6 +189,18 @@ const INTO = {
     }
     return e.insertBlocks(htmlBlocks(html).filter((b) => b.type !== 'image' || b.src.startsWith('data:')).slice(0, 200));
   },
+  async markdown(file, kind, way) {
+    const e = H.activeEditorOf('markdown');
+    if (way === 'diagram') { const d = await openDiagram(file.name, file.data); for (const page of pagesOf(d)) await insertDrawing(d, page); return true; }
+    if (way === 'pictures') { for (const p of await pagePictures(file, kind)) await e.insertPicture(p.src, stemOf(file.name)); return true; }
+    if (kind === 'sheet') { let done = false; for (const { rows } of await sheetTables(file)) done = e.putRows(rows) || done; return done; }
+    if (kind === 'markdown') { e.block(e.pictures.take(b64Text(file.data).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n')).text.trim()); await e.preview(); return true; }
+    const text = (await e.ctx.fromHtml(await contentHtml(file, kind))).trim();
+    if (!text) return false;
+    e.block(e.pictures.take(text).text);
+    await e.preview();
+    return true;
+  },
 };
 /** The headings of a text alone. */
 function headsOf(html) { const page = new DOMParser().parseFromString(html, 'text/html'); return [...page.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => h.outerHTML).join(''); }
@@ -205,6 +218,7 @@ async function putPicture(type, file) {
   if (type === 'word') return H.insertPictureFile({ file: fileOf(file), path: file.name });
   if (type === 'sheet') return insertPictures(H.activeEditorOf('sheet'), [{ src: url, alt: stemOf(file.name) }]);
   if (type === 'slide') { const e = H.activeEditorOf('slide'); const { isDiagramPicture } = await import('../diagram/picture.js'); if (isDiagramPicture(url)) await e.insertDiagram(url); else await e.insertImage(url); return true; }
+  if (type === 'markdown') return H.activeEditorOf('markdown').insertPicture(url, file.name);
   return H.activeEditorOf('diagram').insertPicture(url);
 }
 

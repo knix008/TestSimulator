@@ -188,6 +188,8 @@ impl Browser {
                 "--no-default-browser-check".into(),
                 "--disable-extensions".into(),
                 "--disable-sync".into(),
+                // The checks record a short film: some hardware encoders give back an empty file.
+                "--disable-accelerated-video-encode".into(),
                 "about:blank".into(),
             ])
             .stdout(Stdio::null())

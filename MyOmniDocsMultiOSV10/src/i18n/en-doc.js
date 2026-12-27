@@ -4,7 +4,7 @@ export default {
   // app
   'app.name': 'MyOmniDocs',
   'action.about': 'About MyOmniDocs',
-  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting.',
+  'about.description': 'An office suite for Windows, macOS, Linux and the web: a word processor with pages, footnotes, tables, shapes, equations, comments and tracked changes; a spreadsheet with formulas, charts and filters; presentations with transitions, animations and slide shows; PDF annotations, pages, merging and splitting; diagrams; and Markdown with a preview.',
   'start.tagline': 'Documents, spreadsheets, presentations and PDF — one office suite in one place',
   'start.tipNew': 'A new empty document (Ctrl+N)',
   'start.tipOpen': 'Open documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) or PDF files (Ctrl+O)',

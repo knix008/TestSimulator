@@ -284,7 +284,8 @@ export default function checks(h) {
       await exec('openObject');
       await settle();
       const opened = app().activeDoc();
-      expect(opened !== before && /plan/.test(opened.name) && body().textContent.includes('Inside'), () => `opened: ${opened.name}`);
+      const text = opened.editor?.text ?? body().textContent;
+      expect(opened !== before && /plan/.test(opened.name) && text.includes('Inside'), () => `opened: ${opened.name}`);
       await app().closeDocument(opened, { force: true });
     }, WEB],
     ['hwp objects', 'objectProps', 'in the PDF a shape is drawn and its words are text', async () => {

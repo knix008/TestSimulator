@@ -81,7 +81,7 @@ export default function checks(h) {
     return out;
   }
 
-  const NEW = { word: 'newWord', sheet: 'newSheet', slide: 'newSlide', pdf: 'newPdf', diagram: 'newDiagram' };
+  const NEW = { word: 'newWord', sheet: 'newSheet', slide: 'newSlide', pdf: 'newPdf', diagram: 'newDiagram', markdown: 'newMarkdown' };
   async function editor(language, kind) {
     await ready();
     const a = app();
@@ -112,6 +112,20 @@ export default function checks(h) {
         box.querySelector('[data-dialog-button="cancel"]').click();
         await done;
       }
+    }
+    if (kind === 'markdown') {
+      // With the caret in a table, with a picture picked, and what the document has.
+      const e = a.activeEditor('markdown');
+      const state = a.panelState('markdown');
+      e.restore('# Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n![x](images/x.png)\n'); await e.preview();
+      const at = e.text.indexOf('1'); e.box.setSelectionRange(at, at); e.caret(); await wait();
+      out.push(...await panels(`${language} ${kind} table`));
+      e.hold(e.page.querySelector('img')); await wait();
+      out.push(...await panels(`${language} ${kind} picture`));
+      out.push(...alignmentProblems('.md-frame-bar').map((p) => `${language} picture bar: ${p}`));
+      e.free(); state.right = 'document';
+      out.push(...await panels(`${language} ${kind} document`));
+      state.right = 'object';
     }
     out.push(...await panels(`${language} ${kind}`));
     await closeOffice();
@@ -403,7 +417,7 @@ export default function checks(h) {
 
   let keep;
   return [
-    ...['ko', 'en'].flatMap((language) => ['word', 'sheet', 'slide', 'pdf', 'diagram'].map((kind) => [`layout › alignment: the ${kind} editor's panels, bars and tool bars line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+    ...['ko', 'en'].flatMap((language) => ['word', 'sheet', 'slide', 'pdf', 'diagram', 'markdown'].map((kind) => [`layout › alignment: the ${kind} editor's panels, bars and tool bars line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
       keep ??= app().state.settings.language;
       try { report(await editor(language, kind)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }])),

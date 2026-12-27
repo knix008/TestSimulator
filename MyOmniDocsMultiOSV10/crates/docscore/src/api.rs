@@ -111,6 +111,8 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(json!({ "texts": texts, "bibliography": crate::citation::bibliography(&sources, style, &order), "tag": tag }))
         }
         "texToMathml" => Ok(Value::String(crate::math::to_mathml(arg_str(args, "tex")?, args.get("display").and_then(Value::as_bool).unwrap_or(false)))),
+        // The Markdown editor's preview: { html, heads, count }.
+        "markdownView" => Ok(crate::mdview::render(arg_str(args, "text")?, args.get("plain").and_then(Value::as_bool).unwrap_or(false), args.get("lang").and_then(Value::as_str) != Some("en"))),
         // The user's guide: Markdown → body markup (the same reader and writer as documents).
         "markdownToHtml" => {
             let doc = crate::import::markdown::read(arg_str(args, "text")?);

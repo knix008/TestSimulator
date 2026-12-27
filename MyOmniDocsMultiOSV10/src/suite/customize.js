@@ -11,8 +11,8 @@ import { runInWindow, useWindows } from '../ui/winbridge.js';
 import { usableKey } from './keys.js';
 
 export const MAX_BUTTONS = 12;
-const OWN = { sh: 'sheet', sl: 'slide', pdf: 'pdf', dia: 'diagram' };
-/** Where a command belongs: all, word, sheet, slide, pdf, diagram. */
+const OWN = { sh: 'sheet', sl: 'slide', pdf: 'pdf', dia: 'diagram', md: 'markdown' };
+/** Where a command belongs: all, word, sheet, slide, pdf, diagram, markdown. */
 const placeOf = (id) => OWN[id.split('.')[0]] ?? (WORD_ONLY.has(id) ? 'word' : 'all');
 const WORD_ONLY = new Set();
 const clash = (a, b) => a === 'all' || b === 'all' || a === b;
@@ -90,7 +90,7 @@ export function openBar() {
 export const renderCustomize = ({ view }) => (view === 'bar' ? renderBar() : renderKeys());
 export const inWindow = desktop;
 
-const PLACE_ICONS = { all: 'layers', word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile' };
+const PLACE_ICONS = { all: 'layers', word: 'wordFile', sheet: 'sheetFile', slide: 'slideFile', pdf: 'pdfFile', diagram: 'diagramFile', markdown: 'mdFile' };
 const match = (r, query) => { const q = query.toLowerCase().replace(/\s+/g, ''); return !q || `${r.label} ${r.id} ${r.key}`.toLowerCase().replace(/\s+/g, '').includes(q); };
 
 export async function renderKeys() {

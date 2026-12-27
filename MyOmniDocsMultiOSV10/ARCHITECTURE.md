@@ -78,7 +78,7 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `shapes.rs` | How a drawn shape looks on a page (HTML export, printing) |
 | `citation.rs` | Sources, citations and the bibliography (APA, MLA, Chicago, IEEE) |
 | `templates.rs` | The start page's document templates, as models |
-| `api.rs` | `call(method, json)`: detect, import, export, fromHtml, toHtml, toEditor, fromEditor, stats, templates, template, formats, new, version, citations, texToMathml, equationLinear (UnicodeMath ⇄ TeX), equationScript (HWP script ⇄ TeX), markdownToHtml, mergeData, merge, mergeEach, mergeValues, mergeLayouts, envelope, labels, compare, combine, protect, checkProtection, readability, accessibility, inspect, clean, qrCode, barcode |
+| `api.rs` | `call(method, json)`: detect, import, export, fromHtml, toHtml, toEditor, fromEditor, stats, templates, template, formats, new, version, citations, texToMathml, equationLinear (UnicodeMath ⇄ TeX), equationScript (HWP script ⇄ TeX), markdownToHtml, markdownView, mergeData, merge, mergeEach, mergeValues, mergeLayouts, envelope, labels, compare, combine, protect, checkProtection, readability, accessibility, inspect, clean, qrCode, barcode |
 
 docscore can also read spreadsheets and presentations into a document. The app does not use that path for opening files: it sends `.xlsx`, `.pptx` and the rest to their own editors (see "How app.js hosts the editors").
 
@@ -386,6 +386,23 @@ A drawing is plain data in JavaScript (pages, shapes, connectors, layers); it is
 
 **A diagram in a file.** The picture put into a document carries the drawing in itself, so every format that keeps the picture keeps the diagram. In a PDF it is a stamp annotation (`pdf.annotDiagram`) with the drawing beside its look.
 
+### The Markdown editor (src/markdown)
+
+The text is the document: a `<textarea>` over a mirror that draws the colours. docscore's `markdownView` (`mdview.rs`) turns it into the preview's HTML (made safe there) with the places of every block, picture, task and table row in the text, so that a change made in the preview is written into the text.
+
+| Module | Role |
+|---|---|
+| `mdeditor.js` | The editor the app hosts: undo steps, lines and signs, the preview (blocks that did not change stay), both sides scrolling as one, finding, pictures (picking, dragging, sizing), cells written in place, copy and paste |
+| `mdui.js` | The kind (`markdownKind`): commands (`md.*`), menus, bars, the right-click menu and panels |
+| `table.js` | A table found around the caret, changed (`DEEDS`) and written back with its bars in line |
+| `pictures.js` | Pictures by name with their bytes beside the text; Base64 taken out of a text and put back; the marks for size and side; the ZIP a browser saves |
+| `paint.js` | The colours of one line |
+| `mdfiles.js` | Opening (any encoding), saving with links or Base64, other formats, the pages for printing |
+| `samples.js` | The examples (`public/markdown/<language>/*.md`) and their looks on the start page |
+| `page.css` | The look of a page: preview, printing, HTML files |
+
+**Saving pictures.** `saving(editor, target)` runs before a `.md` is written. With links it writes the pictures into `images/` beside the file; a different picture of the same name there is never replaced. A copy kept for recovery carries the pictures in Base64 together with their names.
+
 ### Shared by the office editors (src/office)
 
 | Module | Role |
@@ -397,10 +414,10 @@ A drawing is plain data in JavaScript (pages, shapes, connectors, layers); it is
 
 ### How app.js hosts the editors
 
-Every tab is a document of one type: `word`, `sheet`, `slide`, `pdf` or `diagram`.
+Every tab is a document of one type: `word`, `sheet`, `slide`, `pdf`, `diagram` or `markdown`.
 
 - **Opening.** `openFile` asks `typeOfName` (`office/common.js`) for the type. Spreadsheet, presentation and PDF files go to `openOfficeFile`, which reads the bytes and calls `sheet.open`, `slide.import` or `pdf.open` (asking for a password when one is needed). Everything else goes through docscore's `import` into the word processor. `newOffice(type)` makes a new one of each type.
-- **Kinds.** `sheetui.js`, `slideui.js`, `pdfui.js` and `diagramui.js` each export a kind (`sheetKind`, `slideKind`, `pdfKind`, `diagramKind`). A kind brings its commands, menus, toolbar, format bar, left, right and bottom panels, status bar, file formats and `create(host, ctx, data)`, which makes the editor. `boot()` merges every kind's commands into the one command table.
+- **Kinds.** `sheetui.js`, `slideui.js`, `pdfui.js`, `diagramui.js` and `mdui.js` each export a kind (`sheetKind`, `slideKind`, `pdfKind`, `diagramKind`, `markdownKind`). A kind brings its commands, menus, toolbar, format bar, left, right and bottom panels, status bar, file formats and `create(host, ctx, data)`, which makes the editor. `boot()` merges every kind's commands into the one command table.
 - **Hosting.** `addOfficeDocument` makes the kind's editor in `#doc-host` and gives it a context (`officeCtx`: `core`, `notify`, `changed`, `refresh` and so on). A word processor tab has `doc.view` (a docview); the other tabs have `doc.editor`.
 - **Switching.** When the active tab changes type, `syncBars` redraws the toolbar and the format bar, and the menus come from the kind. The File and Help menus are shared; the File menu's **Export as** lists the kind's formats.
 - **Shared commands.** `routeGenericCommands` sends undo, redo, cut, copy, paste, select all, find, replace, print, PDF and zoom to the active editor, and to the word processor when its tab is active.

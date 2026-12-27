@@ -4,7 +4,8 @@ import { H, core } from '../extras/host.js';
 import * as native from '../platform/native.js';
 import { plainText } from '../slide/render.js';
 import { unlock } from '../office/lock.js';
-import { DIAGRAM_EXT, SHEET_EXT, SLIDE_EXT } from '../office/common.js';
+import { textOf } from '../markdown/mdfiles.js';
+import { DIAGRAM_EXT, MARKDOWN_EXT, SHEET_EXT, SLIDE_EXT } from '../office/common.js';
 import { openDiagram, pagesOf } from '../diagram/files.js';
 import { findShape, isConnector, isGroup } from '../diagram/core/diagram.js';
 import { masterById } from '../diagram/core/stencils.js';
@@ -145,9 +146,29 @@ export function compareDiagrams(before, after) {
   return out;
 }
 
+/** Two texts line by line: what went, what came, by the number of the line. */
+export function compareLines(old, now) {
+  const [a, b] = [old, now].map((s) => s.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n'));
+  let from = 0; while (from < a.length && from < b.length && a[from] === b[from]) from += 1;
+  let end = 0; while (end < a.length - from && end < b.length - from && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1;
+  const [x, y] = [a.slice(from, a.length - end), b.slice(from, b.length - end)];
+  const out = [];
+  const gone = (i) => { if (x[i].trim()) out.push({ kind: 'removed', slide: from + i + 1, before: x[i], after: '' }); };
+  const came = (j) => { if (y[j].trim()) out.push({ kind: 'added', slide: from + j + 1, before: '', after: y[j] }); };
+  if (x.length * y.length > 4e6) { x.forEach((_, i) => gone(i)); y.forEach((_, j) => came(j)); return out; }
+  const w = y.length + 1;
+  const best = new Uint32Array((x.length + 1) * w);
+  for (let i = x.length - 1; i >= 0; i -= 1) for (let j = y.length - 1; j >= 0; j -= 1) best[i * w + j] = x[i] === y[j] ? best[(i + 1) * w + j + 1] + 1 : Math.max(best[(i + 1) * w + j], best[i * w + j + 1]);
+  let i = 0; let j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { i += 1; j += 1; } else if (j >= y.length || (i < x.length && best[(i + 1) * w + j] >= best[i * w + j + 1])) { gone(i); i += 1; } else { came(j); j += 1; }
+  }
+  return out;
+}
+
 const COLORS = { pageAdded: '#e3f4e6', pageRemoved: '#fbe4e4', added: '#e3f4e6', rowAdded: '#e3f4e6', sheetAdded: '#e3f4e6', slideAdded: '#e3f4e6', removed: '#fbe4e4', rowRemoved: '#fbe4e4', sheetRemoved: '#fbe4e4', slideRemoved: '#fbe4e4' };
 function reportHtml(changes, names, type) {
-  const where = type === 'sheet' ? [t('compareTool.sheet'), t('compareTool.cell')] : [t(type === 'diagram' ? 'diagram.col.page' : 'compareTool.slide')];
+  const where = type === 'sheet' ? [t('compareTool.sheet'), t('compareTool.cell')] : [t({ diagram: 'diagram.col.page', markdown: 'markdown.line' }[type] ?? 'compareTool.slide')];
   const head = [...where, t('compareTool.what'), t('compareTool.before'), t('compareTool.after')];
   const row = (c) => `<tr>${(type === 'sheet' ? [c.sheet, c.cell] : [c.slide]).map((x) => `<td>${esc(x)}</td>`).join('')}<td style="background:${COLORS[c.kind] ?? '#fff4d6'}">${esc(t(`compareTool.${c.kind}`))}</td><td>${esc(c.before).replace(/\n/g, '<br>')}</td><td>${esc(c.after).replace(/\n/g, '<br>')}</td></tr>`;
   return `<h1>${esc(t('compareTool.title'))}</h1><p>${esc(t('compareTool.beforeFile'))}: ${esc(names[0])}<br>${esc(t('compareTool.afterFile'))}: ${esc(names[1])}<br>${esc(t('compareTool.count', { n: changes.length }))}</p><table><tbody><tr>${head.map((h) => `<th style="background:#e8edf7">${esc(h)}</th>`).join('')}</tr>${changes.slice(0, 3000).map(row).join('')}</tbody></table>`;
@@ -161,7 +182,7 @@ export async function compareFiles(values = null) {
   if (doc.type === 'pdf') { H.run('pdf.compare'); return null; }
   let other = values;
   if (!other) {
-    const [file] = await native.chooseFiles([{ name: t(`filter.${doc.type}`), extensions: { sheet: SHEET_EXT, slide: SLIDE_EXT, diagram: DIAGRAM_EXT }[doc.type] }], { multiple: false });
+    const [file] = await native.chooseFiles([{ name: t(`filter.${doc.type}`), extensions: { sheet: SHEET_EXT, slide: SLIDE_EXT, diagram: DIAGRAM_EXT, markdown: MARKDOWN_EXT }[doc.type] }], { multiple: false });
     if (!file) return null;
     const name = native.baseName(file.path ?? file.file?.name);
     const opened = await unlock(name, await native.readBase64(file));
@@ -173,6 +194,7 @@ export async function compareFiles(values = null) {
       const old = await core('sheet.open', { name: other.name, data: other.data });
       try { return compareBooks(old, await core('sheet.snapshot', { id: doc.editor.id })); } finally { core('sheet.close', { id: old.id }).catch(() => {}); }
     }
+    if (doc.type === 'markdown') return compareLines(textOf(other.data), doc.editor.text);
     if (doc.type === 'diagram') return compareDiagrams(await openDiagram(other.name, other.data), doc.editor.drawing);
     return comparePresentations(await core('slide.import', { name: other.name, data: other.data }), doc.editor.pres);
   });

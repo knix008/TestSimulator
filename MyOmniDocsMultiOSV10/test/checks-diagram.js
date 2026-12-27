@@ -413,6 +413,7 @@ export default function checks(h) {
       word: { name: 'report.docx', data: await convertBytes('a.html', html, 'docx') }, sheet: { name: 'staff.xlsx', data: await convertBytes('a.csv', b64('Name,Title,Manager\nAnn,CEO,\nBob,CTO,Ann\n'), 'xlsx') },
       slide: { name: 'talk.pptx', data: await convertBytes('a.html', html, 'pptx') }, pdf: { name: 'paper.pdf', data: await convertBytes('a.html', html, 'pdf') },
       diagram: { name: 'chart.mdg', data: await F.writeDiagram({ drawing: d, page: () => d.pages[0] }, 'mdg') }, picture: { name: 'square.png', data: await new Promise((r) => { pngFile().then((f) => { const reader = new FileReader(); reader.onload = () => r(reader.result.split(',')[1]); reader.readAsDataURL(f); }); }) },
+      markdown: { name: 'notes.md', data: b64('# Report\n\n## Part\n\nFirst words.\n\n| Name | Value |\n|---|--:|\n| a | 10 |\n') },
     };
     return files;
   }
@@ -422,8 +423,9 @@ export default function checks(h) {
     slide: () => { const e = app().activeEditor('slide'); return JSON.stringify(e.pres.slides).length; },
     pdf: () => { const e = app().activeEditor('pdf'); return `${e.doc.pages.length} ${e.editCount ?? 0} ${e.dirty}`; },
     diagram: () => state(),
+    markdown: () => app().activeEditor('markdown').text,
   };
-  for (const type of [...HOSTS, 'diagram']) add('diagram exchange', 'insertFromFile', `every kind of file goes into the ${type} editor, in each of its ways`, async () => {
+  for (const type of [...HOSTS, 'diagram', 'markdown']) add('diagram exchange', 'insertFromFile', `every kind of file goes into the ${type} editor, in each of its ways`, async () => {
     const list = await samples(); const { WAYS } = await mod('/src/suite/interchange.js');
     const bad = [];
     for (const [kind, ways] of Object.entries(WAYS[type])) for (const way of ways) {

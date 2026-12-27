@@ -30,7 +30,7 @@ export function fileIcon(path) {
   if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'].includes(ext)) return 'slideFile';
   if (ext === 'pdf') return 'pdfFile';
   if (['mdg', 'mdgt', 'vsdx', 'vstx'].includes(ext)) return 'diagramFile';
-  if (['md', 'markdown'].includes(ext)) return 'mdFile';
+  if (['md', 'markdown', 'mdown'].includes(ext)) return 'mdFile';
   if (['html', 'htm', 'xhtml'].includes(ext)) return 'htmlFile';
   if (ext === 'epub') return 'bookFile';
   if (['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'].includes(ext)) return 'picture';
@@ -56,6 +56,7 @@ function actionsBody(L, tiles = []) {
     ['new-slide', 'slideFile', t('cmd.newSlide'), t('start.tipNewSlide')],
     ['new-pdf', 'pdfFile', t('cmd.newPdf'), t('start.tipNewPdf')],
     ['new-diagram', 'diagramFile', t('cmd.newDiagram'), t('start.tipNewDiagram')],
+    ['new-markdown', 'mdFile', t('cmd.newMarkdown'), t('start.tipNewMarkdown')],
     ['open', 'folderOpen', t('cmd.open'), t('start.tipOpen')],
     ['paste-new', 'paste', t('cmd.pasteNew'), t('start.tipPasteNew')],
     ['guide', 'userGuide', t('cmd.userGuide'), t('tip.userGuide')],
@@ -91,8 +92,12 @@ export function templateThumb(info) {
   return `<img class="template-thumb${info.landscape ? ' landscape' : ''}" src="templates/${language}/${encodeURIComponent(info.id)}.png" width="${w}" height="${h}" alt="" loading="lazy" decoding="async" draggable="false" />`;
 }
 
+// Twenty different documents on the start page; those much like another are in File › New from template alone.
+const ALIKE = new Set(['blank-landscape', 'cover-letter', 'thank-you-letter', 'personal-letter', 'recommendation', 'resignation', 'essay', 'business-plan', 'flyer', 'thank-you-card', 'holiday-card', 'journal']);
+export const startTemplates = (list) => list.filter((tpl) => !ALIKE.has(tpl.id));
+
 function templatesBody(app) {
-  const list = app.state.templates;
+  const list = startTemplates(app.state.templates);
   if (!list.length) return `<div class="start-empty">${icon('hourglass')}<span>${escapeHtml(t('start.loadingTemplates'))}</span></div>`;
   // One list without category headings: the tiles fill every row of the card.
   return `<div class="template-grid template-all">${list.map((tpl) => tile('template', 'template', tpl.name, tpl.description, { value: tpl.id, cls: 'start-tile template-tile', extra: templateThumb(tpl) })).join('')}</div>`;
@@ -115,6 +120,11 @@ function sheetTemplatesBody(app) {
 function diagramExamplesBody(app) {
   const list = app.state.diagramExamples ?? [];
   return `<div class="template-grid template-all diagram-example-grid">${list.map((x) => tile('diagram-example', 'diagramFile', x.name, x.description, { value: x.id, cls: 'start-tile template-tile diagram-tile', extra: `<img class="template-thumb diagram-thumb" data-diagram-thumb="${escapeHtml(x.id)}" alt="" width="132" height="74" draggable="false" hidden />` })).join('')}</div>`;
+}
+
+/** The Markdown examples: each tile shows the top of its page as it will look. */
+function markdownExamplesBody(app) {
+  return `<div class="template-grid template-all markdown-example-grid">${app.state.markdownExamples.map((x) => tile('markdown-example', 'mdFile', x.name, x.description, { value: x.id, cls: 'start-tile template-tile markdown-tile', extra: `<i class="md-thumb" data-markdown-thumb="${escapeHtml(x.id)}" aria-hidden="true"></i>` })).join('')}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -170,10 +180,11 @@ export function startPageHtml(app) {
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     // Folders at hand and the user's own templates (suite/start.js).
     ...(app.suite?.start.cards(card) ?? []),
-    card('templates', 'template', t('start.new'), templatesBody(app), { extra: `<span class="start-card-note">${app.state.templates.length}</span>` }),
+    card('templates', 'template', t('start.new'), templatesBody(app), { extra: `<span class="start-card-note">${startTemplates(app.state.templates).length}</span>` }),
     (app.state.sheetTemplates ?? []).length ? card('sheetTemplates', 'sheetFile', t('start.sheetTemplates'), sheetTemplatesBody(app), { extra: `<span class="start-card-note">${app.state.sheetTemplates.length}</span>` }) : '',
     card('slideTemplates', 'slideFile', t('start.slideTemplates'), slideTemplatesBody(app), { extra: `<span class="start-card-note">${(app.state.slideTemplates ?? []).length}</span>` }),
     (app.state.diagramExamples ?? []).length ? card('diagramExamples', 'diagramFile', t('start.diagramExamples'), diagramExamplesBody(app), { extra: `<span class="start-card-note">${app.state.diagramExamples.length}</span><button class="small-button" data-start="diagram-gallery" title="${escapeHtml(t('start.moreExamples'))}">${icon('diaGallery')}<span>${escapeHtml(t('start.moreExamples'))}</span></button>` }) : '',
+    (app.state.markdownExamples ?? []).length ? card('markdownExamples', 'mdFile', t('start.markdownExamples'), markdownExamplesBody(app), { extra: `<span class="start-card-note">${app.state.markdownExamples.length}</span>` }) : '',
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
     // Cloud drives (extras/cloud.js): the drives and the files opened from them lately.

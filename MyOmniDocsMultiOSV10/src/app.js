@@ -61,11 +61,13 @@ import { sheetKind, insertPictures } from './sheet/sheetui.js';
 import { slideKind } from './slide/slideui.js';
 import { pdfKind, imagePage } from './pdf/pdfui.js';
 import { diagramKind } from './diagram/diagramui.js';
+import { markdownKind } from './markdown/mdui.js';
+import { exampleLook, exampleText, markdownExamples } from './markdown/samples.js';
 import * as embedded from './diagram/embed.js';
 import * as interchange from './suite/interchange.js';
 import { buildExample, examplePicture, galleryDialog, startExamples } from './diagram/gallery.js';
 import { createDocument as emptyDrawing } from './diagram/core/diagram.js';
-import { typeOfName, SHEET_EXT, SLIDE_EXT, DIAGRAM_EXT, eyedropperItem } from './office/common.js';
+import { typeOfName, SHEET_EXT, SLIDE_EXT, DIAGRAM_EXT, MARKDOWN_EXT, eyedropperItem } from './office/common.js';
 import { TARGETS as CONVERT_TARGETS } from './suite/convert.js';
 import { SLIDE_CSS, slideHtml, fitText, prepareShapes } from './slide/render.js';
 import { wordTools, AUTHORITIES } from './wordtools.js';
@@ -548,6 +550,7 @@ async function readFile(file) {
   if (native.isPicture(file.path) && onDoc()) return insertPictureFile(file);
   if (native.isPicture(file.path) && activeEditorOf('slide')) { activeEditorOf('slide').insertImage(await native.readPictureUrl(file)); return null; }
   if (native.isPicture(file.path) && activeEditorOf('diagram')) { await activeEditorOf('diagram').insertPicture(await native.readPictureUrl(file)); return null; }
+  if (native.isPicture(file.path) && activeEditorOf('markdown')) { await activeEditorOf('markdown').insertPicture(await native.readPictureUrl(file), native.baseName(file.path)); return null; }
   const type = typeOfName(file.path ?? file.file?.name);
   if (type !== 'word') return openOfficeFile(type, file);
   let result;
@@ -580,7 +583,7 @@ async function readFile(file) {
 
 // What the word processor opens: its own files and the text formats (the Open dialog's filters, and Help → About).
 const WORD_OPEN = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'dotm', 'doc', 'dot', 'odt', 'ott', 'fodt', 'odm', 'hwp', 'hwt', 'hml', 'hwpx', 'rtf', 'pages'];
-const TEXT_OPEN = ['md', 'markdown', 'html', 'htm', 'xhtml', 'mht', 'mhtml', 'txt', 'text', 'log', 'json', 'epub'];
+const TEXT_OPEN = ['html', 'htm', 'xhtml', 'mht', 'mhtml', 'txt', 'text', 'log', 'json', 'epub'];
 
 /** The file formats of each editor, for Help → About: what it opens and what it saves or exports to. */
 function fileFormats() {
@@ -592,6 +595,7 @@ function fileFormats() {
     { kind: 'slide', icon: 'slideFile', open: SLIDE_EXT, save: both(exts(kinds.slide?.formats ?? []), exts(MACRO_FORMATS.slide), CONVERT_TARGETS.slide) },
     { kind: 'pdf', icon: 'pdfFile', open: ['pdf'], save: both(exts(kinds.pdf?.formats ?? []), CONVERT_TARGETS.pdf, ['png', 'jpg', 'webp']) },
     { kind: 'diagram', icon: 'diagramFile', open: DIAGRAM_EXT, save: both(exts(kinds.diagram?.formats ?? []), CONVERT_TARGETS.diagram) },
+    { kind: 'markdown', icon: 'mdFile', open: MARKDOWN_EXT, save: both(exts(kinds.markdown?.formats ?? []), CONVERT_TARGETS.markdown) },
   ];
 }
 
@@ -603,6 +607,7 @@ async function openWithDialog() {
     { name: t('filter.slide'), extensions: SLIDE_EXT },
     { name: 'PDF', extensions: ['pdf'] },
     { name: t('filter.diagram'), extensions: DIAGRAM_EXT },
+    { name: t('filter.markdown'), extensions: MARKDOWN_EXT },
     { name: t('filter.text'), extensions: TEXT_OPEN },
     { name: t('filter.all'), extensions: ['*'] },
   ];
@@ -743,8 +748,8 @@ async function saveAll() {
 // panels and status; its editor draws the document. Made in boot(), when the app's API exists.
 const kinds = {};
 const panelStates = {};
-const NEW_NAMES = { word: 'doc.untitled', sheet: 'sheet.untitled', slide: 'slide.untitledDeck', pdf: 'pdf.untitled', diagram: 'diagram.untitled' };
-const TYPE_EXT = { word: 'odocx', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' };
+const NEW_NAMES = { word: 'doc.untitled', sheet: 'sheet.untitled', slide: 'slide.untitledDeck', pdf: 'pdf.untitled', diagram: 'diagram.untitled', markdown: 'markdown.untitled' };
+const TYPE_EXT = { word: 'odocx', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg', markdown: 'md' };
 
 const activeEditorOf = (type) => { const doc = officeDoc(); return doc && doc.type === type ? doc.editor : null; };
 const activeKind = () => kinds[officeDoc()?.type] ?? null;
@@ -823,9 +828,9 @@ async function addOfficeDocument(type, data, { name, path = null, format = null,
   return doc;
 }
 
-const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'], slide: SLIDE_EXT, pdf: ['pdf'], diagram: ['mdg', 'vsdx', 'mdgt'] };
+const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'], slide: SLIDE_EXT, pdf: ['pdf'], diagram: ['mdg', 'vsdx', 'mdgt'], markdown: MARKDOWN_EXT };
 /** Save as… offers the macro-enabled formats too (the core writes the package, the macros go in). */
-const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', extensions: ['xlsm'] }], slide: ['pptm', 'ppsm', 'potm'].map((id) => ({ id, key: `format.${id}`, name: id, extensions: [id] })), pdf: [], diagram: [] };
+const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', extensions: ['xlsm'] }], slide: ['pptm', 'ppsm', 'potm'].map((id) => ({ id, key: `format.${id}`, name: id, extensions: [id] })), pdf: [], diagram: [], markdown: [] };
 
 async function openOfficeFile(type, file, quiet = false) {
   const name = native.baseName(file.path ?? file.file?.name);
@@ -842,6 +847,7 @@ async function openOfficeFile(type, file, quiet = false) {
   const format = OFFICE_FORMATS[type].includes(ext) ? ext : null;
   let model;
   if (type === 'diagram') model = await kinds.diagram.open(name, data);
+  else if (type === 'markdown') model = kinds.markdown.open(name, data, file.path && !file.file && !file.handle ? file.path : name);
   else if (type !== 'pdf') {
     const [method, close] = type === 'sheet' ? ['sheet.open', 'sheet.close'] : ['slide.import', null];
     try {
@@ -898,6 +904,7 @@ async function openOfficeBytes(name, data) {
 async function openBytesOf(type, name, data) {
   if (type === 'pdf') { const model = await openPdfData(name, data); return model ? addOfficeDocument('pdf', model, { name }) : null; }
   if (type === 'diagram') return addOfficeDocument('diagram', await kinds.diagram.open(name, data), { name });
+  if (type === 'markdown') return addOfficeDocument('markdown', kinds.markdown.open(name, data), { name });
   if (type === 'sheet') return addOfficeDocument('sheet', await native.core('sheet.open', { name, data }), { name });
   if (type === 'slide') return addOfficeDocument('slide', await native.core('slide.import', { name, data }), { name });
   return addDocument(await native.core('import', { name, data }), { name, format: null });
@@ -920,6 +927,10 @@ async function newOffice(type, { template = null, values = null } = {}) {
     // `template`: an example of the gallery.
     const drawing = template ? await buildExample(template) : emptyDrawing({ title: '', author: authorName(), language: lang() });
     return addOfficeDocument('diagram', drawing, { name: template ? drawing.title : untitledOf('diagram'), format: 'mdg' });
+  }
+  if (type === 'markdown') {
+    const info = template ? markdownExamples().find((x) => x.id === template) : null;
+    return addOfficeDocument('markdown', { text: info ? await exampleText(template) : '', sample: Boolean(info) }, { name: info?.name ?? untitledOf('markdown'), format: 'md' });
   }
   // PDF: empty pages, or one made from pictures.
   const made = await suite.newPdf(values);
@@ -981,7 +992,12 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
       target = { path };
     } else target = { name: suggested };
   }
-  const saved = await busy(t('notice.saving', { name: doc.name }), async () => native.writeBase64(target, await lock(await suite.protect.stamp(doc, await extras.embedExtras(doc, await doc.editor.bytes(extras.coreFormat(format)), format), format), doc.password, format), format));
+  // (A Markdown document asks how its pictures are kept, and writes them beside itself when they are files.)
+  const given = await kind.saving?.(doc.editor, target, { format, as, copy: copy || Boolean(wanted), named: Boolean(named) });
+  if (given === false) return false;
+  const saved = given?.zip
+    ? (native.download(given.zip, native.fromBase64(given.data)), { path: doc.path, name: target.name })
+    : await busy(t('notice.saving', { name: doc.name }), async () => native.writeBase64(target, await lock(await suite.protect.stamp(doc, await extras.embedExtras(doc, given?.data ?? await doc.editor.bytes(extras.coreFormat(format)), format), format), doc.password, format), format));
   if (!saved) return false;
   if (copy || !OFFICE_FORMATS[doc.type].includes(format)) { notify('success', t('notice.exported', { name: saved.name })); return true; }
   if (doc.editor.link) doc.editor.link = null; // a file of its own from here on
@@ -990,6 +1006,7 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
   doc.handle = saved.handle ?? doc.handle;
   doc.format = format;
   doc.web = !desktop;
+  doc.editor.savedAt?.(saved.path);
   doc.editor.dirty = false;
   remember(doc);
   suite.keepVersion(doc);
@@ -1038,7 +1055,7 @@ async function officeFind(replace = false) {
   if (!v?.query && !v?.likeHere) return;
   Object.assign(state.find, { query: v.query, replace: v.replace ?? state.find.replace, caseSensitive: Boolean(v.caseSensitive), wholeWord: Boolean(v.wholeWord) });
   const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: Boolean(v.regex), ...(doc.type === 'sheet' ? kind.findOptions(v) : {}) };
-  if (replace && ['slide', 'diagram'].includes(doc.type)) { const n = kind.replaceAll(v.query, v.replace ?? '', opts); notify('success', t('find.replaced', { n })); return; }
+  if (replace && ['slide', 'diagram', 'markdown'].includes(doc.type)) { const n = kind.replaceAll(v.query, v.replace ?? '', opts); notify('success', t('find.replaced', { n })); return; }
   if (replace && doc.type === 'sheet') {
     const delta = await native.core('sheet.replace', { id: doc.editor.id, query: v.query, replacement: v.replace ?? '', matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, ...opts.core });
     doc.editor.merge?.(delta);
@@ -1054,12 +1071,12 @@ async function officeFind(replace = false) {
 }
 
 /** Paste from the Edit menu: the clipboard read through the OS (keys go to the editors' own paste). */
-async function officePaste() {
+async function officePaste(plain = false) {
   const doc = officeDoc();
   let clip;
   try { clip = await readClipboard(); } catch { notify('warning', t('notice.pasteKeys')); return; }
   if (doc.type === 'sheet') await doc.editor.pasteText(clip.text, clip.html);
-  else if (doc.type === 'slide' || doc.type === 'diagram') await doc.editor.paste({ html: clip.html, text: clip.text, image: clip.picture });
+  else if (['slide', 'diagram', 'markdown'].includes(doc.type)) await doc.editor.paste({ html: clip.html, text: clip.text, image: clip.picture }, plain);
 }
 /** In a PDF: whether the thing copy and cut are about is a drawing or a note (text stays where it is). */
 const pdfPicked = (e) => e.type !== 'pdf' || Boolean(e.pickedHere?.() && !e.selectedAnnot?.locked);
@@ -1067,7 +1084,7 @@ const pdfPicked = (e) => e.type !== 'pdf' || Boolean(e.pickedHere?.() && !e.sele
 /** The commands Undo, Copy, Find, Print, Zoom… go to the active spreadsheet, presentation or PDF. */
 function routeGenericCommands() {
   const Z = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
-  const zoomOf = (e) => (['pdf', 'sheet', 'diagram'].includes(e.type) ? e.zoom * uiZoom() : (e.zoomPercent?.() ?? 100) / 100);
+  const zoomOf = (e) => (['pdf', 'sheet', 'diagram', 'markdown'].includes(e.type) ? e.zoom * uiZoom() : (e.zoomPercent?.() ?? 100) / 100);
   const stepZoom = (e, dir) => { const now = zoomOf(e); const next = dir > 0 ? Z.find((z) => z > now + 0.001) ?? 4 : [...Z].reverse().find((z) => z < now - 0.001) ?? 0.25; e.setZoom(next / uiZoom()); renderZoom(); renderStatus(); };
   const routes = {
     undo: { run: (e) => e.undo(), enabled: (e) => e.canUndo() },
@@ -1075,12 +1092,12 @@ function routeGenericCommands() {
     cut: { run: (e) => e.copy?.(true), enabled: pdfPicked },
     copy: { run: (e) => e.copy?.(false) },
     paste: { run: (e) => (e.type === 'pdf' ? e.paste() : officePaste()) },
-    pasteText: { run: () => officePaste(), enabled: (e) => e.type !== 'pdf' },
+    pasteText: { run: (e) => officePaste(e.type === 'markdown'), enabled: (e) => e.type !== 'pdf' },
     selectAll: { run: (e) => e.selectAll?.() },
     find: { run: () => officeFind(false) },
     replace: { run: () => officeFind(true), enabled: (e) => e.type !== 'pdf' },
-    findNext: { run: (e) => e.showFound?.(e.foundIndex + 1), enabled: (e) => e.type === 'pdf' },
-    findPrev: { run: (e) => e.showFound?.(e.foundIndex - 1), enabled: (e) => e.type === 'pdf' },
+    findNext: { run: (e) => e.showFound?.(e.foundIndex + 1), enabled: (e) => ['pdf', 'markdown'].includes(e.type) },
+    findPrev: { run: (e) => e.showFound?.(e.foundIndex - 1), enabled: (e) => ['pdf', 'markdown'].includes(e.type) },
     goToPage: { run: () => run('pdf.goToPage'), enabled: (e) => e.type === 'pdf' },
     print: { run: () => printOffice(officeDoc()) },
     exportPdf: { run: () => printOffice(officeDoc()) },
@@ -1274,6 +1291,7 @@ function initKinds() {
     print: (opts) => { const doc = officeDoc(); return doc ? printOffice(doc, opts) : null; },
     readText: async () => (await readClipboard().catch(() => ({ text: '' }))).text,
     openLink: (href) => followLink(href),
+    openRecent: (path) => openRecent(path).catch(showError),
     refresh: () => renderChrome(),
     renderPanels: (side) => { if (!side || side === 'left') renderLeftPanel(); if (!side || side === 'right') renderRightPanel(); if (!side || side === 'bottom') renderBottom(); },
     showPanel: (side) => { if (side === 'right') extras.leaveAssist(); updateSettings({ [`${side}Open`]: true }, { quiet: true }); },
@@ -1292,6 +1310,7 @@ function initKinds() {
   kinds.slide = slideKind(officeApp);
   kinds.pdf = pdfKind(officeApp);
   kinds.diagram = diagramKind(officeApp);
+  kinds.markdown = markdownKind(officeApp);
   kinds.sheet.hooks.insertPicture = (file) => import('./sheet/sheetui.js').then((m) => m.insertPicture(activeEditorOf('sheet'), file));
   for (const kind of Object.values(kinds)) Object.assign(commands, kind.commands);
   Object.assign(commands, {
@@ -1300,8 +1319,9 @@ function initKinds() {
     newSlide: C('cmd.newSlide', 'slideFile', () => newOffice('slide')),
     newPdf: C('cmd.newPdf', 'pdfFile', () => newOffice('pdf')),
     newDiagram: C('cmd.newDiagram', 'diagramFile', () => newOffice('diagram')),
+    newMarkdown: C('cmd.newMarkdown', 'mdFile', () => newOffice('markdown')),
     newDiagramExample: C('cmd.newDiagramExample', 'diaExamples', () => newDiagramFromGallery()),
-    newMenu: C('cmd.new', 'fileNew', (anchor) => showMenu(menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample', 'pdf.fromClipboard', 'pdf.fromCamera']), anchor ?? root.querySelector('.tab-add') ?? toolbarAnchor('new'))),
+    newMenu: C('cmd.new', 'fileNew', (anchor) => showMenu(menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample', 'newMarkdown', 'pdf.fromClipboard', 'pdf.fromCamera']), anchor ?? root.querySelector('.tab-add') ?? toolbarAnchor('new'))),
   });
   commands.new.run = () => { const doc = officeDoc(); return doc ? newOffice(doc.type === 'pdf' ? 'word' : doc.type) : newDocument(); };
   Object.assign(commands, embedded.embedCommands(C), {
@@ -1484,6 +1504,14 @@ async function dropFiles(files, at = null) {
     const how = await interchange.askDrop(at);
     if (!how) return;
     if (how === 'insert') { for (const file of files) await interchange.insertFile(await interchange.readFile(file)).catch(showError); return; }
+  }
+  // Pictures dropped on a Markdown document: together, where they fell.
+  const md = !state.showStart && activeEditorOf('markdown');
+  if (md && !others.length && files.length) {
+    const list = [];
+    for (const f of files) { const { url } = await native.readPicture(f); const [, type, b] = /^data:([^;,]+)[^,]*;base64,(.*)$/s.exec(url); list.push({ name: native.baseName(f.path ?? f.file?.name), type, bytes: native.fromBase64(b) }); }
+    await md.bringAt(list, at).catch(showError);
+    return;
   }
   for (const file of files) {
     if (native.isPicture(file.path) && onDoc()) {
@@ -3023,7 +3051,7 @@ function officeMenus(kind) {
   if (kind.type !== 'diagram') own.insert = [embedded.embedMenu(menuItems, kind.type), ...menuItems(['insertFromFile']), 'sep', ...(own.insert ?? [])];
   return {
     file: [
-      { label: t('start.new'), icon: 'fileNew', items: menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample']) },
+      { label: t('start.new'), icon: 'fileNew', items: menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample', 'newMarkdown']) },
       ...menuItems(['open']),
       { label: t('cmd.openRecent'), icon: 'recent', items: recentMenuItems() },
       ...menuItems(['sep', 'save', 'saveAs', 'saveAll']),
@@ -3046,7 +3074,7 @@ function wordMenus() {
   return {
     file: [
       ...menuItems(['new']),
-      { label: t('cmd.newOther'), icon: 'fileNew', items: menuItems(['newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample']) },
+      { label: t('cmd.newOther'), icon: 'fileNew', items: menuItems(['newSheet', 'newSlide', 'newPdf', 'newDiagram', 'newDiagramExample', 'newMarkdown']) },
       { label: t('cmd.newFromTemplate'), icon: 'template', items: templateItems.length ? templateItems : [{ label: t('start.loadingTemplates'), disabled: true }] },
       ...menuItems(['pasteNew', 'sep', 'open']),
       { label: t('cmd.openRecent'), icon: 'recent', items: recentItems },
@@ -3784,6 +3812,7 @@ async function loadTemplates() {
     state.slideTemplates = [];
   }
   state.diagramExamples = startExamples();
+  state.markdownExamples = markdownExamples();
   if (state.showStart) renderStartPage();
 }
 
@@ -3796,6 +3825,19 @@ async function drawDiagramThumbs(host) {
       if (!el.isConnected) return;
       el.src = src;
       el.hidden = false;
+    } catch (error) { console.error(error); }
+    await new Promise((resolve) => { setTimeout(resolve); });
+  }
+}
+
+/** The top of each Markdown example's page in its tile. */
+async function drawMarkdownThumbs(host) {
+  for (const el of host.querySelectorAll('[data-markdown-thumb]')) {
+    if (el.firstChild) continue;
+    try {
+      const html = await exampleLook(el.dataset.markdownThumb);
+      if (!el.isConnected) return;
+      el.innerHTML = `<span class="md md-paper" inert>${html}</span>`;
     } catch (error) { console.error(error); }
     await new Promise((resolve) => { setTimeout(resolve); });
   }
@@ -3871,6 +3913,7 @@ function renderStartPage() {
   drawSlideThumbs(host);
   drawSheetThumbs(host);
   drawDiagramThumbs(host);
+  drawMarkdownThumbs(host);
   suite.start.drawn();
   const bg = host.querySelector('.start-bg');
   startBackground?.destroy();
@@ -4022,6 +4065,8 @@ async function onStartAction(target) {
     case 'new-diagram': return newOffice('diagram');
     case 'diagram-example': return newOffice('diagram', { template: value });
     case 'diagram-gallery': return newDiagramFromGallery();
+    case 'new-markdown': return newOffice('markdown');
+    case 'markdown-example': return newOffice('markdown', { template: value });
     case 'slide-template': return newOffice('slide', { template: value });
     case 'sheet-template': return newOffice('sheet', { template: value });
     case 'paste-new': return pasteAsNew();

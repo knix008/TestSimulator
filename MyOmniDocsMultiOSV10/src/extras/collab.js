@@ -583,6 +583,7 @@ function presenceOf(session, doc) {
   if (type === 'sheet') { const r = e.range ?? { r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c }; return { k: 'sheet', sheet: e.sheetIndex, ...r }; }
   if (type === 'slide') return { k: 'slide', slide: e.slide?.id ?? null, ids: [...e.selection] };
   if (type === 'pdf') return { k: 'pdf', page: e.page ?? 0 };
+  if (type === 'markdown') return { k: 'line', n: e.lineAt(e.sel[0]) };
   if (type === 'diagram') return { k: 'pdf', page: Math.max(0, e.drawing.pages.indexOf(e.page())) };
   return {};
 }
@@ -593,6 +594,7 @@ export function whereText(session, peer) {
   if (!sel || sel.away) return '';
   if (sel.k === 'sheet') return `${String.fromCharCode(65 + (sel.c1 % 26))}${sel.r1 + 1}`;
   if (sel.k === 'slide') { const i = session.doc?.editor?.pres.slides.findIndex((s) => s.id === sel.slide); return i >= 0 ? t('collab.onSlide', { n: i + 1 }) : ''; }
+  if (sel.k === 'line') return `${t('markdown.line')} ${(sel.n ?? 0) + 1}`;
   if (sel.k === 'pdf') return t('collab.onPage', { n: (sel.page ?? 0) + 1 });
   if (sel.k === 'word' && sel.bid) { const i = [...(session.doc?.view?.body.children ?? [])].findIndex((el) => el.dataset.bid === sel.bid); return i >= 0 ? t('collab.inParagraph', { n: i + 1 }) : ''; }
   return '';

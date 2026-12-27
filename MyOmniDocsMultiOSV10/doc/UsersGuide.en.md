@@ -1,18 +1,19 @@
 # MyOmniDocs User's Guide
 
-MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. One window holds five editors.
+MyOmniDocs is an office suite for Windows, macOS, Linux and the web browser. One window holds six editors.
 
 | Editor | Files |
 |---|---|
-| Documents (word processor) | Page-by-page documents. DOCX, ODT, RTF, HWP, HWPX, HTML, Markdown, text, EPUB |
+| Documents (word processor) | Page-by-page documents. DOCX, ODT, RTF, HWP, HWPX, HTML, text, EPUB |
 | Spreadsheets | Tables that calculate, with formulas and charts. XLSX, XLS, ODS, CSV, TSV |
 | Presentations | Slides with themes, layouts, transitions and animations. PPTX, PPT, ODP |
 | PDF | Annotations, page editing, merging and splitting. PDF |
 | Diagrams | Flowcharts, organization charts, mind maps and other drawings. MDG, VSDX, SVG |
+| Markdown | Text written beside its preview, with tables and pictures. MD |
 
 Every file is read and written by engines written in Rust: docscore for documents, sheetcore for spreadsheets, slidecore for presentations and pdfcore for PDF. The desktop app runs them inside the app; the web version runs the same engines as WebAssembly.
 
-New to MyOmniDocs? Work through the [tutorial](Tutorial.en.md). It takes you through each of the five editors by hand. In the app, open it with **Help → Tutorial** or the **Tutorial** quick action on the start page. The user's guide (**Help → User guide**, F1) and the tutorial each open in a window of their own, and that window's **Print** button opens the print window described below.
+New to MyOmniDocs? Work through the [tutorial](Tutorial.en.md). It takes you through documents, spreadsheets, presentations, PDF and diagrams by hand. In the app, open it with **Help → Tutorial** or the **Tutorial** quick action on the start page. The user's guide (**Help → User guide**, F1) and the tutorial each open in a window of their own, and that window's **Print** button opens the print window described below.
 
 ## The start page
 
@@ -22,11 +23,13 @@ The start page appears when the program opens. The large buttons at the top are 
 
 | Card | What it holds |
 |---|---|
-| Quick actions | New document, New spreadsheet, New presentation, New PDF, Open, New from clipboard, User guide, Tutorial, Keyboard shortcuts, the language switch, Settings, Start page settings, About, Exit |
+| Quick actions | New document, New spreadsheet, New presentation, New PDF, New Diagram, New Markdown document, Open, New from clipboard, User guide, Tutorial, Keyboard shortcuts, the language switch, Settings, Start page settings, About, Exit |
 | Recent | Files opened recently. Files that no longer exist drop out by themselves |
-| New | Document templates: blank, report, résumé, minutes, invoice, flyer, certificate, letters, postcard-size cards and more. Each tile shows the template's first page |
+| New | 20 document templates, each of another kind: blank, report, résumé, minutes, invoice, certificate, letter, invitation and more. Each tile shows the template's first page |
 | Spreadsheet templates | Household budget, Invoice, Weekly schedule, Project schedule, Attendance, Sales report, Grade book, Loan calculator, Stock list, Expense report, Timesheet, Cash flow, Savings plan, Month calendar, Habit tracker, Survey results (16) |
 | Presentation templates | Business Plan, Quarterly Report, Lecture, Portfolio, Pitch Deck, Project Timeline, Company Introduction, Marketing Plan, Wedding & Event, Photo Album, Research Presentation, Training Session, Product Launch, Weekly Meeting, Thesis Defense, Year in Review (16) |
+| Diagram Examples | Flowcharts, organization charts, mind maps and other examples by field (16), and **More examples** |
+| Markdown examples | A tour, tables, pictures, minutes, a travel plan and more (16) |
 | Moving background | The animated background behind the start page, pause, auto change |
 | Screen change | The 3D movement between the start page and the editor (below) |
 
@@ -84,7 +87,7 @@ Choose a document, a spreadsheet, a presentation or a PDF: a practice document o
 
 ![The document editor](images/en/editor.png)
 
-The five editors share one frame. Only the menus, toolbar, format bar and panels change from editor to editor.
+The six editors share one frame. Only the menus, toolbar, format bar and panels change from editor to editor.
 
 | Area | What it does |
 |---|---|
@@ -107,7 +110,7 @@ A menu shows at most 18 rows. When it has more commands, related ones are put to
 
 ### New files
 
-The **File → New document** submenu (in the spreadsheet, presentation and PDF editors) or **File → New of another kind** (in the document editor) holds **New document** (Ctrl+N), **New spreadsheet**, **New presentation** and **New PDF**. The New button at the start of the toolbar does the same.
+The **File → New document** submenu (in the spreadsheet, presentation and PDF editors) or **File → New of another kind** (in the document editor) holds **New document** (Ctrl+N), **New spreadsheet**, **New presentation**, **New PDF**, **New Diagram** and **New Markdown document**. The New button at the start of the toolbar does the same.
 
 ### Formats you can open
 
@@ -119,7 +122,7 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 | Documents | DOCX documents and templates, DOC (97–2003) documents | `.docx`, `.docm`, `.dotx`, `.doc` |
 | Documents | OpenDocument text, rich text | `.odt`, `.ott`, `.odm` (master document), `.rtf` |
 | Documents | HWP documents, HWPX documents | `.hwp` (5.0), `.hwpx` |
-| Documents | Web, Markdown, text | `.html`, `.htm`, `.md`, `.txt` |
+| Documents | Web, text | `.html`, `.htm`, `.txt` |
 | Documents | E-books | `.epub` |
 | Documents | Pictures (a new document holding the picture) | `.png`, `.jpg`, `.gif`, `.bmp`, `.webp`, `.svg` |
 | Spreadsheets | XLSX workbooks (with macros, templates), XLS (97–2003) | `.xlsx`, `.xlsm`, `.xlsb`, `.xltx`, `.xls` |
@@ -128,6 +131,8 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 | Presentations | PPTX presentations, slide shows, templates (with macros too), PPT (97–2003; 95 for reading) | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.ppt`, `.pps`, `.pot` |
 | Presentations | OpenDocument presentations, templates, flat XML | `.odp`, `.otp`, `.fodp` |
 | PDF | PDF documents (password-protected files ask for the password) | `.pdf` |
+| Diagrams | Diagrams and templates, drawings | `.mdg`, `.mdgt`, `.vsdx`, `.vstx` |
+| Markdown | Markdown documents | `.md`, `.markdown`, `.mdown` |
 
 **Save as text…** (File menu) sets the separator, the encoding (UTF-8, UTF-16, CP949 and others), whether shown values, raw values or formulas are written, the quotes, and whether every sheet goes to a file of its own.
 
@@ -147,6 +152,7 @@ While a large file opens, a small window appears after a moment with the time it
 | Spreadsheets | `.xlsx`, `.xltx` (template), `.xls` (97–2003), `.ods`, `.fods`, `.xml` (2003), `.html`, PDF (from the print window); one sheet each: `.csv`, `.tsv`, `.prn`, `.dif`, `.slk`, `.dbf` |
 | Presentations | `.pptx`, `.odp`, `.ppt`, `.ppsx`, `.pps` (slide show), `.potx`, `.pot`, `.otp` (template), `.fodp`, `.pptm`, `.ppsm`, `.potm` (with macros), PDF (from the print window), pictures, video and GIF ([exporting](#exporting-a-presentation)) |
 | PDF | `.pdf`, `.txt` (Export as text), page pictures (PNG), Convert to editable document |
+| Markdown | `.md` (pictures as links or Base64), `.html`, `.odocx`, `.docx`, `.odt`, `.hwpx`, `.rtf`, `.epub`, `.txt`, PDF (from the print window) |
 
 A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas, formatting, names, notes, links, conditional formatting (color scales, data bars and icon sets too), validation, filters, grouping, protection, pictures, shapes, text boxes, lines, groups, form controls, linked pictures, charts and pivot tables. Chart kinds that format does not have (histogram, Pareto, box and whisker, waterfall, funnel, treemap, sunburst) show as pictures in other programs. What the format has no place for, such as sparklines, slicers, queries and scenarios, is kept in a separate part of the file and comes back when this program opens it. Other programs do not show those, and they do not come back from a file that was changed and saved in another program.
 
@@ -1456,6 +1462,61 @@ The left tool panel of documents, spreadsheets, presentations and PDFs has a **D
 
 A `.mdg` file keeps everything. `.vsdx` drawings can be opened and saved too. You can also export SVG, PNG, JPG, HTML, PDF and the shape data (`.csv`). **Make a Document**, **Make a Spreadsheet**, **Make a Presentation** and **Make a PDF** carry the content into a new file of another editor.
 
+## Markdown
+
+![The Markdown editor: the text on the left, the preview on the right](images/en/markdown.png)
+
+Markdown files (`.md`) open in an editor of their own. You write on the left and the preview on the right follows at once. Start with **File → New document → New Markdown document**, or on the start page with **New Markdown document** or one of the **Markdown examples**.
+
+![The Markdown examples card](images/en/start-markdown.png)
+
+There are 16 examples: a tour, a to-do list, tables, pictures, a recipe, minutes, a résumé, a travel plan, an FAQ, a project README, a change log, a newsletter, a project plan, a lesson, a report and a quotation.
+
+### Writing and the preview
+
+- The **Tools** panel on the left and the format bar have bold, italic, headings, lists, tasks, quotations, code, note boxes, footnotes, equations, a table of contents and foldable parts. The same button again takes the marks away.
+- Enter goes on with a list; on an empty entry it ends the list. Tab and Shift+Tab move an entry in and out.
+- The **View** menu and the toolbar offer **Text only**, **Text and preview** and **Preview only**. Drag the bar in the middle to change the widths; double-click it for half and half.
+- With **Scroll together** on, both sides show the same place. A heading in the **Headings** tab on the left leads there.
+- Tick the boxes of a task list in the preview.
+
+### Markdown tables
+
+![The caret in a table](images/en/markdown-table.png)
+
+- **Insert table** asks for the size. A table copied from a spreadsheet or a web page becomes a table when you paste it.
+- With the caret in a table, the **Table** tools on the left are on: insert, move and delete rows and columns, align a column, sort. **Tidy the table** lines up the bars.
+- Tab goes to the next cell; in the last cell it adds a row.
+- Double-click a cell in the preview to change it there. The right panel has the cell's text and alignment too.
+
+### Markdown pictures
+
+![A picture picked](images/en/markdown-picture.png)
+
+- **Insert:** pick files with **Insert pictures…**, drop files on the window, or paste a copied picture. Dropped on the text, a picture goes in at that letter; dropped on the preview, between two paragraphs. A line shows where it will go.
+- **Move:** drag the picture in the preview, or use the Up and Down keys or buttons to move it one paragraph at a time.
+- **Size:** drag a handle. The 25, 50, 75 and 100% buttons and **Width** in the right panel (pixels or %) set it too. **Original size** takes the width away again.
+- **Position:** in line with the text, left (text beside it), centered, or right (text beside it).
+- Give it alternative text and a tooltip, replace it, save it as a file, or delete it with Delete.
+- The **Pictures** tab at the bottom lists every picture. One that cannot be found is marked; drop its file on the window and it is back.
+
+### How pictures are saved
+
+![The window that asks how to save the pictures](images/en/markdown-saving.png)
+
+The first time you save a document with pictures you are asked how. Change it later in the **Document** tab on the right or in the **File** menu.
+
+| How | What you get |
+|---|---|
+| Links | The pictures are files in an `images` folder beside the text. The text stays short and a picture can be changed on its own. Move the folder along with the text. If the folder has another picture of the same name, that one stays and yours gets a new name |
+| Base64 | The pictures are within the text, so there is one file. It is larger by that much. The editor shows short names |
+
+A browser cannot write into a folder. There, saving with links downloads the text and its pictures as one ZIP file.
+
+### Other formats
+
+Export to HTML, DOCX, ODT, HWPX, RTF, EPUB and text; make a PDF in the print window. **Make a document** and **Make a presentation** under **File → Export as** open the result in a new tab. **Copy as HTML** copies the selection or the whole text for a web editor. Whatever you did not touch stays in the file exactly as it was.
+
 ## Moving content between editors
 
 ### Copy and paste
@@ -1482,6 +1543,7 @@ Anything copied in one editor can be pasted in another. It takes a form you can 
 | Presentation | New slides, text and tables on this slide, a slide with a picture of each page, a diagram |
 | PDF | New pages after this one, a diagram or a picture on this page |
 | Diagram | A mind map of its headings, its text and tables as shapes, an organization chart, a picture of each page |
+| Markdown | As text, as a table, headings and lists, pages as pictures, a diagram |
 
 Dropping a file onto an open document asks whether to **Insert into This Document** or **Open in a New Tab**.
 
@@ -1500,6 +1562,7 @@ The assistant works with a model server you choose; nothing is sent anywhere unt
 | Editor | Actions (also on the right-click menu → AI assistant) |
 |---|---|
 | Documents | Write or continue (at the caret), Rewrite selection, Make shorter, Make longer, Change tone, Fix spelling and grammar, Summarize, Translate selection, Table from text, Generate document |
+| Markdown | The same text actions as documents |
 | Spreadsheets | Explain formula (of the active cell), Write formula (into the active cell), Analyse range and suggest chart, Fill by example (fills the empty cells of the selection's last column), Generate document |
 | Presentations | Slides from topic, Slides from document outline (of the open document), Rewrite slide text, Write speaker notes, Generate document |
 | PDF | Summarize PDF, Ask about this PDF (answers cite pages as **[p. 3]** — click one to go there), Translate page, Generate document |

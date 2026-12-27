@@ -41,6 +41,7 @@ pub mod marks;
 pub mod master;
 pub mod math;
 pub mod unimath;
+pub mod mdview;
 pub mod merge;
 pub mod mht;
 pub mod odocx;

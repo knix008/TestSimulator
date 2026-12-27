@@ -15,7 +15,7 @@ export const typeOf = (doc) => (doc ? (doc.editor ? doc.type : 'word') : null);
 /** The extension a document is saved with now (its format, or the kind's default). */
 export function extOf(doc) {
   if (!doc) return 'odocx';
-  if (doc.editor) return doc.format || { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg' }[doc.type];
+  if (doc.editor) return doc.format || { sheet: 'xlsx', slide: 'pptx', pdf: 'pdf', diagram: 'mdg', markdown: 'md' }[doc.type];
   return doc.format || 'odocx';
 }
 
@@ -94,6 +94,7 @@ export async function replaceContent(doc, name, data) {
     return;
   }
   if (type === 'diagram') { e.replaceDrawing(await (await import('../diagram/files.js')).openDiagram(name, data), 'restore'); return; }
+  if (type === 'markdown') { await e.restore((await import('../markdown/mdfiles.js')).textOf(data)); return; }
   if (type === 'pdf') {
     await e.inTurn(async () => {
       const pdf = await e.step('restore', () => core('pdf.replace', { id: e.doc.id, data }));

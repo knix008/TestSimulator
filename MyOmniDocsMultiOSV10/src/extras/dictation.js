@@ -53,7 +53,7 @@ function ensureBar() {
 
 export function render() {
   if (!H.root) return;
-  const show = S.open && !H.state.showStart && ['word', 'sheet', 'slide', 'diagram'].includes(typeOf(H.activeDoc()));
+  const show = S.open && !H.state.showStart && ['word', 'sheet', 'slide', 'diagram', 'markdown'].includes(typeOf(H.activeDoc()));
   if (!show) { const bar = H.root.querySelector('#dictation-bar'); if (bar) bar.hidden = true; return; }
   const bar = ensureBar();
   bar.hidden = false;
@@ -238,6 +238,7 @@ export async function insert(text) {
   if (type === 'sheet') await insertCell(H.activeEditorOf('sheet'), text);
   if (type === 'slide') { if (caret.notes) insertNotes(H.activeEditorOf('slide'), text); else insertSlide(H.activeEditorOf('slide'), text); }
   if (type === 'diagram') await insertShape(H.activeEditorOf('diagram'), text);
+  if (type === 'markdown') { const e = H.activeEditorOf('markdown'); e.free(); e.say(joined(e.text.slice(0, e.sel[0]).split('\n').at(-1), text)); }
   S.count += 1;
 }
 
@@ -372,7 +373,7 @@ function insertSlide(e, text) {
 // ───────────────────────── commands
 
 export function commands(C) {
-  const usable = () => !H.state.showStart && ['word', 'sheet', 'slide', 'diagram'].includes(typeOf(H.activeDoc()));
+  const usable = () => !H.state.showStart && ['word', 'sheet', 'slide', 'diagram', 'markdown'].includes(typeOf(H.activeDoc()));
   return {
     dictation: C('cmd.dictation', 'dictation', () => toggle(), { enabled: usable, checked: listening, key: 'Ctrl+Alt+R' }),
     'dictation.file': C('cmd.dictation.file', 'dictationFile', () => dictateFile(), { enabled: usable }),

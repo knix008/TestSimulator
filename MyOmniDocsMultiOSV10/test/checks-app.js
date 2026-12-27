@@ -174,7 +174,7 @@ export default function checks(h) {
     }],
     ['app', 'app.batchConvert', 'many files in one go; one that cannot be read is named and the rest go on', async () => {
       const files = [new File([Uint8Array.from(atob(csv([['a', '1']])), (c) => c.charCodeAt(0))], 'one.csv'), new File(['# Two\n\ntext'], 'two.md'), new File(['nothing'], 'three.docx')].map((file) => ({ file, path: file.name }));
-      const r = await suite().convert.batchConvert({ files, formats: { sheet: 'xlsx', word: 'pdf' } });
+      const r = await suite().convert.batchConvert({ files, formats: { sheet: 'xlsx', word: 'pdf', markdown: 'pdf' } });
       expect(r.done.map((d) => d.name).join() === 'one.xlsx,two.pdf' && r.failed.length === 1 && r.failed[0].from === 'three.docx', () => JSON.stringify({ d: r.done.map((d) => d.name), f: r.failed }));
       expect(atob(r.done[1].data).startsWith('%PDF'), 'no PDF');
     }],
@@ -277,7 +277,7 @@ export default function checks(h) {
         const rows = await until(() => { const r = [...document.querySelectorAll('[data-start="folder-file"]')]; return r.length ? r : null; }, 4000, 'the files of the folder');
         expect(rows.length === 1 && rows[0].textContent.includes('note.md'), () => rows.map((r) => r.textContent).join());
         rows[0].click();
-        await until(() => !app().transitionRunning() && app().view()?.body.textContent.includes('From the folder'), 6000, 'the document');
+        await until(() => !app().transitionRunning() && app().activeEditor('markdown')?.text.includes('From the folder'), 6000, 'the document');
         await done(app().activeDoc());
       } finally {
         globalThis.showDirectoryPicker = was;
@@ -783,10 +783,10 @@ export default function checks(h) {
       globalThis.showOpenFilePicker = async () => [handle];
       try {
         await exec('open');
-        await until(() => app().view()?.body.textContent.includes('Picked'), 5000, 'the document');
+        const e = await until(() => { const x = app().activeEditor('markdown'); return x?.text.includes('Picked') && x; }, 5000, 'the document');
         const doc = app().activeDoc();
         expect(doc.handle === handle, 'it has no handle');
-        caretAt(app().view().body.lastElementChild, -1);
+        e.box.focus(); e.box.setSelectionRange(8, 8);
         document.execCommand('insertText', false, ' again');
         await settle();
         await exec('save');
@@ -794,7 +794,7 @@ export default function checks(h) {
         await until(() => app().state.recent.some((r) => r.path === 'web:picked.md'), 2000, 'the recent list');
         await done(doc);
         await suite().webfiles.openRecent('web:picked.md');
-        expect(app().view().body.textContent.includes('Picked again'), 'it does not open again');
+        expect(app().activeEditor('markdown').text.includes('Picked again'), 'it does not open again');
         await done(app().activeDoc());
       } finally { delete globalThis.showOpenFilePicker; app().state.recent = app().state.recent.filter((r) => r.path !== 'web:picked.md'); await root.removeEntry('picked.md').catch(() => {}); }
     }, WEB],

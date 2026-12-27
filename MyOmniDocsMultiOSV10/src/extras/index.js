@@ -183,7 +183,7 @@ async function assistClick(event) {
 // ───────────────────────── commands
 
 function commandTable(C) {
-  const aiCmd = (id, glyph, editor) => C(`cmd.${id}`, glyph, () => aiMod.runAction(id), { enabled: () => has() && (editor === 'any' || typeOf(H.activeDoc()) === editor) });
+  const aiCmd = (id, glyph, editor) => C(`cmd.${id}`, glyph, () => aiMod.runAction(id), { enabled: () => has() && aiMod.suits(editor, typeOf(H.activeDoc())) });
   return {
     // macros
     'macro.record': C('cmd.macro.record', 'macroRecord', () => (macros.isRecording() ? macros.stopRecording() : macros.startRecording()), { checked: () => macros.isRecording() }),
@@ -244,6 +244,7 @@ export const AI_BY_EDITOR = {
   slide: ['ai.slidesFromTopic', 'ai.slidesFromDoc', 'ai.rewriteSlide', 'ai.speakerNotes', 'ai.diagramFromTopic', 'ai.generateDoc'],
   pdf: ['ai.pdfSummarize', 'ai.pdfAsk', 'ai.pdfTranslate', 'ai.diagramFromTopic', 'ai.generateDoc'],
   diagram: ['ai.diagramFromTopic', 'ai.explainDiagram', 'ai.generateDoc'],
+  markdown: ['ai.write', 'ai.rewrite', 'ai.shorten', 'ai.expand', 'ai.tone', 'ai.fixGrammar', 'ai.summarize', 'ai.translate', 'ai.tableFromText', 'ai.diagramFromTopic', 'ai.generateDoc'],
 };
 
 /** Tools menu (every editor). */

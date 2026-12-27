@@ -100,16 +100,18 @@ export function fontNames(app) {
   return list.filter((f) => f && f !== t('font.default'));
 }
 
-/** The file kind from a name: word | sheet | slide | pdf | diagram. */
+/** The file kind from a name: word | sheet | slide | pdf | diagram | markdown. */
 export const SHEET_EXT = ['xlsx', 'xlsm', 'xlsb', 'xltx', 'xltm', 'xls', 'xlt', 'ods', 'ots', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'];
 export const SLIDE_EXT = ['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'];
 export const PDF_EXT = ['pdf'];
 export const DIAGRAM_EXT = ['mdg', 'mdgt', 'vsdx', 'vstx'];
+export const MARKDOWN_EXT = ['md', 'markdown', 'mdown'];
 export function typeOfName(name) {
   const ext = (/\.([^.\\/]+)$/.exec(String(name ?? ''))?.[1] ?? '').toLowerCase();
   if (SHEET_EXT.includes(ext)) return 'sheet';
   if (SLIDE_EXT.includes(ext)) return 'slide';
   if (PDF_EXT.includes(ext)) return 'pdf';
   if (DIAGRAM_EXT.includes(ext)) return 'diagram';
+  if (MARKDOWN_EXT.includes(ext)) return 'markdown';
   return 'word';
 }

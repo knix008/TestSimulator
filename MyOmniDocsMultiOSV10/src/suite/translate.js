@@ -148,6 +148,20 @@ export async function translateDocument(values = null) {
       pieces.forEach((p, i) => unpackRuns(r.out[i], p));
       missing = r.missing;
       made = await H.addOfficeDocument('slide', pres, { name, format: 'pptx' });
+    } else if (type === 'markdown') {
+      // The words of the lines; the marks before them, listings and rules of tables stay as they are.
+      const lines = doc.editor.text.split('\n');
+      const parts = lines.map((l, i) => { const m = /^(\s*(?:>\s?)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?)?)(.*)$/.exec(l); return { i, lead: m[1], words: m[2] }; })
+        .filter((p) => !doc.editor.states[p.i] && !/^\s*(?:>\s?)*(?:`{3,}|~{3,}|<!--|<\/?[a-z][^>]*>\s*$)/i.test(lines[p.i]) && !/^[\s|:-]*$/.test(p.words) && worth(p.words));
+      const unique = [...new Set(parts.map((p) => p.words))];
+      const r = await translateLines(unique, target, progress);
+      if (running.stopped) { H.notify('info', t('translate.stopped')); return null; }
+      const by = new Map(unique.map((u, i) => [u, r.out[i]]));
+      for (const p of parts) lines[p.i] = p.lead + by.get(p.words).replace(/\n/g, ' ');
+      missing = r.missing;
+      made = await H.addOfficeDocument('markdown', { text: lines.join('\n'), sample: doc.editor.sample }, { name, format: 'md' });
+      for (const [n, p] of await doc.editor.named()) if (p) made.editor.pictures.keep(n, p.bytes, p.type);
+      made.editor.shown = null; await made.editor.preview();
     } else if (type === 'diagram') {
       // The words in the shapes, the names of the pages.
       const drawing = JSON.parse(JSON.stringify(doc.editor.drawing));

@@ -942,7 +942,7 @@ const checks = [
     }
     await closeOffice();
     // Text kinds made on the spot.
-    for (const [name, content, test] of [['note.txt', 'line one\nline two', (v) => v.body.querySelectorAll('p').length >= 2], ['note.md', '# Title\n\n- a\n- b', (v) => v.body.querySelector('h1') && v.body.querySelector('ul')], ['page.html', '<h2>Web</h2><p>text</p>', (v) => v.body.querySelector('h2')]]) {
+    for (const [name, content, test] of [['note.txt', 'line one\nline two', (v) => v.body.querySelectorAll('p').length >= 2], ['page.html', '<h2>Web</h2><p>text</p>', (v) => v.body.querySelector('h2')]]) {
       await a.openFile({ file: new File([content], name), path: name });
       await settle();
       expect(test(a.view()), `${name}: not read`);
@@ -1813,7 +1813,9 @@ const commandChecks = [
     await exec('open');
     const a = app();
     await until(() => a.activeDoc()?.name === 'opened.md', 4000, 'opened.md');
-    expect(a.view().body.querySelector('h1')?.textContent.includes('Opened file'), 'the file is not shown');
+    const e = a.activeEditor('markdown');
+    await until(() => e.page.querySelector('h1')?.textContent.includes('Opened file'), 3000, 'the file on the screen');
+    await closeOffice();
   }, WEB],
   ['file', 'pasteNew', 'makes a new document of the clipboard', async () => {
     await setDoc();
@@ -3933,7 +3935,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-diagram.js', 'checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js', 'checks-pdfjs.js', 'checks-pdfprod.js', 'checks-wordgap.js', 'checks-sheetgap.js', 'checks-sheetgap-dev.js', 'checks-sheetgap-quick.js', 'checks-sheetgap-win.js', 'checks-slidegap.js', 'checks-inkgap.js', 'checks-dggap.js', 'checks-tbgap.js', 'checks-slidefile.js', 'checks-sheetdata.js', 'checks-sheetdata-chart.js', 'checks-sheetdata-calc.js', 'checks-wordfile.js', 'checks-wordobj.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-diagram.js', 'checks-markdown.js', 'checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js', 'checks-pdfjs.js', 'checks-pdfprod.js', 'checks-wordgap.js', 'checks-sheetgap.js', 'checks-sheetgap-dev.js', 'checks-sheetgap-quick.js', 'checks-sheetgap-win.js', 'checks-slidegap.js', 'checks-inkgap.js', 'checks-dggap.js', 'checks-tbgap.js', 'checks-slidefile.js', 'checks-sheetdata.js', 'checks-sheetdata-chart.js', 'checks-sheetdata-calc.js', 'checks-wordfile.js', 'checks-wordobj.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 
@@ -3955,7 +3957,7 @@ const iconCheck = ['commands › no two commands of an office editor share an ic
     // The extras (macros, AI, co-editing, cloud, sharing) are in every editor's menus: their icons are
     // checked against each editor's and against each other.
     const shared = /^(macro|ai|collab|cloud|share|dictation|app)(\.|$)/.test(id);
-    const editors = shared ? ['sh', 'sl', 'pdf', 'dia', 'extras'] : /^diagram\./.test(id) ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf|dia)\./)?.[1]].filter(Boolean);
+    const editors = shared ? ['sh', 'sl', 'pdf', 'dia', 'md', 'extras'] : /^diagram\./.test(id) ? ['sh', 'sl', 'pdf', 'md', 'extras'] : [id.match(/^(sh|sl|pdf|dia|md)\./)?.[1]].filter(Boolean);
     if (!editors.length || !command.icon || command.sameAs) continue;
     for (const editor of editors) {
       const key = `${editor}:${command.icon}`;

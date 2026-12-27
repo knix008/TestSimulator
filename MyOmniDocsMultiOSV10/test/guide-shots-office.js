@@ -217,6 +217,17 @@ const MIND = {
   ko: '새 제품 출시\n  시장 조사\n    고객 면담\n    경쟁 제품\n  개발\n    시제품\n    시험\n  홍보\n    누리집\n    행사',
   en: 'Product launch\n  Research\n    Interviews\n    Rivals\n  Development\n    Prototype\n    Tests\n  Promotion\n    Website\n    Event',
 };
+/** An example of the start page in the Markdown editor. */
+async function markdownExample(id) {
+  dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+  await until(() => !dialog(), 2000);
+  await closeOffice();
+  await app().newOffice('markdown', { template: id });
+  const e = await until(() => app().activeEditor('markdown'));
+  await e.preview();
+  await sleep(500);
+  return e;
+}
 /** A new diagram, with a quick diagram in it when a kind is given. */
 async function drawingOf(kind, outline) {
   const a = app();
@@ -570,7 +581,53 @@ export const tutorial = [
     await sleep(200);
     return null;
   }],
+  // ── Markdown
+  ['start-markdown', 'the start page: the Markdown examples', async () => {
+    const a = app();
+    await closeOffice();
+    await a.showStartPage();
+    await sleep(800);
+    const card = document.querySelector('.start-card-markdownExamples');
+    card?.scrollIntoView({ block: 'center' });
+    await until(() => card && [...card.querySelectorAll('[data-markdown-thumb]')].every((x) => x.childElementCount), 8000);
+    await sleep(600);
+    return card ? rectOf(card, 6) : null;
+  }],
+  ['markdown', 'the Markdown editor: the text and its preview', async () => {
+    const e = await markdownExample('tour');
+    panels(true, true, false);
+    e.box.setSelectionRange(2, 2); e.caret();
+    await sleep(600);
+    return null;
+  }],
+  ['markdown-table', 'a table: the caret in a cell, its tools in both panels', async () => {
+    const e = await markdownExample('tables');
+    const n = e.text.indexOf('|', e.text.indexOf(':--') + 40) + 2;
+    e.focus(); e.box.setSelectionRange(n, n); e.caret();
+    await sleep(600);
+    return null;
+  }],
+  ['markdown-picture', 'a picture picked: its frame, its bar and its values', async () => {
+    const e = await markdownExample('pictures');
+    panels(true, true, true);
+    await sleep(400);
+    e.hold(e.page.querySelectorAll('img')[1]);
+    e.picked.img.scrollIntoView({ block: 'center' });
+    await sleep(600);
+    return null;
+  }],
+  ['markdown-saving', 'how the pictures are saved', async () => {
+    const e = app().activeEditor('markdown');
+    e.asked = false;
+    const { saving } = await import('/src/markdown/mdfiles.js');
+    saving(e, { name: 'a.md' }, { format: 'md', as: true });
+    await until(dialog, 4000);
+    await sleep(500);
+    return rectOf(dialog(), 1);
+  }],
   ['insert-file', 'Insert from a File: how a spreadsheet goes into a document', async () => {
+    dialog()?.querySelector('[data-dialog-button="cancel"]')?.click();
+    await until(() => !dialog(), 2000);
     const { insertFromFile } = await import('/src/suite/interchange.js');
     app().run('newSheet');
     await until(() => app().activeEditor('sheet'));

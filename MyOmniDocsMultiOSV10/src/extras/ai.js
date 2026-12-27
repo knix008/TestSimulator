@@ -231,13 +231,22 @@ export const ACTIONS = {
   'ai.pdfTranslate': { editor: 'pdf', choice: 'language', ask: (i) => [SYSTEM('translate'), user(`${t('ai.p.translate', { language: t(`ai.lang.${i.choice}`) })}\n\n${i.text}`)], insert: 'document' },
 };
 
+/** Whether an action for `editor` works in a document of `type`: a Markdown text takes those of the word processor. */
+export const suits = (editor, type) => editor === 'any' || editor === type || (editor === 'word' && type === 'markdown');
+
 /** What the action works on, read from the active editor now. */
 async function inputFor(id, extra = {}) {
   const action = ACTIONS[id];
   const doc = H.activeDoc();
   const type = typeOf(doc);
   const input = { ...extra };
-  if (action.editor === 'word') {
+  if (action.editor === 'word' && type === 'markdown') {
+    const e = H.activeEditorOf('markdown');
+    let [a, b] = e.sel;
+    // Without a selection: the paragraph the caret is in.
+    if (a === b && action.needs === 'selection') { const from = e.text.lastIndexOf('\n\n', a - 1); const to = e.text.indexOf('\n\n', a); [a, b] = [from < 0 ? 0 : from + 2, to < 0 ? e.text.length : to]; }
+    Object.assign(input, { range: [a, b], text: e.text.slice(a, b) || (action.needs === 'selection' ? '' : e.text.slice(0, 16000)), before: e.text.slice(0, a).slice(-4000) });
+  } else if (action.editor === 'word') {
     const { text, range } = wordSelection();
     input.range = range;
     input.text = text || (action.needs === 'selection' ? caretParagraph()?.textContent ?? '' : '');
@@ -324,6 +333,16 @@ export async function insertAnswer() {
   const input = ai.input;
   if (!action || !answer) return false;
   const kind = action.insert;
+  if (action.editor === 'word' && Array.isArray(input.range)) {
+    const e = H.activeEditorOf('markdown');
+    if (!e) return false;
+    e.free();
+    if (kind === 'table') { e.box.setSelectionRange(input.range[1], input.range[1]); e.putRows(tableRows(answer)); } else if (kind === 'replace') e.put_(...input.range, answer);
+    else { const [, b] = input.range; e.box.setSelectionRange(b, b); if (id === 'ai.write') e.say(continued); else e.block(answer); }
+    H.notify('success', t('ai.inserted'));
+    discard();
+    return true;
+  }
   if (kind === 'insert') { const { range } = wordSelection(); if (range) { range.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(range); } H.view().body.focus({ preventScroll: true }); H.edit('ai', () => H.fmt.insertText(continued)); }
   if (kind === 'replace') replaceWordSelection(input.range, answer, 'ai');
   if (kind === 'table') {
@@ -333,7 +352,8 @@ export async function insertAnswer() {
     if (input.range) { getSelection().removeAllRanges(); getSelection().addRange(input.range); }
     H.edit('ai', () => H.fmt.insertHtml(html));
   }
-  if (kind === 'newDocument' || kind === 'document') {
+  if (kind === 'newDocument' && typeOf(H.activeDoc()) === 'markdown') await H.addOfficeDocument('markdown', { text: `${answer}\n` }, { name: t('ai.newDocName'), format: 'md' });
+  else if (kind === 'newDocument' || kind === 'document') {
     const name = `${t(kind === 'newDocument' ? 'ai.newDocName' : 'ai.answerDocName')}.md`;
     const model = await core('import', { name, data: toBase64(new TextEncoder().encode(answer)) });
     await H.newDocument(model, name.replace(/\.md$/, ''));
@@ -398,7 +418,7 @@ export function aiTabHtml() {
   if (!configured()) {
     return `<div class="assist-empty">${icon('aiPanel')}<p>${escapeHtml(t('ai.notConfigured'))}</p><button type="button" class="button" data-assist="ai-settings" title="${escapeHtml(t('ai.openSettings'))}">${icon('aiConnect')}<span>${escapeHtml(t('ai.openSettings'))}</span></button></div>`;
   }
-  const ids = Object.entries(ACTIONS).filter(([, a]) => a.editor === type || a.editor === 'any').map(([id]) => id);
+  const ids = Object.entries(ACTIONS).filter(([, a]) => suits(a.editor, type)).map(([id]) => id);
   const action = ai.action ? ACTIONS[ai.action] : null;
   const choice = action?.choice ?? null;
   const preview = ai.error

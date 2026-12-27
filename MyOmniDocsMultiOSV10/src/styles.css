@@ -696,7 +696,7 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .about-table dt { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .about-table dt .icon { width: 15px; height: 15px; }
 .about-table dd { font-variant-numeric: tabular-nums; }
-.about-formats { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; font-size: 0.84em; line-height: 1.22; }
+.about-formats { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; font-size: 0.8em; line-height: 1.2; }
 .about-formats > span { padding: 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); min-width: 0; overflow-wrap: anywhere; }
 .about-fh { color: var(--muted); font-weight: 600; padding-top: 0 !important; }
 .about-fkind { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); }
