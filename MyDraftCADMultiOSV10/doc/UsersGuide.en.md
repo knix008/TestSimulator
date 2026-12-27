@@ -33,10 +33,10 @@ Drag the four lines at the top left of a card, or hold `Ctrl` and drag anywhere 
 - **Title row**: menus, the name of the drawing, three blue buttons that show and hide the panels.
 - **Home**: the button in the title row goes to the start page; press it again to return to the drawing or model you were in.
 - **Toolbar**: from new drawing to print, undo, zoom, grid, rulers and scale bar, the current layer, colour, width and line type, the AI button and the AI in use.
-- **Left panel**: tools, layers, blocks, parts. The **Tools** tab holds 121 tools in ten sets. Point at a button to read its name and command word, press the title of a set to fold it, or type a name or a command word into **Find a tool**.
+- **Left panel**: tools, layers, blocks, parts. The **Tools** tab holds 183 tools in ten sets. Point at a button to read its name and command word, press the title of a set to fold it, or type a name or a command word into **Find a tool**.
 - **Right panel**: properties. While a tool is in use it shows the settings of the tool with **Apply** and **End**; with a selection it shows the properties of the selection, otherwise those of the drawing.
 - **Lower panel**: the tabs **Command** and **AI**. The first holds the command line and its messages. The faint words on the command line say what the tool waits for.
-- **Status bar**: coordinates, distance and angle from the relative zero, snapping, number of entities, zoom.
+- **Status bar**: coordinates, distance and angle from the relative zero, snapping, the coordinate system in use, number of entities, zoom.
 
 The red button of a panel folds it; drag its edge to resize it, double-click the edge for the usual size.
 
@@ -100,6 +100,8 @@ While a tool is in use the pointer jumps to exact points near it and says what t
 
 The buttons of the status bar switch each kind. `Shift` with the right mouse button opens the same list in the drawing.
 
+**Middle of two points** (`m2p`) and **Where two lines meet** (`xx`) are for the moment a tool waits for a point. Press one, then click two points, or two lines: the place found is taken as the point. Lines count as if they went on, so they need not touch. Each works once.
+
 ![Snap menu](images/en/snapmenu.webp)
 
 **Directions** can be held level, upright, orthogonal or in steps of an angle. `F8` switches orthogonal.
@@ -122,6 +124,18 @@ Typing over the drawing goes straight to the command line.
 | `@50<30` | 50 from the relative zero at 30° |
 
 Any number can be a formula: `25.4*3/2`, `sqrt(2)*10`, `sin(rad(30))`. Trigonometric functions count in radians; `rad()` converts degrees.
+
+### Coordinate systems of your own
+
+For a part that lies at an angle, make a system that lies along it.
+
+1. Choose `View → Coordinate systems → Make a system of your own`, or type `ucs`.
+2. Click the origin, then the side the X axis goes to.
+3. From now on typed coordinates, the numbers of the status bar, the grid, held directions, and level lines, upright lines and rectangles follow it.
+
+A drawing can keep several by name; switch in `View → Coordinate systems` or under **Coordinates** in the right panel. `wcs` returns to the coordinates of the drawing. What is drawn does not move.
+
+In a turned system the rulers, ordinate dimensions, dimensions of everything at once and grids of points still follow the axes of the drawing.
 
 ### Settings of a tool
 
@@ -147,6 +161,8 @@ Use `;` to write several on one line: `rec; 0,0; 120,80`
 | `cal` | The calculator; type it again to leave |
 | `x=12.5` | Names a value: use `x` in formulas |
 | `name=rec; 0,0; 9,9` | Names commands: `\name` runs them |
+| `m2p`, `xx` | The next point is the middle of two points, the crossing of two lines |
+| `wcs` | Back to the coordinates of the drawing |
 | `rh` `rv` `rr` `rn` | Level, upright, orthogonal, free |
 | `se` `sm` `sc` `si` `sn` `sd` `sg` `os` | Snap to ends, middles, centres, crossings, entities, distance, grid, nothing |
 
@@ -179,7 +195,7 @@ Write what you do often into a text file, one command a line, and run it with `T
 - Click an entity. With `Shift` a click adds or removes.
 - Drag **left to right**: the blue window selects what is entirely inside.
 - Drag **right to left**: the green window also selects what it touches.
-- The Edit menu selects everything, the opposite, connected entities, the same kind and the same colour.
+- The Edit menu selects everything, the opposite, connected entities, the same kind, the same colour, what is there twice, and all points. **What is there twice** leaves one of each and selects the others.
 
 ![Selecting with a window](images/en/selecting.webp)
 
@@ -238,7 +254,9 @@ The scale counts in units of the drawing, not of the paper: on a sheet at 1:50 u
 
 Click two points and the place of the dimension line. **Continued** and **baseline dimensions** begin with an existing dimension and then take one point each. In the text of a dimension `<>` is the measured value: `4×<>` gives 4×25.
 
-Their look is set in `Edit → Drawing settings` for all dimensions of the drawing.
+Their look is set in `Edit → Drawing settings` for all dimensions that use it.
+
+For more than one look in a drawing, press the plus button beside **Look** in the same window and name it. The look chosen there is used for new dimensions. To change dimensions already drawn, select them and choose their **Look** in the right panel. When a look is deleted, its dimensions get the usual one.
 
 ![Look of the dimensions](images/en/dimsettings.webp)
 
@@ -424,7 +442,9 @@ How a surface shines is set for each body. Select a body and choose its **Finish
 
 ### From drawing to model
 
-Open a drawing and press **Convert to a 3D model** in the toolbar or in the `File` menu. With something selected, only that is converted.
+The toolbar has **2D drawing to 3D model** and **3D model to 2D drawing** side by side, over a drawing as well as over a model. The button of the other kind converts the drawing or model you worked on last; its name shows when the mouse rests on the button. A button is grey when there is nothing to convert.
+
+Open a drawing and press **2D drawing to 3D model** in the toolbar, or **Convert to a 3D model** in the `File` menu. With something selected, only that is converted.
 
 | How | What you get |
 |---|---|
@@ -439,7 +459,7 @@ Frame, dimensions, text and centre lines are left out. Several views are not com
 
 ![A drawing of a model](images/en/solidsheet.webp)
 
-**Convert to a 2D drawing** in the toolbar draws front, top, side and pictorial views at their real size in a new two-dimensional drawing. Choose the views, first or third angle, hidden lines, overall dimensions and a frame; the scale of the paper is set to fit. When the model changes later, make the drawing again.
+**3D model to 2D drawing** in the toolbar draws front, top, side and pictorial views at their real size in a new two-dimensional drawing. Choose the views, first or third angle, hidden lines, overall dimensions and a frame; the scale of the paper is set to fit. When the model changes later, make the drawing again.
 
 ### More commands
 
@@ -525,20 +545,25 @@ They connect only on this computer, and only while the switch is on and MyDraftC
 | MDC | Yes | Yes. The program’s own file, which holds everything |
 | DXF | Yes, text and binary | Yes, R12 to 2018 |
 | DWG | Yes, R13 to 2018 | Yes, R13 to 2018 |
+| JWW | Yes | - |
 | PIC | Yes | - |
 | G-code (nc) | - | Yes, for mills and lasers |
 | SVG | - | Yes |
 | PNG, JPEG, WebP | As a picture in the drawing | Yes |
-| Point files (txt, csv) | As points, a polyline or a curve | - |
+| Point files (txt, csv) | As points, a polyline or a curve | Yes (csv) |
 | SC | Yes, 3D models | Yes. The own file of a 3D model with all its steps |
 | STEP, IGES, STL, OBJ, 3MF, GLB | Yes, 3D models | Yes |
 | FCStd, 3DM, PLY, GLTF | Yes, 3D models | - |
 
-If a file holds entities that cannot be read, their kinds and numbers are shown. When you change a DWG or PIC file and save it, the original stays as it is and the drawing goes to a new file.
+If a file holds entities that cannot be read, their kinds and numbers are shown. When you change a DWG, JWW or PIC file and save it, the original stays as it is and the drawing goes to a new file.
 
 ![Export](images/en/exportcad.webp)
 
 `File → Export DXF or DWG` lets you choose the format and the release. Choose an earlier release for an old program.
+
+Dimensions of a JWW file come in as lines and texts, so their values do not follow a change. Pictures inside the file do not come in.
+
+`File → Save a part as a file` writes the selection, the layers that are shown or one layer as an MDC, DXF, DWG or SVG file; right-clicking a layer offers it too. `File → Export points` writes the places of points, one `x,y` a line, with the ends and centres of lines if you wish.
 
 ### Tool paths
 
@@ -653,6 +678,8 @@ With the words for the command line. Where there are several, any of them will d
 | Freehand line | `fhl`, `free` |  |
 | Centre mark | `cl`, `cross` | Overhang `over` |
 | Break line | `breakline` | Size `size` |
+| Stair line | `steps`, `stairline` | First `first`, As a polyline `poly` |
+| Box around the selection | `bbox` | Margin `over` |
 | Revision cloud | `cloud`, `revcloud` | Size of the arcs `size` |
 
 ### Circles
@@ -665,6 +692,7 @@ With the words for the command line. Where there are several, any of them will d
 | Circle (2 points, radius) | `c2pr` | Radius `radius` |
 | Circle (3 points) | `c3`, `circle3` |  |
 | Concentric circle | `cco` |  |
+| Whole circle of an arc | `arccircle` | Added to the radius `more` |
 | Touching one, through 2 points | `ct2p` |  |
 | Touching two, through a point | `ct2`, `tan2` |  |
 | Touching two, with a radius | `ctr`, `ttr` | Radius `radius` |
@@ -688,9 +716,14 @@ With the words for the command line. Where there are several, any of them will d
 | Arc tangent to a line | `at` | Set by `by`, Radius `radius`, Angle `angle` |
 | Spline (control points) | `spl`, `spline` | Degree `degree`, Closed `closed` |
 | Spline through points | `stp`, `spline2` | Closed `closed` |
+| Add a point to a spline | `spa` |  |
+| Delete a point of a spline | `spd` |  |
+| Append points to a spline | `spp` |  |
 | Ellipse arc | `ea` | Clockwise `reverse` |
 | Plot of a function | `plot` | x(t) `x`, y(t) `y`, t from `first`, t to `last`, Steps `steps`, As `as` |
 | Parabola | `parabola` |  |
+| Parabola (4 points) | `pb4` |  |
+| Parabola (focus, directrix) | `pbfd` |  |
 | Hyperbola | `hyperbola` |  |
 | Spiral | `spiral` | Turns `turns`, Inner radius `inner`, Clockwise `reverse` |
 | Gear | `gear` | Module `module`, Teeth `teeth`, Pressure angle `pressure`, Rotation `angle`, Pitch circle `pitch` |
@@ -715,6 +748,8 @@ With the words for the command line. Where there are several, any of them will d
 | Delete a node | `pnd` |  |
 | Delete between two nodes | `pnb` |  |
 | Join two segments | `pst` |  |
+| Segment into an arc | `psa` |  |
+| Segment into a line | `psl` |  |
 | Parallel polylines | `ppa` | Distance `distance`, Number `count` |
 | Polyline from pieces | `pj`, `join` | Largest gap `reach` |
 | Polyline around a place | `bo2`, `boundary` | Holes as well `holes` |
@@ -722,6 +757,7 @@ With the words for the command line. Where there are several, any of them will d
 | Bevel all corners | `pch` | Length 1 `a`, Length 2 `b` |
 | Close or open | `pcl` |  |
 | Fewer nodes | `psi`, `simplify` | May differ by `reach` |
+| Arcs into short lines | `pal` | May differ by `reach` |
 | Into a smooth curve | `psm` |  |
 
 ### Text, hatch
@@ -771,6 +807,7 @@ With the words for the command line. Where there are several, any of them will d
 | Tool | Words | Settings |
 |---|---|---|
 | Move / copy | `mv`, `move` | Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
+| Duplicate | `dup`, `duplicate` | Distance X `dx`, Distance Y `dy`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
 | Rotate | `ro`, `rotate` | Angle `angle`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
 | Rotate by pointing | `rp` | Keep the original `keep`, Use the current pen `pen`, To the current layer `layer` |
 | Scale | `sz`, `scale` | Factor X `x`, Factor Y `y`, Keep the original `keep`, Copies `copies`, Use the current pen `pen`, To the current layer `layer` |
@@ -794,15 +831,18 @@ With the words for the command line. Where there are several, any of them will d
 | Divide evenly | `dive` | Pieces `count`, Make `as`, Tick size `size` |
 | At equal distances | `me`, `measure` | Distance `distance`, Make `as`, Tick size `size` |
 | Break between two points | `br`, `break` |  |
+| Open a gap | `gap` | Width of the gap `size` |
 | Join into one | `jo` | Largest gap `reach` |
 | Delete what is there twice | `overkill` |  |
 | Cut out between crossings | `bo` |  |
 | Stretch | `ss`, `stretch` |  |
 | Same properties | `sp`, `matchprop` |  |
 | Give the current pen | `cp` | To the current layer `layer` |
+| Take the pen of an entity | `takepen` | Its layer as well `layer`, As it looks (not by layer) `real` |
 | Explode | `xp`, `explode` |  |
 | Text into letters | `xt` |  |
 | Delete | `er`, `delete` |  |
+| Delete inside an area | `era`, `erasearea` | What it cuts as well `touch` |
 | To the front | `top` |  |
 | To the back | `bot` |  |
 | In front of | `raise` |  |
@@ -817,6 +857,7 @@ With the words for the command line. Where there are several, any of them will d
 | Copy with a reference point | `cb` |  |
 | Cut with a reference point | `cx` |  |
 | Paste | `pt`, `paste` | Rotation `angle`, Factor `scale` |
+| Paste at every selected point | `ptm` | Rotation `angle`, Factor `scale` |
 
 ### Measure
 
@@ -830,8 +871,10 @@ With the words for the command line. Where there are several, any of them will d
 | Total length | `le2`, `totallength` |  |
 | Area and circumference | `ar2`, `area` |  |
 | Area of the selection | `as` |  |
+| Is a point inside | `inside` |  |
 | Properties of a section | `ma`, `massprop` |  |
 | Data of entities | `ls`, `list` |  |
+| Own coordinate system | `ucs` | Name `name` |
 
 ### 3D
 

@@ -95,6 +95,11 @@ export async function drawing(app, first = 'basic') {
   const d = structuredClone(ask('doc'));
   let tab = first;
   let convert = true;
+  // `dims.` means the look that is chosen: one with a name, or the usual one.
+  const { dims: usual } = d;
+  d.renamed = [];
+  const choose = () => { d.dims = d.styles[d.style] ?? usual; };
+  choose();
   const S = (list) => list.map(([v, ko, en]) => [v, L(ko, en)]);
   const u = () => (d.unit === 'none' ? '' : d.unit);
   const tabs = {
@@ -109,19 +114,33 @@ export async function drawing(app, first = 'basic') {
     ]],
     numbers: ['number', L('치수 숫자', 'Numbers'), () => [
       ['dims.format', 'table', L('길이 표시', 'Lengths as'), S([['decimal', '소수', 'Decimal'], ['scientific', '지수', 'Scientific'], ['engineering', '피트·소수 인치', 'Feet, decimal inches'], ['architectural', '피트·분수 인치', 'Feet, fractional inches'], ['fractional', '분수', 'Fractional']])], ['dims.decimals', 'number', L('소수 자리', 'Decimals'), 'number', ''], ['dims.trim_zeros', 'purge', L('끝의 0 지우기', 'Drop zeros at the end'), 'check'],
-      ['dims.angles', 'angle', L('각도 표시', 'Angles as'), S([['degrees', '도', 'Degrees'], ['dms', '도·분·초', 'Degrees, minutes, seconds'], ['radians', '라디안', 'Radians'], ['gradians', '그라디안', 'Gradians']])], ['dims.angle_decimals', 'number', L('각도 소수 자리', 'Decimals of angles'), 'number', ''], ['dims.factor', 'scale', L('잰 값에 곱하기', 'Measured value times'), 'number', '×'],
+      ['dims.angles', 'angle', L('각도 표시', 'Angles as'), S([['degrees', '도', 'Degrees'], ['dms', '도·분·초', 'Degrees, minutes, seconds'], ['radians', '라디안', 'Radians'], ['gradians', '그라디안', 'Gradians']])], ['dims.angle_decimals', 'number', L('각도 소수 자리', 'Decimals of angles'), 'number', ''], ['dims.factor', 'tool:scale', L('잰 값에 곱하기', 'Measured value times'), 'number', '×'],
       ['dims.prefix', 'name', L('앞에 붙일 글', 'Before the number'), 'text'], ['dims.suffix', 'tag', L('뒤에 붙일 글', 'After the number'), 'text'], ['dims.plus', 'plus', L('위 허용차', 'Upper tolerance'), 'number', u()], ['dims.minus', 'minus', L('아래 허용차', 'Lower tolerance'), 'number', u()],
     ]],
   };
   const get = (k) => (k === 'convert' ? convert : k.split('.').reduce((o, i) => o[i], d));
   const row = ([k, g, w, kind, unit]) => { const v = get(k); const a = `data-d="${k}" aria-label="${esc(w)}"`; return `<label class="set">${icon(g)}<span>${esc(w)}</span>${Array.isArray(kind) ? `<select ${a}>${kind.map(([x, t]) => `<option value="${x}" ${x === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : kind === 'check' ? `<input type="checkbox" class="switch" ${a} ${v ? 'checked' : ''}>` : kind === 'text' ? `<input ${a} value="${esc(v)}">` : `<input type="number" ${a} data-unit="${unit}" step="any" value="${v}">`}</label>`; };
-  const body = () => `<nav class="side-tabs">${Object.entries(tabs).map(([id, [g, w]]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${w}</span></button>`).join('')}</nav><div class="sets">${tabs[tab][2]().map(row).join('')}</div>`;
+  const looks = () => (tab === 'basic' ? '' : `<div class="set">${icon('tool:dim_aligned')}<span>${L('모양 고르기 (새 치수에도 쓰임)', 'Look (new dimensions get it too)')}</span><span class="pair looks"><select data-look aria-label="${L('치수 모양 고르기', 'Look of dimensions')}">${[['', L('기본', 'Usual')], ...Object.keys(d.styles).map((n) => [n, n])].map(([v, t]) => `<option value="${esc(v)}" ${v === d.style ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><button type="button" class="btn" data-look-add title="${L('지금 모양을 본떠 새로 만들기', 'A new one like this')}" aria-label="${L('모양 추가', 'Add a look')}">${icon('plus')}</button><button type="button" class="btn" data-look-drop ${d.style ? '' : 'disabled'} title="${L('이 모양 지우기', 'Delete this look')}" aria-label="${L('모양 지우기', 'Delete the look')}">${icon('trash')}</button></span></div><label class="set">${icon('name')}<span>${L('모양 이름', 'Name of the look')}</span><input data-look-name value="${esc(d.style || L('기본', 'Usual'))}" ${d.style ? '' : 'disabled'} aria-label="${L('모양 이름', 'Name of the look')}"></label>`);
+  const body = () => `<nav class="side-tabs">${Object.entries(tabs).map(([id, [g, w]]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${w}</span></button>`).join('')}</nav><div class="sets">${looks()}${tabs[tab][2]().map(row).join('')}</div>`;
   const r = await dialog({
     id: 'drawing', icon: 'options', title: L('도면 설정', 'Drawing settings'), width: 760, body: `<div class="settings low" data-pane>${body()}</div>`,
     buttons: [['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('확인', 'OK'), true]],
     mount: (box) => {
-      box.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; $('[data-pane]', box).innerHTML = body(); } });
+      box.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; $('[data-pane]', box).innerHTML = body(); }
+        const b = e.target.closest('[data-look-add], [data-look-drop]');
+        if (!b) return;
+        if ('lookAdd' in b.dataset) { let i = 1; while (d.styles[L(`모양 ${i}`, `Look ${i}`)]) i++; const n = L(`모양 ${i}`, `Look ${i}`); d.styles[n] = structuredClone(d.dims); d.style = n; } else { delete d.styles[d.style]; d.style = ''; }
+        choose(); box.edited = true; $('[data-pane]', box).innerHTML = body();
+      });
       box.addEventListener('change', (e) => {
+        if ('look' in e.target.dataset) { d.style = e.target.value; choose(); $('[data-pane]', box).innerHTML = body(); return; }
+        if ('lookName' in e.target.dataset) {
+          const [old, n] = [d.style, e.target.value.trim()];
+          if (!n || n === old || d.styles[n] || n.toLowerCase() === 'standard') { if (n !== old) say(L('쓸 수 없는 이름입니다.', 'This name cannot be used.'), true); e.target.value = old; return; }
+          d.styles = Object.fromEntries(Object.entries(d.styles).map(([k, v]) => [k === old ? n : k, v]));
+          const r = d.renamed.find((x) => x[1] === old); if (r) r[1] = n; else d.renamed.push([old, n]);
+          d.style = n; choose(); $('[data-pane]', box).innerHTML = body(); return;
+        }
         const k = e.target.dataset.d;
         if (!k) return;
         const v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Number(e.target.value) : e.target.value;
@@ -129,7 +148,7 @@ export async function drawing(app, first = 'basic') {
       });
     },
   });
-  if (r === 'ok') app.do(() => ask('set_doc', { ...d, convert }));
+  if (r === 'ok') app.do(() => ask('set_doc', { ...d, dims: usual, convert }));
 }
 
 const SIGNS = ['⌀', '±', '°', '×', '²', '³', '½', '¼', '¾', '≈', '≤', '≥', '∠', '⊥', '∥', '□', '▽', 'μ', 'Ω', '←', '→', '↔'];
@@ -234,6 +253,32 @@ export async function chooseImage() {
   URL.revokeObjectURL(f.url);
   const data = await new Promise((yes) => { const r = new FileReader(); r.onload = () => yes(r.result); r.readAsDataURL(blob); });
   return { data, name: f.name, ratio: i.naturalHeight / i.naturalWidth };
+}
+/** The places of points as a text file. */
+export async function pointsOut(app) {
+  const some = app.state.selection.length;
+  const v = await form({ id: 'pointsout', icon: 'pointsout', title: L('점을 파일로 내보내기', 'Export points'), ok: L('내보내기', 'Export'), note: L('한 줄에 점 하나, 쉼표로 나눈 x,y입니다. ‘점 파일 가져오기’로 다시 읽을 수 있습니다.', 'One point a line: x,y with a comma between. Import points reads it again.'), fields: [
+    { k: 'what', label: L('범위', 'What'), type: 'select', value: some ? 'some' : 'all', options: [['all', L('보이는 것 모두', 'Everything shown')], ...(some ? [['some', L(`고른 ${some}개`, `The ${some} selected`)]] : [])] },
+    { k: 'nodes', label: L('선의 끝점·꼭짓점·중심도', 'Ends, nodes and centres too'), type: 'check', value: false },
+  ] });
+  if (!v) return;
+  let out;
+  try { out = ask('points_out', { selected: v.what === 'some', nodes: v.nodes }); } catch (e) { app.fail(e); return; }
+  await app.save(app.file('csv'), out, 'text/csv');
+}
+/** A part of the drawing as a file of its own. `layer`: this one is offered first. */
+export async function part(app, layer = '') {
+  const some = app.state.selection.length;
+  const v = await form({ id: 'part', icon: 'partfile', title: L('일부만 파일로 저장', 'Save a part as a file'), ok: L('저장', 'Save'), note: L('쓰인 레이어와 블록도 함께 담깁니다. 지금 도면은 그대로입니다.', 'Its layers and blocks go with it. This drawing stays as it is.'), fields: [
+    { k: 'what', label: L('범위', 'What'), type: 'select', value: layer ? `layer:${layer}` : some ? 'selected' : 'shown', options: [['shown', L('보이는 레이어', 'The layers that are shown')], ...(some ? [['selected', L(`고른 ${some}개`, `The ${some} selected`)]] : []), ...ask('layers').layers.map((l) => [`layer:${l.name}`, L(`레이어 ${l.name}`, `Layer ${l.name}`)])] },
+    { k: 'kind', label: L('형식', 'Format'), type: 'select', value: 'mdc', options: [['mdc', 'MyDraftCAD (.mdc)'], ['dxf', 'DXF'], ['dwg-2018', 'DWG'], ['svg', 'SVG']] },
+  ] });
+  if (!v) return;
+  const one = v.what.startsWith('layer:') ? v.what.slice(6) : null;
+  const ext = v.kind.slice(0, 3);
+  let data;
+  try { data = bytes('save_part', { what: one === null ? v.what : 'layers', layers: one === null ? [] : [one], kind: v.kind }); } catch (e) { app.fail(e); return; }
+  await app.save(app.file(ext, `${app.title()} - ${one ?? L('일부', 'part')}`), data, { mdc: 'application/json', dxf: 'application/dxf', dwg: 'application/acad', svg: 'image/svg+xml' }[ext]);
 }
 export async function points(app) {
   const f = await pickFile('.txt,.csv,.asc,.xyz,.dat');

@@ -9,7 +9,7 @@ use std::path::Path;
 const HELP: &str = "\
 MyDraftCAD on the command line
 
-  mdc convert IN OUT            between .mdc, .dxf and .dwg; from .pic; to .svg, .nc
+  mdc convert IN OUT            between .mdc, .dxf and .dwg; from .jww and .pic; to .svg, .nc
   mdc run COMMANDS [IN] OUT     draws what a command file says, on IN or an empty drawing
   mdc info IN                   layers, blocks, entities and the size of a drawing
   mdc tools                     every tool with its words and options

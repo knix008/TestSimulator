@@ -30,7 +30,7 @@ export async function toModel(app, how = null) {
   if (!v) return false;
   if (v.how !== 'sketch' && !(v.high > 0 && v.wall > 0 && v.angle > 0)) { say(L('0보다 큰 값이어야 합니다.', 'The values have to be greater than 0.'), true); return false; }
   const m = app.solid;
-  const name = app.file('', app.title()).replace(/\.$/, '');
+  const name = app.file('', app.title(app.state)).replace(/\.$/, '');
   if (!(await m.make(name))) return false;
   await m.engine.ask('put', { path: DXF, data: base64(data) });
   const sketch = L('윤곽', 'Outline');
@@ -77,6 +77,8 @@ export async function toDrawing(app, how = null) {
     ],
   });
   if (!v) return false;
+  // Asked for from a drawing: the model is worked on where it stands.
+  if (app.view !== 'model') app.show('model');
   if (m.sketch !== null && !(await m.act('sketch.finish', {}, true))) return false;
   const name = m.title();
   m.wait(L('도면을 그리는 중…', 'Drawing the views…'));

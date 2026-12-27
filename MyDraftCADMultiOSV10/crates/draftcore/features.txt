@@ -24,6 +24,7 @@ image|2d|그림 넣기|Pictures in drawings|done|pictures_need_data
 points|2d|점과 점 파일|Points, and files of points|done|units_convert_and_points_arrive
 dimension|2d|치수 열한 가지, 지시선|Eleven kinds of dimensions, leaders|done|dimensions_measure;text hatch and dimensions
 dimension.format|2d|치수 숫자 형식|Formats of dimensions|done|numbers_are_written_in_every_way
+dimension.looks|2d|이름 붙인 치수 모양|Looks of dimensions by name|done|dimensions_have_looks_by_name;dimensions get looks with names
 modify.move|2d|옮기기, 돌리기, 크기, 대칭, 배열|Moving, rotating, scaling, mirroring, arrays|done|changing;tools change what is selected
 modify.trim|2d|자르기·늘이기, 모깎기, 모따기|Trimming, extending, fillets, bevels|done|trimming_keeps_the_picked_side;corners_are_rounded_and_cut
 modify.offset|2d|오프셋|Offsets|done|offsets_keep_their_distance
@@ -33,15 +34,24 @@ modify.order|2d|앞뒤 순서|Order of drawing|done|order_pens_blocks_clipboard
 modify.grips|2d|손잡이로 고치기|Changing by grips|done|a grip changes the shape
 modify.properties|2d|속성 고치기|Changing properties|done|properties are read and written;every kind shows its properties with icons
 snap|2d|달라붙기와 방향 묶기|Snapping, held directions|done|snapping;the pointer snaps to centres ends and crossings
+snap.found|2d|두 점의 가운데, 두 선의 교점|Middle of two points, crossing of two lines|done|places_come_from_two_others;a place is found from two others
+frame|2d|사용자 좌표계|Coordinate systems of your own|done|own_coordinates_are_used_everywhere;a system of coordinates is made, used and left
 command.line|2d|명령줄, 좌표, 계산기, 변수|Command line, coordinates, calculator, names|done|the_command_line;formulas_are_worked_out;the command line remembers
 command.file|2d|명령 파일|Command files|done|a_command_file_becomes_a_drawing;a command file draws
 command.alias|2d|명령어 별칭 바꾸기|Own words for commands|done|own_words_start_tools;own words keys and tools
 select|2d|선택: 창, 닿는 것, 연결, 레이어|Selecting by windows, contact, connection, layer|done|selecting;a window takes what is inside or what it touches
+select.double|2d|겹친 것과 점 고르기|Selecting doubles and points|done|doubles_are_selected;the new entries of the menus work
 more.shapes|2d|이중선, 무한선, 홈, 구름, 도넛, 부채꼴, 포물선, 나선|Double lines, rays, slots, clouds, donuts, sectors, conics, spirals|done|construction_and_double_lines;closed_shapes;conics_and_spirals
 more.changes|2d|폴리라인 통째로 고치기, 끊기, 잇기, 경로 배열|Whole polylines, breaking, joining, along a path|done|polylines_as_a_whole;joining_breaking_and_cleaning;along_a_path_and_many_at_a_time
 more.symbols|2d|표, 품번, 공차, 거칠기, 용접, 단면 기호|Tables, balloons, tolerances, roughness, welds, sections|done|tables_texts_and_symbols;many_dimensions_at_once
 more.section|2d|단면 성질|Properties of a section|done|a_section_and_its_moments
+more.curves|2d|포물선 두 가지, 스플라인 점 더하기·빼기·잇기|Two more parabolas, points of splines added and deleted|done|parabolas_by_points_and_by_directrix;splines_change_point_by_point
+more.segments|2d|폴리라인 선분을 호로, 호를 선으로|Segments of polylines to arcs and back|done|segments_become_arcs_and_lines
+more.pieces|2d|계단선, 둘레 상자, 틈 내기, 호를 원으로|Steps, bounding boxes, gaps, arcs to circles|done|gaps_boxes_stairs_and_whole_circles
+more.copies|2d|제자리 복제, 점마다 붙여넣기, 영역 지우기|Copies beside and onto points, clearing an area|done|copies_go_beside_and_onto_points;an_area_takes_out_what_lies_in_it
+more.pen|2d|객체에서 펜 가져오기|The pen of an entity|done|a_pen_is_taken_from_an_entity
 measure|2d|거리, 각도, 길이, 넓이 재기|Measuring distances, angles, lengths, areas|done|writing_filling_measuring
+measure.inside|2d|점이 도형 안에 있는지|Whether a point is inside|done|a_point_is_inside_or_not
 layers|2d|레이어와 그 상태|Layers and their states|done|layers_are_kept_in_order;a layer is made used hidden and deleted
 blocks|2d|블록|Blocks|done|a_block_is_changed_in_its_own_tab;a block is made inserted edited and named
 parts|2d|부품 라이브러리|A library of parts|done|every part can be put into a drawing;a block becomes a part of mine
@@ -54,6 +64,9 @@ file.svg|files|SVG 내보내기|SVG out|done|svg_shows_everything
 file.picture|files|그림 파일로 내보내기|Pictures out|done|a drawing goes out and comes back
 file.dwg|files|DWG 읽기·쓰기|DWG in and out|done|every release of the exchange formats goes out and in
 file.pic|files|PIC 가져오기|Importing PIC|done|pictures_in_words_are_read
+file.jww|files|JWW 가져오기|Reading JWW|done|jww_drawings_are_read;broken_jww_files_are_refused;a JWW drawing opens and stays as it is
+file.part|files|일부만 파일로 저장|Saving a part as a file|done|a_part_of_a_drawing_becomes_a_file;a part and the points go to files
+file.points|files|점을 파일로 내보내기|Points to a file|done|points_leave_and_come_back;a part and the points go to files
 file.cam|files|가공 경로 내보내기|Tool paths for machines|done|paths for a machine are written
 file.fonts|files|획 글꼴 파일|Files of stroke fonts|done|letters_become_lines
 ui.toolbars|ui|도구 모음과 메뉴 꾸미기|Own toolbars and menus|done|own words keys and tools

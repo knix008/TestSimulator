@@ -21,11 +21,11 @@ fn frame(a: P, u: P, w: f64, h: f64) -> Shape {
     poly([a, a + u * w, a + u * w + u.left() * h, a + u.left() * h], true)
 }
 /// A conic from a to c that leaves and arrives towards b; w: 1 parabola, more hyperbola.
-fn conic(a: P, b: P, c: P, w: f64) -> Shape {
+pub(crate) fn conic(a: P, b: P, c: P, w: f64) -> Shape {
     Shape::Spline { degree: 2, points: vec![a, b, c], weights: if (w - 1.0).abs() < 1e-12 { vec![] } else { vec![1.0, w, 1.0] }, knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], closed: false }
 }
 /// The same way in the same place, whichever way round it was drawn.
-fn same(a: &Shape, b: &Shape) -> bool {
+pub(crate) fn same(a: &Shape, b: &Shape) -> bool {
     if a == b { return true }
     let (x, y) = (a.curves(), b.curves());
     let near = |p: P, q: P| p.dist(q) < 1e-6;
@@ -148,6 +148,36 @@ impl Work<'_> {
         self.each(|e| match &e.shape { Shape::Poly { nodes, closed } => f(nodes, *closed).filter(Shape::sound).map(|s| Self::with(e, s)), _ => None })
     }
 
+    /// Takes out what lies between two places of what was picked.
+    pub(crate) fn break_between(&self, p: P, to: P) -> R<Change> {
+        let e = self.e(0)?;
+        let s = &e.shape;
+        let c = s.curves();
+        let all = |t: f64| t.clamp(0.0, 1.0);
+        let [c] = &c[..] else {
+            // Of a polyline: cut twice, then leave out the middle part.
+            let near = |v: &[Shape], at: P| (0..v.len()).min_by(|a, b| v[*a].distance(self.doc, at).total_cmp(&v[*b].distance(self.doc, at))).unwrap_or(0);
+            let mut v = modify::divide(s, p).ok_or(NONE)?;
+            let i = near(&v, to);
+            let rest = v.remove(i);
+            let w = modify::divide(&rest, to).ok_or(NONE)?;
+            let gone = near(&w, p.mid(to)).min(w.len() - 1);
+            let keep: Vec<Shape> = w.into_iter().enumerate().filter(|x| x.0 != gone).map(|x| x.1).collect();
+            v.splice(i..i, keep);
+            return Ok(Self::replace(e, v));
+        };
+        let (a, b) = (all(c.nearest(p)), all(c.nearest(to)));
+        if (a - b).abs() < 1e-9 { return Err(NONE) }
+        if let (Curve::Arc(o, r, f, w), true) = (c, c.closed()) {
+            // A circle loses what lies counter-clockwise from the first place to the second.
+            let (x, y) = (f + w * a, f + w * b);
+            return Ok(Self::replace(e, vec![Shape::Arc { c: *o, r: *r, from: norm(y), sweep: norm(x - y) }]));
+        }
+        let (a, b) = (a.min(b), a.max(b));
+        let v = [(0.0, a), (b, 1.0)].into_iter().filter(|w| w.1 - w.0 > 1e-9).map(|w| from_curve(&c.sub(w.0, w.1))).collect();
+        Ok(Self::replace(e, v))
+    }
+
     pub(crate) fn more(&self, q: &[P]) -> R<Change> {
         let mm = self.mm();
         match self.tool.id {
@@ -188,7 +218,7 @@ impl Work<'_> {
                 self.draw(vec![poly([q[0], m - d * (h / 2.0), m - d * (h / 6.0) + d.left() * h, m + d * (h / 6.0) - d.left() * h, m + d * (h / 2.0), q[1]], false)])
             }
             // ───────────── rectangles and closed shapes
-            "rect_center" => { let d = Map::turn(O, -self.n("angle")).dir(q[1] - q[0]); if d.0.abs() < EPS || d.1.abs() < EPS { return Err(NONE) } self.draw(vec![rectangle(q[0] * 2.0 - q[1], q[1], self.n("angle"), &self.word("corner"), self.n("size"))]) }
+            "rect_center" => { let d = Map::turn(O, -self.turned()).dir(q[1] - q[0]); if d.0.abs() < EPS || d.1.abs() < EPS { return Err(NONE) } self.draw(vec![rectangle(q[0] * 2.0 - q[1], q[1], self.turned(), &self.word("corner"), self.n("size"))]) }
             "rect_3p" => { let u = (q[1] - q[0]).unit(); let h = (q[2] - q[0]).dot(u.left()); if u == O || h.abs() < EPS { return Err(NONE) } self.draw(vec![poly([q[0], q[1], q[1] + u.left() * h, q[0] + u.left() * h], true)]) }
             "slot" => {
                 let (u, r) = ((q[1] - q[0]).unit(), self.n("width") / 2.0);
@@ -443,12 +473,12 @@ impl Work<'_> {
                 at.dedup_by(|x, y| (on(x) - on(y)).abs() < 1e-6);
                 if at.len() < 2 { return Err(NONE) }
                 if at.len() > 500 { return Err(("너무 많습니다", "That is too many")) }
-                let dim = |a: P, b: P, at: P| Shape::Dim(Dim { measure: Measure::Linear { a, b, angle: if across { 0.0 } else { PI / 2.0 } }, at, text: String::new() });
+                let dim = |a: P, b: P, at: P| Shape::Dim(Dim { measure: Measure::Linear { a, b, angle: if across { 0.0 } else { PI / 2.0 } }, at, text: String::new(), style: self.doc.style.clone() });
                 let away = if across { P(0.0, if q[0].1 < b.middle().1 { -1.0 } else { 1.0 }) } else { P(if q[0].0 < b.middle().0 { -1.0 } else { 1.0 }, 0.0) };
                 let row = away * (8.0 * mm);
                 self.draw(match self.word("as").as_str() {
                     "stacked" => at[1..].iter().enumerate().map(|(i, p)| dim(at[0], *p, q[0] + row * i as f64)).collect(),
-                    "ordinate" => at.iter().map(|p| Shape::Dim(Dim { measure: Measure::Ordinate { o: at[0], a: *p, x: across }, at: if across { P(p.0, q[0].1) } else { P(q[0].0, p.1) }, text: String::new() })).collect(),
+                    "ordinate" => at.iter().map(|p| Shape::Dim(Dim { measure: Measure::Ordinate { o: at[0], a: *p, x: across }, at: if across { P(p.0, q[0].1) } else { P(q[0].0, p.1) }, text: String::new(), style: self.doc.style.clone() })).collect(),
                     _ => { let mut v: Vec<Shape> = at.windows(2).map(|w| dim(w[0], w[1], q[0])).collect(); if self.yes("whole") && at.len() > 2 { v.push(dim(at[0], at[at.len() - 1], q[0] + row)) } v }
                 })
             }
@@ -486,34 +516,7 @@ impl Work<'_> {
                 if from.len() > 20_000 { return Err(("너무 많습니다", "That is too many")) }
                 self.unite(&from, 1e-6, true)
             }
-            "break_points" => {
-                let e = self.e(0)?;
-                let s = &e.shape;
-                let c = s.curves();
-                let all = |t: f64| t.clamp(0.0, 1.0);
-                let [c] = &c[..] else {
-                    // Of a polyline: cut twice, then leave out the middle part.
-                    let near = |v: &[Shape], p: P| (0..v.len()).min_by(|a, b| v[*a].distance(self.doc, p).total_cmp(&v[*b].distance(self.doc, p))).unwrap_or(0);
-                    let mut v = modify::divide(s, q[1]).ok_or(NONE)?;
-                    let i = near(&v, q[2]);
-                    let rest = v.remove(i);
-                    let w = modify::divide(&rest, q[2]).ok_or(NONE)?;
-                    let gone = near(&w, q[1].mid(q[2])).min(w.len() - 1);
-                    let keep: Vec<Shape> = w.into_iter().enumerate().filter(|x| x.0 != gone).map(|x| x.1).collect();
-                    v.splice(i..i, keep);
-                    return Ok(Self::replace(e, v));
-                };
-                let (a, b) = (all(c.nearest(q[1])), all(c.nearest(q[2])));
-                if (a - b).abs() < 1e-9 { return Err(NONE) }
-                if let (Curve::Arc(o, r, f, w), true) = (c, c.closed()) {
-                    // A circle loses what lies counter-clockwise from the first place to the second.
-                    let (x, y) = (f + w * a, f + w * b);
-                    return Ok(Self::replace(e, vec![Shape::Arc { c: *o, r: *r, from: norm(y), sweep: norm(x - y) }]));
-                }
-                let (a, b) = (a.min(b), a.max(b));
-                let v = [(0.0, a), (b, 1.0)].into_iter().filter(|w| w.1 - w.0 > 1e-9).map(|w| from_curve(&c.sub(w.0, w.1))).collect();
-                Ok(Self::replace(e, v))
-            }
+            "break_points" => self.break_between(q[1], q[2]),
             "measure_out" => {
                 let c = self.c(0)?;
                 let (step, long) = (self.n("distance"), c.length());

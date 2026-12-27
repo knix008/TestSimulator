@@ -6,7 +6,7 @@ MyDraftCAD draws exact two-dimensional drawings and prints them to scale: machin
 
 ## What it does
 
-- **121 drawing tools** in ten groups: lines, circles, arcs, ellipses, splines, polylines, text, hatches, dimensions, blocks, and measuring.
+- **183 drawing tools** in ten groups: lines, circles, arcs, ellipses, splines, polylines, text, hatches, dimensions, blocks, and measuring.
 - **A command line** that knows coordinates, polar coordinates, formulas and names, and runs command files.
 - **Exact points:** ten ways to snap, held directions, a lockable relative zero.
 - **Changing:** trim, extend, fillet, bevel, stretch, arrays, offsets, grips, and a panel of properties with numbers.
@@ -19,7 +19,7 @@ MyDraftCAD draws exact two-dimensional drawings and prints them to scale: machin
 - **Assemblies:** joints, gears, cams, motion with a play bar, exploded views, the way of a point.
 - **Inspecting:** measures, mass, sections, collisions, curvature and stripes.
 - **3D files:** STEP, IGES, STL, OBJ, 3MF and GLB in and out; FCStd, 3DM, PLY and GLTF in; drawings of a model.
-- **Files:** its own `.mdc`, DXF (R12 to 2018) and DWG (R13 to 2018) in and out, SVG and pictures out, G-code for mills and lasers, points from text files, stroke fonts.
+- **Files:** its own `.mdc`, DXF (R12 to 2018) and DWG (R13 to 2018) in and out, JWW and PIC in, SVG and pictures out, G-code for mills and lasers, points from text files, stroke fonts.
 - **Your own** command words, keys and a set of favourite tools.
 - **45 examples:** 25 drawings and 20 3D models, ten of which move; 12 ready sheets; a start page with moving backgrounds.
 - **Tools on the left, properties on the right:** the settings of a tool and everything selected are changed in the same place.

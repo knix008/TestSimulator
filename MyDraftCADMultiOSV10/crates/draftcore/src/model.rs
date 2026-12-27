@@ -140,6 +140,9 @@ pub struct Dim {
     /// Empty: what is measured. `<>` stands for the measured value.
     #[serde(default)]
     pub text: String,
+    /// One of the drawing's named looks; empty: the usual one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub style: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -265,17 +268,27 @@ pub struct Doc {
     /// Shared with the steps of undo: only what changes is copied.
     pub entities: Vec<Rc<Entity>>,
     pub dims: DimStyle,
+    /// Other looks of dimensions by name, and the one new dimensions get; empty: `dims`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub styles: BTreeMap<String, DimStyle>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
     pub paper: Paper,
     pub grid: Grid,
     /// Points: dot, plus, cross, circle, square, tick; size in millimetres.
     pub point: String,
     pub point_size: f64,
     pub views: BTreeMap<String, [f64; 3]>,
+    /// The user's own systems of coordinates: origin and direction of x in radians; and the one in use.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub frames: BTreeMap<String, [f64; 3]>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub frame: String,
     pub next: u32,
 }
 impl Default for Doc {
     fn default() -> Self {
-        Doc { format: 1, unit: "mm".into(), layers: vec![Layer::new("0")], current: "0".into(), pen: Pen::default(), blocks: BTreeMap::new(), entities: vec![], dims: DimStyle::default(), paper: Paper::default(), grid: Grid::default(), point: "plus".into(), point_size: 2.0, views: BTreeMap::new(), next: 1 }
+        Doc { format: 1, unit: "mm".into(), layers: vec![Layer::new("0")], current: "0".into(), pen: Pen::default(), blocks: BTreeMap::new(), entities: vec![], dims: DimStyle::default(), styles: BTreeMap::new(), style: String::new(), paper: Paper::default(), grid: Grid::default(), point: "plus".into(), point_size: 2.0, views: BTreeMap::new(), frames: BTreeMap::new(), frame: String::new(), next: 1 }
     }
 }
 
@@ -308,6 +321,22 @@ impl Doc {
     pub fn free(&self, e: &Entity) -> bool {
         self.visible(e) && self.layer(&e.layer).is_none_or(|l| !l.locked)
     }
+    /// How a dimension looks.
+    pub fn look(&self, d: &Dim) -> &DimStyle {
+        self.styles.get(&d.style).unwrap_or(&self.dims)
+    }
+    /// The direction of x in the system of coordinates now in use.
+    pub fn turn(&self) -> f64 {
+        self.frames.get(&self.frame).map_or(0.0, |f| f[2])
+    }
+    /// From the coordinates in use to those of the drawing; None: they are the same.
+    pub fn frame_map(&self) -> Option<Map> {
+        self.frames.get(&self.frame).map(|f| Map::turn(P(0.0, 0.0), f[2]).then(&Map::shift(P(f[0], f[1]))))
+    }
+    /// A place of the drawing in the coordinates in use.
+    pub fn local(&self, p: P) -> P {
+        self.frames.get(&self.frame).map_or(p, |f| Map::turn(P(0.0, 0.0), -f[2]).dir(p - P(f[0], f[1])))
+    }
     /// Millimetres of one unit of the drawing.
     pub fn unit_mm(&self) -> f64 {
         UNITS.iter().find(|u| u.0 == self.unit).map_or(1.0, |u| u.1)
@@ -325,6 +354,9 @@ impl Doc {
         if self.layer(&self.current).is_none() {
             self.current = self.layers[0].name.clone();
         }
+        self.frames.retain(|_, f| f.iter().all(|v| v.is_finite()));
+        if !self.frames.contains_key(&self.frame) { self.frame.clear() }
+        if !self.styles.contains_key(&self.style) { self.style.clear() }
         // Drawings of earlier versions say "dashed", and looked as if their lines had no gaps.
         self.layers.iter_mut().filter(|l| l.line == "dashed").for_each(|l| l.line = "dash".into());
         let old = |e: &Rc<Entity>| e.pen.line.as_deref() == Some("dashed");
@@ -529,7 +561,7 @@ impl Shape {
     }
     fn strokes_in(&self, doc: &Doc, depth: usize) -> Vec<Curve> {
         match self {
-            Shape::Dim(d) => { let p = d.parts(&doc.dims, doc); let mut c = p.curves; if let Some(t) = p.text { c.extend(frame(&t.corners())) } c }
+            Shape::Dim(d) => { let p = d.parts(doc.look(d), doc); let mut c = p.curves; if let Some(t) = p.text { c.extend(frame(&t.corners())) } c }
             Shape::Text(t) => frame(&t.corners()),
             Shape::Hatch { loops, .. } => loops.iter().flatten().flat_map(Shape::curves).collect(),
             Shape::Image { p, u, v, .. } => frame(&[*p, *p + *u, *p + *u + *v, *p + *v]),
@@ -653,7 +685,7 @@ impl Shape {
                 t.width *= k;
                 Shape::Text(t)
             }
-            Shape::Dim(d) => Shape::Dim(Dim { measure: d.measure.moved(m), at: m.at(d.at), text: d.text.clone() }),
+            Shape::Dim(d) => Shape::Dim(Dim { measure: d.measure.moved(m), at: m.at(d.at), text: d.text.clone(), style: d.style.clone() }),
             Shape::Hatch { loops, pattern, scale, angle } => Shape::Hatch { loops: loops.iter().map(|l| l.iter().map(|s| s.moved(m)).collect()).collect(), pattern: pattern.clone(), scale: scale * k, angle: norm(turn(*angle)) },
             Shape::Insert { block, p, sx, sy, angle, cols, rows, dx, dy } => {
                 let (x, y) = (m.dir(P::polar(*sx, *angle)), m.dir(P::polar(*sy, *angle).left()));
@@ -1009,7 +1041,7 @@ mod tests {
     }
     #[test]
     fn dimensions_measure() {
-        let d = |measure| Dim { measure, at: P(5.0, 5.0), text: String::new() };
+        let d = |measure| Dim { measure, at: P(5.0, 5.0), text: String::new(), style: String::new() };
         let s = DimStyle::default();
         assert_eq!(d(Measure::Linear { a: P(0.0, 0.0), b: P(30.0, 40.0), angle: 0.0 }).label(&s), "30");
         assert_eq!(d(Measure::Aligned { a: P(0.0, 0.0), b: P(30.0, 40.0) }).label(&s), "50");

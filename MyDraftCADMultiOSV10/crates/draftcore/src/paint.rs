@@ -72,7 +72,7 @@ pub fn entity(doc: &Doc, e: &Entity, look: &Look, m: &Map, from: Option<&Style>,
             if let Some(t) = t { put(&solid, Mark::Text(t)) }
         }
         Shape::Dim(d) => {
-            let p = d.parts(&doc.dims, doc);
+            let p = d.parts(doc.look(d), doc);
             put(&solid, Mark::Stroke(p.curves.iter().map(|c| c.flat(look.tol)).collect()));
             if !p.filled.is_empty() { put(&solid, Mark::Fill(p.filled)) }
             if let Some(t) = p.text { put(&solid, Mark::Text(t)) }

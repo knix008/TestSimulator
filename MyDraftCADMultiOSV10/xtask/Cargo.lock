@@ -133,6 +133,7 @@ name = "draftcore"
 version = "1.0.0"
 dependencies = [
  "acadrust",
+ "encoding_rs",
  "serde",
  "serde_json",
 ]

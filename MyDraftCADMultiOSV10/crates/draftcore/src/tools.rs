@@ -31,6 +31,10 @@ pub struct Change {
     pub order: Option<(Vec<u32>, bool, Option<u32>)>,
     /// What was measured: name in both languages, value.
     pub told: Vec<(&'static str, &'static str, String)>,
+    /// The pen, and the layer, for what is drawn from now on.
+    pub pen: Option<(Pen, Option<String>)>,
+    /// A system of coordinates to make and to use.
+    pub frame: Option<(String, [f64; 3])>,
 }
 
 pub struct Work<'a> {
@@ -74,6 +78,10 @@ impl Work<'_> {
     }
     pub(crate) fn n(&self, k: &str) -> f64 {
         self.number_in(self.opts, k)
+    }
+    /// The angle that was set, seen from the x of the coordinates in use.
+    pub(crate) fn turned(&self) -> f64 {
+        self.n("angle") + self.doc.turn()
     }
     pub(crate) fn count(&self, k: &str) -> usize {
         self.n(k).round().clamp(1.0, 10_000.0) as usize
@@ -199,11 +207,11 @@ impl Work<'_> {
                 if self.yes("closed") && q.len() > 2 { v.push(line(q[q.len() - 1], q[0])) }
                 self.draw(v)
             }
-            "line_angle" => self.draw(vec![self.stroke(q[0], self.n("angle"))]),
-            "line_h" => self.draw(vec![self.stroke(q[0], 0.0)]),
-            "line_v" => self.draw(vec![self.stroke(q[0], PI / 2.0)]),
-            "rect" => { let b = Map::turn(q[0], -self.n("angle")).at(q[1]) - q[0]; if b.0.abs() < EPS || b.1.abs() < EPS { return Err(NONE) } self.draw(vec![rectangle(q[0], q[1], self.n("angle"), &self.word("corner"), self.n("size"))]) }
-            "rect_size" => { let d = P(self.n("width"), self.n("height")); let a = if self.yes("middle") { q[0] - Map::turn(P(0.0, 0.0), self.n("angle")).dir(d) * 0.5 } else { q[0] }; self.draw(vec![rectangle(a, Map::turn(a, self.n("angle")).at(a + d), self.n("angle"), "sharp", 0.0)]) }
+            "line_angle" => self.draw(vec![self.stroke(q[0], self.turned())]),
+            "line_h" => self.draw(vec![self.stroke(q[0], self.doc.turn())]),
+            "line_v" => self.draw(vec![self.stroke(q[0], self.doc.turn() + PI / 2.0)]),
+            "rect" => { let b = Map::turn(q[0], -self.turned()).at(q[1]) - q[0]; if b.0.abs() < EPS || b.1.abs() < EPS { return Err(NONE) } self.draw(vec![rectangle(q[0], q[1], self.turned(), &self.word("corner"), self.n("size"))]) }
+            "rect_size" => { let d = P(self.n("width"), self.n("height")); let a = if self.yes("middle") { q[0] - Map::turn(P(0.0, 0.0), self.turned()).dir(d) * 0.5 } else { q[0] }; self.draw(vec![rectangle(a, Map::turn(a, self.turned()).at(a + d), self.turned(), "sharp", 0.0)]) }
             "parallel_point" | "parallel" => {
                 let e = self.e(0)?;
                 let s = if self.tool.id == "parallel" && matches!(e.shape, Shape::Poly { .. }) { from_curve(&self.c(0)?) } else { e.shape.clone() };
@@ -321,7 +329,7 @@ impl Work<'_> {
                 let text = self.word("text").replace("\\n", "\n");
                 if text.trim().is_empty() { return Err(("글을 적으세요", "Write a text first")) }
                 let mut t = Text::new(q[0], &text, self.n("height"));
-                t.angle = self.n("angle");
+                t.angle = norm(self.turned());
                 t.along = match self.word("along").as_str() { "center" => Along::Center, "right" => Along::Right, _ => Along::Left };
                 t.up = match self.word("up").as_str() { "bottom" => Up::Bottom, "middle" => Up::Middle, "top" => Up::Top, _ => Up::Base };
                 t.font = self.word("font");
@@ -335,10 +343,10 @@ impl Work<'_> {
                 } else { self.boundary()? };
                 self.draw(vec![Shape::Hatch { loops, pattern: self.word("pattern"), scale: self.n("scale").max(1e-6), angle: self.n("angle") }])
             }
-            "image" => { let data = self.word("data"); if data.is_empty() { return Err(("그림을 먼저 고르세요", "Choose a picture first")) } let w = self.n("width"); let u = P::polar(w, self.n("angle")); let k = self.opts.get("ratio").and_then(Value::as_f64).filter(|k| *k > 0.0).unwrap_or(1.0); self.draw(vec![Shape::Image { p: q[0], u, v: u.left() * k, data, name: self.word("name") }]) }
+            "image" => { let data = self.word("data"); if data.is_empty() { return Err(("그림을 먼저 고르세요", "Choose a picture first")) } let w = self.n("width"); let u = P::polar(w, self.turned()); let k = self.opts.get("ratio").and_then(Value::as_f64).filter(|k| *k > 0.0).unwrap_or(1.0); self.draw(vec![Shape::Image { p: q[0], u, v: u.left() * k, data, name: self.word("name") }]) }
             "solid" => { if q.len() < 3 { return self.draw(vec![line(q[0], q[1])]) } self.draw(vec![Shape::Solid { points: q }]) }
             // ───────────── dimensions
-            id @ ("dim_aligned" | "dim_linear" | "dim_h" | "dim_v") => { let (a, b) = (q[0], q[1]); if a.dist(b) < EPS { return Err(NONE) } self.measure(match id { "dim_aligned" => Measure::Aligned { a, b }, "dim_linear" => Measure::Linear { a, b, angle: self.n("angle") }, "dim_h" => Measure::Linear { a, b, angle: 0.0 }, _ => Measure::Linear { a, b, angle: PI / 2.0 } }, q[2]) }
+            id @ ("dim_aligned" | "dim_linear" | "dim_h" | "dim_v") => { let (a, b) = (q[0], q[1]); if a.dist(b) < EPS { return Err(NONE) } self.measure(match id { "dim_aligned" => Measure::Aligned { a, b }, "dim_linear" => Measure::Linear { a, b, angle: self.turned() }, "dim_h" => Measure::Linear { a, b, angle: self.doc.turn() }, _ => Measure::Linear { a, b, angle: self.doc.turn() + PI / 2.0 } }, q[2]) }
             "dim_radius" => { let (c, r, ..) = self.round(0)?; self.measure(Measure::Radial { c, on: c + (q[1] - c).unit() * r }, q[1]) }
             "dim_diameter" => { let (c, r, ..) = self.round(0)?; let d = (q[1] - c).unit() * r; self.measure(Measure::Diametric { a: c - d, b: c + d }, q[1]) }
             "dim_arc" => { let (c, r, from, sweep) = self.round(0)?; self.measure(Measure::ArcLength { c, r, from, sweep }, q[1]) }
@@ -355,7 +363,7 @@ impl Work<'_> {
                 let pick = |d: P| if d.cross(u).abs() < 1e-9 { far(a, d) } else { far(b, d) };
                 self.measure(Measure::Angular { c, a: pick(arms[i].1), b: pick(arms[(i + 1) % 4].1) }, q[2])
             }
-            "dim_ordinate" => { let d = q[1] - q[0]; self.measure(Measure::Ordinate { o: P(self.n("ox"), self.n("oy")), a: q[0], x: d.1.abs() > d.0.abs() }, q[1]) }
+            "dim_ordinate" => { let d = q[1] - q[0]; self.measure(Measure::Ordinate { o: { if self.doc.turn().sin().abs() > 1e-9 || self.doc.turn().cos() < 0.0 { return Err(("돌아간 좌표계에서는 좌표 치수를 넣을 수 없습니다", "An ordinate dimension needs coordinates that are not turned")) } let o = P(self.n("ox"), self.n("oy")); self.doc.frame_map().map_or(o, |m| m.at(o)) }, a: q[0], x: d.1.abs() > d.0.abs() }, q[1]) }
             id @ ("dim_baseline" | "dim_continue") => {
                 let e = self.e(0)?;
                 let Shape::Dim(d) = &e.shape else { return Err(NONE) };
@@ -368,7 +376,7 @@ impl Work<'_> {
                 for (i, p) in q[1..].iter().enumerate() {
                     let (s, at) = if id == "dim_baseline" { (from, d.at + up * (self.n("distance") * (i + 1) as f64)) } else { (last, d.at) };
                     last = *p;
-                    add.push(Self::like(e, Shape::Dim(Dim { measure: Measure::Linear { a: s, b: *p, angle }, at, text: String::new() })));
+                    add.push(Self::like(e, Shape::Dim(Dim { measure: Measure::Linear { a: s, b: *p, angle }, at, text: String::new(), style: d.style.clone() })));
                 }
                 Ok(Change { add, ..Change::default() })
             }
@@ -384,7 +392,7 @@ impl Work<'_> {
             "array" => {
                 let from = self.chosen();
                 if from.is_empty() { return Err(EMPTY) }
-                let (c, r, turn) = (self.count("cols"), self.count("rows"), Map::turn(P(0.0, 0.0), self.n("angle")));
+                let (c, r, turn) = (self.count("cols"), self.count("rows"), Map::turn(P(0.0, 0.0), self.turned()));
                 if c * r * from.len() > 200_000 { return Err(("너무 많습니다", "That is too many")) }
                 let add = (0..r).flat_map(|j| (0..c).map(move |i| (i, j))).skip(1).flat_map(|(i, j)| { let m = Map::shift(turn.dir(P(self.n("dx") * i as f64, self.n("dy") * j as f64))); from.iter().map(move |e| Self::like(e, e.shape.moved(&m))) }).collect();
                 Ok(Change { add, ..Change::default() })
@@ -443,7 +451,7 @@ impl Work<'_> {
                 if self.yes("keep") { c.remove = from.iter().map(|e| e.id).collect(); c.add.push(self.new(Shape::Insert { block: name, p: q[0], sx: 1.0, sy: 1.0, angle: 0.0, cols: 1, rows: 1, dx: 0.0, dy: 0.0 })) }
                 Ok(c)
             }
-            "insert" => { let block = self.word("block"); if !self.doc.blocks.contains_key(&block) { return Err(("블록을 먼저 고르세요", "Choose a block first")) } self.draw(vec![Shape::Insert { block, p: q[0], sx: self.n("x"), sy: self.n("y"), angle: self.n("angle"), cols: self.count("cols").min(1000) as u32, rows: self.count("rows").min(1000) as u32, dx: self.n("dx"), dy: self.n("dy") }]) }
+            "insert" => { let block = self.word("block"); if !self.doc.blocks.contains_key(&block) { return Err(("블록을 먼저 고르세요", "Choose a block first")) } self.draw(vec![Shape::Insert { block, p: q[0], sx: self.n("x"), sy: self.n("y"), angle: self.turned(), cols: self.count("cols").min(1000) as u32, rows: self.count("rows").min(1000) as u32, dx: self.n("dx"), dy: self.n("dy") }]) }
             id @ ("clip_copy" | "clip_cut") => {
                 let from = self.chosen();
                 if from.is_empty() { return Err(EMPTY) }
@@ -452,8 +460,8 @@ impl Work<'_> {
             }
             "paste" => { if self.clip.is_empty() { return Err(("붙여넣을 것이 없습니다", "There is nothing to paste")) } let k = self.n("scale"); let m = Map::scale(P(0.0, 0.0), k, k).then(&Map::turn(P(0.0, 0.0), self.n("angle"))).then(&Map::shift(q[0])); Ok(Change { add: self.clip.iter().map(|e| Self::like(e, e.shape.moved(&m))).filter(|e| e.shape.sound()).collect(), ..Change::default() }) }
             // ───────────── measuring
-            "info_point" => told(vec![("X", "X", self.say(q[0].0)), ("Y", "Y", self.say(q[0].1)), ("원점 거리", "From the origin", self.say(q[0].len())), ("각도", "Angle", self.degrees(norm(q[0].angle())))]),
-            "info_distance" => { let d = q[1] - q[0]; told(vec![("거리", "Distance", self.say(d.len())), ("가로", "In X", self.say(d.0)), ("세로", "In Y", self.say(d.1)), ("각도", "Angle", self.degrees(norm(d.angle())))]) }
+            "info_point" => { let p = self.doc.local(q[0]); told(vec![("X", "X", self.say(p.0)), ("Y", "Y", self.say(p.1)), ("원점 거리", "From the origin", self.say(p.len())), ("각도", "Angle", self.degrees(norm(p.angle())))]) }
+            "info_distance" => { let d = Map::turn(P(0.0, 0.0), -self.doc.turn()).dir(q[1] - q[0]); told(vec![("거리", "Distance", self.say(d.len())), ("가로", "In X", self.say(d.0)), ("세로", "In Y", self.say(d.1)), ("각도", "Angle", self.degrees(norm(d.angle())))]) }
             "info_to" => { let c = self.e(0)?.shape.curves(); told(vec![("거리", "Distance", self.say(c.iter().map(|c| c.distance(q[1])).fold(f64::INFINITY, f64::min)))]) }
             "info_angle" => { let (a, b) = (self.straight(0)?, self.straight(1)?); let w = (a.1 - a.0).cross(b.1 - b.0).atan2((a.1 - a.0).dot(b.1 - b.0)).abs(); told(vec![("각도", "Angle", self.degrees(w.min(PI - w))), ("나머지 각도", "Other angle", self.degrees(w.max(PI - w)))]) }
             "info_angle3" => { let w = norm((q[2] - q[0]).angle() - (q[1] - q[0]).angle()); told(vec![("각도", "Angle", self.degrees(w)), ("반대쪽", "The other way", self.degrees(TAU - w))]) }
@@ -461,14 +469,14 @@ impl Work<'_> {
             "info_area" => { let c: Vec<Curve> = (0..q.len()).map(|i| Curve::Line(q[i], q[(i + 1) % q.len()])).collect(); told(self.area(&c)) }
             "info_area_sel" => { let c: Vec<Curve> = self.boundary()?.into_iter().flatten().flat_map(|s| s.curves()).collect(); let mut sum = (0.0, 0.0); for l in self.boundary()? { let k: Vec<Curve> = l.iter().flat_map(Shape::curves).collect(); sum.0 += k.iter().map(Curve::swept).sum::<f64>().abs(); } sum.1 = c.iter().map(Curve::length).sum(); told(vec![("넓이", "Area", self.say(sum.0)), ("둘레", "Circumference", self.say(sum.1))]) }
             "info_list" => { let v = self.chosen(); if v.is_empty() { return Err(EMPTY) } let mut out = vec![]; for e in v.iter().take(50) { let b = e.shape.bounds(self.doc); out.push(("객체", "Entity", format!("#{} {} · {}", e.id, e.shape.name(), e.layer))); let l: f64 = e.shape.curves().iter().map(Curve::length).sum(); if l > 0.0 { out.push(("길이", "Length", self.say(l))) } for (i, g) in e.shape.grips().iter().take(12).enumerate() { let _ = i; out.push(("점", "Point", format!("{}, {}", self.say(g.0), self.say(g.1)))) } out.push(("범위", "Extent", format!("{} × {}", self.say(b.size().0), self.say(b.size().1)))) } told(out) }
-            _ => self.more(&q),
+            _ => self.extra(&q).unwrap_or_else(|| self.more(&q)),
         }
     }
     fn area(&self, c: &[Curve]) -> Vec<(&'static str, &'static str, String)> {
         vec![("넓이", "Area", self.say(c.iter().map(Curve::swept).sum::<f64>().abs())), ("둘레", "Circumference", self.say(c.iter().map(Curve::length).sum()))]
     }
     fn measure(&self, measure: Measure, at: P) -> R<Change> {
-        self.draw(vec![Shape::Dim(Dim { measure, at, text: self.word("label") })])
+        self.draw(vec![Shape::Dim(Dim { measure, at, text: self.word("label"), style: self.doc.style.clone() })])
     }
     pub(crate) fn each(&self, f: impl Fn(&Entity) -> Option<Entity>) -> R<Change> {
         let from = self.chosen();

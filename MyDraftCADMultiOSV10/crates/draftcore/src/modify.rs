@@ -263,7 +263,7 @@ pub fn explode(e: &Entity, doc: &Doc) -> Vec<Entity> {
             if n.layer.is_empty() || n.layer == "0" { n.layer.clone_from(&e.layer) }
             n
         }).collect::<Vec<_>>()).collect()),
-        Shape::Dim(d) => { let p = d.parts(&doc.dims, doc); p.curves.iter().map(|c| part(from_curve(c))).chain(p.filled.into_iter().map(|f| part(Shape::Solid { points: f }))).chain(p.text.map(|t| part(Shape::Text(t)))).collect() }
+        Shape::Dim(d) => { let p = d.parts(doc.look(d), doc); p.curves.iter().map(|c| part(from_curve(c))).chain(p.filled.into_iter().map(|f| part(Shape::Solid { points: f }))).chain(p.text.map(|t| part(Shape::Text(t)))).collect() }
         Shape::Hatch { loops, pattern, scale, angle } => {
             let lines = if pattern == "solid" { None } else { crate::hatch::fill(&e.shape.flat_loops(0.01), pattern, *scale / doc.unit_mm(), *angle) };
             lines.map_or_else(|| loops.iter().flatten().map(|s| part(s.clone())).collect(), |l| l.into_iter().map(|(a, b)| part(if a.dist(b) < EPS { Shape::Point { p: a } } else { line(a, b) })).collect())

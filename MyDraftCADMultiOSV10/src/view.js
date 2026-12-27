@@ -132,35 +132,44 @@ export class View {
     this.scrollBars.show();
     this.scaleBar.show();
   }
+  /** The coordinates in use: origin and turn of the user's own system. */
+  get frame() { return this.scene?.frame ?? [0, 0, 0]; }
+  /** A place of the drawing in the coordinates in use, and back. */
+  toLocal([x, y]) { const [a, b, t] = this.frame; const [c, s] = [Math.cos(t), Math.sin(t)]; return [(x - a) * c + (y - b) * s, (y - b) * c - (x - a) * s]; }
+  toWorld([x, y]) { const [a, b, t] = this.frame; const [c, s] = [Math.cos(t), Math.sin(t)]; return [a + x * c - y * s, b + x * s + y * c]; }
   grid(g) {
     const { x: gx, y: gy, isometric } = this.scene.grid;
     let by = 1;
     while (Math.min(gx, gy) * by * this.at.k < 9) by *= by % 5 && !(by % 2) ? 5 : 2;
-    const [x0, y1] = this.toDrawing([0, 0]);
-    const [x1, y0] = this.toDrawing([this.w, this.h]);
+    const turned = this.frame[2] !== 0;
+    const corners = [[0, 0], [this.w, 0], [this.w, this.h], [0, this.h]].map((p) => this.toLocal(this.toDrawing(p)));
+    const [x0, x1, y0, y1] = [0, 1].flatMap((i) => [Math.min(...corners.map((p) => p[i])), Math.max(...corners.map((p) => p[i]))]);
+    const S = (p) => this.toScreen(this.toWorld(p));
+    // Lines along the axes are sharp when they lie on whole pixels.
+    const upright = (x) => { if (turned) { g.moveTo(...S([x, y0])); g.lineTo(...S([x, y1])); } else { const a = Math.round(S([x, 0])[0]) + 0.5; g.moveTo(a, 0); g.lineTo(a, this.h); } };
+    const level = (y) => { if (turned) { g.moveTo(...S([x0, y])); g.lineTo(...S([x1, y])); } else { const b = Math.round(S([0, y])[1]) + 0.5; g.moveTo(0, b); g.lineTo(this.w, b); } };
     const lines = (step, color, width) => {
       g.beginPath();
       if (isometric) {
         const t = Math.tan(Math.PI / 6);
         const dx = (gy * step * Math.sqrt(3)) / 2;
-        for (let i = Math.ceil(x0 / dx); i * dx <= x1; i++) { const a = Math.round(this.toScreen([i * dx, 0])[0]) + 0.5; g.moveTo(a, 0); g.lineTo(a, this.h); }
+        for (let i = Math.ceil(x0 / dx); i * dx <= x1; i++) upright(i * dx);
         for (const s of [t, -t]) {
           const b = [y0 - s * x0, y0 - s * x1, y1 - s * x0, y1 - s * x1];
-          for (let i = Math.ceil(Math.min(...b) / (gy * step)); i * gy * step <= Math.max(...b); i++) { g.moveTo(...this.toScreen([x0, i * gy * step + s * x0])); g.lineTo(...this.toScreen([x1, i * gy * step + s * x1])); }
+          for (let i = Math.ceil(Math.min(...b) / (gy * step)); i * gy * step <= Math.max(...b); i++) { g.moveTo(...S([x0, i * gy * step + s * x0])); g.lineTo(...S([x1, i * gy * step + s * x1])); }
         }
       } else {
-        for (let i = Math.ceil(x0 / (gx * step)); i * gx * step <= x1; i++) { const a = Math.round(this.toScreen([i * gx * step, 0])[0]) + 0.5; g.moveTo(a, 0); g.lineTo(a, this.h); }
-        for (let i = Math.ceil(y0 / (gy * step)); i * gy * step <= y1; i++) { const b = Math.round(this.toScreen([0, i * gy * step])[1]) + 0.5; g.moveTo(0, b); g.lineTo(this.w, b); }
+        for (let i = Math.ceil(x0 / (gx * step)); i * gx * step <= x1; i++) upright(i * gx * step);
+        for (let i = Math.ceil(y0 / (gy * step)); i * gy * step <= y1; i++) level(i * gy * step);
       }
       g.strokeStyle = color; g.lineWidth = width; g.stroke();
     };
     lines(by, this.c.gridAlt, 1);
     lines(by * 5, this.c.border, 1);
     // The axes through the origin
-    const [a, b] = this.toScreen([0, 0]);
     g.lineWidth = 1;
-    g.strokeStyle = 'rgb(214 64 64 / .55)'; g.beginPath(); g.moveTo(0, Math.round(b) + 0.5); g.lineTo(this.w, Math.round(b) + 0.5); g.stroke();
-    g.strokeStyle = 'rgb(46 150 84 / .55)'; g.beginPath(); g.moveTo(Math.round(a) + 0.5, 0); g.lineTo(Math.round(a) + 0.5, this.h); g.stroke();
+    g.strokeStyle = 'rgb(214 64 64 / .55)'; g.beginPath(); level(0); g.stroke();
+    g.strokeStyle = 'rgb(46 150 84 / .55)'; g.beginPath(); upright(0); g.stroke();
   }
   /** The corners of all sheets together. */
   sheets() { const p = this.scene.paper; const k = this.perMm; return [p.origin, [p.origin[0] + p.width * k * p.across, p.origin[1] + p.height * k * p.down]]; }
@@ -288,13 +297,16 @@ export class View {
     const step = ten * [1, 2, 5, 10].find((f) => f * ten >= least);
     const word = (v) => { const s = +v.toPrecision(10); return Math.abs(s) >= 1e7 ? s.toExponential(2) : String(s); };
     g.font = `10px ${FONT}`; g.textAlign = 'left'; g.fillStyle = c.muted; g.strokeStyle = c.muted;
-    const [x0, y1] = this.toDrawing([RULE, RULE]);
-    const [x1, y0] = this.toDrawing([w, h]);
+    // They count from the origin in use; along turned axes they could not: then from that of the drawing.
+    const [ox, oy, turn] = this.frame;
+    const from = turn ? [0, 0] : [ox, oy];
+    const [x0, y1] = this.toDrawing([RULE, RULE]).map((v, i) => v - from[i]);
+    const [x1, y0] = this.toDrawing([w, h]).map((v, i) => v - from[i]);
     g.save(); g.beginPath(); g.rect(RULE, 0, w, RULE); g.clip(); g.beginPath();
-    for (let i = Math.floor(x0 / step) * 10; i * step / 10 <= x1; i++) { const a = Math.round(this.toScreen([(i * step) / 10, 0])[0]) + 0.5; const big = i % 10 === 0; g.moveTo(a, RULE); g.lineTo(a, big ? 3 : i % 5 ? RULE - 4 : RULE - 8); if (big) g.fillText(word((i * step) / 10), a + 3, 10); }
+    for (let i = Math.floor(x0 / step) * 10; i * step / 10 <= x1; i++) { const a = Math.round(this.toScreen([(i * step) / 10 + from[0], 0])[0]) + 0.5; const big = i % 10 === 0; g.moveTo(a, RULE); g.lineTo(a, big ? 3 : i % 5 ? RULE - 4 : RULE - 8); if (big) g.fillText(word((i * step) / 10), a + 3, 10); }
     g.stroke(); g.restore();
     g.save(); g.beginPath(); g.rect(0, RULE, RULE, h); g.clip(); g.beginPath();
-    for (let i = Math.floor(y0 / step) * 10; i * step / 10 <= y1; i++) { const b = Math.round(this.toScreen([0, (i * step) / 10])[1]) + 0.5; const big = i % 10 === 0; g.moveTo(RULE, b); g.lineTo(big ? 3 : i % 5 ? RULE - 4 : RULE - 8, b); if (big) { g.save(); g.translate(10, b - 3); g.rotate(-Math.PI / 2); g.fillText(word((i * step) / 10), 0, 0); g.restore(); } }
+    for (let i = Math.floor(y0 / step) * 10; i * step / 10 <= y1; i++) { const b = Math.round(this.toScreen([0, (i * step) / 10 + from[1]])[1]) + 0.5; const big = i % 10 === 0; g.moveTo(RULE, b); g.lineTo(big ? 3 : i % 5 ? RULE - 4 : RULE - 8, b); if (big) { g.save(); g.translate(10, b - 3); g.rotate(-Math.PI / 2); g.fillText(word((i * step) / 10), 0, 0); g.restore(); } }
     g.stroke(); g.restore();
     g.fillStyle = c.panel; g.fillRect(0, 0, RULE, RULE);
   }

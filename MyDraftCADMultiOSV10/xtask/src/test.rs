@@ -65,7 +65,10 @@ fn pages(shots: bool, which: &str) -> Result<Vec<Line>> {
 fn page(shots: bool, file: &str, common: &str, url: &str) -> Result<Vec<Line>> {
     let (_browser, mut p) = cdp::Browser::launch(1440, 900)?;
     p.goto_app(url)?;
-    let code = std::fs::read_to_string(util::root().join(format!("test/pages/{file}.js")))?;
+    let mut code = std::fs::read_to_string(util::root().join(format!("test/pages/{file}.js")))?;
+    if code.contains("SAMPLE_JWW") {
+        code = code.replace("SAMPLE_JWW", &draftcore::api::base64(&std::fs::read(util::root().join("crates/draftcore/tests/data/jww/plan.jww"))?));
+    }
     p.eval(&format!("{common}\n{code}\nwindow.__checks = checks;"))?;
     let names: Vec<String> = p.eval("return Object.keys(window.__checks);")?.as_array().ok_or_else(|| anyhow!("no checks"))?.iter().filter_map(|v| v.as_str().map(String::from)).collect();
     let folder = util::root().join("test-results");

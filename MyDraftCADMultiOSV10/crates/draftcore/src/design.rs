@@ -57,6 +57,8 @@ impl Session {
     pub fn design(&mut self, lines: &[String]) -> Result<Value, (usize, Fail)> {
         self.stop();
         let before = self.keep();
+        // A design is written in the coordinates of the drawing.
+        self.doc.frame.clear();
         let first = self.doc.next;
         for (i, l) in lines.iter().enumerate() {
             if let Err(e) = self.design_line(l.trim(), first) { self.bring_back(before, false); return Err((i + 1, e)) }
@@ -95,7 +97,7 @@ impl Session {
                 for (k, v) in set { match k.as_str() { "scale" => scale = Some(above_zero(&v)?), _ => return unknown() } }
                 self.change(|d| {
                     if let Some((n, w, h)) = size { d.paper.name = n.into(); d.paper.width = w; d.paper.height = h }
-                    if let Some(s) = scale { d.paper.scale = s; d.dims.scale = s }
+                    if let Some(s) = scale { d.paper.scale = s; d.dims.scale = s; d.styles.values_mut().for_each(|d| d.scale = s) }
                 });
             }
             "select" => {

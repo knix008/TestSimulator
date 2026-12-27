@@ -235,14 +235,14 @@ impl Reader {
                 let measure = match r.i(70) & 7 {
                     0 => Measure::Linear { a, b, angle: r.n(50, 0.0).to_radians() },
                     1 => Measure::Aligned { a, b },
-                    2 => { let (c, d) = (cross(a, b, r.p(15), at)?, r.p(16)); let far = |p: P, q: P, c: P| if p.dist(c) > q.dist(c) { p } else { q }; let (x, y) = (far(a, b, c), far(r.p(15), at, c)); let swap = norm((d - c).angle() - (x - c).angle()) > norm((y - c).angle() - (x - c).angle()); return Some(Shape::Dim(Dim { measure: if swap { Measure::Angular { c, a: y, b: x } } else { Measure::Angular { c, a: x, b: y } }, at: d, text: own_text(r) })) }
+                    2 => { let (c, d) = (cross(a, b, r.p(15), at)?, r.p(16)); let far = |p: P, q: P, c: P| if p.dist(c) > q.dist(c) { p } else { q }; let (x, y) = (far(a, b, c), far(r.p(15), at, c)); let swap = norm((d - c).angle() - (x - c).angle()) > norm((y - c).angle() - (x - c).angle()); return Some(Shape::Dim(Dim { measure: if swap { Measure::Angular { c, a: y, b: x } } else { Measure::Angular { c, a: x, b: y } }, at: d, text: own_text(r), style: r.s(3).unwrap_or("").into() })) }
                     3 => Measure::Diametric { a: at, b: r.p(15) },
                     4 => Measure::Radial { c: at, on: r.p(15) },
                     5 => { let c = r.p(15); Measure::Angular { c, a, b } }
                     _ => Measure::Ordinate { o: at, a, x: r.i(70) & 64 != 0 },
                 };
                 let place = match r.i(70) & 7 { 3 | 4 => r.p(11), 6 => b, _ => at };
-                Shape::Dim(Dim { measure, at: place, text: own_text(r) })
+                Shape::Dim(Dim { measure, at: place, text: own_text(r), style: r.s(3).unwrap_or("").into() })
             }
             "HATCH" => hatch(r)?,
             _ => return None,
@@ -353,8 +353,18 @@ pub fn read(data: &[u8]) -> Result<Read, String> {
     for (n, slot) in [("$DIMTXT", &mut d.text), ("$DIMASZ", &mut d.arrow), ("$DIMEXO", &mut d.gap), ("$DIMEXE", &mut d.past), ("$DIMGAP", &mut d.text_gap), ("$DIMSCALE", &mut d.scale), ("$DIMLFAC", &mut d.factor)] { if let Some(v) = num(n).filter(|v| *v > 0.0) { *slot = v } }
     if let Some(v) = num("$DIMDEC") { d.decimals = v.clamp(0.0, 8.0) as usize }
     if let Some(c) = var("$CLAYER") { doc.current = c }
+    if let Some(s) = var("$DIMSTYLE") { doc.style = s }
 
     let tables = records(&sections.remove("TABLES").unwrap_or_default());
+    for r in &tables {
+        let Some(name) = r.s(2).filter(|n| r.kind == "DIMSTYLE" && !n.eq_ignore_ascii_case("Standard")) else { continue };
+        let mut s = doc.dims.clone();
+        for (c, slot) in [(40, &mut s.scale), (41, &mut s.arrow), (42, &mut s.gap), (44, &mut s.past), (140, &mut s.text), (144, &mut s.factor), (147, &mut s.text_gap)] { if let Some(v) = r.f(c).filter(|v| *v > 0.0 && v.is_finite()) { *slot = v } }
+        if let Some(v) = r.f(271) { s.decimals = v.clamp(0.0, 8.0) as usize }
+        if let Some(v) = r.f(73) { s.level_text = v != 0.0 }
+        if let Some(v) = r.f(78) { s.trim_zeros = v as i64 & 8 != 0 }
+        doc.styles.insert(name.into(), s);
+    }
     let mut reader = Reader { lines: HashMap::new(), images: HashMap::new() };
     for r in &tables {
         if r.kind != "LTYPE" { continue }
@@ -475,6 +485,7 @@ pub fn write(doc: &Doc, file: &dyn Fn(&str, &str) -> String) -> Vec<u8> {
     let d = &doc.dims;
     for (n, v) in [("$DIMSCALE", d.scale), ("$DIMASZ", d.arrow), ("$DIMEXO", d.gap), ("$DIMEXE", d.past), ("$DIMTXT", d.text), ("$DIMGAP", d.text_gap), ("$DIMLFAC", d.factor)] { o.s(9, n); o.f(40, v) }
     o.s(9, "$DIMDEC"); o.i(70, d.decimals as i64);
+    o.s(9, "$DIMSTYLE"); o.s(2, &if doc.style.is_empty() { "Standard".into() } else { clean(&doc.style) });
     o.s(0, "ENDSEC");
     for (c, v) in [(0, "SECTION"), (2, "CLASSES"), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES")] { o.s(c, v) }
 
@@ -522,12 +533,14 @@ pub fn write(doc: &Doc, file: &dyn Fn(&str, &str) -> String) -> Vec<u8> {
     let t = table(&mut o, "APPID", 2);
     for n in ["ACAD", "MYDRAFTCAD"] { o.begin("APPID", &t); for (c, v) in [(100, "AcDbSymbolTableRecord"), (100, "AcDbRegAppTableRecord"), (2, n), (70, "0")] { o.s(c, v) } }
     o.s(0, "ENDTAB");
-    let t = table(&mut o, "DIMSTYLE", 1);
+    let t = table(&mut o, "DIMSTYLE", 1 + doc.styles.len());
     o.s(100, "AcDbDimStyleTable"); o.i(71, 1);
-    o.s(0, "DIMSTYLE"); let h = o.next(); o.s(105, &h); o.s(330, &t);
-    for (c, v) in [(100, "AcDbSymbolTableRecord"), (100, "AcDbDimStyleTableRecord"), (2, "Standard"), (70, "0")] { o.s(c, v) }
-    for (c, v) in [(40, d.scale), (41, d.arrow), (42, d.gap), (44, d.past), (140, d.text), (144, d.factor), (147, d.text_gap)] { o.f(c, v) }
-    for (c, v) in [(73, i64::from(d.level_text)), (74, i64::from(d.level_text)), (77, i64::from(!d.level_text)), (78, if d.trim_zeros { 8 } else { 0 }), (271, d.decimals as i64)] { o.i(c, v) }
+    for (name, d) in std::iter::once(("Standard".to_string(), d)).chain(doc.styles.iter().map(|(n, d)| (clean(n), d))) {
+        o.s(0, "DIMSTYLE"); let h = o.next(); o.s(105, &h); o.s(330, &t);
+        for (c, v) in [(100, "AcDbSymbolTableRecord"), (100, "AcDbDimStyleTableRecord"), (2, &name), (70, "0")] { o.s(c, v) }
+        for (c, v) in [(40, d.scale), (41, d.arrow), (42, d.gap), (44, d.past), (140, d.text), (144, d.factor), (147, d.text_gap)] { o.f(c, v) }
+        for (c, v) in [(73, i64::from(d.level_text)), (74, i64::from(d.level_text)), (77, i64::from(!d.level_text)), (78, if d.trim_zeros { 8 } else { 0 }), (271, d.decimals as i64)] { o.i(c, v) }
+    }
     o.s(0, "ENDTAB");
 
     // Dimensions are drawn by us and travel as blocks of their own.
@@ -550,7 +563,7 @@ pub fn write(doc: &Doc, file: &dyn Fn(&str, &str) -> String) -> Vec<u8> {
         o.i(70, i64::from(dim.is_some())); o.p(10, b.map_or(P(0.0, 0.0), |b| b.base)); o.s(3, n); o.s(1, "");
         if let Some(b) = b { b.entities.iter().for_each(|e| w.entity(&mut o, e, &own)) }
         if let Some(d) = dim {
-            let p = d.parts(&doc.dims, doc);
+            let p = d.parts(doc.look(d), doc);
             let base = Entity { id: 0, layer: "0".into(), pen: Pen::default(), shape: Shape::Point { p: P(0.0, 0.0) } };
             for s in p.curves.iter().map(from_curve).chain(p.filled.into_iter().map(|points| Shape::Solid { points })).chain(p.text.map(Shape::Text)) { w.entity(&mut o, &Entity { shape: s, ..base.clone() }, &own) }
         }
@@ -654,13 +667,13 @@ impl Writer<'_> {
             }
             Shape::Dim(d) => {
                 let Some(picture) = self.pictures.get(&(d as *const Dim)).cloned() else { return };
-                let mid = d.parts(&self.doc.dims, self.doc).text.map_or(d.at, |t| t.p);
+                let mid = d.parts(self.doc.look(d), self.doc).text.map_or(d.at, |t| t.p);
                 let (kind, first) = match &d.measure { Measure::Linear { .. } => (0, d.at), Measure::Aligned { .. } => (1, d.at), Measure::Diametric { a, .. } => (3, *a), Measure::Radial { c, .. } => (4, *c), Measure::Angular { .. } | Measure::ArcLength { .. } => (5, d.at), Measure::Ordinate { o, x, .. } => (6 + i64::from(*x) * 64, *o) };
                 head(o, "DIMENSION", "AcDbDimension");
                 o.s(2, &picture); o.p(10, first); o.p(11, mid); o.i(70, 32 + kind + 128); o.i(71, 5);
-                o.s(1, &escaped(&if matches!(d.measure, Measure::ArcLength { .. }) { d.label(&self.doc.dims) } else { d.text.clone() }));
+                o.s(1, &escaped(&if matches!(d.measure, Measure::ArcLength { .. }) { d.label(self.doc.look(d)) } else { d.text.clone() }));
                 let value = d.measure.value().0;
-                o.f(42, value); o.s(3, "Standard");
+                o.f(42, value); o.s(3, &if self.doc.styles.contains_key(&d.style) { clean(&d.style) } else { "Standard".into() });
                 match &d.measure {
                     Measure::Aligned { a, b } => { o.s(100, "AcDbAlignedDimension"); o.p(13, *a); o.p(14, *b) }
                     Measure::Linear { a, b, angle } => { o.s(100, "AcDbAlignedDimension"); o.p(13, *a); o.p(14, *b); o.f(50, angle.to_degrees()); o.s(100, "AcDbRotatedDimension") }

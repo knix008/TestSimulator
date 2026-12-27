@@ -24,7 +24,7 @@ export async function write(name, data, path) {
   return T.core.invoke('save_file', b, { headers: { [path ? 'path' : 'name']: encodeURIComponent(path ?? name) } });
 }
 /** What can be opened. */
-export const KINDS = ['mdc', 'dxf', 'dwg', 'pic', 'json'];
+export const KINDS = ['mdc', 'dxf', 'dwg', 'jww', 'pic', 'json'];
 /** Models of the 3D part (solid/model.js). */
 export const SHAPES = ['sc', 'step', 'stp', 'iges', 'igs', 'fcstd', '3dm', '3mf', 'stl', 'obj', 'ply', 'glb', 'gltf'];
 export const pick = (folder = null) => invoke('pick_file', { folder, label: L('도면과 모델', 'Drawings and models'), kinds: [...KINDS, ...SHAPES] });

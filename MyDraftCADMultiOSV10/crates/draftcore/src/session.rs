@@ -61,6 +61,8 @@ pub struct Session {
     redo: Vec<Doc>,
     pub selection: Vec<u32>,
     run: Option<Run>,
+    /// A place found from two others: "mid" between two points, "cross" of two entities; and what was picked for it.
+    aid: Option<(&'static str, Vec<Pick>)>,
     /// The options of every tool, kept for its next use.
     opts: BTreeMap<&'static str, Opts>,
     pub zero: P,
@@ -111,7 +113,7 @@ fn whole(t: &Tool) -> bool {
 impl Session {
     pub fn new(mut doc: Doc, name: &str) -> Session {
         doc.tidy();
-        Session { doc, name: name.into(), changed: false, undo: vec![], redo: vec![], selection: vec![], run: None, opts: BTreeMap::new(), zero: P(0.0, 0.0), zero_locked: false, snap: Snap::default(), vars: Vars::new(), scripts: BTreeMap::new(), clip: vec![], calculator: false, seen: vec![], stale: true, told: vec![], last: None, stamp: 0, line_began: 0 }
+        Session { doc, name: name.into(), changed: false, undo: vec![], redo: vec![], selection: vec![], run: None, aid: None, opts: BTreeMap::new(), zero: P(0.0, 0.0), zero_locked: false, snap: Snap::default(), vars: Vars::new(), scripts: BTreeMap::new(), clip: vec![], calculator: false, seen: vec![], stale: true, told: vec![], last: None, stamp: 0, line_began: 0 }
     }
     /// Every change of the drawing goes through here.
     pub fn change<T>(&mut self, f: impl FnOnce(&mut Doc) -> T) -> T {
@@ -133,6 +135,7 @@ impl Session {
         self.selection.retain(|id| doc.get(*id).is_some_and(|e| doc.free(e)));
     }
     pub fn undo(&mut self) -> bool {
+        if let Some((_, got)) = &mut self.aid { if got.pop().is_none() { self.aid = None } return true }
         // While a tool collects points, undo takes back the last one.
         if let Some(r) = &mut self.run {
             if r.picks.pop().is_some() {
@@ -160,6 +163,7 @@ impl Session {
     pub fn start(&mut self, id: &str) -> Result<(), Fail> {
         let tool = table::tool(id).ok_or(("아직 없는 도구입니다", "This tool does not exist"))?;
         self.settle();
+        self.aid = None;
         self.run = Some(Run { tool, picks: vec![], chosen: !self.selection.is_empty() || whole(tool) });
         self.last = Some(tool.id);
         self.told.clear();
@@ -179,11 +183,12 @@ impl Session {
         drawn && self.finish().is_ok()
     }
     pub fn cancel(&mut self) {
-        if self.settle() { return }
+        if self.aid.take().is_some() || self.settle() { return }
         match &mut self.run { Some(r) if !r.picks.is_empty() => r.picks.clear(), Some(_) => self.run = None, None => self.selection.clear() }
     }
     pub fn stop(&mut self) {
         self.settle();
+        self.aid = None;
         self.run = None;
     }
     pub fn tool(&self) -> Option<&'static Tool> {
@@ -212,9 +217,33 @@ impl Session {
         let o = self.run.as_ref().map(|r| self.options(r.tool)).unwrap_or_default();
         Pick { p, id, o: Rc::new(o) }
     }
+    /// The next point is to be found from two others.
+    pub fn aid(&mut self, kind: &str) -> Result<(), Fail> {
+        let kind = match kind { "mid" => "mid", "cross" => "cross", _ => { self.aid = None; return Ok(()) } };
+        if self.want().is_none_or(|w| w.0 != Want::Point) { return Err(("먼저 점을 찍는 도구를 시작하세요", "Start a tool that asks for a point first")) }
+        self.aid = Some((kind, vec![]));
+        Ok(())
+    }
+    /// The place that comes of pointing at p as well; None: one more is needed.
+    fn aided(&mut self, kind: &str, got: &mut Vec<Pick>, p: P, reach: f64) -> Result<Option<P>, Fail> {
+        let id = if kind == "mid" { None } else { Some(self.at(p, reach, |s, e| s.doc.visible(e) && !e.shape.strokes(&s.doc).is_empty()).ok_or(("선 고르기", "Pick a line or curve"))?) };
+        let new = self.takes(p, id);
+        let Some(one) = got.last() else { got.push(new); return Ok(None) };
+        if kind == "mid" { return Ok(Some(one.p.mid(p))) }
+        let curve = |k: &Pick| k.id.and_then(|i| self.doc.get(i)).and_then(|e| e.shape.strokes(&self.doc).into_iter().min_by(|a, b| a.distance(k.p).total_cmp(&b.distance(k.p))));
+        let near = one.p.mid(p);
+        let (Some(a), Some(b)) = (curve(one), curve(&new)) else { return Ok(None) };
+        // Two lines exactly; curves as far as they would go on.
+        if let (Curve::Line(a, b), Curve::Line(c, d)) = (&a, &b) { return cross(*a, *b, *c, *d).map(Some).ok_or(("이 둘은 만나지 않습니다", "These two do not meet")) }
+        meet(&a.whole(), &b.whole()).into_iter().map(|h| h.0).min_by(|a, b| a.dist(near).total_cmp(&b.dist(near))).map(Some).ok_or(("이 둘은 만나지 않습니다", "These two do not meet"))
+    }
     /// The user pointed at p. `reach`: how near an entity has to be.
     pub fn pick(&mut self, p: P, reach: f64) -> Result<(), Fail> {
         if !p.finite() { return Ok(()) }
+        if let Some((kind, mut got)) = self.aid.take() {
+            let found = self.aided(kind, &mut got, p, reach);
+            return match found { Ok(Some(q)) => self.pick(q, reach), Ok(None) => { self.aid = Some((kind, got)); Ok(()) } Err(e) => { self.aid = Some((kind, got)); Err(e) } };
+        }
         if self.run.is_none() || self.selecting() {
             if let Some(id) = self.at(p, reach, |s, e| s.doc.free(e)) { self.toggle(id) }
             return Ok(());
@@ -234,6 +263,7 @@ impl Session {
     }
     /// Makes what was picked real; the tool stays for the next one.
     pub fn finish(&mut self) -> Result<(), Fail> {
+        self.aid = None;
         let Some(r) = self.run.take() else { return Ok(()) };
         let selecting = r.tool.sel && !r.chosen;
         if selecting && !self.selection.is_empty() {
@@ -269,7 +299,12 @@ impl Session {
     pub fn apply(&mut self, c: Change) {
         self.told = c.told;
         if let Some(v) = c.clip { self.clip = v }
+        if let Some((pen, layer)) = c.pen {
+            self.doc.pen = pen;
+            if let Some(l) = layer.filter(|l| self.doc.layer(l).is_some()) { self.doc.current = l }
+        }
         self.change(|d| {
+            if let Some((n, f)) = c.frame { d.frame.clone_from(&n); d.frames.insert(n, f); }
             for (n, b) in c.blocks { d.blocks.insert(n, Rc::new(b)); }
             let set: BTreeMap<u32, Entity> = c.set.into_iter().map(|e| (e.id, e)).collect();
             if !set.is_empty() { for e in &mut d.entities { if let Some(n) = set.get(&e.id) { if **e != *n { *e = Rc::new(n.clone()) } } } }
@@ -285,6 +320,12 @@ impl Session {
     }
     /// What the tool would make if the user pointed at p now.
     pub fn preview(&mut self, p: P, reach: f64) -> Vec<Entity> {
+        if let Some((kind, got)) = self.aid.take() {
+            let found = self.aided(kind, &mut got.clone(), p, reach);
+            let v = if let Ok(Some(q)) = found { self.preview(q, reach) } else { vec![] };
+            self.aid = Some((kind, got));
+            return v;
+        }
         let Some(step) = self.want() else {
             // Nothing left to point at, but its options can still change: show the outcome.
             let Some(r) = &self.run else { return vec![] };
@@ -358,6 +399,18 @@ impl Session {
         match (what, model) {
             ("all", _) => self.selection = self.matching(|_, _, _, _| true),
             ("none", _) => self.selection.clear(),
+            ("points", _) => self.selection = self.matching(|_, e, _, _| matches!(e.shape, Shape::Point { .. })),
+            // Of what is there twice, all but the first.
+            ("double", _) => {
+                let ids = self.matching(|_, _, _, _| true);
+                let mut all: Vec<(f64, usize, &Entity)> = self.seen.iter().filter(|s| ids.binary_search(&s.id).is_ok() || ids.contains(&s.id)).map(|s| (s.bounds.min.0, s.at, &*self.doc.entities[s.at])).collect();
+                all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                let mut twice = std::collections::BTreeSet::new();
+                for (i, a) in all.iter().enumerate() {
+                    for b in all[i + 1..].iter().take_while(|b| b.0 - a.0 < 1e-6) { if crate::more::same(&a.2.shape, &b.2.shape) { twice.insert(a.1.max(b.1)); } }
+                }
+                self.selection = twice.into_iter().map(|i| self.doc.entities[i].id).collect();
+            }
             ("invert", _) => { let old = std::mem::take(&mut self.selection); self.selection = self.matching(|_, e, _, _| !old.contains(&e.id)) }
             ("layer", Some(m)) => { let v = self.matching(|_, e, _, _| e.layer == m.layer); self.flip(m.id, v) }
             ("kind", Some(m)) => { let v = self.matching(|_, e, _, _| e.shape.name() == m.shape.name()); self.choose(v, false) }
@@ -385,6 +438,7 @@ impl Session {
 
     /// The place the user means by p, and why.
     pub fn snapped(&mut self, p: P, reach: f64) -> (P, &'static str) {
+        if self.aid.as_ref().is_some_and(|a| a.0 == "cross") { return (p, "") }
         let from = self.run.as_ref().and_then(|r| r.picks.iter().rev().find(|k| k.id.is_none())).map(|k| k.p);
         let q = self.held(p, from.unwrap_or(self.zero));
         let hold = q != p;
@@ -418,12 +472,22 @@ impl Session {
         if s.entity { if let Some(c) = pieces.iter().map(|c| c.at(c.nearest(p))).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p))) { return (c, "entity") } }
         if s.grid && !hold {
             let g = &self.doc.grid;
+            let p = self.doc.local(p);
             let q = if g.isometric { let (h, w) = (g.y / 2.0, g.y * 3f64.sqrt() / 2.0); let i = (p.0 / w).round(); let odd = i.rem_euclid(2.0) * h; P(i * w, ((p.1 - odd) / g.y).round() * g.y + odd) } else { P((p.0 / g.x).round() * g.x, (p.1 / g.y).round() * g.y) };
-            return (q, "grid");
+            return (self.doc.frame_map().map_or(q, |m| m.at(q)), "grid");
         }
         (q, if hold { "hold" } else { "" })
     }
     fn held(&self, p: P, o: P) -> P {
+        let t = self.doc.turn();
+        if t != 0.0 && (self.snap.hold != "none" || self.snap.angle > 0.0) {
+            let q = Map::turn(o, -t).at(p);
+            let r = self.along(q, o);
+            return if r == q { p } else { Map::turn(o, t).at(r) };
+        }
+        self.along(p, o)
+    }
+    fn along(&self, p: P, o: P) -> P {
         let d = p - o;
         match self.snap.hold.as_str() { "h" => P(p.0, o.1), "v" => P(o.0, p.1), "both" => if d.0.abs() >= d.1.abs() { P(p.0, o.1) } else { P(o.0, p.1) }, _ if self.snap.angle > 0.0 && d.len() > EPS => { let s = self.snap.angle.to_radians(); let u = P::polar(1.0, (d.angle() / s).round() * s); o + u * d.dot(u) } _ => p }
     }
@@ -473,6 +537,9 @@ impl Session {
             "" => { self.enter()?; return Ok(None) }
             "cal" => { self.calculator = !self.calculator; return Ok(None) }
             "k" | "kill" => { self.run = None; return Ok(None) }
+            "m2p" => { self.aid("mid")?; return Ok(None) }
+            "xx" => { self.aid("cross")?; return Ok(None) }
+            "wcs" => { self.use_frame("")?; return Ok(None) }
             "u" | "undo" | "oo" => { self.undo(); return Ok(None) }
             "r" | "redo" | "uu" if self.run.is_none() => { self.redo(); return Ok(None) }
             "sa" => { self.select("all", None); return Ok(None) }
@@ -502,7 +569,7 @@ impl Session {
                 if let Some(o) = t.opts.iter().find(|o| o.k == k.trim().to_lowercase()) { return self.option(t, o, v.trim()).map(|()| None) }
             }
             if let Some(o) = t.opts.iter().find(|o| matches!(o.kind, Kind::Check(_)) && o.k == low) { let now = self.options(t).get(o.k).and_then(Value::as_bool).unwrap_or(matches!(o.kind, Kind::Check(true))); self.set_option(t.id, o.k, json!(!now)); return Ok(None) }
-            if let Some(p) = calc::point(w, self.zero, &self.vars) { return self.pick(p, f64::INFINITY).map(|()| None) }
+            if let Some(p) = calc::point(w, self.doc.local(self.zero), &self.vars).map(|p| self.doc.frame_map().map_or(p, |m| m.at(p))) { return self.pick(p, f64::INFINITY).map(|()| None) }
             if let Some(v) = calc::value(w, &self.vars) {
                 let first = t.opts.iter().find(|o| matches!(o.kind, Kind::Length(_) | Kind::Angle(_) | Kind::Factor(_) | Kind::Count(_)));
                 if let Some(o) = first { self.set_option(t.id, o.k, json!(v)); if self.want().is_none() { self.finish()? } return Ok(None) }
@@ -512,6 +579,12 @@ impl Session {
         if let Some(t) = table::named(&low) { return self.start(t.id).map(|()| None) }
         if let Some(v) = calc::value(w, &self.vars) { return Ok(Some(format!("{w} = {}", (v * 1e10).round() / 1e10))) }
         Err(("모르는 명령입니다", "Unknown command"))
+    }
+    /// Another system of coordinates by its name; none: that of the drawing.
+    pub fn use_frame(&mut self, name: &str) -> Result<(), Fail> {
+        if !name.is_empty() && !self.doc.frames.contains_key(name) { return Err(("없는 좌표계입니다", "There is no such system of coordinates")) }
+        if self.doc.frame != name { self.doc.frame = name.into(); self.stamp += 1 }
+        Ok(())
     }
     fn option(&mut self, t: &'static Tool, o: &'static table::Opt, v: &str) -> Result<(), Fail> {
         let bad = Err(("이 설정에 맞지 않는 값입니다", "This value does not fit the option"));
@@ -547,6 +620,7 @@ impl Session {
         (self.undo, self.redo, self.opts, self.zero, self.zero_locked, self.snap, self.calculator, self.last) = (b.undo, b.redo, b.opts, b.zero, b.zero_locked, b.snap, b.calculator, b.last);
         if done {
             self.doc.pen = b.doc.pen.clone();
+            self.doc.frame.clone_from(&b.doc.frame);
             if self.doc.layer(&b.doc.current).is_some() { self.doc.current.clone_from(&b.doc.current) }
             self.changed = b.changed;
             let now = std::mem::replace(&mut self.doc, b.doc);
@@ -572,7 +646,8 @@ impl Session {
         let run = self.run.as_ref().map(|r| {
             let step = self.want();
             let (ko, en) = if self.selecting() { ("바꿀 객체를 고르고 Enter", "Select what to change, then Enter") } else { step.map_or(("값을 정하고 Enter", "Set the values, then Enter"), |s| (s.1, s.2)) };
-            json!({ "tool": r.tool.id, "opts": self.options(r.tool), "picks": r.picks.len(), "ko": ko, "en": en, "want": step.map(|s| s.0), "selecting": self.selecting(), "many": r.tool.many.is_some(), "ready": !self.selecting() && r.picks.len() >= r.tool.many.unwrap_or(r.tool.steps.len()) })
+            let (ko, en) = match &self.aid { Some(("mid", g)) => if g.is_empty() { ("두 점의 가운데: 첫 점", "Middle of two points: first point") } else { ("두 점의 가운데: 둘째 점", "Middle of two points: second point") }, Some((_, g)) => if g.is_empty() { ("두 선의 교점: 첫 선 고르기", "Where two lines meet: pick the first") } else { ("두 선의 교점: 둘째 선 고르기", "Where two lines meet: pick the second") }, None => (ko, en) };
+            json!({ "tool": r.tool.id, "aid": self.aid.as_ref().map(|a| a.0), "opts": self.options(r.tool), "picks": r.picks.len(), "ko": ko, "en": en, "want": step.map(|s| s.0), "selecting": self.selecting(), "many": r.tool.many.is_some(), "ready": !self.selecting() && r.picks.len() >= r.tool.many.unwrap_or(r.tool.steps.len()) })
         });
         json!({ "name": self.name, "changed": self.changed, "undo": undo, "redo": redo, "run": run, "selection": self.selection, "zero": self.zero, "locked": self.zero_locked, "snap": self.snap, "calculator": self.calculator, "stamp": self.stamp, "clip": self.clip.len(), "count": self.doc.entities.len(), "told": self.told })
     }

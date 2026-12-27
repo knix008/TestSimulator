@@ -5,7 +5,7 @@ use crate::model::*;
 use crate::paint::{self, Item, Look, Mark, Style};
 use crate::session::Session;
 use crate::table;
-use crate::{dxf, exchange, hatch, machine, strokes};
+use crate::{dxf, exchange, hatch, jww, machine, strokes};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::rc::Rc;
@@ -68,7 +68,7 @@ fn thumb(d: &Doc, size: f64) -> String {
     let most = if b.empty() { 100.0 } else { b.size().0.max(b.size().1).max(1e-9) };
     paint::svg(d, None, most * d.unit_mm() / size, false, None)
 }
-/// Reads our own files, DXF, DWG and PIC; says which kinds of entities were left out.
+/// Reads our own files, DXF, DWG, JWW and PIC; says which kinds of entities were left out.
 pub fn open(data: &[u8]) -> R<(Doc, Value)> {
     let first = data.iter().find(|c| !c.is_ascii_whitespace() && **c != 0xef && **c != 0xbb && **c != 0xbf);
     if first == Some(&b'{') {
@@ -78,7 +78,7 @@ pub fn open(data: &[u8]) -> R<(Doc, Value)> {
         d.tidy();
         return Ok((d, json!({})));
     }
-    let r = if data.starts_with(b"AC1") { exchange::read_dwg(data) } else if exchange::is_pic(data) { exchange::read_pic(data) } else { dxf::read(data) }.map_err(|e| (format!("파일을 읽을 수 없습니다: {e}"), format!("The file cannot be read: {e}")))?;
+    let r = if data.starts_with(b"AC1") { exchange::read_dwg(data) } else if exchange::is_pic(data) { exchange::read_pic(data) } else if jww::is(data) { jww::read(data) } else { dxf::read(data) }.map_err(|e| (format!("파일을 읽을 수 없습니다: {e}"), format!("The file cannot be read: {e}")))?;
     Ok((r.doc, json!(r.lost)))
 }
 pub fn save(doc: &Doc, kind: &str) -> R<Vec<u8>> {
@@ -140,6 +140,7 @@ impl App {
         v["layer"] = json!(d.current);
         v["pen"] = json!(d.pen);
         v["unit"] = json!(d.unit);
+        v["frame"] = json!(d.frame);
         v
     }
     fn put(&mut self, doc: Doc, name: &str) {
@@ -247,7 +248,7 @@ impl App {
             "paint" => {
                 let look = Look { tol: arg(q, "tol")?, draft: or(q, "draft", false), paper: or(q, "paper", false) };
                 let b = s.doc.bounds();
-                let more = json!({ "bounds": if b.empty() { None } else { Some([b.min, b.max]) }, "point": s.doc.point, "pointSize": s.doc.point_size / s.doc.unit_mm(), "mm": s.doc.unit_mm(), "grid": s.doc.grid, "paper": s.doc.paper });
+                let more = json!({ "bounds": if b.empty() { None } else { Some([b.min, b.max]) }, "point": s.doc.point, "pointSize": s.doc.point_size / s.doc.unit_mm(), "mm": s.doc.unit_mm(), "grid": s.doc.grid, "paper": s.doc.paper, "frame": s.doc.frames.get(&s.doc.frame) });
                 return Ok(Out::Bytes(pack(&paint::items(&s.doc, &look), more)));
             }
             "preview" => {
@@ -290,6 +291,7 @@ impl App {
             "shift" => { let m = Map::shift(arg(q, "by")?); let ids = s.selection.clone(); s.change(|d| for e in d.entities.iter_mut().filter(|e| ids.contains(&e.id)) { let n = e.shape.moved(&m); Rc::make_mut(e).shape = n }); Value::Null }
             // ───────────── the tool at work
             "start" => { let r = s.start(&arg::<String>(q, "tool")?); r.map_err(fail)?; Value::Null }
+            "aid" => { s.aid(&or(q, "kind", String::new())).map_err(fail)?; Value::Null }
             "again" => { s.again().map_err(fail)?; Value::Null }
             "pick" => { s.pick(arg(q, "p")?, reach).map_err(fail)?; Value::Null }
             "finish" => { s.finish().map_err(fail)?; Value::Null }
@@ -323,7 +325,7 @@ impl App {
             }
             "clip" => { if q["cut"].is_boolean() { let b = { let mut b = Bounds::default(); s.selection.iter().filter_map(|i| s.doc.get(*i)).for_each(|e| b.join(&e.shape.bounds(&s.doc))); b }; if b.empty() { return no("먼저 고르세요", "Select something first") } let m = Map::shift(-b.middle()); s.clip = s.selection.iter().filter_map(|i| s.doc.get(*i)).map(|e| Entity { id: 0, shape: e.shape.moved(&m), ..e.clone() }).collect(); if q["cut"] == true { let v = std::mem::take(&mut s.selection); s.change(|d| d.entities.retain(|e| !v.contains(&e.id))) } } json!(s.clip.len()) }
             // ───────────── properties
-            "props" => { let v: Vec<&Entity> = s.selection.iter().filter_map(|i| s.doc.get(*i)).collect(); let mut kinds = std::collections::BTreeMap::new(); v.iter().for_each(|e| *kinds.entry(e.shape.name()).or_insert(0) += 1); json!({ "count": v.len(), "entities": v.iter().take(1).map(|e| { let c = e.shape.curves(); let area = matches!(&e.shape, Shape::Poly { closed: true, .. } | Shape::Circle { .. } | Shape::Ellipse { .. }).then(|| c.iter().map(Curve::swept).sum::<f64>().abs()); let l: f64 = c.iter().map(Curve::length).sum(); let mut j = json!(e); if let Shape::Image { .. } = e.shape { j["shape"]["data"] = json!("") } json!({ "entity": j, "length": l, "area": area, "label": if let Shape::Dim(d) = &e.shape { Some(d.label(&s.doc.dims)) } else { None } }) }).collect::<Vec<_>>(), "layers": same(v.iter().map(|e| e.layer.clone())), "color": same(v.iter().map(|e| e.pen.color.clone())), "width": same(v.iter().map(|e| e.pen.width)), "line": same(v.iter().map(|e| e.pen.line.clone())), "kinds": kinds }) }
+            "props" => { let v: Vec<&Entity> = s.selection.iter().filter_map(|i| s.doc.get(*i)).collect(); let mut kinds = std::collections::BTreeMap::new(); v.iter().for_each(|e| *kinds.entry(e.shape.name()).or_insert(0) += 1); json!({ "count": v.len(), "entities": v.iter().take(1).map(|e| { let c = e.shape.curves(); let area = matches!(&e.shape, Shape::Poly { closed: true, .. } | Shape::Circle { .. } | Shape::Ellipse { .. }).then(|| c.iter().map(Curve::swept).sum::<f64>().abs()); let l: f64 = c.iter().map(Curve::length).sum(); let mut j = json!(e); if let Shape::Image { .. } = e.shape { j["shape"]["data"] = json!("") } json!({ "entity": j, "length": l, "area": area, "label": if let Shape::Dim(d) = &e.shape { Some(d.label(s.doc.look(d))) } else { None } }) }).collect::<Vec<_>>(), "layers": same(v.iter().map(|e| e.layer.clone())), "color": same(v.iter().map(|e| e.pen.color.clone())), "width": same(v.iter().map(|e| e.pen.width)), "line": same(v.iter().map(|e| e.pen.line.clone())), "kinds": kinds }) }
             "set_pen" => {
                 let ids = s.selection.clone();
                 let q = q.clone();
@@ -401,6 +403,7 @@ impl App {
                     let m = Map::scale(P(0.0, 0.0), k, k);
                     s.change(|d| {
                         for l in &from.layers { if d.layer(&l.name).is_none() { d.layers.push(l.clone()) } }
+                        for (n, s) in &from.styles { d.styles.entry(n.clone()).or_insert_with(|| s.clone()); }
                         for (n, b) in &from.blocks { d.blocks.entry(n.clone()).or_insert_with(|| b.clone()); }
                         d.blocks.insert(n.clone(), Rc::new(Block { base: P(0.0, 0.0), entities: from.entities.iter().map(|e| Entity { id: 0, shape: e.shape.moved(&m), ..(**e).clone() }).collect(), hidden: false }));
                     });
@@ -408,22 +411,80 @@ impl App {
                 json!(n)
             }
             // ───────────── the drawing as a whole
-            "doc" => { let d = &s.doc; json!({ "unit": d.unit, "dims": d.dims, "paper": d.paper, "grid": d.grid, "point": d.point, "pointSize": d.point_size, "views": d.views }) }
+            "doc" => { let d = &s.doc; json!({ "unit": d.unit, "dims": d.dims, "styles": d.styles, "style": d.style, "frames": d.frames, "frame": d.frame, "paper": d.paper, "grid": d.grid, "point": d.point, "pointSize": d.point_size, "views": d.views }) }
             "set_doc" => {
                 let q = q.clone();
                 let scale = or(&q, "convert", false);
                 let new = (or(&q, "unit", s.doc.unit.clone()), or(&q, "dims", s.doc.dims.clone()), or(&q, "paper", s.doc.paper.clone()), or(&q, "grid", s.doc.grid.clone()), or(&q, "point", s.doc.point.clone()), or(&q, "pointSize", s.doc.point_size));
                 if !(new.3.x > 0.0 && new.3.y > 0.0 && new.2.scale > 0.0 && new.1.scale > 0.0) { return no("0보다 큰 값이어야 합니다", "The value has to be greater than 0") }
+                let mut styles: std::collections::BTreeMap<String, DimStyle> = or(&q, "styles", s.doc.styles.clone());
+                if styles.values().any(|d| !(d.scale > 0.0)) { return no("0보다 큰 값이어야 합니다", "The value has to be greater than 0") }
+                if styles.keys().any(|n| n.trim().is_empty() || n.eq_ignore_ascii_case("standard")) { return no("쓸 수 없는 이름입니다", "This name cannot be used") }
+                // Names of styles that were changed: [[old, new], …].
+                let renamed: Vec<(String, String)> = or(&q, "renamed", vec![]);
+                let style: String = or(&q, "style", s.doc.style.clone());
                 s.change(|d| {
+                    if q.get("styles").is_some() {
+                        let name = |n: &str| { let n = renamed.iter().find(|r| r.0 == n).map_or(n, |r| &r.1); if styles.contains_key(n) { n.to_string() } else { String::new() } };
+                        let other = |e: &Entity| matches!(&e.shape, Shape::Dim(d) if name(&d.style) != d.style);
+                        let fix = |e: &mut Entity| if let Shape::Dim(d) = &mut e.shape { d.style = name(&d.style) };
+                        for e in &mut d.entities { if other(e) { fix(Rc::make_mut(e)) } }
+                        for b in d.blocks.values_mut() { if b.entities.iter().any(other) { Rc::make_mut(b).entities.iter_mut().for_each(fix) } }
+                    }
+                    d.style = if styles.contains_key(&style) { style } else { String::new() };
+                    d.styles = std::mem::take(&mut styles);
                     let old = d.unit_mm();
                     (d.unit, d.dims, d.paper, d.grid, d.point, d.point_size) = new;
                     let k = old / d.unit_mm();
                     // The same drawing in the new unit.
+                    if scale { d.frames.values_mut().for_each(|f| { f[0] *= k; f[1] *= k }) }
                     if scale && (k - 1.0).abs() > 1e-15 { let m = Map::scale(P(0.0, 0.0), k, k); for e in &mut d.entities { let n = e.shape.moved(&if matches!(e.shape, Shape::Insert { .. }) { Map { o: P(0.0, 0.0), ..m } } else { m }); Rc::make_mut(e).shape = n } }
                 });
                 Value::Null
             }
             "view" => { let n: String = arg(q, "name")?; if q["at"].is_array() { let v: [f64; 3] = arg(q, "at")?; s.change(|d| { d.views.insert(n, v); }); } else { s.change(|d| { d.views.remove(&n); }); } Value::Null }
+            // Coordinates of the user's own: `use` one, or `drop` one.
+            "frame" => {
+                if let Some(n) = q["drop"].as_str() { s.change(|d| { d.frames.remove(n); if d.frame == n { d.frame.clear() } }); }
+                if let Some(n) = q["use"].as_str() { s.use_frame(n).map_err(fail)? }
+                json!({ "frames": s.doc.frames, "frame": s.doc.frame })
+            }
+            // A part of the drawing as a file: what is selected, what is shown, or some layers.
+            "save_part" => {
+                let what: String = arg(q, "what")?;
+                let layers: Vec<String> = or(q, "layers", vec![]);
+                let mut d = s.doc.clone();
+                let ids: std::collections::BTreeSet<u32> = s.selection.iter().copied().collect();
+                match what.as_str() { "selected" => d.entities.retain(|e| ids.contains(&e.id)), "shown" => { let all = s.doc.clone(); d.entities.retain(|e| all.visible(e)) } "layers" => d.entities.retain(|e| layers.contains(&e.layer)), _ => return no("모르는 요청입니다", "unknown part") }
+                if d.entities.is_empty() { return no("저장할 것이 없습니다", "There is nothing to save") }
+                let used: Vec<String> = d.blocks.keys().filter(|k| d.entities.iter().any(|e| matches!(&e.shape, Shape::Insert { block, .. } if s.doc.block_holds(block, k)))).cloned().collect();
+                d.blocks.retain(|k, _| used.contains(k));
+                let used: std::collections::BTreeSet<&String> = d.entities.iter().map(|e| &**e).chain(d.blocks.values().flat_map(|b| &b.entities)).map(|e| &e.layer).collect();
+                d.layers.retain(|l| used.contains(&l.name));
+                d.tidy();
+                return Ok(Out::Bytes(save(&d, &or(q, "kind", "mdc".to_string()))?));
+            }
+            // The places of points as lines of text; with `nodes` also the ends and nodes of everything else.
+            "points_out" => {
+                let (nodes, some) = (or(q, "nodes", false), or(q, "selected", false));
+                let mut out = String::new();
+                let mut seen = std::collections::BTreeSet::new();
+                for e in s.doc.entities.iter().filter(|e| if some { s.selection.contains(&e.id) } else { s.doc.visible(e) }) {
+                    let v = match &e.shape {
+                        Shape::Point { p } => vec![*p],
+                        _ if !nodes => vec![],
+                        Shape::Insert { p, .. } => vec![*p],
+                        Shape::Circle { c, .. } => vec![*c],
+                        Shape::Poly { nodes, .. } => nodes.iter().map(|n| n.p).collect(),
+                        Shape::Spline { points, .. } | Shape::Fit { points, .. } | Shape::Solid { points } | Shape::Leader { points, .. } => points.clone(),
+                        Shape::Line { .. } | Shape::Arc { .. } | Shape::Ellipse { .. } => e.shape.curves().iter().flat_map(|c| [c.start(), c.end()]).collect(),
+                        _ => vec![],
+                    };
+                    for p in v { let l = format!("{},{}\n", p.0 + 0.0, p.1 + 0.0); if seen.insert(l.clone()) { out += &l } }
+                }
+                if out.is_empty() { return no("점이 없습니다", "There are no points in it") }
+                json!(out)
+            }
             "purge" => {
                 let before = (s.doc.blocks.len(), s.doc.layers.len());
                 s.change(|d| {
