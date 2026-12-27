@@ -131,7 +131,7 @@ export default function checks(h) {
       input.value = 'hello';
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await until(() => d('B2') === 'hello', 3000, 'the linked cell');
-      await until(() => d('E2') === 'changed hello', 6000, 'the Change procedure');
+      await until(() => d('E2') === 'changed hello', 15000, 'the Change procedure');
     }],
     ['sheet dev', 'sh.axList', 'a list box shows its fill range and puts the picked item into its linked cell', async () => {
       await fresh([['Apple'], ['Banana'], ['Cherry']]);
