@@ -118,6 +118,19 @@ pub fn photo(kind: &str, pin: &str, base64: &str) -> String {
         _ => format!("DATA UPDATE biophoto PIN={pin}\tType=9\tSize={}\tContent={base64}", base64.len()),
     }
 }
+/// The numbers of a face as text: 32 bits each, the low byte first, in Base64. Only our own
+/// terminals know them; they mean nothing to other makers' ones.
+pub fn print_text(p: &[f32]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(p.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())
+}
+pub fn print_of(text: &str) -> Option<Vec<f32>> {
+    use base64::Engine;
+    let b = base64::engine::general_purpose::STANDARD.decode(text).ok().filter(|b| !b.is_empty() && b.len() % 4 == 0 && b.len() <= 8192)?;
+    let p: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    p.iter().all(|v| v.is_finite()).then_some(p)
+}
+pub fn face_print(pin: &str, text: &str) -> String { format!("DATA UPDATE faceprint PIN={pin}\tSize={}\tContent={text}", text.len()) }
 pub fn authorize(pin: &str, timezone: i64, doors: u32) -> String {
     format!("DATA UPDATE userauthorize Pin={pin}\tAuthorizeTimezoneId={timezone}\tAuthorizeDoorId={doors}")
 }

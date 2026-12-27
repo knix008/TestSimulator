@@ -57,6 +57,7 @@ impl Station {
             }
             let acc = what == "registry" || r.q("DeviceType").eq_ignore_ascii_case("acc") || r.q("pushver").starts_with('3');
             c.execute("INSERT INTO devices (sn, name, model, firmware, kind, ip, new_ip, approved, simulated, registry, session, doors, seen) VALUES (?1, ?1, '', '', ?2, ?3, '', 0, 0, ?4, ?5, 1, ?6)", params![sn, if acc { "acc" } else { "att" }, &r.peer, &secret::token()[..32], &secret::token()[..32], now()])?;
+            if r.q("Bundle") == "1" { c.execute("UPDATE devices SET fast = 1 WHERE sn = ?1", [sn])?; }
             self.changed();
             if what == "registry" {
                 self.describe(c, sn, &body)?;
@@ -64,6 +65,10 @@ impl Station {
             }
             return Ok(ok("OK"));
         };
+        if r.q("Bundle") == "1" && d["fast"] != 1 {
+            c.execute("UPDATE devices SET fast = 1 WHERE sn = ?1", [sn])?;
+            d["fast"] = serde_json::json!(1);
+        }
         let known = self.known(c, r, &d)?;
         if !known {
             if d["approved"] != 1 {
@@ -85,7 +90,7 @@ impl Station {
             ("GET", "cdata") if text(&d, "kind") == "att" => Ok(ok(push::attendance_options(sn, chrono::Local::now().offset().local_minus_utc() / 3600))),
             ("GET", "cdata") => {
                 self.remind(c, sn)?;
-                Ok(ok(push::registry_options(text(&d, "registry"), text(&d, "session")) + if self.must_ask(c)? { "AutoServerMode=1\n" } else { "" }))
+                Ok(ok(push::registry_options(text(&d, "registry"), text(&d, "session")) + if self.must_ask(c)? { "AutoServerMode=1\n" } else { "" } + if d["fast"] == 1 { "Bundle=1\n" } else { "" }))
             }
             // May they? Somebody stands at the door and waits.
             ("POST", "cdata") if r.q("AuthType") == "device" => {
@@ -115,6 +120,8 @@ impl Station {
                 let s = push::terminal_seconds(t.year().into(), t.month().into(), t.day().into(), t.hour().into(), t.minute().into(), t.second().into());
                 Ok(ok(format!("DateTime={s},ServerTZ={}", Local::now().format("%z"))))
             }
+            ("GET", "bundle") => self.bundle_out(c, &d, r.q("after").parse().unwrap_or(0)),
+            ("POST", "bundle") => self.bundle_in(c, &d, r),
             ("GET", "getrequest") => Ok(ok(self.hand_out(c, sn, text(&d, "kind"))?)),
             ("POST", "devicecmd") => {
                 self.results(c, sn, &body)?;
@@ -163,6 +170,7 @@ impl Station {
             let full = match t.split_once(':') {
                 Some(("@user", u)) => self.person(c, u.parse().unwrap_or(0))?.map(|p| push::user(kind, &p)),
                 Some(("@photo", u)) => self.photo(c, u.parse().unwrap_or(0))?.map(|(pin, b)| push::photo(kind, &pin, &b)),
+                Some(("@print", u)) => { let id = u.parse().unwrap_or(0); match (db::row(c, "SELECT pin FROM people WHERE id = ?1", [id])?, self.print(c, id)?) { (Some(p), Some(x)) => Some(push::face_print(text(&p, "pin"), &push::print_text(&x))), _ => None } }
                 _ => Some(t.to_string()),
             };
             match full {
@@ -237,6 +245,7 @@ impl Station {
                 match name.as_str() {
                     "transaction" => for f in &all { self.event(c, d, f)? },
                     "user" => for f in &all { self.introduced(c, sn, f)? },
+                    "terminallog" => self.terminal_log(c, sn, &all)?,
                     "biophoto" | "userpic" => for f in &all { self.enrolled(c, sn, f)? },
                     _ => {}
                 }
@@ -248,7 +257,7 @@ impl Station {
 
     /// Somebody was registered at our own face terminal, where they agreed to their picture. New
     /// people may not enter anywhere yet: that takes a group. Other terminals do not send `enrolled`.
-    fn introduced(&self, c: &Db, sn: &str, f: &push::Fields) -> Result<(), Fail> {
+    pub(crate) fn introduced(&self, c: &Db, sn: &str, f: &push::Fields) -> Result<(), Fail> {
         let g = |k: &str| f.get(k).map_or("", String::as_str);
         let (pin, name) = (g("pin"), push::safe(g("name")).chars().take(80).collect::<String>());
         if g("enrolled") != "1" || g("consent") != "1" || !push::pin_ok(pin) || name.is_empty() { return Ok(()) }
@@ -271,15 +280,17 @@ impl Station {
     }
 
     /// A face taken at the terminal is kept only for somebody known whose consent is recorded.
-    fn enrolled(&self, c: &Db, sn: &str, f: &push::Fields) -> Result<(), Fail> {
+    pub(crate) fn enrolled(&self, c: &Db, sn: &str, f: &push::Fields) -> Result<(), Fail> {
         use base64::Engine;
         let (pin, content) = (f.get("pin").map_or("", String::as_str), f.get("content").map_or("", String::as_str));
         let photo = base64::engine::general_purpose::STANDARD.decode(content).ok().filter(|b| b.starts_with(&[0xff, 0xd8]));
         let who = db::row(c, "SELECT id, name FROM people WHERE pin = ?1 AND consent IS NOT NULL", [pin])?.filter(|u| f.get("name").is_none_or(|n| n == text(u, "name")));
         match (who, photo) {
             (Some(u), Some(b)) => {
-                c.execute("UPDATE people SET photo = ?2 WHERE id = ?1", params![u["id"].as_i64(), self.vault.lock(&b)])?;
                 let id = u["id"].as_i64().unwrap_or(0);
+                c.execute("UPDATE people SET photo = ?2, features = NULL, face_state = '' WHERE id = ?1", params![id, self.vault.lock(&b)])?;
+                // Several looks at the living face: better than what the photo alone would give.
+                if let Some(p) = f.get("print").and_then(|p| push::print_of(p)) { self.keep_print(c, id, &p)? }
                 for o in db::rows(c, "SELECT sn, kind FROM devices WHERE approved = 1 AND sn <> ?1", [sn])? { self.sync_user_on(c, text(&o, "sn"), text(&o, "kind"), id)?; }
                 self.changed();
                 self.note(c, sn, "photo-from-terminal", pin)

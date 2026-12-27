@@ -1,15 +1,19 @@
 // Settings: this screen, accounts, how long things are kept, databases, Genetec, the AI service.
-import { L, actionName, lang, problem, roleName } from './i18n.js';
+import { L, lang, problem, roleName } from './i18n.js';
 import { icon } from './icons.js';
 import { flagOf } from './flags.js';
-import { DARK_THEMES, LIGHT_THEMES, themeName } from './themes.js';
+import * as looks from './look.js';
+import * as logs from './logs.js';
 import { $, button, confirm, dialog, esc, form, say } from './ui.js';
 import { S, api, get, may, post, put } from './api.js';
 import { demo } from './monitor.js';
 import { badge, empty, head, saveFile, table } from './kit.js';
 
 let host; let app;
-const PAGES = () => [['look', 'palette', L('화면', 'Appearance')], ...(may('admin') ? [['accounts', 'people', L('로그인 계정', 'Accounts')], ['keep', 'clock', L('보관 기간', 'Retention')], ['security', 'certificate', L('보안 연결', 'Encryption')], ['database', 'database', L('데이터베이스', 'Database')], ['directory', 'directory', L('디렉터리 (LDAP)', 'Directory (LDAP)')], ['mail', 'mail', L('메일', 'Mail')], ['genetec', 'link', 'Genetec'], ['ai', 'ai', L('AI 연결', 'AI service')], ['audit', 'list', L('작업 이력', 'Audit log')]] : []), ['about', 'info', L('정보', 'About')]];
+/** How it looked when the page was opened; another language draws the page anew without leaving it. */
+let before = null;
+addEventListener('hashchange', () => { before = null; });
+const PAGES = () => [['look', 'palette', L('화면', 'Appearance')], ...(may('admin') ? [['accounts', 'people', L('로그인 계정', 'Accounts')], ['keep', 'clock', L('보관 기간', 'Retention')], ['logfiles', 'logfile', L('로그 파일', 'Log files')], ['security', 'certificate', L('보안 연결', 'Encryption')], ['database', 'database', L('데이터베이스', 'Database')], ['directory', 'directory', L('디렉터리 (LDAP)', 'Directory (LDAP)')], ['mail', 'mail', L('메일', 'Mail')], ['genetec', 'link', 'Genetec'], ['ai', 'ai', L('AI 연결', 'AI service')], ['audit', 'list', L('감사 로그', 'Audit log')]] : []), ['about', 'info', L('정보', 'About')]];
 export async function draw(h, a) {
   host = h; app = a;
   const pages = PAGES(); const page = pages.find((p) => p[0] === a.filters.page)?.[0] ?? 'look';
@@ -40,7 +44,7 @@ export async function account() {
   if (v.password !== v.again) { say(L('두 비밀번호가 다릅니다.', 'The passwords differ.'), true); return false; }
   try { S.me.name = (await put('me', v)).name; if (v.password) S.me.defaultPassword = false; say(L('계정을 바꿨습니다.', 'Account changed.')); return true; } catch (e) { say(problem(e), true); return false; }
 }
-const LEVELS = () => [['viewer', L('사용자: 현황, 기록, 카메라 보기', 'User: sees doors, events, cameras')], ['operator', L('사용자 + 출입 관리: 사람과 권한, 문 열기', 'User who manages access: people, permissions, doors')], ['custom', L('사용자: 화면마다 직접 고름', 'User: chosen view by view')], ['admin', L('관리자: 모든 것', 'Administrator: everything')]];
+const LEVELS = () => [['viewer', L('사용자: 현황, 기록, 카메라 보기', 'User: sees doors, events, cameras')], ['operator', L('사용자 + 출입 관리: 사람과 권한, 문 열기', 'User who manages access: people, permissions, doors')], ['custom', L('사용자: 화면마다 직접 고름', 'User: chosen view by view')], ...(S.me.master ? [['admin', L('관리자: 모든 것', 'Administrator: everything')]] : [])];
 const AREAS = () => ({ doors: L('모니터와 문', 'Monitor and doors'), people: L('사용자', 'People'), visitors: L('방문자', 'Visitors'), access: L('출입 권한', 'Access'), zones: L('구역', 'Zones'), plans: L('도면', 'Floor plans'), devices: L('단말기', 'Terminals'), cameras: L('카메라', 'Cameras'), recordings: L('녹화', 'Recordings'), events: L('기록', 'Events'), attendance: L('근태', 'Working time') });
 /** Administrator or user; what a user may do can be chosen for every view. */
 async function accountForm(o) {
@@ -63,17 +67,21 @@ async function accountForm(o) {
 
 const SHOW = {
   look(at) {
-    const themes = (all) => `<div class="swatches">${all.map((t) => `<button type="button" data-theme-id="${t.id}" class="${app.look.theme === t.id ? 'on' : ''}"><i style="background:linear-gradient(135deg,${t.colors.bg} 50%,${t.colors.accent} 50%)"></i><span>${esc(themeName(t.id, lang()))}</span></button>`).join('')}</div>`;
-    at.innerHTML = `${title(L('화면', 'Appearance'))}${field(L('언어', 'Language'), `<span class="segment">${[['ko', '한국어'], ['en', 'English']].map(([k, t]) => `<button type="button" class="btn ${lang() === k ? 'on' : ''}" data-lang="${k}">${flagOf(k)}<span>${t}</span></button>`).join('')}</span>`)}${field(L('테마', 'Theme'), `<button type="button" class="btn ${app.look.theme === 'system' ? 'on' : ''}" data-theme-id="system">${icon('palette')}<span>${L('시스템 설정 따르기', 'Follow the system')}</span></button>`)}<h3>${L('밝은 테마', 'Light')}</h3>${themes(LIGHT_THEMES)}<h3>${L('어두운 테마', 'Dark')}</h3>${themes(DARK_THEMES)}`;
+    before ??= { theme: app.look.theme, custom: app.look.custom, language: lang() };
+    at.innerHTML = `${title(L('화면', 'Appearance'), L('고르는 대로 바로 바뀌고 저장됩니다. ‘취소’는 이 화면을 열었을 때로 되돌립니다.', 'What you choose shows and is kept at once. Cancel brings back what was there when you opened this page.'))}<div class="looks"></div><div class="pair foot">${button('look-reset', 'back', L('기본값으로', 'Default'))}${button('look-cancel', 'close', L('취소', 'Cancel'))}</div>`;
+    const own = looks.themes($('.looks', at), { look: app.look, set: app.setLook, before, languages: `<span class="segment">${[['ko', '한국어'], ['en', 'English']].map(([k, t]) => `<button type="button" class="btn ${lang() === k ? 'on' : ''}" data-lang="${k}">${flagOf(k)}<span>${t}</span></button>`).join('')}</span>` });
+    const speak = (l) => { if (l !== lang()) $('#bar [data-act=language]').click(); };
     at.onclick = (e) => {
-      const l = e.target.closest('[data-lang]'); if (l && l.dataset.lang !== lang()) $('#bar [data-act=language]').click();
-      const t = e.target.closest('[data-theme-id]'); if (t) { app.setLook({ theme: t.dataset.themeId }); for (const b of at.querySelectorAll('[data-theme-id]')) b.classList.toggle('on', b === t); }
+      const l = e.target.closest('[data-lang]'); if (l) speak(l.dataset.lang);
+      const a = e.target.closest('[data-act]')?.dataset.act;
+      if (a === 'look-reset') { own.reset(); say(L('기본 테마로 돌렸습니다.', 'Back to the default theme.')); }
+      if (a === 'look-cancel') { own.cancel(); say(L('원래대로 되돌렸습니다.', 'As it was before.')); speak(before.language); }
     };
   },
   async accounts(at) {
     const all = await get('operators');
     const tool = (act, glyph, label, id) => `<button type="button" class="btn bare" data-act="${act}" data-id="${id}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`;
-    at.innerHTML = `${title(L('로그인 계정', 'Accounts'), L('이 프로그램에 로그인하는 사람들입니다. 문을 드나드는 사람은 ‘사용자’ 화면에서 등록합니다. 관리자는 모든 것을 하고, 사용자는 현황과 기록을 봅니다.', 'Who signs in to this program. People who pass the doors are kept under People. Administrators do everything, users see doors and events.'))}${table([{ label: L('이름', 'Name'), cell: (o) => `<b>${esc(o.name)}</b> ${o.name === S.me.name ? badge('info', L('나', 'You')) : ''}` }, { label: L('권한', 'Role'), cell: (o) => `${badge(o.role === 'admin' ? 'granted' : 'info', roleName(o.role))}${o.role === 'operator' ? ` <small>${L('+ 출입 관리', '+ manages access')}</small>` : o.role === 'custom' ? ` <small>${L('+ 직접 고른 권한', '+ rights of its own')}</small>` : ''}` }, { label: '', cls: 'end', cell: (o) => `<span class="tools">${tool('change', 'pen', L('바꾸기', 'Change'), o.id)}${o.name === S.me.name ? '<i></i>' : tool('drop', 'trash', L('삭제', 'Delete'), o.id)}</span>` }], all)}<div class="pair foot">${button('add', 'plus', L('계정 추가', 'Add account'), { cls: 'primary' })}</div>`;
+    at.innerHTML = `${title(L('로그인 계정', 'Accounts'), L('이 프로그램에 로그인하는 사람들입니다. 문을 드나드는 사람은 ‘사용자’ 화면에서 등록합니다. 관리자는 여러 명일 수 있고, 그중 한 명이 마스터입니다. 관리자 계정은 마스터만 등록하고, 바꾸고, 지울 수 있습니다.', 'Who signs in to this program. People who pass the doors are kept under People. There can be several administrators; one of them is the master, and only the master adds, changes and deletes administrators.'))}${table([{ label: L('이름', 'Name'), cell: (o) => `<b>${esc(o.name)}</b> ${o.name === S.me.name ? badge('info', L('나', 'You')) : ''}` }, { label: L('권한', 'Role'), cell: (o) => `${badge(o.role === 'admin' ? 'granted' : 'info', roleName(o.role))}${o.master ? ` <span class="badge master">${icon('crown')}${L('마스터', 'Master')}</span>` : ''}${o.role === 'operator' ? ` <small>${L('+ 출입 관리', '+ manages access')}</small>` : o.role === 'custom' ? ` <small>${L('+ 직접 고른 권한', '+ rights of its own')}</small>` : ''}` }, { label: '', cls: 'end', cell: (o) => { const mine = o.name === S.me.name; const mayTouch = mine || o.role !== 'admin' || S.me.master; return `<span class="tools">${S.me.master && o.role === 'admin' && !mine ? tool('master', 'crown', L('마스터로 정하기', 'Make this the master'), o.id) : '<i></i>'}${mayTouch ? tool('change', 'pen', L('바꾸기', 'Change'), o.id) : '<i></i>'}${mine || !mayTouch ? '<i></i>' : tool('drop', 'trash', L('삭제', 'Delete'), o.id)}</span>`; } }], all)}<div class="pair foot">${button('add', 'plus', L('계정 추가', 'Add account'), { cls: 'primary' })}</div>`;
     const of = (b) => all.find((x) => String(x.id) === b.dataset.id);
     acts(at, {
       add: async () => { if (await accountForm()) await SHOW.accounts(at); },
@@ -82,12 +90,13 @@ const SHOW = {
         if (o.name === S.me.name) { if (await account()) app.renamed(); } else await accountForm(o);
         await SHOW.accounts(at);
       },
+      master: async (b) => { const o = of(b); if (await confirm(L('마스터 관리자 넘기기', 'Hand over as master'), L(`‘${o.name}’이(가) 마스터가 됩니다. 나는 관리자로 남지만, 관리자 계정은 더 이상 바꿀 수 없습니다.`, `${o.name} becomes the master. You stay an administrator but can no longer change administrators.`), L('넘기기', 'Hand over'))) { await post(`operators/${o.id}/master`); S.me.master = false; await SHOW.accounts(at); } },
       drop: async (b) => { const o = of(b); if (await confirm(L('계정 삭제', 'Delete account'), L(`‘${o.name}’ 계정을 지울까요?`, `Delete the account ${o.name}?`), L('삭제', 'Delete'))) { await api('DELETE', `operators/${o.id}`); await SHOW.accounts(at); } },
     });
   },
   async keep(at) {
     const s = await get('settings');
-    at.innerHTML = `${title(L('보관 기간', 'Retention'), L('지난 것은 자동으로 지웁니다. 0은 지우지 않음입니다. 사진은 문에서 찍힌 사진과, 이용 기간이 끝난 사람의 얼굴 사진입니다. 개인정보이니 필요한 만큼만 두세요.', 'What is older is deleted by itself; 0 keeps it for ever. Pictures are those taken at doors, and the face photos of people whose time has ended. They are personal data: keep them no longer than needed.'))}${field(L('기록 (일)', 'Events (days)'), input('eventDays', s.eventDays, 'type="number" min="0" max="36500"'))}${field(L('사진 (일)', 'Pictures (days)'), input('photoDays', s.photoDays, 'type="number" min="0" max="36500"'))}${field(L('지난 방문 (일)', 'Past visits (days)'), input('visitorDays', s.visitorDays, 'type="number" min="0" max="36500"'))}${field(L('녹화 (일)', 'Recordings (days)'), input('recordDays', s.recordDays, 'type="number" min="0" max="36500"'))}${field(L('녹화 용량 (GB)', 'Recordings at most (GB)'), input('recordGb', s.recordGb, 'type="number" min="0" max="36500"'))}<p class="hint">${L('녹화 용량을 넘으면 오래된 것부터 지웁니다.', 'Above this size the oldest recordings go first.')}</p><div class="pair foot">${button('save', 'save', L('저장', 'Save'), { cls: 'primary' })}</div><h3>${L('예제 데이터', 'Examples')}</h3><p class="hint">${L('사용자가 한 명도 없을 때만 넣을 수 있습니다.', 'Only while there are no people yet.')}</p>${button('demo', 'plus', L('예제 데이터 넣기', 'Add examples'))}`;
+    at.innerHTML = `${title(L('보관 기간', 'Retention'), L('지난 것은 자동으로 지웁니다. 0은 지우지 않음입니다. 사진은 문에서 찍힌 사진과, 이용 기간이 끝난 사람의 얼굴 사진입니다. 개인정보이니 필요한 만큼만 두세요.', 'What is older is deleted by itself; 0 keeps it for ever. Pictures are those taken at doors, and the face photos of people whose time has ended. They are personal data: keep them no longer than needed.'))}${field(L('기록 (일)', 'Events (days)'), input('eventDays', s.eventDays, 'type="number" min="0" max="36500"'))}${field(L('사진 (일)', 'Pictures (days)'), input('photoDays', s.photoDays, 'type="number" min="0" max="36500"'))}${field(L('지난 방문 (일)', 'Past visits (days)'), input('visitorDays', s.visitorDays, 'type="number" min="0" max="36500"'))}${field(L('녹화 (일)', 'Recordings (days)'), input('recordDays', s.recordDays, 'type="number" min="0" max="36500"'))}${field(L('녹화 용량 (GB)', 'Recordings at most (GB)'), input('recordGb', s.recordGb, 'type="number" min="0" max="36500"'))}${field(L('감사 로그 (일)', 'Audit log (days)'), input('auditDays', s.auditDays, 'type="number" min="0" max="36500"'))}${field(L('단말기 로그 (일)', 'Terminal logs (days)'), input('logDays', s.logDays, 'type="number" min="0" max="36500"'))}<p class="hint">${L('녹화 용량을 넘으면 오래된 것부터 지웁니다.', 'Above this size the oldest recordings go first.')}</p><div class="pair foot">${button('save', 'save', L('저장', 'Save'), { cls: 'primary' })}</div><h3>${L('예제 데이터', 'Examples')}</h3><p class="hint">${L('사용자가 한 명도 없을 때만 넣을 수 있습니다.', 'Only while there are no people yet.')}</p>${button('demo', 'plus', L('예제 데이터 넣기', 'Add examples'))}`;
     acts(at, { save: async () => { await put('settings', values(at)); return saved(); }, demo });
   },
   async security(at) {
@@ -170,10 +179,8 @@ const SHOW = {
       sync: async () => { await keep(); const r = await post('directory/sync'); await SHOW.directory(at); return L(`새로 ${r.added}명, 바뀜 ${r.changed}명, 중지 ${r.stopped}명${r.cards.length ? ` · 이미 쓰는 카드라 뺀 사람 ${r.cards.length}명` : ''}`, `${r.added} new, ${r.changed} changed, ${r.stopped} stopped${r.cards.length ? ` · ${r.cards.length} cards already in use` : ''}`); },
     });
   },
-  async audit(at) {
-    const all = await get('audit');
-    at.innerHTML = `${title(L('작업 이력', 'Audit log'), L('누가 언제 무엇을 바꿨는지. 최근 300건입니다.', 'Who changed what, and when: the latest 300.'))}${all.length ? table([{ label: L('시각', 'Time'), cls: 'time', cell: (r) => esc(r.at) }, { label: L('누가', 'Who'), cell: (r) => esc(r.operator || '–') }, { label: L('무엇을', 'What'), cell: (r) => esc(actionName(r.action)) }, { label: L('대상', 'On'), cell: (r) => esc(r.detail) }], all) : empty('list', '–')}`;
-  },
+  audit: (at) => logs.draw(at),
+  logfiles: (at) => logs.filePage(at, { title, field, acts, saved, put }),
   async about(at) {
     const s = await get('state');
     at.innerHTML = `<div class="about"><img src="./assets/icon.svg" alt=""><h2>MyOfficeStation ${esc(s.version)}</h2><p>${L('출입 관리: 문, 사람, 단말기, 카메라를 한곳에서.', 'Access control: doors, people, terminals and cameras in one place.')}</p><p class="hint">${L('데모와 시험을 위한 프로그램입니다. 실제 시설에 쓰기 전에 단말기와 문의 동작, 비상 시 탈출을 꼭 확인하세요.', 'Made for demonstration and tests. Before using it at a real site, check the terminals, the doors and the way out in an emergency.')}</p></div>`;

@@ -24,6 +24,9 @@ fn schema() -> Value {
         "text": text(), "person": text(), "department": text(), "door": text(), "from": text(), "to": text(), "hourFrom": text(), "hourTo": text(), "picture": { "type": "string", "enum": ["", "1"] }, "say": text() } })
 }
 
+/// Every level of every department by its own name: nobody asks for "Head office/Technology/Development".
+fn levels(paths: &[String]) -> Vec<String> { paths.iter().flat_map(|p| p.split('/')).filter(|n| !n.is_empty()).map(String::from).collect::<std::collections::BTreeSet<_>>().into_iter().collect() }
+
 /// By rules, without any service: Korean and English.
 pub fn rules(q: &str, w: &Words) -> Value {
     let l = q.to_lowercase();
@@ -139,7 +142,7 @@ impl Station {
         if q.is_empty() { return fail(400, "question") }
         let (w, ai, key) = self.work(|c| {
             let names = |sql: &str| -> Result<Vec<String>, Fail> { Ok(db::rows(c, sql, ())?.iter().filter_map(|r| r["name"].as_str().map(String::from)).filter(|n| !n.is_empty()).collect()) };
-            Ok((Words { doors: names("SELECT name FROM doors")?, departments: names("SELECT DISTINCT department AS name FROM people WHERE visitor IS NULL")?, people: names("SELECT name FROM people WHERE visitor IS NULL")? }, self.ai_settings(c)?, self.sealed(c, "aiKey")?))
+            Ok((Words { doors: names("SELECT name FROM doors")?, departments: levels(&names("SELECT DISTINCT department AS name FROM people WHERE visitor IS NULL")?), people: names("SELECT name FROM people WHERE visitor IS NULL")? }, self.ai_settings(c)?, self.sealed(c, "aiKey")?))
         })?;
         let (mut source, mut problem) = ("rules", String::new());
         let plan = if ai["kind"] == "none" { rules(&q, &w) } else {

@@ -18,20 +18,25 @@ impl Station {
         let all = self.group_save(0, &json!({ "name": l("전 직원", "Everybody"), "doors": [{ "door": door_ids[0], "schedule": 1 }, { "door": door_ids[3], "schedule": hours }] }), who)?["id"].clone();
         let lab = self.group_save(0, &json!({ "name": l("연구 구역", "Research area"), "doors": [{ "door": door_ids[1], "schedule": 1 }] }), who)?["id"].clone();
         let it = self.group_save(0, &json!({ "name": l("전산 구역", "IT area"), "doors": [{ "door": door_ids[2], "schedule": 1 }] }), who)?["id"].clone();
-        let people = [("김하늘", "Hana Kim", "개발팀", "Development"), ("이도윤", "Leo Lee", "개발팀", "Development"), ("박서연", "Sue Park", "연구소", "Research"), ("최지호", "Jay Choi", "연구소", "Research"), ("정민서", "Mina Jung", "인사팀", "People"), ("한유진", "Eugene Han", "영업팀", "Sales"), ("오시우", "Theo Oh", "영업팀", "Sales"), ("윤채원", "Chae Yoon", "총무팀", "Office")];
+        let people = [("김하늘", "Hana Kim", "본사/기술본부/개발팀", "Head office/Technology/Development"), ("이도윤", "Leo Lee", "본사/기술본부/개발팀", "Head office/Technology/Development"), ("박서연", "Sue Park", "본사/기술본부/연구소", "Head office/Technology/Research"), ("최지호", "Jay Choi", "본사/기술본부/연구소", "Head office/Technology/Research"), ("정민서", "Mina Jung", "본사/경영지원본부/인사팀", "Head office/Administration/People"), ("한유진", "Eugene Han", "본사/영업본부/영업팀", "Head office/Business/Sales"), ("오시우", "Theo Oh", "본사/영업본부/영업팀", "Head office/Business/Sales"), ("윤채원", "Chae Yoon", "본사/경영지원본부/총무팀", "Head office/Administration/Office")];
+        let titles = [("책임", "Lead"), ("선임", "Senior"), ("소장", "Head"), ("연구원", "Researcher"), ("팀장", "Manager"), ("팀장", "Manager"), ("대리", "Associate"), ("과장", "Manager")];
         for (i, p) in people.iter().enumerate() {
             let mut g = vec![all.clone()];
             if (2..4).contains(&i) { g.push(lab.clone()) }
             if i < 2 { g.push(it.clone()) }
-            self.person_save(0, &json!({ "pin": (1001 + i).to_string(), "name": l(p.0, p.1), "department": l(p.2, p.3), "card": (700_100 + i * 37).to_string(), "groups": g, "consent": false }), who)?;
+            self.person_save(0, &json!({ "pin": (1001 + i).to_string(), "name": l(p.0, p.1), "department": l(p.2, p.3), "title": l(titles[i].0, titles[i].1), "card": (700_100 + i * 37).to_string(), "groups": g, "consent": false }), who)?;
         }
         let area = self.zone_save(0, &json!({ "name": l("본관", "Main building"), "kind": "area", "config": { "in": [door_ids[0]], "rule": "none", "reset": 720, "most": 50 } }), who)?["id"].clone();
         self.zone_save(0, &json!({ "name": l("청정실 앞 전실", "Airlock"), "kind": "interlock", "config": { "doors": [door_ids[1], door_ids[2]] } }), who)?;
         self.zone_save(0, &json!({ "name": l("본관 화재 경보", "Fire alarm, main building"), "kind": "fire", "config": { "doors": [door_ids[0], door_ids[3]], "areas": [area], "inputs": [{ "sn": &sn, "number": 1 }] } }), who)?;
         let guard = self.zone_save(0, &json!({ "name": l("연구동 야간 경비", "Night guard, laboratories"), "kind": "guard", "config": { "doors": [door_ids[1], door_ids[2]], "keys": [&it], "auto": 0, "delay": 0, "inputs": [{ "sn": &sn, "number": 2 }] } }), who)?["id"].clone();
         let spot = |kind: &str, id: &serde_json::Value, x: i64, y: i64| json!({ "kind": kind, "id": id, "x": x, "y": y });
+        // Beside its door, on the wall, looking to where one comes from.
+        let reader = |door: i64, x: i64, y: i64, turn: i64, model: &str| json!({ "kind": "device", "sn": &sn, "door": door, "x": x, "y": y, "z": 135, "turn": turn, "model": model });
         let d = door_ids.iter().map(|i| json!(i)).collect::<Vec<_>>();
-        self.plan_save(0, &json!({ "name": l("1층", "Ground floor"), "spots": [spot("door", &d[0], 300, 634), spot("door", &d[1], 200, 474), spot("door", &d[2], 490, 474), spot("door", &d[3], 790, 474), spot("zone", &area, 715, 760), spot("zone", &guard, 345, 230)] }), who)?;
+        self.plan_save(0, &json!({ "name": l("1층", "Ground floor"), "spots": [spot("door", &d[0], 300, 634), spot("door", &d[1], 200, 474), spot("door", &d[2], 490, 474), spot("zone", &area, 715, 760), spot("zone", &guard, 345, 230),
+            reader(1, 350, 645, 0, "face"), reader(2, 245, 479, 0, "face"), reader(3, 535, 479, 0, "card")] }), who)?;
+        self.plan_save(0, &json!({ "name": l("2층", "First floor"), "level": 2, "spots": [spot("door", &d[3], 790, 474), reader(4, 835, 479, 0, "pad")] }), who)?;
         let nine = json!(["09:00", "18:00"]);
         self.shift_save(0, &json!({ "name": l("주간 근무", "Day shift"), "config": { "days": [null, nine, nine, nine, nine, nine, null], "breaks": [["12:00", "13:00"]], "late": 5, "early": 5, "overtime": 30 } }), who)?;
         let (now, first) = (chrono::Local::now(), self.work(|c| Ok(db::number(c, "SELECT min(id) FROM people", ())?))?);

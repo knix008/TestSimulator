@@ -4,7 +4,7 @@ import { L, lang, setLanguage, problem, roleName, eventName } from './i18n.js';
 import { icon } from './icons.js';
 import { switchFlag } from './flags.js';
 import { applyTheme, resolveTheme, randomThemeId } from './themes.js';
-import { $, button, closeMenu, confirm, esc, pick, say, showMenu } from './ui.js';
+import { $, button, closeMenu, confirm, dialog, esc, pick, say, showMenu } from './ui.js';
 import { S, api, desktop, follow, forget, get, may, onSignedOut, post, remember, signedIn } from './api.js';
 import { chooseServer, start as startDesktop, windowButtons, windowDo } from './desktop.js';
 import * as monitor from './monitor.js';
@@ -21,6 +21,8 @@ import * as attendance from './attendance.js';
 import * as settings from './settings.js';
 import * as help from './help.js';
 import * as chat from './chat.js';
+import * as bulk from './bulk.js';
+import * as looks from './look.js';
 
 const VIEWS = { monitor, plans, people, visitors, access, zones, devices, cameras, events, attendance, rules, settings, help };
 /** The views of who is signed in; an account with rights of its own sees what it was given. */
@@ -28,7 +30,7 @@ const mineViews = () => Object.keys(VIEWS).filter((v) => (v === 'rules' ? may('a
 export const viewName = (v) => ({ monitor: L('모니터', 'Monitor'), plans: L('도면', 'Floor plans'), rules: L('자동 동작', 'Automatic'), people: L('사용자', 'People'), visitors: L('방문자', 'Visitors'), zones: L('구역', 'Zones'), attendance: L('근태', 'Working time'), access: L('출입 권한', 'Access'), devices: L('단말기', 'Terminals'), cameras: L('카메라', 'Cameras'), events: L('기록', 'Events'), settings: L('설정', 'Settings'), help: L('도움말', 'Help') }[v]);
 const GLYPHS = { monitor: 'monitor', plans: 'plan', rules: 'rule', people: 'people', visitors: 'visitor', zones: 'zones', attendance: 'calendar', access: 'key', devices: 'terminal', cameras: 'camera', events: 'events', settings: 'gear', help: 'guide' };
 const KEY = 'myofficestation.look';
-const look = { language: navigator.language.startsWith('ko') ? 'ko' : 'en', theme: 'system', chat: false, nav: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+const look = { language: navigator.language.startsWith('ko') ? 'ko' : 'en', theme: 'system', custom: null, chat: false, nav: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
 const app = { view: 'monitor', filters: {}, look, ready: false, go, setLook, viewName, reach, renamed() { const b = $('#bar [data-act=me]'); $('span', b).textContent = S.me.name; b.title = S.me.name; b.setAttribute('aria-label', S.me.name); } };
 window.__app = app;
 
@@ -36,7 +38,8 @@ function setLook(v) {
   Object.assign(look, v);
   localStorage.setItem(KEY, JSON.stringify(look));
   setLanguage(look.language);
-  applyTheme(resolveTheme(look.theme, matchMedia('(prefers-color-scheme: dark)').matches));
+  applyTheme(resolveTheme(look.theme, matchMedia('(prefers-color-scheme: dark)').matches, look.custom));
+  looks.paintNow(look);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setLook({}));
 
@@ -82,7 +85,15 @@ function heard(fresh) {
   VIEWS[app.view].live?.(fresh);
 }
 
-const LOOKS = () => `${button('theme', 'palette', L('테마 바꾸기', 'Another theme'), { text: false, cls: 'bare' })}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>`;
+const LOOKS = () => `${looks.themeButton()}${looks.themeNow(look)}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${S.me ? button('settings', 'gear', L('설정', 'Settings'), { text: false }) : ''}${button('about', 'info', L('프로그램 정보', 'About this program'), { text: false })}`;
+function about() {
+  const row = (k, v) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  return dialog({
+    id: 'about', icon: 'info', title: L('프로그램 정보', 'About this program'), width: 500,
+    body: `<div class="about"><img src="./assets/icon.svg" alt=""><h2>MyOfficeStation ${esc(app.version)}</h2><p>${L('출입 관리: 문, 사람, 단말기, 카메라를 한곳에서.', 'Access control: doors, people, terminals and cameras in one place.')}</p><dl>${row(L('실행 방식', 'Running as'), desktop ? L('데스크톱 프로그램', 'Desktop program') : L('웹 브라우저', 'In a browser'))}${S.me ? row(L('로그인', 'Signed in'), `${S.me.name} (${roleName(S.me.role)})`) : ''}${row(L('얼굴 인식', 'Face recognition'), 'YuNet (MIT), SFace (Apache 2.0)')}${row(L('3D 도면', 'Floor plans in 3D'), 'three.js (MIT)')}</dl><p class="hint">${L('데모와 시험을 위한 프로그램입니다. 실제 시설에 쓰기 전에 단말기와 문의 동작, 비상 시 탈출을 꼭 확인하세요.', 'Made for demonstration and tests. Before using it at a real site, check the terminals, the doors and the way out in an emergency.')}</p></div>`,
+    buttons: [['ok', 'check', L('확인', 'OK'), true]],
+  });
+}
 const top = () => `<div id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('모니터로', 'To the monitor')}"><img src="./assets/icon.svg" alt=""><b>MyOfficeStation</b><small>${app.version ? `v${esc(app.version)}` : ''}</small></button>`;
 const rest = '<i class="grow" data-tauri-drag-region></i>';
 /** The line of the title: home, the menus, what folds the panels. */
@@ -92,9 +103,11 @@ const title = () => {
     <span class="sides">${side('side-nav', 'sideleft', L('왼쪽 메뉴 접기·펴기', 'Fold the menu at the left'), look.nav)}${side('side-chat', 'sideright', L('묻고 찾기 여닫기', 'Ask and find, open or closed'), look.chat)}</span>${windowButtons()}</div>`;
 };
 /** What is needed from every view. The tools of the view itself stand in the line below, its `.head`. */
-const bar = () => { const [doors, zone] = [may('operator', 'doors'), may('operator', 'zones')]; return `<div id="bar" role="toolbar" aria-label="${L('도구 모음', 'Toolbar')}"><span class="group">${button('bar-back', 'back', L('뒤로', 'Back'), { text: false })}${button('bar-next', 'next', L('앞으로', 'Forward'), { text: false })}${button('again', 'sync', L('새로 고침', 'Refresh'), { text: false })}</span>
+const bar = () => { const [doors, zone, folks, admin] = [may('operator', 'doors'), may('operator', 'zones'), may('operator', 'people'), may('admin')]; return `<div id="bar" role="toolbar" aria-label="${L('도구 모음', 'Toolbar')}"><span class="group">${button('bar-back', 'back', L('뒤로', 'Back'), { text: false })}${button('bar-next', 'next', L('앞으로', 'Forward'), { text: false })}${button('again', 'sync', L('새로 고침', 'Refresh'), { text: false })}</span>
     ${MAKE().length ? `<i class="line"></i><span class="group">${pick('bar-new', 'plus', L('새로 만들기', 'New'))}</span>` : ''}
     ${doors || zone ? `<i class="line"></i><span class="group">${doors ? pick('bar-door', 'dooropen', L('문 열기', 'Open a door')) + button('bar-tap', 'tap', L('출입 해 보기', 'Try to enter')) : ''}</span><i class="line"></i><span class="group">${pick('bar-lock', 'lock', L('잠금과 경비', 'Locks and guards'))}${zone ? pick('bar-fire', 'fire', L('화재 경보', 'Fire alarm')) : ''}</span>` : ''}
+    ${folks || admin ? `<i class="line"></i>` : ''}${folks ? `<span class="group">${button('bar-import', 'import', L('사용자 대량 등록·업데이트', 'Import or update many people'))}${button('bar-export', 'export', L('사용자 내보내기', 'Export people'))}${button('bar-faces', 'face', L('얼굴 사진 여러 장 등록', 'Register many faces'))}${button('bar-send', 'send', L('사용자를 단말기로 보내기', 'Send people to terminals'))}</span>` : ''}
+    ${admin ? `${folks ? '<i class="line"></i>' : ''}<span class="group">${button('bar-search', 'search', L('네트워크에서 장치 찾기', 'Find devices in the network'))}${button('bar-audit', 'list', L('감사 로그', 'Audit log'))}${button('bar-files', 'logfile', L('로그 파일 설정', 'Log files'))}</span>` : ''}
     <i class="grow"></i><span class="group">${button('chat', 'ai', L('AI에게 묻기', 'Ask AI'), { on: look.chat })}</span><i class="line"></i><span class="group">${LOOKS()}${button('me', 'person', S.me.name, { cls: 'bare' })}</span></div>`; };
 
 function frame() {
@@ -148,7 +161,7 @@ const out = () => ({ icon: 'leave', label: L('로그아웃', 'Sign out'), run: l
 /** What can be made, in groups; only what the account may. */
 function MAKE() {
   const one = (g, t, view, act, role = 'operator') => (may(role, view) ? [{ icon: g, label: t, run: () => reach(view, `[data-act=${act}]`) }] : []);
-  const parts = [[...one('person', L('사용자', 'Person'), 'people', 'new'), ...one('visitor', L('방문', 'Visit'), 'visitors', 'new'), ...one('group', L('출입 그룹', 'Access group'), 'access', 'group-new'), ...one('clock', L('일정', 'Schedule'), 'access', 'time-new')],
+  const parts = [[...one('person', L('사용자', 'Person'), 'people', 'new'), ...one('tree', L('부서', 'Department'), 'people', 'dep-new'), ...one('visitor', L('방문', 'Visit'), 'visitors', 'new'), ...one('group', L('출입 그룹', 'Access group'), 'access', 'group-new'), ...one('clock', L('일정', 'Schedule'), 'access', 'time-new')],
     [...one('zones', L('구역', 'Zone'), 'zones', 'new', 'admin'), ...one('plan', L('도면', 'Floor plan'), 'plans', 'new', 'admin'), ...one('rule', L('자동 동작', 'Automatic rule'), 'rules', 'new', 'admin'), ...one('terminal', L('가상 단말기', 'Virtual terminal'), 'devices', 'virtual', 'admin'), ...one('camera', L('카메라', 'Camera'), 'cameras', 'new', 'admin')]].filter((p) => p.length);
   return parts.flatMap((p, i) => (i ? [null, ...p] : p));
 }
@@ -160,7 +173,7 @@ async function lockAll(on) {
 const MENUS = {
   'menu-file': () => [mine(), ...(desktop ? [{ icon: 'link', label: L('다른 서버 쓰기', 'Use another server'), run: ACTS.server }] : []), null, out(), ...(desktop ? [{ icon: 'power', label: L('끝내기', 'Quit'), run: () => windowDo('close') }] : [])],
   'menu-view': () => [...mineViews().filter((v) => v !== 'help').map((v) => ({ icon: GLYPHS[v], label: viewName(v), checked: v === app.view, run: () => go(v) })), null, { icon: 'sideleft', label: L('왼쪽 메뉴', 'Menu at the left'), checked: look.nav, run: ACTS['side-nav'] }, { icon: 'sideright', label: L('묻고 찾기', 'Ask and find'), key: 'Ctrl+K', checked: look.chat, run: ACTS.chat }],
-  'menu-help': () => [{ icon: 'guide', label: L('사용 설명서', 'User’s guide'), run: () => go('help') }, { icon: 'learn', label: L('튜토리얼', 'Tutorial'), run: () => go('help', { page: 'tutorial' }) }, null, { icon: 'info', label: L('프로그램 정보', 'About'), run: () => go('settings', { page: 'about' }) }],
+  'menu-help': () => [{ icon: 'guide', label: L('사용 설명서', 'User’s guide'), run: () => go('help') }, { icon: 'learn', label: L('튜토리얼', 'Tutorial'), run: () => go('help', { page: 'tutorial' }) }, null, { icon: 'info', label: L('프로그램 정보', 'About this program'), run: about }],
   me: () => [mine(), out()],
   'bar-new': MAKE,
   'bar-lock': async () => {
@@ -181,11 +194,14 @@ async function openMenu(b) {
 const ACTS = {
   'bar-back': () => history.back(), 'bar-next': () => history.forward(),
   'bar-tap': () => { const d = S.live.devices.find((x) => x.simulated && x.approved && x.online); if (d) devices.tap(d).catch((e) => say(problem(e), true)); else say(L('연결된 가상 단말기가 없습니다. ‘단말기’에서 추가하세요.', 'No virtual terminal is connected. Add one under Terminals.')); },
+  'bar-import': () => reach('people', '.head [data-act=import]'), 'bar-export': () => reach('people', '.head [data-act=export]'), 'bar-faces': () => reach('people', '.head [data-act=faces]'), 'bar-send': () => bulk.sendPeople().catch((e) => say(problem(e), true)),
+  'bar-search': () => reach('devices', '.head [data-act=search]'), 'bar-audit': () => go('settings', { page: 'audit' }), 'bar-files': () => go('settings', { page: 'logfiles' }), themes: (b) => { const again = () => { if (app.view === 'settings') draw(); }; looks.themeMenu(b, look, (v) => { setLook(v); again(); }, (was) => looks.themeWindow(look, setLook, was).then(again)); },
   'side-nav': () => { setLook({ nav: !look.nav }); $('#app').classList.toggle('folded', !look.nav); $('[data-act=side-nav]').classList.toggle('on', look.nav); },
   'side-chat': () => ACTS.chat(),
   server: async () => { if (await chooseServer()) begin(); },
   zones: () => go('zones'), monitor: () => go('monitor'),
   home: () => (S.me ? go(mineViews()[0]) : null), again: draw, begin,
+  about, settings: () => go('settings', { page: 'look' }),
   theme: () => setLook({ theme: randomThemeId(look.theme) }),
   language: () => { setLook({ language: lang() === 'ko' ? 'en' : 'ko' }); if (S.me) frame(); else begin(); },
   chat: () => { setLook({ chat: !look.chat }); $('#chat').hidden = !look.chat; for (const b of document.querySelectorAll('[data-act=chat], [data-act=side-chat]')) b.classList.toggle('on', look.chat); if (look.chat) $('#chat textarea').focus(); },

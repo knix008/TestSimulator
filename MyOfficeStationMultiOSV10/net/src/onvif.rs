@@ -46,6 +46,20 @@ fn call(url: &str, user: &str, password: &str, body: &str) -> Result<String, Str
     Err(format!("HTTP {} {why}", r.status))
 }
 
+/// Server of an address, without the port.
+pub fn host(url: &str) -> &str {
+    let r = url.split_once("://").map_or(url, |x| x.1);
+    let r = r.split('/').next().unwrap_or("");
+    r.rsplit_once(':').map_or(r, |x| x.0)
+}
+
+/// Whether an ONVIF device answers there. The time is what one may ask without a password; a
+/// device that wants one all the same says so in the words of ONVIF.
+pub fn speaks(address: &str, wait: Duration) -> bool {
+    let body = message("", "", &format!("<GetSystemDateAndTime xmlns=\"{DEVICE}\"/>"));
+    crate::client::ask("POST", address, &[("Content-Type", "application/soap+xml; charset=utf-8")], body.as_bytes(), wait, false).is_ok_and(|r| { let t = r.text(); t.contains("Envelope") && (t.contains("SystemDateAndTime") || t.contains("NotAuthorized") || t.contains("www.onvif.org")) })
+}
+
 /// Everything needed to use a camera, from the address of its device service.
 pub fn describe(address: &str, user: &str, password: &str) -> Result<Camera, String> {
     let xml = |e: roxmltree::Error| format!("not ONVIF: {e}");
@@ -70,11 +84,12 @@ pub fn discover(wait: Duration) -> Vec<(String, String)> {
     let id = crate::hex(&crate::random::<16>());
     let probe = format!("<?xml version=\"1.0\" encoding=\"utf-8\"?><e:Envelope xmlns:e=\"http://www.w3.org/2003/05/soap-envelope\" xmlns:w=\"http://schemas.xmlsoap.org/ws/2004/08/addressing\" xmlns:d=\"http://schemas.xmlsoap.org/ws/2005/04/discovery\" xmlns:dn=\"http://www.onvif.org/ver10/network/wsdl\"><e:Header><w:MessageID>uuid:{}-{}-{}-{}-{}</w:MessageID><w:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To><w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header><e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>", &id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]);
     let mut found = BTreeMap::new();
-    let mut own: Vec<String> = crate::http::addresses();
-    own.push("127.0.0.1".into());
-    let sockets: Vec<UdpSocket> = own.iter().filter_map(|a| UdpSocket::bind((a.as_str(), 0)).ok()).collect();
+    // By every network card: cameras are often in a network of their own.
+    let mut own: Vec<Ipv4Addr> = crate::search::own().into_iter().map(|a| a.0).collect();
+    own.push(Ipv4Addr::LOCALHOST);
+    let sockets: Vec<UdpSocket> = own.iter().filter_map(|a| UdpSocket::bind((*a, 0)).ok()).collect();
     for s in &sockets {
-        let _ = s.set_read_timeout(Some(Duration::from_millis(100)));
+        let _ = s.set_read_timeout(Some(Duration::from_millis(30)));
         let _ = s.send_to(probe.as_bytes(), GROUP);
         // Multicast on the loopback does not work everywhere: a camera on this computer is asked directly.
         let _ = s.send_to(probe.as_bytes(), ("127.0.0.1", GROUP.1));
@@ -83,10 +98,16 @@ pub fn discover(wait: Duration) -> Vec<(String, String)> {
     let mut buf = [0u8; 65_536];
     while Instant::now() < end && !sockets.is_empty() {
         for s in &sockets {
-            let Ok((n, _)) = s.recv_from(&mut buf) else { continue };
+            let Ok((n, from)) = s.recv_from(&mut buf) else { continue };
             let t = String::from_utf8_lossy(&buf[..n]);
             let Ok(d) = roxmltree::Document::parse(&t) else { continue };
-            let Some(a) = text(&d, "XAddrs").and_then(|a| a.split_whitespace().find(|a| a.starts_with("http")).map(String::from)) else { continue };
+            let Some(all) = text(&d, "XAddrs") else { continue };
+            // Of several addresses the one it answers from: the others may be out of reach.
+            let from = from.ip().to_string();
+            let web = || all.split_whitespace().filter(|a| a.starts_with("http"));
+            let Some(a) = web().find(|a| host(a) == from).or_else(|| web().next()) else { continue };
+            // A camera on this computer answers at each of its addresses: once is enough.
+            let a = if own.iter().any(|o| o.to_string() == host(a)) { a.replacen(host(a), "127.0.0.1", 1) } else { a.to_string() };
             let name = text(&d, "Scopes").and_then(|s| s.split_whitespace().find_map(|x| x.strip_prefix("onvif://www.onvif.org/name/").map(String::from))).unwrap_or_default();
             found.insert(a, crate::http::query(&format!("x={name}")).remove("x").unwrap_or_default());
         }

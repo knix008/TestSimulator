@@ -26,7 +26,7 @@ Sign in with the name `admin` and the password `admin`, then change both in the 
 1. **Terminals:** connect one (**How to connect** shows the address and port to enter at the device) and approve it, or add a virtual one.
 2. **Access:** make a group: which doors, and when.
 3. **People:** add somebody with a card, a PIN or a face photo, and tick the group.
-4. **Monitor:** watch what happens. **Floor plans** show the same on a picture of the building. **Ask AI** finds the rest.
+4. **Monitor:** watch what happens. **Floor plans** show the same in the building in 3D. **Ask AI** finds the rest.
 
 ## Computers and ports
 
@@ -41,4 +41,4 @@ Sign in with the name `admin` and the password `admin`, then change both in the 
 
 ## Keep safe
 
-The server's data folder holds the database `station.db` and the key `station.key`. Without the key, photos and PINs cannot be read: back up both, and keep the copies apart. The folder `recordings` needs the same key. The same goes for `terminal.dat` and `terminal.key` of the face terminal, in the folder of the camera program.
+The server's data folder holds the database `station.db` and the key `station.key`. Without the key, photos and PINs cannot be read: back up both, and keep the copies apart. The folder `recordings` needs the same key. The same goes for `terminal.db` and `terminal.key` of the face terminal, in the folder of the camera program.

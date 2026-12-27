@@ -19,19 +19,19 @@ pub fn saved_databases(folder: &Path, vault: &secret::Vault) -> Result<Vec<Strin
     }
 }
 
-fn t<'a>(b: &'a Value, k: &str) -> &'a str { b[k].as_str().unwrap_or("").trim() }
-fn name_of(b: &Value) -> Result<String, Fail> {
+pub(crate) fn t<'a>(b: &'a Value, k: &str) -> &'a str { b[k].as_str().unwrap_or("").trim() }
+pub(crate) fn name_of(b: &Value) -> Result<String, Fail> {
     let n: String = push::safe(t(b, "name")).chars().take(80).collect();
     if n.is_empty() { fail(400, "name-missing") } else { Ok(n) }
 }
-fn day_ok(d: &str) -> bool { d.is_empty() || (d.len() == 10 && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()) }
-fn ids(v: &Value) -> Vec<i64> { v.as_array().into_iter().flatten().filter_map(Value::as_i64).collect() }
+pub(crate) fn day_ok(d: &str) -> bool { d.is_empty() || (d.len() == 10 && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()) }
+pub(crate) fn ids(v: &Value) -> Vec<i64> { v.as_array().into_iter().flatten().filter_map(Value::as_i64).collect() }
 
 /// What a "custom" account can be given: 0 nothing, 1 to look, 2 to change. Settings, accounts and
 /// automatic rules are for administrators alone, as they lead to everything else.
 pub const AREAS: [&str; 11] = ["doors", "people", "visitors", "access", "zones", "plans", "devices", "cameras", "recordings", "events", "attendance"];
 fn area(first: &str) -> &str {
-    match first { "blocked" => "people", "groups" | "schedules" => "access", "muster" => "zones", "lockdown" | "tap" => "doors", "shifts" | "holidays" | "leaves" | "stamps" => "attendance", other => other }
+    match first { "blocked" | "departments" | "faces" => "people", "logs" => "devices", "groups" | "schedules" => "access", "muster" => "zones", "lockdown" | "tap" => "doors", "shifts" | "holidays" | "leaves" | "stamps" => "attendance", other => other }
 }
 fn custom_may(rights: &Value, method: &str, p: &[&str]) -> bool {
     let has = |a: &str| if AREAS.contains(&a) { rights[a].as_i64().unwrap_or(0) } else { 0 };
@@ -39,7 +39,10 @@ fn custom_may(rights: &Value, method: &str, p: &[&str]) -> bool {
         (_, "me") | ("POST", "logout") | ("GET", "live") => true,
         ("POST", "assistant") => AREAS.iter().all(|a| has(a) > 0),
         // Names that other views need: nobody's data.
-        ("GET", "doors" | "groups" | "schedules" | "cameras" | "shifts" | "settings" | "zones" | "devices") if p.len() == 1 => true,
+        ("GET", "doors" | "groups" | "schedules" | "cameras" | "shifts" | "settings" | "zones" | "devices" | "departments") if p.len() == 1 => true,
+        ("POST", "people") if p.last() == Some(&"send") => has("people") > 1 && has("devices") > 0,
+        (_, "logs") => has("devices") > 1 && has("events") > 0,
+        (_, "search") => has("devices") > 1 || has("cameras") > 1,
         ("GET", "people" | "visitors") if p.len() > 1 => has(p[0]) > 1,
         ("GET", x) => has(area(x)) > 0,
         (_, x) => has(area(x)) > 1,
@@ -95,8 +98,8 @@ impl Station {
         let who = t(&me, "name").to_string();
         let level = |r: &str| match r { "admin" => 3, "operator" => 2, _ => 1 };
         let least = match (method, p[0]) {
-            ("POST", "logout" | "assistant") | ("GET", _) => match p[0] { "operators" | "audit" | "database" | "genetec" | "certificate" | "rules" | "outbox" | "mail" | "directory" => 3, "recordings" | "blocked" => 2, "people" | "visitors" if p.len() > 1 => 2, _ => 1 },
-            (_, "people" | "groups" | "schedules" | "visitors" | "leaves" | "stamps" | "muster" | "blocked" | "lockdown") => 2,
+            ("POST", "logout" | "assistant") | ("GET", _) => match p[0] { "operators" | "audit" | "database" | "genetec" | "certificate" | "rules" | "outbox" | "mail" | "directory" | "search" | "logs" | "logfiles" => 3, "recordings" | "blocked" => 2, "people" | "visitors" if p.len() > 1 => 2, _ => 1 },
+            (_, "people" | "departments" | "faces" | "groups" | "schedules" | "visitors" | "leaves" | "stamps" | "muster" | "blocked" | "lockdown") => 2,
             // Running a zone is an operator's work, laying one out is not.
             ("POST", "zones") if p.len() == 3 => 2,
             ("POST", "devices") if p.last() == Some(&"happen") => 2,
@@ -107,11 +110,17 @@ impl Station {
         let custom = t(&me, "role") == "custom";
         if if custom { !custom_may(&me["rights"], method, &p) } else { level(t(&me, "role")) < least } { return fail(403, "not-allowed") }
         let id = |i: usize| p.get(i).and_then(|x| x.parse::<i64>().ok()).ok_or(Fail(404, "missing".into()));
+        // Of the administrators one is the master: only that one makes, changes and deletes administrators.
+        let master = me["role"] == "admin" && self.work(|c| Ok(db::setting(c, "master")?))? == me["id"].to_string();
+        let mine = |c: &Db, role: &str, id: i64| -> Result<(), Fail> {
+            let was = db::row(c, "SELECT role FROM operators WHERE id = ?1", [id])?;
+            if !master && id != me["id"].as_i64().unwrap_or(0) && (role == "admin" || was.is_some_and(|o| o["role"] == "admin")) { fail(403, "master-only") } else { Ok(()) }
+        };
         let done = |r: Result<(), Fail>| { r?; self.changed(); Ok(Value::Null) };
         match (method, p.as_slice()) {
-            ("GET", ["me"]) => { let d = self.default_password(me["id"].as_i64())?; me["defaultPassword"] = json!(d); Ok(me) }
+            ("GET", ["me"]) => { let d = self.default_password(me["id"].as_i64())?; me["defaultPassword"] = json!(d); me["master"] = json!(master); Ok(me) }
             ("PUT", ["me"]) => self.own_account(&me, b, token),
-            ("POST", ["logout"]) => done(self.work(|c| { c.execute("DELETE FROM sessions WHERE token = ?1", [secret::sha256(token)])?; Ok(()) })),
+            ("POST", ["logout"]) => done(self.work(|c| { c.execute("DELETE FROM sessions WHERE token = ?1", [secret::sha256(token)])?; self.note(c, &who, "signed-out", "") })),
             ("GET", ["live"]) => {
                 let n = |k: &str| q.get(k).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
                 let version = self.newer(n("since") as u64, Duration::from_secs(if n("since") > 0 { 20 } else { 0 }));
@@ -120,13 +129,17 @@ impl Station {
                 Ok(v)
             }
 
-            ("GET", ["people"]) => self.work(|c| {
-                let mut all = db::rows(c, "SELECT id, pin, name, department, card, starts, ends, active, consent, CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS face, CASE WHEN password IS NULL THEN 0 ELSE 1 END AS hasPassword, shift FROM people WHERE visitor IS NULL ORDER BY name, id", ())?;
-                let links = db::rows(c, "SELECT person, grp FROM person_groups", ())?;
-                // Some engines answer in small letters.
-                for u in &mut all { let id = u["id"].clone(); u["groups"] = links.iter().filter(|l| l["person"] == id).map(|l| l["grp"].clone()).collect(); if let Some(v) = u.get("haspassword").cloned() { u["hasPassword"] = v } }
-                Ok(json!(all))
-            }),
+            ("GET", ["people"]) => self.work(|c| Ok(json!(self.people(c)?))),
+            // Everything about many people at once; before the ways with a number.
+            ("POST", ["people", "bulk"]) => self.people_bulk(b, &who),
+            ("POST", ["people", "export"]) => self.people_export(b, &who),
+            ("POST", ["people", "send"]) => self.people_send(b, &who),
+            ("POST", ["people", "move"]) => self.people_move(b, &who),
+            ("POST", ["faces", "check"]) => self.face_check(b),
+            ("GET", ["departments"]) => self.work(|c| self.departments(c)),
+            ("POST", ["departments"]) => self.department_save(0, b, &who),
+            ("PUT", ["departments", _]) => self.department_save(id(1)?, b, &who),
+            ("DELETE", ["departments", _]) => { let id = id(1)?; done(self.work(|c| self.department_delete(c, id, &who))) }
             ("GET", ["people", _, "photo"]) => { let id = id(1)?; self.work(|c| Ok(json!(self.photo(c, id)?.map(|x| x.1)))) }
             ("POST", ["people"]) => self.person_save(0, b, &who),
             ("PUT", ["people", _]) => self.person_save(id(1)?, b, &who),
@@ -204,14 +217,21 @@ impl Station {
                 self.add_virtual(&sn, &name_of(b).unwrap_or_else(|_| sn.clone()), doors, b["osdp"] == true, &who)?;
                 Ok(json!({ "sn": sn }))
             }
-            ("PUT", ["devices", sn]) => { let name = name_of(b)?; done(self.work(|c| { c.execute("UPDATE devices SET name = ?2 WHERE sn = ?1", params![*sn, name.clone()])?; Ok(()) })) }
+            ("PUT", ["devices", sn]) => { let name = name_of(b)?; done(self.work(|c| { c.execute("UPDATE devices SET name = ?2 WHERE sn = ?1", params![*sn, name.clone()])?; self.note(c, &who, "device-renamed", &format!("{sn} {name}")) })) }
             ("POST", ["devices", sn, "approve"]) => done(self.work(|c| {
                 if c.execute("UPDATE devices SET approved = 1, ip = CASE WHEN new_ip <> '' THEN new_ip ELSE ip END, new_ip = '' WHERE sn = ?1", [*sn])? == 0 { return fail(404, "missing") }
                 self.make_doors(c, sn)?;
                 self.sync_device(c, sn)?;
                 self.note(c, &who, "device-approved", sn)
             })),
-            ("POST", ["devices", sn, "sync"]) => done(self.work(|c| self.sync_device(c, sn))),
+            ("POST", ["devices", sn, "sync"]) => done(self.work(|c| { self.sync_device(c, sn)?; self.note(c, &who, "device-synced", sn) })),
+            // Everybody whose face is registered there comes here: only our own terminals can.
+            ("POST", ["devices", sn, "collect"]) => done(self.work(|c| {
+                let d = db::row(c, "SELECT fast FROM devices WHERE sn = ?1 AND approved = 1", [*sn])?.ok_or(Fail(404, "missing".into()))?;
+                if d["fast"] != 1 { return fail(409, "not-ours") }
+                self.queue(c, sn, "collect", "MOF SEND")?;
+                self.note(c, &who, "device-collected", sn)
+            })),
             ("POST", ["devices", sn, "reboot"]) => done(self.work(|c| {
                 let d = db::row(c, "SELECT kind FROM devices WHERE sn = ?1 AND approved = 1", [*sn])?.ok_or(Fail(404, "missing".into()))?;
                 self.queue(c, sn, "door", &push::reboot(t(&d, "kind")))?;
@@ -222,7 +242,7 @@ impl Station {
                 if let Some(v) = self.virtuals.lock().unwrap_or_else(|e| e.into_inner()).remove(*sn) { v.end() }
                 done(self.work(|c| {
                     c.execute("DELETE FROM group_doors WHERE door IN (SELECT id FROM doors WHERE sn = ?1)", [*sn])?;
-                    for table in ["doors", "commands", "device_people", "devices"] { c.execute(&format!("DELETE FROM {table} WHERE sn = ?1"), [*sn])?; }
+                    for table in ["doors", "commands", "device_people", "device_logs", "devices"] { c.execute(&format!("DELETE FROM {table} WHERE sn = ?1"), [*sn])?; }
                     self.note(c, &who, "device-deleted", sn)
                 }))
             }
@@ -313,9 +333,11 @@ impl Station {
 
             ("GET", ["cameras"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, name, address, login, stream, model, record FROM cameras ORDER BY name", ())?))),
             ("GET", ["cameras", "discover"]) => Ok(net::onvif::discover(Duration::from_millis(2200)).into_iter().map(|(a, n)| json!({ "address": a, "name": n })).collect()),
+            ("GET", ["search"]) => self.search_state(),
+            ("POST", ["search"]) => self.search_begin(t(b, "range"), &who),
             ("GET", ["cameras", _, "frame"]) => Ok(json!(STANDARD.encode(self.frame(id(1)?)?))),
-            ("POST", ["cameras"]) => { let r = self.camera_save(0, b)?; self.changed(); Ok(r) }
-            ("PUT", ["cameras", _]) => { let r = self.camera_save(id(1)?, b)?; self.changed(); Ok(r) }
+            ("POST", ["cameras"]) => { let r = self.camera_save(0, b)?; self.work(|c| self.note(c, &who, "camera-saved", t(b, "name")))?; self.changed(); Ok(r) }
+            ("PUT", ["cameras", _]) => { let r = self.camera_save(id(1)?, b)?; self.work(|c| self.note(c, &who, "camera-saved", t(b, "name")))?; self.changed(); Ok(r) }
             ("PUT", ["cameras", _, "record"]) => {
                 let (id, how) = (id(1)?, ["event", "always"].into_iter().find(|x| t(b, "record") == *x));
                 done(self.work(|c| {
@@ -331,17 +353,18 @@ impl Station {
                 self.recording_avi(id, from)
             }
             ("DELETE", ["recordings", _]) => { let r = self.recording_delete(id(1)?, &who); done(r) }
-            ("DELETE", ["cameras", _]) => { let id = id(1)?; done(self.work(|c| { c.execute("UPDATE doors SET camera = 0 WHERE camera = ?1", [id])?; c.execute("DELETE FROM cameras WHERE id = ?1", [id])?; Ok(()) })) }
+            ("DELETE", ["cameras", _]) => { let id = id(1)?; done(self.work(|c| { c.execute("UPDATE doors SET camera = 0 WHERE camera = ?1", [id])?; let n = db::row(c, "SELECT name FROM cameras WHERE id = ?1", [id])?.unwrap_or_default(); c.execute("DELETE FROM cameras WHERE id = ?1", [id])?; self.note(c, &who, "camera-deleted", t(&n, "name")) })) }
 
-            ("GET", ["operators"]) => self.work(|c| { let mut all = db::rows(c, "SELECT id, name, role, rights FROM operators ORDER BY name", ())?; for o in &mut all { o["rights"] = serde_json::from_str(t(o, "rights")).unwrap_or_default() } Ok(json!(all)) }),
+            ("GET", ["operators"]) => self.work(|c| { let mut all = db::rows(c, "SELECT id, name, role, rights FROM operators ORDER BY name", ())?; let m = db::setting(c, "master")?; for o in &mut all { o["master"] = json!(o["id"].to_string() == m); o["rights"] = serde_json::from_str(t(o, "rights")).unwrap_or_default() } Ok(json!(all)) }),
             ("POST", ["operators"]) => {
                 let (name, pw, (role, rights)) = (name_of(b)?.to_lowercase(), t(b, "password"), role_of(b)?);
                 if pw.chars().count() < 8 { return fail(400, "password-short") }
                 let hash = secret::hash_password(pw);
                 done(self.work(|c| {
+                    mine(c, role, 0)?;
                     if db::number(c, "SELECT count(*) FROM operators WHERE name = ?1", [&name])? > 0 { return fail(409, "name-taken") }
                     c.execute("INSERT INTO operators (id, name, hash, role, rights) VALUES (?1, ?2, ?3, ?4, ?5)", params![c.next("operators")?, &name, &hash, role, rights.clone()])?;
-                    self.note(c, &who, "operator-added", &name)
+                    self.note(c, &who, "operator-added", &format!("{name} ({role})"))
                 }))
             }
             ("PUT", ["operators", _]) => {
@@ -352,26 +375,44 @@ impl Station {
                 let hash = (!pw.is_empty()).then(|| secret::hash_password(pw));
                 done(self.work(|c| {
                     if db::number(c, "SELECT count(*) FROM operators WHERE id = ?1", [id])? == 0 { return fail(404, "missing") }
+                    mine(c, role, id)?;
                     self.rename(c, id, &name)?;
                     c.execute("UPDATE operators SET role = ?2, rights = ?3 WHERE id = ?1", params![id, role, rights.clone()])?;
                     if let Some(h) = &hash { self.new_password(c, id, h, "")? }
-                    self.note(c, &who, "operator-changed", &name)
+                    self.note(c, &who, "operator-changed", &format!("{name} ({role})"))
                 }))
             }
             ("DELETE", ["operators", _]) => {
                 let id = id(1)?;
                 if me["id"] == id { return fail(409, "yourself") }
-                done(self.work(|c| { c.execute("DELETE FROM sessions WHERE operator = ?1", [id])?; c.execute("DELETE FROM operators WHERE id = ?1", [id])?; if db::setting(c, "defaultLogin")? == id.to_string() { crate::set(c, "defaultLogin", "")? } self.note(c, &who, "operator-deleted", &id.to_string()) }))
+                done(self.work(|c| { mine(c, "", id)?; let was = db::row(c, "SELECT name FROM operators WHERE id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?; c.execute("DELETE FROM sessions WHERE operator = ?1", [id])?; c.execute("DELETE FROM operators WHERE id = ?1", [id])?; if db::setting(c, "defaultLogin")? == id.to_string() { crate::set(c, "defaultLogin", "")? } self.note(c, &who, "operator-deleted", t(&was, "name")) }))
             }
-            ("GET", ["audit"]) => self.work(|c| Ok(json!(db::rows(c, "SELECT id, at, operator, action, detail FROM audit ORDER BY id DESC LIMIT 300", ())?))),
+            // There is always exactly one: the master hands it over and stays an administrator.
+            ("POST", ["operators", _, "master"]) => {
+                let id = id(1)?;
+                if !master { return fail(403, "master-only") }
+                done(self.work(|c| {
+                    let o = db::row(c, "SELECT name, role FROM operators WHERE id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?;
+                    if o["role"] != "admin" { return fail(409, "master-admin") }
+                    crate::set(c, "master", &id.to_string())?;
+                    self.note(c, &who, "master-changed", t(&o, "name"))
+                }))
+            }
+            ("GET", [what @ ("audit" | "logs")]) => self.log_list(what, q),
+            ("GET", [what @ ("audit" | "logs"), "about"]) => self.log_about(what, q),
+            ("POST", [what @ ("audit" | "logs"), "export"]) => self.log_export(what, b, &who),
 
-            ("GET", ["settings"]) => self.work(|c| Ok(json!({ "eventDays": db::setting(c, "eventDays")?, "photoDays": db::setting(c, "photoDays")?, "visitorDays": db::setting(c, "visitorDays")?, "recordDays": db::setting(c, "recordDays")?, "recordGb": db::setting(c, "recordGb")?, "https": self.secure.0.read().unwrap_or_else(|e| e.into_inner()).config.is_some(), "terminalPort": self.terminal_port(), "addresses": net::http::addresses(), "ai": self.ai_settings(c)? }))),
+            ("GET", ["settings"]) => self.work(|c| Ok(json!({ "eventDays": db::setting(c, "eventDays")?, "photoDays": db::setting(c, "photoDays")?, "visitorDays": db::setting(c, "visitorDays")?, "recordDays": db::setting(c, "recordDays")?, "recordGb": db::setting(c, "recordGb")?, "auditDays": db::setting(c, "auditDays")?, "logDays": db::setting(c, "logDays")?, "https": self.secure.0.read().unwrap_or_else(|e| e.into_inner()).config.is_some(), "terminalPort": self.terminal_port(), "addresses": net::http::addresses(), "ai": self.ai_settings(c)? }))),
             ("PUT", ["settings"]) => done(self.work(|c| {
-                for k in ["eventDays", "photoDays", "visitorDays", "recordDays", "recordGb"] { if let Some(n) = b[k].as_i64() { crate::set(c, k, &n.clamp(0, 36500).to_string())? } }
-                self.note(c, &who, "settings-changed", "")
+                for k in ["eventDays", "photoDays", "visitorDays", "recordDays", "recordGb", "auditDays", "logDays"] { if let Some(n) = b[k].as_i64() { crate::set(c, k, &n.clamp(0, 36500).to_string())? } }
+                self.note(c, &who, "settings-changed", &b.as_object().map(|o| o.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")).unwrap_or_default())
             })),
-            ("PUT", ["ai"]) => done(self.work(|c| self.ai_save(c, b))),
+            ("PUT", ["ai"]) => done(self.work(|c| { self.ai_save(c, b)?; self.note(c, &who, "ai-changed", "") })),
             ("POST", ["assistant"]) => self.assist(b),
+
+            ("GET", ["logfiles"]) => self.logfile_state(),
+            ("PUT", ["logfiles"]) => self.logfile_save(b, &who),
+            ("POST", ["logfiles", "write"]) => self.logfiles_write(),
 
             ("GET", ["database"]) => Ok(self.database(|d| d.describe())),
             ("POST", ["database", "test"]) => db::probe(t(b, "address"), &self.folder).map(|_| Value::Null).map_err(|e| Fail(502, e)),
@@ -388,7 +429,7 @@ impl Station {
             ("PUT", ["certificate"]) => { let r = self.certificate_save(b)?; self.work(|c| self.note(c, &who, "certificate-changed", ""))?; Ok(r) }
 
             ("GET", ["genetec"]) => self.genetec_settings(),
-            ("PUT", ["genetec"]) => { let r = self.genetec_save(b)?; self.changed(); Ok(r) }
+            ("PUT", ["genetec"]) => { let r = self.genetec_save(b)?; self.work(|c| self.note(c, &who, "link-changed", ""))?; self.changed(); Ok(r) }
             ("GET", ["genetec", "entities"]) => self.genetec_entities(),
             ("POST", ["genetec", "people"]) => self.genetec_people(),
             ("POST", ["demo"]) => { self.demo(&who, b["ko"] == true)?; self.changed(); Ok(Value::Null) }
@@ -402,7 +443,17 @@ impl Station {
             Some(id) => { c.execute("UPDATE operators SET hash = ?2, role = 'admin' WHERE id = ?1", params![id, hash])?; c.execute("DELETE FROM sessions WHERE operator = ?1", [id])?; id }
             None => { let id = c.next("operators")?; c.execute("INSERT INTO operators (id, name, hash, role) VALUES (?1, 'admin', ?2, 'admin')", params![id, hash])?; id }
         };
+        // Whoever has the server's folder rules the server.
+        crate::set(c, "master", &id.to_string())?;
         crate::set(c, "defaultLogin", &id.to_string())
+    }
+    /// From before there was a master, or after a file was changed by hand: the first account made.
+    pub(crate) fn master_open(&self, c: &Db) -> Result<(), Fail> {
+        let id = db::setting(c, "master")?.parse::<i64>().unwrap_or(0);
+        if db::number(c, "SELECT count(*) FROM operators WHERE id = ?1 AND role = 'admin'", [id])? > 0 { return Ok(()) }
+        let first = db::row(c, "SELECT id FROM operators WHERE role = 'admin' ORDER BY id LIMIT 1", ())?;
+        if let Some(i) = first.and_then(|o| o["id"].as_i64()) { crate::set(c, "master", &i.to_string())? }
+        Ok(())
     }
     /// For whoever forgot the password and has the server's folder: admin / admin again.
     pub fn reset_admin(&self) -> Result<(), Fail> {
@@ -437,6 +488,9 @@ impl Station {
             if tries.len() > 1000 { tries.clear() }
             let e = tries.entry(name).or_insert((0, 0));
             *e = (if now() - e.1 > 30_000 { 1 } else { e.0 + 1 }, now());
+            drop(tries);
+            let shown: String = push::safe(t(b, "name")).chars().take(80).collect();
+            self.work(|c| self.note(c, "-", "sign-in-failed", &shown))?;
             return fail(401, "wrong-password");
         };
         tries.remove(&name);
@@ -446,7 +500,8 @@ impl Station {
             c.execute("INSERT INTO sessions (token, operator, expires) VALUES (?1, ?2, ?3)", params![secret::sha256(&token), o["id"].as_i64(), now() + SESSION])?;
             self.note(c, &name, "signed-in", "")
         })?;
-        Ok(json!({ "token": token, "name": o["name"], "role": o["role"], "rights": serde_json::from_str::<Value>(t(&o, "rights")).unwrap_or_default(), "defaultPassword": self.default_password(o["id"].as_i64())? }))
+        let master = o["role"] == "admin" && self.work(|c| Ok(db::setting(c, "master")?))? == o["id"].to_string();
+        Ok(json!({ "token": token, "name": o["name"], "role": o["role"], "master": master, "rights": serde_json::from_str::<Value>(t(&o, "rights")).unwrap_or_default(), "defaultPassword": self.default_password(o["id"].as_i64())? }))
     }
     /// The own name and password; an empty new password stays as it is.
     fn own_account(&self, me: &Value, b: &Value, token: &str) -> Result<Value, Fail> {
@@ -476,7 +531,7 @@ impl Station {
         Ok(false)
     }
     pub(crate) fn devices(&self, c: &Db) -> Result<Vec<Value>, Fail> {
-        let mut all = db::rows(c, "SELECT sn, name, model, firmware, kind, ip, new_ip, approved, simulated, doors, seen, config, (SELECT count(*) FROM device_people p WHERE p.sn = devices.sn) AS people, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state IN ('queued', 'sent')) AS waiting, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state = 'failed') AS failed FROM devices ORDER BY approved, name", ())?;
+        let mut all = db::rows(c, "SELECT sn, name, model, firmware, kind, ip, new_ip, approved, simulated, doors, seen, config, fast, (SELECT count(*) FROM device_people p WHERE p.sn = devices.sn) AS people, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state IN ('queued', 'sent')) AS waiting, (SELECT count(*) FROM commands q WHERE q.sn = devices.sn AND q.state = 'failed') AS failed FROM devices ORDER BY approved, name", ())?;
         for d in &mut all { d["online"] = json!(now() - d["seen"].as_i64().unwrap_or(0) < crate::OFFLINE_AFTER) }
         Ok(all)
     }
@@ -489,59 +544,6 @@ impl Station {
             Ok(json!({ "version": version, "events": rows, "doors": self.doors(c)?, "devices": self.devices(c)?,
                 "today": { "granted": n("granted")?, "denied": n("denied")?, "alarm": n("alarm")? }, "people": db::number(c, "SELECT count(*) FROM people WHERE active = 1 AND visitor IS NULL", ())?, "visitors": db::number(c, "SELECT count(*) FROM visitors WHERE state = 'in'", ())?, "fires": db::rows(c, "SELECT id, name, state, since FROM zones WHERE kind = 'fire' AND state <> ''", ())?, "guards": db::rows(c, "SELECT id, name, state, since FROM zones WHERE kind = 'guard' ORDER BY name, id", ())?, "database": c.describe() }))
         })
-    }
-
-    pub(crate) fn person_save(&self, id: i64, b: &Value, who: &str) -> Result<Value, Fail> {
-        let (pin, name) = (t(b, "pin"), name_of(b)?);
-        if !push::pin_ok(pin) { return fail(400, "pin") }
-        let (starts, ends) = (t(b, "starts"), t(b, "ends"));
-        if !day_ok(starts) || !day_ok(ends) || (!starts.is_empty() && !ends.is_empty() && ends < starts) { return fail(400, "dates") }
-        let password = b["password"].as_str();
-        if password.is_some_and(|p| !p.is_empty() && !((4..=6).contains(&p.len()) && p.bytes().all(|x| x.is_ascii_digit()))) { return fail(400, "terminal-password") }
-        let card = t(b, "card");
-        if !card.bytes().all(|x| x.is_ascii_digit()) || card.len() > 20 { return fail(400, "card") }
-        // A photo needs consent; without consent no photo stays.
-        let consent = b["consent"] == true;
-        let photo = match b["photo"].as_str() {
-            Some(p) if !p.is_empty() => {
-                if !consent { return fail(400, "consent") }
-                let j = STANDARD.decode(p).ok().filter(|j| j.starts_with(&[0xff, 0xd8]) && j.len() < 400_000).ok_or(Fail(400, "photo".into()))?;
-                Some(j)
-            }
-            _ => None,
-        };
-        let clear = b["photo"] == "" || !consent;
-        let r = self.work(|c| {
-            if db::number(c, "SELECT count(*) FROM people WHERE pin = ?1 AND id <> ?2", params![pin, id])? > 0 { return fail(409, "pin-taken") }
-            if !card.is_empty() && db::number(c, "SELECT count(*) FROM people WHERE card = ?1 AND id <> ?2", params![card, id])? > 0 { return fail(409, "card-taken") }
-            if self.blocked(c, card)? { return fail(409, "card-blocked") }
-            let active = b["active"] != false;
-            let dep: String = t(b, "department").chars().take(80).collect();
-            let id = if id == 0 {
-                let id = c.next("people")?;
-                c.execute("INSERT INTO people (id, pin, name, department, card, starts, ends, active, since) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", params![id, pin, &name, dep, card, starts, ends, active, &crate::local_time()[..10]])?;
-                id
-            } else {
-                let old = db::row(c, "SELECT pin FROM people WHERE id = ?1", [id])?.ok_or(Fail(404, "missing".into()))?;
-                if t(&old, "pin") != pin { self.remove_everywhere(c, t(&old, "pin"))? }
-                c.execute("UPDATE people SET pin = ?2, name = ?3, department = ?4, card = ?5, starts = ?6, ends = ?7, active = ?8 WHERE id = ?1", params![id, pin, &name, dep, card, starts, ends, active])?;
-                id
-            };
-            if !b["shift"].is_null() { c.execute("UPDATE people SET shift = ?2 WHERE id = ?1", params![id, b["shift"].as_i64().filter(|s| *s > 0)])?; }
-            if let Some(p) = password { c.execute("UPDATE people SET password = ?2 WHERE id = ?1", params![id, (!p.is_empty()).then(|| self.vault.lock(p.as_bytes()))])?; }
-            if consent { c.execute("UPDATE people SET consent = ?2 WHERE id = ?1 AND consent IS NULL", params![id, local_time()])?; } else { c.execute("UPDATE people SET consent = NULL WHERE id = ?1", [id])?; }
-            if clear { c.execute("UPDATE people SET photo = NULL WHERE id = ?1", [id])?; }
-            if let Some(j) = &photo { c.execute("UPDATE people SET photo = ?2 WHERE id = ?1", params![id, self.vault.lock(j)])?; }
-            if b["groups"].is_array() {
-                c.execute("DELETE FROM person_groups WHERE person = ?1", [id])?;
-                for g in ids(&b["groups"]) { c.execute("INSERT INTO person_groups (person, grp) VALUES (?1, ?2)", params![id, g])?; }
-            }
-            self.sync_user(c, id)?;
-            self.note(c, who, "person-saved", pin)?;
-            Ok(json!({ "id": id }))
-        })?;
-        self.changed();
-        Ok(r)
     }
 
     pub(crate) fn schedule_save(&self, id: i64, b: &Value, who: &str) -> Result<Value, Fail> {

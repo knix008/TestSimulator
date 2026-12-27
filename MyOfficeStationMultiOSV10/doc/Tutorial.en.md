@@ -41,6 +41,10 @@ Back on the monitor the event is at the top.
 
 A face photo comes from a file or this computer's camera, once consent is ticked.
 
+Choose `Technology` in the tree at the left: everybody in the departments below it is shown. **Import or update many** takes many people from a CSV file in one go.
+
+![Importing people](images/en/import.webp)
+
 Try the new person at the **Server room**. The group `Everybody` does not include it, so the terminal refuses.
 
 ## 4. Doors and times
@@ -126,7 +130,7 @@ Go through the `Laboratory` and at once to the `Server room`: they are interlock
 
 ![A guard](images/en/guard.webp)
 
-**Floor plans** shows the same doors and zones on a picture of the building. Click a door to open or lock it.
+**Floor plans** shows the same doors and terminals in the building in 3D. Drag to turn it, and use the wheel to come nearer. Click a door to open or lock it.
 
 ![A floor plan](images/en/plans.webp)
 

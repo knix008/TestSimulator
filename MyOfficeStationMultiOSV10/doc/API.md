@@ -25,7 +25,12 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `GET me`, `POST logout` | v | the own account |
 | `PUT me` | v | change it: `old`, `name`, `password` (empty keeps it) |
 | `GET live?since=&after=` | v | long poll: doors, terminals, new events, counts of today |
-| `GET people` | v | everybody, without photo and PIN |
+| `GET people` | v | everybody, without PIN and picture; `department` is the full way, `photo` and `features` say whether there are any, `face_state` is `none` when no face was found in the photo |
+| `POST people/bulk` | o | `text` (CSV or JSON) or `rows`, `mode` (`both`, `add`, `update`), `missing: "stop"`, `dry: true` only reports; answers `total`, `added`, `changed`, `same`, `skipped`, `stopped`, `refused` |
+| `POST people/export` | o | `format` (`csv`, `json`), `faces`, `ids` (empty: all) → `name`, `text`, `count` |
+| `POST people/send`, `POST people/move` | o | `ids` (empty: all) to the terminals `sns`; `ids` to a `department` |
+| `POST faces/check` | o | `photo`, `id` → `faces`, `hint`, `same`: somebody else with this face |
+| `GET departments`, `POST`, `PUT /{id}`, `DELETE /{id}` | v, o | `parent`, `name`, `kind`, `code`, `place` |
 | `GET people/{id}/photo` | o | face photo as Base64 |
 | `POST people`, `PUT people/{id}`, `DELETE people/{id}` | o | |
 | `POST people/{id}/pass`, `POST visitors/{id}/pass` | o | a QR pass: `minutes`, and `mail`, `subject`, `body` to send it; answers `text`, `svg`, `until` |
@@ -36,12 +41,14 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `PUT doors/{id}` | a | `name`, `seconds`, `camera`, and `rule`: `open`, `lock` (schedules), `first`, `ways` (`face`, `card`, `password`, `finger`, `palm`, `qr`), `two`, `second` (group) |
 | `POST lockdown` | o | `on`, `doors` (none: every door) |
 | `GET plans`, `GET plans/{id}/picture` | v | |
-| `POST plans`, `PUT plans/{id}`, `DELETE plans/{id}` | a | `name`, `spots` (`kind`, `id`, `x`, `y` in thousandths), `picture` (Base64; empty removes it) |
+| `POST plans`, `PUT plans/{id}`, `DELETE plans/{id}` | a | `name`, `level`, `width` (m), `walls`, `spots` (`kind`, `id` or `sn` and `door`, `x`, `y` in thousandths, `z` in cm, `turn`, `model`), `picture` (Base64; empty removes it) |
 | `POST doors/{id}/open`, `POST doors/{id}/quiet` | o | open; silence the alarm |
 | `GET devices`, `GET devices/{sn}/commands` | v | |
 | `POST devices/virtual` | a | a virtual terminal; with `osdp` a controller with virtual readers |
 | `PUT devices/{sn}`, `DELETE devices/{sn}` | a | rename; remove |
 | `POST devices/{sn}/approve`, `…/sync`, `…/reboot` | a | |
+| `POST devices/{sn}/collect` | a | bring everybody registered at one of our face terminals here |
+| `POST search`, `GET search` | a | search the network (`range`); what was found so far |
 | `POST tap` | o | somebody stands before a virtual terminal: `sn`, `door`, `floor`, and `pin` with `way`, or `card`, or `qr` |
 | `GET events?…` | v | the latest 500 that match, and how many there are |
 | `POST devices/{sn}/happen` | o | something happens at a virtual terminal: `what` (`forced`, `held`, `closed`, `tamper`, `duress`, `exit`, `input`, `input-off`), `door` |
@@ -68,7 +75,11 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `POST assistant` | v | a question in everyday words |
 | `GET settings` | v | |
 | `PUT settings`, `PUT ai` | a | retention; AI service |
-| `GET operators`, `DELETE operators/{id}`, `GET audit` | a | accounts; what they changed |
+| `GET operators`, `DELETE operators/{id}` | a | accounts |
+| `POST operators/{id}/master` | a | hand over as master; only the master may, and only the master changes administrators |
+| `GET audit`, `GET logs` | a | what administrators did; what face terminals wrote down: `from`, `to`, `who`, `what`, `text`, `before`, `most` |
+| `GET …/about`, `POST …/export` of `audit`, `logs` | a | how many, and by whom; all that match, the oldest first |
+| `GET logfiles`, `PUT logfiles`, `POST logfiles/write` | a | `on`, `minutes`, `megabytes`, `keep`, `folder`, `kinds` (`events`, `audit`, `terminals`); write now |
 | `POST operators`, `PUT operators/{id}` | a | `name`, `password` (empty keeps it on `PUT`), `role`, `rights` |
 | `GET rules`, `POST rules`, `PUT rules/{id}`, `DELETE rules/{id}` | a | `name`, `active`, `config`: `events`, `classes`, `doors`, `schedule`, `pause`, `does` (`kind`: `mail`, `hook`, `open`, `lock`, `unlock`, `arm`, `disarm`, `fire`; `to`, `door`, `zone`) |
 | `GET outbox` | a | mails and calls, and what became of them |

@@ -72,12 +72,12 @@ A click on an event opens its details and picture.
 
 ![Floor plans](images/en/plans.webp)
 
-Doors, cameras and zones show their state on a picture of the building. Click a door to open or lock it, a camera to see its picture.
+The building in 3D, floor by floor. Doors, terminals, cameras and zones stand in their places, look much like the real ones and show their state. Drag to turn, drag with the right button to move, and use the wheel to come nearer. With several floors, look at one or at **All floors**. Click a door to open or lock it, a camera to see its picture.
 
-1. Make a **New plan** and press **Change the layout**.
-2. **Choose a picture** of the floor (JPEG, PNG, WebP, SVG). Without one a sample is shown.
-3. Choose doors and cameras under **Put on the plan** and drag them to their places. The arrow keys move them too.
-4. **Save**.
+1. Make a **New plan** with a name and a floor, and press **Change the layout**.
+2. **Choose a picture** of the floor (JPEG, PNG, WebP, SVG) and enter its real width. **Draw walls** raises the walls.
+3. Under **Place or connect a device** choose doors, terminals and cameras and drag them to their places. Near a wall they are fixed to it. Looks, height and direction can be set. New devices are connected here too.
+4. **Save**. The menu of a device takes it off the plan, or deletes it altogether.
 
 ![Changing the layout](images/en/layout.webp)
 
@@ -97,7 +97,32 @@ Press **New person**, or click a line to open somebody.
 
 Saving sends the change to the terminals that need it. One that is off gets it when it is back.
 
-**Import CSV** takes a file whose first line has the columns `pin` and `name`. Follow the shape of a file made by **Export CSV**. Known numbers are changed, new ones added. You are asked before anything happens.
+**From a camera** takes the picture of a connected IP camera as the photo. The server looks at each photo at once and says when there is no face, when it is too dark, or when the face belongs to somebody else already. Saving sends the face to the face terminals.
+
+### Departments
+
+The tree at the left holds the departments as the company has them: `Head office › Technology › Development`, up to 12 levels, with a name for the kind of level (division, team) and a code if wanted. Choosing one shows everybody in it and below it.
+
+- When a department gets another name or place, its people go along.
+- When one is deleted, its people and departments move one level up.
+- Mark several people and press **Move the marked to a department** to move them together.
+
+### Many people at once
+
+![Importing people](images/en/import.webp)
+
+**Import or update many** takes a CSV file (comma, semicolon or tab) or JSON. **Get a template** shows its shape.
+
+- The column `pin` is needed. Known numbers are changed, new ones added.
+- Columns that are not there stay as they are. Write departments as `Head office/Laboratory/Team 1`, or in columns `department1`, `department2`. Missing departments are made.
+- First you see how many are new and changed, and why a line cannot be taken. Nothing changes before **Import**.
+- **Stop everybody who is not in the file** shuts out all who have left, in one go.
+
+**Export** saves the marked people, those in the list or everybody, as CSV or JSON. JSON can hold the face photos and face numbers too. The file is not encrypted: delete it after use.
+
+**Register many faces** takes photos whose names begin with the number of the person, such as `1001.jpg`.
+
+**Send to terminals** sends data, rights and faces of the marked people, or of everybody, again. The face terminal of the camera program takes all of them in one go. The other way round, **Bring its faces here** in the gear menu under **Terminals** fetches everybody registered at that face terminal.
 
 When a card shows a facility code and a number, such as `123,45678`, use **From the printed numbers**. It makes the number that readers read.
 
@@ -194,6 +219,8 @@ Terminals connect to the server (HTTP Push). **How to connect** shows the addres
 
 If nothing appears, check whether the firewall of the server computer blocks port 8718. An approved terminal that calls from another address has to be approved again.
 
+**Find devices in the network** lists cameras and terminals of the same network. ONVIF cameras are connected right there; for terminals it shows how to connect them. Terminals that only speak a protocol their maker keeps to itself are found but cannot be connected.
+
 The gear menu renames a terminal, lists its commands, sends everything again, restarts or deletes it.
 
 ### Virtual terminals
@@ -258,6 +285,12 @@ These are about three pictures a second, without sound. The files are encrypted,
 
 The two never work at the same time. Switching to the face terminal ends the ONVIF connection.
 
+**Themes:** the palette button in the toolbar changes the theme by itself with each press. The menu beside it shows colour and name of the present theme and opens the 20 light and 20 dark ones. **Settings**, the gear button, holds the language, the themes and the colours of **My own** theme. Everything shows at once; **Cancel** brings back what was there, **Default** what was there after the installation. **About this program**, to its right, shows the version.
+
+![The menu of themes](images/en/camera-themes.webp)
+
+![Settings of the camera program](images/en/camera-settings.webp)
+
 ### As an IP camera
 
 - **Webcam:** at first the first one. Without a webcam a test picture can be chosen.
@@ -297,6 +330,12 @@ Without a server everybody registered here is let in. To make it a terminal of t
 If the server uses HTTPS with a certificate it made itself, enter an `https://` address and paste the certificate exported there under **Enter the server’s certificate**.
 
 After approval the people and rights of the server count, and it knows everybody whose photo the server has. When the server is away it goes on with the rights it got last, and sends the events later.
+
+In the toolbar, **Send … to the server** sends the people registered here, their face numbers and the logs in one go; **Fetch … from the server** brings all people and faces of the server. Changes travel by themselves as well.
+
+**Logs**
+
+Visits, what administrators did and how the program ran are kept together with the people in an encrypted database on this computer (`terminal.db`). **See and export the logs** in the toolbar searches them and saves CSV. A connected server gets them too. **Log files** sets how often they are written to files, and how large a file may be.
 
 **Lock the menu**
 
@@ -370,7 +409,11 @@ It works by built-in rules without any AI service. For freer questions set up an
 
 ![Appearance](images/en/look.webp)
 
-40 themes, a theme of your own, and the font.
+Language and theme: 20 light and 20 dark ones, or whatever the system uses. What you choose shows and is kept at once. **Cancel** brings back what was there when you opened the page, **Default** what was there after the installation. At the right of the toolbar stand the palette that changes the theme by itself, the menu with the present theme, the language, the settings and About this program. The menu of themes in the toolbar and in the camera program works the same way.
+
+**My own** starts from the present theme and lets you set 12 colours. It tells you when text would be hard to read.
+
+![A theme of one's own](images/en/own.webp)
 
 ![A dark theme](images/en/dark.webp)
 
@@ -378,7 +421,10 @@ It works by built-in rules without any AI service. For freer questions set up an
 
 ![Accounts](images/en/accounts.webp)
 
-These sign in to the program. People who pass the doors are kept under **People**. An administrator can add any number of accounts and change their names, passwords and roles.
+These sign in to the program. People who pass the doors are kept under **People**. There can be several administrators; one of them is the **master administrator**, at first the one made first.
+
+- Only the master adds, changes and deletes other administrators. The others look after user accounts.
+- The crown button hands this over to another administrator. Who handed it over stays an administrator.
 
 | Role | May |
 |---|---|
@@ -393,11 +439,21 @@ These sign in to the program. People who pass the doors are kept under **People*
 
 Nobody can change their own role, so there is always an administrator.
 
-The **audit log** keeps who changed what, and when.
+### Audit log
+
+![The audit log](images/en/audit.webp)
+
+What administrators and operators did, and when, is kept apart from the events of doors. Failed sign-ins and exports are there too. Search by person, action and day, and export as CSV or JSON. **Face terminals** shows the logs these have sent. Nothing can be changed or deleted in the program; old entries go only when a retention period is set.
+
+### Log files
+
+![Log files](images/en/logfiles.webp)
+
+Turned on, events, the audit log and the logs of face terminals are also written to CSV files. Choose how often (every minute up to every week), how large a file may be, how many to keep, and the folder. A new day or a full file begins a new one. The files are not encrypted: choose a folder that only the right people can read.
 
 ### Retention
 
-Old events and pictures are deleted by themselves. The start values are 365 days for events, 30 for pictures and past visits, and 14 days or 20 GB for recordings. The time for pictures counts for those taken at doors and for the face photos of people whose time has ended. `0` keeps them for ever.
+Old events and pictures are deleted by themselves. The start values are 365 days for events, 30 for pictures and past visits, 14 days or 20 GB for recordings and 365 days for the logs of terminals; the audit log is kept for ever. The time for pictures counts for those taken at doors and for the face photos of people whose time has ended. `0` keeps them for ever.
 
 ### Encryption
 

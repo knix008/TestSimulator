@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { $, button, esc, say } from './ui.js';
 import { S, get, query } from './api.js';
 import { csv, empty, eventColumns, head, rowsDo, saveFile, showEvent, table, today } from './kit.js';
+import { suggest } from './departments.js';
 
 let host; let app; let f = {}; let rows = []; let total = 0; let asked = 0; let timer = 0;
 const KEYS = ['from', 'to', 'hourFrom', 'hourTo', 'class', 'door', 'person', 'department', 'text', 'picture'];
@@ -16,8 +17,8 @@ export async function draw(h, a) {
     <div class="filters labelled">${i('from', L('시작일', 'From'), 'date')}${i('to', L('종료일', 'To'), 'date')}${i('hourFrom', L('시각부터', 'After'), 'time')}${i('hourTo', L('시각까지', 'Before'), 'time')}
     <label><span>${L('결과', 'Result')}</span><select data-f="class"><option value="">${L('모두', 'All')}</option>${['granted', 'denied', 'alarm', 'info'].map((c) => `<option value="${c}" ${f.class === c ? 'selected' : ''}>${className(c)}</option>`).join('')}</select></label>
     <label><span>${L('출입문', 'Door')}</span><select data-f="door"><option value="">${L('모두', 'All')}</option>${doors.map((d) => `<option ${f.door === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
-    ${i('person', L('사용자', 'Person'), 'text')}${i('department', L('부서', 'Department'), 'text')}${i('text', L('모든 칸에서', 'Anywhere'), 'text')}
-    <label class="tick"><input type="checkbox" data-f="picture" ${f.picture ? 'checked' : ''}><span>${L('사진 있음', 'With picture')}</span></label>${button('clear', 'close', L('조건 지우기', 'Clear'))}<output></output></div><section class="card scroll" id="rows"></section>`;
+    ${i('person', L('사용자', 'Person'), 'text')}${i('department', L('부서', 'Department'), 'text', 'list="ways"')}<datalist id="ways"></datalist>${i('text', L('모든 칸에서', 'Anywhere'), 'text')}
+    <label class="tick"><input type="checkbox" data-f="picture" ${f.picture ? 'checked' : ''}><span>${L('사진 있음', 'With picture')}</span></label>${button('clear', 'close', L('조건 지우기', 'Clear'))}<output></output></div><section class="card scroll" id="rows"></section>`; suggest(host);
   host.addEventListener('input', (e) => { const k = e.target.dataset.f; if (!k) return; f[k] = e.target.type === 'checkbox' ? (e.target.checked ? '1' : '') : e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); });
   host.addEventListener('click', act);
   rowsDo($('#rows', host), (id) => showEvent(rows.find((e) => String(e.id) === id), app.go));

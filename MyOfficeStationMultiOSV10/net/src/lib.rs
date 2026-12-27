@@ -2,7 +2,9 @@
 pub mod client;
 pub mod digest;
 pub mod http;
+pub mod logfile;
 pub mod onvif;
+pub mod search;
 pub mod tls;
 pub mod vault;
 

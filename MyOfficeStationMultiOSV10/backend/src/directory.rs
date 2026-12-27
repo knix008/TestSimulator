@@ -83,8 +83,10 @@ impl Station {
             let known: std::collections::HashMap<String, Value> = db::rows(c, "SELECT id, pin, name, department, card, active, source, visitor FROM people", ())?.into_iter().map(|p| (t(&p, "pin").to_string(), p)).collect();
             let group_there = group != 0 && db::number(c, "SELECT count(*) FROM access_groups WHERE id = ?1", [group])? > 0;
             let mut seen = std::collections::HashSet::new();
+            let mut ways = std::collections::HashSet::new();
             for [pin, name, department, card] in all {
                 if !seen.insert(pin.clone()) { continue }
+                let department = &self.department(c, department, &mut ways)?;
                 let old = known.get(pin);
                 if old.is_some_and(|p| !p["visitor"].is_null()) { continue }
                 // Somebody else's card, or a lost one, is not taken over.

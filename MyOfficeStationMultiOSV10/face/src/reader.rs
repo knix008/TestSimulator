@@ -104,11 +104,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.in
 
 /// The numbers of the one face in a JPEG, for photos that the server sends.
 pub fn of_photo(engine: &Engine, jpeg: &[u8]) -> Option<Print> {
-    let p = picture(jpeg)?;
+    let p = open_picture(jpeg)?;
     let faces = engine.faces(&p).ok()?;
     engine.print(&p, faces.first()?).ok()
 }
-fn picture(jpeg: &[u8]) -> Option<RgbImage> {
+/// A JPEG, unless it is unreasonably large.
+pub fn open_picture(jpeg: &[u8]) -> Option<RgbImage> {
     let mut r = image::ImageReader::with_format(std::io::Cursor::new(jpeg), image::ImageFormat::Jpeg);
     let mut most = image::Limits::default();
     most.max_image_width = Some(8000);
@@ -131,7 +132,7 @@ impl Reader {
                     Ok((m, j)) => { n = m; j }
                     Err(_) => { n = 0; me.expired(); std::thread::sleep(Duration::from_millis(700)); continue }
                 };
-                if let Some(p) = picture(&j) {
+                if let Some(p) = open_picture(&j) {
                     if searched.elapsed() >= CODES && lock(&me.registering).is_none() { searched = Instant::now(); me.pass(&p, &mut pass) }
                     me.look(&p, &mut watch)
                 }

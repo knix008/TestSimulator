@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let shots = args.iter().any(|a| a == "--shots");
     let start = Instant::now();
     let wants = |g: &str| only.split(',').any(|o| o == g);
-    let files: Vec<(&str, u32, u32)> = [("basics", 1440, 900), ("work", 1440, 900), ("chat", 1440, 900), ("layout", 1440, 900), ("layout", 1010, 640), ("layout", 480, 900)].into_iter().filter(|f| wants("page") || wants(f.0)).collect();
+    let files: Vec<(&str, u32, u32)> = [("basics", 1440, 900), ("work", 1440, 900), ("plans", 1440, 900), ("manage", 1440, 900), ("chat", 1440, 900), ("layout", 1440, 900), ("layout", 1010, 640), ("layout", 480, 900)].into_iter().filter(|f| wants("page") || wants(f.0)).collect();
     if !files.is_empty() || wants("desktop") {
         serve::build(&["station", "camera", "web"])?;
     }

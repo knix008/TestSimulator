@@ -24,6 +24,13 @@ fn camera_window() -> Result<()> {
             p.eval(&format!("for (const i of document.querySelectorAll('[data-copy=onvif]')) i.value = i.value.replace('{http}', '8719'); for (const i of document.querySelectorAll('[data-copy=rtsp]')) i.value = i.value.replace(/:\\d+/, ':8554'); return 1;"))?;
             p.picture(&util::root().join(format!("doc/images/{lang}/camera-window.webp")))?;
             println!("  {lang}/camera-window.webp");
+            for (act, id, file) in [("themes", ".menu.two", "camera-themes"), ("settings", "[data-dialog=settings]", "camera-settings")] {
+                p.eval(&format!("document.body.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true }})); document.querySelector('[data-act={act}]').click(); return 1;"))?;
+                p.wait_for(&format!("document.querySelector('{id}')"), 5_000)?;
+                cdp::sleep(300);
+                p.picture(&util::root().join(format!("doc/images/{lang}/{file}.webp")))?;
+            }
+            p.eval("document.querySelector('[data-dialog=settings] [data-b=cancel]').click(); return 1;")?;
             // The other mode, and how somebody is registered in it.
             p.eval("document.querySelector('[data-act=mode-face]').click(); return 1;")?;
             p.wait_for("document.querySelector('#device.gate') && document.querySelector('.folk .hint') && !document.querySelector('#screen img').hidden", 20_000)?;

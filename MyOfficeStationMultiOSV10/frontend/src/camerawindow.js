@@ -2,14 +2,17 @@
 // it too: this only shows and sets it.
 import { L, lang, setLanguage, problem, eventName } from './i18n.js';
 import { icon } from './icons.js';
-import { switchFlag } from './flags.js';
+import { flagOf, switchFlag } from './flags.js';
 import { applyTheme, randomThemeId, resolveTheme } from './themes.js';
 import { $, button, confirm, dialog, esc, say } from './ui.js';
 import { invoke } from './api.js';
+import { badge, empty, table } from './kit.js';
+import { paintNow, themeButton, themeMenu, themeNow, themes } from './look.js';
+import { KINDS, detailName, fileChoices, whatName } from './logs.js';
 import { start as startDesktop, windowButtons, windowDo } from './desktop.js';
 
 const KEY = 'myofficestation.camera.look';
-const look = { language: navigator.language.startsWith('ko') ? 'ko' : 'en', theme: 'system', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+const look = { language: navigator.language.startsWith('ko') ? 'ko' : 'en', theme: 'system', custom: null, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
 let state = null; let cams = []; let preview = true; let shown = false; let number = 0; let times = [];
 let folk = { people: [], next: '' }; let visit = null; let seen = null; let task = null;
 const isGate = () => state.settings.mode === 'face';
@@ -20,7 +23,8 @@ function setLook(v) {
   Object.assign(look, v);
   localStorage.setItem(KEY, JSON.stringify(look));
   setLanguage(look.language);
-  applyTheme(resolveTheme(look.theme, matchMedia('(prefers-color-scheme: dark)').matches));
+  applyTheme(resolveTheme(look.theme, matchMedia('(prefers-color-scheme: dark)').matches, look.custom));
+  paintNow(look);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setLook({}));
 const trouble = (e) => {
@@ -49,7 +53,7 @@ const tick = (k, on, text) => `<label class="tick"><input type="checkbox" data-s
 /** The toolbar. The locked face terminal shows nobody how to change it. */
 function bar() {
   const s = state.settings; const open = !isGate() || state.open;
-  $('#bar').innerHTML = `${open ? `<span class="segment" role="group" aria-label="${L('모드', 'Mode')}">${button('mode-camera', 'camera', L('IP 카메라', 'IP camera'), { on: s.mode !== 'face' })}${button('mode-face', 'face', L('얼굴 인식기', 'Face terminal'), { on: s.mode === 'face' })}</span><i class="line"></i>` : ''}<span class="group">${button('preview', 'eye', '', {})}${button('save', 'picture', L('사진 저장', 'Save a picture'))}${button('stop-task', 'close', L('등록 그만두기', 'Stop registering'))}</span><i class="grow"></i><span class="group">${button('theme', 'palette', L('테마 바꾸기', 'Another theme'), { text: false, cls: 'bare' })}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button></span>`;
+  $('#bar').innerHTML = `${open ? `<span class="segment" role="group" aria-label="${L('모드', 'Mode')}">${button('mode-camera', 'camera', L('IP 카메라', 'IP camera'), { on: s.mode !== 'face' })}${button('mode-face', 'face', L('얼굴 인식기', 'Face terminal'), { on: s.mode === 'face' })}</span><i class="line"></i>` : ''}<span class="group">${button('preview', 'eye', '', {})}${button('save', 'picture', L('사진 저장', 'Save a picture'))}${button('stop-task', 'close', L('등록 그만두기', 'Stop registering'))}</span>${isGate() && state.open ? `<i class="line"></i><span class="group">${button('register', 'plus', L('얼굴 등록', 'Register a face'), { text: false })}${button('people-out', 'export', L('등록된 사람 내보내기 (CSV)', 'Export the people (CSV)'), { text: false })}</span><i class="line"></i><span class="group">${button('send-all', 'send', L('사용자, 얼굴, 로그를 서버로 보내기', 'Send people, faces and logs to the server'), { text: false, off: !s.join })}${button('fetch-all', 'import', L('서버에서 모든 사용자와 얼굴 받기', 'Fetch all people and faces from the server'), { text: false, off: !s.join })}</span><i class="line"></i><span class="group">${button('logs', 'list', L('로그 보기와 내보내기', 'See and export the logs'), { text: false })}${button('log-files', 'logfile', L('로그 파일 설정', 'Log files'), { text: false })}</span>` : ''}<i class="grow"></i><span class="group">${themeButton()}${themeNow(look)}<button type="button" class="btn bare" data-act="language" title="${L('English', '한국어')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${button('settings', 'gear', L('설정', 'Settings'), { text: false })}${button('about', 'info', L('프로그램 정보', 'About this program'), { text: false })}</span>`;
 }
 const modes = (s) => `<section class="card modes"><p class="hint">${s.mode === 'face' ? L('얼굴을 등록하고, 문 앞에 온 사람을 알아봅니다.', 'Registers faces and knows who stands at the door.') : L('다른 프로그램이 ONVIF로 이 웹캠을 봅니다.', 'Other programs watch this webcam by ONVIF.')}</p></section>`;
 function side() {
@@ -182,13 +186,76 @@ async function account() {
     press: async (b, box) => b !== 'ok' || change({ user: $('[data-k=user]', box)?.value.trim() ?? state.settings.user, password: $('[data-k=password]', box).value.trim() }),
   });
 }
+/** Everything this terminal wrote down: visits, what administrators did, how it ran. */
+function logs() {
+  const f = { kind: '', text: '', from: '', to: '' }; let timer; let asked = 0;
+  const input = (k, label, type) => `<label><span>${label}</span><input type="${type}" data-f="${k}"></label>`;
+  return dialog({
+    id: 'logs', icon: 'list', title: L('이 단말기의 로그', 'Logs of this terminal'), width: 760,
+    body: `<div class="filters labelled"><label><span>${L('종류', 'Kind')}</span><select data-f="kind"><option value="">${L('모두', 'All')}</option>${Object.entries(KINDS()).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>${input('from', L('시작일', 'From'), 'date')}${input('to', L('종료일', 'To'), 'date')}${input('text', L('찾는 말', 'Text'), 'search')}<output></output></div><div class="scroll tall rows"></div>`,
+    buttons: [['out', 'export', L('내보내기 (CSV)', 'Export (CSV)')], ['ok', 'check', L('닫기', 'Close'), true]],
+    mount: (box) => {
+      const fill = async () => {
+        const n = ++asked; box.edited = false;
+        try {
+          const r = await invoke('logs', f); if (n !== asked || !box.isConnected) return;
+          $('output', box).textContent = r.rows.length < 500 ? L(`${r.rows.length}건`, `${r.rows.length} entries`) : L(`최근 ${r.rows.length}건 (모두 ${r.total}건)`, `Latest ${r.rows.length} of ${r.total}`);
+          $('.rows', box).innerHTML = r.rows.length ? table([{ label: L('시각', 'Time'), cls: 'time', cell: (x) => esc(x.at) }, { label: L('종류', 'Kind'), cell: (x) => badge(x.kind === 'admin' ? 'denied' : 'info', KINDS()[x.kind] ?? x.kind) }, { label: L('내용', 'What'), cell: (x) => esc(whatName(x)) }, { label: L('사용자', 'Person'), cell: (x) => esc(x.name || x.pin || '–') }, { label: L('자세히', 'Detail'), cls: 'wrap', cell: (x) => esc(detailName(x) || '–') }], r.rows, 'n') : empty('list', L('조건에 맞는 로그가 없습니다.', 'Nothing matches.'));
+        } catch (e) { say(trouble(e), true); }
+      };
+      box.addEventListener('input', (e) => { const k = e.target.dataset.f; if (k) { f[k] = e.target.value; clearTimeout(timer); timer = setTimeout(fill, 200); } });
+      fill();
+    },
+    press: async (b) => { if (b !== 'out') return true; try { if (await invoke('export', { what: 'logs', ...f })) say(L('파일로 저장했습니다.', 'Saved as a file.')); } catch (e) { say(trouble(e), true); } return false; },
+  });
+}
+function about() {
+  const row = (k, v) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
+  return dialog({
+    id: 'about', icon: 'info', title: L('프로그램 정보', 'About this program'), width: 480,
+    body: `<div class="about"><img src="./assets/camera.png" alt=""><h2>MyOfficeStation Camera ${esc(state.version)}</h2><p>${L('웹캠을 ONVIF IP 카메라나 얼굴 인식기로 씁니다.', 'Makes a webcam an ONVIF IP camera or a face terminal.')}</p><dl>${row(L('지금 모드', 'Mode now'), isGate() ? L('얼굴 인식기', 'Face terminal') : L('IP 카메라', 'IP camera'))}${isGate() ? row(L('일련번호', 'Serial no.'), state.settings.sn) : ''}${row(L('얼굴 인식', 'Face recognition'), 'YuNet (MIT), SFace (Apache 2.0)')}</dl><p class="hint">${L('데모와 시험을 위한 프로그램입니다. 얼굴 인식은 속을 수 있으니 실제 문을 지키는 데 쓰지 마세요.', 'Made for demonstration and tests. Face recognition can be fooled: do not guard a real door with it.')}</p></div>`,
+    buttons: [['ok', 'check', L('확인', 'OK'), true]],
+  });
+}
+/** The settings: how it looks, at once; and the way to everything else that can be set. */
+async function settings(was = look) {
+  const before = { theme: was.theme, custom: was.custom, language: was.language }; let own;
+  const more = isGate() ? (state.open ? [['log-files', 'logfile', L('로그 파일', 'Log files')], ['gate-password', 'key', L('비밀번호 바꾸기', 'Change password')]] : []) : [['account', 'key', L('이름과 비밀번호 바꾸기', 'Change name and password')]];
+  const speak = (l) => { if (l !== lang()) { setLook({ language: l }); frame(); } };
+  const r = await dialog({
+    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 760,
+    body: `<div class="looks"></div>${more.length ? `<h3 class="other">${L('다른 설정', 'Other settings')}</h3><div class="pair">${more.map(([a, i, t]) => button(a, i, t)).join('')}</div>` : ''}`,
+    buttons: [['reset', 'back', L('기본값', 'Default')], ['cancel', 'close', L('취소', 'Cancel')], ['keep', 'check', L('확인', 'OK'), true]],
+    mount: (box, close) => {
+      own = themes($('.looks', box), { look, set: setLook, before, languages: `<span class="segment">${[['ko', '한국어'], ['en', 'English']].map(([k, t]) => `<button type="button" class="btn ${lang() === k ? 'on' : ''}" data-lang="${k}">${flagOf(k)}<span>${t}</span></button>`).join('')}</span>` });
+      // In another language the window is drawn anew; what Cancel brings back stays.
+      box.addEventListener('click', (e) => { const l = e.target.closest('[data-lang]')?.dataset.lang; if (l && l !== lang()) { speak(l); close('again'); } });
+    },
+    press: (b) => { if (b === 'reset') { own.reset(); say(L('기본 테마로 돌렸습니다.', 'Back to the default theme.')); return false; } return true; },
+  });
+  if (r === 'again') return settings(before);
+  if (r !== 'keep') { own.cancel(); speak(before.language); }
+}
+function logFiles() {
+  const s = state.settings; const c = fileChoices({ minutes: s.log_minutes, megabytes: s.log_megabytes, keep: s.log_keep });
+  const f = (label, inner) => `<label class="field"><span>${label}</span>${inner}</label>`;
+  return dialog({
+    id: 'log-files', icon: 'logfile', title: L('로그 파일', 'Log files'), width: 520,
+    body: `<p class="note">${icon('info')}<span>${L('로그는 늘 이 단말기의 데이터베이스에 저장됩니다. 켜면 정한 주기마다 CSV 파일로도 저장하고, 정한 크기를 넘으면 새 파일로 넘어갑니다. 파일은 암호화되지 않습니다.', 'Logs are always kept in this terminal’s database. Turned on, they are also written to CSV files at the interval chosen, with a new file when one is full. The files are not encrypted.')}</span></p><label class="tick"><input type="checkbox" data-k="on" ${s.log_files ? 'checked' : ''}><span>${L('로그를 파일로 주기적으로 저장', 'Write logs to files regularly')}</span></label>${f(L('저장 주기', 'How often'), c.minutes)}${f(L('파일 하나의 크기', 'Size of a file'), c.megabytes)}${f(L('남길 파일', 'Files to keep'), c.keep)}${f(L('폴더', 'Folder'), `<input readonly value="${esc(state.gate?.logFolder ?? '')}">`)}`,
+    buttons: [['now', 'logfile', L('지금 파일로 저장', 'Write now')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'save', L('저장', 'Save'), true]],
+    press: async (b, box) => {
+      if (b === 'now') { try { const n = await invoke('write_logs'); say(L(`새 로그 ${n}건을 파일로 저장했습니다.`, `${n} new entries written to the files.`)); } catch (e) { say(trouble(e), true); } return false; }
+      const n = (k) => Number($(`[data-k=${k}]`, box).value);
+      return b !== 'ok' || change({ log_files: $('[data-k=on]', box).checked, log_minutes: n('minutes'), log_megabytes: n('megabytes'), log_keep: n('keep') });
+    },
+  });
+}
 async function copied(k) {
   const v = $(`[data-copy=${k}]`).value;
   try { await navigator.clipboard.writeText(v); } catch { const i = $(`[data-copy=${k}]`); const t = i.type; i.type = 'text'; i.select(); document.execCommand('copy'); i.type = t; }
   say(L('복사했습니다.', 'Copied.'));
 }
 const ACTS = {
-  theme: () => setLook({ theme: randomThemeId(look.theme) }),
   language: () => { setLook({ language: lang() === 'ko' ? 'en' : 'ko' }); frame(); },
   preview: () => { preview = !preview; if (preview) { number = 0; nothing(L('웹캠을 켜는 중…', 'Starting the webcam…')); } update(); },
   save: async () => { try { if (await invoke('save_picture')) say(L('사진을 저장했습니다.', 'Picture saved.')); } catch (e) { say(trouble(e), true); } },
@@ -220,6 +287,15 @@ const ACTS = {
     press: async (b, box) => b !== 'ok' || change({ certificate: $('[data-k=certificate]', box).value.trim() }),
   }),
   'gate-password': () => account(),
+  theme: () => setLook({ theme: randomThemeId(look.theme) }),
+  themes: (b) => themeMenu(b, look, setLook, settings),
+  settings: () => settings(),
+  about,
+  'people-out': async () => { try { if (await invoke('export', { what: 'people', kind: '', text: '', from: '', to: '' })) say(L('파일로 저장했습니다.', 'Saved as a file.')); } catch (e) { say(trouble(e), true); } },
+  'send-all': async () => { try { const n = await invoke('exchange', { way: 'send' }); say(L(`등록된 ${n}명과 로그를 서버로 보냅니다.`, `Sending ${n} people and the logs to the server.`)); } catch (e) { say(trouble(e), true); } },
+  'fetch-all': async () => { try { await invoke('exchange', { way: 'fetch' }); say(L('서버에서 모든 사용자를 받는 중입니다.', 'Fetching everybody from the server.')); } catch (e) { say(trouble(e), true); } },
+  logs,
+  'log-files': logFiles,
   'win-min': () => windowDo('min'), 'win-max': () => windowDo('max'), 'win-close': () => windowDo('close'),
 };
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (a?.startsWith('copy-')) copied(a.slice(5)); else ACTS[a]?.(e.target.closest('[data-act]')); });

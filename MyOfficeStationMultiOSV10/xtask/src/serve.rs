@@ -29,8 +29,9 @@ pub fn build(packages: &[&str]) -> Result<()> {
     }
     Ok(())
 }
-pub fn run(name: &str, args: &[&str]) -> Result<Running> {
-    Ok(Running(util::command(&built(name).to_string_lossy()).args(args).stdin(Stdio::null()).stdout(Stdio::null()).spawn()?))
+pub fn run(name: &str, args: &[&str]) -> Result<Running> { run_with(name, args, &[]) }
+fn run_with(name: &str, args: &[&str], env: &[(&str, String)]) -> Result<Running> {
+    Ok(Running(util::command(&built(name).to_string_lossy()).args(args).envs(env.iter().map(|(k, v)| (*k, v))).stdin(Stdio::null()).stdout(Stdio::null()).spawn()?))
 }
 pub fn wait(port: u16) -> Result<()> {
     let end = Instant::now() + Duration::from_secs(20);
@@ -69,7 +70,8 @@ impl Station {
         let (server, terminals, page, camera, rtsp) = (port()?, port()?, port()?, port()?, port()?);
         let s = |n: u16| n.to_string();
         let parts = vec![
-            run("myofficestation-server", &["--data", &folder.to_string_lossy(), "--port", &s(server), "--terminal-host", "127.0.0.1", "--terminal-port", &s(terminals)])?,
+            // A search finds the camera of the test, and leaves the network it runs in alone.
+            run_with("myofficestation-server", &["--data", &folder.to_string_lossy(), "--port", &s(server), "--terminal-host", "127.0.0.1", "--terminal-port", &s(terminals)], &[("MYOFFICESTATION_SEARCH", format!("127.0.0.1:{camera}"))])?,
             run("myofficestation-camera", &["--source", "test", "--name", "Lobby", "--host", "127.0.0.1", "--port", &s(camera), "--rtsp", &s(rtsp), "--password", "camera"])?,
             run("myofficestation-web", &["--port", &s(page), "--server", &format!("http://127.0.0.1:{server}"), "--page", &util::root().join("frontend").to_string_lossy()])?,
         ];

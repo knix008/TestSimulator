@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { $, button, confirm, dialog, esc, form, grid, say } from './ui.js';
 import { del, get, may, post, put, query } from './api.js';
 import { badge, csv, empty, head, rowsDo, saveFile, table, today } from './kit.js';
+import { suggest } from './departments.js';
 
 let host; let app; let f = {}; let tab = 'days'; let data = { days: [], people: [] }; let rules = null; let timer = 0; let asked = 0;
 const STATE = () => ({ ok: ['granted', L('정상', 'Fine')], late: ['denied', L('지각', 'Late')], early: ['denied', L('조퇴', 'Left early')], absent: ['alarm', L('결근', 'Absent')], leave: ['info', L('휴가', 'Leave')], holiday: ['info', L('공휴일', 'Holiday')], off: ['info', L('휴무', 'Day off')], extra: ['granted', L('휴일 근무', 'Worked on a day off')], incomplete: ['denied', L('기록 부족', 'Incomplete')], '': ['info', L('진행 중', 'Going on')] });
@@ -14,10 +15,10 @@ export async function draw(h, a) {
   host = h; app = a; tab = ['sums', 'rules'].includes(a.filters.tab) ? a.filters.tab : 'days';
   f = { from: a.filters.from ?? `${today().slice(0, 8)}01`, to: a.filters.to ?? today(), department: a.filters.department ?? '', person: a.filters.person ?? '' };
   const t = (v, g, n) => `<button type="button" class="btn ${tab === v ? 'on' : ''}" data-tab="${v}">${icon(g)}<span>${n}</span></button>`;
-  const i = (k, label, type) => `<label><span>${label}</span><input type="${type}" data-f="${k}" value="${esc(f[k])}"></label>`;
+  const i = (k, label, type, more = '') => `<label><span>${label}</span><input type="${type}" data-f="${k}" value="${esc(f[k])}" ${more}></label>`;
   const op = may('operator', 'attendance');
   host.innerHTML = `${head(L('근태', 'Working time'), `<span class="segment">${t('days', 'calendar', L('일별', 'By day'))}${t('sums', 'report', L('집계', 'Sums'))}${t('rules', 'clock', L('근무 규칙', 'Rules'))}</span>${tab === 'rules' ? '' : `${op ? button('stamp', 'pen', L('출입 보정', 'Add an entry')) + button('leave', 'plus', L('휴가 등록', 'Add leave')) : ''}${button('export', 'export', L('CSV 내보내기', 'Export CSV'))}`}`)}
-    ${tab === 'rules' ? '<div class="halves"></div>' : `<div class="filters labelled">${i('from', L('시작일', 'From'), 'date')}${i('to', L('종료일', 'To'), 'date')}${i('department', L('부서', 'Department'), 'text')}${i('person', L('사용자', 'Person'), 'text')}<output></output></div><section class="card scroll" id="rows"></section>`}`;
+    ${tab === 'rules' ? '<div class="halves"></div>' : `<div class="filters labelled">${i('from', L('시작일', 'From'), 'date')}${i('to', L('종료일', 'To'), 'date')}${i('department', L('부서', 'Department'), 'text', 'list="ways"')}<datalist id="ways"></datalist>${i('person', L('사용자', 'Person'), 'text')}<output></output></div><section class="card scroll" id="rows"></section>`}`; suggest(host);
   host.addEventListener('input', (e) => { const k = e.target.dataset.f; if (!k) return; f[k] = e.target.value; clearTimeout(timer); timer = setTimeout(load, 250); });
   host.addEventListener('click', act);
   if (tab !== 'rules') rowsDo($('#rows', host), (id) => { if (tab === 'days') { const r = data.days[id]; app.go('events', { text: r.pin, from: r.day, to: r.day }); } else app.go('attendance', { ...f, person: data.people[id].name }); });

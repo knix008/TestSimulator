@@ -3,6 +3,8 @@
 pub mod device;
 pub mod osdp;
 pub mod wiegand;
+pub mod journal;
+pub mod store;
 pub mod words;
 
 pub fn md5(s: &str) -> String { use md5::Digest; net::hex(&md5::Md5::digest(s.as_bytes())) }

@@ -9,6 +9,7 @@ authors.workspace = true
 argon2 = "0.5"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+face = { path = "../face" }
 flate2 = "1.1.11"
 ldap3 = { version = "0.12.1", default-features = false, features = ["sync", "tls-native"] }
 lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "builder", "native-tls", "hostname"] }

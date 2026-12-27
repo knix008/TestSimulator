@@ -23,7 +23,7 @@ checks['the address keeps the view'] = async () => {
   await wait('rows', () => $$('#rows [data-row]').length); ok($$('#rows .badge').every((b) => b.textContent === '거부'), 'others than denied');
 };
 checks['every settings page opens'] = async () => {
-  for (const p of ['look', 'accounts', 'keep', 'security', 'database', 'directory', 'mail', 'genetec', 'ai', 'audit', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!/실패|undefined|NaN/.test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
+  for (const p of ['look', 'accounts', 'keep', 'security', 'database', 'directory', 'mail', 'genetec', 'ai', 'audit', 'logfiles', 'about']) { location.hash = `#settings?page=${p}`; await wait(p, () => $(`.page[data-of=${p}]`)?.children.length); ok(!(p === 'audit' ? /undefined|NaN/ : /실패|undefined|NaN/).test(text('.page')), `${p}: ${text('.page')}`); eq(layout(), [], p); }
 };
 checks['a theme changes the colours'] = async () => {
   location.hash = '#settings?page=look'; await wait('themes', () => $('[data-theme-id=dark]')); $('[data-theme-id=dark]').click(); eq(document.documentElement.dataset.mode, 'dark', 'mode'); $('[data-theme-id=light]').click(); eq(document.documentElement.dataset.mode, 'light', 'mode');

@@ -3,14 +3,8 @@
 use crate::{db, fail, params, Fail, Station};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
+use net::onvif::host;
 use std::time::Duration;
-
-/// Server and port of an address.
-fn host(url: &str) -> &str {
-    let r = url.split_once("://").map_or(url, |x| x.1);
-    let r = r.split('/').next().unwrap_or("");
-    r.rsplit_once(':').map_or(r, |x| x.0)
-}
 
 impl Station {
     pub(crate) fn camera_save(&self, id: i64, b: &Value) -> Result<Value, Fail> {

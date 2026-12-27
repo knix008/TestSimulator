@@ -76,6 +76,14 @@ Two kinds of firmware exist: access control (`acc`) and time attendance (`att`).
 
 A terminal may register people too: it sends them as `tabledata` of the table `user` with `enrolled=1` and `consent=1`, then the photo. The server makes the person, without any access until a group is chosen, and passes the photo to the other terminals. A number that belongs to another name is refused and noted in the audit log. This is an addition of ours; other terminals neither need nor know it.
 
+**All at once.** Our own face terminal says `Bundle=1` when it connects. The server then sends people, rights and face numbers in one packed answer (`/iclock/bundle`) instead of one command each, and takes the same the other way. `MOF FETCH` and `MOF SEND` start it. The server finds the face in a photo by the same networks as the terminal, so what it sends is ready to compare. The terminal also hands over its log (`terminallog`), each entry once.
+
+**Departments** are rows with a parent; a person holds the full way (`Head office/Technology/Development`), so filters, terminals and files work with plain text. Renaming one rewrites the ways below it.
+
+**Logs.** `audit` holds what people did, `device_logs` what face terminals sent, `events` what happened at doors. `logfiles.rs` remembers for each the last row written and adds what is new to `<kind>-YYYYMMDD-NNN.csv`.
+
+**The master** is a setting that names one administrator. The first account has it; it can be handed over but never be empty.
+
 ### Database
 
 Statements are written once and translated for SQLite, MySQL and MariaDB, PostgreSQL and SQL Server. The tables are made at the first start.
@@ -96,7 +104,7 @@ Statements are written once and translated for SQLite, MySQL and MariaDB, Postgr
 | Sessions | random token, only its SHA-256 is stored, 12 hours |
 | PINs, face photos, pictures at doors, camera, Genetec, AI, mail and directory credentials | XChaCha20-Poly1305 with the key in `station.key` |
 | Database addresses saved in the settings | encrypted in `station.dat` |
-| People and face numbers in the face terminal | `terminal.dat`, XChaCha20-Poly1305 with the key in `terminal.key` beside it |
+| People, face numbers and logs in the face terminal | `terminal.db` (SQLite), the contents by XChaCha20-Poly1305 with the key in `terminal.key` beside it |
 | The camera program's own password | readable in its `camera.json`: ONVIF sign-in needs the password itself |
 
 Five wrong passwords in a row block a name for 30 seconds. Whoever has both the database and the key can read everything.
@@ -147,7 +155,7 @@ People and settings are behind the camera's password. The window only shows this
 
 ## The page
 
-`app.js` holds the frame, session and address; one module for each view. The address carries view and filters (`#events?class=denied&door=Main`), which is how the chat links to views. Texts are pairs in the code: `L('한국어', 'English')`. Colours come from CSS variables set by `themes.js`; depth and light are defined once at the top of `styles.css`. `scene.js` draws the office behind the sign-in window from boxes.
+`app.js` holds the frame, session and address; one module for each view; `look.js` (themes) and `logs.js` serve the camera window too. `stage.js` and `gear.js` build floors and devices for three.js, `plans.js` is the view around them. The address carries view and filters (`#events?class=denied&door=Main`), which is how the chat links to views. Texts are pairs in the code: `L('한국어', 'English')`. Colours come from CSS variables set by `themes.js`; depth and light are defined once at the top of `styles.css`. `scene.js` draws the office behind the sign-in window from boxes.
 
 `assets/icon.svg` is the source of all icons: `cargo tauri icon frontend/assets/icon.svg -o <folder>`, then copy the ones that `src-tauri/icons` has. The camera program has an icon of its own: `cargo xtask art` computes it and the hall behind the device from solid shapes with light, shadow and reflections (`xtask/src/art.rs`). The hall is grey; the theme gives it its colour.
 
@@ -157,7 +165,7 @@ People and settings are behind the camera's password. The window only shows this
 
 - **terminal, face:** deciding, queues and storage; the real networks on public domain pictures.
 - **server:** rules, and the whole way over real connections with a terminal, a camera, a stand-in for Genetec and one for the AI.
-- **page:** every view in both languages at three widths, in a headless browser; also that buttons line up and nothing is cut off.
+- **page:** departments, bulk import, themes, master and logs (`manage`), the 3D plans (`plans`), every view in both languages at three widths, in a headless browser; also that buttons line up and nothing is cut off.
 - **desktop:** starts the real program with a folder and ports of its own, beside an installed copy. The camera window is used in both modes, up to a face that the station lets in. Tests never open the real webcam.
 
 Real database servers are used when named (empty databases):

@@ -1,5 +1,6 @@
 //! A terminal made of software. It speaks the protocol over a real connection, keeps the people it
 //! is sent, and decides by itself who may enter: also while the server is away.
+use crate::journal::{self, Entry, Journal};
 use crate::words::{self, Fields};
 use crate::local_time;
 use serde::{Deserialize, Serialize};
@@ -24,9 +25,39 @@ pub struct Memory {
     pub own: BTreeSet<String>,
     /// Pictures of people registered here, until the server has them (Base64).
     uploads: BTreeMap<String, String>,
+    /// Faces the server asked for: they go without a picture.
+    offers: BTreeSet<String>,
     events: VecDeque<String>,
     /// A server approved this terminal: from then on its rights count.
     pub joined: bool,
+}
+
+impl Memory {
+    /// What has a row of its own in the database, in the order of `store::PARTS`; and the rest.
+    pub(crate) fn parts(&self) -> (Vec<BTreeMap<String, serde_json::Value>>, serde_json::Value) {
+        use serde_json::json;
+        let people = self.users.iter().map(|(p, u)| (p.clone(), json!({ "user": u, "rights": self.rights.get(p), "own": self.own.contains(p) }))).collect();
+        let faces = self.faces.iter().map(|(p, f)| (p.clone(), json!(words::print_text(f)))).collect();
+        let uploads = self.uploads.iter().map(|(p, u)| (p.clone(), json!(u))).collect();
+        // By the number at the end of the line: it grows, and tells one from the other.
+        let waiting = self.events.iter().map(|l| (l.rsplit_once("\tindex=").map_or("", |x| x.1.trim()).to_string(), json!(l))).collect();
+        (vec![people, faces, uploads, waiting], json!({ "schedules": self.schedules, "joined": self.joined, "offers": self.offers }))
+    }
+    pub(crate) fn from_parts(parts: Vec<BTreeMap<String, serde_json::Value>>, rest: serde_json::Value) -> Option<Memory> {
+        let mut m: Memory = if rest.is_null() { Memory::default() } else { serde_json::from_value(rest).ok()? };
+        let [people, faces, uploads, waiting] = <[_; 4]>::try_from(parts).ok()?;
+        for (p, mut v) in people {
+            if v["own"] == true { m.own.insert(p.clone()); }
+            if !v["rights"].is_null() { m.rights.insert(p.clone(), serde_json::from_value(v["rights"].take()).ok()?); }
+            m.users.insert(p, serde_json::from_value(v["user"].take()).ok()?);
+        }
+        for (p, v) in faces { m.faces.insert(p, words::print_of(v.as_str()?).unwrap_or_default()); }
+        for (p, v) in uploads { m.uploads.insert(p, v.as_str()?.into()); }
+        let mut lines: Vec<(i64, i64, String)> = waiting.into_iter().filter_map(|(n, v)| { let (a, b) = n.split_once('-')?; Some((a.parse().ok()?, b.parse().ok()?, v.as_str()?.to_string())) }).collect();
+        lines.sort();
+        m.events = lines.into_iter().map(|l| l.2).collect();
+        Some(m)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,6 +74,17 @@ pub struct Keep {
     pub read: Option<Read>,
     /// Whose certificate counts where the server's address begins with https.
     pub trust: net::client::Trust,
+    /// Where it writes down what happens; None: nowhere.
+    pub journal: Option<Journal>,
+}
+
+impl Keep {
+    /// With everything in a database: what was learned, and what happens from now on.
+    pub fn stored(s: std::sync::Arc<crate::store::Store>) -> Result<Keep, String> {
+        let memory = s.load()?;
+        let to = s.clone();
+        Ok(Keep { memory, save: Some(Box::new(move |m| if let Err(e) = to.save(m) { eprintln!("terminal.db: {e}") })), journal: Some(Journal(s)), ..Keep::default() })
+    }
 }
 
 pub struct Device {
@@ -55,6 +97,9 @@ pub struct Device {
     save: Option<Save>,
     read: Option<Read>,
     trust: net::client::Trust,
+    journal: Option<Journal>,
+    /// The server knows how to give and take many people at once.
+    bundles: AtomicBool,
     cookie: Mutex<String>,
     link: Mutex<Link>,
     sending: Mutex<()>,
@@ -77,7 +122,7 @@ impl Device {
     /// `server`: the address of the server's terminal port; None: it works by itself.
     pub fn new(sn: &str, model: &str, server: Option<&str>, doors: u32, keep: Keep) -> Arc<Device> {
         Arc::new_cyclic(|me| Device {
-            sn: sn.into(), model: words::safe(model).replace(',', " "), server: server.map(|s| s.trim_end_matches('/').to_string()), doors, me: me.clone(), memory: Mutex::new(keep.memory), save: keep.save, read: keep.read, trust: keep.trust,
+            sn: sn.into(), model: words::safe(model).replace(',', " "), server: server.map(|s| s.trim_end_matches('/').to_string()), doors, me: me.clone(), memory: Mutex::new(keep.memory), save: keep.save, read: keep.read, trust: keep.trust, journal: keep.journal, bundles: AtomicBool::new(false),
             cookie: Mutex::default(), link: Mutex::new(if server.is_some() { Link::Away } else { Link::Alone }), sending: Mutex::default(), count: AtomicU64::new(1), stop: AtomicBool::new(false), ask_first: AtomicBool::new(false), doors_now: Mutex::default(),
         })
     }
@@ -88,17 +133,26 @@ impl Device {
     /// Only the server's rights count once it has approved this terminal.
     fn alone(&self, m: &Memory) -> bool { self.server.is_none() || !m.joined }
 
-    fn ask(&self, method: &str, what: &str, body: &str) -> Result<(u16, String), String> {
+    /// Something the administrator did, or that happened to the terminal.
+    pub fn record(&self, kind: &str, what: &str, pin: &str, detail: &str) {
+        let Some(j) = &self.journal else { return };
+        let name = self.memory().users.get(pin).and_then(|u| u.get("name")).cloned().unwrap_or_default();
+        j.add(Entry { kind: kind.into(), what: what.into(), pin: pin.into(), name, detail: words::safe(detail).chars().take(200).collect(), ..Entry::default() });
+    }
+    pub fn journal(&self) -> Option<&Journal> { self.journal.as_ref() }
+
+    fn ask(&self, method: &str, what: &str, body: &str) -> Result<(u16, String), String> { self.ask_for(Duration::from_secs(10), method, what, body) }
+    fn ask_for(&self, wait: Duration, method: &str, what: &str, body: &str) -> Result<(u16, String), String> {
         let server = self.server.as_deref().ok_or("no server")?;
         let cookie = format!("token={}", lock(&self.cookie));
-        let r = net::client::ask_trusting(method, &format!("{server}/iclock/{what}"), &[("Cookie", &cookie)], body.as_bytes(), Duration::from_secs(10), &self.trust)?;
+        let r = net::client::ask_trusting(method, &format!("{server}/iclock/{what}"), &[("Cookie", &cookie)], body.as_bytes(), wait, &self.trust)?;
         Ok((r.status, r.text()))
     }
 
     /// Introduces itself; true once the server has approved it.
     pub fn connect(&self) -> Result<bool, String> {
         let sn = &self.sn;
-        let hello = || self.ask("GET", &format!("cdata?SN={sn}&options=all&pushver=3.1.2&DeviceType=acc"), "").map(|x| x.1);
+        let hello = || self.ask("GET", &format!("cdata?SN={sn}&options=all&pushver=3.1.2&DeviceType=acc&Bundle=1"), "").map(|x| x.1);
         if !hello()?.starts_with("registry=ok") {
             let (status, _) = self.ask("POST", &format!("registry?SN={sn}"), &format!("DeviceType=acc,~DeviceName={},FirmVer={},PushVersion=3.1.2,LockCount={}", self.model, env!("CARGO_PKG_VERSION"), self.doors))?;
             if status != 200 { return Ok(false) }
@@ -107,6 +161,7 @@ impl Device {
         let f = hello.lines().filter_map(|l| l.split_once('=')).collect::<BTreeMap<_, _>>();
         let (Some(code), Some(session)) = (f.get("RegistryCode"), f.get("SessionID")) else { return Ok(false) };
         *lock(&self.cookie) = words::token(code, sn, session);
+        self.bundles.store(f.get("Bundle") == Some(&"1"), Ordering::SeqCst);
         self.ask_first.store(f.get("AutoServerMode") == Some(&"1"), Ordering::SeqCst);
         Ok(true)
     }
@@ -146,6 +201,11 @@ impl Device {
             self.ask_first.store(v.trim() == "1", Ordering::SeqCst);
             return 0;
         }
+        match text {
+            "MOF FETCH" => return self.fetch().map_or(-1, |n| n as i32),
+            "MOF SEND" => return self.offer() as i32,
+            _ => {}
+        }
         let mut parts = text.splitn(4, ' ');
         let (Some("DATA"), Some(verb), Some(table), Some(rest)) = (parts.next(), parts.next(), parts.next(), parts.next()) else { return -1 };
         let f = words::fields(rest, '\t');
@@ -162,6 +222,9 @@ impl Device {
                     p
                 }
             }
+        } else if (verb, table) == ("UPDATE", "faceprint") {
+            let Some(p) = Some(g("content")).filter(|c| c.len().to_string() == g("size")).and_then(|c| words::print_of(&c)) else { return -1 };
+            p
         } else { vec![] };
         let mut m = self.memory();
         match (verb, table) {
@@ -169,13 +232,79 @@ impl Device {
             ("UPDATE", "userauthorize") => drop(m.rights.entry(pin).or_default().insert(g("authorizetimezoneid"), g("authorizedoorid").parse().unwrap_or(0))),
             ("UPDATE", "timezone") => drop(m.schedules.insert(g("timezoneid"), f)),
             // Several looks at the living face are better than its photo: kept while it is the same face.
-            ("UPDATE", "biophoto") => if !m.faces.get(&pin).is_some_and(|old| !face.is_empty() && old.len() == face.len() && old.iter().zip(&face).map(|(a, b)| a * b).sum::<f32>() > 0.55) { m.faces.insert(pin, face); },
+            ("UPDATE", "biophoto") => if !m.faces.get(&pin).is_some_and(|old| same_face(old, &face)) { m.faces.insert(pin, face); },
+            // From the server's own look at the photo, or from another of our terminals.
+            ("UPDATE", "faceprint") => drop(m.faces.insert(pin, if self.read.is_some() { face } else { vec![] })),
             ("DELETE", "user") => { m.users.remove(&pin); m.own.remove(&pin); m.uploads.remove(&pin); }
             ("DELETE", "userauthorize") => drop(m.rights.remove(&pin)),
             ("DELETE", "biophoto") => drop(m.faces.remove(&pin)),
             _ => return -1,
         }
         0
+    }
+
+    /// Everybody and everything from the server in one go: it takes the place of what was known.
+    pub fn fetch(&self) -> Result<usize, String> {
+        use serde_json::Value;
+        let (mut users, mut rights, mut schedules, mut faces) = (BTreeMap::new(), BTreeMap::<String, BTreeMap<String, u32>>::new(), BTreeMap::new(), BTreeMap::new());
+        let mut after = 0;
+        loop {
+            let (status, body) = self.ask_for(Duration::from_secs(60), "GET", &format!("bundle?SN={}&after={after}", self.sn), "")?;
+            if status != 200 { return Err(format!("status {status}")) }
+            let v: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+            let of = |t: &Value| t.as_str().and_then(|t| t.splitn(4, ' ').nth(3)).map(|l| words::fields(l, '\t')).unwrap_or_default();
+            for s in v["schedules"].as_array().into_iter().flatten() { let f = of(s); schedules.insert(f.get("timezoneid").cloned().unwrap_or_default(), f); }
+            for p in v["people"].as_array().into_iter().flatten() {
+                let user = of(&p["user"]);
+                let Some(pin) = user.get("pin").filter(|p| words::pin_ok(p)).cloned() else { continue };
+                for r in p["rights"].as_array().into_iter().flatten() { let f = of(r); rights.entry(pin.clone()).or_default().insert(f.get("authorizetimezoneid").cloned().unwrap_or_default(), f.get("authorizedoorid").and_then(|d| d.parse().ok()).unwrap_or(0)); }
+                let photo = || { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(p["photo"].as_str()?).ok() };
+                let face = match (&self.read, p["print"].as_str().and_then(words::print_of)) {
+                    (None, print) => (print.is_some() || p["photo"].is_string()).then(Vec::new),
+                    (Some(_), Some(print)) => Some(print),
+                    (Some(read), None) => photo().and_then(|b| read(&b)),
+                };
+                if let Some(f) = face { faces.insert(pin.clone(), (f, p["print"].is_string())); }
+                users.insert(pin, user);
+            }
+            after = v["next"].as_i64().unwrap_or(0);
+            if after == 0 { break }
+        }
+        let n = users.len();
+        {
+            let mut m = self.memory();
+            // Who was registered here and is not known there yet stays.
+            for (pin, u) in &m.users { if m.own.contains(pin) && !users.contains_key(pin) { users.insert(pin.clone(), u.clone()); } }
+            let mut now: BTreeMap<String, Vec<f32>> = m.faces.iter().filter(|(p, _)| m.own.contains(*p) || m.uploads.contains_key(*p)).map(|(p, f)| (p.clone(), f.clone())).collect();
+            for (pin, (face, sure)) in faces {
+                let old = m.faces.get(&pin).filter(|old| !sure && same_face(old, &face)).cloned();
+                now.insert(pin, old.unwrap_or(face));
+            }
+            m.faces = now; m.users = users; m.rights = rights; m.schedules = schedules;
+        }
+        self.record(journal::SYSTEM, "people-received", "", &n.to_string());
+        self.saved();
+        Ok(n)
+    }
+    /// Everybody whose face is known here goes to the server; how many.
+    pub fn offer(&self) -> usize {
+        let n = { let mut m = self.memory(); m.offers = m.faces.iter().filter(|(_, f)| !f.is_empty()).map(|(p, _)| p.clone()).collect(); m.offers.len() };
+        self.saved();
+        n
+    }
+    /// The log goes to the server; visits that went as events do not go twice.
+    fn send_journal(&self) -> Result<(), String> {
+        let Some(j) = self.journal.as_ref().filter(|_| self.bundles.load(Ordering::SeqCst)) else { return Ok(()) };
+        loop {
+            let (some, last) = j.untold(200);
+            if last == 0 { return Ok(()) }
+            if !some.is_empty() {
+                let body: String = some.iter().map(|e| format!("terminallog n={}\tat={}\tkind={}\twhat={}\tpin={}\tname={}\tdetail={}\r\n", e.n, e.at, e.kind, e.what, e.pin, words::safe(&e.name), words::safe(&e.detail))).collect();
+                let (status, _) = self.ask("POST", &format!("cdata?SN={}&table=tabledata&tablename=terminallog&count={}", self.sn, some.len()), &body)?;
+                if status != 200 { return Err(format!("status {status}")) }
+            }
+            j.told(last);
+        }
     }
 
     fn log(&self, pin: &str, door: u32, event: u32, method: &str) { self.note(&Coming { pin, door, method, card: "", floor: 0 }, event) }
@@ -189,8 +318,13 @@ impl Device {
         let line = self.line(c, event);
         {
             let mut m = self.memory();
-            // Working alone: nobody waits for it.
-            if self.server.is_none() || (!m.joined && self.save.is_some()) { return }
+            let alone = self.server.is_none() || (!m.joined && self.save.is_some());
+            if let Some(j) = &self.journal {
+                let name = m.users.get(c.pin).and_then(|u| u.get("name")).cloned().unwrap_or_default();
+                j.add(Entry { kind: journal::VISIT.into(), what: event.to_string(), pin: c.pin.into(), name, detail: words::method(c.method).join(","), event: !alone, ..Entry::default() });
+            }
+            // Working alone: nobody waits for it now. A server that comes later gets the log.
+            if alone { return }
             m.events.push_back(line);
             while m.events.len() > MOST_EVENTS { m.events.pop_front(); }
         }
@@ -209,6 +343,26 @@ impl Device {
     }
     /// People registered here go to the server, which then gives them their rights.
     fn send_people(&self) -> Result<(), String> {
+        while self.bundles.load(Ordering::SeqCst) {
+            // So many at a time that pictures and numbers stay below what a server takes at once.
+            let some: Vec<serde_json::Value> = {
+                let m = self.memory();
+                let pins: BTreeSet<&String> = m.uploads.keys().take(100).chain(m.offers.iter().take(400)).collect();
+                pins.into_iter().map(|p| serde_json::json!({ "pin": p, "name": m.users.get(p).and_then(|u| u.get("name")), "photo": m.uploads.get(p), "print": m.faces.get(p).filter(|f| !f.is_empty()).map(|f| words::print_text(f)) })).collect()
+            };
+            if some.is_empty() { return Ok(()) }
+            let (status, _) = self.ask_for(Duration::from_secs(60), "POST", &format!("bundle?SN={}", self.sn), &serde_json::json!({ "people": some }).to_string())?;
+            if status != 200 { return Err(format!("status {status}")) }
+            let mut m = self.memory();
+            for p in some.iter().filter_map(|p| p["pin"].as_str()) {
+                // Registered anew meanwhile: that picture is still to be sent.
+                if some.iter().any(|s| s["pin"] == p && s["photo"].as_str() == m.uploads.get(p).map(String::as_str)) { m.uploads.remove(p); }
+                m.offers.remove(p);
+            }
+            drop(m);
+            self.record(journal::SYSTEM, "people-sent", "", &some.len().to_string());
+            self.saved();
+        }
         loop {
             let Some((pin, name, photo)) = ({ let m = self.memory(); m.uploads.iter().next().map(|(p, j)| (p.clone(), m.users.get(p).and_then(|u| u.get("name")).cloned().unwrap_or_default(), j.clone())) }) else { return Ok(()) };
             for (table, line) in [("user", format!("user pin={pin}\tname={name}\tconsent=1\tenrolled=1")), ("biophoto", format!("biophoto pin={pin}\tname={name}\ttype=9\tsize={}\tcontent={photo}", photo.len()))] {
@@ -362,6 +516,7 @@ impl Device {
             let mut m = self.memory();
             m.faces.remove(pin);
             m.uploads.remove(pin);
+            m.offers.remove(pin);
             if m.own.remove(pin) { m.users.remove(pin); m.rights.remove(pin); }
         }
         self.saved();
@@ -383,13 +538,17 @@ impl Device {
                         Ok(_) => Link::Waiting,
                         Err(_) => Link::Away,
                     }
-                } else if self.send_events().and_then(|()| self.send_people()).and_then(|()| self.poll()).is_err() { on = false; Link::Away } else { Link::On };
-                *lock(&self.link) = link;
+                } else if self.send_events().and_then(|()| self.send_people()).and_then(|()| self.send_journal()).and_then(|()| self.poll()).is_err() { on = false; Link::Away } else { Link::On };
+                let was = std::mem::replace(&mut *lock(&self.link), link);
+                if was != link { self.record(journal::SYSTEM, match link { Link::On => "server-on", Link::Waiting => "server-waiting", _ => "server-away" }, "", "") }
                 std::thread::sleep(Duration::from_millis(700));
             }
         });
     }
 }
+
+/// Two looks at one person. Several looks at the living face are better than one at a photo.
+fn same_face(a: &[f32], b: &[f32]) -> bool { !b.is_empty() && a.len() == b.len() && a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>() > 0.55 }
 
 #[cfg(test)]
 mod tests {
@@ -433,5 +592,18 @@ mod tests {
         assert_eq!((d.obey(&photo(b"face")), d.memory().faces["7"][0]), (0, 1.0));
         d.memory().faces.insert("7".into(), vec![-1.0, 0.0]);
         assert_eq!((d.obey(&photo(b"face")), d.memory().faces["7"][0]), (0, 0.8));
+        // Numbers made elsewhere are taken as they are.
+        assert_eq!((d.obey(&words::face_print("7", &words::print_text(&[0.0, 1.0]))), d.memory().faces["7"].clone()), (0, vec![0.0, 1.0]));
+        assert_eq!(d.obey("DATA UPDATE faceprint PIN=7\tSize=3\tContent=AAAA"), -1);
+    }
+
+    #[test]
+    fn alone_it_writes_down_who_came() {
+        let d = Device::new("T1", "Face", None, 1, Keep { journal: Some(Journal::default()), ..Keep::default() });
+        d.register("7", "A", vec![1.0], b"x");
+        d.show("7", 1);
+        d.record(journal::ADMIN, "registered", "7", "");
+        let all = d.journal().unwrap().read("", "", 9);
+        assert_eq!(all.iter().map(|e| (e.kind.as_str(), e.what.as_str(), e.name.as_str(), e.event)).collect::<Vec<_>>(), [("admin", "registered", "A", false), ("visit", "0", "A", false)]);
     }
 }

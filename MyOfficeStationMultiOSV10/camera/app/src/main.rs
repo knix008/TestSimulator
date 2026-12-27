@@ -73,6 +73,7 @@ impl App {
     /// The settings and people of a face terminal are behind the password.
     fn allowed(&self) -> R<()> { if lock(&self.settings).mode != FACE || self.open.load(Ordering::SeqCst) { Ok(()) } else { Err("locked".into()) } }
     fn with_gate<T>(&self, f: impl FnOnce(&gate::Gate) -> R<T>) -> R<T> { self.allowed()?; f(lock(&self.gate).as_ref().ok_or("not-ready")?) }
+    fn note(&self, what: &str, pin: &str, detail: &str) { if let Some(g) = &*lock(&self.gate) { g.note(what, pin, detail) } }
     /// Never both locks at once: `restart` holds the one while it takes the other.
     fn source(&self) -> Option<Arc<Source>> {
         let gate = lock(&self.gate).as_ref().map(|g| g.source.clone());
@@ -124,9 +125,13 @@ async fn change(app: AppHandle, mut settings: Settings) -> R<Value> {
             // Whoever switches is at the settings already.
             a.open.store(true, Ordering::SeqCst);
         }
+        let news = { let old = serde_json::to_value(&*lock(&a.settings)).unwrap_or_default(); let new = serde_json::to_value(&settings).unwrap_or_default(); new.as_object().into_iter().flatten().filter(|(k, v)| old[k.as_str()] != **v).map(|(k, v)| if ["password", "certificate"].contains(&k.as_str()) { k.clone() } else { format!("{k}={v}") }).collect::<Vec<_>>().join(" ") };
         settings.save(&a.folder)?;
         *lock(&a.settings) = settings;
+        // Into the log of the terminal that was, or of the one that begins.
+        let was = lock(&a.gate).as_ref().map(|g| g.note("settings-changed", "", &news)).is_some();
         a.restart();
+        if !was { a.note("settings-changed", "", &news) }
         Ok(a.state())
     }).await
 }
@@ -139,11 +144,13 @@ async fn unlock(app: AppHandle, password: String) -> R<Value> {
         if t.1.is_some_and(|u| Instant::now() < u) { return Err("too-many-tries".into()) }
         if password != lock(&a.settings).password {
             t.0 += 1;
+            a.note("menu-refused", "", "");
             if t.0 >= 5 { *t = (0, Some(Instant::now() + Duration::from_secs(30))) }
             return Err("menu-password".into());
         }
         *t = (0, None);
         a.open.store(true, Ordering::SeqCst);
+        a.note("menu-opened", "", "");
         Ok(a.state())
     }).await
 }
@@ -152,6 +159,7 @@ async fn lock_menu(app: AppHandle) -> R<Value> {
     blocking(move || {
         let a = app.state::<App>();
         a.open.store(false, Ordering::SeqCst);
+        a.note("menu-locked", "", "");
         if let Some(g) = &*lock(&a.gate) { g.reader.cancel() }
         Ok(a.state())
     }).await
@@ -164,7 +172,39 @@ async fn register(app: AppHandle, pin: String, name: String, consent: bool) -> R
 #[tauri::command]
 async fn stop_register(app: AppHandle) -> R<()> { blocking(move || app.state::<App>().with_gate(|g| { g.reader.cancel(); Ok(()) })).await }
 #[tauri::command]
-async fn forget(app: AppHandle, pin: String) -> R<Value> { blocking(move || app.state::<App>().with_gate(|g| { g.device.forget(&pin); Ok(g.people()) })).await }
+async fn forget(app: AppHandle, pin: String) -> R<Value> { blocking(move || app.state::<App>().with_gate(|g| { g.note("forgotten", &pin, ""); g.device.forget(&pin); Ok(g.people()) })).await }
+
+/// The log: `kind` "" all, visit, admin, system; between two days; the newest first.
+#[tauri::command]
+async fn logs(app: AppHandle, kind: String, text: String, from: String, to: String) -> R<Value> { blocking(move || app.state::<App>().with_gate(|g| Ok(json!({ "rows": g.logs(&kind, &text, &from, &to, 500), "total": g.store.log_count() })))).await }
+/// The log or the people as a file where the user says; false: they changed their mind.
+#[tauri::command]
+async fn export(app: AppHandle, window: WebviewWindow, what: String, kind: String, text: String, from: String, to: String) -> R<bool> {
+    let handle = app.clone();
+    let csv = blocking(move || handle.state::<App>().with_gate(|g| Ok(if what == "people" { g.note("people-exported", "", ""); (what, g.people_csv()) } else {
+        let mut all = g.logs(&kind, &text, &from, &to, usize::MAX);
+        all.reverse();
+        g.note("logs-exported", "", &all.len().to_string());
+        (what, gate::log_csv(&all))
+    }))).await?;
+    let name = format!("{}-{}.csv", csv.0, chrono::Local::now().format("%Y%m%d-%H%M%S"));
+    let Some(p) = app.dialog().file().set_parent(&window).set_file_name(name).add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(false) };
+    std::fs::write(p.into_path().map_err(say)?, csv.1).map_err(say)?;
+    Ok(true)
+}
+/// Everybody to the server ("send") or from it ("fetch"), in one go; how many.
+#[tauri::command]
+async fn exchange(app: AppHandle, way: String) -> R<usize> {
+    blocking(move || {
+        // Not under the lock: it takes a while.
+        let device = app.state::<App>().with_gate(|g| { g.note(if way == "send" { "send-asked" } else { "fetch-asked" }, "", ""); Ok(g.device.clone()) })?;
+        if device.link() != terminal::device::Link::On { return Err("server-away".into()) }
+        if way == "send" { Ok(device.offer()) } else { device.fetch().map_err(|_| "server-away".into()) }
+    }).await
+}
+/// What the log files do not have yet goes into them now.
+#[tauri::command]
+async fn write_logs(app: AppHandle) -> R<usize> { blocking(move || app.state::<App>().with_gate(|g| g.write_logs())).await }
 
 /// The next picture after number `after`: the number in 8 bytes, then the JPEG. While the window is
 /// out of sight nothing is asked of the webcam.
@@ -259,7 +299,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![state, webcams, change, picture, save_picture, unlock, lock_menu, people, register, stop_register, forget, quit, window_ready])
+        .invoke_handler(tauri::generate_handler![state, webcams, change, picture, save_picture, unlock, lock_menu, people, register, stop_register, forget, quit, window_ready, logs, export, exchange, write_logs])
         .build(context)
         .expect("error while starting MyOfficeStation Camera")
         .run(|app, event| {

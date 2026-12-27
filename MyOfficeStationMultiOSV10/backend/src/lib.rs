@@ -3,6 +3,12 @@
 pub mod api;
 pub mod assistant;
 mod attendance;
+mod audit;
+mod bundle;
+mod departments;
+mod faces;
+mod logfiles;
+mod people;
 pub mod cameras;
 pub mod db;
 pub mod demo;
@@ -13,6 +19,7 @@ mod passes;
 mod plans;
 mod recording;
 mod rules;
+mod search;
 pub use ::terminal::words as push;
 pub mod secret;
 pub mod terminal;
@@ -68,6 +75,10 @@ pub struct Station {
     pub(crate) rested: Mutex<HashMap<(i64, i64), i64>>,
     pub(crate) directory_at: Mutex<i64>,
     pub(crate) recording: Mutex<recording::Recorders>,
+    pub(crate) looking: Mutex<faces::Looking>,
+    /// One writer of the log files at a time.
+    pub(crate) writing: Mutex<()>,
+    pub(crate) search: Mutex<Arc<net::search::Search>>,
     /// Encryption of the terminals' port and of the API's.
     pub(crate) secure: (net::tls::Shared, net::tls::Shared),
 }
@@ -80,7 +91,7 @@ impl Station {
         let vault = secret::Vault::open(&folder.join("station.key")).map_err(|e| e.to_string())?;
         let databases = if databases.is_empty() { api::saved_databases(folder, &vault)? } else { databases };
         let db = Db::open(folder, databases)?;
-        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0), pending: Mutex::default(), opening: Mutex::default(), waiting: Default::default(), ruled: AtomicU64::new(0), rested: Mutex::default(), directory_at: Mutex::new(0), recording: Mutex::default(), secure: Default::default() });
+        let s = Arc::new_cyclic(|me| Station { folder: folder.into(), me: me.clone(), db: Mutex::new(db), vault, version: Mutex::new(1), wake: Condvar::new(), tries: Mutex::default(), virtuals: Mutex::default(), terminals: Mutex::new(None), taking: AtomicUsize::new(0), pending: Mutex::default(), opening: Mutex::default(), waiting: Default::default(), ruled: AtomicU64::new(0), rested: Mutex::default(), directory_at: Mutex::new(0), recording: Mutex::default(), looking: Mutex::default(), writing: Mutex::default(), search: Mutex::default(), secure: Default::default() });
         s.certificate_open()?;
         let fresh = s.work(|c| Ok(db::number(c, "SELECT count(*) FROM operators", ())?)).map_err(|e| e.1)? == 0;
         let hash = if fresh { secret::hash_password("admin") } else { String::new() };
@@ -90,11 +101,14 @@ impl Station {
                 let day = r#"[["00:00","23:59"]]"#;
                 c.execute("INSERT INTO schedules (id, name, days) VALUES (?1, 'always', ?2)", params![c.next("schedules")?, format!("[{}]", [day; 7].join(","))])?;
             }
-            for (k, v) in [("eventDays", "365"), ("photoDays", "30"), ("visitorDays", "30"), ("recordDays", "14"), ("recordGb", "20")] {
+            for (k, v) in [("eventDays", "365"), ("photoDays", "30"), ("visitorDays", "30"), ("recordDays", "14"), ("recordGb", "20"), ("auditDays", "0"), ("logDays", "365")] {
                 if db::setting(c, k)?.is_empty() { self::set(c, k, v)? }
             }
-            Ok(())
+            s.master_open(c)?;
+            s.departments_open(c)
         }).map_err(|e| e.1)?;
+        s.every(Duration::from_secs(1), |s| s.faces_tick());
+        s.every(Duration::from_secs(5), |s| s.logfiles_tick());
         s.every(Duration::from_secs(3600), |s| if let Err(Fail(_, e)) = s.tidy() { eprintln!("tidying: {e}") });
         s.every(Duration::from_millis(400), |s| db::follow_all(&s.db, &|| s.changed()));
         s.every(Duration::from_millis(1500), |s| s.genetec_send());
@@ -162,10 +176,11 @@ impl Station {
             c.execute("DELETE FROM commands WHERE state IN ('done', 'failed') AND created < ?1", [now() - 7 * 86_400_000])?;
             c.execute("DELETE FROM outbox WHERE state <> 'waiting' AND at < ?1", [(chrono::Local::now() - chrono::Duration::days(14)).format("%Y-%m-%d").to_string()])?;
             if let Some(day) = before("visitorDays")? { c.execute("DELETE FROM visitors WHERE state <> 'in' AND ends < ?1", [day])?; }
+            self.tidy_logs(c)?;
             let Some(day) = before("photoDays")? else { return Ok(()) };
             c.execute("UPDATE events SET picture = NULL WHERE picture IS NOT NULL AND at < ?1", [day.clone()])?;
             for u in db::rows(c, "SELECT id, pin FROM people WHERE photo IS NOT NULL AND ends <> '' AND ends < ?1", [day])? {
-                c.execute("UPDATE people SET photo = NULL, consent = NULL WHERE id = ?1", [u["id"].as_i64()])?;
+                c.execute("UPDATE people SET photo = NULL, features = NULL, face_state = '', consent = NULL WHERE id = ?1", [u["id"].as_i64()])?;
                 self.remove_everywhere(c, u["pin"].as_str().unwrap_or(""))?;
                 self.note(c, "-", "photo-expired", u["pin"].as_str().unwrap_or(""))?;
             }
@@ -196,7 +211,7 @@ impl Station {
     }
 
     /// Which doors of a terminal somebody may use, by schedule.
-    fn rights(&self, c: &Db, sn: &str, user: i64) -> Result<BTreeMap<i64, u32>, Fail> {
+    pub(crate) fn rights(&self, c: &Db, sn: &str, user: i64) -> Result<BTreeMap<i64, u32>, Fail> {
         let mut out = BTreeMap::new();
         let sql = "SELECT DISTINCT gd.schedule, d.number FROM person_groups ug JOIN people u ON u.id = ug.person JOIN group_doors gd ON gd.grp = ug.grp JOIN doors d ON d.id = gd.door WHERE ug.person = ?1 AND d.sn = ?2 AND u.active = 1";
         for r in db::rows(c, sql, params![user, sn])? {
@@ -212,8 +227,10 @@ impl Station {
         Ok(())
     }
     pub(crate) fn sync_user_on(&self, c: &Db, sn: &str, kind: &str, id: i64) -> Result<(), Fail> {
-        let Some(u) = db::row(c, "SELECT pin, CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS face FROM people WHERE id = ?1", [id])? else { return Ok(()) };
+        let Some(u) = db::row(c, "SELECT pin, CASE WHEN photo IS NULL THEN 0 ELSE 1 END AS face, CASE WHEN face_state = 'ok' THEN 1 ELSE 0 END AS known FROM people WHERE id = ?1", [id])? else { return Ok(()) };
         let pin = u["pin"].as_str().unwrap_or("");
+        // Our own terminals take the numbers of a face as they are.
+        let known = u["known"] == 1 && db::number(c, "SELECT count(*) FROM devices WHERE sn = ?1 AND fast = 1", [sn])? > 0;
         let rights = self.rights(c, sn, id)?;
         if rights.is_empty() {
             return self.remove_from(c, sn, kind, pin);
@@ -229,16 +246,18 @@ impl Station {
             for (tz, doors) in rights {
                 self.queue(c, sn, &topic, &push::authorize(pin, tz, doors))?;
             }
-            if u["face"] != 1 {
+            if u["face"] != 1 && !known {
                 self.queue(c, sn, &topic, &format!("DATA DELETE biophoto PIN={pin}"))?;
             }
         }
-        if u["face"] == 1 {
+        if known {
+            self.queue(c, sn, &topic, &format!("@print:{id}"))?;
+        } else if u["face"] == 1 {
             self.queue(c, sn, &topic, &format!("@photo:{id}"))?;
         }
         Ok(())
     }
-    fn remove_from(&self, c: &Db, sn: &str, kind: &str, pin: &str) -> Result<(), Fail> {
+    pub(crate) fn remove_from(&self, c: &Db, sn: &str, kind: &str, pin: &str) -> Result<(), Fail> {
         let topic = format!("user:{pin}");
         c.execute("DELETE FROM commands WHERE sn = ?1 AND topic = ?2 AND state = 'queued'", params![sn, &topic])?;
         if c.execute("DELETE FROM device_people WHERE sn = ?1 AND pin = ?2", params![sn, pin])? > 0 {
@@ -257,7 +276,15 @@ impl Station {
 
     /// Everything a terminal should know: its schedules, then everybody.
     pub(crate) fn sync_device(&self, c: &Db, sn: &str) -> Result<(), Fail> {
-        let kind = db::row(c, "SELECT kind FROM devices WHERE sn = ?1 AND approved = 1", [sn])?.ok_or(Fail(404, "missing".into()))?["kind"].as_str().unwrap_or("").to_string();
+        let kind = db::row(c, "SELECT kind, fast FROM devices WHERE sn = ?1 AND approved = 1", [sn])?.ok_or(Fail(404, "missing".into()))?;
+        let (kind, fast) = (kind["kind"].as_str().unwrap_or("").to_string(), kind["fast"] == 1);
+        if fast {
+            // It fetches everybody in one go, and forgets whoever is not among them.
+            c.execute("DELETE FROM commands WHERE sn = ?1 AND state = 'queued' AND (topic IN ('schedules', 'everybody') OR topic LIKE 'user:%')", [sn])?;
+            c.execute("DELETE FROM device_people WHERE sn = ?1", [sn])?;
+            c.execute("INSERT INTO device_people (sn, pin) SELECT DISTINCT d.sn, u.pin FROM people u JOIN person_groups ug ON ug.person = u.id JOIN group_doors gd ON gd.grp = ug.grp JOIN doors d ON d.id = gd.door WHERE d.sn = ?1 AND u.active = 1", [sn])?;
+            return self.queue(c, sn, "everybody", "MOF FETCH");
+        }
         if kind == "acc" {
             c.execute("DELETE FROM commands WHERE sn = ?1 AND topic = 'schedules' AND state = 'queued'", [sn])?;
             for s in db::rows(c, "SELECT id, days FROM schedules", ())? {
