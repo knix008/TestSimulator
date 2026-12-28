@@ -254,7 +254,8 @@ fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
            const path = {dir} + '/saved.' + f;
            await native.saveDocument(model, f, {{ path }});
            const doc = await a.openFile({{ path }});
-           if (!a.view().body.textContent.includes('Desktop file 한글') || doc.name !== 'saved.' + f) bad.push(f);
+           const text = f === 'md' ? doc.editor.text : a.view().body.textContent;
+           if (!text.includes('Desktop file 한글') || doc.name !== 'saved.' + f) bad.push(f);
          }}
          return bad;",
         dir = lit(&dir)

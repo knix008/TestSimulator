@@ -172,8 +172,16 @@ export default function checks(h) {
   for (const [id, want] of [['picLeft', IMG(' align="left"')], ['picRight', IMG(' align="right"')], ['picCenter', `<p align="center">${IMG('')}</p>`], ['pic25', IMG(' width="25%"')], ['pic50', IMG(' width="50%"')], ['pic75', IMG(' width="75%"')], ['pic100', IMG(' width="100%"')]]) add('pictures', `md.${id}`, 'is written into the text and seen in the preview', async () => {
     const e = await pictured(); await exec(`md.${id}`); await e.preview(); same(e.text, pic(want)); expect(e.picked && app().commands[`md.${id}`].checked(), 'not selected or not lit any more');
     const [i, b] = [e.picked.img, e.page].map((x) => x.getBoundingClientRect()); const free = [i.left - b.left, b.right - i.right];
-    if (id === 'picLeft') expect(free[0] < 40 && free[0] < free[1], `${free}`); if (id === 'picRight') expect(free[1] < 40, `${free}`); if (id === 'picCenter') expect(Math.abs(free[0] - free[1]) < 4, `${free}`); if (id === 'pic50') expect(Math.abs(i.width / e.picked.img.closest('.block').clientWidth - 0.5) < 0.03, `${i.width}`);
+    /* (a picture as wide as a narrow preview has the same room on both sides) */ const full = i.width >= e.picked.img.closest('.block').clientWidth - 2; if (id === 'picLeft') expect(free[0] < 40 && getComputedStyle(e.picked.img).float === 'left' && (full || free[0] < free[1]), `${free}`); if (id === 'picRight') expect(free[1] < 40, `${free}`); if (id === 'picCenter') expect(Math.abs(free[0] - free[1]) < 4, `${free}`); if (id === 'pic50') expect(Math.abs(i.width / e.picked.img.closest('.block').clientWidth - 0.5) < 0.03, `${i.width}`);
     await exec('undo'); same(e.text, PIC);
+  });
+  add('pictures', 'md.picLeft', 'what is shown while a picture is not found never gets into the text', async () => {
+    let n = 0; for (const [first, want] of [['![](images/square.png)', '<img src="images/square.png" alt="" align="left">'], ['![A square](images/square.png "Tip")', '<img src="images/square.png" alt="A square" title="Tip" align="left">']]) {
+      const own = (x) => pic(x.replace('square.png', `lost-${n}.png`)); n += 1;
+      let e = await text(own(first)); await until(() => all(e, 'img.missing').length, 3000, 'the lost picture'); e.hold(all(e, 'img')[0]); await exec('md.picLeft'); await e.preview(); same(e.text, own(want), 'not found:');
+      e = await text(own(first)); await until(() => all(e, 'img.missing').length, 3000, 'the lost picture'); e.pictures.keep(`images/lost-${n}.png`, new Uint8Array(await (await pngFile()).arrayBuffer()), 'image/png');
+      const i = all(e, 'img')[0]; await e.fill(i); expect(!i.classList.contains('missing'), 'still lost'); e.hold(i); await exec('md.picLeft'); await e.preview(); same(e.text, own(want), 'found again:');
+    }
   });
   add('pictures', 'md.picInline', 'back to a plain picture of the line', async () => { const e = await pictured(pic(IMG(' align="left"'))); await exec('md.picInline'); await e.preview(); same(e.text, PIC); });
   add('pictures', 'md.picWhole', 'its own size again', async () => { const e = await pictured(pic(IMG(' width="25%"'))); await exec('md.picWhole'); await e.preview(); same(e.text, PIC); });

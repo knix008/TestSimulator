@@ -446,10 +446,13 @@ export class MarkdownEditor {
     const { src } = img.dataset;
     img.draggable = false;
     img.onload = () => { if (this.picked?.img === img) this.frame(); };
+    // What the text says of it, apart from what is shown while it is not found (that is never written into the text).
+    img.given ??= { alt: img.getAttribute('alt') ?? '', title: img.title };
     const lost = () => { img.classList.add('missing'); img.title = t('markdown.lost', { name: src.slice(0, 200) }); if (!img.alt) img.alt = src.slice(0, 80); };
     if (pics.onWeb(src) || pics.inText(src)) { img.onerror = lost; img.src = src; return; }
-    const p = await this.pictures.get(pics.plain(src), this.load());
-    if (p) { img.classList.remove('missing'); img.src = p.url; } else lost();
+    // (It may have come from elsewhere while its file was looked for in vain.)
+    const p = await this.pictures.get(pics.plain(src), this.load()) ?? this.pictures.all.get(pics.plain(src));
+    if (p) { img.classList.remove('missing'); img.alt = img.given.alt; img.title = img.given.title; img.src = p.url; } else lost();
   }
   later() {
     clearTimeout(this.late);
@@ -659,7 +662,7 @@ export class MarkdownEditor {
     const [from, end] = img.dataset.at.split(',').map(Number);
     const x = pics.extent(this.box.value, from, end);
     const side = x.side ?? (['left', 'right', 'center'].find((s) => img.classList.contains(`pic-${s}`)) ?? '');
-    const p = { src: img.dataset.src, alt: img.getAttribute('alt') ?? '', title: img.classList.contains('missing') ? '' : img.title, width: img.style.width.replace(/px$/, ''), side };
+    const p = { src: img.dataset.src, alt: img.given?.alt ?? img.getAttribute('alt') ?? '', title: img.given?.title ?? img.title, width: img.style.width.replace(/px$/, ''), side };
     this.picked = { img, from, end, x, p, n: [...this.page.querySelectorAll('img')].indexOf(img) };
     if (!this.framed) {
       this.framed = document.createElement('div');
