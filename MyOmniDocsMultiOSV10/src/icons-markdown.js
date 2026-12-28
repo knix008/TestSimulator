@@ -23,6 +23,7 @@ export const MARKDOWN_ICONS = {
   mdWidth100: '<path d="M3 4v16M21 4v16" stroke-dasharray="2 2"/><rect x="5" y="6" width="14" height="12" rx=".8" fill="currentColor"/>',
   mdPicSave: '<rect x="3" y="3" width="18" height="12" rx="1.5"/><path d="M4 13l4-4 3 3 3-2 6 4M12 17v5M9.5 19.5L12 22l2.5-2.5"/>',
   mdBoth: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M5.5 8.5H9M5.5 12H9M5.500 15.500H8M14.500 8.500h4"/><rect x="14.500" y="11.500" width="4" height="5" rx=".8" fill="currentColor"/>',
+  mdShow: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6.5 8.500h7" stroke-width="2.600"/><path d="M6.5 12.500h5M6.5 16h5"/><rect x="14" y="11.500" width="4.500" height="5" rx=".8" fill="currentColor"/>',
   mdSync: '<path d="M4 3v18M20 3v18"/><path d="M7.500 9L10 6.500 12.500 9M10 6.500v11M11.500 15l2.500 2.500 2.500-2.500M14 17.500v-11"/>',
   mdWrite: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 12.5h4M7 16h3M13.5 16.5l.5-2.5 3.7-3.7 2 2-3.7 3.7z"/>',
   mdPutFiles: '<path d="M12.5 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h4M12.5 3L17 7.5V10M12.5 3v4.5H17"/><rect x="13" y="13" width="8.5" height="7.5" rx="1"/><path d="M13.5 19l2.5-2.5 2 2 1.5-1 1.7 1.5"/>',

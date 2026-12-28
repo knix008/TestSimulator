@@ -98,6 +98,15 @@ export default function checks(h) {
   // ───────────────────────── the window
   add('window', 'md.viewEdit', 'only the text', async () => { const e = await text('# a'); await exec('md.viewEdit'); expect(!e.show.offsetWidth && e.edit.offsetWidth > 300 && app().commands['md.viewEdit'].checked(), `${e.show.offsetWidth} ${e.edit.offsetWidth}`); await exec('md.viewBoth'); });
   add('window', 'md.viewShow', 'only the preview', async () => { const e = await text('# a'); await exec('md.viewShow'); expect(e.edit.getBoundingClientRect().right < 0 && e.show.offsetWidth > 300, `${e.show.offsetWidth} ${e.edit.offsetWidth}`); await exec('md.viewBoth'); });
+  add('window', 'md.preview', 'the button of the toolbar turns the preview off and on; the text stays', async () => {
+    const e = await text('# a'); await exec('md.viewBoth'); await settle();
+    const button = () => document.querySelector('#toolbar [data-command="md.preview"]'); expect(button()?.getBoundingClientRect().width > 10, 'no button on the toolbar');
+    const lit = () => button().classList.contains('active');
+    expect(lit(), 'not lit while the preview is there');
+    button().click(); await settle(); expect(!e.show.offsetWidth && e.edit.offsetWidth > 300 && !lit(), `off: ${e.show.offsetWidth} ${e.edit.offsetWidth} ${lit()}`);
+    e.swap('# b', [0, 0]); button().click(); await settle(); await e.preview(); expect(e.show.offsetWidth > 100 && e.edit.offsetWidth > 100 && lit(), `on: ${e.show.offsetWidth} ${e.edit.offsetWidth} ${lit()}`); same(find(e, 'h1').textContent, 'b'); same(e.text, '# b');
+    await exec('md.viewShow'); await exec('md.viewShow'); expect(e.edit.getBoundingClientRect().right > 0 && e.show.offsetWidth > 100, 'the text does not come back');
+  });
   add('window', 'md.viewBoth', 'both beside each other; the bar between them is drawn', async () => {
     const e = await text('# a'); await exec('md.viewBoth'); const was = e.edit.offsetWidth; const [x, y] = mid(e.split);
     mouse(e.split, 'pointerdown', x, y); mouse(e.split, 'pointermove', x + 80, y); mouse(e.split, 'pointerup', x + 80, y);

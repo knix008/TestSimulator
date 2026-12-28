@@ -62,6 +62,7 @@ export default {
   'markdown.cmd.picReplace': '그림 바꾸기…',
   'markdown.cmd.picSave': '그림을 파일로 저장…',
   'markdown.cmd.picDrop': '그림 삭제',
+  'markdown.cmd.preview': '미리 보기 켜기/끄기',
   'markdown.cmd.viewEdit': '편집만 보기',
   'markdown.cmd.viewBoth': '편집과 미리 보기',
   'markdown.cmd.viewShow': '미리 보기만',

@@ -93,7 +93,10 @@ export function markdownKind(app) {
     }),
     picture('picSave', 'mdPicSave', async () => { const url = ed().pickedUrl(); const { src } = pic().p; const name = pics.inText(src) ? `picture.${/^data:image\/(\w+)/.exec(src)?.[1].replace('jpeg', 'jpg') ?? 'png'}` : base(pics.plain(src)); const made = pics.ofData(url); await app.saveBytesAs(name, toBase64(made.bytes), [{ name: t('filter.pictures') }]); }, { enabled: () => Boolean(ed()?.pickedUrl()) }),
     picture('picDrop', 'trash', 'drop'),
-    mode('edit', 'mdWrite'), mode('both', 'mdBoth'), mode('show', 'eye'),
+    // The preview on or off; the preview alone, and pressed once more the text beside it again.
+    C('preview', 'eye', () => ed().setMode(markdownSettings().mode === 'edit' ? 'both' : 'edit'), { key: 'Ctrl+Alt+P', checked: () => markdownSettings().mode !== 'edit' }),
+    mode('edit', 'mdWrite'), mode('both', 'mdBoth'),
+    C('viewShow', 'mdShow', () => ed().setMode(markdownSettings().mode === 'show' ? 'both' : 'show'), { checked: () => markdownSettings().mode === 'show' }),
     C('sync', 'mdSync', () => { setMarkdownSetting('sync', !markdownSettings().sync); app.refresh(); app.renderPanels('right'); }, { checked: () => markdownSettings().sync }),
     putAs('link', 'mdPutFiles'), putAs('text', 'mdPutText'),
     C('toWord', 'wordFile', async () => { const e = ed(); await app.openBytes(`${stem()}.odocx`, await writeMarkdown(e, 'odocx')); }),
@@ -115,14 +118,14 @@ export function markdownKind(app) {
     table: menuItems([...ids.table.slice(0, 8), 'sep', ...ids.table.slice(8, 14), 'sep', ...ids.table.slice(14)]),
     picture: menuItems(pictureIds),
     view: [
-      ...menuItems([...views, 'sep', 'md.sync', 'sep']),
+      ...menuItems(['md.preview', 'sep', ...views, 'sep', 'md.sync', 'sep']),
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100']) },
       ...menuItems(['sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
       { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
       ...menuItems(['language', 'sep', 'home']),
     ],
   });
-  const toolbar = [['new', 'open', 'save', 'print'], ['undo', 'redo'], ['cut', 'copy', 'paste'], ['md.picture', 'md.table', 'md.link', 'find'], views, ['zoom']];
+  const toolbar = [['new', 'open', 'save', 'print'], ['undo', 'redo'], ['cut', 'copy', 'paste'], ['md.picture', 'md.table', 'md.link', 'find'], ['md.preview', 'md.viewShow'], ['zoom']];
   function renderFormatbar(host, h) {
     const sep = '<span class="tool-sep" aria-hidden="true"></span>';
     host.innerHTML = `<div class="toolbar-inner"><div class="toolbar-left">

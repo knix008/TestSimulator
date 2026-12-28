@@ -1476,7 +1476,8 @@ There are 16 examples: a tour, a to-do list, tables, pictures, a recipe, minutes
 
 - The **Tools** panel on the left and the format bar have bold, italic, headings, lists, tasks, quotations, code, note boxes, footnotes, equations, a table of contents and foldable parts. The same button again takes the marks away.
 - Enter goes on with a list; on an empty entry it ends the list. Tab and Shift+Tab move an entry in and out.
-- The **View** menu and the toolbar offer **Text only**, **Text and preview** and **Preview only**. Drag the bar in the middle to change the widths; double-click it for half and half.
+- **Preview on/off** on the toolbar (the eye, Ctrl+Alt+P) hides the preview, and shows it again when pressed once more. **Preview only** beside it hides the text; press it again and the text is back.
+- The **View** menu also offers **Text only**, **Text and preview** and **Preview only**. Drag the bar in the middle to change the widths; double-click it for half and half.
 - With **Scroll together** on, both sides show the same place. A heading in the **Headings** tab on the left leads there.
 - Tick the boxes of a task list in the preview.
 
