@@ -761,7 +761,8 @@ impl Host {
 
     // 바탕화면 아이콘을 박스 위로 끌고 오는 동안. 넣을 자리만 보여 준다.
     pub fn hover_incoming(&mut self, path: &str, sx: f64, sy: f64) {
-        if path.is_empty() {
+        // 박스를 덮은 다른 프로그램 위라면 그 밑의 박스에 넣을 자리를 보이지 않는다.
+        if path.is_empty() || (self.hit(sx, sy).is_some() && self.over_foreign(sx, sy)) {
             self.clear_hover();
             return;
         }

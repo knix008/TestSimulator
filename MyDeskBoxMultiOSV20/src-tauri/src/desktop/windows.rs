@@ -958,7 +958,8 @@ fn visible_top_of(p: POINT, mine: &HashSet<u64>, me: u32) -> Option<HWND> {
             cloaked: is_cloaked(h),
             transparent: win_ex_style(h) & WS_EX_TRANSPARENT != 0,
         };
-        if deskpick::is_surface_window(&flags) && rect_has(h, p) {
+        // 탐색기가 끄는 그림(SysDragImage)은 늘 커서 위에 있다. 놓을 곳이 아니다.
+        if deskpick::is_surface_window(&flags) && rect_has(h, p) && class_name(h) != "SysDragImage" {
             return Some(h);
         }
         cur = unsafe { GetWindow(h, GW_HWNDNEXT).ok() };
@@ -2114,13 +2115,16 @@ pub fn watch_drag(desk: std::sync::Arc<WinDesktop>, hooks: DragHooks) -> std::sy
                     let item = held.as_ref().unwrap().item.clone().unwrap();
                     (hooks.on_hover)(Some((item, to_dip_point(pos))));
                 } else if !down && was_down {
+                    // 손을 뗀 곳이 다른 프로그램인지 곧바로 잰다. 아래 일은 자물쇠를 기다릴 수 있고,
+                    // 그 사이 받은 프로그램이 창을 닫거나 옮기면 밑의 박스에 놓은 것처럼 보인다.
+                    let on_program = held.is_some() && desk.foreign_at(to_dip_point(pos), &[]).unwrap_or(false);
                     (hooks.on_hover)(None);
                     if let Some(dragged) = held.take() {
                         let moved = deskpick::moved_enough(
                             Point::new(dragged.x as f64, dragged.y as f64),
                             Point::new(pos.x as f64, pos.y as f64),
                         );
-                        if moved {
+                        if moved && !on_program {
                             let items = if !dragged.items.is_empty() {
                                 dragged.items
                             } else {

@@ -415,6 +415,27 @@ fn dragging_from_the_desktop_into_a_box_adds_the_files() {
     assert_eq!(dirname(&k.fence(0).items[0].path), join(&k.root(), &k.fence(0).folder));
 }
 
+// 박스를 덮은 프로그램에 바탕화면 아이콘을 놓았다. 그 프로그램이 받은 뒤 밑의 박스로도 옮겨지던 문제.
+#[test]
+fn a_desktop_icon_dropped_on_a_program_covering_a_box_stays_out_of_the_box() {
+    let sand = room();
+    let one = real_item(&sand, "covered.txt");
+    let path = one["path"].as_str().unwrap();
+    let k = open_one(json!({}));
+    let b = k.fence_win(0).bounds;
+    let (x, y) = (b.x + 20.0, b.y + 50.0);
+    k.desk.st().foreign = Some(true);
+    k.h().hover_incoming(path, x, y);
+    assert!(k.fence_win(0).messages("fence:hover").last().unwrap().is_null(), "the covered box showed a slot");
+    k.h().accept_desktop_drop(vec![Incoming::named("covered.txt", path)], crate::geom::Point::new(x, y));
+    assert!(Path::new(path).exists(), "the file was moved into the covered box");
+    assert!(k.fence(0).items.is_empty());
+
+    k.desk.st().foreign = Some(false);
+    k.h().accept_desktop_drop(vec![Incoming::named("covered.txt", path)], crate::geom::Point::new(x, y));
+    assert_eq!(k.fence(0).items.len(), 1, "an uncovered box must still take the file");
+}
+
 #[test]
 fn reports_which_box_is_under_the_cursor_while_dragging() {
     let sand = room();

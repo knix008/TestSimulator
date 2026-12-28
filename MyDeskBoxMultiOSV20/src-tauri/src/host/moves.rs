@@ -361,6 +361,10 @@ impl Host {
             return;
         }
         let Some(target) = self.hit(dip.x, dip.y) else { return };
+        // 박스를 덮은 다른 프로그램에 놓았다. 그 프로그램이 받은 것이니 밑의 박스에 담지 않는다.
+        if self.over_foreign(dip.x, dip.y) {
+            return;
+        }
         // 그 박스가 이미 들고 있는 것은 옮길 것이 없다.
         let held: HashSet<String> = self.fence(&target).map(|f| f.items.iter().map(|i| i.path.clone()).collect()).unwrap_or_default();
         let coming: Vec<Incoming> = list.into_iter().filter(|e| !held.contains(&e.path)).collect();
