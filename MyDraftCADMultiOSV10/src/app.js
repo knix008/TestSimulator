@@ -16,7 +16,7 @@ import * as home from './home.js';
 import * as desk from './desktop.js';
 import * as keepsake from './keepsake.js';
 import { View } from './view.js';
-import { Tutorial, lessons } from './tutorial.js';
+import { Tutorial } from './tutorial.js';
 import { Scenery } from './scenery.js';
 import { Models, isModel, WRITES, KINDS as SHAPES } from './solid/model.js';
 import * as beside from './solid/side.js';
@@ -826,20 +826,15 @@ class App {
     const t = await fetch('./licences.txt').then((r) => (r.ok ? r.text() : ''), () => '');
     dialog({ id: 'notices', icon: 'guide', title: L('사용한 소프트웨어', 'Software used'), width: 860, body: `<pre class="notices">${esc(t)}</pre>` });
   }
-  /** Offers the tutorial: its steps to look through, to begin with any of them. */
+  /** Offers the tutorial, with a picture of what it makes; it then goes through its steps in turn. */
   async welcome() {
-    const steps = lessons();
-    const done = this.s.lessons;
-    let at = Math.max(0, steps.findIndex((_, i) => !done.includes(i)));
-    const shown = () => `<img src="./doc/images/${lang()}/step${at + 1}.webp" alt=""><b><i>${at + 1}</i><span>${esc(steps[at].title)}</span></b><p>${esc(steps[at].text)}</p>`;
     const r = await dialog({
       id: 'welcome', icon: 'learn', title: L('튜토리얼', 'Tutorial'), width: 800,
-      body: `<div class="offer"><div class="offer-head"><img src="./assets/icon.svg" alt=""><div><h3>${L('튜토리얼을 시작할까요?', 'Start the tutorial?')}</h3><p>${L('축 받침판 하나를 열 단계로 직접 그리며 배웁니다. 막히면 프로그램이 대신 해 줍니다. 도움말에서 언제든 다시 시작할 수 있습니다.', 'Draw a bearing plate yourself in ten steps. If you get stuck, the program does the step for you. You can start it again from Help at any time.')}</p></div></div><div class="offer-look" data-look>${shown()}</div><div class="offer-steps">${steps.map((s, i) => `<button type="button" class="${i === at ? 'on' : ''} ${done.includes(i) ? 'done' : ''}" data-step="${i}"><i>${i + 1}</i><span>${esc(s.title)}</span>${done.includes(i) ? icon('check') : ''}</button>`).join('')}</div><label class="check"><input type="checkbox" data-again ${this.s.tutorial ? '' : 'checked'}><span>${L('다시 보지 않기', 'Don’t show this again')}</span></label></div>`,
+      body: `<div class="offer"><div class="offer-head"><img src="./assets/icon.svg" alt=""><div><h3>${L('튜토리얼을 시작할까요?', 'Start the tutorial?')}</h3><p>${L('축 받침판 하나를 열 단계로 직접 그리며 배웁니다. 막히면 프로그램이 대신 해 줍니다. 도움말에서 언제든 다시 시작할 수 있습니다.', 'Draw a bearing plate yourself in ten steps. If you get stuck, the program does the step for you. You can start it again from Help at any time.')}</p></div></div><img class="offer-look" src="./doc/images/${lang()}/result.webp" width="1280" height="800" alt="${L('튜토리얼에서 완성하는 도면', 'The drawing you make in the tutorial')}"><label class="check"><input type="checkbox" data-again ${this.s.tutorial ? '' : 'checked'}><span>${L('다시 보지 않기', 'Don’t show this again')}</span></label></div>`,
       buttons: [['later', 'clock', L('나중에', 'Not now')], ['look', 'sample', L('예제 둘러보기', 'See the examples')], ['go', 'play', L('튜토리얼 시작', 'Start the tutorial'), true]],
-      mount: (box) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (!b) return; at = Number(b.dataset.step); for (const o of box.querySelectorAll('[data-step]')) o.classList.toggle('on', o === b); $('[data-look]', box).innerHTML = shown(); }),
       press: (b, box) => { this.keep({ tutorial: !$('[data-again]', box).checked }); },
     });
-    if (r === 'go') this.teach(at);
+    if (r === 'go') this.teach();
     if (r === 'look') { if (this.view !== 'start') this.home(); $('[data-card=examples]')?.scrollIntoView({ behavior: 'smooth' }); }
   }
   teach(from = 0) {

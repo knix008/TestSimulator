@@ -25,8 +25,6 @@ const STEPS = () => [
   { act: 'switch-paper', title: L('용지에 놓기', 'Put it on paper'), text: L('도구 모음의 ‘용지 보기’를 켜세요. 파일 메뉴의 ‘용지와 축척’에서 용지를 고르고, Ctrl+P 로 인쇄 창을 엽니다.', 'Turn on Show the paper in the toolbar. Paper and scale in the File menu chooses the sheet, Ctrl+P opens the print window.'), done: (app) => app.s.paper, make: (app) => { const { paper } = ask('doc'); ask('set_doc', { paper: { ...paper, origin: [80 - paper.width / 2, 50 - paper.height / 2], scale: 1 } }); app.run('switch-paper'); } },
 ];
 
-export const lessons = () => STEPS().map(({ title, text }) => ({ title, text }));
-
 export class Tutorial {
   constructor(app) { this.app = app; this.at = -1; this.box = null; }
   get running() { return this.at >= 0; }
