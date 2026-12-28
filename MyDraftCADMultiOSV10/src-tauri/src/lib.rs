@@ -10,7 +10,7 @@ pub mod window_state;
 
 use files::Files;
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -112,34 +112,6 @@ async fn save_file(app: AppHandle, window: WebviewWindow, request: Request<'_>) 
         _ => return Err("no name".into()),
     };
     blocking(move || app.state::<Files>().write(&path, &data).map(|_| Some(path))).await
-}
-
-/// A picture that a text names.
-#[tauri::command]
-async fn read_beside(app: AppHandle, text: PathBuf, name: String) -> R<Response> {
-    blocking(move || app.state::<Files>().read_beside(&text, &name)).await.map(Response::new)
-}
-/// The body is a picture, `path` the text it belongs to, `name` where it goes from there.
-#[tauri::command]
-async fn write_beside(app: AppHandle, request: Request<'_>) -> R<String> {
-    let InvokeBody::Raw(data) = request.body() else { return Err("no content".into()) };
-    let data = data.clone();
-    let head = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(files::decode);
-    let (Some(path), Some(name)) = (head("path"), head("name")) else { return Err("no name".into()) };
-    blocking(move || app.state::<Files>().write_beside(Path::new(&path), &name, &data)).await
-}
-/// A link of a text, in the browser of the system.
-#[tauri::command]
-fn open_link(url: String) -> R<()> {
-    let low = url.to_lowercase();
-    if !["https://", "http://", "mailto:"].iter().any(|p| low.starts_with(p)) || url.chars().any(|c| c.is_control() || c == '"') { return Err("not a link".into()); }
-    #[cfg(windows)]
-    let mut c = { let mut c = std::process::Command::new("rundll32.exe"); c.arg("url.dll,FileProtocolHandler"); c };
-    #[cfg(target_os = "macos")]
-    let mut c = std::process::Command::new("open");
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(url).spawn().map(|_| ()).map_err(say)
 }
 
 #[tauri::command]
@@ -332,7 +304,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ai::ai_key, ai::ai_ask, ai::ai_stop, mcp::link_set, mcp::link_answer, mcp::link_enter, mcp::link_about, app_info, startup_files, pick_file, read_file, save_file, read_beside, write_beside, open_link, recent_files, remember_file, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, set_min_size, window_ready, close_heard, close_now])
+        .invoke_handler(tauri::generate_handler![ai::ai_key, ai::ai_ask, ai::ai_stop, mcp::link_set, mcp::link_answer, mcp::link_enter, mcp::link_about, app_info, startup_files, pick_file, read_file, save_file, recent_files, remember_file, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, set_min_size, window_ready, close_heard, close_now])
         .build(context)
         .expect("error while starting MyDraftCAD")
         .run(|_app, _event| {

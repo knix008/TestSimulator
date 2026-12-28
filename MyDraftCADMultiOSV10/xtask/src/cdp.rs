@@ -205,15 +205,11 @@ pub struct Browser {
 impl Browser {
     pub fn launch(width: u32, height: u32) -> Result<(Browser, Page)> {
         let exe = BROWSERS.iter().find(|p| Path::new(p).exists()).ok_or_else(|| anyhow!("Edge or Chrome is needed"))?;
-        // One at a time: two must not find the same port free.
-        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-        let port = util::free_port(9500 + (std::process::id() % 300) as u16)?;
         let profile = util::temp_dir("mydraftcad-browser")?;
         let child = util::command(exe)
             .args([
                 "--headless=new".to_string(),
-                format!("--remote-debugging-port={port}"),
+                "--remote-debugging-port=0".to_string(),
                 format!("--user-data-dir={}", profile.display()),
                 format!("--window-size={width},{height}"),
                 "--no-first-run".into(),
@@ -229,7 +225,9 @@ impl Browser {
         let browser = Browser { child, profile };
         let end = Instant::now() + Duration::from_secs(15);
         let ws = loop {
-            if let Some((_, ws)) = targets(port).into_iter().next() {
+            // The browser takes a free port itself and writes it down: several runs at once never meet.
+            let port = std::fs::read_to_string(browser.profile.join("DevToolsActivePort")).ok().and_then(|t| t.lines().next()?.parse().ok());
+            if let Some((_, ws)) = port.map(targets).unwrap_or_default().into_iter().next() {
                 break ws;
             }
             if Instant::now() > end {
