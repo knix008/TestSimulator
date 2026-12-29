@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
 import {
-  IconSettings, IconFlag, IconAlert, IconKey, IconRefresh, IconFolder, IconTrash, IconSparkles, IconClose, IconPalette, IconChip, IconEye,
+  IconSettings, IconFlag, IconAlert, IconKey, IconRefresh, IconFolder, IconTrash, IconSparkles, IconClose, IconPalette, IconChip, IconEye, IconDownload,
 } from './Icons.jsx';
 import { LANGUAGES } from '../i18n.js';
 import { CustomThemeEditor, ThemeChipGroups } from './ThemePicker.jsx';
@@ -11,16 +11,17 @@ import { DEFAULT_ENGINE_URL, FONT_SIZE_MAX, FONT_SIZE_MIN, stepFontSize } from '
 import { EXPORT_FORMATS } from '../lib/formats.js';
 import { isDesktop, appInfo } from '../lib/platform.js';
 import { NumberStepper } from './Stepper.jsx';
+import ComponentsPanel from './ComponentsPanel.jsx';
 import BackgroundPicker from './BackgroundPicker.jsx';
 import { STEPS } from '../lib/tutorialSteps.js';
 
-const TABS = ['appearance', 'engine', 'view', 'files'];
-const TAB_ICONS = { appearance: IconPalette, engine: IconChip, view: IconEye, files: IconFolder };
+const TABS = ['appearance', 'engine', 'components', 'view', 'files'];
+const TAB_ICONS = { appearance: IconPalette, engine: IconChip, components: IconDownload, view: IconEye, files: IconFolder };
 
 // Every application setting lives here. Changes apply immediately (and are
 // persisted by App), so there is no OK/Apply dance.
 export default function SettingsDialog({
-  open, settings, onChange, onClose, onReset, health, tab: askedTab, onTutorial, onToken, onClearToken, onReinstall, onOpenEngineFolder, onRestartEngine,
+  open, settings, onChange, onClose, onReset, health, tab: askedTab, onTutorial, onToken, onClearToken, onReinstall, onOpenEngineFolder, onRestartEngine, components,
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState('appearance');
@@ -228,6 +229,8 @@ export default function SettingsDialog({
             </div>
           </div>
         ))}
+
+        {panel('components', <ComponentsPanel {...components} active={tab === 'components'} />)}
 
         {panel('view', (
           <div className="settings-split">

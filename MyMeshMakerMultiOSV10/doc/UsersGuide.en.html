@@ -418,6 +418,7 @@
       <tr><th>Tab</th><th>Contents</th></tr>
       <tr><td>Appearance</td><td>Themes (20 dark · 20 light · custom), language, font · size · style</td></tr>
       <tr><td>Engine</td><td>How to convert (this computer · another computer's engine · Stability AI API), device, Hugging Face token, restart · open folder · reinstall</td></tr>
+      <tr><td>Components</td><td>State and size of the engine, the models and more features; download · reinstall · delete (see below)</td></tr>
       <tr><td>Screen</td><td>Start screen, toolbar labels, status bar, log panel</td></tr>
       <tr><td>Files</td><td>Default format, automatic saving</td></tr>
     </table>
@@ -460,6 +461,16 @@
       <tr><td>Model weights</td><td colspan="2">The shared Hugging Face cache <code>~/.cache/huggingface</code> (used by other programs too)</td></tr>
     </table>
     <p>Uninstalling on Windows asks separately whether to remove the engine (several GB) and the settings. The shared Hugging Face cache is left alone. To install the engine afresh, use Settings → Engine → <b>Reinstall engine</b>.</p>
+
+    <h3 id="components">Managing components</h3>
+    <figure><img src="images/settings-components.en.png" alt="Settings – Components"><figcaption>Settings → Components</figcaption></figure>
+    <p>The installer holds only the program; everything else is downloaded <b>by itself when it is first needed</b>. Settings → <b>Components</b> shows what takes how much space and lets you manage it.</p>
+    <ul>
+      <li><b>Download</b> — fetch a piece ahead of time. A bar shows the progress; after <b>Stop</b> the next download goes on where it stopped.</li>
+      <li><b>Reinstall</b> — download it again from the start, when files are damaged or conversions keep failing.</li>
+      <li><b>Delete</b> — get the disk space back. A deleted piece is downloaded again when it is next needed. Deleting the <b>engine</b> also deletes every model in the list (desktop only).</li>
+    </ul>
+    <p>The weights of TripoSR, Stable Fast 3D, SPAR3D and TRELLIS are in the shared Hugging Face cache, where other programs may use them too; they are deleted only when you tick the box that asks for it. Nothing can be reinstalled or deleted while a conversion runs.</p>
 
     <h2 id="trouble">24. Troubleshooting</h2>
     <table>

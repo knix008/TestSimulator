@@ -12,13 +12,28 @@ import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 
+# Held while pieces are downloaded, unpacked or removed (components.py).
+_busy = threading.RLock()
 CHUNK = 1 << 20
 TRIES = 6
 
 
 class Cancelled(Exception):
     pass
+
+
+@contextmanager
+def exclusive(cancelled=lambda: False):
+    """One download (or removal) of pieces at a time; can be given up while waiting."""
+    while not _busy.acquire(timeout=0.3):
+        if cancelled():
+            raise Cancelled()
+    try:
+        yield
+    finally:
+        _busy.release()
 
 
 class Asset:

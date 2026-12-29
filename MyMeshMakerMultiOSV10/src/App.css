@@ -991,3 +991,30 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .bg-interval { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
 .bg-interval .stepper-btn { width: 26px; min-width: 26px; height: 26px; }
 .bg-interval .stepper-value { min-width: 84px; font-size: 12px; }
+
+/* Settings → Components: as tall as the other tabs, scrolls inside. */
+.settings-panel:has(> .comp-pane) { display: grid; }
+.comp-pane { contain: size; overflow: auto; min-height: 0; }
+.comp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.comp { border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; background: var(--bg); }
+.comp-row {
+  display: grid; align-items: center; gap: 8px;
+  grid-template-columns: 18px minmax(0, 1fr) 84px 66px 92px 92px 74px;
+}
+.comp-row .btn { width: 100%; padding: 0 4px; gap: 5px; justify-content: center; white-space: nowrap; }
+.comp-name { min-width: 0; display: grid; line-height: 1.3; }
+.comp-name :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-name small { color: var(--muted); font-size: 11.5px; }
+.comp:not(.here) .comp-name strong { font-weight: 500; }
+.comp-status { font-size: 11.5px; text-align: center; padding: 2px 4px; border-radius: 6px; white-space: nowrap; background: var(--bg-3); color: var(--muted); }
+.comp-status.s-ok { background: color-mix(in srgb, #1fae5b 22%, var(--bg)); color: color-mix(in srgb, #1fae5b 65%, var(--text)); }
+.comp-status.s-busy { background: color-mix(in srgb, #2f8cff 22%, var(--bg)); color: color-mix(in srgb, #2f8cff 60%, var(--text)); }
+.comp-status.s-bad { background: color-mix(in srgb, #f0443e 22%, var(--bg)); color: color-mix(in srgb, #f0443e 60%, var(--text)); }
+.comp-size { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.comp-progress { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; align-items: center; margin-top: 6px; font-size: 11.5px; }
+.comp-progress span { text-align: right; font-variant-numeric: tabular-nums; }
+.comp-note { margin: 6px 0 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.comp-note.bad { color: color-mix(in srgb, #f0443e 70%, var(--text)); }
+.comp-confirm { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+.comp-confirm p { margin: 0; }
+.comp-confirm .row { justify-content: flex-end; }

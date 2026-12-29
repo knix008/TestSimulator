@@ -77,16 +77,10 @@
    "builds": {
     "win-cuda": [
      {
-      "name": "cuda_cudart-windows-x86_64-13.5.76-archive.zip",
-      "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.5.76-archive.zip",
-      "size": 2803482,
-      "sha256": "63e35198e7eb0a07d109dd57806eeadc35df4234b18a0005e95243268a6309fa"
-     },
-     {
-      "name": "libcublas-windows-x86_64-13.11.0.59-archive.zip",
-      "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.11.0.59-archive.zip",
-      "size": 382834265,
-      "sha256": "4519f1f5e6db7659b2b586cdfbdffa27a1f67366b47f62adbf31a41b8c088ee8"
+      "name": "trellis-cuda-windows-x64.zip",
+      "url": "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1/trellis-cuda-windows-x64.zip",
+      "size": 715040905,
+      "sha256": "d2ea7b57174d3bff438064faf0b5fbcc55c29c31e6bba5f41030936fa366ed48"
      }
     ]
    }

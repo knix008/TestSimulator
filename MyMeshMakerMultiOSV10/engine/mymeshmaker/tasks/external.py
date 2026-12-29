@@ -35,6 +35,11 @@ def mesh_runtime(gpu):
 
 def ensure(home, runtime_name, sets, gpu, log, progress=None, cancelled=lambda: False):
     """Installs what is missing. Returns (program path, [weight folders])."""
+    with fetch.exclusive(cancelled):
+        return _ensure(home, runtime_name, sets, gpu, log, progress, cancelled)
+
+
+def _ensure(home, runtime_name, sets, gpu, log, progress, cancelled):
     rt = catalog.Runtime(home, runtime_name, catalog.platform_key(gpu=gpu))
     if not rt.available:
         raise RuntimeError(f"{runtime_name} has no build for this computer ({rt.key}). "
@@ -54,7 +59,8 @@ def ensure(home, runtime_name, sets, gpu, log, progress=None, cancelled=lambda: 
             fetch.unpack(a.dest, os.path.join(staging, str(i)))
             shutil.copytree(os.path.join(staging, str(i)), os.path.join(staging, "all"), dirs_exist_ok=True)
         if rt.bundle:
-            # The program looks for its libraries beside itself.
+            # Our own program with the published libraries, which it looks for
+            # beside itself.
             flat = os.path.join(staging, "flat")
             shutil.copytree(rt.bundle, flat)
             for folder, _, names in os.walk(os.path.join(staging, "all")):

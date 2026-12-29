@@ -27,3 +27,12 @@
     mp_keep_settings:
   ${EndIf}
 !macroend
+
+; Up to December 2026 the GPU libraries came with the program (220 MB). They are
+; now downloaded with the feature that needs them; an update takes the old ones away.
+!macro NSIS_HOOK_POSTINSTALL
+  Delete "$INSTDIR\engine\runtimes\trellis-win\ggml.dll"
+  Delete "$INSTDIR\engine\runtimes\trellis-win\ggml-base.dll"
+  Delete "$INSTDIR\engine\runtimes\trellis-win\ggml-cpu.dll"
+  Delete "$INSTDIR\engine\runtimes\trellis-win\ggml-cuda.dll"
+!macroend

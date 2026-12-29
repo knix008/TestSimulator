@@ -157,6 +157,10 @@ async function shots(lang) {
     await b.eval(`[...document.querySelectorAll('.settings-modal .tab')][1].click(); true`);
     await sleep(500);
     await clip(b, file('settings-engine'), await rectOf(b, '.settings-modal', 0));
+    await b.eval(`[...document.querySelectorAll('.settings-modal .tab')][2].click(); true`);
+    await b.waitFor(`document.querySelectorAll('.comp').length > 3 && ![...document.querySelectorAll('.comp-size')].some((x) => x.textContent === '…')`, 20000);
+    await sleep(300);
+    await clip(b, file('settings-components'), await rectOf(b, '.settings-modal', 0));
     await b.eval(`document.querySelector('.settings-modal .modal-x').click(); true`);
     await sleep(300);
 

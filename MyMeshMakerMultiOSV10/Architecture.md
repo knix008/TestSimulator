@@ -209,9 +209,15 @@ GPU 메모리가 바닥나면 디스플레이 드라이버까지 멈출 수 있�
 `plan()` 이 들어맞는 가장 좋은 설정을 고르고, 없으면 올라가 있는 모델을 내리고 다시 재고, 그래도 없으면 CPU 로 하거나 거절합니다. 바깥 프로그램은 `Watch` 가 지켜보다 0.25 GB 밑으로 내려가면 멈춥니다.
 잰 최대 사용량: 그림 3.4 GB, TRELLIS.2 512 2.7 GB, 장면 24장 4.4 GB.
 
+### 구성 요소 관리 (`components.py`)
+
+설정 → 구성 요소가 쓰는 `GET /api/components`, `POST /api/components/<id>/install|reinstall|remove|cancel`. 한 번에 하나씩 순서대로 하고, 변환과 같은 잠금(`model_lock`, `fetch.exclusive`)을 잡아 서로의 파일을 건드리지 않습니다.
+공용 Hugging Face 캐시는 `?shared=1` 일 때만 지웁니다. 사용자가 지운 모델은 `engine-prefs.json` 의 `removed` 에 남아 재시작해도 저절로 받지 않고, 변환하거나 고를 때 다시 받습니다.
+엔진 자체의 삭제는 데스크톱(`engine_remove`)이 하고 `engine-removed` 표시를 남깁니다. 다음 변환이 엔진을 다시 설치합니다.
+
 ### 바깥 프로그램과 가중치 (`catalog.json`, `fetch.py`)
 
 처음 쓸 때 정해진 버전 · 크기 · SHA-256 으로 받습니다(`scripts/pin-catalog.mjs` 가 목록을 씀). TRELLIS.2 는 두 가지 중 하나로 돕니다.
 
-- **Windows + NVIDIA 드라이버 580 이상**: 이 저장소가 직접 빌드한 trellis.cpp(`scripts/build-trellis.mjs` → `engine/runtimes/trellis-win`). CUDA 라이브러리만 NVIDIA 에서 받습니다. `retexture` 와 면 수 지정이 됩니다.
+- **Windows + NVIDIA 드라이버 580 이상**: 이 저장소가 직접 빌드한 trellis.cpp(`scripts/build-trellis.mjs` → `engine/runtimes/trellis-win`). 앱에는 실행 파일(3 MB)만 넣고, ggml · CUDA 라이브러리는 같은 ggml 커밋으로 만든 공개 v0.8.1 배포본에서 받습니다(둘 중 하나의 버전을 올릴 때는 ggml 커밋이 같은지 먼저 확인). `retexture` 와 면 수 지정이 됩니다.
 - **그 밖(Linux, 옛 드라이버)**: 공개된 v0.8.1 빌드. `retexture` 는 안 되고, 면 수는 만든 뒤 줄입니다.

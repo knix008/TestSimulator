@@ -141,6 +141,7 @@ class Installer:
         self.on_progress = on_progress or (lambda **_: None)
         self.state_path = os.path.join(home, "install-state.json")
         self.cancelled = False
+        self.again = False               # download weights anew even when they are here
 
     # ── State ─────────────────────────────────────────────
     def read_state(self):
@@ -177,6 +178,11 @@ class Installer:
     def model_complete(self, model_id):
         done = self.model_state(model_id).get("done", [])
         return all(step in done for step in MODEL_STEPS)
+
+    def forget_model(self, model_id):
+        state = self.current_state()
+        if state["models"].pop(model_id, None) is not None:
+            self.write_state(state)
 
     def reset(self):
         try:
@@ -430,7 +436,7 @@ class Installer:
             shutil.move(os.path.join(ltmp, roots[0]), ltarget)
 
     def model_weights(self, spec, entry):
-        local = self.find_weights(spec)
+        local = "" if self.again else self.find_weights(spec)
         if local:
             self.log.info(f"{spec.name} weights found: {local}")
         else:
@@ -480,13 +486,15 @@ class Installer:
         from huggingface_hub import hf_hub_download
         from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, HfHubHTTPError
 
-        try:
-            return hf_hub_download(repo, name, local_files_only=True)
-        except Exception:
-            pass
+        if not self.again:
+            try:
+                return hf_hub_download(repo, name, local_files_only=True)
+            except Exception:
+                pass
         self._hook_hub_progress(huggingface_hub)
         try:
-            return hf_hub_download(repo, name, token=self.token())
+            # Anew: the old file is only replaced by a complete one.
+            return hf_hub_download(repo, name, token=self.token(), force_download=self.again)
         except (GatedRepoError, RepositoryNotFoundError) as e:
             raise NeedsToken(f"{spec.name}: {str(e).splitlines()[0]}") from e
         except HfHubHTTPError as e:

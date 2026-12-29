@@ -379,6 +379,36 @@ async function main() {
       assert(!bad.length, bad.join(' | '));
     });
 
+    await step('settings list every component, in straight columns', async () => {
+      await b.eval(`document.querySelectorAll('.toolbar-right .tbtn')[document.querySelectorAll('.toolbar-right .tbtn').length - 2].click(); true`);
+      await b.waitFor(`!!document.querySelector('.settings-modal')`);
+      const tall = await b.eval(`document.querySelector('.settings-modal').offsetHeight`);
+      await b.eval(`document.querySelectorAll('.settings-modal .tab')[2].click(); true`);
+      await b.waitFor(`document.querySelectorAll('.comp').length === 10`, 10000);
+      const lang = await b.eval(`import('/src/i18n.js').then((m) => (window.__i18n = m).default.language)`);
+      const bad = [];
+      for (const lng of ['ko', 'en']) {
+        await b.eval(`window.__i18n.setLanguage('${lng}'); true`);
+        await sleep(300);
+        bad.push(...await b.eval(`(() => {
+          const out = []; const rows = [...document.querySelectorAll('.comp-row')].map((r) => [...r.children].map((c) => c.getBoundingClientRect()));
+          rows.forEach((r, i) => r.forEach((c, k) => { if (Math.abs(c.left - rows[0][k].left) > 1 || (k > 3 && Math.abs(c.width - rows[0][k].width) > 1)) out.push(\`row \${i} column \${k}\`); }));
+          for (const e of document.querySelectorAll('.settings-modal .tab, .comp-row button, .comp-status, .comp-size, .comp-name > *')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut off: ' + e.textContent);
+          return out;
+        })()`));
+      }
+      await b.eval(`window.__i18n.setLanguage('${lang}'); true`);
+      // Deleting asks first; saying no changes nothing.
+      await b.eval(`document.querySelector('[data-component="triposr"] [data-do="remove"]').click(); true`);
+      await b.waitFor(`!!document.querySelector('[data-component="triposr"] .comp-confirm')`, 3000);
+      await b.shot(shot('components.png'));
+      await b.eval(`document.querySelector('.comp-confirm [data-do="no"]').click(); true`);
+      await sleep(200);
+      const after = await b.eval(`({ asks: !!document.querySelector('.comp-confirm'), here: document.querySelector('[data-component="triposr"]').matches('.here'), tall: document.querySelector('.settings-modal').offsetHeight })`);
+      await b.eval(`document.querySelector('.settings-modal .modal-x').click(); true`);
+      assert(!bad.length && !after.asks && after.here && after.tall === tall, JSON.stringify({ bad, after, tall }));
+    });
+
     await step('every icon on a button is coloured', async () => {
       const grey = await b.eval(`[...document.querySelectorAll('button svg.ico')].filter((s) => s.getBoundingClientRect().width).filter((s) => { const [r, g, l] = getComputedStyle(s).color.match(/[\\d.]+/g).map(Number); return Math.max(r, g, l) - Math.min(r, g, l) < (Math.max(r, g, l) <= 1 ? 0.15 : 38); }).map((s) => s.closest('button').title)`);
       assert(!grey.length, `without colour: ${grey.join(', ')}`);

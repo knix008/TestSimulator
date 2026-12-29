@@ -6,6 +6,8 @@ is installed).
   GET  /api/models                  the models and whether each is installed
   POST /api/config                  {"hfToken", "device": auto|gpu|cpu, "model": id}
   POST /api/models/<id>/install     install (and load) a model now
+  GET  /api/components              what has been downloaded, with sizes (components.py)
+  POST /api/components/<id>/<do>    install | reinstall | remove[?shared=1] | cancel
   POST /api/install/retry           try again after a failure or a new token
   POST /api/reinstall               forget the installation and restart (exit 75)
   POST /api/jobs?model=…&<options>  body: the image file → {"id": …}
@@ -78,6 +80,8 @@ class Service:
         self.wake = threading.Event()
         self.uploads = {}                # id → {path, name, size}
         self._gpu_seen = (0.0, None)
+        self.removed = set()             # models the user removed: not brought back by a restart
+        self._components = None
         shutil.rmtree(os.path.join(home, "work"), ignore_errors=True)   # left by a run that was killed
         self._load_prefs()
         if autostart:
@@ -97,6 +101,7 @@ class Service:
             if self.models.get(prefs.get("model")):
                 self.selected = prefs["model"]
             self.accepted_licenses = set(str(x) for x in prefs.get("acceptedLicenses") or [])
+            self.removed = set(str(x) for x in prefs.get("removed") or [])
         except Exception:
             pass
 
@@ -104,7 +109,7 @@ class Service:
         try:
             with open(self._prefs_path(), "w", encoding="utf-8") as f:
                 json.dump({"device": self.device_pref, "model": self.selected,
-                           "acceptedLicenses": sorted(self.accepted_licenses)}, f)
+                           "acceptedLicenses": sorted(self.accepted_licenses), "removed": sorted(self.removed)}, f)
         except Exception:
             pass
 
@@ -127,7 +132,8 @@ class Service:
                 self.error = ""
                 self.install["step"] = "done"
                 self._refresh_model_status()
-                self.ensure_model(self.selected, quiet=True)
+                if self.selected not in self.removed:
+                    self.ensure_model(self.selected, quiet=True)
                 return
             except InstallCancelled:
                 self.state = "install-failed"
@@ -141,6 +147,8 @@ class Service:
             self.wake.clear()
 
     def _on_install_progress(self, **kw):
+        if self._components is not None and self._components.active and "done" in kw:
+            self._components._report(kw["done"], kw.get("size", 0))
         for k, v in kw.items():
             self.install[k] = v
         if "step" in kw and "fraction" not in kw:
@@ -160,10 +168,42 @@ class Service:
             else:
                 st["status"] = "not-installed"
 
-    def ensure_model(self, model_id, quiet=False):
+    @property
+    def components(self):
+        if self._components is None:
+            from .components import Components
+
+            self._components = Components(self)
+        return self._components
+
+    def working(self):
+        return any(j.state in ("queued", "running") for j in list(self.jobs.values()))
+
+    def drop_model(self, spec):
+        """Forgets an installed model (its files go in components.py)."""
+        with self.model_lock:
+            engine = self.engine
+            if engine is not None and engine.spec is spec and engine.model is not None:
+                with engine.lock:
+                    engine.unload()
+            self.installer.forget_model(spec.id)
+            self.model_status[spec.id].update(status="not-installed", error="")
+            self.removed.add(spec.id)
+            self._save_prefs()
+
+    def forget_status(self, model_id):
+        """Reads again whether a model is installed, after its files changed."""
+        st = self.model_status.get(model_id)
+        if st and st["status"] in ("installed", "ready", "not-installed") and not self._is_complete(self.models.get(model_id)):
+            st.update(status="unknown", error="")
+            self._refresh_model_status()
+
+    def ensure_model(self, model_id, quiet=False, load=True, again=False):
         """Installs `model_id` if needed and makes it the loaded model.
-        Returns True when it is ready; with quiet, failures are only logged."""
-        from .installer import NeedsToken
+        Returns True when it is ready; with quiet, failures are only logged.
+        load=False only installs it; again=True downloads it anew."""
+        from .fetch import Cancelled as FetchCancelled
+        from .installer import Cancelled as InstallCancelled, NeedsToken
         from .netfix import ExpiredCertificate
         spec = self.models.get(model_id)
         if spec is None:
@@ -178,10 +218,15 @@ class Service:
                 raise ValueError(f"{spec.name}: the license has not been accepted")
             return False
         with self.model_lock:
-            if self.engine is not None and self.engine.spec is spec and self.engine.model is not None:
+            here = self.engine is not None and self.engine.spec is spec and self.engine.model is not None
+            if here and not again:
                 st["status"] = "ready"
                 return True
             try:
+                if again:
+                    self.drop_model(spec)
+                    shutil.rmtree(os.path.join(self.home, "models", spec.id), ignore_errors=True)
+                    self.installer.again = True
                 if not self._is_complete(spec):
                     st.update(status="installing", error="")
                 # Complete: returns at once, or adds a package the model has
@@ -193,6 +238,13 @@ class Service:
                     self.installer.install_model(spec)
                     entry = self.installer.model_state(spec.id)
                     weights = entry.get("weights") or self.installer.find_weights(spec)
+                if spec.id in self.removed:
+                    self.removed.discard(spec.id)
+                    self._save_prefs()
+                if not load:
+                    st.pop("certHost", None)
+                    st.update(status="installed", error="")
+                    return True
                 st.update(status="loading", error="")
                 self._engine()
                 previous = self.engine.spec
@@ -202,6 +254,11 @@ class Service:
                 st.pop("certHost", None)
                 st.update(status="ready", error="")
                 return True
+            except (InstallCancelled, FetchCancelled):
+                st.update(status="unknown", error="")
+                self._refresh_model_status()
+                if not quiet:
+                    raise
             except ExpiredCertificate as e:
                 # The app warns and asks; nothing more comes from that host
                 # until the user allows it (configure: allowExpiredCert).
@@ -224,6 +281,7 @@ class Service:
                 if not quiet:
                     raise
             finally:
+                self.installer.again = False
                 self.install["step"] = "done"
                 self.install["fraction"] = None
         return False
@@ -627,6 +685,8 @@ def make_handler(service, log):
                 return self._json({"models": service.models_json(), "selected": service.selected})
             if url.path == "/api/tasks":
                 return self._json(service.tasks_json())
+            if url.path == "/api/components":
+                return self._json(service.components.describe())
             if parts[:2] == ["api", "jobs"]:
                 if len(parts) == 2:
                     return self._json({"jobs": [service.jobs[i].to_json() for i in service.order if i in service.jobs]})
@@ -656,6 +716,11 @@ def make_handler(service, log):
                 return self._json({"ok": service.retry_install()})
             if parts[:2] == ["api", "models"] and len(parts) == 4 and parts[3] == "install":
                 return self._json({"ok": service.install_model(parts[2])})
+            if parts[:2] == ["api", "components"] and len(parts) == 4:
+                if parts[3] == "cancel":
+                    return self._json({"ok": service.components.cancel(parts[2])})
+                shared = (parse_qs(url.query).get("shared") or ["0"])[0] == "1"
+                return self._json({"ok": service.components.ask(parts[2], parts[3], shared)})
             if url.path == "/api/reinstall":
                 service.reinstall()
                 self._json({"ok": True, "restarting": True})

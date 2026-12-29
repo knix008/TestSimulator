@@ -953,7 +953,7 @@ pub fn run() {
       build_main_window(app.handle())?;
       // MYMESHMAKER_NO_ENGINE: UI tests that bring their own engine.
       if std::env::var_os("MYMESHMAKER_NO_ENGINE").is_none() {
-        engine::start(app.handle());
+        engine::start_if_wanted(app.handle());
       }
       Ok(())
     })
@@ -989,6 +989,7 @@ pub fn run() {
       engine::engine_restart,
       engine::engine_stop,
       engine::engine_folder,
+      engine::engine_remove,
       win_minimize,
       win_toggle_maximize,
       win_is_maximized,

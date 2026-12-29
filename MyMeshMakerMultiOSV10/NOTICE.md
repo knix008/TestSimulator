@@ -68,7 +68,8 @@ used, so results carry vertex colours.
 
 TRELLIS.2 — Copyright (c) Microsoft Corporation, MIT License. It runs through
 trellis.cpp (MIT, https://github.com/pwilkin/trellis.cpp), which carries ggml
-(MIT). The quantised weights are downloaded on first use.
+(MIT). The libraries it needs (ggml, and NVIDIA's CUDA runtime and cuBLAS under
+the NVIDIA CUDA EULA) and the quantised weights are downloaded on first use.
 
 Its image encoder is DINOv3 — "DINO Materials", Copyright (c) Meta Platforms,
 Inc. and affiliates, under the DINOv3 License

@@ -188,6 +188,7 @@ export function createDesktopApi({
       restart: () => call('engine_restart'),
       stop: () => call('engine_stop'),
       folder: () => call('engine_folder'),
+      remove: () => call('engine_remove'),
       onLog: on('engine-log', { buffer: true }),
       onState: on('engine-state', { buffer: true }),
     },

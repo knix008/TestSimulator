@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconChip, IconAlert, IconCheck, IconKey, IconRefresh, IconTerminal, IconWand } from './Icons.jsx';
+import { IconDownload, IconChip, IconAlert, IconCheck, IconKey, IconRefresh, IconTerminal, IconWand } from './Icons.jsx';
 import { formatBytes, openExternal } from '../lib/platform.js';
 import LinkText from './LinkText.jsx';
 
@@ -10,6 +10,7 @@ import LinkText from './LinkText.jsx';
 export function engineSummary(health, connection, t) {
   if (connection === 'stability') return { kind: 'ok', text: t('engine.stability') };
   if (!health) {
+    if (connection === 'removed') return { kind: 'ok', text: t('engine.removed') };
     if (connection === 'starting') return { kind: 'busy', text: t('engine.starting') };
     return { kind: 'error', text: t('engine.unreachable') };
   }
@@ -79,8 +80,9 @@ export default function EngineCard({ health, connection, onRetry, onToken, onSho
       {(health?.state === 'install-failed' || sel?.status === 'failed') ? (
         <p className="engine-error"><LinkText text={health?.error || sel?.error} /></p>
       ) : null}
-      {!health && connection !== 'starting' && connection !== 'stability' ? <p className="engine-note">{t('engine.unreachableHelp')}</p> : null}
+      {!health && connection !== 'starting' && connection !== 'stability' && connection !== 'removed' ? <p className="engine-note">{t('engine.unreachableHelp')}</p> : null}
       <div className="row">
+        {!health && connection === 'removed' && onRetry ? <button className="btn small" onClick={onRetry}><IconDownload size={14} /> {t('engine.installNow')}</button> : null}
         {(health?.state === 'install-failed' || sel?.status === 'failed' || (!health && connection === 'down')) && onRetry ? (
           <button className="btn small" onClick={onRetry}><IconRefresh size={14} /> {t('engine.retry')}</button>
         ) : null}

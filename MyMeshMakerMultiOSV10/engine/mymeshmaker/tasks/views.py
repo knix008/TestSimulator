@@ -26,6 +26,11 @@ def is_installed(home):
 
 
 def ensure(home, log, progress=None, cancelled=lambda: False):
+    with fetch.exclusive(cancelled):
+        _ensure(home, log, progress, cancelled)
+
+
+def _ensure(home, log, progress, cancelled):
     fetch.fetch_all(catalog.weight_set(home, "da3-base"), progress, cancelled)
     if not os.path.isdir(source_dir(home)):
         archive = fetch.Asset(SOURCE, os.path.join(home, "downloads", f"da3-{COMMIT[:10]}.zip"))

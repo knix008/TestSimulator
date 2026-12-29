@@ -1,8 +1,11 @@
 // `npm run build:trellis` (Windows): builds the TRELLIS.2 program that comes
 // with the app — trellis.cpp at a fixed commit, with NVIDIA's compiler taken
 // as plain ZIP files (nothing is installed on the computer) — and puts it in
-// engine/runtimes/trellis-win. Needs Visual Studio's C++ tools, CMake, Ninja
-// and git; about half an hour and 6 GB in build/trellis.
+// engine/runtimes/trellis-win. Only the program itself is kept (3 MB): its
+// libraries (ggml, 220 MB and more, and NVIDIA's) are downloaded by the engine
+// from the published build of the same ggml when they are first needed
+// (scripts/pin-catalog.mjs). Needs Visual Studio's C++ tools, CMake, Ninja and
+// git; 6 GB in build/trellis.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -16,8 +19,8 @@ const REPO = 'https://github.com/pwilkin/trellis.cpp';
 const COMMIT = '6b9d57fb556641497e5b1e09a4b6b021e9c551c5';           // v0.9.1
 const CUDA = 'https://developer.download.nvidia.com/compute/cuda/redist/';
 const PARTS = ['cccl', 'cuda_crt', 'cuda_cudart', 'cuda_nvcc', 'libnvvm', 'cuda_nvml_dev', 'libcublas'];
-// GeForce GTX 16 / RTX 20, 30, 40, 50.
-const ARCHS = '75;86;89;120';
+// The GPU code is not kept (see above), so one kind is enough here.
+const ARCHS = '89-real';
 
 const run = (cmd, args, opt = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opt });
 
@@ -64,14 +67,13 @@ async function main() {
   ].join('\r\n'));
   run(path.join(process.env.SystemRoot, 'System32', 'cmd.exe'), ['/c', bat]);
 
-  // The program, its own libraries and their licences; NVIDIA's libraries are
-  // downloaded by the engine when they are first needed.
-  fs.rmSync(OUT, { recursive: true, force: true });
+  // The program and the licences.
   fs.mkdirSync(OUT, { recursive: true });
+  for (const n of fs.readdirSync(OUT)) if (/\.(dll|exe)$/i.test(n)) fs.rmSync(path.join(OUT, n));
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
   for (const f of walk(path.join(WORK, 'build'))) {
     const n = path.basename(f).toLowerCase();
-    if (n === 'trellis-cli.exe' || (n.endsWith('.dll') && !/^(cublas|cudart)/.test(n))) fs.copyFileSync(f, path.join(OUT, path.basename(f)));
+    if (n === 'trellis-cli.exe') fs.copyFileSync(f, path.join(OUT, path.basename(f)));
   }
   fs.copyFileSync(path.join(src, 'LICENSE'), path.join(OUT, 'LICENSE-trellis.cpp.txt'));
   fs.copyFileSync(path.join(src, 'thirdparty', 'ggml', 'LICENSE'), path.join(OUT, 'LICENSE-ggml.txt'));

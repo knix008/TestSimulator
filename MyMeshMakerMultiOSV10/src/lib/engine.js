@@ -78,6 +78,13 @@ export class EngineClient {
 
   async installModel(id) { return (await request(this.url(`/api/models/${encodeURIComponent(id)}/install`), { method: 'POST' })).json(); }
 
+  // What is downloaded, piece by piece (engine/mymeshmaker/components.py).
+  async components() { return (await request(this.url('/api/components'), { timeout: 15000 })).json(); }
+
+  async component(id, action, shared = false) {
+    return (await request(this.url(`/api/components/${encodeURIComponent(id)}/${action}${shared ? '?shared=1' : ''}`), { method: 'POST' })).json();
+  }
+
   async retry() { return (await request(this.url('/api/install/retry'), { method: 'POST' })).json(); }
 
   async reinstall() { return (await request(this.url('/api/reinstall'), { method: 'POST' })).json(); }

@@ -351,6 +351,38 @@ fn run(app: AppHandle, gen: u64) {
   }
 }
 
+/// What the engine keeps in its folder; its settings (hf-token,
+/// engine-prefs.json) are not among them.
+const ENGINE_PARTS: [&str; 11] = [
+  "venv", "python", "uv-cache", "u2net", "bin", "models", "runtimes", "downloads", "work", "install-state.json", "constraints.txt",
+];
+/// In the engine folder after the user removed the engine: it is then not
+/// started (and so installed again) with the program, only when it is needed.
+const REMOVED: &str = "engine-removed";
+
+/// Deletes the engine's parts from `home`, nothing else that may be there.
+pub fn remove_parts(home: &Path) -> Result<(), String> {
+  for name in ENGINE_PARTS {
+    let path = home.join(name);
+    let gone = match std::fs::symlink_metadata(&path) {
+      Err(_) => continue,
+      Ok(m) if m.is_dir() => std::fs::remove_dir_all(&path),
+      Ok(_) => std::fs::remove_file(&path),
+    };
+    gone.map_err(|e| format!("{}: {e}", path.display()))?;
+  }
+  Ok(())
+}
+
+/// With the program: starts the engine unless the user removed it.
+pub fn start_if_wanted(app: &AppHandle) {
+  if engine_home().join(REMOVED).exists() {
+    set_state(app, "removed", "", "");
+  } else {
+    start(app);
+  }
+}
+
 /// Starts (or restarts) the engine in the background.
 pub fn start(app: &AppHandle) {
   stop(app);
@@ -384,6 +416,7 @@ pub fn engine_url(app: AppHandle) -> String {
 #[tauri::command]
 pub async fn engine_restart(app: AppHandle) -> bool {
   log(&app, "info", "Restarting the engine at the user's request …");
+  let _ = std::fs::remove_file(engine_home().join(REMOVED));
   tauri::async_runtime::spawn_blocking(move || start(&app)).await.is_ok()
 }
 
@@ -395,6 +428,41 @@ pub async fn engine_stop(app: AppHandle) -> bool {
   })
   .await
   .is_ok()
+}
+
+/// Settings → Components: the whole engine with every model in its folder.
+/// The Hugging Face cache, shared with other programs, is left alone.
+#[tauri::command]
+pub async fn engine_remove(app: AppHandle) -> Result<(), String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    stop(&app);
+    log(&app, "warn", "Removing the engine at the user's request …");
+    set_state(&app, "removing", "", "");
+    let home = engine_home();
+    // A process that has just ended may still hold a file for a moment.
+    let mut done = remove_parts(&home);
+    for _ in 0..10 {
+      if done.is_ok() {
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(500));
+      done = remove_parts(&home);
+    }
+    match &done {
+      Ok(()) => {
+        let _ = std::fs::write(home.join(REMOVED), "Removed in the settings. It is installed again when it is needed.\n");
+        log(&app, "info", "The engine was removed.");
+        set_state(&app, "removed", "", "");
+      }
+      Err(e) => {
+        log(&app, "error", format!("The engine could not be removed: {e}"));
+        set_state(&app, "failed", "", e);
+      }
+    }
+    done
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -459,6 +527,23 @@ mod tests {
     assert_eq!(engine_home(), PathBuf::from("/tmp/sf3d-test-home"));
     std::env::remove_var("MYMESHMAKER_ENGINE_HOME");
     assert!(engine_home().ends_with(Path::new("MyMeshMaker").join("engine")));
+  }
+
+  #[test]
+  fn removing_takes_the_engine_and_leaves_the_rest() {
+    let home = std::env::temp_dir().join(format!("mymeshmaker-remove-{}", std::process::id()));
+    std::fs::create_dir_all(home.join("venv").join("Lib")).unwrap();
+    std::fs::create_dir_all(home.join("models").join("triposr")).unwrap();
+    std::fs::create_dir_all(home.join("mine")).unwrap();
+    for f in ["venv/Lib/a.py", "install-state.json", "hf-token", "mine/keep.txt"] {
+      std::fs::write(home.join(f), "x").unwrap();
+    }
+    remove_parts(&home).unwrap();
+    let mut left: Vec<String> = std::fs::read_dir(&home).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+    left.sort();
+    assert_eq!(left, ["hf-token", "mine"]);
+    remove_parts(&home).unwrap(); // nothing there: nothing to do
+    std::fs::remove_dir_all(&home).unwrap();
   }
 
   #[test]

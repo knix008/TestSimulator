@@ -46,7 +46,7 @@ import {
 import { zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { MAX_PHOTOS, VIDEO_EXTENSIONS, isVideoFile, runTask, videoType } from './lib/tasks.js';
 import { loadLibrary, overLimit, putItem, removeItems } from './lib/library.js';
-import { EngineClient, convertWithEngine, convertWithStability, engineUrlFor } from './lib/engine.js';
+import { EngineClient, EngineError, convertWithEngine, convertWithStability, engineUrlFor } from './lib/engine.js';
 import { appendLines, makeLine } from './lib/logs.js';
 import i18n, { setLanguage } from './i18n.js';
 
@@ -223,7 +223,14 @@ export default function App() {
     const offState = api.engine.onState((s) => {
       if (s?.url) setEngineUrl(s.url);
       if (s?.state === 'failed' || s?.state === 'stopped') setConnection('down');
+      if (s?.state === 'starting') setConnection((c) => (c === 'removed' ? 'starting' : c));
+      if (s?.state === 'removing' || s?.state === 'removed') {
+        setEngineUrl('');
+        setHealth(null);
+        setConnection('removed');
+      }
     });
+    api.engine.status().then((s) => { if (s?.state === 'removed') setConnection('removed'); }).catch(() => {});
     api.engine.url().then((u) => { if (u) setEngineUrl(u); }).catch(() => {});
     return () => { offLog(); offState(); };
   }, []);
@@ -297,8 +304,9 @@ export default function App() {
     if (Object.keys(body).length) client.config(body).catch(() => {});
   }, [client, health, settings?.device, settings?.model, settings?.backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [piecesChanged, setPiecesChanged] = useState(0);   // Settings → Components
   // What the engine's tasks offer and what is installed for them.
-  const taskKey = connection === 'up' && health?.state === 'ready' ? `${health.loaded}|${lastJob?.id || ''}` : '';
+  const taskKey = connection === 'up' && health?.state === 'ready' ? `${health.loaded}|${lastJob?.id || ''}|${piecesChanged}` : '';
   useEffect(() => {
     if (!client || !taskKey) return;
     client.tasks().then(setTaskInfo).catch(() => {});
@@ -544,6 +552,23 @@ export default function App() {
   };
 
   // ── Converting ─────────────────────────────────────────
+  // The engine a job goes to. One that was removed is installed again now; the
+  // job waits in its queue until that is done.
+  const engineFor = useCallback(async (signal) => {
+    if (client) return client;
+    if (connection !== 'removed') throw new Error(t('engine.unreachable'));
+    log('info', t('engine.installNow'));
+    await api.engine.restart();
+    for (;;) {
+      if (signal?.aborted) throw new EngineError('cancelled', { code: 'cancelled' });
+      const url = await api.engine.url();
+      if (url) return new EngineClient(url);
+      const s = await api.engine.status();
+      if (s?.state === 'failed') throw new Error(s.message || t('engine.installFailed'));
+      await new Promise((r) => { setTimeout(r, 400); });
+    }
+  }, [client, connection, log, t]);
+
   const convert = useCallback(async () => {
     const s = settingsRef.current;
     if (!image || busy) return;
@@ -568,8 +593,7 @@ export default function App() {
       if (s.backend === 'stability') {
         result = await convertWithStability({ ...send, options, key: s.stabilityKey, onProgress: setJob, signal: ctrl.signal });
       } else {
-        if (!client) throw new Error(t('engine.unreachable'));
-        result = await convertWithEngine(client, {
+        result = await convertWithEngine(await engineFor(ctrl.signal), {
           ...send, model: s.model, options, signal: ctrl.signal,
           onProgress: (j) => setJob({ ...j, elapsed: j.elapsed || (Date.now() - started) / 1000 }),
         });
@@ -610,7 +634,7 @@ export default function App() {
       setBusy(false);
       setJob(null);
     }
-  }, [busy, client, fail, image, log, models, showModel, t, toast]);
+  }, [busy, engineFor, fail, image, log, models, showModel, t, toast]);
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
@@ -629,8 +653,7 @@ export default function App() {
     setMessage(`${title} …`);
     log('info', t('log.taskStart', { tool: title }));
     try {
-      if (!client) throw new Error(t('engine.unreachable'));
-      const done = await runTask(client, {
+      const done = await runTask(await engineFor(ctrl.signal), {
         kind, files, options, name, model, signal: ctrl.signal,
         onProgress: (j) => setJob({ ...j, modelName: j.modelName || title, elapsed: j.elapsed || elapsed() }),
       });
@@ -653,7 +676,7 @@ export default function App() {
       setBusy(false);
       setJob(null);
     }
-  }, [busy, client, fail, log, t, toast]);
+  }, [busy, engineFor, fail, log, t, toast]);
 
   const keepInput = useCallback((png) => {
     if (!png) return;
@@ -1411,6 +1434,24 @@ export default function App() {
             if (client) await client.reinstall();
             log('warn', t('log.reinstall'));
           } catch (err) { fail(err, 'engine'); }
+        }}
+        components={{
+          client: settings.backend === 'stability' ? null : client,
+          removed: connection === 'removed',
+          canRemove: isDesktop && settings.backend === 'local',
+          onChanged: () => setPiecesChanged((n) => n + 1),
+          // A model whose license or certificate has to be looked at first.
+          onAsk: (id) => {
+            const m = models.find((x) => x.id === id);
+            if (needsLicense(m)) { setLicenseFor(m); return true; }
+            if (m?.status === 'needs-cert') { setCertFor(m); return true; }
+            return false;
+          },
+          onEngine: async (action) => {
+            if (action === 'remove') await api.engine.remove();
+            else if (action === 'reinstall' && client) await client.reinstall();
+            else await api.engine.restart();
+          },
         }}
         onRestartEngine={() => api?.engine?.restart().catch((err) => fail(err, 'engine'))}
         onOpenEngineFolder={async () => {

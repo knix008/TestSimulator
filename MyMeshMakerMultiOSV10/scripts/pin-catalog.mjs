@@ -48,15 +48,15 @@ for (const [name, r] of Object.entries(RUNTIMES)) {
 }
 // The newer trellis.cpp this project builds itself for Windows (scripts/
 // build-trellis.mjs → engine/runtimes/trellis-win): it can also texture a
-// finished mesh and reduce faces. Only NVIDIA's libraries are downloaded.
-const CUDA = 'https://developer.download.nvidia.com/compute/cuda/redist/';
-const redist = await get(`${CUDA}redistrib_13.5.1.json`);
+// finished mesh and reduce faces. Only the program itself (3 MB) comes with the
+// app; ggml and NVIDIA's libraries are those of the published v0.8.1, which is
+// built from the same ggml commit (f8697b33). Moving either version: check that
+// `git ls-tree <commit> thirdparty/ggml` still gives the same commit for both.
+const base = await get('https://api.github.com/repos/pwilkin/trellis.cpp/releases/tags/v0.8.1');
+const libs = base.assets.find((a) => a.name === 'trellis-cuda-windows-x64.zip');
 out.runtimes['trellis-cpp-new'] = {
   version: 'v0.9.1-6b9d57fb5', program: 'trellis-cli', bundled: 'trellis-win', minDriver: 580, base: '',
-  builds: { 'win-cuda': ['cuda_cudart', 'libcublas'].map((k) => {
-    const a = redist[k]['windows-x86_64'];
-    return { name: a.relative_path.split('/').pop(), url: CUDA + a.relative_path, size: Number(a.size), sha256: a.sha256 };
-  }) },
+  builds: { 'win-cuda': [{ name: libs.name, url: libs.browser_download_url, size: libs.size, sha256: libs.digest.replace('sha256:', '') }] },
 };
 const repos = {};
 for (const [name, w] of Object.entries(WEIGHTS)) {
