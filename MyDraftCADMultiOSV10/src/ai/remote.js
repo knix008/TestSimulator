@@ -88,7 +88,7 @@ const TOOLS = {
   },
   async measure(app, a) { return lookUp(await modelOnShow(app), list(a)); },
   async convert(app, a) {
-    if (a.to === '3d') { drawingOnShow(app); if (!(await toModel(app, { how: a.how ?? 'solid', high: a.height ?? 10, wall: a.wall ?? 2, angle: a.angle ?? 360, plane: a.upright ? 'XZ' : 'XY' }))) no(`No solid was made: ${app.log.at(-1)?.text ?? ''}`); } else if (a.to === '2d') { await modelOnShow(app); if (!(await toDrawing(app, { what: a.views ?? 'all', first: '', hidden: true, sizes: true, frame: true }))) no('There is nothing to draw.'); } else no('to is "3d" or "2d".');
+    if (a.to === '3d') { drawingOnShow(app); if (!(await toModel(app, { how: a.how ?? (a.height || a.wall || a.angle || a.upright ? 'solid' : 'best'), high: a.height, wall: a.wall, angle: a.angle ?? 360, plane: a.upright ? 'XZ' : 'XY' }))) no(`No solid was made: ${app.log.at(-1)?.text ?? ''}`); } else if (a.to === '2d') { await modelOnShow(app); if (!(await toDrawing(app, { what: a.views ?? 'all', first: '', hidden: true, sizes: true, frame: true }))) no('There is nothing to draw.'); } else no('to is "3d" or "2d".');
     return now(app);
   },
   async undo(app) {

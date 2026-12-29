@@ -38,7 +38,8 @@ export function pack(m, v, cam, [w, h]) {
     const clear = 1 - (b.opacity ?? 1);
     const looks = new Map(b.looks.map(([f, c, pbr]) => [f, [c, pbr ? [pbr.metallic, pbr.roughness] : plain]]));
     const move = view.poses?.get(b.name);
-    const turn = (x, y, z, one) => (move ? [0, 1, 2].map((i) => move[i] * x + move[4 + i] * y + move[8 + i] * z + move[12 + i] * one) : [x, y, z]);
+    // A pose is three rows of four (src/solid/play.js).
+    const turn = (x, y, z, one) => (move ? [0, 4, 8].map((i) => move[i] * x + move[i + 1] * y + move[i + 2] * z + move[i + 3] * one) : [x, y, z]);
     let last = null;
     for (let t = 0; t < corner.length; t += 3) {
       const [c, finish] = looks.get(face[t / 3] ?? 0) ?? [b.color, plain];

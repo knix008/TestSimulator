@@ -57,7 +57,7 @@ const checks = {
   },
   'everything in the panels stands in rows and columns': async () => {
     for (const l of ['ko', 'en']) {
-      app.keep({ language: l }); app.relabel(); await sample('flange'); for (const t of ['tools', 'layers', 'blocks', 'library']) { app.run(`tab-${t}`); await wait(20); await lined(`${l} ${t}`); } app.run('tab-tools');
+      app.keep({ language: l, openParts: [] }); app.relabel(); await sample('flange'); app.run('tab-library'); await lined(`${l} library folded`); app.keep({ openParts: ['gears', 'welds'], recentParts: ['spring', 'car'] }); app.run('tab-tools'); for (const t of ['tools', 'layers', 'blocks', 'library']) { app.run(`tab-${t}`); await wait(20); await lined(`${l} ${t}`); } app.run('tab-tools');
       for (const id of app.table.tools.filter((t) => t.opts.length && !['image', 'insert', 'text', 'mtext', 'leader', 'block_make'].includes(t.id)).map((t) => t.id)) { app.start(id); await lined(`${l} ${id}`); } app.start('');
       for (const e of shapes().filter((x, i, a) => a.findIndex((y) => y.shape.kind === x.shape.kind) === i)) { ask('stop'); ask('choose', { ids: [e.id] }); app.refresh(true); await lined(`${l} ${e.shape.kind}`); } app.run('select-all'); await lined(`${l} many`); app.run('select-none');
       await model('housing'); for (const t of ['tools', 'tree', 'values', 'parts']) { await app.run(`tab3-${t}`); await wait(150); await lined(`${l} 3D ${t}`); } await app.run('tab3-tools');

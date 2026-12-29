@@ -284,11 +284,14 @@ pub struct Doc {
     pub frames: BTreeMap<String, [f64; 3]>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub frame: String,
+    /// How its parts stand in space, for a model of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<crate::solids::Piece>,
     pub next: u32,
 }
 impl Default for Doc {
     fn default() -> Self {
-        Doc { format: 1, unit: "mm".into(), layers: vec![Layer::new("0")], current: "0".into(), pen: Pen::default(), blocks: BTreeMap::new(), entities: vec![], dims: DimStyle::default(), styles: BTreeMap::new(), style: String::new(), paper: Paper::default(), grid: Grid::default(), point: "plus".into(), point_size: 2.0, views: BTreeMap::new(), frames: BTreeMap::new(), frame: String::new(), next: 1 }
+        Doc { format: 1, unit: "mm".into(), layers: vec![Layer::new("0")], current: "0".into(), pen: Pen::default(), blocks: BTreeMap::new(), entities: vec![], dims: DimStyle::default(), styles: BTreeMap::new(), style: String::new(), paper: Paper::default(), grid: Grid::default(), point: "plus".into(), point_size: 2.0, views: BTreeMap::new(), frames: BTreeMap::new(), frame: String::new(), pieces: vec![], next: 1 }
     }
 }
 

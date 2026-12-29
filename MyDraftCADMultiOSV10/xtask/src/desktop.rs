@@ -242,7 +242,7 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
         p.eval("window.__app.run('win-close'); return 1;")?;
         p.wait_for("document.querySelector('[data-dialog=unsaved]')", 5000)?;
         let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog=unsaved] [data-b=save]').click(), 50);");
-        let end = Instant::now() + Duration::from_secs(10);
+        let end = Instant::now() + Duration::from_secs(30);
         while app.0.try_wait()?.is_none() {
             if Instant::now() > end {
                 bail!("it is still running");

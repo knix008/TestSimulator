@@ -169,3 +169,25 @@ fn the_old_name_of_dashed_lines_still_has_gaps() {
     s.doc.tidy();
     assert!(!dashes(&s.doc.layer("hidden").unwrap().line).is_empty());
 }
+
+#[test]
+fn a_line_that_comes_back_to_its_start_keeps_its_last_piece() {
+    let mut d = Doc::default();
+    let nodes = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0), (0.0, 0.0)].map(|(x, y)| Node { p: P(x, y), bulge: 0.0 }).to_vec();
+    d.add(Entity { id: 0, layer: "0".into(), pen: Pen::default(), shape: Shape::Poly { nodes, closed: false } });
+    let far: f64 = paint::items(&d, &paint::Look { tol: 0.01, draft: false, paper: false }).iter().filter_map(|m| if let paint::Mark::Stroke(l) = &m.mark { Some(l) } else { None }).flatten().flat_map(|l| l.windows(2)).map(|w| w[0].dist(w[1])).sum();
+    assert!((far - 140.0).abs() < 1e-6, "{far} drawn of 140");
+}
+#[test]
+fn a_filled_shape_with_a_corner_inwards_keeps_its_shape() {
+    use draftcore::geom::triangles;
+    let area = |l: &[P]| (0..l.len()).map(|i| { let (a, b) = (l[i], l[(i + 1) % l.len()]); a.0 * b.1 - a.1 * b.0 }).sum::<f64>().abs() / 2.0;
+    for l in [vec![P(0.0, 0.0), P(-6.0, 2.2), P(-4.4, 0.0), P(-6.0, -2.2)], vec![P(0.0, 0.0), P(9.0, 0.0), P(9.0, 9.0), P(6.0, 9.0), P(6.0, 3.0), P(3.0, 3.0), P(3.0, 9.0), P(0.0, 9.0)], (0..40).map(|i| P::polar(5.0, f64::from(i) * 0.157_079_632_679)).collect()] {
+        let cut: f64 = triangles(&l).iter().map(|t| area(t)).sum();
+        assert!((cut - area(&l)).abs() < 1e-6 && triangles(&l).len() == l.len() - 2, "{cut} of {}", area(&l));
+    }
+    let mut d = Doc::default();
+    d.add(Entity { id: 0, layer: "0".into(), pen: Pen::default(), shape: Shape::Ellipse { c: P(0.0, 0.0), major: P(9.0, 0.0), ratio: 0.5, from: 0.0, sweep: std::f64::consts::TAU } });
+    let back = draftcore::api::open(&draftcore::api::save(&d, "dxf-r12").unwrap()).unwrap().0;
+    assert!(matches!(&back.entities[0].shape, Shape::Poly { closed: true, .. }), "an ellipse comes back open");
+}

@@ -4,6 +4,7 @@ import { L } from './i18n.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const $ = (s, root = document) => root.querySelector(s);
+export const thumb = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 export const button = (act, glyph, label, { text = true, tip = label, cls = '', on = false, off = false } = {}) =>
   `<button type="button" class="btn ${cls} ${on ? 'on' : ''}" data-act="${esc(act)}" title="${esc(tip)}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}>${icon(glyph)}${text ? `<span>${esc(label)}</span>` : ''}</button>`;
 

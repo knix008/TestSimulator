@@ -37,4 +37,12 @@ const checks = {
     await until(() => pick()?.value === 'polished', `the list shows ${pick()?.value}`); await open({ top: '#ffffff', low: '#ffffff' }); const [r, , b] = seen(0.5, 0.5); must(r > b, 'the colour of the metal is gone'); press('[data-dialog=render] [data-b=close]');
     press('[data-act=undo]'); await wait(80); await made(); must(!solid.now.scene.bodies[0].finish, 'undo'); must(!errors(), errors());
   },
+  'a mechanism is rendered as it stands while it moves': async () => {
+    const picture = async () => { await open(); const c = q('.render3-page canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; press('[data-dialog=render] [data-b=close]'); await wait(50); return d; };
+    /** How many pixels differ clearly. */
+    const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n += 1; return n; };
+    await model('crank'); solid.player.rest(); solid.view.pose(null); const rest = await picture(); const { bodies } = solid.now.scene; solid.now.scene.bodies = []; const empty = await picture(); solid.now.scene.bodies = bodies; must(apart(rest, empty) > 5000, 'nothing to see at rest');
+    await solid.player.to(0); must(solid.view.poses?.size, 'no poses'); const first = await picture(); must(apart(first, empty) > 5000, 'a moving model is not in the picture');
+    await solid.player.to(0.3); const later = await picture(); must(apart(later, empty) > 5000 && apart(later, first) > 1000, `it does not stand elsewhere: ${apart(later, first)}`); must(!errors(), errors()); solid.player.rest();
+  },
 };

@@ -124,6 +124,35 @@ export class Models {
       return true;
     } catch (e) { this.fail(e); await this.took(await d.engine.ask('state')); return false; } finally { this.wait(''); }
   }
+  /** Builds a model of steps worked out from a drawing; one that fails is left out. Answers the names of those, or null.
+   *  "paint" colours the bodies made since the last one. */
+  async follow(name, steps) {
+    const d = await this.make(name);
+    if (!d) return null;
+    const missed = [];
+    let had = new Set();
+    let sketch = '';
+    this.wait(L('모델을 만드는 중…', 'Building the model…'));
+    try {
+      for (let [id, params] of steps) {
+        if (id === 'sketch.create') sketch = params.name;
+        if (id === 'paint') {
+          const bodies = d.state.bodies.map((b) => b.name).filter((b) => !had.has(b));
+          had = new Set(d.state.bodies.map((b) => b.name));
+          if (!bodies.length) continue;
+          [id, params] = ['appearance.assign', { ...params, bodies }];
+        }
+        try {
+          const { result, state } = await d.engine.ask('run', { id, params });
+          this.note(d, id, { raw: params }, state, result);
+          d.state = state;
+        } catch (e) { console.warn(id, e); if (!missed.includes(sketch)) missed.push(sketch); }
+      }
+      await this.took(d.state);
+      this.view.turn('home'); this.view.fit();
+      return missed;
+    } catch (e) { this.fail(e); return null; } finally { this.wait(''); }
+  }
   async go(id) {
     const d = this.docs.find((x) => x.id === id);
     if (!d) return;

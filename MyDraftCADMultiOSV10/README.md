@@ -11,7 +11,7 @@ MyDraftCAD draws exact two-dimensional drawings and prints them to scale: machin
 - **Exact points:** ten ways to snap, held directions, a lockable relative zero.
 - **Changing:** trim, extend, fillet, bevel, stretch, arrays, offsets, grips, and a panel of properties with numbers.
 - **Layers** with colour, width and line type; shown, locked, printed or construction.
-- **Blocks and 50 parts:** furniture, electric symbols, machine elements, and your own.
+- **Blocks and more than 4,300 parts** in 37 kinds: machine elements, piping, electric symbols, building and furniture, drawing marks, and your own.
 - **24 hatch patterns** that find their boundary, eleven kinds of dimensions.
 - **Design with AI:** say what you want and get a drawing, a 3D model or a mechanism that moves. Ollama on your own computer, Anthropic, OpenAI, Google Gemini, or any OpenAI-compatible server; set up several and choose in the toolbar.
 - **Paper and scale**, sheets side by side, and a print window of its own that also makes PDF files.

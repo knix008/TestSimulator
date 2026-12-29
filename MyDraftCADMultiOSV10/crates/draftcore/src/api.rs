@@ -5,7 +5,7 @@ use crate::model::*;
 use crate::paint::{self, Item, Look, Mark, Style};
 use crate::session::Session;
 use crate::table;
-use crate::{dxf, exchange, hatch, jww, machine, strokes};
+use crate::{dxf, exchange, hatch, jww, machine, parts, strokes};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::rc::Rc;
@@ -67,6 +67,10 @@ fn thumb(d: &Doc, size: f64) -> String {
     let b = d.bounds();
     let most = if b.empty() { 100.0 } else { b.size().0.max(b.size().1).max(1e-9) };
     paint::svg(d, None, most * d.unit_mm() / size, false, None)
+}
+/// A part of the library as a drawing.
+fn part(id: &str) -> R<Doc> {
+    parts::find(id).and_then(|i| parts::draw(&i.strokes)).ok_or_else(|| (format!("없는 부품입니다: {id}"), format!("There is no such part: {id}")))
 }
 /// Reads our own files, DXF, DWG, JWW and PIC; says which kinds of entities were left out.
 pub fn open(data: &[u8]) -> R<(Doc, Value)> {
@@ -161,6 +165,9 @@ impl App {
         // ───────────── drawings
         match what {
             "table" => return ok(json!({ "tools": table::TOOLS, "lines": LINES.iter().map(|l| json!([l.0, l.1])).collect::<Vec<_>>(), "patterns": hatch::PATTERNS.iter().map(|p| json!([p.0, p.1, p.2])).collect::<Vec<_>>(), "units": UNITS.iter().map(|u| u.0).collect::<Vec<_>>(), "colors": (1..=255).map(dxf::index_color).collect::<Vec<_>>() })),
+            // The library of parts: names only; a picture is drawn when it comes in sight.
+            "parts" => return ok(parts::all().iter().map(|g| json!({ "id": g.id, "field": g.field, "ko": g.ko, "en": g.en, "sets": g.sets.iter().map(|s| json!({ "ko": s.ko, "en": s.en, "items": s.items.iter().map(|i| json!([i.id, i.ko, i.en])).collect::<Vec<_>>() })).collect::<Vec<_>>() })).collect()),
+            "part_thumb" => return Ok(Out::Bytes(thumb(&part(&arg::<String>(q, "id")?)?, or(q, "size", 42.0)).into_bytes())),
             "state" => return ok(self.state()),
             "new" => { let mut d: Doc = if q["like"].is_object() { arg(q, "like")? } else { Doc::default() }; d.tidy(); self.put(d, &or(q, "name", String::new())); return ok(self.state()) }
             "open" => {
@@ -176,6 +183,13 @@ impl App {
                 self.put(d, &or(q, "name", String::new()));
                 self.session().changed = true;
                 return ok(json!({ "state": self.state(), "places": places.iter().map(|(n, b)| json!([n, b.min, b.max])).collect::<Vec<_>>() }));
+            }
+            // The ways to a model that this drawing offers, and the commands of one of them.
+            "ways" => { let s = self.session(); return ok(crate::solids::ways(&s.doc, &if or(q, "selected", false) { s.selection.clone() } else { vec![] })) }
+            "solids" => {
+                let s = self.session();
+                let (steps, lost) = crate::solids::make(&s.doc, &if or(q, "selected", false) { s.selection.clone() } else { vec![] }, &or(q, "how", String::new()), or(q, "ko", false)).ok_or(("이 방법으로 만들 모양을 찾지 못했습니다".to_string(), "Nothing was found that this way could be used on".to_string()))?;
+                return ok(json!({ "steps": steps.0, "lost": lost }));
             }
             // What a solid can be made of, as DXF in millimetres.
             "outline" => {
@@ -394,9 +408,9 @@ impl App {
             }
             // Another drawing as a block of this one: from a file or the library.
             "block_from" => {
-                let bytes = match q["data"].as_str() { Some(b) => unbase64(b).unwrap_or_default(), None => arg::<String>(q, "text")?.into_bytes() };
-                let (from, _) = open(&bytes)?;
-                let mut n = arg::<String>(q, "name")?;
+                let from = match (q["part"].as_str(), q["data"].as_str()) { (Some(id), _) => part(id)?, (_, Some(b)) => open(&unbase64(b).unwrap_or_default())?.0, _ => open(arg::<String>(q, "text")?.as_bytes())?.0 };
+                // Other programs do not take these signs in the name of a block.
+                let mut n = arg::<String>(q, "name")?.replace(['<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', '=', ',', '`'], "-");
                 if or(q, "fresh", false) { let base = n.clone(); let mut i = 2; while s.doc.blocks.contains_key(&n) { n = format!("{base}-{i}"); i += 1 } }
                 if !s.doc.blocks.contains_key(&n) {
                     let k = from.unit_mm() / s.doc.unit_mm();
@@ -411,12 +425,13 @@ impl App {
                 json!(n)
             }
             // ───────────── the drawing as a whole
-            "doc" => { let d = &s.doc; json!({ "unit": d.unit, "dims": d.dims, "styles": d.styles, "style": d.style, "frames": d.frames, "frame": d.frame, "paper": d.paper, "grid": d.grid, "point": d.point, "pointSize": d.point_size, "views": d.views }) }
+            "doc" => { let d = &s.doc; json!({ "unit": d.unit, "dims": d.dims, "styles": d.styles, "style": d.style, "frames": d.frames, "frame": d.frame, "paper": d.paper, "grid": d.grid, "point": d.point, "pointSize": d.point_size, "views": d.views, "pieces": d.pieces }) }
             "set_doc" => {
                 let q = q.clone();
                 let scale = or(&q, "convert", false);
                 let new = (or(&q, "unit", s.doc.unit.clone()), or(&q, "dims", s.doc.dims.clone()), or(&q, "paper", s.doc.paper.clone()), or(&q, "grid", s.doc.grid.clone()), or(&q, "point", s.doc.point.clone()), or(&q, "pointSize", s.doc.point_size));
                 if !(new.3.x > 0.0 && new.3.y > 0.0 && new.2.scale > 0.0 && new.1.scale > 0.0) { return no("0보다 큰 값이어야 합니다", "The value has to be greater than 0") }
+                let mut pieces: Vec<crate::solids::Piece> = if q["pieces"].is_array() { arg(&q, "pieces")? } else { s.doc.pieces.clone() };
                 let mut styles: std::collections::BTreeMap<String, DimStyle> = or(&q, "styles", s.doc.styles.clone());
                 if styles.values().any(|d| !(d.scale > 0.0)) { return no("0보다 큰 값이어야 합니다", "The value has to be greater than 0") }
                 if styles.keys().any(|n| n.trim().is_empty() || n.eq_ignore_ascii_case("standard")) { return no("쓸 수 없는 이름입니다", "This name cannot be used") }
@@ -436,6 +451,8 @@ impl App {
                     let old = d.unit_mm();
                     (d.unit, d.dims, d.paper, d.grid, d.point, d.point_size) = new;
                     let k = old / d.unit_mm();
+                    d.pieces = std::mem::take(&mut pieces);
+                    if scale { d.pieces = std::mem::take(&mut d.pieces).into_iter().map(|p| p.scaled(k)).collect() }
                     // The same drawing in the new unit.
                     if scale { d.frames.values_mut().for_each(|f| { f[0] *= k; f[1] *= k }) }
                     if scale && (k - 1.0).abs() > 1e-15 { let m = Map::scale(P(0.0, 0.0), k, k); for e in &mut d.entities { let n = e.shape.moved(&if matches!(e.shape, Shape::Insert { .. }) { Map { o: P(0.0, 0.0), ..m } } else { m }); Rc::make_mut(e).shape = n } }

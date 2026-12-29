@@ -1,5 +1,5 @@
-//! The example drawings and the library of parts, drawn with the tools of the program itself:
-//! `cargo xtask samples` → samples/NAME.{ko,en}.mdc, their pictures, samples/parts/ and index.json.
+//! The example drawings, drawn with the tools of the program itself:
+//! `cargo xtask samples` → samples/NAME.{ko,en}.mdc, their pictures and index.json.
 use crate::util;
 use anyhow::{anyhow, bail, Result};
 use draftcore::api::App;
@@ -150,7 +150,7 @@ const ALL: &[One] = &[
 
 pub fn run(ids: &[String]) -> Result<()> {
     let root = util::root().join("samples");
-    std::fs::create_dir_all(root.join("parts"))?;
+    std::fs::create_dir_all(&root)?;
     let mut list = vec![];
     for (id, group, ko, en, paper, scale, unit, draw) in ALL {
         let mut entry = json!({ "id": id, "group": group, "ko": ko, "en": en });
@@ -163,6 +163,8 @@ pub fn run(ids: &[String]) -> Result<()> {
                 d.style(*scale, json!({}));
                 draw(&mut d);
                 d.sheet(paper, *scale, if korean { ko } else { en })?;
+                let pieces = crate::heights::of(id, korean);
+                if pieces.as_array().is_some_and(|p| !p.is_empty()) { d.ask(json!({ "do": "set_doc", "pieces": pieces })); }
                 if let Some(lost) = d.ask(json!({ "do": "layers" }))["layers"].as_array().unwrap().iter().find(|l| l["name"] == "0" && l["count"] != 0) { bail!("{id}: {} entities on layer 0", lost["count"]) }
                 let text = String::from_utf8(d.app.answer(br#"{"do":"save","kind":"mdc"}"#)[1..].to_vec())?;
                 std::fs::write(&file, &text)?;
@@ -174,29 +176,16 @@ pub fn run(ids: &[String]) -> Result<()> {
                 let text = std::fs::read_to_string(&file)?;
                 let mut a = App::default();
                 a.ask(json!({ "do": "open", "text": text })).map_err(|e| anyhow!("{id}: {e:?}"))?;
+                let lost = a.ask(json!({ "do": "solids", "how": if crate::heights::of(id, true).as_array().is_some_and(Vec::is_empty) { "views" } else { "parts" } })).map_err(|e| anyhow!("{id}: {e:?}"))?["lost"].clone();
+                if lost.as_array().is_some_and(|l| !l.is_empty()) { bail!("{id}: no lines were found for {lost}") }
                 entry["count"] = a.ask(json!({ "do": "state" })).unwrap()["count"].clone();
                 entry["scale"] = json!(if *scale < 1.0 { format!("{} : 1", 1.0 / scale) } else { format!("1 : {scale}") });
             }
         }
         list.push(entry);
     }
-    let mut groups = vec![];
-    let mut n = 0;
-    for (ko, en, parts) in PARTS {
-        let mut items = vec![];
-        for (id, pko, pen, what) in *parts {
-            let mut d = D::new(true, "mm");
-            part(&mut d, what)?;
-            let text = String::from_utf8(d.app.answer(br#"{"do":"save","kind":"mdc"}"#)[1..].to_vec())?;
-            std::fs::write(root.join(format!("parts/{id}.mdc")), &text)?;
-            std::fs::write(root.join(format!("parts/{id}.svg")), svg(&mut d, 42.0, &text)?)?;
-            items.push(json!({ "id": id, "ko": pko, "en": pen }));
-            n += 1;
-        }
-        groups.push(json!({ "ko": ko, "en": en, "items": items }));
-    }
-    std::fs::write(root.join("index.json"), serde_json::to_string_pretty(&json!({ "samples": list, "parts": groups }))? + "\n")?;
-    println!("samples/: {} drawings, {n} parts", list.len());
+    std::fs::write(root.join("index.json"), serde_json::to_string_pretty(&json!({ "samples": list }))? + "\n")?;
+    println!("samples/: {} drawings", list.len());
     Ok(())
 }
 fn svg(d: &mut D, size: f64, text: &str) -> Result<Vec<u8>> {
@@ -435,7 +424,7 @@ fn front(d: &mut D) {
     d.layer("walls", "#1f2937", 0.5, "continuous");
     d.rect((0.0, 0.0), (10200.0, 3000.0));
     d.poly(&[(-600.0, 2900.0), (2100.0, 5400.0), (8100.0, 5400.0), (10800.0, 2900.0)], true);
-    d.poly(&[(7600.0, 5400.0), (7600.0, 6100.0), (8200.0, 6100.0), (8200.0, 5310.0)], false);
+    d.poly(&[(7600.0, 5400.0), (7600.0, 6100.0), (8200.0, 6100.0), (8200.0, 5400.0 - 100.0 * 2500.0 / 2700.0)], false);
     d.rect((7540.0, 6100.0), (8260.0, 6200.0));
     d.rect((5500.0, 0.0), (6600.0, 2200.0));
     for x in [1600.0, 7500.0] { d.rect((x, 900.0), (x + 1900.0, 2200.0)) }
@@ -494,9 +483,15 @@ fn roof(d: &mut D) {
         for s in [1.0, -1.0] { d.line(&[(a.0 + s * q.0, a.1 + s * q.1), (b.0 + s * q.0, b.1 + s * q.1)]) }
     };
     d.solid();
-    bar(d, O, (l, 0.0), 160.0);
-    bar(d, (-600.0, -260.0), (l / 2.0, h), 160.0);
-    bar(d, (l + 600.0, -260.0), (l / 2.0, h), 160.0);
+    d.rect((-150.0, -80.0), (l + 150.0, 80.0));
+    // The rafters: cut square at the eaves and upright where they meet.
+    let slope = h / (l / 2.0);
+    let long = (1.0 + slope * slope).sqrt();
+    let n80 = (-slope / long * 80.0, 80.0 / long);
+    for s in [1.0, -1.0] {
+        let q = [(-600.0 + n80.0, -260.0 + n80.1), (l / 2.0, h + 80.0 * long), (l / 2.0, h - 80.0 * long), (-600.0 - n80.0, -260.0 - n80.1)];
+        d.poly(&q.map(|q| (if s > 0.0 { q.0 } else { l - q.0 }, q.1)), true);
+    }
     d.thin();
     for i in 1..n { bar(d, (x(i), 80.0), (x(i), y(i) - 80.0), 100.0) }
     for i in 1..n { let j = if i < n / 2 { i + 1 } else if i > n / 2 { i - 1 } else { continue }; bar(d, (x(i), y(i) - 60.0), (x(j), 60.0), 80.0) }
@@ -959,100 +954,6 @@ fn boards(d: &mut D) {
     d.dh((0.0, 0.0), (8.0 * s, 0.0), -34.0);
     d.dh((x, 0.0), (x + 8.0 * a, 0.0), -34.0);
 }
-
-// ───────────── the library of parts
-
-/// Strokes in short: L lines, G closed polygon, R rectangle, C circle, A arc (from, to), F filled,
-/// E ellipse (half axes), T text (height). A part is placed by its origin.
-fn part(d: &mut D, what: &str) -> Result<()> {
-    for stroke in what.split('/').map(str::trim).filter(|s| !s.is_empty()) {
-        let (kind, rest) = stroke.split_at(1);
-        let mut words = rest.split_whitespace();
-        if kind == "T" {
-            let (q, h) = (words.next().unwrap_or(""), words.next().unwrap_or("3"));
-            let t = words.collect::<Vec<_>>().join(" ");
-            let (x, y) = q.split_once(',').ok_or(anyhow!("{stroke}"))?;
-            d.mark(&t, (x.parse()?, y.parse()?), h.parse()?);
-            continue;
-        }
-        let n: Vec<f64> = rest.split([' ', ',']).filter(|s| !s.is_empty()).map(|s| s.parse::<f64>().map_err(|_| anyhow!("{stroke}"))).collect::<Result<_>>()?;
-        let pts: Vec<P> = n.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])).collect();
-        match kind {
-            "L" => d.line(&pts),
-            "G" => d.poly(&pts, true),
-            "F" => d.fill(&pts),
-            "R" => d.rect(pts[0], pts[1]),
-            "C" => d.circle(pts[0], n[2]),
-            "A" => d.arc(pts[0], n[2], n[3], n[4]),
-            "E" => { let (c, a, b) = (pts[0], n[2], n[3]); let (q, r) = if a >= b { ((c.0 + a, c.1), (c.0, c.1 + b)) } else { ((c.0, c.1 + b), (c.0 + a, c.1)) }; d.run(&format!("ellipse; {}; {}; {}", p(c), p(q), p(r))) }
-            _ => bail!("{stroke}"),
-        }
-    }
-    Ok(())
-}
-type Part = (&'static str, &'static str, &'static str, &'static str);
-const PARTS: &[(&str, &str, &[Part])] = &[
-    ("전기 기호", "Electric symbols", &[
-        ("resistor", "저항", "Resistor", "L 0,0 5,0/R 5,-2.5 20,2.5/L 20,0 25,0"),
-        ("capacitor", "콘덴서", "Capacitor", "L 0,0 11,0/L 11,-5 11,5/L 14,-5 14,5/L 14,0 25,0"),
-        ("coil", "코일", "Coil", "L 0,0 4.5,0/A 6.5,0 2 0 180/A 10.5,0 2 0 180/A 14.5,0 2 0 180/A 18.5,0 2 0 180/L 20.5,0 25,0"),
-        ("diode", "다이오드", "Diode", "L 0,0 25,0/G 9,-4 9,4 16,0/L 16,-4 16,4"),
-        ("led", "발광 다이오드", "LED", "L 0,0 25,0/G 9,-4 9,4 16,0/L 16,-4 16,4/L 13,6 17,10/L 17,10 15.2,9.6/L 17,10 16.6,8.2/L 17,5 21,9/L 21,9 19.2,8.6/L 21,9 20.6,7.2"),
-        ("transistor", "트랜지스터", "Transistor", "C 10,0 8/L 0,0 7,0/L 7,-5 7,5/L 7,2 14,7 14,12/L 7,-2 14,-7 14,-12/F 14,-7 11.2,-6.3 12.6,-4.4"),
-        ("battery", "전지", "Battery", "L 0,0 10,0/L 10,-6 10,6/L 13,-3 13,3/L 13,0 25,0/T 7,8 4 +"),
-        ("switch", "스위치", "Switch", "L 0,0 6,0/C 7,0 1/L 7.8,0.6 18,6/C 18,0 1/L 19,0 25,0"),
-        ("ground", "접지", "Earth", "L 0,0 0,-6/L -6,-6 6,-6/L -4,-8 4,-8/L -2,-10 2,-10"),
-        ("lamp", "전등", "Lamp", "C 0,0 5/L -3.5355,-3.5355 3.5355,3.5355/L -3.5355,3.5355 3.5355,-3.5355"),
-        ("motor", "전동기", "Motor", "C 0,0 8/T 0,0 7 M/L 0,8 0,14"),
-        ("fuse", "퓨즈", "Fuse", "L 0,0 25,0/R 5,-2.5 20,2.5"),
-    ]),
-    ("창호 (mm)", "Doors and windows (mm)", &[
-        ("door900", "여닫이문 900", "Door 900", "L 0,0 0,900/A 0,0 900 0 90/R -100,-100 0,100/R 900,-100 1000,100"),
-        ("door2", "양여닫이문 1800", "Double door 1800", "L 0,0 0,900/A 0,0 900 0 90/L 1800,0 1800,900/A 1800,0 900 90 180/R -100,-100 0,100/R 1800,-100 1900,100"),
-        ("slider", "미닫이문 1800", "Sliding door 1800", "R 0,0 950,40/R 850,-40 1800,0/L 0,-100 0,100/L 1800,-100 1800,100"),
-        ("folding", "접이문 1200", "Folding door 1200", "L 0,0 300,300 600,0/L 1200,0 900,300 600,0/L 0,-100 0,100/L 1200,-100 1200,100"),
-        ("window1500", "창 1500", "Window 1500", "R 0,-100 1500,100/L 0,-20 1500,-20/L 0,20 1500,20/L 750,-20 750,20"),
-        ("window900", "창 900", "Window 900", "R 0,-100 900,100/L 0,0 900,0"),
-        ("bay", "내민창", "Bay window", "L 0,0 400,-500 1600,-500 2000,0/L 0,-150 330,-560 1670,-560 2000,-150"),
-        ("revolving", "회전문", "Revolving door", "A 0,0 1000 30 150/A 0,0 1000 210 330/L -707,-707 707,707/L -707,707 707,-707/C 0,0 60"),
-    ]),
-    ("가구와 위생 기구 (mm)", "Furniture and bathroom (mm)", &[
-        ("bed1", "침대 1인", "Single bed", "R 0,0 1000,2000/R 150,1650 850,1920/L 0,1500 1000,1500/L 0,1500 300,1200 1000,1500"),
-        ("bed2", "침대 2인", "Double bed", "R 0,0 1600,2000/R 120,1650 750,1920/R 850,1650 1480,1920/L 0,1500 1600,1500/L 0,1500 400,1150 1600,1500"),
-        ("sofa", "소파", "Sofa", "R 0,0 2100,850/R 180,0 1920,620/L 760,0 760,620/L 1340,0 1340,620"),
-        ("table4", "식탁 4인", "Table for 4", "R 0,0 1200,800/R 150,-420 550,-40/R 650,-420 1050,-40/R 150,840 550,1220/R 650,840 1050,1220"),
-        ("round", "둥근 탁자", "Round table", "C 0,0 550/C 0,820 210/C 0,-820 210/C 820,0 210/C -820,0 210"),
-        ("desk", "책상과 의자", "Desk and chair", "R 0,0 1400,700/C 700,-330 260/A 700,-330 320 200 340/R 1000,80 1350,620"),
-        ("wardrobe", "옷장", "Wardrobe", "R 0,0 1800,600/L 0,300 1800,300/L 300,120 360,480/L 700,120 640,480/L 1100,120 1160,480/L 1500,120 1440,480"),
-        ("toilet", "변기", "Toilet", "R -200,0 200,200/E 0,430 190,250/E 0,440 130,180"),
-        ("basin", "세면대", "Wash basin", "R -300,0 300,480/E 0,230 230,170/C 0,230 25/C 0,430 25"),
-        ("bath", "욕조", "Bath tub", "R 0,0 1700,750/A 320,375 280 90 270/A 1380,375 280 270 90/L 320,655 1380,655/L 320,95 1380,95/C 260,375 30"),
-        ("shower", "샤워", "Shower", "R 0,0 900,900/L 0,0 900,900/L 0,900 900,0/C 450,450 50"),
-        ("sink", "싱크대", "Kitchen sink", "R 0,0 1200,600/R 60,80 560,520/C 310,300 40/L 640,120 1140,120/L 640,240 1140,240/L 640,360 1140,360/L 640,480 1140,480"),
-    ]),
-    ("기계 요소 (mm)", "Machine elements (mm)", &[
-        ("m8head", "볼트 머리 M8", "Bolt head M8", "G 7.506,0 3.753,6.5 -3.753,6.5 -7.506,0 -3.753,-6.5 3.753,-6.5/C 0,0 6"),
-        ("m8nut", "너트 M8", "Nut M8", "G 7.506,0 3.753,6.5 -3.753,6.5 -7.506,0 -3.753,-6.5 3.753,-6.5/C 0,0 3.4/A 0,0 4 100 10"),
-        ("m8side", "볼트 M8 × 40", "Bolt M8 × 40", "R -5.3,-7.506 0,7.506/L -5.3,3.753 0,3.753/L -5.3,-3.753 0,-3.753/L 0,4 39,4 40,3 40,-3 39,-4 0,-4/L 18,4 18,-4/L 18,3.4 39.4,3.4/L 18,-3.4 39.4,-3.4"),
-        ("washer", "와셔 M8", "Washer M8", "C 0,0 8/C 0,0 4.2"),
-        ("socket", "렌치 볼트 머리 M8", "Socket head M8", "C 0,0 6.5/G 3.464,0 1.732,3 -1.732,3 -3.464,0 -1.732,-3 1.732,-3"),
-        ("bearing", "볼 베어링 단면", "Ball bearing, section", "R 0,0 15,42/R 0,10 15,17/R 0,35 15,42/R 0,0 15,10/C 7.5,26 6/L 0,20 3,20/L 12,20 15,20/L 0,32 3,32/L 12,32 15,32"),
-        ("keyway", "축의 키 홈", "Keyway", "A 0,0 12 109.471 70.529/L -4,11.3137 -4,7 4,7 4,11.3137"),
-        ("spring", "압축 스프링", "Compression spring", "L 0,0 20,0 0,4 20,8 0,12 20,16 0,20 20,24 0,28 20,32 0,36 20,36"),
-        ("weldv", "용접 기호 V", "Weld symbol V", "L 0,0 12,12 40,12/L 22,17 26,12 30,17/F 0,0 1.2,3.2 3.2,1.2"),
-        ("rough", "표면 거칠기", "Surface finish", "L -4,7 0,0 8,14 24,14/L -4,7 4,7/T 14,11 3.5 Ra"),
-    ]),
-    ("표시와 나침반", "Signs", &[
-        ("north", "북쪽", "North", "C 0,0 10/F 0,9 4,-7 0,-4/G 0,9 -4,-7 0,-4/T 0,14 5 N"),
-        ("arrow", "화살표", "Arrow", "F 0,0 -5,1.6 -5,-1.6/L -5,0 -20,0"),
-        ("section", "단면 표시", "Section mark", "C 0,0 6/L -6,0 6,0/F 6,0 0,-6 0,-9 9,0/T 0,2.6 4 A"),
-        ("levelmark", "높이 표시", "Level mark", "G 0,0 -3,5 3,5/L -3,5 18,5/L -8,0 8,0"),
-        ("axisbubble", "축 번호", "Grid bubble", "C 0,0 5/T 0,0 5 1/L 0,-5 0,-20"),
-        ("breakline", "파단선", "Break line", "L -20,0 -3,0 -1.5,6 1.5,-6 3,0 20,0"),
-        ("tree", "나무 (위에서)", "Tree from above", "C 0,0 10/C 0,0 1/L 0,2 0,9/L 1.7,-1 7.8,-4.5/L -1.7,-1 -7.8,-4.5/L 1.8,0.9 5,7/L -1.8,0.9 -5,7/L 0,-2 0,-9"),
-        ("car", "승용차 (위에서)", "Car from above", "R 0,0 45,18/R 12,2 33,16/L 12,2 9,3.5 9,14.5 12,16/L 33,2 37,3.5 37,14.5 33,16"),
-    ]),
-];
 
 #[cfg(test)]
 mod tests {

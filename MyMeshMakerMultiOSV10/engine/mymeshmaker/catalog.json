@@ -1,0 +1,228 @@
+{
+ "runtimes": {
+  "trellis-cpp": {
+   "version": "v0.8.1",
+   "program": "trellis-cli",
+   "base": "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1",
+   "builds": {
+    "win-cuda": [
+     {
+      "name": "trellis-cuda12-windows-x64.zip",
+      "size": 642052797,
+      "sha256": "8b948b62fc857cab0e064d0962b9f7961a246620bddabbc8a0c00521db78dfb5"
+     }
+    ],
+    "linux-cuda": [
+     {
+      "name": "trellis-cuda12-linux-x64.tar.gz",
+      "size": 675920748,
+      "sha256": "00e7e459284af23bb529794d2fadffacb5905cd6400f2db43380c0f99f727656"
+     }
+    ]
+   }
+  },
+  "sd-cpp": {
+   "version": "master-1352-400a530",
+   "program": "sd-cli",
+   "base": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530",
+   "builds": {
+    "win-cuda": [
+     {
+      "name": "sd-master-400a530-bin-win-cuda12-x64.zip",
+      "size": 469140199,
+      "sha256": "5418d1f04722f90dcbe6355371769899b677ada42e02af088ad62c6f86093b54"
+     },
+     {
+      "name": "cudart-sd-bin-win-cu12-x64.zip",
+      "size": 563452046,
+      "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"
+     }
+    ],
+    "win-cpu": [
+     {
+      "name": "sd-master-400a530-bin-win-cpu-x64.zip",
+      "size": 21088491,
+      "sha256": "3e33a8c40f7527dcf2a9e0942f44df200529badc1ba7e747c3bc023dcd7e4be0"
+     }
+    ],
+    "linux-cuda": [
+     {
+      "name": "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip",
+      "size": 1110108999,
+      "sha256": "371de58a09cde25469771796e8d7fdd49d81d902bd8c722ec7bf110aa2abb4ef"
+     }
+    ],
+    "linux-cpu": [
+     {
+      "name": "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip",
+      "size": 35499266,
+      "sha256": "d4ea6a1a1e3d98ae55efb136ea62c1e86406547896766fc14dd75cc75e9393dd"
+     }
+    ],
+    "mac-arm": [
+     {
+      "name": "sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+      "size": 49982121,
+      "sha256": "102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904"
+     }
+    ]
+   }
+  },
+  "trellis-cpp-new": {
+   "version": "v0.9.1-6b9d57fb5",
+   "program": "trellis-cli",
+   "bundled": "trellis-win",
+   "minDriver": 580,
+   "base": "",
+   "builds": {
+    "win-cuda": [
+     {
+      "name": "cuda_cudart-windows-x86_64-13.5.76-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.5.76-archive.zip",
+      "size": 2803482,
+      "sha256": "63e35198e7eb0a07d109dd57806eeadc35df4234b18a0005e95243268a6309fa"
+     },
+     {
+      "name": "libcublas-windows-x86_64-13.11.0.59-archive.zip",
+      "url": "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.11.0.59-archive.zip",
+      "size": 382834265,
+      "sha256": "4519f1f5e6db7659b2b586cdfbdffa27a1f67366b47f62adbf31a41b8c088ee8"
+     }
+    ]
+   }
+  }
+ },
+ "weights": {
+  "trellis2-512": {
+   "folder": "trellis2-q8",
+   "files": [
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/dinov3.gguf",
+     "size": 323657920,
+     "sha256": "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/ss_flow.gguf",
+     "size": 1376059040,
+     "sha256": "ea6d8a42b20661a5c6a52e5ffbdc1df7aca9b212792193873b418c69f871422c"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/ss_dec.gguf",
+     "size": 147379392,
+     "sha256": "2790b5eecb261cc877d9bf175ce2bd6dd48cd65be8c042c5f5bc023dfca01cf7"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/shape_flow_512.gguf",
+     "size": 1376125952,
+     "sha256": "29b639f4ff22ded8f91b619376a835f64b9874b0ebcadb9ac6c305195bf5d1f9"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/shape_dec.gguf",
+     "size": 881361568,
+     "sha256": "0de7c7a675022dd8696d526a9279e5a50b2a35c8a79452f434a72dc53d40f169"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/tex_flow_512.gguf",
+     "size": 1376178176,
+     "sha256": "389a2cbdda59d53b21e5989650d9d36b7ac603266eaef06712cd07a9fc377210"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/tex_dec.gguf",
+     "size": 881344576,
+     "sha256": "88b4fced46455e02f316664d5c43584a311921dd9a1cdc1b7b7d981cca9214d4"
+    }
+   ]
+  },
+  "trellis2-1024": {
+   "folder": "trellis2-q8",
+   "files": [
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/shape_flow_1024.gguf",
+     "size": 1376125952,
+     "sha256": "997e9fc10ab95fda11c4cd1cbaf425101980ac36a2ef80e9c83e0b9c4bfc9680"
+    },
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "q8/tex_flow_1024.gguf",
+     "size": 1376178176,
+     "sha256": "cb2cb3aee74ba09c018f918ed8c146bc7e4f96335b61fa0d1fc1ff1a7811e6da"
+    }
+   ]
+  },
+  "trellis2-encoder": {
+   "folder": "trellis2-q8",
+   "files": [
+    {
+     "repo": "ilintar/trellis2-gguf",
+     "commit": "b351a711f70feb136c98297c501a69b28586e594",
+     "file": "shape_enc.gguf",
+     "size": 709034016,
+     "sha256": "12537fb8dfb976a557d7b07cd4be3d058af6b9bdf9f89a363d01a771e50bb528"
+    }
+   ]
+  },
+  "flux2-klein": {
+   "folder": "flux2-klein",
+   "files": [
+    {
+     "repo": "leejet/FLUX.2-klein-4B-GGUF",
+     "commit": "3b1f5a9dc3abb32238b053aeb3d823c30afdacbd",
+     "file": "flux-2-klein-4b-Q4_0.gguf",
+     "size": 2460378560,
+     "sha256": "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4"
+    },
+    {
+     "repo": "unsloth/Qwen3-4B-GGUF",
+     "commit": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+     "file": "Qwen3-4B-Q4_K_M.gguf",
+     "size": 2497281312,
+     "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"
+    },
+    {
+     "repo": "black-forest-labs/FLUX.2-klein-4B",
+     "commit": "e7b7dc27f91deacad38e78976d1f2b499d76a294",
+     "file": "vae/diffusion_pytorch_model.safetensors",
+     "as": "flux2-vae.safetensors",
+     "size": 168120878,
+     "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04"
+    }
+   ]
+  },
+  "da3-base": {
+   "folder": "da3-base",
+   "files": [
+    {
+     "repo": "depth-anything/DA3-BASE",
+     "commit": "f4a6c9b3c95e41c82048423d3493a81ec3fa810e",
+     "file": "model.safetensors",
+     "size": 541518028,
+     "sha256": "e01067dc1659613083d9145a9a2547ccdbe6ccbbf83c4fe7b3e8a4e2bdae78b5"
+    },
+    {
+     "repo": "depth-anything/DA3-BASE",
+     "commit": "f4a6c9b3c95e41c82048423d3493a81ec3fa810e",
+     "file": "config.json",
+     "size": 1205,
+     "sha256": ""
+    }
+   ]
+  }
+ }
+}

@@ -306,7 +306,23 @@ Changing a block changes every place it is used. **Change the block** opens it i
 
 ![Parts](images/en/parts.webp)
 
-There are 50 parts: electric symbols, furniture and bathroom, machine elements and more. Click one and then the drawing. Parts are made in millimetres and converted to the unit of the drawing. **Add to my parts** keeps a block of yours for other drawings.
+The `Parts` tab of the left panel holds more than 4,300 parts in 37 kinds, at least 100 in each.
+
+| Field | Kinds |
+|---|---|
+| Machine parts | bolts; socket screws and small screws; nuts and washers; pins, keys and circlips; bearings; gears; pulleys, sprockets and chains; springs, O-rings and seals; motors and couplings; cylinders and linear motion; plates, brackets and handles; steel sections and tubes; holes and machined features; weld symbols; tolerances and surface finish |
+| Piping and fluid power | pipe fittings, flanges and gaskets, plant diagram symbols, hydraulic and pneumatic symbols |
+| Electrical and safety | electronic symbols, logic and ladder diagrams, board footprints, control circuits, building wiring, fire, security and safety signs |
+| Building and furniture | doors; windows; stairs, lifts and structure; living and bedroom; office; kitchen and dining; bathroom and laundry; trees and gardens; vehicles and roads; people and sport |
+| Drawing marks | drawing marks; arrows, scales and stamps |
+
+1. Press the title of a kind to unfold it, press it again to fold it.
+2. Click a part, then its place in the drawing. The right panel gives it a factor and a rotation.
+3. **Find a part** looks through every kind. With several words, such as `M8 bolt`, `6204` or `sofa 3`, only parts that fit all of them are shown.
+
+The parts you used last stand on top. Parts are made in millimetres and converted to the unit of the drawing. **Add to my parts** keeps a block of yours for other drawings.
+
+Parts with a size in their name, such as bolts and bearings, are drawn in that size. Small details such as rounded edges are simplified. Check sizes that matter for making a part against the standard or the maker's drawing.
 
 ## 7. Measuring
 
@@ -446,14 +462,28 @@ The toolbar has **2D drawing to 3D model** and **3D model to 2D drawing** side b
 
 Open a drawing and press **2D drawing to 3D model** in the toolbar, or **Convert to a 3D model** in the `File` menu. With something selected, only that is converted.
 
-| How | What you get |
-|---|---|
-| Give it thickness | Closed outlines rise to the height you set. Outlines inside become holes |
-| Raise the lines as walls | Lines become walls of a thickness. Good for floor plans; lines need not be closed |
-| Turn it | Turns the drawing about its left edge. For drawings of the right half of a shaft |
-| Sketch only | Takes over the lines, for you to extrude |
+The way that suits the drawing is chosen already, and thickness and height are filled in to suit its size. If you do not like the result, choose another way.
 
-Frame, dimensions, text and centre lines are left out. Several views are not combined into one solid, so select a single view first.
+| Way | Result |
+|---|---|
+| By the heights this drawing tells for its parts | Offered for the example drawings. Walls, roofs or the legs of a chair stand as high as the drawing says for each of them. When you change the lines, the model is made of the changed ones |
+| Put the views together to one part | Offered when a top or side view is lined up with a front view. The views become one part |
+| Turn it about its centre line | Offered when a view is alike on both sides of a centre line. It becomes a turned part such as a shaft or a bush |
+| Give it thickness | Closed outlines are raised by a height. Outlines inside become holes |
+| Raise the lines as walls | The lines get the thickness of a wall. Suits floor plans, and works with open lines |
+| Turn it about its left edge | For drawings that show only the half at the right of the axis |
+| As a sketch only | Brings in the lines, for extruding them yourself |
+
+![A bracket made of its three views](images/en/solidparts.webp)
+
+To make the views fit together, draw them like this:
+
+- The front and top views end at the same places left and right, the front and side views above and below. First and third angle are both recognised.
+- Show holes in another view too, with **dashed** (hidden) lines. Their length is the depth of the hole. In a drawing without any hidden line, circles are taken as holes right through.
+- Draw centre lines with the line type `Centre`. A full line counts as an outline.
+- If there are several parts on a sheet, select the views of one part before converting.
+
+Shapes inside that no view shows, or slanted faces that meet, may come out differently. Turn the model afterwards and check it. Frame, dimensions and text are left out.
 
 ### From model to drawing
 

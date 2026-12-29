@@ -90,7 +90,8 @@ pub fn entity(doc: &Doc, e: &Entity, look: &Look, m: &Map, from: Option<&Style>,
             let Some(b) = doc.blocks.get(block).filter(|_| depth < 12) else { return };
             for place in places(shape, b.base) { for i in &b.entities { if doc.layer(&i.layer).is_none_or(|l| l.shown) { entity(doc, i, look, &place, Some(&style), id, false, depth + 1, out) } } }
         }
-        s => { let c = s.curves(); if !c.is_empty() { let closed = matches!(s, Shape::Poly { closed: true, .. } | Shape::Circle { .. }); let mut l = flat_chain(&c, look.tol); if (closed || c[0].closed() || matches!(s, Shape::Fit { closed: true, .. })) && l.len() > 1 { l.push(l[0]) } put(&style, Mark::Stroke(vec![l])) } }
+        s => { let c = s.curves(); if !c.is_empty() { let closed = matches!(s, Shape::Poly { closed: true, .. } | Shape::Circle { .. }); let mut l = flat_chain(&c, look.tol); // A chain that comes back to where it began has lost its last point on the way.
+            let back = c[c.len() - 1].end().dist(c[0].start()) < 1e-6 && l.len() > 2; if (closed || back || c[0].closed() || matches!(s, Shape::Fit { closed: true, .. })) && l.len() > 1 { l.push(l[0]) } put(&style, Mark::Stroke(vec![l])) } }
     }
 }
 fn ring(l: &[P]) -> Vec<P> {

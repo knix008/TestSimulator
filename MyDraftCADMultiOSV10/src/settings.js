@@ -15,7 +15,7 @@ export const FIRST = {
   theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
   homeTips: true, homeQuick: true, homeRecent: true, homeAi: true, homeExamples: true, homeMake: true, homeType: true, homeScene: true, homeBoard: null, cardClear: 25, scene: 'gears', sceneRate: 50, sceneClear: 0, sceneRandom: false, sceneAuto: false, sceneEvery: 30,
   models: [], model: '', link: false, lowerNow: 'command',
-  snap: {}, tools: {}, words: {}, hot: {}, mine: [], shut: [], followTool: true, leftNow: 'tools',
+  snap: {}, tools: {}, words: {}, hot: {}, mine: [], shut: [], openParts: [], recentParts: [], followTool: true, leftNow: 'tools',
   left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual,
   leftNow3: 'tools', edges3: true, faces3: true, clear3: false, flat3: true, grid3: true, planes3: false, rules3: true, play3: true, helper3: false, tools3: {}, render3: {},
   grid: true, rulers: true, scaleBar: true, scaleAt: null, scrollBars: true, widths: false, draft: false, paper: false, fullCross: false, snapWords: true, reach: 11, selectColour: '#e07b1f', wheelSpeed: 100, wheelTurn: false, wheelMoves: false, addClicks: false, askSnap: false, nudge: 1,

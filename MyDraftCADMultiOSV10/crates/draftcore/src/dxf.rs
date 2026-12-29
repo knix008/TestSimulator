@@ -649,9 +649,8 @@ impl Writer<'_> {
                 o.s(100, "AcDbText");
                 if h + v > 0 { o.i(73, v) }
             }
-            Shape::Solid { points } => for i in 1..points.len() - 1 {
-                // Triangles fanned out from the first corner.
-                head(o, "SOLID", "AcDbTrace"); o.p(10, points[0]); o.p(11, points[i]); o.p(12, points[i + 1]); o.p(13, points[i + 1]);
+            Shape::Solid { points } => for [a, b, c] in triangles(points) {
+                head(o, "SOLID", "AcDbTrace"); o.p(10, a); o.p(11, b); o.p(12, c); o.p(13, c);
             },
             Shape::Leader { points, text } => {
                 head(o, "LEADER", "AcDbLeader"); o.s(3, "Standard"); o.i(71, 1); o.i(72, 0); o.i(73, 3); o.i(74, 0); o.i(75, 0); o.f(40, 0.0); o.f(41, 0.0); o.i(76, points.len() as i64); points.iter().for_each(|p| o.p(10, *p));

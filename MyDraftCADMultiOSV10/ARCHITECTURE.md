@@ -36,6 +36,9 @@ To add a tool: a row in `table.rs`, its work in `tools.rs`, a picture in `src/to
 | `construct` | tangents, touching circles, ellipses from conditions, gears |
 | `modify` | trimming, corners, offsets, splitting |
 | `hatch` | boundaries from a click, pattern lines, islands |
+| `parts` | the library of parts: tables of sizes and short strokes by kind, turned into a drawing when a part is asked for |
+| `regions` | areas between lines, joined to outlines whose arcs stay arcs; lines given a width |
+| `convert`, `solids` | drawings to models: heights kept in a drawing (`pieces`), views put together, profiles about a centre line; the views of a model on a sheet |
 | `calc` | formulas and typed coordinates |
 | `paint` | a drawing as strokes, areas and words; SVG |
 | `dxf` | DXF in (text and binary) and out |
@@ -67,7 +70,7 @@ A command without a button is still found by its name. To give it one, add it to
 
 ## The page
 
-The page is plain JavaScript modules without a bundler. `app.js` holds the state and the commands; every button and menu row runs through `App.run`. `view.js` draws on two canvases, the drawing below and the tool's preview above. `panels.js` draws the side panels: `toolbox.js` the tools on the left, and on the right the settings of the tool in use or the properties of the selection. What a tool waits for stands on the command line. `forms.js` the windows of the drawing, `settings.js` the settings, `home.js` the start page with `board.js` for its cards and `scenery.js` for the moving backgrounds. `i18n.js` keeps both languages where the words are used: `L('선', 'Line')`. The content security policy forbids foreign scripts.
+The page is plain JavaScript modules without a bundler. `app.js` holds the state and the commands; every button and menu row runs through `App.run`. `view.js` draws on two canvases, the drawing below and the tool's preview above. `panels.js` draws the side panels: `parts.js` the library of parts, whose pictures the engine draws when they come in sight, `toolbox.js` the tools on the left, and on the right the settings of the tool in use or the properties of the selection. What a tool waits for stands on the command line. `forms.js` the windows of the drawing, `settings.js` the settings, `home.js` the start page with `board.js` for its cards and `scenery.js` for the moving backgrounds. `i18n.js` keeps both languages where the words are used: `L('선', 'Line')`. The content security policy forbids foreign scripts.
 
 `numbers.js` turns every number field into the same field with −, + and a unit. `keepsake.js` keeps a copy of unsaved work in the browser's database, which the start page offers after a crash.
 

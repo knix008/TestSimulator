@@ -41,8 +41,10 @@ pub fn simple(doc: &Doc, e: &Entity, depth: usize, out: &mut Vec<Entity>) {
         Shape::Ellipse { .. } | Shape::Spline { .. } | Shape::Fit { .. } => {
             let size = e.shape.bounds(doc).size();
             let points = modify_flat(&e.shape, size.0.max(size.1) / 2000.0);
-            let closed = points.len() > 2 && points[0].dist(points[points.len() - 1]) < EPS;
-            out.push(Entity { shape: poly(points[..points.len() - usize::from(closed)].to_vec(), closed), ..e.clone() });
+            // The chain of a closed curve comes without its first point at the end.
+            let c = e.shape.curves();
+            let closed = points.len() > 2 && c.last().is_some_and(|l| l.end().dist(c[0].start()) < 1e-6);
+            out.push(Entity { shape: poly(points, closed), ..e.clone() });
         }
         Shape::Insert { .. } | Shape::Dim(_) | Shape::Leader { .. } | Shape::Hatch { .. } => if depth < 16 { for p in modify::explode(e, doc) { simple(doc, &p, depth + 1, out) } },
         Shape::Text(t) if t.multi => modify::explode(e, doc).into_iter().for_each(|p| out.push(p)),
@@ -104,8 +106,8 @@ fn r12(doc: &Doc) -> Vec<u8> {
                 head(&mut s, "TEXT"); at(&mut s, 10, t.p); s(40, &f(t.height)); s(1, &dxf::escaped(&t.text).replace(['\r', '\n'], " ")); s(50, &f(t.angle.to_degrees())); s(41, &f(t.stretch));
                 if h + v > 0 { s(72, &h.to_string()); s(73, &v.to_string()); at(&mut s, 11, t.p) }
             }
-            Shape::Solid { points } => for i in 1..points.len().saturating_sub(1) {
-                head(&mut s, "SOLID"); at(&mut s, 10, points[0]); at(&mut s, 11, points[i]); at(&mut s, 12, points[i + 1]); at(&mut s, 13, points[i + 1]);
+            Shape::Solid { points } => for [a, b, c] in triangles(points) {
+                head(&mut s, "SOLID"); at(&mut s, 10, a); at(&mut s, 11, b); at(&mut s, 12, c); at(&mut s, 13, c);
             },
             _ => {}
         }

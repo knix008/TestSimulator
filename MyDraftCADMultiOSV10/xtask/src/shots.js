@@ -69,7 +69,7 @@ const scenes = {
   dimsettings: async () => { await sample('shaft'); app.run('drawing-dims'); await wait(120); return '[data-dialog=drawing]'; },
   layers: async () => { await sample('house'); app.run('tab-layers'); await wait(150); },
   layerform: async () => { await sample('house'); app.run('layer_edit-axes'); await sample('house'); app.run('layer_edit-walls'); await wait(120); return '[data-dialog=layer]'; },
-  parts: async () => { await sample('house'); app.run('tab-library'); await wait(500); },
+  parts: async () => { await sample('flange'); app.keep({ openParts: ['gears'], recentParts: ['hexbolt_m8x40', 'spring'].filter((i) => app.library.of.has(i)) }); app.run('tab-library'); q('[data-kind=gears]').scrollIntoView(); q('#left .scroll').scrollTop -= 90; await wait(700); },
   blocks: async () => { await sample('house'); for (const id of ['bed2', 'desk', 'round']) { await app.part(id); await wait(30); } app.start(''); app.run('tab-blocks'); await wait(300); },
   typing: async () => { await blank(); enter('rec; 0,0; 100,60', 'k', 'ci; 50,30; 20', 'k', 'x=12.5', 'cal', '2*pi*x', 'sqrt(3^2+4^2)', 'cal', 'li; 0,0; @50<30; @20,0', ''); app.view2d.fit(); await wait(150); },
   own: async () => { await blank(); app.keep({ words: { [T('선분', 'seg')]: 'line', gu: 'fillet' }, hot: { 'Alt+L': 'tool-line', 'Alt+C': 'tool-circle' }, mine: ['line', 'circle', 'trim', 'fillet'] }); app.tools(); app.run('own'); await wait(150); return '[data-dialog=own]'; },
@@ -108,6 +108,7 @@ const scenes = {
     app.home(); await app.run('settings-link'); await wait(150); const { links } = await import('/src/ai/remote.js'); const about = { cursor: true, claude: false, code: 'claude mcp add mydraftcad -- "C:\\Program Files\\MyDraftCAD\\MyDraftCAD.exe" --mcp' };
     q('[data-dialog=settings] .sets').innerHTML = links({ link: true }, about).html(); await wait(100); document.activeElement.blur(); return '[data-dialog=settings]';
   },
+  solidparts: async () => { await sample('bracket'); app.run('to3'); await until(() => q('[data-dialog=to3]'), 'no window'); press('[data-dialog=to3] [data-b=ok]'); await until(() => app.view === 'model' && solid.state?.bodies.length === 1 && !q('#wait3')?.textContent && !solid.engine.busy, 'no model'); await wait(700); q('#notice')?.remove(); },
   solidsheet: async () => { await model('bracket'); app.run('to2'); await wait(200); press('[data-dialog=to2] [data-b=ok]'); await until(() => app.view === 'draw', 'no drawing'); await wait(600); },
   solidcommands: async () => { await model('bracket'); await app.run('commands3'); await wait(300); return '[data-dialog=commands3]'; },
   soliddark: async () => { app.keep({ theme: 'midnight' }); app.theme(); await model('flange'); await wait(400); },

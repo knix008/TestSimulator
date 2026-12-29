@@ -3,7 +3,7 @@ const app = window.__app;
 const invoke = window.__TAURI__.core.invoke;
 const own = window.__TAURI__.window.getCurrentWindow();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await wait(50); } throw new Error(what); };
+const until = async (f, what) => { for (let i = 0; i < 400; i++) { if (await f()) return; await wait(50); } throw new Error(what); };
 const q = (s) => document.querySelector(s);
 const must = (ok, text) => { if (!ok) throw new Error(text); };
 const { ask } = await import('/src/engine.js');

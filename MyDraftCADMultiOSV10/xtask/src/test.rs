@@ -36,7 +36,8 @@ fn pages(shots: bool, which: &str) -> Result<Vec<Line>> {
     let server = serve::start(0)?;
     let folder = util::root().join("test/pages");
     let mut files: Vec<String> = std::fs::read_dir(&folder)?.flatten().filter_map(|f| f.file_name().to_string_lossy().strip_suffix(".js").map(String::from)).filter(|n| n != "common").collect();
-    files.sort();
+    // The longest one first, so that nothing waits for it at the end.
+    files.sort_by_key(|f| (f != "solids", f.clone()));
     if which != "page" {
         files.retain(|f| which.split(',').any(|w| w == f));
     }

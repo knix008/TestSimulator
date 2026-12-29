@@ -4,11 +4,12 @@
 //!   cargo xtask solid [--fast]  the 3D engine → public/solid.bin (the first time: half an hour)
 //!   cargo xtask web            the web version as files → dist/
 //!   cargo xtask build <win|mac|linux|web|all>   what users get → the project folder and release/
-//!   cargo xtask samples [ids]  the example drawings and the parts → samples/
+//!   cargo xtask samples [ids]  the example drawings → samples/
 //!   cargo xtask shots [scenes] the pictures of the guide and the tutorial → doc/images/{ko,en}/
 //!   cargo xtask video [--lang ko|en] [--preview folder]   the tutorial videos → the project folder
 //!   cargo xtask test [--only engine,cli,server,page,desktop] [--shots]   every test
 #![allow(dead_code)]
+mod heights;
 mod licences;
 mod cdp;
 mod desktop;

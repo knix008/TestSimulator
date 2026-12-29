@@ -13,21 +13,28 @@ const DXF = 'outline.dxf';
 /** Asks how, then makes a new model of what is selected, or of everything drawn. */
 export async function toModel(app, how = null) {
   const n = app.state.selection.length;
+  const part = { selected: n > 0 };
   let data;
-  try { data = bytes('outline', { selected: n > 0 }).slice(); } catch (e) { app.fail(e); return false; }
+  let can;
+  try { data = bytes('outline', part).slice(); can = ask('ways', part); } catch (e) { app.fail(e); return false; }
+  const offered = { parts: L('부분마다 정해 둔 높이로 (이 도면)', 'By the heights this drawing tells for its parts'), views: L('여러 방향의 그림을 하나로 합치기', 'Put the views together to one part'), axis: L('중심선을 축으로 돌리기', 'Turn it about its centre line') };
   const v = how ?? await form({
     id: 'to3', icon: 'to3', title: L('2D 도면을 3D 모델로', '2D drawing to 3D model'), ok: L('3D로 변환', 'Convert to 3D'), width: 520,
     note: n ? L(`고른 객체 ${n}개로 만듭니다. 닫힌 윤곽 안의 윤곽은 구멍이 됩니다.`, `Made of the ${n} selected entities. An outline inside another becomes a hole.`)
       : L('보이는 윤곽 전체로 만듭니다. 도면틀, 치수, 글, 중심선은 뺍니다. 한 부분만 바꾸려면 먼저 고르세요.', 'Made of all outlines on show, without frame, dimensions, text and centre lines. To convert a part only, select it first.'),
     fields: [
-      { k: 'how', label: L('방법', 'How'), type: 'select', value: 'solid', options: [['solid', L('두께 주기 (돌출)', 'Give it thickness (extrude)')], ['walls', L('선을 벽으로 세우기', 'Raise the lines as walls')], ['turned', L('왼쪽 끝을 축으로 돌리기', 'Turn it about its left edge')], ['sketch', L('스케치로만 가져오기', 'Bring it in as a sketch only')]] },
-      { k: 'high', label: L('두께·높이', 'Thickness or height'), type: 'number', value: 10, min: 0.001, unit: 'mm' },
-      { k: 'wall', label: L('벽 두께', 'Thickness of walls'), type: 'number', value: 2, min: 0.001, unit: 'mm' },
+      { k: 'how', label: L('방법', 'How'), type: 'select', value: can.best, options: [...can.ways.map((w) => [w, offered[w]]), ['solid', L('두께 주기 (돌출)', 'Give it thickness (extrude)')], ['walls', L('선을 벽으로 세우기', 'Raise the lines as walls')], ['turned', L('왼쪽 끝을 축으로 돌리기', 'Turn it about its left edge')], ['sketch', L('스케치로만 가져오기', 'Bring it in as a sketch only')]] },
+      { k: 'high', label: L('두께·높이', 'Thickness or height'), type: 'number', value: can.high, min: 0.001, unit: 'mm' },
+      { k: 'wall', label: L('벽 두께', 'Thickness of walls'), type: 'number', value: can.wall, min: 0.001, unit: 'mm' },
       { k: 'angle', label: L('돌리는 각도', 'Angle to turn'), type: 'number', value: 360, min: 1, max: 360, unit: '°' },
       { k: 'plane', label: L('도면을 놓을 면', 'The drawing lies'), type: 'select', value: 'XY', options: [['XY', L('바닥에 눕혀서 (평면도)', 'Flat on the ground (plan)')], ['XZ', L('앞에 세워서 (정면도)', 'Upright in front (elevation)')]] },
     ],
   });
   if (!v) return false;
+  if (v.how === 'best') v.how = can.best;
+  v.high ??= can.high;
+  v.wall ??= can.wall;
+  if (offered[v.how]) return shaped(app, v.how, part);
   if (v.how !== 'sketch' && !(v.high > 0 && v.wall > 0 && v.angle > 0)) { say(L('0보다 큰 값이어야 합니다.', 'The values have to be greater than 0.'), true); return false; }
   const m = app.solid;
   const name = app.file('', app.title(app.state)).replace(/\.$/, '');
@@ -49,14 +56,28 @@ export async function toModel(app, how = null) {
   return Boolean(made);
 }
 
+/** A model of several steps, which the engine works out from the drawing. */
+async function shaped(app, how, part) {
+  const m = app.solid;
+  const name = app.file('', app.title(app.state)).replace(/\.$/, '');
+  let plan;
+  try { plan = ask('solids', { ...part, how, ko: L(true, false) }); } catch (e) { app.fail(e); return false; }
+  const missed = await m.follow(name, plan.steps);
+  if (!missed) return false;
+  if (missed.length || plan.lost.length) app.tell(L(`만들지 못한 부분: ${[...plan.lost, ...missed].join(', ')}`, `Parts that could not be made: ${[...plan.lost, ...missed].join(', ')}`), 'bad');
+  if (!m.state.bodies.length) { say(L('입체를 만들지 못했습니다. 다른 방법을 골라 보세요.', 'No solid could be made. Try another way.'), true); return false; }
+  say(how === 'views' ? L('여러 방향의 그림을 합쳐 3D 모델로 만들었습니다.', 'The views were put together to a 3D model.') : L('3D 모델로 바꿨습니다. 왼쪽 패널의 단계에서 고칠 수 있습니다.', 'Converted to a 3D model. It can be changed in the steps at the left.'));
+  return true;
+}
+
 // ───────────── a model becomes a drawing
 
 const VIEWS = { front: SIDES.front, top: SIDES.top, right: SIDES.right, iso: SIDES.home };
 
-/** One view of the model as DXF text: its lines in millimetres, not made smaller. */
+/** One view of the model as DXF text: its lines in millimetres, not made smaller. The engine counts yaw the other way round. */
 async function seen(m, [yaw, pitch], hidden) {
   const path = 'view.dxf';
-  await m.engine.ask('run', { id: 'file.export_view_dxf', params: { camera: { target: [0, 0, 0], yaw, pitch, distance: 1000 }, curves: 'arcs', hidden: hidden ? 'dashed' : 'omit', zero: 'origin', path } });
+  await m.engine.ask('run', { id: 'file.export_view_dxf', params: { camera: { target: [0, 0, 0], yaw: -yaw, pitch, distance: 1000 }, curves: 'arcs', hidden: hidden ? 'dashed' : 'omit', zero: 'origin', path } });
   const t = new TextDecoder().decode(await m.engine.bytes('get', { path }));
   await m.engine.ask('forget', { path }).catch(() => {});
   return t;

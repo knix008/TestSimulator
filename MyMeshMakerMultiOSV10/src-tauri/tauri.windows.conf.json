@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../engine/runtimes/trellis-win/*": "engine/runtimes/trellis-win/"
+    }
+  }
+}

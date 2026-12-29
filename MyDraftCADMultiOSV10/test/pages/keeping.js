@@ -13,8 +13,27 @@ const checks = {
     app.run('block_edit'); await wait(40); must(app.state.tabs.length === 2 && q('[data-act=block_done]'), 'no tab for the block'); enter('ci; 5,5; 3', 'k'); press('[data-act=block_done]'); await wait(20); must(app.state.tabs.length === 1 && ask('blocks')[0].name === '상자', 'not back'); const s = text('print', {}); must((s.match(/<path|<circle|<polyline/g) ?? []).length, 'nothing drawn');
     app.run('block_rename'); await wait(30); type('[data-dialog=rename] [data-k=to]', 'box'); await ok('rename'); must(ask('blocks')[0].name === 'box' && shapes().filter((e) => e.shape.block === 'box').length === 3, 'not renamed');
   },
-  'every part can be put into a drawing': async () => { await blank(); app.run('tab-library'); const ids = app.parts.flatMap((g) => g.items.map((i) => i.id)); must(ids.length === 50 && all('.part').length === 50, `${ids.length} ${all('.part').length}`); let n = 0; for (const id of ids) { await app.part(id); must(app.state.run?.tool === 'insert', `${id} cannot be put in`); ask('pick', { p: [n * 100, 0], reach: 1 }); n++; } app.start(''); must(count('insert') === 50 && ask('blocks').length === 50, `${count('insert')}`); },
-  'pictures of the parts are there': async () => { const l = all('.part img'); must(l.length === 50, `${l.length}`); const bad = (await Promise.all(l.map((i) => { i.loading = 'eager'; return i.decode().then(() => '', () => i.src); }))).filter(Boolean); must(!bad.length, bad.join(' ')); },
+  'every part can be put into a drawing': async () => {
+    await blank(); const { library } = app; must(library.groups.length >= 37 && library.count >= 4300 && library.groups.every((g) => g.count >= 100), `${library.groups.length} kinds, ${library.count} parts`);
+    // One of every heading by its button, all others straight through the engine.
+    const one = library.groups.flatMap((g) => g.sets.map((s) => s.items[0].id)); let n = 0;
+    for (const id of one) { app.run(`part-${id}`); must(app.state.run?.tool === 'insert' && app.block, `${id} cannot be put in`); ask('pick', { p: [n * 100, 0], reach: 1 }); n++; } app.start(''); must(count('insert') === one.length && ask('blocks').length === one.length, `${count('insert')} of ${one.length}`);
+    await blank(); const names = new Set(); for (const p of library.of.values()) names.add(ask('block_from', { name: p.ko, part: p.id })); must(names.size === library.count && ask('blocks').length === library.count, `${ask('blocks').length} blocks`); await blank();
+  },
+  'parts unfold by kind and are found by words': async () => {
+    app.keep({ openParts: [], recentParts: [] }); app.run('tab-tools'); app.run('tab-library'); const kinds = () => all('#left [data-kind]'); must(kinds().length === app.library.groups.length && !q('#left .part'), 'not folded');
+    press('[data-act=kind-gears]'); must(all('#left .part').length === app.library.groups.find((g) => g.id === 'gears').count, `${all('#left .part').length} gears`); await until(() => all('#left .part img[src]').length > 8, 'no pictures'); must(all('#left .part img[src]').length < 100, 'pictures nobody sees'); await Promise.all(all('#left .part img[src]').map((i) => i.decode()));
+    const box = q('#left .scroll'); const last = all('#left .part').at(-1); last.scrollIntoView(); await until(() => last.querySelector('img[src]'), 'no picture after scrolling');
+    // Folding keeps the title where it was pressed; placing a part moves nothing.
+    q('[data-kind=gears]').scrollIntoView(); const at = box.scrollTop; last.click(); must(box.isConnected && box.scrollTop === at, 'the list moves'); app.start(''); press('[data-act=kind-gears]'); must(!q('#left [data-kind] .part'), 'does not fold');
+    app.run('tab-tools'); app.run('tab-library'); must(q('#left .part-group .part')?.dataset.act === last.dataset.act, 'not among the last used');
+    const find = (w) => { type('#left [data-filter=library]', w); return all('#left .part').map((b) => b.title); };
+    let l = find('m8 볼트 40'); must(l.some((t) => t === '육각 볼트 M8 × 40') && l.every((t) => /M8/.test(t)), l.slice(0, 5).join()); l = find('bearing 6204'); must(l.length >= 2 && l.every((t) => t.includes('6204')), l.join()); must(find('100x100').length > 1, 'x is not ×'); must(!find('없는것').length && q('#left .empty'), 'something was found'); must(find('m').length === 200, 'no limit'); must(!find('').length || q('#left [data-kind]'), 'the kinds do not come back');
+  },
+  'the name of every part is seen whole': async () => {
+    for (const l of ['ko', 'en']) { app.keep({ language: l, openParts: app.library.groups.map((g) => g.id) }); app.relabel(); app.run('tab-library'); await wait(100); const b = all('#left [data-kind] .part'); must(b.length === app.library.count, `${b.length} parts`); const cut = b.filter((x) => { const s = x.lastElementChild; const r = s.getBoundingClientRect(); const o = x.getBoundingClientRect(); return s.scrollWidth > s.clientWidth + 1 || r.bottom > o.bottom || r.height < 10; }); must(!cut.length, `${l}: ${cut.length} are cut, ${cut.slice(0, 3).map((x) => x.title)}`); }
+    app.keep({ language: 'ko', openParts: [] }); app.relabel();
+  },
   'a block becomes a part of mine': async () => { app.block = ask('blocks')[0].name; await app.run('block_keep'); must(app.mine.length === 1 && q('[data-act^=part-mine]'), 'not kept'); await app.run(`part_drop-${app.mine[0].id}`); must(!app.mine.length, 'not dropped'); },
   'several drawings are open at once': async () => {
     await blank(); enter('li; 0,0; 9,9', '', 'k'); press('#docs [data-act=new]'); must(app.state.tabs.length === 2 && !count('line'), 'no second'); key('Tab', { ctrlKey: true }); must(count('line') === 1, 'not the first'); const id = app.state.tab; const r = app.close(id); await wait(40); must(/저장/.test(q('.dialog')?.textContent ?? ''), 'does not ask'); press('.dialog [data-b=drop]'); await r; must(app.state.tabs.length === 1, 'not closed');

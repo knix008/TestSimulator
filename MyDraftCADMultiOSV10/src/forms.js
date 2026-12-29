@@ -2,8 +2,8 @@
 import { ask, bytes, text } from './engine.js';
 import { L, lineName } from './i18n.js';
 import { icon } from './icons.js';
-import { esc, $, dialog, form, pickFile, say } from './ui.js';
-import { WIDTHS, thumb } from './panels.js';
+import { esc, $, dialog, form, pickFile, say, thumb } from './ui.js';
+import { WIDTHS } from './panels.js';
 
 const COLOURS = ['#000000', '#ffffff', '#808080', '#c0c0c0', '#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#800000', '#808000', '#008000', '#008080', '#000080', '#800080', '#e5484d', '#f08c00', '#f5c400', '#5cb85c', '#12897c', '#1a8fc4', '#2f6fe0', '#5560d8', '#8b4fd0', '#c9437f', '#96603a', '#5b6b80', '#ff7f7f', '#ffbf7f', '#ffff7f', '#7fff7f', '#7fffff', '#7fbfff', '#7f7fff', '#ff7fff'];
 /** A palette beside `at`. `none`: words for no colour of its own. Calls back with '#rrggbb' or null. */

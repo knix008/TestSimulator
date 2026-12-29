@@ -54,7 +54,7 @@ measure|2d|거리, 각도, 길이, 넓이 재기|Measuring distances, angles, le
 measure.inside|2d|점이 도형 안에 있는지|Whether a point is inside|done|a_point_is_inside_or_not
 layers|2d|레이어와 그 상태|Layers and their states|done|layers_are_kept_in_order;a layer is made used hidden and deleted
 blocks|2d|블록|Blocks|done|a_block_is_changed_in_its_own_tab;a block is made inserted edited and named
-parts|2d|부품 라이브러리|A library of parts|done|every part can be put into a drawing;a block becomes a part of mine
+parts|2d|부품 라이브러리: 37개 분류, 분류마다 100가지 이상|A library of parts: 37 kinds, at least 100 in each|done|every_group_has_at_least_a_hundred_parts;every_part_draws;every part can be put into a drawing;parts unfold by kind and are found by words;a block becomes a part of mine
 view.named|2d|이름 붙인 보기, 확대 창|Named views, zoom windows|done|a view gets a name and comes back
 units|2d|단위와 격자(등각 포함)|Units and grids, isometric too|done|units_convert_and_points_arrive;every template has its paper and layers
 paper|2d|용지, 축척, 나눠 인쇄|Paper, scale, several sheets|done|the print window gets the sheet;the drawing prints into a PDF without a dialog
@@ -85,8 +85,9 @@ solid.sheet|3d|판금|Sheet metal|done|a sheet gets flanges, hems and a flat pat
 solid.plastic|3d|플라스틱 부품|Plastic parts|done|plastic parts get bosses, lips, rests and snap fits
 solid.frames|3d|구조 프레임과 용접|Frames and welds|done|a frame is built, trimmed, capped and stiffened;parts are welded together
 solid.assembly|3d|조립품, 조인트, 동작|Assemblies, joints, motion|done|mechanisms hold together while they move;an assembly comes apart and goes together again;the way of a point is drawn
-solid.drawings|3d|3D 모델을 2D 도면으로|Drawings of models|done|a drawing sheet is made of the model;a model becomes a drawing of its real size
-solid.from_drawing|3d|2D 도면을 3D 모델로|Models of drawings|done|a drawing becomes a model;outlines_leave_out_what_is_no_outline
+solid.drawings|3d|3D 모델을 2D 도면으로|Drawings of models|done|a drawing sheet is made of the model;a model becomes a drawing of its real size;the side view of a model is seen from the right
+solid.from_drawing|3d|2D 도면을 3D 모델로|Models of drawings|done|a drawing becomes a model;outlines_leave_out_what_is_no_outline;the window offers the ways a drawing allows;every example becomes a model one can recognise;heights_follow_the_unit_and_the_lines
+solid.from_views|3d|삼면도와 중심선에서 부품 만들기|Parts made of views and centre lines|done|views of a part become the same part again;views_are_found_and_put_together;a_part_round_in_one_view_is_turned;a_profile_on_both_sides_of_a_centre_line_is_turned
 solid.files|3d|STEP, IGES, 3MF, STL, OBJ 등|STEP, IGES, 3MF, STL, OBJ and others|done|files are written and read again;every file kind is offered and made
 solid.inspect|3d|검사와 질량 특성|Inspection and mass properties|done|everything to inspect tells its answer;looks change what is seen
 solid.render|3d|제품 렌더링|Rendering of products|done|a product is rendered with light and shadow;the settings of a rendering change the picture;a rendering is turned with the mouse and saved;a body gets a finish and keeps it;metal_mirrors_and_glass_lets_through

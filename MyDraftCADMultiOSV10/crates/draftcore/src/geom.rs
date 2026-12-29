@@ -652,6 +652,26 @@ fn numeric(a: &Curve, b: &Curve) -> Vec<(P, f64, f64)> {
     out
 }
 
+/// A filled shape cut into triangles, also where it has a corner that goes in.
+pub fn triangles(points: &[P]) -> Vec<[P; 3]> {
+    let cross = |a: P, b: P, c: P| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    let area: f64 = (0..points.len()).map(|i| { let (a, b) = (points[i], points[(i + 1) % points.len()]); a.0 * b.1 - a.1 * b.0 }).sum();
+    let mut left: Vec<P> = if area < 0.0 { points.iter().rev().copied().collect() } else { points.to_vec() };
+    let mut out = vec![];
+    while left.len() > 3 {
+        let n = left.len();
+        let ear = (0..n).map(|i| (i + 1) % n).find(|&i| {
+            let (a, b, c) = (left[(i + n - 1) % n], left[i], left[(i + 1) % n]);
+            cross(a, b, c) > 0.0 && !left.iter().any(|&p| p != a && p != b && p != c && cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0)
+        });
+        // Nothing sticks out: a corner on a straight line, or a shape that crosses itself.
+        let i = ear.or_else(|| (0..n).find(|&i| cross(left[(i + n - 1) % n], left[i], left[(i + 1) % n]).abs() < 1e-9 * area.abs())).unwrap_or(1);
+        if ear.is_some() || cross(left[(i + n - 1) % n], left[i], left[(i + 1) % n]) != 0.0 { out.push([left[(i + n - 1) % n], left[i], left[(i + 1) % n]]) }
+        left.remove(i);
+    }
+    if let [a, b, c] = left[..] { out.push([a, b, c]) }
+    out
+}
 /// Whether p is inside the closed chains (even–odd).
 pub fn inside(loops: &[Vec<P>], p: P) -> bool {
     let mut odd = false;

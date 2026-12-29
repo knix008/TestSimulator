@@ -3,8 +3,9 @@
 import { ask, text } from './engine.js';
 import { L, kindName, lang, lineName, nameOf } from './i18n.js';
 import { icon } from './icons.js';
-import { esc, $, button } from './ui.js';
+import { esc, $, button, thumb } from './ui.js';
 import { mark, tile, toolbox } from './toolbox.js';
+import * as store from './parts.js';
 import * as talk from './ai/talk.js';
 
 /** The kinds of tools: group, icon, words. */
@@ -73,7 +74,7 @@ export function wire(app) {
   const root = $('#app');
   root.addEventListener('input', (e) => {
     const d = e.target.dataset;
-    if ('filter' in d) { app.filter[d.filter] = e.target.value; sift(d.filter, e.target.value); }
+    if ('filter' in d) { if (d.filter === 'library') { store.sift(app, e.target.value); return; } app.filter[d.filter] = e.target.value; sift(d.filter, e.target.value); }
   });
   root.addEventListener('change', (e) => { const t = e.target; if (t.dataset.prop) change(app, t); else if (t.dataset.entity) shape(app, t); else if ('frame' in t.dataset) app.do(() => ask('frame', { use: t.value })); else if (t.dataset.doc) app.do(() => ask('set_doc', { [t.dataset.doc]: t.value })); });
   root.addEventListener('dblclick', (e) => {
@@ -83,12 +84,11 @@ export function wire(app) {
     if (l) app.run(`layer_edit-${l.dataset.layer}`); else if (b) app.run(`block_insert-${b.dataset.block}`);
   });
 }
-const sift = (what, words) => { const w = words.trim().toLowerCase(); for (const r of document.querySelectorAll(`[data-list=${what}] [data-name]`)) r.hidden = !r.dataset.name.toLowerCase().includes(w); for (const k of document.querySelectorAll(`[data-list=${what}] .part-group`)) k.hidden = ![...k.querySelectorAll('[data-name]')].some((x) => !x.hidden); };
+const sift = (what, words) => { const w = words.trim().toLowerCase(); for (const r of document.querySelectorAll(`[data-list=${what}] [data-name]`)) r.hidden = !r.dataset.name.toLowerCase().includes(w); };
 
 const small = (act, g, words, more = {}) => button(act, g, words, { text: false, cls: 'bare', ...more });
 const swatch = (c) => `<i class="ink" style="background:${esc(c)}"></i>`;
 const nothing = (t) => `<p class="empty">${t}</p>`;
-export const thumb = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 // ───────────── left: tools, layers, blocks, library
 
@@ -100,15 +100,16 @@ export function left(app) {
   const was = $('.scroll', box)?.scrollTop ?? 0;
   const now = app.s.leftNow;
   const same = box.dataset.tab === now;
-  // The tools stay as they are until their list changes.
-  const key = now === 'tools' ? JSON.stringify([lang(), app.s.mine, app.s.shut]) : '';
-  if (key && same && box.dataset.key === key && $('#tools', box)) { app.marks(); return; }
+  // The tools and the parts stay as they are until their list changes.
+  const key = now === 'tools' ? JSON.stringify([lang(), app.s.mine, app.s.shut]) : now === 'library' ? store.key(app) : '';
+  if (key && same && box.dataset.key === key && $('.scroll', box)) { if (now === 'tools') app.marks(); return; }
   box.dataset.tab = now;
   box.dataset.key = key;
   box.innerHTML = `<header class="tabs">${tabs(TABS, now, 'tab')}<span class="grow"></span>${fold(app, 'left')}</header>${({ tools, layers, blocks, library })[now](app)}`;
   if (now === 'tools') { if (app.filter.tools) app.seek($('#find-tool')); app.marks(); }
   if (same) $('.scroll', box).scrollTop = was;
-  if (now !== 'tools' && app.filter[now]) sift(now, app.filter[now]);
+  if (now === 'library') store.draw(app);
+  else if (now !== 'tools' && app.filter[now]) sift(now, app.filter[now]);
 }
 /** The tabs of a side panel: only the open one shows its name, the others tell it. */
 export const tabs = (list, now, act) => list.map(([id, g, k, e]) => `<button type="button" class="${id === now ? 'on' : ''}" data-act="${act}-${id}" title="${L(k, e)}" aria-label="${L(k, e)}">${icon(g)}<span>${L(k, e)}</span></button>`).join('');
@@ -136,10 +137,7 @@ function blocks(app) {
   return `<div class="panel-bar">${act('block_insert', 'tool:insert', L('넣기', 'Insert'))}${act('block_edit', 'blockedit', L('블록 고치기', 'Change the block'))}${act('block_rename', 'name', L('이름 바꾸기', 'Rename'))}${act('block_save', 'save', L('파일로 저장', 'Save as a file'))}${act('block_keep', 'drawers', L('내 부품에 넣기', 'Add to my parts'))}${act('block_remove', 'trash', L('지우기', 'Delete'))}<i class="line"></i>${act('block_new', 'plus', L('빈 블록 만들기', 'New empty block'), false)}${act('block_import', 'import', L('파일을 블록으로', 'A file as a block'), false)}</div>${search(app, 'blocks', L('블록 찾기', 'Find a block'))}<div class="scroll" data-list="blocks">${all.length ? `<div class="parts">${all.map((b) => `<button type="button" class="part ${b.name === app.block ? 'on' : ''}" data-act="block-${esc(b.name)}" data-block="${esc(b.name)}" data-name="${esc(b.name)}" title="${esc(b.name)} · ${L(`${b.used}번 씀`, `used ${b.used}×`)}">${picture(() => text('block_thumb', { name: b.name }))}<span>${esc(b.name)}</span></button>`).join('')}</div>` : nothing(L('블록이 없습니다. 객체를 고르고 ‘블록 만들기’를 누르거나, ‘부품’에서 가져오세요.', 'No blocks yet. Select entities and choose Make a block, or take one from Parts.'))}</div>`;
 }
 const picture = (get) => { try { return `<img src="${thumb(get())}" alt="" draggable="false">`; } catch { return icon('blocks'); } };
-function library(app) {
-  const groups = [...(app.mine.length ? [{ ko: '내 부품', en: 'My parts', items: app.mine.map((m) => ({ ...m, ko: m.name, en: m.name, mine: true })) }] : []), ...app.parts];
-  return `${search(app, 'library', L('부품 찾기', 'Find a part'))}<div class="scroll" data-list="library">${groups.map((g) => `<section class="part-group"><h3>${icon('drawers')}<span>${esc(nameOf(g))}</span><small>${g.items.length}</small></h3><div class="parts">${g.items.map((p) => `<button type="button" class="part" data-act="part-${esc(p.id)}" data-name="${esc(`${p.ko} ${p.en}`)}" title="${esc(nameOf(p))}">${p.mine ? `<img src="${p.thumb}" alt="" draggable="false">` : `<img src="./samples/parts/${p.id}.svg" alt="" loading="lazy" draggable="false">`}<span>${esc(nameOf(p))}</span></button>`).join('')}</div></section>`).join('') || nothing(L('부품이 없습니다.', 'No parts.'))}</div>`;
-}
+const library = (app) => `${search(app, 'library', L('부품 찾기: M8 볼트', 'Find a part: M8 bolt'))}<div class="scroll" data-list="library">${store.list(app)}</div>`;
 
 // ───────────── right: properties
 

@@ -3,13 +3,14 @@
 import * as engine from './engine.js';
 import { setLanguage, L, lang, problem, nameOf, kindName, lineName, SNAPS } from './i18n.js';
 import { icon } from './icons.js';
-import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, keepIt, form, say, notice, pickFile, base64 } from './ui.js';
+import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, confirm, keepIt, form, say, notice, pickFile, base64, thumb } from './ui.js';
 import { THEMES, themeName, applyTheme, applyFont, resolveTheme } from './themes.js';
 import { switchFlag, flagOf } from './flags.js';
 import { watchNumbers } from './numbers.js';
 import { found, mark, reveal, toggle } from './toolbox.js';
 import * as settings from './settings.js';
 import * as panels from './panels.js';
+import * as parts from './parts.js';
 import * as forms from './forms.js';
 import * as own from './own.js';
 import * as home from './home.js';
@@ -59,7 +60,6 @@ class App {
     this.block = '';
     this.grips = [];
     this.mine = [];
-    this.parts = [];
     this.samples = [];
     this.scripts = [];
     this.tutorial = new Tutorial(this);
@@ -71,9 +71,10 @@ class App {
     this.theme();
     await engine.start();
     this.table = ask('table');
+    this.library = new parts.Library();
     this.tool = Object.fromEntries(this.table.tools.map((t) => [t.id, t]));
     const list = await fetch('./samples/index.json').then((r) => (r.ok ? r.json() : null), () => null);
-    if (list) { this.samples = list.samples; this.parts = list.parts; }
+    if (list) { this.samples = list.samples; }
     this.mine = await keepsake.parts();
     own.apply(this);
     this.restore();
@@ -331,7 +332,7 @@ class App {
   }
   status() {
     const box = $('#status');
-    if (this.view === 'start') { box.innerHTML = `<span>${L(`예제 ${home.examplesOf(this).length}개 · 부품 ${this.parts.reduce((n, g) => n + g.items.length, 0)}개 · 도구 ${this.table.tools.length}개`, `${home.examplesOf(this).length} examples · ${this.parts.reduce((n, g) => n + g.items.length, 0)} parts · ${this.table.tools.length} tools`)}</span><span class="grow"></span><span>MyDraftCAD V${VERSION}</span>`; box.dataset.key = ''; return; }
+    if (this.view === 'start') { box.innerHTML = `<span>${L(`예제 ${home.examplesOf(this).length}개 · 부품 ${this.library.count.toLocaleString()}개 · 도구 ${this.table.tools.length}개`, `${home.examplesOf(this).length} examples · ${this.library.count.toLocaleString()} parts · ${this.table.tools.length} tools`)}</span><span class="grow"></span><span>MyDraftCAD V${VERSION}</span>`; box.dataset.key = ''; return; }
     if (this.view === 'model') { this.solid.status(); return; }
     const { snap, locked, selection, count, unit, frame, run } = this.state;
     const point = run?.want === 'point';
@@ -554,13 +555,23 @@ class App {
     this.refresh(true);
     say(L('마지막 작업을 이어서 합니다.', 'Going on with the last work.'));
   }
-  async part(id) {
+  /** A part of the library, or one of the user's own, becomes a block at the pointer. */
+  part(id) {
     const mine = this.mine.find((m) => m.id === id);
-    const p = mine ?? this.parts.flatMap((g) => g.items).find((x) => x.id === id);
-    const t = mine ? mine.text : await fetch(`./samples/parts/${id}.mdc`).then((r) => (r.ok ? r.text() : null), () => null);
-    if (t === null) { say(L('부품을 읽을 수 없습니다.', 'The part cannot be read.'), true); return; }
-    this.do(() => { this.block = ask('block_from', { name: mine ? p.name : id, text: t }); });
+    const p = this.library.of.get(id);
+    if (!this.do(() => { this.block = ask('block_from', mine ? { name: mine.name, text: mine.text } : { name: p ? nameOf(p) : id, part: id }); })) return;
+    if (!mine) parts.used(this, id);
     this.start('insert');
+  }
+  /** Unfolds or folds a kind of parts; its title stays where it was pressed. */
+  kind(id) {
+    const at = () => $(`#left [data-kind="${id}"]`)?.getBoundingClientRect().top ?? 0;
+    const was = at();
+    parts.toggle(this, id);
+    panels.left(this);
+    const box = $('#left [data-list=library]');
+    if (box) box.scrollTop += at() - was;
+    $(`#left [data-kind="${id}"] h3 button`)?.focus({ preventScroll: true });
   }
   /** The print window: a window of its own with the sheets, printer and margins. */
   print() {
@@ -675,11 +686,12 @@ class App {
       case 'block_new': { const v = await form({ id: 'blocknew', icon: 'plus', title: L('빈 블록 만들기', 'New empty block'), fields: [{ k: 'name', label: L('이름', 'Name'), value: '' }] }); if (v && this.do(() => ask('block_add', { name: v.name }))) { this.block = v.name.trim(); this.run('block_edit'); } break; }
       case 'block_rename': { const v = await form({ id: 'rename', icon: 'name', title: L('블록 이름 바꾸기', 'Rename the block'), fields: [{ k: 'to', label: L('새 이름', 'New name'), value: block }] }); if (v && v.to !== block && this.do(() => ask('block_rename', { name: block, to: v.to }))) { this.block = v.to.trim(); panels.left(this); } break; }
       case 'block_save': this.save(this.file('mdc', block), bytes('block_save', { name: block }), 'application/json'); break;
-      case 'block_keep': { const t = text('block_save', { name: block }); this.mine = [...this.mine.filter((m) => m.name !== block), { id: `mine_${Date.now().toString(36)}`, name: block, text: t, thumb: panels.thumb(text('block_thumb', { name: block })) }]; await keepsake.keepParts(this.mine); this.keep({ leftTab: 'library' }); panels.left(this); say(L(`‘${block}’을(를) 내 부품에 넣었습니다.`, `${block} is among your parts now.`)); break; }
+      case 'block_keep': { const t = text('block_save', { name: block }); this.mine = [...this.mine.filter((m) => m.name !== block), { id: `mine_${Date.now().toString(36)}`, name: block, text: t, thumb: thumb(text('block_thumb', { name: block })) }]; await keepsake.keepParts(this.mine); this.keep({ leftTab: 'library' }); panels.left(this); say(L(`‘${block}’을(를) 내 부품에 넣었습니다.`, `${block} is among your parts now.`)); break; }
       case 'part_drop': this.mine = this.mine.filter((m) => m.id !== rest); await keepsake.keepParts(this.mine); panels.left(this); break;
       case 'block_remove': { const used = ask('blocks').find((b) => b.name === block)?.used; if (!used || await confirm(L('블록 지우기', 'Delete the block'), L(`‘${block}’ 블록과, 도면에 넣은 ${used}개를 모두 지웁니다.`, `Deletes ${block} and its ${used} inserts.`), L('지우기', 'Delete'))) this.do(() => ask('block_remove', { name: block })); break; }
       case 'block_import': { const f = await pickFile(desk.KINDS.map((k) => `.${k}`).join(), 'base64'); if (f && this.do(() => { this.block = ask('block_from', { name: f.name.replace(/\.\w+$/, ''), data: f.data, fresh: true }); })) { this.keep({ leftTab: 'blocks' }); panels.left(this); this.start('insert'); } break; }
       case 'part': this.part(rest); break;
+      case 'kind': this.kind(rest); break;
       // pens
       case 'pens': this.pens(rest); break;
       case 'colour': { const now = ask('props').color; forms.palette($('[data-act=colour-selection]'), now[0] ?? null, L('레이어 색', 'By layer'), (c) => this.do(() => ask('set_pen', { pen: { color: c } }))); break; }
