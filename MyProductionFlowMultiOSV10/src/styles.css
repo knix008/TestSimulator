@@ -891,7 +891,7 @@ html.is-viewer #app, html.is-viewer #app:not(:empty) { display: block; min-width
 .viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--toolbar); flex: none; }
 .viewer-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 0 0; font-size: 1.05em; white-space: nowrap; }
 .viewer-title .icon { color: var(--accent); width: 20px; height: 20px; }
-.viewer-chapters { max-width: 320px; min-width: 160px; }
+.viewer-chapters { width: 250px; max-width: 320px; min-width: 160px; }
 .viewer-find { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .viewer-find > .icon { width: 15px; height: 15px; color: var(--muted); }
 .viewer-find input[type="search"] { border: 0 !important; box-shadow: none !important; background: transparent; width: 170px; padding: 3px 2px; }

@@ -79,6 +79,7 @@ MySketchBook과 같은 셸: 메뉴는 팝업 OS 창(웹은 iframe), 설정·테�
 - **자료** (`data/`): `table.js`(CSV·EUC-KR·xlsx·xls(`xls.js`, BIFF8), 라이브러리 없음) → `plan.js`(제목으로 열 찾기, 시각 변환) → `fit.js`(분포 후보마다 맞추고 KS 거리로 고름). `dxf.js`는 선만 뽑습니다. 도면의 선은 `data/underlay.js`가 따로 들고 있고 모델에는 id와 위치만 있어 실행 취소 기록이 커지지 않습니다. 저장할 때만 파일에 넣습니다.
 - **연결 보안**: `live/security.js`가 OPC UA의 인증서·서명·암호화(WebCrypto)를, `src-tauri/src/net.rs`가 MQTT의 TLS(rustls, 운영체제의 신뢰 목록)를 맡습니다. 모르는 서버 인증서는 `LiveLink.trust`가 사용자에게 묻고, 받아들인 지문은 localStorage(모델 파일이 아님)에 둡니다. 앱의 개인 키는 IndexedDB에 꺼낼 수 없는 키로 있습니다. 더 약한 정책으로 낮추는 응답은 거절합니다.
 - **실시간** (`live/`): `mqtt.js`·`opcua.js`는 바이트 통로 `{ send, close, onData, onClose }` 위에서 돕니다. 통로는 WebSocket(웹) 또는 `native.tcpPipe`(데스크톱, `src-tauri/src/net.rs` — 주 창만 열 수 있음)입니다. `hub.js` `LiveLink`가 연결·재연결·폴링을 맡고, 값은 `Simulation.setInput(name, value)`로 실행 중인 복사본에만 들어갑니다. 비밀번호는 `state.livePassword`에만 있고 저장하지 않습니다.
+- **인쇄 창** (`print`, `print-guide`, `print-tutorial`): 팝업 페이지를 쓰지만 독립된 창입니다. 데스크톱은 `lib.rs open_print_window`(시스템 제목 막대, 소유자 없음, 자리 기억), 웹은 브라우저 창이고, 튜토리얼 중에만 프레임입니다. 문서는 `report/fromhtml.js`가 HTML을 보고서와 같은 블록으로 바꿔 `report/paginate.js`가 쪽을 나눕니다. `contentWindow.print()`는 쓰지 않습니다.
 - **팝업을 연달아 열기** (`platform/popups.js`): 웹 프레임의 닫힘 메시지에는 몇 번째로 연 창인지(`open`)가 들어 있어 늦게 온 메시지가 새 창을 닫지 않습니다. 데스크톱은 앞 창이 사라질 때까지 250 ms 기다립니다.
 
 ## 9. 블록 확장과 진단

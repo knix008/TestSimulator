@@ -83,10 +83,10 @@ mod platform {
                     }
                 }
             }
-            let mut length = 0u32;
-            let _ = GetDefaultPrinterW(None, &mut length);
+            // Asked once, with room for any name: every call can take seconds.
+            let mut length = 1024u32;
             let mut wide = vec![0u16; length as usize];
-            let default_printer = if length > 0 && GetDefaultPrinterW(Some(PWSTR(wide.as_mut_ptr())), &mut length).as_bool() {
+            let default_printer = if GetDefaultPrinterW(Some(PWSTR(wide.as_mut_ptr())), &mut length).as_bool() {
                 String::from_utf16_lossy(&wide[..(length as usize).saturating_sub(1)])
             } else {
                 String::new()

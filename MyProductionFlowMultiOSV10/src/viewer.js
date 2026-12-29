@@ -15,12 +15,13 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { loadSettings, STORAGE_KEY } from './domain/settings.js';
 import {
-  chapterEntries, currentChapter, DOC_KINDS, docFile, docUrl, docWindowTitle, entryAt, findOffsets, formatTime, isDocKind,
+  chapterEntries, currentChapter, DOC_KINDS, docFile, docPrintKind, docUrl, docWindowTitle, entryAt, findOffsets, formatTime, isDocKind,
   markOffsets, parseVideoChapters, stepMatch, VIDEO_CHAPTERS_FILE, VIDEO_FILE, VIDEO_SPEEDS,
 } from './domain/helpdocs.js';
 import { setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
+import { openPrintWindow } from './platform/popups.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 
 const params = new URLSearchParams(location.search);
@@ -92,7 +93,7 @@ function barHtml() {
   }
   const q = state.find.query;
   return `${title}
-    <select class="viewer-chapters" data-icon="docText" data-viewer-chapter title="${escapeHtml(t('reader.chapters'))}" aria-label="${escapeHtml(t('reader.chapters'))}">${chapterOptions()}</select>
+    <select class="viewer-chapters" data-icon="notes" data-viewer-chapter title="${escapeHtml(t('reader.chapters'))}" aria-label="${escapeHtml(t('reader.chapters'))}">${chapterOptions()}</select>
     <span class="grow"></span>
     <span class="viewer-find" title="${escapeHtml(t('reader.find'))}">${icon('search')}<input type="search" data-viewer-find value="${escapeHtml(q)}" placeholder="${escapeHtml(t('reader.findPlaceholder'))}" aria-label="${escapeHtml(t('reader.find'))}" spellcheck="false" /><output data-find-count>${escapeHtml(findCountText())}</output>
       <button class="icon-button" data-viewer="find-prev" title="${escapeHtml(t('reader.findPrev'))}" aria-label="${escapeHtml(t('reader.findPrev'))}">${icon('chevronUp')}</button>
@@ -182,6 +183,8 @@ function onDocLoad() {
   renderBar();
   if (state.find.query) runFind(state.find.query, false);
   doc.addEventListener('keydown', onKey);
+  doc.addEventListener('contextmenu', openDocMenu);
+  doc.addEventListener('pointerdown', closeDocMenu);
   doc.addEventListener('click', (event) => {
     const link = event.target.closest?.('a[href]');
     const target = link?.getAttribute('href') ?? '';
@@ -287,8 +290,42 @@ function focusFind() {
   input.select();
 }
 
+/** The print window of this document, a window of its own (in the tutorial's frame the main window shows it). */
 function printDoc() {
-  frame()?.contentWindow?.print();
+  const url = docUrl(kind, state.lang);
+  if (!url) return;
+  const name = t(info.title);
+  const version = `MyProductionFlow v${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0'}`;
+  const printParams = { source: url, name, version, file: docFile(kind, state.lang).replace(/\.html$/, ''), dir: settings.lastDirectory };
+  if (inFrame) { toHost('action', { action: 'doc-print', print: docPrintKind(kind), params: printParams }); return; }
+  openPrintWindow(docPrintKind(kind), printParams, { title: `${t('print.title')} — ${name}`, dark: theme().dark })
+    .catch((error) => showDocError(error));
+}
+function showDocError(error) {
+  native.emitTo?.('main', 'popup-message', { kind: `doc-${kind}`, type: 'action', data: { action: 'report-error', message: native.errorText(error), context: `doc-${kind}` } })?.catch?.(() => {});
+}
+
+// The right button in a document: the browser's own menu would offer its own print.
+function closeDocMenu() { root.querySelector('.viewer-menu')?.remove(); }
+function openDocMenu(event) {
+  event.preventDefault();
+  closeDocMenu();
+  const doc = frameDoc();
+  const picked = String(doc?.getSelection?.() ?? '');
+  const items = [['copy', 'copy', 'action.copy', 'Ctrl+C', !picked], ['select-all', 'selectAll', 'action.selectAll', 'Ctrl+A'], ['find', 'search', 'reader.find', 'Ctrl+F'], ['print', 'print', 'reader.print', 'Ctrl+P']];
+  const menu = document.createElement('div');
+  menu.className = 'viewer-menu'; menu.setAttribute('role', 'menu');
+  menu.innerHTML = items.map(([id, glyph, label, key = '', off = false]) => `<button role="menuitem" data-viewer="${id}" ${off ? 'disabled' : ''}>${icon(glyph)}<span>${escapeHtml(t(label).replace(/\s*\(.*\)$/, ''))}</span><kbd>${key}</kbd></button>`).join('');
+  root.append(menu);
+  const at = frame().getBoundingClientRect(); const size = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(at.left + event.clientX, window.innerWidth - size.width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(at.top + event.clientY, window.innerHeight - size.height - 4))}px`;
+}
+async function copyPicked() {
+  const picked = String(frameDoc()?.getSelection?.() ?? '');
+  if (!picked) return;
+  if (desktop) await native.invoke('clipboard_write', { text: picked }).catch(() => {});
+  else await navigator.clipboard?.writeText(picked).catch(() => {});
 }
 
 async function openExternal() {
@@ -427,6 +464,7 @@ async function toggleFullscreen() {
 // ───────────────────────── input
 
 function onKey(event) {
+  closeDocMenu();
   const key = event.key;
   const ctrl = event.ctrlKey || event.metaKey;
   if (kind !== 'video') {
@@ -455,12 +493,16 @@ root.addEventListener('click', (event) => {
     return;
   }
   const button = event.target.closest('[data-viewer]');
+  closeDocMenu();
   if (!button) return;
   switch (button.dataset.viewer) {
     case 'lang': switchLanguage(button.dataset.value); break;
     case 'find-next': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, false); break;
     case 'find-prev': runFind(root.querySelector('[data-viewer-find]')?.value ?? '', true, true); break;
     case 'print': printDoc(); break;
+    case 'copy': copyPicked(); break;
+    case 'select-all': frameDoc()?.getSelection?.().selectAllChildren(frameDoc().querySelector('main') ?? frameDoc().body); break;
+    case 'find': focusFind(); break;
     case 'external': openExternal(); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'close': toHost('close'); break;
@@ -491,6 +533,7 @@ root.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keydown', onKey);
+window.addEventListener('blur', closeDocMenu);
 
 document.addEventListener('fullscreenchange', () => {
   // The OS window goes full screen with the video (WebView2 only fills the page otherwise).

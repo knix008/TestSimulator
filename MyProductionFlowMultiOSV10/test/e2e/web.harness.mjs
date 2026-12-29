@@ -83,7 +83,7 @@ export class WebApp {
     // (a headless page otherwise stops its animation frames after a while).
     this.browser = spawn(browser, ['--headless=new', ...gpuFlags, `--remote-debugging-port=${this.port}`, `--user-data-dir=${this.profile}`,
       `--window-size=${this.width},${this.height}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--disable-features=Translate',
-      '--disable-sync', '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+      '--disable-sync', '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-popup-blocking',
       'about:blank'], { stdio: 'ignore' });
     const target = await waitTarget(this.port, (item) => item.type === 'page', 30000);
     this.main = await new Page(target).open();

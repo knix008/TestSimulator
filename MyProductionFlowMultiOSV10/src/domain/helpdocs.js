@@ -20,6 +20,9 @@ export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 /** Window label of a document kind. */
 export const docLabel = (kind) => `doc-${kind}`;
 
+/** The print window of a document kind (popup kind; platform/popups.js). */
+export const docPrintKind = (kind) => `print-${kind}`;
+
 /** "doc/UsersGuide.en.html" (relative to the app page). */
 export function docUrl(kind, language) {
   const info = DOC_KINDS[kind];

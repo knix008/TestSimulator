@@ -27,6 +27,9 @@ installTooltips(document);
 // Every number field of every window gets − / + buttons and shows its unit.
 installNumberBoxes(document);
 
+// Ctrl+P never opens the browser's own print dialog: printing has its window (app.js, viewer.js, popup.js open it).
+document.addEventListener('keydown', (event) => { if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'p') event.preventDefault(); }, true);
+
 const search = new URLSearchParams(location.search);
 const framed = search.get('popup');
 // Documents and the tutorial video: OS windows "doc-<kind>" (desktop), index.html?viewer=<kind> (browser tab, tutorial frame).

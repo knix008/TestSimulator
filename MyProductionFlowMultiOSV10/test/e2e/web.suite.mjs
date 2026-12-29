@@ -362,18 +362,49 @@ export const CASES = [
     if (formats.join() !== 'md,html,docx,pdf') throw new Error('formats ' + formats);
     if (!rd.querySelector('iframe.rp-preview') || rd.querySelectorAll('[data-rp-section]').length < 5) throw new Error('report window');
     await A.popups.close('report');
-    // Print window: printer, paper, the pages; landscape lays the pages out again.
-    A.run('print'); await T.popupReady('print');
-    const pd = () => document.querySelector('.web-popup-print iframe').contentDocument;
-    try { await T.until(() => pd().querySelectorAll('.ps-page img').length > 0, 20000, 'print pages'); } catch (e) { throw new Error('print pages: ' + (pd()?.body?.innerText ?? 'no frame').slice(0, 400)); }
+    // Print window: a browser window of its own (not a frame) — printer, paper, the pages; landscape lays the pages out again.
+    A.run('print'); const pw = await T.until(() => A.popups.windows.get('print'), 8000, 'print window');
+    const pd = () => pw.document;
+    if (document.querySelector('.web-popup-print')) throw new Error('the print window is a frame in the page');
+    try { await T.until(() => pd().querySelectorAll('.ps-page img').length > 0, 20000, 'print pages'); } catch (e) { throw new Error('print pages: ' + (pd()?.body?.innerText ?? 'no window').slice(0, 400)); }
+    if (pw === window || pw.parent !== pw || pd().querySelector('.popup-head').getBoundingClientRect().height) throw new Error('not a window of its own');
     const portrait = pd().querySelectorAll('.ps-page img').length;
     if (!pd().querySelector('[data-ps="paper"]') || !pd().querySelector('[data-ps="copies"]')) throw new Error('setup fields');
     const r0 = pd().querySelector('.ps-page').getBoundingClientRect();
     pd().querySelector('[data-ps-seg="orientation"][data-value="landscape"]').click();
     await T.until(() => { const r = pd().querySelector('.ps-page')?.getBoundingClientRect(); return r && r.width > r.height; }, 20000, 'landscape pages');
     if (!(r0.height > r0.width)) throw new Error('portrait page not tall');
-    await A.popups.close('print');
+    // It is not a popup of the page: closing those leaves it open. The choice of paper is kept for the next time.
+    await A.popups.closeAll(); if (pw.closed) throw new Error('closed with the popups');
+    pd().querySelector('[data-ps-seg="orientation"][data-value="portrait"]').click();
+    await A.popups.close('print'); await T.until(() => pw.closed, 5000, 'closed');
     return { pdfPages: pages, portrait, pics: pics.length };`, 180000],
+  ['print the guide and the tutorial: each document window opens a print window of its own', `
+    const names = []; const out = {};
+    for (const [kind, lang, least] of [['guide', 'ko', 12], ['tutorial', 'en', 7]]) {
+      const view = window.open(location.pathname + '?viewer=' + kind + '&lang=' + lang, 'test-doc-' + kind); names.push(view);
+      const doc = await T.until(() => view.document.querySelector('.viewer-frame')?.contentDocument?.querySelector('h2') && view.document.querySelector('.viewer-frame').contentDocument, 20000, kind);
+      let dialogs = 0; view.print = () => { dialogs += 1; }; doc.defaultView.print = () => { dialogs += 1; };
+      // The button (guide), Ctrl+P inside the document (tutorial).
+      if (kind === 'guide') view.document.querySelector('[data-viewer="print"]').click(); else doc.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true }));
+      await T.sleep(300);
+      const pw = window.open('', 'myproductionflow-print-' + kind); names.push(pw);
+      await T.until(() => pw.document.querySelectorAll('.ps-page img').length > 0, 30000, 'pages of ' + kind);
+      if (dialogs || pw.parent !== pw || view.document.querySelector('.web-popup')) throw new Error(kind + ': not a window of its own, dialogs ' + dialogs);
+      const pages = () => pw.document.querySelectorAll('.ps-page img').length; const all = pages();
+      const chapters = [...pw.document.querySelectorAll('[data-rp-section]')]; if (chapters.length < least) throw new Error(kind + ': chapters ' + chapters.length);
+      if (all < 8) throw new Error(kind + ': pages ' + all);
+      // One chapter only: fewer pages.
+      pw.document.querySelector('[data-rp-all]').click(); await T.sleep(100); pw.document.querySelectorAll('[data-rp-section]')[3].click();
+      await T.until(() => pages() && pages() < all, 20000, 'one chapter of ' + kind);
+      const pic = pw.document.querySelector('.ps-page img'); await pic.decode(); if (pic.naturalWidth < 1000) throw new Error('page picture ' + pic.naturalWidth);
+      if (!pw.document.title.includes(A.t(kind === 'guide' ? 'action.userGuide' : 'action.tutorialDoc'))) throw new Error('title ' + pw.document.title);
+      out[kind] = [chapters.length, all, pages()];
+    }
+    // The right button in a document offers the app's menu, not the browser's with its print.
+    const doc = names[0].document.querySelector('.viewer-frame').contentDocument; const ev = new doc.defaultView.MouseEvent('contextmenu', { clientX: 200, clientY: 200, bubbles: true, cancelable: true });
+    doc.querySelector('p').dispatchEvent(ev); if (!ev.defaultPrevented || !names[0].document.querySelector('.viewer-menu [data-viewer="print"]')) throw new Error('no menu of its own');
+    for (const w of names) w.close(); return out;`, 90000],
   ['panel buttons sit on the menu bar and do nothing on the start page', `
     A.actions.showStartPage(true); await T.frames(3);
     const bar = document.querySelector('#menubar .menubar-panels');

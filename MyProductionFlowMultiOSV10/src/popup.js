@@ -12,7 +12,7 @@ import {
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
-import { POPUPS, popupParams } from './platform/popups.js';
+import { isPrintKind, POPUPS, popupParams } from './platform/popups.js';
 import {
   applyFont, applyTheme, contrast, CUSTOM, CUSTOM_KEYS, customFrom, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName,
 } from './themes.js';
@@ -22,10 +22,16 @@ import { renderSimSettings, renderSimPopup, simPopupAction, simHostMessage } fro
 
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
-const kind = new URLSearchParams(location.search).get('popup') ?? (desktop ? appWindow.label.replace(/^popup-/, '') : 'settings');
+const asked = new URLSearchParams(location.search).get('popup');
+/** This popup's name: its window label, parameters and messages. The print windows ('print', 'print-guide', …) share one page. */
+const channel = asked ?? (desktop ? appWindow.label.replace(/^popup-/, '') : 'settings');
+const kind = isPrintKind(channel) ? 'print' : channel;
+/** A window of its own (print): it has the system's title bar and size, so it draws no header. */
+const ownWindow = kind === 'print' && (desktop ? !asked : window.parent === window);
 const root = document.querySelector('#app');
-document.title = `popup-${kind}`;
+document.title = `popup-${channel}`;
 document.documentElement.classList.add(`popup-kind-${kind}`);
+document.documentElement.classList.toggle('popup-own', ownWindow);
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
@@ -35,8 +41,9 @@ const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
 /** `open` tells the host which opening of this popup a message belongs to. */
 function send(type, data, open = state.params.open) {
-  if (desktop) return native.emitTo('main', 'popup-message', { kind, type, data }).catch(() => {});
-  globalThis.parent?.postMessage({ myproductionflow: true, kind, type, data, open }, location.origin);
+  if (desktop) return native.emitTo('main', 'popup-message', { kind: channel, type, data }).catch(() => {});
+  // The page that opened it: around the frame, or the opener of a browser window (gone when that was closed).
+  (ownWindow ? window.opener : window.parent)?.postMessage({ myproductionflow: true, kind: channel, type, data, open }, location.origin);
   return Promise.resolve();
 }
 const result = (data) => send('result', data);
@@ -45,7 +52,8 @@ const action = (name, data = {}) => send('action', { action: name, ...data });
 async function close(value = null) {
   const { open } = state.params;
   if (value) await result(value);
-  if (desktop) await native.invoke('close_popup', { kind }).catch(() => {});
+  if (desktop) await native.invoke('close_popup', { kind: channel }).catch(() => {});
+  else if (ownWindow) window.close();
   else send('close', undefined, open);
 }
 
@@ -68,9 +76,9 @@ function ready() {
 
 const state = {
   settings: loadSettings(globalThis.localStorage),
-  params: popupParams(kind),
-  tab: popupParams(kind).tab ?? 'general',
-  themeGroup: popupParams(kind).themeGroup ?? null,
+  params: popupParams(channel),
+  tab: popupParams(channel).tab ?? 'general',
+  themeGroup: popupParams(channel).themeGroup ?? null,
   fonts: null,
   fontError: null,
   info: null,
@@ -87,8 +95,10 @@ const L = () => getLanguage();
 
 function applyLook() {
   setLanguage(s().language);
-  applyTheme(resolveTheme(s().theme, prefersDark(), s().customTheme));
+  const theme = resolveTheme(s().theme, prefersDark(), s().customTheme);
+  applyTheme(theme);
   applyFont(s());
+  if (desktop && ownWindow) appWindow.setTheme(theme.dark ? 'dark' : 'light').catch(() => {});
 }
 
 function update(patch) {
@@ -98,15 +108,17 @@ function update(patch) {
   render();
 }
 
-window.addEventListener('error', (event) => { if (/^ResizeObserver loop/.test(String(event.message ?? ''))) return; action('report-error', { message: String(event.error?.message ?? event.message), detail: String(event.error?.stack ?? ''), context: `popup-${kind}` }); });
-window.addEventListener('unhandledrejection', (event) => action('report-error', { message: native.errorText(event.reason), detail: String(event.reason?.stack ?? ''), context: `popup-${kind}` }));
+window.addEventListener('error', (event) => { if (/^ResizeObserver loop/.test(String(event.message ?? ''))) return; action('report-error', { message: String(event.error?.message ?? event.message), detail: String(event.error?.stack ?? ''), context: `popup-${channel}` }); });
+window.addEventListener('unhandledrejection', (event) => action('report-error', { message: native.errorText(event.reason), detail: String(event.reason?.stack ?? ''), context: `popup-${channel}` }));
 
 // ───────────────────────── frame
 
 let osTitle = '';
 function setOsTitle(title) {
-  if (!desktop || !title || title === osTitle) return;
+  if (!title || title === osTitle) return;
   osTitle = title;
+  if (ownWindow && !desktop) document.title = `${title} — MyProductionFlow`;
+  if (!desktop) return;
   appWindow.setTitle(`${title} — MyProductionFlow v${VERSION}`).catch(() => {});
 }
 
@@ -197,7 +209,7 @@ function render() {
     alignRows();
     updateTabsNav();
   } catch (error) {
-    action('report-error', { message: String(error?.message ?? error), detail: String(error?.stack ?? ''), context: `popup-${kind}` });
+    action('report-error', { message: String(error?.message ?? error), detail: String(error?.stack ?? ''), context: `popup-${channel}` });
   }
 }
 
@@ -985,6 +997,8 @@ root.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  // Ctrl+P (main.js keeps the browser's own print dialog away): the report opens its print window; there it goes to the Print button.
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') { if (kind === 'report') action('open-print'); else if (kind === 'print') root.querySelector('[data-action="print-go"]')?.focus(); return; }
   if (event.key === 'Escape') {
     event.preventDefault();
     // A menu: Esc closes the innermost open submenu first.
@@ -1105,7 +1119,7 @@ function keepFocus(draw) {
 }
 
 function refresh() {
-  state.params = popupParams(kind);
+  state.params = popupParams(channel);
   state.settings = loadSettings(globalThis.localStorage);
   state.tab = state.params.tab ?? 'general';
   state.copied = false;
@@ -1118,7 +1132,7 @@ function refresh() {
   state.draft = null;
   if (kind === 'theme' || kind === 'color') { state.placed = false; pickerDone = false; colorDone = false; }
   // Report and print windows start again from the new report (sections, page setup, laid-out pages).
-  if (kind === 'report' || kind === 'print') Object.assign(state, { sections: null, setup: null, pages: null, pagesKey: null, size: null, status: '', statusKind: '', images: null, askedImages: false, gen: (state.gen ?? 0) + 1 });
+  if (kind === 'report' || kind === 'print') Object.assign(state, { sections: null, setup: null, pages: null, pagesKey: null, size: null, status: '', statusKind: '', images: null, askedImages: false, file: null, fileAsked: false, gen: (state.gen ?? 0) + 1 });
   if (kind === 'settings' && state.params.themeGroup) state.themeGroup = state.params.themeGroup;
   applyLook();
   render();

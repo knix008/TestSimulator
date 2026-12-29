@@ -19,8 +19,12 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 /// by the main window: it can sit outside the main window and closes with it.
 const POPUP_KINDS: &[&str] = &[
     "settings", "about", "confirm", "error", "progress", "recent", "menu", "theme", "welcome", "color", "prompt",
-    "experiment", "report", "print",
+    "experiment", "report",
 ];
+
+/// Print windows (label `popup-<kind>`): the report, the user's guide and the tutorial. Ordinary windows of
+/// their own, like the document windows (open_print_window).
+const PRINT_KINDS: &[&str] = &["print", "print-guide", "print-tutorial"];
 
 #[derive(Default)]
 struct Shared {
@@ -284,24 +288,52 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
     if !DOC_KINDS.contains(&kind.as_str()) {
         return Err(format!("unknown document {kind}"));
     }
+    open_own_window(&app, &format!("doc-{kind}"), &title, (width, height), (640.0, 420.0), dark).map(|_| ())
+}
+
+/// Opens the print window of `kind` — the report, or a document printed from its own window — or brings it
+/// back with its new content (the page reads it from the shared storage). It works like a document window:
+/// system title bar, resizable, its own taskbar button, not owned by the window that opened it.
+#[tauri::command]
+async fn open_print_window(app: AppHandle, kind: String, title: String, width: f64, height: f64, dark: Option<bool>) -> Result<(), String> {
+    if !PRINT_KINDS.contains(&kind.as_str()) {
+        return Err(format!("unknown print window {kind}"));
+    }
+    let label = format!("popup-{kind}");
+    if !open_own_window(&app, &label, &title, (width, height), (860.0, 520.0), dark)? {
+        let _ = app.emit_to(label.as_str(), "popup-refresh", kind);
+    }
+    Ok(())
+}
+
+/// An ordinary window of its own: created (true), or the open one brought to the front (false). The page
+/// shows it once drawn (popup_ready); its place and size are remembered (window-state.<label>.json).
+/// Only from async commands: creating a window from a synchronous one deadlocks on Windows.
+fn open_own_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64), least: (f64, f64), dark: Option<bool>) -> Result<bool, String> {
     static CREATING: Mutex<()> = Mutex::new(());
     let _guard = CREATING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let label = format!("doc-{kind}");
-    if let Some(window) = app.get_webview_window(&label) {
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-        return Ok(());
+        return Ok(false);
     }
-    let state_path = window_state::state_file(&app).map(|path| path.with_file_name(format!("window-state.{label}.json")));
-    let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(&app, path));
-    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    // Not larger than the screen it opens on.
+    let screen = app.primary_monitor().ok().flatten().map(|m| {
+        let area = m.work_area().size.to_logical::<f64>(m.scale_factor());
+        (area.width - 24.0, area.height - 48.0)
+    });
+    let (most_w, most_h) = screen.unwrap_or((4000.0, 3000.0));
+    let (width, height) = (size.0.min(most_w).max(least.0), size.1.min(most_h).max(least.1));
+    let state_path = window_state::state_file(app).map(|path| path.with_file_name(format!("window-state.{label}.json")));
+    let placement = state_path.as_deref().and_then(|path| window_state::saved_placement(app, path));
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title(title)
         .decorations(true)
         .resizable(true)
         .maximizable(true)
         .minimizable(true)
-        .min_inner_size(640.0, 420.0)
+        .min_inner_size(least.0, least.1)
         .theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }))
         .visible(false)
         .additional_browser_args(BROWSER_ARGS);
@@ -310,7 +342,7 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
             .position(f64::from(state.x) / scale, f64::from(state.y) / scale)
             .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
             .maximized(state.maximized),
-        None => builder.inner_size(width.clamp(640.0, 4000.0), height.clamp(420.0, 3000.0)).center(),
+        None => builder.inner_size(width, height).center(),
     };
     let window = builder.build().map_err(|error| error.to_string())?;
     if let Some(path) = state_path {
@@ -324,7 +356,7 @@ async fn open_doc_window(app: AppHandle, kind: String, title: String, width: f64
             let _ = late.show();
         }
     });
-    Ok(())
+    Ok(true)
 }
 
 #[derive(Serialize)]
@@ -607,9 +639,10 @@ fn print_window(window: WebviewWindow) -> Result<(), String> {
 }
 
 /// The printers of this computer (none: the print window uses the system dialog).
+/// On a thread of its own: Windows can take seconds to answer, and the windows must not freeze meanwhile.
 #[tauri::command]
-fn list_printers() -> printing::PrinterList {
-    printing::printers()
+async fn list_printers() -> Result<printing::PrinterList, String> {
+    blocking(|| Ok(printing::printers())).await
 }
 
 /// Prints the calling window's print view straight to a printer, with no dialog.
@@ -777,7 +810,7 @@ pub fn run() {
             clipboard_write,
             clipboard_read,
             open_document,
-            open_doc_window,
+            open_doc_window, open_print_window,
             tutorial_video,
             open_external,
             list_files,

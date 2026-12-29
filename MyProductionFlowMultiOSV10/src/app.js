@@ -29,7 +29,7 @@ import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
 import * as native from './platform/native.js';
-import { PopupHost } from './platform/popups.js';
+import { PopupHost, isPrintKind } from './platform/popups.js';
 import { applyFont, applyTheme, CUSTOM, DARK_THEMES, LIGHT_THEMES, resolveTheme, SYSTEM, themeName } from './themes.js';
 import { escapeHtml, frameThrottle, isMac, keyLabel, pointerDrag } from './ui/dom.js';
 import { AnimatedBackground } from './ui/background.js';
@@ -956,11 +956,16 @@ async function saveReport(format, sections) {
   } catch (error) { showError('error.export', error, format); }
   return false;
 }
-/** File › Print (Ctrl+P): the print window — its own window with the printer, paper, pages and a preview. */
+/** File › Print (Ctrl+P): the print window — a window of its own with the printer, paper, pages and a preview. */
 function openPrint() {
   if (!hasDoc()) return;
   state.reportDoc = reportDocument();
-  popups.open('print', { doc: reportParams(state.reportDoc), name: m0name(), sections: REPORT_SECTIONS, setup: state.settings.printSetup ?? null });
+  const path = doc()?.path;
+  printWindow('print', { doc: reportParams(state.reportDoc), name: m0name(), sections: REPORT_SECTIONS, file: `${safeName()}-report`, dir: path ? directoryOf(path) : state.settings.lastDirectory });
+}
+function printWindow(kind, params) {
+  const { dark } = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme);
+  popups.openPrint(kind, params, { title: `${t('print.title')} — ${params.name ?? ''}`, dark }).catch((error) => showError('error.docWindow', error));
 }
 const m0name = () => model()?.name || docName();
 
@@ -2504,12 +2509,11 @@ function bindPopupActions() {
   popups.on('show-start', () => showStartPage(true));
   popups.on('progress-cancel', (data) => { popups.actions.get(`cancel:${data.op}`)?.(); });
   popups.on('raise-test-panic', () => native.invoke('raise_test_panic').catch((error) => showError('error.unexpected', error)));
-  popups.on('report-save-html', () => saveReport('html'));
   popups.on('report-save', (data) => saveReport(data.format, data.sections));
   popups.on('open-print', () => openPrint());
   popups.on('report-images', (data) => popups.post(data.kind, { type: 'report-images', images: state.reportImages ?? {} }));
-  popups.on('print-setup', (data) => updateSettings({ printSetup: data.setup }, { quiet: true }));
-  popups.on('print-save-pdf', async (data) => { state.settings.printSetup = data.setup; await saveReport('pdf', data.sections); });
+  // A document shown as a frame (tutorial) asks for its print window here; document windows open it themselves.
+  popups.on('doc-print', (data) => { if (isPrintKind(data.print)) printWindow(data.print, data.params); });
   popups.on('report-save-csv', () => run('exportStatsCsv'));
 }
 

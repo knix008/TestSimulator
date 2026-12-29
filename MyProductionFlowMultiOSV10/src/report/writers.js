@@ -201,7 +201,7 @@ export function pdfFromJpegPages(pages, { title = '' } = {}) {
 const canvasJpeg = (c, q = 0.9) => dataUrlBytes(c.toDataURL('image/jpeg', q)).bytes;
 
 /** The report as a PDF: the same pages as printing. */
-export async function toPdf(doc, setup = {}) {
-  const { pages, widthMm, heightMm } = await paginate(doc, setup);
-  return pdfFromJpegPages(pages.map((c) => ({ jpeg: canvasJpeg(c), width: c.width, height: c.height, widthMm, heightMm })), { title: doc.title });
+export async function toPdf(doc, setup = {}, { from = 1, to = Infinity } = {}) {
+  const { pages, widthMm, heightMm } = await paginate(doc, setup, { page: (c, i) => (i + 1 >= from && i + 1 <= to ? { jpeg: canvasJpeg(c), width: c.width, height: c.height } : null) });
+  return pdfFromJpegPages(pages.filter(Boolean).map((p) => ({ ...p, widthMm, heightMm })), { title: doc.title });
 }

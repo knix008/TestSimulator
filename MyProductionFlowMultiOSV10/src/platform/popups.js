@@ -9,8 +9,14 @@
 //
 // Opening parameters go through localStorage (`myproductionflow.popup.<kind>`), which
 // every window of the app shares. Popups answer with messages:
+//
+// The print windows ('print' for the report, 'print-guide' and 'print-tutorial' for the documents) are windows of
+// their own: desktop — an ordinary OS window with the system title bar and a taskbar button, not owned by the main
+// window (lib.rs open_print_window); web — a browser window. Only the tutorial shows them as frames.
 //   { kind, type: 'result' | 'action' | 'ready' | 'place' | 'close' | 'hide' | 'drag', data }
 import { emitTo, invoke, isDesktop, listen } from './native.js';
+
+const PRINT_SIZE = { width: 1240, height: 900 };
 
 /** Logical size of each popup, measured to fit its content (Korean and English, full lists) without scrolling
  * or empty space. Fixed; confirm, about, welcome and prompt then follow their content height (fitHeight). */
@@ -28,8 +34,13 @@ export const POPUPS = {
   prompt: { width: 520, height: 230 },
   experiment: { width: 960, height: 600 },
   report: { width: 1180, height: 800 },
-  print: { width: 1240, height: 900 },
+  print: PRINT_SIZE,
+  'print-guide': PRINT_SIZE,
+  'print-tutorial': PRINT_SIZE,
 };
+
+/** A print window: a window of its own, not a popup of the main window. */
+export const isPrintKind = (kind) => /^print(-|$)/.test(kind);
 
 export const popupKey = (kind) => `myproductionflow.popup.${kind}`;
 
@@ -41,6 +52,22 @@ export function popupParams(kind) {
   }
 }
 
+/**
+ * Opens a print window — from the main window or from a document window — or brings the one already open to the
+ * front with the new content. Desktop: resolves once the OS window exists; web: with the browser window, or null
+ * when the browser refused to open one.
+ */
+export async function openPrintWindow(kind, params, { title = '', dark = false } = {}) {
+  globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, at: Date.now() }));
+  const { width, height } = POPUPS[kind];
+  if (isDesktop()) return invoke('open_print_window', { kind, title, width, height, dark });
+  const w = Math.min(width, screen.availWidth); const h = Math.min(height, screen.availHeight);
+  const left = Math.max(0, Math.round((screen.availLeft ?? 0) + (screen.availWidth - w) / 2)); const top = Math.max(0, Math.round((screen.availTop ?? 0) + (screen.availHeight - h) / 2));
+  const win = globalThis.open(`${location.pathname}?popup=${kind}`, `myproductionflow-${kind}`, `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+  win?.focus?.();
+  return win ?? null;
+}
+
 export class PopupHost {
   constructor() {
     this.actions = new Map();
@@ -50,6 +77,8 @@ export class PopupHost {
     this.parked = new Map();
     /** Frames instead of OS windows on the desktop (tutorial recording). */
     this.inline = false;
+    /** Web: the print windows opened from here (browser windows). */
+    this.windows = new Map();
     this.opened = [];
     this.drawn = new Map();
     /** When each kind last sent its result: its window closes right after that. */
@@ -150,6 +179,16 @@ export class PopupHost {
     return result;
   }
 
+  /** Opens a print window (openPrintWindow); a frame in the page during the tutorial or when the browser blocks windows. */
+  async openPrint(kind, params, look) {
+    if (!this.inline) {
+      const win = await openPrintWindow(kind, params, look);
+      if (isDesktop()) return;
+      if (win) { this.windows.set(kind, win); return; }
+    }
+    this.open(kind, params);
+  }
+
   /** Creates a hidden popup ahead of time so it opens instantly later (menus). */
   prewarm(kind, { warm = false } = {}) {
     // Never touches the popup's parameters (a menu opened meanwhile keeps its items) — except `warm`: the
@@ -182,6 +221,8 @@ export class PopupHost {
       return Promise.resolve();
     }
     if (isDesktop()) return emitTo(`popup-${kind}`, 'popup-message', message).catch(() => {});
+    const win = this.windows.get(kind);
+    if (win && !win.closed) win.postMessage({ myproductionflowHost: true, ...message }, location.origin);
     return Promise.resolve();
   }
 
@@ -192,11 +233,14 @@ export class PopupHost {
       return Promise.resolve();
     }
     if (isDesktop()) return invoke('close_popup', { kind }).catch(() => {});
+    this.windows.get(kind)?.close();
+    this.windows.delete(kind);
     return Promise.resolve();
   }
 
+  /** Closes the popups of the main window. Print windows stay: they are windows of their own. */
   closeAll() {
-    return Promise.all(Object.keys(POPUPS).map((kind) => (kind === 'menu' ? this.hideMenu() : this.close(kind))));
+    return Promise.all(Object.keys(POPUPS).filter((kind) => !isPrintKind(kind) || this.frames.has(kind)).map((kind) => (kind === 'menu' ? this.hideMenu() : this.close(kind))));
   }
 
   /** Hides a popup but keeps its window for the next time (progress: opening it again is then instant). */

@@ -82,17 +82,6 @@ function renderExperiment(api) {
   api.ready();
 }
 
-function renderReport(api) {
-  const { t, P, frame, button } = api;
-  const p = P();
-  api.root.innerHTML = frame({
-    glyph: 'report', title: `${t('report.title')} — ${p.name ?? ''}`,
-    body: `<div class="report-page" id="report-page">${p.html ?? ''}</div>`,
-    foot: `${button('report-csv', t('report.csv'), 'csvFile')}${button('report-html', t('report.saveHtml'), 'htmlFile')}<span class="grow"></span>${button('report-print', t('action.print'), 'print')}${button('close', t('common.done'), 'check', 'primary')}`,
-  });
-  api.ready();
-}
-
 export function renderSimPopup(kind, api) {
   if (kind === 'experiment') { renderExperiment(api); return true; }
   if (kind === 'report') { renderReportWindow(api); return true; }
@@ -123,11 +112,6 @@ export function simPopupAction(kind, target, api, type = 'click') {
     if (type === 'click' && action === 'multi-remove') { d.multi.splice(Number(target.dataset.index), 1); api.render(); return true; }
     if (type === 'input' && target.dataset.draft) { d[target.dataset.draft] = target.value; return true; }
     if (type === 'click' && action === 'exp-run') { api.close({ config: { ...d, from: Number(d.from), to: Number(d.to), step: Number(d.step), replications: Number(d.replications), runs: Number(d.runs), percent: Number(d.percent), budget: Number(d.budget), multi: d.multi.map((a) => ({ parameter: a.parameter, from: Number(a.from), to: Number(a.to), step: Number(a.step) })) } }); return true; }
-  }
-  if (kind === 'report' && type === 'click') {
-    if (action === 'report-print') { window.print(); return true; }
-    if (action === 'report-html') { api.action('report-save-html'); return true; }
-    if (action === 'report-csv') { api.action('report-save-csv'); return true; }
   }
   return false;
 }

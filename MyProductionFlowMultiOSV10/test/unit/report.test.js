@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReport, pickSections, REPORT_SECTIONS } from '../../src/report/content.js';
 import { crc32, dataUrlBytes, toDocx, toHtml, toMarkdown } from '../../src/report/writers.js';
+import { columnWidths } from '../../src/report/paginate.js';
 import { buildSample } from '../../src/sim/samples.js';
 import { runModel } from '../../src/sim/engine.js';
 import { diagnose } from '../../src/sim/diagnose.js';
@@ -70,4 +71,12 @@ test('Word: a valid package with the pictures in word/media', () => {
   assert.match(xml, /<w:tbl>/);
   assert.equal((xml.match(/<a:blip r:embed="rIdImg\d+"/g) ?? []).length, 3);
   assert.match(new TextDecoder().decode(files['word/_rels/document.xml.rels']), /media\/image3\.png/);
+});
+
+test('printed table columns: short ones keep their width, long ones share the rest, all fill the page', () => {
+  const sum = (w) => Math.round(w.reduce((a, v) => a + v, 0));
+  const wide = columnWidths([60, 2000, 500], 600);
+  assert.equal(sum(wide), 600); assert.equal(wide[0], 60); assert.ok(wide[1] > wide[2] && wide[2] > 150, wide.join());
+  assert.deepEqual(columnWidths([100, 200], 400), [150, 250]);
+  assert.equal(sum(columnWidths(Array(12).fill(90), 600)), 600);
 });
