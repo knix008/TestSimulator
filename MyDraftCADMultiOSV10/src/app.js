@@ -94,7 +94,7 @@ class App {
     if (this.view !== 'start') return;
     if (this.s.start === 'blank') this.show('draw');
     else if (this.s.start === 'last' && this.lost) await this.recover();
-    else if (this.s.tutorial && !this.s.tutorialDone) this.welcome();
+    else if (this.s.tutorial) this.welcome();
   }
   keep(patch) { Object.assign(this.s, patch); settings.save(this.s); }
   /** Snapping and the settings of the tools as they were used last. */
@@ -826,13 +826,13 @@ class App {
     const t = await fetch('./licences.txt').then((r) => (r.ok ? r.text() : ''), () => '');
     dialog({ id: 'notices', icon: 'guide', title: L('사용한 소프트웨어', 'Software used'), width: 860, body: `<pre class="notices">${esc(t)}</pre>` });
   }
-  /** Offers the tutorial, with a picture of what it makes; it then goes through its steps in turn. */
+  /** The window at the start, as in our other programs: what the tutorial makes, and what that is. */
   async welcome() {
     const r = await dialog({
-      id: 'welcome', icon: 'learn', title: L('튜토리얼', 'Tutorial'), width: 800,
-      body: `<div class="offer"><div class="offer-head"><img src="./assets/icon.svg" alt=""><div><h3>${L('튜토리얼을 시작할까요?', 'Start the tutorial?')}</h3><p>${L('축 받침판 하나를 열 단계로 직접 그리며 배웁니다. 막히면 프로그램이 대신 해 줍니다. 도움말에서 언제든 다시 시작할 수 있습니다.', 'Draw a bearing plate yourself in ten steps. If you get stuck, the program does the step for you. You can start it again from Help at any time.')}</p></div></div><img class="offer-look" src="./doc/images/${lang()}/result.webp" width="1280" height="800" alt="${L('튜토리얼에서 완성하는 도면', 'The drawing you make in the tutorial')}"><label class="check"><input type="checkbox" data-again ${this.s.tutorial ? '' : 'checked'}><span>${L('다시 보지 않기', 'Don’t show this again')}</span></label></div>`,
-      buttons: [['later', 'clock', L('나중에', 'Not now')], ['look', 'sample', L('예제 둘러보기', 'See the examples')], ['go', 'play', L('튜토리얼 시작', 'Start the tutorial'), true]],
-      press: (b, box) => { this.keep({ tutorial: !$('[data-again]', box).checked }); },
+      id: 'welcome', icon: 'learn', title: L('MyDraftCAD에 오신 것을 환영합니다', 'Welcome to MyDraftCAD'), width: 640,
+      body: `<div class="hello"><img src="./assets/icon.svg" alt=""><div><h3>MyDraftCAD <small>v${VERSION}</small></h3><p>${L('튜토리얼에서 아래 도면을 처음부터 직접 그려 봅니다. 막히면 프로그램이 대신 해 줍니다.', 'In the tutorial you draw the plate below yourself, from the start. If you get stuck, the program does it for you.')}</p></div></div><figure class="hello-made"><img src="./doc/images/${lang()}/result.webp" width="1000" height="600" alt="${L('축 받침판 도면', 'The drawing of a bearing plate')}"><figcaption><b>${L('축 받침판', 'Bearing plate')}</b><span>${L('축을 받치는 가로 160 mm, 세로 100 mm 판입니다. 가운데에 지름 40 축 구멍과 지름 64 턱이 있고, 네 모서리에 지름 10 볼트 구멍이 있습니다. 치수를 넣어 A4 용지에 1 : 1 로 놓습니다.', 'A plate of 160 × 100 mm that carries a shaft: a bore of 40 with a rim of 64 in the middle and a bolt hole of 10 in each corner. It gets its dimensions and is laid on A4 paper at 1 : 1.')}</span></figcaption></figure><label class="hello-again" title="${L('끄면 다음부터 시작할 때 이 창을 띄우지 않습니다. 설정 › 일반에서 다시 켤 수 있습니다.', 'Turned off, this window no longer opens at the start. Turn it on again in Settings › General.')}"><input type="checkbox" data-again ${this.s.tutorial ? 'checked' : ''}><span>${L('시작할 때 이 창 보이기', 'Show this window at the start')}</span></label>`,
+      buttons: [['later', 'close', L('나중에', 'Later')], ['look', 'sample', L('예제 열기', 'Open an example')], ['go', 'play', L('튜토리얼 시작', 'Start the tutorial'), true]],
+      mount: (box) => { $('[data-again]', box).onchange = (e) => this.keep({ tutorial: e.target.checked }); },
     });
     if (r === 'go') this.teach();
     if (r === 'look') { if (this.view !== 'start') this.home(); $('[data-card=examples]')?.scrollIntoView({ behavior: 'smooth' }); }

@@ -144,7 +144,8 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
     let exe = if exe.exists() { exe } else { util::root().join("target/debug/mydraftcad.exe") };
     let mut app = Running(util::command(&exe.to_string_lossy()).arg(&model).arg(&file).env("MYDRAFTCAD_PAGE", url).env("MYDRAFTCAD_CONFIG_DIR", folder).env("MYDRAFTCAD_DEBUG_PORT", port.to_string()).spawn()?);
     let mut p = page(port, "index.html").or_else(|_| page(port, "127.0.0.1"))?;
-    p.wait_for("window.__app?.ready && window.__app.paths.size", 30_000)?;
+    // The files open one after the other: the drawing comes last.
+    p.wait_for(&format!("window.__app?.ready && window.__app.view === 'draw' && window.__app.paths.get(window.__app.state.tab) === {}", cdp::lit(&file.to_string_lossy())), 30_000)?;
     let code = std::fs::read_to_string(util::root().join("test/desktop/desktop.js"))?;
     let lit = cdp::lit;
     let file_text = file.to_string_lossy().into_owned();

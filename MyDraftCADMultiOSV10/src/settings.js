@@ -42,7 +42,7 @@ const tabs = () => [
     ['keepEvery', 'autosave', '복구용 저장 간격 (0은 끔)', 'Recovery copy every (0: off)', 'number', [0, 60, 1, L('분', 'min')]],
     ['notice', 'clock', '알림이 머무는 시간', 'Notices stay for', 'number', [1, 15, 1, L('초', 's')]],
     ['recents', 'recent', '최근 파일 수', 'Recent files listed', 'number', [1, 8, 1, '']],
-    ['tutorial', 'learn', '처음에 튜토리얼 권하기', 'Offer the tutorial at the start', 'yes'],
+    ['tutorial', 'learn', '시작할 때 안내 창 보이기', 'Show the welcome window at the start', 'yes'],
   ]],
   ['home', 'home', '시작 화면', 'Start page', [
     ['start', 'play', '시작할 때', 'At the start', 'pick', [['home', '시작 화면', 'Start page'], ['blank', '빈 도면', 'Empty drawing'], ['last', '남은 작업', 'Unsaved work']]],

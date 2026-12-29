@@ -7,8 +7,11 @@ const lesson = async (n) => {
   for (let i = 0; i < n; i++) { press('[data-t=make]'); await wait(40); if (i < n - 1) press('[data-t=next]'); await wait(40); }
   view.box(...(n === 10 ? [[-75, -110], [235, 165]] : n === 9 ? [[-24, -72], [190, 112]] : [[-24, -26], [190, 118]])); await wait(120);
 };
-/** What the tutorial makes, for the window that offers it: the program with the finished drawing on its sheet. */
-const result = async () => { await lesson(10); app.tutorial.stop(); app.keep({ bottom: false }); app.arrange(); view.zero = () => {}; await wait(120); view.box([-72, -58], [232, 158]); document.activeElement.blur(); await wait(200); };
+/** What the tutorial makes, for the window at the start: nothing but the finished drawing. */
+const result = async () => {
+  await lesson(9); app.tutorial.stop(); app.keep({ rulers: false, scaleBar: false, grid: false, left: false, right: false, bottom: false }); app.arrange(); view.zero = () => {}; await wait(120); view.box([-20, -28], [190, 112]); await wait(200);
+  const v = q('#view').getBoundingClientRect(); const o = document.createElement('div'); o.id = 'cut'; o.style.cssText = `position:fixed;pointer-events:none;left:${v.left + (v.width - 1000) / 2}px;top:${v.top + (v.height - 600) / 2}px;width:1000px;height:600px`; document.body.append(o); return '#cut';
+};
 /** A window of its own, shown over the whole page. */
 const windowed = async (src) => { const f = document.createElement('iframe'); f.dataset.dialog = 'window'; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;border:0'; f.src = src; document.body.append(f); await new Promise((r) => { f.onload = r; }); for (let i = 0; i < 200 && !f.contentWindow.__ready; i++) await wait(50); await wait(300); return f; };
 const printed = async () => { const real = window.open; window.open = () => ({}); app.run('print'); await wait(100); window.open = real; return windowed('print.html'); };
