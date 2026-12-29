@@ -12,6 +12,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, hasBrowser } from './cdp.mjs';
+import { register } from 'node:module';
+
+// The app's own defaults: settings.js reads a JSON file, which Node wants marked as such.
+register('data:text/javascript,' + encodeURIComponent("export const load = (u, c, n) => n(u, u.endsWith('.json') ? { ...c, importAttributes: { type: 'json' } } : c);"));
+const { DEFAULT_LIGHTS, DEFAULT_VIEW } = await import('../../src/lib/settings.js');
 import { fileURLToPath } from 'node:url';
 
 const APP = process.env.APP_URL || 'http://localhost:5197/';
@@ -57,9 +62,7 @@ async function main() {
 
   const b = await launch({ port: 9561 });
   try {
-    await b.goto(APP);
-    await b.eval(`localStorage.clear(); localStorage.setItem('mymeshmaker-state', JSON.stringify({ engineUrl: ${JSON.stringify(ENGINE)}, lang: 'ko', showStartPage: true, tutorialAsk: false })); true`);
-    await b.goto(APP);
+    await b.open(APP, `localStorage.clear(); localStorage.setItem('mymeshmaker-state', JSON.stringify({ engineUrl: ${JSON.stringify(ENGINE)}, lang: 'ko', showStartPage: true, tutorialAsk: false }));`);
 
     await step('start screen with engine and models', async () => {
       await b.waitFor(`!!document.querySelector('.start .engine-card')`);
@@ -82,6 +85,12 @@ async function main() {
       assert(later > s.frames, 'the background does not move');
       await b.eval(`document.querySelector('.bg-chip[data-bg="galaxy"]').click(); true`);
       await b.waitFor(`document.querySelector('.start canvas.start-bg')?.dataset.scene === 'galaxy'`, 3000);
+    });
+
+    await step('Home is left of the File menu, Open file left of Save', async () => {
+      const r = await b.eval(`(() => { const x = (s) => document.querySelector(s)?.getBoundingClientRect(); const at = (s) => { const q = x(s); return q ? [q.left, q.right, q.top] : null; }; return { home: at('.title-bar [aria-label="홈"]'), file: at('.title-bar [aria-label="파일"]'), open: at('.tool-bar [aria-label="파일 열기"]'), save: at('.tool-bar [aria-label="저장"]') }; })()`);
+      const beside = (p, q) => p && q && p[2] === q[2] && q[0] >= p[1] && q[0] - p[1] < 12;
+      assert(beside(r.home, r.file) && beside(r.open, r.save), JSON.stringify(r));
     });
 
     await step('labels stay under the start screen', async () => {
@@ -311,6 +320,63 @@ async function main() {
       const anew = await b.eval(ink);
       assert(anew > 20 && Math.abs(anew - before) < before, `${anew} colours on the new canvas, ${before} before`);
       await b.shot(shot('09-revived.png'));
+    });
+
+    await step('the light shapes the model: a lit side, a shaded side, a shadow', async () => {
+      const r = await b.eval(`(async () => {
+        const v = window.__mymeshmakerViewer; const old = { ...v.view }; const lights = v.lightSpecs;
+        const shot = async (more, specs) => {
+          v.apply({ ...old, material: 'clay', background: 'color', bgColor: '#ffffff', grid: false, axes: false, rulers: false, showLightHelpers: false, wireframe: false, ...more }, specs);
+          const img = new Image(); img.src = v.capture({ width: 200, height: 200, helpers: true }); await img.decode();
+          const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+          const d = g.getImageData(0, 0, 200, 200).data; const out = []; for (let i = 0; i < d.length; i += 4) out.push(d[i]); return out;
+        };
+        const def = ${JSON.stringify(DEFAULT_LIGHTS)};
+        const on = await shot({ envIntensity: ${DEFAULT_VIEW.envIntensity}, shadows: true }, def);
+        const off = await shot({ envIntensity: ${DEFAULT_VIEW.envIntensity}, shadows: false }, def);
+        v.apply(old, lights);
+        const model = on.filter((n) => n < 250).sort((p, q) => p - q); const at = (f) => model[Math.floor(model.length * f)];
+        return { dark: at(0.1), bright: at(0.9), burnt: on.filter((n) => n >= 250 && n < 255).length, shadow: on.filter((n, i) => off[i] - n > 12).length };
+      })()`);
+      assert(r.bright - r.dark > 50 && r.shadow > 200, JSON.stringify(r));
+    });
+
+    await step('right panel: one left edge, one right edge, equal columns', async () => {
+      const bad = [];
+      const tabs = await b.eval(`document.querySelectorAll('.side-right .panel-tab').length`);
+      const lang = await b.eval(`import('/src/i18n.js').then((m) => (window.__i18n = m).default.language)`);
+      const wide = await b.eval(`document.querySelector('.side-right').style.cssText`);
+      for (const [lng, width] of [['ko', 330], ['en', 330], ['ko', 220], ['en', 220]]) {
+      await b.eval(`document.querySelector('.side-right').style.cssText = 'width:${width}px;flex:0 0 ${width}px'; true`);
+      for (let i = 0; i < tabs; i++) {
+        await b.eval(`document.querySelectorAll('.side-right .panel-tab')[${i}].click(); true`);
+        await sleep(80);
+        // After the click: the app puts its own language back when settings change.
+        await b.eval(`window.__i18n.setLanguage('${lng}'); true`);
+        await sleep(80);
+        bad.push(...await b.eval(`(() => {
+          const out = []; const near = (p, q) => Math.abs(p - q) <= 1; const tab = document.querySelector('.side-right .panel-tab.active').textContent;
+          const body = document.querySelector('.side-right .info-body'); const q = body.getBoundingClientRect(); const cs = getComputedStyle(body);
+          const L = q.left + parseFloat(cs.paddingLeft); const R = q.left + body.clientWidth - parseFloat(cs.paddingRight);
+          const name = (e) => tab + ': ' + (e.textContent || e.className).trim().slice(0, 30);
+          for (const e of document.querySelectorAll('.side-right .form-section > *')) {
+            const r = e.getBoundingClientRect(); if (!r.width || e.matches('.light-list')) continue;
+            if (!near(r.left, L) || !near(r.right, R)) out.push(name(e) + ' edges ' + [r.left - L, r.right - R].map(Math.round));
+          }
+          for (const g of document.querySelectorAll('.side-right :is(.panel-tabs, .btn-grid, .seg-row, .tool-grid)')) {
+            const all = [...g.children].filter((e) => !e.matches('.span')).map((e) => [e, e.getBoundingClientRect()]);
+            for (const [e, r] of all) if (!near(r.width, all[0][1].width) || !near(r.height, all[0][1].height)) out.push(name(e) + ' size');
+          }
+          for (const e of document.querySelectorAll('.side-right button, .side-right button > span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) out.push(name(e) + ' is cut off');
+          for (const e of document.querySelectorAll('.side-right .numbox-field')) if (e.clientWidth && e.clientWidth < 28) out.push(tab + ': number box only ' + e.clientWidth + ' wide');
+          const firsts = [...document.querySelectorAll('.side-right .check input, .side-right .light-list li > input')].map((e) => e.getBoundingClientRect().left);
+          if (firsts.some((x) => !near(x, L))) out.push(tab + ': check boxes at ' + firsts.map((x) => Math.round(x - L)));
+          return out.map((s) => '${lng} ${width} ' + s);
+        })()`));
+      }
+      }
+      await b.eval(`window.__i18n.setLanguage('${lang}'); document.querySelector('.side-right').style.cssText = ${JSON.stringify(wide)}; true`);
+      assert(!bad.length, bad.join(' | '));
     });
 
     await step('every icon on a button is coloured', async () => {

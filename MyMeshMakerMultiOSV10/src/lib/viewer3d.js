@@ -738,13 +738,7 @@ export class Viewer3D {
       light.castShadow = shadows;
       if (shadows) {
         light.shadow.mapSize.set(2048, 2048);
-        light.shadow.bias = -0.0005;
-        light.shadow.normalBias = 0.02;
-        if (light.isDirectionalLight) {
-          const s = Math.max(1, this.modelRadius() * 1.6);
-          Object.assign(light.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.01, far: s * 20 });
-          light.shadow.camera.updateProjectionMatrix();
-        }
+        this._fitShadow(light);
       }
       if (handle) {
         handle.visible = this.view.showLightHelpers !== false && spec.enabled !== false;
@@ -755,6 +749,30 @@ export class Viewer3D {
         this._aimLine(handle, light);
       }
     }
+  }
+
+  // The shadow map covers exactly the model as seen from the origin the light
+  // aims at, and every tolerance follows its size: fixed ones cut off the
+  // shadow of a tall model and lost it altogether on a small one.
+  _fitShadow(light) {
+    const s = (this.modelRadius() + this.modelCenter().length()) * 1.05 || 1;
+    const dist = light.position.length();
+    const cam = light.shadow.camera;
+    let near;
+    const far = dist + s * 8;      // a low light throws its shadow far
+    if (light.isDirectionalLight) {
+      // The sun is everywhere on its side: what stands behind the handle
+      // casts a shadow too.
+      near = -s * 2;
+      Object.assign(cam, { left: -s, right: s, top: s, bottom: -s });
+    } else {
+      near = Math.max(s * 0.02, light.isSpotLight ? dist - s * 1.5 : 0);
+    }
+    cam.near = near;
+    cam.far = far;
+    cam.updateProjectionMatrix();
+    light.shadow.bias = light.isSpotLight ? -0.0003 : (-0.002 * s) / (far - near);
+    light.shadow.normalBias = s * 0.004;
   }
 
   // The dashed line from a light's handle all the way to where the light

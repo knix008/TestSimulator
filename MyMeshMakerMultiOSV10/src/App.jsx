@@ -57,6 +57,11 @@ const MODEL_FILTERS = [
   { name: 'All Files', extensions: ['*'] },
 ];
 const VIDEO_FILTERS = [{ name: 'Videos', extensions: VIDEO_EXTENSIONS }, { name: 'All Files', extensions: ['*'] }];
+// Everything the program reads, for the one "Open file" button.
+const ALL_FILTERS = [
+  { name: 'Images, videos, 3D models', extensions: [...new Set([...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS, ...MODEL_EXTENSIONS])] },
+  IMAGE_FILTERS[0], VIDEO_FILTERS[0], ...MODEL_FILTERS,
+];
 
 let toastSeq = 0;
 let photoSeq = 0;
@@ -475,6 +480,14 @@ export default function App() {
       const files = await openFilesDialog({ filters: MODEL_FILTERS, defaultDir: settingsRef.current?.lastDir, multi: !isDesktop });
       if (files?.length) await openFiles(files);
     } catch (err) { fail(err, 'openModel'); }
+  }, [fail, openFiles]);
+
+  // Any file: a picture, a video or a 3D model, told apart by its name.
+  const openAny = useCallback(async () => {
+    try {
+      const files = await openFilesDialog({ filters: ALL_FILTERS, defaultDir: settingsRef.current?.lastDir, multi: true });
+      if (files?.length) await openFiles(files);
+    } catch (err) { fail(err, 'open'); }
   }, [fail, openFiles]);
 
   // A 3D example brings its picture into the input panel as well, so what it
@@ -1157,7 +1170,7 @@ export default function App() {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); if (e.shiftKey) openModel(); else openImage(); }
+      if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); if (e.shiftKey) openModel(); else openAny(); }
       else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (e.shiftKey) exportCurrent(); else saveGlb(); }
       else if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); if (current) { if (e.shiftKey) setShowPrint3d(true); else setShowPrint(true); } }
       else if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); setSettings((s) => ({ ...s, logPanel: !s.logPanel })); }
@@ -1168,7 +1181,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, cancel, make, current, exportCurrent, openGuide, openImage, openModel, saveGlb, setSettings]);
+  }, [busy, cancel, make, current, exportCurrent, openGuide, openAny, openModel, saveGlb, setSettings]);
 
   // Show the window once the first frame is up (desktop).
   useEffect(() => {
@@ -1206,6 +1219,7 @@ export default function App() {
         homeOpen={startVisible}
         panelsLocked={startVisible}
         onHome={() => setHomeOpen(!startVisible)}
+        onOpenFile={openAny}
         onOpenImage={openImage}
         onOpenModel={openModel}
         onOpenVideo={openVideo}

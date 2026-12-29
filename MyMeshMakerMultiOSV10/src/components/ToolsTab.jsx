@@ -77,7 +77,7 @@ function PrintReport({ report, onRepair, busy, t }) {
           <div key={k} className={`info-row${good ? '' : ' bad'}`}><dt>{k}</dt><dd title={v}>{v}</dd></div>
         ))}
       </dl>
-      {report.ok ? null : <button className="btn small" onClick={onRepair} disabled={busy}><IconBandage size={14} /> {c('repair')}</button>}
+      {report.ok ? null : <button className="btn small full" onClick={onRepair} disabled={busy}><IconBandage size={14} /> {c('repair')}</button>}
     </Section>
   );
 }
@@ -140,7 +140,7 @@ export default function ToolsTab({
                   onChange={(on) => set({ clips: on ? [...chosen, c.id] : chosen.filter((x) => x !== c.id) })} />
               ))}
             </div>
-            <button className="btn small" onClick={() => onFindJoints(values.skeleton)} disabled={busy || missing || !online} data-find-joints><IconSearch size={14} /> {t('tools.detect')}</button>
+            <button className="btn small full" onClick={() => onFindJoints(values.skeleton)} disabled={busy || missing || !online} data-find-joints><IconSearch size={14} /> {t('tools.detect')}</button>
             {markers?.skeleton === values.skeleton ? <p className="panel-note">{t('tools.detectNote')}</p> : null}
           </div>
         ) : null}
@@ -151,7 +151,7 @@ export default function ToolsTab({
         <div className="btn-one">
           <button className="btn primary" onClick={() => run()} disabled={busy || missing || !online || empty || (tool.id === 'rig' && !chosen.length)} data-tool-run><IconWand size={15} /> {t('tools.apply')}</button>
         </div>
-        {tool.id === 'remesh' && quads ? <button className="btn small" onClick={onSaveQuads}><IconMesh size={14} /> {t('tools.quadsSaved')}</button> : null}
+        {tool.id === 'remesh' && quads ? <button className="btn small full" onClick={onSaveQuads}><IconMesh size={14} /> {t('tools.quadsSaved')}</button> : null}
       </Section>
 
       {tool.id === 'print-check' && report ? <PrintReport report={report} onRepair={() => run('print-repair')} busy={busy} t={t} /> : null}

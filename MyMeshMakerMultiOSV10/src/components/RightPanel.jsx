@@ -100,10 +100,10 @@ function ConvertTab({
                   <Row label={t('right.output')} value={model.output === 'shape' ? t('right.shapeOnly') : model.textured ? t('right.textured') : t('right.vertexColors')} />
                 </dl>
                 {model.status === 'needs-license' ? (
-                  <button className="btn small" onClick={() => onPickModel(model.id)}><IconText size={14} /> {t('model.checkLicense')}</button>
+                  <button className="btn small full" onClick={() => onPickModel(model.id)}><IconText size={14} /> {t('model.checkLicense')}</button>
                 ) : null}
                 {model.status === 'needs-cert' ? (
-                  <button className="btn small" onClick={() => onPickModel(model.id)} data-cert-open><IconKey size={14} /> {t('model.checkCert')}</button>
+                  <button className="btn small full" onClick={() => onPickModel(model.id)} data-cert-open><IconKey size={14} /> {t('model.checkCert')}</button>
                 ) : null}
                 <div className="panel-links">
                   <button className="linkish" onClick={() => openExternal(model.page)}>{t('right.modelPage')}</button>
@@ -126,7 +126,7 @@ function ConvertTab({
       >
         {commonOptions(model).map(renderOption)}
         {(model?.options || []).map(renderOption)}
-        <div className="panel-buttons">
+        <div className="btn-grid two">
           <button
             className="btn small"
             onClick={() => onSettings((s) => ({ ...s, convertOptions: { ...s.convertOptions, [s.model]: {} } }))}
@@ -137,7 +137,7 @@ function ConvertTab({
           <button className="btn small" onClick={onOpenConvertSettings} title={t('convertSettings.open')}>
             <IconSliders size={14} /> {t('convertSettings.openShort')}
           </button>
-          <button className="btn small" onClick={onRefine} disabled={!canRefine || refining} title={canRefine ? t('convertSettings.refineTip') : t('convertSettings.refineUnavailable')}>
+          <button className="btn small span" onClick={onRefine} disabled={!canRefine || refining} title={canRefine ? t('convertSettings.refineTip') : t('convertSettings.refineUnavailable')}>
             <IconWand size={14} /> {refining ? t('convertSettings.refining') : t('convertSettings.refine')}
           </button>
         </div>
@@ -238,7 +238,7 @@ function SceneTab({ view, setView, t }) {
         <RangeField label={t('scene.exposure')} value={view.exposure} min={0.1} max={4} step={0.05} onChange={(v) => setView({ exposure: v })} />
         <Check label={t('scene.shadows')} checked={view.shadows} onChange={(v) => setView({ shadows: v })} />
         <RangeField label={t('scene.shadowOpacity')} value={view.shadowOpacity} min={0} max={1} step={0.05} onChange={(v) => setView({ shadowOpacity: v })} disabled={!view.shadows} />
-        <button className="btn small" onClick={() => setView({ ...DEFAULT_VIEW, material: view.material, wireframe: view.wireframe })}>
+        <button className="btn small full" onClick={() => setView({ ...DEFAULT_VIEW, material: view.material, wireframe: view.wireframe })}>
           <IconRefresh size={14} /> {t('scene.reset')}
         </button>
       </Section>
@@ -257,7 +257,7 @@ function LightsTab({ lights, setLights, selected, onSelect, view, setView, t }) 
     const light = {
       id, type, name: t(`lights.type.${type}`), color: '#ffffff', enabled: true,
       intensity: { directional: 1.5, point: 5, spot: 8, hemisphere: 0.5, ambient: 0.3 }[type],
-      position: [2, 3, 2], castShadow: false, distance: 0, angle: 30, penumbra: 0.3, groundColor: '#444444',
+      position: [1, 1.4, -0.8], castShadow: true, distance: 0, angle: 30, penumbra: 0.3, groundColor: '#444444',
     };
     setLights([...lights, light]);
     if (MOVABLE.has(type)) onSelect(id);
@@ -293,16 +293,16 @@ function LightsTab({ lights, setLights, selected, onSelect, view, setView, t }) 
             </li>
           ))}
         </ul>
-        <div className="light-add">
+        <div className="btn-grid three">
           {['directional', 'point', 'spot', 'hemisphere', 'ambient'].map((type) => (
             <button key={type} className="btn small" onClick={() => add(type)} title={t('lights.add', { type: t(`lights.type.${type}`) })}>
               <IconPlus size={13} /> {t(`lights.type.${type}`)}
             </button>
           ))}
+          <button className="btn small" onClick={() => { setLights(DEFAULT_LIGHTS.map((l) => ({ ...l }))); onSelect(null); }} title={t('lights.reset')}>
+            <IconRefresh size={13} /> {t('lights.resetShort')}
+          </button>
         </div>
-        <button className="btn small" onClick={() => { setLights(DEFAULT_LIGHTS.map((l) => ({ ...l }))); onSelect(null); }}>
-          <IconRefresh size={14} /> {t('lights.reset')}
-        </button>
       </Section>
 
       {sel ? (
@@ -389,12 +389,12 @@ function ModelTab({ info, transform, onTransform, view, t }) {
       <Section title={t('modelTab.transform')}>
         <Vec3Field label={t('modelTab.rotation')} step={15} unit={t('numUnit.degree')} value={transform.rotation} onChange={(v) => onTransform({ ...transform, rotation: v })} />
         <NumberField label={t('modelTab.scale')} value={transform.scale} min={0.0001} step={0.1} unit={t('numUnit.times')} onChange={(v) => onTransform({ ...transform, scale: v })} />
-        <div className="row">
+        <div className="btn-grid three">
           <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] - 90, transform.rotation[1], transform.rotation[2]] })}><IconRotateLeft size={14} /> X −90°</button>
           <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] + 90, transform.rotation[1], transform.rotation[2]] })}><IconRotateRight size={14} /> X +90°</button>
           <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0], transform.rotation[1] + 90, transform.rotation[2]] })}><IconRotateRight size={14} /> Y +90°</button>
         </div>
-        <button className="btn small" onClick={() => onTransform({ rotation: [0, 0, 0], scale: 1 })}>
+        <button className="btn small full" onClick={() => onTransform({ rotation: [0, 0, 0], scale: 1 })}>
           <IconRefresh size={14} /> {t('modelTab.resetTransform')}
         </button>
         <p className="panel-note">{t('modelTab.transformNote')}</p>
@@ -408,14 +408,14 @@ function CameraTab({ view, setView, onView, onFit, t }) {
   return (
     <div className="info-body">
       <Section title={t('camera.views')}>
-        <div className="view-grid">
+        <div className="btn-grid two short">
           {Object.keys(VIEW_PRESETS).map((name) => (
             <button key={name} className="btn small" onClick={() => onView(name)} title={t(`view.${name}`)}>
               <IconEye size={13} /> {t(`view.${name}`)}
             </button>
           ))}
+          <button className="btn small" onClick={onFit}><IconFit size={13} /> {t('toolbar.fit')}</button>
         </div>
-        <button className="btn small" onClick={onFit}><IconFit size={14} /> {t('toolbar.fit')}</button>
       </Section>
       <Section title={t('camera.lens')}>
         <RangeField label={t('camera.fov')} value={view.fov} min={15} max={100} step={1} unit={t('numUnit.degree')} onChange={(v) => setView({ fov: v })} />

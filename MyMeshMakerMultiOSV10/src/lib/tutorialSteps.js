@@ -38,8 +38,8 @@ export const STEPS = [
     ko: ['MyMeshMaker에 오신 것을 환영합니다', '이미지 · 글 · 동영상 · 여러 사진으로 3D 모델을 만들고, 도구로 다듬고, 다른 형식으로 저장하거나 인쇄하는 방법을 단계별로 따라가 봅니다. → 키나 [다음]으로 넘어가고, Esc로 언제든 멈춥니다.'],
     en: ['Welcome to MyMeshMaker', 'Step by step: making a 3D model from an image, text, a video or photos, refining it with the tools, and saving, exporting or printing it. Press → or Next to go on, Esc to stop at any time.'] },
   { id: 'start-hero', chapter: 'start', action: ['start'], target: '[data-card="hero"]',
-    ko: ['시작 화면', '프로그램을 열면 이 화면이 나옵니다. 이미지로 · 글로 · 동영상으로 · 여러 사진으로 만들기와 3D 파일 열기 · 튜토리얼 · 사용 설명서 버튼이 있습니다. 툴바의 홈 버튼으로 언제든 다시 엽니다.'],
-    en: ['The start screen', 'The program opens here: start from an image, text, a video or photos, open a 3D file, the tutorial or the user’s guide. The Home button in the toolbar brings it back at any time.'] },
+    ko: ['시작 화면', '프로그램을 열면 이 화면이 나옵니다. 이미지로 · 글로 · 동영상으로 · 여러 사진으로 만들기와 3D 파일 열기 · 튜토리얼 · 사용 설명서 버튼이 있습니다. 맨 윗줄의 홈 버튼으로 언제든 다시 엽니다.'],
+    en: ['The start screen', 'The program opens here: start from an image, text, a video or photos, open a 3D file, the tutorial or the user’s guide. The Home button in the top row brings it back at any time.'] },
   { id: 'start-cards', chapter: 'start', action: ['start'], target: '[data-start-arrange]',
     ko: ['패널 옮기기 · 크기 바꾸기', '시작 화면의 패널은 제목 앞의 ⠿ 를 끌어 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꿉니다. [자동 정렬]은 처음 배치로 되돌립니다.'],
     en: ['Move and resize the panels', 'Drag a panel by the ⠿ before its title, resize it by its bottom-right corner. Auto arrange puts them back.'] },
@@ -55,11 +55,11 @@ export const STEPS = [
 
   // ── The window ──
   { id: 'toolbar', chapter: 'layout', action: ['image:images/robot.png'], target: '.tool-bar',
-    ko: ['툴바', '메뉴 아래 줄입니다. 홈 · 저장 · 인쇄, 열기, 모델 선택과 [3D로 변환], 보기 단추가 있고, 오른쪽 끝에 테마 · 언어 · 설정 · 정보가 있습니다.'],
-    en: ['The toolbar', 'The row under the menus: Home, save and print, open, the model picker and Convert, the view buttons; theme, language, settings and about at the right end.'] },
+    ko: ['툴바', '메뉴 아래 줄입니다. 파일 열기 · 저장 · 인쇄, 이미지 · 글 · 동영상 · 사진 · 3D 파일로 시작하기, 모델 선택과 [3D로 변환], 보기 단추가 있고, 오른쪽 끝에 테마 · 언어 · 설정 · 정보가 있습니다.'],
+    en: ['The toolbar', 'The row under the menus: open file, save and print, start from an image, text, video, photos or a 3D file, the model picker and Convert, the view buttons; theme, language, settings and about at the right end.'] },
   { id: 'window-buttons', chapter: 'layout', action: ['work'], target: '.title-bar',
-    ko: ['맨 윗줄', '파일 · 보기 · 내보내기 · 도움말 메뉴가 있습니다. 오른쪽에는 입력 패널 · 설정 패널 · 로그를 접고 펴는 단추와, 데스크톱 앱의 최소화 · 최대화 · 닫기가 있습니다. 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화됩니다.'],
-    en: ['The top row', 'The File, View, Export and Help menus. At the right are the buttons that fold the input panel, the settings panel and the log, then minimise, maximise and close in the desktop app. Drag an empty spot to move the window; double-click to maximise.'] },
+    ko: ['맨 윗줄', '홈 버튼과 파일 · 보기 · 내보내기 · 도움말 메뉴가 있습니다. 오른쪽에는 입력 패널 · 설정 패널 · 로그를 접고 펴는 단추와, 데스크톱 앱의 최소화 · 최대화 · 닫기가 있습니다. 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화됩니다.'],
+    en: ['The top row', 'The Home button and the File, View, Export and Help menus. At the right are the buttons that fold the input panel, the settings panel and the log, then minimise, maximise and close in the desktop app. Drag an empty spot to move the window; double-click to maximise.'] },
   { id: 'left-panel', chapter: 'layout', action: ['work', 'panels'], target: '.info-panel.side-left',
     ko: ['입력 패널 (왼쪽)', '맨 위에서 이미지 · 글 · 동영상 · 여러 사진 가운데 무엇으로 만들지 고릅니다. 그 아래에 입력과, 만든 것이 쌓이는 라이브러리가 있습니다. 라이브러리의 항목을 누르면 다시 3D 화면에 나옵니다.'],
     en: ['The input panel (left)', 'Choose at the top what to start from: image, text, video or photos. Below are the input and the library that keeps what you make; click an entry to show it again.'] },
@@ -75,7 +75,7 @@ export const STEPS = [
 
   // ── Image to 3D ──
   { id: 'open-image', chapter: 'convert', action: ['panels', 'mode:image', 'image:images/robot.png'], target: '.input-figure',
-    ko: ['1. 이미지 열기', '[이미지 열기](Ctrl+O)로 사진을 열거나 창에 끌어다 놓습니다. 물체 하나가 가운데에 크게, 배경과 잘 구분되면 결과가 좋습니다. 여기서는 예제 로봇을 열었습니다.'],
+    ko: ['1. 이미지 열기', '[파일 열기](Ctrl+O)로 사진을 열거나 창에 끌어다 놓습니다. 물체 하나가 가운데에 크게, 배경과 잘 구분되면 결과가 좋습니다. 여기서는 예제 로봇을 열었습니다.'],
     en: ['1. Open an image', 'Open a picture (Ctrl+O) or drop it on the window. One large, centred object that stands out from the background works best. Here the sample robot is open.'] },
   { id: 'pick-model', chapter: 'convert', action: ['menu:.model-picker > .tbtn'], target: '.dropdown',
     ko: ['2. 모델 고르기', 'Stable Fast 3D · SPAR3D는 UV와 PBR 텍스처가 있는 메시를, TripoSR · TRELLIS는 정점 색 메시를 만들고, TRELLIS.2가 가장 정교합니다(NVIDIA GPU 필요). 처음 쓰는 모델은 자동으로 내려받아 설치합니다.'],

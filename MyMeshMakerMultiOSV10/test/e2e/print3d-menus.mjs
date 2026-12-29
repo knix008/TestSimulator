@@ -33,9 +33,7 @@ async function main() {
   const open = `!!document.querySelector('.print3d-modal [data-watertight]')`;
   const close = `[...document.querySelectorAll('.print3d-modal .modal-foot .btn')].find((x) => /취소|Cancel/.test(x.textContent)).click(); true`;
   try {
-    await b.goto(APP);
-    await b.eval(`localStorage.clear(); localStorage.setItem('mymeshmaker-state', JSON.stringify({ engineUrl: 'http://127.0.0.1:9', lang: 'ko', showStartPage: false, tutorialAsk: false })); true`);
-    await b.goto(APP);
+    await b.open(APP, `localStorage.clear(); localStorage.setItem('mymeshmaker-state', JSON.stringify({ engineUrl: 'http://127.0.0.1:9', lang: 'ko', showStartPage: false, tutorialAsk: false }));`);
     await b.drop([path.join(root, 'samples', 'models', 'pawn.stl')]);
     await b.waitFor(`!!window.__mymeshmakerViewer?.model`, 30000);
 

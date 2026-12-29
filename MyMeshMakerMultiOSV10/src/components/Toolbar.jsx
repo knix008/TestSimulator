@@ -343,7 +343,7 @@ function ModelMenu({ models, current, remembered, onPick, onInstall, lang, t }) 
 
 export default function Toolbar({
   settings, onSettings, hasModel, hasImage, busy, models, onHome, homeOpen, panelsLocked = false,
-  onOpenImage, onOpenModel, onOpenVideo, onOpenPhotos, onFromText, onOpenRecent, onRemoveRecent, onClearRecent, samples, onOpenSample,
+  onOpenFile, onOpenImage, onOpenModel, onOpenVideo, onOpenPhotos, onFromText, onOpenRecent, onRemoveRecent, onClearRecent, samples, onOpenSample,
   onConvert, onCancel, onPickModel, onInstallModel, onConvertSettings,
   onSave, onExport, onPrint, onPrint3d, onScreenshot, onFit, onView,
   onTheme, onLang, onHelp, onTutorial, onShowSettings, onAbout,
@@ -405,7 +405,7 @@ export default function Toolbar({
 
   return (
     <header className="app-bars">
-      {/* The title bar: the menus, then the panel buttons and the window's own
+      {/* The title bar: Home and the menus, then the panel buttons and the window's own
           buttons. Everything else is on the toolbar under it. */}
       <div className="toolbar title-bar" ref={barRef}>
         <div className="toolbar-brand" title={`MyMeshMaker v${buildInfo.version}`}>
@@ -416,10 +416,13 @@ export default function Toolbar({
           </span>
         </div>
         <nav className="toolbar-scroll menu-bar" ref={scrollRef} aria-label={t('toolbar.menus')}>
+          <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} showLabel />
           <MenuButton icon={IconFolder} label={t('toolbar.fileMenu')} tip={t('tip.fileMenu')} showLabel width={430}>
             <ul className="dd-list">
+              <li><button className="dd-item" onClick={onOpenFile} title={t('tip.openFile')}>
+                <IconOpen size={15} /><span className="dd-name wide">{t('toolbar.openFile')}</span><span className="dd-key">Ctrl+O</span></button></li>
               <li><button className="dd-item" onClick={onOpenImage} title={t('tip.openImage')}>
-                <IconImage size={15} /><span className="dd-name wide">{t('toolbar.openImage')}</span><span className="dd-key">Ctrl+O</span></button></li>
+                <IconImage size={15} /><span className="dd-name wide">{t('toolbar.openImage')}</span></button></li>
               <li><button className="dd-item" onClick={onFromText} title={t('make.modeTip.text')}>
                 <IconText size={15} /><span className="dd-name wide">{t('toolbar.fromText')}</span></button></li>
               <li><button className="dd-item" onClick={onOpenVideo} title={t('make.modeTip.video')}>
@@ -572,7 +575,7 @@ export default function Toolbar({
       <div className="toolbar tool-bar" ref={toolsRef}>
         <div className="toolbar-scroll" ref={toolsScrollRef}>
           <div className="toolbar-group" role="group">
-          <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} showLabel={showLabel} />
+          <ToolButton icon={IconOpen} label={t('toolbar.openFile')} tip={t('tip.openFile')} onClick={onOpenFile} showLabel={showLabel} />
           <ToolButton icon={IconSave} label={t('toolbar.save')} tip={t('tip.save')} onClick={onSave} disabled={!hasModel} showLabel={showLabel} />
           <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={t('tip.print')} onClick={onPrint} disabled={!hasModel} showLabel={showLabel} />
           </div>

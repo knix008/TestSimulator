@@ -55,6 +55,7 @@ async function rectOf(b, selector, pad = 8) {
 
 // The folders of the computer the pictures are taken on are nobody's business.
 async function hidePaths(b) {
+  if (await b.eval(`!!document.querySelector('.tour-ask')`)) throw new Error('The tutorial question covers the picture.');
   await b.eval(`(() => {
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
@@ -83,9 +84,7 @@ async function shots(lang) {
   const b = await launch({ port: lang === 'en' ? 9582 : 9581, width: 1520, height: 940 });
   try {
     const state = (extra = {}) => JSON.stringify({ engineUrl: ENGINE, lang, showStartPage: true, tutorialAsk: false, theme: 'dark', ...extra });
-    await b.goto(APP);
-    await b.eval(`localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(state())}); true`);
-    await b.goto(APP);
+    await b.open(APP, `localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(state())});`);
     await b.waitFor(`document.querySelectorAll('.start .model-link').length >= 2`, 30000);
     await b.waitFor(`/준비됨|Ready/.test(document.querySelector('.st-engine')?.textContent || '')`, 120000);
     await sleep(800);
@@ -190,9 +189,7 @@ async function shots(lang) {
   const url = `http://127.0.0.1:${fake.address().port}`;
   const c = await launch({ port: lang === 'en' ? 9584 : 9583, width: 1520, height: 940 });
   try {
-    await c.goto(APP);
-    await c.eval(`localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(JSON.stringify({ engineUrl: url, lang, showStartPage: false }))}); true`);
-    await c.goto(APP);
+    await c.open(APP, `localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(JSON.stringify({ engineUrl: url, lang, showStartPage: false, tutorialAsk: false }))});`);
     await c.drop([SAMPLE]);
     await c.waitFor(`!!document.querySelector('.engine-banner .engine-card')`, 20000);
     await sleep(800);
@@ -212,9 +209,7 @@ async function print3dShot(lang) {
   const url = `http://127.0.0.1:${fake.address().port}`;
   const c = await launch({ port: lang === 'en' ? 9586 : 9585, width: 1520, height: 940 });
   try {
-    await c.goto(APP);
-    await c.eval(`localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(JSON.stringify({ engineUrl: url, lang, showStartPage: false, tutorialAsk: false, theme: 'dark' }))}); true`);
-    await c.goto(APP);
+    await c.open(APP, `localStorage.clear(); localStorage.setItem('mymeshmaker-lang', '${lang}'); localStorage.setItem('mymeshmaker-state', ${JSON.stringify(JSON.stringify({ engineUrl: url, lang, showStartPage: false, tutorialAsk: false, theme: 'dark' }))});`);
     await c.drop([path.join(root, 'samples', 'results', 'lion-statue.glb')]);
     await c.waitFor(`!!window.__mymeshmakerViewer?.model`, 30000);
     await sleep(800);

@@ -83,8 +83,6 @@
   display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; padding: 6px;
   border-bottom: 1px solid var(--border); flex: none;
 }
-.panel-tabs .panel-tab { grid-column: span 3; }          /* seven tabs: three, then four */
-.panel-tabs .panel-tab:nth-child(-n+3) { grid-column: span 4; }
 .panel-tab {
   display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0;
   height: 30px; padding: 0 3px; border-radius: 7px; border: 1px solid transparent;
@@ -614,3 +612,49 @@ textarea.input { width: 100%; min-height: 52px; padding: 7px 9px; resize: vertic
 }
 .view-lost p { margin: 0; max-width: 460px; color: var(--text-dim); line-height: 1.5; }
 .settings-modal .tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* ── The right panel's grid ───────────────────────────────
+   Everything starts at one left edge and ends at one right edge; buttons come
+   in equal columns or fill the row; every block is 9px from the next. Checked
+   by measurement in test/e2e/smoke.mjs. */
+.side-right .panel-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding-left: 12px; padding-right: 12px; }
+.side-right .form-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; margin-bottom: 18px; }
+.side-right .form-section > * { margin: 0; min-width: 0; }
+.side-right .form-section h4 { min-height: 26px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.side-right .form-section .field { margin: 0; }
+.side-right .form-section .btn { margin: 0; }
+.side-right .check { padding: 0; min-height: 22px; }
+.side-right :is(.check, .light-list) input[type='checkbox'] { margin: 0; width: 15px; height: 15px; }
+.side-right .range-row .range { margin: 0; }
+.side-right .info-row { align-items: baseline; grid-template-columns: 82px minmax(0, 1fr); }
+.side-right .info-row dt { padding: 0; font-size: 12px; line-height: 1.45; }
+.side-right .info-row dd { font-size: 12.5px; line-height: 1.45; }
+.side-right .panel-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.side-right .panel-links .linkish { justify-self: start; }
+.side-right .light-list li { margin: 0 -6px; padding: 2px 6px; gap: 8px; }
+.side-right .light-list .icon-btn { width: 24px; height: 24px; }
+.side-right .light-row { padding: 5px 0; }
+.side-right .light-type { width: 76px; text-align: left; }
+.side-right .color-row input[type='color'] { width: 46px; }
+.side-right .vec3 { gap: 8px; }
+.side-right .tool-group { gap: 6px; margin-bottom: 12px; }
+.side-right .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.side-right .seg-row { margin: 0; gap: 6px; }
+.side-right .seg-row .btn { padding: 0 4px; }
+
+.btn-grid { display: grid; gap: 6px; }
+.btn-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.btn-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.btn-grid .btn { width: 100%; min-width: 0; padding: 0 4px; gap: 5px; justify-content: center; white-space: nowrap; }
+.btn-grid .btn.span { grid-column: 1 / -1; }
+.btn.full { width: 100%; justify-content: center; }
+
+/* A narrow panel: fewer columns, never a cut-off label. */
+.side-right { container: right-panel / inline-size; }
+@container right-panel (max-width: 300px) {
+  .side-right .panel-tab { flex-direction: column; gap: 2px; height: 42px; font-size: 11.5px; padding: 0; }
+  .side-right :is(.tool-grid, .btn-grid.three) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .side-right .btn-grid.two:not(.short) { grid-template-columns: minmax(0, 1fr); }
+  .side-right .vec3 { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .side-right .seg-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

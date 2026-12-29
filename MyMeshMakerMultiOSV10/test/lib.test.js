@@ -235,6 +235,29 @@ describe('colour defaults', () => {
     // Chosen after the change: kept.
     expect(normalizeView({ toneMapping: 'aces', colorRev: 2 }).toneMapping).toBe('aces');
     expect(normalizeView({ toneMapping: 'agx' }).toneMapping).toBe('agx');
-    expect(normalizeView({}).colorRev).toBe(2);
+    expect(normalizeView({}).colorRev).toBe(3);
+  });
+});
+
+describe('scene light', () => {
+  const old = { view: { colorRev: 2, envIntensity: 0.8, shadowOpacity: 0.3 }, lights: [
+    { id: 'key', type: 'directional', name: 'Key', color: '#ffffff', intensity: 2.2, position: [0.9, 1.4, 0.8] },
+    { id: 'fill', type: 'point', name: 'Fill', color: '#cfe0ff', intensity: 5, position: [-0.9, 0.9, 0.8] },
+  ] };
+
+  it('moves untouched old defaults to the new ones, once', () => {
+    const s = normalize(old);
+    expect(s.view.envIntensity).toBe(DEFAULT_VIEW.envIntensity);
+    expect(s.lights[0]).toMatchObject({ intensity: DEFAULT_LIGHTS[0].intensity, position: DEFAULT_LIGHTS[0].position });
+    const again = normalize({ ...s, view: { ...s.view, envIntensity: 0.8 }, lights: [{ ...s.lights[0], intensity: 2.2 }] });
+    expect(again.view.envIntensity).toBe(0.8);
+    expect(again.lights[0].intensity).toBe(2.2);
+  });
+
+  it('keeps what the user had changed', () => {
+    const s = normalize({ ...old, view: { ...old.view, envIntensity: 1.1 }, lights: [{ ...old.lights[0], position: [2, 2, 2] }, old.lights[1]] });
+    expect(s.view.envIntensity).toBe(1.1);
+    expect(s.lights[0].position).toEqual([2, 2, 2]);
+    expect(s.lights[1].intensity).toBe(5);
   });
 });

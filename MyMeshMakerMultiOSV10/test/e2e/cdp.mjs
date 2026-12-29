@@ -74,6 +74,17 @@ export async function launch({ port = 9555, width = 1600, height = 1000, headles
     async goto(url) {
       await send('Page.navigate', { url });
       await new Promise((r) => setTimeout(r, 1500));
+      for (let i = 0; i < 80; i++) {
+        if (await api.eval("location.href !== 'about:blank' && document.readyState === 'complete'").catch(() => false)) return;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    },
+    // Opens a page after running a script in it, before any of its own: the
+    // saved settings are then there for certain, however busy the computer is.
+    async open(url, script) {
+      const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: script });
+      await api.goto(url);
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     },
     async eval(expr) {
       const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });

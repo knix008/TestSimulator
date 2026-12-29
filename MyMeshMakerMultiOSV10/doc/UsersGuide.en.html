@@ -156,11 +156,11 @@
     <figure class="narrow"><img src="images/engine-install.en.png" alt="Engine installation"><figcaption>While installing, the step and its progress show over the 3D view</figcaption></figure>
 
     <h2 id="screen">3. The window</h2>
-    <p>The top of the window has two rows. The <b>top row</b> holds the program icon (with the name and version when there is room) and the <b>File · View · Export · Help</b> menus; the <b>row under it is the toolbar</b>. Drag an empty part of the top row to move the window, double-click it to maximise; the three buttons that <b>fold the panels</b> and <b>minimise · maximise · close</b> are at its right end, and the grip at the right end of the status bar (or the window edges) resizes it.</p>
+    <p>The top of the window has two rows. The <b>top row</b> holds the program icon (with the name and version when there is room), the <b>Home</b> button and the <b>File · View · Export · Help</b> menus; the <b>row under it is the toolbar</b>. Drag an empty part of the top row to move the window, double-click it to maximise; the three buttons that <b>fold the panels</b> and <b>minimise · maximise · close</b> are at its right end, and the grip at the right end of the status bar (or the window edges) resizes it.</p>
     <table>
       <tr><th>Area</th><th>Contents</th></tr>
-      <tr><td>Top row (menus)</td><td><b>File</b> (open · save · print · <b>Save for 3D printing</b> · recent files · examples), <b>View</b> (fit · directions · show or hide the grid, axes and so on), <b>Export</b>, <b>Help</b> (guide · tutorial · about). At the right: fold the input panel, the settings panel and the log, then the window buttons</td></tr>
-      <tr><td>Toolbar (second row)</td><td>Home · Save · <b>Print</b>, open an image / text / video / photos / 3D file, the <b>model picker</b>, <b>Convert to 3D</b> and conversion settings, Save view · fit · auto-rotate · wireframe · grid · axes · rulers · bounding box · light handles. At the right end: theme · language · settings · about</td></tr>
+      <tr><td>Top row (menus)</td><td><b>Home</b>, <b>File</b> (open · save · print · <b>Save for 3D printing</b> · recent files · examples), <b>View</b> (fit · directions · show or hide the grid, axes and so on), <b>Export</b>, <b>Help</b> (guide · tutorial · about). At the right: fold the input panel, the settings panel and the log, then the window buttons</td></tr>
+      <tr><td>Toolbar (second row)</td><td><b>Open file</b> (image · video · 3D) · Save · <b>Print</b>, open an image / text / video / photos / 3D file, the <b>model picker</b>, <b>Convert to 3D</b> and conversion settings, Save view · fit · auto-rotate · wireframe · grid · axes · rulers · bounding box · light handles. At the right end: theme · language · settings · about</td></tr>
       <tr><td>Input panel (left)</td><td>The input image, what the model saw (background removed), and this session's history</td></tr>
       <tr><td>3D view (centre)</td><td>The model, endless grid, axes, rulers, lights, view cube (bottom right)</td></tr>
       <tr><td>Settings panel (right)</td><td>Convert · Scene · Lights · Material · Model · Camera tabs</td></tr>
@@ -197,7 +197,7 @@
 
     <h2 id="convert">5. Image to 3D</h2>
     <ol class="steps">
-      <li><b>Open image</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>), or drop a picture on the window. PNG, JPG (JFIF), WebP, AVIF, GIF (first frame), BMP, ICO, SVG and TIFF are read; a TIFF has no preview in the input panel but converts.</li>
+      <li><b>Open file</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>), or drop a picture on the window. PNG, JPG (JFIF), WebP, AVIF, GIF (first frame), BMP, ICO, SVG and TIFF are read; a TIFF has no preview in the input panel but converts.</li>
       <li>Pick a model in the toolbar's model menu (<a href="#models">chapter 7</a>).</li>
       <li>Press <b>Convert to 3D</b> (<kbd>F5</kbd>). The steps (background → model → mesh → UV unwrap → texture bake) and progress show over the view; <b>Cancel</b> (<kbd>Esc</kbd>) stops it.</li>
       <li>The result appears in the view and in the <b>History</b> on the left. <b>What the model saw</b> is the picture with its background removed and centred.</li>
@@ -318,7 +318,7 @@
       <li><b>Press a light ball in the 3D view and drag it</b> to move the light. The selected light carries a move handle: drag an arrow to move along one axis, a square to stay in one plane.</li>
       <li>The dashed line shows where the light points (the model's centre).</li>
       <li>Kinds: <b>Sun</b> (directional, shadows) · <b>Point</b> · <b>Spot</b> · <b>Sky</b> (sky / ground colours) · <b>Ambient</b>. Each has on/off, colour, intensity, position, shadows, angle …</li>
-      <li>Positions are kept in the model's size units, so lights keep their place around models of any size. The arrangement is remembered; <b>Default lights</b> restores the first three.</li>
+      <li>Positions are kept in the model's size units, so lights keep their place around models of any size. The arrangement is remembered; <b>Defaults</b> restores the first three.</li>
     </ul>
 
     <h2 id="material">13. Materials and display</h2>
@@ -439,7 +439,7 @@
     <h2 id="keys">22. Shortcuts</h2>
     <table>
       <tr><th>Keys</th><th>Does</th></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open image</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open file (image · video · 3D)</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open 3D file</td></tr>
       <tr><td><kbd>F5</kbd> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Convert to 3D</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Cancel the conversion</td></tr>
