@@ -5,7 +5,7 @@ import { api, isDesktop } from '../lib/platform.js';
 
 const IS_WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
 
-// The window has no title bar: the toolbar's empty stretch is where it is
+// The window has no system title bar: the menu row's empty stretch is where it is
 // grabbed (and double-clicked to maximise). On Windows the page's
 // `app-region: drag` does it natively (with Snap); elsewhere the host is asked.
 export function DragArea() {

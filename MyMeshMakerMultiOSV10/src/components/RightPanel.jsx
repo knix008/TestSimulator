@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Panel from './Panel.jsx';
 import { Section, Check, SelectField, RangeField, NumberField, ColorField, Vec3Field, Seg } from './Form.jsx';
 import {
-  IconSettings, IconWand, IconGrid, IconBulb, IconPalette, IconCube, IconCamera, IconPlus, IconTrash,
-  IconRefresh, IconTools, IconEye, IconFit, IconSliders,
+  IconSettings, IconWand, IconGrid, IconBulb, IconPalette, IconCube, IconCamera, IconPlus, IconTrash, IconRefresh, IconTools, IconEye, IconFit, IconSliders, IconText, IconKey, IconRotateLeft, IconRotateRight,
 } from './Icons.jsx';
 import { OptionField, commonOptions, optionValues, valueOf } from './ConvertOptions.jsx';
 import { DEFAULT_LIGHTS, DEFAULT_VIEW } from '../lib/settings.js';
@@ -101,10 +100,10 @@ function ConvertTab({
                   <Row label={t('right.output')} value={model.output === 'shape' ? t('right.shapeOnly') : model.textured ? t('right.textured') : t('right.vertexColors')} />
                 </dl>
                 {model.status === 'needs-license' ? (
-                  <button className="btn small" onClick={() => onPickModel(model.id)}>{t('model.checkLicense')}</button>
+                  <button className="btn small" onClick={() => onPickModel(model.id)}><IconText size={14} /> {t('model.checkLicense')}</button>
                 ) : null}
                 {model.status === 'needs-cert' ? (
-                  <button className="btn small" onClick={() => onPickModel(model.id)} data-cert-open>{t('model.checkCert')}</button>
+                  <button className="btn small" onClick={() => onPickModel(model.id)} data-cert-open><IconKey size={14} /> {t('model.checkCert')}</button>
                 ) : null}
                 <div className="panel-links">
                   <button className="linkish" onClick={() => openExternal(model.page)}>{t('right.modelPage')}</button>
@@ -391,9 +390,9 @@ function ModelTab({ info, transform, onTransform, view, t }) {
         <Vec3Field label={t('modelTab.rotation')} step={15} unit={t('numUnit.degree')} value={transform.rotation} onChange={(v) => onTransform({ ...transform, rotation: v })} />
         <NumberField label={t('modelTab.scale')} value={transform.scale} min={0.0001} step={0.1} unit={t('numUnit.times')} onChange={(v) => onTransform({ ...transform, scale: v })} />
         <div className="row">
-          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] - 90, transform.rotation[1], transform.rotation[2]] })}>X −90°</button>
-          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] + 90, transform.rotation[1], transform.rotation[2]] })}>X +90°</button>
-          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0], transform.rotation[1] + 90, transform.rotation[2]] })}>Y +90°</button>
+          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] - 90, transform.rotation[1], transform.rotation[2]] })}><IconRotateLeft size={14} /> X −90°</button>
+          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0] + 90, transform.rotation[1], transform.rotation[2]] })}><IconRotateRight size={14} /> X +90°</button>
+          <button className="btn small" onClick={() => onTransform({ ...transform, rotation: [transform.rotation[0], transform.rotation[1] + 90, transform.rotation[2]] })}><IconRotateRight size={14} /> Y +90°</button>
         </div>
         <button className="btn small" onClick={() => onTransform({ rotation: [0, 0, 0], scale: 1 })}>
           <IconRefresh size={14} /> {t('modelTab.resetTransform')}

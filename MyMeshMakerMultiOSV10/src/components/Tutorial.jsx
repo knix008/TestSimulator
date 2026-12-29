@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { IconClose, IconPrev, IconNext, IconFirst, IconSparkles } from './Icons.jsx';
+import { IconClose, IconPrev, IconNext, IconFirst, IconSparkles, IconPlay, IconPause, IconClock } from './Icons.jsx';
 import { STEPS, CHAPTERS, chapterName, stepText, dwellOf } from '../lib/tutorialSteps.js';
 
 // The guided tour (MyCodeChecker's design): an outline round the step's
@@ -21,7 +21,7 @@ function findTarget(target, t) {
   for (const sel of list) {
     if (!sel) continue;
     const css = typeof sel === 'object' && sel.label
-      ? `.toolbar [aria-label="${t(sel.label).replace(/"/g, '\\"')}"]`
+      ? `.app-bars [aria-label="${t(sel.label).replace(/"/g, '\\"')}"]`
       : sel;
     let els = [];
     try { els = [...document.querySelectorAll(css)]; } catch { /* bad selector */ }
@@ -220,7 +220,7 @@ export default function Tutorial({ active, index, onIndex, onStop, app }) {
             title={autoplay ? t('tutorial.pause') : t('tutorial.play')}
             aria-pressed={autoplay}
           >
-            {autoplay ? '⏸' : '▶'} {autoplay ? t('tutorial.pause') : t('tutorial.play')}
+            {autoplay ? <IconPause size={14} /> : <IconPlay size={14} />} {autoplay ? t('tutorial.pause') : t('tutorial.play')}
           </button>
           <span className="tour-count">{index + 1} / {STEPS.length}</span>
           <div className="spacer" />
@@ -257,9 +257,9 @@ export function TutorialAsk({ open, settings, onStart, onLater, onChange }) {
           </label>
         </div>
         <div className="modal-foot">
-          <button className="btn" onClick={onLater} data-tour-later>{t('tutorial.later')}</button>
+          <button className="btn" onClick={onLater} data-tour-later><IconClock size={15} /> {t('tutorial.later')}</button>
           <div className="spacer" />
-          {resume ? <button className="btn" onClick={() => onStart(false)}>{t('tutorial.fromStart')}</button> : null}
+          {resume ? <button className="btn" onClick={() => onStart(false)}><IconFirst size={15} /> {t('tutorial.fromStart')}</button> : null}
           <button className="btn primary" onClick={() => onStart(resume)} data-autofocus data-tour-start>
             <IconSparkles size={15} /> {resume ? t('tutorial.resume') : t('tutorial.start')}
           </button>

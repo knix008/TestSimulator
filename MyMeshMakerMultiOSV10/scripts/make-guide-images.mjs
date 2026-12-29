@@ -170,7 +170,7 @@ async function shots(lang) {
     await sleep(300);
 
     // The tutorial on its light step.
-    await b.eval(`[...document.querySelectorAll('.toolbar-right .tbtn.chevron')][1].click(); true`);
+    await b.eval(`document.querySelector('.menu-help .tbtn').click(); true`);
     await sleep(300);
     await b.eval(`document.querySelector('[data-help-tutorial]').click(); true`);
     await b.waitFor(`!!window.__mymeshmakerTutorial?.active`, 5000);

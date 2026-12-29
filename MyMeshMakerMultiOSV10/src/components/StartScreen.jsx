@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconImage, IconCube, IconGuide, IconRecent, IconClose, IconWand, IconLayers, IconChip, IconExport,
-  IconSparkles, IconGrid, IconHelp, IconTrash, IconText, IconVideo, IconPhotos,
+  IconImage, IconCube, IconGuide, IconRecent, IconClose, IconWand, IconLayers, IconChip, IconExport, IconSparkles, IconGrid, IconHelp, IconTrash, IconText, IconVideo, IconPhotos,
 } from './Icons.jsx';
 import EngineCard from './EngineCard.jsx';
 import StartBackground from './StartBackground.jsx';
@@ -354,7 +353,7 @@ export default function StartScreen({
 
           <div className="start-foot">
             <span>{t('start.poweredBy')}</span>
-            <button className="linkish" onClick={onClose}>{t('start.close')}</button>
+            <button className="linkish" onClick={onClose}><IconClose size={13} /> {t('start.close')}</button>
           </div>
         </div>
       </div>

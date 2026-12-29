@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconCheck, IconTrash, IconSettings } from './Icons.jsx';
+import { IconCheck, IconTrash, IconSettings, IconPlus, IconClose, IconSave } from './Icons.jsx';
 import {
   DEFAULT_CUSTOM_COLORS, MAX_CUSTOM_THEMES, THEME_KINDS,
   normalizeCustomTheme, normalizeCustomThemes, newCustomThemeId,
@@ -174,7 +174,7 @@ export function CustomThemeEditor({ themes = [], current, onCommit }) {
           onClick={startAdd}
           title={t('settings.themeAdd')}
         >
-          {t('settings.themeAdd')}
+          <IconPlus size={15} /> {t('settings.themeAdd')}
         </button>
       </div>
       {list.length ? (
@@ -254,8 +254,8 @@ export function CustomThemeEditor({ themes = [], current, onCommit }) {
             ))}
           </div>
           <div className="theme-editor-actions">
-            <button type="button" className="btn primary" onClick={save}>{t('settings.themeSave')}</button>
-            <button type="button" className="btn" onClick={() => setDraft(null)}>{t('settings.themeCancel')}</button>
+            <button type="button" className="btn primary" onClick={save}><IconSave size={15} /> {t('settings.themeSave')}</button>
+            <button type="button" className="btn" onClick={() => setDraft(null)}><IconClose size={15} /> {t('settings.themeCancel')}</button>
           </div>
         </div>
       ) : null}

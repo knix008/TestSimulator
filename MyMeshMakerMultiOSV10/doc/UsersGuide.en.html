@@ -156,10 +156,11 @@
     <figure class="narrow"><img src="images/engine-install.en.png" alt="Engine installation"><figcaption>While installing, the step and its progress show over the 3D view</figcaption></figure>
 
     <h2 id="screen">3. The window</h2>
-    <p>The window has no separate title bar: <b>the toolbar is the title bar</b>. The program icon sits at its left end, with the name and version when there is room. Drag an empty part of the toolbar to move the window, double-click it to maximise; <b>minimise · maximise · close</b> are at the right end, and the grip at the right end of the status bar (or the window edges) resizes it.</p>
+    <p>The top of the window has two rows. The <b>top row</b> holds the program icon (with the name and version when there is room) and the <b>File · View · Export · Help</b> menus; the <b>row under it is the toolbar</b>. Drag an empty part of the top row to move the window, double-click it to maximise; the three buttons that <b>fold the panels</b> and <b>minimise · maximise · close</b> are at its right end, and the grip at the right end of the status bar (or the window edges) resizes it.</p>
     <table>
       <tr><th>Area</th><th>Contents</th></tr>
-      <tr><td>Toolbar (top)</td><td>Program icon, Home · File menu (with <b>Save for 3D printing</b>) · <b>Print</b>, open image / 3D file, the <b>model picker</b> and <b>Convert to 3D</b>, <b>Save · Export</b> · Save view, view controls (fit · directions · auto-rotate · wireframe · grid · axes · rulers · bounding box · light handles), panels. At the right end: theme · language · Help (guide · tutorial) · settings · about, then the window buttons</td></tr>
+      <tr><td>Top row (menus)</td><td><b>File</b> (open · save · print · <b>Save for 3D printing</b> · recent files · examples), <b>View</b> (fit · directions · show or hide the grid, axes and so on), <b>Export</b>, <b>Help</b> (guide · tutorial · about). At the right: fold the input panel, the settings panel and the log, then the window buttons</td></tr>
+      <tr><td>Toolbar (second row)</td><td>Home · Save · <b>Print</b>, open an image / text / video / photos / 3D file, the <b>model picker</b>, <b>Convert to 3D</b> and conversion settings, Save view · fit · auto-rotate · wireframe · grid · axes · rulers · bounding box · light handles. At the right end: theme · language · settings · about</td></tr>
       <tr><td>Input panel (left)</td><td>The input image, what the model saw (background removed), and this session's history</td></tr>
       <tr><td>3D view (centre)</td><td>The model, endless grid, axes, rulers, lights, view cube (bottom right)</td></tr>
       <tr><td>Settings panel (right)</td><td>Convert · Scene · Lights · Material · Model · Camera tabs</td></tr>
@@ -299,7 +300,7 @@
       <tr><td>Click the view cube (bottom right)</td><td>Look along that axis</td></tr>
     </table>
     <p><b>Right-click menus</b>: right-click (without dragging) the 3D view, the input image, the history or the log for the commands that apply there, each with an icon — fit and directions, grid / axes / rulers, save · export · print · copy the view, clear the image, copy a log line and more.</p>
-    <p><b>Fit to view</b> (<kbd>F</kbd>) frames the model and the lights; its arrow menu offers front · back · left · right · top · bottom · isometric. <b>Auto-rotate</b> circles slowly (speed in the Camera tab).</p>
+    <p><b>Fit to view</b> (<kbd>F</kbd>) frames the model and the lights; the <b>View</b> menu offers front · back · left · right · top · bottom · isometric. <b>Auto-rotate</b> circles slowly (speed in the Camera tab).</p>
 
     <h2 id="grid">11. Grid · axes · rulers</h2>
     <figure><img src="images/scene.en.png" alt="Scene tab and bounding box"><figcaption>The Scene tab and the bounding box with dimensions</figcaption></figure>
@@ -464,6 +465,7 @@
     <table>
       <tr><th>Symptom</th><th>Remedy</th></tr>
       <tr><td>"Cannot reach the engine" (web)</td><td>Check that <code>npm run engine</code> is running and the address in Settings → Engine.</td></tr>
+      <tr><td>"The graphics device stopped responding"</td><td>The 3D view reopens by itself within seconds; <b>Reopen the 3D view</b> tries at once. If it keeps happening, restart the program and update the graphics driver. Your models stay in the library.</td></tr>
       <tr><td>"Token needed"</td><td>Accept the license and enter a token as in <a href="#install">chapter 2</a>, or use TripoSR or TRELLIS.</td></tr>
       <tr><td>Installation failed</td><td>Read the error in the log panel and press <b>Retry</b>. PyPI, download.pytorch.org, github.com and huggingface.co must be reachable (for TRELLIS also dl.fbaipublicfiles.com, for SPAR3D openaipublic.azureedge.net).</td></tr>
       <tr><td>A GPU, but the CPU is used</td><td>Update the NVIDIA driver, then Settings → Engine → Reinstall engine.</td></tr>

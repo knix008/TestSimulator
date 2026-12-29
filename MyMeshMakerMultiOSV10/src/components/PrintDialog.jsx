@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
 import { Check } from './Form.jsx';
-import { IconPrint, IconPrev, IconNext } from './Icons.jsx';
+import { IconPrint, IconPrev, IconNext, IconClose, IconSettings } from './Icons.jsx';
 import { NumberStepper } from './Stepper.jsx';
 import {
   PRINT_LAYOUTS, PRINT_ORIENTATIONS, LAYOUT_VIEWS, shotsFor, composeSheets, resolveLandscape, choosePrinter, clampCopies,
@@ -103,10 +103,10 @@ export default function PrintDialog({ open, settings, onChange, onPrint, onClose
           <div className="spacer" />
           {direct ? (
             <button className="btn" onClick={() => submit(true)} disabled={!sheets.length || busy} title={t('print.viaSystemTip')}>
-              {t('print.viaSystem')}
+              <IconSettings size={15} /> {t('print.viaSystem')}
             </button>
           ) : null}
-          <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="btn" onClick={onClose}><IconClose size={15} /> {t('common.cancel')}</button>
           <button
             className="btn primary"
             onClick={() => submit(false)}

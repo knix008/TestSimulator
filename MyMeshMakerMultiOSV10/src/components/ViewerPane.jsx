@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Viewer3D } from '../lib/viewer3d.js';
-import { IconImage, IconCube, IconStop } from './Icons.jsx';
+import { IconImage, IconCube, IconStop, IconAlert, IconRefresh } from './Icons.jsx';
 import AnimationBar from './AnimationBar.jsx';
 import { formatBytes, formatDuration } from '../lib/platform.js';
 
@@ -18,25 +18,38 @@ const ViewerPane = forwardRef(function ViewerPane({
   const callbacks = useRef({});
   const rightDown = useRef(null);
   const [anim, setAnim] = useState({ clip: 0, playing: true, speed: 1 });
+  const [lost, setLost] = useState(false);     // the graphics context is gone
+  const [attempt, setAttempt] = useState(0);   // tries at making the view at all
   callbacks.current = { onLightMove, onLightSelect, onMarkerMove };
 
   useEffect(() => {
-    const viewer = new Viewer3D(hostRef.current, {
-      onLightMove: (...a) => callbacks.current.onLightMove?.(...a),
-      onLightSelect: (...a) => callbacks.current.onLightSelect?.(...a),
-    });
+    let viewer;
+    try {
+      viewer = new Viewer3D(hostRef.current, {
+        onLightMove: (...a) => callbacks.current.onLightMove?.(...a),
+        onLightSelect: (...a) => callbacks.current.onLightSelect?.(...a),
+        onContext: (what) => setLost(what === 'lost'),
+      });
+    } catch {
+      // No WebGL to start with: say so and keep trying, the rest of the
+      // program works without the view.
+      setLost(true);
+      const again = setTimeout(() => setAttempt((n) => n + 1), 4000);
+      return () => clearTimeout(again);
+    }
+    setLost(false);
     viewerRef.current = viewer;
     if (typeof window !== 'undefined') window.__mymeshmakerViewer = viewer;
     return () => { viewer.dispose(); viewerRef.current = null; };
-  }, []);
+  }, [attempt]);
 
-  useEffect(() => { viewerRef.current?.apply(view, lights); }, [view, lights]);
+  useEffect(() => { viewerRef.current?.apply(view, lights); }, [view, lights, attempt]);
 
-  useEffect(() => { viewerRef.current?.setModel(object, animations || []); setAnim({ clip: 0, playing: true, speed: 1 }); }, [object, animations]);
+  useEffect(() => { viewerRef.current?.setModel(object, animations || []); setAnim({ clip: 0, playing: true, speed: 1 }); }, [object, animations, attempt]);
 
   useEffect(() => { viewerRef.current?.playClip(anim.clip, anim); }, [anim, object]);
 
-  useEffect(() => { viewerRef.current?.setMarkers(markers, (...a) => callbacks.current.onMarkerMove?.(...a)); }, [markers, object]);
+  useEffect(() => { viewerRef.current?.setMarkers(markers, (...a) => callbacks.current.onMarkerMove?.(...a)); }, [markers, object, attempt]);
 
   useEffect(() => {
     const v = viewerRef.current;
@@ -101,6 +114,14 @@ const ViewerPane = forwardRef(function ViewerPane({
             {job.device === 'cpu' ? <p className="convert-note">{t('viewer.cpuNote')}</p> : null}
             <button className="btn small" onClick={onCancel}><IconStop size={14} /> {t('toolbar.cancel')}</button>
           </div>
+        </div>
+      ) : null}
+      {lost ? (
+        <div className="view-lost" role="alert">
+          <IconAlert size={26} />
+          <strong>{t('viewer.lost')}</strong>
+          <p>{t('viewer.lostHint')}</p>
+          <button className="btn" onClick={() => (viewerRef.current ? viewerRef.current.revive() : setAttempt((n) => n + 1))}><IconRefresh size={15} /> {t('viewer.revive')}</button>
         </div>
       ) : null}
       {banner}

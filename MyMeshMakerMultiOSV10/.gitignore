@@ -89,6 +89,8 @@ public/samples/
 !/samples/models/*.obj
 # pictures of the examples while they are made — npm run samples:make
 build/example-shots/
+build/orbit-*.mp4
+build/*.log
 
 # The TRELLIS.2 program for Windows — npm run build:trellis (over 200 MB).
 engine/runtimes/trellis-win/*.dll

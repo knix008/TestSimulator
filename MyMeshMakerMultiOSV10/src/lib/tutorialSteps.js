@@ -54,12 +54,12 @@ export const STEPS = [
     en: ['Start-screen background', 'Pick one of 21 moving backgrounds, its opacity and speed, and whether it changes by itself. The same is in Settings → Screen.'] },
 
   // ── The window ──
-  { id: 'toolbar', chapter: 'layout', action: ['image:images/robot.png'], target: '.toolbar',
-    ko: ['툴바', '창의 맨 위 줄입니다. 파일 · 저장 · 인쇄, 열기, 모델 선택과 [3D로 변환], 내보내기, 보기 단추가 있습니다. 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화됩니다.'],
-    en: ['The toolbar', 'The top row: file, save and print, open, the model picker and Convert, export, the view buttons. Drag an empty spot to move the window; double-click to maximise.'] },
-  { id: 'window-buttons', chapter: 'layout', action: ['work'], target: ['.window-controls', '.toolbar-right'],
-    ko: ['오른쪽 끝', '테마, 언어(한국어 / English), 사용 설명서, 설정, 정보 단추가 있고, 데스크톱 앱에서는 그 옆에 최소화 · 최대화 · 닫기가 있습니다.'],
-    en: ['The right end', 'Theme, language (한국어 / English), user’s guide, settings and about; in the desktop app, minimise, maximise and close next to them.'] },
+  { id: 'toolbar', chapter: 'layout', action: ['image:images/robot.png'], target: '.tool-bar',
+    ko: ['툴바', '메뉴 아래 줄입니다. 홈 · 저장 · 인쇄, 열기, 모델 선택과 [3D로 변환], 보기 단추가 있고, 오른쪽 끝에 테마 · 언어 · 설정 · 정보가 있습니다.'],
+    en: ['The toolbar', 'The row under the menus: Home, save and print, open, the model picker and Convert, the view buttons; theme, language, settings and about at the right end.'] },
+  { id: 'window-buttons', chapter: 'layout', action: ['work'], target: '.title-bar',
+    ko: ['맨 윗줄', '파일 · 보기 · 내보내기 · 도움말 메뉴가 있습니다. 오른쪽에는 입력 패널 · 설정 패널 · 로그를 접고 펴는 단추와, 데스크톱 앱의 최소화 · 최대화 · 닫기가 있습니다. 빈 곳을 끌면 창이 움직이고, 두 번 누르면 최대화됩니다.'],
+    en: ['The top row', 'The File, View, Export and Help menus. At the right are the buttons that fold the input panel, the settings panel and the log, then minimise, maximise and close in the desktop app. Drag an empty spot to move the window; double-click to maximise.'] },
   { id: 'left-panel', chapter: 'layout', action: ['work', 'panels'], target: '.info-panel.side-left',
     ko: ['입력 패널 (왼쪽)', '맨 위에서 이미지 · 글 · 동영상 · 여러 사진 가운데 무엇으로 만들지 고릅니다. 그 아래에 입력과, 만든 것이 쌓이는 라이브러리가 있습니다. 라이브러리의 항목을 누르면 다시 3D 화면에 나옵니다.'],
     en: ['The input panel (left)', 'Choose at the top what to start from: image, text, video or photos. Below are the input and the library that keeps what you make; click an entry to show it again.'] },

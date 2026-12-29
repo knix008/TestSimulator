@@ -934,6 +934,16 @@ export default function App() {
   const showHistory = useCallback(async (h) => {
     try {
       const { object, animations } = await loadModel(h.name, h.bytes);
+      // Added while the 3D view could not draw: it gets its picture now.
+      if (!h.thumb) {
+        setTimeout(async () => {
+          const shot = viewerRef.current?.snapshot();
+          if (!shot) return;
+          const item = { ...h, thumb: await thumbFrom(shot) };
+          setHistory((list) => list.map((x) => (x.id === h.id ? { ...x, thumb: item.thumb } : x)));
+          putItem(item).catch(() => {});
+        }, 400);
+      }
       setTransform({ rotation: [0, 0, 0], scale: 1 });
       setCurrent({ id: h.id, object, animations, name: h.name, format: h.format, path: h.path, stats: modelStats(object), fromImage: h.fromImage, bytes: h.bytes });
       setHomeOpen(false);

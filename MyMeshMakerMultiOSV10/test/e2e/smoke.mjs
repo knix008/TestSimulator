@@ -72,7 +72,7 @@ async function main() {
     await step('start screen: no panels, their buttons off, background moving', async () => {
       const s = await b.eval(`(() => ({
         panels: document.querySelectorAll('.info-panel, .log-panel').length,
-        disabled: ['입력 패널', '설정 패널', '로그'].map((l) => document.querySelector('.toolbar .tbtn[aria-label="' + l + '"]')?.disabled),
+        disabled: ['입력 패널', '설정 패널', '로그'].map((l) => document.querySelector('.title-bar .panel-toggles .tbtn[aria-label="' + l + '"]')?.disabled),
         frames: Number(document.querySelector('.start canvas.start-bg')?.dataset.frames || 0),
       }))()`);
       await sleep(700);
@@ -291,8 +291,45 @@ async function main() {
       await b.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true`);
     });
 
+    await step('the 3D view comes back after the graphics context is lost', async () => {
+      const ink = `(() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.drawImage(document.querySelector('.viewer3d-canvas'), 0, 0, 64, 64); return new Set(new Uint32Array(g.getImageData(0, 0, 64, 64).data.buffer)).size; })()`;
+      const before = await b.eval(ink);
+      assert(before > 20, `only ${before} colours in the view`);
+      // Restored by the browser …
+      await b.eval(`(() => { const x = window.__mymeshmakerViewer.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 600); return true; })()`);
+      await b.waitFor(`!!document.querySelector('.view-lost')`, 3000);
+      assert(await b.eval(`window.__mymeshmakerViewer.lost`), 'the context is not lost');
+      await b.waitFor(`!document.querySelector('.view-lost')`, 4000);
+      await sleep(400);
+      const back = await b.eval(ink);
+      assert(back > 20, `${back} colours after the context was restored`);
+      // … and never restored: a new canvas takes its place.
+      await b.eval(`(() => { window.__oldCanvas = document.querySelector('.viewer3d-canvas'); window.__mymeshmakerViewer.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); return true; })()`);
+      await b.waitFor(`!!document.querySelector('.view-lost')`, 3000);
+      await b.waitFor(`!document.querySelector('.view-lost') && document.querySelector('.viewer3d-canvas') !== window.__oldCanvas`, 8000);
+      await sleep(400);
+      const anew = await b.eval(ink);
+      assert(anew > 20 && Math.abs(anew - before) < before, `${anew} colours on the new canvas, ${before} before`);
+      await b.shot(shot('09-revived.png'));
+    });
+
+    await step('every icon on a button is coloured', async () => {
+      const grey = await b.eval(`[...document.querySelectorAll('button svg.ico')].filter((s) => s.getBoundingClientRect().width).filter((s) => { const [r, g, l] = getComputedStyle(s).color.match(/[\\d.]+/g).map(Number); return Math.max(r, g, l) - Math.min(r, g, l) < (Math.max(r, g, l) <= 1 ? 0.15 : 38); }).map((s) => s.closest('button').title)`);
+      assert(!grey.length, `without colour: ${grey.join(', ')}`);
+    });
+
+    await step('pointing at a library row keeps its border', async () => {
+      await b.waitFor(`!!document.querySelector('.history-list li.active')`, 3000);
+      const r = await b.eval(`(() => { const li = document.querySelector('.history-list li.active'); li.scrollIntoView({ block: 'center' }); const q = li.querySelector('.history-item').getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
+      await b.mouse('mouseMoved', r.x, r.y, 'none', 0);
+      await sleep(200);
+      const css = await b.eval(`(() => { const li = document.querySelector('.history-list li.active'); const a = getComputedStyle(li); return { hover: li.matches(':hover'), width: a.borderTopWidth, same: a.borderTopColor === a.backgroundColor, inner: getComputedStyle(li.querySelector('.history-item')).backgroundColor }; })()`);
+      assert(css.hover && css.width === '1px' && !css.same && css.inner === 'rgba(0, 0, 0, 0)', JSON.stringify(css));
+      await b.shot(shot('10-library-hover.png'));
+    });
+
     await step('the tutorial runs through every step', async () => {
-      await b.eval(`document.querySelector('[data-help-tutorial]') || [...document.querySelectorAll('.toolbar-right .tbtn.chevron')][1].click(); true`);
+      await b.eval(`document.querySelector('[data-help-tutorial]') || document.querySelector('.menu-help .tbtn').click(); true`);
       await new Promise((r) => setTimeout(r, 300));
       await b.eval(`document.querySelector('[data-help-tutorial]').click(); true`);
       await b.waitFor(`!!window.__mymeshmakerTutorial?.active`, 3000);
@@ -328,7 +365,7 @@ async function main() {
       await b.shot(shot('05-settings.png'));
     });
 
-    const errors = b.logs.filter((l) => /\[(error|exception)\]/i.test(l));
+    const errors = b.logs.filter((l) => /\[(error|exception)\]/i.test(l) && !/Context Lost/i.test(l));
     await step('no console errors', async () => { assert(!errors.length, errors.join('\n')); });
   } finally {
     b.close();

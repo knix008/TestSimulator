@@ -14,6 +14,29 @@ export function hasTauri(win = typeof window !== 'undefined' ? window : undefine
   return !!(win && win.__TAURI_INTERNALS__ && typeof win.__TAURI_INTERNALS__.invoke === 'function');
 }
 
+// Tells the host that the page draws steadily: 60 frames over 5 seconds with
+// no graphics context lost (see "Graphics" in src-tauri/src/lib.rs). A hidden
+// window draws no frames, so it simply takes longer there.
+let watching = false;
+function reportGraphics() {
+  if (watching) return;
+  watching = true;
+  let frames = 0;
+  let since = performance.now();
+  const again = () => { frames = 0; since = performance.now(); };
+  document.addEventListener('webglcontextlost', again, true);
+  const tick = () => {
+    frames += 1;
+    if (frames >= 60 && performance.now() - since >= 5000) {
+      document.removeEventListener('webglcontextlost', again, true);
+      invoke('graphics_ok').catch(() => {});
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 // One host listener per event, fanned out to every subscriber. Events that
 // arrive before anyone subscribes (a file handed over while the app is still
 // loading its settings, the engine's first log lines) are kept for the first
@@ -89,6 +112,7 @@ export function createDesktopApi({
     // The page has painted: the host shows the window.
     ready: async () => {
       await whenListening();
+      reportGraphics();
       return call('window_ready');
     },
 

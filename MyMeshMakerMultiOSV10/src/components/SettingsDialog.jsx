@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconSettings, IconFlag, IconAlert, IconKey, IconRefresh, IconFolder, IconTrash, IconSparkles } from './Icons.jsx';
+import {
+  IconSettings, IconFlag, IconAlert, IconKey, IconRefresh, IconFolder, IconTrash, IconSparkles, IconClose, IconPalette, IconChip, IconEye,
+} from './Icons.jsx';
 import { LANGUAGES } from '../i18n.js';
 import { CustomThemeEditor, ThemeChipGroups } from './ThemePicker.jsx';
 import { getSystemFonts } from '../lib/fonts.js';
@@ -13,6 +15,7 @@ import BackgroundPicker from './BackgroundPicker.jsx';
 import { STEPS } from '../lib/tutorialSteps.js';
 
 const TABS = ['appearance', 'engine', 'view', 'files'];
+const TAB_ICONS = { appearance: IconPalette, engine: IconChip, view: IconEye, files: IconFolder };
 
 // Every application setting lives here. Changes apply immediately (and are
 // persisted by App), so there is no OK/Apply dance.
@@ -76,17 +79,17 @@ export default function SettingsDialog({
       footer={(
         <>
           <button className="btn danger-ghost" onClick={() => { if (window.confirm(t('settings.resetConfirm'))) onReset(); }}>
-            {t('settings.resetAll')}
+            <IconRefresh size={15} /> {t('settings.resetAll')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('settings.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={15} /> {t('settings.close')}</button>
         </>
       )}
     >
       <div className="tabs">
         {TABS.map((id) => (
           <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)} title={t(`settings.tabs.${id}`)}>
-            {t(`settings.tabs.${id}`)}
+            {React.createElement(TAB_ICONS[id], { size: 15 })} {t(`settings.tabs.${id}`)}
           </button>
         ))}
       </div>

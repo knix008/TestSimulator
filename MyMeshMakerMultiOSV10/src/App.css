@@ -805,6 +805,9 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 .theme-swatch { display: inline-flex; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); flex: none; }
 .theme-swatch i { width: 12px; height: 16px; display: block; }
 .theme-swatch.small i { width: 9px; height: 15px; }
+/* In Settings the names need the room more than the swatches do. */
+.theme-chip .theme-swatch i { width: 7px; }
+.theme-chip .theme-swatch.small i { width: 6px; }
 .font-preview {
   margin-top: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px;
   background: var(--bg); line-height: 1.45; overflow: hidden; white-space: normal; word-break: keep-all;

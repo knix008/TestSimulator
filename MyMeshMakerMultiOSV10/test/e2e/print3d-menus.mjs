@@ -40,7 +40,7 @@ async function main() {
     await b.waitFor(`!!window.__mymeshmakerViewer?.model`, 30000);
 
     await step('File menu → Save for 3D printing', async () => {
-      await b.eval(`[...document.querySelectorAll('.toolbar .tbtn')].find((x) => /파일|File/.test(x.getAttribute('aria-label') || x.textContent)).click(); true`);
+      await b.eval(`[...document.querySelectorAll('.title-bar .tbtn')].find((x) => /파일|File/.test(x.getAttribute('aria-label') || x.textContent)).click(); true`);
       await b.waitFor(`!!document.querySelector('[data-menu-print3d]')`, 5000);
       assert(await b.eval(`!!document.querySelector('[data-menu-print3d] svg')`), 'no icon');
       await b.eval(`document.querySelector('[data-menu-print3d]').click(); true`);
@@ -50,7 +50,7 @@ async function main() {
     });
 
     await step('Export menu → Save for 3D printing', async () => {
-      await b.eval(`[...document.querySelectorAll('.toolbar .tbtn')].find((x) => /내보내기|Export/.test(x.getAttribute('aria-label') || x.textContent)).click(); true`);
+      await b.eval(`[...document.querySelectorAll('.title-bar .tbtn')].find((x) => /내보내기|Export/.test(x.getAttribute('aria-label') || x.textContent)).click(); true`);
       await b.waitFor(`!!document.querySelector('[data-export-print3d]')`, 5000);
       await b.eval(`document.querySelector('[data-export-print3d]').click(); true`);
       await b.waitFor(open, 20000);

@@ -125,7 +125,9 @@ async function film(page, e) {
   ffmpeg.stdin.end();
   await ended;
   await page.eval('window.__orbit.close(); true');
-  return fs.readFileSync(file);
+  const video = fs.readFileSync(file);
+  fs.rmSync(file);
+  return video;
 }
 
 async function main() {

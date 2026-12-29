@@ -23,39 +23,41 @@ import buildInfo from '../build-info.json';
 // row needs depends on the language, the UI font and whether button labels are
 // shown, so it is measured from the laid-out toolbar and handed to the host as
 // the window's minimum width rather than guessed as a constant.
-function useToolbarMinWidth(barRef, scrollRef, deps) {
+// Both rows are measured; the wider one decides.
+function rowWidth(bar, scroll) {
+  const kids = bar && scroll ? [...scroll.children] : [];
+  if (!kids.length) return 0;
+  const gap = parseFloat(getComputedStyle(scroll).columnGap) || 0;
+  // Every group is `flex: none`, so its laid-out width is its natural width
+  // even while the row is scrolled. Margins are added by hand: the
+  // separators carry 6px on each side.
+  const content = kids.reduce((w, el) => {
+    const cs = getComputedStyle(el);
+    return w + el.getBoundingClientRect().width
+      + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+  }, 0) + gap * (kids.length - 1);
+  // Everything else on the row (right-hand buttons, padding), without the
+  // stretch in the middle, which only needs a little room.
+  const slack = bar.querySelector('.toolbar-drag, .toolbar-fill')?.getBoundingClientRect().width || 0;
+  // The program's name may hide when room runs out, so it does not count.
+  const nameEl = bar.querySelector('.toolbar-brand-text:not(.hidden)');
+  const nameW = nameEl ? nameEl.getBoundingClientRect().width + 8 : 0;
+  const chrome = bar.getBoundingClientRect().width - scroll.getBoundingClientRect().width - slack - nameW;
+  return Math.ceil(chrome + content + (bar.querySelector('.toolbar-drag') ? 48 : 8)) + 2;
+}
+
+function useToolbarMinWidth(rows, deps) {
   const last = useRef(0);
 
   const measure = useCallback(() => {
     if (!isDesktop) return;
-    const bar = barRef.current;
-    const scroll = scrollRef.current;
-    if (!bar || !scroll) return;
-    const kids = [...scroll.children];
-    if (!kids.length) return;
-    const gap = parseFloat(getComputedStyle(scroll).columnGap) || 0;
-    // Every group is `flex: none`, so its laid-out width is its natural width
-    // even while the row is scrolled. Margins are added by hand: the
-    // separators carry 6px on each side.
-    const content = kids.reduce((w, el) => {
-      const cs = getComputedStyle(el);
-      return w + el.getBoundingClientRect().width
-        + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    }, 0) + gap * (kids.length - 1);
-    // Everything else on the row (app buttons, window buttons, padding),
-    // without the stretch of the drag area, which only needs a little room.
-    const dragEl = bar.querySelector('.toolbar-drag');
-    const dragW = dragEl ? dragEl.getBoundingClientRect().width : 0;
-    // The program's name may hide when room runs out, so it does not count.
-    const nameEl = bar.querySelector('.toolbar-brand-text:not(.hidden)');
-    const nameW = nameEl ? nameEl.getBoundingClientRect().width + 8 : 0;
-    const chrome = bar.getBoundingClientRect().width - scroll.getBoundingClientRect().width - dragW - nameW + 48;
-    const needed = Math.ceil(chrome + content) + 2;
+    const needed = Math.max(...rows.map(([bar, scroll]) => rowWidth(bar.current, scroll.current)));
     if (!Number.isFinite(needed) || needed <= 0) return;
     if (Math.abs(needed - last.current) < 2) return;
     last.current = needed;
     api?.win?.setMinWidth?.(needed)?.catch?.(() => {});
-  }, [barRef, scrollRef]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useLayoutEffect(() => {
     measure();
@@ -66,20 +68,21 @@ function useToolbarMinWidth(barRef, scrollRef, deps) {
   }, [measure, ...deps]);
 
   useEffect(() => {
-    const scroll = scrollRef.current;
-    if (!isDesktop || !scroll || typeof ResizeObserver === 'undefined') return undefined;
+    const groups = rows.map(([, scroll]) => scroll.current).filter(Boolean);
+    if (!isDesktop || !groups.length || typeof ResizeObserver === 'undefined') return undefined;
     let frame = 0;
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     const sizes = new ResizeObserver(soon);
     const watch = () => {
       sizes.disconnect();
-      for (const el of scroll.children) sizes.observe(el);
+      for (const g of groups) for (const el of g.children) sizes.observe(el);
     };
     watch();
     const kids = new MutationObserver(() => { watch(); soon(); });
-    kids.observe(scroll, { childList: true });
+    for (const g of groups) kids.observe(g, { childList: true });
     return () => { cancelAnimationFrame(frame); sizes.disconnect(); kids.disconnect(); };
-  }, [measure, scrollRef]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measure]);
 }
 
 // Every toolbar control carries a `title`, which the global Tooltip component
@@ -349,6 +352,8 @@ export default function Toolbar({
   const showLabel = settings.showToolbarLabels;
   const barRef = useRef(null);
   const scrollRef = useRef(null);
+  const toolsRef = useRef(null);
+  const toolsScrollRef = useRef(null);
   const v = settings.view;
   const lang = i18n.language?.startsWith('en') ? 'en' : 'ko';
 
@@ -381,7 +386,7 @@ export default function Toolbar({
     return () => ro.disconnect();
   }, []);
 
-  useToolbarMinWidth(barRef, scrollRef, [
+  useToolbarMinWidth([[barRef, scrollRef], [toolsRef, toolsScrollRef]], [
     showLabel, i18n.language, settings.fontFamily, settings.fontSize, settings.fontWeight, settings.fontStyle,
     settings.model, models.length, busy,
   ]);
@@ -399,18 +404,19 @@ export default function Toolbar({
   const modelName = settings.backend === 'stability' ? 'Stability AI API' : (current?.name || settings.model);
 
   return (
-    <div className="toolbar" ref={barRef}>
-      <div className="toolbar-brand" title={`MyMeshMaker v${buildInfo.version}`}>
-        <img src="./icon.svg" alt="" width="22" height="22" />
-        <span ref={nameRef} className={`toolbar-brand-text${showName ? '' : ' hidden'}`} aria-hidden={!showName}>
-          <strong>MyMeshMaker</strong>
-          <small>v{buildInfo.version}</small>
-        </span>
-      </div>
-      <div className="toolbar-scroll" ref={scrollRef}>
-        <div className="toolbar-group" role="group">
-          <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} showLabel={showLabel} />
-          <MenuButton icon={IconFolder} label={t('toolbar.fileMenu')} tip={t('tip.fileMenu')} showLabel={showLabel} width={430}>
+    <header className="app-bars">
+      {/* The title bar: the menus, then the panel buttons and the window's own
+          buttons. Everything else is on the toolbar under it. */}
+      <div className="toolbar title-bar" ref={barRef}>
+        <div className="toolbar-brand" title={`MyMeshMaker v${buildInfo.version}`}>
+          <img src="./icon.svg" alt="" width="22" height="22" />
+          <span ref={nameRef} className={`toolbar-brand-text${showName ? '' : ' hidden'}`} aria-hidden={!showName}>
+            <strong>MyMeshMaker</strong>
+            <small>v{buildInfo.version}</small>
+          </span>
+        </div>
+        <nav className="toolbar-scroll menu-bar" ref={scrollRef} aria-label={t('toolbar.menus')}>
+          <MenuButton icon={IconFolder} label={t('toolbar.fileMenu')} tip={t('tip.fileMenu')} showLabel width={430}>
             <ul className="dd-list">
               <li><button className="dd-item" onClick={onOpenImage} title={t('tip.openImage')}>
                 <IconImage size={15} /><span className="dd-name wide">{t('toolbar.openImage')}</span><span className="dd-key">Ctrl+O</span></button></li>
@@ -486,23 +492,100 @@ export default function Toolbar({
               </>
             ) : null}
           </MenuButton>
+          <MenuButton icon={IconEye} label={t('toolbar.viewGroup')} tip={t('tip.viewMenu')} showLabel width={240} className="menu-view">
+            <ul className="dd-list">
+              <li><button className="dd-item" onClick={onFit} title={t('tip.fit')}>
+                <IconFit size={15} /><span className="dd-name wide">{t('toolbar.fit')}</span><span className="dd-key">F</span></button></li>
+              {Object.keys(VIEW_PRESETS).map((name) => (
+                <li key={name}>
+                  <button className="dd-item" onClick={() => onView(name)} title={t(`view.${name}`)}>
+                    <IconEye size={15} /><span className="dd-name wide">{t(`view.${name}`)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="dd-head"><span>{t('toolbar.showHide')}</span></div>
+            <ul className="dd-list">
+              <li><button className="dd-item" onClick={() => toggleView('autoRotate')} title={t('tip.autoRotate')} aria-pressed={!!v.autoRotate}>
+                <IconOrbit size={15} /><span className="dd-name wide">{t('toolbar.autoRotate')}</span>{v.autoRotate ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('wireframe')} title={t('tip.wireframe')} aria-pressed={!!v.wireframe}>
+                <IconWireframe size={15} /><span className="dd-name wide">{t('toolbar.wireframe')}</span>{v.wireframe ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('grid')} title={t('tip.grid')} aria-pressed={!!v.grid}>
+                <IconGrid size={15} /><span className="dd-name wide">{t('toolbar.grid')}</span>{v.grid ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('axes')} title={t('tip.axes')} aria-pressed={!!v.axes}>
+                <IconAxes size={15} /><span className="dd-name wide">{t('toolbar.axes')}</span>{v.axes ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('rulers')} title={t('tip.rulers')} aria-pressed={!!v.rulers}>
+                <IconRuler size={15} /><span className="dd-name wide">{t('toolbar.rulers')}</span>{v.rulers ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('boundingBox')} title={t('tip.bbox')} aria-pressed={!!v.boundingBox}>
+                <IconBox size={15} /><span className="dd-name wide">{t('toolbar.bbox')}</span>{v.boundingBox ? <IconCheck size={14} /> : null}</button></li>
+              <li><button className="dd-item" onClick={() => toggleView('showLightHelpers')} title={t('tip.lights')} aria-pressed={!!v.showLightHelpers}>
+                <IconBulb size={15} /><span className="dd-name wide">{t('toolbar.lights')}</span>{v.showLightHelpers ? <IconCheck size={14} /> : null}</button></li>
+            </ul>
+          </MenuButton>
+          <MenuButton
+            icon={IconExport}
+            label={t('toolbar.export')}
+            tip={t('tip.exportMenu')}
+            showLabel
+            width={280}
+            disabled={!hasModel}
+          >
+            <div className="dd-head"><span>{t('toolbar.exportAs')}</span></div>
+            <ul className="dd-list">
+              {EXPORT_FORMATS.map((f) => (
+                <li key={f.id}>
+                  <button className={`dd-item${settings.exportFormat === f.id ? ' active' : ''}`} onClick={() => onExport(f.id)} title={f.name}>
+                    <IconExport size={15} /><span className="dd-name wide">{f.name}</span>
+                    {f.textures ? null : <span className="dd-key">{t('toolbar.noTextures')}</span>}
+                  </button>
+                </li>
+              ))}
+              <li><button className="dd-item" onClick={onPrint3d} title={t('tip.print3d')} data-export-print3d>
+                <IconPrinter3D size={15} /><span className="dd-name wide">{t('toolbar.print3d')}</span><span className="dd-key">3MF · STL</span></button></li>
+              <li><button className="dd-item" onClick={onScreenshot} title={t('tip.screenshot')}>
+                <IconCamera size={15} /><span className="dd-name wide">{t('toolbar.screenshotPng')}</span></button></li>
+            </ul>
+          </MenuButton>
+          <MenuButton icon={IconHelp} label={t('toolbar.helpMenu')} tip={t('tip.helpMenu')} showLabel width={240} className="menu-help">
+          <ul className="dd-list">
+            <li><button className="dd-item" onClick={onHelp} title={t('tip.help')}>
+              <IconHelp size={15} /><span className="dd-name wide">{t('toolbar.help')}</span><span className="dd-key">F1</span></button></li>
+            <li><button className="dd-item" onClick={onTutorial} title={t('tutorial.open')} data-help-tutorial>
+              <IconSparkles size={15} /><span className="dd-name wide">{t('tutorial.title')}</span></button></li>
+            <li><button className="dd-item" onClick={onAbout} title={t('tip.about')}>
+              <IconInfo size={15} /><span className="dd-name wide">{t('toolbar.about')}</span></button></li>
+          </ul>
+          </MenuButton>
+        </nav>
+
+        <DragArea />
+
+        <div className="toolbar-group panel-toggles" role="group" aria-label={t('toolbar.panels')}>
+          {/* Nothing to show beside or under the start screen: off while it is up. */}
+          <ToolButton icon={IconPanelLeftOpen} label={t('toolbar.leftPanel')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.leftPanel')} onClick={() => toggle('leftPanel')} active={!panelsLocked && settings.leftPanel} disabled={panelsLocked} />
+          <ToolButton icon={IconPanelRightOpen} label={t('toolbar.rightPanel')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.rightPanel')} onClick={() => toggle('rightPanel')} active={!panelsLocked && settings.rightPanel} disabled={panelsLocked} />
+          <ToolButton icon={IconTerminal} label={t('toolbar.log')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.log')} onClick={() => toggle('logPanel')} active={!panelsLocked && settings.logPanel} disabled={panelsLocked} />
+        </div>
+        <WindowControls />
+      </div>
+
+      <div className="toolbar tool-bar" ref={toolsRef}>
+        <div className="toolbar-scroll" ref={toolsScrollRef}>
+          <div className="toolbar-group" role="group">
+          <ToolButton icon={IconHome} label={t('toolbar.home')} tip={t('tip.home')} onClick={onHome} active={homeOpen} showLabel={showLabel} />
           <ToolButton icon={IconSave} label={t('toolbar.save')} tip={t('tip.save')} onClick={onSave} disabled={!hasModel} showLabel={showLabel} />
           <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={t('tip.print')} onClick={onPrint} disabled={!hasModel} showLabel={showLabel} />
-        </div>
-
-        <div className="toolbar-sep" />
-
-        <div className="toolbar-group" role="group">
+          </div>
+          <div className="toolbar-sep" />
+          <div className="toolbar-group" role="group">
           <ToolButton icon={IconImage} label={t('toolbar.openImage')} tip={t('tip.openImage')} onClick={onOpenImage} showLabel={showLabel} />
           <ToolButton icon={IconText} label={t('toolbar.fromText')} tip={t('make.modeTip.text')} onClick={onFromText} showLabel={showLabel} />
           <ToolButton icon={IconVideo} label={t('toolbar.openVideo')} tip={t('make.modeTip.video')} onClick={onOpenVideo} showLabel={showLabel} />
           <ToolButton icon={IconPhotos} label={t('toolbar.openPhotos')} tip={t('make.modeTip.photos')} onClick={onOpenPhotos} showLabel={showLabel} />
           <ToolButton icon={IconCube} label={t('toolbar.openModel')} tip={t('tip.openModel')} onClick={onOpenModel} showLabel={showLabel} />
         </div>
-
-        <div className="toolbar-sep" />
-
-        <div className="toolbar-group convert-group" role="group" aria-label={t('toolbar.convert')}>
+          <div className="toolbar-sep" />
+          <div className="toolbar-group convert-group" role="group" aria-label={t('toolbar.convert')}>
           <MenuButton
             icon={IconLayers}
             label={t('toolbar.model')}
@@ -527,59 +610,10 @@ export default function Toolbar({
             <IconSliders size={18} />
           </button>
         </div>
-
-        <div className="toolbar-sep" />
-
-        <div className="toolbar-group" role="group">
-          <MenuButton
-            icon={IconExport}
-            label={t('toolbar.export')}
-            tip={t('tip.exportMenu')}
-            showLabel={showLabel}
-            width={280}
-            disabled={!hasModel}
-          >
-            <div className="dd-head"><span>{t('toolbar.exportAs')}</span></div>
-            <ul className="dd-list">
-              {EXPORT_FORMATS.map((f) => (
-                <li key={f.id}>
-                  <button className={`dd-item${settings.exportFormat === f.id ? ' active' : ''}`} onClick={() => onExport(f.id)} title={f.name}>
-                    <IconExport size={15} /><span className="dd-name wide">{f.name}</span>
-                    {f.textures ? null : <span className="dd-key">{t('toolbar.noTextures')}</span>}
-                  </button>
-                </li>
-              ))}
-              <li><button className="dd-item" onClick={onPrint3d} title={t('tip.print3d')} data-export-print3d>
-                <IconPrinter3D size={15} /><span className="dd-name wide">{t('toolbar.print3d')}</span><span className="dd-key">3MF · STL</span></button></li>
-              <li><button className="dd-item" onClick={onScreenshot} title={t('tip.screenshot')}>
-                <IconCamera size={15} /><span className="dd-name wide">{t('toolbar.screenshotPng')}</span></button></li>
-            </ul>
-          </MenuButton>
+          <div className="toolbar-sep" />
+          <div className="toolbar-group" role="group" aria-label={t('toolbar.viewGroup')}>
           <ToolButton icon={IconCamera} label={t('toolbar.screenshot')} tip={t('tip.screenshot')} onClick={onScreenshot} disabled={!hasModel} showLabel={showLabel} />
-        </div>
-
-        <div className="toolbar-sep" />
-
-        <div className="toolbar-group" role="group" aria-label={t('toolbar.viewGroup')}>
-          <MenuButton
-            icon={IconFit}
-            label={t('toolbar.fit')}
-            tip={t('tip.fit')}
-            menuTip={t('tip.views')}
-            showLabel={showLabel}
-            width={200}
-            onAction={onFit}
-          >
-            <ul className="dd-list">
-              {Object.keys(VIEW_PRESETS).map((name) => (
-                <li key={name}>
-                  <button className="dd-item" onClick={() => onView(name)} title={t(`view.${name}`)}>
-                    <IconEye size={15} /><span className="dd-name wide">{t(`view.${name}`)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </MenuButton>
+          <ToolButton icon={IconFit} label={t('toolbar.fit')} tip={t('tip.fit')} onClick={onFit} showLabel={showLabel} />
           <ToolButton icon={IconOrbit} label={t('toolbar.autoRotate')} tip={t('tip.autoRotate')} onClick={() => toggleView('autoRotate')} active={v.autoRotate} showLabel={showLabel} />
           <ToolButton icon={IconWireframe} label={t('toolbar.wireframe')} tip={t('tip.wireframe')} onClick={() => toggleView('wireframe')} active={v.wireframe} showLabel={showLabel} />
           <ToolButton icon={IconGrid} label={t('toolbar.grid')} tip={t('tip.grid')} onClick={() => toggleView('grid')} active={v.grid} showLabel={showLabel} />
@@ -587,23 +621,11 @@ export default function Toolbar({
           <ToolButton icon={IconRuler} label={t('toolbar.rulers')} tip={t('tip.rulers')} onClick={() => toggleView('rulers')} active={v.rulers} showLabel={showLabel} />
           <ToolButton icon={IconBox} label={t('toolbar.bbox')} tip={t('tip.bbox')} onClick={() => toggleView('boundingBox')} active={v.boundingBox} showLabel={showLabel} />
           <ToolButton icon={IconBulb} label={t('toolbar.lights')} tip={t('tip.lights')} onClick={() => toggleView('showLightHelpers')} active={v.showLightHelpers} showLabel={showLabel} />
+          </div>
         </div>
-
-        <div className="toolbar-sep" />
-
-        <div className="toolbar-group" role="group" aria-label={t('toolbar.panels')}>
-          {/* Nothing to show beside or under the start screen: off while it is up. */}
-          <ToolButton icon={IconPanelLeftOpen} label={t('toolbar.leftPanel')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.leftPanel')} onClick={() => toggle('leftPanel')} active={!panelsLocked && settings.leftPanel} disabled={panelsLocked} showLabel={showLabel} />
-          <ToolButton icon={IconPanelRightOpen} label={t('toolbar.rightPanel')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.rightPanel')} onClick={() => toggle('rightPanel')} active={!panelsLocked && settings.rightPanel} disabled={panelsLocked} showLabel={showLabel} />
-          <ToolButton icon={IconTerminal} label={t('toolbar.log')} tip={panelsLocked ? t('tip.panelsOnStart') : t('tip.log')} onClick={() => toggle('logPanel')} active={!panelsLocked && settings.logPanel} disabled={panelsLocked} showLabel={showLabel} />
-        </div>
-      </div>
-
-      <DragArea />
-
-      {/* Theme, language, help, settings and about: always at the right end,
-          then the window's own buttons. */}
-      <div className="toolbar-right">
+        <div className="toolbar-fill" />
+        {/* Theme, language, settings and about: always at the right end. */}
+        <div className="toolbar-right">
         <MenuButton
           icon={IconTheme}
           label={t('toolbar.theme')}
@@ -630,27 +652,10 @@ export default function Toolbar({
           tip={t('tip.lang')}
           onClick={() => onLang()}
         />
-        <MenuButton
-          icon={IconHelp}
-          label={t('toolbar.help')}
-          tip={t('tip.help')}
-          menuTip={t('tip.helpMenu')}
-          width={240}
-          align="right"
-          onAction={onHelp}
-        >
-          <ul className="dd-list">
-            <li><button className="dd-item" onClick={onHelp} title={t('tip.help')}>
-              <IconHelp size={15} /><span className="dd-name wide">{t('toolbar.help')}</span><span className="dd-key">F1</span></button></li>
-            <li><button className="dd-item" onClick={onTutorial} title={t('tutorial.open')} data-help-tutorial>
-              <IconSparkles size={15} /><span className="dd-name wide">{t('tutorial.title')}</span></button></li>
-          </ul>
-        </MenuButton>
         <ToolButton icon={IconSettings} label={t('toolbar.settings')} tip={t('tip.settings')} onClick={onShowSettings} />
         <ToolButton icon={IconInfo} label={t('toolbar.about')} tip={t('tip.about')} onClick={onAbout} />
+        </div>
       </div>
-      <WindowControls />
-    </div>
+    </header>
   );
 }
-

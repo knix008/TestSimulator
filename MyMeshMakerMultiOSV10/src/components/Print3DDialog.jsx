@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
 import { Check, NumberField, Seg } from './Form.jsx';
-import { IconPrinter3D, IconCheck, IconAlert } from './Icons.jsx';
+import { IconPrinter3D, IconCheck, IconAlert, IconClose } from './Icons.jsx';
 import { normalizePrintOptions, PRINT_SIZE_MIN, PRINT_SIZE_MAX } from '../lib/print3d.js';
 
 const SIZE_PRESETS = [30, 50, 100, 150, 200];
@@ -57,7 +57,7 @@ export default function Print3DDialog({ open, options, onChange, analyze, onSave
         <>
           <span className="print-count">{name}</span>
           <div className="spacer" />
-          <button className="btn" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="btn" onClick={onClose}><IconClose size={15} /> {t('common.cancel')}</button>
           <button className="btn primary" onClick={() => onSave(opts)} disabled={busy || working || !r} data-autofocus data-print3d-save>
             <IconPrinter3D size={15} /> {busy ? t('print3d.saving') : t('print3d.save', { fmt: opts.format.toUpperCase() })}
           </button>

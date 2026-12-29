@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
 import { Section } from './Form.jsx';
-import { IconSliders, IconRefresh, IconWand, IconImage, IconCube } from './Icons.jsx';
+import { IconSliders, IconRefresh, IconWand, IconImage, IconCube, IconClose } from './Icons.jsx';
 import {
   OptionField, groupOptions, optionValues, valueOf, changedFromDefault,
 } from './ConvertOptions.jsx';
@@ -108,7 +108,7 @@ export default function ConvertSettingsDialog({
           <button className="btn" onClick={onConvert} disabled={!canConvert} title={t('tip.convert')}>
             <IconWand size={14} /> {t('toolbar.convert')}
           </button>
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('settings.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={15} /> {t('settings.close')}</button>
         </>
       )}
     >

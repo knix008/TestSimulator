@@ -7,6 +7,7 @@ import App from './App.jsx';
 import ThemePopup from './components/ThemePopup.jsx';
 import './App.css';
 import './app3d.css';
+import './icons.css';
 import { openExternal } from './lib/platform.js';
 
 // Any web link in the page opens in the system's web browser, never inside

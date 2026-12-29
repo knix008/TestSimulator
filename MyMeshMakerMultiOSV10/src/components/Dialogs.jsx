@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconAlert, IconCopy, IconCheck } from './Icons.jsx';
+import { IconAlert, IconCopy, IconCheck, IconClose } from './Icons.jsx';
 import { copyText, openExternal } from '../lib/platform.js';
 import LinkText from './LinkText.jsx';
 
@@ -27,7 +27,7 @@ export function LicenseDialog({ model, onAccept, onCancel }) {
       closeLabel={t('license.cancel')}
       footer={(
         <>
-          <button className="btn" onClick={onCancel}>{t('license.cancel')}</button>
+          <button className="btn" onClick={onCancel}><IconClose size={15} /> {t('license.cancel')}</button>
           <div className="spacer" />
           <button className="btn primary" onClick={() => onAccept(model)} disabled={!ok} data-license-accept>
             <IconCheck size={16} /> {t('license.accept')}
@@ -76,7 +76,7 @@ export function CertDialog({ model, onAllow, onCancel }) {
       closeLabel={t('cert.cancel')}
       footer={(
         <>
-          <button className="btn" onClick={onCancel}>{t('cert.cancel')}</button>
+          <button className="btn" onClick={onCancel}><IconClose size={15} /> {t('cert.cancel')}</button>
           <div className="spacer" />
           <button className="btn primary" onClick={() => onAllow(model)} data-cert-allow>
             <IconAlert size={16} /> {t('cert.allow')}
@@ -151,7 +151,7 @@ export function ErrorDialog({ error, onClose }) {
             {copied ? t('error.copied') : t('error.copy')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('error.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={15} /> {t('error.close')}</button>
         </>
       )}
     >

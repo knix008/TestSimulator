@@ -26,6 +26,8 @@ export async function launch({ port = 9555, width = 1600, height = 1000, headles
   const args = [
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
     '--no-first-run', '--no-default-browser-check', '--disable-sync', '--use-angle=d3d11', '--enable-unsafe-swiftshader',
+    // As in the desktop app: a lost graphics context may be asked for again.
+    '--disable-domain-blocking-for-3d-apis',
     ...(headless ? ['--headless=new'] : []), 'about:blank',
   ];
   const proc = spawn(EDGE, args, { stdio: 'ignore' });

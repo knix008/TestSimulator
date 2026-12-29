@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconChip, IconAlert, IconCheck, IconKey, IconRefresh, IconTerminal } from './Icons.jsx';
+import { IconChip, IconAlert, IconCheck, IconKey, IconRefresh, IconTerminal, IconWand } from './Icons.jsx';
 import { formatBytes, openExternal } from '../lib/platform.js';
 import LinkText from './LinkText.jsx';
 
@@ -85,7 +85,7 @@ export default function EngineCard({ health, connection, onRetry, onToken, onSho
           <button className="btn small" onClick={onRetry}><IconRefresh size={14} /> {t('engine.retry')}</button>
         ) : null}
         {sel?.status === 'needs-token' && onUseModel ? (
-          <button className="btn small" onClick={() => onUseModel('triposr')}>{t('engine.useTripo')}</button>
+          <button className="btn small" onClick={() => onUseModel('triposr')}><IconWand size={14} /> {t('engine.useTripo')}</button>
         ) : null}
         {onShowLog ? <button className="btn small" onClick={onShowLog}><IconTerminal size={14} /> {t('engine.showLog')}</button> : null}
       </div>

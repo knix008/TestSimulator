@@ -14,6 +14,15 @@
   -webkit-app-region: drag; app-region: drag;
 }
 .toolbar-right { margin-left: 0; }
+/* Two rows: the menus with the window buttons, then the tools. */
+.app-bars { flex: none; min-width: 0; }
+.title-bar { padding-top: 3px; padding-bottom: 3px; border-bottom: 0; }
+.title-bar .toolbar-drag { margin: -3px 0; }
+.title-bar .window-controls { margin: -3px 0 -3px 6px; }
+.menu-bar { gap: 2px; }
+.panel-toggles { -webkit-app-region: no-drag; app-region: no-drag; }
+.tool-bar { padding: 5px 10px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.toolbar-fill { flex: 1 1 auto; min-width: 8px; }
 .window-controls { display: flex; align-self: stretch; margin: -6px 0 -6px 8px; flex: none; -webkit-app-region: no-drag; }
 .winbtn {
   width: 46px; border: none; background: transparent; color: var(--text-dim);
@@ -159,16 +168,21 @@
   border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer;
 }
 .recent-item:hover { background: var(--bg-3); }
-.recent-item svg { flex: none; color: var(--text-dim); }
+.recent-item svg { flex: none; }
 .recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.history-list li { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
-.history-list li.active { background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The row carries the border and the hover colour, never the button inside it:
+   a background on the button would cover the row's border. */
+.history-list li { display: flex; align-items: center; gap: 2px; padding-right: 3px; border: 1px solid transparent; border-radius: 8px; }
+.history-list li:hover { background: var(--bg-3); border-color: var(--border); }
+.history-list li.active { background: var(--bg-3); border-color: var(--accent); }
+.history-list li.active:hover { box-shadow: 0 0 0 1px var(--accent); }
 .history-item {
   flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px; text-align: left;
   border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; border-radius: 8px;
 }
-.history-item:hover { background: var(--bg-3); }
+.history-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.history-list .icon-btn:hover:not(:disabled) { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--tone, var(--accent)); }
 .history-item img, .history-icon { width: 44px; height: 44px; border-radius: 6px; flex: none; object-fit: cover; border: 1px solid var(--border); }
 .history-icon { display: grid; place-items: center; color: var(--text-dim); background: var(--bg); }
 .history-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -294,7 +308,9 @@ body.resizing-log { cursor: row-resize; user-select: none; }
 /* ── Start screen extras ───────────────────────────────── */
 /* It covers only the middle column, so its layout follows that width. */
 .start { z-index: 20; container-type: inline-size; }
-.start-bgcard .bg-picker.compact .bg-chips { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+/* 21 backgrounds: 7 or 3 a row, so no row is left half empty. */
+.start-bgcard .bg-picker.compact .bg-chips { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+@container (max-width: 900px) { .start-bgcard .bg-picker.compact .bg-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 .start-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container (max-width: 1100px) { .start-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -529,17 +545,9 @@ body.resizing-log { cursor: row-resize; user-select: none; }
 .mode-tab span, .tool-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mode-tab:hover, .tool-tile:hover { border-color: var(--accent); color: var(--text); }
 .mode-tab.active, .tool-tile.active { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 18%, var(--bg-2)); }
-.mode-tab[data-mode="image"] svg { color: #4fa3ff; }
-.mode-tab[data-mode="text"] svg { color: #f0b429; }
-.mode-tab[data-mode="video"] svg { color: #ff6f61; }
-.mode-tab[data-mode="photos"] svg { color: #3fbf7f; }
 .tool-group { display: grid; gap: 5px; margin-bottom: 10px; }
 .tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tool-tile { height: 54px; }
-.tool-group:nth-child(1) .tool-tile svg { color: #ff8f5a; }
-.tool-group:nth-child(2) .tool-tile svg { color: #4fa3ff; }
-.tool-group:nth-child(3) .tool-tile svg { color: #c07bff; }
-.tool-group:nth-child(4) .tool-tile svg { color: #3fbf7f; }
 textarea.input { width: 100%; min-height: 52px; padding: 7px 9px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.45; box-sizing: border-box; height: auto; }
 .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .field-pair .field { margin-bottom: 9px; }
@@ -598,3 +606,11 @@ textarea.input { width: 100%; min-height: 52px; padding: 7px 9px; resize: vertic
   .start-samples .start-thumbs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .start-hero-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* The graphics context is gone: said in the view instead of a blank picture. */
+.view-lost {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 24px; text-align: center; background: var(--bg); color: var(--text);
+}
+.view-lost p { margin: 0; max-width: 460px; color: var(--text-dim); line-height: 1.5; }
+.settings-modal .tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

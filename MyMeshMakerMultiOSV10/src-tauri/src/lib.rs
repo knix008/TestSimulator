@@ -153,6 +153,49 @@ fn window_ready(window: WebviewWindow) {
   }
 }
 
+// ── Graphics ─────────────────────────────────────────────────
+// Three crashes of WebView2's graphics process switch WebGL off until the
+// program ends, and even two make it refuse the page: the 3D view would stay
+// blank. These switches let it come back every time. They also keep WebView2
+// from falling back to drawing in software, so they are left out when the last
+// start with them never got to draw steadily (the marker file is still there).
+#[cfg(windows)]
+const GRAPHICS_ARGS: &str = "--disable-gpu-process-crash-limit --disable-domain-blocking-for-3d-apis";
+const GRAPHICS_MARKER: &str = "graphics-starting";
+
+#[cfg(windows)]
+fn keep_graphics_alive(dir: &Path) {
+  const VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+  if first_start_after_good(dir) {
+    std::env::set_var(VAR, join_args(&std::env::var(VAR).unwrap_or_default(), GRAPHICS_ARGS));
+  }
+}
+
+/// Leaves the marker for this start; false (and no marker) when the last
+/// start's is still there.
+#[cfg(any(windows, test))]
+fn first_start_after_good(dir: &Path) -> bool {
+  let marker = dir.join(GRAPHICS_MARKER);
+  if marker.exists() {
+    let _ = std::fs::remove_file(&marker);
+    return false;
+  }
+  let _ = std::fs::create_dir_all(dir);
+  let _ = std::fs::write(&marker, b"");
+  true
+}
+
+#[cfg(any(windows, test))]
+fn join_args(own: &str, more: &str) -> String {
+  format!("{} {}", own.trim(), more).trim().to_string()
+}
+
+/// The page has drawn steadily for a while.
+#[tauri::command]
+fn graphics_ok(app: AppHandle) {
+  let _ = std::fs::remove_file(config_dir(&app).join(GRAPHICS_MARKER));
+}
+
 // ── Filesystem ───────────────────────────────────────────────
 #[tauri::command]
 fn fs_home(app: AppHandle) -> String {
@@ -903,6 +946,10 @@ pub fn run() {
       if let Some(p) = files::openable_from_args(std::env::args(), &cwd) {
         *state(app.handle()).pending_open.lock().unwrap() = Some(p.to_string_lossy().to_string());
       }
+      // Before the first web view, and only in the copy that stays: a second
+      // one has handed its files over and ended by now.
+      #[cfg(windows)]
+      keep_graphics_alive(&config_dir(app.handle()));
       build_main_window(app.handle())?;
       // MYMESHMAKER_NO_ENGINE: UI tests that bring their own engine.
       if std::env::var_os("MYMESHMAKER_NO_ENGINE").is_none() {
@@ -915,6 +962,7 @@ pub fn run() {
       app_info,
       take_pending_open,
       window_ready,
+      graphics_ok,
       fs_home,
       fs_exists,
       fs_stat,
@@ -984,6 +1032,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn graphics_switches_are_left_out_after_a_start_that_never_drew() {
+    let dir = std::env::temp_dir().join(format!("mymeshmaker-gfx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(first_start_after_good(&dir));
+    assert!(!first_start_after_good(&dir), "the marker was still there");
+    assert!(first_start_after_good(&dir), "one careful start, then again");
+    std::fs::remove_file(dir.join(GRAPHICS_MARKER)).unwrap();
+    assert!(first_start_after_good(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(join_args("", "--a --b"), "--a --b");
+    assert_eq!(join_args(" --x ", "--a"), "--x --a");
+  }
 
   #[test]
   fn guide_pages_are_limited_to_the_shipped_ones() {

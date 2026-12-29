@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
-import { IconInfo, IconCopy, IconCheck } from './Icons.jsx';
+import { IconInfo, IconCopy, IconCheck, IconClose } from './Icons.jsx';
 import { appInfo, copyText, isDesktop, openExternal } from '../lib/platform.js';
 import buildInfo from '../build-info.json';
 
@@ -78,7 +78,7 @@ export default function AboutDialog({ open, onClose, health }) {
             {t('about.copy')}
           </button>
           <div className="spacer" />
-          <button className="btn primary" onClick={onClose} data-autofocus>{t('about.close')}</button>
+          <button className="btn primary" onClick={onClose} data-autofocus><IconClose size={15} /> {t('about.close')}</button>
         </>
       )}
     >

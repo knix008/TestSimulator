@@ -191,12 +191,19 @@ export function zoomGridSize(distance, current = 0) {
   return Number((step * pow).toPrecision(6));
 }
 
+// How long the browser gets to hand the graphics context back by itself. After
+// that a new one is asked for, at growing intervals (browsers refuse a page
+// for a couple of minutes after repeated losses).
+const REVIVE_FIRST_MS = 2500;
+const REVIVE_MAX_MS = 30000;
+
 export class Viewer3D {
-  constructor(container, { onLightMove, onLightSelect, onCameraChange } = {}) {
+  constructor(container, { onLightMove, onLightSelect, onCameraChange, onContext } = {}) {
     this.container = container;
     this.onLightMove = onLightMove;
     this.onLightSelect = onLightSelect;
     this.onCameraChange = onCameraChange;
+    this.onContext = onContext;    // 'lost' and 'back': the graphics context
     this.view = {};
     this.lightSpecs = [];
     this.lights = new Map();       // id → { light, handle, spec }
@@ -213,13 +220,8 @@ export class Viewer3D {
     this.clock = new THREE.Clock();
     this.disposed = false;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.autoClear = false;
-    renderer.domElement.className = 'viewer3d-canvas';
+    this.host = container;
+    const renderer = this._makeRenderer();
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 
@@ -232,8 +234,7 @@ export class Viewer3D {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 2000);
     this.camera.position.set(2.2, 1.6, 2.6);
 
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-    this.envMap = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this._makeEnvironment();
 
     const controls = new OrbitControls(this.camera, renderer.domElement);
     controls.enableDamping = true;
@@ -288,6 +289,10 @@ export class Viewer3D {
     this._onPointerUp = (e) => this._pointerUp(e);
     renderer.domElement.addEventListener('pointerdown', this._onPointerDown);
     renderer.domElement.addEventListener('pointerup', this._onPointerUp);
+    this._onLost = (e) => this._contextLost(e);
+    this._onBack = () => this._contextBack();
+    renderer.domElement.addEventListener('webglcontextlost', this._onLost);
+    renderer.domElement.addEventListener('webglcontextrestored', this._onBack);
 
     this._resize = () => this.resize();
     this.resizeObserver = new ResizeObserver(this._resize);
@@ -300,6 +305,82 @@ export class Viewer3D {
       this.render();
     };
     loop();
+  }
+
+  // ── The graphics context, and getting it back ─────────
+  // The graphics process can die under the page (a driver fault, a sleeping
+  // GPU, too little GPU memory). The view then goes blank for good unless the
+  // context is restored or, when the browser refuses, made anew.
+  _makeRenderer() {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.autoClear = false;
+    renderer.domElement.className = 'viewer3d-canvas';
+    return renderer;
+  }
+
+  // The lighting environment is rendered on the GPU, so a new context needs a
+  // new one.
+  _makeEnvironment() {
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  }
+
+  get lost() { return this.renderer.getContext().isContextLost(); }
+
+  _contextLost(e) {
+    e?.preventDefault?.();
+    if (this.disposed) return;
+    this.onContext?.('lost');
+    clearTimeout(this._reviveTimer);
+    this._reviveWait = REVIVE_FIRST_MS;
+    this._reviveTimer = setTimeout(() => this.revive(), this._reviveWait);
+  }
+
+  _contextBack() {
+    clearTimeout(this._reviveTimer);
+    if (this.disposed) return;
+    this._makeEnvironment();
+    if (Object.keys(this.view).length) this.apply(this.view, this.lightSpecs);
+    this._helperKey = '';
+    this.refreshHelpers();
+    this.resize();
+    this.onContext?.('back');
+  }
+
+  // A new canvas and renderer in place of the dead one; the scene, camera,
+  // model and lights stay as they are. True when the view draws again.
+  revive() {
+    clearTimeout(this._reviveTimer);
+    if (this.disposed) return false;
+    if (!this.lost) return true;
+    let next = null;
+    try { next = this._makeRenderer(); } catch { /* no context to be had yet */ }
+    if (!next || next.getContext().isContextLost()) {
+      next?.dispose();
+      this._reviveWait = Math.min((this._reviveWait || REVIVE_FIRST_MS) * 2, REVIVE_MAX_MS);
+      this._reviveTimer = setTimeout(() => this.revive(), this._reviveWait);
+      return false;
+    }
+    const old = this.renderer;
+    const from = old.domElement;
+    const to = next.domElement;
+    for (const [type, fn] of [['pointerdown', this._onPointerDown], ['pointerup', this._onPointerUp], ['webglcontextlost', this._onLost], ['webglcontextrestored', this._onBack]]) {
+      from.removeEventListener(type, fn);
+      to.addEventListener(type, fn);
+    }
+    for (const c of [this.controls, this.gizmo]) { c.disconnect(); c.domElement = to; c.connect(); }
+    from.replaceWith(to);
+    this.renderer = next;
+    old.dispose();
+    this.viewHelper.dispose?.();
+    this.viewHelper = new ViewHelper(this.camera, to);
+    this.viewHelper.center = this.controls.target;
+    this._contextBack();
+    return true;
   }
 
   // ── Scene furniture ───────────────────────────────────
@@ -759,6 +840,7 @@ export class Viewer3D {
   // ── Settings ──────────────────────────────────────────
   apply(view, lights) {
     const prev = this.view;
+    this.lightSpecs = lights;
     this.view = { ...view };
     const v = this.view;
     const r = this.renderer;
@@ -1148,7 +1230,9 @@ export class Viewer3D {
     }
   }
 
+  // Null while there is no graphics context: never a black picture.
   snapshot() {
+    if (this.lost && !this.revive()) return null;
     this.render();
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -1233,6 +1317,9 @@ export class Viewer3D {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this._reviveTimer);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this._onLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this._onBack);
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
