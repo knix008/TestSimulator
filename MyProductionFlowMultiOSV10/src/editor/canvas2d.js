@@ -755,7 +755,7 @@ export class Canvas2D {
         else if (baseOf(b.type) !== 'parameter' && this.view.scale > 8) this.text(baseOf(b.type) === 'lookup' ? '⌇' : baseOf(b.type) === 'smooth' ? '∿' : 'ƒ', 0, 0, { size: 12, color: color, weight: 700 });
         break;
       }
-      default: this.drawStation(b, w, h, selected, hovered, live, color);
+      default: this.drawStation(b, w, h, selected, hovered, live, color, sim);
     }
     ctx.restore();
   }
@@ -789,7 +789,7 @@ export class Canvas2D {
     if (live) this.text(fmt(live.value), 0, this.px(9), { size: 11, color: color, weight: 600 });
   }
 
-  drawStation(b, w, h, selected, hovered, live, color) {
+  drawStation(b, w, h, selected, hovered, live, color, sim) {
     const ctx = this.ctx; const c = this.colors;
     const r = this.px(7);
     let fill = c.surface;
@@ -835,14 +835,15 @@ export class Canvas2D {
       ctx.strokeStyle = 'rgba(245,158,11,0.45)'; ctx.lineWidth = this.px(1); ctx.setLineDash([this.px(3), this.px(3)]);
       ctx.beginPath(); ctx.moveTo(-w / 2 + 0.2, 0); ctx.lineTo(w / 2 - 0.2, 0); ctx.stroke(); ctx.setLineDash([]);
     }
-    // Name and live numbers.
-    if (this.options.labels && this.view.scale > 5) this.text(b.name, 0, h / 2 + this.px(10), { size: 11, weight: 600, max: Math.max(80, w * this.view.scale + 40) });
+    // Name and live numbers, outside the waiting line when it is wider than the block.
+    const [top, bottom] = sim ? sim.waitingReach(b.id, h) : [-h / 2, h / 2];
+    if (this.options.labels && this.view.scale > 5) this.text(b.name, 0, bottom + this.px(10), { size: 11, weight: 600, max: Math.max(80, w * this.view.scale + 40) });
     if (live) {
       const parts = [];
       if (live.contents != null && live.capacity != null) parts.push(`${live.contents}/${live.capacity === Infinity ? '∞' : live.capacity}`);
       else if (live.contents != null && base !== 'sink') parts.push(String(Math.round(live.contents)));
       if (live.count != null) parts.push(`✓${live.count}`);
-      if (parts.length && this.view.scale > 6) this.text(parts.join(' · '), 0, -h / 2 - this.px(9), { size: 10, color: c.text, bg: mix(c.surface, color, 0.12) });
+      if (parts.length && this.view.scale > 6) this.text(parts.join(' · '), 0, top - this.px(9), { size: 10, color: c.text, bg: mix(c.surface, color, 0.12) });
       if (live.utilization != null && this.view.scale > 6) {
         const u = clamp(live.utilization, 0, 1);
         ctx.fillStyle = 'rgba(100,116,139,0.25)'; ctx.fillRect(-w / 2 + this.px(5), h / 2 - this.px(7), w - this.px(10), this.px(3));
@@ -1086,26 +1087,38 @@ export class Canvas2D {
       ctx.restore();
     }
     // Entities.
-    const size = clamp(0.45, this.px(3), 2);
-    for (const { e, x, y, heading } of sim.entityViews()) {
+    // Floor that waiting lines take beside their block.
+    const entities = sim.entityViews();
+    ctx.fillStyle = mix(this.colors.surface, '#f59e0b', 0.16);
+    for (const p of sim.waitingViews()) { ctx.save(); ctx.translate(p.x, p.y); if (p.heading) ctx.rotate(p.heading); ctx.fillRect(-p.l / 2 - 0.03, -p.w / 2 - 0.03, p.l + 0.06, p.w + 0.06); ctx.restore(); }
+    // At least 3 px, except where they stand side by side: there nobody may cover a neighbour.
+    for (const { e, x, y, heading, scale: s, packed } of entities) {
+      const size = s < 1 || packed ? 0.45 * s : clamp(0.45, this.px(3), 2);
       ctx.fillStyle = e.color;
       if (e.shape === 'car' || e.shape === 'truck' || e.shape === 'bus') {
-        const L = e.shape === 'car' ? 4.2 : e.shape === 'truck' ? 7 : 10; const W = e.shape === 'car' ? 1.8 : 2.4;
+        const L = s * (e.shape === 'car' ? 4.2 : e.shape === 'truck' ? 7 : 10); const W = s * (e.shape === 'car' ? 1.8 : 2.4);
         ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
-        roundRect(ctx, -L / 2, -W / 2, L, W, 0.4); ctx.fill();
-        ctx.fillStyle = 'rgba(15,23,42,0.45)'; ctx.fillRect(L * 0.05, -W / 2 + 0.2, L * 0.22, W - 0.4);
+        roundRect(ctx, -L / 2, -W / 2, L, W, 0.4 * s); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.45)'; ctx.fillRect(L * 0.05, -W / 2 + 0.2 * s, L * 0.22, W - 0.4 * s);
         ctx.restore();
       } else if (e.shape === 'person' || e.shape === 'patient' || e.shape === 'part' || e.shape === 'bottle') {
         ctx.beginPath(); ctx.arc(x, y, size * 0.55, 0, TAU); ctx.fill();
-        if (k > 10) { ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = this.px(1); ctx.stroke(); }
+        if (k * s > 10) { ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = this.px(1); ctx.stroke(); }
       } else if (e.shape === 'pallet') {
-        ctx.fillRect(x - size * 0.75, y - size * 0.75, size * 1.5, size * 1.5);
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = this.px(1); ctx.strokeRect(x - size * 0.75, y - size * 0.75, size * 1.5, size * 1.5);
+        this.square(x, y, size * 1.5, heading, k * s > 10);
       } else {
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        if (k > 10) { ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = this.px(1); ctx.strokeRect(x - size / 2, y - size / 2, size, size); }
+        this.square(x, y, size, heading, k * s > 10);
       }
     }
+  }
+
+  /** A box seen from above, turned the way it moves. */
+  square(x, y, size, heading, outline) {
+    const ctx = this.ctx;
+    ctx.save(); ctx.translate(x, y); if (heading) ctx.rotate(heading);
+    ctx.fillRect(-size / 2, -size / 2, size, size);
+    if (outline) { ctx.strokeStyle = 'rgba(0,0,0,0.32)'; ctx.lineWidth = this.px(1); ctx.strokeRect(-size / 2, -size / 2, size, size); }
+    ctx.restore();
   }
 
   drawOverlay(model, sel) {

@@ -12,6 +12,7 @@
 // No DOM: the app animates it frame by frame (runUntil), experiments and the
 // tests run it headless as fast as possible.
 import { BLOCK_TYPES, baseOf, isSd, pathLength, pathPoints, pointAlong, portsOf } from './blocks.js';
+import { fitScale, Floor, lineUp, WaitingArea } from './layout.js';
 import { compile } from './expr.js';
 import { createRandom, distMean, listOf, sample } from './random.js';
 
@@ -99,7 +100,7 @@ class Node {
     return NaN;
   }
   summary(now) { return { in: this.countIn, out: this.countOut, contentsMean: this.contents.mean(now), contentsMax: this.contents.max }; }
-  /** Fills `push(entity, x, y, z, heading)` for every entity this block holds (animation). */
+  /** Fills `push(entity, x, y, z, heading, scale, packed)` for every entity this block holds (animation). */
   positions() {}
   /** Where the block is in the world. */
   get x() { return this.block.x; }
@@ -116,6 +117,20 @@ class Node {
     const rows = Math.ceil(n / cols);
     const c = i % cols; const r = Math.floor(i / cols);
     return this.local((c - (cols - 1) / 2) * Math.min(spacing, this.w / cols), (r - (rows - 1) / 2) * Math.min(spacing, this.h / Math.max(rows, 1)));
+  }
+  get angle() { return ((this.block.rot ?? 0) * Math.PI) / 180; }
+  /** Entities that wait, at their real size: in the block first, then on the free floor around it. */
+  pushWaiting(push, entities, z = 0, { key = 0, lx = 0, ly = 0, w = this.w, h = this.h, avoid, lanes } = {}) {
+    let area = this.areas?.get(key);
+    if (!area) { if (!entities.length) return; area = new WaitingArea(this.sim.floor, this, { lx, ly, w, h }, { avoid, lanes: lanes?.() }); (this.areas ??= new Map()).set(key, area); }
+    const places = area.fit(entities);
+    entities.forEach((e, i) => { const p = places[i]; push(e, p.x, p.y, p.inside ? z : 0, this.angle, 1, true); });
+  }
+  /** Entities being worked on in a fixed space of the block, side by side and smaller when there are many. */
+  pushLine(push, entities, z = 0, { lx = 0, ly = 0, w = this.w - 0.2, h = this.h - 0.2, slots, slotOf } = {}) {
+    if (!entities.length) return;
+    const line = lineUp(entities, w, h, slots);
+    entities.forEach((e, i) => { const [ax, ay] = line.at(slotOf ? slotOf(i) : i); const [x, y] = this.local(lx + ax, ly + ay); push(e, x, y, z, this.angle, line.scale(e.shape)); });
   }
 }
 
@@ -189,7 +204,7 @@ class SourceNode extends Node {
   metric(name) { if (name === 'count') return this.arrivals; return super.metric(name); }
   summary(now) { return { ...super.summary(now), arrivals: this.arrivals, lost: this.lost, waiting: this.pending.length }; }
   resetStats(now) { super.resetStats(now); this.arrivals = 0; this.lost = 0; }
-  positions(push) { this.pending.forEach((e, i) => { const [x, y] = this.local(this.w / 2 - 0.4 - (i % 6) * 0.7, -this.h / 2 + 0.5 + Math.floor(i / 6) * 0.6); push(e, x, y, 0); }); }
+  positions(push) { this.pushWaiting(push, this.pending); }
 }
 
 class SinkNode extends Node {
@@ -280,16 +295,8 @@ class QueueNode extends Node {
   }
   resetStats(now) { super.resetStats(now); this.wait.reset(); this.reneged = 0; }
   summary(now) { return { ...super.summary(now), lengthMean: this.contents.mean(now), lengthMax: this.contents.max, waitMean: this.wait.mean, waitMax: this.wait.n ? this.wait.max : 0, reneged: this.reneged }; }
-  positions(push) {
-    const n = this.items.length;
-    const per = Math.max(1, Math.floor((this.w - 0.4) / 0.7));
-    // The head of the line sits at the output end.
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / per); const col = i % per;
-      const [x, y] = this.local(this.w / 2 - 0.4 - col * 0.7, (row % 2 ? 0.3 : -0.3) * Math.min(1, Math.floor((n - 1) / per)));
-      push(this.items[i], x, y, row >= 2 ? 0.6 * Math.floor(row / 2) : 0);
-    }
-  }
+  /** The head of the line sits at the output end. */
+  positions(push) { this.pushWaiting(push, this.items); }
 }
 
 /** Process, delay, robot and dock: parallel servers, an optional resource pool, setups, rejects and breakdowns. */
@@ -424,8 +431,13 @@ class ProcessNode extends Node {
     };
   }
   positions(push) {
-    const n = this.cap === Infinity ? Math.max(1, this.servers.length) : this.cap;
-    for (const s of this.servers) { const [x, y] = this.gridSpot(s.slot, n, 0.9); push(s.e, x, y, this.base === 'delay' ? 0 : 0.9); }
+    const n = this.cap === Infinity ? Math.max(1, ...this.servers.map((s) => s.slot + 1)) : this.cap;
+    const z = this.base === 'delay' ? 0 : 0.9;
+    // Work points 0.9 m apart; when the entities are too big or too many for that, they line up instead.
+    const cols = Math.max(1, Math.min(n, Math.floor(this.w / 0.9))); const rows = Math.ceil(n / cols);
+    const roomy = n === 1 || this.servers.every(({ e }) => fitScale(e.shape, cols > 1 ? Math.min(0.9, this.w / cols) : Infinity, rows > 1 ? Math.min(0.9, this.h / rows) : Infinity) === 1);
+    if (roomy) for (const s of this.servers) { const [x, y] = this.gridSpot(s.slot, n, 0.9); push(s.e, x, y, z, this.angle); }
+    else this.pushLine(push, this.servers.map((s) => s.e), z, { slots: Math.max(n, ...this.servers.map((s) => s.slot + 1)), slotOf: (i) => this.servers[i].slot });
   }
 }
 
@@ -665,9 +677,11 @@ class CombineNode extends Node {
   resetStats(now) { super.resetStats(now); this.busyStat.reset(now); }
   summary(now) { return { ...super.summary(now), utilization: this.busyStat.mean(now), waiting: this.buffers.map((b) => b.length) }; }
   positions(push) {
-    this.buffers.forEach((b, i) => b.forEach((e, k) => { const [x, y] = this.local(-this.w / 2 + 0.4 + (k % 3) * 0.45, -this.h / 2 + (this.h * (i + 1)) / (this.nIn + 1) + Math.floor(k / 3) * 0.3); push(e, x, y, 0.4); }));
-    this.working.forEach((e, k) => { const [x, y] = this.local(0.1 + (k % 3) * 0.3, (Math.floor(k / 3) - 0.5) * 0.3); push(e, x, y, 0.8); });
-    if (this.out) { const [x, y] = this.local(this.w / 2 - 0.4, 0); push(this.out, x, y, 0.4); }
+    // Inputs wait on the left (one lane each), the work is in the middle, the product leaves on the right.
+    const lane = (this.h - 0.2) / this.nIn; const third = this.w / 3;
+    this.buffers.forEach((b, i) => this.pushLine(push, b, 0.4, { lx: -third, ly: -this.h / 2 + 0.1 + lane * (i + 0.5), w: third - 0.1, h: lane, slots: this.q[i] }));
+    this.pushLine(push, this.working, 0.8, { w: third - 0.05 });
+    if (this.out) { const [x, y] = this.local(third, 0); push(this.out, x, y, 0.4, this.angle, fitScale(this.out.shape, third, this.h)); }
   }
 }
 
@@ -689,7 +703,7 @@ class BatchNode extends Node {
   }
   release() { if (this.out && this.forward(this.out, 0)) { this.out = null; this.contents.set(this.now, this.members.length); this.notifyUp(); } }
   retry() { this.release(); }
-  positions(push) { this.members.forEach((e, k) => { const [x, y] = this.gridSpot(k, this.size, 0.5); push(e, x, y, 0.3); }); if (this.out) { const [x, y] = this.local(this.w / 2 - 0.5, 0); push(this.out, x, y, 0.3); } }
+  positions(push) { this.pushWaiting(push, this.members, 0.3); if (this.out) { const [x, y] = this.local(this.w / 2 - 0.5, 0); push(this.out, x, y, 0.3, this.angle); } }
 }
 
 class UnbatchNode extends Node {
@@ -707,7 +721,7 @@ class UnbatchNode extends Node {
     if (!this.queue.length) this.notifyUp();
   }
   retry() { this.flush(); }
-  positions(push) { this.queue.forEach((e, k) => { const [x, y] = this.gridSpot(k, Math.max(4, this.queue.length), 0.5); push(e, x, y, 0.3); }); }
+  positions(push) { this.pushWaiting(push, this.queue, 0.3); }
 }
 
 /** Conveyors and roads: items move along a path at a speed, keep their spacing and pile up when the end is blocked. */
@@ -792,7 +806,7 @@ class ConveyorNode extends Node {
       lane.items.forEach((it, i) => {
         const s = this.pos(lane, i, now);
         const q = pointAlong(this.points, s);
-        push(it.e, q.x - q.dy * off, q.y + q.dx * off, this.road ? 0 : 0.85, Math.atan2(q.dy, q.dx));
+        push(it.e, q.x - q.dy * off, q.y + q.dx * off, this.road ? 0 : 0.85, Math.atan2(q.dy, q.dx), fitScale(it.e.shape, this.gap * 0.96, Infinity));
       });
     }
   }
@@ -867,14 +881,38 @@ class TransporterNode extends Node {
   resetStats(now) { super.resetStats(now); this.busyStat.reset(now); this.distance = 0; }
   summary(now) { return { ...super.summary(now), utilization: this.busyStat.mean(now) / this.vehicles.length, distance: this.distance, fleet: this.vehicles.length, waitingNow: this.waiting.length }; }
   positions(push) {
-    this.waiting.forEach((e, k) => { const [x, y] = this.local(-this.w / 2 + 0.4 + (k % 5) * 0.45, this.h / 2 - 0.3 - Math.floor(k / 5) * 0.45); push(e, x, y, 0); });
-    for (const v of this.vehicles) if (v.load && v.state !== 'toPickup') { const [x, y] = this.where(v); push(v.load, x, y, 0.55); }
+    // Below the pickup point, where the vehicle being loaded stands.
+    const top = Math.min(0.5, this.h / 4);
+    this.pushWaiting(push, this.waiting, 0, { ly: (top + this.h / 2) / 2, h: this.h / 2 - top, avoid: [[-this.w / 2, -this.h / 2, this.w / 2, top]], lanes: () => this.lanes() });
+    const spots = this.spots();
+    for (const v of this.vehicles) if (v.load && v.state !== 'toPickup') { const [x, y] = spots[v.i]; push(v.load, x, y, 0.55, this.heading(v), fitScale(v.load.shape, 1.3, 0.9)); }
+  }
+  heading(v) { if (v.t1 > v.t0) v.heading = Math.atan2(v.ty - v.fy, v.tx - v.fx); return v.heading ?? 0; }
+  /** Where the vehicles drive on the floor: to the drop-off point and back home (cranes and drones fly). */
+  lanes() {
+    if (this.p.vehicle === 'crane' || this.p.vehicle === 'drone') return [];
+    const dest = this.destination();
+    return [this.local(0, 0), ...(this.p.returnHome !== false ? this.home : [])].map((from) => [from, dest, 1.1]);
+  }
+  /** Where each vehicle is drawn: those that stopped at the same point stand in a line behind the first one. */
+  spots() {
+    const now = this.now; const lines = new Map();
+    const out = this.vehicles.map((v) => this.where(v));
+    const stopped = this.vehicles.filter((v) => now >= v.t1 && v.state !== 'idle').sort((a, b) => a.t1 - b.t1 || a.i - b.i);
+    const step = this.p.vehicle === 'forklift' ? 3 : 1.6;
+    for (const v of stopped) {
+      const key = `${v.tx.toFixed(2)},${v.ty.toFixed(2)}`; const k = lines.get(key) ?? 0;
+      lines.set(key, k + 1);
+      const a = this.heading(v);
+      if (k) out[v.i] = [v.tx - Math.cos(a) * step * k, v.ty - Math.sin(a) * step * k];
+    }
+    return out;
   }
   vehicleViews(out) {
+    const spots = this.spots();
     for (const v of this.vehicles) {
-      const [x, y] = this.where(v);
-      const heading = v.t1 > v.t0 ? Math.atan2(v.ty - v.fy, v.tx - v.fx) : (v.heading ?? 0);
-      v.heading = heading;
+      const [x, y] = spots[v.i];
+      const heading = this.heading(v);
       out.push({ id: `${this.id}:${v.i}`, block: this.id, kind: this.p.vehicle || 'agv', x, y, heading, state: v.state, loaded: Boolean(v.load) });
     }
   }
@@ -925,14 +963,14 @@ class StoreNode extends Node {
       const rows = Math.ceil(this.cap / cols);
       const c = i % cols; const r = Math.floor(i / cols);
       const [x, y] = this.local(-this.w / 2 + (this.w * (c + 0.5)) / cols, -this.h / 2 + (this.h * (r + 0.5)) / rows);
-      return [x, y, 0];
+      return [x, y, 0, 0, this.h / rows, this.w / cols];
     }
     const bays = Math.max(1, Math.round(num(this.p.bays, 1))); const levels = Math.max(1, Math.round(num(this.p.levels, 1)));
     const bay = i % bays; const level = Math.floor(i / bays) % levels;
     const [x, y] = this.local(-this.w / 2 + (this.w * (bay + 0.5)) / bays, 0);
-    return [x, y, 0.15 + level * 1.0, level];
+    return [x, y, 0.15 + level * 1.0, level, this.w / bays, Infinity];
   }
-  positions(push) { this.cells.forEach((e, i) => { if (!e) return; const [x, y, z] = this.cellSpot(i); push(e, x, y, z, this.parking ? Math.PI / 2 : 0); }); }
+  positions(push) { this.cells.forEach((e, i) => { if (!e) return; const [x, y, z, , len, wid] = this.cellSpot(i); push(e, x, y, z, this.angle + (this.parking ? Math.PI / 2 : 0), fitScale(e.shape, len * 0.94, wid * 0.94)); }); }
 }
 
 // ───────────────────────── system dynamics
@@ -1141,7 +1179,7 @@ class SplitNode extends Node {
     if (!this.out.length) this.notifyUp();
   }
   retry() { this.flush(); }
-  positions(push) { this.out.forEach(([e], k) => { const [x, y] = this.gridSpot(k, Math.max(2, this.out.length), 0.5); push(e, x, y, 0.3); }); }
+  positions(push) { this.pushWaiting(push, this.out.map(([e]) => e), 0.3); }
 }
 
 /** Match: waits for one entity at each input (of the same type when asked) and lets the pair go together. */
@@ -1170,7 +1208,7 @@ class MatchNode extends Node {
   }
   retry() { this.pump(); }
   summary(now) { return { ...super.summary(now), pairs: this.pairs, waiting: this.buffers.map((b) => b.length) }; }
-  positions(push) { this.buffers.forEach((b, i) => b.forEach((e, k) => { const [x, y] = this.local(-this.w / 2 + 0.4 + (k % 4) * 0.4, (i ? 1 : -1) * this.h / 4 + Math.floor(k / 4) * 0.35); push(e, x, y, 0.3); })); }
+  positions(push) { this.buffers.forEach((b, i) => this.pushWaiting(push, b, 0.3, { key: i, ly: ((i ? 1 : -1) * this.h) / 4, h: this.h / 2, avoid: [i ? [-this.w, -this.h, this.w, 0] : [-this.w, 0, this.w, this.h]] })); }
 }
 
 /** Restricted area: at most `capacity` entities between this block and its end block (CONWIP, kanban). */
@@ -1601,13 +1639,19 @@ export class Simulation {
   }
 
   // ── views for the 2D / 3D animation
-  /** Every visible entity: [{ e, x, y, z, heading }]. */
+  /** Every visible entity: [{ e, x, y, z, heading, scale, packed }]. */
   entityViews() {
     const out = [];
-    const push = (e, x, y, z = 0, heading = 0) => { if (!this.hidden.has(e)) out.push({ e, x, y, z, heading }); };
+    const push = (e, x, y, z = 0, heading = 0, scale = 1, packed = false) => { if (!this.hidden.has(e)) out.push({ e, x, y, z, heading, scale, packed }); };
     for (const n of this.nodes.values()) n.positions(push);
     return out;
   }
+  /** The floor plan, made when the animation first needs it. */
+  get floor() { return (this.floorPlan ??= new Floor(this.model)); }
+  /** Places that waiting lines take outside their block (as of the last entityViews): [{ x, y, l, w, heading }]. */
+  waitingViews() { const out = []; for (const n of this.nodes.values()) if (n.areas) for (const a of n.areas.values()) out.push(...a.overflow()); return out; }
+  /** Top and bottom edge (block coordinates) of a block with its waiting line, for the texts around it. */
+  waitingReach(id, h) { let top = -h / 2; let bottom = h / 2; for (const a of this.nodes.get(id)?.areas?.values() ?? []) { const [y0, y1] = a.reach(); top = Math.min(top, y0); bottom = Math.max(bottom, y1); } return [top, bottom]; }
   vehicleViews() { const out = []; for (const n of this.nodes.values()) if (n instanceof TransporterNode) n.vehicleViews(out); return out; }
   /** Pool units (workers, robots) and where they are: at home or at the block they serve. */
   workerViews() {

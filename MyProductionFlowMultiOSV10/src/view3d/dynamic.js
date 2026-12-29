@@ -296,9 +296,12 @@ export class DynamicLayer {
       if (drones.length && Math.abs(z - 0.55) < 0.02) {
         for (const d of drones) if (Math.abs(d.x - ev.x) < 0.05 && Math.abs(d.y - ev.y) < 0.05) { z = 2.5; break; }
       }
-      const s = shape === 'bottle' ? 1.3 : 1;
+      const s = (shape === 'bottle' ? 1.3 : 1) * (ev.scale ?? 1);
       this.set(`e:${shape}`, () => entityShape(shape)).add(ev.x, z, ev.y, -(ev.heading || 0), this.color(ev.e?.color), s);
     }
+
+    // Floor that waiting lines take beside their block.
+    for (const p of sim.waitingViews()) this.set(`f:${p.l.toFixed(2)}x${p.w.toFixed(2)}`, () => ({ tinted: merge([bx(p.l, 0.006, p.w, 0, 0.002, 0)]), plain: null })).add(p.x, 0, p.y, -p.heading, this.color('#d9c08a'));
 
     for (const w of sim.workerViews()) {
       if (w.off) continue;
