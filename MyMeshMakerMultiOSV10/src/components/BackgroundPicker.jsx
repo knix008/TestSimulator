@@ -10,7 +10,7 @@ import { NumberStepper, RangeStepper } from './Stepper.jsx';
 // Choosing the start-screen background: 21 buttons with a picture each, a
 // shuffle button, transparency and speed, and automatic changes. The same
 // control sits on the start screen and in Settings.
-export default function BackgroundPicker({ settings, onChange, compact = false }) {
+export default function BackgroundPicker({ settings, onChange }) {
   const { t } = useTranslation();
   const set = (patch) => onChange?.(patch);
   const intervalLabel = (n) => (!n
@@ -18,7 +18,7 @@ export default function BackgroundPicker({ settings, onChange, compact = false }
     : n < 60 ? t('startbg.everySeconds', { n }) : t('startbg.everyMinutes', { n: n / 60 }));
 
   return (
-    <div className={`bg-picker${compact ? ' compact' : ''}`} data-bg-picker>
+    <div className="bg-picker" data-bg-picker>
       <div className="bg-chips" role="radiogroup" aria-label={t('startbg.title')}>
         {START_BG_IDS.map((id) => {
           const Icon = BG_ICONS[id];
@@ -88,6 +88,7 @@ export default function BackgroundPicker({ settings, onChange, compact = false }
         </label>
         <div className="bg-interval" title={t('startbg.intervalTip')}>
           <IconClock size={15} />
+          <span>{t('startbg.interval')}</span>
           <NumberStepper
             values={START_INTERVALS}
             value={settings.startBgInterval}

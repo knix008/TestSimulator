@@ -73,7 +73,7 @@ export default function SettingsDialog({
       title={t('settings.title')}
       icon={IconSettings}
       onClose={onClose}
-      width={800}
+      width={1120}
       className="settings-modal"
       windowName="settings"
       closeLabel={t('settings.close')}
@@ -98,7 +98,7 @@ export default function SettingsDialog({
       {/* All tabs stay in the layout (stacked) so the dialog never changes size. */}
       <div className="settings-pane">
         {panel('appearance', (
-          <div className="settings-split">
+          <div className="settings-split wide-left">
             <section className="sgroup">
               <h4>{t('settings.theme')}</h4>
               <ThemeChipGroups current={settings.theme} onPick={(id) => set({ theme: id })} />
@@ -152,7 +152,7 @@ export default function SettingsDialog({
         ))}
 
         {panel('engine', (
-          <div className="settings-split">
+          <div className="settings-split three">
             <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.backend')}</h4>
@@ -187,6 +187,8 @@ export default function SettingsDialog({
                   </div>
                 ) : null}
               </section>
+            </div>
+            <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.device')}</h4>
                 <div className="row seg-row seg-fill">
@@ -198,8 +200,6 @@ export default function SettingsDialog({
                 </div>
                 <p className="panel-note">{t('settings.deviceNote')}</p>
               </section>
-            </div>
-            <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.hfToken')}</h4>
                 <p className="panel-note">{t('settings.hfTokenNote')}</p>
@@ -210,6 +210,8 @@ export default function SettingsDialog({
                 </div>
                 {health?.hasToken ? <button className="btn small danger-ghost" onClick={onClearToken}><IconTrash size={13} /> {t('settings.tokenClear')}</button> : null}
               </section>
+            </div>
+            <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.engineMaint')}</h4>
                 <dl className="info-dl">
@@ -218,7 +220,7 @@ export default function SettingsDialog({
                   <div className="info-row"><dt>Python</dt><dd>{health?.python || '—'}</dd></div>
                   <div className="info-row"><dt>{t('settings.engineHome')}</dt><dd className="mono-path">{health?.home || '—'}</dd></div>
                 </dl>
-                <div className="row wrap">
+                <div className="settings-buttons">
                   {isDesktop ? <button className="btn small" onClick={onRestartEngine}><IconRefresh size={14} /> {t('settings.restartEngine')}</button> : null}
                   {isDesktop ? <button className="btn small" onClick={onOpenEngineFolder}><IconFolder size={14} /> {t('settings.openEngineFolder')}</button> : null}
                   <button className="btn small danger-ghost" onClick={() => { if (window.confirm(t('settings.reinstallConfirm'))) onReinstall(); }}>
@@ -233,7 +235,7 @@ export default function SettingsDialog({
         {panel('components', <ComponentsPanel {...components} active={tab === 'components'} />)}
 
         {panel('view', (
-          <div className="settings-split">
+          <div className="settings-split wide-right">
             <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.layout')}</h4>
@@ -242,8 +244,6 @@ export default function SettingsDialog({
                 <label className="check"><input type="checkbox" checked={settings.showStatusBar} onChange={(e) => set({ showStatusBar: e.target.checked })} /><span>{t('settings.statusBar')}</span></label>
                 <label className="check"><input type="checkbox" checked={settings.logPanel} onChange={(e) => set({ logPanel: e.target.checked })} /><span>{t('settings.logPanel')}</span></label>
               </section>
-            </div>
-            <div className="settings-side">
               <section className="sgroup" data-settings-tutorial>
                 <h4>{t('tutorial.settingsTitle')}</h4>
                 <label className="check"><input type="checkbox" checked={settings.tutorialAsk} onChange={(e) => set({ tutorialAsk: e.target.checked })} /><span>{t('tutorial.settingsAsk')}</span></label>
@@ -252,6 +252,8 @@ export default function SettingsDialog({
                   <button className="btn small primary" onClick={onTutorial}><IconSparkles size={14} /> {t('tutorial.start')}</button>
                 </div>
               </section>
+            </div>
+            <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('start.background')}</h4>
                 <BackgroundPicker settings={settings} onChange={(patch) => set(patch)} />
@@ -265,7 +267,7 @@ export default function SettingsDialog({
         ))}
 
         {panel('files', (
-          <div className="settings-split">
+          <div className="settings-split three">
             <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.export')}</h4>
@@ -275,8 +277,12 @@ export default function SettingsDialog({
                     {EXPORT_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 </label>
-                {isDesktop ? (
-                  <>
+              </section>
+            </div>
+            {isDesktop ? (
+              <div className="settings-side">
+                <section className="sgroup">
+                    <h4>{t('settings.autoSaveTitle')}</h4>
                     <label className="check"><input type="checkbox" checked={settings.autoSave} onChange={(e) => set({ autoSave: e.target.checked })} /><span>{t('settings.autoSave')}</span></label>
                     <label className="field">
                       <span className="field-label">{t('settings.autoSaveFormat')}</span>
@@ -284,10 +290,9 @@ export default function SettingsDialog({
                         {EXPORT_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                       </select>
                     </label>
-                  </>
-                ) : null}
-              </section>
-            </div>
+                </section>
+              </div>
+            ) : null}
             <div className="settings-side">
               <section className="sgroup">
                 <h4>{t('settings.storage')}</h4>

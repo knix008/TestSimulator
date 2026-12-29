@@ -383,6 +383,8 @@ async function main() {
       await b.eval(`document.querySelectorAll('.toolbar-right .tbtn')[document.querySelectorAll('.toolbar-right .tbtn').length - 2].click(); true`);
       await b.waitFor(`!!document.querySelector('.settings-modal')`);
       const tall = await b.eval(`document.querySelector('.settings-modal').offsetHeight`);
+      const wide = await b.eval(`document.querySelector('.settings-modal').offsetWidth`);
+      assert(tall <= 580 && wide >= 1100, `the window is ${wide} x ${tall}`);
       await b.eval(`document.querySelectorAll('.settings-modal .tab')[2].click(); true`);
       await b.waitFor(`document.querySelectorAll('.comp').length === 10`, 10000);
       const lang = await b.eval(`import('/src/i18n.js').then((m) => (window.__i18n = m).default.language)`);
@@ -391,9 +393,19 @@ async function main() {
         await b.eval(`window.__i18n.setLanguage('${lng}'); true`);
         await sleep(300);
         bad.push(...await b.eval(`(() => {
-          const out = []; const rows = [...document.querySelectorAll('.comp-row')].map((r) => [...r.children].map((c) => c.getBoundingClientRect()));
-          rows.forEach((r, i) => r.forEach((c, k) => { if (Math.abs(c.left - rows[0][k].left) > 1 || (k > 3 && Math.abs(c.width - rows[0][k].width) > 1)) out.push(\`row \${i} column \${k}\`); }));
+          const out = []; const rows = [...document.querySelectorAll('.comp-row')].map((r) => { const o = r.getBoundingClientRect().left; return [...r.children].map((c) => { const q = c.getBoundingClientRect(); return { left: q.left - o, width: q.width }; }); });
+          // The cards stand in two columns that start on one line.
+          const [one, two] = [...document.querySelectorAll('.comp-pane .settings-side')].map((c) => ({ q: c.getBoundingClientRect(), first: c.querySelector('.comp').getBoundingClientRect().top }));
+          if (Math.abs(one.first - two.first) > 1 || Math.abs(one.q.width - two.q.width) > 1 || two.q.left < one.q.right) out.push('the two columns of cards do not match');
+          rows.forEach((r, i) => r.forEach((c, k) => { if (Math.abs(c.left - rows[0][k].left) > 1 || (k > 1 && Math.abs(c.width - rows[0][k].width) > 1)) out.push(\`row \${i} column \${k}\`); }));
           for (const e of document.querySelectorAll('.settings-modal .tab, .comp-row button, .comp-status, .comp-size, .comp-name > *')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut off: ' + e.textContent);
+          for (const e of document.querySelectorAll('.settings-modal .btn, .theme-name, .bg-chip span')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent);
+          // The background's controls: both columns end where the chips do.
+          const box = (s) => document.querySelector('.settings-modal .bg-picker ' + s).getBoundingClientRect();
+          const [chips, opacity, speed, shuffle, interval] = ['.bg-chips', '.bg-slider .range-stepper', '.bg-slider + .bg-slider .range-stepper', '.bg-shuffle', '.bg-interval .stepper'].map(box);
+          for (const [what, a, z] of [['speed end', speed.right, chips.right], ['interval end', interval.right, chips.right], ['shuffle start', shuffle.left, opacity.left], ['shuffle end', shuffle.right, opacity.right], ['interval start', interval.left, speed.left]]) if (Math.abs(a - z) > 1) out.push(what + ' is off by ' + Math.round(a - z));
+          const tops = new Set([...document.querySelectorAll('.settings-modal .bg-chip')].map((c) => Math.round(c.getBoundingClientRect().top))); if (tops.size !== 3) out.push('the backgrounds stand in ' + tops.size + ' rows');
+          const pane = document.querySelector('.comp-pane'); if (pane.scrollHeight > pane.clientHeight + 1) out.push('the components scroll');
           return out;
         })()`));
       }

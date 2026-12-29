@@ -4,7 +4,7 @@ import { IconAlert, IconChip, IconClose, IconCube, IconDownload, IconImage, Icon
 import { formatBytes } from '../lib/platform.js';
 
 const ICONS = { base: IconChip, image: IconImage, views: IconVideo, 'trellis2-1024': IconLayers, 'trellis2-encoder': IconBrush, trellis2: IconSparkles };
-const GROUPS = ['base', 'model', 'feature'];
+const COLUMNS = [['base', 'feature'], ['model']];
 
 // Settings → Components: everything the engine has downloaded or can, with
 // its size; each piece also comes by itself when it is first needed.
@@ -78,20 +78,21 @@ export default function ComponentsPanel({ client, active, removed, canRemove, on
           <Icon size={18} />
           <div className="comp-name">
             <strong>{name}</strong>
-            <small>{t(`components.about.${it.id}`, '')}</small>
+            <small>{it.active && it.progress?.size ? `${formatBytes(it.progress.done)} / ${formatBytes(it.progress.size)}` : t(`components.about.${it.id}`, '')}</small>
           </div>
-          <span className={`comp-status s-${busy ? 'busy' : here ? 'ok' : it.error || it.status === 'failed' ? 'bad' : 'none'}`}>{status}</span>
-          <span className="comp-size">{size}</span>
+          <span className="comp-state">
+            <span className={`comp-status s-${busy ? 'busy' : here ? 'ok' : it.error || it.status === 'failed' ? 'bad' : 'none'}`}>{status}</span>
+            <span className="comp-size">{size}</span>
+          </span>
           {busy && it.action !== 'remove'
             ? <button className="btn small" data-do="cancel" onClick={() => client.component(it.id, 'cancel').then(load, () => {})}><IconClose size={13} /> {t('components.cancel')}</button>
+            : here ? <button className="btn small" data-do="reinstall" disabled={locked} onClick={() => ask(it.id, 'reinstall')}><IconRefresh size={13} /> {t('components.reinstall')}</button>
             : <button className="btn small" data-do="install" disabled={!install || busy} onClick={() => run(it.id, 'install')}><IconDownload size={13} /> {t('components.install')}</button>}
-          <button className="btn small" data-do="reinstall" disabled={!here || locked} onClick={() => ask(it.id, 'reinstall')}><IconRefresh size={13} /> {t('components.reinstall')}</button>
           <button className="btn small danger-ghost" data-do="remove" disabled={locked || !(here || it.size) || (it.id === 'base' && !canRemove)} title={it.id === 'base' && !canRemove ? t('components.removeDesktop') : undefined} onClick={() => ask(it.id, 'remove')}><IconTrash size={13} /> {t('components.remove')}</button>
         </div>
         {it.active && it.action !== 'remove' ? (
           <div className="comp-progress">
             <div className="progbar"><div className={`progbar-fill${progress === null ? ' indeterminate' : ''}`} style={{ width: progress === null ? '35%' : `${Math.max(2, progress * 100)}%` }} /></div>
-            <span>{it.progress?.size ? `${formatBytes(it.progress.done)} / ${formatBytes(it.progress.size)}` : ''}</span>
           </div>
         ) : null}
         {it.error ? <p className="comp-note bad"><IconAlert size={13} /> {it.error}</p> : null}
@@ -118,10 +119,16 @@ export default function ComponentsPanel({ client, active, removed, canRemove, on
       {data?.busy ? <p className="comp-note"><IconAlert size={13} /> {t('components.busy')}</p> : null}
       {error ? <p className="comp-note bad"><IconAlert size={13} /> {error}</p> : null}
       {!data && !removed ? <p className="comp-note"><IconAlert size={13} /> {t('components.offline')}</p> : null}
-      {GROUPS.map((g) => {
-        const some = items.filter((i) => i.group === g);
-        return some.length ? <section key={g} className="sgroup"><h4>{t(`components.group.${g}`)}</h4><ul className="comp-list">{some.map(row)}</ul></section> : null;
-      })}
+      <div className="settings-split halves">
+        {COLUMNS.map((groups) => (
+          <div key={groups[0]} className="settings-side">
+            {groups.map((g) => {
+              const some = items.filter((i) => i.group === g);
+              return some.length ? <section key={g} className="sgroup"><h4>{t(`components.group.${g}`)}</h4><ul className="comp-list">{some.map(row)}</ul></section> : null;
+            })}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

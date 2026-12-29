@@ -144,7 +144,7 @@ function ModalPanel({
   return (
     <div
       className={`modal${className ? ` ${className}` : ''}`}
-      style={{ '--modal-width': typeof width === 'number' ? `${width}px` : width }}
+      style={{ '--modal-width': typeof width === 'number' ? `${host ? Math.min(width, (window.screen?.availWidth || width) - 24) : width}px` : width }}
       ref={panelRef}
       role="dialog"
       aria-modal="true"

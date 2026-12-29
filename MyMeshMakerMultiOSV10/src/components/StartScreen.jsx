@@ -346,7 +346,7 @@ export default function StartScreen({
             {card('bg', 'start-bgcard', (
               <>
                 <h2>{moveHandle('bg')}<IconSparkles size={16} /> {t('start.background')}</h2>
-                <BackgroundPicker settings={settings} onChange={patch} compact />
+                <BackgroundPicker settings={settings} onChange={patch} />
               </>
             ))}
           </div>
