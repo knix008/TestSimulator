@@ -2,7 +2,7 @@
 // texts in ko.js / en.js with the same key.
 export const ko = {
   // product
-  'about.tagline': "생산 라인·물류·교통 흐름 시뮬레이터 (AnyLogic·FlexSim 스타일)",
+  'about.tagline': "생산 라인·물류·교통 흐름 시뮬레이터",
   'about.description': "공장 생산 라인, 물류 창고, 교통 시스템의 흐름을 2D 그래픽 편집기로 만들고, 이산 사건(Discrete Event)·시스템 다이내믹스·에이전트 기반 시뮬레이션으로 실행해 2D와 3D 애니메이션으로 봅니다. 병목 찾기, 통계·차트, 매개변수 변화·몬테카를로·최적화 실험, 보고서를 제공합니다. Windows · macOS · Linux · 웹에서 실행됩니다.",
   'start.tagline': "블록을 끌어다 놓고 이어서 생산 라인·창고·교통 흐름을 만들고, 2D·3D로 시뮬레이션해 병목을 찾습니다.",
   'start.tipOpen': "저장한 모델(.mpf)을 엽니다",
@@ -209,7 +209,7 @@ export const ko = {
   'tutorial.templates.title': "템플릿", 'tutorial.templates.text': "기본 공정·컨베이어·창고·교통·시스템 다이내믹스·에이전트 템플릿으로 바로 시작합니다.",
   'tutorial.samples.title': "예제 모델", 'tutorial.samples.text': "제조·물류·서비스·교통·철도·보행자·SD·유체·에이전트 예제 60개(분류마다 10개). 클릭하면 열리고 F5로 바로 실행됩니다.",
   'tutorial.workspace.title': "작업 화면", 'tutorial.workspace.text': "왼쪽은 블록 라이브러리, 가운데는 2D 편집기와 3D 화면, 오른쪽은 모델 목록과 속성, 아래는 통계·차트·문제·실험입니다.",
-  'tutorial.library.title': "라이브러리", 'tutorial.library.text': "12개 분류 137종 블록: 공정·설비·운반·창고·교통·철도·보행자·유체·SD·에이전트·분석·배치. 캔버스로 끌어다 놓거나 클릭한 뒤 놓을 곳을 클릭합니다.",
+  'tutorial.library.title': "라이브러리", 'tutorial.library.text': "12개 분류 138종 블록: 공정·설비·운반·창고·교통·철도·보행자·유체·SD·에이전트·분석·배치. 캔버스로 끌어다 놓거나 클릭한 뒤 놓을 곳을 클릭합니다.",
   'tutorial.place.title': "블록 놓기", 'tutorial.place.text': "놓을 곳을 클릭하면 블록이 생깁니다. 블록 하나를 선택한 채 놓으면 자동으로 이어집니다. 컨베이어·도로·벽은 점을 차례로 찍습니다.",
   'tutorial.connect.title': "연결하기", 'tutorial.connect.text': "블록 오른쪽의 초록 점(출구)을 끌어 다음 블록에 놓으면 연결됩니다. 연결 도구(C)로는 블록에서 블록으로 끌면 됩니다.",
   'tutorial.properties.title': "속성", 'tutorial.properties.text': "처리 시간 분포(미리보기 막대그래프), 용량, 작업자, 불량률, 고장(MTBF·MTTR)을 바로 편집합니다.",
@@ -234,7 +234,7 @@ export const ko = {
 };
 
 export const en = {
-  'about.tagline': "Production line, logistics and traffic flow simulator (AnyLogic / FlexSim style)",
+  'about.tagline': "Production line, logistics and traffic flow simulator",
   'about.description': "Build factory production lines, warehouses and traffic systems in a graphical 2D editor, run them as discrete-event, system dynamics and agent-based simulations, and watch them animate in 2D and 3D. Bottleneck analysis, statistics and charts, parameter variation, Monte Carlo and optimization experiments, and reports. Runs on Windows, macOS, Linux and the web.",
   'start.tagline': "Drag blocks, connect them into production lines, warehouses and traffic flows, simulate them in 2D and 3D, and find the bottleneck.",
   'start.tipOpen': "Open a saved model (.mpf)",
@@ -418,7 +418,7 @@ export const en = {
   'tutorial.templates.title': "Templates", 'tutorial.templates.text': "Start straight away from a basic process, conveyor, warehouse, traffic, system dynamics or agent template.",
   'tutorial.samples.title': "Sample models", 'tutorial.samples.text': "60 samples (10 per group): manufacturing, logistics, services, traffic, rail, pedestrians, SD, fluids and agents. Click one to open it; F5 runs it.",
   'tutorial.workspace.title': "The workspace", 'tutorial.workspace.text': "Left: the block library. Centre: the 2D editor and the 3D view. Right: the model list and properties. Bottom: statistics, charts, problems and experiments.",
-  'tutorial.library.title': "Library", 'tutorial.library.text': "137 blocks in 12 categories: process, machines, handling, warehouse, traffic, rail, pedestrians, fluids, SD, agents, analysis, layout. Drag one onto the canvas, or click it and then click where it goes.",
+  'tutorial.library.title': "Library", 'tutorial.library.text': "138 blocks in 12 categories: process, machines, handling, warehouse, traffic, rail, pedestrians, fluids, SD, agents, analysis, layout. Drag one onto the canvas, or click it and then click where it goes.",
   'tutorial.place.title': "Placing blocks", 'tutorial.place.text': "Click where the block goes. With one block selected, the new one is connected to it automatically. Conveyors, roads and walls take one click per point.",
   'tutorial.connect.title': "Connecting", 'tutorial.connect.text': "Drag a block's green dot (output) onto the next block to connect them. With the connect tool (C), drag from block to block.",
   'tutorial.properties.title': "Properties", 'tutorial.properties.text': "Edit the process time distribution (with a histogram preview), capacity, workers, reject rate and breakdowns (MTBF, MTTR) right here.",

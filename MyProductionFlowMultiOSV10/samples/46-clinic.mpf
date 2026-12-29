@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8m17ug4",
+   "id": "bmy8h1ssh1809e",
    "type": "resourcePool",
    "name": "Doctors",
    "x": 0,
@@ -43,11 +49,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a8m17v88",
+   "id": "bmy8h1ssh181nh",
    "type": "source",
    "name": "Patients",
    "x": -24,
@@ -90,11 +98,20 @@
     ],
     "shape": "patient",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8m17wur",
+   "id": "bmy8h1ssh182tw",
    "type": "process",
    "name": "Reception",
    "x": -18,
@@ -124,11 +141,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8m17xfv",
+   "id": "bmy8h1ssh183la",
    "type": "queue",
    "name": "Waiting room",
    "x": -12,
@@ -141,7 +164,7 @@
    }
   },
   {
-   "id": "bmwhr4a8m17yd8",
+   "id": "bmy8h1ssh184ef",
    "type": "seize",
    "name": "Call doctor",
    "x": -6,
@@ -153,7 +176,7 @@
    }
   },
   {
-   "id": "bmwhr4a8m17ze8",
+   "id": "bmy8h1ssh18539",
    "type": "process",
    "name": "Consultation",
    "x": 0,
@@ -183,11 +206,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8m180b1",
+   "id": "bmy8h1ssh186a4",
    "type": "release",
    "name": "Doctor free",
    "x": 5,
@@ -198,7 +227,7 @@
    }
   },
   {
-   "id": "bmwhr4a8m181i5",
+   "id": "bmy8h1ssh187r2",
    "type": "select",
    "name": "Needs lab?",
    "x": 9,
@@ -213,7 +242,7 @@
    }
   },
   {
-   "id": "bmwhr4a8m182e3",
+   "id": "bmy8h1ssh188cx",
    "type": "process",
    "name": "Lab",
    "x": 14,
@@ -243,11 +272,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8m183sz",
+   "id": "bmy8h1ssh189nb",
    "type": "merge",
    "name": "To pharmacy",
    "x": 18,
@@ -258,7 +293,7 @@
    }
   },
   {
-   "id": "bmwhr4a8m184h4",
+   "id": "bmy8h1ssh18afy",
    "type": "process",
    "name": "Pharmacy",
    "x": 22,
@@ -288,11 +323,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8m185uv",
+   "id": "bmy8h1ssh18b21",
    "type": "sink",
    "name": "Home",
    "x": 27,
@@ -303,144 +344,144 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8m186kz",
+   "id": "lmy8h1ssh18c6d",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m17v88",
+    "block": "bmy8h1ssh181nh",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m17wur",
+    "block": "bmy8h1ssh182tw",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m187zr",
+   "id": "lmy8h1ssh18dn",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m17wur",
+    "block": "bmy8h1ssh182tw",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m17xfv",
+    "block": "bmy8h1ssh183la",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m188c6",
+   "id": "lmy8h1ssh18eso",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m17xfv",
+    "block": "bmy8h1ssh183la",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m17yd8",
+    "block": "bmy8h1ssh184ef",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m189iy",
+   "id": "lmy8h1ssh18fdm",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m17yd8",
+    "block": "bmy8h1ssh184ef",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m17ze8",
+    "block": "bmy8h1ssh18539",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18avz",
+   "id": "lmy8h1ssh18g8p",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m17ze8",
+    "block": "bmy8h1ssh18539",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m180b1",
+    "block": "bmy8h1ssh186a4",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18bw5",
+   "id": "lmy8h1ssh18hh6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m180b1",
+    "block": "bmy8h1ssh186a4",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m181i5",
+    "block": "bmy8h1ssh187r2",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18ct6",
+   "id": "lmy8h1ssh18i8a",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m181i5",
+    "block": "bmy8h1ssh187r2",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m182e3",
+    "block": "bmy8h1ssh188cx",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18dg4",
+   "id": "lmy8h1ssh18joq",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m181i5",
+    "block": "bmy8h1ssh187r2",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a8m183sz",
+    "block": "bmy8h1ssh189nb",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18ewu",
+   "id": "lmy8h1ssh18klm",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m182e3",
+    "block": "bmy8h1ssh188cx",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m183sz",
+    "block": "bmy8h1ssh189nb",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18fcc",
+   "id": "lmy8h1ssh18ldr",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m183sz",
+    "block": "bmy8h1ssh189nb",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m184h4",
+    "block": "bmy8h1ssh18afy",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8m18g7k",
+   "id": "lmy8h1ssh18mi7",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8m184h4",
+    "block": "bmy8h1ssh18afy",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8m185uv",
+    "block": "bmy8h1ssh18b21",
     "port": 0
    },
    "points": []
@@ -465,5 +506,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.383Z"
+ "savedAt": "2026-12-29T08:56:16.385Z"
 }

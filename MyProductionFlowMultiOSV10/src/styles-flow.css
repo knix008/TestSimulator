@@ -103,7 +103,12 @@
 .dist-preview { width: 100%; height: 40px; fill: color-mix(in srgb, var(--accent) 65%, transparent); background: var(--hover); border-radius: 5px; }
 .dist-range { display: flex; justify-content: space-between; font-size: 0.74em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .list-row { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) 24px; gap: 3px; align-items: center; }
-.list-row.head span { font-size: 0.74em; color: var(--muted); }
+.list-row.head { align-items: end; }
+.list-row.head span { font-size: 0.74em; color: var(--muted); padding-left: 3px; }
+.list-row.head i { font-style: normal; opacity: 0.8; white-space: nowrap; }
+/* A table needs the whole width of the panel: its name stands above it. */
+.props .prop-row.list-prop { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.list-prop .list-row input:not([type="color"]) { padding-left: 4px; padding-right: 4px; }
 .list-row input[type="color"] { width: 100%; height: 24px; padding: 0 2px; }
 .tr-card { border: 1px solid var(--border); border-radius: 7px; padding: 5px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); }
 .tr-line { display: flex; align-items: center; gap: 4px; }
@@ -314,6 +319,8 @@ input[type="range"] { width: 100%; }
 .num-step:disabled { opacity: 0.45; cursor: default; }
 .dist-param .num-box input { font-size: 1.1em; }
 .list-row .num-box .num-step { width: 18px; }
+/* Four columns leave no room for the − + buttons: the arrow keys do the same. */
+.list-row[style*="--cols:4"] .num-box .num-step { display: none; }
 
 /* Theme dropdown: swatches in the menu, a palette + ▾ toolbar button. */
 .menu-icon .menu-swatch i { width: 6px; height: 14px; }
@@ -441,3 +448,29 @@ input[type="range"] { width: 100%; }
 .popup-head [data-action="close"]:hover, .popup-head [data-action="close"]:focus-visible,
 .tour-card [data-tour="stop"]:hover, .tour-card [data-tour="stop"]:focus-visible { background: #e81123 !important; color: #fff !important; }
 .popup-head [data-action="close"]:hover .icon, .tour-card [data-tour="stop"]:hover .icon { color: #fff !important; stroke: currentColor; }
+
+/* ───────────── live link (bottom panel) */
+.live-view { display: flex; flex-direction: column; gap: 8px; }
+.live-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.live-field { display: flex; flex-direction: column; gap: 2px; width: 130px; }
+.live-field small { color: var(--muted); font-size: 0.76em; }
+.live-field input, .live-field select { width: 100%; height: 28px; box-sizing: border-box; }
+.live-kind { width: 116px; }
+.live-url { flex: 1 1 220px; max-width: 420px; }
+.live-interval { width: 124px; }
+.live-security { width: 156px; }
+.live-head .small-button { height: 28px; }
+.live-status { display: inline-flex; align-items: center; gap: 5px; height: 28px; font-size: 0.88em; }
+.live-status .icon { width: 15px; height: 15px; }
+.live-status.live-on { color: #16a34a; font-weight: 600; }
+.live-status.live-waiting { color: #d97706; }
+.live-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.92em; }
+.live-scroll { overflow-x: auto; }
+.live-table th, .live-table td { text-align: left; vertical-align: middle; }
+.live-table input:not([type="number"]), .live-table select { width: 100%; min-width: 96px; height: 26px; box-sizing: border-box; }
+.live-table select { min-width: 146px; }
+.live-table td:first-child input { min-width: 150px; }
+.live-table .num-box { width: 118px; }
+.live-table td[data-live-cell] { min-width: 72px; }
+.live-table .icon-button .icon { width: 14px; height: 14px; }
+.live-empty { height: auto; padding: 18px 10px; }

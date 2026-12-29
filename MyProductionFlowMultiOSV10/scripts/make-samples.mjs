@@ -15,9 +15,7 @@ fs.mkdirSync(path.join(dir, 'en'), { recursive: true });
 let n = 0;
 for (const s of SAMPLE_PROJECTS) {
   for (const [lang, sub] of [['ko', ''], ['en', 'en']]) {
-    const m = buildSample(s.id);
-    m.name = s[lang][0];
-    m.description = s[lang][1];
+    const m = buildSample(s.id, lang);
     const errors = checkModel(m).filter((p) => p.severity === 'error');
     if (errors.length) throw new Error(`${s.id}: ${JSON.stringify(errors)}`);
     fs.writeFileSync(path.join(dir, sub, `${String(SAMPLE_PROJECTS.indexOf(s) + 1).padStart(2, '0')}-${s.id}.mpf`), serializeModel(m));

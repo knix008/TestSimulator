@@ -38,8 +38,15 @@ import { startBoard } from './ui/startboard.js';
 import { STEPS as TUTORIAL_STEPS, Tutorial } from './ui/tutorial.js';
 import { PROGRESS_ICONS, PROGRESS_NAME_ICONS } from './ui/progressicons.js';
 import { DOC_KINDS, docLabel, docWindowTitle } from './domain/helpdocs.js';
-import { BOTTOM_TABS, adviceHtml, bottomTabsHtml, chartsHtml, diagnosisHtml, experimentsHtml, explorerHtml, libraryHtml, liveHtml, logHtml, problemsHtml, propertiesHtml, refNamesDatalist, statsHtml, typeName } from './ui/panels.js';
+import { BOTTOM_TABS, adviceHtml, bottomTabsHtml, chartsHtml, diagnosisHtml, experimentsHtml, explorerHtml, libraryHtml, liveHtml, logHtml, problemsHtml, productNames, propertiesHtml, refNamesDatalist, statsHtml, typeName } from './ui/panels.js';
 import { diagnose } from './sim/diagnose.js';
+import { readTable } from './data/table.js';
+import { fitTimes, measuredTimes, planFromTable } from './data/plan.js';
+import { parseDxf } from './data/dxf.js';
+import { addUnderlay } from './data/underlay.js';
+import { defaultLive, LiveLink } from './live/hub.js';
+import { ownIdentity } from './live/security.js';
+import { liveCells, liveStatusText, liveTabHtml, wrongTargets } from './live/panel.js';
 import { fmtNum, lineChart, pct } from './ui/charts.js';
 
 const root = document.querySelector('#app');
@@ -147,6 +154,7 @@ function untitledName() { state.untitled += 1; return t('tabs.untitled', { n: st
 
 function setDoc(d) {
   stopRun({ quiet: true });
+  link.stop();
   state.doc = d;
   state.selection = [];
   state.results = null;
@@ -186,9 +194,8 @@ async function newProjectAsk(templateId = 'blank') { if (await confirmReplace())
 async function openSampleAsk(id) {
   if (!(await confirmReplace())) return null;
   const s = SAMPLE_PROJECTS.find((x) => x.id === id);
-  const m = buildSample(id);
+  const m = buildSample(id, lang());
   if (!m) return null;
-  m.name = s[lang()][0];
   const d = new Doc(m, { name: `${s[lang()][0]}.mpf` });
   setDoc(d);
   notify('success', t('notice.sampleOpened', { name: s[lang()][0] }));
@@ -451,6 +458,7 @@ function ensureSim() {
   state.results = null;
   state.log = state.log.filter((l) => l.kind === 'note' || l.kind === 'error');
   sim.start();
+  if (link.on) for (const tag of link.config.tags) { const v = link.valueOf(tag)?.value; if (tag.use === 'set' && v != null) sim.setInput(tag.target, v); }
   view3d?.setModel(m);
   return sim;
 }
@@ -471,7 +479,7 @@ function runPause() {
   if (!ensureSim()) return;
   lastFrame = performance.now();
   setStatus('running');
-  if (state.settings.showBottomPanel && !['stats', 'charts'].includes(state.bottomTab)) { state.bottomTab = 'stats'; renderBottomTabs(); }
+  if (state.settings.showBottomPanel && !['stats', 'charts', 'live'].includes(state.bottomTab)) { state.bottomTab = 'stats'; renderBottomTabs(); }
 }
 
 function stepOnce() {
@@ -522,7 +530,7 @@ function finishRun() {
   state.results = sim.results();
   state.issues = diagnose(model(), state.results);
   // After a run the diagnosis is what the user wants: the problems found and how to fix them.
-  state.bottomTab = 'diagnosis';
+  if (state.bottomTab !== 'live') state.bottomTab = 'diagnosis';
   if (!state.settings.showBottomPanel) updateSettings({ showBottomPanel: true }, { quiet: true });
   setStatus('finished');
   renderAll();
@@ -532,7 +540,7 @@ function finishRun() {
 }
 
 function setSpeed(v) {
-  state.speed = Math.max(0.01, Math.min(100000, Number(v) || 1));
+  state.speed = Math.max(0.00001, Math.min(100000, Number(v) || 1));
   if (model()) model().settings.speed = state.speed;
   renderRunBar();
   renderSpeedLabel();
@@ -542,7 +550,9 @@ function renderSpeedLabel() {
   const el = root.querySelector('#toolbar [data-command="speedMenu"] [data-speed-label]');
   if (el) el.textContent = speedText(state.speed);
 }
-const speedText = (v) => `×${+Number(v).toFixed(2)}`;
+const speedText = (v) => `×${v < 0.1 ? +Number(v).toPrecision(2) : +Number(v).toFixed(2)}`;
+/** Model time passes as fast as the clock on the wall. */
+const realTimeSpeed = () => 1 / ({ s: 1, min: 60, h: 3600, day: 86400 }[model()?.settings.timeUnit] ?? 60);
 /** Every speed in a menu below the toolbar's speed button. */
 function speedMenu(anchor) {
   const handlers = {};
@@ -593,7 +603,7 @@ function updateLive(force) {
     state.results = sim.results();
     if (state.bottomTab === 'diagnosis') state.issues = diagnose(model(), state.results);
     renderBottom();
-  }
+  } else if (state.settings.showBottomPanel && state.bottomTab === 'live') paintLive();
 }
 
 const simTimeText = () => {
@@ -607,7 +617,7 @@ const simTimeText = () => {
 
 /** Numeric things an experiment can vary: block properties, distribution parameters, SD parameters, model settings. */
 /** A property unit (time, length …) as text in the model's time unit. */
-const unitOf = (unit, m) => ({ time: m.settings.timeUnit, length: 'm', speed: `m/${m.settings.timeUnit}`, perTime: `/${m.settings.timeUnit}` }[unit] ?? '');
+const unitOf = (unit, m) => ({ time: m.settings.timeUnit, length: 'm', speed: `m/${m.settings.timeUnit}`, perTime: `/${m.settings.timeUnit}`, kw: 'kW', percent: '%' }[unit] ?? '');
 function experimentParameters() {
   const m = model();
   const out = [];
@@ -624,7 +634,7 @@ function experimentParameters() {
 }
 function experimentMetrics() {
   const m = model();
-  const out = ['throughput', 'completed', 'cycleMean', 'wipMean', 'cost', 'lost'].map((k) => ({ key: k, label: t(`metric.${k}`) }));
+  const out = ['throughput', 'completed', 'cycleMean', 'wipMean', 'cost', 'lost', 'oee', 'lineBalance', 'actualTakt', 'onTimeRate', 'late', 'energy', 'energyPerItem', 'co2', ...(m.settings.marginPerItem > 0 ? ['profitYear', 'payback'] : [])].map((k) => ({ key: k, label: t(`metric.${k}`) }));
   for (const [name, kind] of referenceNames(m)) if (kind !== 'time' && name !== 't') out.push({ key: name, label: name });
   return out;
 }
@@ -1095,6 +1105,7 @@ async function closeProject({ force = false } = {}) {
   if (!state.doc) return true;
   if (!force && !(await confirmReplace())) return false;
   stopRun({ quiet: true });
+  link.stop();
   state.doc = null;
   state.selection = [];
   state.showStart = true;
@@ -1139,6 +1150,134 @@ async function exportImage(which = null) {
 function standaloneReport() {
   const css = [...document.styleSheets].map((sheet) => { try { return [...sheet.cssRules].map((r) => r.cssText).join('\n'); } catch { return ''; } }).join('\n');
   return `<!doctype html><html lang="${lang()}" data-theme="light"><head><meta charset="utf-8"><title>${escapeHtml(m0name())}</title><style>${css}\nbody{overflow:auto;background:#fff;color:#0f172a;padding:24px;user-select:text}</style></head><body><div class="report-page">${reportHtml()}</div></body></html>`;
+}
+
+// ───────────────────────── files with data: plans, measured times, floor plans
+
+const IMPORT_FILES = { table: ['csv', 'xlsx', 'xlsm', 'xls', 'txt', 'tsv'], dxf: ['dxf'] };
+/** One file the user picks: { name, bytes } or null. */
+async function pickFile(kind) {
+  const filters = [{ name: t(`import.files.${kind}`), extensions: IMPORT_FILES[kind] }];
+  if (!desktop) { const [file] = await native.pickImportFilesWeb(filters, false); return file ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null; }
+  const [path] = await native.chooseFiles(state.settings.lastDirectory, filters, false);
+  return path ? readImport(path) : null;
+}
+async function readImport(path) { return { name: baseName(path), bytes: Uint8Array.from(atob(await native.readBase64File(path)), (c) => c.charCodeAt(0)) }; }
+async function tableOf(file) {
+  try { return await readTable(file.bytes); } catch (error) { throw error.message === 'xls' ? new Error(t('import.oldExcel')) : error; }
+}
+/** Runs an import with its errors shown; `file` skips the file dialog. */
+const importing = (kind, use) => async (file = null) => {
+  if (!canEdit()) { notify('warning', t(hasDoc() ? 'notice.stopToEdit' : 'notice.openFirst')); return false; }
+  let picked = file?.bytes ? file : null;
+  try { picked ??= await pickFile(kind); return picked ? await use(picked) : false; } catch (error) { showError('error.import', error, picked?.name ?? ''); return false; }
+};
+/** The block an import goes to: the selected one, the only one, or the one picked from a list. */
+async function chooseBlock(list, titleKey) {
+  const chosen = list.find((b) => state.selection.length === 1 && b.id === state.selection[0]) ?? (list.length === 1 ? list[0] : null);
+  if (chosen || !list.length) return chosen;
+  const choice = await ask({ icon: 'fPlanImport', title: t(titleKey), message: t('import.whichBlock'), buttons: [...list.slice(0, 5).map((b) => ({ id: b.id, label: b.name, icon: BLOCK_TYPES[b.type].icon })), { id: 'cancel', label: t('confirm.cancel') }] });
+  return list.find((b) => b.id === choice) ?? null;
+}
+const PLAN_COLORS = ['#3b82f6', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#14b8a6', '#eab308', '#ec4899', '#6366f1', '#84cc16'];
+
+const importPlan = importing('table', async (file) => {
+  const m = model(); const unit = m.settings.timeUnit;
+  const plan = planFromTable(await tableOf(file), unit);
+  if (!plan.rows.length) { notify('error', t('notice.planNothing', { name: file.name })); return false; }
+  const sources = m.blocks.filter((b) => baseOf(b.type) === 'source');
+  if (!sources.length) { notify('error', t('notice.planNoSource')); return false; }
+  const target = await chooseBlock(sources, 'action.importPlan');
+  if (!target) return false;
+  const last = Math.max(...plan.rows.map((x) => Math.max(x.time, x.due)));
+  const longer = last > m.settings.duration;
+  const choice = await ask({ icon: 'fPlanImport', title: t('action.importPlan'), message: [t('import.planSummary', { n: plan.rows.length, qty: plan.rows.reduce((s, x) => s + x.qty, 0), types: new Set(plan.rows.map((x) => x.type)).size, name: target.name }), plan.clock ? t('import.planClock') : '', plan.skipped ? t('import.planSkipped', { n: plan.skipped }) : '', longer ? t('import.planLonger', { last: fmtNum(last), unit }) : ''].filter(Boolean).join(' '),
+    items: plan.rows.map((x) => `${fmtNum(x.time)} ${unit} · ${x.type} × ${x.qty}${x.due ? ` · ${t('col.due')} ${fmtNum(x.due)}` : ''}`), buttons: [{ id: 'cancel', label: t('confirm.cancel') }, { id: 'ok', label: t('import.apply'), icon: 'check', primary: true }] });
+  if (choice !== 'ok') return false;
+  change('op.import', (mm) => {
+    const b = blockById(mm, target.id); const types = structuredClone(b.props.types ?? []);
+    for (const type of new Set(plan.rows.map((x) => x.type))) if (!types.some((x) => x.name === type)) types.push({ name: type, color: PLAN_COLORS[types.length % PLAN_COLORS.length], weight: 1 });
+    Object.assign(b.props, { arrivalMode: 'plan', plan: plan.rows, types });
+    if (longer) mm.settings.duration = Math.ceil(last);
+  });
+  setSelection([target.id]);
+  notify('success', t('notice.planImported', { n: plan.rows.length, name: target.name }));
+  return true;
+});
+
+const importTimes = importing('table', async (file) => {
+  const m = model(); const stations = m.blocks.filter((b) => b.props.time && typeof b.props.time === 'object' && BLOCK_TYPES[b.type].props.some((p) => p.key === 'time' && p.type === 'dist'));
+  const one = state.selection.length === 1 ? stations.find((b) => b.id === state.selection[0])?.name ?? null : null;
+  const fits = fitTimes(measuredTimes(await tableOf(file), stations.map((b) => b.name), m.settings.timeUnit, one));
+  if (!fits.length) { notify('error', t('notice.timesNothing', { name: file.name })); return false; }
+  const choice = await ask({ icon: 'fTimeImport', title: t('action.importTimes'), message: t('import.timesSummary', { n: fits.length, unit: m.settings.timeUnit }), items: fits.map((f) => `${f.name}: ${t(`distKind.${f.dist.type}`)} · ${t('dist.mean')} ${fmtNum(f.mean)} · n = ${f.n} · ${t(f.p >= 0.05 ? 'import.fitGood' : 'import.fitPoor', { p: f.p.toFixed(2) })}`), buttons: [{ id: 'cancel', label: t('confirm.cancel') }, { id: 'ok', label: t('import.apply'), icon: 'check', primary: true }] });
+  if (choice !== 'ok') return false;
+  change('op.import', (mm) => { for (const f of fits) mm.blocks.find((b) => b.name === f.name).props.time = f.dist; });
+  notify('success', t('notice.timesImported', { n: fits.length }));
+  return true;
+});
+
+const importDxf = importing('dxf', async (file) => {
+  const drawing = parseDxf(file.bytes);
+  change('op.import', (mm) => {
+    mm.underlay = addUnderlay(file.name, drawing, { x: +(-drawing.width / 2).toFixed(2), y: +(-drawing.height / 2).toFixed(2) });
+    mm.settings.floorWidth = Math.max(mm.settings.floorWidth, Math.ceil(drawing.width + 4)); mm.settings.floorDepth = Math.max(mm.settings.floorDepth, Math.ceil(drawing.height + 4));
+  });
+  setSelection([]); canvas.fit(); view3d?.fit();
+  notify(drawing.cut ? 'warning' : 'success', t(drawing.cut ? 'notice.dxfCut' : 'notice.dxfImported', { name: file.name, w: fmtNum(drawing.width), h: fmtNum(drawing.height) }));
+  return true;
+});
+
+/** A data file dropped on the window: a drawing, a plan (it has quantities) or measured times. */
+async function importDropped(file) {
+  if (/\.dxf$/i.test(file.name)) return importDxf(file);
+  let plan = false; try { plan = planFromTable(await readTable(file.bytes)).rows.length > 0; } catch { /* the import shows the error */ }
+  return plan ? importPlan(file) : importTimes(file);
+}
+const isImport = (name) => /\.(dxf|csv|tsv|xlsx?|xlsm)$/i.test(name);
+
+// ───────────────────────── live link to the equipment
+
+let livePaint = 0;
+// Certificates the user accepted, by server: kept on this computer, never in a model file.
+const PINS = 'myproductionflow.livePins.v1';
+const livePins = () => { try { return JSON.parse(localStorage.getItem(PINS)) ?? {}; } catch { return {}; } };
+async function trustServer({ server, fingerprint, subject, until }) {
+  const changed = Boolean(livePins()[server]);
+  const choice = await ask({ icon: changed ? 'warning' : 'lock', title: t('live.trustTitle'), whole: true, message: t(changed ? 'live.trustChanged' : 'live.trustText', { server }), items: [`${t('live.certSubject')}: ${subject || '—'}`, `${t('live.certUntil')}: ${new Date(until).toLocaleDateString()}`, `SHA-256: ${fingerprint}`], buttons: [{ id: 'cancel', label: t('confirm.cancel') }, { id: 'ok', label: t('live.trust'), icon: 'check' }] });
+  if (choice !== 'ok') return false;
+  localStorage.setItem(PINS, JSON.stringify({ ...livePins(), [server]: fingerprint }));
+  return true;
+}
+/** Saves this app's certificate (without its key) for the server's list of trusted ones. */
+async function saveCertificate() {
+  let der; try { ({ der } = await ownIdentity()); } catch (error) { showError('error.export', new Error(error.message.startsWith('live.') ? t(error.message) : error.message)); return; }
+  if (await saveExport('MyProductionFlow.der', 'der', der, 'application/x-x509-ca-cert')) notify('info', t('notice.certificateSaved'));
+}
+const link = new LiveLink({
+  tcp: desktop ? native.tcpPipe : null, trust: trustServer, pinOf: (server) => livePins()[server] ?? null,
+  onValue: (tag, value) => { if (tag.use === 'set' && running()) state.sim?.setInput(tag.target, value); },
+  onChange: (what) => {
+    if (state.bottomTab !== 'live') { if (what !== 'value') renderBottomTabs(); return; }
+    if (what !== 'value') { renderBottom(); return; }
+    // New numbers only fill their cells: whoever types in the table keeps the box.
+    if (Date.now() - livePaint > 200) paintLive();
+  },
+});
+function paintLive() {
+  livePaint = Date.now();
+  const host = root.querySelector('#bottom-body .live-view'); const tags = model()?.live?.tags;
+  if (host && tags) tags.forEach((tag, i) => liveCells(tag, link, modelValue).forEach((html, k) => { const cell = host.querySelector(`[data-live-cell="${i}:${k}"]`); if (cell && cell.innerHTML !== html) cell.innerHTML = html; }));
+}
+/** A number of the model for the comparison: of the run now, else of the last results. */
+function modelValue(name) { if (!name) return NaN; if (state.sim) return state.sim.lookup(name); return state.results ? resultValue(state.results, name) : NaN; }
+/** The link is no part of the simulated structure: it can be changed during a run, and a finished run keeps its results. */
+const setLive = (patch) => { const d = doc(); if (!d) return; d.model.live = { ...(d.model.live ?? defaultLive()), ...patch }; if (d.history.push(d.model, 'op.live')) d.revision += 1; renderTitleProject(); renderToolbarState(); if (patch.tags) link.retag(model().live.tags); renderBottom(); };
+function liveConnect() {
+  const m = model(); if (!m) return;
+  const wrong = wrongTargets(m);
+  if (wrong.length) notify('warning', t('notice.liveTargets', { rows: wrong.join(', ') }));
+  link.start(structuredClone(m.live ?? defaultLive()), state.livePassword ?? '');
 }
 
 // ───────────────────────── views (2D / 3D / split)
@@ -1287,6 +1426,10 @@ const commands = {
   exportSeriesCsv: { icon: 'csvFile', label: 'action.exportSeriesCsv', enabled: () => hasDoc() && Boolean(state.sim), run: () => saveExport(`${safeName()}-time-series.csv`, 'csv', seriesCsv(), 'text/csv') },
   exportExperimentCsv: { icon: 'csvFile', label: 'action.exportExperimentCsv', enabled: () => Boolean(state.experiment), run: () => saveExport(`${safeName()}-experiment.csv`, 'csv', experimentCsv(), 'text/csv') },
   exportReportHtml: { icon: 'htmlFile', label: 'action.exportReportHtml', enabled: hasDoc, run: () => saveExport(`${safeName()}-report.html`, 'html', standaloneReport(), 'text/html') },
+  importPlan: { icon: 'fPlanImport', label: 'action.importPlan', enabled: canEdit, run: () => importPlan() },
+  importTimes: { icon: 'fTimeImport', label: 'action.importTimes', enabled: canEdit, run: () => importTimes() },
+  importDxf: { icon: 'fUnderlay', label: 'action.importDxf', enabled: canEdit, run: () => importDxf() },
+  removeUnderlay: { icon: 'fUnderlayOff', label: 'action.removeUnderlay', enabled: () => canEdit() && Boolean(model()?.underlay), run: () => change('op.removeUnderlay', (m) => { delete m.underlay; }) },
   exportMenu: { icon: 'chevronDown', label: 'action.exportMenu', enabled: hasDoc, run: (c) => showMenu(menuItems(SUBMENUS.exportTo.items), c?.anchor ?? anchorFor('exportMenu'), 'context', { header: { icon: 'exportFile', title: t('submenu.exportTo') } }) },
   print: { icon: 'print', label: 'action.print', key: 'Ctrl+P', enabled: hasDoc, run: () => openPrint() },
   closeProject: { icon: 'closeTab', label: 'action.closeProject', key: 'Ctrl+W', enabled: () => Boolean(state.doc), run: () => closeProject() },
@@ -1358,6 +1501,12 @@ const commands = {
   showProblems: { icon: 'problems', label: 'bottom.problems', run: () => showBottom('problems') },
   showLog: { icon: 'trace', label: 'bottom.log', run: () => showBottom('log') },
   showExperiments: { icon: 'experiment', label: 'bottom.experiments', run: () => showBottom('experiments') },
+  showLive: { icon: 'fLive', label: 'bottom.live', run: () => showBottom('live') },
+  liveConnect: { icon: 'fPlug', label: 'action.liveConnect', enabled: () => hasDoc() && !link.on, run: () => { showBottom('live'); liveConnect(); } },
+  liveCertificate: { icon: 'lock', label: 'action.liveCertificate', run: () => saveCertificate() },
+  liveForget: { icon: 'eraser', label: 'action.liveForget', enabled: () => !link.on && Object.keys(livePins()).length > 0, run: () => { localStorage.removeItem(PINS); notify('success', t('notice.pinsForgotten')); } },
+  liveDisconnect: { icon: 'fUnplug', label: 'action.liveDisconnect', enabled: () => link.on, run: () => link.stop() },
+  realTimeSpeed: { icon: 'clock', label: 'action.realTimeSpeed', enabled: hasDoc, checked: () => hasDoc() && Math.abs(state.speed - realTimeSpeed()) < 1e-9, run: () => setSpeed(realTimeSpeed()) },
   recordVideo: { icon: 'fRecord', label: 'action.recordVideo', enabled: hasDoc, checked: () => Boolean(recorder?.active), run: () => toggleRecording() },
   follow3d: { icon: 'fFollow', label: 'action.follow3d', enabled: () => hasDoc() && Boolean(view3d), checked: () => Boolean(view3d?.follow), run: () => toggleFollow() },
   saveScenario: { icon: 'fScenario', label: 'action.saveScenario', enabled: () => Boolean(state.results) && hasDoc(), run: () => saveScenario() },
@@ -1418,21 +1567,23 @@ async function editChart(i) {
 // ───────────────────────── menus and toolbar
 
 const SUBMENUS = {
+  importFrom: { icon: 'fPlanImport', items: ['importPlan', 'importTimes', 'importDxf', '-', 'removeUnderlay'] },
+  live: { icon: 'fLive', items: ['showLive', 'liveConnect', 'liveDisconnect', '-', 'liveCertificate', 'liveForget', '-', 'realTimeSpeed'] },
   exportTo: { icon: 'exportFile', items: ['exportImage', 'exportImage3d', '-', 'exportStatsCsv', 'exportSeriesCsv', 'exportExperimentCsv', '-', 'exportReportHtml'] },
   ...Object.fromEntries(CATEGORIES.map((c) => [`cat:${c.id}`, { icon: c.icon, items: typesIn(c.id).map((type) => `place:${type}`) }])),
   align: { icon: 'alignLeft', items: ['alignLeft', 'alignCenter', 'alignRight', '-', 'alignTop', 'alignMiddle', 'alignBottom', '-', 'distributeH', 'distributeV'] },
   views3d: { icon: 'view3dBox', items: ['view3d:iso', 'view3d:top', 'view3d:front', 'view3d:side', '-', 'follow3d', 'shadows3d'] },
   show: { icon: 'eye', items: ['grid', 'rulers', 'snap', 'ports', 'labels', 'links', 'heatmap', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar'] },
   appearance: { icon: 'palette', items: ['theme', 'themeRandom', 'themeMenu', 'language', '-', 'shuffleBackground', 'backgroundImage', 'clearBackground'] },
-  bottom: { icon: 'panelBottom', items: ['showDiagnosis', 'showStats', 'showCharts', 'showProblems', 'showLog', 'showExperiments'] },
+  bottom: { icon: 'panelBottom', items: ['showDiagnosis', 'showStats', 'showCharts', 'showProblems', 'showLog', 'showExperiments', 'showLive'] },
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['new', 'newFromTemplate', 'openExample', 'open', 'startPage', 'recent', 'recentFolders', 'clearRecent', '-', 'save', 'saveAs', '-', sub('exportTo'), 'print', '-', 'closeProject', 'exit'],
+  file: ['new', 'newFromTemplate', 'openExample', 'open', 'startPage', 'recent', 'recentFolders', 'clearRecent', '-', 'save', 'saveAs', '-', sub('importFrom'), sub('exportTo'), 'print', '-', 'closeProject', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', 'delete', '-', 'selectAll', 'clearSelection', '-', 'rename', 'rotate90', 'straighten', sub('align')],
   view: ['viewMode:2d', 'viewMode:3d', 'viewMode:split', '-', 'fit', 'zoomIn', 'zoomOut', 'zoomSelection', '-', sub('views3d'), sub('show'), sub('bottom'), '-', sub('appearance')],
   model: ['tool:select', 'tool:connect', 'tool:pan', '-', ...CATEGORIES.map((c) => sub(`cat:${c.id}`)), '-', 'addChart', 'checkNow'],
-  simulation: ['runPause', 'step', 'stop', 'runToEnd', 'restart', '-', 'speedUp', 'speedDown', '-', 'showDiagnosis', 'experiment', 'applyBest', '-', 'saveScenario', 'compareScenarios', '-', 'recordVideo', 'follow3d', '-', 'report', 'exportStatsCsv'],
+  simulation: ['runPause', 'step', 'stop', 'runToEnd', 'restart', '-', 'speedUp', 'speedDown', '-', 'showDiagnosis', 'experiment', 'applyBest', '-', 'saveScenario', 'compareScenarios', '-', 'recordVideo', 'follow3d', '-', sub('live'), '-', 'report', 'exportStatsCsv'],
   help: ['welcome', 'tutorial', 'tutorialDoc', 'tutorialVideo', 'userGuide', 'shortcuts', '-', 'settings', 'about'],
 };
 const MENU_ICONS = { file: 'file', edit: 'edit', view: 'eye', model: 'fProcess', simulation: 'runPlay', help: 'question' };
@@ -1707,7 +1858,7 @@ function renderRight() { renderExplorer(); renderProperties(); }
 function renderBottomTabs() {
   const host = root.querySelector('#bottom-tabs');
   if (!host) return;
-  host.innerHTML = bottomTabsHtml(state, { problems: countBySeverity(state.problems), log: state.log.length, issues: state.issues });
+  host.innerHTML = bottomTabsHtml(state, { problems: countBySeverity(state.problems), log: state.log.length, issues: state.issues, live: link.status });
 }
 function renderBottom() {
   const host = root.querySelector('#bottom-body');
@@ -1721,6 +1872,7 @@ function renderBottom() {
     case 'problems': host.innerHTML = problemsHtml(state.problems, state); break;
     case 'log': host.innerHTML = logHtml(state.log, m); break;
     case 'experiments': host.innerHTML = experimentsHtml(state.experiment, m, doc()?.scenarios ?? []) + (state.experiment?.best ? `<div class="exp-apply"><button class="button small" data-command="applyBest">${icon('star')}<span>${escapeHtml(t('action.applyBest'))}</span></button></div>` : ''); break;
+    case 'live': host.innerHTML = liveTabHtml(m, link, { password: state.livePassword, modelValue }); break;
     default: host.innerHTML = '';
   }
   host.scrollTop = scroll;
@@ -2114,6 +2266,7 @@ function bindPanelEvents() {
       return;
     }
     if (el.dataset.model) { const key = el.dataset.model; const v = el.type === 'checkbox' ? el.checked : key === 'timeUnit' || key === 'sdMethod' ? el.value : Number(el.value); if (typeof v === 'number' && !Number.isFinite(v)) return; change('op.settings', (mm) => { mm.settings[key] = v; }); return; }
+    if (el.dataset.underlay) { const key = el.dataset.underlay; const v = el.type === 'checkbox' ? el.checked : Number(el.value); if (typeof v === 'number' && (!Number.isFinite(v) || (key === 'scale' && !(v > 0)))) { renderProperties(); return; } change('op.underlay', (mm) => { mm.underlay = { ...mm.underlay, [key]: key === 'opacity' ? Math.max(5, Math.min(100, v)) : v }; }); return; }
     if (el.dataset.modelText) { change('op.settings', (mm) => { mm[el.dataset.modelText] = el.value; }); renderTitleProject(); }
   });
   right.addEventListener('input', (event) => {
@@ -2140,7 +2293,9 @@ function bindPanelEvents() {
     if (add && b) {
       const key = add.dataset.listAdd;
       const states = (b.props.states ?? []).map((s) => s.name);
-      const fresh = { types: { name: `Type${(b.props.types?.length ?? 0) + 1}`, color: '#64748b', weight: 1 }, schedule: { start: 0, end: 60, value: 1 }, states: { name: `State${(b.props.states?.length ?? 0) + 1}`, color: '#94a3b8' }, transitions: { from: states[0] ?? '', to: states[1] ?? states[0] ?? '', kind: 'rate', value: 0.1, trigger: states[0] ?? '', radius: 1 } }[key];
+      const product = productNames(m)[0] ?? 'Part'; const station = m.blocks.find((x) => ['process', 'robot', 'dock'].includes(baseOf(x.type)))?.name ?? '';
+      const last = b.props.plan?.at(-1);
+      const fresh = { plan: { time: last?.time ?? 0, type: last?.type ?? product, qty: 10, due: last?.due ?? 0 }, routes: { type: product, route: station }, typeTimes: { type: product, time: 1 }, setupMatrix: { from: '*', to: product, time: 1 }, skills: { worker: (b.props.skills?.length ?? 0) + 1, block: station, factor: 1 }, types: { name: `Type${(b.props.types?.length ?? 0) + 1}`, color: '#64748b', weight: 1 }, schedule: { start: 0, end: 60, value: 1 }, states: { name: `State${(b.props.states?.length ?? 0) + 1}`, color: '#94a3b8' }, transitions: { from: states[0] ?? '', to: states[1] ?? states[0] ?? '', kind: 'rate', value: 0.1, trigger: states[0] ?? '', radius: 1 } }[key];
       change('op.edit', (mm) => { const x = blockById(mm, b.id); x.props[key] = [...(x.props[key] ?? []), fresh]; });
       return;
     }
@@ -2164,9 +2319,19 @@ function bindPanelEvents() {
     event.dataTransfer.effectAllowed = 'copy';
   });
   const bottom = root.querySelector('#bottom-panel');
+  bottom.addEventListener('change', (event) => {
+    const el = event.target; const m = model(); if (!m) return;
+    if (el.matches('[data-live-password]')) { state.livePassword = el.value; return; }
+    if (el.dataset.live) { const key = el.dataset.live; const patch = { [key]: key === 'interval' ? Math.max(0.1, Number(el.value) || 1) : el.value }; if (key === 'kind') patch.url = el.value === 'opcua' ? 'opc.tcp://localhost:4840' : desktop ? 'mqtt://localhost:1883' : 'ws://localhost:9001'; setLive(patch); return; }
+    if (el.dataset.liveTag) { const [i, key] = el.dataset.liveTag.split(':'); const tags = structuredClone(m.live.tags); tags[Number(i)][key] = key === 'factor' ? Number(el.value) || 1 : el.value.trim(); if (key === 'use') tags[Number(i)].target = ''; setLive({ tags }); }
+  });
   bottom.addEventListener('click', (event) => {
     const tab = event.target.closest('[data-bottom-tab]');
     if (tab) { state.bottomTab = tab.dataset.bottomTab; updateSettings({ bottomTab: state.bottomTab }, { quiet: true }); renderBottom(); return; }
+    if (event.target.closest('[data-live-add]')) { const live0 = model()?.live ?? defaultLive(); setLive({ tags: [...live0.tags, { address: '', field: '', use: live0.tags.at(-1)?.use ?? 'compare', target: '', factor: 1 }] }); bottom.querySelector('.live-table tbody tr:last-child input')?.focus(); return; }
+    if (event.target.closest('[data-live-search]')) { link.search().then(() => { if (state.bottomTab === 'live') renderBottom(); }).catch((error) => showError('error.live', error)); renderBottom(); return; }
+    const tagDel = event.target.closest('[data-live-del]');
+    if (tagDel) { setLive({ tags: model().live.tags.filter((_, i) => i !== Number(tagDel.dataset.liveDel)) }); return; }
     const apply = event.target.closest('[data-apply]');
     if (apply && !apply.disabled) { applyFix(apply.dataset.apply); return; }
     const scen = event.target.closest('[data-scenario-remove]');
@@ -2281,7 +2446,7 @@ function bindEvents() {
   });
   if (!desktop) {
     document.addEventListener('dragover', (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault(); });
-    document.addEventListener('drop', (event) => { const file = event.dataTransfer?.files?.[0]; if (!file) return; event.preventDefault(); file.text().then((text) => openContent(file.name, text)); });
+    document.addEventListener('drop', (event) => { const file = event.dataTransfer?.files?.[0]; if (!file) return; event.preventDefault(); if (hasDoc() && isImport(file.name)) file.arrayBuffer().then((b) => importDropped({ name: file.name, bytes: new Uint8Array(b) })); else file.text().then((text) => openContent(file.name, text)); });
     window.addEventListener('beforeunload', (event) => { if (doc()?.dirty) { event.preventDefault(); event.returnValue = ''; } });
   }
   setInterval(() => { const clock = root.querySelector('#status-clock'); if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 15000);
@@ -2376,8 +2541,9 @@ const appApi = {
   version: () => state.info?.version ?? VERSION,
   get canvas() { return canvas; }, get view3d() { return view3d; },
   takeDoc: () => state.doc, putDoc: (d) => { if (d) setDoc(d); else closeProject({ force: true }); },
-  openSample: (id) => { const s = SAMPLE_PROJECTS.find((x) => x.id === id); const m = buildSample(id); m.name = s[lang()][0]; setDoc(new Doc(m, { name: `${s[lang()][0]}.mpf` })); return state.doc; },
+  openSample: (id) => { const s = SAMPLE_PROJECTS.find((x) => x.id === id); const m = buildSample(id, lang()); setDoc(new Doc(m, { name: `${s[lang()][0]}.mpf` })); return state.doc; },
   openTemplate: (id) => newProject(id),
+  importPlan, importTimes, importDxf, link,
 };
 
 async function start() {
@@ -2404,7 +2570,7 @@ async function start() {
       if (await confirmExit()) { state.quitting = true; await native.quitApp(); }
     });
     getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === 'drop') { const path = (event.payload.paths ?? []).find((p) => /\.(mpf|json)$/i.test(p)); if (path) openPath(path); }
+      if (event.payload.type === 'drop') { const paths = event.payload.paths ?? []; const path = paths.find((p) => /\.(mpf|json)$/i.test(p)); const data = paths.find(isImport); if (path) openPath(path); else if (data && hasDoc()) readImport(data).then(importDropped).catch((error) => showError('error.import', error, data)); }
     });
     native.listen('fatal-error', (fatal) => { const error = new Error(fatal.message); error.stack = [fatal.location, fatal.backtrace].join('\n'); showError('error.fatal', error, fatal.location); });
   }

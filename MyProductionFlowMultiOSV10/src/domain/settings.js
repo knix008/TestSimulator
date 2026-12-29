@@ -248,7 +248,7 @@ export function normalizeSettings(raw = {}, language) {
   s.view3dQuality = ['fast', 'balanced', 'high'].includes(s.view3dQuality) ? s.view3dQuality : base.view3dQuality;
   s.defaultTimeUnit = ['s', 'min', 'h', 'day'].includes(s.defaultTimeUnit) ? s.defaultTimeUnit : base.defaultTimeUnit;
   s.defaultSpeed = Number.isFinite(Number(s.defaultSpeed)) && Number(s.defaultSpeed) > 0 ? Number(s.defaultSpeed) : base.defaultSpeed;
-  s.bottomTab = ['diagnosis', 'stats', 'charts', 'problems', 'log', 'experiments'].includes(s.bottomTab) ? s.bottomTab : base.bottomTab;
+  s.bottomTab = ['diagnosis', 'stats', 'charts', 'problems', 'log', 'experiments', 'live'].includes(s.bottomTab) ? s.bottomTab : base.bottomTab;
   for (const key of ['showPorts', 'showLabels', 'showLinks', 'heatmap', 'autoCheck', 'view3dShadows', 'view3dLabels']) s[key] = typeof s[key] === 'boolean' ? s[key] : base[key];
   // The bottom panel was off by default in early builds: shown once for everybody, then the user decides.
   if (raw?.bottomPanelRev !== 1) s.showBottomPanel = true;

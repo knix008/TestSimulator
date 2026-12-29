@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8f11mrm",
+   "id": "bmy8h1ss711s9h",
    "type": "source",
    "name": "Resin orders",
    "x": -24,
@@ -68,11 +74,20 @@
     ],
     "shape": "part",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8f11nz8",
+   "id": "bmy8h1ss711trs",
    "type": "queue",
    "name": "Order queue",
    "x": -18,
@@ -85,7 +100,7 @@
    }
   },
   {
-   "id": "bmwhr4a8f11ovd",
+   "id": "bmy8h1ss711up9",
    "type": "select",
    "name": "Assign press",
    "x": -13,
@@ -100,7 +115,7 @@
    }
   },
   {
-   "id": "bmwhr4a8f11ph7",
+   "id": "bmy8h1ss711vzi",
    "type": "injectionMolder",
    "name": "Press 1",
    "x": -6,
@@ -130,11 +145,17 @@
      "mode": 25,
      "max": 45
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8f11qw1",
+   "id": "bmy8h1ss711w3x",
    "type": "injectionMolder",
    "name": "Press 2",
    "x": -6,
@@ -164,11 +185,17 @@
      "mode": 25,
      "max": 45
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8f11rwb",
+   "id": "bmy8h1ss711xv6",
    "type": "injectionMolder",
    "name": "Press 3",
    "x": -6,
@@ -198,11 +225,17 @@
      "mode": 25,
      "max": 45
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8f11sp2",
+   "id": "bmy8h1ss711yd",
    "type": "injectionMolder",
    "name": "Press 4",
    "x": -6,
@@ -232,11 +265,17 @@
      "mode": 25,
      "max": 45
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8f11try",
+   "id": "bmy8h1ss811zot",
    "type": "merge",
    "name": "Collect",
    "x": 1,
@@ -247,7 +286,7 @@
    }
   },
   {
-   "id": "bmwhr4a8f11u87",
+   "id": "bmy8h1ss8120mt",
    "type": "inspectionStation",
    "name": "Vision check",
    "x": 6,
@@ -277,11 +316,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8f11vbs",
+   "id": "bmy8h1ss812194",
    "type": "palletizer",
    "name": "Palletize",
    "x": 11,
@@ -295,7 +340,7 @@
    }
   },
   {
-   "id": "bmwhr4a8f11wb1",
+   "id": "bmy8h1ss8122py",
    "type": "sink",
    "name": "Warehouse",
    "x": 17,
@@ -304,7 +349,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a8f11x83",
+   "id": "bmy8h1ss8123c6",
    "type": "sink",
    "name": "Regrind",
    "x": 6,
@@ -313,7 +358,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a8f11yok",
+   "id": "bmy8h1ss81248h",
    "type": "event",
    "name": "Overtime",
    "x": 11,
@@ -336,183 +381,183 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8f11zwv",
+   "id": "lmy8h1ss812574",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11mrm",
+    "block": "bmy8h1ss711s9h",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11nz8",
+    "block": "bmy8h1ss711trs",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f120k7",
+   "id": "lmy8h1ss8126j3",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11nz8",
+    "block": "bmy8h1ss711trs",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11ovd",
+    "block": "bmy8h1ss711up9",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f121s7",
+   "id": "lmy8h1ss8127y2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11ovd",
+    "block": "bmy8h1ss711up9",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11ph7",
+    "block": "bmy8h1ss711vzi",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f122jn",
+   "id": "lmy8h1ss8128kr",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11ph7",
+    "block": "bmy8h1ss711vzi",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11try",
+    "block": "bmy8h1ss811zot",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f1234x",
+   "id": "lmy8h1ss8129lt",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11ovd",
+    "block": "bmy8h1ss711up9",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a8f11qw1",
+    "block": "bmy8h1ss711w3x",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f124r9",
+   "id": "lmy8h1ss812aq",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11qw1",
+    "block": "bmy8h1ss711w3x",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11try",
+    "block": "bmy8h1ss811zot",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f125zr",
+   "id": "lmy8h1ss812bsa",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11ovd",
+    "block": "bmy8h1ss711up9",
     "port": 2
    },
    "to": {
-    "block": "bmwhr4a8f11rwb",
+    "block": "bmy8h1ss711xv6",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f126c5",
+   "id": "lmy8h1ss812ck2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11rwb",
+    "block": "bmy8h1ss711xv6",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11try",
+    "block": "bmy8h1ss811zot",
     "port": 2
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f127d1",
+   "id": "lmy8h1ss812d7o",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11ovd",
+    "block": "bmy8h1ss711up9",
     "port": 3
    },
    "to": {
-    "block": "bmwhr4a8f11sp2",
+    "block": "bmy8h1ss711yd",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f1288t",
+   "id": "lmy8h1ss812ewa",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11sp2",
+    "block": "bmy8h1ss711yd",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11try",
+    "block": "bmy8h1ss811zot",
     "port": 3
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f129ow",
+   "id": "lmy8h1ss812fsh",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11try",
+    "block": "bmy8h1ss811zot",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11u87",
+    "block": "bmy8h1ss8120mt",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f12aha",
+   "id": "lmy8h1ss812gp6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11u87",
+    "block": "bmy8h1ss8120mt",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11vbs",
+    "block": "bmy8h1ss812194",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f12bq5",
+   "id": "lmy8h1ss812hrx",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11vbs",
+    "block": "bmy8h1ss812194",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8f11wb1",
+    "block": "bmy8h1ss8122py",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8f12crz",
+   "id": "lmy8h1ss812ibw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8f11u87",
+    "block": "bmy8h1ss8120mt",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a8f11x83",
+    "block": "bmy8h1ss8123c6",
     "port": 0
    },
    "points": []
@@ -540,5 +585,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.375Z"
+ "savedAt": "2026-12-29T08:56:16.376Z"
 }

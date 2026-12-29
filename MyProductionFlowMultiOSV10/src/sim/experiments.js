@@ -88,7 +88,10 @@ export async function patternSearch({ axes, evaluate, goal = 'maximize', budget 
 /** The KPIs a saved scenario keeps, with whether more is better. */
 export const SCENARIO_KPIS = [
   ['throughput', 1], ['completed', 1], ['cycleMean', -1], ['wipMean', -1], ['cost', -1], ['lost', -1], ['bottleneckUtil', 0],
+  ['oee', 1], ['lineBalance', 1], ['onTimeRate', 1], ['energy', -1], ['energyPerItem', -1], ['invested', -1], ['profitYear', 1], ['payback', -1],
 ];
+/** KPIs shown only when a scenario has them. */
+export const SMART_KPIS = new Set(['oee', 'lineBalance', 'onTimeRate', 'energy', 'energyPerItem', 'invested', 'profitYear', 'payback']);
 
 /** A scenario from a finished run: name, KPI values and the parameter values that differ from `baseModel`. */
 export function scenarioFrom(name, results, model) {
@@ -99,6 +102,7 @@ export function scenarioFrom(name, results, model) {
     values: {
       throughput: k.throughput, completed: k.completed, cycleMean: k.cycleMean, wipMean: k.wipMean, cost: k.cost, lost: k.lost,
       bottleneckUtil: k.bottleneck?.utilization ?? null,
+      ...Object.fromEntries([...SMART_KPIS].map((key) => [key, k[key] ?? null])),
     },
     bottleneck: k.bottleneck?.name ?? '',
     model: JSON.stringify(model.blocks.map((b) => [b.name, b.props])),
@@ -110,7 +114,7 @@ export function bestScenarioIndex(scenarios, key) {
   const dir = SCENARIO_KPIS.find(([k]) => k === key)?.[1] ?? 0;
   if (!dir || scenarios.length < 2) return -1;
   let best = -1;
-  scenarios.forEach((s, i) => { const v = Number(s.values[key]); if (!Number.isFinite(v)) return; if (best < 0 || (dir > 0 ? v > scenarios[best].values[key] : v < scenarios[best].values[key])) best = i; });
+  scenarios.forEach((s, i) => { const v = Number(s.values[key]); if (s.values[key] == null || !Number.isFinite(v)) return; if (best < 0 || (dir > 0 ? v > scenarios[best].values[key] : v < scenarios[best].values[key])) best = i; });
   return best;
 }
 

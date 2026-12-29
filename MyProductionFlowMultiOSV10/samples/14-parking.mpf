@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 90,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a7ccy2g",
+   "id": "bmy8h1sqvd4kb",
    "type": "source",
    "name": "Arrivals",
    "x": -40,
@@ -63,11 +69,20 @@
     ],
     "shape": "car",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a7cczeb",
+   "id": "bmy8h1sqvd57p",
    "type": "road",
    "name": "Access road",
    "x": -38,
@@ -90,7 +105,7 @@
    ]
   },
   {
-   "id": "bmwhr4a7cd0uo",
+   "id": "bmy8h1sqvd6db",
    "type": "gate",
    "name": "Barrier",
    "x": -11,
@@ -104,7 +119,7 @@
    }
   },
   {
-   "id": "bmwhr4a7cd11v",
+   "id": "bmy8h1sqwd7uf",
    "type": "parking",
    "name": "Lot",
    "x": 4,
@@ -122,7 +137,7 @@
    "h": 14
   },
   {
-   "id": "bmwhr4a7cd2xs",
+   "id": "bmy8h1sqwd87f",
    "type": "road",
    "name": "Exit lane",
    "x": 15,
@@ -145,7 +160,7 @@
    ]
   },
   {
-   "id": "bmwhr4a7cd33c",
+   "id": "bmy8h1sqwd97s",
    "type": "sink",
    "name": "Leave",
    "x": 38,
@@ -156,66 +171,66 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a7cd4mr",
+   "id": "lmy8h1sqwdau",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ccy2g",
+    "block": "bmy8h1sqvd4kb",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7cczeb",
+    "block": "bmy8h1sqvd57p",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7cd5qc",
+   "id": "lmy8h1sqwdboj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7cczeb",
+    "block": "bmy8h1sqvd57p",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7cd0uo",
+    "block": "bmy8h1sqvd6db",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7cd6el",
+   "id": "lmy8h1sqwdc7p",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7cd0uo",
+    "block": "bmy8h1sqvd6db",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7cd11v",
+    "block": "bmy8h1sqwd7uf",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7cd7jy",
+   "id": "lmy8h1sqwddkz",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7cd11v",
+    "block": "bmy8h1sqwd7uf",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7cd2xs",
+    "block": "bmy8h1sqwd87f",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7cd8sp",
+   "id": "lmy8h1sqwdes0",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7cd2xs",
+    "block": "bmy8h1sqwd87f",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7cd33c",
+    "block": "bmy8h1sqwd97s",
     "port": 0
    },
    "points": []
@@ -233,5 +248,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.336Z"
+ "savedAt": "2026-12-29T08:56:16.328Z"
 }

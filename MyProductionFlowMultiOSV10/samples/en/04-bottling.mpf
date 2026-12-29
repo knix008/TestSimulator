@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a6y3l8i",
+   "id": "bmy8h1sqb3nz2",
    "type": "source",
    "name": "Empty bottles",
    "x": -26,
@@ -58,11 +64,20 @@
     ],
     "shape": "bottle",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a6y3mw0",
+   "id": "bmy8h1sqb3oba",
    "type": "conveyor",
    "name": "C1",
    "x": -24,
@@ -72,7 +87,10 @@
     "speed": 15,
     "spacing": 0.4,
     "width": 0.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -86,7 +104,7 @@
    ]
   },
   {
-   "id": "bmwhr4a6y3ns",
+   "id": "bmy8h1sqb3p66",
    "type": "process",
    "name": "Filler",
    "x": -11,
@@ -114,11 +132,17 @@
      "mode": 2,
      "max": 4
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6y3o4f",
+   "id": "bmy8h1sqb3q87",
    "type": "conveyor",
    "name": "C2",
    "x": -8.5,
@@ -128,7 +152,10 @@
     "speed": 15,
     "spacing": 0.4,
     "width": 0.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -142,7 +169,7 @@
    ]
   },
   {
-   "id": "bmwhr4a6y3p9t",
+   "id": "bmy8h1sqb3rbb",
    "type": "process",
    "name": "Capper",
    "x": 2,
@@ -170,11 +197,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6y3qa",
+   "id": "bmy8h1sqb3s72",
    "type": "conveyor",
    "name": "C3",
    "x": 4.5,
@@ -184,7 +217,10 @@
     "speed": 15,
     "spacing": 0.4,
     "width": 0.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -202,7 +238,7 @@
    ]
   },
   {
-   "id": "bmwhr4a6y3r4y",
+   "id": "bmy8h1sqb3tou",
    "type": "batch",
    "name": "Case packer",
    "x": 10.5,
@@ -216,7 +252,7 @@
    }
   },
   {
-   "id": "bmwhr4a6y3sb1",
+   "id": "bmy8h1sqb3urh",
    "type": "robot",
    "name": "Palletizer",
    "x": 16,
@@ -228,11 +264,16 @@
      "min": 0.4,
      "max": 0.7
     },
-    "reach": 2.5
+    "reach": 2.5,
+    "typeTimes": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6y3t4v",
+   "id": "bmy8h1sqb3vtj",
    "type": "sink",
    "name": "Warehouse",
    "x": 21,
@@ -243,105 +284,105 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a6y3unb",
+   "id": "lmy8h1sqb3wmb",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3l8i",
+    "block": "bmy8h1sqb3nz2",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3mw0",
+    "block": "bmy8h1sqb3oba",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y3v8r",
+   "id": "lmy8h1sqb3xpf",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3mw0",
+    "block": "bmy8h1sqb3oba",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3ns",
+    "block": "bmy8h1sqb3p66",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y3wim",
+   "id": "lmy8h1sqb3yvl",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3ns",
+    "block": "bmy8h1sqb3p66",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3o4f",
+    "block": "bmy8h1sqb3q87",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y3x53",
+   "id": "lmy8h1sqb3zrh",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3o4f",
+    "block": "bmy8h1sqb3q87",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3p9t",
+    "block": "bmy8h1sqb3rbb",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y3yb5",
+   "id": "lmy8h1sqb40pg",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3p9t",
+    "block": "bmy8h1sqb3rbb",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3qa",
+    "block": "bmy8h1sqb3s72",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y3zjc",
+   "id": "lmy8h1sqb41xw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3qa",
+    "block": "bmy8h1sqb3s72",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3r4y",
+    "block": "bmy8h1sqb3tou",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y40bm",
+   "id": "lmy8h1sqb4240",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3r4y",
+    "block": "bmy8h1sqb3tou",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3sb1",
+    "block": "bmy8h1sqb3urh",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6y41qf",
+   "id": "lmy8h1sqb43wn",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6y3sb1",
+    "block": "bmy8h1sqb3urh",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6y3t4v",
+    "block": "bmy8h1sqb3vtj",
     "port": 0
    },
    "points": []
@@ -360,5 +401,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.322Z"
+ "savedAt": "2026-12-29T08:56:16.308Z"
 }

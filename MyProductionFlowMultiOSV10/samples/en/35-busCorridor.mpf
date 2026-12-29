@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 200,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a88y58x",
+   "id": "bmy8h1ss0ybc8",
    "type": "source",
    "name": "Depot",
    "x": -90,
@@ -60,11 +66,20 @@
     ],
     "shape": "bus",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a88y6v3",
+   "id": "bmy8h1ss0yctp",
    "type": "carSource",
    "name": "Cars",
    "x": -90,
@@ -117,11 +132,20 @@
     ],
     "shape": "car",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a88y7i6",
+   "id": "bmy8h1ss0ydks",
    "type": "junction",
    "name": "Merge in",
    "x": -82,
@@ -132,7 +156,7 @@
    }
   },
   {
-   "id": "bmwhr4a88y88c",
+   "id": "bmy8h1ss0yeem",
    "type": "road",
    "name": "Street 1",
    "x": -80,
@@ -155,7 +179,7 @@
    ]
   },
   {
-   "id": "bmwhr4a88y9ie",
+   "id": "bmy8h1ss0yfyg",
    "type": "select",
    "name": "Bus or car 1",
    "x": -37,
@@ -170,7 +194,7 @@
    }
   },
   {
-   "id": "bmwhr4a88yam4",
+   "id": "bmy8h1ss0yg58",
    "type": "busStop",
    "name": "Stop A",
    "x": -32,
@@ -187,7 +211,7 @@
    }
   },
   {
-   "id": "bmwhr4a88ybxg",
+   "id": "bmy8h1ss0yhhy",
    "type": "junction",
    "name": "Rejoin 1",
    "x": -27,
@@ -198,7 +222,7 @@
    }
   },
   {
-   "id": "bmwhr4a88ycsy",
+   "id": "bmy8h1ss0yigj",
    "type": "road",
    "name": "Street 2",
    "x": -25,
@@ -221,7 +245,7 @@
    ]
   },
   {
-   "id": "bmwhr4a88ydzv",
+   "id": "bmy8h1ss0yj9",
    "type": "select",
    "name": "Bus or car 2",
    "x": 18,
@@ -236,7 +260,7 @@
    }
   },
   {
-   "id": "bmwhr4a88yexq",
+   "id": "bmy8h1ss0ykfw",
    "type": "busStop",
    "name": "Stop B",
    "x": 23,
@@ -253,7 +277,7 @@
    }
   },
   {
-   "id": "bmwhr4a88yfvr",
+   "id": "bmy8h1ss0yl3w",
    "type": "junction",
    "name": "Rejoin 2",
    "x": 28,
@@ -264,7 +288,7 @@
    }
   },
   {
-   "id": "bmwhr4a88ygq8",
+   "id": "bmy8h1ss0ymx2",
    "type": "road",
    "name": "Street 3",
    "x": 30,
@@ -287,7 +311,7 @@
    ]
   },
   {
-   "id": "bmwhr4a88yhu2",
+   "id": "bmy8h1ss0yn9m",
    "type": "sink",
    "name": "Terminal",
    "x": 84,
@@ -298,183 +322,183 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a88yid0",
+   "id": "lmy8h1ss0yoy2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y58x",
+    "block": "bmy8h1ss0ybc8",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88y7i6",
+    "block": "bmy8h1ss0ydks",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88yj6f",
+   "id": "lmy8h1ss0ypxg",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y6v3",
+    "block": "bmy8h1ss0yctp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88y7i6",
+    "block": "bmy8h1ss0ydks",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88yk3j",
+   "id": "lmy8h1ss0yqql",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y7i6",
+    "block": "bmy8h1ss0ydks",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88y88c",
+    "block": "bmy8h1ss0yeem",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88ylmn",
+   "id": "lmy8h1ss0yrxf",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y88c",
+    "block": "bmy8h1ss0yeem",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88y9ie",
+    "block": "bmy8h1ss0yfyg",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88ym3l",
+   "id": "lmy8h1ss0yszf",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y9ie",
+    "block": "bmy8h1ss0yfyg",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88yam4",
+    "block": "bmy8h1ss0yg58",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88ynct",
+   "id": "lmy8h1ss0yt2p",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88y9ie",
+    "block": "bmy8h1ss0yfyg",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a88ybxg",
-    "port": 1
-   },
-   "points": []
-  },
-  {
-   "id": "lmwhr4a88yope",
-   "kind": "flow",
-   "from": {
-    "block": "bmwhr4a88yam4",
-    "port": 0
-   },
-   "to": {
-    "block": "bmwhr4a88ybxg",
-    "port": 0
-   },
-   "points": []
-  },
-  {
-   "id": "lmwhr4a88ypyt",
-   "kind": "flow",
-   "from": {
-    "block": "bmwhr4a88ybxg",
-    "port": 0
-   },
-   "to": {
-    "block": "bmwhr4a88ycsy",
-    "port": 0
-   },
-   "points": []
-  },
-  {
-   "id": "lmwhr4a88yqdl",
-   "kind": "flow",
-   "from": {
-    "block": "bmwhr4a88ycsy",
-    "port": 0
-   },
-   "to": {
-    "block": "bmwhr4a88ydzv",
-    "port": 0
-   },
-   "points": []
-  },
-  {
-   "id": "lmwhr4a88yrzl",
-   "kind": "flow",
-   "from": {
-    "block": "bmwhr4a88ydzv",
-    "port": 0
-   },
-   "to": {
-    "block": "bmwhr4a88yexq",
-    "port": 0
-   },
-   "points": []
-  },
-  {
-   "id": "lmwhr4a88yse9",
-   "kind": "flow",
-   "from": {
-    "block": "bmwhr4a88ydzv",
-    "port": 1
-   },
-   "to": {
-    "block": "bmwhr4a88yfvr",
+    "block": "bmy8h1ss0yhhy",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88ytq0",
+   "id": "lmy8h1ss0yu7t",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88yexq",
+    "block": "bmy8h1ss0yg58",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88yfvr",
+    "block": "bmy8h1ss0yhhy",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88yu5v",
+   "id": "lmy8h1ss0yvss",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88yfvr",
+    "block": "bmy8h1ss0yhhy",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88ygq8",
+    "block": "bmy8h1ss0yigj",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a88yvvz",
+   "id": "lmy8h1ss0ywgf",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a88ygq8",
+    "block": "bmy8h1ss0yigj",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a88yhu2",
+    "block": "bmy8h1ss0yj9",
+    "port": 0
+   },
+   "points": []
+  },
+  {
+   "id": "lmy8h1ss0yxzs",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1ss0yj9",
+    "port": 0
+   },
+   "to": {
+    "block": "bmy8h1ss0ykfw",
+    "port": 0
+   },
+   "points": []
+  },
+  {
+   "id": "lmy8h1ss0yy67",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1ss0yj9",
+    "port": 1
+   },
+   "to": {
+    "block": "bmy8h1ss0yl3w",
+    "port": 1
+   },
+   "points": []
+  },
+  {
+   "id": "lmy8h1ss0yz4h",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1ss0ykfw",
+    "port": 0
+   },
+   "to": {
+    "block": "bmy8h1ss0yl3w",
+    "port": 0
+   },
+   "points": []
+  },
+  {
+   "id": "lmy8h1ss0z0hz",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1ss0yl3w",
+    "port": 0
+   },
+   "to": {
+    "block": "bmy8h1ss0ymx2",
+    "port": 0
+   },
+   "points": []
+  },
+  {
+   "id": "lmy8h1ss0z1nk",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1ss0ymx2",
+    "port": 0
+   },
+   "to": {
+    "block": "bmy8h1ss0yn9m",
     "port": 0
    },
    "points": []
@@ -493,5 +517,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.369Z"
+ "savedAt": "2026-12-29T08:56:16.368Z"
 }

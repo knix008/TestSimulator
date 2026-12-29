@@ -54,6 +54,8 @@ export function lineUp(entities, w, h, slots = entities.length) {
 
 /** A turned rectangle: centre, half length, half width, direction. */
 const rect = (x, y, l, w, angle = 0, extra = null) => ({ x, y, hl: l / 2, hw: w / 2, c: Math.cos(angle), s: Math.sin(angle), ...extra });
+/** A strip of floor [[x0, y0], [x1, y1], width] that stays clear. */
+const strip = ([[x0, y0], [x1, y1], width]) => rect((x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0) + width, width, Math.atan2(y1 - y0, x1 - x0));
 function rectsOverlap(a, b, eps = 1e-3) {
   const dx = b.x - a.x; const dy = b.y - a.y;
   const reach = (q, nx, ny) => q.hl * Math.abs(q.c * nx + q.s * ny) + q.hw * Math.abs(-q.s * nx + q.c * ny);
@@ -92,6 +94,25 @@ export class Floor {
 }
 
 /**
+ * Parking places [[x, y]] for n vehicles of one size: rows beside the block, the nearest free floor first, and kept
+ * free from then on; the strip right beside the block keeps its name readable. Fewer than n when the floor around the block is full.
+ */
+export function parkingPlaces(floor, node, n, length, width, lanes = []) {
+  const l = length + 0.4; const w = width + 0.6; const strips = lanes.map(strip); const cells = [];
+  const cols = Math.max(12, n); const rows = 12;
+  for (let r = 0; r < rows; r++) for (let c = -cols; c <= cols; c++) for (const side of [1, -1]) { const x = c * l; const y = side * (node.h / 2 + 1 + w * (r + 0.5)); cells.push([Math.hypot(x, y) + (side < 0 ? 0.01 : 0), x, y]); }
+  cells.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [, x, y] of cells) {
+    if (out.length === n) break;
+    const at = node.local(x, y); const q = rect(...at, l, w, node.angle);
+    if (strips.some((o) => rectsOverlap(q, o)) || !floor.free(q)) continue;
+    floor.add(q); out.push(at);
+  }
+  return out;
+}
+
+/**
  * One waiting line. Its places are a grid of equal cells: first those inside the block (the head of the line at
  * the output end), then the free cells around them, the nearest first. A place never moves once it is given out,
  * so the line does not jump when it grows. `home` is the area in block coordinates, `avoid` lists rectangles
@@ -100,7 +121,7 @@ export class Floor {
 export class WaitingArea {
   constructor(floor, node, home, { avoid = [], lanes = [] } = {}) {
     this.floor = floor; this.node = node; this.home = home; this.avoid = avoid;
-    this.lanes = lanes.map(([[x0, y0], [x1, y1], width]) => rect((x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0) + width, width, Math.atan2(y1 - y0, x1 - x0)));
+    this.lanes = lanes.map(strip);
     this.l = 0; this.w = 0; this.used = 0; this.reset();
   }
   reset() {

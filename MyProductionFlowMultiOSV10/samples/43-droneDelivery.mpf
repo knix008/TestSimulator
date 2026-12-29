@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 70,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8i140uu",
+   "id": "bmy8h1ssb146ph",
    "type": "source",
    "name": "App orders",
    "x": -24,
@@ -63,11 +69,20 @@
     ],
     "shape": "carton",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8i141ym",
+   "id": "bmy8h1ssb147rd",
    "type": "queue",
    "name": "Order pool",
    "x": -18,
@@ -80,7 +95,7 @@
    }
   },
   {
-   "id": "bmwhr4a8i142d2",
+   "id": "bmy8h1ssb148s0",
    "type": "packStation",
    "name": "Pack",
    "x": -12,
@@ -110,11 +125,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8i143qi",
+   "id": "bmy8h1ssb1498z",
    "type": "queue",
    "name": "Launch pad",
    "x": -6,
@@ -127,7 +148,7 @@
    }
   },
   {
-   "id": "bmwhr4a8i144y3",
+   "id": "bmy8h1ssb14alw",
    "type": "droneFleet",
    "name": "Drones",
    "x": 4,
@@ -140,11 +161,19 @@
     "loadTime": 0.5,
     "unloadTime": 0.5,
     "returnHome": true,
-    "routing": "straight"
+    "routing": "straight",
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0,
+    "battery": false,
+    "batteryTime": 480,
+    "chargeTime": 60,
+    "chargeAt": 20,
+    "chargers": 1
    }
   },
   {
-   "id": "bmwhr4a8i145e5",
+   "id": "bmy8h1ssb14bu0",
    "type": "delay",
    "name": "Flight",
    "x": 12,
@@ -161,7 +190,7 @@
    }
   },
   {
-   "id": "bmwhr4a8i146ey",
+   "id": "bmy8h1ssb14c45",
    "type": "sink",
    "name": "Delivered",
    "x": 18,
@@ -172,79 +201,79 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8i147i",
+   "id": "lmy8h1ssb14dlt",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i140uu",
+    "block": "bmy8h1ssb146ph",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i141ym",
+    "block": "bmy8h1ssb147rd",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8i1483e",
+   "id": "lmy8h1ssb14e92",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i141ym",
+    "block": "bmy8h1ssb147rd",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i142d2",
+    "block": "bmy8h1ssb148s0",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8i149zw",
+   "id": "lmy8h1ssb14fh8",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i142d2",
+    "block": "bmy8h1ssb148s0",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i143qi",
+    "block": "bmy8h1ssb1498z",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8i14aa0",
+   "id": "lmy8h1ssb14gbc",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i143qi",
+    "block": "bmy8h1ssb1498z",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i144y3",
+    "block": "bmy8h1ssb14alw",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8i14bsq",
+   "id": "lmy8h1ssb14h7n",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i144y3",
+    "block": "bmy8h1ssb14alw",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i145e5",
+    "block": "bmy8h1ssb14bu0",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8i14cm5",
+   "id": "lmy8h1ssb14i2w",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8i145e5",
+    "block": "bmy8h1ssb14bu0",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8i146ey",
+    "block": "bmy8h1ssb14c45",
     "port": 0
    },
    "points": []
@@ -270,5 +299,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.378Z"
+ "savedAt": "2026-12-29T08:56:16.380Z"
 }

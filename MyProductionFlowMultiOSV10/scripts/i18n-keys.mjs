@@ -11,12 +11,12 @@ const imp = (p) => import(pathToFileURL(path.join(root, p)).href);
 
 export async function usedKeys() {
   const keys = new Set();
-  const files = ['src/app.js', 'src/popups-sim.js', 'src/ui/panels.js', 'src/ui/startpage.js', 'src/ui/charts.js', 'src/editor/canvas2d.js', 'src/popup.js', 'src/ui/tutorial.js'];
+  const files = ['src/app.js', 'src/popups-sim.js', 'src/ui/panels.js', 'src/ui/startpage.js', 'src/ui/charts.js', 'src/editor/canvas2d.js', 'src/popup.js', 'src/ui/tutorial.js', 'src/live/panel.js'];
   for (const f of files) {
     const text = fs.readFileSync(path.join(root, f), 'utf8');
     for (const m of text.matchAll(/\b(?:t|tt)\(\s*'([a-zA-Z0-9_.]+)'/g)) keys.add(m[1]);
     for (const m of text.matchAll(/label: '([a-zA-Z0-9_.]+\.[a-zA-Z0-9_.]+)'/g)) keys.add(m[1]);
-    for (const m of text.matchAll(/'(notice\.[a-zA-Z]+|link\.[a-zA-Z]+|op\.[a-zA-Z]+|progress\.[a-zA-Z]+)'/g)) keys.add(m[1]);
+    for (const m of text.matchAll(/'(notice\.[a-zA-Z]+|link\.[a-zA-Z]+|op\.[a-zA-Z]+|progress\.[a-zA-Z]+|import\.[a-zA-Z]+)'/g)) keys.add(m[1]);
   }
   const { BLOCK_TYPES, CATEGORIES, TIME_UNITS } = await imp('src/sim/blocks.js');
   const { DISTRIBUTIONS, DIST_KINDS } = await imp('src/sim/random.js');
@@ -53,7 +53,20 @@ export async function usedKeys() {
   for (const k of ['rate', 'timeout', 'contact', 'condition', 'neighbors', 'neighborsOutside']) { keys.add(`trKind.${k}`); keys.add(`trValue.${k}`); }
   for (const k of ['flow', 'influence']) keys.add(`linkKind.${k}`);
   for (const k of ['de', 'sd', 'abm']) keys.add(`paradigm.${k}`);
-  for (const k of ['throughput', 'completed', 'cycleMean', 'wipMean', 'cost', 'lost']) keys.add(`metric.${k}`);
+  for (const k of ['throughput', 'completed', 'cycleMean', 'wipMean', 'cost', 'lost', 'oee', 'lineBalance', 'actualTakt', 'onTimeRate', 'late', 'energy', 'energyPerItem', 'co2', 'profitYear', 'payback', 'invested', 'bottleneckUtil']) keys.add(`metric.${k}`);
+  for (const k of ['oee', 'takt', 'actualTakt', 'lineBalance', 'onTimeRate', 'late', 'energy', 'energyPerItem', 'co2', 'invested', 'profitYear', 'payback', 'never']) keys.add(`kpi.${k}`);
+  for (const k of ['time', 'type', 'qty', 'due', 'route', 'from', 'to', 'worker', 'block', 'factor']) keys.add(`col.${k}`);
+  for (const k of ['raiseAvailability', 'raisePerformance', 'raiseQuality']) keys.add(`fix.${k}`);
+  const labels = fs.readFileSync(path.join(root, 'src/ui/panels.js'), 'utf8');
+  for (const m of labels.matchAll(/\['(stat[A-Z][A-Za-z]+)'/g)) keys.add(`stat.${m[1]}`);
+  for (const k of ['diagnosis', 'live']) keys.add(`bottom.${k}`);
+  for (const k of ['importFrom', 'live']) keys.add(`submenu.${k}`);
+  for (const k of ['table', 'dxf']) keys.add(`import.files.${k}`);
+  for (const k of ['off', 'connecting', 'on', 'waiting']) keys.add(`live.status.${k}`);
+  for (const k of ['set', 'compare', 'show']) keys.add(`live.use.${k}`);
+  for (const k of ['address', 'field', 'factor', 'use', 'target', 'latest', 'model', 'difference']) keys.add(`live.col.${k}`);
+  for (const m of fs.readFileSync(path.join(root, 'src/live/hub.js'), 'utf8').matchAll(/'(live\.[a-zA-Z]+)'/g)) keys.add(m[1]);
+  for (const k of ['error.import', 'error.live', 'group.underlay']) keys.add(k);
   for (const k of ['variation', 'montecarlo', 'optimize']) { keys.add(`exp.kind.${k}`); keys.add(`exp.kind.${k}.desc`); }
   for (const k of ['main', 'entity', 'resources', 'quality', 'failures', 'cost', 'statechart', 'placement', 'run', 'continuous', 'layout']) keys.add(`group.${k}`);
   for (const k of ['select', 'connect', 'pan']) { keys.add(`tool.${k}`); keys.add(`hint.${k}`); }

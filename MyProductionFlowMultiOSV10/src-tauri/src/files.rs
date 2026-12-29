@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn diagram_files_keeps_existing_projects_only() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = dir.path().join("plan.MSK");
+        let plan = dir.path().join("plan.MPF");
         let text = dir.path().join("notes.txt");
         fs::write(&plan, "{}").unwrap();
         fs::write(&text, "x").unwrap();

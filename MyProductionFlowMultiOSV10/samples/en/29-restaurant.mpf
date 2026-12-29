@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a7zqjmt",
+   "id": "bmy8h1sroqpbm",
    "type": "resourcePool",
    "name": "Tables",
    "x": 0,
@@ -43,11 +49,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a7zqko9",
+   "id": "bmy8h1sroqqxv",
    "type": "resourcePool",
    "name": "Waiters",
    "x": 6,
@@ -70,11 +78,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a7zql1m",
+   "id": "bmy8h1sroqrb1",
    "type": "pedSource",
    "name": "Guests",
    "x": -18,
@@ -127,11 +137,20 @@
     ],
     "shape": "person",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a7zqmp0",
+   "id": "bmy8h1sroqshm",
    "type": "waitingArea",
    "name": "Entrance",
    "x": -12,
@@ -144,7 +163,7 @@
    }
   },
   {
-   "id": "bmwhr4a7zqnw0",
+   "id": "bmy8h1sroqt2z",
    "type": "seize",
    "name": "Get table",
    "x": -7,
@@ -156,7 +175,7 @@
    }
   },
   {
-   "id": "bmwhr4a7zqoqw",
+   "id": "bmy8h1sroqu6f",
    "type": "process",
    "name": "Order",
    "x": -2,
@@ -186,11 +205,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7zqpjy",
+   "id": "bmy8h1sroqvgb",
    "type": "delay",
    "name": "Eat",
    "x": 4,
@@ -207,7 +232,7 @@
    }
   },
   {
-   "id": "bmwhr4a7zqqeq",
+   "id": "bmy8h1sroqwxp",
    "type": "pedService",
    "name": "Pay",
    "x": 10,
@@ -237,11 +262,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7zqrmq",
+   "id": "bmy8h1sroqxw4",
    "type": "release",
    "name": "Free table",
    "x": 15,
@@ -252,7 +283,7 @@
    }
   },
   {
-   "id": "bmwhr4a7zqsx5",
+   "id": "bmy8h1sroqycz",
    "type": "pedSink",
    "name": "Leave",
    "x": 20,
@@ -261,7 +292,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a7zqtd4",
+   "id": "bmy8h1sroqz76",
    "type": "pedSink",
    "name": "Walked away",
    "x": -12,
@@ -272,105 +303,105 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a7zquer",
+   "id": "lmy8h1sror02v",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zql1m",
+    "block": "bmy8h1sroqrb1",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqmp0",
+    "block": "bmy8h1sroqshm",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zqvv4",
+   "id": "lmy8h1sror1fk",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqmp0",
+    "block": "bmy8h1sroqshm",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqnw0",
+    "block": "bmy8h1sroqt2z",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zqwfh",
+   "id": "lmy8h1sror2b9",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqnw0",
+    "block": "bmy8h1sroqt2z",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqoqw",
+    "block": "bmy8h1sroqu6f",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zqxc5",
+   "id": "lmy8h1sror35j",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqoqw",
+    "block": "bmy8h1sroqu6f",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqpjy",
+    "block": "bmy8h1sroqvgb",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zqyys",
+   "id": "lmy8h1sror49g",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqpjy",
+    "block": "bmy8h1sroqvgb",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqqeq",
+    "block": "bmy8h1sroqwxp",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zqzi1",
+   "id": "lmy8h1sror5tb",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqqeq",
+    "block": "bmy8h1sroqwxp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqrmq",
+    "block": "bmy8h1sroqxw4",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zr0e9",
+   "id": "lmy8h1sror6hs",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqrmq",
+    "block": "bmy8h1sroqxw4",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7zqsx5",
+    "block": "bmy8h1sroqycz",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7zr1ho",
+   "id": "lmy8h1sror7bj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7zqmp0",
+    "block": "bmy8h1sroqshm",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a7zqtd4",
+    "block": "bmy8h1sroqz76",
     "port": 0
    },
    "points": []
@@ -388,5 +419,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.359Z"
+ "savedAt": "2026-12-29T08:56:16.356Z"
 }

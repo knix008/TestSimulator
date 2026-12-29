@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8d11iwk",
+   "id": "bmy8h1ss611oeo",
    "type": "cellGrid",
    "name": "Forest",
    "x": 0,
@@ -78,7 +84,7 @@
    "h": 25
   },
   {
-   "id": "bmwhr4a8d11jqk",
+   "id": "bmy8h1ss611pue",
    "type": "display",
    "name": "Burning",
    "x": 0,
@@ -108,5 +114,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.373Z"
+ "savedAt": "2026-12-29T08:56:16.374Z"
 }

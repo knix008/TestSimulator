@@ -288,6 +288,12 @@ export class DynamicLayer {
       if (kind === 'drone') drones.push(v);
       const tint = kind === 'drone' ? this.color(v.loaded ? '#22c55e' : '#ef4444') : this.color(v.loaded ? '#22c55e' : '#e5e7eb');
       this.set(`v:${kind}`, () => vehicleShape(kind)).add(v.x, y, v.y, -(v.heading || 0), tint);
+      // The battery above the vehicle: a dark tray, filled as far as it is charged.
+      if (v.charge != null) {
+        const top = y + (kind === 'forklift' ? 2.5 : 1.9); const full = Math.max(1, Math.min(10, Math.round(v.charge * 10)));
+        this.set('b:tray', () => ({ tinted: merge([bx(1.08, 0.04, 0.3, 0, 0, 0)]), plain: null })).add(v.x, top - 0.03, v.y, 0, this.color('#1f2937'));
+        this.set(`b:${full}`, () => ({ tinted: merge([bx(full / 10, 0.14, 0.22, full / 20 - 0.5, 0, 0)]), plain: null })).add(v.x, top, v.y, 0, this.color(v.state === 'charging' ? '#22c55e' : v.charge < 0.25 ? '#ef4444' : v.charge < 0.5 ? '#f59e0b' : '#38bdf8'));
+      }
     }
 
     for (const ev of sim.entityViews()) {

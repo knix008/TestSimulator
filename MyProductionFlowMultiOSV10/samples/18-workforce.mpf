@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a7hfi9q",
+   "id": "bmy8h1sr1foz",
    "type": "stock",
    "name": "Trainees",
    "x": -6,
@@ -34,7 +40,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfjuh",
+   "id": "bmy8h1sr1fpkj",
    "type": "stock",
    "name": "Experienced",
    "x": 8,
@@ -48,7 +54,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfkzm",
+   "id": "bmy8h1sr1fqn9",
    "type": "flow",
    "name": "Hiring",
    "x": -16,
@@ -62,7 +68,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfl9f",
+   "id": "bmy8h1sr1fr2n",
    "type": "flow",
    "name": "Training",
    "x": 1,
@@ -76,7 +82,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfmn7",
+   "id": "bmy8h1sr1fslz",
    "type": "flow",
    "name": "Attrition",
    "x": 16,
@@ -90,7 +96,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfn8l",
+   "id": "bmy8h1sr1ftnm",
    "type": "variable",
    "name": "Target",
    "x": -12,
@@ -102,7 +108,7 @@
    }
   },
   {
-   "id": "bmwhr4a7hfoso",
+   "id": "bmy8h1sr1fucy",
    "type": "variable",
    "name": "Capacity",
    "x": 8,
@@ -116,92 +122,92 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a7hfpbt",
+   "id": "lmy8h1sr1fvgj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7hfkzm",
+    "block": "bmy8h1sr1fqn9",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7hfi9q",
+    "block": "bmy8h1sr1foz",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfqsl",
+   "id": "lmy8h1sr1fwar",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7hfi9q",
+    "block": "bmy8h1sr1foz",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7hfl9f",
+    "block": "bmy8h1sr1fr2n",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfr2m",
+   "id": "lmy8h1sr1fxde",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7hfl9f",
+    "block": "bmy8h1sr1fr2n",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7hfjuh",
+    "block": "bmy8h1sr1fpkj",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfsi2",
+   "id": "lmy8h1sr1fymi",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7hfjuh",
+    "block": "bmy8h1sr1fpkj",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7hfmn7",
+    "block": "bmy8h1sr1fslz",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfts8",
+   "id": "lmy8h1sr1fz78",
    "kind": "influence",
    "from": {
-    "block": "bmwhr4a7hfn8l",
+    "block": "bmy8h1sr1ftnm",
     "port": -1
    },
    "to": {
-    "block": "bmwhr4a7hfkzm",
+    "block": "bmy8h1sr1fqn9",
     "port": -1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfup6",
+   "id": "lmy8h1sr1g0kx",
    "kind": "influence",
    "from": {
-    "block": "bmwhr4a7hfjuh",
+    "block": "bmy8h1sr1fpkj",
     "port": -1
    },
    "to": {
-    "block": "bmwhr4a7hfoso",
+    "block": "bmy8h1sr1fucy",
     "port": -1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7hfvub",
+   "id": "lmy8h1sr1g1n2",
    "kind": "influence",
    "from": {
-    "block": "bmwhr4a7hfi9q",
+    "block": "bmy8h1sr1foz",
     "port": -1
    },
    "to": {
-    "block": "bmwhr4a7hfoso",
+    "block": "bmy8h1sr1fucy",
     "port": -1
    },
    "points": []
@@ -228,5 +234,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.341Z"
+ "savedAt": "2026-12-29T08:56:16.334Z"
 }

@@ -52,6 +52,25 @@ export async function listen(event, handler) {
 
 export const emitTo = (target, event, payload) => (isDesktop() ? tauriEmitTo(target, event, payload) : Promise.resolve());
 
+// ───────────────────────── a TCP connection (desktop: the live link)
+
+const tcpPipes = new Map(); let tcpEvents = null;
+/** Opens host:port as a byte pipe { send(bytes), close(), onData, onClose }; with `tls` an unknown certificate gives the error 'cert:<base64>' unless it is `pin`. */
+export async function tcpPipe(host, port, { tls = false, pin = null } = {}) {
+  tcpEvents ??= listen('net-data', ({ id, data, closed }) => { const pipe = tcpPipes.get(id); if (!pipe) return; if (closed) { tcpPipes.delete(id); pipe.onClose?.(null); } else pipe.onData?.(Uint8Array.from(atob(data), (c) => c.charCodeAt(0))); });
+  await tcpEvents;
+  const id = await invoke('net_open', { host, port, tls, pin });
+  let line = invoke('net_start', { id });
+  const pipe = {
+    onData: null, onClose: null,
+    // One after the other: calls to the backend may overtake each other.
+    send(bytes) { let s = ''; for (const b of bytes) s += String.fromCharCode(b); line = line.then(() => invoke('net_write', { id, data: btoa(s) })).catch(() => pipe.close()); },
+    close() { const open = tcpPipes.delete(id); line.catch(() => {}).then(() => invoke('net_close', { id })).catch(() => {}); if (open) pipe.onClose?.(null); },
+  };
+  tcpPipes.set(id, pipe);
+  return pipe;
+}
+
 // ───────────────────────── files (desktop)
 
 export const readTextFile = (path, op) => invoke('read_text_file', { path, op });
@@ -80,6 +99,7 @@ export const SAVE_TYPES = {
   pdf: { name: 'PDF (*.pdf)', extensions: ['pdf'] },
   html: { name: 'HTML (*.html)', extensions: ['html', 'htm'] },
   md: { name: 'Markdown (*.md)', extensions: ['md'] },
+  der: { name: 'Certificate (*.der)', extensions: ['der'] },
   docx: { name: 'Word (*.docx)', extensions: ['docx'] },
 };
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico'];

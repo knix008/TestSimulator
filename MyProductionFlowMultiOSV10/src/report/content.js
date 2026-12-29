@@ -54,6 +54,7 @@ export function buildReport(ctx) {
     [t('metric.lost'), fmt(k.lost, 0)],
     [t('metric.cost'), fmt(k.cost, 2)],
     ...(k.bottleneck ? [[t('kpi.bottleneck'), `${k.bottleneck.name} (${pct(k.bottleneck.utilization)})`]] : []),
+    ...factoryItems(k, u, t, fmt),
   ] });
 
   // ── diagnosis: problems, evidence, cause, fixes
@@ -79,6 +80,23 @@ export function buildReport(ctx) {
     add('tables', { t: 'h3', text: t('report.processes') });
     add('tables', { t: 'table', head: [t('report.name'), t('stat.in'), t('stat.out'), t('stat.util'), t('stat.blocked'), t('stat.down'), `${t('stat.time')} (${u})`], align: ['l', 'r', 'r', 'r', 'r', 'r', 'r'],
       rows: procs.map(([n, b]) => [n, fmt(b.in, 0), fmt(b.out, 0), pct(b.utilization), pct(b.blockedShare), pct(b.downShare), fmt(b.processMean, 2)]) });
+  }
+  const oee = of(['process', 'robot', 'dock', 'combine']).filter(([, b]) => b.oee != null && b.in > 0);
+  if (oee.length) {
+    const takt = k.takt > 0;
+    add('tables', { t: 'h3', text: t('stats.oee') });
+    add('tables', { t: 'table', head: [t('report.name'), 'OEE', t('stat.statAvailability'), t('stat.statPerformance'), t('stat.statQuality'), `${t('stat.statStationCycle')} (${u})`, ...(takt ? [t('stat.statTaktLoad')] : [])], align: ['l', 'r', 'r', 'r', 'r', 'r', 'r'].slice(0, takt ? 7 : 6),
+      rows: oee.map(([n, b]) => [n, pct(b.oee), pct(b.availability), pct(b.performance), pct(b.quality), fmt(b.stationCycle, 2), ...(takt ? [pct(b.taktLoad)] : [])]) });
+  }
+  const energy = entries.filter(([, b]) => b.energy > 0 || b.invested > 0);
+  if (energy.length) {
+    add('tables', { t: 'h3', text: t('stats.energy') });
+    add('tables', { t: 'table', head: [t('report.name'), `${t('stat.statEnergy')} (kWh)`, t('stat.statInvested')], align: ['l', 'r', 'r'], rows: energy.map(([n, b]) => [n, fmt(b.energy, 2), fmt(b.invested ?? 0, 0)]) });
+  }
+  const fleets = of(['transporter']).filter(([, b]) => b.trafficShare != null || b.chargingShare != null);
+  if (fleets.length) {
+    add('tables', { t: 'h3', text: t('stats.vehicles') });
+    add('tables', { t: 'table', head: [t('report.name'), t('stat.statFleet'), t('stat.util'), t('stat.statTraffic'), t('stat.statCharging'), `${t('stat.statDistance')} (m)`], align: ['l', 'r', 'r', 'r', 'r', 'r'], rows: fleets.map(([n, b]) => [n, fmt(b.fleet, 0), pct(b.utilization), pct(b.trafficShare), pct(b.chargingShare), fmt(b.distance, 0)]) });
   }
   if (queues.length) {
     add('tables', { t: 'h3', text: t('report.queues') });
@@ -118,6 +136,20 @@ export function buildReport(ctx) {
     else if (ex.best) add('experiment', { t: 'p', text: t('exp.best', { param: ex.parameter, x: fmt(ex.best.x, 4), obj: ex.objective, v: fmt(ex.best.value, 4) }) });
   }
   return { title: m.name || ctx.docName, subtitle: t('report.generated', { date: ctx.date }), blocks };
+}
+
+/** KPIs of the smart factory features this run uses. */
+function factoryItems(k, u, t, fmt) {
+  const out = [];
+  if (k.oee != null) out.push([t('kpi.oee'), pct(k.oee)]);
+  if (k.takt > 0) out.push([t('kpi.takt'), `${fmt(k.takt, 2)} ${u}`], [t('kpi.actualTakt'), `${fmt(k.actualTakt, 2)} ${u}`]);
+  if (k.lineBalance != null) out.push([t('kpi.lineBalance'), pct(k.lineBalance)]);
+  if (k.onTimeRate != null) out.push([t('kpi.onTimeRate'), pct(k.onTimeRate)], [t('kpi.late'), fmt(k.late, 0)]);
+  if (k.energy > 0) out.push([t('kpi.energy'), `${fmt(k.energy, 1)} kWh`], [t('kpi.energyPerItem'), `${fmt(k.energyPerItem, 3)} kWh`], [t('kpi.co2'), `${fmt(k.co2, 1)} kg`]);
+  if (k.invested > 0) out.push([t('kpi.invested'), fmt(k.invested, 0)]);
+  if (k.profitYear != null) out.push([t('kpi.profitYear'), fmt(k.profitYear, 0)]);
+  if (k.payback != null) out.push([t('kpi.payback'), Number.isFinite(k.payback) ? `${fmt(k.payback, 2)} ${t('unit.year')}` : t('kpi.never')]);
+  return out;
 }
 
 /** The model with only the chosen sections. */

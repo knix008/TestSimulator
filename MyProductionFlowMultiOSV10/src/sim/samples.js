@@ -301,20 +301,20 @@ export const SAMPLE_PROJECTS = [
     a.chain('Assembly', 'Paint booth', 'Line conveyor', 'Final check', 'Yard');
     a.chart('Buffers', ['Body buffer.length', 'Wheel buffer.length']);
   })),
-  S('jobshop', 'manufacturing', 'fPool', ['작업자 공유 잡숍', '작업자 3명이 3개 기계를 맡음, 유형별 경로'], ['Job shop with operators', '3 operators run 3 machines; routes by type'], () => build('Job shop', { timeUnit: 'min', duration: 960 }, (a) => {
-    a.add('resourcePool', 'Operators', 0, 9, { capacity: 3, kind: 'worker', cost: 0.5 });
-    a.add('source', 'Orders', -18, 0, { interarrival: expo(3), types: [{ name: 'A', color: '#2563eb', weight: 5 }, { name: 'B', color: '#16a34a', weight: 3 }, { name: 'C', color: '#f59e0b', weight: 2 }] });
-    a.add('queue', 'Order queue', -12, 0, { discipline: 'fifo' });
-    a.add('select', 'Router', -6, 0, { outputs: 3, mode: 'type', typeMap: 'A:1, B:2, C:3' });
-    a.add('queue', 'Q lathe', 0, -6); a.add('queue', 'Q mill', 0, 0); a.add('queue', 'Q drill', 0, 6);
-    a.add('process', 'Lathe', 7, -6, { look: 'machine', time: tri(4, 5, 8), pool: 'Operators' });
-    a.add('process', 'Mill', 7, 0, { look: 'cnc', time: tri(5, 6, 9), pool: 'Operators' });
-    a.add('process', 'Drill', 7, 6, { look: 'press', time: tri(3, 4, 6), pool: 'Operators' });
-    a.add('sink', 'Done', 15, 0);
+  S('jobshop', 'manufacturing', 'fPool', ['작업자 공유 잡숍', '제품별 공정 순서·생산 계획·납기, 작업자 3명이 기계 사이를 이동'], ['Job shop with operators', 'Routes per product, a production plan with due dates, 3 operators walking between machines'], () => build('Job shop', { timeUnit: 'min', duration: 960, demand: 160, marginPerItem: 22, energyPrice: 0.15 }, (a) => {
+    a.add('resourcePool', 'Operators', 0, 11, { capacity: 3, kind: 'worker', cost: 0.5, walkSpeed: 60, skills: [{ worker: 3, block: 'Mill', factor: 0.8 }] });
+    a.add('source', 'Orders', -18, 0, { arrivalMode: 'plan', plan: [0, 180, 360, 540].flatMap((t) => [{ time: t, type: 'A', qty: 19, due: t + 200 }, { time: t, type: 'B', qty: 13, due: t + 170 }, { time: t + 60, type: 'C', qty: 10, due: t + 330 }]), routes: [{ type: 'A', route: 'Lathe > Mill' }, { type: 'B', route: 'Mill > Drill' }, { type: 'C', route: 'Lathe > Drill > Lathe' }], types: [{ name: 'A', color: '#2563eb', weight: 5 }, { name: 'B', color: '#16a34a', weight: 3 }, { name: 'C', color: '#f59e0b', weight: 2 }] });
+    a.add('queue', 'Order queue', -12, 0, { discipline: 'due' });
+    a.add('select', 'Router', -6, 0, { outputs: 4, mode: 'route' });
+    a.add('queue', 'Q lathe', 0, -6, { discipline: 'sameType' }); a.add('queue', 'Q mill', 0, 0, { discipline: 'due' }); a.add('queue', 'Q drill', 0, 6);
+    a.add('process', 'Lathe', 7, -6, { look: 'machine', time: tri(3, 4, 6), pool: 'Operators', typeTimes: [{ type: 'C', time: 2.5 }], setupMatrix: [{ from: '*', to: 'A', time: 4 }, { from: '*', to: 'C', time: 9 }], power: 11, idlePower: 2, invest: 65000 });
+    a.add('process', 'Mill', 7, 0, { look: 'cnc', time: tri(4, 5, 7), pool: 'Operators', power: 15, idlePower: 3, invest: 120000 });
+    a.add('process', 'Drill', 7, 6, { look: 'press', time: tri(3, 4, 6), pool: 'Operators', power: 5, idlePower: 1, invest: 30000 });
+    a.add('sink', 'Done', 0, -11);
     a.chain('Orders', 'Order queue', 'Router');
-    a.link('Router', 'Q lathe', 0); a.link('Router', 'Q mill', 1); a.link('Router', 'Q drill', 2);
+    a.link('Router', 'Done', 0); a.link('Router', 'Q lathe', 1); a.link('Router', 'Q mill', 2); a.link('Router', 'Q drill', 3);
     a.link('Q lathe', 'Lathe'); a.link('Q mill', 'Mill'); a.link('Q drill', 'Drill');
-    a.link('Lathe', 'Done'); a.link('Mill', 'Done'); a.link('Drill', 'Done');
+    a.link('Lathe', 'Order queue', 0, 0, [[11, -6], [11, -14], [-15, -14], [-15, 0]]); a.link('Mill', 'Order queue', 0, 0, [[11, 0], [11, -14], [-15, -14], [-15, 0]]); a.link('Drill', 'Order queue', 0, 0, [[11, 6], [11, -14], [-15, -14], [-15, 0]]);
     a.chart('Queues', ['Q lathe.length', 'Q mill.length', 'Q drill.length']);
     a.chart('Operators', ['Operators.utilization']);
   })),
@@ -380,13 +380,15 @@ export const SAMPLE_PROJECTS = [
     a.link('Lane N', 'Door N'); a.link('Lane S', 'Door S'); a.link('Lane W', 'Door W');
     a.link('Door N', 'Trucks'); a.link('Door S', 'Trucks'); a.link('Door W', 'Trucks');
   })),
-  S('agv', 'logistics', 'fAgv', ['AGV 공장 물류', 'AGV 4대가 공정 사이를 운반'], ['AGV factory', '4 AGVs carry parts between cells'], () => build('AGV factory', { timeUnit: 'min', duration: 720, floorWidth: 60 }, (a) => {
+  S('agv', 'logistics', 'fAgv', ['AGV 공장 물류', 'AGV 6대가 통로를 따라 양보·충전하며 공정 사이를 운반'], ['AGV factory', '6 AGVs drive on aisles, give way and charge while they carry parts between cells'], () => build('AGV factory', { timeUnit: 'min', duration: 720, floorWidth: 60, demand: 220, marginPerItem: 6, energyPrice: 0.15 }, (a) => {
     a.add('source', 'Stores', -22, -8, { interarrival: expo(3) });
-    a.add('transporter', 'AGV fleet', -16, -8, { vehicle: 'agv', fleet: 4, speed: 50, routing: 'manhattan' });
+    a.add('transporter', 'AGV fleet', -16, -8, { vehicle: 'agv', fleet: 4, speed: 50, routing: 'network', battery: true, batteryTime: 90, chargeTime: 25, chargers: 2, power: 0.9, idlePower: 0.05, invest: 28000 });
+    a.add('aisle', 'Main aisle', -20, -3.5, { direction: 'oneway' }, { points: [[0, 0], [0, 5.5], [38, 5.5], [38, 0], [0, 0]] });
+    a.add('aisle', 'Cross aisle', -3, -3.5, {}, { points: [[0, 0], [0, 5.5]] });
     a.add('queue', 'Cell 1 in', -2, 6, { capacity: 6 });
-    a.add('process', 'Cell 1', 4, 6, { look: 'robot', time: tri(2, 2.6, 3.5) });
-    a.add('transporter', 'AGV loop', 10, 6, { vehicle: 'agv', fleet: 2, speed: 50 });
-    a.add('process', 'Cell 2', 20, -8, { look: 'cnc', time: tri(2, 2.5, 3) });
+    a.add('process', 'Cell 1', 4, 6, { look: 'robot', time: tri(2, 2.6, 3.5), power: 6, idlePower: 0.8, invest: 90000 });
+    a.add('transporter', 'AGV loop', 10, 6, { vehicle: 'agv', fleet: 2, speed: 50, routing: 'network', battery: true, batteryTime: 90, chargeTime: 25, power: 0.9, idlePower: 0.05, invest: 28000 });
+    a.add('process', 'Cell 2', 20, -8, { look: 'cnc', time: tri(2, 2.5, 3), power: 12, idlePower: 2, invest: 140000 });
     a.add('sink', 'Dispatch', 26, -8);
     a.chain('Stores', 'AGV fleet', 'Cell 1 in', 'Cell 1', 'AGV loop', 'Cell 2', 'Dispatch');
     a.chart('AGVs', ['AGV fleet.utilization', 'AGV loop.utilization']);
@@ -918,10 +920,10 @@ export const SAMPLE_PROJECTS = [
   })),
 ];
 
-export function buildSample(id) {
+export function buildSample(id, lang = 'en') {
   const s = SAMPLE_PROJECTS.find((x) => x.id === id);
   if (!s) return null;
   const m = s.make();
-  m.description = s.en[1];
+  [m.name, m.description] = s[lang];
   return m;
 }

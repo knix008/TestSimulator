@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a6uygk",
+   "id": "bmy8h1sq1y6m",
    "type": "source",
    "name": "Bodies",
    "x": -20,
@@ -58,11 +64,20 @@
     ],
     "shape": "carton",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a6uzy2",
+   "id": "bmy8h1sq1z77",
    "type": "source",
    "name": "Wheels",
    "x": -20,
@@ -100,11 +115,20 @@
     ],
     "shape": "part",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a6u10x6",
+   "id": "bmy8h1sq210vp",
    "type": "queue",
    "name": "Body buffer",
    "x": -13,
@@ -117,7 +141,7 @@
    }
   },
   {
-   "id": "bmwhr4a6u111x",
+   "id": "bmy8h1sq211so",
    "type": "queue",
    "name": "Wheel buffer",
    "x": -13,
@@ -130,7 +154,7 @@
    }
   },
   {
-   "id": "bmwhr4a6u12xz",
+   "id": "bmy8h1sq212x7",
    "type": "combine",
    "name": "Assembly",
    "x": -5,
@@ -146,11 +170,14 @@
      "max": 4
     },
     "outType": "Car",
-    "outColor": "#dc2626"
+    "outColor": "#dc2626",
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6u13ys",
+   "id": "bmy8h1sq2136w",
    "type": "process",
    "name": "Paint booth",
    "x": 2,
@@ -180,11 +207,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6u14q6",
+   "id": "bmy8h1sq214t2",
    "type": "conveyor",
    "name": "Line conveyor",
    "x": 4,
@@ -194,7 +227,10 @@
     "speed": 6,
     "spacing": 1,
     "width": 0.8,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -212,7 +248,7 @@
    ]
   },
   {
-   "id": "bmwhr4a6u1558",
+   "id": "bmy8h1sq215n4",
    "type": "process",
    "name": "Final check",
    "x": 14,
@@ -242,11 +278,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a6u16fq",
+   "id": "bmy8h1sq2162c",
    "type": "sink",
    "name": "Yard",
    "x": 20,
@@ -257,105 +299,105 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a6u17cr",
+   "id": "lmy8h1sq217as",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6uygk",
+    "block": "bmy8h1sq1y6m",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u10x6",
+    "block": "bmy8h1sq210vp",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1873",
+   "id": "lmy8h1sq218lm",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6uzy2",
+    "block": "bmy8h1sq1z77",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u111x",
+    "block": "bmy8h1sq211so",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u19vd",
+   "id": "lmy8h1sq219go",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u10x6",
+    "block": "bmy8h1sq210vp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u12xz",
+    "block": "bmy8h1sq212x7",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1af5",
+   "id": "lmy8h1sq21agt",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u111x",
+    "block": "bmy8h1sq211so",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u12xz",
+    "block": "bmy8h1sq212x7",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1b19",
+   "id": "lmy8h1sq21bqv",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u12xz",
+    "block": "bmy8h1sq212x7",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u13ys",
+    "block": "bmy8h1sq2136w",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1cvn",
+   "id": "lmy8h1sq21czx",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u13ys",
+    "block": "bmy8h1sq2136w",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u14q6",
+    "block": "bmy8h1sq214t2",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1dlm",
+   "id": "lmy8h1sq21d5u",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u14q6",
+    "block": "bmy8h1sq214t2",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u1558",
+    "block": "bmy8h1sq215n4",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6u1egc",
+   "id": "lmy8h1sq21ezw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6u1558",
+    "block": "bmy8h1sq215n4",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6u16fq",
+    "block": "bmy8h1sq2162c",
     "port": 0
    },
    "points": []
@@ -373,5 +415,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.318Z"
+ "savedAt": "2026-12-29T08:56:16.299Z"
 }

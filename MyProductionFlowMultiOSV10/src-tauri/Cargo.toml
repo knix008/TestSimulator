@@ -16,8 +16,12 @@ tauri-build = { version = "2", features = [] }
 base64 = "0.22"
 arboard = { version = "3.6", default-features = false }
 fontdb = "0.23"
+# TLS of the live link: the certificates of the operating system count.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 
@@ -27,6 +31,7 @@ webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security"] }
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 tempfile = "3"
 
 

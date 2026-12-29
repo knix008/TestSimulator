@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 120,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8r1asol",
+   "id": "bmy8h1ssm1ayqy",
    "type": "carSource",
    "name": "Traffic",
    "x": -50,
@@ -73,11 +79,20 @@
     ],
     "shape": "car",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8r1atsv",
+   "id": "bmy8h1ssm1azkx",
    "type": "road",
    "name": "Entry road",
    "x": -48,
@@ -100,7 +115,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8r1au84",
+   "id": "bmy8h1ssm1b0zk",
    "type": "select",
    "name": "Pick pump",
    "x": -15,
@@ -115,7 +130,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1av3g",
+   "id": "bmy8h1ssm1b12r",
    "type": "queue",
    "name": "Bay 1",
    "x": -8,
@@ -128,7 +143,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1aw96",
+   "id": "bmy8h1ssm1b23g",
    "type": "fuelStation",
    "name": "Pump 1",
    "x": -1,
@@ -158,11 +173,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8r1ax5x",
+   "id": "bmy8h1ssm1b3iv",
    "type": "queue",
    "name": "Bay 2",
    "x": -8,
@@ -175,7 +196,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1ayeb",
+   "id": "bmy8h1ssm1b4jg",
    "type": "fuelStation",
    "name": "Pump 2",
    "x": -1,
@@ -205,11 +226,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8r1azix",
+   "id": "bmy8h1ssm1b58u",
    "type": "queue",
    "name": "Bay 3",
    "x": -8,
@@ -222,7 +249,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1b0xg",
+   "id": "bmy8h1ssm1b6sc",
    "type": "fuelStation",
    "name": "Pump 3",
    "x": -1,
@@ -252,11 +279,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8r1b1vr",
+   "id": "bmy8h1ssn1b7e5",
    "type": "queue",
    "name": "Bay 4",
    "x": -8,
@@ -269,7 +302,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1b2l2",
+   "id": "bmy8h1ssn1b8y8",
    "type": "fuelStation",
    "name": "Pump 4",
    "x": -1,
@@ -299,11 +332,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8r1b3g0",
+   "id": "bmy8h1ssn1b9vu",
    "type": "junction",
    "name": "Exit",
    "x": 6,
@@ -314,7 +353,7 @@
    }
   },
   {
-   "id": "bmwhr4a8r1b4sz",
+   "id": "bmy8h1ssn1ba9j",
    "type": "road",
    "name": "Exit road",
    "x": 8,
@@ -337,7 +376,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8r1b5p",
+   "id": "bmy8h1ssn1bbxg",
    "type": "carSink",
    "name": "Away",
    "x": 48,
@@ -348,209 +387,209 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8r1b6m1",
+   "id": "lmy8h1ssn1bc3w",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1asol",
+    "block": "bmy8h1ssm1ayqy",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1atsv",
+    "block": "bmy8h1ssm1azkx",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1b7je",
+   "id": "lmy8h1ssn1bdu2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1atsv",
+    "block": "bmy8h1ssm1azkx",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1au84",
+    "block": "bmy8h1ssm1b0zk",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1b8y2",
+   "id": "lmy8h1ssn1be3j",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1au84",
+    "block": "bmy8h1ssm1b0zk",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1av3g",
+    "block": "bmy8h1ssm1b12r",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1b99d",
+   "id": "lmy8h1ssn1bfgh",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1av3g",
+    "block": "bmy8h1ssm1b12r",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1aw96",
+    "block": "bmy8h1ssm1b23g",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bam3",
+   "id": "lmy8h1ssn1bgj1",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1aw96",
+    "block": "bmy8h1ssm1b23g",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b3g0",
+    "block": "bmy8h1ssn1b9vu",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bbg4",
+   "id": "lmy8h1ssn1bha0",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1au84",
+    "block": "bmy8h1ssm1b0zk",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a8r1ax5x",
+    "block": "bmy8h1ssm1b3iv",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bcw6",
+   "id": "lmy8h1ssn1bil2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1ax5x",
+    "block": "bmy8h1ssm1b3iv",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1ayeb",
+    "block": "bmy8h1ssm1b4jg",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bdm",
+   "id": "lmy8h1ssn1bjq6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1ayeb",
+    "block": "bmy8h1ssm1b4jg",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b3g0",
+    "block": "bmy8h1ssn1b9vu",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1beai",
+   "id": "lmy8h1ssn1bkmu",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1au84",
+    "block": "bmy8h1ssm1b0zk",
     "port": 2
    },
    "to": {
-    "block": "bmwhr4a8r1azix",
+    "block": "bmy8h1ssm1b58u",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bfjg",
+   "id": "lmy8h1ssn1bllu",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1azix",
+    "block": "bmy8h1ssm1b58u",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b0xg",
+    "block": "bmy8h1ssm1b6sc",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bgdz",
+   "id": "lmy8h1ssn1bm16",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1b0xg",
+    "block": "bmy8h1ssm1b6sc",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b3g0",
+    "block": "bmy8h1ssn1b9vu",
     "port": 2
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bhpn",
+   "id": "lmy8h1ssn1bnt8",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1au84",
+    "block": "bmy8h1ssm1b0zk",
     "port": 3
    },
    "to": {
-    "block": "bmwhr4a8r1b1vr",
+    "block": "bmy8h1ssn1b7e5",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bix5",
+   "id": "lmy8h1ssn1bom0",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1b1vr",
+    "block": "bmy8h1ssn1b7e5",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b2l2",
+    "block": "bmy8h1ssn1b8y8",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bja6",
+   "id": "lmy8h1ssn1bp1a",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1b2l2",
+    "block": "bmy8h1ssn1b8y8",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b3g0",
+    "block": "bmy8h1ssn1b9vu",
     "port": 3
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bkfj",
+   "id": "lmy8h1ssn1bq1k",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1b3g0",
+    "block": "bmy8h1ssn1b9vu",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b4sz",
+    "block": "bmy8h1ssn1ba9j",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8r1bl4l",
+   "id": "lmy8h1ssn1brmk",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8r1b4sz",
+    "block": "bmy8h1ssn1ba9j",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8r1b5p",
+    "block": "bmy8h1ssn1bbxg",
     "port": 0
    },
    "points": []
@@ -570,5 +609,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.387Z"
+ "savedAt": "2026-12-29T08:56:16.391Z"
 }

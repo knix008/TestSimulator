@@ -70,3 +70,32 @@ test('a waiting line only changes what is drawn: the results stay the same', () 
   const m = buildSample('hospital'); const run = (watch) => { const sim = new Simulation(m, { seed: 5 }); for (let k = 1; k <= 20; k++) { sim.runUntil((m.settings.duration * k) / 20); if (watch) sim.entityViews(); } return sim.results().kpi; };
   assert.deepEqual(run(true), run(false));
 });
+
+test('fleets park side by side: at the start no vehicle covers another vehicle or a block', () => {
+  const size = { forklift: [2.9, 1.1], drone: [1.45, 1.45] };
+  for (const s of SAMPLE_PROJECTS) {
+    const sim = new Simulation(buildSample(s.id));
+    const cars = [...sim.nodes.values()].filter((n) => n.vehicles?.length > 1 && n.p.vehicle !== 'crane').flatMap((n) => n.vehicles.map((v) => ({ n, x: v.x, y: v.y, a: n.angle, d: size[n.p.vehicle] ?? [1.4, 0.95] })));
+    for (let i = 0; i < cars.length; i++) {
+      for (let j = 0; j < i; j++) assert.ok(Math.abs(cars[i].x - cars[j].x) >= (cars[i].d[0] + cars[j].d[0]) / 2 - 1e-6 || Math.abs(cars[i].y - cars[j].y) >= (cars[i].d[1] + cars[j].d[1]) / 2 - 1e-6 || cars[i].a || cars[j].a, `${s.id}: ${cars[i].n.name}`);
+      const { n } = cars[i]; const [x, y] = [cars[i].x - n.x, cars[i].y - n.y];
+      if (!n.angle) assert.ok(Math.abs(x) >= n.w / 2 || Math.abs(y) >= n.h / 2, `${s.id}: ${n.name} on its block`);
+    }
+  }
+});
+
+test('forklifts without aisles pass each other and wait behind one another', () => {
+  const m = createModel('t'); m.settings.duration = 400;
+  const add = (type, name, x, props = {}) => { const b = makeBlock(m, type, x, 0, { name, props }); m.blocks.push(b); return b; };
+  const C = (value) => ({ type: 'constant', value });
+  const s = add('source', 'S', -20, { interarrival: C(1) }); const t = add('transporter', 'T', -8, { vehicle: 'forklift', fleet: 4, speed: 30, routing: 'straight', loadTime: 0.3, unloadTime: 0.6 }); const p = add('process', 'P', 20, { time: C(1) }); const e = add('sink', 'E', 30);
+  for (const [a, b] of [[s, t], [t, p], [p, e]]) addLink(m, { block: a.id, port: 0 }, { block: b.id, port: 0 });
+  const sim = new Simulation(m); let pairs = 0; let covered = 0;
+  const covers = (a, b) => [[Math.cos(a.heading), Math.sin(a.heading)], [-Math.sin(a.heading), Math.cos(a.heading)], [Math.cos(b.heading), Math.sin(b.heading)], [-Math.sin(b.heading), Math.cos(b.heading)]].every(([x, y]) => {
+    const reach = (v) => 1.45 * Math.abs(Math.cos(v.heading) * x + Math.sin(v.heading) * y) + 0.55 * Math.abs(-Math.sin(v.heading) * x + Math.cos(v.heading) * y);
+    return Math.abs((a.x - b.x) * x + (a.y - b.y) * y) < reach(a) + reach(b) - 0.05;
+  });
+  for (let now = 0.05; now < 400; now += 0.05) { sim.runUntil(now); const views = []; sim.nodes.get(t.id).vehicleViews(views); for (let i = 0; i < views.length; i++) for (let j = 0; j < i; j++) { pairs += 1; if (covers(views[i], views[j])) covered += 1; } }
+  // What is left are moments where one crosses the lane of the others on its way to its parking place: only aisles make it give way.
+  assert.ok(covered / pairs < 0.015, `${((covered / pairs) * 100).toFixed(2)} % of the time`);
+});

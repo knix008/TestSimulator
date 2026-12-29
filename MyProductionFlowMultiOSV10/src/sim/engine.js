@@ -12,7 +12,9 @@
 // No DOM: the app animates it frame by frame (runUntil), experiments and the
 // tests run it headless as fast as possible.
 import { BLOCK_TYPES, baseOf, isSd, pathLength, pathPoints, pointAlong, portsOf } from './blocks.js';
-import { fitScale, Floor, lineUp, WaitingArea } from './layout.js';
+import { fitScale, Floor, lineUp, parkingPlaces, WaitingArea } from './layout.js';
+import { routeOf } from './model.js';
+import { AisleNetwork } from './traffic.js';
 import { compile } from './expr.js';
 import { createRandom, distMean, listOf, sample } from './random.js';
 
@@ -134,14 +136,26 @@ class Node {
   }
 }
 
+/** kWh of a block: power (kW) while `busy` units work, idle power while `idle` units stand ready (means over the run). */
+function energyOf(node, now, busy, idle) {
+  const span = Math.max(0, now - node.sim.statsFrom);
+  return (num(node.p.power) * busy + num(node.p.idlePower) * Math.max(0, idle)) * span * node.sim.hours;
+}
+const PLAN_COLORS = ['#3b82f6', '#f59e0b', '#16a34a', '#dc2626', '#8b5cf6', '#0d9488', '#db2777', '#64748b'];
+
 class SourceNode extends Node {
   constructor(sim, block) {
     super(sim, block);
     this.pending = []; this.arrivals = 0; this.lost = 0;
     const types = Array.isArray(this.p.types) && this.p.types.length ? this.p.types : [{ name: 'Part', color: '#3b82f6', weight: 1 }];
     this.types = types; this.weights = types.map((t) => num(t.weight, 1));
+    this.routes = new Map((this.p.routes ?? []).map((row) => [String(row.type ?? ''), routeOf(row.route)]));
   }
   start() {
+    if (this.p.arrivalMode === 'plan') {
+      for (const row of this.p.plan ?? []) { const n = Math.round(num(row.qty)); if (n > 0) this.sim.at(Math.max(0, num(row.time)), () => this.release(n, row)); }
+      return;
+    }
     const first = num(this.p.firstAt);
     if (first > 0) this.sim.at(first, () => this.arrive());
     else this.scheduleNext();
@@ -180,18 +194,37 @@ class SourceNode extends Node {
     for (let i = 0; i < n; i++) {
       if (num(this.p.maxArrivals) > 0 && this.arrivals >= num(this.p.maxArrivals)) break;
       const type = this.types[this.sim.random.pick(this.weights)];
-      const e = this.sim.createEntity({ type: type.name, color: type.color, shape: this.p.shape, priority: num(this.p.priority) });
-      this.arrivals += 1; this.countIn += 1;
-      e.at = this.id; e.since = this.now;
-      this.pending.push(e);
+      this.make(type.name, type.color);
     }
+    this.settle();
+    this.scheduleNext();
+  }
+  /** One new entity, with the route of its product type. */
+  make(name, color, due = 0) {
+    const e = this.sim.createEntity({ type: name, color, shape: this.p.shape, priority: num(this.p.priority) });
+    const route = this.routes.get(name) ?? this.routes.get('');
+    if (route?.length) { e.route = route; e.step = 0; }
+    if (due > 0) e.due = due;
+    this.arrivals += 1; this.countIn += 1;
+    e.at = this.id; e.since = this.now;
+    this.pending.push(e);
+  }
+  /** A row of the production plan. */
+  release(n, row) {
+    const name = String(row.type || this.types[0].name);
+    const known = this.types.find((t) => t.name === name);
+    const others = [...new Set((this.p.plan ?? []).map((x) => String(x.type)))];
+    const color = known?.color ?? PLAN_COLORS[Math.max(0, others.indexOf(name)) % PLAN_COLORS.length];
+    for (let i = 0; i < n; i++) this.make(name, color, num(row.due));
+    this.settle();
+  }
+  settle() {
     this.flush();
     if (this.p.onBlocked === 'drop' && this.pending.length) {
       for (const e of this.pending) { this.lost += 1; this.sim.destroy(e, 'lost'); }
       this.pending = [];
     }
     this.contents.set(this.now, this.pending.length);
-    this.scheduleNext();
   }
   flush() {
     while (this.pending.length) {
@@ -208,7 +241,7 @@ class SourceNode extends Node {
 }
 
 class SinkNode extends Node {
-  constructor(sim, block) { super(sim, block); this.cycle = new Tally(); this.byType = new Map(); }
+  constructor(sim, block) { super(sim, block); this.cycle = new Tally(); this.byType = new Map(); this.onTime = 0; this.late = 0; this.tardy = new Tally(); }
   canAccept() { return true; }
   accept(e) {
     this.enter(e);
@@ -218,6 +251,7 @@ class SinkNode extends Node {
       if (!this.byType.has(e.type)) this.byType.set(e.type, new Tally());
       this.byType.get(e.type).add(ct);
     }
+    if (e.due > 0) { if (this.now <= e.due + 1e-9) this.onTime += 1; else { this.late += 1; this.tardy.add(this.now - e.due); } }
     this.countOut += 1;
     this.sim.sinkCount += 1;
     this.sim.destroy(e, 'sink');
@@ -227,10 +261,10 @@ class SinkNode extends Node {
     if (name === 'throughput') { const span = this.now - this.sim.statsFrom; return span > 0 ? this.countOut / span : 0; }
     return super.metric(name);
   }
-  resetStats(now) { super.resetStats(now); this.cycle.reset(); this.byType.clear(); }
+  resetStats(now) { super.resetStats(now); this.cycle.reset(); this.byType.clear(); this.onTime = 0; this.late = 0; this.tardy.reset(); }
   summary(now) {
     const span = now - this.sim.statsFrom;
-    return { ...super.summary(now), cycleMean: this.cycle.mean, cycleSd: this.cycle.sd, cycleMin: this.cycle.n ? this.cycle.min : 0, cycleMax: this.cycle.n ? this.cycle.max : 0, throughput: span > 0 ? this.countOut / span : 0, byType: Object.fromEntries([...this.byType].map(([k, t]) => [k, { n: t.n, mean: t.mean }])) };
+    return { ...super.summary(now), cycleMean: this.cycle.mean, cycleSd: this.cycle.sd, cycleMin: this.cycle.n ? this.cycle.min : 0, cycleMax: this.cycle.n ? this.cycle.max : 0, ...(this.onTime + this.late ? { onTime: this.onTime, late: this.late, tardyMean: this.tardy.mean || 0 } : {}), throughput: span > 0 ? this.countOut / span : 0, byType: Object.fromEntries([...this.byType].map(([k, t]) => [k, { n: t.n, mean: t.mean }])) };
   }
 }
 
@@ -266,6 +300,9 @@ class QueueNode extends Node {
       case 'lifo': return this.items.length - 1;
       case 'priority': { let best = 0; for (let i = 1; i < this.items.length; i++) if (this.items[i].priority > this.items[best].priority) best = i; return best; }
       case 'random': return Math.floor(this.sim.random.next() * this.items.length);
+      case 'due': { let best = 0; for (let i = 1; i < this.items.length; i++) if ((this.items[i].due || Infinity) < (this.items[best].due || Infinity)) best = i; return best; }
+      // The product sent on last goes on as long as there is one: fewer changeovers.
+      case 'sameType': return Math.max(0, this.items.findIndex((e) => e.type === this.lastSent));
       default: return 0;
     }
   }
@@ -281,7 +318,7 @@ class QueueNode extends Node {
       if (e.renege) { e.renege.cancelled = true; e.renege = null; }
       this.wait.add(this.now - e.qEnter);
       this.contents.set(this.now, this.items.length);
-      this.countOut += 1;
+      this.countOut += 1; this.lastSent = e.type;
       this.sim.deliver(e, target);
       moved = true;
     }
@@ -316,7 +353,7 @@ class ProcessNode extends Node {
     };
     this.busy = new TimeStat(0, 0); this.blocked = new TimeStat(0, 0); this.down = new TimeStat(0, 0); this.setupStat = new TimeStat(0, 0);
     this.failed = false; this.lastType = null; this.rejects = 0; this.failures = 0;
-    this.time = new Tally();
+    this.time = new Tally(); this.finished = 0; this.idealSum = 0; this.setupSum = 0; this.walkSum = 0;
     this.poolNode = null; this.units = Math.max(1, Math.round(num(this.p.units, 1)));
     this.timeline = [];
   }
@@ -339,24 +376,64 @@ class ProcessNode extends Node {
   }
   canAccept() {
     if (this.failed || this.servers.length >= this.cap) return false;
-    if (this.p.pool) return Boolean(this.poolNode) && this.poolNode.available >= this.units;
+    if (this.p.pool) return Boolean(this.poolNode) && this.poolNode.availableFor(this) >= this.units;
     return true;
   }
   accept(e) {
     this.enter(e);
-    if (this.poolNode) { this.poolNode.seize(this.units, this); e.poolHeld = this.units; }
-    let t = this.sim.sample(this.p.time);
-    if (num(this.p.setup) > 0 && this.lastType !== null && this.lastType !== e.type) t += num(this.p.setup);
+    if (e.route && e.route[e.step] === this.name) e.step += 1;
+    let crew = null;
+    if (this.poolNode) { crew = this.poolNode.seize(this.units, this); e.poolHeld = this.units; }
+    let t = this.workTime(e) / (crew?.factor ?? 1);
+    const setup = this.lastType !== null && this.lastType !== e.type ? this.setupTime(this.lastType, e.type) : 0;
+    t += setup; this.setupSum += setup;
     this.lastType = e.type;
-    const server = { e, state: 'busy', end: this.now + t, ev: null, port: 0, slot: this.freeSlot() };
+    const walk = crew?.walk ?? 0; this.walkSum += walk;
+    const server = { e, state: 'busy', end: this.now + walk + t, from: this.now + walk, ev: null, port: 0, slot: this.freeSlot() };
     this.servers.push(server);
     if (!this.failed) server.ev = this.sim.at(server.end, () => this.finish(server));
     this.time.add(t);
     this.updateStats();
   }
+  /** The row of a product type in the times table. */
+  typeRow(type) { return (this.p.typeTimes ?? []).find((row) => row.type === type && num(row.time) > 0); }
+  /** Sampled work time: a product with its own mean keeps the spread of the station's distribution. */
+  workTime(e) {
+    const t = this.sim.sample(this.p.time); const row = this.typeRow(e.type);
+    if (!row) return t;
+    const mean = distMean(this.p.time);
+    return mean > 0 ? (t * num(row.time)) / mean : num(row.time);
+  }
+  /** Changeover between two products: the table first (empty or * = any product), then the general value. */
+  setupTime(from, to) {
+    const any = (v, x) => v === x || v === '' || v === '*' || v == null;
+    const rows = (this.p.setupMatrix ?? []).filter((row) => any(row.from, from) && any(row.to, to));
+    const exact = (row) => (row.from === from ? 2 : 0) + (row.to === to ? 1 : 0);
+    if (rows.length) return Math.max(0, num(rows.sort((a, b) => exact(b) - exact(a))[0].time));
+    return Math.max(0, num(this.p.setup));
+  }
+  /** Ideal time of one item, for OEE. */
+  idealTime(e, actual) {
+    if (num(this.p.idealTime) > 0) return num(this.p.idealTime);
+    const mean = this.typeRow(e.type) ? num(this.typeRow(e.type).time) : distMean(this.p.time);
+    return Number.isFinite(mean) ? mean : actual;
+  }
+  /** OEE = availability (breakdowns, changeovers) × performance (ideal ÷ available time) × quality. */
+  oee(now) {
+    const span = now - this.sim.statsFrom;
+    if (this.cap === Infinity || !(span > 0) || this.base === 'delay') return null;
+    const total = span * this.cap;
+    const run = Math.max(0, total * (1 - this.down.mean(now)) - this.setupSum);
+    const availability = run / total;
+    const performance = run > 0 ? Math.min(1, this.idealSum / run) : 0;
+    const quality = this.finished ? Math.max(0, 1 - this.rejects / this.finished) : 1;
+    return { oee: availability * performance * quality, availability, performance, quality };
+  }
+  energy(now) { const busy = this.busy.mean(now); return energyOf(this, now, busy, this.cap === Infinity ? 0 : this.cap * (1 - this.down.mean(now)) - busy); }
   freeSlot() { const used = new Set(this.servers.map((s) => s.slot)); let i = 0; while (used.has(i)) i += 1; return i; }
   finish(server) {
     server.ev = null;
+    this.finished += 1; this.idealSum += this.idealTime(server.e, server.end - server.from);
     if (this.poolNode && server.e.poolHeld) { this.poolNode.release(server.e.poolHeld, this); server.e.poolHeld = 0; }
     server.state = 'blocked';
     if (num(this.p.defectRate) > 0 && this.sim.random.next() < num(this.p.defectRate)) {
@@ -419,15 +496,18 @@ class ProcessNode extends Node {
   metric(name) {
     if (name === 'utilization') return this.cap === Infinity ? 0 : this.busy.mean(this.now) / this.cap;
     if (name === 'busy') return this.busy.value;
+    if (name === 'oee') return this.oee(this.now)?.oee ?? 0;
+    if (name === 'energy') return this.energy(this.now);
     return super.metric(name);
   }
-  resetStats(now) { super.resetStats(now); for (const st of [this.busy, this.blocked, this.down, this.setupStat]) st.reset(now); this.rejects = 0; this.failures = 0; this.time.reset(); }
+  resetStats(now) { this.finished = 0; this.idealSum = 0; this.setupSum = 0; this.walkSum = 0; super.resetStats(now); for (const st of [this.busy, this.blocked, this.down, this.setupStat]) st.reset(now); this.rejects = 0; this.failures = 0; this.time.reset(); }
   summary(now) {
     const span = Math.max(1e-9, now - this.sim.statsFrom);
     const cap = this.cap === Infinity ? Math.max(1, this.contents.max) : this.cap;
     return {
       ...super.summary(now), utilization: this.busy.mean(now) / cap, blockedShare: this.blocked.mean(now) / cap, downShare: this.down.mean(now), idleShare: Math.max(0, 1 - (this.busy.mean(now) + this.blocked.mean(now)) / cap - this.down.mean(now)),
       processMean: this.time.mean, rejects: this.rejects, failures: this.failures, capacity: this.cap, cost: num(this.p.cost) * this.busy.mean(now) * span,
+      ...(this.oee(now) ?? {}), ...(this.cap !== Infinity ? { setupShare: this.setupSum / (span * cap), walkShare: this.walkSum / (span * cap), invested: num(this.p.invest) * this.cap } : { invested: num(this.p.invest) }), energy: this.energy(now),
     };
   }
   positions(push) {
@@ -451,6 +531,20 @@ class PoolNode extends Node {
     this.syncUnits();
   }
   get available() { return this.capacity - this.inUse; }
+  /** How well a worker does a block's work: 1 = normal, 1.2 = 20 % faster, 0 = not trained. */
+  skill(i, node) { const row = (this.p.skills ?? []).find((s) => num(s.worker) === i + 1 && s.block === node?.name); return row ? Math.max(0, num(row.factor)) : 1; }
+  availableFor(node) {
+    if (!(this.p.skills ?? []).length) return this.available;
+    return Math.min(this.available, this.units.filter((u, i) => u.node == null && this.skill(i, node) > 0).length);
+  }
+  /** Where a unit is now (it stays at its last station until it is called again). */
+  where(u, i) {
+    if (!(num(this.p.walkSpeed) > 0)) return null;
+    if (u.x == null) [u.x, u.y] = this.gridSpot(i, this.units.length, 0.7);
+    if (!u.walk || this.now >= u.walk.t1) return [u.x, u.y];
+    const w = u.walk; const f = (this.now - w.t0) / (w.t1 - w.t0);
+    return [w.x0 + (u.x - w.x0) * f, w.y0 + (u.y - w.y0) * f];
+  }
   start() {
     if (this.p.shifts && (this.p.schedule ?? []).length) this.applyShift();
   }
@@ -476,13 +570,29 @@ class PoolNode extends Node {
     this.inUse += n;
     this.busyStat.set(this.now, this.inUse);
     this.syncUnits();
-    let left = n;
-    for (const u of this.units) if (left > 0 && u.node == null) { u.node = node.id; left -= 1; }
+    const speed = num(this.p.walkSpeed); const skilled = (this.p.skills ?? []).length > 0;
+    let picks = this.units.map((u, i) => ({ u, i })).filter(({ u }) => u.node == null);
+    if (skilled || speed > 0) {
+      // The best trained first, then the nearest.
+      picks = picks.map((q) => { const at = speed > 0 ? this.where(q.u, q.i) : [0, 0]; return { ...q, f: this.skill(q.i, node), d: speed > 0 ? Math.hypot(at[0] - node.x, at[1] - node.y) : 0, at }; }).filter((q) => q.f > 0).sort((a, b) => b.f - a.f || a.d - b.d);
+    }
+    picks = picks.slice(0, n);
+    let walk = 0; let factor = 0;
+    picks.forEach(({ u, d, at, f }, k) => {
+      u.node = node.id; factor += f ?? 1;
+      if (!(speed > 0)) return;
+      const [x, y] = node.local(-node.w / 2 - 0.5, -node.h / 2 + 0.5 + k * 0.7);
+      const time = Math.hypot(x - at[0], y - at[1]) / speed;
+      u.walk = { x0: at[0], y0: at[1], t0: this.now, t1: this.now + time }; u.x = x; u.y = y;
+      walk = Math.max(walk, time); this.walked = (this.walked ?? 0) + (d > 0 ? Math.hypot(x - at[0], y - at[1]) : 0);
+    });
+    return { walk, factor: picks.length ? factor / picks.length : 1, units: picks.map((q) => q.u) };
   }
-  release(n, node) {
+  release(n, node, units = null) {
     this.inUse = Math.max(0, this.inUse - n);
     this.busyStat.set(this.now, this.inUse);
     let left = n;
+    for (const u of units ?? []) if (left > 0 && u.node != null) { u.node = null; left -= 1; }
     for (const u of this.units) if (left > 0 && u.node === node.id) { u.node = null; left -= 1; }
     for (const u of this.units) if (left > 0 && u.node != null) { u.node = null; left -= 1; }
     this.syncUnits();
@@ -529,8 +639,8 @@ class PassNode extends Node {
 
 class SeizeNode extends PassNode {
   start() { this.poolNode = this.sim.byName.get(this.p.pool) ?? null; this.poolNode?.waiters.add(this); this.units = Math.max(1, Math.round(num(this.p.units, 1))); }
-  open() { return Boolean(this.poolNode) && this.poolNode.available >= this.units; }
-  apply(e) { this.poolNode.seize(this.units, this); e.held ??= {}; e.held[this.poolNode.name] = (e.held[this.poolNode.name] ?? 0) + this.units; }
+  open() { return Boolean(this.poolNode) && this.poolNode.availableFor(this) >= this.units; }
+  apply(e) { const crew = this.poolNode.seize(this.units, this); e.held ??= {}; e.crew ??= {}; (e.crew[this.poolNode.name] ??= []).push(...crew.units); e.held[this.poolNode.name] = (e.held[this.poolNode.name] ?? 0) + this.units; }
 }
 
 class ReleaseNode extends PassNode {
@@ -538,8 +648,8 @@ class ReleaseNode extends PassNode {
     for (const [name, units] of Object.entries(e.held ?? {})) {
       if (this.p.pool && name !== this.p.pool) continue;
       const pool = this.sim.byName.get(name);
-      pool?.release(units, { id: null });
-      delete e.held[name];
+      pool?.release(units, { id: null }, e.crew?.[name]);
+      delete e.held[name]; if (e.crew) delete e.crew[name];
     }
   }
 }
@@ -552,9 +662,32 @@ class SelectNode extends PassNode {
     this.typeMap = new Map(String(this.p.typeMap ?? '').split(/[,;]+/).map((s) => s.split(':').map((x) => x.trim())).filter((x) => x.length === 2).map(([k, v]) => [k, Math.max(0, Math.round(num(v, 1)) - 1)]));
     this.next = 0; this.byPort = new Array(this.n).fill(0);
   }
+  /** Stations (by name) each output leads to before any other station, and whether it leads out of the model. */
+  reach() {
+    return (this.reachable ??= Array.from({ length: this.n }, (_, port) => {
+      const names = new Set(); let exit = false; const seen = new Set([this]); const todo = (this.outs[port] ?? []).map((o) => o.node);
+      while (todo.length) {
+        const n = todo.pop();
+        if (seen.has(n)) continue;
+        seen.add(n);
+        if (n instanceof SinkNode) exit = true;
+        else if (n instanceof ProcessNode) names.add(n.name);
+        else for (const list of n.outs) for (const o of list ?? []) todo.push(o.node);
+      }
+      return { names, exit };
+    }));
+  }
+  /** The output towards the next station of the entity's route (a free one when several lead there). */
+  routePort(e) {
+    const next = e.route?.[e.step ?? 0];
+    const fits = this.reach().map((r, i) => ((next ? r.names.has(next) : r.exit) ? i : -1)).filter((i) => i >= 0);
+    if (!fits.length) { if (!next) return 0; const text = `${this.name}: no way to "${next}"`; if (!this.sim.errors.includes(text)) this.sim.errors.push(text); return -1; }
+    return fits.find((port) => this.sim.findTarget(this, e, port)) ?? fits[0];
+  }
   choosePort(e) {
     e.sel ??= {};
     switch (this.p.mode) {
+      case 'route': return this.routePort(e);
       case 'probability': if (e.sel[this.id] == null) e.sel[this.id] = this.sim.random.pick(Array.from({ length: this.n }, (_, i) => this.weights[i] ?? 1)); return e.sel[this.id];
       case 'type': return Math.min(this.n - 1, this.typeMap.get(e.type) ?? 0);
       case 'condition': return this.sim.evalEntity(this.p.condition, e) ? 0 : 1;
@@ -661,6 +794,9 @@ class CombineNode extends Node {
       const members = this.working; this.working = [];
       const created = Math.min(...members.map((m) => m.created));
       const product = this.sim.createEntity({ type: this.p.outType || 'Assembly', color: this.p.outColor || '#0d9488', shape: members[0]?.shape === 'pallet' ? 'pallet' : 'carton', created });
+      const dues = members.map((m) => m.due).filter((d) => d > 0); if (dues.length) product.due = Math.min(...dues);
+      const routed = members.find((m) => m.route); if (routed) { product.route = routed.route; product.step = routed.step; }
+      this.made = (this.made ?? 0) + 1;
       for (const m of members) this.sim.destroy(m, 'assembled');
       product.at = this.id;
       this.busy = false; this.busyStat.set(this.now, 0);
@@ -673,9 +809,14 @@ class CombineNode extends Node {
     if (this.out && this.forward(this.out, 0)) { this.out = null; this.count(); this.tryStart(); this.notifyUp(); }
   }
   retry() { this.release(); }
-  metric(name) { if (name === 'utilization') return this.busyStat.mean(this.now); return super.metric(name); }
-  resetStats(now) { super.resetStats(now); this.busyStat.reset(now); }
-  summary(now) { return { ...super.summary(now), utilization: this.busyStat.mean(now), waiting: this.buffers.map((b) => b.length) }; }
+  energy(now) { const busy = this.busyStat.mean(now); return energyOf(this, now, busy, 1 - busy); }
+  metric(name) { if (name === 'utilization') return this.busyStat.mean(this.now); if (name === 'energy') return this.energy(this.now); return super.metric(name); }
+  resetStats(now) { super.resetStats(now); this.busyStat.reset(now); this.made = 0; }
+  summary(now) {
+    const span = now - this.sim.statsFrom; const mean = distMean(this.p.time);
+    const performance = span > 0 && Number.isFinite(mean) ? Math.min(1, ((this.made ?? 0) * mean) / span) : 0;
+    return { ...super.summary(now), utilization: this.busyStat.mean(now), waiting: this.buffers.map((b) => b.length), processMean: Number.isFinite(mean) ? mean : 0, capacity: 1, oee: performance, availability: 1, performance, quality: 1, energy: this.energy(now), invested: num(this.p.invest) };
+  }
   positions(push) {
     // Inputs wait on the left (one lane each), the work is in the middle, the product leaves on the right.
     const lane = (this.h - 0.2) / this.nIn; const third = this.w / 3;
@@ -694,6 +835,8 @@ class BatchNode extends Node {
       const created = Math.min(...this.members.map((m) => m.created));
       const b = this.sim.createEntity({ type: this.p.outType || 'Batch', color: this.p.outColor || '#a16207', shape: this.p.shape || 'pallet', created });
       b.members = this.members; this.members = [];
+      const dues = b.members.map((m) => m.due).filter((d) => d > 0); if (dues.length) b.due = Math.min(...dues);
+      const routed = b.members.find((m) => m.route); if (routed) { b.route = routed.route; b.step = routed.step; }
       for (const m of b.members) this.sim.hide(m);
       b.at = this.id;
       this.out = b;
@@ -736,7 +879,7 @@ class ConveyorNode extends Node {
     this.nLanes = this.road ? Math.max(1, Math.round(num(this.p.lanes, 1))) : 1;
     this.lanes = Array.from({ length: this.nLanes }, () => ({ items: [], moving: true, frontEv: null }));
     this.capPerLane = Math.max(1, Math.floor(this.L / this.gap) + 1);
-    this.transit = new Tally();
+    this.transit = new Tally(); this.used = new TimeStat(0, 0);
     this.accumulating = this.road || this.p.accumulating !== false;
   }
   pos(lane, i, now) {
@@ -758,7 +901,7 @@ class ConveyorNode extends Node {
     const lane = this.lanes.filter((l) => this.entranceClear(l)).sort((a, b) => a.items.length - b.items.length)[0];
     lane.items.push({ e, s0: 0, t0: this.now });
     e.lane = this.lanes.indexOf(lane);
-    this.contents.add(this.now, 1);
+    this.contents.add(this.now, 1); this.used.set(this.now, 1);
     if (lane.items.length === 1) this.scheduleFront(lane);
     this.scheduleClear(lane);
   }
@@ -786,7 +929,7 @@ class ConveyorNode extends Node {
       lane.items.shift();
       lane.moving = true;
       this.transit.add(this.now - it.e.cEnter);
-      this.contents.add(this.now, -1);
+      this.contents.add(this.now, -1); this.used.set(this.now, this.contents.value > 0 ? 1 : 0);
       this.scheduleFront(lane);
       this.scheduleClear(lane);
       this.notifyUp();
@@ -796,9 +939,10 @@ class ConveyorNode extends Node {
     }
   }
   retry() { for (const lane of this.lanes) if (lane.items[0]?.blocked && !lane.frontEv && this.pos(lane, 0, this.now) >= this.L - 1e-6) this.arrive(lane); }
-  metric(name) { return super.metric(name); }
-  resetStats(now) { super.resetStats(now); this.transit.reset(); }
-  summary(now) { return { ...super.summary(now), transitMean: this.transit.mean, length: this.L, capacity: this.capPerLane * this.nLanes }; }
+  energy(now) { const on = this.used.mean(now); return energyOf(this, now, on, 1 - on); }
+  metric(name) { if (name === 'energy') return this.energy(this.now); return super.metric(name); }
+  resetStats(now) { super.resetStats(now); this.transit.reset(); this.used.reset(now); }
+  summary(now) { return { ...super.summary(now), ...(this.road ? {} : { energy: this.energy(now), invested: num(this.p.invest) }), transitMean: this.transit.mean, length: this.L, capacity: this.capPerLane * this.nLanes }; }
   positions(push) {
     const now = this.now;
     for (const [li, lane] of this.lanes.entries()) {
@@ -822,20 +966,93 @@ class TransporterNode extends Node {
     this.vehicles = Array.from({ length: n }, (_, i) => { const [x, y] = this.gridSpot(i, n, 1.2); return { i, x, y, fx: x, fy: y, tx: x, ty: y, t0: 0, t1: 0, state: 'idle', load: null }; });
     this.home = this.vehicles.map((v) => [v.x, v.y]);
     this.busyStat = new TimeStat(0, 0); this.distance = 0;
+    this.chargeStat = new TimeStat(0, 0); this.trafficWait = 0; this.charging = 0; this.chargeQueue = []; this.minCharge = 1;
+    for (const v of this.vehicles) { v.charge = 1; v.keys = new Set(); }
   }
+  /** A fleet parks side by side next to the block, clear of its pickup point; a single vehicle stands on the block. */
+  park() {
+    const n = this.vehicles.length;
+    if (n < 2 || this.p.vehicle === 'crane') return;
+    const [l, w] = this.p.vehicle === 'forklift' ? [2.9, 1.1] : this.p.vehicle === 'drone' ? [1.45, 1.45] : [1.4, 0.95];
+    parkingPlaces(this.sim.floor, this, n, l, w, this.lanes(true)).forEach(([x, y], i) => { this.home[i] = [x, y]; Object.assign(this.vehicles[i], { x, y, fx: x, fy: y, tx: x, ty: y }); });
+  }
+  atHome(v) { const [x, y] = this.home[v.i]; return this.now >= v.t1 && v.tx === x && v.ty === y; }
+  propChanged(prop) { if (prop === 'speed') this.speed = Math.max(1e-6, num(this.p.speed, 60)); }
+  get network() { return this.p.routing === 'network' && !this.sim.aisles.empty ? this.sim.aisles : null; }
   canAccept() { return true; }
   accept(e) { this.enter(e); this.waiting.push(e); this.contents.set(this.now, this.waiting.length); this.dispatch(); }
   where(v) { const now = this.now; if (now >= v.t1 || v.t1 <= v.t0) return [v.tx, v.ty]; const f = (now - v.t0) / (v.t1 - v.t0); return [v.fx + (v.tx - v.fx) * f, v.fy + (v.ty - v.fy) * f]; }
   dist(ax, ay, bx, by) { return this.p.routing === 'straight' ? Math.hypot(bx - ax, by - ay) : Math.abs(bx - ax) + Math.abs(by - ay); }
+  /** Battery used by time spent driving or handling. */
+  drain(v, time) { if (this.p.battery) { v.charge = Math.max(0, v.charge - time / Math.max(1e-6, num(this.p.batteryTime, 480))); this.minCharge = Math.min(this.minCharge, v.charge); } }
+  /** Drives along the aisles: a new goal is taken over at the next point when the vehicle is already on its way. */
+  moveNet(v, x, y, state, then) {
+    v.state = state; v.goal = { x, y, then, home: this.home.some((h) => h[0] === x && h[1] === y) };
+    if (v.driving) { v.replan = true; return; }
+    if (v.held != null) { this.network.cancel(v); v.ticket = null; this.trafficWait += this.now - v.held; v.held = null; }
+    this.plan(v);
+  }
+  plan(v) {
+    const g = v.goal; v.replan = false; v.granted = 0;
+    // A pickup or drop-off point serves one vehicle at a time; the parking places are the vehicles' own.
+    const dock = g.home ? null : `d${g.x.toFixed(1)},${g.y.toFixed(1)}`;
+    v.steps = this.network.steps(v.x, v.y, g.x, g.y, dock);
+    if (!v.steps) { v.steps = [{ x: g.x, y: g.y, key: dock }]; const text = `${this.name}: the aisles do not connect the stops`; if (!this.sim.errors.includes(text)) this.sim.errors.push(text); }
+    this.step(v);
+  }
+  step(v) {
+    if (v.replan && !v.granted) { this.plan(v); return; }
+    const s = v.steps[0];
+    if (!s) { v.goal.then(); return; }
+    if (!v.granted) {
+      // Through a junction up to the next free lane; the stop itself is taken one point
+      // ahead, so nobody waits for it where the vehicle that leaves comes out.
+      let n = 1;
+      while (v.steps[n - 1].junction && n < v.steps.length) n += 1;
+      if (n === v.steps.length - 1 && v.steps[n].key) n += 1;
+      const keys = v.steps.slice(0, n).map((p) => p.key).filter(Boolean);
+      const ticket = {};
+      v.held ??= this.now; v.ticket = ticket;
+      if (!this.network.acquire(keys, v, () => { if (v.ticket === ticket) this.step(v); })) return;
+      this.trafficWait += this.now - v.held; v.held = null; v.ticket = null;
+      v.granted = n;
+      for (const key of keys) v.keys.add(key);
+    }
+    v.steps.shift(); v.granted -= 1;
+    const d = Math.hypot(s.x - v.x, s.y - v.y); const time = d / this.speed;
+    this.distance += d; this.drain(v, time);
+    if (d > 0.01) Object.assign(v, { fx: v.x, fy: v.y, tx: s.x, ty: s.y, t0: this.now, t1: this.now + time });
+    v.driving = true;
+    this.sim.after(time, () => {
+      v.driving = false; v.x = s.x; v.y = s.y;
+      const own = new Set([s.key, ...v.steps.slice(0, v.granted).map((p) => p.key)]);
+      for (const key of [...v.keys]) if (!own.has(key)) { v.keys.delete(key); this.network.release(key, v); }
+      this.step(v);
+    });
+  }
+  /** Charges at the parking place when the battery is low: true when the vehicle goes there now. */
+  toCharger(v) {
+    if (!this.p.battery || v.charge > num(this.p.chargeAt, 20) / 100) return false;
+    const [hx, hy] = this.home[v.i];
+    this.move(v, hx, hy, 'toCharge', () => { v.state = 'waitCharge'; this.chargeQueue.push(v); this.charge(); });
+    return true;
+  }
+  charge() {
+    while (this.chargeQueue.length && this.charging < Math.max(1, Math.round(num(this.p.chargers, 1)))) {
+      const v = this.chargeQueue.shift(); v.state = 'charging'; this.charging += 1; this.chargeStat.set(this.now, this.charging);
+      this.sim.after((1 - v.charge) * num(this.p.chargeTime), () => { v.charge = 1; v.state = 'idle'; this.charging -= 1; this.chargeStat.set(this.now, this.charging); this.charge(); this.dispatch(); });
+    }
+  }
   move(v, x, y, state, then) {
+    if (this.network) { this.moveNet(v, x, y, state, then); return; }
     const [cx, cy] = this.where(v);
     const d = this.dist(cx, cy, x, y);
-    this.distance += d;
+    this.distance += d; this.drain(v, d / this.speed);
     Object.assign(v, { fx: cx, fy: cy, tx: x, ty: y, t0: this.now, t1: this.now + d / this.speed, state });
     if (v.ev) v.ev.cancelled = true;
     v.ev = this.sim.after(d / this.speed, () => { v.ev = null; v.x = x; v.y = y; then(); });
   }
-  busyCount() { return this.vehicles.filter((v) => v.state !== 'idle' && v.state !== 'returning').length; }
+  busyCount() { return this.vehicles.filter((v) => !['idle', 'returning', 'toCharge', 'waitCharge', 'charging'].includes(v.state)).length; }
   dispatch() {
     while (this.waiting.length) {
       const free = this.vehicles.filter((v) => v.state === 'idle' || v.state === 'returning');
@@ -846,11 +1063,11 @@ class TransporterNode extends Node {
       this.contents.set(this.now, this.waiting.length);
       v.load = e;
       this.move(v, px, py, 'toPickup', () => {
-        v.state = 'loading';
+        v.state = 'loading'; this.drain(v, num(this.p.loadTime));
         this.sim.after(num(this.p.loadTime), () => {
           const dest = this.destination();
           this.move(v, dest[0], dest[1], 'carrying', () => {
-            v.state = 'unloading';
+            v.state = 'unloading'; this.drain(v, num(this.p.unloadTime));
             this.sim.after(num(this.p.unloadTime), () => { v.state = 'delivering'; this.deliver(v); });
           });
         });
@@ -869,7 +1086,7 @@ class TransporterNode extends Node {
     if (!this.forward(v.load, 0)) { v.state = 'waitDrop'; return; }
     v.load = null;
     this.busyStat.set(this.now, this.busyCount());
-    if (this.p.returnHome !== false) {
+    if (this.toCharger(v)) { /* it comes back when it is full */ } else if (this.p.returnHome !== false || (this.network && !this.waiting.length)) {
       const [hx, hy] = this.home[v.i];
       this.move(v, hx, hy, 'returning', () => { v.state = 'idle'; this.busyStat.set(this.now, this.busyCount()); this.dispatch(); });
     } else v.state = 'idle';
@@ -877,9 +1094,12 @@ class TransporterNode extends Node {
     this.dispatch();
   }
   retry() { for (const v of this.vehicles) if (v.state === 'waitDrop') { v.state = 'delivering'; this.deliver(v); } }
-  metric(name) { if (name === 'utilization') return this.busyStat.mean(this.now) / this.vehicles.length; if (name === 'waiting') return this.waiting.length; return super.metric(name); }
-  resetStats(now) { super.resetStats(now); this.busyStat.reset(now); this.distance = 0; }
-  summary(now) { return { ...super.summary(now), utilization: this.busyStat.mean(now) / this.vehicles.length, distance: this.distance, fleet: this.vehicles.length, waitingNow: this.waiting.length }; }
+  energy(now) { const busy = this.busyStat.mean(now); return energyOf(this, now, busy, this.vehicles.length - busy); }
+  metric(name) { if (name === 'utilization') return this.busyStat.mean(this.now) / this.vehicles.length; if (name === 'waiting') return this.waiting.length; if (name === 'energy') return this.energy(this.now); if (name === 'charging') return this.charging; return super.metric(name); }
+  resetStats(now) { super.resetStats(now); this.busyStat.reset(now); this.chargeStat.reset(now); this.distance = 0; this.trafficWait = 0; }
+  summary(now) { return { ...super.summary(now), utilization: this.busyStat.mean(now) / this.vehicles.length, distance: this.distance, fleet: this.vehicles.length, waitingNow: this.waiting.length, energy: this.energy(now), invested: num(this.p.invest) * this.vehicles.length,
+    ...(this.p.battery ? { chargingShare: this.chargeStat.mean(now) / this.vehicles.length, minCharge: this.minCharge } : {}),
+    ...(this.network ? { trafficShare: (this.trafficWait + this.vehicles.reduce((s, v) => s + (v.held != null ? now - Math.max(v.held, this.sim.statsFrom) : 0), 0)) / Math.max(1e-9, (now - this.sim.statsFrom) * this.vehicles.length), gridlocks: this.sim.aisles.gridlocks } : {}) }; }
   positions(push) {
     // Below the pickup point, where the vehicle being loaded stands.
     const top = Math.min(0.5, this.h / 4);
@@ -887,24 +1107,33 @@ class TransporterNode extends Node {
     const spots = this.spots();
     for (const v of this.vehicles) if (v.load && v.state !== 'toPickup') { const [x, y] = spots[v.i]; push(v.load, x, y, 0.55, this.heading(v), fitScale(v.load.shape, 1.3, 0.9)); }
   }
-  heading(v) { if (v.t1 > v.t0) v.heading = Math.atan2(v.ty - v.fy, v.tx - v.fx); return v.heading ?? 0; }
+  heading(v) { if (this.vehicles.length > 1 && this.atHome(v)) return this.angle; if (v.t1 > v.t0) v.heading = Math.atan2(v.ty - v.fy, v.tx - v.fx); return v.heading ?? 0; }
   /** Where the vehicles drive on the floor: to the drop-off point and back home (cranes and drones fly). */
-  lanes() {
+  lanes(parking = false) {
     if (this.p.vehicle === 'crane' || this.p.vehicle === 'drone') return [];
     const dest = this.destination();
-    return [this.local(0, 0), ...(this.p.returnHome !== false ? this.home : [])].map((from) => [from, dest, 1.1]);
+    if (this.network) { const c = this.local(0, 0); const n = this.network.nearest(...c)?.node; return n ? [[c, [n.x, n.y], 1.1]] : []; }
+    return [this.local(0, 0), ...(this.p.returnHome !== false && !parking ? this.home : [])].map((from) => [from, dest, 1.1]);
   }
-  /** Where each vehicle is drawn: those that stopped at the same point stand in a line behind the first one. */
+  /**
+   * Where each vehicle is drawn. Those on their way to the same point, or standing there, keep their distance: the one
+   * that comes later waits behind the others. Without aisles they drive on the right, so two that meet pass each other.
+   */
   spots() {
-    const now = this.now; const lines = new Map();
+    const now = this.now; const lines = new Map(); const many = this.vehicles.length > 1;
     const out = this.vehicles.map((v) => this.where(v));
-    const stopped = this.vehicles.filter((v) => now >= v.t1 && v.state !== 'idle').sort((a, b) => a.t1 - b.t1 || a.i - b.i);
+    const flying = ['crane', 'drone'].includes(this.p.vehicle); const lane = flying || this.network || !many ? 0 : this.p.vehicle === 'forklift' ? 1.15 : 0.8;
     const step = this.p.vehicle === 'forklift' ? 3 : 1.6;
-    for (const v of stopped) {
-      const key = `${v.tx.toFixed(2)},${v.ty.toFixed(2)}`; const k = lines.get(key) ?? 0;
-      lines.set(key, k + 1);
-      const a = this.heading(v);
-      if (k) out[v.i] = [v.tx - Math.cos(a) * step * k, v.ty - Math.sin(a) * step * k];
+    const moving = (v) => now < v.t1 && v.t1 > v.t0;
+    const coming = this.vehicles.filter((v) => (moving(v) ? !this.network : !(many ? this.atHome(v) : v.state === 'idle'))).sort((a, b) => a.t1 - b.t1 || a.i - b.i);
+    for (const v of coming) {
+      const key = `${v.tx.toFixed(2)},${v.ty.toFixed(2)}`; const before = lines.get(key); const way = Math.hypot(v.tx - v.fx, v.ty - v.fy);
+      const left = moving(v) ? Math.hypot(v.tx - out[v.i][0], v.ty - out[v.i][1]) : 0; const behind = before == null ? left : Math.max(left, before + step);
+      // Who still drives is not drawn behind the place where it started.
+      const d = moving(v) ? Math.min(behind, Math.max(left, way)) : behind;
+      lines.set(key, d);
+      const a = this.heading(v); const off = lane * Math.min(1, d / 1.5, moving(v) ? (way - left) / 1.5 : 1);
+      if (d || off) out[v.i] = [v.tx - Math.cos(a) * d - Math.sin(a) * off, v.ty - Math.sin(a) * d + Math.cos(a) * off];
     }
     return out;
   }
@@ -913,7 +1142,7 @@ class TransporterNode extends Node {
     for (const v of this.vehicles) {
       const [x, y] = spots[v.i];
       const heading = this.heading(v);
-      out.push({ id: `${this.id}:${v.i}`, block: this.id, kind: this.p.vehicle || 'agv', x, y, heading, state: v.state, loaded: Boolean(v.load) });
+      out.push({ id: `${this.id}:${v.i}`, block: this.id, kind: this.p.vehicle || 'agv', x, y, heading, state: v.state, loaded: Boolean(v.load), charge: this.p.battery ? (v.state === 'charging' ? 1 : v.charge) : null });
     }
   }
 }
@@ -956,7 +1185,7 @@ class StoreNode extends Node {
   retry() { this.release(); }
   metric(name) { if (name === 'fill') return this.contents.value / this.cap; return super.metric(name); }
   resetStats(now) { super.resetStats(now); this.dwell.reset(); }
-  summary(now) { return { ...super.summary(now), capacity: this.cap, fillMean: this.contents.mean(now) / this.cap, dwellMean: this.dwell.mean }; }
+  summary(now) { return { ...super.summary(now), ...(this.parking ? {} : { invested: num(this.p.invest) }), capacity: this.cap, fillMean: this.contents.mean(now) / this.cap, dwellMean: this.dwell.mean }; }
   cellSpot(i) {
     if (this.parking) {
       const cols = Math.max(1, Math.round(Math.sqrt(this.cap * (this.w / Math.max(1, this.h)) / 1.8)));
@@ -1163,7 +1392,7 @@ class SplitNode extends Node {
     const n = Math.max(1, Math.round(num(this.p.copies, 1)));
     for (let i = 0; i < n; i++) {
       const c = this.sim.createEntity({ type: this.p.copyType || e.type, color: this.p.copyColor || e.color, shape: e.shape, priority: e.priority, created: this.now });
-      c.at = this.id;
+      c.at = this.id; if (e.route) { c.route = e.route; c.step = e.step; } if (e.due) c.due = e.due;
       this.out.push([c, 1]);
     }
     this.flush();
@@ -1260,7 +1489,7 @@ class MaintenanceNode extends Node {
 class MergeNode extends PassNode {}
 
 /**
- * Event (AnyLogic's Event): at a time, on a cycle or when a condition becomes true, sets a block property
+ * Event: at a time, on a cycle or when a condition becomes true, sets a block property
  * (capacity, a distribution's mean …) or an SD parameter to the value of an expression; `current` is the old value.
  * The change is made on a copy of the block's properties (never on the model being edited).
  */
@@ -1408,6 +1637,7 @@ export class Simulation {
     this.warmupAt = Math.max(0, num(s.warmup));
     this.statsFrom = 0;
     this.pollStep = Math.max(1e-6, num(s.sdDt, 0.25));
+    this.hours = { s: 1 / 3600, min: 1 / 60, h: 1, day: 24 }[s.timeUnit] ?? 1 / 60;
     this.now = 0; this.seq = 0; this.events = new EventHeap(); this.eventCount = 0;
     this.entities = new Set(); this.hidden = new Set(); this.nextEntity = 1;
     this.created = 0; this.destroyed = 0; this.sinkCount = 0; this.lost = 0;
@@ -1429,6 +1659,7 @@ export class Simulation {
       (a.outs[l.from.port] ??= []).push({ node: b, port: l.to.port, fromPort: l.from.port, link: l.id });
       b.ups.add(a);
     }
+    for (const n of this.nodes.values()) if (n instanceof TransporterNode) n.park();
     this.sd = new SdSystem(this, model.blocks, model.links);
     this.populations = [...this.nodes.values()].filter((n) => n instanceof PopulationNode || n instanceof CellGridNode);
     this.displays = model.blocks.filter((b) => baseOf(b.type) === 'display');
@@ -1588,6 +1819,20 @@ export class Simulation {
     return false;
   }
 
+  /** Sets a parameter or a block's number or time from outside (live link): "Rate", "CNC1.time", "CNC1.capacity". */
+  setInput(name, value) {
+    if (!Number.isFinite(value)) return false;
+    if (this.setParameter(name, value)) return true;
+    const dot = name.lastIndexOf('.'); const node = this.byName.get(name.slice(0, dot)); const prop = name.slice(dot + 1);
+    const spec = node && BLOCK_TYPES[node.type].props.find((q) => q.key === prop);
+    if (!spec || !['number', 'int', 'dist'].includes(spec.type)) return false;
+    const v = Math.max(spec.min ?? (spec.type === 'dist' ? 0 : -Infinity), Math.min(spec.max ?? Infinity, spec.type === 'int' ? Math.round(value) : value));
+    if (spec.type === 'dist' ? node.p[prop]?.type === 'constant' && node.p[prop].value === v : node.p[prop] === v) return true;
+    node.p = { ...node.p, [prop]: spec.type === 'dist' ? { type: 'constant', value: v } : v };
+    node.propChanged?.(prop); node.notifyUp();
+    return true;
+  }
+
   // ── series for charts
   seriesKeys() {
     const keys = [];
@@ -1646,6 +1891,8 @@ export class Simulation {
     for (const n of this.nodes.values()) n.positions(push);
     return out;
   }
+  /** The aisles vehicles drive on, shared by every fleet. */
+  get aisles() { return (this.aisleNet ??= new AisleNetwork(this.model, this)); }
   /** The floor plan, made when the animation first needs it. */
   get floor() { return (this.floorPlan ??= new Floor(this.model)); }
   /** Places that waiting lines take outside their block (as of the last entityViews): [{ x, y, l, w, heading }]. */
@@ -1664,9 +1911,10 @@ export class Simulation {
           const target = this.nodes.get(u.node);
           const k = n.units.slice(0, i).filter((x) => x.node === u.node).length;
           const [x, y] = target ? target.local(-target.w / 2 - 0.5, -target.h / 2 + 0.5 + k * 0.7) : [n.x, n.y];
-          out.push({ id: `${n.id}:${i}`, pool: n.id, x, y, busy: true, kind: n.p.kind });
+          const at = n.where(u, i) ?? [x, y];
+          out.push({ id: `${n.id}:${i}`, pool: n.id, x: at[0], y: at[1], busy: true, kind: n.p.kind });
         } else {
-          const [x, y] = n.gridSpot(i, home, 0.7);
+          const [x, y] = n.where(u, i) ?? n.gridSpot(i, home, 0.7);
           out.push({ id: `${n.id}:${i}`, pool: n.id, x, y, busy: false, off: i >= n.capacity, kind: n.p.kind });
         }
       });
@@ -1723,13 +1971,30 @@ export class Simulation {
     for (const [name, p] of this.sd.params) sd[name] = { kind: 'parameter', value: p.value };
     for (const [name, l] of this.sd.lookups) sd[name] = { kind: 'lookup', value: this.sd.value(name) };
     for (const [name, m] of this.sd.smooths) sd[name] = { kind: 'smooth', value: m.value };
-    const cost = Object.values(blocks).reduce((s, b) => s + (b.cost ?? 0), 0) + num(this.model.settings.costPerEntity) * this.sinkCount;
+    const set = this.model.settings; const all = Object.values(blocks); const total = (key) => all.reduce((s, b) => s + (b[key] ?? 0), 0);
+    const energy = total('energy'); const energyCost = energy * num(set.energyPrice);
+    const cost = total('cost') + num(set.costPerEntity) * this.sinkCount + energyCost;
+    // Takt: the time the customer leaves for one item, against what each station needs per finished item.
+    const takt = num(set.demand) > 0 ? (num(set.demandTime) > 0 ? num(set.demandTime) : num(set.duration)) / num(set.demand) : 0;
+    const stations = all.filter((b) => ['process', 'robot', 'dock', 'combine'].includes(b.base) && b.capacity !== Infinity && b.in > 0);
+    if (this.sinkCount > 0) for (const b of stations) { const visits = (b.base === 'combine' ? b.out : b.in) / this.sinkCount; b.stationCycle = (b.processMean * visits) / b.capacity / Math.max(1e-6, 1 - (b.downShare ?? 0)); if (takt > 0) b.taktLoad = b.stationCycle / takt; }
+    const cycles = stations.map((b) => b.stationCycle ?? 0).filter((v) => v > 0);
+    const lineBalance = cycles.length > 1 ? cycles.reduce((s, v) => s + v, 0) / (cycles.length * Math.max(...cycles)) : null;
+    const worst = bottleneck && blocks[bottleneck.name]?.oee != null ? blocks[bottleneck.name] : null;
+    // Orders with a due date: delivered on time, late, or still inside although due.
+    const onTime = total('onTime'); let late = total('late'); for (const e of this.entities) if (e.due > 0 && e.due < now && !this.hidden.has(e)) late += 1;
+    const invested = total('invested');
+    const yearly = (num(set.marginPerItem) * this.sinkCount - cost) * (num(set.hoursPerYear, 4000) / Math.max(1e-9, span * this.hours));
     return {
       time: now, seed: this.seed, events: this.eventCount, statsFrom: this.statsFrom,
       kpi: {
         throughput: this.sinkCount / span, completed: this.sinkCount, created: this.created, lost: this.lost,
         cycleMean: cycle.mean, cycleSd: cycle.sd, cycleMax: cycle.n ? cycle.max : 0,
         wipMean: this.wip.mean(now), wipMax: this.wip.max, wipNow: this.entities.size - this.hidden.size, cost,
+        oee: worst ? worst.oee : null, takt, actualTakt: this.sinkCount ? span / this.sinkCount : 0, lineBalance,
+        energy, energyCost, energyPerItem: this.sinkCount ? energy / this.sinkCount : 0, co2: energy * num(set.co2Factor), invested,
+        profitYear: num(set.marginPerItem) > 0 ? yearly : null, payback: invested > 0 && num(set.marginPerItem) > 0 ? (yearly > 0 ? invested / yearly : Infinity) : null,
+        onTimeRate: onTime + late > 0 ? onTime / (onTime + late) : null, late,
         bottleneck: bottleneck && bottleneck.utilization > 0 ? bottleneck : null,
       },
       blocks, sd, errors: [...this.errors],

@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8p1a2g4",
+   "id": "bmy8h1ssl1a8b",
    "type": "pedSource",
    "name": "Guests",
    "x": -16,
@@ -68,11 +74,20 @@
     ],
     "shape": "person",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8p1a3lj",
+   "id": "bmy8h1ssl1a98o",
    "type": "queue",
    "name": "Lobby queue",
    "x": -9,
@@ -85,7 +100,7 @@
    }
   },
   {
-   "id": "bmwhr4a8p1a4ny",
+   "id": "bmy8h1ssl1aaog",
    "type": "process",
    "name": "Front desk",
    "x": -2,
@@ -115,11 +130,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8p1a5xy",
+   "id": "bmy8h1ssl1abfp",
    "type": "process",
    "name": "Bell desk",
    "x": 5,
@@ -149,11 +170,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8p1a6l6",
+   "id": "bmy8h1ssl1acuk",
    "type": "pedSink",
    "name": "Rooms",
    "x": 11,
@@ -162,7 +189,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a8p1a7c",
+   "id": "bmy8h1ssl1adzp",
    "type": "pedSink",
    "name": "Complaints",
    "x": -9,
@@ -171,7 +198,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a8p1a89k",
+   "id": "bmy8h1ssl1ae4r",
    "type": "event",
    "name": "Evening staff",
    "x": -2,
@@ -192,7 +219,7 @@
    }
   },
   {
-   "id": "bmwhr4a8p1a93w",
+   "id": "bmy8h1ssl1afyy",
    "type": "event",
    "name": "Staff off",
    "x": 4,
@@ -215,66 +242,66 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8p1aab8",
+   "id": "lmy8h1ssl1agc",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8p1a2g4",
+    "block": "bmy8h1ssl1a8b",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8p1a3lj",
+    "block": "bmy8h1ssl1a98o",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8p1ab3v",
+   "id": "lmy8h1ssl1ahfm",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8p1a3lj",
+    "block": "bmy8h1ssl1a98o",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8p1a4ny",
+    "block": "bmy8h1ssl1aaog",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8p1acm5",
+   "id": "lmy8h1ssl1aiz8",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8p1a4ny",
+    "block": "bmy8h1ssl1aaog",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8p1a5xy",
+    "block": "bmy8h1ssl1abfp",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8p1ad1p",
+   "id": "lmy8h1ssl1ajaz",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8p1a5xy",
+    "block": "bmy8h1ssl1abfp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8p1a6l6",
+    "block": "bmy8h1ssl1acuk",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8p1aef4",
+   "id": "lmy8h1ssl1akji",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8p1a3lj",
+    "block": "bmy8h1ssl1a98o",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a8p1a7c",
+    "block": "bmy8h1ssl1adzp",
     "port": 0
    },
    "points": []
@@ -299,5 +326,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.386Z"
+ "savedAt": "2026-12-29T08:56:16.389Z"
 }

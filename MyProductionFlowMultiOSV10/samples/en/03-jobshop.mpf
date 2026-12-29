@@ -2,7 +2,7 @@
  "format": "myproductionflow",
  "version": 1,
  "name": "Job shop with operators",
- "description": "3 operators run 3 machines; routes by type",
+ "description": "Routes per product, a production plan with due dates, 3 operators walking between machines",
  "settings": {
   "timeUnit": "min",
   "duration": 960,
@@ -16,15 +16,21 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 160,
+  "demandTime": 0,
+  "energyPrice": 0.15,
+  "co2Factor": 0.42,
+  "marginPerItem": 22,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a6w2ivh",
+   "id": "bmy8h1sq72jvf",
    "type": "resourcePool",
    "name": "Operators",
    "x": 0,
-   "y": 9,
+   "y": 11,
    "rot": 0,
    "props": {
     "capacity": 3,
@@ -43,21 +49,29 @@
      }
     ],
     "period": 1440,
-    "cost": 0.5
+    "cost": 0.5,
+    "walkSpeed": 60,
+    "skills": [
+     {
+      "worker": 3,
+      "block": "Mill",
+      "factor": 0.8
+     }
+    ]
    }
   },
   {
-   "id": "bmwhr4a6w2jhy",
+   "id": "bmy8h1sq72km7",
    "type": "source",
    "name": "Orders",
    "x": -18,
    "y": 0,
    "rot": 0,
    "props": {
-    "arrivalMode": "interval",
+    "arrivalMode": "plan",
     "interarrival": {
      "type": "exponential",
-     "mean": 3
+     "mean": 60
     },
     "rate": "1",
     "schedule": [
@@ -95,11 +109,99 @@
     ],
     "shape": "box",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "A",
+      "qty": 19,
+      "due": 200
+     },
+     {
+      "time": 0,
+      "type": "B",
+      "qty": 13,
+      "due": 170
+     },
+     {
+      "time": 60,
+      "type": "C",
+      "qty": 10,
+      "due": 330
+     },
+     {
+      "time": 180,
+      "type": "A",
+      "qty": 19,
+      "due": 380
+     },
+     {
+      "time": 180,
+      "type": "B",
+      "qty": 13,
+      "due": 350
+     },
+     {
+      "time": 240,
+      "type": "C",
+      "qty": 10,
+      "due": 510
+     },
+     {
+      "time": 360,
+      "type": "A",
+      "qty": 19,
+      "due": 560
+     },
+     {
+      "time": 360,
+      "type": "B",
+      "qty": 13,
+      "due": 530
+     },
+     {
+      "time": 420,
+      "type": "C",
+      "qty": 10,
+      "due": 690
+     },
+     {
+      "time": 540,
+      "type": "A",
+      "qty": 19,
+      "due": 740
+     },
+     {
+      "time": 540,
+      "type": "B",
+      "qty": 13,
+      "due": 710
+     },
+     {
+      "time": 600,
+      "type": "C",
+      "qty": 10,
+      "due": 870
+     }
+    ],
+    "routes": [
+     {
+      "type": "A",
+      "route": "Lathe > Mill"
+     },
+     {
+      "type": "B",
+      "route": "Mill > Drill"
+     },
+     {
+      "type": "C",
+      "route": "Lathe > Drill > Lathe"
+     }
+    ]
    }
   },
   {
-   "id": "bmwhr4a6w2ka4",
+   "id": "bmy8h1sq72l4e",
    "type": "queue",
    "name": "Order queue",
    "x": -12,
@@ -107,27 +209,27 @@
    "rot": 0,
    "props": {
     "capacity": 0,
-    "discipline": "fifo",
+    "discipline": "due",
     "timeout": 0
    }
   },
   {
-   "id": "bmwhr4a6w2lnt",
+   "id": "bmy8h1sq72m2p",
    "type": "select",
    "name": "Router",
    "x": -6,
    "y": 0,
    "rot": 0,
    "props": {
-    "outputs": 3,
-    "mode": "type",
+    "outputs": 4,
+    "mode": "route",
     "weights": "1, 1",
-    "typeMap": "A:1, B:2, C:3",
+    "typeMap": "",
     "condition": "priority > 0"
    }
   },
   {
-   "id": "bmwhr4a6w2m2",
+   "id": "bmy8h1sq72n39",
    "type": "queue",
    "name": "Q lathe",
    "x": 0,
@@ -135,12 +237,12 @@
    "rot": 0,
    "props": {
     "capacity": 0,
-    "discipline": "fifo",
+    "discipline": "sameType",
     "timeout": 0
    }
   },
   {
-   "id": "bmwhr4a6w2nds",
+   "id": "bmy8h1sq72o1p",
    "type": "queue",
    "name": "Q mill",
    "x": 0,
@@ -148,12 +250,12 @@
    "rot": 0,
    "props": {
     "capacity": 0,
-    "discipline": "fifo",
+    "discipline": "due",
     "timeout": 0
    }
   },
   {
-   "id": "bmwhr4a6w2o6z",
+   "id": "bmy8h1sq72pij",
    "type": "queue",
    "name": "Q drill",
    "x": 0,
@@ -166,7 +268,7 @@
    }
   },
   {
-   "id": "bmwhr4a6w2pib",
+   "id": "bmy8h1sq72qms",
    "type": "process",
    "name": "Lathe",
    "x": 7,
@@ -177,9 +279,9 @@
     "capacity": 1,
     "time": {
      "type": "triangular",
-     "min": 4,
-     "mode": 5,
-     "max": 8
+     "min": 3,
+     "mode": 4,
+     "max": 6
     },
     "pool": "Operators",
     "units": 1,
@@ -196,11 +298,33 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [
+     {
+      "type": "C",
+      "time": 2.5
+     }
+    ],
+    "setupMatrix": [
+     {
+      "from": "*",
+      "to": "A",
+      "time": 4
+     },
+     {
+      "from": "*",
+      "to": "C",
+      "time": 9
+     }
+    ],
+    "idealTime": 0,
+    "power": 11,
+    "idlePower": 2,
+    "invest": 65000
    }
   },
   {
-   "id": "bmwhr4a6w2q8a",
+   "id": "bmy8h1sq72rs3",
    "type": "process",
    "name": "Mill",
    "x": 7,
@@ -211,9 +335,9 @@
     "capacity": 1,
     "time": {
      "type": "triangular",
-     "min": 5,
-     "mode": 6,
-     "max": 9
+     "min": 4,
+     "mode": 5,
+     "max": 7
     },
     "pool": "Operators",
     "units": 1,
@@ -230,11 +354,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 15,
+    "idlePower": 3,
+    "invest": 120000
    }
   },
   {
-   "id": "bmwhr4a6w2rm8",
+   "id": "bmy8h1sq72st1",
    "type": "process",
    "name": "Drill",
    "x": 7,
@@ -264,162 +394,232 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 5,
+    "idlePower": 1,
+    "invest": 30000
    }
   },
   {
-   "id": "bmwhr4a6w2svn",
+   "id": "bmy8h1sq72tk9",
    "type": "sink",
    "name": "Done",
-   "x": 15,
-   "y": 0,
+   "x": 0,
+   "y": -11,
    "rot": 0,
    "props": {}
   }
  ],
  "links": [
   {
-   "id": "lmwhr4a6w2tdy",
+   "id": "lmy8h1sq72ue8",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2jhy",
+    "block": "bmy8h1sq72km7",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2ka4",
+    "block": "bmy8h1sq72l4e",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2uql",
+   "id": "lmy8h1sq72vmg",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2ka4",
+    "block": "bmy8h1sq72l4e",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2lnt",
+    "block": "bmy8h1sq72m2p",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2vxp",
+   "id": "lmy8h1sq72wkw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2lnt",
+    "block": "bmy8h1sq72m2p",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2m2",
+    "block": "bmy8h1sq72tk9",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2wzw",
+   "id": "lmy8h1sq72x3d",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2lnt",
+    "block": "bmy8h1sq72m2p",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a6w2nds",
+    "block": "bmy8h1sq72n39",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2xrg",
+   "id": "lmy8h1sq72y4k",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2lnt",
+    "block": "bmy8h1sq72m2p",
     "port": 2
    },
    "to": {
-    "block": "bmwhr4a6w2o6z",
+    "block": "bmy8h1sq72o1p",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2ytr",
+   "id": "lmy8h1sq72zl4",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2m2",
-    "port": 0
+    "block": "bmy8h1sq72m2p",
+    "port": 3
    },
    "to": {
-    "block": "bmwhr4a6w2pib",
+    "block": "bmy8h1sq72pij",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w2z6k",
+   "id": "lmy8h1sq730md",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2nds",
+    "block": "bmy8h1sq72n39",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2q8a",
+    "block": "bmy8h1sq72qms",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w306y",
+   "id": "lmy8h1sq731qj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2o6z",
+    "block": "bmy8h1sq72o1p",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2rm8",
+    "block": "bmy8h1sq72rs3",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w31e8",
+   "id": "lmy8h1sq73219",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2pib",
+    "block": "bmy8h1sq72pij",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2svn",
+    "block": "bmy8h1sq72st1",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a6w323e",
+   "id": "lmy8h1sq733l9",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2q8a",
+    "block": "bmy8h1sq72qms",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2svn",
+    "block": "bmy8h1sq72l4e",
     "port": 0
    },
-   "points": []
+   "points": [
+    [
+     11,
+     -6
+    ],
+    [
+     11,
+     -14
+    ],
+    [
+     -15,
+     -14
+    ],
+    [
+     -15,
+     0
+    ]
+   ]
   },
   {
-   "id": "lmwhr4a6w33aq",
+   "id": "lmy8h1sq734k5",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a6w2rm8",
+    "block": "bmy8h1sq72rs3",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a6w2svn",
+    "block": "bmy8h1sq72l4e",
     "port": 0
    },
-   "points": []
+   "points": [
+    [
+     11,
+     0
+    ],
+    [
+     11,
+     -14
+    ],
+    [
+     -15,
+     -14
+    ],
+    [
+     -15,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "lmy8h1sq735jk",
+   "kind": "flow",
+   "from": {
+    "block": "bmy8h1sq72st1",
+    "port": 0
+   },
+   "to": {
+    "block": "bmy8h1sq72l4e",
+    "port": 0
+   },
+   "points": [
+    [
+     11,
+     6
+    ],
+    [
+     11,
+     -14
+    ],
+    [
+     -15,
+     -14
+    ],
+    [
+     -15,
+     0
+    ]
+   ]
   }
  ],
  "charts": [
@@ -443,5 +643,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.321Z"
+ "savedAt": "2026-12-29T08:56:16.304Z"
 }

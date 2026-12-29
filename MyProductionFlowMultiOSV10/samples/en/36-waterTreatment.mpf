@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a89z9f5",
+   "id": "bmy8h1ss1zf5y",
    "type": "fluidSource",
    "name": "Intake",
    "x": -18,
@@ -34,7 +40,7 @@
    }
   },
   {
-   "id": "bmwhr4a89za1t",
+   "id": "bmy8h1ss1zg6",
    "type": "tank",
    "name": "Settling",
    "x": -10,
@@ -48,7 +54,7 @@
    }
   },
   {
-   "id": "bmwhr4a8azby2",
+   "id": "bmy8h1ss2zh8e",
    "type": "pump",
    "name": "Transfer",
    "x": -5,
@@ -62,7 +68,7 @@
    }
   },
   {
-   "id": "bmwhr4a8azcdb",
+   "id": "bmy8h1ss2zil1",
    "type": "tank",
    "name": "FilterBed",
    "x": 0,
@@ -76,7 +82,7 @@
    }
   },
   {
-   "id": "bmwhr4a8azdr4",
+   "id": "bmy8h1ss2zj3y",
    "type": "valve",
    "name": "Backwash",
    "x": 5,
@@ -90,7 +96,7 @@
    }
   },
   {
-   "id": "bmwhr4a8azeh",
+   "id": "bmy8h1ss2zki6",
    "type": "tank",
    "name": "Reservoir",
    "x": 10,
@@ -104,7 +110,7 @@
    }
   },
   {
-   "id": "bmwhr4a8azf7a",
+   "id": "bmy8h1ss2zl9o",
    "type": "fluidSink",
    "name": "CityDemand",
    "x": 17,
@@ -120,79 +126,79 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8azgk5",
+   "id": "lmy8h1ss2zml7",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a89z9f5",
+    "block": "bmy8h1ss1zf5y",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a89za1t",
+    "block": "bmy8h1ss1zg6",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8azh7v",
+   "id": "lmy8h1ss2zn56",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a89za1t",
+    "block": "bmy8h1ss1zg6",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8azby2",
+    "block": "bmy8h1ss2zh8e",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8azixv",
+   "id": "lmy8h1ss2zo40",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8azby2",
+    "block": "bmy8h1ss2zh8e",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8azcdb",
+    "block": "bmy8h1ss2zil1",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8azjpr",
+   "id": "lmy8h1ss2zprb",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8azcdb",
+    "block": "bmy8h1ss2zil1",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8azdr4",
+    "block": "bmy8h1ss2zj3y",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8azkw1",
+   "id": "lmy8h1ss2zqiu",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8azdr4",
+    "block": "bmy8h1ss2zj3y",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8azeh",
+    "block": "bmy8h1ss2zki6",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8azlx2",
+   "id": "lmy8h1ss2zrqf",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8azeh",
+    "block": "bmy8h1ss2zki6",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8azf7a",
+    "block": "bmy8h1ss2zl9o",
     "port": 0
    },
    "points": []
@@ -220,5 +226,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.370Z"
+ "savedAt": "2026-12-29T08:56:16.370Z"
 }

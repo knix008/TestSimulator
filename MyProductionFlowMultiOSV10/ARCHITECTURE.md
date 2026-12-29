@@ -18,11 +18,15 @@ app.js ──change()/commit()──► sim/model.js (모델 JSON, History)
    ├─ ui/panels.js · charts.js      라이브러리 · 탐색기 · 속성 · 하단 패널 (HTML 문자열)
    └─ sim/engine.js  Simulation     이산 사건 + SD + 에이전트 (DOM 없음)
           ├─ sim/blocks.js  블록 종류 · 포트 · 속성 정의
+          ├─ sim/traffic.js 운반차 통로망 (경로·점유·교차로)
+          ├─ sim/layout.js  겹치지 않는 자리 (대기 줄 · 주차)
           ├─ sim/expr.js    식 언어 (안전한 파서)
           ├─ sim/random.js  시드 난수 · 분포 13종
-          └─ sim/samples.js 템플릿 7 · 예제 21
+          └─ sim/samples.js 템플릿 40 · 예제 60
 
-src-tauri/ (Rust): 창(프레임 없음) · 팝업 OS 창 · 파일 읽기/쓰기(진행) · 인쇄 · 파일 연결 · 여러 실행 · 패닉 로그
+data/  CSV·Excel·DXF 읽기, 분포 맞춤, 바닥 도면      live/  MQTT·OPC UA 클라이언트, 실시간 탭
+
+src-tauri/ (Rust): 창(프레임 없음) · 팝업 OS 창 · 파일 읽기/쓰기(진행) · 인쇄 · 파일 연결 · 여러 실행 · 패닉 로그 · TCP 통로(net.rs)
 ```
 
 ## 2. 모델 (sim/model.js)
@@ -63,12 +67,21 @@ MySketchBook과 같은 셸: 메뉴는 팝업 OS 창(웹은 iframe), 설정·테�
 
 | 묶음 | 내용 |
 |---|---|
-| unit | 엔진(M/M/1·M/M/2·역압·RK4·SIR·시드 재현), 블록 137종 전부 실행, 새 동작(복제·짝·제한 구역·보전·탱크·밸브·조회·평활·셀 격자), 진단, 모델·식·분포, 템플릿·예제 40개씩 실행, 문구 |
+| unit | 엔진(M/M/1·M/M/2·역압·RK4·SIR·시드 재현), 블록 138종 전부 실행, 새 동작(복제·짝·제한 구역·보전·탱크·밸브·조회·평활·셀 격자), 진단, 모델·식·분포, 템플릿 40개·예제 60개 실행, 대기 줄·주차 겹침 없음, 스마트 팩토리(손계산과 비교), 자료 가져오기, MQTT·OPC UA, 문구 |
 | static | 아이콘, .mpf 등록(Windows·macOS·Linux), 설치 리소스, 팝업 종류, 명령, 예제 파일 |
-| web | 헤드리스 Edge에서 실제 앱: 클릭 배치·자동 연결·포트 끌기 연결·경로 그리기·이동/실행 취소·속성·실행·예제 21개 끝까지·3D 선택·검사·실험·몬테카를로·보고서·저장/열기·영어·튜토리얼 전체 |
+| web | 헤드리스 Edge에서 실제 앱: 클릭 배치·자동 연결·포트 끌기 연결·경로 그리기·이동/실행 취소·속성·실행·예제 60개 끝까지·3D 선택·검사·실험·몬테카를로·보고서·저장/열기·영어·튜토리얼 전체 |
 | desktop | 디버그 exe 창에서 web 묶음 일부 (격리된 프로필·데이터 폴더) |
 
-## 8. 블록 확장과 진단
+## 8. 스마트 팩토리
+
+- **통로망** (`sim/traffic.js` `AisleNetwork`): `aisle` 블록의 선분을 교차점에서 잘라 점과 간선으로 만들고 다익스트라로 길을 찾습니다. 운반차는 점을 **점유**해야 나아갑니다. `acquire(keys, v, go)`는 필요한 점을 한꺼번에 얻거나 하나도 얻지 않습니다. 교차로와 꺾인 점(`junction`)은 그다음 점까지 비어야 들어가므로 안에서 멈추지 않습니다. 서로 기다리는 고리는 `circle()`이 찾아 풀고 `gridlocks`로 셉니다.
+- **겹치지 않는 자리** (`sim/layout.js`): `Floor`가 블록·통로·이미 쓴 자리를 기억하고, `WaitingArea`(대기 줄)와 `parkingPlaces`(운반차 주차)가 빈 바닥만 씁니다. 대기 줄은 결과에 영향을 주지 않지만, 주차 자리는 운반차의 이동 거리에 들어갑니다.
+- **자료** (`data/`): `table.js`(CSV·EUC-KR·xlsx·xls(`xls.js`, BIFF8), 라이브러리 없음) → `plan.js`(제목으로 열 찾기, 시각 변환) → `fit.js`(분포 후보마다 맞추고 KS 거리로 고름). `dxf.js`는 선만 뽑습니다. 도면의 선은 `data/underlay.js`가 따로 들고 있고 모델에는 id와 위치만 있어 실행 취소 기록이 커지지 않습니다. 저장할 때만 파일에 넣습니다.
+- **연결 보안**: `live/security.js`가 OPC UA의 인증서·서명·암호화(WebCrypto)를, `src-tauri/src/net.rs`가 MQTT의 TLS(rustls, 운영체제의 신뢰 목록)를 맡습니다. 모르는 서버 인증서는 `LiveLink.trust`가 사용자에게 묻고, 받아들인 지문은 localStorage(모델 파일이 아님)에 둡니다. 앱의 개인 키는 IndexedDB에 꺼낼 수 없는 키로 있습니다. 더 약한 정책으로 낮추는 응답은 거절합니다.
+- **실시간** (`live/`): `mqtt.js`·`opcua.js`는 바이트 통로 `{ send, close, onData, onClose }` 위에서 돕니다. 통로는 WebSocket(웹) 또는 `native.tcpPipe`(데스크톱, `src-tauri/src/net.rs` — 주 창만 열 수 있음)입니다. `hub.js` `LiveLink`가 연결·재연결·폴링을 맡고, 값은 `Simulation.setInput(name, value)`로 실행 중인 복사본에만 들어갑니다. 비밀번호는 `state.livePassword`에만 있고 저장하지 않습니다.
+- **팝업을 연달아 열기** (`platform/popups.js`): 웹 프레임의 닫힘 메시지에는 몇 번째로 연 창인지(`open`)가 들어 있어 늦게 온 메시지가 새 창을 닫지 않습니다. 데스크톱은 앞 창이 사라질 때까지 250 ms 기다립니다.
+
+## 9. 블록 확장과 진단
 
 - **기반 동작(base)**: `sim/blocks.js`의 프리셋은 `preset(base, …)`으로 만든 블록입니다(예: CNC 가공기 = 공정 + CNC 모양 + 기본값). 엔진(`NODE_CLASSES[baseOf(type)]`), 2D 그리기, 3D 모델(`BUILDERS[type] ?? BUILDERS[base]`), 모델 검사, 통계 표가 모두 `baseOf()`로 같은 동작을 찾습니다. 새 설비는 프리셋 한 줄과 아이콘·문구만 더하면 됩니다.
 - **새 동작**: 복제(Split) · 짝 맞추기(Match) · 제한 구역(CONWIP) · 시간 측정 · 정기 보전(`ProcessNode.forceDown`) · 합류 · 셀 격자(CellGridNode, 동기 갱신) · SD 조회 테이블(선형 보간)·평활(1차 지연) · 탱크 용량(적분 뒤 자르기)·밸브(열림/닫힘 주기).

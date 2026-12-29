@@ -642,6 +642,22 @@ function road(B, g, b) {
   return { top: 1.0 };
 }
 
+/** A marked lane on the floor for vehicles. */
+function aisle(B, g, b) {
+  const pts = localPath(b); const W = Math.max(0.8, num(b.props?.width, 2.4)); const hw = W / 2; const both = b.props?.direction !== 'oneway';
+  B.quads(g, ribbonQuads(pts, 0, hw), 0.004, B.m('#9fc9d3', { rough: 0.9, offset: 1 }));
+  const line = B.m('#facc15', { rough: 0.6, offset: 3 });
+  B.quads(g, [...ribbonQuads(pts, hw - 0.06, 0.05), ...ribbonQuads(pts, -hw + 0.06, 0.05)], 0.01, line);
+  if (both) B.quads(g, dashQuads(pts, 0, 0.03, 0.6, 0.6), 0.01, B.m('#f5f5f4', { rough: 0.6, offset: 3 }));
+  const mark = B.m('#0e7490', { offset: 4, opacity: 0.8 });
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1]; const [x1, z1] = pts[i]; const L = Math.hypot(x1 - x0, z1 - z0); if (L < 1.5) continue;
+    const dx = (x1 - x0) / L; const dz = (z1 - z0) / L; const off = both ? W / 4 : 0;
+    for (let s = Math.min(L / 2, 3); s < L - 0.5; s += 9) for (const dir of both ? [1, -1] : [1]) B.arrow(g, 0.9, x0 + dx * s - dz * off * dir, z0 + dz * s + dx * off * dir, Math.atan2(dz * dir, dx * dir), 0.012, mark);
+  }
+  return { top: 0.4 };
+}
+
 function signal(B, g, b, w, h) {
   const pole = B.m('#4b5563', { metal: 0.6, rough: 0.4 });
   const pz = -h / 2 + 0.15;
@@ -906,7 +922,7 @@ const BUILDERS = {
   delay: genericStation, batch: genericStation, unbatch: genericStation,
   conveyor, transporter, robot: robotBlock,
   rack, dock,
-  road, signal, parking,
+  road, aisle, signal, parking,
   stock, flow, variable: infoPillar, parameter: infoPillar,
   population,
   zone, wall, label, display, chart,

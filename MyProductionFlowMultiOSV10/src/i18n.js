@@ -6,9 +6,10 @@ import en from './i18n/en.js';
 import { ko as koFlow, en as enFlow } from './i18n/flow.js';
 import { ko as koFlow2, en as enFlow2 } from './i18n/flow2.js';
 import { ko as koFlow3, en as enFlow3 } from './i18n/flow3.js';
+import { ko as koFlow4, en as enFlow4 } from './i18n/flow4.js';
 import { templateTexts } from './sim/samples.js';
 
-export const DICTIONARIES = { ko: { ...ko, ...koFlow, ...koFlow2, ...koFlow3, ...templateTexts('ko') }, en: { ...en, ...enFlow, ...enFlow2, ...enFlow3, ...templateTexts('en') } };
+export const DICTIONARIES = { ko: { ...ko, ...koFlow, ...koFlow2, ...koFlow3, ...koFlow4, ...templateTexts('ko') }, en: { ...en, ...enFlow, ...enFlow2, ...enFlow3, ...enFlow4, ...templateTexts('en') } };
 let language = 'ko';
 
 export function setLanguage(value) {

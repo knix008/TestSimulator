@@ -1,4 +1,5 @@
 pub mod files;
+mod net;
 pub mod fonts;
 pub mod i18n;
 pub mod instance;
@@ -689,6 +690,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(net::Pipes::default())
         .setup(move |app| {
             install_panic_hook(app.handle());
             {
@@ -779,6 +781,10 @@ pub fn run() {
             tutorial_video,
             open_external,
             list_files,
+            net::net_open,
+            net::net_start,
+            net::net_write,
+            net::net_close,
             open_popup,
             popup_ready,
             window_drag,

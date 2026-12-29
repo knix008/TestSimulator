@@ -1,7 +1,8 @@
 // Tutorial: a guided tour that runs the real app, chapter by chapter — the start
 // page, building a model with the mouse (library, placing, connecting,
 // properties), running it and watching it in 2D and 3D, statistics and charts,
-// experiments and reports, system dynamics and agents, files and settings.
+// experiments and reports, system dynamics and agents, designing a smart factory,
+// files and settings.
 //
 // It works on models of its own (samples); the user's model is put back at the
 // end, and the settings it changes are restored. While it runs, popups open
@@ -22,9 +23,11 @@ async function until(test, timeout = 6000) {
 }
 const ko = () => getLanguage() !== 'en';
 
-export const CHAPTERS = ['start', 'build', 'run', 'analyse', 'paradigms', 'help'];
+export const CHAPTERS = ['start', 'build', 'run', 'analyse', 'paradigms', 'factory', 'help'];
 
 const pick = (a, type) => a.app.model()?.blocks.find((b) => b.type === type);
+
+const LIVE_EXAMPLE = { kind: 'opcua', url: 'opc.tcp://192.168.0.20:4840', user: '', security: 'encrypt', interval: 1, tags: [['CycleTime', 'set', 'time', 1], ['Load', 'compare', 'utilization', 0.01]].map(([tag, use, item, factor]) => ({ address: `ns=2;s=Cell1.${tag}`, field: '', use, target: `Cell 1.${item}`, factor })) };
 
 export const STEPS = [
   // ── start
@@ -56,6 +59,12 @@ export const STEPS = [
   { id: 'agents', chapter: 'paradigms', target: '#views', dwell: 7000, async run(a) { await a.project('epidemic'); a.app.runPause(); } },
   { id: 'hybrid', chapter: 'paradigms', target: '#views', dwell: 7000, async run(a) { await a.project('hybrid'); a.app.runPause(); } },
   { id: 'traffic', chapter: 'paradigms', target: '#views', dwell: 7000, async run(a) { await a.project('intersection'); a.app.runPause(); } },
+  // ── factory
+  { id: 'factoryPlan', chapter: 'factory', target: '#properties', dwell: 9000, async run(a) { await a.closeMenus(); await a.project('jobshop'); a.app.setViewMode('split'); a.select('Orders'); await sleep(250); q('#properties .list-prop')?.scrollIntoView({ block: 'center' }); } },
+  { id: 'factoryRun', chapter: 'factory', target: '#views', dwell: 8000, async run(a) { await a.project('jobshop'); a.app.setSelection([]); if (a.app.state.simStatus !== 'running') a.app.runPause(); } },
+  { id: 'factoryKpi', chapter: 'factory', target: '#bottom-panel', dwell: 9000, async run(a) { await a.project('jobshop'); a.app.stopRun({ quiet: true }); await a.app.runToEnd(); a.app.run('showStats'); } },
+  { id: 'factoryAgv', chapter: 'factory', target: '#views', dwell: 9000, async run(a) { await a.project('agv'); a.app.setSelection([]); if (a.app.state.simStatus !== 'running') a.app.runPause(); } },
+  { id: 'factoryLive', chapter: 'factory', target: '#bottom-panel', dwell: 9000, async run(a) { await a.project('agv'); a.app.model().live = LIVE_EXAMPLE; a.app.run('showLive'); } },
   // ── help
   { id: 'save', chapter: 'help', target: '[data-command="save"]', run: (a) => a.project('line') },
   { id: 'settings', chapter: 'help', target: '.web-popup-settings', async run(a) { await a.closeMenus(); await a.project('line'); a.popup(() => a.app.popups.open('settings', { tab: 'simulation' }), 'settings'); } },
@@ -97,6 +106,7 @@ export class Tutorial {
         await sleep(150);
       },
       popup(open, kind) { Promise.resolve(open()).catch(() => {}); return until(() => q(`.web-popup-${kind}`) && getComputedStyle(q(`.web-popup-${kind}`)).visibility !== 'hidden'); },
+      select(name) { const b = app.model()?.blocks.find((x) => x.name === name); if (b) app.setSelection([b.id]); },
       closeMenus: () => tutorial.closeAll(),
       ko,
     };

@@ -19,6 +19,12 @@ function neighbours(model, id, dir) {
     .map((l) => model.blocks.find((b) => b.id === (dir === 'down' ? l.to.block : l.from.block))).filter(Boolean);
 }
 
+/** The first queue without a due-date rule gets it. */
+function dueFix(model) {
+  const queue = model.blocks.find((b) => baseOf(b.type) === 'queue' && b.props.discipline !== 'due');
+  return { key: 'dueFirst', params: { name: queue?.name ?? '—' }, ...(queue ? { action: { block: queue.name, prop: 'discipline', value: 'due' } } : {}) };
+}
+
 /** A copy of a distribution with its mean scaled by f (a "make it faster" fix). */
 export function scaleDist(d, f) {
   if (!d || typeof d !== 'object') return d;
@@ -128,6 +134,28 @@ export function diagnose(model, results) {
       add({ id: 'fleetOverload', severity: 'warning', block: name, params: { name, u: pct(r.utilization) }, evidence: [['utilization', pct(r.utilization)], ['fleet', String(r.fleet)], ['distance', `${r2(r.distance)} m`]],
         fixes: [{ key: 'addVehicle', params: { name, from: b.props.fleet, to: b.props.fleet + 1 }, action: { block: name, prop: 'fleet', value: b.props.fleet + 1 } }, { key: 'fasterVehicles', params: { name, from: b.props.speed, to: Math.round(b.props.speed * 1.25) }, action: { block: name, prop: 'speed', value: Math.round(b.props.speed * 1.25) } }, { key: 'shorterRoutes', params: { name } }] });
     }
+    if (base === 'transporter' && r.trafficShare > 0.15) {
+      add({ id: 'trafficJam', severity: r.trafficShare > 0.3 ? 'warning' : 'info', block: name, params: { name, u: pct(r.trafficShare) }, evidence: [['traffic', pct(r.trafficShare)], ['fleet', String(r.fleet)], ['gridlocks', String(r.gridlocks)]],
+        fixes: [{ key: 'moreAisles', params: { name } }, ...(b.props.fleet > 1 ? [{ key: 'fewerVehicles', params: { name, from: b.props.fleet, to: b.props.fleet - 1 }, action: { block: name, prop: 'fleet', value: b.props.fleet - 1 } }] : [])] });
+    }
+    if (base === 'transporter' && r.chargingShare > 0.2) {
+      add({ id: 'charging', severity: 'info', block: name, params: { name, u: pct(r.chargingShare) }, evidence: [['charging', pct(r.chargingShare)], ['minCharge', pct(r.minCharge)]],
+        fixes: [{ key: 'addCharger', params: { name, from: b.props.chargers, to: b.props.chargers + 1 }, action: { block: name, prop: 'chargers', value: b.props.chargers + 1 } }, { key: 'fasterCharge', params: { name, from: b.props.chargeTime, to: +(b.props.chargeTime / 2).toFixed(2) }, action: { block: name, prop: 'chargeTime', value: +(b.props.chargeTime / 2).toFixed(2) } }] });
+    }
+    // ── effectiveness, changeovers, walking
+    if (r.oee != null && r.in > 10 && r.oee < 0.6 && r.utilization > 0.6) {
+      const worst = [['availability', r.availability], ['performance', r.performance], ['quality', r.quality]].sort((x, y) => x[1] - y[1])[0][0];
+      add({ id: 'lowOee', severity: r.oee < 0.4 ? 'warning' : 'info', block: name, params: { name, u: pct(r.oee) }, evidence: [['oee', pct(r.oee)], ['availability', pct(r.availability)], ['performance', pct(r.performance)], ['quality', pct(r.quality)]], fixes: [{ key: { availability: 'raiseAvailability', performance: 'raisePerformance', quality: 'raiseQuality' }[worst], params: { name } }] });
+    }
+    if (r.setupShare > 0.1) {
+      const queue = neighbours(model, b.id, 'up').find((x) => baseOf(x.type) === 'queue');
+      add({ id: 'changeovers', severity: r.setupShare > 0.25 ? 'warning' : 'info', block: name, params: { name, u: pct(r.setupShare) }, evidence: [['setup', pct(r.setupShare)]],
+        fixes: [...(Number(b.props.setup) > 0 ? [{ key: 'reduceSetup', params: { name, setup: b.props.setup }, action: { block: name, prop: 'setup', value: +(b.props.setup / 2).toFixed(3) } }] : []), { key: 'groupProducts', params: { name: queue?.name ?? name }, ...(queue && queue.props.discipline !== 'sameType' ? { action: { block: queue.name, prop: 'discipline', value: 'sameType' } } : {}) }] });
+    }
+    if (r.walkShare > 0.08) add({ id: 'walking', severity: r.walkShare > 0.2 ? 'warning' : 'info', block: name, params: { name, u: pct(r.walkShare) }, evidence: [['walk', pct(r.walkShare)]], fixes: [{ key: 'moveCloser', params: { name, pool: b.props.pool || '—' } }] });
+    // ── slower than the takt
+    if (r.taktLoad > 1.02) add({ id: 'overTakt', severity: 'error', block: name, params: { name, u: pct(r.taktLoad), cycle: r2(r.stationCycle), takt: r2(k.takt), unit: u }, evidence: [['stationCycle', `${r2(r.stationCycle)} ${u}`], ['takt', `${r2(k.takt)} ${u}`]],
+      fixes: [...(base === 'process' ? [{ key: 'addCapacity', params: { name, from: b.props.capacity, to: Math.ceil(b.props.capacity * r.taktLoad) }, action: { block: name, prop: 'capacity', value: Math.ceil(b.props.capacity * r.taktLoad) } }] : []), { key: 'splitWork', params: { name } }] });
     // ── storage full
     if (['rack', 'parking'].includes(base) && r.fillMean > 0.9) {
       const key = base === 'parking' ? 'spaces' : 'bays';
@@ -155,6 +183,9 @@ export function diagnose(model, results) {
     const work = stations.reduce((s, [n]) => { const b = byName.get(n); return s + (b?.props?.time ? distMean(b.props.time) : 0); }, 0);
     if (work > 0 && work / k.cycleMean < 0.3) add({ id: 'waitingDominates', severity: 'info', params: { eff: pct(work / k.cycleMean), cycle: r2(k.cycleMean), u }, evidence: [['cycle', `${r2(k.cycleMean)} ${u}`], ['work', `${r2(work)} ${u}`]], fixes: [{ key: 'reduceWip', params: {} }, { key: 'pullSystem', params: {} }] });
   }
+  // ── late orders, investment that does not pay back
+  if (k.late > 0) add({ id: 'lateOrders', severity: k.onTimeRate < 0.9 ? 'warning' : 'info', params: { n: k.late, u: pct(k.onTimeRate) }, evidence: [['onTime', pct(k.onTimeRate)], ['late', String(k.late)]], fixes: [{ key: 'releaseEarlier', params: {} }, dueFix(model)] });
+  if (k.payback === Infinity) add({ id: 'noPayback', severity: 'warning', params: { cost: r2(k.cost) }, evidence: [['invested', r2(k.invested)], ['profit', r2(k.profitYear)]], fixes: [{ key: 'raiseMargin', params: {} }] });
   // ── work piling up in the system
   if (k.created > 50 && k.completed < k.created * 0.8 && k.wipNow > 20) {
     add({ id: 'wipBuildup', severity: 'warning', params: { created: k.created, completed: k.completed, wip: k.wipNow }, evidence: [['created', String(k.created)], ['completed', String(k.completed)], ['wipNow', String(k.wipNow)]], fixes: [{ key: 'raiseCapacity', params: {} }, { key: 'slowerArrivals', params: {} }] });

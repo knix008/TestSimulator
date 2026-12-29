@@ -7,6 +7,7 @@
 //
 // The canvas never changes the model itself: it calls the app (`api`) with
 // what the user did, and the app records it as an undoable change.
+import { underlayBounds, underlayDrawing } from '../data/underlay.js';
 import { BLOCK_TYPES, baseOf, blockBounds, isPathType, isSd, pathPoints, portsOf } from '../sim/blocks.js';
 import { icon } from '../icons.js';
 import { formatMetres, gridLevel } from './grid.js';
@@ -134,8 +135,9 @@ export class Canvas2D {
     if (!model) return;
     let b = bounds;
     if (!b) {
-      if (!model.blocks.length) { this.view = { cx: 0, cy: 0, scale: 18 }; this.dirty = true; return; }
-      b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      const plan = model.underlay?.visible ? underlayBounds(model.underlay) : null;
+      if (!model.blocks.length && !plan) { this.view = { cx: 0, cy: 0, scale: 18 }; this.dirty = true; return; }
+      b = plan ?? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       for (const block of model.blocks) { const q = blockBounds(block); b.x0 = Math.min(b.x0, q.x0); b.y0 = Math.min(b.y0, q.y0); b.x1 = Math.max(b.x1, q.x1); b.y1 = Math.max(b.y1, q.y1); }
     }
     const w = Math.max(1, b.x1 - b.x0); const h = Math.max(1, b.y1 - b.y0);
@@ -532,8 +534,9 @@ export class Canvas2D {
     ctx.translate(this.width / 2, this.height / 2);
     ctx.scale(s, s);
     ctx.translate(-this.view.cx, -this.view.cy);
+    this.drawUnderlay(model.underlay);
     const sel = new Set(this.api.selection());
-    const order = { zone: 0, population: 1, cellGrid: 1, chart: 1, wall: 2, road: 3, parking: 3, conveyor: 4 };
+    const order = { zone: 0, population: 1, cellGrid: 1, chart: 1, wall: 2, aisle: 2.5, road: 3, parking: 3, conveyor: 4 };
     const rank = (b) => order[baseOf(b.type)] ?? 5;
     const blocks = [...model.blocks].sort((a, b) => rank(a) - rank(b));
     for (const b of blocks) if (rank(b) < 5) this.drawBlock(b, sel.has(b.id), sim);
@@ -544,6 +547,21 @@ export class Canvas2D {
     ctx.restore();
     if (this.options.rulers) this.drawRulers();
     this.dirty = false;
+  }
+
+  /** The floor plan the model is laid out on. */
+  drawUnderlay(u) {
+    const d = u?.visible ? underlayDrawing(u) : null;
+    if (!d) return;
+    if (this.underlay?.lines !== d.lines) { const path = new Path2D(); for (const p of d.lines) { path.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) path.lineTo(p[i], p[i + 1]); } this.underlay = { lines: d.lines, path }; }
+    const ctx = this.ctx; const k = this.view.scale * u.scale;
+    ctx.save();
+    ctx.translate(u.x, u.y); ctx.rotate((u.rot * Math.PI) / 180); ctx.scale(u.scale, u.scale);
+    ctx.globalAlpha = u.opacity / 100; ctx.strokeStyle = this.colors.dark ? '#93c5fd' : '#1e3a8a'; ctx.lineWidth = 1 / k; ctx.lineJoin = 'round';
+    ctx.stroke(this.underlay.path);
+    ctx.fillStyle = ctx.strokeStyle; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    for (const q of d.texts) { if (q.h * k < 6) continue; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate((q.rot * Math.PI) / 180); const f = q.h / 10; ctx.scale(f, f); ctx.font = '13px sans-serif'; ctx.fillText(q.text, 0, 0); ctx.restore(); }
+    ctx.restore();
   }
 
   drawGrid(model) {
@@ -909,6 +927,20 @@ export class Canvas2D {
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(250,204,21,0.8)'; ctx.lineWidth = Math.max(this.px(1), 0.1);
       this.strokeOffset(pts, -width / 2 + 0.2); this.strokeOffset(pts, width / 2 - 0.2);
+    } else if (base === 'aisle') {
+      // A floor lane with its edges marked; the arrows say which way vehicles drive.
+      const width = Number(b.props.width) || 2.4; const both = b.props.direction !== 'oneway';
+      ctx.lineCap = 'square';
+      line(); ctx.strokeStyle = selected ? c.accent : mix(c.surface, '#0891b2', 0.55); ctx.lineWidth = width + Math.max(0.12, this.px(selected ? 4 : 1.5)); ctx.stroke();
+      line(); ctx.strokeStyle = mix(c.surface, '#0891b2', 0.14); ctx.lineWidth = width; ctx.stroke();
+      ctx.lineCap = 'butt';
+      if (both) { line(); ctx.strokeStyle = mix(c.surface, '#0891b2', 0.6); ctx.lineWidth = Math.max(this.px(1), 0.05); ctx.setLineDash([0.6, 0.6]); ctx.stroke(); ctx.setLineDash([]); }
+      const size = Math.max(0.35, width * 0.28);
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i]; const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) continue;
+        const ux = (x1 - x0) / L; const uy = (y1 - y0) / L; const off = both ? width / 4 : 0;
+        for (let s = Math.min(L / 2, 3); s < L - 0.4; s += 6) for (const dir of both ? [1, -1] : [1]) { const x = x0 + ux * s - uy * off * dir; const y = y0 + uy * s + ux * off * dir; this.arrow(x - ux * size * dir, y - uy * size * dir, x + (ux * size * dir) / 2, y + (uy * size * dir) / 2, '#0891b2', size); }
+      }
     } else if (base === 'wall') {
       line(); ctx.strokeStyle = selected ? c.accent : '#64748b'; ctx.lineWidth = Math.max(Number(b.props.thickness) || 0.2, this.px(3)); ctx.lineCap = 'square'; ctx.stroke(); ctx.lineCap = 'butt';
     } else {
@@ -929,7 +961,7 @@ export class Canvas2D {
     }
     if (this.options.labels && this.view.scale > 5 && base !== 'wall') {
       const mid = pts[Math.floor((pts.length - 1) / 2)]; const nxt = pts[Math.floor((pts.length - 1) / 2) + 1] ?? mid;
-      const label = live ? `${b.name} · ${Math.round(live.contents ?? 0)}` : b.name;
+      const label = live && base !== 'aisle' ? `${b.name} · ${Math.round(live.contents ?? 0)}` : b.name;
       this.text(label, (mid[0] + nxt[0]) / 2, (mid[1] + nxt[1]) / 2 - (base === 'road' ? (Number(b.props.lanes) || 1) * 1.75 + this.px(9) : (Number(b.props.width) || 0.8) / 2 + this.px(9)), { size: 10, color: c.muted, weight: 600 });
     }
     if (this.options.ports && (selected || this.hover === b.id || this.tool === 'connect' || this.drag?.kind === 'connect')) {
@@ -1085,6 +1117,7 @@ export class Canvas2D {
       roundRect(ctx, -L / 2, -W / 2, L, W, 0.15); ctx.fill();
       ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(L / 2 - 0.25, -W / 2 + 0.1, 0.15, W - 0.2);
       ctx.restore();
+      if (v.charge != null) this.battery(v.x, v.y - 0.85, v.charge, v.state === 'charging');
     }
     // Entities.
     // Floor that waiting lines take beside their block.
@@ -1110,6 +1143,14 @@ export class Canvas2D {
         this.square(x, y, size, heading, k * s > 10);
       }
     }
+  }
+
+  /** A vehicle's battery: how full it is, and green while it charges. */
+  battery(x, y, charge, charging) {
+    const ctx = this.ctx; const w = 1; const h = 0.24;
+    ctx.fillStyle = this.colors.surface; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.fillStyle = charging ? '#22c55e' : charge < 0.25 ? '#ef4444' : charge < 0.5 ? '#f59e0b' : '#0891b2'; ctx.fillRect(x - w / 2, y - h / 2, w * clamp(charge, 0, 1), h);
+    ctx.strokeStyle = this.colors.muted; ctx.lineWidth = Math.max(this.px(0.8), 0.03); ctx.strokeRect(x - w / 2, y - h / 2, w, h);
   }
 
   /** A box seen from above, turned the way it moves. */

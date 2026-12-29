@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 340,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a8t1dgul",
+   "id": "bmy8h1ssp1dm4t",
    "type": "trainSource",
    "name": "Depot",
    "x": -160,
@@ -65,11 +71,20 @@
     ],
     "shape": "train",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a8t1dhnd",
+   "id": "bmy8h1ssq1dnyb",
    "type": "railTrack",
    "name": "Track 1",
    "x": -158,
@@ -79,7 +94,10 @@
     "speed": 1200,
     "spacing": 120,
     "width": 1.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -93,7 +111,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8t1di55",
+   "id": "bmy8h1ssq1dohq",
    "type": "railStation",
    "name": "Station A",
    "x": -82,
@@ -123,11 +141,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8t1dj8t",
+   "id": "bmy8h1ssq1dpws",
    "type": "railSignal",
    "name": "Signal 1",
    "x": -74,
@@ -142,7 +166,7 @@
    }
   },
   {
-   "id": "bmwhr4a8t1dnmi",
+   "id": "bmy8h1ssq1dtog",
    "type": "railTrack",
    "name": "Track 2",
    "x": -68,
@@ -152,7 +176,10 @@
     "speed": 1200,
     "spacing": 120,
     "width": 1.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -166,7 +193,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8t1dosa",
+   "id": "bmy8h1ssq1dudg",
    "type": "railStation",
    "name": "Station B",
    "x": 8,
@@ -196,11 +223,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8t1dpev",
+   "id": "bmy8h1ssq1dvp2",
    "type": "railSignal",
    "name": "Signal 2",
    "x": 16,
@@ -215,7 +248,7 @@
    }
   },
   {
-   "id": "bmwhr4a8t1dtk9",
+   "id": "bmy8h1ssq1dzt5",
    "type": "railTrack",
    "name": "Track 3",
    "x": 22,
@@ -225,7 +258,10 @@
     "speed": 1200,
     "spacing": 120,
     "width": 1.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -239,7 +275,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8t1duuv",
+   "id": "bmy8h1ssq1e026",
    "type": "railStation",
    "name": "Station C",
    "x": 98,
@@ -269,11 +305,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a8u1dv2w",
+   "id": "bmy8h1ssq1e141",
    "type": "railSignal",
    "name": "Signal 3",
    "x": 106,
@@ -288,7 +330,7 @@
    }
   },
   {
-   "id": "bmwhr4a8u1dznu",
+   "id": "bmy8h1ssq1e5f0",
    "type": "railTrack",
    "name": "Track 4",
    "x": 112,
@@ -298,7 +340,10 @@
     "speed": 1200,
     "spacing": 120,
     "width": 1.5,
-    "accumulating": true
+    "accumulating": true,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    },
    "points": [
     [
@@ -312,7 +357,7 @@
    ]
   },
   {
-   "id": "bmwhr4a8u1e0gq",
+   "id": "bmy8h1ssq1e6ki",
    "type": "trainSink",
    "name": "Terminus",
    "x": 156,
@@ -323,144 +368,144 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a8t1dksr",
+   "id": "lmy8h1ssq1dqee",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dgul",
+    "block": "bmy8h1ssp1dm4t",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dhnd",
+    "block": "bmy8h1ssq1dnyb",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8t1dl7a",
+   "id": "lmy8h1ssq1drr1",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dhnd",
+    "block": "bmy8h1ssq1dnyb",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1di55",
+    "block": "bmy8h1ssq1dohq",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8t1dm77",
+   "id": "lmy8h1ssq1dspd",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1di55",
+    "block": "bmy8h1ssq1dohq",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dj8t",
+    "block": "bmy8h1ssq1dpws",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8t1dqtb",
+   "id": "lmy8h1ssq1dw2j",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dj8t",
+    "block": "bmy8h1ssq1dpws",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dnmi",
+    "block": "bmy8h1ssq1dtog",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8t1dris",
+   "id": "lmy8h1ssq1dxde",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dnmi",
+    "block": "bmy8h1ssq1dtog",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dosa",
+    "block": "bmy8h1ssq1dudg",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8t1dsf4",
+   "id": "lmy8h1ssq1dyxn",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dosa",
+    "block": "bmy8h1ssq1dudg",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dpev",
+    "block": "bmy8h1ssq1dvp2",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8u1dwfs",
+   "id": "lmy8h1ssq1e2hh",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dpev",
+    "block": "bmy8h1ssq1dvp2",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1dtk9",
+    "block": "bmy8h1ssq1dzt5",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8u1dxsd",
+   "id": "lmy8h1ssq1e3cq",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1dtk9",
+    "block": "bmy8h1ssq1dzt5",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8t1duuv",
+    "block": "bmy8h1ssq1e026",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8u1dyms",
+   "id": "lmy8h1ssq1e47c",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8t1duuv",
+    "block": "bmy8h1ssq1e026",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8u1dv2w",
+    "block": "bmy8h1ssq1e141",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8u1e17l",
+   "id": "lmy8h1ssq1e7x9",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8u1dv2w",
+    "block": "bmy8h1ssq1e141",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8u1dznu",
+    "block": "bmy8h1ssq1e5f0",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a8u1e28u",
+   "id": "lmy8h1ssq1e8gt",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a8u1dznu",
+    "block": "bmy8h1ssq1e5f0",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a8u1e0gq",
+    "block": "bmy8h1ssq1e6ki",
     "port": 0
    },
    "points": []
@@ -479,5 +524,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.390Z"
+ "savedAt": "2026-12-29T08:56:16.394Z"
 }

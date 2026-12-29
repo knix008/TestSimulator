@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { underlayDrawing } from '../data/underlay.js';
 import { BLOCK_TYPES, baseOf, blockBounds, pathPoints, pathLength, pointAlong, portsOf } from '../sim/blocks.js';
 import { Kit, labelTexture, concreteTexture, quadGeometry, rectQuad, frameRects } from './kit.js';
 import { Builder, buildBlock } from './blocks3d.js';
@@ -125,7 +126,7 @@ export class View3D {
     this.buildTimer = null;
     this.clearBlocks();
     const model = this.model;
-    if (!model) { this.buildFloor(); this.requestRender(); return; }
+    if (!model) { this.buildUnderlay(null); this.buildFloor(); this.requestRender(); return; }
     const B = new Builder(this.kit, this.trash);
     for (const v of this.labelCache.values()) v.used = false;
     for (const b of model.blocks ?? []) {
@@ -145,9 +146,27 @@ export class View3D {
     }
     for (const [name, v] of this.labelCache) if (!v.used) { v.tex.dispose(); v.mat.dispose(); this.labelCache.delete(name); }
     this.buildLinks(model);
+    this.buildUnderlay(model.underlay);
     this.buildFloor();
     this.refreshSelection();
     this.requestRender();
+  }
+
+  /** The floor plan as lines just above the floor. */
+  buildUnderlay(u) {
+    const d = u?.visible ? underlayDrawing(u) : null;
+    if (this.underlay && (!d || this.underlay.userData.lines !== d.lines)) { this.underlay.removeFromParent(); this.underlay.geometry.dispose(); this.underlay.material.dispose(); this.underlay = null; }
+    if (!d) return;
+    if (!this.underlay) {
+      let n = 0; for (const p of d.lines) n += p.length / 2 - 1;
+      const pos = new Float32Array(n * 6); let o = 0;
+      for (const p of d.lines) for (let i = 2; i < p.length; i += 2) { pos[o++] = p[i - 2]; pos[o++] = 0; pos[o++] = p[i - 1]; pos[o++] = p[i]; pos[o++] = 0; pos[o++] = p[i + 1]; }
+      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.underlay = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: '#1e40af', transparent: true, depthWrite: false }));
+      this.underlay.userData.lines = d.lines; this.scene.add(this.underlay);
+    }
+    this.underlay.material.opacity = u.opacity / 100;
+    this.underlay.position.set(u.x, 0.015, u.y); this.underlay.rotation.y = (-u.rot * Math.PI) / 180; this.underlay.scale.setScalar(u.scale);
   }
 
   clearBlocks() {

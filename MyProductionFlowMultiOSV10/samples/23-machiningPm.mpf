@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a7oim64",
+   "id": "bmy8h1sr9is68",
    "type": "resourcePool",
    "name": "Setters",
    "x": 0,
@@ -43,11 +49,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a7pinxm",
+   "id": "bmy8h1sr9itqe",
    "type": "source",
    "name": "Blanks",
    "x": -20,
@@ -90,11 +98,20 @@
     ],
     "shape": "part",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a7piort",
+   "id": "bmy8h1sr9iuzp",
    "type": "queue",
    "name": "Queue",
    "x": -14,
@@ -107,7 +124,7 @@
    }
   },
   {
-   "id": "bmwhr4a7pipzt",
+   "id": "bmy8h1sr9ivjr",
    "type": "select",
    "name": "Load",
    "x": -9,
@@ -122,7 +139,7 @@
    }
   },
   {
-   "id": "bmwhr4a7piqqg",
+   "id": "bmy8h1sr9iw4w",
    "type": "cncMachine",
    "name": "CNC1",
    "x": -2,
@@ -152,11 +169,17 @@
      "mode": 20,
      "max": 40
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7pirrm",
+   "id": "bmy8h1sr9ixt",
    "type": "maintenance",
    "name": "PM1",
    "x": 4,
@@ -178,7 +201,7 @@
    }
   },
   {
-   "id": "bmwhr4a7pissv",
+   "id": "bmy8h1sr9iyjy",
    "type": "cncMachine",
    "name": "CNC2",
    "x": -2,
@@ -208,11 +231,17 @@
      "mode": 20,
      "max": 40
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7pitp7",
+   "id": "bmy8h1sr9izb6",
    "type": "maintenance",
    "name": "PM2",
    "x": 4,
@@ -234,7 +263,7 @@
    }
   },
   {
-   "id": "bmwhr4a7piuon",
+   "id": "bmy8h1sr9j0v6",
    "type": "cncMachine",
    "name": "CNC3",
    "x": -2,
@@ -264,11 +293,17 @@
      "mode": 20,
      "max": 40
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7piv1g",
+   "id": "bmy8h1sr9j14d",
    "type": "maintenance",
    "name": "PM3",
    "x": 4,
@@ -290,7 +325,7 @@
    }
   },
   {
-   "id": "bmwhr4a7piwgx",
+   "id": "bmy8h1sr9j2wv",
    "type": "merge",
    "name": "Collect",
    "x": 9,
@@ -301,7 +336,7 @@
    }
   },
   {
-   "id": "bmwhr4a7pixvs",
+   "id": "bmy8h1sr9j3zk",
    "type": "inspectionStation",
    "name": "Gauge",
    "x": 14,
@@ -331,11 +366,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7piy3o",
+   "id": "bmy8h1sraj4k0",
    "type": "sink",
    "name": "OK",
    "x": 19,
@@ -344,7 +385,7 @@
    "props": {}
   },
   {
-   "id": "bmwhr4a7pizs3",
+   "id": "bmy8h1sraj5kf",
    "type": "sink",
    "name": "NG",
    "x": 14,
@@ -355,144 +396,144 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a7pj0up",
+   "id": "lmy8h1sraj6i8",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pinxm",
+    "block": "bmy8h1sr9itqe",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piort",
+    "block": "bmy8h1sr9iuzp",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj1zp",
+   "id": "lmy8h1sraj7uc",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7piort",
+    "block": "bmy8h1sr9iuzp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7pipzt",
+    "block": "bmy8h1sr9ivjr",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj289",
+   "id": "lmy8h1sraj8jx",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pipzt",
+    "block": "bmy8h1sr9ivjr",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piqqg",
+    "block": "bmy8h1sr9iw4w",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj3tb",
+   "id": "lmy8h1sraj9tk",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7piqqg",
+    "block": "bmy8h1sr9iw4w",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piwgx",
+    "block": "bmy8h1sr9j2wv",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj43j",
+   "id": "lmy8h1srajald",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pipzt",
+    "block": "bmy8h1sr9ivjr",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a7pissv",
+    "block": "bmy8h1sr9iyjy",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj5lf",
+   "id": "lmy8h1srajbvb",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pissv",
+    "block": "bmy8h1sr9iyjy",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piwgx",
+    "block": "bmy8h1sr9j2wv",
     "port": 1
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj6gr",
+   "id": "lmy8h1srajc2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pipzt",
+    "block": "bmy8h1sr9ivjr",
     "port": 2
    },
    "to": {
-    "block": "bmwhr4a7piuon",
+    "block": "bmy8h1sr9j0v6",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj7gp",
+   "id": "lmy8h1srajdq6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7piuon",
+    "block": "bmy8h1sr9j0v6",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piwgx",
+    "block": "bmy8h1sr9j2wv",
     "port": 2
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj8ey",
+   "id": "lmy8h1sraje32",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7piwgx",
+    "block": "bmy8h1sr9j2wv",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7pixvs",
+    "block": "bmy8h1sr9j3zk",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pj9uv",
+   "id": "lmy8h1srajfgj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pixvs",
+    "block": "bmy8h1sr9j3zk",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7piy3o",
+    "block": "bmy8h1sraj4k0",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7pjakz",
+   "id": "lmy8h1srajgnt",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7pixvs",
+    "block": "bmy8h1sr9j3zk",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a7pizs3",
+    "block": "bmy8h1sraj5kf",
     "port": 0
    },
    "points": []
@@ -511,5 +552,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.349Z"
+ "savedAt": "2026-12-29T08:56:16.342Z"
 }

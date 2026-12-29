@@ -396,6 +396,61 @@ export const CASES = [
     if (A.state.settings.showLeftPanel === before[0]) throw new Error('did not toggle');
     A.run('leftPanel'); await T.frames(2);
     return 1;`],
+  ['smart factory: a plan, measured times and a floor plan come in from files, one question after another', `
+    await T.fresh('flow'); A.actions.setViewMode('split'); await T.sleep(200); const m = T.model(); const enc = (t) => new TextEncoder().encode(t);
+    const src = m.blocks.find((b) => b.type === 'source'); const mc = T.byName('Machine');
+    const answer = async (job, words) => { await T.popupReady('confirm', 8000); await T.sleep(100); const doc = T.frameOf('confirm').contentDocument; for (const w of words) if (!doc.body.innerText.includes(w)) throw new Error('the question lacks ' + w + ': ' + doc.body.innerText); doc.querySelector('[data-value="ok"]').click(); return job; };
+    const plan = A.api.importPlan({ name: 'plan.csv', bytes: enc('Release,Product,Quantity,Due\\n08:00,A,20,10:00\\n09:00,B,25,12:00\\n') });
+    if (!(await answer(plan, ['A', 'B', '45']))) throw new Error('plan refused');
+    if (src.props.arrivalMode !== 'plan' || JSON.stringify(src.props.plan) !== JSON.stringify([{ time: 0, type: 'A', qty: 20, due: 120 }, { time: 60, type: 'B', qty: 25, due: 240 }])) throw new Error(JSON.stringify(src.props.plan));
+    const rows = ['Machine']; for (let i = 0; i < 80; i++) rows.push((4 + 2 * Math.sin(i * 7.3) + Math.cos(i * 3.1)).toFixed(2));
+    if (!(await answer(A.api.importTimes({ name: 't.csv', bytes: enc(rows.join('\\n')) }), ['Machine', '80']))) throw new Error('times refused');
+    if (mc.props.time.type === 'constant') throw new Error(JSON.stringify(mc.props.time));
+    const L = (a, b, c, d) => ['0', 'LINE', '10', a, '20', b, '11', c, '21', d]; const dxf = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', ...L(0, 0, 30000, 0), ...L(30000, 0, 30000, 20000), '0', 'ENDSEC', '0', 'EOF'];
+    if (!(await A.api.importDxf({ name: 'hall.dxf', bytes: enc(dxf.join('\\n')) }))) throw new Error('no floor plan');
+    A.actions.setSelection([]); await T.frames(3);
+    if (!T.model().underlay || !document.querySelector('[data-underlay]')) throw new Error('floor plan not in the model settings');
+    A.actions.setSelection([src.id]); await T.frames(3); const shown = [...document.querySelectorAll('#properties input')].map((i) => i.value); if (!shown.includes('B') || !shown.includes('240')) throw new Error('no plan rows: ' + shown);
+    await A.actions.runToEnd(); await T.frames(3); const k = A.state.results.kpi;
+    if (!(k.completed > 0) || k.onTimeRate == null) throw new Error(JSON.stringify(k));
+    A.run('undo'); if (T.model().underlay) throw new Error('undo kept the floor plan'); A.run('redo'); if (!T.model().underlay) throw new Error('redo lost it');
+    A.run('removeUnderlay'); if (T.model().underlay) throw new Error('not removed'); return k.completed;`, 60000],
+  ['smart factory: AGVs on aisles are drawn, charge and never overlap; OEE, takt and energy are shown', `
+    await T.sample('agv'); A.actions.setViewMode('split'); await T.sleep(400); await A.actions.runToEnd(); A.run('showStats'); await T.frames(3);
+    const text = document.querySelector('#bottom-panel, .bottom-panel')?.innerText ?? document.body.innerText;
+    for (const key of ['kpi.oee', 'kpi.takt', 'kpi.energy', 'kpi.payback']) if (!text.includes(A.t(key))) throw new Error('missing ' + A.t(key));
+    if (A.state.results.errors.length) throw new Error(A.state.results.errors.join());
+    const v = A.state.sim.vehicleViews(); if (v.length !== 6 || v.some((q) => q.charge == null)) throw new Error('vehicles ' + JSON.stringify(v));
+    for (let i = 0; i < v.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(v[i].x - v[j].x, v[i].y - v[j].y) < 0.95) throw new Error('two vehicles share a place');
+    return v.length;`, 60000],
+  ['live equipment: values set the running model and stand beside its own numbers', `
+    await T.fresh('flow'); const real = window.WebSocket; const field = (s) => { const b = new TextEncoder().encode(s); return [b.length >> 8, b.length & 255, ...b]; }; let ws = null;
+    // A broker inside the page: the messages themselves are tested in live.test.js.
+    window.WebSocket = class { constructor() { this.readyState = 0; ws = this; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 5); } send(b) { if (b[0] >> 4 === 1) setTimeout(() => this.onmessage?.({ data: new Uint8Array([0x20, 2, 0, 0]).buffer }), 5); } close() { this.readyState = 3; } say(topic, body) { const p = [...field(topic), ...new TextEncoder().encode(body)]; this.onmessage?.({ data: new Uint8Array([0x30, p.length, ...p]).buffer }); } };
+    try {
+      A.api.change('op.live', (m) => { m.live = { kind: 'mqtt', url: 'ws://plant:9001', user: '', interval: 1, tags: [{ address: 'cnc/time', field: '', use: 'set', target: 'Machine.time', factor: 1 }, { address: 'cnc/load', field: 'pct', use: 'compare', target: 'Machine.utilization', factor: 0.01 }] }; });
+      A.run('showLive'); await T.frames(3); const tab = document.querySelector('.live-tab, [data-live-tab], #bottom-panel') ?? document.body;
+      A.run('liveConnect'); await T.until(() => A.api.link.status === 'on', 5000, 'connected');
+      A.actions.setSpeed(20); A.actions.runPause(); await T.until(() => A.state.sim && A.state.sim.now > 1, 8000, 'running');
+      ws.say('cnc/time', '1.25'); ws.say('cnc/load', '{"pct":62}'); await T.sleep(600);
+      const node = A.state.sim.byName.get('Machine'); if (node.p.time.value !== 1.25) throw new Error('not set: ' + JSON.stringify(node.p.time));
+      if (T.byName('Machine').props.time.value === 1.25) throw new Error('the design was changed');
+      if (!document.body.innerText.includes('0.62')) throw new Error('value not shown'); 
+      // Tags can be added during a run, and the run goes on.
+      const at = A.state.sim.now; document.querySelector('[data-live-add]').click(); await T.frames(2);
+      if (T.model().live.tags.length !== 3 || !A.state.sim || A.state.sim.now < at) throw new Error('no new tag during the run');
+      A.actions.runPause(); A.run('liveDisconnect'); if (A.api.link.status !== 'off') throw new Error('still connected');
+      // OPC UA offers its security, and the app's certificate; an unknown certificate is asked about once.
+      const kind = document.querySelector('[data-live="kind"]'); kind.value = 'opcua'; kind.dispatchEvent(new Event('change', { bubbles: true })); await T.frames(2);
+      const how = document.querySelector('[data-live="security"]'); how.value = 'encrypt'; how.dispatchEvent(new Event('change', { bubbles: true })); await T.frames(2);
+      if (T.model().live.security !== 'encrypt' || !document.querySelector('[data-command="liveCertificate"]')) throw new Error('no security');
+      const { ownIdentity, readCertificate, fingerprint } = await import('/src/live/security.js'); const mine = await ownIdentity(); if (readCertificate(mine.der).subject !== 'MyProductionFlow' || (await ownIdentity()).uri !== mine.uri) throw new Error('no certificate');
+      const cert = { server: 'plant:4840', fingerprint: await fingerprint(mine.der), subject: 'PLC', until: Date.now() }; const answer = A.api.link.trust(cert);
+      await T.until(() => A.popups.isOpen('confirm'), 8000, 'question'); const frame = await T.until(() => [...document.querySelectorAll('.web-popup-confirm iframe')].find((f) => f.contentDocument?.querySelector('[data-value="ok"]')), 8000, 'answer button');
+      if (!frame.contentDocument.body.innerText.includes(cert.fingerprint)) throw new Error('no fingerprint'); for (const li of frame.contentDocument.querySelectorAll('.confirm-items li')) if (li.scrollWidth > li.clientWidth + 1 || li.getBoundingClientRect().bottom > frame.contentDocument.querySelector('[data-value="ok"]').getBoundingClientRect().top) throw new Error('fingerprint cut off'); frame.contentDocument.querySelector('[data-value="ok"]').click();
+      if (!await answer || A.api.link.pinOf('plant:4840') !== cert.fingerprint) throw new Error('not remembered'); A.run('liveForget'); if (A.api.link.pinOf('plant:4840')) throw new Error('not forgotten');
+    } finally { window.WebSocket = real; A.api.link.stop(); A.actions.stopRun(); }
+    return 1;`, 40000],
   ['every template builds, checks and runs', `
     const out = {};
     for (const [id] of A.domain.TEMPLATES) { await T.fresh(id); await A.actions.runToEnd(); if (A.state.problems.some((p) => p.severity === 'error')) throw new Error(id + ' has errors'); out[id] = A.state.simStatus; }

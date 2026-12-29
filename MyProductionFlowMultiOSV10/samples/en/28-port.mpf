@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 100,
   "floorDepth": 60,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a7ypid8",
+   "id": "bmy8h1srlpocr",
    "type": "zone",
    "name": "Quay",
    "x": -30,
@@ -35,7 +41,7 @@
    "h": 40
   },
   {
-   "id": "bmwhr4a7ypjby",
+   "id": "bmy8h1srlppdn",
    "type": "zone",
    "name": "Yard",
    "x": 8,
@@ -50,7 +56,7 @@
    "h": 40
   },
   {
-   "id": "bmwhr4a7ypklp",
+   "id": "bmy8h1srlpq7k",
    "type": "source",
    "name": "Vessel",
    "x": -38,
@@ -98,11 +104,20 @@
     ],
     "shape": "container",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a7yplbi",
+   "id": "bmy8h1srlprh5",
    "type": "select",
    "name": "Crane pick",
    "x": -33,
@@ -117,7 +132,7 @@
    }
   },
   {
-   "id": "bmwhr4a7ypmdv",
+   "id": "bmy8h1srlps1z",
    "type": "overheadCrane",
    "name": "STS crane 1",
    "x": -28,
@@ -130,11 +145,19 @@
     "loadTime": 1,
     "unloadTime": 1,
     "returnHome": false,
-    "routing": "manhattan"
+    "routing": "manhattan",
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0,
+    "battery": false,
+    "batteryTime": 480,
+    "chargeTime": 60,
+    "chargeAt": 20,
+    "chargers": 1
    }
   },
   {
-   "id": "bmwhr4a7ypn3j",
+   "id": "bmy8h1srmptz1",
    "type": "overheadCrane",
    "name": "STS crane 2",
    "x": -28,
@@ -147,11 +170,19 @@
     "loadTime": 1,
     "unloadTime": 1,
     "returnHome": false,
-    "routing": "manhattan"
+    "routing": "manhattan",
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0,
+    "battery": false,
+    "batteryTime": 480,
+    "chargeTime": 60,
+    "chargeAt": 20,
+    "chargers": 1
    }
   },
   {
-   "id": "bmwhr4a7ypo7n",
+   "id": "bmy8h1srmpu85",
    "type": "floorStorage",
    "name": "Container yard",
    "x": 4,
@@ -168,13 +199,14 @@
     },
     "storeTime": 1,
     "retrieveTime": 1,
-    "policy": "random"
+    "policy": "random",
+    "invest": 0
    },
    "w": 20,
    "h": 20
   },
   {
-   "id": "bmwhr4a7yppis",
+   "id": "bmy8h1srmpvse",
    "type": "forkliftFleet",
    "name": "Reach stackers",
    "x": 18,
@@ -187,11 +219,19 @@
     "loadTime": 0.4,
     "unloadTime": 0.4,
     "returnHome": true,
-    "routing": "manhattan"
+    "routing": "manhattan",
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0,
+    "battery": false,
+    "batteryTime": 480,
+    "chargeTime": 60,
+    "chargeAt": 20,
+    "chargers": 1
    }
   },
   {
-   "id": "bmwhr4a7ypqyq",
+   "id": "bmy8h1srmpwd1",
    "type": "shippingDock",
    "name": "Gate",
    "x": 26,
@@ -204,11 +244,16 @@
      "min": 2,
      "mode": 4,
      "max": 8
-    }
+    },
+    "typeTimes": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a7yprh2",
+   "id": "bmy8h1srmpxi3",
    "type": "sink",
    "name": "Hinterland",
    "x": 32,
@@ -219,105 +264,105 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a7ypsmn",
+   "id": "lmy8h1srmpymn",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ypklp",
+    "block": "bmy8h1srlpq7k",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7yplbi",
+    "block": "bmy8h1srlprh5",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypt1z",
+   "id": "lmy8h1srmpzhq",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7yplbi",
+    "block": "bmy8h1srlprh5",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7ypmdv",
+    "block": "bmy8h1srlps1z",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypuxi",
+   "id": "lmy8h1srmq0u7",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7yplbi",
+    "block": "bmy8h1srlprh5",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a7ypn3j",
+    "block": "bmy8h1srmptz1",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypvp",
+   "id": "lmy8h1srmq1ps",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ypmdv",
+    "block": "bmy8h1srlps1z",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7ypo7n",
+    "block": "bmy8h1srmpu85",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypwjk",
+   "id": "lmy8h1srmq29d",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ypn3j",
+    "block": "bmy8h1srmptz1",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7ypo7n",
+    "block": "bmy8h1srmpu85",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypx2s",
+   "id": "lmy8h1srmq376",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ypo7n",
+    "block": "bmy8h1srmpu85",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7yppis",
+    "block": "bmy8h1srmpvse",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypycf",
+   "id": "lmy8h1srmq4k2",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7yppis",
+    "block": "bmy8h1srmpvse",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7ypqyq",
+    "block": "bmy8h1srmpwd1",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a7ypzmx",
+   "id": "lmy8h1srmq5w6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7ypqyq",
+    "block": "bmy8h1srmpwd1",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7yprh2",
+    "block": "bmy8h1srmpxi3",
     "port": 0
    },
    "points": []
@@ -334,5 +379,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.358Z"
+ "savedAt": "2026-12-29T08:56:16.354Z"
 }

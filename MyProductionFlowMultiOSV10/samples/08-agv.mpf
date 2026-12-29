@@ -2,7 +2,7 @@
  "format": "myproductionflow",
  "version": 1,
  "name": "AGV 공장 물류",
- "description": "AGV 4대가 공정 사이를 운반",
+ "description": "AGV 6대가 통로를 따라 양보·충전하며 공정 사이를 운반",
  "settings": {
   "timeUnit": "min",
   "duration": 720,
@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 220,
+  "demandTime": 0,
+  "energyPrice": 0.15,
+  "co2Factor": 0.42,
+  "marginPerItem": 6,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a73727d",
+   "id": "bmy8h1sqk74vt",
    "type": "source",
    "name": "Stores",
    "x": -22,
@@ -58,11 +64,20 @@
     ],
     "shape": "box",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a7373dg",
+   "id": "bmy8h1sqk75z4",
    "type": "transporter",
    "name": "AGV fleet",
    "x": -16,
@@ -75,11 +90,75 @@
     "loadTime": 0.5,
     "unloadTime": 0.5,
     "returnHome": true,
-    "routing": "manhattan"
+    "routing": "network",
+    "power": 0.9,
+    "idlePower": 0.05,
+    "invest": 28000,
+    "battery": true,
+    "batteryTime": 90,
+    "chargeTime": 25,
+    "chargeAt": 20,
+    "chargers": 2
    }
   },
   {
-   "id": "bmwhr4a7374wo",
+   "id": "bmy8h1sqk76l3",
+   "type": "aisle",
+   "name": "Main aisle",
+   "x": -20,
+   "y": -3.5,
+   "rot": 0,
+   "props": {
+    "width": 2.4,
+    "direction": "oneway"
+   },
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     5.5
+    ],
+    [
+     38,
+     5.5
+    ],
+    [
+     38,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "bmy8h1sqk77mi",
+   "type": "aisle",
+   "name": "Cross aisle",
+   "x": -3,
+   "y": -3.5,
+   "rot": 0,
+   "props": {
+    "width": 2.4,
+    "direction": "both"
+   },
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     5.5
+    ]
+   ]
+  },
+  {
+   "id": "bmy8h1sqk78m9",
    "type": "queue",
    "name": "Cell 1 in",
    "x": -2,
@@ -92,7 +171,7 @@
    }
   },
   {
-   "id": "bmwhr4a73753n",
+   "id": "bmy8h1sqk79bp",
    "type": "process",
    "name": "Cell 1",
    "x": 4,
@@ -122,11 +201,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 6,
+    "idlePower": 0.8,
+    "invest": 90000
    }
   },
   {
-   "id": "bmwhr4a7376ix",
+   "id": "bmy8h1sqk7a7i",
    "type": "transporter",
    "name": "AGV loop",
    "x": 10,
@@ -139,11 +224,19 @@
     "loadTime": 0.5,
     "unloadTime": 0.5,
     "returnHome": true,
-    "routing": "manhattan"
+    "routing": "network",
+    "power": 0.9,
+    "idlePower": 0.05,
+    "invest": 28000,
+    "battery": true,
+    "batteryTime": 90,
+    "chargeTime": 25,
+    "chargeAt": 20,
+    "chargers": 1
    }
   },
   {
-   "id": "bmwhr4a7377i2",
+   "id": "bmy8h1sqk7b7r",
    "type": "process",
    "name": "Cell 2",
    "x": 20,
@@ -173,11 +266,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 12,
+    "idlePower": 2,
+    "invest": 140000
    }
   },
   {
-   "id": "bmwhr4a7378bn",
+   "id": "bmy8h1sqk7cp",
    "type": "sink",
    "name": "Dispatch",
    "x": 26,
@@ -188,79 +287,79 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a73799j",
+   "id": "lmy8h1sqk7du7",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a73727d",
+    "block": "bmy8h1sqk74vt",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7373dg",
+    "block": "bmy8h1sqk75z4",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a737aum",
+   "id": "lmy8h1sqk7eth",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7373dg",
+    "block": "bmy8h1sqk75z4",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7374wo",
+    "block": "bmy8h1sqk78m9",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a737b61",
+   "id": "lmy8h1sqk7fp6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7374wo",
+    "block": "bmy8h1sqk78m9",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a73753n",
+    "block": "bmy8h1sqk79bp",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a737cqc",
+   "id": "lmy8h1sqk7gcr",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a73753n",
+    "block": "bmy8h1sqk79bp",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7376ix",
+    "block": "bmy8h1sqk7a7i",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a737d5e",
+   "id": "lmy8h1sqk7h17",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7376ix",
+    "block": "bmy8h1sqk7a7i",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7377i2",
+    "block": "bmy8h1sqk7b7r",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a737e94",
+   "id": "lmy8h1sqk7id6",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a7377i2",
+    "block": "bmy8h1sqk7b7r",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a7378bn",
+    "block": "bmy8h1sqk7cp",
     "port": 0
    },
    "points": []
@@ -278,5 +377,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.328Z"
+ "savedAt": "2026-12-29T08:56:16.316Z"
 }

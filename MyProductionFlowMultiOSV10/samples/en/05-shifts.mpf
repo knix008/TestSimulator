@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a704azn",
+   "id": "bmy8h1sqe4c7b",
    "type": "resourcePool",
    "name": "Crew",
    "x": -2,
@@ -43,11 +49,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a704bt1",
+   "id": "bmy8h1sqe4dge",
    "type": "source",
    "name": "Jobs",
    "x": -16,
@@ -85,11 +93,20 @@
     ],
     "shape": "box",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a704cyr",
+   "id": "bmy8h1sqe4elr",
    "type": "queue",
    "name": "Backlog",
    "x": -9,
@@ -102,7 +119,7 @@
    }
   },
   {
-   "id": "bmwhr4a704duh",
+   "id": "bmy8h1sqe4f6e",
    "type": "process",
    "name": "Workcell",
    "x": -2,
@@ -132,11 +149,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a704eo6",
+   "id": "bmy8h1sqe4gir",
    "type": "sink",
    "name": "Shipped",
    "x": 6,
@@ -147,40 +170,40 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a704fyv",
+   "id": "lmy8h1sqe4hf9",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a704bt1",
+    "block": "bmy8h1sqe4dge",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a704cyr",
+    "block": "bmy8h1sqe4elr",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a704g31",
+   "id": "lmy8h1sqe4i8v",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a704cyr",
+    "block": "bmy8h1sqe4elr",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a704duh",
+    "block": "bmy8h1sqe4f6e",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a704h1n",
+   "id": "lmy8h1sqe4jij",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a704duh",
+    "block": "bmy8h1sqe4f6e",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a704eo6",
+    "block": "bmy8h1sqe4gir",
     "port": 0
    },
    "points": []
@@ -205,5 +228,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.324Z"
+ "savedAt": "2026-12-29T08:56:16.310Z"
 }

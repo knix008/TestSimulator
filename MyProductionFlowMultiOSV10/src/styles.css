@@ -669,6 +669,10 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .confirm-items { list-style: none; margin: 10px 0 0 46px; padding: 0; }
 .confirm-items li { display: flex; align-items: center; gap: 6px; height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .confirm-items .icon { width: 15px; height: 15px; color: var(--muted); }
+/* Items the user has to compare to the last letter: they wrap instead of being cut. */
+.confirm-items.whole li { height: auto; min-height: 26px; white-space: normal; align-items: flex-start; padding: 3px 0; box-sizing: border-box; }
+.confirm-items.whole li span { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.confirm-items.whole .icon { flex: none; margin-top: 2px; }
 .error-view { display: flex; flex-direction: column; height: 100%; }
 .error-message { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px; }
 .error-message p { margin: 4px 0; white-space: normal; line-height: 1.45; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -33,24 +33,27 @@ const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0';
 
 // ───────────────────────── bridge to the main window
 
-function send(type, data) {
+/** `open` tells the host which opening of this popup a message belongs to. */
+function send(type, data, open = state.params.open) {
   if (desktop) return native.emitTo('main', 'popup-message', { kind, type, data }).catch(() => {});
-  globalThis.parent?.postMessage({ myproductionflow: true, kind, type, data }, location.origin);
+  globalThis.parent?.postMessage({ myproductionflow: true, kind, type, data, open }, location.origin);
   return Promise.resolve();
 }
 const result = (data) => send('result', data);
 const action = (name, data = {}) => send('action', { action: name, ...data });
 
 async function close(value = null) {
+  const { open } = state.params;
   if (value) await result(value);
   if (desktop) await native.invoke('close_popup', { kind }).catch(() => {});
-  else send('close');
+  else send('close', undefined, open);
 }
 
 async function hide(value = null) {
+  const { open } = state.params;
   await result(value);
   if (desktop) await native.invoke('hide_popup', { kind }).catch(() => {});
-  else send('hide');
+  else send('hide', undefined, open);
 }
 
 let shown = false;
@@ -509,7 +512,7 @@ function renderConfirm() {
     glyph: p.icon ?? 'question', title: p.title ?? t('confirm.title'),
     body: `<div class="confirm">
       <div class="confirm-message">${icon(p.icon ?? 'question', 'icon big')}<p>${escapeHtml(p.message ?? '')}</p></div>
-      ${shownItems.length ? `<ul class="confirm-items">${shownItems.map((item) => `<li title="${escapeHtml(item)}">${icon('diagram')}<span>${escapeHtml(item || '—')}</span></li>`).join('')}${items.length > shownItems.length ? `<li>… +${items.length - shownItems.length}</li>` : ''}</ul>` : ''}
+      ${shownItems.length ? `<ul class="confirm-items ${p.whole ? 'whole' : ''}">${shownItems.map((item) => `<li title="${escapeHtml(item)}">${icon('diagram')}<span>${escapeHtml(item || '—')}</span></li>`).join('')}${items.length > shownItems.length ? `<li>… +${items.length - shownItems.length}</li>` : ''}</ul>` : ''}
     </div>`,
     foot: `<span class="grow"></span>${(p.buttons ?? [{ id: 'ok', label: t('common.ok'), primary: true }]).map((b) => `<button class="button ${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}" data-action="choice" data-value="${escapeHtml(b.id)}" title="${escapeHtml(b.label)}">${b.icon ? icon(b.icon) : ''}<span>${escapeHtml(b.label)}</span></button>`).join('')}`,
   });

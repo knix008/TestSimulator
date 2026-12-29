@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a921j6i1",
+   "id": "bmy8h1st11jcys",
    "type": "population",
    "name": "City",
    "x": -14,
@@ -66,7 +72,7 @@
    "h": 20
   },
   {
-   "id": "bmwhr4a921j7rt",
+   "id": "bmy8h1st11jdlq",
    "type": "source",
    "name": "Admissions",
    "x": 4,
@@ -104,11 +110,20 @@
     ],
     "shape": "patient",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a921j8rv",
+   "id": "bmy8h1st11je3q",
    "type": "queue",
    "name": "Waiting beds",
    "x": 9,
@@ -121,7 +136,7 @@
    }
   },
   {
-   "id": "bmwhr4a921j9pr",
+   "id": "bmy8h1st11jfk6",
    "type": "process",
    "name": "Ward",
    "x": 14,
@@ -151,11 +166,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a921ja23",
+   "id": "bmy8h1st11jg8w",
    "type": "sink",
    "name": "Discharged",
    "x": 19,
@@ -166,40 +187,40 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a921jbn2",
+   "id": "lmy8h1st11jh6i",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a921j7rt",
+    "block": "bmy8h1st11jdlq",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a921j8rv",
+    "block": "bmy8h1st11je3q",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a921jc8i",
+   "id": "lmy8h1st11jizj",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a921j8rv",
+    "block": "bmy8h1st11je3q",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a921j9pr",
+    "block": "bmy8h1st11jfk6",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a921jd9j",
+   "id": "lmy8h1st11jjt7",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a921j9pr",
+    "block": "bmy8h1st11jfk6",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a921ja23",
+    "block": "bmy8h1st11jg8w",
     "port": 0
    },
    "points": []
@@ -227,5 +248,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.399Z"
+ "savedAt": "2026-12-29T08:56:16.406Z"
 }

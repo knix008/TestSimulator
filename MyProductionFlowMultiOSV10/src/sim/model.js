@@ -3,6 +3,8 @@
 // and the sample generator share them.
 import { BLOCK_TYPES, baseOf, defaultProps, isSd, nameStem, portCount, TIME_UNITS } from './blocks.js';
 import { compile, isIdentifier } from './expr.js';
+import { normalizeUnderlay, packUnderlay } from '../data/underlay.js';
+import { normalizeLive } from '../live/hub.js';
 
 export const FORMAT = 'myproductionflow';
 export const FORMAT_VERSION = 1;
@@ -25,6 +27,12 @@ export function defaultSettings() {
     floorWidth: 60,
     floorDepth: 40,
     costPerEntity: 0,
+    demand: 0,
+    demandTime: 0,
+    energyPrice: 0,
+    co2Factor: 0.42,
+    marginPerItem: 0,
+    hoursPerYear: 4000,
   };
 }
 
@@ -40,7 +48,7 @@ export function normalizeModel(raw) {
   m.description = String(raw.description ?? '');
   m.settings = { ...defaultSettings(), ...(raw.settings ?? {}) };
   if (!TIME_UNITS.includes(m.settings.timeUnit)) m.settings.timeUnit = 'min';
-  for (const key of ['duration', 'warmup', 'seed', 'sdDt', 'agentDt', 'sampleInterval', 'speed', 'floorWidth', 'floorDepth', 'costPerEntity']) {
+  for (const key of ['duration', 'warmup', 'seed', 'sdDt', 'agentDt', 'sampleInterval', 'speed', 'floorWidth', 'floorDepth', 'costPerEntity', 'demand', 'demandTime', 'energyPrice', 'co2Factor', 'marginPerItem', 'hoursPerYear']) {
     const v = Number(m.settings[key]);
     m.settings[key] = Number.isFinite(v) ? v : defaultSettings()[key];
   }
@@ -67,6 +75,8 @@ export function normalizeModel(raw) {
   }
   m.charts = Array.isArray(raw.charts) ? raw.charts.filter((c) => c && Array.isArray(c.series)).map((c) => ({ id: String(c.id || newId('c')), title: String(c.title ?? ''), kind: ['line', 'bar', 'area'].includes(c.kind) ? c.kind : 'line', series: c.series.map(String) })) : [];
   m.experiments = Array.isArray(raw.experiments) ? raw.experiments : [];
+  const underlay = normalizeUnderlay(raw.underlay); if (underlay) m.underlay = underlay;
+  const liveLink = normalizeLive(raw.live); if (liveLink) m.live = liveLink;
   return m;
 }
 
@@ -121,6 +131,9 @@ export function removeBlocks(model, ids) {
   model.links = model.links.filter((l) => !set.has(l.from.block) && !set.has(l.to.block) && !set.has(l.id));
 }
 
+/** The stations of a route text: "CNC > Wash > Test". */
+export const routeOf = (text) => String(text ?? '').split(/[>→,;]+/).map((s) => s.trim()).filter(Boolean);
+
 /** Renames a block and every expression that mentions it (equations, conditions, displays, charts). */
 export function renameBlock(model, id, name) {
   const block = blockById(model, id);
@@ -137,6 +150,8 @@ export function renameBlock(model, id, name) {
       if (prop.type === 'expr' && typeof v === 'string') b.props[prop.key] = swap(v);
       if ((prop.type === 'pool' || prop.type === 'ref') && v === old) b.props[prop.key] = clean;
       if (prop.type === 'dist' && v?.type === 'expression') v.expr = swap(v.expr);
+      if (prop.type === 'routes' && Array.isArray(v)) b.props[prop.key] = v.map((row) => ({ ...row, route: routeOf(row.route).map((s) => (s === old ? clean : s)).join(' > ') }));
+      if (prop.type === 'skills' && Array.isArray(v)) b.props[prop.key] = v.map((row) => (row.block === old ? { ...row, block: clean } : row));
       if (baseOf(b.type) === 'chart' && prop.key === 'series') b.props.series = swap(v);
     }
   }
@@ -185,10 +200,10 @@ export function modelBounds(model) {
 export function referenceNames(model) {
   const names = new Map([['time', 'time'], ['t', 'time']]);
   const metrics = {
-    source: ['count'], sink: ['count', 'cycleTime', 'throughput'], queue: ['length', 'waitTime', 'count'], process: ['utilization', 'contents', 'count', 'busy'],
-    resourcePool: ['utilization', 'busy', 'idle', 'capacity'], seize: ['count'], release: ['count'], select: ['count'], combine: ['count', 'contents'], batch: ['count', 'contents'], unbatch: ['count'],
-    gate: ['open', 'count'], assign: ['count'], delay: ['contents', 'count'], conveyor: ['contents', 'count'], transporter: ['utilization', 'waiting', 'count'], robot: ['utilization', 'count'],
-    rack: ['contents', 'count', 'fill'], dock: ['utilization', 'count'], road: ['contents', 'count'], signal: ['open', 'count'], parking: ['contents', 'count', 'fill'],
+    source: ['count'], sink: ['count', 'cycleTime', 'throughput'], queue: ['length', 'waitTime', 'count'], process: ['utilization', 'contents', 'count', 'busy', 'oee', 'energy'],
+    resourcePool: ['utilization', 'busy', 'idle', 'capacity'], seize: ['count'], release: ['count'], select: ['count'], combine: ['count', 'contents', 'energy'], batch: ['count', 'contents'], unbatch: ['count'],
+    gate: ['open', 'count'], assign: ['count'], delay: ['contents', 'count'], conveyor: ['contents', 'count', 'energy'], transporter: ['utilization', 'waiting', 'count', 'energy', 'charging'], robot: ['utilization', 'count', 'oee', 'energy'],
+    rack: ['contents', 'count', 'fill'], dock: ['utilization', 'count', 'oee', 'energy'], road: ['contents', 'count'], signal: ['open', 'count'], parking: ['contents', 'count', 'fill'],
     display: ['value'], split: ['count'], match: ['count', 'contents'], restrictedStart: ['inside', 'count'], restrictedEnd: ['count'], timeStart: ['count'], timeEnd: ['time', 'count'],
     maintenance: ['count'], merge: ['count'], event: ['count', 'value'],
   };
@@ -204,6 +219,15 @@ export function referenceNames(model) {
     }
   }
   return names;
+}
+
+const STATIONS = ['process', 'robot', 'dock', 'delay'];
+/** Metres from the centre of a robot to the nearest edge of another block (its nearest point for conveyors). */
+function gapBetween(robot, other) {
+  if (BLOCK_TYPES[other.type].path) return Math.min(...other.points.map(([x, y]) => Math.hypot(other.x + x - robot.x, other.y + y - robot.y)));
+  const spec = BLOCK_TYPES[other.type]; const a = (-(other.rot ?? 0) * Math.PI) / 180; const dx = robot.x - other.x; const dy = robot.y - other.y;
+  const lx = Math.abs(dx * Math.cos(a) - dy * Math.sin(a)); const ly = Math.abs(dx * Math.sin(a) + dy * Math.cos(a));
+  return Math.hypot(Math.max(0, lx - (other.w ?? spec.w) / 2), Math.max(0, ly - (other.h ?? spec.h) / 2));
 }
 
 // ───────────────────────── model check (Problems panel)
@@ -263,6 +287,28 @@ export function checkModel(model) {
           if (!ok) add('error', 'eventProperty', { name: b.name, target: target.name, property: b.props.property || '—' }, { block: b.id });
         }
       }
+    }
+    if (base === 'source') {
+      const kinds = new Set((b.props.types ?? []).map((x) => x.name));
+      for (const row of b.props.routes ?? []) {
+        if (row.type && !kinds.has(row.type) && b.props.arrivalMode !== 'plan') add('warning', 'routeType', { name: b.name, type: row.type }, { block: b.id });
+        for (const station of routeOf(row.route)) if (!model.blocks.some((x) => x.name === station && STATIONS.includes(baseOf(x.type)))) add('error', 'routeStation', { name: b.name, station }, { block: b.id });
+      }
+      if ((b.props.routes ?? []).length && !model.blocks.some((x) => baseOf(x.type) === 'select' && x.props.mode === 'route')) add('warning', 'routeNoSelect', { name: b.name }, { block: b.id });
+      if (b.props.arrivalMode === 'plan' && !(b.props.plan ?? []).some((row) => Number(row.qty) > 0)) add('error', 'planEmpty', { name: b.name }, { block: b.id });
+    }
+    if (base === 'transporter' && b.props.routing === 'network' && !model.blocks.some((x) => baseOf(x.type) === 'aisle')) add('error', 'noAisle', { name: b.name }, { block: b.id });
+    if (base === 'resourcePool') for (const row of b.props.skills ?? []) if (row.block && !model.blocks.some((x) => x.name === row.block)) add('error', 'skillBlock', { name: b.name, station: row.block }, { block: b.id });
+    if (STATIONS.includes(base) && b.props.pool) {
+      const pool = model.blocks.find((x) => x.name === b.props.pool);
+      const barred = new Set((pool?.props.skills ?? []).filter((row) => row.block === b.name && !(Number(row.factor) > 0)).map((row) => Number(row.worker)));
+      if (pool && barred.size && pool.props.capacity - barred.size < (b.props.units ?? 1)) add('error', 'noSkill', { name: b.name, pool: pool.name }, { block: b.id });
+    }
+    if (base === 'robot') for (const l of model.links) {
+      if (l.kind !== 'flow' || (l.from.block !== b.id && l.to.block !== b.id)) continue;
+      const other = blockById(model, l.from.block === b.id ? l.to.block : l.from.block);
+      const near = other && gapBetween(b, other);
+      if (near > Number(b.props.reach)) add('warning', 'robotReach', { name: b.name, other: other.name, distance: near.toFixed(1), reach: b.props.reach }, { block: b.id });
     }
     if (base === 'process' && b.props.pool === '' && b.props.units > 1) add('info', 'unitsNoPool', { name: b.name }, { block: b.id });
     if (base === 'seize' && !b.props.pool) add('error', 'seizeNoPool', { name: b.name }, { block: b.id });
@@ -325,7 +371,10 @@ export class History {
 // ───────────────────────── file
 
 export function serializeModel(model) {
-  return `${JSON.stringify({ ...model, format: FORMAT, version: FORMAT_VERSION, savedAt: new Date().toISOString() }, null, 1)}\n`;
+  const { underlay, ...rest } = model;
+  const text = JSON.stringify({ ...rest, format: FORMAT, version: FORMAT_VERSION, savedAt: new Date().toISOString() }, null, 1);
+  // The lines of a floor plan on one line each would make the file many times larger.
+  return underlay ? `${text.slice(0, -2)},\n "underlay": ${JSON.stringify(packUnderlay(underlay))}\n}\n` : `${text}\n`;
 }
 
 export function parseModel(text) {

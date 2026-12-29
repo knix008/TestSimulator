@@ -52,6 +52,8 @@ export class PopupHost {
     this.inline = false;
     this.opened = [];
     this.drawn = new Map();
+    /** When each kind last sent its result: its window closes right after that. */
+    this.answeredTime = new Map();
     this.open = this.open.bind(this);
   }
 
@@ -106,16 +108,17 @@ export class PopupHost {
     }
   }
 
-  receive({ kind, type, data }, fromFrame) {
+  receive({ kind, type, data, open }, fromFrame) {
     if (type === 'drawn') { this.drawn.get(kind)?.(); return; }
     if (type === 'result') {
       this.answeredAt = { ...this.answeredAt, [kind]: this.openCount?.[kind] ?? 0 };
+      this.answeredTime.set(kind, Date.now());
       this.settle(kind, data ?? null);
     }
     else if (type === 'action') {
       const handler = this.actions.get(data?.action);
       if (handler) Promise.resolve(handler(data, kind)).catch((error) => this.actions.get('error')?.(error));
-    } else if (fromFrame) this.frameMessage(kind, type, data);
+    } else if (fromFrame) this.frameMessage(kind, type, data, open);
   }
 
   /**
@@ -125,18 +128,21 @@ export class PopupHost {
    */
   open(kind, params = {}, { anchor = null, delay = 0 } = {}) {
     const size = POPUPS[kind];
-    try {
-      globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now() }));
-    } catch { /* the popup falls back to its defaults */ }
     this.settle(kind, null);
     this.openCount = { ...this.openCount, [kind]: (this.openCount?.[kind] ?? 0) + 1 };
+    try {
+      globalThis.localStorage?.setItem(popupKey(kind), JSON.stringify({ ...params, anchor, at: Date.now(), open: this.openCount[kind] }));
+    } catch { /* the popup falls back to its defaults */ }
     this.opened.push({ kind, at: Date.now() });
     const result = new Promise((resolve) => this.pending.set(kind, resolve));
     if (!this.useFrames) {
       const x = anchor ? anchor.x : window.screenX + (window.outerWidth - size.width) / 2;
       const y = anchor ? anchor.y : window.screenY + Math.max(40, (window.outerHeight - size.height) / 2);
       // delay (progress): the window is shown by the backend after that long, unless hidden before.
-      invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, delay: Math.max(0, Math.round(delay)) })
+      const show = () => invoke('open_popup', { kind, x: Math.round(x), y: Math.round(y), width: size.width, height: size.height, show: true, delay: Math.max(0, Math.round(delay)) });
+      // One question right after another: the window of the first is still closing and would take the new one with it.
+      const wait = kind === 'menu' ? 0 : (this.answeredTime.get(kind) ?? 0) + 250 - Date.now();
+      (wait > 0 ? new Promise((go) => setTimeout(go, wait)).then(() => (this.pending.has(kind) ? show() : null)) : show())
         .catch((error) => { this.settle(kind, null); this.actions.get('error')?.(error); });
     } else {
       this.openFrame(kind, anchor, delay);
@@ -283,7 +289,7 @@ export class PopupHost {
     this.frames.delete(kind);
   }
 
-  frameMessage(kind, type, data = {}) {
+  frameMessage(kind, type, data = {}, open = undefined) {
     const frame = this.frames.get(kind);
     if (!frame) return;
     if (type === 'ready') frame.style.visibility = '';
@@ -299,7 +305,8 @@ export class PopupHost {
       frame.style.left = `${parseFloat(frame.style.left) + data.dx}px`;
       frame.style.top = `${parseFloat(frame.style.top) + data.dy}px`;
     } else if (type === 'close' || type === 'hide') {
-      if (type === 'hide' && this.reopenedSinceResult(kind)) return;
+      // A late goodbye of the opening before this one.
+      if (open != null && open !== this.openCount?.[kind]) return;
       this.settle(kind, null);
       this.removeFrame(kind);
     }

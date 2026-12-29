@@ -1,6 +1,6 @@
 // The modelling elements. Every element on the 2D canvas is a "block" of one of
-// these types: discrete-event process blocks (AnyLogic's Process Modeling
-// Library style), material handling and warehouse equipment (FlexSim style),
+// these types: discrete-event process blocks (process
+// modelling), material handling and warehouse equipment,
 // traffic, system dynamics (stocks, flows, variables) and agent populations,
 // plus layout decorations (zones, walls, labels, live displays).
 //
@@ -205,7 +205,7 @@ export const BLOCK_TYPES = {
 };
 
 
-// ───────────────────────── more behaviours (AnyLogic Process Modeling / Fluid / SD, FlexSim)
+// ───────────────────────── more behaviours
 
 Object.assign(BLOCK_TYPES, {
   split: { cat: 'process', icon: 'fSplit', w: 1.8, h: 1.8, ins: 1, outs: 2, color: '#0e7490', props: [p('copies', 'int', 1, { min: 1, max: 100 }), p('copyType', 'text', ''), p('copyColor', 'color', '')] },
@@ -261,6 +261,34 @@ BLOCK_TYPES.flow.props.push(p('openTime', 'number', 0, { unit: 'time', min: 0, h
 BLOCK_TYPES.process.props.find((q) => q.key === 'look').options = LOOKS;
 for (const type of ['display', 'chart']) BLOCK_TYPES[type].cat = 'analysis';
 
+// ── smart factory: products with their own routes and times, production plans, energy, investment, vehicles and workers that move
+BLOCK_TYPES.source.props.find((q) => q.key === 'arrivalMode').options.push('plan');
+BLOCK_TYPES.source.props.push(
+  p('plan', 'plan', [{ time: 0, type: 'Part', qty: 10, due: 0 }], { when: (q) => q.arrivalMode === 'plan', hint: 'plan' }),
+  p('routes', 'routes', [], { group: 'product', hint: 'routes' }),
+);
+BLOCK_TYPES.select.props.find((q) => q.key === 'mode').options.push('route');
+BLOCK_TYPES.queue.props.find((q) => q.key === 'discipline').options.push('due', 'sameType');
+for (const type of ['process', 'robot', 'dock']) BLOCK_TYPES[type].props.push(p('typeTimes', 'typeTimes', [], { group: 'product', hint: 'typeTimes' }));
+BLOCK_TYPES.process.props.push(p('setupMatrix', 'setupMatrix', [], { group: 'product', hint: 'setupMatrix' }));
+for (const type of ['process', 'robot', 'dock']) BLOCK_TYPES[type].props.push(p('idealTime', 'number', 0, { unit: 'time', min: 0, group: 'quality', hint: 'idealTime' }));
+for (const type of ['process', 'robot', 'dock', 'combine', 'conveyor', 'transporter']) BLOCK_TYPES[type].props.push(p('power', 'number', 0, { unit: 'kw', min: 0, group: 'energy' }), p('idlePower', 'number', 0, { unit: 'kw', min: 0, group: 'energy' }));
+for (const type of ['process', 'robot', 'dock', 'combine', 'conveyor', 'transporter', 'rack']) BLOCK_TYPES[type].props.push(p('invest', 'number', 0, { min: 0, group: 'energy', hint: 'invest' }));
+BLOCK_TYPES.resourcePool.props.push(p('walkSpeed', 'number', 0, { unit: 'speed', min: 0, hint: 'walkSpeed' }), p('skills', 'skills', [], { group: 'product', hint: 'skills' }));
+BLOCK_TYPES.transporter.props.find((q) => q.key === 'routing').options.push('network');
+BLOCK_TYPES.transporter.props.push(
+  p('battery', 'bool', false, { group: 'battery' }),
+  p('batteryTime', 'number', 480, { unit: 'time', min: 0.01, group: 'battery', when: (q) => q.battery }),
+  p('chargeTime', 'number', 60, { unit: 'time', min: 0, group: 'battery', when: (q) => q.battery }),
+  p('chargeAt', 'number', 20, { min: 0, max: 100, unit: 'percent', group: 'battery', when: (q) => q.battery }),
+  p('chargers', 'int', 1, { min: 1, max: 100, group: 'battery', when: (q) => q.battery }),
+);
+BLOCK_TYPES.aisle = {
+  cat: 'handling', icon: 'fAisle', path: true, w: 1, h: 1, ins: 0, outs: 0, color: '#0891b2',
+  props: [p('width', 'number', 2.4, { unit: 'length', min: 0.8 }), p('direction', 'select', 'both', { options: ['both', 'oneway'] })],
+  defaultPoints: [[0, 0], [12, 0]],
+};
+
 // ───────────────────────── presets: a behaviour with its own name, icon, look and defaults
 
 /**
@@ -289,7 +317,7 @@ const U = (min, max) => ({ type: 'uniform', min, max });
 const N = (mean, sd) => ({ type: 'normal', mean, sd });
 
 Object.assign(BLOCK_TYPES, {
-  // ── machines and stations (FlexSim fixed resources)
+  // ── machines and stations
   cncMachine: preset('process', 'machines', 'fCnc', { color: '#1d4ed8', w: 2.8, h: 2.4, defaults: MACHINE('cnc', T(3, 4, 6), { failures: true, mtbf: E(480), mttr: T(10, 20, 40) }) }),
   lathe: preset('process', 'machines', 'fLathe', { color: '#2563eb', w: 3.2, h: 1.8, defaults: MACHINE('lathe', T(2, 3, 5)) }),
   millingMachine: preset('process', 'machines', 'fMill', { color: '#1e40af', w: 2.6, h: 2.6, defaults: MACHINE('mill', T(4, 5, 8)) }),
@@ -311,7 +339,7 @@ Object.assign(BLOCK_TYPES, {
   packingMachine: preset('process', 'machines', 'fPacker', { color: '#a16207', w: 2.6, h: 2, defaults: MACHINE('packing', T(0.8, 1, 1.5)) }),
   washingMachine: preset('process', 'machines', 'fWasher', { color: '#0ea5e9', w: 3.4, h: 2, defaults: MACHINE('washer', K(5), { capacity: 4 }) }),
   kittingStation: preset('process', 'machines', 'fKitting', { color: '#16a34a', w: 2.4, h: 1.6, defaults: MACHINE('kitting', T(2, 3, 4)) }),
-  // ── material handling (FlexSim task executers, AnyLogic Material Handling)
+  // ── material handling
   rollerConveyor: preset('conveyor', 'handling', 'fRoller', { color: '#57534e', defaults: { speed: 18, spacing: 0.7, width: 0.9 } }),
   chute: preset('conveyor', 'handling', 'fChute', { color: '#78716c', defaults: { speed: 40, spacing: 0.5, width: 0.6, accumulating: false }, points: [[0, 0], [4, 0]] }),
   forkliftFleet: preset('transporter', 'handling', 'fForklift', { color: '#f59e0b', defaults: { vehicle: 'forklift', fleet: 3, speed: 90, loadTime: 0.4, unloadTime: 0.4 } }),
@@ -337,7 +365,7 @@ Object.assign(BLOCK_TYPES, {
   packStation: preset('process', 'warehouse', 'fPack', { color: '#a16207', w: 2.4, h: 1.6, defaults: MACHINE('packing', T(1, 1.5, 2.5), { capacity: 2 }) }),
   stagingLane: preset('queue', 'warehouse', 'fStaging', { color: '#f59e0b', w: 6, h: 2.4, defaults: { capacity: 40 } }),
   qualityHold: preset('delay', 'warehouse', 'fHold', { color: '#be123c', w: 3, h: 2, defaults: { time: T(30, 60, 120), capacity: 0 } }),
-  // ── traffic (AnyLogic Road Traffic)
+  // ── traffic
   carSource: preset('source', 'traffic', 'fCarIn', { color: '#16a34a', defaults: { interarrival: E(0.2), shape: 'car', types: [{ name: 'Car', color: '#2563eb', weight: 3 }, { name: 'Car', color: '#dc2626', weight: 2 }, { name: 'Car', color: '#e5e7eb', weight: 2 }, { name: 'Truck', color: '#f59e0b', weight: 1 }] } }),
   carSink: preset('sink', 'traffic', 'fCarOut', { color: '#dc2626' }),
   highway: preset('road', 'traffic', 'fHighway', { color: '#1f2937', defaults: { lanes: 3, speed: 1600, vehicleLength: 8 }, points: [[0, 0], [60, 0]] }),
@@ -346,7 +374,7 @@ Object.assign(BLOCK_TYPES, {
   fuelStation: preset('process', 'traffic', 'fFuel', { color: '#b91c1c', w: 6, h: 4, defaults: MACHINE('fuel', T(3, 5, 8), { capacity: 4 }) }),
   crosswalk: preset('signal', 'traffic', 'fCrosswalk', { color: '#facc15', defaults: { green: 1, yellow: 0.05, red: 0.4, headway: 0.02 } }),
   junction: preset('merge', 'traffic', 'fJunction', { color: '#334155', w: 2, h: 2 }),
-  // ── rail (AnyLogic Rail)
+  // ── rail
   railTrack: preset('conveyor', 'rail', 'fTrack', { color: '#44403c', defaults: { speed: 1200, spacing: 120, width: 1.5, accumulating: true }, points: [[0, 0], [80, 0]] }),
   trainSource: preset('source', 'rail', 'fTrainIn', { color: '#16a34a', defaults: { interarrival: K(20), shape: 'train', types: [{ name: 'Train', color: '#1d4ed8', weight: 2 }, { name: 'Freight', color: '#b45309', weight: 1 }] } }),
   trainSink: preset('sink', 'rail', 'fTrainOut', { color: '#dc2626' }),
@@ -354,7 +382,7 @@ Object.assign(BLOCK_TYPES, {
   railSwitch: preset('select', 'rail', 'fSwitch', { color: '#525252', defaults: { outputs: 2, mode: 'type', typeMap: 'Train:1, Freight:2' } }),
   railSignal: preset('signal', 'rail', 'fRailSignal', { color: '#16a34a', defaults: { green: 4, yellow: 0.5, red: 4, headway: 2 } }),
   railYard: preset('rack', 'rail', 'fYard', { color: '#57534e', w: 20, h: 6, defaults: { bays: 6, levels: 1, dwell: T(30, 60, 120), storeTime: 2, retrieveTime: 2 } }),
-  // ── pedestrians (AnyLogic Pedestrian)
+  // ── pedestrians
   pedSource: preset('source', 'pedestrian', 'fPedIn', { color: '#16a34a', defaults: { interarrival: E(0.3), shape: 'person', types: [{ name: 'Visitor', color: '#8b5cf6', weight: 3 }, { name: 'Staff', color: '#0ea5e9', weight: 1 }] } }),
   pedSink: preset('sink', 'pedestrian', 'fPedOut', { color: '#dc2626' }),
   walkway: preset('conveyor', 'pedestrian', 'fWalkway', { color: '#a3a3a3', defaults: { speed: 70, spacing: 0.6, width: 2.5 }, points: [[0, 0], [15, 0]] }),
@@ -365,7 +393,7 @@ Object.assign(BLOCK_TYPES, {
   securityCheck: preset('process', 'pedestrian', 'fSecurity', { color: '#0f766e', w: 3, h: 2, defaults: MACHINE('scanner', T(0.5, 1, 2), { capacity: 1, defectRate: 0.02 }) }),
   elevator: preset('process', 'pedestrian', 'fElevator', { color: '#64748b', w: 2.4, h: 2.4, defaults: MACHINE('elevator', K(0.8), { capacity: 12 }) }),
   seatingArea: preset('rack', 'pedestrian', 'fSeats', { color: '#8b5cf6', w: 6, h: 4, defaults: { bays: 20, levels: 1, dwell: N(20, 5), storeTime: 0, retrieveTime: 0, policy: 'random' } }),
-  // ── fluids (AnyLogic Fluid; continuous, solved with the SD integrator)
+  // ── fluids (continuous, solved with the SD integrator)
   tank: preset('stock', 'fluid', 'fTank', { color: '#0284c7', w: 3, h: 3, defaults: { initial: '200', capacity: 1000, unitLabel: 'L' } }),
   pipe: preset('flow', 'fluid', 'fPipe', { color: '#0ea5e9', defaults: { equation: '10', unitLabel: 'L' } }),
   valve: preset('flow', 'fluid', 'fValve', { color: '#0369a1', defaults: { equation: '20', openTime: 30, closedTime: 30, unitLabel: 'L' } }),

@@ -3,8 +3,8 @@
   "language": "ko",
   "width": 1600,
   "height": 960,
-  "duration": 172.4,
-  "recorded": "2026-11-15T13:23:38.408Z",
+  "duration": 220.3,
+  "recorded": "2026-12-29T10:43:12.514Z",
   "chapters": [
     {
       "id": "start",
@@ -16,7 +16,7 @@
     },
     {
       "id": "build",
-      "start": 16,
+      "start": 15.9,
       "title": {
         "ko": "모델 만들기",
         "en": "Building a model"
@@ -32,7 +32,7 @@
     },
     {
       "id": "analyse",
-      "start": 90.8,
+      "start": 90.9,
       "title": {
         "ko": "분석과 실험",
         "en": "Analysis and experiments"
@@ -40,15 +40,23 @@
     },
     {
       "id": "paradigms",
-      "start": 127.9,
+      "start": 128.1,
       "title": {
         "ko": "SD·에이전트·교통",
         "en": "SD, agents, traffic"
       }
     },
     {
+      "id": "factory",
+      "start": 158.6,
+      "title": {
+        "ko": "스마트 팩토리",
+        "en": "Smart factory"
+      }
+    },
+    {
       "id": "help",
-      "start": 158.2,
+      "start": 206,
       "title": {
         "ko": "파일과 설정",
         "en": "Files and settings"
@@ -86,7 +94,7 @@
     {
       "id": "workspace",
       "chapter": "build",
-      "start": 16,
+      "start": 15.9,
       "title": {
         "ko": "작업 화면",
         "en": "The workspace"
@@ -95,7 +103,7 @@
     {
       "id": "library",
       "chapter": "build",
-      "start": 22.4,
+      "start": 22.3,
       "title": {
         "ko": "라이브러리",
         "en": "Library"
@@ -104,7 +112,7 @@
     {
       "id": "place",
       "chapter": "build",
-      "start": 28.9,
+      "start": 28.8,
       "title": {
         "ko": "블록 놓기",
         "en": "Placing blocks"
@@ -158,7 +166,7 @@
     {
       "id": "view2d",
       "chapter": "run",
-      "start": 65.5,
+      "start": 65.6,
       "title": {
         "ko": "2D 애니메이션",
         "en": "2D animation"
@@ -167,7 +175,7 @@
     {
       "id": "view3d",
       "chapter": "run",
-      "start": 72,
+      "start": 72.1,
       "title": {
         "ko": "3D 애니메이션",
         "en": "3D animation"
@@ -176,7 +184,7 @@
     {
       "id": "speed",
       "chapter": "run",
-      "start": 79.5,
+      "start": 79.6,
       "title": {
         "ko": "속도",
         "en": "Speed"
@@ -185,7 +193,7 @@
     {
       "id": "live",
       "chapter": "run",
-      "start": 84.2,
+      "start": 84.3,
       "title": {
         "ko": "실시간 통계",
         "en": "Live statistics"
@@ -194,7 +202,7 @@
     {
       "id": "stats",
       "chapter": "analyse",
-      "start": 90.8,
+      "start": 90.9,
       "title": {
         "ko": "통계",
         "en": "Statistics"
@@ -203,7 +211,7 @@
     {
       "id": "diagnosis",
       "chapter": "analyse",
-      "start": 98.6,
+      "start": 98.7,
       "title": {
         "ko": "분석·개선",
         "en": "Analysis"
@@ -212,7 +220,7 @@
     {
       "id": "charts",
       "chapter": "analyse",
-      "start": 107.1,
+      "start": 107.2,
       "title": {
         "ko": "차트",
         "en": "Charts"
@@ -221,7 +229,7 @@
     {
       "id": "experiment",
       "chapter": "analyse",
-      "start": 113.6,
+      "start": 113.8,
       "title": {
         "ko": "실험",
         "en": "Experiments"
@@ -230,7 +238,7 @@
     {
       "id": "report",
       "chapter": "analyse",
-      "start": 121.2,
+      "start": 121.4,
       "title": {
         "ko": "보고서",
         "en": "Report"
@@ -239,7 +247,7 @@
     {
       "id": "sd",
       "chapter": "paradigms",
-      "start": 127.9,
+      "start": 128.1,
       "title": {
         "ko": "시스템 다이내믹스",
         "en": "System dynamics"
@@ -248,7 +256,7 @@
     {
       "id": "agents",
       "chapter": "paradigms",
-      "start": 135.5,
+      "start": 135.8,
       "title": {
         "ko": "에이전트",
         "en": "Agents"
@@ -257,7 +265,7 @@
     {
       "id": "hybrid",
       "chapter": "paradigms",
-      "start": 143.1,
+      "start": 143.3,
       "title": {
         "ko": "하이브리드",
         "en": "Hybrid"
@@ -266,16 +274,61 @@
     {
       "id": "traffic",
       "chapter": "paradigms",
-      "start": 150.6,
+      "start": 151,
       "title": {
         "ko": "교통",
         "en": "Traffic"
       }
     },
     {
+      "id": "factoryPlan",
+      "chapter": "factory",
+      "start": 158.6,
+      "title": {
+        "ko": "생산 계획과 제품별 공정",
+        "en": "Production plan and routes"
+      }
+    },
+    {
+      "id": "factoryRun",
+      "chapter": "factory",
+      "start": 168.4,
+      "title": {
+        "ko": "기계 사이를 오가는 작업자",
+        "en": "Operators between machines"
+      }
+    },
+    {
+      "id": "factoryKpi",
+      "chapter": "factory",
+      "start": 176.9,
+      "title": {
+        "ko": "OEE·택트 타임·납기",
+        "en": "OEE, takt time and due dates"
+      }
+    },
+    {
+      "id": "factoryAgv",
+      "chapter": "factory",
+      "start": 186.8,
+      "title": {
+        "ko": "AGV 통로와 배터리",
+        "en": "AGV aisles and batteries"
+      }
+    },
+    {
+      "id": "factoryLive",
+      "chapter": "factory",
+      "start": 196.3,
+      "title": {
+        "ko": "실제 설비와 연결",
+        "en": "Connecting real equipment"
+      }
+    },
+    {
       "id": "save",
       "chapter": "help",
-      "start": 158.2,
+      "start": 206,
       "title": {
         "ko": "저장",
         "en": "Saving"
@@ -284,7 +337,7 @@
     {
       "id": "settings",
       "chapter": "help",
-      "start": 163,
+      "start": 210.7,
       "title": {
         "ko": "설정",
         "en": "Settings"
@@ -293,7 +346,7 @@
     {
       "id": "finish",
       "chapter": "help",
-      "start": 167.7,
+      "start": 215.4,
       "title": {
         "ko": "끝",
         "en": "Done"

@@ -4,11 +4,11 @@ MyProductionFlow builds the flow of factory production lines, warehouses, servic
 
 | Method | For | Blocks |
 |---|---|---|
-| **Discrete event** | Parts, customers, vehicles, trains or pedestrians passing steps one at a time | Process 22 · machines 21 · handling 18 · warehouse 12 · traffic 11 · rail 7 · pedestrians 10 |
+| **Discrete event** | Parts, customers, vehicles, trains or pedestrians passing steps one at a time | Process 22 · machines 21 · handling 19 · warehouse 12 · traffic 11 · rail 7 · pedestrians 10 |
 | **System dynamics (SD), fluids** | Amounts that accumulate and flow (inventory, population, money, liquids), feedback | SD 6 (stock, flow, variable, parameter, lookup table, smooth) · fluids 7 (tank, pipe, valve, pump …) |
 | **Agent-based (ABM)** | Things that move and change state (epidemics, word of mouth), cellular automata | Agent population · consumers · crowd · cell grid · Game of Life |
 
-In all: **137 blocks in 12 categories**, with 9 analysis displays and 9 layout items. After a run the **Analysis** tab lists the problems found and how to fix them.
+In all: **138 blocks in 12 categories**, with 9 analysis displays and 9 layout items. After a run the **Analysis** tab lists the problems found and how to fix them.
 
 ![Workspace](tutorial/images/en/04-workspace.jpg)
 
@@ -90,9 +90,9 @@ Selecting a block shows its properties at the bottom right. Changes go straight 
 
 | Category | Blocks |
 |---|---|
-| **Process (21)** | Source · sink · queue · process · resource pool · seize · release · select output · assemble · batch · unbatch · gate · assign · delay · **split** · **match** · **restricted area start / end** (CONWIP, kanban) · **time measure start / end** · **maintenance** · **event** |
+| **Process (22)** | Source · sink · queue · process · resource pool · seize · release · select output · assemble · batch · unbatch · gate · assign · delay · **split** · **match** · **restricted area start / end** (CONWIP, kanban) · **time measure start / end** · **maintenance** · **event** |
 | **Machines (21)** | CNC machine · lathe · milling machine · drill press · press · injection molder · oven · dryer · paint booth · welding robot · laser cutter · saw · grinder · 3D printer · assembly station · inspection station · test bench · labeler · packing machine · washing machine · kitting station |
-| **Material handling (18)** | Conveyor · roller conveyor · chute · transporter · forklift fleet · AGV fleet · tugger train · overhead crane · drone fleet · robot · vertical lift · turntable · sorter · diverter · **merge** · palletizer · depalletizer · accumulation buffer |
+| **Material handling (19)** | Conveyor · roller conveyor · chute · transporter · **vehicle aisle** · forklift fleet · AGV fleet · tugger train · overhead crane · drone fleet · robot · vertical lift · turntable · sorter · diverter · **merge** · palletizer · depalletizer · accumulation buffer |
 | **Warehouse (12)** | Rack · dock · AS/RS · flow rack · floor storage · cold storage · receiving dock · shipping dock · pick station · pack station · staging lane · quality hold |
 | **Traffic (11)** | Road · traffic light · car park · car source · car sink · highway · bus stop · toll booth · fuel station · crosswalk · junction |
 | **Rail (7)** | Rail track · train source · train sink · station platform · rail switch · rail signal · rail yard |
@@ -117,7 +117,7 @@ Main properties:
 | Maintenance | Machine, interval distribution, duration distribution, first time |
 | Event | Trigger (once · cyclic · when a condition becomes true), first time, repeat interval, most times, target block, property (`capacity`, `time.mean` …; empty for a parameter), new value expression (`current` is the value before) — e.g. CNC capacity `current + 1` at minute 240 (an extra machine), the arrival-rate parameter doubled every morning (rush hour) |
 | Conveyor, road, track, walkway | Path, speed, spacing, width, accumulating, lanes |
-| Transporter | AGV, forklift, cart, drone, crane or tugger; fleet; speed; load and unload; right-angle or straight; return home |
+| Transporter | AGV, forklift, cart, drone, crane or tugger; fleet; speed; load and unload; right-angle, straight or along aisles; return home; battery and chargers (8.3) |
 | Rack, storage | Bays and levels, dwell, store and retrieve time, retrieval order |
 | Traffic light | Green, yellow, red, offset, headway |
 | Tank, valve | Capacity, initial level / open and closed time |
@@ -236,17 +236,97 @@ After a run, **Simulation › Save as scenario** keeps that run's KPIs (throughp
   - **Condition** — when an expression is true
 - Counts by state are `Population.State` in expressions and charts.
 
-## 8. Files
+## 8. Designing a smart factory
+
+These features run a factory that makes several products to a plan, and work out due dates, equipment efficiency, vehicle traffic, energy and payback. Open the samples **Job shop with operators** (plan, routes, skills) and **AGV factory** (aisles, batteries).
+
+### 8.1 Products and the production plan
+
+![Production plan](tutorial/images/en/smart-plan.jpg)
+
+| To | Do this |
+|---|---|
+| Release work to a plan | Set the source's arrivals to **Production plan** and enter time, product, quantity and due date. Due 0 = no due date |
+| Give each product its own route | Write `CNC1 > Wash1 > Test1` in the source's **Route of each product**, and set a Select block to **Route of the product**. A route may visit a station twice. Finished products take the output that leads to a sink |
+| Use a process time per product | **Process time by product** on the machine. Products not listed use the normal process time |
+| Allow for changeovers | **Changeover times** on the machine (from product → to product). `*` means every product |
+| Send urgent or equal products first | Set the queue's order to **Earliest due date first** or **Same product first** |
+
+The **due date** table, *Delivered on time* and *Late items* show whether the plan was kept. Work still open after its due date counts as late.
+
+### 8.2 OEE and takt time
+
+- **OEE = availability × performance × quality**, listed for every machine. Performance is measured against the **ideal process time**; 0 uses the mean of the process time.
+- Enter the **demand** in the model settings to see the **takt time** (working time ÷ demand), the actual interval between finished items, and each machine's load against takt. A machine above 100% cannot meet the demand.
+
+### 8.3 Vehicle aisles and batteries
+
+![AGV aisles](tutorial/images/en/smart-agv.jpg)
+
+1. Draw a **Vehicle aisle** (Library › Material handling) point by point. It is two-way or one-way, and aisles that meet form a junction.
+2. Set the transporter's routing to **Along the aisles (traffic control)**. Several fleets can share the same aisles.
+3. Vehicles keep their distance, and a junction lets one vehicle through at a time. Time spent waiting on the way is reported as traffic. When it is high, more vehicles do not carry more.
+4. Turn on **Runs on a battery**: a vehicle whose charge falls below *Charge at* returns to its parking place and charges. When there are more vehicles than chargers, they take turns.
+
+In a fleet of two or more, idle vehicles park side by side on the free floor next to the block.
+
+The *right-angled* and *straight* routes work without aisles and are meant for quick estimates. Vehicles that meet pass each other and queue at the stops, but they do not give way, so they can overlap for a moment where their ways cross. Use *aisles* to include the effect of traffic.
+
+### 8.4 Walking workers and skills
+
+A resource pool's **walking speed** adds the time workers need to walk between machines (60 to 70 m/min is normal). **Worker skills** gives a factor per worker number and machine: 1 is normal, 1.2 is 20% faster, 0 means the worker cannot run that machine.
+
+### 8.5 Energy, carbon and payback
+
+Enter **power when working, power when idle (kW) and investment** on the machines, and the **electricity price, CO₂ per kWh, margin per item and working hours a year** in the model settings. You get energy use, energy per item, CO₂, yearly profit and payback time. The investment is per unit of capacity (one machine). All of these can be goals of an **experiment**.
+
+### 8.6 Importing shop-floor data
+
+Use **File › Import**, or drop the file on the window.
+
+- **Production plan (CSV, Excel)** — columns are found by their headings (time, product, quantity, due; Korean or English, any order). Dates and clock times count from the earliest release, and a due date without a time of day means the end of that day.
+- **Measured process times (CSV, Excel)** — one column per machine with its name as the heading, or two columns, *machine* and *time*. The best-fitting distribution becomes the process time, and the p value shows how well it fits.
+- **Floor plan (DXF)** — lays the drawing on the floor so you can place equipment on it. Scale, position, rotation and opacity are under *Floor plan* in the model settings. The drawing is saved in the model file.
+
+Excel files can be .xlsx or the old .xls (Excel 97 and later). Remove the password of a protected file first.
+
+### 8.7 Connecting real equipment (digital twin)
+
+![Live](tutorial/images/en/smart-live.jpg)
+
+The **Live** tab at the bottom receives values from equipment.
+
+1. Choose the **type** (MQTT or OPC UA), enter the **address** and press **Connect**. A lost connection is tried again every 3 seconds.
+2. **Add tag** for each value. MQTT uses topics (`line1/cnc1/time`; `+` and `#` work), OPC UA uses node ids (`ns=2;s=Line1.Speed`). **Find tags** lists what the server offers. For JSON messages, name the *JSON field*, for example `motor.speed`.
+3. Choose the **use**. *Feed the model* changes a parameter or property (`CNC1.time`) of the running model; *Compare* shows the difference from the model's own value (`CNC1.utilization`). The design itself does not change.
+4. **Real-time speed** makes model time pass as fast as the clock.
+
+| Connection | Desktop app | Web |
+|---|---|---|
+| MQTT `ws://`, `wss://` (encrypted) | Yes | Yes |
+| MQTT `mqtt://` (TCP), `mqtts://` (TLS encryption) | Yes | No |
+| OPC UA `opc.tcp://` (none, sign, sign and encrypt) | Yes | No |
+
+**OPC UA security** — choose *Sign* or *Sign and encrypt* under *Security*. The strongest policy the server offers is used (Aes256_Sha256_RsaPss, Basic256Sha256 or Aes128_Sha256_RsaOaep).
+
+1. The first connection shows the fingerprint (SHA-256) of the server's certificate. Press **Trust** only when it is the one the people in charge of the equipment gave you. You are asked again when the certificate changes.
+2. If the server does not accept this program's certificate, use **Save app certificate** and add the file to the server's trusted ones. The connection is made as soon as the server trusts it.
+
+`mqtts://` asks in the same way about a certificate the operating system does not know, such as a company's own. Trusted servers are remembered on this computer only; **Forget trusted servers** in the menu clears them. Logging in with a user certificate is not supported.
+
+With security set to *None*, or with `mqtt://`, values are not encrypted: use them only inside the plant network. The program only **reads** values and never writes to the equipment. Passwords are not saved in the model file.
+
+## 9. Files
 
 - Models are **.mpf** files (JSON text). Double-click one in Windows Explorer to open it (file association), or drop it on the window.
 - Save Ctrl+S, save as Ctrl+Shift+S, open Ctrl+O, recent files and folders, close the model Ctrl+W.
 - The installation's `samples/` (Korean) and `samples/en/` (English) folders hold the sample files.
 
-## 9. Settings
+## 10. Settings
 
 **Settings (Ctrl+,)**: General (language, restore session, clock), Start page (show the tutorial welcome window again — it only appears on the start page), Theme (20 dark · 20 light · custom), Font, Background (20 moving scenes: conveyors, assembly line, AGV paths, warehouse racks, road traffic, railway, pedestrian flow, process network, material flows, Gantt chart, gears, pipes and tanks, stocks and flows, supply chain, utilization heat map, queues, robot arms, container yard, live charts, agents spreading), **Simulation** (default view, grid snap, showing the grid, rulers, ports, names and links, utilization heat map, automatic check, 3D shadows, name tags and quality, time unit of new models, default speed), Recent, Shortcuts (all on one page). The user's guide, tutorial document and video windows switch language with the Korean and UK flag buttons.
 
-## 10. Keyboard shortcuts
+## 11. Keyboard shortcuts
 
 | Key | Does | Key | Does |
 |---|---|---|---|
@@ -261,7 +341,7 @@ After a run, **Simulation › Save as scenario** keeps that run's KPIs (throughp
 | Ctrl+N / O / S | New / open / save | F11 | Tutorial |
 | Ctrl+Shift+L | Language | F1 | About |
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 - **It does not run** — fix the errors (red) in the **Problems** tab.
 - **Entities only pile up** — an output is not connected, or the next step is too slow. See the bottleneck and blocking advice in Statistics.

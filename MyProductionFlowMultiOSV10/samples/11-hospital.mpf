@@ -16,11 +16,17 @@
   "speed": 4,
   "floorWidth": 60,
   "floorDepth": 40,
-  "costPerEntity": 0
+  "costPerEntity": 0,
+  "demand": 0,
+  "demandTime": 0,
+  "energyPrice": 0,
+  "co2Factor": 0.42,
+  "marginPerItem": 0,
+  "hoursPerYear": 4000
  },
  "blocks": [
   {
-   "id": "bmwhr4a789cub",
+   "id": "bmy8h1sqq9ivk",
    "type": "resourcePool",
    "name": "Doctors",
    "x": 2,
@@ -43,11 +49,13 @@
      }
     ],
     "period": 1440,
-    "cost": 0
+    "cost": 0,
+    "walkSpeed": 0,
+    "skills": []
    }
   },
   {
-   "id": "bmwhr4a789dfn",
+   "id": "bmy8h1sqq9jxd",
    "type": "source",
    "name": "Patients",
    "x": -20,
@@ -95,11 +103,20 @@
     ],
     "shape": "patient",
     "priority": 0,
-    "onBlocked": "wait"
+    "onBlocked": "wait",
+    "plan": [
+     {
+      "time": 0,
+      "type": "Part",
+      "qty": 10,
+      "due": 0
+     }
+    ],
+    "routes": []
    }
   },
   {
-   "id": "bmwhr4a789em4",
+   "id": "bmy8h1sqq9kxf",
    "type": "process",
    "name": "Triage",
    "x": -14,
@@ -129,11 +146,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a789fg1",
+   "id": "bmy8h1sqq9l4x",
    "type": "assign",
    "name": "Set priority",
    "x": -8,
@@ -147,7 +170,7 @@
    }
   },
   {
-   "id": "bmwhr4a789gkt",
+   "id": "bmy8h1sqq9ms5",
    "type": "queue",
    "name": "Waiting room",
    "x": -2,
@@ -160,7 +183,7 @@
    }
   },
   {
-   "id": "bmwhr4a789htc",
+   "id": "bmy8h1sqq9n1l",
    "type": "seize",
    "name": "Get doctor",
    "x": 4,
@@ -172,7 +195,7 @@
    }
   },
   {
-   "id": "bmwhr4a789ik4",
+   "id": "bmy8h1sqq9oa1",
    "type": "process",
    "name": "Treatment",
    "x": 9,
@@ -202,11 +225,17 @@
      "mode": 30,
      "max": 42
     },
-    "cost": 0
+    "cost": 0,
+    "typeTimes": [],
+    "setupMatrix": [],
+    "idealTime": 0,
+    "power": 0,
+    "idlePower": 0,
+    "invest": 0
    }
   },
   {
-   "id": "bmwhr4a789jjl",
+   "id": "bmy8h1sqq9pcs",
    "type": "release",
    "name": "Free doctor",
    "x": 14,
@@ -217,7 +246,7 @@
    }
   },
   {
-   "id": "bmwhr4a789k2c",
+   "id": "bmy8h1sqq9qrx",
    "type": "select",
    "name": "Outcome",
    "x": 18,
@@ -232,7 +261,7 @@
    }
   },
   {
-   "id": "bmwhr4a789l1f",
+   "id": "bmy8h1sqq9rts",
    "type": "delay",
    "name": "Ward",
    "x": 23,
@@ -249,7 +278,7 @@
    }
   },
   {
-   "id": "bmwhr4a789miq",
+   "id": "bmy8h1sqq9s95",
    "type": "sink",
    "name": "Discharged",
    "x": 28,
@@ -260,131 +289,131 @@
  ],
  "links": [
   {
-   "id": "lmwhr4a789nkm",
+   "id": "lmy8h1sqq9thh",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789dfn",
+    "block": "bmy8h1sqq9jxd",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789em4",
+    "block": "bmy8h1sqq9kxf",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789o2s",
+   "id": "lmy8h1sqq9uyw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789em4",
+    "block": "bmy8h1sqq9kxf",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789fg1",
+    "block": "bmy8h1sqq9l4x",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789pzk",
+   "id": "lmy8h1sqq9vi9",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789fg1",
+    "block": "bmy8h1sqq9l4x",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789gkt",
+    "block": "bmy8h1sqq9ms5",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789qdk",
+   "id": "lmy8h1sqq9wgm",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789gkt",
+    "block": "bmy8h1sqq9ms5",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789htc",
+    "block": "bmy8h1sqq9n1l",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789rq5",
+   "id": "lmy8h1sqq9xyb",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789htc",
+    "block": "bmy8h1sqq9n1l",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789ik4",
+    "block": "bmy8h1sqq9oa1",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789s8d",
+   "id": "lmy8h1sqq9y6x",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789ik4",
+    "block": "bmy8h1sqq9oa1",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789jjl",
+    "block": "bmy8h1sqq9pcs",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789tyv",
+   "id": "lmy8h1sqq9zre",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789jjl",
+    "block": "bmy8h1sqq9pcs",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789k2c",
+    "block": "bmy8h1sqq9qrx",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789uta",
+   "id": "lmy8h1sqqa0lw",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789k2c",
+    "block": "bmy8h1sqq9qrx",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789l1f",
+    "block": "bmy8h1sqq9rts",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789vr",
+   "id": "lmy8h1sqqa1s3",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789k2c",
+    "block": "bmy8h1sqq9qrx",
     "port": 1
    },
    "to": {
-    "block": "bmwhr4a789miq",
+    "block": "bmy8h1sqq9s95",
     "port": 0
    },
    "points": []
   },
   {
-   "id": "lmwhr4a789wyq",
+   "id": "lmy8h1sqqa2wi",
    "kind": "flow",
    "from": {
-    "block": "bmwhr4a789l1f",
+    "block": "bmy8h1sqq9rts",
     "port": 0
    },
    "to": {
-    "block": "bmwhr4a789miq",
+    "block": "bmy8h1sqq9s95",
     "port": 0
    },
    "points": []
@@ -401,5 +430,5 @@
   }
  ],
  "experiments": [],
- "savedAt": "2026-11-15T11:28:39.332Z"
+ "savedAt": "2026-12-29T08:56:16.323Z"
 }
