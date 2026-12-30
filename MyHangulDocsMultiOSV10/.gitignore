@@ -1,15 +1,45 @@
+# ───── Built by cargo and xtask
 target/
-xtask/target/
 dist/
-test-results/
-public/hangulcore.wasm
-src-tauri/gen/
 release/
-# Installers and the web zip (build-* scripts) are copied to this folder.
+/public/hangulcore.wasm
+/src-tauri/gen/
+
+# ───── Installers and the web zip: the build-* scripts copy them into this folder
 /MyHangulDocs-*.exe
 /MyHangulDocs-*.msi
 /MyHangulDocs-*.dmg
 /MyHangulDocs-*.deb
 /MyHangulDocs-*.rpm
 /MyHangulDocs-*.AppImage
-/MyHangulDocs-Web-*.zip
+/MyHangulDocs-*.zip
+
+# ───── Tests, logs and what a crash leaves
+test-results/
+*.log
+*.pdb
+*.profraw
+*.stackdump
+*.dmp
+
+# ───── Keys and settings of one computer (the AI connection's keys are never kept here)
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.keystore
+/.claude/settings.local.json
+
+# ───── Editors and systems
+.vscode/
+.idea/
+*.swp
+*~
+*.bak
+*.orig
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

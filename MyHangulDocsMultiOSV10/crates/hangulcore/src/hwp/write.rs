@@ -265,7 +265,7 @@ fn fill(o: &mut Out, f: &Fill) {
         g.colors.iter().for_each(|c| { o.u32(*c); });
     }
     if let Some(m) = &f.image {
-        o.u8(m.mode).u8(m.bright as u8).u8(m.contrast as u8).u8(m.effect).u16(m.bin);
+        o.u8(m.mode).u8(m.contrast as u8).u8(m.bright as u8).u8(m.effect).u16(m.bin);
     }
     match &f.grad {
         Some(g) => o.u32(1).u8(g.center),

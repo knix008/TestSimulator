@@ -399,7 +399,8 @@ fn fill(b: &mut Bytes) -> Fill {
         f.grad = Some(g);
     }
     if kind & 2 != 0 {
-        f.image = Some(ImageFill { mode: b.u8(), bright: b.i8(), contrast: b.i8(), effect: b.u8(), bin: b.u16() });
+        // (The contrast comes first, unlike in the description of the format.)
+        f.image = Some(ImageFill { mode: b.u8(), contrast: b.i8(), bright: b.i8(), effect: b.u8(), bin: b.u16() });
     }
     if b.left() >= 4 {
         let more = b.u32() as usize;
