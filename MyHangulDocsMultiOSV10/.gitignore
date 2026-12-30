@@ -3,3 +3,13 @@ xtask/target/
 dist/
 test-results/
 public/hangulcore.wasm
+src-tauri/gen/
+release/
+# Installers and the web zip (build-* scripts) are copied to this folder.
+/MyHangulDocs-*.exe
+/MyHangulDocs-*.msi
+/MyHangulDocs-*.dmg
+/MyHangulDocs-*.deb
+/MyHangulDocs-*.rpm
+/MyHangulDocs-*.AppImage
+/MyHangulDocs-Web-*.zip
