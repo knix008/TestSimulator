@@ -18,14 +18,14 @@ async function tidy() {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   for (let i = 0; i < 5 && popup(); i += 1) { $('.popup-close, [data-dialog-button="cancel"], [data-dialog-button="close"]', popup())?.click(); await sleep(80); }
   for (const d of [...app.docs]) app.drop(d);
-  app.set({ leftOpen: true, leftTab: 'insert', rightOpen: true, rightTab: 'format', bottomOpen: false });
+  app.set({ leftOpen: true, leftTab: 'pages', rightOpen: true, rightTab: 'format', bottomOpen: false });
 }
 const example = async (n) => { await app.openSample(n - 1); app.zoomTo?.(1); app.commands.zoomWidth.run(); await sleep(350); };
 const pop = async (open, wait = 450) => { Promise.resolve(open()).catch(() => {}); await until(popup); await sleep(wait); return part(popup(), 0); };
 const SCENES = [
   ['start', async () => { app.show(null); await sleep(900); }],
   ['window', async () => { await example(5); app.set({ bottomOpen: true, bottomTab: 'stats' }); await sleep(300); }],
-  ['tools', async () => { await example(5); await sleep(400); return part($('#left-panel'), 0); }],
+  ['tools', async () => { await example(5); app.set({ leftTab: 'insert' }); await sleep(400); return part($('#left-panel'), 0); }],
   ['outline', async () => { await example(3); app.set({ leftTab: 'outline' }); await sleep(300); const r = part($('#left-panel'), 0); return { ...r, width: Math.min(900, innerWidth) }; }],
   ['properties', async () => { await example(5); app.run('caret', { pos: [0, 0, 0] }); app.run('select_para'); await sleep(300); const r = part($('#right-panel'), 0); return { ...r, x: r.x - 560, width: r.width + 560, height: Math.min(r.height, 640) }; }],
   ['bottom', async () => { await example(5); app.run('insert_text', { text: say('확인 ', 'Checked ') }); app.set({ bottomOpen: true, bottomTab: 'history' }); await sleep(300); const r = part($('#bottom-panel'), 0); return r; }],
@@ -34,6 +34,7 @@ const SCENES = [
   ['paragraphs', async () => { await example(5); return pop(() => app.dialogs.paraShape()); }],
   ['page-setup', async () => { await example(5); return pop(() => app.dialogs.pageSetup()); }],
   ['table', async () => { await example(5); return pop(() => app.dialogs.newTable()); }],
+  ['signs', async () => { await example(5); app.set({ leftTab: 'signs' }); await until(() => all('.sign').length); await sleep(400); const r = part($('#left-panel'), 0); return { ...r, height: Math.min(r.height, 560) }; }],
   ['picture', async () => { await example(38); const o = app.view.call('objects').find((x) => x.kind !== 'table'); if (o) app.run('select_objects', { objs: [o.obj] }); await sleep(400); }],
   ['equation', async () => { await example(36); return pop(() => openWindow('equation', { script: 'x = {-b +- sqrt{b^2 -4ac}} over {2a}', size: 14, color: '#000000' }), 900); }],
   ['chart', async () => { await example(37); return pop(() => app.chart(), 900); }],
@@ -43,6 +44,7 @@ const SCENES = [
   ['review', async () => { await example(40); app.set({ bottomOpen: true, bottomTab: 'comments' }); await sleep(400); }],
   ['markdown', async () => { app.newMarkdown(say(MD_KO, MD_EN), say('안내.md', 'Notes.md')); await sleep(900); }],
   ['pdf', async () => { await example(4); const { ask } = await at('/src/engine.js'); const { data } = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }); await app.openFile({ file: new File([data], say('회의록.pdf', 'Minutes.pdf')) }); await sleep(900); }],
+  ['pdf-area', async () => { await example(4); const { ask } = await at('/src/engine.js'); const { data } = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }); await app.openFile({ file: new File([data], say('회의록.pdf', 'Minutes.pdf')) }); await sleep(700); const v = app.doc.view; const [w, h] = v.sizes[0].map((n) => n / 100); v.setAreaMode(true); v.choose({ page: 0, box: [w * 0.13, h * 0.16, w * 0.87, h * 0.285] }); await sleep(200); }],
   ['convert', async () => { await example(5); return pop(() => app.convertMany()); }],
   ['print', async () => { await example(5); const r = await pop(() => app.print(), 300); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100); await sleep(400); return r; }],
   ['ai-settings', async () => { await example(5); return pop(() => app.settingsWindow('ai')); }],

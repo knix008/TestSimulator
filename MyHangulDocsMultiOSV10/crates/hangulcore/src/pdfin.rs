@@ -3,9 +3,12 @@ use crate::convert::Build;
 use crate::model::*;
 use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::{font::Glyph, hayro_syntax::Pdf as File, *};
+use image::RgbaImage;
 use hayro::kurbo::{Affine, BezPath, PathEl, Rect, Shape as _};
 use hayro::{render, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache, RenderSettings};
+use crate::util::{progress, Stage};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -37,8 +40,8 @@ pub struct PageText {
     pub letters: Vec<Letter>,
     /// Drawn boxes and lines: x0, y0, x1, y1, colour, filled.
     pub marks: Vec<([f64; 4], u32, bool)>,
-    /// Pictures: place, PNG data.
-    pub pictures: Vec<([f64; 4], Vec<u8>)>,
+    /// Pictures: place, and the file when it was asked for.
+    pub pictures: Vec<([f64; 4], Rc<Vec<u8>>)>,
 }
 /// A line of words.
 #[derive(Clone, Debug)]
@@ -58,7 +61,10 @@ struct Collect {
     out: PageText,
     faces: Vec<Rc<Face>>,
     pictures: bool,
+    raw: Vec<([f64; 4], RgbaImage)>,
 }
+/// Files made so far, by what is in the picture: a logo on every page is packed once.
+type Known = HashMap<[u8; 32], Rc<Vec<u8>>>;
 fn color(p: &Paint) -> u32 {
     match p { Paint::Color(c) => { let c = c.to_rgba().to_rgba8(); rgb(c[0] as u32, c[1] as u32, c[2] as u32) } _ => 0x808080 }
 }
@@ -120,18 +126,17 @@ impl<'a> Device<'a> for Collect {
     }
     fn draw_image(&mut self, image: Image<'a, '_>, p: ImageDrawProps<'a>) {
         let b = p.transform.transform_rect_bbox(Rect::new(0.0, 0.0, image.width() as f64, image.height() as f64));
-        if !self.pictures || b.width() < 4.0 || b.height() < 4.0 { return }
-        let mut png = None;
+        let place = [b.x0, b.y0, b.x1, b.y1];
+        if !self.pictures { self.out.pictures.push((place, Rc::default())); return }
         if let Image::Raster(r) = image {
             r.with_rgba(|d, alpha| {
                 let (w, h) = (d.width(), d.height());
                 let data: Vec<[u8; 3]> = match d { ImageData::Rgb(d) => d.data.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(), ImageData::Luma(d) => d.data.iter().map(|v| [*v; 3]).collect() };
                 let same = alpha.as_ref().is_some_and(|a| (a.width, a.height) == (w, h));
                 let v: Vec<u8> = data.iter().enumerate().flat_map(|(i, c)| [c[0], c[1], c[2], if same { alpha.as_ref().unwrap().data[i] } else { 255 }]).collect();
-                png = image::RgbaImage::from_raw(w, h, v).map(|p| crate::picture::png(&p));
+                if let Some(p) = RgbaImage::from_raw(w, h, v) { self.raw.push((place, p)) }
             }, None);
         }
-        if let Some(d) = png { self.out.pictures.push(([b.x0, b.y0, b.x1, b.y1], d)) }
     }
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
@@ -157,20 +162,31 @@ impl Pdf {
     }
     pub fn words(&self, page: usize) -> Rc<PageText> {
         if let Some(w) = self.words.borrow().get(&page) { return w.clone() }
-        let r = Rc::new(self.read(page, false));
+        let mut t = self.read(page, None);
+        let (w, h) = self.sizes()[page.min(self.file.pages().len().saturating_sub(1))];
+        t.pictures = groups(&t.pictures.iter().map(|p| p.0).collect::<Vec<_>>()).into_iter().map(|g| (hull(g.iter().map(|i| t.pictures[*i].0), w as f64, h as f64), Rc::default())).filter(|p| big(&p.0)).collect();
+        let r = Rc::new(t);
         self.words.borrow_mut().insert(page, r.clone());
         r
     }
-    fn read(&self, page: usize, pictures: bool) -> PageText {
+    fn read(&self, page: usize, known: Option<&mut Known>) -> PageText {
         let Some(p) = self.file.pages().get(page) else { return PageText::default() };
         let (w, h) = p.render_dimensions();
         let cache = InterpreterCache::new();
         let m: Affine = p.initial_transform(true).to_kurbo();
         let mut c = Context::new(m, Rect::new(0.0, 0.0, w as f64, h as f64), &cache, p.xref(), InterpreterSettings::default());
-        let mut out = Collect { pictures, ..Default::default() };
+        let mut out = Collect { pictures: known.is_some(), ..Default::default() };
         interpret_page(p, &mut c, &mut out);
+        // Some programs draw each word as a picture with the real letters under it.
+        let letters = std::mem::take(&mut out.out.letters);
+        out.raw.retain(|r| !drawn_word(&r.0, &letters));
+        out.out.pictures.retain(|r| !drawn_word(&r.0, &letters));
+        out.out.letters = letters;
+        if let Some(k) = known { out.out.pictures = pack(&out.raw, k, !out.out.letters.is_empty(), w as f64, h as f64) }
         out.out
     }
+    /// Where the pictures of a page stand.
+    pub fn places(&self, page: usize) -> Vec<[f64; 4]> { self.words(page).pictures.iter().map(|p| p.0).collect() }
     pub fn rows(&self, page: usize) -> Vec<Row> { rows(&self.words(page).letters) }
     pub fn text(&self, page: usize) -> String { self.rows(page).iter().map(|r| r.text().trim_end().to_string() + "\n").collect() }
     /// Places where words stand: page and boxes.
@@ -197,7 +213,8 @@ impl Pdf {
     /// An editable document: paragraphs, headings, tables, pictures.
     pub fn document(&self) -> Document {
         let sizes = self.sizes();
-        let pages: Vec<PageText> = (0..sizes.len()).map(|i| self.read(i, true)).collect();
+        let mut known = Known::new();
+        let pages: Vec<PageText> = (0..sizes.len()).map(|i| { progress(Stage::Read, i, sizes.len()); self.read(i, Some(&mut known)) }).collect();
         // The size most letters have is the body's.
         let mut count: HashMap<i32, usize> = HashMap::new();
         for l in pages.iter().flat_map(|p| &p.letters) { *count.entry((l.size * 2.0).round() as i32).or_default() += 1 }
@@ -245,7 +262,7 @@ impl Pdf {
             let mut parts: Vec<(f64, Part)> = rows.iter().map(|r| (r.y - r.size, Part::Row(r))).collect();
             let put = |parts: &mut Vec<(f64, Part)>, y: f64, v| { let i = parts.iter().position(|p| p.0 >= y).unwrap_or(parts.len()); parts.insert(i, (y, v)) };
             for (i, t) in tables.iter().enumerate() { put(&mut parts, t.ys[0], Part::Table(i)) }
-            for (i, q) in p.pictures.iter().enumerate() { if (q.0[2] - q.0[0]) * (q.0[3] - q.0[1]) < w * h * 0.9 || p.letters.is_empty() { put(&mut parts, q.0[1], Part::Picture(i)) } }
+            for (i, q) in p.pictures.iter().enumerate() { put(&mut parts, q.0[1], Part::Picture(i)) }
             let right = rows.iter().map(|r| r.x1).fold(0.0, f64::max);
             let left = rows.iter().map(|r| r.x0).fold(1e9, f64::min);
             // A page that ended early had a break after it.
@@ -278,7 +295,7 @@ impl Pdf {
                         let q = &p.pictures[*i];
                         b.close();
                         if std::mem::take(&mut fresh) { b.para().brk = 4 }
-                        b.picture(q.1.clone(), Some(((q.0[2] - q.0[0]) * 100.0) as i32), Some(((q.0[3] - q.0[1]) * 100.0) as i32), "");
+                        b.picture(q.1.to_vec(), Some(((q.0[2] - q.0[0]) * 100.0) as i32), Some(((q.0[3] - q.0[1]) * 100.0) as i32), "");
                         b.close();
                         before = None;
                     }
@@ -294,6 +311,76 @@ impl Pdf {
         d.meta = Meta { title: text(&m.title), author: text(&m.author), subject: text(&m.subject), keywords: text(&m.keywords), ..Default::default() };
         d
     }
+}
+/// Whether a picture is no more than its own words: hardly higher than the letters standing in it.
+fn drawn_word(b: &[f64; 4], letters: &[Letter]) -> bool {
+    letters.iter().any(|l| {
+        let (x, y) = (l.x + l.w / 2.0, l.y - l.size * 0.35);
+        x > b[0] && x < b[2] && y > b[1] && y < b[3] && b[3] - b[1] < l.size * 2.0 && !l.s.trim().is_empty()
+    })
+}
+/// Too small a place shows nothing.
+fn big(b: &[f64; 4]) -> bool { b[2] - b[0] >= 4.0 && b[3] - b[1] >= 4.0 }
+/// The place around several, kept on the page.
+fn hull(v: impl Iterator<Item = [f64; 4]>, w: f64, h: f64) -> [f64; 4] {
+    let r = v.fold([1e9, 1e9, -1e9, -1e9], |a: [f64; 4], b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    [r[0].max(0.0), r[1].max(0.0), r[2].min(w), r[3].min(h)]
+}
+/// Which pictures are pieces of one: programs cut large pictures and patterns into strips.
+fn groups(v: &[[f64; 4]]) -> Vec<Vec<usize>> {
+    let mut out: Vec<(Vec<usize>, [f64; 4])> = vec![];
+    for (i, b) in v.iter().enumerate() {
+        let meets = |r: &[f64; 4]| {
+            let (x, y) = (r[2].min(b[2]) - r[0].max(b[0]), r[3].min(b[3]) - r[1].max(b[1]));
+            // Side by side along a whole edge, not only at a corner.
+            x > -0.6 && y > -0.6 && (x > 0.6 || y > 0.6)
+        };
+        let small = |b: &[f64; 4]| (b[2] - b[0]).min(b[3] - b[1]) < 60.0;
+        let mut own = (vec![i], *b);
+        let mut k = 0;
+        while k < out.len() {
+            if small(b) && (out[k].0.len() > 1 || small(&out[k].1)) && meets(&out[k].1) {
+                let o = out.remove(k);
+                own.1 = hull([own.1, o.1].into_iter(), 1e9, 1e9);
+                own.0.extend(o.0);
+            } else { k += 1 }
+        }
+        own.0.sort();
+        out.push(own);
+    }
+    out.sort_by_key(|g| g.0[0]);
+    out.into_iter().map(|g| g.0).collect()
+}
+/// The pictures of a page as files.
+fn pack(raw: &[([f64; 4], RgbaImage)], known: &mut Known, letters: bool, w: f64, h: f64) -> Vec<([f64; 4], Rc<Vec<u8>>)> {
+    let mut out = vec![];
+    for g in groups(&raw.iter().map(|r| r.0).collect::<Vec<_>>()) {
+        let b = hull(g.iter().map(|i| raw[*i].0), w, h);
+        // A sheet of colour behind the words is not a picture in the text.
+        if !big(&b) || (letters && (b[2] - b[0]) * (b[3] - b[1]) >= w * h * 0.9) { continue }
+        let whole;
+        let p = if let [i] = g[..] { &raw[i].1 } else {
+            // As fine as the pieces are on the whole: one thin strip does not make everything large.
+            let area = g.iter().map(|i| (raw[*i].0[2] - raw[*i].0[0]) * (raw[*i].0[3] - raw[*i].0[1])).sum::<f64>().max(1.0);
+            let have = g.iter().map(|i| raw[*i].1.width() as f64 * raw[*i].1.height() as f64).sum::<f64>();
+            let dots = (have / area).sqrt().clamp(1.0, 2.5);
+            let mut c = RgbaImage::new(((b[2] - b[0]) * dots).ceil().max(1.0) as u32, ((b[3] - b[1]) * dots).ceil().max(1.0) as u32);
+            for i in &g {
+                let q = raw[*i].0;
+                let at = |v: f64, o: f64| ((v - o) * dots).round();
+                let (x, y) = (at(q[0], b[0]), at(q[1], b[1]));
+                let (pw, ph) = ((at(q[2], b[0]) - x).max(1.0) as u32, (at(q[3], b[1]) - y).max(1.0) as u32);
+                let s = image::imageops::resize(&raw[*i].1, pw.min(8000), ph.min(8000), image::imageops::FilterType::Triangle);
+                image::imageops::overlay(&mut c, &s, x as i64, y as i64);
+            }
+            whole = c;
+            &whole
+        };
+        let most = ((b[2] - b[0]) / 72.0 * 300.0) as u32 + 1;
+        let key: [u8; 32] = Sha256::new().chain_update(p.width().to_le_bytes()).chain_update(most.to_le_bytes()).chain_update(p.as_raw()).finalize().into();
+        out.push((b, known.entry(key).or_insert_with(|| Rc::new(crate::picture::compact(p, most).1)).clone()));
+    }
+    out
 }
 /// Begins like an item of a list.
 fn starts(s: &str) -> bool {

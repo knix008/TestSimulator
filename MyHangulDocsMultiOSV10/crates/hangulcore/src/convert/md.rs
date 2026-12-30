@@ -99,7 +99,7 @@ impl Out<'_> {
         match &c.geom {
             Geom::Picture(p) => match self.doc.bin(p.bin) {
                 Some(b) if self.pictures => {
-                    let (kind, data) = if matches!(b.ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp") { (b.ext.replace("jpg", "jpeg"), b.data.to_vec()) } else { let x = crate::picture::for_screen(&b.data, 0, 0, 0).unwrap_or(("png".into(), b.data.to_vec())); (x.0.rsplit('/').next().unwrap_or("png").into(), x.1) };
+                    let (kind, data) = crate::picture::for_web(&b.ext, &b.data);
                     format!("![{}](data:image/{kind};base64,{})", clean(&desc.replace('\n', " ")), object::to_base64(&data))
                 }
                 _ => format!("![{}](picture-{}.png)", clean(&desc.replace('\n', " ")), p.bin),

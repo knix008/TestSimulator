@@ -4,6 +4,15 @@ use std::cell::Cell;
 
 thread_local! {
     static SEED: Cell<[u8; 32]> = const { Cell::new([0; 32]) };
+    static WATCH: Cell<Option<fn(Stage, u32, u32)>> = const { Cell::new(None) };
+}
+/// What long work is doing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stage { Read = 1, Layout = 2, Pages = 3, Pictures = 4, Write = 5 }
+/// Who hears how far long work is.
+pub fn on_progress(f: fn(Stage, u32, u32)) { WATCH.set(Some(f)) }
+pub fn progress(stage: Stage, done: usize, total: usize) {
+    if let Some(f) = WATCH.get() { f(stage, done as u32, total as u32) }
 }
 /// Real randomness from the program around the engine; the engine has none of its own.
 pub fn seed(bytes: &[u8]) {

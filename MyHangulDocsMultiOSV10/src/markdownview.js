@@ -31,7 +31,7 @@ export const mdTags = (view) => {
   return [
     { label: letters[1], icon: letters[2], items: letters[3].map(one) },
     { label: lines[1], icon: lines[2], items: lines[3].filter(([id]) => !boxes.includes(id) && !['indent', 'outdent'].includes(id)).map(one) },
-    { label: T('알림 상자', 'Boxes'), icon: 'mdHint', items: [...lines[3].filter(([id]) => boxes.includes(id)), ['important', T('중요 상자', 'Important box'), 'star'], ['caution', T('위험 상자', 'Caution box'), 'warning']].map(one) },
+    { label: T('알림 상자', 'Boxes'), icon: 'mdHint', items: [...lines[3].filter(([id]) => boxes.includes(id)), ['important', T('중요 상자', 'Important box'), 'star'], ['caution', T('위험 상자', 'Caution box'), 'error']].map(one) },
     { label: insert[1], icon: insert[2], items: [...insert[3].filter(([id]) => id !== 'date' && id !== 'emoji'), ['br', T('줄 바꿈', 'Line break'), 'pageBreak'], ['center', T('가운데에 놓기', 'In the middle'), 'textAlignCenter']].map(one) },
     { label: T('이모지', 'Emoji'), icon: 'emoji', items: mdEmoji(view) },
   ];

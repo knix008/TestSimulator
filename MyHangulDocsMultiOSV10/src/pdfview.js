@@ -9,13 +9,17 @@ export class PdfView extends Pages {
     super(host, { onScroll: hooks.scroll, onZoom: () => { this.overlay(); hooks.zoom?.(); } });
     this.id = id; this.hooks = hooks; this.words = new Map();
     this.sel = null; this.found = []; this.foundAt = -1; this.queue = Promise.resolve();
+    // A picture or any part of a page, chosen to be copied: { page, box: [left, top, right, bottom] in points }.
+    this.area = null; this.areaMode = false; this.places = new Map();
     this.marks = document.createElementNS(SVG, 'svg');
     this.marks.setAttribute('class', 'page-sel');
     this.stack.append(this.marks);
     this.el.tabIndex = 0;
     this.el.addEventListener('mousedown', (e) => this.press(e));
+    this.el.addEventListener('mousemove', (e) => { if (!e.buttons) this.pointer(e); });
     this.el.addEventListener('contextmenu', (e) => { e.preventDefault(); hooks.menu(e); });
     this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && (this.area || this.areaMode)) { e.preventDefault(); this.setAreaMode(false); this.choose(null); return; }
       if (hooks.keydown(e)) { e.preventDefault(); return; }
       const n = { PageDown: 1, PageUp: -1 }[e.key];
       if (n) { e.preventDefault(); this.showPage(Math.min(this.sizes.length - 1, Math.max(0, this.current + n))); }
@@ -57,6 +61,64 @@ export class PdfView extends Pages {
     while (c < n && x > (r.at[c] + (r.at[c + 1] ?? r.x + r.w)) / 2) c += 1;
     return [p.page, best, c];
   }
+  pictures(i) { if (!this.places.has(i)) this.places.set(i, call('pdf_pictures', { pdf: this.id, page: i })); return this.places.get(i); }
+  /** The picture under a place, unless a word stands there. */
+  pictureAt(p) {
+    const [x, y] = [p.x / 100, p.y / 100];
+    if (this.rows(p.page).some((r) => y > r.y - r.size && y < r.y + r.size * 0.3 && x > r.x - 1 && x < r.x + r.w + 1)) return null;
+    const size = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+    const hit = this.pictures(p.page).filter((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]).sort((a, b) => size(a) - size(b))[0];
+    return hit ? { page: p.page, box: hit } : null;
+  }
+  setAreaMode(on) { this.areaMode = on; this.el.style.cursor = on ? 'crosshair' : ''; this.hooks.selected(); }
+  /** Takes an area (null: none) in place of the words. */
+  choose(area) { this.area = area; if (area) this.sel = null; this.overlay(); this.hooks.selected(); }
+  /** The sides of the area near a place: 'l', 'r', 't', 'b' together; 'in' within it. */
+  side(p) {
+    const a = this.area; if (!a || a.page !== p.page) return '';
+    const [x, y] = [p.x / 100, p.y / 100]; const [l, t, r, b] = a.box; const n = 6 / (this.k * 100);
+    if (x < l - n || x > r + n || y < t - n || y > b + n) return '';
+    return `${Math.abs(x - l) < n ? 'l' : Math.abs(x - r) < n ? 'r' : ''}${Math.abs(y - t) < n ? 't' : Math.abs(y - b) < n ? 'b' : ''}` || 'in';
+  }
+  pointer(e) {
+    const p = this.pointAt(e.clientX, e.clientY); if (!p) return;
+    const s = this.side(p);
+    this.el.style.cursor = s && s !== 'in' ? { l: 'ew-resize', r: 'ew-resize', t: 'ns-resize', b: 'ns-resize', lt: 'nwse-resize', rb: 'nwse-resize', rt: 'nesw-resize', lb: 'nesw-resize' }[s] : this.areaMode || e.altKey ? 'crosshair' : this.pictureAt(p) ? 'pointer' : '';
+  }
+  /** Draws a new area, or moves the sides of the one there is. */
+  dragArea(from, sides = '') {
+    const [w, h] = [this.sizes[from.page][0] / 100, this.sizes[from.page][1] / 100];
+    const start = sides ? [...this.area.box] : [from.x / 100, from.y / 100, from.x / 100, from.y / 100];
+    const a = this.at[from.page];
+    const move = (e) => {
+      const r = this.stack.getBoundingClientRect();
+      const x = Math.min(w, Math.max(0, (e.clientX - r.left - a.x) / this.k / 100)); const y = Math.min(h, Math.max(0, (e.clientY - r.top - a.y) / this.k / 100));
+      const b = [...start];
+      if (sides) { if (sides.includes('l')) b[0] = x; if (sides.includes('r')) b[2] = x; if (sides.includes('t')) b[1] = y; if (sides.includes('b')) b[3] = y; } else { b[2] = x; b[3] = y; }
+      this.area = { page: from.page, box: [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])] };
+      this.sel = null; this.overlay();
+    };
+    const up = () => {
+      removeEventListener('mousemove', move, true); removeEventListener('mouseup', up, true);
+      const b = this.area?.box;
+      this.choose(b && b[2] - b[0] > 2 && b[3] - b[1] > 2 ? this.area : null);
+      if (this.area) this.hooks.chosen?.();
+    };
+    if (!sides) this.area = null;
+    addEventListener('mousemove', move, true); addEventListener('mouseup', up, true);
+  }
+  /** The area as a picture: a canvas with `dpi` dots to the inch. */
+  async crop(dpi = 300) {
+    const { page, box: [l, t, r, b] } = this.area;
+    const scale = Math.min(dpi / 72, 12);
+    const img = await createImageBitmap(new Blob([bytesOf('pdf_page', { pdf: this.id, page, scale })], { type: 'image/png' }));
+    // A large page may have been drawn smaller than asked.
+    const k = img.width / (this.sizes[page][0] / 100);
+    const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round((r - l) * k)), height: Math.max(1, Math.round((b - t) * k)) });
+    c.getContext('2d').drawImage(img, -Math.round(l * k), -Math.round(t * k));
+    img.close();
+    return c;
+  }
   press(event) {
     if (event.button !== 0) return;
     const r = this.el.getBoundingClientRect();
@@ -64,6 +126,12 @@ export class PdfView extends Pages {
     event.preventDefault(); this.focus();
     const p = this.pointAt(event.clientX, event.clientY);
     if (!p) return;
+    const side = this.side(p);
+    if (side && side !== 'in') { this.dragArea(p, side); return; }
+    if (this.areaMode || event.altKey) { this.dragArea(p); return; }
+    const picture = event.detail === 1 && !event.shiftKey ? this.pictureAt(p) : null;
+    if (picture) { this.choose(picture); this.hooks.chosen?.(); return; }
+    if (this.area) this.choose(null);
     const from = this.near(p);
     if (event.detail === 3) { this.sel = [[from[0], from[1], 0], [from[0], from[1], Infinity]]; this.overlay(); this.hooks.selected(); return; }
     if (event.detail === 2) {
@@ -83,8 +151,8 @@ export class PdfView extends Pages {
     const [a, b] = this.sel; const order = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
     return order === 0 ? null : order < 0 ? [a, b] : [b, a];
   }
-  hasSelection() { return Boolean(this.span()); }
-  selectAll() { const n = this.sizes.length - 1; const rows = this.rows(n); this.sel = [[0, 0, 0], [n, Math.max(0, rows.length - 1), Infinity]]; this.overlay(); }
+  hasSelection() { return Boolean(this.area || this.span()); }
+  selectAll() { this.area = null; const n = this.sizes.length - 1; const rows = this.rows(n); this.sel = [[0, 0, 0], [n, Math.max(0, rows.length - 1), Infinity]]; this.overlay(); }
   /** fn(page, row, from letter, to letter) for each piece of the selection. */
   pieces(fn, pages = null) {
     const s = this.span(); if (!s) return;
@@ -101,11 +169,17 @@ export class PdfView extends Pages {
     const [from, to] = this.range();
     this.found.forEach((f, n) => { if (f.page >= from - 1 && f.page <= to + 1) { const [fx, fy, fw, fh] = f.box; const [a, b] = this.spot(f.page, fx * 100, fy * 100); const [c, d] = this.spot(f.page, (fx + fw) * 100, (fy + fh) * 100); put([a, b, c, d], n === this.foundAt ? 'found now' : 'found'); } });
     this.pieces((i, r, x, y) => put(this.box(i, r, x, y), 'picked'), (i) => i >= from - 1 && i <= to + 1);
+    if (this.area) {
+      const { page, box: [l, t, r, b] } = this.area;
+      const [x0, y0] = this.spot(page, l * 100, t * 100); const [x1, y1] = this.spot(page, r * 100, b * 100);
+      put([x0, y0, x1, y1], 'area');
+      for (const [x, y] of [[x0, y0], [(x0 + x1) / 2, y0], [x1, y0], [x1, (y0 + y1) / 2], [x1, y1], [(x0 + x1) / 2, y1], [x0, y1], [x0, (y0 + y1) / 2]]) put([x - 3.5, y - 3.5, x + 3.5, y + 3.5], 'knob');
+    }
     this.marks.innerHTML = html;
   }
-  update() { super.update(); if (this.marks && (this.found.length || this.sel)) this.overlay(); }
+  update() { super.update(); if (this.marks && (this.found.length || this.sel || this.area)) this.overlay(); }
   find(text) { this.found = text ? call('pdf_find', { pdf: this.id, text }) : []; this.foundAt = -1; this.overlay(); return this.found; }
   showFound(n) { if (!this.found.length) return; this.foundAt = (n + this.found.length) % this.found.length; const f = this.found[this.foundAt]; const [x, y] = this.spot(f.page, f.box[0] * 100, f.box[1] * 100); this.reveal(x, y, 60, 30, 120); this.overlay(); }
-  async clipboard(kind, data) { if (kind !== 'copy') return; const text = this.selected(); if (!text) return; if (data) data.setData('text/plain', text); else await (await import('./platform/native.js')).clipboardWrite(text, ''); }
+  async clipboard(kind, data) { if (kind !== 'copy') return; if (this.area) { this.hooks.copyArea?.(); return; } const text = this.selected(); if (!text) return; if (data) data.setData('text/plain', text); else await (await import('./platform/native.js')).clipboardWrite(text, ''); }
   text() { return call('pdf_text', { pdf: this.id }); }
 }

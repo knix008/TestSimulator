@@ -181,8 +181,7 @@ pub fn field_url(c: &str) -> String {
     o
 }
 fn data_url(_: u16, b: &Bin) -> String {
-    let (kind, data) = if matches!(b.ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp") { (b.ext.clone(), b.data.to_vec()) } else { crate::picture::for_screen(&b.data, 0, 0, 0).unwrap_or((b.ext.clone(), b.data.to_vec())) };
-    let kind = kind.rsplit('/').next().unwrap_or("png").replace("jpg", "jpeg");
+    let (kind, data) = crate::picture::for_web(&b.ext, &b.data);
     format!("data:image/{kind};base64,{}", object::to_base64(&data))
 }
 /// Only the body, for the clipboard.

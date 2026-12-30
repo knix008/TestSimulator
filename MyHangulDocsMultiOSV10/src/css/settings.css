@@ -204,3 +204,36 @@ html.is-dialog-window #app { display: none; }
 .eq-preview math { font-size: 26px; }
 .eq-preview .muted { font-size: 13px; color: #777; }
 .eq-source-head .small-button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+
+/* ── one grid of four columns for every tab: names in the first, controls on the lines of the other three */
+.settings-dialog .settings-pane { --g: 8px; }
+.settings-dialog .settings-pane .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; column-gap: var(--g); align-items: center; }
+.settings-dialog .settings-pane .row-label { grid-column: 1; min-width: 0; width: auto; }
+.settings-dialog .settings-pane .row-control { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px var(--g); align-items: center; min-width: 0; }
+.settings-dialog .settings-pane .settings-inline { display: contents; }
+.settings-dialog .settings-pane .row-control :is(.icon-select, select, .stepper, .range-stepper, input[type="text"], input[type="password"], .small-button) { width: 100% !important; max-width: none !important; min-width: 0; margin: 0; box-sizing: border-box; }
+.settings-dialog .settings-pane .row-control .small-button { height: 28px; justify-content: center; }
+.settings-dialog .settings-pane .row-control > :is(textarea, .ai-services) { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
+.settings-dialog .settings-pane .row-control > .speed-presets { grid-column: 1 / 3; }
+.settings-dialog .settings-pane .row-control .switch-wrap { justify-self: start; }
+.settings-dialog .settings-pane .row-control output { min-width: 0; text-align: left; }
+.settings-dialog .settings-pane .settings-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-dialog .settings-pane [data-ai-status] { grid-column: 2 / -1; }
+.settings-dialog .settings-pane .ai-services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px var(--g); margin: 0; }
+.settings-dialog .settings-pane .ai-services .mini-theme { height: 28px; }
+.settings-dialog .settings-pane :is(.mini-themes, .mini-themes.top, .custom-colors) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px var(--g); }
+.settings-dialog .settings-pane .custom-head { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--g); align-items: center; margin: 0 0 4px; }
+.settings-dialog .settings-pane .custom-head > * { min-width: 0; box-sizing: border-box; }
+.settings-dialog .settings-pane .custom-head :is(.custom-name, .custom-dark) { display: flex; align-items: center; gap: 7px; }
+.settings-dialog .settings-pane .custom-head .custom-state { justify-self: start; }
+.settings-dialog .settings-pane .custom-head .small-button { width: 100%; height: 28px; justify-content: center; }
+.settings-dialog .settings-pane .copy-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g); }
+.settings-dialog .settings-pane .copy-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px var(--g); margin: 0 0 4px; }
+.settings-dialog .settings-pane .copy-themes-label { grid-column: 1 / -1; height: 20px; font-weight: 600; }
+.settings-dialog .settings-pane .copy-themes .mini-theme { height: 22px; }
+.settings-dialog .settings-pane .settings-transition { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--g); margin-bottom: 8px; }
+.settings-dialog .settings-pane .settings-transition .transition-chips { grid-column: 1 / 4; gap: 5px var(--g); }
+.settings-dialog .settings-pane .settings-transition .transition-side { min-width: 0; }
+.settings-dialog .settings-pane .transition-side > * { width: 100%; box-sizing: border-box; }
+.settings-dialog .popup-foot .button { box-sizing: border-box; min-width: 116px; height: 32px; justify-content: center; }
+.settings-dialog .settings-pane .speed-presets { display: flex; } .settings-dialog .settings-pane .speed-preset { flex: 1 1 0; min-width: 0; padding: 0 4px; }

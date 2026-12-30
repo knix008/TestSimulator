@@ -286,6 +286,15 @@ impl Editor {
         let o = self.put_object(Ctrl::Shape(Box::new(s)), v)?;
         Ok(json!({ "obj": o.json() }))
     }
+    /// A small picture among the words: the caret goes behind it, ready for the next.
+    pub fn insert_sign(&mut self, v: &Value) -> Res {
+        let r = self.insert_picture(v)?;
+        if let Some(o) = self.sel.objs.first().cloned() {
+            let p = Pos::new(o.sec, &o.steps, o.para, 0);
+            if let Some(off) = self.doc.para(&p).map(|q| q.ctrl_pos(o.ctrl) + 1) { self.sel.objs.clear(); self.caret_to(p.at(o.para, off)) }
+        }
+        Ok(r)
+    }
     pub fn insert_equation(&mut self, v: &Value) -> Res {
         let size = v.pt("size").unwrap_or(1000);
         let b = crate::eqn::set(v.s("script"), size as f32);
@@ -624,6 +633,15 @@ impl Editor {
     }
     /// front, back, forward, backward.
     pub fn order(&mut self, to: &str, v: &Value) -> Res {
+        if let "in_front_of_text" | "behind_text" = to {
+            for o in self.objects(v)? {
+                let c = self.doc.ctrl_mut(o.sec, &o.steps, o.para, o.ctrl).unwrap().common_mut().unwrap();
+                c.set_inline(0);
+                c.set_wrap(if to == "behind_text" { 2 } else { 3 });
+            }
+            self.touch();
+            return ok();
+        }
         let all = self.all_objects();
         let zs: Vec<i32> = all.iter().map(|o| self.doc.ctrl(o.sec, &o.steps, o.para, o.ctrl).unwrap().common().unwrap().z).collect();
         for o in self.objects(v)? {

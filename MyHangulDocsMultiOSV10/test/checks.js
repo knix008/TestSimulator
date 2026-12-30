@@ -180,13 +180,17 @@ check('frame › panels open, close and line up', async () => {
 check('frame › panels fold and unfold with their buttons', async () => {
   for (const side of ['left', 'right', 'bottom']) { const key = `${side}Open`; app.set({ [key]: true }); app.set({ [key]: false }); await sleep(20); is(app.settings[key], false, key); app.set({ [key]: true }); }
 });
-check('frame › menus have pictures, none twice, and at most 18 rows', () => {
+check('frame › menus have pictures, none twice, and at most 18 rows', async () => {
   const wrong = [];
   const walk = (list, name) => {
     const rows = list.filter((x) => x && x !== 'sep'); if (rows.length > 18) wrong.push(`${name} has ${rows.length} rows`);
-    const seen = new Map(); for (const x of rows) { if (x.icon && name !== '파일 › 최근 문서') { if (seen.has(x.icon)) wrong.push(`${name}: “${x.label}” and “${seen.get(x.icon)}” share ${x.icon}`); seen.set(x.icon, x.label); } if (x.items) walk(x.items, `${name} › ${x.label}`); }
+    const seen = new Map(); for (const x of rows) { if (x.icon && !name.endsWith('파일 › 최근 문서')) { if (seen.has(x.icon)) wrong.push(`${name}: “${x.label}” and “${seen.get(x.icon)}” share ${x.icon}`); seen.set(x.icon, x.label); } if (x.items) walk(x.items, `${name} › ${x.label}`); }
   };
-  for (const m of Object.values(app.menus.bar)) walk(m[2](), m[0]);
+  await example(0); const { data } = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true });
+  for (const kind of ['hwp', 'md', 'pdf', 'start']) {
+    if (kind === 'md') app.newMarkdown('# A'); if (kind === 'pdf') await app.openFile({ file: new File([data], 'a.pdf') }); if (kind === 'start') app.show(null); await sleep(40);
+    for (const m of Object.values(app.menus.bar)) walk(m[2](), `${kind}: ${m[0]}`);
+  }
   if (wrong.length) throw new Error(wrong.join(' | '));
 });
 check('frame › every theme and both languages draw', async () => {
@@ -239,6 +243,102 @@ check('frame › nothing is left empty for any kind of document, with and withou
   }
   if (app.focused) app.commands.focusMode.run(); app.set({ showStatusBar: true }); is(wrong, [], 'what is empty');
 });
+
+// ───────────── the mouse on pages: tables, pictures behind words, areas of a PDF
+const mice = async (from, to, more = {}) => {
+  // (What was pressed may be drawn anew meanwhile.)
+  const go = (target, type, p) => (target.isConnected ? target : document.body).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, detail: 1, clientX: p.x, clientY: p.y, ...more }));
+  const el = document.elementFromPoint(from.x, from.y); yes(el, `nothing is at ${from.x}, ${from.y}`);
+  go(el, 'mousedown', from); if (to) { for (let i = 1; i <= 4; i += 1) go(el, 'mousemove', { x: from.x + (to.x - from.x) * i / 4, y: from.y + (to.y - from.y) * i / 4 }); }
+  go(el, 'mouseup', to ?? from); go(el, 'click', to ?? from); await sleep(90);
+};
+const grip = (t, i) => { const e = $(`.doc:not([hidden]) .tg[data-t="${t}"]${i === undefined ? '' : `[data-i="${i}"]`}`); yes(e, `the table has no grip ${t} ${i ?? ''}`); return box(e); };
+const center = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+const near = (got, want, what, by = 0.6) => yes(Math.abs(got - want) <= by, `${what} is ${got}, not ${want}`);
+const lines = () => { const v = app.view; const { obj } = v.call('table_info'); const l = v.call('table_lines', { obj, from: 0, to: 0 }); const mm = (n) => n / 7200 * 25.4; return { cols: l.cols.map(mm), rows: l.parts[0].rows.map((r) => mm(r[3] - r[2])) }; };
+const plain = async () => { await fresh(); app.zoomTo(1); app.run('insert_table', { rows: 4, cols: 5, data: [['가', '나', '다', '라', '마']] }); await sleep(120); };
+const px = (mm) => mm / 25.4 * 96;
+check('tables › columns and rows are chosen and sized by their grips, several together', async () => {
+  await plain(); const was = lines();
+  await mice(center(grip('col', 1)), center(grip('col', 3))); is(app.view.state.cells?.slice(2), [1, 3], 'the chosen columns');
+  let g = grip('col', 3); await mice({ x: g.right - 1, y: g.y + 5 }, { x: g.right - 1 - px(12), y: g.y + 5 });
+  let now = lines(); for (const i of [1, 2, 3]) near(now.cols[i], was.cols[i] - 4, `the width of column ${i + 1}`);
+  await mice(center(grip('row', 1)), center(grip('row', 2))); is(app.view.state.cells?.slice(0, 2), [1, 2], 'the chosen rows');
+  g = grip('row', 2); await mice({ x: g.x + 5, y: g.bottom - 1 }, { x: g.x + 5, y: g.bottom - 1 + px(10) });
+  now = lines(); for (const i of [1, 2]) near(now.rows[i], was.rows[i] + 5, `the height of row ${i + 1}`); near(now.rows[0], was.rows[0], 'the height of the first row');
+});
+check('tables › the whole table is chosen and sized by its corners', async () => {
+  await plain(); const sum = (l) => [l.cols, l.rows].map((x) => x.reduce((a, b) => a + b)); const was = sum(lines());
+  const z = center(grip('size')); await mice(z, { x: z.x - px(20), y: z.y + px(12) });
+  const now = sum(lines()); near(now[0], was[0] - 20, 'the width of the table', 1); near(now[1], was[1] + 12, 'the height of the table', 1);
+  await mice(center(grip('all'))); is(app.view.state.objs.length, 1, 'the chosen tables');
+});
+check('tables › a click under the last table writes below it and the table stays as it is', async () => {
+  await example(4); app.zoomTo(1); app.act('zoomPage'); await sleep(200); const v = app.view; const rows = () => v.call('objects').filter((o) => o.kind === 'table').length; const n = rows();
+  const page = box($('.doc:not([hidden]) .page')); const last = v.call('state').pages; is(last, 1, 'the pages of the example');
+  const before = JSON.stringify(v.call('objects').filter((o) => o.kind === 'table').map((o) => [o.width, o.height]));
+  await mice({ x: page.x + page.width / 2, y: page.bottom - page.height * 0.1 });
+  app.run('insert_text', { text: '아래에 쓴 글' }); yes(!v.call('state').table, 'the caret is still in the table'); is(rows(), n, 'the tables');
+  is(JSON.stringify(v.call('objects').filter((o) => o.kind === 'table').map((o) => [o.width, o.height])), before, 'the sizes of the tables'); yes(words().includes('아래에 쓴 글'), 'the words are not in the text');
+});
+check('pictures › words over a picture sent behind them are chosen and changed', async () => {
+  await fresh('그림 위의 글을 고칩니다'); app.zoomTo(1); app.run('insert_picture', { data: native.toBase64(picture().bytes), width: 120, height: 60, desc: '그림' }); app.act('wrap_behind'); await sleep(120); app.view.el.scrollTop = 0; await sleep(60);
+  const f = box($('.doc:not([hidden]) .obj-frame')); const line = () => { const page = box($('.doc:not([hidden]) .page')); return { x: page.x + px(30) + 60, y: page.y + px(20 + 15) + 8 }; };
+  // The picture is pulled up until it is under the line of words.
+  let { y } = line(); await mice({ x: f.x + f.width / 2, y: f.y + f.height * 0.75 }, { x: f.x + f.width / 2, y: y + f.height * 0.25 });
+  const now = box($('.doc:not([hidden]) .obj-frame')); ({ y } = line()); yes(now.y < y && now.bottom > y, `the picture is at ${now.y}, the words at ${y}`);
+  await mice(line()); is(app.view.state.objs.length, 0, 'the chosen objects'); app.run('insert_text', { text: '★' }); yes(/^그림.*★.*고칩니다$/.test(words()), words());
+  await mice(line(), null, { altKey: true }); is(app.view.state.objs.length, 1, 'the objects chosen with Alt');
+});
+check('editing › the button for a new page begins one', async () => {
+  await fresh('첫 쪽'); $('#toolbar [data-command="newPage"]').click(); await sleep(80); is([app.view.state.pages, app.view.state.page], [2, 1], 'the pages and the one the caret is on'); const order = all('#toolbar [data-command]').map((b) => b.dataset.command); is(order[order.indexOf('save') + 1], 'saveAs', 'the button beside Save');
+});
+check('PDF › an area is drawn, sized and cut out, and a picture is chosen', async () => {
+  await fresh('그림이 있는 쪽'); app.run('insert_picture', { data: native.toBase64(picture().bytes), width: 80, height: 40, desc: '그림' }); const data = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }).data;
+  await app.openFile({ file: new File([data], '그림.pdf') }); await until(() => app.doc.kind === 'pdf', 'the PDF'); app.zoomTo(1); await sleep(150); const v = app.doc.view; const b = $('#toolbar [data-command="areaSelect"]'); yes(!b.disabled, 'the button for areas is off'); b.click(); is(v.areaMode, true, 'choosing an area');
+  const p = box($('.doc:not([hidden]) .page')); const [x, y] = [p.x + 60, Math.max(p.y, box(v.el).y) + 50]; await mice({ x, y }, { x: x + 200, y: y + 100 }); yes(v.area, 'no area was drawn');
+  const wide = () => (v.area.box[2] - v.area.box[0]) * v.k * 100; near(wide(), 200, 'the width of the area', 2); await mice({ x: x + 200, y: y + 50 }, { x: x + 260, y: y + 50 }); near(wide(), 260, 'the width of the area, sized', 2);
+  const c = await v.crop(); near(c.width / c.height, 2.6, 'the shape of the picture', 0.05); v.setAreaMode(false); v.choose(null);
+  const [l, t, r, d] = v.pictures(0)[0]; const s = box(v.stack); const [ax, ay] = v.spot(0, (l + r) * 50, (t + d) * 50); await mice({ x: s.x + ax, y: s.y + ay }); is(v.area?.box, [l, t, r, d], 'the chosen picture');
+});
+check('files › long work shows how far it is and can be called off', async () => {
+  const m = await at('/src/progress.js'); const card = $('.progress-card'); yes(card, 'there is no card'); m.begin('여는 중', 'a.hwp', 'open'); is([card.getAttribute('aria-hidden'), m.progressNow().title], ['false', '여는 중'], 'the card'); m.end(); is([card.getAttribute('aria-hidden'), m.progressNow()], ['true', null], 'the card, put away');
+  await example(0); const data = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }).data; const r = await m.apart('바꾸는 중', 'a.pdf', 'open', { name: 'a.pdf' }, data); yes(r.value, 'the engine beside the page said nothing');
+  const work = m.apart('바꾸는 중', 'a.pdf', 'open', { name: 'a.pdf' }, data).then(() => 'done', (e) => (e.cancelled ? 'cancelled' : String(e))); $('.progress-cancel').click(); is(await work, 'cancelled', 'the end of the work'); is(m.progressNow(), null, 'the card');
+});
+
+// ───────────── signs and equations
+check('signs › emoji, icons, faces and symbols are listed, found and put in', async () => {
+  await fresh('글 '); app.panel('left', 'signs'); await until(() => all('.sign').length, 'the signs'); const kind = async (k) => { $(`.signs [data-kind="${k}"]`).click(); await until(() => $(`.sign-grid.${k} .sign`), k); await sleep(30); };
+  const find = async (q) => { const i = $('.sign-find input'); i.value = q; i.dispatchEvent(new Event('input', { bubbles: true })); await sleep(30); return Number($('.sign-count').textContent.replace(/\D/g, '')); };
+  const least = { emoji: 1800, icons: 1000, faces: 80, symbols: 200 };
+  for (const [k, n] of Object.entries(least)) { await kind(k); const got = await find(''); yes(got >= n, `only ${got} ${k}`); yes(all('.signs .sign').every((e) => e.title), `a sign of ${k} has no name`); }
+  await kind('emoji'); yes(await find('하트') > 20, 'few hearts'); all('.sign')[0].click(); await until(() => app.view.call('objects').length === 1, 'the emoji'); await find('');
+  await kind('icons'); yes(await find('집') > 5, 'few houses'); all('.sign')[0].click(); await until(() => app.view.call('objects').length === 2, 'the icon'); app.run('insert_text', { text: '끝' }); yes(/^글 .*끝$/.test(words()), `the caret is not behind the signs: ${words()}`); await find('');
+  await kind('faces'); all('.sign')[0].click(); await sleep(60); yes(words().length > 5, words()); await kind('emoji'); app.panel('left', 'pages');
+});
+check('frame › the names and tabs of the side panels fit, in both languages', async () => {
+  const wrong = []; for (const kind of ['hwp', 'md']) { if (kind === 'md') app.newMarkdown('# A'); else await fresh('가'); for (const l of ['ko', 'en']) { app.set({ language: l }); await sleep(60); for (const t of all('.side-title')) if (t.scrollWidth > t.clientWidth) wrong.push(`${kind} ${l} ${t.textContent.trim()}: ${t.scrollWidth - t.clientWidth} px too wide`); } }
+  app.set({ language: 'ko' }); is(wrong, [], 'what does not fit');
+});
+check('frame › the pages come first at the left', async () => { const m = await at('/src/domain/settings.js'); is([m.LEFT_TABS[0], m.DEFAULTS.leftTab], ['pages', 'pages'], 'the first tab'); await fresh('가'); is($('#left-panel [data-panel-tab]').dataset.panelTab, 'left:pages', 'the first tab in the panel'); });
+check('equations › every template and ready equation is drawn, and one opens again in one window', async () => {
+  await fresh('식 '); app.equation(); await until(() => $('.equation-dialog'), 'the editor'); await sleep(150); const list = [];
+  for (const t of all('.eq-tabs [data-tab]')) { t.click(); await sleep(20); list.push(...all('.eq-tools [data-face]').map((e) => e.dataset.face)); } list.push(...all('.eq-items .eq-item').map((e) => e.title)); yes(list.length > 130, `only ${list.length} templates`);
+  const bad = []; for (const s of list) { try { if (ask('equation', { script: s, size: 12, color: '#000000', scale: 1 }).data.length < 80) bad.push(s); } catch (e) { bad.push(`${s}: ${e.message}`); } } is(bad, [], 'what cannot be drawn');
+  $('.eq-tabs [data-tab="basic"]').click(); await sleep(30); $('[data-tool="{¤} over {}"]').click(); await sleep(60); const src = $('.eq-source'); src.setRangeText('a+b', src.selectionStart, src.selectionEnd, 'end'); src.dispatchEvent(new Event('input', { bubbles: true })); is(src.value, '{a+b} over {}', 'the script');
+  $('.equation-dialog [data-dialog-button="ok"]').click(); await until(() => app.view.call('objects').length, 'the equation'); await sleep(100);
+  const { obj } = app.view.call('objects')[0]; app.run('select_objects', { objs: [obj] }); await sleep(60); const c = center(box($('.doc:not([hidden]) .obj-frame'))); await mice(c); const el = document.elementFromPoint(c.x, c.y); await mice(c, null, { detail: 2 }); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2, clientX: c.x, clientY: c.y })); await until(popup, 'the editor again'); await sleep(200); is(all('.equation-dialog').length, 1, 'the open editors'); is($('.eq-source').value.replace(/\s/g, ''), '{a+b}over{}', 'the script again'); await closeAll();
+}, { web: true });
+check('windows › the fields of every page of the settings stand on the same lines', async () => {
+  const wrong = []; const lines = new Set([18, 271, 523, 776]);
+  for (const tab of ['general', 'document', 'files', 'appearance', 'start', 'transition']) {
+    app.settingsWindow(tab); await until(popup, 'the window'); await sleep(120); const p = $('.settings-pane', popup()); const r = box(p);
+    for (const e of all('button, select, input, .icon-select, .stepper, .range-stepper', p)) { if (e.parentElement.closest('.stepper, .range-stepper, .icon-select, .speed-presets, .transition-preview')) continue; const b = box(e.type === 'checkbox' ? e.closest('.switch-wrap') : e); if (b.width < 5) continue; const x = Math.round(b.x - r.x); if (![...lines].some((l) => Math.abs(l - x) <= 1)) wrong.push(`${tab} ${x}`); }
+    await closeAll();
+  }
+  is(wrong, [], 'what is off the lines');
+}, { web: true });
 
 check('windows › every picture that is asked for exists', () => is([...globalThis.__myhanguldocsIcons], [], 'the missing pictures'));
 

@@ -222,7 +222,9 @@ impl Editor {
     }
 
     /// What lies at a point of a page.
-    pub fn hit(&mut self, page: usize, x: f64, y: f64) -> Option<Hit> {
+    pub fn hit(&mut self, page: usize, x: f64, y: f64) -> Option<Hit> { self.hit_in(page, x, y, false) }
+    /// `things`: objects under words answer as well (Alt held).
+    pub fn hit_in(&mut self, page: usize, x: f64, y: f64, things: bool) -> Option<Hit> {
         let head = self.sel.head.clone();
         let in_head = self.in_header(&head);
         let in_master = head.steps.first().is_some_and(|s| s.0 == MASTER);
@@ -245,6 +247,27 @@ impl Editor {
             let (h, m, _) = deep(doc, sec, steps);
             if in_head { h } else if in_master { m } else { !h && !m }
         };
+        // Behind the words, or a drawing one sees through: words standing there are pointed at, not the object.
+        let under = |sec: usize, steps: &[Step], para: usize, ctrl: usize| doc.ctrl(sec, steps, para, ctrl).is_some_and(|c| {
+            c.common().is_some_and(|k| k.inline() == 0 && k.wrap() == 2)
+                || matches!(c, Ctrl::Shape(s) if s.comp.text.is_none() && !matches!(s.comp.geom, Geom::Picture(_) | Geom::Ole { .. } | Geom::Group(_) | Geom::TextArt(_)) && s.comp.fill.solid.is_none() && s.comp.fill.grad.is_none() && s.comp.fill.image.is_none())
+        });
+        let mut words: Vec<(usize, Vec<Step>)> = vec![];
+        if !things {
+            page_rows(p, &mut |sec, steps, _, lay, row, m| {
+                let w = &lay.rows[row];
+                let (u, v) = inverse(&m, x, y);
+                if v < 0.0 || v > w.h as f64 || !wanted(sec, steps) { return }
+                let (a, b) = (lay.caret_x(row, w.from) as f64, lay.caret_x(row, w.to) as f64);
+                // An empty line takes the caret around its beginning.
+                let more = if w.from == w.to { 1500.0 } else { 300.0 };
+                if u >= a.min(b) - 300.0 && u <= b.max(a) + more { words.push((sec, steps.to_vec())) }
+            });
+        }
+        let covered = |q: &PlaceAt| q.list.is_none() && !words.is_empty() && under(q.sec, &q.steps, q.para, q.ctrl) && words.iter().any(|(s, steps)| {
+            let own = steps.get(q.steps.len()).filter(|_| *s == q.sec && steps.starts_with(&q.steps));
+            match own { Some(k) => (k.0 as usize, k.1 as usize) != (q.para, q.ctrl) && !under(*s, &q.steps, k.0 as usize, k.1 as usize), None => true }
+        });
         let mut cell: Option<PlaceAt> = None;
         let mut obj: Option<PlaceAt> = None;
         for q in page_places(p) {
@@ -252,7 +275,7 @@ impl Editor {
                 continue;
             }
             let (u, v) = inverse(&q.m, x, y);
-            if u < 0.0 || v < 0.0 || u > q.w || v > q.h {
+            if u < 0.0 || v < 0.0 || u > q.w || v > q.h || covered(&q) {
                 continue;
             }
             if q.list.is_some() {
@@ -348,19 +371,103 @@ impl Editor {
             let o = Obj { sec: q.sec, steps: q.steps.clone(), para: q.para, ctrl: q.ctrl };
             let line = |a: (f64, f64), b: (f64, f64)| { let (a, b) = (go(&q.m, a.0, a.1), go(&q.m, b.0, b.1)); [a.0, a.1, b.0, b.1] };
             let deep = q.steps.len();
-            let mut put = |d: f64, r: (Obj, bool, usize, [f64; 4], bool)| if d <= near && best.as_ref().is_none_or(|b: &(usize, f64, _)| deep > b.0 || d < b.1) { best = Some((deep, d, r)) };
+            let mut put = |d: f64, r: (Obj, bool, usize, [f64; 4], bool)| if d <= near && best.as_ref().is_none_or(|b: &(usize, f64, _)| deep > b.0 || deep == b.0 && d < b.1) { best = Some((deep, d, r)) };
             if v >= 0.0 && v <= q.h {
                 let n = (c.col + c.cs.max(1)) as usize;
-                put((u - q.w).abs(), (o.clone(), true, n - 1, line((q.w, 0.0), (q.w, q.h)), n == t.cols as usize));
+                if (u - q.w).abs() <= q.w / 3.0 { put((u - q.w).abs(), (o.clone(), true, n - 1, line((q.w, 0.0), (q.w, q.h)), n == t.cols as usize)) }
                 if c.col == 0 && u.abs() <= near / 2.0 { put(u.abs(), (o.clone(), true, usize::MAX, line((0.0, 0.0), (0.0, q.h)), true)) }
             }
             if u >= 0.0 && u <= q.w {
                 let n = (c.row + c.rs.max(1)) as usize;
-                put((v - q.h).abs() + 1.0, (o.clone(), false, n - 1, line((0.0, q.h), (q.w, q.h)), n == t.rows as usize));
+                if (v - q.h).abs() <= q.h / 3.0 { put((v - q.h).abs() + 1.0, (o.clone(), false, n - 1, line((0.0, q.h), (q.w, q.h)), n == t.rows as usize)) }
                 if c.row == 0 && v.abs() <= near / 2.0 { put(v.abs() + 1.0, (o, false, usize::MAX, line((0.0, 0.0), (q.w, 0.0)), true)) }
             }
         }
         best.map(|b| b.2)
+    }
+    /// Whether the last paragraph of a section cannot be left downwards: it has a frame or a fill, or holds only objects.
+    fn shut_end(&self, sec: usize) -> Option<usize> {
+        let l = &self.doc.sections.get(sec)?.paras;
+        let p = l.last()?;
+        let holds = p.ctrls.iter().any(|c| matches!(c, Ctrl::Table(_) | Ctrl::Shape(_)));
+        let words = p.text.iter().any(|u| u.c != OBJ && !u.c.is_whitespace());
+        (self.boxed(p) || holds && !words).then_some(l.len() - 1)
+    }
+    /// Whether a paragraph stands in a frame or on a colour.
+    pub fn boxed(&self, p: &Para) -> bool {
+        let i = &self.doc.info;
+        i.border(i.ps(p.ps).border).is_some_and(|b| b.sides.iter().any(|l| l.kind != 0) || b.fill.solid.as_ref().is_some_and(|s| s.back != crate::model::NO_COLOR) || b.fill.grad.is_some() || b.fill.image.is_some())
+    }
+    /// Pointing at the empty paper under a last table or framed paragraph, or going down out of it: a plain paragraph
+    /// begins there. Without this everything written would go on in the table or the frame.
+    pub fn write_below(&mut self, at: Option<(usize, f64, f64)>) -> bool {
+        if self.read_only || self.form_mode { return false }
+        let sec = match at {
+            Some((page, _, y)) => {
+                let head = self.sel.head.clone();
+                if self.in_header(&head) || head.steps.first().is_some_and(|s| s.0 == MASTER) { return false }
+                self.layout();
+                let Some(l) = self.lay.as_ref() else { return false };
+                let Some(p) = l.pages.get(page) else { return false };
+                if l.pages.get(page + 1).is_some_and(|q| q.sec == p.sec) { return false }
+                let Some(last) = self.shut_end(p.sec) else { return false };
+                let (mut low, mut own) = (0.0f64, f64::MIN);
+                page_rows(p, &mut |_, steps, para, lay, row, m| if steps.is_empty() {
+                    let y = m[5] + lay.rows[row].h as f64;
+                    low = low.max(y);
+                    if para == last { own = own.max(m[5]) }
+                });
+                let floats = !self.doc.sections[p.sec].paras[last].ctrls.iter().any(|c| c.common().is_some_and(|k| k.inline() == 1));
+                let mut things = f64::MIN;
+                for q in page_places(p).iter().filter(|q| q.steps.is_empty() && q.sec == p.sec) {
+                    low = low.max(q.m[5] + q.h);
+                    if q.para == last { things = things.max(q.m[5] + q.h) }
+                }
+                // The line of a floating table that stands under it is a place to write already.
+                if floats && things > f64::MIN && own >= things - 10.0 { return false }
+                let g = &self.doc.sections[p.sec].def.page;
+                if y < low + 500.0 || y > (p.h - g.bottom) as f64 + 400.0 || low > (p.area[1] + p.area[3]) as f64 - 900.0 { return false }
+                p.sec
+            }
+            None => {
+                let h = &self.sel.head;
+                let Some(last) = self.shut_end(h.sec) else { return false };
+                if h.steps.first().map_or(h.para, |s| s.0 as usize) != last { return false }
+                h.sec
+            }
+        };
+        let (ps, cs) = self.doc.info.styles.first().map_or((0, 0), |s| (s.ps, s.cs as u32));
+        self.step("enter", |e| {
+            let Some(l) = e.doc.list_mut(sec, &[]) else { return Err("no text here".into()) };
+            l.push(Arc::new(Para { style: 0, ..Para::new(ps, cs) }));
+            let n = l.len() - 1;
+            e.caret_to(Pos::new(sec, &[], n, 0));
+            e.touch();
+            Ok(Value::Null)
+        }).is_ok()
+    }
+    /// An empty page after the one with the caret; no paragraph is cut for it.
+    pub fn new_page(&mut self) -> Result<Value, String> {
+        let head = self.sel.head.clone();
+        let here = self.caret(&head, false).map(|c| c.0);
+        self.layout();
+        let mut at = (head.sec, None);
+        if let Some(p) = here.and_then(|n| self.lay.as_ref()?.pages.get(n)) {
+            at.0 = p.sec;
+            page_rows(p, &mut |s, steps, para, _, _, _| if steps.is_empty() && s == p.sec { at.1 = at.1.max(Some(para)) });
+            for q in page_places(p) { if q.steps.is_empty() && q.sec == p.sec { at.1 = at.1.max(Some(q.para)) } }
+        }
+        let (ps, cs) = self.doc.info.styles.first().map_or((0, 0), |s| (s.ps, s.cs as u32));
+        self.step("new_page", |e| {
+            let Some(l) = e.doc.list_mut(at.0, &[]) else { return Err("no text here".into()) };
+            let n = at.1.map_or(l.len(), |p| p + 1).min(l.len());
+            // What followed begins on the page after the new one.
+            if let Some(p) = l.get_mut(n) { if p.brk & 7 == 0 { Arc::make_mut(p).brk |= 4 } }
+            l.insert(n, Arc::new(Para { style: 0, brk: 4, ..Para::new(ps, cs) }));
+            e.caret_to(Pos::new(at.0, &[], n, 0));
+            e.touch();
+            Ok(Value::Null)
+        })
     }
     /// The header or footer shown at a point of a page.
     pub fn band_at(&mut self, page: usize, foot: bool) -> Option<Pos> {

@@ -55,7 +55,7 @@ Click in the heading and choose **Outline 1** in the **Style** list of the forma
 
 ### 2.2 Shapes
 
-1. Click a star in the **Tools** panel
+1. Click a star in the **Insert** tab of the **Tools** panel
 2. Drag in the page to give its size
 3. Click the shape and change its colour in the Properties panel
 

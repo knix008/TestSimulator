@@ -14,7 +14,7 @@ const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 /** A step: { title, why, do: [lines], target: [selectors], done(c), act(c), open: command }. */
 const COURSES = () => [
   { id: 'hwp', icon: 'hwpFile', name: T('첫 문서 만들기', 'A first document'), about: T('제목, 본문, 표, 쪽 번호까지 보고서 한 쪽', 'One page of a report: heading, text, table, page number'), steps: [
-    { title: T('화면 둘러보기', 'Around the window'), why: T('위에는 메뉴와 도구, 왼쪽에는 넣을 것, 오른쪽에는 고른 것의 속성, 아래에는 기록과 통계가 있습니다. 패널마다 접고 펴는 단추가 있습니다.', 'Menus and tools are at the top, things to insert at the left, the properties of what is selected at the right, history and counts at the bottom. Each panel folds.'), do: [T('**도구** 패널의 접기 단추를 눌렀다가 다시 펴 보세요.', 'Fold the **Tools** panel and open it again.')], target: ['[data-panel-fold="left"]', '[data-panel-open^="left"]'] },
+    { title: T('화면 둘러보기', 'Around the window'), why: T('위에는 메뉴와 도구, 왼쪽에는 쪽 보기와 넣을 것, 오른쪽에는 고른 것의 속성, 아래에는 기록과 통계가 있습니다. 패널마다 접고 펴는 단추가 있습니다.', 'Menus and tools are at the top, things to insert at the left, the properties of what is selected at the right, history and counts at the bottom. Each panel folds.'), do: [T('**도구** 패널의 접기 단추를 눌렀다가 다시 펴 보세요.', 'Fold the **Tools** panel and open it again.')], target: ['[data-panel-fold="left"]', '[data-panel-open^="left"]'] },
     { title: T('제목 쓰기', 'Write a heading'), why: T('문서를 누르고 바로 입력합니다.', 'Click in the page and type.'), do: [T('문서에 `업무 보고`라고 쓰고 Enter를 누르세요.', 'Type `Status report` and press Enter.')], target: ['.doc:not([hidden]) .page'],
       done: (c) => c.text(0).length >= 2 && c.info().paras >= 2, act: (c) => c.run(['select_all'], ['insert_text', { text: `${T('업무 보고', 'Status report')}\n` }]) },
     { title: T('제목을 크게, 가운데로', 'Large and centred'), why: T('글자를 고른 뒤 서식 줄에서 크기와 정렬을 바꿉니다.', 'Select letters, then change size and alignment in the format bar.'), do: [T('첫 줄을 마우스로 끌어 고르세요.', 'Drag over the first line.'), T('글자 크기를 `20` 이상으로, 정렬을 {cmd:align_center}로 바꾸세요.', 'Make the letters `20` or more and choose {cmd:align_center}.')], target: ['#fb-size', cmd('align_center')],
@@ -34,7 +34,7 @@ const COURSES = () => [
       done: (c) => /개요/.test(c.style(0)), act: (c) => c.run(['caret', { pos: [0, 0, 0] }], ['apply_style', { name: '개요 1' }]) },
     { title: T('형광펜', 'Highlighter'), why: T('낱말을 두 번 누르면 그 낱말이 골라집니다.', 'A double click selects a word.'), do: [T('본문의 낱말 하나를 골라 {cmd:highlight}으로 칠하세요.', 'Select a word and mark it with {cmd:highlight}.')], target: [cmd('highlight')],
       done: (c) => c.marked(), act: (c) => c.run(['find', { text: c.all()[1].split(' ')[0] }], ['highlight', { color: '#fff200' }]) },
-    { title: T('도형 그리기', 'Draw a shape'), why: T('왼쪽 **도구** 패널에서 도형을 고르고 문서에서 끌어 크기를 정합니다.', 'Choose a shape in the **Tools** panel and drag in the page to give its size.'), do: [T('도형 하나를 그리세요.', 'Draw a shape.')], target: ['.insert-shapes', '#left-panel'],
+    { title: T('도형 그리기', 'Draw a shape'), why: T('왼쪽 **도구** 패널에서 도형을 고르고 문서에서 끌어 크기를 정합니다.', 'Choose a shape in the **Tools** panel and drag in the page to give its size.'), do: [T('도형 하나를 그리세요.', 'Draw a shape.')], target: ['.insert-shapes', '#left-panel'], left: 'insert',
       done: (c) => c.objects('shape', 'line', 'textbox') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_shape', { kind: 'star5', width: 30, height: 30, fill: { color: '#ffc000' } }]) },
     { title: T('수식 쓰기', 'An equation'), why: T('수식 편집기는 한글 수식과 TeX를 모두 압니다.', 'The equation editor knows its own script and TeX.'), do: [T('{cmd:equation}을 열어 준비된 수식 하나를 넣으세요.', 'Open {cmd:equation} and insert one of the ready-made equations.')], target: [cmd('equation')], open: 'equation',
       done: (c) => c.objects('equation') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_equation', { script: 'x = {-b +- sqrt{b^2 -4ac}} over {2a}' }]) },
@@ -152,7 +152,7 @@ class Tour {
     }
     this.card.style.left = `${Math.max(0, Math.min(at[0], w - r.width))}px`; this.card.style.top = `${Math.max(0, Math.min(at[1], h - r.height))}px`;
   }
-  show(index) { this.index = Math.max(0, Math.min(index, this.course.steps.length - 1)); this.draw(); this.look(); }
+  show(index) { this.index = Math.max(0, Math.min(index, this.course.steps.length - 1)); if (this.step.left) this.app.set({ leftOpen: true, leftTab: this.step.left }); this.draw(); this.look(); }
   async start(id) {
     const { app } = this; const course = this.courses.find((c) => c.id === id);
     if (course.md) app.newMarkdown('', `${T('연습', 'Practice')}.md`); else app.newDoc();

@@ -84,8 +84,8 @@ pub fn read(data: &[u8]) -> Result<Document, String> {
 pub fn write(doc: &Document) -> Result<Vec<u8>, String> {
     let pics: RefCell<Vec<(String, String, Vec<u8>)>> = Default::default();
     let image = |id: u16, b: &Bin| {
-        let (kind, data) = if matches!(b.ext.as_str(), "png" | "jpg" | "jpeg" | "gif") { (b.ext.clone(), b.data.to_vec()) } else { crate::picture::for_screen(&b.data, 0, 0, 0).unwrap_or(("png".into(), b.data.to_vec())) };
-        let kind = kind.rsplit('/').next().unwrap_or("png").to_string();
+        let (kind, data) = crate::picture::for_web(&b.ext, &b.data);
+        let kind = match kind.as_str() { "jpeg" => "jpg".to_string(), "svg+xml" => "svg".to_string(), _ => kind };
         let n = format!("images/p{id}.{kind}");
         let mut v = pics.borrow_mut();
         if !v.iter().any(|x| x.0 == n) { v.push((n.clone(), format!("image/{}", kind.replace("jpg", "jpeg")), data)) }

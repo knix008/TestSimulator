@@ -17,7 +17,7 @@ export function contextMenu(app, event) {
   const at = { left: event.clientX, top: event.clientY };
   const d = app.doc;
   const items = (ids) => app.menus.list(...ids.filter((id) => id === 'sep' || app.commands[id]));
-  if (d.kind === 'pdf') { showMenu(strips(items(['copy', 'selectAll', 'find', 'sep', 'zoomIn', 'zoomOut', 'zoomWidth', 'zoomPage', 'sep', 'toHwp', 'toMarkdown', 'print', 'saveAs'])), at); return; }
+  if (d.kind === 'pdf') { showMenu(strips(items(['copy', 'areaSave', 'areaSelect', 'selectAll', 'find', 'sep', 'zoomIn', 'zoomOut', 'zoomWidth', 'zoomPage', 'sep', 'toHwp', 'toMarkdown', 'print', 'saveAs'])), at); return; }
   if (d.kind === 'md') { markdown(app, items, at); return; }
   const s = app.view.state;
   if (s.objs.length) {

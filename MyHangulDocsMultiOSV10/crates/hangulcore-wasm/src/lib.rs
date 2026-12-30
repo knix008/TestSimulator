@@ -11,9 +11,18 @@ use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 
 thread_local! {
-    static APP: RefCell<App> = RefCell::new(App::new());
+    static APP: RefCell<App> = RefCell::new({ watch(); App::new() });
     static LEN: Cell<usize> = const { Cell::new(0) };
 }
+
+// `hd_progress(stage, done, total)`: the page hears how far long work is.
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "env")]
+extern "C" { fn hd_progress(stage: u32, done: u32, total: u32); }
+#[cfg(target_arch = "wasm32")]
+fn watch() { hangulcore::util::on_progress(|s, d, t| unsafe { hd_progress(s as u32, d, t) }) }
+#[cfg(not(target_arch = "wasm32"))]
+fn watch() {}
 
 fn boxed(bytes: Vec<u8>) -> *mut u8 { Box::into_raw(bytes.into_boxed_slice()) as *mut u8 }
 

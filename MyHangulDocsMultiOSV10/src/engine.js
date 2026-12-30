@@ -40,10 +40,20 @@ const watchers = new Set();
 export const onFault = (fn) => watchers.add(fn);
 function failed(error) { for (const fn of watchers) fn(error); }
 
+let heard = null; let last = 0; let stage = 0;
+/** fn(stage, done, total): how far long work of the engine is (stages: progress.js). */
+export const onProgress = (fn) => { heard = fn; };
+function progress(s, done, total) {
+  const now = performance.now();
+  if (!heard || (s === stage && now - last < 40)) return 0;
+  last = now; stage = s; heard(s, done, total);
+  return 0;
+}
+
 const FONTS = ['NanumMyeongjo-Regular', 'NanumMyeongjo-Bold', 'NanumGothic-Regular', 'NanumGothic-Bold', 'HangulDocsSigns', 'HangulDocsHanja', 'HangulDocsMath', 'HangulDocsMarks'];
 let starting = null;
 /** Loads the engine and its own fonts, once. `base` is where index.html stands. */
-export function start(base = document.baseURI) {
+export function start(base = globalThis.document?.baseURI) {
   starting ??= (async () => {
     const file = async (name) => { const r = await fetch(new URL(name, base)); if (!r.ok) throw new Error(`${name}: ${r.status}`); return r; };
     const [module, names] = await Promise.all([
@@ -51,7 +61,7 @@ export function start(base = document.baseURI) {
       file('assets/fonts/list.json').then((r) => r.json()).catch(() => FONTS.map((f) => `${f}.ttf`)),
     ]);
     const imports = {};
-    for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) if (kind === 'function') (imports[from] ??= {})[name] = () => 0;
+    for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) if (kind === 'function') (imports[from] ??= {})[name] = name === 'hd_progress' ? progress : () => 0;
     const fonts = await Promise.all(names.map((n) => file(`assets/fonts/${n}`).then((r) => r.arrayBuffer())));
     wasm = (await WebAssembly.instantiate(module, imports)).exports;
     setup();

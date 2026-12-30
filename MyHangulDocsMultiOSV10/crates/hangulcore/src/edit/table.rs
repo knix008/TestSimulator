@@ -41,6 +41,63 @@ fn set_heights(t: &mut Table, h: &[i32]) {
     t.common.h = h.iter().sum();
 }
 
+/// Sizes in the proportions they have, together `total`, none below its least.
+fn share(old: &[i32], least: &[i32], total: i32) -> Vec<i32> {
+    let mut out = old.to_vec();
+    let mut fixed = vec![false; old.len()];
+    loop {
+        let open: Vec<usize> = (0..old.len()).filter(|i| !fixed[*i]).collect();
+        if open.is_empty() { return out }
+        let room = (total - (0..old.len()).filter(|i| fixed[*i]).map(|i| out[i]).sum::<i32>()).max(0) as i64;
+        let sum = open.iter().map(|i| old[*i].max(1) as i64).sum::<i64>();
+        let (mut run, mut given, mut again) = (0i64, 0i64, false);
+        for i in &open {
+            run += old[*i].max(1) as i64;
+            let upto = room * run / sum;
+            out[*i] = (upto - given) as i32;
+            given = upto;
+        }
+        for i in open { if out[i] < least[i] { (out[i], fixed[i], again) = (least[i], true, true) } }
+        if !again { return out }
+    }
+}
+/// The sizes after the line behind `n` went by `d`. Lines `a..=b` are chosen together: when the line is one of theirs they
+/// all grow or shrink in proportion and the line stays under the pointer. `keep`: what follows gives or takes the difference.
+fn moved(old: &[i32], least: &[i32], (a, b): (usize, usize), n: usize, d: i32, keep: bool) -> Vec<i32> {
+    let mut w = old.to_vec();
+    let last = old.len() - 1;
+    let sum = |v: &[i32]| v.iter().sum::<i32>();
+    if a < b && n >= a && n <= b {
+        let (all, before) = (sum(&old[a..=b]), sum(&old[a..=n]).max(1));
+        let mut total = (all as i64 * (before + d).max(1) as i64 / before as i64) as i32;
+        total = total.max(sum(&least[a..=b]));
+        if keep && b < last {
+            total = total.min(all + sum(&old[b + 1..]) - sum(&least[b + 1..]));
+            w[b + 1..].copy_from_slice(&share(&old[b + 1..], &least[b + 1..], sum(&old[b + 1..]) + all - total));
+        }
+        w[a..=b].copy_from_slice(&share(&old[a..=b], &least[a..=b], total));
+    } else if keep && a < b && n + 1 == a {
+        let all = sum(&old[a..=b]);
+        let d = d.max(least[n] - old[n]).min(all - sum(&least[a..=b]));
+        w[n] += d;
+        w[a..=b].copy_from_slice(&share(&old[a..=b], &least[a..=b], all - d));
+    } else {
+        let mut d = d.max(least[n] - old[n]);
+        if keep && n < last { d = d.min(old[n + 1] - least[n + 1]); w[n + 1] -= d }
+        w[n] += d;
+    }
+    w
+}
+/// New widths of columns; cells with places of their own keep the difference to them.
+fn change_widths(t: &mut Table, new: &[i32]) {
+    let old = t.col_widths();
+    for c in &mut t.cells {
+        let r = c.col as usize..((c.col + c.cs) as usize).min(new.len());
+        c.w = (c.w + new[r.clone()].iter().sum::<i32>() - old[r].iter().sum::<i32>()).max(100);
+    }
+    t.common.w += new.iter().sum::<i32>() - old.iter().sum::<i32>();
+}
+
 pub fn insert_row(t: &mut Table, at: u16, like: u16) {
     let heights = t.row_heights();
     let mut new = vec![];
@@ -556,8 +613,66 @@ impl Editor {
         (w - c.gap as i32 * (n - 1)) / n
     }
 
+    /// Heights of the rows as shown, and the least their contents need.
+    pub fn row_sizes(&self, o: &Obj) -> Result<(Vec<i32>, Vec<i32>), String> {
+        let p = self.doc.list(o.sec, &o.steps).and_then(|l| l.get(o.para)).ok_or("no such table")?;
+        Ok(crate::layout::table_rows(&self.doc, &self.cache, p, o.ctrl, self.table(o)?))
+    }
+    /// Sizes of the columns (rows) before and after the line behind `n` goes by `d`; the chosen cells of the table say
+    /// which change together.
+    fn line_moved(&self, o: &Obj, col: bool, n: usize, d: i32, keep: bool) -> Result<(Vec<i32>, Vec<i32>), String> {
+        let (old, least) = if col { let w = self.table(o)?.col_widths(); let l = w.iter().map(|w| (*w).min(850)).collect(); (w, l) } else { self.row_sizes(o)? };
+        if n >= old.len() { return Err("no such line".into()) }
+        let mine = self.sel.cells.as_ref().filter(|c| c.sec == o.sec && c.steps == o.steps && c.para == o.para && c.ctrl == o.ctrl);
+        let part = mine.map_or((n, n), |c| if col { (c.area[2] as usize, c.area[3] as usize) } else { (c.area[0] as usize, c.area[1] as usize) });
+        let new = moved(&old, &least, part, n, d, keep);
+        Ok((old, new))
+    }
+    /// Where a table's columns and rows are on the pages `from..=to`; with `index` and `by`, also the sizes after that move.
+    pub fn table_lines(&mut self, v: &Value) -> Res {
+        let o = v.get("obj").and_then(Obj::from).ok_or("which table?")?;
+        let gap = self.table(&o)?.gap as i32;
+        let widths = self.table(&o)?.col_widths();
+        if let Some(n) = v.i("index") {
+            let col = v.b("col").unwrap_or(false);
+            let (a, b) = self.line_moved(&o, col, n as usize, v.mm("by").unwrap_or(0), v.b("keep").unwrap_or(col))?;
+            return Ok(json!({ "old": a, "new": b }));
+        }
+        let (from, to) = (v.i("from").unwrap_or(0) as usize, v.i("to").unwrap_or(0) as usize);
+        self.layout();
+        let l = self.layout();
+        let mut pages = vec![];
+        for i in from..=to.min(l.pages.len().saturating_sub(1)) {
+            for p in super::view::page_places(&l.pages[i]) {
+                if p.sec == o.sec && p.steps == o.steps && p.para == o.para && p.ctrl == o.ctrl && p.m[1].abs() < 1e-6 && p.m[0] > 0.0 { pages.push((i, p)) }
+            }
+        }
+        let t = self.table(&o)?;
+        let mut parts: Vec<Value> = vec![];
+        let mut k = 0;
+        while k < pages.len() {
+            let (page, whole) = &pages[k];
+            k += 1;
+            if whole.list.is_some() { continue }
+            // Rows from the cells of this part: the shortest that begins at a height names its row.
+            let mut rows: Vec<(i64, u16, u16, f64)> = vec![];
+            while let Some((_, q)) = pages.get(k).filter(|(i, q)| i == page && q.list.is_some()) {
+                k += 1;
+                let Some(c) = t.cells.get(q.list.unwrap()) else { continue };
+                let y = q.m[5].round() as i64;
+                match rows.iter_mut().find(|r| (r.0 - y).abs() < 3) {
+                    Some(r) => if c.rs < r.2 { *r = (y, c.row, c.rs, q.h) },
+                    None => rows.push((y, c.row, c.rs, q.h)),
+                }
+            }
+            rows.sort_by_key(|r| r.0);
+            parts.push(json!({ "page": page, "x": whole.m[2], "y": whole.m[5], "w": whole.w, "h": whole.h, "rows": rows.iter().map(|r| json!([r.1, r.2, r.0, r.0 as f64 + r.3])).collect::<Vec<_>>() }));
+        }
+        Ok(json!({ "cols": widths.iter().map(|w| w + gap).collect::<Vec<_>>(), "rows": t.rows, "parts": parts }))
+    }
+
     pub fn table_op(&mut self, op: &str, v: &Value) -> Res {
-        let (o, list, a) = match v.get("obj").and_then(Obj::from).filter(|_| op.starts_with("move_")) { Some(o) => { self.table(&o)?; (o, vec![], [0; 4]) } None => self.cells_here()? };
+        let (o, list, a) = match v.get("obj").and_then(Obj::from).filter(|_| op.starts_with("move_") || op == "grow") { Some(o) => { self.table(&o)?; (o, vec![], [0; 4]) } None => self.cells_here()? };
         let count = v.i("count").unwrap_or(1).clamp(1, 200) as u16;
         match op {
             "insert_row_above" | "insert_row_below" => {
@@ -633,6 +748,7 @@ impl Editor {
                 self.goto_cell(&o, a[0], a[2]);
             }
             "same_width" | "same_height" => {
+                let (shown, least) = self.row_sizes(&o)?;
                 let t = self.table_mut(&o)?;
                 let whole = list.len() == 1;
                 if op == "same_width" {
@@ -645,9 +761,9 @@ impl Editor {
                 } else {
                     let r = if whole { 0..t.rows as usize } else { a[0] as usize..a[1] as usize + 1 };
                     let mut w = t.row_heights();
-                    let sum: i32 = w[r.clone()].iter().sum();
-                    let n = r.len() as i32;
-                    for (k, i) in r.enumerate() { w[i] = sum * (k as i32 + 1) / n - sum * k as i32 / n }
+                    // From the heights that are seen; none lower than the fullest row needs.
+                    let each = (shown[r.clone()].iter().sum::<i32>() / r.len() as i32).max(least[r.clone()].iter().copied().max().unwrap_or(0));
+                    for i in r { w[i] = each }
                     set_heights(t, &w);
                 }
             }
@@ -657,14 +773,30 @@ impl Editor {
                 let keep = v.b("keep").unwrap_or(op == "move_col");
                 let col = op == "move_col";
                 let n = v.i("index").map(|i| i as usize).unwrap_or(if col { a[3] } else { a[1] } as usize);
+                let (old, new) = self.line_moved(&o, col, n, d, keep)?;
                 let t = self.table_mut(&o)?;
-                let mut w = if col { t.col_widths() } else { t.row_heights() };
-                if n >= w.len() { return fail("no such line") }
-                let d = d.max(200 - w[n]);
-                let d = if keep && n + 1 < w.len() { d.min(w[n + 1] - 200) } else { d };
-                w[n] += d;
-                if keep && n + 1 < w.len() { w[n + 1] -= d }
-                if col { set_widths(t, &w) } else { set_heights(t, &w) }
+                if col { change_widths(t, &new) } else {
+                    // Rows nobody touched keep the least height they had.
+                    let mut h = t.row_heights();
+                    for i in 0..h.len() { if new[i] != old[i] { h[i] = new[i] } }
+                    set_heights(t, &h);
+                }
+            }
+            // The whole table wider and higher by mm, in the proportions it has.
+            "grow" => {
+                let (shown, least) = self.row_sizes(&o)?;
+                let (dw, dh) = (v.mm("dw").unwrap_or(0), v.mm("dh").unwrap_or(0));
+                let t = self.table_mut(&o)?;
+                if dw != 0 {
+                    let w = t.col_widths();
+                    let l: Vec<i32> = w.iter().map(|w| (*w).min(850)).collect();
+                    let total = (w.iter().sum::<i32>() + dw).max(l.iter().sum());
+                    change_widths(t, &share(&w, &l, total));
+                }
+                if dh != 0 {
+                    let total = (shown.iter().sum::<i32>() + dh).max(least.iter().sum());
+                    set_heights(t, &share(&shown, &least, total));
+                }
             }
             "transpose" => {
                 let t = self.table_mut(&o)?;

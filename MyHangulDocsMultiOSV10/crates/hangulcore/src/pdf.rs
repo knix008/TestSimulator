@@ -464,6 +464,7 @@ pub fn write(sheets: &[Sheet], bins: &[Bin], extras: &Extras) -> Vec<u8> {
     let (root, tree, res) = (k.file.reserve(), k.file.reserve(), k.file.reserve());
     let pages: Vec<usize> = sheets.iter().map(|_| k.file.reserve()).collect();
     for (i, s) in sheets.iter().enumerate() {
+        crate::util::progress(crate::util::Stage::Pages, i, sheets.len());
         let mut o = format!("0.01 0 0 -0.01 0 {} cm\n", n(s.h / 100.0));
         for p in &s.parts {
             o.push_str("q\n");

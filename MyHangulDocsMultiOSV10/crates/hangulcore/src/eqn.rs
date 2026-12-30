@@ -98,7 +98,7 @@ const OPS: &[(&str, char)] = &[
     ("rarrow", '→'), ("larrow", '←'), ("lrarrow", '↔'), ("uparrow", '↑'), ("downarrow", '↓'), ("udarrow", '↕'), ("RARROW", '⇒'), ("LARROW", '⇐'), ("LRARROW", '⇔'), ("UPARROW", '⇑'), ("DOWNARROW", '⇓'), ("UDARROW", '⇕'), ("to", '→'), ("mapsto", '↦'), ("hookleft", '↩'), ("hookright", '↪'), ("nwarrow", '↖'), ("nearrow", '↗'), ("searrow", '↘'), ("swarrow", '↙'), ("vert", '|'), ("backslash", '\\'), ("setminus", '∖'),
 ];
 const LARGE: &[(&str, char)] = &[
-    ("sum", '∑'), ("smallsum", '∑'), ("prod", '∏'), ("smallprod", '∏'), ("coprod", '∐'), ("smcoprod", '∐'), ("int", '∫'), ("smallint", '∫'), ("dint", '∬'), ("tint", '∭'), ("oint", '∮'), ("smalloint", '∮'), ("odint", '∯'), ("otint", '∰'), ("bigcup", '⋃'), ("bigcap", '⋂'), ("bigsqcup", '⨆'), ("bigvee", '⋁'), ("bigwedge", '⋀'), ("bigoplus", '⨁'), ("bigotimes", '⨂'), ("bigodot", '⨀'), ("biguplus", '⨄'),
+    ("sum", '∑'), ("smallsum", '∑'), ("prod", '∏'), ("smallprod", '∏'), ("coprod", '∐'), ("smcoprod", '∐'), ("int", '∫'), ("smallint", '∫'), ("dint", '∬'), ("iint", '∬'), ("tint", '∭'), ("iiint", '∭'), ("oint", '∮'), ("smalloint", '∮'), ("odint", '∯'), ("otint", '∰'), ("bigcup", '⋃'), ("bigcap", '⋂'), ("bigsqcup", '⨆'), ("bigvee", '⋁'), ("bigwedge", '⋀'), ("bigoplus", '⨁'), ("bigotimes", '⨂'), ("bigodot", '⨀'), ("biguplus", '⨄'),
 ];
 const NAMES: &[&str] = &["sin", "cos", "tan", "cot", "sec", "cosec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth", "log", "ln", "lg", "exp", "det", "dim", "ker", "mod", "gcd", "arg", "hom", "deg", "if", "for", "and", "Pr", "arc"];
 const ACCENTS: &[&str] = &["hat", "widehat", "check", "tilde", "widetilde", "acute", "grave", "dot", "ddot", "bar", "overline", "vec", "dyad", "under", "underline", "arch", "ul", "ol", "underbrace", "overbrace", "strike", "not"];
@@ -164,7 +164,7 @@ impl Parser {
             match self.peek() {
                 Tok::End | Tok::Ch('}') | Tok::Ch('#') | Tok::Ch('&') => break,
                 Tok::Word(w) if stop.iter().any(|s| w.eq_ignore_ascii_case(s)) => break,
-                Tok::Word(w) if ["over", "atop", "choose", "binom"].contains(&w.to_ascii_lowercase().as_str()) && !(w == "binom" && v.is_empty()) => {
+                Tok::Word(w) if ["over", "atop", "choose", "binom"].contains(&w.to_ascii_lowercase().as_str()) && !(w == "binom" && (v.is_empty() || self.two_groups())) => {
                     self.take();
                     let a = v.pop().unwrap_or(Node::Row(vec![]));
                     let b = self.term(stop);
@@ -183,6 +183,14 @@ impl Parser {
         self.deep -= 1;
         if v.len() == 1 { v.pop().unwrap() } else { Node::Row(v) }
     }
+    /// Whether the word ahead has two groups of its own: "binom {n} {k}", not "n binom k".
+    fn two_groups(&mut self) -> bool {
+        let at = self.at;
+        self.take();
+        let two = self.peek() == Tok::Ch('{') && { self.group(); self.peek() == Tok::Ch('{') };
+        self.at = at;
+        two
+    }
     /// One term with its sub- and superscripts.
     fn term(&mut self, stop: &[&str]) -> Node {
         // Scripts at the left come first: "LSUB{a} LSUP{b} X".
@@ -197,7 +205,7 @@ impl Parser {
             return Node::Row(vec![left, self.term(stop)]);
         }
         let base = self.atom(stop);
-        let limits = matches!(&base, Node::Sym(_, Kind::Large)) || matches!(&base, Node::Word(w, _) if ["lim", "Lim", "max", "min", "sup", "inf"].contains(&&w[..]));
+        let limits = matches!(&base, Node::Sym(_, Kind::Large)) || matches!(&base, Node::Word(w, _) if ["lim", "Lim", "max", "min", "sup", "inf"].contains(&&w[..])) || matches!(&base, Node::Big(..) | Node::Accent("overbrace" | "underbrace", _));
         let (mut down, mut up) = (None, None);
         let mut stacked = false;
         loop {
@@ -297,6 +305,10 @@ impl Parser {
     fn sign(&mut self, c: char) -> Node {
         let next = self.s.get(self.at).copied().unwrap_or(' ');
         let two = |p: &mut Parser, r: char| { p.at += 1; Node::Sym(r, Kind::Op) };
+        if c == '<' && self.s.get(self.at + 1) == Some(&'>') && matches!(next, '-' | '=') {
+            self.at += 2;
+            return Node::Sym(if next == '-' { '↔' } else { '⇔' }, Kind::Op);
+        }
         match (c, next) {
             ('{', _) => {
                 self.at -= 1;
@@ -420,6 +432,12 @@ impl Parser {
         }
         if let Some(a) = ACCENTS.iter().find(|a| **a == w) {
             let x = self.group();
+            // What the brace says stands over or under it.
+            if a.ends_with("brace") && self.peek() == Tok::Ch('{') {
+                let y = Some(b(self.group()));
+                let x = b(Node::Accent(a, b(x)));
+                return if *a == "overbrace" { Node::Big(x, None, y) } else { Node::Big(x, y, None) };
+            }
             return Node::Accent(a, b(x));
         }
         // Names count in any case, except Greek letters, whose case says which one.
@@ -460,6 +478,8 @@ impl Parser {
     /// A command written together with what follows it: "rmCH", "itx", "simZ". The rest is read again.
     fn part_of(&mut self, w: &str) -> Option<usize> {
         let known = |s: &str| find(OPS, s).is_some() || find(WORDS, s).is_some() || find(LARGE, s).is_some();
+        // "subseteq" is a word of its own, not "subset" and "eq".
+        if known(w) { return None }
         if let Some(n) = ["rmbold", "bold", "rm", "it"].iter().find(|k| w.len() > k.len() && w.starts_with(**k)).map(|k| k.len()) {
             return Some(n);
         }
@@ -481,6 +501,18 @@ struct Style {
 const FACE: &str = "Times New Roman";
 
 fn letter(c: char, st: Style, slant: bool) -> Set {
+    // Drawn, not taken from a font: many have "<" as narrow as a bracket and the prime as wide as a letter.
+    let em = st.size;
+    let thin = (em * if st.bold { 0.075 } else { 0.05 }).max(20.0);
+    let path = |v: Vec<Seg>, t: f32, w: f32| Set { w: w * em, up: em * 0.72, down: em * 0.21, parts: vec![Part::Path(v, t, None)] };
+    match c {
+        '<' | '>' => {
+            let (a, b) = if c == '<' { (0.52, 0.06) } else { (0.06, 0.52) };
+            return path(vec![Seg::M(a * em, -0.48 * em), Seg::L(b * em, -0.25 * em), Seg::L(a * em, -0.02 * em)], thin, 0.58);
+        }
+        '′' => return path(vec![Seg::M(0.17 * em, -0.7 * em), Seg::L(0.08 * em, -0.42 * em)], thin * 1.5, 0.24),
+        _ => {}
+    }
     let (f, a) = font::with(|b| b.pick(FACE, st.bold, slant, c)).unwrap_or((0, 0.5));
     let own = font::get(f);
     let fake = slant && !own.as_ref().is_some_and(|f| f.italic);
@@ -853,4 +885,25 @@ pub fn set(script: &str, size: f32) -> Set {
     s.down = s.down.max(down);
     let _ = s.mid();
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn tree(s: &str) -> String { format!("{:?}", Parser { s: s.chars().collect(), at: 0, deep: 0 }.lines(0)) }
+    #[test]
+    fn words_stay_whole() {
+        for (a, b) in [("subseteq", '⊆'), ("supseteq", '⊇'), ("cdots", '⋯'), ("iint", '∬'), ("<->", '↔'), ("<=>", '⇔'), ("simeq", '≃')] { assert!(tree(a).contains(&format!("Sym('{b}'")), "{a}: {}", tree(a)) }
+        assert!(tree("simZ").contains("'Z'"));
+    }
+    #[test]
+    fn a_binomial_takes_its_own_groups() {
+        let t = tree("sum _{k=0} ^n binom {n} {k} x");
+        assert!(t.starts_with("Row([Big("), "{t}");
+        assert!(tree("a + n binom k").contains("Fence('(', Frac(Sym('n'"));
+    }
+    #[test]
+    fn braces_carry_words() {
+        assert!(tree("overbrace {a+b} {n}").starts_with("Big(Accent(\"overbrace\"") && tree("underbrace {a} _{n}").starts_with("Big("));
+    }
 }

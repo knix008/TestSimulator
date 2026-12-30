@@ -38,7 +38,8 @@ impl Script {
             while self.s.get(self.i).is_some_and(|c| c.is_ascii_digit() || *c == '.') { self.i += 1 }
         } else if let Some(n) = self.s.get(self.i) {
             let two: String = [c, *n].iter().collect();
-            if ["+-", "-+", "!=", "<=", ">=", "->", "<-", "=="].contains(&two.as_str()) { self.i += 1; return Some(two) }
+            if (two == "<-" || two == "<=") && self.s.get(self.i + 1) == Some(&'>') { self.i += 2; return Some(format!("{two}>")) }
+            if ["+-", "-+", "!=", "<=", ">=", "->", "<-", "==", "=>"].contains(&two.as_str()) { self.i += 1; return Some(two) }
         }
         Some(self.s[from..self.i].iter().collect())
     }
@@ -109,7 +110,7 @@ impl Script {
             "left" => { let f = self.fence(); let x = self.row(&["right"]); format!("\\left{f} {x} \\right{}", self.fence()) }
             "rm" | "it" | "bold" => { let a = self.part(); format!("\\{}{{{a}}}", match low.as_str() { "rm" => "mathrm", "it" => "mathit", _ => "mathbf" }) }
             "~" => "\\ ".into(), "`" => "\\,".into(), "&" => "&".into(), "#" => "\\\\ ".into(),
-            "<=" => "\\leq".into(), ">=" => "\\geq".into(), "<-" => "\\leftarrow".into(), "==" => "\\equiv".into(),
+            "<=" => "\\leq".into(), ">=" => "\\geq".into(), "<-" => "\\leftarrow".into(), "<->" => "\\leftrightarrow".into(), "<=>" => "\\Leftrightarrow".into(), "=>" => "\\Rightarrow".into(), "==" => "\\equiv".into(),
             "%" => "\\%".into(), "$" => "\\$".into(), "'" => "'".into(),
             "over" | "atop" | "of" | "right" => String::new(),
             _ if t.starts_with('"') => format!("\\text{{{}}}", t.trim_matches('"')),

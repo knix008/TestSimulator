@@ -76,7 +76,8 @@ fn write_open(doc: &Document, segs: &Segs) -> Result<Vec<u8>, String> {
     for (i, c) in cx.charts.iter().enumerate() {
         put(&format!("Chart/chart{}.xml", i + 1), c.as_bytes(), packed)?;
     }
-    for (b, name) in doc.bins.iter().zip(&cx.names) {
+    for (i, (b, name)) in doc.bins.iter().zip(&cx.names).enumerate() {
+        crate::util::progress(crate::util::Stage::Pictures, i, doc.bins.len());
         let href = format!("BinData/{name}.{}", b.ext);
         match &b.link {
             Some(l) => p!(items, r#"<opf:item id="{name}" href="{}" media-type="{}" isEmbeded="0" sub-path="{}"/>"#, esc(l), media(&b.ext), esc(l)),

@@ -10,7 +10,7 @@ export const ANIMATIONS = ['aurora', 'waves', 'particles', 'constellation', 'bub
 export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
-export const LEFT_TABS = ['insert', 'outline', 'pages', 'objects', 'marks', 'find'];
+export const LEFT_TABS = ['pages', 'insert', 'signs', 'outline', 'objects', 'marks', 'find'];
 export const RIGHT_TABS = ['format', 'object', 'page', 'info', 'ai'];
 export const BOTTOM_TABS = ['history', 'comments', 'problems', 'stats', 'log'];
 export const SAVE_FORMATS = ['hwp', 'hwpx', 'docx', 'odt', 'rtf', 'html', 'md', 'txt'];
@@ -23,7 +23,7 @@ export const DEFAULTS = Object.freeze({
   docFont: '함초롬바탕', docFontSize: 10, paper: 'A4', author: '', saveFormat: 'hwp', autosaveMinutes: 5, restoreSession: true, openIn: 'tab', track: false,
   // view
   zoom: 1, zoomMode: '', across: 1, showRuler: true, showGrid: false, showStatusBar: true,
-  leftOpen: true, rightOpen: true, bottomOpen: true, leftTab: 'insert', rightTab: 'format', bottomTab: 'history', leftWidth: PANEL_LEAST, rightWidth: 264, bottomHeight: 160,
+  leftOpen: true, rightOpen: true, bottomOpen: true, leftTab: 'pages', leftRev: 1, rightTab: 'format', bottomTab: 'history', leftWidth: PANEL_LEAST, rightWidth: 264, bottomHeight: 160,
   // start page
   showStartPage: true, askTutorial: true, startShowRecent: true, startShowBackground: true, startShowTransition: true, startRecentCount: 8, startCardOpacity: 82, startLayout: null,
   transition: 'flip', transitionMs: 650, transitionEase: 'smooth', transitionDepth: 'normal', transitionBack: true,
@@ -41,6 +41,7 @@ const CHOICES = {
   backgroundKind: ['animated', 'still'], animation: ANIMATIONS, animationInterval: ANIMATION_INTERVALS, guideLanguage: ['', 'ko', 'en'], aiService: SERVICES.map((s) => s.id), aiEffort: ['low', 'medium', 'high', 'xhigh', 'max'],
 };
 const RANGES = {
+  leftRev: [1, 9],
   fontSize: [10, 20], fontWeight: [100, 900], docFontSize: [6, 72], autosaveMinutes: [0, 60], zoom: [0.1, 5], leftWidth: [PANEL_LEAST, PANEL_MOST], rightWidth: [PANEL_LEAST, PANEL_MOST], bottomHeight: [90, 520],
   startRecentCount: [3, 30], startCardOpacity: [20, 100], transitionMs: [200, 2000], animationSpeed: [0, 100], guideSize: [50, 250],
 };
@@ -57,6 +58,8 @@ export function normalizeSettings(raw) {
     else if (CHOICES[key]) { const x = typeof usual === 'number' ? Number(v) : v; out[key] = CHOICES[key].includes(x) ? x : usual; } else if (typeof usual === 'boolean') out[key] = typeof v === 'boolean' ? v : usual;
     else if (typeof usual === 'number') { const n = Number(v ?? NaN); const [a, b] = RANGES[key]; out[key] = Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : usual; } else out[key] = typeof v === 'string' ? v.slice(0, 4000) : usual;
   }
+  // Kept before the pages became the first tab: they begin with them once.
+  if (raw && raw.leftRev === undefined && raw.leftTab === 'insert') out.leftTab = DEFAULTS.leftTab;
   return out;
 }
 export function loadSettings(storage) {

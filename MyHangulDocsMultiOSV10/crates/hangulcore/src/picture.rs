@@ -104,8 +104,38 @@ pub fn look(p: &mut RgbaImage, bright: i8, contrast: i8, effect: u8) {
 
 pub fn png(p: &RgbaImage) -> Vec<u8> {
     let mut out = Cursor::new(vec![]);
-    let _ = p.write_to(&mut out, ImageFormat::Png);
+    // Without transparency or colour there is no need to say so for every pixel.
+    let _ = if p.pixels().any(|q| q.0[3] < 255) {
+        p.write_to(&mut out, ImageFormat::Png)
+    } else if p.pixels().all(|q| q.0[0] == q.0[1] && q.0[1] == q.0[2]) {
+        image::GrayImage::from_raw(p.width(), p.height(), p.pixels().map(|q| q.0[0]).collect()).unwrap().write_to(&mut out, ImageFormat::Png)
+    } else {
+        image::RgbImage::from_raw(p.width(), p.height(), p.pixels().flat_map(|q| [q.0[0], q.0[1], q.0[2]]).collect()).unwrap().write_to(&mut out, ImageFormat::Png)
+    };
     out.into_inner()
+}
+/// A small file for a picture: photographs as JPEG, drawings and clear ones as PNG; no more dots than
+/// `most` across.
+pub fn compact(p: &RgbaImage, most: u32) -> (&'static str, Vec<u8>) {
+    let small;
+    let p = if most > 0 && p.width() > most + most / 4 {
+        let h = (p.height() as u64 * most as u64 / p.width() as u64).max(1) as u32;
+        small = image::imageops::resize(p, most, h, image::imageops::FilterType::Triangle);
+        &small
+    } else { p };
+    let mut seen = std::collections::HashSet::new();
+    let photo = p.width() * p.height() > 4096 && p.pixels().all(|q| q.0[3] == 255) && p.pixels().any(|q| { seen.insert(q.0); seen.len() > 96 });
+    if photo { if let Some(d) = save(p, "jpg", 88) { return ("jpg", d) } }
+    ("png", png(p))
+}
+/// A picture for files a browser shows: (kind of `image/…`, data).
+pub fn for_web(ext: &str, d: &[u8]) -> (String, Vec<u8>) {
+    if matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp") { return (ext.replace("jpg", "jpeg"), d.to_vec()) }
+    match kind(d) {
+        k @ ("png" | "jpg" | "gif" | "webp") => (k.replace("jpg", "jpeg"), d.to_vec()),
+        "svg" => ("svg+xml".into(), d.to_vec()),
+        _ => match decode(d) { Some(p) => { let (k, d) = compact(&p, 0); (k.replace("jpg", "jpeg"), d) } None => (ext.into(), d.to_vec()) },
+    }
 }
 /// Any of the formats that can be written; pictures without transparency only for the ones that need it.
 pub fn save(p: &RgbaImage, ext: &str, quality: u8) -> Option<Vec<u8>> {

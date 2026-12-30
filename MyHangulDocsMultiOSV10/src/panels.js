@@ -13,6 +13,7 @@ import { shapeIcon } from './shapeicons.js';
 import { mdTools, mdViews, pictureTools } from './markdownview.js';
 import { markdownSettings, setMarkdownSetting } from './markdown/mdeditor.js';
 import * as L from './lists.js';
+import { makeSigns } from './signs.js';
 
 const root = document.querySelector('#app');
 const TOOLS = () => [
@@ -20,7 +21,7 @@ const TOOLS = () => [
   ['notes', T('주석과 필드', 'Notes and fields'), ['footnote', 'endnote', 'memo', 'caption', 'pressHere', 'dateTime', 'ruby', 'overlap', 'indexMark', 'toc', 'mergeField', 'fillFields']],
   ['letters', T('글자', 'Letters'), ['charShape', 'grow', 'shrink', 'spaceWider', 'spaceNarrower', 'widthWider', 'widthNarrower', 'outlineText', 'emboss', 'engrave', 'dropCap', 'copyLook']],
   ['paras', T('문단', 'Paragraph'), ['paraShape', 'linesWider', 'linesNarrower', 'indentMore', 'indentLess', 'hangIndent', 'bullets', 'numbering', 'outlineOn', 'levelDown', 'levelUp', 'styles']],
-  ['page', T('쪽', 'Page'), ['pageSetup', 'columnsSetup', 'pageBreak', 'columnBreak', 'sectionBreak', 'header', 'footer', 'pageNumber', 'newNumber', 'hideOnPage', 'pageBorder', 'master_both']],
+  ['page', T('쪽', 'Page'), ['pageSetup', 'columnsSetup', 'newPage', 'pageBreak', 'columnBreak', 'sectionBreak', 'header', 'footer', 'pageNumber', 'newNumber', 'hideOnPage', 'pageBorder', 'master_both']],
   ['table', T('표', 'Table'), ['tableProps', 'cellBorder', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'merge', 'split', 'sameHeight', 'sameWidth', 'formula', 'tableStyle']],
   ['form', T('양식과 도구', 'Forms and tools'), ['form_button', 'form_check', 'form_radio', 'form_combo', 'form_edit', 'formMode', 'mailMerge', 'macroRecord', 'macroRun', 'track', 'compare', 'aiPanel']],
 ];
@@ -29,14 +30,15 @@ const mm = (v) => Math.round((v ?? 0) * 10) / 10;
 const when = (v) => { const d = new Date(typeof v === 'number' ? v * 1000 : v); return Number.isNaN(d.getTime()) || !v ? '' : d.toLocaleString(getLanguage()); };
 
 export function makePanels(app) {
+  const signs = makeSigns(app);
   const el = {}; const html = { left: '', right: '', bottom: '' };
   const folded = new Set((() => { try { return JSON.parse(localStorage.getItem('myhanguldocs.groups')) ?? []; } catch { return []; } })());
   let late = 0; let watcher = null; let thumbs = new Map(); let found = { list: [], at: -1, key: '' };
 
   const LEFT = () => ({
-    hwp: [['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['outline', 'outline', T('개요', 'Outline')], ['pages', 'pagesPanel', T('쪽', 'Pages')], ['objects', 'slObjects', T('개체', 'Objects')], ['marks', 'bookmark', T('책갈피와 필드', 'Bookmarks and fields')], ['find', 'search', T('찾기', 'Find')]],
-    pdf: [['pages', 'pagesPanel', T('쪽', 'Pages')], ['find', 'search', T('찾기', 'Find')]],
-    md: [['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['outline', 'outline', T('개요', 'Outline')], ['find', 'search', T('찾기', 'Find')]],
+    hwp: [['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['outline', 'outline', T('개요', 'Outline')], ['objects', 'slObjects', T('개체', 'Objects')], ['marks', 'bookmark', T('책갈피와 필드', 'Bookmarks and fields')], ['find', 'search', T('찾기', 'Find')]],
+    pdf: [['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['find', 'search', T('찾기', 'Find')]],
+    md: [['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['outline', 'outline', T('개요', 'Outline')], ['find', 'search', T('찾기', 'Find')]],
   })[app.doc.kind];
   const RIGHT = () => ({
     hwp: [['format', 'letterShape', T('서식', 'Look')], ['object', 'objectProps', T('개체', 'Object')], ['page', 'pageSetup', T('쪽', 'Page')], ['info', 'docProps', T('문서', 'Document')], ['ai', 'aiPanel', T('AI 도우미', 'AI assistant')]],
@@ -80,11 +82,12 @@ export function makePanels(app) {
     if (app.focused) return;
     el.left.dataset.next = `${app.doc.id}.${tab}`;
     if (!open) { put('left', sidePanel({ side: 'left', open, tabs: list, tab, glyph: 'panelLeft' })); return; }
-    const body = { insert: tools, outline, pages, objects, marks, find }[tab]();
+    const body = { insert: tools, signs: () => '<div class="signs-host"></div>', outline, pages, objects, marks, find }[tab]();
     // (The finding panel keeps its fields: only its results are drawn anew.)
     if (tab === 'find' && el.left.querySelector('.nav-find') && el.left.dataset.showing === el.left.dataset.next) { results(); return; }
     put('left', sidePanel({ side: 'left', open, tabs: list, tab, glyph: 'panelLeft', body }));
     if (tab === 'pages') pictures();
+    if (tab === 'signs') signs.mount(el.left.querySelector('.signs-host'));
     if (tab === 'outline' || tab === 'pages') scrolled();
     if (tab === 'find') results();
   }
@@ -112,11 +115,14 @@ export function makePanels(app) {
   }
   /** Small pictures of the pages, drawn when they come into sight. */
   function pictures() {
-    watcher?.disconnect();
     const p = app.pager; const doc = app.doc;
+    // Only what changed is drawn again: moving the caret costs nothing.
+    const key = `${doc.id}.${p.version ?? 0}.${p.arrived ?? 0}`; const first = el.left.querySelector('.nav-page');
+    if (thumbs.key === key && thumbs.first === first) return;
+    thumbs.key = key; thumbs.first = first;
+    watcher?.disconnect();
     watcher = new IntersectionObserver((list) => { for (const x of list) if (x.isIntersecting) { watcher.unobserve(x.target); small(doc, p, Number(x.target.dataset.page), x.target.querySelector('canvas')); } }, { root: el.left.querySelector('.panel-body'), rootMargin: '200px' });
     for (const x of el.left.querySelectorAll('.nav-page')) watcher.observe(x);
-    thumbs.key = doc.kind === 'hwp' ? p.version : 0;
   }
   function small(doc, p, i, canvas) {
     const [w, h] = p.sizes[i] ?? [1, 1]; const wide = Math.round(150 * (devicePixelRatio || 1));

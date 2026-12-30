@@ -81,6 +81,7 @@ pub fn write(doc: &Document, segs: &Segs, password: Option<&str>) -> Result<Vec<
         put(&format!("/BodyText/Section{i}"), &seal(r.out))?;
     }
     for (i, b) in doc.bins.iter().enumerate() {
+        crate::util::progress(crate::util::Stage::Pictures, i, doc.bins.len());
         if b.link.is_none() {
             put(&format!("/BinData/BIN{:04X}.{}", i + 1, b.ext), &seal(b.data.to_vec()))?;
         }

@@ -84,16 +84,14 @@ function pane(tab, s, fonts) {
     case 'custom': {
       const custom = s.customTheme ?? customFrom(resolveTheme(s.theme === 'custom' ? 'light' : s.theme));
       const using = s.theme === 'custom';
-      const group = (glyph, title, list) => `<div class="copy-themes" role="group" aria-label="${esc(title)}"><span class="copy-themes-label">${icon(glyph)}<span>${esc(title)}</span></span>${list.map((theme) => `<button type="button" class="mini-theme ${copiedTheme === theme.id ? 'on' : ''}" data-custom-copy="${theme.id}" title="${esc(theme.name[lang])}">${chip(theme)}<span>${esc(theme.name[lang])}</span></button>`).join('')}</div>`;
+      const group = (glyph, title, list) => `<div class="copy-themes" role="group" aria-label="${esc(title)}"><span class="copy-themes-label">${icon(glyph)}<span>${esc(title)}${T('에서 시작하기', ': start from')}</span></span>${list.map((theme) => `<button type="button" class="mini-theme ${copiedTheme === theme.id ? 'on' : ''}" data-custom-copy="${theme.id}" title="${esc(theme.name[lang])}">${chip(theme)}<span>${esc(theme.name[lang])}</span></button>`).join('')}</div>`;
       return [
-        `<div class="custom-head">${icon('palette')}<b>${esc(themeName('custom', lang))}</b>
+        `<div class="custom-head"><span class="custom-name">${icon('palette')}<b>${esc(themeName('custom', lang))}</b></span>
           <span class="custom-state ${using ? 'on' : ''}">${icon(using ? 'check' : 'info', 'icon tiny')}<span>${using ? T('쓰는 중', 'In use') : T('쓰지 않는 중', 'Not in use')}</span></span>
-          <span class="grow"></span>
           <label class="custom-dark">${icon('moon')}<span>${T('어두운 테마', 'Dark')}</span><span class="switch-wrap"><input type="checkbox" data-custom="dark" ${custom.dark ? 'checked' : ''}/><span class="switch"></span></span></label>
-          ${using ? '' : `<button type="button" class="small-button primary-ish" data-custom-use>${icon('check')}<span>${T('이 테마 쓰기', 'Use it')}</span></button>`}
+          ${`<button type="button" class="small-button primary-ish" data-custom-use ${using ? 'disabled' : ''}>${icon('check')}<span>${T('이 테마 쓰기', 'Use it')}</span></button>`}
         </div>`,
-        `<h4 class="copy-themes-title">${icon('copy')}<span>${T('이 테마에서 시작하기', 'Start from')}</span></h4>`,
-        group('moon', T('어두운 테마', 'Dark'), DARK_THEMES), group('sun', T('밝은 테마', 'Light'), LIGHT_THEMES),
+        `<div class="copy-halves">${group('moon', T('어두운 테마', 'Dark'), DARK_THEMES)}${group('sun', T('밝은 테마', 'Light'), LIGHT_THEMES)}</div>`,
         `<div class="custom-colors">${CUSTOM_KEYS.map((key) => `<label class="custom-color" title="${esc(t(`color.${key}`, null, key))}"><input type="color" data-custom="${key}" value="${custom[key]}"/><span>${esc(t(`color.${key}`, null, key))}</span><code>${esc(custom[key])}</code></label>`).join('')}</div>`,
         `<div class="custom-preview" style="background:${custom.bg};color:${custom.text};border-color:${custom.border}">
           <div class="cp-bar" style="background:${custom.toolbar};border-color:${custom.border}"><b>${T('미리보기', 'Preview')}</b><span class="cp-accent" style="background:${custom.accent};color:${custom.accentText}">${T('저장', 'Save')}</span></div>
@@ -137,7 +135,7 @@ function aiPane(s) {
   const models = [...new Set([model, ...v.models, ...(ai.models[id] ?? [])].filter(Boolean))];
   const known = ai.keys[id];
   return [
-    `<div class="ai-services" role="radiogroup" aria-label="${T('AI 서비스', 'AI service')}">${SERVICES.map((x) => `<button type="button" class="mini-theme ${x.id === id ? 'on' : ''}" data-ai-service="${x.id}" role="radio" aria-checked="${x.id === id}">${icon(x.id === 'claude' ? 'aiWrite' : x.key ? 'aiConnect' : 'server')}<span>${esc(x.id === 'custom' ? T('직접 입력', 'Custom') : x.name)}</span></button>`).join('')}</div>`,
+    row('aiConnect', T('서비스', 'Service'), `<div class="ai-services" role="radiogroup" aria-label="${T('AI 서비스', 'AI service')}">${SERVICES.map((x) => `<button type="button" class="mini-theme ${x.id === id ? 'on' : ''}" data-ai-service="${x.id}" role="radio" aria-checked="${x.id === id}">${icon(x.id === 'claude' ? 'aiWrite' : x.key ? 'aiConnect' : 'server')}<span>${esc(x.id === 'custom' ? T('직접 입력', 'Custom') : x.name)}</span></button>`).join('')}</div>`),
     row('aiPanel', T('모델', 'Model'), `<span class="settings-inline"><input type="text" data-ai-model list="ai-models" value="${esc(model)}" placeholder="${T('모델 이름', 'Name of the model')}" spellcheck="false"/><datalist id="ai-models">${models.map((m) => `<option value="${esc(m)}"></option>`).join('')}</datalist>${models.length > 1 ? `<select data-ai-pick aria-label="${T('모델 고르기', 'Choose a model')}">${options(model, models.map((m) => [m, m]))}</select>` : ''}${button('data-ai="models"', 'refresh', T('목록 받기', 'Get the list'))}</span>`),
     v.key ? row('key', T('API 키', 'API key'), `<span class="settings-inline"><input type="password" data-ai-key autocomplete="off" placeholder="${known ? T('저장되어 있음 — 바꾸려면 새 키', 'Kept — type a new one to change it') : T('키를 붙여 넣으세요', 'Paste the key')}"/>${button('data-ai="key"', 'save', T('저장', 'Keep'))}${known ? button('data-ai="forget"', 'trash', T('지우기', 'Forget')) : v.page ? button('data-ai="page"', 'link', T('키 만들기', 'Get a key')) : ''}</span>`) : '',
     row('link', T('주소', 'Address'), `<input type="text" data-ai-url value="${esc(s.aiUrls[id] || v.url)}" placeholder="https://…/v1" spellcheck="false"/>`),
@@ -154,12 +152,12 @@ function linkPane(s) {
   const a = link.about;
   const entry = (k) => row(k === 'claude' ? 'aiWrite' : 'aiConnect', CLIENTS[k], `<span class="settings-inline"><span class="settings-status ${a?.[k] ? 'ok' : ''}">${a?.[k] ? T('등록됨', 'Registered') : T('등록되지 않음', 'Not registered')}</span>${a?.[k] ? button(`data-link="off-${k}"`, 'trash', T('등록 지우기', 'Remove')) : button(`data-link="on-${k}"`, 'plus', T('등록하기', 'Register'))}</span>`);
   return [
-    row('server', T('다른 AI 프로그램이 이 도구를 실행하게 하기 (MCP)', 'Let other AI programs run this one (MCP)'), toggle('mcpOn', s.mcpOn)),
+    row('server', T('외부 AI의 실행 허용 (MCP)', 'Let other AI run this (MCP)'), toggle('mcpOn', s.mcpOn)),
     row('edit', T('문서를 바꾸는 것도 허용', 'They may change documents'), toggle('mcpWrite', s.mcpWrite)),
     entry('claude'), entry('cursor'),
-    row('mdCode', 'Claude Code', button('data-link="copy-code"', 'copy', T('명령 복사', 'Copy the command'))),
+    row('mdCode', 'Claude Code', `<span class="settings-status">${T('터미널에서 한 번 실행', 'Run once in a terminal')}</span>` + button('data-link="copy-code"', 'copy', T('명령 복사', 'Copy the command'))),
     `<pre class="link-code">${esc(a?.code ?? '')}</pre>`,
-    row('gear', T('그 밖의 프로그램', 'Other programs'), button('data-link="copy-json"', 'pasteText', T('설정 복사', 'Copy the entry'))),
+    row('gear', T('그 밖의 프로그램', 'Other programs'), `<span class="settings-status">${T('설정 파일에 붙여 넣기', 'Paste into its settings')}</span>` + button('data-link="copy-json"', 'pasteText', T('설정 복사', 'Copy the entry'))),
     `<p class="settings-status ${link.kind}" role="status">${esc(link.told)}</p>`,
     note(T('등록한 다음 그 프로그램을 다시 시작하세요. 이 프로그램이 열려 있고 위의 스위치가 켜져 있을 때만, 이 컴퓨터 안에서만 연결됩니다.', 'Start that program again after registering. They connect on this computer only, while this program is open and the switch above is on.')),
   ].join('');

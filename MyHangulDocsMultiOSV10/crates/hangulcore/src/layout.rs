@@ -190,6 +190,27 @@ struct Maker<'a> {
     tight: std::cell::Cell<bool>,
 }
 
+/// The heights of a table's rows as they are shown, and the least ones their contents need.
+pub fn table_rows(doc: &Document, cache: &RefCell<Cache>, p: &Arc<Para>, n: usize, t: &Table) -> (Vec<i32>, Vec<i32>) {
+    let m = Maker { doc, counted: crate::count::count(doc), cache, tab: 8000, page: (1, 1), sec: 0, tight: Default::default() };
+    let l = m.table(p, n, t);
+    let gap = t.gap as i32;
+    let shown: Vec<i32> = l.rows.iter().map(|r| r - gap).collect();
+    let mut least = vec![282; shown.len()];
+    let mut order: Vec<usize> = (0..t.cells.len()).collect();
+    order.sort_by_key(|i| t.cells[*i].rs);
+    for i in order {
+        let c = &t.cells[i];
+        let pad = t.pad_of(c);
+        // Upright writing takes its length from the cell: such a cell can be made as low as one likes.
+        let need = if c.vertical() != 0 { 0 } else { l.cells[i].h + pad[2] + pad[3] };
+        let range = c.row as usize..(c.row as usize + c.rs.max(1) as usize).min(least.len());
+        let have: i32 = least[range.clone()].iter().sum::<i32>() + gap * (range.len() as i32 - 1).max(0);
+        if let Some(last) = range.last() { least[last] += (need - have).max(0) }
+    }
+    (shown, least)
+}
+
 /// The size an equation came with holds until it is edited; a new one has none.
 pub fn eqn_size(cache: &RefCell<Cache>, e: &Equation) -> (i32, i32, f32) {
     if e.common.w > 0 && e.common.h > 0 && e.baseline > 0 {
@@ -1091,6 +1112,7 @@ impl Maker<'_> {
         let first_page = pages.len();
         let mut done = false;
         while !done {
+            crate::util::progress(crate::util::Stage::Layout, cut.para.min(sec.paras.len()), sec.paras.len());
             self.page.0 = num;
             let g = &d.page;
             let facing = g.attr >> 1 & 3;

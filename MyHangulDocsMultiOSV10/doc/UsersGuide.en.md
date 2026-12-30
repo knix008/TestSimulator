@@ -21,7 +21,7 @@ You can also drop files on the window. Choose the cards and the background in Se
 | Place | What it is for |
 |---|---|
 | Top | Menus, toolbar and format bar. Point at a button to see its name and shortcut |
-| Left, **Tools** | Insert, outline, pages, objects, bookmarks, find |
+| Left, **Tools** | Pages, insert, icons and emoji, outline, objects, bookmarks, find |
 | Right, **Properties** | Letters and paragraphs, the selected object, the page, the document, the AI assistant |
 | Bottom | History, memos and changes, problems, statistics, log |
 
@@ -31,7 +31,17 @@ Each panel has a button to fold and unfold it, and so do the three buttons at th
 
 ![Tools](images/en/tools.png)
 
-Click an icon to insert something. For a shape, click its icon and then drag in the page.
+The **Pages** tab is open at first: click a page to go there. In the **Insert** tab, click an icon to insert something. For a shape, click its icon and then drag in the page.
+
+### Icons and emoji
+
+![Icons and emoji](images/en/signs.png)
+
+Find emoji, icons, text faces (^_^) and symbols by name and put them at the caret.
+
+- An **emoji** put in as a picture looks the same on every computer. It can also go in as a letter, and you can choose the skin tone
+- An **icon** can be drawn in lines or filled, in any colour
+- The size follows the text, or is set in mm. **Used lately** in the list of groups keeps your last ones
 
 ### Outline
 
@@ -70,7 +80,11 @@ A right click shows only what can be done there. Text, cells, pictures and shape
 
 The arrow beside the table button lets you pick the size at once. **Table** (Ctrl+N, T) has more choices.
 
-- Drag a border to change the size of cells
+- Drag a border to change the size of cells. With Ctrl held, a column's border makes the table wider and leaves the next column as it is
+- Point at a table and bars appear above and beside it. Press or drag along them to select several columns or rows
+- With several columns (rows) selected, drag a border to change the width (height) of all of them
+- The corner at the top left selects the whole table; drag the one at the bottom right to change the table's width and height
+- When a document ends with a table, click in the empty space below it and write. The table does not grow
 - F5 selects cells; widen the selection with the arrow keys
 - The Table menu adds and deletes rows and columns, merges, splits and sorts
 - A **formula** looks like `=SUM(A1:A5)`. Use **Work out again** after changing values
@@ -85,12 +99,13 @@ The arrow beside the table button lets you pick the size at once. **Table** (Ctr
 - Click an object for its size and turning handles. Placing, line, fill and shadow are in the Properties panel
 - Select several with Shift to align, space or group them
 - **In the line of text** makes an object move with the text
+- Words over a picture or shape sent **behind the text** are clicked, selected and edited as usual. To select the object where words cover it, hold Alt and click
 
 ## 6. Equations and charts
 
 ![Equation editor](images/en/equation.png)
 
-The editor accepts the script of HWP (`{a} over {b}`) and TeX (`\frac{a}{b}`). Press the buttons or take a ready-made equation; the result shows below. Mark the ones you use often with a star.
+The editor accepts the script of HWP (`{a} over {b}`) and TeX (`\frac{a}{b}`). Press the buttons or take a ready-made equation; the result shows below. Mark the ones you use often with a star. Tab goes to the next empty place and Ctrl+Enter puts the equation in. Double-click an equation in the document to change it.
 
 ![Chart](images/en/chart.png)
 
@@ -103,6 +118,8 @@ Type numbers in the chart window and the picture follows. There are columns, sta
 Find symbols (Ctrl+F10) by name or Unicode number. F9 turns a Korean word into Hanja and back.
 
 ## 8. Pages
+
+**New page** on the toolbar makes an empty page after this one and puts the caret there.
 
 ![Page setup](images/en/page-setup.png)
 
@@ -177,7 +194,17 @@ Write at the left and see the result at the right. Tables, task lists, footnotes
 
 Read, search, copy from and print PDF files. **Turn into an editable document** and **Open in the Markdown editor** carry over text, headings, tables and pictures. A PDF has no paragraphs, so complex pages may need some tidying. A scanned PDF without text comes over as pictures only.
 
+### Copying a picture or an area
+
+![An area of a PDF](images/en/pdf-area.png)
+
+- Click a picture to select it
+- Press **Choose an area** on the toolbar and drag a box, or drag with Alt held. Drag its edges to change the size
+- Ctrl+C copies it as a picture; **Save the area as a picture** makes a PNG file. Esc clears the selection
+
 ## 14. File formats and conversion
+
+Opening, converting or saving that takes long shows its progress in the middle of the window. Turning a PDF into something else can be cancelled.
 
 | Format | Open | Save |
 |---|---|---|

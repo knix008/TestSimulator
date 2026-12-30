@@ -137,7 +137,9 @@ pub fn read(data: &[u8], password: Option<&str>) -> Result<Document, String> {
     }
     // Embedded files.
     let mut list = vec![];
-    for b in bins {
+    let total = bins.len();
+    for (i, b) in bins.into_iter().enumerate() {
+        crate::util::progress(crate::util::Stage::Pictures, i, total);
         let mut bin = Bin { ext: b.ext, link: b.link, ..Default::default() };
         if let Some(n) = b.id {
             let name = format!("/BinData/BIN{n:04X}.{}", bin.ext);

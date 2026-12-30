@@ -35,6 +35,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("append", "text, format?: text|markdown|html", "Adds text at the end of the document"),
     ("set_paragraph", "para, text, section?", "Replaces the text of one paragraph of the body and keeps its look"),
     ("enter", "", "Ends the paragraph"),
+    ("new_page", "", "Adds an empty page after the current one"),
     ("break", "kind: line|page|column|columns|section", "Puts a break"),
     ("backspace", "unit?: char|word", "Deletes backwards, or the selection"),
     ("delete", "unit?: char|word", "Deletes forwards, or the selection"),
@@ -52,9 +53,10 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("set_cell", "row, col, text", "Writes into a cell of the table at the caret (numbers from 0)"),
     ("set_cells", "border?, fill?: {color}, valign?: top|center|bottom, width?, height?, pad?, title?", "Looks of the selected cells"),
     ("set_table", "border?, split?: none|row|cell, repeat_title?, gap?, pad?, col_widths?, row_heights?, width?", "Looks of the whole table"),
-    ("select_cells", "from: [row, col], to: [row, col]", "Selects cells of the table at the caret"),
+    ("select_cells", "from: [row, col], to: [row, col], obj?", "Selects cells of the table at the caret"),
     ("table_info", "", "The table at the caret"),
     ("text_to_table", "separator?, header?", "Turns the selected paragraphs into a table"),
+    ("insert_sign", "data: base64, width, height, desc?", "Puts a small picture among the words"),
     ("insert_picture", "data: base64, width?, height?, desc?, page?, x?, y?", "Puts a picture"),
     ("insert_shape", "kind: textbox|line|arrow|rect|roundrect|capsule|ellipse|arc|pie|triangle|diamond|parallelogram|trapezoid|pentagon|hexagon|octagon|star4|star5|star8|burst|heart|cloud|cross|arrow_right|arrow_left|arrow_up|arrow_down|arrow_both|arrow_updown|chevron|homeplate|callout, width, height, text?, fill?: {color}, line?: {color, width}, page?, x?, y?, wrap?: square|topbottom|behind|front", "Puts a drawing or a text box"),
     ("insert_equation", "script, size?", "Puts an equation written in the equation language, e.g. `x = {-b +- sqrt{b^2 -4ac}} over {2a}`; LaTeX works as `latex`"),
@@ -195,6 +197,7 @@ impl App {
             // --- PDF files
             "pdf_page" => Ok((Value::Null, self.pdf(v)?.draw(v.i("page").unwrap_or(0) as usize, v.n("scale").unwrap_or(1.0) as f32).ok_or("no such page")?)),
             "pdf_words" => { let p = self.pdf(v)?; plain(json!(p.rows(v.i("page").unwrap_or(0) as usize).iter().map(|r| json!({ "x": r.x0, "y": r.y, "w": r.x1 - r.x0, "size": r.size, "text": r.text(), "at": r.letters.iter().map(|l| (l.x * 10.0).round() / 10.0).collect::<Vec<_>>() })).collect::<Vec<_>>())) }
+            "pdf_pictures" => { let p = self.pdf(v)?; plain(json!(p.places(v.i("page").unwrap_or(0) as usize))) }
             "pdf_text" => { let p = self.pdf(v)?; plain(json!(match v.i("page") { Some(n) => p.text(n as usize), None => (0..p.sizes().len()).map(|n| p.text(n) + "\n").collect() })) }
             "pdf_find" => { let p = self.pdf(v)?; plain(json!(p.find(v.s("text")))) }
             "pdf_edit" => { let id = v.i("pdf").map_or(self.cur, |i| i as u32); let (d, n) = { let p = self.pdfs.get(&id).ok_or("no PDF file is open")?; (p.0.document(), p.1.clone()) }; let id = self.add(d, &n); plain(json!({ "doc": id })) }
@@ -222,6 +225,7 @@ impl App {
                 plain(e.step("insert_file", |e| put_document(e, &d, false))?)
             }
             "state" => { let e = self.ed(v)?; plain(state(e)) }
+            "table_lines" => { let e = self.ed(v)?; plain(e.table_lines(v)?) }
             "caret_place" => { let e = self.ed(v)?; let (h, eol) = (e.sel.head.clone(), e.sel.eol); let c = e.caret(&h, eol); plain(json!(c)) }
             "quads" => { let e = self.ed(v)?; let q = e.quads(v.i("from").unwrap_or(0) as usize, v.i("to").unwrap_or(0) as usize); plain(json!(q)) }
             "object_quads" => { let e = self.ed(v)?; plain(json!(e.object_quads())) }
@@ -523,7 +527,17 @@ fn look(e: &mut Editor, m: &str, v: &Value) -> Res {
             ok()
         }
         "select_word" => e.select_word(),
-        "move" => e.motion(v.s("unit"), v.b("back") == Some(true), v.b("extend") == Some(true)),
+        "move" => {
+            let (back, extend) = (v.b("back") == Some(true), v.b("extend") == Some(true));
+            let was = if v.s("unit") == "line" && !back && !extend { let (h, eol) = (e.sel.head.clone(), e.sel.eol); e.caret(&h, eol) } else { None };
+            let r = e.motion(v.s("unit"), back, extend)?;
+            // Down from the last line of all, out of a table or a frame.
+            if let Some((page, c)) = was {
+                let (h, eol) = (e.sel.head.clone(), e.sel.eol);
+                if e.caret(&h, eol).is_none_or(|(p, d)| p < page || p == page && d[1] <= c[1] + 1.0) { e.write_below(None); }
+            }
+            Ok(r)
+        }
         "find" => e.find(v),
         "find_all" => { let q = find::Query::new(v)?; Ok(json!(e.find_all(&q, v.get("look")).iter().take(5000).map(|(p, end)| json!({ "pos": p.json(), "end": end, "text": e.doc.para(p).map(|q| { let c: Vec<char> = q.text.iter().map(|u| u.c).collect(); c[p.off.saturating_sub(12)..(*end + 24).min(c.len())].iter().filter(|c| **c != OBJ).collect::<String>() }) })).collect::<Vec<_>>())) }
         "goto" => e.goto(v),
@@ -533,7 +547,7 @@ fn look(e: &mut Editor, m: &str, v: &Value) -> Res {
         "object_info" => { let o = e.the_object(v)?; Ok(e.object_json(&o)) }
         "select_objects" => { let l: Vec<Obj> = v["objs"].as_array().map(|a| a.iter().filter_map(Obj::from).collect()).unwrap_or_default(); e.select_objects(l) }
         "select_cells" => {
-            let (o, _) = e.table_here().ok_or("the caret is not in a table")?;
+            let o = match Obj::from(&v["obj"]) { Some(o) => o, None => e.table_here().ok_or("the caret is not in a table")?.0 };
             let t = e.table(&o)?;
             let cell = |k: &str| { let a = v[k].as_array()?; t.at(a.first()?.as_u64()? as u16, a.get(1)?.as_u64()? as u16) };
             let (a, b) = (cell("from").ok_or("from is [row, col]")?, cell("to").or(cell("from")).unwrap());
@@ -562,8 +576,9 @@ fn look(e: &mut Editor, m: &str, v: &Value) -> Res {
 }
 /// Pointing with the mouse. `mode`: down (default), extend, word, para, drag, add.
 fn click(e: &mut Editor, v: &Value) -> Res {
-    let Some(h) = e.hit(v.i("page").unwrap_or(0) as usize, v.n("x").unwrap_or(0.0), v.n("y").unwrap_or(0.0)) else { return ok() };
     let mode = v.s("mode");
+    if matches!(mode, "" | "down") && e.write_below(Some((v.i("page").unwrap_or(0) as usize, v.n("x").unwrap_or(0.0), v.n("y").unwrap_or(0.0)))) { return Ok(json!({ "zone": "body", "pos": e.sel.head.json() })) }
+    let Some(h) = e.hit_in(v.i("page").unwrap_or(0) as usize, v.n("x").unwrap_or(0.0), v.n("y").unwrap_or(0.0), v.b("things") == Some(true)) else { return ok() };
     if let Some(o) = h.obj.filter(|_| mode != "drag" && mode != "extend") {
         // Words in a box are for the caret when it is already chosen, or when pointed at twice.
         let has_text = matches!(e.doc.ctrl(o.sec, &o.steps, o.para, o.ctrl), Some(Ctrl::Shape(s)) if s.comp.text.is_some());
@@ -578,7 +593,11 @@ fn click(e: &mut Editor, v: &Value) -> Res {
         if !inside { e.caret_to(Pos::new(o.sec, &o.steps, 0, 0).inner(o.para, o.ctrl, 0)); if mode == "word" { return Ok(json!({ "zone": h.zone })) } }
     }
     match mode {
-        "extend" | "drag" => { let a = if mode == "drag" { Pos::from(&v["anchor"]).unwrap_or(e.sel.anchor.clone()) } else { e.sel.anchor.clone() }; e.select(a, h.pos); e.sel.eol = h.eol }
+        "extend" | "drag" => { let a = if mode == "drag" { Pos::from(&v["anchor"]).unwrap_or(e.sel.anchor.clone()) } else { e.sel.anchor.clone() }; e.select(a, h.pos); e.sel.eol = h.eol;
+            // Once a drag has chosen cells it goes on with cells, back in the first one too.
+            if v.b("cells") == Some(true) && e.sel.cells.is_none() && e.sel.anchor.steps == e.sel.head.steps {
+                if let Some((o, n)) = e.table_here() { e.sel.cells = e.cell_block(o.sec, &o.steps, o.para, o.ctrl, n, n) }
+            } }
         "word" => { e.caret_to(h.pos); e.select_word()?; }
         "para" => { let p = h.pos.clone(); e.select(p.at(p.para, 0), p.at(p.para, usize::MAX)) }
         _ => { e.caret_to(h.pos); e.sel.eol = h.eol }
@@ -586,7 +605,7 @@ fn click(e: &mut Editor, v: &Value) -> Res {
     Ok(json!({ "zone": h.zone, "pos": e.sel.head.json() }))
 }
 fn hit(e: &mut Editor, v: &Value) -> Value {
-    let Some(h) = e.hit(v.i("page").unwrap_or(0) as usize, v.n("x").unwrap_or(0.0), v.n("y").unwrap_or(0.0)) else { return Value::Null };
+    let Some(h) = e.hit_in(v.i("page").unwrap_or(0) as usize, v.n("x").unwrap_or(0.0), v.n("y").unwrap_or(0.0), v.b("things") == Some(true)) else { return Value::Null };
     let kind = h.obj.as_ref().and_then(|o| e.doc.ctrl(o.sec, &o.steps, o.para, o.ctrl)).map(object::kind_of);
     let link = look(e, "link", &json!({ "pos": h.pos.json() })).unwrap_or_default();
     json!({ "pos": h.pos.json(), "eol": h.eol, "obj": h.obj.as_ref().map(|o| o.json()), "kind": kind, "cell": h.cell.as_ref().map(|c| json!({ "obj": c.0.json(), "cell": c.1 })), "zone": h.zone, "link": link.get("url") })
@@ -676,6 +695,7 @@ fn change(e: &mut Editor, m: &str, v: &Value) -> Res {
             ok()
         }
         "enter" => e.enter(),
+        "new_page" => e.new_page(),
         "break" => e.insert_break(v.s("kind")),
         "backspace" => if e.sel.objs.is_empty() { e.backspace(v.s("unit")) } else { e.delete_objects() },
         "delete" => if e.sel.objs.is_empty() { e.delete(v.s("unit")) } else { e.delete_objects() },
@@ -709,6 +729,7 @@ fn change(e: &mut Editor, m: &str, v: &Value) -> Res {
         "text_to_table" => e.text_to_table(v),
         "recalc" => e.recalc(),
         "insert_picture" => e.insert_picture(v),
+        "insert_sign" => e.insert_sign(v),
         "insert_shape" => e.insert_shape(v),
         "insert_equation" => { let s = if v.get("latex").is_some() { let mut v = v.clone(); v["script"] = json!(crate::convert::latex::to_script(v.s("latex"))); v } else { v.clone() }; e.insert_equation(&s) }
         "insert_textart" => e.insert_textart(v),

@@ -322,3 +322,121 @@ fn window_and_print() {
     assert!(t.err("print", json!({ "pages": "abc" })).contains("page range"));
     t.0.call("page_png", &json!({ "page": 0, "scale": 1 }), &[]).unwrap();
 }
+
+/// Lines of a table moved with the mouse: rows go by the height that is seen, chosen columns and rows change together.
+#[test]
+fn table_lines_move() {
+    let mut t = T::new();
+    t.go("insert_table", json!({ "rows": 4, "cols": 4, "data": [["가\n나\n다", "b", "c", "d"]] }));
+    let o = t.state()["table"]["obj"].clone();
+    let sizes = |t: &mut T, k: &str| -> Vec<f64> { t.go("table_info", json!({}))[k].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect() };
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 0.1, "{a} is not {b}");
+    let rows = |t: &mut T| -> Vec<f64> { t.go("table_lines", json!({ "obj": o, "from": 0, "to": 0 }))["parts"][0]["rows"].as_array().unwrap().iter().map(|r| (r[3].as_f64().unwrap() - r[2].as_f64().unwrap()) / 7200.0 * 25.4).collect() };
+    // Three lines are higher than the height that is kept: 3 mm more are seen as 3 mm more.
+    let a = rows(&mut t);
+    t.go("table", json!({ "op": "move_row", "obj": o, "index": 0, "by": 3 }));
+    let b = rows(&mut t);
+    near(b[0], a[0] + 3.0); near(b[1], a[1]);
+    t.go("table", json!({ "op": "move_row", "obj": o, "index": 0, "by": -50 }));
+    near(rows(&mut t)[0], a[0]);
+    // One line alone: its neighbour gives.
+    let w = sizes(&mut t, "col_widths");
+    t.go("table", json!({ "op": "move_col", "obj": o, "index": 1, "by": 5 }));
+    let n = sizes(&mut t, "col_widths");
+    near(n[1], w[1] + 5.0); near(n[2], w[2] - 5.0); near(n[0], w[0]);
+    t.go("undo", json!({}));
+    // Columns 0 to 2 together: the line behind column 1 goes 6 mm, each gets 3 mm, the last gives 9.
+    t.go("select_cells", json!({ "obj": o, "from": [0, 0], "to": [3, 2] }));
+    t.go("table", json!({ "op": "move_col", "obj": o, "index": 1, "by": 6 }));
+    let n = sizes(&mut t, "col_widths");
+    for i in 0..3 { near(n[i], w[i] + 3.0) }
+    near(n[3], w[3] - 9.0);
+    t.go("table", json!({ "op": "move_col", "obj": o, "index": 1, "by": -500 }));
+    assert!(sizes(&mut t, "col_widths").iter().all(|x| *x > 2.9));
+    near(sizes(&mut t, "col_widths").iter().sum(), w.iter().sum());
+    t.go("undo", json!({})); t.go("undo", json!({}));
+    // Rows 1 to 3 together.
+    t.go("select_cells", json!({ "obj": o, "from": [1, 0], "to": [3, 0] }));
+    let a = rows(&mut t);
+    t.go("table", json!({ "op": "move_row", "obj": o, "index": 3, "by": 9 }));
+    let b = rows(&mut t);
+    near(b[0], a[0]); for i in 1..4 { near(b[i], a[i] + 3.0) }
+    t.go("select_cells", json!({ "obj": o, "from": [0, 0], "to": [3, 0] }));
+    t.go("table", json!({ "op": "same_height" }));
+    let b = rows(&mut t); for i in 1..4 { near(b[i], b[0]) }
+}
+
+/// Under a last table or framed paragraph one can write: pointing there, going down, or an empty line ends the frame.
+#[test]
+fn a_new_page() {
+    let mut t = T::new();
+    t.go("insert_text", json!({ "text": "하나" })); t.go("enter", json!({})); t.go("insert_text", json!({ "text": "둘" }));
+    t.go("move", json!({ "unit": "document", "back": true }));
+    t.go("new_page", json!({}));
+    assert_eq!((t.go("state", json!({}))["pages"].as_i64(), t.paras()), (Some(2), vec!["하나".to_string(), "둘".into(), "".into()]));
+    t.go("insert_text", json!({ "text": "셋" }));
+    // Between two pages: the second one goes on after the empty page.
+    t.go("caret", json!({ "pos": [0, 0, 0] }));
+    t.go("new_page", json!({}));
+    assert_eq!((t.go("state", json!({}))["pages"].as_i64(), t.paras()[2].as_str(), t.paras()[3].as_str()), (Some(3), "", "셋"));
+    t.go("undo", json!({}));
+    assert_eq!(t.go("state", json!({}))["pages"], 2);
+}
+
+#[test]
+fn words_over_a_picture() {
+    let mut t = T::new();
+    t.go("insert_text", json!({ "text": "그림 위에 놓인 글" }));
+    let at = t.go("set_view", json!({ "page": 0 })); let _ = at;
+    t.go("insert_shape", json!({ "kind": "rect", "width": 160, "height": 100, "page": 0, "x": 20, "y": 20 }));
+    t.go("set_object", json!({ "fill": "#ffcc00", "wrap": "front" }));
+    let (words, empty) = (json!({ "page": 0, "x": 9500.0, "y": 10600.0 }), json!({ "page": 0, "x": 40000.0, "y": 20000.0 }));
+    assert!(t.go("hit", words.clone())["obj"].is_array(), "in front the shape answers");
+    for deep in [false, true] {
+        t.go("order", json!({ "to": "behind_text" }));
+        assert!(t.go("hit", words.clone())["obj"].is_null(), "the words answer");
+        assert!(t.go("hit", empty.clone())["obj"].is_array(), "beside the words the shape answers");
+        assert!(t.go("hit", json!({ "page": 0, "x": 9500.0, "y": 10600.0, "things": true }))["obj"].is_array());
+        t.go("click", words.clone());
+        t.go("insert_text", json!({ "text": if deep { "나" } else { "가" } }));
+        assert!(t.paras()[0].contains(if deep { "나" } else { "가" }), "{:?}", t.paras());
+        t.go("click", empty.clone());
+        t.go("order", json!({ "to": "in_front_of_text" }));
+    }
+}
+
+#[test]
+fn writing_below_the_end() {
+    let page_h = |t: &mut T| t.go("pages", json!({}))[0][1].as_f64().unwrap();
+    // The weekly report ends with a framed paragraph.
+    let mut t = T::new();
+    t.go("sample", json!({ "n": 4, "name": "w" }));
+    let n = t.paras().len();
+    let h = page_h(&mut t);
+    let below = json!({ "page": 0, "x": 20000, "y": h - 9000.0, "mode": "down" });
+    t.go("click", below.clone());
+    t.go("insert_text", json!({ "text": "아래에 쓴 글" }));
+    let p = t.paras();
+    assert_eq!((p.len(), p[n].as_str()), (n + 1, "아래에 쓴 글"));
+    assert_eq!(t.go("format", json!({}))["para"]["border"], t.go("format", json!({ "pos": { "sec": 0, "steps": [], "para": 0, "off": 0 } }))["para"]["border"]);
+    t.go("click", below.clone());
+    assert_eq!(t.paras().len(), n + 1, "a second click adds nothing");
+    t.go("undo", json!({})); t.go("undo", json!({}));
+    assert_eq!(t.paras().len(), n);
+    // Enter twice at the end of the frame leaves it.
+    t.go("move", json!({ "unit": "document" }));
+    t.go("enter", json!({})); let inside = t.go("format", json!({}))["para"]["border"].clone();
+    t.go("enter", json!({}));
+    assert_eq!(t.paras().len(), n + 1);
+    assert_ne!(t.go("format", json!({}))["para"]["border"], inside);
+    // A table at the very end, by the mouse and by the keys.
+    for keys in [false, true] {
+        let mut t = T::new();
+        t.go("insert_table", json!({ "rows": 2, "cols": 2 }));
+        let h = page_h(&mut t);
+        if keys { t.go("move", json!({ "unit": "line" })); t.go("move", json!({ "unit": "line" })); } else { t.go("click", json!({ "page": 0, "x": 20000, "y": h / 2.0, "mode": "down" })); }
+        t.go("insert_text", json!({ "text": "표 아래" }));
+        assert!(t.paras().iter().any(|p| p == "표 아래"), "{keys} {:?}", t.paras());
+        assert!(t.state()["table"].is_null());
+    }
+}

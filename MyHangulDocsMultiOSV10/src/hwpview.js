@@ -18,7 +18,7 @@ export class HwpView extends Pages {
     super(host, { onScroll: hooks.scroll, onZoom: () => { this.overlay(); hooks.zoom?.(); } });
     this.id = id; this.hooks = hooks;
     this.ops = new Map(); // page → { bytes, version }
-    this.pictures = new Pictures(id, () => { clearTimeout(this.later); this.later = setTimeout(() => { for (const s of this.shown.values()) s.key = ''; this.update(); }, 20); });
+    this.pictures = new Pictures(id, () => { this.arrived = (this.arrived ?? 0) + 1; clearTimeout(this.later); this.later = setTimeout(() => { for (const s of this.shown.values()) s.key = ''; this.update(); if (this.state) this.hooks.changed('select'); }, 20); });
     this.version = -1;
     this.stamp = 0;
     this.state = null;
@@ -30,7 +30,9 @@ export class HwpView extends Pages {
     this.frame.innerHTML = `${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<i data-h="${h}"></i>`).join('')}<b data-h="turn" title="${T('돌리기', 'Turn')}"></b><output></output>`;
     this.input = Object.assign(document.createElement('textarea'), { className: 'page-input', spellcheck: false, autocapitalize: 'off', autocomplete: 'off', rows: 1 });
     this.input.setAttribute('aria-label', T('본문', 'Text of the document'));
-    this.stack.append(this.sel, this.frame, this.guide, this.caret, this.input);
+    this.grips = Object.assign(document.createElement('div'), { className: 'tbl-grips' });
+    this.ghost = Object.assign(document.createElement('div'), { className: 'tbl-ghost', hidden: true });
+    this.stack.append(this.sel, this.frame, this.guide, this.grips, this.ghost, this.caret, this.input);
     this.listen();
   }
   call(method, args = {}, data = null) { return call(method, { doc: this.id, ...args }, data); }
@@ -47,7 +49,7 @@ export class HwpView extends Pages {
     try { r = this.call(method, args, data); } catch (error) { if (!quiet) this.hooks.failed(error, method); this.refresh(false); return null; }
     this.refresh(reveal);
     // After a break the new page stands at the top: what moved there is seen at once.
-    if (method === 'break' && reveal && this.spotted) { const a = this.at[this.spotted.page]; if (a && this.spotted.y - a.y < this.el.clientHeight * 0.8 && a.y > this.el.scrollTop) { this.el.scrollTop = a.y - 12; this.update(); this.overlay(); } }
+    if ((method === 'break' || method === 'new_page') && reveal && this.spotted) { const a = this.at[this.spotted.page]; if (a && this.spotted.y - a.y < this.el.clientHeight * 0.8 && a.y > this.el.scrollTop) { this.el.scrollTop = a.y - 12; this.update(); this.overlay(); } }
     return r ?? true;
   }
   /** Draws again what a command changed. */
@@ -89,6 +91,7 @@ export class HwpView extends Pages {
     }
     this.sel.innerHTML = html;
     this.frames();
+    this.drawGrips();
     this.place_caret();
   }
   place_caret() {
@@ -124,7 +127,8 @@ export class HwpView extends Pages {
       Object.assign(el.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
     });
     const o = st.object;
-    this.frame.classList.toggle('plain', quads.length > 1 || !o || o.protect || o.type === 'equation' || o.type === 'table');
+    this.frame.classList.toggle('plain', quads.length > 1 || !o || o.protect || o.type === 'equation');
+    this.frame.classList.toggle('of-table', o?.type === 'table');
     this.frame.classList.toggle('turns', Boolean(o) && !['table', 'equation', 'form'].includes(o.type) && !o.inline);
   }
   focus() { this.input.focus({ preventScroll: true }); }
@@ -136,7 +140,6 @@ export class HwpView extends Pages {
     this.on(el, 'mousedown', (event) => this.press(event));
     this.on(el, 'mousemove', (event) => { if (!event.buttons) this.hover(event); });
     this.on(el, 'contextmenu', (event) => { event.preventDefault(); this.hooks.menu(event); });
-    this.on(this.frame, 'dblclick', (event) => { event.stopPropagation(); this.hooks.editObject?.(this.state.object); });
     const box = this.input;
     this.on(box, 'keydown', (event) => { if (event.isComposing || event.keyCode === 229) return; if (this.hooks.keydown(event)) { event.preventDefault(); event.stopPropagation(); } });
     this.on(box, 'compositionstart', () => { this.composing = true; });
@@ -158,21 +161,25 @@ export class HwpView extends Pages {
   }
   hover(event) {
     if (event.target.closest?.('.obj-frame')) return;
+    const grip = event.target.closest?.('.tg');
+    if (grip) { this.el.style.cursor = this.gripLine(event, grip) >= 0 ? (grip.dataset.t === 'col' ? 'col-resize' : 'row-resize') : ''; return; }
     const p = this.pointAt(event.clientX, event.clientY);
     if (!p) return;
-    const near = p.off ? null : this.call('edge', { page: p.page, x: p.x, y: p.y, near: 4 / this.k });
+    const near = p.off ? null : this.call('edge', { page: p.page, x: p.x, y: p.y, near: 6 / this.k });
+    let over = near?.obj ?? null;
     let cursor = 'text';
-    if (near) cursor = near.rim && near.index < 0 ? 'default' : near.col ? 'col-resize' : 'row-resize';
+    if (near) cursor = near.rim && near.index < 0 ? 'move' : near.col ? 'col-resize' : 'row-resize';
     else if (p.off > 4) cursor = 'default';
     else {
-      const h = this.call('hit', { page: p.page, x: p.x, y: p.y });
-      if (h?.obj && !['textbox', 'shape'].includes(h.kind)) cursor = 'move';
-      else if (h?.obj) cursor = 'move';
+      const h = this.call('hit', { page: p.page, x: p.x, y: p.y, things: event.altKey });
+      over = h?.cell?.obj ?? null;
+      if (h?.obj) cursor = 'move';
       if (h?.link) { cursor = event.ctrlKey ? 'pointer' : 'text'; }
       const tip = h?.link ? `${h.link}\n${T('Ctrl+누르기: 열기', 'Ctrl+click: open')}` : '';
       if (this.el.title !== tip) this.el.title = tip;
     }
     this.el.style.cursor = cursor;
+    this.hoverTable(over, event);
   }
   press(event) {
     // The scroll bars are not the page.
@@ -185,8 +192,11 @@ export class HwpView extends Pages {
     if (handle && event.button === 0) { this.size(event, handle.dataset.h); return; }
     const p = this.pointAt(event.clientX, event.clientY);
     if (!p) return;
-    const at = { page: p.page, x: p.x, y: p.y };
+    // With Alt what lies behind the words is chosen, not the words.
+    const at = { page: p.page, x: p.x, y: p.y, ...(event.altKey ? { things: true } : {}) };
     this.call('set_view', { page: p.page });
+    const grip = event.target.closest?.('.tg');
+    if (grip && (event.button === 0 || event.button === 2)) { this.takeGrip(event, grip); return; }
     if (event.button === 2) {
       // The menu is for what is under the pointer: what is chosen stays when the pointer is on it.
       if (!this.within(event)) this.run('click', at, { quiet: true, reveal: false });
@@ -195,7 +205,7 @@ export class HwpView extends Pages {
     if (event.button !== 0) return;
     if (this.drawing) { this.drawFree(event, p); return; }
     if (this.placing) { this.drawBox(event, p); return; }
-    const near = p.off || event.detail > 1 ? null : this.call('edge', { ...at, near: 4 / this.k });
+    const near = p.off || event.detail > 1 || event.shiftKey ? null : this.call('edge', { ...at, near: 6 / this.k });
     if (near) { this.moveLine(event, near); return; }
     const hit = this.call('hit', at);
     if ((event.ctrlKey || event.metaKey) && hit?.link) { this.hooks.openLink(hit.link); return; }
@@ -210,10 +220,11 @@ export class HwpView extends Pages {
     this.run('click', { ...at, mode: add }, { reveal: false });
     if (this.state.objs.length) { this.drag(event); return; }
     // Selecting with the button held; beyond the edge of the window it scrolls on.
-    const anchor = this.state.anchor;
+    const anchor = this.state.anchor; let cells = false;
     this.follow((e) => {
       const q = this.pointAt(e.clientX, e.clientY);
-      if (q) this.run('click', { page: q.page, x: q.x, y: q.y, mode: 'drag', anchor }, { quiet: true, reveal: false });
+      if (q) this.run('click', { page: q.page, x: q.x, y: q.y, mode: 'drag', anchor, ...(cells ? { cells } : {}) }, { quiet: true, reveal: false });
+      cells ||= Boolean(this.state.cells);
     }, () => this.hooks.selected?.(), true);
   }
   /** Whether a place lies in the selection. */
@@ -246,6 +257,8 @@ export class HwpView extends Pages {
     const onUp = (e) => {
       window.removeEventListener('mousemove', onMove, true); window.removeEventListener('mouseup', onUp, true);
       cancelAnimationFrame(timer);
+      // A quick release: the last place still counts.
+      if (queued && last) move(last);
       const at = last; last = null;
       done?.(e, at);
     };
@@ -276,6 +289,7 @@ export class HwpView extends Pages {
   size(event, h) {
     const f = { ...this.framed }; const o = this.state.object;
     if (!f || !o) return;
+    if (o.type === 'table') { this.sizeTable(event, h, o.obj ?? this.state.objs[0], f); return; }
     const out = this.frame.querySelector('output');
     const [x0, y0] = [event.clientX, event.clientY];
     const mm = (v) => v / this.k / MM;
@@ -317,31 +331,127 @@ export class HwpView extends Pages {
       if (list.length > 1) this.run('batch', { commands: list }, { reveal: false }); else this.run('set_object', args, { reveal: false });
     });
   }
-  /** A line of a table is moved: the columns (rows) beside it change; Ctrl moves the whole rest along. */
-  moveLine(event, near) {
-    const col = near.col;
+  // ───────────────────────── tables
+  /** The table under the pointer shows its grips too; they stay while the pointer is close to it. */
+  hoverTable(obj, event) {
+    if (!obj && this.overTable && this.gripAt) {
+      const r = this.stack.getBoundingClientRect(); const [x, y] = [event.clientX - r.left, event.clientY - r.top];
+      if (this.gripAt.parts.some((p) => x > p.left - 22 && x < p.left + p.wide + 22 && y > p.top - 22 && y < p.top + p.high + 22)) return;
+    }
+    if (JSON.stringify(obj) === JSON.stringify(this.overTable ?? null)) return;
+    this.overTable = obj; this.drawGrips();
+  }
+  /** Where the columns and rows of a table are, in pixels of the stack. */
+  tableAt(obj) {
+    const [from, to] = this.range();
+    let t;
+    try { t = this.call('table_lines', { obj, from: Math.max(0, from), to: to + 1 }); } catch { return null; }
+    const k = this.k;
+    const parts = t.parts.map((p) => { const [left, top] = this.spot(p.page, p.x, p.y); let x = left; return { page: p.page, left, top, wide: p.w * k, high: p.h * k, cols: t.cols.map((w) => { const a = x; x += w * k; return [a, x]; }), rows: p.rows.map(([r, n, y0, y1]) => [r, n, this.spot(p.page, 0, y0)[1], this.spot(p.page, 0, y1)[1]]) }; });
+    return { obj, count: t.rows, sizes: t.cols, parts };
+  }
+  /** Bars above the columns and beside the rows (press or drag: choose them; their edges: the size), a corner for the whole table and one for its size. */
+  drawGrips() {
+    const st = this.state;
+    const obj = st.read_only || st.form_mode || st.objs.length > 1 ? null : this.overTable ?? st.table?.obj;
+    this.gripAt = obj ? this.tableAt(obj) : null;
+    const t = this.gripAt;
+    if (!t?.parts.length) { if (this.grips.firstChild) this.grips.replaceChildren(); return; }
+    const area = st.cells && JSON.stringify(st.table?.obj) === JSON.stringify(obj) ? st.cells : null;
+    const at = (l, y, w, h) => `left:${l.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(3, w).toFixed(1)}px;height:${Math.max(3, h).toFixed(1)}px`;
+    const say = [T('누르거나 끌어서 칸 선택, 경계를 끌면 폭 조절', 'Press or drag to choose columns; drag an edge for the width'), T('누르거나 끌어서 줄 선택, 경계를 끌면 높이 조절', 'Press or drag to choose rows; drag an edge for the height'), T('표 전체 선택, 끌면 옮기기', 'Choose the whole table; drag to move it'), T('끌어서 표의 폭과 높이 조절', 'Drag for the width and height of the table')];
+    this.grips.innerHTML = t.parts.map((p, n) => [
+      ...p.cols.map(([a, b], i) => `<i class="tg${area && i >= area[2] && i <= area[3] && area[0] === 0 && area[1] === t.count - 1 ? ' on' : ''}" data-t="col" data-p="${n}" data-i="${i}" title="${say[0]}" style="${at(a, p.top - 13, b - a, 10)}"></i>`),
+      ...p.rows.map(([r, c, a, b]) => `<i class="tg${area && r >= area[0] && r + c - 1 <= area[1] && area[2] === 0 && area[3] === t.sizes.length - 1 ? ' on' : ''}" data-t="row" data-p="${n}" data-i="${r}" data-n="${c}" title="${say[1]}" style="${at(p.left - 13, a, 10, b - a)}"></i>`),
+      `<i class="tg all" data-t="all" data-p="${n}" title="${say[2]}" style="${at(p.left - 15, p.top - 15, 12, 12)}"></i>`,
+      n === t.parts.length - 1 ? `<i class="tg size" data-t="size" data-p="${n}" title="${say[3]}" style="${at(p.left + p.wide + 2, p.top + p.high + 2, 10, 10)}"></i>` : '',
+    ].join('')).join('');
+  }
+  /** The line at the edge of a grip under the pointer: the column (row) before it, or -1. */
+  gripLine(event, g) {
+    const { t, i, n } = g.dataset;
+    if (t !== 'col' && t !== 'row') return -1;
+    const r = g.getBoundingClientRect(); const near = Math.min(5, (t === 'col' ? r.width : r.height) / 3);
+    const [a, b, v] = t === 'col' ? [r.left, r.right, event.clientX] : [r.top, r.bottom, event.clientY];
+    return b - v <= near ? Number(i) + Number(n ?? 1) - 1 : v - a <= near ? Number(i) - 1 : -1;
+  }
+  takeGrip(event, g) {
+    const table = this.gripAt; const { obj } = table; const kind = g.dataset.t; const part = table.parts[g.dataset.p]; const i = Number(g.dataset.i);
+    if (event.button === 2 && g.classList.contains('on')) return;
+    if (kind === 'size') { this.sizeTable(event, 'se', obj, { x: part.left, y: part.top, w: part.wide, h: part.high }); return; }
+    if (kind === 'all') { this.run('select_objects', { objs: [obj] }, { reveal: false }); if (event.button === 0) this.drag(event); return; }
+    const col = kind === 'col';
+    const choose = (a, b) => { const [x, y] = [Math.min(a, b), Math.max(a, b)]; this.run('select_cells', { obj, from: col ? [0, x] : [x, 0], to: col ? [table.count - 1, y] : [y, table.sizes.length - 1] }, { quiet: true, reveal: false }); };
+    const line = event.button === 0 && !event.shiftKey ? this.gripLine(event, g) : -1;
+    if (line >= 0) { this.moveLine(event, { col, index: line, obj }, () => choose(i, i)); return; }
+    const old = this.state.cells;
+    const from = event.shiftKey && old ? (col ? (i < old[2] ? old[3] : old[2]) : i < old[0] ? old[1] : old[0]) : i;
+    choose(from, i);
+    if (event.button !== 0) return;
+    let last = i;
+    this.follow((e) => {
+      const r = this.stack.getBoundingClientRect(); const v = col ? e.clientX - r.left : e.clientY - r.top;
+      const now = this.gripAt; if (!now) return;
+      let to = last;
+      if (col) { const c = now.parts[0].cols; to = c.findIndex(([, b]) => v < b); if (to < 0) to = c.length - 1; } else { const rows = now.parts.flatMap((p) => p.rows); const hit = rows.find(([,, , b]) => v < b) ?? rows.at(-1); to = hit[0] + hit[1] - 1; }
+      if (to !== last) { last = to; choose(from, to); }
+    }, () => this.hooks.selected?.(), true);
+  }
+  /** A line of a table is moved. Chosen columns (rows) change together, in proportion; else the one before the line, and the
+   *  next column gives the room (Ctrl: the table grows instead). `pressed`: what a press without moving does. */
+  moveLine(event, near, pressed = null) {
+    const { col, obj, index } = near;
+    if (index < 0) { this.run('select_objects', { objs: [obj] }, { reveal: false }); this.drag(event); return; }
     const start = col ? event.clientX : event.clientY;
-    const [x0, y0] = [near.line[0], near.line[1]];
     const page = this.pointAt(event.clientX, event.clientY).page;
-    const [px, py] = this.spot(page, x0, y0); const [, qy] = this.spot(page, near.line[2], near.line[3]);
-    let d = 0;
+    const at = this.tableAt(obj);
+    const st = this.state; const a = st.cells && JSON.stringify(st.table?.obj) === JSON.stringify(obj) ? (col ? [st.cells[2], st.cells[3]] : [st.cells[0], st.cells[1]]) : null;
+    const many = a && a[1] > a[0] && index >= a[0] && index <= a[1] ? a : null;
+    const op = (d, e) => ({ obj, index, by: +(d / this.k / MM).toFixed(3), ...(col && e.ctrlKey ? { keep: false } : {}) });
+    let d = 0; let args = null;
     this.follow((e) => {
       d = (col ? e.clientX : e.clientY) - start;
-      if (Math.abs(d) < 3 || near.index < 0) return;
-      const g = this.guide.style;
-      this.guide.hidden = false;
-      const a = this.at[page];
-      if (col) Object.assign(g, { left: `${px + d}px`, top: `${a.y}px`, width: '1px', height: `${a.h}px` });
-      else Object.assign(g, { left: `${a.x}px`, top: `${Math.max(py, qy) + d}px`, width: `${a.w}px`, height: '1px' });
+      if (!args && Math.abs(d) < 3) return;
+      args = op(d, e);
+      const { old, new: now } = this.call('table_lines', { ...args, col });
+      this.ghost.hidden = false;
+      let html = '';
+      const mark = (l, t, w, h, on) => { html += `<i${on ? ' class="now"' : ''} style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px"></i>`; };
+      for (const p of at?.parts ?? []) {
+        if (col) { let by = 0; p.cols.forEach(([, x], i) => { by += (now[i] - old[i]) * this.k; if (Math.abs(by) > 0.3 || i === index) mark(x + by, p.top, 1, p.high, i === index); }); continue; }
+        if (p.page !== page) continue;
+        const here = p.rows.map(([r]) => r); let by = 0; const done = new Set();
+        for (const [r, n,, y] of p.rows) { for (let j = r; j < r + n; j += 1) if (!done.has(j) && here[0] <= j) { done.add(j); by += (now[j] - old[j]) * this.k; } if (Math.abs(by) > 0.3 || r + n - 1 === index) mark(p.left, y + by, p.wide, 1, r + n - 1 === index); }
+      }
+      const mm = (v) => (v / MM).toFixed(1);
+      const sum = (l) => l.reduce((x, y) => x + y, 0);
+      const tight = !col && now[index] > old[index] + args.by * MM + 30 && !many;
+      const words = many ? `${col ? T(`칸 ${many[1] - many[0] + 1}개`, `${many[1] - many[0] + 1} columns`) : T(`줄 ${many[1] - many[0] + 1}개`, `${many[1] - many[0] + 1} rows`)} · ${mm(sum(now.slice(many[0], many[1] + 1)))} mm` : `${mm(now[index])} mm${tight ? ` · ${T('글이 들어갈 만큼', 'room for the text')}` : ''}`;
+      const r = this.stack.getBoundingClientRect();
+      this.ghost.innerHTML = `${html}<output style="left:${(e.clientX - r.left + 14).toFixed(0)}px;top:${(e.clientY - r.top + 14).toFixed(0)}px">${words}</output>`;
     }, () => {
-      this.guide.hidden = true;
-      if (Math.abs(d) < 3 || near.index < 0) {
+      this.ghost.hidden = true; this.ghost.replaceChildren();
+      if (!args) {
         // Pointed at only: the edge of a table chooses it, a line inside is a place in the text.
         const p = this.pointAt(event.clientX, event.clientY);
-        if (near.rim) this.run('select_objects', { objs: [near.obj] }, { reveal: false }); else this.run('click', { page: p.page, x: p.x, y: p.y }, { reveal: false });
+        if (pressed) pressed(); else if (near.rim) this.run('select_objects', { objs: [obj] }, { reveal: false }); else this.run('click', { page: p.page, x: p.x, y: p.y }, { reveal: false });
         return;
       }
-      this.run('table', { op: col ? 'move_col' : 'move_row', obj: near.obj, index: near.index, by: d / this.k / MM, ...(event.ctrlKey ? { keep: false } : {}) }, { reveal: false });
+      this.run('table', { op: col ? 'move_col' : 'move_row', ...args }, { reveal: false });
+    });
+  }
+  /** The whole table wider or higher, its columns and rows in proportion. `f`: the part of it that is seen. */
+  sizeTable(event, h, obj, f) {
+    const [x0, y0] = [event.clientX, event.clientY]; const mm = (v) => v / this.k / MM;
+    let dw = 0; let dh = 0;
+    this.follow((e) => {
+      if (h.includes('e')) dw = Math.max(20 - f.w, e.clientX - x0);
+      if (h.includes('s')) dh = Math.max(10 - f.h, e.clientY - y0);
+      this.ghost.hidden = false;
+      this.ghost.innerHTML = `<b style="left:${f.x}px;top:${f.y}px;width:${f.w + dw}px;height:${f.h + dh}px"></b><output style="left:${f.x + f.w + dw + 14}px;top:${f.y + f.h + dh + 14}px">${mm(f.w + dw).toFixed(1)} × ${mm(f.h + dh).toFixed(1)} mm</output>`;
+    }, () => {
+      this.ghost.hidden = true; this.ghost.replaceChildren();
+      if (Math.abs(dw) > 1 || Math.abs(dh) > 1) this.run('table', { op: 'grow', obj, dw: +mm(dw).toFixed(3), dh: +mm(dh).toFixed(3) }, { reveal: false });
     });
   }
   /** The next press draws a box for something new: `done({ page, x, y, width, height })` in mm (a plain click: no size). */

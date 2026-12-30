@@ -424,6 +424,15 @@ impl Editor {
         if p.is_empty() && self.doc.info.ps(p.ps).head() != 0 {
             return self.backspace("char");
         }
+        // An empty line ends the frame around the paragraphs above it.
+        if p.is_empty() && h.para > 0 && self.boxed(p) && self.doc.list(h.sec, &h.steps).is_some_and(|l| l[h.para - 1].ps == p.ps && l.get(h.para + 1).is_none_or(|n| n.ps != p.ps)) {
+            let ps = self.doc.info.styles.first().map_or(0, |s| s.ps);
+            let list = self.doc.list_mut(h.sec, &h.steps).ok_or("no text here")?;
+            let q = Arc::make_mut(&mut list[h.para]);
+            (q.ps, q.style, q.rev) = (ps, 0, next_rev());
+            self.touch();
+            return ok();
+        }
         self.split_para()?;
         self.pending = pending;
         ok()

@@ -28,6 +28,7 @@ import { makePanels } from './panels.js';
 import { makeRuler } from './ruler.js';
 import { makeStart } from './startpage.js';
 import { openWindow } from './windows.js';
+import { apart, begin, during, end, mountProgress, progressNow } from './progress.js';
 import * as drafts from './drafts.js';
 import * as L from './lists.js';
 
@@ -68,7 +69,7 @@ const app = {
     if (anchor && this.view && !dialogOpen() && !anchor.closest?.('.side-panel')) this.view.focus();
     return true;
   },
-  failed(error) { this.note('error', String(error?.message ?? error)); this.notice(said(error), 'error'); if (globalThis.__app?.trace) console.error(error); },
+  failed(error) { if (error?.cancelled) { this.notice(T('취소했습니다', 'Cancelled')); return; } this.note('error', String(error?.message ?? error)); this.notice(said(error), 'error'); if (globalThis.__app?.trace) console.error(error); },
   /** A line in the status bar for a while. */
   notice(text, kind = 'info') {
     this.message = { text, kind };
@@ -128,7 +129,7 @@ const app = {
       openLink: (url) => this.openLink(url),
       editObject: () => this.editObject(),
       header: (foot) => { this.run('header', { foot, apply: 0 }); return true; },
-      selected: () => this.selected(),
+      selected: () => { const a = doc.view.state?.cells; if (a) { this.blockAt = [a[0], a[2]]; this.blockTo = [a[1], a[3]]; } this.selected(); },
       painted: () => {},
       zoom: () => this.zoomed(),
       scroll: () => { this.ruler.draw(); this.panels.scrolled(); renderStatus(); },
@@ -141,7 +142,7 @@ const app = {
   },
   addPdf(engine, sizes, name, more = {}) {
     const doc = this.add({ kind: 'pdf', engine, name, format: 'pdf', ...more });
-    doc.view = new PdfView(doc.el, engine, sizes, { zoom: () => this.zoomed(), scroll: () => { this.panels.scrolled(); renderStatus(); }, menu: (event) => contextMenu(this, event), selected: () => this.barState(), openLink: (url) => this.openLink(url), keydown: (event) => keydown(event), failed: (error) => this.failed(error) });
+    doc.view = new PdfView(doc.el, engine, sizes, { zoom: () => this.zoomed(), scroll: () => { this.panels.scrolled(); renderStatus(); }, menu: (event) => contextMenu(this, event), selected: () => this.barState(), openLink: (url) => this.openLink(url), keydown: (event) => keydown(event), failed: (error) => this.failed(error), copyArea: () => this.copyArea(), chosen: () => this.notice(T('Ctrl+C 를 누르면 그림으로 복사합니다. 테두리를 끌면 크기가 바뀝니다', 'Ctrl+C copies it as a picture. Drag its edges to change it')) });
     return doc;
   },
   addMarkdown(text, name, more = {}) {
@@ -241,11 +242,13 @@ const app = {
     const same = native.desktop && file.path && this.docs.find((d) => d.path?.toLowerCase() === file.path.toLowerCase());
     if (same && !as) { this.show(same); return same; }
     let got;
-    this.busy(T('문서를 여는 중…', 'Opening…'));
-    try { got = await native.openBytes(file); } catch (error) { this.busy(''); this.forget(file.path); this.failed(new Error(`${T('열 수 없습니다', 'Cannot open')}: ${native.baseName(file.path)} — ${said(error)}`)); return null; }
-    try { return await this.openBytes(got, { password, as }); } finally { this.busy(''); }
+    const name = file.file?.name ?? native.baseName(file.path ?? '');
+    begin(T('문서를 여는 중', 'Opening'), name);
+    try { got = await native.openBytes(file); } catch (error) { end(); this.forget(file.path); this.failed(new Error(`${T('열 수 없습니다', 'Cannot open')}: ${native.baseName(file.path)} — ${said(error)}`)); return null; }
+    try { return await this.openBytes(got, { password, as }); } finally { end(); }
   },
-  async openBytes(got, { password = '', as = '' } = {}) {
+  openBytes(got, options) { return during(T('문서를 여는 중', 'Opening'), got.name, 'open', () => this.readBytes(got, options)); },
+  async readBytes(got, { password = '', as = '' } = {}) {
     const { name, bytes } = got;
     const more = { path: got.web ? null : got.path, handle: got.handle ?? null, format: native.extOf(name) };
     let d;
@@ -260,7 +263,10 @@ const app = {
       } catch (error) {
         const m = String(error.message);
         if (!/^(wrong )?password$|locked with a password/.test(m)) { this.failed(error); return null; }
+        // No card over the question.
+        let was = 0; while (progressNow()) { end(); was += 1; }
         const r = await openWindow('password', { name, wrong: /wrong/.test(m) });
+        for (; was > 0; was -= 1) begin(T('문서를 여는 중', 'Opening'), name);
         if (!r?.password) return null;
         password = r.password;
       }
@@ -273,7 +279,6 @@ const app = {
     this.note('open', name);
     return d;
   },
-  busy(text) { const el = root.querySelector('.busy'); if (el) { el.hidden = !text; el.querySelector('span').textContent = text; } },
   remember(path) { this.recent = [{ path, time: Date.now() }, ...this.recent.filter((r) => r.path !== path)].slice(0, 30); storeRecent(store, this.recent); },
   forget(path) { this.recent = this.recent.filter((r) => r.path !== path); storeRecent(store, this.recent); if (this.onStart) this.start.render(); },
   clearRecent() { this.recent = []; storeRecent(store, []); if (this.onStart) this.start.render(); },
@@ -282,10 +287,12 @@ const app = {
   /** The bytes of a document in a format. */
   async bytesFor(doc, format, more = {}) {
     if (doc.kind === 'hwp') return bytesOf('save', { doc: doc.engine, format, password: doc.password ?? '', ...more });
-    if (doc.kind === 'pdf') return format === 'pdf' ? doc.bytes : bytesOf('convert', { name: 'x.pdf', format, password: doc.password ?? '' }, doc.bytes);
+    if (doc.kind === 'pdf') return format === 'pdf' ? doc.bytes : (await apart(format === 'md' ? T('Markdown으로 바꾸는 중', 'Turning into Markdown') : T('다른 형식으로 바꾸는 중', 'Converting'), doc.name, 'convert', { name: 'x.pdf', format, password: doc.password ?? '' }, doc.bytes)).data;
     const bytes = new TextEncoder().encode(await doc.view.text());
     return format === 'md' ? bytes : bytesOf('convert', { name: 'x.md', format }, bytes);
   },
+  /** The same under the card that says how far it is; a PDF file has the card of the engine beside the page. */
+  made(doc, format, title, more) { return doc.kind === 'pdf' ? this.bytesFor(doc, format, more) : during(title, doc.name, 'save', () => this.bytesFor(doc, format, more)); },
   async save(doc = this.doc) {
     if (!SAVE_FORMATS.includes(doc.format) || (!doc.path && !doc.handle)) return this.saveAs(doc);
     return this.write(doc, { path: doc.path, handle: doc.handle, name: doc.name }, doc.format);
@@ -302,9 +309,8 @@ const app = {
     return this.write(doc, { path, name: native.baseName(path) }, SAVE_FORMATS.includes(e) || e === 'pdf' ? e : f);
   },
   async write(doc, target, format) {
-    this.busy(T('저장하는 중…', 'Saving…'));
     try {
-      const bytes = doc.kind === 'md' && format === 'md' ? await doc.view.file(target) : await this.bytesFor(doc, format);
+      const bytes = doc.kind === 'md' && format === 'md' ? await doc.view.file(target) : await this.made(doc, format, T('저장하는 중', 'Saving'));
       if (!bytes) return false;
       const r = await native.writeBytes(target, bytes, format);
       if (!r) return false;
@@ -316,18 +322,31 @@ const app = {
       this.notice(`${T('저장했습니다', 'Saved')}: ${r.name} (${formatBytes(bytes.length)})`, 'success');
       this.note('save', r.path);
       return true;
-    } catch (error) { this.failed(error); return false; } finally { this.busy(''); }
+    } catch (error) { this.failed(error); return false; }
   },
   async saveAll() { for (const d of this.docs) if (this.dirty(d)) { this.show(d); if (!await this.save(d)) return; } },
   /** A copy in another format; the document stays what it is. */
   async exportTo(format, doc = this.doc) {
-    this.busy(T('변환하는 중…', 'Converting…'));
     try {
-      await new Promise((done) => { setTimeout(done, 20); });
-      const bytes = await this.bytesFor(doc, format, { copy: true });
+      const bytes = await this.made(doc, format, T('변환하는 중', 'Converting'), { copy: true });
       const path = await native.saveBytes(bytes, `${stem(doc.name)}.${format}`, FORMATS[format](), format);
       if (path) this.notice(`${T('변환했습니다', 'Converted')}: ${native.baseName(path)} (${formatBytes(bytes.length)})`, 'success');
-    } catch (error) { this.failed(error); } finally { this.busy(''); }
+    } catch (error) { this.failed(error); }
+  },
+  /** The part of a PDF page that is chosen, as a picture on the clipboard. */
+  async copyArea() {
+    try {
+      const c = await this.doc.view.crop();
+      if (native.desktop) await native.clipboardWriteImage(c.width, c.height, native.toBase64(new Uint8Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)));
+      else await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((done) => { c.toBlob(done, 'image/png'); }) })]);
+      this.notice(T(`그림으로 복사했습니다 (${c.width} × ${c.height})`, `Copied as a picture (${c.width} × ${c.height})`), 'success');
+    } catch (error) { this.failed(error); }
+  },
+  async saveArea() {
+    const d = this.doc; const c = await d.view.crop();
+    const bytes = new Uint8Array(await (await new Promise((done) => { c.toBlob(done, 'image/png'); })).arrayBuffer());
+    const path = await native.saveBytes(bytes, `${stem(d.name)}-${d.view.area.page + 1}.png`, T('그림', 'Picture'), 'png');
+    if (path) this.notice(`${T('저장했습니다', 'Saved')}: ${native.baseName(path)}`, 'success');
   },
   async exportPages() {
     const d = this.doc;
@@ -349,13 +368,16 @@ const app = {
   async toDocument() {
     const d = this.doc;
     try {
-      const { doc } = d.kind === 'pdf' ? call('pdf_edit', { pdf: d.engine }) : call('open', { name: 'x.md' }, new TextEncoder().encode(await d.view.text()));
-      this.show(this.addHwp(doc, `${stem(d.name)}.hwp`, { touched: true }));
+      const bytes = d.kind === 'pdf' ? await this.bytesFor(d, 'hwp') : new TextEncoder().encode(await d.view.text());
+      await during(T('문서를 여는 중', 'Opening'), d.name, 'open', () => {
+        const { doc } = call('open', { name: d.kind === 'pdf' ? 'x.hwp' : 'x.md' }, bytes);
+        this.show(this.addHwp(doc, `${stem(d.name)}.hwp`, { touched: true }));
+      });
     } catch (error) { this.failed(error); }
   },
   async toMarkdown() {
     const d = this.doc;
-    try { this.show(this.addMarkdown(new TextDecoder().decode(await this.bytesFor(d, 'md', { copy: true })), `${stem(d.name)}.md`, { touched: true })); } catch (error) { this.failed(error); }
+    try { this.show(this.addMarkdown(new TextDecoder().decode(await this.made(d, 'md', T('Markdown으로 바꾸는 중', 'Turning into Markdown'), { copy: true })), `${stem(d.name)}.md`, { touched: true })); } catch (error) { this.failed(error); }
   },
   mergeInto(rows) {
     if (!rows.length) { this.notice(T('자료가 없습니다', 'There is no data'), 'warning'); return; }
@@ -577,8 +599,8 @@ function renderShell() {
       </div>
       <div id="start-page" hidden></div>
     </main>
-    <div class="busy" hidden>${icon('hourglass')}<span></span></div>
     <div class="resize-grip ${native.desktop ? '' : 'static'}" ${native.desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${esc(T('창 크기 조절', 'Size of the window'))}">${GRIP}</div>`;
+  mountProgress(root);
   root.querySelector('#doc-host').append(...els);
   app.start.mount(root.querySelector('#start-page'));
   app.ruler.mount(root.querySelector('#ruler'));
@@ -596,12 +618,12 @@ function renderBars() {
   const kind = app.onStart ? 'start' : app.doc.kind;
   if (barKind === kind) return;
   barKind = kind;
-  const files = ['new', 'open', 'save', 'print'];
+  const files = ['new', 'open', 'save', 'saveAs', 'print'];
   const left = {
     start: [['new', 'newMarkdown', 'open']],
-    hwp: [files, ['undo', 'redo'], ['cut', 'copy', 'paste', 'copyLook'], ['*table', 'picture', '*shapes', 'textArt', 'chart', 'equation', 'symbol'], ['link', 'footnote', 'memo', 'toc', 'header', 'footer', 'pageNumber'], ['pageBreak', 'pageSetup'], ['find', 'track'], zoomBox()],
+    hwp: [files, ['undo', 'redo'], ['cut', 'copy', 'paste', 'copyLook'], ['*table', 'picture', '*shapes', 'textArt', 'chart', 'equation', 'symbol'], ['link', 'footnote', 'memo', 'toc', 'header', 'footer', 'pageNumber'], ['newPage', 'pageBreak', 'pageSetup'], ['find', 'track'], zoomBox()],
     md: [files, ['undo', 'redo'], ['cut', 'copy', 'paste'], ['find'], ['mdPreview', 'mdOnlyPreview'], ['mdTags', 'mdPictures'], ['toHwp', 'exportPdf'], zoomBox()],
-    pdf: [['new', 'open', 'saveAs', 'print'], ['copy', 'find'], ['toHwp', 'toMarkdown'], ['zoomWidth', 'zoomPage', 'onePage', 'twoPages'], zoomBox()],
+    pdf: [['new', 'open', 'saveAs', 'print'], ['areaSelect', 'copy', 'areaSave', 'find'], ['toHwp', 'toMarkdown'], ['zoomWidth', 'zoomPage', 'onePage', 'twoPages'], zoomBox()],
   }[kind];
   root.querySelector('#toolbar').innerHTML = `<div class="toolbar-inner"><div class="toolbar-left">${groups(left)}</div><span class="grow"></span><div class="toolbar-right tool-group"><button class="tool-button" data-command="aiPanel" title="${esc(tip(app.commands.aiPanel))}" aria-label="${esc(app.commands.aiPanel.label)}">${icon('aiPanel')}</button><span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${esc(app.commands.themeMenu.label)}" aria-label="${esc(app.commands.themeMenu.label)}" aria-haspopup="true">${icon('chevronDown')}</button></span>${['language', 'settings', 'about'].map((id) => toolButton(id)).join('')}</div></div>`;
   const bar = root.querySelector('#formatbar');
@@ -786,7 +808,7 @@ function navigate(e, key, st) {
   }
   if (arrow && st.cells) {
     const t = st.table;
-    if (ctrl) { app.run('set_cells', arrow[0] ? { width: Math.max(2, t.cell.width + arrow[0]) } : { height: Math.max(2, t.cell.height + arrow[1]) }, { reveal: false }); return true; }
+    if (ctrl) { const [r0, r1, c0, c1] = st.cells; app.run('table', arrow[0] ? { op: 'move_col', index: c1, by: arrow[0] * (c1 - c0 + 1) } : { op: 'move_row', index: r1, by: arrow[1] * (r1 - r0 + 1) }, { reveal: false }); return true; }
     const at = app.blockTo ?? [t.row, t.col]; const to = [clamp(at[0] + arrow[1], 0, t.rows - 1), clamp(at[1] + arrow[0], 0, t.cols - 1)];
     if (!extend && !app.blockGrows) app.blockAt = to;
     app.blockTo = to;
