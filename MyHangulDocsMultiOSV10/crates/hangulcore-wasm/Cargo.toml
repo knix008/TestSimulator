@@ -1,0 +1,12 @@
+[package]
+name = "hangulcore-wasm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hangulcore = { path = "../hangulcore" }
+serde_json = "1"

@@ -1,0 +1,111 @@
+// A PDF file in its pages: the engine draws a page as a picture; its words lie over it for selecting,
+// finding and copying.
+import { ask, call, bytesOf } from './engine.js';
+import { Pages } from './pages.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+export class PdfView extends Pages {
+  constructor(host, id, sizes, hooks) {
+    super(host, { onScroll: hooks.scroll, onZoom: () => { this.overlay(); hooks.zoom?.(); } });
+    this.id = id; this.hooks = hooks; this.words = new Map();
+    this.sel = null; this.found = []; this.foundAt = -1; this.queue = Promise.resolve();
+    this.marks = document.createElementNS(SVG, 'svg');
+    this.marks.setAttribute('class', 'page-sel');
+    this.stack.append(this.marks);
+    this.el.tabIndex = 0;
+    this.el.addEventListener('mousedown', (e) => this.press(e));
+    this.el.addEventListener('contextmenu', (e) => { e.preventDefault(); hooks.menu(e); });
+    this.el.addEventListener('keydown', (e) => {
+      if (hooks.keydown(e)) { e.preventDefault(); return; }
+      const n = { PageDown: 1, PageUp: -1 }[e.key];
+      if (n) { e.preventDefault(); this.showPage(Math.min(this.sizes.length - 1, Math.max(0, this.current + n))); }
+    });
+    this.el.addEventListener('copy', (e) => { e.preventDefault(); this.clipboard('copy', e.clipboardData); });
+    // The engine measures PDF pages in points.
+    this.setSizes(sizes.map(([w, h]) => [w * 100, h * 100]));
+  }
+  focus() { this.el.focus({ preventScroll: true }); }
+  /** Pages are drawn one after the other so that scrolling stays smooth; what went out of view is left out. */
+  paint(i, s) {
+    const a = this.at[i];
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, Math.sqrt(16e6 / Math.max(1, a.w * a.h)));
+    const w = Math.round(a.w * dpr);
+    if (s.asked === w) return;
+    s.asked = w;
+    this.queue = this.queue.then(() => new Promise((next) => { setTimeout(async () => {
+      if (this.shown.get(i) === s && s.asked === w) {
+        try {
+          const png = bytesOf('pdf_page', { pdf: this.id, page: i, scale: w / (this.sizes[i][0] / 100) });
+          const img = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+          s.canvas.width = img.width; s.canvas.height = img.height;
+          s.canvas.getContext('2d').drawImage(img, 0, 0);
+          img.close(); s.drawn = true;
+        } catch (error) { this.hooks.failed(error); }
+      }
+      next();
+    }, 0); }));
+  }
+  rows(i) { if (!this.words.has(i)) this.words.set(i, call('pdf_words', { pdf: this.id, page: i })); return this.words.get(i); }
+  /** The letter nearest to a place: [page, row, letter]. */
+  near(p) {
+    const rows = this.rows(p.page); const [x, y] = [p.x / 100, p.y / 100];
+    let best = null; let far = Infinity;
+    rows.forEach((r, n) => { const mid = r.y - r.size * 0.35; const d = Math.abs(mid - y) * 3 + Math.max(r.x - x, 0, x - r.x - r.w); if (d < far) { far = d; best = n; } });
+    if (best === null) return [p.page, 0, 0];
+    const r = rows[best]; const n = r.at.length;
+    let c = 0;
+    while (c < n && x > (r.at[c] + (r.at[c + 1] ?? r.x + r.w)) / 2) c += 1;
+    return [p.page, best, c];
+  }
+  press(event) {
+    if (event.button !== 0) return;
+    const r = this.el.getBoundingClientRect();
+    if (event.clientX > r.left + this.el.clientWidth || event.clientY > r.top + this.el.clientHeight) return;
+    event.preventDefault(); this.focus();
+    const p = this.pointAt(event.clientX, event.clientY);
+    if (!p) return;
+    const from = this.near(p);
+    if (event.detail === 3) { this.sel = [[from[0], from[1], 0], [from[0], from[1], Infinity]]; this.overlay(); this.hooks.selected(); return; }
+    if (event.detail === 2) {
+      const t = [...(this.rows(from[0])[from[1]]?.text ?? '')]; let [a, b] = [from[2], from[2]];
+      while (a > 0 && /[\p{L}\p{N}]/u.test(t[a - 1])) a -= 1;
+      while (b < t.length && /[\p{L}\p{N}]/u.test(t[b])) b += 1;
+      this.sel = [[from[0], from[1], a], [from[0], from[1], b]]; this.overlay(); this.hooks.selected(); return;
+    }
+    this.sel = null; this.overlay();
+    const move = (e) => { const q = this.pointAt(e.clientX, e.clientY); if (q) { this.sel = [from, this.near(q)]; this.overlay(); } };
+    const up = () => { removeEventListener('mousemove', move, true); removeEventListener('mouseup', up, true); this.hooks.selected(); };
+    addEventListener('mousemove', move, true); addEventListener('mouseup', up, true);
+  }
+  /** The selection from its start to its end. */
+  span() {
+    if (!this.sel) return null;
+    const [a, b] = this.sel; const order = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    return order === 0 ? null : order < 0 ? [a, b] : [b, a];
+  }
+  hasSelection() { return Boolean(this.span()); }
+  selectAll() { const n = this.sizes.length - 1; const rows = this.rows(n); this.sel = [[0, 0, 0], [n, Math.max(0, rows.length - 1), Infinity]]; this.overlay(); }
+  /** fn(page, row, from letter, to letter) for each piece of the selection. */
+  pieces(fn, pages = null) {
+    const s = this.span(); if (!s) return;
+    const [a, b] = s;
+    for (let i = a[0]; i <= b[0]; i += 1) if (!pages || pages(i)) this.rows(i).forEach((r, n) => { if ((i === a[0] && n < a[1]) || (i === b[0] && n > b[1])) return; fn(i, r, i === a[0] && n === a[1] ? a[2] : 0, i === b[0] && n === b[1] ? Math.min(b[2], r.at.length) : r.at.length); });
+  }
+  selected() { const out = []; this.pieces((_, r, x, y) => out.push([...r.text].slice(x, y).join(''))); return out.join('\n'); }
+  box(i, r, x, y) { const edge = (n) => r.at[n] ?? r.x + r.w; const [px, py] = this.spot(i, edge(x) * 100, (r.y - r.size * 0.85) * 100); const [qx, qy] = this.spot(i, edge(y) * 100, (r.y + r.size * 0.25) * 100); return [px, py, qx, qy]; }
+  overlay() {
+    if (!this.at.length) return;
+    this.marks.setAttribute('width', this.stack.style.width); this.marks.setAttribute('height', this.stack.style.height);
+    let html = '';
+    const put = ([a, b, c, d], cls) => { html += `<rect x="${a}" y="${b}" width="${Math.max(1, c - a)}" height="${d - b}" class="${cls}"/>`; };
+    const [from, to] = this.range();
+    this.found.forEach((f, n) => { if (f.page >= from - 1 && f.page <= to + 1) { const [fx, fy, fw, fh] = f.box; const [a, b] = this.spot(f.page, fx * 100, fy * 100); const [c, d] = this.spot(f.page, (fx + fw) * 100, (fy + fh) * 100); put([a, b, c, d], n === this.foundAt ? 'found now' : 'found'); } });
+    this.pieces((i, r, x, y) => put(this.box(i, r, x, y), 'picked'), (i) => i >= from - 1 && i <= to + 1);
+    this.marks.innerHTML = html;
+  }
+  update() { super.update(); if (this.marks && (this.found.length || this.sel)) this.overlay(); }
+  find(text) { this.found = text ? call('pdf_find', { pdf: this.id, text }) : []; this.foundAt = -1; this.overlay(); return this.found; }
+  showFound(n) { if (!this.found.length) return; this.foundAt = (n + this.found.length) % this.found.length; const f = this.found[this.foundAt]; const [x, y] = this.spot(f.page, f.box[0] * 100, f.box[1] * 100); this.reveal(x, y, 60, 30, 120); this.overlay(); }
+  async clipboard(kind, data) { if (kind !== 'copy') return; const text = this.selected(); if (!text) return; if (data) data.setData('text/plain', text); else await (await import('./platform/native.js')).clipboardWrite(text, ''); }
+  text() { return call('pdf_text', { pdf: this.id }); }
+}

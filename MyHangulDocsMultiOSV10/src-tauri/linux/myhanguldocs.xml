@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-hwp">
+    <comment>HWP Document</comment>
+    <comment xml:lang="ko">HWP 문서</comment>
+    <glob pattern="*.hwp"/>
+    <glob pattern="*.hwt"/>
+  </mime-type>
+  <mime-type type="application/hwp+zip">
+    <comment>HWPX Document</comment>
+    <comment xml:lang="ko">HWPX 문서</comment>
+    <glob pattern="*.hwpx"/>
+    <glob pattern="*.hwtx"/>
+  </mime-type>
+</mime-info>

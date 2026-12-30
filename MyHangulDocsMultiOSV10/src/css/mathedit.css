@@ -1,0 +1,16 @@
+
+@keyframes me-blink { 50% { opacity: 0; } }
+
+/* Input modes and the palettes' two rows of tabs. */
+.eq-modes { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
+.eq-modes button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 0.84em; cursor: pointer; white-space: nowrap; }
+.eq-modes button .icon { width: 14px; height: 14px; }
+.eq-modes button:hover { background: var(--hover); color: var(--text); }
+.eq-modes button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.eq-tab { display: inline-flex; align-items: center; gap: 5px; }
+.eq-tab-glyph { display: inline-grid; place-items: center; min-width: 16px; font: 15px/1 'Cambria Math', 'STIX Two Math', serif; color: var(--text); }
+.eq-tab.on .eq-tab-glyph { color: var(--accent); }
+.eq-tabs { flex-direction: column; gap: 3px; }
+.eq-tab-row { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
+.eq-tab-row + .eq-tab-row { padding-top: 3px; border-top: 1px solid var(--border); }
+.eq-layout[data-mode="visual"] .eq-source, .eq-layout[data-mode="linear"] .eq-source, .eq-layout[data-mode="script"] .eq-source { display: none; }

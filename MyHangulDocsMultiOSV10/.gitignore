@@ -1,0 +1,5 @@
+target/
+xtask/target/
+dist/
+test-results/
+public/hangulcore.wasm

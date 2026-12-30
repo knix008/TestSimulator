@@ -1,0 +1,38 @@
+[package]
+name = "hangulcore"
+description = "The MyHangulDocs engine: HWP and HWPX documents, page layout, editing, conversion"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+base64 = "0.22"
+# Containers and packing.
+cfb = "0.14"
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+regex-lite = "0.1"
+roxmltree = "0.21"
+encoding_rs = "0.8"
+# Passwords and distribution documents.
+aes = { version = "0.8", default-features = false }
+des = { version = "0.8", default-features = false }
+sha1 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+# Fonts: widths, outlines, and the subsets that go into PDF files.
+ttf-parser = "0.25"
+# Markdown and HTML.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+scraper = { version = "0.29", default-features = false }
+ego-tree = "0.11"
+# Drawing and reading PDF pages.
+hayro = "0.10"
+subsetter = "0.2.6"
+# Pictures.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff", "webp"] }
+
+[dev-dependencies]
+ttf-parser = "0.25"

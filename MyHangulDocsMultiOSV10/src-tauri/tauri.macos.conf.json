@@ -1,0 +1,122 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "hwp",
+          "hwt"
+        ],
+        "name": "MyHangulDocs.hwp",
+        "description": "HWP Document",
+        "mimeType": "application/x-hwp",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "hwpx",
+          "hwtx"
+        ],
+        "name": "MyHangulDocs.hwpx",
+        "description": "HWPX Document",
+        "mimeType": "application/hwp+zip",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "hml"
+        ],
+        "name": "MyHangulDocs.hml",
+        "description": "HWPML Document",
+        "mimeType": "application/x-hwpml",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "docx",
+          "docm",
+          "dotx"
+        ],
+        "name": "MyHangulDocs.docx",
+        "description": "Text document",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odt",
+          "ott"
+        ],
+        "name": "MyHangulDocs.odt",
+        "description": "Text document",
+        "mimeType": "application/vnd.oasis.opendocument.text",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "rtf"
+        ],
+        "name": "MyHangulDocs.rtf",
+        "description": "Rich text",
+        "mimeType": "application/rtf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "MyHangulDocs.pdf",
+        "description": "PDF document",
+        "mimeType": "application/pdf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "MyHangulDocs.md",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "MyHangulDocs.html",
+        "description": "Web page",
+        "mimeType": "text/html",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "name": "MyHangulDocs.epub",
+        "description": "Book",
+        "mimeType": "application/epub+zip",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "txt"
+        ],
+        "name": "MyHangulDocs.txt",
+        "description": "Plain text",
+        "mimeType": "text/plain",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}

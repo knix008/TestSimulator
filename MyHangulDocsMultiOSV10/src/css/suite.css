@@ -1,0 +1,118 @@
+/* MyHangulDocs — the shell at any width. The tool bars go on in a further row instead of being cut off;
+   on a small screen (a tablet, a phone, a browser window at the side) the panels lie over the page. */
+#toolbar, #formatbar { overflow: visible; }
+#toolbar .toolbar-inner, #formatbar .toolbar-inner { white-space: normal; align-items: flex-start; min-width: 0; }
+#toolbar .toolbar-left, #formatbar .toolbar-left { flex: 0 1 auto; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
+#toolbar .tool-group, #formatbar .tool-group { white-space: nowrap; }
+#toolbar .tool-sep, #formatbar .tool-sep { align-self: center; }
+/* Never wider than the window: what does not fit goes on in a further row (also when the window is
+   made smaller than its least size: put to the side of the screen, or before the bars were measured). */
+#app { max-width: 100vw; grid-template-columns: minmax(0, 1fr); }
+
+/* The title row: first the icons of the menu names go, then the version and the document's name. */
+@media (max-width: 1330px) {
+  .app-brand-version { display: none; }
+  #menubar .menubar-item { padding-inline: 7px; }
+}
+@media (max-width: 1080px) {
+  #menubar .menubar-item:not(.menubar-home) .icon { display: none; }
+  #menubar .titlebar-doc { max-width: 120px; }
+}
+@media (max-width: 900px) {
+  #menubar .titlebar-doc, .app-brand-name { display: none; }
+  .app-brand { padding-right: 6px; }
+  #menubar .menubar-home span { display: none; }
+}
+@media (max-width: 760px) {
+  #menubar { flex-wrap: wrap; row-gap: 1px; padding-block: 2px; }
+  #menubar .menubar-drag { flex: 1 1 24px; }
+  #toolbar .toolbar-inner { flex-wrap: wrap; row-gap: 3px; }
+  #toolbar .toolbar-inner > .grow { display: none; }
+  #toolbar .toolbar-right { padding-left: 0; border-left: 0; }
+}
+
+/* On the desktop the title row holds the window's buttons as well: the icons of the menu names go sooner,
+   and what still does not fit goes on in a further row. */
+html:not(.is-web) #menubar { flex-wrap: wrap; row-gap: 1px; }
+html:not(.is-web) #menubar .menubar-drag { flex: 1 1 24px; min-width: 0; }
+@media (max-width: 1240px) { html:not(.is-web) #menubar .menubar-item:not(.menubar-home) .icon { display: none; } }
+/* On the desktop the title row holds the window's own buttons too: there the name, which the tab has as well, goes sooner. */
+@media (max-width: 1440px) { html:not(.is-web) #menubar .titlebar-doc { display: none; } }
+@media (max-width: 1000px) { html:not(.is-web) .app-brand-name { display: none; } html:not(.is-web) .app-brand { padding-right: 6px; } }
+
+/* Panels over the page. */
+@media (max-width: 900px) {
+  #app:not(.focus-mode) #editor-grid,
+  #app.left-closed:not(.focus-mode) #editor-grid,
+  #app.right-closed:not(.focus-mode) #editor-grid,
+  #app.left-closed.right-closed:not(.focus-mode) #editor-grid { position: relative; grid-template-columns: 38px 0 minmax(0, 1fr) 0 38px; }
+  #app:not(.focus-mode):not(.left-closed) #left-panel,
+  #app:not(.focus-mode):not(.right-closed) #right-panel { position: absolute; top: 0; bottom: 0; z-index: 6; width: min(var(--right-width, 300px), calc(100% - 40px)); box-shadow: 0 10px 28px -6px var(--shadow); }
+  #app:not(.focus-mode):not(.left-closed) #left-panel { left: 0; width: min(var(--left-width, 300px), calc(100% - 40px)); }
+  #app:not(.focus-mode):not(.right-closed) #right-panel { right: 0; }
+  #center { grid-column: 3; }
+  #app:not(.focus-mode) #editor-grid > .panel-split { display: none; }
+  #left-panel { grid-column: 1; }
+  #right-panel { grid-column: 5; }
+  #statusbar { overflow-x: auto; scrollbar-width: none; }
+}
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  :root { --bar-control: 36px; --menu-control: 34px; --tab-control: 34px; --panel-control: 34px; }
+  #toolbar .tool-button:not(.stepper-button-tool):not(.split-arrow), #formatbar .tool-button:not(.stepper-button-tool):not(.split-arrow) { min-width: 36px; height: 36px; }
+  .popup-menu .menu-item { min-height: 38px; }
+  .tab .tab-close { opacity: 1; }
+}
+
+/* The start page in one column, its cards one under another. */
+@media (max-width: 760px) {
+  #start-page .template-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+
+/* Dialogs never pass the edge of the window. */
+.dialog.popup { max-width: calc(100vw - 16px); }
+@media (max-width: 640px) {
+  .dialog .row, .settings-pane .row { max-width: 100%; }
+  .settings-pane { --label-col: minmax(96px, 40%); }
+  .settings-dialog .tabs { overflow-x: auto; scrollbar-width: thin; }
+  .shortcut-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  #toolbar .tool-group, #formatbar .tool-group { flex-wrap: wrap; row-gap: 3px; }
+}
+
+/* A word processor's bar in one row at 1280 px, and its fields going on in a further row on a phone. */
+@media (max-width: 1320px) { #toolbar .tool-sep, #formatbar .tool-sep { margin-inline: 2px; } }
+@media (max-width: 480px) { #formatbar .format-fields, #toolbar .toolbar-left > *, #formatbar .toolbar-left > * { flex-wrap: wrap; max-width: 100%; } }
+
+/* Start cards under one another on a small screen, whatever their own arrangement is. */
+@media (max-width: 760px) {
+  #start-page .start-board { display: flex; flex-direction: column; gap: 12px; }
+  #start-page .start-board > .start-card { width: 100%; height: auto !important; }
+  #start-page .card-resize, #start-page .card-handle { display: none; }
+  #start-page .start-hero { flex-wrap: wrap; }
+  #start-page .start-tools { flex-wrap: wrap; justify-content: flex-start; }
+  #start-page .start-tools > * { flex: 0 0 auto; }
+  #start-page .transition-card { flex-direction: column; }
+}
+
+/* The open submenu's line stays readable under the pointer. */
+.menu-item.has-sub.open:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-text); }
+#app.doc-final #formatbar, #app.doc-final #right-panel[inert] { opacity: .55; }
+
+/* ── Tabs being moved. */
+#tabs .tab.dragging { opacity: .55; }
+
+/* ── The keyboard's focus is always to be seen; more so where the system asks for contrast. */
+#app :is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#doc-host [contenteditable]:focus-visible, #doc-host .doc-scroll:focus-visible { outline: none !important; }
+@media (prefers-contrast: more) {
+  :root { --border: color-mix(in srgb, var(--text) 70%, transparent) !important; --hairline: var(--text) !important; --muted: var(--text) !important; }
+  #app :is(button, input, select, textarea, [tabindex]):focus-visible { outline-width: 3px; }
+}
+@media (forced-colors: active) {
+  .icon { forced-color-adjust: none; }
+  .tool-button.active, .menubar-item.open, .tab.active { outline: 2px solid Highlight; }
+}
+@media (prefers-reduced-motion: reduce) { .tab, .tool-button, .popup { transition: none !important; } }

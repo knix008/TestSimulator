@@ -1,0 +1,44 @@
+/* The spreadsheet, presentation and PDF editors: everything inside #doc-host for a non-word
+   tab, their dialogs, panels and the slide show. Uses the theme's variables from styles.css. */
+
+#doc-host > .office-editor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg); }
+#doc-host > .office-editor[hidden] { display: none; }
+
+/* ── title row: the open document's name */
+.titlebar-doc {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 220px; min-width: 0; height: 24px; padding: 0 10px;
+  margin: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
+  font-size: 12px; flex: 0 1 auto;
+}
+.titlebar-doc .icon { flex: none; }
+.titlebar-doc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.titlebar-doc-dirty { display: none; color: var(--accent); font-size: 10px; }
+.titlebar-doc.dirty .titlebar-doc-dirty { display: inline; }
+@keyframes rich-caret { 50% { opacity: 0; } }
+/* Rules, validation, filters (sheet/rules.js). */
+.row[hidden], [data-way][hidden] { display: none; }
+[data-rule-fields] .row-control, [data-sort-keys] .row-control { gap: 8px; }
+[data-rule-fields] select, [data-sort-keys] select { min-width: 0; }
+/* Forms in columns: lists and number fields as wide as their column. */
+.dialog .form-columns .row-control > :is(select, .icon-select, .stepper) { box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; max-width: none; }
+.dialog .form-columns .stepper { display: flex; }
+.dialog .form-columns .stepper .stepper-value.stepper-value { flex: 1 1 auto; width: 40px; min-width: 0; }
+/* A long name in a form takes a second line instead of being cut off. */
+.dialog .form-rows .row-label { white-space: normal; line-height: 1.2; }
+.dialog .form-rows .row-label > span { overflow: visible; text-overflow: clip; white-space: normal; }
+.insp-buttons.compact .insp-cmd { width: 30px; height: 30px; }
+.transition-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.anim-chip { padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.anim-chip:hover { border-color: var(--accent); color: var(--accent); }
+textarea.notes { width: 100%; height: 100%; min-height: 60px; resize: none; border: 0; outline: none; padding: 8px 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; line-height: 1.5; }
+.menu-shape { flex: none; }
+.eq-source { width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.eq-preview { min-height: 64px; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #000; display: flex; align-items: center; justify-content: center; font-size: 22px; overflow: auto; }
+.data-sheet-box { max-height: 46vh; overflow: auto; margin-bottom: 8px; }
+.data-sheet { border-collapse: collapse; }
+.data-sheet th, .data-sheet td { border: 1px solid var(--border); padding: 0; }
+.data-sheet input { width: 88px; box-sizing: border-box; border: 0; padding: 4px 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; }
+.data-sheet thead input, .data-sheet th input { font-weight: 600; }
+.menu-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border); border-radius: 2px; }
+.bottom-body { flex: 1; min-height: 0; overflow: auto; }
+.panel-empty + .insp-buttons:not(.compact) { padding: 6px 10px 2px; }
