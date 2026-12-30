@@ -7,7 +7,7 @@ import { useWindows, runInWindow } from './ui/winbridge.js';
 /** kind → { title, width, height, load, and how the window behaves } */
 export const WINDOWS = {
   password: { title: () => T('문서 암호', 'Password'), width: 460, height: 240, load: () => import('./windows/small.js').then((m) => m.password) },
-  about: { title: () => T('프로그램 정보', 'About'), width: 900, height: 470, load: () => import('./windows/small.js').then((m) => m.about) },
+  about: { title: () => T('프로그램 정보', 'About'), width: 520, height: 520, load: () => import('./windows/small.js').then((m) => m.about) },
   shortcuts: { title: () => T('바로 가기 키', 'Keyboard shortcuts'), width: 860, height: 640, fixed: true, load: () => import('./windows/small.js').then((m) => m.shortcuts) },
   tutorialAsk: { title: () => T('튜토리얼', 'Tutorial'), width: 620, height: 330, load: () => import('./windows/small.js').then((m) => m.tutorialAsk) },
   settings: { title: () => T('설정', 'Settings'), width: 1040, height: 660, fixed: true, load: () => import('./windows/settings.js').then((m) => m.settings) },

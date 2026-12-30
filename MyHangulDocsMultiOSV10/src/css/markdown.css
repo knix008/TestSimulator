@@ -58,6 +58,7 @@
 .md-frame-bar .line { height: 20px; margin: 0 3px; }
 .md-frame.busy .md-frame-bar { visibility: hidden; }
 .md-drop { position: fixed; z-index: 60; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.md-drop.cell { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: 2px solid var(--accent); outline-offset: -2px; }
 .md-ghost { position: fixed; z-index: 61; max-width: 160px; max-height: 110px; opacity: .75; border: 1px solid var(--accent); border-radius: 4px; pointer-events: none; }
 /* The caret shows where one writes; a frame around the half of the window would only be in the way. */
 #app .md-editor :is(textarea, .md-show):focus-visible { outline: none; }

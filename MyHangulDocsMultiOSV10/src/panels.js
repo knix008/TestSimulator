@@ -233,7 +233,7 @@ export function makePanels(app) {
     const f = app.view.state.format; const c = f.char; const p = f.para; const styles = app.styles();
     const mixed = f.char_mixed ?? []; const fonts = app.fonts(); const id = f.style?.id ?? f.style;
     return [
-      section('styles', T('스타일', 'Style'), `<div class="style-list">${styles.map((s) => `<button type="button" class="style-item ${s.id === id ? 'active' : ''}" data-style="${s.id}" title="${esc(s.label)}">${icon(s.kind === 'char' ? 'letterShape' : 'paraShape', 'icon tiny')}<span style="${s.char ? `font-weight:${s.char.bold ? 700 : 400};font-style:${s.char.italic ? 'italic' : 'normal'}` : ''}">${esc(s.label)}</span></button>`).join('')}</div>${wide(['newStyle', 'editStyle'].filter((x) => app.commands[x]))}`),
+      section('styles', T('스타일', 'Style'), `<div class="insp-wide">${select('style.id', id, styles.map((s) => [s.id, s.label, s.kind === 'char' ? 'letterShape' : 'paraShape']))}</div>${wide(['newStyle', 'editStyle'].filter((x) => app.commands[x]))}`),
       section('letterShape', T('글자', 'Letters'), [
         row('font', T('글꼴', 'Font'), select('char.font', mixed.includes?.('font') ? '' : c.font, [...(mixed.includes?.('font') ? [['', '—']] : fonts.includes(c.font) ? [] : [[c.font, c.font]]), ...fonts.map((x) => [x, x])])),
         row('fontUp', T('크기 (pt)', 'Size (pt)'), num('char.size', c.size, 1, 4096, 1)),
@@ -382,7 +382,6 @@ export function makePanels(app) {
     if ((x = at('[data-found]'))) { show(Number(x.dataset.found)); return; }
     if ((x = at('[data-find-opt]'))) { const f = F(); f[x.dataset.findOpt] = !f[x.dataset.findOpt]; x.classList.toggle('active', f[x.dataset.findOpt]); x.setAttribute('aria-pressed', String(f[x.dataset.findOpt])); results(); return; }
     if ((x = at('[data-find]'))) { ({ next: () => findStep(1), prev: () => findStep(-1), one: replaceOne, all: replaceAll })[x.dataset.find](); return; }
-    if ((x = at('[data-style]'))) { app.run('apply_style', { id: Number(x.dataset.style) }); app.view.focus(); return; }
     if ((x = at('[data-seg]'))) { apply(x.dataset.seg, x.dataset.value); return; }
     if ((x = at('[data-act]'))) {
       const act = x.dataset.act;
@@ -419,6 +418,7 @@ export function makePanels(app) {
     if (value === null && ['size', 'width', 'height', 'count'].includes(p[p.length - 1])) { render(); return; }
     if (kind === 'mdpic') { app.doc.view.ed.dress({ [p[0]]: value }); return; }
     if (kind === 'md') { if (p[0] === 'put') app.doc.view.setPut(value); else { setMarkdownSetting('sync', value); right(); } return; }
+    if (kind === 'style') { app.run('apply_style', { id: Number(value) }, { reveal: false }); app.view.focus(); return; }
     const args = {}; let o = args;
     while (p.length > 1) o = o[p.shift()] = {};
     const last = p[0]; o[last] = value;

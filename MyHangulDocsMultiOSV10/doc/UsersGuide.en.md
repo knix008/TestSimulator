@@ -144,7 +144,29 @@ HWP, HWPX and DOCX files keep the recorded changes. ODT, RTF, HTML, Markdown and
 
 ![Markdown editor](images/en/markdown.png)
 
-Write at the left and see the result at the right. Tables, task lists, footnotes, equations and code are supported, and the toolbar inserts them. The view buttons show the text, both, or the result.
+Write at the left and see the result at the right. Tables, task lists, footnotes, equations and code are supported, and the toolbar inserts them.
+
+**Preview.** **Preview on/off** in the toolbar (Ctrl+Alt+P) shows and hides the preview on the right. **Preview only** hides the text.
+
+**Pictures.** Drag picture files in from your file manager.
+
+- Over the text a picture goes in at that letter, between two paragraphs of the preview it goes between them, and over a table cell it goes into the cell. A blue mark shows the place
+- Click a picture in the preview for its frame. Drag a corner to size it, drag the picture to move it, also into another cell
+- The first time a document with pictures is saved, you choose how they are kept. **Links** puts them as files in the folder images beside the document; **Base64** keeps everything in the one file. **How pictures are saved** changes this later
+
+**Marks.** Choose them from **Markdown marks** in the toolbar, or from the Insert, Format and Table menus.
+
+| You write | You see |
+|---|---|
+| `==text==` `++text++` `~~text~~` | Highlight, underline, strikethrough |
+| `x^2^` `H~2~O` | Superscript, subscript |
+| `:smile:` | Emoji |
+| `[TOC]` | Contents that follow the headings |
+| `> [!NOTE]` `> [!TIP]` `> [!WARNING]` | Boxes |
+| `*[HTML]: meaning` | The meaning of an abbreviation |
+| `: explanation` on the line after a word | Definition list |
+| `$a^2$` `[^1]` `- [ ]` | Equation, footnote, task |
+| `<kbd>` `<details>` `<span style="color:red">` and others | HTML tags |
 
 - **Turn into an editable document** makes a new HWP document
 - **Insert Markdown** puts tables and headings into an HWP document
@@ -243,6 +265,8 @@ F1 opens this guide and Ctrl+F1 lists every shortcut. The most useful ones:
 
 ## 20. Good to know
 
+- Files from HWP 3.0 to the newest format open. For 1.x and 2.x files the program says that it cannot read them
+- For a file of 0 bytes, or one whose content is gone, you are told why instead of seeing an empty page. Look for the original or a backup
 - When a font of the document is missing, a similar one is used and lines may break a little differently. The **Problems** tab names the missing fonts
 - A document whose password is lost cannot be opened
 - In a web browser, printing goes through a PDF to the browser, and other AI programs cannot connect

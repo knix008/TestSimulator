@@ -177,6 +177,7 @@ pub fn read(data: &[u8], password: Option<&str>) -> Result<Document, String> {
                 Geom::Ole { bin, chart, .. } => *chart = bins.get((*bin as usize).wrapping_sub(1)).and_then(|b| chart_of(&b.data)).map(Box::new),
                 _ => {}
             }
+            fill_place(x);
         });
     }
     doc.extra = Arc::new(extra);
@@ -187,10 +188,16 @@ pub fn read(data: &[u8], password: Option<&str>) -> Result<Document, String> {
 
 pub const CHARTS: &str = "/DocOptions/HangulDocsCharts";
 /// The chart in an embedded object.
-fn chart_of(d: &[u8]) -> Option<Chart> {
+/// An embedded chart is as large as the place it has, whatever size the object itself says.
+pub(crate) fn fill_place(x: &mut Shape) {
+    let (w, h) = (x.common.w, x.common.h);
+    if !matches!(x.comp.geom, Geom::Ole { chart: Some(_), bin: 1.., .. }) || w <= 0 || h <= 0 || x.comp.mats.iter().any(|m| m.0 != IDENTITY) { return }
+    (x.comp.w, x.comp.h, x.comp.ow, x.comp.oh) = (w, h, w, h);
+}
+pub(crate) fn chart_of(d: &[u8]) -> Option<Chart> {
     let d = if d.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) { d } else { d.get(4..).filter(|d| d.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]))? };
     let f = super::ole::open(d).ok()?;
-    let x = f.0.iter().find(|e| e.0.ends_with("OOXMLChartContents"))?;
+    let Some(x) = f.0.iter().find(|e| e.0.ends_with("OOXMLChartContents")) else { return super::oldchart::read(&f.0.iter().find(|e| e.0 == "/Contents")?.1) };
     crate::chart::from_xml(String::from_utf8_lossy(&x.1).trim_start_matches('\u{feff}'))
 }
 

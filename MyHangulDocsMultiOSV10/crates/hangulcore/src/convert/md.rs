@@ -1,13 +1,10 @@
 //! Markdown, both ways.
 use super::*;
-use pulldown_cmark::{html::push_html, Options, Parser};
+use pulldown_cmark::html::push_html;
 
-pub fn options() -> Options {
-    Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_MATH | Options::ENABLE_GFM | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS | Options::ENABLE_SUPERSCRIPT | Options::ENABLE_SUBSCRIPT
-}
 pub fn to_html(s: &str) -> String {
     let mut o = String::new();
-    push_html(&mut o, Parser::new_ext(s, options()));
+    push_html(&mut o, mdext::events(s).into_iter().map(|e| e.0));
     o
 }
 pub fn read(s: &str, image: &dyn Fn(&str) -> Option<Vec<u8>>) -> Document {

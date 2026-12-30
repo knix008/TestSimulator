@@ -1,4 +1,5 @@
 //! HWP 5: a compound file with streams of records.
+mod oldchart;
 pub mod ole;
 pub mod read;
 mod write;

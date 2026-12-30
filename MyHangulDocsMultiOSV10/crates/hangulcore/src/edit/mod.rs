@@ -112,7 +112,7 @@ pub struct Editor {
     pub zone: i64,
     pub form_mode: bool,
     pub read_only: bool,
-    copied: Option<(CharShape, ParaShape, u8)>,
+    pub copied: Option<(CharShape, ParaShape, u8)>,
 }
 
 // --- Arguments ------------------------------------------------------------------------------------------------------

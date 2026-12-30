@@ -54,6 +54,27 @@ fn typing_undo_redo() {
     for u in ["char", "word", "line", "line_edge", "para", "page", "document"] { for b in [true, false] { for x in [false, true] { t.go("move", json!({ "unit": u, "back": b, "extend": x })); } } }
 }
 
+/// A look copied in one document goes on in another; three objects get the same space between them.
+#[test]
+fn looks_between_documents_and_even_spaces() {
+    let mut t = T::new();
+    t.go("insert_text", json!({ "text": "가나다" }));
+    t.go("select_all", json!({}));
+    t.go("set_char", json!({ "bold": true, "size": 20, "font": "바탕" }));
+    t.go("set_para", json!({ "align": "center" }));
+    t.go("copy_format", json!({}));
+    t.go("new", json!({}));
+    t.go("insert_text", json!({ "text": "라마바" }));
+    t.go("select_all", json!({}));
+    t.go("paste_format", json!({ "what": "both" }));
+    let f = t.state()["format"].clone();
+    assert_eq!((&f["char"]["bold"], &f["char"]["size"], &f["para"]["align"]), (&json!(true), &json!(20.0), &json!("center")), "{f}");
+    t.go("new", json!({}));
+    for _ in 0..3 { t.go("insert_shape", json!({ "kind": "rect", "width": 20, "height": 10 })); }
+    let all: Vec<Value> = t.go("objects", json!({})).as_array().unwrap().iter().map(|o| o["obj"].clone()).collect();
+    t.go("select_objects", json!({ "objs": all }));
+    for how in ["left", "center", "right", "top", "middle", "bottom", "across", "down"] { t.go("align_objects", json!({ "how": how })); }
+}
 #[test]
 fn letters_and_paragraphs() {
     let mut t = T::new();

@@ -109,6 +109,8 @@ pub struct App {
     next: u32,
     pub cur: u32,
     clip: Option<Clip>,
+    /// The look last copied and the document it is of.
+    look: Option<(u32, Document)>,
     now: (i64, i64),
     author: String,
 }
@@ -131,6 +133,12 @@ impl App {
         self.pdfs.get(&v.i("pdf").map_or(self.cur, |i| i as u32)).map(|p| &p.0).ok_or_else(|| "no PDF file is open".into())
     }
     pub fn call(&mut self, m: &str, v: &Value, data: &[u8]) -> Reply {
+        // A copied look is shared by all documents.
+        let id = v.i("doc").map_or(self.cur, |i| i as u32);
+        if m == "copy_format" { self.look = self.docs.get(&id).and_then(|d| d.ed.look()).map(|l| (id, l)) }
+        if m == "paste_format" {
+            if let (Some((from, look)), Some(d)) = (&self.look, self.docs.get_mut(&id)) { if *from != id { d.ed.take_look(look) } }
+        }
         let plain = |v: Value| Ok((v, vec![]));
         match m {
             "setup" => {

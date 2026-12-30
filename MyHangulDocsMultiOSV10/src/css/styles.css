@@ -387,18 +387,8 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 
 /* about, welcome */
 .about { display: flex; flex-direction: column; gap: 6px; }
-.about-top { display: flex; gap: 18px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.about-top { display: flex; gap: 18px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .about-icon { width: 72px; height: 72px; flex: none; filter: drop-shadow(0 6px 10px var(--shadow)); }
-/* Wide and low: the program and its build side by side, the formats a table below (one row a kind). */
-.about-build { flex: 0 0 40%; min-width: 0; }
-.about-top:has(.about-build) .about-description { font-size: 0.86em; line-height: 1.45; }
-.about-top:has(.about-build) .about-tagline { margin: 0 0 4px; font-size: 0.92em; }
-.about-build .about-section { margin-top: 0; }
-.about-build .about-table { grid-template-columns: 110px minmax(0, 1fr); }
-.about-build .about-table :is(dt, dd) { padding: 2px 0; font-size: 0.9em; }
-.about-libraries { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0; font-size: 0.82em; line-height: 1.4; }
-.about-libraries .icon { width: 14px; height: 14px; flex: none; margin-top: 1px; }
-.about-libraries b { font-weight: 600; margin-right: 4px; }
 .about-icon.small { width: 84px; height: 84px; }
 .about-text { flex: 1; min-width: 0; }
 .about-name { font-size: 1.5em; font-weight: 700; }
@@ -407,7 +397,7 @@ kbd { min-width: 128px; font-family: Consolas, Menlo, monospace; font-size: 0.82
 .about-description { margin: 0; line-height: 1.55; white-space: normal; font-size: 0.92em; }
 .about-section { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 0.82em; color: var(--accent); text-transform: uppercase; }
 .about-section .icon { width: 15px; height: 15px; }
-.about-table { display: grid; grid-template-columns: 170px minmax(0, 1fr); margin: 0; }
+.about-table { display: grid; grid-template-columns: 120px minmax(0, 1fr); margin: 0; }
 .about-table dt, .about-table dd { margin: 0; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .about-table dt { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .about-table dt .icon { width: 15px; height: 15px; }

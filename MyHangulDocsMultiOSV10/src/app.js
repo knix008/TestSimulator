@@ -305,6 +305,7 @@ const app = {
     this.busy(T('저장하는 중…', 'Saving…'));
     try {
       const bytes = doc.kind === 'md' && format === 'md' ? await doc.view.file(target) : await this.bytesFor(doc, format);
+      if (!bytes) return false;
       const r = await native.writeBytes(target, bytes, format);
       if (!r) return false;
       Object.assign(doc, { path: native.desktop ? r.path : null, handle: r.handle ?? null, name: r.name, format, touched: false, fresh: false, sample: undefined });
@@ -473,6 +474,7 @@ const app = {
   fullscreen() { if (native.desktop) native.windowCommand('fullscreen'); else if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); },
   nextTheme() { this.set({ theme: nextThemeId(this.settings.theme) }); },
   themes() { const at = root.querySelector('[data-command="themeMenu"]') ?? root; showThemePicker(at, { theme: () => this.settings.theme, pick: (id) => this.set({ theme: id }), editCustom: () => this.settingsWindow('custom') }); },
+  menuAt(items, key) { showMenu(items, this.anchor?.isConnected ? this.anchor : root.querySelector('#formatbar') ?? root, { key }); },
   menu(name, anchorId) { const el = root.querySelector(`#tabs [data-command="${anchorId}"]`) ?? this.anchor ?? root; showMenu(this.menus.parts[name](), el, { key: name }); },
 
   // ───────────────────────── windows
@@ -598,7 +600,7 @@ function renderBars() {
   const left = {
     start: [['new', 'newMarkdown', 'open']],
     hwp: [files, ['undo', 'redo'], ['cut', 'copy', 'paste', 'copyLook'], ['*table', 'picture', '*shapes', 'textArt', 'chart', 'equation', 'symbol'], ['link', 'footnote', 'memo', 'toc', 'header', 'footer', 'pageNumber'], ['pageBreak', 'pageSetup'], ['find', 'track'], zoomBox()],
-    md: [files, ['undo', 'redo'], ['cut', 'copy', 'paste'], ['find'], ['toHwp', 'exportPdf'], zoomBox()],
+    md: [files, ['undo', 'redo'], ['cut', 'copy', 'paste'], ['find'], ['mdPreview', 'mdOnlyPreview'], ['mdTags', 'mdPictures'], ['toHwp', 'exportPdf'], zoomBox()],
     pdf: [['new', 'open', 'saveAs', 'print'], ['copy', 'find'], ['toHwp', 'toMarkdown'], ['zoomWidth', 'zoomPage', 'onePage', 'twoPages'], zoomBox()],
   }[kind];
   root.querySelector('#toolbar').innerHTML = `<div class="toolbar-inner"><div class="toolbar-left">${groups(left)}</div><span class="grow"></span><div class="toolbar-right tool-group"><button class="tool-button" data-command="aiPanel" title="${esc(tip(app.commands.aiPanel))}" aria-label="${esc(app.commands.aiPanel.label)}">${icon('aiPanel')}</button><span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${esc(app.commands.themeMenu.label)}" aria-label="${esc(app.commands.themeMenu.label)}" aria-haspopup="true">${icon('chevronDown')}</button></span>${['language', 'settings', 'about'].map((id) => toolButton(id)).join('')}</div></div>`;
@@ -853,7 +855,7 @@ function wire() {
     if ((el = at('[data-menu]'))) { if (menuKey() === el.dataset.menu) closeMenu(); else openMenu(el.dataset.menu); return; }
     if ((el = at('[data-tab]'))) { const d = app.docs.find((x) => x.id === Number(el.dataset.tab)); if (d !== app.doc) app.show(d); return; }
     if ((el = at('[data-tab-scroll]'))) { root.querySelector('.tab-strip').scrollBy({ left: Number(el.dataset.tabScroll) * 180, behavior: 'smooth' }); return; }
-    if ((el = at('[data-md]'))) { app.doc.view.deed(el.dataset.md); return; }
+    if ((el = at('[data-md]'))) { app.anchor = el; app.doc.view.deed(el.dataset.md); return; }
     if ((el = at('[data-window]'))) { if (el.dataset.window === 'close') app.exit(); else native.windowCommand(el.dataset.window); }
   });
   root.addEventListener('pointerover', (event) => { const m = event.target.closest('[data-menu]'); if (m && menuKey() && Object.hasOwn(app.menus.bar, menuKey()) && menuKey() !== m.dataset.menu && !menusInWindow()) openMenu(m.dataset.menu); });
@@ -948,7 +950,12 @@ async function main() {
   const leave = async () => app.closeAll();
   leave.hasUnsaved = () => app.docs.some((d) => app.dirty(d));
   native.onCloseRequested(leave);
-  native.onFileDrop((files, at) => app.dropped(files, at), (on) => root.classList.toggle('dropping', on));
+  native.onFileDrop((files, at) => app.dropped(files, at), (on, at, names) => {
+    // Pictures over a Markdown text: a line shows where they will come to lie, instead of the sign over all.
+    const md = app.doc?.kind === 'md' && !app.onStart; const into = md && (names ? names.length > 0 && names.every((n) => native.isPicture(n)) : !on);
+    root.classList.toggle('dropping', on && !into);
+    if (md) { if (on && into && at) app.doc.view.ed.pointing(at.x, at.y); else if (!on) app.doc.view.ed.hint(null); }
+  });
   native.onOpenFiles((paths) => { for (const path of paths) app.openPath(path); });
   native.systemFonts().then((l) => { app.systemFonts = l; if (!app.onStart) app.barState(); });
   native.setBackendLanguage(app.settings.language);
@@ -964,6 +971,11 @@ async function main() {
 }
 /** Files let go over the window: pictures go into the document, the rest is opened. */
 app.dropped = async (files, at) => {
+  if (app.doc?.kind === 'md' && !app.onStart) {
+    const pictures = files.filter((f) => native.isPicture(f.file?.name ?? f.path));
+    if (pictures.length) await app.doc.view.dropPictures(pictures, at).catch((error) => app.failed(error));
+    files = files.filter((f) => !pictures.includes(f));
+  }
   for (const f of files) {
     const name = f.file?.name ?? f.path;
     if (app.view && !app.onStart && native.isPicture(name)) {
@@ -971,7 +983,7 @@ app.dropped = async (files, at) => {
       const p = at && app.view.pointAt(at.x, at.y);
       if (p && !p.off) app.run('click', { page: p.page, x: p.x, y: p.y }, { quiet: true, reveal: false });
       app.run('insert_picture', { data: native.toBase64(await forDocument(name, bytes)), desc: stem(name) });
-    } else if (app.doc?.kind === 'md' && !app.onStart && native.isPicture(name)) await app.doc.view.dropPicture(f); else await app.openFile(f);
+    } else await app.openFile(f);
   }
 };
 globalThis.__app = app;

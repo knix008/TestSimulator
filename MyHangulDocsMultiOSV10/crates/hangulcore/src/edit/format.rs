@@ -569,6 +569,20 @@ impl Editor {
         self.copied = Some((self.doc.info.cs(self.typing_cs()).clone(), self.doc.info.ps(p.ps).clone(), p.style));
         ok()
     }
+    /// The look at the caret as a document of one paragraph, for the other documents.
+    pub fn look(&self) -> Option<Document> {
+        let p = Para::new(self.doc.para(&self.sel.head)?.ps, self.typing_cs());
+        let mut d = self.doc.clone();
+        d.sections = vec![Section { paras: vec![Arc::new(p)], ..Default::default() }];
+        Some(d)
+    }
+    /// Takes over the look another document's `look` gave.
+    pub fn take_look(&mut self, from: &Document) {
+        let Some(p) = from.sections.first().and_then(|s| s.paras.first()) else { return };
+        let mut im = list::Import::new(from);
+        let (cs, ps) = (im.cs(&mut self.doc, p.end_cs), im.ps(&mut self.doc, p.ps));
+        self.copied = Some((self.doc.info.cs(cs).clone(), self.doc.info.ps(ps).clone(), 0));
+    }
     /// `what`: char, para, both.
     pub fn paste_format(&mut self, what: &str) -> Res {
         let Some((c, p, style)) = self.copied.clone() else { return fail("no look has been copied") };

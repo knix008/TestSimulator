@@ -172,6 +172,8 @@ export const WORDS = {
   "markdown.cmd.viewEdit": ["편집만 보기", "Text only"],
   "markdown.cmd.viewShow": ["미리 보기만", "Preview only"],
   "markdown.commentWords": ["미리 보기에 나오지 않는 메모", "not shown in the preview"],
+  "markdown.defineTerm": ["낱말", "Term"],
+  "markdown.defineWords": ["낱말의 뜻", "What it means"],
   "markdown.empty": ["여기에 미리 보기가 나타납니다.", "The preview appears here."],
   "markdown.foldTitle": ["펼쳐 보기", "Show more"],
   "markdown.foldWords": ["접어 둘 내용", "Hidden until opened"],

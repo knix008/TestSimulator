@@ -1,13 +1,28 @@
 //! Markdown documents as HTML for the Markdown editor's preview, for printing and for web pages. The answer holds nothing that could
 //! run: of HTML in the text only plain marks and pictures are kept, links lead to known places.
-use pulldown_cmark::{Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeWithOffset};
+use super::mdext::{anchor, events};
+use pulldown_cmark::{Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Tag, TagEnd};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 /// Marks that may stand in the text, and those of them that hold blocks.
-const MARKS: [&str; 25] = ["br", "hr", "kbd", "sub", "sup", "u", "s", "b", "i", "em", "strong", "mark", "small", "ins", "del", "p", "div", "center", "details", "summary", "span", "figure", "figcaption", "img", "q"];
-const HOLD: [&str; 4] = ["div", "center", "details", "figure"];
+const MARKS: [&str; 62] = ["br", "hr", "wbr", "kbd", "sub", "sup", "u", "s", "b", "i", "em", "strong", "mark", "small", "big", "ins", "del", "strike", "p", "div", "center", "details", "summary", "span", "font", "figure", "figcaption", "img", "q", "cite",
+    "abbr", "code", "var", "samp", "tt", "dfn", "time", "a", "ruby", "rt", "rp", "dl", "dt", "dd", "ul", "ol", "li", "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5"];
+const HOLD: [&str; 11] = ["div", "center", "details", "figure", "table", "dl", "ul", "ol", "blockquote", "pre", "figcaption"];
+/// The looks a mark may ask for: colours, sizes and sides, never an address.
+fn looks(css: &str) -> String {
+    const KNOWN: [&str; 14] = ["color", "background-color", "background", "font-size", "font-weight", "font-style", "font-family", "text-align", "text-decoration", "line-height", "width", "border", "padding", "vertical-align"];
+    let mut o = String::new();
+    for (k, v) in css.split(';').filter_map(|d| d.split_once(':')) {
+        let (k, v) = (k.trim().to_lowercase(), v.trim());
+        let low = v.to_lowercase();
+        if v.is_empty() || !KNOWN.contains(&k.as_str()) || low.contains("url") || low.contains("expression") || !v.chars().all(|c| c.is_alphanumeric() || " #%.,()-_+".contains(c)) { continue }
+        if !o.is_empty() { o.push(';') }
+        let _ = write!(o, "{k}:{v}");
+    }
+    o
+}
 
 pub fn esc(t: &str) -> String {
     let mut o = String::with_capacity(t.len() + 8);
@@ -33,13 +48,6 @@ fn picture(u: &str) -> Option<&str> {
     // C:\… is a file, not a kind of address.
     if low.len() > 2 && low.as_bytes()[1] == b':' && low.as_bytes()[0].is_ascii_alphabetic() { return Some(u); }
     match low.find([':', '/', '#', '?']) { Some(i) if low.as_bytes()[i] == b':' => ["http", "https"].contains(&&low[..i]).then_some(u), _ => Some(u) }
-}
-fn anchor(t: &str) -> String {
-    let mut o = String::new();
-    for c in t.trim().to_lowercase().chars() {
-        if c.is_alphanumeric() || c == '_' || c == '-' { o.push(c) } else if c.is_whitespace() { o.push('-') }
-    }
-    if o.is_empty() { "section".into() } else { o }
 }
 fn width(t: &str) -> Option<String> {
     let t = t.trim();
@@ -146,12 +154,23 @@ impl Page<'_> {
                 if let Some(p) = self.open.iter().rposition(|n| *n == name) { for n in self.open.drain(p..).rev() { let _ = write!(self.out, "</{n}>"); } }
             } else if name == "img" {
                 self.image(get("src"), get("alt"), get("title"), width(get("width")), &get("align").to_lowercase(), (at + i, at + i + e + 1));
-            } else if name == "br" || name == "hr" {
+            } else if ["br", "hr", "wbr"].contains(&name.as_str()) {
                 let _ = write!(self.out, "<{name}>");
             } else {
                 let _ = write!(self.out, "<{name}");
                 let side = get("align").to_lowercase();
-                if ["left", "right", "center"].contains(&side.as_str()) { let _ = write!(self.out, " style=\"text-align:{side}\""); }
+                let mut css = looks(get("style"));
+                let mut add = |s: String| { if !css.is_empty() { css.push(';') } css += &s };
+                if ["left", "right", "center"].contains(&side.as_str()) { add(format!("text-align:{side}")) }
+                if name == "font" {
+                    let ink = looks(&format!("color:{}", get("color")));
+                    if !ink.is_empty() { add(ink) }
+                    if let Some(n) = get("size").parse::<usize>().ok().filter(|n| (1..=7).contains(n)) { add(format!("font-size:{}", ["0.63em", "0.82em", "1em", "1.13em", "1.5em", "2em", "3em"][n - 1])) }
+                }
+                if !css.is_empty() { let _ = write!(self.out, " style=\"{}\"", esc(&css)); }
+                if !get("title").is_empty() { let _ = write!(self.out, " title=\"{}\"", esc(get("title"))); }
+                if name == "a" { if let Some(u) = safe(get("href")).filter(|u| !u.is_empty()) { let _ = write!(self.out, " href=\"{}\"", esc(u)); } }
+                for k in ["colspan", "rowspan", "start"] { if let Ok(n) = get(k).parse::<u16>() { let _ = write!(self.out, " {k}=\"{n}\""); } }
                 if name == "details" && had.iter().any(|a| a.0 == "open") { self.out += " open"; }
                 self.out.push('>');
                 self.open.push(name);
@@ -169,7 +188,6 @@ pub fn render(text: &str, plain: bool, korean: bool) -> Value {
     let mut units = vec![0];
     for (i, _) in text.match_indices('\n') { units.push(units[units.len() - 1] + text[lines[lines.len() - 1]..=i].encode_utf16().count()); lines.push(i + 1); }
     let mut p = Page { text, plain, out: String::with_capacity(text.len() * 2), lines, units, heads: vec![], names: HashMap::new(), notes: vec![], open: vec![], comment: false, pictures: 0 };
-    let how = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES | Options::ENABLE_GFM | Options::ENABLE_MATH | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
     let (mut depth, mut wrapped, mut linked, mut meta) = (0usize, false, 0usize, false);
     let mut code: Option<(String, String)> = None;
     let mut head: Option<(usize, String)> = None;
@@ -177,7 +195,7 @@ pub fn render(text: &str, plain: bool, korean: bool) -> Value {
     let mut sides: Vec<Alignment> = vec![];
     let (mut cell, mut top, mut dead) = (0, false, vec![]);
     let (mut tasks, mut done, mut links, mut tables) = (0, 0, 0, 0);
-    for (e, r) in TextMergeWithOffset::new(Parser::new_ext(text, how).into_offset_iter()) {
+    for (e, r) in events(text) {
         let begins = matches!(e, Event::Start(_));
         let ends = matches!(e, Event::End(_));
         if !ends && depth == 0 && !plain && !wrapped {
@@ -207,6 +225,11 @@ pub fn render(text: &str, plain: bool, korean: bool) -> Value {
                 Tag::Emphasis => p.out += "<em>",
                 Tag::Strong => p.out += "<strong>",
                 Tag::Strikethrough => p.out += "<del>",
+                Tag::Superscript => p.out += "<sup>",
+                Tag::Subscript => p.out += "<sub>",
+                Tag::DefinitionList => p.out += "<dl>",
+                Tag::DefinitionListTitle => p.out += "<dt>",
+                Tag::DefinitionListDefinition => p.out += "<dd>",
                 Tag::Link { dest_url, title, .. } => {
                     links += 1; linked += 1;
                     let to = safe(&dest_url);
@@ -245,6 +268,11 @@ pub fn render(text: &str, plain: bool, korean: bool) -> Value {
                 TagEnd::Emphasis => p.out += "</em>",
                 TagEnd::Strong => p.out += "</strong>",
                 TagEnd::Strikethrough => p.out += "</del>",
+                TagEnd::Superscript => p.out += "</sup>",
+                TagEnd::Subscript => p.out += "</sub>",
+                TagEnd::DefinitionList => p.out += "</dl>\n",
+                TagEnd::DefinitionListTitle => p.out += "</dt>",
+                TagEnd::DefinitionListDefinition => p.out += "</dd>",
                 TagEnd::Link => { linked -= 1; if dead.pop() == Some(false) { p.out += "</a>" } }
                 TagEnd::Image => if let Some((src, title, alt, at)) = image.take() { p.image(&src, &alt, &title, None, "", at) },
                 TagEnd::MetadataBlock(_) => meta = false,
@@ -252,7 +280,7 @@ pub fn render(text: &str, plain: bool, korean: bool) -> Value {
             },
             Event::Text(t) => {
                 if let Some(h) = &mut head { h.1 += &t }
-                if meta {} else if let Some(c) = &mut code { c.1 += &t } else if let Some(i) = &mut image { i.2 += &t } else { p.words(&t, linked > 0) }
+                if meta {} else if let Some(c) = &mut code { c.1 += &t } else if let Some(i) = &mut image { i.2 += &t } else { let within = linked > 0 || p.open.iter().any(|n| n == "a"); p.words(&t, within) }
             }
             Event::Code(t) => { if let Some(h) = &mut head { h.1 += &t } if let Some(i) = &mut image { i.2 += &t } else { let _ = write!(p.out, "<code>{}</code>", esc(&t)); } }
             Event::Html(t) | Event::InlineHtml(t) => if image.is_none() { p.html(&t, r.start) },

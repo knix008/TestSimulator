@@ -37,6 +37,8 @@ export class HwpView extends Pages {
   /** Whether something changed since the last saving. */
   changedSince() { return Boolean(this.state?.changed); }
   saved() { this.call('saved'); this.refresh(false); }
+  /** The page of the caret when it is in sight, else the page in the window. */
+  home() { const s = this.spotted; const e = this.el; return s && s.y + s.h > e.scrollTop && s.y < e.scrollTop + e.clientHeight ? s.page : this.current ?? 0; }
   hasSelection() { const s = this.state; return Boolean(s && (s.range || s.cells || s.objs.length)); }
 
   /** A command of the user; the page, the caret and the panels follow. Returns its value, or null when it could not be done. */
@@ -44,6 +46,8 @@ export class HwpView extends Pages {
     let r;
     try { r = this.call(method, args, data); } catch (error) { if (!quiet) this.hooks.failed(error, method); this.refresh(false); return null; }
     this.refresh(reveal);
+    // After a break the new page stands at the top: what moved there is seen at once.
+    if (method === 'break' && reveal && this.spotted) { const a = this.at[this.spotted.page]; if (a && this.spotted.y - a.y < this.el.clientHeight * 0.8 && a.y > this.el.scrollTop) { this.el.scrollTop = a.y - 12; this.update(); this.overlay(); } }
     return r ?? true;
   }
   /** Draws again what a command changed. */

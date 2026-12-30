@@ -24,7 +24,7 @@ export async function about({ version }, host, { width }) {
   const built = build.date ? new Date(build.date) : null;
   const rows = [
     ['tag', T('버전', 'Version'), `v${version}`], ['calendar', T('만든 때', 'Built'), built ? built.toLocaleString(getLanguage() === 'ko' ? 'ko-KR' : 'en-US') : '—'], ['hyperlink', T('소스', 'Source'), build.commit || '—'],
-    ['server', T('운영체제', 'System'), info ? `${info.os} · ${info.arch}` : `${T('브라우저', 'Browser')} · ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/)?.[0] ?? ''}`], ['user', T('만든이', 'Author'), 'SHKWON (knix008@naver.com)'],
+    ['server', T('운영체제', 'System'), info ? `${info.os} · ${info.arch}` : `${T('브라우저', 'Browser')} · ${navigator.userAgent.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/)?.[0] ?? ''}`], ['star', T('바탕', 'Built with'), 'Rust (hangulcore) · WebAssembly · Tauri 2'], ['user', T('만든이', 'Author'), 'SHKWON (knix008@naver.com)'],
   ];
   const names = (list) => list.map((f) => f.toUpperCase()).join(', ');
   await openDialog({
@@ -33,9 +33,9 @@ export async function about({ version }, host, { width }) {
         <div class="about-name">MyHangulDocs <span class="about-version">v${esc(version)}</span></div>
         <p class="about-tagline">${T('한글 문서를 만들고, 고치고, 바꾸는 편집기', 'Writes, edits and converts Hangul documents')}</p>
         <p class="about-description">${T('한글 문서(HWP·HWPX)를 직접 읽고 쓰는 엔진을 Rust로 새로 만들었습니다. Markdown과 PDF를 함께 다루고, AI에게 일을 맡길 수 있습니다.', 'Its engine reads and writes HWP and HWPX itself and was written anew in Rust. It edits Markdown, works with PDF, and an AI can do the work for you.')}</p>
-        <p class="about-libraries muted">${icon('star')}<span><b>${T('바탕', 'Built with')}</b> Rust (hangulcore) · WebAssembly · Tauri 2</span></p></div>
-      <div class="about-build"><div class="about-section">${icon('gear')}<span>${T('이 프로그램', 'This program')}</span></div>
-      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${esc(label)}</span></dt><dd title="${esc(value)}">${esc(value)}</dd>`).join('')}</dl></div></div>
+        </div></div>
+      <div class="about-section">${icon('gear')}<span>${T('이 프로그램', 'This program')}</span></div>
+      <dl class="about-table">${rows.map(([glyph, label, value]) => `<dt>${icon(glyph)}<span>${esc(label)}</span></dt><dd title="${esc(value)}">${esc(value)}</dd>`).join('')}</dl>
       <div class="about-section">${icon('exportFile')}<span>${T('파일 형식', 'File formats')}</span></div>
       <dl class="about-table about-files"><dt>${icon('folderOpen')}<span>${T('열기', 'Opens')}</span></dt><dd>${esc(names(native.OPEN_EXTENSIONS))}</dd><dt>${icon('save')}<span>${T('저장', 'Saves')}</span></dt><dd>${esc(names(Object.keys(FORMATS)))}, PNG</dd></dl></div>`,
     buttons: [{ id: 'ok', label: T('확인', 'OK'), icon: 'check', primary: true }],

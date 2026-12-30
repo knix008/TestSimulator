@@ -17,7 +17,7 @@
 .page-sel rect.now { fill: rgba(255, 128, 0, 0.55); }
 .page-sel rect.picked { fill: rgba(46, 117, 226, 0.26); }
 .page-sel polyline.drawn { fill: none; stroke: #2e75e2; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.page-caret { position: absolute; background: #111; pointer-events: none; animation: caret-blink 1.06s steps(1) infinite; }
+.page-caret { position: absolute; width: 2px; margin-left: -1px; background: #111; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.85); pointer-events: none; animation: caret-blink 1.06s steps(1) infinite; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 .page-guide { position: absolute; background: #e0457b; pointer-events: none; }
 .page-guide.box { background: rgba(46, 117, 226, 0.12); border: 1px dashed #2e75e2; }
@@ -59,11 +59,8 @@
 .status-views { display: inline-flex; align-items: center; gap: 2px; }
 
 /* ───────── panels */
-.style-list { display: flex; flex-direction: column; gap: 2px; }
-.style-item { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 9px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; }
-.style-item:hover { background: var(--hover); }
-.style-item.active, .style-item.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.style-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-wide { margin-bottom: 2px; }
+.insp-wide > .icon-select, .insp-wide > select { width: 100%; }
 .obj-name { display: flex; align-items: center; gap: 7px; font-weight: 600; }
 .bottom-go { display: contents; }
 .bottom-item.current { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }

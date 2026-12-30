@@ -153,20 +153,28 @@ export class Pages {
     const mode = typeof value === 'string' ? value : null;
     const r = this.el.getBoundingClientRect();
     const spot = about ?? { x: r.left + r.width / 2, y: r.top + r.height / 3 };
-    const p = this.pointAt(spot.x, spot.y);
+    const p = mode ? { page: this.home() } : this.pointAt(spot.x, spot.y);
     this.mode = mode;
     if (!mode) this.zoom = Math.min(5, Math.max(0.1, value));
     this.arrange();
-    if (p) {
+    if (p && !mode) {
       const [x, y] = this.spot(p.page, p.x, p.y);
       this.el.scrollLeft = x - (spot.x - r.left);
       this.el.scrollTop = y - (spot.y - r.top);
     }
+    if (mode) this.stay(p?.page ?? 0);
     this.update();
     this.onZoom?.();
   }
+  /** The page one works on; views that have a caret name its page. */
+  home() { return this.current ?? 0; }
+  /** After the pages were laid out another way, the page one works on is in the window again. */
+  stay(page) {
+    const a = this.at[page]; const e = this.el;
+    if (a && (a.y < e.scrollTop || a.y + Math.min(a.h, e.clientHeight / 2) > e.scrollTop + e.clientHeight)) e.scrollTop = a.y - EDGE / 2;
+  }
   stepZoom(dir) { this.setZoom(dir > 0 ? ZOOMS.find((z) => z > this.zoom + 0.005) ?? 5 : ZOOMS.findLast((z) => z < this.zoom - 0.005) ?? 0.25); }
-  setAcross(n) { this.across = n; this.arrange(); this.update(); this.onZoom?.(); }
+  setAcross(n) { const page = this.home(); this.across = n; this.arrange(); this.stay(page); this.update(); this.onZoom?.(); }
   showPage(i) { const a = this.at[i]; if (a) { this.el.scrollTop = a.y - EDGE / 2; this.update(); } }
   /** Scrolls so that the box (stack pixels) can be seen. */
   reveal(x, y, w, h, margin = 40) {

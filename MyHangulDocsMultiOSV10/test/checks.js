@@ -111,6 +111,52 @@ check('PDF › a file is shown, searched and turned into a document', async () =
   await app.toDocument(); await until(() => app.doc.kind === 'hwp', 'the document'); yes(app.view.call('stats').chars > 50, 'no words came');
 });
 
+const markdown = async (words) => { app.newMarkdown(words); await until(() => app.doc.view?.ed?.page?.children.length, 'the preview'); app.doc.view.deed('mode:both'); await sleep(120); return app.doc.view.ed; };
+const picture = () => { const c = document.createElement('canvas'); c.width = 200; c.height = 100; c.getContext('2d').fillRect(5, 5, 150, 60); return { name: '그림.png', type: 'image/png', bytes: Uint8Array.from(atob(c.toDataURL().split(',')[1]), (x) => x.charCodeAt(0)) }; };
+const middle = (el) => { const r = box(el); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+const pull = async (el, from, to) => { const go = (target, type, p) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, clientX: p.x, clientY: p.y })); go(el, 'pointerdown', from); await sleep(60); for (const p of [{ x: from.x + 10, y: from.y + 10 }, to]) go(el, 'pointermove', p); go(el, 'pointerup', to); await sleep(250); };
+check('Markdown › the button of the toolbar shows and hides the preview', async () => {
+  const ed = await markdown('# 가'); const b = () => $('#toolbar [data-command="mdPreview"]'); yes(box(ed.show).width > 50, 'there is no preview');
+  b().click(); await sleep(80); is(box(ed.show).width, 0, 'the width of the preview, off'); is(b().getAttribute('aria-pressed'), 'false', 'the button'); b().click(); await sleep(80); yes(box(ed.show).width > 50, 'the preview does not come back');
+});
+check('Markdown › a picture is let go between paragraphs, sized, moved and put into a cell', async () => {
+  const ed = await markdown('첫 문단\n\n둘째 문단\n\n| 가 | 나 |\n|---|---|\n| 1 | 2 |\n\n끝\n'); const img = () => $('img', ed.page);
+  const p = box(ed.page.children[1]); await ed.bringAt([picture()], { x: p.x + 40, y: p.y + 1 }); await until(() => img()?.naturalWidth, 'the picture'); yes(/첫 문단\n\n!\[그림\].*\n\n둘째/.test(ed.box.value), ed.box.value);
+  const grip = $('.md-frame [data-grip="se"]'); const g = middle(grip); const wide = box(img()).width; await pull(grip, g, { x: g.x - 80, y: g.y - 40 }); yes(Math.abs(wide - 80 - box(img()).width) < 3, `the width went from ${wide} to ${box(img()).width}`);
+  await pull(img(), middle(img()), middle(all('td', ed.page)[1])); yes(/\| 2 <img[^|]*\|/.test(ed.box.value) && $('td img', ed.page), ed.box.value);
+  const last = box(ed.page.lastElementChild); await pull(img(), middle(img()), { x: last.x + 30, y: last.bottom + 2 }); yes(/끝\n\n<img/.test(ed.box.value), ed.box.value);
+  await ed.bringAt([picture()], middle(all('td', ed.page)[0])); yes(/\| 1 !\[/.test(ed.box.value), ed.box.value);
+});
+check('Markdown › pictures are kept as Base64 when that is chosen', async () => {
+  const ed = await markdown('가\n'); await ed.bring([picture()]); app.doc.view.setPut('text');
+  const kept = new TextDecoder().decode(await app.doc.view.file({ name: 'x.md' })); yes(/!\[그림\]\(data:image\/png;base64,/.test(kept), kept.slice(0, 200)); yes(!ed.box.value.includes('base64'), 'the text itself is full of letters');
+});
+check('Markdown › every mark can be written and is shown', async () => {
+  const ed = await markdown('낱말'); const wrong = [];
+  for (const [id, want] of Object.entries({ bold: 'strong', italic: 'em', strike: 'del, s', code: 'code', sup: 'sup', sub: 'sub', under: 'u, ins', mark: 'mark', kbd: 'kbd', small: 'small', h1: 'h1', h6: 'h6', ul: 'ul li', ol: 'ol li', task: 'input', quote: 'blockquote', fence: 'pre', define: 'dl dt', rule: 'hr', details: 'details' })) {
+    ed.box.value = '낱말'; ed.swap('낱말'); ed.box.setSelectionRange(0, 2); await app.doc.view.deed(id); await ed.preview(); if (!$(want, ed.page)) wrong.push(`${id}: ${ed.box.value}`);
+  }
+  is(wrong, [], 'what is not shown');
+});
+check('editing › the caret is seen, and breaks and views keep the text in sight', async () => {
+  await fresh('첫째\n둘째\n셋째'); const caret = () => app.view.caret; yes(!caret().hidden && box(caret()).width >= 1 && box(caret()).height > 8, `the caret is ${box(caret()).width} × ${box(caret()).height}`);
+  const written = () => all('.doc:not([hidden]) canvas').some((c) => { const r = box(c); if (r.bottom < 120 || r.top > innerHeight) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i] < 120 && d[i + 3] > 200) return true; return false; });
+  for (const id of ['twoPages', 'zoomPage', 'onePage', 'zoomWidth', 'zoom100']) { app.act(id); await sleep(200); yes(written(), `nothing is written on the screen after ${id}`); yes(!caret().hidden, `no caret after ${id}`); }
+  app.act('pageBreak'); await sleep(200); is(app.view.call('state').pages, 2, 'the pages'); app.act('undo'); await sleep(150); yes(written(), 'the text is gone after undo');
+});
+check('editing › the panel at the right has the styles in a drop-down, like the format bar', async () => {
+  await fresh('제목'); app.panel('right', 'format'); await sleep(80); const s = $('#right-panel select[data-f="style.id"], .side-panel select[data-f="style.id"]'); yes(s && s.options.length > 5, 'there is no list of styles');
+  is([...s.options].map((o) => o.text), [...$('#fb-style').options].map((o) => o.text), 'the styles'); const to = [...s.options].find((o) => o.text === '개요 1'); s.value = to.value; s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(80);
+  is(String(app.view.state.format.style?.id ?? app.view.state.format.style), to.value, 'the style of the text'); is($('#fb-style').value, to.value, 'the style in the format bar');
+});
+check('editing › a picture goes into the cell the caret is in', async () => {
+  await fresh(); app.run('insert_table', { rows: 2, cols: 2, data: [['가', '나'], ['다', '라']] }); yes(app.view.call('state').table, 'the caret is not in the table');
+  const p = picture(); app.run('insert_picture', { data: native.toBase64(p.bytes), desc: '그림' }); const o = app.view.call('objects').find((x) => x.kind === 'picture'); yes(o?.obj.length > 3, `the picture is at ${JSON.stringify(o?.obj)}`);
+});
+check('conversion › an empty or old file says what is wrong', async () => {
+  for (const [bytes, why] of [[new Uint8Array(0), 'empty'], [new Uint8Array(4096), 'zeros'], [new TextEncoder().encode('HWP Document File V2.00 \x1a\x01\x02\x03\x04\x05'), 'older than 3.0']]) { let said = ''; try { call('open', { name: 'a.hwp' }, bytes); } catch (e) { said = String(e.message ?? e); } yes(said.includes(why), `“${why}” is not in “${said}”`); }
+});
+
 // ───────────── the frame
 check('frame › toolbar, menu and bars line up', async () => { await example(4); aligned('#toolbar, #menubar, #statusbar, #tabs, #formatbar', { bars: ['#statusbar'] }); });
 check('frame › the toolbar is never cut', async () => {

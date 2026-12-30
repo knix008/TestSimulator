@@ -13,6 +13,7 @@ pub mod html;
 pub mod latex;
 pub mod md;
 pub mod mathml;
+pub mod mdext;
 pub mod mdview;
 pub mod odt;
 pub mod rtf;
@@ -236,12 +237,39 @@ pub fn heading_of(info: &DocInfo, p: &Para) -> Option<usize> {
     (ps.head() == 1).then(|| (ps.level() as usize + 1).min(6))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_file_without_a_document_says_so() {
+        let why = |name: &str, data: &[u8]| open(name, data, "").err().unwrap_or_default();
+        assert_eq!(why("a.hwp", b""), "the file is empty (0 bytes)");
+        assert_eq!(why("a.hwp", &[0; 4096]), "the file holds only zeros");
+        assert_eq!(why("a.hwp", b"\x01\x02\x03 junk"), "not an HWP document");
+        assert_eq!(why("a.hwp", b"HWP Document File V2.00 \x1a\x01\x02\x03\x04\x05"), "this HWP file is older than 3.0");
+        assert!(open("a.txt", b"", "").is_ok() && open("a.md", b"", "").is_ok());
+    }
+    #[test]
+    fn markdown_marks_are_shown_and_kept() {
+        let v = mdview::render("[TOC]\n\n# 하나\n\n==형광== ++밑줄++ ~~줄~~ :smile: H~2~O x^2^ `==a==` HTML 앞 HTML\n\n*[HTML]: 뜻\n\n낱말\n: 설명\n", false, true);
+        let html = v["html"].as_str().unwrap();
+        for s in ["<mark>형광</mark>", "<sub>2</sub>", "<sup>2</sup>", "<abbr title=\"뜻\">HTML</abbr>", "<dt>", "<dd>", "==a==", "href=\"#", "😄"] { assert!(html.contains(s), "{s} is missing in {html}") }
+    }
+}
+
 /// Reads any known format; the kind comes from the name, or from the bytes when the name says nothing.
 pub fn open(name: &str, data: &[u8], password: &str) -> Result<Document, String> {
     let pw = Some(password).filter(|p| !p.is_empty());
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    // A file with nothing in it is no document: it must not look like a blank page.
+    let written = matches!(ext.as_str(), "hwp" | "hwt" | "hwpx" | "hwtx" | "hml" | "docx" | "docm" | "dotx" | "odt" | "ott" | "rtf" | "epub" | "pdf");
+    if written && data.iter().all(|b| *b == 0) { return Err(if data.is_empty() { "the file is empty (0 bytes)" } else { "the file holds only zeros" }.into()) }
     if data.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) { return crate::hwp::read(data, pw) }
-    if data.starts_with(b"HWP Document File") { return crate::hwp3::read(data, pw) }
+    if let Some(v) = data.strip_prefix(b"HWP Document File") {
+        // "V3.00" is known; 1.x and 2.x were written another way.
+        if matches!(v.get(..3), Some([b' ', b'V', b'0'..=b'2'])) { return Err("this HWP file is older than 3.0".into()) }
+        return crate::hwp3::read(data, pw);
+    }
     if data.starts_with(b"PK") {
         return match ext.as_str() {
             "docx" | "docm" | "dotx" => docx::read(data),
@@ -256,6 +284,8 @@ pub fn open(name: &str, data: &[u8], password: &str) -> Result<Document, String>
     if data.starts_with(b"%PDF") { return Ok(crate::pdfin::Pdf::open(data.to_vec(), password)?.document()) }
     if data.starts_with(b"{\\rtf") { return rtf::read(data) }
     let s = text::decode(data);
+    // Letters no text has: a file of another kind, or one that is broken.
+    if written && s.chars().take(400).any(|c| c < ' ' && !matches!(c, '\n' | '\r' | '\t' | '\u{c}')) { return Err(if ext.starts_with('h') { "not an HWP document" } else { "the file is damaged" }.into()) }
     match ext.as_str() {
         "md" | "markdown" | "mdown" | "mkd" => Ok(md::read(&s, &|_| None)),
         "html" | "htm" | "xhtml" | "mht" => Ok(html::read(&s, &|_| None)),

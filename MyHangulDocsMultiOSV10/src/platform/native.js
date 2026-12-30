@@ -251,22 +251,24 @@ export async function onCloseRequested(handler) {
 export async function onFileDrop(handler, hover) {
   if (desktop) {
     const { webview } = await api();
+    let held = [];
     await webview.getCurrentWebview().onDragDropEvent((event) => {
       const type = event.payload.type;
-      if (type === 'enter' || type === 'over') hover(true);
+      // Physical pixels → CSS pixels, so the page can tell where in the editor the files are.
+      const p = event.payload.position;
+      const at = p ? { x: p.x / devicePixelRatio, y: p.y / devicePixelRatio } : null;
+      if (type === 'enter') held = event.payload.paths ?? [];
+      if (type === 'enter' || type === 'over') hover(true, at, held);
       else if (type === 'leave') hover(false);
       else if (type === 'drop') {
         hover(false);
-        // Physical pixels → CSS pixels, so the page can tell where in the editor the files fell.
-        const p = event.payload.position;
-        const at = p ? { x: p.x / devicePixelRatio, y: p.y / devicePixelRatio } : null;
         handler((event.payload.paths ?? []).map((path) => ({ path })), at);
       }
     });
     return;
   }
   const has = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
-  globalThis.addEventListener('dragover', (event) => { if (has(event)) { event.preventDefault(); hover(true); } });
+  globalThis.addEventListener('dragover', (event) => { if (has(event)) { event.preventDefault(); hover(true, { x: event.clientX, y: event.clientY }, [...event.dataTransfer.items].filter((i) => i.kind === 'file').map((i) => (i.type.startsWith('image/') ? 'x.png' : 'x'))); } });
   globalThis.addEventListener('dragleave', (event) => { if (!event.relatedTarget) hover(false); });
   globalThis.addEventListener('drop', (event) => {
     if (!has(event)) return;

@@ -46,9 +46,11 @@ export class MarkdownEditor {
     this.crlf = /\r\n/.test(text);
     const got = this.pictures.take(text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n'));
     /** How the pictures are saved: 'link' (files beside the text) or 'text' (Base64 within it). */
-    this.put = got.count ? 'text' : got.named ? 'link' : markdownSettings().pictures;
+    // A file that names pictures beside it goes on doing so.
+    const linked = Boolean(data.path) && /!\[[^\]]*\]\(\s*<?(?!https?:|data:)[^)]|<img\s(?![^>]*src\s*=\s*["']?(?:https?:|data:))/i.test(got.text) && !got.count;
+    this.put = got.count ? 'text' : got.named || linked ? 'link' : markdownSettings().pictures;
     /** Whether the user was asked where the pictures go (a file that was opened has its way already). */
-    this.asked = Boolean(data.path || got.count || got.named);
+    this.asked = Boolean(got.count || got.named || linked);
     this.zoom = 1;
     this.heads = []; this.count = null; this.states = []; this.nexts = []; this.lines = [];
     this.steps = []; this.at = 0;
@@ -255,7 +257,9 @@ export class MarkdownEditor {
   wrap(kind) {
     const words = this.selected; const [a, b] = this.sel;
     if (kind === 'fence') { if (words) this.put_(a, b, `\`\`\`\n${words.replace(/\n$/, '')}\n\`\`\``, a + 3); else this.block('```\n\n```', [4, 4]); }
-    if (kind === 'hint') { const w = words || t('markdown.hintWords'); if (words) this.put_(a, b, `> [!NOTE]\n> ${w.replace(/\n/g, '\n> ')}`); else this.block(`> [!NOTE]\n> ${w}`, [12, 12 + w.length]); }
+    const box = { hint: 'NOTE', tip: 'TIP', important: 'IMPORTANT', warning: 'WARNING', caution: 'CAUTION' }[kind];
+    if (box) { const w = words || t('markdown.hintWords'); const n = box.length + 8; if (words) this.put_(a, b, `> [!${box}]\n> ${w.replace(/\n/g, '\n> ')}`); else this.block(`> [!${box}]\n> ${w}`, [n, n + w.length]); }
+    if (kind === 'define') { const w = words || t('markdown.defineTerm'); this.block(`${w}\n: ${t('markdown.defineWords')}`, [w.length + 3, w.length + 3 + t('markdown.defineWords').length]); }
     if (kind === 'details') { const title = t('markdown.foldTitle'); this.block(`<details>\n<summary>${title}</summary>\n\n${words || t('markdown.foldWords')}\n\n</details>`, [19, 19 + title.length]); }
     if (kind === 'comment') this.around('<!-- ', ' -->', t('markdown.commentWords'));
   }
@@ -625,8 +629,11 @@ export class MarkdownEditor {
     }
     if (!names.length) return true;
     this.free();
-    const words = names.map(([src, alt]) => pics.words({ src, alt })).join('\n\n');
-    if (where?.before !== undefined) this.swap(this.insert(this.box.value, this.startOf(where.before), words).text);
+    // In a table a picture stands in its cell.
+    const cell = where?.cell ?? (where?.before === undefined ? table.find(this.box.value, where?.at ?? this.box.selectionStart) : null);
+    const words = names.map(([src, alt]) => pics.words({ src, alt: alt.replace(/\|/g, ' ') })).join(cell ? ' ' : '\n\n');
+    if (cell) { const r = cell.rows[cell.row]; r[cell.col] = `${r[cell.col]} ${words}`.trim(); this.cells(cell); }
+    else if (where?.before !== undefined) this.swap(this.insert(this.box.value, this.startOf(where.before), words).text);
     else {
       if (where) this.box.setSelectionRange(where.at, where.at);
       const text = this.box.value; const [a, b] = this.sel;
@@ -647,9 +654,26 @@ export class MarkdownEditor {
   }
   /** Files let go over the window at { x, y }: into the text or between two paragraphs of the preview. */
   bringAt(files, at) {
-    const over = at && document.elementFromPoint(at.x, at.y);
+    const over = at && this.below(at.x, at.y);
     this.hint(null);
+    const td = over && this.cellAt(over);
+    if (td) { const cell = this.tableOf(td); if (cell) return this.bring(files, { cell }); }
     return this.bring(files, over && this.show.contains(over) ? { before: this.gap(at.y).line } : over && this.edit.contains(over) ? { at: this.under(at.x, at.y) } : null);
+  }
+  /** The cell of a table of the text (not of one written in HTML) an element of the preview lies in. */
+  cellAt(el) { const td = el.closest?.('td, th'); return td && this.page.contains(td) && td.parentElement.dataset.row !== undefined ? td : null; }
+  /** What lies at a place of the window; the frame of a picture and its buttons do not count. */
+  below(x, y) { return document.elementsFromPoint(x, y).find((el) => !el.closest('.md-frame, .md-drop, .md-ghost')) ?? null; }
+  /** Shows where something let go at this place of the window will come to lie. */
+  pointing(x, y) {
+    const over = this.below(x, y);
+    const td = over && this.cellAt(over);
+    if (td) { const r = td.getBoundingClientRect(); this.hint({ x: r.left, y: r.top, w: r.width, h: r.height }, true); return; }
+    if (over && this.show.contains(over)) { const r = this.page.getBoundingClientRect(); this.hint({ x: r.left, y: this.gap(y).y, w: r.width, h: 3 }); } else if (over && this.edit.contains(over)) {
+      const at = this.under(x, y);
+      const r = this.range(at, at).getBoundingClientRect(); const l = this.back.children[this.lineAt(at)].getBoundingClientRect();
+      this.hint({ x: r.height ? r.left : l.left, y: r.height ? r.top : l.top, w: 2, h: r.height || 20 });
+    } else this.hint(null);
   }
   /** A block put in front of the line that begins at `at`. */
   insert(text, at, words) {
@@ -672,7 +696,8 @@ export class MarkdownEditor {
     }
     const button = (act, glyph, label, on = false, words = '') => `<button type="button" class="icon-button ${on ? 'active' : ''} ${words ? 'words' : ''}" data-md="${act}" aria-pressed="${on}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${words || icon(glyph)}</button>`;
     const line = '<i class="line" aria-hidden="true"></i>';
-    this.framed.querySelector('.md-frame-bar').innerHTML = `${SIDES.map((v) => button(`side:${v}`, SIDE_ICONS[v], t(`markdown.side.${v || 'inline'}`), v === side)).join('')}${line}${[25, 50, 75, 100].map((n) => button(`width:${n}%`, '', t('markdown.wide', { n }), p.width === `${n}%`, `${n}%`)).join('')}${button('whole', 'resetSize', t('markdown.cmd.picWhole'), !p.width)}${line}${button('up', 'moveUp', t('markdown.cmd.picUp'))}${button('down', 'moveDown', t('markdown.cmd.picDown'))}${button('drop', 'trash', t('markdown.cmd.picDrop'))}`;
+    const sides = this.cellAt(img) ? SIDES.filter((v) => v !== 'center') : SIDES;
+    this.framed.querySelector('.md-frame-bar').innerHTML = `${sides.map((v) => button(`side:${v}`, SIDE_ICONS[v], t(`markdown.side.${v || 'inline'}`), v === side)).join('')}${line}${[25, 50, 75, 100].map((n) => button(`width:${n}%`, '', t('markdown.wide', { n }), p.width === `${n}%`, `${n}%`)).join('')}${button('whole', 'resetSize', t('markdown.cmd.picWhole'), !p.width)}${line}${button('up', 'moveUp', t('markdown.cmd.picUp'))}${button('down', 'moveDown', t('markdown.cmd.picDown'))}${button('drop', 'trash', t('markdown.cmd.picDrop'))}`;
     this.show.append(this.framed);
     // The keys mean the picture now, not the text.
     if (document.activeElement === this.box) this.show.focus({ preventScroll: true });
@@ -707,6 +732,8 @@ export class MarkdownEditor {
     const { p, x, from, end } = this.picked;
     const text = this.box.value;
     const q = { ...p, ...change };
+    // (A paragraph in the middle would break the row of a table.)
+    if (q.side === 'center' && this.cellAt(this.picked.img)) q.side = '';
     const words = pics.words(q);
     let want;
     if (x.alone) {
@@ -740,6 +767,30 @@ export class MarkdownEditor {
     this.swap(text);
     await this.preview();
     const img = [...this.page.querySelectorAll('img[data-at]')].find((i) => { const s = Number(i.dataset.at.split(',')[0]); return s >= here && s <= here + words.length; });
+    if (img) { this.hold(img); img.scrollIntoView({ block: 'nearest' }); }
+  }
+  /** Takes the picture out of its place and puts it into a cell of a table. */
+  async moveInto(td) {
+    if (td.contains(this.picked.img)) return;
+    const { p, x, from, end } = this.picked;
+    const [CUT, PUT] = ['\ue001', '\ue000'];
+    const text = this.box.value;
+    const [a, b] = x.alone ? [x.from, x.to] : [from, end];
+    const cut = text.slice(0, a) + CUT + text.slice(b);
+    // (The table is found by its line: no line comes or goes until both changes are made.)
+    const line = Number(td.parentElement.dataset.row);
+    const found = table.find(cut, cut.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0));
+    if (!found) return;
+    const row = found.rows[found.row]; const col = Math.min(row.length - 1, td.cellIndex);
+    row[col] = `${row[col]} ${PUT}`.trim();
+    const put = pics.words({ ...p, side: p.side === 'center' ? '' : p.side });
+    const now = cut.slice(0, found.from) + table.write(found).text.replace(/\n$/, '') + cut.slice(found.to);
+    const clean = (x.alone ? now.replace(/^\n*\ue001\n*/, '').replace(/\n*\ue001\n*$/, '\n').replace(/\n*\ue001\n*/, '\n\n') : now.replace(/ ?\ue001/, ''));
+    const at = clean.indexOf(PUT);
+    this.free();
+    this.swap(clean.replace(PUT, () => put));
+    await this.preview();
+    const img = [...this.page.querySelectorAll('img[data-at]')].find((i) => { const s = Number(i.dataset.at.split(',')[0]); return s >= at && s <= at + put.length; });
     if (img) { this.hold(img); img.scrollIntoView({ block: 'nearest' }); }
   }
   /** Before the block above, or after the one below. */
@@ -815,10 +866,11 @@ export class MarkdownEditor {
     return best;
   }
   /** A line where something will come to lie; null takes it away. */
-  hint(at) {
+  hint(at, cell = false) {
     this.sign ??= Object.assign(document.createElement('div'), { className: 'md-drop' });
     if (!at) { this.sign.remove(); return; }
     document.body.append(this.sign);
+    this.sign.classList.toggle('cell', cell);
     Object.assign(this.sign.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px` });
   }
   /** The place of the text under the pointer. */
@@ -838,9 +890,10 @@ export class MarkdownEditor {
   // ───────────────────────── a cell of the preview is written in place
 
   /** The table behind a cell of the preview, that cell being in use. */
-  tableOf(td) {
+  tableOf(td, text = this.box.value) {
     const row = Number(td.parentElement.dataset.row);
-    const found = table.find(this.box.value, this.startOf(row) + (this.lines[row] ?? '').length);
+    if (Number.isNaN(row)) return null;
+    const found = table.find(text, this.startOf(row) + (this.lines[row] ?? '').length);
     if (found) found.col = Math.min(found.sides.length - 1, td.cellIndex);
     return found;
   }
@@ -949,11 +1002,7 @@ export class MarkdownEditor {
     // Files held over the window: a line shows where they will come to lie.
     this.el.addEventListener('dragover', (event) => {
       if (!event.dataTransfer?.types.includes('Files')) return;
-      if (event.target.closest('.md-show')) { const r = page.getBoundingClientRect(); this.hint({ x: r.left, y: this.gap(event.clientY).y, w: r.width, h: 3 }); } else if (event.target.closest('.md-edit')) {
-        const at = this.under(event.clientX, event.clientY);
-        const r = this.range(at, at).getBoundingClientRect(); const l = this.back.children[this.lineAt(at)].getBoundingClientRect();
-        this.hint({ x: r.height ? r.left : l.left, y: r.height ? r.top : l.top, w: 2, h: r.height || 20 });
-      }
+      this.pointing(event.clientX, event.clientY);
     });
     for (const k of ['dragleave', 'drop']) this.el.addEventListener(k, () => this.hint(null));
     page.addEventListener('change', (event) => {
@@ -1016,14 +1065,17 @@ export class MarkdownEditor {
       const r = show.getBoundingClientRect();
       if (m.clientY < r.top + 30) show.scrollTop -= 14; else if (m.clientY > r.bottom - 30) show.scrollTop += 14;
       const inside = m.clientX > r.left && m.clientX < r.right && m.clientY > r.top - 20 && m.clientY < r.bottom + 20;
-      to = inside ? this.gap(m.clientY) : null;
+      const over = inside && this.below(m.clientX, m.clientY);
+      const td = over && this.cellAt(over);
+      if (td && !td.contains(this.picked?.img ?? null)) { to = { td }; const c = td.getBoundingClientRect(); this.hint({ x: c.left, y: c.top, w: c.width, h: c.height }, true); return; }
+      to = inside && !td ? this.gap(m.clientY) : null;
       const p = page.getBoundingClientRect();
       this.hint(to && { x: p.left, y: clamp(to.y, r.top, r.bottom - 3), w: p.width, h: 3 });
     };
     const end = (m) => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
       ghost?.remove(); this.hint(null);
-      if (ghost && to && m.type === 'pointerup' && this.picked) this.move(to.line);
+      if (ghost && to && m.type === 'pointerup' && this.picked) (to.td ? this.moveInto(to.td) : this.move(to.line))?.catch?.((error) => this.ctx.showError(error));
     };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   }

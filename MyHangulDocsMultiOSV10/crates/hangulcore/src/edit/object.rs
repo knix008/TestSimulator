@@ -697,6 +697,7 @@ impl Editor {
         self.select_objects(vec![n])
     }
     pub fn align_objects(&mut self, how: &str) -> Res {
+        let how = match how { "across" => "distribute_h", "down" => "distribute_v", h => h };
         let list = self.sel.objs.clone();
         if list.len() < 2 { return fail("select two objects or more") }
         let mut b: Vec<(Obj, [f64; 4])> = vec![];

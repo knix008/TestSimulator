@@ -186,6 +186,15 @@ pub fn read(data: &[u8], password: Option<&str>) -> Result<Document, String> {
     }
     doc.extra = Arc::new(extra);
     doc.lines = std::sync::Arc::new(ctx.lines);
+    // The charts of older versions lie within embedded objects.
+    let bins = doc.bins.clone();
+    if bins.iter().any(|b| b.ext.eq_ignore_ascii_case("ole")) { for s in &mut doc.sections {
+        crate::model::walk_mut(&mut s.paras, &mut |p| for c in &mut p.ctrls {
+            let Ctrl::Shape(x) = c else { continue };
+            if let Geom::Ole { bin, chart: chart @ None, .. } = &mut x.comp.geom { *chart = bins.get((*bin as usize).wrapping_sub(1)).and_then(|b| crate::hwp::read::chart_of(&b.data)).map(Box::new) }
+            crate::hwp::read::fill_place(x);
+        });
+    } }
     Ok(doc)
 }
 
