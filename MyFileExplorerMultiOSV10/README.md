@@ -1,12 +1,14 @@
 # MyFileExplorer
 
-A file explorer in the form of a desktop widget, for Windows, macOS and Linux. The program is
-written in Rust (Tauri 2); its windows are plain HTML, CSS and JavaScript without a framework.
+A file explorer in the form of a desktop widget, for Windows, macOS and Linux. It is written in
+Rust from end to end: no web pages, no browser engine, no other language to install. It draws its
+own windows without the graphics card, so it stays small.
 
 ![The explorer window](doc/images/main.en.png)
 
-- Tabs, several windows, list and icon view, favorites, drives with their free space
-- Search over a folder or all fixed disks from an index in memory, kept up to date with the disk
+- Tabs, several windows, favorites, drives with their free space
+- Eight ways to show files, from extra large icons to details, with a slider for the size of icons
+- Search over a folder or all fixed disks from an index that is kept up to date with the disk
 - Copy, move, rename, trash, undo and redo; drag and drop inside the program and with others
 - Tray icon, start with the system, 40 themes, Korean and English
 - Opens again where you left it: windows, tabs and the folder used last
@@ -17,18 +19,18 @@ Manuals: [Tutorial](doc/Tutorial.en.md) · [User's guide](doc/UsersGuide.en.md) 
 
 ## Commands
 
-Needs Node.js 22+, Rust, and the [system packages Tauri asks for](https://tauri.app/start/prerequisites/).
+Needs [Rust](https://rustup.rs). The Windows installer also needs NSIS 3 (`makensis`).
 
 | Command | What it does |
 | --- | --- |
-| `npm install` | Fetches the build tool. Needed once. |
-| `npm start` | Runs the program from source. |
-| `npm test` | All tests. `test:rust`, `test:pages` and `test:desktop` run one group. |
-| `npm run build:win` | Windows installer, copied to the project root. Also `build:linux`, `build:mac`; each on its own system. |
-| `npm run clean` | Removes everything a build made: installers in the root, bundles, programs, staged pages, generated schemas and test reports. The compiler's cache stays, so the next build is quick. |
-| `npm run clean:all` | Also removes the compiler's cache (all of `src-tauri/target`) and `node_modules`. |
-| `npm run icons` | Renders the icon again (Python with Pillow and NumPy). |
-| `npm run docs` | Takes the pictures in `doc/images` again. |
+| `cargo run` | Runs the program from source. |
+| `cargo xtask test` | All tests. Add `unit`, `project` or `desktop` for one group. |
+| `cargo xtask build win` | Windows installer, copied to the project folder. Also `linux` and `mac`; each on its own system. |
+| `cargo xtask clean` | Removes what builds made: installers and programs. The compiler's cache stays, so the next build is quick. |
+| `cargo xtask clean --all` | Also removes the compiler's cache (all of `target`). |
+| `cargo xtask memory` | Says how much memory the finished program takes with every local disk indexed. Takes minutes. |
+| `cargo xtask icons` | Renders the icon again. |
+| `cargo xtask docs` | Takes the pictures in `doc/images` again. |
 
 Settings are in `%APPDATA%\MyFileExplorer` (Windows), `~/Library/Application Support/MyFileExplorer`
 (macOS) or `~/.config/MyFileExplorer` (Linux). The search index is in the system's cache folder.

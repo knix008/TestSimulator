@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "The explorer windows, the menu window and the dialogs. Everything but events goes through the commands in src/commands.rs.",
-  "windows": ["win-*", "popup-*", "menu"],
-  "permissions": ["core:event:default"]
-}

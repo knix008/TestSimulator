@@ -46,14 +46,23 @@ minutes, but you can search meanwhile. Progress is shown at the bottom of the wi
 
 ![The menu for a file](images/menu.en.png)
 
-## 6. Make it yours
+## 6. Change the view
+
+1. Press the **Large icons** button of the toolbar. Photos show what is in them.
+2. Drag the slider at the lower right, or press `−` and `+` beside it, to change the size of the icons. The size is
+   shown at its right in percent.
+3. The last button, **View**, offers the other ways: list, tiles, content and more.
+
+![Large icons](images/icons.en.png)
+
+## 7. Make it yours
 
 Press `Ctrl+,` for settings. Themes under **Look** are shown at once. Under **General** you can turn on
 **Start with the system**.
 
 ![Look settings](images/settings-look.en.png)
 
-## 7. Close and exit
+## 8. Close and exit
 
 The program stays in the tray when you close its last window. Click the tray icon to bring it back, or choose
 **Exit** in the tray menu to end it. Next time, it opens on the folder you used last.
