@@ -85,13 +85,9 @@
 .format-fields { gap: 4px !important; }
 .format-fields .icon-select { height: 28px; }
 .icon-select.fb-style { width: 130px; }
-.icon-select.fb-font { width: 148px; }
-.fb-size .stepper-value { width: 66px !important; text-align: center; }
+
 /* Line spacing: its icon, the value (↑ / ↓ a tenth of a line), and the menu (the usual spacings, wider / narrower, the style's). */
-.fb-line .stepper-value { width: 46px !important; text-align: center; }
-.fb-line .stepper-icon { display: inline-flex; align-items: center; padding: 0 1px 0 6px; color: var(--muted); }
-.fb-line .stepper-icon .icon { width: 15px; height: 15px; }
-.fb-line .split-arrow { height: auto; border-left: 1px solid var(--border); border-radius: 0; }
+
 .color-split { display: inline-flex; align-items: stretch; }
 .color-split .tool-button[data-command] .icon { border-bottom: 3px solid var(--swatch, currentColor); }
 .split-button .split-arrow { width: 14px !important; min-width: 14px; padding: 0 !important; }
@@ -111,27 +107,8 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 /* ───────────────────────── ruler */
 #ruler { flex: none; position: relative; height: 22px; color: var(--muted); background: var(--toolbar); border-bottom: 1px solid var(--border); overflow: hidden; user-select: none; --ruler-paper: var(--surface); --ruler-margin: color-mix(in srgb, var(--muted) 22%, var(--toolbar)); }
 #app.no-ruler #ruler { display: none; }
-.ruler-canvas { position: absolute; inset: 0; pointer-events: none; }
-.ruler-marks { position: absolute; inset: 0; }
-.ruler-margin-edge { position: absolute; top: 3px; bottom: 3px; width: 7px; margin-left: -3px; cursor: col-resize; }
-.ruler-margin-edge:hover, .ruler-margin-edge.dragging { background: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 2px; }
-.ruler-indent { position: absolute; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; cursor: ew-resize; filter: drop-shadow(0 0 0.5px var(--text)); }
-.ruler-indent::after { content: ''; position: absolute; inset: -6px -3px; }
-.ruler-indent.first { top: 1px; border-top: 7px solid var(--accent); }
-.ruler-indent.left, .ruler-indent.right { bottom: 1px; border-bottom: 7px solid var(--accent); }
-.ruler-indent:hover, .ruler-indent.dragging { filter: drop-shadow(0 0 2px var(--accent)); }
+
 /* Tab stops (the DOCX layout's glyphs: └ left, ┴ center, ┘ right, ┴· decimal) and the kind a click adds. */
-.ruler-tab { position: absolute; width: 8px; height: 7px; color: var(--text); border: 0 solid currentColor; }
-.ruler-tab { bottom: 2px; cursor: ew-resize; }
-.ruler-tab::before { content: ''; position: absolute; }
-.ruler-tab.left { margin-left: -1px; border-left-width: 2px; border-bottom-width: 2px; }
-.ruler-tab.right { margin-left: -7px; border-right-width: 2px; border-bottom-width: 2px; }
-.ruler-tab.center, .ruler-tab.decimal { margin-left: -4px; border-bottom-width: 2px; }
-.ruler-tab.center::before, .ruler-tab.decimal::before { left: 3px; top: 0; width: 2px; height: 100%; background: currentColor; }
-.ruler-tab.decimal::after { content: ''; position: absolute; left: 6px; top: 1px; width: 2px; height: 2px; background: currentColor; }
-.ruler-tab:hover, .ruler-tab.dragging { color: var(--accent); }
-.ruler-tab.removing { opacity: 0.35; }
-.ruler-tip { position: absolute; top: 1px; transform: translateX(8px); padding: 0 6px; border-radius: 5px; background: var(--text); color: var(--bg); font-size: 11px; line-height: 20px; white-space: nowrap; pointer-events: none; z-index: 2; }
 
 /* ───────────────────────── the pages */
 .doc-scroll { flex: 1; position: relative; overflow: auto; min-width: 0; min-height: 0; padding: 24px 16px 48px; background: color-mix(in srgb, var(--bg) 80%, var(--muted) 20%); scrollbar-width: auto; outline: none; }
@@ -144,137 +121,63 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .sheets { position: absolute; inset: 0; }
 .sheet { position: absolute; left: 0; right: 0; background: var(--page-color, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 6px 18px rgba(0, 0, 0, 0.12); overflow: hidden; }
 .flow { position: absolute; z-index: 1; }
-.page-stack .doc-body > [data-sub-hidden], .page-stack .doc-notes > [data-sub-hidden] { display: none !important; }
-.page-stack .doc-body > p[data-sub-gap]:has(> br:only-child) { margin: 0; font-size: 1px; line-height: 6px; min-height: 6px; }
-.master-panel { display: flex; flex-direction: column; gap: 4px; }
+
 /* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
    document tab strip's .tab. */
 .doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; block-size: 0.85em; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }
 .doc-zoom span.tab[data-leader="dot"] { background-image: radial-gradient(circle, currentColor 0.7px, transparent 1px); background-size: 4px 4px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.3em); }
 .doc-zoom span.tab[data-leader="hyphen"] { background-image: linear-gradient(90deg, currentColor 55%, transparent 0); background-size: 6px 1px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.5em); }
 .doc-zoom span.tab[data-leader="underscore"] { background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 calc(100% - 0.2em); }
-.doc-body, .doc-notes { outline: none; font-family: var(--doc-font); font-size: var(--doc-size, 11pt); --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; caret-color: #000; overflow-wrap: break-word; tab-size: 4; }
+
 /* Line heights are the DOCX layout's: line spacing × the font's single line (--line, format.js WORD_LINES):
    the paragraph's text fonts' (--text-line, format.js fitTextLines), else its style's or the document's
    (--font-line). Line spacing is --lines (the DOCX layout's multiple), worked out by each block, so text in it
    keeps the block's line rather than the document's. */
 @property --text-line { syntax: '*'; inherits: false; }
-.doc-body, .doc-notes, .doc-body *, .doc-notes * { --line: var(--text-line, var(--font-line, 1.15)); }
-:is(.doc-body, .doc-notes, .sheet-part) :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption) { line-height: var(--em, calc(var(--lines, 1.15) * var(--line, 1.15))); }
-:is(.doc-body, .doc-notes, .sheet-part) [style*="--text-font"] { font-family: var(--text-font), var(--doc-fallback, sans-serif); }
+
 /* A run in a font of its own sets its own lines (--run-line, its font's): a line is as tall as its tallest font, as the DOCX layout sets each line. */
-:is(.doc-body, .doc-notes, .sheet-part) [style*="--run-line"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }
+
 /* Lines measured by the letters (--em: so many times their size, or their size and so much more; the core's linefit.rs): letters of each
    size set their own, and a paragraph whose text all has sizes of its own (--text-size, format.js) is no taller than the smallest of them. */
 @property --text-size { syntax: '*'; inherits: false; }
-:is(.doc-body, .doc-notes, .sheet-part) span[style*="font-size"]:not([style*="--run-line"]) { line-height: var(--em, inherit); }
+
 /* Runs the paragraph's own line is tall enough for (editor/runlines.js). */
-:is(.doc-body, .doc-notes, .sheet-part) [data-even][data-even] { line-height: 0; }
-:is(.doc-body, .doc-notes, .sheet-part) [style*="--text-size"] { font-size: var(--text-size) !important; }
+
 /* Spaces that may get narrower (--sp: by how much, editor/linespaces.js), and paragraphs that stay on one line. */
-:is(.doc-body, .doc-notes) [data-tight] { word-spacing: calc(var(--sp, 0) * -0.28em); }
-:is(.doc-body, .doc-notes) :is([data-px~="oneline"], [data-cx*='"squeeze":true'] > :is(p, h1, h2, h3, h4, h5, h6)) { white-space: nowrap; }
-.doc-notes { --lines: 1; }
-.doc-body { min-height: 1.4em; }
+
 /* The colour of selected text. Where it is inherited (.selection-inherits, editor/docview.js) it is set once:
    set for every element, it is worked out for every letter box of a long document, over and over. */
-:is(.doc-body, .doc-notes, .sheet-part)::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-html:not(.selection-inherits) :is(.doc-body, .doc-notes, .sheet-part) ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 /* the paragraph styles: the same as the core's export CSS (crates/docscore/src/export/html.rs) */
-.doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body h5, .doc-body h6 { --lines: 1.15; margin: 1.1em 0 0.45em; font-weight: 600; }
+
 /* (The browser's own "bolder" makes the thin letters of a title only a little darker: not bold to the eye, nor to the tool bar.) */
-:is(.doc-body, .doc-notes, .sheet-part) :is(b, strong) { font-weight: 700; }
-.doc-body h1 { font-size: 20pt; color: #1f3864; } .doc-body h2 { font-size: 16pt; color: #2f5496; } .doc-body h3 { font-size: 13pt; color: #1f3864; }
-.doc-body h4 { font-size: 12pt; font-style: italic; } .doc-body h5 { font-size: 11pt; color: #2f5496; } .doc-body h6 { font-size: 11pt; color: #595959; }
-.doc-body p, .doc-notes p { margin: 0 0 8pt; }
-.doc-body .title { font-size: 28pt; font-weight: 300; margin-bottom: 4pt; letter-spacing: -0.5pt; --lines: 1; }
-.doc-body .quote { font-style: italic; color: #404040; margin: 10pt 36pt; text-align: center; }
-.doc-body .code { font-family: Consolas, 'D2Coding', Menlo, monospace; font-size: 10pt; background: #f4f4f4; margin: 0; padding: 0 6pt; white-space: pre-wrap; }
-.doc-body .caption { font-size: 9pt; color: #44546a; font-style: italic; }
-.doc-body code { font-family: Consolas, 'D2Coding', Menlo, monospace; background: #f2f2f2; padding: 0 2px; }
-.doc-body pre { font-family: Consolas, 'D2Coding', Menlo, monospace; font-size: 10pt; --font-line: 1.17; --lines: 1; background: #f4f4f4; padding: 4pt 6pt; white-space: pre-wrap; margin: 0 0 8pt; }
-.doc-body blockquote { margin: 0 0 8pt 18pt; padding-left: 10pt; border-left: 3px solid #c8ccd2; color: #404040; }
-.doc-body ul, .doc-body ol { margin: 0 0 8pt; padding-left: 24pt; }
-.doc-body li > p { margin: 0; }
-.doc-body li { margin: 0 0 2pt; }
-.doc-body a { color: #0563c1; text-decoration: underline; }
-.doc-body a[id]:not([href]) { color: inherit; text-decoration: none; }
-.doc-body img { max-width: 100%; vertical-align: bottom; }
-.doc-body hr:not(.page-break) { border: 0; border-top: 1px solid #a6a6a6; margin: 8pt 0; }
-.doc-body sup, .doc-body sub { font-size: 0.7em; line-height: 0; }
-.doc-body [style*="small-caps"] { font-variant: small-caps; }
 
 /* tables */
-.doc-body table { border-collapse: collapse; margin: 6pt 0 10pt; max-width: 100%; }
-.doc-notes table { border-collapse: collapse; max-width: 100%; }
+
 /* The empty paragraph that holds a table the text goes over and under has no line of its own there, unless the file put it under the table. */
 /* (:where, so that the margin that brings it to the next page wins.) */
-:where(:is(.doc-body, .doc-notes, .sheet-part) table[data-tx*='"anchored":true'][data-tx*='"relV":"para"']:not([data-tx*='"lineBelow":true'], [data-wrap="square"], [data-wrap="behind"], [data-wrap="front"]) + p:not(:last-child):has(> br:only-child)) { margin: 0 !important; padding: 0 !important; border: 0 !important; height: 0 !important; min-height: 0 !important; line-height: 0 !important; overflow: hidden !important; }
+
 /* A table with every border has the class "grid", like the spreadsheet viewer's grid: it stays a table. */
-.doc-body table.grid, .doc-notes table.grid { display: table; position: static; flex-direction: initial; min-width: 0; min-height: 0; background: transparent; font: inherit; }
-.doc-body td, .doc-body th { padding: 3pt 6pt; vertical-align: top; min-width: 18pt; --lines: 1; }
-.doc-body table.grid td, .doc-body table.grid th { border: 1px solid #8c8c8c; }
-.doc-body table.horizontal td, .doc-body table.horizontal th { border-bottom: 1px solid #8c8c8c; }
-.doc-body table[data-borders="none"] td, .doc-body table[data-borders="none"] th { border: 0; }
-.doc-body table[data-borders="grid"] td, .doc-body table[data-borders="grid"] th { border: 1px solid #8c8c8c; }
-.doc-body table[data-borders="outer"] { border: 1px solid #8c8c8c; }
-.doc-body table[data-borders="horizontal"] td, .doc-body table[data-borders="horizontal"] th { border-bottom: 1px solid #8c8c8c; }
-.doc-body table[data-borders="thick"] td, .doc-body table[data-borders="thick"] th { border: 1px solid #8c8c8c; }
-.doc-body table[data-borders="thick"] { border: 2px solid #404040; }
-.doc-body th { font-weight: 600; text-align: left; }
-.doc-body caption { font-size: 9pt; color: #44546a; font-style: italic; text-align: left; padding-block: 3pt; }
+
 /* Headings that look like the other rows, and where a caption stands (docscore tablefx.rs frame). */
-:is(.doc-body, .doc-notes, .sheet-part) table[data-heads="plain"] th { font-weight: inherit; text-align: inherit; }
-:is(.doc-body, .doc-notes, .sheet-part) caption:has(> p, > div) { font-size: inherit; color: inherit; font-style: normal; text-align: inherit; padding: 0; }
-:is(.doc-body, .doc-notes, .sheet-part) table[style*="--cg"] > caption { padding: 0 0 var(--cg); }
-:is(.doc-body, .doc-notes, .sheet-part) table[style*="--cg"][style*="caption-side"] > caption { padding: var(--cg) 0 0; }
+
 /* Lines of finer kinds than CSS has, drawn over the cell (tablefx.js kindsLook). */
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds] { position: relative; }
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds]::after { content: ""; position: absolute; inset: var(--ko); background: var(--ki) 0 0 / 100% 100% no-repeat; pointer-events: none; }
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="top"] { border-top-color: transparent !important; }
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="right"] { border-right-color: transparent !important; }
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="bottom"] { border-bottom-color: transparent !important; }
-:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="left"] { border-left-color: transparent !important; }
-:is(.doc-body, .doc-notes, .sheet-part) table[data-caption] { position: relative; }
-:is(.doc-body, .doc-notes, .sheet-part) table[data-caption] > caption { position: absolute; box-sizing: border-box; width: var(--cw); top: 0; right: calc(100% + var(--cg, 0pt)); padding: 0; }
-:is(.doc-body, .doc-notes, .sheet-part) table[data-caption^="right"] > caption { right: auto; left: calc(100% + var(--cg, 0pt)); }
-:is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" middle"] > caption { top: 50%; transform: translateY(-50%); }
-:is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" bottom"] > caption { top: auto; bottom: 0; }
-.doc-body table[style*="--cm"] > * > tr > :is(td, th) { padding: var(--cm); }
-.doc-body td > p:last-child, .doc-body th > p:last-child { margin-bottom: 0; }
-.doc-body table:has(.cell-selected) ::selection { background: transparent; }
 
 /* the table of contents, fields, equations, shapes, notes */
-.doc-body .toc { margin: 0 0 12pt; padding: 6pt 0; border-top: 1px solid #d0d4da; border-bottom: 1px solid #d0d4da; cursor: default; user-select: none; }
-.doc-body .toc p { margin: 0 0 3pt; display: flex; gap: 6pt; }
-.doc-body .toc p > a { color: inherit; text-decoration: none; flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-body .toc p > a:hover { color: #0563c1; text-decoration: underline; cursor: pointer; }
-.doc-body [data-field^="fld:TC "] { display: none; }
+
 html:not(.selection-inherits) ::highlight(read-aloud) { background: color-mix(in srgb, var(--accent, #2f6fde) 28%, transparent); }
 /* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as the DOCX layout). */
 .doc-zoom .field[data-field^="xe:"] { display: none; }
 /* Where a bookmark begins and ends: nothing to see, but a place links go to. */
 .doc-zoom .field[data-field^="bm:"], .doc-zoom .field[data-field^="bme:"] { display: inline; font-size: 0; padding: 0; margin: 0; border: 0; background: none; }
-.doc-body .toc:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+
 .field { background: rgba(128, 128, 128, 0.14); border-radius: 2px; padding: 0 1px; cursor: default; }
-.doc-body .math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif; font-style: normal; padding: 0 2px; background: rgba(47, 84, 150, 0.07); border-radius: 3px; cursor: pointer; }
-.doc-body .math math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', math, serif; font-size: 1.05em; }
-.doc-body p[data-drop-cap]::first-letter { float: left; margin: 0.06em 0.1em 0 0; font-size: 3.45em; line-height: 0.82; font-weight: 600; color: inherit; }
-.doc-body p[data-drop-cap="2"]::first-letter { font-size: 2.3em; }
-.doc-body p[data-drop-cap="4"]::first-letter { font-size: 4.6em; }
-.doc-body p[data-drop-cap="5"]::first-letter { font-size: 5.75em; }
-.hyphenate .doc-body, .hyphenate .doc-notes { hyphens: auto; -webkit-hyphens: auto; }
-.doc-body .shape { display: inline-block; vertical-align: bottom; box-sizing: border-box; border-style: solid; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; text-align: center; cursor: pointer; }
-.doc-body .shape[data-shape="textbox"] { text-align: left; cursor: text; }
-.doc-body .shape { line-height: 1.2; }
+
 /* A shape's text sits in its middle, as other office suites put it (a text box's starts at the top).
    Stars, hearts … draw their outline as a picture behind the text (editor/shapes.js). */
-.doc-body .shape:not([data-shape="textbox"]):not([data-shape="line"]):not(.drawn) { display: inline-flex !important; align-items: center; justify-content: center; }
-.doc-body .shape[data-shape="line"]:not(.drawn) { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
+
 /* A shape drawn as an SVG of its own (editor/drawnlook.js): its text in a box beside the drawing, a group's objects in it. */
-.doc-body .shape.drawn, .doc-notes .shape.drawn { display: inline-block !important; height: auto; border-width: 0 !important; padding: 0; overflow: visible; background: none; text-align: left; cursor: pointer; text-indent: 0; line-height: var(--font-line, 1.2); font-size: inherit; }
-.doc-body .shape.drawn, .doc-notes .shape.drawn { position: relative; }
+
 [data-away]:not(.object-selected) { visibility: hidden !important; }
 .shape.drawn > .bx { cursor: text; outline: none; }
 /* What is written in a box looks like the document's text, not like the paragraph the box hangs on. */
@@ -284,20 +187,13 @@ html:not(.selection-inherits) ::highlight(read-aloud) { background: color-mix(in
 /* A caption beside its object: the object at the other side of their frame. */
 .shape.drawn > .bx.beside > :not(.caption, .bt) { position: absolute; top: 0; left: var(--at, 0); margin: 0; }
 /* Distributed: every letter apart, the last line too; shared out (나눔): only the words. */
-:is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last: justify"], :is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last:justify"] { text-justify: inter-character; }
+
 /* A space that does not break: some headline fonts draw a box for it, so it comes from a plain font (format.js standIns). */
 @font-face { font-family: 'OmniBlank'; src: local('Malgun Gothic'), local('MalgunGothic'), local('Apple SD Gothic Neo'), local('Noto Sans KR'), local('Arial'); unicode-range: U+00A0; }
 .doc-notes-wrap { margin-top: max(18pt, var(--notes-above, 0pt)); }
-.doc-notes { font-size: 9pt; }
-.doc-notes .note { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 4pt; margin: 0 0 var(--notes-between, 3pt); }
-.doc-notes .note > * { grid-column: 2; }
-.doc-notes .note > table { grid-column: 1 / -1; }
-.doc-notes .note::before { content: attr(data-label); grid-area: 1 / 1; min-width: 12pt; }
-.doc-notes .note > :first-child { margin: 0; }
 
 /* review: comments and tracked changes */
-.doc-body span[data-comment], .doc-notes span[data-comment] { background: #fff2b3; border-bottom: 2px solid #f2c200; cursor: pointer; }
-.doc-body span[data-comment][data-comment-done] { background: #f2f2f2; border-bottom-color: #c8c8c8; }
+
 ins[data-author] { color: #2e7d32; text-decoration: underline; }
 del[data-author] { color: #c62828; text-decoration: line-through; }
 
@@ -455,7 +351,7 @@ html:not(.selection-inherits) ::highlight(mylatex-find-current) { background-col
 .bottom-item.undone .bottom-text { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .bottom-item.done { color: var(--muted); }
 .bottom-num { flex: none; min-width: 26px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 0.85em; }
-.bottom-who { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .bottom-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bottom-tag { flex: none; margin-left: auto; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 0.8em; font-weight: 600; }
 .bottom-item.problem .icon { color: var(--warning, #c98a00); }
@@ -492,31 +388,29 @@ html:not(.selection-inherits) ::highlight(mylatex-find-current) { background-col
 .insert-group:hover { background: var(--hover, color-mix(in srgb, var(--accent) 10%, transparent)); }
 .insert-group span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insert-group small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.insert-shapes, .insert-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 2px 4px 0; }
-.insert-shape, .insert-tool { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; min-height: 36px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84em; text-align: left; cursor: pointer; }
-.insert-shape:hover, .insert-tool:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+ .insert-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 2px 4px 0; }
+ .insert-tool { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; min-height: 36px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84em; text-align: left; cursor: pointer; }
+ .insert-tool:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .insert-tool:disabled { opacity: 0.45; cursor: default; }
-.insert-shape span, .insert-tool span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; overflow-wrap: break-word; }
-.insert-shape { grid-template-columns: 26px minmax(0, 1fr); }
+ .insert-tool span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; overflow-wrap: break-word; }
+
 .insert-tool .icon { width: 18px; height: 18px; justify-self: center; }
 /* Tools are icons only (the name is the tooltip), in a palette of squares like the shapes. */
-.insert-tools, .insert-shapes { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
-.insert-shape { grid-template-columns: 1fr; place-items: center; aspect-ratio: 1; min-height: 0; padding: 3px; }
+.insert-tools { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; }
+
 .insert-tool { grid-template-columns: 1fr; place-items: center; aspect-ratio: 1; min-height: 0; padding: 4px; }
 .insert-tool .icon { width: 20px; height: 20px; }
 .insert-section { flex: none; }
 @keyframes drop-caret-blink { 50% { opacity: 0.25; } }
 
 /* Pictures placed behind or in front of the text sit by an offset from their paragraph (editor/placement.js). */
-.doc-body, .doc-notes { isolation: isolate; }
-.doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+
 /* Cells measured from letter to letter (celltrim.js) count no space under their last paragraph either. */
 .page-stack table[data-tx*='"tight":true'] > tbody > tr > td > :is(p, h1, h2, h3, h4, h5, h6):last-child { margin-bottom: 0 !important; }
 /* Paragraphs of the same borders one under the other make one box (editor/joinborders.js). */
-:is(.doc-body, .doc-notes) [data-join~="up"] { border-top: 0 !important; padding-top: 0 !important; }
-:is(.doc-body, .doc-notes) [data-join~="down"] { border-bottom: 0 !important; padding-bottom: 0 !important; }
+
 /* A paragraph with nothing but such pictures still has its line. */
-.page-stack :is(.doc-body, .doc-notes) :is(p, h1, h2, h3, h4, h5, h6):not(:has(br)):has([data-wrap="behind"], [data-wrap="front"], [data-wrap="square"], .field:is([data-field^="hide:"], [data-field^="newnum:"], [data-field^="part:"]))::after { content: '\200b'; }
+
 /* Lines lower than their letters, in cells: the letters begin where the line does and hang out below it (styles.js: those of styles). */
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:"]:not(#_, [style*="--em:0."]) { top: auto; }
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."] { position: relative; top: calc((1 - var(--em)) * 0.5em); }
@@ -525,7 +419,7 @@ html:not(.selection-inherits) ::highlight(mylatex-find-current) { background-col
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."]:not([style*="--em:0.01;"]):has(+ table[data-tx*='"asChar":true']):not(:has(> br:only-child)) { --em: 1 !important; }
 /* Over a picture, a shape or an equation the pointer is a move arrow (it can be dragged); in a text
    box an I-beam, but a move arrow on its border. */
-.doc-body :is(img, .shape:not([data-shape="textbox"]), .math), .doc-notes img { cursor: move; }
+
 .table-grid { display: grid; grid-template-columns: repeat(var(--cols, 10), 16px); grid-auto-rows: 16px; gap: 3px; padding: 2px; cursor: pointer; touch-action: none; user-select: none; }
 
 /* ── Every grid of the left panels (tools, connectors, shapes, symbols, emoji, icons) is the same:

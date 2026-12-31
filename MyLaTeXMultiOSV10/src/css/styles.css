@@ -191,7 +191,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .card.wide { grid-column: 1 / -1; } /* the full row, however many columns fit (span 2 forced a second column into narrow windows) */
 .card h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 0.95em; }
 .card h3 .icon, .card > .icon { width: 16px; height: 16px; color: var(--accent); }
-.donut { display: block; margin: 0 auto; }
+
 .hbar { position: absolute; left: 0; top: 0; height: 100%; background: var(--accent); border-radius: 4px; }
 .hbar.over { background: var(--danger); }
 .hbar.second { top: 60%; height: 40%; background: color-mix(in srgb, var(--text) 45%, transparent); }

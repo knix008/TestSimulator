@@ -1,0 +1,128 @@
+% 국내 공학 학술지에서 많이 쓰는 모양입니다: 국문·영문 제목과 초록, 두 단, 로마 숫자 절, 두 언어 그림 제목, 저자 소개.
+% 특정 학회의 공식 양식이 아닙니다. 여백과 글자 크기는 투고할 학회의 규정에 맞추세요.
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[hangul]{kotex}
+\usepackage[top=25mm,bottom=22mm,left=18mm,right=18mm,columnsep=7mm,headsep=6mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+% 절 번호: Ⅰ. / 1. / 가.
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\arabic{subsection}}
+\titleformat{\section}{\centering\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\captionsetup{labelsep=period,font=small}
+\renewcommand{\figurename}{그림}
+\renewcommand{\tablename}{표}
+% 두 언어로 된 그림과 표의 제목
+\newcommand{\figcaption}[2]{\caption[#1]{#1\\ Fig.~\thefigure. #2}}
+\newcommand{\tabcaption}[2]{\caption[#1]{#1\\ Table~\thetable. #2}}
+
+% 쪽 머리: 학술지 이름과 권호
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 한국예제학회논문지 제1권 제1호, 2026년 1월}
+\fancyhead[R]{\small\thepage}
+
+\title{전지로 움직이는 센서의 묶음 크기 정하기}
+\author{홍길동}
+
+\makeatletter
+\begin{document}
+\twocolumn[{%
+  \centering
+  {\LARGE\bfseries \@title\par}\vspace{3mm}
+  {\large Choosing the Batch Size of Battery-Powered Sensors\par}\vspace{5mm}
+  {\large \@author$^{1}$, 김민수$^{2,\dagger}$\par}\vspace{1mm}
+  {\small (Gildong Hong and Minsu Kim)\par}\vspace{1mm}
+  {\small $^{1}$예제대학교 전자공학과, $^{2}$예제연구소\par}\vspace{5mm}
+  \begin{minipage}{0.9\textwidth}
+    \small
+    \centerline{\bfseries 요\quad 약}\vspace{1mm}
+    센서가 값을 모아 한꺼번에 보내면 전력을 아끼지만 값이 늦게 도착한다. 이 논문은 두 비용의 균형을 식 하나로 나타내고 비용이 가장 작은 묶음의 크기를 구한다. 흔히 쓰는 무선 장치의 값으로 계산하면 값 20개를 묶을 때 값 하나의 비용이 9.02\,mJ에서 1.80\,mJ로 줄어든다.\par\vspace{1mm}
+    \textbf{핵심어:} 전력 절감, 센서 망, 무선 통신\par\vspace{4mm}
+    \centerline{\bfseries Abstract}\vspace{1mm}
+    Sensors save energy when they collect readings and send them together, but the readings then arrive later. This paper describes the balance with one formula and derives the batch size with the lowest cost. A batch of 20 readings lowers the cost of a reading from 9.02\,mJ to 1.80\,mJ.\par\vspace{1mm}
+    \textbf{Key words:} energy efficiency, sensor networks, wireless communication
+  \end{minipage}\par\vspace{8mm}
+}]
+\makeatother
+% 첫 쪽 아래: 교신 저자, 접수일, 심사 완료일
+\begingroup
+\renewcommand{\thefootnote}{}
+\footnotetext{$^{\dagger}$교신 저자(kim@example.com)}
+\footnotetext{접수일: 2026년 1월 5일, 수정일: 2026년 2월 9일, 게재 확정일: 2026년 3월 2일}
+\endgroup
+
+\section{서\quad 론}
+
+전지로 움직이는 센서는 대부분의 전력을 전송에 쓴다~\cite{akyildiz2002}. 한 번 보낼 때마다 무선 장치를 깨우고 머리글을 보내는 고정 비용이 들기 때문이다. 값을 모아서 보내면 이 비용을 나누지만 값이 늦게 도착한다. 이 논문은 두 비용의 균형을 찾는다.
+
+\section{본\quad 론}
+
+\subsection{비용 모형}
+
+한 번 전송하는 고정 에너지를 $E_0$, 값 하나의 에너지를 $E_1$, 값이 하나 늘 때 생기는 지연의 비용을 $\lambda$라 하자. 값 $n$개를 묶을 때 값 하나의 비용은 다음과 같다.
+\begin{equation}
+  C(n) = \frac{E_0}{n} + E_1 + \lambda n
+  \label{eq:cost}
+\end{equation}
+식 \eqref{eq:cost}의 미분을 0으로 놓으면 가장 좋은 묶음 $n^{*}=\sqrt{E_0/\lambda}$를 얻는다.
+
+\subsection{계산 결과}
+
+그림 \ref{fig:cost}는 $E_0=8$\,mJ, $E_1=1$\,mJ, $\lambda=0.02$\,mJ일 때의 비용이다. 표 \ref{tab:cost}처럼 가장 낮은 곳 둘레가 평평해서 묶음이 조금 달라도 비용은 거의 늘지 않는다.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.95\columnwidth, height=50mm, xlabel={$n$}, ylabel={$C(n)$ (mJ)}, xmin=0, xmax=60, ymin=1, ymax=5, grid=major]
+      \addplot[blue, thick, domain=2.05:60, samples=80] {8/x + 1 + 0.02*x};
+      \addplot[red, only marks, mark=*] coordinates {(20, 1.8)};
+    \end{axis}
+  \end{tikzpicture}
+  \figcaption{묶음의 크기와 비용}{Cost against the size of the batch}
+  \label{fig:cost}
+\end{figure}
+
+\begin{table}[htb]
+  \centering
+  \tabcaption{값 하나의 비용 (mJ)}{Cost of a reading (mJ)}
+  \label{tab:cost}
+  \begin{tabular}{rccc}
+    \toprule
+    $n$ & 전송 & 지연 & 합계 \\
+    \midrule
+    1  & 8.00 & 0.02 & 9.02 \\
+    10 & 0.80 & 0.20 & 2.00 \\
+    20 & 0.40 & 0.40 & 1.80 \\
+    50 & 0.16 & 1.00 & 2.16 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{결\quad 론}
+
+무선 장치의 고정 에너지를 아는 센서는 묶음의 크기를 스스로 정할 수 있다. 제곱근 하나만 계산하면 되고 다른 센서의 상태를 알 필요가 없다.
+
+% 국내 학술지는 참고 문헌을 영문으로 쓰게 하는 곳이 많습니다.
+\renewcommand{\refname}{References}
+\begin{thebibliography}{9}
+  \small
+  \bibitem{akyildiz2002} I. F. Akyildiz, W. Su, Y. Sankarasubramaniam, and E. Cayirci, ``Wireless sensor networks: A survey,'' \emph{Computer Networks}, vol. 38, no. 4, pp. 393--422, 2002.
+  \bibitem{shannon1948} C. E. Shannon, ``A mathematical theory of communication,'' \emph{Bell System Technical Journal}, vol. 27, no. 3, pp. 379--423, 1948.
+\end{thebibliography}
+
+% 저자 소개: 상자 대신 \includegraphics로 사진을 넣습니다.
+\section*{저자 소개}
+\newcommand{\person}[2]{\noindent\begin{minipage}{\columnwidth}\fbox{\parbox[c][24mm][c]{18mm}{\centering\small 사진}}\hspace{3mm}\begin{minipage}{0.7\columnwidth}\small\textbf{#1}\\[1mm]#2\end{minipage}\end{minipage}\par\vspace{3mm}}
+\person{홍길동}{2020년 예제대학교 전자공학과 학사\\ 2022년 예제대학교 전자공학과 석사\\ 관심 분야: 센서 망}
+\person{김민수}{2015년 예제대학교 공학 박사\\ 현재 예제연구소 책임 연구원\\ 관심 분야: 무선 통신}
+
+\end{document}

@@ -142,3 +142,16 @@ fn fonts_of_the_computer_by_name() {
     let (r, _d) = run(&[("main.tex", &doc("없는 글꼴").replace("\\setmainfont", "\n\\setmainfont"))], |_| {});
     assert!(!r.ok && r.notes.iter().any(|n| n.line == 2 && n.text.contains("없는 글꼴")), "{:?}\n{}", r.notes, r.log);
 }
+/// What is typed but not saved is typeset, and the files stay as they are.
+#[test]
+fn texts_that_are_not_saved() {
+    if !engine() { return }
+    let files = [("main.tex", "\\documentclass{article}\\usepackage{graphicx}\\begin{document}old words \\input{ch/one}\\input{ch/two}\\end{document}"), ("ch/one.tex", "saved part\n"), ("ch/two.tex", "old part\n")];
+    let (r, d) = run(&files, |j| { let o = j.out.join("over"); std::fs::create_dir_all(o.join("ch")).unwrap(); std::fs::write(o.join("main.tex"), files[0].1.replace("old", "new")).unwrap(); std::fs::write(o.join("ch/two.tex"), "\nnew part \\nothing\n").unwrap(); j.over = Some(o) });
+    let p = latexcore::pdf::Pdf::open(std::fs::read(r.pdf.as_ref().unwrap()).unwrap()).unwrap(); let t = p.text(0);
+    for w in ["new words", "saved part", "new part"] { assert!(t.contains(w), "{w} in {t}") }
+    let e = r.notes.iter().find(|n| n.level == "error").unwrap(); assert_eq!((e.file.as_str(), e.line), ("ch/two.tex", 2), "{e:?}");
+    let s = latexcore::synctex::Sync::open(&std::fs::read(r.sync.unwrap()).unwrap()).unwrap(); let root = d.path().join("project"); let whole = root.join("ch/one.tex").to_string_lossy().replace('\\', "/");
+    assert!(!s.forward(&whole, 1).is_empty()); assert!(!s.forward(&root.join("ch/two.tex").to_string_lossy(), 2).is_empty(), "the project's name of the file");
+    assert_eq!(std::fs::read_to_string(root.join("ch/two.tex")).unwrap(), "old part\n");
+}

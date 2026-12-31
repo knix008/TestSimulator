@@ -306,7 +306,7 @@ export function makePanels(app) {
     if (d.kind === 'pdf') { const w = call('count', { text: d.view.text() }); l = [['pagesPanel', T('쪽', 'Pages'), d.view.sizes.length], ['wordCount', T('낱말', 'Words'), w.words], ['letterShape', T('글자', 'Letters'), w.letters], ['saveAs', T('크기', 'Size'), formatBytes(d.bytes.length)]]; } else if (d.kind === 'image') l = [['picture', T('그림', 'Picture'), d.view.about()], ['saveAs', T('크기', 'Size'), formatBytes(d.bytes.length)]];
     else {
       const all = app.mode === 'tex' && app.project.info().main; const c = call('count', { text: all ? app.wholeText() : d.view.text() });
-      l = [['wordCount', T('낱말', 'Words'), c.words], ['letterShape', T('글자', 'Letters'), c.letters], ['fontWidth', T('공백 빼고', 'Without spaces'), c.letters_no_space], ['language', T('한글', 'Hangul'), c.hangul], ['listNumber', T('줄', 'Lines'), c.lines], ...(app.mode === 'tex' ? [['heading', T('제목', 'Headings'), c.heads], ['equation', T('글 안의 수식', 'Formulas in the text'), c.inline], ['displayMath', T('따로 놓은 수식', 'Formulas on their own'), c.display], ['picture', T('그림', 'Figures'), c.figures], ['table', T('표', 'Tables'), c.tables], ['mergeField', T('인용', 'Citations'), c.cites], ['pagesPanel', T('쪽', 'Pages'), app.project.pdf?.pages.length ?? '—']] : [])];
+      l = [['wordCount', T('낱말', 'Words'), c.words], ['letterShape', T('글자', 'Letters'), c.letters], ['letterSpacing', T('공백 빼고', 'Without spaces'), c.letters_no_space], ['language', T('한글', 'Hangul'), c.hangul], ['listNumber', T('줄', 'Lines'), c.lines], ...(app.mode === 'tex' ? [['heading', T('제목', 'Headings'), c.heads], ['equation', T('글 안의 수식', 'Formulas in the text'), c.inline], ['equationEdit', T('따로 놓은 수식', 'Formulas on their own'), c.display], ['picture', T('그림', 'Figures'), c.figures], ['table', T('표', 'Tables'), c.tables], ['mergeField', T('인용', 'Citations'), c.cites], ['pagesPanel', T('쪽', 'Pages'), app.project.pdf?.pages.length ?? '—']] : [])];
     }
     return `<div class="bottom-stats">${l.map((x) => cell(...x)).join('')}</div>`;
   }
@@ -358,5 +358,5 @@ export function makePanels(app) {
     if (x.matches('[data-file]')) { const act = { F2: () => renameFile(x.dataset.file), Delete: () => dropFile(x.dataset.file) }[event.key]; if (act) { event.preventDefault(); event.stopPropagation(); act().catch((error) => app.failed(error)); } return; }
     if (event.key === 'Enter' && x.matches('input[data-f]')) x.blur(); if (event.key === 'Escape' && x.matches('input, textarea, select')) { event.preventDefault(); html.right = ''; x.dataset.done = '1'; right(); app.doc.view.focus(); }
   }
-  return { mount, render, changed, filesChanged, scrolled, focusFind, findStep, nextProblem, takeFiles, FIELDS };
+  return { mount, render, changed, filesChanged, scrolled, focusFind, findStep, nextProblem, takeFiles };
 }

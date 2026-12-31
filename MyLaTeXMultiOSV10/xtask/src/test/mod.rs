@@ -201,7 +201,10 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 /// The checks as a module the page can load wherever it runs (the built app has no test/ folder).
 pub(crate) fn load_checks(page: &mut crate::cdp::Page) -> Result<()> {
-    for (file, name) in [("test/align.js", "__align"), (CHECKS_FILE, "__checks")] {
+    load_checks_of(page, CHECKS_FILE)
+}
+pub(crate) fn load_checks_of(page: &mut crate::cdp::Page, checks: &str) -> Result<()> {
+    for (file, name) in [("test/align.js", "__align"), (checks, "__checks")] {
         let text = std::fs::read_to_string(root().join(file))?;
         page.eval(&format!("const u = URL.createObjectURL(new Blob([{}], {{ type: 'text/javascript' }})); globalThis.{name} = await import(u); return true;", crate::cdp::lit(&text)))?;
     }
@@ -221,8 +224,16 @@ fn part_of(count: usize, part: Option<&str>) -> std::ops::Range<usize> {
 /// Runs the checks of test/checks.js in `page` (already loaded as `globalThis.__checks`), each
 /// reported as it finishes; the page's console errors are a check of their own at the end.
 pub(crate) fn run_page_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str) -> Result<()> {
+    let part = std::env::var("GUI_PART").ok();
+    run_checks(page, filter, report, label, part.as_deref())
+}
+/// The same, all of them whatever GUI_PART says (they build on each other).
+pub(crate) fn run_all_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str) -> Result<()> {
+    run_checks(page, filter, report, label, None)
+}
+fn run_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str, part: Option<&str>) -> Result<()> {
     let names: Vec<String> = serde_json::from_value(page.eval("return globalThis.__checks.names();")?)?;
-    let part = part_of(names.len(), std::env::var("GUI_PART").ok().as_deref());
+    let part = part_of(names.len(), part);
     for (i, name) in names.iter().enumerate() {
         if !part.contains(&i) || filter.is_some_and(|f| !f.split('|').any(|p| name.contains(p))) {
             continue;
@@ -325,6 +336,36 @@ pub fn main(args: &[String]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    fn read(folder: &std::path::Path, end: &str, out: &mut String) {
+        for e in std::fs::read_dir(folder).unwrap().flatten() {
+            if e.path().is_dir() { read(&e.path(), end, out) } else if e.path().extension().is_some_and(|x| x == end) { out.push_str(&std::fs::read_to_string(e.path()).unwrap()) }
+        }
+    }
+    /// Nothing the desktop program offers its page is forgotten by the page, and nothing the page asks for is missing.
+    #[test]
+    fn the_page_and_the_program_know_each_other() {
+        let root = crate::util::root();
+        let lib = std::fs::read_to_string(root.join("src-tauri/src/lib.rs")).unwrap();
+        let list = lib.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
+        let offered: Vec<&str> = list.split(',').map(|x| x.trim().rsplit("::").next().unwrap()).filter(|x| !x.is_empty()).collect();
+        let mut page = String::new();
+        read(&root.join("src"), "js", &mut page);
+        let unused: Vec<_> = offered.iter().filter(|x| !page.contains(&format!("'{x}'"))).collect();
+        assert!(offered.len() > 40 && unused.is_empty(), "nobody calls {unused:?}");
+        let missing: Vec<&str> = page.split("invoke('").skip(1).filter_map(|x| x.split('\'').next()).filter(|x| !x.contains([':', '|', '$']) && !offered.contains(x)).collect();
+        assert!(missing.is_empty(), "the program has no {missing:?}");
+    }
+    /// The commands that only the program has are pressed by the desktop checks.
+    #[test]
+    fn the_programs_own_commands_are_checked() {
+        let root = crate::util::root();
+        let checks = std::fs::read_to_string(root.join("test/checks.js")).unwrap();
+        let list = checks.split_once("ELSEWHERE = [").unwrap().1.split_once(']').unwrap().0;
+        let other = std::fs::read_to_string(root.join("xtask/src/test/desktop.rs")).unwrap() + &std::fs::read_to_string(root.join("test/accounts.js")).unwrap();
+        for id in list.split(',').map(|x| x.trim().trim_matches('\'')) {
+            assert!(other.contains(&format!("act('{id}')")), "nothing presses {id}");
+        }
+    }
     #[test]
     fn a_part_of_the_checks() {
         assert_eq!(super::part_of(10, Some("2/5")), 2..4);

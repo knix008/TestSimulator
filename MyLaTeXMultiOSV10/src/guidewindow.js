@@ -13,6 +13,7 @@ import { t, T, setLanguage, getLanguage } from './i18n.js';
 import { applyFont, applyTheme, themeNow, watchSystemLook } from './themes.js';
 import { applyUiZoom } from './uizoom.js';
 import { loadSettings, storeSettings } from './domain/settings.js';
+import { GRIP } from './ui/dialog.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
 
@@ -27,7 +28,6 @@ const docGlyph = docKind === 'tutorial' ? 'tutorial' : 'userGuide';
 const desktop = native.desktop;
 let settings = loadSettings(globalThis.localStorage);
 let guide = null;
-const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 
 const isDark = () => themeNow(settings).dark;
 

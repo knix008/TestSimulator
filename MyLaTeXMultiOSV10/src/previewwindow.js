@@ -10,10 +10,10 @@ import { applyFont, applyTheme, themeNow } from './themes.js';
 import { applyUiZoom } from './uizoom.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
 import { WINDOWS } from './windows.js';
+import { GRIP, resizableNext } from './ui/dialog.js';
 import { PAPERS } from './windows/print.js';
 import * as native from './platform/native.js';
 
-const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 
 /** The size of a page in words: points → "A4 · 210 × 297 mm". */
 export function paperWords([w, h]) {
@@ -47,7 +47,7 @@ export async function openPreviewWindow() {
     if (!view || printing) return; const page = view.current || 0;
     if (desktop) { channel.postMessage({ t: 'print', page }); return; }
     printing = true;
-    try { await (await WINDOWS.print.load())({ engine: id, name, pages: view.sizes.length, page }, { settings: () => settings, engine: async (method, args = {}, bytes = null) => ask(method, args, bytes), notify: () => {} }, WINDOWS.print); } finally { printing = false; if (later) { const m = later; later = null; take(m); } }
+    try { const draw = await WINDOWS.print.load(); resizableNext(true); await draw({ engine: id, name, pages: view.sizes.length, page }, { settings: () => settings, engine: async (method, args = {}, bytes = null) => ask(method, args, bytes), notify: () => {} }, WINDOWS.print); } finally { printing = false; if (later) { const m = later; later = null; take(m); } }
   }
   let later = null;
   /** The document typeset anew. */

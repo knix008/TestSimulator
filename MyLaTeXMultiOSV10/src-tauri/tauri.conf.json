@@ -6,7 +6,7 @@
   "identifier": "com.shkwon.mylatex",
   "build": {
     "devUrl": "http://127.0.0.1:1547",
-    "beforeBuildCommand": "cargo xtask web",
+    "beforeBuildCommand": { "script": "cargo xtask web", "cwd": ".." },
     "frontendDist": "../dist"
   },
   "app": {

@@ -21,7 +21,7 @@ const kept = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; }
 export class Project {
   /** hooks: { files, building, built, shown } - each called with the project. */
   constructor(root, name, hooks, role = 'owner') {
-    Object.assign(this, { root, name, hooks, role, files: [], texts: new Map(), people: [], version: 0, seen: -1, known: null, report: null, pdf: null, busy: null, step: '' });
+    Object.assign(this, { root, name, hooks, role, files: [], texts: new Map(), people: [], version: 0, seen: -1, known: null, report: null, pdf: null, busy: null, step: '', waiting: [] });
     this.own = kept()[root] ?? {};
   }
   get readOnly() { return this.role === 'view'; }
@@ -61,7 +61,8 @@ export class Project {
 
   /** Typesets. → the report, or null when it was stopped or replaced by a newer run */
   async build(options, path = '') {
-    if (this.busy) { this.again = [options, path]; return null; }
+    // Asked for while it is at work: once more afterwards, and that report is the answer.
+    if (this.busy) { this.again = [options, path]; return new Promise((done) => { this.waiting.push(done); }); }
     const main = this.main(path);
     if (!main) throw new Error(T('조판할 .tex 파일이 없습니다', 'There is no .tex file to typeset'));
     this.step = ''; const w = work('build', { root: this.root, main, engine: this.own.engine || this.engineOf(main) || options.engine, unsaved: this.unsaved?.() ?? [], ...options.more }, (text) => { this.step = text; this.hooks.building(this); });
@@ -69,14 +70,15 @@ export class Project {
     try {
       report = (await w.done).value; report.main = main; report.time = Date.now(); this.report = report;
       if (report.pdf) await this.fetch(main, report.sync);
-    } finally { this.busy = null; this.step = ''; this.hooks.building(this); }
+    } catch (error) { this.again = null; this.answer(null); throw error; } finally { this.busy = null; this.step = ''; this.hooks.building(this); }
     this.hooks.built(this, report);
-    if (this.again) { const [o, p] = this.again; this.again = null; return this.build(o, p); }
+    if (this.again) { const [o, p] = this.again; this.again = null; const waiting = this.waiting; this.waiting = []; let next = null; try { next = await this.build(o, p); } finally { for (const done of waiting) done(next); } return next; }
     return report;
   }
+  answer(report) { const l = this.waiting; this.waiting = []; for (const done of l) done(report); }
   /** `% !TeX program = xelatex` at the top of the file chooses the engine. */
   engineOf(main) { const m = /^%\s*!\s*T[eE]X\s+(?:TS-)?program\s*=\s*(\w+)/im.exec(this.text(main).slice(0, 2000))?.[1]?.toLowerCase(); return ['pdflatex', 'xelatex', 'lualatex', 'tectonic'].includes(m) ? m : ''; }
-  stop() { this.again = null; return this.busy?.stop(); }
+  stop() { this.again = null; this.answer(null); return this.busy?.stop(); }
   /** Brings in the PDF of the last run, also of an earlier session. */
   async fetch(main = this.main(this.at ?? ''), sync = true) {
     const { data } = await this.ask('result', { main, what: 'pdf' });

@@ -1,0 +1,98 @@
+% The format of ACM conferences. For a manuscript under review write [manuscript,review,anonymous].
+% nonacm is for practice: take it out when the paper is accepted, and put in the rights commands you are sent.
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\begin{document}
+
+\title{Choosing the Batch Size of Battery-Powered Sensors}
+
+% Each author has an affiliation and an address.
+\author{Gildong Hong}
+\email{hong@example.com}
+\affiliation{%
+  \institution{Example University}
+  \city{Seoul}
+  \country{Republic of Korea}}
+
+\author{Minsu Kim}
+\email{kim@example.com}
+\affiliation{%
+  \institution{Example Research Institute}
+  \city{Daejeon}
+  \country{Republic of Korea}}
+
+% The abstract and the keywords come before \maketitle.
+\begin{abstract}
+Sensors save energy when they collect readings and send them together, but the readings then arrive later. We describe the balance with one formula and derive the batch size with the lowest cost. For the values of a common radio, a batch of 20 readings lowers the cost of a reading from 9.02\,mJ to 1.80\,mJ.
+\end{abstract}
+
+\keywords{energy efficiency, sensor networks, wireless communication}
+
+\maketitle
+
+\section{Introduction}
+
+A sensor that runs on a battery spends most of its energy on the radio~\cite{akyildiz2002}. Every transmission has a fixed cost: the radio wakes up, finds the channel and sends a header, however little there is to say. Collecting several readings before sending them shares that cost, but the readings arrive later. This paper finds the balance between the two.
+
+\section{Model}
+
+Let $E_0$ be the fixed energy of one transmission, $E_1$ the energy of one reading, and $\lambda$ the price of the delay that one more reading causes. The cost of a reading in a batch of $n$ is
+\begin{equation}
+  C(n) = \frac{E_0}{n} + E_1 + \lambda n .
+  \label{eq:cost}
+\end{equation}
+Setting the derivative of \eqref{eq:cost} to zero gives the best batch,
+\begin{equation}
+  n^{*} = \sqrt{E_0/\lambda} .
+  \label{eq:best}
+\end{equation}
+
+\section{Results}
+
+Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.02$\,mJ. Table~\ref{tab:cost} lists a few batches. The curve is flat around its lowest point, so a batch that is only roughly right costs little more. Information theory~\cite{shannon1948} bounds what a transmission can carry, and a queue~\cite{knuth1997} is all that a sensor needs to collect its readings.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.95\columnwidth, height=50mm, xlabel={Batch size $n$}, ylabel={Cost $C(n)$ (mJ)}, xmin=0, xmax=60, ymin=1, ymax=5, grid=major, legend pos=north east, legend style={font=\footnotesize}]
+      \addplot[blue, thick, domain=2.05:60, samples=80] {8/x + 1 + 0.02*x};
+      \addlegendentry{model}
+      \addplot[red, only marks, mark=*] coordinates {(20, 1.8)};
+      \addlegendentry{$n^{*}=20$}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Cost of a reading against the size of the batch}
+  \Description{A curve that falls steeply, is lowest at twenty readings and rises slowly after that.}
+  \label{fig:cost}
+\end{figure}
+
+% The caption of a table stands above it.
+\begin{table}[t]
+  \caption{Cost of a reading (mJ)}
+  \label{tab:cost}
+  \begin{tabular}{rccc}
+    \toprule
+    Batch & Transmission & Delay & Total \\
+    \midrule
+    1  & 8.00 & 0.02 & 9.02 \\
+    10 & 0.80 & 0.20 & 2.00 \\
+    20 & 0.40 & 0.40 & 1.80 \\
+    50 & 0.16 & 1.00 & 2.16 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+A sensor that knows the fixed energy of its radio can choose its batch by itself. The rule needs one square root and no knowledge of the other sensors.
+
+\begin{acks}
+The authors thank the readers of the first draft.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}

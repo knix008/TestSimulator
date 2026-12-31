@@ -59,7 +59,7 @@ export async function runInWindow(kind, params, { title, width, height, resizabl
   if (!modeless) dim(label, true);
   const z = uiZoom();
   try {
-    await native.openDialogWindow({ label, owner: win.label, title, width: width * z, height: height * z, resizable, init: JSON.stringify({ id, kind, params, owner: win.label, title, width, height, fixed }) });
+    await native.openDialogWindow({ label, owner: win.label, title, width: width * z, height: height * z, resizable, init: JSON.stringify({ id, kind, params, owner: win.label, title, width, height, fixed, resizable }) });
   } catch (error) {
     pending.delete(id);
     dim(label, false);

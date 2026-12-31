@@ -100,8 +100,7 @@ html.is-dialog-window #app { display: none; }
 /* Custom theme: the dark switch in the heading, then every theme to copy colours from, dark and light. */
 .custom-dark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88em; cursor: pointer; }
 .custom-dark .icon { width: 14px; height: 14px; color: var(--muted); }
-.copy-themes-title { display: flex; align-items: center; gap: 6px; margin: 4px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--muted); }
-.copy-themes-title .icon { width: 13px; height: 13px; }
+
 .copy-themes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px 4px; margin-bottom: 6px; }
 .copy-themes-label { display: flex; align-items: center; gap: 5px; height: 24px; min-width: 0; font-size: 0.82em; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .copy-themes-label .icon { width: 13px; height: 13px; flex: none; }
@@ -164,46 +163,6 @@ html.is-dialog-window #app { display: none; }
    equations on the left, the TeX and its live drawing on the right. */
 .dialog-overlay.modeless:not(.in-window) { background: none; pointer-events: none; animation: none; }
 .dialog-overlay.modeless:not(.in-window) > .popup { pointer-events: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28); }
-.equation-dialog .popup-body { padding: 0; overflow: hidden; display: flex; }
-.eq-layout { flex: 1 1 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
-.eq-toolbar { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--hairline, var(--border)); }
-.eq-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
-.eq-tab { height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.86em; cursor: pointer; }
-.eq-tab:hover { background: var(--hover); color: var(--text); }
-.eq-tab.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
-.eq-tools { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; height: 124px; overflow-y: auto; scrollbar-width: thin; }
-.eq-tool { display: grid; place-items: center; min-width: 40px; height: 38px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
-.eq-tool:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.eq-tool math { font-size: 17px; }
-.eq-tool-face { display: block; line-height: 1; pointer-events: none; }
-.eq-side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--hairline, var(--border)); }
-.eq-side-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 6px; border-bottom: 1px solid var(--hairline, var(--border)); }
-.eq-side-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.78em; cursor: pointer; }
-.eq-side-tab .icon { width: 16px; height: 16px; }
-.eq-side-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eq-side-tab:hover { background: var(--hover); color: var(--text); }
-.eq-side-tab.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
-.eq-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
-.eq-items .panel-empty { padding: 14px 6px; }
-.eq-item { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
-.eq-item:hover, .eq-item:focus-visible { border-color: var(--accent); outline: none; }
-.eq-item-name { font-size: 0.78em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eq-item-face { display: block; overflow: hidden; white-space: nowrap; font-size: 13px; color: var(--text); pointer-events: none; }
-.eq-item-remove { position: absolute; top: 3px; right: 3px; display: none; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; }
-.eq-item-remove .icon { width: 12px; height: 12px; }
-.eq-item:hover .eq-item-remove { display: grid; }
-.eq-item-remove:hover { color: var(--danger, #e5484d); }
-.eq-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 10px 12px; }
-.eq-source-head { display: flex; align-items: center; gap: 4px; min-height: 28px; }
-.eq-source-head .grow { flex: 1 1 auto; }
-.eq-source { flex: none; height: 92px; resize: none; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: 14px/1.5 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace; outline: none; }
-.eq-source:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
-.eq-preview-title { display: flex; align-items: center; gap: 6px; font-size: 0.85em; font-weight: 600; color: var(--muted); }
-.eq-preview-title .icon { width: 13px; height: 13px; }
-.eq-preview { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: #111; }
-.eq-preview math { font-size: 26px; }
-.eq-preview .muted { font-size: 13px; color: #777; }
-.eq-source-head .small-button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
 
 /* ── one grid of four columns for every tab: names in the first, controls on the lines of the other three */
 .settings-dialog .settings-pane { --g: 8px; }

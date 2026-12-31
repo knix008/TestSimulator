@@ -104,7 +104,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    let _app = App(child, folder.clone());
+    let mut app = App(child, folder.clone());
     let mut results = Vec::new();
     let start = Instant::now();
     let mut main = match window(port, "main", 40_000).and_then(|mut p| p.wait_for("globalThis.__app?.ready", 30_000).map(|()| p)) {
@@ -167,6 +167,94 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         let mut w = window(port, "preview", 15_000)?;
         w.wait_for("document.querySelector('.preview-pages canvas, .preview-pages img')", 20_000)?;
         main.eval(&format!("{quiet} a.previewWindow(); await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;")).map(|_| ())
+    });
+    step("windows", "the preview's window fits its page, prints, and its own button closes it", &mut || {
+        main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
+        let mut w = window(port, "preview", 15_000)?;
+        w.wait_for("document.querySelector('.preview-pages canvas') && document.querySelector('[data-resize-grip]') && document.querySelectorAll('.guide-statusbar .guide-status-text').length === 4", 20_000)?;
+        w.wait_for("innerWidth > 500", 5_000)?;
+        // The page grows with the window: whole pages first, then a size chosen by hand.
+        for how in ["page", "in"] {
+            w.eval(&format!("document.querySelector('[data-pv=\"{how}\"]').click(); return true;"))?;
+            let zoom = "return Number.parseFloat(document.querySelector('.preview-scale').textContent);";
+            let small = w.eval(zoom)?.as_f64().unwrap_or(0.0);
+            w.eval("globalThis.wasWide = innerWidth; document.querySelector('[data-window=\"maximize\"]').click(); return true;")?;
+            w.wait_for("innerWidth > wasWide + 100", 5_000)?;
+            cdp::sleep(500);
+            let large = w.eval(zoom)?.as_f64().unwrap_or(0.0);
+            w.eval("document.querySelector('[data-window=\"maximize\"]').click(); return true;")?;
+            w.wait_for("innerWidth === wasWide", 5_000)?;
+            cdp::sleep(500);
+            let back = w.eval(zoom)?.as_f64().unwrap_or(0.0);
+            if large <= small || (back - small).abs() > 2.5 {
+                bail!("{how}: {small} % became {large} % and then {back} %");
+            }
+        }
+        w.eval("document.querySelector('[data-pv=\"print\"]').click(); return true;")?;
+        let mut p = window(port, "dlg-print", 15_000)?;
+        p.wait_for("document.querySelector('.pw-paper-sheet img')?.naturalWidth > 100 && document.querySelector('[data-o=\"printer\"]') && document.querySelector('[data-dialog-grip]')", 20_000)?;
+        let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 0); return true;");
+        cdp::sleep(400);
+        let _ = w.eval("setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 0); return true;");
+        main.eval(&format!("{quiet} await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;"))?;
+        cdp::sleep(500);
+        if window(port, "preview", 600).is_ok() {
+            bail!("the window is still there");
+        }
+        // And it opens again.
+        main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
+        window(port, "preview", 15_000)?.wait_for("document.querySelector('.preview-pages canvas')", 20_000)?;
+        main.eval(&format!("{quiet} a.previewWindow(); await wait(() => a.settings.previewPlace === 'beside'); return true;")).map(|_| ())
+    });
+    cdp::sleep(500);
+    for (doc, name) in [("guide", "the user's guide"), ("tutorial", "the tutorial")] {
+        step("windows", &format!("{name} has a title row, a status bar and the resize marker"), &mut || {
+            main.eval(&format!("{quiet} a.act('{}'); return true;", if doc == "guide" { "guide" } else { "tutorialDoc" }))?;
+            let mut w = window(port, "guide", 15_000).or_else(|_| window(port, doc, 2_000))?;
+            w.wait_for("document.querySelector('.guide-titlebar') && document.querySelector('.guide-statusbar [data-resize-grip]')?.getBoundingClientRect().width > 10 && document.querySelector('#guide-host').textContent.length > 200", 15_000)?;
+            let _ = w.eval("setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 0); return true;");
+            cdp::sleep(600);
+            Ok(())
+        });
+    }
+    step("files", "typesetting saves nothing, and closing asks about what is not saved", &mut || {
+        main.eval(&format!("{quiet} const d = a.docs.find((d) => d.path === '한글 문서.tex'); a.show(d); const v = a.view; const p = v.text().indexOf('글입니다'); v.edits([{{ from: p, to: p, insert: '아직 ' }}]); const r = await a.build({{ quiet: true }}); if (!r.pdf) throw new Error(JSON.stringify(r.notes)); if (!a.dirty(d)) throw new Error('it counts as saved'); const m = await import(new URL('/src/engine.js', location.origin).href); if (!m.call('pdf_text', {{ pdf: a.pdfNow().id }}).includes('아직')) throw new Error('the new words are not on the page'); return true;"))?;
+        if std::fs::read_to_string(&doc)?.contains("아직") {
+            bail!("the file was written");
+        }
+        for (button, stays) in [("extra", true), ("no", false)] {
+            main.eval(&format!("{quiet} globalThis.closing = a.close(a.docs.find((d) => d.path === '한글 문서.tex')); return true;"))?;
+            let mut w = window(port, "dlg-confirm", 15_000)?;
+            w.wait_for(&format!("document.querySelector('[data-dialog-button=\"{button}\"]')"), 10_000)?;
+            let _ = w.eval(&format!("setTimeout(() => document.querySelector('[data-dialog-button=\"{button}\"]').click(), 0); return true;"));
+            let there = main.eval("await closing; return globalThis.__app.docs.some((d) => d.path === '한글 문서.tex');")?;
+            if there != stays {
+                bail!("{button}: the document is {}", if stays { "gone" } else { "still open" });
+            }
+            cdp::sleep(300);
+        }
+        if std::fs::read_to_string(&doc)?.contains("아직") {
+            bail!("the file was written");
+        }
+        Ok(())
+    });
+    step("files", "a document goes out as Word, HTML and Markdown", &mut || {
+        let v = main.eval(&format!("{quiet} const o = []; for (const f of ['docx', 'html', 'md']) {{ const r = await a.exported(f); const t = new TextDecoder().decode(r.data); o.push([r.data.length, r.lost.length, r.undrawn, f === 'docx' ? t.startsWith('PK') : /실|report/i.test(t)]); }} return o;"))?;
+        if v.as_array().is_none_or(|l| l.len() != 3 || l.iter().any(|x| x[0].as_u64().unwrap_or(0) < 1000 || x[1] != 0 || x[2] != 0 || x[3] != true)) {
+            bail!("{v}");
+        }
+        Ok(())
+    });
+    step("files", "a folder is opened, and its place is shown", &mut || {
+        let other = folder.join("다른 폴더");
+        std::fs::create_dir_all(&other)?;
+        std::fs::write(other.join("main.tex"), "\\documentclass{article}\n\\begin{document}\nfolder\n\\end{document}\n")?;
+        main.eval(&format!("{quiet} globalThis.__mylatexFolder = {}; a.act('openFolder'); await wait(() => a.view?.text().includes('folder')); delete globalThis.__mylatexFolder; a.act('reveal'); await new Promise((r) => setTimeout(r, 400)); return true;", lit(&other.to_string_lossy())))?;
+        let shown = std::fs::read_to_string(folder.join("opened.txt")).unwrap_or_default();
+        if !shown.contains("다른 폴더") {
+            bail!("what was shown: {shown}");
+        }
+        main.eval(&format!("{quiet} await a.close(); return true;")).map(|_| ())
     });
     step("windows", "settings open in a window of their own", &mut || {
         main.eval("globalThis.__app.settingsWindow('general'); return true;")?;
@@ -233,5 +321,16 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     }
     spin("desktop: the checks of the page…");
     load_checks(&mut main)?;
-    run_page_checks(&mut main, options.filter.as_deref(), report, "desktop")
+    run_page_checks(&mut main, options.filter.as_deref(), report, "desktop")?;
+    if options.filter.as_deref().is_some_and(|f| !"exit ends the program".contains(f)) {
+        return Ok(());
+    }
+    let start = Instant::now();
+    let _ = main.eval("const a = globalThis.__app; for (const d of [...a.docs]) a.drop(d); setTimeout(() => a.act('exit'), 50); return true;");
+    while app.0.try_wait()?.is_none() && start.elapsed().as_secs() < 15 {
+        cdp::sleep(100);
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    report(if app.0.try_wait()?.is_some() { TestResult::pass("start", "exit ends the program", ms) } else { TestResult::fail("start", "exit ends the program", ms, "it still runs") });
+    Ok(())
 }

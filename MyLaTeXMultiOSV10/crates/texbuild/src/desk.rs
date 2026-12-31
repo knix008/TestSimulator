@@ -22,6 +22,8 @@ pub struct Desk {
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Folders with fonts and files that come with the program.
     pub with: Vec<PathBuf>,
+    /// The engine's own store, when it is not the one in `home` (the tests share one).
+    pub cache: Option<PathBuf>,
 }
 const HIDDEN: [&str; 4] = ["node_modules", "__MACOSX", "$RECYCLE.BIN", "System Volume Information"];
 const MOST: usize = 5000;
@@ -34,8 +36,8 @@ fn mark(s: &str) -> String { let mut h: u64 = 0xcbf2_9ce4_8422_2325; for b in s.
 
 pub type Tell<'a> = &'a (dyn Fn(&str, &str) + Sync);
 impl Desk {
-    pub fn new(home: &Path, server: bool) -> Desk { Desk { home: home.into(), store: Store::new(&home.join("packages")), server, running: Mutex::default(), with: vec![] } }
-    pub fn cache(&self) -> PathBuf { std::env::var_os("MYLATEX_TEST_CACHE").map(PathBuf::from).unwrap_or_else(|| self.home.join("tex/cache")) }
+    pub fn new(home: &Path, server: bool) -> Desk { Desk { home: home.into(), store: Store::new(&home.join("packages")), server, running: Mutex::default(), with: vec![], cache: std::env::var_os("MYLATEX_TEST_CACHE").map(PathBuf::from) } }
+    pub fn cache(&self) -> PathBuf { self.cache.clone().unwrap_or_else(|| self.home.join("tex/cache")) }
     /// The first start: the engine's store as it came with the program, so that it works without a network.
     pub fn seed(&self, zip: &Path) -> R<bool> {
         let to = self.cache();

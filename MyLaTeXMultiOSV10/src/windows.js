@@ -3,15 +3,16 @@
 // program goes through `host`, so that it is the same in both.
 import { T } from './i18n.js';
 import { useWindows, runInWindow } from './ui/winbridge.js';
+import { resizableNext } from './ui/dialog.js';
 
 /** kind → { title, width, height, load, and how the window behaves } */
 export const WINDOWS = {
   about: { title: () => T('프로그램 정보', 'About'), width: 540, height: 520, load: () => import('./windows/small.js').then((m) => m.about) },
-  shortcuts: { title: () => T('바로 가기 키', 'Keyboard shortcuts'), width: 900, height: 660, fixed: true, load: () => import('./windows/small.js').then((m) => m.shortcuts) },
+  shortcuts: { title: () => T('바로 가기 키', 'Keyboard shortcuts'), width: 900, height: 660, fixed: true, resizable: true, load: () => import('./windows/small.js').then((m) => m.shortcuts) },
   tutorialAsk: { title: () => T('튜토리얼', 'Tutorial'), width: 620, height: 330, load: () => import('./windows/small.js').then((m) => m.tutorialAsk) },
-  settings: { title: () => T('설정', 'Settings'), width: 1120, height: 720, fixed: true, load: () => import('./windows/settings.js').then((m) => m.settings) },
+  settings: { title: () => T('설정', 'Settings'), width: 1120, height: 720, fixed: true, resizable: true, load: () => import('./windows/settings.js').then((m) => m.settings) },
   print: { title: () => T('인쇄', 'Print'), width: 1180, height: 780, fixed: true, resizable: true, load: () => import('./windows/print.js').then((m) => m.print) },
-  symbols: { title: () => T('문자표', 'Symbols'), width: 780, height: 600, fixed: true, load: () => import('./windows/symbols.js').then((m) => m.symbols) },
+  symbols: { title: () => T('문자표', 'Symbols'), width: 780, height: 600, fixed: true, resizable: true, load: () => import('./windows/symbols.js').then((m) => m.symbols) },
   newproject: { title: () => T('새 문서', 'New document'), width: 1040, height: 680, fixed: true, resizable: true, load: () => import('./windows/tex.js').then((m) => m.newproject) },
   table: { title: () => T('표', 'Table'), width: 980, height: 680, fixed: true, resizable: true, load: () => import('./windows/tex.js').then((m) => m.table) },
   formula: { title: () => T('수식 편집기', 'Formula editor'), width: 1100, height: 740, fixed: true, resizable: true, modeless: true, load: () => import('./windows/formula.js').then((m) => m.formula) },
@@ -34,5 +35,5 @@ const inPage = {
 export async function openWindow(kind, params = {}, { onOpen } = {}) {
   const w = WINDOWS[kind];
   if (useWindows()) return runInWindow(kind, params, { title: w.title(), width: w.width, height: w.height, resizable: w.resizable, fixed: w.fixed, modeless: w.modeless, onOpen });
-  return (await w.load())(params, inPage, w);
+  const draw = await w.load(); resizableNext(w.resizable); return draw(params, inPage, w);
 }

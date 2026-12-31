@@ -1,6 +1,7 @@
 // The start page: a moving background behind a board of cards that can be moved and resized - what to do,
 // the recent documents, the templates and how the window looks. Opening anything turns the window
 // over to the editor.
+import { GRIP } from './ui/dialog.js';
 import { icon, animationIcon } from './icons.js';
 import { T, t, getLanguage } from './i18n.js';
 import { escapeHtml as esc } from './ui/dom.js';
@@ -14,7 +15,6 @@ import { fileIcon } from './files.js';
 import { baseName, desktop } from './platform/native.js';
 import { ask } from './platform/backend.js';
 
-const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 export const intervalLabel = (n) => (!n ? T('안 바꿈', 'Never') : n < 60 ? T(`${n}초마다`, `Every ${n} s`) : T(`${n / 60}분마다`, `Every ${n / 60} min`));
 
 function card(id, glyph, title, body, extra = '') {

@@ -1,0 +1,89 @@
+% 국내 학술대회 발표 논문(1~3쪽)에서 많이 쓰는 모양입니다: 두 단, 짧은 요약, 아라비아 숫자 절, 사사.
+% 특정 학회의 공식 양식이 아닙니다. 쪽수와 글자 크기는 발표할 학회의 안내를 따르세요.
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[hangul]{kotex}
+\usepackage[top=25mm,bottom=20mm,left=18mm,right=18mm,columnsep=8mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\pagestyle{empty}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{2ex}{1ex}
+
+\title{\textbf{센서가 스스로 정하는 전송 묶음}\\[2mm]
+  \large Sensors That Choose Their Batch by Themselves}
+\author{홍길동$^{1,\ast}$ \and 김민수$^{2}$\\[1mm]
+  \small $^{1}$예제대학교 전자공학과\quad $^{2}$예제연구소\\
+  \small $^{\ast}$hong@example.com}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+센서가 값을 모아 보내는 묶음의 크기를 스스로 정하는 방법을 제안한다. 센서는 전송의 고정 에너지만 재면 되고, 계산 예에서 값 하나의 비용이 80\,\% 줄었다.
+\end{abstract}
+
+\section{서론}
+
+전지로 움직이는 센서는 전송에 가장 많은 전력을 쓴다~\cite{akyildiz2002}. 값을 모아 보내면 전력을 아끼지만 값이 늦게 도착한다. 이 논문은 센서가 스스로 균형을 찾는 간단한 규칙을 보인다.
+
+\section{제안하는 방법}
+
+센서는 그림 \ref{fig:loop}의 일을 되풀이한다. 전송마다 드는 고정 에너지 $E_0$를 재고 지연의 비용 $\lambda$로 다음 묶음의 크기를 정한다.
+\begin{equation}
+  n^{*} = \sqrt{E_0/\lambda}
+\end{equation}
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[node distance=6mm, every node/.style={font=\small}, box/.style={draw, rounded corners, minimum width=34mm, minimum height=7mm, fill=blue!7}]
+    \node[box] (a) {값 모으기};
+    \node[box, below=of a] (b) {$n^{*}$개를 보내기};
+    \node[box, below=of b] (c) {$E_0$ 재기};
+    \draw[-Stealth] (a) -- (b); \draw[-Stealth] (b) -- (c);
+    \draw[-Stealth] (c.east) -- ++(8mm,0) |- (a.east);
+  \end{tikzpicture}
+  \caption{센서가 되풀이하는 일}
+  \label{fig:loop}
+\end{figure}
+
+\section{계산 예}
+
+$E_0=8$\,mJ, 값 하나의 에너지 1\,mJ, $\lambda=0.02$\,mJ이면 $n^{*}=20$이다. 표 \ref{tab:cost}는 묶음에 따른 비용이다.
+
+\begin{table}[htb]
+  \centering
+  \caption{값 하나의 비용}
+  \label{tab:cost}
+  \begin{tabular}{rcc}
+    \toprule
+    묶음 & 비용 (mJ) & 줄어든 비율 \\
+    \midrule
+    1  & 9.02 & -- \\
+    10 & 2.00 & 78\,\% \\
+    \textbf{20} & \textbf{1.80} & \textbf{80\,\%} \\
+    50 & 2.16 & 76\,\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{결론}
+
+제곱근 하나로 묶음의 크기를 정하면 전력과 지연을 함께 다룰 수 있다. 다음에는 실제 센서로 실험한다.
+
+% 연구비를 받았으면 사사를 씁니다.
+\section*{감사의 글}
+이 논문은 예제재단의 지원을 받아 수행한 연구입니다(과제 번호 0000).
+
+\begin{thebibliography}{9}
+  \small
+  \bibitem{akyildiz2002} I. F. Akyildiz, W. Su, Y. Sankarasubramaniam, and E. Cayirci, ``Wireless sensor networks: A survey,'' \emph{Computer Networks}, vol. 38, no. 4, pp. 393--422, 2002.
+\end{thebibliography}
+
+\end{document}

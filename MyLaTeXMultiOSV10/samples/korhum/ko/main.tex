@@ -1,0 +1,106 @@
+% 국내 인문·사회 학술지에서 많이 쓰는 모양입니다: 한 단, 각주로 출처 밝히기, 자료와 논저를 나눈 참고 문헌, 끝에 영문 초록.
+% 특정 학회의 공식 양식이 아닙니다. 투고 규정에 맞게 고쳐 쓰세요.
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[top=45mm,bottom=40mm,left=38mm,right=38mm]{geometry}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\setstretch{1.5}
+\setlength{\parindent}{1em}
+\renewcommand{\thesection}{\Roman{section}}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\arabic{subsection}.}{0.5em}{}
+
+% 쪽 머리: 학술지 이름과 짧은 제목
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\small 예제 인문학 제1집 (2026)}
+\fancyhead[R]{\small 한글 띄어쓰기의 시작}
+\fancyfoot[C]{\small\thepage}
+
+\title{\textbf{한글 띄어쓰기의 시작과 정착}\\[2mm]
+  \large 독립신문을 중심으로}
+\author{홍길동\thanks{예제대학교 국어국문학과 교수 (hong@example.com)}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+이 글은 한글 글쓰기에서 낱말을 띄어 쓰는 방식이 언제 나타나 어떻게 규범이 되었는지 살핀다. 1896년에 창간된 독립신문은 읽기 쉽게 하려고 낱말 사이를 띄었고, 1933년의 한글 맞춤법 통일안이 이를 규범으로 받아들였다.
+
+\medskip\noindent\textbf{주제어:} 띄어쓰기, 독립신문, 한글 맞춤법, 글쓰기의 역사
+\end{abstract}
+
+\section{머리말}
+
+오늘날 한글로 쓴 글에서 낱말을 띄어 쓰는 일은 당연해 보인다. 그러나 옛 문헌은 글자를 이어서 썼고, 읽는 사람이 끊을 곳을 찾아야 했다.\footnote{이기문, 『국어사개설』, 태학사, 1998.} 이 글은 이 관습이 바뀐 과정을 두 시기로 나누어 살핀다.
+
+\section{띄어쓰기의 등장}
+
+독립신문은 1896년 4월 7일 창간호의 논설에서 스스로 이유를 밝혔다.
+
+% 긴 인용은 따로 떼어 씁니다.
+\begin{quote}
+또 국문을 이러케 귀졀을 떼여 쓴즉 아모라도 이 신문 보기가 쉽고 신문 속에 잇는 말을 자세이 알어 보게 함이라.\footnote{『독립신문』 제1권 제1호, 1896년 4월 7일, 논설. 옛 글자는 오늘날의 글자로 바꾸어 옮겼다.}
+\end{quote}
+
+신문은 한문을 모르는 사람까지 독자로 생각했다. 띄어쓰기는 글자의 문제이면서 독자를 넓히는 방법이었다.
+
+\section{규범으로 자리 잡기}
+
+1933년에 조선어학회가 발표한 한글 맞춤법 통일안은 낱말을 띄어 쓰는 것을 원칙으로 삼았다. 표 \ref{tab:years}\는 그 과정을 정리한 것이다.
+
+\begin{table}[htb]
+  \centering
+  \caption{띄어쓰기의 주요 시기}
+  \label{tab:years}
+  \begin{tabular}{ll}
+    \toprule
+    때 & 일 \\
+    \midrule
+    1896 & 독립신문 창간 \\
+    1933 & 한글 맞춤법 통일안 발표 \\
+    1988 & 한글 맞춤법 고시 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{맺음말}
+
+띄어쓰기는 한 신문의 실천에서 시작해 규범이 되었다. 앞으로 같은 시기의 다른 간행물과 견주어 볼 필요가 있다.
+
+% 투고일, 심사일, 게재 확정일
+\bigskip
+\begin{center}
+  \small 논문 투고일: 2026. 1. 5. \quad 심사 완료일: 2026. 2. 9. \quad 게재 확정일: 2026. 3. 2.
+\end{center}
+
+\section*{참고 문헌}
+
+\subsection*{자료}
+『독립신문』, 1896.\par
+조선어학회, 『한글 맞춤법 통일안』, 1933.
+
+\subsection*{논저}
+이기문, 『국어사개설』, 태학사, 1998.\par
+최현배, 『우리말본』, 연희전문학교 출판부, 1937.
+
+\newpage
+% 영문 초록
+\begin{center}
+  {\large\bfseries Abstract}\\[4mm]
+  {\bfseries How Korean Writing Came to Space Its Words}\\[2mm]
+  Hong, Gildong (Example University)
+\end{center}
+
+This paper asks when Korean writing began to put spaces between words and how that became a rule. The newspaper Tongnip Sinmun, founded in 1896, spaced its words to be easy to read, and the unified spelling rules of 1933 took the practice over.
+
+\medskip\noindent\textbf{Key words:} word spacing, Tongnip Sinmun, spelling rules, history of writing
+
+\end{document}

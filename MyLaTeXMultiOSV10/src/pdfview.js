@@ -10,7 +10,7 @@ export class PdfView extends Pages {
     this.id = id; this.hooks = hooks; this.words = new Map();
     this.sel = null; this.found = []; this.foundAt = -1; this.queue = Promise.resolve();
     // A picture or any part of a page, chosen to be copied: { page, box: [left, top, right, bottom] in points }.
-    this.area = null; this.areaMode = false; this.places = new Map(); this.links = new Map(); this.spots = [];
+    this.area = null; this.areaMode = false; this.links = new Map(); this.spots = [];
     this.marks = document.createElementNS(SVG, 'svg');
     this.marks.setAttribute('class', 'page-sel');
     this.stack.append(this.marks);
@@ -31,7 +31,7 @@ export class PdfView extends Pages {
   /** Another PDF in the place of this one (typeset anew): the window stays where it was. */
   swap(id, sizes) {
     const { scrollTop, scrollLeft } = this.el;
-    this.id = id; this.words.clear(); this.places.clear(); this.links.clear(); this.sel = null; this.found = []; this.foundAt = -1; this.area = null; this.spots = [];
+    this.id = id; this.words.clear(); this.links.clear(); this.sel = null; this.found = []; this.foundAt = -1; this.area = null; this.spots = [];
     // The old pictures stay until the new ones are drawn, so that nothing flickers.
     for (const s of this.shown.values()) s.asked = 0;
     this.setSizes(sizes.map(([w, h]) => [w * 100, h * 100])); this.el.scrollTop = scrollTop; this.el.scrollLeft = scrollLeft; this.update(); this.overlay();
@@ -76,15 +76,6 @@ export class PdfView extends Pages {
     while (c < n && x > (r.at[c] + (r.at[c + 1] ?? r.x + r.w)) / 2) c += 1;
     return [p.page, best, c];
   }
-  pictures(i) { if (!this.places.has(i)) this.places.set(i, call('pdf_pictures', { pdf: this.id, page: i })); return this.places.get(i); }
-  /** The picture under a place, unless a word stands there. */
-  pictureAt(p) {
-    const [x, y] = [p.x / 100, p.y / 100];
-    if (this.rows(p.page).some((r) => y > r.y - r.size && y < r.y + r.size * 0.3 && x > r.x - 1 && x < r.x + r.w + 1)) return null;
-    const size = (b) => (b[2] - b[0]) * (b[3] - b[1]);
-    const hit = this.pictures(p.page).filter((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]).sort((a, b) => size(a) - size(b))[0];
-    return hit ? { page: p.page, box: hit } : null;
-  }
   setAreaMode(on) { this.areaMode = on; this.el.style.cursor = on ? 'crosshair' : ''; this.hooks.selected(); }
   /** Takes an area (null: none) in place of the words. */
   choose(area) { this.area = area; if (area) this.sel = null; this.overlay(); this.hooks.selected(); }
@@ -98,7 +89,7 @@ export class PdfView extends Pages {
   pointer(e) {
     const p = this.pointAt(e.clientX, e.clientY); if (!p) return;
     const s = this.side(p);
-    this.el.style.cursor = s && s !== 'in' ? { l: 'ew-resize', r: 'ew-resize', t: 'ns-resize', b: 'ns-resize', lt: 'nwse-resize', rb: 'nwse-resize', rt: 'nesw-resize', lb: 'nesw-resize' }[s] : this.areaMode || e.altKey ? 'crosshair' : p.off < 1 && this.linkAt(p) || this.pictureAt(p) ? 'pointer' : '';
+    this.el.style.cursor = s && s !== 'in' ? { l: 'ew-resize', r: 'ew-resize', t: 'ns-resize', b: 'ns-resize', lt: 'nwse-resize', rb: 'nwse-resize', rt: 'nesw-resize', lb: 'nesw-resize' }[s] : this.areaMode || e.altKey ? 'crosshair' : p.off < 1 && this.linkAt(p) ? 'pointer' : '';
   }
   /** Draws a new area, or moves the sides of the one there is. */
   dragArea(from, sides = '') {
@@ -145,8 +136,6 @@ export class PdfView extends Pages {
     const side = this.side(p);
     if (side && side !== 'in') { this.dragArea(p, side); return; }
     if (this.areaMode || event.altKey) { this.dragArea(p); return; }
-    const picture = event.detail === 1 && !event.shiftKey ? this.pictureAt(p) : null;
-    if (picture) { this.choose(picture); this.hooks.chosen?.(); return; }
     if (this.area) this.choose(null);
     const link = event.detail === 1 && !event.shiftKey && p.off < 1 ? this.linkAt(p) : null; const from = this.near(p);
     if (event.detail === 3) { this.sel = [[from[0], from[1], 0], [from[0], from[1], Infinity]]; this.overlay(); this.hooks.selected(); return; }

@@ -19,7 +19,7 @@ import { switchFlag } from './flags.js';
 import { fileIcon, stem, folderOf, joined, tidyPath, FORMATS } from './files.js';
 import { escapeHtml, clamp, keyLabel } from './ui/dom.js';
 import { showMenu, closeMenu, menuKey, menusInWindow } from './ui/menu.js';
-import { dialogOpen, confirmDialog, formDialog, alertDialog } from './ui/dialog.js';
+import { dialogOpen, confirmDialog, formDialog, alertDialog, GRIP } from './ui/dialog.js';
 import { closeThemePicker, showThemePicker } from './ui/themepicker.js';
 import { play } from './ui/transition.js';
 import { setSelectValue } from './ui/selects.js';
@@ -43,7 +43,6 @@ const VERSION = globalThis.__MYLATEX_BUILD__?.version ?? '1.0.0';
 const root = document.querySelector('#app');
 const store = globalThis.localStorage;
 const esc = escapeHtml;
-const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 let count = 0;
 const slashes = (p) => String(p).replace(/\\/g, '/');
 
@@ -472,7 +471,7 @@ const app = {
     const p = this.project; const { ask } = await import('./engine.js'); const main = p.main(this.doc.path) || this.doc.path; const label = FORMATS[format]();
     begin(T(`${label} 파일로 내보내는 중`, `Exporting to ${label}`), this.exportName());
     try {
-      const v = { text: this.wholeText(), bibs: p.info().bibs.map((b) => p.text(b)).join('\n'), today: new Intl.DateTimeFormat(mostlyHangul(this.wholeText()) ? 'ko' : 'en', { dateStyle: 'long' }).format(new Date()) };
+      const v = { text: this.wholeText(), bibs: p.info().bibs.map((b) => p.text(b)).join('\n'), today: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) };
       const need = ask('export_read', v).value; const parts = []; const pictures = []; const all = need.pictures.length + (need.drawings ? 1 : 0);
       for (const [i, name] of need.pictures.entries()) {
         counted(i, all, name); await breathe();
@@ -486,7 +485,8 @@ const app = {
   },
   /** The main text with everything it takes in. */
   wholeText() {
-    const p = this.project; const main = p.main(this.doc.path) || this.doc.path; const seen = new Set();
+    const p = this.project; for (const x of this.docs) if (x.project === p && x.kind === 'tex' && x.view.text() !== p.text(x.path)) this.learn(x); // also what was typed just now
+    const main = p.main(this.doc.path) || this.doc.path; const seen = new Set();
     const read = (path) => { if (seen.has(path)) return ''; seen.add(path); return p.text(path).replace(/\\(?:input|include|subfile)\s*\{([^}]*)\}/g, (all, name) => { const t = p.say('project_target', { main, path, name }); return t ? read(t) : all; }); };
     return read(main) || this.view.text();
   },
@@ -533,9 +533,9 @@ const app = {
   // ───────────────────────── typesetting
   async build({ quiet = false, clean = false, card = quiet ? 0 : 1200 } = {}) {
     const p = this.project; const d = this.doc; if (!p || !d) return null; const s = this.settings;
-    if (p.busy) { p.again = [this.buildOptions(), d.path]; return null; }
     // Typesetting writes no file of the project: what is not saved goes along with it.
     p.unsaved = () => this.unsaved(p);
+    if (p.busy) return p.build(this.buildOptions(), d.path);
     for (const x of this.docs) if (x.project === p && x.kind === 'tex') this.learn(x);
     const main = p.main(d.path); if (!main) { if (!quiet) this.notice(T('조판할 .tex 파일이 없습니다', 'There is no .tex file to typeset'), 'warning'); return null; }
     if (s.autoKorean && !p.readOnly) await this.korean(p, main);

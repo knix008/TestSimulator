@@ -22,7 +22,7 @@ pub struct Picture { pub name: String, /** Share of the width of the text. */ pu
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Side { #[default] None, Left, Centre, Right }
 #[derive(Clone, Debug, Default)]
-pub struct Cell { pub runs: Vec<Run>, pub side: Side, pub across: usize, pub down: usize, pub covered: bool }
+pub struct Cell { pub runs: Vec<Run>, pub side: Side, pub across: usize, pub down: usize, pub covered: bool, /** The colour behind it. */ pub fill: String }
 #[derive(Clone, Debug, Default)]
 pub struct Table { pub rows: Vec<Vec<Cell>>, pub head: usize, pub lines: bool, pub side: Side }
 #[derive(Clone, Debug)]
@@ -81,7 +81,7 @@ pub fn plain(l: &[Run]) -> String {
 #[derive(Clone)]
 struct Macro { args: usize, first: Option<String>, body: String }
 #[derive(Clone)]
-struct Frame { macros: HashMap<String, Macro>, envs: HashMap<String, (Macro, String)>, theorems: HashMap<String, (String, String, bool)>, boxes: HashMap<String, usize> }
+struct Frame { macros: HashMap<String, Macro>, envs: HashMap<String, (Macro, String)>, theorems: HashMap<String, (String, String, bool)>, boxes: HashMap<String, Macro> }
 struct Reader {
     doc: Doc, def: Frame, para: Vec<Run>, stack: Vec<Vec<Block>>, side: Side, count: HashMap<String, usize>, labels: HashMap<String, (String, String)>, at: (String, String),
     float: String, chapters: bool, slides: bool, appendix: bool, title: Vec<Run>, author: Vec<Run>, date: Option<Vec<Run>>, today: String, bibs: Vec<bib::Entry>, style: String, cited: Vec<String>, items: Vec<(String, String)>, deep: usize, left: usize, listed: Vec<ListOpen>, marks: Vec<String>,
@@ -92,7 +92,7 @@ const HEADS: [&str; 7] = ["part", "chapter", "section", "subsection", "subsubsec
 const DRAWN: [&str; 14] = ["tikzpicture", "circuitikz", "ganttchart", "forest", "pspicture", "picture", "tikzcd", "feynman", "axis", "chart", "wheelchart", "timeline", "tangram", "asy"];
 const FORMULAS: [&str; 10] = ["equation", "align", "gather", "multline", "displaymath", "eqnarray", "flalign", "alignat", "math", "dmath"];
 /// Commands about the look of pages, with the number of their { }: they leave nothing behind.
-const SILENT: [(&str, usize); 120] = [("usepackage", 1), ("documentclass", 1), ("RequirePackage", 1), ("pagestyle", 1), ("thispagestyle", 1), ("pagenumbering", 1), ("setcounter", 2), ("addtocounter", 2), ("stepcounter", 1), ("refstepcounter", 1), ("newcounter", 1), ("setlength", 2), ("addtolength", 2), ("newlength", 1), ("settowidth", 2), ("vspace", 1), ("index", 1), ("bibliographystyle", 1), ("hypersetup", 1), ("geometry", 1), ("definecolor", 3), ("colorlet", 2), ("usetikzlibrary", 1), ("tikzset", 1), ("pgfplotsset", 1), ("usepgfplotslibrary", 1), ("lstset", 1), ("lstdefinestyle", 2), ("setlist", 1), ("titleformat", 5), ("titlespacing", 4), ("fancyhf", 1), ("fancyhead", 1), ("fancyfoot", 1), ("lhead", 1), ("chead", 1), ("rhead", 1), ("lfoot", 1), ("cfoot", 1), ("rfoot", 1), ("firstpageheader", 3), ("usetheme", 1), ("usecolortheme", 1), ("usefonttheme", 1), ("setbeamertemplate", 2), ("setbeamercolor", 2), ("setbeamerfont", 2), ("setbeamersize", 1), ("setbeamercovered", 1), ("beamertemplatenavigationsymbolsempty", 0), ("setmainfont", 1), ("setsansfont", 1), ("setmonofont", 1), ("setmainhangulfont", 1), ("setsanshangulfont", 1), ("setmonohangulfont", 1), ("setmathfont", 1), ("fontspec", 1), ("hangulfontspec", 1), ("newfontfamily", 2), ("newhangulfontfamily", 2), ("fontsize", 2), ("linespread", 1), ("setstretch", 1), ("changefontsize", 1), ("addbibresource", 1), ("graphicspath", 1), ("DeclareGraphicsExtensions", 1), ("captionsetup", 1), ("theoremstyle", 1), ("numberwithin", 2), ("addcontentsline", 3), ("markboth", 2), ("markright", 1), ("hyphenation", 1), ("sisetup", 1), ("tcbset", 1), ("tcbuselibrary", 1), ("rowcolors", 3), ("rowcolor", 1), ("cellcolor", 1), ("columncolor", 1), ("arrayrulecolor", 1), ("cmidrule", 1), ("cline", 1), ("cmidrulewidth", 0), ("specialrule", 3), ("algrenewcommand", 2), ("algnewcommand", 2), ("floatname", 2), ("renewcommand*", 2), ("includeonly", 1), ("nocite", 1), ("pgfmathsetmacro", 2), ("pgfmathparse", 1), ("phantom", 1), ("hphantom", 1), ("vphantom", 1), ("phantomsection", 0), ("makeatletter", 0), ("makeatother", 0), ("linenumbers", 0), ("tableofcontentsname", 0), ("AtBeginDocument", 1), ("AtEndDocument", 1), ("AtBeginSection", 1), ("newtcbox", 2), ("pagecolor", 1), ("enlargethispage", 1), ("printindex", 0), ("makeindex", 0), ("glossary", 1), ("listoffigures", 0), ("listoftables", 0), ("lstlistoflistings", 0), ("sbox", 2), ("savebox", 2), ("newsavebox", 1), ("usebox", 1), ("logo", 1)];
+const SILENT: [(&str, usize); 115] = [("usepackage", 1), ("documentclass", 1), ("RequirePackage", 1), ("pagestyle", 1), ("thispagestyle", 1), ("pagenumbering", 1), ("setlength", 2), ("addtolength", 2), ("newlength", 1), ("settowidth", 2), ("vspace", 1), ("index", 1), ("bibliographystyle", 1), ("hypersetup", 1), ("geometry", 1), ("definecolor", 3), ("colorlet", 2), ("usetikzlibrary", 1), ("tikzset", 1), ("pgfplotsset", 1), ("usepgfplotslibrary", 1), ("lstset", 1), ("lstdefinestyle", 2), ("setlist", 1), ("titleformat", 5), ("titlespacing", 4), ("fancyhf", 1), ("fancyhead", 1), ("fancyfoot", 1), ("lhead", 1), ("chead", 1), ("rhead", 1), ("lfoot", 1), ("cfoot", 1), ("rfoot", 1), ("firstpageheader", 3), ("usetheme", 1), ("usecolortheme", 1), ("usefonttheme", 1), ("setbeamertemplate", 2), ("setbeamercolor", 2), ("setbeamerfont", 2), ("setbeamersize", 1), ("setbeamercovered", 1), ("beamertemplatenavigationsymbolsempty", 0), ("setmainfont", 1), ("setsansfont", 1), ("setmonofont", 1), ("setmainhangulfont", 1), ("setsanshangulfont", 1), ("setmonohangulfont", 1), ("setmathfont", 1), ("fontspec", 1), ("hangulfontspec", 1), ("newfontfamily", 2), ("newhangulfontfamily", 2), ("fontsize", 2), ("linespread", 1), ("setstretch", 1), ("changefontsize", 1), ("addbibresource", 1), ("graphicspath", 1), ("DeclareGraphicsExtensions", 1), ("captionsetup", 1), ("theoremstyle", 1), ("numberwithin", 2), ("addcontentsline", 3), ("markboth", 2), ("markright", 1), ("hyphenation", 1), ("sisetup", 1), ("tcbset", 1), ("tcbuselibrary", 1), ("rowcolors", 3), ("rowcolor", 1), ("cellcolor", 1), ("columncolor", 1), ("arrayrulecolor", 1), ("cmidrule", 1), ("cline", 1), ("cmidrulewidth", 0), ("specialrule", 3), ("algrenewcommand", 2), ("algnewcommand", 2), ("floatname", 2), ("renewcommand*", 2), ("includeonly", 1), ("nocite", 1), ("pgfmathsetmacro", 2), ("pgfmathparse", 1), ("phantom", 1), ("hphantom", 1), ("vphantom", 1), ("phantomsection", 0), ("makeatletter", 0), ("makeatother", 0), ("linenumbers", 0), ("tableofcontentsname", 0), ("AtBeginDocument", 1), ("AtEndDocument", 1), ("AtBeginSection", 1), ("newtcbox", 2), ("pagecolor", 1), ("enlargethispage", 1), ("printindex", 0), ("makeindex", 0), ("glossary", 1), ("listoffigures", 0), ("listoftables", 0), ("lstlistoflistings", 0), ("sbox", 2), ("savebox", 2), ("newsavebox", 1), ("usebox", 1), ("logo", 1)];
 const SIGNS: [(&str, &str); 72] = [("ldots", "…"), ("dots", "…"), ("textellipsis", "…"), ("textbackslash", "\\"), ("textasciitilde", "~"), ("textasciicircum", "^"), ("textbar", "|"), ("textless", "<"), ("textgreater", ">"), ("textunderscore", "_"), ("textbullet", "•"), ("textperiodcentered", "·"), ("textdegree", "°"), ("texteuro", "€"), ("euro", "€"), ("pounds", "£"), ("textsterling", "£"), ("S", "§"), ("P", "¶"), ("copyright", "©"), ("textcopyright", "©"), ("textregistered", "®"), ("texttrademark", "™"), ("dag", "†"), ("ddag", "‡"), ("ss", "ß"), ("ae", "æ"), ("AE", "Æ"), ("oe", "œ"), ("OE", "Œ"), ("o", "ø"), ("O", "Ø"), ("aa", "å"), ("AA", "Å"), ("l", "ł"), ("L", "Ł"), ("i", "ı"), ("LaTeX", "LaTeX"), ("TeX", "TeX"), ("LaTeXe", "LaTeX2e"), ("XeLaTeX", "XeLaTeX"), ("quad", "\u{2003}"), ("qquad", "\u{2003}\u{2003}"), ("enspace", "\u{2002}"), ("thinspace", "\u{2009}"), ("textemdash", "—"), ("textendash", "–"), ("textquoteleft", "‘"), ("textquoteright", "’"), ("textquotedblleft", "“"), ("textquotedblright", "”"), ("guillemotleft", "«"), ("guillemotright", "»"), ("checkmark", "✓"), ("bigstar", "★"), ("star", "⋆"), ("blacksquare", "■"), ("square", "□"), ("Box", "□"), ("qed", "∎"), ("qedhere", "∎"), ("faPhone", "☎"), ("faEnvelope", "✉"), ("faMapMarker", "⌖"), ("faGlobe", "⊕"), ("ding", "•"), ("slash", "/"), ("colon", ":"), ("lq", "‘"), ("rq", "’"), ("textminus", "−"), ("textmu", "µ")];
 const SIZES: [(&str, u16); 10] = [("tiny", 50), ("scriptsize", 70), ("footnotesize", 80), ("small", 90), ("normalsize", 0), ("large", 120), ("Large", 144), ("LARGE", 173), ("huge", 207), ("Huge", 249)];
 
@@ -100,15 +100,21 @@ const SIZES: [(&str, u16); 10] = [("tiny", 50), ("scriptsize", 70), ("footnotesi
 pub fn read(text: &str, bibs: &str, today: &str) -> Doc {
     // Comments go first: they would come along with every argument.
     let mut s = String::with_capacity(text.len()); for t in lex(text) { if t.kind != Kind::Comment { s.push_str(t.text) } else if s.ends_with('\n') || s.is_empty() { s.push('\u{1}') } }
-    let s = s.replace("\u{1}\n", "").replace('\u{1}', "");
+    let s = s.replace("\u{1}\n", "").replace('\u{1}', ""); let s = if s.contains("\\ExplSyntaxOn") { programmed(&s) } else { s }; let s = if s.contains("{beamer}") { without_steps(&s) } else { s };
     let cut = s.find("\\begin{document}"); let (pre, body) = match cut { Some(i) => (&s[..i], &s[i + 16..]), None => ("", &s[..]) }; let body = body.find("\\end{document}").map_or(body, |i| &body[..i]);
     let mut r = Reader { doc: Doc { paper: (21.0, 29.7), margins: [2.5; 4], ..Doc::default() }, def: Frame { macros: HashMap::new(), envs: HashMap::new(), theorems: HashMap::new(), boxes: HashMap::new() }, para: vec![], stack: vec![vec![]], side: Side::None, count: HashMap::new(), labels: HashMap::new(), at: Default::default(), float: String::new(), chapters: false, slides: false, appendix: false, title: vec![], author: vec![], date: None, today: today.into(), bibs: bib::parse(bibs), style: "plain".into(), cited: vec![], items: vec![], deep: 0, left: 60_000, listed: vec![], marks: vec![] };
-    r.doc.pre = pre.into(); r.preamble(pre);
+    r.doc.pre = pre.into();
     // The names of commands are English in every document.
     let (mut hangul, mut latin, mut name) = (0usize, 0usize, false); for c in body.chars() { if c == '\\' { name = true } else if c.is_ascii_alphabetic() { if !name { latin += 1 } } else { name = false; if ('가'..='힣').contains(&c) { hangul += 1 } } } r.doc.korean = hangul * 3 > latin || hangul > 400 || hangul * 12 > latin && ["kotex", "oblivoir", "xeCJK", "hangul", "fontspec"].iter().any(|w| pre.contains(w));
+    r.today = said(today, r.doc.korean); r.preamble(pre);
     for d in [("theorem", "정리", "Theorem"), ("lemma", "보조정리", "Lemma"), ("definition", "정의", "Definition"), ("example", "예제", "Example"), ("corollary", "따름정리", "Corollary")] { let w = r.t(d.1, d.2).to_string(); r.def.theorems.entry(d.0.into()).or_insert((w, String::new(), true)); }
     r.walk(body, &mut Look::default()); r.close();
     r.finish()
+}
+/// 2026-01-02 as the document writes it.
+fn said(day: &str, korean: bool) -> String {
+    let l: Vec<usize> = day.split('-').filter_map(|x| x.parse().ok()).collect(); let [y, m, d] = l[..] else { return day.into() }; if !(1..=12).contains(&m) { return day.into() }
+    if korean { format!("{y}년 {m}월 {d}일") } else { format!("{} {d}, {y}", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]) }
 }
 fn number(k: usize, how: &str) -> String {
     match how { "a" | "A" => { let mut n = k; let mut s = String::new(); while n > 0 { n -= 1; s.insert(0, (if how == "a" { b'a' } else { b'A' } + (n % 26) as u8) as char); n /= 26 } s }
@@ -159,7 +165,7 @@ impl Reader {
             match k.text {
                 "\\documentclass" => {
                     let (o, a, _) = arguments(s, &t, i + 1, true, 1); let c = a.first().unwrap_or(&"article").trim().to_string(); let o = o.unwrap_or("");
-                    self.chapters = matches!(c.as_str(), "book" | "report" | "memoir" | "scrbook" | "scrreprt" | "ctexbook") || c == "oblivoir" && o.contains("chapter"); self.slides = c == "beamer"; self.doc.class = c;
+                    self.chapters = matches!(c.as_str(), "book" | "report" | "memoir" | "scrbook" | "scrreprt" | "ctexbook") || c == "oblivoir" && o.contains("chapter"); self.slides = c == "beamer"; if self.slides { self.doc.paper = (25.4, if o.contains("169") { 14.29 } else if o.contains("1610") { 15.88 } else { 19.05 }); self.doc.margins = [1.5, 1.5, 1.2, 1.2] } self.doc.class = c;
                     for (p, w, h) in [("a5paper", 14.8, 21.0), ("b5paper", 17.6, 25.0), ("letterpaper", 21.59, 27.94), ("legalpaper", 21.59, 35.56), ("a3paper", 29.7, 42.0)] { if o.contains(p) { self.doc.paper = (w, h) } }
                     if o.contains("landscape") { self.doc.paper = (self.doc.paper.1, self.doc.paper.0) }
                 }
@@ -183,12 +189,12 @@ impl Reader {
         match n {
             "newcommand" | "renewcommand" | "providecommand" | "DeclareRobustCommand" => { let (_, a, j) = arguments(s, t, i, false, 1); let name = a.first()?.trim().strip_prefix('\\')?.to_string(); let (args, first, j) = count(t, j); let (_, b, z) = arguments(s, t, j, false, 1); let body = b.first()?.to_string(); if !(n == "renewcommand" && (name.starts_with("the") || HEADS.contains(&name.as_str()))) && !(n == "providecommand" && self.def.macros.contains_key(&name)) { self.def.macros.insert(name, Macro { args, first, body }); } Some(z) }
             "NewDocumentCommand" | "RenewDocumentCommand" | "NewExpandableDocumentCommand" | "DeclareDocumentCommand" => { let (_, a, z) = arguments(s, t, i, false, 3); if a.len() == 3 { let first = a[1].trim_start().starts_with(['O', 'o']).then(|| a[1].split_once('{').and_then(|x| x.1.split_once('}')).map_or(String::new(), |x| x.0.into())); self.def.macros.insert(a[0].trim().trim_start_matches('\\').into(), Macro { args: a[1].chars().filter(|c| matches!(c, 'm' | 'O' | 'o')).count(), first, body: a[2].into() }); } Some(z) }
-            "def" | "gdef" | "xdef" | "edef" => { let k = next(t, i); let name = t.get(k)?.text.strip_prefix('\\')?.to_string(); let mut j = k + 1; let mut args = 0; while t.get(j).is_some_and(|x| x.kind != Kind::Open) { args += t[j].text.matches('#').count(); j += 1 } let g = group(t, j)?; self.def.macros.insert(name, Macro { args, first: None, body: s[t[j].end()..t[g.0].at].into() }); Some(g.1) }
+            "def" | "gdef" | "xdef" | "edef" => { let k = next(t, i); let name = t.get(k)?.text.strip_prefix('\\')?.to_string(); let mut j = k + 1; let mut args = 0; while t.get(j).is_some_and(|x| x.kind != Kind::Open) { args += t[j].text.matches('#').count(); j += 1 } let g = group(t, j)?; let body = &s[t[j].end()..t[g.0].at]; let body = if n == "xdef" || n == "edef" { self.evaluate(body) } else { body.into() }; self.def.macros.insert(name, Macro { args, first: None, body }); Some(g.1) }
             "let" => { let k = next(t, i); Some((k + 2).min(t.len())) }
             "DeclareMathOperator" => { let (_, a, z) = arguments(s, t, i, false, 2); if a.len() == 2 { self.def.macros.insert(a[0].trim().trim_start_matches('\\').into(), Macro { args: 0, first: None, body: format!("\\operatorname{{{}}}", a[1]) }); } Some(z) }
             "newenvironment" | "renewenvironment" => { let (_, a, j) = arguments(s, t, i, false, 1); let name = a.first()?.trim().to_string(); let (args, first, j) = count(t, j); let (_, b, z) = arguments(s, t, j, false, 2); if b.len() == 2 { self.def.envs.insert(name, (Macro { args, first, body: b[0].into() }, b[1].into())); } Some(z) }
             "newtheorem" => { let (_, a, j) = arguments(s, t, i, false, 1); let name = a.first()?.trim().to_string(); let (with, b, j) = arguments(s, t, j, true, 1); let (_, _, z) = arguments(s, t, j, true, 0); let star = t.get(i.wrapping_sub(1)).is_some_and(|k| k.text.ends_with('*')); self.def.theorems.insert(name, (b.first().unwrap_or(&"").to_string(), with.unwrap_or("").to_string(), !star)); Some(z) }
-            "newtcolorbox" | "NewTColorBox" | "newmdenv" => { let (_, _, j) = arguments(s, t, i, true, 0); let (_, a, j) = arguments(s, t, j, false, 1); let name = a.first()?.trim().to_string(); let (args, _, j) = count(t, j); let (_, _, z) = arguments(s, t, j, false, 1); self.def.boxes.insert(name, args); Some(z) }
+            "newtcolorbox" | "NewTColorBox" | "newmdenv" => { let (o, _, j) = arguments(s, t, i, true, 0); let (_, a, j) = arguments(s, t, j, false, 1); let name = a.first()?.trim().to_string(); if n == "newmdenv" { self.def.boxes.insert(name, Macro { args: 0, first: None, body: o.unwrap_or("").into() }); return Some(j) } let (args, first, j) = if n == "newtcolorbox" { count(t, j) } else { let (_, a, z) = arguments(s, t, j, false, 1); let a = a.first().unwrap_or(&""); (a.chars().filter(|c| matches!(c, 'm' | 'O' | 'o')).count(), a.trim_start().starts_with(['O', 'o']).then(String::new), z) }; let (_, b, z) = arguments(s, t, j, false, 1); self.def.boxes.insert(name, Macro { args, first, body: b.first().unwrap_or(&"").to_string() }); Some(z) }
             _ => None,
         }
     }
@@ -239,10 +245,15 @@ impl Reader {
     }
     /// The document's own commands in a formula, carried out.
     fn expand(&mut self, s: &str, deep: usize) -> String {
-        if deep > 12 || self.def.macros.is_empty() || !s.contains('\\') { return s.into() }
+        if deep > 12 || !s.contains('\\') { return s.into() }
         let t = lex(s); let mut o = String::new(); let mut i = 0; let mut did = false;
-        while i < t.len() { if t[i].kind == Kind::Command { if let Some(m) = self.def.macros.get(t[i].text.trim_start_matches('\\')).cloned() { if self.left > 0 { self.left -= 1; let (b, z) = fill(&m, s, &t, i + 1); o.push_str(&b); if t.get(z).is_some_and(|x| x.text.starts_with(|c: char| c.is_ascii_alphabetic())) { o.push(' ') } i = z; did = true; continue } } } o.push_str(t[i].text); i += 1 }
-        if did { self.expand(&o, deep + 1) } else { o }
+        while i < t.len() { if t[i].kind == Kind::Command { let name = t[i].text.trim_start_matches('\\'); let bare = name.trim_end_matches('*'); if let Some(m) = self.def.macros.get(name).or_else(|| self.def.macros.get(bare)).cloned() { if self.left > 0 { self.left -= 1; let times = name != bare && !self.def.macros.contains_key(name); let (b, z) = fill(&m, s, &t, i + 1); o.push_str(&b); if times { o.push('*') } if t.get(z).is_some_and(|x| x.text.starts_with(|c: char| c.is_ascii_alphabetic())) { o.push(' ') } i = z; did = true; continue } } } o.push_str(t[i].text); i += 1 }
+        if did { self.expand(&o, deep + 1) } else { quantities(&o) }
+    }
+    /// Own commands and sums carried out, as \\edef does.
+    fn evaluate(&mut self, s: &str) -> String {
+        let s = self.expand(s, 0); let t = lex(&s); let mut o = String::new(); let mut i = 0;
+        while i < t.len() { let n = t[i].text; if matches!(n, "\\fpeval" | "\\inteval" | "\\numexpr") { let (_, a, z) = arguments(&s, &t, i + 1, false, 1); if let Some(v) = a.first().and_then(|a| calculate(a)) { o += &amount(v); i = z; continue } } if n == "\\value" { let (_, a, z) = arguments(&s, &t, i + 1, false, 1); o += &self.count.get(a.first().unwrap_or(&"").trim()).copied().unwrap_or(0).to_string(); i = z; continue } o.push_str(n); i += 1 } o
     }
     fn draw(&mut self, s: &str, look: &Look) {
         // What is laid over the page belongs to the page, not to the text.
@@ -265,18 +276,20 @@ impl Reader {
         for r in split_rows(&body) {
             let t = lex(&r); let lines = t.iter().filter(|k| matches!(k.text, "\\midrule" | "\\hline" | "\\endhead" | "\\endfirsthead")).map(|k| k.text).collect::<Vec<_>>(); if !tab.rows.is_empty() && tab.head == 0 && lines.iter().any(|l| *l == "\\midrule" || *l == "\\hline" && tab.rows.len() == 1 || l.starts_with("\\endf") || *l == "\\endhead") { tab.head = tab.rows.len() }
             let r = ["\\toprule", "\\midrule", "\\bottomrule", "\\hline", "\\endhead", "\\endfirsthead", "\\endfoot", "\\endlastfoot", "\\addlinespace"].iter().fold(r.clone(), |r, w| r.replace(w, " ")); let r = r.trim(); if r.is_empty() { continue }
-            let mut row: Vec<Cell> = vec![];
+            let mut row: Vec<Cell> = vec![]; let behind = self.behind(r, "\\rowcolor");
             for c in split_cells(r) {
                 if open.get(row.len()).is_some_and(|n| *n > 0) && c.trim().is_empty() { open[row.len()] -= 1; row.push(Cell { covered: true, across: 1, down: 1, ..Cell::default() }); continue }
                 let (mut c, mut across, mut down, mut side) = (c, 1, 1, sides.get(row.iter().map(|c| c.across.max(1)).sum::<usize>()).copied().unwrap_or_default());
                 for _ in 0..2 { let x = c.trim().to_string(); let t = lex(&x); if t.first().is_some_and(|k| k.text == "\\multicolumn" || k.text == "\\multirow" || k.text == "\\multirow*") { let many = t[0].text == "\\multicolumn"; let (_, a, _) = arguments(&x, &t, 1, true, 3); if a.len() == 3 { let n = a[0].trim().trim_start_matches('-').parse().unwrap_or(1); if many { across = n; side = if a[1].contains('c') { Side::Centre } else if a[1].contains('r') { Side::Right } else { Side::Left } } else { down = n } c = a[2].to_string() } } }
                 let at = row.len(); if down > 1 { if open.len() <= at { open.resize(at + 1, 0) } open[at] = down - 1 }
-                let runs = self.runs(&c, look); row.push(Cell { runs, side, across, down, covered: false });
+                let runs = self.runs(&c, look); let own = self.behind(&c, "\\cellcolor"); row.push(Cell { runs, side, across, down, covered: false, fill: if own.is_empty() { behind.clone() } else { own } });
             }
             tab.rows.push(row);
         }
         self.para = kept; if !tab.rows.is_empty() { self.close(); for m in std::mem::take(&mut self.marks) { self.block(Block::Para { runs: vec![Run { what: What::Mark(m), look: Look::default() }], side: Side::None }) } self.block(Block::Table(tab)) }
     }
+    /// The colour \rowcolor or \cellcolor gives.
+    fn behind(&self, s: &str, what: &str) -> String { let t = lex(s); t.iter().position(|k| k.text == what).map_or(String::new(), |i| { let (o, a, _) = arguments(s, &t, i + 1, true, 1); a.first().map_or(String::new(), |a| colour(a, o, &self.doc.pre)) }) }
     /// Own commands that stand for whole rows of a table (a row of an invoice).
     fn expand_rows(&mut self, s: &str) -> String {
         let t = lex(s); let mut o = String::new(); let mut i = 0;
@@ -292,7 +305,7 @@ impl Reader {
             let mut l = vec![Run { what: What::Words(format!("{words}{k}")), look: Look { bold: true, ..Look::default() } }]; if let Some(o) = o { l.push(Run { what: What::Words(" (".into()), look: Look::default() }); l.extend(self.runs(o, &Look::default())); l.push(Run { what: What::Words(")".into()), look: Look::default() }) } l.push(Run { what: What::Words(". ".into()), look: Look { bold: true, ..Look::default() } });
             self.close(); self.para = l; let body = t.get(z).map_or("", |k| &s[k.at..]); self.walk(body, &mut look.clone()); self.close(); return
         }
-        if let Some(n) = self.def.boxes.get(name).copied() { let (o, a, z) = arguments(s, &t, 0, true, n); let title = o.or(a.first().copied()).unwrap_or("").to_string(); let title = options(&title).iter().find(|x| x.0 == "title").map_or(if title.contains('=') { String::new() } else { title.clone() }, |x| x.1.clone()); let title = self.runs(&title, &Look { bold: true, ..Look::default() }); let blocks = self.inside(t.get(z).map_or("", |k| &s[k.at..]), look); self.block(Block::Boxed { title, blocks }); return }
+        if let Some(m) = self.def.boxes.get(name).cloned() { let (b, z) = fill(&m, s, &t, 0); let title = options(&b).into_iter().find(|x| x.0 == "title" || x.0 == "frametitle").map_or(String::new(), |x| x.1); let title = self.runs(&title, &Look { bold: true, ..Look::default() }); let blocks = self.inside(t.get(z).map_or("", |k| &s[k.at..]), look); self.block(Block::Boxed { title, blocks }); return }
         let behind = |opts: bool, n: usize| -> (String, Vec<String>, String) { let (o, a, z) = arguments(s, &t, 0, opts, n); (o.unwrap_or("").into(), a.iter().map(|x| x.to_string()).collect(), t.get(z).map_or("", |k| &s[k.at..]).into()) };
         match base {
             "itemize" | "enumerate" | "description" | "questions" | "parts" | "subparts" | "choices" | "oneparchoices" | "checkboxes" | "compactitem" | "compactenum" | "inparaenum" => { self.deep += 1; self.list(base, s, look); self.deep -= 1 }
@@ -312,7 +325,7 @@ impl Reader {
     fn known(&mut self, base: &str, s: &str, behind: &dyn Fn(bool, usize) -> (String, Vec<String>, String), look: &Look) {
         match base {
             "minipage" | "column" | "multicols" | "spacing" | "adjustbox" | "textblock" | "adjustwidth" => { let (_, _, b) = behind(true, if base == "adjustwidth" { 2 } else { 1 }); let b = b.trim_start(); let b = if base == "multicols" && b.starts_with('[') { let t = lex(b); let (_, _, z) = arguments(b, &t, 0, true, 0); t.get(z).map_or("", |k| &b[k.at..]) } else { b }; self.close(); let side = self.side; self.walk(b, &mut look.clone()); self.close(); self.side = side }
-            "frame" => { let t = lex(s); let (_, _, z) = arguments(s, &t, 0, true, 0); let k = next(&t, z); let titled = t.get(k).is_some_and(|x| x.kind == Kind::Open); let (_, a, z) = arguments(s, &t, z, false, usize::from(titled)); self.close(); if !self.stack.last().is_none_or(Vec::is_empty) { self.block(Block::NewPage) } if let Some(a) = a.first() { let runs = self.runs(a, &Look::default()); let id = self.id(); self.block(Block::Head { level: 2, number: String::new(), runs, id }) } let side = self.side; self.walk(t.get(z).map_or("", |k| &s[k.at..]), &mut look.clone()); self.close(); self.side = side }
+            "frame" => { let t = lex(s); let (_, _, z) = arguments(s, &t, 0, true, 0); let k = next(&t, z); let titled = t.get(k).is_some_and(|x| x.kind == Kind::Open); let (_, a, z) = arguments(s, &t, z, false, usize::from(titled)); self.close(); if !matches!(self.stack.last().and_then(|l| l.last()), None | Some(Block::Head { .. })) { self.block(Block::NewPage) } if let Some(a) = a.first().filter(|a| !matches!(self.stack.last().and_then(|l| l.last()), Some(Block::Head { runs, .. }) if plain(runs) == a.trim())) { let runs = self.runs(a, &Look::default()); let id = self.id(); self.block(Block::Head { level: 2, number: String::new(), runs, id }) } let side = self.side; self.walk(t.get(z).map_or("", |k| &s[k.at..]), &mut look.clone()); self.close(); self.side = side }
             "block" | "exampleblock" | "alertblock" => { let (_, a, b) = behind(false, 1); let title = self.runs(a.first().map_or("", |x| x), &Look { bold: true, ..Look::default() }); let blocks = self.inside(&b, look); self.block(Block::Boxed { title, blocks }) }
             "tcolorbox" | "mdframed" | "framed" | "shaded" => { let (o, _, b) = behind(true, 0); let title = options(&o).into_iter().find(|x| x.0 == "title" || x.0 == "frametitle").map_or(String::new(), |x| x.1); let title = self.runs(&title, &Look { bold: true, ..Look::default() }); let blocks = self.inside(&b, look); self.block(Block::Boxed { title, blocks }) }
             "titlepage" => { self.close(); let side = self.side; self.walk(s, &mut look.clone()); self.close(); self.side = side; self.block(Block::NewPage) }
@@ -339,7 +352,7 @@ impl Reader {
                 "EndIf" | "EndWhile" | "EndFor" | "EndLoop" | "EndFunction" | "EndProcedure" => { end(&mut line, &mut lead, deep); deep = deep.saturating_sub(1); continue } "Comment" => { let (a, z) = arg(i); i = z; line.push_str(&format!("  ▷ {a}")); continue } _ => { line.push_str(k.text); continue } };
             end(&mut line, &mut lead, deep); if c { deep = deep.saturating_sub(1) } line = w; end(&mut line, &mut lead, deep); if o { deep += 1 }
         }
-        end(&mut line, &mut lead, deep); out.iter().map(|l| { let r = self.runs(&l.replace("    ", "\u{2003}"), &Look::default()); r.iter().map(|r| match &r.what { What::Math(m) => crate::export::math_words(m), _ => plain(std::slice::from_ref(r)) }).collect::<String>() }).collect::<Vec<_>>().join("\n")
+        end(&mut line, &mut lead, deep); out.iter().map(|l| { let words = l.trim_start_matches(' '); let r = self.runs(words, &Look::default()); " ".repeat(l.len() - words.len()) + &r.iter().map(|r| match &r.what { What::Math(m) => crate::export::math_words(m), _ => plain(std::slice::from_ref(r)) }).collect::<String>() }).collect::<Vec<_>>().join("\n")
     }
     fn id(&mut self) -> String { let k = self.step("\u{1}id"); format!("s{k}") }
     fn sources_head(&mut self) { let w = self.t("참고 문헌", "References"); let id = self.id(); self.block(Block::Head { level: 1, number: String::new(), runs: vec![Run { what: What::Words(w.into()), look: Look::default() }], id }) }
@@ -409,6 +422,7 @@ impl Reader {
         if let Some(x) = SIGNS.iter().find(|x| x.0 == n) { self.say(x.1, look); let z = i; if n == "ding" { return one(false).2 } if t.get(z).is_some_and(|k| k.kind == Kind::Open) && t.get(z + 1).is_some_and(|k| k.kind == Kind::Close) { return z + 2 } return eat(t, z) }
         if let Some(x) = SIZES.iter().find(|x| x.0 == n) { look.size = x.1; return i }
         if let Some(x) = SILENT.iter().find(|x| x.0 == n) { if n == "bibliographystyle" { if let (_, Some(a), _) = one(false) { self.style = a } } if n == "nocite" { if let (_, Some(a), _) = one(false) { self.cited.extend(a.split(',').map(|k| k.trim().to_string())) } } let (_, _, mut z) = arguments(s, t, i, true, 0); if x.1 > 0 { let r = arguments(s, t, z, false, x.1); z = r.2; let k = next(t, z); if n == "cmidrule" && t.get(k).is_some_and(|k| k.kind == Kind::Open) { z = arguments(s, t, z, false, 1).2 } if matches!(n, "setmainfont" | "fontspec" | "hangulfontspec" | "setsansfont" | "titlespacing") { z = arguments(s, t, z, true, 0).2 } } return z }
+        if let Some(v) = n.strip_prefix("the").and_then(|c| self.count.get(c)).copied() { self.say(&v.to_string(), look); return eat(t, i) }
         match n {
             "textbf" => with!(self, Look { bold: true, ..look.clone() }), "textit" | "textsl" => with!(self, Look { italic: true, ..look.clone() }), "emph" => with!(self, Look { italic: !look.italic, ..look.clone() }), "alert" => with!(self, Look { color: "CC0000".into(), ..look.clone() }), "structure" => with!(self, Look { bold: true, ..look.clone() }),
             "texttt" | "code" | "path" => with!(self, Look { mono: true, ..look.clone() }), "underline" | "uline" => with!(self, Look { under: true, ..look.clone() }), "sout" | "st" | "cancel" => with!(self, Look { strike: true, ..look.clone() }), "textsc" => with!(self, Look { caps: true, ..look.clone() }), "textsf" => with!(self, Look { sans: true, ..look.clone() }),
@@ -420,6 +434,10 @@ impl Reader {
             "color" => { let (o, a, z) = one(true); if let Some(a) = a { look.color = colour(&a, o.as_deref(), &self.doc.pre) } z }
             "bfseries" | "bf" => { look.bold = true; i } "mdseries" => { look.bold = false; i } "itshape" | "it" | "em" | "slshape" => { look.italic = true; i } "upshape" => { look.italic = false; i } "ttfamily" | "tt" => { look.mono = true; i } "sffamily" | "sf" => { look.sans = true; i } "scshape" => { look.caps = true; i } "normalfont" | "rmfamily" => { let (c, z) = (look.color.clone(), look.size); *look = Look { color: c, size: z, ..Look::default() }; i }
             "centering" | "Centering" => { self.side = Side::Centre; i } "raggedright" | "RaggedRight" => { self.side = Side::Left; i } "raggedleft" => { self.side = Side::Right; i }
+            "newcounter" | "stepcounter" | "refstepcounter" | "setcounter" | "addtocounter" => { let (_, a, z) = arguments(s, t, i, false, if n.starts_with("set") || n.starts_with("add") { 2 } else { 1 }); let k = a.first().unwrap_or(&"").trim().to_string(); let v = a.get(1).map_or(1, |v| { let v = self.evaluate(v); calculate(&v).unwrap_or(0.0) as i64 }); let c = self.count.entry(k.clone()).or_default(); match n { "newcounter" => *c = 0, "setcounter" => *c = v.max(0) as usize, _ => *c = (*c as i64 + v).max(0) as usize } if n == "refstepcounter" { let v = *c; self.at = (k, v.to_string()) } if n == "newcounter" { arguments(s, t, z, true, 0).2 } else { z } }
+            "arabic" | "alph" | "Alph" | "roman" | "Roman" | "value" => { let (_, a, z) = one(false); let v = self.count.get(a.as_deref().unwrap_or("").trim()).copied().unwrap_or(0); self.say(&number(v, match n { "alph" => "a", "Alph" => "A", "roman" => "i", "Roman" => "I", _ => "1" }), look); z }
+            "fpeval" | "inteval" | "exportamount" => { let (_, a, z) = one(false); let a = self.evaluate(&a.unwrap_or_default()); let v = calculate(&a).map_or(a, |v| if n == "exportamount" { thousands(v) } else { amount(v) }); self.say(&v, look); z }
+            "gradetable" | "pointtable" => { let z = arguments(s, t, i, true, 0).2; arguments(s, t, z, true, 0).2 }
             "\\" | "newline" | "linebreak" => { let z = arguments(s, t, i, true, 0).2; self.put(What::Break, look); z }
             "par" | "bigskip" | "medskip" | "smallskip" | "vfill" | "bigbreak" | "filbreak" => { self.close(); i }
             "newpage" | "clearpage" | "cleardoublepage" | "pagebreak" => { self.close(); let z = arguments(s, t, i, true, 0).2; if !self.stack.last().is_none_or(Vec::is_empty) && self.stack.len() == 1 { self.block(Block::NewPage) } z }
@@ -430,7 +448,7 @@ impl Reader {
             "today" => { let d = self.today.clone(); self.say(&d, look); eat(t, i) }
             "title" | "author" | "date" | "subtitle" | "institute" => { let (_, a, z) = one(true); if let Some(a) = a { let a = a.replace("\\and", " \\quad "); let r = self.runs(&a, &Look::default()); match n { "title" => self.title = r, "author" => self.author = r, "date" => self.date = Some(r), _ => { if !self.title.is_empty() && n == "subtitle" { self.title.push(Run { what: What::Words(" – ".into()), look: Look::default() }); self.title.extend(r) } else if n == "institute" { self.author.push(Run { what: What::Break, look: Look::default() }); self.author.extend(r) } } } } z }
             "maketitle" | "titlepage" => { self.close(); let (title, author) = (self.title.clone(), self.author.clone()); let date = self.date.clone().unwrap_or_else(|| vec![Run { what: What::Words(self.today.clone()), look: Look::default() }]); if !title.is_empty() { self.block(Block::Title { title, author, date }) } i }
-            "tableofcontents" => { self.close(); if !self.slides { self.block(Block::Contents) } i }
+            "tableofcontents" => { self.close(); self.block(Block::Contents); i }
             "hrule" | "hrulefilll" => { self.close(); self.block(Block::Rule); i } "rule" => { let (_, a, z) = arguments(s, t, i, true, 2); if a.first().is_some_and(|w| length(w).1.is_some()) { self.close(); self.block(Block::Rule) } z }
             "label" => { let (_, a, z) = one(false); if let Some(a) = a { let a = a.trim().to_string(); let at = self.at.clone(); self.labels.insert(a.clone(), at); if self.para.is_empty() { self.marks.push(a) } else { self.put(What::Mark(a), look) } } z }
             "ref" | "eqref" | "pageref" | "autoref" | "cref" | "Cref" | "nameref" | "vref" | "hyperref" => { let (o, a, z) = one(n == "hyperref"); if n == "hyperref" { if let (Some(o), Some(a)) = (o, a) { let runs = self.runs(&a, look); self.put(What::Link { to: format!("#{o}"), runs }, look) } return z } for (j, k) in a.unwrap_or_default().split(',').enumerate() { if j > 0 { self.say(", ", look) } self.put(What::Ref { key: k.trim().into(), how: n.into(), words: String::new() }, look) } z }
@@ -454,7 +472,7 @@ impl Reader {
             "SI" | "qty" | "num" | "si" | "unit" | "SIrange" | "ang" => { let k = if matches!(n, "SI" | "qty") { 2 } else { 1 }; let (_, a, z) = arguments(s, t, i, true, k); let mut o = String::new(); for (j, x) in a.iter().enumerate() { if matches!(n, "si" | "unit") || k == 2 && j == 1 { if k == 2 { o.push('\u{a0}') } o.push_str(&units(x)) } else { let mut x = x.replace('.', "."); if let Some(e) = x.find('e') { x = format!("{}×10^{}", &x[..e], &x[e + 1..]) } o.push_str(&x); if n == "ang" { o.push('°') } } } let mut l = look.clone(); for (j, p) in o.split('^').enumerate() { if j == 0 { self.say(p, look); continue } let e = p.find(|c: char| !(c.is_ascii_digit() || c == '-' || c == '−')).unwrap_or(p.len()); l.shift = 1; self.say(&p[..e].replace('-', "−"), &l); l.shift = look.shift; self.say(&p[e..], look) } z }
             "lettrine" => { let (_, a, z) = arguments(s, t, i, true, 2); for x in a { self.walk(x, &mut look.clone()) } z }
             "input" | "include" | "subfile" | "titlegraphic" | "insertframenumber" | "movie" => one(false).2, "only" | "onslide" | "uncover" | "visible" | "invisible" => i, "frametitle" | "framesubtitle" => { let (_, a, z) = one(false); if let Some(a) = a { self.close(); let runs = self.runs(&a, &Look::default()); let id = self.id(); self.block(Block::Head { level: if n == "frametitle" { 2 } else { 3 }, number: String::new(), runs, id }) } z }
-            "thesection" | "thepage" | "thechapter" | "thefigure" | "arabic" | "value" => i,
+            "thesection" | "thepage" | "thechapter" | "thefigure" => i,
             "'" | "`" | "^" | "\"" | "~" | "=" | "." | "c" | "v" | "u" | "H" | "r" | "k" | "d" | "b" => {
                 let k = next(t, i); let (w, z) = match t.get(k) { Some(x) if x.kind == Kind::Open => { let g = group(t, k); (g.map_or(String::new(), |g| s[x.end()..t[g.0].at].into()), g.map_or(k + 1, |g| g.1)) } Some(x) if x.kind == Kind::Text => { let c = x.text.trim_start().chars().next(); let Some(c) = c else { return i }; self.say(&accent(n, &c.to_string()), look); let rest = &x.text.trim_start()[c.len_utf8()..]; self.say(&rest.replace('~', "\u{a0}"), look); return k + 1 } Some(x) if x.text == "\\i" => ("i".into(), k + 1), _ => return i };
                 self.say(&accent(n, &w), look); z
@@ -470,7 +488,7 @@ impl Reader {
             if c[i] == '$' { let z = c[i + 1..].iter().position(|x| *x == '$').map_or(c.len(), |p| i + 1 + p); let m: String = c[i + 1..z].iter().collect(); self.put(What::Math(m), look); i = z + 1; continue }
             if c[i].is_ascii_digit() && before.is_some_and(|b| b.is_ascii_alphabetic() || b == ')' || b == ']') { let z = c[i..].iter().position(|x| !x.is_ascii_digit()).map_or(c.len(), |p| i + p); self.say(&c[i..z].iter().collect::<String>(), &low); i = z; continue }
             if c[i] == '^' || c[i] == '_' { let l = if c[i] == '^' { &high } else { &low }; if c.get(i + 1) == Some(&'{') { let z = c[i..].iter().position(|x| *x == '}').map_or(c.len(), |p| i + p); self.say(&c[i + 2..z].iter().collect::<String>().replace('-', "−"), l); i = z + 1 } else { let z = c[i + 1..].iter().position(|x| !(x.is_ascii_digit() || matches!(x, '+' | '-'))).map_or(c.len(), |p| i + 1 + p); self.say(&c[i + 1..z].iter().collect::<String>().replace('-', "−"), l); i = z } continue }
-            if matches!(c[i], '+' | '-') && before.is_some_and(|b| b.is_alphanumeric() || b == ')' || b == ']') && c.get(i + 1).is_none_or(|x| *x == ' ' || *x == ']') { self.say(if c[i] == '+' { "+" } else { "−" }, &high); i += 1; continue }
+            if matches!(c[i], '+' | '-') && before.is_some_and(|b| b.is_alphanumeric() || b == ')' || b == ']') && c.get(i + 1).is_none_or(|x| matches!(x, ' ' | ']' | '(')) { self.say(if c[i] == '+' { "+" } else { "−" }, &high); i += 1; continue }
             if !matches!(c[i], '{' | '}') { self.say(&c[i].to_string(), look) } i += 1;
         }
     }
@@ -484,6 +502,7 @@ impl Reader {
             What::Cite { keys, note, words, .. } => { let l: Vec<String> = keys.iter().map(|k| items.iter().find(|i| i.0 == *k).map_or("?".into(), |i| i.1.clone())).collect(); *words = format!("[{}{}{note}]", l.join(", "), if note.is_empty() { "" } else { ", " }) }
             _ => {}
         });
+        let mut l: Vec<Block> = vec![]; for b in blocks { if !(matches!(b, Block::NewPage) && matches!(l.last(), None | Some(Block::NewPage))) { l.push(b) } } while matches!(l.last(), Some(Block::NewPage)) { l.pop(); } let blocks = l;
         self.doc.title = plain(&self.title); self.doc.author = plain(&self.author).trim().into(); self.doc.blocks = blocks; self.doc
     }
 }
@@ -525,6 +544,66 @@ fn units(s: &str) -> String {
         if below && !w.starts_with('^') { o.push('/'); below = false } o.push_str(w) }
     o
 }
+/// A sum in numbers: + - * / ^ ( ).
+fn calculate(s: &str) -> Option<f64> {
+    let c: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).collect(); if c.is_empty() || c.len() > 400 { return None }
+    fn sum(c: &[char], i: &mut usize, deep: usize) -> Option<f64> { let mut v = product(c, i, deep)?; while let Some(o) = c.get(*i).filter(|o| matches!(o, '+' | '-')) { *i += 1; let w = product(c, i, deep)?; if *o == '+' { v += w } else { v -= w } } Some(v) }
+    fn product(c: &[char], i: &mut usize, deep: usize) -> Option<f64> { let mut v = power(c, i, deep)?; while let Some(o) = c.get(*i).filter(|o| matches!(o, '*' | '/')) { *i += 1; let w = power(c, i, deep)?; if *o == '*' { v *= w } else { v /= w } } Some(v) }
+    fn power(c: &[char], i: &mut usize, deep: usize) -> Option<f64> { let v = one(c, i, deep)?; if c.get(*i) == Some(&'^') { *i += 1; return Some(v.powf(power(c, i, deep)?)) } Some(v) }
+    fn one(c: &[char], i: &mut usize, deep: usize) -> Option<f64> {
+        if deep > 60 { return None }
+        match c.get(*i)? { '-' => { *i += 1; one(c, i, deep + 1).map(|v| -v) } '+' => { *i += 1; one(c, i, deep + 1) } '(' => { *i += 1; let v = sum(c, i, deep + 1)?; if c.get(*i) != Some(&')') { return None } *i += 1; Some(v) }
+            _ => { let a = *i; while c.get(*i).is_some_and(|x| x.is_ascii_digit() || *x == '.') { *i += 1 } c[a..*i].iter().collect::<String>().parse().ok() } }
+    }
+    let mut i = 0; let v = sum(&c, &mut i, 0)?; (i == c.len() && v.is_finite()).then_some(v)
+}
+fn amount(v: f64) -> String { let s = format!("{v:.10}"); s.trim_end_matches('0').trim_end_matches('.').into() }
+fn thousands(v: f64) -> String { let s = format!("{:.0}", v.abs()); let mut o = String::new(); for (i, c) in s.chars().enumerate() { if i > 0 && (s.len() - i) % 3 == 0 { o.push(',') } o.push(c) } if v < 0.0 { format!("-{o}") } else { o } }
+/// Commands made with the programming layer of LaTeX: of those that work a number out the result is kept, of the
+/// others what they are given.
+fn programmed(s: &str) -> String {
+    let mut o = String::new(); let mut rest = s;
+    while let Some(a) = rest.find("\\ExplSyntaxOn") {
+        o += &rest[..a]; let body = &rest[a + 13..]; let z = body.find("\\ExplSyntaxOff"); let part = &body[..z.unwrap_or(body.len())]; let groups = part.contains("{1000}") || part.contains("{ 1000 }");
+        for p in part.split("DocumentCommand").skip(1) { let t = lex(p); let (_, a, _) = arguments(p, &t, 0, false, 3); if a.len() == 3 { let args = a[1].chars().filter(|c| matches!(c, 'm' | 'O' | 'o')).count(); let sums = ["fp_", "int_"].iter().any(|w| a[2].contains(w)); o += &format!("\\newcommand{{{}}}[{args}]{{{}}}\n", a[0].trim(), if args == 0 { String::new() } else if sums { format!("\\{}{{#1}}", if groups { "exportamount" } else { "fpeval" }) } else { "#1".into() }) } }
+        rest = z.map_or("", |z| &body[z + 14..]);
+    }
+    o + rest
+}
+/// `\\item<2->`: when something appears on a slide.
+fn without_steps(s: &str) -> String {
+    let t = lex(s); let mut o = String::with_capacity(s.len()); let mut before = false;
+    for k in &t { let mut x = k.text; if before && k.kind == Kind::Text && x.starts_with('<') { if let Some(z) = x.find('>') { if x[1..z].chars().all(|c| c.is_ascii_alphanumeric() || "+-,.|@: ".contains(c)) { x = &x[z + 1..] } } } before = k.kind == Kind::Command || before && k.kind == Kind::Close; o.push_str(x) } o
+}
+/// Quantities and chemistry in a formula, in the words every reader of formulas knows.
+fn quantities(s: &str) -> String {
+    if !["\\SI", "\\si", "\\qty", "\\unit", "\\num", "\\ang", "\\ce"].iter().any(|w| s.contains(w)) { return s.into() }
+    let t = lex(s); let mut o = String::new(); let mut i = 0; let power = |x: &str| { let mut o = String::new(); let mut c = x.chars().peekable(); while let Some(k) = c.next() { if k == '^' { let mut n = String::new(); while let Some(d) = c.next_if(|d| d.is_ascii_digit() || matches!(d, '-' | '+' | '−')) { n.push(d) } o += &format!("^{{{n}}}") } else if k == '°' { o += "{}^{\\circ}" } else if k == '%' { o += "\\%" } else { o.push(k) } } o };
+    let value = |x: &str| match x.split_once('e') { Some((a, b)) if a.trim().is_empty() => format!("10^{{{}}}", b.trim()), Some((a, b)) => format!("{a} \\times 10^{{{}}}", b.trim()), None => x.to_string() };
+    while i < t.len() {
+        let n = if t[i].kind == Kind::Command { &t[i].text[1..] } else { "" }; let k = match n { "SI" | "qty" => 2, "si" | "unit" | "num" | "ang" | "ce" => 1, _ => 0 }; let (_, a, z) = if k > 0 { arguments(s, &t, i + 1, n != "ce", k) } else { (None, vec![], 0) };
+        if k == 0 || a.len() < k { o.push_str(t[i].text); i += 1; continue }
+        o += &match n { "SI" | "qty" => format!("{}\\,\\mathrm{{{}}}", value(a[0]), power(&units(a[1]))), "si" | "unit" => format!("\\mathrm{{{}}}", power(&units(a[0]))), "num" => value(a[0]), "ang" => format!("{}^{{\\circ}}", a[0]), _ => molecule(a[0]) }; i = z;
+    }
+    o
+}
+/// \ce{H2SO4^2-} for a formula.
+fn molecule(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect(); let mut o = String::from("\\mathrm{"); let mut i = 0;
+    while i < c.len() {
+        let before = i.checked_sub(1).map(|j| c[j]); let rest: String = c[i..].iter().take(3).collect();
+        if let Some((w, n)) = [("<=>", "\\rightleftharpoons"), ("<->", "\\leftrightarrow"), ("->", "\\rightarrow")].iter().find(|x| rest.starts_with(x.0)) {
+            i += w.len(); // ->[heat]: the words above the arrow
+            if let Some(z) = (c.get(i) == Some(&'[')).then(|| c[i..].iter().position(|x| *x == ']')).flatten() { o += &format!(" \\overset{{{}}}{{{n}}} ", c[i + 1..i + z].iter().collect::<String>()); i += z + 1 } else { o += &format!(" {n} ") } continue
+        }
+        if matches!(c[i], 'v' | '^') && before == Some(' ') && c.get(i + 1).is_none_or(|x| *x == ' ') { o += if c[i] == 'v' { "\\downarrow " } else { "\\uparrow " }; i += 1; continue }
+        if c[i].is_ascii_digit() && before.is_some_and(|b| b.is_ascii_alphabetic() || b == ')' || b == ']') { o += "_{"; while i < c.len() && c[i].is_ascii_digit() { o.push(c[i]); i += 1 } o.push('}'); continue }
+        if c[i] == '^' && c.get(i + 1) != Some(&'{') { o += "^{"; i += 1; while i < c.len() && (c[i].is_ascii_digit() || matches!(c[i], '+' | '-')) { o.push(c[i]); i += 1 } o.push('}'); continue }
+        if matches!(c[i], '+' | '-') && before.is_some_and(|b| b.is_alphanumeric() || b == ')' || b == ']') && c.get(i + 1).is_none_or(|x| matches!(x, ' ' | ']' | '(')) { o += &format!("^{{{}}}", c[i]); i += 1; continue }
+        o.push(c[i]); i += 1;
+    }
+    o + "}"
+}
 /// Six hexadecimal digits, or nothing.
 fn colour(name: &str, model: Option<&str>, pre: &str) -> String {
     let made = |m: &str, v: &str| -> Option<String> { let n: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect(); Some(match m.trim() { "HTML" => v.trim().to_uppercase(), "RGB" if n.len() == 3 => format!("{:02X}{:02X}{:02X}", n[0] as u8, n[1] as u8, n[2] as u8), "rgb" if n.len() == 3 => format!("{:02X}{:02X}{:02X}", (n[0] * 255.0) as u8, (n[1] * 255.0) as u8, (n[2] * 255.0) as u8), "gray" if n.len() == 1 => format!("{0:02X}{0:02X}{0:02X}", (n[0] * 255.0) as u8), "cmyk" if n.len() == 4 => { let f = |c: f64| ((1.0 - c) * (1.0 - n[3]) * 255.0) as u8; format!("{:02X}{:02X}{:02X}", f(n[0]), f(n[1]), f(n[2])) } _ => return None }) };
@@ -556,6 +635,18 @@ mod tests {
         assert!(matches!(&d.blocks[1], Block::List { number: "1", items } if items.len() == 2 && matches!(items[0].blocks[1], Block::List { number: "", .. }) && items[1].word.is_some()), "{:?}", d.blocks[1]);
         let Block::Table(t) = &d.blocks[2] else { panic!("{:?}", d.blocks[2]) }; assert_eq!((t.rows.len(), t.head, t.rows[0][1].across, t.rows[1][0].down), (3, 1, 2, 2)); assert!(t.rows[2][0].covered && t.rows[2].len() == 3 && plain(&t.rows[2][2].runs) == "4" && plain(&t.rows[0][1].runs) == "b & c", "{t:?}");
         assert!(matches!(&d.blocks[3], Block::Para { runs, .. } if plain(runs) == "정리 1 (이름). 참"), "{:?}", d.blocks[3]); assert_eq!(d.drawings.len(), 2, "{:?}", d.drawings);
+    }
+    #[test]
+    fn sums_boxes_and_slides() {
+        assert_eq!(calculate("(12)*(180000)+2^3-1"), Some(2160007.0)); assert_eq!(calculate("1+"), None); assert_eq!((amount(0.5), thousands(1234567.0)), ("0.5".into(), "1,234,567".into()));
+        let d = read("\\documentclass{article}\\newtcolorbox{card}[2]{colback=#1!4, title={#2}}\\newcommand{\\total}{0}\\newcounter{n}\n\\ExplSyntaxOn\n\\cs_new:Npn \\x:n #1 { \\int_div_truncate:nn {#1} {1000} }\n\\NewExpandableDocumentCommand \\money { m } { \\x:n { \\fp_to_int:n {#1} } }\n\\ExplSyntaxOff\n\\newcommand{\\goods}[3]{#1 & \\money{(#2)*(#3)}\\xdef\\total{\\fpeval{\\total+(#2)*(#3)}} \\\\}\\begin{document}\\begin{tabular}{ll}\\goods{a}{2}{3000}\\goods{b}{1}{500}\\end{tabular}\n\n\\money{\\total} \\stepcounter{n}\\stepcounter{n}\\then\\thenn\\then{} \\arabic{n}\n\\begin{card}{red}{Name}x\\end{card}\\end{document}", "", "2026-01-02");
+        let Block::Table(t) = &d.blocks[0] else { panic!("{:?}", d.blocks) }; assert_eq!((plain(&t.rows[0][1].runs), plain(&t.rows[1][1].runs)), ("6,000".into(), "500".into())); assert!(matches!(&d.blocks[1], Block::Para { runs, .. } if plain(runs).starts_with("6,500 2")), "{:?}", d.blocks[1]); assert!(matches!(&d.blocks[2], Block::Boxed { title, .. } if plain(title) == "Name"), "{:?}", d.blocks[2]);
+        let d = read("\\documentclass{beamer}\\title{T}\\begin{document}\\begin{frame}\\titlepage\\end{frame}\\section{A}\\begin{frame}{A}\\begin{itemize}\\item<1-> one\\end{itemize}\\end{frame}\\begin{frame}{B}\\today\\end{frame}\\end{document}", "", "2026-01-02");
+        assert!(matches!(&d.blocks[..], [Block::Title { .. }, Block::NewPage, Block::Head { level: 1, .. }, Block::List { items, .. }, Block::NewPage, Block::Head { level: 2, .. }, Block::Para { runs, .. }] if matches!(&items[0].blocks[0], Block::Para { runs, .. } if plain(runs) == "one") && plain(runs) == "January 2, 2026"), "{:?}", d.blocks);
+    }
+    #[test]
+    fn quantities_and_chemistry_in_formulas() {
+        for (t, w) in [("\\SI{3e8}{\\metre\\per\\second}", "3 \\times 10^{8}\\,\\mathrm{m/s}"), ("\\ce{SO4^2-}", "\\mathrm{SO_{4}^{2-}}"), ("\\frac{[\\ce{H+}]}{2}", "\\frac{[\\mathrm{H^{+}}]}{2}"), ("\\si{\\metre\\squared}", "\\mathrm{m^{2}}"), ("\\ce{Ag+(aq) ->[\\text{hot}] AgCl v}", "\\mathrm{Ag^{+}(aq)  \\overset{\\text{hot}}{\\rightarrow}  AgCl \\downarrow }")] { let q = quantities(t); assert_eq!(q, w); assert!(crate::math::mathml(&q, true).is_ok(), "{q}") }
     }
     #[test]
     fn odd_sources_end() {

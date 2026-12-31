@@ -1,0 +1,98 @@
+% IEEE 학술지 양식입니다. 학술대회 논문은 journal 대신 conference를 씁니다.
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Choosing the Batch Size of Battery-Powered Sensors}
+
+% 소속과 연락처는 \thanks에 씁니다.
+\author{Gildong~Hong and Minsu~Kim%
+  \thanks{G. Hong is with the Department of Electronic Engineering, Example University, Seoul, Korea (e-mail: hong@example.com).}%
+  \thanks{M. Kim is with the Example Research Institute, Daejeon, Korea.}}
+
+% 쪽 머리: 학술지 이름과 권호, 지은이와 짧은 제목
+\markboth{Journal of Examples, Vol.~1, No.~1, January~2026}%
+  {Hong and Kim: Choosing the Batch Size of Battery-Powered Sensors}
+
+\maketitle
+
+% 초록에는 수식 번호와 인용을 넣지 않습니다.
+\begin{abstract}
+Sensors save energy when they collect readings and send them together, but the readings then arrive later. We describe the balance with one formula and derive the batch size with the lowest cost. For the values of a common radio, a batch of 20 readings lowers the cost of a reading from 9.02\,mJ to 1.80\,mJ.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Energy efficiency, sensor networks, wireless communication.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+% 첫 글자를 크게 쓰는 것이 이 양식의 규칙입니다.
+\IEEEPARstart{A}{sensor} that runs on a battery spends most of its energy on the radio~\cite{akyildiz2002}. Every transmission has a fixed cost: the radio wakes up, finds the channel and sends a header, however little there is to say. Collecting several readings before sending them shares that cost, but the readings arrive later. This paper finds the balance between the two.
+
+\section{Model}
+
+Let $E_0$ be the fixed energy of one transmission, $E_1$ the energy of one reading, and $\lambda$ the price of the delay that one more reading causes. The cost of a reading in a batch of $n$ is
+\begin{equation}
+  C(n) = \frac{E_0}{n} + E_1 + \lambda n .
+  \label{eq:cost}
+\end{equation}
+Setting the derivative of \eqref{eq:cost} to zero gives the best batch,
+\begin{equation}
+  n^{*} = \sqrt{E_0/\lambda} .
+  \label{eq:best}
+\end{equation}
+
+\section{Results}
+
+Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.02$\,mJ. Table~\ref{tab:cost} lists a few batches. The curve is flat around its lowest point, so a batch that is only roughly right costs little more. Information theory~\cite{shannon1948} bounds what a transmission can carry, and a queue~\cite{knuth1997} is all that a sensor needs to collect its readings.
+
+\begin{figure}[!t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.95\columnwidth, height=52mm, xlabel={Batch size $n$}, ylabel={Cost $C(n)$ (mJ)}, xmin=0, xmax=60, ymin=1, ymax=5, grid=major, legend pos=north east, legend style={font=\footnotesize}]
+      \addplot[blue, thick, domain=2.05:60, samples=80] {8/x + 1 + 0.02*x};
+      \addlegendentry{model}
+      \addplot[red, only marks, mark=*] coordinates {(20, 1.8)};
+      \addlegendentry{$n^{*}=20$}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Cost of a reading against the size of the batch.}
+  \label{fig:cost}
+\end{figure}
+
+% 표의 제목은 표 위에 놓습니다.
+\begin{table}[!t]
+  \centering
+  \caption{Cost of a Reading (mJ)}
+  \label{tab:cost}
+  \begin{tabular}{rccc}
+    \toprule
+    Batch & Transmission & Delay & Total \\
+    \midrule
+    1  & 8.00 & 0.02 & 9.02 \\
+    10 & 0.80 & 0.20 & 2.00 \\
+    20 & 0.40 & 0.40 & 1.80 \\
+    50 & 0.16 & 1.00 & 2.16 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+A sensor that knows the fixed energy of its radio can choose its batch by itself. The rule needs one square root and no knowledge of the other sensors.
+
+\section*{Acknowledgment}
+
+The authors thank the readers of the first draft.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

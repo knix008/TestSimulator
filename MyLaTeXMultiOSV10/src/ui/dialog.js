@@ -8,6 +8,10 @@ import { t } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
 
 const open = new Set();
+export const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
+/** The next dialog of the page can be made larger and smaller (windows.js). */
+let sized = false;
+export function resizableNext(on) { sized = Boolean(on); }
 /** Whether a dialog that blocks the page is open (a modeless one, such as the equation editor, does not). */
 export const dialogOpen = () => [...open].some((overlay) => !overlay.classList.contains('modeless'));
 
@@ -29,6 +33,7 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
   return new Promise((resolve) => {
     const mode = windowMode;
     windowMode = null;
+    const grip = mode ? mode.resize : sized; sized = false;
     const overlay = document.createElement('div');
     overlay.className = `dialog-overlay ${mode ? 'in-window' : ''} ${modeless ? 'modeless' : ''}`;
     overlay.innerHTML = `<section class="popup ${height ? '' : 'fit'} dialog ${className}" data-dialog="${escapeHtml(id)}" role="dialog" aria-modal="${!modeless}" aria-label="${escapeHtml(title)}" style="width:min(${width}px, calc(100vw - 24px));${height ? `height:min(${height}px, calc(100vh - 24px));` : ''}">
@@ -36,6 +41,7 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
         <button type="button" class="window-button dialog-close" data-dialog-button="cancel" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></header>
       <div class="popup-body">${body}</div>
       ${buttons.length ? `<footer class="popup-foot"><span class="grow"></span>${buttons.map((b) => `<button type="button" class="button ${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}" data-dialog-button="${escapeHtml(b.id)}" title="${escapeHtml(b.tip ?? b.label)}">${b.icon ? icon(b.icon) : ''}<span>${escapeHtml(b.label)}</span></button>`).join('')}</footer>` : ''}
+      ${grip ? `<div class="resize-grip dialog-grip" data-dialog-grip title="${escapeHtml(t('tip.resize'))}">${GRIP}</div>` : ''}
     </section>`;
     document.body.appendChild(overlay);
     const box = overlay.querySelector('.popup');
@@ -90,6 +96,14 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
       window.addEventListener('pointerup', up);
     });
 
+    // The dots in the corner change its size, never below the size it was made for (or the page's).
+    box.querySelector('[data-dialog-grip]')?.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return; event.preventDefault(); if (mode) { mode.resize(); return; }
+      const r = box.getBoundingClientRect(); const least = [Math.min(width, r.width) * 0.8, Math.min(height ?? 200, r.height) * 0.8]; const dx = r.right - event.clientX; const dy = r.bottom - event.clientY;
+      Object.assign(box.style, { position: 'fixed', margin: '0', left: `${r.left}px`, top: `${r.top}px`, maxHeight: 'none' });
+      const move = (e) => { box.style.width = `${Math.max(least[0], Math.min(innerWidth - r.left - 8, e.clientX + dx - r.left))}px`; box.style.height = `${Math.max(least[1], Math.min(innerHeight - r.top - 8, e.clientY + dy - r.top))}px`; };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); }; addEventListener('pointermove', move); addEventListener('pointerup', up);
+    });
     onMount?.(box, close);
     const first = box.querySelector('[autofocus]') ?? box.querySelector('.popup-body input, .popup-body select, .popup-body textarea') ?? box.querySelector('.button.primary');
     requestAnimationFrame(() => {

@@ -26,19 +26,16 @@ impl App {
             let main = if v.s("main").is_empty() { p.main_of(v.s("path")) } else { v.s("main").to_string() };
             return val(match m {
                 "set" => { p.set(v.s("path"), v.s("text")); json!(main) }
-                "remove" => { p.remove(v.s("path")); json!(true) }
                 "names" => { p.names = v["names"].as_array().map(|n| n.iter().filter_map(|n| n.as_str().map(crate::util::tidy)).collect()).unwrap_or_default(); let n = p.names.clone(); p.files.retain(|f, _| n.contains(f)); p.bibs.retain(|f, _| n.contains(f)); json!(n.len()) }
                 "main" => json!(main),
-                "roots" => json!(p.files.iter().filter(|f| f.1.is_root).map(|f| f.0).collect::<Vec<_>>()),
                 "info" => json!({ "main": main, "files": p.all(&main), "outline": p.outline(&main), "labels": p.labels(&main), "floats": p.floats(&main), "todos": p.todos(&main), "sources": p.sources(&main), "bibs": p.bib_files(&main), "problems": p.problems(&main), "packages": p.packages(&main), "class": p.files.get(&main).map(|f| f.class.clone()), "options": p.files.get(&main).map(|f| f.class_options.clone()), "program": p.files.get(&main).map(|f| f.program.clone()) }),
                 "complete" => complete::at(p, &main, v.s("path"), v.s("before")),
-                "find" => return Err("find works on texts".into()),
                 "target" => json!(p.target(&main, v.s("path"), v.s("name"), &[".tex", ".bib", ".png", ".jpg", ".jpeg", ".pdf", ".eps", ".ps"])),
                 _ => return Err(format!("unknown method: {method}")),
             });
         }
         // --- a PDF file
-        if matches!(method, "pdf_page" | "pdf_words" | "pdf_text" | "pdf_find" | "pdf_links" | "pdf_outline" | "pdf_pictures" | "pdf_bytes" | "pdf_ps" | "pdf_eps" | "print_sheets" | "print_page" | "print") {
+        if matches!(method, "pdf_page" | "pdf_words" | "pdf_text" | "pdf_find" | "pdf_links" | "pdf_outline" | "pdf_ps" | "pdf_eps" | "print_sheets" | "print_page" | "print") {
             let id = v.i("pdf").or_else(|| v.i("doc")).unwrap_or(0) as u32;
             let (pdf, raw) = self.pdfs.get(&id).ok_or("the PDF file is not open")?;
             let page = v.i("page").unwrap_or(0) as usize;
@@ -49,8 +46,6 @@ impl App {
                 "pdf_find" => val(json!(pdf.find(v.s("text")))),
                 "pdf_links" => val(json!(pdf.links(page))),
                 "pdf_outline" => val(json!(pdf.outline())),
-                "pdf_pictures" => val(json!([])),
-                "pdf_bytes" => Ok((Value::Null, raw.clone())),
                 "pdf_ps" => { let (t, flat) = ps::write(pdf, &ps::chosen(v.s("pages"), pdf.sizes().len()), v.s("name"))?; Ok((json!({ "flat": flat }), t.into_bytes())) }
                 "pdf_eps" => { let (t, flat) = ps::eps(pdf, page, v["tight"].as_bool().unwrap_or(true), v.s("name"))?; Ok((json!({ "flat": flat }), t.into_bytes())) }
                 "print_sheets" => val(sheets::told(&sheets::sheets(pdf, v)?)),
@@ -85,7 +80,6 @@ impl App {
             "bib_kinds" => val(json!(bib::KINDS.iter().map(|k| json!({ "kind": k.0, "must": k.1, "may": k.2 })).collect::<Vec<_>>())),
             "table_write" => val(json!(table::write(v))),
             "table_read" => val(table::read(v.s("text"))),
-            "table_cells" => val(json!(table::cells(v.s("text")))),
             "safe" => val(json!(table::safe(v.s("text")))),
             "from_markdown" => { let b = convert::from_markdown(v.s("text"), v.b("chapters")); val(json!(if v.b("whole") { let ko = v.s("text").chars().any(|c| ('가'..='힣').contains(&c)); convert::document(&b, v.s("title"), ko) } else { b })) }
             // --- the document for other programs: what it needs besides its text, and then the file
@@ -99,11 +93,9 @@ impl App {
                 let out = match v.s("format") { "html" => export::html(&d, &p, v.s("name")).into_bytes(), "md" => export::markdown(&d, &p).into_bytes(), "docx" => docx::write(&d, &p, v.s("name")), f => return Err(format!("unknown format: {f}")) };
                 Ok((json!({ "lost": lost, "undrawn": if p.drawn.len() < d.drawings.len() { d.drawings.len() } else { 0 } }), out))
             }
-            "to_markdown" => val(json!(convert::to_text(v.s("text"), true))),
             "to_text" => val(json!(convert::to_text(v.s("text"), false))),
             "md_html" => val(json!(md_html(v.s("text")))),
             "packages" => val(json!(complete::packages())),
-            "package_of" => val(json!(complete::package_of(v.s("name")))),
             "diff" => {
                 let d = similar::TextDiff::from_lines(v.s("before"), v.s("after"));
                 val(json!(d.iter_all_changes().map(|c| json!([match c.tag() { similar::ChangeTag::Equal => 0, similar::ChangeTag::Delete => -1, similar::ChangeTag::Insert => 1 }, c.value().trim_end_matches('\n')])).collect::<Vec<_>>()))

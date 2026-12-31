@@ -91,7 +91,7 @@ pub fn math_words(tex: &str) -> String {
 /// The places something points at.
 fn wanted(d: &Doc) -> HashSet<String> { let mut l = HashSet::new(); each(&d.blocks, &mut |r| match &r.what { What::Ref { key, .. } => { l.insert(key.clone()); } What::Cite { keys, .. } => l.extend(keys.iter().map(|k| format!("cite.{k}"))), What::Link { to, .. } => if let Some(k) = to.strip_prefix('#') { l.insert(k.into()); }, _ => {} }); l }
 pub fn id(k: &str) -> String { k.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '-' }).collect() }
-fn heads(d: &Doc) -> Vec<(usize, String, String)> { d.blocks.iter().filter_map(|b| match b { Block::Head { level, number, runs, id } => Some((*level, format!("{}{}{}", number, if number.is_empty() { "" } else { " " }, plain(runs)), id.clone())), _ => None }).collect() }
+fn heads(d: &Doc) -> Vec<(usize, String, String)> { d.blocks.iter().filter_map(|b| match b { Block::Head { level, number, runs, id } if d.class != "beamer" || *level == 1 => Some((*level, format!("{}{}{}", number, if number.is_empty() { "" } else { " " }, plain(runs)), id.clone())), _ => None }).collect() }
 /// A formula with its number inside, for those who write TeX.
 fn numbered(tex: &str, number: &str) -> String { if number.is_empty() { tex.into() } else { format!("{tex} \\tag{{{number}}}") } }
 
@@ -134,7 +134,7 @@ impl Html<'_> {
         self.o += if t.lines { "<table class=\"lines\">\n" } else { "<table>\n" };
         for (i, r) in t.rows.iter().enumerate() {
             if i == 0 && t.head > 0 { self.o += "<thead>\n" } self.o += "<tr>"; let tag = if i < t.head { "th" } else { "td" };
-            for c in r.iter().filter(|c| !c.covered) { let x = self.runs(&c.runs); let mut a = side(c.side).to_string(); if c.across > 1 { a += &format!(" colspan=\"{}\"", c.across) } if c.down > 1 { a += &format!(" rowspan=\"{}\"", c.down.min(t.rows.len() - i)) } self.o += &format!("<{tag}{a}>{x}</{tag}>") }
+            for c in r.iter().filter(|c| !c.covered) { let x = self.runs(&c.runs); let mut a = side(c.side).to_string(); if !c.fill.is_empty() { a += &format!(" style=\"background:#{}\"", c.fill) } if c.across > 1 { a += &format!(" colspan=\"{}\"", c.across) } if c.down > 1 { a += &format!(" rowspan=\"{}\"", c.down.min(t.rows.len() - i)) } self.o += &format!("<{tag}{a}>{x}</{tag}>") }
             self.o += "</tr>\n"; if i + 1 == t.head { self.o += "</thead>\n" }
         }
         self.o += "</table>\n"

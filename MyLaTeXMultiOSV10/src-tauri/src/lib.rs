@@ -357,7 +357,7 @@ async fn open_dialog_window(app: AppHandle, label: String, owner: String, title:
         .shadow(true)
         .resizable(resizable)
         .inner_size(width, height)
-        .min_inner_size(width.min(360.0), height.min(160.0))
+        .min_inner_size(if resizable { width * 0.8 } else { width.min(360.0) }, if resizable { height * 0.8 } else { height.min(160.0) })
         .position(x, y)
         .visible(false)
         .parent(&parent)

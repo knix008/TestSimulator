@@ -80,7 +80,7 @@ async function start() {
   await win.listen('dialog-close', () => finish(null));
   // Alt+F4 or the taskbar: the same as Cancel.
   win.onCloseRequested((event) => { event.preventDefault(); finish(spec.kind === 'confirm' ? 'cancel' : null); });
-  drawInWindow({ drag: () => native.windowDrag(), ready: (box) => { drawn = box; fitWindow(); } });
+  drawInWindow({ drag: () => native.windowDrag(), resize: spec.resizable ? () => native.windowDrag('SouthEast') : null, ready: (box) => { drawn = box; fitWindow(); } });
   const p = spec.params ?? {};
   const own = { confirm: renderConfirm, alert: renderAlert, form: renderForm }[spec.kind];
   if (own) { await finish(await own(p)); return; }

@@ -143,10 +143,16 @@ pub struct Local {
     child: std::process::Child,
     data: PathBuf,
     pub url: String,
+    /// The code for the first account (a server with accounts).
+    pub code: String,
 }
 
 impl Local {
     pub fn start() -> Result<Self> {
+        Self::open(false)
+    }
+    /// `accounts`: as it runs for many, with the administrator still to come.
+    pub fn open(accounts: bool) -> Result<Self> {
         let tectonic = crate::kit::tectonic()?;
         let cache = crate::kit::unpacked()?;
         let o = util::command("cargo").args(["build", "-q", "-p", "mylatex-server"]).current_dir(util::root()).output()?;
@@ -155,17 +161,25 @@ impl Local {
         }
         let data = util::temp_dir("mylatex-server")?;
         let port = data.join("port");
-        let child = util::command(&util::target_dir().join("debug").join("mylatex-server").to_string_lossy())
-            .args(["--local", "--port", "0", "--port-file", &port.to_string_lossy(), "--site", &util::root().to_string_lossy(), "--data", &data.join("data").to_string_lossy()])
+        let mut child = util::command(&util::target_dir().join("debug").join("mylatex-server").to_string_lossy())
+            .args(["--port", "0", "--port-file", &port.to_string_lossy(), "--site", &util::root().to_string_lossy(), "--data", &data.join("data").to_string_lossy()])
             .env("MYLATEX_TECTONIC", tectonic)
             .env("MYLATEX_TEST_CACHE", cache)
-            .stdout(std::process::Stdio::null())
+            .env("MYLATEX_ALLOW_UNGUARDED", "1")
+            .args(if accounts { &[][..] } else { &["--local"][..] })
+            .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .spawn()?;
-        let mut it = Self { child, data, url: String::new() };
+        let (tell, code) = std::sync::mpsc::channel();
+        let said = child.stdout.take();
+        std::thread::spawn(move || for l in said.into_iter().flat_map(|s| BufReader::new(s).lines()).map_while(Result::ok) {
+            if let Some((_, c)) = l.split_once("(the administrator's): ") { let _ = tell.send(c.trim().to_string()); }
+        });
+        let mut it = Self { child, data, url: String::new(), code: String::new() };
         for _ in 0..200 {
             if let Some(n) = std::fs::read_to_string(&port).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
                 it.url = format!("http://127.0.0.1:{n}/");
+                if accounts { it.code = code.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_default() }
                 return Ok(it);
             }
             if let Some(s) = it.child.try_wait()? {

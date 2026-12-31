@@ -56,7 +56,7 @@ fn row(l: &[Node]) -> String {
 fn omml(n: &Node) -> String {
     let k = |i: usize| n.kids.get(i);
     match n.name.as_str() {
-        "mi" => { let s = n.text.replace('\u{2061}', ""); let up = n.attr("mathvariant") == Some("normal") || s.chars().count() > 1 && s.is_ascii(); letters(&s, if up { "<m:sty m:val=\"p\"/>" } else { "" }) + if up && s.len() > 1 && s.is_ascii() { "<m:r><m:t>\u{2009}</m:t></m:r>" } else { "" } }
+        "mi" if n.text == "∥" => letters("‖", "<m:sty m:val=\"p\"/>"), "mi" => { let s = n.text.replace('\u{2061}', ""); let up = n.attr("mathvariant") == Some("normal") || s.chars().count() > 1 && s.is_ascii(); letters(&s, if up { "<m:sty m:val=\"p\"/>" } else { "" }) + if up && s.len() > 1 && s.is_ascii() { "<m:r><m:t>\u{2009}</m:t></m:r>" } else { "" } }
         "mn" => letters(&n.text, "<m:sty m:val=\"p\"/>"), "mo" => letters(&n.text.replace(['\u{2061}', '\u{2062}', '\u{2063}'], ""), ""), "mtext" => letters(&n.text, "<m:nor/>"),
         "mspace" => { let w: f64 = n.attr("width").and_then(|w| w.trim_end_matches(|c: char| c.is_alphabetic()).parse().ok()).unwrap_or(0.0); if w > 1.5 { letters("\u{2003}\u{2003}", "") } else if w > 0.6 { letters("\u{2003}", "") } else if w > 0.0 { letters("\u{2009}", "") } else { String::new() } }
         "mfrac" => { let bare = n.attr("linethickness").is_some_and(|t| t.starts_with('0')); format!("<m:f>{}{}{}</m:f>", if bare { "<m:fPr><m:type m:val=\"noBar\"/></m:fPr>" } else { "" }, one("num", k(0)), one("den", k(1))) }
@@ -92,6 +92,8 @@ const TWIPS: f64 = 1440.0 / 2.54;
 fn emu(cm: f64) -> i64 { (cm * 360_000.0) as i64 }
 
 pub fn write(d: &Doc, p: &Pictures, name: &str) -> Vec<u8> {
+    // Word has no page as large as a poster: that becomes an ordinary one of the same shape.
+    let own; let long = d.paper.0.max(d.paper.1); let d = if long > 55.0 { let k = 29.7 / long; own = Doc { paper: (d.paper.0 * k, d.paper.1 * k), margins: [1.5; 4], ..d.clone() }; &own } else { d };
     let mut marks = HashMap::new(); let mut add = |k: &str| { let n = marks.len() + 1; marks.entry(k.to_string()).or_insert(format!("_place{n}")); }; each(&d.blocks, &mut |r| if let What::Mark(m) = &r.what { add(m) }); for b in &d.blocks { if let Block::Head { id, .. } = b { add(id) } }
     let wide = d.paper.0 - d.margins[0] - d.margins[1]; let high = d.paper.1 - d.margins[2] - d.margins[3];
     let mut w = Word { d, p, marks, rels: vec![], media: vec![], placed: HashMap::new(), lists: vec![], feet: vec![], n: 0, high, in_foot: false, foot_rels: vec![], plain_math: false };
@@ -108,13 +110,13 @@ pub fn write(d: &Doc, p: &Pictures, name: &str) -> Vec<u8> {
         ("docProps/core.xml", format!("{HEAD}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator></cp:coreProperties>", text(title), text(&d.author))),
         ("word/document.xml", doc), ("word/_rels/document.xml.rels", rels(&w.rels, &own)), ("word/_rels/footnotes.xml.rels", rels(&w.foot_rels, "")),
         ("word/styles.xml", styles(d)), ("word/numbering.xml", numbering(&w.lists)),
-        ("word/settings.xml", format!("{HEAD}<w:settings {NS}><w:zoom w:percent=\"100\"/>{}<w:defaultTabStop w:val=\"720\"/><w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat><m:mathPr><m:mathFont m:val=\"Cambria Math\"/><m:defJc m:val=\"center\"/></m:mathPr></w:settings>", if d.blocks.iter().any(|b| matches!(b, Block::Contents)) && doc_heads(d).is_empty() { "<w:updateFields w:val=\"true\"/>" } else { "" })),
+        ("word/settings.xml", format!("{HEAD}<w:settings {NS}><w:zoom w:percent=\"100\"/>{}<w:defaultTabStop w:val=\"720\"/><w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr><w:compat><w:doNotExpandShiftReturn/><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat><m:mathPr><m:mathFont m:val=\"Cambria Math\"/><m:defJc m:val=\"center\"/></m:mathPr></w:settings>", if d.blocks.iter().any(|b| matches!(b, Block::Contents)) && doc_heads(d).is_empty() { "<w:updateFields w:val=\"true\"/>" } else { "" })),
         ("word/footnotes.xml", format!("{HEAD}<w:footnotes {NS}><w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>{notes}</w:footnotes>")),
         ("word/footer.xml", format!("{HEAD}<w:ftr {NS}><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:ftr>")),
     ].into_iter().map(|(n, s)| (n.to_string(), s.into_bytes())).collect();
     files.extend(w.media.into_iter().map(|(n, d)| (format!("word/{n}"), d))); zip(&files)
 }
-fn doc_heads(d: &Doc) -> Vec<(usize, String, String)> { d.blocks.iter().filter_map(|b| match b { Block::Head { level, number, runs, id } => Some((*level, format!("{number}{}{}", if number.is_empty() { "" } else { "  " }, plain(runs)), id.clone())), _ => None }).collect() }
+fn doc_heads(d: &Doc) -> Vec<(usize, String, String)> { d.blocks.iter().filter_map(|b| match b { Block::Head { level, number, runs, id } if d.class != "beamer" || *level == 1 => Some((*level, format!("{number}{}{}", if number.is_empty() { "" } else { "  " }, plain(runs)), id.clone())), _ => None }).collect() }
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const WML: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
@@ -155,7 +157,7 @@ fn look(k: &Look, base: u32, more_bold: bool, link: bool) -> String {
     if s.is_empty() { s } else { format!("<w:rPr>{s}</w:rPr>") }
 }
 impl Word<'_> {
-    fn blocks(&mut self, l: &[Block], at: &At) -> String { let mut o = String::new(); let mut at = at.clone(); for b in l { o += &self.block(b, &at); at.num = None } o }
+    fn blocks(&mut self, l: &[Block], at: &At) -> String { let mut o = String::new(); let mut at = at.clone(); for (i, b) in l.iter().enumerate() { let s = self.block(b, &at); let next = l[i + 1..].iter().find(|b| !matches!(b, Block::Para { runs, .. } if runs.iter().all(|r| matches!(r.what, What::Mark(_))))); o += &if matches!(b, Block::Caption { .. }) && matches!(next, Some(Block::Table(_) | Block::Code(_))) { s.replacen("<w:pStyle w:val=\"Caption\"/>", "<w:pStyle w:val=\"Caption\"/><w:keepNext/>", 1) } else { s }; at.num = None } o }
     fn para(&self, style: &str, at: &At, more: &str, inside: &str) -> String {
         // The order of these is the standard's: style, numbers, (borders), spacing, indent, side.
         let num = at.num.map_or(String::new(), |(n, _)| if n == 0 { String::new() } else { format!("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"{n}\"/></w:numPr>") });
@@ -224,7 +226,7 @@ impl Word<'_> {
             let blank = Cell { across: 1, down: 1, ..Cell::default() }; let mut cells = r.iter();
             while x < cols {
                 let c = cells.next().unwrap_or(&blank); let n = c.across.max(1).min(cols - x); let mut p = format!("<w:tcW w:w=\"{}\" w:type=\"dxa\"/>", w[x..x + n].iter().sum::<f64>() as i32); if n > 1 { p += &format!("<w:gridSpan w:val=\"{n}\"/>") }
-                let kept = c.covered && open[x] > 0; if kept { open[x] -= 1; p += "<w:vMerge/>" } else if c.down > 1 { open[x] = c.down - 1; p += "<w:vMerge w:val=\"restart\"/>" } if y + 1 == t.head && !t.lines { p += &format!("<w:tcBorders>{}</w:tcBorders>", line("bottom", 4)) } if c.down > 1 || kept { p += "<w:vAlign w:val=\"center\"/>" }
+                let kept = c.covered && open[x] > 0; if kept { open[x] -= 1; p += "<w:vMerge/>" } else if c.down > 1 { open[x] = c.down - 1; p += "<w:vMerge w:val=\"restart\"/>" } if y + 1 == t.head && !t.lines {  p += &format!("<w:tcBorders>{}</w:tcBorders>", line("bottom", 4)) } if !c.fill.is_empty() { p += &format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{}\"/>", c.fill) } if c.down > 1 || kept { p += "<w:vAlign w:val=\"center\"/>" }
                 let runs = self.runs(&c.runs, &inner); let jc = match c.side { Side::Centre => "<w:jc w:val=\"center\"/>", Side::Right => "<w:jc w:val=\"right\"/>", _ => "" }; o += &format!("<w:tc><w:tcPr>{p}</w:tcPr><w:p><w:pPr><w:pStyle w:val=\"TableText\"/>{jc}</w:pPr>{runs}</w:p></w:tc>"); x += n;
             }
             o += "</w:tr>";

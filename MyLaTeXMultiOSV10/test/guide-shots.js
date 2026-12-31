@@ -17,44 +17,54 @@ function part(el, pad = 10) { const r = el.getBoundingClientRect(); const x = Ma
 async function tidy() {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   for (let i = 0; i < 5 && popup(); i += 1) { $('.popup-close, [data-dialog-button="cancel"], [data-dialog-button="close"]', popup())?.click(); await sleep(80); }
-  for (const d of [...app.docs]) app.drop(d);
-  app.set({ leftOpen: true, leftTab: 'insert', rightOpen: true, rightTab: 'format', bottomOpen: false });
+  $('.menu-layer')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); $('#shot-frame')?.remove();
+  app.set({ leftOpen: true, leftTab: 'outline', rightOpen: true, rightTab: 'item', bottomOpen: false, previewOn: true, previewPlace: 'beside', buildOn: 'off' });
 }
-const example = async (n) => { await app.openSample(n - 1); app.zoomTo?.(1); app.commands.zoomWidth.run(); await sleep(350); };
+/** One of the examples as a project, typeset; each made once. */
+const made = new Map();
+async function example(id = 'article') {
+  let d = made.get(id);
+  if (!d) { const s = app.samples.samples.find((x) => x.id === id); const l = ko() ? 'ko' : 'en'; d = await app.newProject('', { sample: id, name: s.name?.[l] ?? s[l] ?? id, language: l, title: '', author: '' }); await until(() => !d.view.readOnly); made.set(id, d); app.show(d); await app.build({ quiet: true }); }
+  app.show(d); app.view.undoAll?.(); await until(() => $('#preview-pane .page canvas, #preview-pane .page img')); await sleep(500); return app.view;
+}
+/** Puts the caret on some words of the text (behind `past` letters of them) and shows their line. */
+async function stand(words, past = 1, length = 0) { const v = app.view; const i = v.text().indexOf(words); if (i < 0) throw new Error(`no ${words}`); v.cm.dispatch({ selection: { anchor: i + past, head: i + past + length }, scrollIntoView: true }); v.focus(); await sleep(350); }
 const pop = async (open, wait = 450) => { Promise.resolve(open()).catch(() => {}); await until(popup); await sleep(wait); return part(popup(), 0); };
+const panel = (side) => part($(`#${side}-panel`), 0);
 const SCENES = [
   ['start', async () => { app.show(null); await sleep(900); }],
-  ['window', async () => { await example(5); app.set({ bottomOpen: true, bottomTab: 'stats' }); await sleep(300); }],
-  ['tools', async () => { await example(5); await sleep(400); return part($('#left-panel'), 0); }],
-  ['outline', async () => { await example(3); app.set({ leftTab: 'outline' }); await sleep(300); const r = part($('#left-panel'), 0); return { ...r, width: Math.min(900, innerWidth) }; }],
-  ['properties', async () => { await example(5); app.run('caret', { pos: [0, 0, 0] }); app.run('select_para'); await sleep(300); const r = part($('#right-panel'), 0); return { ...r, x: r.x - 560, width: r.width + 560, height: Math.min(r.height, 640) }; }],
-  ['bottom', async () => { await example(5); app.run('insert_text', { text: say('확인 ', 'Checked ') }); app.set({ bottomOpen: true, bottomTab: 'history' }); await sleep(300); const r = part($('#bottom-panel'), 0); return r; }],
-  ['context', async () => { await example(5); const p = $('.doc:not([hidden]) .page').getBoundingClientRect(); const x = p.left + 260; const y = p.top + 170; $('.doc:not([hidden]) .page').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); await sleep(400); }],
-  ['letters', async () => { await example(5); app.run('caret', { pos: [0, 0, 0] }); app.run('select_para'); return pop(() => app.dialogs.charShape()); }],
-  ['paragraphs', async () => { await example(5); return pop(() => app.dialogs.paraShape()); }],
-  ['page-setup', async () => { await example(5); return pop(() => app.dialogs.pageSetup()); }],
-  ['table', async () => { await example(5); return pop(() => app.dialogs.newTable()); }],
-  ['picture', async () => { await example(38); const o = app.view.call('objects').find((x) => x.kind !== 'table'); if (o) app.run('select_objects', { objs: [o.obj] }); await sleep(400); }],
-  ['equation', async () => { await example(36); return pop(() => openWindow('equation', { script: 'x = {-b +- sqrt{b^2 -4ac}} over {2a}', size: 14, color: '#000000' }), 900); }],
-  ['chart', async () => { await example(37); return pop(() => app.chart(), 900); }],
-  ['symbols', async () => { await example(5); return pop(() => app.symbols?.() ?? openWindow('symbols', {})); }],
-  ['contents', async () => { await example(3); return pop(() => app.dialogs.contents()); }],
-  ['merge', async () => { await example(23); return pop(() => app.dialogs.mailMerge()); }],
-  ['review', async () => { await example(40); app.set({ bottomOpen: true, bottomTab: 'comments' }); await sleep(400); }],
-  ['markdown', async () => { app.newMarkdown(say(MD_KO, MD_EN), say('안내.md', 'Notes.md')); await sleep(900); }],
-  ['pdf', async () => { await example(4); const { ask } = await at('/src/engine.js'); const { data } = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }); await app.openFile({ file: new File([data], say('회의록.pdf', 'Minutes.pdf')) }); await sleep(900); }],
-  ['convert', async () => { await example(5); return pop(() => app.convertMany()); }],
-  ['print', async () => { await example(5); const r = await pop(() => app.print(), 300); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100); await sleep(400); return r; }],
-  ['ai-settings', async () => { await example(5); return pop(() => app.settingsWindow('ai')); }],
-  ['ai-link', async () => { await example(5); return pop(() => app.settingsWindow('link')); }],
-  ['ai', async () => { await example(5); app.set({ rightTab: 'ai' }); await sleep(500); }],
-  ['settings', async () => { await example(5); return pop(() => app.settingsWindow('general')); }],
-  ['macro', async () => { await example(5); return pop(() => app.macro('edit')); }],
-  ['shortcuts', async () => { await example(5); return pop(() => app.shortcuts()); }],
-  ['tutorial', async () => { await example(5); Promise.resolve(app.tutorial()).catch(() => {}); await sleep(900); }],
+  ['window', async () => { await example(); await stand('\\section'); }],
+  ['templates', async () => { await example(); return pop(() => app.newProject('article'), 900); }],
+  ['outline', async () => { await example('thesis'); await sleep(200); return panel('left'); }],
+  ['tools', async () => { await example(); app.set({ leftTab: 'insert' }); await sleep(400); return panel('left'); }],
+  ['formulas-tab', async () => { await example(); app.panel('left', 'math'); await sleep(400); return panel('left'); }],
+  ['properties', async () => { await example(); await stand('\\section', 10); const r = panel('right'); return { ...r, height: Math.min(r.height, 560) }; }],
+  ['context', async () => { await example(); await stand('\\begin{equation}', 24); const c = app.view.cm.coordsAtPos(app.view.cm.state.selection.main.head); $('.doc:not([hidden]) .cm-content').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: c.left + 1, clientY: c.top + 6 })); await until(() => $('.menu-layer')); await sleep(300); }],
+  ['problems', async () => { await example(); const v = app.view; const t = v.text(); const i = t.indexOf('\\section'); v.edits([{ from: i, to: i, insert: '\\undefinedcommand\n\n' }]); await app.build({ quiet: true }); app.panel('bottom', 'problems'); await sleep(500); const r = null; made.get('article').after = () => { v.edits([{ from: i, to: i + 19, insert: '' }]); return app.build({ quiet: true }); }; return r; }],
+  ['formula', async () => { await example(); return pop(() => openWindow('formula', { tex: 'x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}', kind: 'display', given: false }), 900); }],
+  ['table', async () => { await example(); return pop(() => app.table()); }],
+  ['picture', async () => { await example('labreport'); await stand('\\begin{figure}', 20); }],
+  ['fonts', async () => { await example(); return pop(() => app.fonts(), 1500); }],
+  ['symbols', async () => { await example(); return pop(() => app.symbols()); }],
+  ['source', async () => { await example(); return pop(() => app.source()); }],
+  ['sources', async () => { await example(); app.panel('right', 'sources'); await sleep(400); const r = panel('right'); return { ...r, height: Math.min(r.height, 520) }; }],
+  ['preview-window', async () => {
+    await example(); const pdf = app.pdfNow(); const { data } = { data: pdf.bytes };
+    const f = document.createElement('iframe'); f.id = 'shot-frame'; f.src = `${location.pathname}?view=preview&quiet`; f.style.cssText = 'position:fixed;left:200px;top:40px;width:820px;height:820px;border:1px solid #888;border-radius:8px;z-index:9999;background:#fff'; document.body.append(f);
+    const line = new BroadcastChannel('mylatex-preview'); await until(() => f.contentDocument?.querySelector('.guide-statusbar')?.children.length); await sleep(400); line.postMessage({ t: 'pdf', bytes: data, pages: pdf.pages, name: app.project.name, main: 'main.tex' }); await sleep(1600); line.close(); return part(f, 0);
+  }],
+  ['progress', async () => { await example(); const m = await at('/src/progress.js'); m.begin(say('PNG 그림으로 내보내는 중', 'Exporting as PNG pictures'), 'main.tex'); m.counted(3, 8, say('3쪽', 'Page 3')); await until(() => $('.progress-card')?.getAttribute('aria-hidden') === 'false'); await sleep(500); made.get('article').after = async () => { m.end(); }; }],
+  ['export', async () => { await example(); const b = $('#menubar').querySelector('[data-menu="file"]') ?? all('#menubar button')[0]; b.click(); await until(() => $('.menu-layer')); await sleep(250); const e = all('.menu-layer .menu-item').find((x) => /내보내기|Export/.test(x.textContent)); for (const t of ['pointerenter', 'mouseenter', 'pointerover', 'mouseover', 'pointermove', 'mousemove']) e.dispatchEvent(new MouseEvent(t, { bubbles: true })); await sleep(700); return { x: 0, y: 0, width: 760, height: 620 }; }],
+  ['print', async () => { await example(); const r = await pop(() => app.print(), 300); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100); await sleep(400); return r; }],
+  ['closing', async () => { await example(); return pop(() => app.confirm({ title: say('저장하지 않은 내용', 'Not saved'), message: say('"main.tex"의 바뀐 내용을 저장할까요?', 'Save the changes in "main.tex"?'), detail: say('저장하지 않으면 바뀐 내용이 없어집니다.', 'Without saving they are lost.'), icon: 'save', yes: say('저장', 'Save'), no: say('저장 안 함', "Don't save"), extra: { label: say('취소', 'Cancel'), icon: 'close' } })); }],
+  ['packages', async () => { await example(); const { ask } = await at('/src/platform/backend.js'); if (!(await ask('packages')).known) await ask('package_refresh', {}); await ask('package_install', { name: 'epigraph' }).catch(() => {}); await pop(() => app.settingsWindow('packages'), 1500); $('.pk-view [data-view="all"]').click(); await sleep(300); const q = $('.pk-find input, .popup input[type="search"], .settings-pane input[type="text"]'); q.value = 'epi'; q.dispatchEvent(new Event('input', { bubbles: true })); await sleep(900); return part(popup(), 0); }],
+  ['engine', async () => { await example(); return pop(() => app.settingsWindow('engine')); }],
+  ['settings', async () => { await example(); return pop(() => app.settingsWindow('general')); }],
+  ['ai-settings', async () => { await example(); return pop(() => app.settingsWindow('ai')); }],
+  ['ai', async () => { await example(); app.panel('right', 'ai'); await sleep(500); const r = panel('right'); return r; }],
+  ['shortcuts', async () => { await example(); return pop(() => app.shortcuts()); }],
+  ['tutorial', async () => { await example(); Promise.resolve(app.tutorial()).catch(() => {}); await sleep(1200); }],
 ];
-const MD_KO = '# 여름 캠프 안내\n\n**7월 20일**부터 사흘 동안 바닷가에서 지냅니다.\n\n## 준비물\n\n- 물통과 모자\n- 갈아입을 옷\n- [x] 신청서 내기\n- [ ] 참가비 내기\n\n| 날 | 할 일 |\n|---|---|\n| 첫날 | 도착, 저녁 식사 |\n| 둘째 날 | 바다 탐험 |\n\n> 비가 오면 실내에서 진행합니다.\n';
-const MD_EN = '# Summer camp\n\nThree days by the sea from **20 July**.\n\n## What to bring\n\n- A bottle and a hat\n- Spare clothes\n- [x] Hand in the form\n- [ ] Pay the fee\n\n| Day | Plan |\n|---|---|\n| First | Arrival, dinner |\n| Second | Exploring the shore |\n\n> We stay indoors when it rains.\n';
 
 export const names = () => SCENES.map(([name]) => [name]);
-export async function run(i) { await tidy(); return (await SCENES[i][1]()) ?? null; }
+export async function run(i) { const d = made.get('article'); if (d?.after) { const f = d.after; d.after = null; app.show(d); await f(); } await tidy(); return (await SCENES[i][1]()) ?? null; }

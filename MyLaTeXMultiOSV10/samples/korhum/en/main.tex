@@ -1,0 +1,106 @@
+% The usual look of Korean journals of the humanities: one column, sources in footnotes, references in two groups, the abstract in the other language at the end.
+% This is not the official format of one society: change it as its rules say.
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[top=45mm,bottom=40mm,left=38mm,right=38mm]{geometry}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\setstretch{1.5}
+\setlength{\parindent}{1em}
+\renewcommand{\thesection}{\Roman{section}}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\arabic{subsection}.}{0.5em}{}
+
+% The head of the pages: journal and a short title
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\small Example Humanities 1 (2026)}
+\fancyhead[R]{\small The Beginning of Word Spacing}
+\fancyfoot[C]{\small\thepage}
+
+\title{\textbf{How Korean Writing Came to Space Its Words}\\[2mm]
+  \large The case of the newspaper Tongnip Sinmun}
+\author{Gildong Hong\thanks{Professor, Department of Korean, Example University (hong@example.com)}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper asks when Korean writing began to put spaces between words and how that became a rule. The newspaper Tongnip Sinmun, founded in 1896, spaced its words to be easy to read, and the unified spelling rules of 1933 took the practice over.
+
+\medskip\noindent\textbf{Key words:} word spacing, Tongnip Sinmun, spelling rules, history of writing
+\end{abstract}
+
+\section{Introduction}
+
+Spaces between words look natural in Korean today. Older texts, however, ran on without them, and the reader had to find where to pause.\footnote{Ki-Moon Lee, \emph{Gugeosa gaeseol} [An outline of the history of Korean], Taehaksa, 1998.} This paper follows the change in two steps.
+
+\section{The First Spaces}
+
+Tongnip Sinmun gave its own reason in the editorial of the first issue, on 7 April 1896: the words are set apart so that anyone can begin to read at any place and understand.\footnote{Tongnip Sinmun, vol. 1, no. 1, 7 April 1896, editorial.}
+
+% Long quotations stand by themselves.
+\begin{quote}
+The practice served readers who had never learned the literary language, and it set the paper apart from what was printed before it.
+\end{quote}
+
+The paper wanted to reach those who could not read Chinese characters. Spacing was thus a question of readers as much as of letters.
+
+\section{From Practice to Rule}
+
+The unified spelling rules published by the Korean Language Society in 1933 made the space between words a principle. Table \ref{tab:years} sums up the steps.
+
+\begin{table}[htb]
+  \centering
+  \caption{Steps towards the rule}
+  \label{tab:years}
+  \begin{tabular}{ll}
+    \toprule
+    Year & Event \\
+    \midrule
+    1896 & Tongnip Sinmun is founded \\
+    1933 & The unified spelling rules \\
+    1988 & The present spelling rules \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+Word spacing began with the practice of one newspaper and became a rule. A comparison with other prints of the time remains to be done.
+
+% The dates of submission, review and acceptance
+\bigskip
+\begin{center}
+  \small Received 5 January 2026 \quad Reviewed 9 February 2026 \quad Accepted 2 March 2026
+\end{center}
+
+\section*{References}
+
+\subsection*{Sources}
+Joseoneo Hakhoe [Korean Language Society], \emph{Hangeul matchumbeop tong-iran} [Unified spelling rules], 1933.\par
+Tongnip Sinmun, 1896.
+
+\subsection*{Studies}
+Choe, Hyeon-Bae, \emph{Uri malbon} [Our grammar], Yeonhui College Press, 1937.\par
+Lee, Ki-Moon, \emph{Gugeosa gaeseol} [An outline of the history of Korean], Taehaksa, 1998.
+
+\newpage
+% The abstract in Korean
+\begin{center}
+  {\large\bfseries 국문 초록}\\[4mm]
+  {\bfseries 한글 띄어쓰기의 시작과 정착}\\[2mm]
+  홍길동(예제대학교)
+\end{center}
+
+이 글은 한글 글쓰기에서 낱말을 띄어 쓰는 방식이 언제 나타나 어떻게 규범이 되었는지 살핀다. 1896년에 창간된 독립신문은 읽기 쉽게 하려고 낱말 사이를 띄었고, 1933년의 한글 맞춤법 통일안이 이를 규범으로 받아들였다.
+
+\medskip\noindent\textbf{주제어:} 띄어쓰기, 독립신문, 한글 맞춤법, 글쓰기의 역사
+
+\end{document}

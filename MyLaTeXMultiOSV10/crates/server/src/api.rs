@@ -78,7 +78,8 @@ impl App {
         }
         let user = user.ok_or("sign in first")?; let id = v.s("root");
         if ADMIN.contains(&method) { if !user.admin { return Err("only the administrator may do this".into()) } return self.desk_call(user, method, v.clone(), bytes) }
-        if LISTS.contains(&method) { return self.desk_call(user, method, v.clone(), bytes) }
+        // A PostScript file of no project comes whole.
+        if LISTS.contains(&method) || method == "ps_pdf" && id.is_empty() && !bytes.is_empty() { return self.desk_call(user, method, v.clone(), bytes) }
         if method == "build_stop" || method == "stop" { let mut v = v.clone(); v["op"] = json!(format!("{}.{}", user.id, v.s("op"))); return self.desk_call(user, "stop", v, bytes) }
         let role = |least: Role| -> R<()> { if self.role(id, &user.id).is_some_and(|r| r >= least) { Ok(()) } else if self.role(id, &user.id).is_some() { Err("you may only read this project".into()) } else { Err("there is no such project".into()) } };
         match method {
@@ -220,7 +221,39 @@ mod tests {
         call(Some(&ua), "share_member", json!({ "root": p, "name": "b", "role": "edit" }), b"").unwrap(); call(Some(&ub), "write", json!({ "root": p, "path": "m.tex" }), b"x").unwrap();
         assert!(call(Some(&ub), "write", json!({ "root": p, "path": "../../server.json" }), b"x").is_err()); assert!(call(Some(&ub), "read", json!({ "root": "../work", "path": "x" }), b"").is_err());
         call(Some(&ua), "share_member", json!({ "root": p, "id": ub.id, "role": "" }), b"").unwrap(); assert!(call(Some(&ub), "read", json!({ "root": p, "path": "m.tex" }), b"").is_err());
+        let ps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 20 20\n0 0 20 20 rectfill showpage\n"; assert!(call(Some(&ub), "ps_pdf", json!({}), ps).is_ok()); assert!(call(Some(&ub), "ps_pdf", json!({ "path": "m.tex" }), b"").is_err()); assert!(call(None, "ps_pdf", json!({}), ps).is_err());
         call(Some(&ua), "project_delete", json!({ "root": p }), b"").unwrap(); assert!(call(Some(&ua), "files", json!({ "root": p }), b"").is_err());
         for _ in 0..5 { let _ = call(None, "login", json!({ "name": "a", "password": "nope" }), b""); } assert!(call(None, "login", json!({ "name": "a", "password": "password1" }), b"").unwrap_err().contains("too many"));
+    }
+    /// Every method of the server and every word of its open line: one that is added without a line in these tests fails.
+    #[test]
+    fn accounts_projects_and_the_open_line() {
+        let d = tempfile::tempdir().unwrap(); let a = App::new(d.path(), false).unwrap();
+        let call = |u: Option<&User>, m: &str, v: Value| a.call(u, None, m, &v, b"").map(|r| r.0); let user = |n: &str| a.keep().named(n).unwrap().clone();
+        assert_eq!(call(None, "me", json!({})).unwrap()["first"], true); let code = a.first().unwrap(); call(None, "register", json!({ "name": "boss", "password": "password1", "code": code })).unwrap(); let boss = user("boss");
+        assert_eq!(call(Some(&boss), "me", json!({})).unwrap()["user"]["name"], "boss");
+        call(Some(&boss), "user_add", json!({ "name": "kim", "password": "password2" })).unwrap(); let kim = user("kim"); assert_eq!(call(Some(&boss), "users", json!({})).unwrap()["users"].as_array().unwrap().len(), 2);
+        assert!(call(Some(&kim), "password", json!({ "old": "wrong", "new": "password3" })).is_err()); call(Some(&kim), "password", json!({ "old": "password2", "new": "password3" })).unwrap(); call(None, "login", json!({ "name": "kim", "password": "password3" })).unwrap();
+        call(Some(&boss), "user_password", json!({ "id": kim.id, "password": "password4" })).unwrap(); assert!(call(None, "login", json!({ "name": "kim", "password": "password3" })).is_err());
+        call(Some(&boss), "user_admin", json!({ "id": kim.id, "on": true })).unwrap(); assert!(user("kim").admin); assert!(call(Some(&boss), "user_admin", json!({ "id": boss.id, "on": false })).is_err()); call(Some(&boss), "user_admin", json!({ "id": kim.id, "on": false })).unwrap(); let kim = user("kim");
+        let c = match a.call(None, None, "login", &json!({ "name": "boss", "password": "password1" }), b"").unwrap().2 { Cookie::Set(c) => c, _ => panic!("no cookie") }; let n = a.keep().sessions.len();
+        assert!(matches!(a.call(Some(&boss), Some(&c), "logout", &json!({}), b"").unwrap().2, Cookie::Clear)); assert_eq!(a.keep().sessions.len(), n - 1);
+        // projects
+        let new = |u: &User, n: &str| call(Some(u), "project_new", json!({ "name": n })).unwrap()["root"].as_str().unwrap().to_string(); let p = new(&kim, "Paper"); let own = new(&boss, "Book");
+        call(Some(&kim), "project_rename", json!({ "root": p, "name": "Thesis" })).unwrap(); let q = call(Some(&kim), "project_copy", json!({ "root": p, "name": "Copy" })).unwrap()["root"].clone();
+        let l = call(Some(&kim), "projects", json!({})).unwrap().to_string(); assert!(l.contains("Thesis") && l.contains("Copy") && !l.contains("Book"), "{l}"); call(Some(&kim), "project_delete", json!({ "root": q })).unwrap();
+        call(Some(&boss), "share_member", json!({ "root": own, "name": "kim", "role": "view" })).unwrap(); assert!(call(Some(&kim), "files", json!({ "root": own })).is_ok()); call(Some(&kim), "project_leave", json!({ "root": own })).unwrap(); assert!(call(Some(&kim), "files", json!({ "root": own })).is_err());
+        // the open line
+        let join = |id: u64, u: &User| { let (tx, rx) = tokio::sync::mpsc::unbounded_channel(); a.live.join(id, crate::live::Conn { user: u.id.clone(), name: u.name.clone(), tx, projects: Default::default() }); rx };
+        call(Some(&kim), "share_member", json!({ "root": p, "name": "boss", "role": "edit" })).unwrap(); let (_one, mut two) = (join(1, &kim), join(2, &boss)); let say = |id: u64, u: &User, mut m: Value| { m["p"] = json!(p); m["path"] = json!("m.tex"); a.heard(id, u, &m) };
+        a.call(Some(&kim), None, "write", &json!({ "root": p, "path": "m.tex" }), b"one").unwrap(); say(1, &kim, json!({ "t": "enter" })); say(2, &boss, json!({ "t": "enter" }));
+        let o = say(1, &kim, json!({ "t": "open" })).unwrap(); assert_eq!(o["text"], "one"); say(2, &boss, json!({ "t": "open" })).unwrap(); while two.try_recv().is_ok() {}
+        say(1, &kim, json!({ "t": "cursor", "at": 2, "head": 2 })); assert!(two.try_recv().unwrap().contains("\"cursor\"")); say(1, &kim, json!({ "t": "push", "epoch": o["epoch"], "version": 0, "updates": [{ "clientID": "k", "changes": [3, [0, "!"]] }] })); assert!(two.try_recv().unwrap().contains("updates"));
+        a.call(Some(&kim), None, "write", &json!({ "root": p, "path": "n.tex" }), b"n").unwrap(); call(Some(&kim), "rename", json!({ "root": p, "path": "n.tex", "to": "o.tex" })).unwrap(); call(Some(&kim), "remove", json!({ "root": p, "path": "o.tex" })).unwrap(); let mut heard = String::new(); while let Ok(x) = two.try_recv() { heard += &x } assert!(heard.contains("\"files\""), "{heard}");
+        say(1, &kim, json!({ "t": "close" })); say(2, &boss, json!({ "t": "leave" })); assert_eq!(a.call(Some(&boss), None, "read", &json!({ "root": p, "path": "m.tex" }), b"").unwrap().1, b"one!");
+        // Who goes leaves their projects to who sent them away.
+        call(Some(&boss), "user_remove", json!({ "id": kim.id })).unwrap(); assert_eq!(call(Some(&boss), "share", json!({ "root": p })).unwrap()["role"], "owner");
+        let (src, tests) = include_str!("api.rs").split_once("#[cfg(test)]").unwrap(); let mut n = 0;
+        for l in src.lines().map(str::trim).filter(|l| l.starts_with('"') && l.contains("=>")) { let name = l[1..].split('"').next().unwrap(); n += 1; assert!(tests.contains(&format!("\"{name}\"")), "no test calls {name}") } assert!(n > 25, "{n}");
     }
 }
