@@ -27,7 +27,7 @@ img { -webkit-user-drag: none; }
 }
 .maximized #shell { border-radius: 0; border: 0; }
 #wallpaper { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
-#titlebar, #toolbar, #body, #jobs, #footer { position: relative; }
+#titlebar, #place, #toolbar, #body, #jobs, #footer { position: relative; }
 
 #titlebar { flex: none; height: 42px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; }
 .logo { width: 18px; height: 18px; flex: none; }
@@ -48,7 +48,18 @@ img { -webkit-user-drag: none; }
 .tab-close .ico { width: 11px; height: 11px; }
 .tab-close:hover { opacity: 1; background: var(--surface-strong); }
 
-#toolbar { flex: none; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; }
+#place { flex: none; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; }
+#toolbar { flex: none; height: 38px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-top: 1px solid var(--line); }
+#toolbar .art { width: 18px; height: 18px; }
+#toolbar .tool:disabled .art { filter: grayscale(1); }
+#toolbar .tool[aria-pressed="true"] { background: var(--surface-strong); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Every button stays in the smallest window. */
+@media (max-width: 590px) {
+  #toolbar { gap: 2px; }
+  #toolbar .group { gap: 0; }
+  #toolbar .tool { width: 24px; }
+  #toolbar .grow { min-width: 0; }
+}
 .address, .search { height: 28px; min-width: 0; display: flex; align-items: center; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
 .address { flex: 1 1 0; }
 .address:focus-within, .search:focus-within { border-color: var(--accent); }
@@ -76,10 +87,14 @@ img { -webkit-user-drag: none; }
 .place:hover { background: var(--surface); }
 .place[aria-current] { background: var(--surface-strong); font-weight: 600; }
 .place-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.usage { grid-column: 2; height: 4px; margin: 0 0 6px; border-radius: 2px; background: var(--surface-strong); overflow: hidden; }
-.usage span { display: block; height: 100%; background: var(--accent); }
-.nearly-full .usage span { background: var(--danger); }
-.place[data-drive] { min-height: 34px; padding-top: 4px; }
+.usage { grid-column: 2; display: flex; align-items: center; gap: 6px; }
+.usage-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-strong); overflow: hidden; }
+.usage-percent { flex: none; min-width: 26px; text-align: right; }
+.usage-percent, .space { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.space { grid-column: 2; }
+.usage-bar span { display: block; height: 100%; background: var(--accent); }
+.nearly-full .usage-bar span { background: var(--danger); }
+.place[data-drive] { min-height: 34px; padding-block: 4px 5px; }
 
 #files { container-type: inline-size; position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--font); }
 .head, .pane[data-mode="list"] .item { display: grid; grid-template-columns: var(--columns); align-items: center; }

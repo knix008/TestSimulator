@@ -13,10 +13,26 @@ New here? Start with the [tutorial](Tutorial.en.md). On macOS, `⌘` works in pl
 opens on that folder. If it was deleted, the nearest folder above it opens. If its disk is not connected,
 the program tells you and remembers the place.
 
+## Toolbar
+
+From left to right. Buttons that cannot be used now are dimmed.
+
+- Undo, redo
+- New folder, new text file
+- Cut, copy, paste
+- Rename, delete, copy path, properties
+- Select all, show hidden items, add to or remove from favorites, open a terminal here
+- List view, icon view
+
+When one folder is selected, paste, new folder, new file, favorites and terminal apply to that folder; otherwise they
+apply to the open one.
+
 ## Looking at files
 
-The last button of the toolbar switches between list and icon view. Click a column title to sort by it, and again to
+The last two buttons of the toolbar switch between list and icon view. Click a column title to sort by it, and again to
 reverse the order. When another program changes the folder, the window follows.
+
+Each drive at the left shows how much of it is used (%) and its `free / total` space. Above 92% the bar turns red.
 
 ![Icon view](images/icons.en.png)
 
@@ -47,7 +63,7 @@ reads the folders directly.
 - **When a name is already in use**: choose to replace, keep both or skip.
 - **With other programs**: drag files out of the window or into it. When you drop files from outside, the program asks whether to copy or move them.
 - **Delete**: `Delete` moves to the trash. `Shift+Delete` deletes for good, and always asks first.
-- **Undo**: `Ctrl+Z` takes back the last action. Files deleted for good cannot be brought back. On macOS, take files out of the trash yourself; undo cannot.
+- **Undo and redo**: `Ctrl+Z` takes back the last action; `Ctrl+Y` or `Ctrl+Shift+Z` does it again. Up to 50 steps are remembered. A new action empties the list of steps to redo. Files deleted for good cannot be brought back. On macOS, take files out of the trash yourself; undo cannot.
 
 ## Shortcuts
 
@@ -61,6 +77,7 @@ reads the folders directly.
 | `Ctrl+N` | New window |
 | `F2` / `F5` | Rename / refresh |
 | `Ctrl+Shift+N` | New folder |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+A` | Select all |
 | `Ctrl+H` | Show hidden items |
 | `Ctrl+Shift+C` | Copy path |

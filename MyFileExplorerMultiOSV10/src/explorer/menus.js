@@ -2,7 +2,7 @@
 
 const STRIP = ["cut", "copy", "paste", "rename", "remove"];
 const ICONS = { newTab: "openTab", remove: "trash", openWindow: "window", newWindow: "window", copyPath: "link", addFavorite: "star", dropFavorite: "unstar", properties: "info", showHidden: "eye", showWindows: "show", hideWindows: "hide", copyHere: "copy", moveHere: "move", closeTab: "cancel" };
-const KEYS = { openTab: "Ctrl+Enter", properties: "Alt+Enter", copyPath: "Ctrl+Shift+C", newFolder: "Ctrl+Shift+N", refresh: "F5", selectAll: "Ctrl+A", undo: "Ctrl+Z", showHidden: "Ctrl+H", open: "Enter", newTab: "Ctrl+T", closeTab: "Ctrl+W", newWindow: "Ctrl+N", settings: "Ctrl+," };
+const KEYS = { openTab: "Ctrl+Enter", properties: "Alt+Enter", copyPath: "Ctrl+Shift+C", newFolder: "Ctrl+Shift+N", refresh: "F5", selectAll: "Ctrl+A", undo: "Ctrl+Z", redo: "Ctrl+Y", showHidden: "Ctrl+H", open: "Enter", newTab: "Ctrl+T", closeTab: "Ctrl+W", newWindow: "Ctrl+N", settings: "Ctrl+," };
 
 export const iconOf = (id) => ICONS[id] ?? id;
 
@@ -45,7 +45,7 @@ export function forItems({ entries, os, favorite, searching, canPaste }) {
   };
 }
 
-export function forFolder({ canPaste, canUndo, showHidden, favorite, empty }) {
+export function forFolder({ canPaste, canUndo, canRedo, showHidden, favorite, empty }) {
   return {
     strip: [],
     items: tidy([
@@ -53,6 +53,7 @@ export function forFolder({ canPaste, canUndo, showHidden, favorite, empty }) {
       item("newFile"),
       canPaste && item("paste", { key: "Ctrl+V" }),
       canUndo && item("undo"),
+      canRedo && item("redo"),
       "-",
       !empty && item("selectAll"),
       item("showHidden", { checked: showHidden }),

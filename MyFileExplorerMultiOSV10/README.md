@@ -7,7 +7,7 @@ written in Rust (Tauri 2); its windows are plain HTML, CSS and JavaScript withou
 
 - Tabs, several windows, list and icon view, favorites, drives with their free space
 - Search over a folder or all fixed disks from an index in memory, kept up to date with the disk
-- Copy, move, rename, trash and undo; drag and drop inside the program and with others
+- Copy, move, rename, trash, undo and redo; drag and drop inside the program and with others
 - Tray icon, start with the system, 40 themes, Korean and English
 - Opens again where you left it: windows, tabs and the folder used last
 

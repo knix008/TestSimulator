@@ -9,6 +9,7 @@ import { startJobs } from "./jobs.js";
 import * as menus from "./menus.js";
 import { Search } from "./search.js";
 import { Sidebar } from "./sidebar.js";
+import { Tools } from "./tools.js";
 
 const $ = (id) => document.getElementById(id);
 const label = window.__TAURI__.webviewWindow.getCurrentWebviewWindow().label;
@@ -50,8 +51,6 @@ $("titlebar").append(
 const backButton = tool("back", "back", () => travel(-1));
 const forwardButton = tool("forward", "forward", () => travel(1));
 const upButton = tool("up", "up", () => goUp());
-const undoButton = tool("undo", "undo", () => run("undo"));
-const viewButton = tool("grid", "viewGrid", () => setView(slot.view === "grid" ? "list" : "grid"));
 const crumbs = el("div.crumbs");
 const address = el("input.address-input", { spellcheck: false, hidden: true });
 const addressBox = el("div.address", {}, crumbs, address);
@@ -59,16 +58,14 @@ const scopeButton = el("button.scope", { type: "button", onclick: () => setScope
 const searchInput = el("input", { type: "text", spellcheck: false });
 const clearButton = el("button.clear", { type: "button", html: line("close"), hidden: true, onclick: () => endSearch() });
 const searchBox = el("div.search", {}, scopeButton, searchInput, clearButton);
-$("toolbar").append(
+$("place").append(
   el("div.group", {}, tool("sidebar", "sidebar", () => setSidebar(!slot.sidebar))),
   gap(),
   el("div.group", {}, backButton, forwardButton, upButton, tool("refresh", "refresh", () => reload())),
   addressBox,
   searchBox,
-  el("div.group", {}, tool("newFolder", "newFolder", () => run("newFolder")), undoButton),
-  gap(),
-  el("div.group", {}, viewButton),
 );
+const tools = new Tools($("toolbar"), (id) => run(id));
 
 const statusText = el("span.status");
 const indexText = el("span.index-state");
@@ -419,11 +416,7 @@ function setSidebar(shown) {
 
 function drawToggles() {
   document.body.classList.toggle("no-sidebar", !slot.sidebar);
-  const grid = slot.view === "grid";
-  viewButton.innerHTML = line(grid ? "list" : "grid");
-  viewButton.title = t(grid ? "viewList" : "viewGrid");
-  viewButton.setAttribute("aria-label", viewButton.title);
-  undoButton.disabled = !app.canUndo;
+  drawTools();
   scopeButton.innerHTML = line(slot.everywhere ? "all" : "here");
   scopeButton.title = t(slot.everywhere ? "scopeAll" : "scopeHere");
   scopeButton.setAttribute("aria-label", scopeButton.title);
@@ -434,7 +427,23 @@ function drawToggles() {
   clearButton.setAttribute("aria-label", t("clearSearch"));
 }
 
+let canPaste = false;
+
+function drawTools() {
+  const chosen = view.chosen();
+  const target = chosen.length === 1 && chosen[0].dir ? chosen[0].path : tab().path;
+  tools.draw({ chosen: chosen.length, entries: view.entries.length, canUndo: app.canUndo, canRedo: app.canRedo, canPaste, searching: search.active, showHidden: settings.showHidden, favorite: settings.favorites.includes(target), view: slot.view });
+}
+
+/** Asked for whenever the clipboard may have changed: here, or while another program was used. */
+async function checkClipboard() {
+  canPaste = await invoke("clipboard_take").then((held) => held.paths.length > 0, () => false);
+  drawTools();
+  return canPaste;
+}
+
 function drawStatus() {
+  drawTools();
   const chosen = view.chosen();
   const parts = [];
   if (search.active) {
@@ -605,6 +614,7 @@ async function create(dir, folder) {
 async function clip(paths, cut) {
   await invoke("clipboard_put", { paths, cut });
   toast(t("onClipboard", { n: count(paths.length) }));
+  checkClipboard();
 }
 
 async function paste(dest) {
@@ -612,11 +622,20 @@ async function paste(dest) {
   if (!paths.length) return toast(t("nothingToPaste"));
   const result = await transfer(cut ? "move" : "copy", paths, dest);
   if (cut && result?.finished.length) await invoke("clipboard_spent");
+  checkClipboard();
 }
 
 async function copyPath(paths) {
   await invoke("copy_text", { text: paths.join(app.os === "windows" ? "\r\n" : "\n") });
   toast(t("pathCopied"));
+  checkClipboard();
+}
+
+async function stepBack(redo) {
+  const result = await job(t(redo ? "redoing" : "undoing"), (job) => invoke("step_back", { job, redo }));
+  if (!result) return;
+  report(result, redo ? "redone" : "undone");
+  await afterChange(result.finished);
 }
 
 const change = (patch) => invoke("update_settings", { patch });
@@ -651,12 +670,11 @@ function run(id, { path } = {}) {
     selectAll: () => view.selectAll(),
     showHidden: () => change({ showHidden: !settings.showHidden }),
     refresh: () => reload(),
-    undo: async () => {
-      const result = await job(t("undoing"), (job) => invoke("undo_last", { job }));
-      if (!result) return;
-      report(result, "undone");
-      await afterChange(result.finished);
-    },
+    undo: () => stepBack(false),
+    redo: () => stepBack(true),
+    favorite: () => run(settings.favorites.includes(target) ? "dropFavorite" : "addFavorite"),
+    viewList: () => setView("list"),
+    viewGrid: () => setView("grid"),
     newTab: () => openTab(),
     closeTab: () => closeTab(),
     settings: () => popup("settings"),
@@ -668,13 +686,13 @@ function run(id, { path } = {}) {
 }
 
 async function fileMenu(entry, x, y) {
-  const canPaste = await invoke("clipboard_take").then((held) => held.paths.length > 0, () => false);
+  await checkClipboard();
   if (entry) {
     const entries = view.chosen();
     return menu(menus.forItems({ entries, os: app.os, favorite: settings.favorites.includes(entries[0]?.path), searching: search.active, canPaste }), x, y);
   }
   const path = tab().path;
-  const spec = menus.forFolder({ canPaste: canPaste && !search.active, canUndo: app.canUndo, showHidden: settings.showHidden, favorite: settings.favorites.includes(path), empty: !view.entries.length });
+  const spec = menus.forFolder({ canPaste: canPaste && !search.active, canUndo: app.canUndo, canRedo: app.canRedo, showHidden: settings.showHidden, favorite: settings.favorites.includes(path), empty: !view.entries.length });
   return menu(spec, x, y, spec.items.some((one) => one.id === "newFolder") ? { path } : {});
 }
 
@@ -732,6 +750,8 @@ const SHORTCUTS = {
   "C-KeyV": "paste",
   "C-KeyA": "selectAll",
   "C-KeyZ": "undo",
+  "C-KeyY": "redo",
+  "C-S-KeyZ": "redo",
   "C-KeyH": "showHidden",
   "C-KeyT": "newTab",
   "C-KeyW": "closeTab",
@@ -828,14 +848,16 @@ await Promise.all([
   }),
   on("focus", (focused) => {
     document.body.classList.toggle("away", !focused);
+    if (focused) checkClipboard();
     if (focused && !watched) load({ keep: true });
   }),
   on("command", (id) => run(id)),
   on("open-folder", (path) => openTab(path)),
   on("changed", (path) => path === tab().path && !view.finishRename && load({ keep: true })),
-  on("undo", (can) => {
-    app.canUndo = can;
-    drawToggles();
+  on("history", (can) => {
+    app.canUndo = can.undo;
+    app.canRedo = can.redo;
+    drawTools();
   }),
   on("cut", (paths) => view.setCut(paths)),
   on("drag-ended", () => load({ keep: true })),
@@ -854,6 +876,6 @@ drawMaximized();
 drawIndex();
 drawTabs();
 applyWallpaper($("wallpaper"), settings);
-await Promise.all([loadFirst(), sidebar.load()]);
+await Promise.all([loadFirst(), sidebar.load(), checkClipboard()]);
 view.pane.focus({ preventScroll: true });
 requestAnimationFrame(() => invoke("page_ready"));

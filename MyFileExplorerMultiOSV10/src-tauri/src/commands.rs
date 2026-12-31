@@ -44,7 +44,8 @@ pub fn boot(app: AppHandle, window: WebviewWindow) -> Value {
     "os": std::env::consts::OS,
     "version": env!("CARGO_PKG_VERSION"),
     "home": app.path().home_dir().ok(),
-    "canUndo": !s.history.is_empty(),
+    "canUndo": s.history.can_undo(),
+    "canRedo": s.history.can_redo(),
     "cut": s.cut,
     "maximized": window.is_maximized().unwrap_or(false),
   })
@@ -442,12 +443,16 @@ async fn run_job(app: &AppHandle, window: &WebviewWindow, id: &str, work: impl F
 
 fn remember(app: &AppHandle, step: Step) {
   indexing::volumes(app).touch(step.paths());
+  st(app).history.push(step);
+  tell_history(app);
+}
+
+fn tell_history(app: &AppHandle) {
   let can = {
-    let mut s = st(app);
-    s.history.push(step);
-    !s.history.is_empty()
+    let s = st(app);
+    json!({ "undo": s.history.can_undo(), "redo": s.history.can_redo() })
   };
-  tell_all(app, "undo", can);
+  tell_all(app, "history", can);
 }
 
 #[tauri::command]
@@ -517,15 +522,23 @@ pub async fn remove(app: AppHandle, window: WebviewWindow, job: String, paths: V
 }
 
 #[tauri::command]
-pub async fn undo_last(app: AppHandle, window: WebviewWindow, job: String) -> Done<Option<Report>> {
-  let (step, more) = {
-    let mut s = st(&app);
-    (s.history.pop(), !s.history.is_empty())
-  };
-  tell_all(&app, "undo", more);
+pub async fn step_back(app: AppHandle, window: WebviewWindow, job: String, redo: bool) -> Done<Option<Report>> {
+  let step = st(&app).history.take(redo);
+  tell_history(&app);
   let Some(step) = step else { return Ok(None) };
   let touched = step.clone();
-  let report = run_job(&app, &window, &job, move |progress| undo::revert(step, progress)).await?;
+  let back = std::sync::Arc::new(Mutex::new(None));
+  let slot = back.clone();
+  let report = run_job(&app, &window, &job, move |progress| {
+    let (report, step) = undo::revert(step, progress);
+    *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(step);
+    report
+  })
+  .await?;
+  if let Some(step) = back.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
+    st(&app).history.put(!redo, step);
+  }
+  tell_history(&app);
   indexing::volumes(&app).touch(touched.paths());
   Ok(Some(report))
 }

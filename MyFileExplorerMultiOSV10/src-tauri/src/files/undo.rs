@@ -1,4 +1,4 @@
-//! Taking back the last file operations. Nothing here deletes for good: a copy that is undone
+//! Taking back the last file operations, and doing them again. Nothing here deletes for good: a copy that is undone
 //! goes to the trash, and an old place that has been taken meanwhile is left alone.
 
 use super::names::taken;
@@ -27,11 +27,23 @@ impl Step {
   }
 }
 
+/// Steps that can be taken back, and steps taken back that can be done again. The opposite of
+/// a step is a step too, so both ways go through `revert`.
 #[derive(Default)]
-pub struct History(Vec<Step>);
+pub struct History {
+  done: Vec<Step>,
+  undone: Vec<Step>,
+}
 
 impl History {
+  /// Something new was done: what had been taken back no longer fits.
   pub fn push(&mut self, step: Step) {
+    self.undone.clear();
+    self.put(false, step);
+  }
+
+  /// `undone` picks the list: true for what can be done again.
+  pub fn put(&mut self, undone: bool, step: Step) {
     let empty = match &step {
       Step::Moved(list) => list.is_empty(),
       Step::Created(list) => list.is_empty(),
@@ -40,18 +52,23 @@ impl History {
     if empty {
       return;
     }
-    if self.0.len() == DEPTH {
-      self.0.remove(0);
+    let list = if undone { &mut self.undone } else { &mut self.done };
+    if list.len() == DEPTH {
+      list.remove(0);
     }
-    self.0.push(step);
+    list.push(step);
   }
 
-  pub fn pop(&mut self) -> Option<Step> {
-    self.0.pop()
+  pub fn take(&mut self, undone: bool) -> Option<Step> {
+    if undone { &mut self.undone } else { &mut self.done }.pop()
   }
 
-  pub fn is_empty(&self) -> bool {
-    self.0.is_empty()
+  pub fn can_undo(&self) -> bool {
+    !self.done.is_empty()
+  }
+
+  pub fn can_redo(&self) -> bool {
+    !self.undone.is_empty()
   }
 }
 
@@ -60,12 +77,23 @@ pub const fn can_restore() -> bool {
   cfg!(not(target_os = "macos"))
 }
 
-pub fn revert(step: Step, progress: &Progress) -> Report {
+/// Takes a step back. Also returns the step that takes this back again, for what succeeded.
+pub fn revert(step: Step, progress: &Progress) -> (Report, Step) {
   match step {
-    Step::Created(paths) => ops::trash(&paths, progress),
-    Step::Trashed(paths, since) => restore(&paths, since),
+    Step::Created(paths) => {
+      let since = now();
+      let report = ops::trash(&paths, progress);
+      let back = Step::Trashed(report.finished.clone(), since);
+      (report, back)
+    }
+    Step::Trashed(paths, since) => {
+      let report = restore(&paths, since);
+      let back = Step::Created(report.finished.clone());
+      (report, back)
+    }
     Step::Moved(pairs) => {
       let mut report = Report::default();
+      let mut back = Vec::new();
       for (was, now) in pairs.into_iter().rev() {
         let result = if taken(&was) && !was.to_string_lossy().eq_ignore_ascii_case(&now.to_string_lossy()) {
           Err(fail("exists", &was))
@@ -76,11 +104,14 @@ pub fn revert(step: Step, progress: &Progress) -> Report {
           ops::move_to(&now, &was, progress, &mut report)
         };
         match result {
-          Ok(_) => report.finished.push(was),
+          Ok(_) => {
+            back.push((now, was.clone()));
+            report.finished.push(was);
+          }
           Err(error) => report.errors.push(error),
         }
       }
-      report
+      (report, Step::Moved(back))
     }
   }
 }
@@ -130,10 +161,14 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let (was, now) = (dir.path().join("was.txt"), dir.path().join("now.txt"));
     fs::write(&now, "x").unwrap();
-    let report = revert(Step::Moved(vec![(was.clone(), now.clone())]), &Progress::default());
+    let (report, back) = revert(Step::Moved(vec![(was.clone(), now.clone())]), &Progress::default());
     assert_eq!((report.finished, fs::read_to_string(&was).unwrap()), (vec![was.clone()], "x".into()));
+    let (report, again) = revert(back, &Progress::default());
+    assert_eq!((report.finished, was.exists(), &again), (vec![now.clone()], false, &Step::Moved(vec![(was.clone(), now.clone())])), "done again");
+    revert(again, &Progress::default());
     fs::write(&now, "y").unwrap();
-    let report = revert(Step::Moved(vec![(was.clone(), now.clone())]), &Progress::default());
+    let (report, back) = revert(Step::Moved(vec![(was.clone(), now.clone())]), &Progress::default());
+    assert_eq!(back, Step::Moved(vec![]));
     assert_eq!((report.errors[0].code, fs::read_to_string(&was).unwrap(), fs::read_to_string(&now).unwrap()), ("exists", "x".into(), "y".into()));
   }
 
@@ -141,12 +176,17 @@ mod tests {
   fn history_forgets_empty_and_very_old_steps() {
     let mut history = History::default();
     history.push(Step::Created(vec![]));
-    assert!(history.is_empty());
+    assert!(!history.can_undo());
     for i in 0..60 {
       history.push(Step::Created(vec![PathBuf::from(i.to_string())]));
     }
-    assert_eq!(history.pop(), Some(Step::Created(vec![PathBuf::from("59")])));
-    assert_eq!(history.0.len(), 49);
+    let last = history.take(false).unwrap();
+    assert_eq!(last, Step::Created(vec![PathBuf::from("59")]));
+    assert_eq!(history.done.len(), 49);
+    history.put(true, last);
+    assert!(history.can_redo());
+    history.push(Step::Created(vec![PathBuf::from("new")]));
+    assert!(!history.can_redo() && history.can_undo(), "something new ends doing again");
   }
 
   /// Uses the real trash with one tiny file of its own, and takes it back out.
@@ -160,8 +200,12 @@ mod tests {
     let since = now();
     let report = ops::trash(std::slice::from_ref(&path), &Progress::default());
     assert!(report.errors.is_empty() && !path.exists(), "{report:?}");
-    let report = revert(Step::Trashed(vec![path.clone()], since), &Progress::default());
+    let (report, back) = revert(Step::Trashed(vec![path.clone()], since), &Progress::default());
     assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "still here");
+    let (_, again) = revert(back, &Progress::default());
+    assert!(!path.exists(), "thrown away again");
+    revert(again, &Progress::default());
     assert_eq!(fs::read_to_string(&path).unwrap(), "still here");
   }
 }

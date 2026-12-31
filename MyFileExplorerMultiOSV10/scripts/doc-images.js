@@ -25,7 +25,7 @@ async function shoot(exe, language) {
       fs.mkdirSync(path.dirname(path.join(lab, name)), { recursive: true });
       fs.writeFileSync(path.join(lab, name), name.endsWith(".png") ? picture : "x".repeat(2000));
     }
-    app = await launch(exe, { settings: { language, transparency: 0, favorites: [path.join(lab, words.folders[3])] }, windows: [{ tabs: [lab, path.join(lab, words.folders[0])], width: 860, height: 520 }], index: [lab] });
+    app = await launch(exe, { settings: { language, transparency: 0, favorites: [path.join(lab, words.folders[3])] }, windows: [{ tabs: [lab, path.join(lab, words.folders[0])], width: 860, height: 620 }], index: [lab] });
     const page = await app.page("index.html");
     const save = (from, name) => from.shot(path.join(out, `${name}.${language}.png`));
     const ready = (from, selector) => until(() => from.eval((s) => Boolean(document.querySelector(s)), selector), selector);
@@ -33,11 +33,11 @@ async function shoot(exe, language) {
     await sleep(700);
     await save(page, "main");
 
-    await page.click('[data-word="viewGrid"], [data-word="viewList"]');
+    await page.click('[data-command="viewGrid"]');
     await ready(page, ".item img");
     await sleep(400);
     await save(page, "icons");
-    await page.click('[data-word="viewGrid"], [data-word="viewList"]');
+    await page.click('[data-command="viewList"]');
 
     await page.eval((text) => {
       const box = document.querySelector(".search input");

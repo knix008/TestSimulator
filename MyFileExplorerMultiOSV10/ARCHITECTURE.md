@@ -68,6 +68,7 @@ and keeps the place. The file is written 400 ms after the last change.
 - All windows must have the same WebView2 arguments, or the second one cannot be created.
 - `MYFILEEXPLORER_CONFIG_DIR` gives a run its own settings, clipboard, index and web view data,
   and only then does `MYFILEEXPLORER_DEBUG_PORT` open a debugging port. Tests rely on both.
+- The opposite of a file operation is one too (`files/undo.rs`), so undo and redo share `revert`.
 - Deleting always goes through the trash or asks first; undo never overwrites.
 
 ## Tests

@@ -173,9 +173,9 @@ pub struct Slot {
   pub everywhere: bool,
 }
 
-pub const DEFAULT_SIZE: (f64, f64) = (820.0, 540.0);
+pub const DEFAULT_SIZE: (f64, f64) = (860.0, 620.0);
 /// Every button of both bars still fits; test/suites/desktop.js measures it.
-pub const MIN_SIZE: (f64, f64) = (460.0, 280.0);
+pub const MIN_SIZE: (f64, f64) = (460.0, 320.0);
 
 impl Slot {
   pub fn new(id: String) -> Self {

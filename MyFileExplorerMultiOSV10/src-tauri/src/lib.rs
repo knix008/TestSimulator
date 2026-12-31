@@ -84,7 +84,7 @@ pub fn run() {
       commands::transfer,
       commands::has_trash,
       commands::remove,
-      commands::undo_last,
+      commands::step_back,
       commands::clipboard_put,
       commands::clipboard_take,
       commands::clipboard_spent,

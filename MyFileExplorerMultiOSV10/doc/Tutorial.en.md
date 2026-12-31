@@ -8,8 +8,9 @@ Every feature is described in the [user's guide](UsersGuide.en.md).
 ![The explorer window](images/main.en.png)
 
 - **Top**: tabs, settings, menu and window buttons
-- **Below**: sidebar, back, forward, up, refresh, address, search, new folder, undo, view
-- **Left**: favorites, places and drives
+- **Second row**: sidebar, back, forward, up, refresh, address and search
+- **Toolbar**: undo, redo and file commands such as new folder, copy and delete, then the view
+- **Left**: favorites, places and drives (share in use, and `free / total` space)
 - **Bottom**: number of items, free space and the resize mark
 
 Rest the pointer on a button to see its name.
@@ -41,7 +42,7 @@ minutes, but you can search meanwhile. Progress is shown at the bottom of the wi
 
 1. Right-click a file. The icons at the top are cut, copy, rename and delete.
 2. Drag a file onto a folder to move it. Hold `Ctrl` to copy it instead.
-3. Press `Ctrl+Z` to undo a mistake.
+3. Press `Ctrl+Z` to undo a mistake, and `Ctrl+Y` to do it again after all.
 
 ![The menu for a file](images/menu.en.png)
 

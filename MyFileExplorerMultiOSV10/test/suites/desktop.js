@@ -78,7 +78,7 @@ export default async function desktop({ test }) {
       await sleep(250);
       const cut = await page.eval(() => {
         const bad = [];
-        for (const bar of ["#titlebar", "#toolbar", "#footer"].map((id) => document.querySelector(id))) {
+        for (const bar of ["#titlebar", "#place", "#toolbar", "#footer"].map((id) => document.querySelector(id))) {
           const frame = bar.getBoundingClientRect();
           if (bar.scrollWidth > bar.clientWidth) bad.push(`${bar.id} scrolls ${bar.scrollWidth} > ${bar.clientWidth}`);
           for (const node of bar.querySelectorAll("button:not([hidden]), input:not([hidden])")) {
@@ -95,7 +95,7 @@ export default async function desktop({ test }) {
       assert.deepEqual(cut, []);
     });
     await test("bar buttons stand in line: equal height, equal centre", async () => {
-      const lines = await page.eval(() => ["#titlebar", "#toolbar"].map((id) => [...document.querySelectorAll(`${id} .tool:not([hidden]), ${id} .address, ${id} .search`)].map((node) => node.getBoundingClientRect()).map((box) => `${box.height}@${box.y}`)));
+      const lines = await page.eval(() => ["#titlebar", "#place", "#toolbar"].map((id) => [...document.querySelectorAll(`${id} .tool:not([hidden]), ${id} .address, ${id} .search`)].map((node) => node.getBoundingClientRect()).map((box) => `${box.height}@${box.y}`)));
       for (const line of lines) assert.equal(new Set(line).size, 1, line.join("  "));
     });
     await test("the resize mark is whole: clear of the rounded corner and of the text", async () => {
@@ -111,6 +111,24 @@ export default async function desktop({ test }) {
         }).length;
       });
       assert.equal(bad, 0);
+    });
+    await test("drives show how full they are, and free / total space, uncut", async () => {
+      const { drives } = await page.invoke("places");
+      const rows = await page.eval(() => [...document.querySelectorAll("[data-drive]")].map((node) => ({
+        text: node.querySelector(".space")?.textContent,
+        percent: node.querySelector(".usage-percent")?.textContent,
+        cut: [...node.querySelectorAll(".space, .usage-percent")].some((one) => one.scrollWidth > one.clientWidth + 1 || one.getBoundingClientRect().right > node.getBoundingClientRect().right - 7),
+        edges: node.querySelector(".usage-percent")?.getBoundingClientRect().right,
+      })));
+      assert.equal(rows.length, drives.length);
+      drives.forEach((drive, i) => {
+        if (!drive.total) return;
+        // Others may be writing to the disk meanwhile.
+        assert.ok(Math.abs(parseInt(rows[i].percent, 10) - (1 - drive.free / drive.total) * 100) <= 1.5, rows[i].percent);
+        assert.match(rows[i].text, /^[\d.]+ [KMGTP]?B \/ [\d.]+ [KMGTP]?B$/);
+        assert.equal(rows[i].cut, false, rows[i].text);
+      });
+      assert.ok(new Set(rows.filter((one) => one.edges).map((one) => one.edges)).size <= 1, "percentages line up");
     });
     await test("a double click opens a folder; back, forward and up return", async () => {
       await page.click(row("alpha"), { clicks: 2 });
@@ -168,6 +186,32 @@ export default async function desktop({ test }) {
       await page.key("z", { ctrl: true });
       await until(() => has("zebra.pdf") && !has("horse.pdf"), "the old name on disk");
     });
+    await test("the toolbar: buttons follow the selection; redo and undo work", async () => {
+      const off = () => page.eval(() => [...document.querySelectorAll("#toolbar .tool:disabled")].map((one) => one.dataset.command));
+      const press = (id) => page.click(`#toolbar [data-command="${id}"]`);
+      await until(async () => (await names()).includes("zebra.pdf") && !(await off()).includes("redo"), "redo to be offered");
+      await press("redo");
+      await until(() => has("horse.pdf") && !has("zebra.pdf"), "the new name again");
+      await until(async () => (await off()).includes("redo"), "redo to be used up");
+      await press("undo");
+      await until(() => has("zebra.pdf") && !has("horse.pdf"), "the old name again");
+      await until(async () => (await names()).includes("zebra.pdf"), "the list to follow");
+      await focusFiles();
+      await page.key("Escape");
+      assert.deepEqual((await off()).filter((id) => id !== "paste"), ["cut", "copy", "rename", "remove"]);
+      await page.click(row("zebra.pdf"));
+      assert.deepEqual((await off()).filter((id) => id !== "paste"), []);
+      await press("selectAll");
+      assert.deepEqual((await off()).filter((id) => id !== "paste"), ["rename"]);
+      await press("viewGrid");
+      assert.equal(await page.eval(() => document.querySelector(".pane").dataset.mode + document.querySelector('[data-command="viewGrid"]').getAttribute("aria-pressed")), "gridtrue");
+      await press("viewList");
+      await press("favorite");
+      await until(() => page.eval(() => document.querySelector('[data-command="favorite"]').getAttribute("aria-pressed") === "true"), "the favorite");
+      await press("favorite");
+      await until(() => page.eval(() => document.querySelector('[data-command="favorite"]').getAttribute("aria-pressed") === "false"), "it to go");
+      await page.key("Escape");
+    });
     await test("copy and paste; the same name asks and keeps both", async () => {
       await until(async () => (await names()).includes("zebra.pdf"), "the list to follow");
       await page.click(row("zebra.pdf"));
@@ -212,11 +256,16 @@ export default async function desktop({ test }) {
       await asked.eval(() => document.querySelector(".primary").click());
       await until(() => !has("picture.png"), "the file to go");
       await gone(asked);
-      await until(() => page.eval(() => !document.querySelector('[data-word="undo"]').disabled), "undo to be offered");
+      await until(() => page.eval(() => !document.querySelector('[data-command="undo"]').disabled), "undo to be offered");
       if (process.platform === "darwin") return "The trash cannot be read back on this system.";
       await sleep(300);
       await page.key("z", { ctrl: true });
       await until(() => has("picture.png"), "the file to come back");
+      await page.key("y", { ctrl: true });
+      await until(() => !has("picture.png"), "redo to throw it away again");
+      await sleep(300);
+      await page.key("z", { ctrl: true });
+      await until(() => has("picture.png"), "the file to come back once more");
       return undefined;
     });
     await test("what other programs do in the folder shows up", async () => {
@@ -271,10 +320,10 @@ export default async function desktop({ test }) {
       await until(async () => (await page.invoke("index_status"))[0]?.state === "ready", "the index again");
     });
     await test("icon view shows a thumbnail of a picture", async () => {
-      await page.eval(() => document.querySelector("#toolbar > .group:last-child button").click());
+      await page.eval(() => document.querySelector('[data-command="viewGrid"]').click());
       await until(() => page.eval(() => document.querySelector(".icon img")?.src.startsWith("data:image/")), "the thumbnail");
       assert.ok(await page.eval(() => new Set([...document.querySelectorAll(".item")].map((item) => new DOMMatrix(item.style.transform).e)).size > 1), "several columns");
-      await page.eval(() => document.querySelector("#toolbar > .group:last-child button").click());
+      await page.eval(() => document.querySelector('[data-command="viewList"]').click());
     });
     await test("a right click opens the menu for that item, fully inside its window", async () => {
       await page.click(row("alpha"), { button: "right" });

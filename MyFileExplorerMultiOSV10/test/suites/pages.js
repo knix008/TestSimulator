@@ -6,6 +6,7 @@ import { compare, date, folderOf, nameOf, size, stem } from "../../src/core/form
 import { hasWord, t } from "../../src/core/i18n.js";
 import { DARK_THEMES, LIGHT_THEMES, themeColors, themeVars } from "../../src/core/themes.js";
 import * as menus from "../../src/explorer/menus.js";
+import { TOOLS, toolState } from "../../src/explorer/tools.js";
 import { hasColor, hasLine } from "../../src/ui/icons.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -19,7 +20,7 @@ const ALL = {
   "one folder": menus.forItems({ ...base, entries: [folder], searching: true }),
   "one file": menus.forItems({ ...base, entries: [file], searching: true }),
   "several items": menus.forItems({ ...base, entries: [folder, file] }),
-  "empty space": menus.forFolder({ canPaste: true, canUndo: true, showHidden: true, favorite: false, empty: false }),
+  "empty space": menus.forFolder({ canPaste: true, canUndo: true, canRedo: true, showHidden: true, favorite: false, empty: false }),
   "a place": menus.forPlace({ favorite: true, drive: false }),
   "a drive": menus.forPlace({ favorite: false, drive: true }),
   "a tab": menus.forTab({ many: true }),
@@ -83,6 +84,14 @@ export default async function pages({ test }) {
     const kinds = [...read("src-tauri/src/files/listing.rs").matchAll(/=> "(\w+)",$/gm)].map((match) => match[1]);
     assert.ok(kinds.length > 12);
     assert.deepEqual(kinds.filter((kind) => !hasWord(`kind-${kind}`) || !hasColor(kind)), []);
+  });
+  await test("the toolbar: every button has a name and an icon of its own", () => {
+    const tools = TOOLS.flat();
+    assert.deepEqual(tools.filter(([id, icon]) => !hasColor(icon) || !(hasWord(id) || id === "favorite")), []);
+    assert.equal(new Set(tools.map(([, icon]) => icon)).size, tools.length);
+    const known = new Set(tools.map(([id]) => id));
+    const { off, on } = toolState({});
+    assert.deepEqual([...Object.keys(off), ...Object.keys(on)].filter((id) => !known.has(id)), []);
   });
   await test("every line icon asked for is drawn", () => {
     const source = under("src").filter((name) => name.endsWith(".js")).map(read).join("\n");
