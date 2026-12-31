@@ -1,0 +1,56 @@
+// name | body | package | Korean | English
+document |  |  | 문서 본문 | The document
+itemize | \item #{} |  | 글머리표 목록 | Bulleted list
+enumerate | \item #{} |  | 번호 목록 | Numbered list
+description | \item[#{}] #{} |  | 용어 설명 목록 | Descriptions
+figure | \centering⏎\includegraphics[width=.8\linewidth]{#{}}⏎\caption{#{}}⏎\label{fig:#{}} |  | 그림 | Figure
+table | \centering⏎\caption{#{}}⏎\label{tab:#{}}⏎\begin{tabular}{lll}⏎  \hline⏎  #{} &  &  \\⏎  \hline⏎\end{tabular} |  | 표 | Table
+tabular |  |  | 칸이 있는 표 | Rows and columns
+tabularx |  | tabularx | 너비를 맞춘 표 | Table of a given width
+longtable |  | longtable | 여러 쪽에 걸친 표 | Table over pages
+center | #{} |  | 가운데 맞춤 | Centred
+flushleft | #{} |  | 왼쪽 맞춤 | To the left
+flushright | #{} |  | 오른쪽 맞춤 | To the right
+quote | #{} |  | 짧은 인용 | Short quotation
+quotation | #{} |  | 긴 인용 | Long quotation
+verse | #{} |  | 시 | Verse
+abstract | #{} |  | 초록 | Abstract
+equation | #{} |  | 번호 있는 수식 | Numbered formula
+equation* | #{} | amsmath | 번호 없는 수식 | Formula without number
+align | #{} &= #{} | amsmath | 줄을 맞춘 수식 | Aligned formulas
+align* | #{} &= #{} | amsmath | 줄을 맞춘 수식(번호 없음) | Aligned, no numbers
+gather | #{} | amsmath | 가운데 모은 수식 | Centred formulas
+gather* | #{} | amsmath | 가운데 모은 수식(번호 없음) | Centred, no numbers
+multline | #{} | amsmath | 여러 줄 수식 | One long formula
+split | #{} | amsmath | 나눈 수식 | Split formula
+cases | #{} & #{} | amsmath | 경우 나누기 | Cases
+matrix | #{} | amsmath | 행렬 | Matrix
+pmatrix | #{} | amsmath | ( ) 행렬 | Matrix in ( )
+bmatrix | #{} | amsmath | [ ] 행렬 | Matrix in [ ]
+vmatrix | #{} | amsmath | 행렬식 | Determinant
+array |  |  | 수식 안의 칸 | Columns in a formula
+theorem | #{} | amsthm | 정리 | Theorem
+lemma | #{} | amsthm | 보조정리 | Lemma
+definition | #{} | amsthm | 정의 | Definition
+proof | #{} | amsthm | 증명 | Proof
+verbatim | #{} |  | 쓴 그대로 | As written
+lstlisting | #{} | listings | 프로그램 코드 | Program code
+algorithm | \caption{#{}}⏎#{} | algorithm | 알고리즘 틀 | Algorithm
+algorithmic | \State #{} | algpseudocode | 알고리즘 단계 | Steps of an algorithm
+minipage |  |  | 작은 쪽 | Small page
+multicols |  | multicol | 여러 단 | Columns
+subfigure |  | subcaption | 그림 여럿 | Part of a figure
+wrapfigure |  | wrapfig | 글이 둘러싸는 그림 | Figure in the text
+landscape | #{} | pdflscape | 가로 쪽 | Landscape page
+appendices | #{} | appendix | 부록 | Appendices
+titlepage | #{} |  | 표지 | Title page
+thebibliography |  |  | 참고 문헌 목록 | List of sources
+tikzpicture | #{} | tikz | 그리기 | Drawing
+axis | \addplot{#{}}; | pgfplots | 그래프 | Plot
+frame | \frametitle{#{}}⏎#{} | beamer | 슬라이드 | Slide
+block |  | beamer | 상자 | Block
+columns |  | beamer | 슬라이드의 단 | Columns of a slide
+column |  | beamer | 단 하나 | One column
+tcolorbox | #{} | tcolorbox | 색 상자 | Coloured box
+comment | #{} | comment | 넣지 않을 글 | Left out
+spacing |  | setspace | 줄 간격 | Line spacing

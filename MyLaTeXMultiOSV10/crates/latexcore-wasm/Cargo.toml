@@ -1,0 +1,12 @@
+[package]
+name = "latexcore-wasm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+latexcore = { path = "../latexcore" }
+serde_json = "1"

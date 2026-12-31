@@ -1,0 +1,167 @@
+/* MyLaTeX — panels, explorer, information, problems, log, viewers, hex editor, WYSIWYG, guide.
+   Colours come only from the theme variables. */
+
+/* ───────────────────────── panels: left | splitter | centre | splitter | right; bottom inside the centre */
+#workspace { grid-template-columns: var(--outline-width, 260px) 5px minmax(0, 1fr) 5px var(--right-width, 300px); }
+#app.left-closed #workspace { grid-template-columns: 38px 0 minmax(0, 1fr) 5px var(--right-width, 300px); }
+#app.right-closed #workspace { grid-template-columns: var(--outline-width, 260px) 5px minmax(0, 1fr) 0 38px; }
+#app.left-closed.right-closed #workspace { grid-template-columns: 38px 0 minmax(0, 1fr) 0 38px; }
+#app.on-start #workspace, #app.on-start.left-closed.right-closed #workspace { grid-template-columns: minmax(0, 1fr); }
+#app.on-start .side-panel, #app.on-start .panel-split, #app.on-start #bottom-panel, #app.on-start .bottom-split { display: none; }
+#app.left-closed .panel-split[data-split="left"], #app.right-closed .panel-split[data-split="right"] { pointer-events: none; background: none; }
+#app.focus-mode .side-panel, #app.focus-mode .panel-split { display: none; }
+#app.focus-mode #workspace { grid-template-columns: 0 0 minmax(0, 1fr) 0 0; }
+.side-panel { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+#left-panel { border-right: 1px solid var(--hairline, var(--border)); }
+#right-panel { border-left: 1px solid var(--hairline, var(--border)); }
+.side-panel > .panel-body, #bottom-panel > .panel-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.panel-title { position: static; gap: 6px; padding: 4px 4px 4px 10px; min-height: 34px; background: var(--toolbar); }
+.panel-title > .icon { width: 16px; height: 16px; }
+.panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-tabs { display: inline-flex; gap: 1px; flex: none; }
+.panel-tab { position: relative; display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.panel-tab .icon { width: 15px; height: 15px; }
+.panel-tab:hover { background: var(--hover); }
+.panel-tab.active { background: var(--soft-accent, var(--hover)); box-shadow: inset 0 -2px 0 var(--accent); }
+.panel-rail-thin { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: var(--panel); height: 100%; }
+.panel-rail-thin .icon-button { position: relative; width: 28px; height: 28px; }
+.panel-rail-thin .icon-button .icon { width: 17px; height: 17px; }
+#center { display: flex; flex-direction: column; }
+.bottom-split { height: 5px; cursor: row-resize; flex: none; border-top: 1px solid var(--hairline, var(--border)); }
+#bottom-panel { height: var(--bottom-height, 190px); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+#app.bottom-closed #bottom-panel, #app.bottom-closed .bottom-split { display: none; }
+.place { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.86em; max-width: 100%; }
+.place .icon { width: 15px; height: 15px; flex: none; }
+.place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place:hover { border-color: var(--accent); background: var(--hover); }
+.place.active { border-color: var(--accent); background: var(--soft-accent, var(--hover)); font-weight: 600; }
+.doc-list { padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.doc-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 22px; grid-template-rows: auto auto; align-items: center; column-gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.doc-row .icon { grid-row: span 2; width: 16px; height: 16px; }
+.doc-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-row small { grid-column: 2 / 4; color: var(--muted); font-size: 0.78em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-row .tab-close { grid-row: 1 / 3; grid-column: 4; opacity: 0.6; }
+.doc-row.dirty .tab-dirty { display: inline; }
+.doc-row:hover { background: var(--hover); }
+.doc-row.current { background: var(--soft-accent, var(--hover)); box-shadow: inset 3px 0 0 var(--accent); }
+@keyframes blink { 50% { opacity: 0.45; } }
+.viewer-bar { display: flex; align-items: center; gap: 3px; padding: 4px 8px; flex: none; background: var(--toolbar); border-bottom: 1px solid var(--hairline, var(--border)); }
+.viewer-bar .tool-button { width: 30px; height: 28px; }
+.viewer-title { margin-left: 6px; }
+.guide-bar { gap: 8px; }
+.guide-label { display: inline-flex; align-items: center; gap: 4px; font-size: 0.86em; color: var(--muted); }
+.guide-label .icon { width: 14px; height: 14px; }
+.guide-size { display: grid; place-items: center; min-width: 52px; font-variant-numeric: tabular-nums; font-weight: 600; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.guide-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.guide-toc { overflow: auto; padding: 8px 6px; background: var(--panel); border-right: 1px solid var(--hairline, var(--border)); }
+.guide-toc h3 { display: flex; align-items: center; gap: 6px; margin: 2px 6px 6px; font-size: 0.86em; color: var(--muted); }
+.guide-toc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.guide-toc-list > li { display: block; min-width: 0; }
+.guide-toc-item { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 5px 8px; border: 0; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; font-size: 0.9em; line-height: 1.35; }
+.guide-toc-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.guide-toc-item .icon { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.guide-toc-item.level-1 { font-weight: 700; margin-bottom: 4px; }
+.guide-toc-item.level-2 { font-weight: 600; }
+.guide-toc-item.level-3 { padding-left: 24px; color: var(--muted); font-size: 0.86em; }
+.guide-toc-item:hover { background: var(--hover); }
+.guide-toc-item.active { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.guide-flags { display: inline-flex; align-items: center; gap: 4px; }
+.guide-flag { display: inline-grid; place-items: center; width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; opacity: 0.55; }
+.guide-flag .flag { width: 24px; height: 16px; display: block; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.guide-flag:hover { opacity: 0.9; border-color: var(--accent); }
+.guide-flag.active { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.guide-print .icon { color: var(--accent); }
+.guide-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+:root[data-mode="dark"] .guide-frame { background: #0d1117; }
+
+/* settings: theme tiles, the custom theme, the user dictionary */
+.settings-themes h4 { display: flex; align-items: center; gap: 6px; margin: 10px 0 5px; font-size: 0.86em; color: var(--muted); }
+.settings-themes .icon { width: 14px; height: 14px; }
+.custom-head { display: flex; align-items: center; gap: 7px; margin: 12px 0 2px; }
+
+/* the resize marker: dots at the bottom right */
+.resize-grip svg { width: 13px; height: 13px; fill: currentColor; }
+.resize-grip.static { pointer-events: none; opacity: 0.45; }
+
+/* the toolbar's theme drop-down (ui/themepicker.js): a panel under the button, as in MyUMLMaker */
+.popup.theme-dropdown { position: fixed; z-index: 4500; height: auto; border-radius: 10px; box-shadow: 0 14px 36px -8px var(--shadow), 0 2px 6px color-mix(in srgb, var(--shadow) 50%, transparent); }
+.theme-dropdown .popup-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; }
+.theme-dropdown .picker-item .icon.check { margin-left: auto; }
+.theme-dropdown .picker-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Title row: icon, name and version, then Home right away (the open document is named on its tab and in the window title). */
+.app-brand { padding-right: 8px; margin-right: 2px; }
+
+/* The user's guide window (guidewindow.js): its own title row, the guide filling the rest */
+html.is-guide #app.guide-window { height: 100vh; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.guide-titlebar { display: flex; align-items: stretch; gap: 7px; min-height: 34px; padding-left: 10px; background: var(--toolbar); border-bottom: 1px solid var(--hairline, var(--border)); user-select: none; }
+.guide-titlebar > :not(.window-controls) { align-self: center; }
+.guide-titlebar .app-brand-name { font-weight: 700; }
+.guide-titlebar-sep { color: var(--muted); }
+.guide-titlebar-title { font-weight: 600; }
+#guide-host { display: flex; flex-direction: column; min-height: 0; }
+.theme-dropdown .popup-body { padding: 8px 10px; }
+.theme-dropdown .picker-columns { gap: 0 8px; }
+.theme-dropdown .picker-item { padding: 0 6px; gap: 6px; }
+.theme-dropdown .picker-item .theme-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme-dropdown .popup-foot { gap: 6px; padding: 8px 10px; }
+.theme-dropdown > .menu-header { flex: none; margin: 0; padding: 8px 12px 7px; }
+.theme-dropdown .popup-foot { justify-content: flex-start; }
+
+/* The title bar's panel buttons (right side, before the window buttons): fold / unfold each panel. */
+.titlebar-panels { display: flex; align-items: center; gap: 2px; flex: none; padding: 0 6px; }
+.titlebar-button { display: grid; place-items: center; width: 30px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.titlebar-button .icon { width: 17px; height: 17px; }
+.titlebar-button:hover { background: var(--hover); color: var(--text); }
+.titlebar-button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+#app.focus-mode .titlebar-panels { display: none; }
+
+/* The bottom panel folded: a thin bar of its tabs and the unfold button. */
+#app.bottom-closed:not(.on-start):not(.focus-mode) #bottom-panel { display: flex; height: 30px; border-top: 1px solid var(--hairline, var(--border)); }
+#app.right-closed [data-side-title="right"] { display: none; }
+/* Folded, the left panel's title bar is only its unfold button, at the top of the strip. */
+#app.left-closed [data-side-title="left"] { justify-content: center; padding: 0; gap: 0; }
+#app.left-closed [data-side-title="left"] > :not([data-panel-expand]) { display: none; }
+#app.left-closed [data-side-title="left"] .panel-fold[data-panel-expand] { display: inline-flex; }
+#left-panel .panel-rail-thin [data-panel-expand] { display: none; }
+
+/* The tab bar of every panel. */
+.panel-header.panel-tabbar { display: flex; align-items: flex-end; gap: 4px; min-height: 0; height: 34px; padding: 0 4px 0 6px; background: var(--toolbar); border-bottom: 1px solid var(--border); font-weight: normal; letter-spacing: 0; }
+.panel-tabbar .ptabs { display: flex; align-items: flex-end; gap: 2px; flex: 1 1 auto; min-width: 0; height: 100%; overflow: hidden; }
+.ptab { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 30px; height: 28px; padding: 0 9px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 12.5px; white-space: nowrap; }
+.ptab > .icon { width: 15px; height: 15px; flex: none; }
+.panel-header .ptab > .ptab-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptab:hover { color: var(--text); background: var(--hover); }
+.ptab.active { flex: none; color: var(--text); font-weight: 600; background: var(--panel); border-color: var(--border); box-shadow: inset 0 2px 0 var(--accent); }
+.ptab-count { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font: 600 10px/16px system-ui, sans-serif; font-style: normal; text-align: center; box-sizing: border-box; }
+.panel-tabbar .ptab-extra { display: flex; align-items: center; gap: 6px; flex: none; align-self: center; min-width: 0; }
+.panel-tabbar .ptab-extra > span { flex: none; }
+.panel-tabbar .panel-fold { flex: none; align-self: center; width: 26px; height: 26px; }
+.panel-tabbar.folded { height: 30px; }
+.panel-tabbar.folded .ptab { height: 24px; margin-bottom: 3px; border-radius: 6px; }
+#app.bottom-closed:not(.on-start):not(.focus-mode) #bottom-panel { height: 31px; }
+/* The left and bottom panels' tabs are icons only, the chosen one too (the name shows on hover);
+   a count badge stays. */
+#left-panel .ptab, #bottom-panel .ptab { flex: none; padding: 0 9px; }
+#left-panel .ptab > .ptab-name, #bottom-panel .ptab > .ptab-name { display: none; }
+/* The panels' fold / unfold buttons look like the toolbar's buttons. */
+.panel-fold.tool-button { width: 30px; height: 30px; }
+.panel-fold.tool-button .icon { width: 18px; height: 18px; }
+.panel-tabbar .panel-fold.tool-button { width: 30px; height: 30px; }
+.panel-tabbar.folded .panel-fold.tool-button { width: 28px; height: 26px; }
+.panel-rail-thin .panel-fold.tool-button { width: 30px; height: 30px; }
+#app.left-closed [data-side-split="toolbox"] { display: none; }
+#toolbox { border-bottom: 0; }
+#toolbox.sized { overflow-y: auto; scrollbar-width: thin; flex-wrap: wrap; }
+#app.left-closed #toolbox.sized { height: auto !important; }
+
+/* The guide window's status bar: its resize marker is a triangle of six dots in the bar's corner. */
+html.is-guide #app.guide-window { grid-template-rows: auto minmax(0, 1fr) auto; }
+.guide-statusbar { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 0 0 10px; background: var(--toolbar, var(--panel)); border-top: 1px solid var(--hairline, var(--border)); font-size: 0.8em; color: var(--muted); user-select: none; }
+.guide-status-text { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.guide-status-text .icon { width: 13px; height: 13px; color: var(--accent); }
+.resize-grip.in-bar { position: static; align-self: stretch; width: 24px; height: auto; display: grid; place-items: end; padding: 0 2px 2px 0; opacity: 0.85; color: color-mix(in srgb, var(--text) 70%, transparent); }
+.resize-grip.in-bar svg { width: 16px; height: 16px; }
+.resize-grip.in-bar circle { r: 2.6px; }
+.resize-grip.in-bar.static { opacity: 0.85; }
+.resize-grip.in-bar:hover { color: var(--accent); opacity: 1; }

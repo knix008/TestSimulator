@@ -1,0 +1,9 @@
+
+
+/* Four and five figures and the unit fit. */
+.form-rows .stepper .stepper-value[data-field="maxSide"], .form-rows .stepper-value[data-field="maxSide"] { width: 84px; min-width: 84px; }
+
+/* ── the assistant's tabs beside six of its own: a little closer together */
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(8)) { padding-left: 4px; gap: 2px; }
+.panel-tabs:has(> .panel-tab:nth-child(8)) { gap: 0; }
+@keyframes pdf-rec-pulse { 50% { opacity: 0.45; } }

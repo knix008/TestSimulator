@@ -1,0 +1,45 @@
+# ───── Built by cargo and xtask
+target/
+dist/
+release/
+/public/latexcore.wasm
+/src-tauri/gen/
+
+# ───── Installers and the web zip: the build-* scripts copy them into this folder
+/MyLaTeX-*.exe
+/MyLaTeX-*.msi
+/MyLaTeX-*.dmg
+/MyLaTeX-*.deb
+/MyLaTeX-*.rpm
+/MyLaTeX-*.AppImage
+/MyLaTeX-*.zip
+
+# ───── Tests, logs and what a crash leaves
+test-results/
+*.log
+*.pdb
+*.profraw
+*.stackdump
+*.dmp
+
+# ───── Keys and settings of one computer (the AI connection's keys are never kept here)
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.keystore
+/.claude/settings.local.json
+
+# ───── Editors and systems
+.vscode/
+.idea/
+*.swp
+*~
+*.bak
+*.orig
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

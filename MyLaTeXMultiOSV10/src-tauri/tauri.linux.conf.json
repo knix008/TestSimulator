@@ -1,0 +1,122 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "hwp",
+          "hwt"
+        ],
+        "name": "MyLaTeX.hwp",
+        "description": "HWP Document",
+        "mimeType": "application/x-hwp",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "hwpx",
+          "hwtx"
+        ],
+        "name": "MyLaTeX.hwpx",
+        "description": "HWPX Document",
+        "mimeType": "application/hwp+zip",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "hml"
+        ],
+        "name": "MyLaTeX.hml",
+        "description": "HWPML Document",
+        "mimeType": "application/x-hwpml",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "docx",
+          "docm",
+          "dotx"
+        ],
+        "name": "MyLaTeX.docx",
+        "description": "Text document",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odt",
+          "ott"
+        ],
+        "name": "MyLaTeX.odt",
+        "description": "Text document",
+        "mimeType": "application/vnd.oasis.opendocument.text",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "rtf"
+        ],
+        "name": "MyLaTeX.rtf",
+        "description": "Rich text",
+        "mimeType": "application/rtf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "MyLaTeX.pdf",
+        "description": "PDF document",
+        "mimeType": "application/pdf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "MyLaTeX.md",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "MyLaTeX.html",
+        "description": "Web page",
+        "mimeType": "text/html",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "name": "MyLaTeX.epub",
+        "description": "Book",
+        "mimeType": "application/epub+zip",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "txt"
+        ],
+        "name": "MyLaTeX.txt",
+        "description": "Plain text",
+        "mimeType": "text/plain",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}
