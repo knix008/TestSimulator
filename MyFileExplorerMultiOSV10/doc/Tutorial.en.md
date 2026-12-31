@@ -7,7 +7,7 @@ Every feature is described in the [user's guide](UsersGuide.en.md).
 
 ![The explorer window](images/main.en.png)
 
-- **Top**: tabs, menu and window buttons
+- **Top**: the program's name and version, tabs, menu and window buttons
 - **Second row**: sidebar, back, forward, up, refresh, address and search
 - **Toolbar**: undo, redo and file commands such as new folder, copy and delete; at the right the view, settings and about
 - **Left**: favorites, places and drives (share in use, and `free / total` space)

@@ -43,10 +43,11 @@ pub fn tests() -> Vec<Test> {
     assert!(of("LANG_KOREAN").len() > 8);
     assert_eq!(of("LANG_KOREAN"), of("LANG_ENGLISH"));
   });
-  t.run("the version is written in one place, and the title fits it", || {
+  t.run("the version is written in one place, and the title takes it from there", || {
     let version = version().expect("a version");
-    let short: Vec<&str> = version.split('.').take(2).collect();
-    assert!(read("src/main.rs").contains(&format!("MyFileExplorer V{}\"", short.join("."))));
+    assert!(read("src/main.rs").contains("concat!(\"MyFileExplorer V\", env!(\"CARGO_PKG_VERSION\"))"));
+    let written: Vec<PathBuf> = files(&["src", "xtask"]).into_iter().filter(|path| fs::read_to_string(path).is_ok_and(|text| text.contains(&version))).collect();
+    assert!(written.is_empty(), "{written:?}");
     assert!(!read("installer/windows.nsi").contains(&version));
   });
   t.run("nothing but Rust: no scripts of other languages", || {

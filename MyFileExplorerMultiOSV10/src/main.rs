@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
 
 pub const NAME: &str = "MyFileExplorer";
-pub const TITLE: &str = "MyFileExplorer V1.0";
+pub const TITLE: &str = concat!("MyFileExplorer V", env!("CARGO_PKG_VERSION"));
 
 /// What other threads tell the one that owns the windows.
 pub enum Msg {

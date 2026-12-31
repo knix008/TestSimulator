@@ -24,7 +24,7 @@ const GAP: f32 = 6.0;
 const TAB: f32 = 150.0;
 const DOUBLE: Duration = Duration::from_millis(500);
 /// Below this width the command bar moves closer together, so that every button stays.
-const NARROW: f32 = 680.0;
+const NARROW: f32 = 740.0;
 pub const RADIUS: f32 = 18.0;
 
 /// Kinds of commands, each set apart by a line: (command, icon, shortcut).
@@ -35,7 +35,7 @@ pub const TOOLS: &[&[Tool]] = &[
   &[("cut", "cut", "Ctrl+X"), ("copy", "copy", "Ctrl+C"), ("paste", "paste", "Ctrl+V")],
   &[("rename", "rename", "F2"), ("remove", "trash", "Delete"), ("copyPath", "link", "Ctrl+Shift+C"), ("properties", "info", "Alt+Enter")],
   &[("selectAll", "selectAll", "Ctrl+A"), ("showHidden", "eye", "Ctrl+H"), ("favorite", "star", ""), ("terminal", "terminal", "")],
-  &[("viewDetails", "viewDetails", "Ctrl+Shift+6"), ("viewLarge", "viewLarge", "Ctrl+Shift+2"), ("view", "view", "")],
+  &[("viewDetails", "viewDetails", "Ctrl+Shift+6"), ("viewLarge", "viewLarge", "Ctrl+Shift+2"), ("viewMedium", "viewMedium", "Ctrl+Shift+3"), ("viewSmall", "viewSmall", "Ctrl+Shift+4"), ("view", "view", "")],
   &[("settings", "settings", "Ctrl+,"), ("about", "about", "")],
 ];
 
@@ -133,14 +133,21 @@ impl Page {
       acts.push(Act::Menu(About::Program, Pos2::new(menu.min.x, menu.max.y + 2.0)));
     }
 
-    let left = bar.min.x + 36.0;
+    let font = kit.strong(13.0, kit.look.text);
+    let wide = kit.width(crate::TITLE, font).ceil() + 1.0;
+    let name = rect(bar.min.x + 36.0, bar.min.y, wide, bar.height());
+    let cut = kit.text(name, Side::Left, crate::TITLE, font);
+    kit.note("title", name, crate::TITLE).cut = cut;
+    let left = name.max.x + 12.0;
+    let room = program - GAP - 12.0 - GAP - left - GAP - 28.0;
+    // In a narrow window one tab still fits whole between the buttons that move them.
+    let longest = TAB.min((room - 60.0).max(70.0));
     let many = self.tabs.len() > 1;
     let widths: Vec<f32> = self.tabs.iter().map(|tab| {
       let name = kit.width(&tab_name(&tab.path, &shared.home), kit.strong(13.0, kit.look.text));
-      (name.ceil() + if many { 38.0 } else { 20.0 }).min(TAB)
+      (name.ceil() + if many { 38.0 } else { 20.0 }).min(longest)
     }).collect();
     let content = widths.iter().sum::<f32>() + 3.0 * (widths.len() as f32 - 1.0);
-    let room = program - GAP - 12.0 - GAP - left - GAP - 28.0;
     let crowded = content > room;
     let shown = if crowded { room - 60.0 } else { content }.max(0.0);
     let strip = rect(left, top, shown, 28.0);
@@ -674,7 +681,7 @@ impl ToolState {
     let on = match id {
       "showHidden" => Some(shared.settings.show_hidden),
       "favorite" => Some(self.favorite),
-      "viewDetails" | "viewLarge" => Some(self.look == id),
+      "viewDetails" | "viewLarge" | "viewMedium" | "viewSmall" => Some(self.look == id),
       _ => None,
     };
     (off, on)

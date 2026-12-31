@@ -464,7 +464,7 @@ fn look(t: &mut Tests, exe: &Path) {
     // With icons shown, the foot has the most to hold.
     app.run(W, "viewLarge");
     let nodes = app.nodes(W);
-    let bars: Vec<Node> = nodes.into_iter().filter(|node| ["tool:", "zoom:", "cmd:", "tab:", "scope", "search", "status", "free", "grip"].iter().any(|start| node.name.starts_with(start))).collect();
+    let bars: Vec<Node> = nodes.into_iter().filter(|node| ["title", "tool:", "zoom:", "cmd:", "tab:", "scope", "search", "status", "free", "grip"].iter().any(|start| node.name.starts_with(start))).collect();
     let mut bad = faults(&bars, sides[0], sides[1], &["cmd:"]);
     for (i, a) in bars.iter().enumerate() {
       for b in &bars[i + 1..] {
@@ -473,7 +473,7 @@ fn look(t: &mut Tests, exe: &Path) {
         }
       }
     }
-    assert_eq!(bars.iter().filter(|node| node.name.starts_with("cmd:")).count(), 20, "no command is left out");
+    assert_eq!(bars.iter().filter(|node| node.name.starts_with("cmd:")).count(), 22, "no command is left out");
     assert_eq!(bars.iter().filter(|node| node.name.starts_with("zoom:")).count(), 3);
     app.run(W, "viewDetails");
     app.ask(json!({ "do": "size", "window": W, "width": 900, "height": 560 }));
@@ -485,6 +485,11 @@ fn look(t: &mut Tests, exe: &Path) {
       let places: HashSet<String> = nodes.iter().filter(|node| bar.iter().any(|name| node.name.starts_with(name))).map(|node| format!("{}+{}", node.y, node.h)).collect();
       assert_eq!(places.len(), 1, "{bar:?}: {places:?}");
     }
+  });
+  t.run("the title bar names the program and its version, left of the tabs", || {
+    let (title, tab) = (app.node(W, "title"), app.node(W, "tab:0"));
+    assert_eq!(title.text, format!("MyFileExplorer V{}", crate::version().expect("a version")));
+    assert!(!title.cut && title.right() < tab.x, "{title:?} {tab:?}");
   });
   t.run("settings and about stand right of the view button, and open", || {
     let [view, settings, about] = ["cmd:view", "cmd:settings", "cmd:about"].map(|name| app.node(W, name));
@@ -583,7 +588,7 @@ fn look(t: &mut Tests, exe: &Path) {
     assert_eq!(texts(&state_of(app, W)["tabs"]).len(), 10);
     let (arrow, close, menu) = (app.node(W, "tool:tabsLeft"), app.node(W, "tool:close"), app.node(W, "tool:menu"));
     assert!(arrow.right() < menu.x && close.right() < 900.0);
-    app.click(W, "tab-close:3");
+    app.click(W, "tab-close:8");
     assert_eq!(texts(&state_of(app, W)["tabs"]).len(), 9);
     (0..8).for_each(|_| app.key(W, "W", &["ctrl"]));
     shows(app, &START);
@@ -716,7 +721,7 @@ fn views(t: &mut Tests, exe: &Path) {
   let app = &mut app;
   shows(app, &START);
 
-  t.run("the view menu offers eight ways and five switches, uncut", || {
+  t.run("the view menu offers six ways and five switches, uncut; two more are buttons", || {
     app.click(W, "cmd:view");
     holds("the menu", || app.window("menu").is_some());
     let menu = app.window("menu").expect("the menu");
@@ -724,12 +729,17 @@ fn views(t: &mut Tests, exe: &Path) {
     let nodes = app.nodes("menu");
     let ids: Vec<&str> = nodes.iter().map(|node| node.name.trim_start_matches("menu:")).collect();
     let switches = ["compact", "checkboxes", "sidebar", "showExtensions", "showHidden"];
-    assert_eq!(ids, WAYS.iter().map(|(id, _)| *id).chain(switches).collect::<Vec<_>>());
+    assert_eq!(ids, WAYS.iter().map(|(id, _)| *id).filter(|id| !["viewMedium", "viewSmall"].contains(id)).chain(switches).collect::<Vec<_>>());
     let on: Vec<&str> = nodes.iter().filter(|node| node.on).map(|node| node.name.trim_start_matches("menu:")).collect();
     assert_eq!(on, ["viewDetails", "sidebar", "showExtensions"]);
     assert_eq!(faults(&nodes, side("width"), side("height"), &[]), Vec::<String>::new());
     app.click("menu", "menu:viewTiles");
     assert_eq!(way(app).0, "tiles");
+    for (id, now) in [("viewMedium", ("icons", 50)), ("viewSmall", ("small", 50))] {
+      app.click(W, &format!("cmd:{id}"));
+      assert_eq!(way(app), (now.0.to_string(), now.1));
+      assert!(app.node(W, &format!("cmd:{id}")).on, "{id} is lit");
+    }
   });
   for (i, (id, key)) in WAYS.into_iter().enumerate() {
     t.run(&format!("{id}: files side by side, found by pointer and arrows"), || {

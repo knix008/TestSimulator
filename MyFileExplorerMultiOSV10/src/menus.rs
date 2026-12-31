@@ -171,9 +171,11 @@ pub struct Looks {
   pub hidden: bool,
 }
 
+/// Medium and small icons have buttons of their own beside it.
 pub fn for_view(l: Looks) -> Menu {
+  let ways = looks(l.now).filter(|item| !["viewMedium", "viewSmall"].contains(&item.id));
   let switches = [("compact", l.compact), ("checkboxes", l.checkboxes), ("sidebar", l.sidebar), ("showExtensions", l.extensions), ("showHidden", l.hidden)];
-  Menu { strip: Vec::new(), items: groups([looks(l.now).map(Some).collect(), switches.into_iter().map(|(id, checked)| Some(Item { checked, ..item(id) })).collect()]) }
+  Menu { strip: Vec::new(), items: groups([ways.map(Some).collect(), switches.into_iter().map(|(id, checked)| Some(Item { checked, ..item(id) })).collect()]) }
 }
 
 pub fn for_place(favorite: bool, drive: bool) -> Menu {

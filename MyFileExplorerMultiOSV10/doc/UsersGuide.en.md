@@ -22,7 +22,7 @@ From left to right. Buttons that cannot be used now are dimmed.
 - Cut, copy, paste
 - Rename, delete, copy path, properties
 - Select all, show hidden items, add to or remove from favorites, open a terminal here
-- Details, large icons, the view menu
+- Details, large, medium and small icons, the view menu
 - Settings, about
 
 When one folder is selected, paste, new folder, new file, favorites and terminal apply to that folder; otherwise they
@@ -30,8 +30,8 @@ apply to the open one.
 
 ## Looking at files
 
-The **View** button of the toolbar opens the view menu. The same ways stand at the top of the menu you get by right-clicking
-empty space.
+The **View** button of the toolbar opens the view menu. Medium and small icons have buttons of their own to its left.
+All eight ways stand at the top of the menu you get by right-clicking empty space.
 
 ![The view menu](images/view-menu.en.png)
 
