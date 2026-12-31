@@ -26,13 +26,13 @@ Needs [Rust](https://rustup.rs). The Windows installer also needs NSIS 3 (`maken
 | `run.cmd` | `./run.sh` | Builds the program from source and starts it. A copy that already runs ends first. |
 | `test.cmd` | `./test.sh` | All tests. Add `unit`, `project` or `desktop` for one group. |
 | `build.cmd` | `./build.sh` | The installer for this system, copied to the project folder. |
-| `clean.cmd` | `./clean.sh` | Removes what builds made: installers and programs. The compiler's cache stays, so the next build is quick. |
-| `clean.cmd --all` | `./clean.sh --all` | Also removes the compiler's cache (all of `target`). |
+| `clean.cmd` | `./clean.sh` | Removes everything builds made: all of `target` and the installers. A copy started from there ends first. |
 
-Each of them only calls `cargo xtask` with the same name. That has a few more:
+All but `clean` only call `cargo xtask` with the same name. That has a few more:
 
 | Command | What it does |
 | --- | --- |
+| `cargo xtask clean` | Removes installers and programs but keeps the compiler's cache, so the next build is quick. |
 | `cargo xtask memory` | Says how much memory the finished program takes with every local disk indexed. Takes minutes. |
 | `cargo xtask icons` | Renders the icon again. |
 | `cargo xtask docs` | Takes the pictures in `doc/images` again. |

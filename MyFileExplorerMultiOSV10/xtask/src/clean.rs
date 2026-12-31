@@ -16,7 +16,8 @@ fn made(all: bool) -> Vec<PathBuf> {
   }
   list.push(target().join("installer"));
   for dir in ["debug", "release"] {
-    list.extend(inside(target().join(dir)).filter(|path| path.is_file() && name(path).starts_with("myfileexplorer")));
+    // The copies the compiler links from count too.
+    list.extend([target().join(dir), target().join(dir).join("deps")].into_iter().flat_map(inside).filter(|path| path.is_file() && name(path).starts_with("myfileexplorer")));
   }
   list
 }

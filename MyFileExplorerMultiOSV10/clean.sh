@@ -1,11 +1,19 @@
 #!/usr/bin/env sh
-# Removes what builds made: installers and programs.
-# ./clean.sh --all also removes the compiler's cache (target); the next build is then slow.
-# Needs Rust (cargo) and no other language.
-set -e
-cd "$(dirname "$0")"
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo not found. Install Rust from https://rustup.rs and open a new terminal." >&2
-  exit 1
-fi
-exec cargo xtask clean "$@"
+# Removes everything that builds and tests made: the folder target and the installers here.
+# Only the sources stay, so the next build compiles all of it again.
+# To keep the compiler's cache for a quick next build: cargo xtask clean
+cd "$(dirname "$0")" || exit 1
+any=
+fail=0
+for path in target MyFileExplorer_*.exe MyFileExplorer_*.dmg MyFileExplorer_*.deb MyFileExplorer_*.tar.gz; do
+  [ -e "$path" ] || continue
+  any=1
+  if rm -rf -- "$path"; then
+    echo "removed  $path"
+  else
+    echo "in use   $path" >&2
+    fail=1
+  fi
+done
+[ -n "$any" ] || echo "Nothing to clean."
+exit "$fail"

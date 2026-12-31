@@ -58,7 +58,9 @@ pub fn tests() -> Vec<Test> {
   t.run("build, clean, test and run have a script for every system", || {
     for name in ["build", "clean", "test", "run"] {
       let (windows, other) = (read(&format!("{name}.cmd")), read(&format!("{name}.sh")));
-      assert!(windows.contains(&format!("cargo xtask {name} %*")) && other.contains(&format!("cargo xtask {name} \"$@\"")), "{name}");
+      // Cleaning needs no compiler, or it would first build what it takes away.
+      let fine = if name == "clean" { !windows.contains("where cargo") && [&windows, &other].iter().all(|text| ["target", ".exe", ".dmg", ".deb", ".tar.gz"].iter().all(|made| text.contains(made))) } else { windows.contains(&format!("cargo xtask {name} %*")) && other.contains(&format!("cargo xtask {name} \"$@\"")) };
+      assert!(fine, "{name}");
       assert!(windows.is_ascii() && windows.lines().count() == windows.matches("\r\n").count() && !other.contains('\r'), "{name}: line ends");
     }
   });
