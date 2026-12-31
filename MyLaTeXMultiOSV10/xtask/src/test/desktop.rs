@@ -55,6 +55,18 @@ fn window(port: u16, label: &str, timeout_ms: u64) -> Result<Page> {
     bail!("no window {label}")
 }
 
+/// Waits until a window has closed: one that is still closing would be taken for the next.
+fn gone(port: u16, label: &str) -> Result<()> {
+    let end = Instant::now() + std::time::Duration::from_secs(10);
+    while Instant::now() < end {
+        if window(port, label, 1).is_err() {
+            return Ok(());
+        }
+        cdp::sleep(150);
+    }
+    bail!("the window {label} is still there")
+}
+
 /// One conversation with the program started as `--mcp`.
 struct Outside(Child, BufReader<std::process::ChildStdout>, u64);
 impl Outside {
@@ -166,7 +178,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
         let mut w = window(port, "preview", 15_000)?;
         w.wait_for("document.querySelector('.preview-pages canvas, .preview-pages img')", 20_000)?;
-        main.eval(&format!("{quiet} a.previewWindow(); await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;")).map(|_| ())
+        main.eval(&format!("{quiet} a.previewWindow(); await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;"))?;
+        gone(port, "preview")
     });
     step("windows", "the preview's window fits its page, prints, and its own button closes it", &mut || {
         main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
@@ -197,10 +210,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         cdp::sleep(400);
         let _ = w.eval("setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 0); return true;");
         main.eval(&format!("{quiet} await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;"))?;
-        cdp::sleep(500);
-        if window(port, "preview", 600).is_ok() {
-            bail!("the window is still there");
-        }
+        gone(port, "preview")?;
         // And it opens again.
         main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
         window(port, "preview", 15_000)?.wait_for("document.querySelector('.preview-pages canvas')", 20_000)?;

@@ -1,10 +1,14 @@
 % IEEE 학술지 양식입니다. 학술대회 논문은 journal 대신 conference를 씁니다.
 \documentclass[journal]{IEEEtran}
+% Times 글꼴과 작은 대문자
+\usepackage[T1]{fontenc}
 \usepackage{cite}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
+% 한글도 쓸 수 있게 합니다. 한글이 없으면 지워도 됩니다.
+\usepackage{kotex}
 \usepackage[hidelinks]{hyperref}
 
 \begin{document}
@@ -34,7 +38,7 @@ Energy efficiency, sensor networks, wireless communication.
 \section{Introduction}
 
 % 첫 글자를 크게 쓰는 것이 이 양식의 규칙입니다.
-\IEEEPARstart{A}{sensor} that runs on a battery spends most of its energy on the radio~\cite{akyildiz2002}. Every transmission has a fixed cost: the radio wakes up, finds the channel and sends a header, however little there is to say. Collecting several readings before sending them shares that cost, but the readings arrive later. This paper finds the balance between the two.
+\IEEEPARstart{S}{ensors} that run on batteries spend most of their energy on the radio~\cite{akyildiz2002}. Every transmission has a fixed cost: the radio wakes up, finds the channel and sends a header, however little there is to say. Collecting several readings before sending them shares that cost, but the readings arrive later. This paper finds the balance between the two.
 
 \section{Model}
 
@@ -53,7 +57,7 @@ Setting the derivative of \eqref{eq:cost} to zero gives the best batch,
 
 Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.02$\,mJ. Table~\ref{tab:cost} lists a few batches. The curve is flat around its lowest point, so a batch that is only roughly right costs little more. Information theory~\cite{shannon1948} bounds what a transmission can carry, and a queue~\cite{knuth1997} is all that a sensor needs to collect its readings.
 
-\begin{figure}[!t]
+\begin{figure}[htb]
   \centering
   \begin{tikzpicture}
     \begin{axis}[width=0.95\columnwidth, height=52mm, xlabel={Batch size $n$}, ylabel={Cost $C(n)$ (mJ)}, xmin=0, xmax=60, ymin=1, ymax=5, grid=major, legend pos=north east, legend style={font=\footnotesize}]
@@ -68,7 +72,7 @@ Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.0
 \end{figure}
 
 % 표의 제목은 표 위에 놓습니다.
-\begin{table}[!t]
+\begin{table}[htb]
   \centering
   \caption{Cost of a Reading (mJ)}
   \label{tab:cost}

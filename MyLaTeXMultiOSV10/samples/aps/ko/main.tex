@@ -1,9 +1,11 @@
 % 미국 물리학회(APS) 학술지 양식입니다. prl을 pra·prb·prx 등으로 바꾸면 다른 학술지 모양이 됩니다.
 % 심사용 원고는 twocolumn 대신 preprint를 씁니다.
-\documentclass[aps,prl,twocolumn,superscriptaddress]{revtex4-2}
+\documentclass[aps,prl,twocolumn,superscriptaddress,10pt]{revtex4-2}
 \usepackage{amsmath,amssymb}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
+% 한글도 쓸 수 있게 합니다. 한글이 없으면 지워도 됩니다.
+\usepackage{kotex}
 \usepackage[hidelinks]{hyperref}
 
 \begin{document}

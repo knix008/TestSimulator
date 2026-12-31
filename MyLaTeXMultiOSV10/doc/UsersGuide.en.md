@@ -10,7 +10,7 @@ If you are new here, start with [Help → Tutorial in the editor]. It leads you 
 
 - **Start**: what you need most often, such as a new document, opening a file, packages and the AI connection.
 - **Recent documents**: what you opened before. One click opens it again.
-- **40 examples**: papers, reports, exams, a CV, a poster, slides and more. A click makes a new document from one, so change it as you like.
+- **48 examples**: papers, formats of Korean and international journals (IEEE, ACM, Elsevier, Springer LNCS, APS), reports, exams, a CV, a poster, slides and more. A click makes a new document from one, so change it as you like.
 
 You can also drop files onto the window: `.tex`, `.zip` (a project), `.pdf`, `.ps` and `.eps`. The cards and the background are chosen in the settings under **Start page**.
 

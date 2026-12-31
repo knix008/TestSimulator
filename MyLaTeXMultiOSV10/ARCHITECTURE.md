@@ -61,6 +61,6 @@ On the desktop, dialogs and menus are windows of their own (`ui/winbridge.js`); 
 
 - `crates/latexcore/tests/methods.rs`, `crates/texbuild/tests/fetch.rs` and the tests of `crates/server/src/api.rs` read the list of methods from the source and fail when one is not called.
 - `test/checks.js` fails when a command has no check. The checks run in a headless browser on the real server, and again in the built desktop program.
-- `crates/latexcore/tests/samples.rs` exports all 40 examples in both languages; `cargo xtask test --only samples` typesets them.
+- `crates/latexcore/tests/samples.rs` exports all 48 examples in both languages; `cargo xtask test --only samples` typesets them.
 
 Tests keep their data in folders of their own (`MYLATEX_CONFIG_DIR`, `MYLATEX_DATA`) and print into a folder (`MYLATEX_PRINT_DIR`).

@@ -124,4 +124,4 @@ Give your key in the settings under **AI**, then try these in the **AI assistant
 
 ## What next
 
-The [User's Guide](UsersGuide.en.md) describes everything. Opening the 40 examples of the start page and reading how they are written is a good way to learn, too.
+The [User's Guide](UsersGuide.en.md) describes everything. Opening the 48 examples of the start page and reading how they are written is a good way to learn, too.

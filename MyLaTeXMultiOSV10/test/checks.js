@@ -61,11 +61,31 @@ export async function run(i) {
 // ───────────── the start page
 check('start page › shows forty samples with pictures, in full rows', async () => {
   app.show(null); await sleep(120);
-  const cards = all('#start-page [data-start="sample"]'); is(cards.length, 40, 'the number of samples');
+  const cards = all('#start-page [data-start="sample"]'); is(cards.length, 48, 'the number of samples');
   const grids = [...new Set(cards.map((c) => c.parentElement))]; for (const g of grids) { const rows = new Map(); for (const c of [...g.children].filter((x) => box(x).width)) { const y = Math.round(box(c).top); rows.set(y, (rows.get(y) ?? 0) + 1); } is(new Set(rows.values()).size, 1, 'the different lengths of rows'); }
   await until(() => all('#start-page img').every((i) => i.complete || i.loading === 'lazy'), 'the pictures'); for (const img of all('#start-page img')) yes(!img.complete || img.naturalWidth, `no picture: ${img.src}`);
 });
 check('start page › its tiles and buttons line up, in both languages', async () => { for (const l of ['ko', 'en']) { app.set({ language: l }); await sleep(80); aligned('#start-page .start-card'); } app.set({ language: 'ko' }); });
+check('start page › a title and an author fit into every example', async () => {
+  const wrong = []; const ends = (t) => { let deep = 0; for (let i = 0; i < t.length; i += 1) { if (t[i] === '\\') i += 1; else if (t[i] === '{') deep += 1; else if (t[i] === '}') deep -= 1; if (deep < 0) return i; } return deep; };
+  for (const s of app.samples.samples) for (const l of ['ko', 'en']) {
+    const main = async (given) => String((await app.sampleFiles(s.id, l, given)).find(([p]) => p === s.main)[1]); const was = await main({}); const now = await main({ title: '새 제목', author: '새 이름' });
+    if (ends(now) !== ends(was) || /\\title[{[]/.test(was) && !now.includes('새 제목') || /\\author[{[]/.test(was) && !now.includes('새 이름') || (was.match(/\\thanks/g) ?? []).length !== (now.match(/\\thanks/g) ?? []).length) wrong.push(`${s.id}/${l}`);
+  }
+  is(wrong, [], 'the examples a title or an author breaks');
+});
+check('start page › papers for journals at home and abroad', async () => {
+  const of = app.samples.samples.filter((s) => s.group === 'journal').map((s) => s.id); is(of, ['koreng', 'korhum', 'korconf', 'ieee', 'acm', 'elsevier', 'lncs', 'aps'], 'the formats');
+  for (const [id, sign] of [['ieee', '{IEEEtran}'], ['acm', '{acmart}'], ['elsevier', '{elsarticle}'], ['lncs', '{llncs}'], ['aps', '{revtex4-2}'], ['koreng', '\\figcaption'], ['korhum', '참고 문헌'], ['korconf', 'twocolumn']]) yes(String((await app.sampleFiles(id, 'ko', {}))[0][1]).includes(sign), id);
+});
+check('start page › every subject fills its rows at every width', async () => {
+  const wrong = []; const box = document.createElement('div'); box.className = 'start-card-samples'; box.innerHTML = '<div class="card-body"><div></div></div>'; document.body.append(box);
+  try {
+    for (const g of [null, ...app.samples.groups]) { const n = app.samples.samples.filter((s) => !g || s.group === g.id).length; const grid = box.firstChild.firstChild; grid.className = `template-grid template-all sample-grid n${n}`;
+      for (const w of [1200, 900, 540, 400]) { box.firstChild.style.width = `${w}px`; const c = getComputedStyle(grid).gridTemplateColumns.split(' ').length; if (n % c) wrong.push(`${g?.id ?? 'all'}: ${n} in ${c} at ${w}`); } }
+  } finally { box.remove(); }
+  is(wrong, [], 'the rows with a gap');
+});
 check('start page › every sample has its files and pictures in both languages', async () => {
   const wrong = []; for (const s of app.samples.samples) for (const l of ['ko', 'en']) { const f = await app.sampleFiles(s.id, l, {}); if (f.length !== s.files.length || !f.some(([p, d]) => p === s.main && String(d).includes('\\documentclass'))) wrong.push(`${s.id} ${l}`); const r = await fetch(new URL(`/assets/thumbs/${s.id}-${l}.png`, location.origin)); if (!r.ok) wrong.push(`${s.id} ${l}: no picture`); }
   is(wrong, [], 'what is missing'); is(new Set(app.samples.samples.map((s) => s.group)).size, app.sampleGroups().length, 'the groups');

@@ -53,7 +53,7 @@ Setting the derivative of \eqref{eq:cost} to zero gives the best batch,
 
 Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.02$\,mJ. Table~\ref{tab:cost} lists a few batches. The curve is flat around its lowest point, so a batch that is only roughly right costs little more. Information theory~\cite{shannon1948} bounds what a transmission can carry, and a queue~\cite{knuth1997} is all that a sensor needs to collect its readings.
 
-\begin{figure}[t]
+\begin{figure}[htb]
   \centering
   \begin{tikzpicture}
     \begin{axis}[width=0.95\columnwidth, height=50mm, xlabel={Batch size $n$}, ylabel={Cost $C(n)$ (mJ)}, xmin=0, xmax=60, ymin=1, ymax=5, grid=major, legend pos=north east, legend style={font=\footnotesize}]
@@ -69,7 +69,7 @@ Fig.~\ref{fig:cost} draws the cost for $E_0=8$\,mJ, $E_1=1$\,mJ and $\lambda=0.0
 \end{figure}
 
 % The caption of a table stands above it.
-\begin{table}[t]
+\begin{table}[htb]
   \caption{Cost of a reading (mJ)}
   \label{tab:cost}
   \begin{tabular}{rccc}

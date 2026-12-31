@@ -6,7 +6,7 @@
 //!   cargo xtask test --filter table          only the GUI / desktop checks whose name has "table"
 //!
 //! Categories: rust (cargo test: the LaTeX core, the typesetting desk with the real engine, the server with
-//! accounts and writing together, src-tauri and xtask) · samples (all 40 in both languages are typeset without a
+//! accounts and writing together, src-tauri and xtask) · samples (all 48 in both languages are typeset without a
 //! warning) · gui (the page on the program's own server in a headless Edge / Chrome: test/checks.js) ·
 //! desktop (Windows: the built app with its WebView2 — the same checks, files on disk, the windows, printing
 //! into a folder, the connection for other AI programs).
@@ -41,7 +41,7 @@ struct Category {
 fn categories() -> Vec<Category> {
     vec![
         Category { id: "rust", title: "Rust tests", subtitle: "cargo test — the LaTeX core, typesetting with packages, PS and EPS, the server and writing together, src-tauri, xtask", tint: c::magenta, run: run_rust },
-        Category { id: "samples", title: "Samples", subtitle: "the 40 samples of the start page, in Korean and English, typeset without errors or warnings", tint: c::green, run: run_samples },
+        Category { id: "samples", title: "Samples", subtitle: "the 48 samples of the start page, in Korean and English, typeset without errors or warnings", tint: c::green, run: run_samples },
         Category { id: "gui", title: "GUI · web", subtitle: "the page on its own server in a headless Edge / Chrome: start page, editing, typesetting, preview, packages, formats, menus, panels, windows, the assistant, alignment", tint: c::blue, run: gui::run },
         Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, files on disk, dialog windows, printing into a folder, other AI programs", tint: c::orange, run: desktop::run },
     ]

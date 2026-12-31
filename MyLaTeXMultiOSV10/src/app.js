@@ -98,7 +98,7 @@ const app = {
     storeSettings(store, this.settings);
     const s = this.settings;
     const differs = (...keys) => keys.some((k) => JSON.stringify(was[k]) !== JSON.stringify(s[k]));
-    if (differs('language')) { setLanguage(s.language); native.setBackendLanguage(s.language); this.commands = makeCommands(this); this.menus = makeMenus(this); keyMap = null; }
+    if (differs('language')) { this.message = null; setLanguage(s.language); native.setBackendLanguage(s.language); this.commands = makeCommands(this); this.menus = makeMenus(this); keyMap = null; }
     if (differs('theme', 'customTheme', 'followContrast')) applyTheme(themeNow(s));
     if (differs('fontFamily', 'fontSize', 'fontWeight', 'fontStyle')) applyFont(s);
     if (differs('uiZoom')) (window.top.__mylatexFrame ? window.top.__mylatexFrame(s.uiZoom / 100) : applyUiZoom(s.uiZoom, true));
@@ -179,8 +179,9 @@ const app = {
       const r = await fetch(new URL(`samples/${id}/${s.shared?.includes(f) ? 'all' : language}/${f}`, document.baseURI)); if (!r.ok) throw new Error(`no such file: ${f}`);
       const bytes = new Uint8Array(await r.arrayBuffer()); if (f !== s.main) return [f, bytes];
       let text = new TextDecoder().decode(bytes); const safe = (w) => call('safe', { text: w });
-      if (title) text = text.replace(/(\\title(?:\[[^\]]*\])?\{)[^}]*\}/, (_, a) => `${a}${safe(title)}}`);
-      if (author) text = text.replace(/(\\author(?:\[[^\]]*\])?\{)[^}]*\}/, (_, a) => `${a}${safe(author)}}`);
+      if (title) text = written(text, 'title', () => safe(title));
+      // Notes and numbers of affiliations stay with the author.
+      if (author) text = written(text, 'author', (was) => { const m = /^[^\\$,]*?(?=\s*(?:\\(?:thanks|IEEE|inst|corref)|\$|,| and ))/.exec(was.replace(/~/g, ' ')); return m?.[0].trim() ? `${safe(author)}${was.slice(m[0].length)}` : safe(author); });
       return [f, text];
     }));
   },
@@ -806,6 +807,12 @@ const applied = (t, list) => [...list].sort((a, b) => b.from - a.from).reduce((s
 /** The part of a text that is another one, as a change. */
 function smaller(at, old, now) { let a = 0; const most = Math.min(old.length, now.length); while (a < most && old[a] === now[a]) a += 1; let b = 0; while (b < most - a && old[old.length - 1 - b] === now[now.length - 1 - b]) b += 1; return a === old.length && a === now.length ? [] : [{ from: at + a, to: at + old.length - b, insert: now.slice(a, now.length - b) }]; }
 /** "C:/a/b/../c" without the steps up. */
+/** What stands in the braces of the first \\name of a text is put anew; braces in it are counted. */
+function written(text, name, how) {
+  const m = new RegExp(`\\\\${name}(?:\\[[^\\]]*\\])?\\{`).exec(text); if (!m) return text;
+  const from = m.index + m[0].length; let z = from; for (let deep = 1; z < text.length; z += 1) { const c = text[z]; if (c === '\\') z += 1; else if (c === '{') deep += 1; else if (c === '}') { deep -= 1; if (!deep) break; } }
+  return text.slice(0, from) + how(text.slice(from, z)) + text.slice(z);
+}
 function tidyAbsolute(p) { const lead = /^([A-Za-z]:\/|\/\/|\/)?/.exec(p)[0]; return lead + tidyPath(p.slice(lead.length)); }
 /** Pictures the engine does not know become PNG files. */
 async function forDocument(name, bytes) {

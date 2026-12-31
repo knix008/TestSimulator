@@ -71,7 +71,8 @@ pub fn parse_in(s: &str, known: &dyn Fn(&str) -> Option<String>) -> Vec<Note> {
             continue;
         }
         if let Some(x) = l.strip_prefix("Missing character: ") { out.push(Note { level: "warning".into(), file: now(&files), text: format!("Missing character: {x}"), ..Note::default() }); continue }
-        if let Some(x) = l.strip_prefix("Warning--") { out.push(Note { level: "warning".into(), text: format!("BibTeX: {x}"), ..Note::default() }); continue }
+        if let Some(x) = l.strip_prefix("Warning--") { if x.starts_with("jnrlst (dependency") { continue } // How a style of REVTeX says that all is well.
+            out.push(Note { level: "warning".into(), text: format!("BibTeX: {x}"), ..Note::default() }); continue }
         track(l, &mut files, known);
     }
     for n in &mut out { n.hint = hint(&n.text).into(); }

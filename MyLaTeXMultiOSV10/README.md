@@ -16,7 +16,7 @@ The core is written in Rust. It runs as WebAssembly in the window and natively i
 - **Packages**: installed when a document needs them; search, install, reinstall and remove them in the settings.
 - **Export**: PDF, PostScript, EPS, PNG, Word, HTML, Markdown, plain text, ZIP.
 - **Print window** with the printer, paper, pages, scaling, several pages on a sheet, booklets and a preview.
-- **Start page** with 40 examples in Korean and English.
+- **Start page** with 48 examples (journal and conference formats among them) in Korean and English.
 - **AI assistant** that changes the text, typesets it and mends the errors; other AI programs can connect with MCP (desktop).
 - **Web server** with accounts, sharing and several people writing in the same text.
 
@@ -58,7 +58,7 @@ They call `cargo xtask`, which can do more:
 | `crates/server` | the web server |
 | `src` | the window: plain JavaScript modules and CSS |
 | `src-tauri` | the desktop program |
-| `assets`, `samples`, `doc` | icons and fonts, the 40 examples, the guides |
+| `assets`, `samples`, `doc` | icons and fonts, the 48 examples, the guides |
 | `test`, `xtask` | checks and development commands |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how it fits together. The licences of what comes with the program are in [doc/licenses](doc/licenses/README.md).
