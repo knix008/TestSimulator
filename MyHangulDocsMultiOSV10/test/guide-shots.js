@@ -18,7 +18,7 @@ async function tidy() {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   for (let i = 0; i < 5 && popup(); i += 1) { $('.popup-close, [data-dialog-button="cancel"], [data-dialog-button="close"]', popup())?.click(); await sleep(80); }
   for (const d of [...app.docs]) app.drop(d);
-  app.set({ leftOpen: true, leftTab: 'pages', rightOpen: true, rightTab: 'format', bottomOpen: false });
+  app.set({ leftOpen: true, leftTab: 'outline', rightOpen: true, rightTab: 'format', bottomOpen: false });
 }
 const example = async (n) => { await app.openSample(n - 1); app.zoomTo?.(1); app.commands.zoomWidth.run(); await sleep(350); };
 const pop = async (open, wait = 450) => { Promise.resolve(open()).catch(() => {}); await until(popup); await sleep(wait); return part(popup(), 0); };

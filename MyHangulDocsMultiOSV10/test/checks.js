@@ -321,7 +321,39 @@ check('frame › the names and tabs of the side panels fit, in both languages', 
   const wrong = []; for (const kind of ['hwp', 'md']) { if (kind === 'md') app.newMarkdown('# A'); else await fresh('가'); for (const l of ['ko', 'en']) { app.set({ language: l }); await sleep(60); for (const t of all('.side-title')) if (t.scrollWidth > t.clientWidth) wrong.push(`${kind} ${l} ${t.textContent.trim()}: ${t.scrollWidth - t.clientWidth} px too wide`); } }
   app.set({ language: 'ko' }); is(wrong, [], 'what does not fit');
 });
-check('frame › the pages come first at the left', async () => { const m = await at('/src/domain/settings.js'); is([m.LEFT_TABS[0], m.DEFAULTS.leftTab], ['pages', 'pages'], 'the first tab'); await fresh('가'); is($('#left-panel [data-panel-tab]').dataset.panelTab, 'left:pages', 'the first tab in the panel'); });
+check('frame › the structure of the document comes first at the left', async () => {
+  const m = await at('/src/domain/settings.js'); is([m.LEFT_TABS[0], m.DEFAULTS.leftTab], ['outline', 'outline'], 'the first tab');
+  is([{ leftTab: 'insert' }, { leftTab: 'pages', leftRev: 1 }, { leftTab: 'insert', leftRev: 1 }, { leftTab: 'pages', leftRev: 2 }].map((s) => m.normalizeSettings(s).leftTab), ['outline', 'outline', 'insert', 'pages'], 'what was kept before');
+  const first = () => is($('#left-panel [data-panel-tab]').dataset.panelTab, 'left:outline', 'the first tab in the panel');
+  await fresh('가'); first(); app.newMarkdown('# A'); await sleep(60); first();
+});
+check('structure › headings, text and objects are a tree that folds, leads there and follows the caret', async () => {
+  await fresh(); app.panel('left', 'outline'); await sleep(150); yes($('#left-panel .panel-empty'), 'an empty document says so');
+  for (const [name, t] of [['개요 1', '첫째'], ['개요 2', '속'], ['개요 1', '둘째']]) { app.run('insert_text', { text: t }); app.run('apply_style', { name }); app.run('insert_text', { text: '\n' }); app.run('apply_style', { name: '바탕글' }); app.run('insert_text', { text: '본문\n' }); if (t === '속') { app.run('insert_table', { rows: 1, cols: 2, data: [['가', '나']] }); app.run('move', { unit: 'document' }); } }
+  await sleep(200); const rows = () => all('#left-panel .nav-node'); const shown = () => rows().map((e) => `${e.style.getPropertyValue('--depth')}${e.textContent.trim().split(' ').slice(-2).join(' ')}`); const full = shown();
+  is(rows().length, 4, 'the lines'); is(rows().map((e) => e.style.getPropertyValue('--depth')), ['0', '1', '2', '0'], 'the depths'); yes($('.nav-node.current').textContent.includes('둘째'), 'the caret is under the last heading');
+  aligned('#left-panel'); yes(!clipped($('#left-panel')).length, 'cut off');
+  $('.nav-twist[data-twist]').click(); is(rows().length, 2, 'the lines when folded'); $('[data-twist-all="open"]').click(); is(shown(), full, 'unfolded again');
+  rows()[2].querySelector('.nav-row').click(); await sleep(200); is(app.view.state.objs.length, 1, 'the chosen table'); is(rows().findIndex((e) => e.classList.contains('current')), 2, 'the line of the table');
+  rows()[1].querySelector('.nav-row').click(); await sleep(200); is(rows().findIndex((e) => e.classList.contains('current')), 1, 'the line of the heading');
+  $('.nav-twist[data-twist]').click(); await sleep(50); is(rows().findIndex((e) => e.classList.contains('current')), 0, 'the folded heading stands for it'); $('[data-twist-all="open"]').click();
+  app.run('undo'); await sleep(200); yes(rows().length >= 3, 'after undoing');
+});
+check('structure › Markdown headings are a tree too', async () => {
+  app.newMarkdown('# A\n\n글\n\n### B\n\n# C\n'); app.panel('left', 'outline'); const rows = () => all('#left-panel .nav-node'); await until(() => rows().length === 3, 'the headings');
+  is(rows().map((e) => e.style.getPropertyValue('--depth')), ['0', '1', '0'], 'the depths'); rows()[1].querySelector('.nav-row').click(); await until(() => rows()[1].classList.contains('current'), 'the line of B');
+});
+check('structure › a PDF shows its bookmarks, else its pages with their titles', async () => {
+  const rows = () => all('#left-panel .nav-node');
+  for (const heading of [true, false]) {
+    await fresh(); app.run('insert_text', { text: '머리말' }); if (heading) app.run('apply_style', { name: '개요 1' });
+    const data = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }).data; await app.openFile({ file: new File([data], heading ? 'marks.pdf' : 'plain.pdf') }); await until(() => app.doc.kind === 'pdf', 'the PDF'); app.panel('left', 'outline');
+    await until(() => rows().length === 1 && rows()[0].textContent.includes('머리말'), heading ? 'the bookmark' : 'the title of the page'); is(call('pdf_outline', { pdf: app.doc.engine }).length, heading ? 1 : 0, 'the bookmarks');
+    rows()[0].querySelector('.nav-row').click();
+  }
+  await example(3); const long = ask('save', { doc: app.doc.engine, format: 'pdf', copy: true }).data; await app.openFile({ file: new File([long], 'long.pdf') }); await until(() => app.doc.kind === 'pdf' && rows().length > 3, 'the bookmarks');
+  rows()[2].querySelector('.nav-row').click(); await until(() => rows()[2].classList.contains('current'), 'the line of the page in sight');
+});
 check('equations › every template and ready equation is drawn, and one opens again in one window', async () => {
   await fresh('식 '); app.equation(); await until(() => $('.equation-dialog'), 'the editor'); await sleep(150); const list = [];
   for (const t of all('.eq-tabs [data-tab]')) { t.click(); await sleep(20); list.push(...all('.eq-tools [data-face]').map((e) => e.dataset.face)); } list.push(...all('.eq-items .eq-item').map((e) => e.title)); yes(list.length > 130, `only ${list.length} templates`);

@@ -326,6 +326,8 @@ export const PATHS = {
   compareDocs: '<rect x="2.5" y="4" width="8" height="16" rx="1"/><rect x="13.5" y="4" width="8" height="16" rx="1"/><path d="M5 8h3M5 11h3M5 14h2M16 8h3M16 11h3M16 14h3"/><path d="M10.5 17h3" stroke-dasharray="1.5 1.5"/>',
   promote: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M7 9L4 12l3 3"/><path d="M4 12h3"/>',
   demote: '<path d="M4 6h10M4 12h10M4 18h10"/><path d="M17 9l3 3-3 3"/><path d="M17 12h3"/>',
+  unfoldAll: '<path d="M7 4l5 5 5-5M7 12l5 5 5-5M4 21h16"/>',
+  foldAll: '<path d="M4 3h16M7 12l5-5 5 5M7 20l5-5 5 5"/>',
   outlineLevels: '<path d="M4 5h4M8 10h4M12 15h4M16 20h4"/><path d="M4 5v15"/>',
   readMode: '<path d="M2 5.5c3.5-1.5 7-1.5 10 1 3-2.5 6.5-2.5 10-1V19c-3.5-1.5-7-1.5-10 1-3-2.5-6.5-2.5-10-1z"/><path d="M12 6.5V20"/>',
   styleGallery: '<rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/><path d="M5.5 9V6.5h3M15 9l1.5-3 1.5 3M5 17.5h4M15 16h4M15 18h3"/>',

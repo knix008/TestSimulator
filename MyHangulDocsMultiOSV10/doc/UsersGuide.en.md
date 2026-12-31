@@ -21,7 +21,7 @@ You can also drop files on the window. Choose the cards and the background in Se
 | Place | What it is for |
 |---|---|
 | Top | Menus, toolbar and format bar. Point at a button to see its name and shortcut |
-| Left, **Tools** | Pages, insert, icons and emoji, outline, objects, bookmarks, find |
+| Left, **Tools** | Document structure, pages, insert, icons and emoji, objects, bookmarks, find |
 | Right, **Properties** | Letters and paragraphs, the selected object, the page, the document, the AI assistant |
 | Bottom | History, memos and changes, problems, statistics, log |
 
@@ -31,7 +31,7 @@ Each panel has a button to fold and unfold it, and so do the three buttons at th
 
 ![Tools](images/en/tools.png)
 
-The **Pages** tab is open at first: click a page to go there. In the **Insert** tab, click an icon to insert something. For a shape, click its icon and then drag in the page.
+The **Document structure** tab, the leftmost, is open at first. In the **Pages** tab, click a page to go there. In the **Insert** tab, click an icon to insert something. For a shape, click its icon and then drag in the page.
 
 ### Icons and emoji
 
@@ -43,11 +43,16 @@ Find emoji, icons, text faces (^_^) and symbols by name and put them at the care
 - An **icon** can be drawn in lines or filled, in any colour
 - The size follows the text, or is set in mm. **Used lately** in the list of groups keeps your last ones
 
-### Outline
+### Document structure
 
-![Outline](images/en/outline.png)
+![Document structure](images/en/outline.png)
 
-Headings with an outline style are listed by themselves. Click one to go there.
+The headings of the document are shown as a tree, with the tables, pictures, equations and other objects under them. Click a line to go there. The line where the caret is stands out.
+
+- The arrows fold and unfold what is below a line. The two buttons at the top are **Unfold all** and **Fold all**
+- Headings are paragraphs with an outline style. A document without headings shows its paragraphs in order
+- A document with several sections is divided by section
+- Markdown shows its headings and a PDF its bookmarks. A PDF without bookmarks shows the line with the largest letters on each page
 
 ### The bottom panel
 

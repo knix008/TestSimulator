@@ -89,6 +89,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("page_info", "section?", "Paper, margins, columns, borders"),
     ("page_setup", "paper?: A4|A3|A5|B4|B5|Letter, landscape?, width?, height?, left?, right?, top?, bottom?, header?, footer?, columns?: {count, gap}, border?, where?: all|section|from_here", "Changes the paper and margins"),
     ("outline", "", "Headings with their places"),
+    ("structure", "", "The document as a tree: sections, headings, and the tables, pictures and other objects under them, with their places"),
     ("bookmarks", "", "Lists the bookmarks"),
     ("set_meta", "title?, subject?, author?, keywords?, comments?", "Changes the document's facts"),
     ("stats", "", "Counts letters, words, paragraphs, pages"),
@@ -98,7 +99,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("batch", "commands: [{method, args}]", "Runs several commands as one step; when one fails nothing changes"),
 ];
 /// Methods that change nothing in the document.
-const QUIET: &[&str] = &["read", "info", "page_text", "format", "select", "caret", "select_all", "select_para", "select_word", "move", "find", "goto", "styles", "table_info", "objects", "select_objects", "select_cells", "fields", "memos", "changes", "page_info", "outline", "bookmarks", "stats", "copy", "copy_format", "leave", "object_info", "track", "find_all", "selected_text", "link", "form_mode", "click"];
+const QUIET: &[&str] = &["read", "info", "page_text", "format", "select", "caret", "select_all", "select_para", "select_word", "move", "find", "goto", "styles", "table_info", "objects", "select_objects", "select_cells", "fields", "memos", "changes", "page_info", "outline", "structure", "bookmarks", "stats", "copy", "copy_format", "leave", "object_info", "track", "find_all", "selected_text", "link", "form_mode", "click"];
 
 pub struct Doc {
     pub ed: Editor,
@@ -197,6 +198,7 @@ impl App {
             // --- PDF files
             "pdf_page" => Ok((Value::Null, self.pdf(v)?.draw(v.i("page").unwrap_or(0) as usize, v.n("scale").unwrap_or(1.0) as f32).ok_or("no such page")?)),
             "pdf_words" => { let p = self.pdf(v)?; plain(json!(p.rows(v.i("page").unwrap_or(0) as usize).iter().map(|r| json!({ "x": r.x0, "y": r.y, "w": r.x1 - r.x0, "size": r.size, "text": r.text(), "at": r.letters.iter().map(|l| (l.x * 10.0).round() / 10.0).collect::<Vec<_>>() })).collect::<Vec<_>>())) }
+            "pdf_outline" => { let p = self.pdf(v)?; plain(json!(p.outline().iter().map(|(d, t, at)| json!({ "depth": d, "text": t, "page": at.map(|a| a.0), "y": at.and_then(|a| a.1) })).collect::<Vec<_>>())) }
             "pdf_pictures" => { let p = self.pdf(v)?; plain(json!(p.places(v.i("page").unwrap_or(0) as usize))) }
             "pdf_text" => { let p = self.pdf(v)?; plain(json!(match v.i("page") { Some(n) => p.text(n as usize), None => (0..p.sizes().len()).map(|n| p.text(n) + "\n").collect() })) }
             "pdf_find" => { let p = self.pdf(v)?; plain(json!(p.find(v.s("text")))) }
@@ -561,6 +563,7 @@ fn look(e: &mut Editor, m: &str, v: &Value) -> Res {
         "changes" => Ok(json!(e.changes())),
         "page_info" => Ok(e.page_json(v)),
         "outline" => Ok(json!(e.outline().iter().map(|(l, t, p)| json!({ "level": l, "text": t, "pos": p.json() })).collect::<Vec<_>>())),
+        "structure" => Ok(json!(e.structure().iter().map(|n| json!({ "depth": n.depth, "kind": n.kind, "text": n.text, "pos": n.pos.json(), "obj": n.obj.as_ref().map(|o| o.json()) })).collect::<Vec<_>>())),
         "bookmarks" => Ok(json!(e.bookmarks().iter().map(|(n, p)| json!({ "name": n, "pos": p.json() })).collect::<Vec<_>>())),
         "stats" => Ok(e.stats()),
         "copy" => e.copy(),

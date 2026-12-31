@@ -5,6 +5,7 @@ use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::{font::Glyph, hayro_syntax::Pdf as File, *};
 use image::RgbaImage;
 use hayro::kurbo::{Affine, BezPath, PathEl, Rect, Shape as _};
+use hayro::hayro_interpret::hayro_syntax::{object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier}, page::Rotation};
 use hayro::{render, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache, RenderSettings};
 use crate::util::{progress, Stage};
 use serde_json::{json, Value};
@@ -142,6 +143,31 @@ impl<'a> Device<'a> for Collect {
     fn pop_transparency_group(&mut self) {}
 }
 
+/// A text of the file's own dictionaries: UTF-16 or UTF-8 when it says so, else one byte a letter.
+fn words_of(b: &[u8]) -> String {
+    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>());
+    let s = match b {
+        [0xFE, 0xFF, r @ ..] => wide(r, u16::from_be_bytes),
+        [0xFF, 0xFE, r @ ..] => wide(r, u16::from_le_bytes),
+        [0xEF, 0xBB, 0xBF, r @ ..] => String::from_utf8_lossy(r).into_owned(),
+        _ => encoding_rs::WINDOWS_1252.decode_without_bom_handling(b).0.into_owned(),
+    };
+    s.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+/// What a name stands for in a tree of names.
+fn in_names<'a>(d: &Dict<'a>, name: &[u8], deep: usize) -> Option<Object<'a>> {
+    if deep > 20 { return None }
+    if let Some(l) = d.get::<Array>("Names") {
+        let v: Vec<Object> = l.iter::<Object>().collect();
+        if let Some(p) = v.chunks_exact(2).find(|p| matches!(&p[0], Object::String(s) if s.as_bytes() == name)) { return Some(p[1].clone()) }
+    }
+    // Leaves say from which name to which they reach.
+    d.get::<Array>("Kids")?.iter::<Dict>().filter(|k| k.get::<Array>("Limits").is_none_or(|l| {
+        let v: Vec<Object> = l.iter::<Object>().collect();
+        match (v.first(), v.get(1)) { (Some(Object::String(a)), Some(Object::String(b))) => a.as_bytes() <= name && name <= b.as_bytes(), _ => true }
+    })).find_map(|k| in_names(&k, name, deep + 1))
+}
+
 impl Pdf {
     pub fn open(d: Vec<u8>, password: &str) -> Result<Pdf, String> {
         let r = if password.is_empty() { File::new(d) } else { File::new_with_password(d, password) };
@@ -184,6 +210,45 @@ impl Pdf {
         out.out.letters = letters;
         if let Some(k) = known { out.out.pictures = pack(&out.raw, k, !out.out.letters.is_empty(), w as f64, h as f64) }
         out.out
+    }
+    /// The bookmarks: depth, title, and the page with the height on it (points from the top) when it is known.
+    pub fn outline(&self) -> Vec<(usize, String, Option<(usize, Option<f64>)>)> {
+        let mut out = vec![];
+        let x = self.file.xref();
+        let Some(root) = x.get::<Dict>(x.root_id()) else { return out };
+        let Some(top) = root.get::<Dict>("Outlines") else { return out };
+        let ids: HashMap<_, usize> = self.file.pages().iter().enumerate().filter_map(|(i, p)| Some((p.raw().obj_id()?, i))).collect();
+        // Those still to come, the next on top. Damaged files may go in circles: the count ends them.
+        let mut todo: Vec<(Dict, usize)> = top.get::<Dict>("First").map(|d| (d, 0)).into_iter().collect();
+        while let Some((d, depth)) = todo.pop() {
+            if out.len() >= 5000 { break }
+            let title = d.get::<Object>("Title").and_then(|t| if let Object::String(s) = t { Some(words_of(s.as_bytes())) } else { None }).unwrap_or_default();
+            let dest = d.get::<Object>("Dest").or_else(|| d.get::<Dict>("A").filter(|a| a.get::<Name>("S").is_some_and(|s| s.as_str() == "GoTo")).and_then(|a| a.get::<Object>("D")));
+            out.push((depth, title, dest.and_then(|o| self.place(&root, &ids, o))));
+            if let Some(n) = d.get::<Dict>("Next") { todo.push((n, depth)) }
+            if let Some(n) = d.get::<Dict>("First").filter(|_| depth < 30) { todo.push((n, depth + 1)) }
+        }
+        out
+    }
+    /// The page a destination leads to: an array, or the name of one.
+    fn place(&self, root: &Dict, ids: &HashMap<ObjectIdentifier, usize>, dest: Object) -> Option<(usize, Option<f64>)> {
+        fn named(o: Object<'_>) -> Option<Array<'_>> { match o { Object::Array(a) => Some(a), Object::Dict(d) => d.get::<Array>("D"), _ => None } }
+        let a = match dest {
+            Object::Array(a) => a,
+            Object::Name(n) => named(root.get::<Dict>("Dests")?.get::<Object>(n.as_str())?)?,
+            Object::String(s) => named(in_names(&root.get::<Dict>("Names")?.get::<Dict>("Dests")?, s.as_bytes(), 0)?)?,
+            _ => return None,
+        };
+        let v: Vec<MaybeRef<Object>> = a.raw_iter().collect();
+        let page = match v.first()? { MaybeRef::Ref(r) => *ids.get(&(*r).into())?, MaybeRef::NotRef(Object::Number(n)) => usize::try_from(n.as_i64()).ok()?, _ => return None };
+        let p = self.file.pages().get(page)?;
+        let spot = match (v.get(1), v.get(2), v.get(3)) {
+            (Some(MaybeRef::NotRef(Object::Name(n))), _, Some(MaybeRef::NotRef(Object::Number(y)))) if n.as_str() == "XYZ" => Some(y),
+            (Some(MaybeRef::NotRef(Object::Name(n))), Some(MaybeRef::NotRef(Object::Number(y))), _) if matches!(n.as_str(), "FitH" | "FitBH") => Some(y),
+            _ => None,
+        };
+        let y = spot.map(|y| p.intersected_crop_box().y1 as f64 - y.as_f64()).filter(|y| matches!(p.rotation(), Rotation::None) && *y > 0.0 && *y < p.render_dimensions().1 as f64);
+        Some((page, y))
     }
     /// Where the pictures of a page stand.
     pub fn places(&self, page: usize) -> Vec<[f64; 4]> { self.words(page).pictures.iter().map(|p| p.0).collect() }

@@ -1,4 +1,4 @@
-// The panels: tools, outline, pages, objects, marks and finding at the left; what the selection looks like,
+// The panels: the document's structure, pages, tools, objects, marks and finding at the left; what the selection looks like,
 // the page, the document and the assistant at the right; history, memos and changes, problems, counts and
 // the log below. Each shows what belongs to the open document's kind, draws itself only while it can be
 // seen, and changes the document through the same commands as the menus.
@@ -35,10 +35,11 @@ export function makePanels(app) {
   const folded = new Set((() => { try { return JSON.parse(localStorage.getItem('myhanguldocs.groups')) ?? []; } catch { return []; } })());
   let late = 0; let watcher = null; let thumbs = new Map(); let found = { list: [], at: -1, key: '' };
 
+  const STRUCTURE = () => ['outline', 'outline', T('문서 구조', 'Document structure')];
   const LEFT = () => ({
-    hwp: [['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['outline', 'outline', T('개요', 'Outline')], ['objects', 'slObjects', T('개체', 'Objects')], ['marks', 'bookmark', T('책갈피와 필드', 'Bookmarks and fields')], ['find', 'search', T('찾기', 'Find')]],
-    pdf: [['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['find', 'search', T('찾기', 'Find')]],
-    md: [['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['outline', 'outline', T('개요', 'Outline')], ['find', 'search', T('찾기', 'Find')]],
+    hwp: [STRUCTURE(), ['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['objects', 'slObjects', T('개체', 'Objects')], ['marks', 'bookmark', T('책갈피와 필드', 'Bookmarks and fields')], ['find', 'search', T('찾기', 'Find')]],
+    pdf: [STRUCTURE(), ['pages', 'pagesPanel', T('쪽 보기', 'Pages')], ['find', 'search', T('찾기', 'Find')]],
+    md: [STRUCTURE(), ['insert', 'toolsMenu', T('도구 모음', 'Tools')], ['signs', 'signs', T('아이콘과 이모티콘', 'Icons and emoji')], ['find', 'search', T('찾기', 'Find')]],
   })[app.doc.kind];
   const RIGHT = () => ({
     hwp: [['format', 'letterShape', T('서식', 'Look')], ['object', 'objectProps', T('개체', 'Object')], ['page', 'pageSetup', T('쪽', 'Page')], ['info', 'docProps', T('문서', 'Document')], ['ai', 'aiPanel', T('AI 도우미', 'AI assistant')]],
@@ -77,17 +78,20 @@ export function makePanels(app) {
   function changed_(what) { edited ||= what === 'edit' || what === 'counted'; clearTimeout(late); late = setTimeout(() => { late = 0; const anew = edited; edited = false; if (!app.onStart && app.doc) { left(); right(); if (anew || app.settings.bottomTab === 'comments') bottom(); } }, 90); }
 
   // ───────────────────────── left
+  let showing = ''; // the tab that can be seen
   function left() {
     const list = LEFT(); const tab = tabOf(list, app.settings.leftTab); const open = app.settings.leftOpen && !app.focused;
     if (app.focused) return;
+    showing = open ? tab : '';
     el.left.dataset.next = `${app.doc.id}.${tab}`;
     if (!open) { put('left', sidePanel({ side: 'left', open, tabs: list, tab, glyph: 'panelLeft' })); return; }
-    const body = { insert: tools, signs: () => '<div class="signs-host"></div>', outline, pages, objects, marks, find }[tab]();
+    const body = { insert: tools, signs: () => '<div class="signs-host"></div>', outline: structure, pages, objects, marks, find }[tab]();
     // (The finding panel keeps its fields: only its results are drawn anew.)
     if (tab === 'find' && el.left.querySelector('.nav-find') && el.left.dataset.showing === el.left.dataset.next) { results(); return; }
     put('left', sidePanel({ side: 'left', open, tabs: list, tab, glyph: 'panelLeft', body }));
     if (tab === 'pages') pictures();
     if (tab === 'signs') signs.mount(el.left.querySelector('.signs-host'));
+    if (tab === 'outline') { lit = -1; titles(); }
     if (tab === 'outline' || tab === 'pages') scrolled();
     if (tab === 'find') results();
   }
@@ -102,12 +106,79 @@ export function makePanels(app) {
     const g = TOOLS().map(([id, name, ids]) => group(id, name, ids.length, `<div class="insert-tools">${ids.map(tool).join('')}</div>`));
     return `<div class="insert-panel tool-panel"><div class="insert-scroll">${g[0]}${shapes.join('')}${g.slice(1).join('')}</div></div>`;
   }
-  let heads = [];
-  function outline() {
-    const none = empty('outline', T('제목이 없습니다. 개요나 제목 스타일을 쓴 문단이 여기에 나옵니다', 'No headings. Paragraphs with an outline level are listed here'));
-    if (app.doc.kind === 'md') { const h = app.doc.view.ed.heads; return h.length ? `<div class="nav-outline">${h.map(([n, words,, line]) => `<button type="button" class="nav-row level-${n}" data-line="${line}" title="${esc(words)}"><span>${esc(words)}</span></button>`).join('')}</div>` : none; }
-    heads = app.view.call('outline');
-    return heads.length ? `<div class="nav-outline">${heads.map((h, i) => `<button type="button" class="nav-row level-${Math.min(6, h.level)}" data-head="${i}" title="${esc(h.text)}"><span>${esc(h.text || '—')}</span></button>`).join('')}</div>` : none;
+  /** The document as a tree: { depth, kind, text, glyph, key, kids } and where each leads (pos, obj, line or page). */
+  let tree = { key: '', nodes: [] }; let lit = -1; const twisted = new Map();
+  const isOpen = (n) => twisted.get(n.key) ?? !n.obj; // (what stands inside a table is folded at first)
+  function nodesOf(d) {
+    if (d.kind === 'md') {
+      const above = [];
+      return d.view.ed.heads.map(([level, words,, line]) => { while (above.length && above.at(-1) >= level) above.pop(); above.push(level); return { depth: above.length - 1, kind: 'heading', text: words, line }; });
+    }
+    if (d.kind === 'pdf') {
+      const marks = ask('pdf_outline', { pdf: d.engine }).value;
+      if (marks.length) return marks.map((m) => ({ depth: m.depth, kind: 'heading', text: m.text, page: m.page, y: m.y }));
+      // Without bookmarks: the pages, each with its largest line (titles).
+      return d.view.sizes.map((_, page) => ({ depth: 0, kind: 'page', text: T(`${page + 1}쪽`, `Page ${page + 1}`), page }));
+    }
+    return d.view.call('structure');
+  }
+  function grow() {
+    const d = app.doc; const key = `${d.id}.${getLanguage()}.${d.kind === 'hwp' ? d.view.version : ''}`;
+    if (d.kind !== 'md' && tree.key === key) return tree.nodes;
+    const nodes = nodesOf(d); const seen = new Map(); let sections = 0;
+    nodes.forEach((n, i) => {
+      const [name, glyph] = n.obj ? L.kindOf(n.kind) : n.kind === 'section' ? [T(`${sections += 1}구역`, `Section ${sections}`), 'sectionBreak'] : ['', { heading: `mdH${Math.min(n.depth + 1, 3)}`, page: 'pagesPanel' }[n.kind] ?? 'paragraphMark'];
+      n.glyph = glyph; n.tip = [name, n.text].filter(Boolean).join(': ') || '—'; n.text ||= name || '—';
+      n.kids = (nodes[i + 1]?.depth ?? 0) > n.depth;
+      // Known by its words, so that writing elsewhere leaves it folded.
+      const words = `${d.id}.${n.kind}.${n.text}`; const nth = seen.get(words) ?? 0; seen.set(words, nth + 1); n.key = `${words}.${nth}`;
+    });
+    tree = { key, nodes };
+    return nodes;
+  }
+  function structure() {
+    const nodes = grow();
+    if (!nodes.length) return empty('outline', app.doc.kind === 'md' ? T('제목이 없습니다. # 으로 시작하는 줄이 여기에 나옵니다', 'No headings. Lines that begin with # are listed here') : T('아직 내용이 없습니다. 제목, 문단, 표, 그림이 여기에 나옵니다', 'Nothing here yet. Headings, paragraphs, tables and pictures are listed here'));
+    const all = (what, label, glyph) => `<button type="button" class="icon-button" data-twist-all="${what}" title="${esc(label)}" aria-label="${esc(label)}">${icon(glyph)}</button>`;
+    const some = nodes.some((n) => n.kids);
+    let hidden = Infinity; let rows = '';
+    nodes.forEach((n, i) => {
+      if (n.depth > hidden) return;
+      const open = isOpen(n); hidden = n.kids && !open ? n.depth : Infinity;
+      const label = open ? T('접기', 'Fold') : T('펴기', 'Unfold');
+      rows += `<div class="nav-node ${n.kind === 'heading' && !n.depth ? 'top' : ''} ${n.kind === 'text' || n.obj ? 'light' : ''}" style="--depth:${Math.min(n.depth, 8)}" data-at="${i}">${n.kids ? `<button type="button" class="nav-twist" data-twist="${i}" aria-expanded="${open}" title="${label}" aria-label="${esc(`${label}: ${n.text}`)}">${icon(open ? 'chevronDown' : 'chevronRight', 'icon tiny')}</button>` : some ? '<i class="nav-twist"></i>' : ''}<button type="button" class="nav-row" data-node="${i}" title="${esc(n.tip)}">${icon(n.glyph)}<span>${esc(n.text)}</span></button></div>`;
+    });
+    return `${some ? `<div class="nav-tools">${all('open', T('모두 펴기', 'Unfold all'), 'unfoldAll')}${all('shut', T('모두 접기', 'Fold all'), 'foldAll')}</div>` : ''}<div class="nav-outline">${rows}</div>`;
+  }
+  /** The pages of a PDF without bookmarks get their largest line when they come into sight: reading them all takes long. */
+  function titles() {
+    if (app.doc.kind !== 'pdf' || tree.nodes[0]?.kind !== 'page') return;
+    const d = app.doc; const { nodes } = tree; watcher?.disconnect(); thumbs.key = '';
+    watcher = new IntersectionObserver((list) => { for (const x of list) if (x.isIntersecting) {
+      watcher.unobserve(x.target); const n = nodes[x.target.dataset.at];
+      if (n.title === undefined) { let best = null; try { for (const r of d.view.rows(n.page)) if (r.text.trim() && (!best || r.size > best.size + 0.5)) best = r; } catch { /* the page cannot be read */ } n.title = best ? best.text.trim().slice(0, 80) : ''; }
+      if (n.title) { const words = `${n.page + 1}. ${n.title}`; x.target.querySelector('.nav-row > span').textContent = words; x.target.querySelector('.nav-row').title = words; }
+    } }, { root: el.left.querySelector('.panel-body') });
+    for (const x of el.left.querySelectorAll('.nav-node')) watcher.observe(x);
+  }
+  function visit(n) {
+    if (n.obj) app.run('select_objects', { objs: [n.obj] }, { quiet: true });
+    else if (n.pos) go(n.pos);
+    else if (n.line !== undefined) app.doc.view.ed.toLine(n.line);
+    else if (Number.isInteger(n.page)) { const p = app.pager; p.showPage(n.page); if (n.y) p.el.scrollTop += n.y * 100 * p.k - 12; }
+  }
+  /** The line of the tree where the caret, or the page in sight, is. */
+  function whereabouts() {
+    const { nodes } = tree; const d = app.doc; let now = -1;
+    if (d.kind === 'hwp') {
+      const { head, objs } = app.view.state; const chosen = objs.length === 1 ? JSON.stringify(objs[0]) : '';
+      if (chosen) now = nodes.findIndex((n) => JSON.stringify(n.obj) === chosen);
+      if (now < 0) nodes.forEach((n, i) => { if (!n.obj && (n.pos[0] < head[0] || (n.pos[0] === head[0] && n.pos[1] <= head[1]))) now = i; });
+    } else if (d.kind === 'pdf') { const v = d.view; const page = v.current ?? 0; const reach = v.el.scrollTop + 40; nodes.forEach((n, i) => { if (Number.isInteger(n.page) && (n.y ? v.at[n.page]?.y + n.y * 100 * v.k <= reach : n.page <= page)) now = i; }); }
+    else { const e = d.view.ed; const line = e.box.value.slice(0, e.box.selectionStart).split('\n').length - 1; nodes.forEach((n, i) => { if (n.line <= line) now = i; }); }
+    // Folded away: the nearest line above it that can be seen.
+    for (let i = now, depth = nodes[now]?.depth; i >= 0; i -= 1) if (nodes[i].depth < depth) { depth = nodes[i].depth; if (!isOpen(nodes[i])) now = i; }
+    return now;
   }
   function pages() {
     const p = app.pager; const s = p.sizes;
@@ -153,8 +224,8 @@ export function makePanels(app) {
   function scrolled() {
     if (app.onStart || !el.left || !app.settings.leftOpen) return;
     const p = app.pager;
-    if (app.settings.leftTab === 'pages' && p) { const n = String(p.current ?? 0); for (const x of el.left.querySelectorAll('.nav-page')) { const on = x.dataset.page === n; if (on !== x.classList.contains('current')) { x.classList.toggle('current', on); if (on) x.scrollIntoView({ block: 'nearest' }); } } }
-    if (app.settings.leftTab === 'outline' && app.view) { const head = app.view.state.head; let now = -1; heads.forEach((h, i) => { if (h.pos[0] < head[0] || (h.pos[0] === head[0] && h.pos[1] <= head[1])) now = i; }); el.left.querySelectorAll('[data-head]').forEach((x, i) => x.classList.toggle('current', i === now)); }
+    if (showing === 'pages' && p) { const n = String(p.current ?? 0); for (const x of el.left.querySelectorAll('.nav-page')) { const on = x.dataset.page === n; if (on !== x.classList.contains('current')) { x.classList.toggle('current', on); if (on) x.scrollIntoView({ block: 'nearest' }); } } }
+    if (showing === 'outline') { const now = whereabouts(); if (now !== lit) { lit = now; el.left.querySelector('.nav-node.current')?.classList.remove('current'); const x = el.left.querySelector(`.nav-node[data-at="${now}"]`); x?.classList.add('current'); x?.scrollIntoView({ block: 'nearest' }); } }
   }
 
   // ───────────────────────── finding
@@ -381,7 +452,9 @@ export function makePanels(app) {
     if ((x = at('[data-group]'))) { const id = x.dataset.group; if (folded.has(id)) folded.delete(id); else folded.add(id); localStorage.setItem('myhanguldocs.groups', JSON.stringify([...folded])); left(); return; }
     if ((x = at('[data-shape]'))) { app.place(x.dataset.shape); return; }
     if ((x = at('[data-line]'))) { app.doc.view.ed.toLine(Number(x.dataset.line)); return; }
-    if ((x = at('[data-head]'))) { go(heads[x.dataset.head].pos); return; }
+    if ((x = at('[data-twist]'))) { const n = tree.nodes[x.dataset.twist]; twisted.set(n.key, !isOpen(n)); left(); el.left.querySelector(`[data-twist="${x.dataset.twist}"]`)?.focus(); return; }
+    if ((x = at('[data-twist-all]'))) { for (const n of tree.nodes) if (n.kids) twisted.set(n.key, x.dataset.twistAll === 'open'); left(); return; }
+    if ((x = at('[data-node]'))) { visit(tree.nodes[x.dataset.node]); return; }
     if ((x = at('[data-page]'))) { app.pager.showPage(Number(x.dataset.page)); if (app.view) app.run('goto', { page: Number(x.dataset.page) + 1 }, { quiet: true, reveal: false }); return; }
     if ((x = at('[data-obj]'))) { app.run('select_objects', { objs: [things[x.dataset.obj].obj] }, { quiet: true }); return; }
     if ((x = at('[data-mark]'))) { go(marked[x.dataset.mark].pos); return; }

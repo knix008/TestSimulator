@@ -328,12 +328,18 @@ html:not(.selection-inherits) ::highlight(myhanguldocs-find-current) { backgroun
 .panel-empty { display: flex; align-items: center; gap: 8px; padding: 14px 12px; color: var(--muted); font-size: 0.88em; }
 .panel-empty .icon { width: 16px; height: 16px; flex: none; }
 .nav-outline { list-style: none; margin: 0; padding: 4px 0; }
-.nav-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; font: inherit; font-size: 0.9em; border-radius: 0; }
+.nav-tools { position: sticky; top: 0; z-index: 1; display: flex; justify-content: flex-end; gap: 2px; padding: 2px 6px; background: var(--panel, var(--surface)); border-bottom: 1px solid var(--border); }
+/* A line of the document's structure: the arrow, what it is, its words. Long documents: only what is in sight is laid out. */
+.nav-node { display: flex; align-items: center; height: 26px; padding-left: calc(4px + var(--depth) * 14px); content-visibility: auto; contain-intrinsic-height: 26px; }
+.nav-twist { flex: none; display: grid; place-items: center; width: 18px; height: 26px; padding: 0; border: 0; background: none; color: var(--muted); }
+button.nav-twist { cursor: pointer; }
+.nav-node.top > .nav-row { font-weight: 600; }
+.nav-node.light > .nav-row { color: var(--muted); }
+.nav-row { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 26px; padding: 0 8px 0 4px; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; font: inherit; font-size: 0.9em; border-radius: 0; }
 .nav-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-row .icon { flex: none; color: var(--muted); }
-.nav-row.level-0, .nav-row.level-1 { font-weight: 600; }
-.nav-row:hover { background: var(--hover); }
-.nav-row.current { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.nav-row .icon { flex: none; width: 15px; height: 15px; }
+.nav-node:hover { background: var(--hover); }
+.nav-node.current { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 /* (One column: the pages grow and shrink with the panel.) */
 .nav-pages { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
 .nav-page { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.82em; }

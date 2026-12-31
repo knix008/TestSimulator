@@ -49,7 +49,7 @@ Choose the place in [Page → Page numbers] and press **OK**. Every page gets it
 
 ### 2.1 Styles
 
-Click in the heading and choose **Outline 1** in the **Style** list of the format bar or the **Properties** panel. The heading appears in the **Outline** tab at the left.
+Click in the heading and choose **Outline 1** in the **Style** list of the format bar or the **Properties** panel. The heading appears in the **Document structure** tab at the left.
 
 ![Properties](images/en/properties.png)
 

@@ -440,3 +440,36 @@ fn writing_below_the_end() {
         assert!(t.state()["table"].is_null());
     }
 }
+
+#[test]
+fn structure_of_the_document() {
+    let mut t = T::new();
+    let seen = |t: &mut T| t.go("structure", json!({})).as_array().unwrap().iter().map(|n| format!("{}{}:{}", " ".repeat(n["depth"].as_u64().unwrap() as usize), n["kind"].as_str().unwrap(), n["text"].as_str().unwrap())).collect::<Vec<_>>();
+    // Without headings the paragraphs stand for them; empty ones are left out.
+    t.go("insert_text", json!({ "text": "첫 글\n\n둘째 글" }));
+    assert_eq!(seen(&mut t), ["text:첫 글", "text:둘째 글"]);
+    t.0.call("new", &json!({}), &[]).unwrap();
+    // A level that is skipped (1 → 3) stands one step in.
+    for (level, text) in [(1, "하나"), (3, "속"), (1, "둘")] {
+        t.go("insert_text", json!({ "text": text }));
+        t.go("apply_style", json!({ "name": format!("개요 {level}") }));
+        t.go("insert_text", json!({ "text": "\n" }));
+        t.go("apply_style", json!({ "name": "바탕글" }));
+        t.go("insert_text", json!({ "text": "본문\n" }));
+        if level == 3 { t.go("insert_table", json!({ "rows": 1, "cols": 2, "data": [["가", "나"]] })); t.go("move", json!({ "unit": "document" })); }
+    }
+    let s = seen(&mut t);
+    assert_eq!(s.iter().map(|x| x.split(' ').next_back().unwrap()).filter(|x| x.contains("하나") || x.contains("속") || x.contains("둘")).count(), 3, "{s:?}");
+    let n = t.go("structure", json!({}));
+    let depth = |kind: &str| n.as_array().unwrap().iter().filter(|x| x["kind"] == kind).map(|x| x["depth"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((depth("heading"), depth("table"), depth("text")), (vec![0, 1, 0], vec![2], vec![]), "{s:?}");
+    let table = n.as_array().unwrap().iter().find(|x| x["kind"] == "table").unwrap();
+    assert_eq!(table["text"], "가 나");
+    t.go("select_objects", json!({ "objs": [table["obj"]] }));
+    // The bookmarks of the PDF made of it are the headings.
+    let d = t.save("pdf");
+    let pdf = t.open("a.pdf", &d);
+    let marks = t.go("pdf_outline", json!({ "pdf": pdf["pdf"] }));
+    let marks: Vec<_> = marks.as_array().unwrap().iter().map(|m| (m["depth"].as_u64().unwrap(), m["text"].as_str().unwrap().split(' ').next_back().unwrap(), m["page"].as_u64(), m["y"].is_number())).collect();
+    assert_eq!(marks, [(0, "하나", Some(0), true), (1, "속", Some(0), true), (0, "둘", Some(0), true)]);
+}

@@ -10,6 +10,24 @@ pub const PAPERS: [(&str, f64, f64); 14] = [
     ("F4", 210.0, 330.0), ("16K", 190.0, 260.0), ("8K", 260.0, 380.0), ("Postcard", 100.0, 148.0), ("DL", 110.0, 220.0), ("C5", 162.0, 229.0),
 ];
 
+/// A line of the document's structure.
+pub struct Node {
+    pub depth: usize,
+    pub kind: &'static str,
+    pub text: String,
+    pub pos: Pos,
+    pub obj: Option<Obj>,
+}
+/// The beginning of a text, on one line.
+fn short(s: &str) -> String {
+    let mut out = String::new();
+    for w in s.split_whitespace() {
+        if !out.is_empty() { out.push(' ') }
+        out += w;
+        if out.chars().count() > 80 { return out.chars().take(80).collect::<String>() + "…" }
+    }
+    out
+}
 impl Editor {
     fn sec_of(&self, v: &Value) -> usize {
         v.i("section").map_or(self.sel.head.sec, |n| n.max(0) as usize).min(self.doc.sections.len() - 1)
@@ -607,6 +625,52 @@ impl Editor {
             }
         }
         v
+    }
+    /// What the body is made of, as a tree in the order of the text: sections (when there are several), headings, and
+    /// under them tables, pictures and the like with what stands inside. Without headings the paragraphs take their place.
+    pub fn structure(&self) -> Vec<Node> {
+        fn objects(l: &[Arc<Para>], only: Option<usize>, sec: usize, steps: &[Step], depth: usize, out: &mut Vec<Node>) {
+            for (i, p) in l.iter().enumerate().filter(|(i, _)| only.is_none_or(|o| o == *i)) {
+                for (n, c) in p.ctrls.iter().enumerate().filter(|(_, c)| c.common().is_some()) {
+                    let kind = object::kind_of(c);
+                    let said = |l: &[Arc<Para>]| short(&l.iter().map(|p| p.plain()).collect::<Vec<_>>().join(" "));
+                    let mut text = c.caption().map_or(String::new(), |c| said(&c.paras));
+                    if text.is_empty() { text = short(&review::ctrl_text(c)) }
+                    if text.is_empty() { text = c.common().map_or(String::new(), |k| short(&k.desc)) }
+                    out.push(Node { depth, kind, text, pos: Pos::new(sec, steps, i, p.ctrl_pos(n)), obj: Some(Obj { sec, steps: steps.to_vec(), para: i, ctrl: n }) });
+                    for k in c.lists() {
+                        let mut s = steps.to_vec();
+                        s.push((i as u32, n as u32, k as u32));
+                        objects(c.list(k).unwrap(), None, sec, &s, depth + 1, out);
+                    }
+                }
+            }
+        }
+        let heads: std::collections::HashMap<(usize, usize), (usize, String)> = self.outline().into_iter().map(|(l, t, p)| ((p.sec, p.para), (l, t))).collect();
+        let mut out = vec![];
+        let several = self.doc.sections.len() > 1;
+        // The levels of the headings above: one that skips a level still stands one step in.
+        let mut above: Vec<usize> = vec![];
+        for (s, sec) in self.doc.sections.iter().enumerate() {
+            if several {
+                above.clear();
+                out.push(Node { depth: 0, kind: "section", text: String::new(), pos: Pos::new(s, &[], 0, 0), obj: None });
+            }
+            let base = several as usize;
+            for (i, p) in sec.paras.iter().enumerate() {
+                let pos = Pos::new(s, &[], i, 0);
+                if let Some((level, text)) = heads.get(&(s, i)) {
+                    while above.last().is_some_and(|a| a >= level) { above.pop(); }
+                    out.push(Node { depth: base + above.len(), kind: "heading", text: short(text), pos, obj: None });
+                    above.push(*level);
+                } else if heads.is_empty() {
+                    let text = short(&p.plain());
+                    if !text.is_empty() { out.push(Node { depth: base, kind: "text", text, pos, obj: None }) }
+                }
+                objects(&sec.paras, Some(i), s, &[], base + above.len(), &mut out);
+            }
+        }
+        out
     }
     /// A table of contents at the caret. `what`: headings, tables, pictures, equations. An old one is replaced.
     pub fn insert_toc(&mut self, v: &Value) -> Res {
