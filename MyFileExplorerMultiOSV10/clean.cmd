@@ -7,8 +7,9 @@ cd /d "%~dp0" || exit /b 1
 set "RC=0"
 set "ANY="
 if not exist target\ goto installers
-rem A program started from there holds its file. It is asked to end; an installed copy is left alone.
-powershell -NoProfile -Command "$in = (Get-Location).Path + '\target\'; $own = { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($in, 'OrdinalIgnoreCase') } }; & $own | Where-Object Name -eq myfileexplorer | ForEach-Object { Write-Host ('ending   ' + $_.Path); Start-Process $_.Path '--quit' -Wait }; & $own | Stop-Process -Force"
+rem A program started from there holds its file, so it ends first. The request to end goes to whichever
+rem copy runs, so it is only sent when none is installed and running; that one is left alone.
+powershell -NoProfile -Command "$in = (Get-Location).Path + '\target\'; $own = { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($in, 'OrdinalIgnoreCase') } }; $all = @(Get-Process myfileexplorer -ErrorAction SilentlyContinue); $ours = @(& $own | Where-Object Name -eq myfileexplorer); $ours | ForEach-Object { Write-Host ('ending   ' + $_.Path) }; if ($ours.Count -and $ours.Count -eq $all.Count) { Start-Process $ours[0].Path '--quit' -Wait }; & $own | Stop-Process -Force"
 rmdir /s /q target 2>nul
 rem A virus scanner may hold a file for a moment.
 if exist target\ ping -n 3 127.0.0.1 >nul & rmdir /s /q target 2>nul
