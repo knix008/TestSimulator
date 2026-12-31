@@ -25,8 +25,8 @@ Needs Node.js 22+, Rust, and the [system packages Tauri asks for](https://tauri.
 | `npm start` | Runs the program from source. |
 | `npm test` | All tests. `test:rust`, `test:pages` and `test:desktop` run one group. |
 | `npm run build:win` | Windows installer, copied to the project root. Also `build:linux`, `build:mac`; each on its own system. |
-| `npm run clean` | Removes staged pages, generated schemas, test reports and script caches. |
-| `npm run clean:all` | Also removes `src-tauri/target` and `node_modules`. Installers in the root stay. |
+| `npm run clean` | Removes everything a build made: installers in the root, bundles, programs, staged pages, generated schemas and test reports. The compiler's cache stays, so the next build is quick. |
+| `npm run clean:all` | Also removes the compiler's cache (all of `src-tauri/target`) and `node_modules`. |
 | `npm run icons` | Renders the icon again (Python with Pillow and NumPy). |
 | `npm run docs` | Takes the pictures in `doc/images` again. |
 

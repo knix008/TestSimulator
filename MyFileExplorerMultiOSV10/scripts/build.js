@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isInstaller } from "./installers.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bundles = process.argv[2];
@@ -13,7 +14,6 @@ const build = spawnSync(process.execPath, [cli, "build", "--bundles", bundles], 
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const target = process.env.CARGO_TARGET_DIR ? path.resolve(root, process.env.CARGO_TARGET_DIR) : path.join(root, "src-tauri", "target");
-const isInstaller = (name) => /^MyFileExplorer_.*\.(exe|dmg|deb|AppImage)$/.test(name);
 const made = bundles
   .split(",")
   .flatMap((kind) => fs.readdirSync(path.join(target, "release", "bundle", kind)).map((name) => path.join(target, "release", "bundle", kind, name)))
