@@ -1,5 +1,5 @@
 //! The smaller commands: start, serve, clean and the installers.
-use crate::serve::{self, Site};
+use crate::serve;
 use crate::util::{self, root, NAME};
 use crate::web;
 use anyhow::{bail, Context, Result};
@@ -12,7 +12,7 @@ pub fn start(extra: &[String]) -> Result<()> {
     crate::kit::ready(false)?;
     web::wasm(false, true)?;
     let port = util::free_port(1547)?;
-    let server = serve::start(Site::Sources { tests: false }, port)?;
+    let server = serve::start(port)?;
     println!("{NAME} development server: {}", server.url);
     // The development address goes to tauri dev in a config file (no quoting troubles on any shell).
     let config = util::target_dir().join("dev-config.json");

@@ -34,6 +34,8 @@ export function makeCommands(app) {
   add('exportPs', 'PostScript(PS)로 저장…', 'Save as PostScript (PS)…', 'printBooklet', '', () => app.exportTo('ps'), { for: 'doc', when: () => Boolean(app.project || app.pdfNow()) });
   add('exportEps', '쪽을 EPS 그림으로 저장…', 'Save a page as an EPS picture…', 'areaSave', '', () => app.exportTo('eps'), { for: 'doc', when: () => Boolean(app.project || app.pdfNow()) });
   add('exportPng', '쪽을 그림(PNG)으로 저장…', 'Save pages as pictures (PNG)…', 'exportImage', '', () => app.exportTo('png'), { for: 'doc', when: () => Boolean(app.project || app.pdfNow()) });
+  add('exportDocx', 'Word(DOCX)로 저장…', 'Save as Word (DOCX)…', 'wordFile', '', () => app.exportTo('docx'), tex);
+  add('exportHtml', 'HTML로 저장…', 'Save as HTML…', 'htmlFile', '', () => app.exportTo('html'), tex);
   add('exportMd', 'Markdown으로 저장…', 'Save as Markdown…', 'mdFile', '', () => app.exportTo('md'), tex);
   add('exportTxt', '텍스트로 저장…', 'Save as plain text…', 'textFile', '', () => app.exportTo('txt'), tex);
   add('exportZip', '프로젝트를 ZIP으로 저장…', 'Save the project as a ZIP…', 'exportFile', '', () => app.exportTo('zip'), typeset);
@@ -80,7 +82,7 @@ export function makeCommands(app) {
   add('problemPrev', '이전 문제로', 'Previous problem', 'warning', 'Shift+F8', () => app.panels.nextProblem(-1), typeset);
   add('showLog', '조판 기록', 'Log of the engine', 'console', '', () => app.panel('bottom', 'log'), typeset);
   add('packages', '패키지 관리…', 'Packages…', 'embedObject', '', () => app.settingsWindow('packages'), always);
-  add('engineSettings', '조판 엔진 설정…', 'Settings of the engine…', 'speed', '', () => app.settingsWindow('engine'), always);
+  add('engineSettings', '조판 엔진 설정…', 'Settings of the engine…', 'engineSettings', '', () => app.settingsWindow('engine'), always);
 
   // ───────────────────────── putting things in
   for (const [, , , list] of [...TEXT, ...MATH]) {
@@ -88,6 +90,7 @@ export function makeCommands(app) {
   }
   for (const s of SIZES) add(`size_${s}`, `\\${s}`, `\\${s}`, `text:${{ tiny: '5', scriptsize: '7', footnotesize: '8', small: '9', normalsize: '10', large: '12', Large: '14', LARGE: '17', huge: '20', Huge: '25' }[s]}`, '', () => app.view.wrap(`{\\${s} `, '}'), { for: 'tex', when: write() });
   add('symbols', '문자표…', 'Table of characters…', 'symbol', 'Ctrl+F10', () => app.symbols(), { when: write() });
+  add('fonts', '글꼴…', 'Fonts…', 'font', 'Alt+L', () => app.fonts(), { for: 'tex', when: write(() => Boolean(app.project)) });
   add('addSource', '문헌 추가…', 'Add a source…', 'database', '', () => app.source(), typeset);
 
   // ───────────────────────── what the caret stands in
@@ -95,7 +98,7 @@ export function makeCommands(app) {
   const cells = inside((x) => x.tools.includes('rowAdd'));
   add('editTable', '표 편집기로 열기…', 'Open in the table editor…', 'tableProperties', '', () => app.table(true), inside((x) => x.tools.includes('editTable')));
   for (const [id, ko, en, icon] of [['rowAdd', '줄 추가', 'Add a row', 'rowBelow'], ['colAdd', '칸 추가', 'Add a column', 'colRight'], ['rowDrop', '줄 지우기', 'Delete the row', 'rowDelete'], ['colDrop', '칸 지우기', 'Delete the column', 'colDelete'], ['tidyTable', '칸 맞추어 정돈', 'Line the cells up', 'cellOptions']]) add(id, ko, en, icon, '', () => app.cells(id === 'tidyTable' ? 'tidy' : id), cells);
-  add('editFormula', '수식 편집기…', 'Formula editor…', 'equationEdit', 'Ctrl+Alt+E', () => app.formula(), { for: 'tex', when: write() });
+  add('editFormula', '수식 편집기…', 'Formula editor…', 'equationEdit', 'Ctrl+Alt+E', () => app.formula(), always);
   add('replacePicture', '그림 바꾸기…', 'Another picture…', 'imageReplace', '', () => app.insertPicture(true), inside((x) => x.tools.includes('replacePicture')));
   add('promote', '제목 한 단계 위로', 'Heading one level up', 'promote', 'Alt+Shift+ArrowLeft', () => app.level(-1), inside((x) => x.tools.includes('promote')));
   add('demote', '제목 한 단계 아래로', 'Heading one level down', 'demote', 'Alt+Shift+ArrowRight', () => app.level(1), inside((x) => x.tools.includes('demote')));
@@ -167,9 +170,9 @@ export function makeMenus(app) {
   };
   const bar = {
     file: [T('파일', 'File'), 'folder', () => [item('new'), sub('서식으로 시작', 'Start from a template', 'samples', app.sampleGroups().map((g) => ({ label: g.name, icon: g.icon, items: g.samples.map((x) => own(x.name, `thumb:${x.id}-${getLanguage()}`, () => app.newProject(x.id))) }))), item('newFile'), 'sep', ...list('open', 'openFolder').filter((x) => !(x.id === 'openFolder' && !desktop)), sub('최근 문서', 'Recent', 'recent', m.recent()), 'sep', ...list('save', 'saveAs', 'saveAll'),
-      sub('다른 형식으로 저장', 'Save in another format', 'exportFile', [...list('exportPdf', 'exportPs', 'exportEps', 'exportPng'), 'sep', ...list('exportMd', 'exportTxt', 'exportZip')]), item('toLatex'), 'sep', item('print'), ...(app.server ? [item('share')] : [item('reveal')]), 'sep', ...list('close', 'closeAll', ...(desktop ? ['exit'] : []))]],
+      sub('내보내기', 'Export', 'exportFile', [...list('exportPdf', 'exportPs', 'exportEps', 'exportPng'), 'sep', ...list('exportDocx', 'exportHtml', 'exportMd', 'exportTxt', 'exportZip')]), item('toLatex'), 'sep', item('print'), ...(app.server ? [item('share')] : [item('reveal')]), 'sep', ...list('close', 'closeAll', ...(desktop ? ['exit'] : []))]],
     edit: [T('편집', 'Edit'), 'edit', () => [...list('undo', 'redo'), 'sep', ...list('cut', 'copy', 'paste', 'selectAll'), 'sep', ...list('find', 'replace', 'findNext', 'findPrev', 'goTo', 'openTarget'), 'sep', sub('줄', 'Lines', 'lineNumbers', [...list('i_comment', 'indentMore', 'indentLess'), 'sep', ...list('lineUp', 'lineDown', 'lineCopy', 'lineDelete'), 'sep', item('nextSame')]), sub('접기', 'Folding', 'mdFold', list('fold', 'unfold', 'foldAll', 'unfoldAll')), 'sep', ...list('complete', 'tidy', 'removeComments')]],
-    insert: [T('입력', 'Insert'), 'iconInsert', () => [group(TEXT, 'parts'), group(TEXT, 'letters'), sub('글자 크기', 'Size of letters', 'fontUp', m.sizes()), group(TEXT, 'lists'), 'sep', ...list('i_picture', 'i_table'), group(TEXT, 'floats'), group(TEXT, 'refs'), group(TEXT, 'boxes'), 'sep', ...list('addSource', 'symbols')]],
+    insert: [T('입력', 'Insert'), 'iconInsert', () => [group(TEXT, 'parts'), group(TEXT, 'letters'), sub('글자 크기', 'Size of letters', 'fontUp', m.sizes()), item('fonts'), group(TEXT, 'lists'), 'sep', ...list('i_picture', 'i_table'), group(TEXT, 'floats'), group(TEXT, 'refs'), group(TEXT, 'boxes'), 'sep', ...list('addSource', 'symbols')]],
     math: [T('수식', 'Formulas'), 'equation', () => [item('editFormula'), 'sep', ...MATH.map((g) => group(MATH, g[0])), 'sep', ...SIGNS.slice(0, 5).map((g) => signs(g[0]))]],
     table: [T('표', 'Table'), 'table', () => [...list('i_table', 'editTable'), 'sep', ...list('rowAdd', 'colAdd', 'rowDrop', 'colDrop'), 'sep', item('tidyTable'), ...list('i_longtable', 'i_tabularx')]],
     build: [T('조판', 'Typeset'), 'play', () => [...list('build', 'buildAgain', 'buildStop'), 'sep', ...list('preview', 'previewWindow', 'syncForward'), 'sep', ...list('problemNext', 'problemPrev', 'showLog'), 'sep', item('mainFile'), sub('엔진', 'Engine', 'speed', m.engines(), app.project ? {} : { disabled: true }), ...list('packages', 'engineSettings')]],

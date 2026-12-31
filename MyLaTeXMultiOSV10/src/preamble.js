@@ -45,3 +45,20 @@ export function packageInto(t, name, options = '') {
 }
 /** The magic line `% !TEX root = ../main.tex` of a file that is part of another. */
 export const rootOf = (t) => /^%\s*!\s*T[eE]X\s+root\s*=\s*(.+?)\s*$/m.exec(t.slice(0, 2000))?.[1] ?? '';
+
+// ───────── fonts of the computer
+/** What a font is chosen for → [the command, the package that has it]. */
+export const FONT_ROLES = { main: ['setmainfont', 'fontspec'], sans: ['setsansfont', 'fontspec'], mono: ['setmonofont', 'fontspec'], hangul: ['setmainhangulfont', 'kotex'], hangulsans: ['setsanshangulfont', 'kotex'], hangulmono: ['setmonohangulfont', 'kotex'], math: ['setmathfont', 'unicode-math'] };
+const fontLine = (t, role) => { const m = new RegExp(`\\\\${FONT_ROLES[role][0]}(?![A-Za-z])\\s*(\\[[^\\]]*\\])?\\s*\\{([^{}]*)\\}([ \\t]*\\[[^\\]]*\\])?`).exec(preamble(t)); return m && { from: m.index, to: m.index + m[0].length, name: m[2].trim() }; };
+/** The fonts a document names: { main: 'Cambria', … } */
+export const fontsOf = (t) => Object.fromEntries(Object.keys(FONT_ROLES).map((r) => [r, fontLine(t, r)?.name ?? '']).filter((x) => x[1]));
+/** The change that sets the font of a role, or takes it away (name ''). null when there is nothing to do. */
+export function fontInto(t, role, name) {
+  const old = fontLine(t, role); const line = `\\${FONT_ROLES[role][0]}{${name}}`;
+  if (!old) return name ? lineInto(t, line) : null;
+  if (old.name === name) return null;
+  if (name) return { from: old.from, to: old.to, insert: line };
+  // A line of its own goes as a whole.
+  const start = t.lastIndexOf('\n', old.from - 1) + 1; const end = lineEnd(t, old.to); const alone = !t.slice(start, old.from).trim() && !t.slice(old.to, end).trim();
+  return alone ? { from: start, to: Math.min(t.length, end + 1), insert: '' } : { from: old.from, to: old.to, insert: '' };
+}

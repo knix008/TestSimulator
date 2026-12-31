@@ -23,12 +23,31 @@ pub struct TestResult {
     pub reason: Option<String>,
 }
 
+/// The report is in English: letters of other scripts, as in a quoted text of a document, are shown as ‹ko›.
+pub fn english(text: &str) -> String {
+    let other = |c: char| matches!(c as u32, 0x1100..=0x11ff | 0x2e80..=0x9fff | 0xac00..=0xd7ff | 0xf900..=0xfaff);
+    let mut out = String::new();
+    let mut inside = false;
+    for c in text.chars() {
+        if other(c) {
+            if !inside {
+                out.push_str("‹ko›");
+            }
+            inside = true;
+        } else {
+            inside = false;
+            out.push(c);
+        }
+    }
+    out
+}
+
 impl TestResult {
     pub fn pass(group: &str, name: &str, ms: f64) -> Self {
-        TestResult { group: group.into(), name: name.into(), ok: true, skipped: None, ms, reason: None }
+        TestResult { group: english(group), name: english(name), ok: true, skipped: None, ms, reason: None }
     }
     pub fn fail(group: &str, name: &str, ms: f64, reason: &str) -> Self {
-        TestResult { group: group.into(), name: name.into(), ok: false, skipped: None, ms, reason: Some(reason.into()) }
+        TestResult { group: english(group), name: english(name), ok: false, skipped: None, ms, reason: Some(english(reason)) }
     }
 }
 

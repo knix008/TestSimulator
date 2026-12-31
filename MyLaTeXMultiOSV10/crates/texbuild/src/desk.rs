@@ -42,6 +42,8 @@ impl Desk {
         if to.join("bundles").is_dir() || !zip.is_file() { return Ok(false) }
         let part = to.with_file_name(".cache-new"); let _ = std::fs::remove_dir_all(&part);
         unzip(&std::fs::read(zip).map_err(say)?, &part, 2 << 30)?;
+        // (Says that this very folder may be written to by the engine; it holds for no copy.)
+        let _ = std::fs::remove_file(part.join(".engine-may-write"));
         let _ = std::fs::create_dir_all(to.parent().unwrap_or(&to)); let _ = std::fs::remove_dir(&to);
         std::fs::rename(&part, &to).map_err(say)?;
         Ok(true)
@@ -108,7 +110,7 @@ impl Desk {
             "find" => val(find(&root, v)),
             "versions" => { let d = self.past(&root).join(mark(&tidy(v.s("path")))); let mut o: Vec<Value> = std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| Some(json!({ "time": e.path().file_stem()?.to_string_lossy().parse::<u64>().ok()?, "size": e.metadata().ok()?.len() }))).collect(); o.sort_by_key(|x| std::cmp::Reverse(x["time"].as_u64())); val(json!(o)) }
             "version" => Ok((Value::Null, std::fs::read(self.past(&root).join(mark(&tidy(v.s("path")))).join(format!("{}.old", v.i("time").unwrap_or(0)))).map_err(say)?)),
-            "zip" => { let mut files = vec![]; list(&root, &root, &mut files); let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![])); let how = zip::write::SimpleFileOptions::default(); for f in files.iter().filter(|f| !f["dir"].as_bool().unwrap_or(false)) { let n = f["path"].as_str().unwrap_or(""); z.start_file(n, how).map_err(say)?; z.write_all(&std::fs::read(root.join(n)).map_err(say)?).map_err(say)?; } Ok((Value::Null, z.finish().map_err(say)?.into_inner())) }
+            "zip" => { let mut files = vec![]; list(&root, &root, &mut files); let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![])); let how = zip::write::SimpleFileOptions::default(); for f in files.iter().filter(|f| !f["dir"].as_bool().unwrap_or(false)) { let n = f["path"].as_str().unwrap_or(""); z.start_file(n, how).map_err(say)?; let new = v["unsaved"].as_array().into_iter().flatten().find(|x| tidy(x.s("path")) == n).map(|x| x.s("text").as_bytes().to_vec()); let b = match new { Some(b) => b, None => std::fs::read(root.join(n)).map_err(say)? }; z.write_all(&b).map_err(say)?; } Ok((Value::Null, z.finish().map_err(say)?.into_inner())) }
             "unzip" => { std::fs::create_dir_all(&root).map_err(say)?; val(json!(unzip(bytes, &root, 300 << 20)?)) }
             // --- typesetting
             "engines" => { let own = places(v); let mut all = json!(engine::all(if self.server { &[] } else { &own })); if self.server { for e in all.as_array_mut().into_iter().flatten() { e["path"] = json!("") } } val(all) }
@@ -132,6 +134,7 @@ impl Desk {
             "result" => { let main = tidy(v.s("main")); let stem = Path::new(&main).file_stem().unwrap_or_default().to_string_lossy().into_owned(); let e = match v.s("what") { "pdf" => "pdf", "sync" => "synctex.gz", "log" if !self.server => "log", _ => return Err("bad kind of result".into()) }; Ok((Value::Null, std::fs::read(self.out(&root, &main).join(format!("{stem}.{e}"))).map_err(say)?)) }
             "clean" => { let _ = std::fs::remove_dir_all(self.out(&root, &tidy(v.s("main")))); val(json!(true)) }
             // --- packages
+            "fonts" => { let mut more = self.with.clone(); let own = root.join("fonts"); if !root.as_os_str().is_empty() && own.is_dir() { more.push(own) } val(json!(crate::fonts::families(&more, v.b("anew")))) }
             "packages" => val(json!({ "installed": self.store.installed(), "known": self.store.catalogue().len(), "time": self.store.catalogue_time(), "builtin": engine::builtin().is_some() })),
             "package_search" => { let (p, n) = self.store.search(v.s("text"), v.i("most").unwrap_or(60).clamp(1, 500) as usize); val(json!({ "list": p, "all": n })) }
             "package_owner" => val(json!(self.store.owner(v.s("file")))),
@@ -163,13 +166,21 @@ impl Desk {
         self.store.tried(name, &i.trouble)?;
         Ok(i)
     }
+    /// The texts of the editor that are not saved yet (`unsaved`: [{ path, text }]), in a folder of their own beside the main file.
+    fn over(&self, root: &Path, main: &str, v: &Value) -> R<Option<PathBuf>> {
+        let d = self.out(root, main).join("over"); let _ = std::fs::remove_dir_all(&d); let Some(l) = v["unsaved"].as_array().filter(|l| !l.is_empty()) else { return Ok(None) };
+        let put = |path: &str, b: &[u8]| -> R<()> { let p = d.join(path); std::fs::create_dir_all(p.parent().unwrap_or(&d)).map_err(say)?; std::fs::write(p, b).map_err(say) };
+        for x in l { let path = tidy(x.s("path")); self.place(root, &path)?; put(&path, x.s("text").as_bytes())? }
+        if !d.join(main).is_file() { put(main, &std::fs::read(self.place(root, main)?).map_err(say)?)? }
+        Ok(Some(d))
+    }
     pub fn build(&self, root: &Path, v: &Value, stop: &Arc<AtomicBool>, tell: &(dyn Fn(&str) + Sync)) -> R<Report> {
         let main = tidy(v.s("main")); let id = Some(v.s("engine")).filter(|e| !e.is_empty()).unwrap_or(engine::BUILTIN);
         if self.server && id != engine::BUILTIN { return Err("this engine is not offered here".into()) }
         self.place(root, &main)?;
         let mut search = self.store.folders(id == engine::BUILTIN); search.extend(self.with.iter().cloned());
         let builtin = id == engine::BUILTIN;
-        let mut job = Job { root: root.into(), out: self.out(root, &main), main, engine: id.into(), search, cache: Some(self.cache()), closed: self.server, places: places(v), offline: v.b("offline"), shell_escape: v.b("shell") && !self.server, seconds: v.i("seconds").unwrap_or(300).clamp(5, if self.server { 300 } else { 3600 }) as u64, halt: false };
+        let mut job = Job { root: root.into(), out: self.out(root, &main), over: self.over(root, &main, v)?, main, engine: id.into(), search, cache: Some(self.cache()), closed: self.server, places: places(v), offline: v.b("offline"), shell_escape: v.b("shell") && !self.server, seconds: v.i("seconds").unwrap_or(300).clamp(5, if self.server { 300 } else { 3600 }) as u64, halt: false };
         let mut r = build(&job, stop, tell)?;
         // A package the document asks for and nobody has: it is fetched, and the document is typeset again.
         let mut got: Vec<String> = vec![];

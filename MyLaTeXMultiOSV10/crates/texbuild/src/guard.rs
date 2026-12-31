@@ -28,9 +28,12 @@ pub fn guard(exe: &Path, home: &Path, writes: &[&Path], reads: Option<Vec<PathBu
 #[cfg(windows)]
 fn label(path: &Path, how: &str, deep: bool) -> R<()> {
     let tool = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\icacls.exe");
-    let mut c = quiet(tool); c.arg(path).args(["/setintegritylevel", how, "/Q"]); if deep { c.arg("/T"); }
-    let o = c.output().map_err(crate::say)?;
-    if o.status.success() { Ok(()) } else { Err("the folder cannot be labelled".into()) }
+    let run = |args: &[&str]| -> R<bool> { let mut c = quiet(&tool); c.arg(path).args(args).arg("/Q"); if deep { c.arg("/T"); } Ok(c.output().map_err(crate::say)?.status.success()) };
+    if run(&["/setintegritylevel", how])? { return Ok(()) }
+    // On a drive where everybody may change files, the owner of one may still not label it: the owner gets that right.
+    let all = if path.is_dir() { "*S-1-3-4:(OI)(CI)F" } else { "*S-1-3-4:F" };
+    if run(&["/grant", all])? && run(&["/setintegritylevel", how])? { return Ok(()) }
+    Err("the folder cannot be labelled".into())
 }
 #[cfg(windows)]
 fn prepare(exe: &Path, home: &Path, writes: &[PathBuf]) -> R<PathBuf> {

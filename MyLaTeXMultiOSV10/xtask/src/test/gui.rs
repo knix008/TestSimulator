@@ -1,9 +1,9 @@
-//! The GUI checks in a headless Edge / Chrome: the app served from its sources (no build step), then
-//! test/checks.js one check at a time.
+//! The GUI checks in a headless Edge / Chrome: the program's own server on the sources (no build step),
+//! with the real typesetting engine, then test/checks.js one check at a time.
 use super::{load_checks, run_page_checks, Options, Report};
 use crate::cdp::Browser;
 use crate::report::TestResult;
-use crate::serve::{self, Site};
+use crate::serve::Local;
 use crate::spinner::spin;
 use anyhow::Result;
 use serde_json::json;
@@ -15,9 +15,11 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     if !super::wasm(report) {
         return Ok(());
     }
-    spin("starting a headless browser…");
-    let server = serve::start(Site::Sources { tests: true }, 0)?;
+    spin("starting the server and a headless browser…");
+    let server = Local::start()?;
     let (_browser, mut page) = Browser::launch(1500, 950)?;
+    // (The checks come in as a module of their own, which the pages of the server do not allow.)
+    page.send("Page.setBypassCSP", json!({ "enabled": true }))?;
     page.send("Page.addScriptToEvaluateOnNewDocument", json!({ "source": ERRORS }))?;
     let mut step = |name: &str, group: &str, work: &mut dyn FnMut() -> Result<()>| {
         let start = std::time::Instant::now();

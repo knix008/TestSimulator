@@ -70,7 +70,7 @@ pub fn ready(anew: bool) -> Result<()> {
     if cache().is_file() && !anew { return Ok(()) }
     println!("[kit] gathering the files the engine needs: every sample is typeset once, which fetches them (some minutes)");
     let home = util::target_dir().join("tex-seed");
-    if home.exists() { std::fs::remove_dir_all(&home)? }
+    for d in [&home, &self::home()] { if d.exists() { std::fs::remove_dir_all(d)? } }
     samples(&["--home", &home.to_string_lossy(), "--cache", &cache().to_string_lossy()], &[])
 }
 /// The store of the checks, unpacked once.
@@ -81,6 +81,13 @@ pub fn unpacked() -> Result<PathBuf> {
     std::fs::create_dir_all(&to)?;
     zip::ZipArchive::new(std::fs::File::open(cache())?)?.extract(&to)?;
     Ok(to)
+}
+/// The command that typesets the samples, for the checks.
+pub fn checker(names: &[String]) -> Result<std::process::Command> {
+    unpacked()?;
+    let mut c = util::command("cargo");
+    c.args(["run", "--quiet", "-p", "texbuild", "--example", "samples", "--", "--home"]).arg(home()).args(names).env("MYLATEX_TECTONIC", tectonic()?).current_dir(root());
+    Ok(c)
 }
 /// `cargo xtask samples [names]` / `thumbs [names]`
 pub fn check(names: &[String], thumbs: bool) -> Result<()> {

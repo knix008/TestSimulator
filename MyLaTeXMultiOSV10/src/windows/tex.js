@@ -2,7 +2,6 @@
 import { openDialog } from '../ui/dialog.js';
 import { T, getLanguage } from '../i18n.js';
 import * as native from '../platform/native.js';
-import { MATH, SIGNS } from '../inserts.js';
 import { esc, icon, small, options, row, later, recall, remember } from './kit.js';
 
 const flip = (attr, on) => `<label class="switch-wrap"><input type="checkbox" ${attr} ${on ? 'checked' : ''}/><span class="switch"></span></label>`;
@@ -15,7 +14,7 @@ export async function newproject({ samples, sample, folder, author }, host, { wi
   const nameOf = (x) => T(x.ko, x.en);
   const r = await openDialog({
     id: 'newproject', title: T('새 문서', 'New document'), icon: 'fileNew', width, height, className: 'newproject-dialog',
-    body: `<div class="np"><nav class="np-groups" data-align-column></nav><div class="np-list" role="listbox"></div><aside class="np-side"><div class="np-thumb"></div><p class="np-about"></p><div class="form-rows" style="--label-col: 92px">
+    body: `<div class="np"><nav class="np-groups" data-align-column></nav><div class="np-list" data-align-column role="listbox"></div><aside class="np-side" data-align-column><div class="np-thumb"></div><p class="np-about"></p><div class="form-rows" style="--label-col: 92px">
       ${row('language', T('문서 언어', 'Language'), `<select data-np="language">${options(language, [['ko', '한국어'], ['en', 'English']])}</select>`)}${row('file', T('이름', 'Name'), '<input type="text" data-np="name" spellcheck="false" autofocus/>')}${row('edit', T('제목', 'Title'), `<input type="text" data-np="title" placeholder="${T('비워 두면 예제 그대로', 'As in the template')}"/>`)}${row('user', T('지은이', 'Author'), `<input type="text" data-np="author" value="${esc(author)}"/>`)}${native.desktop ? row('folder', T('폴더', 'Folder'), `<span class="settings-inline"><input type="text" data-np="folder" value="${esc(folder)}" spellcheck="false"/>${small('data-browse', 'folderOpen', T('고르기', 'Choose'))}</span>`) : ''}</div></aside></div>`,
     buttons: buttons(T('만들기', 'Create'), 'fileNew'),
     onMount: (box) => {
@@ -44,7 +43,7 @@ export async function table({ given, rows }, host, { width, height }) {
   even();
   const r = await openDialog({
     id: 'table', title: given ? T('표 고치기', 'Edit the table') : T('표 만들기', 'New table'), icon: 'table', width, height, className: 'table-dialog',
-    body: `<div class="te"><div class="te-bar"></div><div class="te-stage"><table class="te-grid"></table></div><div class="te-side form-rows" style="--label-col: 110px"></div><pre class="te-code selectable"></pre></div>`,
+    body: `<div class="te"><div class="te-bar"></div><div class="te-stage"><table class="te-grid"></table></div><div class="te-side form-rows" data-align-column style="--label-col: 110px"></div><pre class="te-code selectable"></pre></div>`,
     buttons: buttons(given ? T('바꾸기', 'Change') : T('넣기', 'Insert')),
     onMount: (box) => {
       const q = (s) => box.querySelector(s); const cell = (y, x) => box.querySelector(`[data-cell="${y},${x}"]`); const keep = () => { back.push(JSON.stringify(o)); if (back.length > 100) back.shift(); };
@@ -77,34 +76,6 @@ export async function table({ given, rows }, host, { width, height }) {
   if (r !== 'ok') return null;
   if (!given) { const l = even(); while (o.rows.length > 1 && o.rows.at(-1).every((c) => !c.trim()) && o.rows.some((x) => x.some((c) => c.trim()))) o.rows.pop(); while (wide() > 1 && o.rows.every((x) => !x.at(-1).trim()) && o.rows.some((x) => x.some((c) => c.trim()))) { for (const x of o.rows) x.pop(); l.pop(); } o.align = l.join(''); }
   if (o.float && o.caption && !o.label) o.label = `tab:${o.caption.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30)}`; return o;
-}
-
-/** A formula with its picture beside it. → { tex, kind } */
-export async function formula({ tex, kind, given }, host, { width, height }) {
-  let answer = null; let how = kind; let page = recall('formulaPage', 'shapes'); const KINDS = [['inline', T('글 안의 수식 $…$', 'In the text $…$')], ['display', T('따로 놓기 \\[…\\]', 'On its own \\[…\\]')], ['equation', T('번호 있는 수식 (equation)', 'Numbered (equation)')], ['align', T('줄 맞춤 (align)', 'Aligned (align)')], ['align*', T('줄 맞춤, 번호 없이 (align*)', 'Aligned, no numbers (align*)')], ['gather', T('가운데 모음 (gather)', 'Centred lines (gather)')]]; if (!KINDS.some((k) => k[0] === how)) KINDS.push([how, how]);
-  const shapes = MATH.slice(1); const tabs = [...shapes.map(([id, ko, en, list]) => [id, list[0][3], T(ko, en)]), ...SIGNS.map(([id, ko, en, list]) => [`s.${id}`, `sign:${list[0][1]}`, T(ko, en)])];
-  const r = await openDialog({
-    id: 'formula', title: T('수식 편집기', 'Formula editor'), icon: 'equationEdit', width, height, className: 'formula-dialog',
-    body: `<div class="fe"><nav class="fe-tabs"></nav><div class="fe-tools"></div><div class="fe-main"><label class="fe-label">${icon('mdCode')}<span>LaTeX</span><span class="grow"></span><select data-fe="kind" aria-label="${T('종류', 'Kind')}">${options(how, KINDS)}</select></label><textarea class="fe-text" spellcheck="false" autofocus>${esc(tex)}</textarea><div class="fe-label">${icon('eye')}<span>${T('미리보기', 'Preview')}</span><span class="fe-wrong"></span></div><div class="fe-view"></div></div></div>`,
-    buttons: buttons(given ? T('바꾸기', 'Change') : T('넣기', 'Insert')),
-    onMount: (box) => {
-      const area = box.querySelector('.fe-text'); const view = box.querySelector('.fe-view');
-      const draw = later(60, async () => { const t = area.value.trim(); if (!t) { view.innerHTML = `<p class="muted">${T('왼쪽의 기호를 누르거나 직접 쓰세요', 'Press a sign or write it yourself')}</p>`; return; } try { const body = ['align', 'align*', 'gather', 'gather*'].includes(how) ? `\\begin{${how.replace('*', '')}*}${t}\\end{${how.replace('*', '')}*}` : t; view.innerHTML = (await host.engine('math', { tex: body, block: how !== 'inline' })).value; box.querySelector('.fe-wrong').textContent = view.querySelector('merror, .math-error') ? T('아직 완성되지 않았습니다', 'Not finished yet') : ''; } catch (e) { box.querySelector('.fe-wrong').textContent = String(e.message ?? e); } });
-      const tools = () => { box.querySelector('.fe-tabs').innerHTML = tabs.map(([id, glyph, name]) => `<button type="button" class="fe-tab ${id === page ? 'on' : ''}" data-fp="${id}" title="${esc(name)}">${icon(glyph)}<span>${esc(name)}</span></button>`).join(''); const s = page.startsWith('s.') ? SIGNS.find((g) => `s.${g[0]}` === page) : null; box.querySelector('.fe-tools').innerHTML = s ? s[3].map(([c, g]) => `<button type="button" class="insert-tool" data-put="${esc(`${c} `)}" title="${esc(c)}"><b>${esc(g)}</b></button>`).join('') : (shapes.find((g) => g[0] === page) ?? shapes[0])[3].map(([, ko, en, glyph, t]) => `<button type="button" class="insert-tool" data-put="${esc(t)}" title="${esc(T(ko, en))}">${icon(glyph)}</button>`).join(''); };
-      tools(); draw();
-      box.addEventListener('mousedown', (e) => { if (e.target.closest('[data-put]')) e.preventDefault(); });
-      box.addEventListener('click', (e) => {
-        const p = e.target.closest('[data-fp]'); if (p) { page = p.dataset.fp; remember('formulaPage', page); tools(); return; }
-        const b = e.target.closest('[data-put]'); if (!b) return; area.focus(); const a = area.selectionStart; const chosen = area.value.slice(a, area.selectionEnd); let first = null; let used = false; let out = ''; let last = 0; const t = b.dataset.put.replace(/⏎/g, '\n');
-        for (const m of t.matchAll(/#\{((?:[^{}]|\{[^}]*\})*)\}/g)) { out += t.slice(last, m.index); let w = m[1]; if (!used && chosen) { w = chosen; used = true; } else if (!first) first = [out.length, out.length + w.length]; out += w; last = m.index + m[0].length; } out += t.slice(last);
-        const lead = a && /\\[A-Za-z]+$/.test(area.value.slice(0, a)) && /^[A-Za-z]/.test(out) ? ' ' : ''; document.execCommand('insertText', false, lead + out); const s = first ?? [out.length, out.length]; area.setSelectionRange(a + lead.length + s[0], a + lead.length + s[1]); draw();
-      });
-      area.addEventListener('input', draw); area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); box.querySelector('[data-dialog-button="ok"]').click(); } if (e.key === 'Tab' && !e.shiftKey) { const rest = area.value.slice(area.selectionEnd); const n = rest.search(/\{\}/); if (n >= 0) { e.preventDefault(); area.setSelectionRange(area.selectionEnd + n + 1, area.selectionEnd + n + 1); } } });
-      box.querySelector('[data-fe="kind"]').addEventListener('change', (e) => { how = e.target.value; draw(); });
-    },
-    onButton: (id, box) => { const t = box.querySelector('.fe-text').value; if (!t.trim()) return false; answer = { tex: t, kind: how }; return true; },
-  });
-  return r === 'ok' ? answer : null;
 }
 
 const KIND = { article: ['논문 (학술지)', 'Article (journal)'], book: ['책', 'Book'], inproceedings: ['학술 대회 논문', 'Conference paper'], conference: ['학술 대회 논문 (conference)', 'Conference'], incollection: ['책의 한 편', 'Part of a book'], inbook: ['책의 한 장', 'Chapter of a book'], phdthesis: ['박사 논문', 'PhD thesis'], mastersthesis: ['석사 논문', "Master's thesis"], techreport: ['보고서', 'Report'], manual: ['설명서', 'Manual'], proceedings: ['학술 대회 논문집', 'Proceedings'], booklet: ['소책자', 'Booklet'], unpublished: ['펴내지 않은 글', 'Unpublished'], online: ['웹 문서', 'Web page'], misc: ['그 밖의 것', 'Something else'] };

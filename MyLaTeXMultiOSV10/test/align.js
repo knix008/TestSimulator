@@ -26,7 +26,9 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
     }
     return true;
   };
-  const name = (el) => String(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || el.getAttribute('class') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30);
+  // (What the page calls it says more to a reader of the results than its words in one of the languages.)
+  const tag = (el) => { const d = Object.entries(el.dataset).find(([k, v]) => v && k !== 'tone'); return d ? `${d[0]}=${d[1]}` : ''; };
+  const name = (el) => String(tag(el) || el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || el.getAttribute('class') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30);
   const near = (a, b, tol = 1.5) => Math.abs(a - b) <= tol;
   const mid = (r) => (r.top + r.bottom) / 2;
   // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.

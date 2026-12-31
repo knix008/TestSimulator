@@ -27,7 +27,9 @@ export class Pages {
       event.preventDefault();
       this.setZoom(this.zoom * Math.exp(-event.deltaY / 500), { x: event.clientX, y: event.clientY });
     }, { passive: false });
-    this.watch = new ResizeObserver(() => { if (this.el.clientWidth) { this.arrange(); this.update(); this.onScroll?.(); } });
+    this.follow = false; // a zoom chosen by hand grows and shrinks with the window
+    let was = 0;
+    this.watch = new ResizeObserver(() => { const now = this.el.clientWidth; if (now) { const page = this.home(); const grown = was && Math.abs(now - was) > 20; if (this.follow && !this.mode && grown) this.zoom = Math.min(5, Math.max(0.1, this.zoom * now / was)); if (!was || grown) was = now; this.arrange(); if (this.follow) { this.stay(page); this.onZoom?.(); } this.update(); this.onScroll?.(); } });
     this.watch.observe(this.el);
   }
   destroy() { this.watch.disconnect(); this.el.remove(); }

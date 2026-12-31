@@ -11,6 +11,7 @@ export async function serveWindows(app) {
     try {
       if (method === 'update') app.set(args);
       else if (method === 'notify') app.notice(args.text, args.kind);
+      else if (method === 'formula') app.putFormula(args);
       else if (method === 'engine') { const r = ask(args.method, args.args, data ? native.fromBase64(data) : null); reply.value = r.value; reply.data = r.data ? native.toBase64(r.data) : null; } else throw new Error(`unknown: ${method}`);
     } catch (error) { reply.error = String(error?.message ?? error); }
     await emitTo(from, 'window-answer', reply);

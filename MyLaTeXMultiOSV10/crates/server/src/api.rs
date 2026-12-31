@@ -23,7 +23,7 @@ const LOCAL: &str = "local";
 
 /// Bringing a project in with one of these changes it.
 const EDITS: [&str; 7] = ["write", "mkdir", "rename", "remove", "restore", "unzip", "clean"];
-const READS: [&str; 14] = ["ps_pdf", "files", "read", "time", "find", "versions", "version", "removed", "zip", "result", "engines", "build", "stop", "package_owner"];
+const READS: [&str; 15] = ["fonts", "ps_pdf", "files", "read", "time", "find", "versions", "version", "removed", "zip", "result", "engines", "build", "stop", "package_owner"];
 const LISTS: [&str; 5] = ["engines", "packages", "package_search", "package_owner", "typeset"];
 const ADMIN: [&str; 8] = ["package_install", "package_again", "package_try", "package_remove", "package_add", "package_refresh", "cache", "cache_clear"];
 

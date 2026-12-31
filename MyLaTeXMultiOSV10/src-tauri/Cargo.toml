@@ -18,9 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-# Fonts, the clipboard, pictures of sheets on their way to the printer.
-fontdb = "0.23"
-ttf-parser = "0.25"
+# The clipboard, pictures of sheets on their way to the printer.
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 base64 = "0.22"
 png = "0.17"

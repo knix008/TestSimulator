@@ -5,7 +5,6 @@
 //! reads LaTeX and PDF (crates/latexcore).
 pub mod ai;
 pub mod files;
-pub mod fonts;
 pub mod handover;
 mod i18n;
 pub mod mcp;
@@ -221,13 +220,13 @@ async fn clipboard_write_image(width: usize, height: usize, rgba: String) -> Res
 /// ask for access to the local fonts.
 #[tauri::command]
 async fn system_fonts() -> Vec<String> {
-    tauri::async_runtime::spawn_blocking(fonts::system_families).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(texbuild::fonts::system_families).await.unwrap_or_default()
 }
 
 /// The file of the font with this name, for the engine to measure and embed.
 #[tauri::command]
 async fn font_file(name: String) -> Result<tauri::ipc::Response, String> {
-    blocking(move || fonts::file_of(&name)).await.map(tauri::ipc::Response::new)
+    blocking(move || texbuild::fonts::file_of(&name)).await.map(tauri::ipc::Response::new)
 }
 
 // ───────────────────────── windows

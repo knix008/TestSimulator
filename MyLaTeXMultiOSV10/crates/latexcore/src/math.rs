@@ -11,7 +11,7 @@ pub fn mathml(tex: &str, block: bool) -> Result<String, String> {
     let mut out = String::new();
     let conf = RenderConfig { display_mode: if block { DisplayMode::Block } else { DisplayMode::Inline }, ..RenderConfig::default() };
     push_mathml(&mut out, Parser::new(&tex, &s), conf).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok(out.replace('µ', "μ"))
 }
 fn strip(s: &str) -> String {
     let mut s = s.to_string();

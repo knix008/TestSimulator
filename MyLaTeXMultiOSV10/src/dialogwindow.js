@@ -57,6 +57,7 @@ const host = {
     const r = await main('engine', { method, args }, bytes);
     return { value: r.value, data: r.data ? native.fromBase64(r.data) : null };
   },
+  formula: (answer) => main('formula', answer),
   notify: (text, kind) => main('notify', { text, kind }),
 };
 
@@ -76,6 +77,7 @@ async function start() {
   const { getCurrentWebviewWindow } = await tauriApi('webviewWindow');
   const win = getCurrentWebviewWindow();
   await win.listen('window-answer', ({ payload: p }) => { const w = waiting.get(p.id); waiting.delete(p.id); if (p.error) w?.failed(new Error(p.error)); else w?.done(p); });
+  await win.listen('dialog-close', () => finish(null));
   // Alt+F4 or the taskbar: the same as Cancel.
   win.onCloseRequested((event) => { event.preventDefault(); finish(spec.kind === 'confirm' ? 'cancel' : null); });
   drawInWindow({ drag: () => native.windowDrag(), ready: (box) => { drawn = box; fitWindow(); } });

@@ -5,7 +5,7 @@ import { T } from './i18n.js';
 import { escapeHtml as esc } from './ui/dom.js';
 import { PdfView } from './pdfview.js';
 import { contextMenu } from './contextmenu.js';
-import { desktop, invokeCommand } from './platform/native.js';
+import { desktop, invokeCommand, focusWindow } from './platform/native.js';
 import { stepText } from './app.js';
 
 export const CHANNEL = 'mylatex-preview';
@@ -71,7 +71,7 @@ export function makePreview(app) {
   }
   function closeAway() { channel.postMessage({ t: 'close' }); away = null; }
   channel.onmessage = ({ data: m }) => {
-    if (m.t === 'ready') { away ??= {}; alive = Date.now(); channel.postMessage({ t: 'look', settings: s() }); send(); P.working(); } else if (m.t === 'source') app.syncBack(m.page, m.x, m.y).catch((error) => app.failed(error)); else if (m.t === 'build') app.act('build'); else if (m.t === 'link') app.openLink(m.url);
+    if (m.t === 'ready') { away ??= {}; alive = Date.now(); channel.postMessage({ t: 'look', settings: s() }); send(); P.working(); } else if (m.t === 'source') app.syncBack(m.page, m.x, m.y).catch((error) => app.failed(error)); else if (m.t === 'build') app.act('build'); else if (m.t === 'link') app.openLink(m.url); else if (m.t === 'print') { focusWindow('main'); app.print(m.page).catch((error) => app.failed(error)); }
     // The window was closed: the pages come back beside the text.
     else if (m.t === 'closed' && away) { away = null; if (s().previewPlace === 'window') app.set({ previewPlace: 'beside' }); }
   };

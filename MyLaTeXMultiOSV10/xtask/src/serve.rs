@@ -1,19 +1,11 @@
-//! A small static web server: the development server (`cargo xtask start` / `serve`) serves the
-//! sources as they are (index.html, src/, vendor/, doc/, assets/ and public/ at the top, buildinfo.js
-//! made on request, nothing cached, so a reload shows the latest code); the test server serves a
-//! built folder (dist/) and, for the checks, test/.
+//! A small static web server for `cargo xtask start`: the sources as they are (index.html, src/, vendor/, doc/,
+//! assets/, samples/ and public/ at the top, buildinfo.js made on request, nothing cached, so a reload shows the
+//! latest code); and `Local`, the real server (mylatex-server) on the sources, for the checks and the pictures.
 use crate::util;
-use anyhow::Result;
+use anyhow::{bail, Result};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
-
-#[derive(Clone)]
-pub enum Site {
-    /// The project folder as the page sees it in development.
-    Sources { tests: bool },
-}
 
 pub struct Server {
     pub url: String,
@@ -93,7 +85,7 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: 
     while matches!(std::io::Read::read(stream, &mut sink), Ok(n) if n > 0) {}
 }
 
-fn handle(mut stream: TcpStream, site: &Site) {
+fn handle(mut stream: TcpStream) {
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
@@ -122,41 +114,78 @@ fn handle(mut stream: TcpStream, site: &Site) {
     let rel = if rel.as_os_str().is_empty() { PathBuf::from("index.html") } else { rel };
     let rel_str = rel.to_string_lossy().replace('\\', "/");
     if rel_str == "buildinfo.js" {
-        if let Site::Sources { .. } = site {
-            let js = util::build_info_js().unwrap_or_default();
-            respond(&mut stream, "200 OK", "text/javascript; charset=utf-8", js.as_bytes(), head);
-            return;
-        }
+        let js = util::build_info_js().unwrap_or_default();
+        respond(&mut stream, "200 OK", "text/javascript; charset=utf-8", js.as_bytes(), head);
+        return;
     }
-    let file = match site {
-        Site::Folder(dir) => dir.join(&rel),
-        Site::Sources { tests } => {
-            let top = rel.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
-            if SOURCE_TOPS.contains(&top.as_str()) || (*tests && top == "test") {
-                util::root().join(&rel)
-            } else {
-                util::root().join("public").join(&rel)
-            }
-        }
-    };
+    let top = rel.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
+    let file = if SOURCE_TOPS.contains(&top.as_str()) { util::root().join(&rel) } else { util::root().join("public").join(&rel) };
     match std::fs::read(&file) {
         Ok(bytes) if file.is_file() => respond(&mut stream, "200 OK", mime(&file), &bytes, head),
         _ => respond(&mut stream, "404 Not Found", "text/plain; charset=utf-8", format!("not found: {rel_str}").as_bytes(), head),
     }
 }
 
-/// Starts serving `site` on 127.0.0.1:`port` (0: any free port) in the background.
-pub fn start(site: Site, port: u16) -> Result<Server> {
+/// Starts serving the sources on 127.0.0.1:`port` (0: any free port) in the background.
+pub fn start(port: u16) -> Result<Server> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let port = listener.local_addr()?.port();
-    let site = Arc::new(site);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let site = Arc::clone(&site);
-            std::thread::spawn(move || handle(stream, &site));
+            std::thread::spawn(move || handle(stream));
         }
     });
     Ok(Server { url: format!("http://127.0.0.1:{port}/") })
+}
+
+/// The server of the program for one person, on the sources, with a data folder of its own that goes with it.
+pub struct Local {
+    child: std::process::Child,
+    data: PathBuf,
+    pub url: String,
+}
+
+impl Local {
+    pub fn start() -> Result<Self> {
+        let tectonic = crate::kit::tectonic()?;
+        let cache = crate::kit::unpacked()?;
+        let o = util::command("cargo").args(["build", "-q", "-p", "mylatex-server"]).current_dir(util::root()).output()?;
+        if !o.status.success() {
+            bail!("the server does not build: {}", String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.contains("error")).take(6).collect::<Vec<_>>().join(" | "));
+        }
+        let data = util::temp_dir("mylatex-server")?;
+        let port = data.join("port");
+        let child = util::command(&util::target_dir().join("debug").join("mylatex-server").to_string_lossy())
+            .args(["--local", "--port", "0", "--port-file", &port.to_string_lossy(), "--site", &util::root().to_string_lossy(), "--data", &data.join("data").to_string_lossy()])
+            .env("MYLATEX_TECTONIC", tectonic)
+            .env("MYLATEX_TEST_CACHE", cache)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+        let mut it = Self { child, data, url: String::new() };
+        for _ in 0..200 {
+            if let Some(n) = std::fs::read_to_string(&port).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
+                it.url = format!("http://127.0.0.1:{n}/");
+                return Ok(it);
+            }
+            if let Some(s) = it.child.try_wait()? {
+                bail!("the server ended: {s}");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        bail!("the server does not answer")
+    }
+}
+
+impl Drop for Local {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        for _ in 0..10 {
+            if std::fs::remove_dir_all(&self.data).is_ok() { break }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
 }
 
 #[cfg(test)]

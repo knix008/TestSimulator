@@ -125,3 +125,20 @@ fn hangul_with_and_without_its_package() {
     let (r, _d) = run(&[("a.tex", &format!("\\documentclass{{article}}{body}"))], |_| {});
     eprintln!("without: {:?}", r.notes);
 }
+
+#[test]
+fn fonts_of_the_computer_by_name() {
+    if !engine() { return }
+    let nanum = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+    let doc = |f: &str| format!("\\documentclass{{article}}\\usepackage{{kotex}}\\setmainfont{{{f}}}\\setmainhangulfont{{{f}}}\\begin{{document}}Words 낱말 \\textbf{{굵게}}\\end{{document}}");
+    let named = |r: &Report| String::from_utf8_lossy(&std::fs::read(r.pdf.as_ref().unwrap()).unwrap()).into_owned();
+    let (r, _d) = run(&[("main.tex", &doc("NanumMyeongjo"))], |j| j.search.push(nanum.clone()));
+    assert!(r.ok && r.strange.is_empty() && !named(&r).is_empty(), "{:?} {:?}\n{}", r.notes, r.strange, r.log);
+    if cfg!(windows) {
+        let (r, _d) = run(&[("main.tex", &doc("맑은 고딕"))], |_| {});
+        assert!(r.ok && r.strange.is_empty(), "{:?} {:?}\n{}", r.notes, r.strange, r.log);
+    }
+    // A name nobody has is a mistake of its line, not the end of the engine.
+    let (r, _d) = run(&[("main.tex", &doc("없는 글꼴").replace("\\setmainfont", "\n\\setmainfont"))], |_| {});
+    assert!(!r.ok && r.notes.iter().any(|n| n.line == 2 && n.text.contains("없는 글꼴")), "{:?}\n{}", r.notes, r.log);
+}

@@ -5,7 +5,7 @@ use crate::pdf::Pdf;
 use crate::project::Project;
 use crate::synctex::Sync;
 use crate::util::{esc, Args};
-use crate::{bib, complete, convert, count, format, log, math, ps, read, sheets, table};
+use crate::{bib, complete, convert, count, doc, docx, export, format, log, formula, math, ps, read, sheets, table};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -77,6 +77,7 @@ impl App {
             "count" => val(json!(count::count(v.s("text")))),
             "format" => val(json!(format::tidy(v.s("text"), &format::Look { indent: if v["indent"].is_null() { "  ".into() } else { " ".repeat(v.i("indent").unwrap_or(2).clamp(0, 8) as usize) }, align: v["align"].as_bool().unwrap_or(true), blank: v.i("blank").unwrap_or(1).clamp(1, 5) as usize }))),
             "math" => val(json!(math::mathml(v.s("tex"), v["block"].as_bool().unwrap_or(true))?)),
+            "formula" => val(formula::view(v.s("tex"), v["block"].as_bool().unwrap_or(true), &v["at"].as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as usize).collect::<Vec<_>>()).unwrap_or_default(), v.b("braces"))?),
             "bib_parse" => val(json!(bib::parse(v.s("text")))),
             "bib_write" => { let e = entry(v); val(json!(bib::write(&e))) }
             "bib_key" => { let e = entry(v); let taken: Vec<String> = v["taken"].as_array().map(|t| t.iter().filter_map(|k| k.as_str().map(String::from)).collect()).unwrap_or_default(); val(json!(bib::key(&e.fields, &taken))) }
@@ -87,6 +88,17 @@ impl App {
             "table_cells" => val(json!(table::cells(v.s("text")))),
             "safe" => val(json!(table::safe(v.s("text")))),
             "from_markdown" => { let b = convert::from_markdown(v.s("text"), v.b("chapters")); val(json!(if v.b("whole") { let ko = v.s("text").chars().any(|c| ('가'..='힣').contains(&c)); convert::document(&b, v.s("title"), ko) } else { b })) }
+            // --- the document for other programs: what it needs besides its text, and then the file
+            "export_read" => { let d = doc::read(v.s("text"), v.s("bibs"), v.s("today")); val(json!({ "pictures": d.pictures(), "drawings": export::drawings(&d), "drawn": d.drawings.len(), "title": d.title })) }
+            "export_write" => {
+                let d = doc::read(v.s("text"), v.s("bibs"), v.s("today")); let mut p = export::Pictures::default(); let mut rest = bytes;
+                let mut take = |n: usize| { let (a, b) = rest.split_at(n.min(rest.len())); rest = b; a };
+                for x in v["pictures"].as_array().into_iter().flatten() { let b = take(x.i("size").unwrap_or(0).max(0) as usize); if let Some(i) = export::Img::read(b) { p.files.insert(x.s("name").into(), i); } }
+                let b = take(v.i("drawn").unwrap_or(0).max(0) as usize); if !b.is_empty() { let pdf = Pdf::open(b.to_vec())?; if pdf.sizes().len() == d.drawings.len() { p.drawn = (0..d.drawings.len()).map(|i| export::Img::page(&pdf, i)).collect() } }
+                let lost: Vec<String> = d.pictures().into_iter().filter(|n| !p.files.contains_key(n)).collect();
+                let out = match v.s("format") { "html" => export::html(&d, &p, v.s("name")).into_bytes(), "md" => export::markdown(&d, &p).into_bytes(), "docx" => docx::write(&d, &p, v.s("name")), f => return Err(format!("unknown format: {f}")) };
+                Ok((json!({ "lost": lost, "undrawn": if p.drawn.len() < d.drawings.len() { d.drawings.len() } else { 0 } }), out))
+            }
             "to_markdown" => val(json!(convert::to_text(v.s("text"), true))),
             "to_text" => val(json!(convert::to_text(v.s("text"), false))),
             "md_html" => val(json!(md_html(v.s("text")))),

@@ -10,6 +10,7 @@ import { bytesOf, call } from './engine.js';
 import { ask as desk } from './platform/backend.js';
 import { usable, keyOf } from './commands.js';
 import { TEXT, MATH, SIGNS } from './inserts.js';
+import { OFTEN_SIGNS } from './formulas.js';
 import { openWindow } from './windows.js';
 import * as native from './platform/native.js';
 import { fileIcon, folderOf, joined, tidyPath, stem } from './files.js';
@@ -80,7 +81,8 @@ export function makePanels(app) {
   const tools = (all) => `<div class="insert-panel tool-panel"><div class="insert-scroll">${all.map(([id, ko, en, list]) => group(id, T(ko, en), list.length, `<div class="insert-tools">${list.map((x) => tool(`i_${x[0]}`)).join('')}</div>`)).join('')}</div></div>`;
   function signs() {
     const off = !app.view || app.view.readOnly;
-    return `<div class="insert-panel tool-panel"><div class="insert-scroll">${SIGNS.map(([id, ko, en, list]) => group(`s.${id}`, T(ko, en), list.length, `<div class="insert-tools sign-tools">${list.map(([c, s], i) => `<button type="button" class="insert-tool" data-sign="${id}:${i}" title="${esc(c)}" aria-label="${esc(c)}" ${off ? 'disabled' : ''}><b>${esc(s)}</b></button>`).join('')}</div>`)).join('')}</div></div>`;
+    const often = group('s.often', T('자주 쓰는 기호', 'Used most'), OFTEN_SIGNS.length, `<div class="insert-tools sign-tools">${OFTEN_SIGNS.map(([id, i]) => { const [c, s] = SIGNS.find((g) => g[0] === id)[3][i]; return `<button type="button" class="insert-tool" data-sign="${id}:${i}" title="${esc(c)}" aria-label="${esc(c)}" ${off ? 'disabled' : ''}><b>${esc(s)}</b></button>`; }).join('')}</div>`);
+    return `<div class="insert-panel tool-panel"><div class="insert-scroll">${often}${SIGNS.map(([id, ko, en, list]) => group(`s.${id}`, T(ko, en), list.length, `<div class="insert-tools sign-tools">${list.map(([c, s], i) => `<button type="button" class="insert-tool" data-sign="${id}:${i}" title="${esc(c)}" aria-label="${esc(c)}" ${off ? 'disabled' : ''}><b>${esc(s)}</b></button>`).join('')}</div>`)).join('')}</div></div>`;
   }
   let heads = [];
   function outline() {
@@ -256,7 +258,7 @@ export function makePanels(app) {
   function sources() {
     const i = app.project.info(); const f = sourceText.toLowerCase(); const list = i.sources.filter((s) => !f || `${s.key} ${Object.values(s.fields).join(' ')}`.toLowerCase().includes(f)); const can = app.mode === 'tex' && !app.view.readOnly;
     return `<div class="sources-panel"><label class="nav-field">${icon('search')}<input type="search" id="source-text" value="${esc(sourceText)}" placeholder="${T('저자, 제목, 연도', 'Author, title, year')}" spellcheck="false"/></label><div class="nav-find-tools">${small('addSource', 'add', T('문헌 추가', 'Add a source'), app.project.readOnly)}<span class="nav-count">${T(`${i.sources.length}개`, `${i.sources.length}`)}</span></div>
-      ${list.length ? list.slice(0, 300).map((s) => `<div class="source-card ${s.used ? 'used' : ''}"><button type="button" class="source-main" data-cite="${esc(s.key)}" title="${esc(can ? T('눌러서 인용 넣기', 'Press to cite it') : s.key)}" ${can ? '' : 'disabled'}><b>${esc(s.fields.title ?? s.key)}</b><small>${esc([s.fields.author ?? s.fields.editor, s.fields.year ?? s.fields.date].filter(Boolean).join(' · '))}</small><code>${esc(s.key)}</code></button><span class="source-tools"><button type="button" class="icon-button" data-source="${esc(s.key)}" title="${T('고치기', 'Edit')}" aria-label="${T('고치기', 'Edit')}">${icon('edit', 'icon tiny')}</button><button type="button" class="icon-button" data-source-go="${esc(s.key)}" title="${T('있는 곳으로', 'Go there')}" aria-label="${T('있는 곳으로', 'Go there')}">${icon('goTo', 'icon tiny')}</button></span></div>`).join('') : empty('database', i.sources.length ? T('맞는 문헌이 없습니다', 'No source fits') : T('문헌이 없습니다. + 를 눌러 추가하면 refs.bib 에 저장됩니다', 'No sources. Press + to add one; it is kept in refs.bib'))}</div>`;
+      ${list.length ? list.slice(0, 300).map((s) => `<div class="source-card ${s.used ? 'used' : ''}"><button type="button" class="source-main" data-cite="${esc(s.key)}" title="${esc(can ? T('눌러서 인용 넣기', 'Press to cite it') : s.key)}" ${can ? '' : 'disabled'}><b>${esc(s.fields.title ?? s.key)}</b><small>${esc([s.fields.author ?? s.fields.editor, s.fields.year ?? s.fields.date].filter(Boolean).join(' · '))}</small><code>${esc(s.key)}</code></button><span class="source-tools" data-align-column><button type="button" class="icon-button" data-source="${esc(s.key)}" title="${T('고치기', 'Edit')}" aria-label="${T('고치기', 'Edit')}">${icon('edit', 'icon tiny')}</button><button type="button" class="icon-button" data-source-go="${esc(s.key)}" title="${T('있는 곳으로', 'Go there')}" aria-label="${T('있는 곳으로', 'Go there')}">${icon('goTo', 'icon tiny')}</button></span></div>`).join('') : empty('database', i.sources.length ? T('맞는 문헌이 없습니다', 'No source fits') : T('문헌이 없습니다. + 를 눌러 추가하면 refs.bib 에 저장됩니다', 'No sources. Press + to add one; it is kept in refs.bib'))}</div>`;
   }
   const fact = (glyph, label, value) => row(glyph, label, `<span class="insp-value" title="${esc(value)}">${esc(value)}</span>`);
   const pairs = (list) => list.filter((x) => x[2] !== '' && x[2] !== undefined && x[2] !== null).map((x) => fact(...x)).join('');

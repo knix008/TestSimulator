@@ -33,16 +33,20 @@ function look() {
 }
 /** How far the current work is: { title, name, at, note } or null. */
 export const progressNow = () => (now ? { ...now } : null);
-export function begin(title, name = '', onCancel = null) {
+export function begin(title, name = '', onCancel = null, wait = WAIT) {
   depth += 1;
   if (depth > 1) return;
   now = { title, name, at: null, note: T('준비하는 중', 'Getting ready') };
   cancel = onCancel;
   box.setAttribute('aria-hidden', 'false'); box.setAttribute('aria-label', `${title} ${name}`);
-  tell({ start: { title, name, note: now.note, look: look(), dpr: Math.min(3, globalThis.devicePixelRatio || 1), wait: WAIT, cancel: Boolean(onCancel) } });
+  tell({ start: { title, name, note: now.note, look: look(), dpr: Math.min(3, globalThis.devicePixelRatio || 1), wait, cancel: Boolean(onCancel) } });
   const b = box.querySelector('button');
-  if (onCancel) { const mine = now; b.innerHTML = `${icon('close')}<span>${T('취소', 'Cancel')}</span>`; setTimeout(() => { if (now === mine) { b.hidden = false; box.classList.add('live'); } }, WAIT); }
+  if (onCancel) { const mine = now; b.innerHTML = `${icon('close')}<span>${T('취소', 'Cancel')}</span>`; setTimeout(() => { if (now === mine) { b.hidden = false; box.classList.add('live'); } }, wait); }
 }
+/** How far it is: a part from 0 to 1 (null: not known), and what is being done. */
+export function far(at, note = null) { if (!now) return; now.at = at; if (note !== null) now.note = note; tell({ at, note: now.note }); }
+/** The same for things that are counted: the third of twelve. */
+export const counted = (n, all, what = '') => far(all ? n / all : null, `${what ? `${what} · ` : ''}${n} / ${all}`);
 export function end() {
   if (!depth) return;
   depth -= 1;

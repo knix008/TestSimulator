@@ -56,6 +56,6 @@ fn main() {
 fn pack(from: &Path, to: &Path) -> std::io::Result<usize> {
     if let Some(d) = to.parent() { std::fs::create_dir_all(d)? }
     let part = to.with_extension("part"); let mut z = zip::ZipWriter::new(std::fs::File::create(&part)?); let how = zip::write::SimpleFileOptions::default(); let mut n = 0; let mut todo = vec![from.to_path_buf()];
-    while let Some(d) = todo.pop() { let mut l: Vec<_> = std::fs::read_dir(&d)?.flatten().map(|e| e.path()).collect(); l.sort(); for p in l { if p.is_dir() { todo.push(p) } else { let mut b = vec![]; std::fs::File::open(&p)?.read_to_end(&mut b)?; z.start_file(p.strip_prefix(from).unwrap().to_string_lossy().replace('\\', "/"), how)?; z.write_all(&b)?; n += 1 } } }
+    while let Some(d) = todo.pop() { let mut l: Vec<_> = std::fs::read_dir(&d)?.flatten().map(|e| e.path()).collect(); l.sort(); for p in l { if p.file_name().is_some_and(|n| n == ".engine-may-write" || n == "fontconfig") { continue } if p.is_dir() { todo.push(p) } else { let mut b = vec![]; std::fs::File::open(&p)?.read_to_end(&mut b)?; z.start_file(p.strip_prefix(from).unwrap().to_string_lossy().replace('\\', "/"), how)?; z.write_all(&b)?; n += 1 } } }
     z.finish()?; std::fs::rename(part, to)?; Ok(n)
 }

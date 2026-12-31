@@ -1,6 +1,6 @@
 //! One run: a project folder and its main file become a PDF, with the notes of the engine and SyncTeX data.
 //! Everything the engine writes goes into a folder of its own; the project is only read.
-use crate::{engine, guard, index, ps, quiet, say, R};
+use crate::{engine, fonts, guard, index, ps, quiet, say, R};
 use latexcore::log::{self, Note};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
@@ -18,6 +18,8 @@ pub struct Job {
     pub main: String,
     /// tectonic, pdflatex, xelatex, lualatex.
     pub engine: String,
+    /// A folder that is looked in before the project: the files as they are in the editor, not saved yet. The main file stands there.
+    pub over: Option<PathBuf>,
     /// Where the engine writes; made when it is missing.
     pub out: PathBuf,
     /// Folders with installed packages and fonts.
@@ -35,7 +37,7 @@ pub struct Job {
     /// Ends at the first error; else the engine goes on as well as it can.
     pub halt: bool,
 }
-impl Default for Job { fn default() -> Self { Job { root: PathBuf::new(), main: "main.tex".into(), engine: engine::BUILTIN.into(), out: PathBuf::new(), search: vec![], cache: None, closed: false, places: vec![], offline: false, shell_escape: false, seconds: 600, halt: false } } }
+impl Default for Job { fn default() -> Self { Job { root: PathBuf::new(), main: "main.tex".into(), engine: engine::BUILTIN.into(), over: None, out: PathBuf::new(), search: vec![], cache: None, closed: false, places: vec![], offline: false, shell_escape: false, seconds: 600, halt: false } } }
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Report {
@@ -68,7 +70,7 @@ pub fn build(job: &Job, stop: &Arc<AtomicBool>, tell: Tell) -> R<Report> {
     let start = Instant::now();
     let main = latexcore::util::tidy(&job.main);
     if main.is_empty() || main.starts_with('-') || Path::new(&main).is_absolute() { return Err("bad name of the main file".into()) }
-    let file = job.root.join(&main);
+    let file = job.over.as_ref().unwrap_or(&job.root).join(&main);
     if !file.is_file() { return Err(format!("no such file: {main}")) }
     let exe = engine::find(&job.engine, &job.places).ok_or_else(|| format!("engine not found: {}", job.engine))?;
     std::fs::create_dir_all(&job.out).map_err(say)?;
@@ -86,6 +88,8 @@ pub fn build(job: &Job, stop: &Arc<AtomicBool>, tell: Tell) -> R<Report> {
         r.search.splice(0..0, [cfg, here]);
         r.end += start.elapsed();
     }
+    // What is not among the files of the editor is found in the project.
+    if job.over.is_some() { r.search.insert(0, job.root.join(Path::new(&main).parent().unwrap_or(Path::new("")))) }
     let done = if job.engine == engine::BUILTIN { r.builtin() } else { r.installed() };
     let mut out = Report { engine: job.engine.clone(), runs: r.runs, guarded: r.guarded, ..Report::default() };
     let said = std::mem::take(&mut r.said); let said_all = said.clone();
@@ -93,8 +97,8 @@ pub fn build(job: &Job, stop: &Arc<AtomicBool>, tell: Tell) -> R<Report> {
     out.log = read("log");
     out.cancelled = stop.load(Relaxed);
     let fine = match done { Ok(f) => f, Err(e) => { if !out.cancelled { out.notes.push(Note { level: "error".into(), text: e, ..Note::default() }) } false } };
-    out.notes.extend(log::parse_in(&out.log, &|n| Some(inside(&job.root, &file, &format!("{n}.tex"))).filter(|f| !f.is_empty())));
-    for n in &mut out.notes { n.file = inside(&job.root, &file, &n.file) }
+    out.notes.extend(log::parse_in(&out.log, &|n| Some(inside(job, &file, &format!("{n}.tex"))).filter(|f| !f.is_empty())));
+    for n in &mut out.notes { n.file = inside(job, &file, &n.file) }
     out.notes.extend(log::parse(&read("blg")).into_iter().filter(|n| n.text.starts_with("BibTeX")));
     for (f, why) in bad { out.notes.push(Note { level: "warning".into(), file: f, text: format!("the picture could not be read: {why}"), hint: "picture".into(), ..Note::default() }) }
     out.notes.extend(outside_log(&said, &main, &out.notes));
@@ -104,19 +108,28 @@ pub fn build(job: &Job, stop: &Arc<AtomicBool>, tell: Tell) -> R<Report> {
     if job.engine == engine::BUILTIN { if let Ok(d) = std::fs::read(job.out.join("deps.d")) { out.deps = true; out.strange = strange(&String::from_utf8_lossy(&d), job, &file) } }
     out.written = written(&said_all, job);
     if !out.written.is_empty() { out.notes.insert(0, Note { level: "error".into(), text: format!("the document tried to write a file outside its folder: {}", out.written.join(", ")), hint: "outside".into(), ..Note::default() }) }
+    if let (Some(over), Some(sync)) = (&job.over, &out.sync) { back_home(over, &job.root, sync) }
     out.ok = fine && out.pdf.is_some() && !out.notes.iter().any(|n| n.level == "error");
     if !out.ok && !out.cancelled && !out.notes.iter().any(|n| n.level == "error") { out.notes.insert(0, Note { level: "error".into(), text: if out.pdf.is_none() { "no PDF came out; see the log".into() } else { "the engine reported a failure; see the log".into() }, ..Note::default() }) }
     out.seconds = start.elapsed().as_secs_f64();
     Ok(out)
 }
+/// The places of the pages name the project's files, not the copies they were typeset from.
+fn back_home(over: &Path, root: &Path, sync: &Path) {
+    use std::io::{Read, Write};
+    let mut s = vec![]; let Ok(f) = std::fs::File::open(sync) else { return }; if flate2::read::GzDecoder::new(f).read_to_end(&mut s).is_err() { return }
+    let slash = |p: &Path| p.to_string_lossy().replace('\\', "/"); let (from, to) = (slash(over).to_lowercase(), slash(root)); let mut out = Vec::with_capacity(s.len());
+    for l in s.split_inclusive(|b| *b == b'\n') { if l.starts_with(b"Input:") { let t = String::from_utf8_lossy(l).replace('\\', "/").replace("/./", "/"); if let Some(i) = t.to_lowercase().find(&from).filter(|i| t.is_char_boundary(*i) && t.is_char_boundary(i + from.len())) { out.extend(format!("{}{to}{}", &t[..i], &t[i + from.len()..]).bytes()); continue } } out.extend(l) }
+    let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast()); if z.write_all(&out).is_ok() { if let Ok(d) = z.finish() { let _ = std::fs::write(sync, d); } }
+}
 /// A file of a note as the project calls it; "" for files of packages.
-fn inside(root: &Path, main: &Path, f: &str) -> String {
+fn inside(job: &Job, main: &Path, f: &str) -> String {
     if f.is_empty() { return String::new() }
-    let p = Path::new(f);
-    if p.is_absolute() { return p.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default() }
-    let base = main.parent().and_then(|d| d.strip_prefix(root).ok()).map(|d| d.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let p = Path::new(f); let root = &job.root; let top = job.over.as_ref().unwrap_or(root);
+    if p.is_absolute() { return p.strip_prefix(top).or_else(|_| p.strip_prefix(root)).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default() }
+    let base = main.parent().and_then(|d| d.strip_prefix(top).ok()).map(|d| d.to_string_lossy().replace('\\', "/")).unwrap_or_default();
     let own = latexcore::util::tidy(&format!("{base}/{f}"));
-    if root.join(&own).is_file() { own } else if root.join(f).is_file() { f.into() } else { String::new() }
+    if root.join(&own).is_file() || top.join(&own).is_file() { own } else if root.join(f).is_file() { f.into() } else { String::new() }
 }
 /// Errors of the built-in engine that never reach the log: a missing file, no network.
 fn outside_log(said: &str, main: &str, have: &[Note]) -> Vec<Note> {
@@ -148,7 +161,7 @@ fn written(said: &str, job: &Job) -> Vec<String> {
 }
 fn strange(deps: &str, job: &Job, main: &Path) -> Vec<String> {
     let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let homes: Vec<PathBuf> = std::iter::once(&job.root).chain(std::iter::once(&job.out)).chain(&job.search).chain(&job.cache).map(|p| real(p)).collect();
+    let homes: Vec<PathBuf> = std::iter::once(&job.root).chain(std::iter::once(&job.out)).chain(&job.search).chain(&job.cache).map(|p| real(p)).chain(fonts::folders().iter().map(|p| real(p))).collect();
     let list = deps.split_once(" : ").map_or("", |x| x.1).replace("\\\r\n", "\n").replace("\\\n", "\n");
     list.lines().map(|l| l.trim().trim_end_matches('\\').trim().replace("\\ ", " ")).filter(|l| !l.is_empty()).filter(|f| { 
         let p = Path::new(f);
@@ -198,6 +211,7 @@ impl Run<'_> {
         (self.tell)("index");
         std::fs::write(to, new).is_ok()
     }
+    fn font_folders(&self) -> Vec<PathBuf> { self.job.search.iter().cloned().chain([self.job.root.join("fonts")]).filter(|d| d.is_dir()).collect() }
     fn builtin(&mut self) -> R<bool> {
         let made = self.job.out.join("made");
         std::fs::create_dir_all(&made).map_err(say)?;
@@ -211,6 +225,9 @@ impl Run<'_> {
         let reads = self.job.closed.then(|| std::iter::once(self.job.root.clone()).chain(self.search.iter().cloned()).collect());
         let g = guard::guard(self.exe, cache.parent().unwrap_or(&cache), &[&self.job.out, &cache], reads);
         self.guarded = g.on;
+        // Fonts by their names: the computer's, the program's, those of packages, and a project's own folder "fonts".
+        let conf = self.job.out.join("fonts.conf");
+        std::fs::write(&conf, fonts::settings(&self.font_folders(), &cache.join("fontconfig"))).map_err(say)?;
         for _ in 0..3 {
             let mut c = g.command();
             c.current_dir(&self.job.root).args(["--chatter", "default", "--color", "never", "-X", "compile", "--synctex", "--keep-logs"]);
@@ -219,7 +236,7 @@ impl Run<'_> {
             for s in std::iter::once(&made).chain(&self.search) { let mut a = std::ffi::OsString::from("search-path="); a.push(s); c.arg("-Z").arg(a); }
             if self.job.offline { c.arg("--only-cached"); }
             if self.job.shell_escape { let mut a = std::ffi::OsString::from("shell-escape-cwd="); a.push(&self.job.root); c.arg("-Z").arg(a); }
-            c.env("TECTONIC_CACHE_DIR", &cache);
+            c.env("TECTONIC_CACHE_DIR", &cache).env("FONTCONFIG_FILE", &conf);
             c.arg(self.file);
             fine = self.run(c)?;
             // The index has to be read in once more.
@@ -234,7 +251,7 @@ impl Run<'_> {
         // \include writes into folders of the same name.
         fn folders(from: &Path, to: &Path, deep: usize) { for e in std::fs::read_dir(from).into_iter().flatten().flatten() { let n = e.file_name(); if deep < 4 && e.file_type().is_ok_and(|t| t.is_dir()) && !n.to_string_lossy().starts_with('.') && n != "node_modules" && !to.starts_with(e.path()) { let t = to.join(&n); let _ = std::fs::create_dir_all(&t); folders(&e.path(), &t, deep + 1) } } }
         let home = self.file.parent().unwrap_or(&self.job.root).to_path_buf();
-        folders(&home, &self.job.out, 0);
+        folders(self.job.over.as_ref().map_or(&home, |_| &self.search[0]), &self.job.out, 0);
         let sep = if cfg!(windows) { ";" } else { ":" };
         let list = |more: &[PathBuf]| { let mut s = String::from("."); for d in more { s += sep; s += &d.to_string_lossy() } s + sep };
         let dirs: Vec<PathBuf> = [home.clone(), self.job.out.clone()].into_iter().chain(self.search.iter().cloned()).collect();

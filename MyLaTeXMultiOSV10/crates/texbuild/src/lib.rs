@@ -3,6 +3,7 @@
 pub mod build;
 pub mod desk;
 pub mod engine;
+pub mod fonts;
 pub mod guard;
 pub mod index;
 pub mod ps;

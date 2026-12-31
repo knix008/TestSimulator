@@ -32,13 +32,13 @@ export class Project {
   touch() { this.version += 1; }
 
   /** Reads the list of files, and the sources that are new or newer than what is known. */
-  async load(except = () => false) {
+  async load(except = () => false, heard = null) {
     this.files = await ask('files', { root: this.root });
     const names = this.files.filter((f) => !f.dir).map((f) => f.path);
     this.say('project_names', { names });
     for (const path of [...this.texts.keys()]) if (!names.includes(path)) this.texts.delete(path);
     const want = this.files.filter((f) => !f.dir && isSource(f.path) && f.size < 3e6 && !except(f.path) && this.texts.get(f.path)?.time !== f.time).slice(0, 400);
-    for (let i = 0; i < want.length; i += 12) await Promise.all(want.slice(i, i + 12).map(async (f) => { try { const { data, value } = await this.ask('read', { path: f.path }); this.set(f.path, textOf(data).replace(/\r\n?/g, '\n'), value.time ?? f.time); } catch { /* gone or locked meanwhile */ } }));
+    for (let i = 0; i < want.length; i += 12) { heard?.(i, want.length); await Promise.all(want.slice(i, i + 12).map(async (f) => { try { const { data, value } = await this.ask('read', { path: f.path }); this.set(f.path, textOf(data).replace(/\r\n?/g, '\n'), value.time ?? f.time); } catch { /* gone or locked meanwhile */ } })); }
     this.touch(); this.hooks.files(this);
   }
   has(path) { return this.files.some((f) => f.path === path); }
@@ -64,7 +64,7 @@ export class Project {
     if (this.busy) { this.again = [options, path]; return null; }
     const main = this.main(path);
     if (!main) throw new Error(T('조판할 .tex 파일이 없습니다', 'There is no .tex file to typeset'));
-    this.step = ''; const w = work('build', { root: this.root, main, engine: this.own.engine || this.engineOf(main) || options.engine, ...options.more }, (text) => { this.step = text; this.hooks.building(this); });
+    this.step = ''; const w = work('build', { root: this.root, main, engine: this.own.engine || this.engineOf(main) || options.engine, unsaved: this.unsaved?.() ?? [], ...options.more }, (text) => { this.step = text; this.hooks.building(this); });
     this.busy = w; this.hooks.building(this); let report = null;
     try {
       report = (await w.done).value; report.main = main; report.time = Date.now(); this.report = report;

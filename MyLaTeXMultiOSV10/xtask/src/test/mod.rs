@@ -1,14 +1,15 @@
 //! `cargo xtask test` — every MyLaTeX test, category by category, then the results and a summary.
 //!
-//!   cargo xtask test                         rust · gui · desktop (Windows)
+//!   cargo xtask test                         rust · samples · gui · desktop (Windows)
 //!   cargo xtask test --only rust,gui         just those (comma separated)
 //!   cargo xtask test --skip desktop          everything except those
 //!   cargo xtask test --filter table          only the GUI / desktop checks whose name has "table"
 //!
-//! Categories: rust (cargo test: the engine — readers and writers of every format, layout, commands, the 40
-//! examples —, src-tauri and xtask) · gui (the app from its sources in a headless Edge / Chrome:
-//! test/checks.js) · desktop (Windows: the built app with its WebView2 — the same checks, files on disk,
-//! the dialog windows, printing into a folder, the connection for other AI programs).
+//! Categories: rust (cargo test: the LaTeX core, the typesetting desk with the real engine, the server with
+//! accounts and writing together, src-tauri and xtask) · samples (all 40 in both languages are typeset without a
+//! warning) · gui (the page on the program's own server in a headless Edge / Chrome: test/checks.js) ·
+//! desktop (Windows: the built app with its WebView2 — the same checks, files on disk, the windows, printing
+//! into a folder, the connection for other AI programs).
 //! GUI_PART=k/n runs one part of the page checks (for runs side by side).
 //! test-results/results.json and report.txt keep the run.
 mod desktop;
@@ -39,8 +40,9 @@ struct Category {
 
 fn categories() -> Vec<Category> {
     vec![
-        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — the engine (HWP, HWPX, DOCX, ODT, RTF, HTML, Markdown, PDF; layout; every command; the 40 examples), src-tauri, xtask", tint: c::magenta, run: run_rust },
-        Category { id: "gui", title: "GUI · web", subtitle: "the app from its sources in a headless Edge / Chrome: start page, editing, menus, panels, windows, Markdown, PDF, conversion, the assistant, alignment", tint: c::blue, run: gui::run },
+        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — the LaTeX core, typesetting with packages, PS and EPS, the server and writing together, src-tauri, xtask", tint: c::magenta, run: run_rust },
+        Category { id: "samples", title: "Samples", subtitle: "the 40 samples of the start page, in Korean and English, typeset without errors or warnings", tint: c::green, run: run_samples },
+        Category { id: "gui", title: "GUI · web", subtitle: "the page on its own server in a headless Edge / Chrome: start page, editing, typesetting, preview, packages, formats, menus, panels, windows, the assistant, alignment", tint: c::blue, run: gui::run },
         Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, files on disk, dialog windows, printing into a folder, other AI programs", tint: c::orange, run: desktop::run },
     ]
 }
@@ -78,6 +80,8 @@ fn cargo_test(args: &[&str], prefix: &str, report: Report) -> Result<()> {
         .current_dir(root())
         .env("CARGO_TERM_COLOR", "never")
         .env("RUST_BACKTRACE", "0")
+        .env("MYLATEX_TECTONIC", crate::kit::tectonic()?)
+        .env("MYLATEX_TEST_CACHE", crate::kit::unpacked()?)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -162,9 +166,34 @@ fn cargo_test(args: &[&str], prefix: &str, report: Report) -> Result<()> {
     Ok(())
 }
 
+/// Every sample in both languages: crates/texbuild/examples/samples.rs, a row for each.
+fn run_samples(report: Report, _: &Options) -> Result<()> {
+    spin("typesetting the samples…");
+    let mut child = crate::kit::checker(&[])?.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let mut rows = 0;
+    for l in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        let mut w = l.split_whitespace();
+        let ok = match w.next() { Some("ok") => true, Some("BAD") => false, _ => continue };
+        let id = w.next().unwrap_or("").to_string();
+        let what = w.next().unwrap_or("").to_string();
+        let ms = l.split(" p ").nth(1).and_then(|r| r.trim().split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0) * 1000.0;
+        rows += 1;
+        let (group, name) = if id == "menus" { ("menus", format!("the packages of the menus, {what}")) } else { (if what == "ko" { "Korean" } else { "English" }, id) };
+        report(if ok { TestResult::pass(group, &name, ms) } else { TestResult::fail(group, &name, ms, l.split(" · ").skip(1).collect::<Vec<_>>().join(" · ").as_str()) });
+        spin("typesetting the samples…");
+    }
+    child.wait()?;
+    if rows < 80 {
+        report(TestResult::fail("samples", "all of them ran", 0.0, &format!("only {rows} ran")));
+    }
+    Ok(())
+}
+
 fn run_rust(report: Report, _: &Options) -> Result<()> {
-    cargo_test(&["-p", "latexcore", "--profile", "quick"], "engine", report)?;
-    cargo_test(&["-p", "mylatex", "--profile", "quick"], "desktop", report)?;
+    cargo_test(&["-p", "latexcore"], "core", report)?;
+    cargo_test(&["-p", "texbuild"], "typesetting", report)?;
+    cargo_test(&["-p", "mylatex-server"], "server", report)?;
+    cargo_test(&["-p", "mylatex"], "desktop", report)?;
     cargo_test(&["--manifest-path", "xtask/Cargo.toml"], "xtask", report)
 }
 
@@ -229,7 +258,7 @@ pub fn main(args: &[String]) -> Result<()> {
     if let Some(only) = list("only") {
         let unknown: Vec<&String> = only.iter().filter(|o| !all.iter().any(|c| c.id == o.as_str())).collect();
         if !unknown.is_empty() {
-            anyhow::bail!("unknown category: {} (rust, gui, desktop)", unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
+            anyhow::bail!("unknown category: {} (rust, samples, gui, desktop)", unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
         }
         selected = all.iter().map(|c| c.id).filter(|id| only.iter().any(|o| o == id)).collect();
     }

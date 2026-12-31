@@ -88,8 +88,11 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     let exe = exe()?;
     let folder = util::temp_dir("mylatex-desktop")?;
     let port = util::free_port(9900 + (std::process::id() % 90) as u16)?;
-    let doc = folder.join("한글 문서.hwpx");
-    std::fs::copy(std::fs::read_dir(util::root().join("samples"))?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "hwpx")).context("no .hwpx among the samples")?, &doc)?;
+    // A document in a folder with a space and Korean in its name.
+    let project = folder.join("내 문서");
+    std::fs::create_dir_all(&project)?;
+    let doc = project.join("한글 문서.tex");
+    std::fs::write(&doc, "\\documentclass{article}\r\n\\usepackage[hangul]{kotex}\r\n\\begin{document}\r\n바깥에서 연 글입니다.\r\n\\end{document}\r\n")?;
     spin("starting the desktop app…");
     let child = util::command(&exe.to_string_lossy())
         .arg(&doc)
@@ -124,22 +127,47 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     };
     let quiet = "const a = globalThis.__app; const wait = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error('waited too long for ' + f); await new Promise((r) => setTimeout(r, 40)); } };";
     step("start", "the built app opens the file of its command line", &mut || {
-        main.eval(&format!("{quiet} await wait(() => a.docs.some((d) => d.kind === 'hwp' && d.path?.endsWith('.hwpx') && d.view.state?.pages > 0)); return true;")).map(|_| ())
+        main.eval(&format!("{quiet} await wait(() => a.docs.some((d) => d.kind === 'tex' && d.path === '한글 문서.tex' && !d.view.readOnly)); return true;")).map(|_| ())
     });
-    for ext in ["hwp", "hwpx", "docx", "odt", "rtf", "html", "md", "txt", "pdf"] {
-        let to = folder.join(format!("새 폴더/결과 문서.{ext}"));
-        step("files", &format!("saves as .{ext} and opens it again"), &mut || {
-            let v = main.eval(&format!("{quiet} const {{ runTool }} = await import(new URL('/src/ai/tools.js', location.origin).href); await a.openSample(0); const s = await runTool(a, 'documents', {{ action: 'save', path: {0}, format: '{ext}' }}); if (s.bad) throw new Error(s.text); const o = await runTool(a, 'documents', {{ action: 'open', path: {0} }}); if (o.bad) throw new Error(o.text); return a.doc.kind;", lit(&to.to_string_lossy())))?;
-            let size = std::fs::metadata(&to)?.len();
-            if size < 100 {
-                bail!("only {size} bytes");
-            }
-            if v != match ext { "md" => "md", "pdf" => "pdf", _ => "hwp" } {
-                bail!("opened as {v}");
+    step("typesetting", "a file on the disk becomes pages, with the engine of the program", &mut || {
+        let v = main.eval(&format!("{quiet} const r = await a.build({{ quiet: true }}); return [r.ok, r.engine, a.project.pdf?.pages.length ?? 0, r.notes.map((n) => n.text)];"))?;
+        if v[0] != true || v[2].as_u64() != Some(1) {
+            bail!("{v}");
+        }
+        Ok(())
+    });
+    step("files", "saving keeps the line ends of the file", &mut || {
+        main.eval(&format!("{quiet} const v = a.view; const p = v.text().indexOf('글입니다'); v.edits([{{ from: p, to: p, insert: '새 ' }}]); await a.save(a.doc, {{ build: false }}); return true;"))?;
+        let t = std::fs::read_to_string(&doc)?;
+        if !t.contains("새 글입니다") || t.matches("\r\n").count() != t.matches('\n').count() {
+            bail!("{t:?}");
+        }
+        Ok(())
+    });
+    step("files", "a sample becomes a folder among the projects and is typeset", &mut || {
+        main.eval(&format!("{quiet} await a.newProject('', {{ sample: 'labreport', name: '실험: 보고서', language: 'ko' }}); const r = await a.build({{ quiet: true }}); if (!r.ok) throw new Error(JSON.stringify(r.notes)); return true;"))?;
+        let there = std::fs::read_dir(folder.join("config").join("projects"))?.flatten().any(|e| e.path().join("main.tex").is_file());
+        if !there {
+            bail!("no main.tex among the projects");
+        }
+        Ok(())
+    });
+    for (ext, call) in [("pdf", "return { data: a.project.pdf.bytes }"), ("ps", "return m.ask('pdf_ps', { pdf: a.pdfNow().id })"), ("eps", "return m.ask('pdf_eps', { pdf: a.pdfNow().id, page: 0 })")] {
+        let to = project.join(format!("결과 문서.{ext}"));
+        step("files", &format!("a page is written as .{ext} and that file opens"), &mut || {
+            let v = main.eval(&format!("{quiet} const m = await import(new URL('/src/engine.js', location.origin).href); const b = await import(new URL('/src/platform/backend.js', location.origin).href); const back = a.doc; const r = (() => {{ {call}; }})(); await b.ask('write', {{ root: {}, path: '결과 문서.{ext}' }}, r.data); await a.openFile({{ path: {} }}); await wait(() => a.doc.kind === 'pdf'); const n = a.doc.view.sizes.length; await a.close(); a.show(back); return n;", lit(&project.to_string_lossy()), lit(&to.to_string_lossy())))?;
+            if std::fs::metadata(&to)?.len() < 500 || v.as_u64().unwrap_or(0) < 1 {
+                bail!("{v} pages");
             }
             Ok(())
         });
     }
+    step("windows", "the preview stands in a window of its own and comes back", &mut || {
+        main.eval(&format!("{quiet} a.previewWindow(); return true;"))?;
+        let mut w = window(port, "preview", 15_000)?;
+        w.wait_for("document.querySelector('.preview-pages canvas, .preview-pages img')", 20_000)?;
+        main.eval(&format!("{quiet} a.previewWindow(); await wait(() => a.settings.previewPlace === 'beside' && document.querySelector('#preview-pane').offsetWidth > 100); return true;")).map(|_| ())
+    });
     step("windows", "settings open in a window of their own", &mut || {
         main.eval("globalThis.__app.settingsWindow('general'); return true;")?;
         let mut w = window(port, "dlg-", 15_000)?;
@@ -149,7 +177,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     });
     cdp::sleep(500);
     step("printing", "the print window sends every sheet to the printer at once", &mut || {
-        main.eval(&format!("{quiet} await a.openSample(0); a.print(); return true;"))?;
+        main.eval(&format!("{quiet} a.print(); return true;"))?;
         let mut w = window(port, "dlg-print", 15_000)?;
         w.wait_for("document.querySelector('.pw-paper-sheet img')?.naturalWidth > 100 && !document.querySelector('[data-dialog-button=\"ok\"]').disabled", 20_000)?;
         let sheets = w.eval("return Number(document.querySelector('.pw-at').textContent.split('/')[1]);")?.as_u64().unwrap_or(0);
@@ -181,22 +209,20 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             bail!("{hello}");
         }
         let tools = o.ask("tools/list", json!({}))?;
-        if tools["tools"].as_array().map(Vec::len) != Some(5) {
+        if tools["tools"].as_array().map(Vec::len) != Some(9) {
             bail!("the tools are {tools}");
         }
-        let v = o.tool("documents", json!({ "action": "new" }))?;
-        if v["isError"] == true {
-            bail!("{v}");
-        }
-        let v = o.tool("commands", json!({ "commands": [{ "method": "insert_text", "args": { "text": "밖에서 쓴 글" } }] }))?;
-        if v["isError"] == true {
-            bail!("{v}");
+        for (name, args) in [("documents", json!({ "action": "new", "name": "밖에서" })), ("write", json!({ "path": "main.tex", "text": "\\documentclass{article}\n\\usepackage[hangul]{kotex}\n\\begin{document}\n밖에서 쓴 글\n\\end{document}\n" })), ("typeset", json!({}))] {
+            let v = o.tool(name, args)?;
+            if v["isError"] == true {
+                bail!("{name}: {v}");
+            }
         }
         let v = o.tool("look", json!({ "page": 1 }))?;
         if v["content"][0]["type"] != "image" {
-            bail!("no picture came");
+            bail!("no picture came: {v}");
         }
-        let there = main.eval("return globalThis.__app.doc.engine !== undefined && (await import(new URL('/src/engine.js', location.origin).href)).call('stats', { doc: globalThis.__app.doc.engine }).chars > 0;")?;
+        let there = main.eval("return globalThis.__app.view.text().includes('밖에서 쓴 글');")?;
         if there != true {
             bail!("the words did not arrive");
         }

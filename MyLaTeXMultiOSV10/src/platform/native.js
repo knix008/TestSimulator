@@ -73,21 +73,22 @@ export async function writeBytes(target, bytes, format, op = 'save') {
     }
   }
   if (handle) {
-    const writable = await handle.createWritable();
-    await writable.write(bytes);
-    await writable.close();
+    await writing(handle.name, async () => { const writable = await handle.createWritable(); await writable.write(bytes); await writable.close(); });
     return { path: handle.name, name: handle.name, handle };
   }
   download(target.name, bytes, MIME[format]);
   return { path: target.name, name: target.name, downloaded: true };
 }
 
+let writing = (name, fn) => fn();
+/** How the page shows that a file is being written: show(name, fn) → what fn gives. */
+export const onWriting = (show) => { writing = show; };
 /** Saves bytes (PDF, a picture) under a name the user picks (desktop) or as a download. */
 export async function saveBytes(bytes, suggested, filterName, ext) {
   if (!desktop) return (await writeBytes({ name: suggested }, bytes, ext, 'export'))?.path ?? null;
   const path = await chooseSavePath(suggested, [{ name: filterName, extensions: [ext] }]);
   if (!path) return null;
-  await writeFile(path, bytes, 'export');
+  await writing(path, () => writeFile(path, bytes, 'export'));
   return path;
 }
 
@@ -188,6 +189,7 @@ export async function windowCommand(command) {
   const w = win.getCurrentWindow();
   if (command === 'minimize') await w.minimize();
   else if (command === 'maximize') await w.toggleMaximize();
+  else if (command === 'close') await w.close();
   else if (command === 'fullscreen') await w.setFullscreen(!(await w.isFullscreen()));
 }
 

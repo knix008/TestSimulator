@@ -31,10 +31,10 @@ import { makePreview } from './preview.js';
 import { makeStart } from './startpage.js';
 import { makeAccount } from './account.js';
 import { openWindow } from './windows.js';
-import { begin, end, during, mountProgress } from './progress.js';
+import { mountProgress, begin, end, during, far, counted, breathe } from './progress.js';
 import { itemsAt } from './item.js';
 import { HEADS, THEOREMS, TEXT, MATH } from './inserts.js';
-import { packageInto, packagesOf, lineInto, hasHangul, mostlyHangul, setsKorean, rootOf } from './preamble.js';
+import { packageInto, packagesOf, lineInto, fontsOf, fontInto, FONT_ROLES, hasHangul, mostlyHangul, setsKorean, rootOf } from './preamble.js';
 import { change as changeCells } from './cells.js';
 import { fileWanted, noteText, problemText } from './notes.js';
 import * as drafts from './drafts.js';
@@ -47,6 +47,9 @@ const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20
 let count = 0;
 const slashes = (p) => String(p).replace(/\\/g, '/');
 
+/** The formula around a place; just before and just behind it is outside. */
+const insideMath = (v, pos) => { const m = mathAt(v.cm.state.doc, pos); return m && pos > m.from && pos < m.to ? m : null; };
+const recallKind = () => { try { return localStorage.getItem('mylatex.formulaKind') || 'inline'; } catch { return 'inline'; } };
 const app = {
   version: VERSION,
   settings: loadSettings(store),
@@ -124,12 +127,12 @@ const app = {
     const same = this.projects.get(key.toLowerCase()); if (same) return same;
     const p = new Project(key, name ?? native.baseName(key), {
       files: () => this.panels.filesChanged(),
-      building: (x) => { if (x === this.project) { renderStatus(); this.barState(); this.preview.working(); } },
+      building: (x) => { if (x === this.carded && x.step) { const m = / (\d+) (\d+)$/.exec(x.step); far(m && Number(m[2]) ? Math.min(1, m[1] / m[2]) : null, stepText(x.step)); } if (x === this.project) { renderStatus(); this.barState(); this.preview.working(); } },
       built: (x, report) => this.built(x, report),
       shown: (x) => { if (x === this.project) this.preview.show(x); },
     }, role);
     this.projects.set(key.toLowerCase(), p);
-    try { await p.load(); } catch (error) { this.projects.delete(key.toLowerCase()); throw error; }
+    try { await p.load(undefined, (n, all) => counted(n, all, T('파일 읽기', 'Reading files'))); } catch (error) { this.projects.delete(key.toLowerCase()); throw error; }
     if (this.live) this.live.enter(p.root);
     return p;
   },
@@ -191,7 +194,8 @@ const app = {
         const base = `${(folder || await this.projectsFolder()).replace(/[\\/]+$/, '')}`; const clean = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/[. ]+$/, '').trim() || 'document';
         at = `${base}/${clean}`; for (let n = 2; (await native.pathsExist([at]))[0]; n += 1) at = `${base}/${clean} ${n}`;
       } else at = (await desk('project_new', { name })).root;
-      for (const [path, data] of files) await desk('write', { root: at, path }, typeof data === 'string' ? new TextEncoder().encode(data) : data);
+      for (const [i, [path, data]] of files.entries()) { counted(i, files.length, native.baseName(path)); await desk('write', { root: at, path }, typeof data === 'string' ? new TextEncoder().encode(data) : data); }
+      far(null, T('문서를 여는 중', 'Opening the document'));
       const p = await this.enter(at, native.desktop ? null : name);
       const main = p.main() || files.find((f) => isText(f[0]))?.[0];
       const d = main ? await this.openIn(p, main) : null;
@@ -291,11 +295,11 @@ const app = {
   async openWeb(id, name = '', role = 'owner') { try { const p = await during(T('프로젝트를 여는 중', 'Opening the project'), name, () => this.enter(id, name, role)); const main = p.main() || p.files.find((f) => !f.dir && isText(f.path))?.path; if (main) await this.openIn(p, main); else { await p.write('main.tex', (await this.sampleFiles('', getLanguage()))[0][1]); await this.openIn(p, 'main.tex'); } if (!p.pdf) p.fetch().catch(() => {}); } catch (error) { this.failed(error); } },
   async openFiles(files) {
     if (native.desktop) { for (const f of files) await this.openPath(f.path); return; }
-    const list = []; for (const f of files) list.push(await native.openBytes(f));
+    const list = []; await during(T('파일을 읽는 중', 'Reading the files'), files[0]?.file?.name ?? files[0]?.name ?? '', async () => { for (const [i, f] of files.entries()) { counted(i, files.length); list.push(await native.openBytes(f)); } });
     const zip = list.filter((x) => native.extOf(x.name) === 'zip'); const pages = list.filter((x) => ['pdf', 'ps', 'eps'].includes(native.extOf(x.name))); const texts = list.filter((x) => isText(x.name));
     for (const z of zip) { const { root: id, name } = await during(T('프로젝트를 여는 중', 'Opening the project'), z.name, () => desk('project_new', { name: stem(z.name) }, z.bytes)); await this.openWeb(id, name); this.learnProjects(); }
     if (texts.length) { const main = texts.find((x) => /\\documentclass/.test(textOf(x.bytes))) ?? texts[0]; await this.create(stem(main.name), list.filter((x) => !zip.includes(x)).map((x) => [x.name, x.bytes])); return; }
-    for (const x of pages) this.show(this.addPdf(native.extOf(x.name) === 'pdf' ? x.bytes : await this.fromPs({}, x.bytes), x.name));
+    for (const x of pages) await during(T('문서를 여는 중', 'Opening'), x.name, async () => { this.show(this.addPdf(native.extOf(x.name) === 'pdf' ? x.bytes : await this.fromPs({}, x.bytes), x.name)); });
   },
   /** Opens a file of the computer (desktop): in the project it belongs to, or alone. */
   async openFile(file) {
@@ -413,7 +417,7 @@ const app = {
     if (doc.view.shared) { this.notice(T('이 문서는 쓰는 대로 저장됩니다', 'This document is saved as you write'), 'success'); } else {
       if (doc.outside !== undefined && doc.outside !== null) { const r = await this.confirm({ title: T('디스크에서 바뀐 파일', 'Changed on the disk'), message: T(`"${doc.name}"을(를) 다른 프로그램이 바꿨습니다. 덮어쓸까요?`, `Another program changed "${doc.name}". Write over it?`), icon: 'warning', yes: T('덮어쓰기', 'Write over it'), no: T('취소', 'Cancel') }); if (r !== 'yes') return false; doc.outside = null; }
       const text = doc.view.text();
-      try { doc.time = await doc.project.write(doc.path, new TextEncoder().encode(doc.crlf ? text.replace(/\n/g, '\r\n') : text)); } catch (error) { this.failed(error); return false; }
+      begin(T('저장하는 중', 'Saving'), doc.name); try { doc.time = await doc.project.write(doc.path, new TextEncoder().encode(doc.crlf ? text.replace(/\n/g, '\r\n') : text)); } catch (error) { this.failed(error); return false; } finally { end(); }
       doc.view.markSaved(text); drafts.remove(doc); doc.project.set(doc.path, text, doc.time);
       if (doc.file) this.remember(doc.file);
       this.notice(`${T('저장했습니다', 'Saved')}: ${doc.name}`, 'success'); this.note('save', doc.path);
@@ -422,7 +426,12 @@ const app = {
     if (build && this.settings.buildOn !== 'off' && isSource(doc.path) && doc.project) this.build({ quiet: true }).catch((error) => this.failed(error));
     return true;
   },
-  async saveAll(p = null) { for (const d of this.docs) if ((!p || d.project === p) && this.dirty(d) && !await this.save(d, { build: false })) return false; return true; },
+  unsaved(p) { return this.docs.filter((d) => d.project === p && !d.view?.shared && this.dirty(d)).map((d) => ({ path: d.path, text: d.crlf ? d.view.text().replace(/\n/g, '\r\n') : d.view.text() })); },
+  async saveAll(p = null) {
+    const list = this.docs.filter((d) => (!p || d.project === p) && this.dirty(d)); if (!list.length) return true;
+    if (list.length === 1) return this.save(list[0], { build: false }); begin(T('저장하는 중', 'Saving'), p?.name ?? '');
+    try { for (const [i, d] of list.entries()) { counted(i, list.length, d.name); if (!await this.save(d, { build: false })) return false; } return true; } finally { end(); }
+  },
   /** A copy under another name; the document stays what it is. */
   async saveAs(doc = this.doc) {
     const bytes = doc.kind === 'tex' ? new TextEncoder().encode(doc.view.text()) : doc.format === 'pdf' || doc.kind === 'image' ? doc.bytes : (await doc.project?.read(doc.path))?.bytes ?? doc.bytes;
@@ -432,13 +441,14 @@ const app = {
   },
   /** The PDF as the text is now; typesets first when there is none or the text is newer. */
   async readyPdf() {
-    const p = this.project; if (this.doc.kind === 'tex' && p && (!p.pdf || p.pdf.time < (p.edited ?? 0) || p.pdf.main !== p.main(this.doc.path))) { const r = await this.build({ quiet: true }); if (r && !r.pdf) { this.panel('bottom', 'problems'); throw new Error(T('조판에서 오류가 나서 PDF를 만들지 못했습니다', 'No PDF came out: see the problems')); } }
+    const p = this.project; if (this.doc.kind === 'tex' && p && (!p.pdf || p.pdf.time < (p.edited ?? 0) || p.pdf.main !== p.main(this.doc.path))) { const r = await this.build({ quiet: true, card: 350 }); if (r && !r.pdf) { this.panel('bottom', 'problems'); throw new Error(T('조판에서 오류가 나서 PDF를 만들지 못했습니다', 'No PDF came out: see the problems')); } }
     const now = this.pdfNow(); if (!now) throw new Error(T('먼저 조판해 주세요 (F5)', 'Typeset the document first (F5)')); return now;
   },
   async exportTo(format) {
     const d = this.doc; const keep = async (bytes, name, label, ext) => { const path = await native.saveBytes(bytes, name, label, ext); if (path) this.notice(`${T('저장했습니다', 'Saved')}: ${native.baseName(path)} (${formatBytes(bytes.length)})`, 'success'); return path; };
-    if (format === 'md' || format === 'txt') { await keep(new TextEncoder().encode(call(format === 'md' ? 'to_markdown' : 'to_text', { text: this.wholeText() })), `${stem(this.project.main(d.path) || d.name)}.${format}`, FORMATS[format](), format); return; }
-    if (format === 'zip') { if (native.desktop) await this.saveAll(this.project); const { data } = await this.project.ask('zip'); await keep(data, `${native.desktop ? native.baseName(this.project.root) : this.project.name}.zip`, FORMATS.zip(), 'zip'); return; }
+    if (format === 'txt') { await keep(new TextEncoder().encode(call('to_text', { text: this.wholeText() })), `${this.exportName()}.txt`, FORMATS.txt(), 'txt'); return; }
+    if (['docx', 'html', 'md'].includes(format)) { const r = await this.exported(format); await keep(r.data, `${this.exportName()}.${format}`, FORMATS[format](), format); if (r.lost.length) this.notice(`${T('찾지 못한 그림', 'Pictures that were not found')}: ${r.lost.slice(0, 3).join(', ')}${r.lost.length > 3 ? ' …' : ''}`, 'warning'); if (r.undrawn) this.notice(T(`LaTeX로 그린 그림 ${r.undrawn}개는 조판되지 않아 소스로 넣었습니다`, `${r.undrawn} drawings could not be typeset and went in as their source`), 'warning'); return; }
+    if (format === 'zip') { const { data } = await during(T('ZIP으로 묶는 중', 'Packing the ZIP'), this.project.name, () => this.project.ask('zip', { unsaved: this.unsaved(this.project) })); await keep(data, `${native.desktop ? native.baseName(this.project.root) : this.project.name}.zip`, FORMATS.zip(), 'zip'); return; }
     const pdf = await this.readyPdf(); const name = stem(pdf.name); const page = { id: 'page', label: T('쪽', 'Page'), icon: 'pagesPanel', type: 'number', value: pdf.page + 1, min: 1, max: pdf.pages };
     if (format === 'pdf') { await keep(pdf.bytes, `${name}.pdf`, 'PDF', 'pdf'); return; }
     if (format === 'ps') {
@@ -448,12 +458,31 @@ const app = {
     }
     if (format === 'eps') {
       const r = await this.form(T('EPS 그림으로 저장', 'Save as an EPS picture'), 'areaSave', [page, { id: 'tight', label: T('빈 둘레 잘라 내기', 'Cut the empty edges off'), icon: 'crop', type: 'checkbox', value: true }]); if (!r) return;
-      await keep(bytesOf('pdf_eps', { pdf: pdf.id, page: clamp(r.page, 1, pdf.pages) - 1, tight: r.tight, name }), `${name}${pdf.pages > 1 ? `-${r.page}` : ''}.eps`, 'EPS', 'eps'); return;
+      await keep(await during(T('EPS로 바꾸는 중', 'Turning into EPS'), name, () => bytesOf('pdf_eps', { pdf: pdf.id, page: clamp(r.page, 1, pdf.pages) - 1, tight: r.tight, name })), `${name}${pdf.pages > 1 ? `-${r.page}` : ''}.eps`, 'EPS', 'eps'); return;
     }
     const r = await this.form(T('쪽을 그림으로 저장', 'Pages as pictures'), 'exportImage', [{ id: 'pages', label: T('쪽 (비우면 현재 쪽)', 'Pages (empty: this one)'), icon: 'pagesPanel', type: 'text', value: '', placeholder: '1-3, 5' }, { id: 'dpi', label: T('해상도', 'Resolution'), icon: 'quality', type: 'select', value: 200, options: [96, 150, 200, 300, 600].map((n) => [n, `${n} dpi`]) }]); if (!r) return;
     const list = r.pages ? pick(r.pages, pdf.pages) : [pdf.page];
-    for (const n of list) if (!await native.saveBytes(bytesOf('pdf_page', { pdf: pdf.id, page: n, scale: Number(r.dpi) / 72 }), `${name}-${n + 1}.png`, 'PNG', 'png')) return;
+    begin(T('그림으로 바꾸는 중', 'Turning into pictures'), name);
+    try { for (const [i, n] of list.entries()) { counted(i, list.length, T(`${n + 1}쪽`, `Page ${n + 1}`)); await breathe(); if (!await native.saveBytes(bytesOf('pdf_page', { pdf: pdf.id, page: n, scale: Number(r.dpi) / 72 }), `${name}-${n + 1}.png`, 'PNG', 'png')) return; } } finally { end(); }
     this.notice(T(`그림 ${list.length}개를 저장했습니다`, `${list.length} pictures saved`), 'success');
+  },
+  exportName() { const n = stem(native.baseName(this.project?.main(this.doc.path) || this.doc.name)); return n === 'main' && this.project ? stem(native.desktop ? native.baseName(this.project.root) : this.project.name) || n : n; },
+  /** The document as a file for another program: "docx", "html" or "md" → { data, lost, undrawn }. */
+  async exported(format) {
+    const p = this.project; const { ask } = await import('./engine.js'); const main = p.main(this.doc.path) || this.doc.path; const label = FORMATS[format]();
+    begin(T(`${label} 파일로 내보내는 중`, `Exporting to ${label}`), this.exportName());
+    try {
+      const v = { text: this.wholeText(), bibs: p.info().bibs.map((b) => p.text(b)).join('\n'), today: new Intl.DateTimeFormat(mostlyHangul(this.wholeText()) ? 'ko' : 'en', { dateStyle: 'long' }).format(new Date()) };
+      const need = ask('export_read', v).value; const parts = []; const pictures = []; const all = need.pictures.length + (need.drawings ? 1 : 0);
+      for (const [i, name] of need.pictures.entries()) {
+        counted(i, all, name); await breathe();
+        try { const path = p.say('project_target', { main, path: main, name }); if (!path) continue; const ext = native.extOf(path); const bytes = ext === 'eps' || ext === 'ps' ? (await deskBytes('ps_pdf', { root: p.root, path })).data : (await p.read(path)).bytes; pictures.push({ name, size: bytes.length }); parts.push(bytes); } catch { /* it is named among the lost ones */ }
+      }
+      let drawn = new Uint8Array();
+      if (need.drawings) { counted(need.pictures.length, all, T('그림을 조판하는 중', 'Typesetting the drawings')); await breathe(); drawn = await deskBytes('typeset', {}, new TextEncoder().encode(need.drawings)).then((r) => r.data, () => drawn); }
+      far(null, T('파일을 만드는 중', 'Writing the file')); await breathe(); const whole = new Uint8Array(await new Blob([...parts, drawn]).arrayBuffer());
+      const r = ask('export_write', { ...v, format, name: this.exportName(), pictures, drawn: drawn.length }, whole); return { data: r.data, ...r.value };
+    } finally { end(); }
   },
   /** The main text with everything it takes in. */
   wholeText() {
@@ -502,17 +531,21 @@ const app = {
   reveal() { return native.openExternal(native.dirOf(this.doc.file)); },
 
   // ───────────────────────── typesetting
-  async build({ quiet = false, clean = false } = {}) {
+  async build({ quiet = false, clean = false, card = quiet ? 0 : 1200 } = {}) {
     const p = this.project; const d = this.doc; if (!p || !d) return null; const s = this.settings;
     if (p.busy) { p.again = [this.buildOptions(), d.path]; return null; }
-    if (!await this.saveAll(p)) return null;
+    // Typesetting writes no file of the project: what is not saved goes along with it.
+    p.unsaved = () => this.unsaved(p);
     for (const x of this.docs) if (x.project === p && x.kind === 'tex') this.learn(x);
     const main = p.main(d.path); if (!main) { if (!quiet) this.notice(T('조판할 .tex 파일이 없습니다', 'There is no .tex file to typeset'), 'warning'); return null; }
     if (s.autoKorean && !p.readOnly) await this.korean(p, main);
     if (clean) await p.ask('clean', { main });
     if (this.view?.shared) await new Promise((done) => { setTimeout(done, 150); });
     p.quiet = quiet;
-    return p.build(this.buildOptions(), d.path);
+    if (!card) return p.build(this.buildOptions(), d.path);
+    // Asked for by hand and not done at once: the card says what is going on, and can stop it.
+    begin(T('조판하는 중', 'Typesetting'), main, () => p.stop(), card); this.carded = p; far(null, T('LaTeX 실행', 'Running LaTeX'));
+    try { return await p.build(this.buildOptions(), d.path); } finally { this.carded = null; end(); }
   },
   buildOptions() { const s = this.settings; return { engine: s.engine, more: { auto: s.autoPackages, offline: s.offline, shell: s.shell && native.desktop, seconds: s.buildSeconds, places: this.places() } }; },
   /** Hangul needs a package: it is put into the main file, where it can be seen and undone. */
@@ -520,7 +553,7 @@ const app = {
     const info = p.info(); if (!info.files.some((f) => isTex(f) && hasHangul(p.text(f))) || setsKorean({ class: info.class, packages: packagesOf(p.text(main)).map((name) => ({ name })) }) || !/\\documentclass/.test(p.text(main))) return;
     // A package or class of the project may do it itself.
     if ([...p.texts].some(([f, x]) => /\.(sty|cls)$/i.test(f) && /kotex|xeCJK|luatexko/.test(x.text))) return;
-    if (await this.editFile(p, main, (t) => packageInto(t, 'kotex', mostlyHangul(p.text(main)) ? 'hangul' : ''))) { this.notice(T('한글이 있어 \\usepackage{kotex} 를 넣었습니다', 'The text has Korean: \\usepackage{kotex} was put in')); await this.saveAll(p); }
+    if (await this.editFile(p, main, (t) => packageInto(t, 'kotex', mostlyHangul(p.text(main)) ? 'hangul' : ''))) { this.notice(T('한글이 있어 \\usepackage{kotex} 를 넣었습니다', 'The text has Korean: \\usepackage{kotex} was put in')); }
   },
   built(p, r) {
     if (!r) return; const errors = r.notes.filter((n) => n.level === 'error').length;
@@ -603,6 +636,18 @@ const app = {
     for (const l of this.view.text().split('\n')) { if (/\\begin\{(verbatim|lstlisting|minted|Verbatim)/.test(l)) raw = true; if (raw || /^%\s*!/.test(l)) out.push(l); else if (!/^\s*%/.test(l)) out.push(l.replace(/(?<!\\)((?:\\\\)*)%.*$/, '$1%')); if (/\\end\{(verbatim|lstlisting|minted|Verbatim)/.test(l)) raw = false; }
     this.view.replace(out.join('\n'));
   },
+  /** The fonts of the computer: for the parts of the document, or for the selected words. */
+  async fonts() {
+    const p = this.project; const v = this.view; const main = p.main(); if (!main) { this.notice(T('주 파일이 없습니다', 'There is no main file'), 'warning'); return; }
+    const { value: list } = await during(T('글꼴을 읽는 중', 'Reading the fonts'), '', () => p.ask('fonts', { anew: true })); const words = v.hasSelection() ? v.selection() : '';
+    const r = await openWindow('fonts', { list, now: fontsOf(p.text(main)), words, web: !native.desktop }); if (!r) return;
+    for (const [role, name] of Object.entries(r.fonts)) {
+      if (name && !(FONT_ROLES[role][1] === 'fontspec' && setsKorean(p.info()))) await this.need(FONT_ROLES[role][1]);
+      await this.preamble((t) => fontInto(t, role, name));
+    }
+    if (r.words) { const ko = hasHangul(words) || setsKorean(p.info()); await this.need(ko ? 'kotex' : 'fontspec'); if (this.view === v) v.wrap(`{\\fontspec{${r.words}}${ko ? `\\hangulfontspec{${r.words}}` : ''}`, '}'); }
+    if ((p.own.engine || p.engineOf(main) || this.settings.engine) === 'pdflatex') this.notice(T('pdfLaTeX은 컴퓨터의 글꼴을 쓰지 못합니다. 내장 엔진, XeLaTeX, LuaLaTeX 가운데 하나로 바꾸세요', 'pdfLaTeX cannot use the fonts of the computer. Choose the built-in engine, XeLaTeX or LuaLaTeX'), 'warning');
+  },
   async symbols() { const r = await openWindow('symbols', {}); if (r?.text) this.view.insert(r.text); },
 
   // ───────────────────────── what the caret stands in
@@ -653,22 +698,39 @@ const app = {
     if (x) v.edits([{ from: x.from, to: x.to, insert: out.replace(/\n(?=.)/g, `\n${/^[ \t]*/.exec(v.cm.state.doc.lineAt(x.from).text)[0]}`) }]); else v.put(out.replace(/#\{/g, '# {'), { block: true, plain: true });
     if (r.lines === 'book') this.need('booktabs'); if (/X/.test(r.align)) this.need('tabularx');
   },
+  /** The formula editor, on the formula around the caret or on a new one. It stays open beside the document. */
   async formula() {
-    const v = this.view; const m = mathAt(v.cm.state.doc, v.caret().pos); const r = await openWindow('formula', { tex: m ? m.tex.trim() : v.selection(), kind: m ? m.env || (m.block ? 'display' : 'inline') : 'inline', given: Boolean(m) }); if (!r) return;
-    const s = v.cm.state.selection.main; const [from, to] = m ? [m.from, m.to] : [s.from, s.to]; const line = v.cm.state.doc.lineAt(from); const pad = /^\s*/.exec(line.text)[0]; const body = r.tex.trim().split('\n').map((l) => `${pad}  ${l.trim()}`).join('\n');
+    if (this.formulaLabel) await native.emitTo(this.formulaLabel, 'dialog-close', {}).catch(() => {}); document.querySelector('.formula-dialog .dialog-close')?.click(); this.formulaLabel = null;
+    const v = this.mode === 'tex' && !this.onStart && this.view && !this.view.readOnly ? this.view : null; const m = v && insideMath(v, v.caret().pos);
+    this.formulaAt = m ? { view: v, from: m.from, words: v.cm.state.sliceDoc(m.from, m.to) } : null;
+    await openWindow('formula', { tex: m ? m.tex.trim() : v?.hasSelection() ? v.selection() : '', kind: m ? m.env || (m.block ? 'display' : 'inline') : recallKind(), given: Boolean(m), own: Boolean(v) }, { onOpen: (label) => { this.formulaLabel = label; } });
+    this.formulaLabel = null; if (v && this.view === v) v.focus();
+  },
+  /** What the formula editor hands over: in place of the formula it was opened on, or at the caret. */
+  putFormula(r) {
+    const old = r.given ? this.formulaAt : null; const v = old && this.docs.some((d) => d.view === old.view) ? old.view : this.view; if (!v || v.readOnly || this.mode !== 'tex' && !old) { this.notice(T('수식을 넣을 LaTeX 문서를 먼저 여세요', 'Open a LaTeX document to put the formula in'), 'warning'); return; }
+    let from; let to; const text = v.text(); if (!r.given) try { localStorage.setItem('mylatex.formulaKind', r.kind); } catch { /* full */ }
+    if (old) { from = text.startsWith(old.words, old.from) ? old.from : text.indexOf(old.words); if (from < 0) { this.notice(T('고치던 수식이 문서에서 바뀌어 커서 자리에 넣었습니다', 'The formula changed in the document; this one went in at the caret'), 'warning'); from = v.caret().pos; to = from; } else to = from + old.words.length; } else {
+      const s = v.cm.state.selection.main; [from, to] = [s.from, s.to]; const m = insideMath(v, from);
+      // Inside a formula only the inside goes in.
+      if (m) { v.edits([{ from, to, insert: `${/\\[A-Za-z]+$/.test(text.slice(0, from)) && /^[A-Za-z]/.test(r.tex) ? ' ' : ''}${r.tex.trim()}` }]); return; }
+    }
+    const line = v.cm.state.doc.lineAt(from); const pad = /^\s*/.exec(line.text)[0]; const body = r.tex.trim().split(/\n|(?<=\\\\)\s+(?![^{]*\\end\{(?:[pbvB]?matrix|cases|array)\})/).map((l) => `${pad}  ${l.trim()}`).join('\n');
     const words = r.kind === 'inline' ? `$${r.tex.trim().replace(/\s*\n\s*/g, ' ')}$` : r.kind === 'display' ? `\\[\n${body}\n${pad}\\]` : `\\begin{${r.kind}}\n${body}\n${pad}\\end{${r.kind}}`;
-    const lead = r.kind !== 'inline' && !m && line.text.slice(0, from - line.from).trim() ? `\n${pad}` : ''; const tail = r.kind !== 'inline' && !m && line.text.slice(Math.min(line.length, to - line.from)).trim() ? '\n' : ''; v.edits([{ from, to, insert: lead + words + tail }], from + lead.length + words.length);
-    if (!['inline', 'display', 'equation', 'equation*'].includes(r.kind) || /\\(text|dfrac|tfrac|binom|begin\{(p|b|v|B|V)?matrix|begin\{(cases|aligned))/.test(r.tex)) this.need('amsmath'); if (/\\(mathbb|mathfrak)/.test(r.tex)) this.need('amssymb'); v.focus();
+    const lead = r.kind !== 'inline' && !old && line.text.slice(0, from - line.from).trim() ? `\n${pad}` : ''; const tail = r.kind !== 'inline' && !old && line.text.slice(Math.min(line.length, to - line.from)).trim() ? '\n' : ''; v.edits([{ from, to, insert: lead + words + tail }], from + lead.length + words.length);
+    if (old) this.formulaAt = { view: v, from: from + lead.length, words };
+    if (!['inline', 'display', 'equation', 'equation*'].includes(r.kind) || /\\(text|dfrac|tfrac|binom|overset|underset|xrightarrow|boxed|iint|tag|begin\{(p|b|v|B|V)?matrix|begin\{(cases|aligned))/.test(r.tex)) this.need('amsmath'); if (/\\(mathbb|mathfrak|nmid|lesssim|gtrsim|nexists|varnothing|therefore|because|varkappa|digamma)(?![A-Za-z])/.test(r.tex)) this.need('amssymb'); if (/\\textcolor/.test(r.tex)) this.need('xcolor');
   },
   /** Brings pictures of the computer into the project; → their paths within it. */
   async takePictures(files, p = this.project) {
     const out = []; const dirs = p.files.filter((f) => f.dir).map((f) => f.path); const dir = ['figures', 'images', 'figure', 'fig', 'img', 'pictures', 'graphics'].find((d) => dirs.includes(d)) ?? 'figures';
-    for (const f of files) {
-      const at = f.path ? slashes(f.path) : ''; const top = `${slashes(p.root).toLowerCase()}/`; if (native.desktop && at.toLowerCase().startsWith(top)) { const rel = at.slice(top.length); if (['png', 'jpg', 'jpeg', 'pdf', 'eps', 'ps'].includes(native.extOf(rel))) { out.push(rel); continue; } }
+    begin(T('그림을 가져오는 중', 'Bringing in pictures'), '');
+    try { for (const [i, f] of files.entries()) {
+      counted(i, files.length, f.name ?? f.file?.name ?? native.baseName(f.path)); const at = f.path ? slashes(f.path) : ''; const top = `${slashes(p.root).toLowerCase()}/`; if (native.desktop && at.toLowerCase().startsWith(top)) { const rel = at.slice(top.length); if (['png', 'jpg', 'jpeg', 'pdf', 'eps', 'ps'].includes(native.extOf(rel))) { out.push(rel); continue; } }
       const { name, bytes } = await native.openBytes(f, 'picture'); const { name: as, bytes: data } = await forDocument(name, bytes);
       const clean = as.replace(/[\s%#&{}$~^\\,]+/g, '-'); let path = `${dir}/${clean}`; for (let n = 2; p.has(path); n += 1) path = `${dir}/${stem(clean)}-${n}.${native.extOf(clean)}`;
       await p.ask('write', { path }, data); out.push(path); p.files.push({ path, dir: false, size: data.length, time: Date.now() });
-    }
+    } } finally { end(); }
     if (out.length) await p.load((path) => isSource(path)); return out;
   },
   async insertPicture(replace = false) {
@@ -719,10 +781,10 @@ const app = {
   menu(name, anchorId) { const el = root.querySelector(`#tabs [data-command="${anchorId}"]`) ?? this.anchor ?? root; showMenu(this.menus.parts[name](), el, { key: name }); },
 
   // ───────────────────────── windows
-  async print() {
+  async print(from = null) {
     const d = this.doc; if (d.kind === 'image') { this.notice(T('그림은 문서에 넣어 인쇄하세요', 'Put the picture into a document to print it'), 'warning'); return; }
-    if (d.kind === 'tex' && this.mode !== 'tex' && this.mode !== 'bib') { const { pdf, name } = await this.plainPdf(d); try { await openWindow('print', { engine: pdf.pdf, name, pages: pdf.pages.length, page: 0 }); } finally { call('close_pdf', { pdf: pdf.pdf }); } return; }
-    const now = await this.readyPdf(); await openWindow('print', { engine: now.id, name: now.name, pages: now.pages, page: now.page });
+    if (from === null && d.kind === 'tex' && this.mode !== 'tex' && this.mode !== 'bib') { const { pdf, name } = await this.plainPdf(d); try { await openWindow('print', { engine: pdf.pdf, name, pages: pdf.pages.length, page: 0 }); } finally { call('close_pdf', { pdf: pdf.pdf }); } return; }
+    const now = await this.readyPdf(); await openWindow('print', { engine: now.id, name: now.name, pages: now.pages, page: Math.min(from ?? now.page, now.pages - 1) });
   },
   /** A plain text or Markdown set as a small document, for printing. */
   async plainPdf(d) { const { typeset } = await import('./help.js'); return { pdf: await typeset(d.format.startsWith('m') ? d.view.text() : `\`\`\`\n${d.view.text()}\n\`\`\``, stem(d.name)), name: d.name }; },
@@ -826,7 +888,7 @@ function renderBars() {
   bar.hidden = kind !== 'tex';
   if (kind === 'tex') {
     bar.innerHTML = `<div class="toolbar-inner"><div class="toolbar-left"><div class="tool-group format-fields"><select id="fb-head" class="fb-style" data-icon="heading" title="${esc(T('제목 단계', 'Heading'))}" aria-label="${esc(T('제목 단계', 'Heading'))}"><option value="">${esc(T('본문', 'Text'))}</option>${HEADS.map((h) => `<option value="${h}">${esc(headName(h))}</option>`).join('')}</select></div>
-      <span class="tool-sep" aria-hidden="true"></span>${groups([['i_bold', 'i_italic', 'i_underline', 'i_mono', '*i_color:colors'], ['i_itemize', 'i_enumerate', 'i_center'], ['i_inline', 'i_display', 'i_equation', 'i_align'], ['i_frac', 'i_sqrt', 'i_pow', 'i_low', 'i_sum', 'i_int', 'i_pmatrix'], [drop('greek', 'sign:α', T('그리스 문자', 'Greek')), drop('relations', 'sign:≤', T('관계 기호', 'Relations')), drop('arrows', 'sign:→', T('화살표', 'Arrows'))], ['i_picture', '*i_table:tableGrid', 'i_listing'], ['i_cite', 'i_ref', 'i_label', 'i_footnote', 'i_link', 'i_comment']])}</div></div>`;
+      <span class="tool-sep" aria-hidden="true"></span>${groups([['i_bold', 'i_italic', 'i_underline', 'i_mono', 'fonts', '*i_color:colors'], ['i_itemize', 'i_enumerate', 'i_center'], ['i_inline', 'i_display', 'i_equation', 'i_align'], ['i_frac', 'i_sqrt', 'i_pow', 'i_low', 'i_sum', 'i_int', 'i_pmatrix'], [drop('greek', 'sign:α', T('그리스 문자', 'Greek')), drop('relations', 'sign:≤', T('관계 기호', 'Relations')), drop('arrows', 'sign:→', T('화살표', 'Arrows'))], ['i_picture', '*i_table:tableGrid', 'i_listing'], ['i_cite', 'i_ref', 'i_label', 'i_footnote', 'i_link', 'i_comment']])}</div></div>`;
   }
   requestAnimationFrame(minimum);
 }
@@ -1110,6 +1172,7 @@ async function main() {
   app.account = makeAccount(app);
   app.start = makeStart(app);
   if (app.settings.previewPlace === 'window') app.settings.previewPlace = 'beside';
+  native.onWriting((path, fn) => during(T('저장하는 중', 'Saving'), native.baseName(path), fn));
   onFault(() => app.notice(T('문서 엔진이 멈췄습니다. 저장한 뒤 다시 시작해 주세요', 'The engine stopped. Save and start again'), 'error'));
   try { await start(); } catch (error) { root.textContent = `${T('문서 엔진을 시작할 수 없습니다', 'The engine cannot start')}: ${error.message}`; native.showWindow(); return; }
   try { app.samples = await (await fetch(new URL('samples/index.json', document.baseURI))).json(); } catch { app.samples = { groups: [], samples: [] }; }

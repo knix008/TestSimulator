@@ -2749,7 +2749,6 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "flate2",
- "fontdb",
  "getrandom 0.3.4",
  "keyring",
  "png 0.17.16",
@@ -2760,7 +2759,6 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "texbuild",
- "ttf-parser",
  "ureq",
  "windows",
 ]
@@ -4946,6 +4944,8 @@ dependencies = [
 name = "texbuild"
 version = "1.0.0"
 dependencies = [
+ "flate2",
+ "fontdb",
  "landlock",
  "latexcore",
  "lzma-rust2",
@@ -4955,6 +4955,7 @@ dependencies = [
  "stet",
  "tar",
  "tempfile",
+ "ttf-parser",
  "ureq",
  "zip",
 ]

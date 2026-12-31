@@ -2,7 +2,7 @@
 //! Chrome; for each language (ko, en) test/guide-shots.js sets up one scene after another and each is
 //! photographed into doc/images/<language>/<name>.png (the guide links them as images/<language>/…).
 use crate::cdp::{self, Browser};
-use crate::serve::{self, Site};
+use crate::serve::Local;
 use crate::util::root;
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -25,8 +25,10 @@ fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
     if std::env::var_os("KEEP_WASM").is_none() {
         crate::web::wasm(false, true)?;
     }
-    let server = serve::start(Site::Sources { tests: true }, 0)?;
+    let source = std::fs::read_to_string(root().join(scenes)).with_context(|| scenes.to_string())?;
+    let server = Local::start()?;
     let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
+    page.send("Page.setBypassCSP", json!({ "enabled": true }))?;
     // SHOTS_LANGUAGE: one language only, so that both can be photographed side by side.
     let only = std::env::var("SHOTS_LANGUAGE").unwrap_or_default();
     for language in ["ko", "en"].into_iter().filter(|l| only.is_empty() || only == *l) {
@@ -35,8 +37,8 @@ fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
         page.goto_app(&format!("{}?quiet", server.url))?;
         // The same look every time: the light theme, no transition, the chosen language.
         page.eval(&format!(
-            "globalThis.__app.set({{ language: {}, theme: 'light' }}); globalThis.__shots = await import(new URL('/{scenes}', location.origin).href); return true;",
-            cdp::lit(language)
+            "globalThis.__app.set({{ language: {}, theme: 'light' }}); globalThis.__shots = await import(URL.createObjectURL(new Blob([{}], {{ type: 'text/javascript' }}))); return true;",
+            cdp::lit(language), cdp::lit(&source)
         ))?;
         cdp::sleep(600);
         let names = page.eval("return __shots.names();")?;
