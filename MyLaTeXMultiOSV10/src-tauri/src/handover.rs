@@ -151,7 +151,7 @@ mod tests {
     fn files_go_to_the_window_that_runs_and_only_with_its_word() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join(FILE_NAME);
-        let plan = dir.path().join("plan.docx");
+        let plan = dir.path().join("plan.tex");
         std::fs::write(&plan, "x").unwrap();
         assert!(!give(&file, std::slice::from_ref(&plan)), "nobody is named");
 
@@ -165,7 +165,7 @@ mod tests {
             out
         });
         write(&file, &address);
-        assert!(give(&file, &[plan.clone(), dir.path().join("gone.docx")]));
+        assert!(give(&file, &[plan.clone(), dir.path().join("gone.tex")]));
         address.word = "wrong".into();
         write(&file, &address);
         assert!(!give(&file, std::slice::from_ref(&plan)));
