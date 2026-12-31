@@ -50,8 +50,8 @@ pub fn sheets(pdf: &Pdf, v: &Value) -> Result<Vec<Sheet>, String> {
             // The sheet turns so that the pages come out as large as possible.
             let size = |w: f64, h: f64, c: f64, r: f64| (w / c / own.0).min(h / r / own.1);
             let all = [(w, h, c, r), (h, w, c, r), (w, h, r, c), (h, w, r, c)];
-            (w, h, c, r) = *all.iter().take(if booklet { 2 } else { 4 }).max_by(|a, b| size(a.0, a.1, a.2, a.3).total_cmp(&size(b.0, b.1, b.2, b.3))).unwrap();
-        } else if paper.is_some() && (w > h) != (own.0 > own.1) { (w, h) = (h, w) }
+            (w, h, c, r) = *all.iter().take(if booklet { 2 } else { 4 }).enumerate().filter(|x| !v.b("turned") || x.0 % 2 == 0).map(|x| x.1).max_by(|a, b| size(a.0, a.1, a.2, a.3).total_cmp(&size(b.0, b.1, b.2, b.3))).unwrap();
+        } else if paper.is_some() && !v.b("turned") && (w > h) != (own.0 > own.1) { (w, h) = (h, w) }
         let g = |k: &str| v["margins"].n(k).unwrap_or(0.0) * MM;
         let (iw, ih) = ((w - g("left") - g("right")).max(100.0), (h - g("top") - g("bottom")).max(100.0));
         let gap = if n > 1 { 3.0 * MM } else { 0.0 };

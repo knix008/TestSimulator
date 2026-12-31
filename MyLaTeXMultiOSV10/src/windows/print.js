@@ -17,7 +17,8 @@ const USUAL = {
 /** The choices as the engine takes them. */
 export function jobOf(o, { engine, page }) {
   const v = { pdf: engine, pages: o.range === 'all' ? '' : o.range === 'now' ? String(page + 1) : o.pages, odd_even: o.odd_even, reverse: o.reverse, per_sheet: Number(o.per_sheet), booklet: o.booklet, down_first: o.down_first, border: o.border, watermark: o.watermark, center: o.center, margins: { left: o.margins[0], right: o.margins[1], top: o.margins[2], bottom: o.margins[3] }, dpi: Math.min(300, o.quality) };
-  const p = o.paper === 'own' ? [o.w, o.h] : PAPERS[o.paper];
+  const p = o.paper === 'own' ? [o.w, o.h] : o.paper === 'doc' && o.landscape !== 'auto' ? o.sheet : PAPERS[o.paper];
+  if (p && o.landscape !== 'auto') v.turned = true; // chosen by hand: the sheet does not follow the page
   if (p) v.paper = o.landscape === 'wide' ? { w: Math.max(...p), h: Math.min(...p) } : o.landscape === 'tall' ? { w: Math.min(...p), h: Math.max(...p) } : { w: p[0], h: p[1] };
   if (o.fit === 'fit') v.scale = 'fit'; else if (o.fit === 'own') v.scale = Number(o.scale);
   return v;
@@ -28,13 +29,17 @@ export async function print({ engine, name, pages, page }, host, { width, height
   const kept = recall('print', {});
   const o = { ...USUAL, ...Object.fromEntries(Object.entries(kept).filter(([k]) => ['printer', 'color', 'duplex', 'quality', 'collate'].includes(k))) };
   let printers = []; let list = []; let at = 0; let zoom = 0; let round = 0; let busy = false; let stop = false;
-  if (native.desktop) { const r = await native.invokeCommand('printers').catch(() => ({ printers: [], usual: '' })); printers = r.printers; if (!printers.includes(o.printer)) o.printer = r.usual || printers[0] || ''; }
+  // Asking for the printers can take seconds: the window opens first and is filled in.
+  const learnPrinters = async () => {
+    const r = await native.invokeCommand('printers').catch(() => ({ printers: [], usual: '' })); printers = r.printers; if (!printers.includes(o.printer)) o.printer = r.usual || printers[0] || '';
+    const el = q('[data-o="printer"]'); if (!el) return; el.innerHTML = printers.length ? options(o.printer, printers.map((p) => [p, p])) : `<option value="">${T('프린터가 없습니다', 'There is no printer')}</option>`; el.value = o.printer; el.dispatchEvent(new Event('mylatex-filled', { bubbles: true })); await refresh();
+  };
   const sel = (k, opts) => `<select data-o="${k}">${options(o[k], opts)}</select>`;
   const num = (k, min, max, step = 1, unit = '') => `<input type="number" data-o="${k}" min="${min}" max="${max}" step="${step}" value="${o[k]}" ${unit ? `data-unit="${unit}"` : ''}/>`;
   const on = (k) => `<label class="switch-wrap"><input type="checkbox" data-o="${k}" ${o[k] ? 'checked' : ''}/><span class="switch"></span></label>`;
   const line = (glyph, label, control, more = '', attr = '') => `<div class="print-row ${more}" ${attr}><span class="print-label">${icon(glyph)}<span>${label}</span></span><span class="print-control">${control}</span></div>`;
   const setup = `<section class="print-section"><h3>${icon('print')}<span>${T('프린터', 'Printer')}</span></h3>
-      ${native.desktop ? line('print', T('프린터', 'Printer'), `<select data-o="printer">${options(o.printer, printers.map((p) => [p, p]))}</select>`) : `<p class="print-note muted">${icon('info')}<span>${T('브라우저에서는 PDF로 만들어 브라우저의 인쇄 기능으로 보냅니다.', 'In a browser the sheets become a PDF file for the browser to print.')}</span></p>`}
+      ${native.desktop ? line('print', T('프린터', 'Printer'), `<select data-o="printer">${options('', [['', T('프린터를 찾는 중…', 'Looking for printers…')]])}</select>`) : `<p class="print-note muted">${icon('info')}<span>${T('브라우저에서는 PDF로 만들어 브라우저의 인쇄 기능으로 보냅니다.', 'In a browser the sheets become a PDF file for the browser to print.')}</span></p>`}
       ${line('copy', T('부수', 'Copies'), num('copies', 1, 999))}${line('layers', T('한 부씩', 'Collated'), on('collate'), '', 'data-if="copies"')}
       ${line('palette', T('색', 'Colour'), sel('color', [['color', T('컬러', 'Colour')], ['gray', T('흑백', 'Greys')]]))}
       ${native.desktop ? line('pageFlip', T('양면', 'Both sides'), sel('duplex', [['one', T('단면', 'One side')], ['long', T('긴 쪽으로 넘기기', 'Turn on the long edge')], ['short', T('짧은 쪽으로 넘기기', 'Turn on the short edge')]])) + line('quality', T('품질', 'Quality'), sel('quality', [[150, T('빠르게 (150 dpi)', 'Draft (150 dpi)')], [300, T('보통 (300 dpi)', 'Normal (300 dpi)')], [600, T('곱게 (600 dpi)', 'Fine (600 dpi)')]])) : ''}</section>
@@ -46,7 +51,7 @@ export async function print({ engine, name, pages, page }, host, { width, height
     <section class="print-section"><h3>${icon('paperSize')}<span>${T('용지', 'Paper')}</span></h3>
       ${line('paperSize', T('크기', 'Size'), sel('paper', [['doc', T('문서대로', 'As the document')], ...Object.entries(PAPERS).map(([id, p]) => [id, `${id} (${p[0]} × ${p[1]} mm)`]), ['own', T('직접 입력', 'Own size')]]))}
       ${line('resizeWidth', T('폭 × 높이', 'Width × height'), `${num('w', 30, 2000, 1, 'mm')}<span class="print-x">×</span>${num('h', 30, 2000, 1, 'mm')}`, 'two', 'data-if="own"')}
-      ${line('orientation', T('방향', 'Orientation'), sel('landscape', [['auto', T('쪽에 맞게', 'As the page')], ['tall', T('세로', 'Portrait')], ['wide', T('가로', 'Landscape')]]), '', 'data-if="paper"')}
+      ${line('orientation', T('방향', 'Orientation'), sel('landscape', [['auto', T('쪽에 맞게', 'As the page')], ['tall', T('세로', 'Portrait')], ['wide', T('가로', 'Landscape')]]))}
       ${line('fitPage', T('크기 맞춤', 'Scaling'), sel('fit', [['auto', T('넘칠 때만 줄이기', 'Shrink if too large')], ['fit', T('용지에 맞추기', 'Fit the paper')], ['own', T('배율 지정', 'Own scale')]]), '', 'data-if="single"')}
       ${line('percent', T('배율', 'Scale'), num('scale', 10, 400, 5, '%'), '', 'data-if="scale"')}
       ${line('alignCenter', T('가운데에', 'Centred'), on('center'))}
@@ -83,9 +88,9 @@ export async function print({ engine, name, pages, page }, host, { width, height
     try { const r = await host.engine('print_page', { ...job(), sheet: at, dots: Math.min(4, k * 100 * devicePixelRatio) }); if (mine === round) show(sheet.querySelector('img'), r.data); } catch (error) { if (mine === round) say(String(error.message ?? error), 'error'); }
   }
   async function refresh() {
-    const when = { copies: o.copies > 1, range: o.range === 'some', own: o.paper === 'own', paper: o.paper !== 'doc', single: Number(o.per_sheet) === 1 && !o.booklet, scale: o.fit === 'own' && Number(o.per_sheet) === 1 && !o.booklet, flat: !o.booklet, many: Number(o.per_sheet) > 2 && !o.booklet };
+    const when = { copies: o.copies > 1, range: o.range === 'some', own: o.paper === 'own', single: Number(o.per_sheet) === 1 && !o.booklet, scale: o.fit === 'own' && Number(o.per_sheet) === 1 && !o.booklet, flat: !o.booklet, many: Number(o.per_sheet) > 2 && !o.booklet };
     for (const el of box.querySelectorAll('[data-if]')) el.hidden = !when[el.dataset.if];
-    try { list = (await host.engine('print_sheets', job())).value; say(''); } catch (error) { list = []; say(/no pages/.test(error.message) ? T('인쇄할 쪽이 없습니다', 'No pages are chosen') : String(error.message), 'error'); }
+    try { list = (await host.engine('print_sheets', job())).value; if (!o.sheet && list[0]) o.sheet = [list[0].w, list[0].h].map((x) => x / 7200 * 25.4); say(''); } catch (error) { list = []; say(/no pages/.test(error.message) ? T('인쇄할 쪽이 없습니다', 'No pages are chosen') : String(error.message), 'error'); }
     at = Math.min(at, Math.max(0, list.length - 1));
     q('.popup-foot [data-dialog-button="ok"]').disabled = busy || !list.length || native.desktop && !printers.length;
     await draw();
@@ -123,7 +128,7 @@ export async function print({ engine, name, pages, page }, host, { width, height
     buttons: [{ id: 'pdf', label: T('PDF로 저장', 'Save as PDF'), icon: 'pdfFile' }, { id: 'cancel', label: T('취소', 'Cancel'), icon: 'close' }, { id: 'ok', label: T('인쇄', 'Print'), icon: 'print', primary: true }],
     onMount: (el) => {
       box = el;
-      requestAnimationFrame(refresh);
+      requestAnimationFrame(refresh); if (native.desktop) learnPrinters();
       new ResizeObserver(() => draw()).observe(q('.pw-stage'));
       const take = (e) => {
         const k = e.target.dataset.o; const m = e.target.dataset.margin;

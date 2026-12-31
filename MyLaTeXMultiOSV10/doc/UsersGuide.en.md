@@ -244,7 +244,7 @@ Open a Markdown file and choose **Turn into LaTeX** to make a LaTeX document of 
 
 ![Printing](images/en/print.png)
 
-**Print** (Ctrl+P) has the printer, copies, colour, both sides, pages, paper, scaling, margins, several pages on a sheet, booklets, borders and a watermark. The right side shows the sheets as they will be printed. **Save as PDF** writes them into a file.
+**Print** (Ctrl+P) has the printer, copies, colour, both sides, pages, paper, orientation, scaling, margins, several pages on a sheet, booklets, borders and a watermark. The right side shows the sheets as they will be printed. **Save as PDF** writes them into a file.
 
 On the web, the finished PDF goes to the browser's print function.
 

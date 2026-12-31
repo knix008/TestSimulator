@@ -290,7 +290,7 @@ export const PATHS = {
   crossRef: '<path d="M7 3h7v12l-3.5-3L7 15z"/><path d="M17 9h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-1"/>',
   hrule: '<path d="M3 12h18"/><path d="M6 7h12M6 17h12" stroke-dasharray="1 3"/>',
   symbol: '<path d="M6 19h4v-2.5a6 6 0 1 1 4 0V19h4"/>',
-  equationEdit: '<path d="M3 5h6.5l-3.5 5 3.5 5H3"/><path d="M12 8h5M12 12h3"/><path d="M13.5 20.5l.6-2.6 6-6 2 2-6 6z"/>',
+  equationEdit: '<rect x="1" y="1" width="22" height="22" rx="4.5" fill="currentColor" stroke="none"/><g stroke="var(--bg, #fff)"><path d="M12 5c-2.3-.9-3.5.4-3.9 2.7L6.7 16.5c-.3 1.8-1.3 2.6-2.9 2.1" stroke-width="2.1"/><path d="M5.2 10.3h5.6" stroke-width="2"/><path d="M13 11.3l6 7M19 11.3l-6 7" stroke-width="2.1"/></g>',
   equation: '<path d="M3 13.5l2.6-1.2L9 19.5 12.5 4.5H21"/><path d="M14.2 9.5l5.6 8M19.8 9.5l-5.6 8"/>',
   shapes: '<rect x="3" y="11" width="9" height="9" rx="1"/><circle cx="16" cy="8" r="5"/>',
   textBoxIcon: '<rect x="3" y="4" width="18" height="16" rx="1.5" stroke-dasharray="3 2"/><path d="M8 9h8M12 9v7"/>',

@@ -78,6 +78,31 @@ check('start page › papers for journals at home and abroad', async () => {
   const of = app.samples.samples.filter((s) => s.group === 'journal').map((s) => s.id); is(of, ['koreng', 'korhum', 'korconf', 'ieee', 'acm', 'elsevier', 'lncs', 'aps'], 'the formats');
   for (const [id, sign] of [['ieee', '{IEEEtran}'], ['acm', '{acmart}'], ['elsevier', '{elsarticle}'], ['lncs', '{llncs}'], ['aps', '{revtex4-2}'], ['koreng', '\\figcaption'], ['korhum', '참고 문헌'], ['korconf', 'twocolumn']]) yes(String((await app.sampleFiles(id, 'ko', {}))[0][1]).includes(sign), id);
 });
+check('printing › the printer button is on every toolbar and in the File menu', async () => {
+  const there = (what) => { const b = $('#toolbar [data-command="print"]'); yes(b, `no button on the toolbar of ${what}`); yes(app.menus.bar.file[2]().some((x) => x.icon === 'print'), `not in the File menu of ${what}`); return b; };
+  await project('article'); is(there('a document').disabled, false, 'the button of a document'); app.home(); await sleep(60); is(there('the start page').disabled, false, 'the button of the start page'); await app.show(app.docs[0]); await sleep(40);
+});
+check('printing › the start page prints the last document', async () => {
+  await project('article'); app.home(); await sleep(60); act('print'); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100, 'the print window from the start page', 30000); await closeAll();
+}, { web: true });
+check('printing › the window has the printer, the page setup and a preview', async () => {
+  await project('article'); app.print(); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100, 'the sheet', 30000);
+  for (const k of ['copies', 'color', 'range', 'odd_even', 'reverse', 'paper', 'landscape', 'fit', 'center', 'per_sheet', 'booklet', 'border', 'watermark']) yes($(`.print-setup [data-o="${k}"]`)?.closest('.print-row').offsetHeight > 10, `${k} is not shown`); is(all('.print-setup [data-margin]').length, 4, 'the margins');
+  const now = () => $('.pw-paper').textContent; const tall = now(); const e = $('[data-o="landscape"]'); e.value = 'wide'; e.dispatchEvent(new Event('change', { bubbles: true })); await until(() => now() !== tall && /297 × 210/.test(now()), 'the sheet on its side'); const n = $('[data-o="per_sheet"]'); n.value = '2'; n.dispatchEvent(new Event('change', { bubbles: true })); e.value = 'tall'; e.dispatchEvent(new Event('change', { bubbles: true })); await until(() => /210 × 297/.test(now()) && / 1$/.test($('.pw-at').textContent), 'two pages on an upright sheet'); await closeAll();
+}, { web: true });
+check('printing › a picture alone', async () => {
+  const { picturePdf } = await at('/src/pictureview.js'); const c = document.createElement('canvas'); c.width = 300; c.height = 120; const i = new Image(); i.src = c.toDataURL(); const { call } = await at('/src/engine.js'); const p = call('open_pdf', {}, await picturePdf(i)); is(p.pages.length, 1, 'pages'); call('close_pdf', { pdf: p.pdf });
+});
+check('printing › the guide and the tutorial, as they come with the program and without their files', async () => {
+  const h = await at('/src/help.js'); const fetched = globalThis.fetch;
+  try {
+    for (const [kind, language, missing] of [['guide', 'ko'], ['guide', 'en'], ['tutorial', 'ko'], ['tutorial', 'en'], ['tutorial', 'ko', true]]) {
+      // The desktop answers with the start page when a file is missing.
+      globalThis.fetch = (u, o) => (/\.pdf$/.test(String(u)) ? (missing ? Promise.resolve(new Response('<!DOCTYPE html>')) : fetched(u, o).then(async (r) => { if (!r.ok) throw new Error(`${u} is missing: cargo xtask guides`); return r; })) : fetched(u, o));
+      await h.loadHelp(kind); h.printGuide(app, h.helpText(kind, language), 'x', language, kind); await until(() => $('.pw-paper-sheet img')?.naturalWidth > 100, `${kind} ${language}`, 40000); yes(/\/ ([4-9]|\d\d)$/.test($('.pw-at').textContent), `${kind} ${language}: ${$('.pw-at').textContent}`); await closeAll(); await sleep(50);
+    }
+  } finally { globalThis.fetch = fetched; }
+}, { web: true });
 check('start page › every subject fills its rows at every width', async () => {
   const wrong = []; const box = document.createElement('div'); box.className = 'start-card-samples'; box.innerHTML = '<div class="card-body"><div></div></div>'; document.body.append(box);
   try {

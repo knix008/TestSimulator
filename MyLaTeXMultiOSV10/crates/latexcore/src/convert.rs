@@ -61,8 +61,11 @@ pub fn document(body: &str, title: &str, korean: bool) -> String {
     p += "\\usepackage{amsmath,amssymb}\n\\usepackage{graphicx}\n";
     if body.contains("lstlisting") { p += "\\usepackage{listings}\n\\lstset{basicstyle=\\ttfamily\\small,breaklines=true,columns=fullflexible}\n" }
     if body.contains("\\sout{") { p += "\\usepackage[normalem]{ulem}\n" }
+    // The usual text fonts lack Greek and the signs of mathematics.
+    let signs: Vec<(char, &str)> = [('α', "\\alpha"), ('β', "\\beta"), ('γ', "\\gamma"), ('δ', "\\delta"), ('θ', "\\theta"), ('λ', "\\lambda"), ('μ', "\\mu"), ('π', "\\pi"), ('σ', "\\sigma"), ('φ', "\\varphi"), ('ω', "\\omega"), ('Δ', "\\Delta"), ('Σ', "\\Sigma"), ('Ω', "\\Omega"), ('≤', "\\le"), ('≥', "\\ge"), ('≠', "\\ne"), ('≈', "\\approx"), ('≡', "\\equiv"), ('∞', "\\infty"), ('∑', "\\sum"), ('∏', "\\prod"), ('∫', "\\int"), ('√', "\\surd"), ('∂', "\\partial"), ('∈', "\\in"), ('→', "\\to"), ('←', "\\leftarrow"), ('↑', "\\uparrow"), ('↓', "\\downarrow"), ('↔', "\\leftrightarrow"), ('⇒', "\\Rightarrow"), ('−', "-")].into_iter().filter(|s| body.contains(s.0)).collect();
+    if !signs.is_empty() { p += "\\usepackage{newunicodechar}\n"; for (c, tex) in signs { p += &format!("\\newunicodechar{{{c}}}{{\\ensuremath{{{tex}}}}}\n") } }
     p += "\\usepackage{hyperref}\n";
-    if !title.is_empty() { p += &format!("\n\\title{{{}}}\n\\date{{\\today}}\n", safe(title)) }
+    if !title.is_empty() { p += &format!("\n\\title{{{}}}\n\\author{{}}\n\\date{{\\today}}\n", safe(title)) }
     format!("{p}\n\\begin{{document}}\n{}{body}\\end{{document}}\n", if title.is_empty() { "" } else { "\\maketitle\n\n" })
 }
 

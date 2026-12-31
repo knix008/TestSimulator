@@ -97,6 +97,13 @@ pub fn check(names: &[String], thumbs: bool) -> Result<()> {
     let args = ["--home", &home, "--thumbs", &out];
     samples(&args[..if thumbs { 4 } else { 2 }], names)
 }
+/// `cargo xtask guides`: the guide and the tutorial with their pictures → doc/*.pdf (crates/texbuild/examples/guides.rs).
+pub fn guides() -> Result<()> {
+    unpacked()?;
+    let status = util::command("cargo").args(["run", "--quiet", "-p", "texbuild", "--example", "guides", "--", "--home"]).arg(home()).env("MYLATEX_TECTONIC", tectonic()?).current_dir(root()).status()?;
+    if !status.success() { bail!("something is wrong with a guide") }
+    Ok(())
+}
 /// The engine and its files beside a program, under the names it looks for.
 pub fn beside(dir: &Path) -> Result<()> {
     ready(false)?;

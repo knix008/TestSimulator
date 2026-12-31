@@ -783,7 +783,9 @@ const app = {
 
   // ───────────────────────── windows
   async print(from = null) {
-    const d = this.doc; if (d.kind === 'image') { this.notice(T('그림은 문서에 넣어 인쇄하세요', 'Put the picture into a document to print it'), 'warning'); return; }
+    if (this.onStart) { if (!this.docs.length) return; this.home(); }
+    const d = this.doc;
+    if (d.kind === 'image') { const { picturePdf } = await import('./pictureview.js'); const made = call('open_pdf', {}, await picturePdf(d.view.img)); try { await openWindow('print', { engine: made.pdf, name: d.name, pages: 1, page: 0 }); } finally { call('close_pdf', { pdf: made.pdf }); } return; }
     if (from === null && d.kind === 'tex' && this.mode !== 'tex' && this.mode !== 'bib') { const { pdf, name } = await this.plainPdf(d); try { await openWindow('print', { engine: pdf.pdf, name, pages: pdf.pages.length, page: 0 }); } finally { call('close_pdf', { pdf: pdf.pdf }); } return; }
     const now = await this.readyPdf(); await openWindow('print', { engine: now.id, name: now.name, pages: now.pages, page: Math.min(from ?? now.page, now.pages - 1) });
   },
@@ -886,9 +888,9 @@ function renderBars() {
   barKind = kind;
   const files = ['new', 'open', 'save', 'print']; const edit = [['undo', 'redo'], ['cut', 'copy', 'paste'], ['find']]; const typeset = ['build', 'buildStop', 'syncForward', 'preview', 'previewWindow'];
   const left = {
-    start: [['new', 'open']],
+    start: [['new', 'open', 'print']],
     tex: [files, ...edit, typeset, ['editFormula', 'tidy']], bib: [files, ...edit, ['addSource', 'tidy'], typeset], md: [files, ...edit, ['toLatex'], typeset], text: [files, ...edit, typeset],
-    pdf: [['new', 'open', 'saveAs', 'print'], ['areaSelect', 'copy', 'areaSave', 'find'], ['exportPs', 'exportEps', 'exportPng'], ['zoomWidth', 'zoomPage', 'onePage', 'twoPages'], zoomBox()], image: [['new', 'open', 'saveAs'], ['copy'], ['zoomPage'], zoomBox()],
+    pdf: [['new', 'open', 'saveAs', 'print'], ['areaSelect', 'copy', 'areaSave', 'find'], ['exportPs', 'exportEps', 'exportPng'], ['zoomWidth', 'zoomPage', 'onePage', 'twoPages'], zoomBox()], image: [['new', 'open', 'saveAs', 'print'], ['copy'], ['zoomPage'], zoomBox()],
   }[kind];
   root.querySelector('#toolbar').innerHTML = `<div class="toolbar-inner"><div class="toolbar-left">${groups(left)}</div><span class="grow"></span><div class="toolbar-right tool-group">${app.server && !app.server.local ? toolButton('share') + toolButton('account') : ''}${toolButton('aiPanel')}<span class="split-button">${toolButton('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${esc(app.commands.themeMenu.label)}" aria-label="${esc(app.commands.themeMenu.label)}" aria-haspopup="true">${icon('chevronDown')}</button></span>${['language', 'settings', 'about'].map((id) => toolButton(id)).join('')}</div></div>`;
   const bar = root.querySelector('#formatbar');
@@ -1201,7 +1203,7 @@ async function main() {
   native.setBackendLanguage(app.settings.language);
   import('./outside.js').then(({ makeOutside }) => { app.outside = makeOutside(app); app.outside.apply(); }).catch(() => {});
   // The guide's window asks for its text to be printed: the print window is the documents' own.
-  new BroadcastChannel('mylatex-print').onmessage = async ({ data }) => { native.focusWindow('main'); const { printGuide } = await import('./help.js'); printGuide(app, data.markdown, data.title, data.language).catch((error) => app.failed(error)); };
+  new BroadcastChannel('mylatex-print').onmessage = async ({ data }) => { native.focusWindow('main'); const { printGuide } = await import('./help.js'); printGuide(app, data.markdown, data.title, data.language, data.kind).catch((error) => app.failed(error)); };
   keepDrafts();
   const join = new URLSearchParams(location.search).get('join'); if (join && app.server?.user) await app.account.join(join);
   const files = await native.startupFiles().catch(() => []);

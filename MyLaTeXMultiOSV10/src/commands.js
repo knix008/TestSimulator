@@ -40,7 +40,7 @@ export function makeCommands(app) {
   add('exportTxt', '텍스트로 저장…', 'Save as plain text…', 'textFile', '', () => app.exportTo('txt'), tex);
   add('exportZip', '프로젝트를 ZIP으로 저장…', 'Save the project as a ZIP…', 'exportFile', '', () => app.exportTo('zip'), typeset);
   add('toLatex', 'LaTeX 문서로 바꾸기', 'Turn into LaTeX', 'convertKind', '', () => app.toLatex(), { when: () => app.mode === 'md' });
-  add('print', '인쇄…', 'Print…', 'print', 'Ctrl+P', () => app.print(), any);
+  add('print', '인쇄…', 'Print…', 'print', 'Ctrl+P', () => app.print(), { for: '', when: () => app.docs.length > 0 });
   add('share', '공유…', 'Share…', 'sharePeople', '', () => app.share(), { for: 'doc', when: () => Boolean(app.server && !app.server.local && app.project?.role === 'owner') });
   add('close', '닫기', 'Close', 'closeTab', 'Ctrl+F4 | Ctrl+W', () => app.close(), any);
   add('closeOthers', '다른 탭 닫기', 'Close the others', 'tabsCloseOthers', '', () => app.closeOthers(), { for: 'doc', when: () => app.docs.length > 1 });

@@ -26,3 +26,21 @@ export class PictureView {
   async copy() { const c = Object.assign(document.createElement('canvas'), { width: this.img.naturalWidth, height: this.img.naturalHeight }); c.getContext('2d').drawImage(this.img, 0, 0); const native = await import('./platform/native.js'); if (native.desktop) await native.clipboardWriteImage(c.width, c.height, native.toBase64(new Uint8Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer))); else await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((done) => { c.toBlob(done, 'image/png'); }) })]); }
   clipboard(kind) { return kind === 'copy' ? this.copy() : undefined; }
 }
+
+/** A picture alone on an A4 page, on its side when the picture is wide → the bytes of a PDF, for printing. */
+export async function picturePdf(img) {
+  await img.decode(); const [iw, ih] = [img.naturalWidth || 800, img.naturalHeight || 600]; const small = Math.min(1, 4000 / Math.max(iw, ih));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(iw * small)); c.height = Math.max(1, Math.round(ih * small));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  const jpeg = new Uint8Array(await (await new Promise((done) => { c.toBlob(done, 'image/jpeg', 0.95); })).arrayBuffer());
+  const [pw, ph] = iw > ih ? [842, 595] : [595, 842]; const k = Math.min(0.75, (pw - 56) / iw, (ph - 56) / ih); const [w, h] = [iw * k, ih * k];
+  const draw = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${((pw - w) / 2).toFixed(2)} ${((ph - h) / 2).toFixed(2)} cm /I Do Q`;
+  const text = new TextEncoder(); const parts = []; const at = []; let size = 0; const put = (x) => { const b = typeof x === 'string' ? text.encode(x) : x; parts.push(b); size += b.length; };
+  const object = (n, x, data = null) => { at[n] = size; put(`${n} 0 obj\n${x}\n`); if (data) { put('stream\n'); put(data); put('\nendstream\n'); } put('endobj\n'); };
+  put('%PDF-1.4\n'); object(1, '<< /Type /Catalog /Pages 2 0 R >>'); object(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`);
+  object(4, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
+  object(5, `<< /Length ${draw.length} >>`, text.encode(draw));
+  const xref = size; put(`xref\n0 6\n0000000000 65535 f \n${at.slice(1).map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}

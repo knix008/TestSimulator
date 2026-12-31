@@ -222,6 +222,13 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             main.eval(&format!("{quiet} a.act('{}'); return true;", if doc == "guide" { "guide" } else { "tutorialDoc" }))?;
             let mut w = window(port, "guide", 15_000).or_else(|_| window(port, doc, 2_000))?;
             w.wait_for("document.querySelector('.guide-titlebar') && document.querySelector('.guide-statusbar [data-resize-grip]')?.getBoundingClientRect().width > 10 && document.querySelector('#guide-host').textContent.length > 200", 15_000)?;
+            // Its button opens the print window with all pages, pictures included.
+            w.eval("document.querySelector('[data-guide=\"print\"]').click(); return true;")?;
+            let mut p = window(port, "dlg-print", 40_000).map_err(|e| anyhow::anyhow!("{e}; the program says {}", main.eval("return JSON.stringify([globalThis.__app.message, globalThis.__app.log.slice(-3)]);").unwrap_or_default()))?;
+            p.wait_for("document.querySelector('.pw-paper-sheet img')?.naturalWidth > 100", 20_000)?;
+            p.wait_for("(() => { const e = document.querySelector('[data-o=\"printer\"]'); return e && e.options.length > 0 && !/찾는 중|Looking/.test(e.textContent) && document.querySelectorAll('.print-setup .print-row').length > 15; })()", 20_000)?;
+            let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 0); return true;");
+            gone(port, "dlg-print")?;
             let _ = w.eval("setTimeout(() => document.querySelector('[data-window=\"close\"]').click(), 0); return true;");
             cdp::sleep(600);
             Ok(())
@@ -274,6 +281,13 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         w.eval("document.querySelector('.popup-close, [data-dialog-button=\"cancel\"], .popup-foot button')?.click(); return true;").map(|_| ())
     });
     cdp::sleep(500);
+    step("printing", "the printer button of the start page opens the print window", &mut || {
+        main.eval(&format!("{quiet} a.home(); await wait(() => a.onStart && document.querySelector('#toolbar [data-command=\"print\"]')); document.querySelector('#toolbar [data-command=\"print\"]').click(); return true;"))?;
+        let mut p = window(port, "dlg-print", 15_000)?;
+        p.wait_for("document.querySelector('.pw-paper-sheet img')?.naturalWidth > 100", 20_000)?;
+        let _ = p.eval("setTimeout(() => document.querySelector('[data-dialog-button=\"cancel\"]').click(), 0); return true;");
+        gone(port, "dlg-print")
+    });
     step("printing", "the print window sends every sheet to the printer at once", &mut || {
         main.eval(&format!("{quiet} a.print(); return true;"))?;
         let mut w = window(port, "dlg-print", 15_000)?;

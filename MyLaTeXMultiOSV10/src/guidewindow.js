@@ -61,7 +61,7 @@ function render() {
       if (patch.guideLanguage) { setLanguage(patch.guideLanguage); setTimeout(render, 0); }
     },
     dark: () => isDark(),
-    print: (markdown, title) => { const line = new BroadcastChannel('mylatex-print'); line.postMessage({ markdown, title, language: windowLanguage() }); line.close(); },
+    print: (markdown, title) => { const line = new BroadcastChannel('mylatex-print'); line.postMessage({ markdown, title, kind: docKind, language: (settings.guideLanguage || getLanguage()) === 'en' ? 'en' : 'ko' }); line.close(); },
     openLink: (href) => (/^(https?:|mailto:)/i.test(href) ? native.openExternal(href).catch(() => {}) : undefined),
   });
   document.title = `MyLaTeX — ${docTitle()}`;

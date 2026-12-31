@@ -30,6 +30,7 @@ fn build_engine(force: bool, quick: bool, verbose: bool) -> Result<()> {
         }
         return Ok(());
     }
+    let begun = std::time::SystemTime::now();
     let args = ["build", "-p", "latexcore-wasm", "--profile", profile, "--target", "wasm32-unknown-unknown"];
     if verbose {
         println!("[wasm] cargo {}", args.join(" "));
@@ -44,6 +45,8 @@ fn build_engine(force: bool, quick: bool, verbose: bool) -> Result<()> {
     }
     std::fs::create_dir_all(out.parent().unwrap())?;
     std::fs::copy(util::target_dir().join("wasm32-unknown-unknown").join(profile).join("latexcore_wasm.wasm"), &out)?;
+    // As old as the sources it was made of: what is changed while it is built counts as newer.
+    std::fs::File::options().write(true).open(&out)?.set_modified(begun)?;
     std::fs::write(&mark, profile)?;
     if verbose {
         println!("[wasm] public/latexcore.wasm {} KB", out.metadata()?.len() / 1024);

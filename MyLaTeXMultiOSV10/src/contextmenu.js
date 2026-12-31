@@ -13,7 +13,7 @@ export function contextMenu(app, event, preview = null) {
   /** Only what can be done, each once, no line twice. */
   const items = (...parts) => { const seen = new Set(); const out = []; for (const p of parts) { const l = app.menus.list(...p.filter((id) => app.commands[id] && usable(app, app.commands[id]) && !seen.has(id) && seen.add(id))); if (l.length) out.push(...(out.length ? ['sep'] : []), ...l); } return out; };
   if (preview || app.doc.kind === 'pdf') { showMenu(strips(items(['copy', 'areaSelect', 'areaSave', 'find'], ['zoomIn', 'zoomOut', 'zoomWidth', 'zoomPage', 'onePage', 'twoPages'], ['print', 'exportPdf', 'exportPs', 'exportEps', 'exportPng'], preview ? ['previewWindow', 'preview'] : [])), at); return; }
-  if (app.doc.kind === 'image') { showMenu(strips(items(['copy', 'saveAs'], ['zoomIn', 'zoomOut', 'zoomPage'])), at); return; }
+  if (app.doc.kind === 'image') { showMenu(strips(items(['copy', 'saveAs', 'print'], ['zoomIn', 'zoomOut', 'zoomPage'])), at); return; }
   const v = app.view; const list = app.items(); const special = [...new Set(list.slice(0, 2).flatMap((x) => x.tools))].filter((id) => app.commands[id]);
   if (app.mode !== 'tex') { showMenu(strips(items(EDIT, app.mode === 'bib' ? ['addSource', 'tidy'] : [], app.mode === 'md' ? ['toLatex'] : [], ['find', 'goTo'])), at); return; }
   const inMath = Boolean(mathAt(v.cm.state.doc, v.caret().pos));
