@@ -29,6 +29,8 @@ pub struct Popup {
 
 pub enum Anchor {
   Point(f64, f64),
+  /// Beside the tray icon. Linux shows a menu of its own there.
+  #[cfg_attr(target_os = "linux", allow(dead_code))]
   Tray(Rect),
 }
 

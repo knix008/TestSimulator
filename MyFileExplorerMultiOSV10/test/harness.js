@@ -63,6 +63,11 @@ class Page {
   }
 
   send(method, params = {}) {
+    if (this.socket.readyState !== WebSocket.OPEN) {
+      const closed = Promise.reject(new Error("the window has closed"));
+      closed.catch(() => {});
+      return closed;
+    }
     this.serial += 1;
     const id = this.serial;
     const answer = new Promise((resolve, reject) => {

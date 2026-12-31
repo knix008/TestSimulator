@@ -26,7 +26,7 @@ public static class Look {
   public static int Count(uint pid) {
     int n = 0;
     EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p); var s = new StringBuilder(99); GetWindowText(w, s, 99);
-      if (p == pid && IsWindowVisible(w) && s.ToString() == "MyFileExplorer") n++; return true; }, IntPtr.Zero);
+      if (p == pid && IsWindowVisible(w) && s.ToString().StartsWith("MyFileExplorer")) n++; return true; }, IntPtr.Zero);
     return n;
   }
 }

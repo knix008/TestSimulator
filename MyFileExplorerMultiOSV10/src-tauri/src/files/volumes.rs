@@ -55,6 +55,8 @@ enum Event {
   Dirty(PathBuf),
   /// Changes were lost, or cannot be reported here: check everything.
   Sweep,
+  /// The disk was taken away.
+  #[cfg(windows)]
   Lost,
 }
 
@@ -407,6 +409,7 @@ impl Volume {
         match event {
           Event::Dirty(folder) => drop(folders.insert(folder)),
           Event::Sweep => sweep = true,
+          #[cfg(windows)]
           Event::Lost => {
             sweep = true;
             self.set(AWAY);

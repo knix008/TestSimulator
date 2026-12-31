@@ -2,7 +2,7 @@
 //! program's own menu. Linux trays report no clicks and show only a menu of their own kind,
 //! so there the same commands are in a system menu.
 
-use crate::app::{st, tell, TITLE};
+use crate::app::{tell, TITLE};
 use crate::windows;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
@@ -48,7 +48,7 @@ fn build(app: &AppHandle, builder: TrayIconBuilder<tauri::Wry>) -> tauri::Result
 #[cfg(target_os = "linux")]
 fn build(app: &AppHandle, builder: TrayIconBuilder<tauri::Wry>) -> tauri::Result<()> {
   use tauri::menu::{MenuBuilder, MenuItemBuilder};
-  let korean = st(app).settings.language == "ko";
+  let korean = crate::app::st(app).settings.language == "ko";
   let item = |id: &str, ko: &str, en: &str| MenuItemBuilder::with_id(id, if korean { ko } else { en }).build(app);
   let menu = MenuBuilder::new(app)
     .item(&item("show", "창 보이기", "Show windows")?)
@@ -92,7 +92,7 @@ pub fn run(app: &AppHandle, command: &str) {
 pub fn promote(app: &AppHandle) {
   use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
   let (marker, isolated) = {
-    let s = st(app);
+    let s = crate::app::st(app);
     (s.dir.join("tray-shown"), s.isolated)
   };
   if isolated || cfg!(debug_assertions) || marker.exists() {

@@ -3,7 +3,7 @@
 
 use super::names::taken;
 use super::ops::{self, Progress, Report};
-use super::{fail, FileError};
+use super::fail;
 use std::path::{Path, PathBuf};
 
 const DEPTH: usize = 50;
@@ -91,7 +91,7 @@ fn restore(paths: &[PathBuf], since: i64) -> Report {
   let listed = match trash::os_limited::list() {
     Ok(listed) => listed,
     Err(e) => {
-      report.errors = paths.iter().map(|path| FileError { detail: e.to_string(), ..fail("trash", path) }).collect();
+      report.errors = paths.iter().map(|path| super::FileError { detail: e.to_string(), ..fail("trash", path) }).collect();
       return report;
     }
   };
@@ -104,7 +104,7 @@ fn restore(paths: &[PathBuf], since: i64) -> Report {
     let item = listed.iter().filter(|item| item.time_deleted >= since - 2 && item.original_path() == *path).max_by_key(|item| item.time_deleted);
     match item.map(|item| trash::os_limited::restore_all([item.clone()])) {
       Some(Ok(())) => report.finished.push(path.clone()),
-      Some(Err(e)) => report.errors.push(FileError { detail: e.to_string(), ..fail("trash", path) }),
+      Some(Err(e)) => report.errors.push(super::FileError { detail: e.to_string(), ..fail("trash", path) }),
       None => report.errors.push(fail("notInTrash", path)),
     }
   }

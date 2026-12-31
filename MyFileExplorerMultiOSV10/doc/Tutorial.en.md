@@ -1,0 +1,58 @@
+# MyFileExplorer tutorial
+
+For first-time users. Following it from top to bottom takes about ten minutes.
+Every feature is described in the [user's guide](UsersGuide.en.md).
+
+## 1. The window
+
+![The explorer window](images/main.en.png)
+
+- **Top**: tabs, settings, menu and window buttons
+- **Below**: sidebar, back, forward, up, refresh, address, search, new folder, undo, view
+- **Left**: favorites, places and drives
+- **Bottom**: number of items, free space and the resize mark
+
+Rest the pointer on a button to see its name.
+
+## 2. Open a folder
+
+1. Double-click a folder.
+2. Press `Alt+←` to return.
+3. Click the empty part of the address box, type a path and press `Enter`.
+
+## 3. Use tabs
+
+1. Press `Ctrl+T` for a new tab.
+2. Select a folder and press `Ctrl+Enter` to open it in a new tab.
+3. Press `Ctrl+W` to close the tab.
+
+## 4. Find files
+
+1. Press `Ctrl+F` and type part of a name. Results appear while you type.
+2. The button at the left of the search box switches to all disks.
+3. Press `Esc` to return to the folder.
+
+![Search results](images/search.en.png)
+
+On its first run the program reads your disks to make a list of names. This can take several
+minutes, but you can search meanwhile. Progress is shown at the bottom of the window.
+
+## 5. Work with files
+
+1. Right-click a file. The icons at the top are cut, copy, rename and delete.
+2. Drag a file onto a folder to move it. Hold `Ctrl` to copy it instead.
+3. Press `Ctrl+Z` to undo a mistake.
+
+![The menu for a file](images/menu.en.png)
+
+## 6. Make it yours
+
+Press `Ctrl+,` for settings. Themes under **Look** are shown at once. Under **General** you can turn on
+**Start with the system**.
+
+![Look settings](images/settings-look.en.png)
+
+## 7. Close and exit
+
+The program stays in the tray when you close its last window. Click the tray icon to bring it back, or choose
+**Exit** in the tray menu to end it. Next time, it opens on the folder you used last.
