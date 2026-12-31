@@ -191,8 +191,9 @@ pub fn for_tab(many: bool) -> Menu {
   Menu { strip: Vec::new(), items: groups([vec![Some(item("newTab")), Some(item("openWindow")), Some(plain("copyPath"))], vec![when(many, item("closeTab"))]]) }
 }
 
+/// Settings and about have buttons of their own beside it.
 pub fn for_program() -> Menu {
-  Menu { strip: Vec::new(), items: groups([vec![Some(item("newTab")), Some(item("newWindow"))], vec![Some(item("settings")), Some(item("about"))], vec![Some(item("hideWindows")), Some(item("exit"))]]) }
+  Menu { strip: Vec::new(), items: groups([vec![Some(item("newTab")), Some(item("newWindow"))], vec![Some(item("hideWindows")), Some(item("exit"))]]) }
 }
 
 pub fn for_tray() -> Menu {
@@ -372,6 +373,7 @@ mod tests {
     assert_eq!(all["one file"].contains(&"openWith"), cfg!(windows));
     assert!(!all["several items"].contains(&"rename"));
     assert!(!all["a drive"].iter().any(|id| id.contains("Favorite")));
+    assert_eq!(all["the program"], ["newTab", "newWindow", "hideWindows", "exit"]);
     let bare = ids(&for_folder(Space { empty: true, ..Space::default() }));
     assert!(!["paste", "undo", "redo", "selectAll"].iter().any(|id| bare.contains(id)));
   }

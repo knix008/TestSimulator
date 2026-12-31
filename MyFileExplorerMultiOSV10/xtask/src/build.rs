@@ -22,7 +22,7 @@ pub fn run(args: &[&str]) -> Done {
     "macos" => "mac",
     _ => "linux",
   };
-  if args != [here] {
+  if !args.is_empty() && args != [here] {
     return Err(format!("On this system: cargo xtask build {here}"));
   }
   let exe = program(true)?;

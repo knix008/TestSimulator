@@ -10,6 +10,7 @@ mod icons;
 mod memory;
 mod project;
 mod report;
+mod run;
 mod test;
 
 use std::path::{Path, PathBuf};
@@ -18,7 +19,8 @@ use std::process::{Command, ExitCode};
 const HELP: &str = "cargo xtask <task>
 
   test [unit|project|desktop]...   every test, or only these groups
-  build <win|linux|mac>            the installer for this system, into the project folder
+  build [win|linux|mac]            the installer for this system, into the project folder
+  run [folder]                     builds the program and starts it in place of a running copy
   memory                           starts the program by itself and says what it takes
   docs                             retakes the pictures in doc/images
   icons [size file]                renders assets/icon.*, or one quick preview
@@ -64,6 +66,7 @@ fn main() -> ExitCode {
   let done = match args.first().map(String::as_str) {
     Some("test") => test::run(&rest),
     Some("build") => build::run(&rest),
+    Some("run") => run::run(&rest),
     Some("memory") => memory::run(),
     Some("docs") => docs::run(),
     Some("icons") => icons::run(&rest),

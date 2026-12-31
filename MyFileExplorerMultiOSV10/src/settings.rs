@@ -186,7 +186,7 @@ pub struct Slot {
 
 pub const DEFAULT_SIZE: (f64, f64) = (860.0, 620.0);
 /// Every button of both bars still fits; xtask/src/desktop.rs measures it.
-pub const MIN_SIZE: (f64, f64) = (460.0, 320.0);
+pub const MIN_SIZE: (f64, f64) = (512.0, 320.0);
 
 impl Slot {
   pub fn new(id: String) -> Self {

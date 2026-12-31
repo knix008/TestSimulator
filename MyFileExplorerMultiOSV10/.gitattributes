@@ -1,0 +1,3 @@
+# Each kind of script runs only with the line ends of its own system.
+*.sh text eol=lf
+*.cmd text eol=crlf

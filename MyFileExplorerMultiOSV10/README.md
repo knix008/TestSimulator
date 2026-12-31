@@ -21,13 +21,18 @@ Manuals: [Tutorial](doc/Tutorial.en.md) · [User's guide](doc/UsersGuide.en.md) 
 
 Needs [Rust](https://rustup.rs). The Windows installer also needs NSIS 3 (`makensis`).
 
+| Windows | Linux, macOS | What it does |
+| --- | --- | --- |
+| `run.cmd` | `./run.sh` | Builds the program from source and starts it. A copy that already runs ends first. |
+| `test.cmd` | `./test.sh` | All tests. Add `unit`, `project` or `desktop` for one group. |
+| `build.cmd` | `./build.sh` | The installer for this system, copied to the project folder. |
+| `clean.cmd` | `./clean.sh` | Removes what builds made: installers and programs. The compiler's cache stays, so the next build is quick. |
+| `clean.cmd --all` | `./clean.sh --all` | Also removes the compiler's cache (all of `target`). |
+
+Each of them only calls `cargo xtask` with the same name. That has a few more:
+
 | Command | What it does |
 | --- | --- |
-| `cargo run` | Runs the program from source. |
-| `cargo xtask test` | All tests. Add `unit`, `project` or `desktop` for one group. |
-| `cargo xtask build win` | Windows installer, copied to the project folder. Also `linux` and `mac`; each on its own system. |
-| `cargo xtask clean` | Removes what builds made: installers and programs. The compiler's cache stays, so the next build is quick. |
-| `cargo xtask clean --all` | Also removes the compiler's cache (all of `target`). |
 | `cargo xtask memory` | Says how much memory the finished program takes with every local disk indexed. Takes minutes. |
 | `cargo xtask icons` | Renders the icon again. |
 | `cargo xtask docs` | Takes the pictures in `doc/images` again. |

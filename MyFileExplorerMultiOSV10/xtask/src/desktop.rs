@@ -473,7 +473,7 @@ fn look(t: &mut Tests, exe: &Path) {
         }
       }
     }
-    assert_eq!(bars.iter().filter(|node| node.name.starts_with("cmd:")).count(), 18, "no command is left out");
+    assert_eq!(bars.iter().filter(|node| node.name.starts_with("cmd:")).count(), 20, "no command is left out");
     assert_eq!(bars.iter().filter(|node| node.name.starts_with("zoom:")).count(), 3);
     app.run(W, "viewDetails");
     app.ask(json!({ "do": "size", "window": W, "width": 900, "height": 560 }));
@@ -481,9 +481,19 @@ fn look(t: &mut Tests, exe: &Path) {
   });
   t.run("bar buttons stand in line: equal height, equal centre", || {
     let nodes = app.nodes(W);
-    for bar in [&["tool:newTab", "tool:settings", "tool:menu", "tool:minimize", "tool:maximize", "tool:close"][..], &["tool:sidebar", "tool:back", "tool:forward", "tool:up", "tool:refresh"], &["cmd:"]] {
+    for bar in [&["tool:newTab", "tool:menu", "tool:minimize", "tool:maximize", "tool:close"][..], &["tool:sidebar", "tool:back", "tool:forward", "tool:up", "tool:refresh"], &["cmd:"]] {
       let places: HashSet<String> = nodes.iter().filter(|node| bar.iter().any(|name| node.name.starts_with(name))).map(|node| format!("{}+{}", node.y, node.h)).collect();
       assert_eq!(places.len(), 1, "{bar:?}: {places:?}");
+    }
+  });
+  t.run("settings and about stand right of the view button, and open", || {
+    let [view, settings, about] = ["cmd:view", "cmd:settings", "cmd:about"].map(|name| app.node(W, name));
+    assert!(view.right() < settings.x && settings.right() < about.x, "{view:?} {settings:?} {about:?}");
+    for name in ["settings", "about"] {
+      app.click(W, &format!("cmd:{name}"));
+      dialog(app, name);
+      app.key(name, "Escape", &[]);
+      gone(app, name);
     }
   });
   t.run("the resize mark is whole: clear of the rounded corner and of the text", || {
@@ -571,8 +581,8 @@ fn look(t: &mut Tests, exe: &Path) {
     assert!(app.look(W, "tool:tabsLeft").is_none());
     (0..9).for_each(|_| app.key(W, "T", &["ctrl"]));
     assert_eq!(texts(&state_of(app, W)["tabs"]).len(), 10);
-    let (arrow, close, settings) = (app.node(W, "tool:tabsLeft"), app.node(W, "tool:close"), app.node(W, "tool:settings"));
-    assert!(arrow.right() < settings.x && close.right() < 900.0);
+    let (arrow, close, menu) = (app.node(W, "tool:tabsLeft"), app.node(W, "tool:close"), app.node(W, "tool:menu"));
+    assert!(arrow.right() < menu.x && close.right() < 900.0);
     app.click(W, "tab-close:3");
     assert_eq!(texts(&state_of(app, W)["tabs"]).len(), 9);
     (0..8).for_each(|_| app.key(W, "W", &["ctrl"]));
@@ -863,6 +873,13 @@ fn views(t: &mut Tests, exe: &Path) {
     let (x, y) = files.center();
     app.input(W, json!([{ "type": "move", "x": x, "y": y }, { "type": "wheel", "y": -900 }]));
     holds("the list to have moved on", || app.look(W, "row:n000.txt").is_none());
+    // The wheel glides to its end; what is left of it would move the list later.
+    let mut last = Vec::new();
+    holds("the list to stand still", || {
+      std::thread::sleep(Duration::from_millis(150));
+      let now: Vec<String> = rows(app).iter().map(|row| format!("{} {:.1}", row.name, row.x)).collect();
+      std::mem::replace(&mut last, now.clone()) == now
+    });
     app.key(W, "End", &[]);
     let last = app.node(W, "row:n399.txt");
     assert!(last.on && last.right() <= files.right() + 0.5, "{last:?}");

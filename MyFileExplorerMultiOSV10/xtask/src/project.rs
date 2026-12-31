@@ -54,6 +54,13 @@ pub fn tests() -> Vec<Test> {
     assert!(odd.is_empty(), "{odd:?}");
     assert!(!root().join("package.json").exists());
   });
+  t.run("build, clean, test and run have a script for every system", || {
+    for name in ["build", "clean", "test", "run"] {
+      let (windows, other) = (read(&format!("{name}.cmd")), read(&format!("{name}.sh")));
+      assert!(windows.contains(&format!("cargo xtask {name} %*")) && other.contains(&format!("cargo xtask {name} \"$@\"")), "{name}");
+      assert!(windows.is_ascii() && windows.lines().count() == windows.matches("\r\n").count() && !other.contains('\r'), "{name}: line ends");
+    }
+  });
   t.run("each manual has its twin, and every picture in them exists", || {
     for name in ["Tutorial", "UsersGuide"] {
       for file in [format!("doc/{name}.md"), format!("doc/{name}.en.md")] {

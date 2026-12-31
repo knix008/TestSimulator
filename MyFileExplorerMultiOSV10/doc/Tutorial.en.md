@@ -7,9 +7,9 @@ Every feature is described in the [user's guide](UsersGuide.en.md).
 
 ![The explorer window](images/main.en.png)
 
-- **Top**: tabs, settings, menu and window buttons
+- **Top**: tabs, menu and window buttons
 - **Second row**: sidebar, back, forward, up, refresh, address and search
-- **Toolbar**: undo, redo and file commands such as new folder, copy and delete, then the view
+- **Toolbar**: undo, redo and file commands such as new folder, copy and delete; at the right the view, settings and about
 - **Left**: favorites, places and drives (share in use, and `free / total` space)
 - **Bottom**: number of items, free space and the resize mark
 
@@ -51,13 +51,13 @@ minutes, but you can search meanwhile. Progress is shown at the bottom of the wi
 1. Press the **Large icons** button of the toolbar. Photos show what is in them.
 2. Drag the slider at the lower right, or press `−` and `+` beside it, to change the size of the icons. The size is
    shown at its right in percent.
-3. The last button, **View**, offers the other ways: list, tiles, content and more.
+3. The button beside it, **View**, offers the other ways: list, tiles, content and more.
 
 ![Large icons](images/icons.en.png)
 
 ## 7. Make it yours
 
-Press `Ctrl+,` for settings. Themes under **Look** are shown at once. Under **General** you can turn on
+Press **Settings** at the right of the toolbar, or `Ctrl+,`. Themes under **Look** are shown at once. Under **General** you can turn on
 **Start with the system**.
 
 ![Look settings](images/settings-look.en.png)

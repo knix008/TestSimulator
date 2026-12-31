@@ -24,7 +24,7 @@ const GAP: f32 = 6.0;
 const TAB: f32 = 150.0;
 const DOUBLE: Duration = Duration::from_millis(500);
 /// Below this width the command bar moves closer together, so that every button stays.
-const NARROW: f32 = 590.0;
+const NARROW: f32 = 680.0;
 pub const RADIUS: f32 = 18.0;
 
 /// Kinds of commands, each set apart by a line: (command, icon, shortcut).
@@ -36,6 +36,7 @@ pub const TOOLS: &[&[Tool]] = &[
   &[("rename", "rename", "F2"), ("remove", "trash", "Delete"), ("copyPath", "link", "Ctrl+Shift+C"), ("properties", "info", "Alt+Enter")],
   &[("selectAll", "selectAll", "Ctrl+A"), ("showHidden", "eye", "Ctrl+H"), ("favorite", "star", ""), ("terminal", "terminal", "")],
   &[("viewDetails", "viewDetails", "Ctrl+Shift+6"), ("viewLarge", "viewLarge", "Ctrl+Shift+2"), ("view", "view", "")],
+  &[("settings", "settings", "Ctrl+,"), ("about", "about", "")],
 ];
 
 impl Page {
@@ -126,11 +127,8 @@ impl Page {
       }
     }
     kit.line(rect(window - 7.0, bar.center().y - 9.0, 1.0, 18.0));
-    let program = window - 13.0 - 58.0;
-    if kit.tool("tool:settings", button(program), Pic::Line("settings"), t("settings"), Press::default()) {
-      acts.push(Act::Run("settings"));
-    }
-    let menu = button(program + 30.0);
+    let program = window - 13.0 - 28.0;
+    let menu = button(program);
     if kit.tool("tool:menu", menu, Pic::Line("dots"), t("menu"), Press::default()) {
       acts.push(Act::Menu(About::Program, Pos2::new(menu.min.x, menu.max.y + 2.0)));
     }
@@ -396,11 +394,12 @@ impl Page {
     let target = self.target();
     let favorite = shared.is_favorite(&target);
     let states = ToolState { chosen, entries: self.view.entries.len(), searching: self.search.is_active(), favorite, look: self.view.mode.look(self.view.percent) };
-    let last = TOOLS.len() - 1;
+    let wide = |group: &[Tool]| group.len() as f32 * (side + inner) - inner;
+    // The view, and the program itself, stand at the right.
+    let right = TOOLS.len() - 2;
     for (i, group) in TOOLS.iter().enumerate() {
-      let width = group.len() as f32 * (side + inner) - inner;
-      if i == last {
-        x = bar.max.x - 8.0 - width;
+      if i == right {
+        x = bar.max.x - 8.0 - wide(TOOLS[right]) - gap * 2.0 - 1.0 - wide(TOOLS[right + 1]);
       } else if i > 0 {
         kit.line(rect(x + gap, bar.min.y + 10.0, 1.0, 18.0));
         x += gap * 2.0 + 1.0;
