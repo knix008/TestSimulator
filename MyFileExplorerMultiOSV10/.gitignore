@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Tauri: pages staged by scripts/stage-web.js, Rust build output, generated schemas
+web-dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Installers copied to the project root by scripts/build.js
+/MyFileExplorer_*.exe
+/MyFileExplorer_*.msi
+/MyFileExplorer_*.dmg
+/MyFileExplorer_*.AppImage
+/MyFileExplorer_*.deb
+
+# Test reports and caches
+test-results/
+__pycache__/
+*.pyc
+
+# Logs, crash dumps and profiles
+*.log
+*.dmp
+*.heapsnapshot
+*.cpuprofile
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS and editors
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vs/
+.vscode/
+*.swp
+*~

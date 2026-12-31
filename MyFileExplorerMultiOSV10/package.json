@@ -1,0 +1,29 @@
+{
+  "name": "myfileexplorer",
+  "productName": "MyFileExplorer",
+  "version": "1.0.0",
+  "description": "A file explorer that lives on the desktop as a widget.",
+  "author": "SHKWON <knix008@naver.com>",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "icons": "python scripts/generate_icons.py",
+    "start": "node scripts/dev.js",
+    "stage": "node scripts/stage-web.js",
+    "test": "node test/run-all.js",
+    "test:rust": "node test/run-all.js --only rust",
+    "test:pages": "node test/run-all.js --only pages",
+    "test:desktop": "node test/run-all.js --only desktop",
+    "docs": "node scripts/doc-images.js",
+    "clean": "node scripts/clean.js",
+    "clean:all": "node scripts/clean.js --all",
+    "build": "tauri build",
+    "build:win": "node scripts/build.js nsis",
+    "build:linux": "node scripts/build.js deb,appimage",
+    "build:mac": "node scripts/build.js dmg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.8.0"
+  }
+}
