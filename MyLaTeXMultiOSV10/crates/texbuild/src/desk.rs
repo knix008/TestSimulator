@@ -111,7 +111,7 @@ impl Desk {
             "zip" => { let mut files = vec![]; list(&root, &root, &mut files); let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![])); let how = zip::write::SimpleFileOptions::default(); for f in files.iter().filter(|f| !f["dir"].as_bool().unwrap_or(false)) { let n = f["path"].as_str().unwrap_or(""); z.start_file(n, how).map_err(say)?; z.write_all(&std::fs::read(root.join(n)).map_err(say)?).map_err(say)?; } Ok((Value::Null, z.finish().map_err(say)?.into_inner())) }
             "unzip" => { std::fs::create_dir_all(&root).map_err(say)?; val(json!(unzip(bytes, &root, 300 << 20)?)) }
             // --- typesetting
-            "engines" => { let own = places(v); val(json!(engine::all(if self.server { &[] } else { &own }))) }
+            "engines" => { let own = places(v); let mut all = json!(engine::all(if self.server { &[] } else { &own })); if self.server { for e in all.as_array_mut().into_iter().flatten() { e["path"] = json!("") } } val(all) }
             "build" => {
                 let stop = self.begin(&op); let r = self.build(&root, v, &stop, &|t| tell(&op, t)); self.end(&op);
                 let mut r = r?;

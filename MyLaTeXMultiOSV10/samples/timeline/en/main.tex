@@ -1,0 +1,35 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{tikz}
+\pagestyle{empty}
+\definecolor{main}{HTML}{BE185D}
+
+% \event{place}{time}{title}{words}
+\newcommand{\event}[4]{%
+  \fill[white, draw=main, line width=1mm] (0,-#1*3.05) circle (2.2mm);
+  \pgfmathparse{int(mod(#1,2))}\ifnum\pgfmathresult=0
+    \node[anchor=east, font=\Large\bfseries, main] at (-0.7,-#1*3.05) {#2};
+    \node[anchor=west, text width=66mm] at (0.7,-#1*3.05) {\textbf{#3}\\[1mm] \small #4};
+  \else
+    \node[anchor=west, font=\Large\bfseries, main] at (0.7,-#1*3.05) {#2};
+    \node[anchor=east, text width=66mm, align=right] at (-0.7,-#1*3.05) {\textbf{#3}\\[1mm] \small #4};
+  \fi}
+
+\begin{document}
+\begin{center}
+{\Huge\bfseries A History of the Book}
+
+\vspace{9mm}
+\begin{tikzpicture}
+  \draw[main!45, line width=1.6mm] (0,0.8) -- (0,-22.2);
+  \event{0}{2500 BC}{Papyrus scrolls}{Reeds from the Nile become something to write on.}
+  \event{1}{105}{Paper}{Paper is made of bark and rags.}
+  \event{2}{751}{Printing with wood}{A page cut into wood can be printed again and again.}
+  \event{3}{1377}{Metal type}{The Jikji is printed with movable metal type.}
+  \event{4}{1455}{The printing press}{Gutenberg prints about 180 Bibles.}
+  \event{5}{1935}{Paperbacks}{Small and cheap books are sold everywhere.}
+  \event{6}{1978}{\TeX}{Computers begin to set beautiful books.}
+  \event{7}{Now}{E-books}{A whole library fits into a pocket.}
+\end{tikzpicture}
+\end{center}
+\end{document}

@@ -1,0 +1,61 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[margin=28mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\definecolor{main}{HTML}{1F4E8C}
+
+\title{Annual Report}
+\author{Planning Team}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter{Summary}
+
+Sales grew by 18\% this year, and 42 new customers joined. Next year the services will be extended.
+
+\chapter{Results}
+
+\section{Sales by Quarter}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[ybar, bar width=9mm, width=0.8\textwidth, height=62mm, symbolic x coords={Q1,Q2,Q3,Q4}, xtick=data, ymin=0, enlarge x limits=0.2, nodes near coords, ylabel={Million}]
+      \addplot[fill=main!75, draw=main] coordinates {(Q1,21) (Q2,26) (Q3,24) (Q4,33)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Sales by quarter}
+\end{figure}
+
+\section{Results by Division}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Goals and results}
+  \begin{tabular}{lrrr}
+    \toprule
+    Division & Goal & Result & Rate \\
+    \midrule
+    Products & 60 & 66 & 110\% \\
+    Services & 30 & 27 & 90\% \\
+    Training & 10 & 11 & 110\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{Plans for Next Year}
+
+\begin{enumerate}
+  \item Five more people for the services.
+  \item A survey among the customers twice a year.
+  \item A new product in the first half of the year.
+\end{enumerate}
+
+\end{document}

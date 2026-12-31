@@ -1,0 +1,44 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{선형대수 숙제 3}
+\rhead{홍길동 (20260001)}
+\cfoot{\thepage}
+
+\newcounter{problem}
+\newtcolorbox{problem}{colback=blue!4, colframe=blue!45!black, title={\stepcounter{problem}문제 \theproblem}, fonttitle=\bfseries, before upper={\setlength{\parindent}{0pt}}}
+\newenvironment{solution}{\par\medskip\noindent\textbf{풀이.}\ }{\hfill$\blacksquare$\par\bigskip}
+
+\begin{document}
+
+\begin{problem}
+다음 행렬의 고윳값과 고유벡터를 구하여라.
+\[ A = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix} \]
+\end{problem}
+
+\begin{solution}
+특성 방정식을 푼다.
+\begin{align*}
+  \det(A - \lambda I) &= (2-\lambda)^2 - 1 \\
+                      &= (\lambda - 1)(\lambda - 3) = 0
+\end{align*}
+따라서 고윳값은 $\lambda_1 = 1$, $\lambda_2 = 3$이고, 고유벡터는 차례로
+\[ v_1 = \begin{pmatrix} 1 \\ -1 \end{pmatrix}, \qquad v_2 = \begin{pmatrix} 1 \\ 1 \end{pmatrix}\text{이다.} \]
+\end{solution}
+
+\begin{problem}
+벡터 $u, v$에 대해 $|u \cdot v| \le \|u\|\,\|v\|$임을 보여라.
+\end{problem}
+
+\begin{solution}
+$v = 0$이면 분명하다. $v \ne 0$일 때 모든 실수 $t$에 대해
+\[ 0 \le \|u - t v\|^2 = \|u\|^2 - 2t\,(u \cdot v) + t^2 \|v\|^2 . \]
+$t = (u \cdot v)/\|v\|^2$를 넣으면 $(u \cdot v)^2 \le \|u\|^2 \|v\|^2$을 얻는다.
+\end{solution}
+
+\end{document}

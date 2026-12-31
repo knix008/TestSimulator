@@ -1,0 +1,73 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=18mm,columnsep=7mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\title{\textbf{작은 센서 망에서 전력을 아끼는 전송 방법}}
+\author{홍길동$^{1}$ \and 김민수$^{2}$\\[1mm]
+  \small $^{1}$한국대학교 전자공학과\quad $^{2}$미래연구소}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+센서가 값을 모아 두었다가 한꺼번에 보내면 전력을 아낄 수 있다. 얼마나 모을지를 스스로 정하는 방법을 제안하고, 센서 50개로 실험해 전력을 37\% 줄였다.
+\end{abstract}
+
+\section{서론}
+
+전지로 움직이는 센서는 대부분의 전력을 전송에 쓴다~\cite{shannon1948}. 한 번 보낼 때마다 드는 준비 비용이 크기 때문이다. 그러나 너무 오래 모으면 값이 늦게 도착한다. 이 글은 두 비용의 균형을 찾는다.
+
+\section{방법}
+
+값 $n$개를 모아 보낼 때 드는 비용은 다음과 같다.
+\begin{equation}
+  C(n) = \frac{E_0 + n E_1}{n} + \lambda n .
+\end{equation}
+이 식은 $n^{*}=\sqrt{E_0/\lambda}$에서 가장 작다. 센서는 $E_0$를 재어 $n^{*}$를 스스로 고친다.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[node distance=6mm, every node/.style={font=\small}, box/.style={draw, rounded corners, minimum width=30mm, minimum height=7mm, fill=blue!7}]
+    \node[box] (a) {값 재기};
+    \node[box, below=of a] (b) {모아 두기};
+    \node[box, below=of b] (c) {$n^{*}$개를 보내기};
+    \draw[-Stealth] (a) -- (b); \draw[-Stealth] (b) -- (c);
+    \draw[-Stealth] (c.east) -- ++(8mm,0) |- (a.east);
+  \end{tikzpicture}
+  \caption{센서가 하는 일}
+\end{figure}
+
+\section{실험}
+
+센서 50개를 네 주 동안 돌렸다. 결과는 표 \ref{tab:power}와 같다.
+
+\begin{table}[htb]
+  \centering
+  \caption{하루에 쓴 전력}
+  \label{tab:power}
+  \begin{tabular}{lrr}
+    \toprule
+    방법 & mWh & 지연 (초) \\
+    \midrule
+    바로 보내기 & 41.2 & 0.1 \\
+    열 개씩 & 28.9 & 5.2 \\
+    \textbf{제안한 방법} & \textbf{25.9} & \textbf{2.4} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{결론}
+
+모으는 양을 스스로 정하게 하면 전력과 지연을 함께 줄일 수 있다. 다음에는 움직이는 센서를 다룬다.
+
+\begin{thebibliography}{9}
+  \bibitem{shannon1948} C. E. Shannon, ``A Mathematical Theory of Communication,'' \emph{Bell System Technical Journal}, 27, 379--423, 1948.
+\end{thebibliography}
+
+\end{document}

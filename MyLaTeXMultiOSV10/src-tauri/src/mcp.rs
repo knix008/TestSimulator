@@ -203,7 +203,7 @@ fn reply(m: &Value, tools: &Value, ask: &dyn Fn(&str, &Value) -> R<Value>) -> Op
         "initialize" => {
             let v = p["protocolVersion"].as_str().filter(|v| VERSIONS.contains(v)).unwrap_or(VERSIONS[1]);
             ok(json!({ "protocolVersion": v, "capabilities": { "tools": {} }, "serverInfo": { "name": NAME, "title": "MyLaTeX", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Writes and changes HWP, Markdown and PDF documents in the MyLaTeX window the user has open. Begin with documents (list), do the work with commands, then check a page with look. Texts are written in the language of the document." }))
+                "instructions": "Writes, changes and typesets LaTeX documents in the MyLaTeX window the user has open. Begin with project (what there is), read the files, change them with edit or write, then typeset and mend what the engine says; look shows a page. Texts are written in the language of the document." }))
         }
         "ping" => ok(json!({})),
         "tools/list" => ok(json!({ "tools": tools })),

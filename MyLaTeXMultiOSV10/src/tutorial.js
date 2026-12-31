@@ -4,53 +4,46 @@
 import { T } from './i18n.js';
 import { escapeHtml as esc, keyLabel } from './ui/dom.js';
 import { icon } from './icons.js';
-import { call } from './engine.js';
 import { keyOf } from './commands.js';
 
 const cmd = (id) => `[data-command="${id}"]`;
 const menu = (id) => `[data-menu="${id}"]`;
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
-/** A step: { title, why, do: [lines], target: [selectors], done(c), act(c), open: command }. */
+const START = () => T('\\documentclass[11pt,a4paper]{article}\n\\usepackage[hangul]{kotex}\n\\usepackage{amsmath}\n\n\\begin{document}\n\n연습 문서입니다.\n\n\\end{document}\n', '\\documentclass[11pt,a4paper]{article}\n\\usepackage{amsmath}\n\n\\begin{document}\n\nA page to practise on.\n\n\\end{document}\n');
+/** A step: { title, why, do: [lines], target: [selectors], done(c), act(c), open: command, left: tab of the left panel }. */
 const COURSES = () => [
-  { id: 'hwp', icon: 'hwpFile', name: T('첫 문서 만들기', 'A first document'), about: T('제목, 본문, 표, 쪽 번호까지 보고서 한 쪽', 'One page of a report: heading, text, table, page number'), steps: [
-    { title: T('화면 둘러보기', 'Around the window'), why: T('위에는 메뉴와 도구, 왼쪽에는 쪽 보기와 넣을 것, 오른쪽에는 고른 것의 속성, 아래에는 기록과 통계가 있습니다. 패널마다 접고 펴는 단추가 있습니다.', 'Menus and tools are at the top, things to insert at the left, the properties of what is selected at the right, history and counts at the bottom. Each panel folds.'), do: [T('**도구** 패널의 접기 단추를 눌렀다가 다시 펴 보세요.', 'Fold the **Tools** panel and open it again.')], target: ['[data-panel-fold="left"]', '[data-panel-open^="left"]'] },
-    { title: T('제목 쓰기', 'Write a heading'), why: T('문서를 누르고 바로 입력합니다.', 'Click in the page and type.'), do: [T('문서에 `업무 보고`라고 쓰고 Enter를 누르세요.', 'Type `Status report` and press Enter.')], target: ['.doc:not([hidden]) .page'],
-      done: (c) => c.text(0).length >= 2 && c.info().paras >= 2, act: (c) => c.run(['select_all'], ['insert_text', { text: `${T('업무 보고', 'Status report')}\n` }]) },
-    { title: T('제목을 크게, 가운데로', 'Large and centred'), why: T('글자를 고른 뒤 서식 줄에서 크기와 정렬을 바꿉니다.', 'Select letters, then change size and alignment in the format bar.'), do: [T('첫 줄을 마우스로 끌어 고르세요.', 'Drag over the first line.'), T('글자 크기를 `20` 이상으로, 정렬을 {cmd:align_center}로 바꾸세요.', 'Make the letters `20` or more and choose {cmd:align_center}.')], target: ['#fb-size', cmd('align_center')],
-      done: (c) => { const f = c.at(0); return f.char.size >= 20 && f.para.align === 'center'; }, act: (c) => c.run(['caret', { pos: [0, 0, 0] }], ['select_para'], ['set_char', { size: 22, bold: true }], ['set_para', { align: 'center' }]) },
-    { title: T('본문 쓰기', 'Write the text'), why: T('Ctrl+End로 문서 끝에 갑니다.', 'Ctrl+End goes to the end of the document.'), do: [T('다음 줄에 한 문장을 쓰세요.', 'Write a sentence in the next line.')], target: ['.doc:not([hidden]) .page'],
-      done: (c) => c.all().slice(1).some((p) => p.length >= 10), act: (c) => c.run(['move', { unit: 'document' }], ['clear_format'], ['insert_text', { text: T('이번 주에는 문서 편집기의 표 기능을 끝냈습니다.\n', 'This week the tables of the editor were finished.\n') }]) },
-    { title: T('표 넣기', 'Put a table'), why: T('표 단추 옆 화살표를 누르면 칸 수를 바로 고를 수 있습니다.', 'The arrow beside the table button lets you pick its size.'), do: [T('{cmd:table}를 눌러 3줄 3칸 표를 만드세요.', 'Use {cmd:table} to make a table of 3 rows and 3 columns.')], target: [cmd('table')], open: 'table',
-      done: (c) => c.objects('table') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_table', { rows: 3, cols: 3, header: true, data: [[T('항목', 'Item'), T('목표', 'Goal'), T('결과', 'Result')], [T('표', 'Tables'), '10', '12'], [T('수식', 'Equations'), '5', '5']] }]) },
-    { title: T('표 고치기', 'Work on the table'), why: T('셀을 오른쪽 단추로 누르면 줄과 칸을 넣고 지우는 명령이 아이콘으로 나옵니다.', 'A right click in a cell shows the commands for rows and columns.'), do: [T('셀에 글을 쓰고, 오른쪽 단추 메뉴에서 줄을 하나 더 넣어 보세요.', 'Write in the cells, then add a row from the right-click menu.')], target: ['.doc:not([hidden]) .page'] },
-    { title: T('쪽 번호', 'Page numbers'), why: T('쪽 번호는 모든 쪽에 저절로 매겨집니다.', 'Page numbers appear on every page by themselves.'), do: [T('{cmd:pageNumber}를 누르고 위치를 고르세요.', 'Press {cmd:pageNumber} and choose the place.')], target: [cmd('pageNumber')], open: 'pageNumber',
-      done: (c) => c.pageNumber(), act: (c) => c.run(['insert_misc', { what: 'page_number', place: 'bottom_center' }]) },
-    { title: T('저장하기', 'Save'), why: T('HWP, HWPX, Word, PDF, Markdown 등으로 저장합니다.', 'Save as HWP, HWPX, Word, PDF, Markdown and more.'), do: [T('{key:save}로 저장합니다. 지금은 넘어가도 됩니다.', '{key:save} saves. You may skip this now.')], target: [cmd('save')] },
-    { title: T('인쇄하기', 'Print'), why: T('인쇄 창에서 프린터, 용지, 모아 찍기를 고르고 미리 봅니다. 인쇄를 누르면 다른 창 없이 바로 나갑니다.', 'The print window has the printer, the paper, several pages on a sheet and a preview. Print starts at once.'), do: [T('{cmd:print}를 눌러 미리 보고 창을 닫으세요.', 'Press {cmd:print}, look at the preview and close the window.')], target: [cmd('print')], open: 'print' },
+  { id: 'first', icon: 'texFile', name: T('첫 문서 만들기', 'A first document'), about: T('제목, 절, 목록을 쓰고 조판해서 PDF로', 'Title, sections and a list, typeset into a PDF'), steps: [
+    { title: T('화면 둘러보기', 'Around the window'), why: T('가운데 왼쪽이 원문, 오른쪽이 조판된 쪽입니다. 왼쪽 패널은 문서의 구조와 넣을 것들, 오른쪽 패널은 커서가 있는 것의 속성, 아래는 문제와 기록입니다.', 'In the middle is the text and beside it the pages. The left panel has the outline and things to insert, the right one the properties of what the caret is in, the bottom one problems and the log.'), do: [T('**미리보기** 단추를 눌러 껐다가 다시 켜 보세요.', 'Switch the **preview** off and on again.')], target: [cmd('preview')] },
+    { title: T('제목 쓰기', 'Give it a title'), why: T('제목은 문서 앞에 적어 두고 `\\maketitle` 이 그 자리에 찍습니다.', 'The title is told before the text; `\\maketitle` prints it.'), do: [T('{cmd:i_title}을 넣고 제목과 지은이를 고치세요.', 'Insert {cmd:i_title}, then change the title and the author.')], target: ['.doc:not([hidden]) .cm-content'],
+      done: (c) => /\\title\{[^}]+\}/.test(c.text()) && /\\maketitle/.test(c.text()), act: (c) => c.set(c.text().replace(/\\begin\{document\}\n/, () => `${T('\\title{첫 보고서}\n\\author{홍길동}\n\\date{\\today}', '\\title{My first report}\n\\author{A. Writer}\n\\date{\\today}')}\n\n\\begin{document}\n\\maketitle\n`)) },
+    { title: T('절 나누기', 'Sections'), why: T('절의 번호는 저절로 매겨지고, 왼쪽 **구조** 탭에 나옵니다.', 'Sections are numbered by themselves and show in the **Outline** at the left.'), do: [T('새 줄에 `서론`이라고 쓰고, 도구 모음의 목록에서 **절**을 고르세요.', 'Write `Introduction` in a new line and choose **Section** in the list of the bar.')], target: ['#fb-head'],
+      done: (c) => /\\section\{[^}]+\}/.test(c.text()), act: (c) => c.put(T('\\section{서론}\n\n조판은 프로그램이 하고, 쓰는 사람은 내용에 집중합니다.', '\\section{Introduction}\n\nThe program sets the type, and you write.')) },
+    { title: T('굵게, 기울여', 'Bold and slanted'), why: T('글자를 고르고 누르면 명령으로 감쌉니다. 한 번 더 누르면 풀립니다.', 'Select words and press the button: they are put into a command. Press again to undo it.'), do: [T('낱말을 두 번 눌러 고르고 {cmd:i_bold}를 누르세요.', 'Double click a word, then press {cmd:i_bold}.')], target: [cmd('i_bold')],
+      done: (c) => /\\textbf\{[^}]+\}/.test(c.text()), act: (c) => c.put(T('\\textbf{중요한 말}은 굵게 씁니다.', 'What is \\textbf{important} is bold.')) },
+    { title: T('목록 만들기', 'A list'), why: T('목록 안에서 Enter를 누르면 `\\item` 이 이어집니다.', 'Enter inside a list begins the next `\\item`.'), do: [T('{cmd:i_itemize}를 누르고 항목을 두 개 쓰세요.', 'Press {cmd:i_itemize} and write two items.')], target: [cmd('i_itemize')],
+      done: (c) => /\\begin\{(itemize|enumerate)\}/.test(c.text()) && (c.text().match(/\\item/g) ?? []).length > 1, act: (c) => c.put(T('\\begin{itemize}\n  \\item 첫째 항목\n  \\item 둘째 항목\n\\end{itemize}', '\\begin{itemize}\n  \\item The first item\n  \\item The second item\n\\end{itemize}')) },
+    { title: T('조판하기', 'Typeset it'), why: T('저장할 때마다 저절로 조판합니다. 바로 하려면 {key:build}를 누릅니다.', 'It is typeset whenever you save. {key:build} does it at once.'), do: [T('{cmd:build}를 누르고 미리보기를 보세요. 쪽을 두 번 누르면 그 글의 원문으로 갑니다.', 'Press {cmd:build} and look at the preview. A double click on the page goes to its place in the text.')], target: [cmd('build')], done: (c) => c.built(), act: (c) => c.app.build() },
+    { title: T('PDF로 저장하기', 'Save the PDF'), why: T('PostScript(PS), EPS, 그림, ZIP으로도 저장합니다.', 'PostScript (PS), EPS, pictures and a ZIP are there, too.'), do: [T('{cmd:exportPdf}에 있습니다. 지금은 넘어가도 됩니다.', 'It is at {cmd:exportPdf}. You may skip this now.')], target: [menu('file')] },
   ] },
-  { id: 'look', icon: 'letterShape', name: T('꾸미기와 개체', 'Looks and objects'), about: T('스타일, 도형, 수식, 차트, 글맵시', 'Styles, shapes, equations, charts, text art'), start: (c) => c.run(['insert_text', { text: T('개요\n꾸미기를 연습하는 문서입니다. 이 글에 모양을 입혀 보세요.\n', 'Overview\nThis document is for practising looks. Dress up this text.\n') }]), steps: [
-    { title: T('스타일 입히기', 'Use a style'), why: T('제목에 개요 스타일을 쓰면 차례와 개요 패널에 저절로 나옵니다.', 'Headings with an outline style show up in the contents and in the outline panel.'), do: [T('첫 줄을 누르고 서식 줄이나 오른쪽 패널의 **스타일** 목록에서 **개요 1**을 고르세요.', 'Click in the first line and choose **개요 1** (outline 1) in the **Style** list of the format bar or the right panel.')], target: ['#right-panel .insp-body', '#fb-style'],
-      done: (c) => /개요/.test(c.style(0)), act: (c) => c.run(['caret', { pos: [0, 0, 0] }], ['apply_style', { name: '개요 1' }]) },
-    { title: T('형광펜', 'Highlighter'), why: T('낱말을 두 번 누르면 그 낱말이 골라집니다.', 'A double click selects a word.'), do: [T('본문의 낱말 하나를 골라 {cmd:highlight}으로 칠하세요.', 'Select a word and mark it with {cmd:highlight}.')], target: [cmd('highlight')],
-      done: (c) => c.marked(), act: (c) => c.run(['find', { text: c.all()[1].split(' ')[0] }], ['highlight', { color: '#fff200' }]) },
-    { title: T('도형 그리기', 'Draw a shape'), why: T('왼쪽 **도구** 패널에서 도형을 고르고 문서에서 끌어 크기를 정합니다.', 'Choose a shape in the **Tools** panel and drag in the page to give its size.'), do: [T('도형 하나를 그리세요.', 'Draw a shape.')], target: ['.insert-shapes', '#left-panel'], left: 'insert',
-      done: (c) => c.objects('shape', 'line', 'textbox') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_shape', { kind: 'star5', width: 30, height: 30, fill: { color: '#ffc000' } }]) },
-    { title: T('수식 쓰기', 'An equation'), why: T('수식 편집기는 한글 수식과 TeX를 모두 압니다.', 'The equation editor knows its own script and TeX.'), do: [T('{cmd:equation}을 열어 준비된 수식 하나를 넣으세요.', 'Open {cmd:equation} and insert one of the ready-made equations.')], target: [cmd('equation')], open: 'equation',
-      done: (c) => c.objects('equation') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_equation', { script: 'x = {-b +- sqrt{b^2 -4ac}} over {2a}' }]) },
-    { title: T('차트 넣기', 'A chart'), why: T('차트 창에서 숫자를 고치면 그림이 바로 바뀝니다.', 'Change the numbers in the chart window and the picture follows.'), do: [T('{cmd:chart}를 열어 차트를 넣으세요.', 'Open {cmd:chart} and insert a chart.')], target: [cmd('chart')], open: 'chart',
-      done: (c) => c.objects('chart') > 0, act: (c) => c.run(['move', { unit: 'document' }], ['insert_chart', { chart: { kind: 'bar', title: T('판매량', 'Sales'), cats: ['1', '2', '3'], series: [[T('올해', 'This year'), [3, 5, 8]]], legend: 'bottom' }, width: 100, height: 55 }]) },
-    { title: T('개체 속성', 'Properties of an object'), why: T('개체를 누르면 오른쪽 패널에 크기, 배치, 선, 채우기가 나옵니다.', 'Click an object and its size, placing, line and fill are at the right.'), do: [T('개체를 누른 뒤 모서리 점을 끌어 크기를 바꿔 보세요.', 'Click an object and drag a corner to change its size.')], target: ['.obj-frame', '.doc:not([hidden]) .page'] },
+  { id: 'math', icon: 'equation', name: T('수식 쓰기', 'Writing formulas'), about: T('글 안의 수식, 따로 놓는 수식, 기호, 번호와 참조', 'Formulas in the text and by themselves, signs, numbers and references'), steps: [
+    { title: T('글 안의 수식', 'A formula in the text'), why: T('`$` 사이에 쓴 것은 수식이 됩니다. 수식 위에 포인터를 두면 모양이 보입니다.', 'What stands between `$` signs is a formula. Rest the pointer on it to see it.'), do: [T('`$a^2 + b^2 = c^2$` 를 써 보세요.', 'Write `$a^2 + b^2 = c^2$`.')], target: ['.doc:not([hidden]) .cm-content'], done: (c) => /\$[^$\n]+\$/.test(c.text()), act: (c) => c.put(T('직각삼각형에서는 $a^2 + b^2 = c^2$ 이다.', 'In a right triangle, $a^2 + b^2 = c^2$.')) },
+    { title: T('수식 창', 'The formula window'), why: T('기호를 눌러 가며 만들고 모양을 바로 봅니다.', 'Build it from buttons and see it at once.'), do: [T('{cmd:editFormula}를 열어 수식 하나를 넣으세요.', 'Open {cmd:editFormula} and insert a formula.')], target: [cmd('editFormula')], open: 'editFormula', done: (c) => /\\\[|\\begin\{(equation|align|gather)/.test(c.text()), act: (c) => c.put('\\begin{equation}\n  \\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n\\end{equation}') },
+    { title: T('기호 찾기', 'Find a sign'), why: T('왼쪽 **기호** 탭에 그리스 문자, 화살표, 연산자가 있습니다. 필요한 패키지는 저절로 들어갑니다.', 'The **Signs** tab at the left has Greek letters, arrows and operators. A package that a sign needs is loaded by itself.'), do: [T('수식 안에 커서를 두고 기호 하나를 누르세요.', 'Put the caret into the formula and press a sign.')], target: ['#left-panel'], left: 'signs' },
+    { title: T('번호 붙이고 가리키기', 'Number it and refer to it'), why: T('`\\label` 로 이름을 붙이면 `\\eqref` 가 번호를 찍습니다. 순서가 바뀌어도 맞습니다.', 'Give it a name with `\\label`, and `\\eqref` prints its number, whatever the order becomes.'), do: [T('수식 안에 `\\label{eq:gauss}` 를, 글에는 `식 \\eqref{eq:gauss}` 를 쓰세요.', 'Write `\\label{eq:gauss}` inside the formula and `\\eqref{eq:gauss}` in the text.')], target: ['.doc:not([hidden]) .cm-content'],
+      done: (c) => /\\label\{/.test(c.text()) && /\\(eq)?ref\{/.test(c.text()), act: (c) => { const x = c.text(); const l = /\\begin\{equation\}(?!\\label)/.test(x) ? x.replace('\\begin{equation}', () => '\\begin{equation}\\label{eq:gauss}') : x.replace(/\n\\end\{document\}/, () => '\n\\begin{equation}\\label{eq:gauss}\n  e^{i\\pi} + 1 = 0\n\\end{equation}\n\n\\end{document}'); c.set(l.replace(/\n\\end\{document\}/, () => T('\n식 \\eqref{eq:gauss}에서 보듯이 번호는 저절로 붙는다.\n\n\\end{document}', '\nEquation \\eqref{eq:gauss} has its number by itself.\n\n\\end{document}'))); } },
   ] },
-  { id: 'convert', icon: 'convertKind', name: T('Markdown과 PDF', 'Markdown and PDF'), about: T('Markdown을 쓰고 HWP와 PDF로 바꾸기', 'Write Markdown and turn it into HWP and PDF'), md: true, steps: [
-    { title: T('Markdown 쓰기', 'Write Markdown'), why: T('왼쪽에 쓰면 오른쪽에 바로 보입니다.', 'What you write at the left shows at the right.'), do: [T('`# 제목`과 `- 항목`을 써 보세요.', 'Write `# Heading` and `- item`.')], target: ['.md-editor'], done: (c) => /^# .+/m.test(c.md()) && /^- .+/m.test(c.md()), act: (c) => c.ed().restore(T('# 여행 준비\n\n- 여권\n- 충전기\n\n| 날짜 | 도시 |\n|---|---|\n| 1일 | 부산 |\n', '# Packing\n\n- passport\n- charger\n\n| Day | City |\n|---|---|\n| 1 | Busan |\n')) },
-    { title: T('HWP 문서로 바꾸기', 'Turn it into HWP'), why: T('제목, 목록, 표, 수식, 그림이 문서의 것으로 바뀝니다. PDF도 같은 단추로 바꿉니다.', 'Headings, lists, tables, equations and pictures become those of a document. A PDF is turned the same way.'), do: [T('{cmd:toHwp}를 누르세요.', 'Press {cmd:toHwp}.')], target: [cmd('toHwp')], done: (c) => c.app.docs.some((d) => d.kind === 'hwp' && d.id > c.doc.id), act: (c) => c.app.toDocument(), away: true },
-    { title: T('여러 파일 한꺼번에', 'Many files at once'), why: T('HWP를 PDF와 Markdown으로, 또는 거꾸로 여러 파일을 한 번에 바꿉니다.', 'Turns many files at once: HWP into PDF or Markdown, or the other way.'), do: [T('{cmd:convertFiles}을 열어 보고 닫으세요.', 'Open {cmd:convertFiles} and close it.')], target: [menu('file')], open: 'convertFiles', away: true },
+  { id: 'floats', icon: 'table', name: T('표와 그림', 'Tables and pictures'), about: T('표 창, 제목 붙이기, 오른쪽 패널에서 고치기', 'The table window, captions, and changing them in the right panel'), steps: [
+    { title: T('표 만들기', 'Make a table'), why: T('셀에 쓰면 LaTeX 표로 바꿔 줍니다. 엑셀에서 복사한 표도 붙입니다.', 'Write into cells and it becomes a LaTeX table. Cells copied from a sheet can be pasted.'), do: [T('{cmd:i_table}를 열어 표를 채우고 넣으세요.', 'Open {cmd:i_table}, fill in the cells and insert it.')], target: [cmd('i_table')], open: 'i_table', done: (c) => /\\begin\{tabular/.test(c.text()), act: (c) => { c.put(T('\\begin{table}[htbp]\n  \\centering\n  \\caption{분기별 판매}\n  \\label{tab:sales}\n  \\begin{tabular}{lrr}\n    \\toprule\n    분기 & 목표 & 결과 \\\\\n    \\midrule\n    1분기 & 100 & 120 \\\\\n    2분기 & 110 & 105 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}', '\\begin{table}[htbp]\n  \\centering\n  \\caption{Sales by quarter}\n  \\label{tab:sales}\n  \\begin{tabular}{lrr}\n    \\toprule\n    Quarter & Goal & Result \\\\\n    \\midrule\n    Q1 & 100 & 120 \\\\\n    Q2 & 110 & 105 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}')); return c.app.need('booktabs'); } },
+    { title: T('속성에서 고치기', 'Change it at the right'), why: T('커서를 표 안에 두면 오른쪽 **속성** 패널에 제목, 이름표, 자리, 칸 맞춤이 나옵니다.', 'With the caret in the table the **Properties** at the right show its caption, label, place and columns.'), do: [T('표 안을 누르고 제목을 바꿔 보세요.', 'Click in the table and change its caption.')], target: ['#right-panel'], right: 'item' },
+    { title: T('줄 넣고 빼기', 'Rows and columns'), why: T('표 메뉴와 오른쪽 단추 메뉴에 줄·칸 명령이 있습니다.', 'The Table menu and the right-click menu have the commands for rows and columns.'), do: [T('표 안에서 {cmd:rowAdd}를 해 보세요.', 'Try {cmd:rowAdd} inside the table.')], target: [menu('table')] },
+    { title: T('그림 넣기', 'Pictures'), why: T('PNG, JPG, PDF, EPS 그림을 씁니다. 파일을 글 위로 끌어다 놓아도 됩니다.', 'PNG, JPG, PDF and EPS all work. You can also drag a file onto the text.'), do: [T('{cmd:i_picture}를 누르고 파일을 고르세요. 지금은 넘어가도 됩니다.', 'Press {cmd:i_picture} and choose a file. You may skip this now.')], target: [cmd('i_picture')] },
   ] },
-  { id: 'ai', icon: 'aiPanel', name: T('AI에게 시키기', 'Work with AI'), about: T('AI를 연결하고 말로 문서 다루기', 'Connect a model and say what to do'), steps: [
-    { title: T('AI 연결하기', 'Connect a model'), why: T('Claude가 기본이고 다른 서비스와 내 컴퓨터의 모델도 고를 수 있습니다. API 키는 이 컴퓨터의 자격 증명 저장소에만 둡니다.', 'Claude is the default; other services and models on this computer work too. The API key stays in this computer’s credential store.'), do: [T('{cmd:aiSettings}에서 서비스를 고르고 키를 넣은 뒤 **연결해 보기**를 누르세요.', 'In {cmd:aiSettings} choose a service, give the key and press **Try the connection**.')], target: [cmd('aiPanel')], open: 'aiSettings' },
-    { title: T('도우미 열기', 'Open the assistant'), why: T('오른쪽 패널에서 할 일을 적습니다. 자주 쓰는 일은 단추로도 있습니다.', 'Say what to do in the right panel. Common jobs have buttons.'), do: [T('{cmd:aiPanel}를 누르세요.', 'Press {cmd:aiPanel}.')], target: [cmd('aiPanel')], done: () => Boolean(document.querySelector('.ai-panel')), act: (c) => c.app.panel('right', 'ai') },
-    { title: T('일 시키기', 'Ask for something'), why: T('AI는 이 편집기의 명령을 직접 실행합니다. 바꾸기 전에 묻고, 한 일은 모두 되돌릴 수 있습니다.', 'The assistant runs the commands of this editor. It asks before it changes something, and all of it can be undone.'), do: [T('예: `주간 회의록 양식을 표로 만들어 줘`', 'For example: `Make a form for weekly minutes as a table`')], target: ['.ai-write', cmd('aiPanel')] },
+  { id: 'more', icon: 'embedObject', name: T('패키지와 AI', 'Packages and AI'), about: T('패키지 자동 설치와 관리, AI에게 시키기', 'Packages by themselves and by hand, and working with AI'), steps: [
+    { title: T('패키지는 저절로', 'Packages by themselves'), why: T('문서에 없는 패키지를 쓰면 조판할 때 받아서 설치합니다.', 'A package that is not there is fetched and installed while typesetting.'), do: [T('설치된 패키지는 {cmd:packages}에서 봅니다.', '{cmd:packages} shows what is installed.')], target: [cmd('packages'), menu('build')], open: 'packages' },
+    { title: T('문헌 넣기', 'Sources'), why: T('문헌은 `.bib` 파일에 모으고 `\\cite` 로 씁니다. DOI나 BibTeX를 붙여 넣어도 됩니다.', 'Sources are kept in a `.bib` file and named with `\\cite`. A copied BibTeX entry can be pasted.'), do: [T('{cmd:addSource}를 열어 보고 닫으세요.', 'Open {cmd:addSource}, look around and close it.')], target: [cmd('addSource'), '#right-panel'], open: 'addSource' },
+    { title: T('AI 연결하기', 'Connect a model'), why: T('Claude가 기본이고 다른 서비스와 내 컴퓨터의 모델도 고를 수 있습니다.', 'Claude is the default; other services and models on this computer work too.'), do: [T('{cmd:aiSettings}에서 서비스를 고르고 키를 넣은 뒤 **연결해 보기**를 누르세요.', 'In {cmd:aiSettings} choose a service, give the key and press **Try the connection**.')], target: [cmd('aiPanel')], open: 'aiSettings' },
+    { title: T('일 시키기', 'Ask for something'), why: T('AI는 글을 고치고 조판해 본 뒤 오류까지 고칩니다. 바꾸기 전에 묻고, 고친 것은 되돌릴 수 있습니다.', 'The assistant changes the text, typesets it and mends the errors. It asks before it changes something, and its changes can be undone.'), do: [T('예: `이 표를 막대그래프로도 보여 줘`', 'For example: `Show this table as a bar chart, too`')], target: ['.ai-write', cmd('aiPanel')], right: 'ai' },
   ] },
 ];
 
@@ -89,18 +82,9 @@ class Tour {
   here() { return !this.app.onStart && (this.app.doc === this.doc || Boolean(this.step.away)); }
   /** What the steps ask of the practice document. */
   get c() {
-    const { app, doc } = this; const ask = (m, v = {}) => call(m, { ...v, doc: doc.engine });
-    const read = () => ask('read', { count: 60 }).paragraphs ?? [];
-    return {
-      app, doc, ed: () => doc.view.ed, md: () => doc.view.ed.text,
-      run: (...list) => { app.show(doc); for (const [method, args] of list) app.run(method, args ?? {}); },
-      all: () => read().map((p) => (p.text ?? '').trim()), text: (n) => (read()[n]?.text ?? '').trim(), style: (n) => String(read()[n]?.style ?? ''),
-      info: () => ({ paras: ask('stats').paragraphs }), objects: (...kinds) => ask('objects').filter((o) => kinds.includes(o.kind)).length,
-      at: (n) => ask('format', { pos: [0, n, 0] }), pageNumber: () => this.has((x) => x === 'insert_misc'), marked: () => this.has((x) => x.includes('highlight') || x === 'highlight'),
-    };
+    const { app, doc } = this; const v = doc.view;
+    return { app, doc, text: () => v.text(), set: (words) => { app.show(doc); v.replace(words); app.learn(doc); }, put: (words) => { const t = v.text(); const at = t.lastIndexOf('\\end{document}'); app.show(doc); v.edits([{ from: at, to: at, insert: `${words}\n\n` }], at + words.length); app.learn(doc); }, built: () => (doc.project.report?.time ?? 0) > this.since && doc.project.report.ok };
   }
-  /** Something the document does not list, seen in the names of the steps done. */
-  has(test) { return call('history', { doc: this.doc.engine }).undo.some((x) => test(String(x.label ?? x.name ?? x))); }
   done(s = this.step) { try { return this.here() && Boolean(s.done?.(this.c)); } catch { return false; } }
 
   rich(text) {
@@ -138,7 +122,7 @@ class Tour {
     if (!this.course) return;
     if (!this.app.docs.includes(this.doc)) { this.chooser(); return; }
     const el = this.target(); this.outline.hidden = !el;
-    if (el) { const r = el.getBoundingClientRect(); const host = el.classList.contains('page') ? el.closest('.page-view').getBoundingClientRect() : r; const [l, t, w, h] = [Math.max(r.left, host.left), Math.max(r.top, host.top), Math.min(r.right, host.right), Math.min(r.bottom, host.bottom)]; Object.assign(this.outline.style, { left: `${l - 5}px`, top: `${t - 5}px`, width: `${w - l + 4}px`, height: `${h - t + 4}px` }); }
+    if (el) { const r = el.getBoundingClientRect(); const host = el.classList.contains('cm-content') ? el.closest('.doc').getBoundingClientRect() : r; const [l, t, w, h] = [Math.max(r.left, host.left), Math.max(r.top, host.top), Math.min(r.right, host.right), Math.min(r.bottom, host.bottom)]; Object.assign(this.outline.style, { left: `${l - 5}px`, top: `${t - 5}px`, width: `${w - l + 4}px`, height: `${h - t + 4}px` }); }
     if (this.shown !== `${this.here()}${this.done()}`) this.draw();
   }
   /** Where it was dragged; else the list in the middle, a step in a corner away from its place. */
@@ -152,14 +136,12 @@ class Tour {
     }
     this.card.style.left = `${Math.max(0, Math.min(at[0], w - r.width))}px`; this.card.style.top = `${Math.max(0, Math.min(at[1], h - r.height))}px`;
   }
-  show(index) { this.index = Math.max(0, Math.min(index, this.course.steps.length - 1)); if (this.step.left) this.app.set({ leftOpen: true, leftTab: this.step.left }); this.draw(); this.look(); }
+  show(index) { this.index = Math.max(0, Math.min(index, this.course.steps.length - 1)); this.since = Date.now(); if (this.step.left) this.app.panel('left', this.step.left); if (this.step.right) this.app.panel('right', this.step.right); this.draw(); this.look(); }
   async start(id) {
     const { app } = this; const course = this.courses.find((c) => c.id === id);
-    if (course.md) app.newMarkdown('', `${T('연습', 'Practice')}.md`); else app.newDoc();
-    this.course = course; this.doc = app.doc; this.index = 0; this.place = null;
-    if (!course.md) this.doc.name = T('연습', 'Practice');
+    const doc = await app.practice(T('연습', 'Practice'), START()); if (!doc) return;
+    this.course = course; this.doc = doc; this.index = 0; this.place = null;
     await wait(app.settings.transition === 'none' ? 50 : app.settings.transitionMs + 100);
-    if (course.start) course.start(this.c);
     app.render(); this.show(0);
   }
   /** Does the step; what earlier steps should have left there is made first. */

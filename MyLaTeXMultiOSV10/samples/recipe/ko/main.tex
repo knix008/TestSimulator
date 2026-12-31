@@ -1,0 +1,45 @@
+\documentclass[11pt,a5paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=14mm]{geometry}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{fontawesome5}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{C2410C}
+\newcommand{\head}[1]{{\large\bfseries\color{main}#1}\par\smallskip}
+
+\begin{document}
+
+\begin{tcolorbox}[colback=main, colframe=main, coltext=white, arc=3mm]
+  \centering{\Huge\bfseries 된장찌개}\par\vspace{2mm}
+  \faClock\ 25분\qquad \faUsers\ 2인분\qquad \faFire\ 쉬움
+\end{tcolorbox}
+
+\vspace{4mm}
+\begin{minipage}[t]{0.38\textwidth}
+  \vspace{0pt}
+  \begin{tcolorbox}[colback=main!7, colframe=main!35, boxrule=0.4pt]
+  \head{재료}
+  \begin{tabular}{@{}l@{\ }r@{}}
+    두부 & 200 g \\ 애호박 & 1/2 \\ 감자 & 1 \\ 양파 & 1/2 \\ 버섯 & 60 g \\ 된장 & 40 g \\ 멸치 육수 & 600 ml \\
+  \end{tabular}
+  \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.57\textwidth}
+  \vspace{0pt}
+  \head{만드는 차례}
+  \begin{enumerate}[leftmargin=*, label=\textbf{\color{main}\arabic*}, itemsep=5pt]
+    \item 육수를 끓이고 된장을 풀어 넣는다.
+    \item 감자와 양파를 넣고 5분 끓인다.
+    \item 애호박과 버섯을 넣고 5분 더 끓인다.
+    \item 두부를 넣고 한소끔 끓인 뒤 불을 끈다.
+  \end{enumerate}
+\end{minipage}
+
+\vfill
+\begin{tcolorbox}[colback=yellow!12, colframe=yellow!60!black, boxrule=0.4pt, title={\faLightbulb\ 도움말}, coltitle=black, colbacktitle=yellow!35, fonttitle=\bfseries]
+  된장은 체에 걸러 풀면 국물이 맑아진다. 매운맛이 좋으면 고추를 하나 썰어 넣는다.
+\end{tcolorbox}
+
+\end{document}

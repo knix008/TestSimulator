@@ -1,0 +1,79 @@
+\documentclass{article}
+\usepackage[hangul]{kotex}
+\usepackage[paperwidth=594mm,paperheight=841mm,margin=24mm]{geometry}
+\usepackage{fontsize}
+\usepackage[most]{tcolorbox}
+\usepackage{multicol}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{enumitem}
+\changefontsize[46pt]{32pt}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\columnsep}{16mm}
+\definecolor{main}{HTML}{1D3B6F}
+\definecolor{soft}{HTML}{EAF0FA}
+\newtcolorbox{block}[1]{enhanced, breakable=false, colback=soft, colframe=main, coltitle=white, fonttitle=\bfseries\fontsize{42pt}{52pt}\selectfont, title={#1}, arc=5mm, boxrule=1.2mm, left=9mm, right=9mm, top=8mm, bottom=8mm, toptitle=4mm, bottomtitle=4mm, before skip=0mm, after skip=15mm}
+
+\begin{document}
+
+\begin{tcolorbox}[enhanced, colback=main, colframe=main, coltext=white, arc=6mm, left=14mm, right=14mm, top=14mm, bottom=14mm, after skip=16mm]
+  \centering
+  {\fontsize{78pt}{94pt}\selectfont\bfseries 밤하늘의 밝기를 전화기로 재기\par}
+  \vspace{8mm}
+  {\fontsize{34pt}{44pt}\selectfont 홍길동, 김민수 · 한국대학교 천문학과\par}
+\end{tcolorbox}
+
+\begin{multicols}{3}
+
+\begin{block}{왜 재는가}
+도시의 빛은 별을 가리고 새의 길을 어지럽힌다. 많은 곳에서 오래 재려면 값싼 도구가 필요하다.
+\end{block}
+
+\begin{block}{목표}
+\begin{itemize}[leftmargin=*]
+  \item 전화기 카메라만 쓴다.
+  \item 전문 장비와의 차이를 0.2등급 안으로 한다.
+  \item 누구나 한 번에 잴 수 있게 한다.
+\end{itemize}
+\end{block}
+
+\begin{block}{방법}
+사진의 밝기 $I$에서 하늘의 밝기 $m$을 구한다.
+\[ m = m_0 - 2.5\log_{10}\frac{I}{t\,g} \]
+여기서 $t$는 노출 시간, $g$는 감도이다. $m_0$은 밝기를 아는 별로 정한다.
+\end{block}
+
+\begin{block}{어디서 쟀나}
+도시 12곳, 바닷가 8곳, 산 10곳에서 석 달 동안 1,240번 쟀다.
+\end{block}
+
+\begin{block}{결과}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[width=0.88\linewidth, height=175mm, xlabel={도심에서의 거리 (km)}, ylabel={밝기 (등급)}, grid=major, line width=1.2mm, legend pos=south east, tick label style={font=\normalsize}]
+    \addplot[main, mark=*, mark size=3mm] coordinates {(0,17.1) (10,18.2) (20,19.3) (30,20.1) (40,20.7) (50,21.1)};
+    \addplot[orange!90!black, mark=square*, mark size=3mm] coordinates {(0,17.2) (10,18.1) (20,19.4) (30,20.0) (40,20.8) (50,21.2)};
+    \legend{전화기, 장비}
+  \end{axis}
+\end{tikzpicture}
+
+\raggedright
+두 값의 차이는 평균 0.09등급이었다. 도심에서 멀어질수록 하늘이 어두워진다.
+\end{block}
+
+\begin{block}{한계}
+달이 밝은 밤과 구름이 있는 밤은 뺐다. 오래된 전화기는 잡음이 커서 여러 장을 더해야 한다.
+\end{block}
+
+\begin{block}{결론}
+\textbf{전화기만으로 밤하늘의 밝기를 믿을 만하게 잴 수 있다.}
+
+\medskip
+다음 해에는 학교 100곳과 함께 전국의 지도를 만든다.
+\end{block}
+
+\end{multicols}
+
+\end{document}

@@ -1,0 +1,21 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=8mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{mindmap}
+\pagestyle{empty}
+
+\begin{document}
+\centering
+\vspace*{\fill}
+\begin{tikzpicture}[mindmap, grow cyclic, concept color=blue!65!black, text=white, every node/.style={concept}, scale=0.96, transform shape,
+  level 1/.append style={level distance=54mm, sibling angle=72}, level 2/.append style={level distance=33mm, sibling angle=52}]
+  \node {여름 휴가}
+    child[concept color=orange!85!black] { node {어디로} child { node {바다} } child { node {산} } child { node {섬} } }
+    child[concept color=teal!80!black] { node {누구와} child { node {가족} } child { node {친구} } }
+    child[concept color=purple!75!black] { node {무엇을} child { node {수영} } child { node {책 읽기} } child { node {사진} } }
+    child[concept color=red!70!black] { node {준비} child { node {옷} } child { node {약} } }
+    child[concept color=green!45!black] { node {돈} child { node {차비} } child { node {숙소} } child { node {먹을 것} } };
+\end{tikzpicture}
+\vspace*{\fill}
+\end{document}

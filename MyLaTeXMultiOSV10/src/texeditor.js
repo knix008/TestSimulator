@@ -8,7 +8,7 @@ import {
 } from '../vendor/codemirror.js';
 import { language, isTex } from './texlang.js';
 import { call } from './engine.js';
-import { T, getLanguage } from './i18n.js';
+import { getLanguage } from './i18n.js';
 import { escapeHtml as esc } from './ui/dom.js';
 import { icon } from './icons.js';
 
@@ -78,6 +78,7 @@ export class TexEditor {
       highlightSpecialChars(), history(), foldGutter({ markerDOM: (open) => { const e = document.createElement('span'); e.className = `cm-fold ${open ? 'open' : ''}`; e.innerHTML = icon(open ? 'chevronDown' : 'chevronRight', 'icon tiny'); return e; } }), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), bracketMatching(), closeBrackets(), rectangularSelection(), crosshairCursor(), highlightSelectionMatches(), search({ literal: true }),
       autocompletion({ override: [(c) => this.complete(c)], icons: false, maxRenderedOptions: 60, addToOptions: [{ render: (o) => { const e = document.createElement('span'); e.className = 'cm-complete-icon'; e.innerHTML = icon(o.glyph); return e; }, position: 20 }, { render: (o) => { if (!o.package) return null; const e = document.createElement('span'); e.className = 'cm-complete-package'; e.textContent = o.package; return e; }, position: 90 }] }),
       hoverTooltip((view, pos) => this.hover(pos), { hoverTime: 350 }), lintGutter(), flashed, crowd,
+      Prec.high(keymap.of([{ key: 'Enter', run: () => this.nextItem() }])),
       keymap.of([...closeBracketsKeymap, ...completionKeymap, indentWithTab, ...foldKeymap, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) { this.rev += 1; if (!u.transactions.some((t) => t.annotation(remote))) this.mine = true; this.send(); hooks.changed('edit'); }
@@ -158,6 +159,15 @@ export class TexEditor {
     const pad = ' '.repeat(this.hooks.settings().indentSize); const lines = state.sliceDoc(a.from, b.to).split('\n').filter((x) => x.trim());
     if (s.empty || !lines.length) { this.put(`\\begin{${env}}\n${pad}\\item #{}\n\\end{${env}}`, { block: true }); return; }
     const t = `\\begin{${env}}\n${lines.map((x) => `${pad}\\item ${x.trim().replace(/^([-*•]|\d+[.)])\s+/, '')}`).join('\n')}\n\\end{${env}}`; this.change(a.from, b.to, t, [a.from + t.length]); this.focus();
+  }
+  /** Enter in a list begins the next \item; in an empty item it ends the list. */
+  nextItem() {
+    const s = this.cm.state.selection.main; if (!s.empty || this.readOnly || !isTex(this.path)) return false; const { doc } = this.cm.state; const l = doc.lineAt(s.head); const at = s.head - l.from;
+    // The item this line belongs to: its own \item, or that of a line above in the same list.
+    let n = l.number; let m = null; for (; n > 0 && l.number - n < 40; n -= 1) { const t = doc.line(n).text; m = /^(\s*)\\item\b(\[[^\]]*\])?/.exec(t); if (m || !t.trim() || /\\(begin|end)\{/.test(t)) break; }
+    if (!m || (n === l.number && at < m[0].length) || /\\\\\s*$/.test(l.text.slice(0, at))) return false;
+    if (n === l.number && l.text.trim() === '\\item') { const next = l.number < doc.lines ? doc.line(l.number + 1) : null; if (next && /^\s*\\end\{/.test(next.text)) { this.cm.dispatch({ changes: { from: l.from, to: next.from }, selection: { anchor: next.to - (next.from - l.from) }, userEvent: 'input' }); return true; } }
+    const put = `\n${m[1]}\\item${m[2] ? '[]' : ''} `; this.change(s.head, s.head, put, [s.head + put.length - (m[2] ? 2 : 0)]); return true;
   }
   deed(what) { const f = { more: indentMore, less: indentLess, comment: toggleComment, up: moveLineUp, down: moveLineDown, copy: copyLineDown, delete: deleteLine, fold: foldCode, unfold: unfoldCode, foldAll, unfoldAll, next: selectNextOccurrence, complete: startCompletion }[what]; f(this.cm); this.focus(); }
   async clipboard(kind) {

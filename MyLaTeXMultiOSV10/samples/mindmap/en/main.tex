@@ -1,0 +1,20 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[margin=8mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{mindmap}
+\pagestyle{empty}
+
+\begin{document}
+\centering
+\vspace*{\fill}
+\begin{tikzpicture}[mindmap, grow cyclic, concept color=blue!65!black, text=white, every node/.style={concept}, scale=0.96, transform shape,
+  level 1/.append style={level distance=54mm, sibling angle=72}, level 2/.append style={level distance=33mm, sibling angle=52}]
+  \node {Summer holiday}
+    child[concept color=orange!85!black] { node {Where} child { node {Sea} } child { node {Mountains} } child { node {Island} } }
+    child[concept color=teal!80!black] { node {With whom} child { node {Family} } child { node {Friends} } }
+    child[concept color=purple!75!black] { node {What to do} child { node {Swim} } child { node {Read} } child { node {Pictures} } }
+    child[concept color=red!70!black] { node {Pack} child { node {Clothes} } child { node {Medicine} } }
+    child[concept color=green!45!black] { node {Money} child { node {Travel} } child { node {Room} } child { node {Food} } };
+\end{tikzpicture}
+\vspace*{\fill}
+\end{document}

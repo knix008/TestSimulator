@@ -1,0 +1,56 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=27mm]{geometry}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\cfoot{\thepage\ / \pageref{LastPage}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\titleformat{\section}{\bfseries}{제\thesection 조}{0.7em}{}
+\setlist[enumerate]{label=(\arabic*), nosep, leftmargin=2.2em}
+
+\begin{document}
+
+\begin{center}{\LARGE\bfseries 번역 용역 계약서}\end{center}
+\vspace{3mm}
+
+한빛출판(이하 ``갑'')과 홍길동(이하 ``을'')은 다음과 같이 계약한다.
+
+\section{할 일}
+을은 갑이 주는 책 한 권(약 300쪽)을 한국어로 옮긴다.
+
+\section{기간}
+\begin{enumerate}
+  \item 을은 계약한 날부터 여섯 달 안에 원고를 낸다.
+  \item 늦어질 때는 한 달 전에 알린다.
+\end{enumerate}
+
+\section{대금}
+\begin{enumerate}
+  \item 대금은 금 일천이백만 원으로 한다.
+  \item 계약할 때 30\%, 원고를 받은 뒤 14일 안에 70\%를 준다.
+\end{enumerate}
+
+\section{권리}
+번역문의 저작권은 을에게 있고, 갑은 다섯 해 동안 책으로 펴낼 수 있다.
+
+\section{그 밖의 일}
+여기에 없는 것은 서로 의논하여 정한다. 계약서를 두 부 만들어 한 부씩 갖는다.
+
+\vspace{10mm}
+\begin{center}\today\end{center}
+\vspace{8mm}
+
+\begin{minipage}[t]{0.46\textwidth}
+  \textbf{갑: 한빛출판}\\[12mm]
+  \rule{\textwidth}{0.4pt}\\ 대표 김민수 (서명)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\textwidth}
+  \textbf{을: 번역가}\\[12mm]
+  \rule{\textwidth}{0.4pt}\\ 홍길동 (서명)
+\end{minipage}
+
+\end{document}

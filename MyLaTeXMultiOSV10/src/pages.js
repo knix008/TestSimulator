@@ -1,6 +1,6 @@
 // A stack of pages in a scrolled window: where each page stands, which ones are in view, their size on
-// the screen, and a canvas for every page in view (those out of view give theirs back). HwpView and
-// PdfView draw on them. Sizes are the engine's: 1/7200 inch.
+// the screen, and a canvas for every page in view (those out of view give theirs back). PdfView draws
+// on them. Sizes are the engine's: 1/7200 inch.
 import { uiZoom } from './uizoom.js';
 
 export const UNIT = 7200 / 96; // units in one CSS pixel at 100 %

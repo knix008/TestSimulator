@@ -51,8 +51,8 @@ fn build_engine(force: bool, quick: bool, verbose: bool) -> Result<()> {
     Ok(())
 }
 
-/// dist/: index.html, src/, vendor/, doc/, assets/, public/ and buildinfo.js — any static
-/// web server can serve it, and the desktop app has it inside.
+/// dist/: index.html, src/, vendor/, doc/, samples/, assets/, public/ and buildinfo.js: what the desktop program has
+/// inside and the server gives out.
 pub fn build() -> Result<()> {
     wasm(false, false)?;
     let root = root();
@@ -67,7 +67,7 @@ pub fn build() -> Result<()> {
     n += 1;
     n += util::copy_dir(&root.join("src"), &dist.join("src"), &none)?;
     // doc/ goes along whole: the user's guide (UsersGuide*.md) is read by the page itself.
-    for optional in ["vendor", "doc"] {
+    for optional in ["vendor", "doc", "samples"] {
         if root.join(optional).is_dir() {
             n += util::copy_dir(&root.join(optional), &dist.join(optional), &none)?;
         }
@@ -81,7 +81,21 @@ pub fn build() -> Result<()> {
     Ok(())
 }
 
-/// dist/ as a zip.
+/// The server for this system, ready to be started: the program, the page (site/), the engine and its files.
+pub fn server(to: &Path) -> Result<()> {
+    build()?;
+    util::run("cargo", &["build", "--release", "-p", "mylatex-server"], &root())?;
+    if to.exists() { std::fs::remove_dir_all(to).with_context(|| format!("removing {}", to.display()))? }
+    std::fs::create_dir_all(to)?;
+    let exe = format!("mylatex-server{}", std::env::consts::EXE_SUFFIX);
+    std::fs::copy(util::target_dir().join("release").join(&exe), to.join(&exe))?;
+    util::copy_dir(&root().join("dist"), &to.join("site"), &|_| false)?;
+    util::copy_dir(&root().join("doc").join("licenses"), &to.join("licenses"), &|_| false)?;
+    for l in ["ko", "en"] { std::fs::copy(root().join("doc").join(format!("Server.{l}.md")), to.join(format!("README.{l}.md")))?; }
+    crate::kit::beside(to)
+}
+
+/// A folder as a zip.
 pub fn zip(dir: &Path, file: &Path) -> Result<()> {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(file)?);
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -95,6 +109,8 @@ pub fn zip(dir: &Path, file: &Path) -> Result<()> {
                 zip.add_directory(format!("{name}/"), options)?;
                 add(zip, base, &path, options)?;
             } else {
+                // A program stays one on Linux and macOS.
+                let options = if name.starts_with("mylatex-server") || name.starts_with("tectonic") { options.unix_permissions(0o755) } else { options };
                 zip.start_file(name, options)?;
                 zip.write_all(&std::fs::read(&path)?)?;
             }

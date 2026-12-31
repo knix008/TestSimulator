@@ -1,9 +1,11 @@
 // The right-click menu of text fields (in dialogs, panels, tool bars and the dialog windows) and of
 // text that is only to be read there: a strip of icon buttons in place of the system's menu.
 import { showMenu } from './menu.js';
-import { readClipboard } from '../editor/clipboard.js';
-import { clipboardWrite } from '../platform/native.js';
+import { clipboardWrite, desktop, clipboardReadAll } from '../platform/native.js';
 import { t } from '../i18n.js';
+
+/** The text on the clipboard: { text }. */
+const readClipboard = async () => (desktop ? clipboardReadAll() : { text: await navigator.clipboard.readText() });
 
 const TEXT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number', '']);
 export const isTextField = (el) => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TEXT_TYPES.has(el.type));

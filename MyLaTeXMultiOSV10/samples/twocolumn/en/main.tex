@@ -1,0 +1,72 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[margin=18mm,columnsep=7mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\title{\textbf{Saving Power in Small Sensor Networks}}
+\author{A. Writer$^{1}$ \and S. Reader$^{2}$\\[1mm]
+  \small $^{1}$Department of Electronics, First University\quad $^{2}$Future Laboratory}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Sensors save power when they collect values and send them together. We propose a way for them to choose by themselves how many to collect. With 50 sensors it saved 37\% of the power.
+\end{abstract}
+
+\section{Introduction}
+
+Sensors that run on batteries spend most of their power on sending~\cite{shannon1948}, because each message needs some preparation. Collecting for too long, however, makes the values late. This paper finds the balance.
+
+\section{Method}
+
+Sending $n$ values together costs
+\begin{equation}
+  C(n) = \frac{E_0 + n E_1}{n} + \lambda n .
+\end{equation}
+This is least at $n^{*}=\sqrt{E_0/\lambda}$. Each sensor measures $E_0$ and corrects $n^{*}$ by itself.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[node distance=6mm, every node/.style={font=\small}, box/.style={draw, rounded corners, minimum width=30mm, minimum height=7mm, fill=blue!7}]
+    \node[box] (a) {Measure};
+    \node[box, below=of a] (b) {Collect};
+    \node[box, below=of b] (c) {Send $n^{*}$ values};
+    \draw[-Stealth] (a) -- (b); \draw[-Stealth] (b) -- (c);
+    \draw[-Stealth] (c.east) -- ++(8mm,0) |- (a.east);
+  \end{tikzpicture}
+  \caption{What a sensor does}
+\end{figure}
+
+\section{Experiment}
+
+Fifty sensors ran for four weeks. Table~\ref{tab:power} has the results.
+
+\begin{table}[htb]
+  \centering
+  \caption{Energy per day}
+  \label{tab:power}
+  \begin{tabular}{lrr}
+    \toprule
+    Method & mWh & Delay (s) \\
+    \midrule
+    At once & 41.2 & 0.1 \\
+    Ten each & 28.9 & 5.2 \\
+    \textbf{This paper} & \textbf{25.9} & \textbf{2.4} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+Letting sensors choose how much to collect lowers both power and delay. Moving sensors come next.
+
+\begin{thebibliography}{9}
+  \bibitem{shannon1948} C. E. Shannon, ``A Mathematical Theory of Communication,'' \emph{Bell System Technical Journal}, 27, 379--423, 1948.
+\end{thebibliography}
+
+\end{document}

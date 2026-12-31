@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{tabularx,booktabs}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\definecolor{main}{HTML}{7C3AED}
+\titleformat{\section}{\bfseries\color{main}}{\thesection.}{0.5em}{}
+\setlist{nosep, leftmargin=*}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.35}
+
+\begin{document}
+
+{\LARGE\bfseries Weekly Meeting}\hfill{\color{main}\today}
+
+\vspace{2mm}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{main}}l X >{\bfseries\color{main}}l X}
+  \toprule
+  Place & Room 301 & Time & 10:00--11:00 \\
+  Chair & A. Writer & Notes & S. Reader \\
+  Present & \multicolumn{3}{l}{A. Writer, S. Reader, J. Lee, S. Park} \\
+  \bottomrule
+\end{tabularx}
+
+\section{From Last Week}
+\begin{itemize}
+  \item The trial version is out; 23 comments came in.
+  \item The draft of the manual was put off to this week.
+\end{itemize}
+
+\section{Topics}
+\begin{itemize}
+  \item The error when saving is mended first.
+  \item The launch will be in the second week of next month.
+\end{itemize}
+
+\section{To Do}
+\rowcolors{2}{main!6}{white}
+\begin{tabularx}{\textwidth}{X l l}
+  \rowcolor{main!18}\textbf{Task} & \textbf{Who} & \textbf{Until} \\
+  Mend the error when saving & J. Lee & Wednesday \\
+  Pass the draft of the manual round & S. Park & Thursday \\
+  Find a place for the launch & S. Reader & Friday \\
+\end{tabularx}
+
+\section{Next Meeting}
+Next week, the same day, 10:00, Room 301
+
+\end{document}

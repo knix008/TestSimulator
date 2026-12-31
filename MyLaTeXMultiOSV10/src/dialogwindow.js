@@ -9,6 +9,7 @@ import { applyFont, applyTheme, themeNow, watchSystemLook } from './themes.js';
 import { applyUiZoom, fittingZoom, uiZoom } from './uizoom.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
+import { listen } from './platform/backend.js';
 import { tauriApi } from './platform/tauriapi.js';
 
 const spec = window.__MYLATEX_DIALOG__;
@@ -71,7 +72,7 @@ async function finish(result) {
 async function start() {
   document.documentElement.classList.add('is-dialog-window');
   applyLook();
-  watchSystemLook(applyLook);
+  watchSystemLook(applyLook); await listen();
   const { getCurrentWebviewWindow } = await tauriApi('webviewWindow');
   const win = getCurrentWebviewWindow();
   await win.listen('window-answer', ({ payload: p }) => { const w = waiting.get(p.id); waiting.delete(p.id); if (p.error) w?.failed(new Error(p.error)); else w?.done(p); });

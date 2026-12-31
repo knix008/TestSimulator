@@ -1,0 +1,51 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=22mm]{geometry}
+\usepackage{tabularx,booktabs}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\definecolor{main}{HTML}{7C3AED}
+\titleformat{\section}{\bfseries\color{main}}{\thesection.}{0.5em}{}
+\setlist{nosep, leftmargin=*}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.35}
+
+\begin{document}
+
+{\LARGE\bfseries 주간 회의록}\hfill{\color{main}\today}
+
+\vspace{2mm}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{main}}l X >{\bfseries\color{main}}l X}
+  \toprule
+  장소 & 3층 회의실 & 시간 & 10:00--11:00 \\
+  진행 & 홍길동 & 기록 & 김민수 \\
+  참석 & \multicolumn{3}{l}{홍길동, 김민수, 이지우, 박서연} \\
+  \bottomrule
+\end{tabularx}
+
+\section{지난 일 확인}
+\begin{itemize}
+  \item 시험판 배포를 마쳤다. 의견이 23건 들어왔다.
+  \item 설명서 초안은 이번 주까지 미루었다.
+\end{itemize}
+
+\section{논의한 것}
+\begin{itemize}
+  \item 의견 가운데 저장 오류를 가장 먼저 고친다.
+  \item 발표는 다음 달 둘째 주로 정했다.
+\end{itemize}
+
+\section{할 일}
+\rowcolors{2}{main!6}{white}
+\begin{tabularx}{\textwidth}{X l l}
+  \rowcolor{main!18}\textbf{할 일} & \textbf{맡은 사람} & \textbf{기한} \\
+  저장 오류 고치기 & 이지우 & 수요일 \\
+  설명서 초안 돌려 보기 & 박서연 & 목요일 \\
+  발표 장소 알아보기 & 김민수 & 금요일 \\
+\end{tabularx}
+
+\section{다음 회의}
+다음 주 같은 요일 10시, 3층 회의실
+
+\end{document}

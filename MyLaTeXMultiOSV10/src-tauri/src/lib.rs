@@ -1,7 +1,8 @@
 // MSVC link.exe prints "Creating library ….dll.lib" (localized) for the cdylib; that note is not a problem.
 #![allow(linker_messages)]
 //! MyLaTeX's desktop program: windows, files, fonts, printers, and the connection to AI services and AI
-//! programs. The documents themselves are handled by the engine (crates/latexcore), which runs in the page.
+//! programs. Projects are read and typeset by crates/texbuild (`tex`); the page has the engine that
+//! reads LaTeX and PDF (crates/latexcore).
 pub mod ai;
 pub mod files;
 pub mod fonts;
@@ -9,6 +10,7 @@ pub mod handover;
 mod i18n;
 pub mod mcp;
 pub mod printing;
+pub mod tex;
 pub mod window_state;
 
 use serde::Serialize;
@@ -506,6 +508,29 @@ fn focus_window(app: AppHandle, label: String) {
     }
 }
 
+/// The preview in a window of its own (src/previewwindow.js), for another screen; a second call brings it
+/// back to the front. Async, as above.
+#[tauri::command]
+async fn open_preview_window(app: AppHandle, title: String) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("preview") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "preview", WebviewUrl::default())
+        .additional_browser_args(BROWSER_ARGS)
+        .title(title)
+        .decorations(false)
+        .shadow(true)
+        .inner_size(820.0, 980.0)
+        .min_inner_size(520.0, 360.0)
+        .visible(false)
+        .initialization_script("window.__MYLATEX_VIEW__ = 'preview';")
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -527,6 +552,7 @@ pub fn run() {
             if handover::handed_over(state_path.as_deref(), &files) {
                 std::process::exit(0);
             }
+            app.manage(tex::Tex::new(app.handle()));
             // First start after the installer: forget the window place, have the page reset its preferences,
             // and open in the language chosen in the installer.
             let install_reset = state_path.as_deref().and_then(window_state::take_install_reset);
@@ -603,6 +629,9 @@ pub fn run() {
             handover::set_open_in,
             window_ready,
             open_guide_window,
+            open_preview_window,
+            tex::tex,
+            tex::projects_folder,
             open_dialog_window,
             fit_dialog_window,
             open_menu_window,

@@ -1,6 +1,6 @@
 // A PDF file in its pages: the engine draws a page as a picture; its words lie over it for selecting,
 // finding and copying.
-import { ask, call, bytesOf } from './engine.js';
+import { call, bytesOf } from './engine.js';
 import { Pages } from './pages.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

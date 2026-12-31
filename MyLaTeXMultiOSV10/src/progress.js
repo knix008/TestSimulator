@@ -1,6 +1,6 @@
 // Long work: a card in the middle of the window with what is done and how far it is, drawn by a worker so that it
 // moves while the page is busy.
-import { CARD, painter } from './progresspaint.js';
+import { painter } from './progresspaint.js';
 import { icon } from './icons.js';
 import { T } from './i18n.js';
 

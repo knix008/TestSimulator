@@ -22,8 +22,8 @@
     "publisher": "SHKWON",
     "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
     "category": "Productivity",
-    "shortDescription": "Editor for HWP, Markdown and PDF documents",
-    "longDescription": "A word processor for HWP and HWPX documents on Windows, macOS, Linux and the web: styles, tables, pictures, shapes, equations, charts, headers and footers, footnotes, memos, tracked changes, mail merge and forms. Edits Markdown, views PDF files, and converts between HWP, HWPX, PDF, Markdown, DOCX, ODT, RTF, HTML and text. An AI assistant can do the work on the open document.",
+    "shortDescription": "Editor for LaTeX documents",
+    "longDescription": "Writes LaTeX documents and shows the typeset pages beside the text, on Windows, macOS, Linux and the web. Typesets by itself or with the TeX that is installed, fetches the packages a document needs, and has buttons for formulas, tables, pictures, references and sources, an outline, 40 samples, Korean documents, PDF, PostScript and EPS. An AI assistant can do the work on the open document.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -32,29 +32,22 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "icons/hwpdoc.ico": "hwpdoc.ico",
-      "icons/hwpdoc.icns": "hwpdoc.icns",
-      "icons/hwpdoc.png": "hwpdoc.png"
+      "icons/texdoc.ico": "texdoc.ico",
+      "icons/texdoc.icns": "texdoc.icns",
+      "icons/texdoc.png": "texdoc.png",
+      "bin/tex-cache.zip": "tex-cache.zip",
+      "../assets/fonts/": "fonts/",
+      "../doc/licenses/": "licenses/"
     },
     "fileAssociations": [
       {
         "ext": [
-          "hwp",
-          "hwt"
+          "tex",
+          "ltx"
         ],
-        "name": "MyLaTeX.hwp",
-        "description": "HWP Document",
-        "mimeType": "application/x-hwp",
-        "role": "Editor"
-      },
-      {
-        "ext": [
-          "hwpx",
-          "hwtx"
-        ],
-        "name": "MyLaTeX.hwpx",
-        "description": "HWPX Document",
-        "mimeType": "application/hwp+zip",
+        "name": "MyLaTeX.tex",
+        "description": "LaTeX Document",
+        "mimeType": "text/x-tex",
         "role": "Editor"
       }
     ],
@@ -85,7 +78,7 @@
         ],
         "files": {
           "/usr/share/mime/packages/mylatex.xml": "linux/mylatex.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-hwp.png": "icons/hwpdoc.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/text-x-tex.png": "icons/texdoc.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"
@@ -98,11 +91,14 @@
         ],
         "files": {
           "/usr/share/mime/packages/mylatex.xml": "linux/mylatex.xml",
-          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-hwp.png": "icons/hwpdoc.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/text-x-tex.png": "icons/texdoc.png"
         },
         "postInstallScript": "linux/postinst.sh",
         "postRemoveScript": "linux/postrm.sh"
       }
-    }
+    },
+    "externalBin": [
+      "bin/tectonic"
+    ]
   }
 }

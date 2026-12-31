@@ -14,8 +14,8 @@
 ;       Yes    : %APPDATA%\com.shkwon.mylatex (window place, install marker,
 ;                background pictures, crash.log) and
 ;                %LOCALAPPDATA%\com.shkwon.mylatex (the WebView2 profile:
-;                settings, recent files and folders, the open-project session,
-;                the database connection, the tutorial history) are deleted.
+;                settings, recent files and folders, the open documents,
+;                the tutorial history, the packages that were installed) are deleted.
 ;       No     : the data is kept; preferences are reset at the next start
 ;                (step 3).
 ;       Cancel : the installation stops; nothing has been changed.
@@ -42,7 +42,7 @@
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
 ; After installing:
-;  4. HWP documents get their own icon (hwpdoc.ico), not the app icon.
+;  4. LaTeX documents get their own icon (texdoc.ico), not the app icon.
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the
 ;     next installation find a folder the user renamed.
@@ -521,21 +521,17 @@ FunctionEnd
   DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "MyLaTeX.Other"
 !macroend
 !macro MumEachType DO
-  !insertmacro ${DO} "hml"
-  !insertmacro ${DO} "docx"
-  !insertmacro ${DO} "docm"
-  !insertmacro ${DO} "dotx"
-  !insertmacro ${DO} "odt"
-  !insertmacro ${DO} "ott"
-  !insertmacro ${DO} "rtf"
-  !insertmacro ${DO} "pdf"
+  !insertmacro ${DO} "bib"
+  !insertmacro ${DO} "sty"
+  !insertmacro ${DO} "cls"
+  !insertmacro ${DO} "bst"
+  !insertmacro ${DO} "tikz"
   !insertmacro ${DO} "md"
   !insertmacro ${DO} "markdown"
-  !insertmacro ${DO} "html"
-  !insertmacro ${DO} "htm"
-  !insertmacro ${DO} "epub"
+  !insertmacro ${DO} "pdf"
+  !insertmacro ${DO} "ps"
+  !insertmacro ${DO} "eps"
   !insertmacro ${DO} "txt"
-  !insertmacro ${DO} "csv"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -557,8 +553,7 @@ FunctionEnd
     Call MumWriteLanguage
   ${EndIf}
   ; 4. Document icons (Tauri registers the types with the app icon).
-  WriteRegStr SHCTX "Software\Classes\MyLaTeX.hwp\DefaultIcon" "" "$INSTDIR\hwpdoc.ico"
-  WriteRegStr SHCTX "Software\Classes\MyLaTeX.hwpx\DefaultIcon" "" "$INSTDIR\hwpdoc.ico"
+  WriteRegStr SHCTX "Software\Classes\MyLaTeX.tex\DefaultIcon" "" "$INSTDIR\texdoc.ico"
   WriteRegStr SHCTX "Software\Classes\MyLaTeX.Other" "" "MyLaTeX"
   WriteRegStr SHCTX "Software\Classes\MyLaTeX.Other\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Runs MyLaTeX in your browser straight from the sources, on a free port. Ctrl+C stops.
+# Runs MyLaTeX in your browser straight from the sources, with its server, on a free port. Ctrl+C stops.
 # Needs Rust (cargo) with the target wasm32-unknown-unknown. No Node.js.
 set -e
 cd "$(dirname "$0")"

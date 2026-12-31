@@ -9,7 +9,7 @@ export const WINDOWS = {
   about: { title: () => T('프로그램 정보', 'About'), width: 540, height: 520, load: () => import('./windows/small.js').then((m) => m.about) },
   shortcuts: { title: () => T('바로 가기 키', 'Keyboard shortcuts'), width: 900, height: 660, fixed: true, load: () => import('./windows/small.js').then((m) => m.shortcuts) },
   tutorialAsk: { title: () => T('튜토리얼', 'Tutorial'), width: 620, height: 330, load: () => import('./windows/small.js').then((m) => m.tutorialAsk) },
-  settings: { title: () => T('설정', 'Settings'), width: 1040, height: 680, fixed: true, load: () => import('./windows/settings.js').then((m) => m.settings) },
+  settings: { title: () => T('설정', 'Settings'), width: 1120, height: 720, fixed: true, load: () => import('./windows/settings.js').then((m) => m.settings) },
   print: { title: () => T('인쇄', 'Print'), width: 1180, height: 780, fixed: true, resizable: true, load: () => import('./windows/print.js').then((m) => m.print) },
   symbols: { title: () => T('문자표', 'Symbols'), width: 780, height: 600, fixed: true, load: () => import('./windows/symbols.js').then((m) => m.symbols) },
   newproject: { title: () => T('새 문서', 'New document'), width: 1040, height: 680, fixed: true, resizable: true, load: () => import('./windows/tex.js').then((m) => m.newproject) },

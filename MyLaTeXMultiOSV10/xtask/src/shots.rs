@@ -19,29 +19,6 @@ pub fn shots() -> Result<()> {
     capture(&scenes, &out_root)
 }
 
-/// `cargo xtask samples`: the examples of the start page as files, to look at and to test with.
-pub fn samples() -> Result<()> {
-    crate::util::run("cargo", &["run", "--quiet", "-p", "latexcore", "--profile", "quick", "--example", "samples", "--", &root().join("samples").to_string_lossy()], &root())
-}
-
-/// `cargo xtask thumbs`: the first page of each example as the start page shows it. Run it after changing an
-/// example or the layout; the pictures are checked in.
-pub fn thumbs() -> Result<()> {
-    crate::web::wasm(false, true)?;
-    let server = serve::start(Site::Sources { tests: true }, 0)?;
-    let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
-    page.goto_app(&format!("{}?quiet", server.url))?;
-    let out = root().join("assets").join("thumbs");
-    std::fs::create_dir_all(&out)?;
-    let count = page.eval("return globalThis.__app.sampleList().samples.length;")?.as_u64().context("no examples")?;
-    for n in 0..count {
-        let data = page.eval(&format!("const {{ ask }} = await import('/src/engine.js'); const {{ toBase64 }} = await import('/src/platform/native.js'); const doc = ask('sample', {{ n: {n}, name: 'x' }}).value.doc; const r = toBase64(ask('page_png', {{ doc, page: 0, scale: 0.5 }}).data); ask('close', {{ doc }}); return r;"))?;
-        std::fs::write(out.join(format!("{:02}.png", n + 1)), base64(data.as_str().context("no picture")?)?)?;
-    }
-    println!("{count} pictures: {}", out.display());
-    Ok(())
-}
-
 /// Runs every scene of `scenes` in each language and photographs it into `out_root`/<language>/.
 fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
     // KEEP_WASM: the module built before (as for the tests).

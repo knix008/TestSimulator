@@ -11,7 +11,7 @@ import { PictureView } from './pictureview.js';
 import { Live } from './live.js';
 import { isTex } from './texlang.js';
 import { T, said, setLanguage, getLanguage, formatBytes } from './i18n.js';
-import { loadSettings, storeSettings, normalizeSettings, loadRecent, storeRecent } from './domain/settings.js';
+import { loadSettings, storeSettings, normalizeSettings, loadRecent, storeRecent, LEFT_LEAST, PANEL_LEAST } from './domain/settings.js';
 import { applyFont, applyTheme, themeNow, watchSystemLook, nextThemeId } from './themes.js';
 import { applyUiZoom, uiZoom } from './uizoom.js';
 import { icon } from './icons.js';
@@ -34,7 +34,7 @@ import { openWindow } from './windows.js';
 import { begin, end, during, mountProgress } from './progress.js';
 import { itemsAt } from './item.js';
 import { HEADS, THEOREMS, TEXT, MATH } from './inserts.js';
-import { packageInto, packagesOf, lineInto, hasHangul, setsKorean, rootOf } from './preamble.js';
+import { packageInto, packagesOf, lineInto, hasHangul, mostlyHangul, setsKorean, rootOf } from './preamble.js';
 import { change as changeCells } from './cells.js';
 import { fileWanted, noteText, problemText } from './notes.js';
 import * as drafts from './drafts.js';
@@ -172,7 +172,7 @@ const app = {
   /** The files of a template, with the title and the author put in. */
   async sampleFiles(id, language, { title = '', author = '' } = {}) {
     const s = this.samples?.samples.find((x) => x.id === id);
-    if (!s) return [['main.tex', `\\documentclass[11pt,a4paper]{article}\n${language === 'ko' ? '\\usepackage{kotex}\n' : ''}\n\\begin{document}\n\n\\end{document}\n`]];
+    if (!s) return [['main.tex', `\\documentclass[11pt,a4paper]{article}\n${language === 'ko' ? '\\usepackage[hangul]{kotex}\n' : ''}\n\\begin{document}\n\n\\end{document}\n`]];
     return Promise.all(s.files.map(async (f) => {
       const r = await fetch(new URL(`samples/${id}/${s.shared?.includes(f) ? 'all' : language}/${f}`, document.baseURI)); if (!r.ok) throw new Error(`no such file: ${f}`);
       const bytes = new Uint8Array(await r.arrayBuffer()); if (f !== s.main) return [f, bytes];
@@ -199,6 +199,14 @@ const app = {
       if (d && this.settings.buildOn !== 'off') this.build({ quiet: true }).catch((error) => this.failed(error));
       return d;
     } finally { end(); }
+  },
+  /** The document to practise on (tutorial): the same one again, with a fresh text. */
+  async practice(name, text) {
+    const root_ = native.desktop ? `${await this.projectsFolder()}/${name}` : this.webProjects.find((p) => p.name === name && p.role === 'owner')?.root;
+    if (!root_ || native.desktop && !(await native.pathsExist([root_]))[0]) return this.create(name, [['main.tex', text]]);
+    const p = await this.enter(root_, native.desktop ? null : name); const d = p.has('main.tex') ? await this.openIn(p, 'main.tex') : null; if (!d) { await p.write('main.tex', text); return this.openIn(p, 'main.tex'); }
+    for (let i = 0; i < 40 && d.view.shared?.fresh; i += 1) await new Promise((done) => { setTimeout(done, 100); });
+    d.view.replace(text); this.learn(d); return d;
   },
   /** A new file beside the others. */
   async newFile(dir = '') {
@@ -512,7 +520,7 @@ const app = {
     const info = p.info(); if (!info.files.some((f) => isTex(f) && hasHangul(p.text(f))) || setsKorean({ class: info.class, packages: packagesOf(p.text(main)).map((name) => ({ name })) }) || !/\\documentclass/.test(p.text(main))) return;
     // A package or class of the project may do it itself.
     if ([...p.texts].some(([f, x]) => /\.(sty|cls)$/i.test(f) && /kotex|xeCJK|luatexko/.test(x.text))) return;
-    if (await this.editFile(p, main, (t) => packageInto(t, 'kotex'))) { this.notice(T('한글이 있어 \\usepackage{kotex} 를 넣었습니다', 'The text has Korean: \\usepackage{kotex} was put in')); await this.saveAll(p); }
+    if (await this.editFile(p, main, (t) => packageInto(t, 'kotex', mostlyHangul(p.text(main)) ? 'hangul' : ''))) { this.notice(T('한글이 있어 \\usepackage{kotex} 를 넣었습니다', 'The text has Korean: \\usepackage{kotex} was put in')); await this.saveAll(p); }
   },
   built(p, r) {
     if (!r) return; const errors = r.notes.filter((n) => n.level === 'error').length;
@@ -1041,7 +1049,7 @@ function resizePanel(event, side) {
   const move = (e) => {
     const d = side === 'left' ? e.clientX - x0 : side === 'right' || side === 'preview' ? x0 - e.clientX : y0 - e.clientY;
     if (side === 'preview') { now = clamp((from + d) / row * 100, 20, 80); root.style.setProperty('--preview-share', `${now}%`); return; }
-    now = side === 'bottom' ? clamp(from + d, 90, 520) : clamp(from + d, 240, Math.floor(root.clientWidth * 0.4)); root.style.setProperty({ left: '--left-width', right: '--right-width', bottom: '--bottom-height' }[side], `${now}px`);
+    now = side === 'bottom' ? clamp(from + d, 90, 520) : clamp(from + d, side === 'left' ? LEFT_LEAST : PANEL_LEAST, Math.floor(root.clientWidth * 0.4)); root.style.setProperty({ left: '--left-width', right: '--right-width', bottom: '--bottom-height' }[side], `${now}px`);
   };
   const up = () => { removeEventListener('mousemove', move, true); removeEventListener('mouseup', up, true); root.classList.remove('resizing'); if (now !== s[key]) app.set({ [key]: Math.round(now) }); };
   addEventListener('mousemove', move, true); addEventListener('mouseup', up, true);
@@ -1099,8 +1107,8 @@ async function main() {
   app.assistant = new Assistant(app);
   app.preview = makePreview(app);
   app.panels = makePanels(app);
-  app.start = makeStart(app);
   app.account = makeAccount(app);
+  app.start = makeStart(app);
   if (app.settings.previewPlace === 'window') app.settings.previewPlace = 'beside';
   onFault(() => app.notice(T('문서 엔진이 멈췄습니다. 저장한 뒤 다시 시작해 주세요', 'The engine stopped. Save and start again'), 'error'));
   try { await start(); } catch (error) { root.textContent = `${T('문서 엔진을 시작할 수 없습니다', 'The engine cannot start')}: ${error.message}`; native.showWindow(); return; }

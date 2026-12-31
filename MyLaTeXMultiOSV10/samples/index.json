@@ -1,0 +1,550 @@
+{
+ "groups": [
+  {
+   "id": "basic",
+   "icon": "fileNew",
+   "ko": "기본",
+   "en": "Basic"
+  },
+  {
+   "id": "research",
+   "icon": "bookFile",
+   "ko": "연구",
+   "en": "Research"
+  },
+  {
+   "id": "school",
+   "icon": "tutorial",
+   "ko": "수업",
+   "en": "School"
+  },
+  {
+   "id": "office",
+   "icon": "docProps",
+   "ko": "업무",
+   "en": "Office"
+  },
+  {
+   "id": "pictures",
+   "icon": "iconInsert",
+   "ko": "발표와 그림",
+   "en": "Slides and pictures"
+  },
+  {
+   "id": "books",
+   "icon": "books",
+   "ko": "책과 생활",
+   "en": "Books and everyday"
+  }
+ ],
+ "samples": [
+  {
+   "id": "blank",
+   "group": "basic",
+   "ko": "빈 문서",
+   "en": "Blank document",
+   "about_ko": "제목과 절 하나만 있는 문서",
+   "about_en": "A title and one section",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "article",
+   "group": "basic",
+   "ko": "논문",
+   "en": "Article",
+   "about_ko": "초록, 그림, 표, 참고 문헌이 있는 논문",
+   "about_en": "A paper with abstract, figure, table and sources",
+   "files": [
+    "main.tex",
+    "refs.bib"
+   ],
+   "main": "main.tex",
+   "shared": [
+    "refs.bib"
+   ]
+  },
+  {
+   "id": "report",
+   "group": "basic",
+   "ko": "보고서",
+   "en": "Report",
+   "about_ko": "표지, 차례, 장이 있는 긴 보고서",
+   "about_en": "A long report with cover, contents and chapters",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "page": 3
+  },
+  {
+   "id": "letter",
+   "group": "basic",
+   "ko": "편지",
+   "en": "Letter",
+   "about_ko": "받는 사람과 보내는 사람이 있는 편지",
+   "about_en": "A letter with sender and addressee",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "twocolumn",
+   "group": "research",
+   "ko": "2단 논문",
+   "en": "Two-column paper",
+   "about_ko": "학술지에서 많이 쓰는 두 단 모양",
+   "about_en": "The two columns many journals use",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "thesis",
+   "group": "research",
+   "ko": "학위 논문",
+   "en": "Thesis",
+   "about_ko": "장마다 파일을 나눈 학위 논문",
+   "about_en": "A thesis with a file for each chapter",
+   "files": [
+    "main.tex",
+    "chapters/introduction.tex",
+    "chapters/method.tex",
+    "chapters/results.tex",
+    "refs.bib"
+   ],
+   "main": "main.tex",
+   "shared": [
+    "refs.bib"
+   ],
+   "page": 6
+  },
+  {
+   "id": "proposal",
+   "group": "research",
+   "ko": "연구 계획서",
+   "en": "Research proposal",
+   "about_ko": "목표, 일정, 예산이 있는 계획서",
+   "about_en": "Goals, schedule and budget",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "poster",
+   "group": "research",
+   "ko": "학회 포스터",
+   "en": "Conference poster",
+   "about_ko": "A1 크기, 세 단 포스터",
+   "about_en": "A poster in A1 with three columns",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "homework",
+   "group": "school",
+   "ko": "숙제",
+   "en": "Homework",
+   "about_ko": "문제와 풀이를 나누어 쓰는 숙제",
+   "about_en": "Problems and their solutions",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "exam",
+   "group": "school",
+   "ko": "시험지",
+   "en": "Exam paper",
+   "about_ko": "배점과 답 쓸 자리가 있는 시험지",
+   "about_en": "Points and room for the answers",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "labreport",
+   "group": "school",
+   "ko": "실험 보고서",
+   "en": "Lab report",
+   "about_ko": "EPS 그림과 오차 계산이 있는 보고서",
+   "about_en": "With an EPS picture and errors",
+   "files": [
+    "main.tex",
+    "pendulum.eps"
+   ],
+   "main": "main.tex",
+   "shared": [
+    "pendulum.eps"
+   ]
+  },
+  {
+   "id": "notes",
+   "group": "school",
+   "ko": "강의 노트",
+   "en": "Lecture notes",
+   "about_ko": "정의, 정리, 예제가 있는 노트",
+   "about_en": "Definitions, theorems and examples",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "minutes",
+   "group": "office",
+   "ko": "회의록",
+   "en": "Minutes",
+   "about_ko": "참석자, 안건, 할 일 표",
+   "about_en": "People, topics and what is to do",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "cv",
+   "group": "office",
+   "ko": "이력서",
+   "en": "Résumé",
+   "about_ko": "한 쪽으로 정리한 이력서",
+   "about_en": "A résumé on one page",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "invoice",
+   "group": "office",
+   "ko": "견적서",
+   "en": "Quotation",
+   "about_ko": "합계를 스스로 계산하는 견적서",
+   "about_en": "A quotation that adds up by itself",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "plan",
+   "group": "office",
+   "ko": "사업 계획서",
+   "en": "Project plan",
+   "about_ko": "일정표와 위험 표가 있는 계획서",
+   "about_en": "With a schedule and a table of risks",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "slides",
+   "group": "pictures",
+   "ko": "발표 자료",
+   "en": "Slides",
+   "about_ko": "16:9 화면의 발표 자료",
+   "about_en": "A presentation for a wide screen",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "page": 2,
+   "wide": true
+  },
+  {
+   "id": "lecture",
+   "group": "pictures",
+   "ko": "강의 슬라이드",
+   "en": "Lecture slides",
+   "about_ko": "정리와 수식이 있는 수업 자료",
+   "about_en": "Theorems and formulas for a class",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "page": 1,
+   "wide": true
+  },
+  {
+   "id": "diagrams",
+   "group": "pictures",
+   "ko": "도식 모음",
+   "en": "Diagrams",
+   "about_ko": "흐름도, 나무, 상태도, 회로",
+   "about_en": "Flowchart, tree, states and a circuit",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "plots",
+   "group": "pictures",
+   "ko": "그래프 모음",
+   "en": "Plots",
+   "about_ko": "선, 막대, 점, 곡면 그래프",
+   "about_en": "Lines, bars, points and a surface",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "book",
+   "group": "books",
+   "ko": "책",
+   "en": "Book",
+   "about_ko": "부와 장, 찾아보기가 있는 책",
+   "about_en": "Parts, chapters and an index",
+   "files": [
+    "main.tex",
+    "chapters/dandelion.tex",
+    "chapters/clover.tex"
+   ],
+   "main": "main.tex",
+   "page": 3
+  },
+  {
+   "id": "cheatsheet",
+   "group": "books",
+   "ko": "공식 정리",
+   "en": "Formula sheet",
+   "about_ko": "가로 한 쪽, 세 단 공식집",
+   "about_en": "One page, three columns",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "manual",
+   "group": "books",
+   "ko": "프로그램 설명서",
+   "en": "Software manual",
+   "about_ko": "코드와 명령 표가 있는 설명서",
+   "about_en": "With code and a table of commands",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "newsletter",
+   "group": "office",
+   "ko": "소식지",
+   "en": "Newsletter",
+   "about_ko": "여러 단으로 된 동네 소식지",
+   "about_en": "News in columns",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "memo",
+   "group": "basic",
+   "ko": "업무 메모",
+   "en": "Memo",
+   "about_ko": "받는 사람과 제목이 있는 한 쪽 메모",
+   "about_en": "One page with addressee and subject",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "essay",
+   "group": "basic",
+   "ko": "수필",
+   "en": "Essay",
+   "about_ko": "큰 첫 글자와 넓은 여백의 글",
+   "about_en": "A large first letter and wide margins",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "response",
+   "group": "research",
+   "ko": "심사 답변서",
+   "en": "Reply to reviewers",
+   "about_ko": "심사 의견에 하나씩 답하는 글",
+   "about_en": "An answer to every comment",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "algorithm",
+   "group": "research",
+   "ko": "알고리즘",
+   "en": "Algorithm",
+   "about_ko": "의사 코드와 복잡도 표",
+   "about_en": "Pseudocode and running times",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "chemistry",
+   "group": "school",
+   "ko": "화학 노트",
+   "en": "Chemistry notes",
+   "about_ko": "화학식, 반응식, 분자 그림",
+   "about_en": "Formulas, reactions and molecules",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "worksheet",
+   "group": "school",
+   "ko": "학습지",
+   "en": "Worksheet",
+   "about_ko": "초등 산수 연습 문제지",
+   "about_en": "Sums for primary school",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "flashcards",
+   "group": "school",
+   "ko": "낱말 카드",
+   "en": "Flashcards",
+   "about_ko": "잘라서 쓰는 외국어 카드",
+   "about_en": "Cards for words, to be cut out",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "certificate",
+   "group": "office",
+   "ko": "상장",
+   "en": "Certificate",
+   "about_ko": "테두리가 있는 가로 상장",
+   "about_en": "A framed certificate, landscape",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "wide": true
+  },
+  {
+   "id": "contract",
+   "group": "office",
+   "ko": "계약서",
+   "en": "Contract",
+   "about_ko": "조항 번호와 서명 자리가 있는 계약서",
+   "about_en": "Numbered clauses and signatures",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "businesscards",
+   "group": "office",
+   "ko": "명함",
+   "en": "Business cards",
+   "about_ko": "A4 한 장에 명함 열 장",
+   "about_en": "Ten cards on one sheet",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "timeline",
+   "group": "pictures",
+   "ko": "연표",
+   "en": "Timeline",
+   "about_ko": "책의 역사를 그린 연표",
+   "about_en": "The history of the book",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "mindmap",
+   "group": "pictures",
+   "ko": "마인드맵",
+   "en": "Mind map",
+   "about_ko": "생각을 가지로 펼친 그림",
+   "about_en": "Ideas on branches",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "wide": true
+  },
+  {
+   "id": "recipe",
+   "group": "books",
+   "ko": "요리법",
+   "en": "Recipe",
+   "about_ko": "재료와 차례를 나란히 둔 요리법",
+   "about_en": "Ingredients beside the steps",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "calendar",
+   "group": "books",
+   "ko": "달력",
+   "en": "Calendar",
+   "about_ko": "해와 달을 정하면 그려지는 달력",
+   "about_en": "Give a year and a month",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "wide": true
+  },
+  {
+   "id": "invitation",
+   "group": "books",
+   "ko": "초대장",
+   "en": "Invitation",
+   "about_ko": "잔치에 부르는 접지 않는 카드",
+   "about_en": "A card for a party",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex"
+  },
+  {
+   "id": "timetable",
+   "group": "school",
+   "ko": "시간표",
+   "en": "Timetable",
+   "about_ko": "색으로 구별한 한 주 시간표",
+   "about_en": "A week in colours",
+   "files": [
+    "main.tex"
+   ],
+   "main": "main.tex",
+   "wide": true
+  }
+ ]
+}

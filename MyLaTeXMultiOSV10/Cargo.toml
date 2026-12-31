@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/latexcore", "crates/latexcore-wasm", "crates/texbuild", "crates/server"]
+members = ["crates/latexcore", "crates/latexcore-wasm", "crates/texbuild", "crates/server", "src-tauri"]
 default-members = ["crates/latexcore", "crates/texbuild", "crates/server"]
 exclude = ["xtask"]
 

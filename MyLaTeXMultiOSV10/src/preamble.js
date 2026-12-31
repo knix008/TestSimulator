@@ -2,6 +2,8 @@
 
 /** Text without its comments, every place where it was. */
 export const plain = (t) => t.replace(/(?<!\\)((?:\\\\)*)%[^\n]*/g, (m, a) => a + ' '.repeat(m.length - a.length));
+/** Korean from beginning to end: then the names of tables and figures and the date are Korean, too. */
+export const mostlyHangul = (t) => { const w = plain(t).replace(/\\[A-Za-z]+/g, ''); return (w.match(/[가-힣]/g) ?? []).length > (w.match(/[A-Za-z]+/g) ?? []).length; };
 export const hasHangul = (t) => /[ᄀ-ᇿ㄰-㆏가-힯]/.test(plain(t));
 /** Classes and packages that set Korean by themselves. */
 const KOREAN = ['kotex', 'xetexko', 'luatexko', 'xeCJK', 'CJKutf8', 'CJK', 'ko.TeX', 'dhucs', 'polyglossia'];

@@ -1,0 +1,63 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=16mm]{geometry}
+\usepackage{multicol}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\definecolor{main}{HTML}{9F1239}
+\pagestyle{empty}
+\setlength{\parindent}{1em}
+\linespread{1.25}
+\setlength{\columnsep}{7mm}
+\setlength{\columnseprule}{0.3pt}
+\newcommand{\headline}[1]{\par\medskip\noindent{\Large\bfseries\color{main}#1\par}\smallskip\noindent\ignorespaces}
+
+\begin{document}
+
+\begin{center}
+  {\color{main}\rule{\textwidth}{1.2pt}}\\[3mm]
+  {\fontsize{38pt}{44pt}\selectfont\bfseries\color{main} The Corner Post}\\[2mm]
+  No.\ 27 \hfill \today \hfill Free\\[1mm]
+  {\color{main}\rule{\textwidth}{0.5pt}}
+\end{center}
+
+\begin{multicols}{3}
+
+\headline{The Little Library Opens Again}
+After three months of work the library opens on Monday. The room for children is twice as large, and the roof no longer leaks. Everybody who comes on the first day gets a bookmark.
+
+It is open from nine to eight, on Mondays, too.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+  \fill[main!12] (0,0) rectangle (5.4,3.2);
+  \foreach \x/\h/\c in {0.4/2.3/red!55,0.9/2.0/blue!50,1.4/2.6/orange!70,1.9/2.1/teal!60,2.5/2.4/purple!50,3.0/1.9/yellow!80!black,3.5/2.5/green!50!black,4.1/2.2/main!70,4.6/2.0/cyan!60} \fill[\c] (\x,0.3) rectangle ++(0.4,\h);
+  \draw[thick] (0.2,0.3) -- (5.2,0.3);
+\end{tikzpicture}
+\end{center}
+
+\headline{Gardeners Wanted}
+Four beds are free in the garden on the hill. If you want to grow lettuce and tomatoes with us, write to us this month. We lend you the tools.
+
+\begin{tcolorbox}[colback=main!6, colframe=main!70, title={This Month}, fonttitle=\bfseries, left=2mm, right=2mm]
+  \noindent\textbf{5} Clean the street\par
+  \noindent\textbf{12} Book market\par
+  \noindent\textbf{20} Film night\par
+  \noindent\textbf{27} Neighbours meet
+\end{tcolorbox}
+
+\headline{The Secret of the Bakery}
+At four in the morning the first light in the street is that of the bakery. Sam Reader has kept the same sourdough for thirty years. ``Dough gets as good as you are patient,'' says the baker.
+
+From this month on there are lessons every Saturday for up to eight people.
+
+\headline{Letters}
+I loved the pictures of cats in the last issue. Please print our dog, too. --- J. Lee
+
+\end{multicols}
+
+\vfill
+\begin{center}
+  \small Send us your words and pictures: post@example.com
+\end{center}
+
+\end{document}

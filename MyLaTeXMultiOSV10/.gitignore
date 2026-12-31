@@ -4,6 +4,7 @@ dist/
 release/
 /public/latexcore.wasm
 /src-tauri/gen/
+/src-tauri/bin/
 
 # ───── Installers and the web zip: the build-* scripts copy them into this folder
 /MyLaTeX-*.exe

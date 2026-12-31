@@ -9,6 +9,7 @@ use std::path::Path;
 /// The page is served from the sources as they are, so a reload (F5) shows every edit; Rust edits
 /// rebuild the app (tauri dev watches src-tauri/).
 pub fn start(extra: &[String]) -> Result<()> {
+    crate::kit::ready(false)?;
     web::wasm(false, true)?;
     let port = util::free_port(1547)?;
     let server = serve::start(Site::Sources { tests: false }, port)?;
@@ -23,24 +24,30 @@ pub fn start(extra: &[String]) -> Result<()> {
     std::process::exit(status.code().unwrap_or(0));
 }
 
-/// `cargo xtask serve [--dist]`: the web app in your browser (sources, or the built dist/).
+/// `cargo xtask serve [--dist]`: the server for one person on this computer, with the sources (a reload shows
+/// every edit) or the built dist/. Its projects are in target/serve-data.
 pub fn serve_web(dist: bool, open: bool) -> Result<()> {
-    let site = if dist {
-        web::build()?;
-        Site::Folder(root().join("dist"))
-    } else {
-        web::wasm(false, true)?;
-        Site::Sources { tests: false }
-    };
+    let site = if dist { web::build()?; root().join("dist") } else { web::wasm(false, true)?; root() };
+    let cache = crate::kit::unpacked()?;
+    util::run("cargo", &["build", "-p", "mylatex-server"], &root())?;
     let port = util::free_port(1547)?;
-    let server = serve::start(site, port)?;
-    println!("{NAME} on {}  (Ctrl+C stops)", server.url);
+    let url = format!("http://127.0.0.1:{port}/");
+    let mut server = util::command(&util::target_dir().join("debug").join("mylatex-server").to_string_lossy())
+        .args(["--local", "--port", &port.to_string(), "--site", &site.to_string_lossy(), "--data", &util::target_dir().join("serve-data").to_string_lossy()])
+        .env("MYLATEX_TECTONIC", crate::kit::tectonic()?)
+        .env("MYLATEX_TEST_CACHE", cache)
+        .spawn()
+        .context("starting the server")?;
     if open {
-        open_browser(&server.url);
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() { break }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        open_browser(&url);
     }
-    loop {
-        std::thread::park();
-    }
+    println!("{NAME} on {url}  (Ctrl+C stops)");
+    server.wait()?;
+    Ok(())
 }
 
 /// The system's browser on `url` (a failure only says so: the address is printed above).
@@ -138,16 +145,18 @@ pub fn build(target: &str) -> Result<()> {
     std::fs::create_dir_all(&release)?;
     for t in wanted {
         if t == "web" {
-            web::build()?;
+            let folder = util::target_dir().join("server");
+            web::server(&folder)?;
             let zip = release.join(format!("{NAME}-Web-{version}.zip"));
-            web::zip(&root().join("dist"), &zip)?;
+            web::zip(&folder, &zip)?;
             std::fs::copy(&zip, root().join(zip.file_name().unwrap()))?;
-            println!("\nWeb app: {} (release/ and the project folder) — unzip it onto any web server.", zip.file_name().unwrap().to_string_lossy());
+            println!("\nWeb app: {} (release/ and the project folder) — unzip it on the computer that shall serve it and start mylatex-server.", zip.file_name().unwrap().to_string_lossy());
             continue;
         }
         if running_here() {
             bail!("{NAME} started from this folder is running and keeps its exe locked: close it first");
         }
+        crate::kit::ready(false)?;
         let bundles = match t {
             "win" => "nsis",
             "mac" => "app,dmg",

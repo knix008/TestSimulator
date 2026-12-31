@@ -153,8 +153,6 @@
 .insp-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc > .md-editor { position: absolute; inset: 0; }
 .doc :focus-visible, .doc:focus-visible, #app .page-view:focus-visible { outline: none; }
-.settings-dialog .tabs { grid-template-columns: repeat(9, minmax(0, 1fr)); }
-.settings-dialog .tabs .tab { padding-inline: 4px; }
 .ai-services { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
 .form-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 34px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: none; color: var(--text); font: inherit; cursor: pointer; }

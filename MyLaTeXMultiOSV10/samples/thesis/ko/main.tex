@@ -1,0 +1,43 @@
+\documentclass[12pt,a4paper,oneside]{book}
+\usepackage[hangul]{kotex}
+\usepackage[top=30mm,bottom=30mm,left=35mm,right=25mm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\onehalfspacing
+
+\begin{document}
+
+\frontmatter
+\begin{titlepage}
+  \centering
+  \vspace*{20mm}
+  {\Large 석사 학위 논문\par}
+  \vspace{25mm}
+  {\huge\bfseries 도시 나무의 그늘이\\ 기온에 주는 영향\par}
+  \vspace{35mm}
+  {\Large 홍길동\par}
+  \vfill
+  {\large 한국대학교 대학원\\ 환경공학과\par}
+  \vspace{10mm}
+  {\large \the\year\par}
+\end{titlepage}
+
+\chapter{초록}
+여름 한낮에 도시의 길 40곳에서 기온을 쟀다. 나무 그늘이 있는 길은 없는 길보다 평균 2.8도 낮았다.
+
+\tableofcontents
+\listoftables
+
+\mainmatter
+\input{chapters/introduction}
+\input{chapters/method}
+\input{chapters/results}
+
+\backmatter
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

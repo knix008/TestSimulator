@@ -1,0 +1,32 @@
+\documentclass[11pt,a5paper,openany]{book}
+\usepackage[top=20mm,bottom=22mm,inner=20mm,outer=16mm]{geometry}
+\usepackage{lettrine}
+\usepackage{fancyhdr}
+\usepackage{makeidx}
+\usepackage[hidelinks]{hyperref}
+\makeindex
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\thepage\quad\nouppercase{\leftmark}}
+\fancyhead[RO]{\nouppercase{\rightmark}\quad\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\title{A Little Book of Plants\\ for People Who Walk}
+\author{Alex Writer}
+\date{\the\year}
+
+\begin{document}
+
+\frontmatter
+\maketitle
+\tableofcontents
+
+\mainmatter
+\part{By the Road}
+\input{chapters/dandelion}
+\input{chapters/clover}
+
+\backmatter
+\printindex
+
+\end{document}

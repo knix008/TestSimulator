@@ -1,0 +1,48 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fontawesome5}
+\usepackage[hidelinks]{hyperref}
+\definecolor{main}{HTML}{0B5C8A}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{nosep, leftmargin=1.2em, topsep=2pt}
+\titleformat{\section}{\large\bfseries\color{main}}{}{0pt}{}[\vspace{-1.4ex}{\color{main!45}\rule{\textwidth}{0.8pt}}]
+\titlespacing{\section}{0pt}{3.2ex}{1.4ex}
+\newcommand{\entry}[3]{\textbf{#1}\hfill{\color{gray}#3}\\{\itshape #2}\par}
+
+\usepackage{array}
+\begin{document}
+
+{\Huge\bfseries\color{main} Alex Writer}\\[1.5mm]
+{\large Software Developer}\\[2.5mm]
+\faEnvelope\ writer@example.com \quad \faPhone\ +00 123 456 789 \quad \faGlobe\ \url{example.com} \quad \faMapMarker*\ Springfield
+
+\section{Profile}
+I build tools that people like to use. For eight years I have worked on editors and data tools.
+
+\section{Experience}
+\entry{Bright Software}{Senior developer}{2021 -- now}
+\begin{itemize}
+  \item Rewrote the engine of an editor; documents open in half the time
+  \item Led a team of five
+\end{itemize}
+\medskip
+\entry{Data Lab}{Developer}{2018 -- 2021}
+\begin{itemize}
+  \item Designed and ran a system for 200 million records a day
+\end{itemize}
+
+\section{Education}
+\entry{First University}{B.Sc.\ in Computer Science}{2014 -- 2018}
+
+\section{Skills}
+\begin{tabular}{@{}>{\bfseries}ll@{}}
+  Languages & Rust, Python, JavaScript, SQL \\
+  Tools & Git, Linux, \LaTeX \\
+  Speaks & English, some Japanese \\
+\end{tabular}
+
+\end{document}

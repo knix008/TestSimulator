@@ -1,0 +1,35 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=20mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\pagestyle{empty}
+\definecolor{gold}{HTML}{A67C1E}
+\definecolor{ink}{HTML}{1F2A44}
+
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[gold, line width=1.4mm] ($(current page.south west)+(11mm,11mm)$) rectangle ($(current page.north east)-(11mm,11mm)$);
+  \draw[gold, line width=0.4mm] ($(current page.south west)+(14mm,14mm)$) rectangle ($(current page.north east)-(14mm,14mm)$);
+  \begin{scope}[shift={($(current page.south)+(0,42mm)$)}]
+    \foreach \a in {0,15,...,345} \fill[gold!75] (\a:12mm) -- (\a+7.5:15mm) -- (\a+15:12mm) -- cycle;
+    \fill[gold] (0,0) circle (12mm); \draw[white, thick] (0,0) circle (10mm);
+    \node[white, font=\Large\bfseries] {최우수};
+  \end{scope}
+\end{tikzpicture}
+
+\centering
+\vspace*{2mm}
+{\fontsize{46pt}{54pt}\selectfont\bfseries\color{gold} 상\hspace{0.6em}장\par}
+\vspace{9mm}
+{\Large\color{ink} 어린이 글짓기 대회 최우수상\par}
+\vspace{7mm}
+{\fontsize{30pt}{38pt}\selectfont\bfseries\color{ink} 홍길동\par}
+\vspace{7mm}
+{\large\color{ink}\begin{minipage}{0.68\textwidth}\centering
+위 어린이는 제12회 어린이 글짓기 대회에서 뛰어난 솜씨로 위와 같은 성적을 거두었으므로 이 상장을 드립니다.
+\end{minipage}\par}
+\vfill
+{\large\color{ink} \today \hfill 한빛 도서관장 김민수\par}
+\vspace*{3mm}
+\end{document}

@@ -39,7 +39,7 @@ export function makeCommands(app) {
   add('exportZip', '프로젝트를 ZIP으로 저장…', 'Save the project as a ZIP…', 'exportFile', '', () => app.exportTo('zip'), typeset);
   add('toLatex', 'LaTeX 문서로 바꾸기', 'Turn into LaTeX', 'convertKind', '', () => app.toLatex(), { when: () => app.mode === 'md' });
   add('print', '인쇄…', 'Print…', 'print', 'Ctrl+P', () => app.print(), any);
-  add('share', '공유…', 'Share…', 'user', '', () => app.share(), { for: 'doc', when: () => Boolean(app.server && !app.server.local && app.project?.role === 'owner') });
+  add('share', '공유…', 'Share…', 'sharePeople', '', () => app.share(), { for: 'doc', when: () => Boolean(app.server && !app.server.local && app.project?.role === 'owner') });
   add('close', '닫기', 'Close', 'closeTab', 'Ctrl+F4 | Ctrl+W', () => app.close(), any);
   add('closeOthers', '다른 탭 닫기', 'Close the others', 'tabsCloseOthers', '', () => app.closeOthers(), { for: 'doc', when: () => app.docs.length > 1 });
   add('closeAll', '모두 닫기', 'Close all', 'closeAll', '', () => app.closeAll(), any);
@@ -58,13 +58,13 @@ export function makeCommands(app) {
   add('findNext', '다음 찾기', 'Find next', 'stepForward', 'F3', () => app.panels.findStep(1), any);
   add('findPrev', '이전 찾기', 'Find previous', 'stepBack', 'Shift+F3', () => app.panels.findStep(-1), any);
   add('goTo', '줄로 가기…', 'Go to a line…', 'goTo', 'Ctrl+G', () => app.goTo());
-  add('openTarget', '가리키는 곳으로', 'Go to what it names', 'goToTarget', 'F12', () => app.openTarget(), { for: 'tex' });
+  add('openTarget', '가리키는 곳으로', 'Go to what it names', 'openTarget', 'F12', () => app.openTarget(), { for: 'tex' });
   deed('indentMore', '들여쓰기', 'Indent', 'indentMore', 'Ctrl+]', 'more'); deed('indentLess', '내어쓰기', 'Outdent', 'hangingIndent', 'Ctrl+[', 'less');
   deed('lineUp', '줄을 위로', 'Move the line up', 'moveUp', 'Alt+ArrowUp', 'up'); deed('lineDown', '줄을 아래로', 'Move the line down', 'moveDown', 'Alt+ArrowDown', 'down');
   deed('lineCopy', '줄 한 벌 더', 'Copy the line below', 'duplicate', 'Alt+Shift+ArrowDown', 'copy'); deed('lineDelete', '줄 지우기', 'Delete the line', 'trash', 'Ctrl+Shift+K', 'delete');
-  deed('nextSame', '같은 말 하나 더 선택', 'Select the next same word', 'selectAll', 'Ctrl+D', 'next'); deed('complete', '자동 완성', 'Complete', 'bulb', 'Ctrl+Space', 'complete');
+  deed('nextSame', '같은 말 하나 더 선택', 'Select the next same word', 'nextSame', 'Ctrl+D', 'next'); deed('complete', '자동 완성', 'Complete', 'completeWord', 'Ctrl+Space', 'complete');
   const see = { when: null };
-  deed('fold', '접기', 'Fold', 'mdFold', 'Ctrl+Alt+[', 'fold', see); deed('unfold', '펴기', 'Unfold', 'chevronDown', 'Ctrl+Alt+]', 'unfold', see); deed('foldAll', '모두 접기', 'Fold all', 'rowsEven', '', 'foldAll', see); deed('unfoldAll', '모두 펴기', 'Unfold all', 'list', '', 'unfoldAll', see);
+  deed('fold', '접기', 'Fold', 'mdFold', 'Ctrl+Alt+[', 'fold', see); deed('unfold', '펴기', 'Unfold', 'chevronDown', 'Ctrl+Alt+]', 'unfold', see); deed('foldAll', '모두 접기', 'Fold all', 'foldAll', '', 'foldAll', see); deed('unfoldAll', '모두 펴기', 'Unfold all', 'unfoldAll', '', 'unfoldAll', see);
   add('tidy', '원문 정돈', 'Tidy the source', 'autoArrange', 'Alt+Shift+F', () => app.tidy(), { for: 'text', when: write(() => ['tex', 'bib'].includes(app.mode)) });
   add('removeComments', '주석 모두 지우기', 'Take away every comment', 'clearFormat', '', () => app.removeComments(), { for: 'tex', when: write() });
 

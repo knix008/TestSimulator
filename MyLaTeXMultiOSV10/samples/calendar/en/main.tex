@@ -1,0 +1,37 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[margin=12mm]{geometry}
+\usepackage{tikz}
+\usepackage{pgfcalendar}
+\pagestyle{empty}
+\definecolor{main}{HTML}{1E40AF}
+
+% Change the year and the month; \event writes into a day.
+\newcommand{\calyear}{2027}
+\newcommand{\calmonth}{03}
+\newcommand{\monthname}{March}
+
+\newcount\week
+
+\begin{document}
+\centering
+{\fontsize{34pt}{40pt}\selectfont\bfseries\color{main} \monthname\ \textcolor{gray}{\calyear}}
+
+\vspace{4mm}
+\begin{tikzpicture}[x=38mm, y=25mm]
+  \foreach \n/\c [count=\x from 0] in {Mon/black!70,Tue/black!70,Wed/black!70,Thu/black!70,Fri/black!70,Sat/blue!70!black,Sun/red!75!black} \node[font=\large\bfseries, text=\c] at (\x+0.5,0.16) {\n};
+  \pgfcalendar{month}{\calyear-\calmonth-01}{\calyear-\calmonth-last}{%
+    \begin{scope}[shift={(\pgfcalendarcurrentweekday,-\the\week)}]
+      \colorlet{daycolor}{black!80}
+      \ifnum\pgfcalendarcurrentweekday=5 \colorlet{daycolor}{blue!70!black}\fi
+      \ifnum\pgfcalendarcurrentweekday=6 \colorlet{daycolor}{red!75!black}\fi
+      \draw[gray!50] (0,0) rectangle (1,-1);
+      \node[anchor=north west, font=\Large\bfseries, text=daycolor] at (0.02,-0.03) {\pgfcalendarcurrentday};
+      \coordinate (d\pgfcalendarcurrentday) at (0.5,-0.62);
+    \end{scope}
+    \ifnum\pgfcalendarcurrentweekday=6 \global\advance\week by 1\fi}
+  \newcommand{\event}[2]{\node[fill=main!14, rounded corners, text width=30mm, align=center, font=\small] at (d#1) {#2};}
+  \event{02}{School begins}
+  \event{14}{Family day}
+  \event{20}{First day of spring}
+\end{tikzpicture}
+\end{document}

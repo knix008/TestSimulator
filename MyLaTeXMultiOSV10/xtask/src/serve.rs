@@ -13,8 +13,6 @@ use std::sync::Arc;
 pub enum Site {
     /// The project folder as the page sees it in development.
     Sources { tests: bool },
-    /// A built folder (dist/).
-    Folder(PathBuf),
 }
 
 pub struct Server {

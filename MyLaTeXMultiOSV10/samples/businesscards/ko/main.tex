@@ -1,0 +1,23 @@
+\documentclass[a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=13.5mm]{geometry}
+\usepackage{tikz}
+\usepackage{fontawesome5}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{0F766E}
+
+\newcommand{\businesscard}{%
+\begin{tikzpicture}[baseline=0]
+  \draw[gray!45, very thin] (0,0) rectangle (90mm,53mm);
+  \fill[main] (0,0) rectangle (5mm,53mm);
+  \fill[main!18] (90mm,53mm) -- ++(-26mm,0) arc (180:270:26mm) -- cycle;
+  \node[anchor=north west, font=\LARGE\bfseries] at (10mm,46mm) {홍길동};
+  \node[anchor=north west, main] at (10mm,37mm) {책임 디자이너};
+  \node[anchor=south west, font=\small, align=left] at (10mm,5mm) {\textbf{길동 가구}\\ \faPhone\ 010-1234-5678\\ \faEnvelope\ writer@example.com\\ \faMapMarker*\ 서울시 중구 세종대로 110};
+\end{tikzpicture}}
+
+\begin{document}
+\centering
+\foreach \i in {1,...,5} {\businesscard\businesscard\par\nointerlineskip}
+\end{document}

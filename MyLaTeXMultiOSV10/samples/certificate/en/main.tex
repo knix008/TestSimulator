@@ -1,0 +1,34 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\pagestyle{empty}
+\definecolor{gold}{HTML}{A67C1E}
+\definecolor{ink}{HTML}{1F2A44}
+
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[gold, line width=1.4mm] ($(current page.south west)+(11mm,11mm)$) rectangle ($(current page.north east)-(11mm,11mm)$);
+  \draw[gold, line width=0.4mm] ($(current page.south west)+(14mm,14mm)$) rectangle ($(current page.north east)-(14mm,14mm)$);
+  \begin{scope}[shift={($(current page.south)+(0,42mm)$)}]
+    \foreach \a in {0,15,...,345} \fill[gold!75] (\a:12mm) -- (\a+7.5:15mm) -- (\a+15:12mm) -- cycle;
+    \fill[gold] (0,0) circle (12mm); \draw[white, thick] (0,0) circle (10mm);
+    \node[white, font=\Large\bfseries] {1st};
+  \end{scope}
+\end{tikzpicture}
+
+\centering
+\vspace*{2mm}
+{\fontsize{46pt}{54pt}\selectfont\bfseries\color{gold} Certificate\par}
+\vspace{9mm}
+{\Large\color{ink} First prize in the writing contest\par}
+\vspace{7mm}
+{\fontsize{30pt}{38pt}\selectfont\bfseries\color{ink} Alex Writer\par}
+\vspace{7mm}
+{\large\color{ink}\begin{minipage}{0.68\textwidth}\centering
+for an outstanding story in the twelfth contest for young writers.
+\end{minipage}\par}
+\vfill
+{\large\color{ink} \today \hfill Sam Reader, City Library\par}
+\vspace*{3mm}
+\end{document}

@@ -1,0 +1,58 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=22mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,automata,trees}
+\usepackage{circuitikz}
+\pagestyle{empty}
+\tikzset{box/.style={draw, rounded corners, fill=blue!8, minimum width=28mm, minimum height=8mm}, ask/.style={draw, diamond, aspect=2.2, fill=orange!15, inner sep=1pt}, line/.style={-Stealth, thick}}
+
+\begin{document}
+
+\section*{흐름도}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 16mm]
+  \node[box] (start) {문서 쓰기};
+  \node[box, below=of start] (build) {조판하기};
+  \node[ask, below=of build] (ok) {오류?};
+  \node[box, right=of ok] (fix) {고치기};
+  \node[box, below=of ok] (print) {인쇄하기};
+  \draw[line] (start) -- (build);
+  \draw[line] (build) -- (ok);
+  \draw[line] (ok) -- node[above] {예} (fix);
+  \draw[line] (fix) |- (build);
+  \draw[line] (ok) -- node[right] {아니요} (print);
+\end{tikzpicture}
+\end{center}
+
+\section*{나무}
+\begin{center}
+\begin{tikzpicture}[level 1/.style={sibling distance=48mm}, level 2/.style={sibling distance=23mm}, level distance=14mm, every node/.style={draw, rounded corners, fill=green!10, minimum height=6.5mm}, edge from parent/.style={draw, thick}]
+  \node {책}
+    child { node {1장} child { node {1.1절} } child { node {1.2절} } }
+    child { node {2장} child { node {2.1절} } child { node {2.2절} } };
+\end{tikzpicture}
+\end{center}
+
+\section*{상태도}
+\begin{center}
+\begin{tikzpicture}[node distance=38mm, on grid, auto, thick, >=Stealth, state/.append style={fill=purple!8, minimum size=16mm}]
+  \node[state, initial, initial text={}] (a) {대기};
+  \node[state, right=of a] (b) {작업};
+  \node[state, accepting, right=of b] (c) {끝};
+  \path[->] (a) edge[bend left] node {시작} (b)
+            (b) edge[bend left] node {멈춤} (a)
+            (b) edge node {마침} (c)
+            (b) edge[loop above] node {계속} (b);
+\end{tikzpicture}
+\end{center}
+
+\section*{회로}
+\begin{center}
+\begin{circuitikz}
+  \draw (0,0) to[battery1, l=$V$] (0,2.6) to[R, l=$R_1$] (3.4,2.6) to[C, l=$C$] (3.4,0) -- (0,0);
+  \draw (3.4,2.6) to[R, l=$R_2$] (6.8,2.6) to[L, l=$L$] (6.8,0) -- (3.4,0);
+\end{circuitikz}
+\end{center}
+
+\end{document}

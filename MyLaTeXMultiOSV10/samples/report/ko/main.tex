@@ -1,0 +1,62 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[hangul]{kotex}
+\usepackage[margin=28mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\definecolor{main}{HTML}{1F4E8C}
+
+\title{연간 업무 보고서}
+\author{기획팀}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\chapter{요약}
+
+올해 매출은 지난해보다 18\% 늘었고, 새 고객이 42곳 생겼다. 내년에는 서비스 부문을 넓힌다.
+
+\chapter{실적}
+
+\section{분기별 매출}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[ybar, bar width=9mm, width=0.8\textwidth, height=62mm, symbolic x coords={Q1,Q2,Q3,Q4}, xtick=data, ymin=0, enlarge x limits=0.2, nodes near coords, ylabel={억 원}]
+      \addplot[fill=main!75, draw=main] coordinates {(Q1,21) (Q2,26) (Q3,24) (Q4,33)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{분기별 매출}
+\end{figure}
+
+\section{부문별 실적}
+
+\begin{table}[htbp]
+  \centering
+  \caption{부문별 목표와 실적}
+  \begin{tabular}{lrrr}
+    \toprule
+    부문 & 목표 & 실적 & 달성률 \\
+    \midrule
+    제품 & 60 & 66 & 110\% \\
+    서비스 & 30 & 27 & 90\% \\
+    교육 & 10 & 11 & 110\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{내년 계획}
+
+\begin{enumerate}
+  \item 서비스 부문의 인력을 다섯 명 늘린다.
+  \item 고객 만족도 조사를 해마다 두 번 한다.
+  \item 새 제품을 상반기에 내놓는다.
+\end{enumerate}
+
+\end{document}

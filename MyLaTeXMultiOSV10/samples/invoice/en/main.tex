@@ -1,0 +1,62 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{tabularx,array}
+\usepackage{xfp}
+\definecolor{main}{HTML}{B45309}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.5}
+
+% \goods{name}{amount}{price} works out the sums.
+\newcommand{\total}{0}
+\ExplSyntaxOn
+\cs_new:Npn \money_comma:n #1 { \int_compare:nNnTF {#1} < {1000} { \int_eval:n {#1} } { \money_comma:e { \int_div_truncate:nn {#1} {1000} } , \money_three:e { \int_mod:nn {#1} {1000} } } }
+\cs_new:Npn \money_three:n #1 { \int_compare:nNnT {#1} < {100} {0} \int_compare:nNnT {#1} < {10} {0} #1 }
+\cs_generate_variant:Nn \money_comma:n { e }
+\cs_generate_variant:Nn \money_three:n { e }
+\NewExpandableDocumentCommand \money { m } { \money_comma:e { \fp_to_int:n {#1} } }
+\ExplSyntaxOff
+\newcommand{\goods}[3]{#1 & #2 & \money{#3} & \money{(#2)*(#3)}\xdef\total{\fpeval{\total+(#2)*(#3)}} \\}
+
+\begin{document}
+
+{\Huge\bfseries\color{main} Quotation}\hfill
+\begin{tabular}{r@{\quad}l}
+  Number & 2026-0042 \\
+  Date & \today \\
+\end{tabular}
+
+\vspace{8mm}
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{main}\bfseries To}\\
+  City Library\\ 1 Main Square, Springfield
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{main}\bfseries From}\\
+  Writer Furniture\\ 12 Garden Street, Springfield
+\end{minipage}
+
+\vspace{10mm}
+\rowcolors{2}{main!5}{white}
+\begin{tabularx}{\textwidth}{X r r r}
+  \rowcolor{main!85}\color{white}\textbf{Item} & \color{white}\textbf{Amount} & \color{white}\textbf{Price} & \color{white}\textbf{Sum} \\
+  \goods{Bookshelf (five boards)}{12}{180}
+  \goods{Reading desk}{6}{240}
+  \goods{Chair}{24}{65}
+  \goods{Delivery and assembly}{1}{350}
+\end{tabularx}
+
+\vspace{4mm}
+\hfill
+\begin{tabular}{l r}
+  Net & \money{\total} \\
+  Tax (10\%) & \money{\total*0.1} \\
+  \arrayrulecolor{main}\hline
+  \textbf{\large Total} & \textbf{\large \money{\total*1.1}} \\
+\end{tabular}
+
+\vfill
+This quotation is good for 30 days.
+
+\end{document}

@@ -38,7 +38,7 @@
 .insp-row > .insp-control > .switch-wrap { justify-self: start; }
 
 /* ── settings: the tabs in a grid of equal cells (two even rows, not a ragged wrap) */
-.settings-dialog .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.settings-dialog .tabs { display: grid; grid-template-columns: repeat(11, auto); gap: 2px; }
 .settings-dialog .tabs .tab { box-sizing: border-box; min-width: 0; height: 34px; overflow: hidden; }
 .settings-dialog .tabs .tab > span { overflow: hidden; text-overflow: ellipsis; }
 

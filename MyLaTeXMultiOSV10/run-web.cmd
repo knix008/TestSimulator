@@ -1,5 +1,5 @@
 @echo off
-rem Runs MyLaTeX in your browser straight from the sources, on a free port. Ctrl+C stops.
+rem Runs MyLaTeX in your browser straight from the sources, with its server, on a free port. Ctrl+C stops.
 rem Needs Rust (cargo) with the target wasm32-unknown-unknown. No Node.js.
 setlocal
 cd /d "%~dp0" || exit /b 1

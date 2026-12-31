@@ -1,0 +1,34 @@
+\documentclass[a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=10mm]{geometry}
+\usepackage{fontspec}
+\newfontfamily\sounds{LinLibertine_R.otf}
+\usepackage{tikz}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{7C3AED}
+
+% \card{번호}{외국어}{발음}{뜻}
+\newcommand{\card}[4]{%
+  \begin{tikzpicture}[baseline=0]
+    \draw[dashed, gray] (0,0) rectangle (92mm,52mm);
+    \fill[main!12, rounded corners=3mm] (4mm,4mm) rectangle (88mm,48mm);
+    \node[main, font=\small] at (11mm,42mm) {#1};
+    \node[font=\Huge\bfseries] at (46mm,31mm) {#2};
+    \node[gray, font=\sounds] at (46mm,21mm) {#3};
+    \node[main!80!black, font=\Large] at (46mm,11.5mm) {#4};
+  \end{tikzpicture}\allowbreak}
+
+\begin{document}
+\centering
+\card{1}{la maison}{[mɛzɔ̃]}{집}%
+\card{2}{le pain}{[pɛ̃]}{빵}
+\card{3}{l'eau}{[o]}{물}%
+\card{4}{le livre}{[livʁ]}{책}
+\card{5}{la fleur}{[flœʁ]}{꽃}%
+\card{6}{le soleil}{[sɔlɛj]}{해}
+\card{7}{la nuit}{[nɥi]}{밤}%
+\card{8}{le chat}{[ʃa]}{고양이}
+\card{9}{la mer}{[mɛʁ]}{바다}%
+\card{10}{l'ami}{[ami]}{친구}
+\end{document}

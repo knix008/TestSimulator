@@ -1,0 +1,42 @@
+\documentclass[12pt,a4paper,oneside]{book}
+\usepackage[top=30mm,bottom=30mm,left=35mm,right=25mm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\onehalfspacing
+
+\begin{document}
+
+\frontmatter
+\begin{titlepage}
+  \centering
+  \vspace*{20mm}
+  {\Large Master's Thesis\par}
+  \vspace{25mm}
+  {\huge\bfseries The Shade of Trees\\ and the Temperature of Cities\par}
+  \vspace{35mm}
+  {\Large Alex Writer\par}
+  \vfill
+  {\large Graduate School\\ First University\par}
+  \vspace{10mm}
+  {\large \the\year\par}
+\end{titlepage}
+
+\chapter{Abstract}
+Temperatures were taken in 40 streets at noon in summer. Streets with trees were cooler by 2.8 degrees on average.
+
+\tableofcontents
+\listoftables
+
+\mainmatter
+\input{chapters/introduction}
+\input{chapters/method}
+\input{chapters/results}
+
+\backmatter
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

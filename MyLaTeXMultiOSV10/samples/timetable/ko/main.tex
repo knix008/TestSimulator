@@ -1,0 +1,25 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=14mm]{geometry}
+\usepackage{tikz}
+\pagestyle{empty}
+
+% \lesson{요일 0-4}{시작}{끝}{색}{과목}{교실}
+\newcommand{\lesson}[6]{\fill[#4!28, draw=#4!70, rounded corners=1.5mm] (#1+0.04,-#2+8.95) rectangle (#1+0.96,-#3+9.05); \node[align=center, font=\small] at (#1+0.5,{-(#2+#3)/2+9}) {\textbf{#5}\\ \footnotesize #6};}
+
+\begin{document}
+\centering
+{\Huge\bfseries 나의 시간표}
+
+\vspace{4mm}
+\begin{tikzpicture}[x=47mm, y=15.5mm]
+  \foreach \h in {9,...,18} { \draw[gray!35] (0,9-\h) -- (5,9-\h); \node[left, gray, font=\small] at (0,9-\h) {\h:00}; }
+  \foreach \d in {0,...,5} \draw[gray!35] (\d,0) -- (\d,-9);
+  \foreach \n/\d in {월/0,화/1,수/2,목/3,금/4} \node[font=\large\bfseries] at (\d+0.5,0.32) {\n};
+  \lesson{0}{9}{11}{blue}{수학}{301호} \lesson{2}{9}{11}{blue}{수학}{301호}
+  \lesson{1}{10}{12}{orange}{국어}{204호} \lesson{3}{10}{12}{orange}{국어}{204호}
+  \lesson{0}{13}{15}{green}{생물}{실험실} \lesson{4}{9}{12}{green}{생물 실험}{실험실}
+  \lesson{1}{14}{16}{purple}{음악}{강당} \lesson{2}{13}{15}{red}{역사}{110호} \lesson{4}{14}{15}{red}{역사}{110호}
+  \lesson{3}{14}{17}{teal}{프로그래밍}{전산실} \lesson{0}{16}{18}{brown}{운동}{체육관} \lesson{2}{16}{18}{brown}{동아리}{학생회관}
+\end{tikzpicture}
+\end{document}

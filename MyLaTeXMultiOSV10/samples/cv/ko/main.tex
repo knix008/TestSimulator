@@ -1,0 +1,49 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=20mm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fontawesome5}
+\usepackage[hidelinks]{hyperref}
+\definecolor{main}{HTML}{0B5C8A}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{nosep, leftmargin=1.2em, topsep=2pt}
+\titleformat{\section}{\large\bfseries\color{main}}{}{0pt}{}[\vspace{-1.4ex}{\color{main!45}\rule{\textwidth}{0.8pt}}]
+\titlespacing{\section}{0pt}{3.2ex}{1.4ex}
+\newcommand{\entry}[3]{\textbf{#1}\hfill{\color{gray}#3}\\{\itshape #2}\par}
+
+\usepackage{array}
+\begin{document}
+
+{\Huge\bfseries\color{main} 홍길동}\\[1.5mm]
+{\large 소프트웨어 개발자}\\[2.5mm]
+\faEnvelope\ writer@example.com \quad \faPhone\ 010-1234-5678 \quad \faGlobe\ \url{example.com} \quad \faMapMarker*\ 서울
+
+\section{소개}
+사람이 편하게 쓰는 도구를 만듭니다. 8년 동안 문서 편집기와 데이터 도구를 만들었습니다.
+
+\section{경력}
+\entry{한빛소프트}{선임 개발자}{2021 -- 지금}
+\begin{itemize}
+  \item 문서 편집기의 엔진을 새로 만들어 여는 시간을 절반으로 줄임
+  \item 다섯 명으로 된 팀을 이끎
+\end{itemize}
+\medskip
+\entry{데이터랩}{개발자}{2018 -- 2021}
+\begin{itemize}
+  \item 하루 2억 건을 처리하는 시스템을 설계하고 운영함
+\end{itemize}
+
+\section{학력}
+\entry{한국대학교}{컴퓨터공학 학사}{2014 -- 2018}
+
+\section{기술}
+\begin{tabular}{@{}>{\bfseries}ll@{}}
+  언어 & Rust, Python, JavaScript, SQL \\
+  도구 & Git, Linux, \LaTeX \\
+  외국어 & 영어 (업무), 일본어 (일상) \\
+\end{tabular}
+
+\end{document}

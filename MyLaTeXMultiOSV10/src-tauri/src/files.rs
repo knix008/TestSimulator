@@ -10,11 +10,9 @@ use std::time::Duration;
 pub const CHUNK: usize = 1 << 20;
 
 /// Extensions the app opens from the command line ("Open with", a double-click): what the engine reads.
-pub const DOCUMENT_EXTENSIONS: [&str; 22] = [
-    "hwp", "hwpx", "hwt", "hwtx", "hml", "docx", "docm", "dotx", "odt", "ott", "rtf", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv", "pdf", "epub",
-];
+pub const DOCUMENT_EXTENSIONS: [&str; 14] = ["tex", "ltx", "bib", "sty", "cls", "bst", "tikz", "md", "markdown", "pdf", "ps", "eps", "txt", "log"];
 
-/// "%EA%B0%80.hwp" → "가.hwp"
+/// "%EA%B0%80.tex" → "가.tex"
 pub fn decode_uri(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
@@ -127,7 +125,7 @@ mod tests {
     #[test]
     fn what_is_written_is_read_and_steps_are_told() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested").join("문서.hwp");
+        let path = dir.path().join("nested").join("문서.tex");
         let data = "한글 board ".repeat(300_000).into_bytes();
         let mut steps = Vec::new();
         write_with_progress(&path, &data, |done, total| steps.push((done, total))).unwrap();
@@ -138,23 +136,23 @@ mod tests {
         write_with_progress(&path, b"two", |_, _| {}).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1, "no temporary file stays");
-        assert!(read_with_progress(&dir.path().join("missing.hwp"), |_, _| {}).is_err());
+        assert!(read_with_progress(&dir.path().join("missing.tex"), |_, _| {}).is_err());
     }
 
     #[test]
     fn document_files_keeps_existing_documents_only() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = dir.path().join("plan.HWP");
+        let plan = dir.path().join("plan.TEX");
         let other = dir.path().join("notes.exe");
         fs::write(&plan, "x").unwrap();
         fs::write(&other, "x").unwrap();
-        let args = ["MyLaTeX.exe".to_string(), "--flag".into(), plan.to_string_lossy().into(), other.to_string_lossy().into(), dir.path().join("gone.hwpx").to_string_lossy().into()];
+        let args = ["MyLaTeX.exe".to_string(), "--flag".into(), plan.to_string_lossy().into(), other.to_string_lossy().into(), dir.path().join("gone.tex").to_string_lossy().into()];
         assert_eq!(document_files(args), vec![plan]);
     }
 
     #[test]
     fn paths_arrive_as_they_were_sent() {
-        assert_eq!(decode_uri("C%3A%5C%EA%B0%80%20b.hwp").as_deref(), Some("C:\\가 b.hwp"));
+        assert_eq!(decode_uri("C%3A%5C%EA%B0%80%20b.tex").as_deref(), Some("C:\\가 b.tex"));
         assert_eq!(decode_uri("a%zz"), None);
     }
 }

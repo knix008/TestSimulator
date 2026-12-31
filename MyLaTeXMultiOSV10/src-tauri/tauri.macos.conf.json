@@ -4,74 +4,33 @@
     "fileAssociations": [
       {
         "ext": [
-          "hwp",
-          "hwt"
+          "tex",
+          "ltx"
         ],
-        "name": "MyLaTeX.hwp",
-        "description": "HWP Document",
-        "mimeType": "application/x-hwp",
+        "name": "MyLaTeX.tex",
+        "description": "LaTeX Document",
+        "mimeType": "text/x-tex",
         "role": "Editor"
       },
       {
         "ext": [
-          "hwpx",
-          "hwtx"
+          "bib"
         ],
-        "name": "MyLaTeX.hwpx",
-        "description": "HWPX Document",
-        "mimeType": "application/hwp+zip",
+        "name": "MyLaTeX.bib",
+        "description": "BibTeX sources",
+        "mimeType": "text/x-bibtex",
         "role": "Editor"
       },
       {
         "ext": [
-          "hml"
+          "sty",
+          "cls",
+          "bst",
+          "tikz"
         ],
-        "name": "MyLaTeX.hml",
-        "description": "HWPML Document",
-        "mimeType": "application/x-hwpml",
-        "role": "Editor",
-        "rank": "Alternate"
-      },
-      {
-        "ext": [
-          "docx",
-          "docm",
-          "dotx"
-        ],
-        "name": "MyLaTeX.docx",
-        "description": "Text document",
-        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "role": "Editor",
-        "rank": "Alternate"
-      },
-      {
-        "ext": [
-          "odt",
-          "ott"
-        ],
-        "name": "MyLaTeX.odt",
-        "description": "Text document",
-        "mimeType": "application/vnd.oasis.opendocument.text",
-        "role": "Editor",
-        "rank": "Alternate"
-      },
-      {
-        "ext": [
-          "rtf"
-        ],
-        "name": "MyLaTeX.rtf",
-        "description": "Rich text",
-        "mimeType": "application/rtf",
-        "role": "Editor",
-        "rank": "Alternate"
-      },
-      {
-        "ext": [
-          "pdf"
-        ],
-        "name": "MyLaTeX.pdf",
-        "description": "PDF document",
-        "mimeType": "application/pdf",
+        "name": "MyLaTeX.sty",
+        "description": "LaTeX package",
+        "mimeType": "text/x-tex",
         "role": "Editor",
         "rank": "Alternate"
       },
@@ -88,22 +47,31 @@
       },
       {
         "ext": [
-          "html",
-          "htm"
+          "pdf"
         ],
-        "name": "MyLaTeX.html",
-        "description": "Web page",
-        "mimeType": "text/html",
+        "name": "MyLaTeX.pdf",
+        "description": "PDF document",
+        "mimeType": "application/pdf",
         "role": "Editor",
         "rank": "Alternate"
       },
       {
         "ext": [
-          "epub"
+          "ps"
         ],
-        "name": "MyLaTeX.epub",
-        "description": "Book",
-        "mimeType": "application/epub+zip",
+        "name": "MyLaTeX.ps",
+        "description": "PostScript document",
+        "mimeType": "application/postscript",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "eps"
+        ],
+        "name": "MyLaTeX.eps",
+        "description": "EPS picture",
+        "mimeType": "image/x-eps",
         "role": "Editor",
         "rank": "Alternate"
       },

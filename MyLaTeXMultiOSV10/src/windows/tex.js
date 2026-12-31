@@ -74,7 +74,9 @@ export async function table({ given, rows }, host, { width, height }) {
     },
   });
   // Rows and columns nobody wrote into at the end are left out of a new table.
-  if (r !== 'ok') return null; if (o.float && o.caption && !o.label) o.label = `tab:${o.caption.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30)}`; return o;
+  if (r !== 'ok') return null;
+  if (!given) { const l = even(); while (o.rows.length > 1 && o.rows.at(-1).every((c) => !c.trim()) && o.rows.some((x) => x.some((c) => c.trim()))) o.rows.pop(); while (wide() > 1 && o.rows.every((x) => !x.at(-1).trim()) && o.rows.some((x) => x.some((c) => c.trim()))) { for (const x of o.rows) x.pop(); l.pop(); } o.align = l.join(''); }
+  if (o.float && o.caption && !o.label) o.label = `tab:${o.caption.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 30)}`; return o;
 }
 
 /** A formula with its picture beside it. → { tex, kind } */

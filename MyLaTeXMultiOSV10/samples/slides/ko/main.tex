@@ -1,0 +1,73 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[hangul]{kotex}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetheme{Madrid}
+\usecolortheme{dolphin}
+\setbeamertemplate{navigation symbols}{}
+
+\title{새 제품을 소개합니다}
+\subtitle{가볍고 오래가는 자전거}
+\author{홍길동}
+\institute{길동 자전거}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{오늘 이야기할 것}
+  \tableofcontents
+\end{frame}
+
+\section{왜 만들었나}
+\begin{frame}{왜 만들었나}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item<1-> 출퇴근하는 사람이 늘었다
+        \item<2-> 그런데 자전거는 무겁다
+        \item<3-> \alert{9 kg이면 계단도 쉽다}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[ybar, width=\textwidth, height=48mm, symbolic x coords={2022,2024,2026}, xtick=data, ymin=0, enlarge x limits=0.3, nodes near coords, bar width=8mm]
+          \addplot[fill=blue!45, draw=blue!70] coordinates {(2022,12) (2024,19) (2026,31)};
+        \end{axis}
+      \end{tikzpicture}
+
+      {\footnotesize 자전거로 출퇴근하는 비율 (\%)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{무엇이 다른가}
+\begin{frame}{무엇이 다른가}
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+     & 지금까지 & \textbf{새 제품} \\
+    \midrule
+    무게 & 13.5 kg & \textbf{8.9 kg} \\
+    기어 & 7 & \textbf{11} \\
+    보증 & 1년 & \textbf{5년} \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\section{다음 일}
+\begin{frame}{다음 일}
+  \begin{block}{3월}
+    먼저 신청한 300명에게 보낸다.
+  \end{block}
+  \begin{exampleblock}{5월}
+    가게 40곳에서 판다.
+  \end{exampleblock}
+  \begin{center}\Large 고맙습니다\end{center}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,57 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,automata,trees}
+\usepackage{circuitikz}
+\pagestyle{empty}
+\tikzset{box/.style={draw, rounded corners, fill=blue!8, minimum width=28mm, minimum height=8mm}, ask/.style={draw, diamond, aspect=2.2, fill=orange!15, inner sep=1pt}, line/.style={-Stealth, thick}}
+
+\begin{document}
+
+\section*{Flowchart}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 16mm]
+  \node[box] (start) {Write};
+  \node[box, below=of start] (build) {Typeset};
+  \node[ask, below=of build] (ok) {Errors?};
+  \node[box, right=of ok] (fix) {Mend};
+  \node[box, below=of ok] (print) {Print};
+  \draw[line] (start) -- (build);
+  \draw[line] (build) -- (ok);
+  \draw[line] (ok) -- node[above] {yes} (fix);
+  \draw[line] (fix) |- (build);
+  \draw[line] (ok) -- node[right] {no} (print);
+\end{tikzpicture}
+\end{center}
+
+\section*{Tree}
+\begin{center}
+\begin{tikzpicture}[level 1/.style={sibling distance=48mm}, level 2/.style={sibling distance=23mm}, level distance=14mm, every node/.style={draw, rounded corners, fill=green!10, minimum height=6.5mm}, edge from parent/.style={draw, thick}]
+  \node {Book}
+    child { node {Chapter 1} child { node {1.1} } child { node {1.2} } }
+    child { node {Chapter 2} child { node {2.1} } child { node {2.2} } };
+\end{tikzpicture}
+\end{center}
+
+\section*{States}
+\begin{center}
+\begin{tikzpicture}[node distance=38mm, on grid, auto, thick, >=Stealth, state/.append style={fill=purple!8, minimum size=16mm}]
+  \node[state, initial, initial text={}] (a) {Idle};
+  \node[state, right=of a] (b) {Busy};
+  \node[state, accepting, right=of b] (c) {Done};
+  \path[->] (a) edge[bend left] node {start} (b)
+            (b) edge[bend left] node {stop} (a)
+            (b) edge node {finish} (c)
+            (b) edge[loop above] node {go on} (b);
+\end{tikzpicture}
+\end{center}
+
+\section*{Circuit}
+\begin{center}
+\begin{circuitikz}
+  \draw (0,0) to[battery1, l=$V$] (0,2.6) to[R, l=$R_1$] (3.4,2.6) to[C, l=$C$] (3.4,0) -- (0,0);
+  \draw (3.4,2.6) to[R, l=$R_2$] (6.8,2.6) to[L, l=$L$] (6.8,0) -- (3.4,0);
+\end{circuitikz}
+\end{center}
+
+\end{document}

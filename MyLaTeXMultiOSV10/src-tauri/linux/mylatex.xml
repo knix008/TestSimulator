@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-tex">
+    <comment>LaTeX Document</comment>
+    <comment xml:lang="ko">LaTeX 문서</comment>
+    <glob pattern="*.tex"/>
+    <glob pattern="*.ltx"/>
+  </mime-type>
+  <mime-type type="text/x-bibtex">
+    <comment>BibTeX sources</comment>
+    <comment xml:lang="ko">BibTeX 문헌</comment>
+    <glob pattern="*.bib"/>
+  </mime-type>
+</mime-info>

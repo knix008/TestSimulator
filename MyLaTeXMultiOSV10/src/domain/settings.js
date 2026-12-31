@@ -16,6 +16,8 @@ export const BOTTOM_TABS = ['problems', 'log', 'history', 'stats'];
 /** What typesets: the engine that comes with the program, or one that is installed on the computer. */
 export const ENGINES = ['tectonic', 'pdflatex', 'xelatex', 'lualatex'];
 export const PANEL_LEAST = 240;
+/** The left panel has eight tabs in its title. */
+export const LEFT_LEAST = 288;
 export const PANEL_MOST = 900;
 
 export const DEFAULTS = Object.freeze({
@@ -30,7 +32,7 @@ export const DEFAULTS = Object.freeze({
   previewOn: true, previewPlace: 'beside', previewShare: 48, previewMode: 'width', previewZoom: 1, previewFollow: false,
   // view
   zoom: 1, zoomMode: 'page', across: 1, showStatusBar: true,
-  leftOpen: true, rightOpen: true, bottomOpen: true, leftTab: 'outline', rightTab: 'item', bottomTab: 'problems', leftWidth: 252, rightWidth: 264, bottomHeight: 160,
+  leftOpen: true, rightOpen: true, bottomOpen: true, leftTab: 'outline', rightTab: 'item', bottomTab: 'problems', leftWidth: 288, rightWidth: 264, bottomHeight: 160,
   // start page
   showStartPage: true, askTutorial: true, startShowRecent: true, startShowBackground: true, startShowTransition: true, startRecentCount: 8, startCardOpacity: 82, startLayout: null,
   transition: 'flip', transitionMs: 650, transitionEase: 'smooth', transitionDepth: 'normal', transitionBack: true,
@@ -48,7 +50,7 @@ const CHOICES = {
   backgroundKind: ['animated', 'still'], animation: ANIMATIONS, animationInterval: ANIMATION_INTERVALS, guideLanguage: ['', 'ko', 'en'], aiService: SERVICES.map((s) => s.id), aiEffort: ['low', 'medium', 'high', 'xhigh', 'max'],
 };
 const RANGES = {
-  fontSize: [10, 20], fontWeight: [100, 900], editorSize: [9, 32], editorLine: [1.1, 2.4], buildSeconds: [10, 3600], previewShare: [20, 80], previewZoom: [0.1, 5], autosaveMinutes: [0, 60], zoom: [0.1, 5], leftWidth: [PANEL_LEAST, PANEL_MOST], rightWidth: [PANEL_LEAST, PANEL_MOST], bottomHeight: [90, 520],
+  fontSize: [10, 20], fontWeight: [100, 900], editorSize: [9, 32], editorLine: [1.1, 2.4], buildSeconds: [10, 3600], previewShare: [20, 80], previewZoom: [0.1, 5], autosaveMinutes: [0, 60], zoom: [0.1, 5], leftWidth: [LEFT_LEAST, PANEL_MOST], rightWidth: [PANEL_LEAST, PANEL_MOST], bottomHeight: [90, 520],
   startRecentCount: [3, 30], startCardOpacity: [20, 100], transitionMs: [200, 2000], animationSpeed: [0, 100], guideSize: [50, 250],
 };
 const words = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, v.slice(0, 500)])) : {});

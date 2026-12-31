@@ -74,11 +74,13 @@ pub fn parse_in(s: &str, known: &dyn Fn(&str) -> Option<String>) -> Vec<Note> {
         if let Some(x) = l.strip_prefix("Warning--") { out.push(Note { level: "warning".into(), text: format!("BibTeX: {x}"), ..Note::default() }); continue }
         track(l, &mut files, known);
     }
-    for n in &mut out { n.hint = hint(&n.text).into() }
+    for n in &mut out { n.hint = hint(&n.text).into(); }
     let mut seen = std::collections::HashSet::new();
-    out.retain(|n| seen.insert((n.level.clone(), n.file.clone(), n.line, n.text.clone())));
+    out.retain(|n| !(n.level == "warning" && harmless(&n.text)) && seen.insert((n.level.clone(), n.file.clone(), n.line, n.text.clone())));
     out
 }
+/// What TeX mentions although nobody has to do anything about it; the log has it.
+fn harmless(t: &str) -> bool { t.starts_with("shellesc: ") || t.starts_with("Unused global option") || t.starts_with("Font: ") || t.contains("in font nullfont") }
 /// The place TeX shows after an error: the words, the line, and where to go on reading.
 fn context(lines: &[String], from: usize, short: bool) -> (String, (usize, usize)) {
     for (j, l) in lines.iter().enumerate().skip(from).take(if short { 6 } else { 14 }) {

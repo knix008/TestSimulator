@@ -1,0 +1,67 @@
+\documentclass[11pt,a4paper,addpoints]{exam}
+\usepackage[hangul]{kotex}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath}
+\usepackage{tikz}
+% 답을 보이려면 다음 줄의 % 를 지우세요.
+%\printanswers
+\pointpoints{점}{점}
+\hqword{문항}\hpword{배점}\hsword{점수}\htword{합계}
+\renewcommand{\solutiontitle}{\noindent\textbf{답:}\enspace}
+\pagestyle{headandfoot}
+\firstpageheader{}{}{}
+\cfoot{\thepage\ / \numpages}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries 수학 중간고사}\\[2mm]
+  시간 60분 · 계산기를 쓸 수 없습니다
+\end{center}
+
+\vspace{2mm}
+\makebox[\textwidth]{학번: \underline{\hspace{35mm}}\hfill 이름: \underline{\hspace{60mm}}}
+\vspace{3mm}
+
+\begin{center}
+  \gradetable[h][questions]
+\end{center}
+
+\begin{questions}
+
+\question[10]
+방정식 $x^2 - 5x + 6 = 0$을 풀어라.
+\begin{solution}[25mm]
+  $(x-2)(x-3) = 0$, $x = 2, 3$
+\end{solution}
+
+\question[10]
+다음 가운데 소수는 어느 것인가?
+\begin{oneparchoices}
+  \choice 51 \CorrectChoice 53 \choice 57 \choice 63
+\end{oneparchoices}
+
+\question
+그림의 직각삼각형을 보고 답하여라.
+\begin{center}
+  \begin{tikzpicture}[scale=0.85]
+    \draw[thick] (0,0) -- node[below] {$4$} (4,0) -- node[right] {$3$} (4,3) -- node[above left] {$c$} cycle;
+    \draw (3.7,0) |- (4,0.3);
+  \end{tikzpicture}
+\end{center}
+\begin{parts}
+  \part[10] 빗변 $c$의 길이를 구하여라.
+  \begin{solution}[18mm] $c = \sqrt{4^2 + 3^2} = 5$ \end{solution}
+  \part[10] 넓이를 구하여라.
+  \begin{solution}[18mm] $\frac12 \cdot 4 \cdot 3 = 6$ \end{solution}
+\end{parts}
+
+\question[10]
+함수 $f(x) = x^3 - 3x$의 극값을 모두 구하여라.
+\begin{solution}[35mm]
+  $f'(x) = 3(x^2-1)$, $f(-1) = 2$, $f(1) = -2$
+\end{solution}
+
+\end{questions}
+
+\end{document}

@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{pgfgantt}
+\usepackage{booktabs,tabularx}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\definecolor{main}{HTML}{1D4ED8}
+\setlist{nosep}
+
+\title{\color{main}\bfseries A Bookshop Goes Online}
+\author{Planned by Alex Writer}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{tcolorbox}[colback=main!5, colframe=main!60, title={At a glance}, fonttitle=\bfseries]
+Within six months, the books of 20 shops can be found and bought in one place. The cost is 90,000.
+\end{tcolorbox}
+
+\section{Work}
+\begin{enumerate}
+  \item Bring the lists of all shops together.
+  \item Build search, basket and payment.
+  \item Try it with three shops for a month.
+\end{enumerate}
+
+\section{Schedule}
+\begin{center}
+\begin{ganttchart}[x unit=4.6mm, y unit chart=8mm, y unit title=7mm, hgrid, vgrid={*{3}{draw=none},dotted}, title/.style={fill=main!12, draw=main!40}, bar/.style={fill=main!65, draw=none, rounded corners=1pt}, milestone/.style={fill=orange!90!black, draw=none}, bar label font=\small, milestone label font=\small]{1}{24}
+  \gantttitle{Jan}{4}\gantttitle{Feb}{4}\gantttitle{Mar}{4}\gantttitle{Apr}{4}\gantttitle{May}{4}\gantttitle{Jun}{4}\\
+  \ganttbar{Lists}{1}{6}\\
+  \ganttbar{Search, payment}{5}{15}\\
+  \ganttbar{Trial}{16}{20}\\
+  \ganttmilestone{Opening}{22}
+  \ganttlink{elem0}{elem1}\ganttlink{elem1}{elem2}\ganttlink{elem2}{elem3}
+\end{ganttchart}
+\end{center}
+
+\section{Risks}
+\begin{tabularx}{\textwidth}{l c X}
+  \toprule
+  Risk & Size & What we do \\
+  \midrule
+  Lists differ too much & high & Start with five shops in the first month \\
+  Payment is late & medium & Apply for it in January \\
+  \bottomrule
+\end{tabularx}
+
+\end{document}

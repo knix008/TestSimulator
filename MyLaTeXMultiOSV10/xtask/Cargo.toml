@@ -19,6 +19,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # The icons: assets/icon.svg and assets/document.svg rendered to PNG, ICO and the installer pictures.
 resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 png = "0.17"
+# The engine that is fetched is checked.
+sha2 = "0.10"
 
 [profile.release]
 opt-level = 1

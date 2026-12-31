@@ -1,0 +1,64 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=26mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{tikz}
+\floatname{algorithm}{알고리즘}
+\algrenewcommand\algorithmicrequire{\textbf{입력:}}
+\algrenewcommand\algorithmicensure{\textbf{출력:}}
+
+\title{최단 경로 찾기}
+\author{홍길동}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+꼭짓점 $s$에서 모든 꼭짓점까지의 가장 짧은 거리를 구한다. 변의 길이 $w$는 음수가 아니다.
+
+\begin{algorithm}[htbp]
+  \caption{가까운 곳부터 넓혀 가기}
+  \label{alg:path}
+  \begin{algorithmic}[1]
+    \Require $G = (V, E)$, $w : E \to \mathbb{R}_{\ge 0}$, $s \in V$
+    \Ensure $d[v]$ : $s$에서 $v$까지의 거리
+    \ForAll{$v \in V$} \State $d[v] \gets \infty$ \EndFor
+    \State $d[s] \gets 0$; \quad $Q \gets V$
+    \While{$Q \ne \emptyset$}
+      \State $u \gets \arg\min_{v \in Q} d[v]$; \quad $Q \gets Q \setminus \{u\}$
+      \ForAll{$(u, v) \in E$}
+        \If{$d[u] + w(u,v) < d[v]$}
+          \State $d[v] \gets d[u] + w(u,v)$ \Comment{더 짧은 길}
+        \EndIf
+      \EndFor
+    \EndWhile
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={circle, draw, fill=blue!10, minimum size=8mm}, lab/.style={draw=none, fill=white, minimum size=0pt, inner sep=1.5pt, font=\small}]
+  \node (s) at (0,0) {$s$}; \node (a) at (2.4,1.1) {$a$}; \node (b) at (2.4,-1.1) {$b$}; \node (c) at (4.8,1.1) {$c$}; \node (t) at (6.8,0) {$t$};
+  \draw (s) -- node[lab] {4} (a) -- node[lab] {5} (c) -- node[lab] {2} (t);
+  \draw[very thick, red!75!black] (s) -- node[lab] {1} (b) -- node[lab] {2} (a);
+  \draw (b) -- node[lab] {9} (t);
+  \draw[very thick, red!75!black] (a) -- node[lab] {5} (c) -- node[lab] {2} (t);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+  \centering
+  \caption{$Q$를 담는 방법과 걸리는 시간}
+  \begin{tabular}{ll}
+    \toprule
+    방법 & 시간 \\
+    \midrule
+    배열 & $O(|V|^2)$ \\
+    이진 힙 & $O((|V|+|E|)\log|V|)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}
