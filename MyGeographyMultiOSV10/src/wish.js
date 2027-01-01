@@ -65,11 +65,12 @@ function light(app) {
 }
 
 /** Carries a plan out: a new map, or changes of the present one that can be undone. */
-export async function build(app, plan, { now = null, signal, tell = () => {} } = {}) {
+export async function build(app, plan, { now = null, signal, tell = () => {}, ready = () => {} } = {}) {
   tell(L('장소를 찾는 중', 'Looking up the place'));
   const at = await settle(app, plan, now, signal);
   await marks(plan, at, signal, tell);
   signal?.throwIfAborted();
+  ready();
   const p = ask('ai-place', { plan, ...at });
   const id = Date.now().toString(36);
   const made = { region: p.region, ground: plan.ground, relief: p.relief.map((r) => ({ ...r, id: `${id}${r.id}` })), buildings: p.buildings.map((b) => ({ ...b, id: `${id}${b.id}` })), minutes: plan.minutes };
@@ -113,7 +114,7 @@ export function wishWindow(app, words = '') {
       <label class="wide"><span>${L('무엇을 만들까요?', 'What shall it be?')}</span><textarea rows="4" data-wish autofocus spellcheck="false">${esc(words)}</textarea></label>
       <div class="chips">${WISHES().map((w, i) => `<button type="button" class="btn" data-w>${icon(['city', 'flood', 'mountain', 'storeys'][i])}<span>${esc(w)}</span></button>`).join('')}</div>
       ${working ? `<label class="check">${icon('pen')}<span>${L('지금 지도를 고치기 (끄면 새 지도)', 'Change the present map (off: a new one)')}</span><input type="checkbox" class="switch" data-refine></label>` : ''}
-      <p class="doing" data-doing hidden>${icon('sync')}<span></span></p><p class="error" data-error hidden></p>`,
+      <p class="doing" data-doing hidden>${icon('sync')}<span></span><i class="bar"></i></p><p class="error" data-error hidden></p>`,
     buttons: [['cancel', 'close', L('취소', 'Cancel')], ['go', 'ai', L('만들기', 'Make it'), true]],
     mount: (box, close) => box.addEventListener('click', (e) => {
       const w = e.target.closest('[data-w]');
@@ -145,9 +146,11 @@ export function wishWindow(app, words = '') {
         if (!box.isConnected) return true;
         if (!now) app.log = [];
         app.note('info', L(`AI 요청: ${wish}`, `Asked the AI: ${wish}`));
-        await build(app, plan, { now, signal: stop.signal, tell: (t) => tell(t) });
+        // From here on the progress window tells how far it is.
+        await build(app, plan, { now, signal: stop.signal, tell: (t) => tell(t), ready: () => { box.parentNode.hidden = true; } });
         return true;
       } catch (e) {
+        if (box.isConnected) box.parentNode.hidden = false;
         if (!['AbortError', 'TimeoutError'].includes(e.name)) fail(problem(e));
         return false;
       } finally { clearInterval(tick); clearInterval(gone); stop = null; go.disabled = false; doing.hidden = true; }

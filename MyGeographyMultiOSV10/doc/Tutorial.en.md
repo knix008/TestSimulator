@@ -18,7 +18,7 @@ You can also type the numbers on the right. Here both sides are 9 km.
 
 ## Step 2. Make it 3D
 
-When the area changes, heights and map are fetched and become 3D by themselves. The progress is shown near the bottom. A coarse picture comes first, the fine one follows. `F5` makes the land by hand.
+When the area changes, heights and map are fetched and become 3D by themselves. If it takes a while, a window shows the steps and the time left. A coarse picture comes first, the fine one follows. `F5` makes the land by hand.
 
 ![The land appears](images/en/step2.webp)
 
@@ -27,7 +27,8 @@ When the area changes, heights and map are fetched and become 3D by themselves. 
 Press **3D** in the toolbar for a large view.
 
 - Drag with the left button: turn
-- Drag with the right button: move
+- Drag with `Ctrl` held down: move sideways, up and down
+- Drag with the right button: move over the land
 - Wheel: closer and farther; the land under the mouse stays there
 - Double click: fly to that place
 

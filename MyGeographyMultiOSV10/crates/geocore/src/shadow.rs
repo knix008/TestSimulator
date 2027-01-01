@@ -78,6 +78,7 @@ pub fn sky(g: &Grid, tops: &[f32]) -> (usize, usize, Vec<u8>) {
     }).collect()).collect();
     let mut out = Vec::with_capacity(w * h);
     for j in 0..h {
+        crate::tell::tell(j, h);
         for i in 0..w {
             let (x, y) = ((i * k) as i64, (j * k) as i64);
             let z = g.z[y as usize * g.nx + x as usize];
@@ -114,6 +115,7 @@ pub fn hours(g: &Grid, tops: &[f32], from: f64, long: f64, minutes: f64) -> (Vec
     let step = minutes * 60000.0;
     let mut t = from + step / 2.0;
     while t < from + long {
+        crate::tell::tell(((t - from) / step) as usize, (long / step).ceil() as usize);
         let s = sun::sun(t, g.region.lon, g.region.lat);
         if s.seen > 0.0 {
             let d = depth(g, tops, s.azimuth, s.seen);

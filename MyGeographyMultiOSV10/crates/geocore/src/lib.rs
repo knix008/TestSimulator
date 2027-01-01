@@ -1,6 +1,7 @@
 //! The MyGeography engine. It knows no network and no screen: the page brings it tiles and files,
 //! and it answers with heights, lights, lines and models. `api.rs` is the door.
 pub mod ai;
+pub mod tell;
 pub mod api;
 pub mod build;
 pub mod buildings;

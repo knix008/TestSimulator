@@ -42,6 +42,24 @@ A changed area is made at once. If you turn that off in the settings, `F5` makes
 
 The height data of some services have false walls or gaps along their seams. Narrow strips that rise or fall impossibly far from the land on both sides are levelled with it, and the **Log** says so.
 
+### The progress window
+
+![The progress window](images/en/progress.webp)
+
+Work that takes more than a second opens a window. It shows how far heights, land, light, map and buildings have come, the time spent and the time left. You can go on working meanwhile. **Fold** turns it into a small bar at the bottom, **Stop** ends the work. The map of sun hours, what is seen from a point and writing files use the same window.
+
+### Moving in 3D
+
+| Mouse | Does |
+|---|---|
+| drag | turn |
+| `Ctrl` + drag | move sideways, up and down |
+| drag with the right button, `Shift` + drag | move over the land |
+| wheel | closer, farther |
+| double click | fly there |
+
+`Home` takes back how far you moved up or down.
+
 ## Choosing maps
 
 ### Base maps

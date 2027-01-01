@@ -87,7 +87,7 @@ export async function write(app, what) {
       const c = app.scene.cloth; const k = Math.min(1, 2048 / Math.max(c.width, c.height)); const t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
       data = new Uint8Array(await (await new Promise((yes) => t.toBlob(yes, 'image/jpeg', 0.88))).arrayBuffer());
     }
-    app.progress(0.6, L('파일을 만드는 중', 'Writing the file'));
+    app.progress(null, L(`${what === 'tif' ? 'GeoTIFF' : what.toUpperCase()} 파일을 만드는 중`, `Writing the ${what === 'tif' ? 'GeoTIFF' : what.toUpperCase()} file`), { title: L('파일 내보내기', 'Writing a file') });
     const r = await land('export', args, data);
     app.progress(1, '');
     await app.save(app.file(what === 'png16' ? 'height.png' : what), r.bytes);

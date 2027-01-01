@@ -4,10 +4,10 @@ let wasm = null;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export async function load(source) {
+export async function load(source, tell = () => {}) {
   const answer = await fetch(source);
   if (!answer.ok) throw new Error(`engine.wasm: ${answer.status}`);
-  return (await WebAssembly.instantiate(await answer.arrayBuffer(), {})).instance.exports;
+  return (await WebAssembly.instantiate(await answer.arrayBuffer(), { env: { tell } })).instance.exports;
 }
 
 /** One question: JSON and bytes there, JSON and bytes back (api.rs `answer`). */
@@ -36,8 +36,9 @@ const open = new Map();
 export async function start() {
   const source = new URL('../engine.wasm', import.meta.url).href;
   worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data: { id, ok, buffer, from, error } }) => {
-    const [yes, no] = open.get(id);
+  worker.onmessage = ({ data: { id, ok, buffer, from, error, share } }) => {
+    const [yes, no, tell] = open.get(id) ?? [];
+    if (share !== undefined) { tell?.(share); return; }
     open.delete(id);
     if (error !== undefined) no(new Error(error)); else yes(answer({ ok, buffer, from }));
   };
@@ -56,9 +57,9 @@ const answer = ({ ok, buffer, from }) => ({
 /** At once: addresses of tiles, the sun, distances. */
 export const ask = (name, args = {}, data) => call(wasm, name, args, data).ok;
 export const full = (name, args = {}, data) => answer(call(wasm, name, args, data));
-/** Everything about the land. Questions are answered in turn. */
-export const land = (name, args = {}, data) => new Promise((yes, no) => {
+/** Everything about the land. Questions are answered in turn. `tell` hears how far long ones have come. */
+export const land = (name, args = {}, data, tell) => new Promise((yes, no) => {
   const id = ++count;
-  open.set(id, [yes, no]);
+  open.set(id, [yes, no, tell]);
   worker.postMessage({ id, name, args, data });
 });

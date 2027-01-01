@@ -19,6 +19,6 @@ The program shows the same documents under `Help`.
 
 1. Find a place on the start page, or open an example.
 2. Drag the blue frame on the map over what you want in 3D. Heights and map are fetched and become land.
-3. Drag in the 3D view to turn it; the wheel zooms, the right button moves.
+3. Drag in the 3D view to turn it; the wheel zooms, `Ctrl` and drag moves.
 4. Set the date and the time under **Sun**. Light and shadows follow.
 5. Save with `Ctrl+S`, print with `Ctrl+P`, or write a model from the File menu.

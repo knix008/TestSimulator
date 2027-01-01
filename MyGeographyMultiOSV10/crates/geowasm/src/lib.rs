@@ -1,10 +1,22 @@
-//! Three functions are all the page needs: `take` gives room for a question, `call` answers it and
+//! The page needs three functions (and `listen`, to hear how far long ones have come): `take` gives room for a question, `call` answers it and
 //! `give` takes the answer back. An answer is its length (u32, little endian) and then its bytes.
 use geocore::api::App;
 use std::cell::RefCell;
 
 thread_local! {
     static APP: RefCell<App> = RefCell::new(App::default());
+}
+
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "env")]
+extern "C" {
+    /// The page is told how far a long calculation has come.
+    fn tell(share: f64);
+}
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn listen() {
+    geocore::tell::listen(|share| unsafe { tell(share) });
 }
 
 fn hand_over(bytes: Vec<u8>) -> *mut u8 {

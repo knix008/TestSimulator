@@ -3,9 +3,12 @@
 const LAND = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uH; uniform ivec2 uN; uniform vec2 uHalf; uniform float uUp, uInv; uniform mat4 uM;
+const int P = PATCH_SIDE;
 out vec2 vUv; out float vH; out vec3 vP;
 void main() {
-  ivec2 c = ivec2(gl_VertexID % uN.x, gl_VertexID / uN.x);
+  // The land is laid out of equal squares; those at the far edges fold what hangs over.
+  int across = (uN.x - 2) / P + 1;
+  ivec2 c = min(ivec2(gl_VertexID % (P + 1), gl_VertexID / (P + 1)) + P * ivec2(gl_InstanceID % across, gl_InstanceID / across), uN - 1);
   vH = texelFetch(uH, c, 0).r;
   vUv = vec2(c) / vec2(uN - 1);
   vP = vec3((vUv.x * 2.0 - 1.0) * uHalf.x, (1.0 - vUv.y * 2.0) * uHalf.y, vH * uUp * uInv);
@@ -253,6 +256,9 @@ export function inverse(m) {
 }
 export const apply = (m, [x, y, z]) => { const w = m[3] * x + m[7] * y + m[11] * z + m[15]; return [(m[0] * x + m[4] * y + m[8] * z + m[12]) / w, (m[1] * x + m[5] * y + m[9] * z + m[13]) / w, (m[2] * x + m[6] * y + m[10] * z + m[14]) / w, w]; };
 
+/** Steps of one square of the land, and numbers that go to the card at once (6 MB). */
+const PATCH = 128;
+const PIECE = 1.5 * 2 ** 20;
 export class Painter {
   constructor(canvas) {
     const g = this.g = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -262,7 +268,7 @@ export class Painter {
     this.smooth = Boolean(g.getExtension('OES_texture_float_linear'));
     this.fine = g.getExtension('EXT_texture_filter_anisotropic');
     this.most = g.getParameter(g.MAX_TEXTURE_SIZE);
-    this.p = { land: this.program(LAND, LAND_F), side: this.program(SIDE, SIDE_F), water: this.program(WATER, WATER_F), town: this.program(TOWN, TOWN_F), line: this.program(LINE, LINE_F), sky: this.program(SKY, SKY_F) };
+    this.p = { land: this.program(LAND.replace('PATCH_SIDE', PATCH), LAND_F), side: this.program(SIDE, SIDE_F), water: this.program(WATER, WATER_F), town: this.program(TOWN, TOWN_F), line: this.program(LINE, LINE_F), sky: this.program(SKY, SKY_F) };
     this.t = {};
     this.empty = g.createVertexArray();
     this.lines = new Map();
@@ -314,17 +320,17 @@ export class Painter {
     this.put('dark', nx, ny, g.R16F, g.RED, g.FLOAT, new Float32Array(nx * ny).fill(-100), g.LINEAR);
     this.put('sky', 1, 1, g.R8, g.RED, g.UNSIGNED_BYTE, new Uint8Array([255]), g.LINEAR);
     this.put('heat', 1, 1, g.RG16F, g.RG, g.FLOAT, new Float32Array([0, 1]), g.LINEAR);
-    if (this.indexed !== `${nx}x${ny}`) {
-      const ix = new Uint32Array((nx - 1) * (ny - 1) * 6);
+    this.patches = (Math.floor((nx - 2) / PATCH) + 1) * (Math.floor((ny - 2) / PATCH) + 1);
+    if (!this.corners) {
+      const ix = new Uint16Array(PATCH * PATCH * 6); const r = PATCH + 1;
       let k = 0;
-      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i; ix[k++] = a; ix[k++] = a + nx; ix[k++] = a + nx + 1; ix[k++] = a; ix[k++] = a + nx + 1; ix[k++] = a + 1; }
+      for (let j = 0; j < PATCH; j++) for (let i = 0; i < PATCH; i++) { const a = j * r + i; ix[k++] = a; ix[k++] = a + r; ix[k++] = a + r + 1; ix[k++] = a; ix[k++] = a + r + 1; ix[k++] = a + 1; }
       this.landVao ??= g.createVertexArray();
       g.bindVertexArray(this.landVao);
       this.landIx ??= g.createBuffer();
       g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, this.landIx);
       g.bufferData(g.ELEMENT_ARRAY_BUFFER, ix, g.STATIC_DRAW);
       g.bindVertexArray(null);
-      this.indexed = `${nx}x${ny}`;
       this.corners = ix.length;
     }
     const [a, b] = this.half;
@@ -368,7 +374,31 @@ export class Painter {
     for (let i = 0; i < n; i++) { d[i * 2] = hours ? hours[i] : 0; d[i * 2 + 1] = seen ? seen[i] / 255 : 1; }
     this.put('heat', ...this.n, g.RG16F, g.RG, g.FLOAT, d, g.LINEAR);
   }
-  town(v, ix) { this.townN = ix.length; if (ix.length) this.buffer('town', v, [4, 3, 4], 0, ix); }
+  /** The houses. A big city is a hundred megabytes: it goes to the graphics card in pieces, some with
+   *  each picture, while the houses from before still stand. `still`: whether they are wanted. */
+  async town(v, ix, still = () => true) {
+    if (!ix.length) { this.townN = 0; return; }
+    const g = this.g; const made = [g.createBuffer(), g.createBuffer()];
+    g.bindVertexArray(null);
+    for (const [buffer, data] of [[made[0], v], [made[1], ix]]) {
+      // Filled as a plain buffer; an index buffer may not change its kind later.
+      const kind = data === ix ? g.ELEMENT_ARRAY_BUFFER : g.ARRAY_BUFFER;
+      g.bindBuffer(kind, buffer); g.bufferData(kind, data.byteLength, g.STATIC_DRAW);
+      for (let at = 0; at < data.length; at += PIECE) {
+        g.bindVertexArray(null); g.bindBuffer(kind, buffer);
+        g.bufferSubData(kind, at * 4, data, at, Math.min(PIECE, data.length - at));
+        if (data.length > PIECE) await new Promise((go) => { const t = setTimeout(go, 50); requestAnimationFrame(() => { clearTimeout(t); setTimeout(go); }); });
+        if (!still()) { for (const b of made) g.deleteBuffer(b); return; }
+      }
+    }
+    const vao = g.createVertexArray();
+    g.bindVertexArray(vao); g.bindBuffer(g.ARRAY_BUFFER, made[0]);
+    [4, 3, 4].reduce((at, n, i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, 44, at); return at + n * 4; }, 0);
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, made[1]); g.bindVertexArray(null);
+    for (const b of this.townBufs ?? []) g.deleteBuffer(b);
+    if (this.townVao) g.deleteVertexArray(this.townVao);
+    Object.assign(this, { townVao: vao, townBufs: made, townN: ix.length });
+  }
   /** pieces: [x, y, z, x, y, z, r, g, b, a] in shares (z in metres unless `free`). */
   line(name, pieces, { wide = 3, free = false, over = false } = {}) {
     if (!pieces.length) { this.lines.delete(name); return; }
@@ -399,7 +429,7 @@ export class Painter {
     g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true);
     if (this.n) {
       const v = { uH: 'h', uMap: 'map', uGrad: 'grad', uDark: 'dark', uSky: 'sky', uHeat: 'heat', uRamp: 'ramp', uN: this.n, uHalf: this.half, uInv: 1 / this.size, uSize: [this.size, this.size], uTexel: [1 / this.n[0], 1 / this.n[1]], uHasMap: this.hasMap ? 1 : 0, uPx: [w / 2, h / 2], ...s };
-      g.bindVertexArray(this.landVao); this.use(this.p.land, v); g.drawElements(g.TRIANGLES, this.corners, g.UNSIGNED_INT, 0);
+      g.bindVertexArray(this.landVao); this.use(this.p.land, v); g.drawElementsInstanced(g.TRIANGLES, this.corners, g.UNSIGNED_SHORT, 0, this.patches);
       if (s.block) { g.bindVertexArray(this.sideVao); this.use(this.p.side, v); g.drawArrays(g.TRIANGLES, 0, this.sideN); }
       if (this.townN && s.town) { g.bindVertexArray(this.townVao); this.use(this.p.town, v); g.drawElements(g.TRIANGLES, this.townN, g.UNSIGNED_INT, 0); }
       g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);

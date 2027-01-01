@@ -124,7 +124,9 @@ pub fn view(g: &Grid, tops: &[f32], lon: f64, lat: f64, eye: f64, reach: f64) ->
     for j in 0..ny {
         rim.extend([[0, j], [nx - 1, j]]);
     }
-    for [a, b] in rim {
+    let all = rim.len();
+    for (i, [a, b]) in rim.into_iter().enumerate() {
+        crate::tell::tell(i, all);
         let (du, dv) = (a as f64 - u, b as f64 - v);
         let n = du.abs().max(dv.abs()).ceil().max(1.0);
         let (su, sv) = (du / n, dv / n);

@@ -44,9 +44,10 @@ export class View3D {
     this.draw();
   }
   /** The camera as it is at the beginning, or as a map stores it. */
-  home(c = null) { Object.assign(this.camera, { x: 0, y: 0, turn: 20, tilt: 42, far: 1.35, ...c }); this.ground(); this.changed(); }
-  /** The eye turns around a point on the land, not above or below it. */
-  ground() { if (!this.land) return; const { camera: c } = this; c.z = this.heightAt(c.x * this.size, c.y * this.size) * this.looks.up / this.size; }
+  home(c = null) { Object.assign(this.camera, { x: 0, y: 0, turn: 20, tilt: 42, far: 1.35, lift: 0, ...c }); this.ground(); this.changed(); }
+  /** The eye turns around a point on the land, or as far above or below it as the view was lifted. */
+  ground() { if (!this.land) return; const { camera: c } = this; c.lift = clamp(c.lift ?? 0, -0.6, 1.5); c.z = this.groundAt(c.x, c.y) + c.lift; }
+  groundAt(x, y) { return this.heightAt(x * this.size, y * this.size) * this.looks.up / this.size; }
   heightAt(x, y) {
     const l = this.land;
     const u = clamp((x / l.w + 0.5) * (l.nx - 1), 0, l.nx - 1); const v = clamp((0.5 - y / l.h) * (l.ny - 1), 0, l.ny - 1);
@@ -89,7 +90,7 @@ export class View3D {
   changed() { this.limit(); this.seen.clear(); this.draw(); this.on.moved?.(); }
   turnTo(turn, tilt = this.camera.tilt) { const d = ((turn - this.camera.turn + 540) % 360) - 180; const [a, b] = [this.camera.turn, this.camera.tilt]; this.glide((t) => { this.camera.turn = a + d * t; this.camera.tilt = b + (tilt - b) * t; }); }
   /** To a place in metres; `far` is how wide the picture should be. */
-  flyTo(x, y, wide) { const c = this.camera; const [a, b, f] = [c.x, c.y, c.far]; const to = wide ? clamp(wide / this.size * 1.35, 0.01, 3) : f; this.glide((t) => { c.x = a + (x / this.size - a) * t; c.y = b + (y / this.size - b) * t; c.far = f * (to / f) ** t; }); }
+  flyTo(x, y, wide) { const c = this.camera; const [a, b, f, l] = [c.x, c.y, c.far, c.lift ?? 0]; const to = wide ? clamp(wide / this.size * 1.35, 0.01, 3) : f; this.glide((t) => { c.x = a + (x / this.size - a) * t; c.y = b + (y / this.size - b) * t; c.far = f * (to / f) ** t; c.lift = l * (1 - t); }); }
   glide(f) {
     cancelAnimationFrame(this.going);
     if (this.looks.still) { f(1); this.changed(); return; }
@@ -104,6 +105,8 @@ export class View3D {
     let held = null;
     const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const pan = (dx, dy) => { const s = this.camera; const k = 1 / (this.scale() * this.size); const [sn, cs] = [Math.sin(s.turn * RAD), Math.cos(s.turn * RAD)]; const up = dy / Math.max(0.3, Math.sin(s.tilt * RAD)); s.x += (-dx * cs + up * sn) * k; s.y += (dx * sn + up * cs) * k; };
+    // With Ctrl everything follows the mouse, to the sides and up and down, however low the eye is.
+    const shift = (dx, dy) => { const s = this.camera; const k = 1 / (this.scale() * this.size); const [sn, cs] = [Math.sin(s.turn * RAD), Math.cos(s.turn * RAD)]; const [st, ct] = [Math.sin(s.tilt * RAD), Math.cos(s.tilt * RAD)]; s.x += (-dx * cs + dy * sn * st) * k; s.y += (dx * sn + dy * cs * st) * k; s.lift = s.z + dy * ct * k - this.groundAt(s.x, s.y); };
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId); cancelAnimationFrame(this.going);
       const p = at(e);
@@ -124,8 +127,9 @@ export class View3D {
       held.moved = true;
       const [dx, dy] = [p[0] - held.p[0], p[1] - held.p[1]];
       held.p = p; touches.set(e.pointerId, p);
-      if (held.pan) pan(dx, dy); else { const k = 0.32 * (this.looks.turnSpeed ?? 100) / 100; this.camera.turn += dx * k; this.camera.tilt += dy * k; }
-      c.style.cursor = held.pan ? 'move' : 'grabbing';
+      const slide = e.ctrlKey || e.metaKey;
+      if (slide) shift(dx, dy); else if (held.pan) pan(dx, dy); else { const k = 0.32 * (this.looks.turnSpeed ?? 100) / 100; this.camera.turn += dx * k; this.camera.tilt += dy * k; }
+      c.style.cursor = slide || held.pan ? 'move' : 'grabbing';
       this.changed();
     });
     const up = (e) => {
@@ -270,15 +274,17 @@ export class View3D {
     const base = l.min * up - Math.max(0.045, (l.max - l.min) * up * 0.16);
     const light = this.looks.sky ? '#ffffff' : ink.text; const dark = this.looks.sky ? 'rgba(10,20,35,.72)' : ink.band;
     const [nx, ny] = [this.e[0] > 0 ? 1 : -1, this.e[1] > 0 ? 1 : -1];
-    const write = (t, x, y) => { const r = [x - 20, y - 7, 40, 14]; if (taken.some((q) => q[0] < r[0] + r[2] && r[0] < q[0] + q[2] && q[1] < r[1] + r[3] && r[1] < q[1] + q[3])) return; taken.push(r); g.lineWidth = 3; g.strokeStyle = dark; g.strokeText(t, x, y); g.fillStyle = light; g.fillText(t, x, y); };
+    const write = (t, x, y) => { if (x < -20 || y < -7 || x > this.w + 20 || y > this.h + 7) return; const r = [x - 20, y - 7, 40, 14]; if (taken.some((q) => q[0] < r[0] + r[2] && r[0] < q[0] + q[2] && q[1] < r[1] + r[3] && r[1] < q[1] + q[3])) return; taken.push(r); g.lineWidth = 3; g.strokeStyle = dark; g.strokeText(t, x, y); g.fillStyle = light; g.fillText(t, x, y); };
     g.save(); g.font = `11px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const most = 2 * (this.w + this.h);
     for (const along of ['x', 'y']) {
       const long = along === 'x' ? l.w : l.h;
       const p = (m, out) => (along === 'x' ? this.screen(m / size, ny * (b + out), base) : this.screen(nx * (a + out), m / size, base));
       const [s, t] = [p(-long / 2, 0), p(long / 2, 0)];
       if (!s || !t) continue;
       const px = Math.hypot(s[0] - t[0], s[1] - t[1]); if (px < 60) continue;
-      const big = round(long / Math.max(2, px / 75)); const [unit, name] = unitFor(big);
+      // A corner close beside the eye is drawn endlessly long: steps are those of an edge that fits the view.
+      const big = round(long / Math.max(2, Math.min(px, most) / 75)); const [unit, name] = unitFor(big);
       const ticks = new Path2D();
       for (let i = 0; i * big / 5 <= long + 1e-6; i++) { const m = i * big / 5 - long / 2; const [u, v] = [p(m, 0), p(m, i % 5 ? 0.008 : 0.018)]; if (u && v) { ticks.moveTo(u[0], u[1]); ticks.lineTo(v[0], v[1]); } }
       ticks.moveTo(s[0], s[1]); ticks.lineTo(t[0], t[1]);
@@ -293,7 +299,7 @@ export class View3D {
       const [s, t] = [at(l.min), at(l.max)];
       const px = s && t ? Math.hypot(s[0] - t[0], s[1] - t[1]) : 0;
       if (px > 24) {
-        const big = round((l.max - l.min) / Math.max(1, px / 34)); const [unit, name] = unitFor(big);
+        const big = round((l.max - l.min) / Math.max(1, Math.min(px, most) / 34)); const [unit, name] = unitFor(big);
         const ticks = new Path2D(); ticks.moveTo(s[0], s[1]); ticks.lineTo(t[0], t[1]);
         const marks = [];
         for (let z = Math.ceil(l.min / big) * big; z <= l.max + 1e-6; z += big) { const q = at(z); if (q) { ticks.moveTo(q[0], q[1]); ticks.lineTo(q[0] - 7, q[1]); marks.push([z, q]); } }

@@ -24,6 +24,7 @@ One engine in Rust, one page, two shells around it. The engine knows nothing of 
 | `mvt.rs`, `buildings.rs` | vector tiles → houses and names |
 | `build.rs` | buildings and land of the user's own; they join the houses and the grid before light and shadow |
 | `ai.rs` | the form an AI fills in, what it is told, the check of its answer, and the rules that stand in without one |
+| `tell.rs` | tells the page how far a long calculation has come |
 | `contour.rs`, `measure.rs` | contours, sections, areas, volumes, what is seen |
 | `import.rs`, `export.rs` | files that come in and go out |
 | `synth.rs` | the 20 made-up lands behind the start page |
@@ -42,6 +43,7 @@ An area is a rectangle in metres around its middle, measured at that latitude. W
 | `app.js` | the document, commands, toolbar, menus |
 | `scene.js` | from an area to land: fetches, orders, hands over |
 | `engine.js`, `worker.js` | the engine twice: in a worker for the land, on the page for quick questions |
+| `progress.js` | how far long work has come: a small bar, and a window for what takes longer |
 | `net.js` | everything that is fetched; eight at a time |
 | `map2d.js`, `measure.js` | the flat map, rulers, scale bar, grids |
 | `gl.js`, `view3d.js` | shaders and buffers; camera, light, labels, picking |
@@ -53,6 +55,8 @@ An area is a rectangle in metres around its middle, measured at that latitude. W
 There is no bundler: the browser loads the modules as they are.
 
 A land appears in steps: heights, then light, then a coarse map, then the fine map and the houses side by side. Every step asks whether its turn is still the latest, so a new area stops the old one.
+
+**No stand-still.** The land is drawn as equal squares from one small index list, and a city goes to the graphics card in pieces of 6 MB, some with each picture, while the houses from before still stand. Scales along the edges never have more steps than fit the view, however close a corner comes to the eye.
 
 **Walls** are drawn by the fragment shader from where a point lies on its wall and the kind, age and tint of the house; nothing is fetched. They fade to one colour where a window is smaller than a pixel. Roofs take the photo of the map from above.
 

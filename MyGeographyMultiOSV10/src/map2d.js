@@ -81,7 +81,7 @@ export class Map2D {
       if (e.button === 0 && inBar(this.bar, ...p)) { held = { bar: [p[0] - this.bar[0], p[1] - this.bar[1]] }; return; }
       held = { from: p, p, button: e.button, moved: false };
       if (e.button) return;
-      if (this.looks.tool === 'area-new') held.fresh = p; else { const g = this.grip(p); if (g) Object.assign(held, g, { box: this.box() }); }
+      if (this.looks.tool === 'area-new' && !e.ctrlKey && !e.metaKey) held.fresh = p; else if (!e.ctrlKey && !e.metaKey) { const g = this.grip(p); if (g) Object.assign(held, g, { box: this.box() }); }
     });
     c.addEventListener('pointermove', (e) => {
       const p = at(e);

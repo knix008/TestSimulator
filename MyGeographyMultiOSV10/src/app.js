@@ -2,6 +2,7 @@
 import { start, ask, full, land } from './engine.js';
 import { L, setLanguage, lang, nameOf, num, problem, setUnits, length, height, area, volume, spot, wind } from './i18n.js';
 import { icon } from './icons.js';
+import { Progress, small as smallBar } from './progress.js';
 import { esc, $, button, showMenu, closeMenu, dialog, dialogOpen, keepIt, say, notice } from './ui.js';
 import { THEMES, CUSTOM, applyTheme, applyFont, resolveTheme, themeName, nextThemeId } from './themes.js';
 import { switchFlag } from './flags.js';
@@ -241,18 +242,14 @@ class App {
         $('#three').innerHTML = `<div class="nothing">${icon('problems')}<p>${L('이 컴퓨터에서 3D 그래픽(WebGL 2)을 쓸 수 없어 지도만 보여 줍니다.', '3D graphics (WebGL 2) cannot be used on this computer, so only the map is shown.')}</p></div>`;
         console.warn(e); return null;
       }
-      this.scene = new Scene(this.v3, { progress: (share, words) => this.progress(share, words), log: (...a) => this.note(...a), source: (id) => this.source(id), key: (s) => this.keyFor(s), landed: () => this.landed(), built: () => { this.heights(); this.rightPanel(); }, shaded: () => this.relief() });
+      this.scene = new Scene(this.v3, { progress: (...a) => this.progress(...a), making: () => this.making, log: (...a) => this.note(...a), source: (id) => this.source(id), key: (s) => this.keyFor(s), landed: () => this.landed(), built: () => { this.heights(); this.rightPanel(); }, shaded: () => this.relief() });
       this.dress();
       this.sunny();
     }
     return this.v3;
   }
   relief() { clearTimeout(this.late); this.late = setTimeout(() => { if (this.stale || !this.scene?.land?.slopes) return; this.flat.shade = this.s.shade2 && this.doc.look.shadows ? this.scene.relief() : null; this.flat.draw(); }, 60); }
-  progress(share, words) {
-    const p = $('#progress'); if (!p) return;
-    p.hidden = share >= 1; p.style.setProperty('--share', share);
-    $('span', p).textContent = words;
-  }
+  progress(share, words, more = {}) { this.work ??= new Progress(() => $('#views')); this.work.tell(share, words, { title: L('3D 만드는 중', 'Making it 3D'), ...more }); }
 
   // ───────────── places on the land
 
@@ -349,7 +346,7 @@ class App {
       if (s.kind === 'area') this.results[s.id] = (await land('field', { points, ...(s.level === undefined ? {} : { level: s.level }) })).ok;
       else if (s.kind === 'sight') {
         if (!this.scene.land || !this.v3.inside(...this.xy(points[0]))) { delete this.results[s.id]; return; }
-        const r = await land('view', { lon: points[0][0], lat: points[0][1], eye: s.eye, reach: s.reach * 1000 }); this.results[s.id] = { ...r.ok, seen: r.bytes };
+        const r = await land('view', { lon: points[0][0], lat: points[0][1], eye: s.eye, reach: s.reach * 1000 }, undefined, (k) => { if (!this.making) this.progress(k, L('보이는 범위를 재는 중', 'Working out what is seen'), { title: L('보이는 범위', 'What is seen') }); }); if (!this.making) this.progress(1, ''); this.results[s.id] = { ...r.ok, seen: r.bytes };
       } else { const r = await land('profile', { points, n: 600 }); this.results[s.id] = { ...r.ok.sum, way: r.ok.way, data: r.floats().slice() }; }
     } catch (e) { this.fail(e); return; }
     if (this.sel?.id === s.id) this.pick(this.sel); else { this.show2(); this.lower(); }
@@ -429,9 +426,10 @@ class App {
   async hours() {
     if (this.stale) return;
     const key = this.dayOf; const d = time.day(this.zone(), this.doc.date);
-    this.progress(0.5, L('햇빛 시간을 세는 중', 'Counting the hours of sun'));
+    const tell = (k) => this.progress(k, L('햇빛 시간을 세는 중', 'Counting the hours of sun'), { title: L('햇빛 시간 지도', 'Map of sun hours') });
+    tell(0);
     try {
-      const r = await land('hours', { ...d, minutes: this.scene.land.nx > 1100 ? 30 : 20 });
+      const r = await land('hours', { ...d, minutes: this.scene.land.nx > 1100 ? 30 : 20 }, undefined, tell);
       if (key !== this.dayOf || this.stale) return;
       this.heat = { ...r.ok, data: r.floats().slice() };
       this.v3.land.most = Math.max(1, r.ok.most);
@@ -447,7 +445,7 @@ class App {
     const [three, flat, site] = [$('#three'), $('#flat'), $('#site')];
     root.innerHTML = `<header id="title" data-tauri-drag-region><button type="button" class="logo" data-act="home" title="${L('시작 화면', 'Start page')}"><img src="./assets/icon.svg" alt=""><b>MyGeography</b><small>v${VERSION}</small></button>${button('home', 'home', L('홈', 'Home'), { cls: 'home-button', tip: L('시작 화면으로', 'To the start page') })}<nav id="menus">${[['file', 'file', '파일', 'File'], ['edit', 'pen', '편집', 'Edit'], ['view', 'eye', '보기', 'View'], ['help', 'learn', '도움말', 'Help']].map(([id, g, k, e]) => button(`menu-${id}`, g, L(k, e), { cls: 'bare' })).join('')}</nav><span id="doc" data-tauri-drag-region></span><span class="grow" data-tauri-drag-region></span><span class="sides" id="sides"></span>${desk.windowButtons()}</header>
     <div id="bar"></div>
-    <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="flat"></div>${panels.splitter('middle')}<div id="three"></div><div id="progress" role="status" hidden><i></i><span></span>${button('stop', 'close', L('멈추기', 'Stop'), { text: false, cls: 'bare' })}</div></div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
+    <main id="work"><aside id="left"></aside>${panels.splitter('left')}<section id="center"><div id="views"><div id="flat"></div>${panels.splitter('middle')}<div id="three"></div>${smallBar()}</div>${panels.splitter('bottom')}<div id="lower"></div></section>${panels.splitter('right')}<aside id="right"></aside></main><div id="site" aria-hidden="true"></div><main id="start"></main><footer id="status"></footer>`;
     if (site) $('#site').replaceWith(site);
     let wide = 0;
     new ResizeObserver(() => { const w = $('#bar')?.clientWidth; if (w && w !== wide) { wide = w; this.fitBar(); } }).observe($('#bar'));
@@ -739,6 +737,7 @@ class App {
       case 'goview': { const v = this.doc.views.find((x) => x.id === rest); if (this.view === 'map') this.show('split'); this.change((d) => { d.date = v.date ?? d.date; d.minutes = v.minutes ?? d.minutes; }, { undo: false }); this.v3.home(v.camera); break; }
       case 'area': if (rest === 'fit') { const f = this.flat; const edge = this.s.rulers ? 22 : 0; const b = [edge + (f.w - edge) * 0.08, edge + (f.h - edge) * 0.08, (f.w - edge) * 0.84, (f.h - edge) * 0.84]; const r = f.fromBox(b); this.change((d) => { d.region = { lon: Number(r.lon.toFixed(6)), lat: Number(r.lat.toFixed(6)), w: Math.round(r.w), h: Math.round(r.h) }; }); } break;
       case 'make': this.stale = true; await this.make(); this.bar(); break;
+      case 'work': this.work?.fold(rest === 'fold'); break;
       case 'stop': this.scene?.stop(); this.making = false; this.bar(); break;
       case 'fit': { const r = this.doc.region; this.flat.show(r.lon, r.lat, Math.max(r.w, r.h)); this.v3?.land && this.v3.home(this.doc.camera); break; }
       case 'north': this.v3?.turnTo(0); break;
@@ -835,7 +834,7 @@ class App {
   about2() {
     dialog({ id: 'sources', icon: 'layers', title: L('지도 출처', 'Sources of the maps'), width: 760, body: `<div class="credit-list">${this.sources.map((s) => `<div>${icon(s.icon)}<b>${esc(nameOf(s))}</b><small>${esc(s.by ?? '')}</small>${s.link ? `<button type="button" class="btn bare" data-link="${esc(s.link)}" title="${esc(s.link)}" aria-label="${L('사이트 열기', 'Open the site')}">${icon('link')}</button>` : '<i></i>'}</div>`).join('')}</div>`, mount: (box) => box.addEventListener('click', (e) => { const l = e.target.closest('[data-link]'); if (l) this.web(l.dataset.link); }) });
   }
-  keys() { dialog({ id: 'keys', icon: 'shortcuts', title: L('단축키', 'Shortcuts'), width: 620, body: `<dl class="keys">${TOOLS.filter((t) => keyOf(this.s, t[0])).map((t) => `<dt><kbd>${esc(keyOf(this.s, t[0]))}</kbd></dt><dd>${L(t[2], t[3])}</dd>`).join('')}${[['1 2 3', L('지도, 나란히, 3D', 'Map, both, 3D')], ['Home', L('영역에 맞추기', 'Fit the area')], ['N', L('북쪽이 위로', 'North up')], ['F5', L('3D 만들기', 'Make it 3D')], [', .', L('한 시간 전, 뒤', 'An hour back, on')], ['Space', L('하루 돌려 보기', 'Play the day')], ['+ −', L('확대, 축소', 'Closer, farther')], ['Q E', L('3D 돌리기', 'Turn in 3D')], ['Enter', L('선·둘레 끝내기', 'End a line or outline')], ['Esc', L('그만두기', 'Stop')], ['Del', L('지우기', 'Delete')], ['Ctrl+Z / Y', L('실행 취소 / 다시 실행', 'Undo / redo')], ['Ctrl+P', L('인쇄', 'Print')], ['Ctrl+S', L('저장', 'Save')]].map(([k, v]) => `<dt><kbd>${k}</kbd></dt><dd>${v}</dd>`).join('')}</dl>`, buttons: [['change', 'pen', L('단축키 바꾸기…', 'Change the keys…')], ['ok', 'check', L('확인', 'OK'), true]] }).then((r) => { if (r === 'change') settings(this, 'keys'); }); }
+  keys() { dialog({ id: 'keys', icon: 'shortcuts', title: L('단축키', 'Shortcuts'), width: 620, body: `<dl class="keys">${TOOLS.filter((t) => keyOf(this.s, t[0])).map((t) => `<dt><kbd>${esc(keyOf(this.s, t[0]))}</kbd></dt><dd>${L(t[2], t[3])}</dd>`).join('')}${[['1 2 3', L('지도, 나란히, 3D', 'Map, both, 3D')], ['Home', L('영역에 맞추기', 'Fit the area')], ['N', L('북쪽이 위로', 'North up')], ['F5', L('3D 만들기', 'Make it 3D')], [', .', L('한 시간 전, 뒤', 'An hour back, on')], ['Space', L('하루 돌려 보기', 'Play the day')], ['+ −', L('확대, 축소', 'Closer, farther')], ['Q E', L('3D 돌리기', 'Turn in 3D')], [L('Ctrl+끌기', 'Ctrl+drag'), L('3D를 상하좌우로 옮기기', 'Move the 3D view')], ['Enter', L('선·둘레 끝내기', 'End a line or outline')], ['Esc', L('그만두기', 'Stop')], ['Del', L('지우기', 'Delete')], ['Ctrl+Z / Y', L('실행 취소 / 다시 실행', 'Undo / redo')], ['Ctrl+P', L('인쇄', 'Print')], ['Ctrl+S', L('저장', 'Save')]].map(([k, v]) => `<dt><kbd>${k}</kbd></dt><dd>${v}</dd>`).join('')}</dl>`, buttons: [['change', 'pen', L('단축키 바꾸기…', 'Change the keys…')], ['ok', 'check', L('확인', 'OK'), true]] }).then((r) => { if (r === 'change') settings(this, 'keys'); }); }
 
   // ───────────── start page and tutorial
 
