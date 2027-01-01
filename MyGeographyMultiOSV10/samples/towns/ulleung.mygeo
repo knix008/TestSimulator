@@ -1,0 +1,124 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "울릉도",
+ "region": {
+  "lon": 130.865,
+  "lat": 37.5,
+  "w": 13000,
+  "h": 13000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-06-10",
+ "minutes": 600,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 20,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 130.86313,
+   "lat": 37.49508,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [130.865, 37.5],
+    [130.86313, 37.49508]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 1 km²",
+   "en": "1 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [130.85935, 37.49549],
+    [130.87065, 37.49549],
+    [130.87065, 37.5045],
+    [130.85935, 37.5045]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 20,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-10",
+   "minutes": 385
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 200,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-10",
+   "minutes": 1102
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-06-10",
+   "minutes": 720
+  }
+ ],
+ "en": "Ulleungdo",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

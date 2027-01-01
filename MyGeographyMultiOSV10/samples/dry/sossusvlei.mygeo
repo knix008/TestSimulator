@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "소수스블레이",
+ "region": {
+  "lon": 15.33,
+  "lat": -24.735,
+  "w": 14000,
+  "h": 11000
+ },
+ "map": "s2",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-06-15",
+ "minutes": 500,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 320,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 15.36635,
+   "lat": -24.69718,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "남북 단면",
+   "en": "Section south to north",
+   "color": "#c9437f",
+   "points": [
+    [15.36635, -24.78166],
+    [15.36635, -24.68832]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 320,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-15",
+   "minutes": 551
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 140,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-15",
+   "minutes": 1022
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-06-15",
+   "minutes": 720
+  }
+ ],
+ "en": "Sossusvlei",
+ "look": {
+  "mode": "map",
+  "up": 2,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

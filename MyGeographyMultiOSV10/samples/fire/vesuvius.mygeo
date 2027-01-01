@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "베수비오",
+ "region": {
+  "lon": 14.427,
+  "lat": 40.822,
+  "w": 13000,
+  "h": 13000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-10-01",
+ "minutes": 960,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 30,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 14.42881,
+   "lat": 40.82246,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "동서 단면",
+   "en": "Section west to east",
+   "color": "#c9437f",
+   "points": [
+    [14.35457, 40.82246],
+    [14.49943, 40.82246]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 30,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-10-01",
+   "minutes": 508
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 210,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-10-01",
+   "minutes": 1050
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-10-01",
+   "minutes": 720
+  }
+ ],
+ "en": "Vesuvius",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

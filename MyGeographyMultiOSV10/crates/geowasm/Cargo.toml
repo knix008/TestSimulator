@@ -1,0 +1,12 @@
+[package]
+name = "geowasm"
+description = "The MyGeography engine as WebAssembly"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+geocore = { path = "../geocore" }

@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "백두산 천지",
+ "region": {
+  "lon": 128.06,
+  "lat": 42.005,
+  "w": 14000,
+  "h": 14000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-07-20",
+ "minutes": 600,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 200,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 128.07716,
+   "lat": 41.99343,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "동서 단면",
+   "en": "Section west to east",
+   "color": "#c9437f",
+   "points": [
+    [127.98057, 41.99343],
+    [128.13943, 41.99343]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 200,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-07-20",
+   "minutes": 459
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 20,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-07-20",
+   "minutes": 1184
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-07-20",
+   "minutes": 720
+  }
+ ],
+ "en": "Baekdusan",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

@@ -1,0 +1,123 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "산토리니",
+ "region": {
+  "lon": 25.4,
+  "lat": 36.405,
+  "w": 18000,
+  "h": 18000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-09-15",
+ "minutes": 1040,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 60,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 25.46349,
+   "lat": 36.36856,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "동서 단면",
+   "en": "Section west to east",
+   "color": "#c9437f",
+   "points": [
+    [25.30569, 36.36856],
+    [25.49431, 36.36856]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "sight",
+   "name": "가장 높은 곳에서 보이는 땅",
+   "en": "Seen from the highest point",
+   "color": "#5560d8",
+   "points": [
+    [25.46349, 36.36856]
+   ],
+   "eye": 1.7,
+   "reach": 40
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 60,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-15",
+   "minutes": 510
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 240,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-15",
+   "minutes": 1091
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-09-15",
+   "minutes": 720
+  }
+ ],
+ "en": "Santorini",
+ "look": {
+  "mode": "map",
+  "up": 1.5,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

@@ -1,0 +1,123 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "리우데자네이루",
+ "region": {
+  "lon": -43.185,
+  "lat": -22.952,
+  "w": 10000,
+  "h": 9000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-02-10",
+ "minutes": 1000,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 290,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -43.23004,
+   "lat": -22.95024,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "동서 단면",
+   "en": "Section west to east",
+   "color": "#c9437f",
+   "points": [
+    [-43.23083, -22.95024],
+    [-43.13917, -22.95024]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "sight",
+   "name": "가장 높은 곳에서 보이는 땅",
+   "en": "Seen from the highest point",
+   "color": "#5560d8",
+   "points": [
+    [-43.23004, -22.95024]
+   ],
+   "eye": 1.7,
+   "reach": 40
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 290,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-02-10",
+   "minutes": 428
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 110,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-02-10",
+   "minutes": 1040
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-02-10",
+   "minutes": 720
+  }
+ ],
+ "en": "Rio de Janeiro",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

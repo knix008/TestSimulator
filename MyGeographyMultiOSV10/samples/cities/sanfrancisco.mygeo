@@ -1,0 +1,124 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "샌프란시스코",
+ "region": {
+  "lon": -122.447,
+  "lat": 37.792,
+  "w": 12000,
+  "h": 10000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-09-20",
+ "minutes": 1020,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 190,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -122.49024,
+   "lat": 37.83703,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [-122.447, 37.792],
+    [-122.49024, 37.83703]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 1 km²",
+   "en": "1 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [-122.45268, 37.7875],
+    [-122.44132, 37.7875],
+    [-122.44132, 37.7965],
+    [-122.45268, 37.7965]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 190,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-20",
+   "minutes": 506
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 10,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-20",
+   "minutes": 1075
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-09-20",
+   "minutes": 720
+  }
+ ],
+ "en": "San Francisco",
+ "look": {
+  "mode": "map",
+  "up": 1.5,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "디날리",
+ "region": {
+  "lon": -151.006,
+  "lat": 63.069,
+  "w": 30000,
+  "h": 30000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-06-10",
+ "minutes": 1020,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 15,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -151.00658,
+   "lat": 63.06926,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "남북 단면",
+   "en": "Section south to north",
+   "color": "#c9437f",
+   "points": [
+    [-151.00658, 62.94223],
+    [-151.00658, 63.19523]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 15,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-10",
+   "minutes": 331
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 195,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-06-10",
+   "minutes": 1345
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-06-10",
+   "minutes": 720
+  }
+ ],
+ "en": "Denali",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "홍콩",
+ "region": {
+  "lon": 114.16,
+  "lat": 22.282,
+  "w": 7000,
+  "h": 7000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-12-05",
+ "minutes": 950,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 200,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 114.14561,
+   "lat": 22.27589,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [114.16, 22.282],
+    [114.14561, 22.27589]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 1 km²",
+   "en": "1 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [114.15515, 22.27748],
+    [114.16485, 22.27748],
+    [114.16485, 22.28652],
+    [114.15515, 22.28652]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 200,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-12-05",
+   "minutes": 498
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 20,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-12-05",
+   "minutes": 984
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-12-05",
+   "minutes": 720
+  }
+ ],
+ "en": "Hong Kong",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

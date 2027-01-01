@@ -1,0 +1,214 @@
+// The start page: a board of cards over a moving landscape. What to begin with, what was done lately,
+// a place to look for, the examples, and the landscape behind it all.
+import { L, lang, nameOf } from './i18n.js';
+import { icon } from './icons.js';
+import { esc, $, button, say } from './ui.js';
+import { board } from './board.js';
+import { GROUPS, EXAMPLES, STARTS } from './examples.js';
+import * as keepsake from './keepsake.js';
+import * as desk from './desktop.js';
+import * as files from './files.js';
+
+const PLACES1 = () => L(['설악산', '독도', '그랜드캐니언'], ['Mont Blanc', 'Table Mountain', 'Machu Picchu']);
+const TIPS = () => [
+  ['cube', L('3D에서는 왼쪽 단추로 돌리고, 오른쪽 단추로 옮기고, 휠로 확대합니다.', 'In 3D the left button turns, the right one moves and the wheel zooms.')],
+  ['sun', L('스페이스 키를 누르면 하루가 흘러가고 그림자가 움직입니다.', 'Press the space bar: the day goes by and the shadows move.')],
+  ['hours', L('‘햇빛 시간 지도’는 그날 해가 몇 시간 드는지 땅에 칠합니다.', 'The map of sun hours paints how long the sun shines on the land that day.')],
+  ['flood', L('3D에서 오른쪽 단추를 누르고 ‘물을 이 높이로’를 고르면 물이 차오릅니다.', 'Right-click in 3D and choose Water up to here to flood the land.')],
+  ['route', L('GPX 파일을 창에 끌어다 놓으면 걸은 길이 산 위에 그려집니다.', 'Drop a GPX file on the window to see your walk on the mountain.')],
+  ['search', L('장소 찾기에는 이름도, 37.56, 126.98 같은 좌표도 됩니다.', 'Find a place takes names and coordinates such as 45.98, 7.66.')],
+  ['print3d', L('파일 메뉴에서 3D 프린트용 STL 을 만들 수 있습니다.', 'The File menu writes an STL for 3D printing.')],
+];
+/** Cards that can be left out: setting, icon, words. */
+export const CARDS = [
+  ['homeQuick', 'spot', '바로 가기', 'Shortcuts'], ['homeRecent', 'recent', '최근 항목', 'Recent'], ['homeMake', 'file', '이렇게 시작하기', 'Begin with'],
+  ['homePlace', 'search', '장소 찾기', 'Find a place'], ['homeExamples', 'sample', '예제', 'Examples'], ['homeSite', 'mountain', '움직이는 배경', 'Moving background'],
+];
+
+const GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2v2h-2V2zM14 7v2h-2V7zM14 12v2h-2v-2zM9 7v2H7V7zM9 12v2H7v-2zM4 12v2H2v-2z"/></svg>';
+const MOVE = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16M4 9.8h16M4 14.2h16M4 18.5h16"/></svg>';
+const card = (id, span, g, title, body, extra = '') => `<section class="card" data-card="${id}" data-span="${span}"><div class="inner"><h2><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button>${icon(g)}<span>${title}</span>${extra}</h2>${body}</div><span class="grip-size" data-size title="${L('끌어서 크기 바꾸기, 두 번 누르면 내용에 맞춤', 'Drag to resize, double-click to fit')}">${GRIP}</span></section>`;
+const tile = (act, g, title, words, off = false) => `<button type="button" class="tile" data-act="${act}" title="${esc(`${title} · ${words}`)}" ${off ? 'disabled' : ''}>${icon(g)}<b>${esc(title)}</b><small>${esc(words)}</small></button>`;
+const day = (t) => new Date(t).toLocaleDateString(lang() === 'ko' ? 'ko-KR' : 'en-GB');
+const busy = (app) => app.busy();
+
+function quick(app) {
+  const w = app.final;
+  const back = busy(app);
+  return `<div class="tiles">${[
+    back ? tile('view-split', 'back', L('작업으로 돌아가기', 'Back to work'), app.doc.name || L('이름 없음', 'Untitled'))
+      : tile('continue', 'back', L('이어서 하기', 'Go on with it'), w ? w.name || L('이름 없음', 'Untitled') : L('마지막 작업이 없습니다', 'No last work yet'), !w),
+    tile('open', 'open', L('파일 열기', 'Open a file'), L('mygeo, gpx, kml, tif', 'mygeo, gpx, kml, tif')),
+    tile('import-ways', 'route', L('경로 열기', 'Open a track'), L('걸은 길을 산 위에', 'Your walk in 3D')),
+    tile('import-heights', 'terrain', L('고도 파일 열기', 'Open heights'), L('GeoTIFF, HGT, ASC', 'GeoTIFF, HGT, ASC')),
+    tile('settings', 'gear', L('설정', 'Settings'), L('모양, 지도, 단축키', 'Looks, maps, keys')),
+    tile('settings-service', 'key', L('지도 서비스', 'Map services'), L('키와 내 지도', 'Keys and own maps')),
+    tile('settings-home', 'home', L('시작 화면 설정', 'Start page settings'), L('카드와 움직이는 배경', 'Cards and background')),
+    tile('sources', 'layers', L('지도 출처', 'Map sources'), L(`${app.sources.length}가지 자료`, `${app.sources.length} sources`)),
+    tile('keys', 'shortcuts', L('단축키', 'Shortcuts'), L('F1 로도 봅니다', 'F1 shows them too')),
+    tile('language', 'webaddress', L('English', '한국어'), L('화면 언어 바꾸기', 'Change the language')),
+    tile('nexttheme', 'palette', L('다음 테마', 'Next theme'), L('색을 바꿔 봅니다', 'Try other colours')),
+    desk.desktop ? tile('win-close', 'winclose', L('끝내기', 'Quit'), L('프로그램을 닫습니다', 'Close the program')) : tile('about', 'info', L('프로그램 정보', 'About'), L('버전과 만든이', 'Version and author')),
+  ].join('')}</div>`;
+}
+const make = () => `<div class="tiles">${STARTS.map(([id, g, ko, en, k, e]) => tile(id === 'blank' ? 'new' : `begin-${id}`, g, L(ko, en), L(k, e))).join('')}</div>`;
+function wish() {
+  return `<label class="finder big">${icon('search')}<input type="search" data-home-wish placeholder="${L('산, 도시, 섬, 주소, 좌표', 'Mountain, city, island, address')}" aria-label="${L('장소 찾기', 'Find a place')}" spellcheck="false"></label><div class="wishes" data-wishes>${PLACES1().map((w) => `<button type="button" data-home-say title="${esc(w)}">${icon('spot')}<span>${esc(w)}</span></button>`).join('')}</div><div class="foot"><small>${icon('globe')}<span>${L('세계 어디든 찾습니다', 'Anywhere on earth')}</span></small>${button('wish', 'search', L('찾기', 'Find'), { cls: 'primary' })}</div>`;
+}
+function examples(app) {
+  const chip = (id, g, words, n) => `<button type="button" class="chip ${app.kindShown === id ? 'on' : ''}" data-home-kind="${id}" aria-pressed="${app.kindShown === id}">${icon(g)}<span>${words}</span><small>${n}</small></button>`;
+  return `<div class="filters">${chip('', 'sample', L('전체', 'All'), EXAMPLES.length)}${GROUPS.map(([id, g, ko, en, l]) => chip(id, g, L(ko, en), l.length)).join('')}<label class="finder">${icon('search')}<input type="search" data-home-find placeholder="${L('예제 찾기', 'Find an example')}" aria-label="${L('예제 찾기', 'Find an example')}" spellcheck="false"></label></div>${GROUPS.map(([id, g, ko, en, l]) => `<div class="kind" data-kind="${id}"><h3>${icon(g)}<span>${L(ko, en)}</span><small>${l.length}</small></h3><div class="samples">${l.map((s) => `<button type="button" class="sample" data-sample="${s.id}" title="${esc(nameOf(s))}"><span class="shots"><img src="./assets/examples/${s.id}.webp" alt="" loading="lazy" width="560" height="315"></span><b>${esc(nameOf(s))}</b><small>${esc(L(s.k, s.e))}</small></button>`).join('')}</div></div>`).join('')}<p class="none" hidden>${L('맞는 예제가 없습니다.', 'No example fits.')}</p>`;
+}
+
+/** The twenty moving backgrounds: id, names. Their pictures are in assets/backdrops (cargo xtask backdrops). */
+export const SITES = [
+  ['alps', '알프스', 'Alps'], ['volcano', '화산', 'Volcano'], ['islands', '섬들', 'Islands'], ['canyon', '협곡', 'Canyon'], ['dunes', '모래 언덕', 'Dunes'],
+  ['fjord', '피오르', 'Fjord'], ['crater', '분화구', 'Crater'], ['terraces', '계단식 논', 'Terraces'], ['delta', '삼각주', 'Delta'], ['karst', '석회암 숲', 'Karst'],
+  ['glacier', '빙하', 'Glacier'], ['mesa', '탁상 대지', 'Mesas'], ['coast', '해안', 'Coast'], ['valley', '골짜기', 'Valley'], ['badlands', '황무지', 'Badlands'],
+  ['atoll', '산호초', 'Atoll'], ['twins', '쌍둥이 봉', 'Twin peaks'], ['moon', '달', 'Moon'], ['plateau', '고원', 'Plateau'], ['ridge', '긴 능선', 'Long ridge'],
+];
+/** Their light and the place they are seen from: id, icon, names. */
+export const LIGHTS = [['theme', 'palette', '테마 따라', 'As the theme'], ['day', 'sun', '낮', 'Day'], ['dusk', 'sunset', '저녁', 'Dusk'], ['night', 'moon', '밤', 'Night']];
+export const PLACES = [['far', 'mountain', '멀리', 'Far'], ['near', 'search', '가까이', 'Near'], ['above', 'floor', '위에서', 'Above'], ['street', 'walk', '땅에서', 'Low']];
+function behind(app) {
+  const { s } = app;
+  const seg = (key, list, now = s[key]) => `<span class="seg" style="--n:${list.length}">${list.map(([id, g, ko, en]) => `<button type="button" class="btn ${now === id ? 'on' : ''}" data-home-set="${key}" data-to="${id}" aria-pressed="${now === id}">${icon(g)}<span>${L(ko, en)}</span></button>`).join('')}</span>`;
+  const line = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
+  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
+  const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
+  const at = app.siteNow ?? s.siteKind;
+  const kinds = `<span class="places">${SITES.map(([id, ko, en]) => `<button type="button" class="place ${at === id ? 'on' : ''}" data-home-set="siteKind" data-to="${id}" aria-pressed="${at === id}" title="${L(ko, en)}"><img src="./assets/backdrops/${id}.webp" alt="" width="240" height="135" loading="lazy"><span>${L(ko, en)}</span></button>`).join('')}</span>`;
+  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}
+    ${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}${line('camera', '다른 장면', 'Another scene', button('scene', 'reset', L('바꾸기', 'Change')))}
+    ${line('terrain', '배경 종류', 'Background', kinds)}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
+}
+
+const row = (act, off, g, b, words, when, tip) => `<div class="was"><button type="button" data-act="${act}" title="${esc(tip)}">${icon(g)}<b>${esc(b)}</b><small>${esc(words)}</small><small>${when}</small></button><button type="button" class="btn bare" data-act="${off}" title="${L('목록에서 빼기', 'Take off the list')}" aria-label="${L('목록에서 빼기', 'Take off the list')}">${icon('close')}</button></div>`;
+const nothing = (t) => `<p class="empty">${icon('info')}<span>${t}</span></p>`;
+/** The latest files and their folders; a browser keeps the maps themselves. */
+export async function recent(app) {
+  const at = () => (app.view === 'start' ? $('[data-lately]') : null);
+  if (!at()) return;
+  const list = (desk.desktop ? (await desk.invoke('recent_files')).map((f) => ({ ...f, time: f.time * 1000 })) : await keepsake.recents()).slice(0, app.s.recents);
+  if (!at()) return;
+  app.recents = list;
+  const folders = app.folders = desk.desktop ? [...new Set(list.map((f) => f.folder).filter(Boolean))].slice(0, 4) : [];
+  at().innerHTML = `<h3>${icon('recent')}<span>${L('최근 파일', 'Recent files')}</span></h3><div id="recent">${list.map((f, i) => row(`recent-${i}`, `unrecent-${i}`, 'file', f.name, f.folder ?? '', day(f.time), f.path ?? f.name)).join('') || nothing(L('최근에 연 파일이 없습니다.', 'No file was opened lately.'))}</div>${desk.desktop ? `<h3>${icon('open')}<span>${L('최근 폴더', 'Recent folders')}</span></h3>${folders.map((f, i) => `<div class="was"><button type="button" data-act="folder-${i}" title="${esc(f)}">${icon('open')}<b>${esc(desk.base(f) || f)}</b><small>${esc(f)}</small></button></div>`).join('') || nothing(L('최근에 쓴 폴더가 없습니다.', 'No folder was used lately.'))}` : ''}`;
+}
+
+let cards = null;
+export function draw(app) {
+  const s = app.s;
+  const host = $('#start');
+  const was = host.scrollTop;
+  app.kindShown ??= '';
+  app.tip ??= Math.floor(Math.random() * TIPS().length);
+  const [tg, tip] = TIPS()[app.tip % TIPS().length];
+  const hero = `<section class="card hero" data-card="hero" data-span="3"><div class="inner"><button type="button" class="grip-move" data-move title="${L('끌어서 옮기기', 'Drag to move')}" aria-label="${L('카드 옮기기', 'Move the card')}">${MOVE}</button><img src="./assets/icon.svg" alt=""><div class="who"><h1>MyGeography <small>v${app.version}</small></h1><p>${L('세계 어디든 골라 3D로. 해와 그림자는 날짜대로.', 'Pick any place on earth and see it in 3D, lit as on the day.')}</p></div><div class="row">${button('new', 'file', L('새 지도', 'New map'), { cls: 'primary' })}${button('tutorial', 'learn', L('튜토리얼 시작', 'Start the tutorial'))}${button('guide', 'guide', L('사용 설명서', 'User’s guide'))}${button('lessons', 'lesson', L('튜토리얼 문서', 'Tutorial document'))}</div></div></section>`;
+  const parts = {
+    homeQuick: () => card('quick', 2, 'spot', L('바로 가기', 'Shortcuts'), quick(app)),
+    homeRecent: () => card('recent', 1, 'recent', L('최근 항목', 'Recent'), '<div class="lately" data-lately></div>'),
+    homeMake: () => card('make', 2, 'file', L('이렇게 시작하기', 'Begin with'), make(), `<small>${STARTS.length}</small>`),
+    homePlace: () => card('place', 1, 'search', L('장소 찾기', 'Find a place'), wish()),
+    homeExamples: () => card('examples', 3, 'sample', L('예제', 'Examples'), examples(app), `<small>${EXAMPLES.length}</small>`),
+    homeSite: () => card('site', 3, 'mountain', L('움직이는 배경', 'Moving background'), behind(app)),
+  };
+  const lost = app.lost;
+  host.style.setProperty('--card', `${100 - s.cardClear}%`);
+  host.innerHTML = `<div class="top"><label class="btn check"><input type="checkbox" data-home-start ${s.start === 'home' ? 'checked' : ''}><span>${L('시작할 때 이 화면 보기', 'Show this page at the start')}</span></label><span class="grow"></span>${button('settings-home', 'gear', L('시작 화면 설정', 'Start page settings'))}${button('tidy', 'grid', L('자동 정렬', 'Tidy the cards'))}</div>
+    ${lost ? `<section class="notice1 lost">${icon('autosave')}<span><b>${L('저장하지 않은 작업이 남아 있습니다', 'There is work that was not saved')}</b> ${esc(lost.name || L('이름 없음', 'Untitled'))} · ${new Date(lost.time).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')}</span>${button('recover', 'recent', L('이어서 하기', 'Go on with it'), { cls: 'primary' })}${button('forget', 'trash', L('버리기', 'Throw it away'))}</section>` : ''}
+    ${!s.homeTips ? '' : s.tutorialDone ? `<section class="notice1">${icon(tg)}<span>${esc(tip)}</span>${button('nexttip', 'swap', L('다음 팁', 'Next tip'))}</section>` : `<section class="notice1">${icon('learn')}<span>${L('처음이세요? 산 하나를 열 단계로 만들며 배웁니다. 막히면 프로그램이 대신 해 줍니다.', 'New here? Make a mountain in ten steps. If you get stuck the program does the step for you.')}</span>${button('tutorial', 'play', L('시작하기', 'Begin'))}</section>`}
+    <div class="cards">${hero}${CARDS.filter(([k]) => s[k]).map(([k]) => parts[k]()).join('')}</div>
+    <footer class="made"><span>MyGeography V${app.version}</span><span class="grow"></span><span>SHKWON(knix008@naver.com)</span></footer>`;
+  cards?.stop();
+  // Hidden pages have no sizes: the cards are measured once the page is on show.
+  host.hidden = false;
+  cards = board($('.cards', host), s.homeBoard, (v) => app.keep({ homeBoard: v }));
+  if (app.kindShown) sift(app);
+  host.scrollTop = was;
+  recent(app);
+}
+
+/** Shows the examples of one kind, or those whose names hold what was typed. */
+function sift(app) {
+  const words = $('[data-home-find]').value.trim().toLowerCase();
+  let n = 0;
+  for (const k of document.querySelectorAll('#start .kind')) {
+    let some = 0;
+    for (const b of k.querySelectorAll('.sample')) { const s = EXAMPLES.find((x) => x.id === b.dataset.sample); b.hidden = Boolean(words) && !`${s.ko} ${s.en} ${s.k} ${s.e}`.toLowerCase().includes(words); some += !b.hidden; }
+    k.hidden = !some || Boolean(app.kindShown && k.dataset.kind !== app.kindShown);
+    k.classList.toggle('few', Boolean(words));
+    if (!k.hidden) n += some;
+  }
+  for (const c of document.querySelectorAll('[data-home-kind]')) { const on = c.dataset.homeKind === app.kindShown; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); }
+  $('#start .none').hidden = n > 0;
+}
+
+let turning = 0;
+const others = (list, now) => { const l = list.map((x) => x[0]).filter((x) => x !== now); return l[Math.floor(Math.random() * l.length)]; };
+/** Shows one of the backgrounds and marks its button. */
+function showKind(app, kind) {
+  app.siteNow = kind;
+  app.backdrop?.change(kind);
+  for (const b of document.querySelectorAll('[data-home-set=siteKind]')) { const on = b.dataset.to === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+}
+/** The background as the settings have it. Which one: a random one at the start if so wished, then what
+ *  was chosen last; with `siteAuto` another one takes its place every so many seconds. */
+export function dressSite(app) {
+  const { s } = app;
+  $('#start')?.style.setProperty('--card', `${100 - s.cardClear}%`);
+  if (!app.backdrop) return;
+  app.backdrop.set({ speed: s.siteRate / 50, clear: s.siteClear / 100, view: s.siteView, light: s.siteLight });
+  if (app.siteAsked !== s.siteKind) { const first = app.siteAsked === undefined; app.siteAsked = s.siteKind; showKind(app, first && s.siteRandom ? SITES[Math.floor(Math.random() * SITES.length)][0] : s.siteKind); }
+  clearInterval(turning);
+  if (s.siteAuto && s.moving) turning = setInterval(() => { if (app.view === 'start' && !document.hidden) showKind(app, others(SITES, app.siteNow)); }, s.siteEvery * 1000);
+}
+
+export function wire(app) {
+  const root = $('#app');
+  const again = (cardId, html) => { const e = $(`[data-card=${cardId}] .behind`); if (e) e.outerHTML = html; };
+  root.addEventListener('click', (e) => {
+    const d = e.target.closest('[data-home-kind], [data-home-say], [data-home-set]')?.dataset;
+    if (!d) return;
+    if ('homeKind' in d) { app.kindShown = d.homeKind; sift(app); }
+    else if ('homeSay' in d) { $('[data-home-wish]').value = e.target.closest('button').title; app.run('wish'); }
+    else { app.keep({ [d.homeSet]: d.to }); if (d.homeSet === 'siteKind') { app.siteAsked = d.to; showKind(app, d.to); } dressSite(app); again('site', behind(app)); }
+  });
+  root.addEventListener('input', (e) => { if ('homeFind' in e.target.dataset) sift(app); });
+  root.addEventListener('change', (e) => {
+    const t = e.target;
+    const d = t.dataset;
+    if ('homeStart' in d) app.keep({ start: t.checked ? 'home' : 'last' });
+    else if (d.homeCheck) { app.keep({ [d.homeCheck]: t.checked }); app.showSite(); dressSite(app); }
+    else if (d.homeNumber) { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))); t.value = v; app.keep({ [d.homeNumber]: v }); dressSite(app); }
+  });
+  root.addEventListener('keydown', (e) => { if ('homeWish' in e.target.dataset && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); app.run('wish'); } });
+}
+
+/** The commands of this page. */
+export const COMMANDS = {
+  recent(app, i) {
+    const f = app.recents[i];
+    if (desk.desktop) desk.openPath(app, f.path); else app.leave().then((ok) => { if (ok) app.openText(f.text); });
+  },
+  async unrecent(app, i) { const f = app.recents[i]; await (desk.desktop ? desk.invoke('remember_file', { path: f.path, keep: false }) : keepsake.unremember(f.name)); recent(app); },
+  async folder(app, i) { const p = await desk.pick(app.folders[i]).catch((e) => app.fail(e)); if (p) desk.openPath(app, p); },
+  async continue(app) { if (app.final && await app.leave()) app.recover(app.final); },
+  tidy() { cards.arrange(); say(L('카드를 처음 자리로 돌렸습니다.', 'The cards are back in their places.')); },
+  nexttip(app) { app.tip++; draw(app); },
+  async wish(app) {
+    const w = $('[data-home-wish]').value.trim(); const box = $('[data-wishes]');
+    if (!w) { $('[data-home-wish]').focus(); return; }
+    box.innerHTML = `<p class="empty">${L('찾는 중…', 'Looking…')}</p>`;
+    await app.search(w);
+    const l = (app.found ?? []).slice(0, 3); const at = $('[data-wishes]'); if (!at) return;
+    at.innerHTML = l.map((f, i) => `<button type="button" data-act="found-${i}" title="${esc(`${f.name}, ${f.more}`)}">${icon('mark')}<span>${esc(f.name)}${f.more ? `, ${esc(f.more)}` : ''}</span></button>`).join('') || `<p class="empty">${L('찾지 못했습니다. 다른 이름으로 해 보세요.', 'Nothing was found. Try another name.')}</p>`;
+  },
+  scene(app) {
+    app.keep({ siteLight: others(LIGHTS, app.s.siteLight), siteView: others(PLACES, app.s.siteView) });
+    dressSite(app);
+    $('[data-card=site] .behind').outerHTML = behind(app);
+  },
+  /** One of the ways to begin. */
+  begin(app, id) { const [, , , , , , sample, o] = STARTS.find((t) => t[0] === id); if (o.act) files.ask1(app, o.act.slice(7)); else app.sample(sample, o); },
+};

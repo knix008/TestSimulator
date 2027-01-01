@@ -1,0 +1,16 @@
+[package]
+name = "geoserver"
+description = "MyGeography on the web: serves the page"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[features]
+# The page inside the program (needs dist/, see build.rs).
+page = []
+
+[[bin]]
+name = "mygeography-web"
+path = "src/main.rs"

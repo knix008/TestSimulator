@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "한라산",
+ "region": {
+  "lon": 126.535,
+  "lat": 33.362,
+  "w": 22000,
+  "h": 18000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-05-20",
+ "minutes": 560,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 15,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 126.52946,
+   "lat": 33.36142,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "동서 단면",
+   "en": "Section west to east",
+   "color": "#c9437f",
+   "points": [
+    [126.4239, 33.36142],
+    [126.6461, 33.36142]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 15,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-05-20",
+   "minutes": 421
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 195,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-05-20",
+   "minutes": 1095
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-05-20",
+   "minutes": 720
+  }
+ ],
+ "en": "Hallasan",
+ "look": {
+  "mode": "map",
+  "up": 1.5,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

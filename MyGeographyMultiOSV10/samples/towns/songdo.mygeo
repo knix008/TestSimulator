@@ -1,0 +1,124 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "인천 송도",
+ "region": {
+  "lon": 126.64,
+  "lat": 37.39,
+  "w": 5000,
+  "h": 5000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-09-10",
+ "minutes": 1020,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 25,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 126.66145,
+   "lat": 37.40566,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [126.64, 37.39],
+    [126.66145, 37.40566]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 0.25 km²",
+   "en": "0.25 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [126.63718, 37.38775],
+    [126.64282, 37.38775],
+    [126.64282, 37.39225],
+    [126.63718, 37.39225]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 25,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-10",
+   "minutes": 461
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 205,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-09-10",
+   "minutes": 1055
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-09-10",
+   "minutes": 720
+  }
+ ],
+ "en": "Songdo, Incheon",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

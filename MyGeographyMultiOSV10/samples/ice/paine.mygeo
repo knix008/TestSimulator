@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "토레스델파이네",
+ "region": {
+  "lon": -73,
+  "lat": -50.975,
+  "w": 22000,
+  "h": 20000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-12-25",
+ "minutes": 560,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 330,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -72.9584,
+   "lat": -50.97317,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "남북 단면",
+   "en": "Section south to north",
+   "color": "#c9437f",
+   "points": [
+    [-72.9584, -51.05942],
+    [-72.9584, -50.89043]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 330,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-12-25",
+   "minutes": 426
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 150,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-12-25",
+   "minutes": 1253
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-12-25",
+   "minutes": 720
+  }
+ ],
+ "en": "Torres del Paine",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}

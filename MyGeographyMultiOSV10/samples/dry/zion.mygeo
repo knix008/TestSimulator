@@ -1,0 +1,111 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "자이언",
+ "region": {
+  "lon": -112.95,
+  "lat": 37.265,
+  "w": 10000,
+  "h": 10000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-10-20",
+ "minutes": 900,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 10,
+  "tilt": 38,
+  "far": 1.25
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -112.94978,
+   "lat": 37.22073,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "cut",
+   "name": "남북 단면",
+   "en": "Section south to north",
+   "color": "#c9437f",
+   "points": [
+    [-112.94978, 37.22264],
+    [-112.94978, 37.30734]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 10,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-10-20",
+   "minutes": 494
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 190,
+    "tilt": 38,
+    "far": 1.25
+   },
+   "date": "2027-10-20",
+   "minutes": 993
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-10-20",
+   "minutes": 720
+  }
+ ],
+ "en": "Zion",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "names": true,
+  "compass": true
+ }
+}
