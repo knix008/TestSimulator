@@ -5,9 +5,9 @@
 //! WHATWG label through encoding_rs.
 //! Writes go to a temporary file next to the target first, so a failed save never leaves a
 //! half-written document behind.
+use crate::job::{Job, Steady};
 use serde::Serialize;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -27,8 +27,8 @@ pub struct Stat {
     pub size: u64,
 }
 
-/// Files above this size are refused: the editor is for documents, not for gigabyte logs.
-pub const MAX_SIZE: u64 = 64 * 1024 * 1024;
+/// The page opens a file with this error in the hex editor ("binary").
+pub const BINARY: &str = "텍스트 파일이 아닌 것 같습니다 (이진 파일). / This does not look like a text file (binary).";
 
 pub fn stat(path: &Path) -> Result<Stat, String> {
     let meta = fs::metadata(path).map_err(|e| e.to_string())?;
@@ -83,9 +83,6 @@ pub fn decode_as(bytes: &[u8], encoding: &str) -> Result<String, String> {
 /// A file's text read as a chosen encoding.
 pub fn read_text_as(path: &Path, encoding: &str) -> Result<TextFile, String> {
     let info = stat(path)?;
-    if info.size > MAX_SIZE {
-        return Err(format!("파일이 너무 큽니다 ({} MB). / The file is too large ({} MB).", info.size / 1024 / 1024, info.size / 1024 / 1024));
-    }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let text = decode_as(&bytes, encoding)?;
     Ok(TextFile { text, encoding: encoding.into(), mtime: info.mtime, size: info.size })
@@ -129,33 +126,87 @@ pub fn encode(text: &str, encoding: &str) -> Result<Vec<u8>, String> {
     })
 }
 
-pub fn read_text(path: &Path) -> Result<TextFile, String> {
+/// A whole file as text. (The page opens big files through large.rs instead.)
+pub fn read_text(path: &Path, job: &Job) -> Result<TextFile, String> {
     let info = stat(path)?;
-    if info.size > MAX_SIZE {
-        return Err(format!("파일이 너무 큽니다 ({} MB). / The file is too large ({} MB).", info.size / 1024 / 1024, info.size / 1024 / 1024));
-    }
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = read_bytes(path, info.size, u64::MAX, 1000, job)?.unwrap_or_default();
+    text_of(&bytes, info)
+}
+
+/// The bytes of a file; none when more than `limit` of them cannot be embedded pictures (then the rest is not read).
+fn read_bytes(path: &Path, size: u64, limit: u64, to: u32, job: &Job) -> Result<Option<Vec<u8>>, String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    // Long runs of base64 characters may be pictures; all else is text. (Only where characters are bytes.)
+    let (mut other, mut run, mut first) = (0u64, 0u64, true);
+    let mut counts = limit < size;
+    job.read(&mut file, size, to, |part| {
+        if std::mem::take(&mut first) && (part.starts_with(&[0xFF, 0xFE]) || part.starts_with(&[0xFE, 0xFF])) {
+            counts = false;
+        }
+        if counts {
+            for &b in part {
+                if b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=' {
+                    run += 1;
+                } else {
+                    other += 1 + if run < 4096 { run } else { 0 };
+                    run = 0;
+                }
+            }
+        }
+        other <= limit
+    })
+}
+
+fn text_of(bytes: &[u8], info: Stat) -> Result<TextFile, String> {
     if bytes.iter().take(8192).filter(|&&b| b == 0).count() > 8 && !bytes.starts_with(&[0xFF, 0xFE]) && !bytes.starts_with(&[0xFE, 0xFF]) {
-        return Err("텍스트 파일이 아닌 것 같습니다 (이진 파일). / This does not look like a text file (binary).".into());
+        return Err(BINARY.into());
     }
-    let (text, encoding) = decode(&bytes);
+    let (text, encoding) = decode(bytes);
     Ok(TextFile { text, encoding: encoding.into(), mtime: info.mtime, size: info.size })
 }
 
-pub fn write_text(path: &Path, text: &str, encoding: &str) -> Result<Stat, String> {
-    let bytes = encode(text, encoding)?;
-    write_raw(path, &bytes)
+/// A Markdown / HTML file without the pictures embedded in it (embedded.rs); none when more than
+/// `limit` bytes of text are left. encoding: none = detect.
+pub fn read_text_short(path: &Path, encoding: Option<&str>, limit: u64, job: &Job) -> Result<Option<TextFile>, String> {
+    let info = stat(path)?;
+    let Some(bytes) = read_bytes(path, info.size, limit, 400, job)? else { return Ok(None) };
+    let file = match encoding {
+        Some(encoding) => TextFile { text: decode_as(&bytes, encoding)?, encoding: encoding.into(), mtime: info.mtime, size: info.size },
+        None => text_of(&bytes, info)?,
+    };
+    drop(bytes);
+    let text = crate::embedded::take(file.text, false, job)?;
+    Ok((text.len() as u64 <= limit).then_some(TextFile { text, ..file }))
 }
 
-/// Writes bytes through a temporary file next to the target (a failed save leaves the old file).
-pub fn write_raw(path: &Path, bytes: &[u8]) -> Result<Stat, String> {
+pub fn write_text(path: &Path, text: &str, encoding: &str) -> Result<Stat, String> {
+    write_text_job(path, text, encoding, &Job::default())
+}
+
+pub fn write_text_job(path: &Path, text: &str, encoding: &str, job: &Job) -> Result<Stat, String> {
+    job.step(0, 1000, 1, 10);
+    let bytes = encode(text, encoding)?;
+    job.step(0, 1000, 2, 10);
+    write_raw(path, &bytes, job)
+}
+
+/// The temporary file a save writes first, in the folder of the target.
+pub fn temp_beside(path: &Path) -> Result<(std::path::PathBuf, fs::File), String> {
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
     let temp = dir.join(format!(".{name}.mytextmaster-save"));
-    {
-        let mut file = fs::File::create(&temp).map_err(|e| e.to_string())?;
-        file.write_all(bytes).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
+    let file = fs::File::create(&temp).map_err(|e| e.to_string())?;
+    Ok((temp, file))
+}
+
+/// Writes bytes through a temporary file next to the target (a failed save leaves the old file).
+pub fn write_raw(path: &Path, bytes: &[u8], job: &Job) -> Result<Stat, String> {
+    let (temp, file) = temp_beside(path)?;
+    let written = job.write(&mut Steady::new(&file), bytes, 200, 980).and_then(|()| file.sync_all().map_err(|e| e.to_string()));
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
     }
     if let Err(error) = fs::rename(&temp, path) {
         // Some file systems (network shares) refuse to replace: write in place then.
@@ -200,7 +251,7 @@ mod tests {
         fs::write(&path, "old").unwrap();
         let info = write_text(&path, "# 새 내용\n", "utf-8").unwrap();
         assert_eq!(info.size, "# 새 내용\n".len() as u64);
-        let read = read_text(&path).unwrap();
+        let read = read_text(&path, &Job::default()).unwrap();
         assert_eq!(read.text, "# 새 내용\n");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "no temporary file is left");
     }
@@ -210,7 +261,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("image.bin");
         fs::write(&path, [0u8; 64]).unwrap();
-        assert!(read_text(&path).is_err());
+        assert!(read_text(&path, &Job::default()).is_err());
     }
 
     #[test]

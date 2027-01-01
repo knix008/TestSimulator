@@ -3,7 +3,7 @@
 // that dialog filling the window, sizes the window to it and shows it, and when the dialog is done
 // sends its answer to the owner window ("dialog-result") and closes. Changes the settings and the
 // user dictionary make are sent to the main window ("app-call"), which applies and stores them.
-import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialog.js';
+import { drawInWindow, renderAlert, renderConfirm, renderForm, renderProgress } from './ui/dialog.js';
 import { renderAbout, renderDictionary, renderHash, renderSettings, renderShortcuts, renderStats } from './ui/appdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
 import { renderPluginManager } from './ui/plugins.js';
@@ -75,6 +75,7 @@ async function main() {
     confirm: () => renderConfirm(p),
     alert: () => renderAlert(p),
     form: () => renderForm(p),
+    progress: () => renderProgress(p),
     settings: () => renderSettings(app, p.tab),
     about: () => renderAbout(p),
     stats: () => renderStats(p),

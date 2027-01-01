@@ -67,6 +67,17 @@ pub struct ReplaceResult {
 pub fn replace_in_files(paths: &[PathBuf], needle: &str, replacement: &str, case_sensitive: bool, whole_word: bool) -> ReplaceResult {
     let mut result = ReplaceResult::default();
     for path in paths {
+        if std::fs::metadata(path).is_ok_and(|m| m.len() > crate::large::WHOLE_FILE) {
+            match crate::large::replace_in_file(path, needle, replacement, case_sensitive, whole_word) {
+                Ok(0) => {}
+                Ok(count) => {
+                    result.files += 1;
+                    result.replacements += count;
+                }
+                Err(error) => result.errors.push(format!("{}: {error}", path.display())),
+            }
+            continue;
+        }
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
             Err(error) => {

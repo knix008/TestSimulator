@@ -33,12 +33,14 @@ import { SheetView } from './ui/sheet.js';
 import { speedOf } from './ui/background.js';
 import { isTableName } from './domain/csv.js';
 import { HexEditor, toHex } from './ui/hexeditor.js';
+import { LARGE_FILE, LargeEditor } from './ui/largeeditor.js';
+import { PagedBytes } from './domain/pagedbytes.js';
 import { showViewer } from './ui/viewers.js';
 import { renderLeft, renderRight, renderBottom } from './ui/panels.js';
 import { mdTagBarHtml, mdTagById } from './ui/mdtags.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
-import { confirmDialog, alertDialog, formDialog, dialogOpen } from './ui/dialog.js';
+import { confirmDialog, alertDialog, formDialog, dialogOpen, withProgress } from './ui/dialog.js';
 import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { AnimatedBackground } from './ui/background.js';
@@ -109,6 +111,7 @@ let preview = null;
 let wysiwyg = null;
 let sheet = null;
 let hexEditor = null;
+let largeEditor = null; // files over LARGE_FILE (ui/largeeditor.js)
 let viewerHandle = null;
 let startCards = null;
 let startBackground = null;
@@ -127,6 +130,8 @@ const docName = (doc) => doc?.name ?? '';
  */
 function isDirty(doc) {
   if (!doc) return false;
+  if (doc.kind === 'large') return doc.large.status.dirty;
+  if (doc.bytes instanceof PagedBytes) return doc.bytes.dirty;
   if (doc.kind === 'hex') return (doc.hexVersion ?? 0) !== (doc.savedHexVersion ?? 0) || doc.unsavedHex === true;
   if (!doc.state) return false;
   if (doc.savedDoc) return !doc.state.doc.eq(doc.savedDoc);
@@ -155,6 +160,7 @@ const previewHost = Object.assign(document.createElement('div'), { id: 'preview-
 const wysiwygHost = Object.assign(document.createElement('div'), { id: 'wysiwyg-host' });
 const sheetHost = Object.assign(document.createElement('div'), { id: 'sheet-host' });
 const viewerHost = Object.assign(document.createElement('div'), { id: 'viewer-host' });
+const largeHost = Object.assign(document.createElement('div'), { id: 'large-host' });
 const hexHost = Object.assign(document.createElement('div'), { id: 'hex-host', className: 'hex-editor' });
 
 // ───────────────────────── settings
@@ -176,6 +182,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('showHidden' in patch) { state.explorer.showHidden = state.settings.showHidden; state.explorer.cache.clear(); }
   const doc = activeDoc();
   if (doc && editor && !state.showStart && isTextKind(doc.kind)) editor.apply(state.settings, isDark());
+  if (largeEditor?.doc) largeEditor.apply();
   if (split?.open && ['wordWrap', 'showWhitespace', 'columnRuler', 'rulerColumn', 'indentGuides', 'editorFontSize', 'editorFont', 'tabSize', 'insertSpaces', 'theme', 'customTheme'].some((key) => key in patch)) split.reconfigure();
   if (['previewStyle', 'previewScripts', 'theme', 'customTheme'].some((key) => key in patch)) { preview?.clear(); wysiwyg?.clear(); }
   if ('inlineImages' in patch || 'spellCheck' in patch) for (const d of state.docs) if (d.state && d !== editor.doc) d.stale = true;
@@ -215,7 +222,11 @@ const hasPreview = () => onText() && KINDS[activeDoc().kind].preview;
 const inWysiwyg = () => onText() && modeFor(activeDoc()) === 'wysiwyg';
 const inGrid = () => onText() && modeFor(activeDoc()) === 'grid';
 const isHex = () => onDoc() && activeDoc().kind === 'hex';
-const canSave = () => onDoc() && (isTextKind(activeDoc().kind) || activeDoc().kind === 'hex') && !activeDoc().readOnly;
+const isLarge = () => onDoc() && activeDoc().kind === 'large';
+/** Kinds that can be written to a file. */
+const isSavable = (kind) => isTextKind(kind) || kind === 'hex' || kind === 'large';
+const canSave = () => onDoc() && isSavable(activeDoc().kind) && !activeDoc().readOnly;
+const canType = () => canEdit() || (isLarge() && !activeDoc().readOnly);
 
 const commands = {
   // file
@@ -227,9 +238,9 @@ const commands = {
   open: { icon: 'folderOpen', label: 'action.open', key: 'Ctrl+O', run: () => openWithDialog() },
   openFolder: { icon: 'explorer', label: 'action.openFolder', key: 'Ctrl+Shift+F2', enabled: () => desktop, run: () => chooseExplorerRoot() },
   openAsHex: { icon: 'openAsHex', label: 'action.openAsHex', enabled: () => onDoc() && activeDoc().kind !== 'hex', run: () => openAsHex(activeDoc()) },
-  reload: { icon: 'reload', label: 'action.reload', enabled: () => onDoc() && Boolean(activeDoc().path) && desktop && !activeDoc().web && isTextKind(activeDoc().kind), run: () => reloadDocument(activeDoc(), true) },
+  reload: { icon: 'reload', label: 'action.reload', enabled: () => onDoc() && Boolean(activeDoc().path) && desktop && !activeDoc().web && (isTextKind(activeDoc().kind) || isLarge()), run: () => reloadDocument(activeDoc(), true) },
   save: { icon: 'save', label: 'action.save', key: 'Ctrl+S', enabled: canSave, run: () => saveDocument(activeDoc()) },
-  saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: () => onDoc() && (isTextKind(activeDoc().kind) || activeDoc().kind === 'hex'), run: () => saveDocument(activeDoc(), { as: true }) },
+  saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: () => onDoc() && isSavable(activeDoc().kind), run: () => saveDocument(activeDoc(), { as: true }) },
   saveAll: { icon: 'saveAll', label: 'action.saveAll', key: 'Ctrl+Alt+S', enabled: () => state.docs.some(isDirty), run: () => saveAll() },
   exportHtml: { icon: 'exportHtml', label: 'action.exportHtml', key: 'Ctrl+Shift+E', enabled: () => onText() && activeDoc().kind !== 'text', run: () => exportHtml() },
   exportMarkdown: { icon: 'exportMarkdown', label: 'action.exportMarkdown', enabled: () => onText(), run: () => exportMarkdown() },
@@ -247,16 +258,16 @@ const commands = {
   exit: { icon: 'exit', label: 'action.exit', key: 'Alt+F4', run: () => requestExit() },
   // edit
   // Undo / redo are on only when there is something to undo / redo (editor history, hex steps, the WYSIWYG page's own).
-  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canUndo(false), run: () => (isHex() ? hexEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : inGrid() ? sheet.history(false) : editor.run('undo')) },
-  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canUndo(true), run: () => (isHex() ? hexEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : inGrid() ? sheet.history(true) : editor.run('redo')) },
-  cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: canEdit, run: () => clipboardCommand('cut') },
-  copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: () => onText() || isHex(), run: () => clipboardCommand('copy') },
-  paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: canEdit, run: () => clipboardCommand('paste') },
-  selectAll: { icon: 'selectAll', label: 'action.selectAll', key: 'Ctrl+A', enabled: onText, run: () => (inGrid() ? sheet.selectAll() : inWysiwyg() ? wysiwyg.command('selectAll') : editor.run('selectAll')) },
-  find: { icon: 'search', label: 'action.find', key: 'Ctrl+F', enabled: () => onText() || isHex(), run: () => (inGrid() ? sheet.focusFind() : findCommand()) },
-  replace: { icon: 'replace', label: 'action.replace', key: 'Ctrl+H', enabled: canEdit, run: () => { leaveWysiwyg(); editor.run('replace'); } },
+  undo: { icon: 'undo', label: 'action.undo', key: 'Ctrl+Z', enabled: () => canUndo(false), run: () => (isHex() ? hexEditor.undo() : isLarge() ? largeEditor.undo() : inWysiwyg() ? wysiwyg.command('undo') : inGrid() ? sheet.history(false) : editor.run('undo')) },
+  redo: { icon: 'redo', label: 'action.redo', key: 'Ctrl+Y', enabled: () => canUndo(true), run: () => (isHex() ? hexEditor.undo(true) : isLarge() ? largeEditor.undo(true) : inWysiwyg() ? wysiwyg.command('redo') : inGrid() ? sheet.history(true) : editor.run('redo')) },
+  cut: { icon: 'cut', label: 'action.cut', key: 'Ctrl+X', enabled: canType, run: () => clipboardCommand('cut') },
+  copy: { icon: 'copy', label: 'action.copy', key: 'Ctrl+C', enabled: () => onText() || isHex() || isLarge(), run: () => clipboardCommand('copy') },
+  paste: { icon: 'paste', label: 'action.paste', key: 'Ctrl+V', enabled: canType, run: () => clipboardCommand('paste') },
+  selectAll: { icon: 'selectAll', label: 'action.selectAll', key: 'Ctrl+A', enabled: () => onText() || isLarge(), run: () => (isLarge() ? notify('info', t('large.noSelectAll')) : inGrid() ? sheet.selectAll() : inWysiwyg() ? wysiwyg.command('selectAll') : editor.run('selectAll')) },
+  find: { icon: 'search', label: 'action.find', key: 'Ctrl+F', enabled: () => onText() || isHex() || isLarge(), run: () => (inGrid() ? sheet.focusFind() : findCommand()) },
+  replace: { icon: 'replace', label: 'action.replace', key: 'Ctrl+H', enabled: canType, run: () => { if (isLarge()) { largeEditor.openFind(true); return; } leaveWysiwyg(); editor.run('replace'); } },
   findInFiles: { icon: 'findInFiles', label: 'action.findInFiles', key: 'Ctrl+Shift+F', enabled: () => desktop, run: () => openFindInFiles() },
-  gotoLine: { icon: 'goTo', label: 'action.gotoLine', key: 'Ctrl+G', enabled: () => onText() || isHex(), run: () => gotoLineDialog() },
+  gotoLine: { icon: 'goTo', label: 'action.gotoLine', key: 'Ctrl+G', enabled: () => onText() || isHex() || isLarge(), run: () => gotoLineDialog() },
   duplicateLine: { icon: 'duplicateLine', label: 'action.duplicateLine', key: 'Shift+Alt+↓', enabled: canEdit, run: () => editor.run('copyLineDown') },
   toggleComment: { icon: 'toggleComment', label: 'action.toggleComment', key: 'Ctrl+/', enabled: canEdit, run: () => editor.run('toggleComment') },
   indentMore: { icon: 'indentMore', label: 'action.indentMore', key: 'Ctrl+]', enabled: canEdit, run: () => editor.run('indentMore') },
@@ -435,6 +446,7 @@ applyShortcutKeys(loadShortcutOverrides(store));
 
 function canUndo(redo) {
   if (isHex()) return hexEditor.canUndo(redo);
+  if (isLarge()) return largeEditor.canUndo(redo);
   if (!canEdit()) return false;
   if (inWysiwyg()) return wysiwyg.canUndo(redo) || editor.canUndo(redo);
   return editor.canUndo(redo);
@@ -599,7 +611,7 @@ function renderShell() {
   root.querySelector('#preview-pane').appendChild(previewHost);
   root.querySelector('#wysiwyg-pane').appendChild(wysiwygHost);
   root.querySelector('#grid-pane').appendChild(sheetHost);
-  root.querySelector('#viewer-pane').append(viewerHost, hexHost);
+  root.querySelector('#viewer-pane').append(viewerHost, hexHost, largeHost);
   if (!editor) createViews();
   else { preview.clear(); wysiwyg.clear(); }
   renderToolbar();
@@ -664,6 +676,19 @@ function createViews() {
   hexEditor = new HexEditor(hexHost, {
     onChange: () => { const doc = activeDoc(); if (doc?.kind === 'hex') { refreshTabState(doc); renderStatus(); renderToolbarState(); scheduleInfo(); } },
     onCursor: (info) => { state.hexInfo = info; renderStatus(); },
+    onSelectError: () => notify('error', t('large.copyTooBig')),
+  });
+  largeEditor = new LargeEditor(largeHost, {
+    call: native.large,
+    settings: () => state.settings,
+    dark: () => isDark(),
+    t: (key, params) => t(key, params),
+    notify,
+    onError: (error) => showError(error),
+    onKey: (event) => handleShortcut(event),
+    onChange: (doc) => { refreshTabState(doc); renderStatus(); renderToolbarState(); scheduleInfo(); },
+    onCursor: () => { renderStatus(); scheduleInfo(); },
+    onBusy: () => { renderStatus(); renderToolbarState(); },
   });
   // Pictures pasted into the source (a screenshot): saved next to the document, or embedded.
   editorHost.addEventListener('paste', (event) => {
@@ -889,8 +914,8 @@ function tabMenu(doc, point) {
     { label: t('tabs.closeRight'), icon: 'chevronRight', disabled: state.docs.indexOf(doc) === state.docs.length - 1, run: () => closeRight(doc) },
     { label: t('action.closeAll'), icon: 'closeAll', run: () => closeAll() },
     'sep',
-    { label: t('action.save'), icon: 'save', disabled: doc.readOnly || !(isTextKind(doc.kind) || doc.kind === 'hex'), run: () => saveDocument(doc) },
-    { label: t('action.saveAs'), icon: 'saveAs', disabled: !(isTextKind(doc.kind) || doc.kind === 'hex'), run: () => saveDocument(doc, { as: true }) },
+    { label: t('action.save'), icon: 'save', disabled: doc.readOnly || !isSavable(doc.kind), run: () => saveDocument(doc) },
+    { label: t('action.saveAs'), icon: 'saveAs', disabled: !isSavable(doc.kind), run: () => saveDocument(doc, { as: true }) },
     { label: t('tabs.rename'), icon: 'edit', disabled: Boolean(doc.path) && !doc.web, run: () => renameUntitled(doc) },
     { label: t('action.openAsHex'), icon: 'openAsHex', disabled: doc.kind === 'hex', run: () => openAsHex(doc) },
     'sep',
@@ -938,6 +963,10 @@ function scheduleInfo() {
 
 function docInfo(doc) {
   const out = { syntax: isTextKind(doc.kind) ? languageName(doc.kind, doc.name, doc.syntax) : null, stats: null, lineCounter: null };
+  if (doc.kind === 'large' && doc === largeEditor.doc) {
+    const c = largeEditor.cursorInfo();
+    if (c.line && c.lines) out.lineCounter = { line: c.line, lines: c.lines, col: c.col, selectedLines: 0 };
+  }
   if (isTextKind(doc.kind) && doc.state) {
     out.stats = cachedStats(doc);
     if (doc === editor.doc) {
@@ -963,8 +992,9 @@ async function computeHashes() {
   const key = doc.path ?? `doc:${doc.id}`;
   try {
     if (doc.path && !doc.web && desktop && !isDirty(doc)) state.hashes.set(key, await native.fileHashes(doc.path));
+    else if (doc.kind === 'large' || doc.bytes instanceof PagedBytes) notify('info', t('large.saveFirst'));
     else {
-      const text = isTextKind(doc.kind) ? editor.text(doc) : '';
+      const text = isTextKind(doc.kind) ? await native.withPictures(editor.text(doc)) : '';
       state.hashes.set(key, { sha1: await tools.digest(text, 'SHA-1'), sha256: await tools.digest(text, 'SHA-256') });
     }
   } catch (error) { showError(error); }
@@ -1080,7 +1110,7 @@ async function openAt(path, line, col = 1) {
   const doc = await openFile({ path });
   if (!doc || !isTextKind(doc.kind)) return;
   leaveWysiwyg();
-  editor.goToLine(line, col);
+  if (isLarge()) largeEditor.goToLine(line); else editor.goToLine(line, col);
 }
 
 // ───────────────────────── status bar
@@ -1110,13 +1140,15 @@ async function reopenWithCharset(doc, encoding) {
     const answer = await confirmDialog({ title: t('submenu.charsetReopen'), message: t('confirm.reload', { name: doc.name }), yes: t('action.reload'), danger: true, icon: 'reload' });
     if (answer !== 'yes') return;
   }
-  const data = await native.readFileAs(doc.path, encoding);
+  const data = await readAgain(doc, (job) => native.readFileAs(doc.path, encoding, job));
+  if (!data) return;
   const decoded = decodeText(data.text);
   editor.setText(doc, decoded.text);
   editor.resetChanges(doc);
   doc.savedDoc = doc.state.doc;
   doc.encoding = encoding;
   doc.eol = decoded.eol;
+  doc.strayCr = decoded.strayCr;
   doc.mtime = data.mtime;
   refreshTabState(doc);
   renderAll();
@@ -1153,6 +1185,7 @@ function renderStatus() {
       <span class="status-item clock">${icon('hexFile')}<span>${escapeHtml(formatSize(doc.bytes.length))}</span></span>`;
     return;
   }
+  if (doc.kind === 'large') { renderLargeStatus(bar, doc, notice); return; }
   if (!isTextKind(doc.kind)) {
     bar.innerHTML = `<span class="status-item">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span>${escapeHtml(t(`kind.${doc.kind}`))}</span></span>${notice}${doc.size !== undefined ? `<span class="status-item clock">${icon('hexFile')}<span>${escapeHtml(formatSize(doc.size))}</span></span>` : ''}`;
     return;
@@ -1177,7 +1210,31 @@ function renderStatus() {
     <button class="status-item clock" data-status="encoding" title="${escapeHtml(t('tip.encoding'))}">${icon('encoding')}<span>${escapeHtml(encodingLabel(doc.encoding))}</span></button>`;
 }
 
+/** The status bar of a file that is not kept in the memory: lines once they are counted, and what runs. */
+function renderLargeStatus(bar, doc, notice) {
+  if (largeEditor.doc !== doc) return;
+  const { status, busy } = doc.large;
+  const c = largeEditor.cursorInfo();
+  const dirty = isDirty(doc);
+  const item = (glyph, text, tip = '') => `<span class="status-item" title="${escapeHtml(tip)}">${icon(glyph)}<span>${escapeHtml(text)}</span></span>`;
+  const progress = busy?.label ? item('clock', `${busy.label} ${busy.permille ? `${(busy.permille / 10).toFixed(1)}% ` : ''}· ${t('large.escStops')}`) : notice;
+  bar.innerHTML = `${item('txtFile', t('kind.large'), t('large.tip'))}
+    <button class="status-item line-counter-status" data-command="gotoLine" title="${escapeHtml(t('info.lineCounterTip'))}">${icon('lineNumbers')}<span>${escapeHtml(t('status.cursor', { line: c.line?.toLocaleString() ?? '…', lines: c.lines?.toLocaleString() ?? '…', col: c.col }))}</span></button>
+    ${c.selected ? item('selectAll', t('status.selected', { n: c.selected })) : ''}
+    ${progress}
+    <span class="status-item ${dirty ? 'modified' : 'saved'}">${icon(dirty ? 'edit' : 'check')}<span>${escapeHtml(dirty ? t('status.modified') : t('status.saved'))}</span></span>
+    ${doc.readOnly ? item('lock', t('status.readOnly')) : ''}
+    ${item('lineEnding', doc.eol.toUpperCase())}
+    <button class="status-item" data-status="encoding" title="${escapeHtml(t('submenu.charsetReopen'))}">${icon('encoding')}<span>${escapeHtml(encodingLabel(doc.encoding))}</span></button>
+    <span class="status-item clock">${icon('hexFile')}<span>${escapeHtml(formatSize(status.size))}</span></span>`;
+}
+
 function statusMenu(kind, anchor) {
+  if (isLarge()) {
+    const doc = activeDoc();
+    const sets = (ids) => ids.map((id) => ({ label: encodingLabel(id), checked: doc.encoding === id, run: () => reloadLarge(doc, { ask: true, encoding: id }) }));
+    return showMenu([...sets(['utf-8', 'utf-16le', 'utf-16be']), 'sep', ...CHARSET_GROUPS.map((g) => ({ label: g[lang()], icon: 'globe', items: sets(g.sets) }))], anchor);
+  }
   const m = menus().tools;
   if (kind === 'kind') return showMenu([...m.find((item) => item.icon === 'codeFile').items, 'sep', { label: t('submenu.syntax'), icon: 'syntax', items: syntaxItems() }], anchor);
   if (kind === 'encoding') return showMenu(m.find((item) => item.icon === 'encoding').items, anchor);
@@ -1274,6 +1331,7 @@ function focusDocument() {
   const doc = activeDoc();
   if (!doc) return;
   if (doc.kind === 'hex') hexEditor.focus();
+  else if (doc.kind === 'large') largeEditor.focus();
   else if (!isTextKind(doc.kind)) viewerHandle?.focus?.();
   else if (inWysiwyg()) wysiwyg.focus();
   else if (inGrid()) sheet.focus();
@@ -1291,9 +1349,11 @@ async function mountDocument(doc) {
   }
   editor.doc = editor.doc === doc ? null : editor.doc;
   hexHost.hidden = doc.kind !== 'hex';
-  viewerHost.hidden = doc.kind === 'hex';
+  largeHost.hidden = doc.kind !== 'large';
+  viewerHost.hidden = doc.kind === 'hex' || doc.kind === 'large';
   viewerHandle = null;
   if (doc.kind === 'hex') { hexEditor.show(doc); return; }
+  if (doc.kind === 'large') { largeEditor.show(doc); renderStatus(); return; }
   if (doc.kind === 'compare') { viewerHost.innerHTML = ''; viewerHost.dataset.kind = 'compare'; viewerHandle = showCompare(viewerHost, doc, compareHooks(doc)); return; }
   viewerHandle = showViewer(viewerHost, doc, {
     notify,
@@ -1373,7 +1433,12 @@ async function openFile(file, { quiet = false, asHex = false } = {}) {
   if (already) { activate(already); return already; }
   let doc;
   try {
-    if (isViewerKind(kind)) {
+    const bytes = desktop && !file.web && !isViewerKind(kind) ? (await native.fileStat(file.path))?.size ?? 0 : 0;
+    const big = bytes > LARGE_FILE;
+    // A big Markdown / HTML file is mostly pictures: without them it is an ordinary document.
+    const short = big && kind !== 'hex' ? await opening(file.path, bytes, (job) => native.readShort(file.path, LARGE_FILE, job)) : null;
+    if (big && !short) doc = await openBig(file, kind === 'hex', asHex);
+    else if (isViewerKind(kind)) {
       const size = file.file?.size ?? (desktop && !file.web ? (await native.fileDetails(file.path).catch(() => null))?.size : undefined);
       doc = makeDoc({ name: baseName(file.path), path: file.path, kind, web: Boolean(file.web), handle: file.handle ?? null, readOnly: true });
       doc.url = await native.viewUrl(file);
@@ -1386,11 +1451,13 @@ async function openFile(file, { quiet = false, asHex = false } = {}) {
       doc.hexVersion = 0;
       doc.savedHexVersion = 0;
     } else {
-      const data = await native.readFile(file);
+      const data = short ?? (file.web ? await native.readFile(file) : await opening(file.path, bytes, (job) => native.readFile(file, job)));
       const decoded = decodeText(data.text);
       doc = makeDoc({ name: baseName(file.path), path: file.path, text: decoded.text, encoding: data.encoding, eol: decoded.eol, mtime: data.mtime, web: Boolean(file.web), handle: file.handle ?? null });
+      doc.strayCr = decoded.strayCr;
     }
   } catch (error) {
+    if (native.isCancelled(error)) { notify('info', t('large.cancelled')); return null; }
     // Not text: the hex editor shows it.
     if (!asHex && /binary|이진/i.test(String(error?.message ?? error))) return openFile(file, { quiet, asHex: true });
     if (!quiet) await showError(error, t('error.open', { name: baseName(file.path) }));
@@ -1405,11 +1472,78 @@ async function openFile(file, { quiet = false, asHex = false } = {}) {
   return doc;
 }
 
+/** Reading and writing with a progress window when it takes long (dialog.js). */
+const opening = (path, size, work) => withProgress({ title: t('progress.opening'), icon: 'folderOpen', name: baseName(path), size: size ? formatSize(size) : '' }, work);
+const saving = (path, size, work, large = null) => withProgress({ title: t('progress.saving'), icon: 'save', name: baseName(path), size: size ? formatSize(size) : '', large }, work);
+
+/** A file over LARGE_FILE: it stays on the disk, the app process reads and edits it there (large.rs). */
+async function openBig(file, hex, asHex) {
+  const opened = await native.openLarge(file.path, hex ? 'bytes' : null);
+  const name = baseName(file.path);
+  if (!hex) {
+    const doc = makeDoc({ name, path: file.path, kind: 'large', encoding: opened.encoding, eol: opened.eol, mtime: opened.mtime, readOnly: opened.readonly });
+    LargeEditor.attach(doc, opened);
+    return doc;
+  }
+  const doc = makeDoc({ name: asHex && kindOf(file.path) !== 'hex' ? `${name} [HEX]` : name, path: file.path, kind: 'hex' });
+  doc.bytes = new PagedBytes({ id: opened.id, status: opened.reply.status, call: native.large, encode: native.toBase64, onLoad: () => hexEditor.loaded(doc), onError: (error) => showError(error) });
+  return doc;
+}
+
+/** The program gives a big file back (the tab closes, or it is read again). */
+function closeBig(doc) {
+  if (doc.large) largeEditor.close(doc);
+  if (doc.bytes instanceof PagedBytes) doc.bytes.close();
+}
+
+/** A big file read again: after a change on the disk, or as another character set. */
+async function reloadLarge(doc, { ask = false, encoding = null } = {}) {
+  if (ask && isDirty(doc)) {
+    const answer = await confirmDialog({ title: t('action.reload'), message: t('confirm.reload', { name: doc.name }), yes: t('action.reload'), danger: true, icon: 'reload' });
+    if (answer !== 'yes') return;
+  }
+  const at = doc.large.status.start;
+  const opened = await native.openLarge(doc.path, encoding ?? doc.encoding);
+  closeBig(doc);
+  LargeEditor.attach(doc, opened);
+  Object.assign(doc, { encoding: opened.encoding, eol: opened.eol, mtime: opened.mtime, readOnly: opened.readonly });
+  state.details.delete(doc.path);
+  if (doc === activeDoc()) { largeEditor.show(doc); if (at) await largeEditor.jump(at); }
+  refreshTabState(doc);
+  renderAll();
+  notify('success', t('notice.reloaded', { name: doc.name }));
+}
+
+async function saveLarge(doc, { as }) {
+  let path = doc.path;
+  if (as) path = await native.chooseSavePath(fileLabels(), doc.path, kindOf(doc.path));
+  if (!path) return false;
+  if (!as) {
+    const stat = await native.fileStat(path).catch(() => null);
+    if (stat && stat.mtime > doc.mtime + 1000) {
+      const answer = await confirmDialog({ title: t('action.save'), message: t('confirm.overwriteChanged', { name: doc.name }), yes: t('action.overwrite'), danger: true, icon: 'warning' });
+      if (answer !== 'yes') return false;
+    }
+  }
+  const stat = await saving(path, doc.large.status.size, () => largeEditor.save(doc, path), doc.large.id);
+  if (!stat) return false;
+  Object.assign(doc, { path, name: baseName(path), mtime: stat.mtime });
+  state.details.delete(path);
+  state.explorer.cache.delete(dirName(path));
+  remember(doc);
+  refreshTabState(doc);
+  renderAll();
+  notify('success', t('notice.saved', { name: doc.name }));
+  saveSessionSoon();
+  return true;
+}
+
 /** The current document (or its file) in the hex editor. */
 async function openAsHex(doc) {
   if (!doc) return;
+  if (doc.kind === 'large' && isDirty(doc)) { notify('info', t('large.saveFirst')); return; }
   if (doc.path && !doc.web && desktop && !isDirty(doc)) return openFile({ path: doc.path }, { asHex: true });
-  const bytes = isTextKind(doc.kind) ? new TextEncoder().encode(encodeText(editor.text(doc), { eol: doc.eol })) : new Uint8Array(0);
+  const bytes = isTextKind(doc.kind) ? new TextEncoder().encode(await native.withPictures(encodeText(editor.text(doc), { eol: doc.eol, strayCr: doc.strayCr }))) : new Uint8Array(0);
   const hex = makeDoc({ name: `${doc.name} [HEX]`, kind: 'hex' });
   hex.bytes = bytes;
   hex.hexVersion = 0;
@@ -1434,19 +1568,32 @@ async function openRecent(path) {
   return openFile({ path });
 }
 
+/** An open document's file once more; null when the user stopped it. */
+async function readAgain(doc, read) {
+  const size = (await native.fileStat(doc.path).catch(() => null))?.size;
+  try { return await opening(doc.path, size, read); } catch (error) {
+    if (!native.isCancelled(error)) throw error;
+    notify('info', t('large.cancelled'));
+    return null;
+  }
+}
+
 async function reloadDocument(doc, ask) {
+  if (doc?.kind === 'large') { await reloadLarge(doc, { ask }); return; }
   if (!doc?.path || doc.web || !isTextKind(doc.kind)) return;
   if (ask && isDirty(doc)) {
     const answer = await confirmDialog({ title: t('action.reload'), message: t('confirm.reload', { name: doc.name }), yes: t('action.reload'), danger: true, icon: 'reload' });
     if (answer !== 'yes') return;
   }
-  const data = await native.readFile({ path: doc.path });
+  const data = await readAgain(doc, (job) => native.readFile({ path: doc.path }, job));
+  if (!data) return;
   const decoded = decodeText(data.text);
   editor.setText(doc, decoded.text);
   editor.resetChanges(doc);
   doc.savedDoc = doc.state.doc;
   doc.encoding = data.encoding;
   doc.eol = decoded.eol;
+  doc.strayCr = decoded.strayCr;
   doc.mtime = data.mtime;
   state.details.delete(doc.path);
   refreshTabState(doc);
@@ -1460,11 +1607,14 @@ async function saveDocument(doc, { as = false } = {}) {
   if (doc === activeDoc() && inWysiwyg()) wysiwyg.flush();
   if (doc === activeDoc()) flushGrid();
   if (doc.kind === 'hex') return saveHex(doc, { as });
+  if (doc.kind === 'large') return saveLarge(doc, { as });
   if (!isTextKind(doc.kind)) return false;
   // Plugins' onSave may change the text first (a formatter, trailing spaces …).
   if (plugins.some((p) => p.enabled && p.hooks?.includes('onSave'))) await runPluginHooks('onSave', doc);
   updateMetaOnSave(doc);
-  const text = encodeText(editor.text(doc), { eol: doc.eol });
+  // (What is typed while the file is written is not in it.)
+  const written = doc.state.doc;
+  const text = encodeText(editor.text(doc), { eol: doc.eol, strayCr: doc.strayCr });
   if (desktop) {
     let path = doc.path;
     if (as || !path) {
@@ -1479,10 +1629,11 @@ async function saveDocument(doc, { as = false } = {}) {
       }
     }
     try {
-      const stat = await native.writeFile({ ...doc, path }, text);
+      const stat = await saving(path, 0, (job) => native.writeFile({ ...doc, path }, text, job));
       doc.mtime = stat?.mtime ?? Date.now();
     } catch (error) {
-      await showError(error, t('error.save', { name: baseName(path) }));
+      if (native.isCancelled(error)) notify('info', t('large.cancelled'));
+      else await showError(error, t('error.save', { name: baseName(path) }));
       return false;
     }
     const renamed = path !== doc.path;
@@ -1504,8 +1655,8 @@ async function saveDocument(doc, { as = false } = {}) {
     doc.web = true;
     if (result.downloaded) notify('info', t('notice.downloaded', { name: doc.name }));
   }
-  doc.savedDoc = doc.state.doc;
-  editor.markSaved(doc);
+  doc.savedDoc = written;
+  if (doc.state.doc.eq(written)) editor.markSaved(doc);
   doc.sample = null;
   if (doc.pendingMeta && doc.path && !doc.web) { storeMeta(store, doc.path, doc.pendingMeta); doc.pendingMeta = null; }
   remember(doc);
@@ -1524,7 +1675,7 @@ async function saveHex(doc, { as }) {
       path = await dialog.save({ defaultPath: doc.path ?? doc.name.replace(/ \[HEX\]$/, '') });
       if (!path) return false;
     }
-    try { await native.writeBytes({ ...doc, path }, doc.bytes); } catch (error) { await showError(error, t('error.save', { name: baseName(path) })); return false; }
+    try { if (doc.bytes instanceof PagedBytes) await saving(path, doc.bytes.length, () => doc.bytes.save(path), doc.bytes.id); else await native.writeBytes({ ...doc, path }, doc.bytes); } catch (error) { if (native.isCancelled(error)) notify('info', t('large.cancelled')); else await showError(error, t('error.save', { name: baseName(path) })); return false; }
     doc.path = path;
     doc.name = baseName(path);
   } else {
@@ -1565,6 +1716,8 @@ async function closeDocument(doc) {
   const index = state.docs.indexOf(doc);
   state.docs.splice(index, 1);
   if (editor.doc === doc) editor.doc = null;
+  closeBig(doc);
+  if (!state.docs.some((d) => d.state && editor.text(d).includes('embedded-image/'))) native.forgetPictures().catch(() => {});
   if (state.monitor.has(doc.id)) stopMonitor(doc);
   if (split?.doc === doc) { const other = state.docs.find((d) => isTextKind(d.kind) && d.state); if (other) split.show(other); else toggleSplit(false); }
   if (doc.url?.startsWith('blob:')) URL.revokeObjectURL(doc.url);
@@ -1739,7 +1892,7 @@ async function restoreSession() {
       if (entry.dirty) {
         markUnsaved(doc);
         const data = entry.path && desktop ? await native.readFile({ path: entry.path }).catch(() => null) : null;
-        if (data) { doc.savedDoc = textOf(decodeText(data.text).text); doc.mtime = data.mtime; doc.encoding = data.encoding; }
+        if (data) { const decoded = decodeText(data.text); doc.savedDoc = textOf(decoded.text); doc.strayCr = decoded.strayCr; doc.mtime = data.mtime; doc.encoding = data.encoding; }
       }
     } else if (desktop) {
       await openFile({ path: entry.path }, { quiet: true, asHex: entry.kind === 'hex' });
@@ -1920,17 +2073,19 @@ async function gotoLineDialog() {
     return;
   }
   leaveWysiwyg();
-  const info = editor.cursorInfo();
-  const values = await formDialog({ title: t('action.gotoLine'), icon: 'goTo', ok: t('action.go'), fields: [{ id: 'line', label: t('field.line', { n: info.lines }), icon: 'lineNumbers', type: 'number', value: info.line, min: 1, max: info.lines, autofocus: true }] });
-  if (values?.line) editor.goToLine(values.line);
+  const info = isLarge() ? largeEditor.cursorInfo() : editor.cursorInfo();
+  if (isLarge()) Object.assign(info, { line: info.line ?? 1, lines: info.lines ?? Number.MAX_SAFE_INTEGER });
+  const values = await formDialog({ title: t('action.gotoLine'), icon: 'goTo', ok: t('action.go'), fields: [{ id: 'line', label: t('field.line', { n: info.lines === Number.MAX_SAFE_INTEGER ? '…' : info.lines }), icon: 'lineNumbers', type: 'number', value: info.line, min: 1, max: info.lines, autofocus: true }] });
+  if (values?.line) { if (isLarge()) await largeEditor.goToLine(values.line); else editor.goToLine(values.line); }
 }
 
 async function findCommand() {
   if (isHex()) {
     const values = await formDialog({ title: t('hex.find'), icon: 'search', ok: t('action.find'), fields: [{ id: 'query', label: t('hex.findField'), icon: 'search', value: '', autofocus: true }, { id: 'asHex', label: t('hex.asHex'), icon: 'hexFile', type: 'checkbox', value: true }] });
-    if (values?.query && !hexEditor.find(values.query, values.asHex)) notify('info', t('hex.notFound'));
+    if (values?.query && !await hexEditor.find(values.query, values.asHex)) notify('info', t('hex.notFound'));
     return;
   }
+  if (isLarge()) { largeEditor.openFind(); return; }
   leaveWysiwyg();
   editor.run('find');
 }
@@ -2057,7 +2212,7 @@ function toggleGridView() {
 // ───────────────────────── clipboard
 
 async function readClipboard() {
-  try { return desktop ? await (await import('@tauri-apps/api/core')).invoke('clipboard_read') : await native.clipboardRead(); } catch { return ''; }
+  try { return desktop ? await (await import('@tauri-apps/api/core')).invoke('clipboard_read', { short: Boolean(onText() && activeDoc().path && ['markdown', 'html'].includes(activeDoc().kind)) }) : await native.clipboardRead(); } catch { return ''; }
 }
 
 async function copyText(text, html) {
@@ -2067,7 +2222,15 @@ async function copyText(text, html) {
 
 async function clipboardCommand(kind) {
   if (inGrid()) { sheet.command(kind); return; }
-  if (isHex()) { await copyText(toHex(hexEditor.selectedBytes())); notify('success', t('notice.copied')); return; }
+  if (isHex()) { const bytes = await hexEditor.selectedBytes(); if (bytes) { await copyText(toHex(bytes)); notify('success', t('notice.copied')); } return; }
+  if (isLarge()) {
+    if (kind === 'paste') { const clip = await readClipboard(); if (clip) largeEditor.insert(clip); return; }
+    const text = largeEditor.selectedText();
+    if (!text) return;
+    await copyText(text);
+    if (kind === 'cut') largeEditor.deleteSelection(); else largeEditor.focus();
+    return;
+  }
   if (inWysiwyg()) { wysiwyg.frameDoc()?.execCommand(kind); return; }
   const { from, to, text } = editor.selection();
   if (kind === 'paste') {
@@ -2225,7 +2388,7 @@ async function exportDocx() {
 
 async function copyHtml() {
   const doc = activeDoc();
-  const html = DOMPurify.sanitize(markdownToHtml(editor.text(doc), { lines: false }));
+  const html = await native.withPictures(DOMPurify.sanitize(markdownToHtml(editor.text(doc), { lines: false })));
   await copyText(html, html);
   notify('success', t('notice.htmlCopied'));
 }
@@ -3698,6 +3861,7 @@ function wireEvents() {
     if (tab) { event.preventDefault(); tabMenu(state.docs.find((doc) => doc.id === Number(tab.dataset.tab)), { left: event.clientX, top: event.clientY }); return; }
     // Each panel has its own menu (explorer, problems, log, outline, bookmarks, search, info, tab strip).
     if (!event.target.closest('input, textarea') && panelContextMenu(event)) { event.preventDefault(); return; }
+    if (event.target.closest('#large-host .cm-editor')) { event.preventDefault(); showMenu(menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sep', 'find', 'replace', 'gotoLine', 'sep', 'save', 'reload']), { left: event.clientX, top: event.clientY }); return; }
     if (event.target.closest('#editor-host')) { event.preventDefault(); editorContextMenu(event); return; }
     if (!event.target.closest('input, textarea')) event.preventDefault();
   });
@@ -3793,7 +3957,7 @@ async function checkOutsideChanges() {
   if (!desktop || checking) return;
   checking = true;
   try {
-    for (const doc of state.docs.filter((d) => d.path && !d.web && d.mtime && isTextKind(d.kind) && !state.monitor.has(d.id))) {
+    for (const doc of state.docs.filter((d) => d.path && !d.web && d.mtime && (isTextKind(d.kind) || d.kind === 'large') && !state.monitor.has(d.id))) {
       const stat = await native.fileStat(doc.path).catch(() => null);
       if (!stat) {
         if (!doc.missingNoticed) { doc.missingNoticed = true; notify('error', t('notice.missing', { name: doc.name })); }
@@ -3819,7 +3983,7 @@ async function autoSave() {
   for (const doc of state.docs) {
     if (!isDirty(doc) || !doc.path || doc.web || doc.readOnly || !isTextKind(doc.kind)) continue;
     try {
-      const stat = await native.writeFile(doc, encodeText(editor.text(doc), { eol: doc.eol }));
+      const stat = await native.writeFile(doc, encodeText(editor.text(doc), { eol: doc.eol, strayCr: doc.strayCr }));
       doc.mtime = stat?.mtime ?? Date.now();
       doc.savedDoc = doc.state.doc;
       refreshTabState(doc);
@@ -3849,6 +4013,10 @@ const appApi = {
   activeDoc,
   isDirty,
   editor: () => editor,
+  largeEditor: () => largeEditor,
+  hexEditor: () => hexEditor,
+  saveDocument: (doc = activeDoc()) => saveDocument(doc),
+  closeDocument: (doc = activeDoc()) => closeDocument(doc),
   stats: (doc) => textStats(editor.text(doc)),
   encodingLabel,
   appInfo: () => native.appInfo(),

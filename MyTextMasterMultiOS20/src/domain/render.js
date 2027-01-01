@@ -80,7 +80,7 @@ ${PREVIEW_CSS}
 </head>
 <body class="preview-body style-${style}${dark ? ' dark' : ''}">
 <article class="markdown-body">
-${markdownToHtml(source, { lines: false })}
+${markdownToHtml(source, { lines: false }).replaceAll('\u240D', ' ')}
 </article>
 </body>
 </html>

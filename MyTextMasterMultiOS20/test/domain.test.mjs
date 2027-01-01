@@ -31,7 +31,7 @@ test('untitled names take the first free number; Save as fixes the extension', (
 test('line endings and BOM survive a round trip', () => {
   const raw = '\ufeffline 1\r\nline 2\r\n';
   const decoded = decodeText(raw);
-  assert.deepEqual(decoded, { text: 'line 1\nline 2\n', eol: 'crlf', bom: true });
+  assert.deepEqual(decoded, { text: 'line 1\nline 2\n', eol: 'crlf', bom: true, strayCr: false });
   assert.equal(encodeText(decoded.text, decoded), raw);
   assert.equal(detectEol('a\nb\r\nc\n'), 'lf');
   assert.equal(detectEol('single line'), 'lf');
@@ -191,4 +191,19 @@ test('settings: broken values fall back to the defaults', () => {
   assert.equal(s.language, 'en');
   assert.equal(s.splitRatio, 0.85);
   assert.equal(s.wordWrap, DEFAULTS.wordWrap);
+});
+
+test('a carriage return inside a line stays in it and is written back', () => {
+  const raw = '| a |\n|---|\n| ![one.\r two.\r](x.png) |\nend\n';
+  const decoded = decodeText(raw);
+  assert.equal(decoded.strayCr, true);
+  assert.equal(decoded.text.split('\n').length, 5);
+  assert.equal(encodeText(decoded.text, decoded), raw);
+  assert.match(markdownToHtml(decoded.text), /<td><img src="x.png"/);
+  const windows = raw.replaceAll('\n', '\r\n');
+  assert.equal(encodeText(decodeText(windows).text, decodeText(windows)), windows);
+  // Old Mac files: there it is the line end. A file that has the sign itself is left alone.
+  assert.deepEqual([decodeText('a\rb\rc').text, decodeText('a\rb\rc').strayCr], ['a\nb\nc', false]);
+  assert.equal(decodeText('\u240D\na\rb\n\n').strayCr, false);
+  assert.equal(encodeText('\u240D', { eol: 'lf' }), '\u240D');
 });

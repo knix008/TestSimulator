@@ -88,7 +88,7 @@ export class Preview {
     const fdoc = this.frameDoc();
     if (!fdoc?.querySelector('article')) return;
     fdoc.body.className = `preview-body style-${this.hooks.style()}${this.hooks.dark() ? ' dark' : ''}`;
-    const html = DOMPurify.sanitize(markdownToHtml(text, { metaLabels: metaLabels() }), { ADD_ATTR: ['data-line', 'target'], FORBID_TAGS: ['style'] });
+    const html = DOMPurify.sanitize(markdownToHtml(text, { metaLabels: metaLabels() }).replaceAll('\u240D', ' '), { ADD_ATTR: ['data-line', 'target'], FORBID_TAGS: ['style'] });
     if (html === this.lastHtml) return;
     this.lastHtml = html;
     const article = fdoc.querySelector('article');

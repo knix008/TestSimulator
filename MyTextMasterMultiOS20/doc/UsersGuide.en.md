@@ -294,11 +294,20 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 
 *Offset · 16 bytes · ASCII. The status bar shows the value at the cursor in decimal, hex and binary*
 
-- Offset · 16 bytes (8 + 8) · ASCII columns; files of tens of MB scroll smoothly.
+- Offset · 16 bytes (8 + 8) · ASCII columns. There is no size limit (desktop: above 10 MB only the visible part is read).
 - Click a byte or character and type hex digits (hex column) or characters (ASCII column) to change it; `Tab` switches columns.
 - `Insert` switches overwrite (OVR) / insert (INS), `Delete` / `Backspace` delete bytes, `Shift`+arrows or a drag select, `Ctrl+Z` / `Ctrl+Y` undo and redo.
 - `Ctrl+G` goes to an offset (`0x1F` or `31`), `Ctrl+F` finds bytes (`DE AD BE EF`) or text, `Ctrl+C` copies the selected bytes as hex.
 - Any text document can be seen as bytes with **File › Open in the hex editor**.
+
+### Large files
+
+There is no size limit (desktop).
+
+- **Markdown and HTML with pictures inside**: a picture embedded in the text (`data:image/…`) is shown in the editor as a short name such as `embedded-image/….png`, and as the picture in the preview, WYSIWYG and print. Saving, exporting and copying put the original data back, so the file does not change. Deleting the name deletes the picture; do not edit the name, or the picture is not found.
+- **Files with more than 10 MB of text** (logs, data) open as **Large text**. The file stays on the disk and only the visible part is read, so files of many GB open at once and take little memory. Typing, undo, find and replace (`Ctrl+F`, `Ctrl+H`; regular expressions in UTF-8 files), go to line (`Ctrl+G`) and saving work. The bar on the right is the place in the whole file. A long search or replacement shows its progress in the status bar; `Esc` stops it.
+- **Progress window**: when opening or saving a file takes a while, a window shows its name, size and progress (%), and closes by itself at the end. **Stop** (`Esc`) gives up; a stopped save leaves the old file as it was.
+- Large text has no preview, syntax colours, grid, spell checking, select all or auto save. A very long line is shown in several rows (`↩`); the file is not changed by that. Saving needs as much free disk space as the file is big.
 
 ## 12. Spell checking and the user dictionary
 
@@ -499,7 +508,8 @@ On macOS use `⌘` instead of `Ctrl`.
 | Spelling marks come late | The Korean dictionary is read once, the first time Hangul is checked (about a second). |
 | A CSV shows as one column | The delimiter was not found. Check in the **Text view** that the values are split by commas, tabs or semicolons. |
 | A video does not play | The operating system may lack the codec (e.g. some mkv, avi). |
-| A large file does not open | Files larger than 64 MB are not opened. |
+| A large file has no preview or syntax colours | A file with more than 10 MB of text opens as **Large text**: see "Large files". |
+| The line numbers of a large file are `…` | Its lines are still being counted. You can read and edit meanwhile. |
 
 ## 20. About
 

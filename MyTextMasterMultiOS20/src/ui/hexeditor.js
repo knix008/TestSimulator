@@ -1,12 +1,17 @@
-// The hex editor: offset | 16 bytes (8 + 8) | ASCII, drawn only for the visible rows so files of
-// tens of MB scroll smoothly. Click a byte or a character; type hex digits (hex column) or text
+// The hex editor: offset | 16 bytes (8 + 8) | ASCII, drawn only for the visible rows. doc.bytes is a
+// Uint8Array, or PagedBytes for a big file (only the pages on screen are read; any size). Click a byte or a character; type hex digits (hex column) or text
 // (ASCII column). Insert toggles overwrite / insert; Delete and Backspace remove bytes; Ctrl+Z / Ctrl+Y
 // undo and redo; Ctrl+G goes to an offset; Ctrl+F finds hex bytes or text. The value under the
 // cursor is shown as 8/16/32-bit numbers (status hook).
 import { escapeHtml } from './dom.js';
+import { PagedBytes } from '../domain/pagedbytes.js';
 
 const ROW = 16;
 const ROW_HEIGHT = 22;
+/** Browsers stop at about 33 million pixels: above this the scroll bar stands for the rows in proportion. */
+const MAX_HEIGHT = 15_000_000;
+/** More bytes than this do not fit into the clipboard as text. */
+const MAX_COPY = 128 * 1024 * 1024;
 const hex2 = (n) => n.toString(16).padStart(2, '0').toUpperCase();
 const printable = (b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '·');
 
@@ -55,7 +60,15 @@ export class HexEditor {
     this.scroll = host.querySelector('.hex-scroll');
     this.space = host.querySelector('.hex-space');
     this.rows = host.querySelector('.hex-rows');
-    this.scroll.addEventListener('scroll', () => this.draw(), { passive: true });
+    this.scroll.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    this.scroll.addEventListener('wheel', (event) => {
+      if (!this.scaled || event.ctrlKey) return;
+      event.preventDefault();
+      this.wheel = (this.wheel ?? 0) + (event.deltaMode === 1 ? event.deltaY * ROW_HEIGHT : event.deltaY) / ROW_HEIGHT;
+      const rows = Math.trunc(this.wheel);
+      this.wheel -= rows;
+      if (rows) { this.setFirstRow(this.firstRow() + rows); this.draw(); }
+    }, { passive: false });
     this.scroll.addEventListener('pointerdown', (event) => this.onPointer(event));
     this.scroll.addEventListener('keydown', (event) => this.onKey(event));
     new ResizeObserver(() => this.draw()).observe(this.scroll);
@@ -64,13 +77,43 @@ export class HexEditor {
   show(doc) {
     this.doc = doc;
     doc.hex ??= { cursor: 0, anchor: 0, nibble: 0, column: 'hex', insert: false, undo: [], redo: [], top: 0 };
-    this.space.style.height = `${(Math.ceil((doc.bytes.length + 1) / ROW)) * ROW_HEIGHT}px`;
-    this.scroll.scrollTop = doc.hex.top;
+    this.group ??= 1;
+    this.fit();
+    if (this.scaled) this.setFirstRow(doc.hex.row ?? 0); else this.scroll.scrollTop = doc.hex.top;
     this.draw();
     this.report();
   }
 
   get state() { return this.doc.hex; }
+  get paged() { return this.doc?.bytes instanceof PagedBytes; }
+  get rowCount() { return Math.ceil((this.doc.bytes.length + 1) / ROW); }
+  get scaled() { return this.doc && this.rowCount * ROW_HEIGHT > MAX_HEIGHT; }
+  byte(at) { return this.paged ? this.doc.bytes.get(at) : this.doc.bytes[at]; }
+
+  fit() { this.space.style.height = `${Math.min(MAX_HEIGHT, this.rowCount * ROW_HEIGHT)}px`; }
+
+  /** Pages of a big file have come. */
+  loaded(doc) { if (this.doc === doc && !this.host.hidden) { this.draw(); this.report(); } }
+
+  get lastTopRow() { return Math.max(0, this.rowCount - Math.floor(this.scroll.clientHeight / ROW_HEIGHT)); }
+  firstRow() { return this.scaled ? Math.min(this.state.row ?? 0, this.lastTopRow) : Math.floor(this.scroll.scrollTop / ROW_HEIGHT); }
+
+  setFirstRow(row) {
+    if (!this.scaled) { this.scroll.scrollTop = row * ROW_HEIGHT; return; }
+    this.state.row = Math.max(0, Math.min(this.lastTopRow, row));
+    this.scroll.scrollTop = this.state.row / Math.max(1, this.lastTopRow) * (this.scroll.scrollHeight - this.scroll.clientHeight);
+    this.ownTop = this.scroll.scrollTop;
+  }
+
+  onScroll() {
+    if (!this.doc) return;
+    // (Moved by the scroll bar, not by setFirstRow.)
+    if (this.scaled && Math.abs(this.scroll.scrollTop - (this.ownTop ?? 0)) > 1) {
+      this.ownTop = this.scroll.scrollTop;
+      this.state.row = Math.round(this.scroll.scrollTop / Math.max(1, this.scroll.scrollHeight - this.scroll.clientHeight) * this.lastTopRow);
+    }
+    this.draw();
+  }
   focus() { this.scroll.focus({ preventScroll: true }); }
 
   draw() {
@@ -78,9 +121,10 @@ export class HexEditor {
     const bytes = this.doc.bytes;
     const s = this.state;
     s.top = this.scroll.scrollTop;
-    const first = Math.floor(this.scroll.scrollTop / ROW_HEIGHT);
+    const first = this.firstRow();
+    const shift = this.scaled ? this.scroll.scrollTop - first * ROW_HEIGHT : 0;
     const count = Math.ceil(this.scroll.clientHeight / ROW_HEIGHT) + 1;
-    const total = Math.ceil((bytes.length + 1) / ROW);
+    const total = this.rowCount;
     const [lo, hi] = [Math.min(s.anchor, s.cursor), Math.max(s.anchor, s.cursor)];
     const html = [];
     for (let r = first; r < Math.min(total, first + count); r += 1) {
@@ -91,11 +135,12 @@ export class HexEditor {
         const at = start + i;
         if (at > bytes.length) { cells.push('<b class="none"></b>'); chars.push('<b class="none"></b>'); continue; }
         const end = at === bytes.length;
+        const value = end ? undefined : this.byte(at);
         const cls = `${at === s.cursor ? `cur ${s.column === 'hex' ? 'focus' : ''}` : ''} ${at >= lo && at <= hi && s.anchor !== s.cursor ? 'sel' : ''} ${i === 8 ? 'gap' : ''} ${end ? 'end' : ''}`;
-        cells.push(`<b class="${cls}" data-at="${at}" data-col="hex">${end ? '··' : hex2(bytes[at])}</b>`);
-        chars.push(`<b class="${cls.replace('gap', '')} ${s.column === 'ascii' && at === s.cursor ? 'focus' : ''}" data-at="${at}" data-col="ascii">${end ? ' ' : escapeHtml(printable(bytes[at]))}</b>`);
+        cells.push(`<b class="${cls}" data-at="${at}" data-col="hex">${end ? '··' : value === undefined ? '  ' : hex2(value)}</b>`);
+        chars.push(`<b class="${cls.replace('gap', '')} ${s.column === 'ascii' && at === s.cursor ? 'focus' : ''}" data-at="${at}" data-col="ascii">${value === undefined ? ' ' : escapeHtml(printable(value))}</b>`);
       }
-      html.push(`<div class="hex-row" style="top:${r * ROW_HEIGHT}px"><span class="hex-off">${start.toString(16).padStart(8, '0').toUpperCase()}</span><span class="hex-bytes">${cells.join('')}</span><span class="hex-ascii">${chars.join('')}</span></div>`);
+      html.push(`<div class="hex-row" style="top:${r * ROW_HEIGHT + shift}px"><span class="hex-off">${start.toString(16).padStart(8, '0').toUpperCase()}</span><span class="hex-bytes">${cells.join('')}</span><span class="hex-ascii">${chars.join('')}</span></div>`);
     }
     this.rows.innerHTML = html.join('');
   }
@@ -104,11 +149,26 @@ export class HexEditor {
     const s = this.state;
     const bytes = this.doc.bytes;
     const [lo, hi] = [Math.min(s.anchor, s.cursor), Math.max(s.anchor, s.cursor)];
-    this.hooks.onCursor?.({ offset: s.cursor, size: bytes.length, selected: s.anchor === s.cursor ? 0 : hi - lo + 1, insert: s.insert, values: s.cursor < bytes.length ? inspect(bytes, s.cursor) : null });
+    this.hooks.onCursor?.({ offset: s.cursor, size: bytes.length, selected: s.anchor === s.cursor ? 0 : hi - lo + 1, insert: s.insert, values: this.valuesAt(s.cursor) });
+  }
+
+  valuesAt(at) {
+    const { bytes } = this.doc;
+    if (at >= bytes.length || this.byte(at) === undefined) return null;
+    if (!this.paged) return inspect(bytes, at);
+    const near = [0, 1, 2, 3].map((i) => this.byte(at + i)).filter((b) => b !== undefined);
+    return inspect(Uint8Array.from(near), 0);
   }
 
   reveal() {
     const row = Math.floor(this.state.cursor / ROW);
+    if (this.scaled) {
+      const first = this.firstRow();
+      const visible = Math.floor(this.scroll.clientHeight / ROW_HEIGHT);
+      if (row < first) this.setFirstRow(row);
+      else if (row >= first + visible) this.setFirstRow(row - visible + 1);
+      return;
+    }
     const top = row * ROW_HEIGHT;
     if (top < this.scroll.scrollTop) this.scroll.scrollTop = top;
     else if (top + ROW_HEIGHT > this.scroll.scrollTop + this.scroll.clientHeight) this.scroll.scrollTop = top + ROW_HEIGHT - this.scroll.clientHeight;
@@ -144,6 +204,18 @@ export class HexEditor {
   edit(from, to, insert, { cursor } = {}) {
     if (this.doc.readOnly) return;
     const bytes = this.doc.bytes;
+    if (this.paged) {
+      // (The second digit of a byte belongs to the same step.)
+      if (this.state.nibble !== 1) this.group += 1;
+      bytes.edit(from, to, insert, this.group);
+      this.fit();
+      if (cursor !== undefined) { this.state.cursor = cursor; this.state.anchor = cursor; }
+      this.reveal();
+      this.draw();
+      this.report();
+      this.hooks.onChange?.();
+      return;
+    }
     const removed = bytes.slice(from, to);
     const next = new Uint8Array(bytes.length - (to - from) + insert.length);
     next.set(bytes.subarray(0, from));
@@ -154,7 +226,7 @@ export class HexEditor {
     if (this.state.undo.length > 2000) this.state.undo.shift();
     this.state.redo = [];
     this.doc.hexVersion = (this.doc.hexVersion ?? 0) + 1;
-    this.space.style.height = `${Math.ceil((next.length + 1) / ROW) * ROW_HEIGHT}px`;
+    this.fit();
     if (cursor !== undefined) { this.state.cursor = cursor; this.state.anchor = cursor; }
     this.reveal();
     this.draw();
@@ -164,12 +236,18 @@ export class HexEditor {
 
   /** Whether there is a step to undo (redo: to redo). */
   canUndo(redo = false) {
+    if (this.paged) return Boolean(redo ? this.doc.bytes.status.canRedo : this.doc.bytes.status.canUndo);
     const s = this.doc?.hex;
     return Boolean((redo ? s?.redo : s?.undo)?.length);
   }
 
   undo(redo = false) {
     const s = this.state;
+    if (this.paged) {
+      this.group += 1;
+      this.doc.bytes.undo(redo).then((at) => { this.fit(); if (at !== null) this.move(at); this.hooks.onChange?.(); });
+      return;
+    }
     const step = (redo ? s.redo : s.undo).pop();
     if (!step) return;
     const bytes = this.doc.bytes;
@@ -181,7 +259,7 @@ export class HexEditor {
     this.doc.bytes = next;
     (redo ? s.undo : s.redo).push(step);
     this.doc.hexVersion = (this.doc.hexVersion ?? 0) + (redo ? 1 : -1);
-    this.space.style.height = `${Math.ceil((next.length + 1) / ROW) * ROW_HEIGHT}px`;
+    this.fit();
     this.move(step.from);
     this.hooks.onChange?.();
   }
@@ -191,7 +269,12 @@ export class HexEditor {
     return s.anchor === s.cursor ? null : { from: Math.min(s.anchor, s.cursor), to: Math.max(s.anchor, s.cursor) + 1 };
   }
 
-  selectedBytes() { const sel = this.selection(); return sel ? this.doc.bytes.slice(sel.from, sel.to) : this.doc.bytes.slice(this.state.cursor, this.state.cursor + 1); }
+  /** The selected bytes (or the one under the cursor); null when they are too many for the clipboard. */
+  async selectedBytes() {
+    const { from, to } = this.selection() ?? { from: this.state.cursor, to: this.state.cursor + 1 };
+    if (to - from > MAX_COPY) { this.hooks.onSelectError?.(); return null; }
+    return this.doc.bytes.slice(from, to);
+  }
 
   typeByte(value) {
     const s = this.state;
@@ -208,8 +291,10 @@ export class HexEditor {
     if (s.nibble === 0) {
       const sel = this.selection();
       const at = sel ? sel.from : s.cursor;
-      const old = at < bytes.length && !s.insert && !sel ? bytes[at] : 0;
+      const old = at < bytes.length && !s.insert && !sel ? this.byte(at) : 0;
+      if (old === undefined) return; // not read yet
       const value = (digit << 4) | (old & 0x0f);
+      s.typed = value;
       if (sel) this.edit(sel.from, sel.to, Uint8Array.of(value), { cursor: sel.from });
       else if (s.insert || at >= bytes.length) this.edit(at, at, Uint8Array.of(value), { cursor: at });
       else this.edit(at, at + 1, Uint8Array.of(value), { cursor: at });
@@ -217,7 +302,7 @@ export class HexEditor {
       this.draw();
     } else {
       const at = s.cursor;
-      this.edit(at, at + 1, Uint8Array.of((this.doc.bytes[at] & 0xf0) | digit), { cursor: at + 1 });
+      this.edit(at, at + 1, Uint8Array.of((s.typed & 0xf0) | digit), { cursor: at + 1 });
       s.nibble = 0;
     }
   }
@@ -259,10 +344,10 @@ export class HexEditor {
   goTo(offset) { this.move(offset); this.focus(); }
 
   /** Finds hex ("DE AD") or text from after the cursor; returns true when found (and selects it). */
-  find(query, asHex) {
+  async find(query, asHex) {
     const needle = asHex ? parseHex(query) : new TextEncoder().encode(query);
     if (!needle?.length) return false;
-    const at = findBytes(this.doc.bytes, needle, this.state.cursor + 1);
+    const at = this.paged ? await this.doc.bytes.find(needle, this.state.cursor + 1) : findBytes(this.doc.bytes, needle, this.state.cursor + 1);
     if (at < 0) return false;
     this.state.anchor = at;
     this.state.cursor = at + needle.length - 1;

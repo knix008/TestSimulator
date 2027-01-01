@@ -13,6 +13,8 @@ export const KINDS = {
   pdf: { ext: ['pdf'], icon: 'pdfFile', preview: false, viewer: true },
   // Tools › Compare: two texts side by side (ui/compareview.js), never saved.
   compare: { ext: [], icon: 'compare', preview: false, viewer: true },
+  // Text of any size that stays on the disk while it is edited (ui/largeeditor.js).
+  large: { ext: [], icon: 'txtFile', preview: false, viewer: false },
   hex: { ext: ['bin', 'exe', 'dll', 'so', 'dylib', 'o', 'obj', 'class', 'zip', '7z', 'rar', 'gz', 'tar', 'iso', 'img', 'dat', 'db', 'sqlite', 'woff', 'woff2', 'ttf', 'otf'], icon: 'hexFile', preview: false, viewer: false },
 };
 
@@ -88,16 +90,27 @@ export function detectEol(text) {
   return crlf > lf ? 'crlf' : 'lf';
 }
 
-/** Text as read from a file: BOM removed, line endings as the editor wants them (\n). */
+/** Stands in the editor for a carriage return that is not a line end. */
+const CR_SIGN = '\u240D';
+
+/**
+ * Text as read from a file: BOM removed, line endings as the editor wants them (\n). In a file whose
+ * lines end in \n, a \r on its own is a character inside a line (word processors put them into picture
+ * descriptions): it is shown as ␍ and written back as it was (strayCr).
+ */
 export function decodeText(raw) {
   const text = String(raw ?? '');
   const bom = text.charCodeAt(0) === 0xfeff;
   const body = bom ? text.slice(1) : text;
-  return { text: body.replace(/\r\n?/g, '\n'), eol: detectEol(body), bom };
+  const stray = (body.match(/\r(?!\n)/g) ?? []).length;
+  const strayCr = stray > 0 && !body.includes(CR_SIGN) && stray < (body.match(/\n/g) ?? []).length;
+  const unix = strayCr ? body.replace(/\r\n/g, '\n').replace(/\r/g, CR_SIGN) : body.replace(/\r\n?/g, '\n');
+  return { text: unix, eol: detectEol(body), bom, strayCr };
 }
 
 /** Text as written to a file, in the document's line ending (and with its BOM, if it had one). */
-export function encodeText(text, { eol = 'lf', bom = false } = {}) {
+export function encodeText(text, { eol = 'lf', bom = false, strayCr = false } = {}) {
   const body = String(text ?? '').replace(/\r\n?/g, '\n');
-  return (bom ? '﻿' : '') + (eol === 'crlf' ? body.replace(/\n/g, '\r\n') : body);
+  const back = (value) => (strayCr ? value.replaceAll(CR_SIGN, '\r') : value);
+  return back((bom ? '﻿' : '') + (eol === 'crlf' ? body.replace(/\n/g, '\r\n') : body));
 }

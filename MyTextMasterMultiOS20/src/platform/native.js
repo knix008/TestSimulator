@@ -50,17 +50,43 @@ export async function chooseSavePath(labels, suggested, kind) {
 
 /** { text, encoding, bom, mtime, size } — the text decoded by Rust (UTF-8, UTF-16 or the Korean code page). */
 /** A file read again as a chosen character set (Encoding › Character sets › Reopen with). */
-export const readFileAs = (path, encoding) => invoke('read_text_file_as', { path, encoding });
+export const readFileAs = (path, encoding, job = null) => (hasPictures(path) ? invoke('read_text_short', { path, encoding, limit: Number.MAX_SAFE_INTEGER, job }) : invoke('read_text_file_as', { path, encoding }));
 
-export async function readFile(file) {
+/**
+ * Pictures embedded in Markdown and HTML files stay in the app process (src-tauri/src/embedded.rs):
+ * the text has names like embedded-image/<hash>.png, shown by the embedded: protocol. What is written
+ * to a file or the clipboard by the app process has the pictures' data again.
+ */
+const hasPictures = (path) => ['markdown', 'html'].includes(kindOf(path));
+const EMBEDDED = /(?:^|[\\/])embedded-image[\\/]([0-9a-f]{16}\.[a-z0-9]+)$/;
+/** A Markdown / HTML file whose text without the pictures is at most `limit` bytes; null otherwise. */
+export const readShort = (path, limit, job = null) => (hasPictures(path) ? invoke('read_text_short', { path, encoding: null, limit, job }) : Promise.resolve(null));
+/** Text for another program: with the pictures' data. */
+export const withPictures = (text) => (desktop && text.includes('embedded-image/') ? invoke('embedded_put_back', { text }) : Promise.resolve(text));
+export const forgetPictures = () => (desktop ? invoke('embedded_clear') : Promise.resolve());
+
+/** Commands for big files (src-tauri/src/large.rs). */
+export const large = (command, args) => invoke(command, args);
+export const openLarge = (path, encoding = null) => invoke('large_open', { path, encoding });
+
+/** A long operation (src-tauri/src/job.rs): its number, its progress (0 – 1000, null when over), stopping it. */
+export const beginJob = (largeId = null) => invoke('job_begin', { large: largeId });
+export const jobStatus = (id) => invoke('job_status', { id });
+export const cancelJob = (id) => invoke('job_cancel', { id });
+export const endJob = (id) => invoke('job_end', { id });
+/** The error of an operation the user stopped. */
+export const isCancelled = (error) => String(error?.message ?? error) === 'cancelled';
+
+export async function readFile(file, job = null) {
   if (file.handle || file.file) return webRead(file);
-  return invoke('read_text_file', { path: file.path });
+  if (hasPictures(file.path)) return invoke('read_text_short', { path: file.path, encoding: null, limit: Number.MAX_SAFE_INTEGER, job });
+  return invoke('read_text_file', { path: file.path, job });
 }
 
 /** Writes text in an encoding (utf-8, utf-8-bom, utf-16le, euc-kr); returns { mtime, size }. */
-export async function writeFile(doc, text) {
+export async function writeFile(doc, text, job = null) {
   if (!desktop) return webWrite(doc, text);
-  return invoke('write_text_file', { path: doc.path, content: text, encoding: doc.encoding ?? 'utf-8' });
+  return invoke('write_text_file', { path: doc.path, content: text, encoding: doc.encoding ?? 'utf-8', job });
 }
 
 // ───────────────────────── bytes, explorer, find in files, pictures
@@ -127,7 +153,8 @@ export const allowDirectory = (dir) => (desktop && dir ? invoke('allow_directory
 /** A URL the preview can load for a local file. */
 export async function fileUrl(path) {
   if (!desktop) return path;
-  return (await api()).core.convertFileSrc(path);
+  const embedded = EMBEDDED.exec(path);
+  return (await api()).core.convertFileSrc(embedded ? embedded[1] : path, embedded ? 'embedded' : 'asset');
 }
 
 // ───────────────────────── window

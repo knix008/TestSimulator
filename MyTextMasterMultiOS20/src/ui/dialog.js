@@ -6,6 +6,7 @@ import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { runInWindow, useWindows } from './winbridge.js';
+import * as native from '../platform/native.js';
 
 const open = new Set();
 export const dialogOpen = () => open.size > 0;
@@ -144,6 +145,62 @@ export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('
     },
   });
   return result === 'ok' ? values : null;
+}
+
+/** How far a long operation is (src-tauri/src/job.rs). Closes by itself when it is over ('done'); 'cancel' = stop it. */
+export async function renderProgress({ job, title, name, size, icon: glyph = 'clock' }) {
+  const first = await native.jobStatus(job);
+  // (Over, or nearly: a window would only flash.)
+  if (first === null || first > 850) return 'done';
+  return openDialog({
+    id: 'progress', title, icon: glyph, width: 440,
+    buttons: [{ id: 'cancel', label: t('progress.stop'), icon: 'stop' }],
+    body: `<div class="progress-view"><b class="progress-name" title="${escapeHtml(name)}">${escapeHtml(name)}</b>
+      <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(title)}"><i></i></div>
+      <div class="progress-numbers"><span>${escapeHtml(size ?? '')}</span><b></b></div></div>`,
+    onMount: (box, close) => {
+      const bar = box.querySelector('.progress-bar');
+      const draw = (permille) => {
+        const percent = Math.min(100, Math.round(permille / 10));
+        // (Nothing yet: the system may check a file before it lets it be read. The bar moves meanwhile.)
+        bar.classList.toggle('indeterminate', permille === 0);
+        bar.firstElementChild.style.width = permille ? `${percent}%` : '30%';
+        if (permille) bar.setAttribute('aria-valuenow', percent); else bar.removeAttribute('aria-valuenow');
+        box.querySelector('.progress-numbers b').textContent = permille ? `${percent}%` : '…';
+      };
+      draw(first);
+      const watch = setInterval(async () => {
+        const permille = await native.jobStatus(job).catch(() => null);
+        if (permille !== null) draw(permille);
+        else { clearInterval(watch); close('done'); }
+      }, 100);
+    },
+  });
+}
+
+/**
+ * Runs work(job) (a command that takes a job). When it takes long, a window shows how far it is
+ * and can stop it: work fails with "cancelled" then (native.isCancelled).
+ * large: the number of an open big file when the work is one of its commands.
+ */
+export async function withProgress({ large = null, ...params }, work) {
+  if (!native.desktop) return work(null);
+  const job = await native.beginJob(large);
+  let shown = null;
+  const timer = setTimeout(() => {
+    // (A file the program was started with: its window is not there yet.)
+    shown = native.showWindow()
+      .then(() => runInWindow('progress', { job, ...params }, { title: params.title, width: 440, height: 180 }))
+      .then((answer) => (answer === 'done' ? null : native.cancelJob(job)))
+      .catch(() => {});
+  }, 400);
+  try {
+    return await work(job);
+  } finally {
+    clearTimeout(timer);
+    await native.endJob(job);
+    await shown;
+  }
 }
 
 // ───────────────────────── the questions the app asks: a window of their own on the desktop

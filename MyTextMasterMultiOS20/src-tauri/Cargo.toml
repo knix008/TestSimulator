@@ -25,6 +25,10 @@ serde = { version = "1", features = ["derive"] }
 # Line diff for Tools › Compare (linear-space Myers, src/diff.rs).
 similar = "2"
 serde_json = "1"
+# Big files (src/large.rs): line counting, searching in blocks, and the temporary file of a big replacement.
+memchr = "2"
+regex = "1"
+tempfile = "3"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 
@@ -34,9 +38,6 @@ webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing"] }
 # The Explorer right-click menu entries (src/shell.rs), per user under HKCU.
 winreg = "0.55"
-
-[dev-dependencies]
-tempfile = "3"
 
 # Installed app: smaller and faster (whole-program optimisation, no debug symbols). Debug builds and tests are unaffected.
 [profile.release]

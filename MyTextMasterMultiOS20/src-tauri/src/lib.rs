@@ -1,6 +1,9 @@
 pub mod diff;
+pub mod embedded;
 pub mod explorer;
 pub mod files;
+pub mod job;
+pub mod large;
 pub mod printing;
 pub mod shell;
 pub mod spell;
@@ -112,8 +115,8 @@ fn startup_files(state: tauri::State<'_, AppState>) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
-async fn read_text_file(path: PathBuf) -> Result<files::TextFile, String> {
-    blocking(move || files::read_text(&path)).await
+async fn read_text_file(path: PathBuf, job: Option<u32>) -> Result<files::TextFile, String> {
+    blocking(move || files::read_text(&path, &job::of(job))).await
 }
 
 /// The file read again as a chosen encoding (Encoding › Reopen with).
@@ -122,9 +125,54 @@ async fn read_text_file_as(path: PathBuf, encoding: String) -> Result<files::Tex
     blocking(move || files::read_text_as(&path, &encoding)).await
 }
 
+/// A Markdown / HTML file with names instead of its embedded pictures; null when its text alone is over `limit`.
 #[tauri::command]
-async fn write_text_file(path: PathBuf, content: String, encoding: Option<String>) -> Result<files::Stat, String> {
-    blocking(move || files::write_text(&path, &content, encoding.as_deref().unwrap_or("utf-8"))).await
+async fn read_text_short(path: PathBuf, encoding: Option<String>, limit: u64, job: Option<u32>) -> Result<Option<files::TextFile>, String> {
+    blocking(move || files::read_text_short(&path, encoding.as_deref(), limit, &job::of(job))).await
+}
+
+/// Text with the embedded pictures' data in it again.
+#[tauri::command]
+async fn embedded_put_back(text: String) -> Result<String, String> {
+    blocking(move || Ok(embedded::put_back(&text).into_owned())).await
+}
+
+/// No open document uses an embedded picture any more.
+#[tauri::command]
+fn embedded_clear() {
+    embedded::clear();
+}
+
+#[tauri::command]
+async fn write_text_file(path: PathBuf, content: String, encoding: Option<String>, job: Option<u32>) -> Result<files::Stat, String> {
+    blocking(move || files::write_text_job(&path, &embedded::put_back(&content), encoding.as_deref().unwrap_or("utf-8"), &job::of(job))).await
+}
+
+/// A number for a long operation (job.rs); large: what runs for that open big file.
+#[tauri::command]
+fn job_begin(store: Large<'_>, large: Option<u32>) -> Result<u32, String> {
+    Ok(job::begin(match large {
+        Some(id) => store.get(id)?.job.clone(),
+        None => Default::default(),
+    }))
+}
+
+/// How far it is (0 – 1000); null when it is over.
+#[tauri::command]
+fn job_status(id: u32) -> Option<u32> {
+    job::get(id).map(|job| job.permille())
+}
+
+#[tauri::command]
+fn job_cancel(id: u32) {
+    if let Some(job) = job::get(id) {
+        job.cancel();
+    }
+}
+
+#[tauri::command]
+fn job_end(id: u32) {
+    job::end(id);
 }
 
 /// The file's modification time and size, or null when it is gone (the page checks for outside changes).
@@ -169,14 +217,16 @@ async fn open_external(target: String) -> Result<(), String> {
 /// Clipboard text through the OS (the webview's own API may ask for permission or refuse).
 #[tauri::command]
 async fn clipboard_write(text: String) -> Result<(), String> {
-    blocking(move || arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text)).map_err(|error| error.to_string())).await
+    blocking(move || arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(embedded::put_back(&text))).map_err(|error| error.to_string())).await
 }
 
 #[tauri::command]
-async fn clipboard_read() -> Result<String, String> {
-    blocking(|| {
+async fn clipboard_read(short: Option<bool>) -> Result<String, String> {
+    blocking(move || {
         let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
-        Ok(clipboard.get_text().unwrap_or_default())
+        let text = clipboard.get_text().unwrap_or_default();
+        // (A picture copied from an open document goes back in by its name.)
+        Ok(if short == Some(true) { embedded::take(text, true, &Default::default())? } else { text })
     })
     .await
 }
@@ -232,26 +282,124 @@ async fn write_image(data: String, name: String, doc_dir: PathBuf) -> Result<Str
     blocking(move || explorer::write_image(&bytes, &name, &doc_dir)).await
 }
 
-/// Any file as bytes (base64) for the hex editor (at most 64 MB).
+/// Any file as bytes (base64) for the hex editor (big files: the large_… commands).
 #[tauri::command]
 async fn read_bytes(path: PathBuf) -> Result<String, String> {
     use base64::Engine;
     blocking(move || {
-        let info = files::stat(&path)?;
-        if info.size > files::MAX_SIZE {
-            return Err(format!("파일이 너무 큽니다 / The file is too large ({} MB)", info.size / 1024 / 1024));
-        }
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
     })
     .await
 }
 
+// ───────── big files (large.rs): the page asks for the rows or bytes it shows
+
+type Large<'a> = tauri::State<'a, std::sync::Arc<large::Store>>;
+
+async fn with_large<T: Send + 'static>(store: &Large<'_>, id: u32, work: impl FnOnce(&large::Entry) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let entry = store.get(id)?;
+    blocking(move || work(&entry)).await
+}
+
+/// encoding: null = detect, "bytes" = for the hex editor.
+#[tauri::command]
+async fn large_open(store: Large<'_>, path: PathBuf, encoding: Option<String>) -> Result<large::Opened, String> {
+    let store = store.inner().clone();
+    blocking(move || store.open(&path, encoding.as_deref())).await
+}
+
+#[tauri::command]
+fn large_close(store: Large<'_>, id: u32) {
+    store.close(id);
+}
+
+#[tauri::command]
+fn large_cancel(store: Large<'_>, id: u32) -> Result<(), String> {
+    store.get(id)?.cancel();
+    Ok(())
+}
+
+#[tauri::command]
+async fn large_status(store: Large<'_>, id: u32) -> Result<large::Reply, String> {
+    with_large(&store, id, |e| Ok(e.status())).await
+}
+
+#[tauri::command]
+async fn large_load(store: Large<'_>, id: u32, at: u64) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.load(at)).await
+}
+
+#[tauri::command]
+async fn large_load_line(store: Large<'_>, id: u32, line: u64) -> Result<Option<large::Reply>, String> {
+    with_large(&store, id, move |e| e.load_line(line)).await
+}
+
+#[tauri::command]
+async fn large_more(store: Large<'_>, id: u32, up: bool) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.more(up)).await
+}
+
+#[tauri::command]
+async fn large_trim(store: Large<'_>, id: u32, first: i64, last: i64) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| Ok(e.trim(first, last))).await
+}
+
+#[tauri::command]
+async fn large_edit(store: Large<'_>, id: u32, edits: Vec<large::RowEdit>) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.edit(&edits)).await
+}
+
+#[tauri::command]
+async fn large_undo(store: Large<'_>, id: u32, redo: bool) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.step(redo)).await
+}
+
+#[tauri::command]
+async fn large_find(store: Large<'_>, id: u32, query: large::Query, at: large::At, backward: bool) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.find(&query, at, backward)).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn large_replace(store: Large<'_>, id: u32, query: large::Query, with: String, from: u64, to: u64, group: u64) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.replace(&query, &with, from, to, group)).await
+}
+
+#[tauri::command]
+async fn large_replace_all(store: Large<'_>, id: u32, query: large::Query, with: String, at: u64, group: u64) -> Result<large::Reply, String> {
+    with_large(&store, id, move |e| e.replace_all(&query, &with, at, group)).await
+}
+
+#[tauri::command]
+async fn large_save(store: Large<'_>, id: u32, path: PathBuf) -> Result<files::Stat, String> {
+    with_large(&store, id, move |e| e.save(&path)).await
+}
+
+#[tauri::command]
+async fn large_bytes(store: Large<'_>, id: u32, at: u64, len: u64) -> Result<tauri::ipc::Response, String> {
+    with_large(&store, id, move |e| e.bytes(at, len)).await.map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn large_edit_bytes(store: Large<'_>, id: u32, at: u64, len: u64, data: String, group: u64) -> Result<large::Reply, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    with_large(&store, id, move |e| e.edit_bytes(at, len, &bytes, group)).await
+}
+
+#[tauri::command]
+async fn large_find_bytes(store: Large<'_>, id: u32, data: String, from: u64) -> Result<Option<(u64, u64)>, String> {
+    use base64::Engine;
+    let needle = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    with_large(&store, id, move |e| e.find_bytes(&needle, from)).await
+}
+
 #[tauri::command]
 async fn write_bytes(path: PathBuf, data: String) -> Result<files::Stat, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
-    blocking(move || files::write_raw(&path, &bytes)).await
+    blocking(move || files::write_raw(&path, &bytes, &Default::default())).await
 }
 
 #[tauri::command]
@@ -493,6 +641,18 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(Shared { startup_files: startup, startup_folder: folder }))
+        .manage(std::sync::Arc::new(large::Store::default()))
+        // The pictures taken out of the open documents (embedded.rs), by name.
+        .register_asynchronous_uri_scheme_protocol("embedded", |_, request, responder| {
+            std::thread::spawn(move || {
+                let response = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+                let response = match embedded::get(request.uri().path().trim_start_matches('/')) {
+                    Some(picture) => response.header("Content-Type", picture.mime()).header("Cache-Control", "no-store").body(picture.bytes.clone()),
+                    None => response.status(404).body(Vec::new()),
+                };
+                responder.respond(response.unwrap_or_default());
+            });
+        })
         .setup(|app| {
             // The spell checker's dictionaries ship as resources (tauri.conf.json bundle.resources).
             let dictionaries = app.path().resolve("dictionaries", tauri::path::BaseDirectory::Resource).ok();
@@ -537,7 +697,14 @@ pub fn run() {
             shell_menu_set,
             read_text_file,
             read_text_file_as,
+            read_text_short,
+            embedded_put_back,
+            embedded_clear,
             write_text_file,
+            job_begin,
+            job_status,
+            job_cancel,
+            job_end,
             file_stat,
             paths_exist,
             allow_directory,
@@ -554,6 +721,23 @@ pub fn run() {
             copy_image,
             write_image,
             read_bytes,
+            large_open,
+            large_close,
+            large_cancel,
+            large_status,
+            large_load,
+            large_load_line,
+            large_more,
+            large_trim,
+            large_edit,
+            large_undo,
+            large_find,
+            large_replace,
+            large_replace_all,
+            large_save,
+            large_bytes,
+            large_edit_bytes,
+            large_find_bytes,
             write_bytes,
             set_always_on_top,
             file_details,

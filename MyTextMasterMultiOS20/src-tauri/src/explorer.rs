@@ -105,7 +105,6 @@ pub struct Hit {
 
 const SKIP_DIRS: &[&str] = &["node_modules", ".git", "target", "dist", "build", ".svn", ".hg", "__pycache__", ".venv", ".idea", ".vs"];
 pub const MAX_HITS: usize = 2000;
-const MAX_FILE: u64 = 8 * 1024 * 1024;
 
 /// Lines containing `query` in the text files under `dir` (by extension; empty = every text file).
 /// `regex`: the query is a regular expression (a small subset: plain text if it does not compile).
@@ -133,7 +132,15 @@ pub fn search(dir: &Path, query: &str, case_sensitive: bool, whole_word: bool, e
             if !extensions.is_empty() && !extensions.iter().any(|e| e.eq_ignore_ascii_case(&ext)) {
                 continue;
             }
-            if entry.metadata().map(|m| m.len() > MAX_FILE).unwrap_or(true) {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.len() > crate::large::WHOLE_FILE {
+                if let Ok(found) = crate::large::search_file(&path, query, case_sensitive, whole_word, MAX_HITS - hits.len()) {
+                    files += 1;
+                    hits.extend(found);
+                    if hits.len() >= MAX_HITS {
+                        return Ok((hits, files));
+                    }
+                }
                 continue;
             }
             let Ok(bytes) = fs::read(&path) else { continue };

@@ -1885,6 +1885,8 @@ dependencies = [
  "cc",
  "encoding_rs",
  "md-5",
+ "memchr",
+ "regex",
  "serde",
  "serde_json",
  "sha1",
