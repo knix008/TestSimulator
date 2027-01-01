@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcounter{review}[section]
+\newtcolorbox{review}{colback=gray!8, colframe=gray!50, boxrule=0pt, leftrule=1mm, arc=0mm, before upper={\refstepcounter{review}\textbf{의견 \thesection.\arabic{review}}\quad}}
+\newcommand{\answer}{\textbf{\color{blue!60!black}답변}\quad}
+\newcommand{\changed}[1]{\begin{quote}\color{blue!60!black}\itshape #1\end{quote}}
+\renewcommand{\thesection}{\arabic{section}}
+
+\title{심사 의견에 대한 답변}
+\author{논문 번호 2026-118}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+꼼꼼히 읽고 의견을 주셔서 고맙습니다. 의견마다 답하고, 원고에서 바꾼 곳은 파란색으로 적었습니다.
+
+\section{첫 번째 심사 위원}
+
+\begin{review}
+측정한 날의 날씨를 밝혀 주십시오.
+\end{review}
+\answer 2절에 날씨를 더했습니다.
+\changed{모든 측정은 맑고 바람이 초속 3 m보다 약한 날에 했다.}
+
+\begin{review}
+그림 3의 축에 단위가 없습니다.
+\end{review}
+\answer 단위를 적고 글자를 키웠습니다.
+
+\section{두 번째 심사 위원}
+
+\begin{review}
+표본이 작지 않습니까?
+\end{review}
+\answer 검정력을 계산해 보니 40곳이면 1도의 차이를 95\%의 확률로 찾을 수 있습니다. 이 계산을 부록에 실었습니다.
+
+\end{document}

@@ -1,0 +1,242 @@
+// name | what is put in | package | Korean | English
+\documentclass | \documentclass[#{}]{#{}} |  | 문서 종류 | Kind of document
+\usepackage | \usepackage{#{}} |  | 패키지 쓰기 | Use a package
+\begin | \begin{#{}} |  | 환경 시작 | Start of an environment
+\end | \end{#{}} |  | 환경 끝 | End of an environment
+\part | \part{#{}} |  | 부 | Part
+\chapter | \chapter{#{}} |  | 장 | Chapter
+\section | \section{#{}} |  | 절 | Section
+\subsection | \subsection{#{}} |  | 소절 | Subsection
+\subsubsection | \subsubsection{#{}} |  | 소소절 | Subsubsection
+\paragraph | \paragraph{#{}} |  | 제목 있는 문단 | Paragraph with a heading
+\section* | \section*{#{}} |  | 번호 없는 절 | Section without number
+\subsection* | \subsection*{#{}} |  | 번호 없는 소절 | Subsection without number
+\chapter* | \chapter*{#{}} |  | 번호 없는 장 | Chapter without number
+\title | \title{#{}} |  | 제목 | Title
+\author | \author{#{}} |  | 지은이 | Author
+\date | \date{#{}} |  | 날짜 | Date
+\today |  |  | 오늘 | Today
+\maketitle |  |  | 제목 만들기 | Set the title
+\tableofcontents |  |  | 차례 | Contents
+\listoffigures |  |  | 그림 차례 | List of figures
+\listoftables |  |  | 표 차례 | List of tables
+\appendix |  |  | 여기부터 부록 | Appendix from here
+\label | \label{#{}} |  | 이름표 | Label
+\ref | \ref{#{}} |  | 번호 참조 | Number of a label
+\pageref | \pageref{#{}} |  | 쪽 참조 | Page of a label
+\eqref | \eqref{#{}} | amsmath | 수식 참조 | Formula number
+\autoref | \autoref{#{}} | hyperref | 이름과 번호 참조 | Name and number
+\cref | \cref{#{}} | cleveref | 똑똑한 참조 | Clever reference
+\nameref | \nameref{#{}} | hyperref | 제목 참조 | Title of a label
+\cite | \cite{#{}} |  | 인용 | Citation
+\citep | \citep{#{}} | natbib | 괄호 인용 | Citation in brackets
+\citet | \citet{#{}} | natbib | 글 속 인용 | Citation in the text
+\parencite | \parencite{#{}} | biblatex | 괄호 인용 | Citation in brackets
+\textcite | \textcite{#{}} | biblatex | 글 속 인용 | Citation in the text
+\nocite | \nocite{#{}} |  | 목록에만 넣기 | List only
+\bibliography | \bibliography{#{}} |  | 참고 문헌 | Sources
+\bibliographystyle | \bibliographystyle{#{}} |  | 참고 문헌 모양 | Style of the sources
+\addbibresource | \addbibresource{#{}} | biblatex | 참고 문헌 파일 | File of sources
+\printbibliography |  | biblatex | 참고 문헌 찍기 | Print the sources
+\input | \input{#{}} |  | 파일 넣기 | Take a file in
+\include | \include{#{}} |  | 장 파일 넣기 | Take a chapter in
+\includeonly | \includeonly{#{}} |  | 이 파일만 | Only these files
+\includegraphics | \includegraphics[width=#{.8\linewidth}]{#{}} | graphicx | 그림 넣기 | Picture
+\graphicspath | \graphicspath{{#{}}} | graphicx | 그림 폴더 | Folders of pictures
+\caption | \caption{#{}} |  | 설명 | Caption
+\centering |  |  | 가운데로 | Centre
+\footnote | \footnote{#{}} |  | 각주 | Footnote
+\marginpar | \marginpar{#{}} |  | 옆 주석 | Note in the margin
+\textbf | \textbf{#{}} |  | 굵게 | Bold
+\textit | \textit{#{}} |  | 기울임 | Italic
+\emph | \emph{#{}} |  | 강조 | Emphasis
+\underline | \underline{#{}} |  | 밑줄 | Underlined
+\texttt | \texttt{#{}} |  | 고정폭 | Typewriter
+\textsf | \textsf{#{}} |  | 고딕 | Sans serif
+\textsc | \textsc{#{}} |  | 작은 대문자 | Small capitals
+\textrm | \textrm{#{}} |  | 바탕 | Roman
+\textsuperscript | \textsuperscript{#{}} |  | 위 첨자 | Raised
+\textsubscript | \textsubscript{#{}} |  | 아래 첨자 | Lowered
+\textcolor | \textcolor{#{}}{#{}} | xcolor | 글자 색 | Coloured text
+\colorbox | \colorbox{#{}}{#{}} | xcolor | 배경 색 | Coloured background
+\definecolor | \definecolor{#{}}{HTML}{#{}} | xcolor | 색 정하기 | Name a colour
+\sout | \sout{#{}} | ulem | 취소선 | Struck out
+\tiny |  |  | 아주 작게 | Tiny
+\scriptsize |  |  | 첨자 크기 | Script size
+\footnotesize |  |  | 각주 크기 | Footnote size
+\small |  |  | 작게 | Small
+\normalsize |  |  | 보통 크기 | Normal
+\large |  |  | 조금 크게 | Large
+\Large |  |  | 크게 | Larger
+\LARGE |  |  | 더 크게 | Still larger
+\huge |  |  | 아주 크게 | Huge
+\Huge |  |  | 가장 크게 | Largest
+\item | \item #{} |  | 항목 | Item
+\hline |  |  | 가로줄 | Line across
+\cline | \cline{#{1-2}} |  | 일부 가로줄 | Line under some columns
+\multicolumn | \multicolumn{#{2}}{#{c}}{#{}} |  | 칸 합치기(가로) | Join columns
+\multirow | \multirow{#{2}}{*}{#{}} | multirow | 칸 합치기(세로) | Join rows
+\toprule |  | booktabs | 표 윗줄 | Top line
+\midrule |  | booktabs | 표 중간 줄 | Middle line
+\bottomrule |  | booktabs | 표 아랫줄 | Bottom line
+\cmidrule | \cmidrule(lr){#{1-2}} | booktabs | 일부 중간 줄 | Part of a middle line
+\newline |  |  | 줄 바꿈 | New line
+\newpage |  |  | 쪽 바꿈 | New page
+\clearpage |  |  | 그림까지 내고 쪽 바꿈 | New page, figures first
+\cleardoublepage |  |  | 홀수 쪽으로 | On to an odd page
+\linebreak |  |  | 여기서 줄 나눔 | Break the line
+\pagebreak |  |  | 여기서 쪽 나눔 | Break the page
+\noindent |  |  | 들여쓰지 않음 | No indent
+\indent |  |  | 들여쓰기 | Indent
+\par |  |  | 문단 끝 | End of paragraph
+\vspace | \vspace{#{1em}} |  | 세로 간격 | Space down
+\hspace | \hspace{#{1em}} |  | 가로 간격 | Space across
+\smallskip |  |  | 작은 간격 | Small gap
+\medskip |  |  | 중간 간격 | Medium gap
+\bigskip |  |  | 큰 간격 | Big gap
+\hfill |  |  | 가로 채우기 | Fill the line
+\vfill |  |  | 세로 채우기 | Fill the page
+\quad |  |  | 넓은 빈칸 | Wide blank
+\qquad |  |  | 더 넓은 빈칸 | Wider blank
+\linewidth |  |  | 줄 너비 | Width of the line
+\textwidth |  |  | 본문 너비 | Width of the text
+\textheight |  |  | 본문 높이 | Height of the text
+\setlength | \setlength{\#{parindent}}{#{0pt}} |  | 길이 정하기 | Set a length
+\setcounter | \setcounter{#{}}{#{0}} |  | 번호 정하기 | Set a counter
+\pagestyle | \pagestyle{#{}} |  | 쪽 모양 | Page style
+\thispagestyle | \thispagestyle{#{empty}} |  | 이 쪽의 모양 | Style of this page
+\pagenumbering | \pagenumbering{#{arabic}} |  | 쪽 번호 모양 | Page numbers
+\newcommand | \newcommand{\#{}}[#{1}]{#{}} |  | 새 명령 | New command
+\renewcommand | \renewcommand{\#{}}{#{}} |  | 명령 바꾸기 | Change a command
+\newenvironment | \newenvironment{#{}}{#{}}{#{}} |  | 새 환경 | New environment
+\newtheorem | \newtheorem{#{theorem}}{#{정리}} |  | 정리 종류 | Kind of theorem
+\DeclareMathOperator | \DeclareMathOperator{\#{}}{#{}} | amsmath | 새 연산자 | New operator
+\geometry | \geometry{#{margin=25mm}} | geometry | 여백 | Margins
+\setstretch | \setstretch{#{1.5}} | setspace | 줄 간격 | Line spacing
+\onehalfspacing |  | setspace | 줄 간격 1.5 | Line spacing 1.5
+\doublespacing |  | setspace | 줄 간격 2 | Double spacing
+\fancyhead | \fancyhead[#{L}]{#{}} | fancyhdr | 머리말 | Head of the page
+\fancyfoot | \fancyfoot[#{C}]{#{}} | fancyhdr | 꼬리말 | Foot of the page
+\href | \href{#{}}{#{}} | hyperref | 글자 링크 | Link
+\url | \url{#{}} | hyperref | 웹 주소 | Address
+\hypersetup | \hypersetup{#{colorlinks=true}} | hyperref | 링크 설정 | Settings of links
+\lstinputlisting | \lstinputlisting[language=#{}]{#{}} | listings | 코드 파일 넣기 | Code from a file
+\lstset | \lstset{#{basicstyle=\ttfamily}} | listings | 코드 모양 | Look of code
+\verb | \verb|#{}| |  | 쓴 그대로 | As written
+\index | \index{#{}} |  | 찾아보기 낱말 | Word for the index
+\makeindex |  | makeidx | 찾아보기 준비 | Get the index ready
+\printindex |  | makeidx | 찾아보기 찍기 | Print the index
+\setmainfont | \setmainfont{#{}} | fontspec | 본문 글꼴 | Main font
+\setmainhangulfont | \setmainhangulfont{#{}} | kotex | 한글 본문 글꼴 | Main Hangul font
+\setsanshangulfont | \setsanshangulfont{#{}} | kotex | 한글 고딕 글꼴 | Sans Hangul font
+\tikz | \tikz{#{}} | tikz | 작은 그림 | Small drawing
+\draw | \draw (#{0,0}) -- (#{1,1}); | tikz | 선 그리기 | Draw a line
+\node | \node[#{}] at (#{0,0}) {#{}}; | tikz | 글자 놓기 | Place words
+\fill | \fill[#{blue}] (#{0,0}) circle (#{2pt}); | tikz | 칠하기 | Fill
+\usetikzlibrary | \usetikzlibrary{#{}} | tikz | 그리기 도구 더하기 | More drawing tools
+\addplot | \addplot {#{}}; | pgfplots | 그래프 더하기 | Add a plot
+\frametitle | \frametitle{#{}} | beamer | 슬라이드 제목 | Title of a slide
+\usetheme | \usetheme{#{}} | beamer | 슬라이드 모양 | Look of slides
+\pause |  | beamer | 여기서 멈춤 | Pause
+\frac | \frac{#{}}{#{}} |  | 분수 | Fraction
+\dfrac | \dfrac{#{}}{#{}} | amsmath | 큰 분수 | Large fraction
+\sqrt | \sqrt{#{}} |  | 제곱근 | Square root
+\sum | \sum_{#{i=1}}^{#{n}} |  | 합 | Sum
+\prod | \prod_{#{i=1}}^{#{n}} |  | 곱 | Product
+\int | \int_{#{a}}^{#{b}} |  | 적분 | Integral
+\iint |  | amsmath | 이중 적분 | Double integral
+\oint |  |  | 선적분 | Contour integral
+\lim | \lim_{#{n \to \infty}} |  | 극한 | Limit
+\infty |  |  | 무한대 | Infinity
+\partial |  |  | 편미분 | Partial
+\nabla |  |  | 나블라 | Nabla
+\alpha |  |  | 알파 | Alpha
+\beta |  |  | 베타 | Beta
+\gamma |  |  | 감마 | Gamma
+\delta |  |  | 델타 | Delta
+\epsilon |  |  | 엡실론 | Epsilon
+\varepsilon |  |  | 엡실론(둥근) | Epsilon, round
+\zeta |  |  | 제타 | Zeta
+\eta |  |  | 에타 | Eta
+\theta |  |  | 세타 | Theta
+\iota |  |  | 이오타 | Iota
+\kappa |  |  | 카파 | Kappa
+\lambda |  |  | 람다 | Lambda
+\mu |  |  | 뮤 | Mu
+\nu |  |  | 뉴 | Nu
+\xi |  |  | 크시 | Xi
+\pi |  |  | 파이 | Pi
+\rho |  |  | 로 | Rho
+\sigma |  |  | 시그마 | Sigma
+\tau |  |  | 타우 | Tau
+\phi |  |  | 피 | Phi
+\varphi |  |  | 피(둥근) | Phi, round
+\chi |  |  | 카이 | Chi
+\psi |  |  | 프시 | Psi
+\omega |  |  | 오메가 | Omega
+\Gamma |  |  | 큰 감마 | Capital gamma
+\Delta |  |  | 큰 델타 | Capital delta
+\Theta |  |  | 큰 세타 | Capital theta
+\Lambda |  |  | 큰 람다 | Capital lambda
+\Pi |  |  | 큰 파이 | Capital pi
+\Sigma |  |  | 큰 시그마 | Capital sigma
+\Phi |  |  | 큰 피 | Capital phi
+\Psi |  |  | 큰 프시 | Capital psi
+\Omega |  |  | 큰 오메가 | Capital omega
+\leq |  |  | 작거나 같다 | Less or equal
+\geq |  |  | 크거나 같다 | Greater or equal
+\neq |  |  | 같지 않다 | Not equal
+\approx |  |  | 거의 같다 | Nearly equal
+\equiv |  |  | 합동 | Equivalent
+\sim |  |  | 비슷하다 | Similar
+\propto |  |  | 비례 | Proportional
+\times |  |  | 곱하기 | Times
+\cdot |  |  | 가운뎃점 곱 | Dot
+\div |  |  | 나누기 | Divided by
+\pm |  |  | 더하기 빼기 | Plus or minus
+\in |  |  | 원소이다 | Element of
+\notin |  |  | 원소가 아니다 | Not an element
+\subset |  |  | 부분집합 | Subset
+\subseteq |  |  | 부분집합이거나 같다 | Subset or equal
+\cup |  |  | 합집합 | Union
+\cap |  |  | 교집합 | Intersection
+\emptyset |  |  | 공집합 | Empty set
+\forall |  |  | 모든 | For all
+\exists |  |  | 존재한다 | There is
+\Rightarrow |  |  | 이면 | Implies
+\Leftrightarrow |  |  | 필요충분 | If and only if
+\rightarrow |  |  | 오른쪽 화살표 | Arrow right
+\leftarrow |  |  | 왼쪽 화살표 | Arrow left
+\to |  |  | 로 가는 화살표 | To
+\mapsto |  |  | 대응 | Maps to
+\mathbb | \mathbb{#{R}} | amssymb | 칠판 글씨 | Blackboard letters
+\mathbf | \mathbf{#{}} |  | 수식 굵게 | Bold in a formula
+\mathcal | \mathcal{#{}} |  | 필기체 | Calligraphic
+\mathrm | \mathrm{#{}} |  | 수식 속 바로 선 글자 | Upright in a formula
+\boldsymbol | \boldsymbol{#{}} | amsmath | 굵은 기호 | Bold sign
+\text | \text{#{}} | amsmath | 수식 속 글 | Words in a formula
+\hat | \hat{#{}} |  | 모자 | Hat
+\bar | \bar{#{}} |  | 윗줄 | Bar
+\vec | \vec{#{}} |  | 벡터 | Vector
+\dot | \dot{#{}} |  | 점 | Dot above
+\tilde | \tilde{#{}} |  | 물결 | Tilde
+\overline | \overline{#{}} |  | 긴 윗줄 | Line above
+\overbrace | \overbrace{#{}}^{#{}} |  | 위 묶음 괄호 | Brace above
+\underbrace | \underbrace{#{}}_{#{}} |  | 아래 묶음 괄호 | Brace below
+\binom | \binom{#{n}}{#{k}} | amsmath | 조합 | Binomial
+\left | \left( #{} \right) |  | 크기 맞는 괄호 | Brackets that fit
+\right |  |  | 맞는 괄호 닫기 | Closing one that fits
+\ldots |  |  | 점 세 개 | Three dots
+\cdots |  |  | 가운데 점 세 개 | Dots in the middle
+\vdots |  |  | 세로 점 세 개 | Dots down
+\ddots |  |  | 빗긴 점 세 개 | Dots across and down
+\sin |  |  | 사인 | Sine
+\cos |  |  | 코사인 | Cosine
+\tan |  |  | 탄젠트 | Tangent
+\log |  |  | 로그 | Logarithm
+\ln |  |  | 자연로그 | Natural logarithm
+\exp |  |  | 지수 함수 | Exponential
+\max |  |  | 최댓값 | Maximum
+\min |  |  | 최솟값 | Minimum
+\displaystyle |  |  | 크게 보이는 수식 | Display size
+\LaTeX |  |  | LaTeX 글자 | The word LaTeX

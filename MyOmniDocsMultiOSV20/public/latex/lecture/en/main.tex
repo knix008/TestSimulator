@@ -1,0 +1,62 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetheme{default}
+\usefonttheme[onlymath]{serif}
+\definecolor{main}{HTML}{166534}
+\setbeamercolor{structure}{fg=main}
+\setbeamercolor{frametitle}{fg=white,bg=main}
+\setbeamercolor{block title}{fg=white,bg=main}
+\setbeamercolor{block body}{bg=main!8}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{blocks}[rounded]
+
+\title{First Steps in Probability}
+\subtitle{Lecture 3: Conditional Probability}
+\author{Alex Writer}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Conditional Probability}
+  \begin{columns}
+    \begin{column}{0.55\textwidth}
+      \begin{block}{Definition}
+        For $P(B) > 0$
+        \[ P(A \mid B) = \frac{P(A \cap B)}{P(B)} \]
+      \end{block}
+      The probability of $A$ when we know that $B$ has happened.
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \fill[main!15] (0,0) circle (1.2); \fill[orange!20] (1.4,0) circle (1.2);
+        \begin{scope} \clip (0,0) circle (1.2); \fill[main!55] (1.4,0) circle (1.2); \end{scope}
+        \draw[thick] (0,0) circle (1.2) (1.4,0) circle (1.2);
+        \node at (-0.5,0) {$A$}; \node at (1.9,0) {$B$};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Bayes' Theorem}
+  \begin{block}{Theorem}
+    \[ P(A \mid B) = \frac{P(B \mid A)\,P(A)}{P(B)} \]
+  \end{block}
+  \begin{proof}
+    $P(A \cap B) = P(A \mid B)P(B) = P(B \mid A)P(A)$
+  \end{proof}
+\end{frame}
+
+\begin{frame}{Try It}
+  One of 100 people is ill. The test is right in 95\% of all cases. How likely is somebody with a positive test really ill?
+  \pause
+  \[ \frac{0.95 \times 0.01}{0.95 \times 0.01 + 0.05 \times 0.99} \approx 0.16 \]
+\end{frame}
+
+\end{document}

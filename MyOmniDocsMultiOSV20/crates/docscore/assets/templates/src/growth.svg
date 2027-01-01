@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b6cf6" stop-opacity=".55"/><stop offset="1" stop-color="#7b6cf6" stop-opacity=".05"/></linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8fa3" stop-opacity=".5"/><stop offset="1" stop-color="#ff8fa3" stop-opacity=".04"/></linearGradient>
+</defs>
+<rect width="640" height="400" rx="18" fill="#f7f6fd"/>
+<g stroke="#dcd9ef" stroke-width="2"><path d="M70 330H600M70 260H600M70 190H600M70 120H600M70 50H600"/><path d="M175 50V330M280 50V330M385 50V330M490 50V330" stroke-dasharray="4 8"/></g>
+<path d="M70 300C130 290 160 250 210 240S300 200 340 170S430 120 470 100S560 70 600 60V330H70Z" fill="url(#a)"/>
+<path d="M70 300C130 290 160 250 210 240S300 200 340 170S430 120 470 100S560 70 600 60" fill="none" stroke="#5b4be0" stroke-width="5" stroke-linecap="round"/>
+<path d="M70 315C140 310 170 290 220 285S320 260 360 250S450 215 500 210S570 190 600 180V330H70Z" fill="url(#c)"/>
+<path d="M70 315C140 310 170 290 220 285S320 260 360 250S450 215 500 210S570 190 600 180" fill="none" stroke="#e8506d" stroke-width="5" stroke-linecap="round"/>
+<path d="M70 40V330H600" fill="none" stroke="#8b87a8" stroke-width="3"/>
+</svg>

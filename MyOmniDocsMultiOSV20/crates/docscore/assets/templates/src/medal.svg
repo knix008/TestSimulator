@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<defs><radialGradient id="g" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".6" stop-color="#e0b33a"/><stop offset="1" stop-color="#a87a14"/></radialGradient></defs>
+<path d="M140 220L95 375L150 345L180 395L215 240Z" fill="#c0392b"/>
+<path d="M260 220L305 375L250 345L220 395L185 240Z" fill="#a93226"/>
+<g transform="translate(200 165)"><path d="M0-140L22-118L52-128L60-98L90-90L80-60L102-38L80-16L90 14L60 22L52 52L22 42L0 64L-22 42L-52 52L-60 22L-90 14L-80-16L-102-38L-80-60L-90-90L-60-98L-52-128L-22-118Z" transform="translate(0 38)" fill="#d4a12a"/>
+<circle r="92" fill="url(#g)"/><circle r="72" fill="none" stroke="#fff6d5" stroke-width="5" opacity=".8"/>
+<path d="M0-42L12-14L42-12L19 7L27 37L0 21L-27 37L-19 7L-42-12L-12-14Z" fill="#fff6d5"/></g>
+</svg>

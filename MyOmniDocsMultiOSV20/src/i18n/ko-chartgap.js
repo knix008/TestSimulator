@@ -1,0 +1,22 @@
+// 한국어: 차트 빈틈을 메우며 더한 차트 종류와 명령 (ko.js 에 합쳐진다).
+export default {
+  'sheet.chx.kind.filledMap': '등치 지역도', 'sheet.chx.kind.pieOfPie': '원형 대 원형', 'sheet.chx.kind.barOfPie': '원형 대 가로 막대형',
+  'sheet.chx.kind.stockVHLC': '거래량-고가-저가-종가', 'sheet.chx.kind.stockVOHLC': '거래량-시가-고가-저가-종가',
+  'sheet.chx.kind.column3D': '3차원 세로 막대형', 'sheet.chx.kind.bar3D': '3차원 가로 막대형', 'sheet.chx.kind.line3D': '3차원 꺾은선형', 'sheet.chx.kind.area3D': '3차원 영역형', 'sheet.chx.kind.pie3D': '3차원 원형',
+  'sheet.chx.other': '기타',
+  'sheet.chx.styles': '차트 스타일…', 'sheet.chx.styleN': '스타일 {n}',
+  'sheet.chx.quickLayout': '빠른 레이아웃…', 'sheet.chx.layoutN': '레이아웃 {n}', 'sheet.chx.chartTitleWord': '차트 제목', 'sheet.chx.axisTitleWord': '축 제목',
+  'sheet.chx.rotation3d': '3차원 회전…', 'sheet.chx.kind3d': '3차원 차트 종류', 'sheet.chx.perspective': '원근감(도)', 'sheet.chx.rightAngle': '직각으로 축 고정',
+  'sheet.chx.depthPct': '깊이(밑면 대비 %)', 'sheet.chx.heightPct': '높이(밑면 대비 %)', 'sheet.chx.shape': '막대 모양',
+  'sheet.chx.shape.box': '상자', 'sheet.chx.shape.cylinder': '원통', 'sheet.chx.shape.cone': '원뿔', 'sheet.chx.shape.pyramid': '피라미드',
+  'sheet.chx.saveTemplate': '서식 파일로 저장…', 'sheet.chx.templateName': '서식 이름', 'sheet.chx.templateDefault': '내 차트', 'sheet.chx.templateFile': '차트 서식 파일',
+  'sheet.chx.templateSaved': '차트 서식 "{name}"을(를) 저장했습니다.', 'sheet.chx.templateRemove': '이 서식 지우기', 'sheet.chx.noTemplates': '이 컴퓨터에 저장한 서식이 아직 없습니다. 서식 파일을 열어 보세요.',
+  'sheet.chx.applyTemplate': '서식 적용…', 'sheet.chx.templateBrowse': '서식 파일 열기…', 'sheet.chx.templateBad': '이 서식 파일을 읽지 못했습니다: {error}',
+  'sheet.chx.copyPicture': '그림으로 복사…', 'sheet.chx.pictureFormat': '형식', 'sheet.chx.pictureBitmap': '비트맵', 'sheet.chx.pictureVector': '그림(벡터와 비트맵)',
+  'sheet.chx.pictureScale': '크기', 'sheet.chx.pictureCopied': '차트를 그림으로 복사했습니다.', 'sheet.chx.pictureFailed': '그림을 클립보드에 넣지 못했습니다.',
+  'sheet.chx.splitBy': '계열 분할 기준', 'sheet.chx.split.pos': '위치', 'sheet.chx.split.val': '값', 'sheet.chx.split.percent': '백분율 값',
+  'sheet.chx.splitValue': '둘째 영역의 값 개수 / 기준값 미만', 'sheet.chx.secondSize': '둘째 영역 크기(%)',
+  'sheet.chx.mapArea': '지도 영역', 'sheet.chx.map.auto': '자동', 'sheet.chx.map.world': '세계(국가)', 'sheet.chx.map.korea': '대한민국(시·도)',
+  'sheet.chx.mapExtent': '지도에 보일 범위', 'sheet.chx.extent.auto': '자동', 'sheet.chx.extent.data': '데이터가 있는 지역만', 'sheet.chx.extent.all': '지도 전체',
+  'sheet.chx.mapLow': '가장 작은 값 색', 'sheet.chx.mapHigh': '가장 큰 값 색',
+};

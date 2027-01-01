@@ -1,0 +1,28 @@
+[package]
+name = "texbuild"
+description = "Typesets LaTeX projects: finds the engines, runs them, makes the index, and keeps packages"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+latexcore = { path = "../latexcore" }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+lzma-rust2 = "0.15"
+tar = { version = "0.4", default-features = false }
+zip = { version = "6", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+# The fonts of the computer.
+fontdb = "0.23"
+ttf-parser = "0.25"
+# EPS pictures and PostScript files.
+stet = { version = "0.13", default-features = false, features = ["pdf-output"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"

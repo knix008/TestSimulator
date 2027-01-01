@@ -1,0 +1,76 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+\title{How Room Temperature Affects Attention}
+\author{A. Writer\thanks{Contact: writer@example.com}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We measured how fast 120 students solved problems while the temperature of the room changed. They were fastest at 22 degrees, and clearly slower when it was more than 4 degrees away from that.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+The relation between temperature and attention has been studied for a long time~\cite{lee2021}. Here we look at values taken in real classrooms. Section~\ref{sec:method} tells the method and Section~\ref{sec:result} the results.
+
+\section{Method}
+\label{sec:method}
+
+The time $t$ for one problem was described by a quadratic function of the temperature $x$.
+\begin{equation}
+  t(x) = t_0 + a\,(x - x_0)^2
+  \label{eq:model}
+\end{equation}
+The coefficients come from a least squares fit~\cite{knuth1997}.
+
+\section{Results}
+\label{sec:result}
+
+Figure~\ref{fig:time} shows the measured values with the curve of Equation~\eqref{eq:model}, and Table~\ref{tab:fit} the coefficients.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.72\textwidth, height=58mm, xlabel={Temperature (°C)}, ylabel={Time (s)}, grid=major, legend pos=north west]
+      \addplot[only marks, mark=*, blue!70!black] coordinates {(16,58) (18,50) (20,45) (22,43) (24,44) (26,51) (28,60)};
+      \addplot[red!70!black, thick, domain=16:28, samples=60] {43 + 0.46*(x-22)^2};
+      \legend{Measured, Model}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Time per problem at each temperature}
+  \label{fig:time}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Fitted coefficients}
+  \label{tab:fit}
+  \begin{tabular}{lrr}
+    \toprule
+    Coefficient & Value & Error \\
+    \midrule
+    $x_0$ & 22.0 & 0.3 \\
+    $t_0$ & 43.1 & 0.6 \\
+    $a$   & 0.46 & 0.04 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+A classroom is best kept between 20 and 24 degrees.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,62 @@
+kotex | 한글 문서 | Korean documents
+amsmath | 수식 환경과 명령 | Formulas
+amssymb | 수학 기호 | Mathematical signs
+amsthm | 정리와 증명 | Theorems and proofs
+mathtools | amsmath에 더한 도구 | More for formulas
+bm | 굵은 수식 기호 | Bold signs
+siunitx | 단위와 숫자 | Units and numbers
+graphicx | 그림 넣기 | Pictures
+xcolor | 색 | Colours
+geometry | 용지와 여백 | Paper and margins
+hyperref | 링크와 책갈피 | Links and bookmarks
+cleveref | 똑똑한 참조 | Clever references
+booktabs | 깔끔한 표 | Fine tables
+tabularx | 너비를 맞춘 표 | Tables of a given width
+longtable | 여러 쪽에 걸친 표 | Tables over pages
+multirow | 표의 줄 합치기 | Joined rows
+array | 표의 열 모양 | Columns of tables
+colortbl | 표의 색 | Coloured tables
+makecell | 칸 안의 줄 바꿈 | Lines within a cell
+caption | 그림·표 설명 모양 | Look of captions
+subcaption | 작은 그림 여럿 | Parts of figures
+wrapfig | 글이 둘러싸는 그림 | Figures in the text
+float | 그림을 그 자리에 | Figures right here
+listings | 프로그램 코드 | Program code
+algorithm | 알고리즘 틀 | Algorithms
+algpseudocode | 알고리즘 단계 | Steps of algorithms
+algorithm2e | 알고리즘(다른 방식) | Algorithms, another way
+enumitem | 목록 모양 | Look of lists
+multicol | 여러 단 | Columns
+setspace | 줄 간격 | Line spacing
+parskip | 문단 사이 간격 | Space between paragraphs
+fancyhdr | 머리말과 꼬리말 | Heads and feet of pages
+lastpage | 마지막 쪽 번호 | Number of pages
+titlesec | 제목 모양 | Look of headings
+tocloft | 차례 모양 | Look of the contents
+appendix | 부록 | Appendices
+natbib | 인용(지은이·연도) | Citations by author and year
+biblatex | 참고 문헌(새 방식) | Sources, the new way
+csquotes | 따옴표 | Quotation marks
+url | 웹 주소 | Addresses
+tikz | 그리기 | Drawings
+pgfplots | 그래프 | Plots
+tcolorbox | 색 상자 | Coloured boxes
+circuitikz | 전기 회로 | Electric circuits
+mhchem | 화학식 | Chemistry
+chemfig | 분자 구조 | Molecules
+musixtex | 악보 | Music
+fontspec | 글꼴 고르기 | Fonts
+babel | 여러 언어 | Languages
+microtype | 고른 자간 | Fine spacing
+ulem | 밑줄과 취소선 | Underlines
+soul | 형광펜과 자간 | Highlighting
+makeidx | 찾아보기 | Index
+glossaries | 용어집 | Glossary
+pdfpages | PDF 쪽 넣기 | Pages of PDF files
+pdflscape | 가로 쪽 | Landscape pages
+rotating | 돌린 표와 그림 | Turned figures
+todonotes | 할 일 메모 | Notes to do
+comment | 넣지 않을 글 | Text left out
+lipsum | 견본 글 | Sample text
+xparse | 새 명령 만들기 | New commands
+etoolbox | 명령 고치기 | Changing commands

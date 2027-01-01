@@ -1,0 +1,17 @@
+[package]
+name = "vbahost"
+description = "MyOmniDocs macro host: the objects VBA macros work with (workbooks, documents, presentations) over the app's own models"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+vba = { path = "../vba" }
+sheetcore = { path = "../sheetcore" }
+slidecore = { path = "../slidecore" }
+docscore = { path = "../docscore" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+cfb = "0.14"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

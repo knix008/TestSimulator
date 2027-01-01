@@ -1,0 +1,89 @@
+% The usual look of short papers (1 to 3 pages) of Korean conferences: two columns, a short summary, Arabic section numbers, thanks for the funding.
+% This is not the official format of one society: follow its rules for the number of pages and the sizes.
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[hangul]{kotex}
+\usepackage[top=25mm,bottom=20mm,left=18mm,right=18mm,columnsep=8mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\pagestyle{empty}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{2ex}{1ex}
+
+\title{\textbf{Sensors That Choose Their Batch by Themselves}\\[2mm]
+  \large 센서가 스스로 정하는 전송 묶음}
+\author{Gildong Hong$^{1,\ast}$ \and Minsu Kim$^{2}$\\[1mm]
+  \small $^{1}$Example University\quad $^{2}$Example Research Institute\\
+  \small $^{\ast}$hong@example.com}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+We propose that a sensor chooses by itself how many readings to send together. It only has to measure the fixed energy of a transmission. In our example the cost of a reading falls by 80\,\%.
+\end{abstract}
+
+\section{Introduction}
+
+A battery-powered sensor spends most of its energy on the radio~\cite{akyildiz2002}. Sending readings together saves energy but makes them late. This paper shows a simple rule with which a sensor finds the balance.
+
+\section{Proposed Method}
+
+The sensor repeats the steps of Fig. \ref{fig:loop}. It measures the fixed energy $E_0$ of each transmission and derives the next batch from the price $\lambda$ of the delay:
+\begin{equation}
+  n^{*} = \sqrt{E_0/\lambda}
+\end{equation}
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[node distance=6mm, every node/.style={font=\small}, box/.style={draw, rounded corners, minimum width=34mm, minimum height=7mm, fill=blue!7}]
+    \node[box] (a) {Collect readings};
+    \node[box, below=of a] (b) {Send $n^{*}$ of them};
+    \node[box, below=of b] (c) {Measure $E_0$};
+    \draw[-Stealth] (a) -- (b); \draw[-Stealth] (b) -- (c);
+    \draw[-Stealth] (c.east) -- ++(8mm,0) |- (a.east);
+  \end{tikzpicture}
+  \caption{What the sensor repeats}
+  \label{fig:loop}
+\end{figure}
+
+\section{Example}
+
+With $E_0=8$\,mJ, 1\,mJ for a reading and $\lambda=0.02$\,mJ the best batch is $n^{*}=20$. Table \ref{tab:cost} compares it with others.
+
+\begin{table}[htb]
+  \centering
+  \caption{Cost of a reading}
+  \label{tab:cost}
+  \begin{tabular}{rcc}
+    \toprule
+    Batch & Cost (mJ) & Saving \\
+    \midrule
+    1  & 9.02 & -- \\
+    10 & 2.00 & 78\,\% \\
+    \textbf{20} & \textbf{1.80} & \textbf{80\,\%} \\
+    50 & 2.16 & 76\,\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+One square root is enough to weigh energy against delay. The next step is an experiment with real sensors.
+
+% Thanks for the funding, if there was any.
+\section*{Acknowledgment}
+This work was supported by the Example Foundation (No. 0000).
+
+\begin{thebibliography}{9}
+  \small
+  \bibitem{akyildiz2002} I. F. Akyildiz, W. Su, Y. Sankarasubramaniam, and E. Cayirci, ``Wireless sensor networks: A survey,'' \emph{Computer Networks}, vol. 38, no. 4, pp. 393--422, 2002.
+\end{thebibliography}
+
+\end{document}

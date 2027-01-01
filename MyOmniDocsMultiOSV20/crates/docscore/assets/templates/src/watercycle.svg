@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3fb"/><stop offset="1" stop-color="#eef8ff"/></linearGradient>
+<marker id="ar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#e2574c"/></marker>
+<clipPath id="r"><rect width="640" height="400" rx="18"/></clipPath>
+</defs>
+<g clip-path="url(#r)">
+<rect width="640" height="400" fill="url(#sky)"/>
+<circle cx="80" cy="80" r="40" fill="#ffd45c"/>
+<g fill="#fff" stroke="#9fb3d6" stroke-width="3"><path d="M360 110a30 30 0 0 1 40-38a40 40 0 0 1 75 10a28 28 0 0 1 10 55h-120a28 28 0 0 1-5-27Z"/></g>
+<g stroke="#3a8fd8" stroke-width="5" stroke-linecap="round"><path d="M395 160l-8 22M425 160l-8 22M455 160l-8 22M410 195l-8 22M440 195l-8 22"/></g>
+<path d="M0 300C120 290 260 310 400 330S560 350 640 345V400H0Z" fill="#2c74b3"/><path d="M360 372L470 220L640 330V360C560 372 450 380 360 372Z" fill="#6c8fb3"/><path d="M470 220L445 252L462 248L475 262L490 244Z" fill="#fff"/>
+
+<g stroke="#bfe3fb" stroke-width="4" stroke-linecap="round" opacity=".8"><path d="M40 340H100M160 360H230M250 335H300"/></g>
+<g fill="none" stroke="#e2574c" stroke-width="5" stroke-dasharray="10 10" marker-end="url(#ar)"><path d="M170 285C170 220 230 140 330 110"/><path d="M560 250C600 200 560 110 500 95"/><path d="M520 300C460 330 400 340 340 335"/></g>
+</g>
+</svg>

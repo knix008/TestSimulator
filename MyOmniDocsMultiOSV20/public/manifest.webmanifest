@@ -1,0 +1,14 @@
+{
+  "name": "MyOmniDocs",
+  "short_name": "MyOmniDocs",
+  "description": "Documents, spreadsheets, presentations and PDF",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2f8",
+  "theme_color": "#3a6cf0",
+  "icons": [
+    { "src": "assets/icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}

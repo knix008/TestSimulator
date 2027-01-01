@@ -1,0 +1,38 @@
+\documentclass[a4paper,landscape]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=12mm]{geometry}
+\usepackage{tikz}
+\usepackage{pgfcalendar}
+\pagestyle{empty}
+\definecolor{main}{HTML}{1E40AF}
+
+% 해와 달을 바꾸세요. 특별한 날은 아래의 \event 로 적습니다.
+\newcommand{\calyear}{2027}
+\newcommand{\calmonth}{03}
+\newcommand{\monthname}{3월}
+
+\newcount\week
+
+\begin{document}
+\centering
+{\fontsize{34pt}{40pt}\selectfont\bfseries\color{main} \monthname\ \textcolor{gray}{\calyear}}
+
+\vspace{4mm}
+\begin{tikzpicture}[x=38mm, y=25mm]
+  \foreach \n/\c [count=\x from 0] in {월/black!70,화/black!70,수/black!70,목/black!70,금/black!70,토/blue!70!black,일/red!75!black} \node[font=\large\bfseries, text=\c] at (\x+0.5,0.16) {\n};
+  \pgfcalendar{month}{\calyear-\calmonth-01}{\calyear-\calmonth-last}{%
+    \begin{scope}[shift={(\pgfcalendarcurrentweekday,-\the\week)}]
+      \colorlet{daycolor}{black!80}
+      \ifnum\pgfcalendarcurrentweekday=5 \colorlet{daycolor}{blue!70!black}\fi
+      \ifnum\pgfcalendarcurrentweekday=6 \colorlet{daycolor}{red!75!black}\fi
+      \draw[gray!50] (0,0) rectangle (1,-1);
+      \node[anchor=north west, font=\Large\bfseries, text=daycolor] at (0.02,-0.03) {\pgfcalendarcurrentday};
+      \coordinate (d\pgfcalendarcurrentday) at (0.5,-0.62);
+    \end{scope}
+    \ifnum\pgfcalendarcurrentweekday=6 \global\advance\week by 1\fi}
+  \newcommand{\event}[2]{\node[fill=main!14, rounded corners, text width=30mm, align=center, font=\small] at (d#1) {#2};}
+  \event{02}{입학식}
+  \event{14}{가족 모임}
+  \event{20}{춘분}
+\end{tikzpicture}
+\end{document}

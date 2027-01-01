@@ -1,0 +1,21 @@
+// English: the word processor's woeq commands (merged into en.js; the keys are those of ko-woeq.js).
+export default {
+  'woeq.group.fraction': 'Fraction', 'woeq.group.script': 'Script', 'woeq.group.radical': 'Radical', 'woeq.group.integral': 'Integral', 'woeq.group.largeOp': 'Large operator',
+  'woeq.group.bracket': 'Bracket', 'woeq.group.function': 'Function', 'woeq.group.accent': 'Accent', 'woeq.group.limitLog': 'Limit and log', 'woeq.group.operator': 'Operator', 'woeq.group.matrix': 'Matrix',
+  'woeq.group.greekLower': 'Greek', 'woeq.group.greekUpper': 'Greek capitals', 'woeq.group.operators': 'Operators', 'woeq.group.relations': 'Relations', 'woeq.group.arrows': 'Arrows',
+  'woeq.group.logic': 'Logic', 'woeq.group.sets': 'Sets', 'woeq.group.geometry': 'Geometry', 'woeq.group.misc': 'Other symbols',
+  'woeq.mode.visual': 'Visual', 'woeq.mode.tex': 'TeX', 'woeq.mode.linear': 'Linear', 'woeq.mode.script': 'HWP script',
+  'woeq.modeTip.visual': 'Build the equation up as it looks: type into its slots, move with the arrow keys',
+  'woeq.modeTip.tex': 'Type the equation as TeX',
+  'woeq.modeTip.linear': 'Type the equation on one line (UnicodeMath): (a+b)/2, x^2, √(x)',
+  'woeq.modeTip.script': 'Type the equation as an HWP equation script: a over b, sqrt x',
+  'woeq.hint.visual': 'Type into the slots. ^ and _ add scripts, / makes a fraction, \\name a symbol; Tab goes to the next slot, Backspace takes a structure apart.',
+  'woeq.hint.linear': 'One line: (a+b)/2 is a fraction, x^2 a power, √(x) a root, ∑_(i=1)^n a sum; a space builds it up.',
+  'woeq.hint.script': 'HWP script: a over b, sqrt x, x^2, sum from i=1 to n, matrix{a & b # c & d}.',
+  'woeq.placeholder.linear': '(a+b)/2', 'woeq.placeholder.script': 'a over b',
+  'woeq.matrixSize': 'Size', 'woeq.matrixRows': 'Rows', 'woeq.matrixCols': 'Columns',
+  'woeq.env.pmatrix': '( )', 'woeq.env.bmatrix': '[ ]', 'woeq.env.vmatrix': '| |', 'woeq.env.matrix': 'No brackets',
+  'cmd.equationLinear': 'Linear form', 'cmd.equationsLinear': 'All equations linear', 'cmd.equationsProfessional': 'All equations built up', 'cmd.equationNumber': 'Numbered equation',
+  'submenu.equations': 'Equations',
+  'woeq.noEquation': 'Select an equation first.', 'woeq.noEquations': 'The document has no equations.',
+};

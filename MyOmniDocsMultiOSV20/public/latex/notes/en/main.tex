@@ -1,0 +1,66 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{example}[definition]{Example}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+
+\title{Lecture Notes: Calculus}
+\author{Alex Writer}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Limits}
+
+\begin{definition}
+We write $\displaystyle\lim_{x \to a} f(x) = L$ if for every $\varepsilon > 0$ there is a $\delta > 0$ such that $0 < |x - a| < \delta$ implies $|f(x) - L| < \varepsilon$.
+\end{definition}
+
+\begin{example}
+$\displaystyle\lim_{x \to 0} \frac{\sin x}{x} = 1$.
+\end{example}
+
+\section{Derivatives}
+
+\begin{definition}
+\[ f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \]
+\end{definition}
+
+\begin{theorem}[Mean value theorem]
+\label{thm:mean}
+If $f$ is continuous on $[a,b]$ and differentiable on $(a,b)$, there is a $c \in (a,b)$ with $f(b) - f(a) = f'(c)(b - a)$.
+\end{theorem}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.05]
+  \draw[->] (-0.3,0) -- (5,0) node[right] {$x$};
+  \draw[->] (0,-0.3) -- (0,3.1) node[above] {$y$};
+  \draw[thick, blue!70!black, domain=0.5:4.4, samples=60] plot (\x, {0.3+2.1*sqrt(\x-0.4)-0.35*\x});
+  \draw[dashed] (0.8,{0.3+2.1*sqrt(0.4)-0.28}) -- (4.2,{0.3+2.1*sqrt(3.8)-1.47});
+  \draw (0.8,0.08) -- (0.8,-0.08) node[below] {$a$};
+  \draw (4.2,0.08) -- (4.2,-0.08) node[below] {$b$};
+  \draw (2.03,0.08) -- (2.03,-0.08) node[below] {$c$};
+\end{tikzpicture}
+\end{center}
+
+\begin{proof}
+Let $g(x) = f(x) - f(a) - \frac{f(b)-f(a)}{b-a}(x-a)$. Then $g(a) = g(b) = 0$, and by Rolle's theorem there is a $c$ with $g'(c) = 0$.
+\end{proof}
+
+\section{Integrals}
+
+\begin{theorem}[Fundamental theorem]
+If $F' = f$, then
+\[ \int_a^b f(x)\,dx = F(b) - F(a). \]
+\end{theorem}
+
+\end{document}

@@ -1,0 +1,41 @@
+\documentclass[14pt,a4paper]{extarticle}
+\usepackage[hangul]{kotex}
+\usepackage[margin=18mm]{geometry}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usepackage{multicol}
+\usepackage[most]{tcolorbox}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{EA580C}
+\newcounter{sum}
+\newcommand{\blank}{\,\raisebox{-1.5mm}{\tikz\draw[main, thick, rounded corners=1mm] (0,0) rectangle (13mm,8mm);}}
+\newcommand{\plus}[2]{\stepcounter{sum}\makebox[9mm][l]{\color{main}\bfseries\thesum.}$#1 #2 =$\blank\par\vspace{4mm}}
+\newcommand{\task}[1]{\par\vspace{2mm}{\Large\bfseries\color{main} #1}\par\vspace{3mm}}
+
+\begin{document}
+
+\begin{tcolorbox}[colback=main!10, colframe=main, arc=4mm]
+  \centering{\huge\bfseries 즐거운 산수}\par\vspace{3mm}
+  이름: \underline{\hspace{45mm}}\qquad 맞은 개수: \underline{\hspace{12mm}} / 14
+\end{tcolorbox}
+
+\task{계산해 보세요}
+\begin{multicols}{2}
+\plus{7}{+ 5} \plus{8}{+ 9} \plus{13}{- 6} \plus{16}{- 8} \plus{24}{+ 15} \plus{38}{- 12}
+\plus{3}{\times 4} \plus{6}{\times 7} \plus{9}{\times 8} \plus{18}{\div 3} \plus{42}{\div 6} \plus{56}{\div 8}
+\end{multicols}
+
+\task{색칠한 부분을 분수로 쓰세요}
+\begin{center}
+\begin{tikzpicture}[thick]
+  \fill[main!55] (0,0) -- (90:1.5) arc (90:-180:1.5) -- cycle; \draw (0,0) circle (1.5) (-1.5,0) -- (1.5,0) (0,-1.5) -- (0,1.5);
+  \node at (0,-2.4) {\color{main}\bfseries 13.\blank};
+  \begin{scope}[xshift=65mm, yshift=-7mm] \fill[main!55] (0,0) rectangle (1.6,1.6); \draw (0,0) grid[step=0.8] (4,1.6); \node at (2,-1.7) {\color{main}\bfseries 14.\blank}; \draw (0,0) rectangle (4,1.6); \end{scope}
+\end{tikzpicture}
+\end{center}
+
+\vfill
+\begin{center} 참 잘했어요! $\bigstar\ \bigstar\ \bigstar$ \end{center}
+
+\end{document}

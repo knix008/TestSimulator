@@ -1,0 +1,43 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm,headheight=16pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Linear Algebra, Sheet 3}
+\rhead{Alex Writer (20260001)}
+\cfoot{\thepage}
+
+\newcounter{problem}
+\newtcolorbox{problem}{colback=blue!4, colframe=blue!45!black, title={\stepcounter{problem}Problem \theproblem}, fonttitle=\bfseries, before upper={\setlength{\parindent}{0pt}}}
+\newenvironment{solution}{\par\medskip\noindent\textbf{Solution.}\ }{\hfill$\blacksquare$\par\bigskip}
+
+\begin{document}
+
+\begin{problem}
+Find the eigenvalues and eigenvectors of
+\[ A = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix} \]
+\end{problem}
+
+\begin{solution}
+We solve the characteristic equation.
+\begin{align*}
+  \det(A - \lambda I) &= (2-\lambda)^2 - 1 \\
+                      &= (\lambda - 1)(\lambda - 3) = 0
+\end{align*}
+So the eigenvalues are $\lambda_1 = 1$ and $\lambda_2 = 3$, with the eigenvectors
+\[ v_1 = \begin{pmatrix} 1 \\ -1 \end{pmatrix}, \qquad v_2 = \begin{pmatrix} 1 \\ 1 \end{pmatrix}. \]
+\end{solution}
+
+\begin{problem}
+Show that $|u \cdot v| \le \|u\|\,\|v\|$ for all vectors $u, v$.
+\end{problem}
+
+\begin{solution}
+This is clear for $v = 0$. For $v \ne 0$ and every real $t$ we have
+\[ 0 \le \|u - t v\|^2 = \|u\|^2 - 2t\,(u \cdot v) + t^2 \|v\|^2 . \]
+With $t = (u \cdot v)/\|v\|^2$ this gives $(u \cdot v)^2 \le \|u\|^2 \|v\|^2$.
+\end{solution}
+
+\end{document}

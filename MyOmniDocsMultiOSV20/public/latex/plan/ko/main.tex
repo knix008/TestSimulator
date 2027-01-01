@@ -1,0 +1,51 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=24mm]{geometry}
+\usepackage{pgfgantt}
+\usepackage{booktabs,tabularx}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\definecolor{main}{HTML}{1D4ED8}
+\setlist{nosep}
+
+\title{\color{main}\bfseries 동네 책방 온라인 서비스}
+\author{기획: 홍길동}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{tcolorbox}[colback=main!5, colframe=main!60, title={한눈에 보기}, fonttitle=\bfseries]
+여섯 달 안에 책방 20곳의 책을 한곳에서 찾고 살 수 있게 한다. 드는 돈은 9천만 원이다.
+\end{tcolorbox}
+
+\section{할 일}
+\begin{enumerate}
+  \item 책방마다 다른 목록을 하나로 모은다.
+  \item 찾기, 장바구니, 결제를 만든다.
+  \item 책방 세 곳에서 한 달 동안 시험한다.
+\end{enumerate}
+
+\section{일정}
+\begin{center}
+\begin{ganttchart}[x unit=4.6mm, y unit chart=8mm, y unit title=7mm, hgrid, vgrid={*{3}{draw=none},dotted}, title/.style={fill=main!12, draw=main!40}, bar/.style={fill=main!65, draw=none, rounded corners=1pt}, milestone/.style={fill=orange!90!black, draw=none}, bar label font=\small, milestone label font=\small]{1}{24}
+  \gantttitle{1월}{4}\gantttitle{2월}{4}\gantttitle{3월}{4}\gantttitle{4월}{4}\gantttitle{5월}{4}\gantttitle{6월}{4}\\
+  \ganttbar{목록 모으기}{1}{6}\\
+  \ganttbar{찾기와 결제}{5}{15}\\
+  \ganttbar{시험}{16}{20}\\
+  \ganttmilestone{문 열기}{22}
+  \ganttlink{elem0}{elem1}\ganttlink{elem1}{elem2}\ganttlink{elem2}{elem3}
+\end{ganttchart}
+\end{center}
+
+\section{위험}
+\begin{tabularx}{\textwidth}{l c X}
+  \toprule
+  위험 & 크기 & 준비 \\
+  \midrule
+  목록의 모양이 제각각 & 높음 & 첫 달에 책방 다섯 곳의 것으로 먼저 맞춰 본다 \\
+  결제 승인이 늦어짐 & 중간 & 신청을 1월에 미리 한다 \\
+  \bottomrule
+\end{tabularx}
+
+\end{document}

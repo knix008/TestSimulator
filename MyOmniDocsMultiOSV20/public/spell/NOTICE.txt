@@ -1,0 +1,18 @@
+Spelling dictionaries of MyOmniDocs
+
+These files are data, kept apart from the program and read when the spelling check is first used.
+They are unchanged apart from being packed (gzip).
+
+ko.aff.gz, ko.dic.gz  Korean spelling dictionary (hunspell-dict-ko 0.7.94).
+                      Copyright (C) 2008-2019 hunspell-dict-ko contributors,
+                      Copyright (C) 2017-2019 National Institute of Korean Language.
+                      Licence: GNU General Public License, version 3 or later. ko.LICENSE.txt has the
+                      notice and the licences of the word data it was made from.
+                      Source: https://github.com/spellcheck-ko/hunspell-dict-ko
+
+en.aff.gz, en.dic.gz  English (US) spelling dictionary (dictionary-en 4.0.0, from SCOWL).
+                      Licence: MIT AND BSD, in en.LICENSE.txt.
+                      Source: https://github.com/wooorm/dictionaries
+
+English affix rules and suggestions come from the crate spellbook 0.4 (Mozilla Public License 2.0,
+https://github.com/helix-editor/spellbook), used unchanged.

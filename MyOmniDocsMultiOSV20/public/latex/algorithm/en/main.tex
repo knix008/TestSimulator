@@ -1,0 +1,62 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=26mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{tikz}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+
+\title{Finding the Shortest Path}
+\author{Alex Writer}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+We look for the shortest distance from $s$ to every node. No edge has a negative length $w$.
+
+\begin{algorithm}[htbp]
+  \caption{Growing from the nearest node}
+  \label{alg:path}
+  \begin{algorithmic}[1]
+    \Require $G = (V, E)$, $w : E \to \mathbb{R}_{\ge 0}$, $s \in V$
+    \Ensure $d[v]$ : the distance from $s$ to $v$
+    \ForAll{$v \in V$} \State $d[v] \gets \infty$ \EndFor
+    \State $d[s] \gets 0$; \quad $Q \gets V$
+    \While{$Q \ne \emptyset$}
+      \State $u \gets \arg\min_{v \in Q} d[v]$; \quad $Q \gets Q \setminus \{u\}$
+      \ForAll{$(u, v) \in E$}
+        \If{$d[u] + w(u,v) < d[v]$}
+          \State $d[v] \gets d[u] + w(u,v)$ \Comment{a shorter way}
+        \EndIf
+      \EndFor
+    \EndWhile
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{center}
+\begin{tikzpicture}[every node/.style={circle, draw, fill=blue!10, minimum size=8mm}, lab/.style={draw=none, fill=white, minimum size=0pt, inner sep=1.5pt, font=\small}]
+  \node (s) at (0,0) {$s$}; \node (a) at (2.4,1.1) {$a$}; \node (b) at (2.4,-1.1) {$b$}; \node (c) at (4.8,1.1) {$c$}; \node (t) at (6.8,0) {$t$};
+  \draw (s) -- node[lab] {4} (a) -- node[lab] {5} (c) -- node[lab] {2} (t);
+  \draw[very thick, red!75!black] (s) -- node[lab] {1} (b) -- node[lab] {2} (a);
+  \draw (b) -- node[lab] {9} (t);
+  \draw[very thick, red!75!black] (a) -- node[lab] {5} (c) -- node[lab] {2} (t);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+  \centering
+  \caption{How $Q$ is kept, and the running time}
+  \begin{tabular}{ll}
+    \toprule
+    Kept as & Time \\
+    \midrule
+    Array & $O(|V|^2)$ \\
+    Binary heap & $O((|V|+|E|)\log|V|)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}

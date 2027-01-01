@@ -1,0 +1,57 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\definecolor{main}{HTML}{0F766E}
+\titleformat{\section}{\large\bfseries\color{main}}{\thesection}{0.6em}{}[\vspace{-1.5ex}\textcolor{main!40}{\rule{\textwidth}{0.6pt}}]
+\setlist{nosep}
+
+\begin{document}
+
+\begin{center}
+  {\color{main}\bfseries RESEARCH PROPOSAL}\\[2mm]
+  {\LARGE\bfseries Counting Life on the Mudflat by Sound}\\[3mm]
+  Leader: Alex Writer \quad·\quad Duration: 24 months
+\end{center}
+
+\section{Why}
+People have to walk into the mudflat to count what lives there, and each visit harms it. Counting by sound would let us watch large areas every year.
+
+\section{Goals}
+\begin{enumerate}
+  \item Collect the sounds of eight species.
+  \item Tell the species and their number from the sound.
+  \item Compare with counts by people at three places.
+\end{enumerate}
+
+\section{Schedule}
+\begin{center}
+\begin{tikzpicture}[x=5.2mm, y=-7mm, font=\small]
+  \foreach \m in {0,3,...,24} { \draw[gray!30] (\m,0.4) -- (\m,4.6); \node[gray, font=\scriptsize] at (\m,0) {\m}; }
+  \foreach \i/\n/\a/\b in {1/{Collecting}/0/9, 2/{Method}/6/16, 3/{Field tests}/14/22, 4/{Reporting}/20/24} {
+    \node[left] at (-0.3,\i) {\n};
+    \fill[main!70, rounded corners=1pt] (\a,\i-0.28) rectangle (\b,\i+0.28);
+  }
+\end{tikzpicture}
+\end{center}
+
+\section{Budget}
+\begin{tabularx}{\textwidth}{Xrr}
+  \toprule
+  Item & Year 1 & Year 2 \\
+  \midrule
+  People & 4,200 & 4,400 \\
+  Equipment & 1,500 & 300 \\
+  Travel & 600 & 900 \\
+  \midrule
+  \textbf{Total} & \textbf{6,300} & \textbf{5,600} \\
+  \bottomrule
+\end{tabularx}
+
+\section{Outcome}
+The method and the sounds will be free for everybody to use.
+
+\end{document}

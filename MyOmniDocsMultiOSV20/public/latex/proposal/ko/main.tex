@@ -1,0 +1,58 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=24mm]{geometry}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\definecolor{main}{HTML}{0F766E}
+\titleformat{\section}{\large\bfseries\color{main}}{\thesection}{0.6em}{}[\vspace{-1.5ex}\textcolor{main!40}{\rule{\textwidth}{0.6pt}}]
+\setlist{nosep}
+
+\begin{document}
+
+\begin{center}
+  {\color{main}\bfseries 연구 계획서}\\[2mm]
+  {\LARGE\bfseries 갯벌 생물을 소리로 세는 방법}\\[3mm]
+  책임자: 홍길동 \quad·\quad 기간: 24개월
+\end{center}
+
+\section{필요성}
+갯벌의 생물을 세려면 사람이 직접 들어가야 하고, 그때마다 땅이 망가진다. 소리로 셀 수 있다면 해마다 넓은 곳을 살필 수 있다.
+
+\section{목표}
+\begin{enumerate}
+  \item 생물 여덟 종의 소리를 모은다.
+  \item 소리에서 종과 수를 알아내는 방법을 만든다.
+  \item 세 곳의 갯벌에서 사람이 센 수와 견준다.
+\end{enumerate}
+
+\section{일정}
+\begin{center}
+\begin{tikzpicture}[x=5.2mm, y=-7mm, font=\small]
+  \foreach \m in {0,3,...,24} { \draw[gray!30] (\m,0.4) -- (\m,4.6); \node[gray, font=\scriptsize] at (\m,0) {\m}; }
+  \foreach \i/\n/\a/\b in {1/{소리 모으기}/0/9, 2/{방법 만들기}/6/16, 3/{현장 시험}/14/22, 4/{정리와 발표}/20/24} {
+    \node[left] at (-0.3,\i) {\n};
+    \fill[main!70, rounded corners=1pt] (\a,\i-0.28) rectangle (\b,\i+0.28);
+  }
+\end{tikzpicture}
+\end{center}
+
+\section{예산}
+\begin{tabularx}{\textwidth}{Xrr}
+  \toprule
+  항목 & 1년 차 & 2년 차 \\
+  \midrule
+  인건비 (만 원) & 4,200 & 4,400 \\
+  장비와 재료 & 1,500 & 300 \\
+  현장 조사 & 600 & 900 \\
+  \midrule
+  \textbf{합계} & \textbf{6,300} & \textbf{5,600} \\
+  \bottomrule
+\end{tabularx}
+
+\section{기대 효과}
+만든 방법과 모은 소리는 누구나 쓸 수 있게 공개한다.
+
+\end{document}

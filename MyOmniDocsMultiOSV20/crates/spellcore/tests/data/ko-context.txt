@@ -1,0 +1,11 @@
+# wrong = right: mistakes that show only together with the neighbouring word.
+하던지 말던지 = 하든지 말든지
+먹지 안는다 = 않는다
+가지 안았다 = 않았다
+몇 일 = 며칠
+않 한다 = 안
+할수 있습니다 = 할 수
+어의가 없다 = 어이가 없
+학교에 학교에 = 학교에
+하면 안되요 = 안 돼요
+만지면 안됩니다 = 안 됩니다

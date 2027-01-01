@@ -1,0 +1,44 @@
+\documentclass[11pt,a5paper]{article}
+\usepackage[margin=14mm]{geometry}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{fontawesome5}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{C2410C}
+\newcommand{\head}[1]{{\large\bfseries\color{main}#1}\par\smallskip}
+
+\begin{document}
+
+\begin{tcolorbox}[colback=main, colframe=main, coltext=white, arc=3mm]
+  \centering{\Huge\bfseries Soybean Stew}\par\vspace{2mm}
+  \faClock\ 25 min\qquad \faUsers\ for 2\qquad \faFire\ easy
+\end{tcolorbox}
+
+\vspace{4mm}
+\begin{minipage}[t]{0.38\textwidth}
+  \vspace{0pt}
+  \begin{tcolorbox}[colback=main!7, colframe=main!35, boxrule=0.4pt]
+  \head{Ingredients}
+  \begin{tabular}{@{}l@{\ }r@{}}
+    Tofu & 200 g \\ Courgette & 1/2 \\ Potato & 1 \\ Onion & 1/2 \\ Mushrooms & 60 g \\ Soybean paste & 40 g \\ Stock & 600 ml \\
+  \end{tabular}
+  \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.57\textwidth}
+  \vspace{0pt}
+  \head{Steps}
+  \begin{enumerate}[leftmargin=*, label=\textbf{\color{main}\arabic*}, itemsep=5pt]
+    \item Bring the stock to the boil and stir in the paste.
+    \item Add potato and onion, and cook for 5 minutes.
+    \item Add courgette and mushrooms for 5 more.
+    \item Put in the tofu, let it boil up once, and serve.
+  \end{enumerate}
+\end{minipage}
+
+\vfill
+\begin{tcolorbox}[colback=yellow!12, colframe=yellow!60!black, boxrule=0.4pt, title={\faLightbulb\ Tip}, coltitle=black, colbacktitle=yellow!35, fonttitle=\bfseries]
+  Press the paste through a sieve for a clear soup. A sliced chilli makes it hot.
+\end{tcolorbox}
+
+\end{document}

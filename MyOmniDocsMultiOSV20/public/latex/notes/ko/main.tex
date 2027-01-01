@@ -1,0 +1,67 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+
+\theoremstyle{definition}
+\newtheorem{definition}{정의}[section]
+\newtheorem{example}[definition]{예제}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{정리}
+\newtheorem{lemma}[definition]{보조정리}
+
+\title{미적분학 강의 노트}
+\author{홍길동}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{극한}
+
+\begin{definition}
+모든 $\varepsilon > 0$에 대해 $\delta > 0$이 있어 $0 < |x - a| < \delta$이면 $|f(x) - L| < \varepsilon$일 때, $\displaystyle\lim_{x \to a} f(x) = L$이라고 한다.
+\end{definition}
+
+\begin{example}
+$\displaystyle\lim_{x \to 0} \frac{\sin x}{x} = 1$이다.
+\end{example}
+
+\section{미분}
+
+\begin{definition}
+\[ f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \]
+\end{definition}
+
+\begin{theorem}[평균값 정리]
+\label{thm:mean}
+$f$가 $[a,b]$에서 연속이고 $(a,b)$에서 미분 가능하면, $f(b) - f(a) = f'(c)(b - a)$인 $c \in (a,b)$가 있다.
+\end{theorem}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.05]
+  \draw[->] (-0.3,0) -- (5,0) node[right] {$x$};
+  \draw[->] (0,-0.3) -- (0,3.1) node[above] {$y$};
+  \draw[thick, blue!70!black, domain=0.5:4.4, samples=60] plot (\x, {0.3+2.1*sqrt(\x-0.4)-0.35*\x});
+  \draw[dashed] (0.8,{0.3+2.1*sqrt(0.4)-0.28}) -- (4.2,{0.3+2.1*sqrt(3.8)-1.47});
+  \draw (0.8,0.08) -- (0.8,-0.08) node[below] {$a$};
+  \draw (4.2,0.08) -- (4.2,-0.08) node[below] {$b$};
+  \draw (2.03,0.08) -- (2.03,-0.08) node[below] {$c$};
+\end{tikzpicture}
+\end{center}
+
+\begin{proof}
+$g(x) = f(x) - f(a) - \frac{f(b)-f(a)}{b-a}(x-a)$라 하면 $g(a) = g(b) = 0$이다. 롤의 정리에서 $g'(c) = 0$인 $c$가 있다.
+\end{proof}
+
+\section{적분}
+
+\begin{theorem}[미적분의 기본 정리]
+$F' = f$이면
+\[ \int_a^b f(x)\,dx = F(b) - F(a). \]
+\end{theorem}
+
+\end{document}

@@ -1,0 +1,63 @@
+\documentclass[11pt,a4paper,addpoints]{exam}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath}
+\usepackage{tikz}
+% Take the % off the next line to print the answers.
+%\printanswers
+\pagestyle{headandfoot}
+\firstpageheader{}{}{}
+\cfoot{\thepage\ / \numpages}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Mathematics: Midterm Exam}\\[2mm]
+  60 minutes · no calculators
+\end{center}
+
+\vspace{2mm}
+\makebox[\textwidth]{Number: \underline{\hspace{35mm}}\hfill Name: \underline{\hspace{60mm}}}
+\vspace{3mm}
+
+\begin{center}
+  \gradetable[h][questions]
+\end{center}
+
+\begin{questions}
+
+\question[10]
+Solve $x^2 - 5x + 6 = 0$.
+\begin{solution}[25mm]
+  $(x-2)(x-3) = 0$, $x = 2, 3$
+\end{solution}
+
+\question[10]
+Which of these is a prime number?
+\begin{oneparchoices}
+  \choice 51 \CorrectChoice 53 \choice 57 \choice 63
+\end{oneparchoices}
+
+\question
+Look at the right triangle.
+\begin{center}
+  \begin{tikzpicture}[scale=0.85]
+    \draw[thick] (0,0) -- node[below] {$4$} (4,0) -- node[right] {$3$} (4,3) -- node[above left] {$c$} cycle;
+    \draw (3.7,0) |- (4,0.3);
+  \end{tikzpicture}
+\end{center}
+\begin{parts}
+  \part[10] Find the length $c$.
+  \begin{solution}[18mm] $c = \sqrt{4^2 + 3^2} = 5$ \end{solution}
+  \part[10] Find its area.
+  \begin{solution}[18mm] $\frac12 \cdot 4 \cdot 3 = 6$ \end{solution}
+\end{parts}
+
+\question[10]
+Find all local extrema of $f(x) = x^3 - 3x$.
+\begin{solution}[35mm]
+  $f'(x) = 3(x^2-1)$, $f(-1) = 2$, $f(1) = -2$
+\end{solution}
+
+\end{questions}
+
+\end{document}

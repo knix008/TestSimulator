@@ -1,0 +1,77 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+\title{강의실 온도가 집중도에 주는 영향}
+\author{홍길동\thanks{연락처: writer@example.com}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+강의실의 온도를 바꾸어 가며 학생 120명의 문제 풀이 속도를 쟀다. 온도가 22도일 때 가장 빨랐고, 4도 이상 벗어나면 눈에 띄게 느려졌다.
+\end{abstract}
+
+\section{서론}
+\label{sec:intro}
+
+온도와 집중도의 관계는 오래전부터 연구되었다~\cite{lee2021}. 이 글에서는 실제 강의실에서 잰 값을 다룬다. 방법은 \ref{sec:method}절에, 결과는 \ref{sec:result}절에 적었다.
+
+\section{방법}
+\label{sec:method}
+
+한 문제를 푸는 데 걸린 시간 $t$를 온도 $x$의 이차식으로 나타냈다.
+\begin{equation}
+  t(x) = t_0 + a\,(x - x_0)^2
+  \label{eq:model}
+\end{equation}
+계수는 최소 제곱법으로 구했다~\cite{knuth1997}.
+
+\section{결과}
+\label{sec:result}
+
+그림 \ref{fig:time}은 잰 값과 식 \eqref{eq:model}의 곡선이고, 표 \ref{tab:fit}는 계수이다.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.72\textwidth, height=58mm, xlabel={온도 (℃)}, ylabel={시간 (초)}, grid=major, legend pos=north west]
+      \addplot[only marks, mark=*, blue!70!black] coordinates {(16,58) (18,50) (20,45) (22,43) (24,44) (26,51) (28,60)};
+      \addplot[red!70!black, thick, domain=16:28, samples=60] {43 + 0.46*(x-22)^2};
+      \legend{잰 값, 식}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{온도에 따른 풀이 시간}
+  \label{fig:time}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{구한 계수}
+  \label{tab:fit}
+  \begin{tabular}{lrr}
+    \toprule
+    계수 & 값 & 오차 \\
+    \midrule
+    $x_0$ & 22.0 & 0.3 \\
+    $t_0$ & 43.1 & 0.6 \\
+    $a$   & 0.46 & 0.04 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{결론}
+
+강의실은 20도에서 24도 사이로 두는 것이 좋다.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

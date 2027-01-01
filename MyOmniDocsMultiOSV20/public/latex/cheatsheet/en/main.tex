@@ -1,0 +1,76 @@
+\documentclass[12pt,a4paper,landscape]{extarticle}
+\usepackage[margin=9mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{multicol}
+\usepackage[most]{tcolorbox}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\columnsep}{5mm}
+\newtcolorbox{sheet}[2]{colback=#1!4, colframe=#1!70!black, title={#2}, fonttitle=\bfseries, left=2mm, right=2mm, top=1mm, bottom=1mm, boxrule=0.5pt, arc=1.5mm, before skip=0pt, after skip=3mm, before upper={\setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}}}
+
+\begin{document}
+
+\begin{center}{\LARGE\bfseries Calculus at a Glance}\end{center}
+\vspace{-1mm}
+
+\begin{multicols}{3}
+\begin{sheet}{blue}{Derivatives}
+\begin{align*}
+  (x^n)' &= n x^{n-1} & (e^x)' &= e^x \\
+  (\ln x)' &= \tfrac1x & (a^x)' &= a^x \ln a \\
+  (\sin x)' &= \cos x & (\cos x)' &= -\sin x \\
+  (\tan x)' &= \sec^2 x & (\arctan x)' &= \tfrac{1}{1+x^2}
+\end{align*}
+\end{sheet}
+\begin{sheet}{blue}{Rules}
+\begin{align*}
+  (fg)' &= f'g + fg' \\
+  \left(\frac{f}{g}\right)' &= \frac{f'g - fg'}{g^2} \\
+  (f \circ g)' &= (f' \circ g)\, g'
+\end{align*}
+\end{sheet}
+\begin{sheet}{orange}{Limits}
+\begin{align*}
+  \lim_{x\to0}\frac{\sin x}{x} &= 1 & \lim_{n\to\infty}\left(1+\tfrac1n\right)^n &= e \\
+  \lim_{x\to0}\frac{e^x-1}{x} &= 1 & \lim_{x\to\infty}\frac{\ln x}{x} &= 0
+\end{align*}
+\end{sheet}
+\begin{sheet}{green}{Integrals}
+\begin{align*}
+  \int x^n\,dx &= \frac{x^{n+1}}{n+1} + C \quad (n \ne -1) \\
+  \int \frac{dx}{x} &= \ln|x| + C \\
+  \int \sin x\,dx &= -\cos x + C \\
+  \int \frac{dx}{1+x^2} &= \arctan x + C
+\end{align*}
+\end{sheet}
+\begin{sheet}{green}{Methods}
+By parts
+\[ \int u\,dv = uv - \int v\,du \]
+Substitution
+\[ \int f(g(x))\,g'(x)\,dx = \int f(u)\,du \]
+\end{sheet}
+\begin{sheet}{red}{Fundamental Theorem}
+\[ \frac{d}{dx}\int_a^x f(t)\,dt = f(x) \] \[ \int_a^b F'(x)\,dx = F(b)-F(a) \]
+\end{sheet}
+\begin{sheet}{purple}{Series}
+\begin{align*}
+  e^x &= \sum_{n=0}^\infty \frac{x^n}{n!} \\
+  \sin x &= \sum_{n=0}^\infty \frac{(-1)^n x^{2n+1}}{(2n+1)!} \\
+  \cos x &= \sum_{n=0}^\infty \frac{(-1)^n x^{2n}}{(2n)!} \\
+  \frac{1}{1-x} &= \sum_{n=0}^\infty x^n \quad (|x| < 1)
+\end{align*}
+\end{sheet}
+\begin{sheet}{purple}{Taylor Series}
+\[ f(x) = \sum_{n=0}^\infty \frac{f^{(n)}(a)}{n!}(x-a)^n \]
+\end{sheet}
+\begin{sheet}{teal}{Trigonometry}
+\begin{align*}
+  \sin^2 x + \cos^2 x &= 1 \\
+  \sin 2x &= 2 \sin x \cos x \\
+  \cos 2x &= \cos^2 x - \sin^2 x \\
+  \sin(x \pm y) &= \sin x \cos y \pm \cos x \sin y
+\end{align*}
+\end{sheet}
+\end{multicols}
+
+\end{document}

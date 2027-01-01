@@ -1,0 +1,72 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetheme{Madrid}
+\usecolortheme{dolphin}
+\setbeamertemplate{navigation symbols}{}
+
+\title{Introducing Our New Product}
+\subtitle{A light bicycle that lasts}
+\author{Alex Writer}
+\institute{Writer Bikes}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Today}
+  \tableofcontents
+\end{frame}
+
+\section{Why}
+\begin{frame}{Why}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item<1-> More people ride to work
+        \item<2-> but bicycles are heavy
+        \item<3-> \alert{9 kg is easy on the stairs}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[ybar, width=\textwidth, height=48mm, symbolic x coords={2022,2024,2026}, xtick=data, ymin=0, enlarge x limits=0.3, nodes near coords, bar width=8mm]
+          \addplot[fill=blue!45, draw=blue!70] coordinates {(2022,12) (2024,19) (2026,31)};
+        \end{axis}
+      \end{tikzpicture}
+
+      {\footnotesize Riding to work (\%)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{What Is New}
+\begin{frame}{What Is New}
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+     & Before & \textbf{New} \\
+    \midrule
+    Weight & 13.5 kg & \textbf{8.9 kg} \\
+    Gears & 7 & \textbf{11} \\
+    Warranty & 1 year & \textbf{5 years} \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\section{Next Steps}
+\begin{frame}{Next Steps}
+  \begin{block}{March}
+    The first 300 go to those who asked early.
+  \end{block}
+  \begin{exampleblock}{May}
+    On sale in 40 shops.
+  \end{exampleblock}
+  \begin{center}\Large Thank you\end{center}
+\end{frame}
+
+\end{document}

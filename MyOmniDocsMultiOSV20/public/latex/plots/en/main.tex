@@ -1,0 +1,52 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{pgfplots}
+\usepgfplotslibrary{fillbetween}
+\pgfplotsset{compat=1.18, every axis/.append style={width=0.47\textwidth, height=58mm, grid=major, grid style={gray!25}, title style={font=\bfseries}}}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries A Page of Plots}
+
+\vspace{6mm}
+\begin{tikzpicture}
+  \begin{axis}[title={Functions}, xlabel=$x$, domain=-6.3:6.3, samples=90, legend style={font=\footnotesize}, legend pos=south east]
+    \addplot[blue, thick] {sin(deg(x))};
+    \addplot[red, thick, dashed] {cos(deg(x))};
+    \legend{$\sin x$, $\cos x$}
+  \end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+  \begin{axis}[title={Area}, domain=0:3, samples=60, ymin=0, axis lines=left]
+    \addplot[name path=f, thick, green!50!black] {4-(x-1)^2};
+    \path[name path=g] (axis cs:0,0) -- (axis cs:3,0);
+    \addplot[green!25] fill between[of=f and g, soft clip={domain=0.5:2.5}];
+  \end{axis}
+\end{tikzpicture}
+
+\vspace{6mm}
+\begin{tikzpicture}
+  \begin{axis}[title={Bars}, ybar, bar width=4.5mm, symbolic x coords={Spring,Summer,Autumn,Winter}, xtick=data, ymin=0, enlarge x limits=0.18, legend style={font=\footnotesize, at={(0.5,-0.2)}, anchor=north, legend columns=2}]
+    \addplot[fill=blue!50] coordinates {(Spring,12) (Summer,25) (Autumn,17) (Winter,6)};
+    \addplot[fill=orange!65] coordinates {(Spring,15) (Summer,28) (Autumn,14) (Winter,9)};
+    \legend{2025, 2026}
+  \end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+  \begin{axis}[title={Points and Trend}, xlabel={Height (cm)}, ylabel={Weight (kg)}]
+    \addplot[only marks, mark=*, purple!70] coordinates {(152,48) (158,53) (161,57) (165,58) (168,64) (171,66) (174,70) (179,73) (183,80)};
+    \addplot[black, domain=150:185] {0.98*x-101};
+  \end{axis}
+\end{tikzpicture}
+
+\vspace{8mm}
+\begin{tikzpicture}
+  \begin{axis}[title={Surface}, width=0.75\textwidth, height=82mm, view={35}{38}, colormap/viridis, domain=-3:3, y domain=-3:3, samples=28]
+    \addplot3[surf] {exp(-0.3*(x^2+y^2))*cos(deg(2*x))*2};
+  \end{axis}
+\end{tikzpicture}
+\end{center}
+
+\end{document}

@@ -1,0 +1,35 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=26mm]{geometry}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{enumitem}
+\definecolor{main}{HTML}{0E7490}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\begin{document}
+
+{\fontsize{30pt}{34pt}\selectfont\bfseries\color{main} MEMO}
+
+\begin{tabular}{@{}>{\bfseries}l@{\quad}l}
+  To & All staff \\
+  From & Alex Writer, Office \\
+  Date & \today \\
+  Subject & The lift is being checked \\
+\end{tabular}
+
+{\color{main}\rule{\textwidth}{1pt}}
+
+The lift will be checked next Tuesday from nine to noon. Please take the stairs during that time.
+
+Please note:
+\begin{itemize}[nosep]
+  \item Move heavy things by Monday.
+  \item Meet visitors in the room on the ground floor.
+  \item If you need help, call the office at 120.
+\end{itemize}
+
+We are sorry for the trouble.
+
+\end{document}

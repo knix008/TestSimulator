@@ -1,0 +1,13 @@
+%% MyOmniDocs: the index without a file of its own. The words go into the log, where the program reads them
+%% (crates/texbuild/src/build.rs); a document can then write no file anywhere.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{makeidx}[2026/12/30 v1.0 Index words by way of the log]
+\providecommand*\see[2]{\emph{\seename} #1}
+\providecommand*\seealso[2]{\emph{\alsoname} #1}
+\providecommand\seename{see}
+\providecommand*\alsoname{see also}
+\newcommand\printindex{\@input@{\jobname.ind}}
+\let\mlx@openindex\makeindex
+\def\makeindex{\mlx@openindex\let\@indexfile\m@ne}
+\@onlypreamble\makeindex
+\endinput

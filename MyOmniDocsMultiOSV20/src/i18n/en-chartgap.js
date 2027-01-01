@@ -1,0 +1,22 @@
+// English: chart kinds and commands added for the chart gaps (merged into en.js; the keys are those of ko-chartgap.js).
+export default {
+  'sheet.chx.kind.filledMap': 'Filled map', 'sheet.chx.kind.pieOfPie': 'Pie of pie', 'sheet.chx.kind.barOfPie': 'Bar of pie',
+  'sheet.chx.kind.stockVHLC': 'Volume-high-low-close', 'sheet.chx.kind.stockVOHLC': 'Volume-open-high-low-close',
+  'sheet.chx.kind.column3D': '3-D column', 'sheet.chx.kind.bar3D': '3-D bar', 'sheet.chx.kind.line3D': '3-D line', 'sheet.chx.kind.area3D': '3-D area', 'sheet.chx.kind.pie3D': '3-D pie',
+  'sheet.chx.other': 'Other',
+  'sheet.chx.styles': 'Chart styles…', 'sheet.chx.styleN': 'Style {n}',
+  'sheet.chx.quickLayout': 'Quick layout…', 'sheet.chx.layoutN': 'Layout {n}', 'sheet.chx.chartTitleWord': 'Chart title', 'sheet.chx.axisTitleWord': 'Axis title',
+  'sheet.chx.rotation3d': '3-D rotation…', 'sheet.chx.kind3d': '3-D chart type', 'sheet.chx.perspective': 'Perspective (degrees)', 'sheet.chx.rightAngle': 'Right-angle axes',
+  'sheet.chx.depthPct': 'Depth (% of base)', 'sheet.chx.heightPct': 'Height (% of base)', 'sheet.chx.shape': 'Column shape',
+  'sheet.chx.shape.box': 'Box', 'sheet.chx.shape.cylinder': 'Cylinder', 'sheet.chx.shape.cone': 'Cone', 'sheet.chx.shape.pyramid': 'Pyramid',
+  'sheet.chx.saveTemplate': 'Save as template…', 'sheet.chx.templateName': 'Template name', 'sheet.chx.templateDefault': 'My chart', 'sheet.chx.templateFile': 'Chart template',
+  'sheet.chx.templateSaved': 'Saved the chart template "{name}".', 'sheet.chx.templateRemove': 'Remove this template', 'sheet.chx.noTemplates': 'No templates saved on this computer yet. Open a template file instead.',
+  'sheet.chx.applyTemplate': 'Apply template…', 'sheet.chx.templateBrowse': 'Open a template file…', 'sheet.chx.templateBad': 'This template could not be read: {error}',
+  'sheet.chx.copyPicture': 'Copy as picture…', 'sheet.chx.pictureFormat': 'Format', 'sheet.chx.pictureBitmap': 'Bitmap', 'sheet.chx.pictureVector': 'Picture (vector and bitmap)',
+  'sheet.chx.pictureScale': 'Size', 'sheet.chx.pictureCopied': 'The chart was copied as a picture.', 'sheet.chx.pictureFailed': 'The picture could not be put on the clipboard.',
+  'sheet.chx.splitBy': 'Split series by', 'sheet.chx.split.pos': 'Position', 'sheet.chx.split.val': 'Value', 'sheet.chx.split.percent': 'Percentage value',
+  'sheet.chx.splitValue': 'Values in second plot / less than', 'sheet.chx.secondSize': 'Second plot size (%)',
+  'sheet.chx.mapArea': 'Map area', 'sheet.chx.map.auto': 'Automatic', 'sheet.chx.map.world': 'World (countries)', 'sheet.chx.map.korea': 'Korea (provinces)',
+  'sheet.chx.mapExtent': 'Map projection area', 'sheet.chx.extent.auto': 'Automatic', 'sheet.chx.extent.data': 'Only regions with data', 'sheet.chx.extent.all': 'Whole map',
+  'sheet.chx.mapLow': 'Lowest value colour', 'sheet.chx.mapHigh': 'Highest value colour',
+};

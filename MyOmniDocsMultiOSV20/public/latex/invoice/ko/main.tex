@@ -1,0 +1,63 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=22mm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{tabularx,array}
+\usepackage{xfp}
+\definecolor{main}{HTML}{B45309}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.5}
+
+% \item 대신 \goods{이름}{수량}{단가} 를 쓰면 금액과 합계가 계산됩니다.
+\newcommand{\total}{0}
+\ExplSyntaxOn
+\cs_new:Npn \money_comma:n #1 { \int_compare:nNnTF {#1} < {1000} { \int_eval:n {#1} } { \money_comma:e { \int_div_truncate:nn {#1} {1000} } , \money_three:e { \int_mod:nn {#1} {1000} } } }
+\cs_new:Npn \money_three:n #1 { \int_compare:nNnT {#1} < {100} {0} \int_compare:nNnT {#1} < {10} {0} #1 }
+\cs_generate_variant:Nn \money_comma:n { e }
+\cs_generate_variant:Nn \money_three:n { e }
+\NewExpandableDocumentCommand \money { m } { \money_comma:e { \fp_to_int:n {#1} } }
+\ExplSyntaxOff
+\newcommand{\goods}[3]{#1 & #2 & \money{#3} & \money{(#2)*(#3)}\xdef\total{\fpeval{\total+(#2)*(#3)}} \\}
+
+\begin{document}
+
+{\Huge\bfseries\color{main} 견적서}\hfill
+\begin{tabular}{r@{\quad}l}
+  번호 & 2026-0042 \\
+  날짜 & \today \\
+\end{tabular}
+
+\vspace{8mm}
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{main}\bfseries 받는 곳}\\
+  한빛 도서관\\ 부산시 해운대구 센텀로 1
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+  {\color{main}\bfseries 보내는 곳}\\
+  길동 가구\\ 서울시 중구 세종대로 110\\ 사업자 번호 123-45-67890
+\end{minipage}
+
+\vspace{10mm}
+\rowcolors{2}{main!5}{white}
+\begin{tabularx}{\textwidth}{X r r r}
+  \rowcolor{main!85}\color{white}\textbf{품목} & \color{white}\textbf{수량} & \color{white}\textbf{단가} & \color{white}\textbf{금액} \\
+  \goods{책장 (다섯 단)}{12}{180000}
+  \goods{읽는 책상}{6}{240000}
+  \goods{의자}{24}{65000}
+  \goods{나르고 놓기}{1}{350000}
+\end{tabularx}
+
+\vspace{4mm}
+\hfill
+\begin{tabular}{l r}
+  공급가액 & \money{\total} \\
+  부가세 (10\%) & \money{\total*0.1} \\
+  \arrayrulecolor{main}\hline
+  \textbf{\large 합계} & \textbf{\large \money{\total*1.1}} \\
+\end{tabular}
+
+\vfill
+이 견적은 30일 동안 유효합니다. 금액의 단위는 원입니다.
+
+\end{document}

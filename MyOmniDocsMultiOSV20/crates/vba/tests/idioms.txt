@@ -1,0 +1,298 @@
+Sub Main()
+Dim a(1 To 3) As Integer, v, i%
+For i = 1 To 3: a(i) = i * i: Next i
+For Each v In a: Debug.Print v;: Next
+Debug.Print
+Debug.Print Join(Split("a,b,c", ","), "-"), UBound(Split("", ","))
+End Sub
+--
+ 1  4  9 
+a-b-c         -1 
+=====
+Sub Main()
+Dim s As String
+s = "Hello"
+Mid$(s, 1, 1) = "J"
+LSet s = "ab"
+Debug.Print "[" & s & "]"
+RSet s = "ab"
+Debug.Print "[" & s & "]"
+End Sub
+--
+[ab   ]
+[   ab]
+=====
+Sub Main()
+On Error GoTo h
+Dim x As Integer
+x = 32767
+x = x + 1
+Debug.Print "no"
+Exit Sub
+h: Debug.Print Err.Number; Err.Description
+Err.Clear
+On Error Resume Next
+x = 1 / 0
+If Err Then Debug.Print "err"; Err
+End Sub
+--
+ 6 Overflow
+Error 11 Division by zero
+=====
+Function Fact(n As Long) As Double
+If n <= 1 Then Fact = 1 Else Fact = n * Fact(n - 1)
+End Function
+Sub Main()
+Debug.Print Fact(10); 7 \ 2; 7 Mod 3; -7 \ 2; -7 Mod 3; 2 ^ 10; 5 / 2
+Debug.Print 1 = 1 And 2 > 1 Or False; Not True; 5 And 3; 5 Or 3; 5 Xor 3; True Eqv False; True Imp False
+End Sub
+--
+ 3628800  3  1 -3 -1  1024  2.5 
+TrueFalse 1  7  6 FalseFalse
+=====
+Sub Main()
+Debug.Print Format(1234.5678, "#,##0.00"); "|"; Format(0.256, "0.0%"); "|"; Format(#1/5/2026#, "yyyy-mm-dd"); "|"; Format(#1/5/2026 3:04:05 PM#, "hh:nn:ss AM/PM"); "|"; Format(-5, "0;(0)"); "|"; Format("abc", ">@@@@"); "|"; Format(12, "0000")
+Debug.Print Format(#3/4/2026#, "dddd, mmmm d"); "|"; Format(1234567, "Standard"); "|"; Format(True, "Yes/No"); "|"; Format(0.5, "Currency")
+End Sub
+--
+1,234.57|25.6%|2026-01-05|03:04:05 PM|(5)| ABC|0012
+Wednesday, March 4|1,234,567.00|Yes|$0.50
+=====
+Sub Main()
+Dim d: Set d = CreateObject("Scripting.Dictionary")
+d.CompareMode = vbTextCompare
+d("A") = 1: d("a") = d("a") + 1: d.Add "b", 5
+Dim k
+For Each k In d.Keys: Debug.Print k; d(k);: Next
+Debug.Print d.Count; d.Exists("B"); d.Items()(1)
+d.Remove "b": d.Key("A") = "z": Debug.Print d.Keys()(0); Join(d.Keys, ",")
+End Sub
+--
+A 2 b 5  2 True 5 
+zz
+=====
+Sub Main()
+Dim c As New Counter, d As Counter
+c.Value = 5: c.Inc: c.Inc 3
+Set d = c
+Debug.Print d.Value; c(2); d Is c; TypeName(d); TypeOf d Is Counter
+Set d = Nothing: Set c = Nothing
+Debug.Print "end"
+End Sub
+@class Counter
+Private n As Long
+Private Sub Class_Initialize(): Debug.Print "init": End Sub
+Private Sub Class_Terminate(): Debug.Print "term": End Sub
+Public Property Get Value() As Long: Value = n: End Property
+Public Property Let Value(v As Long): n = v: End Property
+Public Sub Inc(Optional ByVal by As Long = 1): n = n + by: End Sub
+Public Function Item(i)
+Attribute Item.VB_UserMemId = 0
+Item = i * 10
+End Function
+--
+init
+ 9  20 TrueCounterTrue
+term
+end
+=====
+Type Person
+ Name As String * 5
+ Ages(1 To 2) As Long
+End Type
+Sub Main()
+Dim p As Person, q As Person, arr() As Person
+p.Name = "Bo": p.Ages(1) = 4
+q = p: q.Ages(1) = 9
+ReDim arr(2): arr(1) = q
+With arr(1): .Ages(2) = 7: Debug.Print "["; .Name; "]"; .Ages(1) + .Ages(2); p.Ages(1): End With
+Debug.Print Len(p.Name)
+End Sub
+--
+[Bo   ] 16  4 
+ 5 
+=====
+Sub Main()
+Dim i, j
+Do
+ i = i + 1
+ If i = 3 Then GoTo skip
+ If i > 5 Then Exit Do
+ Debug.Print i;
+skip:
+Loop
+For i = 10 To 1 Step -4: Debug.Print i;: Next
+For i = 1 To 0: Debug.Print "x": Next
+Debug.Print i
+While j < 2: j = j + 1: Wend: Debug.Print j
+Do Until j = 5: j = j + 1: Loop: Debug.Print j
+GoSub s: Debug.Print "back": Exit Sub
+s: Debug.Print "in": Return
+End Sub
+--
+ 1  2  4  5  10  6  2  1 
+ 2 
+ 5 
+in
+back
+=====
+Sub Main()
+Select Case 5
+Case Is < 3: Debug.Print "lt"
+Case 4 To 6, 9: Debug.Print "in"
+Case Else: Debug.Print "else"
+End Select
+Select Case "b": Case "a", "b": Debug.Print "ab": End Select
+Debug.Print IIf(1 > 2, "y", "n"); Choose(2, "a", "b"); Switch(False, 1, True, 2)
+End Sub
+--
+in
+ab
+nb 2 
+=====
+Sub Main()
+Debug.Print InStr("hello", "l"); InStr(4, "hello", "l"); InStrRev("hello", "l"); Left("abc", 2); Right("abc", 2); Mid("abcdef", 3); UCase("a"); StrReverse("abc"); Trim("  x "); Space(2); String(3, "z"); Replace("aab", "a", "c"); Len("한글"); Asc("A"); Chr(66); AscW("가"); ChrW(44032); StrComp("a", "B", 1)
+Debug.Print Val("12abc"); Val("&HFF"); CInt(2.5); CInt(3.5); CLng("12"); Int(-2.5); Fix(-2.5); Round(2.5); Round(1.255, 2); Sgn(-3); Abs(-4); Hex(255); Oct(8); CStr(1.0); Str(5); CDbl("1.5"); CBool("True"); CDate("2026-01-02")
+End Sub
+--
+ 3  4  4 abbccdefAcbax  zzzccb 2  65 B-21504 가-1 
+ 12  255  2  4  12 -3 -2  2  1.26 -1  4 FF101 5 1.5 True1/2/2026
+=====
+Sub Main()
+Dim d As Date: d = DateSerial(2026, 1, 31)
+Debug.Print DateAdd("m", 1, d); DateDiff("d", d, #3/1/2026#); Year(d); Month(d); Weekday(d); WeekdayName(Weekday(d)); MonthName(2, True); DatePart("q", d); TimeSerial(1, 90, 0); DateValue("2026-02-03") + 1; d + 0.5
+End Sub
+--
+2/28/2026 29  2026  1  7 SaturdayFeb 1 2:30:00 AM2/4/20261/31/2026 12:00:00 PM
+=====
+Sub Chg(ByRef a, ByVal b): a = a + 1: b = b + 1: End Sub
+Sub Main()
+Dim x, y: x = 1: y = 1
+Chg x, y: Debug.Print x; y
+Chg (x), y: Debug.Print x; y
+Call Chg(b:=x, a:=y): Debug.Print x; y
+Dim a(): a = Array(1, "two", 3.5): ReDim Preserve a(4): a(4) = Null
+Debug.Print UBound(a); a(1); IsEmpty(a(3)); IsNull(a(4)); VarType(a); TypeName(a)
+End Sub
+--
+ 2  1 
+ 2  1 
+ 2  2 
+ 4 twoTrueTrue 8204 Variant()
+=====
+Enum E
+ A = 2
+ B
+ C = A * 10
+End Enum
+Const K As Long = 5 + E.B
+Sub Main()
+Static n As Long
+n = n + 1
+Debug.Print A; B; E.C; K; n; &H10; 1E3; 1.5!; 2#; #12/25/2026#
+If n < 3 Then Main
+End Sub
+--
+ 2  3  20  8  1  16  1000  1.5  2 12/25/2026
+ 2  3  20  8  2  16  1000  1.5  2 12/25/2026
+ 2  3  20  8  3  16  1000  1.5  2 12/25/2026
+=====
+Sub A(): Err.Raise vbObjectError + 5, "src", "bad": End Sub
+Sub Main()
+On Error Resume Next
+A
+Debug.Print Err.Number; Err.Source; Err.Description; Err.Number = vbObjectError + 5
+On Error GoTo 0
+On Error GoTo x
+A
+Exit Sub
+x:
+Debug.Print "again": Resume y
+y: Debug.Print "y"; Err.Number
+10 On Error GoTo z
+20 Error 5
+z: Debug.Print Erl
+End Sub
+--
+-2147221499 srcbadTrue
+again
+y 0 
+ 20 
+=====
+Sub Main()
+Dim re: Set re = CreateObject("VBScript.RegExp")
+re.Global = True: re.Pattern = "(\d+)-(\w)": re.IgnoreCase = True
+Dim m
+For Each m In re.Execute("12-a 34-B"): Debug.Print m.Value; m.SubMatches(1); m.FirstIndex;: Next
+Debug.Print re.Replace("12-a", "$2:$1"); re.Test("x")
+End Sub
+--
+12-aa 0 34-BB 5 a:12False
+=====
+Function F(ParamArray p()) As String
+Dim v: For Each v In p: F = F & v & ";": Next
+End Function
+Function G(Optional x, Optional y = 3) As String
+If IsMissing(x) Then G = "m" & y Else G = x & y
+End Function
+Sub Main()
+Debug.Print F(1, 2, 3); F(); G(); G(1); G(, 5); G(y:=8)
+Dim a(1, 2) As String: a(1, 2) = "q": Debug.Print a(1, 2); UBound(a, 2); LBound(a)
+Debug.Print "a" & 1 + 2; "3" + 4; "3" + "4"; 1 & ""; Null & "x"; "10" > 9; "b" > "a"; "a" Like "[a-c]"; "x12" Like "?##"; "abc" Like "a*"
+End Sub
+--
+1;2;3;m313m5m8
+q 2  0 
+a3 7 341xTrueTrueTrueTrueTrue
+=====
+Sub Main()
+Dim x As Currency, y As Byte, z As Single, b As Boolean
+x = 1.23456: z = 0.1: b = 5: Debug.Print x; z; b; z * 3; CDec(1) / 3
+On Error Resume Next
+y = 300: Debug.Print Err.Number: Err.Clear
+Dim i As Integer: i = "abc": Debug.Print Err.Number; Err.Description
+Err.Clear
+Dim o As Object: o.Foo: Debug.Print Err.Number
+Dim a(3): Err.Clear: a(9) = 1: Debug.Print Err.Number
+End Sub
+--
+ 1.2346  0.1 True 0.3  0.3333333333333333333333333333 
+ 6 
+ 13 Type mismatch
+ 91 
+ 9 
+=====
+Sub Main()
+Dim c As New Collection
+c.Add "a", "k1": c.Add "b", before:=1: c.Add "c", After:=1
+Dim v: For Each v In c: Debug.Print v;: Next
+Debug.Print c("k1"); c.Count: c.Remove "k1": Debug.Print c(2)
+On Error Resume Next
+c.Remove "zz": Debug.Print Err.Number
+If 1 Then: Debug.Print "one"
+If False Then Debug.Print "x" Else If True Then Debug.Print "elseif"
+If 0 Then
+ElseIf 2 = 2 Then Debug.Print "mix"
+End If
+End Sub
+--
+bcaa 3 
+c
+ 5 
+one
+elseif
+mix
+=====
+Sub Main()
+Dim b() As Byte: b = StrConv("AB", vbFromUnicode): Debug.Print UBound(b); b(1); StrConv(b, vbUnicode); StrConv("ab cd", vbProperCase)
+Dim s$: s = "x": s = s & vbNullString & vbCrLf: Debug.Print Len(s); vbTab = Chr$(9); CVErr(2042) = CVErr(2042); IsError(CVErr(1))
+Debug.Print FormatNumber(1234.5, 1), FormatPercent(0.5), FormatCurrency(3), FormatDateTime(#1/2/2026#, vbShortDate)
+Debug.Print 10 Mod 3.7; 2.5 \ 1; -2 ^ 2; 2 ^ -1; 1 + 1 & 2; Not 5; 3 > 2 > 1
+Debug.Print Filter(Array("aa", "b", "ab"), "a")(1); LCase$("ABC"); Array(1, 2)(1)
+End Sub
+--
+ 1  66 ABAb Cd
+ 3 TrueTrueTrue
+1,234.5       50.00%        $3.00         1/2/2026
+ 2  2 -4  0.5 22-6 False
+ababc 2 

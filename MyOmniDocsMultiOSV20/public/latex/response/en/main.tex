@@ -1,0 +1,42 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcounter{review}[section]
+\newtcolorbox{review}{colback=gray!8, colframe=gray!50, boxrule=0pt, leftrule=1mm, arc=0mm, before upper={\refstepcounter{review}\textbf{Comment \thesection.\arabic{review}}\quad}}
+\newcommand{\answer}{\textbf{\color{blue!60!black}Answer}\quad}
+\newcommand{\changed}[1]{\begin{quote}\color{blue!60!black}\itshape #1\end{quote}}
+\renewcommand{\thesection}{\arabic{section}}
+
+\title{Reply to the Reviewers}
+\author{Manuscript 2026-118}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+We thank the reviewers for their careful reading. We answer each comment below; what changed in the paper is in blue.
+
+\section{First Reviewer}
+
+\begin{review}
+Please tell what the weather was like on the days of the measurements.
+\end{review}
+\answer We added it to Section 2.
+\changed{All measurements were made on clear days with wind below 3 m/s.}
+
+\begin{review}
+The axes of Figure 3 have no units.
+\end{review}
+\answer We added the units and made the letters larger.
+
+\section{Second Reviewer}
+
+\begin{review}
+Is the sample not too small?
+\end{review}
+\answer With 40 places a difference of one degree is found with a probability of 95\%. The calculation is now in the appendix.
+
+\end{document}

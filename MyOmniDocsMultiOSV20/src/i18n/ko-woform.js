@@ -1,0 +1,22 @@
+// Korean: the word processor's form objects, older form fields and columns (merged into ko.js; the keys are those of en-woform.js).
+export default {
+  'submenu.formObjects': '양식 개체', 'submenu.formObject': '양식 개체',
+  'cmd.formButton': '명령 단추', 'cmd.formCheckBox': '선택 상자', 'cmd.formRadio': '라디오 단추', 'cmd.formCombo': '콤보 상자', 'cmd.formListBox': '목록 상자', 'cmd.formEdit': '입력 상자',
+  'cmd.formProps': '양식 개체 속성…', 'cmd.formRun': '단추 누르기',
+  'cmd.legacyText': '이전 형식 텍스트 필드', 'cmd.legacyCheck': '이전 형식 확인란', 'cmd.legacyDrop': '이전 형식 드롭다운 목록…', 'cmd.legacyProps': '이전 형식 필드 옵션…',
+  'wo.form.button': '단추', 'wo.form.option': '항목',
+  'wo.form.name': '이름', 'wo.form.caption': '캡션', 'wo.form.on': '선택됨', 'wo.form.group': '그룹',
+  'wo.form.groupHint': '같은 그룹의 라디오 단추는 하나만 선택됩니다',
+  'wo.form.action': '누르면 실행', 'wo.form.actionHint': '문서의 매크로 또는 print 같은 명령',
+  'wo.form.items': '항목', 'wo.form.multi': '여러 개 선택', 'wo.form.text': '내용', 'wo.form.chosen': '선택한 항목',
+  'wo.form.ink': '글자 색', 'wo.form.paper': '배경', 'wo.form.off': '사용 안 함',
+  'wo.form.select': '먼저 양식 개체를 선택하세요.', 'wo.form.selectButton': '먼저 명령 단추를 선택하세요.', 'wo.form.noAction': '이 단추에는 실행할 내용이 없습니다. 속성에서 정하세요.',
+  'wo.legacy.prompt': '여기에 입력', 'wo.legacy.select': '먼저 이전 형식 양식 필드 안에 커서를 두세요.',
+  'wo.legacy.name': '책갈피 이름', 'wo.legacy.help': '도움말', 'wo.legacy.type': '종류',
+  'wo.legacy.type.regular': '일반 텍스트', 'wo.legacy.type.number': '숫자', 'wo.legacy.type.date': '날짜', 'wo.legacy.type.currentDate': '현재 날짜', 'wo.legacy.type.currentTime': '현재 시간', 'wo.legacy.type.calculated': '계산',
+  'wo.legacy.maxLen': '최대 길이(0: 제한 없음)', 'wo.legacy.default': '기본 텍스트', 'wo.legacy.format': '서식', 'wo.legacy.size': '크기(0: 자동)', 'wo.legacy.defaultChecked': '기본으로 선택',
+  'wo.legacy.tooLong': '이 필드에는 {n}자까지만 입력할 수 있습니다.', 'wo.legacy.numbersOnly': '이 필드에는 숫자만 입력할 수 있습니다.',
+  'wo.column.kind': '다단 종류', 'wo.column.kind.newspaper': '일반 다단', 'wo.column.kind.balanced': '배분 다단', 'wo.column.kind.parallel': '평행 다단',
+  'wo.column.ruleStyle': '구분선 종류', 'wo.column.ruleWidth': '구분선 굵기', 'wo.column.ruleColor': '구분선 색',
+  'wo.column.rule.dotted': '점선', 'wo.column.rule.dashed': '파선', 'wo.column.rule.dash-dot': '일점쇄선', 'wo.column.rule.long-dash': '긴 파선', 'wo.column.rule.double': '이중선',
+};

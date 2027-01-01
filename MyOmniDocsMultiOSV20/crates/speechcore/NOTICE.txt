@@ -1,0 +1,8 @@
+The speech models are not part of this program. They are downloaded when the user agrees, after size, licence
+and source are shown (src/extras/packs.js), and checked against a SHA-256.
+
+ggml-base-q5_1.bin, ggml-small-q5_1.bin, ggml-large-v3-turbo-q5_0.bin
+  from https://huggingface.co/ggerganov/whisper.cpp
+  MIT License. Copyright (c) 2022 OpenAI (weights); Copyright (c) 2023-2024 The ggml authors (file format and conversion)
+
+Libraries used for dictation: cpal (Apache-2.0), gemm (MIT), rayon (MIT or Apache-2.0).

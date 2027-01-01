@@ -1,0 +1,161 @@
+[workspace]
+resolver = "2"
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "crates/vba", "crates/vbahost", "crates/speechcore", "crates/speech-wasm", "crates/readcore", "crates/spellcore", "crates/latexcore", "crates/latexcore-wasm", "crates/texbuild", "src-tauri"]
+exclude = ["xtask"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+authors = ["SHKWON <knix008@naver.com>"]
+
+# Installed app: smaller and faster. Debug builds and tests are unaffected.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# The web build's core: small download.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+panic = "abort"
+
+# Reading scanned pages is number crunching: built for speed, the rest for size.
+[profile.wasm.package.pdfcore]
+opt-level = 3
+
+[profile.wasm.package.readcore]
+opt-level = 3
+
+# LaTeX is checked, coloured and its pages drawn while it is written.
+[profile.wasm.package.latexcore]
+opt-level = 3
+
+[profile.wasm.package.hayro]
+opt-level = 3
+
+[profile.wasm.package.vello_cpu]
+opt-level = 3
+
+[profile.wasm.package.vello_common]
+opt-level = 3
+
+[profile.wasm.package.speechcore]
+opt-level = 3
+
+# What reads the pages of a PDF: tagging or searching a long file goes through all of them.
+[profile.wasm.package.hayro-interpret]
+opt-level = 3
+
+[profile.wasm.package.hayro-syntax]
+opt-level = 3
+
+[profile.wasm.package.hayro-font]
+opt-level = 3
+
+[profile.wasm.package.skrifa]
+opt-level = 3
+
+[profile.wasm.package.read-fonts]
+opt-level = 3
+
+[profile.wasm.package.kurbo]
+opt-level = 3
+
+[profile.wasm.package.miniz_oxide]
+opt-level = 3
+
+# RSA key generation in debug builds and tests: big-number code optimized.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
+
+# The PDF renderer in debug builds and tests (text recognition renders whole pages of glyphs).
+[profile.dev.package.hayro]
+opt-level = 2
+
+[profile.dev.package.hayro-interpret]
+opt-level = 2
+
+[profile.dev.package.hayro-syntax]
+opt-level = 2
+
+[profile.dev.package.hayro-font]
+opt-level = 2
+
+[profile.dev.package.vello_cpu]
+opt-level = 2
+
+[profile.dev.package.vello_common]
+opt-level = 2
+
+[profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.read-fonts]
+opt-level = 2
+
+[profile.dev.package.fearless_simd]
+opt-level = 2
+
+[profile.dev.package.kurbo]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+# Dictation and text recognition in debug builds and tests: number crunching.
+[profile.dev.package.readcore]
+opt-level = 3
+
+[profile.dev.package.speechcore]
+opt-level = 3
+
+[profile.dev.package.gemm]
+opt-level = 3
+
+[profile.dev.package.gemm-common]
+opt-level = 3
+
+[profile.dev.package.gemm-f32]
+opt-level = 3
+
+# The spelling checker in debug builds and tests: suggestions try thousands of spellings.
+[profile.dev.package.spellcore]
+opt-level = 3
+
+[profile.dev.package.spellbook]
+opt-level = 3
+
+# LaTeX in debug builds and tests: PostScript, packages and typeset pages.
+[profile.dev.package.latexcore]
+opt-level = 2
+
+[profile.dev.package.stet]
+opt-level = 2
+
+[profile.dev.package.stet-core]
+opt-level = 2
+
+[profile.dev.package.stet-engine]
+opt-level = 2
+
+[profile.dev.package.stet-fonts]
+opt-level = 2
+
+[profile.dev.package.stet-graphics]
+opt-level = 2
+
+[profile.dev.package.stet-ops]
+opt-level = 2
+
+[profile.dev.package.stet-pdf]
+opt-level = 2
+
+[profile.dev.package.lzma-rust2]
+opt-level = 2
+
+[profile.dev.package.sha2]
+opt-level = 2

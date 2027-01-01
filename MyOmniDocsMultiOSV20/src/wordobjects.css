@@ -1,0 +1,117 @@
+/* The word processor's table, picture and review tools (wordobjects.js). */
+
+/* ── the gallery of table styles */
+.objects-dialog .popup-body { display: flex; flex-direction: column; min-height: 0; }
+.look-gallery { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; flex: 1; min-height: 0; }
+.tbl-filters { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.tbl-parts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.tbl-filter, .tbl-part { display: flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; height: 30px; min-width: 0; padding: 0 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.tbl-filter > i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.tbl-filter > span, .tbl-part > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-part .icon { flex: none; width: 17px; height: 17px; }
+.tbl-filter.on, .tbl-part.on, .tbl-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.tbl-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 112px; gap: 8px; overflow: auto; align-content: start; padding: 2px; scrollbar-gutter: stable; }
+.tbl-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.tbl-tile:hover, .tbl-filter:hover, .tbl-part:hover { border-color: var(--accent); }
+.tbl-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-sample { display: table; border-collapse: collapse; width: 128px; background: #fff; color: #333; pointer-events: none; }
+.tbl-sample td { height: 13px; padding: 0 4px; line-height: 0; }
+.tbl-sample[data-borders="grid"] td { border: 1px solid #8c8c8c; }
+.tbl-sample[data-borders="horizontal"] td { border-bottom: 1px solid #8c8c8c; }
+.tbl-sample[data-borders="outer"] { border: 1px solid #8c8c8c; }
+.tbl-sample i { display: block; height: 2px; background: currentColor; opacity: 0.75; }
+.insp-look { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.insp-look .segment { padding: 3px 0; }
+
+/* ── pictures: the gallery, the handle that turns, the bar under an object, several chosen, cropping */
+.pic-tiles { flex: 1; min-height: 0; grid-auto-rows: 104px; }
+.pic-sample { display: flex; align-items: center; justify-content: center; width: 110px; height: 62px; flex: none; background: #fff; border-radius: 4px; overflow: hidden; }
+.pic-sample img { width: 70px; height: 46px; }
+.object-turn { position: absolute; left: calc(50% - 10px); top: -32px; width: 20px; height: 20px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #fff; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 50%; pointer-events: auto; cursor: grab; }
+.object-turn[hidden] { display: none; }
+.object-turn .icon { width: 13px; height: 13px; }
+html.turning-object, html.turning-object * { cursor: grabbing !important; user-select: none !important; }
+.object-bar { position: absolute; z-index: 6; display: flex; gap: 2px; padding: 3px; transform-origin: 0 0; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.object-bar[hidden] { display: none; }
+.object-bar .icon-button { width: 28px; height: 28px; }
+html.resizing-object .object-bar, html.dragging-object .object-bar, html.turning-object .object-bar { display: none; }
+.chosen-frame { position: absolute; z-index: 3; box-sizing: border-box; border: 1.5px solid var(--accent); pointer-events: none; }
+.crop-frame { position: absolute; z-index: 7; outline: none; }
+.crop-frame img { position: absolute; max-width: none; }
+.crop-frame .crop-pale { left: 0; top: 0; width: 100%; height: 100%; opacity: 0.35; }
+.crop-window { position: absolute; outline: 1.5px solid var(--accent); cursor: move; }
+.crop-window > .crop-bright { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.crop-handle { position: absolute; width: 14px; height: 14px; box-sizing: border-box; border: 0 solid #111; background: none; }
+.crop-handle[data-crop="nw"] { left: -3px; top: -3px; border-width: 4px 0 0 4px; cursor: nwse-resize; }
+.crop-handle[data-crop="ne"] { right: -3px; top: -3px; border-width: 4px 4px 0 0; cursor: nesw-resize; }
+.crop-handle[data-crop="se"] { right: -3px; bottom: -3px; border-width: 0 4px 4px 0; cursor: nwse-resize; }
+.crop-handle[data-crop="sw"] { left: -3px; bottom: -3px; border-width: 0 0 4px 4px; cursor: nesw-resize; }
+.crop-handle[data-crop="n"] { left: calc(50% - 9px); top: -3px; width: 18px; border-top-width: 4px; cursor: ns-resize; }
+.crop-handle[data-crop="s"] { left: calc(50% - 9px); bottom: -3px; width: 18px; border-bottom-width: 4px; cursor: ns-resize; }
+.crop-handle[data-crop="e"] { right: -3px; top: calc(50% - 9px); height: 18px; border-right-width: 4px; cursor: ew-resize; }
+.crop-handle[data-crop="w"] { left: -3px; top: calc(50% - 9px); height: 18px; border-left-width: 4px; cursor: ew-resize; }
+
+/* review: what is drawn over and beside the pages (editor/reviewlook.js) */
+.review-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.review-bar { position: absolute; width: 2px; background: #c62828; border-radius: 1px; }
+.review-sign { position: absolute; transform: translateY(-70%); color: #d0021b; font: 700 13px/1 system-ui, sans-serif; pointer-events: auto; cursor: help; }
+.review-note { position: absolute; width: 22px; height: 22px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: #fff6cf; color: #7a5b00; pointer-events: auto; cursor: pointer; }
+.review-note .icon { width: 16px; height: 16px; }
+.doc-scroll.with-balloons .doc-zoom { box-sizing: content-box; padding-right: calc(264px * var(--review-zoom, 1)); }
+.review-balloon { position: absolute; display: block; width: 232px; box-sizing: border-box; padding: 5px 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--who) 45%, #d6dbe1); border-left: 4px solid var(--who); border-radius: 6px; background: #fff; color: #222; font: 12px/16px system-ui, sans-serif; text-align: left; pointer-events: auto; cursor: pointer; }
+.review-balloon.done { opacity: 0.6; }
+.review-balloon > span { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 16px; }
+.review-balloon > span b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--who); }
+.review-balloon > span em { flex: none; color: #667; font-style: normal; }
+.review-balloon p { margin: 0; max-height: 64px; overflow: hidden; overflow-wrap: anywhere; }
+.review-balloon small { display: block; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 18px; color: #445; }
+.review-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+.review-lines path { fill: none; stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.75; }
+.sign-choice { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.sign-tiles { grid-auto-rows: 32px; gap: 6px; overflow: visible; scrollbar-gutter: auto; }
+.sign-tiles .tbl-tile { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 0 8px; border-radius: 7px; }
+.sign-mark { display: flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; color: #d0021b; font: 700 16px/1 system-ui, sans-serif; }
+.sign-tip { margin: 0; min-height: 20px; color: var(--muted); }
+.sign-note { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; }
+.sign-note input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.insp-sign { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border: 1px solid var(--border); border-left: 3px solid #d0021b; border-radius: 8px; background: var(--surface); }
+.insp-sign-go { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.88em; text-align: left; cursor: pointer; }
+.insp-sign-go b { flex: none; width: 18px; color: #d0021b; font-size: 1.15em; text-align: center; }
+.insp-sign-go span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-sign-go em { font-style: normal; font-weight: 600; }
+.insp-sign-go q { color: var(--muted); }
+.insp-reply .icon-button { width: 20px; height: 20px; margin-left: auto; }
+.insp-note { margin: 4px 0 0; color: var(--muted); font-size: 0.86em; }
+
+/* Charts in documents (wordcharts.js): the data sheet's buttons, the style gallery. */
+.wdc-dialog .data-sheet-box { max-height: 30vh; }
+.wdc-sheet .wdc-corner { background: var(--hover); min-width: 88px; }
+.wdc-sheet-buttons { margin: 0; }
+.wdc-styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 60vh; overflow: auto; }
+.wdc-style { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.wdc-style:hover { background: var(--hover); }
+.wdc-style.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.wdc-style-pic { display: flex; justify-content: center; background: #fff; border-radius: 4px; overflow: hidden; }
+.wdc-style-pic > svg { width: 100%; height: auto; }
+.wdc-style-name { font-size: 11.5px; text-align: center; }
+/* Artistic effects (picturemore.js): a gallery of previews of the picture. */
+.art-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 96px; max-height: 330px; margin-bottom: 10px; }
+.art-sample { display: flex; align-items: center; justify-content: center; width: 96px; height: 60px; flex: none; background: repeating-conic-gradient(#d9d9d9 0 25%, #fff 0 50%) 0 0 / 10px 10px; border-radius: 4px; overflow: hidden; }
+.art-sample img { max-width: 96px; max-height: 60px; }
+/* Paste Special (pastetools.js): the forms as a list of choices. */
+.paste-forms { display: flex; flex-direction: column; gap: 6px; }
+.paste-form { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.paste-form > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.paste-form small { color: var(--muted); }
+.paste-form:hover:not(:disabled), .paste-form.on { border-color: var(--accent); }
+.paste-form.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.paste-form:disabled { opacity: 0.45; cursor: default; }
+/* The button after a paste. */
+.paste-options { position: absolute; z-index: 30; display: inline-flex; align-items: center; gap: 1px; height: 24px; padding: 0 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); cursor: pointer; }
+.paste-options:hover { border-color: var(--accent); }
+.paste-options .icon { width: 16px; height: 16px; }
+.paste-options .icon.tiny { width: 10px; height: 10px; }
+/* The kinds as a strip on top (two rows, scrolled): beside the data sheet they would stand level with nothing. */
+.chart-dialog.many.wdc-dialog { grid-template-columns: minmax(0, 1fr); }
+.chart-dialog.many.wdc-dialog .chart-kinds { grid-template-columns: repeat(auto-fill, 40px); max-height: 84px; overflow-y: auto; }
+.wdc-sheet input[type="text"] { height: 28px; box-sizing: border-box; }

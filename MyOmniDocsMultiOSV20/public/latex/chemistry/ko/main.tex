@@ -1,0 +1,53 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath}
+\usepackage[version=4]{mhchem}
+\usepackage{chemfig}
+\usepackage{booktabs}
+
+\title{산과 염기, 그리고 비누}
+\author{화학 수업 노트}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{산과 염기}
+식초의 아세트산은 물에서 일부만 나뉜다.
+\begin{equation}
+  \ce{CH3COOH + H2O <=> CH3COO- + H3O+}
+\end{equation}
+\[ K_a = \frac{[\ce{CH3COO-}][\ce{H3O+}]}{[\ce{CH3COOH}]} = 1.8 \times 10^{-5} \]
+
+\section{침전}
+\begin{equation}
+  \ce{Ag+(aq) + Cl-(aq) -> AgCl v}
+\end{equation}
+
+\section{분자의 모양}
+\begin{center}
+  \begin{tabular}{c@{\hspace{14mm}}c@{\hspace{14mm}}c}
+    \chemfig{*6(-=-=-=)} & \chemfig{H_3C-C(=[1]O)-[7]OH} & \chemfig{*6(=-=(-OH)-=-)} \\[4mm]
+    벤젠 & 아세트산 & 페놀
+  \end{tabular}
+\end{center}
+
+\section{비누 만들기}
+\begin{equation}
+  \ce{(RCOO)3C3H5 + 3NaOH ->[\text{가열}] 3RCOONa + C3H5(OH)3}
+\end{equation}
+
+\begin{center}
+  \begin{tabular}{lrr}
+    \toprule
+    재료 & 양 (g) & 몰 \\
+    \midrule
+    올리브유 & 100 & 0.11 \\
+    \ce{NaOH} & 13.4 & 0.34 \\
+    물 & 33 & 1.83 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\end{document}

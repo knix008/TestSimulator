@@ -1,0 +1,21 @@
+// English: the document windows (suite/arrange.js) — merged into en.js; the keys are those of ko-sheetwin.js.
+export default {
+  'cmd.app.arrangeTiled': 'Arrange tiled',
+  'cmd.app.arrangeHorizontal': 'Arrange one above the other',
+  'cmd.app.arrangeVertical': 'Arrange side by side',
+  'cmd.app.arrangeCascade': 'Arrange in a cascade',
+  'cmd.app.sideBySide': 'View side by side',
+  'cmd.app.syncScroll': 'Synchronous scrolling',
+  'cmd.app.resetWindows': 'Reset window position',
+  'cmd.app.hideWindow': 'Hide window',
+  'cmd.app.unhideWindow': 'Unhide window…',
+  'cmd.app.switchWindows': 'Switch windows',
+  'submenu.arrangeAll': 'Arrange all',
+  'win.splitTip': 'Drag to change the sizes of the two windows',
+  'win.onlyOne': 'Only one window is open: open another document or window first.',
+  'win.noOther': 'Open another document or window to view side by side.',
+  'win.with': 'Beside',
+  'win.otherWindow': 'another window',
+  'win.noneHidden': 'No window is hidden.',
+  'win.unhideWhich': 'Window',
+};

@@ -1,0 +1,61 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[hangul]{kotex}
+\usepackage[margin=25mm]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs,tabularx}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\definecolor{main}{HTML}{4338CA}
+\lstset{basicstyle=\ttfamily\small, keywordstyle=\color{main}\bfseries, commentstyle=\color{gray}\itshape, stringstyle=\color{green!45!black}, numbers=left, numberstyle=\tiny\color{gray}, frame=single, rulecolor=\color{gray!40}, backgroundcolor=\color{gray!5}, breaklines=true, columns=fullflexible, keepspaces=true, xleftmargin=6mm}
+\newtcolorbox{tip}{colback=main!5, colframe=main, boxrule=0pt, leftrule=1.2mm, arc=0mm, left=3mm}
+
+\title{측정기 프로그램 설명서}
+\author{버전 2.1}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{시작하기}
+온도계를 USB에 꽂고 다음 명령을 실행하세요.
+\begin{lstlisting}[numbers=none, xleftmargin=0mm]
+meter --port COM3 --every 5
+\end{lstlisting}
+
+\begin{tip}
+포트의 이름을 모르면 \texttt{meter --list}로 찾으세요.
+\end{tip}
+
+\section{명령}
+\begin{tabularx}{\textwidth}{lX}
+  \toprule
+  선택 사항 & 하는 일 \\
+  \midrule
+  \texttt{--port} & 온도계가 꽂힌 포트 \\
+  \texttt{--every} & 재는 간격 (초) \\
+  \texttt{--save} & 값을 적을 파일 \\
+  \bottomrule
+\end{tabularx}
+
+\section{내 프로그램에서 쓰기}
+\begin{lstlisting}[language=Python]
+from meter import open_port
+
+def warm(limit=30.0):
+    # reads until it is warm enough
+    with open_port("COM3") as port:
+        for value in port:
+            print(f"{value:.1f} C")
+            if value > limit:
+                return value
+\end{lstlisting}
+
+\section{문제가 생기면}
+\begin{description}
+  \item[값이 나오지 않는다] 케이블을 뺐다가 다시 꽂으세요.
+  \item[값이 튄다] \texttt{--every}를 10 이상으로 하세요.
+\end{description}
+
+\end{document}

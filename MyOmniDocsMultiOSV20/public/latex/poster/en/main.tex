@@ -1,0 +1,78 @@
+\documentclass{article}
+\usepackage[paperwidth=594mm,paperheight=841mm,margin=24mm]{geometry}
+\usepackage{fontsize}
+\usepackage[most]{tcolorbox}
+\usepackage{multicol}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{enumitem}
+\changefontsize[46pt]{32pt}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\columnsep}{16mm}
+\definecolor{main}{HTML}{1D3B6F}
+\definecolor{soft}{HTML}{EAF0FA}
+\newtcolorbox{block}[1]{enhanced, breakable=false, colback=soft, colframe=main, coltitle=white, fonttitle=\bfseries\fontsize{42pt}{52pt}\selectfont, title={#1}, arc=5mm, boxrule=1.2mm, left=9mm, right=9mm, top=8mm, bottom=8mm, toptitle=4mm, bottomtitle=4mm, before skip=0mm, after skip=15mm}
+
+\begin{document}
+
+\begin{tcolorbox}[enhanced, colback=main, colframe=main, coltext=white, arc=6mm, left=14mm, right=14mm, top=14mm, bottom=14mm, after skip=16mm]
+  \centering
+  {\fontsize{78pt}{94pt}\selectfont\bfseries Measuring the Night Sky with a Phone\par}
+  \vspace{8mm}
+  {\fontsize{34pt}{44pt}\selectfont A. Writer, S. Reader · Department of Astronomy, First University\par}
+\end{tcolorbox}
+
+\begin{multicols}{3}
+
+\begin{block}{Why}
+The light of cities hides the stars and leads birds astray. Measuring in many places for a long time needs a cheap tool.
+\end{block}
+
+\begin{block}{Goals}
+\begin{itemize}[leftmargin=*]
+  \item Use nothing but the camera of a phone.
+  \item Stay within 0.2 mag of a real instrument.
+  \item Let anybody do it at the first try.
+\end{itemize}
+\end{block}
+
+\begin{block}{Method}
+The brightness $m$ of the sky comes from the brightness $I$ of the picture:
+\[ m = m_0 - 2.5\log_{10}\frac{I}{t\,g} \]
+Here $t$ is the exposure and $g$ the gain. Known stars give $m_0$.
+\end{block}
+
+\begin{block}{Where}
+In 12 cities, 8 places at the coast and 10 mountains: 1,240 times in three months.
+\end{block}
+
+\begin{block}{Results}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[width=0.88\linewidth, height=175mm, xlabel={Distance from the centre (km)}, ylabel={Brightness (mag)}, grid=major, line width=1.2mm, legend pos=south east, tick label style={font=\normalsize}]
+    \addplot[main, mark=*, mark size=3mm] coordinates {(0,17.1) (10,18.2) (20,19.3) (30,20.1) (40,20.7) (50,21.1)};
+    \addplot[orange!90!black, mark=square*, mark size=3mm] coordinates {(0,17.2) (10,18.1) (20,19.4) (30,20.0) (40,20.8) (50,21.2)};
+    \legend{Phone, Instrument}
+  \end{axis}
+\end{tikzpicture}
+
+\raggedright
+The two differ by 0.09 mag on average. The sky is darker farther from the centre.
+\end{block}
+
+\begin{block}{Limits}
+Nights with a bright moon or clouds were left out. Older phones are noisy and need several pictures.
+\end{block}
+
+\begin{block}{Conclusion}
+\textbf{A phone is enough to measure the night sky.}
+
+\medskip
+Next year 100 schools will help to draw a map of the country.
+\end{block}
+
+\end{multicols}
+
+\end{document}

@@ -1,0 +1,31 @@
+\documentclass[a5paper]{article}
+\usepackage[margin=16mm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\pagestyle{empty}
+\definecolor{main}{HTML}{9D174D}
+\definecolor{leaf}{HTML}{4D7C5A}
+\newcommand{\bloom}[3]{\begin{scope}[shift={#1}, scale=#2, rotate=#3] \foreach \a in {0,72,...,288} \fill[main!45, rotate=\a] (0,0.55) ellipse (0.32 and 0.5); \fill[yellow!75!orange] (0,0) circle (0.26); \end{scope}}
+\newcommand{\sprig}{\draw[leaf, line width=0.6mm] (0,0) .. controls (1.2,1.6) and (2.6,0.6) .. (4,2.2); \foreach \x/\y/\r in {0.7/0.75/20,1.5/1.05/-30,2.4/1.15/35,3.2/1.5/-15} \fill[leaf!75, shift={(\x,\y)}, rotate=\r] (0,0) .. controls (0.2,0.35) .. (0.7,0.3) .. controls (0.4,0) .. (0,0); \bloom{(0.2,0.2)}{0.95}{10} \bloom{(1.5,0.35)}{0.6}{40} \bloom{(3.6,2.4)}{0.7}{25}}
+
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[main!4] (current page.south west) rectangle (current page.north east);
+  \draw[main!55, line width=0.5mm] ($(current page.south west)+(7mm,7mm)$) rectangle ($(current page.north east)-(7mm,7mm)$);
+  \begin{scope}[shift={($(current page.south west)+(12mm,12mm)$)}] \sprig \end{scope}
+  \begin{scope}[shift={($(current page.north east)-(12mm,12mm)$)}, rotate=180] \sprig \end{scope}
+\end{tikzpicture}
+
+\centering
+\vspace*{28mm}
+{\large\color{leaf!80!black} You are invited\par}
+\vspace{6mm}
+{\fontsize{30pt}{38pt}\selectfont\bfseries\color{main} Grandmother\\ Turns Eighty\par}
+\vspace{9mm}
+{\large Saturday, 15 May, at noon\\ Village Hall, ground floor\par}
+\vspace{8mm}
+{Join us for a warm lunch\\ with old friends and family.\par}
+\vfill
+{\small Please answer by 1 May: +00 123 456 789\par}
+\vspace*{30mm}
+\end{document}

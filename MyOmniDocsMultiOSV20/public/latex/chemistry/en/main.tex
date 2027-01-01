@@ -1,0 +1,52 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath}
+\usepackage[version=4]{mhchem}
+\usepackage{chemfig}
+\usepackage{booktabs}
+
+\title{Acids, Bases and Soap}
+\author{Notes from the chemistry class}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Acids and Bases}
+The acetic acid of vinegar splits only partly in water:
+\begin{equation}
+  \ce{CH3COOH + H2O <=> CH3COO- + H3O+}
+\end{equation}
+\[ K_a = \frac{[\ce{CH3COO-}][\ce{H3O+}]}{[\ce{CH3COOH}]} = 1.8 \times 10^{-5} \]
+
+\section{Precipitation}
+\begin{equation}
+  \ce{Ag+(aq) + Cl-(aq) -> AgCl v}
+\end{equation}
+
+\section{Molecules}
+\begin{center}
+  \begin{tabular}{c@{\hspace{14mm}}c@{\hspace{14mm}}c}
+    \chemfig{*6(-=-=-=)} & \chemfig{H_3C-C(=[1]O)-[7]OH} & \chemfig{*6(=-=(-OH)-=-)} \\[4mm]
+    Benzene & Acetic acid & Phenol
+  \end{tabular}
+\end{center}
+
+\section{Making Soap}
+\begin{equation}
+  \ce{(RCOO)3C3H5 + 3NaOH ->[\text{heat}] 3RCOONa + C3H5(OH)3}
+\end{equation}
+
+\begin{center}
+  \begin{tabular}{lrr}
+    \toprule
+    Material & Amount (g) & mol \\
+    \midrule
+    Olive oil & 100 & 0.11 \\
+    \ce{NaOH} & 13.4 & 0.34 \\
+    Water & 33 & 1.83 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\end{document}

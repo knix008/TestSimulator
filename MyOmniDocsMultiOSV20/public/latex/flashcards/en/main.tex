@@ -1,0 +1,33 @@
+\documentclass[a4paper]{article}
+\usepackage[margin=10mm]{geometry}
+\usepackage{fontspec}
+\newfontfamily\sounds{LinLibertine_R.otf}
+\usepackage{tikz}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{main}{HTML}{7C3AED}
+
+% \card{number}{word}{sound}{meaning}
+\newcommand{\card}[4]{%
+  \begin{tikzpicture}[baseline=0]
+    \draw[dashed, gray] (0,0) rectangle (92mm,52mm);
+    \fill[main!12, rounded corners=3mm] (4mm,4mm) rectangle (88mm,48mm);
+    \node[main, font=\small] at (11mm,42mm) {#1};
+    \node[font=\Huge\bfseries] at (46mm,31mm) {#2};
+    \node[gray, font=\sounds] at (46mm,21mm) {#3};
+    \node[main!80!black, font=\Large] at (46mm,11.5mm) {#4};
+  \end{tikzpicture}\allowbreak}
+
+\begin{document}
+\centering
+\card{1}{la maison}{[mɛzɔ̃]}{house}%
+\card{2}{le pain}{[pɛ̃]}{bread}
+\card{3}{l'eau}{[o]}{water}%
+\card{4}{le livre}{[livʁ]}{book}
+\card{5}{la fleur}{[flœʁ]}{flower}%
+\card{6}{le soleil}{[sɔlɛj]}{sun}
+\card{7}{la nuit}{[nɥi]}{night}%
+\card{8}{le chat}{[ʃa]}{cat}
+\card{9}{la mer}{[mɛʁ]}{sea}%
+\card{10}{l'ami}{[ami]}{friend}
+\end{document}

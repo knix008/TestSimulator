@@ -1,0 +1,64 @@
+% The format of the journals of the American Physical Society. pra, prb, prx and others instead of prl give the other journals.
+% For a manuscript under review write preprint instead of twocolumn.
+\documentclass[aps,prl,twocolumn,superscriptaddress,10pt]{revtex4-2}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Magnetization of the Square Lattice Close to Its Critical Point}
+
+\author{Gildong Hong}
+\email{hong@example.com}
+\affiliation{Department of Physics, Example University, Seoul, Republic of Korea}
+\author{Minsu Kim}
+\affiliation{Example Research Institute, Daejeon, Republic of Korea}
+\date{\today}
+
+% The abstract comes before \maketitle.
+\begin{abstract}
+The two-dimensional Ising model is one of the few models of a phase transition with an exact solution. We draw its magnetization from the known formula and read the critical exponent $\beta=1/8$ off its logarithm.
+\end{abstract}
+
+\maketitle
+
+% A Letter begins its parts with slanted words instead of headings.
+\emph{Introduction.}---A magnet loses its magnetization at a sharp temperature. Onsager~\cite{onsager1944} solved the square lattice without a field, and Yang~\cite{yang1952} derived its magnetization. Such exact results are the test of every simulation~\cite{metropolis1953}.
+
+\emph{Model.}---Spins $s_i=\pm1$ on a square lattice have the energy
+\begin{equation}
+  H = -J \sum_{\langle i,j \rangle} s_i s_j ,
+  \label{eq:energy}
+\end{equation}
+where the sum runs over neighbors. Below the critical temperature $k_B T_c = 2J/\ln(1+\sqrt{2}) \approx 2.269\,J$ the magnetization is
+\begin{equation}
+  M = \left[ 1 - \sinh^{-4}\!\left( \frac{2J}{k_B T} \right) \right]^{1/8} .
+  \label{eq:magnetization}
+\end{equation}
+
+\emph{Result.}---Figure~\ref{fig:magnetization} shows Eq.~\eqref{eq:magnetization}. The curve stays close to one over most of the range and falls steeply at the end, as $(T_c-T)^{1/8}$.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.95\columnwidth, height=52mm, xlabel={$k_B T/J$}, ylabel={$M$}, xmin=0.8, xmax=2.6, ymin=0, ymax=1.1, grid=major]
+      \addplot[blue, thick, domain=0.8:2.269, samples=160] {(1 - (2/(exp(2/x)-exp(-2/x)))^4)^(1/8)};
+      \addplot[blue, thick] coordinates {(2.2691, 0) (2.6, 0)};
+      \addplot[red, dashed] coordinates {(2.2692, 0) (2.2692, 1.1)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Magnetization against temperature. The dashed line marks $T_c$.}
+  \label{fig:magnetization}
+\end{figure}
+
+\emph{Conclusion.}---The small exponent explains why a simulation must come very close to $T_c$ before the fall can be seen.
+
+\begin{acknowledgments}
+We thank the readers of the first draft.
+\end{acknowledgments}
+
+\bibliography{refs}
+
+\end{document}

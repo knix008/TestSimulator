@@ -1,0 +1,22 @@
+%% MyOmniDocs: \makeindex and \printindex with options, on top of makeidx.sty beside this file.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{imakeidx}[2026/12/30 v1.0 Index words by way of the log]
+\DeclareOption*{}
+\ProcessOptions\relax
+\RequirePackage{makeidx}
+\RequirePackage{keyval}
+\define@key{mlxidx}{title}{\def\indexname{#1}}
+\define@key{mlxidx}{intoc}[true]{\csname mlxtoc#1\endcsname}
+\let\mlxtoc\relax
+\def\mlxtoctrue{\def\mlxtoc{\addcontentsline{toc}{\@ifundefined{chapter}{section}{chapter}}{\indexname}}}
+\def\mlxtocfalse{\let\mlxtoc\relax}
+\define@key{mlxidx}{columns}{}\define@key{mlxidx}{columnsep}{}\define@key{mlxidx}{columnseprule}[]{}
+\define@key{mlxidx}{program}{}\define@key{mlxidx}{options}{}\define@key{mlxidx}{noautomatic}[]{}\define@key{mlxidx}{name}{}
+\let\mlx@makeindex\makeindex
+\renewcommand\makeindex[1][]{\setkeys{mlxidx}{#1}\mlx@makeindex}
+\@onlypreamble\makeindex
+\newcommand\indexsetup[1]{}
+\newcommand\indexprologue[2][]{}
+\let\mlx@printindex\printindex
+\renewcommand\printindex[1][]{\mlxtoc\mlx@printindex}
+\endinput

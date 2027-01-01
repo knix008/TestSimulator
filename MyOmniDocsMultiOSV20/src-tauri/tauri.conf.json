@@ -1,0 +1,96 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyOmniDocs",
+  "mainBinaryName": "MyOmniDocs",
+  "version": "2.0.0",
+  "identifier": "com.shkwon.myomnidocs",
+  "build": {
+    "devUrl": "http://127.0.0.1:1530",
+    "beforeBuildCommand": { "script": "cargo xtask web", "cwd": ".." },
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/**",
+          "$APPLOCALDATA/**",
+          "$APPCONFIG/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SHKWON",
+    "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
+    "category": "Productivity",
+    "shortDescription": "Office suite: documents, spreadsheets, presentations, PDF and LaTeX",
+    "longDescription": "An office suite for Windows, macOS, Linux and the web: a word processor with styles, tables, pictures, shapes, headers and footers, footnotes, comments and tracked changes; a spreadsheet with formulas, functions, charts, sorting, filters, conditional formatting and data validation; presentations with layouts, themes, shapes, charts, transitions, animations and a slide show; a PDF viewer and editor with annotations, page editing, merging, splitting and watermarks; diagrams; Markdown; and LaTeX documents typeset beside their source with the engine built in. Opens and saves .docx, .odt, .rtf, .hwp, .hwpx, .xlsx, .ods, .csv, .pptx, .odp, .pdf, .tex, HTML, Markdown, text and EPUB files.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": ["bin/tectonic"],
+    "resources": {
+      "icons/odocx.ico": "odocx.ico",
+      "icons/odocx.icns": "odocx.icns",
+      "icons/odocx.png": "odocx.png",
+      "bin/tex-cache.zip": "tex-cache.zip",
+      "../assets/fonts/": "fonts/",
+      "../doc/licenses/": "licenses/"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["odocx", "mdoc"],
+        "name": "MyOmniDocs.Document",
+        "description": "MyOmniDocs Document",
+        "mimeType": "application/x-myomnidocs",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installerHeader.bmp",
+        "sidebarImage": "windows/installerSidebar.bmp",
+        "installerHooks": "windows/hooks.nsh",
+        "startMenuFolder": "MyOmniDocs"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libasound2"],
+        "files": {
+          "/usr/share/mime/packages/myomnidocs.xml": "linux/myomnidocs.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myomnidocs.png": "icons/odocx.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "gtk3", "alsa-lib"],
+        "files": {
+          "/usr/share/mime/packages/myomnidocs.xml": "linux/myomnidocs.xml",
+          "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myomnidocs.png": "icons/odocx.png"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm.sh"
+      }
+    }
+  }
+}
