@@ -6,7 +6,7 @@ import { esc, $, dialog } from './ui.js';
 import { THEMES, themeName } from './themes.js';
 import { flagOf } from './flags.js';
 import { SIZES } from './panels.js';
-import { CARDS, SITES, LIGHTS, PLACES } from './home.js';
+import { CARDS, SITES, LIGHTS, PLACES, tune } from './home.js';
 import { TOOLS, DETAILS, keyOf } from './tools.js';
 import { desktop, invoke } from './desktop.js';
 import * as ai from './ai.js';
@@ -15,7 +15,7 @@ const KEY = 'mygeography.settings';
 export const FIRST = {
   language: navigator.language?.startsWith('ko') ? 'ko' : 'en', start: 'home', tutorial: true, keepEvery: 2, recents: 8, notice: 3, units: 'm', auto: true,
   theme: 'light', fontFamily: '', fontSize: 13, fontWeight: 400, fontStyle: 'normal', statusBar: true, moving: true,
-  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homePlace: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], cardClear: 12, siteKind: 'alps', siteRate: 50, siteClear: 0, siteRandom: false, siteAuto: false, siteEvery: 30, siteLight: 'theme', siteView: 'far',
+  homeTips: true, homeQuick: true, homeRecent: true, homeMake: true, homePlace: true, homeExamples: true, homeSite: true, homeBoard: null, lessons: [], siteKind: 'alps', siteRate: 50, siteClear: 0, siteRandom: false, siteAuto: false, siteEvery: 30, siteLight: 'theme', siteView: 'far',
   rulers: true, scaleBar: true, scaleAt: null, scaleAt3: null, degrees: false, grid: false, shade2: true, sunWay: true, wheelSpeed: 100, wheelTurn: false,
   detail: 'fine', sharp: 2, fov: 40, turnSpeed: 100, zoomSpeed: 100, still: false, most: 40,
   map: 'esri-imagery', height: 'terrarium', view: 'split', size: 10, clock: 'noon',
@@ -63,13 +63,12 @@ const tabs = (app) => [
     ['siteKind', 'mountain', '배경 종류', 'Background', 'pick', SITES],
     ['siteRate', 'wave', '움직이는 속도 (0은 멈춤)', 'Speed (0: still)', 'number', [0, 100, 5, '%']],
     ['siteClear', 'shade', '배경 투명도', 'Background transparency', 'number', [0, 100, 5, '%']],
-    ['cardClear', 'layers', '카드 투명도', 'Card transparency', 'number', [0, 100, 5, '%']],
     ['siteRandom', 'swap', '시작할 때마다 랜덤 선택', 'Random at every start', 'yes'],
     ['siteAuto', 'sync', '자동 변경', 'Change by itself', 'yes'],
     ['siteEvery', 'clock', '자동 변경 주기', 'Change every', 'number', [5, 600, 5, L('초', 's')]],
     ['siteLight', 'sun', '빛', 'Light', 'pick', LIGHTS.map(([id, , ko, en]) => [id, ko, en])],
     ['siteView', 'eye', '보는 곳', 'Seen from', 'pick', PLACES.map(([id, , ko, en]) => [id, ko, en])],
-  ], [['home', '화면과 카드', 'Page and cards', 10], ['mountain', '움직이는 배경', 'Moving background', 10]]],
+  ], [['home', '화면과 카드', 'Page and cards', 10], ['mountain', '움직이는 배경', 'Moving background', 9]]],
   ['look', 'palette', '모양', 'Appearance', [
     ['theme', 'palette', '테마', 'Theme', 'pick', THEMES.map((t) => [t.id, themeName(t.id, 'ko'), themeName(t.id, 'en')])],
     ['fontFamily', 'font', '글꼴', 'Font', 'pick', [['', '기본 글꼴', 'Usual font'], ...FONTS.map((f) => [f, f, f])]],
@@ -124,7 +123,7 @@ export async function settings(app, first = 'general') {
     const set = `data-set="${k}" aria-label="${esc(L(ko, en))}"`;
     const c = kind === 'yes' ? `<input type="checkbox" class="switch" ${set} ${v ? 'checked' : ''}>`
       : kind === 'pick' ? `<select ${set}>${o.map(([id, a, b]) => `<option value="${esc(id)}" ${String(id) === String(v) ? 'selected' : ''}>${esc(L(a, b))}</option>`).join('')}</select>`
-        : kind === 'number' ? `<input type="number" ${set} min="${o[0]}" max="${o[1]}" step="${o[2]}" data-unit="${o[3]}" value="${v}">`
+        : kind === 'number' ? `<input type="number" ${set} min="${o[0]}" max="${o[1]}" step="${o[2]}" data-slide data-unit="${o[3]}" value="${v}">`
           : `<span class="pair">${['ko', 'en'].map((l) => `<button type="button" class="btn ${v === l ? 'on' : ''}" data-lang="${l}">${flagOf(l)}<span>${l === 'ko' ? '한국어' : 'English'}</span></button>`).join('')}</span>`;
     return `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${c}</label>`;
   };
@@ -136,11 +135,11 @@ export async function settings(app, first = 'general') {
     const f = (k, g, ko, en, more) => `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${more}</label>`;
     return `<label class="set">${icon('brain')}<span>${L('쓸 모델', 'Model in use')}</span><select data-set="model"><option value="">${L('AI 없이 내장 규칙만', 'Built-in rules, no AI')}</option>${patch.models.filter(ai.ready).map((x) => `<option value="${esc(x.id)}" ${x.id === patch.model ? 'selected' : ''}>${esc(`${x.name} · ${x.model}`)}</option>`).join('')}</select></label><div class="ai-pane"><div class="ai-list">${patch.models.map((x, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-at="${i}"><i class="dot ${ai.ready(x) ? 'set' : ''}"></i><span><b>${esc(x.name || ai.serviceName(ai.service(x.kind)))}</b><small>${esc(ai.ready(x) ? x.model : L('아직 설정하지 않음', 'not set up yet'))}</small></span></button>`).join('')}<button type="button" class="btn" data-more>${icon('plus')}<span>${L('모델 추가', 'Add a model')}</span></button></div>${m ? `<div class="ai-one">${f('kind', 'server', '서비스', 'Service', `<select data-f="kind">${ai.SERVICES.map((x) => `<option value="${x.id}" ${x.id === m.kind ? 'selected' : ''}>${esc(ai.serviceName(x))}</option>`).join('')}</select>`)}${f('name', 'name', '표시 이름', 'Shown name', `<input data-f="name" value="${esc(m.name)}" spellcheck="false">`)}${f('url', 'webaddress', '주소', 'Address', `<input data-f="url" value="${esc(m.url)}" spellcheck="false">`)}${f('key', 'key', '키', 'Key', `<input type="password" data-f="key" value="${esc(m.key)}" autocomplete="off" placeholder="${s.key ? L('키를 붙여 넣으세요', 'Paste the key') : L('없어도 됩니다', 'not needed')}">`)}${f('model', 'ai', '모델', 'Model', `<input data-f="model" list="found-models" value="${esc(m.model)}" spellcheck="false" placeholder="${L('연결 확인 뒤 고르세요', 'test, then choose')}"><datalist id="found-models">${(found[m.id] ?? []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}<div class="pair even"><button type="button" class="btn" data-test>${icon('link')}<span>${L('연결 확인', 'Test')}</span></button><button type="button" class="btn" data-del>${icon('trash')}<span>${L('지우기', 'Delete')}</span></button></div><p class="result" data-r></p></div>` : ''}</div><p class="note">${icon('info')}<span>${L('설정을 마친 모델만 도구 모음에 나옵니다. 요청은 고른 서비스로만 보내고, 키는 이 컴퓨터에 암호화하지 않고 보관합니다.', 'Only models that are set up appear in the toolbar. Wishes go to the chosen service only; keys are kept on this computer, not encrypted.')}</span></p>`;
   };
-  const kept = () => `<label class="set">${icon('server')}<span>${L('받은 지도를 보관할 공간', 'Room for tiles')}</span><input type="number" data-set="store" min="50" max="20000" step="50" data-unit="MB" value="${patch.store}" aria-label="${L('받은 지도를 보관할 공간', 'Room for tiles')}"></label><div class="set">${icon('bars')}<span>${L('지금 쓰는 공간', 'In use now')}</span><b data-store class="n">${store ?? '…'}</b></div><div class="set">${icon('broom')}<span>${L('받은 지도 비우기', 'Throw the tiles away')}</span><button type="button" class="btn" data-empty>${icon('trash')}<span>${L('비우기', 'Empty')}</span></button></div><p class="note">${icon('info')}<span>${L('한 번 받은 지도와 고도는 30일 동안 보관해 인터넷 없이도 다시 봅니다.', 'Maps and heights are kept for 30 days and can be seen again without a connection.')}</span></p>`;
+  const kept = () => `<label class="set">${icon('server')}<span>${L('받은 지도를 보관할 공간', 'Room for tiles')}</span><input type="number" data-set="store" min="50" max="20000" step="50" data-slide data-unit="MB" value="${patch.store}" aria-label="${L('받은 지도를 보관할 공간', 'Room for tiles')}"></label><div class="set">${icon('bars')}<span>${L('지금 쓰는 공간', 'In use now')}</span><b data-store class="n">${store ?? '…'}</b></div><div class="set">${icon('broom')}<span>${L('받은 지도 비우기', 'Throw the tiles away')}</span><button type="button" class="btn" data-empty>${icon('trash')}<span>${L('비우기', 'Empty')}</span></button></div><p class="note">${icon('info')}<span>${L('한 번 받은 지도와 고도는 30일 동안 보관해 인터넷 없이도 다시 봅니다.', 'Maps and heights are kept for 30 days and can be seen again without a connection.')}</span></p>`;
   const columns = (rows, heads) => { let n = 0; return `<div class="halves">${heads.map(([g, ko, en, many]) => `<section><h3>${icon(g)}<span>${L(ko, en)}</span></h3>${rows.slice(n, n += many).map(row).join('')}</section>`).join('')}</div>`; };
   const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${heads ? columns(rows, heads) : rows ? rows.map(row).join('') : { keys, service, ai: models, store: kept }[tab]()}</div>`; };
   const r = await dialog({
-    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 980, body: `<div class="settings" data-pane>${body()}</div>`,
+    id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 1080, body: `<div class="settings" data-pane>${body()}</div>`,
     buttons: [['reset', 'reset', L('이 탭을 기본값으로', 'Restore this tab')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
     press: (b, box) => {
       if (b !== 'reset') return true;
@@ -162,6 +161,8 @@ export async function settings(app, first = 'general') {
       if (tab === 'store') room();
       pane.addEventListener('input', (e) => {
         const d = e.target.dataset;
+        // The background behind the window shows at once what a number does.
+        if (['siteRate', 'siteClear'].includes(d.set)) tune(app, { ...app.s, siteRate: patch.siteRate, siteClear: patch.siteClear, [d.set]: Number(e.target.value) || 0 });
         if (d.f) patch.models[at][d.f] = e.target.value.trim();
         if (d.service) patch.service = { ...patch.service, [d.service]: e.target.value.trim() };
         if (d.toolKey) {
@@ -195,7 +196,7 @@ export async function settings(app, first = 'general') {
       });
     },
   });
-  if (r !== 'ok') return;
+  if (r !== 'ok') { tune(app, app.s); return; }
   // A model that was just set up is the one the user wants, if none was in use and none was before.
   const had = app.s.models.some(ai.ready);
   if (!patch.models.some((m) => m.id === patch.model && ai.ready(m))) patch.model = had && !patch.model ? '' : patch.models.find(ai.ready)?.id ?? '';

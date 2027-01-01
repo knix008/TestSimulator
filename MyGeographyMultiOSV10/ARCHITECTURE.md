@@ -27,7 +27,7 @@ One engine in Rust, one page, two shells around it. The engine knows nothing of 
 | `tell.rs` | tells the page how far a long calculation has come |
 | `contour.rs`, `measure.rs` | contours, sections, areas, volumes, what is seen |
 | `import.rs`, `export.rs` | files that come in and go out |
-| `synth.rs` | the 20 made-up lands behind the start page |
+| `synth.rs`, `cityscape.rs` | the 20 made-up lands and 10 cities behind the start page |
 | `api.rs` | the one door: a question as JSON with bytes, an answer as JSON with numbers |
 
 An area is a rectangle in metres around its middle, measured at that latitude. Within an area the projection's change of scale is small; lengths and areas that are shown come from the ellipsoid, not from the plane.

@@ -16,6 +16,8 @@ pub struct House {
     pub taper: f64,
     /// For buildings that were put there: their middle, where the ground is taken and to which they narrow.
     pub middle: Option<[f64; 2]>,
+    /// Of one colour and without windows: roofs of tiles, trees, bridges.
+    pub plain: bool,
 }
 
 /// Eleven numbers for a corner: east, north, the ground below, height above it, where the wall
@@ -25,7 +27,7 @@ pub struct House {
 pub const WIDE: usize = 11;
 
 /// What the walls look like. The map has outlines and heights only: this is a guess from them.
-/// 0 small house, 1 town house or shop, 2 flats, 3 offices, 4 glass tower, 5 hall.
+/// 0 small house, 1 town house or shop, 2 flats, 3 offices, 4 glass tower, 5 hall (6: plain).
 fn kind(area: f64, height: f64, own: f64) -> f64 {
     match height {
         h if h < 18.0 && area > 2500.0 => 5.0,
@@ -125,7 +127,7 @@ pub fn houses(g: &Grid, z: u32, x: i64, y: i64, bytes: &[u8]) -> R<Vec<House>> {
             let ring: Vec<[f64; 2]> = p.iter().map(|q| { let [lon, lat] = from_map((x as f64 + q[0]) / n, (y as f64 + q[1]) / n); g.region.to_xy(lon, lat) }).collect();
             if sign > 0.0 {
                 out.extend(now.take());
-                now = ring.iter().all(|q| g.inside(q[0], q[1])).then(|| House { rings: vec![ring], height, from: from.min(height), colour: tint, taper: 1.0, middle: None });
+                now = ring.iter().all(|q| g.inside(q[0], q[1])).then(|| House { rings: vec![ring], height, from: from.min(height), colour: tint, taper: 1.0, middle: None, plain: false });
             } else if let Some(h) = &mut now {
                 h.rings.push(ring);
             }
@@ -148,7 +150,7 @@ pub fn mesh(g: &Grid, list: &[House]) -> (Vec<f32>, Vec<u32>) {
         let c = h.colour.unwrap_or([0.86, 0.85, 0.83]);
         let packed = (c[0] * 255.0).round() * 65536.0 + (c[1] * 255.0).round() * 256.0 + (c[2] * 255.0).round();
         let share = own(h.rings[0][0]);
-        let skin = kind(twice_area(&h.rings[0]).abs() / 2.0, h.height, share) + share * 0.99 + if h.middle.is_some() { 20.0 } else if h.colour.is_some() { 10.0 } else { 0.0 };
+        let skin = if h.plain { 6.0 } else { kind(twice_area(&h.rings[0]).abs() / 2.0, h.height, share) } + share * 0.99 + if h.middle.is_some() { 20.0 } else if h.colour.is_some() { 10.0 } else { 0.0 };
         let mut next = (v.len() / WIDE) as u32;
         let mut put = |p: [f64; 2], a: f64, n: [f64; 2], u: f64, l: f64| { v.extend([p[0] as f32, p[1] as f32, base as f32, a as f32, n[0] as f32, n[1] as f32, packed, u as f32, l as f32, top as f32, skin as f32]); };
         for r in &h.rings {
@@ -160,7 +162,13 @@ pub fn mesh(g: &Grid, list: &[House]) -> (Vec<f32>, Vec<u32>) {
                     continue;
                 }
                 // Rings come clockwise as seen with north up: the outside is on the left.
-                let n = [-dy / l, dx / l];
+                let mut n = [-dy / l, dx / l];
+                // A roof looks upward too: what its side is short of 1 points to the sky.
+                if h.plain && h.taper < 1.0 {
+                    let (p, q) = (h.up(a), top - foot);
+                    let run = ((a[0] - p[0]) * n[0] + (a[1] - p[1]) * n[1]).max(0.0);
+                    n = n.map(|v| v * q / q.hypot(run).max(1e-9));
+                }
                 for (p, z, u) in [(a, foot, 0.0), (b, foot, l), (h.up(b), top, l), (h.up(a), top, 0.0)] {
                     put(p, z, n, u, l);
                 }

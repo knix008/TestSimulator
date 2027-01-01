@@ -60,12 +60,14 @@ function examples(app) {
   return `<div class="filters">${chip('', 'sample', L('전체', 'All'), EXAMPLES.length)}${GROUPS.map(([id, g, ko, en, l]) => chip(id, g, L(ko, en), l.length)).join('')}<label class="finder">${icon('search')}<input type="search" data-home-find placeholder="${L('예제 찾기', 'Find an example')}" aria-label="${L('예제 찾기', 'Find an example')}" spellcheck="false"></label></div>${GROUPS.map(([id, g, ko, en, l]) => `<div class="kind" data-kind="${id}"><h3>${icon(g)}<span>${L(ko, en)}</span><small>${l.length}</small></h3><div class="samples">${l.map((s) => `<button type="button" class="sample" data-sample="${s.id}" title="${esc(nameOf(s))}"><span class="shots"><img src="./assets/examples/${s.id}.webp" alt="" loading="lazy" width="560" height="315"></span><b>${esc(nameOf(s))}</b><small>${esc(L(s.k, s.e))}</small></button>`).join('')}</div></div>`).join('')}<p class="none" hidden>${L('맞는 예제가 없습니다.', 'No example fits.')}</p>`;
 }
 
-/** The twenty moving backgrounds: id, names. Their pictures are in assets/backdrops (cargo xtask backdrops). */
+/** The thirty moving backgrounds, ten of them cities: id, names. Their pictures are in assets/backdrops (cargo xtask backdrops). */
 export const SITES = [
   ['alps', '알프스', 'Alps'], ['volcano', '화산', 'Volcano'], ['islands', '섬들', 'Islands'], ['canyon', '협곡', 'Canyon'], ['dunes', '모래 언덕', 'Dunes'],
   ['fjord', '피오르', 'Fjord'], ['crater', '분화구', 'Crater'], ['terraces', '계단식 논', 'Terraces'], ['delta', '삼각주', 'Delta'], ['karst', '석회암 숲', 'Karst'],
   ['glacier', '빙하', 'Glacier'], ['mesa', '탁상 대지', 'Mesas'], ['coast', '해안', 'Coast'], ['valley', '골짜기', 'Valley'], ['badlands', '황무지', 'Badlands'],
   ['atoll', '산호초', 'Atoll'], ['twins', '쌍둥이 봉', 'Twin peaks'], ['moon', '달', 'Moon'], ['plateau', '고원', 'Plateau'], ['ridge', '긴 능선', 'Long ridge'],
+  ['downtown', '도심', 'Downtown'], ['harbour', '항구 도시', 'Harbour city'], ['riverside', '강변 도시', 'River city'], ['oldtown', '옛 시가지', 'Old town'], ['avenues', '방사형 도시', 'Star of avenues'],
+  ['suburb', '주택가', 'Suburb'], ['flats', '아파트 단지', 'Apartments'], ['island', '섬 도시', 'Island city'], ['hillside', '언덕 마을', 'Hill town'], ['canals', '운하 도시', 'Canal city'],
 ];
 /** Their light and the place they are seen from: id, icon, names. */
 export const LIGHTS = [['theme', 'palette', '테마 따라', 'As the theme'], ['day', 'sun', '낮', 'Day'], ['dusk', 'sunset', '저녁', 'Dusk'], ['night', 'moon', '밤', 'Night']];
@@ -74,12 +76,12 @@ function behind(app) {
   const { s } = app;
   const seg = (key, list, now = s[key]) => `<span class="seg" style="--n:${list.length}">${list.map(([id, g, ko, en]) => `<button type="button" class="btn ${now === id ? 'on' : ''}" data-home-set="${key}" data-to="${id}" aria-pressed="${now === id}">${icon(g)}<span>${L(ko, en)}</span></button>`).join('')}</span>`;
   const line = (g, ko, en, body) => `<div class="row1">${icon(g)}<span>${L(ko, en)}</span>${body}</div>`;
-  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
+  const num = (g, key, a, b, step, unit, ko, en) => line(g, ko, en, `<input type="number" data-home-number="${key}" min="${a}" max="${b}" step="${step}" value="${s[key]}" data-slide data-unit="${unit}" aria-label="${L(ko, en)}">`);
   const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
   const at = app.siteNow ?? s.siteKind;
   const kinds = `<span class="places">${SITES.map(([id, ko, en]) => `<button type="button" class="place ${at === id ? 'on' : ''}" data-home-set="siteKind" data-to="${id}" aria-pressed="${at === id}" title="${L(ko, en)}"><img src="./assets/backdrops/${id}.webp" alt="" width="240" height="135" loading="lazy"><span>${L(ko, en)}</span></button>`).join('')}</span>`;
-  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('layers', 'cardClear', 0, 100, 5, '%', '카드 투명도', 'Clear cards')}
-    ${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}${line('camera', '다른 장면', 'Another scene', button('scene', 'reset', L('바꾸기', 'Change')))}
+  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}
+    ${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}
     ${line('terrain', '배경 종류', 'Background', kinds)}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
 }
 
@@ -111,10 +113,9 @@ export function draw(app) {
     homeMake: () => card('make', 2, 'file', L('이렇게 시작하기', 'Begin with'), make(), `<small>${STARTS.length}</small>`),
     homePlace: () => card('place', 1, 'search', L('장소 찾기', 'Find a place'), wish()),
     homeExamples: () => card('examples', 3, 'sample', L('예제', 'Examples'), examples(app), `<small>${EXAMPLES.length}</small>`),
-    homeSite: () => card('site', 3, 'mountain', L('움직이는 배경', 'Moving background'), behind(app)),
+    homeSite: () => card('site', 3, 'mountain', L('움직이는 배경', 'Moving background'), behind(app), button('scene', 'camera', L('다른 장면', 'Another scene'))),
   };
   const lost = app.lost;
-  host.style.setProperty('--card', `${100 - s.cardClear}%`);
   host.innerHTML = `<div class="top"><label class="btn check"><input type="checkbox" data-home-start ${s.start === 'home' ? 'checked' : ''}><span>${L('시작할 때 이 화면 보기', 'Show this page at the start')}</span></label><span class="grow"></span>${button('settings-home', 'gear', L('시작 화면 설정', 'Start page settings'))}${button('tidy', 'grid', L('자동 정렬', 'Tidy the cards'))}</div>
     ${lost ? `<section class="notice1 lost">${icon('autosave')}<span><b>${L('저장하지 않은 작업이 남아 있습니다', 'There is work that was not saved')}</b> ${esc(lost.name || L('이름 없음', 'Untitled'))} · ${new Date(lost.time).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-GB')}</span>${button('recover', 'recent', L('이어서 하기', 'Go on with it'), { cls: 'primary' })}${button('forget', 'trash', L('버리기', 'Throw it away'))}</section>` : ''}
     ${!s.homeTips ? '' : s.tutorialDone ? `<section class="notice1">${icon(tg)}<span>${esc(tip)}</span>${button('nexttip', 'swap', L('다음 팁', 'Next tip'))}</section>` : `<section class="notice1">${icon('learn')}<span>${L('처음이세요? 산 하나를 열 단계로 만들며 배웁니다. 막히면 프로그램이 대신 해 줍니다.', 'New here? Make a mountain in ten steps. If you get stuck the program does the step for you.')}</span>${button('tutorial', 'play', L('시작하기', 'Begin'))}</section>`}
@@ -152,13 +153,15 @@ function showKind(app, kind) {
   app.backdrop?.change(kind);
   for (const b of document.querySelectorAll('[data-home-set=siteKind]')) { const on = b.dataset.to === kind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
+/** Speed, transparency, seat and light as `s` has them: also while a bar is still being dragged. Half
+ *  the speed is the usual one, and each step changes it enough to be seen. */
+export const tune = (app, s) => app.backdrop?.set({ speed: (s.siteRate / 50) ** 2, clear: s.siteClear / 100, view: s.siteView, light: s.siteLight });
 /** The background as the settings have it. Which one: a random one at the start if so wished, then what
  *  was chosen last; with `siteAuto` another one takes its place every so many seconds. */
 export function dressSite(app) {
   const { s } = app;
-  $('#start')?.style.setProperty('--card', `${100 - s.cardClear}%`);
   if (!app.backdrop) return;
-  app.backdrop.set({ speed: s.siteRate / 50, clear: s.siteClear / 100, view: s.siteView, light: s.siteLight });
+  tune(app, s);
   if (app.siteAsked !== s.siteKind) { const first = app.siteAsked === undefined; app.siteAsked = s.siteKind; showKind(app, first && s.siteRandom ? SITES[Math.floor(Math.random() * SITES.length)][0] : s.siteKind); }
   clearInterval(turning);
   if (s.siteAuto && s.moving) turning = setInterval(() => { if (app.view === 'start' && !document.hidden) showKind(app, others(SITES, app.siteNow)); }, s.siteEvery * 1000);
@@ -174,7 +177,7 @@ export function wire(app) {
     else if ('homeSay' in d) { $('[data-home-wish]').value = e.target.closest('button').title; app.run('wish'); }
     else { app.keep({ [d.homeSet]: d.to }); if (d.homeSet === 'siteKind') { app.siteAsked = d.to; showKind(app, d.to); } dressSite(app); again('site', behind(app)); }
   });
-  root.addEventListener('input', (e) => { if ('homeFind' in e.target.dataset) sift(app); });
+  root.addEventListener('input', (e) => { const d = e.target.dataset; if ('homeFind' in d) sift(app); else if (d.homeNumber) tune(app, { ...app.s, [d.homeNumber]: Number(e.target.value) || 0 }); });
   root.addEventListener('change', (e) => {
     const t = e.target;
     const d = t.dataset;

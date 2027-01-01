@@ -6,7 +6,7 @@ use crate::dem::{self, Code, Mosaic};
 use crate::geo::{self, Region};
 use crate::import::{self, Own};
 use crate::raster::Grid;
-use crate::{ai, contour, export, measure, shadow, sources, sun, synth, R};
+use crate::{ai, cityscape, contour, export, measure, shadow, sources, sun, synth, R};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -16,6 +16,8 @@ pub struct App {
     own: Vec<Own>,
     houses: Vec<House>,
     names: Vec<Value>,
+    /// The picture of the ground under a made-up city.
+    ground: Vec<u8>,
     /// The land with the houses on it; none: no houses.
     tops: Option<Vec<f32>>,
 }
@@ -68,6 +70,7 @@ impl App {
         self.mosaic = None;
         self.houses.clear();
         self.names.clear();
+        self.ground.clear();
         self.tops = None;
         Ok((head, b))
     }
@@ -148,6 +151,13 @@ impl App {
             "ai-place" => only(ai::place(&v["plan"], q.n("lon")?, q.n("lat")?)?),
             "ai-offline" => only(ai::offline(q.t("wish"), &v["now"])?),
 
+            "synth" if cityscape::KINDS.contains(&q.t("kind")) => {
+                let c = cityscape::city(q.t("kind"), (q.or("n", 385.0) as usize).clamp(65, 1025), q.region()?, q.or("seed", 1.0) as u64);
+                let out = self.set(c.grid, 0.0, 0.0);
+                (self.houses, self.ground) = (c.houses, c.ground);
+                out
+            }
+            "ground" => Ok((json!({ "side": cityscape::DOTS }), std::mem::take(&mut self.ground))),
             "synth" => {
                 let g = synth::land(q.t("kind"), (q.or("n", 257.0) as usize).clamp(17, 2049), q.region()?, q.or("seed", 1.0) as u64);
                 self.set(g, 0.0, 0.0)

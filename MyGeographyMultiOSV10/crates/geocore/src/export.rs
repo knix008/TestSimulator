@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn a_glb_is_well_formed() {
         let g = land();
-        let h = House { rings: vec![vec![[0.0, 0.0], [0.0, 30.0], [40.0, 30.0], [40.0, 0.0]]], height: 20.0, from: 0.0, colour: None, taper: 1.0, middle: None };
+        let h = House { rings: vec![vec![[0.0, 0.0], [0.0, 30.0], [40.0, 30.0], [40.0, 0.0]]], height: 20.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false };
         let b = glb(&g, &[h], 1.0, 64, &[0xFF, 0xD8, 1, 2, 3]).unwrap();
         let n = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
         assert_eq!((&b[..4], n(4), n(8)), (&b"glTF"[..], 2, b.len()));

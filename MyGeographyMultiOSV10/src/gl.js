@@ -109,7 +109,7 @@ precision highp float; layout(location=0) in vec4 a; layout(location=1) in vec3 
 out vec3 vP; out vec3 vN; out float vA; out vec2 vUv, vMap; out float vU; flat out vec3 vC, vS;
 void main() {
   vP = vec3(a.xy * uInv, (a.z * uUp + a.w) * uInv);
-  vN = b.xy == vec2(0.0) ? vec3(0.0, 0.0, 1.0) : vec3(b.xy, 0.0);
+  vN = b.xy == vec2(0.0) ? vec3(0.0, 0.0, 1.0) : vec3(b.xy, sqrt(max(0.0, 1.0 - dot(b.xy, b.xy))));
   vA = a.w; vU = c.x; vS = c.yzw;
   // A wall asks for the shadow a step before it, where no house stands.
   vec2 p = (a.xy + b.xy * uScale) * uInv;
@@ -144,6 +144,7 @@ void main() {
   float open = roof ? 1.0 : 0.55 + 0.45 * clamp(vA / 25.0, 0.0, 1.0);
   if (uSkin < 0.5) { o = vec4(film(lit(lin(vC) * (roof ? 1.0 : 0.85), n, sun, open), vP), 1.0); return; }
   float grey0 = dot(vC, vec3(0.3, 0.6, 0.1)); vec3 wall = lin(vS.z > 19.5 ? vC : vS.z > 9.5 ? mix(vec3(grey0), vC, 0.55) : pick(kind, fract(r * 7.31)) * (0.92 + 0.14 * fract(r * 23.7)));
+  if (kind == 6) { o = vec4(film(lit(wall, n, sun, open), vP), 1.0); return; }
   if (roof) {
     vec3 flatRoof = mix(lin(vec3(0.62, 0.61, 0.58)), wall, 0.35) * (0.8 + 0.3 * fract(r * 41.3));
     vec3 c = uPhoto > 0.5 && vS.z < 19.5 ? lin(texture(uMap, vMap).rgb) * 1.12 + 0.01 : flatRoof;

@@ -21,7 +21,7 @@ A red button folds a panel; drag its edge to change the size, double-click the e
 
 ![The start page](images/en/start.webp)
 
-Move a card by its striped handle and change its size at the lower right corner. **Begin with** opens maps set up for a purpose. **Find a place** takes names, addresses and coordinates. The moving land behind is one of 20; choose it, its speed, transparency and light in `Settings → Start page`, or turn it off.
+Move a card by its striped handle and change its size at the lower right corner. **Begin with** opens maps set up for a purpose. **Find a place** takes names, addresses and coordinates. The moving background is one of 20 landscapes and 10 cities. Choose it in the card **Moving background** at the foot of the page or in `Settings → Start page`, drag the bars for its speed and transparency, change its light, or turn it off. At night the windows of the cities are lit.
 
 There are 65 examples in thirteen groups, 33 of them cities with their buildings; click one to open it. Each has a mark at its highest point, a section or a distance, and 3D views in the morning, in the evening and from above. Find them under **Places** on the left. Examples are ordinary `.mygeo` files in the folder `samples`: change one, save it under another name, and it is your own map.
 

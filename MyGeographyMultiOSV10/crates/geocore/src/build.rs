@@ -50,7 +50,7 @@ pub fn houses(g: &Grid, list: &Value) -> Vec<House> {
             continue;
         }
         let from = n(b, "from", 0.0, 0.0, 3000.0);
-        out.push(House { rings, height: from + h, from, colour: b["color"].as_str().and_then(colour), taper: n(b, "taper", 1.0, 0.02, 2.0), middle: Some(at) });
+        out.push(House { rings, height: from + h, from, colour: b["color"].as_str().and_then(colour), taper: n(b, "taper", 1.0, 0.02, 2.0), middle: Some(at), plain: false });
     }
     out
 }
@@ -177,7 +177,7 @@ mod tests {
     fn what_stood_there_gives_way() {
         let g = flat();
         let mut l = houses(&g, &json!([{ "lon": 127.0, "lat": 37.5, "w": 100, "d": 100, "h": 50 }]));
-        let real = |x: f64| House { rings: vec![vec![[x, 0.0], [x, 10.0], [x + 10.0, 10.0], [x + 10.0, 0.0]]], height: 9.0, from: 0.0, colour: None, taper: 1.0, middle: None };
+        let real = |x: f64| House { rings: vec![vec![[x, 0.0], [x, 10.0], [x + 10.0, 10.0], [x + 10.0, 0.0]]], height: 9.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false };
         l.extend([real(20.0), real(45.0), real(70.0)]);
         clear(&mut l);
         assert_eq!(l.len(), 2);

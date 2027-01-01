@@ -13,7 +13,7 @@ const shot = (v, w, h) => { v.w = w; v.h = h; return v.picture(w * 2, false); };
 if (KIND === 'backdrops') {
   app.home();
   const b = app.backdrop;
-  b.run(false); b.change(ID); b.set({ speed: 0, clear: 0, view: 'far', light: 'day' });
+  b.run(false); b.change(ID); await b.ready; b.set({ speed: 0, clear: 0, view: 'far', light: 'day' });
   return small(await shot(b.view, 480, 270), 240, 135);
 }
 app.keep({ detail: 'fine' });

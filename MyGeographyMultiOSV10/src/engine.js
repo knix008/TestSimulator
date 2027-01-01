@@ -29,13 +29,11 @@ export function call(w, name, args, data) {
   return { ok: r.ok, buffer: copy.buffer, from: 4 + n };
 }
 
-let worker = null;
-let count = 0;
-const open = new Map();
-
-export async function start() {
-  const source = new URL('../engine.wasm', import.meta.url).href;
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const binary = () => new URL('../engine.wasm', import.meta.url).href;
+/** An engine in a worker of its own. Answers with the way to ask it. */
+function hire() {
+  const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  const open = new Map(); let count = 0;
   worker.onmessage = ({ data: { id, ok, buffer, from, error, share } }) => {
     const [yes, no, tell] = open.get(id) ?? [];
     if (share !== undefined) { tell?.(share); return; }
@@ -43,8 +41,15 @@ export async function start() {
     if (error !== undefined) no(new Error(error)); else yes(answer({ ok, buffer, from }));
   };
   worker.onerror = (e) => { for (const [, no] of open.values()) no(new Error(e.message || 'the engine stopped')); open.clear(); };
-  worker.postMessage({ source });
-  wasm = await load(source);
+  worker.postMessage({ source: binary() });
+  return (name, args = {}, data, tell) => new Promise((yes, no) => { const id = ++count; open.set(id, [yes, no, tell]); worker.postMessage({ id, name, args, data }); });
+}
+let main = null;
+let second = null;
+
+export async function start() {
+  main = hire();
+  wasm = await load(binary());
 }
 
 const answer = ({ ok, buffer, from }) => ({
@@ -58,8 +63,6 @@ const answer = ({ ok, buffer, from }) => ({
 export const ask = (name, args = {}, data) => call(wasm, name, args, data).ok;
 export const full = (name, args = {}, data) => answer(call(wasm, name, args, data));
 /** Everything about the land. Questions are answered in turn. `tell` hears how far long ones have come. */
-export const land = (name, args = {}, data, tell) => new Promise((yes, no) => {
-  const id = ++count;
-  open.set(id, [yes, no, tell]);
-  worker.postMessage({ id, name, args, data });
-});
+export const land = (...q) => main(...q);
+/** The same for the land behind the start page, which must not disturb the land of the map. */
+export const scenery = (...q) => (second ??= hire())(...q);

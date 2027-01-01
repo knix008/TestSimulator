@@ -16,6 +16,7 @@ pub mod raster;
 pub mod shadow;
 pub mod sources;
 pub mod sun;
+pub mod cityscape;
 pub mod synth;
 
 pub type R<T> = Result<T, String>;

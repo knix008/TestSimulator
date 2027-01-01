@@ -1,5 +1,5 @@
 // Every number of the program is typed in the same kind of field: less on the left, the number in
-// the middle, its unit and more on the right. Fields are found as they appear, in every window.
+// the middle, its unit and more on the right. With `data-slide` a bar to drag stands before the number. Fields are found as they appear, in every window.
 import { L } from './i18n.js';
 
 /** Units of values by their key. A label that ends in "(kN/m²)" says its own. */
@@ -50,9 +50,10 @@ function wrap(i) {
   const off = i.readOnly || i.disabled;
   i.before(box);
   const b = (way, sign, word) => `<button type="button" tabindex="-1" data-by="${way}" title="${word}" aria-label="${word}" ${off ? 'disabled' : ''}>${sign}</button>`;
+  const slide = 'slide' in i.dataset ? `<input type="range" tabindex="-1" min="${i.min}" max="${i.max}" step="${i.step}" value="${i.value}" aria-label="${i.getAttribute('aria-label') ?? ''}" ${off ? 'disabled' : ''}>` : '';
   // The number comes first, so that its label belongs to it; the style sheet puts it in the middle.
   box.append(i);
-  box.insertAdjacentHTML('beforeend', `${unit ? `<i>${unit}</i>` : ''}${b(-1, '−', L('줄이기', 'Less'))}${b(1, '+', L('늘리기', 'More'))}`);
+  box.insertAdjacentHTML('beforeend', `${slide}${unit ? `<i>${unit}</i>` : ''}${b(-1, '−', L('줄이기', 'Less'))}${b(1, '+', L('늘리기', 'More'))}`);
   if (had) i.focus();
 }
 const all = (el) => { if (el.nodeType !== 1) return; if (el.matches('input[type=number]')) wrap(el); else for (const i of el.querySelectorAll('input[type=number]')) wrap(i); };
@@ -60,6 +61,17 @@ const all = (el) => { if (el.nodeType !== 1) return; if (el.matches('input[type=
 export function watchNumbers(doc = document) {
   all(doc.documentElement);
   new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.isConnected) all(n); }).observe(doc.documentElement, { childList: true, subtree: true });
+  // The bar and the number follow each other; the page hears of the number only.
+  const bar = (i) => i.parentNode?.querySelector?.(':scope > input[type=range]');
+  for (const kind of ['input', 'change']) {
+    doc.addEventListener(kind, (e) => {
+      const r = e.target;
+      if (!r.matches?.('.num > input[type=range]')) return;
+      e.stopPropagation();
+      const i = r.parentNode.firstChild; i.value = r.value; tell(i, kind);
+    }, true);
+    doc.addEventListener(kind, (e) => { const i = e.target; if (i.matches?.('.num > input[type=number]') && bar(i)) queueMicrotask(() => { bar(i).value = i.value; }); });
+  }
   let held = null;
   const end = () => { if (!held) return; clearTimeout(held.timer); const { i } = held; held = null; tell(i, 'change'); };
   doc.addEventListener('pointerdown', (e) => {

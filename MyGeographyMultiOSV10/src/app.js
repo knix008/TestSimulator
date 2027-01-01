@@ -452,7 +452,6 @@ class App {
     // The graphs below are drawn to the width they have.
     let low = 0;
     new ResizeObserver(() => { const w = $('#lower')?.clientWidth; if (!w || Math.abs(w - low) < 4) return; low = w; clearTimeout(this.wider); this.wider = setTimeout(() => { if (this.view !== 'start' && ['sun', 'cut'].includes(this.bottom)) this.lower(); }, 80); }).observe($('#lower'));
-    $('#start').addEventListener('scroll', (e) => this.backdrop?.cover(e.target.scrollTop > 900), { passive: true });
     if (flat) { $('#flat').replaceWith(flat); $('#three').replaceWith(three); this.parts(); return; }
     this.flat = new Map2D($('#flat'), { tool: 'select' }, {
       pick: (p, e) => this.press(p, e, 'flat'), menu: (p, e) => this.placeMenu(p, e, 'flat'), hover: (p) => this.hover(p), busy: () => this.tool !== 'select', moved: () => this.ratio(), key: (s) => this.keyFor(s), bar: (at) => this.keep({ scaleAt: at }) ?? this.dress(),
@@ -499,7 +498,6 @@ class App {
     if (!this.s.moving) { this.backdrop?.run(false); $('#site').classList.add('still'); return; }
     $('#site').classList.remove('still');
     if (this.backdrop === undefined) { try { this.backdrop = new Backdrop($('#site')); this.backdrop.theme(this.colours.colors, this.colours.dark); home.dressSite(this); } catch (e) { console.warn(e); this.backdrop = null; } }
-    this.backdrop?.cover($('#start').scrollTop > 900);
     this.backdrop?.run(true);
   }
 
