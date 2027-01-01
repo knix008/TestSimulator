@@ -80,9 +80,10 @@ function behind(app) {
   const yes = (g, key, ko, en) => line(g, ko, en, `<input type="checkbox" class="switch" data-home-check="${key}" ${s[key] ? 'checked' : ''} aria-label="${L(ko, en)}">`);
   const at = app.siteNow ?? s.siteKind;
   const kinds = `<span class="places">${SITES.map(([id, ko, en]) => `<button type="button" class="place ${at === id ? 'on' : ''}" data-home-set="siteKind" data-to="${id}" aria-pressed="${at === id}" title="${L(ko, en)}"><img src="./assets/backdrops/${id}.webp" alt="" width="240" height="135" loading="lazy"><span>${L(ko, en)}</span></button>`).join('')}</span>`;
-  return `<div class="behind">${yes('play', 'moving', '배경 보이기', 'Show it')}${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}
+  return `<div class="behind">${line('terrain', '배경 종류', 'Background', kinds)}${line('camera', '다른 장면', 'Another scene', `<span class="seg" style="--n:1">${button('scene', 'reset', L('아무 배경으로 바꾸기', 'Show any other background'))}</span>`)}
+    ${yes('play', 'moving', '배경 보이기', 'Show it')}${yes('swap', 'siteRandom', '시작할 때 랜덤', 'Random at start')}${yes('sync', 'siteAuto', '자동 변경', 'Change by itself')}
     ${num('wave', 'siteRate', 0, 100, 5, '%', '움직이는 속도', 'Speed')}${num('shade', 'siteClear', 0, 100, 5, '%', '배경 투명도', 'Transparency')}${num('clock', 'siteEvery', 5, 600, 5, L('초', 's'), '변경 주기', 'Change every')}
-    ${line('terrain', '배경 종류', 'Background', kinds)}${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
+    ${line('sun', '빛', 'Light', seg('siteLight', LIGHTS))}${line('eye', '보는 곳', 'Seen from', seg('siteView', PLACES))}</div>`;
 }
 
 const row = (act, off, g, b, words, when, tip) => `<div class="was"><button type="button" data-act="${act}" title="${esc(tip)}">${icon(g)}<b>${esc(b)}</b><small>${esc(words)}</small><small>${when}</small></button><button type="button" class="btn bare" data-act="${off}" title="${L('목록에서 빼기', 'Take off the list')}" aria-label="${L('목록에서 빼기', 'Take off the list')}">${icon('close')}</button></div>`;
@@ -113,7 +114,7 @@ export function draw(app) {
     homeMake: () => card('make', 2, 'file', L('이렇게 시작하기', 'Begin with'), make(), `<small>${STARTS.length}</small>`),
     homePlace: () => card('place', 1, 'search', L('장소 찾기', 'Find a place'), wish()),
     homeExamples: () => card('examples', 3, 'sample', L('예제', 'Examples'), examples(app), `<small>${EXAMPLES.length}</small>`),
-    homeSite: () => card('site', 3, 'mountain', L('움직이는 배경', 'Moving background'), behind(app), button('scene', 'camera', L('다른 장면', 'Another scene'))),
+    homeSite: () => card('site', 3, 'mountain', L('움직이는 배경', 'Moving background'), behind(app)),
   };
   const lost = app.lost;
   host.innerHTML = `<div class="top"><label class="btn check"><input type="checkbox" data-home-start ${s.start === 'home' ? 'checked' : ''}><span>${L('시작할 때 이 화면 보기', 'Show this page at the start')}</span></label><span class="grow"></span>${button('settings-home', 'gear', L('시작 화면 설정', 'Start page settings'))}${button('tidy', 'grid', L('자동 정렬', 'Tidy the cards'))}</div>
